@@ -1411,15 +1411,13 @@ theorem majorToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {recName : Na
       Or.inr (Or.inl ⟨tbl, hE, hplen, hlvl, rfl⟩)⟩
 
 /-- Inversion of one pairwise-defeq step. -/
-theorem defEqList_step_inv {env : Env} {d : Nat} {a b : Expr}
+theorem defEqList_step_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
     {as bs : List Expr}
-    (h : defEqListPure mode eager env d (a :: as) (b :: bs) = .ok true) :
-    isDefEqCore mode eager env d a b = .ok true ∧
-    defEqListPure mode eager env d as bs = .ok true := by
-  dsimp only [defEqListPure] at h
+    (h : defEqList r env d (a :: as) (b :: bs) = .ok true) :
+    r.defeq d a b = .ok true ∧
+    defEqList r env d as bs = .ok true := by
   simp only [defEqList, Bind.bind, Except.bind] at h
-  simp only [defeq_def, defEqList_fold] at h
-  cases hde : isDefEqCore mode eager env d a b with
+  cases hde : r.defeq d a b with
   | error err => rw [hde] at h; exact nomatch h
   | ok r =>
   rw [hde] at h
@@ -1434,15 +1432,14 @@ theorem defEqList_step_inv {env : Env} {d : Nat} {a b : Expr}
 are applications of the same constant, at pointwise-equivalent levels,
 with pairwise definitionally equal spines of equal length, compared
 last to first (the reversed spines). -/
-theorem defeqSpine_inv {env : Env} {d : Nat} {a b : Expr}
-    (h : defeqSpinePure mode eager env d a b = .ok true) :
+theorem defeqSpine_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+    (h : defeqSpine r env d a b = .ok true) :
     ∃ n us us', a.getAppFn = .const n us ∧ b.getAppFn = .const n us' ∧
       a.getAppArgs.length = b.getAppArgs.length ∧
       Level.isEquivList us us' = some true ∧
-      defEqListPure mode eager env d a.getAppArgs.reverse
+      defEqList r env d a.getAppArgs.reverse
         b.getAppArgs.reverse = .ok true := by
-  dsimp only [defeqSpinePure] at h
-  simp only [defeqSpine, defEqList_fold] at h
+  simp only [defeqSpine] at h
   revert h
   match hfa : a.getAppFn with
   | .bvar _ | .fvar _ _ | .sort _ | .app _ _ | .lam _ _
@@ -1475,22 +1472,20 @@ theorem defeqSpine_inv {env : Env} {d : Nat} {a b : Expr}
 /-- Inversion of one step of the full-grade certificate (task #342
 L10): the argument's FULL-grade type is defeq to the domain, and the
 rest certifies. -/
-theorem iotaCertsFull_step_inv {env : Env} {d : Nat}
+theorem iotaCertsFull_step_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body : Expr} {arg : Expr} {rest : List Expr}
-    (h : iotaCertsFullPure mode eager env d (.forallE ty body) (arg :: rest) =
+    (h : iotaCertsFull r env d (.forallE ty body) (arg :: rest) =
       .ok true) :
-    ∃ ta, inferTypeCore mode eager env d arg = .ok ta ∧
-      isDefEqCore mode eager env d ta ty = .ok true ∧
-      iotaCertsFullPure mode eager env d (body.instantiate1 arg) rest = .ok true := by
-  dsimp only [iotaCertsFullPure] at h
+    ∃ ta, r.infer d arg = .ok ta ∧
+      r.defeq d ta ty = .ok true ∧
+      iotaCertsFull r env d (body.instantiate1 arg) rest = .ok true := by
   simp only [iotaCertsFull, Bind.bind, Except.bind] at h
-  simp only [infer_def, defeq_def, iotaCertsFull_fold] at h
-  cases hta : inferTypeCore mode eager env d arg with
+  cases hta : r.infer d arg with
   | error err => rw [hta] at h; exact nomatch h
   | ok ta =>
   rw [hta] at h
   dsimp only at h
-  cases hde : isDefEqCore mode eager env d ta ty with
+  cases hde : r.defeq d ta ty with
   | error err => rw [hde] at h; exact nomatch h
   | ok r =>
   rw [hde] at h
@@ -1507,21 +1502,19 @@ head-symbol readers say "proof" — or both types' sorts are `Prop` by
 the slow branch.  The fast "not a proof" arm only ever answers
 `false`, so it contributes nothing here.  Ungated since 2026-09-06:
 the arms run in both modes, so no mode conjunct survives. -/
-theorem propIrrel_inv {env : Env} {d : Nat} {a b : Expr}
-    (h : propIrrelPure mode eager env d a b = .ok true) :
+theorem propIrrel_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+    (h : propIrrel r env d a b = .ok true) :
     (isProofFast env.find? env.findTable? a = true ∧ isProofFast env.find? env.findTable? b = true) ∨
     ∃ ta sta uT tb stb vT,
-      inferTypeIO mode eager env d a = .ok ta ∧
-      inferTypeIO mode eager env d ta = .ok sta ∧
-      whnf mode eager env d sta = .ok (.sort uT) ∧
+      r.inferIO d a = .ok ta ∧
+      r.inferIO d ta = .ok sta ∧
+      r.whnf d sta = .ok (.sort uT) ∧
       Level.isEquiv uT .zero = some true ∧
-      inferTypeIO mode eager env d b = .ok tb ∧
-      inferTypeIO mode eager env d tb = .ok stb ∧
-      whnf mode eager env d stb = .ok (.sort vT) ∧
+      r.inferIO d b = .ok tb ∧
+      r.inferIO d tb = .ok stb ∧
+      r.whnf d stb = .ok (.sort vT) ∧
       Level.isEquiv vT .zero = some true := by
-  dsimp only [propIrrelPure] at h
   simp only [propIrrel, Bind.bind, Except.bind] at h
-  simp only [inferTypeIO_def, whnf_def] at h
   split at h
   · simp [pure, Except.pure] at h
   split at h
@@ -1529,17 +1522,17 @@ theorem propIrrel_inv {env : Env} {d : Nat} {a b : Expr}
     simp only [Bool.and_eq_true] at hc
     exact Or.inl ⟨hc.1, hc.2⟩
   refine Or.inr ?_
-  cases hta : inferTypeIO mode eager env d a with
+  cases hta : r.inferIO d a with
   | error err => rw [hta] at h; exact nomatch h
   | ok ta =>
   rw [hta] at h
   dsimp only at h
-  cases hsta : inferTypeIO mode eager env d ta with
+  cases hsta : r.inferIO d ta with
   | error err => rw [hsta] at h; exact nomatch h
   | ok sta =>
   rw [hsta] at h
   dsimp only at h
-  cases hwta : whnf mode eager env d sta with
+  cases hwta : r.whnf d sta with
   | error err => rw [hwta] at h; exact nomatch h
   | ok wta =>
   rw [hwta] at h
@@ -1562,17 +1555,17 @@ theorem propIrrel_inv {env : Env} {d : Nat} {a b : Expr}
   try dsimp only [liftFueled] at h
   try simp only [Bind.bind, Except.bind, pure, Except.pure] at h
   try dsimp only at h
-  cases htb : inferTypeIO mode eager env d b with
+  cases htb : r.inferIO d b with
   | error err => rw [htb] at h; exact nomatch h
   | ok tb =>
   rw [htb] at h
   dsimp only at h
-  cases hstb : inferTypeIO mode eager env d tb with
+  cases hstb : r.inferIO d tb with
   | error err => rw [hstb] at h; exact nomatch h
   | ok stb =>
   rw [hstb] at h
   dsimp only at h
-  cases hwtb : whnf mode eager env d stb with
+  cases hwtb : r.whnf d stb with
   | error err => rw [hwtb] at h; exact nomatch h
   | ok wtb =>
   rw [hwtb] at h
@@ -1601,31 +1594,29 @@ theorem propIrrel_inv {env : Env} {d : Nat} {a b : Expr}
 
 /-- Inversion of a successful proof-irrelevance certification: both
 types' sorts are `Prop`. -/
-theorem proofIrrel_inv {env : Env} {d : Nat} {a b : Expr}
-    (h : proofIrrelPure mode eager env d a b = .ok true) :
+theorem proofIrrel_inv {r : CoreFns CheckM} {d : Nat} {a b : Expr}
+    (h : proofIrrel r d a b = .ok true) :
     ∃ ta sta uT tb stb vT,
-      inferTypeIO mode eager env d a = .ok ta ∧
-      inferTypeIO mode eager env d ta = .ok sta ∧
-      whnf mode eager env d sta = .ok (.sort uT) ∧
+      r.inferIO d a = .ok ta ∧
+      r.inferIO d ta = .ok sta ∧
+      r.whnf d sta = .ok (.sort uT) ∧
       Level.isEquiv uT .zero = some true ∧
-      inferTypeIO mode eager env d b = .ok tb ∧
-      inferTypeIO mode eager env d tb = .ok stb ∧
-      whnf mode eager env d stb = .ok (.sort vT) ∧
+      r.inferIO d b = .ok tb ∧
+      r.inferIO d tb = .ok stb ∧
+      r.whnf d stb = .ok (.sort vT) ∧
       Level.isEquiv vT .zero = some true := by
-  dsimp only [proofIrrelPure] at h
   simp only [proofIrrel, Bind.bind, Except.bind] at h
-  simp only [inferTypeIO_def, whnf_def] at h
-  cases hta : inferTypeIO mode eager env d a with
+  cases hta : r.inferIO d a with
   | error err => rw [hta] at h; exact nomatch h
   | ok ta =>
   rw [hta] at h
   dsimp only at h
-  cases hsta : inferTypeIO mode eager env d ta with
+  cases hsta : r.inferIO d ta with
   | error err => rw [hsta] at h; exact nomatch h
   | ok sta =>
   rw [hsta] at h
   dsimp only at h
-  cases hwta : whnf mode eager env d sta with
+  cases hwta : r.whnf d sta with
   | error err => rw [hwta] at h; exact nomatch h
   | ok wta =>
   rw [hwta] at h
@@ -1648,17 +1639,17 @@ theorem proofIrrel_inv {env : Env} {d : Nat} {a b : Expr}
   try dsimp only [liftFueled] at h
   try simp only [Bind.bind, Except.bind, pure, Except.pure] at h
   try dsimp only at h
-  cases htb : inferTypeIO mode eager env d b with
+  cases htb : r.inferIO d b with
   | error err => rw [htb] at h; exact nomatch h
   | ok tb =>
   rw [htb] at h
   dsimp only at h
-  cases hstb : inferTypeIO mode eager env d tb with
+  cases hstb : r.inferIO d tb with
   | error err => rw [hstb] at h; exact nomatch h
   | ok stb =>
   rw [hstb] at h
   dsimp only at h
-  cases hwtb : whnf mode eager env d stb with
+  cases hwtb : r.whnf d stb with
   | error err => rw [hwtb] at h; exact nomatch h
   | ok wtb =>
   rw [hwtb] at h
@@ -1704,8 +1695,8 @@ theorem andRescueSlots_inv {env : Env} {ctor : Name} {nP : Nat}
 
 set_option maxHeartbeats 3200000 in
 /-- Inversion of a successful structural eta certification. -/
-theorem structEtaCertWith_inv {env : Env} {d : Nat} {a b wtb : Expr}
-    (h : structEtaCertWithPure mode eager env d a b wtb = .ok true) :
+theorem structEtaCertWith_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b wtb : Expr}
+    (h : structEtaCertWith r env d a b wtb = .ok true) :
     ∃ (c : Name) (us : List Level) (cvc : ConstantVal) (cnP cnF : Nat) (cT : Name)
       (T : Name) (us' : List Level)
       (cvT : ConstantVal) (caps : IndCaps) (tbl : ProjTable),
@@ -1720,13 +1711,11 @@ theorem structEtaCertWith_inv {env : Env} {d : Nat} {a b wtb : Expr}
       us'.length = cvT.levelParams.length ∧
       cvc.levelParams = cvT.levelParams ∧
       Level.isEquivList us us' = some true ∧
-      defEqListPure mode eager env d (a.getAppArgs.take tbl.numParams)
+      defEqList r env d (a.getAppArgs.take tbl.numParams)
         wtb.getAppArgs = .ok true ∧
-      defEqListPure mode eager env d (a.getAppArgs.drop tbl.numParams)
+      defEqList r env d (a.getAppArgs.drop tbl.numParams)
         (etaProjs T b tbl.numFields) = .ok true := by
-  dsimp only [structEtaCertWithPure] at h
   rw [structEtaCertWith] at h
-  simp only [defEqList_fold] at h
   revert h
   match hfn : a.getAppFn with
   | .bvar _ => intro h; exact nomatch h
@@ -1804,7 +1793,7 @@ theorem structEtaCertWith_inv {env : Env} {d : Nat} {a b wtb : Expr}
   | false => simp at h
   | true => ?_
   simp only [↓reduceIte] at h
-  cases hd1 : defEqListPure mode eager env d (a.getAppArgs.take tbl.numParams)
+  cases hd1 : defEqList r env d (a.getAppArgs.take tbl.numParams)
       wtb.getAppArgs with
   | error e => rw [hd1] at h; exact nomatch h
   | ok r₃ => ?_
@@ -1820,23 +1809,21 @@ theorem structEtaCertWith_inv {env : Env} {d : Nat} {a b wtb : Expr}
 /-- Inversion of the fully-applied structure-eta certificate through its
 type reduction: the stuck side's type is inferred and reduced, and the
 `With` form of the certificate ran on the result. -/
-theorem structEtaFull_inv {env : Env} {d : Nat} {a b : Expr}
-    (h : structEtaFullPure mode eager env d a b = .ok true) :
-    ∃ tb wtb, inferTypeIO mode eager env d b = .ok tb ∧
-      whnf mode eager env d tb = .ok wtb ∧
-      structEtaCertWithPure mode eager env d a b wtb = .ok true := by
-  dsimp only [structEtaFullPure] at h
+theorem structEtaFull_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+    (h : structEtaFull r env d a b = .ok true) :
+    ∃ tb wtb, r.inferIO d b = .ok tb ∧
+      r.whnf d tb = .ok wtb ∧
+      structEtaCertWith r env d a b wtb = .ok true := by
   rw [structEtaFull] at h
   split at h
   case isFalse => exact nomatch h
   simp only [Bind.bind, Except.bind] at h
-  simp only [inferTypeIO_def, whnf_def, structEtaCertWith_fold] at h
-  cases htb : inferTypeIO mode eager env d b with
+  cases htb : r.inferIO d b with
   | error e => rw [htb] at h; exact nomatch h
   | ok tb =>
   rw [htb] at h
   dsimp only at h
-  cases hwtb : whnf mode eager env d tb with
+  cases hwtb : r.whnf d tb with
   | error e => rw [hwtb] at h; exact nomatch h
   | ok wtb =>
   rw [hwtb] at h
@@ -1845,12 +1832,11 @@ theorem structEtaFull_inv {env : Env} {d : Nat} {a b : Expr}
 
 /-- Inversion of the η-expansion at `k + 1`: a `∀` whose opened body
 carries the expansion one level down. -/
-theorem structEtaExpand_succ_inv {env : Env} {k d : Nat} {a b t : Expr}
-    (h : structEtaExpandPure mode eager env (k + 1) d a b t = .ok true) :
+theorem structEtaExpand_succ_inv {r : CoreFns CheckM} {env : Env} {k d : Nat} {a b t : Expr}
+    (h : structEtaExpand r env (k + 1) d a b t = .ok true) :
     ∃ dom body, t = .forallE dom body ∧
-      structEtaExpandPure mode eager env k (d + 1) (.app a (.fvar d dom))
+      structEtaExpand r env k (d + 1) (.app a (.fvar d dom))
         (.app b (.fvar d dom)) (body.instantiate1 (.fvar d dom)) = .ok true := by
-  dsimp only [structEtaExpandPure] at h
   cases t with
   | forallE dom body => exact ⟨dom, body, rfl, by rw [structEtaExpand] at h; exact h⟩
   | _ => simp [structEtaExpand, pure, Except.pure] at h
@@ -1867,15 +1853,14 @@ theorem ioNeutral_of_etaCtorPartial {env : Env} {a : Expr} {k : Nat}
 certificate, or the partial arm — a neutral other side, the two
 io-inferred types compared, and the η-expansion along the constructor
 side's type. -/
-theorem structEtaCert_inv {env : Env} {d : Nat} {a b : Expr}
-    (h : structEtaCertPure mode eager env d a b = .ok true) :
-    structEtaFullPure mode eager env d a b = .ok true ∨
+theorem structEtaCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+    (h : structEtaCert r env d a b = .ok true) :
+    structEtaFull r env d a b = .ok true ∨
       ∃ k ta tb, a.ioNeutral = true ∧ b.ioNeutral = true ∧
-        inferTypeIO mode eager env d a = .ok ta ∧
-        inferTypeIO mode eager env d b = .ok tb ∧
-        isDefEqCore mode eager env d tb ta = .ok true ∧
-        structEtaExpandPure mode eager env k d a b ta = .ok true := by
-  dsimp only [structEtaCertPure] at h
+        r.inferIO d a = .ok ta ∧
+        r.inferIO d b = .ok tb ∧
+        r.defeq d tb ta = .ok true ∧
+        structEtaExpand r env k d a b ta = .ok true := by
   rw [structEtaCert] at h
   split at h
   case isTrue => exact Or.inl h
@@ -1891,18 +1876,17 @@ theorem structEtaCert_inv {env : Env} {d : Nat} {a b : Expr}
   | true =>
   simp only [hn, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
   simp only [Bind.bind, Except.bind] at h
-  simp only [inferTypeIO_def, defeq_def, structEtaExpand_fold] at h
-  cases hta : inferTypeIO mode eager env d a with
+  cases hta : r.inferIO d a with
   | error e => rw [hta] at h; exact nomatch h
   | ok ta =>
   rw [hta] at h
   dsimp only at h
-  cases htb : inferTypeIO mode eager env d b with
+  cases htb : r.inferIO d b with
   | error e => rw [htb] at h; exact nomatch h
   | ok tb =>
   rw [htb] at h
   dsimp only at h
-  cases hde : isDefEqCore mode eager env d tb ta with
+  cases hde : r.defeq d tb ta with
   | error e => rw [hde] at h; exact nomatch h
   | ok v =>
   rw [hde] at h
@@ -1911,19 +1895,18 @@ theorem structEtaCert_inv {env : Env} {d : Nat} {a b : Expr}
   | true => exact Or.inr ⟨k, ta, tb, hna, rfl, rfl, rfl, hde, h⟩
 
 /-- Inversion of the proposition test (official's `is_prop`). -/
-theorem isPropType_inv {env : Env} {d : Nat} {T : Expr}
-    (h : isPropTypePure mode eager env d T = .ok true) :
-    ∃ tt u, inferTypeIO mode eager env d T = .ok tt ∧
-      whnf mode eager env d tt = .ok (.sort u) ∧
+theorem isPropType_inv {r : CoreFns CheckM} {d : Nat} {T : Expr}
+    (h : isPropType r d T = .ok true) :
+    ∃ tt u, r.inferIO d T = .ok tt ∧
+      r.whnf d tt = .ok (.sort u) ∧
       Level.isEquiv u .zero = some true := by
-  dsimp only [isPropTypePure] at h
-  simp only [isPropType, Bind.bind, Except.bind, inferTypeIO_def, whnf_def] at h
-  cases htt : inferTypeIO mode eager env d T with
+  simp only [isPropType, Bind.bind, Except.bind] at h
+  cases htt : r.inferIO d T with
   | error e => rw [htt] at h; exact nomatch h
   | ok tt =>
   rw [htt] at h
   dsimp only at h
-  cases hw : whnf mode eager env d tt with
+  cases hw : r.whnf d tt with
   | error e => rw [hw] at h; exact nomatch h
   | ok w =>
   rw [hw] at h
@@ -1940,19 +1923,19 @@ theorem isPropType_inv {env : Env} {d : Nat} {T : Expr}
   | _ => exact nomatch h
 
 /-- Inversion of the field loop of the unit-like test, one field. -/
-theorem unitLikeFields_succ_inv {env : Env} {n d : Nat} {t : Expr}
+theorem unitLikeFields_succ_inv {r : CoreFns CheckM} {n d : Nat} {t : Expr}
     {ul : Nat → Expr → CheckM Bool}
-    (h : unitLikeFields (pureFns mode eager env) ul (n + 1) d t = .ok true) :
+    (h : unitLikeFields r ul (n + 1) d t = .ok true) :
     ∃ dom body, t = .forallE dom body ∧
-      (isPropTypePure mode eager env d dom = .ok true ∨ ul d dom = .ok true) ∧
-      unitLikeFields (pureFns mode eager env) ul n (d + 1)
+      (isPropType r d dom = .ok true ∨ ul d dom = .ok true) ∧
+      unitLikeFields r ul n (d + 1)
         (body.instantiate1 (.fvar d dom)) = .ok true := by
   cases t with
   | forallE dom body =>
     refine ⟨dom, body, rfl, ?_⟩
     rw [unitLikeFields] at h
-    simp only [Bind.bind, Except.bind, isPropType_fold] at h
-    cases hp : isPropTypePure mode eager env d dom with
+    simp only [Bind.bind, Except.bind] at h
+    cases hp : isPropType r d dom with
     | error e => rw [hp] at h; exact nomatch h
     | ok p =>
     rw [hp] at h
@@ -1973,11 +1956,11 @@ theorem unitLikeFields_succ_inv {env : Env} {n d : Nat} {t : Expr}
 
 /-- Inversion of the structure arm of the unit-like test: an η family
 whose field telescope passes the field loop. -/
-theorem unitLikeStruct_inv {env : Env} {d : Nat} {w : Expr}
+theorem unitLikeStruct_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {w : Expr}
     {ul : Nat → Expr → CheckM Bool}
-    (h : unitLikeStruct (pureFns mode eager env) ul env d w = .ok true) :
+    (h : unitLikeStruct r ul env d w = .ok true) :
     ∃ tele n, unitLikeShape env w = some (tele, n) ∧
-      unitLikeFields (pureFns mode eager env) ul n d tele = .ok true := by
+      unitLikeFields r ul n d tele = .ok true := by
   unfold unitLikeStruct at h
   revert h
   split
@@ -1987,18 +1970,17 @@ theorem unitLikeStruct_inv {env : Env} {d : Nat} {w : Expr}
 /-- Inversion of a successful unit-like test at `f + 1`: the reduct is
 a `∀` whose opened codomain is unit-like one level down, or no `∀` and
 passes the structure arm. -/
-theorem unitLikeLoop_succ_inv {env : Env} {f d : Nat} {T : Expr}
-    (h : unitLikeLoopPure mode eager env (f + 1) d T = .ok true) :
-    ∃ w, whnf mode eager env d T = .ok w ∧
+theorem unitLikeLoop_succ_inv {r : CoreFns CheckM} {env : Env} {f d : Nat} {T : Expr}
+    (h : unitLikeLoop r env (f + 1) d T = .ok true) :
+    ∃ w, r.whnf d T = .ok w ∧
       ((∃ dom body, w = .forallE dom body ∧
-          unitLikeLoopPure mode eager env f (d + 1)
+          unitLikeLoop r env f (d + 1)
             (body.instantiate1 (.fvar d dom)) = .ok true) ∨
-        unitLikeStruct (pureFns mode eager env)
-          (unitLikeLoopPure mode eager env f) env d w = .ok true) := by
-  dsimp only [unitLikeLoopPure] at h
+        unitLikeStruct r
+          (unitLikeLoop r env f) env d w = .ok true) := by
   rw [unitLikeLoop] at h
-  simp only [Bind.bind, Except.bind, whnf_def] at h
-  cases hw : whnf mode eager env d T with
+  simp only [Bind.bind, Except.bind] at h
+  cases hw : r.whnf d T with
   | error e => rw [hw] at h; exact nomatch h
   | ok w =>
   rw [hw] at h
@@ -2009,27 +1991,25 @@ theorem unitLikeLoop_succ_inv {env : Env} {f d : Nat} {T : Expr}
   | _ => exact Or.inr h
 
 /-- Inversion of a successful unit-likeness certification. -/
-theorem structUnitCert_inv {env : Env} {d : Nat} {a b : Expr}
-    (h : structUnitCertPure mode eager env d a b = .ok true) :
+theorem structUnitCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+    (h : structUnitCert r env d a b = .ok true) :
     ∃ (ta wta tb wtb : Expr),
-      inferTypeIO mode eager env d a = .ok ta ∧
-      whnf mode eager env d ta = .ok wta ∧
+      r.inferIO d a = .ok ta ∧
+      r.whnf d ta = .ok wta ∧
       (wta.isForallE = true → a.ioNeutral = true) ∧
-      unitLikeLoopPure mode eager env unitLikeFuel d wta = .ok true ∧
-      inferTypeIO mode eager env d b = .ok tb ∧
-      whnf mode eager env d tb = .ok wtb ∧
+      unitLikeLoop r env unitLikeFuel d wta = .ok true ∧
+      r.inferIO d b = .ok tb ∧
+      r.whnf d tb = .ok wtb ∧
       (wtb.isForallE = true → b.ioNeutral = true) ∧
-      isDefEqCore mode eager env d wta wtb = .ok true := by
-  dsimp only [structUnitCertPure] at h
+      r.defeq d wta wtb = .ok true := by
   rw [structUnitCert] at h
   simp only [Bind.bind, Except.bind] at h
-  simp only [inferTypeIO_def, whnf_def, defeq_def, unitLikeLoop_fold] at h
-  cases hta : inferTypeIO mode eager env d a with
+  cases hta : r.inferIO d a with
   | error e => rw [hta] at h; exact nomatch h
   | ok ta => ?_
   rw [hta] at h
   try dsimp only at h
-  cases hwta : whnf mode eager env d ta with
+  cases hwta : r.whnf d ta with
   | error e => rw [hwta] at h; exact nomatch h
   | ok wta => ?_
   rw [hwta] at h
@@ -2044,7 +2024,7 @@ theorem structUnitCert_inv {env : Env} {d : Nat} {a b : Expr}
     | false => rfl
     | true => simp [hA hF]
   simp only [hA', Bool.false_eq_true, ↓reduceIte] at h
-  cases hu : unitLikeLoopPure mode eager env unitLikeFuel d wta with
+  cases hu : unitLikeLoop r env unitLikeFuel d wta with
   | error e => rw [hu] at h; exact nomatch h
   | ok u => ?_
   rw [hu] at h
@@ -2052,12 +2032,12 @@ theorem structUnitCert_inv {env : Env} {d : Nat} {a b : Expr}
   | false => simp [pure, Except.pure] at h
   | true => ?_
   simp only [↓reduceIte] at h
-  cases htb : inferTypeIO mode eager env d b with
+  cases htb : r.inferIO d b with
   | error e => rw [htb] at h; exact nomatch h
   | ok tb => ?_
   rw [htb] at h
   try dsimp only at h
-  cases hwtb : whnf mode eager env d tb with
+  cases hwtb : r.whnf d tb with
   | error e => rw [hwtb] at h; exact nomatch h
   | ok wtb => ?_
   rw [hwtb] at h
@@ -2075,31 +2055,29 @@ theorem structUnitCert_inv {env : Env} {d : Nat} {a b : Expr}
   exact ⟨ta, wta, tb, wtb, rfl, hwta, hA, hu, rfl, hwtb, hB, h⟩
 
 /-- Inversion of a successful eta certification. -/
-theorem etaCert_inv {env : Env} {d : Nat} {ty₁ body₁ b : Expr}
-    (h : etaCertPure mode eager env d ty₁ body₁ b = .ok true) :
+theorem etaCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {ty₁ body₁ b : Expr}
+    (h : etaCert mode r env d ty₁ body₁ b = .ok true) :
     b.ioNeutral = true ∧ ∃ tb ty₂ fb,
-      inferTypeIO mode eager env d b = .ok tb ∧
-      whnf mode eager env d tb = .ok (.forallE ty₂ fb) ∧
-      isDefEqCore mode eager env d ty₂ ty₁ = .ok true ∧
-      isDefEqCore mode eager env (d + 1) (body₁.instantiate1 (.fvar d ty₁))
+      r.inferIO d b = .ok tb ∧
+      r.whnf d tb = .ok (.forallE ty₂ fb) ∧
+      r.defeq d ty₂ ty₁ = .ok true ∧
+      r.defeq (d + 1) (body₁.instantiate1 (.fvar d ty₁))
         (.app b (.fvar d ty₁)) = .ok true ∧
       (mode.verifiedChecks = true → ∃ t₁,
-        inferTypeCore mode eager env (d + 1) (body₁.instantiate1 (.fvar d ty₁)) = .ok t₁ ∧
-        isDefEqCore mode eager env (d + 1) t₁ (fb.instantiate1 (.fvar d ty₁)) = .ok true) := by
-  dsimp only [etaCertPure] at h
+        r.infer (d + 1) (body₁.instantiate1 (.fvar d ty₁)) = .ok t₁ ∧
+        r.defeq (d + 1) t₁ (fb.instantiate1 (.fvar d ty₁)) = .ok true) := by
   simp only [etaCert, Bind.bind, Except.bind] at h
-  simp only [inferTypeIO_def, whnf_def, defeq_def, infer_def] at h
   cases hneu : b.ioNeutral with
   | false => simp [hneu, pure, Except.pure] at h
   | true =>
   simp only [hneu, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
   refine ⟨rfl, ?_⟩
-  cases htb : inferTypeIO mode eager env d b with
+  cases htb : r.inferIO d b with
   | error err => rw [htb] at h; exact nomatch h
   | ok tb =>
   rw [htb] at h
   dsimp only at h
-  cases hwtb : whnf mode eager env d tb with
+  cases hwtb : r.whnf d tb with
   | error err => rw [hwtb] at h; exact nomatch h
   | ok wtb =>
   rw [hwtb] at h
@@ -2115,7 +2093,7 @@ theorem etaCert_inv {env : Env} {d : Nat} {ty₁ body₁ b : Expr}
   | .lit l2, h => exact nomatch h
   | .proj s2 i2 e3, h => exact nomatch h
   dsimp only at h
-  cases hd1 : isDefEqCore mode eager env d ty₂ ty₁ with
+  cases hd1 : r.defeq d ty₂ ty₁ with
   | error err => rw [hd1] at h; exact nomatch h
   | ok r₁ =>
   rw [hd1] at h
@@ -2124,7 +2102,7 @@ theorem etaCert_inv {env : Env} {d : Nat} {ty₁ body₁ b : Expr}
   | false => simp [pure, Except.pure] at h
   | true =>
   simp only [↓reduceIte] at h
-  cases hd2 : isDefEqCore mode eager env (d + 1)
+  cases hd2 : r.defeq (d + 1)
       (body₁.instantiate1 (.fvar d ty₁)) (.app b (.fvar d ty₁)) with
   | error err => rw [hd2] at h; exact nomatch h
   | ok r₂ =>
@@ -2138,10 +2116,10 @@ theorem etaCert_inv {env : Env} {d : Nat} {ty₁ body₁ b : Expr}
   intro hv
   rw [hv] at h
   simp only [↓reduceIte] at h
-  cases ht : inferTypeCore mode eager env (d + 1) (body₁.instantiate1 (.fvar d ty₁)) with
+  cases ht : r.infer (d + 1) (body₁.instantiate1 (.fvar d ty₁)) with
   | error err => simp [ht] at h
   | ok t₁ =>
-  cases hd3 : isDefEqCore mode eager env (d + 1) t₁ (fb.instantiate1 (.fvar d ty₁)) with
+  cases hd3 : r.defeq (d + 1) t₁ (fb.instantiate1 (.fvar d ty₁)) with
   | error err => simp [ht, hd3] at h
   | ok r₃ =>
   cases r₃ with
