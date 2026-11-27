@@ -32,7 +32,7 @@ open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Model.Rules
 
 open ConLeche (Env Expr Name Level ConstantVal IndCaps CheckM NestCtx NestKey NestHole NestState
-  NestFieldKind CheckError instPisWith fueledOps)
+  NestFieldKind CheckError instPisWith pureOps)
 
 universe w
 
@@ -75,13 +75,13 @@ structure ContCover (mp : EnvModelM V env) (ctx : NestCtx) : Prop where
 
 /-- **A walk's instantiation of a recorded family, by its run**: the context's former, run, and
 the instantiation's facts at the run's result. -/
-theorem ContCover.instRun {mp : EnvModelM V env} {ctx : NestCtx} (hcov : ContCover mp ctx) {F : Nat}
+theorem ContCover.instRun {mp : EnvModelM V env} {ctx : NestCtx} (hcov : ContCover mp ctx)
     {mm : Nat} {D : LfpDatum V} {cv : ConstantVal} {caps : IndCaps}
     (hf : env.find? (D.member mm) = some (.indInfo cv caps)) {hi : Nat}
     {key : ConLeche.NestKey} (hk : key.cname = D.member mm) {nI : Nat} {cty : Expr}
-    (h : ConLeche.nestInstType (m := CheckM) ctx (ConLeche.fueledOps .verified F) env hi key
+    (h : ConLeche.nestInstType (m := CheckM) ctx (ConLeche.pureOps .verified) env hi key
       = .ok (nI, cty)) :
-    ∃ ty, ConLeche.familyTelescope (ConLeche.fueledOps .verified F) env cv caps = .ok ty ∧
+    ∃ ty, ConLeche.familyTelescope (ConLeche.pureOps .verified) env cv caps = .ok ty ∧
       ConLeche.NestInstFacts ctx hi key cv.levelParams ty nI cty := by
   obtain ⟨cvC, capsC, tyC, hfC, hfam, hF⟩ := ConLeche.nestInstType_inv h
   rw [hcov.find, hk, hf] at hfC
@@ -89,11 +89,11 @@ theorem ContCover.instRun {mp : EnvModelM V env} {ctx : NestCtx} (hcov : ContCov
   exact ⟨tyC, hfam, hF⟩
 
 /-- **A container instance has as many indices as its member** (N2, `n2_tower`). -/
-theorem ContCover.idsLen {mp : EnvModelM V env} {ctx : NestCtx} (hcov : ContCover mp ctx) {F : Nat}
+theorem ContCover.idsLen {mp : EnvModelM V env} {ctx : NestCtx} (hcov : ContCover mp ctx)
     {D : LfpDatum V} (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k) {cv : ConstantVal}
     {caps : IndCaps} (hf : env.find? (D.member mm) = some (.indInfo cv caps)) {hi : Nat}
     {us : List Level} {ds : List Expr} {nI : Nat} {cty : Expr}
-    (h : ConLeche.nestInstType (m := CheckM) ctx (ConLeche.fueledOps .verified F) env hi
+    (h : ConLeche.nestInstType (m := CheckM) ctx (ConLeche.pureOps .verified) env hi
       ⟨D.member mm, us, ds⟩ = .ok (nI, cty))
     (hlenP : (D.params (Level.substFn φ cv.levelParams us)).length = ds.length)
     (hds : ∀ x ∈ ds, Expr.WScoped hi x ∧ x.looseBVarsBounded 0 = true)
@@ -106,11 +106,11 @@ theorem ContCover.idsLen {mp : EnvModelM V env} {ctx : NestCtx} (hcov : ContCove
   exact hl
 
 /-- **A family's key typed against its run**: the arguments' certificates at the run's result. -/
-theorem familyKeyCheck_run {find? : Name → Option ConLeche.ConstantInfo} {F d : Nat} {c : Name}
+theorem familyKeyCheck_run {find? : Name → Option ConLeche.ConstantInfo} {d : Nat} {c : Name}
     {cv : ConstantVal} {caps : IndCaps} (hf : find? c = some (.indInfo cv caps)) {us : List Level}
     {ds : List Expr}
-    (h : ConLeche.familyKeyCheck (ConLeche.fueledOps .verified F) env find? d c us ds = .ok ()) :
-    ∃ ty, ConLeche.familyTelescope (ConLeche.fueledOps .verified F) env cv caps = .ok ty ∧
+    (h : ConLeche.familyKeyCheck (ConLeche.pureOps .verified) env find? d c us ds = .ok ()) :
+    ∃ ty, ConLeche.familyTelescope (ConLeche.pureOps .verified) env cv caps = .ok ty ∧
       us.length = cv.levelParams.length ∧
       ConLeche.Rules.CertsF env d (ty.instantiateLevelParams cv.levelParams us) ds := by
   obtain ⟨tyC, hl, hfam, hsp⟩ := familyKeyCheck_inv hf h

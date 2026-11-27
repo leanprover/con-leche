@@ -50,11 +50,10 @@ def memberShapeI (T : Name) (lps : List Name) (nP nIdx : Nat) (resSort : Level)
   isProp := isProp
 
 /-- **The constructors' conses at a block member.** -/
-theorem blockCtorsLoop
-    {F : Nat} {T : Name} {lps : List Name} {nP nIdx : Nat} {resSort : Level}
+theorem blockCtorsLoop {T : Name} {lps : List Name} {nP nIdx : Nat} {resSort : Level}
     {isProp large : Bool} {env₀ envI : Env} {cvTa : ConstantVal}
     {ctors ctorList : List (ConstantVal × Nat)} {sortss : List (List Level)} {cvS : ConstantVal}
-    (hCtors : ConLeche.SumCtorsRun .verified F env₀ envI T
+    (hCtors : ConLeche.SumCtorsRun .verified env₀ envI T
       lps nP nIdx resSort isProp large cvTa ctors ctorList sortss)
     (hnd : (ctorList.map (·.1.name)).Nodup)
     (hlpsT : cvTa.levelParams = lps)

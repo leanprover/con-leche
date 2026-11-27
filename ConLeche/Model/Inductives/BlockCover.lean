@@ -225,9 +225,9 @@ theorem getAppFn_mkAppN_const (n : Name) (us : List Level) (args : List Expr) :
   rw [ConLeche.Expr.getAppFn_mkAppN]; rfl
 
 /-- A former's check leaves its level parameters distinct. -/
-theorem checkBlockTele_nodup {env : Env} {nP : Nat} {ms : ConLeche.MemberShape} {F : Nat}
+theorem checkBlockTele_nodup {env : Env} {nP : Nat} {ms : ConLeche.MemberShape}
     {r : ConstantVal × Level}
-    (h : ConLeche.checkBlockTele (ConLeche.fueledOps .verified F) env nP ms = .ok r) :
+    (h : ConLeche.checkBlockTele (ConLeche.pureOps .verified) env nP ms = .ok r) :
     ms.cvT.levelParams.Nodup := by
   unfold ConLeche.checkBlockTele at h
   obtain ⟨cv, hcv, -⟩ := exceptBind_ok h

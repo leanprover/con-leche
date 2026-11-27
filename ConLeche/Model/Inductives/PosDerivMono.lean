@@ -51,7 +51,7 @@ open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Model.Rules
 
 open ConLeche (Env Expr Name Level ConstantVal IndCaps CheckM NestCtx NestKey NestHole NestState
-  NestFieldKind CheckError instPisWith fueledOps PosD PosJ ProgScoped grpNews grpHoles
+  NestFieldKind CheckError instPisWith pureOps PosD PosJ ProgScoped grpNews grpHoles
   groupCtors)
 
 universe w
@@ -79,7 +79,7 @@ theorem posD_ctors_nodup {ops : ConLeche.CheckerOps CheckM} {ctx : NestCtx} :
 
 section Motive
 
-variable (mp : EnvModelM V env) (φ : Name → Nat) (ctx : NestCtx) (F : Nat)
+variable (mp : EnvModelM V env) (φ : Name → Nat) (ctx : NestCtx)
 
 /-- **A frame's conclusion** (`frameIter`'s, and the group's well
 formedness), at every recorded block holding the frame's head. -/
@@ -138,8 +138,8 @@ module docstring). -/
     (∀ (x : ConstantVal × Nat) (crest : Expr), Q x →
       ConLeche.nestCrest names us ds holes (x.1.type.instantiateLevelParams x.1.levelParams us)
         = some crest →
-      (∃ ty u, ConLeche.inferTypeCore .verified false env F hi crest = .ok ty ∧
-        ConLeche.ensureSortCore .verified false env F hi ty = .ok u) →
+      (∃ ty u, ConLeche.inferTypeCore .verified false env hi crest = .ok ty ∧
+        ConLeche.ensureSortCore .verified false env hi ty = .ok u) →
       ∃ ca, Frame hi crest ∧ CtxOkP mp.base2 φ hi Δ crest ∧
         denote mp.base2.acval env φ hi crest = some ca ∧ GradedTy V Δ ca) →
     (∀ x ∈ cs, Q x) → ∀ x ∈ cs, CtorWalked mp.base2 φ ctx hi us ds names holes R x
@@ -227,15 +227,15 @@ so it is enough to prove the reduct's reading monotone.  The subject
 walked here is always a TYPE (task #342, L12: "not pt" source (1)), so
 the step is `red_sound_ty`. -/
 theorem mono_of_whnf {mp : EnvModelM V env}
-    (hin : RulesInputs V mp.base2 φ) {F dep : Nat} {e w : Expr}
-    (hw : (fueledOps .verified F).whnf env dep e = .ok w) (hfr : Frame dep e)
+    (hin : RulesInputs V mp.base2 φ) {dep : Nat} {e w : Expr}
+    (hw : (pureOps .verified).whnf env dep e = .ok w) (hfr : Frame dep e)
     {Δa : List Term} {ea : Term} {R : FrameRel V}
     (hC : CtxOkP mp.base2 φ dep Δa e) (hea : denote mp.base2.acval env φ dep e = some ea)
     (hgr : GradedTy V Δa ea) (hdom : ∀ ρ ρ', R ρ ρ' → Sat V Δa ρ ∧ Sat V Δa ρ')
     (k : Frame dep w → CtxOkP mp.base2 φ dep Δa w → ∀ wa,
       denote mp.base2.acval env φ dep w = some wa → GradedTy V Δa wa → MonoOn R wa) :
     MonoOn R ea := by
-  have hw' : ConLeche.whnf .verified false env F dep e = .ok w := hw
+  have hw' : ConLeche.whnf .verified false env dep e = .ok w := hw
   obtain ⟨hfrw, hsub, wa, hwa, hgw, heq⟩ :=
     red_sound_ty hin (ConLeche.Rules.whnf_bridge hw') hfr hC.toCtxOk hea hgr
   exact MonoOn.of_eqOn (Q := Sat V Δa) hdom (fun ρ hρ => heq ρ hρ)
@@ -289,14 +289,14 @@ theorem frame_lps_nodup (mp : EnvModelM V env) {ctx : NestCtx}
 /-- **A derived frame's group is well formed**: the head in the block, the
 rest its recorded block's other members (`hgrp`, N2-eager) — the whole
 recorded block. -/
-theorem frame_grpOk (mp : EnvModelM V env) {ctx : NestCtx} {F : Nat}
+theorem frame_grpOk (mp : EnvModelM V env) {ctx : NestCtx}
     (hcov : ContCover mp ctx) {hi : Nat} {us : List Level} {ds : List Expr}
     {grp : List (Name × Expr)} (hne : grp ≠ []) (hnd : (grp.map (·.1)).Nodup)
-    (hinst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (fueledOps .verified F) env hi
+    (hinst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env hi
       ⟨p.1, us, ds⟩ = .ok (nI, p.2))
     (hgrp : grp.map (·.1) = (grp.headD default).1 :: ConLeche.nestFrameMates ctx (grp.headD default).1)
     (hkty : ∀ p ∈ grp,
-      ConLeche.familyKeyCheck (fueledOps .verified F) env ctx.find? hi p.1 us ds = .ok ())
+      ConLeche.familyKeyCheck (pureOps .verified) env ctx.find? hi p.1 us ds = .ok ())
     {D : LfpDatum V} (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k)
     (hhead : D.member mm = (grp.headD default).1) {lps : List Name}
     (hlps : ∀ mm', mm' < D.k → ∃ cv caps, env.find? (D.member mm') = some (.indInfo cv caps) ∧
@@ -347,7 +347,7 @@ theorem frame_grpOk (mp : EnvModelM V env) {ctx : NestCtx} {F : Nat}
   obtain ⟨ty', hfam', -, hC⟩ := familyKeyCheck_run hfc (hkty p hp)
   rw [hfam] at hfam'
   obtain rfl := (Except.ok.inj hfam')
-  exact ⟨i, cv, caps, nI, ty, hi, hpi, hfc, ⟨F, hfam⟩, hF, hC⟩
+  exact ⟨i, cv, caps, nI, ty, hi, hpi, hfc, hfam, hF, hC⟩
 
 /-- **A frame's conclusion from its derivation**: the group well formed
 (the head in the block, the rest its recorded block's other members), the
@@ -355,21 +355,21 @@ level parameters distinct (the head's first constructor's check, or its
 recorded former), the key graded (K.52, `frameKey_of_infer`), and
 `frameIter` along the walked constructors. -/
 theorem frame_mono (mp : EnvModelM V env)
-    (hin : RulesInputs V mp.base2 φ) {ctx : NestCtx} {F : Nat} {prog : List NestHole}
+    (hin : RulesInputs V mp.base2 φ) {ctx : NestCtx} {prog : List NestHole}
     {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
     {ctors : List (ConstantVal × Nat)} (hne : grp ≠ []) (hnd : (grp.map (·.1)).Nodup)
-    (hinst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (fueledOps .verified F) env (ctx.hiAt prog.length)
+    (hinst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env (ctx.hiAt prog.length)
       ⟨p.1, us, ds⟩ = .ok (nI, p.2))
     (hgrp : grp.map (·.1) = (grp.headD default).1 :: ConLeche.nestFrameMates ctx (grp.headD default).1)
     (hctors : groupCtors ctx ds.length (grp.map (·.1)) = some ctors)
-    (hkty : ∀ p ∈ grp, ConLeche.familyKeyCheck (fueledOps .verified F) env ctx.find?
+    (hkty : ∀ p ∈ grp, ConLeche.familyKeyCheck (pureOps .verified) env ctx.find?
       (ctx.hiAt prog.length) p.1 us ds = .ok ())
     {ts : List ConLeche.PosTree}
-    (hwalkD : PosD (fueledOps .verified F) env ctx
+    (hwalkD : PosD (pureOps .verified) env ctx
       (.ctors ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
         (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
         (grpHoles (ctx.hiAt prog.length) grp) ctors) ts)
-    (ih : MonoJ mp φ ctx F
+    (ih : MonoJ mp φ ctx
       (.ctors ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
         (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
         (grpHoles (ctx.hiAt prog.length) grp) ctors)) :
@@ -414,7 +414,7 @@ theorem contNew_mono (mp : EnvModelM V env) {ctx : NestCtx}
     (hgr : GradedTy V Δa wa) (hR : HoleRel mp.base2 φ ctx prog dep Δa R)
     (hisC : ∀ isa, DenoteSpine mp.base2.acval env φ dep is isa → ∀ v ∈ isa, ConstOn R v)
     {nI : Nat} {cty : Expr}
-    (hnI : ConLeche.nestInstType (m := CheckM) ctx (fueledOps .verified F) env (ctx.hiAt prog.length) ⟨D.member mm, us, ds⟩
+    (hnI : ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env (ctx.hiAt prog.length) ⟨D.member mm, us, ds⟩
       = .ok (nI, cty))
     (hisl : is.length = nI) {grp : List (Name × Expr)} (hhead : D.member mm = (grp.headD default).1)
     (ihf : FrameMono mp φ ctx prog us ds grp) : MonoOn R wa := by
@@ -483,11 +483,10 @@ group transfers its hole fits to the carrier (`frameIter`). -/
 member `mm₀` of a recorded block `D`, the key's container is a member
 `mm` of the same block (in the frame's group), and the block's shared
 level parameters are duplicate-free. -/
-theorem frame_keyBlock (mp : EnvModelM V env) {ctx : NestCtx}
-    {F : Nat} (hcov : ContCover mp ctx) {key : NestKey} {prog' : List NestHole}
+theorem frame_keyBlock (mp : EnvModelM V env) {ctx : NestCtx} (hcov : ContCover mp ctx) {key : NestKey} {prog' : List NestHole}
     {grp : List (Name × Expr)} (hmem : key.cname ∈ grp.map (·.1))
     {ts : List ConLeche.PosTree}
-    (hfrD : PosD (fueledOps .verified F) env ctx (.frame prog' key.lvls key.ds grp) ts) :
+    (hfrD : PosD (pureOps .verified) env ctx (.frame prog' key.lvls key.ds grp) ts) :
     ∃ D ∈ mp.lfpBlocks, ∃ mm, mm < D.k ∧ D.member mm = key.cname ∧ InGrp D grp mm ∧
       ∃ mm₀, mm₀ < D.k ∧ D.member mm₀ = (grp.headD default).1 ∧
       ∃ lps : List Name,
@@ -540,11 +539,10 @@ theorem frame_keyBlock (mp : EnvModelM V env) {ctx : NestCtx}
 its frame, derived under a well-scoped frame stack, read along the
 frameless relation extended by EMPTY frames for that stack, and back
 through the empty frames (`keyFrame_lift`). -/
-theorem keyPos_of_frame (mp : EnvModelM V env) {ctx : NestCtx}
-    {F : Nat} (hcov : ContCover mp ctx) {key : NestKey} {prog' : List NestHole}
+theorem keyPos_of_frame (mp : EnvModelM V env) {ctx : NestCtx} (hcov : ContCover mp ctx) {key : NestKey} {prog' : List NestHole}
     {grp : List (Name × Expr)} (hsc : ProgScoped ctx prog') (hmem : key.cname ∈ grp.map (·.1))
     {ts : List ConLeche.PosTree}
-    (hfrD : PosD (fueledOps .verified F) env ctx (.frame prog' key.lvls key.ds grp) ts)
+    (hfrD : PosD (pureOps .verified) env ctx (.frame prog' key.lvls key.ds grp) ts)
     (ihf : FrameMono mp φ ctx prog' key.lvls key.ds grp)
     (hds : ∀ x ∈ key.ds, Expr.WScoped (ctx.hiAt 0) x ∧ x.looseBVarsBounded 0 = true)
     (hLds : ∀ x ∈ key.ds, Expr.LeavesBounded x) : KeyPos mp φ ctx key := by
@@ -589,7 +587,7 @@ theorem keyPos_of_frame (mp : EnvModelM V env) {ctx : NestCtx}
 the key is positive at the block's own depth (`keyPos_of_frame`), read at
 the enclosing relation seen at that depth; its leaf makes the instance
 grow. -/
-theorem contHit_mono (mp : EnvModelM V env) {ctx : NestCtx} {F : Nat}
+theorem contHit_mono (mp : EnvModelM V env) {ctx : NestCtx}
     (hcov : ContCover mp ctx) {prog prog' : List NestHole} {dep : Nat}
     (hhid : ctx.hiAt prog.length ≤ dep) {n : Name} {us : List Level} {ds is : List Expr}
     {wa : Term}
@@ -601,12 +599,12 @@ theorem contHit_mono (mp : EnvModelM V env) {ctx : NestCtx} {F : Nat}
     (hdsw : ∀ x ∈ ds, Expr.WScoped (ctx.hiAt prog.length) x ∧ x.looseBVarsBounded 0 = true)
     (hfree : ∀ x ∈ ds, x.fvarB ≤ ctx.hiAt 0) (hLds : ∀ x ∈ ds, Expr.LeavesBounded x)
     {nI : Nat} {cty : Expr}
-    (hnI : ConLeche.nestInstType (m := CheckM) ctx (fueledOps .verified F) env (ctx.hiAt prog.length) ⟨n, us, ds⟩
+    (hnI : ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env (ctx.hiAt prog.length) ⟨n, us, ds⟩
       = .ok (nI, cty))
     (hisl : is.length = nI) {grp : List (Name × Expr)}
     (hsc : ProgScoped ctx prog') (hmem : n ∈ grp.map (·.1))
     {ts : List ConLeche.PosTree}
-    (hfrD : PosD (fueledOps .verified F) env ctx (.frame prog' us ds grp) ts)
+    (hfrD : PosD (pureOps .verified) env ctx (.frame prog' us ds grp) ts)
     (ihf : FrameMono mp φ ctx prog' us ds grp) : MonoOn R wa := by
   have hds0 : ∀ x ∈ ds, Expr.WScoped (ctx.hiAt 0) x := fun x hx =>
     ConLeche.WScoped.of_fvarsBelow (hdsw x hx).1 (ConLeche.Expr.fvarB_le (hfree x hx))
@@ -645,9 +643,9 @@ theorem contHit_mono (mp : EnvModelM V env) {ctx : NestCtx} {F : Nat}
 a positivity derivation reads monotonically in the holes, by induction
 on the derivation (see the module docstring). -/
 theorem posD_mono (mp : EnvModelM V env)
-    (hin : RulesInputs V mp.base2 φ) {ctx : NestCtx} {F : Nat} :
-    ∀ {j : PosJ} {ts : List ConLeche.PosTree}, PosD (fueledOps .verified F) env ctx j ts →
-      MonoJ mp φ ctx F j := by
+    (hin : RulesInputs V mp.base2 φ) {ctx : NestCtx} :
+    ∀ {j : PosJ} {ts : List ConLeche.PosTree}, PosD (pureOps .verified) env ctx j ts →
+      MonoJ mp φ ctx j := by
   intro j ts h
   induction h with
   | @const prog dep kb e w hw hocc =>

@@ -45,7 +45,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal CheckM NestCtx NestState
-  BlockShape BlockShape instPisWith nestHoles openPisAtFvars fueledOps)
+  BlockShape BlockShape instPisWith nestHoles openPisAtFvars pureOps)
 
 universe w
 
@@ -87,7 +87,7 @@ hereditarily graded and — at a `Type`-valued family — bounded in the
 family's universe, and the result index readings graded under
 every fitting field spine.  From U2's run at the formers' environment. -/
 theorem blockCtorHoleGrade_of_walk {env : Env} (mp : EnvModelM V env)
-    {ψ : Name → Nat} {F : Nat}
+    {ψ : Name → Nat}
     {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool}
     (hN : BlockNamesOk (V := V) d formers) (hcore : BlockHoleCtxFacts mp.base2 d lps formers p₁ isRec)
@@ -104,17 +104,17 @@ theorem blockCtorHoleGrade_of_walk {env : Env} (mp : EnvModelM V env)
     {crest : Expr}
     (hcrest : ConLeche.nestCrest (p.nestCtx fvsP env.find?).names (p.lps.map .param) fvsP holes
       ctor.1.type = some crest)
-    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env F
+    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) crest = .ok ty)
-    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env F
+    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) ty = .ok u)
     {tyN : Expr} {ksD : List ConLeche.NestFieldKind} {ts : List ConLeche.PosTree}
-    (hd : ConLeche.MemberCtorD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+    (hd : ConLeche.MemberCtorD (pureOps .verified) env (p.nestCtx fvsP env.find?)
       ctor.2 crest ksD tyN ts)
     (hnf : d.nfFF c j = tyN)
     {xq : List Expr × Expr} {sorts : List Level}
     (hxq : openPisAtFvars ctor.2 tyN ((p.nestCtx fvsP env.find?).hiAt 0) = some xq)
-    (hsorts : ConLeche.FieldSorts .verified F env
+    (hsorts : ConLeche.FieldSorts .verified env
       (Level.isEquiv p.resSort .zero == some true) false p.resSort
       ((p.nestCtx fvsP env.find?).hiAt 0) xq.1 [] ctor.2 sorts) :
     (DomsBelow (d.nP + d.k) (d.absF ψ c j) ∧
@@ -183,7 +183,7 @@ theorem blockCtorHoleGrade_of_walk {env : Env} (mp : EnvModelM V env)
         have hk' : k < ctor.2 := by rw [← hlenX]; exact (List.getElem?_eq_some_iff.mp hka).1
         obtain ⟨fv, t, u, hfv, -, hinfk, hens, hleq, -⟩ := hfields k hk'
         obtain rfl := Option.some.inj (hka.symm.trans hfv)
-        refine ⟨F, t, u, hinfk, hens, ?_⟩
+        refine ⟨t, u, hinfk, hens, ?_⟩
         have hle := ConLeche.Level.leq_sound (hleq hnp) ψ
         show Level.eval ψ u ≤ d.resSort.eval ψ
         rw [← hres]; exact hle)
@@ -209,12 +209,12 @@ at the hole frame of every tuple**, from the check's positivity stage
 environment — at ANY model of it holding the formers: the readings
 mention no member constant. -/
 theorem blockHoleGrade_of_run {env : Env}
-    (mp : EnvModelM V env) {F : Nat}
+    (mp : EnvModelM V env)
     {d : BlockData V} {lps : List Name} {p₁ : BlockShape}
     {isRec : Bool}
     {p : BlockShape} (hN : BlockNamesOk (V := V) d p.formers) (hcore : BlockHoleCtxFacts mp.base2 d lps p.formers p₁ isRec)
     {posKs : List (List (List ConLeche.NestFieldKind)) × List (List Expr) × ConLeche.NestState}
-    (hrun : ConLeche.PositivityRun (fueledOps .verified F) env env.find?
+    (hrun : ConLeche.PositivityRun (pureOps .verified) env env.find?
       p posKs.1 posKs.2.1 posKs.2.2)
     (hnames : p.memberNames = d.memberNames) (hlps : p.lps = lps)
   (hread : p.members.map (·.cvT) = p.formers)
@@ -330,14 +330,14 @@ theorem occDeep_instPisWith {names : List Name} :
 
 section RunLink
 
-variable {env : Env} (mp : EnvModelM V env) {F : Nat}
+variable {env : Env} (mp : EnvModelM V env)
   {d : BlockData V} {lps : List Name} {p₁ : BlockShape}
   {isRec : Bool} {p : BlockShape} (hN : BlockNamesOk (V := V) d p.formers)
   (hF : ∀ (c : Nat) (cvTb : ConstantVal), p.formers[c]? = some cvTb →
     FormerInEnv mp.base2 cvTb (ConLeche.blockCapsAt p₁ c isRec) ∧
     FormerData mp.base2 cvTb (d.nP + d.nIdxAt c) d.resSort (d.ppsM c))
   {posKs : List (List (List ConLeche.NestFieldKind)) × List (List Expr) × ConLeche.NestState}
-  (hrun : ConLeche.PositivityRun (fueledOps .verified F) env env.find?
+  (hrun : ConLeche.PositivityRun (pureOps .verified) env env.find?
     p posKs.1 posKs.2.1 posKs.2.2)
   (hnames : p.memberNames = d.memberNames) (hlps : p.lps = lps)
   (hread : p.members.map (·.cvT) = p.formers)
@@ -569,12 +569,12 @@ install's positivity stage (`blockRunLink`): the normal form reads as the
 Π-tower over the datum's fields with holes (the datum's reading fact), so
 the producer's fields with holes ARE the datum's. -/
 theorem blockDeclaredShapes_of_run
-    {env : Env} (mp : EnvModelM V env) {F : Nat}
+    {env : Env} (mp : EnvModelM V env)
     {d : BlockData V} {lps : List Name} {p₁ : BlockShape}
     {isRec : Bool}
     {p : BlockShape} (hN : BlockNamesOk (V := V) d p.formers) (hcore : BlockHoleCtxFacts mp.base2 d lps p.formers p₁ isRec)
     {posKs : List (List (List ConLeche.NestFieldKind)) × List (List Expr) × ConLeche.NestState}
-    (hrun : ConLeche.PositivityRun (fueledOps .verified F) env env.find?
+    (hrun : ConLeche.PositivityRun (pureOps .verified) env env.find?
       p posKs.1 posKs.2.1 posKs.2.2)
     (hnames : p.memberNames = d.memberNames) (hlps : p.lps = lps)
   (hread : p.members.map (·.cvT) = p.formers)

@@ -35,8 +35,7 @@ structure BlockCtorPick where
 
 /-- **The constructors' data functions at one member of a block**:
 every constructor's data, from its stage run. -/
-theorem blockCtorFuns_of (mp : EnvModelM V env)
-    {F : Nat} {T : Name} {lps : List Name}
+theorem blockCtorFuns_of (mp : EnvModelM V env) {T : Name} {lps : List Name}
     {nP nIdx : Nat} {resSort : Level} {isProp large : Bool} {cvS cvTa : ConstantVal}
     {env₁ : Env} {caps : IndCaps}
     {ctorList : List (ConstantVal × Nat)}
@@ -44,7 +43,7 @@ theorem blockCtorFuns_of (mp : EnvModelM V env)
     (hlpsT : cvS.levelParams = lps)
     (hrunOf : ∀ (j : Nat) (ctor : ConstantVal × Nat), ctorList[j]? = some ctor →
       ∃ (c : ConstantVal × Nat) (sorts : List Level),
-        ConLeche.SumCtorRun .verified F env₁ env T lps nP nIdx
+        ConLeche.SumCtorRun .verified env₁ env T lps nP nIdx
           resSort isProp large c.1 ctor.2 cvTa ctor.1 sorts) :
     ∃ (idxF : Nat → List Expr) (dsF : Nat → (Name → Nat) → List Term)
       (esF : Nat → (Name → Nat) → List Term) (srcsF : Nat → List (Option Nat))

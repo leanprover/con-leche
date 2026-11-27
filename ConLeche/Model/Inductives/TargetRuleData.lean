@@ -29,7 +29,7 @@ open ConLeche (Env Expr Name Level ConstantVal ConstantInfo FEnv BlockShape Targ
 
 section Defs
 
-variable (mode : ConLeche.CheckMode) (F : Nat) (fe : FEnv) (p : BlockShape)
+variable (mode : ConLeche.CheckMode) (fe : FEnv) (p : BlockShape)
   (formerTys : List Expr)
   (out : List (ConstantVal × TargetMajor × List Expr))
 
@@ -74,7 +74,7 @@ open ConLeche (FEnv BlockShape TargetMajor RecShape CheckMode)
 
 section Pin
 
-variable {mode : CheckMode} {F : Nat} {fe : FEnv} {p : BlockShape} {nested : Bool}
+variable {mode : CheckMode} {fe : FEnv} {p : BlockShape} {nested : Bool}
   {block : List ConstantInfo} {formers : List ConstantVal}
   {memberCtors : List (List (ConstantVal × Nat))}
   {out : List (ConstantVal × TargetMajor × List Expr)}

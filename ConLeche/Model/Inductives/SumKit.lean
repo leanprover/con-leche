@@ -376,11 +376,10 @@ theorem CtorDataI.cross {m : EnvModel V env} {T : Name} {lps : List Name} {cvC :
 
 /-- The constructor's data, from its stage run at the environment
 holding the former. -/
-theorem sumCtorData_of (mp : EnvModelM V env)
-    {F : Nat} {T : Name} {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
+theorem sumCtorData_of (mp : EnvModelM V env) {T : Name} {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
     {isProp large : Bool} {cvC cvS cvTa cvCa : ConstantVal} {env₀ : Env} {caps : IndCaps}
     {sorts : List Level}
-    (hCtor : ConLeche.SumCtorRun .verified F env₀ env T lps nP nIdx resSort
+    (hCtor : ConLeche.SumCtorRun .verified env₀ env T lps nP nIdx resSort
       isProp large cvC nF cvTa cvCa sorts)
     (hfT : env.find? T = some (.indInfo cvS caps))
     (hlpsT : cvS.levelParams = lps) :
@@ -416,7 +415,7 @@ theorem sumCtorData_of (mp : EnvModelM V env)
       (∀ ρ : Nat → V, WellDenotedTy V ρ (mkPisAV ds (ctorBodyAVI mp.base2 T nP nF ψ Es))) ∧
       DomsBelow 0 ds ∧ (∀ E ∈ Es, Term.bvarsBelow (nP + nF) E) := by
     intro ψ
-    have hc := claimsAt_of mp ψ F
+    have hc := claimsAt_of mp ψ
     obtain ⟨Ta, hTa⟩ := acceptedReads_of mp.base2 ψ hst hw hbt' hL
     obtain ⟨-, -, hokT, -, -⟩ := hc.inferRow hst hw hbt' hL (CtxOk.nil hnil) hTa
     have hokT' : ∀ ρ : Nat → V, WellDenoted V ρ Ta := fun ρ =>
@@ -526,7 +525,7 @@ theorem sumCtorData_of (mp : EnvModelM V env)
   · -- the unsourced fields are propositional at a large-eliminating
     -- family instantiated at `Prop`
     intro hl ψ hw0 ρ hρ
-    have hc := claimsAt_of mp ψ F
+    have hc := claimsAt_of mp ψ
     have hC : Opened mp.base2 ψ (nP + nF) cvCa.type (fvsP ++ xFvs)
         (Expr.mkAppN (.const T (lps.map .param)) (fvsP ++ idxArgs))
         (((Classical.choose (hper ψ))).reverse)
@@ -587,11 +586,10 @@ under the parameters the field chain graded (at the block's level),
 bounded when the family is not `Prop`, and the index
 expressions graded and fitting the former's index telescope at every
 fitting field spine. -/
-theorem ctorFramesGen (mp : EnvModelM V env)
-    {F : Nat} {T : Name} {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
+theorem ctorFramesGen (mp : EnvModelM V env) {T : Name} {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
     {isProp large : Bool} {cvC cvTa cvCa : ConstantVal} {env₀ : Env}
     {sorts : List Level}
-    (hCtor : ConLeche.SumCtorRun .verified F env₀ env T lps nP nIdx resSort
+    (hCtor : ConLeche.SumCtorRun .verified env₀ env T lps nP nIdx resSort
       isProp large cvC nF cvTa cvCa sorts)
     (hTf : cvTa.type.hasFvar = false) (hTb : cvTa.type.looseBVarsBounded 0 = true)
     (hProp : isProp = true → (Level.isEquiv resSort .zero == some true) = true)
@@ -652,7 +650,7 @@ theorem ctorFramesGen (mp : EnvModelM V env)
           interp V (consList as ρ) ((((ds ψ).drop nP)).getD j default)
             ∈ˢ (univ ((sorts.getD j .zero).eval ψ) : V)) := by
     intro ψ
-    have hc := claimsAt_of mp ψ F
+    have hc := claimsAt_of mp ψ
     -- the former, opened at the parameters
     obtain ⟨Γt, Rt, hteleT, hT⟩ := opened_of hopT hTf hTb (hFD.read ψ) (hFD.okTy ψ)
     obtain ⟨pps', hst', hΓt⟩ := stripPisAV_of_piTeleAV hteleT
@@ -998,12 +996,11 @@ theorem ctorWalksGen {m : EnvModel V env} {T : Name} {lps : List Name} {cvT cvC 
     · rw [EqAll_idxEqsAt (hCD.lenE ψ) hsp.length_eq, hshift, frameIdx_consList hlenI]
 
 /-- **The P step at a sum-shaped constructor's cons**, for a given fibre fold. -/
-theorem stageCtorGen {T : Name}
-    {F : Nat} {lps : List Name} {nP nF nIdx j : Nat} {resSort : Level}
+theorem stageCtorGen {T : Name} {lps : List Name} {nP nF nIdx j : Nat} {resSort : Level}
     {isProp large : Bool} {cvC cvTa cvCa : ConstantVal} {env₀ env₁ : Env}
     (mp : EnvModelM V env)
     {sorts : List Level}
-    (hCtor : ConLeche.SumCtorRun .verified F env₀ env₁ T lps nP nIdx resSort
+    (hCtor : ConLeche.SumCtorRun .verified env₀ env₁ T lps nP nIdx resSort
       isProp large cvC nF cvTa cvCa sorts)
     -- the constructor is fresh at the cons's environment and its type
     -- resolves there

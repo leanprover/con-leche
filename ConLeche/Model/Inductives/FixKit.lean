@@ -78,13 +78,12 @@ theorem eval_le_idxUniv {ψ : Name → Nat} {isorts : List Level} {j : Nat} {s :
 
 /-- **The former's index telescope**, graded and bounded by the tuple
 universe at every parameter frame. -/
-theorem idxOk_of (mp : EnvModelM V env)
-    {F : Nat} {nP nIdx : Nat} {resSort : Level} {cvTa : ConstantVal}
+theorem idxOk_of (mp : EnvModelM V env) {nP nIdx : Nat} {resSort : Level} {cvTa : ConstantVal}
     (hTf : cvTa.type.hasFvar = false) (hTb : cvTa.type.looseBVarsBounded 0 = true)
     {tfvs : List Expr} {trest : Expr}
     (hopT : openPisAtFvars (nP + nIdx) cvTa.type 0 = some (tfvs, trest))
     {isorts : List Level}
-    (hsorts : ConLeche.FieldSorts .verified F env true false resSort nP
+    (hsorts : ConLeche.FieldSorts .verified env true false resSort nP
       (tfvs.drop nP) [] nIdx isorts)
     {ppsAll : (Name → Nat) → List Term}
     (hFD : FormerData mp.base2 cvTa (nP + nIdx) resSort ppsAll)
@@ -94,7 +93,7 @@ theorem idxOk_of (mp : EnvModelM V env)
   have hT : Opened mp.base2 ψ (nP + nIdx) cvTa.type tfvs trest
       (((ppsAll ψ)).reverse) (.sort (resSort.eval ψ)) :=
     opened_of_peel hopT hTf hTb (hFD.read ψ) (hFD.len ψ) (hFD.okTy ψ)
-  have hc := claimsAt_of mp ψ F
+  have hc := claimsAt_of mp ψ
   obtain ⟨-, hrows⟩ := hsorts
   have hlenT : tfvs.length = nP + nIdx := openPisAtFvars_length _ hopT
   have hΓ : (((ppsAll ψ)).reverse).length = nP + nIdx := by simp [hFD.len ψ]
@@ -297,10 +296,9 @@ set_option maxHeartbeats 6400000 in
 /-- **The constructors' conses, in order**: each constructor's stage
 (`stageCtorGen`), the former's data and leaf carried across, the
 constructors consed so far recorded (`ConsedAt`). -/
-theorem ctorsLoopAt
-    {F : Nat} {p : InductiveShape} {env₀ envI : Env} {cvS cvTa : ConstantVal}
+theorem ctorsLoopAt {p : InductiveShape} {env₀ envI : Env} {cvS cvTa : ConstantVal}
     {ctors ctorList : List (ConstantVal × Nat)} {sortss : List (List Level)}
-    (hCtors : ConLeche.SumCtorsRun .verified F env₀ envI p.cvT.name
+    (hCtors : ConLeche.SumCtorsRun .verified env₀ envI p.cvT.name
       p.cvT.levelParams p.nP p.nIdx p.resSort p.isProp p.large cvTa ctors ctorList sortss)
     (hnd : (ctorList.map (·.1.name)).Nodup)
     (hlpsT : cvTa.levelParams = p.cvT.levelParams)
@@ -1632,9 +1630,9 @@ theorem teleBound_walk (mp : EnvModelM V env) (ψ : Name → Nat)
       Expr.LeavesBounded e →
       (∀ k a, fvs[k]? = some a →
         denote mp.base2.acval env ψ (d + k) a.fvarTypeD = some (tl.getD k default)) →
-      (∀ k a, fvs[k]? = some a → ∃ (F : Nat) (t : Expr) (u : Level),
-        ConLeche.inferTypeCore .verified false env F (d + k) a.fvarTypeD = .ok t ∧
-        ConLeche.ensureSortCore .verified false env F (d + k) t = .ok u ∧ Level.eval ψ u ≤ w) →
+      (∀ k a, fvs[k]? = some a → ∃ (t : Expr) (u : Level),
+        ConLeche.inferTypeCore .verified false env (d + k) a.fvarTypeD = .ok t ∧
+        ConLeche.ensureSortCore .verified false env (d + k) t = .ok u ∧ Level.eval ψ u ≤ w) →
       ∀ k, k < n → ∀ ρ : Nat → V, Sat V (((tl.take k)).reverse ++ Δ) ρ →
         WellDenoted V ρ (tl.getD k default) ∧ interp V ρ (tl.getD k default) ∈ˢ (univ w : V)
   | 0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, k, hk, _, _ => absurd hk (Nat.not_lt_zero k)
@@ -1665,10 +1663,10 @@ theorem teleBound_walk (mp : EnvModelM V env) (ψ : Name → Nat)
         have hread0 : denote mp.base2.acval env ψ d ty = some t0 := by
           have := hread 0 _ rfl
           simpa [Expr.fvarTypeD] using this
-        obtain ⟨F, t, u, hi, hens, hle⟩ := hinf 0 _ rfl
+        obtain ⟨t, u, hi, hens, hle⟩ := hinf 0 _ rfl
         simp only [Nat.add_zero, Expr.fvarTypeD] at hi hens
         have hCty := hC.forallE_ty
-        have hrow := (claimsAt_of mp ψ F).sortRow hi hens hws2.1 hbty hLty hCty hread0
+        have hrow := (claimsAt_of mp ψ).sortRow hi hens hws2.1 hbty hLty hCty hread0
         cases k with
         | zero =>
           simp only [List.take_zero, List.reverse_nil, List.nil_append] at hρ
@@ -1684,13 +1682,13 @@ theorem teleBound_walk (mp : EnvModelM V env) (ψ : Name → Nat)
             intro k a hk
             have := hread (k + 1) a (by simpa using hk)
             rwa [show d + (k + 1) = d + 1 + k from by omega] at this
-          have hinf' : ∀ k a, fvs'[k]? = some a → ∃ (F : Nat) (t : Expr) (u : Level),
-              ConLeche.inferTypeCore .verified false env F (d + 1 + k) a.fvarTypeD = .ok t ∧
-              ConLeche.ensureSortCore .verified false env F (d + 1 + k) t = .ok u ∧ Level.eval ψ u ≤ w := by
+          have hinf' : ∀ k a, fvs'[k]? = some a → ∃ (t : Expr) (u : Level),
+              ConLeche.inferTypeCore .verified false env (d + 1 + k) a.fvarTypeD = .ok t ∧
+              ConLeche.ensureSortCore .verified false env (d + 1 + k) t = .ok u ∧ Level.eval ψ u ≤ w := by
             intro k a hk
-            obtain ⟨F, t, u, h1, h2, h3⟩ := hinf (k + 1) a (by simpa using hk)
+            obtain ⟨t, u, h1, h2, h3⟩ := hinf (k + 1) a (by simpa using hk)
             rw [show d + (k + 1) = d + 1 + k from by omega] at h1 h2
-            exact ⟨F, t, u, h1, h2, h3⟩
+            exact ⟨t, u, h1, h2, h3⟩
           have hρ' : Sat V (((tl'.take k)).reverse ++ (t0 :: Δ)) ρ := by
             simpa [List.take_succ_cons, List.reverse_cons, List.append_assoc] using hρ
           have := teleBound_walk mp ψ n hop' hlen' hC' hws' hb' hL' hread' hinf' k (by omega) ρ hρ'

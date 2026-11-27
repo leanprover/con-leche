@@ -292,15 +292,15 @@ private theorem openPis_dom_endsInSort {u : Level} {j : Nat} :
 /-- **The stored conclusion infers to the motive's sort** (`motiveLevel?`): a type inferred
 at the empty context, opened `n + 1` binders deep, whose conclusion applies a rule-prefix
 binder of type `∀ …, Sort u`, has its opened conclusion inferred to `Sort u`. -/
-theorem storedMotive_sort {envK : Env} {F : Nat} {S st : Expr} {n rP : Nat}
+theorem storedMotive_sort {envK : Env} {S st : Expr} {n rP : Nat}
     {fvs : List Expr} {o : Expr} {pre idx : List Expr} {rest body : Expr} {u : Level}
-    (hinf : inferTypeCore .verified false envK F 0 S = .ok st)
+    (hinf : inferTypeCore .verified false envK 0 S = .ok st)
     (hop : openPisAtFvars (n + 1) S 0 = some (fvs, o)) (hrP : rP ≤ n)
     (hpre : S.stripPis rP = some (pre, rest))
     (hidx : rest.stripPis (n - rP + 1) = some (idx, body))
     (hml : ConLeche.motiveLevel? pre (n - rP) body = some u) :
-    inferTypeCore .verified false envK F (n + 1) o = .ok (.sort u) ∧
-      ensureSortCore .verified false envK F (n + 1) (.sort u) = .ok u := by
+    inferTypeCore .verified false envK (n + 1) o = .ok (.sort u) ∧
+      ensureSortCore .verified false envK (n + 1) (.sort u) = .ok u := by
   have hall := ConLeche.stripPis_append rP hpre hidx
   rw [show rP + (n - rP + 1) = n + 1 by omega] at hall
   have ho := ConLeche.Verify.openPisAtFvars_instSeq (n + 1) hop hall
@@ -336,8 +336,6 @@ theorem storedMotive_sort {envK : Env} {F : Nat} {S st : Expr} {n rP : Nat}
         subst ho
         obtain ⟨bt, w, hbt, hw⟩ := inferTypeCore_openPis_body n hop hinf
         rw [Nat.zero_add] at hbt hw
-        have hF : 1 ≤ F := inferTypeCore_pos hbt
-        obtain ⟨F₀, rfl⟩ : ∃ F₀, F = F₀ + 1 := ⟨F - 1, by omega⟩
         obtain ⟨tf, htf⟩ := inferTypeCore_mkAppN_fn_inv as' hbt
         obtain ⟨-, rfl⟩ := ConLeche.Rules.inferTypeCore_fvar_inv htf
         have hlen := inferTypeCore_mkAppN_endsInSort_len as' htf hEty hbt
@@ -358,9 +356,9 @@ theorem storedMotive_sort {envK : Env} {F : Nat} {S st : Expr} {n rP : Nat}
 install): at every level assignment the stored type reads, its reading
 is a graded type, and it agrees with the generated type's reading as an
 `n`-binder tower at every valuation. -/
-theorem storedTy_sem {env : Env} (mp : EnvModelM V env) {F : Nat}
+theorem storedTy_sem {env : Env} (mp : EnvModelM V env)
     {rec : Name} {lps : List Name} {n : Nat} {S G : Expr}
-    (hck : ConLeche.recTyCheck (ConLeche.fueledOps .verified F) (ConLeche.mkFEnv env) rec lps n
+    (hck : ConLeche.recTyCheck (ConLeche.pureOps .verified) (ConLeche.mkFEnv env) rec lps n
       S G = .ok ())
     (hGb : G.looseBVarsBounded 0 = true)
     (hGr : ∀ φ : Name → Nat, ∃ TG, denote mp.base2.acval env φ 0 G = some TG)
@@ -376,13 +374,13 @@ theorem storedTy_sem {env : Env} (mp : EnvModelM V env) {F : Nat}
           TeleFitPA V ρ TS ws restS → interp V ρ restS ∈ˢ (univ (u.eval φ) : V) := by
   obtain ⟨hSb, hSf, hGf, -, -, ⟨st, u, hinf, hens⟩, sfvs, srest, gfvs, grest, hopS, hopG,
     hdoms, hres⟩ := ConLeche.recTyCheck_inv hck
-  have hc := claimsAt_of (V := V) mp φ F
+  have hc := claimsAt_of (V := V) mp φ
   have hwS : Expr.WScoped 0 S := Expr.WScoped.of_not_hasFvar hSf
   have hnlS : S.fvarLeaves = [] := Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf
   have hLS : Expr.LeavesBounded S := fun l hl => by
     rw [hnlS] at hl; exact absurd hl List.not_mem_nil
-  have hinf' : inferTypeCore .verified false env F 0 S = .ok st := hinf
-  have hens' : ConLeche.ensureSortCore .verified false env F 0 st = .ok u := hens
+  have hinf' : inferTypeCore .verified false env 0 S = .ok st := hinf
+  have hens' : ConLeche.ensureSortCore .verified false env 0 st = .ok u := hens
   obtain ⟨TS, hTS⟩ := acceptedReads_of mp.base2 φ hinf' hwS hSb hLS
   have hsr := hc.sortRow hinf' hens' hwS hSb hLS (CtxOk.nil hnlS) hTS
   have hTSw : ∀ ρ : Nat → V, WellDenotedTy V ρ TS := fun ρ =>
@@ -443,17 +441,17 @@ theorem storedTy_sem {env : Env} (mp : EnvModelM V env) {F : Nat}
 
 /-- **A declared former and its reduct, in the model**: both checked, and convertible at the
 empty context, they read at every level assignment as graded types of one value. -/
-theorem storedFormer_sem {env : Env} (mp : EnvModelM V env) {F : Nat} {a b : ConstantVal}
-    (h₁ : ConLeche.checkConstantVal (ConLeche.fueledOps .verified F) env a = .ok ())
-    (h₂ : ConLeche.checkConstantVal (ConLeche.fueledOps .verified F) env b = .ok ())
-    (hd : (ConLeche.fueledOps .verified F).isDefEq env 0 a.type b.type = .ok true)
+theorem storedFormer_sem {env : Env} (mp : EnvModelM V env) {a b : ConstantVal}
+    (h₁ : ConLeche.checkConstantVal (ConLeche.pureOps .verified) env a = .ok ())
+    (h₂ : ConLeche.checkConstantVal (ConLeche.pureOps .verified) env b = .ok ())
+    (hd : (ConLeche.pureOps .verified).isDefEq env 0 a.type b.type = .ok true)
     (φ : Name → Nat) :
     ∃ Ta Tb, denote mp.base2.acval env φ 0 a.type = some Ta ∧
       denote mp.base2.acval env φ 0 b.type = some Tb ∧
       (∀ ρ : Nat → V, WellDenotedTy V ρ Ta) ∧ (∀ ρ : Nat → V, WellDenotedTy V ρ Tb) ∧
       ∀ ρ : Nat → V, interp V ρ Ta = interp V ρ Tb := by
   have read : ∀ {c : ConstantVal},
-      ConLeche.checkConstantVal (ConLeche.fueledOps .verified F) env c = .ok () →
+      ConLeche.checkConstantVal (ConLeche.pureOps .verified) env c = .ok () →
       Expr.WScoped 0 c.type ∧ c.type.looseBVarsBounded 0 = true ∧ Expr.LeavesBounded c.type ∧
       c.type.fvarLeaves = [] ∧ ∃ T, denote mp.base2.acval env φ 0 c.type = some T ∧
         ∀ ρ : Nat → V, WellDenotedTy V ρ T := by
@@ -464,12 +462,12 @@ theorem storedFormer_sem {env : Env} (mp : EnvModelM V env) {F : Nat} {a b : Con
     have hL : Expr.LeavesBounded c.type := fun l hl => by
       rw [hnl] at hl; exact absurd hl List.not_mem_nil
     obtain ⟨T, hT⟩ := acceptedReads_of mp.base2 φ hinf hw hb hL
-    have hsr := (claimsAt_of (V := V) mp φ F).sortRow hinf hens hw hb hL (CtxOk.nil hnl) hT
+    have hsr := (claimsAt_of (V := V) mp φ).sortRow hinf hens hw hb hL (CtxOk.nil hnl) hT
     exact ⟨hw, hb, hL, hnl, T, hT, fun ρ =>
       ⟨(hsr ρ (Sat_nil V ρ)).1, IsTy_of_mem_univ (hsr ρ (Sat_nil V ρ)).2⟩⟩
   obtain ⟨hwa, hba, hLa, hna, Ta, hTa, hwTa⟩ := read h₁
   obtain ⟨hwb, hbb, hLb, hnb, Tb, hTb, hwTb⟩ := read h₂
-  have hres := (claimsAt_of (V := V) mp φ F).defEqRow hd hwa hba hLa hwb hbb hLb
+  have hres := (claimsAt_of (V := V) mp φ).defEqRow hd hwa hba hLa hwb hbb hLb
     (CtxOk.nil hna) (CtxOk.nil hnb) hTa hTb (fun ρ _ => hwTa ρ) (fun ρ _ => hwTb ρ)
   exact ⟨Ta, Tb, hTa, hTb, hwTa, hwTb, fun ρ => hres ρ (Sat_nil V ρ)⟩
 
@@ -479,16 +477,16 @@ theorem storedFormer_sem {env : Env} (mp : EnvModelM V env) {F : Nat} {a b : Con
 generated install): at every level assignment where the generated side
 reads, the stored side reads, is graded, and reads as the generated
 one. -/
-theorem storedRhs_sem {env : Env} (mp : EnvModelM V env) {F : Nat}
+theorem storedRhs_sem {env : Env} (mp : EnvModelM V env)
     {rec ctor : Name} {lps : List Name} {s g : Expr}
-    (hck : ConLeche.ruleAgree (ConLeche.fueledOps .verified F) (ConLeche.mkFEnv env) rec ctor lps
+    (hck : ConLeche.ruleAgree (ConLeche.pureOps .verified) (ConLeche.mkFEnv env) rec ctor lps
       s g = .ok ())
     (hgb : g.looseBVarsBounded 0 = true) (φ : Name → Nat) {Rg : Term}
     (hRg : denote mp.base2.acval env φ 0 g = some Rg) :
     ∃ Rs, denote mp.base2.acval env φ 0 s = some Rs ∧
       ∀ ρ : Nat → V, WellDenoted V ρ Rs ∧ interp V ρ Rs = interp V ρ Rg := by
   obtain ⟨hsb, hsf, hgf, -, -, ts, tg, hts, htg, hdt, hds⟩ := ConLeche.ruleAgree_inv hck
-  have hc := claimsAt_of (V := V) mp φ F
+  have hc := claimsAt_of (V := V) mp φ
   have hws : Expr.WScoped 0 s := Expr.WScoped.of_not_hasFvar hsf
   have hnls : s.fvarLeaves = [] := Expr.fvarLeaves_eq_nil_of_not_hasFvar hsf
   have hLs : Expr.LeavesBounded s := fun l hl => by
@@ -497,33 +495,33 @@ theorem storedRhs_sem {env : Env} (mp : EnvModelM V env) {F : Nat}
   have hnlg : g.fvarLeaves = [] := Expr.fvarLeaves_eq_nil_of_not_hasFvar hgf
   have hLg : Expr.LeavesBounded g := fun l hl => by
     rw [hnlg] at hl; exact absurd hl List.not_mem_nil
-  have hts' : inferTypeCore .verified false env F 0 s = .ok ts := hts
-  have htg' : inferTypeCore .verified false env F 0 g = .ok tg := htg
+  have hts' : inferTypeCore .verified false env 0 s = .ok ts := hts
+  have htg' : inferTypeCore .verified false env 0 g = .ok tg := htg
   obtain ⟨Rs, hRs⟩ := acceptedReads_of mp.base2 φ hts' hws hsb hLs
   obtain ⟨tsa, htsa⟩ := hc.reads hts' hws hsb hLs (CtxOk.nil hnls) hRs
   obtain ⟨tga, htga⟩ := hc.reads htg' hwg hgb hLg (CtxOk.nil hnlg) hRg
   obtain ⟨hRsw, htsw, hRsm⟩ := hc.infer hts' hws hsb hLs (CtxOk.nil hnls) hRs htsa
   obtain ⟨hRgw, htgw, hRgm⟩ := hc.infer htg' hwg hgb hLg (CtxOk.nil hnlg) hRg htga
   -- the two types, and the two sides
-  have hwts := inferTypeCore_WScoped mp.base2.wf F hts' hws
-  have hbts := inferTypeCore_looseBVars mp.base2.wf F hts' hws hsb hLs
+  have hwts := inferTypeCore_WScoped mp.base2.wf hts' hws
+  have hbts := inferTypeCore_looseBVars mp.base2.wf hts' hws hsb hLs
   have hLts : Expr.LeavesBounded ts := fun l hl =>
-    hLs l (inferTypeCore_fvarLeaves mp.base2.wf F hts' hws l hl)
-  have hwtg := inferTypeCore_WScoped mp.base2.wf F htg' hwg
-  have hbtg := inferTypeCore_looseBVars mp.base2.wf F htg' hwg hgb hLg
+    hLs l (inferTypeCore_fvarLeaves mp.base2.wf hts' hws l hl)
+  have hwtg := inferTypeCore_WScoped mp.base2.wf htg' hwg
+  have hbtg := inferTypeCore_looseBVars mp.base2.wf htg' hwg hgb hLg
   have hLtg : Expr.LeavesBounded tg := fun l hl =>
-    hLg l (inferTypeCore_fvarLeaves mp.base2.wf F htg' hwg l hl)
+    hLg l (inferTypeCore_fvarLeaves mp.base2.wf htg' hwg l hl)
   have hnlts : ts.fvarLeaves = [] := by
     cases h : ts.fvarLeaves with
     | nil => rfl
     | cons l _ =>
-      have := inferTypeCore_fvarLeaves mp.base2.wf F hts' hws l (by rw [h]; exact List.mem_cons_self)
+      have := inferTypeCore_fvarLeaves mp.base2.wf hts' hws l (by rw [h]; exact List.mem_cons_self)
       rw [hnls] at this; exact absurd this List.not_mem_nil
   have hnltg : tg.fvarLeaves = [] := by
     cases h : tg.fvarLeaves with
     | nil => rfl
     | cons l _ =>
-      have := inferTypeCore_fvarLeaves mp.base2.wf F htg' hwg l (by rw [h]; exact List.mem_cons_self)
+      have := inferTypeCore_fvarLeaves mp.base2.wf htg' hwg l (by rw [h]; exact List.mem_cons_self)
       rw [hnlg] at this; exact absurd this List.not_mem_nil
   have hty := hc.defEqRow hdt hwts hbts hLts hwtg hbtg hLtg (CtxOk.nil hnlts) (CtxOk.nil hnltg)
     htsa htga (fun ρ hρ => htsw ρ hρ) (fun ρ hρ => htgw ρ hρ)
