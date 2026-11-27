@@ -55,8 +55,8 @@ theorem find?_cons_fresh {c ci : ConstantInfo} {env : Env} {n : Name}
 
 /-- **A new theorem's type reads as a truth value**: the theorem record's check finds it a
 proposition before the record, and it reads the same after it. -/
-theorem new_thm_prop {F : Nat} {env env₂ : Env} {d : Declaration}
-    (hrun : DeclRun F (ConLeche.Semantics.DeclIndRunDispatchK F env) env d env₂) {fe : FEnv}
+theorem new_thm_prop {env env₂ : Env} {d : Declaration}
+    (hrun : DeclRun (ConLeche.Semantics.DeclIndRunDispatchK env) env d env₂) {fe : FEnv}
     (hch : PushChain env fe) (he : fe.env = env₂)
     (hmem : ∀ c ∈ env₂.consts, c ∉ env.consts → c ∈ declConstants d)
     (mp : EnvModelM V env) {a' : Name → (Name → Nat) → Term}
@@ -79,14 +79,14 @@ theorem new_thm_prop {F : Nat} {env env₂ : Env} {d : Declaration}
   obtain ⟨htf', hbt'⟩ := stored_syntax hann hitf hlbt
   refine SemPropType.of_denote (fun ψ => pushChain_denote_old hch hleaf htr ψ)
     (semPropType_of_run mp (Expr.WScoped.of_not_hasFvar htf') hbt' (fun l hl => ?_)
-      (Expr.fvarLeaves_eq_nil_of_not_hasFvar htf') ⟨F, hprop⟩)
+      (Expr.fvarLeaves_eq_nil_of_not_hasFvar htf') hprop)
   rw [Expr.fvarLeaves_eq_nil_of_not_hasFvar htf'] at hl
   exact absurd hl List.not_mem_nil
 
 /-- **A new proof's leaf is the canonical proof**: a stored constant a record adds, a theorem or
 of a type that reads as a truth value, gets it from its install. -/
-theorem new_proof_leaf {F : Nat} {env env₂ : Env} {d : Declaration}
-    (hrun : DeclRun F (ConLeche.Semantics.DeclIndRunDispatchK F env) env d env₂) {fe : FEnv}
+theorem new_proof_leaf {env env₂ : Env} {d : Declaration}
+    (hrun : DeclRun (ConLeche.Semantics.DeclIndRunDispatchK env) env d env₂) {fe : FEnv}
     (hch : PushChain env fe) (he : fe.env = env₂)
     (hmem : ∀ c ∈ env₂.consts, c ∉ env.consts → c ∈ declConstants d)
     {a a' : Name → (Name → Nat) → Term}
@@ -170,7 +170,7 @@ theorem pureRun_proofs :
     exact ⟨mp, fun _ _ => rfl, hcov, hN, hPL⟩
   | @cons pd ds E E₁ E' hstep rest ih =>
     intro mp hcov hN hPL
-    obtain ⟨F, hF⟩ := hstep
+    have hF := hstep
     have henv : EnvWF E := mp.base2.wf
     have hrunD := checkDeclRun_ofEnvFactsK hF
     obtain ⟨⟨mp₁, hleaf₁, hcov₁, hPL₁⟩, hN₁⟩ := declStep_agrees mp hcov hN hrunD

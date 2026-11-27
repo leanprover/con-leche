@@ -97,19 +97,19 @@ variable {envC : Env} (acval : Name → (Name → Nat) → Term) (ctx : NestCtx)
 /-- **The class → node relation**: the class is guarded at the prefix
 spine, and either a member class at node `0` or an outside class whose
 major matches node `b`'s key read back. -/
-@[expose] def nlRel (envC : Env) (F : Nat) (formerTys : List Expr) (c b : Nat) : Prop :=
+@[expose] def nlRel (envC : Env) (formerTys : List Expr) (c b : Nat) : Prop :=
   tgtClsG d acval envC p out ψ ρ xs c ∧
     (((tgtMajor out c).member.isSome = true ∧ b = 0) ∨
       (0 < b ∧ b ≤ ns.length ∧
-        NodeMajor F envC p formerTys ctx (tgtMajor out c) (ns.getD (b - 1) default)))
+        NodeMajor envC p formerTys ctx (tgtMajor out c) (ns.getD (b - 1) default)))
 
 /-- **The frame half of the class tie at a node list**: an outside class
 matching a listed node's key read back reads its parameters as the
 read-back key's at every prefix spine it is guarded at (the class match's
 defeq soundness, `param_read_eq`, along the family's parameter
 telescope). -/
-@[expose] def NodeFrameTie (envC : Env) (F : Nat) (formerTys : List Expr) : Prop :=
-  ∀ c, c < (tgtRs out).length → ∀ t ∈ ns, NodeMajor F envC p formerTys ctx (tgtMajor out c) t →
+@[expose] def NodeFrameTie (envC : Env) (formerTys : List Expr) : Prop :=
+  ∀ c, c < (tgtRs out).length → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (tgtMajor out c) t →
     SpineFit ρ (blockRulePdomsAV acval envC p (tgtRs out) ψ c) xs →
     (tgtMajor out c).ds.map (fun x => interp V (consList xs ρ)
         ((denote acval envC ψ (tgtRP p c) x).getD default))
@@ -175,14 +175,14 @@ node's key read back. -/
 @[expose] def NodeListCover (acval : Name → (Name → Nat) → Term) (envC : Env)
     (ctx : NestCtx) (d : BlockData V) (p : BlockShape)
     (out : List (ConstantVal × TargetMajor × List Expr)) (ns : List PosTree) (ψ : Name → Nat)
-    (ρ : Nat → V) (xs : List V) (F : Nat) (formerTys : List Expr) : Prop :=
+    (ρ : Nat → V) (xs : List V) (formerTys : List Expr) : Prop :=
   ∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-    tgtClsG d acval envC p out ψ ρ xs c → ∃ t ∈ ns, NodeMajor F envC p formerTys ctx (tgtMajor out c) t
+    tgtClsG d acval envC p out ψ ρ xs c → ∃ t ∈ ns, NodeMajor envC p formerTys ctx (tgtMajor out c) t
 
 /-- **The presentation's DYNAMIC part over a node list**: the admissible
 frames, their three kit facts, and the calls at the call relation `call` —
 stated at the list's data. -/
-structure TgtNodeDyn (F : Nat) {envC : Env} (mpC : EnvModelM V envC)
+structure TgtNodeDyn {envC : Env} (mpC : EnvModelM V envC)
     (ctx : NestCtx) (d : BlockData V) (p : BlockShape) (formerTys : List Expr)
     (out : List (ConstantVal × TargetMajor × List Expr)) (Dc : Nat → LfpDatum V)
     (mc : Nat → Nat) (cvc : Nat → ConstantVal) (ns : List PosTree) (ψ : Name → Nat)
@@ -214,7 +214,7 @@ structure TgtNodeDyn (F : Nat) {envC : Env} (mpC : EnvModelM V envC)
       (nlDb mpC d ns b).HFits (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)
         ((nlDb mpC d ns b).carrier (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)) t c j fs
   hcall : ∀ c b, c < (tgtRs out).length →
-    nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC F formerTys c b →
+    nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b →
     tgtClsLive d Dc cvc mpC.base2.acval envC p out ψ ρ xs c → ∀ t j fs,
     t ∈ˢ (nlDb mpC d ns b).idx (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)
       (tgtClsM mc p out c) →
@@ -225,7 +225,7 @@ structure TgtNodeDyn (F : Nat) {envC : Env} (mpC : EnvModelM V envC)
       t' ∈ˢ tgtClsIs d Dc mc cvc mpC.base2.acval envC p out ψ ρ xs c' →
       y ∈ˢ app (tgtClsCr d Dc mc cvc mpC.base2.acval envC p out ψ ρ xs c') t' →
       call xs c j fs (tagged c' t' y) →
-      ∃ b', nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC F formerTys c' b' ∧
+      ∃ b', nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c' b' ∧
         NodeLands (ns.length + 1) (nlDb mpC d ns) (nlψ envC ns ψ)
           (nlFr mpC ctx d ns ψ ρ xs) (nlDp ns) Adm b (tgtClsM mc p out c) t j fs b'
           (tgtClsM mc p out c') t' y
@@ -269,7 +269,7 @@ section Build
 variable {envC : Env} {mpC : EnvModelM V envC} {ctx : NestCtx} {d : BlockData V}
   {p : BlockShape} {formerTys : List Expr} {out : List (ConstantVal × TargetMajor × List Expr)}
   {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal} {ns : List PosTree}
-  {ψ : Name → Nat} {ρ : Nat → V} {xs : List V} {F : Nat}
+  {ψ : Name → Nat} {ρ : Nat → V} {xs : List V}
 
 theorem getD_mem_of_lt {ns : List PosTree} {b : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) :
     ns.getD (b - 1) default ∈ ns := by
@@ -286,9 +286,9 @@ theorem nlRel_tie (hcov : LfpCover mpC [])
     (hnP : ∀ c, c < (tgtRs out).length → ctx.nP ≤ tgtRP p c)
     (hpd : ∀ c, c < (tgtRs out).length →
       (blockRulePdomsAV mpC.base2.acval envC p (tgtRs out) ψ c).length = tgtRP p c)
-    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC F formerTys)
+    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC formerTys)
     {c b : Nat} (hc : c < (tgtRs out).length)
-    (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC F formerTys c b) :
+    (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b) :
     tgtClsD d Dc out c = nlDb mpC d ns b ∧ tgtClsψ cvc out ψ c = nlψ envC ns ψ b ∧
       tgtClsFr d mpC.base2.acval envC p out ψ ρ xs c = nlFr mpC ctx d ns ψ ρ xs b := by
   obtain ⟨hg, ⟨hm, rfl⟩ | ⟨h0, hbl, hNM⟩⟩ := hR
@@ -321,9 +321,9 @@ theorem nlRel_live (hcov : LfpCover mpC [])
     (hnP : ∀ c, c < (tgtRs out).length → ctx.nP ≤ tgtRP p c)
     (hpd : ∀ c, c < (tgtRs out).length →
       (blockRulePdomsAV mpC.base2.acval envC p (tgtRs out) ψ c).length = tgtRP p c)
-    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC F formerTys)
+    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC formerTys)
     {c b : Nat} (hc : c < (tgtRs out).length)
-    (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC F formerTys c b)
+    (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b)
     (hl : tgtClsLive d Dc cvc mpC.base2.acval envC p out ψ ρ xs c) :
     nlLive mpC ctx d ns ψ ρ xs b := by
   obtain ⟨hD, hψ', hfr⟩ := nlRel_tie (mc := mc) hcov hF hcls hsel hnP hpd hfrT hc hR
@@ -355,13 +355,13 @@ theorem tgtNodePres_of_list (hcov : LfpCover mpC []) (hd0 : d.toLfp ∈ mpC.lfpB
     (hnCt : ∀ c, c < (tgtRs out).length →
       blockRecNCt (tgtRs out) c = (tgtClsD d Dc out c).nctors (tgtClsM mc p out c))
     {call : List V → Nat → Nat → List V → V → Prop}
-    (Dy : TgtNodeDyn F mpC ctx d p formerTys out Dc mc cvc ns ψ ρ xs call)
-    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC F formerTys)
-    (hcover : NodeListCover mpC.base2.acval envC ctx d p out ns ψ ρ xs F formerTys) :
+    (Dy : TgtNodeDyn mpC ctx d p formerTys out Dc mc cvc ns ψ ρ xs call)
+    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC formerTys)
+    (hcover : NodeListCover mpC.base2.acval envC ctx d p out ns ψ ρ xs formerTys) :
     ∃ P : TgtNodePres envC mpC.base2.acval p out d Dc mc cvc ψ ρ xs call,
       TgtNodeHex P := by
   have htie := fun (c b : Nat) (hc : c < (tgtRs out).length)
-      (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC F formerTys c b) =>
+      (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b) =>
     nlRel_tie (Dc := Dc) (mc := mc) (cvc := cvc) hcov hF hcls hsel hnP hpd hfrT hc hR
   have hmemB : ∀ b, b < ns.length + 1 → nlDb mpC d ns b ∈ mpC.lfpBlocks := by
     intro b _
@@ -370,7 +370,7 @@ theorem tgtNodePres_of_list (hcov : LfpCover mpC []) (hd0 : d.toLfp ∈ mpC.lfpB
     · exact hd0
     · exact lfpSel_mem_blocks hd0 _
   have hliveR := fun (c b : Nat) (hc : c < (tgtRs out).length)
-      (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC F formerTys c b) =>
+      (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b) =>
     nlRel_live (Dc := Dc) (mc := mc) (cvc := cvc) hcov hF hcls hsel hnP hpd hfrT hc hR
   refine ⟨{
     nC := ns.length + 1
@@ -386,7 +386,7 @@ theorem tgtNodePres_of_list (hcov : LfpCover mpC []) (hd0 : d.toLfp ∈ mpC.lfpB
     hAdm := Dy.hAdm
     top := Dy.top
     trans := Dy.trans
-    Rel := fun c b => nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC F formerTys c b ∧
+    Rel := fun c b => nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b ∧
       tgtClsLive d Dc cvc mpC.base2.acval envC p out ψ ρ xs c
     mOf := fun c _ => tgtClsM mc p out c
     hb := fun c b _ hR => by

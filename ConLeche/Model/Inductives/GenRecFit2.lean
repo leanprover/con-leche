@@ -79,7 +79,7 @@ theorem getD_map_interp {ρ : Nat → V} {ts : List Term} {q : Nat} (hq : q < ts
 
 section Core
 
-variable {F : Nat} {envC : Env} {pp : BlockShape}
+variable {envC : Env} {pp : BlockShape}
   {out : List (ConstantVal × TargetMajor × List Expr)}
   {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
   {cvc : Nat → ConstantVal}
@@ -89,7 +89,7 @@ set_option maxHeartbeats 4000000 in
 a level valuation `ψj` agreeing with the class's on the constructor's level parameters and a
 parameter list whose values make the class's frame at the prefix, the prefix, the indices and
 the constructor application fit the recursor's whole telescope. -/
-theorem genFit2_core (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+theorem genFit2_core (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hcov : LfpCover mpC []) {ψ : Name → Nat} {ρ : Nat → V}
     (hB : GenClsBack pp out mpC d Dc mc cvc ψ ρ)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
@@ -256,7 +256,7 @@ end Core
 
 section Assembly
 
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
+variable {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
   {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
   {cvc : Nat → ConstantVal}
@@ -267,9 +267,9 @@ read off `GenLv` and its frame off `GenPs` — the prefix's leading `nP` values 
 class (the block's parameter count, `member_facts`), the pins read at the prefix (the key
 frame) at an outside one. -/
 theorem genRecFit2
-    (R : GenRecRun .verified F (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nestedBit
+    (R : GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nestedBit
       pos block out)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) (hcov : LfpCover mpC [])
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out)) (hcov : LfpCover mpC [])
     {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
     {ppsOf : Nat → (Name → Nat) → List Term} (hdR : d = blockDataOf V pp pk uOfD ppsOf)
     (hB : ∀ ψ ρ, GenClsBack pp out mpC d Dc mc cvc ψ ρ)

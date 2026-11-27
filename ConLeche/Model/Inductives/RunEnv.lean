@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Env.CanonCrest
 public import ConLeche.Model.Cover
 public import ConLeche.Verify.EnvExt
-import ConLeche.Verify.BridgeDecl
 import ConLeche.Verify.Cached.BridgeCS4
 import ConLeche.Verify.Inductives.NestContInv
 
@@ -12,60 +11,33 @@ public section
 /-!
 # What a run reads of an environment
 
-A family's telescope walk (`familyTelescope`) gives one result at every fuel that reaches one
-(`familyTelescope_unique`), named as any run reads it (`readTelescope`), and reads alike at an
-extension of the environment it ran at (`familyTelescope_ext`).  What a run needs of an
-environment to be read at its extensions is `NatFacts`; the tables across added constants keep
-their old names' entries (`findTable_of_added`).
+A family's telescope walk (`familyTelescope`), named as any run reads it (`readTelescope`),
+reads alike at an extension of the environment it ran at (`familyTelescope_ext`).  What a run
+needs of an environment to be read at its extensions is `NatFacts`; the tables across added
+constants keep their old names' entries (`findTable_of_added`).
 -/
 
 namespace ConLeche.Model
 open ConLeche.Semantics
 open ConLeche.Term ConLeche.Verify
 
-open ConLeche (Env Expr Name ConstantVal ConstantInfo IndCaps fueledOps reducedFormer)
+open ConLeche (Env Expr Name ConstantVal ConstantInfo IndCaps pureOps)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-- A family's telescope is one, at every fuel a run has. -/
-theorem familyTelescope_unique {env : Env} {cv : ConstantVal} {caps : IndCaps} {F₁ F₂ : Nat}
-    {t₁ t₂ : Expr}
-    (h₁ : ConLeche.familyTelescope (fueledOps .verified F₁) env cv caps = .ok t₁)
-    (h₂ : ConLeche.familyTelescope (fueledOps .verified F₂) env cv caps = .ok t₂) : t₁ = t₂ := by
-  rcases ConLeche.familyTelescope_cases h₁ with ⟨hfl, rfl⟩ | ⟨hfl, r₁, hr₁, rfl⟩ <;>
-  rcases ConLeche.familyTelescope_cases h₂ with ⟨hfl', rfl⟩ | ⟨hfl', r₂, hr₂, rfl⟩
-  · rfl
-  · rw [hfl] at hfl'; exact nomatch hfl'
-  · rw [hfl] at hfl'; exact nomatch hfl'
-  · have g₁ : reducedFormer (fueledOps .verified (max F₁ F₂)) env cv (caps.nparams + caps.nIdx)
-        = .ok r₁ := by
-      rw [← reducedFormer_datF]
-      exact ConLeche.Cached.FueledM.up (Nat.le_max_left _ _) (by rw [reducedFormer_datF]; exact hr₁)
-    have g₂ : reducedFormer (fueledOps .verified (max F₁ F₂)) env cv (caps.nparams + caps.nIdx)
-        = .ok r₂ := by
-      rw [← reducedFormer_datF]
-      exact ConLeche.Cached.FueledM.up (Nat.le_max_right _ _) (by rw [reducedFormer_datF]; exact hr₂)
-    rw [g₁] at g₂
-    obtain rfl : r₁ = r₂ := by simpa using g₂
-    rfl
-
-open Classical in
 /-- **A family's telescope, as any run reads it** (its declared type where no run reaches one). -/
 noncomputable def readTelescope (env : Env) (cv : ConstantVal) (caps : IndCaps) : Expr :=
-  if h : ∃ F ty, ConLeche.familyTelescope (fueledOps .verified F) env cv caps = .ok ty then
-    h.choose_spec.choose
-  else cv.type
+  match ConLeche.familyTelescope (pureOps .verified) env cv caps with
+  | .ok ty => ty
+  | .error _ => cv.type
 
-theorem readTelescope_eq {env : Env} {cv : ConstantVal} {caps : IndCaps} {F : Nat} {ty : Expr}
-    (h : ConLeche.familyTelescope (fueledOps .verified F) env cv caps = .ok ty) :
+theorem readTelescope_eq {env : Env} {cv : ConstantVal} {caps : IndCaps} {ty : Expr}
+    (h : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok ty) :
     readTelescope env cv caps = ty := by
-  have hx : ∃ F ty, ConLeche.familyTelescope (fueledOps .verified F) env cv caps = .ok ty :=
-    ⟨F, ty, h⟩
   unfold readTelescope
-  rw [dite_eq_left hx]
-  exact familyTelescope_unique hx.choose_spec.choose_spec h
+  rw [h]
 
 /-- The tables on the old names across added constants and no table. -/
 theorem findTable_of_added {env env₂ : Env} {new : List ConstantInfo}
@@ -79,12 +51,12 @@ theorem findTable_of_added {env env₂ : Env} {new : List ConstantInfo}
   rw [hs₂, hT, htab]
 
 /-- A family's telescope reads alike at an extension. -/
-theorem familyTelescope_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) (F : Nat) {cv : ConstantVal}
+theorem familyTelescope_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) {cv : ConstantVal}
     (caps : IndCaps) (hr : cv.type.constsResolve env₁ = true) :
-    ConLeche.familyTelescope (fueledOps .verified F) env₂ cv caps
-      = ConLeche.familyTelescope (fueledOps .verified F) env₁ cv caps := by
+    ConLeche.familyTelescope (pureOps .verified) env₂ cv caps
+      = ConLeche.familyTelescope (pureOps .verified) env₁ cv caps := by
   unfold ConLeche.familyTelescope ConLeche.reducedFormer
-  rw [whnfTelescope_ext hx F _ 0 hr]
+  rw [whnfTelescope_ext hx _ 0 hr]
 
 /-- **What a run needs of an environment to be read at its extensions.** -/
 structure NatFacts (env : Env) : Prop where

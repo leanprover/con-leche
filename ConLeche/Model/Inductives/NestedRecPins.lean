@@ -159,7 +159,7 @@ variable {V : Type w} [SetTheory V]
 
 section Pins
 
-variable {F : Nat} {envC : Env} {pp : BlockShape} {formers : List ConstantVal}
+variable {envC : Env} {pp : BlockShape} {formers : List ConstantVal}
   {memberCtors : List (List (ConstantVal × Nat))} {nested : Bool}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 

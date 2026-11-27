@@ -170,12 +170,12 @@ theorem reservedBasisNames_str_rec {T : Name}
 /-- **Every member's constructors, positionally** (conjunct 2 read at
 one member): the stored constant's name, level parameters, field count
 and freshness, and the sum route's run that produced it. -/
-theorem blockCtorRuns_of {envI : Env} {q : BlockShape} {F : Nat}
+theorem blockCtorRuns_of {envI : Env} {q : BlockShape}
     {sortsss : List (List (List Level))}
-    (hCtors : ConLeche.BlockCtorsRun .verified F envI envI q
+    (hCtors : ConLeche.BlockCtorsRun .verified envI envI q
       q.members sortsss) :
     ∀ (m : Nat) (cvTa : ConstantVal), m < q.k → q.formers[m]? = some cvTa →
-      ConLeche.SumCtorsRun .verified F envI envI cvTa.name q.lps q.nP
+      ConLeche.SumCtorsRun .verified envI envI cvTa.name q.lps q.nP
           (q.nIdxs.getD m 0) q.resSort q.isProp q.large cvTa
           (q.members.getD m default).ctors (q.memberCtors.getD m []) (sortsss.getD m []) := by
   intro m cvTa hm hcv
@@ -197,9 +197,9 @@ theorem blockCtorRuns_of {envI : Env} {q : BlockShape} {F : Nat}
 
 /-- **One member's constructors, as stored**: `blockCtorFuns_of`'s
 `hrunOf` at a block member. -/
-theorem blockCtorFacts_of {envI : Env} {q : BlockShape} {F : Nat} {cvTa : ConstantVal} {m : Nat}
+theorem blockCtorFacts_of {envI : Env} {q : BlockShape} {cvTa : ConstantVal} {m : Nat}
     {ctorList : List (ConstantVal × Nat)} {sortss : List (List Level)}
-    (hrun : ConLeche.SumCtorsRun .verified F envI envI cvTa.name q.lps q.nP
+    (hrun : ConLeche.SumCtorsRun .verified envI envI cvTa.name q.lps q.nP
         (q.nIdxs.getD m 0) q.resSort q.isProp q.large cvTa (q.members.getD m default).ctors ctorList sortss)
     (hClps : ∀ c ∈ (q.members.getD m default).ctors, c.1.levelParams = q.lps ∧
       ConLeche.reservedBasisNames.contains c.1.name = false) :
@@ -214,8 +214,8 @@ theorem blockCtorFacts_of {envI : Env} {q : BlockShape} {F : Nat} {cvTa : Consta
         sortss[j]? = some sorts ∧
         (ctor.1.type.stripPis (q.nP + ctor.2)).isSome = true ∧
         (ctor.1.type.hasFvar = false ∧
-          ∃ stype, inferTypeCore .verified false envI F 0 ctor.1.type = .ok stype) ∧
-        ConLeche.SumCtorRun .verified F envI envI cvTa.name q.lps q.nP
+          ∃ stype, inferTypeCore .verified false envI 0 ctor.1.type = .ok stype) ∧
+        ConLeche.SumCtorRun .verified envI envI cvTa.name q.lps q.nP
           (q.nIdxs.getD m 0) q.resSort q.isProp q.large c.1 ctor.2 cvTa ctor.1 sorts := by
   obtain ⟨hlenA, hlenS, hall⟩ := hrun
   refine ⟨⟨hlenA, hlenS⟩, fun j ctor hj => ?_⟩
@@ -379,13 +379,13 @@ operator at the HOLE chains (`blockLeafH`), graded by the positivity
 stage's run (`hPos`, U2) at the dummy carrier; the record is
 `blockDataOf` at the REAL pick, which shares the dummy pick's fields
 with holes and normal forms. -/
-theorem blockTablesStage_of {F : Nat} {env envI : Env}
+theorem blockTablesStage_of {env envI : Env}
     {p₀ : BlockShape} {isRec : Bool} {q : BlockShape}
     {sortsss : List (List (List Level))}
     {isorts : List (List Level)}
     (mp : EnvModelM V env)
     (hlps₀ : ∀ ms ∈ p₀.members, ms.cvT.levelParams = p₀.lps)
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt F env p₀.nP ms)
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hndM : q.memberNames.Nodup)
     (hboolM : ConLeche.boolTrueName ∉ q.memberNames ∧ ConLeche.boolFalseName ∉ q.memberNames)
     (hndC : (q.allCtors.map (·.1.name)).Nodup)
@@ -393,15 +393,15 @@ theorem blockTablesStage_of {F : Nat} {env envI : Env}
       ConLeche.reservedBasisNames.contains c.1.name = false)
     -- the reserved names' check (`basisNamesOk`), at the members
     (hresM : ∀ ms ∈ p₀.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
-    (hInd : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.fueledOps .verified F) env p₀ isRec
+    (hInd : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.pureOps .verified) env p₀ isRec
       = .ok (envI, q))
-    (hCtors : ConLeche.BlockCtorsRun .verified F envI envI q
+    (hCtors : ConLeche.BlockCtorsRun .verified envI envI q
       q.members sortsss)
-    (hsorts : ConLeche.BlockIdxSortsRun .verified F envI q
+    (hsorts : ConLeche.BlockIdxSortsRun .verified envI q
       q.members isorts)
     -- the positivity stage (`DeclBlockRun` 3): U2 grades the fields with holes
     {posKs : List (List (List ConLeche.NestFieldKind)) × List (List Expr) × ConLeche.NestState}
-    (hPos : ConLeche.PositivityRun (ConLeche.fueledOps .verified F) envI
+    (hPos : ConLeche.PositivityRun (ConLeche.pureOps .verified) envI
       envI.find? q posKs.1 posKs.2.1 posKs.2.2)
     -- the input's coverage (the walk's container case reads the containers' clauses)
     (hcovIn : LfpCover mp []) :
@@ -409,7 +409,7 @@ theorem blockTablesStage_of {F : Nat} {env envI : Env}
       (ppsOf : Nat → (Name → Nat) → List Term)
       (mpI : EnvModelM V envI),
       BlockNamesOk (V := V) (blockDataOf V q pk uOf ppsOf) q.formers ∧
-      BlockTablesStage (V := V) F (blockDataOf V q pk uOf ppsOf) q.lps q.formers
+      BlockTablesStage (V := V) (blockDataOf V q pk uOf ppsOf) q.lps q.formers
         q isRec (blockLeafH (blockDataOf V q pk uOf ppsOf)) envI
         (fun m => (sortsss.getD m []).getD 0 []) ∧
       BlockCtorsCore mpI.base2 (blockDataOf V q pk uOf ppsOf) q.lps q.formers
@@ -469,8 +469,8 @@ theorem blockTablesStage_of {F : Nat} {env envI : Env}
           (sortsss.getD m [])[j]? = some sorts ∧
           (ctor.1.type.stripPis (q.nP + ctor.2)).isSome = true ∧
           (ctor.1.type.hasFvar = false ∧
-            ∃ stype, inferTypeCore .verified false envI F 0 ctor.1.type = .ok stype) ∧
-          ConLeche.SumCtorRun .verified F envI envI cvTa.name q.lps q.nP
+            ∃ stype, inferTypeCore .verified false envI 0 ctor.1.type = .ok stype) ∧
+          ConLeche.SumCtorRun .verified envI envI cvTa.name q.lps q.nP
             (q.nIdxs.getD m 0) q.resSort q.isProp q.large c.1 ctor.2 cvTa ctor.1 sorts :=
     fun m cvTa hm hcv =>
       blockCtorFacts_of (hCR m cvTa hm hcv)
@@ -1153,7 +1153,7 @@ theorem blockTablesStage_of {F : Nat} {env envI : Env}
       (fun c j ctor hj => by show (pk c).nf j = _; rw [(habsR c).2]; exact hnfZ c j ctor hj)
       ψ hformersI hc hj)
   -- ## the constructors' stage, assembled
-  have hSC : BlockCtorsStage (V := V) F (blockDataOf V q pk uOf ppsOf)
+  have hSC : BlockCtorsStage (V := V) (blockDataOf V q pk uOf ppsOf)
       q.lps q.formers q isRec (blockLeafH (blockDataOf V q pk uOf ppsOf))
       envI := by
     have hmemIdx : ∀ (m : Nat) (ctor : ConstantVal × Nat), ctor ∈ q.memberCtors.getD m [] →

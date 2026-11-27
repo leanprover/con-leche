@@ -51,11 +51,11 @@ environment**, stated at the list the model's bare cons is built over
 (`bareOf rs`, spelled out — `BlockStageRec`'s abbreviation is not in
 this file's public view): the rule record's `htyR`. -/
 theorem recStage_rhsInfer {envC : Env} {p : BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
-    (h : ConLeche.RecStageG .verified F envC p rs) :
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
+    (h : ConLeche.RecStageG .verified envC p rs) :
     ∀ r ∈ rs, ∀ rhsA ∈ r.2.1, ∃ tyR : Expr,
       ConLeche.inferTypeCore .verified false
-          (consBlockRecsBare p 0 (rs.map fun r => (r.1, r.2.2.1)) envC) F 0 rhsA
+          (consBlockRecsBare p 0 (rs.map fun r => (r.1, r.2.2.1)) envC) 0 rhsA
         = .ok tyR := by
   obtain ⟨R⟩ := id h
   intro r hr rhsA hrhsA
@@ -265,9 +265,9 @@ stored names distinct (`hnd`), the LEAF's facts with the family premise
 (`BlockRecLeafOk`) and the rule seam (`hnew`). -/
 theorem blockRecStaged_runR {envC : Env}
     (mpC : EnvModelM V envC) {p : BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
     {s : (Name → Nat) → Nat} {eqs : (Name → Nat) → List Term}
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     -- the reserved names' check (`basisNamesOk`), at the block's recursors
     (hresR : ∀ rc ∈ p.recs, ConLeche.reservedBasisNames.contains rc.cvR.name = false)
     (hnd : (rs.map (·.1.name)).Nodup)

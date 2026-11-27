@@ -31,7 +31,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps CheckM NestCtx NestHole
-  BlockShape BlockShape fueledOps PosTree)
+  BlockShape BlockShape pureOps PosTree)
 
 universe w
 
@@ -39,12 +39,12 @@ variable {V : Type w} [SetTheory V]
 
 section Block
 
-variable {F : Nat} {envI envC : Env} {mk : EnvModelM V envI}
+variable {envI envC : Env} {mk : EnvModelM V envI}
   {mpC : EnvModelM V envC} {ctx : NestCtx} {d : BlockData V} {ns : List PosTree}
 
 /-- **The hole frame satisfies the hole context**: each member's hole
 value lies in the member's index family type (`holeVal_mem`). -/
-theorem frame0_sat (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) {ρp : Nat → V}
+theorem frame0_sat (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) {ρp : Nat → V}
     (hs : Sat V (d.params ψ).reverse ρp)
     {Y : Nat → V} (hY : InTupleSpace (d.toLfp.w ψ) d.toLfp.N (d.toLfp.idx ψ ρp) Y) :
     Sat V (d.holeCtx ψ).reverse (d.toLfp.frame ψ ρp Y) := by
@@ -61,7 +61,7 @@ set_option maxHeartbeats 1000000 in
 /-- **Node `0`'s hole frame is admissible** for the empty stack at the
 visit's hypotheses extended by node `0`'s own tuple `Y` (at any owner
 function: the empty stack has no frame hole). -/
-theorem admVal_frame0 (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
+theorem admVal_frame0 (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
     (xs : List V) (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length)
     (hids : ∀ t, t < ctx.names.length → (d.toLfp.ids t ψ).length = ctx.nIdxs.getD t 0)
     {Y : Nat → V}

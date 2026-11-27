@@ -109,8 +109,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     (hEF : ∀ x ci, E.find? x = some ci → Ef.find? x = some ci)
     (hEFt : ∀ x, (E.find? x).isSome = true → Ef.findTable? x = E.findTable? x)
     {pd : Declaration} {cv : ConstantVal} (hj : justifiable pd = some cv)
-    (hwhy : justifyWhy JS (mkFEnv E) cv = none) (hb : basisNamesOk pd = true)
-    {F : Nat} (hrun : ConstantValRun F E cv cv.type)
+    (hwhy : justifyWhy JS (mkFEnv E) cv = none) (hb : basisNamesOk pd = true) (hrun : ConstantValRun E cv cv.type)
     (hwf₂ : EnvWF ⟨.axiomInfo cv :: E.consts, E.tables⟩)
     (hEf : Ef.find? cv.name = some (.axiomInfo cv)) :
     ∃ mp' : EnvModelM V ⟨.axiomInfo cv :: E.consts, E.tables⟩, CoverRel mp mp' ∧

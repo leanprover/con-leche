@@ -168,7 +168,7 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
       exact hEF _ _ this
     cases hj : justifiable pd with
     | some cv =>
-      obtain ⟨-, hfe, hwhy, hb, F, hrunV⟩ :=
+      obtain ⟨-, hfe, hwhy, hb, hrunV⟩ :=
         checkRecordC_justified_run (pins := pins) mp.base2.wf hj (CSOKF.fresh _) hC
       have hwf₂ : EnvWF ⟨.axiomInfo cv :: E.consts, E.tables⟩ := by
         have := hwf₁; rwa [hfe] at this
@@ -197,7 +197,7 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
         exact hleaf hsx
     | none =>
       rw [checkRecordC_own .verified (some JS) (mkFEnv E) hj] at hC
-      obtain ⟨-, hcanon, F, hF⟩ := checkDeclStepC_run mp.base2.wf (CSOKF.fresh _) hC
+      obtain ⟨-, hcanon, hF⟩ := checkDeclStepC_run mp.base2.wf (CSOKF.fresh _) hC
       have hrunD := checkDeclRun_ofEnvFactsK hF
       obtain ⟨⟨mReg, hleafReg, hcovReg, -⟩, hNReg⟩ := declStep_agrees mp hcov hN hrunD
       have hrec : (fe₁.env.find? = (streamEnv (L ++ [pd])).find?) := by rw [hfe₁]

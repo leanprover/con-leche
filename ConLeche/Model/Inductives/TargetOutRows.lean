@@ -66,7 +66,7 @@ theorem denoteSpine_eq_map {acval : Name → (Name → Nat) → Term} {env : Env
 
 section Rows
 
-variable {envC : Env} {mpC : EnvModelM V envC} {F : Nat} {p : BlockShape}
+variable {envC : Env} {mpC : EnvModelM V envC} {p : BlockShape}
   {nested : Bool} {block : List ConstantInfo} {formers : List ConstantVal}
   {memberCtors : List (List (ConstantVal × Nat))} {out : List (ConstantVal × TargetMajor × List Expr)}
 
@@ -100,11 +100,11 @@ theorem targetOutsideInst_inv {ops : ConLeche.CheckerOps ConLeche.CheckM} {fe : 
 /-- **`targetOutsideInst` at a recorded class**, at a run's result for the class's member
 (`familyRead`). -/
 theorem TgtOutCls.outsideInst {env : Env} {mp : EnvModelM V env} {M : TargetMajor} {D : LfpDatum V}
-    {mm : Nat} {cvI : ConstantVal} (hcl : TgtOutCls mp M D mm cvI) {F : Nat} {us : List Level}
+    {mm : Nat} {cvI : ConstantVal} (hcl : TgtOutCls mp M D mm cvI) {us : List Level}
     {ds : List Expr} {r : Nat × Level}
-    (h : ConLeche.targetOutsideInst (ConLeche.fueledOps .verified F) (mkFEnv env) M.ind us ds = .ok r) :
+    (h : ConLeche.targetOutsideInst (ConLeche.pureOps .verified) (mkFEnv env) M.ind us ds = .ok r) :
     ∃ caps tyI ty s, env.find? M.ind = some (.indInfo cvI caps) ∧
-      ConLeche.familyTelescope (ConLeche.fueledOps .verified F) env cvI caps = .ok tyI ∧
+      ConLeche.familyTelescope (ConLeche.pureOps .verified) env cvI caps = .ok tyI ∧
       FormerRead mp D mm tyI ∧
       ConLeche.instPisWith ds (tyI.instantiateLevelParams cvI.levelParams us) = some ty ∧
       ty.piBinders.2 = .sort s ∧ r = (ty.piBinders.1.length, s) := by

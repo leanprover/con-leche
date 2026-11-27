@@ -17,6 +17,7 @@ import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.BinderLoop
+import ConLeche.Verify.Deep
 import ConLeche.Model.Inductives.NestedRecPins
 import ConLeche.Model.Inductives.TargetOutSat
 import ConLeche.Model.Inductives.BlockRecMem
@@ -61,10 +62,10 @@ namespace ConLeche
 variable {mode : CheckMode}
 
 /-- **An inferred application infers its arguments.** -/
-theorem inferTypeCore_mkAppN_args {env : Env} {F d : Nat} :
+theorem inferTypeCore_mkAppN_args {env : Env} {d : Nat} :
     ∀ (as : List Expr) {f t : Expr},
-      inferTypeCore mode false env F d (Expr.mkAppN f as) = .ok t →
-      ∀ a ∈ as, ∃ ta, inferTypeCore mode false env F d a = .ok ta
+      inferTypeCore mode false env d (Expr.mkAppN f as) = .ok t →
+      ∀ a ∈ as, ∃ ta, inferTypeCore mode false env d a = .ok ta
   | [], _, _, _, a, ha => nomatch ha
   | b :: as, f, t, h, a, ha => by
     rcases List.mem_cons.mp ha with rfl | ha
@@ -74,15 +75,12 @@ theorem inferTypeCore_mkAppN_args {env : Env} {F d : Nat} :
     · exact inferTypeCore_mkAppN_args as (f := .app f b) h a ha
 
 /-- **An inferred `∀` infers its domain.** -/
-theorem inferTypeCore_forallE_dom' {env : Env} {F d : Nat} {ty bd s : Expr}
-    (h : inferTypeCore mode false env F d (.forallE ty bd) = .ok s) :
-    ∃ t, inferTypeCore mode false env F d ty = .ok t := by
-  cases F with
-  | zero => rw [inferTypeCore_zero] at h; exact nomatch h
-  | succ F₀ =>
-    rw [inferTypeCore_forallE_eq] at h
-    obtain ⟨tty, htty, -⟩ := exceptBind_ok h
-    exact ⟨tty, inferTypeCore_mono (Nat.le_succ _) htty⟩
+theorem inferTypeCore_forallE_dom' {env : Env} {d : Nat} {ty bd s : Expr}
+    (h : inferTypeCore mode false env d (.forallE ty bd) = .ok s) :
+    ∃ t, inferTypeCore mode false env d ty = .ok t := by
+  rw [inferTypeCore_forallE_eq] at h
+  obtain ⟨tty, htty, -⟩ := exceptBind_ok h
+  exact ⟨tty, htty⟩
 
 /-- **A term whose prefix abstraction is closed is scoped at the prefix**:
 abstracting `fvar 0 … n-1` away leaves no free variable only if every
@@ -146,7 +144,7 @@ variable {V : Type w} [SetTheory V]
 
 section Pins
 
-variable {F : Nat} {envC : Env} {pp : BlockShape} {formers : List ConstantVal}
+variable {envC : Env} {pp : BlockShape} {formers : List ConstantVal}
   {memberCtors : List (List (ConstantVal × Nat))}
   {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
 
@@ -184,7 +182,7 @@ spine's head and arguments; a term scoped at the prefix infers alike
 there), scoped, and in the prefix context — the prefix openers' readings
 are the prefix domains, graded types (see the module docstring). -/
 theorem storedMajorSub_ctx (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC pp rs)
+    (h : ConLeche.RecStageG .verified envC pp rs)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[j]? = some r) (ψ : Name → Nat) {fvs : List Expr} {concl maj : Expr}
     (hop : openPisAtFvars (pp.majorIdxAt j + 1) r.1.type 0 = some (fvs, concl))
@@ -192,7 +190,7 @@ theorem storedMajorSub_ctx (mpC : EnvModelM V envC)
     {x : Expr} (hxA : x ∈ maj.fvarTypeD.getAppArgs ∨
       ∃ args, maj.fvarTypeD = Expr.mkAppN x args)
     (hlt : ∀ l ∈ x.fvarLeaves, l.1 < pp.rulePrefixAt j) :
-    (∃ tx, ConLeche.inferTypeCore .verified false envC F (pp.rulePrefixAt j) x = .ok
+    (∃ tx, ConLeche.inferTypeCore .verified false envC (pp.rulePrefixAt j) x = .ok
         tx) ∧
       Rules.Frame (pp.rulePrefixAt j) x ∧
       CtxOk mpC.base2 ψ (pp.rulePrefixAt j)
@@ -215,7 +213,7 @@ theorem storedMajorSub_ctx (mpC : EnvModelM V envC)
     obtain ⟨rfl, -⟩ := hB
     rw [hfe, List.getElem?_append_right (by omega), hAlen, Nat.sub_self] at hmaj
     simpa using hmaj.symm
-  have hdomInf : ∃ t, ConLeche.inferTypeCore .verified false envC F mI dom = .ok t := by
+  have hdomInf : ∃ t, ConLeche.inferTypeCore .verified false envC mI dom = .ok t := by
     rw [hrty] at hA
     cases mI with
     | zero =>
@@ -236,7 +234,7 @@ theorem storedMajorSub_ctx (mpC : EnvModelM V envC)
   have hbDom : dom.looseBVarsBounded 0 = true := by
     have := hbFvs maj (List.mem_of_getElem? hmaj); rw [hmajE] at this; exact this
   -- the sub-term's inference, scoping and leaves
-  obtain ⟨⟨tx, htx⟩, hwsX, hbX, hlD⟩ : (∃ tx, ConLeche.inferTypeCore .verified false envC F mI x =
+  obtain ⟨⟨tx, htx⟩, hwsX, hbX, hlD⟩ : (∃ tx, ConLeche.inferTypeCore .verified false envC mI x =
       .ok tx) ∧
       Expr.WScoped mI x ∧ x.looseBVarsBounded 0 = true ∧
       ∀ l ∈ x.fvarLeaves, l ∈ dom.fvarLeaves := by
@@ -329,7 +327,7 @@ theorem storedMajorSub_ctx (mpC : EnvModelM V envC)
           show rP - 1 - (rP - 1 - i) = i from by omega] at hq
         exact hq)
   refine ⟨⟨tx, ?_⟩, ⟨hwsR, hbX, hLX⟩, hCE⟩
-  rw [ConLeche.inferTypeCore_depth_inv mpC.base2.wf F (Expr.WScoped.to_wscopedB hwsR)
+  rw [ConLeche.inferTypeCore_depth_inv mpC.base2.wf (Expr.WScoped.to_wscopedB hwsR)
     (Expr.WScoped.to_wscopedB hwsX)]
   exact htx
 
@@ -337,7 +335,7 @@ theorem storedMajorSub_ctx (mpC : EnvModelM V envC)
 over the prefix is graded at every prefix spine** (`storedMajorSub_ctx`,
 then the inference's soundness). -/
 theorem storedMajorSub_graded (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC pp rs)
+    (h : ConLeche.RecStageG .verified envC pp rs)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[j]? = some r) (ψ : Name → Nat) {fvs : List Expr} {concl maj : Expr}
     (hop : openPisAtFvars (pp.majorIdxAt j + 1) r.1.type 0 = some (fvs, concl))
@@ -360,7 +358,7 @@ theorem storedMajorSub_graded (mpC : EnvModelM V envC)
 /-- **A stored major-domain argument over the prefix is graded at every
 prefix spine** (`storedMajorSub_graded` at an argument). -/
 theorem storedMajorArg_graded (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC pp rs)
+    (h : ConLeche.RecStageG .verified envC pp rs)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[j]? = some r) (ψ : Name → Nat) {fvs : List Expr} {concl maj : Expr}
     (hop : openPisAtFvars (pp.majorIdxAt j + 1) r.1.type 0 = some (fvs, concl))
@@ -377,7 +375,7 @@ end Pins
 
 section StagePins
 
-variable {F : Nat} {envC : Env} {pp : BlockShape}
+variable {envC : Env} {pp : BlockShape}
   {memberCtors : List (List (ConstantVal × Nat))} {out : List (ConstantVal × TargetMajor × List Expr)}
 
 set_option maxHeartbeats 2000000 in
@@ -392,7 +390,7 @@ stored type's own inference (`storedMajorArg_graded`); `nestedPinGrade`
 carries the grading to the chain of any graded fit of the recursor
 type. -/
 theorem recStagePinsOk (mpC : EnvModelM V envC)
-        (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+        (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Rr : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → Bool × List ConLeche.RecRule}
     {s : (Name → Nat) → Nat} {eqs : (Name → Nat) → List Term}
     (m₃ : EnvModel V (ConLeche.consBlockRecsR Rr pp 0 (tgtRs out) envC))

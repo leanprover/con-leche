@@ -66,7 +66,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal IndCaps CheckM NestCtx
-  NestHole NestCtorNf BlockShape BlockShape TargetMajor fueledOps PosD PosTree
+  NestHole NestCtorNf BlockShape BlockShape TargetMajor pureOps PosD PosTree
   NestFieldKind PosNodeOk closeTelescope targetPiDomsWith targetMajorNfs
   openPisAtFvars GenRecRun ClassCtor ClassCtorRun ClassMajorRun mkFEnv)
 
@@ -84,7 +84,7 @@ strips to `teleR` and a leaf headed by the class `Mt`'s inductive, and the
 node telescope `T`'s field `i` is, up to annotations, that telescope over
 the container at the node leaf's levels `us'` and parameters `Pw` (matching
 `Mt`) and the datum leaf's index arguments. -/
-@[expose] def GenK53At (F : Nat) (envC : Env) (p : BlockShape) (formerTys : List Expr)
+@[expose] def GenK53At (envC : Env) (p : BlockShape) (formerTys : List Expr)
     (Mt : TargetMajor) (fvsR : List Expr) (T0 : Expr) (i tele : Nat) (T : Expr) : Prop :=
   ∃ (ws : List Expr) (teleR : List Expr) (leafR : Expr) (I : Name)
     (us us' : List Level) (Pw : List Expr) (fR : Expr),
@@ -95,17 +95,17 @@ the container at the node leaf's levels `us'` and parameters `Pw` (matching
     fR.eraseFVarTys = (Expr.mkPisOf teleR
       (Expr.mkAppN (.const I us') (Pw ++ leafR.getAppArgs.drop Mt.nPc))).eraseFVarTys ∧
     (Expr.mkAppN (.const I us') Pw).nestOcc p.memberNames 0 0 = true ∧
-    ConLeche.targetClassMatch (fueledOps .verified F) envC p formerTys Mt.pfvs Mt.lvls Mt.ds us' Pw
+    ConLeche.targetClassMatch (pureOps .verified) envC p formerTys Mt.pfvs Mt.lvls Mt.ds us' Pw
       = .ok true ∧
     (∀ x ∈ Pw, x.looseBVarsBounded 0 = true)
 
 /-- **A class's constructor count is its clause's** at the generated run
 (`tgtCls_hctM` and `TgtOutCls.hlen`). -/
-theorem genNCt {F : Nat} {envI envC : Env} {pp : BlockShape} {nested : Bool}
+theorem genNCt {envI envC : Env} {pp : BlockShape} {nested : Bool}
     {posR : ConLeche.NestState} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)} {mpC : EnvModelM V envC}
     {dR : BlockData V}
-    (R : GenRecRun .verified F (mkFEnv envI) envI (mkFEnv envC) pp nested posR
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nested posR
       block out) (hg : ConLeche.ClassGenScoped R.g)
     (hdR : ∃ (pk : Nat → BlockMemberPick) (uOfD : Nat → (Name → Nat) → Nat)
         (ppsOf : Nat → (Name → Nat) → List Term),
@@ -135,26 +135,26 @@ theorem genNCt {F : Nat} {envI envC : Env} {pp : BlockShape} {nested : Bool}
 at the generated stage): an entry of the constructor `ctor` that the class
 matches is among its recorded normal forms, so node agreement ran at it;
 moved to the rule's declared fields it is `GenK53At`. -/
-theorem genK53_entry {F : Nat} {envI envC : Env} {pp : BlockShape}
+theorem genK53_entry {envI envC : Env} {pp : BlockShape}
     {nested : Bool} {posR : ConLeche.NestState}
     {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified F (mkFEnv envI) envI (mkFEnv envC) pp nested posR block out) (hg : ConLeche.ClassGenScoped R.g)
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nested posR block out) (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB pp.nP e.ty)
     {cls : Nat} {M₀ : TargetMajor} {nfs : List NestCtorNf} {ctor : ConstantVal × Nat}
     {x : ClassCtor} {j : Nat}
-    (Rc : ClassCtorRun .verified F envC pp (pp.formers.map (·.type)) R.rd R.Ms cls ctor x)
+    (Rc : ClassCtorRun .verified envC pp (pp.formers.map (·.type)) R.rd R.Ms cls ctor x)
     (hMs : R.Ms[cls]? = some { M₀ with nfs := nfs })
-    (hnfs : targetMajorNfs (fueledOps .verified F) envC pp (pp.formers.map (·.type))
+    (hnfs : targetMajorNfs (pureOps .verified) envC pp (pp.formers.map (·.type))
       M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs)
     (hctor : M₀.ctors[j]? = some ctor) (hxj : (R.ctors.getD cls [])[j]? = some x)
     {i tt tele : Nat} (hk : x.kinds.getD i .ordinary = .recursive tt tele)
     {fvsR : List Expr} {oR : Expr}
     (hopR : openPisAtFvars x.nF x.tyD R.pre.length = some (fvsR, oR))
     {e : NestCtorNf} (he : e ∈ R.st.ctorNfs.toList) (hcn : e.ctor = ctor.1.name)
-    (hCM : ConLeche.targetClassMatch (fueledOps .verified F) envC pp
+    (hCM : ConLeche.targetClassMatch (pureOps .verified) envC pp
       (pp.formers.map (·.type)) M₀.pfvs M₀.lvls M₀.ds e.lvls e.ds = .ok true) :
-    GenK53At F envC pp (pp.formers.map (·.type)) (R.Ms.getD tt default) fvsR x.tyN i
+    GenK53At envC pp (pp.formers.map (·.type)) (R.Ms.getD tt default) fvsR x.tyN i
       tele e.ty := by
   have hcM : M₀.ctors.any (·.1.name == e.ctor) = true := by
     rw [hcn]; exact List.any_eq_true.mpr ⟨ctor, List.mem_of_getElem? hctor, by simp⟩
@@ -226,14 +226,14 @@ theorem tgtOutCls_fieldsLen {env : Env} {mp : EnvModelM V env}
 /-- **The member forests' parameters are the canonical ones**: the
 variables `0 ..< nP`, closed below `nP` (opened off the head former's
 closed type). -/
-theorem canonPars_of_forests {F : Nat} {envC envI : Env} {pp : BlockShape}
+theorem canonPars_of_forests {envC envI : Env} {pp : BlockShape}
     {mpC : EnvModelM V envC} {dR : BlockData V} {isRecR : Bool}
     {A : Nat → (Name → Nat) → Term}
     {kindsR : List (List (List ConLeche.NestFieldKind))} {nfsR : List (List Expr)}
     {posR : ConLeche.NestState}
-    (hctx : RecCtxBase V F envC envI pp mpC dR isRecR A kindsR nfsR posR)
+    (hctx : RecCtxBase V envC envI pp mpC dR isRecR A kindsR nfsR posR)
     {fvsP : List Expr} {tbl : List ConLeche.NestCtorNf} {ns : List PosTree}
-    (hmemF : MemberForests F envI pp nfsR fvsP tbl ns) :
+    (hmemF : MemberForests envI pp nfsR fvsP tbl ns) :
     (fvsP.length = pp.nP ∧ ∀ (i : Nat) (x : Expr), fvsP[i]? = some x → ∃ ty, x = .fvar i ty) ∧
     ∀ x ∈ fvsP, ConLeche.ScB pp.nP x := by
   obtain ⟨cvTa0, rest0, holes0, hcv0, hop0, -, -⟩ := hmemF
@@ -246,17 +246,17 @@ set_option maxHeartbeats 16000000 in
 /-- **THE GENERATED CALLS AT THE ADMISSIBLE FRAMES** (see the module docstring): at the
 generated stage's context, a related (class, node) pair and a true decoding, every generated
 call lands at a node related to its class (`NodeLands`). -/
-theorem genNodeCalls {F : Nat}
+theorem genNodeCalls
     {block : List ConstantInfo} {envC envI : Env} {pp : BlockShape}
     {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
     {mpC : EnvModelM V envC} {dR : BlockData V} {isRecR : Bool}
     {A : Nat → (Name → Nat) → Term}
     {kindsR : List (List (List ConLeche.NestFieldKind))} {nfsR : List (List Expr)}
     {posR : ConLeche.NestState} {nested : Bool}
-    (hctx : RecCtxBase V F envC envI pp mpC dR isRecR A kindsR nfsR posR)
-    (R : GenRecRun .verified F (mkFEnv envI) envI (mkFEnv envC) pp nested posR
+    (hctx : RecCtxBase V envC envI pp mpC dR isRecR A kindsR nfsR posR)
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nested posR
       block out)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB pp.nP e.ty)
     {mk : EnvModelM V envI} (hmkC : LfpCover mk pp.memberNames)
@@ -268,15 +268,15 @@ theorem genNodeCalls {F : Nat}
         denote mpC.base2.acval envC ψ dd e = some ea)
     (hcoreK : BlockHoleCtxFacts mk.base2 dR pp.lps pp.formers pp isRecR)
     {fvsP : List Expr} {ns : List PosTree}
-    (hok : ∀ t ∈ ns, PosNodeOk (fueledOps .verified F) envI (pp.nestCtx fvsP envI.find?) t)
+    (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) envI (pp.nestCtx fvsP envI.find?) t)
     (hkids : ∀ t ∈ ns, ∀ k ∈ t.kids, k ∈ ns)
     (hpar : ∀ t ∈ ns, t.occ ≠ [] → ∃ p ∈ ns, t ∈ p.kids)
     (hsem : ∀ t ∈ ns, ∀ ψ, NodeSemAt mk.base2 ψ (pp.nestCtx fvsP envI.find?)
       (dR.holeCtx ψ).reverse t)
     (hctxR : R.ctx = pp.nestCtx fvsP envI.find?)
-    (hfrec : ∀ t ∈ ns, ConLeche.FrameRec (fueledOps .verified F) envI
+    (hfrec : ∀ t ∈ ns, ConLeche.FrameRec (pureOps .verified) envI
       (pp.nestCtx fvsP envI.find?) R.st.ctorNfs.toList t.anc t.key.lvls t.key.ds t.grp)
-    (hmemF : MemberForests F envI pp nfsR fvsP R.st.ctorNfs.toList ns)
+    (hmemF : MemberForests envI pp nfsR fvsP R.st.ctorNfs.toList ns)
     {par : Nat → Nat} (hPP : ParentPtrs ns par)
     (hF : NodeListFacts mpC (pp.nestCtx fvsP envI.find?) ns)
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
@@ -287,10 +287,10 @@ theorem genNodeCalls {F : Nat}
     {ψ : Name → Nat} {ρ : Nat → V} {xs : List V}
     (hparams : SpineFit ρ (dR.params ψ) (xs.take dR.nP)) (hxs : dR.nP ≤ xs.length)
     (hfrT : NodeFrameTie mpC.base2.acval (pp.nestCtx fvsP envI.find?) pp
-      out ns ψ ρ xs envC F (pp.formers.map (·.type))) :
+      out ns ψ ρ xs envC (pp.formers.map (·.type))) :
     ∀ c b, c < (tgtRs out).length →
       nlRel mpC.base2.acval (pp.nestCtx fvsP envI.find?) dR pp out ns
-        ψ ρ xs envC F (pp.formers.map (·.type)) c b →
+        ψ ρ xs envC (pp.formers.map (·.type)) c b →
       tgtClsLive dR Dc cvc mpC.base2.acval envC pp out ψ ρ xs c → ∀ t j fs,
       t ∈ˢ (nlDb mpC dR ns b).idx (nlψ envC ns ψ b)
         (nlFr mpC (pp.nestCtx fvsP envI.find?) dR ns ψ ρ xs b)
@@ -307,7 +307,7 @@ theorem genNodeCalls {F : Nat}
           (fun c j => genIhdAV mpC.base2.acval envC R.g R.rd ψ c j) xs c j fs
           (tagged c' t' y) →
         ∃ b', nlRel mpC.base2.acval (pp.nestCtx fvsP envI.find?) dR pp
-            out ns ψ ρ xs envC F (pp.formers.map (·.type)) c' b' ∧
+            out ns ψ ρ xs envC (pp.formers.map (·.type)) c' b' ∧
           NodeLands (ns.length + 1) (nlDb mpC dR ns) (nlψ envC ns ψ)
             (nlFr mpC (pp.nestCtx fvsP envI.find?) dR ns ψ ρ xs) (nlDp ns)
             (nodeAdm mk mpC (pp.nestCtx fvsP envI.find?) dR ns ψ ρ xs par) b
@@ -372,9 +372,9 @@ theorem genNodeCalls {F : Nat}
   have hnPr : (pp.nestCtx fvsP envI.find?).nP ≤ R.pre.length := by
     show pp.nP ≤ _; omega
   have hxsC : (pp.nestCtx fvsP envI.find?).nP ≤ xs.length := by rw [H.hnP]; exact hxs
-  have hwb : ∀ d e w, (fueledOps .verified F).whnf envI d e = .ok w →
+  have hwb : ∀ d e w, (pureOps .verified).whnf envI d e = .ok w →
       e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true :=
-    fun d e w hw hb => ConLeche.whnf_looseBVars mk.base2.wf F hw hb
+    fun d e w hw hb => ConLeche.whnf_looseBVars mk.base2.wf hw hb
   -- the callee's class: the family's recursor at the `ih`'s class
   obtain ⟨clsR, M₀R, nfsR', hclR, -, -, hMsR, hMtR, ⟨CMt⟩, -⟩ := genTgtMajor R hcal
   rw [hrr] at hclR
@@ -390,7 +390,7 @@ theorem genNodeCalls {F : Nat}
     exact hmkC.fresh D hD i hi hmem
   -- an outside callee landing at a related node: its component and tuple there
   have htupOut : ∀ {o : Nat}, nlRel mpC.base2.acval (pp.nestCtx fvsP envI.find?) dR
-      pp out ns ψ ρ xs envC F (pp.formers.map (·.type)) r o → (tgtMajor out r).member = none →
+      pp out ns ψ ρ xs envC (pp.formers.map (·.type)) r o → (tgtMajor out r).member = none →
       tgtClsM mc pp out r = nlComp mpC dR ns o (tgtMajor out r).ind ∧
       tgtClsTup dR Dc mc cvc pp out ψ r
         = tupW ((nlDb mpC dR ns o).u (nlComp mpC dR ns o (tgtMajor out r).ind)
@@ -423,7 +423,7 @@ theorem genNodeCalls {F : Nat}
       hvisit, hstk, hkidN⟩ : ∃ (prog : List NestHole) (own : Nat → Nat) (nF : Nat) (crest : Expr)
       (ks : List NestFieldKind) (nds : List Expr) (cur : Expr)
       (ts : List PosTree),
-      PosD (fueledOps .verified F) envI (pp.nestCtx fvsP envI.find?)
+      PosD (pureOps .verified) envI (pp.nestCtx fvsP envI.find?)
         (.tele prog ((pp.nestCtx fvsP envI.find?).hiAt prog.length) nF 0 crest ks
           nds cur) ts ∧
       crest.looseBVarsBounded 0 = true ∧ cur.looseBVarsBounded 0 = true ∧
@@ -432,7 +432,7 @@ theorem genNodeCalls {F : Nat}
           Expr.WScoped ((pp.nestCtx fvsP envI.find?).hiAt prog.length + l) p) ∧
       nds.length = nF ∧
       nF = ctor.2 ∧
-      GenK53At F envC pp (pp.formers.map (·.type)) (R.Ms.getD tt default) fvsR x.tyN iF
+      GenK53At envC pp (pp.formers.map (·.type)) (R.Ms.getD tt default) fvsR x.tyN iF
         tele ((ConLeche.closeTelescope nds
           ((pp.nestCtx fvsP envI.find?).hiAt prog.length) cur).replaceFVars
             (ConLeche.nestHoleImg (pp.nestCtx fvsP envI.find?) prog)) ∧
@@ -504,7 +504,7 @@ theorem genNodeCalls {F : Nat}
       have hlvE : M₀.lvls = pp.lps.map .param := by
         have e1 : (tgtMajor out c).lvls = M₀.lvls := by rw [hMeq]
         rw [← e1, hlvM]
-      have hCM : ConLeche.targetClassMatch (fueledOps .verified F) envC pp
+      have hCM : ConLeche.targetClassMatch (pureOps .verified) envC pp
           (pp.formers.map (·.type)) M₀.pfvs M₀.lvls M₀.ds
           ((pp.nestCtx fvsP envI.find?).lps.map .param)
           (pp.nestCtx fvsP envI.find?).params = .ok true := by
@@ -754,7 +754,7 @@ theorem genNodeCalls {F : Nat}
     hcmW, hPwB⟩ := hK
   rw [hws] at hws'
   obtain rfl := Option.some.inj hws'
-  have hcmW' : ClassMatches F envC pp (pp.formers.map (·.type)) (tgtMajor out r)
+  have hcmW' : ClassMatches envC pp (pp.formers.map (·.type)) (tgtMajor out r)
       us' Pw := by
     unfold ClassMatches; rw [← hMsT]; exact hcmW
   obtain ⟨hlvW, hPwM⟩ := ConLeche.targetClassMatch_true hcmW'
@@ -894,7 +894,7 @@ theorem genNodeCalls {F : Nat}
       ConLeche.targetCtorsOf (mkFEnv envC) (tgtMajor out r).ind
         = some ((tgtMajor out r).nPc, (tgtMajor out r).ctors) ∧
       (tgtMajor out r).ds.length = (tgtMajor out r).nPc ∧
-      ConLeche.targetOutsideInst (fueledOps .verified F) (mkFEnv envC) (tgtMajor out r).ind
+      ConLeche.targetOutsideInst (pureOps .verified) (mkFEnv envC) (tgtMajor out r).ind
         (tgtMajor out r).lvls (tgtMajor out r).ds = .ok ((tgtMajor out r).nIdx, sI) := by
     intro hMo'
     rw [hMtR] at hMo' ⊢
@@ -1112,7 +1112,7 @@ theorem genNodeCalls {F : Nat}
       rw [← hPwLen]
       exact houtLen hoN hMo' (by rw [← hIM]; exact hIo)
     have hRo : nlRel mpC.base2.acval (pp.nestCtx fvsP envI.find?) dR pp
-        out ns ψ ρ xs envC F (pp.formers.map (·.type)) r o := by
+        out ns ψ ρ xs envC (pp.formers.map (·.type)) r o := by
       refine ⟨tgtClsG_of_mem ht', Or.inr ⟨ho0, hol, ?_⟩⟩
       refine nodeMajor_of_pre (H.hok _ hoN) hMo' (by rw [← hIM]; exact hIo)
         hus hcmW' hYs hPl (fun q xM xP h1 h2 => hpreE q xM xP ?_ (by rw [hpreE']; exact h2))
@@ -1195,7 +1195,7 @@ theorem genNodeCalls {F : Nat}
       · exact ⟨[], by rw [h', List.nil_append]⟩
       · exact ⟨prog, by rw [h', List.append_nil]⟩
     have hRb : nlRel mpC.base2.acval (pp.nestCtx fvsP envI.find?) dR pp
-        out ns ψ ρ xs envC F (pp.formers.map (·.type)) r b'' := by
+        out ns ψ ρ xs envC (pp.formers.map (·.type)) r b'' := by
       refine ⟨tgtClsG_of_mem ht', Or.inr ⟨hb''0, hb''l, ?_⟩⟩
       rw [hb''u]
       refine nodeMajor_of_call hok'' hMo' (by rw [← hIM]; exact hIo)

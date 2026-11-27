@@ -29,18 +29,18 @@ variable {V : Type w} [SetTheory V]
 variable {pins : List NatOpPinSet}
 
 /-- **One record, with the model**: its check, from a canonical index whose environment carries the
-model, leaves the model on the environment it produces and *is* a pure `checkDecl` run at some fuel. -/
+model, leaves the model on the environment it produces and *is* a pure `checkDecl` run. -/
 theorem checkDeclStepC_model {fe fe₁ : FEnv} {pd : Declaration} {s s₁ : CState}
     (hfe : fe = mkFEnv fe.env) (hm : EnvModelOk V fe.env) (hres : CSOKF s)
     (h : checkDeclStepC .verified pins fe pd s = .ok (fe₁, s₁)) :
     EnvModelOk V fe₁.env ∧ fe₁ = mkFEnv fe₁.env ∧ CSOKF s₁ ∧
-      ∃ F, checkDecl .verified (fueledOps .verified F) pins fe.env pd = .ok fe₁.env := by
+      checkDecl .verified (pureOps .verified) pins fe.env pd = .ok fe₁.env := by
   obtain ⟨⟨mp, hcov⟩, hN⟩ := hm
   have henv : EnvWF fe.env := mp.toEnvFacts.wf
   rw [hfe] at h
-  obtain ⟨hres₁, hcanon, F, hF⟩ := checkDeclStepC_run henv hres h
+  obtain ⟨hres₁, hcanon, hF⟩ := checkDeclStepC_run henv hres h
   exact ⟨declStep_preserves mp hcov hN (ConLeche.Semantics.checkDeclRun_ofEnvFactsK hF),
-    hcanon, hres₁, F, hF⟩
+    hcanon, hres₁, hF⟩
 
 /-- **The model along the run.** -/
 theorem declsRun_model {ds : List Declaration} {p q : Nat × FEnv}

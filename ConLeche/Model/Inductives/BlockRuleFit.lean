@@ -206,7 +206,7 @@ theorem blockRuleDeclaredFit_run {T : Name} (hM : BlockModelAt mpC.base2 names d
 
 variable {p : ConLeche.BlockShape} {formers : List ConstantVal}
   {memberCtors : List (List (ConstantVal × Nat))}
-  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
 
 /-! ### 2b. THE SQUASH ARM — the same stored fit at `d.w ψ = 0`
 
@@ -657,7 +657,7 @@ Consumed by `BlockRecPreHpre.lean` (`hspF`'s field half) and
 section DomsBounded
 
 variable {envC : Env} {pp : ConLeche.BlockShape} {formers : List ConstantVal}
-  {memberCtors : List (List (ConstantVal × Nat))} {mpC : EnvModelM V envC} {F : Nat}
+  {memberCtors : List (List (ConstantVal × Nat))} {mpC : EnvModelM V envC}
   {isRec : Bool} {A : Nat → (Name → Nat) → Term}
   {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
   {ppsOf : Nat → (Name → Nat) → List Term}

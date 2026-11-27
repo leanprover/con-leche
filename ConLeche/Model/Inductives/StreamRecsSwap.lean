@@ -277,13 +277,13 @@ generated ones, `storedRhs_sem`), and the stored types' readings,
 gradings and the recursors' leaves in them. -/
 theorem storedSwap_sem {envC : Env}
     {q : ConLeche.BlockShape}
-    {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)} {F : Nat}
+    {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
     (mpG : EnvModelM V (ConLeche.consBlockRecsT q 0 out envC))
     (hlen : out.length = q.recs.length)
     (hnres : ∀ g ∈ out, ConLeche.reservedRecName g.1.name = false)
     -- the reserved names' check (`basisNamesOk`), at the generated recursors
     (hresB : ∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false)
-    (hS : ConLeche.streamRecsCheck (ConLeche.fueledOps .verified F)
+    (hS : ConLeche.streamRecsCheck (ConLeche.pureOps .verified)
       (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) q.recs out = .ok ()) :
     ConLeche.RecCtorsStored (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) ∧
     BasisPinnedTT (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
@@ -341,7 +341,7 @@ theorem storedSwap_sem {envC : Env}
   obtain ⟨-, hallS⟩ := ConLeche.streamRecsCheck_inv hS
   let Q : Nat → ConLeche.RecShape → ConstantVal × ConLeche.TargetMajor × List Expr → Prop :=
     fun j rc g => q.recs[j]? = some rc ∧ out[j]? = some g ∧
-      ConLeche.streamRecCheck (ConLeche.fueledOps .verified F)
+      ConLeche.streamRecCheck (ConLeche.pureOps .verified)
         (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) rc g = .ok ()
   have hC : ConLeche.StreamCorr q Q
       (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
@@ -353,10 +353,10 @@ theorem storedSwap_sem {envC : Env}
   -- a stored position's facts
   have hposQ : ∀ {j rc g}, Q j rc g →
       q.majorIdxAt j = rc.mI ∧ (rc.rules.map (·.rhs)).length = g.2.2.length ∧
-      (rc.cvR.type = g.1.type ∨ ConLeche.recTyCheck (ConLeche.fueledOps .verified F)
+      (rc.cvR.type = g.1.type ∨ ConLeche.recTyCheck (ConLeche.pureOps .verified)
         (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) g.1.name g.1.levelParams
         (rc.mI + 1) rc.cvR.type g.1.type = .ok ()) ∧
-      ConLeche.streamRulesCheck (ConLeche.fueledOps .verified F)
+      ConLeche.streamRulesCheck (ConLeche.pureOps .verified)
         (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) g.1.name g.1.levelParams
         rc.rP rc.rules g.2.2 = .ok () := by
     intro j rc g hQ
@@ -508,14 +508,14 @@ generated install's stage facts carried to the install of the stored
 recursors. -/
 theorem blockRecStagedAt_stored {envC : Env}
     {mpC : EnvModelM V envC} {q : ConLeche.BlockShape}
-    {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)} {F : Nat}
+    {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
     (hG : BlockRecStagedAt envC (ConLeche.consBlockRecsT q 0 out envC) mpC)
     (hlen : out.length = q.recs.length)
     (hfr : ∀ g ∈ out, envC.find? g.1.name = none)
     (hnres : ∀ g ∈ out, ConLeche.reservedRecName g.1.name = false)
     -- the reserved names' check (`basisNamesOk`), at the generated recursors
     (hresB : ∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false)
-    (hS : ConLeche.streamRecsCheck (ConLeche.fueledOps .verified F)
+    (hS : ConLeche.streamRecsCheck (ConLeche.pureOps .verified)
       (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) q.recs out = .ok ())
     (hwfS : EnvWF (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)) :
     BlockRecStagedAt envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)

@@ -54,7 +54,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecFieldKind IndCaps
-  BlockShape BlockShape MemberShape RecRule TargetMajor NestCtx PosTree fueledOps)
+  BlockShape BlockShape MemberShape RecRule TargetMajor NestCtx PosTree pureOps)
 
 universe w
 
@@ -70,17 +70,17 @@ the constructors consed by `stageBlockCtors` (conjunct ②),
 the recursors' stage `genRecStage` (conjunct ⑧), and the tables
 `stageBlockTables` (conjunct ⑨).  The invariant that crosses all of it is
 `BlockCtorsCore` → (at the recursors) `BlockTablesCore`. -/
-theorem declBlockAt {F : Nat} {env env₂ : Env}
+theorem declBlockAt {env env₂ : Env}
     {block : List ConstantInfo} {p₀ : BlockShape}
     (mp : EnvModelM V env)
     (hlps₀ : ∀ ms ∈ p₀.members, ms.cvT.levelParams = p₀.lps)
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt F env p₀.nP ms)
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hClps₀ : ∀ c ∈ p₀.allCtors, c.1.levelParams = p₀.lps ∧
       ConLeche.reservedBasisNames.contains c.1.name = false)
     -- the reserved names' check (`basisNamesOk`), at the members and the recursors
     (hresM : ∀ ms ∈ p₀.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
     (hresR : ∀ rc ∈ p₀.recs, ConLeche.reservedBasisNames.contains rc.cvR.name = false)
-    (hrun : ConLeche.Semantics.DeclBlockRun F env block p₀ env₂) (hcov : LfpCover mp [])
+    (hrun : ConLeche.Semantics.DeclBlockRun env block p₀ env₂) (hcov : LfpCover mp [])
     (hNat : NatFacts env) :
     ∃ mp' : EnvModelM V env₂, LfpCover mp' [] ∧
       ∀ n, (env.find? n).isSome = true → mp'.base2.acval n = mp.base2.acval n := by
@@ -717,7 +717,7 @@ theorem declBlockAt {F : Nat} {env env₂ : Env}
     obtain ⟨mk, hbk, -, -⟩ := hformers
     exact ⟨hfwdC', findTable_of_added (by rw [consBlockCtors_consts]) (consBlockCtors_tables _ _ _),
       mk.storedFacts hNatI⟩
-  have hagC : ConLeche.ClassEnvAgree (fueledOps .verified F) p₁
+  have hagC : ConLeche.ClassEnvAgree (pureOps .verified) p₁
       (mkFEnv env₁) (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) := by
     unfold ConLeche.ClassEnvAgree
     intro I cv caps hI hf
@@ -737,7 +737,7 @@ theorem declBlockAt {F : Nat} {env env₂ : Env}
     · rw [targetCtorsOf_mkFEnv, targetCtorsOf_mkFEnv]
       exact nestContainer_consBlockCtors hheads hI hfC
     · obtain ⟨mk, -, -, -⟩ := hformers
-      exact familyTelescope_ext hxIC F caps
+      exact familyTelescope_ext hxIC caps
         (mk.base2.wf.consts _ (List.mem_of_find?_eq_some hf)).2.2.1
   have hR := ConLeche.genRecRun_of hagC
     (by rw [show (mkFEnv env₁).find? = env₁.find? from funext (ConLeche.mkFEnv_find? env₁)]
@@ -750,7 +750,7 @@ theorem declBlockAt {F : Nat} {env env₂ : Env}
       (by rw [show p₁.recs = p₀.recs by rw [hq]; rfl]; exact hresR)
   -- ## the STORED recursors (task #431): the generated install's stage
   -- carried to the install of the records' types and right-hand sides
-  have hRec' : ConLeche.genRecCheck (ConLeche.fueledOps .verified F)
+  have hRec' : ConLeche.genRecCheck (ConLeche.pureOps .verified)
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
       (ConLeche.blockNestedBit p₁ kinds) ctx.params st.ctorNfs.toList
       rd Ms block = .ok outR := hRec

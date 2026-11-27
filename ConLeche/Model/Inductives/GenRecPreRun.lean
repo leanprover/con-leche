@@ -40,14 +40,14 @@ variable {V : Type w} [SetTheory V]
 
 section Run
 
-variable {F : Nat} {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool} {pos : NestState}
+variable {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool} {pos : NestState}
   {formers : List ConstantVal} {block : List ConstantInfo}
   {memberCtors : List (List (ConstantVal × Nat))}
   {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- The pre-pass reads one class per recursor. -/
 theorem genRun_recCls_length
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) :
     R.rd.recCls.length = p.recs.length := by
   have hrd := R.hrd
@@ -65,7 +65,7 @@ theorem genRun_recCls_length
 /-- The stored family has one entry per recursor, as do the generated
 constants. -/
 theorem genRun_lengths
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) :
     out.length = p.recs.length ∧ R.cvGs.length = p.recs.length := by
   obtain ⟨hlenG, -⟩ := ConLeche.classRecTysOk_run R.hcvGs
@@ -79,11 +79,11 @@ theorem genRun_lengths
 /-- **The run at a stored recursor**, by its position in the stored
 family. -/
 theorem genRun_at
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {c : Nat} (hc : c < (tgtRs out).length) :
     ∃ rc cls cvG rhss, p.recs[c]? = some rc ∧ R.rd.recCls[c]? = some cls ∧
-      R.cvGs[c]? = some cvG ∧ Nonempty (ConLeche.ClassRecTyRun .verified F (mkFEnv envC) R.g p.k rc cls cvG) ∧
+      R.cvGs[c]? = some cvG ∧ Nonempty (ConLeche.ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc cls cvG) ∧
       out[c]? = some (cvG, R.Ms.getD cls default, rhss) ∧
       tgtMajor out c = R.Ms.getD cls default ∧ genClsOf R.rd c = cls := by
   have hco : c < p.recs.length := by
@@ -97,9 +97,9 @@ theorem genRun_at
 /-- **`GenPreHyps.gpre`**: the shared prefix is every recursor's rule
 prefix. -/
 theorem genRun_gpre
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC p (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC p (tgtRs out)) (mpC : EnvModelM V envC)
     (ψ : Name → Nat) :
     ∀ c, c < (tgtRs out).length → R.g.pre.length
       = (blockRulePdomsAV mpC.base2.acval envC p (tgtRs out) ψ c).length := by
@@ -112,14 +112,14 @@ theorem genRun_gpre
 
 /-- The prefix is the parameters and the slots. -/
 theorem genRun_pre_length
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g) :
     R.pre.length = p.nP + R.rd.slots.length :=
   (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
 
 /-- A recursor's class has a motive slot. -/
 theorem genRun_motive
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {c : Nat} (hc : c < (tgtRs out).length) :
     ∃ s, ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c) = some s ∧
@@ -131,9 +131,9 @@ theorem genRun_motive
 
 /-- **`GenPreHyps.mot`**: a recursor's motive sits in its rule prefix. -/
 theorem genRun_mot
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC p (tgtRs out)) (mpC : EnvModelM V envC) :
+    (h : ConLeche.RecStageG .verified envC p (tgtRs out)) (mpC : EnvModelM V envC) :
     ∀ c, c < (tgtRs out).length →
       classMotPos R.g (genClsOf R.rd c) < p.rulePrefixAt c := by
   intro c hc
@@ -151,9 +151,9 @@ theorem genRun_mot
 
 /-- **`GenPreHyps.min`**: a minor premise's slot sits in the rule prefix. -/
 theorem genRun_min
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC p (tgtRs out)) (mpC : EnvModelM V envC) :
+    (h : ConLeche.RecStageG .verified envC p (tgtRs out)) (mpC : EnvModelM V envC) :
     ∀ c, c < (tgtRs out).length → ∀ j, j < blockRecNCt (tgtRs out) c →
       R.g.nP + genMinorSlot R.g R.rd c j < p.rulePrefixAt c := by
   intro c hc j _
@@ -176,7 +176,7 @@ theorem genRun_min
 /-- **`GenPreHyps.cal`**: every generated `ih` calls a recursor of the
 family (the first recursor at its class, `genRecIdx`). -/
 theorem genRun_cal
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (acval : Name → (Name → Nat) → Term) (env : Env)
     (ψ : Name → Nat) :
     ∀ c, c < (tgtRs out).length → ∀ j, j < blockRecNCt (tgtRs out) c →
@@ -198,11 +198,11 @@ theorem genRun_cal
 /-- **A class of the run**, checked as a major (`ClassMajorRun`), with its
 table entries. -/
 theorem genRun_class
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {i : Nat} (hi : i < R.Ms.length) :
     ∃ key M₀ nfs, R.Ms[i]? = some { M₀ with nfs := nfs } ∧ R.Ms₀[i]? = some M₀ ∧
-      Nonempty (ConLeche.ClassMajorRun .verified F (mkFEnv envC) p R.ctx.params key M₀) := by
+      Nonempty (ConLeche.ClassMajorRun .verified (mkFEnv envC) p R.ctx.params key M₀) := by
   obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
   obtain ⟨hlM, hallM⟩ := R.majors
   have hi0 : i < R.Ms₀.length := by omega
@@ -214,7 +214,7 @@ theorem genRun_class
 /-- **A member class**: the block's member `t`, its index count the
 member's. -/
 theorem genRun_member
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {cls t : Nat} (hm : (R.Ms.getD cls default).member = some t) :
     ∃ ms, p.members[t]? = some ms ∧ (R.Ms.getD cls default).nIdx = ms.nIdx ∧
@@ -241,7 +241,7 @@ variable {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : N
 
 /-- The member recursor's record names its class's member. -/
 theorem genRun_recTgt
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {c t : Nat} (hc : c < (tgtRs out).length) (hm : (tgtMajor out c).member = some t) :
     p.recTgtAt c = t := by
@@ -254,7 +254,7 @@ theorem genRun_recTgt
 
 /-- **`GenPreHyps.nIdx`**: a class's index count is the stored one. -/
 theorem genRun_nIdx
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
     {ppsOf : Nat → (Name → Nat) → List Term}
@@ -276,7 +276,7 @@ theorem genRun_nIdx
 
 /-- **`GenPreHyps.mN`**: a class's component is below its clause's width. -/
 theorem genRun_mN (mpC : EnvModelM V envC)
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
     {ppsOf : Nat → (Name → Nat) → List Term}
@@ -327,13 +327,13 @@ constructor `x` (`genCtorAt`), its run (`ClassCtorRun`), the declared
 type at the class (`tgtCrest`) is `x.tyD`, and it opens at the rule
 prefix to the rule's field openers (the rule was generated). -/
 theorem genRun_frame
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g)
     {c j : Nat} (hc : c < (tgtRs out).length) (hj : j < blockRecNCt (tgtRs out) c) :
     ∃ (cls : Nat) (ctor : ConstantVal × Nat) (fvs : List Expr) (cb : Expr),
       genClsOf R.rd c = cls ∧ tgtMajor out c = R.Ms.getD cls default ∧
       (tgtMajor out c).ctors[j]? = some ctor ∧ tgtCtorOf out c j = ctor ∧
-      Nonempty (ConLeche.ClassCtorRun .verified F envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor
+      Nonempty (ConLeche.ClassCtorRun .verified envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor
         (genCtorAt R.g R.rd c j)) ∧
       (genCtorAt R.g R.rd c j).nF = ctor.2 ∧
       tgtCrest out c j = (genCtorAt R.g R.rd c j).tyD ∧
@@ -395,7 +395,7 @@ theorem genRun_frame
 /-- **`GenPreHyps.nF`**: the generator's constructor has the declared
 field count. -/
 theorem genRun_nF
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g) (acval : Name → (Name → Nat) → Term)
     (ψ : Name → Nat) :
     ∀ c, c < (tgtRs out).length → ∀ j, j < blockRecNCt (tgtRs out) c →
@@ -433,9 +433,9 @@ set_option maxHeartbeats 800000 in
 /-- **`GenPreHyps.below`**: the generated `ih` data (read raw) are bounded
 at the rule frame's depth. -/
 theorem genRun_below
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC p (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC p (tgtRs out)) (mpC : EnvModelM V envC)
     (ψ : Name → Nat) :
     ∀ c, c < (tgtRs out).length → ∀ j, j < blockRecNCt (tgtRs out) c →
       ∀ q ∈ genIhdAV mpC.base2.acval envC R.g R.rd ψ c j,
@@ -508,9 +508,9 @@ theorem genRun_below
 /-- **The declared field domains are bounded** at the rule frame (read
 off the scoped declared type). -/
 theorem genRun_fdomsBelow
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC p (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC p (tgtRs out)) (mpC : EnvModelM V envC)
     (ψ : Name → Nat) :
     ∀ c, c < (tgtRs out).length → ∀ j, j < blockRecNCt (tgtRs out) c →
       DomsBelow (blockRulePdomsAV mpC.base2.acval envC p (tgtRs out) ψ c).length
@@ -535,14 +535,14 @@ theorem genRun_fdomsBelow
 stored as generated (`classConstOk`); its reading and its peel at the
 major index. -/
 theorem genRun_storedTy
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC p (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC p (tgtRs out)) (mpC : EnvModelM V envC)
     (ψ : Name → Nat) {c : Nat} (hc : c < (tgtRs out).length) :
     ∃ (cls : Nat) (gty : Expr) (S : Expr),
       genClsOf R.rd c = cls ∧ tgtMajor out c = R.g.cls.getD cls default ∧
       ConLeche.classGenRecTy R.g cls = some gty ∧
-      ConLeche.inferTypeCore .verified false envC F 0 gty = .ok S ∧
+      ConLeche.inferTypeCore .verified false envC 0 gty = .ok S ∧
       denote mpC.base2.acval envC ψ 0 gty
         = some (blockRecTyAV mpC.base2.acval envC (tgtRs out) ψ c) ∧
       p.majorIdxAt c + 1 = R.g.pre.length + (R.g.cls.getD cls default).nIdx + 1 ∧
@@ -577,9 +577,9 @@ spine of the prefix, an index spine and a major, is the class's motive
 variable applied to the index spine and the major (`classGenRecTy_concl`
 at the stored type). -/
 theorem genRun_conclMot
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC p (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC p (tgtRs out)) (mpC : EnvModelM V envC)
     (ψ : Name → Nat) (ρ : Nat → V) :
     ∀ c, c < (tgtRs out).length → ∀ (xs zs : List V) (x : V),
       xs.length = p.rulePrefixAt c → zs.length = (tgtMajor out c).nIdx →
@@ -635,7 +635,7 @@ theorem motiveSlot_lt_classesR : ∀ (slots : List ConLeche.ClassSlot) (rc : Lis
 
 /-- A recursor's class is one of the run's classes. -/
 theorem genRun_cls_lt
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {c : Nat} (hc : c < (tgtRs out).length) : genClsOf R.rd c < R.Ms.length := by
   obtain ⟨-, cls, -, -, -, hcls, -, -, -, -, hgc⟩ := genRun_at R hc
@@ -649,7 +649,7 @@ theorem genRun_cls_lt
 (`TargetMajorRun.outside`'s `isEquiv sI resSort`, read through a run's result, which ends in the
 block's sort along a fit: `FormerRead.sort_eq`). -/
 theorem genRun_outW (mpC : EnvModelM V envC)
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {c : Nat} (hc : c < (tgtRs out).length) (hMo : (tgtMajor out c).member = none)
     {D : LfpDatum V} {mm : Nat} {cvI : ConstantVal}
@@ -687,14 +687,14 @@ class of sort zero is the block's one member (the elimination guard,
 `genRun_outW`), with at most one constructor of the declared large shape,
 whose fields are a function of the index (`blockDeclaredFit_srcVals_zero`). -/
 theorem genRun_lic (mpC : EnvModelM V envC)
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
-    (h : ConLeche.RecStageG .verified F envC p (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC p (tgtRs out))
     {isRec : Bool} {A : Nat → (Name → Nat) → Term} {envI : Env}
     {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
     {ppsOf : Nat → (Name → Nat) → List Term}
     (hN : BlockNamesOk (V := V) (blockDataOf V p pk uOfD ppsOf) p.formers)
-    (hS : BlockCtorsStage (V := V) F (blockDataOf V p pk uOfD ppsOf)
+    (hS : BlockCtorsStage (V := V) (blockDataOf V p pk uOfD ppsOf)
       p.lps p.formers p isRec A envI)
     (hcore : BlockCtorsCore mpC.base2 (blockDataOf V p pk uOfD ppsOf)
       p.lps p.formers p isRec A (blockDataOf V p pk uOfD ppsOf).k)
@@ -827,7 +827,7 @@ end Run
 
 section Hyps
 
-variable {F : Nat} {envI envC : Env} {pp : BlockShape} {nestedBit : Bool} {posR : NestState} {block : List ConstantInfo}
+variable {envI envC : Env} {pp : BlockShape} {nestedBit : Bool} {posR : NestState} {block : List ConstantInfo}
   {out : List (ConstantVal × TargetMajor × List Expr)}
   {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
   {cvc : Nat → ConstantVal}
@@ -886,15 +886,15 @@ the `ih` data's bounds, the field counts, the index counts, the classes'
 clauses and components, the stored conclusion, and the elimination
 guard (`genRun_lic`). -/
 theorem genPreHyps_of_run
-    (R : GenRecRun .verified F (mkFEnv envI) envI (mkFEnv envC) pp nestedBit posR
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nestedBit posR
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
     {ppsOf : Nat → (Name → Nat) → List Term}
     (hd : d = blockDataOf V pp pk uOfD ppsOf) (hlfp : d.toLfp ∈ mpC.lfpBlocks)
     {isRec : Bool} {A : Nat → (Name → Nat) → Term} {envI' : Env}
     (hN : BlockNamesOk (V := V) d pp.formers)
-    (hS : BlockCtorsStage (V := V) F d pp.lps pp.formers pp isRec A envI')
+    (hS : BlockCtorsStage (V := V) d pp.lps pp.formers pp isRec A envI')
     (hcore : BlockCtorsCore mpC.base2 d pp.lps pp.formers pp isRec A d.k)
     (hnames : pp.memberCtors.map (·.map (fun ctor => (ctor.1.name, ctor.2)))
       = pp.members.map (fun ms => ms.ctors.map (fun c => (c.1.name, c.2))))
@@ -935,9 +935,9 @@ frame's grading (`hframe`), the declared index expressions' and
 constructor application's grading (`hargs`), and the generated `ih`
 terms' and residue's grading at typed tuples (`hrhs`). -/
 theorem genRecPre_run
-    (R : GenRecRun .verified F (mkFEnv envI) envI (mkFEnv envC) pp nestedBit posR
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nestedBit posR
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {s : (Name → Nat) → Nat}
     (hTy : ∀ (ψ : Name → Nat) (ρ : Nat → V) (c : Nat), c < (tgtRs out).length →
       interp V ρ (blockRecTyAV mpC.base2.acval envC (tgtRs out) ψ c) ∈ˢ univ (s ψ) ∧
@@ -947,7 +947,7 @@ theorem genRecPre_run
     (hd : d = blockDataOf V pp pk uOfD ppsOf) (hlfp : d.toLfp ∈ mpC.lfpBlocks)
     {isRec : Bool} {A : Nat → (Name → Nat) → Term} {envI' : Env}
     (hN : BlockNamesOk (V := V) d pp.formers)
-    (hS : BlockCtorsStage (V := V) F d pp.lps pp.formers pp isRec A envI')
+    (hS : BlockCtorsStage (V := V) d pp.lps pp.formers pp isRec A envI')
     (hcore : BlockCtorsCore mpC.base2 d pp.lps pp.formers pp isRec A d.k)
     (hnames : pp.memberCtors.map (·.map (fun ctor => (ctor.1.name, ctor.2)))
       = pp.members.map (fun ms => ms.ctors.map (fun c => (c.1.name, c.2))))

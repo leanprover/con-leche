@@ -66,8 +66,8 @@ theorem genOutParamsLen {envC : Env} {mpC : EnvModelM V envC} (hcov : LfpCover m
 (`tgtOutIdx_len`, from the class's own check). -/
 theorem genOutIdxLen {envC : Env} {mpC : EnvModelM V envC}
     {M : TargetMajor} {D : LfpDatum V} {mm : Nat} {cvI : ConstantVal}
-    (hcl : TgtOutCls mpC M D mm cvI) {F : Nat} {sI : Level}
-    (hinst : ConLeche.targetOutsideInst (ConLeche.fueledOps .verified F) (mkFEnv envC) M.ind M.lvls M.ds
+    (hcl : TgtOutCls mpC M D mm cvI) {sI : Level}
+    (hinst : ConLeche.targetOutsideInst (ConLeche.pureOps .verified) (mkFEnv envC) M.ind M.lvls M.ds
       = .ok (M.nIdx, sI)) (ψ : Name → Nat)
     (hlenP : (D.params (Level.substFn ψ cvI.levelParams M.lvls)).length = M.ds.length) :
     (D.ids mm (Level.substFn ψ cvI.levelParams M.lvls)).length = M.nIdx := by
@@ -87,10 +87,10 @@ both read as towers of the block's telescope's length. -/
 theorem nestInstType_count {envC envK : Env} {mpC : EnvModelM V envC} {mk : EnvModelM V envK}
     {M : TargetMajor} {D : LfpDatum V} {mm : Nat} {cvI : ConstantVal}
     (hcl : TgtOutCls mpC M D mm cvI) {ty : Expr} (hRK : FormerRead mk D mm ty) {ctx : NestCtx}
-    {hi F : Nat} {key : ConLeche.NestKey} {nI : Nat} {cty : Expr}
+    {hi : Nat} {key : ConLeche.NestKey} {nI : Nat} {cty : Expr}
     (hF : ConLeche.NestInstFacts ctx hi key cvI.levelParams ty nI cty)
     {us' : List Level} {ds' : List Expr} {nIdx : Nat} {sI : Level}
-    (h2 : ConLeche.targetOutsideInst (ConLeche.fueledOps .verified F) (mkFEnv envC) M.ind us' ds'
+    (h2 : ConLeche.targetOutsideInst (ConLeche.pureOps .verified) (mkFEnv envC) M.ind us' ds'
       = .ok (nIdx, sI))
     (hlen : key.ds.length = ds'.length) : nI = nIdx := by
   obtain ⟨-, tyI, ty', s', -, -, hR, hty', hs', hr'⟩ := hcl.outsideInst h2

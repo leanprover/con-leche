@@ -474,11 +474,11 @@ theorem ihParts_erase {g : ClassGen} {t tele : Nat} {w w' : Expr} {d d' : Nat}
 
 /-- A class's constructor, as the generator read it, is determined by the
 class and the stream's constructor. -/
-theorem classCtorRun_unique {mode : ConLeche.CheckMode} {F : Nat} {env : Env}
+theorem classCtorRun_unique {mode : ConLeche.CheckMode} {env : Env}
     {p : ConLeche.BlockShape} {formerTys : List Expr} {rd : ConLeche.ClassRead}
     {Ms : List ConLeche.TargetMajor} {c : Nat} {ctor : ConstantVal × Nat} {x x' : ClassCtor}
-    (C : ConLeche.ClassCtorRun mode F env p formerTys rd Ms c ctor x)
-    (C' : ConLeche.ClassCtorRun mode F env p formerTys rd Ms c ctor x') : x = x' := by
+    (C : ConLeche.ClassCtorRun mode env p formerTys rd Ms c ctor x)
+    (C' : ConLeche.ClassCtorRun mode env p formerTys rd Ms c ctor x') : x = x' := by
   have he0 : C.e0 = C'.e0 := by
     have h1 := C.he0; have h2 := C'.he0
     rw [C.hE] at h1; rw [C'.hE] at h2

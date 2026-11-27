@@ -43,7 +43,7 @@ universe w
 
 section Defs
 
-variable (mode : ConLeche.CheckMode) (F : Nat) (fe : FEnv) (p : BlockShape)
+variable (mode : ConLeche.CheckMode) (fe : FEnv) (p : BlockShape)
   (formerTys : List Expr)
   (out : List (ConstantVal × TargetMajor × List Expr))
 

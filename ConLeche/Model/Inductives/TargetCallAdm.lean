@@ -30,7 +30,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps CheckM NestCtx NestHole
-  BlockShape BlockShape fueledOps PosTree)
+  BlockShape BlockShape pureOps PosTree)
 
 universe w
 
@@ -38,7 +38,7 @@ variable {V : Type w} [SetTheory V]
 
 section Land
 
-variable {F : Nat} {envI envC : Env} {mk : EnvModelM V envI} {mpC : EnvModelM V envC}
+variable {envI envC : Env} {mk : EnvModelM V envI} {mpC : EnvModelM V envC}
   {ctx : NestCtx} {d : BlockData V} {ns : List PosTree}
 
 /-- **A call landing in a member hole of an admissible valuation**: the
@@ -46,7 +46,7 @@ index spine fits the member's telescope at the prefix's parameters and the
 target is an element `G` holds of at node `0` (off the fit the true value,
 the member's former at the block's parameters, is its hole value at the
 carrier, empty there: `former_app_eq`, `holeVal_foldl_mem`). -/
-theorem admVal_memberLand (H : DynCtx F mk mpC ctx d ns) {ψ : Name → Nat} {ρ : Nat → V}
+theorem admVal_memberLand (H : DynCtx mk mpC ctx d ns) {ψ : Name → Nat} {ρ : Nat → V}
     {xs : List V} (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length)
     {own : Nat → Nat} {G : Nat → Nat → V → V → Prop} {prog : List NestHole} {σ : Nat → V}
     (hσ : AdmVal mk mpC ctx d ns ψ ρ xs own G prog σ) {t : Nat} (ht : t < ctx.names.length)
@@ -108,7 +108,7 @@ owner**: the index spine fits the owner's telescope at its true frame and
 the target is an element `G` holds of at the owner (off the fit the true
 value, the owner's hole value at its true frame and carrier, is empty:
 `trueVal_frameVal`, `holeVal_foldl_mem`). -/
-theorem admVal_frameLand (H : DynCtx F mk mpC ctx d ns) {ψ : Name → Nat} {ρ : Nat → V}
+theorem admVal_frameLand (H : DynCtx mk mpC ctx d ns) {ψ : Name → Nat} {ρ : Nat → V}
     {xs : List V} (hxs : d.nP ≤ xs.length)
     {own : Nat → Nat} {G : Nat → Nat → V → V → Prop} {prog : List NestHole} {σ : Nat → V}
     (hσ : AdmVal mk mpC ctx d ns ψ ρ xs own G prog σ) {i : Nat} {hk : NestHole}

@@ -193,10 +193,10 @@ theorem tgtNodeTie {envC : Env} {mpC : EnvModelM V envC} {ex : List Name}
     (hcov : LfpCover mpC ex) {D0 : LfpDatum V} {d : BlockData V} {Dc : Nat → LfpDatum V}
     {mc : Nat → Nat} {cvc : Nat → ConstantVal} {p : BlockShape}
     {out : List (ConstantVal × TargetMajor × List Expr)} {ψ : Name → Nat} {ρ : Nat → V}
-    {xs : List V} {ctx : NestCtx} {t : PosTree} {c : Nat} {F : Nat} {formerTys : List Expr}
+    {xs : List V} {ctx : NestCtx} {t : PosTree} {c : Nat} {formerTys : List Expr}
     (hcls : TgtOutCls mpC (tgtMajor out c) (Dc c) (mc c) (cvc c))
     (hsel : Dc c = lfpSel mpC D0 (tgtMajor out c).ind)
-    (hR : NodeMajor F envC p formerTys ctx (tgtMajor out c) t)
+    (hR : NodeMajor envC p formerTys ctx (tgtMajor out c) t)
     (hfr : (tgtMajor out c).ds.map (fun x => interp V (consList xs ρ)
         ((denote mpC.base2.acval envC ψ (tgtRP p c) x).getD default))
       = (t.key.ds.map (nodeRb ctx t.occ)).map (fun x => interp V (consList xs ρ)

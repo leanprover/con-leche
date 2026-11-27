@@ -45,7 +45,7 @@ open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Model.Rules
 
 open ConLeche (Env Expr Name Level ConstantVal IndCaps CheckM NestCtx NestKey NestHole NestState
-  NestFieldKind CheckError instPisWith fueledOps PosD PosJ ProgScoped grpNews grpHoles
+  NestFieldKind CheckError instPisWith pureOps PosD PosJ ProgScoped grpNews grpHoles
   groupCtors PosTree)
 
 universe w
@@ -93,8 +93,8 @@ theorem stackCtx_length_hi (hΔ0 : Δ0.length = ctx.hiAt 0) (prog : List NestHol
 
 /-- **A frame's holes on top of the stack**: the frame's new entries' types
 are the group's hole types (`grpTys`). -/
-theorem stackCtx_frame {F hi : Nat} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
-    (hinst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (fueledOps .verified F) env hi
+theorem stackCtx_frame {hi : Nat} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
+    (hinst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env hi
       ⟨p.1, us, ds⟩ = .ok (nI, p.2))
     (prog : List NestHole) :
     stackCtx m φ ctx ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog) Δ0
@@ -163,8 +163,7 @@ end NodesSem
 
 section Motive
 
-variable (mp : EnvModelM V env) (φ : Name → Nat) (ctx : NestCtx)
-  (F : Nat) (Δ0 : List Term)
+variable (mp : EnvModelM V env) (φ : Name → Nat) (ctx : NestCtx) (Δ0 : List Term)
 
 /-- **A frame's nodes**, read from the key's reading (`FrameMono`'s
 premises without the hole relation). -/
@@ -207,8 +206,8 @@ The walked subjects are the constructors' field TYPES, never the point
     (∀ (x : ConstantVal × Nat) (crest : Expr), Q x →
       ConLeche.nestCrest names us ds holes (x.1.type.instantiateLevelParams x.1.levelParams us)
         = some crest →
-      (∃ ty u, ConLeche.inferTypeCore .verified false env F hi crest = .ok ty ∧
-        ConLeche.ensureSortCore .verified false env F hi ty = .ok u) →
+      (∃ ty u, ConLeche.inferTypeCore .verified false env hi crest = .ok ty ∧
+        ConLeche.ensureSortCore .verified false env hi ty = .ok u) →
       ∃ ca, Frame hi crest ∧ CtxOkP mp.base2 φ hi (stackCtx mp.base2 φ ctx prog Δ0) crest ∧
         denote mp.base2.acval env φ hi crest = some ca ∧
         GradedTy V (stackCtx mp.base2 φ ctx prog Δ0) ca) →
@@ -228,14 +227,14 @@ variable {φ : Name → Nat}
 context, read and graded.  The subject walked here is always a TYPE
 (task #342, L12: "not pt" source (1)), so the step is `red_sound_ty`. -/
 theorem whnf_facts {mp : EnvModelM V env}
-    (hin : RulesInputs V mp.base2 φ) {F dep : Nat} {e w : Expr}
-    (hw : (fueledOps .verified F).whnf env dep e = .ok w) (hfr : Frame dep e)
+    (hin : RulesInputs V mp.base2 φ) {dep : Nat} {e w : Expr}
+    (hw : (pureOps .verified).whnf env dep e = .ok w) (hfr : Frame dep e)
     {Δa : List Term} {ea : Term}
     (hC : CtxOkP mp.base2 φ dep Δa e) (hea : denote mp.base2.acval env φ dep e = some ea)
     (hgr : GradedTy V Δa ea) :
     Frame dep w ∧ CtxOkP mp.base2 φ dep Δa w ∧
       ∃ wa, denote mp.base2.acval env φ dep w = some wa ∧ GradedTy V Δa wa := by
-  have hw' : ConLeche.whnf .verified false env F dep e = .ok w := hw
+  have hw' : ConLeche.whnf .verified false env dep e = .ok w := hw
   obtain ⟨hfrw, hsub, wa, hwa, hgw, -⟩ :=
     red_sound_ty hin (ConLeche.Rules.whnf_bridge hw') hfr hC.toCtxOk hea hgr
   exact ⟨hfrw, hC.of_subset hsub, wa, hwa, hgw⟩
@@ -278,22 +277,22 @@ theorem key_block (mp : EnvModelM V env) {ctx : NestCtx}
 level parameters distinct, every walked constructor read in the stack
 context grown by the frame's holes. -/
 theorem frame_nodes (mp : EnvModelM V env)
-    (hin : RulesInputs V mp.base2 φ) {ctx : NestCtx} (hcov : ContCover mp ctx) {F : Nat}
+    (hin : RulesInputs V mp.base2 φ) {ctx : NestCtx} (hcov : ContCover mp ctx)
     {Δ0 : List Term} (hΔ0 : Δ0.length = ctx.hiAt 0) {prog : List NestHole}
     {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
     {ctors : List (ConstantVal × Nat)} (hne : grp ≠ []) (hnd : (grp.map (·.1)).Nodup)
-    (hinst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (fueledOps .verified F) env
+    (hinst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env
       (ctx.hiAt prog.length) ⟨p.1, us, ds⟩ = .ok (nI, p.2))
     (hgrp : grp.map (·.1) = (grp.headD default).1 :: ConLeche.nestFrameMates ctx (grp.headD default).1)
     (hctors : groupCtors ctx ds.length (grp.map (·.1)) = some ctors)
-    (hkty : ∀ p ∈ grp, ConLeche.familyKeyCheck (fueledOps .verified F) env ctx.find?
+    (hkty : ∀ p ∈ grp, ConLeche.familyKeyCheck (pureOps .verified) env ctx.find?
       (ctx.hiAt prog.length) p.1 us ds = .ok ())
     {ts : List PosTree}
-    (hwalkD : PosD (fueledOps .verified F) env ctx
+    (hwalkD : PosD (pureOps .verified) env ctx
       (.ctors ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
         (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
         (grpHoles (ctx.hiAt prog.length) grp) ctors) ts)
-    (ih : NodeJ mp φ ctx F Δ0
+    (ih : NodeJ mp φ ctx Δ0
       (.ctors ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
         (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
         (grpHoles (ctx.hiAt prog.length) grp) ctors) ts) :
@@ -349,9 +348,9 @@ theorem frame_nodes (mp : EnvModelM V env)
 head is a covered container (its recorded block, levels and parameter
 count read off the derivation's own checks). -/
 theorem frameNodes_of (mp : EnvModelM V env) {ctx : NestCtx}
-    (hcov : ContCover mp ctx) {F : Nat} {Δ0 : List Term} {prog : List NestHole}
+    (hcov : ContCover mp ctx) {Δ0 : List Term} {prog : List NestHole}
     {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {ts : List PosTree}
-    (hfrD : PosD (fueledOps .verified F) env ctx (.frame prog us ds grp) ts)
+    (hfrD : PosD (pureOps .verified) env ctx (.frame prog us ds grp) ts)
     (ihf : FrameNodes mp φ ctx Δ0 prog us ds grp ts)
     (hds : ∀ x ∈ ds, Expr.WScoped (ctx.hiAt prog.length) x ∧ x.looseBVarsBounded 0 = true)
     {dsa : List Term}
@@ -377,10 +376,10 @@ theorem frameNodes_of (mp : EnvModelM V env) {ctx : NestCtx}
 /-- **EVERY NODE OF A DERIVATION IS READ IN ITS STACK CONTEXT** (the
 node-semantics induction; see the module docstring). -/
 theorem posD_nodeSem (mp : EnvModelM V env)
-    (hin : RulesInputs V mp.base2 φ) {ctx : NestCtx} (hcov : ContCover mp ctx) {F : Nat}
+    (hin : RulesInputs V mp.base2 φ) {ctx : NestCtx} (hcov : ContCover mp ctx)
     {Δ0 : List Term} (hΔ0 : Δ0.length = ctx.hiAt 0) :
-    ∀ {j : PosJ} {ts : List PosTree}, PosD (fueledOps .verified F) env ctx j ts →
-      NodeJ mp φ ctx F Δ0 j ts := by
+    ∀ {j : PosJ} {ts : List PosTree}, PosD (pureOps .verified) env ctx j ts →
+      NodeJ mp φ ctx Δ0 j ts := by
   intro j ts h
   induction h with
   | const => intro _ _ _ _ _ _ _ _; exact NodesSem.nil

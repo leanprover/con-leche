@@ -350,8 +350,8 @@ run fixed; every recursor type's reading lands in it by cumulativity,
 and its grading is the same run's. -/
 theorem blockRecTy_univ_run {envC : Env}
     (mpC : EnvModelM V envC) {p : ConLeche.BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
-    (h : ConLeche.RecStageG .verified F envC p rs) :
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
+    (h : ConLeche.RecStageG .verified envC p rs) :
     ∃ us : List Level, ∀ (ψ : Name → Nat) (c : Nat), c < rs.length → ∀ ρ : Nat → V,
       interp V ρ (blockRecTyAV mpC.base2.acval envC rs ψ c)
           ∈ˢ (univ (maxLevelEval us ψ) : V) ∧
@@ -714,14 +714,14 @@ section Run
 
 variable {envC : Env} {p : ConLeche.BlockShape} {formers : List ConstantVal}
   {memberCtors : List (List (ConstantVal × Nat))}
-  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
 
 /-- **A stored recursor type is CLOSED** — the two scoping facts
 `prefixDoms_spineFit` asks of an opening's subject, at the run.
 `recStage_tyBounds` derives them inline; they are named here
 because the hop needs them on their own. -/
 theorem recStage_tyClosed
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     {i : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) :
     Expr.WScoped 0 r.1.type ∧ r.1.type.looseBVarsBounded 0 = true := by
@@ -734,7 +734,7 @@ its reading opens it at the full `mI + 1` binders.  The shorter opening
 is the longer one's prefix (`openPisAtFvars_prefix_getElem`), so the two
 carry the same annotations at every position below `rP`. -/
 theorem blockRulePdomsAV_reads (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     {i : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) (ψ : Name → Nat) {fvs : List Expr} {o : Expr}
     (hop : openPisAtFvars (p.rulePrefixAt i) r.1.type 0 = some (fvs, o)) :
@@ -793,7 +793,7 @@ theorem prefixDoms_graded_of_tower {rds : List Term} {cc : Term}
 
 /-- **The rule prefix's domains are GRADED at the run.** -/
 theorem blockRulePdomsAV_graded (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     {i : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) (ψ : Name → Nat) :
     ∀ l, l < p.rulePrefixAt i → ∀ (ρ : Nat → V) (ys : List V),
@@ -811,7 +811,7 @@ domains are bounded at their own depths, so `blockRecPdomsK`'s `K`
 lift is the identity.  `recStage_tyBounds` says it of the whole
 binder list; the prefix is its `take`. -/
 theorem blockRulePdomsAV_bounded (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     {i : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) (ψ : Name → Nat) :
     ∀ l, l < (blockRulePdomsAV mpC.base2.acval envC p rs ψ i).length →
@@ -840,7 +840,7 @@ theorem blockRulePdomsAV_bounded (mpC : EnvModelM V envC)
 /-- **§20's guard is the base form, at the run** — `blockRecPdomsK_eq`
 with its premise discharged. -/
 theorem blockRecPdomsK_run (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     {i : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) (ψ : Name → Nat) (K : Nat) :
     blockRecPdomsK K mpC.base2.acval envC p rs ψ i
@@ -917,14 +917,14 @@ end ElimRun
 /-- **The elimination level, FROM THE RUN** — the level stage (b)
 reads off recursor `c`'s CONCLUSION, with its two runs. -/
 theorem blockRecElimLevel_run {envC : Env} {p : ConLeche.BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
-    (h : ConLeche.RecStageG .verified F envC p rs) :
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
+    (h : ConLeche.RecStageG .verified envC p rs) :
     ∃ uOf : Nat → Level,
       ∀ c, c < rs.length → ∃ (fvs : List Expr) (conclE sty : Expr),
         ConLeche.openPisAtFvars (p.majorIdxAt c + 1)
             (rs.getD c default).1.type 0 = some (fvs, conclE) ∧
-        ConLeche.inferTypeCore .verified false envC F (p.majorIdxAt c + 1) conclE = .ok sty ∧
-        ConLeche.ensureSortCore .verified false envC F (p.majorIdxAt c + 1) sty
+        ConLeche.inferTypeCore .verified false envC (p.majorIdxAt c + 1) conclE = .ok sty ∧
+        ConLeche.ensureSortCore .verified false envC (p.majorIdxAt c + 1) sty
           = .ok (uOf c) := by
   obtain ⟨R⟩ := id h
   have huOf : ∀ {c : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
@@ -939,7 +939,7 @@ theorem blockRecElimLevel_run {envC : Env} {p : ConLeche.BlockShape}
     obtain ⟨rc, u, -, hcu, ⟨E⟩⟩ := R.tyGenAt hr
     have hrd : rs.getD c default = r := by rw [List.getD_eq_getElem?_getD, hr]; rfl
     refine ⟨E.fvs, E.concl, E.sty, by rw [hrd]; exact E.hopen, E.hsty, ?_⟩
-    show ConLeche.ensureSortCore .verified false envC F (p.majorIdxAt c + 1) E.sty
+    show ConLeche.ensureSortCore .verified false envC (p.majorIdxAt c + 1) E.sty
       = .ok ((R.cvRus.map (·.2.2)).getD c .zero)
     rw [huOf hcu]
     exact E.hu
@@ -950,13 +950,13 @@ existentially, but its runs pin it — `inferTypeCore`/`ensureSortCore`
 are functions — so a fact about the KERNEL's level list is read at
 `uOf`. -/
 theorem blockRecUOf_run {envC : Env} {p : ConLeche.BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
-    {uOf : Nat → Level} (R : ConLeche.RecStage .verified F envC p rs)
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
+    {uOf : Nat → Level} (R : ConLeche.RecStage .verified envC p rs)
     (hruns : ∀ c, c < rs.length → ∃ (fvs : List Expr) (conclE sty : Expr),
       ConLeche.openPisAtFvars (p.majorIdxAt c + 1)
           (rs.getD c default).1.type 0 = some (fvs, conclE) ∧
-        ConLeche.inferTypeCore .verified false envC F (p.majorIdxAt c + 1) conclE = .ok sty ∧
-        ConLeche.ensureSortCore .verified false envC F (p.majorIdxAt c + 1) sty = .ok (uOf c))
+        ConLeche.inferTypeCore .verified false envC (p.majorIdxAt c + 1) conclE = .ok sty ∧
+        ConLeche.ensureSortCore .verified false envC (p.majorIdxAt c + 1) sty = .ok (uOf c))
     {c : Nat} (hc : c < rs.length) : uOf c ∈ R.cvRus.map (·.2.2) := by
   obtain ⟨r0, hr0⟩ : ∃ r, rs[c]? = some r := ⟨rs[c]'hc, List.getElem?_eq_getElem hc⟩
   obtain ⟨rc, u, -, hcu, ⟨E⟩⟩ := R.tyGenAt hr0
@@ -976,14 +976,14 @@ the CHECKED elimination level `structElimLevel p.elim p.large`, at
 every `ψ` — the elimination-level pin (`RecFamFacts.pin`) read at the
 package's `uOf`. -/
 theorem blockRecElimPin_run {envC : Env} {p : ConLeche.BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
     {uOf : Nat → Level}
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     (hruns : ∀ c, c < rs.length → ∃ (fvs : List Expr) (conclE sty : Expr),
       ConLeche.openPisAtFvars (p.majorIdxAt c + 1)
           (rs.getD c default).1.type 0 = some (fvs, conclE) ∧
-        ConLeche.inferTypeCore .verified false envC F (p.majorIdxAt c + 1) conclE = .ok sty ∧
-        ConLeche.ensureSortCore .verified false envC F (p.majorIdxAt c + 1) sty = .ok (uOf c))
+        ConLeche.inferTypeCore .verified false envC (p.majorIdxAt c + 1) conclE = .ok sty ∧
+        ConLeche.ensureSortCore .verified false envC (p.majorIdxAt c + 1) sty = .ok (uOf c))
     (ψ : Name → Nat) {c : Nat} (hc : c < rs.length) :
     Level.eval ψ (uOf c)
       = Level.eval ψ (ConLeche.structElimLevel p.elim p.large) := by
@@ -1350,9 +1350,9 @@ lemmas below share: the recursor stage's run at a member recursor `c`
 (data `r`) and its target member's former (`cvTa`, read as
 `FormerData` with at least `nP` binders). -/
 variable {envC : Env} {p : ConLeche.BlockShape} {memberCtors : List (List (ConstantVal × Nat))}
-  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
   (mpC : EnvModelM V envC)
-  (h : ConLeche.RecStageG .verified F envC p rs)
+  (h : ConLeche.RecStageG .verified envC p rs)
   {c : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
   (hr : rs[c]? = some r) (ψ : Name → Nat)
   {cvTa : ConstantVal} {caps : ConLeche.IndCaps}
@@ -1403,7 +1403,7 @@ inferred sort**, at every frame satisfying the type's own domains:
 the claims' `SortSemAt` at the type's opened frame (its context is the
 domains reversed). -/
 theorem piConcl_univ {envC : Env}
-    (mpC : EnvModelM V envC) {F : Nat} (ψ : Name → Nat) {n : Nat} {T : Expr}
+    (mpC : EnvModelM V envC) (ψ : Name → Nat) {n : Nat} {T : Expr}
     {ea : Term} {rds : List Term} {cc : Term}
     {fvs : List Expr} {conclE sty : Expr} {u : Level}
     (hw₁ : Expr.WScoped 0 T) (hb₁ : T.looseBVarsBounded 0 = true)
@@ -1414,8 +1414,8 @@ theorem piConcl_univ {envC : Env}
     (hconclRead : denote mpC.base2.acval envC ψ n conclE = some cc)
     (hwdTy : ∀ ρ : Nat → V, WellDenoted V ρ ea)
     (hop : ConLeche.openPisAtFvars n T 0 = some (fvs, conclE))
-    (hinf : ConLeche.inferTypeCore .verified false envC F n conclE = .ok sty)
-    (hens : ConLeche.ensureSortCore .verified false envC F n sty = .ok u) :
+    (hinf : ConLeche.inferTypeCore .verified false envC n conclE = .ok sty)
+    (hens : ConLeche.ensureSortCore .verified false envC n sty = .ok u) :
     ∀ ρ : Nat → V, Sat V rds.reverse ρ →
       interp V ρ cc ∈ˢ (univ (u.eval ψ) : V) := by
   -- the frame's syntax
@@ -1484,7 +1484,7 @@ theorem piConcl_univ {envC : Env}
       (by simpa using ConLeche.openPisAtFvars_index _ T 0 hop)
       (by simpa using (openPisAtFvars_WScoped _ T 0 hop hw₁).1)
       hdoms hleaf (fun l hl => Expr.fvarLeaves_lt_of_wscoped hwsC l hl) hent hokΔ
-  obtain ⟨-, ihw, -, ihi⟩ := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mpC ψ) F
+  obtain ⟨-, ihw, -, ihi⟩ := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mpC ψ)
   exact fun ρ hρ => (sortSemAt_of_claims ihw ihi
     (inferReads_of (Rules.RulesInputs.ofSem mpC ψ))
     hctx hwsC hbC hLC hinf (ConLeche.ensureSortCore_inv hens) hconclRead ρ hρ).2
@@ -1494,16 +1494,16 @@ conclusion reads into `univ (u.eval ψ)` at every frame satisfying the
 type's own domains. -/
 theorem blockRecConcl_univ {envC : Env}
     (mpC : EnvModelM V envC) {p : ConLeche.BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
+    (h : ConLeche.RecStageG .verified envC p rs)
     {c : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[c]? = some r) (ψ : Name → Nat)
     {fvs : List Expr} {conclE sty : Expr} {u : Level}
     (hop : ConLeche.openPisAtFvars (p.majorIdxAt c + 1) r.1.type 0
       = some (fvs, conclE))
-    (hinf : ConLeche.inferTypeCore .verified false envC F (p.majorIdxAt c + 1) conclE
+    (hinf : ConLeche.inferTypeCore .verified false envC (p.majorIdxAt c + 1) conclE
       = .ok sty)
-    (hens : ConLeche.ensureSortCore .verified false envC F (p.majorIdxAt c + 1) sty = .ok u) :
+    (hens : ConLeche.ensureSortCore .verified false envC (p.majorIdxAt c + 1) sty = .ok u) :
     ∀ ρ : Nat → V,
       Sat V (blockRecRdsAV mpC.base2.acval envC p rs ψ c).reverse ρ →
       interp V ρ (blockRecConclAV mpC.base2.acval envC p rs ψ c)
