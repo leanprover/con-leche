@@ -2,6 +2,8 @@ module
 
 public import ConLeche.Verify.DivModInv
 import ConLeche.Verify.Denote
+public import ConLeche.Verify.Shift
+public import ConLeche.Verify.InferLeaves
 public import ConLeche.SetTheory.Basic
 
 @[expose] public section
