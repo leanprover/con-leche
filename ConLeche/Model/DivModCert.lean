@@ -378,17 +378,17 @@ must *read* at all (the claim takes the reading as a premise, so the
 reads bundle supplies it). -/
 
 /-- **One certificate, extracted at `interp`.** -/
-theorem certValue {F : Nat} (mp : EnvModelM V env) (ψ : Name → Nat)
+theorem certValue (mp : EnvModelM V env) (ψ : Name → Nat)
     (hacc : ∀ {d : Nat} {e t : Expr},
-      ConLeche.inferTypeCore .verified false env F d e = .ok t →
+      ConLeche.inferTypeCore .verified false env d e = .ok t →
       Expr.WScoped d e → e.looseBVarsBounded 0 = true →
       Expr.LeavesBounded e →
       ∃ ea, denote mp.base2.acval env ψ d e = some ea)
-    (hreads : InferReads mp.base2 ψ F)
-    (hinfC : InferClaim mp.base2 ψ F)
-    (hdeC : DefEqClaim mp.base2 ψ F)
+    (hreads : InferReads mp.base2 ψ)
+    (hinfC : InferClaim mp.base2 ψ)
+    (hdeC : DefEqClaim mp.base2 ψ)
     {c : Name} {annVal : Expr} {st : List Expr × Expr} {proof : Expr}
-    (hfacts : CertRunFacts .verified env F c annVal st proof)
+    (hfacts : CertRunFacts .verified env c annVal st proof)
     {Δa : List Term}
     (hW : Expr.WScoped 4 (divModCertApplied
       (Expr.substConstAll c annVal proof)
@@ -425,15 +425,15 @@ theorem certValue {F : Nat} (mp : EnvModelM V env) (ψ : Name → Nat)
   obtain ⟨-, hokT, hmem⟩ := hinfC hinf hWA hBA hLA hCA' hea hta
   -- the inferred type's frame
   have hWtp : Expr.WScoped 4 tp :=
-    ConLeche.inferTypeCore_WScoped mp.base2.wf F hinf hWA
+    ConLeche.inferTypeCore_WScoped mp.base2.wf hinf hWA
   have hBtp : tp.looseBVarsBounded 0 = true :=
-    ConLeche.inferTypeCore_looseBVars mp.base2.wf F hinf hWA hBA hLA
+    ConLeche.inferTypeCore_looseBVars mp.base2.wf hinf hWA hBA hLA
   have hLtp : Expr.LeavesBounded tp := fun l hl =>
-    hLA l (ConLeche.inferTypeCore_fvarLeaves mp.base2.wf F hinf hWA
+    hLA l (ConLeche.inferTypeCore_fvarLeaves mp.base2.wf hinf hWA
       l hl)
   have hCtp : CtxOk mp.base2 ψ 4 Δa tp :=
     hCA'.of_subset
-      (ConLeche.inferTypeCore_fvarLeaves mp.base2.wf F hinf hWA)
+      (ConLeche.inferTypeCore_fvarLeaves mp.base2.wf hinf hWA)
   -- the defeq run identifies the inferred type with the statement
   have heq : interp V ρ ta = interp V ρ vE :=
     eq_of_IsTy_of_ne_pt (hokT ρ hsat).2 (hokE ρ hsat).2
@@ -828,19 +828,19 @@ theorem dmSat_slots {mp : EnvModelM V env} {ψ : Name → Nat}
 /-- **The certificate's equation, at a satisfied frame.**  The
 statement's two sides are `Nat`-valued fragments; how the frame's
 hypothesis slots came to be satisfied is the caller's business. -/
-theorem dmStmtEq {F : Nat} {mp : EnvModelM V env} {c : Name}
+theorem dmStmtEq {mp : EnvModelM V env} {c : Name}
     {A : (Name → Nat) → Term} {value' : Expr} {ψ : Name → Nat}
     (fr : DmFrame mp c A value' ψ) (heqlaw : EqLaw mp.base2)
     (hacc : ∀ {d : Nat} {e t : Expr},
-      ConLeche.inferTypeCore .verified false env F d e = .ok t →
+      ConLeche.inferTypeCore .verified false env d e = .ok t →
       Expr.WScoped d e → e.looseBVarsBounded 0 = true →
       Expr.LeavesBounded e →
       ∃ ea, denote mp.base2.acval env ψ d e = some ea)
-    (hreads : InferReads mp.base2 ψ F)
-    (hinfC : InferClaim mp.base2 ψ F)
-    (hdeC : DefEqClaim mp.base2 ψ F)
+    (hreads : InferReads mp.base2 ψ)
+    (hinfC : InferClaim mp.base2 ψ)
+    (hdeC : DefEqClaim mp.base2 ψ)
     {hyps : List Expr} {lhs rhs proof : Expr}
-    (hfacts : CertRunFacts .verified env F c value'
+    (hfacts : CertRunFacts .verified env c value'
       (hyps, .app (.app (.app (.const eqName [.succ .zero])
         (.const ConLeche.natName [])) lhs) rhs) proof)
     (hlhs : dmNatFrag (dmBinNames c) (dmUnNames c) lhs = true)
@@ -1132,23 +1132,23 @@ inhabitant is the canonical proof, because the guard *fired*), and
 hand the statement to `dmStmtEq`. -/
 
 /-- **A guarded div/mod clause, discharged at `interp`.** -/
-theorem dmClause1 {F : Nat} {mp : EnvModelM V env} {c : Name}
+theorem dmClause1 {mp : EnvModelM V env} {c : Name}
     {A : (Name → Nat) → Term} {value' : Expr} {ψ : Name → Nat}
     (fr : DmFrame mp c A value' ψ) (heqlaw : EqLaw mp.base2)
     (hacc : ∀ {d : Nat} {e t : Expr},
-      ConLeche.inferTypeCore .verified false env F d e = .ok t →
+      ConLeche.inferTypeCore .verified false env d e = .ok t →
       Expr.WScoped d e → e.looseBVarsBounded 0 = true →
       Expr.LeavesBounded e →
       ∃ ea, denote mp.base2.acval env ψ d e = some ea)
-    (hreads : InferReads mp.base2 ψ F)
-    (hinfC : InferClaim mp.base2 ψ F)
-    (hdeC : DefEqClaim mp.base2 ψ F)
+    (hreads : InferReads mp.base2 ψ)
+    (hinfC : InferClaim mp.base2 ψ)
+    (hdeC : DefEqClaim mp.base2 ψ)
     (ρ : Nat → V) {xx yy : V}
     (hxx : xx ∈ˢ interp V ρ (mp.base2.acval ConLeche.natName ψ))
     (hyy : yy ∈ˢ interp V ρ (mp.base2.acval ConLeche.natName ψ))
     {t1 t2 lhs rhs proof : Expr} {bn : Name}
     (hbn : bn = ConLeche.boolTrueName ∨ bn = ConLeche.boolFalseName)
-    (hfacts : CertRunFacts .verified env F c value'
+    (hfacts : CertRunFacts .verified env c value'
       ([Expr.app (.app (.app (.const eqName [.succ .zero])
           (.const ConLeche.boolName []))
           (.app (.app (.const ConLeche.natBleName []) t1) t2))
@@ -1352,24 +1352,24 @@ theorem dmClause1 {F : Nat} {mp : EnvModelM V env} {c : Name}
 `Nat.div`/`Nat.mod`'s recursive certificate.  The second hypothesis's
 type is stated one binder deeper, so its telescope entry is its
 *depth-3* reading. -/
-theorem dmClause2 {F : Nat} {mp : EnvModelM V env} {c : Name}
+theorem dmClause2 {mp : EnvModelM V env} {c : Name}
     {A : (Name → Nat) → Term} {value' : Expr} {ψ : Name → Nat}
     (fr : DmFrame mp c A value' ψ) (heqlaw : EqLaw mp.base2)
     (hacc : ∀ {d : Nat} {e t : Expr},
-      ConLeche.inferTypeCore .verified false env F d e = .ok t →
+      ConLeche.inferTypeCore .verified false env d e = .ok t →
       Expr.WScoped d e → e.looseBVarsBounded 0 = true →
       Expr.LeavesBounded e →
       ∃ ea, denote mp.base2.acval env ψ d e = some ea)
-    (hreads : InferReads mp.base2 ψ F)
-    (hinfC : InferClaim mp.base2 ψ F)
-    (hdeC : DefEqClaim mp.base2 ψ F)
+    (hreads : InferReads mp.base2 ψ)
+    (hinfC : InferClaim mp.base2 ψ)
+    (hdeC : DefEqClaim mp.base2 ψ)
     (ρ : Nat → V) {xx yy : V}
     (hxx : xx ∈ˢ interp V ρ (mp.base2.acval ConLeche.natName ψ))
     (hyy : yy ∈ˢ interp V ρ (mp.base2.acval ConLeche.natName ψ))
     {t1 t2 s1 s2 lhs rhs proof : Expr} {bn cn : Name}
     (hbn : bn = ConLeche.boolTrueName ∨ bn = ConLeche.boolFalseName)
     (hcn : cn = ConLeche.boolTrueName ∨ cn = ConLeche.boolFalseName)
-    (hfacts : CertRunFacts .verified env F c value'
+    (hfacts : CertRunFacts .verified env c value'
       ([Expr.app (.app (.app (.const eqName [.succ .zero])
           (.const ConLeche.boolName []))
           (.app (.app (.const ConLeche.natBleName []) t1) t2))
@@ -1965,17 +1965,17 @@ where the match is definitional, because `dmEvalV` computes the same
 set_option maxHeartbeats 3200000 in
 /-- **`DivMod` at the operation's own install** — the
 run-certificate conversion for the WF-recursive family. -/
-theorem divMod_install {F : Nat} (mp : EnvModelM V env)
+theorem divMod_install (mp : EnvModelM V env)
     {φ : Name → Nat} (hprev : DivMod mp.base2 φ)
     (heqlaw : EqLaw mp.base2)
     (hacc : ∀ {d : Nat} {e t : Expr},
-      ConLeche.inferTypeCore .verified false env F d e = .ok t →
+      ConLeche.inferTypeCore .verified false env d e = .ok t →
       Expr.WScoped d e → e.looseBVarsBounded 0 = true →
       Expr.LeavesBounded e →
       ∃ ea, denote mp.base2.acval env φ d e = some ea)
-    (hreads : InferReads mp.base2 φ F)
-    (hinfC : InferClaim mp.base2 φ F)
-    (hdeC : DefEqClaim mp.base2 φ F)
+    (hreads : InferReads mp.base2 φ)
+    (hinfC : InferClaim mp.base2 φ)
+    (hdeC : DefEqClaim mp.base2 φ)
     {c : Name} {lps : List Name} {type' value' : Expr}
     {hint : ReducibilityHint}
     (hcmem : c ∈ ConLeche.natDivModNames)
@@ -1985,7 +1985,7 @@ theorem divMod_install {F : Nat} (mp : EnvModelM V env)
       = true)
     {ps : ConLeche.NatOpPinSet}
     (hcerts : ConLeche.checkDivModCerts (m := ConLeche.CheckM)
-      (ConLeche.fueledOps .verified F) env c value'
+      (ConLeche.pureOps .verified) env c value'
       (ConLeche.divModCertStmts c) (ConLeche.divModCertProofs ps c)
       = .ok true)
     {A Ta : (Name → Nat) → Term}

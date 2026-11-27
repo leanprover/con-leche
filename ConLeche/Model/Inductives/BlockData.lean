@@ -165,12 +165,11 @@ theorem BlockCtorDataI.idxArgs_resolve {env : Env} {m : EnvModel V env} {T : Nam
 
 /-- **A block constructor's data**, from its stage run at the
 environment holding ALL the block's formers. -/
-theorem blockCtorData_of (mp : EnvModelM V env)
-    {F : Nat} {T : Name}
+theorem blockCtorData_of (mp : EnvModelM V env) {T : Name}
     {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
     {isProp large : Bool} {cvC cvS cvTa cvCa : ConstantVal} {env₁ : Env} {caps : IndCaps}
     {sorts : List Level}
-    (hCtor : ConLeche.SumCtorRun .verified F env₁ env T lps nP nIdx resSort
+    (hCtor : ConLeche.SumCtorRun .verified env₁ env T lps nP nIdx resSort
       isProp large cvC nF cvTa cvCa sorts)
     (hfT : env.find? T = some (.indInfo cvS caps))
     (hlpsT : cvS.levelParams = lps) :

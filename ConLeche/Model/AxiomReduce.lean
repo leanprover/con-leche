@@ -33,7 +33,7 @@ open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
 universe w
 
 variable {V : Type w} [SetTheory V]
-variable {env : Env} {F : Nat}
+variable {env : Env}
 
 /-! ## The pinned telescope, inverted -/
 
@@ -251,7 +251,7 @@ membership. -/
 theorem axiomOfReduce
     (mp : EnvModelM V env) {cv : ConstantVal} {type' : Expr}
     (hopn : natOpName cv.name = false)
-    (hcv : ConstantValRun F env cv type')
+    (hcv : ConstantValRun env cv type')
     (hwf₂ : ConLeche.EnvWF ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩)
     (hor : cv.name = ConLeche.ofReduceNatName ∨
       cv.name = ConLeche.ofReduceBoolName)

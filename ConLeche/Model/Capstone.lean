@@ -22,7 +22,7 @@ harvest layer builds toward them:
   consistency of the checker, hypothesis minimal, the #16 precedent):
 
   `no_proof_of_Empty_pure : ∀ (V) [SetTheory V],
-   ∀ {F ds env'}, checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env' →
+   ∀ {ds env'}, checkDeclsPure .verified (pureOps .verified) pins ds = .ok env' →
    ∀ c ∈ env'.consts, c.toConstantVal.type = .const emptyName [] →
    False`
 

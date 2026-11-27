@@ -52,7 +52,7 @@ open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
 universe w
 
 variable {V : Type w} [SetTheory V]
-variable {env : Env} {F : Nat}
+variable {env : Env}
 
 /-- **The `Nat` guard reflects across a value-kind cons**: the three
 components need `indInfo`/`ctorInfo` shapes, which no `defn`/`thm`/
@@ -154,15 +154,15 @@ read the type alike. -/
   ∀ ψ Ta, denote acval env ψ 0 ty = some Ta → ∀ ρ : Nat → V, interp V ρ Ta ∈ˢ (univZero : V)
 
 /-- **A type the checker finds to be a proposition reads as a truth
-value** (`PropTypeRun`): the sort fact at the run's fuel, at level zero. -/
+value** (`PropTypeRun`): the sort fact, at level zero. -/
 theorem propTypeRun_mem_univZero (mp : EnvModelM V env)
     {ty : Expr} (hwt : Expr.WScoped 0 ty) (hbt : ty.looseBVarsBounded 0 = true)
     (hLt : Expr.LeavesBounded ty) (hnlt : ty.fvarLeaves = [])
     (hrun : PropTypeRun env ty) (ψ : Name → Nat) {Ta : Term}
     (hTa : denote mp.base2.acval env ψ 0 ty = some Ta) (ρ : Nat → V) :
     interp V ρ Ta ∈ˢ (univZero : V) := by
-  obtain ⟨F', stype, u, hst, hens, hiso⟩ := hrun
-  obtain ⟨-, ihw, -, ihi⟩ := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ) F'
+  obtain ⟨stype, u, hst, hens, hiso⟩ := hrun
+  obtain ⟨-, ihw, -, ihi⟩ := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ)
   have h := ((sortSemAt_of_claims ihw ihi (inferReads_of (Rules.RulesInputs.ofSem mp ψ)))
     (CtxOk.nil hnlt) hwt hbt hLt hst (ConLeche.ensureSortCore_inv hens) hTa ρ (Sat_nil V ρ)).2
   rw [Level.isEquiv_sound hiso ψ] at h
@@ -180,7 +180,7 @@ theorem harvestDefn
     (mp : EnvModelM V env)
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint}
     {env₂ : Env}
-    (hR : DeclDefnRun F env cv value hint env₂)
+    (hR : DeclDefnRun env cv value hint env₂)
     -- the reserved names' check (`basisNamesOk`)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
@@ -237,8 +237,8 @@ theorem harvestDefn
     simp [hta]
   -- the claims and the reads, per assignment
   have hclaims := fun ψ =>
-    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ) F
-  have hreads : ∀ ψ, InferReads mp.base2 ψ F :=
+    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ)
+  have hreads : ∀ ψ, InferReads mp.base2 ψ :=
     fun ψ => inferReads_of (Rules.RulesInputs.ofSem mp ψ)
   -- the value's rows: gradings and the membership at its own type
   have hrowsV : ∀ ψ : Name → Nat, ∃ vta,
@@ -300,11 +300,11 @@ theorem harvestDefn
     obtain ⟨sta, hsta, htE, -, -⟩ := hrowsT ψ
     -- vtype's scoping package
     have hwvt : Expr.WScoped 0 vtype :=
-      inferTypeCore_WScoped mp.base2.wf F hvrun hwv
+      inferTypeCore_WScoped mp.base2.wf hvrun hwv
     have hbvt : vtype.looseBVarsBounded 0 = true :=
-      inferTypeCore_looseBVars mp.base2.wf F hvrun hwv hbv' hLv
+      inferTypeCore_looseBVars mp.base2.wf hvrun hwv hbv' hLv
     have hnlvt : vtype.fvarLeaves = [] := by
-      have hsub := inferTypeCore_fvarLeaves mp.base2.wf F hvrun hwv
+      have hsub := inferTypeCore_fvarLeaves mp.base2.wf hvrun hwv
       cases hh : vtype.fvarLeaves with
       | nil => rfl
       | cons l ls =>
@@ -594,7 +594,7 @@ The deltas:
 theorem harvestThm
     (mp : EnvModelM V env)
     {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : DeclThmRun F env cv value env₂)
+    (hR : DeclThmRun env cv value env₂)
     -- the reserved names' check (`basisNamesOk`)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
@@ -649,8 +649,8 @@ theorem harvestThm
     simp [hta]
   -- the claims and the reads, per assignment
   have hclaims := fun ψ =>
-    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ) F
-  have hreads : ∀ ψ, InferReads mp.base2 ψ F :=
+    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ)
+  have hreads : ∀ ψ, InferReads mp.base2 ψ :=
     fun ψ => inferReads_of (Rules.RulesInputs.ofSem mp ψ)
   -- the value's rows: gradings and the membership at its own type
   have hrowsV : ∀ ψ : Name → Nat, ∃ vta,
@@ -708,11 +708,11 @@ theorem harvestThm
     obtain ⟨sta, hsta, htE, -, -⟩ := hrowsT ψ
     -- vtype's scoping package
     have hwvt : Expr.WScoped 0 vtype :=
-      inferTypeCore_WScoped mp.base2.wf F hvrun hwv
+      inferTypeCore_WScoped mp.base2.wf hvrun hwv
     have hbvt : vtype.looseBVarsBounded 0 = true :=
-      inferTypeCore_looseBVars mp.base2.wf F hvrun hwv hbv' hLv
+      inferTypeCore_looseBVars mp.base2.wf hvrun hwv hbv' hLv
     have hnlvt : vtype.fvarLeaves = [] := by
-      have hsub := inferTypeCore_fvarLeaves mp.base2.wf F hvrun hwv
+      have hsub := inferTypeCore_fvarLeaves mp.base2.wf hvrun hwv
       cases hh : vtype.fvarLeaves with
       | nil => rfl
       | cons l ls =>
@@ -736,7 +736,7 @@ theorem harvestThm
   let L : (Name → Nat) → Term := fun _ => .prf
   have hLP : True → L = fun _ => .prf := fun _ => rfl
   have hApt : ∀ ψ ρ, interp V ρ (A ψ) = pt := fun ψ ρ =>
-    eq_pt_of_mem_univZero (propTypeRun_mem_univZero mp hwt hbt' hLt hnlt ⟨F, hprop⟩ ψ (hTa ψ) ρ)
+    eq_pt_of_mem_univZero (propTypeRun_mem_univZero mp hwt hbt' hLt hnlt hprop ψ (hTa ψ) ρ)
       (hmemA ψ ρ)
   have hLparams : ∀ ψ₁ ψ₂ : Name → Nat,
       (∀ p ∈ cv.levelParams, ψ₁ p = ψ₂ p) → L ψ₁ = L ψ₂ := fun _ _ _ => rfl
@@ -866,7 +866,7 @@ theorem harvestAxiomAt
     (mp : EnvModelM V env)
     {cv : ConstantVal} {type' : Expr} {A : (Name → Nat) → Term}
     (hopn : natOpName cv.name = false)
-    (hcv : ConstantValRun F env cv type')
+    (hcv : ConstantValRun env cv type')
     (hwf₂ : EnvWF ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩)
     -- the reserved names' check (`basisNamesOk`)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
@@ -916,8 +916,8 @@ theorem harvestAxiomAt
     simp [hta]
   -- the claims and the reads, per assignment
   have hclaims := fun ψ =>
-    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ) F
-  have hreads : ∀ ψ, InferReads mp.base2 ψ F :=
+    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ)
+  have hreads : ∀ ψ, InferReads mp.base2 ψ :=
     fun ψ => inferReads_of (Rules.RulesInputs.ofSem mp ψ)
   -- the type's rows: its own grading as a subject
   have hrowsT : ∀ ψ : Name → Nat, ∃ sta,
@@ -1071,7 +1071,7 @@ theorem harvestAxiom
     (mp : EnvModelM V env)
     {cv : ConstantVal} {type' : Expr} {A : (Name → Nat) → Term}
     (hopn : natOpName cv.name = false)
-    (hcv : ConstantValRun F env cv type')
+    (hcv : ConstantValRun env cv type')
     (hwf₂ : EnvWF ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
     (hAvclosed : ∀ ψ : Name → Nat, Term.Closed (A ψ))
@@ -1098,7 +1098,7 @@ leaf equation (no `defn_eq` detour). -/
 theorem harvestOpaque
     (mp : EnvModelM V env)
     {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : DeclOpaqueRun F env cv value env₂)
+    (hR : DeclOpaqueRun env cv value env₂)
     -- the reserved names' check (`basisNamesOk`)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
@@ -1153,8 +1153,8 @@ theorem harvestOpaque
     simp [hta]
   -- the claims and the reads, per assignment
   have hclaims := fun ψ =>
-    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ) F
-  have hreads : ∀ ψ, InferReads mp.base2 ψ F :=
+    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ)
+  have hreads : ∀ ψ, InferReads mp.base2 ψ :=
     fun ψ => inferReads_of (Rules.RulesInputs.ofSem mp ψ)
   -- the value's rows: gradings and the membership at its own type
   have hrowsV : ∀ ψ : Name → Nat, ∃ vta,
@@ -1216,11 +1216,11 @@ theorem harvestOpaque
     obtain ⟨sta, hsta, htE, -, -⟩ := hrowsT ψ
     -- vtype's scoping package
     have hwvt : Expr.WScoped 0 vtype :=
-      inferTypeCore_WScoped mp.base2.wf F hvrun hwv
+      inferTypeCore_WScoped mp.base2.wf hvrun hwv
     have hbvt : vtype.looseBVarsBounded 0 = true :=
-      inferTypeCore_looseBVars mp.base2.wf F hvrun hwv hbv' hLv
+      inferTypeCore_looseBVars mp.base2.wf hvrun hwv hbv' hLv
     have hnlvt : vtype.fvarLeaves = [] := by
-      have hsub := inferTypeCore_fvarLeaves mp.base2.wf F hvrun hwv
+      have hsub := inferTypeCore_fvarLeaves mp.base2.wf hvrun hwv
       cases hh : vtype.fvarLeaves with
       | nil => rfl
       | cons l ls =>

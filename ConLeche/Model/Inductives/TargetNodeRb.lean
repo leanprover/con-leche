@@ -92,22 +92,22 @@ theorem nodeRb_erasedEq_substFvars {ctx : NestCtx} {occ : List NestHole} {D : Na
     simp only [nodeImg, ite_eq_right h1, he, Option.getD_some]
     exact Expr.ErasedEq.rfl _
 
-/-- **A class matches an instantiation** (`targetClassMatch` passed, at the
-verified fueled instantiation): levels up to `Level.isEquivList`, every
+/-- **A class matches an instantiation** (`targetClassMatch` passed over the verified
+pure knot): levels up to `Level.isEquivList`, every
 parameter defeq with the members abstracted, over the class's
 recursor-prefix openers. -/
-@[expose] def ClassMatches (F : Nat) (envC : Env) (p : ConLeche.BlockShape)
+@[expose] def ClassMatches (envC : Env) (p : ConLeche.BlockShape)
     (formerTys : List Expr) (M : TargetMajor) (lvls : List Level) (eds : List Expr) : Prop :=
-  ConLeche.targetClassMatch (ConLeche.fueledOps .verified F) envC p formerTys M.pfvs M.lvls M.ds
+  ConLeche.targetClassMatch (ConLeche.pureOps .verified) envC p formerTys M.pfvs M.lvls M.ds
     lvls eds = .ok true
 
 /-- **The class → node relation**: the (outside) major names a member of
 the node's group and MATCHES the node's key read back, per component
 (`ClassMatches`, ruling 2026-09-27). -/
-@[expose] def NodeMajor (F : Nat) (envC : Env) (p : ConLeche.BlockShape) (formerTys : List Expr)
+@[expose] def NodeMajor (envC : Env) (p : ConLeche.BlockShape) (formerTys : List Expr)
     (ctx : NestCtx) (M : TargetMajor) (t : PosTree) : Prop :=
   M.member = none ∧ M.ind ∈ t.grp.map (·.1) ∧
-    ClassMatches F envC p formerTys M t.key.lvls (t.key.ds.map (nodeRb ctx t.occ))
+    ClassMatches envC p formerTys M t.key.lvls (t.key.ds.map (nodeRb ctx t.occ))
 
 /-! ## The read-back, read -/
 

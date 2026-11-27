@@ -133,11 +133,11 @@ section Agree
 block's parameter count, with the context the former's data read
 (`ctorFramesGen`'s opening of the former, at a TELESCOPE longer than the
 opening — a member's type has its own indices after the parameters). -/
-private theorem openedParams (mp : EnvModelM V env) {F : Nat}
+private theorem openedParams (mp : EnvModelM V env)
     {cvT cvTa : ConstantVal} {nP nFull : Nat} {resSort : Level}
     {pps : (Name → Nat) → List Term}
     (hccv : cvTa = cvT ∧
-      ConLeche.checkConstantVal (ConLeche.fueledOps .verified F) env cvT = .ok ())
+      ConLeche.checkConstantVal (ConLeche.pureOps .verified) env cvT = .ok ())
     (hFD : FormerData mp.base2 cvTa nFull resSort pps) (hle : nP ≤ nFull)
     {tfvs : List Expr} {trest : Expr}
     (hop : ConLeche.openPisAtFvars nP cvTa.type 0 = some (tfvs, trest))
@@ -162,10 +162,10 @@ are stated at a frame satisfying MEMBER `mm`'s parameter
 telescope, while `Idss c` for `c ≠ mm` is read off member `c`'s own
 type.  The producer is defeq soundness at the opened fvar frame
 (`paramFrames` at `nF = 0`, between two `nP`-binder openings). -/
-theorem blockParamsIff (mp : EnvModelM V env) {F : Nat}
+theorem blockParamsIff (mp : EnvModelM V env)
     {p : ConLeche.BlockShape} {isRec : Bool} {envI : Env}
     {p₁ : ConLeche.BlockShape}
-    (h : ConLeche.checkBlockInds (ConLeche.fueledOps .verified F) env p isRec
+    (h : ConLeche.checkBlockInds (ConLeche.pureOps .verified) env p isRec
       = .ok (envI, p₁))
     {nPOf : Nat → Nat} {resSort : Level}
     {ppsOf : Nat → (Name → Nat) → List Term}
@@ -203,14 +203,14 @@ theorem blockParamsIff (mp : EnvModelM V env) {F : Nat}
       obtain ⟨R0, hO0⟩ := openedParams mp ⟨heq0, hccv0⟩ (hFD 0 cvTa0 (by simp)) (hle 0) hop0 ψ
       obtain ⟨Rq, hOq⟩ := openedParams mp ⟨heqq, hccvq⟩ (hFD (j + 1) _ hjc) (hle (j + 1)) hopq ψ
       have hpin : ∀ i, i < p.nP → ∃ a b, tfvs[i]? = some a ∧ tfvs0[i]? = some b ∧
-          ConLeche.isDefEqCore .verified false env F i (Expr.fvarTypeD a) (Expr.fvarTypeD b) = .ok true :=
+          ConLeche.isDefEqCore .verified false env i (Expr.fvarTypeD a) (Expr.fvarTypeD b) = .ok true :=
               by
         intro i hi
         obtain ⟨a, b, ha, hb, hdeq⟩ := ConLeche.checkBlockDomsAt_inv hdoms i hi
         rw [List.getElem?_map] at hb
         obtain ⟨b', hb', rfl⟩ := Option.map_eq_some_iff.mp hb
         exact ⟨a, b', ha, hb', by rw [Nat.zero_add] at hdeq; exact hdeq⟩
-      have hpf := paramFrames (nF := 0) (claimsAt_of (V := V) mp ψ F) hO0 hOq hpin
+      have hpf := paramFrames (nF := 0) (claimsAt_of (V := V) mp ψ) hO0 hOq hpin
         p.nP (Nat.le_refl _)
       simpa using (hpf).1 ρ
   intro m₁ m₂ h₁ h₂ ψ ρ

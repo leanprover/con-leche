@@ -53,7 +53,7 @@ open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal)
 universe w
 
 variable {V : Type w} [SetTheory V]
-variable {env : Env} {F : Nat}
+variable {env : Env}
 
 /-! ## The tolerated skip -/
 
@@ -78,7 +78,7 @@ axiom's does. -/
 theorem axiomTrustCompiler
     (mp : EnvModelM V env) {cv : ConstantVal} {type' : Expr}
     (hopn : natOpName cv.name = false)
-    (hcv : ConstantValRun F env cv type')
+    (hcv : ConstantValRun env cv type')
     (hwf₂ : ConLeche.EnvWF ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩)
     (hname : cv.name = ConLeche.trustCompilerName)
     (hok : ConLeche.trustCompilerOk env ⟨cv.name, cv.levelParams, type'⟩
@@ -163,7 +163,7 @@ a `const` clause, and the whole content is the membership. -/
 theorem axiomStd
     (mp : EnvModelM V env) {cv : ConstantVal} {type' : Expr}
     (hopn : natOpName cv.name = false)
-    (hcv : ConstantValRun F env cv type')
+    (hcv : ConstantValRun env cv type')
     (hwf₂ : ConLeche.EnvWF ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩)
     (hok : ConLeche.stdAxiomOk env ⟨cv.name, cv.levelParams, type'⟩
       = true) :

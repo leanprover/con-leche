@@ -41,11 +41,11 @@ variable {V : Type w} [SetTheory V]
 
 /-- **What a structure-like member's table needs** beyond the
 constructors' stage. -/
-structure BlockTablesStage (F : Nat) (d : BlockData V) (lps : List Name)
+structure BlockTablesStage (d : BlockData V) (lps : List Name)
     (formersAll : List ConstantVal) (p₁ : BlockShape) (isRec : Bool)
     (A : Nat → (Name → Nat) → Term)
     (envI : Env) (sortsOf : Nat → List Level) : Prop
-    extends BlockCtorsStage F d lps formersAll p₁ isRec A envI where
+    extends BlockCtorsStage d lps formersAll p₁ isRec A envI where
   /-- the constructor's parameter-and-field telescope -/
   stripC : ∀ (m : Nat) (ctor : ConstantVal × Nat), m < d.k → d.ctorsM m = [ctor] →
     (ctor.1.type.stripPis (d.nP + ctor.2)).isSome = true
@@ -182,12 +182,12 @@ theorem findTable?_cons_ne {env : Env} {t : ProjTable} {T : Name} (hne : t.struc
 /-- **The block's projection tables** (`blockTables q l = some Q`): `stageFixTable` at every
 structure-like member, each table's checks read from the environment they ran at (`E`), the tables'
 invariant threaded across the installs. -/
-theorem stageBlockTables {F : Nat} {d : BlockData V} {lps : List Name}
+theorem stageBlockTables {d : BlockData V} {lps : List Name}
     {formersAll : List ConstantVal} {p₁ q : BlockShape} {isRec : Bool}
     {A : Nat → (Name → Nat) → Term}
     {envI : Env} {sortsOf : Nat → List Level}
     (hN : BlockNamesOk (V := V) d formersAll)
-    (hS : BlockTablesStage (V := V) F d lps formersAll p₁ isRec A envI sortsOf)
+    (hS : BlockTablesStage (V := V) d lps formersAll p₁ isRec A envI sortsOf)
     (hqlps : q.lps = lps) (hqnP : q.nP = d.nP)
     {E : Env} {ex : List Name} :
     ∀ (l : List MemberShape) (Q : List ProjTable) (i : Nat) (env : Env) (mp : EnvModelM V env),

@@ -238,9 +238,9 @@ full-grade certificate of the arguments against that telescope
   | _ => False
 
 /-- The arguments against a telescope, as certificates. -/
-theorem checkSpineAt_certs {F d : Nat} :
+theorem checkSpineAt_certs {d : Nat} :
     ∀ {ds : List Expr} {T : Expr},
-      ConLeche.checkSpineAt (ConLeche.fueledOps .verified F) env d T ds = .ok () →
+      ConLeche.checkSpineAt (ConLeche.pureOps .verified) env d T ds = .ok () →
       ConLeche.Rules.CertsF env d T ds
   | [], _, _ => .nil
   | a :: as, T, h => by
@@ -257,9 +257,9 @@ theorem checkSpineAt_certs {F d : Nat} :
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- The arguments checked against a telescope are read. -/
-theorem checkSpineAt_reads (m : EnvModel V env) (φ : Name → Nat) {F d : Nat} :
+theorem checkSpineAt_reads (m : EnvModel V env) (φ : Name → Nat) {d : Nat} :
     ∀ {ds : List Expr} {T : Expr},
-      ConLeche.checkSpineAt (ConLeche.fueledOps .verified F) env d T ds = .ok () →
+      ConLeche.checkSpineAt (ConLeche.pureOps .verified) env d T ds = .ok () →
       (∀ x ∈ ds, Expr.WScoped d x) → (∀ x ∈ ds, x.looseBVarsBounded 0 = true) →
       (∀ x ∈ ds, Expr.LeavesBounded x) →
       ∃ dsa, DenoteSpine m.acval env φ d ds dsa
@@ -283,13 +283,13 @@ theorem checkSpineAt_reads (m : EnvModel V env) (φ : Name → Nat) {F d : Nat} 
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- A family's key check, inverted. -/
-theorem familyKeyCheck_inv {find? : Name → Option ConstantInfo} {F d : Nat} {c : Name}
+theorem familyKeyCheck_inv {find? : Name → Option ConstantInfo} {d : Nat} {c : Name}
     {cv : ConstantVal} {caps : IndCaps} (hf : find? c = some (.indInfo cv caps)) {us : List Level}
     {ds : List Expr}
-    (h : ConLeche.familyKeyCheck (ConLeche.fueledOps .verified F) env find? d c us ds = .ok ()) :
+    (h : ConLeche.familyKeyCheck (ConLeche.pureOps .verified) env find? d c us ds = .ok ()) :
     ∃ tyC, us.length = cv.levelParams.length ∧
-      ConLeche.familyTelescope (ConLeche.fueledOps .verified F) env cv caps = .ok tyC ∧
-      ConLeche.checkSpineAt (ConLeche.fueledOps .verified F) env d
+      ConLeche.familyTelescope (ConLeche.pureOps .verified) env cv caps = .ok tyC ∧
+      ConLeche.checkSpineAt (ConLeche.pureOps .verified) env d
         (tyC.instantiateLevelParams cv.levelParams us) ds = .ok () := by
   unfold ConLeche.familyKeyCheck at h
   rw [hf] at h
@@ -304,8 +304,8 @@ theorem familyKeyCheck_inv {find? : Name → Option ConstantInfo} {F d : Nat} {c
 
 /-- The parameters of a checked key are read. -/
 theorem familyKey_reads (m : EnvModel V env) (φ : Name → Nat) {find? : Name → Option ConstantInfo}
-    {F d : Nat} {c : Name} {us : List Level} {ds : List Expr}
-    (h : ConLeche.familyKeyCheck (ConLeche.fueledOps .verified F) env find? d c us ds = .ok ())
+    {d : Nat} {c : Name} {us : List Level} {ds : List Expr}
+    (h : ConLeche.familyKeyCheck (ConLeche.pureOps .verified) env find? d c us ds = .ok ())
     (hw : ∀ x ∈ ds, Expr.WScoped d x) (hb : ∀ x ∈ ds, x.looseBVarsBounded 0 = true)
     (hL : ∀ x ∈ ds, Expr.LeavesBounded x) : ∃ dsa, DenoteSpine m.acval env φ d ds dsa := by
   cases hf : find? c with

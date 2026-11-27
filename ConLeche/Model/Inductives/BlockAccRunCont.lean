@@ -31,7 +31,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantVal CheckM NestCtx NestHole NestFieldKind BlockShape
-  BlockShape instPisWith nestHoles openPisAtFvars fueledOps MemberCtorD NestFieldKind PosTree)
+  BlockShape instPisWith nestHoles openPisAtFvars pureOps MemberCtorD NestFieldKind PosTree)
 
 universe w
 
@@ -47,7 +47,7 @@ premises `LfpDatum.fitAcc_holeOp` asks of one constructor.  From the
 derivation (`memberCtorD_acc`, the container rules under `hcovk`), its
 U2 typing, the datum's reading facts and grading, and U4. -/
 theorem blockCtorAcc_of_walk {env : Env} (mp : EnvModelM V env)
-    {ψ : Name → Nat} (hin : Rules.RulesInputs V mp.base2 ψ) {F : Nat}
+    {ψ : Name → Nat} (hin : Rules.RulesInputs V mp.base2 ψ)
     {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool}
     (hN : BlockNamesOk (V := V) d formers) (hcore : BlockHoleCtxFacts mp.base2 d lps formers p₁ isRec)
@@ -65,13 +65,13 @@ theorem blockCtorAcc_of_walk {env : Env} (mp : EnvModelM V env)
       ctor.1.type = some crest)
     {tyN : Expr}
     {ksD : List NestFieldKind} {ts : List PosTree}
-    (hd : MemberCtorD (fueledOps .verified F) env (p.nestCtx fvsP env.find?) ctor.2 crest
+    (hd : MemberCtorD (pureOps .verified) env (p.nestCtx fvsP env.find?) ctor.2 crest
       ksD tyN ts)
     (hcovk : (∃ k ∈ ksD, k.flat = false) →
       ContOk mp ψ (d.w ψ) (p.nestCtx fvsP env.find?))
-    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env F
+    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) crest = .ok ty)
-    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env F
+    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) ty = .ok u)
     (hnf : d.nfFF c j = tyN)
     {ρp : Nat → V} (hs : Sat V (d.params ψ).reverse ρp)
@@ -238,13 +238,13 @@ theorem nestCtx_sort_eval {d : BlockData V} {p : BlockShape} (hR : p.resSort = d
 /-- **The hole fit of a uniform block is accessible, with one bound
 (of the level at a `Type`-valued block)**, from the positivity stage's derivation of every member
 constructor (the container rules read `hcovk`). -/
-theorem blockAccTuple_of_run {env : Env} (mp : EnvModelM V env) {F : Nat}
+theorem blockAccTuple_of_run {env : Env} (mp : EnvModelM V env)
     {d : BlockData V} {lps : List Name} {p₁ : BlockShape}
     {isRec : Bool}
     {p : BlockShape} (hN : BlockNamesOk (V := V) d p.formers) (hcore : BlockHoleCtxFacts mp.base2 d lps p.formers p₁ isRec)
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
     {nodes : ConLeche.NestState}
-    (hrun : ConLeche.PositivityRun (fueledOps .verified F) env env.find? p kinds nfs nodes)
+    (hrun : ConLeche.PositivityRun (pureOps .verified) env env.find? p kinds nfs nodes)
     (hnames : p.memberNames = d.memberNames) (hlps : p.lps = lps)
     (hread : p.members.map (·.cvT) = p.formers)
     (hnP : p.nP = d.nP) (hnIdxs : p.nIdxs = d.nIdxs) (hk : d.k = d.memberNames.length)
@@ -312,11 +312,11 @@ frame**, with a bound that is a set of the level at a `Type`-valued one
 — whence the operator's accessibility, (W) and monotonicity: the block theorem with the
 container rules read at the walk's carrier (coverage) and the walk
 context's sort (the block's level). -/
-theorem blockAcc_of_run {F : Nat}
+theorem blockAcc_of_run
     {env : Env} (mp : EnvModelM V env) {d : BlockData V} {lps : List Name} {p₁ : BlockShape} {isRec : Bool} {p : BlockShape}
     {posKs : List (List (List ConLeche.NestFieldKind)) × List (List Expr) × ConLeche.NestState}
     (hN : BlockNamesOk (V := V) d p.formers) (hcore : BlockHoleCtxFacts mp.base2 d lps p.formers p₁ isRec)
-    (hrun : ConLeche.PositivityRun (fueledOps .verified F) env env.find?
+    (hrun : ConLeche.PositivityRun (pureOps .verified) env env.find?
       p posKs.1 posKs.2.1 posKs.2.2)
     (hnames : p.memberNames = d.memberNames) (hlps : p.lps = lps)
     (hread : p.members.map (·.cvT) = p.formers) (hnP : p.nP = d.nP)

@@ -136,7 +136,7 @@ theorem BlockCtorsCore.cons {T : Name} {env : Env} {m' : EnvModel V env} {d : Bl
 /-- **What the constructors' stage needs of every member** — the
 per-member hypotheses of `stageBlockCtorsAt`, gathered so that the
 loop over the `k` members carries ONE obligation. -/
-structure BlockCtorsStage (F : Nat) (d : BlockData V) (lps : List Name)
+structure BlockCtorsStage (d : BlockData V) (lps : List Name)
     (formersAll : List ConstantVal) (p₁ : BlockShape) (isRec : Bool)
     (A : Nat → (Name → Nat) → Term)
     (envI : Env) : Prop where
@@ -164,7 +164,7 @@ structure BlockCtorsStage (F : Nat) (d : BlockData V) (lps : List Name)
   /-- every member's constructors, as checked at the formers' environment -/
   ctors : ∀ (m : Nat) (cvTa : ConstantVal), m < d.k → formersAll[m]? = some cvTa →
     ∃ (cs : List (ConstantVal × Nat)) (sortss : List (List Level)),
-      ConLeche.SumCtorsRun .verified F envI envI cvTa.name lps d.nP (d.nIdxAt m)
+      ConLeche.SumCtorsRun .verified envI envI cvTa.name lps d.nP (d.nIdxAt m)
         d.resSort d.isProp d.large cvTa cs (d.ctorsM m) sortss
   nodup : ∀ m, m < d.k → ((d.ctorsM m).map (·.1.name)).Nodup
   lpsT : ∀ (m : Nat) (cvTa : ConstantVal), m < d.k → formersAll[m]? = some cvTa →
@@ -199,12 +199,12 @@ structure BlockCtorsStage (F : Nat) (d : BlockData V) (lps : List Name)
 
 /-- **The constructors' hole facts, from the stage's records** (at any
 number of members' constructors consed). -/
-theorem blockHoleFacts_of_stage {F : Nat} {envC envI : Env} {mo : EnvModel V envC}
+theorem blockHoleFacts_of_stage {envC envI : Env} {mo : EnvModel V envC}
     {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool} {A : Nat → (Name → Nat) → Term}
     {nc : Nat}
     (hN : BlockNamesOk (V := V) d formers)
-    (hS : BlockCtorsStage (V := V) F d lps formers p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formers p₁ isRec A envI)
     (hcore : BlockCtorsCore mo d lps formers p₁ isRec A nc) (hk0 : 0 < d.k) :
     BlockHoleFacts mo d lps := by
   have hNk : d.N = d.k := by rw [BlockData.N, hS.inst]; rfl
@@ -235,13 +235,13 @@ member's leaf on the hole chains folded by the override law
 (`blockHoleFold`: the stored fields are the fields with holes read at
 the leaves' frame); it feeds `blockCtorsLoop`; the carrier that comes out is the one after that
 member's `consSumCtors`, with the core invariant one member on. -/
-theorem stageBlockCtorsAt {F : Nat}
+theorem stageBlockCtorsAt
     {d : BlockData V} {lps : List Name} {formersAll : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool} {A : Nat → (Name → Nat) → Term}
    
     {envI env : Env} {m : Nat} {cvTa : ConstantVal}
     (hN : BlockNamesOk (V := V) d formersAll)
-    (hS : BlockCtorsStage (V := V) F d lps formersAll p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formersAll p₁ isRec A envI)
     (hm : m < d.k) (hcvTa : formersAll[m]? = some cvTa)
     (mp : EnvModelM V env)
     (hinv : BlockCtorsCore mp.base2 d lps formersAll p₁ isRec A m)
@@ -350,7 +350,7 @@ theorem stageBlockCtorsAt {F : Nat}
     obtain ⟨ctor, hiA, rfl⟩ := hcdMem ψ i cd hi
     exact ((hframes i ctor hiA).2 ψ ρ (((hframes i ctor hiA).1 ψ ρ).mp hρ)).1
   -- ## the member's constructors, consed
-  have hCtors' : ConLeche.SumCtorsRun .verified F envI envI (d.memberName m) lps
+  have hCtors' : ConLeche.SumCtorsRun .verified envI envI (d.memberName m) lps
       d.nP (d.nIdxAt m) d.resSort d.isProp d.large cvTa ctors (d.ctorsM m) sortss := by
     rw [hTname]; exact hCtors
   obtain ⟨mp', hfindT', hFD', hleafT', hconsedAt, hinvC, hagC⟩ :=
@@ -397,14 +397,14 @@ theorem stageBlockCtorsAt {F : Nat}
 /-- **The `k` members' constructors' conses, in block order**
 (`consBlockCtors`): `stageBlockCtorsAt` at every member, the core
 invariant one member further on at each step. -/
-theorem stageBlockCtors {F : Nat}
+theorem stageBlockCtors
     {d : BlockData V} {lps : List Name} {formersAll : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool} {A : Nat → (Name → Nat) → Term}
     {envI : Env}
     {memberCtors : List (Name × List (ConstantVal × Nat))}
     (hN : BlockNamesOk (V := V) d formersAll)
     (hlenCv : formersAll.length = d.k)
-    (hS : BlockCtorsStage (V := V) F d lps formersAll p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formersAll p₁ isRec A envI)
     (hk : memberCtors.length = d.k)
     (hmemberCtors : ∀ c, c < memberCtors.length →
       memberCtors[c]? = some (d.memberName c, d.ctorsM c)) :

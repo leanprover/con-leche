@@ -54,7 +54,7 @@ open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal CheckM NestCtx NestState
   NestFieldKind BlockShape BlockShape instPisWith nestHoles
-  openPisAtFvars fueledOps)
+  openPisAtFvars pureOps)
 
 universe w
 
@@ -510,7 +510,7 @@ space satisfies that context (a hole value inhabits its member's type,
 `LfpDatum.holeVal_mem`).  The positivity proof and the hole chains'
 grading (`BlockHoleGrade.lean`) both start here. -/
 theorem blockWalkCtx {env : Env} {m : EnvModel V env} {ψ : Name → Nat}
-    (hin : Rules.RulesInputs V m ψ) {F : Nat}
+    (hin : Rules.RulesInputs V m ψ)
     {d : BlockData V} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool}
     (hN : BlockNamesOk (V := V) d formers)
@@ -531,12 +531,12 @@ theorem blockWalkCtx {env : Env} {m : EnvModel V env} {ψ : Name → Nat}
     {crest : Expr}
     (hcrest : ConLeche.nestCrest (p.nestCtx fvsP env.find?).names (p.lps.map .param) fvsP holes
       ctor.1.type = some crest)
-    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env F
+    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) crest = .ok ty)
-    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env F
+    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) ty = .ok u)
     {tyN : Expr} {ksD : List ConLeche.NestFieldKind} {ts : List ConLeche.PosTree}
-    (hd : ConLeche.MemberCtorD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+    (hd : ConLeche.MemberCtorD (pureOps .verified) env (p.nestCtx fvsP env.find?)
       ctor.2 crest ksD tyN ts)
     {ca : Term} (hca₀ : denote m.acval env ψ (d.nP + d.k) crest = some ca) :
     ∃ (abD abN : List Term) (B : Term),
@@ -607,7 +607,7 @@ theorem blockWalkCtx {env : Env} {m : EnvModel V env} {ψ : Name → Nat}
 at the datum's reading fact (`BlockAbsRead`): the crest reads as the
 canonical crest does, the normal form as the datum's fields with holes. -/
 theorem blockCtorHoleCtx {env : Env} {m : EnvModel V env} {ψ : Name → Nat}
-    (hin : Rules.RulesInputs V m ψ) {F : Nat}
+    (hin : Rules.RulesInputs V m ψ)
     {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool}
     (hN : BlockNamesOk (V := V) d formers) (hcore : BlockHoleCtxFacts m d lps formers p₁ isRec)
@@ -623,12 +623,12 @@ theorem blockCtorHoleCtx {env : Env} {m : EnvModel V env} {ψ : Name → Nat}
     {crest : Expr}
     (hcrest : ConLeche.nestCrest (p.nestCtx fvsP env.find?).names (p.lps.map .param) fvsP holes
       ctor.1.type = some crest)
-    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env F
+    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) crest = .ok ty)
-    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env F
+    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) ty = .ok u)
     {tyN : Expr} {ksD : List ConLeche.NestFieldKind} {ts : List ConLeche.PosTree}
-    (hd : ConLeche.MemberCtorD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+    (hd : ConLeche.MemberCtorD (pureOps .verified) env (p.nestCtx fvsP env.find?)
       ctor.2 crest ksD tyN ts)
     (hnf : d.nfFF c j = tyN) :
     ∃ (abD abN : List Term),
@@ -703,11 +703,11 @@ member-abstracted crest is derived, with the run's kinds and normal
 form, and the stage's other checks (`checkBlockPositivity_inv_gen`: the
 crest typed, the normal form's level parameters and fields' sorts,
 M2′). -/
-theorem checkBlockPositivity_derivM {env : Env} (hwf : ConLeche.EnvWF env) {F : Nat}
+theorem checkBlockPositivity_derivM {env : Env} (hwf : ConLeche.EnvWF env)
     {p : BlockShape}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
     {pos : ConLeche.NestState}
-    (hrun : ConLeche.PositivityRun (fueledOps .verified F) env env.find? p kinds nfs pos)
+    (hrun : ConLeche.PositivityRun (pureOps .verified) env env.find? p kinds nfs pos)
     (hread : p.members.map (·.cvT) = p.formers)
     (hT : ∀ cv ∈ p.formers, cv.type.hasFvar = false)
     (hcl : ∀ (c : Nat) (cs : List (ConstantVal × Nat)), p.memberCtors[c]? = some cs →
@@ -721,27 +721,27 @@ theorem checkBlockPositivity_derivM {env : Env} (hwf : ConLeche.EnvWF env) {F : 
         ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor → ∃ crest ks ts,
           ConLeche.nestCrest (p.nestCtx fvsP env.find?).names (p.lps.map .param) fvsP holes
             ctor.1.type = some crest ∧
-          ConLeche.MemberCtorD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+          ConLeche.MemberCtorD (pureOps .verified) env (p.nestCtx fvsP env.find?)
             ctor.2 crest ks ((nfs.getD c []).getD j default) ts ∧
           (kinds.getD c []).getD j [] = ks ∧
-          (∃ ty u, (fueledOps .verified F).inferType env
+          (∃ ty u, (pureOps .verified).inferType env
             ((p.nestCtx fvsP env.find?).hiAt 0) crest = .ok ty ∧
-            (fueledOps .verified F).ensureSort env
+            (pureOps .verified).ensureSort env
               ((p.nestCtx fvsP env.find?).hiAt 0) ty = .ok u) ∧
           ((nfs.getD c []).getD j default).allLevelParamsDefined p.lps = true ∧
           (∃ xq sorts, openPisAtFvars ctor.2 ((nfs.getD c []).getD j default)
               ((p.nestCtx fvsP env.find?).hiAt 0) = some xq ∧
-            ConLeche.FieldSorts .verified F env
+            ConLeche.FieldSorts .verified env
               (Level.isEquiv p.resSort .zero == some true) false p.resSort
               ((p.nestCtx fvsP env.find?).hiAt 0) xq.1 [] ctor.2 sorts) ∧
           (∃ A, ConLeche.nestCanonCrest (p.nestCtx fvsP env.find?).names (p.lps.map .param) p.nP
               ctor.1.type = some A ∧ A.nestOcc (p.nestCtx fvsP env.find?).names 0 0 = false) ∧
-          ConLeche.TreeRec (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+          ConLeche.TreeRec (pureOps .verified) env (p.nestCtx fvsP env.find?)
             pos.ctorNfs.toList ts) ∧
-      ConLeche.CtorsRecRoot (fueledOps .verified F) env (p.nestCtx fvsP env.find?) holes
+      ConLeche.CtorsRecRoot (pureOps .verified) env (p.nestCtx fvsP env.find?) holes
         pos.ctorNfs.toList p.memberCtors := by
   obtain ⟨cvTa0, fvsP, rest, holes, h1, h2, h3, h⟩ :=
-    ConLeche.checkBlockPositivity_deriv (fun dep e w hw hws => ConLeche.whnf_WScoped hwf F hw hws)
+    ConLeche.checkBlockPositivity_deriv (fun dep e w hw hws => ConLeche.whnf_WScoped hwf hw hws)
       hrun
   obtain ⟨cvTa0', fvsP', rest', holes', h1', h2', h3', hall⟩ :=
     ConLeche.checkBlockPositivity_inv_gen hrun hlpsC

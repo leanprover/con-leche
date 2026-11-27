@@ -936,7 +936,7 @@ derivation's), make the group's carriers accessible in the enclosing
 frame (`FrameAccOut`) at the pairs whose key frames fit the block (`fitRel`), where the block lives
 at the walk context's level (`grp_sort`). -/
 theorem frameIterAcc (hin : RulesInputs V mp.base2 φ) {w : Nat}
-    (hwS : ctx.sort.eval φ = w) {F : Nat}
+    (hwS : ctx.sort.eval φ = w)
     (hcov : ∀ c, c < D.k → ∃ nP' L, ConLeche.nestContainer ctx (D.member c) = some (nP', L) ∧
       L.length = D.nctors c ∧ ∀ j (hj : j < L.length),
         ∃ iT, env.find? (D.ctorName c j) = some (.ctorInfo L[j].1 nP' L[j].2 iT))
@@ -951,8 +951,8 @@ theorem frameIterAcc (hin : RulesInputs V mp.base2 φ) {w : Nat}
       (∀ (x : ConstantVal × Nat) (crest : Expr), Q x →
         ConLeche.nestCrest (grp.map (·.1)) us ds (grpHoles hi grp)
           (x.1.type.instantiateLevelParams x.1.levelParams us) = some crest →
-        (∃ ty u, ConLeche.inferTypeCore .verified false env F (hi + grp.length) crest = .ok ty ∧
-          ConLeche.ensureSortCore .verified false env F (hi + grp.length) ty = .ok u) →
+        (∃ ty u, ConLeche.inferTypeCore .verified false env (hi + grp.length) crest = .ok ty ∧
+          ConLeche.ensureSortCore .verified false env (hi + grp.length) ty = .ok u) →
         ∃ ca, Frame (hi + grp.length) crest ∧ CtxOkP mp.base2 φ (hi + grp.length) Δ crest ∧
           denote mp.base2.acval env φ (hi + grp.length) crest = some ca ∧ GradedTy V Δ ca) →
       (∀ x ∈ ctors, Q x) →

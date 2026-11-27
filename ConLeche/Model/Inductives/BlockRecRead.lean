@@ -90,8 +90,8 @@ it as the stream's `checkConstantVal` does.
 the check's INFERRED one, and it already accounts for the binders'
 levels. -/
 theorem constChecked_reads {env : Env}
-    (mp : EnvModelM V env) {F : Nat} {cv0 cv : ConstantVal}
-    (h : ConLeche.ConstChecked .verified F env cv0 cv) :
+    (mp : EnvModelM V env) {cv0 cv : ConstantVal}
+    (h : ConLeche.ConstChecked .verified env cv0 cv) :
     ∃ u : Level, ∀ ψ : Name → Nat, ∃ ta : Term,
       denote mp.base2.acval env ψ 0 cv.type = some ta ∧
       (∀ ρ : Nat → V, WellDenoted V ρ ta) ∧
@@ -106,7 +106,7 @@ theorem constChecked_reads {env : Env}
     rw [hnlt] at hl
     exact absurd hl (List.not_mem_nil)
   obtain ⟨ta, hta⟩ := acceptedReads_of mp.base2 ψ hrun hwt hbt' hLt
-  obtain ⟨-, ihw, -, ihi⟩ := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ) F
+  obtain ⟨-, ihw, -, ihi⟩ := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ)
   have hsem := sortSemAt_of_claims ihw ihi
     (inferReads_of (Rules.RulesInputs.ofSem mp ψ))
     (CtxOk.nil hnlt) hwt hbt' hLt hrun (ConLeche.ensureSortCore_inv hsort) hta
@@ -120,8 +120,8 @@ type checks (`ConstChecked`), at the type record of each stored recursor
 (`RecStage.tyGenAt`, `Verify/Inductives/RecStage.lean`). -/
 theorem recStage_tyReads {envC : Env}
     (mpC : EnvModelM V envC) {p : ConLeche.BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
-    (h : ConLeche.RecStageG .verified F envC p rs) :
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
+    (h : ConLeche.RecStageG .verified envC p rs) :
     ∀ r ∈ rs, ∃ u : Level, ∀ ψ : Name → Nat, ∃ ta : Term,
       denote mpC.base2.acval envC ψ 0 r.1.type = some ta ∧
       (∀ ρ : Nat → V, WellDenoted V ρ ta) ∧
@@ -138,9 +138,9 @@ is left is that the leaf inhabits the reading — the recursion theorem,
 which the recursor model delivers as `hmem` in this shape. -/
 theorem hrd_of_mem {envC : Env}
     (mpC : EnvModelM V envC) {p : ConLeche.BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
     {acv : Name → (Name → Nat) → Term}
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     (hmem : ∀ r ∈ rs, ∀ (ψ : Name → Nat) (ta : Term),
       denote mpC.base2.acval envC ψ 0 r.1.type = some ta →
       ∀ ρ : Nat → V, interp V ρ (acv r.1.name ψ) ∈ˢ interp V ρ ta) :

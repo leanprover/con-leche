@@ -57,7 +57,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestCtx nestHoles
-  instPisWith openPisAtFvars fueledOps structUsedLater)
+  instPisWith openPisAtFvars pureOps structUsedLater)
 
 universe w
 
@@ -548,7 +548,7 @@ readings: the override through the declared crest (the whole applications
 put back by one parallel substitution, at every parameter frame) and the
 link (at frames satisfying the walk's context, `hsatH`). -/
 theorem storedFieldShapes_of_walk {V : Type w} [SetTheory V] {env : Env} (m : EnvModel V env)
-    (ψ : Name → Nat) {F : Nat} {ctx : NestCtx} {holes : List Expr}
+    (ψ : Name → Nat) {ctx : NestCtx} {holes : List Expr}
     (hctxOk : ConLeche.NestCtxOk ctx) (hholes : nestHoles ctx = some holes)
     (hnd : ctx.names.Nodup) (hplen : ctx.params.length = ctx.nP)
     (hpar : ∀ (p : Nat) (x : Expr), ctx.params[p]? = some x → ∃ ty, x = .fvar p ty)
@@ -565,7 +565,7 @@ theorem storedFieldShapes_of_walk {V : Type w} [SetTheory V] {env : Env} (m : En
     (hcrest : ConLeche.nestCrest ctx.names (ctx.lps.map .param) ctx.params holes cvC.type
       = some crest)
     {tyN : Expr} {ksD : List ConLeche.NestFieldKind} {ts : List ConLeche.PosTree}
-    (hd : ConLeche.MemberCtorD (fueledOps .verified F) env ctx nF crest ksD tyN ts)
+    (hd : ConLeche.MemberCtorD (pureOps .verified) env ctx nF crest ksD tyN ts)
     {Δp Δh : List Term}
     (hlink : ∀ ca : Term, denote m.acval env ψ (ctx.hiAt 0) crest = some ca →
       ∃ (abD abN : List Term) (B : Term),

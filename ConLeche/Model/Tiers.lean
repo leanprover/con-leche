@@ -10,6 +10,7 @@ import ConLeche.Model.CtxOkKit
 import ConLeche.Verify.Rules.Bridge
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.KnotInduct
 import ConLeche.Semantics.Frame
 
 public section
@@ -24,7 +25,7 @@ facts.  Everything semantic is `Model/Rules/Recompose.lean`'s
 of `inferTypeCore` and cannot be in the rules tier: `InferReads` (the
 inferred type reads — derived from the rules tier's existence-form
 motive), `SortSemAt`, and `acceptedReads_of` (whatever `inferTypeCore`
-accepts, `denote` reads — a fuel induction over the checker's own
+accepts, `denote` reads — a fixpoint induction over the checker's own
 clause structure, the subject side, which no derivation supplies
 because the motives take the subject's reading as a premise).
 -/
@@ -40,11 +41,11 @@ open ConLeche (CheckMode Env Expr Name Level whnf inferTypeCore)
 universe w
 
 variable {V : Type w} [SetTheory V]
-variable {env : Env} {φ : Name → Nat} {fuel : Nat}
+variable {env : Env} {φ : Name → Nat}
 
 -- The recomposition, re-exported under the names the fold has always
 -- used (`Model/Rules/Recompose.lean`): `checkSoundAtP5` is the five
--- claims at every fuel, `checkSoundAt` its four-way projection.
+-- claims, `checkSoundAt` its four-way projection.
 export ConLeche.Model.Rules (checkSoundAtP5 checkSoundAt)
 
 /-! ## The inferred type reads -/
@@ -59,9 +60,9 @@ stored annotation, which the subject's reading never mentions.  In the
 rules tier readability is the motive's existence form, whose premise
 IS the context. -/
 @[expose] def InferReads {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) (fuel : Nat) : Prop :=
+    (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {e t : Expr} {Δa : List Term} {ea : Term},
-    inferTypeCore .verified false env fuel d e = .ok t →
+    inferTypeCore .verified false env d e = .ok t →
     Expr.WScoped d e → e.looseBVarsBounded 0 = true →
     Expr.LeavesBounded e →
     CtxOk m φ d Δa e →
@@ -74,7 +75,7 @@ motive CONCLUDES the type's reading — the shape `Recompose.lean`'s
 fourth case destructures. -/
 theorem inferReads_of
     {m : EnvModel V env} (hin : Rules.RulesInputs V m φ) :
-    InferReads m φ fuel := by
+    InferReads m φ := by
   intro d e t Δa ea hrun hws hb hLb hC hea
   obtain ⟨-, -, ta, hta, -⟩ :=
     Rules.infer_sound hin (Rules.inferTypeCore_bridge hrun)
@@ -83,45 +84,43 @@ theorem inferReads_of
 
 /-! ## The derived sort fact -/
 
-/-- **The sort fact, at the induction's own fuel.**  Every use is at
-the induction-bounded checker fuel, and `sortSemAt_of_claims`
-*derives* the fact from the claims one level down.  The subject's
-scoping package is carried so the claims can be applied. -/
+/-- **The sort fact.**  `sortSemAt_of_claims` *derives* it from the
+claims.  The subject's scoping package is carried so the claims can be
+applied. -/
 @[expose] def SortSemAt {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) (fuel : Nat) : Prop :=
+    (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {e t : Expr} {u : Level} {Δa : List Term}
     {ea : Term},
     CtxOk m φ d Δa e →
     Expr.WScoped d e → e.looseBVarsBounded 0 = true →
     Expr.LeavesBounded e →
-    inferTypeCore .verified false env fuel d e = .ok t →
-    whnf .verified false env fuel d t = .ok (.sort u) →
+    inferTypeCore .verified false env d e = .ok t →
+    whnf .verified false env d t = .ok (.sort u) →
     denote m.acval env φ d e = some ea →
     ∀ ρ : Nat → V, Sat V Δa ρ →
       WellDenoted V ρ ea ∧ interp V ρ ea ∈ˢ (univ (u.eval φ) : V)
 
 /-- **`SortSemAt`'s discharge**: the
-sort fact at `fuel` from the claims at `fuel` plus the one totality
+sort fact from the claims plus the one totality
 factor — infer the type (`hreads` says it reads), grade both readings
 (`ihi`), then walk the type to its sort (`ihw`) and the membership
 lands in the universe. -/
 theorem sortSemAt_of_claims {env : Env} {m : EnvModel V env}
-    {fuel : Nat}
-    (ihw : WhnfClaim m φ fuel) (ihi : InferClaim m φ fuel)
-    (hreads : InferReads m φ fuel) :
-    SortSemAt m φ fuel := by
+    (ihw : WhnfClaim m φ) (ihi : InferClaim m φ)
+    (hreads : InferReads m φ) :
+    SortSemAt m φ := by
   intro d e t u Δa ea hC hws hb hLb hi hw hea
   obtain ⟨ta, hta⟩ :=
     hreads hi hws hb hLb hC hea
   obtain ⟨hokE, hokT, hmem⟩ := ihi hi hws hb hLb hC hea hta
   have hwt : Expr.WScoped d t :=
-    inferTypeCore_WScoped m.wf fuel hi hws
+    inferTypeCore_WScoped m.wf hi hws
   have hbt : t.looseBVarsBounded 0 = true :=
-    inferTypeCore_looseBVars m.wf fuel hi hws hb hLb
+    inferTypeCore_looseBVars m.wf hi hws hb hLb
   have hLt : Expr.LeavesBounded t := fun l hl =>
-    hLb l (inferTypeCore_fvarLeaves m.wf fuel hi hws l hl)
+    hLb l (inferTypeCore_fvarLeaves m.wf hi hws l hl)
   have hCt : CtxOk m φ d Δa t :=
-    hC.of_subset (inferTypeCore_fvarLeaves m.wf fuel hi hws)
+    hC.of_subset (inferTypeCore_fvarLeaves m.wf hi hws)
   obtain ⟨-, heq⟩ := ihw hw hwt hbt hLt hCt hta (denote_sort _ _ _)
     (fun ρ hρ => (hokT ρ hρ).1)
   intro ρ hρ
@@ -133,9 +132,9 @@ theorem sortSemAt_of_claims {env : Env} {m : EnvModel V env}
 
 /-! ## The subject-side totality walk
 
-**Whatever `inferTypeCore` accepts, `denote` reads.**  A plain fuel
-induction over the checker's own clause structure, every clause a
-*coincidence of guards*: `denote` fails on exactly four things, and
+**Whatever `inferTypeCore` accepts, `denote` reads.**  A plain
+fixpoint induction (`knot_induct_sat`, at the `infer` slot) over the
+checker's own clause structure, every clause a *coincidence of guards*: `denote` fails on exactly four things, and
 at each of them the front door has already checked the same condition.
 
 | `denote` failure | the front door's guard |
@@ -172,183 +171,175 @@ there drops the arity equation (it is consumed inside its own
 `inferTypeCore_const_inv` returns the stored type; this returns the
 equation the clause's second `throw` tests — which is precisely
 `denote`'s `.const` guard. -/
-theorem inferTypeCore_const_inv_len {fuel d : Nat}
+theorem inferBody_const_inv_len {r : ConLeche.CoreFns ConLeche.CheckM} {d : Nat}
     {n : Name} {us : List Level} {t : Expr}
-    (h : inferTypeCore .verified false env fuel d (.const n us) = .ok t) :
+    (h : ConLeche.inferBody r env d (.const n us) = .ok t) :
     ∃ ci, env.find? n = some ci ∧
       us.length = ci.toConstantVal.levelParams.length := by
-  match fuel, h with
-  | 0, h => rw [ConLeche.inferTypeCore_zero] at h; exact nomatch h
-  | fuel + 1, h =>
-    rw [ConLeche.inferTypeCore_succ] at h
-    simp only [ConLeche.inferBody, pure, Except.pure,
-      Bind.bind, Except.bind] at h
-    revert h
-    cases hf : env.find? n with
-    | none => intro h; simp [throw, throwThe, MonadExceptOf.throw] at h
-    | some ci =>
-      intro h
-      dsimp only at h
-      by_cases hlen : us.length = ci.toConstantVal.levelParams.length
-      · exact ⟨ci, rfl, hlen⟩
-      · rw [ite_eq_right hlen] at h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
+  simp only [ConLeche.inferBody, pure, Except.pure,
+    Bind.bind, Except.bind] at h
+  revert h
+  cases hf : env.find? n with
+  | none => intro h; simp [throw, throwThe, MonadExceptOf.throw] at h
+  | some ci =>
+    intro h
+    dsimp only at h
+    by_cases hlen : us.length = ci.toConstantVal.levelParams.length
+    · exact ⟨ci, rfl, hlen⟩
+    · rw [ite_eq_right hlen] at h
+      simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- **The `Nat`-literal clause's guard, recorded** — `denote`'s own
 literal guard, verbatim. -/
-theorem inferTypeCore_natLit_inv {fuel d k : Nat} {t : Expr}
-    (h : inferTypeCore .verified false env fuel d (.lit (.natVal k)) = .ok t) :
+theorem inferBody_natLit_inv {r : ConLeche.CoreFns ConLeche.CheckM} {d k : Nat} {t : Expr}
+    (h : ConLeche.inferBody r env d (.lit (.natVal k)) = .ok t) :
     ConLeche.natLitStored env = true := by
-  match fuel, h with
-  | 0, h => rw [ConLeche.inferTypeCore_zero] at h; exact nomatch h
-  | fuel + 1, h =>
-    rw [ConLeche.inferTypeCore_succ] at h
-    simp only [ConLeche.inferBody, pure, Except.pure] at h
-    by_cases hg : ConLeche.natLitStored env = true
-    · exact hg
-    · rw [ite_eq_right hg] at h
-      simp [throw, throwThe, MonadExceptOf.throw] at h
+  simp only [ConLeche.inferBody, pure, Except.pure] at h
+  by_cases hg : ConLeche.natLitStored env = true
+  · exact hg
+  · rw [ite_eq_right hg] at h
+    simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- **The string-literal clause's guard, recorded.** -/
-theorem inferTypeCore_strLit_inv {fuel d : Nat} {s : String} {t : Expr}
-    (h : inferTypeCore .verified false env fuel d (.lit (.strVal s)) = .ok t) :
+theorem inferBody_strLit_inv {r : ConLeche.CoreFns ConLeche.CheckM} {d : Nat} {s : String}
+    {t : Expr}
+    (h : ConLeche.inferBody r env d (.lit (.strVal s)) = .ok t) :
     ConLeche.strLitStored env = true := by
-  match fuel, h with
-  | 0, h => rw [ConLeche.inferTypeCore_zero] at h; exact nomatch h
-  | fuel + 1, h =>
-    rw [ConLeche.inferTypeCore_succ] at h
-    simp only [ConLeche.inferBody, pure, Except.pure] at h
-    by_cases hg : ConLeche.strLitStored env = true
-    · exact hg
-    · rw [ite_eq_right hg] at h
-      simp [throw, throwThe, MonadExceptOf.throw] at h
+  simp only [ConLeche.inferBody, pure, Except.pure] at h
+  by_cases hg : ConLeche.strLitStored env = true
+  · exact hg
+  · rw [ite_eq_right hg] at h
+    simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-! ## The walk -/
 
-/-- The walk, with the fuel explicit (the induction's own shape). -/
-private theorem acceptedReads_aux (m : EnvModel V env) (φ : Name → Nat) :
-    ∀ (F : Nat) {d : Nat} {e t : Expr},
-      inferTypeCore .verified false env F d e = .ok t →
-      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-      Expr.LeavesBounded e →
-      ∃ ea, denote m.acval env φ d e = some ea := by
-  intro F
-  induction F with
-  | zero =>
-    intro d e t h _ _ _
-    rw [ConLeche.inferTypeCore_zero] at h
-    exact nomatch h
-  | succ F ih =>
-    intro d e t h hws hb hL
-    match e with
-    | .bvar i =>
-      simp only [Expr.looseBVarsBounded] at hb
-      exact absurd (of_decide_eq_true hb) (Nat.not_lt_zero i)
-    | .sort u => exact ⟨_, denote_sort _ _ _⟩
-    | .fvar idx ty => exact ⟨_, denote_fvar _ _ _ _⟩
-    | .const n us =>
-      obtain ⟨ci, hf, hlen⟩ := inferTypeCore_const_inv_len h
-      exact ⟨_, denote_const hf hlen⟩
-    | .lit (.natVal k) =>
-      exact ⟨_, denote_natLit (ConLeche.natLitSupported_of_stored m.wf m.basis_pinned.natKinds (inferTypeCore_natLit_inv h))⟩
-    | .lit (.strVal s) =>
-      -- the reading is the (long) pinned character spine; name it by
-      -- case analysis rather than transcribing it
-      rcases hd : denote m.acval env φ d (.lit (.strVal s)) with _ | ea
-      · rw [denote, ite_eq_left (ConLeche.strLitSupported_of_stored m.wf m.basis_pinned.natKinds (inferTypeCore_strLit_inv h))] at hd
-        exact nomatch hd
-      · exact ⟨ea, rfl⟩
-    | .app f a =>
-      obtain ⟨tf, _, _, htf, -, -, ta, hta, -⟩ :=
-        ConLeche.inferTypeCore_app_inv h
-      simp only [Expr.WScoped] at hws
-      simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
-      obtain ⟨fa, hfa⟩ := ih htf hws.1 hb.1 (fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl]))
-      obtain ⟨aa, haa⟩ := ih hta hws.2 hb.2 (fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl]))
-      exact ⟨_, by rw [denote_app, hfa, haa]; rfl⟩
-    | .forallE ty body =>
-      obtain ⟨tty, u, bt, v, htty, -, hbt, -, -, -⟩ :=
-        ConLeche.inferTypeCore_forall_inv h
-      simp only [Expr.WScoped] at hws
-      simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
-      have hLty : Expr.LeavesBounded ty := fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl])
-      have hLbd : Expr.LeavesBounded body := fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl])
-      obtain ⟨hwo, hbo, hLo⟩ :=
-        frame_open2 hws.1 hb.1 hws.2 hb.2 hLty hLbd
-      obtain ⟨ta, hta⟩ := ih htty hws.1 hb.1 hLty
-      obtain ⟨ba, hba⟩ := ih hbt hwo hbo hLo
-      exact ⟨_, by rw [denote_forallE, hta, hba]; rfl⟩
-    | .lam ty body =>
-      obtain ⟨tty, u, bt, htty, -, hbt, -, -, -⟩ :=
-        ConLeche.inferTypeCore_lam_inv h
-      simp only [Expr.WScoped] at hws
-      simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
-      have hLty : Expr.LeavesBounded ty := fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl])
-      have hLbd : Expr.LeavesBounded body := fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl])
-      obtain ⟨hwo, hbo, hLo⟩ :=
-        frame_open2 hws.1 hb.1 hws.2 hb.2 hLty hLbd
-      obtain ⟨ta, hta⟩ := ih htty hws.1 hb.1 hLty
-      obtain ⟨ba, hba⟩ := ih hbt hwo hbo hLo
-      exact ⟨_, by rw [denote_lam, hta, hba]; rfl⟩
-    | .proj sn i pe =>
-      obtain ⟨tpe, te, T, us, entry, htpe, -, -, hfe, -, -, -, -,
-        hsn⟩ := ConLeche.inferTypeCore_proj_inv h
-      subst hsn
-      simp only [Expr.WScoped] at hws
-      simp only [Expr.looseBVarsBounded] at hb
-      obtain ⟨pa, hpa⟩ := ih htpe hws hb (fun l hl =>
-        hL l (by simpa [Expr.fvarLeaves] using hl))
-      exact ⟨_, denote_proj_tower hfe hpa⟩
-    | .letE ty val body =>
-      -- official's `infer_let`: the type, the value and the body at the
-      -- value are inferred; the reading opens the body at a fresh
-      -- variable, which the substitution lemma recovers from the body
-      -- read at the value
-      obtain ⟨tty, -, tv, htty, -, htv, -, hbt⟩ := ConLeche.inferTypeCore_letE_inv h
-      simp only [Expr.WScoped] at hws
-      simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
-      have hLty : Expr.LeavesBounded ty := fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl])
-      have hLv : Expr.LeavesBounded val := fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl])
-      have hLbd : Expr.LeavesBounded body := fun l hl =>
-        hL l (by simp [Expr.fvarLeaves, hl])
-      obtain ⟨ta, hta⟩ := ih htty hws.1 hb.1.1 hLty
-      obtain ⟨va, hva⟩ := ih htv hws.2.1 hb.1.2 hLv
-      have hwi : Expr.WScoped d (body.instantiate1 val) :=
-        Expr.WScoped.instantiate1_gen hws.2.1 0 hws.2.2
-      have hbi : (body.instantiate1 val).looseBVarsBounded 0 = true :=
-        ConLeche.Expr.looseBVarsBounded_instantiate1_gen hb.1.2 hb.2
-      have hLi : Expr.LeavesBounded (body.instantiate1 val) := fun l hl => by
-        rcases Expr.fvarLeaves_instantiate1 body 0 hl with h2 | h2
-        · exact hLbd l h2
-        · exact hLv l h2
-      obtain ⟨ia, hia⟩ := ih hbt hwi hbi hLi
-      obtain ⟨hwo, -, -⟩ := frame_open2 hws.1 hb.1.1 hws.2.2 hb.2 hLty hLbd
-      have hsub := denote_substFvarAt (env := env) (φ := φ) (acval := m.acval)
-        m.acval_closed (acval_inst_self m) hws.2.1 hb.1.2 hva
-        (body.instantiate1 (.fvar d ty)) d (Nat.le_refl d) hwo.fvarsBelow
-      rw [ConLeche.Expr.substFvarAt_instantiate1_self body 0 hws.2.2.fvarsBelow, hia] at hsub
-      cases hba : denote m.acval env φ (d + 1) (body.instantiate1 (.fvar d ty)) with
-      | none => rw [hba] at hsub; exact nomatch hsub
-      | some ba =>
-        exact ⟨_, by rw [denote_letE, hta, hva, hba]; rfl⟩
+/-- The reading of an accepted subject: the claim of the walk's knot
+induction at the `infer` slot. -/
+private abbrev ReadsQ (m : EnvModel V env) (φ : Name → Nat) (d : Nat) (e : Expr) : Prop :=
+  Expr.WScoped d e → e.looseBVarsBounded 0 = true → Expr.LeavesBounded e →
+    ∃ ea, denote m.acval env φ d e = some ea
+
+/-- The walk's step: the inference body over a record whose `infer`
+slot's successes read reads its own subject. -/
+private theorem acceptedReads_step (m : EnvModel V env) (φ : Name → Nat)
+    {r : ConLeche.CoreFns ConLeche.CheckM}
+    (ih : ∀ d e t, r.infer d e = .ok t → ReadsQ m φ d e) :
+    ∀ {d : Nat} {e t : Expr},
+      ConLeche.inferBody r env d e = .ok t → ReadsQ m φ d e := by
+  intro d e t h hws hb hL
+  match e with
+  | .bvar i =>
+    simp only [Expr.looseBVarsBounded] at hb
+    exact absurd (of_decide_eq_true hb) (Nat.not_lt_zero i)
+  | .sort u => exact ⟨_, denote_sort _ _ _⟩
+  | .fvar idx ty => exact ⟨_, denote_fvar _ _ _ _⟩
+  | .const n us =>
+    obtain ⟨ci, hf, hlen⟩ := inferBody_const_inv_len h
+    exact ⟨_, denote_const hf hlen⟩
+  | .lit (.natVal k) =>
+    exact ⟨_, denote_natLit (ConLeche.natLitSupported_of_stored m.wf m.basis_pinned.natKinds (inferBody_natLit_inv h))⟩
+  | .lit (.strVal s) =>
+    -- the reading is the (long) pinned character spine; name it by
+    -- case analysis rather than transcribing it
+    rcases hd : denote m.acval env φ d (.lit (.strVal s)) with _ | ea
+    · rw [denote, ite_eq_left (ConLeche.strLitSupported_of_stored m.wf m.basis_pinned.natKinds (inferBody_strLit_inv h))] at hd
+      exact nomatch hd
+    · exact ⟨ea, rfl⟩
+  | .app f a =>
+    obtain ⟨tf, _, _, htf, -, -, ta, hta, -⟩ :=
+      ConLeche.inferBody_app_inv h
+    simp only [Expr.WScoped] at hws
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    obtain ⟨fa, hfa⟩ := ih _ _ _ htf hws.1 hb.1 (fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl]))
+    obtain ⟨aa, haa⟩ := ih _ _ _ hta hws.2 hb.2 (fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl]))
+    exact ⟨_, by rw [denote_app, hfa, haa]; rfl⟩
+  | .forallE ty body =>
+    obtain ⟨tty, u, bt, v, htty, -, hbt, -, -, -⟩ :=
+      ConLeche.inferBody_forall_inv h
+    simp only [Expr.WScoped] at hws
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    have hLty : Expr.LeavesBounded ty := fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl])
+    have hLbd : Expr.LeavesBounded body := fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl])
+    obtain ⟨hwo, hbo, hLo⟩ :=
+      frame_open2 hws.1 hb.1 hws.2 hb.2 hLty hLbd
+    obtain ⟨ta, hta⟩ := ih _ _ _ htty hws.1 hb.1 hLty
+    obtain ⟨ba, hba⟩ := ih _ _ _ hbt hwo hbo hLo
+    exact ⟨_, by rw [denote_forallE, hta, hba]; rfl⟩
+  | .lam ty body =>
+    obtain ⟨tty, u, bt, htty, -, hbt, -, -, -⟩ :=
+      ConLeche.inferBody_lam_inv h
+    simp only [Expr.WScoped] at hws
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    have hLty : Expr.LeavesBounded ty := fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl])
+    have hLbd : Expr.LeavesBounded body := fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl])
+    obtain ⟨hwo, hbo, hLo⟩ :=
+      frame_open2 hws.1 hb.1 hws.2 hb.2 hLty hLbd
+    obtain ⟨ta, hta⟩ := ih _ _ _ htty hws.1 hb.1 hLty
+    obtain ⟨ba, hba⟩ := ih _ _ _ hbt hwo hbo hLo
+    exact ⟨_, by rw [denote_lam, hta, hba]; rfl⟩
+  | .proj sn i pe =>
+    obtain ⟨tpe, te, T, us, entry, htpe, -, -, hfe, -, -, -, -,
+      hsn⟩ := ConLeche.inferBody_proj_inv h
+    subst hsn
+    simp only [Expr.WScoped] at hws
+    simp only [Expr.looseBVarsBounded] at hb
+    obtain ⟨pa, hpa⟩ := ih _ _ _ htpe hws hb (fun l hl =>
+      hL l (by simpa [Expr.fvarLeaves] using hl))
+    exact ⟨_, denote_proj_tower hfe hpa⟩
+  | .letE ty val body =>
+    -- official's `infer_let`: the type, the value and the body at the
+    -- value are inferred; the reading opens the body at a fresh
+    -- variable, which the substitution lemma recovers from the body
+    -- read at the value
+    obtain ⟨tty, -, tv, htty, -, htv, -, hbt⟩ := ConLeche.inferBody_letE_inv h
+    simp only [Expr.WScoped] at hws
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    have hLty : Expr.LeavesBounded ty := fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl])
+    have hLv : Expr.LeavesBounded val := fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl])
+    have hLbd : Expr.LeavesBounded body := fun l hl =>
+      hL l (by simp [Expr.fvarLeaves, hl])
+    obtain ⟨ta, hta⟩ := ih _ _ _ htty hws.1 hb.1.1 hLty
+    obtain ⟨va, hva⟩ := ih _ _ _ htv hws.2.1 hb.1.2 hLv
+    have hwi : Expr.WScoped d (body.instantiate1 val) :=
+      Expr.WScoped.instantiate1_gen hws.2.1 0 hws.2.2
+    have hbi : (body.instantiate1 val).looseBVarsBounded 0 = true :=
+      ConLeche.Expr.looseBVarsBounded_instantiate1_gen hb.1.2 hb.2
+    have hLi : Expr.LeavesBounded (body.instantiate1 val) := fun l hl => by
+      rcases Expr.fvarLeaves_instantiate1 body 0 hl with h2 | h2
+      · exact hLbd l h2
+      · exact hLv l h2
+    obtain ⟨ia, hia⟩ := ih _ _ _ hbt hwi hbi hLi
+    obtain ⟨hwo, -, -⟩ := frame_open2 hws.1 hb.1.1 hws.2.2 hb.2 hLty hLbd
+    have hsub := denote_substFvarAt (env := env) (φ := φ) (acval := m.acval)
+      m.acval_closed (acval_inst_self m) hws.2.1 hb.1.2 hva
+      (body.instantiate1 (.fvar d ty)) d (Nat.le_refl d) hwo.fvarsBelow
+    rw [ConLeche.Expr.substFvarAt_instantiate1_self body 0 hws.2.2.fvarsBelow, hia] at hsub
+    cases hba : denote m.acval env φ (d + 1) (body.instantiate1 (.fvar d ty)) with
+    | none => rw [hba] at hsub; exact nomatch hsub
+    | some ba =>
+      exact ⟨_, by rw [denote_letE, hta, hva, hba]; rfl⟩
 
 /-- **`accepted_reads`, discharged.**  Whatever the front door's
 inference accepts, the stored-term reading `denote` reads.  See the
 module docstring for the guard table and for the `letE` clause. -/
 theorem acceptedReads_of (m : EnvModel V env) (φ : Name → Nat)
-    {F d : Nat} {e t : Expr}
-    (h : inferTypeCore .verified false env F d e = .ok t)
+    {d : Nat} {e t : Expr}
+    (h : inferTypeCore .verified false env d e = .ok t)
     (hws : Expr.WScoped d e) (hb : e.looseBVarsBounded 0 = true)
     (hL : Expr.LeavesBounded e) :
     ∃ ea, denote m.acval env φ d e = some ea :=
-  acceptedReads_aux m φ F h hws hb hL
+  (ConLeche.knot_induct_sat (fun _ _ _ _ _ => True) (fun _ _ _ _ => True)
+      (fun _ d e _ => ReadsQ m φ d e) (fun _ _ _ _ => True) (fun _ _ _ _ _ => True)
+      .verified env (fun _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
+      (fun _ _ hs _ _ _ h => acceptedReads_step m φ hs.2 h) (fun _ _ _ _ _ _ _ => trivial)
+      (fun _ _ _ _ _ _ _ _ => trivial) false).2 d e t h hws hb hL
 
 end ConLeche.Model
