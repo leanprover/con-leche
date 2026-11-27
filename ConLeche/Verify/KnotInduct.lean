@@ -55,6 +55,13 @@ theorem pureFns_eq_knotRec (mode : CheckMode) (env : Env) (eager : Bool) :
       knotRec (fun eager d e c => whnfCore mode eager env d e c) (inferTypeIO mode · env) (isDefEqCore mode · env)
         (inferTypeCore mode · env) (whnf mode · env) eager := rfl
 
+/-- "A success satisfies `Q`" at a two-argument slot (`whnf`, `infer`,
+`inferIO`: depth and term), the companion of `CheckM.admissible_runs1/3/4`. -/
+theorem CheckM.admissible_runs2 {α : Type} {A : Sort u} {B : Sort v} (Q : A → B → α → Prop) :
+    admissible (fun f : A → B → CheckM α => ∀ a b v, f a b = .ok v → Q a b v) :=
+  admissible_pi_apply (P := fun a (g : B → CheckM α) => ∀ b v, g b = .ok v → Q a b v)
+    (fun a => CheckM.admissible_runs1 (Q a))
+
 /-! ## Knot induction, per slot -/
 
 /-- **Knot induction.**  Per-slot predicates `Pwc … Pio`, each admissible
@@ -99,6 +106,78 @@ theorem knot_induct (mode : CheckMode) (env : Env)
     (fun wc io dq inf wh hwc hio hdq hinf hwh => swh wc io dq inf wh hwc hio hdq hinf hwh)
   intro eager
   exact ⟨h.1 eager, h.2.2.2.2 eager, h.2.2.2.1 eager, h.2.2.1 eager, h.2.1 eager⟩
+
+/-! ## Knot induction for success claims
+
+The common shape: every slot's *successes* satisfy a claim
+(`Q… eager depth input… output`).  A record satisfies the claims
+(`CoreFns.Sat`) when each of its slots does, the eager slot at
+`eager := true`; the step premises are then "a body over a record that
+satisfies the claims satisfies its claim", and the admissibility side
+conditions are discharged once, here.  The io body recurses over the
+record's io view, so its premise only sees the slots that view reads
+(`CoreFns.SatIO`: everything but `infer`). -/
+
+section Sat
+variable (Qwc : Bool → Nat → Expr → Bool → Expr → Prop)
+  (Qwh Qinf Qio : Bool → Nat → Expr → Expr → Prop)
+  (Qdq : Bool → Nat → Expr → Expr → Bool → Prop)
+
+/-- The claims at every slot but `infer` (the slots the io body reads). -/
+@[expose] def CoreFns.SatIO (r : CoreFns CheckM) (eager : Bool) : Prop :=
+  (∀ c d e v, r.whnfCore c d e = .ok v → Qwc eager d e c v) ∧
+  (∀ d e v, r.whnf d e = .ok v → Qwh eager d e v) ∧
+  (∀ d a b v, r.defeq d a b = .ok v → Qdq eager d a b v) ∧
+  (∀ d a b v, r.defeqE d a b = .ok v → Qdq true d a b v) ∧
+  (∀ d e v, r.inferIO d e = .ok v → Qio eager d e v)
+
+/-- The claims at every slot. -/
+@[expose] def CoreFns.Sat (r : CoreFns CheckM) (eager : Bool) : Prop :=
+  CoreFns.SatIO Qwc Qwh Qio Qdq r eager ∧ (∀ d e v, r.infer d e = .ok v → Qinf eager d e v)
+
+/-- **Knot induction for success claims.**  If every body, over a record
+satisfying the claims, satisfies its own claim, the knot satisfies the
+claims, at every flag. -/
+theorem knot_induct_sat (mode : CheckMode) (env : Env)
+    (swc : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
+      ∀ c d e v, whnfCoreBody mode r env c d e = .ok v → Qwc eager d e c v)
+    (swh : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
+      ∀ d e v, whnfBody r env d e = .ok v → Qwh eager d e v)
+    (sinf : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
+      ∀ d e v, inferBody r env d e = .ok v → Qinf eager d e v)
+    (sio : ∀ r eager, CoreFns.SatIO Qwc Qwh Qio Qdq r eager →
+      ∀ d e v, inferBodyIO r.ioView env d e = .ok v → Qio eager d e v)
+    (sdq : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
+      ∀ d a b v, defeqBody mode eager r env d a b = .ok v → Qdq eager d a b v) :
+    ∀ eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager := by
+  have h := knot_induct mode env
+    (fun eager wc => ∀ d e c v, wc d e c = .ok v → Qwc eager d e c v)
+    (fun eager wh => ∀ d e v, wh d e = .ok v → Qwh eager d e v)
+    (fun eager inf => ∀ d e v, inf d e = .ok v → Qinf eager d e v)
+    (fun eager io => ∀ d e v, io d e = .ok v → Qio eager d e v)
+    (fun eager dq => ∀ d a b v, dq d a b = .ok v → Qdq eager d a b v)
+    (fun _ => CheckM.admissible_runs3 _) (fun _ => CheckM.admissible_runs2 _)
+    (fun _ => CheckM.admissible_runs2 _) (fun _ => CheckM.admissible_runs2 _)
+    (fun _ => CheckM.admissible_runs3 _)
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh eager d e c v hv =>
+      swc _ eager ⟨⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩,
+        hinf eager⟩ c d e v hv)
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh eager =>
+      swh _ eager ⟨⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩,
+        hinf eager⟩)
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh eager =>
+      sinf _ eager ⟨⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩,
+        hinf eager⟩)
+    (fun _ _ _ _ hwc hio hdq hwh eager =>
+      sio _ eager ⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩)
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh eager =>
+      sdq _ eager ⟨⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩,
+        hinf eager⟩)
+  intro eager
+  obtain ⟨hwc, hwh, hinf, hdq, hio⟩ := h eager
+  exact ⟨⟨fun c d e v => hwc d e c v, hwh, hdq, (h true).2.2.2.1, hio⟩, hinf⟩
+
+end Sat
 
 /-! ## Two-point admissibility -/
 
