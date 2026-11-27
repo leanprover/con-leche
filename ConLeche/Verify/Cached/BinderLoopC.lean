@@ -10,7 +10,7 @@ public section
 
 Simulation walks relating the cached binder-telescope loops
 (`inferLamsI`/`inferPisI`, `ConLeche/Cached/CoreC.lean`) to the pure
-mirrors (`ConLeche/Verify/BinderLoop.lean`) at the fueled record, plus
+mirrors (`ConLeche/Verify/BinderLoop.lean`) at the pure record, plus
 the two *tail compositions* against `inferBody`'s own λ/∀ tails.  The
 loops are `Std.WP` triples proved by `vcgen` and `grind`, each loop
 unfolded by its `eq_def`; the tail
@@ -64,7 +64,7 @@ theorem inferLamsLeafC_spec (ih : SSimC mode eager env f) {d : Nat} {t : Expr} {
     (hw : Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse)) :
     ⦃fun s => s = s₀⦄ inferLamsLeafI mode (mkFEnv env) eager f false d t k fvs stk
     ⦃fun v s' => CSOK mode eager env s' ∧
-      (inferLamsLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk) = .ok v; ⊤⦄ := by
+      inferLamsLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
   sym only [conleche_grind, inferLamsLeaf.eq_1] =>
     vcgen [inferLamsLeafI.eq_def, instListRevM_spec hs, ih.infer_spec,
       abstractRangeM_spec (mode := mode) (eager := eager) (env := env),
@@ -75,7 +75,7 @@ theorem inferLamsC_spec (ih : SSimC mode eager env f) {d : Nat} :
       CSOK mode eager env s₀ → Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse) →
       ⦃fun s => s = s₀⦄ inferLamsI mode (mkFEnv env) eager f false d fuel t k fvs stk
       ⦃fun v s' => CSOK mode eager env s' ∧
-        (inferLams (pureFns mode eager env) d fuel t k fvs.toList.reverse stk) = .ok v; ⊤⦄ := by
+        inferLams (pureFns mode eager env) d fuel t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
   intro fuel
   induction fuel with
   | zero =>
@@ -110,7 +110,7 @@ theorem inferPisLeafC_spec (ih : SSimC mode eager env f) {d : Nat} {t : Expr} {k
     (hw : Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse)) :
     ⦃fun s => s = s₀⦄ inferPisLeafI mode (mkFEnv env) eager f false d t k fvs stk
     ⦃fun v s' => CSOK mode eager env s' ∧
-      (inferPisLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk) = .ok v; ⊤⦄ := by
+      inferPisLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
   sym only [conleche_grind, inferPisLeaf.eq_1] =>
     vcgen [inferPisLeafI.eq_def, instListRevM_spec hs, ih.infer_spec, ih.whnf_spec,
       inferPisOutC_spec (mode := mode) (eager := eager) (env := env)] <;> finish
@@ -120,7 +120,7 @@ theorem inferPisC_spec (ih : SSimC mode eager env f) {d : Nat} :
       CSOK mode eager env s₀ → Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse) →
       ⦃fun s => s = s₀⦄ inferPisI mode (mkFEnv env) eager f false d fuel t k fvs stk
       ⦃fun v s' => CSOK mode eager env s' ∧
-        (inferPis (pureFns mode eager env) d fuel t k fvs.toList.reverse stk) = .ok v; ⊤⦄ := by
+        inferPis (pureFns mode eager env) d fuel t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
   intro fuel
   induction fuel with
   | zero =>

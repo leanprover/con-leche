@@ -23,7 +23,7 @@ public section
 # The pure fold's run, and the cached fold's run as one
 
 `PureRun` (`ConLeche/Kernel/CheckDecl.lean`) is the specification's acceptance of a list of records
-from an environment: each record's `checkDecl` at the fueled operations, at its own fuel.  The
+from an environment: each record's `checkDecl` at the pure operations, at its own fuel.  The
 modular checks (`Modular.ImportOk.accepted`) and the worker's theorem (`Driver.WorkerAccepted`)
 rest on it; the binary runs the cached fold (`DeclsRun`, `ConLeche/Cached/Decls.lean`).
 

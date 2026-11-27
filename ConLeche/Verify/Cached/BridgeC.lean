@@ -13,7 +13,7 @@ public section
 
 Each lemma relates a `ParsedC` driver function
 (`ConLeche/Cached/ParsedC.lean`, `checkConstantValC` …) to the generic
-declaration checker at the fueled families, as a `Std.WP` triple from
+declaration checker at the pure knot, as a `Std.WP` triple from
 any invariant state, proved by `vcgen` and `grind`
 (`ConLeche/Verify/Cached/Grind.lean`).
 
@@ -25,7 +25,7 @@ any invariant state, proved by `vcgen` and `grind`
 * `opSIxC` has no level-readback wrapper (levels are trees): it is the
   shared operation `opS`;
 * the pinned arms certify against a one-constant overlay of the index,
-  which answers every reader as the fueled arm's consed environment.
+  which answers every reader as the pure arm's consed environment.
 
 `Declaration` is one type for both drivers (task #285): the two are
 given the same record.
@@ -50,20 +50,20 @@ variable {env : Env} {s₀ : CState}
 /-! ## The knot's entry points at the checker's fuel
 
 The knot's entry points at the checker's fuel, with the posts at the
-fueled operations (`pureOps`) the generic checker functions call:
+pure operations (`pureOps`) the generic checker functions call:
 the parsed driver calls the knot directly, not through `sharedOpsC`. -/
 
 theorem inferK_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ inferI .verified (mkFEnv env) false checkFuel false d e
-    ⦃fun v s' => CSOK .verified false env s' ∧ ((pureOps .verified).inferType env d e) = .ok v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).inferType env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
   opI_spec henv hs hw
 
 theorem defeqK_spec (henv : EnvWF env) {d : Nat}
     {a b : Expr} (hs : CSOK .verified false env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqI .verified (mkFEnv env) false checkFuel d a b
-    ⦃fun v s' => CSOK .verified false env s' ∧ ((pureOps .verified).isDefEq env d a b) = .ok v; ⊤⦄ :=
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).isDefEq env d a b = .ok v; ⊤⦄ :=
   opB_spec henv hs hwa hwb
 
 /-! ## Parsed-index entry operations -/
@@ -72,17 +72,17 @@ theorem defeqK_spec (henv : EnvWF env) {d : Nat}
 theorem opSIxC_spec (henv : EnvWF env) {d : Nat} {i : Expr}
     (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ opSIxC .verified (mkFEnv env) d i
-    ⦃fun u s' => CSOK .verified false env s' ∧ ((pureOps .verified).ensureSort env d i) = .ok u; ⊤⦄ :=
+    ⦃fun u s' => CSOK .verified false env s' ∧ (pureOps .verified).ensureSort env d i = .ok u; ⊤⦄ :=
   opS_spec henv hs hw
 
 /-! ## The parsed-declaration checker functions -/
 
 /-- `checkConstantValC` simulates the generic `checkConstantVal` at the
-fueled families; the checked type is well scoped. -/
+pure knot; the checked type is well scoped. -/
 theorem checkConstantValC_spec (henv : EnvWF env)
     {cv : ConstantVal} {a b c : Bool} (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkConstantValC .verified (mkFEnv env) cv a b c
-    ⦃fun v s' => CSOK .verified false env s' ∧ (checkConstantVal (pureOps .verified) env cv a b c) = .ok v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ checkConstantVal (pureOps .verified) env cv a b c = .ok v ∧
       Expr.WScoped 0 cv.type; ⊤⦄ := by
   sym only [conleche_grind, checkConstantVal.eq_1,
       Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec, constsResolveF_eq,
@@ -173,26 +173,26 @@ theorem checkDivModPinConsS_spec (henv : EnvWF env)
   exact hvf
 
 /-- `checkDefnValCI` simulates the generic `checkDefnVal`: the record it
-returns is the definition the fueled side conses, its value closed. -/
+returns is the definition the pure side conses, its value closed. -/
 theorem checkDefnValCI_spec (henv : EnvWF env)
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint}
     (htf : Expr.WScoped 0 cv.type) (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkDefnValCI .verified (mkFEnv env) cv value hint
     ⦃fun v s' => CSOK .verified false env s' ∧
-      (checkDefnVal (pureOps .verified) env cv value hint) = .ok ⟨v :: env.consts, env.tables⟩ ∧
+      checkDefnVal (pureOps .verified) env cv value hint = .ok ⟨v :: env.consts, env.tables⟩ ∧
       v = .defnInfo cv value hint ∧ value.hasFvar = false; ⊤⦄ := by
   sym only [conleche_grind, checkDefnVal.eq_1, Expr.allLevelParamsDefinedC_spec,
       constsResolveFC_spec, constsResolveF_eq, @wscoped_of_hasFvar_false 0 value] =>
     vcgen [checkDefnValCI, inferK_spec henv hs, defeqK_spec henv] <;> finish
 
 /-- `checkThmValCI` simulates the generic `checkThmVal`: the record it returns is the statement the
-fueled side conses. -/
+pure side conses. -/
 theorem checkThmValCI_spec (henv : EnvWF env)
     {cv : ConstantVal} {value : Expr}
     (htf : Expr.WScoped 0 cv.type) (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkThmValCI .verified (mkFEnv env) cv value
     ⦃fun v s' => CSOK .verified false env s' ∧
-      (checkThmVal (pureOps .verified) env cv value) = .ok ⟨v :: env.consts, env.tables⟩ ∧
+      checkThmVal (pureOps .verified) env cv value = .ok ⟨v :: env.consts, env.tables⟩ ∧
       v = .thmInfo cv; ⊤⦄ := by
   sym only [conleche_grind, checkThmVal.eq_1, Expr.allLevelParamsDefinedC_spec,
       constsResolveFC_spec, constsResolveF_eq, @wscoped_of_hasFvar_false 0 value] =>
@@ -203,14 +203,14 @@ theorem checkThmValCI_spec (henv : EnvWF env)
       finish (ematch := 6)
 
 /-- `checkOpaqueValCI` simulates the generic `checkOpaqueVal`: the
-record it returns is the axiom the fueled side conses, the value
+record it returns is the axiom the pure side conses, the value
 closed. -/
 theorem checkOpaqueValCI_spec (henv : EnvWF env)
     {cv : ConstantVal} {value : Expr}
     (htf : Expr.WScoped 0 cv.type) (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkOpaqueValCI .verified (mkFEnv env) cv value
     ⦃fun v s' => CSOK .verified false env s' ∧
-      (checkOpaqueVal (pureOps .verified) env cv value) = .ok ⟨v :: env.consts, env.tables⟩ ∧
+      checkOpaqueVal (pureOps .verified) env cv value = .ok ⟨v :: env.consts, env.tables⟩ ∧
       v = .axiomInfo cv ∧ value.hasFvar = false; ⊤⦄ := by
   sym only [conleche_grind, checkOpaqueVal.eq_1, Expr.allLevelParamsDefinedC_spec,
       constsResolveFC_spec, constsResolveF_eq, @wscoped_of_hasFvar_false 0 value] =>
@@ -249,13 +249,13 @@ theorem checkQuotRecordC_spec (hs : CSOK mode false env s₀) (k : QuotKind) (cv
     exact nomatch h
 
 /-- The non-inductive branches of a declaration's own checks, `checkDeclKindC`, simulate the
-generic `checkDeclKind` at the fueled families on the same declaration. -/
+generic `checkDeclKind` at the pure knot on the same declaration. -/
 theorem checkDeclKindC_spec (henv : EnvWF env)
     (hs : CSOK .verified false env s₀) {pd : Declaration}
     (hnotind : ∀ block nP, pd ≠ .indDecl block nP) :
     ⦃fun s => s = s₀⦄ checkDeclKindC .verified pins (mkFEnv env) pd
     ⦃fun v s' => CSOK .verified false env s' ∧
-        (checkDeclKind (pureOps .verified) pins env pd) = .ok v.env ∧
+        checkDeclKind (pureOps .verified) pins env pd = .ok v.env ∧
       v = mkFEnv v.env; ⊤⦄ := by
   cases pd with
   | indDecl block nP => exact absurd rfl (hnotind _ _)
@@ -282,7 +282,7 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
         checkDivModPinConsS_spec henv (cv := cv) (value := value) (hint := hint)] <;> finish
 
 /-- One step of the converted-declaration fold: a successful run from a
-residue state is reproduced by the pure fueled checker on the same
+residue state is reproduced by the pure checker on the same
 declaration, and the residue threads to the next step.  The cached
 driver has no bracket and no index-range check, so the step is `flushC`
 followed by `checkDeclC`: the declaration's own checks, then the reserved names'. -/

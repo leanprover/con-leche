@@ -89,7 +89,7 @@ variable {env : Env}
 theorem checkBlockTeleS_spec (henv : EnvWF env) {nP : Nat}
     {ms : MemberShape} {s₀ : CState} (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkBlockTele (sharedOpsC .verified (mkFEnv env)) env nP ms
-    ⦃fun v s' => CSOK .verified false env s' ∧ (checkBlockTele (pureOps .verified) env nP ms) = .ok v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ checkBlockTele (pureOps .verified) env nP ms = .ok v ∧
       WScoped 0 v.1.type; ⊤⦄ := by
   sym only [conleche_grind, checkBlockTele.eq_1, unwrapOr] =>
     vcgen [checkBlockTele, unwrapOr, checkConstantValS_spec henv hs,
@@ -98,7 +98,7 @@ theorem checkBlockTeleS_spec (henv : EnvWF env) {nP : Nat}
 theorem checkBlockTelesS_spec (henv : EnvWF env) {nP : Nat} :
     ∀ {mss : List MemberShape} {s₀ : CState}, CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockTeles (sharedOpsC .verified (mkFEnv env)) env nP mss
-      ⦃fun v s' => CSOK .verified false env s' ∧ (checkBlockTeles (pureOps .verified) env nP mss) = .ok v ∧
+      ⦃fun v s' => CSOK .verified false env s' ∧ checkBlockTeles (pureOps .verified) env nP mss = .ok v ∧
         CvsWS (v.map Prod.fst); ⊤⦄ := by
   intro mss
   induction mss with
@@ -135,7 +135,7 @@ theorem checkBlockAgreeS_spec (henv : EnvWF env) {nP : Nat}
       CvsWS (cvs.map Prod.fst) → CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockAgree (sharedOpsC .verified (mkFEnv env)) env nP cvTa0 s0 cvs
       ⦃fun v s' => CSOK .verified false env s' ∧
-        (checkBlockAgree (pureOps .verified) env nP cvTa0 s0 cvs) = .ok v; ⊤⦄ := by
+        checkBlockAgree (pureOps .verified) env nP cvTa0 s0 cvs = .ok v; ⊤⦄ := by
   intro cvs
   induction cvs with
   | nil =>
@@ -151,7 +151,7 @@ theorem checkBlockAgreeS_spec (henv : EnvWF env) {nP : Nat}
 theorem checkBlockIndsS_spec (henv : EnvWF env)
     {p : BlockShape} {isRec : Bool} {s₀ : CState} (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkBlockInds (sharedOpsC .verified (mkFEnv env)) env p isRec
-    ⦃fun v s' => CSOK .verified false env s' ∧ (checkBlockInds (pureOps .verified) env p isRec) = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK .verified false env s' ∧ checkBlockInds (pureOps .verified) env p isRec = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkBlockInds.eq_1] =>
     vcgen [checkBlockInds, checkBlockTeleS_spec henv hs, checkBlockTelesS_spec henv,
       checkBlockAgreeS_spec henv] <;> finish
@@ -162,7 +162,7 @@ theorem checkBlockCtorsS_spec (henv : EnvWF env)
       (∀ x ∈ l, x.cvT.type.hasFvar = false) → CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockCtors (sharedOpsC .verified (mkFEnv env)) env₀ env p l
       ⦃fun v s' => CSOK .verified false env s' ∧
-        (checkBlockCtors (pureOps .verified) env₀ env p l) = .ok v; ⊤⦄ := by
+        checkBlockCtors (pureOps .verified) env₀ env p l = .ok v; ⊤⦄ := by
   intro l
   induction l with
   | nil =>
@@ -193,7 +193,7 @@ theorem checkBlockIdxSortsS_spec (henv : EnvWF env)
       (∀ x ∈ l, WScoped 0 x.cvT.type) → CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockIdxSorts (sharedOpsC .verified (mkFEnv env)) env p l
       ⦃fun v s' => CSOK .verified false env s' ∧
-        (checkBlockIdxSorts (pureOps .verified) env p l) = .ok v; ⊤⦄ := by
+        checkBlockIdxSorts (pureOps .verified) env p l = .ok v; ⊤⦄ := by
   intro l
   induction l with
   | nil =>

@@ -117,8 +117,8 @@ theorem checkSumCtorS_spec (henv : EnvWF env) {env₀ : Env}
     (hTf : cvTa.type.hasFvar = false) (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkSumCtor (sharedOpsC .verified (mkFEnv env)) env₀ env T lps nP
         nIdx resSort isProp large cvC nF cvTa
-    ⦃fun v s' => CSOK .verified false env s' ∧ (checkSumCtor (pureOps .verified) env₀ env T lps nP
-        nIdx resSort isProp large cvC nF cvTa) = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK .verified false env s' ∧ checkSumCtor (pureOps .verified) env₀ env T lps nP
+        nIdx resSort isProp large cvC nF cvTa = .ok v; ⊤⦄ := by
   -- `gen := 13` (the default 8 fails): the pure side is a chain of ten binds, each one
   -- E-matching generation deeper than the last
   sym only [conleche_grind, checkSumCtor.eq_1, unwrapOr, FvsWS,
@@ -136,8 +136,8 @@ theorem checkSumCtorsS_spec (henv : EnvWF env) {env₀ : Env}
     ∀ {cs : List (ConstantVal × Nat)} {s₀ : CState}, CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkSumCtors (sharedOpsC .verified (mkFEnv env)) env₀ env T lps
           nP nIdx resSort isProp large cvTa cs
-      ⦃fun v s' => CSOK .verified false env s' ∧ (checkSumCtors (pureOps .verified) env₀ env T lps
-          nP nIdx resSort isProp large cvTa cs) = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK .verified false env s' ∧ checkSumCtors (pureOps .verified) env₀ env T lps
+          nP nIdx resSort isProp large cvTa cs = .ok v; ⊤⦄ := by
   intro cs
   induction cs with
   | nil =>

@@ -466,13 +466,13 @@ inputs, with a well-scoped answer. -/
     (spec : Nat → Expr → CheckM Expr) : Prop :=
   ∀ {s₀ : CState} {d : Nat} {i : Expr}, CSOK mode eager env s₀ → Expr.WScoped d i →
     ⦃fun s => s = s₀⦄ body d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (spec d i) = .ok r ∧ Expr.WScoped d r; ⊤⦄
+    ⦃fun r s' => CSOK mode eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄
 
 theorem BodySpec.triple {body : Nat → Expr → CheckCM Expr} {spec : Nat → Expr → CheckM Expr}
     (h : BodySpec mode eager env body spec) {s₀ : CState} {d : Nat} {i : Expr}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ body d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (spec d i) = .ok r ∧ Expr.WScoped d r; ⊤⦄ := h hs hw
+    ⦃fun r s' => CSOK mode eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄ := h hs hw
 
 /-- A binary `Bool`-valued entry point's body simulates its pure body
 on well-scoped inputs (`BodySpec` for the defeq slot). -/
@@ -481,13 +481,13 @@ on well-scoped inputs (`BodySpec` for the defeq slot). -/
     (spec : Nat → Expr → Expr → CheckM Bool) : Prop :=
   ∀ {s₀ : CState} {d : Nat} {a b : Expr}, CSOK mode eager env s₀ → Expr.WScoped d a →
     Expr.WScoped d b →
-    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ (spec d a b) = .ok r; ⊤⦄
+    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ spec d a b = .ok r; ⊤⦄
 
 theorem BodySpecB.triple {body : Nat → Expr → Expr → CheckCM Bool}
     {spec : Nat → Expr → Expr → CheckM Bool} (h : BodySpecB mode eager env body spec)
     {s₀ : CState} {d : Nat} {a b : Expr} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ (spec d a b) = .ok r; ⊤⦄ :=
+    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ spec d a b = .ok r; ⊤⦄ :=
   h hs hwa hwb
 
 end ConLeche.Cached

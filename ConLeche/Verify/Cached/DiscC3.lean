@@ -592,12 +592,12 @@ theorem mtcKC_spec (ih : SSimC .verified eager env f) {d : Nat}
     vcgen [mtcKI, certAtI, mkAppNM, ih.inferIO_spec, ih.whnf_spec,
       ih.defeq_spec, proofIrrelC_spec ih] <;> finish
 
-/-- The walk to a family's sort simulates its fueled original. -/
+/-- The walk to a family's sort simulates its pure original. -/
 theorem formerSortLoopC_spec (ih : SSimC mode eager env f) :
     ∀ {n d : Nat} {e : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d e →
       ⦃fun s => s = s₀⦄ formerSortLoopI mode (mkFEnv env) eager f d n e
       ⦃fun v s' => CSOK mode eager env s' ∧
-        (formerSortLoop (pureFns mode eager env).whnf d n e) = .ok v; ⊤⦄ := by
+        formerSortLoop (pureFns mode eager env).whnf d n e = .ok v; ⊤⦄ := by
   intro n
   induction n with
   | zero =>
@@ -609,25 +609,25 @@ theorem formerSortLoopC_spec (ih : SSimC mode eager env f) :
     sym only [conleche_grind, formerSortLoop] =>
       vcgen [formerSortLoopI.eq_def, ih.whnf_spec, inst1M_spec (mode := mode) (eager := eager) (env := env), ihn] <;> finish
 
-/-- A family's sort at a use simulates its fueled original; the former is closed. -/
+/-- A family's sort at a use simulates its pure original; the former is closed. -/
 theorem formerNeverZeroC_spec (ih : SSimC mode eager env f) {cvT : ConstantVal} {caps : IndCaps}
     {us : List Level} {s₀ : CState} (hcl : cvT.type.hasFvar = false)
     (hs : CSOK mode eager env s₀) :
     ⦃fun s => s = s₀⦄ formerNeverZeroI mode (mkFEnv env) eager f cvT caps us
     ⦃fun v s' => CSOK mode eager env s' ∧
-      (formerNeverZeroAt (pureFns mode eager env).whnf cvT caps us) = .ok v; ⊤⦄ := by
+      formerNeverZeroAt (pureFns mode eager env).whnf cvT caps us = .ok v; ⊤⦄ := by
   have hw : Expr.WScoped 0 (cvT.type.instantiateLevelParams cvT.levelParams us) :=
     Expr.WScoped.of_not_hasFvar (by rw [hasFvar_instantiateLevelParams]; exact hcl)
   sym only [conleche_grind, formerNeverZeroAt] =>
     vcgen [formerNeverZeroI.eq_def, instLevelParamsM, formerSortLoopC_spec ih] <;> finish
 
-/-- A family's sort at a use, its recorded fact first, simulates its fueled original. -/
+/-- A family's sort at a use, its recorded fact first, simulates its pure original. -/
 theorem familyNeverZeroC_spec (ih : SSimC mode eager env f) {cvT : ConstantVal} {caps : IndCaps}
     {us : List Level} {s₀ : CState} (hcl : cvT.type.hasFvar = false)
     (hs : CSOK mode eager env s₀) :
     ⦃fun s => s = s₀⦄ familyNeverZeroI mode (mkFEnv env) eager f cvT caps us
     ⦃fun v s' => CSOK mode eager env s' ∧
-      (familyNeverZeroAt (pureFns mode eager env).whnf cvT caps us) = .ok v; ⊤⦄ := by
+      familyNeverZeroAt (pureFns mode eager env).whnf cvT caps us = .ok v; ⊤⦄ := by
   sym only [conleche_grind, familyNeverZeroAt] =>
     vcgen [familyNeverZeroI.eq_def, formerNeverZeroC_spec ih hcl] <;> finish
 
@@ -674,20 +674,20 @@ theorem mtcBodyC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {d :
     ⦃fun s => s = s₀⦄
       mtcBodyI .verified (mkFEnv env) eager f d major isK rl cvj cnP T cvT caps
     ⦃fun v s' => CSOK .verified eager env s' ∧
-      (mtcBodyP .verified (pureFns .verified eager env) env d major isK rl cvj cnP T cvT caps) = .ok v.expr ∧
+      mtcBodyP .verified (pureFns .verified eager env) env d major isK rl cvj cnP T cvT caps = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcBodyP] =>
     vcgen [mtcBodyI, mtcKC_spec ih hs hw hst, mtcEtaC_spec ih hs hw (EnvWF.indTy_closed henv hfT) hst,
       mtcAndC_spec ih hs hw hst] <;> finish
 
-/-- `majorToCtorI` simulates its fueled original. -/
+/-- `majorToCtorI` simulates its pure original. -/
 theorem majorToCtorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {i : Expr} {s₀ : CState}
     (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄
       majorToCtorI .verified (mkFEnv env) eager f d recName isK rules i
     ⦃fun m s' => CSOK .verified eager env s' ∧
-      (majorToCtor .verified (pureFns .verified eager env) env d recName isK rules i) = .ok m.expr ∧
+      majorToCtor .verified (pureFns .verified eager env) env d recName isK rules i = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, mtc_notSingle] =>
     vcgen [majorToCtorI_eq, mtcBodyC_spec ih henv hs hw] <;> finish
@@ -701,7 +701,7 @@ theorem prepareMajorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
     ⦃fun s => s = s₀⦄
       prepareMajorI .verified (mkFEnv env) eager f d recName isK rules i
     ⦃fun m s' => CSOK .verified eager env s' ∧
-      (prepareMajor .verified (pureFns .verified eager env) env d recName isK rules i) = .ok m.expr ∧
+      prepareMajor .verified (pureFns .verified eager env) env d recName isK rules i = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, prepareMajor] =>
     vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih henv,
@@ -1110,7 +1110,7 @@ theorem pinArgsC_spec (lps : List Name) (us : List Level) :
     sym only [conleche_grind, List.map_cons, pinInst] =>
       vcgen [pinArgsI, instLevelParamsM, instSpineM, ih] <;> finish
 
-/-- The canonical-index comparison (the ι batch) simulates its fueled
+/-- The canonical-index comparison (the ι batch) simulates its pure
 original. -/
 theorem iotaIndexOkC_spec (ih : SSimC mode eager env f) {d : Nat} {mI rP cnP : Nat}
     {ty : Expr} {margs idx : List Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
@@ -1118,17 +1118,17 @@ theorem iotaIndexOkC_spec (ih : SSimC mode eager env f) {d : Nat} {mI rP cnP : N
     ⦃fun s => s = s₀⦄
       iotaIndexOkI mode (mkFEnv env) eager f d mI rP cnP ty margs idx
     ⦃fun b s' => CSOK mode eager env s' ∧
-      (iotaIndexOk (pureFns mode eager env) env d mI rP cnP ty margs idx) = .ok b; ⊤⦄ := by
+      iotaIndexOk (pureFns mode eager env) env d mI rP cnP ty margs idx = .ok b; ⊤⦄ := by
   sym only [conleche_grind, iotaIndexOk] =>
     vcgen [iotaIndexOkI.eq_def, piResidualM_spec hs, defEqListC_spec ih] <;> finish
 
-/-- The ι case split simulates its fueled original. -/
+/-- The ι case split simulates its pure original. -/
 theorem iotaCase3C_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {isK : Bool}
     {induct : Name} {us : List Level} {s₀ : CState} (hs : CSOK mode eager env s₀) :
     ⦃fun s => s = s₀⦄ iotaCase3I mode (mkFEnv env) eager f (mkFEnv env).find?
       isK induct us
     ⦃fun v s' => CSOK mode eager env s' ∧
-      (iotaCase3At (pureFns mode eager env).whnf env.find? isK induct us) = .ok v; ⊤⦄ := by
+      iotaCase3At (pureFns mode eager env).whnf env.find? isK induct us = .ok v; ⊤⦄ := by
   rw [mkFEnv_find_fun]
   unfold iotaCase3I iotaCase3At
   split
@@ -1147,7 +1147,7 @@ theorem iotaCase3C_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {isK : 
       · sym only [conleche_grind] => vcgen <;> finish
     · sym only [conleche_grind] => vcgen <;> finish
 
-/-- The case-3 certificate block simulates its fueled original. -/
+/-- The case-3 certificate block simulates its pure original. -/
 theorem iotaCertC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (us : List Level)
     {args : Array Expr} {k : Nat} (hargs : AllWS d (args.toList.take k)) (cj cjn : Name)
@@ -1158,8 +1158,8 @@ theorem iotaCertC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
       iotaCertI mode (mkFEnv env) eager f d cv mI rP isK us args k cj cjn usj cvj induct
         cnP rl margs
     ⦃fun b s' => CSOK mode eager env s' ∧
-      (iotaCertP (pureFns mode eager env) env d cv mI rP isK us (args.toList.take k) usj cvj
-        induct cnP rl margs.toList) = .ok b; ⊤⦄ :=
+      iotaCertP (pureFns mode eager env) env d cv mI rP isK us (args.toList.take k) usj cvj
+        induct cnP rl margs.toList = .ok b; ⊤⦄ :=
           by
   obtain ⟨_, nF, _, hfj⟩ := ctorVal?_some hfj
   sym only [conleche_grind, iotaCertP, iotaCaseAt, constTyOf, ConstantInfo.toConstantVal,
@@ -1169,7 +1169,7 @@ theorem iotaCertC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
       defEqListC_spec ih, constTyAtM_spec (mode := mode) (eager := eager) (env := env),
       iotaCertsFullC_spec ih, iotaIndexOkC_spec ih] <;> finish
 
-/-- The ι step simulates its fueled original, at a stored recursor (its record found by
+/-- The ι step simulates its pure original, at a stored recursor (its record found by
 the caller) at its own number of levels. -/
 theorem iotaRecC_spec (ih : SSimC .verified eager env f)
     (henv : EnvWF env) {d : Nat} {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
