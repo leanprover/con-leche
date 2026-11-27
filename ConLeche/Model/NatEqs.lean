@@ -593,14 +593,13 @@ come from the v1 fragment machinery, the gradings from the packages,
 the context from `ctxOk_natCtx2`.  Both sides are members of one type
 `S` (the stored `Nat`, or `Bool` for the comparisons), so the claim is
 used only away from the point. -/
-theorem natEqLaw_of_run (mp : EnvModelM V env) {ψ : Name → Nat}
-    {F : Nat} (hde : DefEqClaim mp.base2 ψ F)
+theorem natEqLaw_of_run (mp : EnvModelM V env) {ψ : Name → Nat} (hde : DefEqClaim mp.base2 ψ)
     {ciN : ConstantInfo}
     (hfN : env.find? ConLeche.natName = some ciN)
     (hlpN : ciN.toConstantVal.levelParams = [])
     (hNty : ∀ ρ : Nat → V, IsTy (natLeafV mp.base2 ψ ρ))
     {lhs rhs : Expr} {la ra : Term}
-    (hrun : ConLeche.isDefEqCore .verified false env F 2 lhs rhs = .ok true)
+    (hrun : ConLeche.isDefEqCore .verified false env 2 lhs rhs = .ok true)
     (hwl : Expr.WScoped 2 lhs) (hbl : lhs.looseBVarsBounded 0 = true)
     (hLl : Expr.LeavesBounded lhs)
     (hll : ∀ l ∈ lhs.fvarLeaves, l.1 < 2 ∧
@@ -1043,8 +1042,7 @@ substituted recurrences (`NatEqsRun`) become `interp` equalities
 through `DefEqClaim` at the pre-insertion environment, and the
 substitution crossing (`denote_substConst0`) restates them as the raw
 equations' readings at the extension. -/
-theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat}
-    {F : Nat} (hde : DefEqClaim mp.base2 φ F)
+theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat} (hde : DefEqClaim mp.base2 φ)
     (hprev : NatOps mp.base2 φ)
     {c : Name} {lps : List Name} {type' value' : Expr}
     {hint : ReducibilityHint}
@@ -1058,7 +1056,7 @@ theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat}
     (hself : ConLeche.natOpStoredOk
       (⟨.defnInfo ⟨c, lps, type'⟩ value' hint :: env.consts, env.tables⟩ : Env) c
       = true)
-    (hruns : NatEqsRun F env
+    (hruns : NatEqsRun env
       ((ConLeche.natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c value' eq.1,
          Expr.substConst0 c value' eq.2)))

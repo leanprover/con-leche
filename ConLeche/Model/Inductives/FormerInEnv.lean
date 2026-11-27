@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.StructFrameKit
+public import ConLeche.Kernel.Inductives.BlockTail
 
 @[expose] public section
 

@@ -40,14 +40,10 @@ Every consumer of the io lane already holds the premise
 
 The io lane is a *leaf* lane (`Kernel/CoreIO.lean`): its reduction and
 definitional equality are the full lane's, so the assembly grows by
-one slot and nothing else moves —
-
-    {WhnfCore, Whnf, DefEq, Infer, InferIO} at fuel
-      ⟹ {WhnfCore, Whnf, DefEq, Infer, InferIO} at fuel + 1
-
-with the io slot at `fuel + 1` consuming `Whnf`, `DefEq` and `InferIO`
-at `fuel`.  The five claims are recomposed at every fuel by
-`checkSoundAtP5` (`Model/Rules/Recompose.lean`).
+one slot and nothing else moves: the io body consumes the `Whnf`,
+`DefEq` and `InferIO` claims of the record it recurses over.  The five
+claims are recomposed over the knot by `checkSoundAtP5`
+(`Model/Rules/Recompose.lean`).
 
 **Mode provenance (binding).**  An io conclusion must never feed a
 site that needs establishment form.  The knot boundary is the
@@ -73,9 +69,9 @@ lane's (Lean's `infer_only`), and the claim is the hereditary `IORel`
 (task #346; task #342 L18): an io-inferred type need not hold its
 term. -/
 @[expose] def InferClaimIO {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) (fuel : Nat) : Prop :=
+    (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {e t : Expr} {Δa : List Term},
-    inferTypeCoreIO .verified false env fuel d e = .ok t →
+    inferTypeCoreIO .verified false env d e = .ok t →
     Expr.WScoped d e → e.looseBVarsBounded 0 = true →
     Expr.LeavesBounded e →
     ∀ {ea ta : Term},
