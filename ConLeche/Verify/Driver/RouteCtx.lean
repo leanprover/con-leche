@@ -20,7 +20,7 @@ import ConLeche.Verify.Driver.Clashes
 import ConLeche.Verify.Driver.PropPart
 import ConLeche.Semantics.Bridge.Sound
 import ConLeche.Verify.ExceptBind
-import ConLeche.Verify.BridgeDecl
+import ConLeche.Verify.CheckDeclInv
 
 /-!
 # The routes: what a module's context stores, and how
