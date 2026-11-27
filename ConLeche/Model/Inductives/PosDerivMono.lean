@@ -483,7 +483,8 @@ group transfers its hole fits to the carrier (`frameIter`). -/
 member `mm₀` of a recorded block `D`, the key's container is a member
 `mm` of the same block (in the frame's group), and the block's shared
 level parameters are duplicate-free. -/
-theorem frame_keyBlock (mp : EnvModelM V env) {ctx : NestCtx} (hcov : ContCover mp ctx) {key : NestKey} {prog' : List NestHole}
+theorem frame_keyBlock (mp : EnvModelM V env) {ctx : NestCtx}
+    (hcov : ContCover mp ctx) {key : NestKey} {prog' : List NestHole}
     {grp : List (Name × Expr)} (hmem : key.cname ∈ grp.map (·.1))
     {ts : List ConLeche.PosTree}
     (hfrD : PosD (pureOps .verified) env ctx (.frame prog' key.lvls key.ds grp) ts) :
@@ -539,7 +540,8 @@ theorem frame_keyBlock (mp : EnvModelM V env) {ctx : NestCtx} (hcov : ContCover 
 its frame, derived under a well-scoped frame stack, read along the
 frameless relation extended by EMPTY frames for that stack, and back
 through the empty frames (`keyFrame_lift`). -/
-theorem keyPos_of_frame (mp : EnvModelM V env) {ctx : NestCtx} (hcov : ContCover mp ctx) {key : NestKey} {prog' : List NestHole}
+theorem keyPos_of_frame (mp : EnvModelM V env) {ctx : NestCtx}
+    (hcov : ContCover mp ctx) {key : NestKey} {prog' : List NestHole}
     {grp : List (Name × Expr)} (hsc : ProgScoped ctx prog') (hmem : key.cname ∈ grp.map (·.1))
     {ts : List ConLeche.PosTree}
     (hfrD : PosD (pureOps .verified) env ctx (.frame prog' key.lvls key.ds grp) ts)

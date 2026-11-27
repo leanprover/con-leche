@@ -376,7 +376,8 @@ theorem CtorDataI.cross {m : EnvModel V env} {T : Name} {lps : List Name} {cvC :
 
 /-- The constructor's data, from its stage run at the environment
 holding the former. -/
-theorem sumCtorData_of (mp : EnvModelM V env) {T : Name} {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
+theorem sumCtorData_of (mp : EnvModelM V env)
+    {T : Name} {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
     {isProp large : Bool} {cvC cvS cvTa cvCa : ConstantVal} {env₀ : Env} {caps : IndCaps}
     {sorts : List Level}
     (hCtor : ConLeche.SumCtorRun .verified env₀ env T lps nP nIdx resSort
@@ -586,7 +587,8 @@ under the parameters the field chain graded (at the block's level),
 bounded when the family is not `Prop`, and the index
 expressions graded and fitting the former's index telescope at every
 fitting field spine. -/
-theorem ctorFramesGen (mp : EnvModelM V env) {T : Name} {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
+theorem ctorFramesGen (mp : EnvModelM V env)
+    {T : Name} {lps : List Name} {nP nF nIdx : Nat} {resSort : Level}
     {isProp large : Bool} {cvC cvTa cvCa : ConstantVal} {env₀ : Env}
     {sorts : List Level}
     (hCtor : ConLeche.SumCtorRun .verified env₀ env T lps nP nIdx resSort

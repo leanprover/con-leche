@@ -204,7 +204,7 @@ theorem blockHoleFacts_of_stage {envC envI : Env} {mo : EnvModel V envC}
     {isRec : Bool} {A : Nat → (Name → Nat) → Term}
     {nc : Nat}
     (hN : BlockNamesOk (V := V) d formers)
-    (hS : BlockCtorsStage (V := V)  d lps formers p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formers p₁ isRec A envI)
     (hcore : BlockCtorsCore mo d lps formers p₁ isRec A nc) (hk0 : 0 < d.k) :
     BlockHoleFacts mo d lps := by
   have hNk : d.N = d.k := by rw [BlockData.N, hS.inst]; rfl
@@ -241,7 +241,7 @@ theorem stageBlockCtorsAt
    
     {envI env : Env} {m : Nat} {cvTa : ConstantVal}
     (hN : BlockNamesOk (V := V) d formersAll)
-    (hS : BlockCtorsStage (V := V)  d lps formersAll p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formersAll p₁ isRec A envI)
     (hm : m < d.k) (hcvTa : formersAll[m]? = some cvTa)
     (mp : EnvModelM V env)
     (hinv : BlockCtorsCore mp.base2 d lps formersAll p₁ isRec A m)
@@ -404,7 +404,7 @@ theorem stageBlockCtors
     {memberCtors : List (Name × List (ConstantVal × Nat))}
     (hN : BlockNamesOk (V := V) d formersAll)
     (hlenCv : formersAll.length = d.k)
-    (hS : BlockCtorsStage (V := V)  d lps formersAll p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formersAll p₁ isRec A envI)
     (hk : memberCtors.length = d.k)
     (hmemberCtors : ∀ c, c < memberCtors.length →
       memberCtors[c]? = some (d.memberName c, d.ctorsM c)) :

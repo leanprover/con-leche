@@ -47,8 +47,9 @@ the injections' identification stay premises (both `rfl` at
 /-- **The members' index telescopes are graded** at every parameter
 frame, from the constructors' stage. -/
 theorem BlockCtorsStage.idxOkAt {envI : Env} {d : BlockData V}
-    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool} {A : Nat → (Name → Nat) → Term}
-    (hS : BlockCtorsStage (V := V)  d lps formers p₁ isRec A envI) (hk0 : 0 < d.k) :
+    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool}
+    {A : Nat → (Name → Nat) → Term}
+    (hS : BlockCtorsStage (V := V) d lps formers p₁ isRec A envI) (hk0 : 0 < d.k) :
     ∀ (ψ : Name → Nat) (ρp : Nat → V), Sat V (d.params ψ).reverse ρp →
       ∀ c, c < d.N → IdxOk (d.uM c ψ) ρp (d.IdsM c ψ) := by
   intro ψ ρp hs c hc
@@ -59,9 +60,10 @@ theorem BlockCtorsStage.idxOkAt {envI : Env} {d : BlockData V}
 the datum's operator is the hole operator (`hPhi`), whose fibre is the
 hole fit (`LfpDatum.holeOp_fibre`). -/
 theorem blockHoleFib_of_records {envC envI : Env} {mo : EnvModel V envC} {d : BlockData V}
-    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool} {A : Nat → (Name → Nat) → Term}
+    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool}
+    {A : Nat → (Name → Nat) → Term}
     (hN : BlockNamesOk (V := V) d formers)
-    (hS : BlockCtorsStage (V := V)  d lps formers p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formers p₁ isRec A envI)
     (hcore : BlockCtorsCore mo d lps formers p₁ isRec A d.k)
     (hk0 : 0 < d.k)
     (hPhi : ∀ (ψ : Name → Nat) (ρp : Nat → V), d.Φ ψ ρp = d.toLfp.holeOp ψ ρp)
@@ -89,9 +91,10 @@ theorem blockHoleFib_of_records {envC envI : Env} {mo : EnvModel V envC} {d : Bl
 
 /-- **The block's representation, from the stages' three records.** -/
 theorem blockModelAt_of_records {envC envI : Env} {mo : EnvModel V envC} {d : BlockData V}
-    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool} {A : Nat → (Name → Nat) → Term}
+    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool}
+    {A : Nat → (Name → Nat) → Term}
     (hN : BlockNamesOk (V := V) d formers)
-    (hS : BlockCtorsStage (V := V)  d lps formers p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formers p₁ isRec A envI)
     (hcore : BlockCtorsCore mo d lps formers p₁ isRec A d.k)
     (hinst : d.nInst = 0) (hk0 : 0 < d.k)
     (hPhi : ∀ (ψ : Name → Nat) (ρp : Nat → V), d.Φ ψ ρp = d.toLfp.holeOp ψ ρp)
@@ -234,9 +237,10 @@ carrier is the least tuple of the hole chains, where the result index
 readings are the stored ones (`blockResIdxFit_lfp`), which the constructors' typing puts
 in the member's index telescope (`BlockModelAt.resIdxFit`). -/
 theorem blockResIdxFit_of_records {envC envI : Env} {mo : EnvModel V envC} {d : BlockData V}
-    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool} {A : Nat → (Name → Nat) → Term}
+    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool}
+    {A : Nat → (Name → Nat) → Term}
     (hN : BlockNamesOk (V := V) d formers)
-    (hS : BlockCtorsStage (V := V)  d lps formers p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formers p₁ isRec A envI)
     (hcore : BlockCtorsCore mo d lps formers p₁ isRec A d.k)
     (hinst : d.nInst = 0) (hk0 : 0 < d.k)
     (hPhi : ∀ (ψ : Name → Nat) (ρp : Nat → V), d.Φ ψ ρp = d.toLfp.holeOp ψ ρp)
@@ -272,9 +276,10 @@ theorem blockResIdxFit_of_records {envC envI : Env} {mo : EnvModel V envC} {d : 
 
 /-- **The block's lfp clause, in hole form, from the stages' records.** -/
 theorem blockLfpClause_of_records {envC envI : Env} {mo : EnvModel V envC} {d : BlockData V}
-    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool} {A : Nat → (Name → Nat) → Term}
+    {lps : List Name} {formers : List ConstantVal} {p₁ : ConLeche.BlockShape} {isRec : Bool}
+    {A : Nat → (Name → Nat) → Term}
     (hN : BlockNamesOk (V := V) d formers)
-    (hS : BlockCtorsStage (V := V)  d lps formers p₁ isRec A envI)
+    (hS : BlockCtorsStage (V := V) d lps formers p₁ isRec A envI)
     (hcore : BlockCtorsCore mo d lps formers p₁ isRec A d.k)
     (hinst : d.nInst = 0) (hk0 : 0 < d.k)
     (hPhi : ∀ (ψ : Name → Nat) (ρp : Nat → V), d.Φ ψ ρp = d.toLfp.holeOp ψ ρp)

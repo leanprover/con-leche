@@ -42,7 +42,8 @@ universe w
 variable {V : Type w} [SetTheory V] {env : Env}
   {φ : Name → Nat}
 
-/-- **The P soundness at one environment — the five claims.**  Recomposed from the bridge and the rules soundness; the
+/-- **The P soundness at one environment — the five claims.**
+Recomposed from the bridge and the rules soundness; the
 statement is the one the declaration fold and the install rows have
 always consumed. -/
 theorem checkSoundAtP5

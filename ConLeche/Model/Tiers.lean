@@ -133,8 +133,8 @@ theorem sortSemAt_of_claims {env : Env} {m : EnvModel V env}
 /-! ## The subject-side totality walk
 
 **Whatever `inferTypeCore` accepts, `denote` reads.**  A plain
-fixpoint induction (`knot_induct_sat`, at the `infer` slot) over the checker's own clause structure, every clause a
-*coincidence of guards*: `denote` fails on exactly four things, and
+fixpoint induction (`knot_induct_sat`, at the `infer` slot) over the
+checker's own clause structure, every clause a *coincidence of guards*: `denote` fails on exactly four things, and
 at each of them the front door has already checked the same condition.
 
 | `denote` failure | the front door's guard |

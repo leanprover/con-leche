@@ -187,7 +187,7 @@ theorem stageBlockTables {d : BlockData V} {lps : List Name}
     {A : Nat → (Name → Nat) → Term}
     {envI : Env} {sortsOf : Nat → List Level}
     (hN : BlockNamesOk (V := V) d formersAll)
-    (hS : BlockTablesStage (V := V)  d lps formersAll p₁ isRec A envI sortsOf)
+    (hS : BlockTablesStage (V := V) d lps formersAll p₁ isRec A envI sortsOf)
     (hqlps : q.lps = lps) (hqnP : q.nP = d.nP)
     {E : Env} {ex : List Name} :
     ∀ (l : List MemberShape) (Q : List ProjTable) (i : Nat) (env : Env) (mp : EnvModelM V env),
