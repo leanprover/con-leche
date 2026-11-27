@@ -35,7 +35,7 @@ through `hi` and `hd`; task #342 L10). -/
 theorem iotaCertsFull_bridge (hd : DefEqBridge μ eager env fuel) (hi : InferBridge μ eager env
     fuel) :
     ∀ {d : Nat} {ty : Expr} {args : List Expr},
-      iotaCertsFullFueled μ eager env fuel d ty args = .ok true →
+      iotaCertsFullPure μ eager env fuel d ty args = .ok true →
       CertsF env d ty args := by
   intro d ty args
   induction args generalizing ty with
@@ -49,12 +49,12 @@ theorem iotaCertsFull_bridge (hd : DefEqBridge μ eager env fuel) (hi : InferBri
     | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _ | .lam _ _
     | .letE _ _ _ | .lit _ | .proj _ _ _ =>
       intro h
-      simp [iotaCertsFullFueled, iotaCertsFull, pure, Except.pure] at h
+      simp [iotaCertsFullPure, iotaCertsFull, pure, Except.pure] at h
 
 /-- `defEqList` ⇒ `DefEqList` (`defEqList_step_inv`). -/
 theorem defEqList_bridge (hd : DefEqBridge μ eager env fuel) :
     ∀ {d : Nat} {as bs : List Expr},
-      defEqListFueled μ eager env fuel d as bs = .ok true →
+      defEqListPure μ eager env fuel d as bs = .ok true →
       DefEqList env d as bs := by
   intro d as
   induction as with
@@ -63,12 +63,12 @@ theorem defEqList_bridge (hd : DefEqBridge μ eager env fuel) :
     match bs with
     | [] => exact .nil
     | _ :: _ =>
-      simp [defEqListFueled, defEqList, pure, Except.pure] at h
+      simp [defEqListPure, defEqList, pure, Except.pure] at h
   | cons a as ih =>
     intro bs h
     match bs with
     | [] =>
-      simp [defEqListFueled, defEqList, pure, Except.pure] at h
+      simp [defEqListPure, defEqList, pure, Except.pure] at h
     | b :: bs =>
       obtain ⟨hab, hrest⟩ := defEqList_step_inv h
       exact .cons (hd hab) (ih hrest)
@@ -76,7 +76,7 @@ theorem defEqList_bridge (hd : DefEqBridge μ eager env fuel) :
 /-- `proofIrrel` ⇒ `DefEq.proofIrrel` (`proofIrrel_inv`). -/
 theorem proofIrrel_bridge (hw : WhnfBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
     {d : Nat} {a b : Expr}
-    (h : proofIrrelFueled μ eager env fuel d a b = .ok true) :
+    (h : proofIrrelPure μ eager env fuel d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨ta, sta, uT, tb, stb, vT, hta, hsta, hwsta, huT, htb, hstb, hwstb, hvT⟩ :=
     proofIrrel_inv h
@@ -89,7 +89,7 @@ theorem proofIrrel_bridge (hw : WhnfBridge μ eager env fuel) (hio : InferIOBrid
 (`propIrrel_inv`). -/
 theorem propIrrel_bridge (hw : WhnfBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
     {d : Nat} {a b : Expr}
-    (h : propIrrelFueled μ eager env fuel d a b = .ok true) :
+    (h : propIrrelPure μ eager env fuel d a b = .ok true) :
     DefEq env d a b := by
   rcases propIrrel_inv h with ⟨hfa, hfb⟩ |
     ⟨ta, sta, uT, tb, stb, vT, hta, hsta, hwsta, huT, htb, hstb, hwstb, hvT⟩
@@ -107,7 +107,7 @@ theorem structEtaCertWith_bridge (hw : WhnfBridge μ eager env fuel)
     {d : Nat} {a b tb wtb : Expr}
     (htb : inferTypeIO μ eager env fuel d b = .ok tb)
     (hwtb : whnf μ eager env fuel d tb = .ok wtb)
-    (h : structEtaCertWithFueled μ eager env fuel d a b wtb = .ok true) :
+    (h : structEtaCertWithPure μ eager env fuel d a b wtb = .ok true) :
     DefEq env d a b := by
   obtain ⟨c, us, cvc, cnP, cnF, cT, T, us', cvT, caps, tbl,
     hfn, hfc, hlen, hwfn, hfT, htbl, heta, hctor, hplen, hulen,
@@ -122,7 +122,7 @@ theorem structEtaCertWith_bridge (hw : WhnfBridge μ eager env fuel)
 theorem structEtaFull_bridge (hw : WhnfBridge μ eager env fuel)
     (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
     {d : Nat} {a b : Expr}
-    (h : structEtaFullFueled μ eager env fuel d a b = .ok true) :
+    (h : structEtaFullPure μ eager env fuel d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨tb, wtb, htb, hwtb, h'⟩ := structEtaFull_inv h
   exact structEtaCertWith_bridge hw hd hio htb hwtb h'
@@ -132,10 +132,10 @@ by `structEtaFull_bridge`. -/
 theorem structEtaExpand_bridge (hw : WhnfBridge μ eager env fuel)
     (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel) :
     ∀ (k d : Nat) {a b t : Expr},
-      structEtaExpandFueled μ eager env fuel k d a b t = .ok true →
+      structEtaExpandPure μ eager env fuel k d a b t = .ok true →
       DefEqExpand env d a b t
   | 0, d, a, b, t, h => .done (structEtaFull_bridge hw hd hio (by
-      dsimp only [structEtaExpandFueled] at h; rw [structEtaExpand] at h; exact h))
+      dsimp only [structEtaExpandPure] at h; rw [structEtaExpand] at h; exact h))
   | k + 1, d, a, b, t, h => by
     obtain ⟨dom, body, rfl, h'⟩ := structEtaExpand_succ_inv h
     exact .step (structEtaExpand_bridge hw hd hio k (d + 1) h')
@@ -145,7 +145,7 @@ theorem structEtaExpand_bridge (hw : WhnfBridge μ eager env fuel)
 theorem structEtaCert_bridge (hw : WhnfBridge μ eager env fuel)
     (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
     {d : Nat} {a b : Expr}
-    (h : structEtaCertFueled μ eager env fuel d a b = .ok true) :
+    (h : structEtaCertPure μ eager env fuel d a b = .ok true) :
     DefEq env d a b := by
   rcases structEtaCert_inv h with h' | ⟨k, ta, tb, hna, hnb, hta, htb, hde, hex⟩
   · exact structEtaFull_bridge hw hd hio h'
@@ -155,7 +155,7 @@ theorem structEtaCert_bridge (hw : WhnfBridge μ eager env fuel)
 /-- `isPropType` ⇒ the proposition premises (`isPropType_inv`). -/
 theorem isPropType_bridge (hw : WhnfBridge μ eager env fuel)
     (hio : InferIOBridge μ eager env fuel) {d : Nat} {T : Expr}
-    (h : isPropTypeFueled μ eager env fuel d T = .ok true) :
+    (h : isPropTypePure μ eager env fuel d T = .ok true) :
     ∃ tt u, Infer env .io d T tt ∧ Red env d tt (.sort u) ∧
       Level.isEquiv u .zero = some true := by
   obtain ⟨tt, u, htt, hwt, hu⟩ := isPropType_inv h
@@ -193,9 +193,9 @@ the budget). -/
 theorem unitLikeLoop_bridge (hw : WhnfBridge μ eager env fuel)
     (hio : InferIOBridge μ eager env fuel) :
     ∀ (f : Nat) {d : Nat} {T : Expr},
-      unitLikeLoopFueled μ eager env fuel f d T = .ok true → UnitLike env d T
+      unitLikeLoopPure μ eager env fuel f d T = .ok true → UnitLike env d T
   | 0, d, T, h => by
-    simp [unitLikeLoopFueled, unitLikeLoop, pure, Except.pure] at h
+    simp [unitLikeLoopPure, unitLikeLoop, pure, Except.pure] at h
   | f + 1, d, T, h => by
     obtain ⟨w, hwh, hpi | hs⟩ := unitLikeLoop_succ_inv h
     · obtain ⟨dom, body, rfl, h'⟩ := hpi
@@ -206,7 +206,7 @@ theorem unitLikeLoop_bridge (hw : WhnfBridge μ eager env fuel)
 theorem structUnitCert_bridge (hw : WhnfBridge μ eager env fuel)
     (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
     {d : Nat} {a b : Expr}
-    (h : structUnitCertFueled μ eager env fuel d a b = .ok true) :
+    (h : structUnitCertPure μ eager env fuel d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨ta, wta, tb, wtb, hta, hwta, hnA, hul, htb, hwtb, hnB, hde⟩ :=
     structUnitCert_inv h
@@ -219,7 +219,7 @@ theorem etaCert_bridge (hw : WhnfBridge .verified eager env fuel)
     (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel) (hio : InferIOBridge .verified
         eager env fuel)
     {d : Nat} {ty body b : Expr}
-    (h : etaCertFueled .verified eager env fuel d ty body b = .ok true) :
+    (h : etaCertPure .verified eager env fuel d ty body b = .ok true) :
     DefEq env d (.lam ty body) b := by
   obtain ⟨hneu, tb, ty₂, fb, htb, hwtb, hdty, hdbody, hT2⟩ := etaCert_inv h
   obtain ⟨t₁, ht₁, hdt⟩ := hT2 rfl
@@ -233,12 +233,12 @@ today; it is four `exceptBind_ok`s. -/
 theorem stuckIrrel_bridge (hw : WhnfBridge μ eager env fuel)
     (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
     {d : Nat} {a b : Expr}
-    (h : stuckIrrelFueled μ eager env fuel d a b = .ok true) :
+    (h : stuckIrrelPure μ eager env fuel d a b = .ok true) :
     DefEq env d a b := by
-  dsimp only [stuckIrrelFueled] at h
+  dsimp only [stuckIrrelPure] at h
   simp only [stuckIrrel, Bind.bind, Except.bind, structEtaCert_fold,
     structUnitCert_fold, proofIrrel_fold] at h
-  cases h3 : structEtaCertFueled μ eager env fuel d a b with
+  cases h3 : structEtaCertPure μ eager env fuel d a b with
   | error err => rw [h3] at h; exact nomatch h
   | ok r3 =>
   rw [h3] at h
@@ -246,7 +246,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge μ eager env fuel)
   cases r3 with
   | true => exact structEtaCert_bridge hw hd hio h3
   | false =>
-  cases h4 : structEtaCertFueled μ eager env fuel d b a with
+  cases h4 : structEtaCertPure μ eager env fuel d b a with
   | error err => rw [h4] at h; exact nomatch h
   | ok r4 =>
   rw [h4] at h
@@ -254,7 +254,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge μ eager env fuel)
   cases r4 with
   | true => exact .structEtaR (structEtaCert_bridge hw hd hio h4)
   | false =>
-  cases h5 : structUnitCertFueled μ eager env fuel d a b with
+  cases h5 : structUnitCertPure μ eager env fuel d a b with
   | error err => rw [h5] at h; exact nomatch h
   | ok r5 =>
   rw [h5] at h
@@ -266,7 +266,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge μ eager env fuel)
 /-- `defeqSpine` ⇒ `DefEq.constSpine` (`defeqSpine_inv`). -/
 theorem defeqSpine_bridge (hd : DefEqBridge μ eager env fuel)
     {d : Nat} {a b : Expr}
-    (h : defeqSpineFueled μ eager env fuel d a b = .ok true) :
+    (h : defeqSpinePure μ eager env fuel d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨n, us, us', ha, hb, -, hus, hl⟩ := defeqSpine_inv h
   have hr := (defEqList_bridge hd hl).reverse

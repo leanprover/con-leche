@@ -328,10 +328,10 @@ theorem natOpResult_const {c : Name} {a b : Nat} {bn : Name}
 /-- Literal acceleration's reducts, precisely: a literal, or a `Bool`
 constructor. -/
 theorem reduceNat_inv_bool {env : Env} {fuel d : Nat} {e e₂ : Expr}
-    (h : reduceNatFueled mode false env fuel d e = .ok (some e₂)) :
+    (h : reduceNatPure mode false env fuel d e = .ok (some e₂)) :
     (∃ n, e₂ = .lit (.natVal n)) ∨
     (∃ bn, e₂ = .const bn [] ∧ (bn = boolTrueName ∨ bn = boolFalseName)) := by
-  dsimp only [reduceNatFueled] at h
+  dsimp only [reduceNatPure] at h
   revert h
   match e with
   | .app (.const c []) a => ?_
@@ -479,7 +479,7 @@ theorem majorToCtor_occDeep {env : Env} {names : List Name}
     {recName : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (_hrec : env.find? recName = some (.recInfo cv mI rP isK rules)) (_hrn : recName ∉ names)
     {major major' : Expr}
-    (h : majorToCtorFueled mode false env fuel d recName isK rules major = .ok major')
+    (h : majorToCtorPure mode false env fuel d recName isK rules major = .ok major')
     (hm : major.occDeep names = false) : major'.occDeep names = false := by
   rcases majorToCtor_inv h with rfl | ⟨-, -, -, rl, cvj, cnP, cnF, tmaj₀, tmaj, T, ust,
       cvT, caps, hrules, hfc, hfT, hinf, hwt, -, hcase⟩

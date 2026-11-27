@@ -1885,43 +1885,6 @@ def defeqBody (eager : Bool) (r : CoreFns m) (env : Env) : Nat → Expr → Expr
 
 end Bodies
 
-/-- Tie the bodies together at a monad: the record whose entry points
-are the bodies applied to the record one fuel level down.  Fuel is
-*only* here — exhaustion is an internal error, never a verdict.  The
-next level is constructed lazily, inside each entry point's closure
-(constant work per call; an eager tower would cost `fuel` allocations
-per instantiation). -/
-def coreKnot {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (mode : CheckMode) (eager : Bool) (env : Env)
-    (wrap : CoreFns m → CoreFns m) : Nat → CoreFns m
-  | 0 =>
-    { whnfCore := fun _ _ _ => throw (.internal "fuel exhausted: whnfCore")
-      whnf := fun _ _ => throw (.internal "fuel exhausted: whnf")
-      infer := fun _ _ => throw (.internal "fuel exhausted: infer")
-      defeq := fun _ _ _ => throw (.internal "fuel exhausted: defeq")
-      defeqE := fun _ _ _ => throw (.internal "fuel exhausted: defeq")
-      inferIO := fun _ _ => throw (.internal "fuel exhausted: infer") }
-  | fuel + 1 =>
-    wrap
-      { whnfCore := fun c d e =>
-          whnfCoreBody mode (coreKnot mode eager env wrap fuel) env c d e
-        whnf := fun d e => whnfBody (coreKnot mode eager env wrap fuel) env d e
-        infer := fun d e =>
-          inferBody (coreKnot mode eager env wrap fuel) env d e
-        defeq := fun d a b =>
-          defeqBody mode eager (coreKnot mode eager env wrap fuel) env d a b
-        -- **The eager slot** (task #353): the eager tower, the knot at
-        -- `eager := true` one level down (the flag propagates to
-        -- everything the comparison calls, as official's does)
-        defeqE := fun d a b =>
-          defeqBody mode true (coreKnot mode true env wrap fuel) env d a b
-        -- **The io slot** (task #170 / #172 B4, task #346): official's
-        -- `infer_only`, tied to the io-grade view of the knot one level
-        -- down (the grade propagates, as official's does)
-        inferIO := fun d e =>
-          inferBodyIO
-            (CoreFns.ioView (coreKnot mode eager env wrap fuel)) env d e }
-
 /-- The shared fuel for the checker core: bounds the recursion depth of
 reduction, inference and definitional equality.  Exhaustion is an
 internal error, never a verdict.

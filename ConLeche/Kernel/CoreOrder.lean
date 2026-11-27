@@ -7,11 +7,14 @@ import all Init.Internal.Order.Basic
 meta import ConLeche.Kernel.RecordMono
 
 /-!
-# Spike: the fuel-free pure knot
+# The order the pure knot is tied in
 
-A flat order on `CheckM` (bottom: an internal "nontermination" error), the
-pointwise order on `CoreFns CheckM`, and the monotonicity lemmas that let
-`partial_fixpoint` tie the core bodies without fuel.
+A flat order on `CheckM` (bottom: an internal "nontermination" error, never
+produced by a body), the pointwise order on `CoreFns CheckM`, and one derived
+monotonicity lemma per core body (`@[record_monotone]`), so that
+`partial_fixpoint` ties the knot (`ConLeche/Kernel/TypeChecker.lean`) without
+fuel, and its `fixpoint_induct` premises are discharged by
+`CheckM.admissible_runs*`.
 -/
 
 @[expose] public section
@@ -149,58 +152,4 @@ attribute [record_monotone]
   defeqBinders quickDefEq defeqOffset tryUnfoldProjApp deltaQuick lazyDeltaStep
   lazyDeltaReduction lazyDeltaProjReduction defeqProjPair defeqStuck defeqLazy defeqBody
 
-end ConLeche
-
-/-! ## The knot, without fuel -/
-
-namespace ConLeche
-namespace Fix
-
-mutual
-def whnfCore (mode : CheckMode) (env : Env) (eager : Bool) (c : Bool) (d : Nat) (e : Expr) :
-    CheckM Expr :=
-  whnfCoreBody mode
-    { whnfCore := whnfCore mode env eager, whnf := whnf mode env eager,
-      infer := infer mode env eager, defeq := defeq mode env eager,
-      defeqE := defeq mode env true, inferIO := inferIO mode env eager } env c d e
-partial_fixpoint
-
-def whnf (mode : CheckMode) (env : Env) (eager : Bool) (d : Nat) (e : Expr) : CheckM Expr :=
-  whnfBody
-    { whnfCore := whnfCore mode env eager, whnf := whnf mode env eager,
-      infer := infer mode env eager, defeq := defeq mode env eager,
-      defeqE := defeq mode env true, inferIO := inferIO mode env eager } env d e
-partial_fixpoint
-
-def infer (mode : CheckMode) (env : Env) (eager : Bool) (d : Nat) (e : Expr) : CheckM Expr :=
-  inferBody
-    { whnfCore := whnfCore mode env eager, whnf := whnf mode env eager,
-      infer := infer mode env eager, defeq := defeq mode env eager,
-      defeqE := defeq mode env true, inferIO := inferIO mode env eager } env d e
-partial_fixpoint
-
-def defeq (mode : CheckMode) (env : Env) (eager : Bool) (d : Nat) (a b : Expr) :
-    CheckM Bool :=
-  defeqBody mode eager
-    { whnfCore := whnfCore mode env eager, whnf := whnf mode env eager,
-      infer := infer mode env eager, defeq := defeq mode env eager,
-      defeqE := defeq mode env true, inferIO := inferIO mode env eager } env d a b
-partial_fixpoint
-
-def inferIO (mode : CheckMode) (env : Env) (eager : Bool) (d : Nat) (e : Expr) : CheckM Expr :=
-  inferBodyIO
-    (CoreFns.ioView
-      { whnfCore := whnfCore mode env eager, whnf := whnf mode env eager,
-        infer := infer mode env eager, defeq := defeq mode env eager,
-        defeqE := defeq mode env true, inferIO := inferIO mode env eager }) env d e
-partial_fixpoint
-end
-
-/-- The fuel-free knot as a record. -/
-def fns (mode : CheckMode) (env : Env) (eager : Bool) : CoreFns CheckM :=
-  { whnfCore := whnfCore mode env eager, whnf := whnf mode env eager,
-    infer := infer mode env eager, defeq := defeq mode env eager,
-    defeqE := defeq mode env true, inferIO := inferIO mode env eager }
-
-end Fix
 end ConLeche

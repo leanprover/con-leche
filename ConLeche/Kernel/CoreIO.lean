@@ -38,42 +38,21 @@ an io conclusion except through the knot's `inferIO` slot.
 
 namespace ConLeche
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 variable (mode : CheckMode)
 
-/-- **The io knot** (the leaf lane).  `whnfCore`/`whnf`/`defeq`/`defeqE`
-are the *full* knot's at the same fuel — the io lane consumes reduction
-and definitional equality and never supplies them — and `infer` is
-`inferBodyIO` tied to the io knot one level down.  This leaf lane is
-the *statement subject* the io claims are phrased at, and the knot
-equations (`Verify/Knot.lean`) identify the executable slot with it.
-Its own `inferIO` slot is the io body again — the io grade is
-idempotent (there is nothing below io to select). -/
-def coreKnotIO (eager : Bool) (env : Env) : Nat → CoreFns m
-  | 0 =>
-    { whnfCore := fun _ _ _ => throw (.internal "fuel exhausted: whnfCore")
-      whnf := fun _ _ => throw (.internal "fuel exhausted: whnf")
-      infer := fun _ _ => throw (.internal "fuel exhausted: infer")
-      defeq := fun _ _ _ => throw (.internal "fuel exhausted: defeq")
-      defeqE := fun _ _ _ => throw (.internal "fuel exhausted: defeq")
-      inferIO := fun _ _ => throw (.internal "fuel exhausted: infer") }
-  | fuel + 1 =>
-    { whnfCore := (coreKnot mode eager env id (fuel + 1)).whnfCore
-      whnf := (coreKnot mode eager env id (fuel + 1)).whnf
-      defeq := (coreKnot mode eager env id (fuel + 1)).defeq
-      defeqE := (coreKnot mode eager env id (fuel + 1)).defeqE
-      infer := fun d e => inferBodyIO (coreKnotIO eager env fuel) env d e
-      inferIO := fun d e => inferBodyIO (coreKnotIO eager env fuel) env d e }
+/-- **The io knot** (the leaf lane): the io-grade view of the pure knot.
+`whnfCore`/`whnf`/`defeq`/`defeqE` are the *full* knot's — the io lane
+consumes reduction and definitional equality and never supplies them — and
+`infer` is the knot's io slot.  This leaf lane is the *statement subject*
+the io claims are phrased at.  (Without fuel the leaf lane and the
+executable slot are the same function: both are the least fixed point of
+the io body over the same record.) -/
+def pureFnsIO (eager : Bool) (env : Env) : CoreFns CheckM :=
+  (pureFns mode eager env).ioView
 
-/-- The io core, tied at `CheckM`: the specification the
-`InferClaimIO` family is stated at. -/
-def pureFnsIO (eager : Bool) (env : Env) : Nat → CoreFns CheckM :=
-  coreKnotIO mode eager env
-
-/-- Infer-only (io-grade) type inference, fueled — the io lane's single
-entry point. -/
-def inferTypeCoreIO (eager : Bool) (env : Env) (fuel depth : Nat) (e : Expr) :
-    CheckM Expr :=
-  (pureFnsIO mode eager env fuel).infer depth e
+/-- Infer-only (io-grade) type inference — the io lane's single entry
+point, the knot's io slot. -/
+def inferTypeCoreIO (eager : Bool) (env : Env) (depth : Nat) (e : Expr) : CheckM Expr :=
+  (pureFnsIO mode eager env).infer depth e
 
 end ConLeche

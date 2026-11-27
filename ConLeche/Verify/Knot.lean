@@ -8,12 +8,14 @@ public section
 /-!
 # Knot equations
 
-The definitional bridges between the fueled entry-point spellings
-(`whnfCore mode eager env fuel d e`, …) and the core bodies applied to the knot
-one level down.  Inversion and claims lemmas are stated against the
+The unfolding equations of the pure knot's entry points
+(`whnfCore mode eager env d e`, …) into the core bodies applied to the knot
+record `pureFns mode eager env` (`*_unfold`, from the `partial_fixpoint`
+equations), and the record's slots read back as the named entry points
+(`*_def`, `rfl`).  Inversion and claims lemmas are stated against the
 bodies with an abstract record; instantiating the record with
-`pureFns mode eager env fuel` and rewriting with these equations recovers the
-fueled statements the higher layers consume.
+`pureFns mode eager env` and rewriting with these equations recovers the
+statements the higher layers consume.
 -/
 
 namespace ConLeche
@@ -23,9 +25,9 @@ variable {mode : CheckMode} {eager : Bool}
 /-! ## Loop step budgets
 
 The reduction and lazy-delta loops (task #106) run on their own step
-budgets, kept `irreducible` so that the `rfl` knot equations above do
-not try to evaluate them.  Proofs that need to peel one iteration use
-these positivity witnesses instead. -/
+budgets, kept `irreducible` so that unfolding does not try to evaluate
+them.  Proofs that need to peel one iteration use these positivity
+witnesses instead. -/
 
 theorem whnfLoopFuel_succ : ∃ n, whnfLoopFuel = n + 1 :=
   ⟨4611686018427387903, by unfold whnfLoopFuel; rfl⟩
@@ -44,117 +46,82 @@ theorem Expr.binderPair?_some {lam : Bool} {B₁ B₂ t₁ b₁ t₂ b₂ : Expr
     simp only [Expr.binderPair?, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at h <;>
     (obtain ⟨rfl, rfl, rfl, rfl⟩ := h; exact ⟨rfl, rfl⟩)
 
-theorem whnfCore_succ (env : Env) (f d : Nat) (e : Expr) {c : Bool} :
-    whnfCore mode eager env (f + 1) d e c = whnfCoreBody mode (pureFns mode eager env f) env c d e
-        := rfl
+/-! ## Unfolding -/
 
-theorem whnf_succ (env : Env) (f d : Nat) (e : Expr) :
-    whnf mode eager env (f + 1) d e = whnfBody (pureFns mode eager env f) env d e := rfl
+theorem whnfCore_unfold (env : Env) (d : Nat) (e : Expr) {c : Bool} :
+    whnfCore mode eager env d e c = whnfCoreBody mode (pureFns mode eager env) env c d e := by
+  rw [whnfCore.eq_1]; rfl
 
-theorem inferTypeCore_succ (env : Env) (f d : Nat) (e : Expr) :
-    inferTypeCore mode eager env (f + 1) d e = inferBody (pureFns mode eager env f) env d e := rfl
+theorem whnf_unfold (env : Env) (d : Nat) (e : Expr) :
+    whnf mode eager env d e = whnfBody (pureFns mode eager env) env d e := by
+  rw [whnf.eq_1]; rfl
 
-theorem isDefEqCore_succ (env : Env) (f d : Nat) (a b : Expr) :
-    isDefEqCore mode eager env (f + 1) d a b = defeqBody mode eager (pureFns mode eager env f) env
-        d a b := rfl
+theorem inferTypeCore_unfold (env : Env) (d : Nat) (e : Expr) :
+    inferTypeCore mode eager env d e = inferBody (pureFns mode eager env) env d e := by
+  rw [inferTypeCore.eq_1]; rfl
+
+theorem isDefEqCore_unfold (env : Env) (d : Nat) (a b : Expr) :
+    isDefEqCore mode eager env d a b = defeqBody mode eager (pureFns mode eager env) env d a b := by
+  rw [isDefEqCore.eq_1]; rfl
 
 /-! ## The io lane (task #161 stage 2)
 
 The io knot is a *leaf* lane: its reduction and definitional-equality
-fields are the full knot's at the same fuel, so the equations below
-fold them straight back to the full spellings and the io claims family
-consumes the sealed four unchanged. -/
+fields are the full knot's, so the equations below fold them straight back
+to the full spellings and the io claims family consumes the sealed four
+unchanged. -/
 
-@[simp] theorem pureFnsIO_whnf (env : Env) (f d : Nat) (e : Expr) :
-    (pureFnsIO mode eager env f).whnf d e = whnf mode eager env f d e := by
-  cases f <;> rfl
+@[simp] theorem pureFnsIO_whnf (env : Env) (d : Nat) (e : Expr) :
+    (pureFnsIO mode eager env).whnf d e = whnf mode eager env d e := rfl
 
-@[simp] theorem pureFnsIO_defeq (env : Env) (f d : Nat) (a b : Expr) :
-    (pureFnsIO mode eager env f).defeq d a b = isDefEqCore mode eager env f d a b := by
-  cases f <;> rfl
+@[simp] theorem pureFnsIO_defeq (env : Env) (d : Nat) (a b : Expr) :
+    (pureFnsIO mode eager env).defeq d a b = isDefEqCore mode eager env d a b := rfl
 
-theorem ensureSortIO_def (env : Env) (f d : Nat) (e : Expr) :
-    ensureSort (pureFnsIO mode eager env f) env d e = ensureSortCore mode eager env f d e := by
-  cases f <;> rfl
+theorem ensureSortIO_def (env : Env) (d : Nat) (e : Expr) :
+    ensureSort (pureFnsIO mode eager env) env d e = ensureSortCore mode eager env d e := rfl
 
-theorem inferTypeCoreIO_succ (env : Env) (f d : Nat) (e : Expr) :
-    inferTypeCoreIO mode eager env (f + 1) d e =
-      inferBodyIO (pureFnsIO mode eager env f) env d e := rfl
+theorem inferTypeCoreIO_unfold (env : Env) (d : Nat) (e : Expr) :
+    inferTypeCoreIO mode eager env d e = inferBodyIO (pureFnsIO mode eager env) env d e := by
+  show inferTypeIO mode eager env d e = _
+  rw [inferTypeIO.eq_1]; rfl
 
-theorem inferIO_def (env : Env) (f d : Nat) (e : Expr) :
-    (pureFnsIO mode eager env f).infer d e = inferTypeCoreIO mode eager env f d e := rfl
-
-theorem inferTypeCoreIO_zero (env : Env) (d : Nat) (e : Expr) :
-    inferTypeCoreIO mode eager env 0 d e =
-      throw (.internal "fuel exhausted: infer") := rfl
+theorem inferIO_def (env : Env) (d : Nat) (e : Expr) :
+    (pureFnsIO mode eager env).infer d e = inferTypeCoreIO mode eager env d e := rfl
 
 /-! ## The io slot (task #172 B4)
 
 The executable knot's `inferIO` slot **is** the leaf-lane
 `inferTypeCoreIO` the io claims are stated at (`inferTypeIO_on`), at
-every mode (task #346). -/
+every mode (task #346): without fuel, by definition. -/
 
-theorem inferTypeIO_succ (env : Env) (f d : Nat) (e : Expr) :
-    inferTypeIO mode eager env (f + 1) d e =
-      inferBodyIO (CoreFns.ioView (pureFns mode eager env f)) env d e := rfl
+theorem inferTypeIO_unfold (env : Env) (d : Nat) (e : Expr) :
+    inferTypeIO mode eager env d e =
+      inferBodyIO (CoreFns.ioView (pureFns mode eager env)) env d e := by
+  rw [inferTypeIO.eq_1]; rfl
 
-theorem inferTypeIO_def (env : Env) (f d : Nat) (e : Expr) :
-    (pureFns mode eager env f).inferIO d e = inferTypeIO mode eager env f d e := rfl
+theorem inferTypeIO_def (env : Env) (d : Nat) (e : Expr) :
+    (pureFns mode eager env).inferIO d e = inferTypeIO mode eager env d e := rfl
 
-theorem inferTypeIO_zero (env : Env) (d : Nat) (e : Expr) :
-    inferTypeIO mode eager env 0 d e =
-      throw (.internal "fuel exhausted: infer") := rfl
+/-- **The io identification**: the executable io slot runs the leaf-lane
+`inferTypeCoreIO` — the io claims' stated subject. -/
+theorem inferTypeIO_on (env : Env) (d : Nat) (e : Expr) :
+    inferTypeIO mode eager env d e = inferTypeCoreIO mode eager env d e := rfl
 
-/-- `inferBodyIO` reads exactly three fields of its record (`whnf`,
-`infer`, `defeq`); two records agreeing there run it identically. -/
-theorem inferBodyIO_congr {r₁ r₂ : CoreFns CheckM} {env : Env}
-    (hw : r₁.whnf = r₂.whnf) (hi : r₁.infer = r₂.infer)
-    (hd : r₁.defeq = r₂.defeq) (d : Nat) (e : Expr) :
-    inferBodyIO r₁ env d e = inferBodyIO r₂ env d e := by
-  cases r₁; cases r₂
-  dsimp only at hw hi hd
-  subst hw; subst hi; subst hd
-  rfl
+theorem whnfCore_def (env : Env) (d : Nat) (e : Expr) {c : Bool} :
+    (pureFns mode eager env).whnfCore c d e = whnfCore mode eager env d e c := rfl
 
-/-- **The io identification**: the executable
-io slot runs the leaf-lane `inferTypeCoreIO` — the io claims' stated
-subject — level for level.  (The two ties differ only in which record
-carries the io recursion: `CoreFns.ioView` of the knot versus the leaf
-knot; `inferBodyIO_congr` plus this induction identifies them.) -/
-theorem inferTypeIO_on (env : Env) :
-    ∀ (f d : Nat) (e : Expr),
-      inferTypeIO mode eager env f d e = inferTypeCoreIO mode eager env f d e
-  | 0, _, _ => rfl
-  | f + 1, d, e => by
-    rw [inferTypeIO_succ, inferTypeCoreIO_succ]
-    exact inferBodyIO_congr
-      (r₁ := (pureFns mode eager env f).ioView) (r₂ := pureFnsIO mode eager env f)
-      (funext fun d' => funext fun e' => (pureFnsIO_whnf env f d' e').symm)
-      (funext fun d' => funext fun e' => by
-        show inferTypeIO mode eager env f d' e' = (pureFnsIO mode eager env f).infer d' e'
-        rw [inferTypeIO_on env f d' e']
-        exact (inferIO_def (mode := mode) (eager := eager) env f d' e').symm)
-      (funext fun d' => funext fun a => funext fun b =>
-        (pureFnsIO_defeq env f d' a b).symm) d e
+theorem whnf_def (env : Env) (d : Nat) (e : Expr) :
+    (pureFns mode eager env).whnf d e = whnf mode eager env d e := rfl
 
-theorem whnfCore_def (env : Env) (f d : Nat) (e : Expr) {c : Bool} :
-    (pureFns mode eager env f).whnfCore c d e = whnfCore mode eager env f d e c := rfl
+theorem infer_def (env : Env) (d : Nat) (e : Expr) :
+    (pureFns mode eager env).infer d e = inferTypeCore mode eager env d e := rfl
 
-theorem whnf_def (env : Env) (f d : Nat) (e : Expr) :
-    (pureFns mode eager env f).whnf d e = whnf mode eager env f d e := rfl
+theorem defeq_def (env : Env) (d : Nat) (a b : Expr) :
+    (pureFns mode eager env).defeq d a b = isDefEqCore mode eager env d a b := rfl
 
-theorem infer_def (env : Env) (f d : Nat) (e : Expr) :
-    (pureFns mode eager env f).infer d e = inferTypeCore mode eager env f d e := rfl
-
-theorem defeq_def (env : Env) (f d : Nat) (a b : Expr) :
-    (pureFns mode eager env f).defeq d a b = isDefEqCore mode eager env f d a b := rfl
-
-/-- **The eager slot is the eager tower's `defeq`** (task #353): the
-knot ties `defeqE` to the bodies at `eager := true`, which is what the
-knot at `eager := true` ties its `defeq` to. -/
-theorem defeqE_def (env : Env) (f d : Nat) (a b : Expr) :
-    (pureFns mode eager env f).defeqE d a b = isDefEqCore mode true env f d a b := by
-  cases f <;> rfl
+/-- **The eager slot is the eager tower's `defeq`** (task #353). -/
+theorem defeqE_def (env : Env) (d : Nat) (a b : Expr) :
+    (pureFns mode eager env).defeqE d a b = isDefEqCore mode true env d a b := rfl
 
 /-- The eager flag an application argument's type is compared at (task
 #353): the eager tower for an `eagerReduce _ _` argument (`defeqArg`). -/
@@ -163,239 +130,225 @@ theorem defeqE_def (env : Env) (f d : Nat) (a b : Expr) :
 
 /-- The full-grade argument check, read as one comparison at the
 argument's flag. -/
-theorem defeqArg_def (env : Env) (f d : Nat) (a ta ty : Expr) :
-    defeqArg (pureFns mode eager env f) d a ta ty =
-      isDefEqCore mode (argEager eager a) env f d ta ty := by
+theorem defeqArg_def (env : Env) (d : Nat) (a ta ty : Expr) :
+    defeqArg (pureFns mode eager env) d a ta ty =
+      isDefEqCore mode (argEager eager a) env d ta ty := by
   unfold defeqArg argEager
   split
-  · exact defeqE_def env f d ta ty
+  · exact defeqE_def env d ta ty
   · rfl
 
-/-- Fuel-zero spellings throw. -/
-theorem whnfCore_zero (env : Env) (d : Nat) (e : Expr) {c : Bool} :
-    whnfCore mode eager env 0 d e c = throw (.internal "fuel exhausted: whnfCore") := rfl
+theorem ensureSort_def (env : Env) (d : Nat) (e : Expr) :
+    ensureSort (pureFns mode eager env) env d e = ensureSortCore mode eager env d e := rfl
 
-theorem whnf_zero (env : Env) (d : Nat) (e : Expr) :
-    whnf mode eager env 0 d e = throw (.internal "fuel exhausted: whnf") := rfl
+/-! Named spellings for the record-parameterized helpers over the pure knot:
+an unfolded body calls them with `pureFns mode eager env`, and their facts
+are stated at these names. -/
 
-theorem inferTypeCore_zero (env : Env) (d : Nat) (e : Expr) :
-    inferTypeCore mode eager env 0 d e = throw (.internal "fuel exhausted: infer") := rfl
+abbrev iotaRecPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
+    CheckM (Option Expr) := iotaRec mode (pureFns mode eager env) env
 
-theorem isDefEqCore_zero (env : Env) (d : Nat) (a b : Expr) :
-    isDefEqCore mode eager env 0 d a b = throw (.internal "fuel exhausted: defeq") := rfl
+abbrev iotaCertsFullPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
+    List Expr → CheckM Bool := iotaCertsFull (pureFns mode eager env) env
 
-theorem ensureSort_def (env : Env) (f d : Nat) (e : Expr) :
-    ensureSort (pureFns mode eager env f) env d e = ensureSortCore mode eager env f d e := rfl
-
-/-! Fueled spellings for the record-parameterized helpers: the body one
-level up calls them with `pureFns mode eager env fuel`, so their facts appear in
-inversions at the same fuel as the entry-point facts. -/
-
-abbrev iotaRecFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
-    CheckM (Option Expr) := iotaRec mode (pureFns mode eager env fuel) env
-
-abbrev iotaCertsFullFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
-    List Expr → CheckM Bool := iotaCertsFull (pureFns mode eager env fuel) env
-
-abbrev iotaIndexOkFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Nat →
+abbrev iotaIndexOkPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Nat →
     Nat → Nat →
-    Expr → List Expr → List Expr → CheckM Bool := iotaIndexOk (pureFns mode eager env fuel) env
+    Expr → List Expr → List Expr → CheckM Bool := iotaIndexOk (pureFns mode eager env) env
 
-abbrev defEqListFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → List Expr
+abbrev defEqListPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → List Expr
     →
-    List Expr → CheckM Bool := defEqList (pureFns mode eager env fuel) env
+    List Expr → CheckM Bool := defEqList (pureFns mode eager env) env
 
-abbrev proofIrrelFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
+abbrev proofIrrelPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
     Expr →
-    CheckM Bool := proofIrrel (pureFns mode eager env fuel)
+    CheckM Bool := proofIrrel (pureFns mode eager env)
 
-abbrev propIrrelFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
+abbrev propIrrelPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
     Expr →
-    CheckM Bool := propIrrel (pureFns mode eager env fuel) env
+    CheckM Bool := propIrrel (pureFns mode eager env) env
 
-abbrev stuckIrrelFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
+abbrev stuckIrrelPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
     Expr →
-    CheckM Bool := stuckIrrel (pureFns mode eager env fuel) env
+    CheckM Bool := stuckIrrel (pureFns mode eager env) env
 
-abbrev structEtaCertFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr
+abbrev structEtaCertPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr
     → Expr →
-    CheckM Bool := structEtaCert (pureFns mode eager env fuel) env
+    CheckM Bool := structEtaCert (pureFns mode eager env) env
 
-abbrev structEtaCertWithFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat →
+abbrev structEtaCertWithPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat →
     Expr → Expr →
-    Expr → CheckM Bool := structEtaCertWith (pureFns mode eager env fuel) env
+    Expr → CheckM Bool := structEtaCertWith (pureFns mode eager env) env
 
-abbrev structUnitCertFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr
+abbrev structUnitCertPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr
     → Expr →
-    CheckM Bool := structUnitCert (pureFns mode eager env fuel) env
+    CheckM Bool := structUnitCert (pureFns mode eager env) env
 
-abbrev structEtaFullFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr
-    → Expr → CheckM Bool := structEtaFull (pureFns mode eager env fuel) env
+abbrev structEtaFullPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr
+    → Expr → CheckM Bool := structEtaFull (pureFns mode eager env) env
 
-abbrev structEtaExpandFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat →
-    Nat → Expr → Expr → Expr → CheckM Bool := structEtaExpand (pureFns mode eager env fuel) env
+abbrev structEtaExpandPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat →
+    Nat → Expr → Expr → Expr → CheckM Bool := structEtaExpand (pureFns mode eager env) env
 
-abbrev isPropTypeFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
-    CheckM Bool := isPropType (pureFns mode eager env fuel)
+abbrev isPropTypePure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
+    CheckM Bool := isPropType (pureFns mode eager env)
 
-abbrev unitLikeLoopFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Nat →
-    Expr → CheckM Bool := unitLikeLoop (pureFns mode eager env fuel) env
+abbrev unitLikeLoopPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Nat →
+    Expr → CheckM Bool := unitLikeLoop (pureFns mode eager env) env
 
-abbrev etaCertFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) (d : Nat)
+abbrev etaCertPure (mode : CheckMode) (eager : Bool) (env : Env) (d : Nat)
     (ty body : Expr) (b : Expr) : CheckM Bool :=
-  etaCert mode (pureFns mode eager env fuel) env d ty body b
+  etaCert mode (pureFns mode eager env) env d ty body b
 
-abbrev majorToCtorFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Name →
-    Bool → List RecRule → Expr → CheckM Expr := majorToCtor mode (pureFns mode eager env fuel) env
+abbrev majorToCtorPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Name →
+    Bool → List RecRule → Expr → CheckM Expr := majorToCtor mode (pureFns mode eager env) env
 
-abbrev litMajorToCtorFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr
+abbrev litMajorToCtorPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr
     →
-    CheckM Expr := litMajorToCtor (pureFns mode eager env fuel) env
+    CheckM Expr := litMajorToCtor (pureFns mode eager env) env
 
-abbrev prepareMajorFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Name →
-    Bool → List RecRule → Expr → CheckM Expr := prepareMajor mode (pureFns mode eager env fuel) env
+abbrev prepareMajorPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Name →
+    Bool → List RecRule → Expr → CheckM Expr := prepareMajor mode (pureFns mode eager env) env
 
-abbrev projLitToCtorFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
-    CheckM Expr := projLitToCtor (pureFns mode eager env fuel) env
+abbrev projLitToCtorPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
+    CheckM Expr := projLitToCtor (pureFns mode eager env) env
 
-abbrev reduceNatFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
-    CheckM (Option Expr) := reduceNat (pureFns mode eager env fuel) env
+abbrev reduceNatPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
+    CheckM (Option Expr) := reduceNat (pureFns mode eager env) env
 
 
-abbrev defeqSpineFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
+abbrev defeqSpinePure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
     Expr →
-    CheckM Bool := defeqSpine (pureFns mode eager env fuel) env
+    CheckM Bool := defeqSpine (pureFns mode eager env) env
 
-abbrev reduceProjCoreFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Name
+abbrev reduceProjCorePure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Name
     →
-    Nat → Expr → CheckM (Option Expr) := reduceProjCore mode (pureFns mode eager env fuel) env
+    Nat → Expr → CheckM (Option Expr) := reduceProjCore mode (pureFns mode eager env) env
 
-abbrev quickDefEqFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
+abbrev quickDefEqPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
     Expr →
-    CheckM (Option Bool) := quickDefEq mode (pureFns mode eager env fuel)
+    CheckM (Option Bool) := quickDefEq mode (pureFns mode eager env)
 
-abbrev defeqBindersFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Bool →
+abbrev defeqBindersPure (mode : CheckMode) (eager : Bool) (env : Env) : Bool →
     Nat → Nat → List Expr → Expr → Expr → Expr → Expr → CheckM Bool :=
-  defeqBinders mode (pureFns mode eager env fuel)
+  defeqBinders mode (pureFns mode eager env)
 
-abbrev defeqBindersInnerFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Bool →
-    Nat → Expr → Expr → CheckM Bool := defeqBindersInner mode (pureFns mode eager env fuel)
+abbrev defeqBindersInnerPure (mode : CheckMode) (eager : Bool) (env : Env) : Bool →
+    Nat → Expr → Expr → CheckM Bool := defeqBindersInner mode (pureFns mode eager env)
 
-abbrev defeqOffsetFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
+abbrev defeqOffsetPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
     Expr →
-    CheckM (Option Bool) := defeqOffset (pureFns mode eager env fuel)
+    CheckM (Option Bool) := defeqOffset (pureFns mode eager env)
 
-abbrev tryUnfoldProjAppFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat →
+abbrev tryUnfoldProjAppPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat →
     Expr →
-    CheckM (Option Expr) := tryUnfoldProjApp (pureFns mode eager env fuel)
+    CheckM (Option Expr) := tryUnfoldProjApp (pureFns mode eager env)
 
-abbrev deltaQuickFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
+abbrev deltaQuickPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
     Expr →
-    CheckM DeltaStep := deltaQuick mode (pureFns mode eager env fuel)
+    CheckM DeltaStep := deltaQuick mode (pureFns mode eager env)
 
-abbrev lazyDeltaStepFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr
+abbrev lazyDeltaStepPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr
     → Expr →
-    CheckM DeltaStep := lazyDeltaStep mode (pureFns mode eager env fuel) env
+    CheckM DeltaStep := lazyDeltaStep mode (pureFns mode eager env) env
 
-abbrev lazyDeltaReductionFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat →
+abbrev lazyDeltaReductionPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat →
     Nat →
-    Expr → Expr → CheckM LazyRes := lazyDeltaReduction mode eager (pureFns mode eager env fuel) env
+    Expr → Expr → CheckM LazyRes := lazyDeltaReduction mode eager (pureFns mode eager env) env
 
-abbrev lazyDeltaProjReductionFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) :
+abbrev lazyDeltaProjReductionPure (mode : CheckMode) (eager : Bool) (env : Env) :
     Nat →
     Name → Nat → Nat → Expr → Expr → CheckM Bool :=
-  lazyDeltaProjReduction mode (pureFns mode eager env fuel) env
+  lazyDeltaProjReduction mode (pureFns mode eager env) env
 
-abbrev defeqProjPairFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr
+abbrev defeqProjPairPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr
     → Expr →
-    CheckM Bool := defeqProjPair mode (pureFns mode eager env fuel) env
+    CheckM Bool := defeqProjPair mode (pureFns mode eager env) env
 
-abbrev defeqStuckFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
+abbrev defeqStuckPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
     Expr →
-    CheckM Bool := defeqStuck mode (pureFns mode eager env fuel) env
+    CheckM Bool := defeqStuck mode (pureFns mode eager env) env
 
-abbrev defeqLazyFueled (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Nat → Expr →
-    Expr → CheckM Bool := defeqLazy mode eager (pureFns mode eager env fuel) env
+abbrev defeqLazyPure (mode : CheckMode) (eager : Bool) (env : Env) : Nat → Expr →
+    Expr → CheckM Bool := defeqLazy mode eager (pureFns mode eager env) env
 
-/-! Folding rewrites: record-applied helper spellings into their fueled
-`P` names (used right after unfolding a body in an inversion proof). -/
+/-! Folding rewrites: record-applied helper spellings into their named
+spellings (used right after unfolding a body in an inversion proof). -/
 
-theorem iotaRec_fold (env : Env) (fuel : Nat) :
-    iotaRec mode (pureFns mode eager env fuel) env = iotaRecFueled mode eager env fuel := rfl
-theorem iotaCertsFull_fold (env : Env) (fuel : Nat) :
-    iotaCertsFull (pureFns mode eager env fuel) env = iotaCertsFullFueled mode eager env fuel := rfl
-theorem iotaIndexOk_fold (env : Env) (fuel : Nat) :
-    iotaIndexOk (pureFns mode eager env fuel) env = iotaIndexOkFueled mode eager env fuel := rfl
-theorem defEqList_fold (env : Env) (fuel : Nat) :
-    defEqList (pureFns mode eager env fuel) env = defEqListFueled mode eager env fuel := rfl
-theorem proofIrrel_fold (env : Env) (fuel : Nat) :
-    proofIrrel (pureFns mode eager env fuel) = proofIrrelFueled mode eager env fuel := rfl
-theorem propIrrel_fold (env : Env) (fuel : Nat) :
-    propIrrel (pureFns mode eager env fuel) env = propIrrelFueled mode eager env fuel := rfl
-theorem stuckIrrel_fold (env : Env) (fuel : Nat) :
-    stuckIrrel (pureFns mode eager env fuel) env = stuckIrrelFueled mode eager env fuel := rfl
-theorem structEtaCert_fold (env : Env) (fuel : Nat) :
-    structEtaCert (pureFns mode eager env fuel) env = structEtaCertFueled mode eager env fuel := rfl
-theorem structEtaCertWith_fold (env : Env) (fuel : Nat) :
-    structEtaCertWith (pureFns mode eager env fuel) env =
-      structEtaCertWithFueled mode eager env fuel := rfl
-theorem structUnitCert_fold (env : Env) (fuel : Nat) :
-    structUnitCert (pureFns mode eager env fuel) env = structUnitCertFueled mode eager env fuel :=
+theorem iotaRec_fold (env : Env) :
+    iotaRec mode (pureFns mode eager env) env = iotaRecPure mode eager env := rfl
+theorem iotaCertsFull_fold (env : Env) :
+    iotaCertsFull (pureFns mode eager env) env = iotaCertsFullPure mode eager env := rfl
+theorem iotaIndexOk_fold (env : Env) :
+    iotaIndexOk (pureFns mode eager env) env = iotaIndexOkPure mode eager env := rfl
+theorem defEqList_fold (env : Env) :
+    defEqList (pureFns mode eager env) env = defEqListPure mode eager env := rfl
+theorem proofIrrel_fold (env : Env) :
+    proofIrrel (pureFns mode eager env) = proofIrrelPure mode eager env := rfl
+theorem propIrrel_fold (env : Env) :
+    propIrrel (pureFns mode eager env) env = propIrrelPure mode eager env := rfl
+theorem stuckIrrel_fold (env : Env) :
+    stuckIrrel (pureFns mode eager env) env = stuckIrrelPure mode eager env := rfl
+theorem structEtaCert_fold (env : Env) :
+    structEtaCert (pureFns mode eager env) env = structEtaCertPure mode eager env := rfl
+theorem structEtaCertWith_fold (env : Env) :
+    structEtaCertWith (pureFns mode eager env) env =
+      structEtaCertWithPure mode eager env := rfl
+theorem structUnitCert_fold (env : Env) :
+    structUnitCert (pureFns mode eager env) env = structUnitCertPure mode eager env :=
         rfl
-theorem structEtaFull_fold (env : Env) (fuel : Nat) :
-    structEtaFull (pureFns mode eager env fuel) env = structEtaFullFueled mode eager env fuel := rfl
-theorem structEtaExpand_fold (env : Env) (fuel : Nat) :
-    structEtaExpand (pureFns mode eager env fuel) env = structEtaExpandFueled mode eager env fuel :=
+theorem structEtaFull_fold (env : Env) :
+    structEtaFull (pureFns mode eager env) env = structEtaFullPure mode eager env := rfl
+theorem structEtaExpand_fold (env : Env) :
+    structEtaExpand (pureFns mode eager env) env = structEtaExpandPure mode eager env :=
         rfl
-theorem isPropType_fold (env : Env) (fuel : Nat) :
-    isPropType (pureFns mode eager env fuel) = isPropTypeFueled mode eager env fuel := rfl
-theorem unitLikeLoop_fold (env : Env) (fuel : Nat) :
-    unitLikeLoop (pureFns mode eager env fuel) env = unitLikeLoopFueled mode eager env fuel := rfl
-theorem etaCert_fold (env : Env) (fuel : Nat) :
-    etaCert mode (pureFns mode eager env fuel) env = etaCertFueled mode eager env fuel := rfl
-theorem majorToCtor_fold (env : Env) (fuel : Nat) :
-    majorToCtor mode (pureFns mode eager env fuel) env = majorToCtorFueled mode eager env fuel :=
+theorem isPropType_fold (env : Env) :
+    isPropType (pureFns mode eager env) = isPropTypePure mode eager env := rfl
+theorem unitLikeLoop_fold (env : Env) :
+    unitLikeLoop (pureFns mode eager env) env = unitLikeLoopPure mode eager env := rfl
+theorem etaCert_fold (env : Env) :
+    etaCert mode (pureFns mode eager env) env = etaCertPure mode eager env := rfl
+theorem majorToCtor_fold (env : Env) :
+    majorToCtor mode (pureFns mode eager env) env = majorToCtorPure mode eager env :=
         rfl
-theorem litMajorToCtor_fold (env : Env) (fuel : Nat) :
-    litMajorToCtor (pureFns mode eager env fuel) env = litMajorToCtorFueled mode eager env fuel :=
+theorem litMajorToCtor_fold (env : Env) :
+    litMajorToCtor (pureFns mode eager env) env = litMajorToCtorPure mode eager env :=
         rfl
-theorem prepareMajor_fold (env : Env) (fuel : Nat) :
-    prepareMajor mode (pureFns mode eager env fuel) env = prepareMajorFueled mode eager env fuel :=
+theorem prepareMajor_fold (env : Env) :
+    prepareMajor mode (pureFns mode eager env) env = prepareMajorPure mode eager env :=
         rfl
-theorem projLitToCtor_fold (env : Env) (fuel : Nat) :
-    projLitToCtor (pureFns mode eager env fuel) env = projLitToCtorFueled mode eager env fuel := rfl
-theorem reduceNat_fold (env : Env) (fuel : Nat) :
-    reduceNat (pureFns mode eager env fuel) env = reduceNatFueled mode eager env fuel := rfl
-theorem defeqSpine_fold (env : Env) (fuel : Nat) :
-    defeqSpine (pureFns mode eager env fuel) env = defeqSpineFueled mode eager env fuel := rfl
-theorem reduceProjCore_fold (env : Env) (fuel : Nat) :
-    reduceProjCore mode (pureFns mode eager env fuel) env = reduceProjCoreFueled mode eager env
-        fuel := rfl
-theorem quickDefEq_fold (env : Env) (fuel : Nat) :
-    quickDefEq mode (pureFns mode eager env fuel) = quickDefEqFueled mode eager env fuel := rfl
-theorem defeqOffset_fold (env : Env) (fuel : Nat) :
-    defeqOffset (pureFns mode eager env fuel) = defeqOffsetFueled mode eager env fuel := rfl
-theorem tryUnfoldProjApp_fold (env : Env) (fuel : Nat) :
-    tryUnfoldProjApp (pureFns mode eager env fuel) = tryUnfoldProjAppFueled mode eager env fuel :=
+theorem projLitToCtor_fold (env : Env) :
+    projLitToCtor (pureFns mode eager env) env = projLitToCtorPure mode eager env := rfl
+theorem reduceNat_fold (env : Env) :
+    reduceNat (pureFns mode eager env) env = reduceNatPure mode eager env := rfl
+theorem defeqSpine_fold (env : Env) :
+    defeqSpine (pureFns mode eager env) env = defeqSpinePure mode eager env := rfl
+theorem reduceProjCore_fold (env : Env) :
+    reduceProjCore mode (pureFns mode eager env) env = reduceProjCorePure mode eager env := rfl
+theorem quickDefEq_fold (env : Env) :
+    quickDefEq mode (pureFns mode eager env) = quickDefEqPure mode eager env := rfl
+theorem defeqOffset_fold (env : Env) :
+    defeqOffset (pureFns mode eager env) = defeqOffsetPure mode eager env := rfl
+theorem tryUnfoldProjApp_fold (env : Env) :
+    tryUnfoldProjApp (pureFns mode eager env) = tryUnfoldProjAppPure mode eager env :=
         rfl
-theorem deltaQuick_fold (env : Env) (fuel : Nat) :
-    deltaQuick mode (pureFns mode eager env fuel) = deltaQuickFueled mode eager env fuel := rfl
-theorem lazyDeltaStep_fold (env : Env) (fuel : Nat) :
-    lazyDeltaStep mode (pureFns mode eager env fuel) env = lazyDeltaStepFueled mode eager env fuel
+theorem deltaQuick_fold (env : Env) :
+    deltaQuick mode (pureFns mode eager env) = deltaQuickPure mode eager env := rfl
+theorem lazyDeltaStep_fold (env : Env) :
+    lazyDeltaStep mode (pureFns mode eager env) env = lazyDeltaStepPure mode eager env
         := rfl
-theorem lazyDeltaReduction_fold (env : Env) (fuel : Nat) :
-    lazyDeltaReduction mode eager (pureFns mode eager env fuel) env =
-      lazyDeltaReductionFueled mode eager env fuel := rfl
-theorem lazyDeltaProjReduction_fold (env : Env) (fuel : Nat) :
-    lazyDeltaProjReduction mode (pureFns mode eager env fuel) env =
-      lazyDeltaProjReductionFueled mode eager env fuel := rfl
-theorem defeqProjPair_fold (env : Env) (fuel : Nat) :
-    defeqProjPair mode (pureFns mode eager env fuel) env = defeqProjPairFueled mode eager env fuel
+theorem lazyDeltaReduction_fold (env : Env) :
+    lazyDeltaReduction mode eager (pureFns mode eager env) env =
+      lazyDeltaReductionPure mode eager env := rfl
+theorem lazyDeltaProjReduction_fold (env : Env) :
+    lazyDeltaProjReduction mode (pureFns mode eager env) env =
+      lazyDeltaProjReductionPure mode eager env := rfl
+theorem defeqProjPair_fold (env : Env) :
+    defeqProjPair mode (pureFns mode eager env) env = defeqProjPairPure mode eager env
         := rfl
-theorem defeqStuck_fold (env : Env) (fuel : Nat) :
-    defeqStuck mode (pureFns mode eager env fuel) env = defeqStuckFueled mode eager env fuel := rfl
-theorem defeqLazy_fold (env : Env) (fuel : Nat) :
-    defeqLazy mode eager (pureFns mode eager env fuel) env = defeqLazyFueled mode eager env fuel :=
+theorem defeqStuck_fold (env : Env) :
+    defeqStuck mode (pureFns mode eager env) env = defeqStuckPure mode eager env := rfl
+theorem defeqLazy_fold (env : Env) :
+    defeqLazy mode eager (pureFns mode eager env) env = defeqLazyPure mode eager env :=
         rfl
 
 end ConLeche

@@ -42,7 +42,7 @@ theorem whnf_app_inv {env : Env} {fuel d : Nat} {f a e' : Expr} {c : Bool}
     ∃ f', whnfCore mode eager env fuel d f c = .ok f' ∧
       ((∃ ty body, f' = .lam ty body ∧
           whnfCore mode eager env fuel d (body.instantiate1 a) c = .ok e') ∨
-        (∃ e'', iotaRecFueled mode eager env fuel d (.app f' a) = .ok (some e'') ∧
+        (∃ e'', iotaRecPure mode eager env fuel d (.app f' a) = .ok (some e'') ∧
           whnfCore mode eager env fuel d e'' c = .ok e') ∨
         e' = .app f' a) := by
   rw [whnfCore_succ] at h
@@ -67,7 +67,7 @@ theorem whnf_app_inv {env : Env} {fuel d : Nat} {f a e' : Expr} {c : Bool}
   | .proj s' i' e'', h => ?_
   all_goals
     try simp only [Bind.bind, Except.bind] at h
-    cases hio : iotaRecFueled mode eager env fuel d (.app _ a) with
+    cases hio : iotaRecPure mode eager env fuel d (.app _ a) with
     | error err => rw [hio] at h; exact nomatch h
     | ok o =>
       rw [hio] at h
@@ -91,12 +91,12 @@ theorem whnfStep_inv {env : Env} {fuel d : Nat} {k : Expr → CheckM Expr}
     {e e' : Expr}
     (h : whnfStep (pureFns mode eager env fuel) env d k e = .ok e') :
     ∃ e₁, whnfCore mode eager env fuel d e = .ok e₁ ∧
-      ((∃ e₂, reduceNatFueled mode eager env fuel d e₁ = .ok (some e₂) ∧
+      ((∃ e₂, reduceNatPure mode eager env fuel d e₁ = .ok (some e₂) ∧
           ((e₂.isLit = true ∧ e' = e₂) ∨ k e₂ = .ok e')) ∨
-       (reduceNatFueled mode eager env fuel d e₁ = .ok none ∧
+       (reduceNatPure mode eager env fuel d e₁ = .ok none ∧
         ∃ e₂, unfoldDefinition env e₁ = some e₂ ∧
           k e₂ = .ok e') ∨
-       (reduceNatFueled mode eager env fuel d e₁ = .ok none ∧
+       (reduceNatPure mode eager env fuel d e₁ = .ok none ∧
         unfoldDefinition env e₁ = none ∧ e' = e₁)) := by
   simp only [whnfStep, Bind.bind, Except.bind] at h
   simp only [whnfCore_def] at h
@@ -106,7 +106,7 @@ theorem whnfStep_inv {env : Env} {fuel d : Nat} {k : Expr → CheckM Expr}
   rw [hwc] at h
   dsimp only at h
   simp only [reduceNat_fold] at h
-  cases hrn : reduceNatFueled mode eager env fuel d e₁ with
+  cases hrn : reduceNatPure mode eager env fuel d e₁ with
   | error err => rw [hrn] at h; exact nomatch h
   | ok o =>
   rw [hrn] at h
@@ -476,12 +476,12 @@ theorem Expr.getAppArgs_mkAppN : ∀ (args : List Expr) (f : Expr),
     simp [Expr.getAppArgs]
 
 /-- Inversion for a firing projection rule (`reduceProjCore`): the
-string-literal expansion step (`projLitToCtorFueled`), then a firing
+string-literal expansion step (`projLitToCtorPure`), then a firing
 table entry, certified, and the selected field. -/
 theorem reduceProjCore_inv {env : Env} {fuel d : Nat} {sn : Name} {i : Nat}
     {c m : Expr}
-    (h : reduceProjCoreFueled mode eager env fuel d sn i c = .ok (some m)) :
-    ∃ e₃ us entry, projLitToCtorFueled mode eager env fuel d c = .ok e₃ ∧
+    (h : reduceProjCorePure mode eager env fuel d sn i c = .ok (some m)) :
+    ∃ e₃ us entry, projLitToCtorPure mode eager env fuel d c = .ok e₃ ∧
       e₃.getAppFn = .const entry.ctor us ∧
       env.findProj? sn i = some entry ∧
       i < entry.numFields ∧
@@ -489,9 +489,9 @@ theorem reduceProjCore_inv {env : Env} {fuel d : Nat} {sn : Name} {i : Nat}
       us.length = entry.levelParams.length ∧
       m = e₃.getAppArgs.getD (entry.numParams + i) (.bvar 0) ∧
       projCertAt env mode.verifiedChecks entry.ctor e₃.getAppArgs = true := by
-  simp only [reduceProjCoreFueled, reduceProjCore, Bind.bind, Except.bind,
+  simp only [reduceProjCorePure, reduceProjCore, Bind.bind, Except.bind,
     projLitToCtor_fold] at h
-  cases hlit : projLitToCtorFueled mode eager env fuel d c with
+  cases hlit : projLitToCtorPure mode eager env fuel d c with
   | error err => rw [hlit] at h; exact nomatch h
   | ok e₃ =>
   rw [hlit] at h
@@ -528,7 +528,7 @@ theorem whnf_proj_inv {env : Env} {fuel d : Nat} {sn : Name} {i : Nat} {e e' : E
     ∃ e₂, ((c = true ∧ whnfCore mode eager env fuel d e true = .ok e₂) ∨
         (c = false ∧ whnf mode eager env fuel d e = .ok e₂)) ∧
       (e' = .proj sn i e ∨
-        ∃ m, reduceProjCoreFueled mode eager env fuel d sn i e₂ = .ok (some m) ∧
+        ∃ m, reduceProjCorePure mode eager env fuel d sn i e₂ = .ok (some m) ∧
           whnfCore mode eager env fuel d m c = .ok e') := by
   rw [whnfCore_succ] at h
   simp only [whnfCoreBody, Bind.bind, Except.bind] at h
@@ -542,7 +542,7 @@ theorem whnf_proj_inv {env : Env} {fuel d : Nat} {sn : Name} {i : Nat} {e e' : E
     rw [hx] at h
     dsimp only at h
     refine ⟨e₂, (Or.inl ⟨rfl, rfl⟩), ?_⟩
-    cases hr : reduceProjCoreFueled mode eager env fuel d sn i e₂ with
+    cases hr : reduceProjCorePure mode eager env fuel d sn i e₂ with
     | error err => rw [hr] at h; exact nomatch h
     | ok o =>
     rw [hr] at h
@@ -559,7 +559,7 @@ theorem whnf_proj_inv {env : Env} {fuel d : Nat} {sn : Name} {i : Nat} {e e' : E
     rw [hx] at h
     dsimp only at h
     refine ⟨e₂, (Or.inr ⟨rfl, rfl⟩), ?_⟩
-    cases hr : reduceProjCoreFueled mode eager env fuel d sn i e₂ with
+    cases hr : reduceProjCorePure mode eager env fuel d sn i e₂ with
     | error err => rw [hr] at h; exact nomatch h
     | ok o =>
     rw [hr] at h
@@ -595,20 +595,20 @@ bound variables, leaves, the P tier's readings and gradings) is an
 instance, so none of them names the order. -/
 theorem prepareMajorFueled_ind {env : Env} {fuel d : Nat} {recName : Name} {isK : Bool}
     {rules : List RecRule} {a m : Expr}
-    (h : prepareMajorFueled mode eager env fuel d recName isK rules a = .ok m)
+    (h : prepareMajorPure mode eager env fuel d recName isK rules a = .ok m)
     (P : Expr → Prop)
     (hwhnf : ∀ {e e' : Expr}, whnf mode eager env fuel d e = .ok e' → P e → P e')
     (hlit : ∀ {e e' : Expr},
-      litMajorToCtorFueled mode eager env fuel d e = .ok e' → P e → P e')
+      litMajorToCtorPure mode eager env fuel d e = .ok e' → P e → P e')
     (hmaj : ∀ {e e' : Expr},
-      majorToCtorFueled mode eager env fuel d recName isK rules e = .ok e' → P e → P e')
+      majorToCtorPure mode eager env fuel d recName isK rules e = .ok e' → P e → P e')
     (ha : P a) : P m := by
-  dsimp only [prepareMajorFueled] at h
+  dsimp only [prepareMajorPure] at h
   simp only [prepareMajor, Bind.bind, Except.bind, whnf_def, majorToCtor_fold,
     litMajorToCtor_fold] at h
   by_cases hk : isK = true
   · rw [ite_eq_left hk] at h
-    cases h₁ : majorToCtorFueled mode eager env fuel d recName isK rules a with
+    cases h₁ : majorToCtorPure mode eager env fuel d recName isK rules a with
     | error err => rw [h₁] at h; exact nomatch h
     | ok m₁ =>
       rw [h₁] at h
@@ -637,14 +637,14 @@ theorem prepareMajorFueled_ind {env : Env} {fuel d : Nat} {recName : Name} {isK 
         | ok m₁ =>
           rw [h₁] at h
           dsimp only at h
-          cases h₂ : litMajorToCtorFueled mode eager env fuel d m₁ with
+          cases h₂ : litMajorToCtorPure mode eager env fuel d m₁ with
           | error err => rw [h₂] at h; exact nomatch h
           | ok m₂ =>
             rw [h₂] at h
             dsimp only at h
             exact hmaj h (hlit h₂ (hwhnf h₁ hE))
     · rw [ite_eq_right hs] at h
-      cases h₀ : majorToCtorFueled mode eager env fuel d recName isK rules a with
+      cases h₀ : majorToCtorPure mode eager env fuel d recName isK rules a with
       | error err => rw [h₀] at h; exact nomatch h
       | ok mE =>
       rw [h₀] at h
@@ -660,7 +660,7 @@ theorem prepareMajorFueled_ind {env : Env} {fuel d : Nat} {recName : Name} {isK 
         | ok m₁ =>
           rw [h₁] at h
           dsimp only at h
-          cases h₂ : litMajorToCtorFueled mode eager env fuel d m₁ with
+          cases h₂ : litMajorToCtorPure mode eager env fuel d m₁ with
           | error err => rw [h₂] at h; exact nomatch h
           | ok m₂ =>
             rw [h₂] at h
@@ -671,11 +671,11 @@ theorem prepareMajorFueled_ind {env : Env} {fuel d : Nat} {recName : Name} {isK 
 the stored type has the spine's number of syntactic ∀-binders. -/
 theorem iotaRec_arity {env : Env} {fuel d : Nat} {e eout : Expr} {c : Name}
     {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
-    (h : iotaRecFueled mode eager env fuel d e = .ok (some eout))
+    (h : iotaRecPure mode eager env fuel d e = .ok (some eout))
     (hfn : e.getAppFn = .const c us)
     (hfc : env.find? c = some (.recInfo cv mI rP isK rules)) :
     (Expr.peelPis (mI + 1) cv.type).isSome = true := by
-  dsimp only [iotaRecFueled] at h
+  dsimp only [iotaRecPure] at h
   simp only [iotaRec, Bind.bind, Except.bind] at h
   rw [hfn] at h
   dsimp only at h
@@ -688,13 +688,13 @@ theorem iotaRec_arity {env : Env} {fuel d : Nat} {e eout : Expr} {c : Name}
 
 /-- Inversion of a successful iota step. -/
 theorem iotaRec_inv {env : Env} {fuel d : Nat} {e eout : Expr}
-    (h : iotaRecFueled mode eager env fuel d e = .ok (some eout)) :
+    (h : iotaRecPure mode eager env fuel d e = .ok (some eout)) :
     ∃ c us cv mI rP isK rules major cj usj cvj cnP cnF induct r,
       e.getAppFn = .const c us ∧
       env.find? c = some (.recInfo cv mI rP isK rules) ∧
       e.getAppArgs.length = mI + 1 ∧
       us.length = cv.levelParams.length ∧
-      prepareMajorFueled mode eager env fuel d c isK rules (e.getAppArgs.getD mI (.bvar 0)) =
+      prepareMajorPure mode eager env fuel d c isK rules (e.getAppArgs.getD mI (.bvar 0)) =
         .ok major ∧
       major.getAppFn = .const cj usj ∧
       env.find? cj = some (.ctorInfo cvj cnP cnF induct) ∧
@@ -706,18 +706,18 @@ theorem iotaRec_inv {env : Env} {fuel d : Nat} {e eout : Expr}
         Level.isEquivList usj
           (recFireComparands r cnP cv.levelParams us cvj.levelParams
             e.getAppArgs rP).1 = some true ∧
-        defEqListFueled mode eager env fuel d (major.getAppArgs.take cnP)
+        defEqListPure mode eager env fuel d (major.getAppArgs.take cnP)
           (recFireComparands r cnP cv.levelParams us cvj.levelParams
             e.getAppArgs rP).2 = .ok true ∧
-        iotaCertsFullFueled mode eager env fuel d
+        iotaCertsFullPure mode eager env fuel d
           (cvj.type.instantiateLevelParams cvj.levelParams usj)
           major.getAppArgs = .ok true ∧
-        iotaIndexOkFueled mode eager env fuel d mI rP cnP
+        iotaIndexOkPure mode eager env fuel d mI rP cnP
           (cvj.type.instantiateLevelParams cvj.levelParams usj)
           major.getAppArgs ((e.getAppArgs.take mI).drop rP) = .ok true)) ∧
       eout = r.iotaReduct cv.levelParams us rP
         (e.getAppArgs.take rP ++ major.getAppArgs.drop cnP) := by
-  dsimp only [iotaRecFueled] at h
+  dsimp only [iotaRecPure] at h
   simp only [iotaRec, Bind.bind, Except.bind] at h
   simp only [prepareMajor_fold, defEqList_fold,
     iotaCertsFull_fold, iotaIndexOk_fold] at h
@@ -751,7 +751,7 @@ theorem iotaRec_inv {env : Env} {fuel d : Nat} {e eout : Expr}
   case neg => rw [ite_eq_right hlen] at h; exact nomatch h
   rw [ite_eq_left hlen] at h
   try simp only [Bind.bind, Except.bind] at h
-  cases hprep : prepareMajorFueled mode eager env fuel d c isK rules
+  cases hprep : prepareMajorPure mode eager env fuel d c isK rules
       (e.getAppArgs.getD mI (.bvar 0)) with
   | error err => rw [hprep] at h; exact nomatch h
   | ok major =>
@@ -825,7 +825,7 @@ theorem iotaRec_inv {env : Env} {fuel d : Nat} {e eout : Expr}
     | true =>
     simp only [↓reduceIte] at h
     try simp only [Bind.bind, Except.bind] at h
-    cases hpeq : defEqListFueled mode eager env fuel d (major.getAppArgs.take cnP)
+    cases hpeq : defEqListPure mode eager env fuel d (major.getAppArgs.take cnP)
         cmp.2 with
     | error err => rw [hpeq] at h; exact nomatch h
     | ok rp =>
@@ -836,7 +836,7 @@ theorem iotaRec_inv {env : Env} {fuel d : Nat} {e eout : Expr}
     | true =>
     simp only [↓reduceIte] at h
     try simp only [Bind.bind, Except.bind] at h
-    cases hmcerts : iotaCertsFullFueled mode eager env fuel d
+    cases hmcerts : iotaCertsFullPure mode eager env fuel d
         (cvj.type.instantiateLevelParams cvj.levelParams usj)
         major.getAppArgs with
     | error err => rw [hmcerts] at h; exact nomatch h
@@ -849,7 +849,7 @@ theorem iotaRec_inv {env : Env} {fuel d : Nat} {e eout : Expr}
     simp only [↓reduceIte] at h
     try simp only [Bind.bind, Except.bind] at h
     -- the index block (`iotaIndexOk`)
-    cases hidx : iotaIndexOkFueled mode eager env fuel d mI rP cnP
+    cases hidx : iotaIndexOkPure mode eager env fuel d mI rP cnP
         (cvj.type.instantiateLevelParams cvj.levelParams usj)
         major.getAppArgs ((e.getAppArgs.take mI).drop rP) with
     | error err => rw [hidx] at h; exact nomatch h
@@ -877,12 +877,12 @@ indices: the constructor telescope's residual exists and its index
 arguments compare equal to the recursor's. -/
 theorem iotaIndexOk_inv {env : Env} {fuel d mI rP cnP : Nat} {tyCtor : Expr}
     {margs idx : List Expr}
-    (h : iotaIndexOkFueled mode eager env fuel d mI rP cnP tyCtor margs idx = .ok true)
+    (h : iotaIndexOkPure mode eager env fuel d mI rP cnP tyCtor margs idx = .ok true)
     (hne : mI ≠ rP) :
     ∃ residual, piResidual tyCtor margs = some residual ∧
-      defEqListFueled mode eager env fuel d (residual.getAppArgs.drop cnP) idx =
+      defEqListPure mode eager env fuel d (residual.getAppArgs.drop cnP) idx =
         .ok true := by
-  dsimp only [iotaIndexOkFueled] at h
+  dsimp only [iotaIndexOkPure] at h
   simp only [iotaIndexOk, ite_eq_right hne, defEqList_fold] at h
   cases hres : piResidual tyCtor margs with
   | none => rw [hres] at h; simp [pure, Except.pure] at h
@@ -895,7 +895,7 @@ guarded by the η law's keys (no certificate), in the `And` branch by proof irre
 scoping was checked syntactically (the scope guard). -/
 theorem majorToCtor_inv {env : Env} {fuel d : Nat} {recName : Name} {isK : Bool}
     {rules : List RecRule} {major major' : Expr}
-    (h : majorToCtorFueled mode eager env fuel d recName isK rules major = .ok major') :
+    (h : majorToCtorPure mode eager env fuel d recName isK rules major = .ok major') :
     major' = major ∨
     (major'.wscopedB d = true ∧ major'.looseBVarsBounded 0 = true ∧
      major'.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true ∧
@@ -914,7 +914,7 @@ theorem majorToCtor_inv {env : Env} {fuel d : Nat} {recName : Name} {isK : Bool}
          (∃ tfab, inferTypeIO mode eager env fuel d major' = .ok tfab ∧
            isDefEqCore mode eager env fuel d tmaj tfab = .ok true) ∧
          (mode.verifiedChecks = true →
-           proofIrrelFueled mode eager env fuel d major' major = .ok true)) ∨
+           proofIrrelPure mode eager env fuel d major' major = .ok true)) ∨
         (∃ tbl, etaRescueTable? (env.findTable? T) rl.ctor cvj cvT caps = some tbl ∧
          tmaj.getAppArgs.length = tbl.numParams ∧
          ust.length = cvT.levelParams.length ∧
@@ -929,8 +929,8 @@ theorem majorToCtor_inv {env : Env} {fuel d : Nat} {recName : Name} {isK : Bool}
          (∃ tfab, inferTypeIO mode eager env fuel d major' = .ok tfab ∧
            isDefEqCore mode eager env fuel d tmaj tfab = .ok true) ∧
          (mode.verifiedChecks = true →
-           proofIrrelFueled mode eager env fuel d major' major = .ok true)))) := by
-  dsimp only [majorToCtorFueled] at h
+           proofIrrelPure mode eager env fuel d major' major = .ok true)))) := by
+  dsimp only [majorToCtorPure] at h
   simp only [majorToCtor, Bind.bind, Except.bind] at h
   simp only [inferTypeIO_def, whnf_def, defeq_def, proofIrrel_fold] at h
   revert h
@@ -1099,7 +1099,7 @@ theorem majorToCtor_inv {env : Env} {fuel d : Nat} {recName : Name} {isK : Bool}
         Or.inl ⟨hK, hlvl, harK1, rfl,
           ⟨tfab, htf, hdeq⟩, fun hμ' => absurd hμ' hμ⟩⟩
     rw [ite_eq_left hμ] at h
-    cases hpi : proofIrrelFueled mode eager env fuel d
+    cases hpi : proofIrrelPure mode eager env fuel d
         (Expr.mkAppN (.const rl.ctor ust)
           (tmaj.getAppArgs.take cnP)) major with
     | error err => rw [hpi] at h; exact nomatch h
@@ -1241,7 +1241,7 @@ theorem majorToCtor_inv {env : Env} {fuel d : Nat} {recName : Name} {isK : Bool}
           Or.inr (Or.inr ⟨hA, hplen, hlvl, hslots, rfl,
             ⟨tfab, htf, hdeq⟩, fun hμ' => absurd hμ' hμ⟩)⟩
       rw [ite_eq_left hμ] at h
-      cases hpi : proofIrrelFueled mode eager env fuel d (Expr.mkAppN (.const rl.ctor ust)
+      cases hpi : proofIrrelPure mode eager env fuel d (Expr.mkAppN (.const rl.ctor ust)
             (tmaj.getAppArgs ++ [.proj T' 0 major, .proj T' 1 major])) major with
       | error err => rw [hpi] at h; exact nomatch h
       | ok bpi =>
@@ -1363,10 +1363,10 @@ theorem majorToCtor_inv {env : Env} {fuel d : Nat} {recName : Name} {isK : Bool}
 /-- Inversion of one pairwise-defeq step. -/
 theorem defEqList_step_inv {env : Env} {fuel d : Nat} {a b : Expr}
     {as bs : List Expr}
-    (h : defEqListFueled mode eager env fuel d (a :: as) (b :: bs) = .ok true) :
+    (h : defEqListPure mode eager env fuel d (a :: as) (b :: bs) = .ok true) :
     isDefEqCore mode eager env fuel d a b = .ok true ∧
-    defEqListFueled mode eager env fuel d as bs = .ok true := by
-  dsimp only [defEqListFueled] at h
+    defEqListPure mode eager env fuel d as bs = .ok true := by
+  dsimp only [defEqListPure] at h
   simp only [defEqList, Bind.bind, Except.bind] at h
   simp only [defeq_def, defEqList_fold] at h
   cases hde : isDefEqCore mode eager env fuel d a b with
@@ -1385,13 +1385,13 @@ are applications of the same constant, at pointwise-equivalent levels,
 with pairwise definitionally equal spines of equal length, compared
 last to first (the reversed spines). -/
 theorem defeqSpine_inv {env : Env} {fuel d : Nat} {a b : Expr}
-    (h : defeqSpineFueled mode eager env fuel d a b = .ok true) :
+    (h : defeqSpinePure mode eager env fuel d a b = .ok true) :
     ∃ n us us', a.getAppFn = .const n us ∧ b.getAppFn = .const n us' ∧
       a.getAppArgs.length = b.getAppArgs.length ∧
       Level.isEquivList us us' = some true ∧
-      defEqListFueled mode eager env fuel d a.getAppArgs.reverse
+      defEqListPure mode eager env fuel d a.getAppArgs.reverse
         b.getAppArgs.reverse = .ok true := by
-  dsimp only [defeqSpineFueled] at h
+  dsimp only [defeqSpinePure] at h
   simp only [defeqSpine, defEqList_fold] at h
   revert h
   match hfa : a.getAppFn with
@@ -1427,12 +1427,12 @@ L10): the argument's FULL-grade type is defeq to the domain, and the
 rest certifies. -/
 theorem iotaCertsFull_step_inv {env : Env} {fuel d : Nat}
     {ty body : Expr} {arg : Expr} {rest : List Expr}
-    (h : iotaCertsFullFueled mode eager env fuel d (.forallE ty body) (arg :: rest) =
+    (h : iotaCertsFullPure mode eager env fuel d (.forallE ty body) (arg :: rest) =
       .ok true) :
     ∃ ta, inferTypeCore mode eager env fuel d arg = .ok ta ∧
       isDefEqCore mode eager env fuel d ta ty = .ok true ∧
-      iotaCertsFullFueled mode eager env fuel d (body.instantiate1 arg) rest = .ok true := by
-  dsimp only [iotaCertsFullFueled] at h
+      iotaCertsFullPure mode eager env fuel d (body.instantiate1 arg) rest = .ok true := by
+  dsimp only [iotaCertsFullPure] at h
   simp only [iotaCertsFull, Bind.bind, Except.bind] at h
   simp only [infer_def, defeq_def, iotaCertsFull_fold] at h
   cases hta : inferTypeCore mode eager env fuel d arg with
@@ -1458,7 +1458,7 @@ the slow branch.  The fast "not a proof" arm only ever answers
 `false`, so it contributes nothing here.  Ungated since 2026-09-06:
 the arms run in both modes, so no mode conjunct survives. -/
 theorem propIrrel_inv {env : Env} {fuel d : Nat} {a b : Expr}
-    (h : propIrrelFueled mode eager env fuel d a b = .ok true) :
+    (h : propIrrelPure mode eager env fuel d a b = .ok true) :
     (isProofFast env.find? env.findTable? a = true ∧ isProofFast env.find? env.findTable? b = true) ∨
     ∃ ta sta uT tb stb vT,
       inferTypeIO mode eager env fuel d a = .ok ta ∧
@@ -1469,7 +1469,7 @@ theorem propIrrel_inv {env : Env} {fuel d : Nat} {a b : Expr}
       inferTypeIO mode eager env fuel d tb = .ok stb ∧
       whnf mode eager env fuel d stb = .ok (.sort vT) ∧
       Level.isEquiv vT .zero = some true := by
-  dsimp only [propIrrelFueled] at h
+  dsimp only [propIrrelPure] at h
   simp only [propIrrel, Bind.bind, Except.bind] at h
   simp only [inferTypeIO_def, whnf_def] at h
   split at h
@@ -1552,7 +1552,7 @@ theorem propIrrel_inv {env : Env} {fuel d : Nat} {a b : Expr}
 /-- Inversion of a successful proof-irrelevance certification: both
 types' sorts are `Prop`. -/
 theorem proofIrrel_inv {env : Env} {fuel d : Nat} {a b : Expr}
-    (h : proofIrrelFueled mode eager env fuel d a b = .ok true) :
+    (h : proofIrrelPure mode eager env fuel d a b = .ok true) :
     ∃ ta sta uT tb stb vT,
       inferTypeIO mode eager env fuel d a = .ok ta ∧
       inferTypeIO mode eager env fuel d ta = .ok sta ∧
@@ -1562,7 +1562,7 @@ theorem proofIrrel_inv {env : Env} {fuel d : Nat} {a b : Expr}
       inferTypeIO mode eager env fuel d tb = .ok stb ∧
       whnf mode eager env fuel d stb = .ok (.sort vT) ∧
       Level.isEquiv vT .zero = some true := by
-  dsimp only [proofIrrelFueled] at h
+  dsimp only [proofIrrelPure] at h
   simp only [proofIrrel, Bind.bind, Except.bind] at h
   simp only [inferTypeIO_def, whnf_def] at h
   cases hta : inferTypeIO mode eager env fuel d a with
@@ -1655,7 +1655,7 @@ theorem andRescueSlots_inv {env : Env} {ctor : Name} {nP : Nat}
 set_option maxHeartbeats 3200000 in
 /-- Inversion of a successful structural eta certification. -/
 theorem structEtaCertWith_inv {env : Env} {fuel d : Nat} {a b wtb : Expr}
-    (h : structEtaCertWithFueled mode eager env fuel d a b wtb = .ok true) :
+    (h : structEtaCertWithPure mode eager env fuel d a b wtb = .ok true) :
     ∃ (c : Name) (us : List Level) (cvc : ConstantVal) (cnP cnF : Nat) (cT : Name)
       (T : Name) (us' : List Level)
       (cvT : ConstantVal) (caps : IndCaps) (tbl : ProjTable),
@@ -1670,11 +1670,11 @@ theorem structEtaCertWith_inv {env : Env} {fuel d : Nat} {a b wtb : Expr}
       us'.length = cvT.levelParams.length ∧
       cvc.levelParams = cvT.levelParams ∧
       Level.isEquivList us us' = some true ∧
-      defEqListFueled mode eager env fuel d (a.getAppArgs.take tbl.numParams)
+      defEqListPure mode eager env fuel d (a.getAppArgs.take tbl.numParams)
         wtb.getAppArgs = .ok true ∧
-      defEqListFueled mode eager env fuel d (a.getAppArgs.drop tbl.numParams)
+      defEqListPure mode eager env fuel d (a.getAppArgs.drop tbl.numParams)
         (etaProjs T b tbl.numFields) = .ok true := by
-  dsimp only [structEtaCertWithFueled] at h
+  dsimp only [structEtaCertWithPure] at h
   rw [structEtaCertWith] at h
   simp only [defEqList_fold] at h
   revert h
@@ -1754,7 +1754,7 @@ theorem structEtaCertWith_inv {env : Env} {fuel d : Nat} {a b wtb : Expr}
   | false => simp at h
   | true => ?_
   simp only [↓reduceIte] at h
-  cases hd1 : defEqListFueled mode eager env fuel d (a.getAppArgs.take tbl.numParams)
+  cases hd1 : defEqListPure mode eager env fuel d (a.getAppArgs.take tbl.numParams)
       wtb.getAppArgs with
   | error e => rw [hd1] at h; exact nomatch h
   | ok r₃ => ?_
@@ -1771,11 +1771,11 @@ theorem structEtaCertWith_inv {env : Env} {fuel d : Nat} {a b wtb : Expr}
 type reduction: the stuck side's type is inferred and reduced, and the
 `With` form of the certificate ran on the result. -/
 theorem structEtaFull_inv {env : Env} {fuel d : Nat} {a b : Expr}
-    (h : structEtaFullFueled mode eager env fuel d a b = .ok true) :
+    (h : structEtaFullPure mode eager env fuel d a b = .ok true) :
     ∃ tb wtb, inferTypeIO mode eager env fuel d b = .ok tb ∧
       whnf mode eager env fuel d tb = .ok wtb ∧
-      structEtaCertWithFueled mode eager env fuel d a b wtb = .ok true := by
-  dsimp only [structEtaFullFueled] at h
+      structEtaCertWithPure mode eager env fuel d a b wtb = .ok true := by
+  dsimp only [structEtaFullPure] at h
   rw [structEtaFull] at h
   split at h
   case isFalse => exact nomatch h
@@ -1796,11 +1796,11 @@ theorem structEtaFull_inv {env : Env} {fuel d : Nat} {a b : Expr}
 /-- Inversion of the η-expansion at `k + 1`: a `∀` whose opened body
 carries the expansion one level down. -/
 theorem structEtaExpand_succ_inv {env : Env} {fuel k d : Nat} {a b t : Expr}
-    (h : structEtaExpandFueled mode eager env fuel (k + 1) d a b t = .ok true) :
+    (h : structEtaExpandPure mode eager env fuel (k + 1) d a b t = .ok true) :
     ∃ dom body, t = .forallE dom body ∧
-      structEtaExpandFueled mode eager env fuel k (d + 1) (.app a (.fvar d dom))
+      structEtaExpandPure mode eager env fuel k (d + 1) (.app a (.fvar d dom))
         (.app b (.fvar d dom)) (body.instantiate1 (.fvar d dom)) = .ok true := by
-  dsimp only [structEtaExpandFueled] at h
+  dsimp only [structEtaExpandPure] at h
   cases t with
   | forallE dom body => exact ⟨dom, body, rfl, by rw [structEtaExpand] at h; exact h⟩
   | _ => simp [structEtaExpand, pure, Except.pure] at h
@@ -1818,14 +1818,14 @@ certificate, or the partial arm — a neutral other side, the two
 io-inferred types compared, and the η-expansion along the constructor
 side's type. -/
 theorem structEtaCert_inv {env : Env} {fuel d : Nat} {a b : Expr}
-    (h : structEtaCertFueled mode eager env fuel d a b = .ok true) :
-    structEtaFullFueled mode eager env fuel d a b = .ok true ∨
+    (h : structEtaCertPure mode eager env fuel d a b = .ok true) :
+    structEtaFullPure mode eager env fuel d a b = .ok true ∨
       ∃ k ta tb, a.ioNeutral = true ∧ b.ioNeutral = true ∧
         inferTypeIO mode eager env fuel d a = .ok ta ∧
         inferTypeIO mode eager env fuel d b = .ok tb ∧
         isDefEqCore mode eager env fuel d tb ta = .ok true ∧
-        structEtaExpandFueled mode eager env fuel k d a b ta = .ok true := by
-  dsimp only [structEtaCertFueled] at h
+        structEtaExpandPure mode eager env fuel k d a b ta = .ok true := by
+  dsimp only [structEtaCertPure] at h
   rw [structEtaCert] at h
   split at h
   case isTrue => exact Or.inl h
@@ -1862,11 +1862,11 @@ theorem structEtaCert_inv {env : Env} {fuel d : Nat} {a b : Expr}
 
 /-- Inversion of the proposition test (official's `is_prop`). -/
 theorem isPropType_inv {env : Env} {fuel d : Nat} {T : Expr}
-    (h : isPropTypeFueled mode eager env fuel d T = .ok true) :
+    (h : isPropTypePure mode eager env fuel d T = .ok true) :
     ∃ tt u, inferTypeIO mode eager env fuel d T = .ok tt ∧
       whnf mode eager env fuel d tt = .ok (.sort u) ∧
       Level.isEquiv u .zero = some true := by
-  dsimp only [isPropTypeFueled] at h
+  dsimp only [isPropTypePure] at h
   simp only [isPropType, Bind.bind, Except.bind, inferTypeIO_def, whnf_def] at h
   cases htt : inferTypeIO mode eager env fuel d T with
   | error e => rw [htt] at h; exact nomatch h
@@ -1894,7 +1894,7 @@ theorem unitLikeFields_succ_inv {env : Env} {fuel n d : Nat} {t : Expr}
     {ul : Nat → Expr → CheckM Bool}
     (h : unitLikeFields (pureFns mode eager env fuel) ul (n + 1) d t = .ok true) :
     ∃ dom body, t = .forallE dom body ∧
-      (isPropTypeFueled mode eager env fuel d dom = .ok true ∨ ul d dom = .ok true) ∧
+      (isPropTypePure mode eager env fuel d dom = .ok true ∨ ul d dom = .ok true) ∧
       unitLikeFields (pureFns mode eager env fuel) ul n (d + 1)
         (body.instantiate1 (.fvar d dom)) = .ok true := by
   cases t with
@@ -1902,7 +1902,7 @@ theorem unitLikeFields_succ_inv {env : Env} {fuel n d : Nat} {t : Expr}
     refine ⟨dom, body, rfl, ?_⟩
     rw [unitLikeFields] at h
     simp only [Bind.bind, Except.bind, isPropType_fold] at h
-    cases hp : isPropTypeFueled mode eager env fuel d dom with
+    cases hp : isPropTypePure mode eager env fuel d dom with
     | error e => rw [hp] at h; exact nomatch h
     | ok p =>
     rw [hp] at h
@@ -1938,14 +1938,14 @@ theorem unitLikeStruct_inv {env : Env} {fuel d : Nat} {w : Expr}
 a `∀` whose opened codomain is unit-like one level down, or no `∀` and
 passes the structure arm. -/
 theorem unitLikeLoop_succ_inv {env : Env} {fuel f d : Nat} {T : Expr}
-    (h : unitLikeLoopFueled mode eager env fuel (f + 1) d T = .ok true) :
+    (h : unitLikeLoopPure mode eager env fuel (f + 1) d T = .ok true) :
     ∃ w, whnf mode eager env fuel d T = .ok w ∧
       ((∃ dom body, w = .forallE dom body ∧
-          unitLikeLoopFueled mode eager env fuel f (d + 1)
+          unitLikeLoopPure mode eager env fuel f (d + 1)
             (body.instantiate1 (.fvar d dom)) = .ok true) ∨
         unitLikeStruct (pureFns mode eager env fuel)
-          (unitLikeLoopFueled mode eager env fuel f) env d w = .ok true) := by
-  dsimp only [unitLikeLoopFueled] at h
+          (unitLikeLoopPure mode eager env fuel f) env d w = .ok true) := by
+  dsimp only [unitLikeLoopPure] at h
   rw [unitLikeLoop] at h
   simp only [Bind.bind, Except.bind, whnf_def] at h
   cases hw : whnf mode eager env fuel d T with
@@ -1960,17 +1960,17 @@ theorem unitLikeLoop_succ_inv {env : Env} {fuel f d : Nat} {T : Expr}
 
 /-- Inversion of a successful unit-likeness certification. -/
 theorem structUnitCert_inv {env : Env} {fuel d : Nat} {a b : Expr}
-    (h : structUnitCertFueled mode eager env fuel d a b = .ok true) :
+    (h : structUnitCertPure mode eager env fuel d a b = .ok true) :
     ∃ (ta wta tb wtb : Expr),
       inferTypeIO mode eager env fuel d a = .ok ta ∧
       whnf mode eager env fuel d ta = .ok wta ∧
       (wta.isForallE = true → a.ioNeutral = true) ∧
-      unitLikeLoopFueled mode eager env fuel unitLikeFuel d wta = .ok true ∧
+      unitLikeLoopPure mode eager env fuel unitLikeFuel d wta = .ok true ∧
       inferTypeIO mode eager env fuel d b = .ok tb ∧
       whnf mode eager env fuel d tb = .ok wtb ∧
       (wtb.isForallE = true → b.ioNeutral = true) ∧
       isDefEqCore mode eager env fuel d wta wtb = .ok true := by
-  dsimp only [structUnitCertFueled] at h
+  dsimp only [structUnitCertPure] at h
   rw [structUnitCert] at h
   simp only [Bind.bind, Except.bind] at h
   simp only [inferTypeIO_def, whnf_def, defeq_def, unitLikeLoop_fold] at h
@@ -1994,7 +1994,7 @@ theorem structUnitCert_inv {env : Env} {fuel d : Nat} {a b : Expr}
     | false => rfl
     | true => simp [hA hF]
   simp only [hA', Bool.false_eq_true, ↓reduceIte] at h
-  cases hu : unitLikeLoopFueled mode eager env fuel unitLikeFuel d wta with
+  cases hu : unitLikeLoopPure mode eager env fuel unitLikeFuel d wta with
   | error e => rw [hu] at h; exact nomatch h
   | ok u => ?_
   rw [hu] at h
@@ -2026,7 +2026,7 @@ theorem structUnitCert_inv {env : Env} {fuel d : Nat} {a b : Expr}
 
 /-- Inversion of a successful eta certification. -/
 theorem etaCert_inv {env : Env} {fuel d : Nat} {ty₁ body₁ b : Expr}
-    (h : etaCertFueled mode eager env fuel d ty₁ body₁ b = .ok true) :
+    (h : etaCertPure mode eager env fuel d ty₁ body₁ b = .ok true) :
     b.ioNeutral = true ∧ ∃ tb ty₂ fb,
       inferTypeIO mode eager env fuel d b = .ok tb ∧
       whnf mode eager env fuel d tb = .ok (.forallE ty₂ fb) ∧
@@ -2036,7 +2036,7 @@ theorem etaCert_inv {env : Env} {fuel d : Nat} {ty₁ body₁ b : Expr}
       (mode.verifiedChecks = true → ∃ t₁,
         inferTypeCore mode eager env fuel (d + 1) (body₁.instantiate1 (.fvar d ty₁)) = .ok t₁ ∧
         isDefEqCore mode eager env fuel (d + 1) t₁ (fb.instantiate1 (.fvar d ty₁)) = .ok true) := by
-  dsimp only [etaCertFueled] at h
+  dsimp only [etaCertPure] at h
   simp only [etaCert, Bind.bind, Except.bind] at h
   simp only [inferTypeIO_def, whnf_def, defeq_def, infer_def] at h
   cases hneu : b.ioNeutral with
@@ -2318,13 +2318,13 @@ theorem natLitToConstructor_WScoped (n : Nat) {d : Nat} :
 `Nat` conversion applied, or the major was a supported string literal
 and the result is the reduced constructor form. -/
 theorem litMajorToCtorFueled_inv {env : Env} {fuel d : Nat} {e e₁ : Expr}
-    (h : litMajorToCtorFueled mode eager env fuel d e = .ok e₁) :
+    (h : litMajorToCtorPure mode eager env fuel d e = .ok e₁) :
     e₁ = litToCtorIfNat env e ∨
     ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
       whnf mode eager env fuel d (strLitToConstructor s) = .ok e₁ := by
   match e with
   | .lit (.strVal s) =>
-    dsimp only [litMajorToCtorFueled, litMajorToCtor] at h
+    dsimp only [litMajorToCtorPure, litMajorToCtor] at h
     revert h
     split
     · intro h
@@ -2334,12 +2334,12 @@ theorem litMajorToCtorFueled_inv {env : Env} {fuel d : Nat} {e e₁ : Expr}
       subst h
       exact Or.inl rfl
   | .lit (.natVal n) =>
-    simp only [litMajorToCtorFueled, litMajorToCtor, pure, Except.pure,
+    simp only [litMajorToCtorPure, litMajorToCtor, pure, Except.pure,
       Except.ok.injEq] at h
     exact Or.inl h.symm
   | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
-    simp only [litMajorToCtorFueled, litMajorToCtor, pure, Except.pure,
+    simp only [litMajorToCtorPure, litMajorToCtor, pure, Except.pure,
       Except.ok.injEq] at h
     exact Or.inl h.symm
 
@@ -2347,13 +2347,13 @@ theorem litMajorToCtorFueled_inv {env : Env} {fuel d : Nat} {e e₁ : Expr}
 identity, or the scrutinee was a supported string literal and the
 result is the reduced constructor form. -/
 theorem projLitToCtorFueled_inv {env : Env} {fuel d : Nat} {e e₁ : Expr}
-    (h : projLitToCtorFueled mode eager env fuel d e = .ok e₁) :
+    (h : projLitToCtorPure mode eager env fuel d e = .ok e₁) :
     e₁ = e ∨
     ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
       whnf mode eager env fuel d (strLitToConstructor s) = .ok e₁ := by
   match e with
   | .lit (.strVal s) =>
-    dsimp only [projLitToCtorFueled, projLitToCtor] at h
+    dsimp only [projLitToCtorPure, projLitToCtor] at h
     revert h
     split
     · intro h
@@ -2363,12 +2363,12 @@ theorem projLitToCtorFueled_inv {env : Env} {fuel d : Nat} {e e₁ : Expr}
       subst h
       exact Or.inl rfl
   | .lit (.natVal n) =>
-    simp only [projLitToCtorFueled, projLitToCtor, pure, Except.pure,
+    simp only [projLitToCtorPure, projLitToCtor, pure, Except.pure,
       Except.ok.injEq] at h
     exact Or.inl h.symm
   | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
-    simp only [projLitToCtorFueled, projLitToCtor, pure, Except.pure,
+    simp only [projLitToCtorPure, projLitToCtor, pure, Except.pure,
       Except.ok.injEq] at h
     exact Or.inl h.symm
 
@@ -2380,7 +2380,7 @@ theorem reduceProjCore_pres {env : Env} {fuel d : Nat} {sn : Name} {i : Nat}
     (hargs : ∀ {x : Expr}, P x → ∀ y ∈ x.getAppArgs, P y)
     (hW : ∀ {x y : Expr}, whnf mode eager env fuel d x = .ok y → P x → P y)
     (hstr : ∀ s, strLitStored env = true → P (strLitToConstructor s))
-    (h : reduceProjCoreFueled mode eager env fuel d sn i c = .ok (some m)) (hc : P c) :
+    (h : reduceProjCorePure mode eager env fuel d sn i c = .ok (some m)) (hc : P c) :
     P m := by
   obtain ⟨e₃, us, entry, hlit, -, -, hi, hlen, -, rfl, -⟩ := reduceProjCore_inv h
   have h3 : P e₃ := by
@@ -2472,9 +2472,9 @@ theorem natOpResult_shape {c : Name} {a b : Nat} {e₂ : Expr}
 /-- Literal acceleration produces closed atoms: a literal or a
 `Bool`-constant head. -/
 theorem reduceNat_inv {env : Env} {fuel d : Nat} {e e₂ : Expr}
-    (h : reduceNatFueled mode eager env fuel d e = .ok (some e₂)) :
+    (h : reduceNatPure mode eager env fuel d e = .ok (some e₂)) :
     (∃ n, e₂ = .lit (.natVal n)) ∨ (∃ bn, e₂ = .const bn []) := by
-  dsimp only [reduceNatFueled] at h
+  dsimp only [reduceNatPure] at h
   revert h
   match e with
   | .app (.const c []) a => ?_
@@ -2738,7 +2738,7 @@ theorem whnf_WScoped {env : Env} (henv : EnvWF env)
 `prepareMajorFueled_ind`). -/
 theorem prepareMajorFueled_WScoped {env : Env} (henv : EnvWF env)
     {fuel d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
-    (h : prepareMajorFueled mode eager env fuel d recName isK rules a = .ok m)
+    (h : prepareMajorPure mode eager env fuel d recName isK rules a = .ok m)
     (hw : WScoped d a) : WScoped d m :=
   prepareMajorFueled_ind h (WScoped d)
     (fun hw' hwe => whnf_WScoped henv fuel hw' hwe)
@@ -2781,10 +2781,10 @@ variable {env : Env} {fuel d : Nat}
 
 /-- `deltaQuick` hands on its own pair. -/
 theorem deltaQuick_cont {x y a' b' : Expr}
-    (h : deltaQuickFueled mode eager env fuel d x y = .ok (.cont a' b')) :
+    (h : deltaQuickPure mode eager env fuel d x y = .ok (.cont a' b')) :
     a' = x ∧ b' = y := by
-  simp only [deltaQuickFueled, deltaQuick, Bind.bind, Except.bind, quickDefEq_fold] at h
-  cases hq : quickDefEqFueled mode eager env fuel d x y with
+  simp only [deltaQuickPure, deltaQuick, Bind.bind, Except.bind, quickDefEq_fold] at h
+  cases hq : quickDefEqPure mode eager env fuel d x y with
   | error err => rw [hq] at h; exact nomatch h
   | ok o =>
   rw [hq] at h
@@ -2802,14 +2802,14 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
     (hC : ∀ {c : Bool} {x y : Expr}, whnfCore mode eager env fuel d x c = .ok y → P x → P y)
     {a b a' b' : Expr}
-    (h : lazyDeltaStepFueled mode eager env fuel d a b = .ok (.cont a' b'))
+    (h : lazyDeltaStepPure mode eager env fuel d a b = .ok (.cont a' b'))
     (ha : P a) (hb : P b) : P a' ∧ P b' := by
-  simp only [lazyDeltaStepFueled, lazyDeltaStep, Bind.bind, Except.bind,
+  simp only [lazyDeltaStepPure, lazyDeltaStep, Bind.bind, Except.bind,
     whnfCore_def, tryUnfoldProjApp_fold, deltaQuick_fold, defeqSpine_fold] at h
-  have hT : ∀ {x x' : Expr}, tryUnfoldProjAppFueled mode eager env fuel d x = .ok (some x') →
+  have hT : ∀ {x x' : Expr}, tryUnfoldProjAppPure mode eager env fuel d x = .ok (some x') →
       P x → P x' := by
     intro x x' ht hx
-    simp only [tryUnfoldProjAppFueled, tryUnfoldProjApp, Bind.bind, Except.bind,
+    simp only [tryUnfoldProjAppPure, tryUnfoldProjApp, Bind.bind, Except.bind,
       whnfCore_def] at ht
     split at ht
     · cases hw : whnfCore mode eager env fuel d x with
@@ -2823,7 +2823,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
         subst ht
         exact hC hw hx
     · simp [pure, Except.pure] at ht
-  have hQ : ∀ {x y : Expr}, deltaQuickFueled mode eager env fuel d x y = .ok (.cont a' b') →
+  have hQ : ∀ {x y : Expr}, deltaQuickPure mode eager env fuel d x y = .ok (.cont a' b') →
       P x → P y → P a' ∧ P b' := by
     intro x y hq hx hy
     obtain ⟨rfl, rfl⟩ := deltaQuick_cont hq
@@ -2831,7 +2831,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
   cases hda : unfoldableHead env a <;> cases hdb : unfoldableHead env b <;>
     rw [hda, hdb] at h <;> dsimp only at h
   · simp [pure, Except.pure] at h
-  · cases ht : tryUnfoldProjAppFueled mode eager env fuel d a with
+  · cases ht : tryUnfoldProjAppPure mode eager env fuel d a with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -2847,7 +2847,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
         cases hw : whnfCore mode eager env fuel d b₂ true with
         | error err => rw [hw] at h; exact nomatch h
         | ok b₃ => rw [hw] at h; exact hQ h ha (hC hw (hu hu' hb))
-  · cases ht : tryUnfoldProjAppFueled mode eager env fuel d b with
+  · cases ht : tryUnfoldProjAppPure mode eager env fuel d b with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -2880,7 +2880,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
         | error err => rw [hw] at h; exact nomatch h
         | ok b₃ => rw [hw] at h; exact hQ h ha (hC hw (hu hu' hb))
     cases hsp : (if ReducibilityHint.sameRegular (headHint env a) (headHint env b) &&
-        sameConstHeads a b then defeqSpineFueled mode eager env fuel d a b
+        sameConstHeads a b then defeqSpinePure mode eager env fuel d a b
         else pure false) with
     | error err => rw [hsp] at h; exact nomatch h
     | ok sp =>
@@ -2915,15 +2915,15 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
     (hC : ∀ {c : Bool} {x y : Expr}, whnfCore mode eager env fuel d x c = .ok y → P x → P y) :
     ∀ (n : Nat) {a b a₁ b₁ : Expr},
-      lazyDeltaReductionFueled mode eager env fuel d n a b = .ok (.unknown a₁ b₁) →
+      lazyDeltaReductionPure mode eager env fuel d n a b = .ok (.unknown a₁ b₁) →
       P a → P b → P a₁ ∧ P b₁
   | 0, _, _, _, _, h, _, _ => by
-    simp [lazyDeltaReductionFueled, lazyDeltaReduction, throw, throwThe,
+    simp [lazyDeltaReductionPure, lazyDeltaReduction, throw, throwThe,
       MonadExceptOf.throw] at h
   | n + 1, a, b, a₁, b₁, h, ha, hb => by
-    simp only [lazyDeltaReductionFueled, lazyDeltaReduction, Bind.bind, Except.bind,
+    simp only [lazyDeltaReductionPure, lazyDeltaReduction, Bind.bind, Except.bind,
       defeqOffset_fold, reduceNat_fold, lazyDeltaStep_fold, defeq_def] at h
-    cases ho : defeqOffsetFueled mode eager env fuel d a b with
+    cases ho : defeqOffsetPure mode eager env fuel d a b with
     | error err => rw [ho] at h; exact nomatch h
     | ok o =>
     rw [ho] at h
@@ -2933,7 +2933,7 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     | none =>
     dsimp only at h
     cases hna : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNatFueled mode eager env fuel d a else pure none) with
+        reduceNatPure mode eager env fuel d a else pure none) with
     | error err => rw [hna] at h; exact nomatch h
     | ok o₁ =>
     rw [hna] at h
@@ -2947,7 +2947,7 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     | none =>
     dsimp only at h
     cases hnb : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNatFueled mode eager env fuel d b else pure none) with
+        reduceNatPure mode eager env fuel d b else pure none) with
     | error err => rw [hnb] at h; exact nomatch h
     | ok o₂ =>
     rw [hnb] at h
@@ -2960,7 +2960,7 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
       | ok v => rw [hde] at h; simp [pure, Except.pure] at h
     | none =>
     dsimp only at h
-    cases hs : lazyDeltaStepFueled mode eager env fuel d a b with
+    cases hs : lazyDeltaStepPure mode eager env fuel d a b with
     | error err => rw [hs] at h; exact nomatch h
     | ok st =>
     rw [hs] at h

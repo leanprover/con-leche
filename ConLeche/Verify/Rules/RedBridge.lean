@@ -32,11 +32,11 @@ variable {μ : CheckMode} {eager : Bool} {env : Env} {fuel : Nat}
 shapes; the WF-names safety net throws or answers `none`). -/
 theorem reduceNat_bridge (hw : WhnfBridge μ eager env fuel)
     {d : Nat} {e e₂ : Expr}
-    (h : reduceNatFueled μ eager env fuel d e = .ok (some e₂)) :
+    (h : reduceNatPure μ eager env fuel d e = .ok (some e₂)) :
     Red env d e e₂ := by
   match e, h with
   | .app (.const c []) a, h =>
-    simp only [reduceNatFueled, reduceNat, Bind.bind, Except.bind, whnf_def] at h
+    simp only [reduceNatPure, reduceNat, Bind.bind, Except.bind, whnf_def] at h
     split at h
     · next hcond =>
       obtain ⟨rfl, hnat⟩ := hcond
@@ -54,7 +54,7 @@ theorem reduceNat_bridge (hw : WhnfBridge μ eager env fuel)
         exact .natSucc hnat (hw hwa) hra
     · simp [pure, Except.pure] at h
   | .app (.app (.const c []) a) b, h =>
-    simp only [reduceNatFueled, reduceNat, Bind.bind, Except.bind, whnf_def] at h
+    simp only [reduceNatPure, reduceNat, Bind.bind, Except.bind, whnf_def] at h
     split at h
     · next hnames =>
       have hmem : c ∈ natBinOpNames := by
@@ -91,14 +91,14 @@ theorem reduceNat_bridge (hw : WhnfBridge μ eager env fuel)
   | .bvar _, h | .fvar _ _, h | .sort _, h | .lam _ _, h
   | .forallE _ _, h | .letE _ _ _, h | .lit _, h
   | .proj _ _ _, h | .const _ _, h =>
-    simp [reduceNatFueled, reduceNat, pure, Except.pure] at h
+    simp [reduceNatPure, reduceNat, pure, Except.pure] at h
   | .app (.bvar _) _, h | .app (.fvar _ _) _, h
   | .app (.sort _) _, h | .app (.lam _ _) _, h
   | .app (.forallE _ _) _, h | .app (.letE _ _ _) _, h
   | .app (.lit _) _, h | .app (.proj _ _ _) _, h =>
-    simp [reduceNatFueled, reduceNat, pure, Except.pure] at h
+    simp [reduceNatPure, reduceNat, pure, Except.pure] at h
   | .app (.const c (_ :: _)) _, h =>
-    simp [reduceNatFueled, reduceNat, pure, Except.pure] at h
+    simp [reduceNatPure, reduceNat, pure, Except.pure] at h
   | .app (.app (.bvar _) _) _, h | .app (.app (.fvar _ _) _) _, h
   | .app (.app (.sort _) _) _, h | .app (.app (.app _ _) _) _, h
   | .app (.app (.lam _ _) _) _, h
@@ -106,15 +106,15 @@ theorem reduceNat_bridge (hw : WhnfBridge μ eager env fuel)
   | .app (.app (.letE _ _ _) _) _, h
   | .app (.app (.lit _) _) _, h
   | .app (.app (.proj _ _ _) _) _, h =>
-    simp [reduceNatFueled, reduceNat, pure, Except.pure] at h
+    simp [reduceNatPure, reduceNat, pure, Except.pure] at h
   | .app (.app (.const c (_ :: _)) _) _, h =>
-    simp [reduceNatFueled, reduceNat, pure, Except.pure] at h
+    simp [reduceNatPure, reduceNat, pure, Except.pure] at h
 
 /-- `litMajorToCtor` ⇒ `Red.litToCtorIfNat` or `Red.strLitWhnf`
 (`litMajorToCtorFueled_inv`). -/
 theorem litMajorToCtor_bridge (hw : WhnfBridge μ eager env fuel)
     {d : Nat} {e e₁ : Expr}
-    (h : litMajorToCtorFueled μ eager env fuel d e = .ok e₁) :
+    (h : litMajorToCtorPure μ eager env fuel d e = .ok e₁) :
     Red env d e e₁ := by
   rcases litMajorToCtorFueled_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
   · exact .litToCtorIfNat e
@@ -124,7 +124,7 @@ theorem litMajorToCtor_bridge (hw : WhnfBridge μ eager env fuel)
 (`projLitToCtorFueled_inv`). -/
 theorem projLitToCtor_bridge (hw : WhnfBridge μ eager env fuel)
     {d : Nat} {e e₁ : Expr}
-    (h : projLitToCtorFueled μ eager env fuel d e = .ok e₁) :
+    (h : projLitToCtorPure μ eager env fuel d e = .ok e₁) :
     Red env d e e₁ := by
   rcases projLitToCtorFueled_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
   · exact .refl
@@ -146,7 +146,7 @@ theorem majorToCtor_bridge (hw : WhnfBridge .verified eager env fuel)
     (hd : DefEqBridge .verified eager env fuel) (hio : InferIOBridge .verified eager env fuel)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {major major' : Expr}
     (hrec : ∃ cv mI rP, env.find? recName = some (.recInfo cv mI rP isK rules))
-    (h : majorToCtorFueled .verified eager env fuel d recName isK rules major = .ok major') :
+    (h : majorToCtorPure .verified eager env fuel d recName isK rules major = .ok major') :
     Red env d major major' := by
   obtain ⟨cv, mI, rP, hfr⟩ := hrec
   rcases majorToCtor_inv h with rfl | ⟨hsc1, hsc2, hsc3, rl, cvj, cnP, cnF,
@@ -178,7 +178,7 @@ theorem prepareMajor_bridge (hw : WhnfBridge .verified eager env fuel)
     (hd : DefEqBridge .verified eager env fuel) (hio : InferIOBridge .verified eager env fuel)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
     (hrec : ∃ cv mI rP, env.find? recName = some (.recInfo cv mI rP isK rules))
-    (h : prepareMajorFueled .verified eager env fuel d recName isK rules a = .ok m) :
+    (h : prepareMajorPure .verified eager env fuel d recName isK rules a = .ok m) :
     Red env d a m :=
   prepareMajorFueled_ind h (Red env d a)
     (fun hwh hp => .trans hp (hw hwh))
@@ -299,7 +299,7 @@ theorem iotaRec_bridge (hw : WhnfBridge .verified eager env fuel)
     (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel)
     (hio : InferIOBridge .verified eager env fuel)
     {d : Nat} {e e'' : Expr}
-    (h : iotaRecFueled .verified eager env fuel d e = .ok (some e'')) :
+    (h : iotaRecPure .verified eager env fuel d e = .ok (some e'')) :
     Red env d e e'' := by
   obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj, cvj, cnP, cnF, induct, rl,
     hfn, hfc, hlen, hlvl, hprep, hmfn, hfj, hrule, hml, h3, rfl⟩ := iotaRec_inv h
@@ -339,7 +339,7 @@ theorem iotaRec_bridge (hw : WhnfBridge .verified eager env fuel)
 string-literal expansion, then `Red.proj` under its certificate. -/
 theorem reduceProjCore_bridge (hw : WhnfBridge .verified eager env fuel)
     {d : Nat} {sn : Name} {i : Nat} {c m : Expr}
-    (h : reduceProjCoreFueled .verified eager env fuel d sn i c = .ok (some m)) :
+    (h : reduceProjCorePure .verified eager env fuel d sn i c = .ok (some m)) :
     Red env d (.proj sn i c) m := by
   obtain ⟨e₃, us, entry, hlit, hfn, hfp, hi, hlen, hus, rfl, hcert⟩ :=
     reduceProjCore_inv h
