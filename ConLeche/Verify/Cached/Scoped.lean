@@ -10,6 +10,7 @@ import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Verify.PinRen
+import ConLeche.Verify.CheckDeclInv
 
 /-!
 # Accepted environments are read-scoped (task #619)

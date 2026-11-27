@@ -534,10 +534,10 @@ FALLBACK = {
     # re-exports the model calls demotable, each MEASURED by demoting it
     # alone.  `NestPosC`'s public simulation theorems are stated over
     # `sharedOpsC` (`CheckerC`; `Unknown identifier sharedOpsC`, `:401`),
-    # `fueledOpsM` (`BridgeDecl`; `:402`) and `SimC`/`CSOK`/`CState`
+    # `pureOps` (`CheckerBase`; `:402`) and `SimC`/`CSOK`/`CState`
     # (`SimC`; `:115`), which the model does not attribute.
     ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Cached.CheckerC'),
-    ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Verify.BridgeDecl'),
+    ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Kernel.CheckerBase'),
     ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Verify.Cached.SimC'),
     # lane RECLIB session 5 (HOLE2's files, after HOLE2 closed): nine
     # more, each MEASURED by demoting it alone.  WHY the model calls them

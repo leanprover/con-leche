@@ -2,7 +2,7 @@ module
 
 import ConLeche.Verify.Inductives.NestCallSyn
 public import ConLeche.Cached.CheckerC
-public import ConLeche.Verify.CheckDeclInv
+public import ConLeche.Kernel.CheckerBase
 public import ConLeche.Verify.Cached.Grind
 import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Verify.Cached.SimCS

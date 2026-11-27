@@ -15,6 +15,7 @@ import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Semantics.Inductives.DeclBlock
+import ConLeche.Verify.CheckDeclInv
 
 public section
 

@@ -3,6 +3,7 @@ module
 import ConLeche.Verify.Cached.PinOverlay
 import ConLeche.Verify.Cached.PinsC
 import ConLeche.Cached.ParsedC
+import ConLeche.Verify.CheckDeclInv
 public import ConLeche.Verify.Cached.GenRecC
 
 public section
