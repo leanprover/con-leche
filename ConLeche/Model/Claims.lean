@@ -20,8 +20,7 @@ The soundness ladder over **`denote`**, the reading of stored terms
   `WellDenoted`.
 
 The **dual-success** shape: every `denote` sits in a premise, never
-a conclusion, so the smallest-fuel refutation rule has nothing to bite
-on.  Level instantiation is `denotePInstLevels`; the environment
+a conclusion.  Level instantiation is `denotePInstLevels`; the environment
 crossing is `denote_envExtend` (`FindPreserved`/`LitGuardsAgree`).
 -/
 
@@ -50,9 +49,9 @@ theorem eq_of_IsTy_of_ne_pt {x y : V} (hx : IsTy x) (hy : IsTy y)
 point (task #342, L9): the reduct is graded and equal where the subject
 is not the point. -/
 @[expose] def WhnfCoreClaim {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) (fuel : Nat) : Prop :=
+    (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
-    whnfCore .verified false env fuel d e = .ok e' →
+    whnfCore .verified false env d e = .ok e' →
     Expr.WScoped d e → e.looseBVarsBounded 0 = true →
     Expr.LeavesBounded e →
     ∀ {ea ea' : Term},
@@ -68,9 +67,9 @@ is not the point. -/
 /-- The reduction loop, dual success, P currency, conditional on the
 point (task #342, L9). -/
 @[expose] def WhnfClaim {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) (fuel : Nat) : Prop :=
+    (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
-    whnf .verified false env fuel d e = .ok e' →
+    whnf .verified false env d e = .ok e' →
     Expr.WScoped d e → e.looseBVarsBounded 0 = true →
     Expr.LeavesBounded e →
     ∀ {ea ea' : Term},
@@ -88,9 +87,9 @@ point (task #342, L9). -/
 comparing two types or two members of one type closes with
 `eq_of_IsTy_of_ne_pt` / `IsTy.eq_of_ne_pt`. -/
 @[expose] def DefEqClaim {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) (fuel : Nat) : Prop :=
+    (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {a b : Expr} {Δa : List Term},
-    ConLeche.isDefEqCore .verified false env fuel d a b = .ok true →
+    ConLeche.isDefEqCore .verified false env d a b = .ok true →
     Expr.WScoped d a → a.looseBVarsBounded 0 = true →
     Expr.LeavesBounded a →
     Expr.WScoped d b → b.looseBVarsBounded 0 = true →
@@ -110,9 +109,9 @@ comparing two types or two members of one type closes with
 type's truthfulness are *conclusions*, and
 the type denotes a type. -/
 @[expose] def InferClaim {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) (fuel : Nat) : Prop :=
+    (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {e t : Expr} {Δa : List Term},
-    inferTypeCore .verified false env fuel d e = .ok t →
+    inferTypeCore .verified false env d e = .ok t →
     Expr.WScoped d e → e.looseBVarsBounded 0 = true →
     Expr.LeavesBounded e →
     ∀ {ea ta : Term},

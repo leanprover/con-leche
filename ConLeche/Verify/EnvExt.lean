@@ -2,12 +2,13 @@ module
 
 public import ConLeche.Verify.EnvExt.Whnf
 public import ConLeche.Kernel.Inductives.BlockTail
+import ConLeche.Verify.KnotInduct
 
 /-!
 # A run does not see an extension of the environment (task #480)
 
-**The knot theorem**: `env₂` extends `env₁`, `e` resolves in `env₁`, and the fuelled knot at the
-two environments is one run on `e`, at every entry point and every fuel, and what it returns
+**The knot theorem**: `env₂` extends `env₁`, `e` resolves in `env₁`, and the knot at the
+two environments is one run on `e`, at every entry point, and what it returns
 resolves in `env₁` (`knot_ext`).  What the knot reads past the term in hand is `StoredFacts`:
 every read is of a constant of a resolved term, of a stored term, or of a name such a constant's
 record gives.  `reducedFormer_ext` is the consequence for a former: its reduct at an extension is the reduct
@@ -20,7 +21,7 @@ namespace ConLeche.Verify
 
 open ConLeche
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
+variable {ω : Cmp} {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
 
 /-- What a lazy-delta step hands on resolves. -/
 def DeltaRes (env : Env) : DeltaStep → Prop
@@ -68,11 +69,11 @@ theorem res_binderPair {lam : Bool} {a b t₁ b₁ t₂ b₂ : Expr} (ha : Res e
 
 section Bodies
 
-variable (K : KR env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
+variable (K : KR ω env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
 include K
 
 theorem defeqSpine_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (defeqSpine r₂ env₂ d a b) (defeqSpine r₁ env₁ d a b) := by
+    Rel ω TT (defeqSpine r₂ env₂ d a b) (defeqSpine r₁ env₁ d a b) := by
   unfold defeqSpine
   cases a.getAppFn with
   | const n us =>
@@ -93,7 +94,7 @@ theorem defeqSpine_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
 
 theorem defeqBindersInner_rel (lam : Bool) {b₁ b₂ : Expr} (h₁ : Res env₁ b₁)
     (h₂ : Res env₁ b₂) :
-    Rel TT (defeqBindersInner mode r₂ lam d b₁ b₂) (defeqBindersInner mode r₁ lam d b₁ b₂) := by
+    Rel ω TT (defeqBindersInner mode r₂ lam d b₁ b₂) (defeqBindersInner mode r₁ lam d b₁ b₂) := by
   unfold defeqBindersInner
   refine Rel.bind (K.defeq (d + 1) h₁ h₂) fun v _ => ?_
   refine Rel.iteB v (fun _ => ?_) fun _ => Rel.ok trivial
@@ -105,15 +106,15 @@ theorem defeqBindersInner_rel (lam : Bool) {b₁ b₂ : Expr} (h₁ : Res env₁
 
 theorem defeqDomain_rel {fvs : List Expr} {ty₁ ty₂ dom₂ : Expr} (hfv : ∀ v ∈ fvs, Res env₁ v)
     (h₁ : Res env₁ ty₁) (hd : Res env₁ dom₂) :
-    Rel TT (defeqDomain r₂ d fvs ty₁ ty₂ dom₂) (defeqDomain r₁ d fvs ty₁ ty₂ dom₂) := by
+    Rel ω TT (defeqDomain r₂ d fvs ty₁ ty₂ dom₂) (defeqDomain r₁ d fvs ty₁ ty₂ dom₂) := by
   unfold defeqDomain
   exact Rel.ite (fun _ => Rel.ok trivial) fun _ => K.defeq d (res_instantiateList hfv 0 h₁) hd
 
 omit K in
-theorem defeqBinders_rel (K : KR env₁ r₂ r₁) (mode : CheckMode) (lam : Bool) :
+theorem defeqBinders_rel (K : KR ω env₁ r₂ r₁) (mode : CheckMode) (lam : Bool) :
     ∀ (fuel d : Nat) {fvs : List Expr} {ty₁ body₁ ty₂ body₂ : Expr}, (∀ v ∈ fvs, Res env₁ v) →
       Res env₁ ty₁ → Res env₁ body₁ → Res env₁ ty₂ → Res env₁ body₂ →
-      Rel TT (defeqBinders mode r₂ lam fuel d fvs ty₁ body₁ ty₂ body₂)
+      Rel ω TT (defeqBinders mode r₂ lam fuel d fvs ty₁ body₁ ty₂ body₂)
         (defeqBinders mode r₁ lam fuel d fvs ty₁ body₁ ty₂ body₂)
   | fuel, d, fvs, ty₁, body₁, ty₂, body₂, hfv, h₁, hb₁, h₂, hb₂ => by
     unfold defeqBinders
@@ -140,7 +141,7 @@ theorem defeqBinders_rel (K : KR env₁ r₂ r₁) (mode : CheckMode) (lam : Boo
         exact defeqBinders_rel K mode lam fuel (d + 1) hfv' h₃ h₄ h₅ h₆
 
 theorem quickDefEq_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (quickDefEq mode r₂ d a b) (quickDefEq mode r₁ d a b) := by
+    Rel ω TT (quickDefEq mode r₂ d a b) (quickDefEq mode r₁ d a b) := by
   unfold quickDefEq
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
   cases a <;> cases b <;> first
@@ -154,7 +155,7 @@ theorem quickDefEq_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
         fun _ _ => Rel.ok trivial
 
 theorem defeqOffset_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (defeqOffset r₂ d a b) (defeqOffset r₁ d a b) := by
+    Rel ω TT (defeqOffset r₂ d a b) (defeqOffset r₁ d a b) := by
   unfold defeqOffset
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
   cases hpa : a.natPred? with
@@ -166,7 +167,7 @@ theorem defeqOffset_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
       exact Rel.bind (K.defeq d (res_natPred ha hpa) (res_natPred hb hpb)) fun _ _ => Rel.ok trivial
 
 theorem tryUnfoldProjApp_rel {e : Expr} (he : Res env₁ e) :
-    Rel (ResO env₁) (tryUnfoldProjApp r₂ d e) (tryUnfoldProjApp r₁ d e) := by
+    Rel ω (ResO env₁) (tryUnfoldProjApp r₂ d e) (tryUnfoldProjApp r₁ d e) := by
   unfold tryUnfoldProjApp
   refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
   refine Rel.bind (K.whnfCore false d he) fun e' he' => ?_
@@ -174,7 +175,7 @@ theorem tryUnfoldProjApp_rel {e : Expr} (he : Res env₁ e) :
     Rel.ok fun x h => (Option.some.inj h) ▸ he'
 
 theorem deltaQuick_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (DeltaRes env₁) (deltaQuick mode r₂ d a b) (deltaQuick mode r₁ d a b) := by
+    Rel ω (DeltaRes env₁) (deltaQuick mode r₂ d a b) (deltaQuick mode r₁ d a b) := by
   unfold deltaQuick
   refine Rel.bind (quickDefEq_rel K d mode ha hb) fun o _ => ?_
   cases o with
@@ -186,7 +187,7 @@ include hx
 
 /-- The unfolding of one side, then the cheap normalization and the easy cases. -/
 theorem deltaLeft_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (DeltaRes env₁)
+    Rel ω (DeltaRes env₁)
       (match unfoldDefinition env₂ a with
        | some a₂ => do
          let a₃ ← r₂.whnfCore true d a₂
@@ -205,7 +206,7 @@ theorem deltaLeft_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
       deltaQuick_rel K d mode ha₃ hb
 
 theorem deltaRight_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (DeltaRes env₁)
+    Rel ω (DeltaRes env₁)
       (match unfoldDefinition env₂ b with
        | some b₂ => do
          let b₃ ← r₂.whnfCore true d b₂
@@ -224,7 +225,7 @@ theorem deltaRight_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
       deltaQuick_rel K d mode ha hb₃
 
 theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (DeltaRes env₁) (lazyDeltaStep mode r₂ env₂ d a b) (lazyDeltaStep mode r₁ env₁ d a b) := by
+    Rel ω (DeltaRes env₁) (lazyDeltaStep mode r₂ env₂ d a b) (lazyDeltaStep mode r₁ env₁ d a b) := by
   unfold lazyDeltaStep
   rw [unfoldableHead_ext hx ha, unfoldableHead_ext hx hb]
   cases unfoldableHead env₁ a with
@@ -263,10 +264,10 @@ theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
               deltaQuick_rel K d mode ha₃ hb₃
 
 omit K hx in
-theorem lazyDeltaReduction_rel (K : KR env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
+theorem lazyDeltaReduction_rel (K : KR ω env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
     (hx : EnvExt env₁ env₂) (eager : Bool) :
     ∀ (n : Nat) {a b : Expr}, Res env₁ a → Res env₁ b →
-      Rel (LazyResRes env₁) (lazyDeltaReduction mode eager r₂ env₂ d n a b)
+      Rel ω (LazyResRes env₁) (lazyDeltaReduction mode eager r₂ env₂ d n a b)
         (lazyDeltaReduction mode eager r₁ env₁ d n a b)
   | 0, _, _, _, _ => Rel.err _
   | n + 1, a, b, ha, hb => by
@@ -298,15 +299,15 @@ theorem lazyDeltaReduction_rel (K : KR env₁ r₂ r₁) (d : Nat) (mode : Check
           | unknown => exact Rel.ok ⟨ha, hb⟩
 
 omit K hx in
-theorem lazyDeltaProjReduction_rel (K : KR env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
+theorem lazyDeltaProjReduction_rel (K : KR ω env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
     (hx : EnvExt env₁ env₂) {sn : Name} (i : Nat) (hsn : (env₁.find? sn).isSome = true) :
     ∀ (n : Nat) {a b : Expr}, Res env₁ a → Res env₁ b →
-      Rel TT (lazyDeltaProjReduction mode r₂ env₂ d sn i n a b)
+      Rel ω TT (lazyDeltaProjReduction mode r₂ env₂ d sn i n a b)
         (lazyDeltaProjReduction mode r₁ env₁ d sn i n a b)
   | 0, _, _, _, _ => Rel.err _
   | n + 1, a, b, ha, hb => by
     simp only [lazyDeltaProjReduction]
-    have htail : Rel TT
+    have htail : Rel ω TT
         (do match ← reduceProjCore mode r₂ env₂ d sn i a with
           | some x =>
             match ← reduceProjCore mode r₂ env₂ d sn i b with
@@ -335,7 +336,7 @@ theorem lazyDeltaProjReduction_rel (K : KR env₁ r₂ r₁) (d : Nat) (mode : C
     | unknown => exact htail
 
 theorem defeqProjPair_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (defeqProjPair mode r₂ env₂ d a b) (defeqProjPair mode r₁ env₁ d a b) := by
+    Rel ω TT (defeqProjPair mode r₂ env₂ d a b) (defeqProjPair mode r₁ env₁ d a b) := by
   unfold defeqProjPair
   cases a <;> cases b <;> first
     | exact Rel.ok trivial
@@ -343,10 +344,10 @@ theorem defeqProjPair_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
         (res_proj.mp ha).2 (res_proj.mp hb).2) fun _ => Rel.ok trivial
 
 theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (defeqStuck mode r₂ env₂ d a b) (defeqStuck mode r₁ env₁ d a b) := by
+    Rel ω TT (defeqStuck mode r₂ env₂ d a b) (defeqStuck mode r₁ env₁ d a b) := by
   have hst := fun {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) => stuckIrrel_rel K d hx ha hb
   have hlam : ∀ {t body c : Expr} (_ : Res env₁ t) (_ : Res env₁ body) (_ : Res env₁ c),
-      Rel TT (do
+      Rel ω TT (do
           if ← etaCert mode r₂ env₂ d t body c then pure true
           else stuckIrrel r₂ env₂ d (.lam t body) c)
         (do
@@ -355,7 +356,7 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     Rel.bind (etaCert_rel K d mode ht hbo hc) fun v _ =>
       Rel.iteB v (fun _ => Rel.ok trivial) fun _ => hst (res_lam.mpr ⟨ht, hbo⟩) hc
   have hlam' : ∀ {t body c : Expr} (_ : Res env₁ t) (_ : Res env₁ body) (_ : Res env₁ c),
-      Rel TT (do
+      Rel ω TT (do
           if ← etaCert mode r₂ env₂ d t body c then pure true
           else stuckIrrel r₂ env₂ d c (.lam t body))
         (do
@@ -422,7 +423,7 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     | _ => exact hst ha hb
 
 theorem defeqLazy_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (defeqLazy mode eager r₂ env₂ d a b) (defeqLazy mode eager r₁ env₁ d a b) := by
+    Rel ω TT (defeqLazy mode eager r₂ env₂ d a b) (defeqLazy mode eager r₁ env₁ d a b) := by
   unfold defeqLazy
   refine Rel.bind (quickDefEq_rel K d mode ha hb) fun o _ => ?_
   cases o with
@@ -451,7 +452,7 @@ theorem defeqLazy_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res 
         exact Rel.ite (fun _ => defeqStuck_rel K d mode hx ha₁ hb₁) fun _ => K.defeq d ha₂ hb₂
 
 theorem defeqBody_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (defeqBody mode eager r₂ env₂ d a b) (defeqBody mode eager r₁ env₁ d a b) := by
+    Rel ω TT (defeqBody mode eager r₂ env₂ d a b) (defeqBody mode eager r₁ env₁ d a b) := by
   unfold defeqBody
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
   rw [ctorTargetFor_ext hx hb, ctorTargetFor_ext hx ha]
@@ -473,68 +474,254 @@ theorem defeqBody_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res 
 
 end Bodies
 
-/-! ## The knot -/
+/-! ## The knot
 
-/-- **The knot theorem.**  At every fuel and at either flag, the knot at an extension is the knot
-at `env₁` on terms resolving in `env₁`. -/
-theorem knot_ext (mode : CheckMode) (hx : EnvExt env₁ env₂) :
-    ∀ (fuel : Nat) (eager : Bool),
-      KR env₁ (pureFns mode eager env₂ fuel) (pureFns mode eager env₁ fuel)
-  | 0, _ =>
-    { whnfCore := fun _ _ _ _ => Rel.err _
-      whnf := fun _ _ _ => Rel.err _
-      infer := fun _ _ _ => Rel.err _
-      inferIO := fun _ _ _ => Rel.err _
-      defeq := fun _ _ _ _ _ => Rel.err _
-      defeqE := fun _ _ _ _ _ => Rel.err _ }
-  | fuel + 1, eager =>
-    have K := knot_ext mode hx fuel eager
-    have KE := knot_ext mode hx fuel true
-    { whnfCore := fun c d _ he => whnfCoreBody_rel K d hx mode c he
-      whnf := fun d _ he => whnfLoop_rel K d hx _ he
-      infer := fun d _ he => inferBody_rel K hx d he
-      inferIO := fun d _ he => inferBodyIO_rel K hx d he
-      defeq := fun d _ _ ha hb => defeqBody_rel K d mode hx eager ha hb
-      defeqE := fun d _ _ ha hb => defeqBody_rel KE d mode hx true ha hb }
+The knots at the two environments are two least fixed points, so they are related by two
+fixpoint inductions, one per environment, each comparing the approximations of its knot with
+the other knot in the flat order: below the knot at `env₂` (`knot_ext_ge`, which also gives that
+the knot at `env₁` returns resolved terms), and below the knot at `env₁` (`knot_ext_le`).  The
+bodies are related at either comparison (`Rel ω`), so both steps are the body lemmas above;
+antisymmetry gives the equality. -/
 
--- The kernel's check of this structural recursion unfolds the knot's head
--- normalization, whose ι case split reads the stored facts first (`iotaCaseAt`,
--- task #573) and so is one level deeper: the default limit no longer covers it.
-set_option maxHeartbeats 1000000 in
+section Knot
+open Lean.Order
+
+/-- A true proposition is admissible. -/
+theorem admissible_true {α : Sort u} [CCPO α] {C : Prop} (hC : C) : admissible (fun _ : α => C) :=
+  (funext fun _ => propext ⟨fun _ => trivial, fun _ => hC⟩ : (fun _ : α => C) = fun _ => True) ▸
+    admissible_const_true
+
+/-- A run below a fixed run, its successes satisfying `P`, is admissible. -/
+theorem Rel.admissible_ge {α : Type} (P : α → Prop) (g : CheckM α) :
+    admissible (fun x => Rel .ge P g x) :=
+  admissible_and _ _ (ConLeche.admissible_le g)
+    (admissible_pi _ fun y => CheckM.admissible_eq_ok (P y) y)
+
+/-- A run below a fixed run whose successes satisfy `P` is admissible. -/
+theorem Rel.admissible_le {α : Type} (P : α → Prop) (g : CheckM α)
+    (hg : ∀ y, g = .ok y → P y) : admissible (fun x => Rel .le P x g) :=
+  admissible_and _ _ (ConLeche.admissible_le g) (admissible_true hg)
+
+/-- An admissible predicate under a hypothesis is admissible. -/
+theorem admissible_imp {α : Sort u} [CCPO α] {p : Prop} {Q : p → α → Prop}
+    (h : ∀ hp, admissible (Q hp)) : admissible (fun x => ∀ hp : p, Q hp x) :=
+  admissible_pi (fun x hp => Q hp x) h
+
+/-- A slot predicate at a two-argument slot (depth, term), pointwise admissible. -/
+theorem admissible_slot2 {γ : Type} (Q : Nat → Expr → CheckM γ → Prop)
+    (h : ∀ d e, admissible (Q d e)) :
+    admissible (fun f : Nat → Expr → CheckM γ => ∀ d e, Q d e (f d e)) :=
+  admissible_pi_apply (P := fun d (g : Expr → CheckM γ) => ∀ e, Q d e (g e))
+    fun d => admissible_pi_apply (P := fun e x => Q d e x) (h d)
+
+/-- A slot predicate at a three-argument slot, pointwise admissible. -/
+theorem admissible_slot3 {γ C : Type} (Q : Nat → Expr → C → CheckM γ → Prop)
+    (h : ∀ d e c, admissible (Q d e c)) :
+    admissible (fun f : Nat → Expr → C → CheckM γ => ∀ d e c, Q d e c (f d e c)) :=
+  admissible_pi_apply (P := fun d (g : Expr → C → CheckM γ) => ∀ e c, Q d e c (g e c))
+    fun d => admissible_pi_apply (P := fun e (g : C → CheckM γ) => ∀ c, Q d e c (g c))
+      fun e => admissible_pi_apply (P := fun c x => Q d e c x) (h d e)
+
+/-- Two one-sided comparisons are the same run. -/
+theorem Rel.of_le_ge {α : Type} {P : α → Prop} {x₂ x₁ : CheckM α} (h₁ : Rel .le P x₂ x₁)
+    (h₂ : Rel .ge P x₂ x₁) : Rel .eq P x₂ x₁ :=
+  ⟨PartialOrder.rel_antisymm h₁.1 h₂.1, h₂.2⟩
+
+variable (mode : CheckMode) (hx : EnvExt env₁ env₂)
+include hx
+
+/-- **The knot at `env₁` lies below the knot at an extension**, on resolved terms, and returns
+resolved terms (fixpoint induction at `env₁`). -/
+theorem knot_ext_ge : ∀ eager : Bool,
+    KR .ge env₁ (pureFns mode eager env₂) (pureFns mode eager env₁) := by
+  have h := knot_induct mode env₁
+    (fun eager wc => ∀ d e c, Res env₁ e →
+      Rel .ge (Res env₁) (whnfCore mode eager env₂ d e c) (wc d e c))
+    (fun eager wh => ∀ d e, Res env₁ e → Rel .ge (Res env₁) (whnf mode eager env₂ d e) (wh d e))
+    (fun eager inf => ∀ d e, Res env₁ e →
+      Rel .ge (Res env₁) (inferTypeCore mode eager env₂ d e) (inf d e))
+    (fun eager io => ∀ d e, Res env₁ e →
+      Rel .ge (Res env₁) (inferTypeIO mode eager env₂ d e) (io d e))
+    (fun eager dq => ∀ d a b, Res env₁ a → Res env₁ b →
+      Rel .ge TT (isDefEqCore mode eager env₂ d a b) (dq d a b))
+    (fun eager => admissible_slot3 (fun d e c x => Res env₁ e →
+        Rel .ge (Res env₁) (whnfCore mode eager env₂ d e c) x)
+      fun _ _ _ => admissible_imp fun _ => Rel.admissible_ge _ _)
+    (fun eager => admissible_slot2 (fun d e x => Res env₁ e →
+        Rel .ge (Res env₁) (whnf mode eager env₂ d e) x)
+      fun _ _ => admissible_imp fun _ => Rel.admissible_ge _ _)
+    (fun eager => admissible_slot2 (fun d e x => Res env₁ e →
+        Rel .ge (Res env₁) (inferTypeCore mode eager env₂ d e) x)
+      fun _ _ => admissible_imp fun _ => Rel.admissible_ge _ _)
+    (fun eager => admissible_slot2 (fun d e x => Res env₁ e →
+        Rel .ge (Res env₁) (inferTypeIO mode eager env₂ d e) x)
+      fun _ _ => admissible_imp fun _ => Rel.admissible_ge _ _)
+    (fun eager => admissible_slot3 (fun d a b x => Res env₁ a → Res env₁ b →
+        Rel .ge TT (isDefEqCore mode eager env₂ d a b) x)
+      fun _ _ _ => admissible_imp fun _ => admissible_imp fun _ => Rel.admissible_ge _ _)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager d e c he => by
+      have K : KR .ge env₁ (pureFns mode eager env₂) (knotRec wc io dq inf wh eager) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hinf eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [whnfCore_unfold]
+      exact whnfCoreBody_rel K d hx mode c he)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager d e he => by
+      have K : KR .ge env₁ (pureFns mode eager env₂) (knotRec wc io dq inf wh eager) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hinf eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [whnf_unfold]
+      exact whnfLoop_rel K d hx _ he)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager d e he => by
+      have K : KR .ge env₁ (pureFns mode eager env₂) (knotRec wc io dq inf wh eager) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hinf eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [inferTypeCore_unfold]
+      exact inferBody_rel K hx d he)
+    (fun wc io dq wh hwc hio hdq hwh eager d e he => by
+      -- the io body reads the io view: its `infer` slot is the io slot
+      have K : KR .ge env₁ (pureFns mode eager env₂).ioView (knotRec wc io dq io wh eager) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hio eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [inferTypeIO_unfold]
+      exact inferBodyIO_rel K hx d he)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager d a b ha hb => by
+      have K : KR .ge env₁ (pureFns mode eager env₂) (knotRec wc io dq inf wh eager) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hinf eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [isDefEqCore_unfold]
+      exact defeqBody_rel K d mode hx eager ha hb)
+  intro eager
+  obtain ⟨hwc, hwh, hinf, hdq, hio⟩ := h eager
+  exact ⟨fun c d _ he => hwc d _ c he, fun d _ he => hwh d _ he, fun d _ he => hinf d _ he,
+    fun d _ he => hio d _ he, fun d _ _ ha hb => hdq d _ _ ha hb,
+    fun d _ _ ha hb => (h true).2.2.2.1 d _ _ ha hb⟩
+
+/-- **The knot at an extension lies below the knot at `env₁`**, on resolved terms (fixpoint
+induction at `env₂`; what the knot at `env₁` returns resolves by `knot_ext_ge`). -/
+theorem knot_ext_le : ∀ eager : Bool,
+    KR .le env₁ (pureFns mode eager env₂) (pureFns mode eager env₁) := by
+  have G := knot_ext_ge mode hx
+  have h := knot_induct mode env₂
+    (fun eager wc => ∀ d e c, Res env₁ e →
+      Rel .le (Res env₁) (wc d e c) (whnfCore mode eager env₁ d e c))
+    (fun eager wh => ∀ d e, Res env₁ e → Rel .le (Res env₁) (wh d e) (whnf mode eager env₁ d e))
+    (fun eager inf => ∀ d e, Res env₁ e →
+      Rel .le (Res env₁) (inf d e) (inferTypeCore mode eager env₁ d e))
+    (fun eager io => ∀ d e, Res env₁ e →
+      Rel .le (Res env₁) (io d e) (inferTypeIO mode eager env₁ d e))
+    (fun eager dq => ∀ d a b, Res env₁ a → Res env₁ b →
+      Rel .le TT (dq d a b) (isDefEqCore mode eager env₁ d a b))
+    (fun eager => admissible_slot3 (fun d e c x => Res env₁ e →
+        Rel .le (Res env₁) x (whnfCore mode eager env₁ d e c))
+      fun d _ c => admissible_imp fun he => Rel.admissible_le _ _ ((G eager).whnfCore c d he).2)
+    (fun eager => admissible_slot2 (fun d e x => Res env₁ e →
+        Rel .le (Res env₁) x (whnf mode eager env₁ d e))
+      fun d _ => admissible_imp fun he => Rel.admissible_le _ _ ((G eager).whnf d he).2)
+    (fun eager => admissible_slot2 (fun d e x => Res env₁ e →
+        Rel .le (Res env₁) x (inferTypeCore mode eager env₁ d e))
+      fun d _ => admissible_imp fun he => Rel.admissible_le _ _ ((G eager).infer d he).2)
+    (fun eager => admissible_slot2 (fun d e x => Res env₁ e →
+        Rel .le (Res env₁) x (inferTypeIO mode eager env₁ d e))
+      fun d _ => admissible_imp fun he => Rel.admissible_le _ _ ((G eager).inferIO d he).2)
+    (fun eager => admissible_slot3 (fun d a b x => Res env₁ a → Res env₁ b →
+        Rel .le TT x (isDefEqCore mode eager env₁ d a b))
+      fun _ _ _ => admissible_imp fun _ => admissible_imp fun _ =>
+        Rel.admissible_le _ _ fun _ _ => trivial)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager d e c he => by
+      have K : KR .le env₁ (knotRec wc io dq inf wh eager) (pureFns mode eager env₁) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hinf eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [whnfCore_unfold]
+      exact whnfCoreBody_rel K d hx mode c he)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager d e he => by
+      have K : KR .le env₁ (knotRec wc io dq inf wh eager) (pureFns mode eager env₁) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hinf eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [whnf_unfold]
+      exact whnfLoop_rel K d hx _ he)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager d e he => by
+      have K : KR .le env₁ (knotRec wc io dq inf wh eager) (pureFns mode eager env₁) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hinf eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [inferTypeCore_unfold]
+      exact inferBody_rel K hx d he)
+    (fun wc io dq wh hwc hio hdq hwh eager d e he => by
+      have K : KR .le env₁ (knotRec wc io dq io wh eager) (pureFns mode eager env₁).ioView :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hio eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [inferTypeIO_unfold]
+      exact inferBodyIO_rel K hx d he)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager d a b ha hb => by
+      have K : KR .le env₁ (knotRec wc io dq inf wh eager) (pureFns mode eager env₁) :=
+        ⟨fun c d _ he => hwc eager d _ c he, fun d _ he => hwh eager d _ he,
+          fun d _ he => hinf eager d _ he, fun d _ he => hio eager d _ he,
+          fun d _ _ ha hb => hdq eager d _ _ ha hb, fun d _ _ ha hb => hdq true d _ _ ha hb⟩
+      rw [isDefEqCore_unfold]
+      exact defeqBody_rel K d mode hx eager ha hb)
+  intro eager
+  obtain ⟨hwc, hwh, hinf, hdq, hio⟩ := h eager
+  exact ⟨fun c d _ he => hwc d _ c he, fun d _ he => hwh d _ he, fun d _ he => hinf d _ he,
+    fun d _ he => hio d _ he, fun d _ _ ha hb => hdq d _ _ ha hb,
+    fun d _ _ ha hb => (h true).2.2.2.1 d _ _ ha hb⟩
+
+/-- **The knot theorem.**  At either flag, the knot at an extension is the knot at `env₁` on
+terms resolving in `env₁`. -/
+theorem knot_ext (eager : Bool) :
+    KR .eq env₁ (pureFns mode eager env₂) (pureFns mode eager env₁) :=
+  have L := knot_ext_le mode hx eager
+  have G := knot_ext_ge mode hx eager
+  ⟨fun c d _ he => (L.whnfCore c d he).of_le_ge (G.whnfCore c d he),
+    fun d _ he => (L.whnf d he).of_le_ge (G.whnf d he),
+    fun d _ he => (L.infer d he).of_le_ge (G.infer d he),
+    fun d _ he => (L.inferIO d he).of_le_ge (G.inferIO d he),
+    fun d _ _ ha hb => (L.defeq d ha hb).of_le_ge (G.defeq d ha hb),
+    fun d _ _ ha hb => (L.defeqE d ha hb).of_le_ge (G.defeqE d ha hb)⟩
+
+end Knot
+
 /-- The telescope walk of a former, at an extension. -/
-theorem whnfTelescope_ext (hx : EnvExt env₁ env₂) (F : Nat) :
+theorem whnfTelescope_ext (hx : EnvExt env₁ env₂) :
     ∀ (n i : Nat) {e : Expr}, Res env₁ e →
-      whnfTelescope (fueledOps .verified F) env₂ i n e =
-        whnfTelescope (fueledOps .verified F) env₁ i n e
+      whnfTelescope (pureOps .verified) env₂ i n e =
+        whnfTelescope (pureOps .verified) env₁ i n e
   | 0, i, e, he => by
     unfold whnfTelescope
-    obtain ⟨hw, -⟩ := (knot_ext .verified hx F false).whnf i he
-    have hw' : (fueledOps .verified F).whnf env₂ i e = (fueledOps .verified F).whnf env₁ i e := hw
+    obtain ⟨hw, -⟩ := (knot_ext .verified hx false).whnf i he
+    have hw' : (pureOps .verified).whnf env₂ i e = (pureOps .verified).whnf env₁ i e := hw
     rw [hw']
   | n + 1, i, e, he => by
     unfold whnfTelescope
-    obtain ⟨hw, hP⟩ := (knot_ext .verified hx F false).whnf i he
-    have hw' : (fueledOps .verified F).whnf env₂ i e = (fueledOps .verified F).whnf env₁ i e := hw
+    obtain ⟨hw, hP⟩ := (knot_ext .verified hx false).whnf i he
+    have hw' : (pureOps .verified).whnf env₂ i e = (pureOps .verified).whnf env₁ i e := hw
     rw [hw']
-    cases hr : (fueledOps .verified F).whnf env₁ i e with
+    cases hr : (pureOps .verified).whnf env₁ i e with
     | error _ => rfl
     | ok w =>
       have hres : Res env₁ w := hP w hr
       cases w with
       | forallE dom body =>
         obtain ⟨hd, hb⟩ := res_forall.mp hres
-        have := whnfTelescope_ext hx F n (i + 1) (res_open (d := i) hd hb)
+        have := whnfTelescope_ext hx n (i + 1) (res_open (d := i) hd hb)
         simp only [bind, Except.bind]
         rw [this]
       | _ => rfl
 
 /-- **A former's reduct at an extension is the one at the prefix.** -/
 theorem reducedFormer_ext {envB env : Env} (hx : EnvExt envB env)
-    {cv : ConstantVal} {n F : Nat} {f : ConstantVal} (hr : cv.type.constsResolve envB = true)
-    (h : reducedFormer (fueledOps .verified F) envB cv n = .ok f) :
-    reducedFormer (fueledOps .verified F) env cv n = .ok f := by
+    {cv : ConstantVal} {n : Nat} {f : ConstantVal} (hr : cv.type.constsResolve envB = true)
+    (h : reducedFormer (pureOps .verified) envB cv n = .ok f) :
+    reducedFormer (pureOps .verified) env cv n = .ok f := by
   unfold reducedFormer at h ⊢
-  rw [whnfTelescope_ext hx F n 0 hr]
+  rw [whnfTelescope_ext hx n 0 hr]
   exact h
 
 end ConLeche.Verify

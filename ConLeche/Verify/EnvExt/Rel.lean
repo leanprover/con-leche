@@ -1,62 +1,105 @@
 module
 
 public import ConLeche.Verify.EnvExt.Reads
+public import ConLeche.Kernel.CoreOrder
 
 /-!
 # A run does not see an extension of the environment: the reduction bodies (task #480)
 
-`Rel P x₂ x₁`: two runs are the same run, and what it returns has `P`.  `KR` is that relation at
+`Rel ω P x₂ x₁`: two runs compare by `ω` — the same run (`.eq`), or one below the other in the
+flat order (`.le`, `.ge`) — and what the second returns has `P`.  `KR ω` is that relation at
 every slot of two knot records, on resolved terms.  Each body of `Kernel/Core.lean` used by
-reduction, at two environments, is related here, given `KR` one level down.
+reduction, at two environments, is related here, given `KR ω` at the records it calls: the two
+one-sided comparisons are what fixpoint induction ties (`knot_ext`), the equality is their
+conclusion.
 -/
 
 @[expose] public section
 
 namespace ConLeche.Verify
 
-open ConLeche
+open ConLeche Lean.Order
 
-/-- Two runs are the same run, and what it returns has `P`. -/
-def Rel {α : Type} (P : α → Prop) (x₂ x₁ : CheckM α) : Prop :=
-  x₂ = x₁ ∧ ∀ y, x₁ = .ok y → P y
+/-- How two runs compare: the same run, or one below the other in the flat order of
+`ConLeche/Kernel/CoreOrder.lean`. -/
+inductive Cmp where
+  | eq | le | ge
+
+/-- The comparison `o` between two runs. -/
+def Cmp.R {α : Type} (o : Cmp) (x₂ x₁ : CheckM α) : Prop :=
+  match o with
+  | .eq => x₂ = x₁
+  | .le => x₂ ⊑ x₁
+  | .ge => x₁ ⊑ x₂
+
+/-- Two runs compare by `ω`, and what the second returns has `P`. -/
+def Rel {α : Type} (ω : Cmp) (P : α → Prop) (x₂ x₁ : CheckM α) : Prop :=
+  ω.R x₂ x₁ ∧ ∀ y, x₁ = .ok y → P y
 
 /-- No condition on what a run returns. -/
 abbrev TT {α : Type} : α → Prop := fun _ => True
 
+theorem Cmp.R_refl {α : Type} (o : Cmp) (x : CheckM α) : o.R x x := by
+  cases o
+  · exact rfl
+  · exact PartialOrder.rel_refl
+  · exact PartialOrder.rel_refl
+
 namespace Rel
 
-variable {α β : Type} {P : α → Prop} {Q : β → Prop}
+variable {α β : Type} {ω : Cmp} {P : α → Prop} {Q : β → Prop}
 
-theorem ok {a : α} (h : P a) : Rel P (.ok a) (.ok a) :=
-  ⟨rfl, fun _ hy => by
+theorem ok {a : α} (h : P a) : Rel ω P (.ok a) (.ok a) :=
+  ⟨ω.R_refl _, fun _ hy => by
     obtain rfl := Except.ok.inj hy
     exact h⟩
 
-theorem err (e : CheckError) : Rel P (.error e) (.error e) :=
-  ⟨rfl, fun _ hy => nomatch hy⟩
+theorem err (e : CheckError) : Rel ω P (.error e) (.error e) :=
+  ⟨ω.R_refl _, fun _ hy => nomatch hy⟩
 
-theorem triv {x : CheckM α} : Rel TT x x := ⟨rfl, fun _ _ => trivial⟩
+theorem triv {x : CheckM α} : Rel ω TT x x := ⟨ω.R_refl _, fun _ _ => trivial⟩
 
-theorem bind {x₂ x₁ : CheckM β} {k₂ k₁ : β → CheckM α} (h : Rel Q x₂ x₁)
-    (hk : ∀ y, Q y → Rel P (k₂ y) (k₁ y)) : Rel P (x₂ >>= k₂) (x₁ >>= k₁) := by
-  obtain ⟨rfl, hQ⟩ := h
-  cases hx : x₂ with
-  | error e => exact err e
-  | ok y =>
-    obtain ⟨he, hp⟩ := hk y (hQ y hx)
-    exact ⟨he, hp⟩
+theorem bind {x₂ x₁ : CheckM β} {k₂ k₁ : β → CheckM α} (h : Rel ω Q x₂ x₁)
+    (hk : ∀ y, Q y → Rel ω P (k₂ y) (k₁ y)) : Rel ω P (x₂ >>= k₂) (x₁ >>= k₁) := by
+  obtain ⟨hR, hQ⟩ := h
+  have hP : ∀ z, (x₁ >>= k₁) = .ok z → P z := by
+    intro z hz
+    cases hx : x₁ with
+    | error e => rw [hx] at hz; exact nomatch hz
+    | ok y => rw [hx] at hz; exact (hk y (hQ y hx)).2 z hz
+  refine ⟨?_, hP⟩
+  cases ω with
+  | eq =>
+    cases (hR : x₂ = x₁)
+    cases hx : x₂ with
+    | error e => exact rfl
+    | ok y => exact (hk y (hQ y hx)).1
+  | le =>
+    cases (hR : x₂ ⊑ x₁) with
+    | bot => exact FlatOrder.rel.bot
+    | refl =>
+      cases hx : x₂ with
+      | error e => exact PartialOrder.rel_refl
+      | ok y => exact (hk y (hQ y hx)).1
+  | ge =>
+    cases (hR : x₁ ⊑ x₂) with
+    | bot => exact FlatOrder.rel.bot
+    | refl =>
+      cases hx : x₂ with
+      | error e => exact PartialOrder.rel_refl
+      | ok y => exact (hk y (hQ y hx)).1
 
 theorem ite {c : Prop} [Decidable c] {a₂ a₁ b₂ b₁ : CheckM α}
-    (h₁ : c → Rel P a₂ a₁) (h₂ : ¬c → Rel P b₂ b₁) :
-    Rel P (if c then a₂ else b₂) (if c then a₁ else b₁) := by
+    (h₁ : c → Rel ω P a₂ a₁) (h₂ : ¬c → Rel ω P b₂ b₁) :
+    Rel ω P (if c then a₂ else b₂) (if c then a₁ else b₁) := by
   by_cases hc : c
   · simpa only [hc, ↓reduceIte] using h₁ hc
   · simpa only [hc, ↓reduceIte] using h₂ hc
 
 /-- Branching on a returned verdict. -/
 theorem iteB (b : Bool) {a₂ a₁ b₂ b₁ : CheckM α}
-    (h₁ : b = true → Rel P a₂ a₁) (h₂ : b = false → Rel P b₂ b₁) :
-    Rel P (if b = true then a₂ else b₂) (if b = true then a₁ else b₁) := by
+    (h₁ : b = true → Rel ω P a₂ a₁) (h₂ : b = false → Rel ω P b₂ b₁) :
+    Rel ω P (if b = true then a₂ else b₂) (if b = true then a₁ else b₁) := by
   cases b
   · exact h₂ rfl
   · exact h₁ rfl
@@ -64,17 +107,17 @@ theorem iteB (b : Bool) {a₂ a₁ b₂ b₁ : CheckM α}
 end Rel
 
 /-- **The relation at every slot of two records**, on resolved terms. -/
-structure KR (env₁ : Env) (r₂ r₁ : CoreFns CheckM) : Prop where
-  whnfCore : ∀ c d {e}, Res env₁ e → Rel (Res env₁) (r₂.whnfCore c d e) (r₁.whnfCore c d e)
-  whnf : ∀ d {e}, Res env₁ e → Rel (Res env₁) (r₂.whnf d e) (r₁.whnf d e)
-  infer : ∀ d {e}, Res env₁ e → Rel (Res env₁) (r₂.infer d e) (r₁.infer d e)
-  inferIO : ∀ d {e}, Res env₁ e → Rel (Res env₁) (r₂.inferIO d e) (r₁.inferIO d e)
-  defeq : ∀ d {a b}, Res env₁ a → Res env₁ b → Rel TT (r₂.defeq d a b) (r₁.defeq d a b)
-  defeqE : ∀ d {a b}, Res env₁ a → Res env₁ b → Rel TT (r₂.defeqE d a b) (r₁.defeqE d a b)
+structure KR (ω : Cmp) (env₁ : Env) (r₂ r₁ : CoreFns CheckM) : Prop where
+  whnfCore : ∀ c d {e}, Res env₁ e → Rel ω (Res env₁) (r₂.whnfCore c d e) (r₁.whnfCore c d e)
+  whnf : ∀ d {e}, Res env₁ e → Rel ω (Res env₁) (r₂.whnf d e) (r₁.whnf d e)
+  infer : ∀ d {e}, Res env₁ e → Rel ω (Res env₁) (r₂.infer d e) (r₁.infer d e)
+  inferIO : ∀ d {e}, Res env₁ e → Rel ω (Res env₁) (r₂.inferIO d e) (r₁.inferIO d e)
+  defeq : ∀ d {a b}, Res env₁ a → Res env₁ b → Rel ω TT (r₂.defeq d a b) (r₁.defeq d a b)
+  defeqE : ∀ d {a b}, Res env₁ a → Res env₁ b → Rel ω TT (r₂.defeqE d a b) (r₁.defeqE d a b)
 
 /-- The io view of two related records. -/
-theorem KR.ioView {env₁ : Env} {r₂ r₁ : CoreFns CheckM} (K : KR env₁ r₂ r₁) :
-    KR env₁ r₂.ioView r₁.ioView where
+theorem KR.ioView {ω : Cmp} {env₁ : Env} {r₂ r₁ : CoreFns CheckM} (K : KR ω env₁ r₂ r₁) :
+    KR ω env₁ r₂.ioView r₁.ioView where
   whnfCore := K.whnfCore
   whnf := K.whnf
   infer := K.inferIO
@@ -82,7 +125,7 @@ theorem KR.ioView {env₁ : Env} {r₂ r₁ : CoreFns CheckM} (K : KR env₁ r�
   defeq := K.defeq
   defeqE := K.defeqE
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
+variable {ω : Cmp} {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
 
 theorem res_take {l : List Expr} (h : ∀ a ∈ l, Res env₁ a) (n : Nat) :
     ∀ a ∈ l.take n, Res env₁ a :=
@@ -100,11 +143,11 @@ theorem res_etaProjs {T : Name} {b : Expr} (hT : (env₁.find? T).isSome = true)
 
 section Bodies
 
-variable (K : KR env₁ r₂ r₁) (d : Nat)
+variable (K : KR ω env₁ r₂ r₁) (d : Nat)
 include K
 
 theorem defEqList_rel : ∀ (as bs : List Expr), (∀ a ∈ as, Res env₁ a) → (∀ b ∈ bs, Res env₁ b) →
-    Rel TT (defEqList r₂ env₂ d as bs) (defEqList r₁ env₁ d as bs)
+    Rel ω TT (defEqList r₂ env₂ d as bs) (defEqList r₁ env₁ d as bs)
   | [], [], _, _ => Rel.ok trivial
   | [], _ :: _, _, _ | _ :: _, [], _, _ => Rel.ok trivial
   | a :: as, b :: bs, ha, hb => by
@@ -116,7 +159,7 @@ theorem defEqList_rel : ∀ (as bs : List Expr), (∀ a ∈ as, Res env₁ a) �
 
 theorem iotaCertsFull_rel : ∀ (ty : Expr) (args : List Expr), Res env₁ ty →
     (∀ a ∈ args, Res env₁ a) →
-    Rel TT (iotaCertsFull r₂ env₂ d ty args) (iotaCertsFull r₁ env₁ d ty args)
+    Rel ω TT (iotaCertsFull r₂ env₂ d ty args) (iotaCertsFull r₁ env₁ d ty args)
   | _, [], _, _ => by
     simp only [iotaCertsFull]
     exact Rel.ok trivial
@@ -150,7 +193,7 @@ theorem res_piResidual : ∀ {t : Expr} {args : List Expr} {r : Expr}, Res env�
 
 theorem iotaIndexOk_rel (mI rP cnP : Nat) {tyCtor : Expr} {margs idx : List Expr}
     (ht : Res env₁ tyCtor) (hm : ∀ a ∈ margs, Res env₁ a) (hi : ∀ a ∈ idx, Res env₁ a) :
-    Rel TT (iotaIndexOk r₂ env₂ d mI rP cnP tyCtor margs idx)
+    Rel ω TT (iotaIndexOk r₂ env₂ d mI rP cnP tyCtor margs idx)
       (iotaIndexOk r₁ env₁ d mI rP cnP tyCtor margs idx) := by
   unfold iotaIndexOk
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
@@ -161,7 +204,7 @@ theorem iotaIndexOk_rel (mI rP cnP : Nat) {tyCtor : Expr} {margs idx : List Expr
       (res_drop (res_getAppArgs (res_piResidual ht hm hp)) cnP) hi
 
 theorem proofIrrel_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (proofIrrel r₂ d a b) (proofIrrel r₁ d a b) := by
+    Rel ω TT (proofIrrel r₂ d a b) (proofIrrel r₁ d a b) := by
   unfold proofIrrel
   refine Rel.bind (K.inferIO d ha) fun ta hta => Rel.bind (K.inferIO d hta) fun tt htt =>
     Rel.bind (K.whnf d htt) fun w _ => ?_
@@ -176,7 +219,7 @@ theorem proofIrrel_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
   | _ => exact Rel.ok trivial
 
 theorem propIrrel_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (propIrrel r₂ env₂ d a b) (propIrrel r₁ env₁ d a b) := by
+    Rel ω TT (propIrrel r₂ env₂ d a b) (propIrrel r₁ env₁ d a b) := by
   unfold propIrrel
   rw [notProofFast_ext hx ha, notProofFast_ext hx hb, isProofFast_ext hx ha, isProofFast_ext hx hb]
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
@@ -194,7 +237,7 @@ theorem propIrrel_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env₁ 
 
 theorem structEtaCertWith_rel (hx : EnvExt env₁ env₂) {a b wtb : Expr} (ha : Res env₁ a)
     (hb : Res env₁ b) (hw : Res env₁ wtb) :
-    Rel TT (structEtaCertWith r₂ env₂ d a b wtb) (structEtaCertWith r₁ env₁ d a b wtb) := by
+    Rel ω TT (structEtaCertWith r₂ env₂ d a b wtb) (structEtaCertWith r₁ env₁ d a b wtb) := by
   unfold structEtaCertWith
   cases hfn : a.getAppFn with
   | const c us =>
@@ -238,7 +281,7 @@ theorem structEtaCertWith_rel (hx : EnvExt env₁ env₂) {a b wtb : Expr} (ha :
 
 theorem structEtaFull_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env₁ a)
     (hb : Res env₁ b) :
-    Rel TT (structEtaFull r₂ env₂ d a b) (structEtaFull r₁ env₁ d a b) := by
+    Rel ω TT (structEtaFull r₂ env₂ d a b) (structEtaFull r₁ env₁ d a b) := by
   unfold structEtaFull
   rw [etaCtorShape_ext hx ha]
   refine Rel.ite (fun _ => ?_) fun _ => Rel.ok trivial
@@ -248,7 +291,7 @@ theorem structEtaFull_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env
 omit d in
 theorem structEtaExpand_rel (hx : EnvExt env₁ env₂) :
     ∀ (k d : Nat) {a b t : Expr}, Res env₁ a → Res env₁ b → Res env₁ t →
-      Rel TT (structEtaExpand r₂ env₂ k d a b t) (structEtaExpand r₁ env₁ k d a b t)
+      Rel ω TT (structEtaExpand r₂ env₂ k d a b t) (structEtaExpand r₁ env₁ k d a b t)
   | 0, d, _, _, _, ha, hb, _ => structEtaFull_rel K d hx ha hb
   | k + 1, d, a, b, t, ha, hb, ht => by
     cases t with
@@ -261,7 +304,7 @@ theorem structEtaExpand_rel (hx : EnvExt env₁ env₂) :
 
 theorem structEtaCert_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env₁ a)
     (hb : Res env₁ b) :
-    Rel TT (structEtaCert r₂ env₂ d a b) (structEtaCert r₁ env₁ d a b) := by
+    Rel ω TT (structEtaCert r₂ env₂ d a b) (structEtaCert r₁ env₁ d a b) := by
   unfold structEtaCert
   rw [etaCtorShape_ext hx ha, etaCtorPartial_ext hx ha]
   refine Rel.ite (fun _ => structEtaFull_rel K d hx ha hb) fun _ => ?_
@@ -275,7 +318,7 @@ theorem structEtaCert_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env
     exact Rel.iteB v (fun _ => structEtaExpand_rel K hx k d ha hb hta) fun _ => Rel.ok trivial
 
 theorem isPropType_rel {T : Expr} (hT : Res env₁ T) :
-    Rel TT (isPropType r₂ d T) (isPropType r₁ d T) := by
+    Rel ω TT (isPropType r₂ d T) (isPropType r₁ d T) := by
   unfold isPropType
   refine Rel.bind (K.inferIO d hT) fun tt htt => Rel.bind (K.whnf d htt) fun w _ => ?_
   cases w with
@@ -284,9 +327,9 @@ theorem isPropType_rel {T : Expr} (hT : Res env₁ T) :
 
 omit d in
 theorem unitLikeFields_rel {ul₂ ul₁ : Nat → Expr → CheckM Bool}
-    (hul : ∀ d {e}, Res env₁ e → Rel TT (ul₂ d e) (ul₁ d e)) :
+    (hul : ∀ d {e}, Res env₁ e → Rel ω TT (ul₂ d e) (ul₁ d e)) :
     ∀ (n d : Nat) {t : Expr}, Res env₁ t →
-      Rel TT (unitLikeFields r₂ ul₂ n d t) (unitLikeFields r₁ ul₁ n d t)
+      Rel ω TT (unitLikeFields r₂ ul₂ n d t) (unitLikeFields r₁ ul₁ n d t)
   | 0, d, _, _ => Rel.ok trivial
   | n + 1, d, t, ht => by
     cases t with
@@ -299,8 +342,8 @@ theorem unitLikeFields_rel {ul₂ ul₁ : Nat → Expr → CheckM Bool}
     | _ => exact Rel.ok trivial
 
 theorem unitLikeStruct_rel (hx : EnvExt env₁ env₂) {ul₂ ul₁ : Nat → Expr → CheckM Bool}
-    (hul : ∀ d {e}, Res env₁ e → Rel TT (ul₂ d e) (ul₁ d e)) {w : Expr} (hw : Res env₁ w) :
-    Rel TT (unitLikeStruct r₂ ul₂ env₂ d w) (unitLikeStruct r₁ ul₁ env₁ d w) := by
+    (hul : ∀ d {e}, Res env₁ e → Rel ω TT (ul₂ d e) (ul₁ d e)) {w : Expr} (hw : Res env₁ w) :
+    Rel ω TT (unitLikeStruct r₂ ul₂ env₂ d w) (unitLikeStruct r₁ ul₁ env₁ d w) := by
   unfold unitLikeStruct
   rw [unitLikeShape_ext hx hw]
   cases hsh : unitLikeShape env₁ w with
@@ -312,7 +355,7 @@ theorem unitLikeStruct_rel (hx : EnvExt env₁ env₂) {ul₂ ul₁ : Nat → Ex
 omit d in
 theorem unitLikeLoop_rel (hx : EnvExt env₁ env₂) :
     ∀ (f d : Nat) {T : Expr}, Res env₁ T →
-      Rel TT (unitLikeLoop r₂ env₂ f d T) (unitLikeLoop r₁ env₁ f d T)
+      Rel ω TT (unitLikeLoop r₂ env₂ f d T) (unitLikeLoop r₁ env₁ f d T)
   | 0, _, _, _ => Rel.ok trivial
   | f + 1, d, T, hT => by
     unfold unitLikeLoop
@@ -326,7 +369,7 @@ theorem unitLikeLoop_rel (hx : EnvExt env₁ env₂) :
 
 theorem structUnitCert_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env₁ a)
     (hb : Res env₁ b) :
-    Rel TT (structUnitCert r₂ env₂ d a b) (structUnitCert r₁ env₁ d a b) := by
+    Rel ω TT (structUnitCert r₂ env₂ d a b) (structUnitCert r₁ env₁ d a b) := by
   unfold structUnitCert
   refine Rel.bind (K.inferIO d ha) fun ta hta => Rel.bind (K.whnf d hta) fun wta hwta => ?_
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
@@ -337,7 +380,7 @@ theorem structUnitCert_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res en
 
 theorem etaCert_rel (mode : CheckMode) {ty₁ body₁ b : Expr} (ht : Res env₁ ty₁)
     (hb₁ : Res env₁ body₁) (hb : Res env₁ b) :
-    Rel TT (etaCert mode r₂ env₂ d ty₁ body₁ b) (etaCert mode r₁ env₁ d ty₁ body₁ b) := by
+    Rel ω TT (etaCert mode r₂ env₂ d ty₁ body₁ b) (etaCert mode r₁ env₁ d ty₁ body₁ b) := by
   unfold etaCert
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
   refine Rel.bind (K.inferIO d hb) fun tb htb => Rel.bind (K.whnf d htb) fun w hw => ?_
@@ -360,7 +403,7 @@ theorem etaCert_rel (mode : CheckMode) {ty₁ body₁ b : Expr} (ht : Res env₁
   | _ => exact Rel.ok trivial
 
 theorem stuckIrrel_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel TT (stuckIrrel r₂ env₂ d a b) (stuckIrrel r₁ env₁ d a b) := by
+    Rel ω TT (stuckIrrel r₂ env₂ d a b) (stuckIrrel r₁ env₁ d a b) := by
   unfold stuckIrrel
   refine Rel.bind (structEtaCert_rel K d hx ha hb) fun v _ => ?_
   refine Rel.iteB v (fun _ => Rel.ok trivial) fun _ => ?_
@@ -370,8 +413,8 @@ theorem stuckIrrel_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env₁
   exact Rel.iteB v'' (fun _ => Rel.ok trivial) fun _ => proofIrrel_rel K d ha hb
 
 omit K in
-theorem formerSortLoop_rel (K : KR env₁ r₂ r₁) : ∀ (n d : Nat) {e : Expr}, Res env₁ e →
-    Rel TT (formerSortLoop r₂.whnf d n e) (formerSortLoop r₁.whnf d n e)
+theorem formerSortLoop_rel (K : KR ω env₁ r₂ r₁) : ∀ (n d : Nat) {e : Expr}, Res env₁ e →
+    Rel ω TT (formerSortLoop r₂.whnf d n e) (formerSortLoop r₁.whnf d n e)
   | 0, d, e, he => by
     unfold formerSortLoop
     refine Rel.bind (K.whnf d he) fun w _ => ?_
@@ -386,9 +429,9 @@ theorem formerSortLoop_rel (K : KR env₁ r₂ r₁) : ∀ (n d : Nat) {e : Expr
     | _ => exact Rel.ok trivial
 
 omit K d in
-theorem formerNeverZeroAt_rel (K : KR env₁ r₂ r₁) {cvT : ConstantVal} {caps : IndCaps}
+theorem formerNeverZeroAt_rel (K : KR ω env₁ r₂ r₁) {cvT : ConstantVal} {caps : IndCaps}
     {us : List Level} (hT : Res env₁ cvT.type) :
-    Rel TT (formerNeverZeroAt r₂.whnf cvT caps us) (formerNeverZeroAt r₁.whnf cvT caps us) := by
+    Rel ω TT (formerNeverZeroAt r₂.whnf cvT caps us) (formerNeverZeroAt r₁.whnf cvT caps us) := by
   unfold formerNeverZeroAt
   split
   · exact Rel.ok trivial
@@ -396,9 +439,9 @@ theorem formerNeverZeroAt_rel (K : KR env₁ r₂ r₁) {cvT : ConstantVal} {cap
     cases w <;> exact Rel.ok trivial
 
 omit K d in
-theorem iotaCase3At_rel (K : KR env₁ r₂ r₁) (hx : EnvExt env₁ env₂) (isK : Bool)
+theorem iotaCase3At_rel (K : KR ω env₁ r₂ r₁) (hx : EnvExt env₁ env₂) (isK : Bool)
     {T : Name} (hT : (env₁.find? T).isSome = true) (us : List Level) :
-    Rel TT (iotaCase3At r₂.whnf env₂.find? isK T us)
+    Rel ω TT (iotaCase3At r₂.whnf env₂.find? isK T us)
       (iotaCase3At r₁.whnf env₁.find? isK T us) := by
   unfold iotaCase3At
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
@@ -427,9 +470,9 @@ theorem iotaCase3At_rel (K : KR env₁ r₂ r₁) (hx : EnvExt env₁ env₂) (i
 
 
 omit K d in
-theorem familyNeverZeroAt_rel (K : KR env₁ r₂ r₁) {cvT : ConstantVal} {caps : IndCaps}
+theorem familyNeverZeroAt_rel (K : KR ω env₁ r₂ r₁) {cvT : ConstantVal} {caps : IndCaps}
     {us : List Level} (hT : Res env₁ cvT.type) :
-    Rel TT (familyNeverZeroAt r₂.whnf cvT caps us) (familyNeverZeroAt r₁.whnf cvT caps us) := by
+    Rel ω TT (familyNeverZeroAt r₂.whnf cvT caps us) (familyNeverZeroAt r₁.whnf cvT caps us) := by
   unfold familyNeverZeroAt
   split
   · exact Rel.ok trivial
@@ -438,9 +481,9 @@ theorem familyNeverZeroAt_rel (K : KR env₁ r₂ r₁) {cvT : ConstantVal} {cap
 omit K d in
 /-- The ι case split at the stored facts: the constructor's family is read at the extension as
 below it. -/
-theorem iotaCaseAt_rel (K : KR env₁ r₂ r₁) (hx : EnvExt env₁ env₂) (isK : Bool)
+theorem iotaCaseAt_rel (K : KR ω env₁ r₂ r₁) (hx : EnvExt env₁ env₂) (isK : Bool)
     {T : Name} (hT : (env₁.find? T).isSome = true) (us : List Level) :
-    Rel TT (iotaCaseAt r₂.whnf env₂.find? isK T us)
+    Rel ω TT (iotaCaseAt r₂.whnf env₂.find? isK T us)
       (iotaCaseAt r₁.whnf env₁.find? isK T us) := by
   unfold iotaCaseAt
   have hnc : iotaNoCert env₂.find? isK T us.length = iotaNoCert env₁.find? isK T us.length := by
