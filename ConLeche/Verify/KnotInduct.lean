@@ -391,4 +391,30 @@ theorem admissible_two_point {F : Sort u} [CCPO F] {β γ : Type}
       · -- gy below gx: gy's non-⊥ value persists at gx
         rw [hP gx hgx, ← CheckM.flat_eq_of_le (mey _ _ hle) hney]
 
+/-- Two-point admissibility at one slot of two arguments: the run at
+`(a, b)` is related by `φ` to the run at `(a', b')` (e.g. a run at
+depth `d + 1` on a shifted term against the run at depth `d`). -/
+theorem admissible_apply2_eq {A : Sort u} {B : Sort v} {β : Type} (a a' : A) (b b' : B)
+    (φ : CheckM β → CheckM β) (hφ : φ CheckM.bot = CheckM.bot) :
+    admissible (fun f : A → B → CheckM β => f a b = φ (f a' b')) :=
+  admissible_two_point (fun f : A → B → CheckM β => f a b) (fun f => f a' b')
+    ((attained_apply b).comp_apply a) ((attained_apply b').comp_apply a')
+    (monotone_apply b _ (monotone_apply a _ monotone_id))
+    (monotone_apply b' _ (monotone_apply a' _ monotone_id)) φ hφ
+
+/-- Two-point admissibility at one slot of three arguments. -/
+theorem admissible_apply3_eq {A : Sort u} {B : Sort v} {C : Sort w} {β : Type}
+    (a a' : A) (b b' : B) (c c' : C)
+    (φ : CheckM β → CheckM β) (hφ : φ CheckM.bot = CheckM.bot) :
+    admissible (fun f : A → B → C → CheckM β => f a b c = φ (f a' b' c')) :=
+  admissible_two_point (fun f : A → B → C → CheckM β => f a b c) (fun f => f a' b' c')
+    (((attained_apply c).comp_apply b).comp_apply a)
+    (((attained_apply c').comp_apply b').comp_apply a')
+    (monotone_apply c _ (monotone_apply b _ (monotone_apply a _ monotone_id)))
+    (monotone_apply c' _ (monotone_apply b' _ (monotone_apply a' _ monotone_id))) φ hφ
+
+/-- `Except.map` keeps ⊥ (an error), so it is a `φ` of `admissible_two_point`. -/
+theorem CheckM.map_bot {α β : Type} (σ : α → β) :
+    (CheckM.bot : CheckM α).map σ = CheckM.bot := rfl
+
 end ConLeche
