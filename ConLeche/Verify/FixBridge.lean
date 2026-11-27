@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Kernel.CoreFix
 public import ConLeche.Verify.Fueled
+public import ConLeche.Verify.Mono
 import all Init.Internal.Order.Basic
 
 /-!
@@ -144,5 +145,80 @@ theorem fix_runs_all :
   · exact fun eager d a b => defeqBody_fix (hR eager) d a b
   · exact fun eager d e => inferBody_fix (hR eager) d e
   · exact fun eager d e => whnfBody_fix (hR eager) d e
+
+end ConLeche
+
+/-! ## The converse: the fueled knot approximates the fuel-free one -/
+
+namespace ConLeche
+
+variable {mode : CheckMode} {env : Env}
+
+theorem Fix.fns_whnfCore (eager c d e) :
+    (Fix.fns mode env eager).whnfCore c d e = whnfCoreBody mode (Fix.fns mode env eager) env c d e := by
+  rw [show (Fix.fns mode env eager).whnfCore c d e = Fix.whnfCore mode env eager c d e from rfl,
+    Fix.whnfCore.eq_1]; rfl
+theorem Fix.fns_whnf (eager d e) :
+    (Fix.fns mode env eager).whnf d e = whnfBody (Fix.fns mode env eager) env d e := by
+  rw [show (Fix.fns mode env eager).whnf d e = Fix.whnf mode env eager d e from rfl,
+    Fix.whnf.eq_1]; rfl
+theorem Fix.fns_infer (eager d e) :
+    (Fix.fns mode env eager).infer d e = inferBody (Fix.fns mode env eager) env d e := by
+  rw [show (Fix.fns mode env eager).infer d e = Fix.infer mode env eager d e from rfl,
+    Fix.infer.eq_1]; rfl
+theorem Fix.fns_defeq (eager d a b) :
+    (Fix.fns mode env eager).defeq d a b = defeqBody mode eager (Fix.fns mode env eager) env d a b := by
+  rw [show (Fix.fns mode env eager).defeq d a b = Fix.defeq mode env eager d a b from rfl,
+    Fix.defeq.eq_1]; rfl
+theorem Fix.fns_defeqE (eager d a b) :
+    (Fix.fns mode env eager).defeqE d a b = defeqBody mode true (Fix.fns mode env true) env d a b := by
+  rw [show (Fix.fns mode env eager).defeqE d a b = Fix.defeq mode env true d a b from rfl,
+    Fix.defeq.eq_1]; rfl
+theorem Fix.fns_inferIO (eager d e) :
+    (Fix.fns mode env eager).inferIO d e = inferBodyIO (Fix.fns mode env eager).ioView env d e := by
+  rw [show (Fix.fns mode env eager).inferIO d e = Fix.inferIO mode env eager d e from rfl,
+    Fix.inferIO.eq_1]; rfl
+
+/-- Every fueled success is a fuel-free success. -/
+theorem pureFns_refines_fix : ∀ (F : Nat) (eager : Bool),
+    FnsRefines (pureFns mode eager env F) (Fix.fns mode env eager)
+  | 0, eager => by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      (intros; intro _ hv
+       simp only [pureFns, coreKnot, throw, throwThe, MonadExceptOf.throw] at hv
+       exact nomatch hv)
+  | F + 1, eager => by
+    have ih := pureFns_refines_fix F eager
+    have ihE := pureFns_refines_fix F true
+    refine ⟨fun c d e => ?_, fun d e => ?_, fun d e => ?_, fun d a b => ?_, fun d a b => ?_,
+      fun d e => ?_⟩
+    · rw [Fix.fns_whnfCore]; exact whnfCoreBody_mono ih c d e
+    · rw [Fix.fns_whnf]; exact whnfBody_mono ih d e
+    · rw [Fix.fns_infer]; exact inferBody_mono ih d e
+    · rw [Fix.fns_defeq]; exact defeqBody_mono ih d a b
+    · rw [Fix.fns_defeqE]; exact defeqBody_mono ihE d a b
+    · rw [Fix.fns_inferIO]; exact inferBodyIO_mono ih.ioView d e
+
+/-! ## The equivalences -/
+
+theorem fix_whnf_ok_iff {eager d e v} :
+    Fix.whnf mode env eager d e = .ok v ↔ ∃ F, whnf mode eager env F d e = .ok v :=
+  ⟨fix_runs_all.2.2.2.2 eager d e v, fun ⟨F, h⟩ => (pureFns_refines_fix F eager).2.1 d e v h⟩
+
+theorem fix_whnfCore_ok_iff {eager c d e v} :
+    Fix.whnfCore mode env eager c d e = .ok v ↔ ∃ F, whnfCore mode eager env F d e c = .ok v :=
+  ⟨fix_runs_all.1 eager c d e v, fun ⟨F, h⟩ => (pureFns_refines_fix F eager).1 c d e v h⟩
+
+theorem fix_infer_ok_iff {eager d e v} :
+    Fix.infer mode env eager d e = .ok v ↔ ∃ F, inferTypeCore mode eager env F d e = .ok v :=
+  ⟨fix_runs_all.2.2.2.1 eager d e v, fun ⟨F, h⟩ => (pureFns_refines_fix F eager).2.2.1 d e v h⟩
+
+theorem fix_defeq_ok_iff {eager d a b v} :
+    Fix.defeq mode env eager d a b = .ok v ↔ ∃ F, isDefEqCore mode eager env F d a b = .ok v :=
+  ⟨fix_runs_all.2.2.1 eager d a b v, fun ⟨F, h⟩ => (pureFns_refines_fix F eager).2.2.2.1 d a b v h⟩
+
+theorem fix_inferIO_ok_iff {eager d e v} :
+    Fix.inferIO mode env eager d e = .ok v ↔ ∃ F, inferTypeIO mode eager env F d e = .ok v :=
+  ⟨fix_runs_all.2.1 eager d e v, fun ⟨F, h⟩ => (pureFns_refines_fix F eager).2.2.2.2.2 d e v h⟩
 
 end ConLeche
