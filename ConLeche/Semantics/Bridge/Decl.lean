@@ -27,20 +27,20 @@ variable {pins : List NatOpPinSet}
 /-- **`certifyNatEqs`, exposed as runs** (task #161 P4 H1 at the
 literal tier): the verdict is one `isDefEqCore` success per equation,
 and the recorded form is the checker's literal call —
-`fueledOps_isDefEq` at fuel `F`, depth `2`.  The P tier's
+`pureOps_isDefEq` at depth `2`.  The P tier's
 `NatOps` establishment consumes these through `DefEqClaim`. -/
-theorem natEqsRun_of_certs {F : Nat} {env : Env} :
+theorem natEqsRun_of_certs {env : Env} :
     ∀ (eqs : List (Expr × Expr)),
-      certifyNatEqs (m := CheckM) (fueledOps .verified F) env eqs = .ok true →
-      NatEqsRun F env eqs := by
+      certifyNatEqs (m := CheckM) (pureOps .verified) env eqs = .ok true →
+      NatEqsRun env eqs := by
   intro eqs
   induction eqs with
   | nil => intro _ eq heq; exact nomatch heq
   | cons e rest ih =>
     intro h eq heq
-    simp only [certifyNatEqs, fueledOps_isDefEq, Bind.bind,
+    simp only [certifyNatEqs, pureOps_isDefEq, Bind.bind,
       Except.bind] at h
-    cases hx : isDefEqCore .verified false env F 2 e.1 e.2 with
+    cases hx : isDefEqCore .verified false env 2 e.1 e.2 with
     | error err => rw [hx] at h; exact nomatch h
     | ok b =>
       cases b with
