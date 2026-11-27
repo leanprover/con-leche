@@ -92,8 +92,8 @@ theorem nodeRb_erasedEq_substFvars {ctx : NestCtx} {occ : List NestHole} {D : Na
     simp only [nodeImg, ite_eq_right h1, he, Option.getD_some]
     exact Expr.ErasedEq.rfl _
 
-/-- **A class matches an instantiation** (`targetClassMatch` passed, at the
-instantiation at the verified pure knot): levels up to `Level.isEquivList`, every
+/-- **A class matches an instantiation** (`targetClassMatch` passed over the verified
+pure knot): levels up to `Level.isEquivList`, every
 parameter defeq with the members abstracted, over the class's
 recursor-prefix openers. -/
 @[expose] def ClassMatches (envC : Env) (p : ConLeche.BlockShape)
