@@ -57,7 +57,7 @@ relation it is stated over and the main corollary derived from it,
 the main corollary lifted to the driver in the IO model,
 then the letters on the fold it is stated about, the two transfer theorems between an accept of the fold
 and the driver's fully checked environment, the letters on that
-environment and the model it carries, the pure fueled checker's
+environment and the model it carries, the pure checker's
 letters, the business end at the invariant, and the one `@[csimp]`
 equation the compiled equality rests on.
 
@@ -74,9 +74,9 @@ equation the compiled equality rests on.
 | `ConLeche.main_no_False` | **THE MAIN COROLLARY, LIFTED TO THE DRIVER**, from `model_exists`: no exit 0 of `runArgs` at `-- <file>` reads a `jsonWithTheoremFalse` file |
 | `no_proof_of_False_cached` / `no_proof_of_Empty_cached` | the fold's letters at every validating mode |
 | `checkDecls_sound` | the model an accept of the fold carries |
-| `checkDecls_envWF` / `checkDeclsPure_envWF` | what the fold (resp. the pure fueled fold) accepts is syntactically well formed (`EnvWF`), model-free: no `SetTheory` argument |
+| `checkDecls_envWF` / `checkDeclsPure_envWF` | what the fold (resp. the pure fold) accepts is syntactically well formed (`EnvWF`), model-free: no `SetTheory` argument |
 | `checkDecls_of_jobs` | every record's job at the frozen index passing is an accept of the fold |
-| `no_proof_of_False_pure` | the pure fueled checker's letter |
+| `no_proof_of_False_pure` | the pure checker's letter |
 | `no_proof_of_Empty_pure` | the same about `Empty` |
 | `no_proof_of_Empty_pure_of` | its install-tier-conditional milestone shape |
 | `no_constant_of_False` | the business end at the invariant |
@@ -543,7 +543,7 @@ info: 'ConLeche.Cached.checkDecls_of_jobs' depends on axioms: [propext, Classica
 #guard_msgs in
 #print axioms ConLeche.Cached.checkDecls_of_jobs
 
-/-! ## The pure fueled checker (`ConLeche/Model/Fold.lean`) -/
+/-! ## The pure checker (`ConLeche/Model/Fold.lean`) -/
 
 /--
 info: 'ConLeche.Model.no_proof_of_False_pure' depends on axioms: [propext, Classical.choice, Quot.sound]
