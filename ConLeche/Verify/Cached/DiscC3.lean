@@ -584,9 +584,9 @@ theorem mtcKC_spec (ih : SSimC .verified eager env f) {d : Nat}
     (hst : isCtorApp env major = false) :
     ⦃fun s => s = s₀⦄ mtcKI .verified (mkFEnv env) eager f d major rl cvj cnP T
     ⦃fun v s' => CSOK .verified eager env s' ∧
-      Runs ((fueledFns .verified eager env).inferIO d major >>= fun tm => (fueledFns .verified eager
+      ((pureFns .verified eager env).inferIO d major >>= fun tm => (pureFns .verified eager
           env).whnf d tm >>=
-        mtcKCont .verified (fueledFns .verified eager env) d major rl cvj cnP T) v.expr ∧
+        mtcKCont .verified (pureFns .verified eager env) d major rl cvj cnP T) = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcKCont, proofIrrelGate_of, CheckMode.verifiedChecks] =>
     vcgen [mtcKI, certAtI, mkAppNM, ih.inferIO_spec, ih.whnf_spec,
@@ -597,7 +597,7 @@ theorem formerSortLoopC_spec (ih : SSimC mode eager env f) :
     ∀ {n d : Nat} {e : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d e →
       ⦃fun s => s = s₀⦄ formerSortLoopI mode (mkFEnv env) eager f d n e
       ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (formerSortLoop (fueledFns mode eager env).whnf d n e) v; ⊤⦄ := by
+        (formerSortLoop (pureFns mode eager env).whnf d n e) = .ok v; ⊤⦄ := by
   intro n
   induction n with
   | zero =>
@@ -615,7 +615,7 @@ theorem formerNeverZeroC_spec (ih : SSimC mode eager env f) {cvT : ConstantVal} 
     (hs : CSOK mode eager env s₀) :
     ⦃fun s => s = s₀⦄ formerNeverZeroI mode (mkFEnv env) eager f cvT caps us
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (formerNeverZeroAt (fueledFns mode eager env).whnf cvT caps us) v; ⊤⦄ := by
+      (formerNeverZeroAt (pureFns mode eager env).whnf cvT caps us) = .ok v; ⊤⦄ := by
   have hw : Expr.WScoped 0 (cvT.type.instantiateLevelParams cvT.levelParams us) :=
     Expr.WScoped.of_not_hasFvar (by rw [hasFvar_instantiateLevelParams]; exact hcl)
   sym only [conleche_grind, formerNeverZeroAt] =>
@@ -627,7 +627,7 @@ theorem familyNeverZeroC_spec (ih : SSimC mode eager env f) {cvT : ConstantVal} 
     (hs : CSOK mode eager env s₀) :
     ⦃fun s => s = s₀⦄ familyNeverZeroI mode (mkFEnv env) eager f cvT caps us
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (familyNeverZeroAt (fueledFns mode eager env).whnf cvT caps us) v; ⊤⦄ := by
+      (familyNeverZeroAt (pureFns mode eager env).whnf cvT caps us) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, familyNeverZeroAt] =>
     vcgen [familyNeverZeroI.eq_def, formerNeverZeroC_spec ih hcl] <;> finish
 
@@ -642,9 +642,9 @@ theorem mtcEtaC_spec (ih : SSimC mode eager env f) {d : Nat} {major : Expr} {T :
     (hst : isCtorApp env major = false) :
     ⦃fun s => s = s₀⦄ mtcEtaI mode (mkFEnv env) eager f d major T cvT caps tbl
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs ((fueledFns mode eager env).inferIO d major >>= fun tm => (fueledFns mode eager
+      ((pureFns mode eager env).inferIO d major >>= fun tm => (pureFns mode eager
           env).whnf d tm >>=
-        mtcEtaCont (fueledFns mode eager env) d major T cvT caps tbl) v.expr ∧
+        mtcEtaCont (pureFns mode eager env) d major T cvT caps tbl) = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcEtaCont, etaFabArgsE] =>
     vcgen [mtcEtaI, mkAppNM, ih.inferIO_spec, ih.whnf_spec, familyNeverZeroC_spec ih hcl,
@@ -657,9 +657,9 @@ theorem mtcAndC_spec (ih : SSimC .verified eager env f) {d : Nat}
     ⦃fun s => s = s₀⦄ mtcAndI .verified (mkFEnv env) eager f d major rl
         cvj cnP T
     ⦃fun v s' => CSOK .verified eager env s' ∧
-      Runs ((fueledFns .verified eager env).inferIO d major >>= fun tm => (fueledFns .verified eager
+      ((pureFns .verified eager env).inferIO d major >>= fun tm => (pureFns .verified eager
           env).whnf d tm >>=
-        mtcAndCont .verified (fueledFns .verified eager env) env d major rl cvj cnP T) v.expr ∧
+        mtcAndCont .verified (pureFns .verified eager env) env d major rl cvj cnP T) = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcAndCont, proofIrrelGate_of, CheckMode.verifiedChecks] =>
     vcgen [mtcAndI, certAtI, mkAppNM, ih.inferIO_spec, ih.whnf_spec,
@@ -674,7 +674,7 @@ theorem mtcBodyC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {d :
     ⦃fun s => s = s₀⦄
       mtcBodyI .verified (mkFEnv env) eager f d major isK rl cvj cnP T cvT caps
     ⦃fun v s' => CSOK .verified eager env s' ∧
-      Runs (mtcBodyP .verified (fueledFns .verified eager env) env d major isK rl cvj cnP T cvT caps) v.expr ∧
+      (mtcBodyP .verified (pureFns .verified eager env) env d major isK rl cvj cnP T cvT caps) = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcBodyP] =>
     vcgen [mtcBodyI, mtcKC_spec ih hs hw hst, mtcEtaC_spec ih hs hw (EnvWF.indTy_closed henv hfT) hst,
@@ -687,7 +687,7 @@ theorem majorToCtorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
     ⦃fun s => s = s₀⦄
       majorToCtorI .verified (mkFEnv env) eager f d recName isK rules i
     ⦃fun m s' => CSOK .verified eager env s' ∧
-      Runs (majorToCtor .verified (fueledFns .verified eager env) env d recName isK rules i) m.expr ∧
+      (majorToCtor .verified (pureFns .verified eager env) env d recName isK rules i) = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, mtc_notSingle] =>
     vcgen [majorToCtorI_eq, mtcBodyC_spec ih henv hs hw] <;> finish
@@ -701,7 +701,7 @@ theorem prepareMajorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
     ⦃fun s => s = s₀⦄
       prepareMajorI .verified (mkFEnv env) eager f d recName isK rules i
     ⦃fun m s' => CSOK .verified eager env s' ∧
-      Runs (prepareMajor .verified (fueledFns .verified eager env) env d recName isK rules i) m.expr ∧
+      (prepareMajor .verified (pureFns .verified eager env) env d recName isK rules i) = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, prepareMajor] =>
     vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih henv,
@@ -1118,7 +1118,7 @@ theorem iotaIndexOkC_spec (ih : SSimC mode eager env f) {d : Nat} {mI rP cnP : N
     ⦃fun s => s = s₀⦄
       iotaIndexOkI mode (mkFEnv env) eager f d mI rP cnP ty margs idx
     ⦃fun b s' => CSOK mode eager env s' ∧
-      Runs (iotaIndexOk (fueledFns mode eager env) env d mI rP cnP ty margs idx) b; ⊤⦄ := by
+      (iotaIndexOk (pureFns mode eager env) env d mI rP cnP ty margs idx) = .ok b; ⊤⦄ := by
   sym only [conleche_grind, iotaIndexOk] =>
     vcgen [iotaIndexOkI.eq_def, piResidualM_spec hs, defEqListC_spec ih] <;> finish
 
@@ -1128,7 +1128,7 @@ theorem iotaCase3C_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {isK : 
     ⦃fun s => s = s₀⦄ iotaCase3I mode (mkFEnv env) eager f (mkFEnv env).find?
       isK induct us
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (iotaCase3At (fueledFns mode eager env).whnf env.find? isK induct us) v; ⊤⦄ := by
+      (iotaCase3At (pureFns mode eager env).whnf env.find? isK induct us) = .ok v; ⊤⦄ := by
   rw [mkFEnv_find_fun]
   unfold iotaCase3I iotaCase3At
   split
@@ -1158,8 +1158,8 @@ theorem iotaCertC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
       iotaCertI mode (mkFEnv env) eager f d cv mI rP isK us args k cj cjn usj cvj induct
         cnP rl margs
     ⦃fun b s' => CSOK mode eager env s' ∧
-      Runs (iotaCertP (fueledFns mode eager env) env d cv mI rP isK us (args.toList.take k) usj cvj
-        induct cnP rl margs.toList) b; ⊤⦄ :=
+      (iotaCertP (pureFns mode eager env) env d cv mI rP isK us (args.toList.take k) usj cvj
+        induct cnP rl margs.toList) = .ok b; ⊤⦄ :=
           by
   obtain ⟨_, nF, _, hfj⟩ := ctorVal?_some hfj
   sym only [conleche_grind, iotaCertP, iotaCaseAt, constTyOf, ConstantInfo.toConstantVal,
@@ -1179,8 +1179,8 @@ theorem iotaRecC_spec (ih : SSimC .verified eager env f)
     (hw : AllWS d args.toList) :
     ⦃fun s => s = s₀⦄ iotaRecI .verified (mkFEnv env) eager f d c us cv mI rP isK rules args
     ⦃fun o s' => CSOK .verified eager env s' ∧
-      Runs (iotaRec .verified (fueledFns .verified eager env) env d
-        (Expr.mkAppN (.const c us) (args.toList.take (mI + 1)))) o ∧
+      (iotaRec .verified (pureFns .verified eager env) env d
+        (Expr.mkAppN (.const c us) (args.toList.take (mI + 1)))) = .ok o ∧
       OptWS d o; ⊤⦄ := by
   sym only [conleche_grind, Expr.getAppFn_mkAppN, Expr.getAppArgs_mkAppN, getAppFn_const',
       getAppArgs_const', List.nil_append, length_take_of_le hk, Option.isSome_some,

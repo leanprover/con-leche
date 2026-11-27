@@ -14,7 +14,7 @@ public section
 
 `checkBlockKS` (`ConLeche/Cached/CheckerC.lean`), the cached mirror of
 the uniform installer at any number of members, is reproduced by the
-pure fueled `checkBlock`.  This file holds the stages' simulations and
+pure `checkBlock`.  This file holds the stages' simulations and
 the rule stage's `SimG`; the pass (`checkBlockPassS_run`, which checks the
 classes), the recursor stage, its install and the `.indDecl` dispatch
 (`checkBlockTailS_run`, `checkBlockKS_run`, `checkModeledOrNativeSF_run`)
@@ -72,11 +72,11 @@ theorem ws_of_ws0 {d : Nat} {e : Expr} (h : WScoped 0 e) : WScoped d e :=
     CvsWS (cv :: l) = (WScoped 0 cv.type ∧ CvsWS l) := by
   simp [CvsWS]
 
-/-- The level comparison's fuel at the cached driver (operation-free). -/
+/-- The level comparison's resource lift at the cached driver (operation-free). -/
 theorem liftFueledS_spec {env : Env} {α : Type} {what : String} {o : Option α} {s₀ : CState}
     (hs : CSOK mode false env s₀) :
     ⦃fun s => s = s₀⦄ (liftFueled what o : CheckCM α)
-    ⦃fun v s' => CSOK mode false env s' ∧ Runs (liftFueled what o : FueledM α) v; ⊤⦄ := by
+    ⦃fun v s' => CSOK mode false env s' ∧ (liftFueled what o : CheckM α) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, liftFueled.eq_1, liftFueled.eq_2] =>
     vcgen [liftFueled] <;> finish
 
@@ -89,7 +89,7 @@ variable {env : Env}
 theorem checkBlockTeleS_spec (henv : EnvWF env) {nP : Nat}
     {ms : MemberShape} {s₀ : CState} (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkBlockTele (sharedOpsC .verified (mkFEnv env)) env nP ms
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs (checkBlockTele (fueledOpsM .verified) env nP ms) v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ (checkBlockTele (pureOps .verified) env nP ms) = .ok v ∧
       WScoped 0 v.1.type; ⊤⦄ := by
   sym only [conleche_grind, checkBlockTele.eq_1, unwrapOr] =>
     vcgen [checkBlockTele, unwrapOr, checkConstantValS_spec henv hs,
@@ -98,7 +98,7 @@ theorem checkBlockTeleS_spec (henv : EnvWF env) {nP : Nat}
 theorem checkBlockTelesS_spec (henv : EnvWF env) {nP : Nat} :
     ∀ {mss : List MemberShape} {s₀ : CState}, CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockTeles (sharedOpsC .verified (mkFEnv env)) env nP mss
-      ⦃fun v s' => CSOK .verified false env s' ∧ Runs (checkBlockTeles (fueledOpsM .verified) env nP mss) v ∧
+      ⦃fun v s' => CSOK .verified false env s' ∧ (checkBlockTeles (pureOps .verified) env nP mss) = .ok v ∧
         CvsWS (v.map Prod.fst); ⊤⦄ := by
   intro mss
   induction mss with
@@ -118,7 +118,7 @@ theorem checkBlockDomsAtS_spec (henv : EnvWF env) {off : Nat}
     ∀ {j : Nat} {s₀ : CState}, CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockDomsAt (sharedOpsC .verified (mkFEnv env)) env off fvs doms j
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (checkBlockDomsAt (fueledOpsM .verified) env off fvs doms j) v; ⊤⦄ := by
+        (checkBlockDomsAt (pureOps .verified) env off fvs doms j) = .ok v; ⊤⦄ := by
   intro j
   induction j with
   | zero =>
@@ -135,7 +135,7 @@ theorem checkBlockAgreeS_spec (henv : EnvWF env) {nP : Nat}
       CvsWS (cvs.map Prod.fst) → CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockAgree (sharedOpsC .verified (mkFEnv env)) env nP cvTa0 s0 cvs
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (checkBlockAgree (fueledOpsM .verified) env nP cvTa0 s0 cvs) v; ⊤⦄ := by
+        (checkBlockAgree (pureOps .verified) env nP cvTa0 s0 cvs) = .ok v; ⊤⦄ := by
   intro cvs
   induction cvs with
   | nil =>
@@ -151,7 +151,7 @@ theorem checkBlockAgreeS_spec (henv : EnvWF env) {nP : Nat}
 theorem checkBlockIndsS_spec (henv : EnvWF env)
     {p : BlockShape} {isRec : Bool} {s₀ : CState} (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkBlockInds (sharedOpsC .verified (mkFEnv env)) env p isRec
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs (checkBlockInds (fueledOpsM .verified) env p isRec) v; ⊤⦄ := by
+    ⦃fun v s' => CSOK .verified false env s' ∧ (checkBlockInds (pureOps .verified) env p isRec) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkBlockInds.eq_1] =>
     vcgen [checkBlockInds, checkBlockTeleS_spec henv hs, checkBlockTelesS_spec henv,
       checkBlockAgreeS_spec henv] <;> finish
@@ -162,7 +162,7 @@ theorem checkBlockCtorsS_spec (henv : EnvWF env)
       (∀ x ∈ l, x.cvT.type.hasFvar = false) → CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockCtors (sharedOpsC .verified (mkFEnv env)) env₀ env p l
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (checkBlockCtors (fueledOpsM .verified) env₀ env p l) v; ⊤⦄ := by
+        (checkBlockCtors (pureOps .verified) env₀ env p l) = .ok v; ⊤⦄ := by
   intro l
   induction l with
   | nil =>
@@ -193,7 +193,7 @@ theorem checkBlockIdxSortsS_spec (henv : EnvWF env)
       (∀ x ∈ l, WScoped 0 x.cvT.type) → CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockIdxSorts (sharedOpsC .verified (mkFEnv env)) env p l
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (checkBlockIdxSorts (fueledOpsM .verified) env p l) v; ⊤⦄ := by
+        (checkBlockIdxSorts (pureOps .verified) env p l) = .ok v; ⊤⦄ := by
   intro l
   induction l with
   | nil =>
@@ -220,8 +220,8 @@ chain of operations can change environment where a flush lets it. -/
 /-- `SimC` across environment transitions: `Pre` of the entry state,
 `Post` of the exit state. -/
 @[expose] def SimG (Pre Post : CState → Prop) {β α : Type} (P : β → α → Prop) (c : CheckCM β)
-    (p : FueledM α) : Prop :=
-  ∀ s₀, Pre s₀ → ∀ v' s', c s₀ = .ok (v', s') → Post s' ∧ ∃ v, P v' v ∧ ∃ F, p.val F = .ok v
+    (p : CheckM α) : Prop :=
+  ∀ s₀, Pre s₀ → ∀ v' s', c s₀ = .ok (v', s') → Post s' ∧ ∃ v, P v' v ∧ p = .ok v
 
 /-- The rule stage's `inferType` at the rule-less recursors'
 environment: it flushes first and last, so it hands on a state that is
@@ -230,7 +230,7 @@ theorem ruleR_infer_simG {envR : Env} (henvR : EnvWF envR)
     (envT : Env) {d : Nat} {e : Expr} (hw : WScoped d e) :
     SimG (CSOK .verified false envR) (CSOK .verified false envT) (RelEC d)
       ((sharedOpsRuleR .verified (mkFEnv envR)).inferType envR d e)
-      ((fueledOpsM .verified).inferType envR d e) := by
+      ((pureOps .verified).inferType envR d e) := by
   intro s₀ hs v' s' hr
   simp only [sharedOpsRuleR] at hr
   obtain ⟨u₀, s₀', hfl₀, hr⟩ := bindC_ok hr
@@ -239,13 +239,13 @@ theorem ruleR_infer_simG {envR : Env} (henvR : EnvWF envR)
   obtain rfl : s₀.flushed = s₀' := congrArg Prod.snd hfl₀
   have hs₀' : CSOK .verified false envR s₀.flushed := flushC_csok hs.residue
   obtain ⟨t, s₁, hinf, hr⟩ := bindC_ok hr
-  obtain ⟨hs₁, ⟨F, hF⟩, hwt⟩ := triple_iff_run.mp (opI_spec henvR hs₀' hw) t s₁ hinf
+  obtain ⟨hs₁, hF, hwt⟩ := triple_iff_run.mp (opI_spec henvR hs₀' hw) t s₁ hinf
   obtain ⟨u, s₂, hfl, hr⟩ := bindC_ok hr
   rw [flushC_run] at hfl
   injection hfl with hfl
   obtain rfl : s₁.flushed = s₂ := congrArg Prod.snd hfl
   obtain ⟨rfl, rfl⟩ := pureC_ok hr
-  exact ⟨flushC_csok hs₁.residue, t, relEC_diag t hwt, F, hF⟩
+  exact ⟨flushC_csok hs₁.residue, t, relEC_diag t hwt, hF⟩
 
 /-! ## 4. The assembly -/
 
@@ -303,9 +303,9 @@ theorem checkBlockTablesS_run (env : Env) :
     simp only [hT, bind, Except.bind, hrest]
 
 /-- The constructors' stage stores fvar-free constructor types. -/
-theorem checkBlockCtors_types {env₀ env : Env} {q : BlockShape} {F : Nat}
+theorem checkBlockCtors_types {env₀ env : Env} {q : BlockShape}
     {l : List MemberShape}
-    (h : checkBlockCtors (fueledOps mode F) env₀ env q l = .ok ()) :
+    (h : checkBlockCtors (pureOps mode) env₀ env q l = .ok ()) :
     ∀ ctorList ∈ l.map (·.ctors), ∀ c ∈ ctorList, WScoped 0 c.1.type := by
   obtain ⟨_, -, hall⟩ := checkBlockCtors_inv h
   intro ctorList hctor c hc

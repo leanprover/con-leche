@@ -12,7 +12,7 @@ public section
 The single-environment stages of the inductive install
 (`checkStructDomsAt`, the telescope loop, `checkSumCtors`) and the
 recursor conformance check's generator (`checkNativeRec`), as triples
-between the `sharedOpsC` and `(fueledOpsM mode)` instantiations.  The per-site scoping facts mirror
+between the `sharedOpsC` and `(pureOps mode)` instantiations.  The per-site scoping facts mirror
 `ConLeche/Verify/BridgeWfImp.lean`'s `_wfimp` walks one for one; the
 `FEnv`-to-`Env` step is `ConLeche/Verify/CheckerF.lean`'s `_eq`/`_push`
 family and happens in `ConLeche/Verify/Cached/BridgeCS4.lean`, so
@@ -89,7 +89,7 @@ theorem checkStructDomsAtS_spec (henv : EnvWF env) {off : Nat}
     ∀ {j : Nat} {s₀ : CState}, CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkStructDomsAt (sharedOpsC .verified (mkFEnv env)) env off fvs doms j
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (checkStructDomsAt (fueledOpsM .verified) env off fvs doms j) v; ⊤⦄ := by
+        (checkStructDomsAt (pureOps .verified) env off fvs doms j) = .ok v; ⊤⦄ := by
   intro j
   induction j with
   | zero =>
@@ -104,7 +104,7 @@ theorem checkStructDomsAtS_spec (henv : EnvWF env) {off : Nat}
 theorem checkSumTeleS_spec {n : Nat} {cvTa₀ : ConstantVal}
     (hs : CSOK .verified false env s₀) (hTw : WScoped 0 cvTa₀.type) :
     ⦃fun s => s = s₀⦄ (checkSumTele n cvTa₀ : CheckCM _)
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs (checkSumTele n cvTa₀) v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ (checkSumTele n cvTa₀ : CheckM _) = .ok v ∧
       WScoped 0 v.1.type; ⊤⦄ := by
   sym only [conleche_grind, checkSumTele.eq_1] =>
     vcgen [checkSumTele] <;> finish
@@ -117,9 +117,9 @@ theorem checkSumCtorS_spec (henv : EnvWF env) {env₀ : Env}
     (hTf : cvTa.type.hasFvar = false) (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkSumCtor (sharedOpsC .verified (mkFEnv env)) env₀ env T lps nP
         nIdx resSort isProp large cvC nF cvTa
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs (checkSumCtor (fueledOpsM .verified) env₀ env T lps nP
-        nIdx resSort isProp large cvC nF cvTa) v; ⊤⦄ := by
-  -- `gen := 13` (the default 8 fails): the fueled side is a chain of ten binds, each one
+    ⦃fun v s' => CSOK .verified false env s' ∧ (checkSumCtor (pureOps .verified) env₀ env T lps nP
+        nIdx resSort isProp large cvC nF cvTa) = .ok v; ⊤⦄ := by
+  -- `gen := 13` (the default 8 fails): the pure side is a chain of ten binds, each one
   -- E-matching generation deeper than the last
   sym only [conleche_grind, checkSumCtor.eq_1, unwrapOr, FvsWS,
       wscoped_of_hasFvar_false (d := 0) hTf] =>
@@ -136,8 +136,8 @@ theorem checkSumCtorsS_spec (henv : EnvWF env) {env₀ : Env}
     ∀ {cs : List (ConstantVal × Nat)} {s₀ : CState}, CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkSumCtors (sharedOpsC .verified (mkFEnv env)) env₀ env T lps
           nP nIdx resSort isProp large cvTa cs
-      ⦃fun v s' => CSOK .verified false env s' ∧ Runs (checkSumCtors (fueledOpsM .verified) env₀ env T lps
-          nP nIdx resSort isProp large cvTa cs) v; ⊤⦄ := by
+      ⦃fun v s' => CSOK .verified false env s' ∧ (checkSumCtors (pureOps .verified) env₀ env T lps
+          nP nIdx resSort isProp large cvTa cs) = .ok v; ⊤⦄ := by
   intro cs
   induction cs with
   | nil =>

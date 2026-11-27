@@ -31,7 +31,7 @@ same pure reads on both sides (`mkFEnv_find_fun`). -/
 theorem propIrrelC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ propIrrelI mode (mkFEnv env) eager f d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ Runs (propIrrel (fueledFns mode eager env) env d a b) v;
+    ⦃fun v s' => CSOK mode eager env s' ∧ (propIrrel (pureFns mode eager env) env d a b) = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, propIrrel, mkFEnv_find_fun, mkFEnv_findTable_fun] =>
     vcgen [propIrrelI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (mode := mode) (eager :=
@@ -44,7 +44,7 @@ theorem propIrrelC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s�
 theorem proofIrrelC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ proofIrrelI mode (mkFEnv env) eager f d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ Runs (proofIrrel (fueledFns mode eager env) d a b) v; ⊤⦄
+    ⦃fun v s' => CSOK mode eager env s' ∧ (proofIrrel (pureFns mode eager env) d a b) = .ok v; ⊤⦄
         := by
   sym only [conleche_grind, proofIrrel] =>
     vcgen [proofIrrelI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (mode := mode) (eager :=
@@ -65,7 +65,7 @@ theorem etaCertC_spec (ih : SSimC mode eager env f) {d : Nat} {ty₁ body₁ b :
     (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ etaCertI mode (mkFEnv env) eager f d ty₁ body₁ b
     ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (etaCert mode (fueledFns mode eager env) env d ty₁ body₁ b) v; ⊤⦄ := by
+        (etaCert mode (pureFns mode eager env) env d ty₁ body₁ b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, etaCert] =>
     vcgen [etaCertI.eq_def, ih.inferIO_spec, ih.whnf_spec, ih.defeq_spec, ih.infer_spec,
       inst1M_spec (mode := mode) (eager := eager) (env := env)] <;>
@@ -84,7 +84,7 @@ theorem isPropTypeC_spec (ih : SSimC mode eager env f) {d : Nat} {T : Expr} {s�
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d T) :
     ⦃fun s => s = s₀⦄ isPropTypeI mode (mkFEnv env) eager f d T
     ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (isPropType (fueledFns mode eager env) d T) v; ⊤⦄ := by
+        (isPropType (pureFns mode eager env) d T) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, isPropType] =>
     vcgen [isPropTypeI.eq_def, ih.inferIO_spec, ih.whnf_spec,
       isEquivLM_spec (mode := mode) (eager := eager) (env := env),
@@ -94,14 +94,14 @@ theorem isPropTypeC_spec (ih : SSimC mode eager env f) {d : Nat} {T : Expr} {s�
 given the field test's (the unit-like loop at its remaining fuel `ulf`)
 simulation. -/
 theorem unitLikeFieldsC_spec (ih : SSimC mode eager env f)
-    {ulf : Nat} {ul' : Nat → Expr → FueledM Bool}
+    {ulf : Nat} {ul' : Nat → Expr → CheckM Bool}
     (hul : ∀ {d : Nat} {e : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d e →
       ⦃fun s => s = s₀⦄ unitLikeLoopI mode (mkFEnv env) eager f ulf d e
-      ⦃fun v s' => CSOK mode eager env s' ∧ Runs (ul' d e) v; ⊤⦄) :
+      ⦃fun v s' => CSOK mode eager env s' ∧ (ul' d e) = .ok v; ⊤⦄) :
     ∀ {n d : Nat} {t : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d t →
       ⦃fun s => s = s₀⦄ unitLikeFieldsI mode (mkFEnv env) eager f ulf n d t
       ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (unitLikeFields (fueledFns mode eager env) ul' n d t) v; ⊤⦄ := by
+        (unitLikeFields (pureFns mode eager env) ul' n d t) = .ok v; ⊤⦄ := by
   intro n
   induction n with
   | zero =>
@@ -129,14 +129,14 @@ theorem unitLikeShapeF_mkFEnv (env : Env) (w : Expr) :
 /-- The structure arm of the unit-like test simulates its fueled
 original, given the field test's simulation. -/
 theorem unitLikeStructC_spec (ih : SSimC mode eager env f) (henv : EnvWF env)
-    {ulf : Nat} {ul' : Nat → Expr → FueledM Bool}
+    {ulf : Nat} {ul' : Nat → Expr → CheckM Bool}
     (hul : ∀ {d : Nat} {e : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d e →
       ⦃fun s => s = s₀⦄ unitLikeLoopI mode (mkFEnv env) eager f ulf d e
-      ⦃fun v s' => CSOK mode eager env s' ∧ Runs (ul' d e) v; ⊤⦄)
+      ⦃fun v s' => CSOK mode eager env s' ∧ (ul' d e) = .ok v; ⊤⦄)
     {d : Nat} {w : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d w) :
     ⦃fun s => s = s₀⦄ unitLikeStructI mode (mkFEnv env) eager f ulf d w
     ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (unitLikeStruct (fueledFns mode eager env) ul' env d w) v; ⊤⦄ := by
+        (unitLikeStruct (pureFns mode eager env) ul' env d w) = .ok v; ⊤⦄ := by
   rw [unitLikeStructI.eq_def]; unfold unitLikeStruct
   rw [unitLikeShapeF_mkFEnv]
   cases hsh : unitLikeShape env w with
@@ -150,7 +150,7 @@ theorem unitLikeLoopC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) :
     ∀ {fuel d : Nat} {T : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d T →
       ⦃fun s => s = s₀⦄ unitLikeLoopI mode (mkFEnv env) eager f fuel d T
       ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (unitLikeLoop (fueledFns mode eager env) env fuel d T) v; ⊤⦄ := by
+        (unitLikeLoop (pureFns mode eager env) env fuel d T) = .ok v; ⊤⦄ := by
   intro fuel
   induction fuel with
   | zero =>
@@ -169,7 +169,7 @@ theorem structUnitCertC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ structUnitCertI mode (mkFEnv env) eager f d a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (structUnitCert (fueledFns mode eager env) env d a b) v; ⊤⦄ := by
+        (structUnitCert (pureFns mode eager env) env d a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, structUnitCert] =>
     vcgen [structUnitCertI.eq_def, ih.inferIO_spec, ih.whnf_spec, ih.defeq_spec,
       unitLikeLoopC_spec ih henv] <;> finish
@@ -313,7 +313,7 @@ theorem structEtaCertWithC_spec (ih : SSimC mode eager env f) {d : Nat} {a b wtb
     ⦃fun s => s = s₀⦄
       structEtaCertWithI mode (mkFEnv env) eager f d a b wtb
     ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (structEtaCertWith (fueledFns mode eager env) env d a b wtb) v; ⊤⦄ := by
+        (structEtaCertWith (pureFns mode eager env) env d a b wtb) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, seta_notConst, setaBodyP] =>
     vcgen [structEtaCertWithI.eq_def, isEquivListLM_spec (mode := mode) (eager := eager) (env := env),
       liftFueled_spec (mode := mode) (eager := eager) (env := env), defEqListC_spec ih,
@@ -331,7 +331,7 @@ theorem structEtaFullC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ structEtaFullI mode (mkFEnv env) eager f d a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (structEtaFull (fueledFns mode eager env) env d a b) v; ⊤⦄ := by
+        (structEtaFull (pureFns mode eager env) env d a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, structEtaFull] =>
     vcgen [structEtaFullI.eq_def, ih.inferIO_spec, ih.whnf_spec, structEtaCertWithC_spec ih] <;>
       finish
@@ -342,7 +342,7 @@ theorem structEtaExpandC_spec (ih : SSimC mode eager env f) :
       Expr.WScoped d a → Expr.WScoped d b → Expr.WScoped d t →
       ⦃fun s => s = s₀⦄ structEtaExpandI mode (mkFEnv env) eager f k d a b t
       ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (structEtaExpand (fueledFns mode eager env) env k d a b t) v; ⊤⦄ := by
+        (structEtaExpand (pureFns mode eager env) env k d a b t) = .ok v; ⊤⦄ := by
   intro k
   induction k with
   | zero =>
@@ -365,7 +365,7 @@ theorem structEtaCertC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ structEtaCertI mode (mkFEnv env) eager f d a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (structEtaCert (fueledFns mode eager env) env d a b) v; ⊤⦄ := by
+        (structEtaCert (pureFns mode eager env) env d a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, structEtaCert, etaCtorPartialC_eq] =>
     vcgen [structEtaCertI.eq_def, structEtaFullC_spec ih, ih.inferIO_spec, ih.defeq_spec,
       structEtaExpandC_spec ih] <;> finish
@@ -376,7 +376,7 @@ theorem stuckIrrelC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : N
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ stuckIrrelI mode (mkFEnv env) eager f d a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (stuckIrrel (fueledFns mode eager env) env d a b) v; ⊤⦄ := by
+        (stuckIrrel (pureFns mode eager env) env d a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, stuckIrrel] =>
     vcgen [stuckIrrelI.eq_def, structEtaCertC_spec ih, structUnitCertC_spec ih henv,
       proofIrrelC_spec ih] <;> finish

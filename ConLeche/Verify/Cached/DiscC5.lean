@@ -167,7 +167,7 @@ theorem defeqBindersInnerC_spec (ih : SSimC mode eager env f) {lam : Bool} {d : 
     (hs : CSOK mode eager env s₀) (h1 : Expr.WScoped (d + 1) b₁) (h2 : Expr.WScoped (d + 1) b₂) :
     ⦃fun s => s = s₀⦄ defeqBindersInnerI mode (mkFEnv env) eager f lam d b₁ b₂
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (defeqBindersInner mode (fueledFns mode eager env) lam d b₁ b₂) v; ⊤⦄ := by
+      (defeqBindersInner mode (pureFns mode eager env) lam d b₁ b₂) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqBindersInner] =>
     vcgen [defeqBindersInnerI.eq_def, ih.defeq_spec, ih.infer_spec] <;> finish
 
@@ -177,7 +177,7 @@ theorem defeqDomainC_spec (ih : SSimC mode eager env f) {d : Nat} {fvs : Array E
     (h1 : Expr.WScoped d (ty₁.instantiateList fvs.toList.reverse)) (h2 : Expr.WScoped d dom₂) :
     ⦃fun s => s = s₀⦄ defeqDomainI mode (mkFEnv env) eager f d fvs ty₁ ty₂ dom₂
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (defeqDomain (fueledFns mode eager env) d fvs.toList.reverse ty₁ ty₂ dom₂) v; ⊤⦄ := by
+      (defeqDomain (pureFns mode eager env) d fvs.toList.reverse ty₁ ty₂ dom₂) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqDomain] =>
     vcgen [defeqDomainI.eq_def, instListRevM_spec (mode := mode) (eager := eager) (env := env), ih.defeq_spec] <;> finish
 
@@ -279,8 +279,8 @@ opened over the accumulator. -/
     ⦃fun s => s = s₀⦄
       defeqBindersI mode (mkFEnv env) eager f lam n d fvs ty₁ body₁ ty₂ body₂
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (defeqBinders mode (fueledFns mode eager env) lam n d fvs.toList.reverse
-        ty₁ body₁ ty₂ body₂) v; ⊤⦄
+      (defeqBinders mode (pureFns mode eager env) lam n d fvs.toList.reverse
+        ty₁ body₁ ty₂ body₂) = .ok v; ⊤⦄
 
 theorem BindersSpec.triple {n : Nat} (h : BindersSpec mode eager env f n) {lam : Bool} {d : Nat}
     {fvs : Array Expr} {ty₁ body₁ ty₂ body₂ : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
@@ -291,8 +291,8 @@ theorem BindersSpec.triple {n : Nat} (h : BindersSpec mode eager env f n) {lam :
     ⦃fun s => s = s₀⦄
       defeqBindersI mode (mkFEnv env) eager f lam n d fvs ty₁ body₁ ty₂ body₂
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (defeqBinders mode (fueledFns mode eager env) lam n d fvs.toList.reverse
-        ty₁ body₁ ty₂ body₂) v; ⊤⦄ :=
+      (defeqBinders mode (pureFns mode eager env) lam n d fvs.toList.reverse
+        ty₁ body₁ ty₂ body₂) = .ok v; ⊤⦄ :=
   h hs h1 h2 h3 h4
 
 theorem bindersLeafC_spec (ih : SSimC mode eager env f) {lam : Bool} {d : Nat} {fvs : Array Expr}
@@ -301,7 +301,7 @@ theorem bindersLeafC_spec (ih : SSimC mode eager env f) {lam : Bool} {d : Nat} {
     (h2 : Expr.WScoped (d + 1) (b₂.instantiateList fvs.toList.reverse)) :
     ⦃fun s => s = s₀⦄ bindersLeafI mode (mkFEnv env) eager f lam d fvs b₁ b₂
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (bindersLeafP (fueledFns mode eager env) mode lam d fvs.toList.reverse b₁ b₂) v; ⊤⦄ := by
+      (bindersLeafP (pureFns mode eager env) mode lam d fvs.toList.reverse b₁ b₂) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bindersLeafP] =>
     vcgen [bindersLeafI, instListRevM_spec (mode := mode) (eager := eager) (env := env), defeqBindersInnerC_spec ih] <;> finish
 
@@ -312,7 +312,7 @@ theorem bindersStepC_spec (ih : SSimC mode eager env f) {n : Nat}
     (h2 : Expr.WScoped (d + 1) (b₂.instantiateList fvs.toList.reverse)) :
     ⦃fun s => s = s₀⦄ bindersStepI mode (mkFEnv env) eager f lam n d fvs b₁ b₂
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (bindersStepP (fueledFns mode eager env) mode lam n d fvs.toList.reverse b₁ b₂) v;
+      (bindersStepP (pureFns mode eager env) mode lam n d fvs.toList.reverse b₁ b₂) = .ok v;
       ⊤⦄ := by
   sym only [conleche_grind, bindersStepP] =>
     vcgen [bindersStepI, bindersLeafC_spec ih, hn.triple] <;> finish
@@ -340,7 +340,7 @@ theorem defeqBindersC_spec (ih : SSimC mode eager env f) (fuel : Nat) {lam : Boo
     ⦃fun s => s = s₀⦄
       defeqBindersI mode (mkFEnv env) eager f lam fuel d #[] ty₁ body₁ ty₂ body₂
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (defeqBinders mode (fueledFns mode eager env) lam fuel d [] ty₁ body₁ ty₂ body₂) v;
+      (defeqBinders mode (pureFns mode eager env) lam fuel d [] ty₁ body₁ ty₂ body₂) = .ok v;
       ⊤⦄ := by
   have h := BindersSpec.triple (bindersSpec_all ih fuel) (lam := lam) (fvs := #[]) hs
     (by rw [toListRev_empty, Expr.instantiateList_nil]; exact h1)
@@ -361,8 +361,8 @@ grind_pattern [conleche_grind] quickDefEq_self => quickDefEq mode r d a b
 theorem quickDefEqC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ quickDefEqI mode (mkFEnv env) eager f d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ Runs (quickDefEq mode (fueledFns mode eager env) d a b)
-        v; ⊤⦄ := by
+    ⦃fun v s' => CSOK mode eager env s' ∧ (quickDefEq mode (pureFns mode eager env) d a b) =
+        .ok v; ⊤⦄ := by
   sym only [conleche_grind, quickDefEq] =>
     vcgen [quickDefEqI.eq_def,
       isEquivLM_spec (mode := mode) (eager := eager) (env := env), liftFueled_spec (mode := mode)
@@ -373,7 +373,7 @@ theorem quickDefEqC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s
 theorem defeqOffsetC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqOffsetI mode (mkFEnv env) eager f d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ Runs (defeqOffset (fueledFns mode eager env) d a b) v; ⊤⦄
+    ⦃fun v s' => CSOK mode eager env s' ∧ (defeqOffset (pureFns mode eager env) d a b) = .ok v; ⊤⦄
         := by
   sym only [conleche_grind, defeqOffset] =>
     vcgen [defeqOffsetI.eq_def, ih.defeq_spec] <;> finish
@@ -382,7 +382,7 @@ theorem defeqOffsetC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {
 theorem tryUnfoldProjAppC_spec (ih : SSimC mode eager env f) {d : Nat} {e : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ tryUnfoldProjAppI mode (mkFEnv env) eager f d e
-    ⦃fun o s' => CSOK mode eager env s' ∧ Runs (tryUnfoldProjApp (fueledFns mode eager env) d e) o ∧
+    ⦃fun o s' => CSOK mode eager env s' ∧ (tryUnfoldProjApp (pureFns mode eager env) d e) = .ok o ∧
       OptWS d o; ⊤⦄ := by
   sym only [conleche_grind, tryUnfoldProjApp] =>
     vcgen [tryUnfoldProjAppI.eq_def, ih.whnfCore_spec] <;> finish
@@ -391,7 +391,7 @@ theorem tryUnfoldProjAppC_spec (ih : SSimC mode eager env f) {d : Nat} {e : Expr
 theorem deltaQuickC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ deltaQuickI mode (mkFEnv env) eager f d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ Runs (deltaQuick mode (fueledFns mode eager env) d a b) v
+    ⦃fun v s' => CSOK mode eager env s' ∧ (deltaQuick mode (pureFns mode eager env) d a b) = .ok v
         ∧
       StepPairWS d v; ⊤⦄ := by
   sym only [conleche_grind, deltaQuick] =>
@@ -401,8 +401,8 @@ theorem deltaQuickC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s
 theorem lazyDeltaStepC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} {a b : Expr}
     {s₀ : CState} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ lazyDeltaStepI mode (mkFEnv env) eager f d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ Runs (lazyDeltaStep mode (fueledFns mode eager env) env d
-        a b) v ∧
+    ⦃fun v s' => CSOK mode eager env s' ∧ (lazyDeltaStep mode (pureFns mode eager env) env d
+        a b) = .ok v ∧
       StepPairWS d v; ⊤⦄ := by
   sym only [conleche_grind, lazyDeltaStep, unfoldDefinition_WScoped henv] =>
     vcgen [lazyDeltaStepI.eq_def, tryUnfoldProjAppC_spec ih, deltaQuickC_spec ih, ih.whnfCore_spec,
@@ -464,7 +464,7 @@ named predicate, so that the induction hypothesis is an atom in
     ⦃fun s => s = s₀⦄
       lazyDeltaReductionI mode (mkFEnv env) eager f d n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (lazyDeltaReduction mode eager (fueledFns mode eager env) env d n a b) v ∧ LazyPairWS d
+      (lazyDeltaReduction mode eager (pureFns mode eager env) env d n a b) = .ok v ∧ LazyPairWS d
           v; ⊤⦄
 
 theorem LazySpec.triple {d n : Nat} (h : LazySpec mode eager env f d n) {a b : Expr} {s₀ : CState}
@@ -472,7 +472,7 @@ theorem LazySpec.triple {d n : Nat} (h : LazySpec mode eager env f d n) {a b : E
     ⦃fun s => s = s₀⦄
       lazyDeltaReductionI mode (mkFEnv env) eager f d n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (lazyDeltaReduction mode eager (fueledFns mode eager env) env d n a b) v ∧ LazyPairWS d
+      (lazyDeltaReduction mode eager (pureFns mode eager env) env d n a b) = .ok v ∧ LazyPairWS d
           v; ⊤⦄ :=
   h hs hwa hwb
 
@@ -525,7 +525,7 @@ theorem ldrStepC_spec {d n : Nat} (hn : LazySpec mode eager env f d n) {a b : Ex
     ⦃fun s => s = s₀⦄ ldrStepI mode (mkFEnv env) eager f d n a
         b st
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (ldrStepP (fueledFns mode eager env) env d mode eager n a b st) v ∧ LazyPairWS d v; ⊤⦄
+      (ldrStepP (pureFns mode eager env) env d mode eager n a b st) = .ok v ∧ LazyPairWS d v; ⊤⦄
           := by
   sym only [conleche_grind, ldrStepP] =>
     vcgen [ldrStepI, hn.triple] <;> finish
@@ -536,7 +536,7 @@ theorem ldrNatBC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d n : Na
     ⦃fun s => s = s₀⦄ ldrNatBI mode (mkFEnv env) eager f d n a
         b o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (ldrNatBP (fueledFns mode eager env) env d mode eager n a b o) v ∧ LazyPairWS d v; ⊤⦄ :=
+      (ldrNatBP (pureFns mode eager env) env d mode eager n a b o) = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
           by
   sym only [conleche_grind, ldrNatBP] =>
     vcgen [ldrNatBI, ih.defeq_spec, lazyDeltaStepC_spec ih henv, ldrStepC_spec hn] <;> finish
@@ -547,7 +547,7 @@ theorem ldrNatAC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d n : Na
     ⦃fun s => s = s₀⦄ ldrNatAI mode (mkFEnv env) eager f d n a b
       (eager || (!Expr.hasFvar a && !Expr.hasFvar b)) o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (ldrNatAP (fueledFns mode eager env) env d mode eager n a b o) v ∧ LazyPairWS d v; ⊤⦄ :=
+      (ldrNatAP (pureFns mode eager env) env d mode eager n a b o) = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
           by
   sym only [conleche_grind, ldrNatAP] =>
     vcgen [ldrNatAI, ih.defeq_spec, reduceNatC_spec ih, ldrNatBC_spec ih henv hn] <;> finish
@@ -558,7 +558,7 @@ theorem ldrOffC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d n : Nat
     ⦃fun s => s = s₀⦄ ldrOffI mode (mkFEnv env) eager f d n a b
         o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (ldrOffP (fueledFns mode eager env) env d mode eager n a b o) v ∧ LazyPairWS d v; ⊤⦄ :=
+      (ldrOffP (pureFns mode eager env) env d mode eager n a b o) = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
           by
   sym only [conleche_grind, ldrOffP] =>
     vcgen [ldrOffI, reduceNatC_spec ih, ldrNatAC_spec ih henv hn] <;> finish
@@ -583,7 +583,7 @@ theorem lazyDeltaReductionC_spec (ih : SSimC mode eager env f) (henv : EnvWF env
     ⦃fun s => s = s₀⦄
       lazyDeltaReductionI mode (mkFEnv env) eager f d n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (lazyDeltaReduction mode eager (fueledFns mode eager env) env d n a b) v ∧ LazyPairWS d
+      (lazyDeltaReduction mode eager (pureFns mode eager env) env d n a b) = .ok v ∧ LazyPairWS d
           v; ⊤⦄ :=
   LazySpec.triple (lazySpec_all ih henv n) hs hwa hwb
 
@@ -596,7 +596,7 @@ specification (the induction hypothesis as an atom). -/
     ⦃fun s => s = s₀⦄
       lazyDeltaProjReductionI mode (mkFEnv env) eager f d sn ip n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (lazyDeltaProjReduction mode (fueledFns mode eager env) env d sn ip n a b) v; ⊤⦄
+      (lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip n a b) = .ok v; ⊤⦄
 
 theorem LazyProjSpec.triple {d : Nat} {sn : Name} {ip n : Nat}
     (h : LazyProjSpec mode eager env f d sn ip n) {a b : Expr} {s₀ : CState}
@@ -604,7 +604,7 @@ theorem LazyProjSpec.triple {d : Nat} {sn : Name} {ip n : Nat}
     ⦃fun s => s = s₀⦄
       lazyDeltaProjReductionI mode (mkFEnv env) eager f d sn ip n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (lazyDeltaProjReduction mode (fueledFns mode eager env) env d sn ip n a b) v; ⊤⦄ :=
+      (lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip n a b) = .ok v; ⊤⦄ :=
   h hs hwa hwb
 
 /-- By induction on the step budget. -/
@@ -627,7 +627,7 @@ theorem lazyDeltaProjReductionC_spec (ih : SSimC mode eager env f) (henv : EnvWF
     ⦃fun s => s = s₀⦄
       lazyDeltaProjReductionI mode (mkFEnv env) eager f d sn ip n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (lazyDeltaProjReduction mode (fueledFns mode eager env) env d sn ip n a b) v; ⊤⦄ :=
+      (lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip n a b) = .ok v; ⊤⦄ :=
   LazyProjSpec.triple (lazyProjSpec_all ih henv n) hs hwa hwb
 
 /-- The proj/proj check simulates its specification. -/
@@ -636,7 +636,7 @@ theorem defeqProjPairC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d 
     ⦃fun s => s = s₀⦄
       defeqProjPairI mode (mkFEnv env) eager f d a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (defeqProjPair mode (fueledFns mode eager env) env d a b) v; ⊤⦄ := by
+      (defeqProjPair mode (pureFns mode eager env) env d a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqProjPair] =>
     vcgen [defeqProjPairI.eq_def, lazyDeltaProjReductionC_spec ih henv] <;> finish
 
@@ -646,7 +646,7 @@ theorem defeqStuckC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : N
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqStuckI mode (mkFEnv env) eager f d a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (defeqStuck mode (fueledFns mode eager env) env d a b) v; ⊤⦄ := by
+      (defeqStuck mode (pureFns mode eager env) env d a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqStuck, mkFEnv_strLit, strLitToConstructor_WScoped] =>
     vcgen [defeqStuckI.eq_def, ih.defeq_spec, stuckIrrelC_spec ih henv, etaCertC_spec ih, defEqListC_spec ih,
       isEquivListLM_spec (mode := mode) (eager := eager) (env := env),
@@ -819,7 +819,7 @@ theorem bodyTailC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
     {s₀ : CState} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ bodyTailI mode (mkFEnv env) eager f d a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (bodyTailP (fueledFns mode eager env) env d mode a b) v; ⊤⦄ := by
+      (bodyTailP (pureFns mode eager env) env d mode a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bodyTailP] =>
     vcgen [bodyTailI, defeqProjPairC_spec ih henv, defeqStuckC_spec ih henv, ih.whnfCore_spec,
       ih.defeq_spec] <;> finish
@@ -828,7 +828,7 @@ theorem bodyLazyC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
     (hs : CSOK mode eager env s₀) (lr : LazyRes) (hlr : LazyPairWS d lr) :
     ⦃fun s => s = s₀⦄ bodyLazyI mode (mkFEnv env) eager f d lr
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (bodyLazyP (fueledFns mode eager env) env d mode lr) v; ⊤⦄ := by
+      (bodyLazyP (pureFns mode eager env) env d mode lr) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bodyLazyP] =>
     vcgen [bodyLazyI, bodyTailC_spec ih henv] <;> finish
 
@@ -837,7 +837,7 @@ theorem bodyQ2C_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} 
     (o : Option Bool) :
     ⦃fun s => s = s₀⦄ bodyQ2I mode (mkFEnv env) eager f d a b o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (bodyQ2P (fueledFns mode eager env) env d mode eager a b o) v; ⊤⦄ := by
+      (bodyQ2P (pureFns mode eager env) env d mode eager a b o) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bodyQ2P] =>
     vcgen [bodyQ2I, lazyDeltaReductionC_spec ih henv, bodyLazyC_spec ih henv] <;> finish
 
@@ -845,7 +845,7 @@ theorem bodyPIC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} 
     {s₀ : CState} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ bodyPII mode (mkFEnv env) eager f d a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (bodyPIP (fueledFns mode eager env) env d mode eager a b) v; ⊤⦄ := by
+      (bodyPIP (pureFns mode eager env) env d mode eager a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bodyPIP] =>
     vcgen [bodyPII, propIrrelC_spec ih, ih.whnfCore_spec, quickDefEqC_spec ih,
       bodyQ2C_spec ih henv] <;> finish
@@ -855,7 +855,7 @@ theorem bodyQ1C_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} 
     (o : Option Bool) :
     ⦃fun s => s = s₀⦄ bodyQ1I mode (mkFEnv env) eager f d a b o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (bodyQ1P (fueledFns mode eager env) env d mode eager a b o) v; ⊤⦄ := by
+      (bodyQ1P (pureFns mode eager env) env d mode eager a b o) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bodyQ1P] =>
     vcgen [bodyQ1I, bodyPIC_spec ih henv] <;> finish
 
@@ -863,8 +863,8 @@ theorem bodyQ1C_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} 
 theorem defeqLazyC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {s₀ : CState} {d : Nat}
     {a b : Expr} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqLazyI mode (mkFEnv env) eager f d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ Runs (defeqLazy mode eager (fueledFns mode eager env)
-        env d a b) v; ⊤⦄ := by
+    ⦃fun v s' => CSOK mode eager env s' ∧ (defeqLazy mode eager (pureFns mode eager env)
+        env d a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqLazy_eq] =>
     vcgen [defeqLazyI_eq, quickDefEqC_spec ih, bodyQ1C_spec ih henv] <;> finish
 
@@ -873,7 +873,7 @@ theorem ctorRightC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Na
     (hwb : Expr.WScoped d b) (hww : Expr.WScoped d w) :
     ⦃fun s => s = s₀⦄ ctorRightI mode (mkFEnv env) eager f d c a b w
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (ctorRightP (fueledFns mode eager env) env d mode eager c a b w) v; ⊤⦄ := by
+      (ctorRightP (pureFns mode eager env) env d mode eager c a b w) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, ctorRightP] =>
     vcgen [ctorRightI, defeqLazyC_spec ih henv] <;> finish
 
@@ -882,7 +882,7 @@ theorem ctorLeftC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
     (hwb : Expr.WScoped d b) (hww : Expr.WScoped d w) :
     ⦃fun s => s = s₀⦄ ctorLeftI mode (mkFEnv env) eager f d c a b w
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (ctorLeftP (fueledFns mode eager env) env d mode eager c a b w) v; ⊤⦄ := by
+      (ctorLeftP (pureFns mode eager env) env d mode eager c a b w) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, ctorLeftP] =>
     vcgen [ctorLeftI, defeqLazyC_spec ih henv] <;> finish
 
@@ -891,7 +891,7 @@ theorem ctorLeftTC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Na
     (hwb : Expr.WScoped d b) (o : Option Name) :
     ⦃fun s => s = s₀⦄ ctorLeftTI mode (mkFEnv env) eager f d a b o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (ctorLeftTP (fueledFns mode eager env) env d mode eager a b o) v; ⊤⦄ := by
+      (ctorLeftTP (pureFns mode eager env) env d mode eager a b o) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, ctorLeftTP] =>
     vcgen [ctorLeftTI, ih.whnf_spec, ctorLeftC_spec ih henv, defeqLazyC_spec ih henv] <;> finish
 
@@ -900,7 +900,7 @@ theorem ctorRightTC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : N
     (hwb : Expr.WScoped d b) (o : Option Name) :
     ⦃fun s => s = s₀⦄ ctorRightTI mode (mkFEnv env) eager f d a b o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (ctorRightTP (fueledFns mode eager env) env d mode eager a b o) v; ⊤⦄ := by
+      (ctorRightTP (pureFns mode eager env) env d mode eager a b o) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, ctorRightTP] =>
     vcgen [ctorRightTI, ih.whnf_spec, ctorRightC_spec ih henv, ctorLeftTC_spec ih henv] <;> finish
 
@@ -908,8 +908,8 @@ theorem ctorRightTC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : N
 theorem defeqBodyC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {s₀ : CState} {d : Nat}
     {a b : Expr} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqBodyI mode (mkFEnv env) eager f d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ Runs (defeqBody mode eager (fueledFns mode eager env) env
-        d a b) v; ⊤⦄ := by
+    ⦃fun v s' => CSOK mode eager env s' ∧ (defeqBody mode eager (pureFns mode eager env) env
+        d a b) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqBody_eq] =>
     vcgen [defeqBodyI_eq, ctorRightTC_spec ih henv] <;> finish
 

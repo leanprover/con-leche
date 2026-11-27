@@ -31,19 +31,15 @@ statement follows are those of `CLAUDE.md`'s "The cached simulation
 proofs".
 
 1. **Triples are statements about runs** (§1).  A walk is the triple
-   `⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ Runs p v ∧ W v; ⊤⦄`:
+   `⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄`:
    partial correctness, the exception post `⊤`.  `triple_iff_run` reads
    it as "every successful run from `s₀` …", which is what the run-level
    consumers (the knot's `SimC`, the install and driver theorems) take.
-2. **The pure side's answer as a named predicate** (§2).  `Runs p v`:
-   the fuelled computation `p` succeeds with `v` at some fuel.  Fuel is
-   the one witness that is not a function of anything a walk names, so it
-   stays inside `Runs`; `Runs.pure_eq`, `Runs.bind_eq` (keyed by the
-   step's answer and the bind) and `Runs.pure_bind_eq` are equations
-   whose proofs merge it by `FueledM`'s monotonicity.  A post states the
-   cached value AS the pure answer, never `∃ w, v = w ∧ Runs p w`.  Two
-   program equations on the pure side (`FueledM.pure_bind_eq`,
-   `liftFueled_some_bind`) peel what needs no fuel.
+2. **The pure side's answer is an equation** (§2): `p = .ok v`, the
+   `CheckM` computation `p` succeeds with `v`.  A post states the cached
+   value AS the pure answer, never `∃ w, v = w ∧ p = .ok w`.  Four
+   program equations evaluate the pure side's steps (`CheckM.ok_bind`,
+   `CheckM.pure_eq`, `CheckM.pure_bind`, `liftFueled_some_bind`).
 3. **The triple forms of `SimC`/`CEff`** (§3): `SimC.triple`/
    `SimC.of_triple` at a value relation that is equality up to a side
    condition `W`, `SimC.tripleVC`/`SimC.of_tripleVC` at `RelVC` (plain
@@ -104,114 +100,81 @@ theorem triple_iff_run {β : Type} {s₀ : CState} {c : CheckCM β}
       show (⊤ : CheckError → Prop) e
       rw [Lean.Order.top_apply, Lean.Order.top_prop_eq]; trivial
 
-/-! ## 2. The pure side's answer -/
+/-! ## 2. The pure side's answer
 
-/-- The fuelled computation `p` succeeds with `v` at some fuel. -/
-@[expose] def Runs {α : Type} (p : FueledM α) (v : α) : Prop :=
-  ∃ F, p.val F = .ok v
+The pure side is a `CheckM` (`Except`) computation and its answer a plain
+equation `p = .ok v`: no predicate, no witness.  Four equations evaluate
+the program steps a walk's verification condition reaches: a step whose
+answer is known (`CheckM.ok_bind`, matched modulo the E-graph, so the
+callee spec's `x = .ok a` turns the bind `x >>= f` into `f a`), a `pure`
+(`CheckM.pure_eq`, and `CheckM.pure_bind` past one) and a `liftFueled` of
+a present answer. -/
 
-theorem Runs.pure {α : Type} (a : α) : Runs (pure a : FueledM α) a := ⟨0, rfl⟩
+@[conleche_grind =] theorem CheckM.ok_bind {α β : Type} (a : α) (f : α → CheckM β) :
+    (Except.ok a >>= f : CheckM β) = f a := rfl
 
-theorem Runs.bind {α β : Type} {x : FueledM α} {f : α → FueledM β} {a : α} {b : β}
-    (hx : Runs x a) (hf : Runs (f a) b) : Runs (x >>= f) b := by
-  obtain ⟨F₁, h₁⟩ := hx
-  obtain ⟨F₂, h₂⟩ := hf
-  refine ⟨max F₁ F₂, ?_⟩
-  rw [FueledM.atF_bind]
-  simp only [Bind.bind]
-  rw [x.property (Nat.le_max_left F₁ F₂) h₁]
-  exact (f a).property (Nat.le_max_right F₁ F₂) h₂
+@[conleche_grind =] theorem CheckM.pure_eq {α : Type} (a : α) :
+    (Pure.pure a : CheckM α) = .ok a := rfl
 
-/-- A `pure` answers its value and nothing else. -/
-@[conleche_grind =] theorem Runs.pure_eq {α : Type} (a b : α) :
-    Runs (Pure.pure a : FueledM α) b = (a = b) := by
-  apply propext; constructor
-  · intro ⟨F, h⟩; exact Except.ok.inj h
-  · rintro rfl; exact Runs.pure a
-
-/-- Past a first step that answers `a`, a bind answers what its
-continuation at `a` answers.  The equation (rather than `Runs.bind`'s
-implication) is what lets `grind` push a goal `Runs (x >>= f) b` into
-the continuation: it fires on the step's answer and the bind, both of
-which are terms of the verification condition. -/
-theorem Runs.bind_eq {α β : Type} {x : FueledM α} {f : α → FueledM β} {a : α} (b : β)
-    (hx : Runs x a) : Runs (x >>= f) b = Runs (f a) b := by
-  apply propext; constructor
-  · intro ⟨F, h⟩
-    obtain ⟨F₁, h₁⟩ := hx
-    refine ⟨max F F₁, ?_⟩
-    have h' := (x >>= f).property (Nat.le_max_left F F₁) h
-    rw [FueledM.atF_bind] at h'
-    simp only [Bind.bind] at h'
-    rw [x.property (Nat.le_max_right F F₁) h₁] at h'
-    exact h'
-  · intro hf; exact Runs.bind hx hf
-grind_pattern [conleche_grind] Runs.bind_eq => Runs x a, Runs (x >>= f) b
-
-/-- Past a first step that is a `pure`, a bind answers what its
-continuation answers (`Runs.bind_eq` needs a `Runs` term of the first
-step, which no callee spec supplies when the step is operation-free). -/
-@[conleche_grind =] theorem Runs.pure_bind_eq {α β : Type} (a : α) (f : α → FueledM β) (b : β) :
-    Runs (Pure.pure a >>= f) b = Runs (f a) b :=
-  Runs.bind_eq b (Runs.pure a)
-
-@[conleche_grind =] theorem FueledM.pure_bind_eq {α β : Type} (a : α) (g : α → FueledM β) :
-    (pure a >>= g : FueledM β) = g a := rfl
+/-- A bind past a `pure` in one step (rather than `CheckM.pure_eq` and then
+`CheckM.ok_bind`, one E-matching round each). -/
+@[conleche_grind =] theorem CheckM.pure_bind {α β : Type} (a : α) (f : α → CheckM β) :
+    (Pure.pure a >>= f : CheckM β) = f a := rfl
 
 /-- A `liftFueled` of a present answer is that answer. -/
 @[conleche_grind =] theorem liftFueled_some_bind {α β : Type} (w : String) (a : α)
-    (g : α → FueledM β) : (liftFueled w (some a) >>= g : FueledM β) = g a := rfl
+    (g : α → CheckM β) : (liftFueled w (some a) >>= g : CheckM β) = g a := rfl
 
 /-! ## 3. The triple forms of `SimC` and `CEff` -/
 
 /-- A simulation whose value relation is equality up to `W` is a triple
 whose post names the cached value as the pure side's answer. -/
 theorem SimC.triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s₀ : CState}
-    {c : CheckCM β} {p : FueledM β} (hP : ∀ v' v, P v' v → v' = v ∧ W v')
+    {c : CheckCM β} {p : CheckM β} (hP : ∀ v' v, P v' v → v' = v ∧ W v')
     (h : SimC mode eager env s₀ P c p) :
-    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ Runs p v ∧ W v; ⊤⦄ := by
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄ := by
   refine triple_iff_run.mpr fun v' s' hr => ?_
-  obtain ⟨hs', v, hP', F, hF⟩ := h v' s' hr
+  obtain ⟨hs', v, hP', hF⟩ := h v' s' hr
   obtain ⟨rfl, hW⟩ := hP v' v hP'
-  exact ⟨hs', ⟨F, hF⟩, hW⟩
+  exact ⟨hs', hF, hW⟩
 
 /-- The converse of `SimC.triple`: an answer-shaped triple is a
 simulation for any value relation that holds on the diagonal under `W`. -/
 theorem SimC.of_triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s₀ : CState}
-    {c : CheckCM β} {p : FueledM β} (hP : ∀ v, W v → P v v)
-    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ Runs p v ∧ W v; ⊤⦄) :
+    {c : CheckCM β} {p : CheckM β} (hP : ∀ v, W v → P v v)
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄) :
     SimC mode eager env s₀ P c p := by
   intro v' s' hr
-  obtain ⟨hs', ⟨F, hF⟩, hW⟩ := triple_iff_run.mp h v' s' hr
-  exact ⟨hs', v', hP v' hW, F, hF⟩
+  obtain ⟨hs', hF, hW⟩ := triple_iff_run.mp h v' s' hr
+  exact ⟨hs', v', hP v' hW, hF⟩
 
 /-- A simulation at `RelVC` (plain equality) is a triple whose post
 names the cached value as the pure answer. -/
-theorem SimC.tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : FueledM β}
+theorem SimC.tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : CheckM β}
     (h : SimC mode eager env s₀ RelVC c p) :
-    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ Runs p v; ⊤⦄ := by
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v; ⊤⦄ := by
   refine triple_iff_run.mpr fun v' s' hr => ?_
-  obtain ⟨hs', v, rfl, F, hF⟩ := h v' s' hr
-  exact ⟨hs', ⟨F, hF⟩⟩
+  obtain ⟨hs', v, rfl, hF⟩ := h v' s' hr
+  exact ⟨hs', hF⟩
 
 /-- The converse of `SimC.tripleVC`. -/
-theorem SimC.of_tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : FueledM β}
-    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ Runs p v; ⊤⦄) :
+theorem SimC.of_tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : CheckM β}
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v; ⊤⦄) :
     SimC mode eager env s₀ RelVC c p := by
   intro v' s' hr
-  obtain ⟨hs', ⟨F, hF⟩⟩ := triple_iff_run.mp h v' s' hr
-  exact ⟨hs', v', rfl, F, hF⟩
+  obtain ⟨hs', hF⟩ := triple_iff_run.mp h v' s' hr
+  exact ⟨hs', v', rfl, hF⟩
 
 theorem CEff.triple {β : Type} {Q : β → Prop} {s₀ : CState} {c : CheckCM β}
     (h : CEff mode eager env s₀ Q c) :
     ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ Q v; ⊤⦄ :=
   triple_iff_run.mpr h
 
-/-- The fuel-exhaustion lift is the same on both sides. -/
+/-- The resource-exhaustion lift (`liftFueled`) is the same on both sides. -/
 theorem liftFueled_spec {α : Type} {s₀ : CState} (hs : CSOK mode eager env s₀)
     (what : String) (o : Option α) :
     ⦃fun s => s = s₀⦄ (liftFueled what o : CheckCM α)
-    ⦃fun a s' => CSOK mode eager env s' ∧ Runs (liftFueled what o) a; ⊤⦄ :=
+    ⦃fun a s' => CSOK mode eager env s' ∧ (liftFueled what o : CheckM α) = .ok a; ⊤⦄ :=
   (SimC.liftFueled what o hs).tripleVC
 
 /-! ## 4. Scope side conditions
@@ -496,35 +459,35 @@ is an E-matching theorem `grind` instantiates at every state and input
 in sight, while the named predicate is an atom, and its triple enters
 `vcgen`'s list as the term `hbody.triple`. -/
 
-/-- A unary entry point's body simulates its fueled body on well-scoped
+/-- A unary entry point's body simulates its pure body on well-scoped
 inputs, with a well-scoped answer. -/
 @[expose] def BodySpec (mode : CheckMode) (eager : Bool) (env : Env) (body : Nat → Expr → CheckCM
     Expr)
-    (spec : Nat → Expr → FueledM Expr) : Prop :=
+    (spec : Nat → Expr → CheckM Expr) : Prop :=
   ∀ {s₀ : CState} {d : Nat} {i : Expr}, CSOK mode eager env s₀ → Expr.WScoped d i →
     ⦃fun s => s = s₀⦄ body d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ Runs (spec d i) r ∧ Expr.WScoped d r; ⊤⦄
+    ⦃fun r s' => CSOK mode eager env s' ∧ (spec d i) = .ok r ∧ Expr.WScoped d r; ⊤⦄
 
-theorem BodySpec.triple {body : Nat → Expr → CheckCM Expr} {spec : Nat → Expr → FueledM Expr}
+theorem BodySpec.triple {body : Nat → Expr → CheckCM Expr} {spec : Nat → Expr → CheckM Expr}
     (h : BodySpec mode eager env body spec) {s₀ : CState} {d : Nat} {i : Expr}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ body d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ Runs (spec d i) r ∧ Expr.WScoped d r; ⊤⦄ := h hs hw
+    ⦃fun r s' => CSOK mode eager env s' ∧ (spec d i) = .ok r ∧ Expr.WScoped d r; ⊤⦄ := h hs hw
 
-/-- A binary `Bool`-valued entry point's body simulates its fueled body
+/-- A binary `Bool`-valued entry point's body simulates its pure body
 on well-scoped inputs (`BodySpec` for the defeq slot). -/
 @[expose] def BodySpecB (mode : CheckMode) (eager : Bool) (env : Env) (body : Nat → Expr → Expr →
     CheckCM Bool)
-    (spec : Nat → Expr → Expr → FueledM Bool) : Prop :=
+    (spec : Nat → Expr → Expr → CheckM Bool) : Prop :=
   ∀ {s₀ : CState} {d : Nat} {a b : Expr}, CSOK mode eager env s₀ → Expr.WScoped d a →
     Expr.WScoped d b →
-    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ Runs (spec d a b) r; ⊤⦄
+    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ (spec d a b) = .ok r; ⊤⦄
 
 theorem BodySpecB.triple {body : Nat → Expr → Expr → CheckCM Bool}
-    {spec : Nat → Expr → Expr → FueledM Bool} (h : BodySpecB mode eager env body spec)
+    {spec : Nat → Expr → Expr → CheckM Bool} (h : BodySpecB mode eager env body spec)
     {s₀ : CState} {d : Nat} {a b : Expr} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ Runs (spec d a b) r; ⊤⦄ :=
+    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ (spec d a b) = .ok r; ⊤⦄ :=
   h hs hwa hwb
 
 end ConLeche.Cached

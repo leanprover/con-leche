@@ -46,7 +46,7 @@ equation lemmas go into the `sym` list. -/
 theorem inferLamsOutC_spec {d : Nat} :
     ∀ {stk : List Expr} {j : Nat} {cur : Expr} {s₀ : CState}, CSOK mode eager env s₀ →
       ⦃fun s => s = s₀⦄ inferLamsOutI d stk j cur
-      ⦃fun v s' => CSOK mode eager env s' ∧ Runs (inferLamsOut (m := FueledM) d stk j cur) v; ⊤⦄ :=
+      ⦃fun v s' => CSOK mode eager env s' ∧ (inferLamsOut (m := CheckM) d stk j cur) = .ok v; ⊤⦄ :=
           by
   intro stk
   induction stk with
@@ -64,7 +64,7 @@ theorem inferLamsLeafC_spec (ih : SSimC mode eager env f) {d : Nat} {t : Expr} {
     (hw : Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse)) :
     ⦃fun s => s = s₀⦄ inferLamsLeafI mode (mkFEnv env) eager f false d t k fvs stk
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (inferLamsLeaf (fueledFns mode eager env) d t k fvs.toList.reverse stk) v; ⊤⦄ := by
+      (inferLamsLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, inferLamsLeaf.eq_1] =>
     vcgen [inferLamsLeafI.eq_def, instListRevM_spec hs, ih.infer_spec,
       abstractRangeM_spec (mode := mode) (eager := eager) (env := env),
@@ -75,7 +75,7 @@ theorem inferLamsC_spec (ih : SSimC mode eager env f) {d : Nat} :
       CSOK mode eager env s₀ → Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse) →
       ⦃fun s => s = s₀⦄ inferLamsI mode (mkFEnv env) eager f false d fuel t k fvs stk
       ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (inferLams (fueledFns mode eager env) d fuel t k fvs.toList.reverse stk) v; ⊤⦄ := by
+        (inferLams (pureFns mode eager env) d fuel t k fvs.toList.reverse stk) = .ok v; ⊤⦄ := by
   intro fuel
   induction fuel with
   | zero =>
@@ -94,7 +94,7 @@ its codomain sort, so the cached side runs a telescope loop) -/
 theorem inferPisOutC_spec :
     ∀ {stk : List Level} {v : Level} {s₀ : CState}, CSOK mode eager env s₀ →
       ⦃fun s => s = s₀⦄ inferPisOutI stk v
-      ⦃fun r s' => CSOK mode eager env s' ∧ Runs (inferPisOut (m := FueledM) stk v) r; ⊤⦄ := by
+      ⦃fun r s' => CSOK mode eager env s' ∧ (inferPisOut (m := CheckM) stk v) = .ok r; ⊤⦄ := by
   intro stk
   induction stk with
   | nil =>
@@ -110,7 +110,7 @@ theorem inferPisLeafC_spec (ih : SSimC mode eager env f) {d : Nat} {t : Expr} {k
     (hw : Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse)) :
     ⦃fun s => s = s₀⦄ inferPisLeafI mode (mkFEnv env) eager f false d t k fvs stk
     ⦃fun v s' => CSOK mode eager env s' ∧
-      Runs (inferPisLeaf (fueledFns mode eager env) d t k fvs.toList.reverse stk) v; ⊤⦄ := by
+      (inferPisLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, inferPisLeaf.eq_1] =>
     vcgen [inferPisLeafI.eq_def, instListRevM_spec hs, ih.infer_spec, ih.whnf_spec,
       inferPisOutC_spec (mode := mode) (eager := eager) (env := env)] <;> finish
@@ -120,7 +120,7 @@ theorem inferPisC_spec (ih : SSimC mode eager env f) {d : Nat} :
       CSOK mode eager env s₀ → Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse) →
       ⦃fun s => s = s₀⦄ inferPisI mode (mkFEnv env) eager f false d fuel t k fvs stk
       ⦃fun v s' => CSOK mode eager env s' ∧
-        Runs (inferPis (fueledFns mode eager env) d fuel t k fvs.toList.reverse stk) v; ⊤⦄ := by
+        (inferPis (pureFns mode eager env) d fuel t k fvs.toList.reverse stk) = .ok v; ⊤⦄ := by
   intro fuel
   induction fuel with
   | zero =>
@@ -136,17 +136,6 @@ theorem inferPisC_spec (ih : SSimC mode eager env f) {d : Nat} :
 /-! ## Tail compositions: the infer loops against the chained bodies'
 own tails, with the result scoping recovered from the chained run -/
 
-private theorem inferLamTail_atF {env : Env} (d : Nat)
-    (tyx bodyx : Expr) (F : Nat) :
-    ((do
-      let bt ← (fueledFns mode eager env).infer (d + 1)
-        (bodyx.instantiate1 (.fvar d tyx))
-      pure (Expr.forallE tyx (bt.abstract1 d))) : FueledM Expr).val F
-    = (inferTypeCore mode eager env F (d + 1) (bodyx.instantiate1 (.fvar d tyx))
-        >>= fun bt => pure (Expr.forallE tyx (bt.abstract1 d))) := by
-  rw [FueledM.atF_bind]
-  rfl
-
 /-- The λ-inference loop against `inferBody`'s own λ-tail (a pure
 rebuild). -/
 theorem inferLamsC_tail_sim (ih : SSimC mode eager env f) (henv : EnvWF env)
@@ -161,7 +150,7 @@ theorem inferLamsC_tail_sim (ih : SSimC mode eager env f) (henv : EnvWF env)
       (inferLamsI mode (mkFEnv env) eager f false d fuel b 1 #[fv]
         [t])
       (do
-        let bt ← (fueledFns mode eager env).infer (d + 1)
+        let bt ← (pureFns mode eager env).infer (d + 1)
           (bodyx.instantiate1 (.fvar d tyx))
         pure (Expr.forallE tyx (bt.abstract1 d))) := by
   have hwopen : Expr.WScoped (d + 1)
@@ -175,31 +164,20 @@ theorem inferLamsC_tail_sim (ih : SSimC mode eager env f) (henv : EnvWF env)
   subst hf
   have hcore : SimC mode eager env s₀ RelVC
       (inferLamsI mode (mkFEnv env) eager f false d fuel bodyx 1 #[.fvar d tyx] [tyx])
-      (inferLams (fueledFns mode eager env) d fuel bodyx 1 [Expr.fvar d tyx] [tyx]) :=
+      (inferLams (pureFns mode eager env) d fuel bodyx 1 [Expr.fvar d tyx] [tyx]) :=
     SimC.of_tripleVC (inferLamsC_spec ih fuel hs hwopen)
   refine SimC.wp (SimC.wr hcore ?himp) ?hsc
   case himp =>
-    intro res F hF
-    rw [inferLams_atF] at hF
-    obtain ⟨F', hchain⟩ := inferLams_sound fuel bodyx 1
-      [Expr.fvar d tyx] [tyx] F res rfl hF
-    refine ⟨F', ?_⟩
-    rw [inferLamTail_atF]
-    obtain ⟨bt, hbt, htail⟩ := bind_okB hchain
-    have hbt' : inferTypeCore mode eager env F' (d + 1)
-        (bodyx.instantiate1 (.fvar d tyx)) = .ok bt := by
-      rw [← instList_single bodyx (Expr.fvar d tyx)]
-      exact hbt
-    rw [hbt', okB_bind]
-    exact htail
+    intro res hF
+    have hchain := inferLams_sound fuel bodyx 1 [Expr.fvar d tyx] [tyx] res rfl hF
+    rw [← instList_single bodyx (Expr.fvar d tyx)]
+    exact hchain
   case hsc =>
-    intro v' vv hden hrun
+    intro v' vv hden hF
     refine ⟨hden, ?_⟩
-    obtain ⟨F, hF⟩ := hrun
-    rw [inferLamTail_atF] at hF
     obtain ⟨bt, hbt, hF⟩ := bind_okB hF
     have hwbt : Expr.WScoped (d + 1) bt :=
-      inferTypeCore_WScoped henv F hbt
+      inferTypeCore_WScoped henv hbt
         (Expr.WScoped.instantiate1 hwty 0 hwbody)
     have hres : vv = Expr.forallE tyx (bt.abstract1 d) := by
       injection hF with hres
@@ -209,22 +187,6 @@ theorem inferLamsC_tail_sim (ih : SSimC mode eager env f) (henv : EnvWF env)
       simp only [Expr.WScoped]
       exact ⟨hwty, ConLeche.WScoped.abstract1 0 hwbt⟩ :
       Expr.WScoped d (Expr.forallE tyx (bt.abstract1 d)))
-
-private theorem inferPiTail_atF {env : Env} (d : Nat)
-    (tyx bodyx : Expr) (lu : Level) (F : Nat) :
-    ((do
-      let v ← ensureSort (fueledFns mode eager env) env (d + 1)
-        (← (fueledFns mode eager env).infer (d + 1)
-          (bodyx.instantiate1 (.fvar d tyx)))
-      pure (Expr.sort (.imax lu v))) : FueledM Expr).val F
-    = (inferTypeCore mode eager env F (d + 1) (bodyx.instantiate1 (.fvar d tyx))
-        >>= fun bt => ensureSortCore mode eager env F (d + 1) bt >>= fun v =>
-        pure (Expr.sort (.imax lu v))) := by
-  rw [FueledM.atF_bind]
-  congr 1
-  funext bt
-  rw [FueledM.atF_bind, ensureSort_atF]
-  rfl
 
 /-- The ∀-inference loop against `inferBody`'s own ∀-tail (the codomain
 sort is inferred). -/
@@ -239,8 +201,8 @@ theorem inferPisC_tail_sim (ih : SSimC mode eager env f)
     SimC mode eager env s₀ (RelEC d)
       (inferPisI mode (mkFEnv env) eager f false d fuel b 1 #[fv] [u])
       (do
-        let v ← ensureSort (fueledFns mode eager env) env (d + 1)
-          (← (fueledFns mode eager env).infer (d + 1)
+        let v ← ensureSort (pureFns mode eager env) env (d + 1)
+          (← (pureFns mode eager env).infer (d + 1)
             (bodyx.instantiate1 (.fvar d tyx)))
         pure (Expr.sort (.imax lu v))) := by
   subst hlu
@@ -253,34 +215,17 @@ theorem inferPisC_tail_sim (ih : SSimC mode eager env f)
   subst hb hf
   have hcore : SimC mode eager env s₀ RelVC
       (inferPisI mode (mkFEnv env) eager f false d fuel bodyx 1 #[.fvar d tyx] [u])
-      (inferPis (fueledFns mode eager env) d fuel bodyx 1 [Expr.fvar d tyx] [u]) :=
+      (inferPis (pureFns mode eager env) d fuel bodyx 1 [Expr.fvar d tyx] [u]) :=
     SimC.of_tripleVC (inferPisC_spec ih fuel hs hwopen)
   refine SimC.wp (SimC.wr hcore ?himp) ?hsc
   case himp =>
-    intro res F hF
-    rw [inferPis_atF] at hF
-    obtain ⟨F', hchain⟩ := inferPis_sound fuel bodyx 1
-      [Expr.fvar d tyx] [u] F res rfl (Nat.le_refl 1) hF
-    refine ⟨F', ?_⟩
-    rw [inferPiTail_atF]
-    obtain ⟨bt, hbt, hwrap⟩ := bind_okB hchain
-    have hbt' : inferTypeCore mode eager env F' (d + 1)
-        (bodyx.instantiate1 (.fvar d tyx)) = .ok bt := by
-      rw [← instList_single bodyx (Expr.fvar d tyx)]
-      exact hbt
-    rw [hbt', okB_bind]
-    unfold inferPisWrap at hwrap
-    obtain ⟨v, hv, hwrap⟩ := bind_okB hwrap
-    rw [ensureSort_def] at hv
-    have hv' : ensureSortCore mode eager env F' (d + 1) bt = .ok v := hv
-    rw [hv', okB_bind]
-    unfold inferPisWrap at hwrap
-    exact hwrap
+    intro res hF
+    have hchain := inferPis_sound fuel bodyx 1 [Expr.fvar d tyx] [u] res rfl (Nat.le_refl 1) hF
+    rw [← instList_single bodyx (Expr.fvar d tyx)]
+    exact hchain
   case hsc =>
-    intro v' vv hden hrun
+    intro v' vv hden hF
     refine ⟨hden, ?_⟩
-    obtain ⟨F, hF⟩ := hrun
-    rw [inferPiTail_atF] at hF
     obtain ⟨bt, hbt, hF⟩ := bind_okB hF
     obtain ⟨v, hv, hF⟩ := bind_okB hF
     injection hF with hres
