@@ -36,8 +36,8 @@ open ConLeche.Term ConLeche.Verify ConLeche.Cached
 
 /-- **A constant stored by its checked type alone** (an axiom, an opaque constant, a theorem): its
 type's guards are `ConstantValRun`'s. -/
-theorem ConstantValRun.envWF_cons {F : Nat} {env : Env} {cv : ConstantVal} {type' : Expr}
-    (henv : EnvWF env) (hcv : ConstantValRun F env cv type') {c : ConstantInfo}
+theorem ConstantValRun.envWF_cons {env : Env} {cv : ConstantVal} {type' : Expr}
+    (henv : EnvWF env) (hcv : ConstantValRun env cv type') {c : ConstantInfo}
     (hc : c.toConstantVal = ⟨cv.name, cv.levelParams, type'⟩)
     (hnd : ∀ cv' v h, c ≠ .defnInfo cv' v h) (hnr : ∀ cv' mI rP isK rules, c ≠ .recInfo cv' mI rP isK rules)
     (hni : ∀ cv' caps, c ≠ .indInfo cv' caps)
@@ -55,25 +55,25 @@ theorem ConstantValRun.envWF_cons {F : Nat} {env : Env} {cv : ConstantVal} {type
   · exact hbt'
 
 /-- **An axiom's or an opaque constant's record**, stored as an axiom. -/
-theorem ConstantValRun.envWF_axiom {F : Nat} {env : Env} {cv : ConstantVal} {type' : Expr}
-    (henv : EnvWF env) (hcv : ConstantValRun F env cv type') :
+theorem ConstantValRun.envWF_axiom {env : Env} {cv : ConstantVal} {type' : Expr}
+    (henv : EnvWF env) (hcv : ConstantValRun env cv type') :
     EnvWF ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩ :=
   hcv.envWF_cons henv rfl (fun _ _ _ heq => nomatch heq) (fun _ _ _ _ _ heq => nomatch heq)
     (fun _ _ heq => nomatch heq) (fun _ _ _ _ heq => nomatch heq)
 
 /-- **A theorem's record**, stored by its statement. -/
-theorem ConstantValRun.envWF_thm {F : Nat} {env : Env} {cv : ConstantVal} {type' : Expr}
-    (henv : EnvWF env) (hcv : ConstantValRun F env cv type') :
+theorem ConstantValRun.envWF_thm {env : Env} {cv : ConstantVal} {type' : Expr}
+    (henv : EnvWF env) (hcv : ConstantValRun env cv type') :
     EnvWF ⟨.thmInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩ :=
   hcv.envWF_cons henv rfl (fun _ _ _ heq => nomatch heq) (fun _ _ _ _ _ heq => nomatch heq)
     (fun _ _ heq => nomatch heq) (fun _ _ _ _ heq => nomatch heq)
 
 /-- **A definition's record**: its type's guards are `ConstantValRun`'s, its value's
 `ValueFrontRun`'s. -/
-theorem ConstantValRun.envWF_defn {F : Nat} {env : Env} {cv : ConstantVal} {value : Expr}
+theorem ConstantValRun.envWF_defn {env : Env} {cv : ConstantVal} {value : Expr}
     {type' value' : Expr} (hint : ReducibilityHint)
-    (henv : EnvWF env) (hcv : ConstantValRun F env cv type')
-    (hv : ValueFrontRun F env cv value type' value') :
+    (henv : EnvWF env) (hcv : ConstantValRun env cv type')
+    (hv : ValueFrontRun env cv value type' value') :
     EnvWF ⟨.defnInfo ⟨cv.name, cv.levelParams, type'⟩ value' hint :: env.consts, env.tables⟩ := by
   obtain ⟨-, -, hlbt, hitf, hann, htp, htr, -, hshape⟩ := hcv
   obtain ⟨htf', hbt'⟩ := stored_syntax hann hitf hlbt
@@ -254,12 +254,12 @@ theorem declQuotRun_envWF {env env₂ : Env} {k : QuotKind} {cv : ConstantVal}
 /-- **The declaration fold's well-formedness step, on the run record.**  The inductive kind is
 `DeclKindRun`'s `Ind` parameter, so its one premise is at whatever payload the caller instantiates
 (`declRun_envWF` discharges it at `DeclIndRunDispatchK`). -/
-theorem declWFStepRun {F : Nat}
+theorem declWFStepRun
     {Ind : List ConstantInfo → Nat → Env → Prop}
     {env : Env} {d : Declaration} {env₂ : Env}
     (hind : ∀ {block : List ConstantInfo} {nP : Nat} {envI : Env}, Ind block nP envI → EnvWF envI)
     (henv : EnvWF env)
-    (h : DeclKindRun F Ind env d env₂) : EnvWF env₂ := by
+    (h : DeclKindRun Ind env d env₂) : EnvWF env₂ := by
   cases d with
   | defnDecl cv value hint =>
     obtain ⟨type', value', hcv, hv, rfl, -, -⟩ := h
@@ -282,8 +282,8 @@ theorem declWFStepRun {F : Nat}
   | indDecl block nP => exact hind h
 
 /-- **One declaration's run keeps well-formedness**, at the fold's dispatch. -/
-theorem declRun_envWF {F : Nat} {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
-    (h : DeclRun F (DeclIndRunDispatchK F env) env d env₂) : EnvWF env₂ :=
+theorem declRun_envWF {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
+    (h : DeclRun (DeclIndRunDispatchK env) env d env₂) : EnvWF env₂ :=
   declWFStepRun (fun {block nP _} hI => by
     unfold DeclIndRunDispatchK at hI
     split at hI
@@ -293,8 +293,8 @@ theorem declRun_envWF {F : Nat} {env env₂ : Env} {d : Declaration} (henv : Env
 variable {pins : List NatOpPinSet}
 
 /-- **An accepted declaration keeps the environment well formed.** -/
-theorem checkDecl_envWF {F : Nat} {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
-    (h : checkDecl .verified (fueledOps .verified F) pins env d = .ok env₂) : EnvWF env₂ :=
+theorem checkDecl_envWF {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
+    (h : checkDecl .verified (pureOps .verified) pins env d = .ok env₂) : EnvWF env₂ :=
   declRun_envWF henv (checkDeclRun_ofEnvFactsK h)
 
 /-- The empty environment is well formed. -/
@@ -303,23 +303,23 @@ theorem EnvWF.empty : EnvWF Env.empty :=
     fun _ hc => (nomatch hc), fun _ hc => (nomatch hc), fun _ hc => (nomatch hc)⟩
 
 /-- **The pure fold keeps the environment well formed**, from any well-formed start. -/
-theorem foldlM_checkDecl_envWF {F : Nat} :
+theorem foldlM_checkDecl_envWF :
     ∀ (ds : List Declaration) {env env' : Env}, EnvWF env →
-      ds.foldlM (checkDecl .verified (fueledOps .verified F) pins) env = .ok env' → EnvWF env'
+      ds.foldlM (checkDecl .verified (pureOps .verified) pins) env = .ok env' → EnvWF env'
   | [], _, _, henv, h => by
     simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
     exact h ▸ henv
   | d :: ds, env, _, henv, h => by
     simp only [List.foldlM, Bind.bind, Except.bind] at h
-    cases hd : checkDecl .verified (fueledOps .verified F) pins env d with
+    cases hd : checkDecl .verified (pureOps .verified) pins env d with
     | error e => rw [hd] at h; exact nomatch h
     | ok env1 =>
       rw [hd] at h
       exact foldlM_checkDecl_envWF ds (checkDecl_envWF henv hd) h
 
 /-- **What the pure fold accepts is well formed.** -/
-theorem checkDeclsPure_envWF {F : Nat} {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env') : EnvWF env' :=
+theorem checkDeclsPure_envWF {ds : List Declaration} {env' : Env}
+    (h : checkDeclsPure .verified (pureOps .verified) pins ds = .ok env') : EnvWF env' :=
   foldlM_checkDecl_envWF ds EnvWF.empty h
 
 /-- **The fold's run keeps the environment well formed**: each record's cached check is a pure
@@ -336,16 +336,16 @@ theorem declsRun_envWF {maxNatSize : Nat} {J : Option Solution} {ds : List Decla
     cases hj : justifiable pd with
     | none =>
       rw [checkRecordC_own .verified J _ hj] at hstepC
-      obtain ⟨-, hfe₁, F, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hstepC
+      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hstepC
       exact ih hfe₁ (checkDecl_envWF hw hF)
     | some cv =>
       cases J with
       | none =>
-        obtain ⟨-, hfe₁, F, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hstepC
+        obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hstepC
         exact ih hfe₁ (checkDecl_envWF hw hF)
       | some J =>
         -- the justification route: the statement's front door, pushed as an axiom
-        obtain ⟨-, hfe₁, -, -, F, hrunv⟩ := checkRecordC_justified_run hw hj (CSOKF.fresh _) hstepC
+        obtain ⟨-, hfe₁, -, -, hrunv⟩ := checkRecordC_justified_run hw hj (CSOKF.fresh _) hstepC
         subst hfe₁
         refine ih (by rw [mkFEnv_env]) ?_
         rw [mkFEnv_env]
