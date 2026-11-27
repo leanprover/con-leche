@@ -2770,23 +2770,32 @@ theorem whnf_WScoped {env : Env} (henv : EnvWF env)
     (h : whnf mode eager env d e = .ok e' ) (hw : WScoped d e) : WScoped d e' :=
   (whnfPres_WScoped henv).2 h hw
 
+/-- The major chain preserves well-scopedness, over any record whose
+`whnf` slot does (an instance of `prepareMajorFueled_ind`). -/
+theorem prepareMajor_WScoped {r : CoreFns CheckM} {env : Env}
+    (hW : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
+    {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
+    (h : prepareMajor mode r env d recName isK rules a = .ok m)
+    (hw : WScoped d a) : WScoped d m :=
+  prepareMajorFueled_ind h (WScoped d)
+    (fun hw' hwe => hW hw' hwe)
+    (fun hl hwe => by
+      rcases litMajorToCtorFueled_inv hl with rfl | ⟨s, -, -, hred⟩
+      · exact litToCtorIfNat_WScoped hwe
+      · exact hW hred (strLitToConstructor_WScoped s d))
+    (fun hs hwe => by
+      rcases majorToCtor_inv hs with rfl | ⟨hwsc, -, -, -⟩
+      · exact hwe
+      · exact WScoped.of_wscopedB hwsc)
+    hw
+
 /-- The major chain preserves well-scopedness (an instance of
 `prepareMajorFueled_ind`). -/
 theorem prepareMajorFueled_WScoped {env : Env} (henv : EnvWF env)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
     (h : prepareMajorPure mode eager env d recName isK rules a = .ok m)
     (hw : WScoped d a) : WScoped d m :=
-  prepareMajorFueled_ind h (WScoped d)
-    (fun hw' hwe => whnf_WScoped henv hw' hwe)
-    (fun hl hwe => by
-      rcases litMajorToCtorFueled_inv hl with rfl | ⟨s, -, -, hred⟩
-      · exact litToCtorIfNat_WScoped hwe
-      · exact whnf_WScoped henv hred (strLitToConstructor_WScoped s d))
-    (fun hs hwe => by
-      rcases majorToCtor_inv hs with rfl | ⟨hwsc, -, -, -⟩
-      · exact hwe
-      · exact WScoped.of_wscopedB hwsc)
-    hw
+  prepareMajor_WScoped (fun hw' hwe => whnf_WScoped henv hw' hwe) h hw
 
 /-- The predecessor of a successor form is in scope. -/
 theorem natPred?_WScoped {d : Nat} {e x : Expr} (h : e.natPred? = some x)
@@ -2813,14 +2822,14 @@ is reached from the input pair by those operations. -/
 
 section LazyPres
 
-variable {env : Env} {d : Nat}
+variable {env : Env} {d : Nat} {r : CoreFns CheckM}
 
 /-- `deltaQuick` hands on its own pair. -/
 theorem deltaQuick_cont {x y a' b' : Expr}
-    (h : deltaQuickPure mode eager env d x y = .ok (.cont a' b')) :
+    (h : deltaQuick mode r d x y = .ok (.cont a' b')) :
     a' = x ∧ b' = y := by
-  simp only [deltaQuickPure, deltaQuick, Bind.bind, Except.bind, quickDefEq_fold] at h
-  cases hq : quickDefEqPure mode eager env d x y with
+  simp only [deltaQuick, Bind.bind, Except.bind] at h
+  cases hq : quickDefEq mode r d x y with
   | error err => rw [hq] at h; exact nomatch h
   | ok o =>
   rw [hq] at h
@@ -2836,19 +2845,17 @@ theorem deltaQuick_cont {x y a' b' : Expr}
 `whnfCore`. -/
 theorem lazyDeltaStep_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
-    (hC : ∀ {c : Bool} {x y : Expr}, whnfCore mode eager env d x c = .ok y → P x → P y)
+    (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y)
     {a b a' b' : Expr}
-    (h : lazyDeltaStepPure mode eager env d a b = .ok (.cont a' b'))
+    (h : lazyDeltaStep mode r env d a b = .ok (.cont a' b'))
     (ha : P a) (hb : P b) : P a' ∧ P b' := by
-  simp only [lazyDeltaStepPure, lazyDeltaStep, Bind.bind, Except.bind,
-    whnfCore_def, tryUnfoldProjApp_fold, deltaQuick_fold, defeqSpine_fold] at h
-  have hT : ∀ {x x' : Expr}, tryUnfoldProjAppPure mode eager env d x = .ok (some x') →
+  simp only [lazyDeltaStep, Bind.bind, Except.bind] at h
+  have hT : ∀ {x x' : Expr}, tryUnfoldProjApp r d x = .ok (some x') →
       P x → P x' := by
     intro x x' ht hx
-    simp only [tryUnfoldProjAppPure, tryUnfoldProjApp, Bind.bind, Except.bind,
-      whnfCore_def] at ht
+    simp only [tryUnfoldProjApp, Bind.bind, Except.bind] at ht
     split at ht
-    · cases hw : whnfCore mode eager env d x with
+    · cases hw : r.whnfCore false d x with
       | error err => rw [hw] at ht; exact nomatch ht
       | ok x₁ =>
       rw [hw] at ht
@@ -2859,7 +2866,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
         subst ht
         exact hC hw hx
     · simp [pure, Except.pure] at ht
-  have hQ : ∀ {x y : Expr}, deltaQuickPure mode eager env d x y = .ok (.cont a' b') →
+  have hQ : ∀ {x y : Expr}, deltaQuick mode r d x y = .ok (.cont a' b') →
       P x → P y → P a' ∧ P b' := by
     intro x y hq hx hy
     obtain ⟨rfl, rfl⟩ := deltaQuick_cont hq
@@ -2867,7 +2874,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
   cases hda : unfoldableHead env a <;> cases hdb : unfoldableHead env b <;>
     rw [hda, hdb] at h <;> dsimp only at h
   · simp [pure, Except.pure] at h
-  · cases ht : tryUnfoldProjAppPure mode eager env d a with
+  · cases ht : tryUnfoldProjApp r d a with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -2880,10 +2887,10 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
       | none => rw [hu'] at h; simp [pure, Except.pure] at h
       | some b₂ =>
         rw [hu'] at h; dsimp only at h
-        cases hw : whnfCore mode eager env d b₂ true with
+        cases hw : r.whnfCore true d b₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok b₃ => rw [hw] at h; exact hQ h ha (hC hw (hu hu' hb))
-  · cases ht : tryUnfoldProjAppPure mode eager env d b with
+  · cases ht : tryUnfoldProjApp r d b with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -2896,7 +2903,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
       | none => rw [hu'] at h; simp [pure, Except.pure] at h
       | some a₂ =>
         rw [hu'] at h; dsimp only at h
-        cases hw : whnfCore mode eager env d a₂ true with
+        cases hw : r.whnfCore true d a₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok a₃ => rw [hw] at h; exact hQ h (hC hw (hu hu' ha)) hb
   · split at h
@@ -2904,7 +2911,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
       | none => rw [hu'] at h; simp [pure, Except.pure] at h
       | some a₂ =>
         rw [hu'] at h; dsimp only at h
-        cases hw : whnfCore mode eager env d a₂ true with
+        cases hw : r.whnfCore true d a₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok a₃ => rw [hw] at h; exact hQ h (hC hw (hu hu' ha)) hb
     split at h
@@ -2912,11 +2919,11 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
       | none => rw [hu'] at h; simp [pure, Except.pure] at h
       | some b₂ =>
         rw [hu'] at h; dsimp only at h
-        cases hw : whnfCore mode eager env d b₂ true with
+        cases hw : r.whnfCore true d b₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok b₃ => rw [hw] at h; exact hQ h ha (hC hw (hu hu' hb))
     cases hsp : (if ReducibilityHint.sameRegular (headHint env a) (headHint env b) &&
-        sameConstHeads a b then defeqSpinePure mode eager env d a b
+        sameConstHeads a b then defeqSpine r env d a b
         else pure false) with
     | error err => rw [hsp] at h; exact nomatch h
     | ok sp =>
@@ -2934,12 +2941,12 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
     | some b₂ =>
     rw [hua, hub] at h
     dsimp only at h
-    cases hwa : whnfCore mode eager env d a₂ true with
+    cases hwa : r.whnfCore true d a₂ with
     | error err => rw [hwa] at h; exact nomatch h
     | ok a₃ =>
     rw [hwa] at h
     dsimp only at h
-    cases hwb : whnfCore mode eager env d b₂ true with
+    cases hwb : r.whnfCore true d b₂ with
     | error err => rw [hwb] at h; exact nomatch h
     | ok b₃ =>
     rw [hwb] at h
@@ -2949,17 +2956,16 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
 `whnfCore`. -/
 theorem lazyDeltaReduction_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
-    (hC : ∀ {c : Bool} {x y : Expr}, whnfCore mode eager env d x c = .ok y → P x → P y) :
+    (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y) :
     ∀ (n : Nat) {a b a₁ b₁ : Expr},
-      lazyDeltaReductionPure mode eager env d n a b = .ok (.unknown a₁ b₁) →
+      lazyDeltaReduction mode eager r env d n a b = .ok (.unknown a₁ b₁) →
       P a → P b → P a₁ ∧ P b₁
   | 0, _, _, _, _, h, _, _ => by
-    simp [lazyDeltaReductionPure, lazyDeltaReduction, throw, throwThe,
+    simp [lazyDeltaReduction, throw, throwThe,
       MonadExceptOf.throw] at h
   | n + 1, a, b, a₁, b₁, h, ha, hb => by
-    simp only [lazyDeltaReductionPure, lazyDeltaReduction, Bind.bind, Except.bind,
-      defeqOffset_fold, reduceNat_fold, lazyDeltaStep_fold, defeq_def] at h
-    cases ho : defeqOffsetPure mode eager env d a b with
+    simp only [lazyDeltaReduction, Bind.bind, Except.bind] at h
+    cases ho : defeqOffset r d a b with
     | error err => rw [ho] at h; exact nomatch h
     | ok o =>
     rw [ho] at h
@@ -2969,7 +2975,7 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     | none =>
     dsimp only at h
     cases hna : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNatPure mode eager env d a else pure none) with
+        reduceNat r env d a else pure none) with
     | error err => rw [hna] at h; exact nomatch h
     | ok o₁ =>
     rw [hna] at h
@@ -2977,13 +2983,13 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     cases o₁ with
     | some a₂ =>
       dsimp only at h
-      cases hde : isDefEqCore mode eager env d a₂ b with
+      cases hde : r.defeq d a₂ b with
       | error err => rw [hde] at h; exact nomatch h
       | ok v => rw [hde] at h; simp [pure, Except.pure] at h
     | none =>
     dsimp only at h
     cases hnb : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNatPure mode eager env d b else pure none) with
+        reduceNat r env d b else pure none) with
     | error err => rw [hnb] at h; exact nomatch h
     | ok o₂ =>
     rw [hnb] at h
@@ -2991,12 +2997,12 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     cases o₂ with
     | some b₂ =>
       dsimp only at h
-      cases hde : isDefEqCore mode eager env d a b₂ with
+      cases hde : r.defeq d a b₂ with
       | error err => rw [hde] at h; exact nomatch h
       | ok v => rw [hde] at h; simp [pure, Except.pure] at h
     | none =>
     dsimp only at h
-    cases hs : lazyDeltaStepPure mode eager env d a b with
+    cases hs : lazyDeltaStep mode r env d a b with
     | error err => rw [hs] at h; exact nomatch h
     | ok st =>
     rw [hs] at h
