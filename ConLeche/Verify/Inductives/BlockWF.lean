@@ -102,8 +102,8 @@ theorem envWF_consBlockInds {p₁ : BlockShape} {isRec : Bool} :
       LitShapeAt ms.declared)
 
 /-- A member under check meets `MemberDeclaredWF`. -/
-theorem MemberAt.declaredWF {F : Nat} {env : Env} {nP : Nat} {m : MemberShape}
-    (h : MemberAt F env nP m) : MemberDeclaredWF env m := by
+theorem MemberAt.declaredWF {env : Env} {nP : Nat} {m : MemberShape}
+    (h : MemberAt env nP m) : MemberDeclaredWF env m := by
   rcases h.how with ⟨-, he⟩ | ⟨-, -, hc, -⟩
   · exact .inl he.symm
   · obtain ⟨g1, g2, g3, g4⟩ := checkConstantVal_typeWF hc
@@ -113,9 +113,9 @@ theorem MemberAt.declaredWF {F : Nat} {env : Env} {nP : Nat} {m : MemberShape}
 declared, resolving at the block's environment, bounded, at a literal's shape; and every former
 the check read is closed. -/
 theorem checkBlockInds_declaredFacts {env envI : Env}
-    {p : BlockShape} {isRec : Bool} {p₁ : BlockShape} {F : Nat}
+    {p : BlockShape} {isRec : Bool} {p₁ : BlockShape}
     (hdecl : ∀ ms ∈ p.members, MemberDeclaredWF env ms)
-    (h : checkBlockInds (fueledOps mode F) env p isRec = .ok (envI, p₁)) :
+    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
     (∀ cv ∈ p.members.map (·.declared), cv.type.hasFvar = false ∧
       cv.type.allLevelParamsDefined cv.levelParams = true ∧
       cv.type.constsResolve env = true ∧
@@ -131,7 +131,7 @@ theorem checkBlockInds_declaredFacts {env envI : Env}
     intro cvTa hcv
     rw [← checkBlockInds_teles hm hq hcvs] at hcv
     have step : ∀ (ms : MemberShape) (s : Level),
-        checkBlockTele (fueledOps mode F) env p.nP ms = .ok (cvTa, s) →
+        checkBlockTele (pureOps mode) env p.nP ms = .ok (cvTa, s) →
         cvTa.type.hasFvar = false ∧
         cvTa.type.allLevelParamsDefined cvTa.levelParams = true ∧
         cvTa.type.constsResolve env = true ∧
@@ -161,8 +161,7 @@ theorem checkBlockInds_declaredFacts {env envI : Env}
   · exact hw
 
 /-- The formers' stage records each declared former's sort as its block reads it. -/
-theorem blockInds_neverZero {env envI : Env} {p : BlockShape} {isRec : Bool} {p₁ : BlockShape}
-    {F : Nat} (h : checkBlockInds (fueledOps mode F) env p isRec = .ok (envI, p₁))
+theorem blockInds_neverZero {env envI : Env} {p : BlockShape} {isRec : Bool} {p₁ : BlockShape} (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁))
     {j : Nat} {cvS : ConstantVal} (hj : (p.members.map (·.declared))[j]? = some cvS) :
     (blockCapsAt p₁ j isRec).neverZero = true → (formerZ cvS).isNever = true := by
   obtain ⟨-, -, -, s0, -, -, hp₁, -, -, -, -⟩ := checkBlockInds_shape h
@@ -182,9 +181,9 @@ theorem blockInds_neverZero {env envI : Env} {p : BlockShape} {isRec : Bool} {p�
 /-- **One former's cons, at the formers' stage**: a declared former the stage checked keeps any
 well-formed environment its type resolves at well formed (the stage's step). -/
 theorem checkBlockInds_cons_envWF {env envI : Env}
-    {p : BlockShape} {isRec : Bool} {p₁ : BlockShape} {F : Nat}
+    {p : BlockShape} {isRec : Bool} {p₁ : BlockShape}
     (hdecl : ∀ ms ∈ p.members, MemberDeclaredWF env ms)
-    (h : checkBlockInds (fueledOps mode F) env p isRec = .ok (envI, p₁))
+    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁))
     {j : Nat} {cvS : ConstantVal} (hj : (p.members.map (·.declared))[j]? = some cvS)
     {env' : Env} (henv : EnvWF env') (hres : cvS.type.constsResolve env' = true) :
     EnvWF ⟨.indInfo cvS (blockCapsAt p₁ j isRec) :: env'.consts, env'.tables⟩ := by
@@ -195,9 +194,9 @@ theorem checkBlockInds_cons_envWF {env envI : Env}
 /-- **Stage 1 at the run level**: the environment holding the k formers
 is well-formed, and every checked former's type is closed. -/
 theorem direct_block_inds_wf {env envI : Env} (henv : EnvWF env)
-    {p : BlockShape} {isRec : Bool} {p₁ : BlockShape} {F : Nat}
+    {p : BlockShape} {isRec : Bool} {p₁ : BlockShape}
     (hdecl : ∀ ms ∈ p.members, MemberDeclaredWF env ms)
-    (h : checkBlockInds (fueledOps mode F) env p isRec = .ok (envI, p₁)) :
+    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
     EnvWF envI ∧ ∀ cvTa ∈ p.formers, cvTa.type.hasFvar = false := by
   obtain ⟨hfacts, hclosed⟩ := checkBlockInds_declaredFacts hdecl h
   obtain ⟨-, -, -, -, -, -, -, hcons, -, -, -⟩ := checkBlockInds_shape h
@@ -239,8 +238,8 @@ theorem envWF_consBlockCtors {nP : Nat} :
 formers and all the constructors is well-formed. -/
 theorem direct_block_ctors_wf {env₀ env₁ : Env} (henv : EnvWF env₁)
     {q : BlockShape} {l : List MemberShape} {sortsss : List (List (List Level))}
-    {nP F : Nat}
-    (h : BlockCtorsRun mode F env₀ env₁ q l sortsss) :
+    {nP : Nat}
+    (h : BlockCtorsRun mode env₀ env₁ q l sortsss) :
     EnvWF (consBlockCtors nP (l.map fun ms => (ms.cvT.name, ms.ctors)) env₁) := by
   obtain ⟨hlen, hall⟩ := h
   refine envWF_consBlockCtors henv ?_
@@ -257,9 +256,9 @@ theorem direct_block_ctors_wf {env₀ env₁ : Env} (henv : EnvWF env₁)
 /-- The constructors' stage stores constructors fresh in the
 environment they are checked at (`checkConstantVal` rejects a name
 already there). -/
-theorem checkBlockCtors_fresh {env₀ env : Env} {q : BlockShape} {F : Nat}
+theorem checkBlockCtors_fresh {env₀ env : Env} {q : BlockShape}
     {l : List MemberShape} {sortsss : List (List (List Level))}
-    (h : BlockCtorsRun mode F env₀ env q l sortsss) :
+    (h : BlockCtorsRun mode env₀ env q l sortsss) :
     ∀ ctorList ∈ l.map (·.ctors), ∀ c ∈ ctorList, env.find? c.1.name = none := by
   obtain ⟨-, hall⟩ := h
   intro ctorList hctor c hc

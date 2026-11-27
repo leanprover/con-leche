@@ -19,13 +19,13 @@ block (`checkBlockInds_fresh`).
 namespace ConLeche.Semantics
 
 open ConLeche (Env Expr Name Level CheckMode ConstantVal ConstantInfo
-  fueledOps checkConstantVal ProjEntry)
+  pureOps checkConstantVal ProjEntry)
 
 /-! ## Lookups through the constructors' conses -/
 
 
 open ConLeche (Env Expr Name Level CheckMode ConstantVal ConstantInfo
-  InductiveShape fueledOps checkSumCtors
+  InductiveShape pureOps checkSumCtors
    consSumCtors sumRules)
 
 /-- A name none of the consed constructors carries looks up below the
@@ -41,7 +41,7 @@ theorem consSumCtors_find?_of_not_mem {nP : Nat} {T : Name} {n : Name} :
 
 
 open ConLeche (Env Expr Name Level CheckMode ConstantVal ConstantInfo IndCaps
-  BlockShape MemberShape fueledOps
+  BlockShape MemberShape pureOps
   consBlockInds consBlockCtors consSumCtors
   checkBlockCtors checkSumCtors blockCapsAt)
 
@@ -101,12 +101,12 @@ theorem consBlockCtors_find?_indInfo {nP : Nat} {n : Name} {cv : ConstantVal} {c
 
 /-- **The k formers are consed at names fresh before the block.** -/
 theorem checkBlockInds_fresh {mode : CheckMode} {env envI : Env} {p : BlockShape} {isRec : Bool}
-    {p₁ : BlockShape} {F : Nat}
-    (h : ConLeche.checkBlockInds (fueledOps mode F) env p isRec = .ok (envI, p₁)) :
+    {p₁ : BlockShape}
+    (h : ConLeche.checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
     ∀ cv ∈ p.formers, env.find? cv.name = none := by
   obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, -, -, h0, hcvs, -⟩ := ConLeche.checkBlockInds_shape h
   have hone : ∀ {ms : MemberShape} {cv : ConstantVal} {s : Level},
-      ConLeche.checkBlockTele (fueledOps mode F) env p.nP ms = .ok (cv, s) →
+      ConLeche.checkBlockTele (pureOps mode) env p.nP ms = .ok (cv, s) →
       env.find? cv.name = none := by
     intro ms cv s hh
     obtain ⟨cvT, -, -, heq, hcv, -⟩ := ConLeche.checkBlockTele_shape hh

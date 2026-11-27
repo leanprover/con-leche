@@ -49,17 +49,17 @@ theorem consBlockRecsBareF_mkFEnv (p : BlockShape) :
 at the rule-less recursors' environment `envR` — closed, its level
 parameters the recursor's, its constants resolved and its type inferred
 there (a generated rule stored as generated). -/
-structure RuleOutOk (mode : CheckMode) (F : Nat) (envR : Env) (cvR : ConstantVal)
+structure RuleOutOk (mode : CheckMode) (envR : Env) (cvR : ConstantVal)
     (out : Expr) : Prop where
   hbv : out.looseBVarsBounded 0 = true
   hfv : out.hasFvar = false
   hlp : out.allLevelParamsDefined cvR.levelParams = true
   hres : out.constsResolve envR = true
-  htyR : ∃ tyR, inferTypeCore mode false envR F 0 out = .ok tyR
+  htyR : ∃ tyR, inferTypeCore mode false envR 0 out = .ok tyR
 
 namespace RuleOutOk
 
-variable {F : Nat} {envR : Env} {cvR : ConstantVal} {rhs out : Expr}
+variable {envR : Env} {cvR : ConstantVal} {rhs out : Expr}
 
 end RuleOutOk
 
@@ -102,7 +102,7 @@ recursor's prefix has that length. -/
 /-- **The family's agreements**, over stage (b)'s list: the counting
 half of the elimination guard, the elimination-level PIN, and the
 shared rule prefix. -/
-structure RecFamFacts (mode : CheckMode) (F : Nat) (env : Env) (p : BlockShape)
+structure RecFamFacts (mode : CheckMode) (env : Env) (p : BlockShape)
     (cvRus : List (ConstantVal × Nat × Level)) : Prop where
   /-- the block declares a family -/
   k_pos : 0 < p.k
@@ -119,7 +119,7 @@ structure RecFamFacts (mode : CheckMode) (F : Nat) (env : Env) (p : BlockShape)
 the constructors' environment, `rs` the stored family (install format).
 Every fact holds at every recursor, an auxiliary one (an outside
 major) included. -/
-structure RecStage (mode : CheckMode) (F : Nat) (env : Env) (p : BlockShape)
+structure RecStage (mode : CheckMode) (env : Env) (p : BlockShape)
     (rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))) : Type where
   /-- stage (b)'s list: the checked constant, its major's index count,
   its conclusion's sort -/
@@ -127,7 +127,7 @@ structure RecStage (mode : CheckMode) (F : Nat) (env : Env) (p : BlockShape)
   /-- (a) the records' pins -/
   pins : RecPinsF p
   /-- (b') the family's agreements -/
-  fam : RecFamFacts mode F env p cvRus
+  fam : RecFamFacts mode env p cvRus
   lenT : cvRus.length = p.recs.length
   len : rs.length = p.recs.length
   /-- the stored records are stage (b)'s -/
@@ -135,7 +135,7 @@ structure RecStage (mode : CheckMode) (F : Nat) (env : Env) (p : BlockShape)
   /-- (b) every recursor's type, at any major -/
   tyGen : ∀ i, i < p.recs.length → ∃ rc cvRi nIdx u, p.recs[i]? = some rc ∧
     cvRus[i]? = some (cvRi, nIdx, u) ∧
-    Nonempty (RecTyGen mode F env p false i rc cvRi nIdx u)
+    Nonempty (RecTyGen mode env p false i rc cvRi nIdx u)
   /-- one stored rule per constructor -/
   rulesLenAt : ∀ (i : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
     rs[i]? = some r → r.2.1.length = r.2.2.2.length
@@ -143,7 +143,7 @@ structure RecStage (mode : CheckMode) (F : Nat) (env : Env) (p : BlockShape)
   ruleOut : ∀ (c : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)) (i : Nat)
     (rhs : Expr), rs[c]? = some r → r.2.1[i]? = some rhs →
     ∃ rc, p.recs[c]? = some rc ∧
-      RuleOutOk mode F (consBlockRecsBare p 0 (rs.map fun r => (r.1, r.2.2.1)) env)
+      RuleOutOk mode (consBlockRecsBare p 0 (rs.map fun r => (r.1, r.2.2.1)) env)
         rc.cvR rhs
   /-- (c') every stored rule is a function of the recursor's rule prefix and its
   constructor's fields, the prefix the major's (the ι step's peel, `RuleWF`) -/
@@ -153,18 +153,18 @@ structure RecStage (mode : CheckMode) (F : Nat) (env : Env) (p : BlockShape)
     p.rulePrefixAt c ≤ p.majorIdxAt c ∧ (rhs.stripLams (p.rulePrefixAt c + ctor.2)).isSome = true
 
 /-- The stage's facts, as a proposition. -/
-@[expose] def RecStageG (mode : CheckMode) (F : Nat) (env : Env) (p : BlockShape)
+@[expose] def RecStageG (mode : CheckMode) (env : Env) (p : BlockShape)
     (rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))) : Prop :=
-  Nonempty (RecStage mode F env p rs)
+  Nonempty (RecStage mode env p rs)
 
 namespace RecStage
 
-variable {F : Nat} {env : Env} {p : BlockShape}
+variable {env : Env} {p : BlockShape}
   {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
 
 /-- **The bridge at an index**: stage (b)'s entry at a stored
 recursor is its checked constant, with the same index count. -/
-theorem stored_at (R : RecStage mode F env p rs) {i : Nat}
+theorem stored_at (R : RecStage mode env p rs) {i : Nat}
     {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)} (hr : rs[i]? = some r) :
     ∃ u, R.cvRus[i]? = some (r.1, r.2.2.1, u) := by
   have hil : i < R.cvRus.length := by
@@ -176,16 +176,16 @@ theorem stored_at (R : RecStage mode F env p rs) {i : Nat}
   rw [List.getElem?_eq_getElem hil, h.1, h.2]
 
 /-- **Every constructor has its rule.** -/
-theorem rulesLen (R : RecStage mode F env p rs)
+theorem rulesLen (R : RecStage mode env p rs)
     {c : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[c]? = some r) : r.2.1.length = r.2.2.2.length :=
   R.rulesLenAt c r hr
 
 /-- **Stage (b)'s major-free entry at a STORED recursor** (any major). -/
-theorem tyGenAt (R : RecStage mode F env p rs) {i : Nat}
+theorem tyGenAt (R : RecStage mode env p rs) {i : Nat}
     {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)} (hr : rs[i]? = some r) :
     ∃ rc u, p.recs[i]? = some rc ∧ R.cvRus[i]? = some (r.1, r.2.2.1, u) ∧
-      Nonempty (RecTyGen mode F env p false i rc r.1 r.2.2.1 u) := by
+      Nonempty (RecTyGen mode env p false i rc r.1 r.2.2.1 u) := by
   obtain ⟨u, hcu⟩ := R.stored_at hr
   have hil : i < p.recs.length := by rw [← R.len]; exact (List.getElem?_eq_some_iff.mp hr).1
   obtain ⟨rc, cvRi, nIdx, u', hrc, hcu', ⟨E⟩⟩ := R.tyGen i hil
@@ -195,12 +195,12 @@ theorem tyGenAt (R : RecStage mode F env p rs) {i : Nat}
   exact ⟨rc, u, hrc, hcu, ⟨E⟩⟩
 
 /-- **A stored rule is checked at the rule-less recursors** (any major). -/
-theorem ruleOutOf (R : RecStage mode F env p rs)
+theorem ruleOutOf (R : RecStage mode env p rs)
     {c : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[c]? = some r) {rhs : Expr} (hrhs : rhs ∈ r.2.1) :
     ∃ (i : Nat) (rc : RecShape),
       r.2.1[i]? = some rhs ∧ p.recs[c]? = some rc ∧
-      RuleOutOk mode F (consBlockRecsBare p 0 (rs.map fun r => (r.1, r.2.2.1)) env)
+      RuleOutOk mode (consBlockRecsBare p 0 (rs.map fun r => (r.1, r.2.2.1)) env)
         rc.cvR rhs := by
   obtain ⟨i, hi⟩ := List.getElem?_of_mem hrhs
   obtain ⟨rc, hrc, hQ⟩ := R.ruleOut c r i rhs hr hi
@@ -212,15 +212,15 @@ end RecStage
 
 section Base
 
-variable {F : Nat} {env : Env} {p : BlockShape}
+variable {env : Env} {p : BlockShape}
   {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
 
 /-- **Stage (b)'s major-free record at a STORED recursor** (any major). -/
-theorem recStageG_tyGen (h : RecStageG mode F env p rs)
+theorem recStageG_tyGen (h : RecStageG mode env p rs)
     {i : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) :
     ∃ rc u, p.recs[i]? = some rc ∧
-      Nonempty (RecTyGen mode F env p false i rc r.1 r.2.2.1 u) := by
+      Nonempty (RecTyGen mode env p false i rc r.1 r.2.2.1 u) := by
   obtain ⟨R⟩ := h
   obtain ⟨rc, u, hrc, -, E⟩ := R.tyGenAt hr
   exact ⟨rc, u, hrc, E⟩
@@ -229,7 +229,7 @@ theorem recStageG_tyGen (h : RecStageG mode F env p rs)
 recursor type is a CHECKED constant's, and every stored rule's
 right-hand side is closed, at the recursor's level parameters, and
 resolves at the BARE-`k` environment. -/
-theorem recStage_facts (h : RecStageG mode F env p rs) :
+theorem recStage_facts (h : RecStageG mode env p rs) :
     ∀ r ∈ rs, r.1.type.hasFvar = false ∧
       r.1.type.allLevelParamsDefined r.1.levelParams = true ∧
       r.1.type.constsResolve env = true ∧
@@ -249,7 +249,7 @@ theorem recStage_facts (h : RecStageG mode F env p rs) :
   exact ⟨Q.hfv, by rw [E.lps_eq]; exact Q.hlp, Q.hres, Q.hbv⟩
 
 /-- **The CHECK's stored recursors take no guarded name.** -/
-theorem recStage_reserved (h : RecStageG mode F env p rs) :
+theorem recStage_reserved (h : RecStageG mode env p rs) :
     ∀ r ∈ rs, reservedRecName r.1.name = false := by
   obtain ⟨R⟩ := h
   intro r hr
@@ -261,12 +261,12 @@ theorem recStage_reserved (h : RecStageG mode F env p rs) :
 
 /-- The stage's recursor names: the pins at the member-targeting
 records. -/
-theorem recStageG_recNames (h : RecStageG mode F env p rs) :
+theorem recStageG_recNames (h : RecStageG mode env p rs) :
     RecPinsF p ∧ rs.length = p.recs.length ∧
     ∀ i, i < p.recs.length → ∃ rc r, p.recs[i]? = some rc ∧ rs[i]? = some r ∧
       r.1.name = rc.cvR.name ∧
       (∃ cv0, cv0.name = rc.cvR.name ∧ cv0.levelParams = rc.cvR.levelParams ∧
-        ConstChecked mode F env cv0 r.1) ∧
+        ConstChecked mode env cv0 r.1) ∧
       p.nP ≤ p.rulePrefixAt i ∧
       ∃ nIdx, p.majorIdxAt i = p.rulePrefixAt i + nIdx := by
   obtain ⟨R⟩ := h
@@ -277,7 +277,7 @@ theorem recStageG_recNames (h : RecStageG mode F env p rs) :
   exact ⟨rc, _, hrc, hr, E.name_eq, ⟨E.cv0, E.hcv0.1, E.hcv0.2, E.hcv⟩, E.nP_le, _, E.mI_eq⟩
 
 /-- **The stage's recursors are the block's**, by name. -/
-theorem recStage_names (h : RecStageG mode F env p rs) :
+theorem recStage_names (h : RecStageG mode env p rs) :
     ∀ r ∈ rs, ∃ rc ∈ p.recs, r.1.name = rc.cvR.name := by
   obtain ⟨-, hlenR, hall⟩ := recStageG_recNames h
   intro r hr
@@ -291,7 +291,7 @@ theorem recStage_names (h : RecStageG mode F env p rs) :
 
 /-- **One rule-less recursor's cons, at the recursor stage**: a recursor the stage checked keeps any
 well-formed environment its type resolves at well formed (the bare chain's step). -/
-theorem recStage_bareCons_envWF (h : RecStageG mode F env p rs) {r} (hr : r ∈ rs) (m : Nat)
+theorem recStage_bareCons_envWF (h : RecStageG mode env p rs) {r} (hr : r ∈ rs) (m : Nat)
     {env' : Env} (henv : EnvWF env') (hres : r.1.type.constsResolve env' = true) :
     EnvWF ⟨.recInfo r.1 (p.majorIdxAt m) (p.rulePrefixAt m) false [] :: env'.consts,
       env'.tables⟩ := by
@@ -309,7 +309,7 @@ theorem recStage_bareCons_envWF (h : RecStageG mode F env p rs) {r} (hr : r ∈ 
 
 /-- **The recursors consed with their rules, at the recursor stage**: at any rules function whose
 stored rules have the stage's shape, with the `.nested` firings' pins read off the recursor types. -/
-theorem recStage_envWF_consR (henv : EnvWF env) (h : RecStageG mode F env p rs)
+theorem recStage_envWF_consR (henv : EnvWF env) (h : RecStageG mode env p rs)
     {R : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → Bool × List RecRule}
     {fireOf : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → RecRuleFire}
     (hshape : RecRulesShape R rs fireOf)
@@ -329,7 +329,7 @@ theorem recStage_envWF_consR (henv : EnvWF env) (h : RecStageG mode F env p rs)
 
 /-- **The stored recursors are fresh** at the constructors' environment, from the per-recursor
 check (`ConstChecked`). -/
-theorem recStage_cvFacts (h : RecStageG mode F env p rs) :
+theorem recStage_cvFacts (h : RecStageG mode env p rs) :
     ∀ r ∈ rs, env.find? r.1.name = none := by
   obtain ⟨-, hlenR, hall⟩ := recStageG_recNames h
   intro r hr
@@ -343,7 +343,7 @@ theorem recStage_cvFacts (h : RecStageG mode F env p rs) :
   rw [hname']; exact hcv.fresh
 
 /-- A recursor takes no certified operation's name. -/
-theorem recStage_opName (h : RecStageG mode F env p rs) :
+theorem recStage_opName (h : RecStageG mode env p rs) :
     ∀ r ∈ rs, natOpName r.1.name = false := by
   intro r hr
   have hn := recStage_reserved h r hr
@@ -357,7 +357,7 @@ end Base
 
 section Producer
 
-variable {F : Nat} {env : Env} {p : BlockShape} {block : List ConstantInfo}
+variable {env : Env} {p : BlockShape} {block : List ConstantInfo}
   {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- `targetRecPins`, inverted. -/
