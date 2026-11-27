@@ -19,9 +19,8 @@ binder's domain on the way in, and rebuilding with one `abstractRange`
 per domain and one over the leaf.  This file provides the pure mirrors
 (generic over the core record, like `BetaSpine`'s) and proves the
 **soundness of each loop against the chained spec**: a successful
-mirror run at the pure fueled knot is reproduced by the original
-one-binder-at-a-time body at some fuel (`inferLams_sound`,
-`inferPis_sound`).  The cached walks
+mirror run at the pure knot is reproduced by the original
+one-binder-at-a-time body (`inferLams_sound`, `inferPis_sound`).  The cached walks
 (`ConLeche/Verify/Cached/BinderLoopC.lean`) compose their simulation
 against the mirrors with these theorems, so the `Expr`-level
 specification — and everything above it — is unchanged.
@@ -36,7 +35,6 @@ algebra (`abstractRange_succ`).
 -/
 
 set_option linter.unusedSimpArgs false
-set_option maxHeartbeats 2000000
 
 namespace ConLeche
 
@@ -193,37 +191,38 @@ theorem inferPis_succ_ne_pi (fuel : Nat) {t : Expr}
   | forallE ty body => exact absurd rfl (ht ty body)
   | _ => rw [inferPis] <;> exact fun _ _ h => nomatch h
 
-/-! Shape equations of the fueled bodies on binder nodes (definitional;
-the fuel steps once). -/
+/-! Shape equations of the knot's bodies on binder nodes (one unfolding). -/
 
-theorem inferTypeCore_forallE_eq (env : Env) (F d : Nat)
+theorem inferTypeCore_forallE_eq (env : Env) (d : Nat)
     (ty body : Expr) :
-    inferTypeCore mode eager env (F + 1) d (.forallE ty body)
-      = (inferTypeCore mode eager env F d ty >>= fun tty =>
-         whnf mode eager env F d tty >>= fun w =>
+    inferTypeCore mode eager env d (.forallE ty body)
+      = (inferTypeCore mode eager env d ty >>= fun tty =>
+         whnf mode eager env d tty >>= fun w =>
          match w with
          | .sort u =>
-           inferTypeCore mode eager env F (d + 1)
+           inferTypeCore mode eager env (d + 1)
                (body.instantiate1 (.fvar d ty)) >>= fun bt =>
-             ensureSortCore mode eager env F (d + 1) bt >>= fun v =>
+             ensureSortCore mode eager env (d + 1) bt >>= fun v =>
                pure (Expr.sort (.imax u v))
-         | _ => throw (.invalid "expected a sort")) := rfl
+         | _ => throw (.invalid "expected a sort")) := by
+  rw [inferTypeCore_unfold]; rfl
 
-theorem inferTypeCore_lam_eq (env : Env) (F d : Nat)
+theorem inferTypeCore_lam_eq (env : Env) (d : Nat)
     (ty body : Expr) :
-    inferTypeCore mode eager env (F + 1) d (.lam ty body)
-      = (inferTypeCore mode eager env F d ty >>= fun tty =>
-         whnf mode eager env F d tty >>= fun w =>
+    inferTypeCore mode eager env d (.lam ty body)
+      = (inferTypeCore mode eager env d ty >>= fun tty =>
+         whnf mode eager env d tty >>= fun w =>
          match w with
          | .sort _ =>
-           inferTypeCore mode eager env F (d + 1)
+           inferTypeCore mode eager env (d + 1)
                (body.instantiate1 (.fvar d ty)) >>= fun bt =>
              pure (Expr.forallE ty (bt.abstract1 d))
-         | _ => throw (.invalid "expected a sort")) := rfl
+         | _ => throw (.invalid "expected a sort")) := by
+  rw [inferTypeCore_unfold]; rfl
 
-theorem ensureSortCore_eq (env : Env) (F d : Nat) (e : Expr) :
-    ensureSortCore mode eager env F d e
-      = (whnf mode eager env F d e >>= fun w =>
+theorem ensureSortCore_eq (env : Env) (d : Nat) (e : Expr) :
+    ensureSortCore mode eager env d e
+      = (whnf mode eager env d e >>= fun w =>
          match w with
          | .sort u => pure u
          | _ => throw (.invalid "expected a sort")) := rfl
@@ -239,116 +238,21 @@ theorem okB_bind {α β : Type} (a : α)
     {g : α → Except CheckError β} :
     ((Except.ok a : Except CheckError α) >>= g) = g a := rfl
 
-/-- `whnf` is the identity on sorts (two fuel steps in). -/
-theorem whnf_sort (env : Env) (F d : Nat) (u : Level) :
-    whnf mode eager env (F + 2) d (.sort u) = .ok (.sort u) := by
+/-- `whnf` is the identity on sorts. -/
+theorem whnf_sort (env : Env) (d : Nat) (u : Level) :
+    whnf mode eager env d (.sort u) = .ok (.sort u) := by
   -- one iteration of the reduction loop suffices (task #106: the step
   -- budget is `irreducible`, so peel it with its positivity witness)
   obtain ⟨k, hk⟩ := whnfLoopFuel_succ
-  rw [whnf_succ]
-  show whnfLoop (pureFns mode eager env (F + 1)) env d whnfLoopFuel _ = _
+  rw [whnf_unfold]
+  show whnfLoop (pureFns mode eager env) env d whnfLoopFuel _ = _
   rw [hk]
+  show whnfStep (pureFns mode eager env) env d _ (.sort u) = _
+  unfold whnfStep
+  rw [whnfCore_def, whnfCore_unfold]
   rfl
 
 end Unfold
-
-/-! ## Fixed-fuel (`atF`) spellings -/
-
-section AtF
-
-variable {env : Env}
-
-theorem inferLamsOut_atF (d : Nat) :
-    ∀ (stk : List Expr) (j : Nat) (cur : Expr) (F : Nat),
-      (inferLamsOut (m := FueledM) d stk j cur).val F
-        = inferLamsOut (m := CheckM) d stk j cur
-  | [], _, _, _ => rfl
-  | _tyo :: rest, j, _cur, F => inferLamsOut_atF d rest (j - 1) _ F
-
-theorem inferLamsLeaf_atF (d : Nat) (t : Expr) (k : Nat)
-    (fvs : List Expr) (stk : List Expr) (F : Nat) :
-    (inferLamsLeaf (fueledFns mode eager env) d t k fvs stk).val F
-      = inferLamsLeaf (pureFns mode eager env F) d t k fvs stk := by
-  unfold inferLamsLeaf
-  rw [FueledM.atF_bind]
-  congr 1
-  funext bt
-  exact inferLamsOut_atF d stk (k - 1) _ F
-
-theorem inferLams_atF (d : Nat) :
-    ∀ (fuel : Nat) (t : Expr) (k : Nat) (fvs : List Expr)
-      (stk : List Expr) (F : Nat),
-      (inferLams (fueledFns mode eager env) d fuel t k fvs stk).val F
-        = inferLams (pureFns mode eager env F) d fuel t k fvs stk
-  | 0, t, k, fvs, stk, F => inferLamsLeaf_atF d t k fvs stk F
-  | fuel + 1, t, k, fvs, stk, F => by
-    by_cases hlam : ∃ ty body, t = Expr.lam ty body
-    · obtain ⟨ty, body, rfl⟩ := hlam
-      rw [inferLams_succ_lam, inferLams_succ_lam]
-      rw [FueledM.atF_bind]
-      congr 1
-      funext tty
-      rw [FueledM.atF_bind]
-      congr 1
-      funext w
-      cases w <;> first
-        | rfl
-        | exact inferLams_atF d fuel body (k + 1) _ _ F
-    · have ht : ∀ ty body, t ≠ Expr.lam ty body :=
-        fun ty b hh => hlam ⟨ty, b, hh⟩
-      rw [inferLams_succ_ne_lam _ ht, inferLams_succ_ne_lam _ ht]
-      exact inferLamsLeaf_atF d t k fvs stk F
-
-theorem inferPisOut_atF :
-    ∀ (stk : List Level) (v : Level) (F : Nat),
-      (inferPisOut (m := FueledM) stk v).val F
-        = inferPisOut (m := CheckM) stk v
-  | [], _, _ => rfl
-  | u :: rest, v, F => inferPisOut_atF rest (.imax u v) F
-
-theorem inferPisLeaf_atF (d : Nat) (t : Expr) (k : Nat)
-    (fvs : List Expr) (stk : List Level) (F : Nat) :
-    (inferPisLeaf (fueledFns mode eager env) d t k fvs stk).val F
-      = inferPisLeaf (pureFns mode eager env F) d t k fvs stk := by
-  unfold inferPisLeaf
-  rw [FueledM.atF_bind]
-  congr 1
-  funext bt
-  rw [FueledM.atF_bind]
-  congr 1
-  funext w
-  cases w <;> try rfl
-  case sort v =>
-    dsimp only
-    rw [FueledM.atF_bind]
-    congr 1
-    exact inferPisOut_atF stk v F
-
-theorem inferPis_atF (d : Nat) :
-    ∀ (fuel : Nat) (t : Expr) (k : Nat) (fvs : List Expr)
-      (stk : List Level) (F : Nat),
-      (inferPis (fueledFns mode eager env) d fuel t k fvs stk).val F
-        = inferPis (pureFns mode eager env F) d fuel t k fvs stk
-  | 0, t, k, fvs, stk, F => inferPisLeaf_atF d t k fvs stk F
-  | fuel + 1, t, k, fvs, stk, F => by
-    by_cases hpi : ∃ ty body, t = Expr.forallE ty body
-    · obtain ⟨ty, body, rfl⟩ := hpi
-      rw [inferPis_succ_pi, inferPis_succ_pi]
-      rw [FueledM.atF_bind]
-      congr 1
-      funext tty
-      rw [FueledM.atF_bind]
-      congr 1
-      funext w
-      cases w <;> first
-        | rfl
-        | exact inferPis_atF d fuel body (k + 1) _ _ F
-    · have ht : ∀ ty body, t ≠ Expr.forallE ty body :=
-        fun ty b hh => hpi ⟨ty, b, hh⟩
-      rw [inferPis_succ_ne_pi _ ht, inferPis_succ_ne_pi _ ht]
-      exact inferPisLeaf_atF d t k fvs stk F
-
-end AtF
 
 /-! ## Rebuild/wrap identification (pure) and peel soundness -/
 
@@ -401,16 +305,15 @@ theorem inferLamsOut_wrap {d : Nat} :
 /-- Leaf-phase soundness: the mirror's leaf run is the chained
 inference of the bulk-opened residual and the (pure) tails. -/
 theorem inferLamsLeaf_sound {d : Nat} {t : Expr}
-    {k : Nat} {fvs : List Expr} {stk : List Expr} {F : Nat}
+    {k : Nat} {fvs : List Expr} {stk : List Expr}
     {res : Expr}
     (hlen : stk.length = k)
-    (hrun : inferLamsLeaf (pureFns mode eager env F) d t k fvs stk = .ok res) :
-    ∃ F', (inferTypeCore mode eager env F' (d + k) (t.instantiateList fvs) >>=
+    (hrun : inferLamsLeaf (pureFns mode eager env) d t k fvs stk = .ok res) :
+    (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
       fun bt => inferLamsWrap (m := CheckM) d stk (k - 1) bt) = .ok res := by
   unfold inferLamsLeaf at hrun
   obtain ⟨bt, hbt, hrun⟩ := bind_okB hrun
   rw [infer_def] at hbt
-  refine ⟨F, ?_⟩
   rw [hbt, okB_bind]
   cases stk with
   | nil =>
@@ -426,22 +329,23 @@ theorem inferLamsLeaf_sound {d : Nat} {t : Expr}
     exact hrun
 
 /-- A successful peel run is reproduced by the chained inference of the
-bulk-opened residual followed by the chained tails, at some fuel. -/
+bulk-opened residual followed by the chained tails.  (`fuel` is the
+mirror's own peel budget, the cached loop's, not the knot's.) -/
 theorem inferLams_sound {d : Nat} :
     ∀ (fuel : Nat) (t : Expr) (k : Nat) (fvs : List Expr)
-      (stk : List Expr) (F : Nat) (res : Expr),
+      (stk : List Expr) (res : Expr),
       stk.length = k →
-      inferLams (pureFns mode eager env F) d fuel t k fvs stk = .ok res →
-      ∃ F', (inferTypeCore mode eager env F' (d + k) (t.instantiateList fvs) >>=
+      inferLams (pureFns mode eager env) d fuel t k fvs stk = .ok res →
+      (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
         fun bt => inferLamsWrap (m := CheckM) d stk (k - 1) bt) = .ok res := by
   intro fuel
   induction fuel with
   | zero =>
-    intro t k fvs stk F res hlen hrun
+    intro t k fvs stk res hlen hrun
     rw [inferLams_zero] at hrun
     exact inferLamsLeaf_sound hlen hrun
   | succ fuel ihf =>
-    intro t k fvs stk F res hlen hrun
+    intro t k fvs stk res hlen hrun
     by_cases hlam : ∃ ty body, t = Expr.lam ty body
     · obtain ⟨ty, body, rfl⟩ := hlam
       rw [inferLams_succ_lam] at hrun
@@ -462,17 +366,13 @@ theorem inferLams_sound {d : Nat} :
         | lit l => exact nomatch hrun
         | proj sp i e => exact nomatch hrun
       dsimp only at hrun
-      obtain ⟨F', hchain⟩ := ihf body (k + 1) _ _ F res
-        (by simpa using hlen) hrun
+      have hchain := ihf body (k + 1) _ _ res (by simpa using hlen) hrun
       obtain ⟨bt, hbt, htail⟩ := bind_okB hchain
       have hlamL : (Expr.lam ty body).instantiateList fvs
           = Expr.lam (ty.instantiateList fvs)
             (body.instantiateList fvs 1) := by
         simp [Expr.instantiateList]
-      refine ⟨(max F F') + 1, ?_⟩
-      rw [hlamL, inferTypeCore_lam_eq]
-      rw [inferTypeCore_mono (Nat.le_max_left F F') htty, okB_bind]
-      rw [whnf_mono (Nat.le_max_left F F') hww, okB_bind]
+      rw [hlamL, inferTypeCore_lam_eq, htty, okB_bind, hww, okB_bind]
       dsimp only
       rw [show (body.instantiateList fvs 1).instantiate1
           (.fvar (d + k) (ty.instantiateList fvs))
@@ -480,7 +380,7 @@ theorem inferLams_sound {d : Nat} :
             (Expr.fvar (d + k) (ty.instantiateList fvs) :: fvs) from
         (Expr.instantiateList_cons ..).symm]
       rw [show d + k + 1 = d + (k + 1) from by omega]
-      rw [inferTypeCore_mono (Nat.le_max_right F F') hbt, okB_bind]
+      rw [hbt, okB_bind]
       rw [pure_bind]
       rw [show (k + 1 : Nat) - 1 = k from rfl] at htail
       exact htail
@@ -489,56 +389,34 @@ theorem inferLams_sound {d : Nat} :
       rw [inferLams_succ_ne_lam _ ht] at hrun
       exact inferLamsLeaf_sound hlen hrun
 
-/-- The ∀-wrap is fuel monotone (its only runs are `ensureSort`s). -/
-theorem inferPisWrap_mono {d : Nat} :
-    ∀ {stk : List Level} {j : Nat} {bt : Expr} {F F' : Nat},
-      F ≤ F' → ∀ {res : Expr},
-      inferPisWrap (pureFns mode eager env F) env d stk j bt = .ok res →
-      inferPisWrap (pureFns mode eager env F') env d stk j bt = .ok res := by
-  intro stk
-  induction stk with
-  | nil => intro j bt F F' hle res h; exact h
-  | cons u rest ih =>
-    intro j bt F F' hle res h
-    unfold inferPisWrap at h ⊢
-    obtain ⟨v, hv, h⟩ := bind_okB h
-    rw [ensureSort_def] at hv
-    rw [ensureSort_def, ensureSortCore_mono hle hv, okB_bind]
-    exact ih hle h
-
 /-- The `imax`-fold wrap on an explicit sort is the fold mirror's own
 run (the chained per-level `ensureSort`s reduce by `whnf_sort`). -/
 theorem inferPisWrap_sort {d : Nat} :
-    ∀ (stk : List Level) (j : Nat) (v : Level) {F : Nat},
-      2 ≤ F →
-      inferPisWrap (pureFns mode eager env F) env d stk j (.sort v)
+    ∀ (stk : List Level) (j : Nat) (v : Level),
+      inferPisWrap (pureFns mode eager env) env d stk j (.sort v)
         = (inferPisOut (m := CheckM) stk v).map Expr.sort := by
   intro stk
   induction stk with
-  | nil => intro j v F hF; rfl
+  | nil => intro j v; rfl
   | cons u rest ih =>
-    intro j v F hF
-    show (ensureSort (pureFns mode eager env F) env (d + j + 1) (.sort v) >>=
-      fun v' => inferPisWrap (pureFns mode eager env F) env d rest (j - 1)
+    intro j v
+    show (ensureSort (pureFns mode eager env) env (d + j + 1) (.sort v) >>=
+      fun v' => inferPisWrap (pureFns mode eager env) env d rest (j - 1)
           (.sort (.imax u v'))) = _
-    rw [ensureSort_def, ensureSortCore_eq]
-    have hw : whnf mode eager env F (d + j + 1) (.sort v) = .ok (.sort v) := by
-      obtain ⟨F₂, rfl⟩ : ∃ F₂, F = F₂ + 2 := ⟨F - 2, by omega⟩
-      exact whnf_sort env F₂ (d + j + 1) v
-    rw [hw, okB_bind]
+    rw [ensureSort_def, ensureSortCore_eq, whnf_sort, okB_bind]
     dsimp only
     rw [pure_bind]
-    exact ih (j - 1) (.imax u v) hF
+    exact ih (j - 1) (.imax u v)
 
 /-- Leaf-phase soundness for the ∀-loop. -/
 theorem inferPisLeaf_sound {d : Nat} {t : Expr}
-    {k : Nat} {fvs : List Expr} {stk : List Level} {F : Nat}
+    {k : Nat} {fvs : List Expr} {stk : List Level}
     {res : Expr}
     (hlen : stk.length = k) (hk : 1 ≤ k)
-    (hrun : inferPisLeaf (pureFns mode eager env F) d t k fvs stk
+    (hrun : inferPisLeaf (pureFns mode eager env) d t k fvs stk
       = .ok res) :
-    ∃ F', (inferTypeCore mode eager env F' (d + k) (t.instantiateList fvs) >>=
-      fun bt => inferPisWrap (pureFns mode eager env F') env d stk
+    (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
+      fun bt => inferPisWrap (pureFns mode eager env) env d stk
         (k - 1) bt) = .ok res := by
   unfold inferPisLeaf at hrun
   obtain ⟨bt, hbt, hrun⟩ := bind_okB hrun
@@ -565,39 +443,37 @@ theorem inferPisLeaf_sound {d : Nat} {t : Expr}
     exact absurd hlen (by simp; omega)
   | cons u rest =>
     have hkeq : d + (k - 1) + 1 = d + k := by omega
-    refine ⟨max F 2, ?_⟩
-    rw [inferTypeCore_mono (Nat.le_max_left F 2) hbt, okB_bind]
-    show (ensureSort (pureFns mode eager env (max F 2)) env (d + (k - 1) + 1)
-        bt >>= fun v' => inferPisWrap (pureFns mode eager env (max F 2)) env d rest
+    rw [hbt, okB_bind]
+    show (ensureSort (pureFns mode eager env) env (d + (k - 1) + 1)
+        bt >>= fun v' => inferPisWrap (pureFns mode eager env) env d rest
           ((k - 1) - 1) (.sort (.imax u v'))) = _
-    rw [ensureSort_def, ensureSortCore_eq, hkeq]
-    rw [whnf_mono (Nat.le_max_left F 2) hww, okB_bind]
+    rw [ensureSort_def, ensureSortCore_eq, hkeq, hww, okB_bind]
     dsimp only
     rw [pure_bind]
     unfold inferPisOut at hout
-    rw [inferPisWrap_sort rest ((k - 1) - 1) (.imax u v)
-      (Nat.le_max_right F 2), hout]
+    rw [inferPisWrap_sort rest ((k - 1) - 1) (.imax u v), hout]
     rw [← hres]
     rfl
 
 /-- A successful ∀-peel run is reproduced by the chained inference of
-the bulk-opened residual followed by the chained tails, at some fuel. -/
+the bulk-opened residual followed by the chained tails.  (`fuel` is the
+mirror's own peel budget, not the knot's.) -/
 theorem inferPis_sound {d : Nat} :
     ∀ (fuel : Nat) (t : Expr) (k : Nat) (fvs : List Expr)
-      (stk : List Level) (F : Nat) (res : Expr),
+      (stk : List Level) (res : Expr),
       stk.length = k → 1 ≤ k →
-      inferPis (pureFns mode eager env F) d fuel t k fvs stk = .ok res →
-      ∃ F', (inferTypeCore mode eager env F' (d + k) (t.instantiateList fvs) >>=
-        fun bt => inferPisWrap (pureFns mode eager env F') env d stk
+      inferPis (pureFns mode eager env) d fuel t k fvs stk = .ok res →
+      (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
+        fun bt => inferPisWrap (pureFns mode eager env) env d stk
           (k - 1) bt) = .ok res := by
   intro fuel
   induction fuel with
   | zero =>
-    intro t k fvs stk F res hlen hk hrun
+    intro t k fvs stk res hlen hk hrun
     rw [inferPis_zero] at hrun
     exact inferPisLeaf_sound hlen hk hrun
   | succ fuel ihf =>
-    intro t k fvs stk F res hlen hk hrun
+    intro t k fvs stk res hlen hk hrun
     by_cases hpi : ∃ ty body, t = Expr.forallE ty body
     · obtain ⟨ty, body, rfl⟩ := hpi
       rw [inferPis_succ_pi] at hrun
@@ -618,17 +494,13 @@ theorem inferPis_sound {d : Nat} :
         | lit l => exact nomatch hrun
         | proj sp i e => exact nomatch hrun
       dsimp only at hrun
-      obtain ⟨F', hchain⟩ := ihf body (k + 1) _ _ F res
-        (by simpa using hlen) (by omega) hrun
+      have hchain := ihf body (k + 1) _ _ res (by simpa using hlen) (by omega) hrun
       obtain ⟨bt, hbt, hwrap⟩ := bind_okB hchain
       have hpiL : (Expr.forallE ty body).instantiateList fvs
           = Expr.forallE (ty.instantiateList fvs)
             (body.instantiateList fvs 1) := by
         simp [Expr.instantiateList]
-      refine ⟨(max F F') + 1, ?_⟩
-      rw [hpiL, inferTypeCore_forallE_eq]
-      rw [inferTypeCore_mono (Nat.le_max_left F F') htty, okB_bind]
-      rw [whnf_mono (Nat.le_max_left F F') hww, okB_bind]
+      rw [hpiL, inferTypeCore_forallE_eq, htty, okB_bind, hww, okB_bind]
       dsimp only
       rw [show (body.instantiateList fvs 1).instantiate1
           (.fvar (d + k) (ty.instantiateList fvs))
@@ -636,7 +508,7 @@ theorem inferPis_sound {d : Nat} :
             (Expr.fvar (d + k) (ty.instantiateList fvs) :: fvs) from
         (Expr.instantiateList_cons ..).symm]
       rw [show d + k + 1 = d + (k + 1) from by omega]
-      rw [inferTypeCore_mono (Nat.le_max_right F F') hbt, okB_bind]
+      rw [hbt, okB_bind]
       -- the chained level's `ensureSort` + `imax` is the wrap's head
       -- step (at `(k+1) - 1 = k`), and the suffix continues
       rw [show (k + 1 : Nat) - 1 = k from rfl] at hwrap
@@ -644,11 +516,10 @@ theorem inferPis_sound {d : Nat} :
       obtain ⟨v, hv, hwrap⟩ := bind_okB hwrap
       rw [ensureSort_def] at hv
       rw [show d + k + 1 = d + (k + 1) from by omega] at hv
-      rw [ensureSortCore_mono (Nat.le_max_right F F') hv, okB_bind]
+      rw [hv, okB_bind]
       try dsimp only
       try rw [pure_bind]
-      exact inferPisWrap_mono (Nat.le_trans (Nat.le_max_right F F')
-        (Nat.le_succ _)) hwrap
+      exact hwrap
     · have ht : ∀ ty body, t ≠ Expr.forallE ty body :=
         fun ty b hh => hpi ⟨ty, b, hh⟩
       rw [inferPis_succ_ne_pi _ ht] at hrun
