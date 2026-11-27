@@ -179,6 +179,149 @@ theorem knot_induct_sat (mode : CheckMode) (env : Env)
 
 end Sat
 
+/-! ## Knot induction with the knot in view
+
+A step of fixpoint induction sees an *approximation* of the knot, not the
+knot.  Every approximation lies below the knot in the flat order (that is
+admissible, and the bodies are monotone in their record, by the
+`@[record_monotone]` lemmas), so a step may also use that every success of
+the approximation is a success of the knot (`CoreFns.SuccLe`): facts
+already proved about the knot then apply inside the step. -/
+
+theorem CheckM.flat_eq_of_le {β : Type} {x y : CheckM β} (h : x ⊑ y) (hx : x ≠ CheckM.bot) :
+    x = y := by
+  cases h
+  · exact absurd rfl hx
+  · rfl
+
+theorem CheckM.flat_bot_of_le {β : Type} {x : CheckM β} (h : x ⊑ CheckM.bot) : x = CheckM.bot := by
+  cases h <;> rfl
+
+/-- Every success of `r` is the same success of `s`. -/
+@[expose] def CoreFns.SuccLe (r s : CoreFns CheckM) : Prop :=
+  (∀ c d e v, r.whnfCore c d e = .ok v → s.whnfCore c d e = .ok v) ∧
+  (∀ d e v, r.whnf d e = .ok v → s.whnf d e = .ok v) ∧
+  (∀ d e v, r.infer d e = .ok v → s.infer d e = .ok v) ∧
+  (∀ d a b v, r.defeq d a b = .ok v → s.defeq d a b = .ok v) ∧
+  (∀ d a b v, r.defeqE d a b = .ok v → s.defeqE d a b = .ok v) ∧
+  (∀ d e v, r.inferIO d e = .ok v → s.inferIO d e = .ok v)
+
+/-- Below in the flat order, successes agree. -/
+theorem CheckM.ok_of_le {β : Type} {x y : CheckM β} {v : β} (h : x ⊑ y) (hx : x = .ok v) :
+    y = .ok v :=
+  (CheckM.flat_eq_of_le h (by rw [hx]; exact fun h => nomatch h)) ▸ hx
+
+theorem CoreFns.SuccLe.of_le {r s : CoreFns CheckM} (h : r ⊑ s) : CoreFns.SuccLe r s :=
+  ⟨fun c d e _ => CheckM.ok_of_le (h.1 c d e), fun d e _ => CheckM.ok_of_le (h.2.1 d e),
+   fun d e _ => CheckM.ok_of_le (h.2.2.1 d e), fun d a b _ => CheckM.ok_of_le (h.2.2.2.1 d a b),
+   fun d a b _ => CheckM.ok_of_le (h.2.2.2.2.1 d a b), fun d e _ => CheckM.ok_of_le (h.2.2.2.2.2 d e)⟩
+
+/-- `x ⊑ g` is admissible. -/
+theorem admissible_le {α : Sort u} [CCPO α] (g : α) : admissible (fun x => x ⊑ g) :=
+  fun _ hc h => csup_le hc h
+
+section SatLe
+variable (Qwc : Bool → Nat → Expr → Bool → Expr → Prop)
+  (Qwh Qinf Qio : Bool → Nat → Expr → Expr → Prop)
+  (Qdq : Bool → Nat → Expr → Expr → Bool → Prop)
+
+/-- **Knot induction for success claims, with the knot in view.**  As
+`knot_induct_sat`, but every step also knows that the record's successes are
+the knot's (`CoreFns.SuccLe`), so knot-level lemmas proved earlier apply
+inside the step. -/
+theorem knot_induct_sat_le (mode : CheckMode) (env : Env)
+    (swc : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
+      CoreFns.SuccLe r (pureFns mode eager env) →
+      ∀ c d e v, whnfCoreBody mode r env c d e = .ok v → Qwc eager d e c v)
+    (swh : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
+      CoreFns.SuccLe r (pureFns mode eager env) →
+      ∀ d e v, whnfBody r env d e = .ok v → Qwh eager d e v)
+    (sinf : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
+      CoreFns.SuccLe r (pureFns mode eager env) →
+      ∀ d e v, inferBody r env d e = .ok v → Qinf eager d e v)
+    (sio : ∀ r eager, CoreFns.SatIO Qwc Qwh Qio Qdq r eager →
+      CoreFns.SuccLe r.ioView (pureFnsIO mode eager env) →
+      ∀ d e v, inferBodyIO r.ioView env d e = .ok v → Qio eager d e v)
+    (sdq : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
+      CoreFns.SuccLe r (pureFns mode eager env) →
+      ∀ d a b v, defeqBody mode eager r env d a b = .ok v → Qdq eager d a b v) :
+    ∀ eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager := by
+  -- the slots of the knot, as the motives' functions
+  let Kwc := fun eager => fun d e c => whnfCore mode eager env d e c
+  have h := knot_induct mode env
+    (fun eager wc => wc ⊑ Kwc eager ∧ ∀ d e c v, wc d e c = .ok v → Qwc eager d e c v)
+    (fun eager wh => wh ⊑ whnf mode eager env ∧ ∀ d e v, wh d e = .ok v → Qwh eager d e v)
+    (fun eager inf => inf ⊑ inferTypeCore mode eager env ∧
+      ∀ d e v, inf d e = .ok v → Qinf eager d e v)
+    (fun eager io => io ⊑ inferTypeIO mode eager env ∧ ∀ d e v, io d e = .ok v → Qio eager d e v)
+    (fun eager dq => dq ⊑ isDefEqCore mode eager env ∧
+      ∀ d a b v, dq d a b = .ok v → Qdq eager d a b v)
+    (fun _ => admissible_and _ _ (admissible_le _) (CheckM.admissible_runs3 _))
+    (fun _ => admissible_and _ _ (admissible_le _) (CheckM.admissible_runs2 _))
+    (fun _ => admissible_and _ _ (admissible_le _) (CheckM.admissible_runs2 _))
+    (fun _ => admissible_and _ _ (admissible_le _) (CheckM.admissible_runs2 _))
+    (fun _ => admissible_and _ _ (admissible_le _) (CheckM.admissible_runs3 _))
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager => by
+      have hle : knotRec wc io dq inf wh eager ⊑ pureFns mode eager env :=
+        ⟨fun c d e => (hwc eager).1 d e c, (hwh eager).1, (hinf eager).1, (hdq eager).1,
+          (hdq true).1, (hio eager).1⟩
+      have hsat : CoreFns.Sat Qwc Qwh Qinf Qio Qdq (knotRec wc io dq inf wh eager) eager :=
+        ⟨⟨fun c d e v => (hwc eager).2 d e c v, (hwh eager).2, (hdq eager).2, (hdq true).2,
+          (hio eager).2⟩, (hinf eager).2⟩
+      refine ⟨fun d e c => ?_, fun d e c v hv => swc _ eager hsat (.of_le hle) c d e v hv⟩
+      show _ ⊑ whnfCore mode eager env d e c
+      rw [whnfCore_unfold]
+      exact whnfCoreBody.record_monotone _ mode id monotone_id env c d e _ _ hle)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager => by
+      have hle : knotRec wc io dq inf wh eager ⊑ pureFns mode eager env :=
+        ⟨fun c d e => (hwc eager).1 d e c, (hwh eager).1, (hinf eager).1, (hdq eager).1,
+          (hdq true).1, (hio eager).1⟩
+      have hsat : CoreFns.Sat Qwc Qwh Qinf Qio Qdq (knotRec wc io dq inf wh eager) eager :=
+        ⟨⟨fun c d e v => (hwc eager).2 d e c v, (hwh eager).2, (hdq eager).2, (hdq true).2,
+          (hio eager).2⟩, (hinf eager).2⟩
+      refine ⟨fun d e => ?_, fun d e v hv => swh _ eager hsat (.of_le hle) d e v hv⟩
+      show _ ⊑ whnf mode eager env d e
+      rw [whnf_unfold]
+      exact whnfBody.record_monotone _ id monotone_id env d e _ _ hle)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager => by
+      have hle : knotRec wc io dq inf wh eager ⊑ pureFns mode eager env :=
+        ⟨fun c d e => (hwc eager).1 d e c, (hwh eager).1, (hinf eager).1, (hdq eager).1,
+          (hdq true).1, (hio eager).1⟩
+      have hsat : CoreFns.Sat Qwc Qwh Qinf Qio Qdq (knotRec wc io dq inf wh eager) eager :=
+        ⟨⟨fun c d e v => (hwc eager).2 d e c v, (hwh eager).2, (hdq eager).2, (hdq true).2,
+          (hio eager).2⟩, (hinf eager).2⟩
+      refine ⟨fun d e => ?_, fun d e v hv => sinf _ eager hsat (.of_le hle) d e v hv⟩
+      show _ ⊑ inferTypeCore mode eager env d e
+      rw [inferTypeCore_unfold]
+      exact inferBody.record_monotone _ id monotone_id env d e _ _ hle)
+    (fun wc io dq wh hwc hio hdq hwh eager => by
+      have hle : (knotRec wc io dq io wh eager).ioView ⊑ pureFnsIO mode eager env :=
+        ⟨fun c d e => (hwc eager).1 d e c, (hwh eager).1, (hio eager).1, (hdq eager).1,
+          (hdq true).1, (hio eager).1⟩
+      have hsat : CoreFns.SatIO Qwc Qwh Qio Qdq (knotRec wc io dq io wh eager) eager :=
+        ⟨fun c d e v => (hwc eager).2 d e c v, (hwh eager).2, (hdq eager).2, (hdq true).2,
+          (hio eager).2⟩
+      refine ⟨fun d e => ?_, fun d e v hv => sio _ eager hsat (.of_le hle) d e v hv⟩
+      show _ ⊑ inferTypeIO mode eager env d e
+      rw [inferTypeIO_unfold]
+      exact inferBodyIO.record_monotone _ id monotone_id env d e _ _ hle)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager => by
+      have hle : knotRec wc io dq inf wh eager ⊑ pureFns mode eager env :=
+        ⟨fun c d e => (hwc eager).1 d e c, (hwh eager).1, (hinf eager).1, (hdq eager).1,
+          (hdq true).1, (hio eager).1⟩
+      have hsat : CoreFns.Sat Qwc Qwh Qinf Qio Qdq (knotRec wc io dq inf wh eager) eager :=
+        ⟨⟨fun c d e v => (hwc eager).2 d e c v, (hwh eager).2, (hdq eager).2, (hdq true).2,
+          (hio eager).2⟩, (hinf eager).2⟩
+      refine ⟨fun d a b => ?_, fun d a b v hv => sdq _ eager hsat (.of_le hle) d a b v hv⟩
+      show _ ⊑ isDefEqCore mode eager env d a b
+      rw [isDefEqCore_unfold]
+      exact defeqBody.record_monotone _ mode eager id monotone_id env d a b _ _ hle)
+  intro eager
+  obtain ⟨hwc, hwh, hinf, hdq, hio⟩ := h eager
+  exact ⟨⟨fun c d e v => hwc.2 d e c v, hwh.2, hdq.2, (h true).2.2.2.1.2, hio.2⟩, hinf.2⟩
+
+end SatLe
+
 /-! ## Two-point admissibility -/
 
 /-- An evaluation `ex` of a CCPO into `CheckM` whose value at a chain's
@@ -225,15 +368,6 @@ theorem Attained.comp_apply {α : Sort u} {F : Sort v} [CCPO F] {β : Type} {ex 
   · exact Or.inl ⟨fun f hf => hall _ ⟨f, hf, rfl⟩, hbot⟩
   · exact Or.inr ⟨f, hf, hne, heq⟩
 
-private theorem flat_eq_of_le {β : Type} {x y : CheckM β} (h : x ⊑ y) (hx : x ≠ CheckM.bot) :
-    x = y := by
-  cases h
-  · exact absurd rfl hx
-  · rfl
-
-private theorem flat_bot_of_le {β : Type} {x : CheckM β} (h : x ⊑ CheckM.bot) : x = CheckM.bot := by
-  cases h <;> rfl
-
 /-- **Two-point admissibility**: `ex f = φ (ey f)` is admissible for attained,
 monotone evaluations and a `φ` fixing ⊥. -/
 theorem admissible_two_point {F : Sort u} [CCPO F] {β γ : Type}
@@ -253,8 +387,8 @@ theorem admissible_two_point {F : Sort u} [CCPO F] {β γ : Type}
     · rw [heqx]
       rcases hc gx gy hgx hgy with hle | hle
       · -- gx below gy: gx's non-⊥ value persists at gy
-        rw [flat_eq_of_le (mex _ _ hle) hnex, hP gy hgy]
+        rw [CheckM.flat_eq_of_le (mex _ _ hle) hnex, hP gy hgy]
       · -- gy below gx: gy's non-⊥ value persists at gx
-        rw [hP gx hgx, ← flat_eq_of_le (mey _ _ hle) hney]
+        rw [hP gx hgx, ← CheckM.flat_eq_of_le (mey _ _ hle) hney]
 
 end ConLeche
