@@ -388,7 +388,7 @@ theorem _root_.ConLeche.PureRun.quot_hit {pins : List NatOpPinSet} {ds : List De
   | cons hs _ ih =>
     intro cv hd hq
     rcases List.mem_cons.mp hd with he | hd
-    · obtain ⟨F, hF⟩ := hs
+    · have hF := hs
       rw [← he] at hF
       obtain ⟨-, hrun⟩ := Semantics.checkDeclRun_ofEnvFactsK hF
       rcases hrun with ⟨-, hQ, -⟩ | ⟨hne, -⟩

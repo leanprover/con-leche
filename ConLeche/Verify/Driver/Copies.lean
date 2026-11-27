@@ -292,12 +292,12 @@ constant's, or an axiom's at no `Quot.sound`. -/
 
 /-- **An accepted statement record is fresh and its type resolves**, at the step's start: its
 run's `ConstantValRun`. -/
-theorem checkDecl_stmt {pins : List NatOpPinSet} {F : Nat} {env env' : Env} {d : Declaration}
+theorem checkDecl_stmt {pins : List NatOpPinSet} {env env' : Env} {d : Declaration}
     {cv : ConstantVal} (hd : StmtRecord d cv)
-    (h : checkDecl .verified (fueledOps .verified F) pins env d = .ok env') :
+    (h : checkDecl .verified (pureOps .verified) pins env d = .ok env') :
     env.find? cv.name = none ∧ cv.type.constsResolve env = true := by
   obtain ⟨-, hrun⟩ := Semantics.checkDeclRun_ofEnvFactsK h
-  have key : ∀ {type'}, Semantics.ConstantValRun F env cv type' →
+  have key : ∀ {type'}, Semantics.ConstantValRun env cv type' →
       env.find? cv.name = none ∧ cv.type.constsResolve env = true := fun hcv => by
     obtain ⟨rfl, hfr⟩ := constantValRun_type hcv
     exact ⟨hfr, hcv.2.2.2.2.2.2.1⟩
@@ -325,7 +325,7 @@ theorem _root_.ConLeche.PureRun.stmt_fresh {pins : List NatOpPinSet} {ds : List 
   | cons hs _ ih =>
     intro d hd cv hcv
     rcases List.mem_cons.mp hd with rfl | hd
-    · obtain ⟨F, hF⟩ := hs
+    · have hF := hs
       obtain ⟨hf, hr⟩ := checkDecl_stmt hcv hF
       intro hn
       have := constsResolve_readNames hr _ hn
@@ -358,9 +358,9 @@ theorem _root_.ConLeche.PureRun.stmt_stored {pins : List NatOpPinSet} {ds : List
   induction h with
   | nil => exact fun _ h => nomatch h
   | @cons pd ds E E₁ E' hs rest ih =>
-    obtain ⟨F, hF⟩ := hs
+    have hF := hs
     have hall : PushChain E (mkFEnv E') :=
-      (PureRun.cons ⟨F, hF⟩ rest).chain (PushChain.refl _)
+      (PureRun.cons hF rest).chain (PushChain.refl _)
     intro d hd cv hcv
     rcases List.mem_cons.mp hd with rfl | hd
     · obtain ⟨-, hr⟩ := checkDecl_stmt hcv hF

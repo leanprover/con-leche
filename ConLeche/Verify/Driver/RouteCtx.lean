@@ -176,8 +176,8 @@ theorem defn_presents {cv : ConstantVal} {v : Expr} {hh : ReducibilityHint} {p :
   · cases p <;> simp [stmtOf] at he
 
 /-- **A checked statement not an axiom's is not at the tolerated axiom's name.** -/
-theorem checkConstantVal_sorry {mode : CheckMode} {F : Nat} {env : Env} {cv : ConstantVal}
-    {a b : Bool} (h : checkConstantVal (fueledOps mode F) env cv a b false = .ok ()) :
+theorem checkConstantVal_sorry {mode : CheckMode} {env : Env} {cv : ConstantVal}
+    {a b : Bool} (h : checkConstantVal (pureOps mode) env cv a b false = .ok ()) :
     cv.name ≠ sorryAxName := by
   intro he
   simp only [checkConstantVal, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
@@ -202,7 +202,7 @@ theorem _root_.ConLeche.PureRun.defn_sorry {pins : List NatOpPinSet} {ds : List 
   | nil => exact nomatch hd
   | cons hs _ ih =>
     rcases List.mem_cons.mp hd with rfl | hd
-    · obtain ⟨F, hF⟩ := hs
+    · have hF := hs
       obtain ⟨hK, -⟩ := checkDecl_inv hF
       simp only [checkDeclKind] at hK
       obtain ⟨u, hc, -⟩ := exceptBind_ok hK
@@ -348,7 +348,7 @@ theorem _root_.ConLeche.PureRun.quot {pins : List NatOpPinSet} {ds : List Declar
   | nil => exact nomatch hd
   | cons hs _ ih =>
     rcases List.mem_cons.mp hd with rfl | hd
-    · obtain ⟨F, hF⟩ := hs
+    · have hF := hs
       exact (Semantics.checkDeclRun_ofEnvFactsK hF).2.1
     · exact ih hd
 
