@@ -156,7 +156,9 @@ variable {env : Env} (m : EnvModelS V env) (φ : Name → Nat) (w : Nat) (ctx : 
   us.length = D.lps.length → ds.length = D.nP → KeyArgsOkS ds (ctx.hiAt prog.length) →
   ∀ {P₀ : (Nat → V) → Prop} {R₀ : FrameRelS V}, HoleRelAS w ctx prog P₀ R₀ →
   (∀ σ, P₀ σ → ∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x) →
-    (∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ σ' → D.w (keyLvS D φ us) = w) ∧
+    (∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ σ' → ∀ c, InGrpS D grp c →
+      ∀ is, FitsS (D.ids c (keyLvS D φ us) (keyValsS m.M φ ds σ)) is →
+        D.w (keyLvS D φ us) = w) ∧
     FrameAccOutS D (keyLvS D φ us) (keyValsS m.M φ ds) w (HoleQS ctx prog) ctx.nP
       (fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀) (InGrpS D grp)
 
@@ -409,7 +411,8 @@ theorem contNewS {prog : List NestHole} {dep : Nat} {wt : Expr} {n : Name} {us :
       exact List.mem_map.mpr ⟨_, List.mem_cons_self, rfl⟩
   exact accConclS_of_frameAccOutS m hD hmm ((hok.1.block D hD).lpsNodup mm hmm) hul hlenP
     (by rw [List.length_drop]; omega) hR hP
-    (fun x hx => constOnF_of_nestOcc hR.agree (hidx x hx)) hwD
+    (fun x hx => constOnF_of_nestOcc hR.agree (hidx x hx))
+    (fun σ σ' hr is hfi => hwD σ σ' hr mm hgrp is hfi)
     (hacc.mono fun c hc => hc ▸ hgrp)
 
 /-! ### A cache hit: the truncation of the frame holes -/
@@ -520,8 +523,8 @@ theorem contHitS {prog : List NestHole} {dep : Nat} {wt : Expr} {n : Name} {us :
   refine accConclS_of_frameAccOutS m hD hmm ((hok.1.block D hD).lpsNodup mm hmm) hul hlenP
     (by rw [List.length_drop]; omega) hR hP
     (fun x hx => constOnF_of_nestOcc hR.agree (hidx x hx))
-    (fun σ σ' hr => hwD _ _ ⟨⟨σ, σ', hr.1, rfl, rfl⟩, by unfold KeyFitS; rw [hkp]; exact hr.2.1,
-      by unfold KeyFitS; rw [hkp]; exact hr.2.2⟩) hacc'
+    (fun σ σ' hr is hfi => hwD _ _ ⟨⟨σ, σ', hr.1, rfl, rfl⟩, by unfold KeyFitS; rw [hkp]; exact hr.2.1,
+      by unfold KeyFitS; rw [hkp]; exact hr.2.2⟩ mm hgrp is (by rw [hkp]; exact hfi)) hacc'
 
 end Container
 
@@ -565,8 +568,9 @@ telescope reads no hole, N2, the old `grp_idx_eq`), and every group constructor 
     us.length = D.lps.length → ds.length = D.nP → KeyArgsOkS ds (ctx.hiAt prog.length) →
     ∀ {P₀ : (Nat → V) → Prop} {R₀ : FrameRelS V}, HoleRelAS w ctx prog P₀ R₀ →
     (∀ σ, P₀ σ → ∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x) →
-      (∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ σ' →
-        D.w (keyLvS D φ us) = w) ∧
+      (∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ σ' → ∀ c, InGrpS D grp c →
+        ∀ is, FitsS (D.ids c (keyLvS D φ us) (keyValsS m.M φ ds σ)) is →
+          D.w (keyLvS D φ us) = w) ∧
       (∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ σ' → ∀ c, InGrpS D grp c →
         D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ) c =
           D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ') c) ∧
