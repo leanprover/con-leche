@@ -126637,3 +126637,18 @@ and `Verify/Rules/Refine` family (`EnvRefines`, `FindRefines`, the `*_refine`
 lemmas) looks dead as a whole — nothing downstream names it — but was restored
 as a unit after a half-deletion broke it; a module-level deletion is a
 separate step.
+
+## NOTERM wave A: one evaluation function (2026-11-28, maintainer decision D1 revised)
+
+**Decision.**  The statement's `Expr.eval` (`ConLeche/IsModel.lean`) is the one evaluation
+function: it takes the free-variable valuation `σ` (`fvar l` reads `σ l`), and the clauses
+read the stored terms at `σ₀` (every free variable `∅`).  The proof's `Sem.eval` is no second
+definition but an alias (`export ConLeche.Expr (eval)` in `Semantics/Eval.lean`), and the
+link `Expr.eval_eq_eval` is gone.  The challenge's import closure is unchanged.
+
+**Wave A** (branch `agent/noterm`, integration per D3) also adds the `eval` kit
+(`Semantics/EvalKit`), `IORel` on values (`Model/RulesS/IORel`), the set library's
+telescope, tower, sum, lfp, truth-value and recursor constructions (`SetModel/*`), and every
+`EnvModelM` law restated on values in `EnvModelS` (`Model/Env/{LawsS, LfpS, EnvModelS}`).
+The porting contract and the wave B module split are in the NOTERM recipe
+(`_tmp/noterm/RECIPE.md`, "Wave A result"); this record is completed at L7.
