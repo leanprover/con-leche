@@ -2,15 +2,15 @@ module
 
 public import ConLeche.Model.Claims
 public import ConLeche.Model.Rules.IORel
-import ConLeche.Kernel.CoreIO
+import ConLeche.Kernel.TypeChecker
 public section
 
 /-!
 # The io claims family, PREMISE FORM (task #161)
 
 The fifth family of the P ladder: the same soundness statement as
-`InferClaim`, about the **io lane** (`inferTypeCoreIO`,
-`Kernel/CoreIO.lean`), with one deliberate change of species.
+`InferClaim`, about the **io lane** (`inferTypeIO`,
+`Kernel/TypeChecker.lean`), with one deliberate change of species.
 
 ## The species: premise form, and why it must be
 
@@ -38,7 +38,7 @@ Every consumer of the io lane already holds the premise
 
 ## The five-way step
 
-The io lane is a *leaf* lane (`Kernel/CoreIO.lean`): its reduction and
+The io lane is a *leaf* lane (`Kernel/TypeChecker.lean`): its reduction and
 definitional equality are the full lane's, so the assembly grows by
 one slot and nothing else moves: the io body consumes the `Whnf`,
 `DefEq` and `InferIO` claims of the record it recurses over.  The five
@@ -47,7 +47,7 @@ claims are recomposed over the knot by `checkSoundAtP5`
 
 **Mode provenance (binding).**  An io conclusion must never feed a
 site that needs establishment form.  The knot boundary is the
-enforcement: the full lane's bodies never mention `coreKnotIO`, so no
+enforcement: the full lane's bodies never mention the io view, so no
 full-lane claim can be discharged from an io claim by construction.
 -/
 
@@ -57,7 +57,7 @@ open ConLeche.SetModel
 
 open ConLeche.Term ConLeche.Verify SetTheory
 
-open ConLeche (CheckMode Env Expr Name inferTypeCoreIO)
+open ConLeche (CheckMode Env Expr Name inferTypeIO)
 
 universe w
 
@@ -71,7 +71,7 @@ term. -/
 @[expose] def InferClaimIO {env : Env} (m : EnvModel V env)
     (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {e t : Expr} {Δa : List Term},
-    inferTypeCoreIO .verified false env d e = .ok t →
+    inferTypeIO .verified false env d e = .ok t →
     Expr.WScoped d e → e.looseBVarsBounded 0 = true →
     Expr.LeavesBounded e →
     ∀ {ea ta : Term},

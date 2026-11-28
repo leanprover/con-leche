@@ -1027,7 +1027,7 @@ with the io inference body over the io-grade view: what the cached
 walks consume at the application clause.  The io grade is official's
 `infer_only`: no argument is inferred or compared.  Everything is
 stated over the knot's io *slot* family (`inferTypeIO` /
-`CoreFns.inferIO`), which is the io lane (`inferTypeIO_on`). -/
+`CoreFns.inferIO`), which is the io lane (`inferTypeIO`). -/
 
 variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 

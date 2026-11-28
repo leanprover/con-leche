@@ -34,7 +34,7 @@ theorem bridgeAt (env : Env) (eager : Bool) :
       WhnfBridge env (whnf .verified eager env) ∧
         DefEqBridge env (isDefEqCore .verified eager env) ∧
           InferBridge env (inferTypeCore .verified eager env) ∧
-            InferIOBridge env (inferTypeCoreIO .verified eager env) := by
+            InferIOBridge env (inferTypeIO .verified eager env) := by
   have h := knot_induct_sat (fun _ d e _ v => Red env d e v) (fun _ d e v => Red env d e v)
     (fun _ d e t => Infer env .full d e t) (fun _ d e t => Infer env .io d e t)
     (fun _ d a b v => v = true → DefEq env d a b) .verified env
@@ -62,7 +62,7 @@ theorem bridge (env : Env) :
       WhnfBridge env (whnf .verified false env) ∧
         DefEqBridge env (isDefEqCore .verified false env) ∧
           InferBridge env (inferTypeCore .verified false env) ∧
-            InferIOBridge env (inferTypeCoreIO .verified false env) :=
+            InferIOBridge env (inferTypeIO .verified false env) :=
   bridgeAt env false
 
 theorem whnfCore_bridge {d : Nat} {e e' : Expr}
@@ -81,8 +81,8 @@ theorem inferTypeCore_bridge {d : Nat} {e t : Expr}
     (h : inferTypeCore .verified false env d e = .ok t) : Infer env .full d e t :=
   (bridge env).2.2.2.1 h
 
-theorem inferTypeCoreIO_bridge {d : Nat} {e t : Expr}
-    (h : inferTypeCoreIO .verified false env d e = .ok t) : Infer env .io d e t :=
+theorem inferTypeIO_bridge {d : Nat} {e t : Expr}
+    (h : inferTypeIO .verified false env d e = .ok t) : Infer env .io d e t :=
   (bridge env).2.2.2.2 h
 
 end ConLeche.Rules

@@ -224,7 +224,7 @@ private theorem knotRec_ioView_le {mode : CheckMode} {env : Env} {wc io dq wh}
     (hwc : ∀ e, wc e ⊑ fun d x c => whnfCore mode e env d x c)
     (hwh : ∀ e, wh e ⊑ whnf mode e env)
     (hdq : ∀ e, dq e ⊑ isDefEqCore mode e env) (hio : ∀ e, io e ⊑ inferTypeIO mode e env)
-    (eager : Bool) : (knotRec wc io dq io wh eager).ioView ⊑ pureFnsIO mode eager env :=
+    (eager : Bool) : (knotRec wc io dq io wh eager).ioView ⊑ (pureFns mode eager env).ioView :=
   ⟨fun c d e => hwc eager d e c, hwh eager, hio eager, hdq eager, hdq true, hio eager⟩
 
 /-- **Knot induction, the knot in view.**  As `knot_induct`; every step
@@ -251,7 +251,7 @@ theorem knot_induct_le (mode : CheckMode) (env : Env)
       ∀ eager, Pinf eager (inferBody (knotRec wc io dq inf wh eager) env))
     (sio : ∀ wc io dq wh, (∀ e, Pwc e (wc e)) → (∀ e, Pio e (io e)) → (∀ e, Pdq e (dq e)) →
       (∀ e, Pwh e (wh e)) →
-      (∀ e, (knotRec wc io dq io wh e).ioView ⊑ pureFnsIO mode e env) →
+      (∀ e, (knotRec wc io dq io wh e).ioView ⊑ (pureFns mode e env).ioView) →
       ∀ eager, Pio eager (inferBodyIO (knotRec wc io dq io wh eager).ioView env))
     (sdq : ∀ wc io dq inf wh, (∀ e, Pwc e (wc e)) → (∀ e, Pio e (io e)) → (∀ e, Pdq e (dq e)) →
       (∀ e, Pinf e (inf e)) → (∀ e, Pwh e (wh e)) →
@@ -335,7 +335,7 @@ theorem knot_induct_sat_le (mode : CheckMode) (env : Env)
       CoreFns.SuccLe r (pureFns mode eager env) →
       ∀ d e v, inferBody r env d e = .ok v → Qinf eager d e v)
     (sio : ∀ r eager, CoreFns.SatIO Qwc Qwh Qio Qdq r eager →
-      CoreFns.SuccLe r.ioView (pureFnsIO mode eager env) →
+      CoreFns.SuccLe r.ioView ((pureFns mode eager env).ioView) →
       ∀ d e v, inferBodyIO r.ioView env d e = .ok v → Qio eager d e v)
     (sdq : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
       CoreFns.SuccLe r (pureFns mode eager env) →

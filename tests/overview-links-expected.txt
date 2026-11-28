@@ -550,7 +550,7 @@
     34        WhnfBridge env (whnf .verified eager env) ∧
     35          DefEqBridge env (isDefEqCore .verified eager env) ∧
     36            InferBridge env (inferTypeCore .verified eager env) ∧
-    37              InferIOBridge env (inferTypeCoreIO .verified eager env) := by
+    37              InferIOBridge env (inferTypeIO .verified eager env) := by
 
 == ConLeche/Model/Rules/Sound.lean#L75-L78
     75  mutual

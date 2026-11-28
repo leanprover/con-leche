@@ -80,7 +80,7 @@ theorem checkSoundAtP5
       fun ρ hρ => (hs ρ hρ (hC.leavesGr hρ)).2.2⟩
   · intro d e t Δa hrun hws hb hLb ea ta hC hea hta hok
     obtain ⟨-, -, ta', hta', hs⟩ :=
-      infer_sound hin (inferTypeCoreIO_bridge hrun) ⟨hws, hb, hLb⟩ hC.toS hea
+      infer_sound hin (inferTypeIO_bridge hrun) ⟨hws, hb, hLb⟩ hC.toS hea
     rw [hta'] at hta
     cases hta
     exact fun ρ hρ => (hs ρ hρ (hC.leavesGr hρ) (hok ρ hρ)).1

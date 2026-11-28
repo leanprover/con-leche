@@ -7,19 +7,18 @@ public section
 /-!
 # Inversion lemmas for the io lane (task #161, stage 2)
 
-`ConLeche/Kernel/CoreIO.lean`'s `inferBodyIO` is `inferBody` with one
+`ConLeche/Kernel/Core.lean`'s `inferBodyIO` is `inferBody` with one
 clause changed, so its inversions are the `InferLemmas` ones with the
-recursive `infer` runs read at the io lane (`inferTypeCoreIO`) and the
+recursive `infer` runs read at the io lane (`inferTypeIO`) and the
 `whnf`/`defeq`/`ensureSort` runs read at the **full** lane — the io
 knot is a leaf lane, so its reduction fields *are* the full knot's
-(`pureFnsIO_whnf` &c., `Verify/Knot.lean`).
+(`CoreFns.ioView`).
 
 The rest of the file completes the set: the λ, application, `letE`
-and projection inversions, the λ→∀ meta copy, and the literal-clause
-run transfer.  The application rule's inversion is the one clause
-whose *shape* differs: the io lane does not check the argument
-(official `infer_app` at `infer_only`), so the inversion has no
-certificate conjunct.
+and projection inversions, and the λ→∀ meta copy.  The application
+rule's inversion is the one clause whose *shape* differs: the io lane
+does not check the argument (official `infer_app` at `infer_only`), so
+the inversion has no certificate conjunct.
 -/
 
 set_option linter.unusedSimpArgs false

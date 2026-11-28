@@ -1331,12 +1331,12 @@ checked against the domain, a λ's domain is not checked to be a type,
 and a `let`'s type and value are not checked (the body is inferred at
 the value).  The computed types and the "function expected" rejection
 are `inferBody`'s.  Recursion is through `r.infer`: the io knot ties
-this body to an io-grade record (`CoreFns.ioView` at the knot's io
-slot, or `coreKnotIO`'s leaf lane), which is how the grade propagates
+this body to an io-grade record (`CoreFns.ioView`, at the knot's io
+slot `inferTypeIO`), which is how the grade propagates
 — official's `infer_type_core(e, infer_only)` passing `infer_only` to
 every recursive call.
 
-Moved here from `ConLeche/Kernel/CoreIO.lean` (task #172 B4) so the knot
+Here rather than in a module of its own (task #172 B4) so the knot
 can tie the io slot. -/
 def inferBodyIO (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
   fun depth e => do

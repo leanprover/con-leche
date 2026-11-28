@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Rules.Rel
-public import ConLeche.Kernel.CoreIO
+public import ConLeche.Kernel.TypeChecker
 
 public section
 
@@ -54,8 +54,8 @@ variable {μ : CheckMode} {eager : Bool} {env : Env}
 @[expose] def InferBridge (env : Env) (inf : Nat → Expr → CheckM Expr) : Prop :=
   ∀ {d : Nat} {e t : Expr}, inf d e = .ok t → Infer env .full d e t
 
-/-- An io-grade inference slot is bridged (the knot's io slot
-`inferTypeIO` is the io lane `inferTypeCoreIO`, by `rfl`). -/
+/-- An io-grade inference slot is bridged (the knot's io slot,
+`inferTypeIO`). -/
 @[expose] def InferIOBridge (env : Env) (io : Nat → Expr → CheckM Expr) : Prop :=
   ∀ {d : Nat} {e t : Expr}, io d e = .ok t → Infer env .io d e t
 

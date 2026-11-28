@@ -133,8 +133,9 @@ FALLBACK = {
     ('ConLeche.Verify.Cached.Scoped', 'ConLeche.Verify.Inductives.GenRecRun'),
     # task #469 (measured in #463's merge): `Verify/Rules/Refine.lean`'s statements name
     # `inferTypeCoreIO`, `whnfTelescope`, `EnvRefines` through these (unknown identifier at
-    # `Refine.lean:43`, `:68`, `:30` when each is demoted alone).
-    ('ConLeche.Verify.Rules.Refine', 'ConLeche.Kernel.CoreIO'),
+    # `Refine.lean:43`, `:68`, `:30` when each is demoted alone; `inferTypeCoreIO` is now
+    # `inferTypeIO`, in `Kernel/TypeChecker`).
+    ('ConLeche.Verify.Rules.Refine', 'ConLeche.Kernel.TypeChecker'),
     ('ConLeche.Verify.Rules.Refine', 'ConLeche.Kernel.Inductives.Positivity'),
     ('ConLeche.Verify.Rules.Refine', 'ConLeche.Rules.Refine'),
     # task #463: the context model's files state over `Env`, `Expr`, `natFragOk` through these.

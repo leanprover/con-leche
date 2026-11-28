@@ -21,7 +21,29 @@ either answers or diverges, and the proofs reason about answers
 `ConLeche/Verify/Knot.lean`) and its fixpoint induction
 (`whnfCore.mutual_fixpoint_induct`).  The eager slot `defeqE` is `defeq` at
 `eager := true` (the eager tower, task #353); the io slot `inferIO` is the io
-body over the io-grade view of the knot (task #170).
+body over the io-grade view of the knot (`CoreFns.ioView`, task #170).
+
+## The io slot: infer at official's infer-only grade
+
+The reference kernels type-check a declaration *once*, at the front
+door, and let the inferences that reduction and definitional equality
+perform on their own intermediate terms re-derive types **without
+re-checking** (`infer_type_core(e, infer_only)`, lean4lean's
+`inferType (inferOnly := true)`).  Since task #342 the io body is that
+grade (the rules tier's `InferIO`, `ConLeche/Rules/Rel.lean`): an
+application infers the function's type and instantiates its codomain
+at the argument, with no argument check; a λ infers its body opened at
+its domain, with no domain check; a `let` infers its body at the
+value, with no value check.  The ∀ domain and codomain sorts and the
+projection typing stay, as in official's infer-only.
+
+### The knot boundary
+
+The io view is a **leaf** lane: its `whnfCore`/`whnf`/`defeq`/`defeqE`
+are the *full* knot's, unchanged, so every relation that models those
+bodies (`Red`/`Infer`/`DefEq`) keeps its subject.  Only `infer` is the io
+body, and only the io body calls it; nothing in the full lane reaches an
+io conclusion except through the knot's `inferIO` slot.
 -/
 
 namespace ConLeche

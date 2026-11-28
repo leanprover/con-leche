@@ -355,12 +355,6 @@ structure ShiftClaims (r : CoreFns CheckM) : Prop extends CoreFns.Scoped r where
   defeqE : DefEqShift r.defeqE
   inferIO : ExprShift r.inferIO
 
-/-- The io view's claims: its `infer` slot is the record's `inferIO`. -/
-theorem ShiftClaims.ioView {r : CoreFns CheckM} (h : ShiftClaims r) : ShiftClaims r.ioView :=
-  { wsCore := h.wsCore, wsWhnf := h.wsWhnf, wsInfer := h.wsIO, wsIO := h.wsIO,
-    whnfCore := h.whnfCore, whnf := h.whnf, infer := h.inferIO, defeq := h.defeq,
-    defeqE := h.defeqE, inferIO := h.inferIO }
-
 /-! ## Helper bodies
 
 Every record-parameterized helper commutes with the shift, given the
@@ -1995,8 +1989,7 @@ private theorem infer_step (henv : EnvWF env)
 
 /-- The io body commutes with the shift (task #172 B4): `infer_step`'s
 walk at the io grade.  Its record is the one the io body recurses over
-(the knot's io view, `ShiftClaims.ioView`), whose `infer` slot is the io
-slot. -/
+(the knot's io view), whose `infer` slot is the io slot. -/
 private theorem inferIO_step (henv : EnvWF env)
     (ih : ShiftClaims r) : ExprShift (inferBodyIO r env) := by
   intro p d hpd e hw
@@ -2992,7 +2985,7 @@ private theorem CoreFns.Scoped.of_le {env : Env} (henv : EnvWF env) {r : CoreFns
 
 /-- The io view below the knot's io view: its `infer` slot is the io slot. -/
 private theorem CoreFns.Scoped.of_le_io {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
-    (h : r.ioView ⊑ pureFnsIO mode eager env) : CoreFns.Scoped r.ioView :=
+    (h : r.ioView ⊑ (pureFns mode eager env).ioView) : CoreFns.Scoped r.ioView :=
   { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
     wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)
     wsInfer := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.1 _ _) hx)

@@ -359,7 +359,7 @@ private def betaRedex : Expr :=
 #guard (whnfCore .trusted false Env.empty 0 betaRedex).toOption
   == some (.sort .zero)
 
-/-! ## The io grade is official's `infer_only` (`ConLeche/Kernel/CoreIO.lean`)
+/-! ## The io grade is official's `infer_only` (`ConLeche/Kernel/TypeChecker.lean`)
 
 The subject applies a ∀-typed head to `.bvar 0`, whose inference
 THROWS (out of fragment) — so any lane that checks the argument fails,
@@ -369,9 +369,9 @@ private def ioRedex : Expr :=
   .app (.fvar 0 (.forallE (.sort .zero) (.sort .zero))) (.bvar 0)
 
 -- (a) The io grade skips the argument, in both modes.
-#guard (inferTypeCoreIO .verified false Env.empty 1 ioRedex).toOption
+#guard (inferTypeIO .verified false Env.empty 1 ioRedex).toOption
   == some (.sort .zero)
-#guard (inferTypeCoreIO .trusted false Env.empty 1 ioRedex).toOption
+#guard (inferTypeIO .trusted false Env.empty 1 ioRedex).toOption
   == some (.sort .zero)
 
 -- (b) The full grade checks it.

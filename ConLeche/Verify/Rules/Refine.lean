@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Rules.Refine
-public import ConLeche.Kernel.CoreIO
+public import ConLeche.Kernel.TypeChecker
 import ConLeche.Verify.Rules.Bridge
 public import ConLeche.Kernel.Inductives.Positivity
 
@@ -39,9 +39,9 @@ theorem inferTypeCore_refine (h : EnvRefines env₁ env₂) {d : Nat} {e t : Exp
     (hr : inferTypeCore .verified false env₁ d e = .ok t) : Infer env₂ .full d e t :=
   Infer.refine h (inferTypeCore_bridge hr)
 
-theorem inferTypeCoreIO_refine (h : EnvRefines env₁ env₂) {d : Nat} {e t : Expr}
-    (hr : inferTypeCoreIO .verified false env₁ d e = .ok t) : Infer env₂ .io d e t :=
-  Infer.refine h (inferTypeCoreIO_bridge hr)
+theorem inferTypeIO_refine (h : EnvRefines env₁ env₂) {d : Nat} {e t : Expr}
+    (hr : inferTypeIO .verified false env₁ d e = .ok t) : Infer env₂ .io d e t :=
+  Infer.refine h (inferTypeIO_bridge hr)
 
 /-- **A telescope of reductions**: `e` at depth `i` reduces to a Π over the first domain, whose
 body opened at `i` is again such a telescope, `n` times, and then to the sort `s`. -/

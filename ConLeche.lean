@@ -8,7 +8,6 @@ public import ConLeche.Kernel.Level
 public import ConLeche.Kernel.Env
 public import ConLeche.Kernel.PropRead
 public import ConLeche.Kernel.TypeChecker
-public import ConLeche.Kernel.CoreIO
 public import ConLeche.Kernel.Checker
 public import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.Level

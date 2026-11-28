@@ -134,10 +134,12 @@ theorem inferBodyIO_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
     exact ihInf (inferBodyIO_letE_inv h)
       (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
 
-theorem inferTypeCoreIO_WScoped {env : Env} (henv : EnvWF env) :
-    ∀ {d : Nat} {e t : Expr},
-      inferTypeCoreIO mode eager env d e = .ok t → WScoped d e → WScoped d t := by
-  have h := knot_induct_sat
+/-- The knot's io slot preserves scoping. -/
+theorem inferTypeIO_WScoped {env : Env} (henv : EnvWF env)
+    {d : Nat} {e t : Expr}
+    (h : inferTypeIO mode eager env d e = .ok t) (hw : WScoped d e) :
+    WScoped d t := by
+  have hk := knot_induct_sat
     (fun _ d e _ e' => WScoped d e → WScoped d e') (fun _ d e e' => WScoped d e → WScoped d e')
     (fun _ _ _ _ => True) (fun _ d e t => WScoped d e → WScoped d t)
     (fun _ _ _ _ _ => True) mode env
@@ -148,19 +150,6 @@ theorem inferTypeCoreIO_WScoped {env : Env} (henv : EnvWF env) :
     (fun _ _ hr _ _ _ h => inferBodyIO_WScoped (r := CoreFns.ioView _) henv
       (fun h => hr.2.2.2.2 _ _ _ h) (fun h => hr.2.1 _ _ _ h) h)
     (fun _ _ _ _ _ _ _ _ => trivial) eager
-  intro _ _ _ hx; exact h.1.2.2.2.2 _ _ _ hx
-
-/-! ## The slot shims (task #172 B4)
-
-The knot's io slot (`inferTypeIO`) is the io lane (`inferTypeIO_on`),
-so it inherits the io lane's scoping preservation.  Stated once here so
-every walk that meets a converted call site consumes one name. -/
-
-theorem inferTypeIO_WScoped {env : Env} (henv : EnvWF env)
-    {d : Nat} {e t : Expr}
-    (h : inferTypeIO mode eager env d e = .ok t) (hw : WScoped d e) :
-    WScoped d t := by
-  rw [inferTypeIO_on] at h
-  exact inferTypeCoreIO_WScoped henv h hw
+  exact hk.1.2.2.2.2 _ _ _ h hw
 
 end ConLeche
