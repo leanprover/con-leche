@@ -8,7 +8,28 @@ public import ConLeche.Verify.Inductives.ClassGenScope
 /-!
 # The generator's terms, read on values (task NOTERM, wave B, L5 Gen bulk F1)
 
-WIP header.
+The value readings of the generator's terms (`Kernel/Inductives/GenRec.lean`) at any model
+`M` and level valuation `φ`, under `ClassGenScoped g`.  The opened telescopes the generator
+builds from (`openPisAtFvars`) read as the value telescopes of the terms they open, so every
+reading is independent of the depth a term is built at.
+
+* `FitsS_of_heq`, `piTele_of_heq`, `lamTele_of_heq`, `heq_cons` — telescopes of different
+  spellings (an `openTele` over a list, an `evalTele` at a count) compared heterogeneously;
+* `evalTele_congr_σ`, `evalTele_open`, `fvarsBelow_piBodyE`, `stripPis_isSome_le`,
+  `stripPis_isSome_of_inst_fvar`, `stripPis_isSome_of_openPisAtFvars`, `stripPis_piBody`,
+  `piBody_instantiate1` — the telescope kit;
+* `openTele_openPisAtFvars` — an opened telescope's binders are the term's value telescope,
+  its body at the binders' values the term's body (the converse of
+  `evalTele_closeTelescope`);
+* `FitsS_openTele_append`, `piTele_openTele_append`, `lamTele_openTele_append` — appended
+  opened telescopes split;
+* `closeOk_closeTelescope_of_scoped`, `closeOk_closeLams_of_scoped` — `CloseOk` from `ScB`;
+* `eval_fvars_setFs`, `eval_fvars_setFsAt` — spines of opened variables read the values;
+* `evalTele_classGenRecTy` — the generated recursor type: its binders, its value telescope (the
+  opened prefix, index binders and major), its body (the motive slot applied);
+* `evalTele_instPisWith` — a telescope instantiated at closed arguments;
+* `eval_classMajor` — a class's index binders and major, opened at `d ≥ nP`;
+* `eval_motiveTy` — a class's motive type.
 -/
 
 namespace ConLeche.Sem
@@ -501,5 +522,60 @@ theorem eval_classMajor {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat}
   · rw [eval_fvars_setFsAt σ ρ (fun k x hx => by
       obtain ⟨ty', hx', -⟩ := hfvs k x hx; exact ⟨ty', hx'⟩) (by omega)]
     exact List.take_of_length_le (by omega)
+
+/-! ## 9. A motive's type -/
+
+open ConLeche (ClassGen ClassGenScoped) in
+/-- **A class's motive type, on values** (`ClassGen.motiveTy`, built at any `d ≥ nP`): the
+function space over the class's index telescope (its former instantiated at its parameters'
+values) of the function space from the major's value to the elimination universe.  The value
+does not depend on the depth the type is built at. -/
+theorem eval_motiveTy {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat}
+    (hc : c < g.cls.length) (hd : g.nP ≤ d) {T : Expr} (h : g.motiveTy c d = some T)
+    (σ : Nat → V) (ρ : BVarIdx → V) :
+    ∃ ty, ConLeche.instPisWith (g.cls.getD c default).ds (g.formerTys.getD c default) = some ty ∧
+      eval M φ σ ρ T =
+        piTele (evalTele M φ σ (g.cls.getD c default).nIdx ρ ty) fun is =>
+          piV (appList (M (g.cls.getD c default).ind
+              ((g.cls.getD c default).lvls.map (Level.eval φ)))
+            ((g.cls.getD c default).ds.map (eval M φ σ ρ) ++ is))
+            fun _ => univ (Level.eval φ g.elim) := by
+  unfold ClassGen.motiveTy at h
+  cases hm : g.major c d with
+  | none => simp [hm] at h
+  | some p =>
+    obtain ⟨ifs, maj⟩ := p
+    simp only [hm, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
+      Option.some.injEq] at h
+    subst h
+    obtain ⟨hifs, hmajS⟩ := ClassGen.major_scoped hg hd hm
+    obtain ⟨ty, hty, -, hl, hheq, hmaj⟩ := eval_classMajor (M := M) (φ := φ) hg hc hd hm σ ρ
+    refine ⟨ty, hty, ?_⟩
+    have hbs : ∀ (k : Nat) (nd : Expr), (ifs.map ConLeche.classBinder)[k]? = some nd →
+        ConLeche.ScB (d + k) nd := by
+      intro k nd hk
+      rw [List.getElem?_map] at hk
+      cases hx : ifs[k]? with
+      | none => rw [hx] at hk; exact nomatch hk
+      | some x =>
+        rw [hx] at hk
+        obtain rfl := (Option.some.inj hk).symm
+        obtain ⟨ty', hxe, hty'⟩ := hifs k x hx
+        exact ConLeche.ScB.classBinder hxe hty'
+    have hbody : ConLeche.ScB (d + (ifs.map ConLeche.classBinder).length)
+        (.forallE maj (.sort g.elim)) := by
+      rw [List.length_map]
+      refine ⟨?_, ?_⟩
+      · simp only [ConLeche.Expr.WScoped]; exact ⟨hmajS.1, trivial⟩
+      · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]; exact ⟨hmajS.2, trivial⟩
+    rw [eval_closeTelescope ρ _ σ d _ (closeOk_closeTelescope_of_scoped hbs hbody)]
+    have hheq' : HEq (openTele M φ ρ σ d (ifs.map ConLeche.classBinder))
+        (evalTele M φ σ (g.cls.getD c default).nIdx ρ ty) := hheq
+    refine (piTele_congr _ fun is his => ?_).trans (piTele_of_heq (by simp [hl]) hheq' _)
+    have hil : is.length = (g.cls.getD c default).nIdx := by
+      have := his.length_eq; simp at this; omega
+    show piV _ _ = _
+    rw [hmaj is hil]
+    rfl
 
 end ConLeche.Sem
