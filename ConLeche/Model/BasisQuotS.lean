@@ -92,7 +92,7 @@ theorem pinnedHead {M : Name → List Nat → V} {n : Name} {A : List Nat → V}
   fun vals x hp => by rw [MWith_self]; exact hA vals x hp
 
 /-- The one-level slot's level value. -/
-theorem assign_one (u : Nat) : Level.assign [uN] [u] uN = u := by simp [Level.assign]
+theorem assign_uN (u : Nat) : Level.assign [uN] [u] uN = u := by simp [Level.assign]
 
 /-! ## `Quot` -/
 
@@ -115,7 +115,7 @@ theorem extendQuotS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.f
     refine ⟨WD_quotA_type _ _ σ₀ ρ₀, ?_⟩
     show MWith m.M quotName (quotLeaf V) quotName [u] ∈ˢ eval _ (Level.assign [uN] [u]) σ₀ ρ₀
       quotA.toConstantVal.type
-    rw [eval_quotA_type, assign_one, MWith_self]
+    rw [eval_quotA_type, assign_uN, MWith_self]
     exact quotV_mem V u
 
 /-! ## `Quot.mk` -/
@@ -142,7 +142,7 @@ theorem extendQuotMkS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env
     refine ⟨WD_quotMkA_type σ₀ ρ₀ hQ', ?_⟩
     show MWith m.M quotMkName (quotMkLeaf V) quotMkName [u] ∈ˢ eval _ (Level.assign [uN] [u]) σ₀ ρ₀
       quotMkA.toConstantVal.type
-    rw [eval_quotMkA_type σ₀ ρ₀ hQ', assign_one, MWith_self]
+    rw [eval_quotMkA_type σ₀ ρ₀ hQ', assign_uN, MWith_self]
     exact quotMkV_mem V u
 
 /-! ## `Quot.lift` -/
@@ -258,7 +258,7 @@ theorem extendQuotIndS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : en
     refine ⟨WD_quotIndA_type σ₀ ρ₀ hQ' hM', ?_⟩
     show MWith m.M quotIndName (ptLeaf V) quotIndName [u] ∈ˢ
       eval _ (Level.assign [uN] [u]) σ₀ ρ₀ quotIndA.toConstantVal.type
-    rw [eval_quotIndA_type σ₀ ρ₀ hQ' hM', assign_one, MWith_self]
+    rw [eval_quotIndA_type σ₀ ρ₀ hQ' hM', assign_uN, MWith_self]
     exact pt_mem_quotIndTyV V u
 
 /-! ## `Quot.sound` -/
@@ -294,7 +294,7 @@ theorem extendQuotSoundS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : 
     refine ⟨WD_quotSoundA_type σ₀ ρ₀ hQ' hM' hE', ?_⟩
     show MWith m.M quotSoundName (ptLeaf V) quotSoundName [u] ∈ˢ
       eval _ (Level.assign [uN] [u]) σ₀ ρ₀ quotSoundA.toConstantVal.type
-    rw [eval_quotSoundA_type σ₀ ρ₀ hQ' hM' hE', assign_one, MWith_self]
+    rw [eval_quotSoundA_type σ₀ ρ₀ hQ' hM' hE', assign_uN, MWith_self]
     exact pt_mem_quotSoundTyV V u
 
 /-! ## The dispatcher -/

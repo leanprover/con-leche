@@ -71,4 +71,12 @@ theorem eqCopy_not_rec {ci : ConstantInfo} (h : PinCopy ci (pinnedInfo eqName))
   simp only [show pinnedInfo eqName = eqI from rfl, eqI, ConstantInfo.atLps] at h1
   exact nomatch h1
 
+/-- **A pin is a copy of itself.** -/
+theorem PinCopy.self {n : Name} (hres : reservedBasisNames.contains n = true) :
+    PinCopy (pinnedInfo n) (pinnedInfo n) := by
+  have hmem : n ∈ reservedBasisNames := by simpa using hres
+  simp only [reservedBasisNames, List.mem_cons, List.not_mem_nil, or_false] at hmem
+  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl <;> exact ⟨rfl, by decide, rfl⟩
+
 end ConLeche.Verify
