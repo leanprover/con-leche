@@ -89,11 +89,11 @@ variable {V : Type w} [SetTheory V] (D : LfpDatumS V)
 def member (mm : Nat) : Name := D.names.getD mm .anonymous
 
 /-- The tuple of index-tuple sets at the parameters. -/
-noncomputable def idx (ψ : Name → Nat) (ps : List V) : Nat → V :=
+@[expose] noncomputable def idx (ψ : Name → Nat) (ps : List V) : Nat → V :=
   fun c => towerSet (D.u c ψ) (D.ids c ψ ps)
 
 /-- **The carrier**: the least pre-fixed tuple of the operator. -/
-noncomputable def carrier (ψ : Name → Nat) (ps : List V) : Nat → V :=
+@[expose] noncomputable def carrier (ψ : Name → Nat) (ps : List V) : Nat → V :=
   lfpTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps)
 
 /-- **Member `m`'s hole value** at the tuple `X`: the abstraction over its indices of `X m` at
@@ -107,7 +107,7 @@ noncomputable def holes (ψ : Name → Nat) (ps : List V) (X : Nat → V) : List
 
 /-- **The hole fit**: `fs` fits component `c`'s constructor `j` at the holes of `(ps, X)`, and
 its result index values are the components of the index tuple `t`. -/
-def HFits (ψ : Name → Nat) (ps : List V) (X : Nat → V) (t : V) (c j : Nat) (fs : List V) :
+@[expose] def HFits (ψ : Name → Nat) (ps : List V) (X : Nat → V) (t : V) (c j : Nat) (fs : List V) :
     Prop :=
   j < D.nctors c ∧ FitsS (D.fields ψ c j ps (D.holes ψ ps X)) fs ∧
     (D.resIdx ψ c j ps (D.holes ψ ps X) fs).length = D.nIdx c ∧
