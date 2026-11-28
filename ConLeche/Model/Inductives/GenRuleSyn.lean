@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecAssembly
+public import ConLeche.Semantics.EvalClose
 import ConLeche.Model.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.ClassGenMinorSyn
 import ConLeche.Verify.Inductives.ClassGenScope
@@ -29,95 +30,19 @@ no reading consults.
 
 The λ-twin of the Π lemma the type side uses
 (`open_of_erasedEq_closeTelescope`) is proved here
-(`open_of_erasedEq_closeLams`).
+(`open_of_erasedEq_closeLams`).  The opening `openLamsM` and its reading are
+`Semantics/EvalClose.lean`'s (`eval_openLamsM`); the rule's value is
+`GenRuleValS.lean`'s.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
+open ConLeche.Sem (openLamsM openLamsM_length)
 open ConLeche (Env Expr Name Level ConstantVal ClassGen ClassCtor CheckMode
   closeLams TargetMajor ClassRead)
 
 
-/-! ## The stored rule, opened and read -/
-
-/-- Open `n` leading λs at the variables `j, j+1, …` (each binder's domain
-instantiated at the earlier variables, exactly as `denote` reads a
-λ): the binders and the body. -/
-@[expose] def openLamsM : Nat → Expr → Nat → Option (List Expr × Expr)
-  | 0, e, _ => some ([], e)
-  | n + 1, .lam dom body, j =>
-    (openLamsM n (body.instantiate1 (.fvar j dom)) (j + 1)).map
-      fun (o : List Expr × Expr) => (dom :: o.1, o.2)
-  | _ + 1, _, _ => none
-
-/-- An opened λ-telescope's binders (`openLamsM`, from depth `j`), read:
-each binder's domain read at its depth. -/
-@[expose] def readLamBs (acval : Name → (Name → Nat) → Term) (env : Env) (ψ : Name → Nat) :
-    Nat → List Expr → List Term
-  | _, [] => []
-  | j, b :: bs => (denote acval env ψ j b).getD default ::
-      readLamBs acval env ψ (j + 1) bs
-
-/-- The arguments of the STORED rule's body at its frame (`D` binders
-opened): the minor premise applied to the fields and the `ih` λs. -/
-@[expose] def genRuleArgs (out : List (ConstantVal × TargetMajor × List Expr)) (D c j : Nat) :
-    List Expr :=
-  (((openLamsM D (tgtRhsOf out c j) 0).map
-    fun (o : List Expr × Expr) => o.2).getD default).getAppArgs
-
-/-- **The `ih` data of the generated rule**, read off the STORED
-rule at its frame (depth `rP + nF`): per recursive field
-`(i, t, tele)` (`ClassCtor.recs`), the callee RECURSOR (`genRecIdx rd t`,
-the graph's class index), the `ih` λ's telescope (its binders'
-domains), and its call's index arguments and major argument (the
-call's arguments past the prefix variables).  The recursor constant the
-call names is not read: the chain variable stands for it (`genIhAV`). -/
-@[expose] noncomputable def genIhdR (acval : Name → (Name → Nat) → Term) (env : Env)
-    (out : List (ConstantVal × TargetMajor × List Expr)) (g : ClassGen) (rd : ClassRead)
-    (ψ : Name → Nat) (c j : Nat) : List IhDatum :=
-  let x := genCtorAt g rd c j
-  let rP := g.pre.length
-  let D := rP + x.nF
-  let args := genRuleArgs out D c j
-  (List.range x.recs.length).map fun l =>
-    let q := x.recs.getD l default
-    let o := (openLamsM q.2.2 (args.getD (x.nF + l) default) D).getD ([], default)
-    let cargs := o.2.getAppArgs.drop rP
-    let E := D + o.1.length
-    (genRecIdx rd q.2.1, readLamBs acval env ψ D o.1,
-     cargs.dropLast.map fun e => (denote acval env ψ E e).getD default,
-     (denote acval env ψ E (cargs.getLastD default)).getD default)
-
-/-- **The `ih` terms** read off the STORED rule, in chain form (`genIhAV`:
-the callee its chain variable below the frame). -/
-@[expose] noncomputable def genIhsR (acval : Name → (Name → Nat) → Term) (env : Env)
-    (K : Nat) (out : List (ConstantVal × TargetMajor × List Expr)) (g : ClassGen)
-    (rd : ClassRead) (ψ : Name → Nat) (c j : Nat) : List Term :=
-  (genIhdR acval env out g rd ψ c j).map
-    (genIhAV K g.pre.length (g.pre.length + (genCtorAt g rd c j).nF))
-
-
 variable {mode : CheckMode}
-
-theorem openLamsM_length :
-    ∀ (n : Nat) {e : Expr} {j : Nat} {bs : List Expr} {r : Expr},
-      openLamsM n e j = some (bs, r) → bs.length = n
-  | 0, e, j, bs, r, h => by
-    simp only [openLamsM, Option.some.injEq, Prod.mk.injEq] at h
-    rw [← h.1]; rfl
-  | n + 1, .lam dom body, j, bs, r, h => by
-    simp only [openLamsM] at h
-    cases hi : openLamsM n (body.instantiate1 (.fvar j dom)) (j + 1) with
-    | none => rw [hi] at h; exact nomatch h
-    | some o =>
-      rw [hi] at h
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-      rw [← h.1, List.length_cons, openLamsM_length n (bs := o.1) (r := o.2) (by rw [hi])]
-  | _ + 1, .bvar _, _, _, _, h | _ + 1, .fvar _ _, _, _, _, h | _ + 1, .sort _, _, _, _, h
-  | _ + 1, .const _ _, _, _, _, h | _ + 1, .app _ _, _, _, _, h
-  | _ + 1, .forallE _ _, _, _, _, h | _ + 1, .letE _ _ _, _, _, _, h
-  | _ + 1, .lit _, _, _, _, h | _ + 1, .proj _ _ _, _, _, _, h => nomatch h
-
 
 /-! ## `closeLams`, bounded and reset -/
 
