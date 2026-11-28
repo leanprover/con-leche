@@ -17,7 +17,8 @@ stored terms, which resolve in `env` (`EnvWF`), so it reads alike in the two mod
 (`eval_congr_M`, `WD_congr_M`, `evalTele_congr_M`); its lookups are prefix lookups, forward
 (`EnvExtS.find`) or, at a name the prefix stores, backward (`EnvExtS.back`).
 
-This file carries the tower projection law (`towerOkS_ext`).
+This file carries the tower projection law (`towerOkS_ext`) and the fired ι contract
+(`recRulesS_ext`).
 -/
 
 namespace ConLeche.Model
@@ -199,5 +200,252 @@ theorem towerOkS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
     exact towerEntryLawS_ext hx hwf hM hf (h.entry T i entry hf)
 
 end Tower
+
+/-! ## The fired ι contract -/
+
+section Rec
+
+variable {env env' : Env} {M M' : Name → List Nat → V} {φ : Name → Nat}
+
+theorem constsResolve_mkAppN : ∀ (as : List Expr) {H : Expr},
+    (Expr.mkAppN H as).constsResolve env = true →
+      H.constsResolve env = true ∧ ∀ a ∈ as, a.constsResolve env = true
+  | [], _, h => ⟨h, fun _ h' => nomatch h'⟩
+  | a :: as, H, h => by
+    obtain ⟨h1, h2⟩ := constsResolve_mkAppN as (H := .app H a) h
+    simp only [Expr.constsResolve, Bool.and_eq_true] at h1
+    exact ⟨h1.1, fun x hx => (List.mem_cons.mp hx).elim (· ▸ h1.2) (h2 x)⟩
+
+theorem constsResolve_getD {as : List Expr} (h : ∀ a ∈ as, a.constsResolve env = true)
+    (k : Nat) : (as.getD k default).constsResolve env = true := by
+  rw [List.getD_eq_getElem?_getD]
+  cases hk : as[k]? with
+  | none => rfl
+  | some a => exact h a (List.mem_of_getElem? hk)
+
+theorem constsResolve_piResult : ∀ {e : Expr}, e.constsResolve env = true →
+    e.piResult.constsResolve env = true
+  | .forallE _ b, h => by
+    simp only [Expr.constsResolve, Bool.and_eq_true] at h
+    show (Expr.piResult b).constsResolve env = true
+    exact constsResolve_piResult h.2
+  | .bvar _, h | .fvar _ _, h | .sort _, h | .const _ _, h | .app _ _, h | .lam _ _, h
+  | .letE _ _ _, h | .lit _, h | .proj _ _ _, h => h
+
+theorem constsResolve_getAppFn : ∀ {e : Expr}, e.constsResolve env = true →
+    e.getAppFn.constsResolve env = true
+  | .app f _, h => by
+    simp only [Expr.constsResolve, Bool.and_eq_true] at h
+    show (Expr.getAppFn f).constsResolve env = true
+    exact constsResolve_getAppFn h.1
+  | .bvar _, h | .fvar _ _, h | .sort _, h | .const _ _, h | .forallE _ _, h | .lam _ _, h
+  | .letE _ _ _, h | .lit _, h | .proj _ _ _, h => h
+
+theorem iotaIndexPinS_iff (hM : AgreeOn env M M') {TC : Expr} (hTC : TC.constsResolve env = true)
+    (n : Nat) (ys : List V) (cnP mI rP : Nat) (xs : List V) :
+    (IotaIndexPinS M φ TC n ys cnP mI rP xs ↔ IotaIndexPinS M' φ TC n ys cnP mI rP xs) ∧
+      (IotaIndexPinCS M φ TC n ys cnP mI rP xs ↔ IotaIndexPinCS M' φ TC n ys cnP mI rP xs) := by
+  have key : ∀ (H : Expr) (cargs : List Expr), piBody n TC = Expr.mkAppN H cargs → ∀ k,
+      eval M φ σ₀ (pushList ys ρ₀) (cargs.getD k default) =
+        eval M' φ σ₀ (pushList ys ρ₀) (cargs.getD k default) := by
+    intro H cargs he k
+    have h := constsResolve_piBody n hTC
+    rw [he] at h
+    exact eval_congr_M hM _ (constsResolve_getD (constsResolve_mkAppN cargs h).2 k)
+  constructor
+  · constructor
+    · rintro ⟨H, cargs, he, hl, hi⟩
+      exact ⟨H, cargs, he, hl, fun i hi' => by rw [← key H cargs he]; exact hi i hi'⟩
+    · rintro ⟨H, cargs, he, hl, hi⟩
+      exact ⟨H, cargs, he, hl, fun i hi' => by rw [key H cargs he]; exact hi i hi'⟩
+  · constructor
+    · rintro ⟨H, cargs, he, hl, hi⟩
+      exact ⟨H, cargs, he, hl, fun i hi' h1 h2 => by
+        rw [← key H cargs he]; exact hi i hi' (by rw [key H cargs he]; exact h1) h2⟩
+    · rintro ⟨H, cargs, he, hl, hi⟩
+      exact ⟨H, cargs, he, hl, fun i hi' h1 h2 => by
+        rw [key H cargs he]; exact hi i hi' (by rw [← key H cargs he]; exact h1) h2⟩
+
+/-- The family a stored constructor concludes in is the prefix's. -/
+theorem famNZS_back (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env) (hM : AgreeOn env M M')
+    {c : Name} {cvj : ConstantVal} {nP nF : Nat} {iT : Name}
+    (hfc : env.find? c = some (.ctorInfo cvj nP nF iT)) {us : List Level}
+    (h : FamNZS env' M' φ cvj us) : FamNZS env M φ cvj us := by
+  obtain ⟨us₀, hh⟩ := hwf.ctorHead hfc
+  have hcr : cvj.type.constsResolve env = true :=
+    (hwf.consts _ (ConLeche.Env.find?_mem hfc)).2.2.1
+  have hTs : (env.find? iT).isSome = true := by
+    have := constsResolve_getAppFn (constsResolve_piResult hcr)
+    rw [hh] at this; exact this
+  obtain ⟨cvT, caps, hfam, hlen, hor⟩ := h
+  have hfam₀ : ctorTypeFamilyS env.find? cvj = some (cvT, caps) := by
+    unfold ctorTypeFamilyS ConLeche.ctorFamily at hfam ⊢
+    rw [hh] at hfam ⊢
+    dsimp only at hfam ⊢
+    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hTs
+    rw [hx.find iT ci hci] at hfam
+    rw [hci]; exact hfam
+  refine ⟨cvT, caps, hfam₀, hlen, hor.imp_right fun ⟨h1, w, hw, htow⟩ => ⟨h1, w, hw, ?_⟩⟩
+  have hTf : env.find? iT = some (.indInfo cvT caps) := by
+    unfold ctorTypeFamilyS ConLeche.ctorFamily at hfam₀
+    rw [hh] at hfam₀
+    dsimp only at hfam₀
+    split at hfam₀
+    · next _ _ hf => cases Option.some.inj hfam₀; exact hf
+    · exact nomatch hfam₀
+  have hr := constsResolve_storedType hwf hTf us
+  simp only [ConstantInfo.toConstantVal] at hr
+  unfold evalS at htow ⊢
+  rw [eval_congr_M hM _ hr]; exact htow
+
+/-- **One stored rule's fired ι contract at an extension.** -/
+theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
+    (hrc : ConLeche.RecCtorsStored env) (hM : AgreeOn env M M') {n : Name} {cv : ConstantVal}
+    {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hrec : env.find? n = some (.recInfo cv mI rP isK rules)) {rl : RecRule} (hrl : rl ∈ rules)
+    (h : RecRuleLawS env M φ n cv mI rP isK rl) : RecRuleLawS env' M' φ n cv mI rP isK rl := by
+  obtain ⟨hrP, hL, hX, hLv, hF⟩ := h
+  obtain ⟨cvj₀, cnP₀, cnF₀, iT₀, hfc₀⟩ := hrc n cv mI rP isK rules hrec rl hrl
+  have hcs : (env.find? (RecRule.ctor rl)).isSome = true := by rw [hfc₀]; rfl
+  have hns : (env.find? n).isSome = true := by rw [hrec]; rfl
+  have hMn := hM n hns
+  have hMc := hM _ hcs
+  have hwfr := (hwf.consts _ (ConLeche.Env.find?_mem hrec)).2.2.2.2.2 cv mI rP isK rules rfl rl hrl
+  have hTV : ∀ us, (cv.type.instantiateLevelParams cv.levelParams us).constsResolve env = true :=
+    fun us => constsResolve_storedType hwf hrec us
+  have hrhs : ∀ us,
+      ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us).constsResolve env = true :=
+    fun us => by rw [ConLeche.Expr.constsResolve_instantiateLevelParams]; exact hwfr.2.2.1
+  have hpin : ∀ lvls pins, RecRule.fire rl = .nested lvls pins → ∀ i us,
+      ((pins.getD i default).instantiateLevelParams cv.levelParams us).constsResolve env
+        = true := by
+    intro lvls pins hn i us
+    rw [ConLeche.Expr.constsResolve_instantiateLevelParams]
+    obtain ⟨-, -, hp, -⟩ := hwfr.2.2.2.2 lvls pins hn
+    exact constsResolve_getD (fun p hp' => (hp p hp').2.2.1) i
+  have htv : ∀ us k, teleS M φ k (cv.type.instantiateLevelParams cv.levelParams us) =
+      teleS M' φ k (cv.type.instantiateLevelParams cv.levelParams us) :=
+    fun us k => evalTele_congr_M hM _ _ (hTV us)
+  have hev : ∀ us, evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us) =
+      evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us) :=
+    fun us => eval_congr_M hM _ (hrhs us)
+  have hpv : ∀ lvls pins, RecRule.fire rl = .nested lvls pins → ∀ us i zs,
+      pinVal M φ cv us pins i zs = pinVal M' φ cv us pins i zs :=
+    fun lvls pins hn us i zs => eval_congr_M hM _ (hpin lvls pins hn i us)
+  -- the constructor's stored type, at every level instantiation
+  have hctor : ∀ {cvj cnP cnF iT}, env'.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+      env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) ∧
+      ∀ usj k, teleS M φ k (cvj.type.instantiateLevelParams cvj.levelParams usj) =
+        teleS M' φ k (cvj.type.instantiateLevelParams cvj.levelParams usj) := by
+    intro cvj cnP cnF iT hf'
+    have hf := hx.back hcs hf'
+    refine ⟨hf, fun usj k => evalTele_congr_M hM _ _ ?_⟩
+    exact constsResolve_storedType hwf hf usj
+  have hTVj : ∀ {cvj cnP cnF iT}, env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+      ∀ usj, (cvj.type.instantiateLevelParams cvj.levelParams usj).constsResolve env = true :=
+    fun hf usj => constsResolve_storedType hwf hf usj
+  refine ⟨hrP, fun us hus => ?_, fun us hus => ?_, ?_, fun us hus => ?_⟩
+  · -- the law
+    obtain ⟨hwr, hpins, hlaw⟩ := hL us hus
+    refine ⟨(WD_congr_M hM _ (hrhs us)).mp hwr, fun lvls pins hn i hi zs hzl hf => ?_,
+      fun cvj cnP cnF iT hfc' usj xs ys hxl hyl hul hψ hsp hidx hf hfj => ?_⟩
+    · rw [← htv] at hf
+      exact (WD_congr_M hM _ (hpin lvls pins hn i us)).mp (hpins lvls pins hn i hi zs hzl hf)
+    · obtain ⟨hfc, htvj⟩ := hctor hfc'
+      simp only [ctorApp] at hidx hf ⊢
+      rw [← hMc] at hsp hidx hf ⊢
+      rw [← htv] at hf
+      rw [← htvj] at hfj
+      rw [← hMn, ← hev]
+      exact hlaw cvj cnP cnF iT hfc usj xs ys hxl hyl hul hψ hsp
+        (fun h0 => ((iotaIndexPinS_iff hM (hTVj hfc usj) _ _ _ _ _ _).1).mpr (hidx h0)) hf hfj
+  · -- the ι case split's facts
+    obtain ⟨hK, hrest⟩ := hX us hus
+    refine ⟨fun hk => ?_, fun cvj cnP cnF iT hfc' => ?_⟩
+    · obtain ⟨h0, hk'⟩ := hK hk
+      refine ⟨h0, fun xs a hl hf => ?_⟩
+      rw [← htv] at hf
+      rw [← hMn, ← hev]
+      exact hk' xs a hl hf
+    obtain ⟨hfc, htvj⟩ := hctor hfc'
+    obtain ⟨hstrip, hNK⟩ := hrest cvj cnP cnF iT hfc
+    refine ⟨hstrip, fun hk => ?_⟩
+    obtain ⟨hS, hT, hPU⟩ := hNK hk
+    refine ⟨fun hfam xs a hl hf => hS (famNZS_back hx hwf hM hfc hfam) xs a hl
+        (by rw [htv]; exact hf),
+      fun hfam usj hu xs ys hxl hyl hf hfj hsp hne => ?_, fun usj hu hψ => ?_⟩
+    · simp only [ctorApp] at hf hne ⊢
+      rw [← hMc] at hsp hne hf ⊢
+      rw [← htv] at hf
+      rw [← htvj] at hfj
+      obtain ⟨usj', ys', h1, h2, h3, h4, h5, h6, h7⟩ :=
+        hT (famNZS_back hx hwf hM hfc hfam) usj hu xs ys hxl hyl hf hfj hsp hne
+      exact ⟨usj', ys', h1, h2, h3, h4, by rw [← htvj]; exact h5, h6, h7⟩
+    · obtain ⟨hP, hU⟩ := hPU usj hu hψ
+      refine ⟨fun xs a hl hf ha ys hfj hyl hsp => ?_,
+        fun xs ys hxl hyl hf hfj hsp hplain hnest hidxC hpt => ?_⟩
+      · simp only [ctorApp]
+        rw [← hMc] at hsp ⊢
+        rw [← htv] at hf
+        rw [← htvj] at hfj
+        exact hP xs a hl hf ha ys hfj hyl hsp
+      · simp only [ctorApp] at hf hplain hnest hidxC hpt
+        rw [← hMc] at hsp hf hplain hnest hidxC hpt
+        rw [← htv] at hf
+        rw [← htvj] at hfj
+        have hidx' := hU xs ys hxl hyl hf hfj hsp hplain
+          (fun lvls pins hn h0 i hi h1 h2 => by
+            rw [hpv lvls pins hn] at h2 ⊢
+            exact hnest lvls pins hn h0 i hi h1 h2)
+          (fun h0 => ((iotaIndexPinS_iff hM (hTVj hfc usj) _ _ _ _ _ _).2).mpr (hidxC h0)) hpt
+        exact ((iotaIndexPinS_iff hM (hTVj hfc usj) _ _ _ _ _ _).1).mp hidx'
+  · -- the constructor's level count (model-free)
+    intro cvj cnP cnF iT hfc'
+    exact hLv cvj cnP cnF iT (hctor hfc').1
+  · -- the forward typing
+    dsimp only
+    intro cvj cnP cnF iT hfc' usj hu hψ xs ps hxl hfx hps
+    obtain ⟨hfc, htvj⟩ := hctor hfc'
+    have hpsr : RuleParamsReadS M φ cv cnP us rl xs ps := by
+      refine ⟨hps.1, fun i hi => ?_⟩
+      have := hps.2 i hi
+      revert this
+      cases hfire : RecRule.fire rl with
+      | nested lvls pins => simp only []; rw [hpv lvls pins hfire]; exact id
+      | _ => exact id
+    rw [← htv] at hfx
+    obtain ⟨hF1, hF2⟩ := hF us hus cvj cnP cnF iT hfc usj hu hψ xs ps hxl hfx hpsr
+    have hbr := hTVj hfc usj
+    refine ⟨fun fs hfl hsk => ?_, fun fs is hfl hil hfit hidx => ?_⟩
+    · unfold TeleSkipFitS at hsk
+      rw [← evalTele_congr_M hM _ _ (constsResolve_piBody _ hbr)] at hsk
+      rw [← htvj]
+      exact hF1 fs hfl hsk
+    · rw [← htvj] at hfit
+      obtain ⟨h1, h2⟩ := hF2 fs is hfl hil hfit
+        (((iotaIndexPinS_iff hM hbr _ _ _ _ _ _).1).mpr hidx)
+      simp only [ctorApp] at h1 h2 ⊢
+      rw [← hMc, ← htv]
+      refine ⟨h1, fun pre idx rest body u h₁ h₂ h₃ => ?_⟩
+      have := h2 pre idx rest body u h₁ h₂ h₃
+      unfold bodyS at this ⊢
+      rwa [eval_congr_M hM _ (constsResolve_piBody _ (hTV us))] at this
+
+/-- **The fired ι contract at an extension**: every recursor the prefix stores keeps its rules'
+laws; the new recursors' rules are the install's (`hnew`). -/
+theorem recRulesS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
+    (hrc : ConLeche.RecCtorsStored env) (hM : AgreeOn env M M') (h : RecRulesS env M)
+    (hnew : ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
+      (rules : List RecRule), env'.find? n = some (.recInfo cv mI rP isK rules) →
+      env.find? n = none → ∀ rl ∈ rules, RecRuleLawS env' M' φ n cv mI rP isK rl) :
+    RecRulesS env' M' := by
+  intro φ n cv mI rP isK rules hf rl hrl
+  cases hn : env.find? n with
+  | none => exact hnew φ n cv mI rP isK rules hf hn rl hrl
+  | some ci =>
+    have hf₀ := hx.back (by rw [hn]; rfl) hf
+    exact recRuleLawS_ext hx hwf hrc hM hf₀ hrl (h φ n cv mI rP isK rules hf₀ rl hrl)
+
+end Rec
 
 end ConLeche.Model
