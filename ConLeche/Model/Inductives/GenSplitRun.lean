@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.GenSplitS
 public import ConLeche.Model.Inductives.GenFrameS
 public import ConLeche.Model.Inductives.GenClsMinor
+import ConLeche.Verify.Inductives.ClassGenReadFacts
 
 public section
 
@@ -189,5 +190,94 @@ theorem genFam_minor (hg : ClassGenScoped g)
   exact hmin
 
 end Rows
+
+/-! ## 4. The motive slots -/
+
+/-- **A class with a motive slot**: its motive position lies in the prefix, and the prefix binder
+there is the class's motive type. -/
+theorem genMot_of {g : ClassGen} (hg : ClassGenScoped g) {t s : Nat}
+    (h : ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ t = some s) :
+    genMotPos g t < g.pre.length ∧ ∃ T, g.motiveTy t (genMotPos g t) = some T ∧
+      g.pre[genMotPos g t]? = some T := by
+  have hpl := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
+  have hsl := ConLeche.ClassRead.motiveSlot_lt h
+  obtain ⟨hcnt, key, hkey⟩ := ConLeche.motiveSlot_count h
+  obtain ⟨T, hT, hpre⟩ := ConLeche.ClassGen.prefixBinders_motive hg hkey
+  have hpos : genMotPos g t = g.nP + s := by simp [genMotPos, h]
+  rw [hcnt] at hT
+  refine ⟨by rw [hpos]; simp at hsl; omega, T, ?_, ?_⟩ <;> rw [hpos] <;> assumption
+
+/-! ## 5. The split at one level assignment -/
+
+/-- **The split's premises at one level assignment**, what is left once the rows of this
+lane are applied: the generator's scoping and its stored types (model-free), the stored types'
+grading and inference (`classConstOk`), the claims at the constructors' environment, the
+classes' readings (`read`), the rules' run facts (`hrun`, model-free), the declared
+constructors' readings (`hdecl`), the large-elimination criterion (`lic`) and the class
+induction (`ind`). -/
+structure GenSplitRunS {env : Env} (m : EnvModelS V env) (g : ClassGen) (rd : ClassRead)
+    (K : Nat) (tys : Nat → Expr) (ψ : Name → Nat) (C : TgtClsS V)
+    (G : GenFamS V m.M K (genNT g rd)) : Prop where
+  hg : ClassGenScoped g
+  guard : ∀ c xs, C.G c xs
+  cls_lt : ∀ c, c < K → genClsOf rd c < g.cls.length
+  htys : ∀ c, c < K → classGenRecTy g (genClsOf rd c) = some (tys c)
+  mot : ∀ c, c < K → ∃ s, ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ (genClsOf rd c) = some s
+  infer : ∀ c, c < K → (tys c).hasFvar = false ∧
+    ∃ S, ConLeche.inferTypeCore .verified false env 0 (tys c) = .ok S
+  wd : ∀ c, c < K → WellDenotedTy m.M ψ σ₀ ρ₀ (tys c)
+  hW : WhnfClaim env m.M ψ
+  hI : InferClaim env m.M ψ
+  read : ∀ c, c < K → GenClsReadS m ψ g rd C c
+  hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRunS g rd K c j
+  hdecl : ∀ c, c < K → ∀ j, j < C.nCt c → GenDeclS m ψ g rd C c j
+  lic : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
+    G.ℓ ≠ 0 → ∀ c, c < K → (C.D c).w (C.ψ c) = 0 → ∀ i, i ∈ˢ C.Is xs c →
+      ∀ j fs j' fs', C.fit xs c i j fs → C.fit xs c i j' fs' → j = j' ∧ fs = fs'
+  ind : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs → C.ClassInd K (G.call xs) xs
+
+section Split
+
+variable {env : Env} {m : EnvModelS V env} {g : ClassGen} {rd : ClassRead} {K : Nat}
+  {tys : Nat → Expr} {ψ : Name → Nat} {C : TgtClsS V} {hC : C.Ok m.M K}
+
+/-- **`GenSplitHyps` from the split's premises**: the call typing by the stored type's
+inference (`genCallTy_of`), the minor row by `genFam_minor`. -/
+theorem genSplitHyps_of (H : GenSplitRunS m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC)) :
+    GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC) := by
+  have motPos : ∀ c, c < K → genMotPos g (genClsOf rd c) < g.pre.length := fun c hc => by
+    obtain ⟨s, hs⟩ := H.mot c hc; exact (genMot_of H.hg hs).1
+  have motTy : ∀ c, c < K → ∃ T, g.motiveTy (genClsOf rd c) (genMotPos g (genClsOf rd c)) =
+      some T ∧ g.pre[genMotPos g (genClsOf rd c)]? = some T := fun c hc => by
+    obtain ⟨s, hs⟩ := H.mot c hc; exact (genMot_of H.hg hs).2
+  have hdecl' : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
+      ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
+      C.fit xs c i j fs →
+      FitsS (evalTele m.M ψ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀
+        (genCtorAt g rd c j).tyD) fs := fun xs hxs c hc j hj i fs hi hf =>
+    ((H.hdecl c hc j hj).fit_iff xs (FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs)
+      (TgtClsS.live_of_mem_Is hi) fs).mpr hf.2.1
+  have callTy : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
+      ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
+      C.fit xs c i j fs → ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
+        ∀ bs, FitsS q.tele bs →
+        (q.is bs).length = (genCi g rd q.t).nIdx ∧
+        SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
+        appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt := by
+    intro xs hxs c hc
+    obtain ⟨hTf, S, hinf⟩ := H.infer c hc
+    exact genCallTy_of m.wf H.hW H.hI H.hg (H.htys c hc) (motPos c hc) hinf hTf (H.wd c hc)
+      H.hrun hdecl' xs hxs c hc
+  exact ⟨H.hg, H.guard, H.cls_lt, H.htys, motPos, motTy, H.wd, H.read, callTy,
+    genFam_minor (hC := hC) H.hg H.cls_lt H.htys motPos motTy H.wd H.read H.guard H.hrun
+      H.hdecl callTy, H.lic, H.ind⟩
+
+/-- **THE SPLIT OF THE GENERATED FAMILY at one level assignment**, from its premises. -/
+theorem genFamOf_split_of
+    (H : GenSplitRunS m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC)) :
+    (genFamOf m.M g rd K tys ψ C hC).Split :=
+  genFamOf_split (genSplitHyps_of H)
+
+end Split
 
 end ConLeche.Model
