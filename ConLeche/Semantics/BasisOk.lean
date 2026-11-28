@@ -142,12 +142,6 @@ theorem bval_mem_psigma (us : List Nat) (ρ : Nat → V) :
     interp_sort, Term.lift, Term.liftN, cons_zero]
   exact psigmaV_mem V _ _
 
-/-- A dependent pair type is a type. -/
-theorem IsTy_psigmaV_app {u v : Nat} {A B : V} (hA : A ∈ˢ (univ u : V))
-    (hB : B ∈ˢ psigmaFibreSpace V v A) : IsTy (app (app (psigmaV V u v) A) B) := by
-  rw [psigmaV_app V hA hB]
-  exact IsTy_of_mem_univ (sigma_mem_univ hA fun x hx => psigmaFibre_apply V hB hx)
-
 /-- **`.psigmaMk`**: four abstractions; the pair is the point where its
 type is a truth value (`max u v = 0`). -/
 theorem bval_mem_psigmaMk (us : List Nat) (ρ : Nat → V) :
@@ -159,7 +153,7 @@ theorem bval_mem_psigmaMk (us : List Nat) (ρ : Nat → V) :
     Term.mkAppN, cons_zero, cons_succ, bval, lv, List.getD_cons_zero,
     List.getD_cons_succ]
   refine lamV_mem (fun A hA => lamV_mem (fun B hB => lamV_mem (fun a ha =>
-    lamV_mem (fun b hb => ?_) fun _ _ => IsTy_psigmaV_app V hA hB)
+    lamV_mem (fun b hb => ?_) fun _ _ => IsTy_app_psigmaV V hA hB)
     fun _ _ => IsTy_piV) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV
   rw [psigmaV_app V hA hB]
   split
@@ -179,11 +173,6 @@ theorem bval_mem_quot (us : List Nat) (ρ : Nat → V) :
   exact lamV_mem (fun _ hA => lamV_mem (fun _ _ => quotSet_mem_univ hA)
     fun _ _ => IsTy_univ _) fun _ _ => IsTy_piV
 
-/-- A quotient is a type. -/
-theorem IsTy_quotV_app {u : Nat} {A R : V} (hA : A ∈ˢ (univ u : V))
-    (hR : R ∈ˢ relSpace V A) : IsTy (app (app (quotV V u) A) R) := by
-  rw [quotV_app V hA hR]; exact IsTy_of_mem_univ (quotSet_mem_univ hA)
-
 theorem bval_mem_quotMk (us : List Nat) (ρ : Nat → V) :
     bval V .quotMk us ∈ˢ interp V ρ (BConst.typeAV .quotMk us) := by
   show quotMkV V (lv us 0) ∈ˢ _
@@ -191,7 +180,7 @@ theorem bval_mem_quotMk (us : List Nat) (ρ : Nat → V) :
     interp_sort, interp_app, interp_const, Term.lift, Term.liftN,
     Term.mkAppN, cons_zero, cons_succ, bval, lv, List.getD_cons_zero]
   refine lamV_mem (fun A hA => lamV_mem (fun R hR => lamV_mem (fun a ha => ?_)
-    fun _ _ => IsTy_quotV_app V hA hR) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV
+    fun _ _ => IsTy_app_quotV V hA hR) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV
   rw [quotV_app V hA hR]
   exact quotClass_mem ha
 

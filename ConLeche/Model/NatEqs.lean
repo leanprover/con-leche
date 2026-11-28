@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Install
+public import ConLeche.Model.NatEqsS
 public import ConLeche.Semantics.NatFrag
 public import ConLeche.Semantics.DeclRun
 
@@ -299,76 +300,6 @@ theorem natUnHead_app (m : EnvModel V env) {ψ : Name → Nat}
 `natOpTyPinned` pins an operation's stored type syntactically; its
 `denote` reading therefore computes to a two-step (binary) or
 one-step (unary) `.pi` spine over the `Nat` leaf. -/
-
-/-- The pinned binary type's syntactic shape (the `natOpTyPinned`
-else-branch, unpacked). -/
-theorem natOpTyPinned_shape_bin {env' : Env} {c : Name} {ty : Expr}
-    (hnu : ¬(c = ConLeche.natPredName))
-    (h : ConLeche.natOpTyPinned env' c ty = true) :
-    ∃ cod,
-      ty = .forallE (.const ConLeche.natName [])
-        (.forallE (.const ConLeche.natName []) cod) ∧
-      ((c = ConLeche.natBeqName ∨ c = ConLeche.natBleName) →
-        cod = .const ConLeche.boolName [] ∧
-        ∃ ci, env'.find? ConLeche.boolName = some ci ∧
-          ci.toConstantVal.levelParams = []) ∧
-      (¬(c = ConLeche.natBeqName ∨ c = ConLeche.natBleName) →
-        cod = .const ConLeche.natName []) := by
-  unfold ConLeche.natOpTyPinned at h
-  split at h
-  · next hc => exact absurd hc hnu
-  · split at h
-    · next a dom b dom2 body =>
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨rfl, rfl⟩, hcod⟩ := h
-      unfold ConLeche.natOpCod at hcod
-      refine ⟨body, rfl, ?_, ?_⟩
-      all_goals split at hcod
-      · intro _
-        simp only [Bool.and_eq_true, beq_iff_eq] at hcod
-        obtain ⟨rfl, hstore⟩ := hcod
-        refine ⟨rfl, ?_⟩
-        revert hstore
-        cases hf : env'.find? ConLeche.boolName with
-        | none => intro hh; exact nomatch hh
-        | some ci =>
-          intro hh
-          simp only [Bool.and_eq_true] at hh
-          exact ⟨ci, rfl, by simpa [List.isEmpty_iff] using hh.1⟩
-      · next hcb =>
-        intro hc
-        exfalso
-        simp only [Bool.or_eq_true, decide_eq_true_eq] at hcb
-        exact hcb hc
-      · next hcb =>
-        intro hn
-        exfalso
-        simp only [Bool.or_eq_true, decide_eq_true_eq] at hcb
-        exact hn hcb
-      · intro _
-        exact beq_iff_eq.mp hcod
-    · exact nomatch h
-
-/-- The pinned unary type's syntactic shape. -/
-theorem natOpTyPinned_shape_un {env' : Env} {c : Name} {ty : Expr}
-    (hu : c = ConLeche.natPredName)
-    (h : ConLeche.natOpTyPinned env' c ty = true) :
-    ty = .forallE (.const ConLeche.natName [])
-      (.const ConLeche.natName []) := by
-  unfold ConLeche.natOpTyPinned at h
-  split at h
-  · split at h
-    · next a dom body =>
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨rfl, hcod⟩ := h
-      unfold ConLeche.natOpCod at hcod
-      split at hcod
-      · next hcb =>
-        exfalso
-        subst hu; exact absurd hcb (by decide)
-      · exact by rw [beq_iff_eq.mp hcod]
-    · exact nomatch h
-  · next hc => exact absurd hu hc
 
 /-! ## Reading the pinned types -/
 
@@ -783,30 +714,7 @@ theorem natBool_isTy (mp : EnvModelM V env) {ψ : Name → Nat}
 
 /-! ## Descending the extension's storedness facts -/
 
-/-- `natOpPinnedOk` at a fresh cons, for a name other than the head,
-descends to the prefix (the pinned-type conjunct stays at the
-extension — its shape is env-free, and its `Bool`-codomain storedness
-conjunct is descended separately by the caller). -/
-theorem natOpPinnedOk_descend {c₀ : ConstantInfo} {n : Name}
-    (hne : n ≠ c₀.name)
-    (hok : ConLeche.natOpPinnedOk ⟨c₀ :: env.consts, env.tables⟩ n = true) :
-    ∃ cin, env.find? n = some cin ∧ cin.toConstantVal.levelParams = [] ∧
-      ConLeche.natOpTyPinned ⟨c₀ :: env.consts, env.tables⟩ n
-        cin.toConstantVal.type = true := by
-  obtain ⟨cin, hf2, hl, hp⟩ := ConLeche.natOpPinnedOk_inv hok
-  refine ⟨cin, ?_, hl, hp⟩
-  rw [ConLeche.Env.find?_cons] at hf2
-  split at hf2
-  · next heq => exact absurd heq.symm hne
-  · exact hf2
-
 /-! ## The field's suppliers -/
-
-/-- The pinned codomain's name: `Bool` for the comparisons, `Nat`
-otherwise. -/
-def natOpCodN (c : Name) : Name :=
-  if c = ConLeche.natBeqName ∨ c = ConLeche.natBleName then ConLeche.boolName
-  else ConLeche.natName
 
 /-- Fragment terms mention only stored constants (the raw sides; the
 head `c` must itself be stored). -/
@@ -848,21 +756,6 @@ theorem constsBound_of_natFragOk {c : Name}
   | letE _ _ _ => intro h; simp [ConLeche.Verify.natFragOk] at h
   | proj _ _ _ => intro h; simp [ConLeche.Verify.natFragOk] at h
   | lit _ => intro h; simp [ConLeche.Verify.natFragOk] at h
-
-/-- The raw sides of a stored operation's recurrences are in the
-fragment, from the guard and the dependencies' pins. -/
-theorem natOpEquations_frag_of_guard {c : Name}
-    (hg : natOpGuard env c = true)
-    (hd : (ConLeche.natOpDeps c).all (ConLeche.natOpPinnedOk env) = true) :
-    ∀ eq ∈ ConLeche.natOpEquations 0 c,
-      ConLeche.Verify.natFragOk env c eq.1 = true ∧
-        ConLeche.Verify.natFragOk env c eq.2 = true := by
-  obtain ⟨hN, hz, hs, hdeps, hbool⟩ :=
-    ConLeche.Verify.natOpGuard_stored hg hd
-  refine ConLeche.Verify.natOpEquations_frag hz hs
-    (fun n hn _ => hdeps n hn) (fun hc => (hbool (by
-      rcases hc with rfl | rfl <;> simp)).1)
-    (fun hc => (hbool (by rcases hc with rfl | rfl <;> simp)).2)
 
 /-- **The per-operation crossing at a fresh cons**: an operation
 stored in the prefix keeps its `NatOps` entry at the extension. -/

@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.NatWf
 import ConLeche.Semantics.DivModEval
+public import ConLeche.Model.DivModCertS
 import ConLeche.Verify.Denote.Inst
 public section
 
@@ -250,19 +251,6 @@ certificate statements' `Nat`-valued sides actually are: the two frame
 variables, `Nat.zero`, and saturated applications of the listed
 unary/binary heads.  Membership of a concrete statement side in this
 grammar is `by decide`. -/
-
-/-- The `Nat`-valued statement fragment. -/
-def dmNatFrag (bins uns : List Name) : Expr → Bool
-  | .app (.app (.const n us) a) b =>
-      bins.contains n && us.isEmpty &&
-        dmNatFrag bins uns a && dmNatFrag bins uns b
-  | .app (.const n us) a =>
-      uns.contains n && us.isEmpty && dmNatFrag bins uns a
-  | .const n us => (n == ConLeche.natZeroName) && us.isEmpty
-  | .fvar i ty =>
-      ((i == 0) || (i == 1)) &&
-        ty == Expr.const ConLeche.natName []
-  | _ => false
 
 /-- **The graded walk.**  A `Nat`-valued statement fragment reads, and
 at every valuation putting the two frame variables in the frame's
@@ -543,17 +531,6 @@ def dmLeaf {env : Env} (m : EnvModel V env) (c : Name)
     (A : (Name → Nat) → Term) (ψ : Name → Nat) (n : Name) : Term :=
   acvalWith m.acval c A n ψ
 
-/-- The binary heads the statements apply: the recurrence dependencies
-minus the guard's `Nat.ble` and the unary `Nat.pred`. -/
-def dmBinNames (c : Name) : List Name :=
-  (ConLeche.natOpDeps c).filter fun n =>
-    n != ConLeche.natBleName && n != ConLeche.natPredName
-
-/-- The unary heads: `Nat.succ`.  Every pin-certified operation is
-binary (`Nat.log2` left the family with its fast path), so the
-operation itself never appears here. -/
-def dmUnNames (_c : Name) : List Name := [ConLeche.natSuccName]
-
 /-- Every head a certificate block mentions. -/
 def dmHeadNames (c : Name) : List Name :=
   ConLeche.natName :: ConLeche.boolName :: ConLeche.natZeroName ::
@@ -575,85 +552,6 @@ A `dmNatFrag` term has only the two frame variables as leaves, both at
 `Nat`, and no bound variables at all — so every syntactic side
 condition the frame asks for is a consequence of the grammar, not a
 `by decide` at each call site. -/
-
-/-- A frame variable is well-scoped at any depth above its index. -/
-theorem dmFvarWScoped {d i : Nat} {ty : Expr} (hi : i < d)
-    (hty : Expr.WScoped i ty) : Expr.WScoped d (Expr.fvar i ty) := by
-  simp only [Expr.WScoped]
-  exact ⟨hi, hty⟩
-
-theorem dmNatFrag_syntax {bins uns : List Name} :
-    ∀ e : Expr, dmNatFrag bins uns e = true →
-      dmLeavesOk e = true ∧ e.looseBVarsBounded 0 = true ∧
-      ∀ d : Nat, 2 ≤ d → Expr.WScoped d e
-  | .app (.app (.const n us) a) b, h => by
-    simp only [dmNatFrag, Bool.and_eq_true, List.isEmpty_iff] at h
-    obtain ⟨⟨⟨-, rfl⟩, ha⟩, hb⟩ := h
-    obtain ⟨hla, hba, hwa⟩ := dmNatFrag_syntax a ha
-    obtain ⟨hlb, hbb, hwb⟩ := dmNatFrag_syntax b hb
-    refine ⟨?_, ?_, fun d hd =>
-      dmApp_wscoped (dmApp_wscoped
-        (Expr.WScoped.of_not_hasFvar (e := .const n []) rfl)
-        (hwa d hd)) (hwb d hd)⟩
-    · simp only [dmLeavesOk, Expr.fvarLeaves, List.nil_append,
-        List.all_append, Bool.and_eq_true]
-      exact ⟨hla, hlb⟩
-    · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]
-      exact ⟨⟨trivial, hba⟩, hbb⟩
-  | .app (.const n us) a, h => by
-    simp only [dmNatFrag, Bool.and_eq_true, List.isEmpty_iff] at h
-    obtain ⟨⟨-, rfl⟩, ha⟩ := h
-    obtain ⟨hla, hba, hwa⟩ := dmNatFrag_syntax a ha
-    refine ⟨?_, ?_, fun d hd =>
-      dmApp_wscoped (Expr.WScoped.of_not_hasFvar (e := .const n []) rfl)
-        (hwa d hd)⟩
-    · simp only [dmLeavesOk, Expr.fvarLeaves, List.nil_append]
-      exact hla
-    · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]
-      exact ⟨trivial, hba⟩
-  | .const n us, h => by
-    simp only [dmNatFrag, Bool.and_eq_true, beq_iff_eq,
-      List.isEmpty_iff] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨by simp [dmLeavesOk, Expr.fvarLeaves], rfl, fun _ _ =>
-      Expr.WScoped.of_not_hasFvar
-        (e := .const ConLeche.natZeroName []) rfl⟩
-  | .fvar i ty, h => by
-    simp only [dmNatFrag, Bool.and_eq_true, Bool.or_eq_true,
-      beq_iff_eq] at h
-    obtain ⟨hi, rfl⟩ := h
-    rcases hi with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact ⟨by simp [dmLeavesOk, Expr.fvarLeaves], rfl,
-        fun d hd => dmFvarWScoped (by omega)
-          (Expr.WScoped.of_not_hasFvar
-            (e := .const ConLeche.natName []) rfl)⟩
-    · exact ⟨by simp [dmLeavesOk, Expr.fvarLeaves], rfl,
-        fun d hd => dmFvarWScoped (by omega)
-          (Expr.WScoped.of_not_hasFvar
-            (e := .const ConLeche.natName []) rfl)⟩
-  | .bvar _, h | .sort _, h | .lam _ _, h | .letE _ _ _, h
-  | .forallE _ _, h | .lit _, h | .proj _ _ _, h => by
-    simp [dmNatFrag] at h
-
-/-- Scoping survives the operation substitution (the `WScoped` twin of
-`wscopedB_substConst0`; `substConst0` rewrites `const` nodes and
-recurses only through applications). -/
-theorem wscoped_substConst0 {c : Name} {v : Expr}
-    (hv : v.hasFvar = false) :
-    ∀ (e : Expr) {d : Nat}, Expr.WScoped d e →
-      Expr.WScoped d (Expr.substConst0 c v e)
-  | .const n us, d, _ => by
-    simp only [Expr.substConst0]
-    split
-    · exact Expr.WScoped.of_not_hasFvar hv
-    · exact Expr.WScoped.of_not_hasFvar (e := .const n us) rfl
-  | .app f a, d, hw => by
-    simp only [Expr.WScoped] at hw
-    exact dmApp_wscoped (wscoped_substConst0 hv f hw.1)
-      (wscoped_substConst0 hv a hw.2)
-  | .bvar _, _, hw | .fvar _ _, _, hw | .sort _, _, hw
-  | .lit _, _, hw | .lam _ _, _, hw | .forallE _ _, _, hw
-  | .letE _ _ _, _, hw | .proj _ _ _, _, hw => hw
 
 /-! ## The certificate frame
 
