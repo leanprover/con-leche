@@ -3,6 +3,7 @@ module
 public import ConLeche.IsModel
 public import ConLeche.Verify.Level
 public import ConLeche.Kernel.Inductives.IotaRead
+public import ConLeche.Verify.RuleEqs
 
 @[expose] public section
 
@@ -198,22 +199,6 @@ theorem Denotes_functional {V : Type w} [SetTheory V]
     | strLit h' => exact ih h'
 
 /-! ### The recursor rules as propositions -/
-
-/-- **A stored recursor rule's ι equation** (`iotaEqAt`, `ConLeche/Kernel/Inductives/IotaRead.lean`), at the
-constructor record the environment stores under the rule's constructor name. -/
-def iotaEq (find? : Name → Option ConstantInfo) (cv : ConstantVal) (mI rP : Nat)
-    (rl : RecRule) : Option Expr := do
-  let .ctorInfo cvj cnP _ _ ← find? rl.ctor | none
-  iotaEqAt cvj cnP cv mI rP rl
-
-/-- **The ι equations of an environment**: every stored recursor rule's
-`iotaEq` (the quotient eliminators' among them: `Quot.lift` and
-`Quot.ind` are stored recursors with one rule each).  A recursor is read
-the way `Denotes` reads a constant, through its name. -/
-def ruleEqs (env : Env) : List Expr :=
-  env.consts.flatMap fun c => match env.find? c.name with
-    | some (.recInfo cv mI rP _ rules) => rules.filterMap (iotaEq env.find? cv mI rP)
-    | _ => []
 
 /-- **The ι equations hold** in `cval`: wherever one denotes, what it
 denotes is inhabited, at every level assignment (the equation is closed;
