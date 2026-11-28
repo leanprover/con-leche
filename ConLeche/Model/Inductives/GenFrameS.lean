@@ -11,7 +11,7 @@ import ConLeche.Verify.BinderLoop
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Model.Inductives.NestPosOut
-import ConLeche.Model.Inductives.GenSplitS
+public import ConLeche.Model.Inductives.GenSplitS
 import ConLeche.Verify.Inductives.NestCallSyn
 
 public section
@@ -636,5 +636,101 @@ theorem genIh_spine {M : Name → List Nat → V} {φ : Name → Nat} {g : Class
   rw [WD_mkAppN_iff, hhead, List.map_append, List.map_singleton] at hwd
   rw [eval_mkAppN_appList, hhead, List.map_append, List.map_singleton] at hT
   exact ⟨hwd.2.2, hT.ne_pt⟩
+
+/-! ## 7. `callTy` of the split -/
+
+/-- **The run's facts about one generated rule** (model-free): recursor `c`'s `j`-th
+constructor `x` has its minor slot `s` (the class's first constructor of that name), its
+generated rule, its declared fields' opening, and every recursive field calls a recursor of the
+family at the field's class, its `ih` indices numbering the callee class's indices. -/
+structure GenRuleRunS (g : ClassGen) (rd : ClassRead) (K : Nat) (c j : Nat) : Prop where
+  slot : ∃ s, genSlotOf g (genClsOf rd c) (genCtorAt g rd c j).cv.name = some s
+  mem : genCtorAt g rd c j ∈ g.ctors.getD (genClsOf rd c) []
+  find : (g.ctors.getD (genClsOf rd c) []).find? (·.cv.name == (genCtorAt g rd c j).cv.name) =
+    some (genCtorAt g rd c j)
+  rule : ∃ recOf rlvls rhs, classGenRule g recOf rlvls (genClsOf rd c) (genCtorAt g rd c j) =
+    some rhs
+  open_ : ∃ fvs res, openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD
+    g.pre.length = some (fvs, res)
+  callee : ∀ q ∈ (genCtorAt g rd c j).recs,
+    genClsOf rd (genRecIdx rd q.2.1) = q.2.1 ∧ genRecIdx rd q.2.1 < K
+  idxLen : ∀ q ∈ (genCtorAt g rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
+    openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD g.pre.length =
+      some (fvs, res) →
+    ConLeche.targetPiDomsWith fvs (genCtorAt g rd c j).tyN = some ws →
+    g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF) =
+      some (bs, idx) →
+    idx.length = (genCi g rd (genRecIdx rd q.2.1)).nIdx
+
+set_option maxHeartbeats 800000 in
+-- the `ih` record unfolded at one recursive field
+/-- **F7's `callTy` from the stored type's inference** (`genIhTy_graded` + `genIh_spine`): at a
+prefix fit and fields fitting the declared field telescope (`hdecl`: a decoding fit gives it,
+F4's `decInv_of_declared`), every `ih` of the family's data calls a recursor of the family, its
+indices numbering the callee class's, the callee's motive applied spine-ok and off the point. -/
+theorem genCallTy_of {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
+    {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
+    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T S : Expr}
+    (hT : classGenRecTy g c0 = some T)
+    (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
+    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
+    {C : TgtClsS V} (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRunS g rd K c j)
+    (hdecl : ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
+      ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
+      C.fit xs c i j fs →
+      FitsS (evalTele M φ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs) :
+    ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
+    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
+    C.fit xs c i j fs → ∀ q ∈ genIhdS M φ g rd xs c j fs, q.t < K ∧ ∀ bs, FitsS q.tele bs →
+      (q.is bs).length = (genCi g rd q.t).nIdx ∧
+      SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
+      appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt := by
+  intro xs hxs c hc j hj i fs hi hf q hqm
+  have R := hrun c hc j hj
+  have hfs := hdecl xs hxs c hc j hj i fs hi hf
+  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele M φ ρ₀ σ₀ 0 g.pre) hxs
+  obtain ⟨s, hslot⟩ := R.slot
+  obtain ⟨recOf, rlvls, rhs, hrule⟩ := R.rule
+  obtain ⟨fvs, res, hop⟩ := R.open_
+  obtain ⟨ihs0, hs⟩ := genSlotOf_spec hslot
+  obtain ⟨Tm, ws, ihs, -, -, hws, hihl, hihE, -, -, -, -⟩ :=
+    genMinor_syn hg hs R.mem rfl R.find hrule hop
+  -- the `ih` record
+  obtain ⟨l, hl, rfl⟩ := List.getElem_of_mem hqm
+  have hlen : (genIhdS M φ g rd xs c j fs).length = (genCtorAt g rd c j).recs.length := by
+    simp [genIhdS]
+  obtain ⟨qq, hqq⟩ : ∃ qq, (genCtorAt g rd c j).recs[l]? = some qq :=
+    ⟨_, List.getElem?_eq_getElem (by rw [← hlen]; exact hl)⟩
+  obtain ⟨bs, idx, hparts, hmq, -⟩ := hihE l qq hqq
+  have hrec := genIhdS_getElem (M := M) (φ := φ) (xs := xs) (fs := fs) rfl hqq hop hws hparts
+  rw [List.getElem?_eq_getElem hl] at hrec
+  obtain ⟨hcl, hlt⟩ := R.callee qq (List.mem_of_getElem? hqq)
+  rw [Option.some.inj hrec]
+  refine ⟨hlt, fun as has => ?_⟩
+  dsimp only at has ⊢
+  rw [hcl]
+  have htyD' : ScB g.pre.length (genCtorAt g rd c j).tyD := (hg.tyD _ _ R.mem).mono (by
+    have := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1; omega)
+  obtain ⟨hfl, hfvs0, -⟩ := ScB.openPis hop htyD'
+  have hfvsk : ∀ k, k < (genCtorAt g rd c j).nF → ∃ ty, fvs.getD k default =
+      .fvar (g.pre.length + k) ty ∧ ScB (g.pre.length + k) ty := by
+    intro k hk
+    obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem (by omega))
+    exact ⟨ty, by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
+      Option.getD_some, hye], hty⟩
+  have hq1 := (ConLeche.ClassGen.recs_mem (List.mem_of_getElem? hqq)).1
+  have hwq : ScB (g.pre.length + (genCtorAt g rd c j).nF) (ws.getD qq.1 default) :=
+    ScB.targetPiDomsWith_getD hws ((hg.tyN _ _ R.mem).mono (by
+        have := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1; omega)) (fun a ha => by
+      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+      obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
+      rw [hye]; exact ScB.fvar (by omega) hty) (by omega)
+  have hty := genIhTy_graded hwf hW hI hg hT hmot0 hinf hTf hWT hslot R.mem rfl R.find hrule
+    xs fs hxs hfs l qq fvs ws bs idx res hqq hop hws hparts
+  obtain ⟨hsp, hne⟩ := genIh_spine hxl hfvsk hq1 hwq hmq hparts hty as has
+  refine ⟨?_, hsp, hne⟩
+  rw [List.length_map]
+  exact R.idxLen qq (List.mem_of_getElem? hqq) fvs ws bs idx res hop hws hparts
 
 end ConLeche.Model
