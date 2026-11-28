@@ -260,4 +260,35 @@ theorem teleBoundS_support {w : Nat} {ord : Nat → Bool} {Af : Nat → List V �
       have := hheld (kpair unitSet b) (kpair_unit_mem_tagUnion hb)
       simpa only [sfst_kpair, ssnd_kpair, ite_eq_right (unitSet_ne_empty (V := V))] using this
 
+/-! ## Every telescope is flat (task NOTERM, L5 Nest: addition) -/
+
+/-- **The domain a telescope reaches after the values `pre`** (`empty` past its binders). -/
+noncomputable def TeleS.domOf : {n : Nat} → ConLeche.SetTheory.Tower.TeleS V n → List V → V
+  | _, .nil, _ => empty
+  | _, .cons A _, [] => A
+  | _, .cons _ T, a :: as => TeleS.domOf (T a) as
+
+/-- **A telescope is the flat telescope of its own domains** (`teleOfDom` at `domOf`): at the
+level `pre.length`, a family whose domains after `pre` are `T`'s. -/
+theorem teleEq_teleOfDom_domOf (F : List V → ConLeche.SetTheory.Tower.TeleS V N)
+    (hs : List V) :
+    ∀ {n : Nat} (T : ConLeche.SetTheory.Tower.TeleS V n) (pre : List V),
+      (∀ as, TeleS.domOf (F hs) (pre ++ as) = TeleS.domOf T as) →
+      ConLeche.SetTheory.Tower.TeleEq
+        (teleOfDom (fun _ pre hs => TeleS.domOf (F hs) pre) hs pre.length n pre) T
+  | _, .nil, _, _ => trivial
+  | _, .cons A T, pre, h => by
+    refine ⟨by simpa [TeleS.domOf] using h [], fun a _ => ?_⟩
+    have := teleEq_teleOfDom_domOf F hs (T a) (pre ++ [a]) fun as => by
+      rw [List.append_assoc]; exact h (a :: as)
+    simpa using this
+
+/-- **The flat telescope of a telescope family's domains is the family** (`fitAcc_holes`'s `hT`
+by construction). -/
+theorem teleEq_domOf (F : List V → ConLeche.SetTheory.Tower.TeleS V N) (hs : List V) :
+    ConLeche.SetTheory.Tower.TeleEq (F hs)
+      (teleOfDom (fun _ pre hs => TeleS.domOf (F hs) pre) hs 0 N []) :=
+  ConLeche.SetTheory.Tower.TeleEq.symm
+    (teleEq_teleOfDom_domOf F hs (F hs) [] fun _ => by rw [List.nil_append])
+
 end ConLeche.SetModel
