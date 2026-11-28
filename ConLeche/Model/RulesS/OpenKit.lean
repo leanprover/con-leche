@@ -122,6 +122,13 @@ def setFList (σ : Nat → V) : Nat → List V → Nat → V
   | i, z :: zs => setFList (setF σ i z) (i + 1) zs
 
 omit [SetTheory V] in
+theorem setFList_nil (σ : Nat → V) (i : Nat) : setFList σ i [] = σ := by rfl
+
+omit [SetTheory V] in
+theorem setFList_cons (σ : Nat → V) (i : Nat) (z : V) (zs : List V) :
+    setFList σ i (z :: zs) = setFList (setF σ i z) (i + 1) zs := by rfl
+
+omit [SetTheory V] in
 theorem setFList_lt : ∀ (zs : List V) {i l : Nat} (σ : Nat → V), l < i → setFList σ i zs l = σ l
   | [], _, _, _, _ => rfl
   | z :: zs, i, l, σ, h => by

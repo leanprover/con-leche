@@ -141,6 +141,13 @@ point. -/
 noncomputable def baseM : Name → List Nat → V := fun n vals =>
   if n = ConLeche.eqName then eqRel (vals.headD 0) else pt
 
+/-- **An unstored `Eq` reads as equality**: at a type of the universe and two of its members,
+its triple application is the truth value of their equality. -/
+theorem baseM_eq_app {k : Nat} {T L R : V} (hT : T ∈ˢ (univ k : V)) (hL : L ∈ˢ T) (hR : R ∈ˢ T) :
+    app (app (app (baseM ConLeche.eqName [k]) T) L) R = eqv L R := by
+  simp only [baseM, ite_true, List.headD_cons, eqRel]
+  rw [app_lamV hT, app_lamV hL, app_lamV hR]
+
 /-- **A model off the stored names is the base valuation.** -/
 @[expose] def OffBase (env : Env) (M : Name → List Nat → V) : Prop :=
   ∀ n, env.find? n = none → M n = baseM n
