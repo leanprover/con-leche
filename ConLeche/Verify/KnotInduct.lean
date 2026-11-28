@@ -25,6 +25,10 @@ Admissibility comes in two shapes:
   (`admissible_two_point`) — the depth-shift bisimulation.  A flat order's
   supremum is attained by a chain element, so both evaluations settle at a
   common element of the chain.
+
+Two knots (the knot at two environments) are related by one induction over
+both, `knot_induct₂`: the pair of least fixed points is the least fixed point
+of the pair of functionals (`fix_induct_pair`).
 -/
 
 public section
@@ -668,5 +672,217 @@ theorem admissible_apply3_eq {A : Sort u} {B : Sort v} {C : Sort w} {β : Type}
 /-- `Except.map` keeps ⊥ (an error), so it is a `φ` of `admissible_two_point`. -/
 theorem CheckM.map_bot {α β : Type} (σ : α → β) :
     (CheckM.bot : CheckM α).map σ = CheckM.bot := rfl
+
+/-! ## Two knots at once
+
+Facts relating two knots (the knot at two environments, `knot_ext` in
+`ConLeche/Verify/EnvExt.lean`) are proved by one fixpoint induction over both:
+the pair of least fixed points is the least fixed point of the pair of
+functionals (`fix_induct_pair`), so a relation between the approximations of
+the two knots that holds at ⊥, survives one unfolding of both, and is
+admissible, holds of the knots (`knot_induct₂`).  The relation is per slot, as
+in `knot_induct`, between the two slots' functions; it is admissible as a
+predicate of the *pair* of functions.  Agreement at a point
+(`admissible_pair_eq`) is two-point admissibility over the pair. -/
+
+/-- A projection of an attained evaluation is attained (the supremum of a pair is
+the pair of suprema). -/
+theorem Attained.pprod_fst {F : Sort u} {G : Sort v} [CCPO F] [CCPO G] {β : Type}
+    {ex : F → CheckM β} (h : Attained ex) : Attained (fun p : F ×' G => ex p.1) := by
+  intro c hc
+  show (_ ∧ ex (CCPO.csup hc).1 = _) ∨ ∃ f, c f ∧ _ ∧ ex (CCPO.csup hc).1 = ex f.1
+  rw [← prod_csup_eq c hc]
+  rcases h _ (PProd.chain.chain_fst hc) with ⟨hall, hbot⟩ | ⟨a, ⟨b, hab⟩, hne, heq⟩
+  · exact Or.inl ⟨fun p hp => hall _ ⟨p.2, hp⟩, hbot⟩
+  · exact Or.inr ⟨⟨a, b⟩, hab, hne, heq⟩
+
+/-- The other projection of an attained evaluation is attained. -/
+theorem Attained.pprod_snd {F : Sort u} {G : Sort v} [CCPO F] [CCPO G] {β : Type}
+    {ex : G → CheckM β} (h : Attained ex) : Attained (fun p : F ×' G => ex p.2) := by
+  intro c hc
+  show (_ ∧ ex (CCPO.csup hc).2 = _) ∨ ∃ f, c f ∧ _ ∧ ex (CCPO.csup hc).2 = ex f.2
+  rw [← prod_csup_eq c hc]
+  rcases h _ (PProd.chain.chain_snd hc) with ⟨hall, hbot⟩ | ⟨b, ⟨a, hab⟩, hne, heq⟩
+  · exact Or.inl ⟨fun p hp => hall _ ⟨p.1, hp⟩, hbot⟩
+  · exact Or.inr ⟨⟨a, b⟩, hab, hne, heq⟩
+
+/-- **Agreement is admissible for a pair**: two functions evaluating alike, by an
+attained, monotone evaluation (a slot at a point). -/
+theorem admissible_pair_eq {F : Sort u} [CCPO F] {β : Type} (ex : F → CheckM β)
+    (hex : Attained ex) (mex : monotone ex) : admissible (fun p : F ×' F => ex p.1 = ex p.2) :=
+  admissible_two_point (fun p : F ×' F => ex p.1) (fun p => ex p.2) hex.pprod_fst hex.pprod_snd
+    (fun _ _ h => mex _ _ h.1) (fun _ _ h => mex _ _ h.2) id rfl
+
+/-- **Simultaneous fixpoint induction.**  The least fixed points of `f` and `g`,
+packed into one CCPO `γ` (`pack`, an order isomorphism with inverse `fst`, `snd`),
+satisfy an admissible `motive` if every step from a packed pair to the packed pair
+of its images preserves it.  (The packed least fixed points are the least fixed
+point of the packed functional: both orders by fixpoint induction.) -/
+theorem fix_induct_pair {α : Sort u} {β : Sort v} {γ : Sort w} [CCPO α] [CCPO β] [CCPO γ]
+    {f : α → α} {g : β → β} (hf : monotone f) (hg : monotone g)
+    (pack : α → β → γ) (fst : γ → α) (snd : γ → β)
+    (hpack : ∀ a a' b b', a ⊑ a' → b ⊑ b' → pack a b ⊑ pack a' b')
+    (hfst : monotone fst) (hsnd : monotone snd)
+    (hfp : ∀ a b, fst (pack a b) = a) (hsp : ∀ a b, snd (pack a b) = b)
+    (hpf : ∀ u, pack (fst u) (snd u) = u)
+    (motive : γ → Prop) (hadm : admissible motive)
+    (step : ∀ a b, motive (pack a b) → motive (pack (f a) (g b))) :
+    motive (pack (fix f hf) (fix g hg)) := by
+  have hG : monotone (fun u => pack (f (fst u)) (g (snd u))) := fun u v h =>
+    hpack _ _ _ _ (hf _ _ (hfst _ _ h)) (hg _ _ (hsnd _ _ h))
+  have hfix : fix _ hG = pack (fix f hf) (fix g hg) := by
+    apply PartialOrder.rel_antisymm
+    · refine fix_induct hG (· ⊑ pack (fix f hf) (fix g hg)) (ConLeche.admissible_le _) ?_
+      intro u hu
+      show pack (f (fst u)) (g (snd u)) ⊑ _
+      rw [fix_eq hf, fix_eq hg]
+      have h1 := hfst _ _ hu
+      have h2 := hsnd _ _ hu
+      rw [hfp] at h1; rw [hsp] at h2
+      exact hpack _ _ _ _ (hf _ _ h1) (hg _ _ h2)
+    · rw [← hpf (fix _ hG)]
+      apply hpack
+      · refine fix_induct hf (· ⊑ fst (fix _ hG)) (ConLeche.admissible_le _) ?_
+        intro a ha
+        rw [fix_eq hG, hfp]
+        exact hf _ _ ha
+      · refine fix_induct hg (· ⊑ snd (fix _ hG)) (ConLeche.admissible_le _) ?_
+        intro b hb
+        rw [fix_eq hG, hsp]
+        exact hg _ _ hb
+  rw [← hfix]
+  refine fix_induct hG motive hadm fun u hu => step _ _ ?_
+  rwa [hpf]
+
+
+section Two
+variable (Pwc : Bool → (Nat → Expr → Bool → CheckM Expr) → (Nat → Expr → Bool → CheckM Expr) → Prop)
+  (Pwh Pinf Pio : Bool → (Nat → Expr → CheckM Expr) → (Nat → Expr → CheckM Expr) → Prop)
+  (Pdq : Bool → (Nat → Expr → Expr → CheckM Bool) → (Nat → Expr → Expr → CheckM Bool) → Prop)
+
+/-- The per-slot relations between two records at every slot but `infer` (the
+slots the io body reads), the eager slot at `eager := true`. -/
+@[expose] def CoreFns.Rel₂IO (r₂ r₁ : CoreFns CheckM) (eager : Bool) : Prop :=
+  Pwc eager (fun d e c => r₂.whnfCore c d e) (fun d e c => r₁.whnfCore c d e) ∧
+  Pwh eager r₂.whnf r₁.whnf ∧ Pdq eager r₂.defeq r₁.defeq ∧ Pdq true r₂.defeqE r₁.defeqE ∧
+  Pio eager r₂.inferIO r₁.inferIO
+
+/-- The per-slot relations between two records at every slot. -/
+@[expose] def CoreFns.Rel₂ (r₂ r₁ : CoreFns CheckM) (eager : Bool) : Prop :=
+  CoreFns.Rel₂IO Pwc Pwh Pio Pdq r₂ r₁ eager ∧ Pinf eager r₂.infer r₁.infer
+
+/-- The knot's five slots, in the order of `whnfCore.mutual` (each indexed by the flag). -/
+abbrev KnotTup : Type :=
+  (Bool → Nat → Expr → Bool → CheckM Expr) ×' (Bool → Nat → Expr → CheckM Expr) ×'
+  (Bool → Nat → Expr → Expr → CheckM Bool) ×' (Bool → Nat → Expr → CheckM Expr) ×'
+  (Bool → Nat → Expr → CheckM Expr)
+
+/-- Two knot tuples slot by slot: at every slot and flag, the pair of the two slots. -/
+abbrev KnotPair : Type :=
+  (Bool → (Nat → Expr → Bool → CheckM Expr) ×' (Nat → Expr → Bool → CheckM Expr)) ×'
+  (Bool → (Nat → Expr → CheckM Expr) ×' (Nat → Expr → CheckM Expr)) ×'
+  (Bool → (Nat → Expr → Expr → CheckM Bool) ×' (Nat → Expr → Expr → CheckM Bool)) ×'
+  (Bool → (Nat → Expr → CheckM Expr) ×' (Nat → Expr → CheckM Expr)) ×'
+  (Bool → (Nat → Expr → CheckM Expr) ×' (Nat → Expr → CheckM Expr))
+
+/-- Pair two knot tuples slot by slot. -/
+@[expose] def KnotPair.pack (x₂ x₁ : KnotTup) : KnotPair :=
+  ⟨fun e => ⟨x₂.1 e, x₁.1 e⟩, fun e => ⟨x₂.2.1 e, x₁.2.1 e⟩, fun e => ⟨x₂.2.2.1 e, x₁.2.2.1 e⟩,
+    fun e => ⟨x₂.2.2.2.1 e, x₁.2.2.2.1 e⟩, fun e => ⟨x₂.2.2.2.2 e, x₁.2.2.2.2 e⟩⟩
+
+/-- The first knot tuple of a pair. -/
+@[expose] def KnotPair.fst (u : KnotPair) : KnotTup :=
+  ⟨fun e => (u.1 e).1, fun e => (u.2.1 e).1, fun e => (u.2.2.1 e).1, fun e => (u.2.2.2.1 e).1,
+    fun e => (u.2.2.2.2 e).1⟩
+
+/-- The second knot tuple of a pair. -/
+@[expose] def KnotPair.snd (u : KnotPair) : KnotTup :=
+  ⟨fun e => (u.1 e).2, fun e => (u.2.1 e).2, fun e => (u.2.2.1 e).2, fun e => (u.2.2.2.1 e).2,
+    fun e => (u.2.2.2.2 e).2⟩
+
+-- the five-fold product of slot pairs exceeds instance search's default size (128)
+set_option synthInstance.maxSize 256 in
+instance : CCPO KnotPair := inferInstance
+
+theorem KnotPair.pack_mono {a a' b b' : KnotTup} (ha : a ⊑ a') (hb : b ⊑ b') :
+    KnotPair.pack a b ⊑ KnotPair.pack a' b' := by
+  obtain ⟨ha1, ha2, ha3, ha4, ha5⟩ := ha
+  obtain ⟨hb1, hb2, hb3, hb4, hb5⟩ := hb
+  exact ⟨fun e => ⟨ha1 e, hb1 e⟩, fun e => ⟨ha2 e, hb2 e⟩, fun e => ⟨ha3 e, hb3 e⟩,
+    fun e => ⟨ha4 e, hb4 e⟩, fun e => ⟨ha5 e, hb5 e⟩⟩
+
+theorem KnotPair.monotone_fst : monotone KnotPair.fst := by
+  intro u v h
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  exact ⟨fun e => (h1 e).1, fun e => (h2 e).1, fun e => (h3 e).1, fun e => (h4 e).1,
+    fun e => (h5 e).1⟩
+
+theorem KnotPair.monotone_snd : monotone KnotPair.snd := by
+  intro u v h
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  exact ⟨fun e => (h1 e).2, fun e => (h2 e).2, fun e => (h3 e).2, fun e => (h4 e).2,
+    fun e => (h5 e).2⟩
+
+-- the admissibility of the motive searches `CCPO` instances on the tails of the
+-- five-fold product of slot pairs, past the default size (128)
+set_option synthInstance.maxSize 256 in
+/-- **Knot induction for two knots** (at two environments).  Per-slot relations
+`Pwc … Pio` between a slot of the first knot and the same slot of the second,
+each admissible as a predicate of the pair of functions: if every body, over two
+records related slot by slot, relates its two runs, the two knots are related,
+at every flag.  The io body reads the records' io views, so its premise sees
+only the slots those read (`CoreFns.Rel₂IO`). -/
+theorem knot_induct₂ (mode : CheckMode) (env₂ env₁ : Env)
+    (awc : ∀ eager, admissible (fun p : (Nat → Expr → Bool → CheckM Expr) ×'
+      (Nat → Expr → Bool → CheckM Expr) => Pwc eager p.1 p.2))
+    (awh : ∀ eager, admissible (fun p : (Nat → Expr → CheckM Expr) ×' (Nat → Expr → CheckM Expr) =>
+      Pwh eager p.1 p.2))
+    (ainf : ∀ eager, admissible (fun p : (Nat → Expr → CheckM Expr) ×' (Nat → Expr → CheckM Expr) =>
+      Pinf eager p.1 p.2))
+    (aio : ∀ eager, admissible (fun p : (Nat → Expr → CheckM Expr) ×' (Nat → Expr → CheckM Expr) =>
+      Pio eager p.1 p.2))
+    (adq : ∀ eager, admissible (fun p : (Nat → Expr → Expr → CheckM Bool) ×'
+      (Nat → Expr → Expr → CheckM Bool) => Pdq eager p.1 p.2))
+    (swc : ∀ r₂ r₁ eager, CoreFns.Rel₂ Pwc Pwh Pinf Pio Pdq r₂ r₁ eager →
+      Pwc eager (fun d e c => whnfCoreBody mode r₂ env₂ c d e)
+        (fun d e c => whnfCoreBody mode r₁ env₁ c d e))
+    (swh : ∀ r₂ r₁ eager, CoreFns.Rel₂ Pwc Pwh Pinf Pio Pdq r₂ r₁ eager →
+      Pwh eager (whnfBody r₂ env₂) (whnfBody r₁ env₁))
+    (sinf : ∀ r₂ r₁ eager, CoreFns.Rel₂ Pwc Pwh Pinf Pio Pdq r₂ r₁ eager →
+      Pinf eager (inferBody r₂ env₂) (inferBody r₁ env₁))
+    (sio : ∀ r₂ r₁ eager, CoreFns.Rel₂IO Pwc Pwh Pio Pdq r₂ r₁ eager →
+      Pio eager (inferBodyIO r₂.ioView env₂) (inferBodyIO r₁.ioView env₁))
+    (sdq : ∀ r₂ r₁ eager, CoreFns.Rel₂ Pwc Pwh Pinf Pio Pdq r₂ r₁ eager →
+      Pdq eager (defeqBody mode eager r₂ env₂) (defeqBody mode eager r₁ env₁)) :
+    ∀ eager, CoreFns.Rel₂ Pwc Pwh Pinf Pio Pdq (pureFns mode eager env₂) (pureFns mode eager env₁)
+      eager := by
+  let motive : KnotPair → Prop := fun u =>
+    (∀ e, Pwc e (u.1 e).1 (u.1 e).2) ∧ (∀ e, Pio e (u.2.1 e).1 (u.2.1 e).2) ∧
+    (∀ e, Pdq e (u.2.2.1 e).1 (u.2.2.1 e).2) ∧ (∀ e, Pinf e (u.2.2.2.1 e).1 (u.2.2.2.1 e).2) ∧
+    (∀ e, Pwh e (u.2.2.2.2 e).1 (u.2.2.2.2 e).2)
+  have hadm : admissible motive :=
+    admissible_and _ _ (admissible_pprod_fst _ (admissible_pi_apply _ awc))
+      (admissible_pprod_snd _ (admissible_and _ _ (admissible_pprod_fst _ (admissible_pi_apply _ aio))
+        (admissible_pprod_snd _ (admissible_and _ _
+          (admissible_pprod_fst _ (admissible_pi_apply _ adq))
+          (admissible_pprod_snd _ (admissible_and _ _
+            (admissible_pprod_fst _ (admissible_pi_apply _ ainf))
+            (admissible_pprod_snd _ (admissible_pi_apply _ awh))))))))
+  have h : motive (KnotPair.pack (whnfCore.mutual mode env₂) (whnfCore.mutual mode env₁)) := by
+    unfold whnfCore.mutual
+    refine fix_induct_pair _ _ KnotPair.pack KnotPair.fst KnotPair.snd
+      (fun _ _ _ _ => KnotPair.pack_mono) KnotPair.monotone_fst KnotPair.monotone_snd
+      (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => rfl) motive hadm ?_
+    rintro ⟨wc₂, io₂, dq₂, inf₂, wh₂⟩ ⟨wc₁, io₁, dq₁, inf₁, wh₁⟩ ⟨hwc, hio, hdq, hinf, hwh⟩
+    have hR : ∀ e, CoreFns.Rel₂ Pwc Pwh Pinf Pio Pdq (knotRec wc₂ io₂ dq₂ inf₂ wh₂ e)
+        (knotRec wc₁ io₁ dq₁ inf₁ wh₁ e) e :=
+      fun e => ⟨⟨hwc e, hwh e, hdq e, hdq true, hio e⟩, hinf e⟩
+    exact ⟨fun e => swc _ _ e (hR e), fun e => sio _ _ e (hR e).1, fun e => sdq _ _ e (hR e),
+      fun e => sinf _ _ e (hR e), fun e => swh _ _ e (hR e)⟩
+  intro eager
+  obtain ⟨hwc, hio, hdq, hinf, hwh⟩ := h
+  with_unfolding_all exact ⟨⟨hwc eager, hwh eager, hdq eager, hdq true, hio eager⟩, hinf eager⟩
+
+end Two
 
 end ConLeche
