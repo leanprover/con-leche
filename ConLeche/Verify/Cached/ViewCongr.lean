@@ -263,12 +263,9 @@ theorem checkReducePinF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEn
     h.isDefEq fe₁.env, h.isDefEq fe₂.env]
 
 omit [MonadExceptOf CheckError m] in
-theorem certifyNatEqs_envFree (h : EnvFree ops) (env : Env) :
-    ∀ eqs : List (Expr × Expr), certifyNatEqs ops env eqs = certifyNatEqs ops Env.empty eqs
-  | [] => rfl
-  | eq :: rest => by
-    unfold certifyNatEqs
-    simp only [h.isDefEq env, certifyNatEqs_envFree h env rest]
+theorem certifyNatEqs_envFree (h : EnvFree ops) (env : Env) (eqs : List (Expr × Expr)) :
+    certifyNatEqs (ops.isDefEq env) eqs = certifyNatEqs (ops.isDefEq Env.empty) eqs := by
+  rw [h.isDefEq env]
 
 end Mirrors
 

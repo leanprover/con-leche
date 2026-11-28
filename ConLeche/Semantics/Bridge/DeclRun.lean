@@ -351,7 +351,7 @@ theorem declDefnRun_of {env env₂ : Env}
         natOpStoredOk
           ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint ::
             env.consts, env.tables⟩ cv.name = true ∧
-        certifyNatEqs (m := CheckM) (pureOps .verified) env
+        certifyNatEqs ((pureOps .verified).isDefEq env)
           ((natOpEquations 0 cv.name).map fun eq =>
             (Expr.substConst0 cv.name value eq.1,
              Expr.substConst0 cv.name value eq.2)) = .ok true) ∧
@@ -369,7 +369,7 @@ theorem declDefnRun_of {env env₂ : Env}
       · rw [ite_eq_left hg] at h
         rw [hfind2] at h
         dsimp only at h
-        cases hcert : certifyNatEqs (m := CheckM) (pureOps .verified) env
+        cases hcert : certifyNatEqs ((pureOps .verified).isDefEq env)
             ((natOpEquations 0 cv.name).map fun eq =>
               (Expr.substConst0 cv.name value eq.1,
                Expr.substConst0 cv.name value eq.2)) with

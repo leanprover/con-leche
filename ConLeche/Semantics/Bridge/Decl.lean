@@ -31,7 +31,7 @@ and the recorded form is the checker's literal call —
 `NatOps` establishment consumes these through `DefEqClaim`. -/
 theorem natEqsRun_of_certs {env : Env} :
     ∀ (eqs : List (Expr × Expr)),
-      certifyNatEqs (m := CheckM) (pureOps .verified) env eqs = .ok true →
+      certifyNatEqs ((pureOps .verified).isDefEq env) eqs = .ok true →
       NatEqsRun env eqs := by
   intro eqs
   induction eqs with

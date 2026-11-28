@@ -74,9 +74,9 @@ theorem certifyNatEqsS_spec (henv : EnvWF env) :
     ∀ {eqs : List (Expr × Expr)},
       (∀ eq ∈ eqs, (eq.1.wscopedB 2 = true) ∧ (eq.2.wscopedB 2 = true)) →
       ∀ {s₀ : CState}, CSOK .verified false env s₀ →
-      ⦃fun s => s = s₀⦄ certifyNatEqs (sharedOpsC .verified (mkFEnv env)) env eqs
+      ⦃fun s => s = s₀⦄ certifyNatEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq env) eqs
       ⦃fun v s' => CSOK .verified false env s' ∧
-        certifyNatEqs (pureOps .verified) env eqs = .ok v; ⊤⦄ := by
+        certifyNatEqs ((pureOps .verified).isDefEq env) eqs = .ok v; ⊤⦄ := by
   intro eqs
   induction eqs with
   | nil =>

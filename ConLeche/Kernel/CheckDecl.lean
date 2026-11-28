@@ -51,7 +51,7 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
           s!"nonstandard structural Nat operation environment ({cv.name})")
       match env2.find? cv.name with
       | some (.defnInfo _ value' _) =>
-        let ok ← certifyNatEqs ops env
+        let ok ← certifyNatEqs (ops.isDefEq env)
           ((natOpEquations 0 cv.name).map fun eq =>
             (Expr.substConst0 cv.name value' eq.1,
              Expr.substConst0 cv.name value' eq.2))

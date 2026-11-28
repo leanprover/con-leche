@@ -143,9 +143,9 @@ cached arm's `(mkFEnv env).env`). -/
 theorem certifyNatOpEqsS_spec (henv : EnvWF env) {c : Name}
     {v : Expr} (hc : natOpNames.contains c = true) (hvf : v.hasFvar = false)
     (hs : CSOK .verified false env s₀) :
-    ⦃fun s => s = s₀⦄ certifyNatEqs (sharedOpsC .verified (mkFEnv env)) (mkFEnv env).env
+    ⦃fun s => s = s₀⦄ certifyNatEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq (mkFEnv env).env)
       ((natOpEquations 0 c).map fun eq => (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))
-    ⦃fun r s' => CSOK .verified false env s' ∧ (certifyNatEqs (pureOps .verified) env
+    ⦃fun r s' => CSOK .verified false env s' ∧ (certifyNatEqs ((pureOps .verified).isDefEq env)
       ((natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))) = .ok r; ⊤⦄ := by
   refine certifyNatEqsS_spec henv (fun eq heq => ?_) hs
