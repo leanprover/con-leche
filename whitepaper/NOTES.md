@@ -38,7 +38,7 @@ comment block at the top of `lib.typ`.
    (§1/§5 writer lane.)
 
 3. **One core, not two.** The run-to-derivation story is told twice:
-   the bridge from the pure fuelled core to the relations
+   the bridge from the pure core to the relations
    (`Verify/Rules/Bridge.lean`) and the simulation from the cached
    core to the pure one (`Verify/Cached/SimC.lean`). If the cached
    core were the only core — the pure one exists for the proof alone —

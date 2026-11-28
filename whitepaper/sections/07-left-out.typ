@@ -92,8 +92,8 @@ There the recursor #src("ConLeche/Rules/Rel.lean", 298, 322)[fires on `And.intro
 the constructor applied to `h`'s two projections, built from `h`'s
 type.]
 
-#left-out[Fuel, memo tables, the executable checker and its bridge
-theorem][In the fragment the relations are the checker. The real
+#left-out[Memo tables, recursion budgets, the executable checker and its
+bridge theorem][In the fragment the relations are the checker. The real
 checker is a program, connected to the relations by further theorems
 (@sec:differs).]
 
@@ -150,8 +150,9 @@ states as a relation of its own.
 
 *The bridge and the recomposition.* Because the real checker is a
 program, its proof has three parts where the paper has one. #src("ConLeche/Verify/Rules/Bridge.lean", 32, 37)[The bridge] turns an accepting
-run at any fuel into a derivation, by one induction on fuel in which
-each step of the checker lands on one rule. #src("ConLeche/Model/Rules/Sound.lean", 77, 78)[The soundness] is the paper's
+run into a derivation. The core's mutually recursive functions are a
+least fixed point, and the bridge is one fixpoint induction over them in
+which each step of the checker lands on one rule. #src("ConLeche/Model/Rules/Sound.lean", 77, 78)[The soundness] is the paper's
 induction: one structural induction over the six relations, each case a
 lemma about one rule, never mentioning the implementation. #src("ConLeche/Model/Rules/Recompose.lean", 50, 53)[The
 recomposition] puts them together, claim by claim. It bridges the run,
@@ -193,7 +194,7 @@ copy of the pure one] over a term representation that carries a
 precomputed hash in every node, with memo tables for reduction,
 equality and inference. #src("ConLeche/Verify/Cached/SimC.lean", 10, 15)[A simulation proof] shows
 that every successful run of the cached core is a successful run of the
-pure fuelled core at some fuel, with the memo tables' invariant
+pure core, with the memo tables' invariant
 preserved\; the main
 theorem #src("ConLeche/Verify/Cached/MainC.lean", 32, 35)[composes it with the fold's soundness].
 
