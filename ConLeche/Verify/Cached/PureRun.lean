@@ -543,8 +543,7 @@ theorem _root_.ConLeche.PureRun.env {ds : List Declaration} {E E' : Env} (h : Pu
   induction h with
   | nil => rfl
   | cons hs _ ih =>
-    have hF := hs
-    rw [ih, checkDecl_pushes hF]
+    rw [ih, checkDecl_pushes hs]
     rfl
 
 /-- **A run is a fresh chain.** -/
@@ -553,9 +552,8 @@ theorem _root_.ConLeche.PureRun.chain {ds : List Declaration} {E₀ E E' : Env} 
   induction h with
   | nil => exact hp
   | cons hs _ ih =>
-    have hF := hs
-    obtain ⟨hnd, hfr⟩ := checkDecl_fresh hF
-    rw [checkDecl_pushes hF] at ih
+    obtain ⟨hnd, hfr⟩ := checkDecl_fresh hs
+    rw [checkDecl_pushes hs] at ih
     exact ih (pushChain_step hp hnd hfr)
 
 /-- **A run keeps the environment well formed.** -/
@@ -564,8 +562,7 @@ theorem _root_.ConLeche.PureRun.envWF {ds : List Declaration} {E E' : Env} (h : 
   induction h with
   | nil => exact hw
   | cons hs _ ih =>
-    have hF := hs
-    exact ih (checkDecl_envWF hw hF)
+    exact ih (checkDecl_envWF hw hs)
 
 /-- **A run keeps the environment read-scoped.** -/
 theorem _root_.ConLeche.PureRun.scoped {ds : List Declaration} {E E' : Env} (h : PureRun pins ds E E')
@@ -573,8 +570,7 @@ theorem _root_.ConLeche.PureRun.scoped {ds : List Declaration} {E E' : Env} (h :
   induction h with
   | nil => exact hS
   | cons hs _ ih =>
-    have hF := hs
-    exact ih (checkDecl_envWF hw hF) (checkDecl_scoped hw hS hF)
+    exact ih (checkDecl_envWF hw hs) (checkDecl_scoped hw hS hs)
 
 /-- **Every record of a run passed the reserved names' check.** -/
 theorem _root_.ConLeche.PureRun.basisNamesOk {ds : List Declaration} {E E' : Env} (h : PureRun pins ds E E') :
@@ -584,8 +580,7 @@ theorem _root_.ConLeche.PureRun.basisNamesOk {ds : List Declaration} {E E' : Env
   | cons hs _ ih =>
     intro d hd
     rcases List.mem_cons.mp hd with rfl | hd
-    · have hF := hs
-      exact (ConLeche.checkDecl_inv hF).2
+    · exact (ConLeche.checkDecl_inv hs).2
     · exact ih d hd
 
 /-- **Every recursor a run installs reads** at the run's end, or is a quotient constant. -/
@@ -594,7 +589,6 @@ theorem _root_.ConLeche.PureRun.reads {ds : List Declaration} {E E' : Env} (h : 
   induction h with
   | nil => exact fun _ h => nomatch h
   | @cons pd ds E E₁ E' hs rest ih =>
-    have hF := hs
     intro d hd ci hci
     rcases List.mem_cons.mp hd with rfl | hd
     · have hq : PushChain E₁ (mkFEnv E') := rest.chain (PushChain.refl E₁)
@@ -605,7 +599,7 @@ theorem _root_.ConLeche.PureRun.reads {ds : List Declaration} {E E' : Env} (h : 
         · next p' hp' =>
           left
           intro cv mI rP isK rules hcr
-          have hR := blockReadsOk_reads (checkDecl_blockReadsOk hF hp') ci
+          have hR := blockReadsOk_reads (checkDecl_blockReadsOk hs hp') ci
             (blockConstants_rec hci hcr)
           exact RecReads.mono (fun n c h => PushChain.find?_some hq h) hR cv mI rP isK rules hcr
         · exact nomatch hci

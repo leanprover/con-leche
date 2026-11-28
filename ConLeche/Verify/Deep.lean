@@ -1411,7 +1411,7 @@ private theorem reduceProjCore_shift (henv : EnvWF env)
   refine bind_rel _ _ (projLitToCtor_shift henv ih hpd hw) ?_
   intro e₃ he₃
   have hwe₃ : WScoped d e₃ := by
-    rcases projLitToCtorFueled_inv he₃ with rfl | ⟨s, -, -, hred⟩
+    rcases projLitToCtor_inv he₃ with rfl | ⟨s, -, -, hred⟩
     · exact hw
     · exact ih.wsWhnf hred (strLitToConstructor_WScoped s d)
   cases hfp : env.findProj? sn i with
@@ -1504,7 +1504,7 @@ private theorem prepareMajor_shift (henv : EnvWF env)
       refine bind_rel _ _ (litMajorToCtor_shift henv ih hpd hw₀) ?_
       intro m₁ hm₁
       have hw₁ : WScoped d m₁ := by
-        rcases litMajorToCtorFueled_inv hm₁ with rfl | ⟨s, -, -, hred⟩
+        rcases litMajorToCtor_inv hm₁ with rfl | ⟨s, -, -, hred⟩
         · exact litToCtorIfNat_WScoped hw₀
         · exact ih.wsWhnf hred (strLitToConstructor_WScoped s d)
       exact majorToCtor_shift henv ih hpd recName isK rules hw₁

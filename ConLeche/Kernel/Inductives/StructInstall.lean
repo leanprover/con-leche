@@ -5,7 +5,7 @@ public import ConLeche.Kernel.CheckerBase
 @[expose] public section
 
 /-!
-# The projection table's checks (pure fueled checker)
+# The projection table's checks (pure checker)
 
 The binder-domain walk and the checks of the projection TABLE the block install
 stores at a structure-like member (`checkStructProjTable`,

@@ -589,7 +589,7 @@ the rescue did NOT already produce a constructor (`hca` below) — the
 alone connect `a` to `m` there.  Every consumer of the chain (scoping,
 bound variables, leaves, the P tier's readings and gradings) is an
 instance, so none of them names the order. -/
-theorem prepareMajorFueled_ind {r : CoreFns CheckM} {env : Env} {d : Nat} {recName : Name}
+theorem prepareMajor_ind {r : CoreFns CheckM} {env : Env} {d : Nat} {recName : Name}
     {isK : Bool}
     {rules : List RecRule} {a m : Expr}
     (h : prepareMajor mode r env d recName isK rules a = .ok m)
@@ -2281,7 +2281,7 @@ theorem natLitToConstructor_WScoped (n : Nat) {d : Nat} :
 /-- Inversion of the literal-major conversion: either the one-layer
 `Nat` conversion applied, or the major was a supported string literal
 and the result is the reduced constructor form. -/
-theorem litMajorToCtorFueled_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₁ : Expr}
+theorem litMajorToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₁ : Expr}
     (h : litMajorToCtor r env d e = .ok e₁) :
     e₁ = litToCtorIfNat env e ∨
     ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
@@ -2310,7 +2310,7 @@ theorem litMajorToCtorFueled_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e
 /-- Inversion of the projection-scrutinee literal conversion: either the
 identity, or the scrutinee was a supported string literal and the
 result is the reduced constructor form. -/
-theorem projLitToCtorFueled_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₁ : Expr}
+theorem projLitToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₁ : Expr}
     (h : projLitToCtor r env d e = .ok e₁) :
     e₁ = e ∨
     ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
@@ -2348,7 +2348,7 @@ theorem reduceProjCore_pres {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Nam
     P m := by
   obtain ⟨e₃, us, entry, hlit, -, -, hi, hlen, -, rfl, -⟩ := reduceProjCore_inv h
   have h3 : P e₃ := by
-    rcases projLitToCtorFueled_inv hlit with rfl | ⟨s, -, hs, hred⟩
+    rcases projLitToCtor_inv hlit with rfl | ⟨s, -, hs, hred⟩
     · exact hc
     · exact hW hred (hstr s hs)
   exact hargs h3 _ (getD_mem (by omega))
@@ -2601,10 +2601,10 @@ theorem whnfCoreBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
         exact (hrules cv mI rP isK rules rfl rl (List.mem_of_find?_eq_some hrule)).1
       -- the major's scoping, through the chain in either order
       have hmajw : WScoped d major :=
-        prepareMajorFueled_ind hprep (WScoped d)
+        prepareMajor_ind hprep (WScoped d)
           (fun hw' hwe => ihLoop hw' hwe)
           (fun hl hwe => by
-            rcases litMajorToCtorFueled_inv hl with rfl | ⟨s, -, -, hred⟩
+            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
             · exact litToCtorIfNat_WScoped hwe
             · exact ihLoop hred (strLitToConstructor_WScoped s d))
           (fun hs hwe => by
@@ -2688,16 +2688,16 @@ theorem whnf_WScoped {env : Env} (henv : EnvWF env)
   (whnfPres_WScoped henv).2 h hw
 
 /-- The major chain preserves well-scopedness, over any record whose
-`whnf` slot does (an instance of `prepareMajorFueled_ind`). -/
+`whnf` slot does (an instance of `prepareMajor_ind`). -/
 theorem prepareMajor_WScoped {r : CoreFns CheckM} {env : Env}
     (hW : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
     (h : prepareMajor mode r env d recName isK rules a = .ok m)
     (hw : WScoped d a) : WScoped d m :=
-  prepareMajorFueled_ind h (WScoped d)
+  prepareMajor_ind h (WScoped d)
     (fun hw' hwe => hW hw' hwe)
     (fun hl hwe => by
-      rcases litMajorToCtorFueled_inv hl with rfl | ⟨s, -, -, hred⟩
+      rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
       · exact litToCtorIfNat_WScoped hwe
       · exact hW hred (strLitToConstructor_WScoped s d))
     (fun hs hwe => by

@@ -80,7 +80,7 @@ them at *use* time, by whnf-ing the subject's inferred type
 (`ConLeche/Kernel/Core.lean`, the `.proj` clause of `inferBody`).  A
 denotation that is a function of the expression alone therefore cannot
 emit a constant applied to `A` and `B`, and a *relational* denotation is
-not an option either: the defeq claim of the fuel induction needs both
+not an option either: the defeq claim of the knot induction needs both
 sides denoted by the *same* function, or the two existentials do not
 meet.
 

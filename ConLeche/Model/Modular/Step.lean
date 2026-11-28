@@ -170,12 +170,11 @@ theorem pureRun_proofs :
     exact ⟨mp, fun _ _ => rfl, hcov, hN, hPL⟩
   | @cons pd ds E E₁ E' hstep rest ih =>
     intro mp hcov hN hPL
-    have hF := hstep
     have henv : EnvWF E := mp.base2.wf
-    have hrunD := checkDeclRun_ofEnvFactsK hF
+    have hrunD := checkDeclRun_ofEnvFactsK hstep
     obtain ⟨⟨mp₁, hleaf₁, hcov₁, hPL₁⟩, hN₁⟩ := declStep_agrees mp hcov hN hrunD
-    have he₁ := checkDecl_pushes hF
-    obtain ⟨hnd, hfr⟩ := checkDecl_fresh hF
+    have he₁ := checkDecl_pushes hstep
+    obtain ⟨hnd, hfr⟩ := checkDecl_fresh hstep
     have hch : PushChain E (mkFEnv E₁) := by
       rw [he₁]; exact pushChain_step (PushChain.refl E) hnd hfr
     -- every proof's leaf, after the record

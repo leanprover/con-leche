@@ -19,9 +19,9 @@ Inversions (all over the record): `whnfCoreBody_app_inv` (the `.app`
 clause: β, ι, stuck), `whnfCoreBody_proj_inv` (the `.proj` clause),
 `whnfCoreBody_letE_inv`, `whnfStep_inv`,
 `whnfLoopFuel_succ`, `reduceNat`'s branches (no inversion lemma:
-split inline), `litMajorToCtorFueled_inv`, `projLitToCtorFueled_inv`,
+split inline), `litMajorToCtor_inv`, `projLitToCtor_inv`,
 `projCertAt_verified_inv`, `majorToCtor_inv`,
-`prepareMajorFueled_ind`, `iotaRec_inv`, `iotaIndexOk_inv`.
+`prepareMajor_ind`, `iotaRec_inv`, `iotaIndexOk_inv`.
 -/
 
 namespace ConLeche.Rules
@@ -111,22 +111,22 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
     simp [reduceNat, pure, Except.pure] at h
 
 /-- `litMajorToCtor` ⇒ `Red.litToCtorIfNat` or `Red.strLitWhnf`
-(`litMajorToCtorFueled_inv`). -/
+(`litMajorToCtor_inv`). -/
 theorem litMajorToCtor_bridge (hw : WhnfBridge env r.whnf)
     {d : Nat} {e e₁ : Expr}
     (h : litMajorToCtor r env d e = .ok e₁) :
     Red env d e e₁ := by
-  rcases litMajorToCtorFueled_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
+  rcases litMajorToCtor_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
   · exact .litToCtorIfNat e
   · exact .strLitWhnf hsup (hw hwh)
 
 /-- `projLitToCtor` ⇒ `Red.refl` or `Red.strLitWhnf`
-(`projLitToCtorFueled_inv`). -/
+(`projLitToCtor_inv`). -/
 theorem projLitToCtor_bridge (hw : WhnfBridge env r.whnf)
     {d : Nat} {e e₁ : Expr}
     (h : projLitToCtor r env d e = .ok e₁) :
     Red env d e e₁ := by
-  rcases projLitToCtorFueled_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
+  rcases projLitToCtor_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
   · exact .refl
   · exact .strLitWhnf hsup (hw hwh)
 
@@ -171,7 +171,7 @@ theorem majorToCtor_bridge (hw : WhnfBridge env r.whnf)
       (hio htf) (hd hdq) (hio htb)
       (hio hstb) (hw hwstb) hvT
 
-/-- `prepareMajor` ⇒ a `Red` chain (`prepareMajorFueled_ind` with the
+/-- `prepareMajor` ⇒ a `Red` chain (`prepareMajor_ind` with the
 motive `Red env d a ·`: each of the three steps is a `Red.trans`).
 `hrec` is `majorToCtor_bridge`'s, passed through. -/
 theorem prepareMajor_bridge (hw : WhnfBridge env r.whnf)
@@ -180,7 +180,7 @@ theorem prepareMajor_bridge (hw : WhnfBridge env r.whnf)
     (hrec : ∃ cv mI rP, env.find? recName = some (.recInfo cv mI rP isK rules))
     (h : prepareMajor .verified r env d recName isK rules a = .ok m) :
     Red env d a m :=
-  prepareMajorFueled_ind h (Red env d a)
+  prepareMajor_ind h (Red env d a)
     (fun hwh hp => .trans hp (hw hwh))
     (fun hl hp => .trans hp (litMajorToCtor_bridge hw hl))
     (fun hm hp => .trans hp (majorToCtor_bridge hw hd hio hrec hm))

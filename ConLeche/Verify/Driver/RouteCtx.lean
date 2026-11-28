@@ -202,8 +202,7 @@ theorem _root_.ConLeche.PureRun.defn_sorry {pins : List NatOpPinSet} {ds : List 
   | nil => exact nomatch hd
   | cons hs _ ih =>
     rcases List.mem_cons.mp hd with rfl | hd
-    · have hF := hs
-      obtain ⟨hK, -⟩ := checkDecl_inv hF
+    · obtain ⟨hK, -⟩ := checkDecl_inv hs
       simp only [checkDeclKind] at hK
       obtain ⟨u, hc, -⟩ := exceptBind_ok hK
       cases u
@@ -348,8 +347,7 @@ theorem _root_.ConLeche.PureRun.quot {pins : List NatOpPinSet} {ds : List Declar
   | nil => exact nomatch hd
   | cons hs _ ih =>
     rcases List.mem_cons.mp hd with rfl | hd
-    · have hF := hs
-      exact (Semantics.checkDeclRun_ofEnvFactsK hF).2.1
+    · exact (Semantics.checkDeclRun_ofEnvFactsK hs).2.1
     · exact ih hd
 
 /-- **A pinned quotient record installs its own name.** -/

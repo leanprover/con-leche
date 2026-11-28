@@ -325,8 +325,7 @@ theorem _root_.ConLeche.PureRun.stmt_fresh {pins : List NatOpPinSet} {ds : List 
   | cons hs _ ih =>
     intro d hd cv hcv
     rcases List.mem_cons.mp hd with rfl | hd
-    · have hF := hs
-      obtain ⟨hf, hr⟩ := checkDecl_stmt hcv hF
+    · obtain ⟨hf, hr⟩ := checkDecl_stmt hcv hs
       intro hn
       have := constsResolve_readNames hr _ hn
       rw [hf] at this
@@ -358,12 +357,11 @@ theorem _root_.ConLeche.PureRun.stmt_stored {pins : List NatOpPinSet} {ds : List
   induction h with
   | nil => exact fun _ h => nomatch h
   | @cons pd ds E E₁ E' hs rest ih =>
-    have hF := hs
     have hall : PushChain E (mkFEnv E') :=
-      (PureRun.cons hF rest).chain (PushChain.refl _)
+      (PureRun.cons hs rest).chain (PushChain.refl _)
     intro d hd cv hcv
     rcases List.mem_cons.mp hd with rfl | hd
-    · obtain ⟨-, hr⟩ := checkDecl_stmt hcv hF
+    · obtain ⟨-, hr⟩ := checkDecl_stmt hcv hs
       intro n hn
       obtain ⟨new, hnew, -⟩ := hall.2.1
       exact find?_isSome_append hnew (constsResolve_readNames hr n hn)

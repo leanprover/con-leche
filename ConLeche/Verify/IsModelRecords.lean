@@ -496,9 +496,8 @@ theorem _root_.ConLeche.PureRun.blockRead {pins : List NatOpPinSet} {ds : List D
   | cons hs _ ih =>
     intro d hd block nP hdb
     rcases List.mem_cons.mp hd with rfl | hd
-    · have hF := hs
-      subst hdb
-      exact checkDecl_blockRead hF
+    · subst hdb
+      exact checkDecl_blockRead hs
     · exact ih d hd block nP hdb
 
 /-- **An accepted block step applied the ι reading rule** (`blockReadsOk`) at its output. -/

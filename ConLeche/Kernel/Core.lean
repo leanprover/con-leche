@@ -1082,7 +1082,7 @@ Beta, iota and projection steps are *iteration*: the interned
 `whnfCoreLoopI` runs them on this budget instead of charging each step
 to the shared recursion-depth budget (and to the native stack).  The
 `Expr`-level specification below stays chained — the refinement bridge
-reproduces a loop run by the chained recursion *at some knot fuel*
+reproduces a loop run by the chained recursion of the pure knot
 (`ConLeche/Verify/BetaSpine.lean`), so the specification and everything
 above it are unchanged.
 
@@ -1885,11 +1885,11 @@ def defeqBody (eager : Bool) (r : CoreFns m) (env : Env) : Nat → Expr → Expr
 
 end Bodies
 
-/-- The shared fuel for the checker core: bounds the recursion depth of
-reduction, inference and definitional equality.  Exhaustion is an
-internal error, never a verdict.
+/-- The cached checker core's fuel (`ConLeche/Cached/CoreC.lean`): bounds the
+recursion depth of reduction, inference and definitional equality.  Exhaustion
+is an internal error, never a verdict.
 
-**Effectively unbounded** (task #354).  The fuel exists so that the
+**Effectively unbounded** (task #354).  The fuel exists so that the cached
 knot is a structural recursion the proofs can induct over; as a limit
 it is not needed: running out of it is an internal error (exit 3),
 never an accept, so raising it cannot weaken the check.  It is `2^62`,

@@ -568,10 +568,10 @@ theorem whnfCoreBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree
         iotaRec_inv hio
       have hc : c ∉ names := Expr.not_mem_of_getAppFn happ hfn
       have hmaj : major.occDeep names = false :=
-        prepareMajorFueled_ind hprep (fun x => x.occDeep names = false)
+        prepareMajor_ind hprep (fun x => x.occDeep names = false)
           (fun hw' hx => ihLoop hw' hx)
           (fun hl hx => by
-            rcases litMajorToCtorFueled_inv hl with rfl | ⟨s, -, hs, hred⟩
+            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, hs, hred⟩
             · exact litToCtorIfNat_occDeep hN hx
             · exact ihLoop hred (strLitToConstructor_occDeep hN hs s))
           (fun hs hx => majorToCtor_occDeep hN (fun hw hx' => ihLoop hw hx')

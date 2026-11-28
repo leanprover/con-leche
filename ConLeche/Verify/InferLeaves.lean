@@ -416,12 +416,12 @@ theorem whnfCoreBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns Chec
       -- either order
       have hsubM : ∀ l ∈ major.fvarLeaves,
           l ∈ ((Expr.app f' a).getAppArgs.getD mI (.bvar 0)).fvarLeaves :=
-        prepareMajorFueled_ind hprep
+        prepareMajor_ind hprep
           (fun x => ∀ l ∈ x.fvarLeaves,
             l ∈ ((Expr.app f' a).getAppArgs.getD mI (.bvar 0)).fvarLeaves)
           (fun hw' hP l' hl' => hP l' (ihLoop hw' l' hl'))
           (fun hl hP l' hl' => by
-            rcases litMajorToCtorFueled_inv hl with rfl | ⟨s, -, -, hred⟩
+            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
             · exact hP l' (litToCtorIfNat_fvarLeaves l' hl')
             · have h0 := ihLoop hred l' hl'
               rw [strLitToConstructor_fvarLeaves] at h0
@@ -579,10 +579,10 @@ theorem whnfCoreBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns Chec
         exact ⟨hbf', hb.2⟩
       -- the major's bound variables, through the chain in either order
       have hbmaj : major.looseBVarsBounded 0 = true :=
-        prepareMajorFueled_ind hprep (fun x => x.looseBVarsBounded 0 = true)
+        prepareMajor_ind hprep (fun x => x.looseBVarsBounded 0 = true)
           (fun hw' hb' => ihLoop hw' hb')
           (fun hl hb' => by
-            rcases litMajorToCtorFueled_inv hl with rfl | ⟨s, -, -, hred⟩
+            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
             · exact litToCtorIfNat_looseBVars hb'
             · exact ihLoop hred (strLitToConstructor_looseBVars s 0))
           (fun hs hb' => by
