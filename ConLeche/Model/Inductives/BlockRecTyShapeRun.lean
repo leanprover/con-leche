@@ -103,7 +103,7 @@ section Run
 
 variable {envC : Env} {p : ConLeche.BlockShape} {formers : List ConstantVal}
   {memberCtors : List (List (ConstantVal × Nat))}
-  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
   {d : BlockData V}
 
 /-! ## 3. The MAJOR's reading, and the arity

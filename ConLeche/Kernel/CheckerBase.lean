@@ -22,7 +22,7 @@ namespace ConLeche
 
 /-- The core entry points the declaration checker runs on: the checker
 is written once against this record, monad-polymorphically, and
-instantiated with the pure knot (`fueledOps`/`pureOps`, the
+instantiated with the pure knot (`pureOps`, the
 verification's subject) and, in `ConLeche/Cached/CheckerC.lean`, with the
 memoized cached knot the binary executes. -/
 structure CheckerOps (m : Type → Type) where
@@ -33,15 +33,12 @@ structure CheckerOps (m : Type → Type) where
 
 variable (mode : CheckMode)
 
-/-- The pure instantiation, at an arbitrary fuel. -/
-def fueledOps (F : Nat) : CheckerOps CheckM where
-  inferType env d e := inferTypeCore mode false env F d e
-  isDefEq env d a b := isDefEqCore mode false env F d a b
-  ensureSort env d e := ensureSortCore mode false env F d e
-  whnf env d e := ConLeche.whnf mode false env F d e
-
-/-- The pure instantiation, at the standard fuel. -/
-def pureOps : CheckerOps CheckM := fueledOps mode checkFuel
+/-- The pure instantiation. -/
+def pureOps : CheckerOps CheckM where
+  inferType env d e := inferTypeCore mode false env d e
+  isDefEq env d a b := isDefEqCore mode false env d a b
+  ensureSort env d e := ensureSortCore mode false env d e
+  whnf env d e := ConLeche.whnf mode false env d e
 
 /-- **The verdict at a term whose constants do not all resolve.**
 

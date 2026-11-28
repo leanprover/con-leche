@@ -677,7 +677,7 @@ The proof connects the executable checker to the model in stages:
 * An acceptance of `checkDecls` gives a chain of accepting declaration
   steps, [`DeclsRun`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L61-L62).
 * The cached checker uses memoization. Its verified accepting steps
-  correspond to steps of the fueled, memo-free checker in
+  correspond to steps of the memo-free checker in
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
   ([`declsRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DeclsRun.lean#L46-L48)).
@@ -810,14 +810,21 @@ let-expression types and values. Verified mode also compares the types of
 opened lambda bodies when comparing lambda expressions and during η
 comparison.
 
-### Fuel and caching
+### Recursion and caching
 
-The pure checker uses fuel to bound recursion; exhausting it is an error,
-not a rejection of the input. Reduction loops have separate fuel budgets.
-The cached checker uses memoization, and
-[`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L285)
+The pure checker's mutually recursive entry points are a least fixed
+point ([`partial_fixpoint`](./ConLeche/Kernel/TypeChecker.lean)): a run
+either answers or does not terminate. Proofs reason about its answers with
+the unfolding equations and by fixpoint induction
+([`knot_induct_sat`](./ConLeche/Verify/KnotInduct.lean)), whose
+monotonicity side conditions are derived per body by the
+`@[record_monotone]` attribute. Reduction loops have their own step
+budgets; exhausting one is an error, not a rejection of the input.
+
+The cached checker uses memoization and a recursion budget; exhausting the
+budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L289)
 relates a successful verified cached declaration check to a successful pure
-check with sufficient fuel.
+check.
 
 ## 4. The proof idea
 
@@ -862,7 +869,7 @@ with facts about the stored environment and pinned basis constants.
 The proof states semantic claims for successful reduction, equality
 checking and inference, subject to their scoping, environment and
 reading assumptions. The
-[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L49-L125)
+[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L48-L125)
 give the precise conditions:
 
 * Reduction preserves the denotation and `WellDenoted` when the original
@@ -890,19 +897,18 @@ of its operations. The
 [relations](https://github.com/leanprover/con-leche/blob/master/ConLeche/Rules/Rel.lean#L18-L45)
 describe reduction, definitional equality, inference and auxiliary
 checks on the checker's expressions. Their rules capture the checks
-needed for soundness while leaving fuel and dispatch details out.
+needed for soundness while leaving dispatch details out.
 
 The argument has three steps:
 
-1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L29-L32)
+1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
    turns a successful checker run into a derivation of the corresponding
    relation.
 2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L75-L78)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
-3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L49-L54)
-   combines the bridge and soundness to establish the checker claims at
-   every fuel value.
+3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L49-L52)
+   combines the bridge and soundness to establish the checker claims.
 
 The proof does not need Π-injectivity. For an application, inference
 reduces the function's type to a syntactic Π-type; the interpretation
@@ -1018,7 +1024,7 @@ expected type and checks its recurrence equations by definitional equality.
 It performs the equation checks before storing the operation, so the operation's
 own fast path cannot justify them. The model proof derives the literal results
 from the certified equations
-([`natOps_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L1046)).
+([`natOps_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L1045)).
 
 ### Well-founded operations
 
@@ -1197,8 +1203,7 @@ well-formedness conditions.
 | `D` | The direct parser or a function over its output | [`parseExportD`](./ConLeche/Frontend/ExportC.lean) |
 | `AV` | A `Term` used by the semantic and model tiers | [`sumTyAV`](./ConLeche/Semantics/Tower/SumTower.lean) |
 | `WF` | Well-formedness | `EnvWF`, `BlockWF` |
-| `_pure`, `_cached` | Theorems about the pure fueled fold and the cached fold, respectively | [`no_proof_of_False_pure`](./ConLeche/Model/Fold.lean), [`no_proof_of_False_cached`](./ConLeche/Verify/Cached/MainC.lean) |
-| `Fueled` | A helper applied to the pure functions at a given fuel | [`iotaRecFueled`](./ConLeche/Verify/Knot.lean) |
+| `_pure`, `_cached` | Theorems about the pure fold and the cached fold, respectively | [`no_proof_of_False_pure`](./ConLeche/Model/Fold.lean), [`no_proof_of_False_cached`](./ConLeche/Verify/Cached/MainC.lean) |
 
 ### Module visibility
 

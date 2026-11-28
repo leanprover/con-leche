@@ -54,7 +54,7 @@ well-formedness. -/
 section MembersRun
 
 variable {envC envI : Env} {pp : ConLeche.BlockShape} {formers : List ConstantVal}
-  {memberCtors : List (List (ConstantVal × Nat))} {mpC : EnvModelM V envC} {F : Nat}
+  {memberCtors : List (List (ConstantVal × Nat))} {mpC : EnvModelM V envC}
   {isRec : Bool} {A : Nat → (Name → Nat) → Term}
 
   {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
@@ -65,7 +65,7 @@ run's own block data. -/
 theorem blockMembersRun_seam
     (hN : BlockNamesOk (V := V)
       (blockDataOf V pp pk uOfD ppsOf) pp.formers)
-    (hS : BlockCtorsStage (V := V) F
+    (hS : BlockCtorsStage (V := V) 
       (blockDataOf V pp pk uOfD ppsOf) pp.lps pp.formers
       pp isRec A envI)
     (hcore : BlockCtorsCore mpC.base2
@@ -107,10 +107,10 @@ with its four identifications `rfl` at the run's own block data, and
 `0 < k` off the counting pass's first clause. -/
 theorem blockModelAt_seam
     {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-    (h : ConLeche.RecStageG .verified F envC pp rs)
+    (h : ConLeche.RecStageG .verified envC pp rs)
     (hN : BlockNamesOk (V := V)
       (blockDataOf V pp pk uOfD ppsOf) pp.formers)
-    (hS : BlockCtorsStage (V := V) F
+    (hS : BlockCtorsStage (V := V) 
       (blockDataOf V pp pk uOfD ppsOf) pp.lps pp.formers
       pp isRec A envI)
     (hcore : BlockCtorsCore mpC.base2
@@ -150,7 +150,7 @@ the family once every rule's components are bound by their frames; the
 prefix is the recursor type's (`blockRulePdomsAV_bounded`). -/
 theorem blockRecEqs_below_rows
     {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-    (h : ConLeche.RecStageG .verified F envC pp rs)
+    (h : ConLeche.RecStageG .verified envC pp rs)
     {fdoms0 es0 ihs : (Name → Nat) → Nat → Nat → List Term}
     {mk0 Rb0 : (Name → Nat) → Nat → Nat → Term}
     (hrow : ∀ (ψ : Name → Nat) (c : Nat)
@@ -207,7 +207,7 @@ five components do; the prefix is the recursor type's
 (`blockRulePdomsAV_params`). -/
 theorem blockRecEqs_params_rows
     {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-    (h : ConLeche.RecStageG .verified F envC pp rs)
+    (h : ConLeche.RecStageG .verified envC pp rs)
     {fdoms0 es0 ihs : (Name → Nat) → Nat → Nat → List Term}
     {mk0 Rb0 : (Name → Nat) → Nat → Nat → Term}
     (hrow : ∀ (c : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),

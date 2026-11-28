@@ -24,7 +24,7 @@ open ConLeche.Semantics
 open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape TargetMajor RecShape
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape RecShape
   CheckMode)
 
 universe w

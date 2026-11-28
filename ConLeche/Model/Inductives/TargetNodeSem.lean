@@ -33,7 +33,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal CheckM NestCtx NestHole BlockShape
-  BlockShape instPisWith nestHoles openPisAtFvars fueledOps PosTree PosNodeOk)
+  BlockShape instPisWith nestHoles openPisAtFvars pureOps PosTree PosNodeOk)
 
 universe w
 
@@ -44,7 +44,7 @@ variable {V : Type w} [SetTheory V]
 /-- **A member constructor's crest in its hole context** (`blockCtorHoleCtx`
 without the normal form): framed, in the context, read and graded. -/
 theorem blockCtorCrest {env : Env} {m : EnvModel V env} {ψ : Name → Nat}
-    (hin : Rules.RulesInputs V m ψ) {F : Nat}
+    (hin : Rules.RulesInputs V m ψ)
     {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool}
     (hN : BlockNamesOk (V := V) d formers) (hcore : BlockHoleCtxFacts m d lps formers p₁ isRec)
@@ -60,12 +60,12 @@ theorem blockCtorCrest {env : Env} {m : EnvModel V env} {ψ : Name → Nat}
     {crest : Expr}
     (hcrest : ConLeche.nestCrest (p.nestCtx fvsP env.find?).names (p.lps.map .param) fvsP holes
       ctor.1.type = some crest)
-    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env F
+    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) crest = .ok ty)
-    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env F
+    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) ty = .ok u)
     {tyN : Expr} {ksD : List ConLeche.NestFieldKind} {ts : List PosTree}
-    (hd : ConLeche.MemberCtorD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+    (hd : ConLeche.MemberCtorD (pureOps .verified) env (p.nestCtx fvsP env.find?)
       ctor.2 crest ksD tyN ts) :
     ∃ ca, (p.nestCtx fvsP env.find?).hiAt 0 = d.nP + d.k ∧
       Rules.Frame (d.nP + d.k) crest ∧
@@ -103,8 +103,7 @@ theorem blockCtorCrest {env : Env} {m : EnvModel V env} {ψ : Name → Nat}
 /-- **Every node of a member constructor's derivation is read in its stack
 context**, at the formers' model: `posD_nodeSem` from the constructor's
 crest (`blockCtorCrest`). -/
-theorem memberCtor_nodesSem {env : Env} (mk : EnvModelM V env)
-    {F : Nat} {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
+theorem memberCtor_nodesSem {env : Env} (mk : EnvModelM V env) {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool}
     (hN : BlockNamesOk (V := V) d formers) (hcore : BlockHoleCtxFacts mk.base2 d lps formers p₁ isRec)
     {p : BlockShape} (hnames : p.memberNames = d.memberNames)
@@ -120,12 +119,12 @@ theorem memberCtor_nodesSem {env : Env} (mk : EnvModelM V env)
     {crest : Expr}
     (hcrest : ConLeche.nestCrest (p.nestCtx fvsP env.find?).names (p.lps.map .param) fvsP holes
       ctor.1.type = some crest)
-    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env F
+    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) crest = .ok ty)
-    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env F
+    {u : Level} (hsort : ConLeche.ensureSortCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) ty = .ok u)
     {tyN : Expr} {ksD : List ConLeche.NestFieldKind} {ts : List PosTree}
-    (hd : ConLeche.MemberCtorD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+    (hd : ConLeche.MemberCtorD (pureOps .verified) env (p.nestCtx fvsP env.find?)
       ctor.2 crest ksD tyN ts) (ψ : Name → Nat) :
     NodesSem mk.base2 ψ (p.nestCtx fvsP env.find?) (d.holeCtx ψ).reverse ts := by
   obtain ⟨ca, hhi, hfr, hCP, hca, hgr⟩ := blockCtorCrest (Rules.RulesInputs.ofSem mk ψ) hN hcore
@@ -142,8 +141,7 @@ theorem memberCtor_nodesSem {env : Env} (mk : EnvModelM V env)
 /-- **Every node of a seed's derivation is read in its stack context**, at
 the formers' model: `posD_nodeSem` from the seed's parameters, in the hole
 context by their leaves (`blockHoleCtx_canon`). -/
-theorem seed_nodesSem {env : Env} (mk : EnvModelM V env)
-    {F : Nat} {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
+theorem seed_nodesSem {env : Env} (mk : EnvModelM V env) {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool}
     (hN : BlockNamesOk (V := V) d formers) (hcore : BlockHoleCtxFacts mk.base2 d lps formers p₁ isRec)
     {p : BlockShape} (hnames : p.memberNames = d.memberNames)
@@ -155,7 +153,7 @@ theorem seed_nodesSem {env : Env} (mk : EnvModelM V env)
     (hholes : nestHoles (p.nestCtx fvsP env.find?) = some holes)
     (hcov : ContCover mk (p.nestCtx fvsP env.find?))
     {key : ConLeche.NestKey} {ts : List PosTree}
-    (hd : ConLeche.PosD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+    (hd : ConLeche.PosD (pureOps .verified) env (p.nestCtx fvsP env.find?)
       (.seed key) ts) (ψ : Name → Nat) :
     NodesSem mk.base2 ψ (p.nestCtx fvsP env.find?) (d.holeCtx ψ).reverse ts := by
   have hcanon := blockHoleCtx_canon (ψ := ψ) hN hcore.1 (fun t ht ρ h => hcore.2.2.2 t ht ψ ρ h)
@@ -231,7 +229,7 @@ recorded normal form, typed at the hole context, whose forest is among the
 listed nodes `ns` — the calls' landing at node `0` reads a container
 field's node there — and whose entry (the root frame's, at the block's
 own levels and parameters) is recorded in the table `tbl`. -/
-@[expose] def MemberForests (F : Nat) (envI : Env) (pp : BlockShape)
+@[expose] def MemberForests (envI : Env) (pp : BlockShape)
     (nfsR : List (List Expr)) (fvsP : List Expr)
     (tbl : List ConLeche.NestCtorNf) (ns : List PosTree) : Prop :=
   ∃ cvTa0 rest holes, pp.formers.head? = some cvTa0 ∧
@@ -241,11 +239,11 @@ own levels and parameters) is recorded in the table `tbl`. -/
       ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor → ∃ crest ks ts,
         ConLeche.nestCrest (pp.nestCtx fvsP envI.find?).names (pp.lps.map .param) fvsP holes
           ctor.1.type = some crest ∧
-        ConLeche.MemberCtorD (fueledOps .verified F) envI (pp.nestCtx fvsP envI.find?)
+        ConLeche.MemberCtorD (pureOps .verified) envI (pp.nestCtx fvsP envI.find?)
           ctor.2 crest ks ((nfsR.getD m []).getD j default) ts ∧
-        (∃ ty u, ConLeche.inferTypeCore .verified false envI F
+        (∃ ty u, ConLeche.inferTypeCore .verified false envI
           ((pp.nestCtx fvsP envI.find?).hiAt 0) crest = .ok ty ∧
-          ConLeche.ensureSortCore .verified false envI F
+          ConLeche.ensureSortCore .verified false envI
             ((pp.nestCtx fvsP envI.find?).hiAt 0) ty = .ok u) ∧
         (∀ u ∈ PosTree.forest ts, u ∈ ns) ∧
         (⟨ctor.1.name, (pp.nestCtx fvsP envI.find?).lps.map .param,

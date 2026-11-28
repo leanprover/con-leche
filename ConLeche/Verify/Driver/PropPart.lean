@@ -52,14 +52,14 @@ theorem typeIsPropC_sound {E : Env} (henv : EnvWF E) {cv : ConstantVal}
   obtain ⟨jsty, s₁⟩ := r
   rw [hi] at h
   simp only [Except.bind] at h
-  obtain ⟨hs₁, ⟨F₁, hF₁⟩, hw₁⟩ := triple_iff_run.mp (inferK_spec henv hs hw) jsty s₁ hi
+  obtain ⟨hs₁, hF₁, hw₁⟩ := triple_iff_run.mp (inferK_spec henv hs hw) jsty s₁ hi
   cases ho : opSIxC .verified (mkFEnv E) 0 jsty s₁ with
   | error e => rw [ho] at h; exact nomatch h
   | ok r =>
   obtain ⟨u, s₂⟩ := r
   rw [ho] at h
   simp only at h
-  obtain ⟨-, ⟨F₂, hF₂⟩⟩ := triple_iff_run.mp (opSIxC_spec henv hs₁ hw₁) u s₂ ho
+  obtain ⟨-, hF₂⟩ := triple_iff_run.mp (opSIxC_spec henv hs₁ hw₁) u s₂ ho
   have hq : Level.isEquiv u .zero = some true := by
     cases hq : Level.isEquiv u .zero with
     | none => rw [hq] at h; exact nomatch h
@@ -67,9 +67,7 @@ theorem typeIsPropC_sound {E : Env} (henv : EnvWF E) {cv : ConstantVal}
       rw [hq] at h
       cases h
       rfl
-  refine ⟨max F₁ F₂, jsty, u, ?_, ?_, hq⟩
-  · exact ((fueledOpsM .verified).inferType E 0 cv.type).property (Nat.le_max_left F₁ F₂) hF₁
-  · exact ((fueledOpsM .verified).ensureSort E 0 jsty).property (Nat.le_max_right F₁ F₂) hF₂
+  exact ⟨jsty, u, hF₁, hF₂, hq⟩
 
 /-- The head of the inferred flags: an accept there is the statement's clauses and its
 inference over the part below its name. -/

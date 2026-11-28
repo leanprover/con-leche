@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.Cached.KnotC
-public import ConLeche.Verify.BridgeDecl
+import ConLeche.Kernel.CheckerBase
 import ConLeche.Cached.CheckerC
 
 public section
@@ -15,7 +15,7 @@ states, so extending the cache lifetime from one entry call to one
 declaration needs no new state invariant: this file provides the shared
 entry points' triples (`opI_spec`, `opW_spec`, `opB_spec`,
 `opS_spec`) — a successful shared-state operation run from any `CSOK`
-state preserves the invariant and answers what the pure fueled family
+state preserves the invariant and answers what the pure operation
 answers — and the same triples at the `sharedOpsC` projections a generic
 checker function calls (`inferS_spec`, `whnfS_spec`, `defeqS_spec`,
 `sortS_spec`: `vcgen` finds a spec by the program's head, and a triple
@@ -46,46 +46,42 @@ open scoped Lean.Order
 
 variable {mode : CheckMode}
 
-/-! ## Shared entry points simulate the fueled families -/
+/-! ## Shared entry points simulate the pure operations -/
 
 section Runners
 
 variable {env : Env} {s₀ : CState}
 
-/-- Shared `inferType` simulates the fueled family. -/
+/-- Shared `inferType` simulates the pure one. -/
 theorem opI_spec (henv : EnvWF env) {d : Nat}
     {e : Expr} (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ opI .verified (mkFEnv env) d e
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs ((fueledOpsM .verified).inferType env d e) v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).inferType env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
   ((ssimC env henv checkFuel).infer hs rfl hw).triple relEC_inv
 
-/-- Shared `whnf` simulates the fueled family. -/
+/-- Shared `whnf` simulates the pure one. -/
 theorem opW_spec (henv : EnvWF env) {d : Nat}
     {e : Expr} (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ opW .verified (mkFEnv env) d e
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs ((fueledOpsM .verified).whnf env d e) v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).whnf env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
   ((ssimC env henv checkFuel).whnf hs rfl hw).triple relEC_inv
 
-/-- Shared `isDefEq` simulates the fueled family. -/
+/-- Shared `isDefEq` simulates the pure one. -/
 theorem opB_spec (henv : EnvWF env) {d : Nat} {a b : Expr}
     (hs : CSOK .verified false env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ opB .verified (mkFEnv env) d a b
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs ((fueledOpsM .verified).isDefEq env d a b) v; ⊤⦄ :=
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).isDefEq env d a b = .ok v; ⊤⦄ :=
   ((ssimC env henv checkFuel).defeq hs rfl rfl hwa hwb).tripleVC
 
-/-- Shared `ensureSort` simulates the fueled family: the body walk's
-answer at the fueled helper is the shared operation's (`ensureSort_def`). -/
+/-- Shared `ensureSort` simulates the pure one: the body walk's answer at
+the pure helper is the shared operation's (`ensureSort_def`, by definition). -/
 theorem opS_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ opS .verified (mkFEnv env) d e
-    ⦃fun u s' => CSOK .verified false env s' ∧ Runs ((fueledOpsM .verified).ensureSort env d e) u; ⊤⦄ :=
-  triple_iff_run.mpr fun u s' hr => by
-    obtain ⟨hs', F, h⟩ :=
-      triple_iff_run.mp (ensureSortC_spec (ssimC env henv checkFuel) hs hw) u s' hr
-    rw [ensureSort_atF, ensureSort_def] at h
-    exact ⟨hs', F, h⟩
+    ⦃fun u s' => CSOK .verified false env s' ∧ (pureOps .verified).ensureSort env d e = .ok u; ⊤⦄ :=
+  ensureSortC_spec (ssimC env henv checkFuel) hs hw
 
 /-! The shared operations as triples at the `sharedOpsC` projections, the
 form a walk calls them in (`vcgen` finds a spec by the program's head). -/
@@ -93,14 +89,14 @@ form a walk calls them in (`vcgen` finds a spec by the program's head). -/
 theorem inferS_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     {s₀ : CState} (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).inferType env d e
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs ((fueledOpsM .verified).inferType env d e) v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).inferType env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
   opI_spec henv hs hw
 
 theorem whnfS_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     {s₀ : CState} (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).whnf env d e
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs ((fueledOpsM .verified).whnf env d e) v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).whnf env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
   opW_spec henv hs hw
 
@@ -108,13 +104,13 @@ theorem defeqS_spec (henv : EnvWF env) {d : Nat}
     {a b : Expr} {s₀ : CState} (hs : CSOK .verified false env s₀) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).isDefEq env d a b
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs ((fueledOpsM .verified).isDefEq env d a b) v; ⊤⦄ :=
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).isDefEq env d a b = .ok v; ⊤⦄ :=
   opB_spec henv hs hwa hwb
 
 theorem sortS_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     {s₀ : CState} (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).ensureSort env d e
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs ((fueledOpsM .verified).ensureSort env d e) v; ⊤⦄ :=
+    ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).ensureSort env d e = .ok v; ⊤⦄ :=
   opS_spec henv hs hw
 
 end Runners

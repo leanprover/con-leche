@@ -9,6 +9,7 @@ public import ConLeche.Verify.Inductives.HoleImg
 import ConLeche.Kernel.Inductives.RecCheck
 import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.InstLevels
+import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Denote.IndFrame
 

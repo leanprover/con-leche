@@ -55,7 +55,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Model.Rules
 
-open ConLeche (Env Expr Name Level NestCtx NestHole closeTelescope fueledOps PosD PosJ
+open ConLeche (Env Expr Name Level NestCtx NestHole closeTelescope pureOps PosD PosJ
   NestFieldKind PosTree MemberCtorD)
 
 universe w
@@ -187,22 +187,22 @@ end Motive
 /-- **The whnf step reads like its input** (`red_sound_ty`): the subject
 walked here is always a TYPE (a constructor field), never the point
 ("not pt" source (1)). -/
-theorem red_whnf (hin : RulesInputs V m φ) {F dep : Nat} {e w : Expr}
-    (hw : (fueledOps .verified F).whnf env dep e = .ok w) (hfr : Frame dep e)
+theorem red_whnf (hin : RulesInputs V m φ) {dep : Nat} {e w : Expr}
+    (hw : (pureOps .verified).whnf env dep e = .ok w) (hfr : Frame dep e)
     {Δa : List Term} {ea : Term} (hC : CtxOkP m φ dep Δa e)
     (hea : denote m.acval env φ dep e = some ea) (hgr : GradedTy V Δa ea) :
     Frame dep w ∧ LeavesSub w e ∧ ∃ nda, denote m.acval env φ dep w = some nda ∧
       GradedTy V Δa nda ∧ ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea = interp V ρ nda := by
   obtain ⟨hfrw, hsub, wa, hwa, hgw, heq⟩ := red_sound_ty hin
-    (ConLeche.Rules.whnf_bridge (show ConLeche.whnf .verified false env F dep e = .ok w from hw))
+    (ConLeche.Rules.whnf_bridge (show ConLeche.whnf .verified false env dep e = .ok w from hw))
         hfr
     hC.toCtxOk hea hgr
   exact ⟨hfrw, hsub, wa, hwa, hgw, heq⟩
 
 /-- **The derivation's outputs read like its inputs** (see the module
 docstring), by induction on the derivation. -/
-theorem posD_red (hin : RulesInputs V m φ) {ctx : NestCtx} {F : Nat} :
-    ∀ {J : PosJ} {ts : List PosTree}, PosD (fueledOps .verified F) env ctx J ts → RedJ m φ J := by
+theorem posD_red (hin : RulesInputs V m φ) {ctx : NestCtx} :
+    ∀ {J : PosJ} {ts : List PosTree}, PosD (pureOps .verified) env ctx J ts → RedJ m φ J := by
   intro J ts h
   induction h with
   | @const prog dep kb e w hw hocc =>
@@ -337,9 +337,9 @@ theorem posD_red (hin : RulesInputs V m φ) {ctx : NestCtx} {F : Nat} :
 /-- **A member constructor's normal form reads like it** (its
 derivation's telescope, at the block's depth; the normal form is the
 closing of the outputs). -/
-theorem memberCtorD_red (hin : RulesInputs V m φ) {ctx : NestCtx} {F : Nat}
+theorem memberCtorD_red (hin : RulesInputs V m φ) {ctx : NestCtx}
     {nF : Nat} {crest : Expr} {ks : List NestFieldKind} {tyN : Expr} {ts : List PosTree}
-    (hd : MemberCtorD (fueledOps .verified F) env ctx nF crest ks tyN ts)
+    (hd : MemberCtorD (pureOps .verified) env ctx nF crest ks tyN ts)
     (hfr : Frame (ctx.hiAt 0) crest) {Δa : List Term} {ca : Term}
     (hC : CtxOkP m φ (ctx.hiAt 0) Δa crest)
     (hca : denote m.acval env φ (ctx.hiAt 0) crest = some ca) (hgr : GradedTy V Δa ca) :

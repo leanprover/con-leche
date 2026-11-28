@@ -121,9 +121,9 @@ theorem find?_of_mem_nodup {env : Env} (hnd : NodupNames env) {c : ConstantInfo}
 /-- **What one accepted declaration stores of what it declares.**  Every
 record kind that declares a constant stores it under its own name, with
 its own level parameters and its declared type. -/
-theorem checkDecl_declares {env env₂ : Env} {F : Nat}
+theorem checkDecl_declares {env env₂ : Env}
     {pd : Declaration}
-    (h : checkDecl .verified (fueledOps .verified F) pins env pd = .ok env₂)
+    (h : checkDecl .verified (pureOps .verified) pins env pd = .ok env₂)
     {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :
     ∃ c ∈ env₂.consts, c.name = cv.name ∧
       c.toConstantVal.levelParams = cv.levelParams ∧
@@ -197,7 +197,7 @@ theorem declsRun_declares {ds : List Declaration} {p q : Nat × FEnv}
   | @cons pd ds p p₁ q hstep rest ih =>
     intro hfe hm pd' hmem cv hcv
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
-    obtain ⟨hm₁, hfe₁, -, F, hF⟩ := checkDeclStepC_model hfe hm (CSOKF.fresh _) hstepC
+    obtain ⟨hm₁, hfe₁, -, hF⟩ := checkDeclStepC_model hfe hm (CSOKF.fresh _) hstepC
     rcases List.mem_cons.mp hmem with rfl | hmem'
     · obtain ⟨c, hc, h1, h2, h3⟩ := checkDecl_declares hF hcv
       obtain ⟨new, hnew, -⟩ := (declsRun_chain .verified rest (PushChain.self hfe₁)).2.1

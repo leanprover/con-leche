@@ -368,7 +368,7 @@ end Generic
 
 section Member
 
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
+variable {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
   {formers : List ConstantVal} {block : List ConstantInfo}
   {memberCtors : List (List (ConstantVal × Nat))}
   {out : List (ConstantVal × TargetMajor × List Expr)}
@@ -404,15 +404,15 @@ structure GenMemAt (mpC : EnvModelM V envC) (d : BlockData V) (pp : BlockShape)
 set_option maxHeartbeats 4000000 in
 /-- **A member class's facts, from the run** (`genRows3_mem`'s preamble). -/
 theorem genMemAt_of
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
     {ppsOf : Nat → (Name → Nat) → List Term}
     {isRec : Bool} {A : Nat → (Name → Nat) → Term} {envI' : Env}
     (hdR : d = blockDataOf V pp pk uOfD ppsOf)
     (hN : BlockNamesOk (V := V) d pp.formers)
-    (hSt : BlockCtorsStage (V := V) F d pp.lps pp.formers pp isRec A envI'
+    (hSt : BlockCtorsStage (V := V) d pp.lps pp.formers pp isRec A envI'
      )
     (hcore : BlockCtorsCore mpC.base2 d pp.lps pp.formers pp isRec A d.k)
     (hlfp : d.toLfp ∈ mpC.lfpBlocks)
@@ -504,9 +504,9 @@ set_option maxHeartbeats 4000000 in
 /-- **The major lies in the member's carrier** at the recursor's
 parameters and index tuple (`genRows3_mem`'s class step). -/
 theorem genMem_major
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {isRec : Bool} {cvT : ConstantVal} {j i t : Nat} {ctor : ConstantVal × Nat}
@@ -548,9 +548,9 @@ theorem genMem_major
 /-- **Above `Prop` the member's carrier holds no point**: the major is an
 injection (`blockCarrier_case`), and no injection is the point there. -/
 theorem genMem_ne_pt
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {isRec : Bool} {cvT : ConstantVal} {j i t : Nat} {ctor : ConstantVal × Nat}
@@ -600,9 +600,9 @@ theorem genMem_w_of_lic {isRec : Bool} {cvT : ConstantVal} {j i t : Nat}
 carrier at the recursor's parameters is strict (`genMem_w_of_lic`), so
 the major is not the point. -/
 theorem genMem_S
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {isRec : Bool} {cvT : ConstantVal} {j i t : Nat} {ctor : ConstantVal × Nat}
@@ -720,9 +720,9 @@ the member is `Prop` at the recursor's levels (above it the carrier holds
 no point), hence at the constructor's, and every application of the
 constructor is the point. -/
 theorem genMem_P
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {isRec : Bool} {cvT : ConstantVal} {j i t : Nat} {ctor : ConstantVal × Nat}
@@ -828,9 +828,9 @@ of the constructor's parameter telescope (a telescope of types), so
 they are equal, and the indices are then fits of the member's index
 telescope at the same parameters, so they are equal too. -/
 theorem genMem_U
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {isRec : Bool} {cvT : ConstantVal} {j i t : Nat} {ctor : ConstantVal × Nat}
@@ -939,9 +939,9 @@ constructor applied to the recursor's own parameters, whose stored fit's
 index clause is the recursor's index tuple (the index pin); the spine
 fits both types. -/
 theorem genMem_K
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {isRec : Bool} {cvT : ConstantVal} {j i t : Nat} {ctor : ConstantVal × Nat}
@@ -1064,9 +1064,9 @@ injections of spines hole-fitting there (`blockCarrier_case`); by
 injectivity (`mkInj`) the fields are that spine, so they fit at the
 recursor's parameter frame. -/
 theorem genMem_T
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {isRec : Bool} {cvT : ConstantVal} {j i t : Nat} {ctor : ConstantVal × Nat}
@@ -1153,9 +1153,9 @@ set_option maxHeartbeats 8000000 in
 the reading crossings (`blockRuleTVa_run`, `blockRecDenote_cross`), then
 the base-frame facts above. -/
 theorem genMemExtra
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out)
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {isRec : Bool} {cvT : ConstantVal} {j i t : Nat} {ctor : ConstantVal × Nat}
@@ -1283,7 +1283,7 @@ end Member
 
 section Outside
 
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo}
+variable {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo}
   {out : List (ConstantVal × TargetMajor × List Expr)}
   {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
   {cvc : Nat → ConstantVal}
@@ -1311,9 +1311,9 @@ there, whose satisfaction carries to the constructor's binders
 (`genOutCtorFit`); the binders are a closed telescope of types, so the
 conditional comparison is an equation (`spineFit_eq_of_cond`). -/
 theorem genOut_pins
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g) (hcov : LfpCover mpC [])
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r) (hMo : (tgtMajor out j).member = none)
     {i : Nat} {ctor : ConstantVal × Nat} (hctor : r.2.2.2[i]? = some ctor)
@@ -1434,7 +1434,7 @@ set_option maxHeartbeats 4000000 in
 parameter frame (the pins' readings at the prefix) and the recursor's
 index tuple (`genRows3_out`'s class step). -/
 theorem genOut_major
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r)
@@ -2027,9 +2027,9 @@ constructor at the class's levels, applied to the pins' readings
 (`ys₀`, the class's parameters) and the same fields, fits its type there
 (`genOutCtorRefit`) and is the same injection (`LfpClause.ctor`). -/
 theorem genOut_T
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g) (hcov : LfpCover mpC [])
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r) (hMo : (tgtMajor out j).member = none)
@@ -2183,9 +2183,9 @@ here (`genOutNZ`, `genRun_outW`), so the carrier's decomposition there is
 that injection (`mkInj`): the fields hole-fit at the pins' frame —
 `genRow3_core` does the rest. -/
 theorem genRows3_out
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g) (hcov : LfpCover mpC [])
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     (hD : ∀ ψ ρ, GenClsDec pp out mpC d Dc mc cvc ψ ρ)
     (hDI : ∀ ψ ρ, GenClsDecInv pp out mpC d Dc mc cvc ψ ρ)
@@ -2321,7 +2321,7 @@ telescope at the same parameters (the constructor's are the pins', the
 recursor's the class's: equal by the `.nested` pins), compared where
 neither is the point — so equal. -/
 theorem genOut_pin (hcov : LfpCover mpC [])
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r)
@@ -2446,9 +2446,9 @@ theorem genOut_pin (hcov : LfpCover mpC [])
 set_option maxHeartbeats 8000000 in
 /-- **The case split's facts at an outside rule**, at the recursors' cons. -/
 theorem genOutExtra
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g) (hcov : LfpCover mpC [])
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r) (hMo : (tgtMajor out j).member = none)

@@ -40,7 +40,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal IndCaps CheckM NestCtx
-  NestHole NestCtorNf BlockShape BlockShape TargetMajor fueledOps PosD PosTree
+  NestHole NestCtorNf BlockShape BlockShape TargetMajor pureOps PosD PosTree
   NestFieldKind PosNodeOk closeTelescope targetPiDomsWith targetMajorNfs
   openPisAtFvars)
 
@@ -215,15 +215,15 @@ call's arguments at the node's key, read at a stack of which the node's
 frames are a suffix: the match reads its recorded side up to annotations
 (`targetClassMatch_congr`). -/
 theorem nodeMajor_of_call {ops : ConLeche.CheckerOps CheckM} {env : Env} {ctx : NestCtx}
-    {o : PosTree} (hok : PosNodeOk ops env ctx o) {F : Nat} {envC : Env} {p : BlockShape}
+    {o : PosTree} (hok : PosNodeOk ops env ctx o) {envC : Env} {p : BlockShape}
     {formerTys : List Expr} {M : TargetMajor} (hMo : M.member = none)
     (hind : M.ind ∈ o.grp.map (·.1)) {us' : List Level} (hlv : us' = o.key.lvls) {P : List Expr}
-    (hCM : ClassMatches F envC p formerTys M us' P) {args : List Expr} {X prog : List NestHole}
+    (hCM : ClassMatches envC p formerTys M us' P) {args : List Expr} {X prog : List NestHole}
     (hprog : prog = X ++ o.anc) {b D : Nat} {fvsF : List Expr} (hb : ctx.hiAt prog.length ≤ b)
     (hPl : P.length = o.key.ds.length) (htake : args.take o.key.ds.length = o.key.ds)
     (hargs : ∀ (q : Nat) (xM xW : Expr), P[q]? = some xM → args[q]? = some xW →
       Expr.ErasedEq xM (Expr.substFvars b D (callSubst ctx prog fvsF) xW)) :
-    NodeMajor F envC p formerTys ctx M o := by
+    NodeMajor envC p formerTys ctx M o := by
   refine ⟨hMo, hind, ?_⟩
   have hocc : o.anc = o.occ ∨ o.anc = [] := by
     rcases hok.2.2.2.2.2 with ⟨h, -⟩ | ⟨h, -⟩
@@ -254,15 +254,15 @@ annotations, the node's key parameters read back at a stack of which the
 node's frames are a suffix — its own read-back (`nodeRb` at its
 occurrence), below its frames. -/
 theorem nodeMajor_of_pre {ops : ConLeche.CheckerOps CheckM} {env : Env} {ctx : NestCtx}
-    {o : PosTree} (hok : PosNodeOk ops env ctx o) {F : Nat} {envC : Env} {p : BlockShape}
+    {o : PosTree} (hok : PosNodeOk ops env ctx o) {envC : Env} {p : BlockShape}
     {formerTys : List Expr} {M : TargetMajor} (hMo : M.member = none)
     (hind : M.ind ∈ o.grp.map (·.1)) {us' : List Level} (hlv : us' = o.key.lvls) {P : List Expr}
-    (hCM : ClassMatches F envC p formerTys M us' P) {S X : List NestHole} (hS : S = X ++ o.anc)
+    (hCM : ClassMatches envC p formerTys M us' P) {S X : List NestHole} (hS : S = X ++ o.anc)
     (hPl : P.length = o.key.ds.length)
     (hE : ∀ (q : Nat) (xM xP : Expr), P[q]? = some xM →
       (o.key.ds.map (·.replaceFVars (ConLeche.nestHoleImg ctx S)))[q]? = some xP →
       Expr.ErasedEq xM xP) :
-    NodeMajor F envC p formerTys ctx M o := by
+    NodeMajor envC p formerTys ctx M o := by
   refine ⟨hMo, hind, ?_⟩
   have hrb : o.key.ds.map (·.replaceFVars (ConLeche.nestHoleImg ctx S))
       = o.key.ds.map (nodeRb ctx o.occ) := by

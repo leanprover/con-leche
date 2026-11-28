@@ -61,9 +61,4 @@ theorem natLit_factsAV {ρ : Nat → V} {za sa natA : Term}
       rw [interp_app]
       exact app_mem_piR_pos Nat.one_ne_zero hsucc ihm
 
-open ConLeche (CheckMode Env Expr Name inferTypeCore inferBody
-  natLitSupported)
-
-variable {env : Env} {φ : Name → Nat} {fuel : Nat}
-
 end ConLeche.Semantics

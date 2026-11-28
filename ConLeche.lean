@@ -8,7 +8,6 @@ public import ConLeche.Kernel.Level
 public import ConLeche.Kernel.Env
 public import ConLeche.Kernel.PropRead
 public import ConLeche.Kernel.TypeChecker
-public import ConLeche.Kernel.CoreIO
 public import ConLeche.Kernel.Checker
 public import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.Level
@@ -20,9 +19,8 @@ public import ConLeche.Verify.InferIOLemmas
 public import ConLeche.Verify.InferIOLeaves
 public import ConLeche.SetTheory.Basic
 public import ConLeche.SetTheory.Core
-public import ConLeche.Verify.Mono
 public import ConLeche.Verify.Deep
-public import ConLeche.Verify.BridgeDecl
+public import ConLeche.Verify.CheckDeclInv
 public import ConLeche.Verify.OfReducePin
 public import ConLeche.Verify.Rules.Bridge
 public import ConLeche.Verify.Rules.Refine

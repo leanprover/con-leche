@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Rules.Refine
-public import ConLeche.Kernel.CoreIO
+public import ConLeche.Kernel.TypeChecker
 import ConLeche.Verify.Rules.Bridge
 public import ConLeche.Kernel.Inductives.Positivity
 
@@ -27,21 +27,21 @@ open ConLeche
 
 variable {env₁ env₂ : Env}
 
-theorem whnf_refine (h : EnvRefines env₁ env₂) {fuel d : Nat} {e e' : Expr}
-    (hr : whnf .verified false env₁ fuel d e = .ok e') : Red env₂ d e e' :=
+theorem whnf_refine (h : EnvRefines env₁ env₂) {d : Nat} {e e' : Expr}
+    (hr : whnf .verified false env₁ d e = .ok e') : Red env₂ d e e' :=
   Red.refine h (whnf_bridge hr)
 
-theorem isDefEqCore_refine (h : EnvRefines env₁ env₂) {fuel d : Nat} {a b : Expr}
-    (hr : isDefEqCore .verified false env₁ fuel d a b = .ok true) : DefEq env₂ d a b :=
+theorem isDefEqCore_refine (h : EnvRefines env₁ env₂) {d : Nat} {a b : Expr}
+    (hr : isDefEqCore .verified false env₁ d a b = .ok true) : DefEq env₂ d a b :=
   DefEq.refine h (isDefEqCore_bridge hr)
 
-theorem inferTypeCore_refine (h : EnvRefines env₁ env₂) {fuel d : Nat} {e t : Expr}
-    (hr : inferTypeCore .verified false env₁ fuel d e = .ok t) : Infer env₂ .full d e t :=
+theorem inferTypeCore_refine (h : EnvRefines env₁ env₂) {d : Nat} {e t : Expr}
+    (hr : inferTypeCore .verified false env₁ d e = .ok t) : Infer env₂ .full d e t :=
   Infer.refine h (inferTypeCore_bridge hr)
 
-theorem inferTypeCoreIO_refine (h : EnvRefines env₁ env₂) {fuel d : Nat} {e t : Expr}
-    (hr : inferTypeCoreIO .verified false env₁ fuel d e = .ok t) : Infer env₂ .io d e t :=
-  Infer.refine h (inferTypeCoreIO_bridge hr)
+theorem inferTypeIO_refine (h : EnvRefines env₁ env₂) {d : Nat} {e t : Expr}
+    (hr : inferTypeIO .verified false env₁ d e = .ok t) : Infer env₂ .io d e t :=
+  Infer.refine h (inferTypeIO_bridge hr)
 
 /-- **A telescope of reductions**: `e` at depth `i` reduces to a Π over the first domain, whose
 body opened at `i` is again such a telescope, `n` times, and then to the sort `s`. -/
@@ -63,12 +63,12 @@ theorem TeleRed.refine (h : EnvRefines env₁ env₂) :
   | _, _ + 1, _, [], _, ht => nomatch ht
 
 /-- **The telescope walk's run is a telescope of reductions.** -/
-theorem whnfTelescope_teleRed {env : Env} {F : Nat} :
+theorem whnfTelescope_teleRed {env : Env} :
     ∀ (i n : Nat) (e : Expr) (bs : List Expr) (s : Level),
-      whnfTelescope (fueledOps .verified F) env i n e = .ok (bs, s) → TeleRed env i n e bs s
+      whnfTelescope (pureOps .verified) env i n e = .ok (bs, s) → TeleRed env i n e bs s
   | i, 0, e, bs, s, hr => by
     unfold whnfTelescope at hr
-    cases hw : (fueledOps .verified F).whnf env i e with
+    cases hw : (pureOps .verified).whnf env i e with
     | error _ => rw [hw] at hr; exact nomatch hr
     | ok w =>
       rw [hw] at hr
@@ -80,14 +80,14 @@ theorem whnfTelescope_teleRed {env : Env} {F : Nat} :
       | _ => simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at hr
   | i, n + 1, e, bs, s, hr => by
     unfold whnfTelescope at hr
-    cases hw : (fueledOps .verified F).whnf env i e with
+    cases hw : (pureOps .verified).whnf env i e with
     | error _ => rw [hw] at hr; exact nomatch hr
     | ok w =>
       rw [hw] at hr
       cases w with
       | forallE dom body =>
         simp only [bind, Except.bind] at hr
-        cases hrest : whnfTelescope (fueledOps .verified F) env (i + 1) n
+        cases hrest : whnfTelescope (pureOps .verified) env (i + 1) n
             (body.instantiate1 (.fvar i dom)) with
         | error _ => rw [hrest] at hr; exact nomatch hr
         | ok p =>
@@ -101,12 +101,12 @@ theorem whnfTelescope_teleRed {env : Env} {F : Nat} :
 /-- **A former's reduct at a refinement is a telescope of reductions at the refined
 environment**: its closed telescope's domains and sort are reached from its type by reduction
 there. -/
-theorem reducedFormer_refine (h : EnvRefines env₁ env₂) {F n : Nat} {cv f : ConstantVal}
-    (hr : reducedFormer (fueledOps .verified F) env₁ cv n = .ok f) :
+theorem reducedFormer_refine (h : EnvRefines env₁ env₂) {n : Nat} {cv f : ConstantVal}
+    (hr : reducedFormer (pureOps .verified) env₁ cv n = .ok f) :
     ∃ bs s, f = { cv with type := closeTelescope bs 0 (.sort s) } ∧
       TeleRed env₂ 0 n cv.type bs s := by
   unfold reducedFormer at hr
-  cases ht : whnfTelescope (fueledOps .verified F) env₁ 0 n cv.type with
+  cases ht : whnfTelescope (pureOps .verified) env₁ 0 n cv.type with
   | error _ => rw [ht] at hr; exact nomatch hr
   | ok p =>
     rw [ht] at hr

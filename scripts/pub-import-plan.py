@@ -54,6 +54,17 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # knot_induct₂ (agent/fuelfree): `EnvExt.lean`'s statements name `pureFns` (`knot_ext`),
+    # `whnfTelescope` and `reducedFormer` through this; the census attributes them elsewhere.
+    # Measured by demoting it alone (unknown identifier `pureFns`,
+    # `EnvExt.lean:556`; `whnfTelescope`, `:579`; `reducedFormer`, `:607`).
+    ('ConLeche.Verify.EnvExt', 'ConLeche.Kernel.Inductives.BlockTail'),
+    # fuel-free port: `BridgeWfImp.lean`'s statements name `Expr`, `Name`, `natOpNames`
+    # (`BridgeWfImp.lean:42`, `:52`) and `Bridge.lean`'s `Env`, `WhnfCoreBridge`
+    # (`Bridge.lean:32`, `:33`) through these.  Each measured by demoting it alone (unknown
+    # identifier at the cited line).
+    ('ConLeche.Verify.BridgeWfImp', 'ConLeche.Kernel.Checker'),
+    ('ConLeche.Verify.Rules.Bridge', 'ConLeche.Verify.Rules.Defs'),
     # task #629 (con-ron #166): `PureRun.lean`'s statements name `BlockRun` (through `Scoped`) and
     # `FreshNames` (`PushChain`, through `IotaRead`); `IsModelRecords.lean`'s name `constantsOf`
     # (`IsModel`), `checkDecl` (`Kernel.CheckDecl`) and reach `ConstantInfo.dropCaps` by
@@ -116,8 +127,9 @@ FALLBACK = {
     ('ConLeche.Verify.Cached.Scoped', 'ConLeche.Verify.Inductives.GenRecRun'),
     # task #469 (measured in #463's merge): `Verify/Rules/Refine.lean`'s statements name
     # `inferTypeCoreIO`, `whnfTelescope`, `EnvRefines` through these (unknown identifier at
-    # `Refine.lean:43`, `:68`, `:30` when each is demoted alone).
-    ('ConLeche.Verify.Rules.Refine', 'ConLeche.Kernel.CoreIO'),
+    # `Refine.lean:43`, `:68`, `:30` when each is demoted alone; `inferTypeCoreIO` is now
+    # `inferTypeIO`, in `Kernel/TypeChecker`).
+    ('ConLeche.Verify.Rules.Refine', 'ConLeche.Kernel.TypeChecker'),
     ('ConLeche.Verify.Rules.Refine', 'ConLeche.Kernel.Inductives.Positivity'),
     ('ConLeche.Verify.Rules.Refine', 'ConLeche.Rules.Refine'),
     # task #463: the context model's files state over `Env`, `Expr`, `natFragOk` through these.
@@ -534,10 +546,10 @@ FALLBACK = {
     # re-exports the model calls demotable, each MEASURED by demoting it
     # alone.  `NestPosC`'s public simulation theorems are stated over
     # `sharedOpsC` (`CheckerC`; `Unknown identifier sharedOpsC`, `:401`),
-    # `fueledOpsM` (`BridgeDecl`; `:402`) and `SimC`/`CSOK`/`CState`
+    # `pureOps` (`CheckerBase`; `:402`) and `SimC`/`CSOK`/`CState`
     # (`SimC`; `:115`), which the model does not attribute.
     ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Cached.CheckerC'),
-    ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Verify.BridgeDecl'),
+    ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Kernel.CheckerBase'),
     ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Verify.Cached.SimC'),
     # lane RECLIB session 5 (HOLE2's files, after HOLE2 closed): nine
     # more, each MEASURED by demoting it alone.  WHY the model calls them

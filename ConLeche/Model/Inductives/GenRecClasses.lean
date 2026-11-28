@@ -107,12 +107,12 @@ variable {mode : CheckMode}
 major is the class `rd.recCls[j]` with its table entries
 (`classesNfs`), the class checked as a major (`ClassMajorRun`) at the
 class key. -/
-theorem genRecClassAt {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
+theorem genRecClassAt {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nb : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode F fe₁ env₁ fe p nb pos block out)
+    (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
     {j : Nat} {t : ConstantVal × TargetMajor × List Expr} (ho : out[j]? = some t) :
     ∃ key M₀ nfs, t.2.1 = { M₀ with nfs := nfs } ∧
-      Nonempty (ClassMajorRun mode F fe p R.ctx.params key M₀) := by
+      Nonempty (ClassMajorRun mode fe p R.ctx.params key M₀) := by
   obtain ⟨hlenO, hallO⟩ := classRecsRulesOk_run R.hrules
   have hj : j < out.length := (List.getElem?_eq_some_iff.mp ho).1
   obtain ⟨cvG, hcvG⟩ : ∃ cvG, R.cvGs[j]? = some cvG :=
@@ -150,7 +150,7 @@ variable {V : Type w} [SetTheory V]
 
 section Ctors
 
-variable {F : Nat} {fe₁ : FEnv} {env₁ : Env} {envC : Env} {pp : BlockShape} {nb : Bool}
+variable {fe₁ : FEnv} {env₁ : Env} {envC : Env} {pp : BlockShape} {nb : Bool}
   {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
   {mpC : EnvModelM V envC} {dR : BlockData V} {isRec : Bool}
   {A : Nat → (Name → Nat) → Term}
@@ -173,7 +173,7 @@ class's parameter count** — a member class's by the constructors' core
 record, an outside class's by the carrier's coverage (`tgtOutCls_ofR` at
 the class's run as a major). -/
 theorem genRecCtor_find
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
     (hN : BlockNamesOk (V := V) dR pp.formers)
     (hcore : BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRec A dR.k)
     (hmemberCtors : ∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c))
@@ -219,7 +219,7 @@ theorem genRecCtor_find
 /-- **`ctorsIn` at the generated stage**: every constructor a stored
 recursor carries is stored. -/
 theorem genRecCtor_in
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
     (hN : BlockNamesOk (V := V) dR pp.formers)
     (hcore : BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRec A dR.k)
     (hmemberCtors : ∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c))
@@ -238,7 +238,7 @@ theorem genRecCtor_in
 /-- **`hctor` at the generated stage**: the carried constructors, stored
 at the class's parameter count, their types bound and read. -/
 theorem genRecCtor_seam
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
+    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
     (hN : BlockNamesOk (V := V) dR pp.formers)
     (hcore : BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRec A dR.k)
     (hmemberCtors : ∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c))
@@ -271,10 +271,10 @@ theorem TgtOutCls.withNfs {env : Env} {mp : EnvModelM V env} {M : TargetMajor}
 every stored recursor whose class is outside, the class is member `mc c`
 of the SELECTED recorded block holding its inductive (`lfpSel`), stored
 as `cvc c` (`tgtOutCls_selR` at the class's run as a major). -/
-theorem genOutCls {F : Nat} {fe₁ : FEnv} {env₁ : Env} {envC : Env} {p : BlockShape} {nb : Bool}
+theorem genOutCls {fe₁ : FEnv} {env₁ : Env} {envC : Env} {p : BlockShape} {nb : Bool}
     {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     {mpC : EnvModelM V envC}
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) p nb pos block out)
+    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) p nb pos block out)
     (hcov : LfpCover mpC []) (D0 : LfpDatum V) :
     ∃ (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal),
       (∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →

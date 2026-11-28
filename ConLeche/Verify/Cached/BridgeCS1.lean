@@ -11,15 +11,15 @@ functions
 
 Each lemma relates a generic declaration-checker function instantiated at the
 cached shared operations (`sharedOpsC mode (mkFEnv env)`, state shared
-across all operation calls) to the same function at the fueled families
-(`(fueledOpsM mode)`) — the invariant `CSOK mode false env` is threaded through
+across all operation calls) to the same function at the pure knot
+(`(pureOps mode)`) — the invariant `CSOK mode false env` is threaded through
 every call, so cache entries created by one call are consumed by later
 ones soundly.  The per-site well-scopedness facts mirror the `_wfimp`
 walks (`ConLeche/Verify/BridgeWfImp.lean`).
 
 The walks are `Std.WP` triples (`…S_spec`) proved by `vcgen` and `grind`
-(`ConLeche/Verify/Cached/Grind.lean`): the cached and the fueled side are
-the same generic function, so its own equation lemmas unfold the fueled
+(`ConLeche/Verify/Cached/Grind.lean`): the cached and the pure side are
+the same generic function, so its own equation lemmas unfold the pure
 side and the shared operations' triples (`SimCS.lean`) are the callee
 specs.
 -/
@@ -41,11 +41,11 @@ section Walks1
 variable {env : Env} {s₀ : CState}
 
 /-- `checkConstantVal` at the cached shared operations simulates the
-fueled instantiation; the checked constant's type is well-scoped. -/
+pure instantiation; the checked constant's type is well-scoped. -/
 theorem checkConstantValS_spec (henv : EnvWF env)
     {cv : ConstantVal} (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkConstantVal (sharedOpsC .verified (mkFEnv env)) env cv
-    ⦃fun v s' => CSOK .verified false env s' ∧ Runs (checkConstantVal (fueledOpsM .verified) env cv) v ∧
+    ⦃fun v s' => CSOK .verified false env s' ∧ checkConstantVal (pureOps .verified) env cv = .ok v ∧
       Expr.WScoped 0 cv.type; ⊤⦄ := by
   sym only [conleche_grind, checkConstantVal.eq_1, @wscoped_of_hasFvar_false 0 cv.type] =>
     vcgen [checkConstantVal, inferS_spec henv hs, sortS_spec henv] <;> finish
@@ -63,7 +63,7 @@ theorem checkReducePinS_spec (henv : EnvWF env) {env2 : Env}
     {c : Name} {value : Expr} (hvf : value.hasFvar = false) (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkReducePin (sharedOpsC .verified (mkFEnv env)) env env2 c value
     ⦃fun v s' => CSOK .verified false env s' ∧
-      Runs (checkReducePin (fueledOpsM .verified) env env2 c value) v; ⊤⦄ := by
+      checkReducePin (pureOps .verified) env env2 c value = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkReducePin.eq_1, reducePinGuard, wscoped_reduceCertVar c,
       wscoped_of_hasFvar_false (d := 0) hvf, wscoped_of_hasFvar_false (d := 1) hvf,
       @wscoped_of_hasFvar_false 0 (reduceDeclPin c)] =>
@@ -74,9 +74,9 @@ theorem certifyNatEqsS_spec (henv : EnvWF env) :
     ∀ {eqs : List (Expr × Expr)},
       (∀ eq ∈ eqs, (eq.1.wscopedB 2 = true) ∧ (eq.2.wscopedB 2 = true)) →
       ∀ {s₀ : CState}, CSOK .verified false env s₀ →
-      ⦃fun s => s = s₀⦄ certifyNatEqs (sharedOpsC .verified (mkFEnv env)) env eqs
+      ⦃fun s => s = s₀⦄ certifyNatEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq env) eqs
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (certifyNatEqs (fueledOpsM .verified) env eqs) v; ⊤⦄ := by
+        certifyNatEqs ((pureOps .verified).isDefEq env) eqs = .ok v; ⊤⦄ := by
   intro eqs
   induction eqs with
   | nil =>
@@ -116,7 +116,7 @@ theorem checkDivModCertsS_spec (henv : EnvWF env) {c : Name}
       ⦃fun s => s = s₀⦄
         checkDivModCerts (sharedOpsC .verified (mkFEnv env)) env c annVal stmts proofs
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (checkDivModCerts (fueledOpsM .verified) env c annVal stmts proofs) v; ⊤⦄ := by
+        checkDivModCerts (pureOps .verified) env c annVal stmts proofs = .ok v; ⊤⦄ := by
   intro stmts
   induction stmts with
   | nil =>
@@ -174,7 +174,7 @@ theorem checkTypePinsS_spec (henv : EnvWF env) :
       ∀ {s₀ : CState}, CSOK .verified false env s₀ →
       ⦃fun s => s = s₀⦄ checkTypePins (sharedOpsC .verified (mkFEnv env)) env tps
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (checkTypePins (fueledOpsM .verified) env tps) v; ⊤⦄ := by
+        checkTypePins (pureOps .verified) env tps = .ok v; ⊤⦄ := by
   intro tps
   induction tps with
   | nil =>
@@ -196,7 +196,7 @@ theorem checkDivModPinAtS_spec
     {s₀ : CState} (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkDivModPinAt (sharedOpsC .verified (mkFEnv env)) env c value' ps
     ⦃fun v s' => CSOK .verified false env s' ∧
-      Runs (checkDivModPinAt (fueledOpsM .verified) env c value' ps) v; ⊤⦄ := by
+      checkDivModPinAt (pureOps .verified) env c value' ps = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkDivModPinAt.eq_1, wscoped_of_hasFvar_false (d := 0) hvf,
       wscoped_of_hasFvar_false (d := 0) (divModDeclPin_hasFvar hping)] =>
     vcgen [checkDivModPinAt, defeqS_spec henv,
@@ -212,7 +212,7 @@ theorem checkDivModPinLoopS_spec
       ⦃fun s => s = s₀⦄
         checkDivModPinLoop (sharedOpsC .verified (mkFEnv env)) env c value' pss tried
       ⦃fun v s' => CSOK .verified false env s' ∧
-        Runs (checkDivModPinLoop (fueledOpsM .verified) env c value' pss tried) v; ⊤⦄ := by
+        checkDivModPinLoop (pureOps .verified) env c value' pss tried = .ok v; ⊤⦄ := by
   intro pss
   induction pss with
   | nil =>
@@ -238,7 +238,7 @@ theorem checkDivModPinS_spec (henv : EnvWF env) {env2 : Env}
     (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkDivModPin (sharedOpsC .verified (mkFEnv env)) pins env env2 c
     ⦃fun v s' => CSOK .verified false env s' ∧
-      Runs (checkDivModPin (fueledOpsM .verified) pins env env2 c) v; ⊤⦄ := by
+      checkDivModPin (pureOps .verified) pins env env2 c = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkDivModPin.eq_1] =>
     vcgen [checkDivModPin, checkDivModPinLoopS_spec henv hc] <;> finish
 

@@ -47,7 +47,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Semantics ConLeche.SetModel
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
-  Declaration checkDecl checkDeclsPure fueledOps)
+  Declaration checkDecl checkDeclsPure pureOps)
 
 universe w
 
@@ -60,9 +60,9 @@ record stores nothing, `declConstants`.) -/
 def AxiomStepPB (V : Type w) [SetTheory V] : Prop :=
   -- the relation premise is the run projection (`DeclAxiomRun`), which
   -- names no valuation; the carrier is the invariant the branches consume
-  ∀ {F : Nat} {env : Env} (mp : EnvModelM V env)
+  ∀ {env : Env} (mp : EnvModelM V env)
     {cv : ConstantVal} {env₂ : Env},
-    DeclAxiomRun F env cv env₂ → ConLeche.basisNamesOk (.axiomDecl cv) = true →
+    DeclAxiomRun env cv env₂ → ConLeche.basisNamesOk (.axiomDecl cv) = true →
     ConLeche.EnvWF env₂ → CoverStepLeaf mp env₂ cv.name (cv.name = quotSoundName ∨
       cv.name ≠ ConLeche.sorryAxName ∧ SemPropType V mp.base2.acval env cv.type)
 
@@ -72,7 +72,7 @@ the two standard axioms (`axiomStd`), `Lean.trustCompiler`
 on the `ReduceOps` field), and the tolerated skip (`axiomSkip`, which
 stores nothing).  `Quot.sound`'s leaf is its pin's, the canonical proof. -/
 theorem axiomStepPB_of : AxiomStepPB V := by
-  intro _F _env mp cv _env₂ hR _hb hwf
+  intro _env mp cv _env₂ hR _hb hwf
   have weak : ∀ {env₂ : Env} {P Q : Prop}, (Q → P) → CoverStepLeaf mp env₂ cv.name P →
       CoverStepLeaf mp env₂ cv.name Q :=
     fun hQP h => h.elim fun mp' h' => ⟨mp', h'.1, h'.2.1 ∘ hQP, h'.2.2⟩
@@ -178,8 +178,8 @@ theorem plainStep_quot {env env₂ : Env} {k : ConLeche.QuotKind} {cv : Constant
   cases k <;> decide
 
 /-- An axiom record is a plain step. -/
-theorem plainStep_axiom {F : Nat} {env env₂ : Env} {cv : ConstantVal}
-    (h : DeclAxiomRun F env cv env₂) (hb : ConLeche.basisNamesOk (.axiomDecl cv) = true) :
+theorem plainStep_axiom {env env₂ : Env} {cv : ConstantVal}
+    (h : DeclAxiomRun env cv env₂) (hb : ConLeche.basisNamesOk (.axiomDecl cv) = true) :
     PlainStep env env₂ := by
   rcases h with ⟨-, hq⟩ | ⟨hqs, type', -, hcv, hbranch⟩
   · exact plainStep_quot hq
@@ -278,11 +278,11 @@ private theorem natFacts_basis {env env₂ : Env} {kind : ConLeche.BasisKind} {b
 
 /-- **A pinned block's install, as the model reads it**: the installed pins at the record's names,
 each under a fresh name, and no table (`blockInstall_pinned`). -/
-private theorem basisInstallRun_of_block {F : Nat} {env env₂ : Env} {block : List ConstantInfo}
+private theorem basisInstallRun_of_block {env env₂ : Env} {block : List ConstantInfo}
     {nP : Nat} {kind : ConLeche.BasisKind} {p : ConLeche.BlockShape}
     (hk : ConLeche.basisNameHit block = some kind)
     (hok : ConLeche.pinListOk block kind.decls = true)
-    (hdf : ConLeche.readBlock nP block = .ok p) (hrun : BlockRun F env block p env₂) :
+    (hdf : ConLeche.readBlock nP block = .ok p) (hrun : BlockRun env block p env₂) :
     BasisInstallRun env (kind.storedAt block) env₂ := by
   have hd := ConLeche.readBlock_declared hdf
   obtain ⟨hC, hT⟩ := ConLeche.blockInstall_pinned hk hok hdf
@@ -354,10 +354,9 @@ RUN record (`DeclRun`, valuation-free; the `ind` kind arrives through its `Ind` 
 this step consumes exactly what it reads.  The result's carrier keeps every stored name at its
 leaf (`CoverRel`), and its leaf at a proof the declaration adds is the canonical proof
 (`DeclProofLeaf`). -/
-theorem declStep_agrees
-    {F : Nat} {env env₂ : Env} {d : Declaration}
+theorem declStep_agrees {env env₂ : Env} {d : Declaration}
     (mp : EnvModelM V env) (hcov : LfpCover mp []) (hN : NatFacts env)
-    (hrun : DeclRun F (ConLeche.Semantics.DeclIndRunDispatchK F env)
+    (hrun : DeclRun (ConLeche.Semantics.DeclIndRunDispatchK env)
       env d env₂) :
     CoveredRel mp env₂ (DeclProofLeaf V mp.base2.acval env d) ∧ NatFacts env₂ := by
   -- the post-step environment is well formed: the model-free step (`declRun_envWF`), handed
@@ -454,7 +453,7 @@ theorem declStep_agrees
       exact absurd hk (by decide)
   | indDecl block nP =>
     refine triv (fun _ ci hci hk _ => absurd hk (by rw [stmtKind_of_ind hci]; decide)) ?_
-    have hrun' : ConLeche.Semantics.DeclIndRunDispatchK F env block nP env₂ := hrun
+    have hrun' : ConLeche.Semantics.DeclIndRunDispatchK env block nP env₂ := hrun
     unfold ConLeche.Semantics.DeclIndRunDispatchK at hrun'
     cases hdf : ConLeche.readBlock nP block with
     | error _ =>
@@ -481,27 +480,26 @@ theorem declStep_agrees
         exact ⟨⟨mp', hleaf, hcov', trivial⟩, hN'⟩
 
 /-- **The per-declaration P step**: `declStep_agrees`, forgetting the input's carrier. -/
-theorem declStep_preserves
-    {F : Nat} {env env₂ : Env} {d : Declaration}
+theorem declStep_preserves {env env₂ : Env} {d : Declaration}
     (mp : EnvModelM V env) (hcov : LfpCover mp []) (hN : NatFacts env)
-    (hrun : DeclRun F (ConLeche.Semantics.DeclIndRunDispatchK F env)
+    (hrun : DeclRun (ConLeche.Semantics.DeclIndRunDispatchK env)
       env d env₂) :
     EnvModelOk V env₂ := by
   obtain ⟨⟨mp', -, hcov', -⟩, hN'⟩ := declStep_agrees mp hcov hN hrun
   exact ⟨⟨mp', hcov'⟩, hN'⟩
 
 /-- **The P fold**: the declaration fold's recursion at the P invariant. -/
-theorem foldPM {F : Nat} :
+theorem foldPM :
     ∀ (ds : List Declaration) (env : Env) {env' : Env},
       EnvModelOk V env →
-      ds.foldlM (checkDecl .verified (fueledOps .verified F) pins) env = .ok env' →
+      ds.foldlM (checkDecl .verified (pureOps .verified) pins) env = .ok env' →
       EnvModelOk V env'
   | [], _, _, hm, h => by
     simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
     exact h ▸ hm
   | d :: ds, env, _, hm, h => by
     simp only [List.foldlM, Bind.bind, Except.bind] at h
-    cases hd : checkDecl .verified (fueledOps .verified F) pins env d with
+    cases hd : checkDecl .verified (pureOps .verified) pins env d with
     | error e => rw [hd] at h; exact nomatch h
     | ok env1 =>
       rw [hd] at h
@@ -514,18 +512,16 @@ theorem foldPM {F : Nat} :
           (ConLeche.Semantics.checkDeclRun_ofEnvFactsK hd)) h
 
 /-- **The acceptance theorem, P route.** -/
-theorem checkDeclsPure_sound_of
-    {F : Nat} {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env') :
+theorem checkDeclsPure_sound_of {ds : List Declaration} {env' : Env}
+    (h : checkDeclsPure .verified (pureOps .verified) pins ds = .ok env') :
     Nonempty (EnvModelM V env') :=
   (foldPM ds Env.empty EnvModelOk.empty h).nonempty
 
 /-- **The capstone, carrier form**: no proof of `Empty` is ever
 accepted. -/
 theorem no_proof_of_Empty_pure_of (V : Type w) [SetTheory V]
-    {F : Nat}
     {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env')
+    (h : checkDeclsPure .verified (pureOps .verified) pins ds = .ok env')
     (c : ConstantInfo) (hc : c ∈ env'.consts)
     (hty : c.toConstantVal.type = .const emptyName []) : False := by
   obtain ⟨mp⟩ := checkDeclsPure_sound_of (V := V) h
@@ -546,9 +542,8 @@ residue: every tier step is discharged (`axiomStepPB_of`, `declBasisPB_at`, `dec
 argument (project rule: consistency proofs stay parametric in the
 `SetTheory` interface), not a hypothesis about the input. -/
 theorem no_proof_of_Empty_pure (V : Type w) [SetTheory V]
-    {F : Nat}
     {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env') :
+    (h : checkDeclsPure .verified (pureOps .verified) pins ds = .ok env') :
     ∀ c ∈ env'.consts,
       c.toConstantVal.type = .const emptyName [] → False :=
   fun c hc hty => no_proof_of_Empty_pure_of V h c hc hty
@@ -563,9 +558,8 @@ for `Empty` — the statement carries no hypothesis about how the stream
 declared `False`.  Hypotheses are input-level only: the validating
 mode, the accepted run, the stored constant, its type. -/
 theorem no_proof_of_False_pure (V : Type w) [SetTheory V]
-    {F : Nat}
     {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env') :
+    (h : checkDeclsPure .verified (pureOps .verified) pins ds = .ok env') :
     ∀ c ∈ env'.consts,
       c.toConstantVal.type = .const falseName [] → False := by
   obtain ⟨mp⟩ := checkDeclsPure_sound_of (V := V) h

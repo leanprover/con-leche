@@ -39,7 +39,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps CheckM NestCtx NestHole
-  BlockShape BlockShape fueledOps PosTree PosNodeOk PosD NestFieldKind closeTelescope
+  BlockShape BlockShape pureOps PosTree PosNodeOk PosD NestFieldKind closeTelescope
   openPisAtFvars instPisWith grpNews grpHoles)
 
 universe w
@@ -87,10 +87,10 @@ theorem posD_ctors_typed {ops : ConLeche.CheckerOps CheckM} {env : Env} {ctx : N
 /-- **A derived telescope's outputs are closed and scoped** where its
 input is: every walked normal form (a whnf reduct, closed back over its
 Π-variables) and the result. -/
-theorem posD_tele_closed {env : Env} (hwf : ConLeche.EnvWF env) {ctx : NestCtx} {F : Nat}
+theorem posD_tele_closed {env : Env} (hwf : ConLeche.EnvWF env) {ctx : NestCtx}
     {prog : List NestHole} {hi nF : Nat} {cur : Expr} {ks : List NestFieldKind}
     {nds : List Expr} {res : Expr} {ts : List PosTree}
-    (hd : PosD (fueledOps .verified F) env ctx (.tele prog hi nF 0 cur ks nds res) ts)
+    (hd : PosD (pureOps .verified) env ctx (.tele prog hi nF 0 cur ks nds res) ts)
     (hhi : ctx.hiAt prog.length ≤ hi) (hcb : cur.looseBVarsBounded 0 = true)
     (hcw : Expr.WScoped hi cur) :
     res.looseBVarsBounded 0 = true ∧ Expr.WScoped (hi + nF) res ∧
@@ -116,11 +116,11 @@ theorem posD_tele_closed {env : Env} (hwf : ConLeche.EnvWF env) {ctx : NestCtx} 
     unfold Expr.WScoped at hxw; exact hxw.2
   have hxb := hxB _ hxi
   rw [hty] at hxb
-  have hfd' : PosD (fueledOps .verified F) env ctx
+  have hfd' : PosD (pureOps .verified) env ctx
       (.field prog (hi + i) 0 (Expr.fvar (hi + i) ty).fvarTypeD k p) ts' := by
     rw [← hty]; exact hfd
-  refine ⟨(posD_field_leaf (fun d e w hw he => ConLeche.whnf_looseBVars hwf F hw he) hfd'
-    (by omega) hxb).1, posD_field_scoped (fun d e w hw he => ConLeche.whnf_WScoped hwf F hw he)
+  refine ⟨(posD_field_leaf (fun d e w hw he => ConLeche.whnf_looseBVars hwf hw he) hfd'
+    (by omega) hxb).1, posD_field_scoped (fun d e w hw he => ConLeche.whnf_WScoped hwf hw he)
     hfd' htyW⟩
 
 /-- **The fields of a derived telescope lie in their normal forms'
@@ -128,10 +128,10 @@ readings**: at a frame satisfying the telescope's context, a spine fitting
 the input's domains has its `i`-th value in the reading of the `i`-th
 walked normal form, at the frame extended by the earlier values. -/
 theorem posD_tele_fieldMem {env : Env} {m : EnvModel V env} {φ : Name → Nat}
-    (hin : Rules.RulesInputs V m φ) {ctx : NestCtx} {F : Nat} {prog : List NestHole}
+    (hin : Rules.RulesInputs V m φ) {ctx : NestCtx} {prog : List NestHole}
     {hi nF : Nat} {cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {res : Expr}
     {ts : List PosTree}
-    (hd : PosD (fueledOps .verified F) env ctx (.tele prog hi nF 0 cur ks nds res) ts)
+    (hd : PosD (pureOps .verified) env ctx (.tele prog hi nF 0 cur ks nds res) ts)
     (hndC : ∀ (i : Nat) (p : Expr), nds[i]? = some p → p.looseBVarsBounded 0 = true)
     (hresC : res.looseBVarsBounded 0 = true)
     (hfr : Rules.Frame hi cur) {Δa : List Term} {ca : Term}
@@ -186,9 +186,9 @@ stack valuation `σ` satisfying the node's stack context and every tuple
 at `(keyFrame σ, Y)` has each field in the reading of its walked normal
 form, at the walk valuation `σ` extended by the group's hole values of
 `Y` (which satisfies the frame's context). -/
-theorem dyn_ctorFit {F : Nat} {envI envC : Env} {mk : EnvModelM V envI}
+theorem dyn_ctorFit {envI envC : Env} {mk : EnvModelM V envI}
     {mpC : EnvModelM V envC} {ctx : NestCtx} {d : BlockData V} {ns : List PosTree}
-    (H : DynCtx F mk mpC ctx d ns) {u : PosTree} (hu : u ∈ ns) (ψ : Name → Nat)
+    (H : DynCtx mk mpC ctx d ns) {u : PosTree} (hu : u ∈ ns) (ψ : Name → Nat)
     {m j : Nat} (hm : m < (lfpSel mpC d.toLfp u.key.cname).k)
     (hj : j < (lfpSel mpC d.toLfp u.key.cname).nctors m) :
     ∃ (cv : ConstantVal) (nF : Nat) (iT : Name) (ctors : List (ConstantVal × Nat)) (crest : Expr)
@@ -199,7 +199,7 @@ theorem dyn_ctorFit {F : Nat} {envI envC : Env} {mk : EnvModelM V envI}
       ConLeche.nestCrest (u.grp.map (·.1)) u.key.lvls u.key.ds
         (grpHoles (ctx.hiAt u.anc.length) u.grp)
         (cv.type.instantiateLevelParams cv.levelParams u.key.lvls) = some crest ∧
-      PosD (fueledOps .verified F) envI ctx
+      PosD (pureOps .verified) envI ctx
         (.tele ((grpNews u.key.lvls u.key.ds (ctx.hiAt u.anc.length) u.grp).reverse ++ u.anc)
           (ctx.hiAt u.anc.length + u.grp.length) nF 0 crest ks nds cur) ts' ∧
       (∀ t ∈ ts', t ∈ u.kids) ∧ nds.length = nF ∧
@@ -271,9 +271,9 @@ theorem dyn_ctorFit {F : Nat} {envI envC : Env} {mk : EnvModelM V envI}
     rw [Expr.looseBVarsBounded_instantiateLevelParams]; exact hcvwf.2.2.2.1
   obtain ⟨hfr, hCP⟩ := crest_frame mk hD hnN hkN H.hcov.find hlps hndl hul hds hdsa (hlenP _) hg
     (Rules.RulesInputs.ofSem mk ψ) hΔ hCds hLds hcl hbb hcr
-  have hty' : ConLeche.inferTypeCore .verified false envI F
+  have hty' : ConLeche.inferTypeCore .verified false envI
       (ctx.hiAt u.anc.length + u.grp.length) crest = .ok ty := hty
-  have hsort' : ConLeche.ensureSortCore .verified false envI F
+  have hsort' : ConLeche.ensureSortCore .verified false envI
       (ctx.hiAt u.anc.length + u.grp.length) ty = .ok sv := hsort
   have hgr := gradedTy_of_sort (Rules.RulesInputs.ofSem mk ψ) hty' hsort' hfr hCP.toCtxOk hrd
   -- the walked normal forms: closed and scoped
@@ -318,7 +318,7 @@ fields — the recorded fields and the walk's crest read alike
 (`BlockAbsRead`, `canonCrest_of_walk`), the crest and its normal form
 field by field (`posD_red`). -/
 theorem blk_ctorFit {env : Env} (mk : EnvModelM V env)
-    (ψ : Name → Nat) {F : Nat}
+    (ψ : Name → Nat)
     {d : BlockData V} {lps : List Name} {formers : List ConstantVal} {p₁ : BlockShape}
     {isRec : Bool}
     (hN : BlockNamesOk (V := V) d formers) (hcore : BlockHoleCtxFacts mk.base2 d lps formers p₁ isRec)
@@ -334,15 +334,15 @@ theorem blk_ctorFit {env : Env} (mk : EnvModelM V env)
     {crest : Expr}
     (hcrest : ConLeche.nestCrest (p.nestCtx fvsP env.find?).names (p.lps.map .param) fvsP holes
       ctor.1.type = some crest)
-    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env F
+    {ty : Expr} (hinf : ConLeche.inferTypeCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) crest = .ok ty)
-    {sv : Level} (hsort : ConLeche.ensureSortCore .verified false env F
+    {sv : Level} (hsort : ConLeche.ensureSortCore .verified false env
       ((p.nestCtx fvsP env.find?).hiAt 0) ty = .ok sv)
     {ks : List NestFieldKind} {tyN : Expr} {ts : List PosTree}
-    (hd : ConLeche.MemberCtorD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+    (hd : ConLeche.MemberCtorD (pureOps .verified) env (p.nestCtx fvsP env.find?)
       ctor.2 crest ks tyN ts) :
     ∃ (nds : List Expr) (cur : Expr),
-    PosD (fueledOps .verified F) env (p.nestCtx fvsP env.find?)
+    PosD (pureOps .verified) env (p.nestCtx fvsP env.find?)
       (.tele [] ((p.nestCtx fvsP env.find?).hiAt 0) ctor.2 0 crest ks nds cur) ts ∧
     tyN = closeTelescope nds ((p.nestCtx fvsP env.find?).hiAt 0) cur ∧
     (∀ (i : Nat) (q : Expr), nds[i]? = some q →

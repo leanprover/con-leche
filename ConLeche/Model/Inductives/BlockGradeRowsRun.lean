@@ -33,7 +33,7 @@ variable {V : Type w} [SetTheory V]
 
 variable {envC : Env} {mpC : EnvModelM V envC} {p : ConLeche.BlockShape}
   {formers : List ConstantVal} {memberCtors : List (List (ConstantVal × Nat))}
-  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
   {names : List Name} {d : BlockData V}
 
 /-! ## 1. Transports and the constructor's two graded readings -/

@@ -113,21 +113,21 @@ end Components
 /-- **The recursors' stage's context at the GENERATED stage**:
 `NestedRecCtx` with the generated stage's run in place of the target
 check's. -/
-@[expose] def GenRecCtx (V : Type w) [SetTheory V] (F : Nat)
+@[expose] def GenRecCtx (V : Type w) [SetTheory V]
     (block : List ConstantInfo) (envC envI : Env) (pp : BlockShape)
     (out : List (ConstantVal × ConLeche.TargetMajor × List Expr))
     (mpC : EnvModelM V envC) (dR : BlockData V) (isRecR : Bool)
     (A : Nat → (Name → Nat) → Term)
     (kindsR : List (List (List ConLeche.NestFieldKind))) (nfsR : List (List Expr))
     (posR : ConLeche.NestState) : Prop :=
-  ConLeche.PositivityRun (ConLeche.fueledOps .verified F) envI
+  ConLeche.PositivityRun (ConLeche.pureOps .verified) envI
       envI.find? pp kindsR nfsR posR ∧
   envC = ConLeche.consBlockCtors pp.nP pp.ctorGroups envI ∧
   pp.memberCtors.map (·.map (fun ctor => (ctor.1.name, ctor.2)))
     = pp.members.map (fun ms => ms.ctors.map (fun c => (c.1.name, c.2))) ∧
   pp.memberNames.Nodup ∧
   BlockNamesOk (V := V) dR pp.formers ∧
-  BlockCtorsStage (V := V) F dR pp.lps pp.formers pp isRecR A envI ∧
+  BlockCtorsStage (V := V) dR pp.lps pp.formers pp isRecR A envI ∧
   BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRecR A dR.k ∧
   (∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c)) ∧
   (∃ (pk : Nat → BlockMemberPick) (uOfD : Nat → (Name → Nat) → Nat)
@@ -140,7 +140,7 @@ check's. -/
   BlockOverEnv envC pp.memberNames ∧
   -- the generated stage's run: its seeds walked at `envI`, continuing the
   -- positivity run's state
-  Nonempty (GenRecRun .verified F (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp
+  Nonempty (GenRecRun .verified (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp
     (ConLeche.blockNestedBit pp kindsR) posR block out) ∧
   -- the block's constructors conclude in its members
   (∀ g ∈ pp.ctorGroups, ∀ c ∈ g.2, envI.find? c.1.name = none ∧

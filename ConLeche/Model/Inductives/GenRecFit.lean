@@ -59,7 +59,7 @@ variable {V : Type w} [SetTheory V]
 
 section Univ
 
-variable {F : Nat} {envC : Env} {pp : BlockShape}
+variable {envC : Env} {pp : BlockShape}
   {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
 
 set_option maxHeartbeats 2000000 in
@@ -68,7 +68,7 @@ recursor type's reading has a residual in the motive's universe — the stored t
 infers its conclusion after the major to the motive's sort (`storedMotive_sort`), the sort the
 stage checked the conclusion at (`blockRecConcl_univ`). -/
 theorem blockRecFit_univ (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC pp rs)
+    (h : ConLeche.RecStageG .verified envC pp rs)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[j]? = some r) (φ : Name → Nat) (us : List Level)
     {ρ : Nat → V} {ws : List Term} {restR : Term}
@@ -122,7 +122,7 @@ end Univ
 
 section Reduce
 
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
+variable {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
   {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
   {cvc : Nat → ConstantVal}
@@ -131,9 +131,9 @@ set_option maxHeartbeats 4000000 in
 /-- **The generated rules' `RecRuleFit`, from its two statements at the constructors'
 environment** (see the module docstring). -/
 theorem genRecFit_of
-    (R : GenRecRun .verified F (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nestedBit
+    (R : GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nestedBit
       pos block out)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hrdAll : ∀ c, c < (tgtRs out).length → pp.nP ≤ pp.rulePrefixAt c ∧
       ∃ cvI, GenClsRd mpC d Dc mc cvc pp out c cvI)
     (hseam : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),

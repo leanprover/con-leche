@@ -33,7 +33,7 @@ open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Model.Rules
 
 open ConLeche (Env Expr Name Level ConstantVal IndCaps CheckM NestCtx NestHole NestState
-  NestFieldKind CheckError instPisWith fueledOps grpNews)
+  NestFieldKind CheckError instPisWith pureOps grpNews)
 
 universe w
 

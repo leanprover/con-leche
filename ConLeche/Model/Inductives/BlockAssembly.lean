@@ -117,13 +117,13 @@ former is `formers[m]`, checked at the PRE-block environment (official
 stores none before all `k` are checked); `sOf m` is the sort its own
 telescope ends in, and `sEval` is official's `Level.isEquiv`
 agreement, read through the level semantics. -/
-theorem blockFormerFacts_of {F : Nat} {env envI : Env}
+theorem blockFormerFacts_of {env envI : Env}
     {p₀ : BlockShape} {isRec : Bool} {q : BlockShape}
     (mp : EnvModelM V env)
-    (h : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.fueledOps .verified F) env p₀ isRec
+    (h : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.pureOps .verified) env p₀ isRec
       = .ok (envI, q))
     (hlps : ∀ ms ∈ p₀.members, ms.cvT.levelParams = p₀.lps)
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt F env p₀.nP ms)
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     -- the reserved names' check (`basisNamesOk`)
     (hresM : ∀ ms ∈ p₀.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false) :
     ∃ (ppsOf : Nat → (Name → Nat) → List Term) (sOf : Nat → Level),
@@ -154,7 +154,7 @@ theorem blockFormerFacts_of {F : Nat} {env envI : Env}
   have hrunAt : ∀ (m : Nat) (ms : MemberShape),
       (p₀.withSort s0).members[m]? = some ms →
       ∃ r : ConstantVal × Level, cvsAll[m]? = some r ∧
-        ConLeche.checkBlockTele (ConLeche.fueledOps .verified F) env p₀.nP ms = .ok r ∧
+        ConLeche.checkBlockTele (ConLeche.pureOps .verified) env p₀.nP ms = .ok r ∧
         ∀ ψ : Name → Nat, r.2.eval ψ = s0.eval ψ := by
     intro m ms hms
     rw [hmembers] at hms
@@ -202,7 +202,7 @@ theorem blockFormerFacts_of {F : Nat} {env envI : Env}
   -- a former, with its member's record entry and its own run
   have hpair : ∀ (m : Nat) (cvTa : ConstantVal), formers[m]? = some cvTa →
       ∃ ms : MemberShape, (p₀.withSort s0).members[m]? = some ms ∧
-        ConLeche.checkBlockTele (ConLeche.fueledOps .verified F) env p₀.nP ms = .ok (cvTa, sOf m) := by
+        ConLeche.checkBlockTele (ConLeche.pureOps .verified) env p₀.nP ms = .ok (cvTa, sOf m) := by
     intro m cvTa hm
     rw [hmap, List.getElem?_map] at hm
     obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.mp hm
@@ -398,10 +398,10 @@ the leaves `A`, at the capability records the block owes.  BOTH passes
 of the assembly are this theorem — the DUMMY one at the empty chains,
 at whose carrier the constructors are read, and the REAL one at the
 fixpoint leaves those readings build. -/
-theorem blockFormerPass (mp : EnvModelM V env) {F : Nat} {p₀ : BlockShape} {isRec : Bool}
+theorem blockFormerPass (mp : EnvModelM V env) {p₀ : BlockShape} {isRec : Bool}
     {formers : List ConstantVal} {q : BlockShape} {envI : Env}
     {ppsOf : Nat → (Name → Nat) → List Term} {sOf : Nat → Level}
-    (hInd : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.fueledOps .verified F) env p₀ isRec
+    (hInd : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.pureOps .verified) env p₀ isRec
       = .ok (envI, q))
     (hdecl : ∀ ms ∈ p₀.members, ConLeche.MemberDeclaredWF env ms)
     (hF : BlockFormerFacts mp q (p₀.members.map (·.declared)) formers ppsOf sOf)
@@ -498,10 +498,10 @@ theorem blockCapsAt_eta_nIdx {q : BlockShape} {j : Nat} {isRec : Bool}
 chain lists.  This is the carrier at which the members' constructors' readings are taken:
 every member's leaf must exist before any real one is built, because a
 member's fixpoint leaf mentions every member's chains. -/
-theorem blockDummyPass (mp : EnvModelM V env) {F : Nat} {p₀ : BlockShape} {isRec : Bool}
+theorem blockDummyPass (mp : EnvModelM V env) {p₀ : BlockShape} {isRec : Bool}
     {formers : List ConstantVal} {q : BlockShape} {envI : Env}
     {ppsOf : Nat → (Name → Nat) → List Term} {sOf : Nat → Level}
-    (hInd : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.fueledOps .verified F) env p₀ isRec
+    (hInd : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.pureOps .verified) env p₀ isRec
       = .ok (envI, q))
     (hdecl : ∀ ms ∈ p₀.members, ConLeche.MemberDeclaredWF env ms)
     (hF : BlockFormerFacts mp q (p₀.members.map (·.declared)) formers ppsOf sOf)
@@ -567,11 +567,11 @@ theorem zip_getElem? : ∀ {α β : Type} (l₁ : List α) (l₂ : List β) (i :
 /-- **Every member's index telescope is graded** at its own parameter
 frame, at the universe its index binders' sorts give (`idxOk_of` at `k`
 members, from conjunct 6). -/
-theorem blockIdxFacts_of {F : Nat} {envI : Env}
+theorem blockIdxFacts_of {envI : Env}
     (mpI : EnvModelM V envI) {q : BlockShape}
     {isorts : List (List Level)} {isRec : Bool}
     {ppsOf : Nat → (Name → Nat) → List Term}
-    (hsorts : ConLeche.BlockIdxSortsRun .verified F envI q q.members isorts)
+    (hsorts : ConLeche.BlockIdxSortsRun .verified envI q q.members isorts)
     (hfind : ∀ (j : Nat) (cvTa : ConstantVal), q.formers[j]? = some cvTa →
       FormerInEnv mpI.base2 cvTa (ConLeche.blockCapsAt q j isRec))
     (hFD : ∀ (j : Nat) (cvTa : ConstantVal), q.formers[j]? = some cvTa →
@@ -638,7 +638,7 @@ structure BlockMemberPick where
 /-- **The constructors' data functions at ONE member of a block**,
 stated the way `BlockData` reads them: `blockCtorFuns_of` at member
 `m`. -/
-theorem blockCtorFunsAt {F : Nat}
+theorem blockCtorFunsAt
     {envI : Env} (mpI : EnvModelM V envI) {q : BlockShape} {formers : List ConstantVal}
     {isRec : Bool} {m : Nat} {cvTa : ConstantVal} {ctorList : List (ConstantVal × Nat)}
     (hm : formers[m]? = some cvTa)
@@ -650,7 +650,7 @@ theorem blockCtorFunsAt {F : Nat}
       FormerInEnv mpI.base2 cvTb (ConLeche.blockCapsAt q j isRec))
     (hrunOf : ∀ (j : Nat) (ctor : ConstantVal × Nat), ctorList[j]? = some ctor →
       ∃ (c : ConstantVal × Nat) (sorts : List Level),
-        ConLeche.SumCtorRun .verified F envI envI cvTa.name q.lps q.nP
+        ConLeche.SumCtorRun .verified envI envI cvTa.name q.lps q.nP
           (q.nIdxs.getD m 0) q.resSort q.isProp q.large c.1 ctor.2 cvTa ctor.1 sorts) :
     ∃ pk : BlockMemberPick,
       ∀ (j : Nat) (ctor : ConstantVal × Nat), ctorList[j]? = some ctor →
@@ -675,11 +675,11 @@ leaves the dummy pass's readings build.  The block operator's premise bundle
 at the LEAF's chains (`hIdxAll`, `hXAll`) is what `blockLeafWalks`
 turns into the leaf's hereditary premise, and the `blockTyG` capstones
 into its currency facts. -/
-theorem blockRealPass (mp : EnvModelM V env) {F : Nat} {p₀ : BlockShape} {isRec : Bool}
+theorem blockRealPass (mp : EnvModelM V env) {p₀ : BlockShape} {isRec : Bool}
     {formers : List ConstantVal} {q : BlockShape} {envI : Env}
     {ppsOf : Nat → (Name → Nat) → List Term} {sOf : Nat → Level}
     {uOf : Nat → (Name → Nat) → Nat} {Chs : (Name → Nat) → Nat → List (List Term)}
-    (hInd : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.fueledOps .verified F) env p₀ isRec
+    (hInd : ConLeche.checkBlockInds (m := ConLeche.CheckM) (ConLeche.pureOps .verified) env p₀ isRec
       = .ok (envI, q))
     (hdecl : ∀ ms ∈ p₀.members, ConLeche.MemberDeclaredWF env ms)
     (hF : BlockFormerFacts mp q (p₀.members.map (·.declared)) formers ppsOf sOf)

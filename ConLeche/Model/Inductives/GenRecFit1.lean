@@ -37,6 +37,7 @@ import ConLeche.Verify.EnvWF
 import ConLeche.Verify.Rules.InferBridge
 import ConLeche.Verify.Denote.Closed
 import ConLeche.Verify.Denote.ErasedEq
+import ConLeche.Verify.Deep
 import ConLeche.Model.Reading.Levels
 
 public section
@@ -77,11 +78,11 @@ set_option maxHeartbeats 4000000 in
 context the spine is in: where the head's inferred type has a Π-prefix as long as the spine, the
 arguments' readings fit its reading — each argument inhabits its inferred type, which the
 application rule's comparison identifies with the binder's domain. -/
-theorem teleFitPA_of_inferSpine (mpC : EnvModelM V envC) (ψ : Name → Nat) {F D : Nat}
+theorem teleFitPA_of_inferSpine (mpC : EnvModelM V envC) (ψ : Name → Nat) {D : Nat}
     {Δ : List Term} :
     ∀ (as : List Expr) {f tf t : Expr},
-      ConLeche.inferTypeCore .verified false envC F D (Expr.mkAppN f as) = .ok t →
-      ConLeche.inferTypeCore .verified false envC F D f = .ok tf →
+      ConLeche.inferTypeCore .verified false envC D (Expr.mkAppN f as) = .ok t →
+      ConLeche.inferTypeCore .verified false envC D f = .ok tf →
       (tf.stripPis as.length).isSome →
       Rules.Frame D (Expr.mkAppN f as) →
       CtxOk mpC.base2 ψ D Δ (Expr.mkAppN f as) →
@@ -91,7 +92,7 @@ theorem teleFitPA_of_inferSpine (mpC : EnvModelM V envC) (ψ : Name → Nat) {F 
   | [], _, _, _, _, _, _, _, _ => ⟨[], .nil, fun T _ _ _ => ⟨T, .nil⟩⟩
   | a :: as, f, tf, t, hinf, htf, hsp, hfr, hC => by
     have hin := Rules.RulesInputs.ofSem mpC ψ
-    have hinf' : ConLeche.inferTypeCore .verified false envC F D
+    have hinf' : ConLeche.inferTypeCore .verified false envC D
         (Expr.mkAppN (.app f a) as) = .ok t := hinf
     obtain ⟨hws, hb, hL⟩ := hfr
     -- the head application's frame and context
@@ -142,7 +143,7 @@ theorem teleFitPA_of_inferSpine (mpC : EnvModelM V envC) (ψ : Name → Nat) {F 
     have hD : Rules.DefEq envC D ta dom := by
       unfold ConLeche.argEager at hde
       split at hde
-      · exact (Rules.bridgeAt envC F true).2.2.1 hde
+      · exact (Rules.bridgeAt envC true).2.2.1 hde
       · exact Rules.isDefEqCore_bridge hde
     have hdsem := Rules.defeq_sound hin hD
     have hmem : ∀ ρ : Nat → V, Sat V Δ ρ → interp V ρ aa ∈ˢ interp V ρ A := by
@@ -287,7 +288,7 @@ end Move
 
 section Out
 
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool}
+variable {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool}
   {pos : ConLeche.NestState} {block : List ConstantInfo}
   {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
   {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
@@ -313,9 +314,9 @@ constructor to the class's parameters, an application the stored type's inferenc
 rule prefix (it mentions no field), so the parameters' readings fit the constructor's parameter
 binders there (`teleFitPA_of_inferSpine`); `GenPs` reads the rule's parameters as theirs. -/
 theorem genFit1_core
-    (R : GenRecRun .verified F (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nestedBit
+    (R : GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nestedBit
       pos block out) (hg : ConLeche.ClassGenScoped R.g) (hcov : LfpCover mpC [])
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
       (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
         ∃ iT, envC.find? ctor.1.name
@@ -399,7 +400,7 @@ theorem genFit1_core
       (Expr.mkAppN (.const ctor.1.name (tgtMajor out j).lvls) ds') :=
     Expr.WScoped.mkAppN (by simp [Expr.WScoped]) hdsW
   obtain ⟨thd, hthd⟩ := inferTypeCore_mkAppN_fn_inv bs' hta
-  rw [← ConLeche.inferTypeCore_depth_inv mpC.base2.wf F (Expr.WScoped.to_wscopedB hwsP)
+  rw [← ConLeche.inferTypeCore_depth_inv mpC.base2.wf (Expr.WScoped.to_wscopedB hwsP)
     (Expr.WScoped.to_wscopedB hwsHd)] at hthd
   have hbP := looseBVarsBounded_mkAppN_head bs' hbA
   have hleafP : ∀ l ∈ (Expr.mkAppN (.const ctor.1.name (tgtMajor out j).lvls) ds').fvarLeaves,
@@ -420,8 +421,6 @@ theorem genFit1_core
   have hCP := Gp.ctxOk hwsP hleafP
   -- the constructor's type, at the rule's levels
   obtain ⟨tc, htc⟩ := inferTypeCore_mkAppN_fn_inv ds' hthd
-  have hF : 1 ≤ F := inferTypeCore_pos htc
-  obtain ⟨F₀, rfl⟩ : ∃ F₀, F = F₀ + 1 := ⟨F - 1, by omega⟩
   obtain ⟨ci, hci, -, rfl⟩ := ConLeche.Rules.inferTypeCore_const_inv_full htc
   obtain ⟨iT, hfindC, -, hread⟩ := hseam j r hr i ctor hctor
   rw [hfindC] at hci
@@ -486,9 +485,9 @@ read off `GenLv` and the parameters' readings off `GenPs` — the prefix's leadi
 member class (the class's frame is the prefix's first `nP` values, `GenClsRd.hfr`), the pins
 read at the prefix at an outside one. -/
 theorem genRecFit1
-    (R : GenRecRun .verified F (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nestedBit
+    (R : GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nestedBit
       pos block out) (hg : ConLeche.ClassGenScoped R.g) (hcov : LfpCover mpC [])
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
       (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
         ∃ iT, envC.find? ctor.1.name

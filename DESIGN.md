@@ -55,7 +55,7 @@ nothing else — the `Empty` statement lives with the letters, and the
 |---|---|---|
 | `ConLeche.no_proof_of_False` | `ConLeche/MainTheorem.lean` | **THE MAIN THEOREM** — if the checker in its default `--verified` mode accepts a stream, the resulting environment holds no constant of type `False` (task #181: `False` is a pinned basis block, `ConLeche/Kernel/Basis/False.lean`, so the statement needs no hypothesis about how the stream declares it — a stream declaring the name any other way is rejected) |
 | `ConLeche.Cached.no_proof_of_{False,Empty}_cached` | `ConLeche/Verify/Cached/MainC.lean` | the shipped driver's letters, stated at `.verified`, the mode the model covers |
-| `ConLeche.Model.no_proof_of_{False,Empty}_pure` | `ConLeche/Model/Fold.lean` | **the pure letters** — the same conclusions for the pure fueled checker `checkDeclsPure .verified (fueledOps .verified F)`, at every fuel |
+| `ConLeche.Model.no_proof_of_{False,Empty}_pure` | `ConLeche/Model/Fold.lean` | **the pure letters** — the same conclusions for the pure checker `checkDeclsPure .verified (pureOps .verified)` |
 | `ConLeche.Model.no_proof_of_Empty_pure_of` | `ConLeche/Model/Fold.lean` | its install-tier-conditional form, the shape the harvest closes |
 | `ConLeche.Cached.checkDecls_sound` | `ConLeche/Verify/Cached/MainC.lean` | the acceptance corollary under the driver's letter: an accepted cached run yields the model invariant `EnvModelM` at the final environment |
 | `ConLeche.Cached.fold_preserves` | `ConLeche/Verify/Cached/MainC.lean` | the fold that threads that invariant step by step (an assembly lemma: fold-state hypotheses) |
@@ -450,8 +450,9 @@ three stay declined by design under the axiom ceiling.
    the lean kernel arena tutorial tests as a guide; when the next tutorial
    step is too big, write intermediate test cases. Maintain a regression test
    suite (`tests/`, run via `lake test`).
-3. Termination of checker functions: use fuel, `partial_fixpoint`, or the
-   lean4lean approach — whatever keeps verification simple.
+3. Termination of checker functions: the pure knot is a `partial_fixpoint`
+   (no fuel; facts by unfolding and fixpoint induction, `Verify/KnotInduct.lean`);
+   local loops run on step budgets; the cached knot keeps its own fuel.
 4. Proof style: aim for high `grind` automation. Most proofs should be
    induction / `fun_induction` followed by `grind`; invest in good grind
    annotations.
@@ -126516,3 +126517,91 @@ nightly-2026-11-16 pinner, whose Init has its own `mixHash32`, builds
 unchanged (`ConLeche.mixHash32` shadows it inside the namespace).  The
 whitepaper's citations of `Kernel/Expr.lean` moved by one and seven lines.
 OVERVIEW §14 lists the combine beside the literal hash.
+
+## The fuel-free pure tier (2026-11-28, agent/fuelfree; base master 4d3983423)
+
+**What.**  The pure knot (`Kernel/TypeChecker.lean`) is a mutual
+`partial_fixpoint` of the five entry points over the core bodies, in a flat
+order on `CheckM` whose bottom is an internal "nontermination" error that no
+body produces (`Kernel/CoreOrder.lean`).  Entry points take no fuel;
+`fueledOps F` is `pureOps`; every pure-side `∃ F` is gone.  The io leaf lane is
+the knot's io slot (`inferTypeIO`) over the io view of the record (the
+`pureFnsIO`/`inferTypeCoreIO` aliases and `Kernel/CoreIO.lean` are gone).  The
+core bodies and `CoreFns` are monomorphic at `CheckM` (their polymorphism
+served only the `FueledM`/`PairM` instantiations; con-ron/con-agua have their
+own `CoreFnsA`).  The cached knot (`Cached/*`, `checkFuel`) and the local loop
+budgets (`whnfLoopFuel`, …) are unchanged; the shipped binary does not run the
+pure tier, and every e2e/arena verdict is unchanged.  The declaration checker
+stays polymorphic over `CheckerOps m`: the cached simulation proofs instantiate
+it at the cached `sharedOpsC`/`sharedOpsRuleR` (~230 proof lines), though the
+binary runs none of it — `certifyNatEqs`, the one Kernel function it shared,
+now takes the definitional-equality check itself.
+
+**How.**
+* Monotonicity: `@[record_monotone]` (`Kernel/RecordMono.lean`, elaboration-time)
+  states and proves, per body, monotonicity in its record and callbacks, by
+  unfolding (under induction on the structural recursion argument) and the
+  `monotonicity` loop, and registers it `@[partial_fixpoint_monotone]`; one
+  `attribute` line covers the 54 bodies, and the knot's own monotonicity is then
+  automatic.
+* Facts: `*_unfold` (the `partial_fixpoint` equations, `Verify/Knot.lean`)
+  replace `*_succ`/`*_zero`; `*_def` stay `rfl`.  Knot-wide families are proved
+  by fixpoint induction (`Verify/KnotInduct.lean`):
+  - `knot_induct` (per-slot predicates) and `knot_induct_le` (the same, every
+    step also seeing that the approximation record lies below the knot, so its
+    defined results are the knot's and knot-level lemmas apply inside a step);
+  - `knot_induct_sat` (success claims; steps over a record satisfying them) and
+    `knot_induct_sat_le` (its `⊑ knot` form, via `CoreFns.SuccLe`);
+  - `knot_induct₂` (two knots — `knot_ext`'s two environments — by one
+    simultaneous induction; `fix_induct_pair`);
+  - admissibility: `CheckM.admissible_runs1/2/3` (one-point, in CoreOrder),
+    `admissible_two_point`/`admissible_apply{2,3}_eq` (equations between two
+    runs; a flat supremum is attained by a chain element), `admissible_le`.
+* Families by fixpoint induction: the rules bridge (`bridgeAt`), the depth-shift
+  bisimulation (`shiftClaims`, scoping read off the knot through `⊑`), the
+  scope/leaf/bvar preservation families (InferLemmas, InferLeaves,
+  InferIOLeaves), `NfMemberFree`'s occurrence family, `Model/Tiers`'
+  `acceptedReads`, `knot_ext`.  Inversions used inside a step are stated over a
+  record (`inferBody_*_inv`, `whnfCoreBody_*_inv`, …); the knot-level forms that
+  have users are one-line corollaries (`… := X_body_inv (by rwa [X_unfold] at h)`).
+* Deleted: `Verify/Mono` (fuel monotonicity), `Verify/Fueled` (`FueledM`, the
+  `atF` battery), `Verify/PairM`, `Verify/BridgeDecl` (`datF`; `checkDecl_inv`
+  moved to `Verify/CheckDeclInv`), BetaSpine's `atF`/`KSound` sections,
+  BinderLoop's `atF` section; the `…Fueled` helper spellings and their folds.  The
+  cached tier's pure-side answer is the equation `p = .ok v` (`Cached.Runs` and
+  its fuel-merging lemmas are three `rfl` grind lemmas, `CheckM.ok_bind` …);
+  CSOK clauses are `∀ d, wscopedB d k → … = .ok v`.
+
+**Numbers** (master → branch): `ConLeche/` 311 015 → 306 937 lines (−4 078;
+the four deleted modules alone were 3 774); Verify 112 854 → 108 675,
+Verify/Cached 21 395 → 21 157, Model 121 023 → 120 912, Semantics −7, Kernel
++219 (order, attribute, knot); theorems 10 052 → 9 735; `maxHeartbeats`
+options 140 → 129, `maxRecDepth` 9 → 5; one new `finish (ematch := 6)`
+(`checkThmValCI_spec`), two `synthInstance.maxSize 256` (`knot_induct₂`'s
+five-fold product of slot pairs).  Largest single cuts: BetaSpine 1 765 → 1 238,
+BinderLoop 659 → 530, EnvExt's `knot_ext` section 212 → 97.
+
+**Assessment.**  Gone everywhere: fuel bookkeeping (`*_mono` lifts, `max F₁ F₂`,
+zero cases, `F = F₀+1` peeling), the `atF`/`datF`/`PairM` batteries a new
+checker function had to extend, the fuel-offset io leaf lane.  Costs: a
+fixpoint-induction tie is longer than a three-line fuel induction (five
+admissibility side conditions, five steps); inversions used inside steps are
+stated over a record, with knot-level corollaries where needed; a few facts that
+held by `rfl` at a fuel need an unfolding `rw`; in the cached tier an equation
+cannot head a grind pattern the way `Runs X v` could, so a few answer lemmas bind
+their variables through extra pattern terms (DiscC4).  A step sees an
+approximation, not the knot — exactly as a fuel step saw the knot one fuel down;
+with `⊑ knot` in the step (`_le` forms) knot-level lemmas apply there, as
+"at every fuel" lemmas applied at fuel `F`.  The restricted-knot form
+("bodies over the knot cut to the claims", call-precise like functional
+induction) was tried on NfMemberFree and reverted: it needs the same
+record-generic inversions and adds adapters.  For direct-style
+`partial_fixpoint` definitions a FunInd-style principle (cases along the body,
+each recursive call as the real call plus its IH) is derivable from
+`fixpoint_induct` with the `⊑` strengthening — an upstream candidate, as are
+exposing `FlatOrder.mk`/`flat_csup` (two `import all Init.Internal.Order.Basic`
+here) and `partial_correctness` for flat-order monads beyond `Option`.
+
+**Kept, deliberately.**  `PureRun` (= `foldlM` success from an environment, but
+its consumers induct on it); `liftFueled` (it lifts `Kernel/Level`'s own fuel);
+the declaration checker's `CheckerOps` polymorphism (above).

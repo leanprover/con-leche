@@ -32,7 +32,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps CheckM NestCtx NestHole
-  BlockShape BlockShape fueledOps PosTree)
+  BlockShape BlockShape pureOps PosTree)
 
 universe w
 
@@ -54,7 +54,7 @@ theorem holeOwner_kid {ns : List PosTree} {par : Nat → Nat} {b b' : Nat} (hpar
 
 section Kid
 
-variable {F : Nat} {envI envC : Env} {mk : EnvModelM V envI} {mpC : EnvModelM V envC}
+variable {envI envC : Env} {mk : EnvModelM V envI} {mpC : EnvModelM V envC}
   {ctx : NestCtx} {d : BlockData V} {ns : List PosTree}
 
 set_option maxHeartbeats 4000000 in
@@ -62,7 +62,7 @@ set_option maxHeartbeats 4000000 in
 any owner function that is the parent's below its stack and the parent on
 its group (`holeOwner_kid`: a kid's `holeOwner`; the parent's own
 constructor stack's owners). -/
-theorem admVal_kid (H : DynCtx F mk mpC ctx d ns) {ψ : Name → Nat} {ρ : Nat → V} {xs : List V}
+theorem admVal_kid (H : DynCtx mk mpC ctx d ns) {ψ : Name → Nat} {ρ : Nat → V} {xs : List V}
     {par : Nat → Nat} {b : Nat} (hb0 : 0 < b) (hbl : b ≤ ns.length) {u : PosTree}
     (hub : ns.getD (b - 1) default = u)
     {G : Nat → Nat → V → V → Prop} {σ : Nat → V}

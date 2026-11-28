@@ -3,6 +3,7 @@ module
 public import ConLeche.Kernel.Inductives.BlockInstall
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Inductives.UniformOcc
+import ConLeche.Verify.InstLevels
 
 public section
 

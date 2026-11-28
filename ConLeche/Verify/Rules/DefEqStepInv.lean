@@ -33,33 +33,32 @@ induction on their budgets.
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {fuel : Nat}
+variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- **The easy cases' `true` exits** (`quickDefEq`, `Kernel/Core.lean`). -/
-inductive QuickExit (μ : CheckMode) (eager : Bool) (env : Env) (fuel d : Nat) : Expr → Expr → Prop
-    where
+inductive QuickExit (μ : CheckMode) (r : CoreFns) (d : Nat) : Expr → Expr → Prop where
   /-- The syntactic fast path. -/
-  | refl {a : Expr} : QuickExit μ eager env fuel d a a
+  | refl {a : Expr} : QuickExit μ r d a a
   /-- Two sorts at equivalent levels. -/
   | sort {u v : Level} :
       Level.isEquiv u v = some true →
-      QuickExit μ eager env fuel d (.sort u) (.sort v)
+      QuickExit μ r d (.sort u) (.sort v)
   /-- Two equal literals. -/
-  | lit {l : Literal} : QuickExit μ eager env fuel d (.lit l) (.lit l)
+  | lit {l : Literal} : QuickExit μ r d (.lit l) (.lit l)
   /-- ∀-congruence: the ∀-telescope comparison (`defeqBinders`). -/
   | forallE {ty₁ bd₁ ty₂ bd₂ : Expr} :
-      defeqBindersFueled μ eager env fuel false bindersFuel d [] ty₁ bd₁ ty₂ bd₂ = .ok true →
-      QuickExit μ eager env fuel d (.forallE ty₁ bd₁) (.forallE ty₂ bd₂)
+      defeqBinders μ r false bindersFuel d [] ty₁ bd₁ ty₂ bd₂ = .ok true →
+      QuickExit μ r d (.forallE ty₁ bd₁) (.forallE ty₂ bd₂)
   /-- λ-congruence: the λ-telescope comparison (`defeqBinders`). -/
   | lam {ty₁ bd₁ ty₂ bd₂ : Expr} :
-      defeqBindersFueled μ eager env fuel true bindersFuel d [] ty₁ bd₁ ty₂ bd₂ = .ok true →
-      QuickExit μ eager env fuel d (.lam ty₁ bd₁) (.lam ty₂ bd₂)
+      defeqBinders μ r true bindersFuel d [] ty₁ bd₁ ty₂ bd₂ = .ok true →
+      QuickExit μ r d (.lam ty₁ bd₁) (.lam ty₂ bd₂)
 
 /-- **One level's domains, inverted** (`defeqDomain`): syntactically
 equal raw domains, or the opened domains compared. -/
 theorem defeqDomain_inv {d : Nat} {fvs : List Expr} {ty₁ ty₂ dom₂ : Expr}
-    (h : defeqDomain (pureFns μ eager env fuel) d fvs ty₁ ty₂ dom₂ = .ok true) :
-    ty₁ = ty₂ ∨ isDefEqCore μ eager env fuel d (ty₁.instantiateList fvs) dom₂ = .ok true := by
+    (h : defeqDomain r d fvs ty₁ ty₂ dom₂ = .ok true) :
+    ty₁ = ty₂ ∨ r.defeq d (ty₁.instantiateList fvs) dom₂ = .ok true := by
   unfold defeqDomain at h
   split at h
   · next heq => exact Or.inl (eq_of_beq heq)
@@ -69,14 +68,13 @@ theorem defeqDomain_inv {d : Nat} {fvs : List Expr} {ty₁ ty₂ dom₂ : Expr}
 inverted**: the opened bodies compared and, for λs, their full-grade
 types inferred and compared. -/
 theorem defeqBindersInner_inv {lam : Bool} {d : Nat} {b₁ b₂ : Expr}
-    (h : defeqBindersInnerFueled .verified eager env fuel lam d b₁ b₂ = .ok true) :
-    isDefEqCore .verified eager env fuel (d + 1) b₁ b₂ = .ok true ∧
-    (lam = true → ∃ t₁ t₂, inferTypeCore .verified eager env fuel (d + 1) b₁ = .ok t₁ ∧
-      inferTypeCore .verified eager env fuel (d + 1) b₂ = .ok t₂ ∧
-      isDefEqCore .verified eager env fuel (d + 1) t₁ t₂ = .ok true) := by
-  simp only [defeqBindersInnerFueled, defeqBindersInner, defeq_def, infer_def,
-    CheckMode.verifiedChecks, Bool.and_true] at h
-  cases hb : isDefEqCore .verified eager env fuel (d + 1) b₁ b₂ with
+    (h : defeqBindersInner .verified r lam d b₁ b₂ = .ok true) :
+    r.defeq (d + 1) b₁ b₂ = .ok true ∧
+    (lam = true → ∃ t₁ t₂, r.infer (d + 1) b₁ = .ok t₁ ∧
+      r.infer (d + 1) b₂ = .ok t₂ ∧
+      r.defeq (d + 1) t₁ t₂ = .ok true) := by
+  simp only [defeqBindersInner, CheckMode.verifiedChecks, Bool.and_true] at h
+  cases hb : r.defeq (d + 1) b₁ b₂ with
   | error err => simp [hb, Bind.bind, Except.bind] at h
   | ok r =>
   cases r with
@@ -84,13 +82,13 @@ theorem defeqBindersInner_inv {lam : Bool} {d : Nat} {b₁ b₂ : Expr}
   | true =>
   refine ⟨rfl, fun hl => ?_⟩
   subst hl
-  cases h₁ : inferTypeCore .verified eager env fuel (d + 1) b₁ with
+  cases h₁ : r.infer (d + 1) b₁ with
   | error err => simp [hb, h₁, Bind.bind, Except.bind] at h
   | ok t₁ =>
-  cases h₂ : inferTypeCore .verified eager env fuel (d + 1) b₂ with
+  cases h₂ : r.infer (d + 1) b₂ with
   | error err => simp [hb, h₁, h₂, Bind.bind, Except.bind] at h
   | ok t₂ =>
-  cases ht : isDefEqCore .verified eager env fuel (d + 1) t₁ t₂ with
+  cases ht : r.defeq (d + 1) t₁ t₂ with
   | error err => simp [hb, h₁, h₂, ht, Bind.bind, Except.bind] at h
   | ok rt =>
   cases rt with
@@ -102,18 +100,17 @@ level's domains compared, then either a descent into two binders of the
 kind (compared by the next level, the variable pushed), or the
 innermost level on the bulk-opened bodies. -/
 theorem defeqBinders_inv {lam : Bool} {k d : Nat} {fvs : List Expr} {ty₁ bd₁ ty₂ bd₂ : Expr}
-    (h : defeqBindersFueled μ eager env fuel lam k d fvs ty₁ bd₁ ty₂ bd₂ = .ok true) :
-    defeqDomain (pureFns μ eager env fuel) d fvs ty₁ ty₂ (ty₂.instantiateList fvs) = .ok true ∧
+    (h : defeqBinders μ r lam k d fvs ty₁ bd₁ ty₂ bd₂ = .ok true) :
+    defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) = .ok true ∧
     ((∃ k' ty₁' bd₁' ty₂' bd₂', k = k' + 1 ∧
         Expr.binderPair? lam bd₁ bd₂ = some (ty₁', bd₁', ty₂', bd₂') ∧
-        defeqBindersFueled μ eager env fuel lam k' (d + 1)
+        defeqBinders μ r lam k' (d + 1)
           (.fvar d (ty₂.instantiateList fvs) :: fvs) ty₁' bd₁' ty₂' bd₂' = .ok true) ∨
-      defeqBindersInnerFueled μ eager env fuel lam d
+      defeqBindersInner μ r lam d
         (bd₁.instantiateList (.fvar d (ty₂.instantiateList fvs) :: fvs))
         (bd₂.instantiateList (.fvar d (ty₂.instantiateList fvs) :: fvs)) = .ok true) := by
-  simp only [defeqBindersFueled] at h
   rw [defeqBinders.eq_def] at h
-  cases hdt : defeqDomain (pureFns μ eager env fuel) d fvs ty₁ ty₂ (ty₂.instantiateList fvs) with
+  cases hdt : defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) with
   | error err => simp only [hdt, Bind.bind, Except.bind] at h; exact nomatch h
   | ok r =>
   simp only [hdt, Bind.bind, Except.bind] at h
@@ -128,9 +125,9 @@ theorem defeqBinders_inv {lam : Bool} {k d : Nat} {fvs : List Expr} {ty₁ bd₁
 
 /-- **The inversion of `quickDefEq`'s `some true`.** -/
 theorem quickDefEq_inv {d : Nat} {a b : Expr}
-    (h : quickDefEqFueled μ eager env fuel d a b = .ok (some true)) :
-    QuickExit μ eager env fuel d a b := by
-  simp only [quickDefEqFueled, quickDefEq] at h
+    (h : quickDefEq μ r d a b = .ok (some true)) :
+    QuickExit μ r d a b := by
+  simp only [quickDefEq] at h
   by_cases hab : (a == b) = true
   · obtain rfl : a = b := eq_of_beq hab
     exact .refl
@@ -150,7 +147,7 @@ theorem quickDefEq_inv {d : Nat} {a b : Expr}
     obtain rfl : l₁ = l₂ := eq_of_beq h
     exact .lit
   · simp only [Bind.bind, Except.bind] at h
-    cases hl : defeqBinders μ (pureFns μ eager env fuel) false bindersFuel d [] _ _ _ _ with
+    cases hl : defeqBinders μ r false bindersFuel d [] _ _ _ _ with
     | error err => rw [hl] at h; exact nomatch h
     | ok r =>
       rw [hl] at h
@@ -158,7 +155,7 @@ theorem quickDefEq_inv {d : Nat} {a b : Expr}
       subst h
       exact .forallE hl
   · simp only [Bind.bind, Except.bind] at h
-    cases hl : defeqBinders μ (pureFns μ eager env fuel) true bindersFuel d [] _ _ _ _ with
+    cases hl : defeqBinders μ r true bindersFuel d [] _ _ _ _ with
     | error err => rw [hl] at h; exact nomatch h
     | ok r =>
       rw [hl] at h
@@ -172,56 +169,55 @@ theorem quickDefEq_inv {d : Nat} {a b : Expr}
 call `stuckIrrel` on the *same* pair, so one constructor stands for all
 of them.  The others are the certificates the arms run, each at the
 shapes its pattern pinned. -/
-inductive DefeqStuckExit (μ : CheckMode) (eager : Bool) (env : Env) (fuel d : Nat) : Expr → Expr →
-    Prop where
+inductive DefeqStuckExit (μ : CheckMode) (r : CoreFns) (env : Env) (d : Nat) :
+    Expr → Expr → Prop where
   /-- Every non-firing arm's fallback. -/
   | fallback {a b : Expr} :
-      stuckIrrelFueled μ eager env fuel d a b = .ok true →
-      DefeqStuckExit μ eager env fuel d a b
+      stuckIrrel r env d a b = .ok true →
+      DefeqStuckExit μ r env d a b
   /-- A string literal against a `String.ofList` application. -/
   | strLitL {s : String} {x : Expr} :
       strLitStored env = true →
-      isDefEqCore μ eager env fuel d (strLitToConstructor s)
+      r.defeq d (strLitToConstructor s)
         (.app (.const stringOfListName []) x) = .ok true →
-      DefeqStuckExit μ eager env fuel d (.lit (.strVal s))
+      DefeqStuckExit μ r env d (.lit (.strVal s))
         (.app (.const stringOfListName []) x)
   /-- The mirror. -/
   | strLitR {s : String} {x : Expr} :
       strLitStored env = true →
-      isDefEqCore μ eager env fuel d (.app (.const stringOfListName []) x)
+      r.defeq d (.app (.const stringOfListName []) x)
         (strLitToConstructor s) = .ok true →
-      DefeqStuckExit μ eager env fuel d (.app (.const stringOfListName []) x)
+      DefeqStuckExit μ r env d (.app (.const stringOfListName []) x)
         (.lit (.strVal s))
   /-- Two free variables of the same index. -/
   | fvar {i : Nat} {ty₁ ty₂ : Expr} :
-      DefeqStuckExit μ eager env fuel d (.fvar i ty₁) (.fvar i ty₂)
+      DefeqStuckExit μ r env d (.fvar i ty₁) (.fvar i ty₂)
   /-- The same constant at equivalent levels. -/
   | const {n : Name} {us us' : List Level} :
       Level.isEquivList us us' = some true →
-      DefeqStuckExit μ eager env fuel d (.const n us) (.const n us')
+      DefeqStuckExit μ r env d (.const n us) (.const n us')
   /-- The stuck spine congruence (the equal-length guard is
   `defEqList`'s own). -/
   | spine {a b : Expr} :
-      isDefEqCore μ eager env fuel d a.getAppFn b.getAppFn = .ok true →
-      defEqListFueled μ eager env fuel d a.getAppArgs b.getAppArgs = .ok true →
-      DefeqStuckExit μ eager env fuel d a b
+      r.defeq d a.getAppFn b.getAppFn = .ok true →
+      defEqList r env d a.getAppArgs b.getAppArgs = .ok true →
+      DefeqStuckExit μ r env d a b
   /-- A one-sided λ on the left — η. -/
   | etaL {ty bd : Expr} {b : Expr} :
-      etaCertFueled μ eager env fuel d ty bd b = .ok true →
-      DefeqStuckExit μ eager env fuel d (.lam ty bd) b
+      etaCert μ r env d ty bd b = .ok true →
+      DefeqStuckExit μ r env d (.lam ty bd) b
   /-- A one-sided λ on the right. -/
   | etaR {ty bd : Expr} {a : Expr} :
-      etaCertFueled μ eager env fuel d ty bd a = .ok true →
-      DefeqStuckExit μ eager env fuel d a (.lam ty bd)
+      etaCert μ r env d ty bd a = .ok true →
+      DefeqStuckExit μ r env d a (.lam ty bd)
 
 /-- **The inversion of `defeqStuck`.** -/
 theorem defeqStuck_inv {d : Nat} {a b : Expr}
-    (h : defeqStuckFueled μ eager env fuel d a b = .ok true) :
-    DefeqStuckExit μ eager env fuel d a b := by
-  have hfall : stuckIrrelFueled μ eager env fuel d a b = .ok true →
-      DefeqStuckExit μ eager env fuel d a b := DefeqStuckExit.fallback
-  simp only [defeqStuckFueled, defeqStuck, Bind.bind, Except.bind, defeq_def,
-    stuckIrrel_fold, defEqList_fold, etaCert_fold] at h
+    (h : defeqStuck μ r env d a b = .ok true) :
+    DefeqStuckExit μ r env d a b := by
+  have hfall : stuckIrrel r env d a b = .ok true →
+      DefeqStuckExit μ r env d a b := DefeqStuckExit.fallback
+  simp only [defeqStuck, Bind.bind, Except.bind] at h
   split at h
   · -- a string literal against a `String.ofList` application
     split at h
@@ -263,7 +259,7 @@ theorem defeqStuck_inv {d : Nat} {a b : Expr}
   · -- the stuck spine congruence
     rename_i f₁ a₁ f₂ a₂
     split at h
-    · cases hhd : isDefEqCore μ eager env fuel d
+    · cases hhd : r.defeq d
           (Expr.app f₁ a₁).getAppFn (Expr.app f₂ a₂).getAppFn with
       | error err => rw [hhd] at h; exact nomatch h
       | ok r =>
@@ -272,7 +268,7 @@ theorem defeqStuck_inv {d : Nat} {a b : Expr}
       cases r with
       | false => exact hfall h
       | true =>
-        cases hls : defEqListFueled μ eager env fuel d
+        cases hls : defEqList r env d
             (Expr.app f₁ a₁).getAppArgs (Expr.app f₂ a₂).getAppArgs with
         | error err => rw [hls] at h; exact nomatch h
         | ok r' =>
@@ -305,25 +301,23 @@ two cheap `whnfCore` reducts, the easy cases, a lazy-delta verdict, or
 the three ways the comparison of the pair the lazy loop got stuck on can
 succeed. -/
 theorem defeqLazy_inv {d : Nat} {a b : Expr}
-    (h : defeqLazyFueled μ eager env fuel d a b = .ok true) :
-    quickDefEqFueled μ eager env fuel d a b = .ok (some true) ∨
-    propIrrelFueled μ eager env fuel d a b = .ok true ∨
-    ∃ a' b', whnfCore μ eager env fuel d a true = .ok a' ∧
-      whnfCore μ eager env fuel d b true = .ok b' ∧
-      (quickDefEqFueled μ eager env fuel d a' b' = .ok (some true) ∨
-       lazyDeltaReductionFueled μ eager env fuel d defeqLoopFuel a' b' =
+    (h : defeqLazy μ eager r env d a b = .ok true) :
+    quickDefEq μ r d a b = .ok (some true) ∨
+    propIrrel r env d a b = .ok true ∨
+    ∃ a' b', r.whnfCore true d a = .ok a' ∧
+      r.whnfCore true d b = .ok b' ∧
+      (quickDefEq μ r d a' b' = .ok (some true) ∨
+       lazyDeltaReduction μ eager r env d defeqLoopFuel a' b' =
          .ok (.verdict true) ∨
-       ∃ a₁ b₁, lazyDeltaReductionFueled μ eager env fuel d defeqLoopFuel a' b' =
+       ∃ a₁ b₁, lazyDeltaReduction μ eager r env d defeqLoopFuel a' b' =
            .ok (.unknown a₁ b₁) ∧
-         (defeqProjPairFueled μ eager env fuel d a₁ b₁ = .ok true ∨
-          defeqStuckFueled μ eager env fuel d a₁ b₁ = .ok true ∨
-          ∃ a₂ b₂, whnfCore μ eager env fuel d a₁ = .ok a₂ ∧
-            whnfCore μ eager env fuel d b₁ = .ok b₂ ∧
-            isDefEqCore μ eager env fuel d a₂ b₂ = .ok true)) := by
-  simp only [defeqLazyFueled, defeqLazy, Bind.bind, Except.bind, whnfCore_def,
-    propIrrel_fold, quickDefEq_fold,
-    lazyDeltaReduction_fold, defeqProjPair_fold, defeqStuck_fold, defeq_def] at h
-  cases hq₀ : quickDefEqFueled μ eager env fuel d a b with
+         (defeqProjPair μ r env d a₁ b₁ = .ok true ∨
+          defeqStuck μ r env d a₁ b₁ = .ok true ∨
+          ∃ a₂ b₂, r.whnfCore false d a₁ = .ok a₂ ∧
+            r.whnfCore false d b₁ = .ok b₂ ∧
+            r.defeq d a₂ b₂ = .ok true)) := by
+  simp only [defeqLazy, Bind.bind, Except.bind] at h
+  cases hq₀ : quickDefEq μ r d a b with
   | error err => rw [hq₀] at h; exact nomatch h
   | ok oq₀ =>
   rw [hq₀] at h
@@ -335,7 +329,7 @@ theorem defeqLazy_inv {d : Nat} {a b : Expr}
     exact Or.inl rfl
   | none =>
   dsimp only at h
-  cases hir : propIrrelFueled μ eager env fuel d a b with
+  cases hir : propIrrel r env d a b with
   | error err => rw [hir] at h; exact nomatch h
   | ok r =>
   rw [hir] at h
@@ -344,18 +338,18 @@ theorem defeqLazy_inv {d : Nat} {a b : Expr}
   | true => exact Or.inr (Or.inl rfl)
   | false =>
   simp only [Bool.false_eq_true, ↓reduceIte] at h
-  cases hwca : whnfCore μ eager env fuel d a true with
+  cases hwca : r.whnfCore true d a with
   | error err => rw [hwca] at h; exact nomatch h
   | ok a' =>
   rw [hwca] at h
   dsimp only at h
-  cases hwcb : whnfCore μ eager env fuel d b true with
+  cases hwcb : r.whnfCore true d b with
   | error err => rw [hwcb] at h; exact nomatch h
   | ok b' =>
   rw [hwcb] at h
   dsimp only at h
   refine Or.inr (Or.inr ⟨a', b', rfl, rfl, ?_⟩)
-  cases hq : quickDefEqFueled μ eager env fuel d a' b' with
+  cases hq : quickDefEq μ r d a' b' with
   | error err => rw [hq] at h; exact nomatch h
   | ok oq =>
   rw [hq] at h
@@ -367,7 +361,7 @@ theorem defeqLazy_inv {d : Nat} {a b : Expr}
     exact Or.inl rfl
   | none =>
   dsimp only at h
-  cases hl : lazyDeltaReductionFueled μ eager env fuel d defeqLoopFuel a' b' with
+  cases hl : lazyDeltaReduction μ eager r env d defeqLoopFuel a' b' with
   | error err => rw [hl] at h; exact nomatch h
   | ok lr =>
   rw [hl] at h
@@ -380,7 +374,7 @@ theorem defeqLazy_inv {d : Nat} {a b : Expr}
   | unknown a₁ b₁ =>
   refine Or.inr (Or.inr ⟨a₁, b₁, rfl, ?_⟩)
   dsimp only at h
-  cases hpp : defeqProjPairFueled μ eager env fuel d a₁ b₁ with
+  cases hpp : defeqProjPair μ r env d a₁ b₁ with
   | error err => rw [hpp] at h; exact nomatch h
   | ok rp =>
   rw [hpp] at h
@@ -391,12 +385,12 @@ theorem defeqLazy_inv {d : Nat} {a b : Expr}
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   split at h
   · exact Or.inr (Or.inl h)
-  cases hwa : whnfCore μ eager env fuel d a₁ with
+  cases hwa : r.whnfCore false d a₁ with
   | error err => rw [hwa] at h; exact nomatch h
   | ok a₂ =>
   rw [hwa] at h
   dsimp only at h
-  cases hwb : whnfCore μ eager env fuel d b₁ with
+  cases hwb : r.whnfCore false d b₁ with
   | error err => rw [hwb] at h; exact nomatch h
   | ok b₂ =>
   rw [hwb] at h
@@ -410,19 +404,19 @@ fast path, the constructor shortcut's two sides (the lazy comparison of
 one side's head normal form against the other side) and the lazy
 comparison of the pair. -/
 theorem defeqBody_inv {d : Nat} {a b : Expr}
-    (h : defeqBody μ eager (pureFns μ eager env fuel) env d a b = .ok true) :
+    (h : defeqBody μ eager r env d a b = .ok true) :
     a = b ∨
-    (∃ w, whnf μ eager env fuel d a = .ok w ∧
-      defeqLazyFueled μ eager env fuel d w b = .ok true) ∨
-    (∃ w, whnf μ eager env fuel d b = .ok w ∧
-      defeqLazyFueled μ eager env fuel d a w = .ok true) ∨
-    defeqLazyFueled μ eager env fuel d a b = .ok true := by
-  simp only [defeqBody, Bind.bind, Except.bind, whnf_def, defeqLazy_fold] at h
+    (∃ w, r.whnf d a = .ok w ∧
+      defeqLazy μ eager r env d w b = .ok true) ∨
+    (∃ w, r.whnf d b = .ok w ∧
+      defeqLazy μ eager r env d a w = .ok true) ∨
+    defeqLazy μ eager r env d a b = .ok true := by
+  simp only [defeqBody, Bind.bind, Except.bind] at h
   by_cases hab : (a == b) = true
   · exact Or.inl (eq_of_beq hab)
   rw [ite_eq_right hab] at h
   split at h
-  · cases hw : whnf μ eager env fuel d a with
+  · cases hw : r.whnf d a with
     | error err => rw [hw] at h; exact nomatch h
     | ok w =>
     rw [hw] at h
@@ -432,7 +426,7 @@ theorem defeqBody_inv {d : Nat} {a b : Expr}
     · exact nomatch h
     · exact Or.inr (Or.inr (Or.inr h))
   · split at h
-    · cases hw : whnf μ eager env fuel d b with
+    · cases hw : r.whnf d b with
       | error err => rw [hw] at h; exact nomatch h
       | ok w =>
       rw [hw] at h

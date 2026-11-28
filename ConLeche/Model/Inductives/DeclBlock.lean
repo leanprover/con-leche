@@ -130,20 +130,20 @@ from `mpC.lfpBlocks`). -/
 cons, the block's representation and model records, the block over the
 input environment.  The node route's facts that read no recursor run take
 this (`nodeListFacts_of`, `dynCtx_of`). -/
-@[expose] def RecCtxBase (V : Type w) [SetTheory V] (F : Nat)
+@[expose] def RecCtxBase (V : Type w) [SetTheory V]
     (envC envI : Env) (pp : BlockShape)
     (mpC : EnvModelM V envC) (dR : BlockData V) (isRecR : Bool)
     (A : Nat → (Name → Nat) → Term)
     (kindsR : List (List (List ConLeche.NestFieldKind))) (nfsR : List (List Expr))
     (posR : ConLeche.NestState) : Prop :=
-  ConLeche.PositivityRun (ConLeche.fueledOps .verified F) envI
+  ConLeche.PositivityRun (ConLeche.pureOps .verified) envI
       envI.find? pp kindsR nfsR posR ∧
   envC = ConLeche.consBlockCtors pp.nP pp.ctorGroups envI ∧
   pp.memberCtors.map (·.map (fun ctor => (ctor.1.name, ctor.2)))
     = pp.members.map (fun ms => ms.ctors.map (fun c => (c.1.name, c.2))) ∧
   pp.memberNames.Nodup ∧
   BlockNamesOk (V := V) dR pp.formers ∧
-  BlockCtorsStage (V := V) F dR pp.lps pp.formers pp isRecR A envI ∧
+  BlockCtorsStage (V := V) dR pp.lps pp.formers pp isRecR A envI ∧
   BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRecR A dR.k ∧
   (∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c)) ∧
   (∃ (pk : Nat → BlockMemberPick) (uOfD : Nat → (Name → Nat) → Nat)

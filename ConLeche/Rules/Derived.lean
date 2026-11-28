@@ -20,7 +20,7 @@ namespace ConLeche.Rules
 variable {env : Env}
 
 /-! ## Spine algebra (local copies: the `Verify` tier's twins sit above
-the fueled entry points, which this module does not import) -/
+the knot's entry points, which this module does not import) -/
 
 theorem Expr.mkAppN_append_one' (f : Expr) (l : List Expr) (a : Expr) :
     Expr.mkAppN f (l ++ [a]) = .app (Expr.mkAppN f l) a := by

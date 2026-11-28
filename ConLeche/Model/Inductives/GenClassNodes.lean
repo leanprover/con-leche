@@ -41,15 +41,15 @@ universe w
 variable {V : Type w} [SetTheory V]
 
 /-- The generated stage's context holds the shared one. -/
-theorem GenRecCtx.base {F : Nat} {block : List ConstantInfo} {envC envI : Env}
+theorem GenRecCtx.base {block : List ConstantInfo} {envC envI : Env}
     {pp : BlockShape}
     {out : List (ConstantVal × TargetMajor × List Expr)} {mpC : EnvModelM V envC}
     {dR : BlockData V} {isRecR : Bool} {A : Nat → (Name → Nat) → Term}
     {kindsR : List (List (List ConLeche.NestFieldKind))} {nfsR : List (List Expr)}
     {posR : ConLeche.NestState}
-    (h : GenRecCtx V F block envC envI pp out mpC dR isRecR A kindsR nfsR
+    (h : GenRecCtx V block envC envI pp out mpC dR isRecR A kindsR nfsR
       posR) :
-    RecCtxBase V F envC envI pp mpC dR isRecR A kindsR nfsR posR := by
+    RecCtxBase V envC envI pp mpC dR isRecR A kindsR nfsR posR := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, -, h14⟩ := h
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩
 
@@ -58,14 +58,14 @@ the node's frame check types the key against every member's run
 (`familyKeyCheck`, (g)), and the true valuation satisfies the node's stack
 context (`dyn_trueVal_sat`), so the key's values fit the run's parameter
 binders there (`keyRunFit`) — whether or not the node's frame fits its block. -/
-private theorem dyn_nodeRunFit {F : Nat} {envI envC : Env} {mk : EnvModelM V envI}
+private theorem dyn_nodeRunFit {envI envC : Env} {mk : EnvModelM V envI}
     {mpC : EnvModelM V envC} {ctx : ConLeche.NestCtx} {d : BlockData V} {ns : List ConLeche.PosTree}
-    (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+    (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length)
     {t : ConLeche.PosTree} (ht : t ∈ ns) {n : Name} (hn : n ∈ t.grp.map (·.1))
     {cv : ConstantVal} {caps : ConLeche.IndCaps} {ty : Expr}
     (hf : envI.find? n = some (.indInfo cv caps))
-    (hrun : ConLeche.familyTelescope (ConLeche.fueledOps .verified F) envI cv caps = .ok ty)
+    (hrun : ConLeche.familyTelescope (ConLeche.pureOps .verified) envI cv caps = .ok ty)
     {ab : List Term} {u : Nat}
     (hta : denote mpC.base2.acval envC (nodeψ envC ψ t) 0 ty = some (mkPisAV ab (.sort u))) :
     SpineFit ρ (ab.take t.key.ds.length)
@@ -131,16 +131,16 @@ every prefix spine, a node presentation at the GENERATED calls over the
 positivity derivation's node list (`genRecCtx_nodes`), whose dynamic part
 is the admissible frames with the generated calls (`genNodeCalls`), and
 which covers every guarded class. -/
-theorem genClassNodes {F : Nat}
+theorem genClassNodes
     {block : List ConstantInfo} {envC envI : Env} {pp : BlockShape}
     {out : List (ConstantVal × TargetMajor × List Expr)}
     {mpC : EnvModelM V envC} {dR : BlockData V} {isRecR : Bool}
     {A : Nat → (Name → Nat) → Term}
     {kindsR : List (List (List ConLeche.NestFieldKind))} {nfsR : List (List Expr)}
     {posR : ConLeche.NestState}
-    (hctx : GenRecCtx V F block envC envI pp out mpC dR isRecR A kindsR nfsR
+    (hctx : GenRecCtx V block envC envI pp out mpC dR isRecR A kindsR nfsR
       posR)
-    (R : GenRecRun .verified F (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp
+    (R : GenRecRun .verified (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp
       (ConLeche.blockNestedBit pp kindsR) posR block out)
     (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB pp.nP e.ty)
@@ -201,7 +201,7 @@ theorem genClassNodes {F : Nat}
   have hfrT := genNodeFrameTie hbase R h hparG hg hcls hsel hctxR ns hF ψ ρ xs
     fun t ht n hn cv caps ty hf hrun ab u hta =>
       dyn_nodeRunFit H ψ ρ xs hparams hxs ht hn hf hrun hta
-  have Dy : TgtNodeDyn F mpC (pp.nestCtx fvsP envI.find?) dR pp
+  have Dy : TgtNodeDyn mpC (pp.nestCtx fvsP envI.find?) dR pp
       (pp.formers.map (·.type)) out Dc mc cvc ns ψ ρ xs
       (genCallT (tgtClsTup dR Dc mc cvc pp out ψ) ρ
         (fun c j => genIhdAV mpC.base2.acval envC R.g R.rd ψ c j)) := {
@@ -240,16 +240,16 @@ theorem genClassNodes {F : Nat}
 /-- **THE CLASS INDUCTION AT THE GENERATED CALLS** (lane GENREC-B2's
 target): `GenClassInd` at every level assignment and context value, from
 the generated stage's context and run, the outside classes' data. -/
-theorem genClassInd {F : Nat}
+theorem genClassInd
     {block : List ConstantInfo} {envC envI : Env} {pp : BlockShape}
     {out : List (ConstantVal × TargetMajor × List Expr)}
     {mpC : EnvModelM V envC} {dR : BlockData V} {isRecR : Bool}
     {A : Nat → (Name → Nat) → Term}
     {kindsR : List (List (List ConLeche.NestFieldKind))} {nfsR : List (List Expr)}
     {posR : ConLeche.NestState}
-    (hctx : GenRecCtx V F block envC envI pp out mpC dR isRecR A kindsR nfsR
+    (hctx : GenRecCtx V block envC envI pp out mpC dR isRecR A kindsR nfsR
       posR)
-    (R : GenRecRun .verified F (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp
+    (R : GenRecRun .verified (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp
       (ConLeche.blockNestedBit pp kindsR) posR block out)
     (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB pp.nP e.ty)

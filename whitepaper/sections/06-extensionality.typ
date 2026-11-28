@@ -170,7 +170,7 @@ not a rule of its relations.
   η law of the structure's _projection table_, the record of its
   fields' types that the checker stores for every one-constructor,
   index-free type (@sec:left-out, "Projections")
-  (#src("ConLeche/Model/Inductives/FixKit.lean", 673, 674)[a member is the constructor at the parameters and its own projections]).
+  (#src("ConLeche/Model/Inductives/FixKit.lean", 671, 672)[a member is the constructor at the parameters and its own projections]).
   It is proved when
   #src("ConLeche/Model/Inductives/BlockStageTables.lean", 10, 12)[the checker stores the table],
   by the argument above on the tagged tuple.
@@ -212,7 +212,7 @@ type-valued, and a truth value when it is proposition-valued.
   η law is its projection table's, which every structure-like block
   member has, whatever its field count, and it is established at
   installation from the fixed point
-  (#src("ConLeche/Model/Inductives/FixKit.lean", 1331, 1331)[the table's η law, at every field count]).
+  (#src("ConLeche/Model/Inductives/FixKit.lean", 1329, 1329)[the table's η law, at every field count]).
   Neither `PUnit` nor `True` is special to the checker: both are
   installed like any other block.
 ]

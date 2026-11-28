@@ -37,7 +37,7 @@ open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Model.Rules
 
 open ConLeche (Env Expr Name Level ConstantVal IndCaps CheckM NestCtx NestHole NestState
-  NestFieldKind CheckError instPisWith fueledOps)
+  NestFieldKind CheckError instPisWith pureOps)
 
 universe w
 
@@ -105,7 +105,7 @@ run's result instantiated at the key), the key checked against that result
     ∀ p ∈ grp, (∃ mm, mm < D.k ∧ p.1 = D.member mm) ∧
       ∃ mm cv caps nI ty, mm < D.k ∧ p.1 = D.member mm ∧
         ctx.find? p.1 = some (.indInfo cv caps) ∧
-        (∃ F, ConLeche.familyTelescope (fueledOps .verified F) env cv caps = .ok ty) ∧
+        ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok ty ∧
         ConLeche.NestInstFacts ctx hi ⟨p.1, us, ds⟩ cv.levelParams ty nI p.2 ∧
         ConLeche.Rules.CertsF env hi (ty.instantiateLevelParams cv.levelParams us) ds
 
@@ -182,7 +182,7 @@ theorem grpMember (mp : EnvModelM V env) {D : LfpDatum V}
       FormerRead mp D mm ty ∧ ConLeche.NestInstFacts ctx hi ⟨p.1, us, ds⟩ lps ty nI p.2 ∧
       ConLeche.Rules.CertsF env hi (ty.instantiateLevelParams lps us) ds := by
   obtain ⟨-, -, hall⟩ := hg
-  obtain ⟨-, mm, cv, caps, nI, ty, hmm, hpm, hfc, ⟨F, hrun⟩, hF, hC⟩ := hall p hp
+  obtain ⟨-, mm, cv, caps, nI, ty, hmm, hpm, hfc, hrun, hF, hC⟩ := hall p hp
   rw [hfind, hpm] at hfc
   change env.find? (D.member mm) = _ at hfc
   obtain ⟨cv', caps', hf, hcl⟩ := hlps mm hmm
@@ -1025,7 +1025,7 @@ of the group, instantiated at the key and walked along the frame
 relation, make every member of the group grow between the two key
 frames of each related pair — by `carrier_le_on_group'`, whose walk
 premise is the per-constructor transfer at the frame relation. -/
-theorem frameIter (hin : RulesInputs V mp.base2 φ) {F : Nat}
+theorem frameIter (hin : RulesInputs V mp.base2 φ)
     (hcov : ∀ c, c < D.k → ∃ nP' L, ConLeche.nestContainer ctx (D.member c) = some (nP', L) ∧
       L.length = D.nctors c ∧ ∀ j (hj : j < L.length),
         ∃ iT, env.find? (D.ctorName c j) = some (.ctorInfo L[j].1 nP' L[j].2 iT))
@@ -1040,8 +1040,8 @@ theorem frameIter (hin : RulesInputs V mp.base2 φ) {F : Nat}
       (∀ (x : ConstantVal × Nat) (crest : Expr), Q x →
         ConLeche.nestCrest (grp.map (·.1)) us ds (grpHoles hi grp)
           (x.1.type.instantiateLevelParams x.1.levelParams us) = some crest →
-        (∃ ty u, ConLeche.inferTypeCore .verified false env F (hi + grp.length) crest = .ok ty ∧
-          ConLeche.ensureSortCore .verified false env F (hi + grp.length) ty = .ok u) →
+        (∃ ty u, ConLeche.inferTypeCore .verified false env (hi + grp.length) crest = .ok ty ∧
+          ConLeche.ensureSortCore .verified false env (hi + grp.length) ty = .ok u) →
         ∃ ca, Frame (hi + grp.length) crest ∧ CtxOkP mp.base2 φ (hi + grp.length) Δ crest ∧
           denote mp.base2.acval env φ (hi + grp.length) crest = some ca ∧ GradedTy V Δ ca) →
       (∀ x ∈ ctors, Q x) →

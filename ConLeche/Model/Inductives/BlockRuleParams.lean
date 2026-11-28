@@ -36,13 +36,13 @@ open ConLeche (BlockShape)
 
 variable {envC : Env} {p : BlockShape} {formers : List ConstantVal}
   {memberCtors : List (List (ConstantVal × Nat))}
-  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {F : Nat}
+  {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
 
 /-- **`pdoms`** — the recursor type's domains, off its reading
 (`recStage_tyPis`), which is ψ-congruent at any recursor's
 parameters (`blockRecTyAV_params_ext`). -/
 theorem blockRulePdomsAV_params (mpC : EnvModelM V envC)
-    (h : ConLeche.RecStageG .verified F envC p rs)
+    (h : ConLeche.RecStageG .verified envC p rs)
     {i : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : rs[i]? = some r) {ψ₁ ψ₂ : Name → Nat} (hq : ∀ q ∈ r.1.levelParams, ψ₁ q = ψ₂ q)
     {c : Nat} (hc : c < rs.length) :

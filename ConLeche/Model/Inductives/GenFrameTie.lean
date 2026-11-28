@@ -57,7 +57,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape BlockShape TargetMajor
-  GenRecRun fueledOps mkFEnv NestState)
+  GenRecRun pureOps mkFEnv NestState)
 
 universe w
 
@@ -92,16 +92,16 @@ theorem readParams_lift {acval : Name → (Name → Nat) → Term} {env : Env} {
   rw [hsplit, hdl, interp_liftN_consList]
 
 /-- **The frame tie at the generated stage** (see the module docstring). -/
-theorem genNodeFrameTie {F : Nat} {block : List ConstantInfo}
+theorem genNodeFrameTie {block : List ConstantInfo}
     {envC envI : Env} {pp : BlockShape}
     {out : List (ConstantVal × TargetMajor × List Expr)} {mpC : EnvModelM V envC}
     {dR : BlockData V} {isRecR : Bool} {A : Nat → (Name → Nat) → Term}
     {kindsR : List (List (List ConLeche.NestFieldKind))} {nfsR : List (List Expr)}
     {posR : NestState} {nested : Bool}
-    (hctx : RecCtxBase V F envC envI pp mpC dR isRecR A kindsR nfsR posR)
-    (R : GenRecRun .verified F (mkFEnv envI) envI (mkFEnv envC) pp nested posR
+    (hctx : RecCtxBase V envC envI pp mpC dR isRecR A kindsR nfsR posR)
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nested posR
       block out)
-    (h : ConLeche.RecStageG .verified F envC pp (ConLeche.tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (ConLeche.tgtRs out))
     (hparG : ∀ c, c < (ConLeche.tgtRs out).length → ∀ (ψ : Name → Nat) (ρ : Nat → V)
       (xs : List V),
       SpineFit ρ (blockRulePdomsAV mpC.base2.acval envC pp (ConLeche.tgtRs out) ψ c)
@@ -118,13 +118,13 @@ theorem genNodeFrameTie {F : Nat} {block : List ConstantInfo}
     (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     (hnodeFit : ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1), ∀ (cv : ConstantVal) (caps : ConLeche.IndCaps)
       (ty : Expr), envI.find? n = some (.indInfo cv caps) →
-      ConLeche.familyTelescope (fueledOps .verified F) envI cv caps = .ok ty →
+      ConLeche.familyTelescope (pureOps .verified) envI cv caps = .ok ty →
       ∀ (ab : List Term) (u : Nat),
         denote mpC.base2.acval envC (nodeψ envC ψ t) 0 ty = some (mkPisAV ab (.sort u)) →
         SpineFit ρ (ab.take t.key.ds.length) (frameIdx t.key.ds.length
           (nodeFr mpC.base2.acval envC (pp.nestCtx fvsP envI.find?) ψ ρ xs t))) :
     NodeFrameTie mpC.base2.acval (pp.nestCtx fvsP envI.find?) pp out ns
-      ψ ρ xs envC F (pp.formers.map (·.type)) := by
+      ψ ρ xs envC (pp.formers.map (·.type)) := by
   intro c hc t ht hNM hsp
   have hctx₀ := hctx
   obtain ⟨-, -, -, -, hN, hS, hcore, -, hdR, -, hcov, -⟩ := hctx
@@ -241,7 +241,7 @@ theorem genNodeFrameTie {F : Nat} {block : List ConstantInfo}
     exact (ConLeche.Level.substFn_congr (ConLeche.Level.isEquivList_sound hlv ψ)).symm
   -- the shared telescope: the parameter binders of the family's run, which the class check and
   -- the node's frame check both type the key against (the run is one: `familyTelescope` at one
-  -- environment and fuel), a telescope of types (the run's tower is graded)
+  -- environment), a telescope of types (the run's tower is graded)
   obtain ⟨capsR, tyR, hfER, hfamR, ab, u, htaR, hwdR, hfitC⟩ :=
     genOut_runFit hctx₀ R hg h hc hMo hcl ψ ρ xs hsp (Rd.hdsa ψ)
   rw [hψc] at htaR

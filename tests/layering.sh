@@ -127,7 +127,7 @@ LANE = {m: lane(m) for m in mods}
 LANE_NAMES = ('base', 'model', 'caps', 'umbrella', 'parked')
 NAMED_MODS = (CAPS | UMBRELLAS |
               {'ConLeche.Model.Rules.Recompose', 'ConLeche.Kernel.Core',
-               'ConLeche.Kernel.TypeChecker', 'ConLeche.Kernel.CoreIO',
+               'ConLeche.Kernel.TypeChecker',
                'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Checker',
                'ConLeche.Kernel.CheckerBase', 'ConLeche.Kernel.CoreDefs',
                'Main', 'ConLeche.Challenge', 'ConLeche.Driver.CmpReq',
@@ -174,8 +174,8 @@ parkv = sorted((a, b) for a in mods for b in edges[a]
 # of its derivations (`ConLeche/Model/Rules/*`) — is stated over the
 # checker's Expr syntax and its fuel-free helpers (`Kernel/CoreDefs`)
 # and must not import the pure implementation: the bodies and the knot
-# (`Kernel/Core`), the fueled entry points (`Kernel/TypeChecker`,
-# `Kernel/CoreIO`), the declaration checker (`Kernel/Checker*`,
+# (`Kernel/Core`), the knot's entry points (`Kernel/TypeChecker`),
+# the declaration checker (`Kernel/Checker*`,
 # `Kernel/DeclCheck`) or the cached tier (`Cached/*`).  The bridge
 # (`ConLeche/Verify/Rules/*`) and the recomposition
 # (`ConLeche/Model/Rules/Recompose.lean`) are the two places that see
@@ -185,7 +185,7 @@ RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/Rules/')
 RULES_EXEMPT = {'ConLeche.Model.Rules.Recompose'}
 def impl_mod(b):
     return (b in ('ConLeche.Kernel.Core', 'ConLeche.Kernel.TypeChecker',
-                  'ConLeche.Kernel.CoreIO', 'ConLeche.Kernel.DeclCheck')
+                  'ConLeche.Kernel.DeclCheck')
             or b.startswith('ConLeche.Kernel.Checker')
             or b.startswith('ConLeche.Cached.'))
 rulesv = sorted((a, b) for a in mods for b in edges[a]
@@ -201,13 +201,13 @@ rulesv = sorted((a, b) for a in mods for b in edges[a]
 # proofs can reach, computed from source.  The clause: for every module
 # under `ConLeche/Rules/` and `ConLeche/Model/Rules/` (the recomposition
 # exempt as above) that closure contains no `Kernel/Core`,
-# `Kernel/TypeChecker`, `Kernel/CoreIO`, `Kernel/Checker*`,
+# `Kernel/TypeChecker`, `Kernel/Checker*`,
 # `Kernel/DeclCheck`, `Cached/*` — EXCEPT the doors listed in
 # RULES_CLOSURE_DOORS, which are the impl modules the base tiers' own
 # public re-exports still carry into every model module (measured at the
 # closing: `Model/Env/EnvModel` → `Verify/EnvWF` →(public) `Kernel/Core`,
 # `Verify/Denote` →(public) `Kernel/Checker`, `EnvModelM` → `Verify/ProjTele`
-# → `ProjSlots` → `Abstract` → `Knot` →(public) `Kernel/CoreIO`, …; the
+# → `ProjSlots` → `Abstract` → `Knot` →(public) `Kernel/TypeChecker`, …; the
 # DESIGN record of task #305's closing holds the full chain list and the
 # repointing campaign that removes them).  The residue is EXACT in both
 # directions: a door not listed is a regression and fails; a listed door
@@ -243,7 +243,6 @@ def chain_to(parent, m, t):
 RULES_CLOSURE_DOORS = {
     'ConLeche.Kernel.Core',
     'ConLeche.Kernel.TypeChecker',
-    'ConLeche.Kernel.CoreIO',
     'ConLeche.Kernel.Checker',
     'ConLeche.Kernel.CheckerBase',
 }
@@ -312,7 +311,7 @@ CHALLENGE_FORBIDDEN_PFX = ('ConLeche.Verify.', 'ConLeche.Model.', 'ConLeche.Sema
                            'ConLeche.PinGen.')
 CHALLENGE_TYPES = {'ConLeche.Driver.CmpReq'}
 CHALLENGE_FORBIDDEN = {'ConLeche.MainTheorem', 'ConLeche.Kernel.Core',
-                       'ConLeche.Kernel.TypeChecker', 'ConLeche.Kernel.CoreIO',
+                       'ConLeche.Kernel.TypeChecker',
                        'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Install',
                        'ConLeche.Frontend.ExportC', 'ConLeche.Frontend.Olean.Records',
                        'ConLeche.Modular', 'ConLeche.Denotes'}
@@ -369,7 +368,7 @@ report('module importing the parked completeness work', parkv,
 report('rules tier importing the pure implementation', rulesv,
        'task #305: ConLeche/Rules/* and ConLeche/Model/Rules/* are stated '
        'over Kernel/CoreDefs and may not import Kernel/{Core,TypeChecker,'
-       'CoreIO,Checker*,DeclCheck} or Cached/*.')
+       'Checker*,DeclCheck} or Cached/*.')
 report('rules tier CLOSURE reaching an unlisted implementation module',
        [(doors_seen[t][0], t) for t in new_doors] +
        [('  via', doors_seen[t][1]) for t in new_doors],

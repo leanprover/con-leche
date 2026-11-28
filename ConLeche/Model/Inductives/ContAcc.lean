@@ -39,7 +39,7 @@ open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Model.Rules
 
 open ConLeche (Env Expr Name Level ConstantVal IndCaps CheckM NestCtx NestKey NestHole NestState
-  NestFieldKind CheckError instPisWith fueledOps)
+  NestFieldKind CheckError instPisWith pureOps)
 
 universe w
 
@@ -246,7 +246,7 @@ at the pairs whose key frames fit the block (`fitRel`), the container's carrier 
 /-- **A cache hit** (a cached instantiation whose parameters lie below
 every frame hole): the cached accessibility, at the enclosing relation
 seen at the block's own depth, makes the instance accessible. -/
-theorem contHit_acc (mp : EnvModelM V env) {w : Nat} {F : Nat}
+theorem contHit_acc (mp : EnvModelM V env) {w : Nat}
     {ctx : NestCtx} (hcov : ContCover mp ctx) {prog : List NestHole} {dep : Nat}
     (hhid : ctx.hiAt prog.length ≤ dep) {n : Name} {us : List Level} {ds is : List Expr}
     {wa : Term}
@@ -257,7 +257,7 @@ theorem contHit_acc (mp : EnvModelM V env) {w : Nat} {F : Nat}
     (hisC : ∀ isa, DenoteSpine mp.base2.acval env φ dep is isa → ∀ v ∈ isa, ConstOn R v)
     (hdsw : ∀ x ∈ ds, Expr.WScoped (ctx.hiAt prog.length) x ∧ x.looseBVarsBounded 0 = true)
     (hfree : ∀ x ∈ ds, x.fvarB ≤ ctx.hiAt 0) {nI : Nat} {cty : Expr}
-    (hnI : ConLeche.nestInstType (m := CheckM) ctx (ConLeche.fueledOps .verified F) env
+    (hnI : ConLeche.nestInstType (m := CheckM) ctx (ConLeche.pureOps .verified) env
       (ctx.hiAt prog.length) ⟨n, us, ds⟩ = .ok (nI, cty))
     (hisl : is.length = nI) (hkp : KeyAcc mp φ w ctx ⟨n, us, ds⟩) :
     AccConcl w ctx prog dep (Expr.mkAppN (.const n us) (ds ++ is))

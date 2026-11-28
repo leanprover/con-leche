@@ -2223,7 +2223,7 @@
 == ConLeche/Kernel/Core.lean#L1451-L1457
   1451  /-- The innermost level of `defeqBinders`: the opened bodies, and for
   1452  two λ-telescopes at the verified mode their FULL-grade types. -/
-  1453  def defeqBindersInner (r : CoreFns m) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : m Bool := do
+  1453  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
   1454    unless ← r.defeq (depth + 1) b₁ b₂ do return false
   1455    if lam && mode.verifiedChecks then
   1456      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
@@ -2689,32 +2689,32 @@
    605      v.lparamsIn ci.lparams = true) ∧
    606    ci.type.lparamsIn ci.lparams = true
 
-== ConLeche/Kernel/CheckerBase.lean#L106-L130
-   106  def checkConstantVal (ops : CheckerOps m) (env : Env) (cv : ConstantVal)
-   107      (allowOp : Bool := false) (allowReduce : Bool := false) (allowSorry : Bool := false) :
-   108      m Unit := do
-   109    if (env.find? cv.name).isSome then
-   110      throw (.invalid s!"duplicate declaration {cv.name}")
-   111    if natOpName cv.name && !allowOp then
-   112      throw (.invalid s!"a certified Nat operation's name, not a definition: {cv.name}")
-   113    if reduceOpNames.contains cv.name && !allowReduce then
-   114      throw (.invalid s!"a compiler-trust name, not an opaque constant: {cv.name}")
-   115    if sorryAxNameAt cv.name && !allowSorry then
-   116      throw (.invalid s!"the tolerated axiom's name, not an axiom: {cv.name}")
-   117    unless litShapeOk (.axiomInfo cv) do
-   118      throw (.notImplemented s!"a declaration at a literal's name with another shape ({cv.name})")
-   119    unless Name.nodup cv.levelParams do
-   120      throw (.invalid s!"duplicate universe parameters in {cv.name}")
-   121    unless cv.type.looseBVarsBounded 0 do
-   122      throw (.invalid s!"loose bound variable in type of {cv.name}")
-   123    if cv.type.hasFvar then
-   124      throw (.invalid s!"unexpected free variable in type of {cv.name}")
-   125    unless cv.type.allLevelParamsDefined cv.levelParams do
-   126      throw (.invalid s!"undeclared universe parameter in type of {cv.name}")
-   127    unless cv.type.constsResolve env do
-   128      throw (unresolvedConstsErrorL (strLitStored env) s!"type of {cv.name}" cv.type)
-   129    let stype ← ops.inferType env 0 cv.type
-   130    let _u ← ops.ensureSort env 0 stype
+== ConLeche/Kernel/CheckerBase.lean#L103-L127
+   103  def checkConstantVal (ops : CheckerOps m) (env : Env) (cv : ConstantVal)
+   104      (allowOp : Bool := false) (allowReduce : Bool := false) (allowSorry : Bool := false) :
+   105      m Unit := do
+   106    if (env.find? cv.name).isSome then
+   107      throw (.invalid s!"duplicate declaration {cv.name}")
+   108    if natOpName cv.name && !allowOp then
+   109      throw (.invalid s!"a certified Nat operation's name, not a definition: {cv.name}")
+   110    if reduceOpNames.contains cv.name && !allowReduce then
+   111      throw (.invalid s!"a compiler-trust name, not an opaque constant: {cv.name}")
+   112    if sorryAxNameAt cv.name && !allowSorry then
+   113      throw (.invalid s!"the tolerated axiom's name, not an axiom: {cv.name}")
+   114    unless litShapeOk (.axiomInfo cv) do
+   115      throw (.notImplemented s!"a declaration at a literal's name with another shape ({cv.name})")
+   116    unless Name.nodup cv.levelParams do
+   117      throw (.invalid s!"duplicate universe parameters in {cv.name}")
+   118    unless cv.type.looseBVarsBounded 0 do
+   119      throw (.invalid s!"loose bound variable in type of {cv.name}")
+   120    if cv.type.hasFvar then
+   121      throw (.invalid s!"unexpected free variable in type of {cv.name}")
+   122    unless cv.type.allLevelParamsDefined cv.levelParams do
+   123      throw (.invalid s!"undeclared universe parameter in type of {cv.name}")
+   124    unless cv.type.constsResolve env do
+   125      throw (unresolvedConstsErrorL (strLitStored env) s!"type of {cv.name}" cv.type)
+   126    let stype ← ops.inferType env 0 cv.type
+   127    let _u ← ops.ensureSort env 0 stype
 
 == ConLeche/Kernel/Checker.lean#L34-L47
     34  def checkDefnVal (ops : CheckerOps m) (env : Env) (cv : ConstantVal)
@@ -4033,7 +4033,7 @@
    312  — whence the operator's accessibility, (W) and monotonicity: the block theorem with the
    313  container rules read at the walk's carrier (coverage) and the walk
    314  context's sort (the block's level). -/
-   315  theorem blockAcc_of_run {F : Nat}
+   315  theorem blockAcc_of_run
    316      {env : Env} (mp : EnvModelM V env) {d : BlockData V} {lps : List Name} {p₁ : BlockShape} {isRec : Bool} {p : BlockShape}
 
 == ConLeche/SetModel/Access.lean#L56-L63
@@ -5270,7 +5270,7 @@
 
 == ConLeche/Model/Inductives/DeclBlockStep.lean#L72-L76
     72  `BlockCtorsCore` → (at the recursors) `BlockTablesCore`. -/
-    73  theorem declBlockAt {F : Nat} {env env₂ : Env}
+    73  theorem declBlockAt {env env₂ : Env}
     74      {block : List ConstantInfo} {p₀ : BlockShape}
     75      (mp : EnvModelM V env)
     76      (hlps₀ : ∀ ms ∈ p₀.members, ms.cvT.levelParams = p₀.lps)
@@ -5296,10 +5296,10 @@
     90      (hrec : (applyAll ds Env.empty).find? recName = some (IndSpec.falseSpec name recName elim).recInfo)
     91      (e : Expr) : ¬ Infer (applyAll ds Env.empty) [] e (.const name []) := by
 
-== ConLeche/Model/Fold.lean#L493-L495
-   493  /-- **The P fold**: the declaration fold's recursion at the P invariant. -/
-   494  theorem foldPM {F : Nat} :
-   495      ∀ (ds : List Declaration) (env : Env) {env' : Env},
+== ConLeche/Model/Fold.lean#L491-L493
+   491  /-- **The P fold**: the declaration fold's recursion at the P invariant. -/
+   492  theorem foldPM :
+   493      ∀ (ds : List Declaration) (env : Env) {env' : Env},
 
 >>> whitepaper/sections/05-nested.typ
 
@@ -6203,9 +6203,9 @@
     76        nparams := p.nP
     77        nIdx := nIdx
 
-== ConLeche/Model/Inductives/FixKit.lean#L673-L674
-   673    (`sumMkAV_fold`: the application folds to the tagged tuple);
-   674  * **(C) the η law** (`fixEntryEtaCore`): a member is the constructor at
+== ConLeche/Model/Inductives/FixKit.lean#L671-L672
+   671    (`sumMkAV_fold`: the application folds to the tagged tuple);
+   672  * **(C) the η law** (`fixEntryEtaCore`): a member is the constructor at
 
 == ConLeche/Model/Inductives/BlockStageTables.lean#L10-L12
     10  `stageBlockTables`: the loop `checkBlockTables` runs — a table at
@@ -6218,8 +6218,8 @@
 == ConLeche/Model/Rules/UnitSound.lean#L487
    487  theorem DefEq.unitLike_sound {d : Nat} {a ta wta b tb wtb : Expr}
 
-== ConLeche/Model/Inductives/FixKit.lean#L1331
-  1331    · -- the table's η law, at every field count
+== ConLeche/Model/Inductives/FixKit.lean#L1329
+  1329    · -- the table's η law, at every field count
 
 >>> whitepaper/sections/06b-modular.typ
 
@@ -7351,13 +7351,13 @@
     11  every member with ONE constructor and no index, nothing at any other
     12  member — with `stageFixTable` at each table (abstract in the former's
 
-== ConLeche/Model/Inductives/FixKit.lean#L667-L672
-   667  
-   668  * **(A) the typing law** (`fixEntryTypingCore`): a member projects at
-   669    `i + 1` into the body's residual — the graph regime by the tower's
-   670    projection membership below the tag, the squash regime by the point;
-   671  * **(B) the iota law** (`fixEntryIotaCore`/`fixEntryIotaZeroPt`): the
-   672    projection of a graded constructor application is the selected field
+== ConLeche/Model/Inductives/FixKit.lean#L665-L670
+   665  
+   666  * **(A) the typing law** (`fixEntryTypingCore`): a member projects at
+   667    `i + 1` into the body's residual — the graph regime by the tower's
+   668    projection membership below the tag, the squash regime by the point;
+   669  * **(B) the iota law** (`fixEntryIotaCore`/`fixEntryIotaZeroPt`): the
+   670    projection of a graded constructor application is the selected field
 
 == ConLeche/SetTheory/Derive/LfpTuple.lean#L8-L12
      8  
@@ -7406,12 +7406,11 @@
     20  definitionally equal to the stream's stored types and value, and whose
     21  certificates check enables the operation's fast path.  The hand-pinned certificate *statements* the proofs are checked against
 
-== ConLeche/Model/NatEqs.lean#L1046-L1050
-  1046  theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat}
-  1047      {F : Nat} (hde : DefEqClaim mp.base2 φ F)
-  1048      (hprev : NatOps mp.base2 φ)
-  1049      {c : Name} {lps : List Name} {type' value' : Expr}
-  1050      {hint : ReducibilityHint}
+== ConLeche/Model/NatEqs.lean#L1045-L1048
+  1045  theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat} (hde : DefEqClaim mp.base2 φ)
+  1046      (hprev : NatOps mp.base2 φ)
+  1047      {c : Name} {lps : List Name} {type' value' : Expr}
+  1048      {hint : ReducibilityHint}
 
 == ConLeche/Kernel/Basis/Quot.lean#L8-L14
      8  # The pinned `Quot` basis block
@@ -7661,23 +7660,23 @@
    585          (body₂.instantiate1 (.fvar d ty₂)) →
    586        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
 
-== ConLeche/Verify/Rules/Bridge.lean#L29-L32
-    29  theorem bridgeAt (env : Env) :
-    30      ∀ (fuel : Nat) (eager : Bool),
-    31        WhnfCoreBridge .verified eager env fuel ∧ WhnfBridge .verified eager env fuel ∧
-    32          DefEqBridge .verified eager env fuel ∧ InferBridge .verified eager env fuel ∧
+== ConLeche/Verify/Rules/Bridge.lean#L32-L37
+    32  theorem bridgeAt (env : Env) (eager : Bool) :
+    33      WhnfCoreBridge env (fun c d e => whnfCore .verified eager env d e c) ∧
+    34        WhnfBridge env (whnf .verified eager env) ∧
+    35          DefEqBridge env (isDefEqCore .verified eager env) ∧
+    36            InferBridge env (inferTypeCore .verified eager env) ∧
+    37              InferIOBridge env (inferTypeIO .verified eager env) := by
 
 == ConLeche/Model/Rules/Sound.lean#L77-L78
     77  theorem red_sound (hin : RulesInputs V m φ) :
     78      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m φ d e e'
 
-== ConLeche/Model/Rules/Recompose.lean#L50-L55
+== ConLeche/Model/Rules/Recompose.lean#L50-L53
     50      {m : EnvModel V env} (h : RulesInputs V m φ) :
-    51      ∀ fuel : Nat,
-    52        WhnfCoreClaim m φ fuel ∧ WhnfClaim m φ fuel ∧
-    53          DefEqClaim m φ fuel ∧ InferClaim m φ fuel ∧
-    54            InferClaimIO m φ fuel := by
-    55    have hin : RulesInputs V m φ := h
+    51      WhnfCoreClaim m φ ∧ WhnfClaim m φ ∧ DefEqClaim m φ ∧ InferClaim m φ ∧
+    52        InferClaimIO m φ := by
+    53    have hin : RulesInputs V m φ := h
 
 == ConLeche/IsModel.lean#L212-L213
    212  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
@@ -7711,7 +7710,7 @@
     10  # The cached-core faithfulness kit (task #163, batch 5)
     11  
     12  The relation and combinators for proving that the cached clone core
-    13  (`ConLeche/Cached/CoreC.lean`) simulates the pure fueled families.  The
+    13  (`ConLeche/Cached/CoreC.lean`) simulates the pure knot (`pureFns`).  The
     14  cached and pure sides are *the same terms*, so the value relation is
     15  equality.
 

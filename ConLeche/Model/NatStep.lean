@@ -24,7 +24,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
-  ReducibilityHint natOpGuard natLitSupported natOpResult reduceNatFueled)
+  ReducibilityHint natOpGuard natLitSupported natOpResult)
 
 universe w
 

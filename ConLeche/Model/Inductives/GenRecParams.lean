@@ -58,7 +58,7 @@ open ConLeche (CheckMode Env Expr Name Level ConstantVal ConstantInfo openPisAtF
 
 section GenRun
 
-variable {F : Nat} {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool} {pos : NestState}
+variable {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool} {pos : NestState}
   {formers : List ConstantVal} {block : List ConstantInfo}
   {memberCtors : List (List (ConstantVal × Nat))}
   {out : List (ConstantVal × TargetMajor × List Expr)}
@@ -66,7 +66,7 @@ variable {F : Nat} {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool} {pos 
 /-- **A member class, as the run checked it**: the member's own
 inductive, at the block's levels, over the canonical parameters. -/
 theorem genRec_memberClass
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {c t : Nat} (hm : (R.Ms.getD c default).member = some t) :
     p.memberNames.findIdx? (· == (R.Ms.getD c default).ind) = some t ∧
@@ -121,14 +121,14 @@ theorem ClassGen_pre_param {g : ConLeche.ClassGen} (hg : ConLeche.ClassGenScoped
 the members' run facts (`BlockMembersRun`): a spine fitting any stored
 recursor's rule prefix fits the block's parameters on its first `nP`
 values. -/
-theorem genParams_fit_run {F : Nat} {envI envC : Env}
+theorem genParams_fit_run {envI envC : Env}
     {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
     {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)} (mpC : EnvModelM V envC)
-    (R : GenRecRun .verified F (mkFEnv envI) envI (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nestedBit pos
       block out)
     (hg : ClassGenScoped R.g)
-    (h : RecStageG .verified F envC pp (ConLeche.tgtRs out))
+    (h : RecStageG .verified envC pp (ConLeche.tgtRs out))
     {dR : BlockData V}
     (hmr : BlockMembersRun mpC.base2 dR pp) :
     ∀ c, c < (ConLeche.tgtRs out).length → ∀ (ψ : Name → Nat) (ρ : Nat → V) (xs : List V),

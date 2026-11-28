@@ -67,12 +67,12 @@ section Kit
 
 /-- **A successful inference of a telescope infers every opened domain**,
 at its own depth. -/
-theorem inferTypeCore_openPis_dom {envK : Env} {F : Nat}
+theorem inferTypeCore_openPis_dom {envK : Env}
     {n d : Nat} {e s : Expr} {fvs : List Expr} {o : Expr}
     (hop : openPisAtFvars n e d = some (fvs, o))
-    (hinf : ConLeche.inferTypeCore .verified false envK F d e = .ok s) :
+    (hinf : ConLeche.inferTypeCore .verified false envK d e = .ok s) :
     ∀ (i : Nat) (x : Expr), fvs[i]? = some x →
-      ∃ t, ConLeche.inferTypeCore .verified false envK F (d + i) x.fvarTypeD = .ok t := by
+      ∃ t, ConLeche.inferTypeCore .verified false envK (d + i) x.fvarTypeD = .ok t := by
   intro i x hx
   have hi : i < fvs.length := (List.getElem?_eq_some_iff.mp hx).1
   have hn : fvs.length = n := ConLeche.Verify.openPisAtFvars_length _ hop
@@ -94,7 +94,7 @@ theorem inferTypeCore_openPis_dom {envK : Env} {F : Nat}
       rw [hfe, List.getElem?_append_right (by omega), hAl, Nat.sub_self] at hx
       simpa using hx.symm
     · exact nomatch hB
-  have hdomInf : ∃ t, ConLeche.inferTypeCore .verified false envK F (d + i) dom = .ok t := by
+  have hdomInf : ∃ t, ConLeche.inferTypeCore .verified false envK (d + i) dom = .ok t := by
     cases i with
     | zero =>
       simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at hA
@@ -111,7 +111,7 @@ theorem inferTypeCore_openPis_dom {envK : Env} {F : Nat}
 spine fitting the frame**: the openers' types read as the frame's
 domains, which are graded along their fitting spines. -/
 theorem graded_of_infer_openers {envC : Env}
-    (mpC : EnvModelM V envC) (ψ : Name → Nat) {F D : Nat} {fr : List Expr}
+    (mpC : EnvModelM V envC) (ψ : Name → Nat) {D : Nat} {fr : List Expr}
     {doms : List Term} (hdl : doms.length = D)
     (hshape : ∀ (i : Nat) (x : Expr), fr[i]? = some x → ∃ ty, x = Expr.fvar i ty)
     (hws : ∀ x ∈ fr, Expr.WScoped D x)
@@ -120,12 +120,12 @@ theorem graded_of_infer_openers {envC : Env}
       denote mpC.base2.acval envC ψ i (Expr.fvarTypeD x) = some (doms.getD i default))
     (hok : ∀ l, l < D → ∀ (σ : Nat → V) (ys : List V), SpineFit σ (doms.take l) ys →
       WellDenotedTy V (consList ys σ) (doms.getD l default))
-    {e t : Expr} (hinf : ConLeche.inferTypeCore .verified false envC F D e = .ok t)
+    {e t : Expr} (hinf : ConLeche.inferTypeCore .verified false envC D e = .ok t)
     (hwsE : Expr.WScoped D e) (hbE : e.looseBVarsBounded 0 = true)
     (hleaf : ∀ l ∈ e.fvarLeaves, Expr.fvar l.1 l.2 ∈ fr) :
     ∃ w, denote mpC.base2.acval envC ψ D e = some w ∧
       (∀ (σ : Nat → V) (ys : List V), SpineFit σ doms ys → WellDenoted V (consList ys σ) w) ∧
-      (∀ u, ConLeche.whnf .verified false envC F D t = .ok (.sort u) →
+      (∀ u, ConLeche.whnf .verified false envC D t = .ok (.sort u) →
         ∀ (σ : Nat → V) (ys : List V), SpineFit σ doms ys →
           IsTy (interp V (consList ys σ) w)) := by
   have hLX : Expr.LeavesBounded e := leavesBounded_of_openers hlb hleaf
@@ -160,7 +160,7 @@ theorem graded_of_infer_openers {envC : Env}
     have := sat_of_spineFit (Δ₀ := ([] : List Term)) (Sat_nil V σ) hys
     simpa using this
   refine ⟨wa, hwa, fun σ ys hys => hgr _ (hsat σ ys hys), fun u hwu σ ys hys => ?_⟩
-  obtain ⟨-, ihw, -, ihi⟩ := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mpC ψ) F
+  obtain ⟨-, ihw, -, ihi⟩ := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mpC ψ)
   exact IsTy_of_mem_univ (sortSemAt_of_claims ihw ihi
     (inferReads_of (Rules.RulesInputs.ofSem mpC ψ))
     hCE hwsE hbE hLX hinf hwu hwa _ (hsat σ ys hys)).2
@@ -174,32 +174,25 @@ theorem list_getD_append_right {α : Type} {l l' : List α} {d : α} {n : Nat}
   simp [List.getD_eq_getElem?_getD, List.getElem?_append_right h]
 
 /-- **A successful inference of a Π infers its domain to a sort.** -/
-theorem inferTypeCore_forallE_dom_sort {envK : Env} {F d : Nat} {ty bd s : Expr}
-    (h : ConLeche.inferTypeCore .verified false envK F d (.forallE ty bd) = .ok s) :
-    ∃ tty u, ConLeche.inferTypeCore .verified false envK F d ty = .ok tty ∧
-      ConLeche.whnf .verified false envK F d tty = .ok (.sort u) := by
-  cases F with
-  | zero =>
-    rw [ConLeche.inferTypeCore_zero] at h
-    simp [throw, throwThe, MonadExceptOf.throw] at h
-  | succ F₀ =>
-    rw [ConLeche.inferTypeCore_forallE_eq] at h
-    obtain ⟨tty, htty, h⟩ := ConLeche.exceptBind_ok h
-    obtain ⟨w0, hw0, h⟩ := ConLeche.exceptBind_ok h
-    cases w0 with
-    | sort udom =>
-      exact ⟨tty, udom, ConLeche.inferTypeCore_mono (Nat.le_succ _) htty,
-        ConLeche.whnf_mono (Nat.le_succ _) hw0⟩
-    | _ => simp [throw, throwThe, MonadExceptOf.throw] at h
+theorem inferTypeCore_forallE_dom_sort {envK : Env} {d : Nat} {ty bd s : Expr}
+    (h : ConLeche.inferTypeCore .verified false envK d (.forallE ty bd) = .ok s) :
+    ∃ tty u, ConLeche.inferTypeCore .verified false envK d ty = .ok tty ∧
+      ConLeche.whnf .verified false envK d tty = .ok (.sort u) := by
+  rw [ConLeche.inferTypeCore_forallE_eq] at h
+  obtain ⟨tty, htty, h⟩ := ConLeche.exceptBind_ok h
+  obtain ⟨w0, hw0, h⟩ := ConLeche.exceptBind_ok h
+  cases w0 with
+  | sort udom => exact ⟨tty, udom, htty, hw0⟩
+  | _ => simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- **Every opened domain of an inferred telescope is inferred to a sort.** -/
-theorem inferTypeCore_openPis_dom_sort {envK : Env} {F : Nat}
+theorem inferTypeCore_openPis_dom_sort {envK : Env}
     {n d : Nat} {e s : Expr} {fvs : List Expr} {o : Expr}
     (hop : openPisAtFvars n e d = some (fvs, o))
-    (hinf : ConLeche.inferTypeCore .verified false envK F d e = .ok s) :
+    (hinf : ConLeche.inferTypeCore .verified false envK d e = .ok s) :
     ∀ (i : Nat) (x : Expr), fvs[i]? = some x →
-      ∃ t u, ConLeche.inferTypeCore .verified false envK F (d + i) x.fvarTypeD = .ok t ∧
-        ConLeche.whnf .verified false envK F (d + i) t = .ok (.sort u) := by
+      ∃ t u, ConLeche.inferTypeCore .verified false envK (d + i) x.fvarTypeD = .ok t ∧
+        ConLeche.whnf .verified false envK (d + i) t = .ok (.sort u) := by
   intro i x hx
   have hi : i < fvs.length := (List.getElem?_eq_some_iff.mp hx).1
   have hn : fvs.length = n := ConLeche.Verify.openPisAtFvars_length _ hop
@@ -249,8 +242,8 @@ structure GradedFrame {envC : Env} (mpC : EnvModelM V envC) (ψ : Name → Nat) 
 /-- `graded_of_infer_openers` at a graded frame. -/
 theorem GradedFrame.graded {envC : Env}
     {mpC : EnvModelM V envC} {ψ : Name → Nat} {D : Nat} {fr : List Expr}
-    {doms : List Term} (G : GradedFrame mpC ψ D fr doms) {F : Nat}
-    {e t : Expr} (hinf : ConLeche.inferTypeCore .verified false envC F D e = .ok t)
+    {doms : List Term} (G : GradedFrame mpC ψ D fr doms)
+    {e t : Expr} (hinf : ConLeche.inferTypeCore .verified false envC D e = .ok t)
     (hwsE : Expr.WScoped D e) (hbE : e.looseBVarsBounded 0 = true)
     (hleaf : ∀ l ∈ e.fvarLeaves, Expr.fvar l.1 l.2 ∈ fr) :
     ∃ w, denote mpC.base2.acval envC ψ D e = some w ∧
@@ -263,9 +256,9 @@ theorem GradedFrame.graded {envC : Env}
 a type. -/
 theorem GradedFrame.gradedTy {envC : Env}
     {mpC : EnvModelM V envC} {ψ : Name → Nat} {D : Nat} {fr : List Expr}
-    {doms : List Term} (G : GradedFrame mpC ψ D fr doms) {F : Nat}
-    {e t : Expr} {u : Level} (hinf : ConLeche.inferTypeCore .verified false envC F D e = .ok t)
-    (hwu : ConLeche.whnf .verified false envC F D t = .ok (.sort u))
+    {doms : List Term} (G : GradedFrame mpC ψ D fr doms)
+    {e t : Expr} {u : Level} (hinf : ConLeche.inferTypeCore .verified false envC D e = .ok t)
+    (hwu : ConLeche.whnf .verified false envC D t = .ok (.sort u))
     (hwsE : Expr.WScoped D e) (hbE : e.looseBVarsBounded 0 = true)
     (hleaf : ∀ l ∈ e.fvarLeaves, Expr.fvar l.1 l.2 ∈ fr) :
     ∃ w, denote mpC.base2.acval envC ψ D e = some w ∧
@@ -280,13 +273,13 @@ it**: their types read (they are inferred), and each is graded along the
 spines fitting the frame and the openers before it. -/
 theorem GradedFrame.extend {envC : Env}
     {mpC : EnvModelM V envC} {ψ : Name → Nat} {D : Nat} {fr : List Expr}
-    {doms : List Term} (G : GradedFrame mpC ψ D fr doms) {F n : Nat}
+    {doms : List Term} (G : GradedFrame mpC ψ D fr doms) {n : Nat}
     {T body t : Expr} {zs : List Expr} (hop : ConLeche.openPisAtFvars n T D = some (zs, body))
-    (hinf : ConLeche.inferTypeCore .verified false envC F D T = .ok t)
+    (hinf : ConLeche.inferTypeCore .verified false envC D T = .ok t)
     (hwsT : Expr.WScoped D T) (hbT : T.looseBVarsBounded 0 = true)
     (hleaf : ∀ l ∈ T.fvarLeaves, Expr.fvar l.1 l.2 ∈ fr) :
     GradedFrame mpC ψ (D + n) (fr ++ zs) (doms ++ readOpenedDoms mpC.base2.acval envC ψ D zs) ∧
-      (∃ tb, ConLeche.inferTypeCore .verified false envC F (D + n) body = .ok tb) ∧
+      (∃ tb, ConLeche.inferTypeCore .verified false envC (D + n) body = .ok tb) ∧
       Expr.WScoped (D + n) body ∧ body.looseBVarsBounded 0 = true ∧
       (∀ l ∈ body.fvarLeaves, Expr.fvar l.1 l.2 ∈ fr ++ zs) := by
   have hzl : zs.length = n := ConLeche.Verify.openPisAtFvars_length _ hop
@@ -472,7 +465,7 @@ end Kit
 
 section Open
 
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
+variable {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
   {formers : List ConstantVal} {block : List ConstantInfo}
   {memberCtors : List (List (ConstantVal × Nat))}
   {out : List (ConstantVal × TargetMajor × List Expr)}
@@ -486,9 +479,9 @@ the inductive hypotheses (their types erasure-equal to the generator's)
 and the conclusion; every opened domain and the conclusion inferred, all
 leaves among the openers. -/
 theorem genMinorOpen
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out)) (mpC : EnvModelM V envC)
     (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
       (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
         ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT))
@@ -546,9 +539,9 @@ theorem genMinorOpen
           [Expr.mkAppN (.const x.cv.name (R.g.cls.getD cls default).lvls)
             ((R.g.cls.getD cls default).ds ++ tgtFieldFvs pp out c j)])) ∧
       (∀ (k : Nat) (y : Expr), xs'[k]? = some y →
-        ∃ t, ConLeche.inferTypeCore .verified false envC F (R.g.pre.length + k) (Expr.fvarTypeD y) = .ok t)
+        ∃ t, ConLeche.inferTypeCore .verified false envC (R.g.pre.length + k) (Expr.fvarTypeD y) = .ok t)
             ∧
-      (∃ t, ConLeche.inferTypeCore .verified false envC F (R.g.pre.length + x.nF + ihs.length) rest = .ok
+      (∃ t, ConLeche.inferTypeCore .verified false envC (R.g.pre.length + x.nF + ihs.length) rest = .ok
           t) ∧
       Expr.WScoped (R.g.pre.length + x.nF + ihs.length) rest ∧ rest.looseBVarsBounded 0 = true ∧
       (∀ l, (l ∈ rest.fvarLeaves ∨ ∃ y ∈ xs', l ∈ y.fvarLeaves) →
@@ -559,9 +552,9 @@ theorem genMinorOpen
       (∀ (i : Nat) (z nd : Expr), i < R.g.pre.length → fvs1[i]? = some z →
         R.g.pre[i]? = some nd → Expr.ErasedEq (Expr.fvarTypeD z) nd) ∧
       (∀ (k : Nat) (z : Expr), xs'[k]? = some z →
-        ∃ t u, ConLeche.inferTypeCore .verified false envC F (R.g.pre.length + k) (Expr.fvarTypeD z) = .ok
+        ∃ t u, ConLeche.inferTypeCore .verified false envC (R.g.pre.length + k) (Expr.fvarTypeD z) = .ok
             t ∧
-          ConLeche.whnf .verified false envC F (R.g.pre.length + k) t = .ok (.sort u)) := by
+          ConLeche.whnf .verified false envC (R.g.pre.length + k) t = .ok (.sort u)) := by
   obtain ⟨cls, s, x, T, res, ws, ihs, hgc, hgx, hms, hxmem, hMaj, ⟨ihs0, hsS⟩, hpreT, hTs, hrP,
     hopR, hCB, hnF, hcv, hwsR, hihl, hih, ⟨sc, hmc, hscl⟩, hTE⟩ := genMinorSetup R hg h hfind hc hj
   have hr : (tgtRs out)[c]? = some ((tgtRs out)[c]'hc) := List.getElem?_eq_getElem hc
@@ -607,8 +600,8 @@ theorem genMinorOpen
   have hwsY : Expr.WScoped (R.g.nP + s) (Expr.fvarTypeD y) := by
     have := openPisAtFvars_typeWScoped _ hop1 hw0 (R.g.nP + s) y hy
     rwa [Nat.zero_add] at this
-  have htT' : ConLeche.inferTypeCore .verified false envC F R.g.pre.length (Expr.fvarTypeD y) = .ok tT := by
-    rw [ConLeche.inferTypeCore_depth_inv mpC.base2.wf F
+  have htT' : ConLeche.inferTypeCore .verified false envC R.g.pre.length (Expr.fvarTypeD y) = .ok tT := by
+    rw [ConLeche.inferTypeCore_depth_inv mpC.base2.wf
       (Expr.WScoped.to_wscopedB (hwsY.mono (by omega)))
       (Expr.WScoped.to_wscopedB hwsY)]
     exact htT
@@ -679,7 +672,7 @@ theorem genMinorOpen
       ∃ ty, z = Expr.fvar (R.g.pre.length + k) ty :=
     fun k z hz => openPisAtFvars_index _ _ _ hop' k z hz
   have hinfX := inferTypeCore_openPis_dom hop' htT'
-  have hinfR : ∃ t, ConLeche.inferTypeCore .verified false envC F (R.g.pre.length + x.nF + ihs.length) rest
+  have hinfR : ∃ t, ConLeche.inferTypeCore .verified false envC (R.g.pre.length + x.nF + ihs.length) rest
       = .ok t := by
     rcases Nat.eq_zero_or_pos (x.nF + ihs.length) with h0 | hpos
     · rw [h0] at hop'
@@ -756,9 +749,9 @@ set_option maxHeartbeats 8000000 in
 prefix openers, then the minor premise's field openers at the rule prefix
 (`genMinorOpen`'s data), over the rule frame's domains. -/
 theorem genFieldFrame
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out)) (mpC : EnvModelM V envC)
     (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
       (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
         ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT))
@@ -785,7 +778,7 @@ theorem genFieldFrame
         Expr.ErasedEq (Expr.fvarTypeD y)
           (Expr.fvarTypeD ((tgtFieldFvs pp out c j).getD k default)))
     (hinfX : ∀ (k : Nat) (y : Expr), xs'[k]? = some y →
-        ∃ t, ConLeche.inferTypeCore .verified false envC F (R.g.pre.length + k) (Expr.fvarTypeD y) = .ok t)
+        ∃ t, ConLeche.inferTypeCore .verified false envC (R.g.pre.length + k) (Expr.fvarTypeD y) = .ok t)
     (hleafs : ∀ l, (l ∈ rest.fvarLeaves ∨ ∃ y ∈ xs', l ∈ y.fvarLeaves) →
         Expr.fvar l.1 l.2 ∈ fvs1.take R.g.pre.length ++ xs') :
     GradedFrame mpC ψ (R.g.pre.length + x.nF)
@@ -903,9 +896,9 @@ every spine fitting the rule frame (`hargs` of the family premise): each
 is erasure-equal to an argument of the
 minor premise's conclusion, which the stored type's inference infers. -/
 theorem genArgs_graded
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out)) (mpC : EnvModelM V envC)
     (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
       (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
         ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT))
@@ -945,8 +938,8 @@ theorem genArgs_graded
       WScoped.of_erasedEq a hEa (wscoped_of_getAppArgs hwsRest a haA) heS.1
     have hba : a.looseBVarsBounded 0 = true := looseBVarsBounded_getAppArgs hbRest a haA
     obtain ⟨ta, hta⟩ := ConLeche.inferTypeCore_mkAppN_args as' hinfR a (List.mem_of_getElem? ha)
-    have hta' : ConLeche.inferTypeCore .verified false envC F (R.g.pre.length + x.nF) a = .ok ta := by
-      rw [ConLeche.inferTypeCore_depth_inv mpC.base2.wf F (Expr.WScoped.to_wscopedB hwa)
+    have hta' : ConLeche.inferTypeCore .verified false envC (R.g.pre.length + x.nF) a = .ok ta := by
+      rw [ConLeche.inferTypeCore_depth_inv mpC.base2.wf (Expr.WScoped.to_wscopedB hwa)
         (Expr.WScoped.to_wscopedB (hwa.mono
           (show R.g.pre.length + x.nF ≤ R.g.pre.length + x.nF + ihs.length by omega)))]
       exact hta
@@ -1036,9 +1029,9 @@ frame of openers (its domains the `ih` datum's telescope), over which the
 `ih`'s index arguments, applied field, and its motive application are
 graded — all from the stored type's inference of the `ih` binder. -/
 theorem genIhFrame
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out)) (mpC : EnvModelM V envC)
     (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
       (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
         ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT))
@@ -1131,8 +1124,8 @@ theorem genIhFrame
     WScoped.of_erasedEq _ hyE hwsY hT0S.1
   have hbY : (Expr.fvarTypeD y).looseBVarsBounded 0 = true := (hwbX y (List.mem_of_getElem? hy)).2
   obtain ⟨tY, htY⟩ := hinfX _ y hy
-  have htYD : ConLeche.inferTypeCore .verified false envC F D (Expr.fvarTypeD y) = .ok tY := by
-    rw [ConLeche.inferTypeCore_depth_inv mpC.base2.wf F (Expr.WScoped.to_wscopedB hwsYD)
+  have htYD : ConLeche.inferTypeCore .verified false envC D (Expr.fvarTypeD y) = .ok tY := by
+    rw [ConLeche.inferTypeCore_depth_inv mpC.base2.wf (Expr.WScoped.to_wscopedB hwsYD)
       (Expr.WScoped.to_wscopedB hwsY)]
     rw [← hD]; rw [← Nat.add_assoc] at htY; exact htY
   have hleafY : ∀ l' ∈ (Expr.fvarTypeD y).fvarLeaves,
@@ -1185,8 +1178,8 @@ theorem genIhFrame
   have hrest2' := hrest2
   obtain ⟨f2, as2, hr2E, hf2E, has2l⟩ := erasedEq_mkAppN_inv _ hrest2'
   -- the conclusion's type is a sort
-  have hsortB : ∃ bt u, ConLeche.inferTypeCore .verified false envC F (D + (xs.map R.g.binder).length) rest2
-      = .ok bt ∧ ConLeche.whnf .verified false envC F (D + (xs.map R.g.binder).length) bt = .ok (.sort u)
+  have hsortB : ∃ bt u, ConLeche.inferTypeCore .verified false envC (D + (xs.map R.g.binder).length) rest2
+      = .ok bt ∧ ConLeche.whnf .verified false envC (D + (xs.map R.g.binder).length) bt = .ok (.sort u)
           := by
     rcases Nat.eq_zero_or_pos (xs.map R.g.binder).length with h0 | hpos
     · rw [h0] at hopZ ⊢
@@ -1195,9 +1188,9 @@ theorem genIhFrame
       obtain ⟨t0, u0, ht0, hw0⟩ := hsortX _ y hy
       obtain rfl : t0 = tY := Except.ok.inj (ht0.symm.trans htY)
       have hwT : Expr.WScoped D t0 :=
-        ConLeche.inferTypeCore_WScoped mpC.base2.wf F htYD hwsYD
+        ConLeche.inferTypeCore_WScoped mpC.base2.wf htYD hwsYD
       refine ⟨t0, u0, by rw [Nat.add_zero]; exact htYD, ?_⟩
-      rw [Nat.add_zero, ConLeche.whnf_depth_inv mpC.base2.wf F (Expr.WScoped.to_wscopedB hwT)
+      rw [Nat.add_zero, ConLeche.whnf_depth_inv mpC.base2.wf (Expr.WScoped.to_wscopedB hwT)
         (Expr.WScoped.to_wscopedB (hwT.mono (show D ≤ R.g.pre.length + ((genCtorAt R.g R.rd c j).nF
           + l) by omega)))]
       exact hw0
@@ -1217,10 +1210,7 @@ theorem genIhFrame
   have hleafB' := hleafB
   rw [hf2] at hbt hleafB'
   obtain ⟨tf, htf⟩ := Model.inferTypeCore_mkAppN_fn_inv as2 hbt
-  have hFpos : 1 ≤ F := inferTypeCore_pos htf
-  have htf1 : ConLeche.inferTypeCore .verified false envC (F - 1 + 1) (D + (xs.map R.g.binder).length)
-      (.fvar (R.g.nP + st) T2) = .ok tf := by rw [Nat.sub_add_cancel hFpos]; exact htf
-  obtain ⟨-, htfE⟩ := ConLeche.Rules.inferTypeCore_fvar_inv htf1
+  obtain ⟨-, htfE⟩ := ConLeche.Rules.inferTypeCore_fvar_inv htf
   rw [htfE] at htf
   have hmemT2 := hleafB' _ (fvarLeaves_mkAppN_head as2 (i := R.g.nP + st) (T := T2)
     (by simp [Expr.fvarLeaves]))
@@ -1347,9 +1337,9 @@ name only the recursor's level parameters** (lane C's `hrowP`): they are
 erasure-equal to pieces of the stored recursor type, which is checked to
 name only its own level parameters. -/
 theorem genRowParams
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out)) (mpC : EnvModelM V envC)
     (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
       (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
         ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT)) :
@@ -1427,9 +1417,9 @@ source (1)), and the motive inhabits its slot's domain
 `∀ ı⃗ t, Sort elim` (`mem_univZero_of_endsInSort`); every fibre of the
 tower is then a truth value (`mkPisAV_mem_univZero`). -/
 theorem genRecTyZ
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) (mpC : EnvModelM V envC) :
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out)) (mpC : EnvModelM V envC) :
     ∀ c, c < (tgtRs out).length → ∀ (ψ : Name → Nat) (ρ : Nat → V),
       Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) = 0 →
       interp V ρ (blockRecTyAV mpC.base2.acval envC (tgtRs out) ψ c) ∈ˢ (univZero : V) := by
@@ -1504,9 +1494,9 @@ declared fields (`genRulePrefRead`, `genRuleFieldRead`), the minor premise
 is the point (`genMinor_pt`), so is every body value, and so is the tower
 (`mkLamsAV_eq_pt`). -/
 theorem genRuleRaZ
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
       block out) (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) (mpC : EnvModelM V envC)
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out)) (mpC : EnvModelM V envC)
     (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
       (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
         ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT))

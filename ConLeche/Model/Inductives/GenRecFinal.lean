@@ -57,14 +57,14 @@ variable {V : Type w} [SetTheory V]
 set_option maxHeartbeats 4000000 in
 /-- **THE GENERATED RECURSORS' STAGE**: the three cons-monotonicities at
 the cons at the classes (`BlockRecStagedT`). -/
-theorem genRecStage {F : Nat}
+theorem genRecStage
     {block : List ConstantInfo} {envC envI : Env} {pp : BlockShape}
     {out : List (ConstantVal × TargetMajor × List Expr)}
     {mpC : EnvModelM V envC} {dR : BlockData V} {isRecR : Bool}
     {A : Nat → (Name → Nat) → Term}
     {kindsR : List (List (List ConLeche.NestFieldKind))} {nfsR : List (List Expr)}
     {posR : ConLeche.NestState}
-    (hctx : GenRecCtx V F block envC envI pp out mpC dR isRecR A kindsR nfsR
+    (hctx : GenRecCtx V block envC envI pp out mpC dR isRecR A kindsR nfsR
       posR)
     -- the reserved names' check (`basisNamesOk`), at the block's recursors
     (hresR : ∀ rc ∈ pp.recs, ConLeche.reservedBasisNames.contains rc.cvR.name = false) :
@@ -107,7 +107,7 @@ theorem genRecStage {F : Nat}
   have hg : ConLeche.ClassGenScoped R.g :=
     ConLeche.genScoped_of_run R hwfI hwfC hM hT hTlen hct hpos
   have hTbl := ConLeche.genRun_tbl_scoped R hwfI hwfC hM hT hct hpos
-  have h : ConLeche.RecStageG .verified F envC pp (tgtRs out) :=
+  have h : ConLeche.RecStageG .verified envC pp (tgtRs out) :=
     recStage_of_gen R hg
   have hfind := genRecCtor_find (mpC := mpC) R hN hcore hmemberCtors ⟨pk, uOfD, ppsOf, hdRe⟩ hcov
   obtain ⟨s, hsP, hTy⟩ := blockRecLevel_run (V := V) (mpC := mpC) h

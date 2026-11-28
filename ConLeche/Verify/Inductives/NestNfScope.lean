@@ -710,18 +710,18 @@ theorem nestCtx_params_scb {p : BlockShape} {T rest : Expr} {fvsP : List Expr}
 /-- **The positivity stage's final state is scoped**: every constructor
 normal form the positivity check records is scoped over the
 block's parameters. -/
-theorem checkBlockPositivity_nfScoped {mode : CheckMode} {F : Nat} {env₁ : Env}
+theorem checkBlockPositivity_nfScoped {mode : CheckMode} {env₁ : Env}
     (henv : EnvWF env₁) {pp : BlockShape}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)} {pos : NestState}
     (hM : ∀ ms ∈ pp.members, ms.cvT.type.hasFvar = false)
     (hT : ∀ cv ∈ pp.formers, ScB 0 cv.type)
     (hct : ∀ ctorList ∈ pp.memberCtors, ∀ c ∈ ctorList, ScB 0 c.1.type)
-    (h : PositivityRun (fueledOps mode F) env₁ env₁.find? pp kinds nfs pos) :
+    (h : PositivityRun (pureOps mode) env₁ env₁.find? pp kinds nfs pos) :
     NfStScoped pp.nP pos := by
   obtain ⟨cvTa0, fvsP, rest, holes, outs, h0, hop, hh, -, hroot, -⟩ := checkBlockPositivity_inv h
   obtain ⟨hc, hb⟩ := nestCtx_ok_of_envWF henv pp fvsP hM
-  exact nestRoot_nfScoped hc hb (fun d e w hw he => whnf_WScoped henv F hw he)
-    (fun d e w hw he => whnf_looseBVars henv F hw he) hh
+  exact nestRoot_nfScoped hc hb (fun d e w hw he => whnf_WScoped henv hw he)
+    (fun d e w hw he => whnf_looseBVars henv hw he) hh
     (nestCtx_params_scb (hT cvTa0 (List.mem_of_mem_head? h0)) hop) pp.memberCtors {} outs pos hroot
     hct (nfStScoped_empty _)
 

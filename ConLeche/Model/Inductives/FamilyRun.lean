@@ -40,7 +40,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 open ConLeche.Model.Rules
 
-open ConLeche (Env Expr Name Level ConstantVal IndCaps closeTelescope fueledOps)
+open ConLeche (Env Expr Name Level ConstantVal IndCaps closeTelescope pureOps)
 open ConLeche.Rules (TeleRed)
 
 universe w
@@ -125,8 +125,8 @@ stored constants only, and reads at every level assignment as a Π-tower of the 
 parameters and indices over a sort, a graded type of the declared type's value. -/
 theorem familyTelescope_read (mp : EnvModelM V env) {n : Name} {cv : ConstantVal}
     {caps : IndCaps} (hf : env.find? n = some (.indInfo cv caps))
-    (hdh : ConLeche.formerDefHeaded cv = true) {F : Nat} {ty : Expr}
-    (hrun : ConLeche.familyTelescope (fueledOps .verified F) env cv caps = .ok ty)
+    (hdh : ConLeche.formerDefHeaded cv = true) {ty : Expr}
+    (hrun : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok ty)
     (hin : ∀ ψ : Name → Nat, RulesInputs V mp.base2 ψ) :
     ty.hasFvar = false ∧ ty.looseBVarsBounded 0 = true ∧ ConstsBound env ty ∧
       ∀ ψ : Name → Nat, ∃ (ta₀ : Term) (ab : List Term) (u : Nat),
@@ -138,7 +138,7 @@ theorem familyTelescope_read (mp : EnvModelM V env) {n : Name} {cv : ConstantVal
   rcases ConLeche.familyTelescope_cases hrun with ⟨hfl, -⟩ | ⟨-, cvR, hr, rfl⟩
   · rw [hdh] at hfl; exact nomatch hfl
   unfold ConLeche.reducedFormer at hr
-  cases hw : ConLeche.whnfTelescope (fueledOps .verified F) env 0 (caps.nparams + caps.nIdx)
+  cases hw : ConLeche.whnfTelescope (pureOps .verified) env 0 (caps.nparams + caps.nIdx)
       cv.type with
   | error _ => rw [hw] at hr; exact nomatch hr
   | ok p =>
@@ -202,8 +202,8 @@ theorem FormerRead.sort_eq {mp : EnvModelM V env} {D : LfpDatum V} {mm : Nat} {t
 own run's result. -/
 theorem familyRead (mp : EnvModelM V env) {D : LfpDatum V} (hD : D ∈ mp.lfpBlocks) {mm : Nat}
     (hmm : mm < D.k) {cv : ConstantVal} {caps : IndCaps}
-    (hf : env.find? (D.member mm) = some (.indInfo cv caps)) {F : Nat} {ty : Expr}
-    (hrun : ConLeche.familyTelescope (fueledOps .verified F) env cv caps = .ok ty) :
+    (hf : env.find? (D.member mm) = some (.indInfo cv caps)) {ty : Expr}
+    (hrun : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok ty) :
     FormerRead mp D mm ty := by
   obtain ⟨cv', caps', hf', hflat, hval, -⟩ := mp.lfpReads hD mm hmm
   rw [hf] at hf'

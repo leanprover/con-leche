@@ -9,7 +9,6 @@ import ConLeche.Semantics.Tower.TowerKit
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Verify.InstLevels
-import ConLeche.Verify.Mono
 import ConLeche.Verify.Subst
 import ConLeche.Kernel.Inductives.StructParts
 import ConLeche.Verify.Denote.AcvalCongr
@@ -54,31 +53,27 @@ variable {mode : CheckMode}
 
 /-! ## Leaf clauses of the inference, inverted -/
 
-theorem whnf_sort_eq {env : Env} {F d : Nat} {u : Level} {e' : Expr}
-    (h : whnf mode false env F d (.sort u) = .ok e') : e' = .sort u := by
-  have h1 := ConLeche.whnf_mono (Nat.le_add_right F 2) h
-  rw [ConLeche.whnf_sort] at h1
-  exact (Except.ok.inj h1).symm
+theorem whnf_sort_eq {env : Env} {d : Nat} {u : Level} {e' : Expr}
+    (h : whnf mode false env d (.sort u) = .ok e') : e' = .sort u := by
+  rw [ConLeche.whnf_sort] at h
+  exact (Except.ok.inj h).symm
 
-theorem ensureSortCore_sort_eq {env : Env} {F d : Nat} {u v : Level}
-    (h : ensureSortCore mode false env F d (.sort u) = .ok v) : v = u :=
+theorem ensureSortCore_sort_eq {env : Env} {d : Nat} {u v : Level}
+    (h : ensureSortCore mode false env d (.sort u) = .ok v) : v = u :=
   Expr.sort.inj (whnf_sort_eq (ConLeche.ensureSortCore_inv h))
 
-theorem inferTypeCore_sort_inv {env : Env} {F d : Nat} {u : Level} {t : Expr}
-    (h : inferTypeCore mode false env F d (.sort u) = .ok t) :
+theorem inferTypeCore_sort_inv {env : Env} {d : Nat} {u : Level} {t : Expr}
+    (h : inferTypeCore mode false env d (.sort u) = .ok t) :
     t = .sort (.succ u) := by
-  match F, h with
-  | 0, h => rw [ConLeche.inferTypeCore_zero] at h; exact nomatch h
-  | F + 1, h =>
-    rw [ConLeche.inferTypeCore_succ] at h
-    simp only [ConLeche.inferBody, pure, Except.pure] at h
-    exact (Except.ok.inj h).symm
+  rw [ConLeche.inferTypeCore_unfold] at h
+  simp only [ConLeche.inferBody, pure, Except.pure] at h
+  exact (Except.ok.inj h).symm
 
 /-- A run on an application spine carries a run on its head. -/
-theorem inferTypeCore_mkAppN_fn_inv {env : Env} {F d : Nat} :
+theorem inferTypeCore_mkAppN_fn_inv {env : Env} {d : Nat} :
     ∀ (as : List Expr) {f t : Expr},
-      inferTypeCore mode false env F d (Expr.mkAppN f as) = .ok t →
-      ∃ tf, inferTypeCore mode false env F d f = .ok tf
+      inferTypeCore mode false env d (Expr.mkAppN f as) = .ok t →
+      ∃ tf, inferTypeCore mode false env d f = .ok tf
   | [], _, t, h => ⟨t, h⟩
   | a :: as, f, t, h => by
     obtain ⟨tfa, hfa⟩ := inferTypeCore_mkAppN_fn_inv as (f := .app f a) h
@@ -89,12 +84,12 @@ theorem inferTypeCore_mkAppN_fn_inv {env : Env} {F d : Nat} :
 Π-telescope of the spine's length ending in `Sort s` types at
 `Sort s` — the sort carries no bound variables, so the per-argument
 instantiations leave it alone. -/
-theorem inferTypeCore_mkAppN_sort {env : Env} {F d : Nat} :
+theorem inferTypeCore_mkAppN_sort {env : Env} {d : Nat} :
     ∀ (as : List Expr) {f ty : Expr} {bs : List Expr}
       {s : Level} {t : Expr},
-      inferTypeCore mode false env F d f = .ok ty →
+      inferTypeCore mode false env d f = .ok ty →
       ty.stripPis as.length = some (bs, .sort s) →
-      inferTypeCore mode false env F d (Expr.mkAppN f as) = .ok t →
+      inferTypeCore mode false env d (Expr.mkAppN f as) = .ok t →
       t = .sort s
   | [], f, ty, bs, s, t, hf, hst, h => by
     obtain rfl : ty = t := Except.ok.inj (hf.symm.trans h)
@@ -128,11 +123,11 @@ theorem inferTypeCore_mkAppN_sort {env : Env} {F d : Nat} :
 
 /-- **An application spine inferred to a sort applies a head whose type
 ends in a sort after `m` binders to exactly `m` arguments.** -/
-theorem inferTypeCore_mkAppN_endsInSort_len {envK : Env} {F d : Nat} {s : Level} :
+theorem inferTypeCore_mkAppN_endsInSort_len {envK : Env} {d : Nat} {s : Level} :
     ∀ (as : List Expr) {f T t : Expr} {m : Nat} {u : Level},
-      inferTypeCore .verified false envK F d f = .ok T → ConLeche.EndsInSort m s T →
-      inferTypeCore .verified false envK F d (Expr.mkAppN f as) = .ok t →
-      whnf .verified false envK F d t = .ok (.sort u) → as.length = m
+      inferTypeCore .verified false envK d f = .ok T → ConLeche.EndsInSort m s T →
+      inferTypeCore .verified false envK d (Expr.mkAppN f as) = .ok t →
+      whnf .verified false envK d t = .ok (.sort u) → as.length = m
   | [], f, T, t, m, u, hf, hT, h, hw => by
     have hTt : T = t := Except.ok.inj (hf.symm.trans h)
     rw [← hTt] at hw
@@ -165,52 +160,38 @@ theorem inferTypeCore_mkAppN_endsInSort_len {envK : Env} {F d : Nat} {s : Level}
           (ConLeche.EndsInSort.instantiate1' m 0 hT) h hw
         simp [this]
 
-/-- A successful inference at fuel `0` is impossible. -/
-theorem inferTypeCore_pos {envK : Env} {d : Nat} {e r : Expr} {F : Nat}
-    (h : ConLeche.inferTypeCore .verified false envK F d e = .ok r) : 1 ≤ F := by
-  cases F with
-  | zero =>
-    rw [ConLeche.inferTypeCore_zero] at h
-    simp [throw, throwThe, MonadExceptOf.throw] at h
-  | succ _ => omega
-
 /-- **One ∀ binder of a successful inference, peeled.**  The ∀ clause's
 own witnesses: the codomain's sort `v` and
 the node's own sort. -/
 theorem inferTypeCore_forallE_peel {envK : Env}
-    {d F : Nat} {ty bd s : Expr}
-    (h : ConLeche.inferTypeCore .verified false envK F d (.forallE ty bd) = .ok s) :
-    ∃ (F₀ : Nat) (udom v : Level) (bt₁ : Expr),
-      F = F₀ + 1 ∧ 1 ≤ F₀ ∧
-      ConLeche.inferTypeCore .verified false envK F₀ (d + 1) (bd.instantiate1 (.fvar d ty)) = .ok bt₁ ∧
-      ConLeche.ensureSortCore .verified false envK F₀ (d + 1) bt₁ = .ok v ∧
+    {d : Nat} {ty bd s : Expr}
+    (h : ConLeche.inferTypeCore .verified false envK d (.forallE ty bd) = .ok s) :
+    ∃ (udom v : Level) (bt₁ : Expr),
+      ConLeche.inferTypeCore .verified false envK (d + 1) (bd.instantiate1 (.fvar d ty)) =
+        .ok bt₁ ∧
+      ConLeche.ensureSortCore .verified false envK (d + 1) bt₁ = .ok v ∧
       s = .sort (.imax udom v) := by
-  cases F with
-  | zero =>
-    rw [ConLeche.inferTypeCore_zero] at h
-    simp [throw, throwThe, MonadExceptOf.throw] at h
-  | succ F₀ =>
-    rw [ConLeche.inferTypeCore_forallE_eq] at h
-    obtain ⟨tty, htty, h⟩ := ConLeche.exceptBind_ok h
-    obtain ⟨w0, hw0, h⟩ := ConLeche.exceptBind_ok h
-    clear htty hw0
-    cases w0 with
-    | sort udom =>
-      obtain ⟨bt₁, hbt₁, h⟩ := ConLeche.exceptBind_ok h
-      obtain ⟨v, hv, h⟩ := ConLeche.exceptBind_ok h
-      refine ⟨F₀, udom, v, bt₁, rfl, inferTypeCore_pos hbt₁, hbt₁, hv, ?_⟩
-      simpa [pure, Except.pure] using h.symm
-    | _ => simp [throw, throwThe, MonadExceptOf.throw] at h
+  rw [ConLeche.inferTypeCore_forallE_eq] at h
+  obtain ⟨tty, htty, h⟩ := ConLeche.exceptBind_ok h
+  obtain ⟨w0, hw0, h⟩ := ConLeche.exceptBind_ok h
+  clear htty hw0
+  cases w0 with
+  | sort udom =>
+    obtain ⟨bt₁, hbt₁, h⟩ := ConLeche.exceptBind_ok h
+    obtain ⟨v, hv, h⟩ := ConLeche.exceptBind_ok h
+    refine ⟨udom, v, bt₁, hbt₁, hv, ?_⟩
+    simpa [pure, Except.pure] using h.symm
+  | _ => simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- **A successful inference of a telescope infers its opened body**, at
-a fuel no larger, and sorts it. -/
+/-- **A successful inference of a telescope infers its opened body**, and
+sorts it. -/
 theorem inferTypeCore_openPis_body {envK : Env} :
-    ∀ (n : Nat) {d F : Nat} {e s : Expr} {fvs : List Expr} {o : Expr},
+    ∀ (n : Nat) {d : Nat} {e s : Expr} {fvs : List Expr} {o : Expr},
       openPisAtFvars (n + 1) e d = some (fvs, o) →
-      ConLeche.inferTypeCore .verified false envK F d e = .ok s →
-      ∃ bt u, ConLeche.inferTypeCore .verified false envK F (d + (n + 1)) o = .ok bt ∧
-        ConLeche.ensureSortCore .verified false envK F (d + (n + 1)) bt = .ok u
-  | n, d, F, e, s, fvs, o, hop, hinf => by
+      ConLeche.inferTypeCore .verified false envK d e = .ok s →
+      ∃ bt u, ConLeche.inferTypeCore .verified false envK (d + (n + 1)) o = .ok bt ∧
+        ConLeche.ensureSortCore .verified false envK (d + (n + 1)) bt = .ok u
+  | n, d, e, s, fvs, o, hop, hinf => by
     match e, hop with
     | .forallE ty bd, hop =>
       simp only [openPisAtFvars] at hop
@@ -218,20 +199,19 @@ theorem inferTypeCore_openPis_body {envK : Env} :
       · next fvs' o' hop' =>
         simp only [Option.some.injEq, Prod.mk.injEq] at hop
         obtain ⟨-, rfl⟩ := hop
-        obtain ⟨F₀, udom, v, bt₁, rfl, -, hbt₁, hv, -⟩ := inferTypeCore_forallE_peel hinf
+        obtain ⟨udom, v, bt₁, hbt₁, hv, -⟩ := inferTypeCore_forallE_peel hinf
         cases n with
         | zero =>
           simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at hop'
           obtain ⟨-, rfl⟩ := hop'
-          exact ⟨bt₁, v, ConLeche.inferTypeCore_mono (Nat.le_succ _) hbt₁,
-            ConLeche.ensureSortCore_mono (Nat.le_succ _) hv⟩
+          exact ⟨bt₁, v, hbt₁, hv⟩
         | succ n =>
           obtain ⟨bt, u, hbt, hu⟩ := inferTypeCore_openPis_body n hop' hbt₁
           refine ⟨bt, u, ?_, ?_⟩
           · rw [show d + (n + 1 + 1) = d + 1 + (n + 1) by omega]
-            exact ConLeche.inferTypeCore_mono (Nat.le_succ _) hbt
+            exact hbt
           · rw [show d + (n + 1 + 1) = d + 1 + (n + 1) by omega]
-            exact ConLeche.ensureSortCore_mono (Nat.le_succ _) hu
+            exact hu
       · exact nomatch hop
     | .bvar _, hop | .fvar _ _, hop | .sort _, hop | .const _ _, hop | .app _ _, hop
     | .lam _ _, hop | .letE _ _ _, hop | .lit _, hop | .proj _ _ _, hop =>
@@ -251,41 +231,38 @@ of an inferred Π-type has an inferred sort, and the whole type's sort
 is zero exactly when that one is (`imax`'s zero-ness is its right
 argument's). -/
 theorem piBits_of_infer {env : Env} :
-    ∀ (n : Nat) {F d : Nat} {e t : Expr} {v₀ : Level} {fvs : List Expr}
+    ∀ (n : Nat) {d : Nat} {e t : Expr} {v₀ : Level} {fvs : List Expr}
       {opened : Expr},
       openPisAtFvars n e d = some (fvs, opened) →
-      inferTypeCore .verified false env F d e = .ok t →
-      ensureSortCore .verified false env F d t = .ok v₀ →
-      ∃ (F' : Nat) (tb : Expr) (vb : Level),
-        inferTypeCore .verified false env F' (d + n) opened = .ok tb ∧
-        ensureSortCore .verified false env F' (d + n) tb = .ok vb ∧
+      inferTypeCore .verified false env d e = .ok t →
+      ensureSortCore .verified false env d t = .ok v₀ →
+      ∃ (tb : Expr) (vb : Level),
+        inferTypeCore .verified false env (d + n) opened = .ok tb ∧
+        ensureSortCore .verified false env (d + n) tb = .ok vb ∧
         (∀ φ, Level.eval φ v₀ = 0 ↔ Level.eval φ vb = 0)
-  | 0, F, d, e, t, v₀, fvs, opened, hop, h, hens => by
+  | 0, d, e, t, v₀, fvs, opened, hop, h, hens => by
     simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at hop
     obtain ⟨-, rfl⟩ := hop
-    exact ⟨F, t, v₀, h, hens, fun _ => Iff.rfl⟩
-  | n + 1, F, d, e, t, v₀, fvs, opened, hop, h, hens => by
+    exact ⟨t, v₀, h, hens, fun _ => Iff.rfl⟩
+  | n + 1, d, e, t, v₀, fvs, opened, hop, h, hens => by
     match e, hop, h with
     | .forallE dom body, hop, h =>
-      match F, h with
-      | 0, h => rw [ConLeche.inferTypeCore_zero] at h; exact nomatch h
-      | F + 1, h =>
-        obtain ⟨tty, u, bt, v, -, -, hbt, hensb, -, rfl⟩ :=
-          ConLeche.inferTypeCore_forall_inv h
-        simp only [openPisAtFvars] at hop
-        split at hop
-        · next fvs' e' hop' =>
-          simp only [Option.some.injEq, Prod.mk.injEq] at hop
-          obtain ⟨-, rfl⟩ := hop
-          obtain ⟨F', tb, vb, hrun, hensb', hv⟩ :=
-            piBits_of_infer n hop' hbt hensb
-          refine ⟨F', tb, vb, ?_, ?_, ?_⟩
-          · rw [show d + (n + 1) = d + 1 + n from by omega]; exact hrun
-          · rw [show d + (n + 1) = d + 1 + n from by omega]; exact hensb'
-          · intro φ
-            rw [ensureSortCore_sort_eq hens, eval_imax_eq_zero_iff]
-            exact hv φ
-        · exact nomatch hop
+      obtain ⟨tty, u, bt, v, -, -, hbt, hensb, -, rfl⟩ :=
+        ConLeche.inferTypeCore_forall_inv h
+      simp only [openPisAtFvars] at hop
+      split at hop
+      · next fvs' e' hop' =>
+        simp only [Option.some.injEq, Prod.mk.injEq] at hop
+        obtain ⟨-, rfl⟩ := hop
+        obtain ⟨tb, vb, hrun, hensb', hv⟩ :=
+          piBits_of_infer n hop' hbt hensb
+        refine ⟨tb, vb, ?_, ?_, ?_⟩
+        · rw [show d + (n + 1) = d + 1 + n from by omega]; exact hrun
+        · rw [show d + (n + 1) = d + 1 + n from by omega]; exact hensb'
+        · intro φ
+          rw [ensureSortCore_sort_eq hens, eval_imax_eq_zero_iff]
+          exact hv φ
+      · exact nomatch hop
     | .bvar _, hop, _ | .fvar _ _, hop, _ | .sort _, hop, _
     | .const _ _, hop, _ | .app _ _, hop, _ | .lam _ _, hop, _
     | .letE _ _ _, hop, _ | .lit _, hop, _ | .proj _ _ _, hop, _ =>
@@ -626,7 +603,7 @@ theorem piTeleAV_graded :
 /-!
 ## The stage runs, as rows
 
-The claims a P carrier answers at one fuel and assignment
+The claims a P carrier answers at an assignment
 (`ClaimsAt`), the three row shapes the install reads off them
 (inference, sort, definitional equality — each at a context), and
 **the opened type** (`opened_of`): a closed, graded type opened at
@@ -638,34 +615,34 @@ depth — everything a stage's frame walk consumes, in one record.
 
 variable {V : Type w} [SetTheory V] {env : Env} {φ : Name → Nat}
 
-/-! ## The claims at one fuel -/
+/-! ## The claims -/
 
-/-- The claims a P carrier answers at fuel `F` and assignment `φ`. -/
+/-- The claims a P carrier answers at assignment `φ`. -/
 structure ClaimsAt {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) (F : Nat) : Prop where
-  whnf : WhnfClaim m φ F
-  defeq : DefEqClaim m φ F
-  infer : InferClaim m φ F
-  reads : InferReads m φ F
-  sort : SortSemAt m φ F
+    (φ : Name → Nat) : Prop where
+  whnf : WhnfClaim m φ
+  defeq : DefEqClaim m φ
+  infer : InferClaim m φ
+  reads : InferReads m φ
+  sort : SortSemAt m φ
 
 /-- A P carrier answers them (the sealed capstone). -/
 theorem claimsAt_of (mp : EnvModelM V env)
-    (φ : Name → Nat) (F : Nat) : ClaimsAt mp.base2 φ F :=
-  have h := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp φ) F
-  have hr : InferReads mp.base2 φ F :=
+    (φ : Name → Nat) : ClaimsAt mp.base2 φ :=
+  have h := checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp φ)
+  have hr : InferReads mp.base2 φ :=
     inferReads_of (Rules.RulesInputs.ofSem mp φ)
   ⟨h.2.1, h.2.2.1, h.2.2.2, hr, sortSemAt_of_claims h.2.1 h.2.2.2 hr⟩
 
 namespace ClaimsAt
 
-variable {m : EnvModel V env} {F : Nat}
+variable {m : EnvModel V env}
 
 /-- An inference run at a context: the type reads, both readings are
 graded, and the subject inhabits the type. -/
-theorem inferRow (hc : ClaimsAt m φ F) {d : Nat} {e t : Expr}
+theorem inferRow (hc : ClaimsAt m φ) {d : Nat} {e t : Expr}
     {Δ : List Term} {ea : Term}
-    (hi : inferTypeCore .verified false env F d e = .ok t)
+    (hi : inferTypeCore .verified false env d e = .ok t)
     (hws : Expr.WScoped d e) (hb : e.looseBVarsBounded 0 = true)
     (hL : Expr.LeavesBounded e) (hC : CtxOk m φ d Δ e)
     (hea : denote m.acval env φ d e = some ea) :
@@ -679,10 +656,10 @@ theorem inferRow (hc : ClaimsAt m φ F) {d : Nat} {e t : Expr}
 
 /-- An inference run whose type is a sort: the subject is graded and
 lands in that universe. -/
-theorem sortRow (hc : ClaimsAt m φ F) {d : Nat} {e t : Expr} {u : Level}
+theorem sortRow (hc : ClaimsAt m φ) {d : Nat} {e t : Expr} {u : Level}
     {Δ : List Term} {ea : Term}
-    (hi : inferTypeCore .verified false env F d e = .ok t)
-    (hens : ensureSortCore .verified false env F d t = .ok u)
+    (hi : inferTypeCore .verified false env d e = .ok t)
+    (hens : ensureSortCore .verified false env d t = .ok u)
     (hws : Expr.WScoped d e) (hb : e.looseBVarsBounded 0 = true)
     (hL : Expr.LeavesBounded e) (hC : CtxOk m φ d Δ e)
     (hea : denote m.acval env φ d e = some ea) :
@@ -693,9 +670,9 @@ theorem sortRow (hc : ClaimsAt m φ F) {d : Nat} {e t : Expr} {u : Level}
 /-- A definitional-equality run between two types at a context: the
 readings interpret alike ("not pt" source (1): types are not the point,
 so the conditional claim decides). -/
-theorem defEqRow (hc : ClaimsAt m φ F) {d : Nat} {a b : Expr}
+theorem defEqRow (hc : ClaimsAt m φ) {d : Nat} {a b : Expr}
     {Δ : List Term} {aa ba : Term}
-    (h : ConLeche.isDefEqCore .verified false env F d a b = .ok true)
+    (h : ConLeche.isDefEqCore .verified false env d a b = .ok true)
     (hwa : Expr.WScoped d a) (hba : a.looseBVarsBounded 0 = true)
     (hLa : Expr.LeavesBounded a)
     (hwb : Expr.WScoped d b) (hbb : b.looseBVarsBounded 0 = true)
@@ -1086,14 +1063,14 @@ theorem bvarsBelow_of_reading {m : EnvModel V env} {d : Nat} {e : Expr}
 pins: at every depth `i ≤ nP` the constructor's context and the
 former's have the same satisfying valuations, and below `nP` the
 `i`-th entries interpret alike under the constructor's context. -/
-theorem paramFrames {m : EnvModel V env} {F : Nat}
-    (hc : ClaimsAt m φ F) {nP nF : Nat}
+theorem paramFrames {m : EnvModel V env}
+    (hc : ClaimsAt m φ) {nP nF : Nat}
     {tty cty : Expr} {tfvs cfvs : List Expr} {trest crest : Expr}
     {Γt Γc : List Term} {Rt Rc : Term}
     (hT : Opened m φ nP tty tfvs trest Γt Rt)
     (hC : Opened m φ (nP + nF) cty cfvs crest Γc Rc)
     (hpin : ∀ i, i < nP → ∃ a b, cfvs[i]? = some a ∧ tfvs[i]? = some b ∧
-      ConLeche.isDefEqCore .verified false env F i (Expr.fvarTypeD a) (Expr.fvarTypeD b)
+      ConLeche.isDefEqCore .verified false env i (Expr.fvarTypeD a) (Expr.fvarTypeD b)
         = .ok true) :
     ∀ i, i ≤ nP →
       (∀ ρ : Nat → V, Sat V (Γc.drop (nP + nF - i)) ρ ↔
@@ -1349,11 +1326,10 @@ structure FormerData {env : Env} (m : EnvModel V env) (cvT : ConstantVal)
 
 /-- The former's data, from its `checkConstantVal` run at the
 pre-block environment and the stored type's telescope shape. -/
-theorem formerData_of (mp : EnvModelM V env)
-    {F : Nat} {cvT cvTa : ConstantVal} {nP : Nat} {resSort : Level}
+theorem formerData_of (mp : EnvModelM V env) {cvT cvTa : ConstantVal} {nP : Nat} {resSort : Level}
     {bs : List Expr}
     (hccv : cvTa = cvT ∧
-      ConLeche.checkConstantVal (ConLeche.fueledOps .verified F) env cvT = .ok ())
+      ConLeche.checkConstantVal (ConLeche.pureOps .verified) env cvT = .ok ())
     (hstrip : cvTa.type.stripPis nP = some (bs, .sort resSort)) :
     ∃ pps : (Name → Nat) → List Term,
       FormerData mp.base2 cvTa nP resSort pps := by
@@ -1366,7 +1342,7 @@ theorem formerData_of (mp : EnvModelM V env)
     Expr.fvarLeaves_eq_nil_of_not_hasFvar hitf
   obtain ⟨fvs, hop⟩ := openPisAtFvars_of_stripPis_sort nP 0 hstrip
   -- the opened body is `Sort resSort`, of sort `succ resSort`
-  obtain ⟨F', tb, vb, hib, hensb, -⟩ :=
+  obtain ⟨tb, vb, hib, hensb, -⟩ :=
     piBits_of_infer nP hop hst hens
   obtain rfl := inferTypeCore_sort_inv hib
   obtain rfl := ensureSortCore_sort_eq hensb
@@ -1378,7 +1354,7 @@ theorem formerData_of (mp : EnvModelM V env)
       (∀ ρ : Nat → V, WellDenoted V ρ (mkPisAV pps (.sort (resSort.eval ψ)))) ∧
       DomsBelow 0 pps := by
     intro ψ
-    have hc := claimsAt_of mp ψ F
+    have hc := claimsAt_of mp ψ
     obtain ⟨Ta, hTa⟩ := acceptedReads_of mp.base2 ψ hst hw hlbt hL
     obtain ⟨-, -, hokT, -, -⟩ := hc.inferRow hst hw hlbt hL (CtxOk.nil hnil) hTa
     have hokT' : ∀ ρ : Nat → V, WellDenoted V ρ Ta := fun ρ =>

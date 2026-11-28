@@ -59,9 +59,9 @@ theorem find?_none_of_append {env env' : Env} {new : List ConstantInfo}
 omit [SetTheory V] in
 /-- **A block's install pushes fresh names**: no name of `blockConstants` is bound before the
 block (the formers' and the constructors' constant checks, the recursor stage's freshness). -/
-theorem blockRun_fresh {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem blockRun_fresh {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (hd : ∀ m ∈ p₀.members, m.declared = m.cvT)
-    (hrun : ConLeche.Semantics.BlockRun F env block p₀ env₂) :
+    (hrun : ConLeche.Semantics.BlockRun env block p₀ env₂) :
     ∀ n ∈ (ConLeche.blockConstants p₀).map (·.name), env.find? n = none := by
   obtain ⟨ms, hms, -, -, hR⟩ := hrun
   obtain ⟨-, -, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds,
@@ -75,7 +75,7 @@ theorem blockRun_fresh {F : Nat} {env env₂ : Env} {block : List ConstantInfo} 
   have hext₂ : ∀ n, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = none →
       env₁.find? n = none := fun n hn =>
     find?_none_of_append (consBlockCtors_consts p₁.nP p₁.ctorGroups env₁) hn
-  have hRec' : ConLeche.genRecCheck (ConLeche.fueledOps .verified F)
+  have hRec' : ConLeche.genRecCheck (ConLeche.pureOps .verified)
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
       (ConLeche.blockNestedBit p₁ kinds) ctx.params st.ctorNfs.toList
       rd Ms block = .ok outR := hRec
@@ -113,10 +113,10 @@ theorem blockRun_fresh {F : Nat} {env env₂ : Env} {block : List ConstantInfo} 
 
 omit [SetTheory V] in
 /-- **`Nat`'s block is stored at once across an unreserved block's install.** -/
-theorem natFacts_block {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+theorem natFacts_block {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
     {p₀ : BlockShape} (hN : NatFacts env) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (hres : ∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false)
-    (hrun : ConLeche.Semantics.BlockRun F env block p₀ env₂) : NatFacts env₂ := by
+    (hrun : ConLeche.Semantics.BlockRun env block p₀ env₂) : NatFacts env₂ := by
   have henv := ConLeche.Semantics.blockRun_env (ConLeche.readBlock_declared hdp) hrun
   refine hN.append (new := (ConLeche.blockConstants p₀).reverse) (by rw [henv]; rfl) fun c hc => ?_
   obtain ⟨b, hb, hn⟩ :=
@@ -124,12 +124,12 @@ theorem natFacts_block {F : Nat} {env env₂ : Env} {block : List ConstantInfo} 
   exact nat_names_of_unreserved (hn ▸ hres b hb)
 
 /-- **The uniform block step, at a recognised block whose records take no reserved name.** -/
-theorem declBlock {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat} {p₀ : BlockShape}
+theorem declBlock {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat} {p₀ : BlockShape}
     (mp : EnvModelM V env)
     (hdp : ConLeche.readBlock nPd block = .ok p₀)
     -- the reserved names' check (`basisNamesOk`), at a block no pinned one's
     (hres : ∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false)
-    (hrun : ConLeche.Semantics.BlockRun F env block p₀ env₂) (hcov : LfpCover mp [])
+    (hrun : ConLeche.Semantics.BlockRun env block p₀ env₂) (hcov : LfpCover mp [])
     (hNat : NatFacts env) :
     (∃ mp' : EnvModelM V env₂, LfpCover mp' [] ∧
       ∀ n, (env.find? n).isSome = true → mp'.base2.acval n = mp.base2.acval n) ∧

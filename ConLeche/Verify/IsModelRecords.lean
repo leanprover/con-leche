@@ -462,9 +462,9 @@ theorem declsRun_blockRead {mode : CheckMode} {pins : List NatOpPinSet} {maxNatS
 
 /-- **An accepted pure block step read its block** (`BlockRead`): its run (`BlockRun`) holds
 the grouped constructors distinct, and the recursors' pins their grouping. -/
-theorem checkDecl_blockRead {pins : List NatOpPinSet} {F : Nat} {env env' : Env}
+theorem checkDecl_blockRead {pins : List NatOpPinSet} {env env' : Env}
     {block : List ConstantInfo} {nP : Nat}
-    (h : checkDecl .verified (fueledOps .verified F) pins env (.indDecl block nP) = .ok env') :
+    (h : checkDecl .verified (pureOps .verified) pins env (.indDecl block nP) = .ok env') :
     BlockRead nP block := by
   obtain ⟨-, hrun⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   simp only [Semantics.DeclKindRun, Semantics.DeclIndRunDispatchK] at hrun
@@ -496,9 +496,8 @@ theorem _root_.ConLeche.PureRun.blockRead {pins : List NatOpPinSet} {ds : List D
   | cons hs _ ih =>
     intro d hd block nP hdb
     rcases List.mem_cons.mp hd with rfl | hd
-    · obtain ⟨F, hF⟩ := hs
-      subst hdb
-      exact checkDecl_blockRead hF
+    · subst hdb
+      exact checkDecl_blockRead hs
     · exact ih d hd block nP hdb
 
 /-- **An accepted block step applied the ι reading rule** (`blockReadsOk`) at its output. -/

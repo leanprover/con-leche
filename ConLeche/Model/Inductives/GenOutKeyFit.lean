@@ -45,7 +45,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape NestCtx
-  TargetMajor mkFEnv fueledOps tgtRs)
+  TargetMajor mkFEnv pureOps tgtRs)
 
 universe w
 
@@ -55,16 +55,16 @@ variable {V : Type w} [SetTheory V]
 recursor: the class check types the key against the run's own telescope (`familyKeyCheck`), at
 the block's parameters, so the key's values fit the run's parameter binders there
 (`keyRunFit`). -/
-theorem genOut_runFit {F : Nat} {envC envI : Env} {pp : BlockShape} {mpC : EnvModelM V envC} {dR : BlockData V}
+theorem genOut_runFit {envC envI : Env} {pp : BlockShape} {mpC : EnvModelM V envC} {dR : BlockData V}
     {isRec : Bool} {A : Nat → (Name → Nat) → Term}
     {kinds : List (List (List ConLeche.NestFieldKind))} {nfs : List (List Expr)}
     {pos : ConLeche.NestState} {nb : Bool} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (hctx : RecCtxBase V F envC envI pp mpC dR isRec A kinds nfs pos)
-    (R : ConLeche.GenRecRun .verified F (mkFEnv envI) envI (mkFEnv envC) pp nb pos
+    (hctx : RecCtxBase V envC envI pp mpC dR isRec A kinds nfs pos)
+    (R : ConLeche.GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos
       block out)
     (hg : ConLeche.ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
+    (h : ConLeche.RecStageG .verified envC pp (tgtRs out))
     {c : Nat} (hc : c < (tgtRs out).length) (hMo : (tgtMajor out c).member = none)
     {D : LfpDatum V} {mm : Nat} {cvI : ConstantVal} (hcl : TgtOutCls mpC (tgtMajor out c) D mm cvI)
     (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
@@ -72,7 +72,7 @@ theorem genOut_runFit {F : Nat} {envC envI : Env} {pp : BlockShape} {mpC : EnvMo
     {dsa : List Term}
     (hdsa : DenoteSpine mpC.base2.acval envC ψ (tgtRP pp c) (tgtMajor out c).ds dsa) :
     ∃ caps ty, envI.find? (tgtMajor out c).ind = some (.indInfo cvI caps) ∧
-      ConLeche.familyTelescope (fueledOps .verified F) envI cvI caps = .ok ty ∧
+      ConLeche.familyTelescope (pureOps .verified) envI cvI caps = .ok ty ∧
       ∃ (ab : List Term) (u : Nat),
         denote mpC.base2.acval envC (Level.substFn ψ cvI.levelParams (tgtMajor out c).lvls) 0 ty
           = some (mkPisAV ab (.sort u)) ∧
@@ -101,7 +101,7 @@ theorem genOut_runFit {F : Nat} {envC envI : Env} {pp : BlockShape} {mpC : EnvMo
   have hMo₀ : M₀.member = none := by rw [hMe] at hMo; exact hMo
   have hkey := ConLeche.targetMajorPins_key
     (ConLeche.classMajors_pins R.hMs₀ M₀ (List.mem_of_getElem? hMs₀)) hMo₀
-  have hkey' : ConLeche.familyKeyCheck (fueledOps .verified F) envI envI.find? pp.nP
+  have hkey' : ConLeche.familyKeyCheck (pureOps .verified) envI envI.find? pp.nP
       (tgtMajor out c).ind (tgtMajor out c).lvls (tgtMajor out c).ds = .ok () := by
     rw [hMe, show envI.find? = (mkFEnv envI).find? from (funext (ConLeche.mkFEnv_find? envI)).symm]
     exact hkey

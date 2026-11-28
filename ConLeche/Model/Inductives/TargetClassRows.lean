@@ -58,7 +58,7 @@ calls (`GenClassInd`, `GenRecAssembly.lean`). -/
 
 section Rows
 
-variable {envC : Env} {mpC : EnvModelM V envC} {F : Nat} {pp : BlockShape}
+variable {envC : Env} {mpC : EnvModelM V envC} {pp : BlockShape}
   {formers : List ConstantVal} {memberCtors : List (List (ConstantVal × Nat))}
   {out : List (ConstantVal × TargetMajor × List Expr)} {nested : Bool}
   {block : List ConstantInfo} {names : List Name} {d : BlockData V}

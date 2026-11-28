@@ -39,7 +39,7 @@ open ConLeche.SetTheory.Tower (projS)
 open ConLeche.Model.Rules
 
 open ConLeche (Env Expr Name Level ConstantVal IndCaps CheckM NestCtx NestHole NestState
-  NestFieldKind CheckError instPisWith fueledOps)
+  NestFieldKind CheckError instPisWith pureOps)
 
 universe w
 
@@ -303,7 +303,7 @@ theorem grp_arity (mp : EnvModelM V env) {D : LfpDatum V}
     ∀ p ∈ grp, ds.length + p.2.piBinders.1.length
       = (D.pars (D.names.idxOf p.1) ψ).length + (D.ids (D.names.idxOf p.1) ψ).length := by
   intro p hp
-  obtain ⟨-, mm, cv, caps, nI, ty, hmm, hpm, hfc, ⟨F, hrun⟩, hF, -⟩ := hg.2.2 p hp
+  obtain ⟨-, mm, cv, caps, nI, ty, hmm, hpm, hfc, hrun, hF, -⟩ := hg.2.2 p hp
   have hfC' : env.find? (D.member mm) = some (.indInfo cv caps) := by
     rw [← hfind, ← hpm]; exact hfc
   obtain ⟨-, -, -, hrd⟩ := familyRead mp hD hmm hfC' hrun

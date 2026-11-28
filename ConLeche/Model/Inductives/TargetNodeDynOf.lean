@@ -52,7 +52,7 @@ open ConLeche.SetModel
 open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps CheckM NestCtx NestHole
-  BlockShape BlockShape fueledOps PosTree PosNodeOk PosD)
+  BlockShape BlockShape pureOps PosTree PosNodeOk PosD)
 
 universe w
 
@@ -101,7 +101,7 @@ the formers' model `mk` covering the walk's context, its blocks among
 `mpC`'s (and `mpC`'s the block's or `mk`'s), its readings `mpC`'s; the
 list's nodes, owned, closed under kids and parents, read in their stack
 contexts; the class tie's node facts; the walk's context the block's. -/
-structure DynCtx (F : Nat) {envI envC : Env} (mk : EnvModelM V envI) (mpC : EnvModelM V envC)
+structure DynCtx {envI envC : Env} (mk : EnvModelM V envI) (mpC : EnvModelM V envC)
     (ctx : NestCtx) (d : BlockData V) (ns : List PosTree) : Prop where
   hcovC : LfpCover mpC []
   hd0 : d.toLfp ∈ mpC.lfpBlocks
@@ -113,7 +113,7 @@ structure DynCtx (F : Nat) {envI envC : Env} (mk : EnvModelM V envI) (mpC : EnvM
     denote mk.base2.acval envI ψ dd e = some ea → denote mpC.base2.acval envC ψ dd e = some ea
   henvC : ∃ (nP : Nat) (memberCtors : List (Name × List (ConstantVal × Nat))),
     envC = ConLeche.consBlockCtors nP memberCtors envI
-  hok : ∀ t ∈ ns, PosNodeOk (fueledOps .verified F) envI ctx t
+  hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) envI ctx t
   hkids : ∀ t ∈ ns, ∀ k ∈ t.kids, k ∈ ns
   hpar : ∀ t ∈ ns, t.occ ≠ [] → ∃ p ∈ ns, t ∈ p.kids
   hsem : ∀ t ∈ ns, ∀ ψ, NodeSemAt mk.base2 ψ ctx (d.holeCtx ψ).reverse t
@@ -154,9 +154,9 @@ theorem posD_frame_full {ops : ConLeche.CheckerOps CheckM} {env : Env} {ctx : Ne
 as its members, every member in the frame's group (N2), the group's
 head one of them, all at the head's level parameters (distinct), the
 key's parameters its parameter count, the group well formed. -/
-theorem dyn_nodeBlock {F : Nat} {envI envC : Env} {mk : EnvModelM V envI}
+theorem dyn_nodeBlock {envI envC : Env} {mk : EnvModelM V envI}
     {mpC : EnvModelM V envC} {ctx : NestCtx} {d : BlockData V} {ns : List PosTree}
-    (H : DynCtx F mk mpC ctx d ns) {t : PosTree} (ht : t ∈ ns) :
+    (H : DynCtx mk mpC ctx d ns) {t : PosTree} (ht : t ∈ ns) :
     lfpSel mpC d.toLfp t.key.cname ∈ mk.lfpBlocks ∧
     (lfpSel mpC d.toLfp t.key.cname).N = (lfpSel mpC d.toLfp t.key.cname).k ∧
     (lfpSel mpC d.toLfp t.key.cname).names.Nodup ∧
@@ -346,11 +346,11 @@ end Pos
 
 section Frames
 
-variable {F : Nat} {envI envC : Env} {mk : EnvModelM V envI} {mpC : EnvModelM V envC}
+variable {envI envC : Env} {mk : EnvModelM V envI} {mpC : EnvModelM V envC}
   {ctx : NestCtx} {d : BlockData V} {ns : List PosTree}
 
 /-- A listed node's key is read where its frame is derived: `nodeDsaI`. -/
-theorem dyn_dsaI (H : DynCtx F mk mpC ctx d ns) {t : PosTree} (ht : t ∈ ns) (ψ : Name → Nat) :
+theorem dyn_dsaI (H : DynCtx mk mpC ctx d ns) {t : PosTree} (ht : t ∈ ns) (ψ : Name → Nat) :
     DenoteSpine mk.base2.acval envI ψ (ctx.hiAt t.anc.length) t.key.ds (nodeDsaI mk ctx ψ t) := by
   obtain ⟨dsa, hdsa⟩ := (H.hsem t ht ψ).1
   rw [nodeDsaI, DenoteSpine.getD_eq hdsa]
@@ -359,7 +359,7 @@ theorem dyn_dsaI (H : DynCtx F mk mpC ctx d ns) {t : PosTree} (ht : t ∈ ns) (�
 /-- **A listed node's TRUE frame** (`nlFr`) is its key read where its frame
 is derived (`nodeDsaI`, the formers' model) at the true valuation of those
 frames. -/
-theorem dyn_nlFr (H : DynCtx F mk mpC ctx d ns) {b : Nat} (hb : b ≠ 0)
+theorem dyn_nlFr (H : DynCtx mk mpC ctx d ns) {b : Nat} (hb : b ≠ 0)
     (ht : ns.getD (b - 1) default ∈ ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V) :
     nlFr mpC ctx d ns ψ ρ xs b
       = keyFrame (nodeDsaI mk ctx ψ (ns.getD (b - 1) default))
@@ -402,7 +402,7 @@ suffix below it ends in its owner `o`'s frames) holds its container applied
 to the owner's key at the owner's true valuation: its read-back is its
 container applied to the owner's key read back, which reads as the key there
 (`readback_spine`). -/
-theorem trueVal_frameApp (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
+theorem trueVal_frameApp (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
     (xs : List V) (hxs : ctx.nP ≤ xs.length) {o : PosTree} (ho : o ∈ ns)
     {prog : List NestHole} {i : Nat} {hk : NestHole} (hi : prog.reverse[i]? = some hk)
     (hsuf : ∃ Y, prog.drop (prog.length - i) = Y ++ o.anc)
@@ -474,7 +474,7 @@ theorem trueVal_frameApp (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ 
 owner's parameters**, holds its owner's hole value at the owner's true frame and
 carrier (`trueVal_frameApp`; a recorded former applied to its block's parameters
 is its hole value at the carrier, `former_app_eq`). -/
-theorem trueVal_frameVal (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
+theorem trueVal_frameVal (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
     (xs : List V) (hxs : ctx.nP ≤ xs.length) {o : PosTree} (ho : o ∈ ns)
     (hkey : Sat V ((lfpSel mpC d.toLfp o.key.cname).params (nodeψ envC ψ o)).reverse
       (keyFrame (nodeDsaI mk ctx ψ o) (ctx.hiAt o.anc.length) (trueVal mpC ctx ψ ρ xs o.anc)))
@@ -512,7 +512,7 @@ member's hole value (`blockHoleCtx_sat`), then each frame's group — its
 members applied to the key at the parent's true valuation, which inhabit the
 group's hole types, its members' runs instantiated at the key (`grpRun_fit`:
 the key fits the runs' parameter binders) — by induction along the parents. -/
-theorem dyn_trueVal_sat (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
+theorem dyn_trueVal_sat (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
     (xs : List V) (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length) :
     ∀ (n : Nat) (t : PosTree), t ∈ ns → t.anc.length ≤ n →
       Sat V (stackCtx mk.base2 ψ ctx t.anc (d.holeCtx ψ).reverse) (trueVal mpC ctx ψ ρ xs t.anc) := by
@@ -662,7 +662,7 @@ frame fits the block, hence so does the admissible one (they agree off the
 holes and satisfy the stack context, `keyFit_agree`); and it reads the true
 frame's index sets below the width (N2, `grp_idx_eq`, every member in the
 frame's group). -/
-theorem dyn_hAdm (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+theorem dyn_hAdm (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length) (par : Nat → Nat) :
     ∀ b, b < ns.length + 1 → ∀ G ρ', nodeAdm mk mpC ctx d ns ψ ρ xs par b G ρ' →
       nlLive mpC ctx d ns ψ ρ xs b ∧
@@ -715,7 +715,7 @@ theorem dyn_hAdm (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat �
 
 /-- **An admissible valuation of a live node's frames fits** at the node's
 key frame: the true one does, and they agree off the holes (`keyFit_agree`). -/
-theorem dyn_keyFitAdm (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+theorem dyn_keyFitAdm (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length)
     {b : Nat} (hb0 : b ≠ 0) (hbl : b ≤ ns.length) (hlive : nlLive mpC ctx d ns ψ ρ xs b)
     {own : Nat → Nat} {G : Nat → Nat → V → V → Prop} {σ : Nat → V}
@@ -748,7 +748,7 @@ theorem dyn_keyFitAdm (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : N
 /-- **A member hole of the true valuation at full arity**, at a fitting
 index spine, is node `0`'s true carrier there: the member applied to the
 block's parameters is its hole value at the carrier (`former_app_eq`). -/
-theorem dyn_memberLeaf (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
+theorem dyn_memberLeaf (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V)
     (xs : List V) (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length)
     (prog : List NestHole) {t : Nat} (ht : t < ctx.names.length) {is : List V}
     (hfit : SpineFit (consList (xs.take ctx.nP) ρ) (d.toLfp.ids t ψ) is) :
@@ -784,7 +784,7 @@ theorem dyn_memberLeaf (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : 
 
 /-- **An owner's frame is its hole's key at the true valuation**: a listed
 owner's group and frames a suffix of the stack. -/
-theorem dyn_ownerFrame (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+theorem dyn_ownerFrame (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     {o : Nat} (ho : o ≠ 0) (hu : ns.getD (o - 1) default ∈ ns) {prog X : List NestHole}
     (hX : prog = X ++ (ConLeche.grpNews (ns.getD (o - 1) default).key.lvls
       (ns.getD (o - 1) default).key.ds (ctx.hiAt (ns.getD (o - 1) default).anc.length)
@@ -831,7 +831,7 @@ theorem stack_suffix {X G A prog : List NestHole} (hX : prog = X ++ G ++ A) {i :
 /-- **A frame hole of the true valuation at full arity**, at an index spine
 fitting its owner `o`'s telescope, is `o`'s true carrier there: its value
 is `o`'s hole value at `o`'s true frame and carrier (`trueVal_frameVal`). -/
-theorem dyn_ownerLeaf (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+theorem dyn_ownerLeaf (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     (hxs : d.nP ≤ xs.length)
     {o : Nat} (ho : o ≠ 0) (hu : ns.getD (o - 1) default ∈ ns) {prog : List NestHole}
     {i : Nat} {hk : NestHole} (hi : prog.reverse[i]? = some hk)
@@ -889,7 +889,7 @@ theorem holeOwnerF_fuel {ns : List PosTree} {par : Nat → Nat} :
 /-- **The owner of a stack hole**, along the parent pointers: a listed
 node, higher than the stack's node, whose group holds the hole, its group
 and frames a suffix of the stack. -/
-theorem dyn_holeOwner (H : DynCtx F mk mpC ctx d ns) {par : Nat → Nat} (hPP : ParentPtrs ns par) :
+theorem dyn_holeOwner (H : DynCtx mk mpC ctx d ns) {par : Nat → Nat} (hPP : ParentPtrs ns par) :
     ∀ (f b : Nat), b ≤ f → 0 < b → b ≤ ns.length → ∀ (i : Nat) (hk : NestHole),
       (ns.getD (b - 1) default).anc.reverse[i]? = some hk →
       0 < holeOwnerF ns par f b i ∧ holeOwnerF ns par f b i ≤ ns.length ∧
@@ -949,7 +949,7 @@ shallower live nodes' true elements satisfy `G` — node `0` by definition; a
 derived node at the true valuation of its frames, whose member holes at the
 block's parameters are node `0`'s true carrier and whose frame holes at
 their keys are their (shallower) live owners' true carriers (`leaf`). -/
-theorem dyn_top (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+theorem dyn_top (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length)
     {par : Nat → Nat} (hPP : ParentPtrs ns par) :
     ∀ b, b < ns.length + 1 → nlLive mpC ctx d ns ψ ρ xs b → ∀ G : Nat → Nat → V → V → Prop,
@@ -1013,7 +1013,7 @@ hole where `G 0` holds, node `0`'s true carrier is the member constant
 applied (`dyn_memberLeaf`); at a frame hole where `G o` holds, `o`'s true
 carrier is its constant applied at the key (`dyn_ownerLeaf`); elsewhere
 the value is below the true one by admissibility. -/
-theorem dyn_holeRel (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+theorem dyn_holeRel (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length)
     (own : Nat → Nat) {G : Nat → Nat → V → V → Prop}
     (hG : ∀ b' c t y, G b' c t y →
@@ -1062,7 +1062,7 @@ frame is its true one); a derived node by the frame's monotonicity
 (`FrameMono`, `posD_mono` at the node's own derivation) along the hole
 relation from the admissible valuation to the true one (`dyn_holeRel`),
 then `trans_of_frameConcl`. -/
-theorem dyn_trans (H : DynCtx F mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+theorem dyn_trans (H : DynCtx mk mpC ctx d ns) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
     (hparams : SpineFit ρ (d.params ψ) (xs.take d.nP)) (hxs : d.nP ≤ xs.length)
     (par : Nat → Nat) :
     ∀ b, b < ns.length + 1 → ∀ G : Nat → Nat → V → V → Prop,
@@ -1140,12 +1140,12 @@ end Frames
 
 /-- **The dynamic part's context from the stage's** (`nestedClassNodes`'
 node context). -/
-theorem dynCtx_of {F : Nat}
+theorem dynCtx_of
     {envC envI : Env} {pp : BlockShape} {mpC : EnvModelM V envC}
     {dR : BlockData V} {isRecR : Bool} {A : Nat → (Name → Nat) → Term}
     {kindsR : List (List (List ConLeche.NestFieldKind))} {nfsR : List (List Expr)}
     {posR : ConLeche.NestState}
-    (hctx : RecCtxBase V F envC envI pp mpC dR isRecR A kindsR nfsR posR)
+    (hctx : RecCtxBase V envC envI pp mpC dR isRecR A kindsR nfsR posR)
     {mk : EnvModelM V envI} (hmkC : LfpCover mk pp.memberNames)
     (hmk : ∀ D ∈ mk.lfpBlocks, D ∈ mpC.lfpBlocks)
     (hag : ∀ n, (envI.find? n).isSome = true → mpC.base2.acval n = mk.base2.acval n)
@@ -1155,7 +1155,7 @@ theorem dynCtx_of {F : Nat}
         denote mpC.base2.acval envC ψ dd e = some ea)
     (hcoreK : BlockHoleCtxFacts mk.base2 dR pp.lps pp.formers pp isRecR)
     {fvsP : List Expr} {ns : List PosTree}
-    (hok : ∀ t ∈ ns, PosNodeOk (fueledOps .verified F) envI (pp.nestCtx fvsP envI.find?) t)
+    (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) envI (pp.nestCtx fvsP envI.find?) t)
     (hkids : ∀ t ∈ ns, ∀ k ∈ t.kids, k ∈ ns)
     (hpar : ∀ t ∈ ns, t.occ ≠ [] → ∃ p ∈ ns, t ∈ p.kids)
     (hsem : ∀ t ∈ ns, ∀ ψ, NodeSemAt mk.base2 ψ (pp.nestCtx fvsP envI.find?)
@@ -1164,7 +1164,7 @@ theorem dynCtx_of {F : Nat}
     (hparF : fvsP.length = pp.nP ∧ ∀ (i : Nat) (x : Expr), fvsP[i]? = some x →
       ∃ ty, x = .fvar i ty)
     (hparS : ∀ x ∈ fvsP, ConLeche.ScB pp.nP x) :
-    DynCtx F mk mpC (pp.nestCtx fvsP envI.find?) dR ns := by
+    DynCtx mk mpC (pp.nestCtx fvsP envI.find?) dR ns := by
   obtain ⟨hPos, henvC, -, -, hN, hS, -, -, hdR, hlfp, hcovC, -⟩ := hctx
   obtain ⟨cvTa0, -, -, -, h0, -⟩ := ConLeche.checkBlockPositivity_m2 hPos
   obtain ⟨pk, uOfD, ppsOf, rfl⟩ := hdR

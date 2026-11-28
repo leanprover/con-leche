@@ -11,7 +11,7 @@ public section
 /-!
 # The recomposition: `checkSoundAtP5` through the rules tier (task #305)
 
-The five claims of `Model/Claims*.lean` at every fuel, assembled from
+The five claims of `Model/Claims*.lean` about the knot, assembled from
 the bridge (`Verify/Rules/Bridge.lean`: run ⇒ derivation) and the
 soundness (`Model/Rules/Sound.lean`: derivation ⇒ P currency).  Each
 claim is a few lines: bridge the run, apply the soundness at the
@@ -42,18 +42,15 @@ universe w
 variable {V : Type w} [SetTheory V] {env : Env}
   {φ : Name → Nat}
 
-/-- **The P soundness at one environment — the five claims at every
-fuel.**  Recomposed from the bridge and the rules soundness; the
+/-- **The P soundness at one environment — the five claims.**
+Recomposed from the bridge and the rules soundness; the
 statement is the one the declaration fold and the install rows have
 always consumed. -/
 theorem checkSoundAtP5
     {m : EnvModel V env} (h : RulesInputs V m φ) :
-    ∀ fuel : Nat,
-      WhnfCoreClaim m φ fuel ∧ WhnfClaim m φ fuel ∧
-        DefEqClaim m φ fuel ∧ InferClaim m φ fuel ∧
-          InferClaimIO m φ fuel := by
+    WhnfCoreClaim m φ ∧ WhnfClaim m φ ∧ DefEqClaim m φ ∧ InferClaim m φ ∧
+      InferClaimIO m φ := by
   have hin : RulesInputs V m φ := h
-  intro fuel
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro d e e' Δa hrun hws hb hLb ea ea' hC hea hea' hok
     obtain ⟨-, -, ea'', hea'', hs⟩ :=
@@ -83,20 +80,18 @@ theorem checkSoundAtP5
       fun ρ hρ => (hs ρ hρ (hC.leavesGr hρ)).2.2⟩
   · intro d e t Δa hrun hws hb hLb ea ta hC hea hta hok
     obtain ⟨-, -, ta', hta', hs⟩ :=
-      infer_sound hin (inferTypeCoreIO_bridge hrun) ⟨hws, hb, hLb⟩ hC.toS hea
+      infer_sound hin (inferTypeIO_bridge hrun) ⟨hws, hb, hLb⟩ hC.toS hea
     rw [hta'] at hta
     cases hta
     exact fun ρ hρ => (hs ρ hρ (hC.leavesGr hρ) (hok ρ hρ)).1
 
-/-- The four sealed claims at every fuel — the joint recomposition's
+/-- The four sealed claims — the joint recomposition's
 first four conjuncts, kept under the landed name so every consumer
 stands verbatim. -/
 theorem checkSoundAt
     {m : EnvModel V env} (h : RulesInputs V m φ) :
-    ∀ fuel : Nat,
-      WhnfCoreClaim m φ fuel ∧ WhnfClaim m φ fuel ∧
-        DefEqClaim m φ fuel ∧ InferClaim m φ fuel := fun fuel =>
-  ⟨(checkSoundAtP5 h fuel).1, (checkSoundAtP5 h fuel).2.1,
-    (checkSoundAtP5 h fuel).2.2.1, (checkSoundAtP5 h fuel).2.2.2.1⟩
+    WhnfCoreClaim m φ ∧ WhnfClaim m φ ∧ DefEqClaim m φ ∧ InferClaim m φ :=
+  ⟨(checkSoundAtP5 h).1, (checkSoundAtP5 h).2.1, (checkSoundAtP5 h).2.2.1,
+    (checkSoundAtP5 h).2.2.2.1⟩
 
 end ConLeche.Model.Rules
