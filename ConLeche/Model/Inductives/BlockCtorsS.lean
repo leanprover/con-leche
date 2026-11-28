@@ -7,7 +7,7 @@ public import ConLeche.Model.RulesS.OpenKit
 public import ConLeche.Model.Env.BlockLfpTupS
 public import ConLeche.Model.Inductives.BlockFormersS
 public import ConLeche.Model.Inductives.BlockAccS
-public import ConLeche.Model.Inductives.BlockGapsS
+public import ConLeche.Model.Inductives.BlockOffS
 public import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Model.Inductives.NestPosOut
@@ -1778,18 +1778,20 @@ theorem crests_lvLocal (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ 
   exact ⟨hC, fun c j a ha => ConLeche.allLevelParamsDefined_getAppArgs
     (piBody_allLevelParamsDefined _ (hC c j)) a ha⟩
 
-/-- **A constructor's parameter telescope fits where the block's does**, at the formers'
-model (`ofStored_lfpOk`'s `hpars`, read at `m₁`): its domains are definitionally its member's
-(the constructor stage's `checkStructDomsAt`), whose fits are member 0's (`hparsFit`). -/
-theorem ctorPars_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+/-- **A constructor's parameter telescope fits exactly where the block's does**, at the formers'
+model (`ofStored_lfpOk`'s `hpars`, read at `m₁`, both directions): its domains are
+definitionally its member's (the constructor stage's `checkStructDomsAt`), whose fits are
+member 0's (`hparsFit`). -/
+theorem ctorPars_iff_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
     (isorts : List (List Level))
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
     (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
     {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
-    (ps : List V) (hps : FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps) :
-    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps := by
+    (ps : List V) :
+    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps ↔
+      FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps := by
   obtain ⟨hcc, -, fvsP, crest₀, tfvs, trest, -, -, hopP, hopT, hpin, -, -⟩ := ctorRun_at hctors hc hj
   obtain ⟨-, -, hbC, hfC, -⟩ := ConLeche.checkConstantVal_inv hcc
   obtain ⟨s, hccv, ⟨bs, hst⟩, -⟩ := blockFormer_run hInd hc
@@ -1801,10 +1803,22 @@ theorem ctorPars_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
   have hiff := fitsS_evalTele_iff_of_defeq (harvestClaims m₁ hoff₁ ψ) hfC hbC
     (stripPis_of_openPisAtFvars p.nP hopP) hwC.1 hfT hbT hsT hwT hopP hopT hpin p.nP
     (Nat.le_refl _) ps
-  refine hiff.mpr ?_
-  have hpf := (blockFormers_parsFit m hoff hInd hAt isorts c hc ψ ps).mpr hps
-  change FitsS (teleS m.M ψ p.nP (blkMem p c).cvT.type) ps at hpf
+  refine hiff.trans ?_
+  have hpf := blockFormers_parsFit m hoff hInd hAt isorts c hc ψ ps
+  change FitsS (teleS m.M ψ p.nP (blkMem p c).cvT.type) ps ↔ _ at hpf
   rwa [teleS, evalTele_congr_M hag₁ _ _ hrT] at hpf
+
+/-- `ctorPars_iff_of_run`'s direction from the block's parameters. -/
+theorem ctorPars_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
+    (ps : List V) (hps : FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps) :
+    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps :=
+  (ctorPars_iff_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hc hj ψ ps).mpr hps
 
 /-- **A uniform block's stored constructors** (`ofStored_lfpOk`'s `hctor`, at the run's datum),
 at an environment storing every constructor as declared (`hfind`) and a model whose

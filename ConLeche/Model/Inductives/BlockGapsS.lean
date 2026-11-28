@@ -1,170 +1,268 @@
 module
 
-public import ConLeche.Model.Inductives.BlockFormersS
-import ConLeche.Semantics.Inductives.BlockConsFind
-import ConLeche.Verify.EnvGuards
-import ConLeche.Verify.Inductives.NfMemberFree
+public import ConLeche.Model.Inductives.BlockCtorsS
+import ConLeche.Verify.Inductives.UniformOcc
+import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.Leaves
+import ConLeche.Verify.Abstract
+import ConLeche.Semantics.Frame
 
 public section
 
 /-!
-# A uniform block's models read alike off its members (task NOTERM, L5 Block install, lane G)
+# A uniform block's install: the gaps between the lanes (task NOTERM, L5 Block install, lane G)
 
-The datum `BlockDataS.ofRun m.M p isorts` is read at the pre-block model `m.M`; its records are
-read at models of environments that also store the block (the formers' dummy model `m₁` at
-`env₁`, the final model at the constructors' environment).  Every model agreeing with `m.M` on
-the pre-block environment `env` agrees with it OFF THE MEMBERS at the formers' environment `env₁`
-(`AgreeOff env₁ p.memberNames`, `agreeOff_of_run`), so the stored terms that resolve at `env₁`
-and name no member read alike there (`eval_congr_off`, `BlockReadS.lean`):
-
-* a name `env₁` stores that is no member is stored in `env` (the formers are consed on top);
-* the literal names a literal's value reads are stored in `env` wherever `env₁` stores what a
-  literal needs: `Nat.zero`/`Nat.succ` hold constructors (`NatKinds env₁`), so no member (an
-  inductive) carries them; `String.ofList`, `List.nil`, `List.cons`, `Char.ofNat` have types
-  ending in no sort (`strLitSupported env₁`'s shapes), so a member carrying one is
-  definition-headed, and those names are declined at a definition (`declinedAtDefinition`,
-  `MemberAt`); `Char` is named by `String.ofList`'s stored type, so `env` stores it.
+* **The constructors' parameter telescopes at the final model** (`ctorPars_iff_at`): at every
+  model agreeing with the pre-block model on the pre-block environment, a constructor's
+  parameter binders fit exactly where the block's parameters do.  The parameters' domains name
+  no member (`nestUniformOk`'s `piDomsOcc`, the positivity stage's uniformity check), so they read
+  there as at the formers' model `m₁` (`evalTele_congr_off_doms`, `agreeOff_of_run`), where
+  `ctorPars_iff_of_run` reads them.
+* **The root walk's outputs** (`RootOutS`, the constructors' lane's premise, `rootOutS_of_run`):
+  the walk's syntax — one output per field, the result bvar-closed, the normal form framed at the
+  holes' context with the crest's leaves (`posD_frame`, by induction on the derivation: the
+  walk's whnf keeps scope, bound and leaves; a Π's body is closed back over its variable) — and
+  the accessibility lane's reading of the outputs (`rootWalk_outTele`).
 -/
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape MemberShape pureOps)
+open ConLeche.SetTheory.Tower (TeleS FitsS)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape MemberShape NestCtx
+  NestFieldKind NestHole CheckM PosD PosJ PosTree pureOps σ₀ ρ₀)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-section Run
+/-! ## The constructors' parameters at the final model -/
+
+section Pars
 
 variable {env env₁ : Env} {p₀ p : BlockShape} {isRec : Bool}
+  {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
+  {nfs : List (List Expr)} {pos : ConLeche.NestState}
 
 omit [SetTheory V] in
-/-- A name no member carries is found in the formers' environment as before the block. -/
-theorem blockInds_find_off
+/-- **A constructor's parameter domains name no member** (the positivity stage's uniformity
+check, official's `check_uniform_ind_occs`). -/
+theorem ctorParDoms_memberFree (hrun : RootRunS env₁ p kinds nfs pos) {c j : Nat} (hc : c < p.k)
+    (hj : j < (blkMem p c).ctors.length) :
+    ∃ lo hi, (blkCtor p c j).1.type.piDomsOcc p.memberNames lo hi p.nP = false := by
+  obtain ⟨_, fvsP, _, _, _, -, -, -, hU, -⟩ := ConLeche.checkBlockPositivity_inv hrun.run
+  have hu := ConLeche.nestUniform_inv hU _ (List.mem_of_getElem? (memberCtors_blk hc)) _
+    (List.mem_of_getElem? (blkCtor_getElem? hj))
+  simp only [ConLeche.nestUniformOk, Bool.and_eq_true, Bool.not_eq_true'] at hu
+  exact ⟨_, _, hu.1⟩
+
+/-- **A constructor's parameter telescope fits exactly where the block's does, at every model
+agreeing with the pre-block model** (`ofStored_lfpOk`'s `hpars` at the final model, and its
+converse; see the module docstring). -/
+theorem ctorPars_iff_at (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) {n : Name}
-    (hn : p.memberNames.contains n = false) : env₁.find? n = env.find? n := by
-  obtain ⟨-, -, -, -, -, he⟩ := blockInds_keeps hInd
-  rw [he]
-  refine ConLeche.Semantics.consBlockInds_find?_of_ne fun cv hcv heq => ?_
-  have hm : n ∈ (p₀.members.map (·.declared)).map (·.name) := by
-    rw [← heq]; exact List.mem_map_of_mem hcv
-  rw [declared_names hInd hAt] at hm
-  simp [hm] at hn
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    {M : Name → List Nat → V} (hM : AgreeOn env m.M M)
+    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
+    (ps : List V) :
+    FitsS (teleS M ψ p.nP (blkCtor p c j).1.type) ps ↔
+      FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps := by
+  have hk := m₁.laws.basis_pinned.natKinds
+  have hO : AgreeOff env₁ p.memberNames m₁.M M :=
+    (agreeOff_of_run hInd hAt hnd m.wf m₁.wf hk hag₁).symm.trans
+      (agreeOff_of_run hInd hAt hnd m.wf m₁.wf hk hM)
+  obtain ⟨hcc, -⟩ := ctorRun_at hctors hc hj
+  obtain ⟨-, -, -, -, -, -, -, hr, -⟩ := ConLeche.checkConstantVal_inv hcc
+  obtain ⟨lo, hi, hdom⟩ := ctorParDoms_memberFree hrun hc hj
+  show FitsS (evalTele M ψ σ₀ p.nP ρ₀ (blkCtor p c j).1.type) ps ↔ _
+  rw [← evalTele_congr_off_doms hO p.nP ρ₀ hr hdom]
+  exact ctorPars_iff_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hc hj ψ ps
 
-omit [SetTheory V] in
-/-- A member's name is found in the formers' environment at its declared former. -/
-theorem blockInds_find_member
+/-- **A uniform block's stored constructors at the final model** (`ofStored_lfpOk`'s `hctor`
+for the run's datum, `ctorStored_of_run` with its `hpars` from `ctorPars_iff_at`). -/
+theorem ctorStored_at (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) (hnd : p.memberNames.Nodup)
-    {n : Name} (hn : p.memberNames.contains n = true) :
-    ∃ c, c < p.k ∧ env₁.find? n =
-        some (.indInfo (blkMem p c).declared (ConLeche.blockCapsAt p c isRec)) ∧
-      (blkMem p c).declared.name = n ∧ ConLeche.MemberAt env p.nP (blkMem p c) := by
-  obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem (List.elem_iff.mp hn)
-  have hck : c < p.k := by simpa [BlockShape.memberNames, BlockShape.k] using hc
-  have hget : p.memberNames[c] = p.memberNames.getD c .anonymous := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc]; rfl
-  have hA := blockMemberAt hInd hAt hck
-  have hnd₀ : p₀.memberNames.Nodup := by rw [← (blockInds_keeps hInd).2.2.2.1]; exact hnd
-  refine ⟨c, hck, by rw [hget]; exact blockFormers_find hInd hAt hnd₀ hck, ?_, hA⟩
-  rw [hget, memberNames_getD hck, hA.name]
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    {envS : Env} {M : Name → List Nat → V} (hM : AgreeOn env m.M M)
+    (hfind : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      envS.find? (blkCtor p c j).1.name =
+        some (.ctorInfo (blkCtor p c j).1 p.nP (blkCtor p c j).2 (blkMem p c).cvT.name)) :
+    ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length → ∃ cv iT ty,
+      envS.find? (blkCtor p c j).1.name = some (.ctorInfo cv p.nP (blkCtor p c j).2 iT) ∧
+      cv.type.hasFvar = false ∧ cv.levelParams = p.lps ∧
+      (∀ (ψ : Name → Nat) (ps : List V), FitsS (teleS m.M ψ p.nP (blkMem p 0).cvT.type) ps →
+        (cv.type.stripPis p.nP).isSome = true → FitsS (teleS M ψ p.nP cv.type) ps) ∧
+      ConLeche.nestCanonCrest p.memberNames (cv.levelParams.map .param) p.nP cv.type =
+        some (blkCrest p c j) ∧
+      (blkCrest p c j).nestOcc p.memberNames 0 0 = false ∧
+      ((blkCrest p c j).stripPis (blkCtor p c j).2).isSome = true ∧
+      piBody (blkCtor p c j).2 (blkCrest p c j) =
+        Expr.mkAppN (.fvar (p.nP + c) ty) (blkIdxArgs p c j) ∧
+      (blkCrest p c j).constsResolve env₁ = true ∧
+      (∀ a ∈ blkIdxArgs p c j, a.constsResolve env₁ = true) ∧
+      ∃ (bs es : List Expr), cv.type.stripPis (p.nP + (blkCtor p c j).2)
+        = some (bs, Expr.mkAppN (.const (p.memberNames.getD c .anonymous)
+            (cv.levelParams.map .param)) (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ es)) :=
+  ctorStored_of_run hctors hrun hnd hfind fun _ hc _ hj ψ ps hps =>
+    (ctorPars_iff_at m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hrun hnd hM hc hj ψ ps).mpr hps
+
+end Pars
+
+/-! ## The walk keeps its frame -/
+
+section Frame
+
+variable {env : Env} {ctx : NestCtx}
+
+/-- **What a derivation keeps of its input's frame**: a field's output framed at its depth with
+the input's leaves; a telescope's one output per field, its result bvar-closed, and its closed
+normal form framed with the input's leaves. -/
+@[expose] def PosFrameJ : PosJ → Prop
+  | .field _ dep _ e _ nd => Frame dep e → Frame dep nd ∧ LeavesSub nd e
+  | .tele _ base n j cur _ nds res => Frame (base + j) cur →
+      nds.length = n ∧ res.looseBVarsBounded 0 = true ∧
+      Frame (base + j) (ConLeche.closeTelescope nds (base + j) res) ∧
+      LeavesSub (ConLeche.closeTelescope nds (base + j) res) cur
+  | _ => True
 
 omit [SetTheory V] in
-/-- A former whose type ends in no sort is definition-headed. -/
-theorem formerDefHeaded_of_piResult {cv : ConstantVal}
-    (h : ∀ s, cv.type.piResult ≠ .sort s) : ConLeche.formerDefHeaded cv = true := by
-  unfold ConLeche.formerDefHeaded ConLeche.formerResSort
-  split
-  · rename_i s hs; exact absurd hs (h s)
-  · rfl
+/-- The walk's whnf keeps the frame and adds no leaf. -/
+theorem frame_whnf (hwf : ConLeche.EnvWF env) {dep : Nat} {e w : Expr}
+    (hw : (pureOps .verified).whnf env dep e = .ok w) (hfr : Frame dep e) :
+    Frame dep w ∧ LeavesSub w e := by
+  have hw' : ConLeche.whnf .verified false env dep e = .ok w := hw
+  have hsub := ConLeche.whnf_fvarLeaves hwf hw'
+  exact ⟨⟨ConLeche.whnf_WScoped hwf hw' hfr.1, ConLeche.whnf_looseBVars hwf hw' hfr.2.1,
+    fun l hl => hfr.2.2 l (hsub l hl)⟩, hsub⟩
 
 omit [SetTheory V] in
-/-- **No member carries a name declined at a definition whose shape ends in no sort.** -/
-theorem member_not_declined {nP : Nat} {ms : MemberShape} (hA : ConLeche.MemberAt env nP ms)
-    (hn : ConLeche.declinedAtDefinition.contains ms.declared.name = true)
-    (hd : ∀ s, ms.declared.type.piResult ≠ .sort s) : False := by
-  have hdh := formerDefHeaded_of_piResult hd
-  rcases hA.how with ⟨h, -⟩ | ⟨-, h, -⟩
-  · rw [hdh] at h; exact nomatch h
-  · rw [hn] at h; exact nomatch h
+/-- **The walk keeps its frame** (see `PosFrameJ`), by induction on the derivation. -/
+theorem posD_frame (hwf : ConLeche.EnvWF env) :
+    ∀ {J : PosJ} {ts : List PosTree}, PosD (pureOps .verified) env ctx J ts → PosFrameJ J := by
+  intro J ts h
+  induction h with
+  | @const prog dep kb e w hw hocc =>
+    intro hfr
+    split
+    · exact frame_whnf hwf hw hfr
+    · exact ⟨hfr, fun _ h => h⟩
+  | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
+    intro hfr
+    obtain ⟨hfrw, hsub⟩ := frame_whnf hwf hw hfr
+    obtain ⟨hws, hb, hLb⟩ := hfrw
+    simp only [Expr.WScoped] at hws
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    have hLa : Expr.LeavesBounded a := fun l hl => hLb l (by simp [Expr.fvarLeaves, hl])
+    have hLbd : Expr.LeavesBounded b := fun l hl => hLb l (by simp [Expr.fvarLeaves, hl])
+    obtain ⟨⟨hwsn, hbn, hLn⟩, hsubn⟩ :=
+      ihb (ConLeche.Semantics.frame_open2 hws.1 hb.1 hws.2 hb.2 hLa hLbd)
+    refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+    · simp only [Expr.WScoped]
+      exact ⟨hws.1, ConLeche.WScoped.abstract1 0 hwsn⟩
+    · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]
+      exact ⟨hb.1, ConLeche.looseBVarsBounded_abstract1 nb 0 hbn⟩
+    · intro l hl
+      simp only [Expr.fvarLeaves, List.mem_append] at hl
+      rcases hl with hl | hl
+      · exact hLa l hl
+      · exact hLn l (Expr.fvarLeaves_abstract1_lt nb 0 hwsn l hl).1
+    · intro l hl
+      simp only [Expr.fvarLeaves, List.mem_append] at hl
+      rcases hl with hl | hl
+      · exact hsub l (by simp [Expr.fvarLeaves, hl])
+      · obtain ⟨hl₁, hl₂⟩ := Expr.fvarLeaves_abstract1_lt nb 0 hwsn l hl
+        rcases Expr.fvarLeaves_instantiate1 b 0 (hsubn l hl₁) with h3 | h3
+        · exact hsub l (by simp [Expr.fvarLeaves, h3])
+        · simp only [Expr.fvarLeaves, List.mem_cons] at h3
+          rcases h3 with rfl | h3
+          · exact absurd hl₂ (by simp)
+          · exact hsub l (by simp [Expr.fvarLeaves, h3])
+  | hole hw => intro hfr; exact frame_whnf hwf hw hfr
+  | frameHole hw => intro hfr; exact frame_whnf hwf hw hfr
+  | contNew hw => intro hfr; exact frame_whnf hwf hw hfr
+  | contHit hw => intro hfr; exact frame_whnf hwf hw hfr
+  | teleNil =>
+    intro hfr
+    exact ⟨rfl, hfr.2.1, by simpa [ConLeche.closeTelescope] using hfr,
+      fun l hl => by simpa [ConLeche.closeTelescope] using hl⟩
+  | @teleCons prog base n j a b k nd ks nds res ts ts' _ _ iha ihb =>
+    intro hfr
+    obtain ⟨hws, hb, hLb⟩ := hfr
+    simp only [Expr.WScoped] at hws
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    have hLa : Expr.LeavesBounded a := fun l hl => hLb l (by simp [Expr.fvarLeaves, hl])
+    have hLbd : Expr.LeavesBounded b := fun l hl => hLb l (by simp [Expr.fvarLeaves, hl])
+    obtain ⟨⟨hwsn, hbn, hLn⟩, hsubn⟩ := iha ⟨hws.1, hb.1, hLa⟩
+    have hfr' := ConLeche.Semantics.frame_open2 hws.1 hb.1 hws.2 hb.2 hLa hLbd
+    rw [show base + j + 1 = base + (j + 1) by omega] at hfr'
+    obtain ⟨hlen, hres, hfrc, hsubc⟩ := ihb hfr'
+    rw [show base + (j + 1) = base + j + 1 by omega] at hfrc hsubc
+    obtain ⟨hwsc, hbc, hLc⟩ := hfrc
+    refine ⟨by simp [hlen], hres, ⟨?_, ?_, ?_⟩, ?_⟩
+    · simp only [ConLeche.closeTelescope, Expr.WScoped]
+      exact ⟨hwsn, ConLeche.WScoped.abstract1 0 hwsc⟩
+    · simp only [ConLeche.closeTelescope, Expr.looseBVarsBounded, Bool.and_eq_true]
+      exact ⟨hbn, ConLeche.looseBVarsBounded_abstract1 _ 0 hbc⟩
+    · intro l hl
+      simp only [ConLeche.closeTelescope, Expr.fvarLeaves, List.mem_append] at hl
+      rcases hl with hl | hl
+      · exact hLn l hl
+      · exact hLc l (Expr.fvarLeaves_abstract1_lt _ 0 hwsc l hl).1
+    · intro l hl
+      simp only [ConLeche.closeTelescope, Expr.fvarLeaves, List.mem_append] at hl
+      rcases hl with hl | hl
+      · exact (by simp [Expr.fvarLeaves, hsubn l hl] : l ∈ (Expr.forallE a b).fvarLeaves)
+      · obtain ⟨hl₁, hl₂⟩ := Expr.fvarLeaves_abstract1_lt _ 0 hwsc l hl
+        rcases Expr.fvarLeaves_instantiate1 b 0 (hsubc l hl₁) with h3 | h3
+        · simp [Expr.fvarLeaves, h3]
+        · simp only [Expr.fvarLeaves, List.mem_cons] at h3
+          rcases h3 with rfl | h3
+          · exact absurd hl₂ (by simp)
+          · simp [Expr.fvarLeaves, h3]
+  | _ => trivial
 
-omit [SetTheory V] in
-/-- A string-support name with a sort-free shape is no member. -/
-theorem strName_not_member
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) (hnd : p.memberNames.Nodup)
-    {n : Name} (hdecl : ConLeche.declinedAtDefinition.contains n = true)
-    (hshape : ∀ ci, env₁.find? n = some ci → ∀ s, ci.toConstantVal.type.piResult ≠ .sort s) :
-    p.memberNames.contains n = false := by
-  cases hc : p.memberNames.contains n with
-  | false => rfl
-  | true =>
-    obtain ⟨c, -, hf, hname, hA⟩ := blockInds_find_member hInd hAt hnd hc
-    exact (member_not_declined hA (by rw [hname]; exact hdecl) (hshape _ hf)).elim
+end Frame
 
-omit [SetTheory V] in
-/-- **Every model agreeing with the pre-block model agrees with it off the members at the
-formers' environment** (see the module docstring): what `BlockDataS.ofStored_lfpOk`'s `hM` and
-the crests' readings ask (`eval_congr_off`). -/
-theorem agreeOff_of_run
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) (hnd : p.memberNames.Nodup)
-    (hwf : ConLeche.EnvWF env) (hwf₁ : ConLeche.EnvWF env₁) (hk : ConLeche.NatKinds env₁)
-    {M M' : Name → List Nat → V} (hM : AgreeOn env M M') :
-    AgreeOff env₁ p.memberNames M M' := by
-  have hoff : ∀ n, (env₁.find? n).isSome = true → p.memberNames.contains n = false →
-      M n = M' n := fun n h ho => hM n (by rw [← blockInds_find_off hInd hAt ho]; exact h)
-  -- the `Nat` constructors hold constructors, so no member carries them
-  have hctor : ∀ n, (∀ c, env₁.find? n = some c → ∃ cv nP nF T, c = .ctorInfo cv nP nF T) →
-      p.memberNames.contains n = false := by
-    intro n hkn
-    cases hc : p.memberNames.contains n with
-    | false => rfl
-    | true =>
-      obtain ⟨c, -, hf, -⟩ := blockInds_find_member hInd hAt hnd hc
-      obtain ⟨_, _, _, _, h⟩ := hkn _ hf
-      exact nomatch h
-  refine ⟨hoff, fun hs => ?_, fun hs => ?_⟩
-  · simp only [ConLeche.natLitStored, Bool.and_eq_true] at hs
-    exact ⟨hoff _ hs.1.2 (hctor _ hk.2.1), hoff _ hs.2 (hctor _ hk.2.2)⟩
-  · have hsup := ConLeche.strLitSupported_of_stored hwf₁ hk hs
-    simp only [ConLeche.strLitSupported, Bool.and_eq_true] at hsup
-    obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hSoL⟩, -⟩, hNil⟩, hCons⟩, -⟩, hCoN⟩ := hsup
-    have hshape : ∀ {n : Name} (tyOk : Option ConstantInfo → Bool),
-        tyOk (env₁.find? n) = true →
-        (∀ ci, tyOk (some ci) = true → ∀ s, ci.toConstantVal.type.piResult ≠ .sort s) →
-        ∀ ci, env₁.find? n = some ci → ∀ s, ci.toConstantVal.type.piResult ≠ .sort s := by
-      intro n tyOk hok hinv ci hci
-      rw [hci] at hok
-      exact hinv ci hok
-    have hSoLm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
-      (hshape _ hSoL fun ci h s => by
-        obtain ⟨l1, us1, hty⟩ := ConLeche.stringOfListTyOk_inv h
-        rw [hty]; simp [Expr.piResult])
-    have hNilm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
-      (hshape _ hNil fun ci h => ConLeche.listNilTyOk_piResult h)
-    have hConsm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
-      (hshape _ hCons fun ci h => ConLeche.listConsTyOk_piResult h)
-    have hCoNm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
-      (hshape _ hCoN fun ci h s => by
-        rw [ConLeche.charOfNatTyOk_inv h]; simp [Expr.piResult])
-    simp only [ConLeche.strLitStored, Bool.and_eq_true] at hs
-    -- `Char` is named by `String.ofList`'s type, stored before the block
-    have hChar : M ConLeche.charName = M' ConLeche.charName := by
-      rw [blockInds_find_off hInd hAt hSoLm] at hSoL
-      cases hf : env.find? ConLeche.stringOfListName with
-      | none => rw [hf] at hSoL; exact nomatch hSoL
-      | some ci =>
-        rw [hf] at hSoL
-        obtain ⟨l1, us1, hty⟩ := ConLeche.stringOfListTyOk_inv hSoL
-        have hr := (hwf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
-        rw [hty] at hr
-        simp only [Expr.constsResolve, Bool.and_eq_true] at hr
-        exact hM _ hr.1.2
-    exact ⟨hoff _ hs.1.1.1.1.1.2 hSoLm, hoff _ hs.1.1.1.2 hNilm, hoff _ hs.1.1.2 hConsm, hChar,
-      hoff _ hs.2 hCoNm⟩
+/-! ## The root walk's outputs -/
 
-end Run
+section Root
+
+variable {env₁ : Env} {p : BlockShape} {kinds : List (List (List NestFieldKind))}
+  {nfs : List (List Expr)} {pos : ConLeche.NestState}
+
+/-- **The root walk's outputs, at the run** (`RootOutS`, the constructors' lane's premise): the
+walk's syntax by `posD_frame`, its reading by `rootWalk_outTele`, at accessibility kits `K` of
+the root context covering the nested fields (`hcov`, as `rootWalk_outTele` asks). -/
+theorem rootOutS_of_run (m₁ : EnvModelS V env₁) (hoff₁ : OffBase env₁ m₁.M)
+    (hrun : RootRunS env₁ p kinds nfs pos)
+    (K : ∀ ψ : Name → Nat, ContAccKitS m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
+    (hcov : ∀ (ψ : Name → Nat) (c : Nat), c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → (K ψ).ok) :
+    RootOutS m₁ p kinds nfs := by
+  intro ψ c hc j hj
+  obtain ⟨ts, nds, cur, htele, htyN, hOut⟩ :=
+    rootWalk_outTele m₁ hoff₁ hrun ψ (K ψ) hc hj (hcov ψ c hc j hj)
+  obtain ⟨hro, hho, -, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
+    hrun.ctorFvar hrun.ctorLps
+  obtain ⟨-, hcr, -⟩ := (checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
+    hrun.ctorFvar hrun.ctorLps).2.2.1 c hc j hj
+  have hfr := rootCrest_frame hrun.formerFvar hrun.formerBVar hro hho hc
+    (hrun.ctorFvar c hc j hj) (hrun.ctorBVar c hc j hj) hcr
+  have hsyn := posD_frame hrun.wf htele
+  simp only [PosFrameJ, Nat.add_zero] at hsyn
+  obtain ⟨hlen, hcur, hfrN, hsubN⟩ := hsyn hfr
+  have hhi := rootCtx_hiAt p env₁
+  rw [hhi] at htyN hfrN hsubN hOut
+  exact ⟨nds, cur, htyN, hlen, hcur, htyN ▸ hfrN, htyN ▸ hsubN, hOut⟩
+
+end Root
 
 end ConLeche.Model
