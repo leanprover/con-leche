@@ -2,6 +2,7 @@ module
 
 public import ConLeche.MainTheorem
 public import ConLeche.Model.PureChecker
+public import ConLeche.Model.Solution
 public import ConLeche.Model.Modular.IsModel
 public import ConLecheTests.CompareAttack
 public import ConLeche.Verify.Frontend.Olean.Files
@@ -78,7 +79,6 @@ equation the compiled equality rests on.
 | `checkDecls_of_jobs` | every record's job at the frozen index passing is an accept of the fold |
 | `no_proof_of_False_pure` | the pure checker's letter |
 | `no_proof_of_Empty_pure` | the same about `Empty` |
-| `no_proof_of_Empty_pure_of` | its install-tier-conditional milestone shape |
 | `no_constant_of_False` | the business end at the invariant |
 | `no_constant_of_Empty` | the same about `Empty` |
 | `no_constant_of_emptyPin` | the pin under it |
@@ -556,12 +556,6 @@ info: 'ConLeche.Model.no_proof_of_Empty_pure' depends on axioms: [propext, Class
 -/
 #guard_msgs in
 #print axioms ConLeche.Model.no_proof_of_Empty_pure
-
-/--
-info: 'ConLeche.Model.no_proof_of_Empty_pure_of' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms ConLeche.Model.no_proof_of_Empty_pure_of
 
 /-! ## The business end (`ConLeche/Model/Capstone.lean`) -/
 
