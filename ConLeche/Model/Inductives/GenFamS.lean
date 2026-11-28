@@ -210,6 +210,40 @@ variable (G) in
     rw [famMot_tagged hc, F, TgtClsS.projList_tupOf G.ok hc hl his, B]
     simp
 
+/-! ## 4. famKit's premises from the generated rule's rows -/
+
+/-- **`Good` from the generated rows** at a prefix spine: the motive is a family in `univ ℓ`
+over the classes' fitting index spines and majors (`hmot`), every `ih` of a decoding calls a
+major of the classes (`hcall`), the minor applied to the fields and values of the `ih` binders'
+types lands in the motive at the constructed element (`hminor`: the minor premise's type), the
+large elimination criterion (`hlic`) and the class induction (`hind`). -/
+theorem good_of {xs : List V}
+    (hmot : ∀ c, c < K → G.C.Live xs c → ∀ is, FitsS (G.C.ids xs c) is →
+      ∀ x, x ∈ˢ app (G.C.Cr xs c) (G.C.tupOf c is) → G.mot xs c is x ∈ˢ (univ G.ℓ : V))
+    (hcall : ∀ c, c < K → ∀ j, j < G.C.nCt c → ∀ (i : V) (fs : List V),
+      i ∈ˢ G.C.Is xs c → G.C.fit xs c i j fs → ∀ q ∈ G.ihd xs c j fs, q.t < K ∧
+        ∀ bs, FitsS q.tele bs →
+          tagged q.t (G.C.tupOf q.t (q.is bs)) (q.x bs) ∈ˢ unionSet K (G.C.Is xs) (G.C.Cr xs))
+    (hminor : ∀ c, c < K → ∀ j, j < G.C.nCt c → ∀ (i : V) (fs : List V),
+      i ∈ˢ G.C.Is xs c → G.C.fit xs c i j fs →
+      ∀ hs : List V, hs.length = (G.ihd xs c j fs).length →
+      (∀ (l : Nat) (q : GenIhS V) (h : V), (G.ihd xs c j fs)[l]? = some q → hs[l]? = some h →
+        h ∈ˢ piTele q.tele fun bs => G.F xs q.t (G.C.tupOf q.t (q.is bs)) (q.x bs)) →
+      appList (G.mn xs c j) (fs ++ hs) ∈ˢ G.F xs c i (G.C.injX c j fs))
+    (hlic : G.ℓ ≠ 0 → ∀ c, c < K → (G.C.D c).w (G.C.ψ c) = 0 → ∀ i, i ∈ˢ G.C.Is xs c →
+      ∀ j fs j' fs', G.C.fit xs c i j fs → G.C.fit xs c i j' fs' → j = j' ∧ fs = fs')
+    (hind : G.C.ClassInd K (G.call xs) xs) : G.Good xs := by
+  refine ⟨fun c hc i hi x hx => ?_, fun c hc j hj i fs hi hf g hg => ?_, hlic, hind⟩
+  · obtain ⟨hl, is, his, rfl⟩ := TgtClsS.Is_cases hi
+    rw [F, TgtClsS.projList_tupOf G.ok hc hl his]
+    exact hmot c hc hl is his x hx
+  · have hF : ∀ c, c < K → ∀ i, i ∈ˢ G.C.Is xs c → ∀ x, x ∈ˢ app (G.C.Cr xs c) i →
+        G.F xs c i x ∈ˢ (univ G.ℓ : V) := fun c hc i hi x hx => by
+      obtain ⟨hl, is, his, rfl⟩ := TgtClsS.Is_cases hi
+      rw [F, TgtClsS.projList_tupOf G.ok hc hl his]
+      exact hmot c hc hl is his x hx
+    exact genStepS_mem hF (hcall c hc j hj i fs hi hf) (hminor c hc j hj i fs hi hf) hg
+
 end GenFamS
 
 end ConLeche.Model

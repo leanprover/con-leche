@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Semantics.EvalTele
+public import ConLeche.Semantics.EvalKit
 public import ConLeche.Kernel.Inductives.GenRec
 
 @[expose] public section
@@ -17,10 +17,17 @@ telescope construction of the library (`SetModel/PiTele.lean`):
 * `setFs σ i as` — `σ` with the levels `i, i + 1, …` set to `as` (the opened binders' values);
 * `openTele M φ ρ σ i bs` — the value telescope of opened domains `bs` (binder `k` at level
   `i + k`, read with the earlier binders' values set);
+* `eval_abstract1F` / `WD_abstract1F` — closing a binder at ANY annotations: `eval` reads no
+  annotation and `abstract1` replaces every leaf of the level, so unlike `eval_abstract1` no
+  `fvarConsistent`/`WScoped` premise (the generator's annotations drift: `slotVar` is
+  annotated `.sort .zero`);
 * `eval_closeLams` / `eval_closeTelescope` — a closed telescope reads as `lamTele` / `piTele`
-  of the opened one, its body read at the binders' values (`CloseOk`: each abstraction's
-  syntax, the premises of `eval_abstract1`);
+  of the opened one, its body read at the binders' values (`CloseOk`: each closed rest bounded
+  and scoped, the premises of `eval_abstract1F`); `appList_closeLams`;
 * `WD_closeLams` (an iff) and `WDTy_closeTelescope` — the invariant along the telescope;
+* `evalTele_closeTelescope` — a closed `∀`-telescope's `evalTele` IS the opened telescope, and
+  its `piBody` under values is the body at the binders' values (the form `teleS`/`bodyS` of
+  `LawsS` read), with `stripPis_closeTelescope`;
 * `eval_openLamsM` — the converse reading: a term whose first `n` binders `openLamsM` opens
   reads as `lamTele` of the opened domains, its body at the binders' values (`eval_open`).
 
@@ -94,17 +101,108 @@ noncomputable def openTele (ρ : BVarIdx → V) : (σ : Nat → V) → (i : Nat)
   | _, _, [] => .nil
   | σ, i, b :: bs => .cons (eval M φ σ ρ b) fun x => openTele ρ (setF σ i x) (i + 1) bs
 
-/-! ## 2. Closing -/
+/-! ## 2. Closing a binder, annotations ignored -/
+
+/-- **Closing a binder, at any annotations** (`eval_abstract1` without `fvarConsistent` and
+`WScoped`): abstracting level `d` to the bound variable `k` and reading `x` there is reading
+`x` at level `d` — `eval` never reads an annotation, and `abstract1` replaces every leaf of
+level `d`, whatever its annotation. -/
+theorem eval_abstract1F {d : Nat} (x : V) :
+    ∀ {e : Expr} {k : Nat} {σ : Nat → V} {ρ : BVarIdx → V}, e.looseBVarsBounded k = true →
+      Expr.fvarsBelow (d + 1) e →
+      eval M φ σ (instE k x ρ) (e.abstract1 d k) = eval M φ (setF σ d x) ρ e := by
+  intro e
+  induction e with
+  | bvar i =>
+    intro k σ ρ h _
+    simp only [Expr.looseBVarsBounded, decide_eq_true_eq] at h
+    simp [Expr.abstract1, instE, h]
+  | fvar idx ty =>
+    intro k σ ρ _ hf
+    simp only [Expr.fvarsBelow] at hf
+    by_cases hi : idx = d
+    · subst hi; simp [Expr.abstract1, instE, setF_same]
+    · simp only [Expr.abstract1, hi, ite_false, eval_fvar]
+      exact (setF_lt x (by omega)).symm
+  | sort | const => intro _ _ _ _ _; rfl
+  | lit l => intro _ _ _ _ _; cases l <;> rfl
+  | app f a ihf iha =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [Expr.abstract1, eval_app, ihf h.1 hf.1, iha h.2 hf.2]
+  | lam ty b iht ihb =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [Expr.abstract1, eval_lam, iht h.1 hf.1]; congr 1; funext y
+    rw [push_instE]; exact ihb h.2 hf.2
+  | forallE ty b iht ihb =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [Expr.abstract1, eval_forallE, iht h.1 hf.1]; congr 1; funext y
+    rw [push_instE]; exact ihb h.2 hf.2
+  | letE ty v b _ ihv ihb =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [Expr.abstract1, eval_letE, ihv h.1.2 hf.2.1]
+    rw [push_instE]; exact ihb h.2 hf.2.2
+  | proj s i e ih =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded] at h
+    simp only [Expr.abstract1, eval_proj, ih h hf]
+
+/-- **Closing a binder, at any annotations**, for the invariant. -/
+theorem WD_abstract1F {d : Nat} (x : V) :
+    ∀ {e : Expr} {k : Nat} {σ : Nat → V} {ρ : BVarIdx → V}, e.looseBVarsBounded k = true →
+      Expr.fvarsBelow (d + 1) e →
+      (WellDenoted M φ σ (instE k x ρ) (e.abstract1 d k) ↔ WellDenoted M φ (setF σ d x) ρ e) := by
+  intro e
+  induction e with
+  | bvar i => intro _ _ _ _ _; simp [Expr.abstract1]
+  | fvar idx ty =>
+    intro _ _ _ _ _
+    by_cases hi : idx = d <;> simp [Expr.abstract1, hi]
+  | sort | const => intro _ _ _ _ _; simp [Expr.abstract1]
+  | lit l => intro _ _ _ _ _; cases l <;> simp [Expr.abstract1]
+  | app f a ihf iha =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [Expr.abstract1, WD_app, ihf h.1 hf.1, iha h.2 hf.2, eval_abstract1F x h.1 hf.1,
+      eval_abstract1F x h.2 hf.2]
+  | lam ty b iht ihb =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [Expr.abstract1, WD_lam, iht h.1 hf.1, eval_abstract1F x h.1 hf.1]
+    refine and_congr Iff.rfl (and_congr Iff.rfl (forall_congr' fun y => imp_congr Iff.rfl ?_))
+    rw [push_instE]; exact ihb h.2 hf.2
+  | forallE ty b iht ihb =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [Expr.abstract1, WD_forallE, iht h.1 hf.1, eval_abstract1F x h.1 hf.1]
+    refine and_congr Iff.rfl (and_congr Iff.rfl (and_congr
+      (forall_congr' fun y => imp_congr Iff.rfl ?_) (forall_congr' fun y => imp_congr Iff.rfl ?_)))
+    · rw [push_instE]; exact ihb h.2 hf.2
+    · rw [push_instE, eval_abstract1F x h.2 hf.2]
+  | letE ty v b _ ihv ihb =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [Expr.abstract1, WD_letE, ihv h.1.2 hf.2.1, eval_abstract1F x h.1.2 hf.2.1]
+    refine and_congr Iff.rfl ?_
+    rw [push_instE]; exact ihb h.2 hf.2.2
+  | proj s i e ih =>
+    intro k σ ρ h hf
+    simp only [Expr.looseBVarsBounded] at h
+    simp only [Expr.abstract1, WD_proj, ih h hf, eval_abstract1F x h hf]
+
+/-! ## 3. Closing a telescope -/
 
 /-- **The syntax of closing `bs` from level `i`** around `body` (by `close`): at each binder
-the closed rest is annotated consistently at the binder's level, has no loose bound variable
-and is scoped below the next level — the premises of `eval_abstract1`. -/
+the closed rest has no loose bound variable and its free variables lie at most at the binder's
+level — the premises of `eval_abstract1F` (annotations are not compared). -/
 def CloseOk (close : List Expr → Nat → Expr → Expr) : Nat → List Expr → Expr → Prop
   | _, [], _ => True
   | i, _ :: bs, body =>
-    (∃ ty, Expr.fvarConsistent i ty (close bs (i + 1) body)) ∧
       (close bs (i + 1) body).looseBVarsBounded 0 = true ∧
-      Expr.WScoped (i + 1) (close bs (i + 1) body) ∧ CloseOk close (i + 1) bs body
+      Expr.fvarsBelow (i + 1) (close bs (i + 1) body) ∧ CloseOk close (i + 1) bs body
 
 /-- **A closed λ-telescope reads as `lamTele`** of its opened domains, its body read at the
 binders' values. -/
@@ -113,10 +211,10 @@ theorem eval_closeLams (ρ : BVarIdx → V) :
       eval M φ σ ρ (closeLams bs i body) =
         lamTele (openTele M φ ρ σ i bs) fun as => eval M φ (setFs σ i as) ρ body
   | [], _, _, _, _ => rfl
-  | b :: bs, σ, i, body, ⟨⟨ty, hc⟩, hb, hw, hok⟩ => by
+  | b :: bs, σ, i, body, ⟨hb, hw, hok⟩ => by
     simp only [closeLams, eval_lam, openTele, lamTele_cons]
     congr 1; funext x
-    rw [eval_abstract1 hc hb hw x ρ, eval_closeLams ρ bs (setF σ i x) (i + 1) body hok]
+    rw [← instE_zero, eval_abstract1F x hb hw, eval_closeLams ρ bs (setF σ i x) (i + 1) body hok]
     rfl
 
 /-- **A closed ∀-telescope reads as `piTele`** of its opened domains, its body read at the
@@ -126,10 +224,11 @@ theorem eval_closeTelescope (ρ : BVarIdx → V) :
       eval M φ σ ρ (closeTelescope bs i body) =
         piTele (openTele M φ ρ σ i bs) fun as => eval M φ (setFs σ i as) ρ body
   | [], _, _, _, _ => rfl
-  | b :: bs, σ, i, body, ⟨⟨ty, hc⟩, hb, hw, hok⟩ => by
+  | b :: bs, σ, i, body, ⟨hb, hw, hok⟩ => by
     simp only [closeTelescope, eval_forallE, openTele, piTele_cons]
     congr 1; funext x
-    rw [eval_abstract1 hc hb hw x ρ, eval_closeTelescope ρ bs (setF σ i x) (i + 1) body hok]
+    rw [← instE_zero, eval_abstract1F x hb hw,
+      eval_closeTelescope ρ bs (setF σ i x) (i + 1) body hok]
     rfl
 
 variable (M φ) in
@@ -147,10 +246,10 @@ theorem WD_closeLams (ρ : BVarIdx → V) (body : Expr) :
       (WellDenoted M φ σ ρ (closeLams bs i body) ↔
         WDOpen M φ ρ (fun σ' => WellDenoted M φ σ' ρ body) σ i bs)
   | [], _, _, _ => Iff.rfl
-  | b :: bs, σ, i, ⟨⟨ty, hc⟩, hb, hw, hok⟩ => by
+  | b :: bs, σ, i, ⟨hb, hw, hok⟩ => by
     simp only [closeLams, WD_lam, WDOpen]
     refine and_congr Iff.rfl (and_congr Iff.rfl (forall_congr' fun x => imp_congr Iff.rfl ?_))
-    rw [WD_abstract1 hc hb hw x ρ]
+    rw [← instE_zero, WD_abstract1F x hb hw]
     exact WD_closeLams ρ body bs (setF σ i x) (i + 1) hok
 
 /-- **A closed ∀-telescope is a graded type** where its domains are graded types along every
@@ -160,13 +259,13 @@ theorem WDTy_closeTelescope (ρ : BVarIdx → V) (body : Expr) :
       WDOpen M φ ρ (fun σ' => WellDenotedTy M φ σ' ρ body) σ i bs →
       WellDenotedTy M φ σ ρ (closeTelescope bs i body)
   | [], _, _, _, h => h
-  | b :: bs, σ, i, ⟨⟨ty, hc⟩, hb, hw, hok⟩, ⟨hwb, htb, hrest⟩ => by
+  | b :: bs, σ, i, ⟨hb, hw, hok⟩, ⟨hwb, htb, hrest⟩ => by
     refine ⟨?_, by simp only [closeTelescope, eval_forallE]; exact IsTy_piV⟩
     simp only [closeTelescope, WD_forallE]
     refine ⟨hwb, htb, fun x hx => ?_, fun x hx => ?_⟩
-    · rw [WD_abstract1 hc hb hw x ρ]
+    · rw [← instE_zero, WD_abstract1F x hb hw]
       exact (WDTy_closeTelescope ρ body bs (setF σ i x) (i + 1) hok (hrest x hx)).1
-    · rw [eval_abstract1 hc hb hw x ρ]
+    · rw [← instE_zero, eval_abstract1F x hb hw]
       exact (WDTy_closeTelescope ρ body bs (setF σ i x) (i + 1) hok (hrest x hx)).2
 
 /-- `WDOpen` is monotone in its body predicate. -/
@@ -176,7 +275,7 @@ theorem WDOpen.mono {ρ : BVarIdx → V} {P Q : (Nat → V) → Prop}
   | _, _, [], h => hPQ _ h
   | _, _, _ :: _, ⟨h1, h2, h3⟩ => ⟨h1, h2, fun x hx => WDOpen.mono hPQ (h3 x hx)⟩
 
-/-! ## 3. Opening -/
+/-! ## 4. Opening -/
 
 /-- Open `n` leading λs at the levels `j, j+1, …` (each binder's domain instantiated at the
 earlier levels, as a λ is read): the binders and the body. -/
@@ -242,5 +341,79 @@ theorem appList_closeLams (ρ : BVarIdx → V) {bs : List Expr} {σ : Nat → V}
     (hfit : FitsS (openTele M φ ρ σ i bs) as) :
     appList (eval M φ σ ρ (closeLams bs i body)) as = eval M φ (setFs σ i as) ρ body := by
   rw [eval_closeLams ρ bs σ i body hok, appList_lamTele _ hfit]
+
+/-! ## 5. A closed ∀-telescope's value telescope and body -/
+
+/-- Abstraction keeps a `∀`-telescope's binders. -/
+theorem stripPis_isSome_abstract1 {d : Nat} :
+    ∀ (n : Nat) {e : Expr} (k : Nat), (e.stripPis n).isSome = true →
+      ((e.abstract1 d k).stripPis n).isSome = true
+  | 0, _, _, _ => rfl
+  | n + 1, .forallE A B, k, h => by
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    simp only [Expr.abstract1, Expr.stripPis, Option.isSome_map]
+    exact stripPis_isSome_abstract1 n (k + 1) h
+
+/-- **The value telescope and body of an abstracted `∀`-telescope** (`eval_abstract1F` along
+the binders). -/
+theorem evalTele_abstract1F {d : Nat} (x : V) :
+    ∀ (n : Nat) {e : Expr} {k : Nat} {σ : Nat → V} {ρ : BVarIdx → V},
+      (e.stripPis n).isSome = true → e.looseBVarsBounded k = true → Expr.fvarsBelow (d + 1) e →
+      evalTele M φ σ n (instE k x ρ) (e.abstract1 d k) = evalTele M φ (setF σ d x) n ρ e ∧
+      ∀ as : List V, as.length = n →
+        eval M φ σ (pushList as (instE k x ρ)) (piBody n (e.abstract1 d k)) =
+          eval M φ (setF σ d x) (pushList as ρ) (piBody n e)
+  | 0, e, k, σ, ρ, _, hb, hf => by
+    refine ⟨rfl, fun as has => ?_⟩
+    rw [List.length_eq_zero_iff.mp has]
+    exact eval_abstract1F x hb hf
+  | n + 1, .forallE A B, k, σ, ρ, hs, hb, hf => by
+    simp only [Expr.stripPis, Option.isSome_map] at hs
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    refine ⟨?_, fun as has => ?_⟩
+    · simp only [Expr.abstract1, evalTele, eval_abstract1F x hb.1 hf.1]
+      congr 1; funext a
+      rw [push_instE]; exact (evalTele_abstract1F x n hs hb.2 hf.2).1
+    · obtain ⟨a, as, rfl⟩ : ∃ a as', as = a :: as' := by
+        cases as with
+        | nil => exact absurd has (by simp)
+        | cons a as' => exact ⟨a, as', rfl⟩
+      simp only [Expr.abstract1, piBody, pushList]
+      rw [push_instE]
+      exact (evalTele_abstract1F x n hs hb.2 hf.2).2 as (by simpa using has)
+
+/-- A closed `∀`-telescope has its binders. -/
+theorem stripPis_closeTelescope :
+    ∀ (bs : List Expr) (i : Nat) (body : Expr),
+      ((closeTelescope bs i body).stripPis bs.length).isSome = true
+  | [], _, _ => rfl
+  | _ :: bs, i, body => by
+    simp only [closeTelescope, List.length_cons, Expr.stripPis, Option.isSome_map]
+    exact stripPis_isSome_abstract1 _ 0 (stripPis_closeTelescope bs (i + 1) body)
+
+/-- **A closed `∀`-telescope's value telescope is the opened one, and its body read under
+values is the body read at the binders' values.** -/
+theorem evalTele_closeTelescope (ρ : BVarIdx → V) :
+    ∀ (bs : List Expr) {σ : Nat → V} {i : Nat} {body : Expr}, CloseOk closeTelescope i bs body →
+      evalTele M φ σ bs.length ρ (closeTelescope bs i body) = openTele M φ ρ σ i bs ∧
+      ∀ as : List V, as.length = bs.length →
+        eval M φ σ (pushList as ρ) (piBody bs.length (closeTelescope bs i body)) =
+          eval M φ (setFs σ i as) ρ body
+  | [], σ, i, body, _ => ⟨rfl, fun as has => by rw [List.length_eq_zero_iff.mp has]; rfl⟩
+  | b :: bs, σ, i, body, ⟨hb, hw, hok⟩ => by
+    have hs := stripPis_closeTelescope bs (i + 1) body
+    refine ⟨?_, fun as has => ?_⟩
+    · simp only [closeTelescope, List.length_cons, evalTele, openTele]
+      congr 1; funext a
+      rw [← instE_zero, (evalTele_abstract1F (M := M) (φ := φ) a bs.length hs hb hw).1]
+      exact (evalTele_closeTelescope ρ bs hok).1
+    · obtain ⟨a, as, rfl⟩ : ∃ a as', as = a :: as' := by
+        cases as with
+        | nil => exact absurd has (by simp)
+        | cons a as' => exact ⟨a, as', rfl⟩
+      simp only [closeTelescope, List.length_cons, piBody, pushList, setFs_cons]
+      rw [← instE_zero,
+        (evalTele_abstract1F (M := M) (φ := φ) a bs.length hs hb hw).2 as (by simpa using has)]
+      exact (evalTele_closeTelescope ρ bs hok).2 as (by simpa using has)
 
 end ConLeche.Sem

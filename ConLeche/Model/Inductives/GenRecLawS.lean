@@ -125,7 +125,8 @@ its application clauses. -/
           ∀ bs, FitsS q.tele bs → FitsS (G.T q.t) (pre ++ q.is bs ++ [q.x bs])) ∧
         appList (evalS M φ rhs) (pre ++ fs) =
           appList (G.mn pre c j) (fs ++ (G.ihd pre c j fs).map fun q =>
-            lamTele q.tele fun bs => appList ((G.fam (hS ψ)).leaf q.t) (pre ++ q.is bs ++ [q.x bs])) ∧
+            lamTele q.tele fun bs =>
+              appList ((G.fam (hS ψ)).leaf q.t) (pre ++ q.is bs ++ [q.x bs])) ∧
         SpineOk (evalS M φ rhs) (pre ++ fs)
 
 /-- **`GenIotaRowsS` from the rule's rows**: the constructor application is the class's
