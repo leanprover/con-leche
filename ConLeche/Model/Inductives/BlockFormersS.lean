@@ -10,6 +10,8 @@ import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Model.RulesS.OpenKit
 import ConLeche.Model.Fold
 import ConLeche.Model.Inductives.StructBodyS
+import ConLeche.Verify.PropWhen
+import ConLeche.Verify.Inductives.NfMemberFree
 
 public section
 
@@ -441,5 +443,159 @@ theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov 
     rw [← hname c hc]; exact ⟨h1, h2⟩
 
 end DummyRun
+
+/-! ## The stored formers -/
+
+section Stored
+
+variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
+
+omit [SetTheory V] in
+/-- The formers consed in order are stored at their names, at their positions' records. -/
+theorem consBlockInds_find_self (p₁ : BlockShape) (isRec : Bool) :
+    ∀ (rest : List ConstantVal) (i : Nat) (env : Env), (rest.map (·.name)).Nodup →
+      ∀ (j : Nat) (cv : ConstantVal), rest[j]? = some cv →
+        (ConLeche.consBlockInds p₁ isRec rest i env).find? cv.name =
+          some (.indInfo cv (ConLeche.blockCapsAt p₁ (i + j) isRec))
+  | [], _, _, _, _, _, h => nomatch h
+  | c :: rest, i, env, hnd, 0, cv, h => by
+    obtain rfl := Option.some.inj h
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    show (ConLeche.consBlockInds p₁ isRec rest (i + 1) (env.consC _)).find? _ = _
+    rw [ConLeche.Semantics.consBlockInds_find?_of_ne fun c' hc' he =>
+      hnd.1 (by rw [← he]; exact List.mem_map_of_mem hc'), Nat.add_zero]
+    exact ConLeche.Env.find?_cons_self _ _
+  | c :: rest, i, env, hnd, j + 1, cv, h => by
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    rw [show i + (j + 1) = (i + 1) + j by omega]
+    exact consBlockInds_find_self p₁ isRec rest (i + 1) _ hnd.2 j cv h
+
+omit [SetTheory V] in
+/-- **Member `c` is stored at `env₁`** as declared, with the block's capability record. -/
+theorem blockFormers_find
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) (hnd : p.memberNames.Nodup)
+    {c : Nat} (hc : c < p₁.k) :
+    env₁.find? (p₁.memberNames.getD c .anonymous) =
+      some (.indInfo (blkMem p₁ c).declared (ConLeche.blockCapsAt p₁ c isRec)) := by
+  obtain ⟨hm, -, -, hnm, -, he⟩ := blockInds_keeps hInd
+  have hj : (p.members.map (·.declared))[c]? = some (blkMem p₁ c).declared := by
+    rw [List.getElem?_map, ← hm, blkMem_getElem? hc]; rfl
+  have h := consBlockInds_find_self p₁ isRec _ 0 env
+    (by rw [declared_names hInd hAt, hnm]; exact hnd) c _ hj
+  rw [Nat.zero_add] at h
+  rw [memberNames_getD hc, (blockMemberAt hInd hAt hc).name, he]; exact h
+
+omit [SetTheory V] in
+theorem blockCapsAt_tele (q : BlockShape) (c : Nat) (isRec : Bool) :
+    (ConLeche.blockCapsAt q c isRec).nparams = q.nP ∧
+      (ConLeche.blockCapsAt q c isRec).nIdx = (blkMem q c).nIdx := by
+  unfold ConLeche.blockCapsAt blkMem
+  split <;> exact ⟨rfl, rfl⟩
+
+omit [SetTheory V] in
+/-- The block's level parameters are every member's. -/
+theorem blockFormer_lps
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) {c : Nat} (hc : c < p₁.k) :
+    (blkMem p₁ c).cvT.levelParams = p₁.lps := by
+  obtain ⟨hm, -, hl, -⟩ := blockInds_keeps hInd
+  rw [hl]; exact hlps _ (hm ▸ blkMem_mem hc)
+
+/-- **The stored formers' premises of `BlockDataS.ofStored_lfpOk`** (`hmem`), for the run's datum
+`BlockDataS.ofRun m.M p₁ isorts`, at every environment extending `env₁` and every model agreeing
+with `m` on the pre-block environment. -/
+theorem blockFormers_hmem (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) (hnd : p.memberNames.Nodup)
+    {env' : Env} (hext : ∀ n ci, env₁.find? n = some ci → env'.find? n = some ci)
+    {M : Name → List Nat → V} (hM : AgreeOn env m.M M) :
+    ∀ mm, mm < p₁.k → ∃ cv caps,
+      env'.find? (p₁.memberNames.getD mm .anonymous) = some (.indInfo cv caps) ∧
+      (ConLeche.formerDefHeaded cv = false → cv.type = (blkMem p₁ mm).cvT.type) ∧
+      (∀ ψ : Name → Nat, evalS M ψ cv.type = evalS m.M ψ (blkMem p₁ mm).cvT.type) ∧
+      cv.levelParams = p₁.lps ∧
+      p₁.nP + (blkMem p₁ mm).nIdx = caps.nparams + caps.nIdx ∧
+      ((blkMem p₁ mm).cvT.type.stripPis (p₁.nP + (blkMem p₁ mm).nIdx)).isSome = true ∧
+      (∃ s : Level, piBody (p₁.nP + (blkMem p₁ mm).nIdx) (blkMem p₁ mm).cvT.type = .sort s ∧
+        ∀ ψ : Name → Nat, s.eval ψ = p₁.resSort.eval ψ) ∧
+      (∀ ψ : Name → Nat, p₁.resSort.eval ψ = 0 → (ConLeche.formerZ cv).holds ψ = true) := by
+  intro mm hmm
+  have hA := blockMemberAt hInd hAt hmm
+  obtain ⟨s, -, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd hmm
+  have hdecl : ∀ ms ∈ p.members, ConLeche.MemberDeclaredWF env ms :=
+    fun ms hms => (hAt ms hms).declaredWF
+  have hj : (p.members.map (·.declared))[mm]? = some (blkMem p₁ mm).declared := by
+    rw [List.getElem?_map, ← (blockInds_keeps hInd).1, blkMem_getElem? hmm]; rfl
+  have hcr := ((ConLeche.checkBlockInds_declaredFacts hdecl hInd).1 _
+    (List.mem_of_getElem? hj)).2.2.1
+  obtain ⟨hnP, hnI⟩ := blockCapsAt_tele p₁ mm isRec
+  refine ⟨(blkMem p₁ mm).declared, ConLeche.blockCapsAt p₁ mm isRec,
+    hext _ _ (blockFormers_find hInd hAt hnd hmm), fun hd => ?_, fun ψ => ?_,
+    by rw [← hA.lps]; exact blockFormer_lps hInd hlps hmm, by rw [hnP, hnI],
+    by rw [hst]; rfl, ⟨s, (stripPis_snd_eq_piBody _ hst).symm, hs⟩, fun ψ hw => ?_⟩
+  · rcases hA.how with ⟨-, he⟩ | ⟨hdh, -⟩
+    · rw [he]
+    · rw [hd] at hdh; exact nomatch hdh
+  · show eval M ψ σ₀ ρ₀ _ = eval m.M ψ σ₀ ρ₀ _
+    rw [← eval_congr_M hM ρ₀ hcr]
+    exact (blockFormer_sem m hoff hInd hAt hmm ψ).2.2.1
+  · rcases hA.how with ⟨-, he⟩ | ⟨hdh, -⟩
+    · rw [← he, ConLeche.formerZ_of_stripPis hst, ConLeche.PropWhen.zeronessOf_sound, hs, hw]
+      rfl
+    · have hrs : ConLeche.formerResSort (blkMem p₁ mm).declared.type = none := by
+        cases hrs : ConLeche.formerResSort (blkMem p₁ mm).declared.type with
+        | none => rfl
+        | some _ => simp [ConLeche.formerDefHeaded, hrs] at hdh
+      simp [ConLeche.formerZ, hrs, ConLeche.PropWhen.holds]
+
+/-- **The block's sort reads only the block's level parameters** (`ofStored_lfpOk`'s `hres`, the
+`hres` of `ofStored_lvLocal`). -/
+theorem blockFormers_hres
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) :
+    ∀ ψ₁ ψ₂ : Name → Nat, (∀ q ∈ p₁.lps, ψ₁ q = ψ₂ q) →
+      p₁.resSort.eval ψ₁ = p₁.resSort.eval ψ₂ := by
+  intro ψ₁ ψ₂ hag
+  obtain ⟨ms0, rest, -, -, -, hm, -⟩ := ConLeche.checkBlockInds_shape hInd
+  have h0 : 0 < p₁.k := by
+    show 0 < p₁.members.length; rw [(blockInds_keeps hInd).1, hm]; simp
+  obtain ⟨s, hccv, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd h0
+  obtain ⟨-, hlpd, -⟩ := ConLeche.checkConstantVal_typeWF hccv
+  rw [blockFormer_lps hInd hlps h0] at hlpd
+  have hb := piBody_allLevelParamsDefined (p₁.nP + (blkMem p₁ 0).nIdx) hlpd
+  rw [← stripPis_snd_eq_piBody _ hst] at hb
+  rw [← hs, ← hs]
+  exact ConLeche.Level.eval_ext hb hag
+
+/-- **The former types read only the block's level parameters** (`ofStored_lvLocal`'s `hT`). -/
+theorem blockFormers_hT
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) :
+    ∀ c, (blkMem p₁ c).cvT.type.allLevelParamsDefined p₁.lps = true := by
+  intro c
+  by_cases hc : c < p₁.k
+  · obtain ⟨-, hccv, -⟩ := blockFormer_run hInd hc
+    obtain ⟨-, hlpd, -⟩ := ConLeche.checkConstantVal_typeWF hccv
+    rw [blockFormer_lps hInd hlps hc] at hlpd; exact hlpd
+  · have : blkMem p₁ c = default := by
+      unfold blkMem
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by
+        show p₁.members.length ≤ c; exact Nat.le_of_not_lt hc)]; rfl
+    rw [this]; rfl
+
+/-- **The run's datum is level-local**, given the crests' and result indices' locality (lane C's
+`hC`, `hI`). -/
+theorem blockFormers_lvLocal (M₀ : Name → List Nat → V) (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
+    (hC : ∀ c j, (blkCrest p₁ c j).allLevelParamsDefined p₁.lps = true)
+    (hI : ∀ c j, ∀ a ∈ blkIdxArgs p₁ c j, a.allLevelParamsDefined p₁.lps = true) :
+    (BlockDataS.ofRun M₀ p₁ isorts).LvLocal :=
+  ofStored_lvLocal (blockFormers_hres hInd hlps) (fun c ψ ψ' h => ofRun_u_local p₁ isorts c ψ ψ' h)
+    (blockFormers_hT hInd hlps) hC hI
+
+end Stored
 
 end ConLeche.Model
