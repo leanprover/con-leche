@@ -1204,7 +1204,6 @@ well-formedness conditions.
 | `AV` | A `Term` used by the semantic and model tiers | [`sumTyAV`](./ConLeche/Semantics/Tower/SumTower.lean) |
 | `WF` | Well-formedness | `EnvWF`, `BlockWF` |
 | `_pure`, `_cached` | Theorems about the pure fold and the cached fold, respectively | [`no_proof_of_False_pure`](./ConLeche/Model/Fold.lean), [`no_proof_of_False_cached`](./ConLeche/Verify/Cached/MainC.lean) |
-| `Pure` | A helper applied to the pure knot's record | [`iotaRecPure`](./ConLeche/Verify/Knot.lean) |
 
 ### Module visibility
 

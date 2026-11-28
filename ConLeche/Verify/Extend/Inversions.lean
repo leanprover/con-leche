@@ -33,8 +33,6 @@ theorem pureOps_isDefEq (env : Env) (d : Nat) (a b : Expr) :
     (pureOps mode).isDefEq env d a b = isDefEqCore mode false env d a b := rfl
 theorem pureOps_ensureSort (env : Env) (d : Nat) (e : Expr) :
     (pureOps mode).ensureSort env d e = ensureSortCore mode false env d e := rfl
-theorem pureOps_whnf (env : Env) (d : Nat) (e : Expr) :
-    (pureOps mode).whnf env d e = ConLeche.whnf mode false env d e := rfl
 
 /-- Inversion for `checkConstantVal`. -/
 theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
@@ -49,7 +47,7 @@ theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
       inferTypeCore mode false env 0 cv.type = .ok stype ∧
       ensureSortCore mode false env 0 stype = .ok u := by
   simp only [checkConstantVal, pureOps_inferType, pureOps_isDefEq,
-    pureOps_ensureSort, pureOps_whnf, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
+    pureOps_ensureSort, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
   by_cases hfind : (env.find? cv.name).isSome = true
   case pos => simp [hfind] at h
   simp only [hfind] at h

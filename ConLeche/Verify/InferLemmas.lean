@@ -38,7 +38,6 @@ set_option linter.unusedSimpArgs false in
 /-- Inversion for `whnfCore` on applications: either a β step
 happened (uniform, no certificate), or an ι step (with the stuck-major
 machinery), or the application is stuck.  Over any record. -/
-@[knot_inv whnf_app_inv]
 theorem whnfCoreBody_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a e' : Expr}
     {c : Bool}
     (h : whnfCoreBody mode r env c d (.app f a) = .ok e') :
@@ -137,7 +136,6 @@ domain is reused whole).  The last conjunct is the **codomain
 sort** (task #152), delivered at the verified modes only, in the
 shape the checker computes it (infer, then whnf to a sort).  At
 `.trusted`, which does not run the check, it is vacuous. -/
-@[knot_inv inferTypeCore_lam_inv]
 theorem inferBody_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBody r env d (.lam ty body) = .ok t) :
@@ -321,7 +319,6 @@ theorem Expr.WScoped.getAppFn {d : Nat} :
 `infer_let`): the type's type is a sort, the value's full-grade type is
 definitionally the type, and the result is the body's type at the
 value. -/
-@[knot_inv inferTypeCore_letE_inv]
 theorem inferBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty v b t : Expr}
     (h : inferBody r env d (.letE ty v b) = .ok t) :
@@ -350,7 +347,6 @@ theorem inferBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     exact ⟨tty, u, tv, rfl, hes, rfl, hde, h⟩
 
 /-- The ζ arm of `whnfCore`: the body at the value. -/
-@[knot_inv whnfCore_letE_inv]
 theorem whnfCoreBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty v b e' : Expr} {c : Bool}
     (h : whnfCoreBody mode r env c d (.letE ty v b) = .ok e') :
@@ -480,7 +476,7 @@ theorem Expr.getAppArgs_mkAppN : ∀ (args : List Expr) (f : Expr),
     simp [Expr.getAppArgs]
 
 /-- Inversion for a firing projection rule (`reduceProjCore`): the
-string-literal expansion step (`projLitToCtorPure`), then a firing
+string-literal expansion step (`projLitToCtor`), then a firing
 table entry, certified, and the selected field. -/
 theorem reduceProjCore_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name} {i : Nat}
     {c m : Expr}
@@ -525,7 +521,6 @@ theorem reduceProjCore_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name
 itself (a stuck projection keeps its scrutinee as it was, official
 `whnf_core`: `reduce_proj` fails and the input is returned) or a firing
 projection rule (`reduceProjCore`) and the field's head normalization. -/
-@[knot_inv whnf_proj_inv]
 theorem whnfCoreBody_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name}
     {i : Nat} {e e' : Expr} {c : Bool}
     (h : whnfCoreBody mode r env c d (.proj sn i e) = .ok e') :
@@ -2073,7 +2068,6 @@ theorem etaCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {ty₁ body₁ b 
 type whnfs to a type application whose head has a native
 projection-table entry, and the result is the entry type's residual
 along the arguments and the subject. -/
-@[knot_inv inferTypeCore_proj_inv]
 theorem inferBody_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name} {i : Nat}
     {e t : Expr}
     (h : inferBody r env d (.proj sn i e) = .ok t) :
@@ -2304,12 +2298,12 @@ theorem litMajorToCtorFueled_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e
       subst h
       exact Or.inl rfl
   | .lit (.natVal n) =>
-    simp only [litMajorToCtorPure, litMajorToCtor, pure, Except.pure,
+    simp only [litMajorToCtor, pure, Except.pure,
       Except.ok.injEq] at h
     exact Or.inl h.symm
   | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
-    simp only [litMajorToCtorPure, litMajorToCtor, pure, Except.pure,
+    simp only [litMajorToCtor, pure, Except.pure,
       Except.ok.injEq] at h
     exact Or.inl h.symm
 
@@ -2333,12 +2327,12 @@ theorem projLitToCtorFueled_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e�
       subst h
       exact Or.inl rfl
   | .lit (.natVal n) =>
-    simp only [projLitToCtorPure, projLitToCtor, pure, Except.pure,
+    simp only [projLitToCtor, pure, Except.pure,
       Except.ok.injEq] at h
     exact Or.inl h.symm
   | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
-    simp only [projLitToCtorPure, projLitToCtor, pure, Except.pure,
+    simp only [projLitToCtor, pure, Except.pure,
       Except.ok.injEq] at h
     exact Or.inl h.symm
 
@@ -2711,14 +2705,6 @@ theorem prepareMajor_WScoped {r : CoreFns CheckM} {env : Env}
       · exact hwe
       · exact WScoped.of_wscopedB hwsc)
     hw
-
-/-- The major chain preserves well-scopedness (an instance of
-`prepareMajorFueled_ind`). -/
-theorem prepareMajorFueled_WScoped {env : Env} (henv : EnvWF env)
-    {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
-    (h : prepareMajorPure mode eager env d recName isK rules a = .ok m)
-    (hw : WScoped d a) : WScoped d m :=
-  prepareMajor_WScoped (fun hw' hwe => whnf_WScoped henv hw' hwe) h hw
 
 /-- The predecessor of a successor form is in scope. -/
 theorem natPred?_WScoped {d : Nat} {e x : Expr} (h : e.natPred? = some x)

@@ -50,7 +50,6 @@ one `simp only [inferBody, …]` deep. -/
 variable {mode : CheckMode}
 
 /-- The `.sort` clause: the successor sort, no run. -/
-@[knot_inv inferTypeCore_sort_inv]
 theorem inferBody_sort_inv {d : Nat} {u : Level} {t : Expr}
     (h : inferBody r env d (.sort u) = .ok t) :
     t = .sort (.succ u) := by

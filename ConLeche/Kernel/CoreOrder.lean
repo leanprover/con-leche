@@ -51,19 +51,19 @@ theorem CheckM.admissible_runs1 {α : Type} {A : Sort u} (Q : A → α → Prop)
   admissible_pi_apply (P := fun a (c : CheckM α) => ∀ v, c = .ok v → Q a v)
     (fun a => admissible_pi _ (fun v => CheckM.admissible_eq_ok (Q a v) v))
 
+/-- `CheckM.admissible_runs1` at a two-argument slot (`whnf`, `infer`,
+`inferIO`: depth and term). -/
+theorem CheckM.admissible_runs2 {α : Type} {A : Sort u} {B : Sort v} (Q : A → B → α → Prop) :
+    admissible (fun f : A → B → CheckM α => ∀ a b v, f a b = .ok v → Q a b v) :=
+  admissible_pi_apply (P := fun a (g : B → CheckM α) => ∀ b v, g b = .ok v → Q a b v)
+    (fun a => CheckM.admissible_runs1 (Q a))
+
 theorem CheckM.admissible_runs3 {α : Type} {A : Sort u} {B : Sort v} {C : Sort w}
     (Q : A → B → C → α → Prop) :
     admissible (fun f : A → B → C → CheckM α => ∀ a b c v, f a b c = .ok v → Q a b c v) :=
   admissible_pi_apply (P := fun a (g : B → C → CheckM α) => ∀ b c v, g b c = .ok v → Q a b c v)
     (fun a => admissible_pi_apply (P := fun b (g : C → CheckM α) => ∀ c v, g c = .ok v → Q a b c v)
       (fun b => CheckM.admissible_runs1 (Q a b)))
-
-theorem CheckM.admissible_runs4 {α : Type} {A : Sort u} {B : Sort v} {C : Sort w} {D : Sort x}
-    (Q : A → B → C → D → α → Prop) :
-    admissible (fun f : A → B → C → D → CheckM α => ∀ a b c d v, f a b c d = .ok v → Q a b c d v) :=
-  admissible_pi_apply
-    (P := fun a (g : B → C → D → CheckM α) => ∀ b c d v, g b c d = .ok v → Q a b c d v)
-    (fun a => CheckM.admissible_runs3 (Q a))
 
 /-! ## The order on the record -/
 

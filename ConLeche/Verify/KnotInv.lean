@@ -11,12 +11,12 @@ fixpoint-induction steps need it at an approximation of the knot.  Fixed-point
 consumers want it at the knot itself.  `@[knot_inv name]` on the generic lemma
 adds `name`, the same lemma with
 
-* `r` instantiated to the knot record selected by the body in the hypothesis
-  (`whnfCoreBody`/`whnfBody`/`inferBody`/`defeqBody` → `pureFns mode eager env`,
-  `inferBodyIO` → `pureFnsIO mode eager env`; `mode`/`eager` are taken from the
-  body's arguments where it has them, otherwise new implicit binders);
+* `r` instantiated to the knot record `pureFns mode eager env` (the hypothesis's
+  body is `whnfCoreBody`, `whnfBody`, `inferBody` or `defeqBody`; `mode`/`eager`
+  are taken from the body's arguments where it has them, otherwise new implicit
+  binders);
 * the hypothesis read at the entry point (`whnfCore`, `whnf`, `inferTypeCore`,
-  `isDefEqCore`, `inferTypeCoreIO`), transported along its `*_unfold` equation;
+  `isDefEqCore`), transported along its `*_unfold` equation;
 * the conclusion spelled with the entry points' names: every slot of the knot
   record (`(pureFns …).infer d e` ↦ `inferTypeCore … d e`, …) and `ensureSort`
   over it (`ensureSortCore`) — all definitional, so the statement is checked by
@@ -38,25 +38,15 @@ private def renameSlots (e : Expr) : MetaM Expr :=
   Meta.transform e (post := fun e => do
     let args := e.getAppArgs
     let some fn := e.getAppFn.constName? | return .continue
-    -- `@CoreFns.slot CheckM rc args…` with `rc` the knot record or its io view
-    let knot? (rc : Expr) : Option (Bool × Expr × Expr × Expr) :=
+    -- `@CoreFns.slot CheckM rc args…` with `rc` the knot record
+    let knot? (rc : Expr) : Option (Expr × Expr × Expr) :=
       if rc.isAppOfArity (C "pureFns") 3 then
-        some (false, rc.getArg! 0, rc.getArg! 1, rc.getArg! 2)
-      else if rc.isAppOfArity (C "pureFnsIO") 3 then
-        some (true, rc.getArg! 0, rc.getArg! 1, rc.getArg! 2)
+        some (rc.getArg! 0, rc.getArg! 1, rc.getArg! 2)
       else none
-    -- a helper over the knot record and its environment: its `…Pure` spelling
-    if fn != C "ensureSort" then
-      for i in [0:args.size] do
-        if let some (false, mode, eager, env) := knot? args[i]! then
-          if i + 1 < args.size && args[i+1]! == env then
-            let pn := Name.str fn.getPrefix (fn.getString! ++ "Pure")
-            if (← getEnv).contains pn then
-              return .done (mkAppN (mkConst pn) (#[mode, eager, env] ++ args.extract (i + 2) args.size))
     if fn == C "ensureSort" && args.size ≥ 4 then
       -- @ensureSort m inst inst rc env d e
       let rc := args[args.size - 4]!
-      if let some (_, mode, eager, env) := knot? rc then
+      if let some (mode, eager, env) := knot? rc then
         let rest := args.extract (args.size - 2) args.size
         return .done (mkAppN (mkConst (C "ensureSortCore")) (#[mode, eager, env] ++ rest))
       return .continue
@@ -70,24 +60,23 @@ private def renameSlots (e : Expr) : MetaM Expr :=
       else none
     let some slot := slot? | return .continue
     if args.size < 2 then return .continue
-    let some (io, mode, eager, env) := knot? args[1]! | return .continue
+    let some (mode, eager, env) := knot? args[1]! | return .continue
     let rest := args.extract 2 args.size
     -- only applied slots: a slot passed as a function stays a projection
     if rest.isEmpty then return .continue
     let mk (n : String) (xs : Array Expr) := mkAppN (mkConst (C n)) xs
-    match slot, io with
-    | "whnfCore", _ =>
+    match slot with
+    | "whnfCore" =>
       -- slot order `c d e`, entry point order `d e c`
       if rest.size == 3 then
         return .done (mk "whnfCore" #[mode, eager, env, rest[1]!, rest[2]!, rest[0]!])
       return .continue
-    | "whnf", _ => return .done (mk "whnf" (#[mode, eager, env] ++ rest))
-    | "infer", false => return .done (mk "inferTypeCore" (#[mode, eager, env] ++ rest))
-    | "infer", true => return .done (mk "inferTypeCoreIO" (#[mode, eager, env] ++ rest))
-    | "defeq", _ => return .done (mk "isDefEqCore" (#[mode, eager, env] ++ rest))
-    | "defeqE", _ => return .done (mk "isDefEqCore" (#[mode, mkConst ``Bool.true, env] ++ rest))
-    | "inferIO", _ => return .done (mk "inferTypeIO" (#[mode, eager, env] ++ rest))
-    | _, _ => return .continue)
+    | "whnf" => return .done (mk "whnf" (#[mode, eager, env] ++ rest))
+    | "infer" => return .done (mk "inferTypeCore" (#[mode, eager, env] ++ rest))
+    | "defeq" => return .done (mk "isDefEqCore" (#[mode, eager, env] ++ rest))
+    | "defeqE" => return .done (mk "isDefEqCore" (#[mode, mkConst ``Bool.true, env] ++ rest))
+    | "inferIO" => return .done (mk "inferTypeIO" (#[mode, eager, env] ++ rest))
+    | _ => return .continue)
 
 /-- The entry point of a body application: `(record, entry-point app, unfold proof
 of entry point = body over the knot record, mode, eager needed?)`. -/
@@ -117,13 +106,6 @@ private def bodyInfo (lhs : Expr) (r : Expr) (mode eager : Expr) :
     let rec_ := mkAppN (mkConst (C "pureFns")) #[mode, eager, a[1]!]
     let knot := mkAppN (mkConst (C "inferTypeCore")) #[mode, eager, a[1]!, a[2]!, a[3]!]
     let eq ← mkAppOptM (C "inferTypeCore_unfold") #[mode, eager, a[1]!, a[2]!, a[3]!]
-    return some (rec_, knot, eq)
-  else if fn == C "inferBodyIO" then
-    let a := last 4
-    unless a[0]! == r do return none
-    let rec_ := mkAppN (mkConst (C "pureFnsIO")) #[mode, eager, a[1]!]
-    let knot := mkAppN (mkConst (C "inferTypeCoreIO")) #[mode, eager, a[1]!, a[2]!, a[3]!]
-    let eq ← mkAppOptM (C "inferTypeCoreIO_unfold") #[mode, eager, a[1]!, a[2]!, a[3]!]
     return some (rec_, knot, eq)
   else if fn == C "defeqBody" then
     let a := last 7  -- mode eager r env d a b

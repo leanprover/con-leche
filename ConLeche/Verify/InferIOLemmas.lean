@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Verify.InferLemmas
-meta import ConLeche.Verify.KnotInv
 
 public section
 
@@ -33,7 +32,6 @@ variable {mode : CheckMode} {eager : Bool}
 `inferTypeCore_forall_inv`: the clause is `inferBody`'s verbatim, so
 the only deltas are the lane of the two recursive inferences and the
 lane-folding rewrites. -/
-@[knot_inv inferTypeCoreIO_forall_inv]
 theorem inferBodyIO_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBodyIO r env d (.forallE ty body)
@@ -80,7 +78,6 @@ theorem inferBodyIO_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
 
 /-- Inversion for the λ-rule of the io lane: the body at the io lane,
 and no domain-sort run (official `infer_lambda` at `infer_only`). -/
-@[knot_inv inferTypeCoreIO_lam_inv]
 theorem inferBodyIO_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBodyIO r env d (.lam ty body)
@@ -103,7 +100,6 @@ theorem inferBodyIO_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
 `infer_app` at `infer_only`, task #346): the function's type reduces to a
 ∀ and the result is its body at the argument; the argument is not
 checked. -/
-@[knot_inv inferTypeCoreIO_app_inv]
 theorem inferBodyIO_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a t : Expr}
     (h : inferBodyIO r env d (.app f a) = .ok t) :
     ∃ tf ty' body', r.infer d f = .ok tf ∧
@@ -138,7 +134,6 @@ theorem inferBodyIO_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a t : 
 /-- The let-rule of the io lane (official `infer_let` at `infer_only`,
 task #342 R-C): the body's type at the value, neither the type nor the
 value checked. -/
-@[knot_inv inferTypeCoreIO_letE_inv]
 theorem inferBodyIO_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty v b t : Expr}
     (h : inferBodyIO r env d (.letE ty v b)
@@ -149,7 +144,6 @@ theorem inferBodyIO_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
 /-- Inversion for the projection rule of the io lane
 (`inferTypeCore_proj_inv`'s twin: the scrutinee's inference at the io
 lane, the reduction at the full one). -/
-@[knot_inv inferTypeCoreIO_proj_inv]
 theorem inferBodyIO_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name}
     {i : Nat} {e t : Expr}
     (h : inferBodyIO r env d (.proj sn i e) = .ok t) :
@@ -212,50 +206,5 @@ theorem inferBodyIO_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Na
       simp only [pure, Except.pure, Except.ok.injEq] at h
       exact ⟨tpe, te, T, us, entry, rfl, hw, hfn, hfp, hlen, hus,
         hg, h.symm, hsn⟩
-
-/-- **The literal clauses are lane-independent**: neither recurses, so
-the io run *is* the full run — the io twins of the two literal claims
-are the full claims applied across this equation. -/
-theorem inferTypeCoreIO_lit_eq {env : Env} {d : Nat} {l : Literal} :
-    inferTypeCoreIO mode eager env d (.lit l) =
-      inferTypeCore mode eager env d (.lit l) := by
-  rw [inferTypeCoreIO_unfold, inferTypeCore_unfold]
-  cases l <;> rfl
-
-/-! ## The three remaining lane-independent shapes (task #172, B3)
-
-`inferTypeCoreIO_lit_eq` is one instance of a small family, and the
-io bridge (`ConLeche/Verify/Rules/InferBridge.lean`) wants the rest of it: a
-clause that never touches `r` is the *same clause* in both bodies, so
-the io statement about it is the full statement transported across an
-equation rather than a re-proof.  Four of the eleven `inferBody`
-shapes are of that kind — `.sort`, `.fvar`, `.const` and `.lit` — and
-`.bvar` is a fifth that both lanes reject.  The equations below are
-each `rfl` after one unfolding on each side, which is the mechanical
-content of "the io grade narrows the application clause and nothing
-else" at the leaves. -/
-
-/-- `.sort` is lane-independent (no recursive run). -/
-theorem inferTypeCoreIO_sort_eq {env : Env} {d : Nat} {u : Level} :
-    inferTypeCoreIO mode eager env d (.sort u) =
-      inferTypeCore mode eager env d (.sort u) := by
-  rw [inferTypeCoreIO_unfold, inferTypeCore_unfold]
-  rfl
-
-/-- `.fvar` is lane-independent (the stored annotation, no run). -/
-theorem inferTypeCoreIO_fvar_eq {env : Env} {d idx : Nat}
-    {ty : Expr} :
-    inferTypeCoreIO mode eager env d (.fvar idx ty) =
-      inferTypeCore mode eager env d (.fvar idx ty) := by
-  rw [inferTypeCoreIO_unfold, inferTypeCore_unfold]
-  rfl
-
-/-- `.const` is lane-independent (the stored type, no run). -/
-theorem inferTypeCoreIO_const_eq {env : Env} {d : Nat} {n : Name}
-    {us : List Level} :
-    inferTypeCoreIO mode eager env d (.const n us) =
-      inferTypeCore mode eager env d (.const n us) := by
-  rw [inferTypeCoreIO_unfold, inferTypeCore_unfold]
-  rfl
 
 end ConLeche

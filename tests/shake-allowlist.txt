@@ -748,7 +748,6 @@ ConLeche/Verify/Inductives/PosDerivInv.lean	import ConLeche.Kernel.Inductives.Re
 ConLeche/Verify/KnotInduct.lean	public import ConLeche.Verify.Knot	# compensated: +import ConLeche.Verify.Knot in ConLeche/Verify/EnvExt.lean; +public import ConLeche.Kernel.CoreIO in ConLeche/Verify/KnotInduct.lean (+1 more)
 ConLeche/Verify/Rules/DefEqStepInv.lean	public import ConLeche.Verify.Knot	# compensated: +public import ConLeche.Verify.Knot in ConLeche/Verify/Rules/DefEqBridge.lean; +public import ConLeche.Kernel.CoreOrder in ConLeche/Verify/Rules/DefEqStepInv.lean
 ConLeche/Verify/Rules/Defs.lean	public import ConLeche.Kernel.CoreIO	# compensated: +public import ConLeche.Kernel.CoreIO in ConLeche/Verify/Rules/Bridge.lean; +public import ConLeche.Kernel.CoreOrder in ConLeche/Verify/Rules/Defs.lean (+1 more)
-ConLeche/Verify/InferIOLemmas.lean	meta import ConLeche.Verify.KnotInv	# REVERTED BY THE BUILD: the `@[knot_inv]` attribute is registered there (unknown attribute without it)
 ConLeche/Verify/InferLemmas.lean	meta import ConLeche.Verify.KnotInv	# REVERTED BY THE BUILD: the `@[knot_inv]` attribute is registered there (unknown attribute without it)
 ConLeche/Verify/KnotInv.lean	public meta import Lean.Elab.Term	# REVERTED BY THE BUILD: the attribute's elaboration-time code needs `Meta.transform` and the term elaborator (unknown identifier `Meta.transform` without it)
 ConLeche/Verify/Rules/InferBridge.lean	meta import ConLeche.Verify.KnotInv	# REVERTED BY THE BUILD: the `@[knot_inv]` attribute is registered there (unknown attribute without it)
