@@ -1537,4 +1537,132 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModelS V env₁) (hoff₁
 
 end FieldsOk
 
+/-! ## At the run -/
+
+section Run
+
+variable {env env₁ : Env} {p₀ p : BlockShape} {isRec : Bool}
+  {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
+  {nfs : List (List Expr)} {pos : ConLeche.NestState}
+
+/-- **The walk's syntactic outputs at the root**, what the constructors' lane reads of the
+accessibility lane's walk (`rootWalk_outTele`, plus the normal form's scope): each member
+constructor's normal form is its outputs closed over the result, framed at the holes' context
+with leaves among the crest's, the result closed, one output per field, and the outputs read as
+the opened crest's domains at any frames where the crest is a placed, graded type. -/
+@[expose] def RootOutS (m₁ : EnvModelS V env₁) (p : BlockShape) (kinds : List (List (List NestFieldKind)))
+    (nfs : List (List Expr)) : Prop :=
+  ∀ (ψ : Name → Nat) (c : Nat), c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+    ∃ nds cur, (nfs.getD c []).getD j default = ConLeche.closeTelescope nds (p.nP + p.k) cur ∧
+      nds.length = (blkCtor p c j).2 ∧ cur.looseBVarsBounded 0 = true ∧
+      Frame (p.nP + p.k) ((nfs.getD c []).getD j default) ∧
+      LeavesSub ((nfs.getD c []).getD j default) (rootCrest p env₁ c j) ∧
+      ∀ {P : (Nat → V) → Prop}, FrameDomS m₁.M ψ P (rootCrest p env₁ c j) →
+        OutTeleS m₁.M ψ (rootCtx p env₁) [] ((kinds.getD c []).getD j []) nds
+          (p.nP + p.k) P (rootCrest p env₁ c j)
+
+/-- The constructors' run per constructor, at the run's pieces: the crest's syntax (the
+canonical crest, its shape, the walk crest re-annotated) and its typing. -/
+theorem rootCtor_facts
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) :
+    ∃ A ty, ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c j).1.type
+        = some A ∧ blkCrest p c j = A ∧
+      A.nestOcc p.memberNames 0 0 = false ∧ (A.stripPis (blkCtor p c j).2).isSome = true ∧
+      (piBody (blkCtor p c j).2 A).getAppFn = .fvar (p.nP + c) ty ∧
+      (piBody (blkCtor p c j).2 A).getAppArgs.length = (blkMem p c).nIdx ∧
+      Expr.ErasedEq (rootCrest p env₁ c j) A ∧ Frame (p.nP + p.k) (rootCrest p env₁ c j) ∧
+      (∃ ty u, (pureOps .verified).inferType env₁ (p.nP + p.k) (rootCrest p env₁ c j) = .ok ty ∧
+        (pureOps .verified).ensureSort env₁ (p.nP + p.k) ty = .ok u) ∧
+      (∃ rest, openPisAtFvars p.nP (blkMem p 0).cvT.type 0 = some (rootFvs p, rest)) ∧
+      ConLeche.nestHoles (p.nestCtx (rootFvs p) env₁.find?) = some (rootHoles p env₁) ∧
+      ConLeche.nestCrest p.memberNames (p.lps.map .param) (rootFvs p) (rootHoles p env₁)
+        (blkCtor p c j).1.type = some (rootCrest p env₁ c j) := by
+  obtain ⟨hro, hho, hall, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
+    hrun.ctorFvar hrun.ctorLps
+  obtain ⟨ts, hcr, -, ⟨ty, u, hinf, hsort⟩, -, -, ⟨A, hA, hocc⟩, -⟩ := hall c hc j hj
+  have hhi := rootCtx_hiAt p env₁
+  rw [hhi] at hinf hsort
+  obtain ⟨rest, hro'⟩ := hro
+  obtain ⟨-, -, fvsP, crest₀, -, -, xFvs, idxArgs, hopP, -, -, hopF, hlenI⟩ :=
+    ctorRun_at hctors hc hj
+  obtain ⟨A', hA', hst, ⟨ty', hhd⟩, hlenA⟩ := canonCrest_shape hnd
+    (by simpa [BlockShape.memberNames, BlockShape.k] using hc) (hrun.ctorFvar c hc j hj) hopP hopF
+  have hA'' : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP
+      (blkCtor p c j).1.type = some A := hA
+  rw [hA''] at hA'
+  obtain rfl := Option.some.inj hA'
+  obtain ⟨A'', hA2, hE⟩ := walkCrest_canon (find? := env₁.find?) hro' hho hcr
+  rw [hA''] at hA2
+  obtain rfl := Option.some.inj hA2
+  have hfr := rootCrest_frame hrun.formerFvar hrun.formerBVar ⟨rest, hro'⟩ hho hc
+    (hrun.ctorFvar c hc j hj) (hrun.ctorBVar c hc j hj) hcr
+  rw [hhi] at hfr
+  exact ⟨A, ty', hA'', by simp [blkCrest, hA''], hocc, hst, hhd, by rw [hlenA, hlenI], hE, hfr,
+    ⟨ty, u, hinf, hsort⟩, ⟨rest, hro'⟩, hho, hcr⟩
+
+/-- **The root crest's readings at the hole frames, at the run** (`RootReadsS`, what the
+accessibility lane consumes, C (3), (6) and the readings of the datum's fields and result
+indices): from the formers' and the constructors' runs, the positivity stage at the formers'
+environment, read at a model `m₁` of it agreeing with the pre-block model, the walk's outputs
+(`RootOutS`) and the crests' resolution before the block. -/
+theorem rootReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    (hout : RootOutS m₁ p kinds nfs)
+    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      (blkCrest p c j).constsResolve env = true) :
+    ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps →
+      ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+        RootReadsS m₁.M p env₁ (BlockDataS.ofRun m.M p isorts) ψ ps c j := by
+  intro ψ ps hps c hc j hj
+  obtain ⟨A, ty, hA, hcr, -, hst, hhd, hlen, hE, hfr, ⟨tyI, u, hinf, hsort⟩, ⟨rest, hop0⟩, hho,
+    hcrest⟩ := rootCtor_facts hctors hrun hnd hc hj
+  have hres : A.constsResolve env = true := by rw [← hcr]; exact hcres c hc j hj
+  have hk0 : 0 < p.k := by omega
+  have hkeep := blockInds_keeps hInd
+  have hchk : ∀ ms ∈ p.members, ConLeche.checkConstantVal (pureOps .verified) env ms.cvT = .ok () :=
+    fun ms hms => ConLeche.checkBlockInds_checked hInd ms (hkeep.1 ▸ hms)
+  have hbody : ∀ t, t < p.k → ∃ (s : Level) (bs : List Expr),
+      (blkMem p t).cvT.type.stripPis (p.nP + (blkMem p t).nIdx) = some (bs, .sort s) ∧
+      ∀ ψ : Name → Nat, s.eval ψ = p.resSort.eval ψ := fun t ht => by
+    obtain ⟨s, -, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd ht
+    exact ⟨s, bs, hst, hs⟩
+  have hparsFit := blockFormers_parsFit m hoff hInd hAt isorts
+  obtain ⟨-, hdom⟩ := crest_frameDom m m₁ isorts hoff hag₁ hoff₁ hchk hbody hparsFit hk0 hop0 hho
+    (hrun.ctorFvar c hc j hj) (hrun.ctorBVar c hc j hj) hcrest hinf hsort ψ hps
+  have hp : ps.length = p.nP := hps.length_eq
+  have hfields : ∀ X, InTupleSpace ((BlockDataS.ofRun m.M p isorts).w ψ)
+      (BlockDataS.ofRun m.M p isorts).k ((BlockDataS.ofRun m.M p isorts).toLfp.idx ψ ps) X →
+      TeleEq ((BlockDataS.ofRun m.M p isorts).fields ψ c j ps
+          ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X))
+        (teleOfDom (fun l pre hs => evalF m₁.M ψ (openDomE (rootCrest p env₁ c j)
+          (p.nP + p.k) l) (blockFrame p.nP p.k ps hs pre))
+          ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) 0 (blkCtor p c j).2 []) :=
+    fun X _ => fields_teleEq_openDom hag₁ isorts hA hres hst hE hfr.1 ψ hp
+      (LfpDatumS.holes_length _ _ _)
+  refine ⟨hdom, hfields, fun X _ fs hfs => resIdx_eq_openRest hag₁ hA (hrun.ctorFvar c hc j hj)
+    hres hst hhd hE hfr.1 ψ hp (LfpDatumS.holes_length _ _ _) hfs.length_eq, ?_⟩
+  -- the fields are small
+  refine fieldsSmall (D := (BlockDataS.ofRun m.M p isorts).toLfp) _ hfields
+    (fun hw0 X hX => ?_)
+  obtain ⟨nds, cur, htyN, hlenN, hcur, hfrN, hsubN, hOut⟩ := hout ψ c hc j hj
+  obtain ⟨-, -, hall, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
+    hrun.ctorFvar hrun.ctorLps
+  obtain ⟨-, -, -, -, -, ⟨xq, sorts, hxq, hsorts⟩, -⟩ := hall c hc j hj
+  rw [rootCtx_hiAt] at hxq hsorts
+  have hP0 : holeFramesS (BlockDataS.ofRun m.M p isorts) ψ ps
+      (blockFrame p.nP p.k ps ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) []) :=
+    ⟨X, hX, rfl⟩
+  refine TeleIn.of_teleEq (hfields X hX).symm ?_
+  exact fieldsTeleIn_of_walk m₁ hoff₁ hfr (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
+    hP0 (hdom _ hP0).1 (hOut hdom) hlenN htyN hfrN hsubN hcur hxq hsorts hw0
+
+end Run
+
 end ConLeche.Model
