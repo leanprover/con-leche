@@ -143,6 +143,108 @@ theorem IsTy_sumSet (w : Nat) (f : Nat → V) : IsTy (sumSet w f) := by
   · subst hw; exact Or.inl (sumSet_zero_mem_univZero f)
   · exact IsTy_of_strict (strict_sumSet hw f)
 
+
+/-! ## The complete API (task NOTERM, L1) -/
+
+/-- **Membership** in both regimes. -/
+theorem mem_sumSet_iff {w : Nat} {f : Nat → V} {x : V} :
+    x ∈ˢ sumSet w f ↔ (w = 0 ∧ x = pt ∧ ∃ i a, a ∈ˢ f i) ∨
+      (w ≠ 0 ∧ ∃ i a, a ∈ˢ f i ∧ x = inj i a) := by
+  by_cases hw : w = 0
+  · subst hw
+    refine ⟨fun hx => Or.inl ⟨rfl, sumSet_zero_elim hx⟩, ?_⟩
+    rintro (⟨-, rfl, i, a, ha⟩ | ⟨h, -⟩)
+    · exact pt_mem_sumSet_zero ha
+    · exact absurd rfl h
+  · refine ⟨fun hx => Or.inr ⟨hw, sumSet_elim hw hx⟩, ?_⟩
+    rintro (⟨h, -⟩ | ⟨-, i, a, ha, rfl⟩)
+    · exact absurd h hw
+    · exact inj_mem hw ha
+
+/-- **Congruence**: the carrier reads its summands only. -/
+theorem sumSet_congr {w : Nat} {f f' : Nat → V} (h : ∀ i, f i = f' i) :
+    sumSet w f = sumSet w f' := by
+  rw [show f = f' from funext h]
+
+/-- **Level change above `0`**: the carrier reads its level through its regime only. -/
+theorem sumSet_level {w w' : Nat} (hw : w ≠ 0) (hw' : w' ≠ 0) (f : Nat → V) :
+    sumSet w f = sumSet w' f := by
+  unfold sumSet; rw [sigmaSet_pos hw, sigmaSet_pos hw']
+
+/-- **Monotonicity** in the summands. -/
+theorem sumSet_subset_mono {w : Nat} {f f' : Nat → V} (h : ∀ i, f i ⊆ˢ f' i) :
+    sumSet w f ⊆ˢ sumSet w f' := fun x hx => by
+  rcases mem_sumSet_iff.mp hx with ⟨hw, rfl, i, a, ha⟩ | ⟨hw, i, a, ha, rfl⟩
+  · rw [hw]; exact pt_mem_sumSet_zero (h i a ha)
+  · exact inj_mem hw (h i a ha)
+
+/-- An injection is a pair, never the point. -/
+theorem inj_ne_pt (i : Nat) (a : V) : inj i a ≠ (pt : V) := fun h =>
+  pt_ne_kpair _ _ (by unfold inj at h; rw [spair_eq_kpair] at h; exact h.symm)
+
+/-- The tag and payload of an injection. -/
+theorem sfst_inj (i : Nat) (a : V) : sfst (inj i a) = vnat i := sfst_spair _ _
+theorem ssnd_inj (i : Nat) (a : V) : ssnd (inj i a) = a := ssnd_spair _ _
+
+open Classical in
+/-- **The case split on a tagged value**: branch `i` at the payload of `inj i a`, the point
+off the injections. -/
+noncomputable def caseV (fs : Nat → V → V) (x : V) : V :=
+  if h : ∃ i a, x = inj i a then fs (Classical.choose h) (Classical.choose (Classical.choose_spec h))
+  else pt
+
+/-- **β for the case split.** -/
+theorem caseV_inj (fs : Nat → V → V) (i : Nat) (a : V) : caseV fs (inj i a) = fs i a := by
+  have hex : ∃ j b, inj i a = inj j b := ⟨i, a, rfl⟩
+  unfold caseV
+  rw [dite_eq_left hex]
+  obtain ⟨h1, h2⟩ := inj_inj (Classical.choose_spec (Classical.choose_spec hex))
+  rw [← h2]; exact congrArg (fs · a) h1.symm
+
+/-- The case split off the injections is the point. -/
+theorem caseV_of_not (fs : Nat → V → V) {x : V} (h : ¬ ∃ i a, x = inj i a) :
+    caseV fs x = pt := by
+  unfold caseV; rw [dite_eq_right h]
+
+theorem caseV_pt (fs : Nat → V → V) : caseV fs (pt : V) = pt :=
+  caseV_of_not fs fun ⟨i, a, h⟩ => inj_ne_pt i a h.symm
+
+/-- **Typing of the case split**, above `0`: branch values in the motive at their
+injections. -/
+theorem caseV_mem {w : Nat} (hw : w ≠ 0) {f : Nat → V} {fs : Nat → V → V} {B : V → V} {x : V}
+    (hx : x ∈ˢ sumSet w f) (hfs : ∀ i a, a ∈ˢ f i → fs i a ∈ˢ B (inj i a)) :
+    caseV fs x ∈ˢ B x := by
+  obtain ⟨i, a, ha, rfl⟩ := sumSet_elim hw hx
+  rw [caseV_inj]; exact hfs i a ha
+
+/-- The case split reads its branches on the summands only. -/
+theorem caseV_congr {w : Nat} (hw : w ≠ 0) {f : Nat → V} {fs fs' : Nat → V → V} {x : V}
+    (hx : x ∈ˢ sumSet w f) (h : ∀ i a, a ∈ˢ f i → fs i a = fs' i a) : caseV fs x = caseV fs' x := by
+  obtain ⟨i, a, ha, rfl⟩ := sumSet_elim hw hx
+  rw [caseV_inj, caseV_inj, h i a ha]
+
+/-- **The injection at a level**: the point at `0`, the injection above (`injW`). -/
+noncomputable def injAt (w i : Nat) (a : V) : V := if w = 0 then pt else inj i a
+
+theorem injAt_mem {w : Nat} {f : Nat → V} {i : Nat} {a : V} (ha : a ∈ˢ f i) :
+    injAt w i a ∈ˢ sumSet w f := by
+  unfold injAt
+  split
+  · next hw => subst hw; exact pt_mem_sumSet_zero ha
+  · next hw => exact inj_mem hw ha
+
+/-- A tagged sum is a strict type above `0`. -/
+theorem IsTy_sumSet_strict {w : Nat} (hw : w ≠ 0) (f : Nat → V) :
+    Strict (sumSet w f) ∧ IsTy (sumSet w f) :=
+  ⟨strict_sumSet hw f, IsTy_sumSet w f⟩
+
+/-- **Formation** in both regimes: summands in `univ w`. -/
+theorem sumSet_mem_univ' (w : Nat) {f : Nat → V} (hf : ∀ i, f i ∈ˢ (univ w : V)) :
+    sumSet w f ∈ˢ (univ w : V) := by
+  by_cases hw : w = 0
+  · subst hw; rw [univ_zero]; exact sumSet_zero_mem_univZero f
+  · exact sumSet_mem_univ hw hf
+
 /-! ## Degeneracy checks -/
 
 /-- Zero constructors: the carrier is empty in the graph regime. -/

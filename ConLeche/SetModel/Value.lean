@@ -160,6 +160,12 @@ theorem psigmaV_app {u v : Nat} {A B : V} (hA : A ∈ˢ (univ u : V))
     app (app (psigmaV V u v) A) B = sigmaSet (Nat.max u v) A fun x => app B x := by
   rw [psigmaV, app_lamV hA, app_lamV hB]
 
+/-- A dependent pair type is a type. -/
+theorem IsTy_app_psigmaV {u v : Nat} {A B : V} (hA : A ∈ˢ (univ u : V))
+    (hB : B ∈ˢ psigmaFibreSpace V v A) : IsTy (app (app (psigmaV V u v) A) B) := by
+  rw [psigmaV_app V hA hB]
+  exact IsTy_of_mem_univ (sigma_mem_univ hA fun x hx => psigmaFibre_apply V hB hx)
+
 /-- The pair former inhabits its type. -/
 theorem psigmaV_mem (u v : Nat) :
     psigmaV V u v ∈ˢ piV (univ u : V) fun A =>
@@ -239,6 +245,14 @@ theorem quotV_app {u : Nat} {A R : V} (hA : A ∈ˢ (univ u : V))
     (hR : R ∈ˢ relSpace V A) :
     app (app (quotV V u) A) R = quotSet u A R := by
   rw [quotV, app_lamV hA, app_lamV hR]
+
+/-- The relation space is a type. -/
+theorem IsTy_relSpace (A : V) : IsTy (relSpace V A) := IsTy_piV
+
+/-- A quotient is a type. -/
+theorem IsTy_app_quotV {u : Nat} {A R : V} (hA : A ∈ˢ (univ u : V))
+    (hR : R ∈ˢ relSpace V A) : IsTy (app (app (quotV V u) A) R) := by
+  rw [quotV_app V hA hR]; exact IsTy_of_mem_univ (quotSet_mem_univ hA)
 
 /-- `Quot.mk.{u}`. -/
 noncomputable def quotMkV (u : Nat) : V :=
@@ -449,7 +463,7 @@ theorem lfpFamV_mem (u w : Nat) :
 
 section LfpTuple
 
-open ConLeche.SetTheory.Tower (mkTower projS projS_mkTower)
+open ConLeche.SetTheory.Tower (mkTower projS projS_mkTower towerSet ndTele)
 
 /-! ## `lfpTuple k` (task #315)
 
@@ -469,6 +483,14 @@ of the family tuple for EVERY operator. -/
 noncomputable def ndTowerSet (r : Nat) (F : Nat → V) : Nat → Nat → V
   | _, 0 => unitSetAt r
   | s, n + 1 => sigmaSet r (F s) fun _ => ndTowerSet r F (s + 1) n
+
+/-- **The non-dependent tower is the tower over the constant telescope** (`ndTele`). -/
+theorem ndTowerSet_eq_towerSet (r : Nat) (F : Nat → V) :
+    ∀ (s n : Nat), ndTowerSet V r F s n = towerSet r (ndTele F s n)
+  | _, 0 => rfl
+  | s, n + 1 => by
+    show sigmaSet r (F s) _ = sigmaSet r (F s) _
+    congr 1; funext _; exact ndTowerSet_eq_towerSet r F (s + 1) n
 
 theorem ndTowerSet_mem_univ {r : Nat} {F : Nat → V} :
     ∀ (n s : Nat), (∀ m, m < s + n → F m ∈ˢ (univ r : V)) →
