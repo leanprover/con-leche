@@ -411,4 +411,75 @@ theorem genIhdRNF_of {env : Env} {g : ClassGen} (hg : ClassGenScoped g) {rd : Cl
     · obtain ⟨i, T, rfl⟩ := ihParts_fvars hpart y hy
       exact RNF.fvar i T
 
+/-! ### At a run -/
+
+section RunIhd
+
+variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+
+/-- **A class's constructors carry distinct names** (model-free; the class's constructors are
+its inductive's, stored under distinct names). -/
+@[expose] def GenCtorNamesS (g : ClassGen) : Prop :=
+  ∀ cls, ((g.ctors.getD cls []).map (·.cv.name)).Nodup
+
+omit [SetTheory V] in
+/-- **The shared prefix resolves in the constructors' environment**: it is the binders of every
+stored generated type (`classConstOk`). -/
+theorem genRun_pre_rnf
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    {c : Nat} (hc : c < out.length) : ∀ b ∈ R.g.pre, RNF envC b := by
+  obtain ⟨rc, cls, gty, rhss, -, -, -, -, hgty, -, -, hok, -⟩ := R.out_at hc
+  obtain ⟨-, -, -, -, -, hres, -⟩ := ConLeche.classConstOk_inv hok
+  have hR : RNF envC gty := RNF.of_constsResolve hres
+  unfold ConLeche.classGenRecTy at hgty
+  obtain ⟨⟨ifs, maj⟩, -, hgty⟩ := Option.bind_eq_some_iff.mp hgty
+  simp only [Option.pure_def, Option.some.injEq] at hgty
+  rw [← hgty] at hR
+  intro b hb
+  exact (RNF.closeTelescope _ _ _ hR).1 b
+    (List.mem_append_left _ (List.mem_append_left _ hb))
+
+omit [SetTheory V] in
+/-- **Every constructor of recursor `c`'s class has its `ih` pieces resolving** at a run. -/
+theorem genRun_ihdRNF
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (hg : ClassGenScoped R.g) (hnd : GenCtorNamesS R.g) {c : Nat} (hc : c < out.length)
+    (j : Nat) : GenIhdRNF envC R.g R.rd c j := by
+  obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, -, -, -, -, hrules⟩ := R.out_at hc
+  have hcl : genClsOf R.rd c = cls := by
+    simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
+  have hgc : genCtorAt R.g R.rd c j = (R.g.ctors.getD cls []).getD j default := by
+    simp only [genCtorAt, hcl]
+  by_cases hj : j < (R.g.ctors.getD cls []).length
+  · have hxj : (R.g.ctors.getD cls [])[j]? = some (genCtorAt R.g R.rd c j) := by
+      rw [hgc, ← List.getElem_eq_getD default, List.getElem?_eq_getElem hj]
+    obtain ⟨gen, -, -, hgen, -⟩ := (ConLeche.classRulesOk_run hrules).2 j _ hxj
+    rw [← hcl] at hgen hxj
+    exact genIhdRNF_of hg (hnd _) (genRun_pre_rnf R hc) (List.mem_of_getElem? hxj) hgen
+  · have hd : genCtorAt R.g R.rd c j = default := by
+      rw [hgc, show (R.g.ctors.getD cls []).getD j default
+        = ((R.g.ctors.getD cls [])[j]?).getD default from List.getD_eq_getElem?_getD,
+        List.getElem?_eq_none (by omega)]; rfl
+    intro q hq
+    rw [hd] at hq
+    change q ∈ ([] : List (Nat × Nat × Nat)) at hq
+    exact nomatch hq
+
+/-- **`GenRuleIhdS` at a run** (F8's row): the `ih` data reads alike at the recursors' model
+and the constructors'. -/
+theorem genRuleIhdS_of {Mc : Name → List Nat → V}
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (hg : ClassGenScoped R.g) (hnd : GenCtorNamesS R.g) {K : Nat} {nT : Nat → Nat}
+    {Gm : (Name → Nat) → GenFamS V Mc K nT} {hS : ∀ ψ, (Gm ψ).Split}
+    (φ : Name → Nat) {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {c : Nat}
+    (hc : c < out.length) :
+    GenRuleIhdS (genRecMS Mc Gm hS out pp) Mc (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP
+      rl c := by
+  have hag : AgreeOn envC Mc (genRecMS Mc Gm hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
+  intro us _ _ _ _ _ _ _ xs ys _ _ _ _ _ _ _ _ j
+  exact genIhdS_congr hag (genRun_ihdRNF R hg hnd hc j) _ _ _
+
+end RunIhd
+
 end ConLeche.Model
