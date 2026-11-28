@@ -4,6 +4,7 @@ public import ConLeche.Semantics.EvalKit
 public import ConLeche.SetModel.BasisTypesEq
 public import ConLeche.Kernel.Basis.Eq
 public import ConLeche.Kernel.Basis.Quot
+public import ConLeche.Semantics.BasisRules
 
 @[expose] public section
 
@@ -23,10 +24,15 @@ open SetTheory ConLeche.SetModel
 open ConLeche (Expr Name Level ConstantInfo BVarIdx push eqName eqReflName quotName quotMkName
   eqA eqReflA eqRecA quotA quotMkA quotLiftA quotIndA quotSoundA)
 open ConLeche.BasisDSL (uN vN u1N)
+open ConLeche.SetTheory.Tower (FitsS)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
+
+theorem isTy_of_eq {x y : V} (h : x = y) (hy : IsTy y) : IsTy x := h ▸ hy
+
+theorem mem_of_eq {x X Y : V} (h : X = Y) (hx : x ∈ˢ X) : x ∈ˢ Y := h ▸ hx
 
 /-- **`Eq` at level `u` is the equation's truth value** on its domains, with its application
 clauses (`EqLawS`'s clause at one level). -/
@@ -80,6 +86,42 @@ theorem WD_eqSpine_bv {M : Name → List Nat → V} {φ : Name → Nat} {σ : Na
   obtain ⟨hw, he⟩ := WD_eqSpine (σ := σ) (A := .bvar i) (a := .bvar j) (b := .bvar k) h hA ha hb
     trivial trivial trivial
   exact ⟨hw, by rw [he]; exact IsTy_eqv _ _⟩
+
+/-! ## Level instantiation inside a telescope (general; candidate for `Semantics/EvalTele`) -/
+
+theorem evalTele_bvar0 {M M' : Name → List Nat → V} {φ φ' : Name → Nat} {σ σ' : Nat → V} :
+    ∀ (n : Nat) (ρ ρ' : BVarIdx → V),
+      evalTele M φ σ n ρ (.bvar 0) = evalTele M' φ' σ' n ρ' (.bvar 0)
+  | 0, _, _ => rfl
+  | n + 1, ρ, ρ' => by
+    simp only [evalTele]
+    congr 1; funext _; exact evalTele_bvar0 n ρ ρ'
+
+/-- **Level instantiation is a change of level valuation**, telescope-wise. -/
+theorem evalTele_instLevels {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    (ks : List Name) (us : List Level) :
+    ∀ (n : Nat) (e : Expr) (ρ : BVarIdx → V),
+      evalTele M φ σ n ρ (e.instantiateLevelParams ks us) =
+        evalTele M (Level.substFn φ ks us) σ n ρ e
+  | 0, _, _ => rfl
+  | n + 1, .forallE A B, ρ => by
+    simp only [Expr.instantiateLevelParams, evalTele, eval_instLevels]
+    congr 1; funext a; exact evalTele_instLevels ks us n B (push a ρ)
+  | n + 1, .bvar _, ρ | n + 1, .fvar _ _, ρ | n + 1, .sort _, ρ | n + 1, .const _ _, ρ
+  | n + 1, .app _ _, ρ | n + 1, .lam _ _, ρ | n + 1, .letE _ _ _, ρ | n + 1, .lit _, ρ
+  | n + 1, .proj _ _ _, ρ => by
+    simp only [Expr.instantiateLevelParams, evalTele]
+    congr 1; funext _; exact evalTele_bvar0 n ρ ρ
+
+theorem piBody_instLevels (ks : List Name) (us : List Level) :
+    ∀ (n : Nat) (e : Expr),
+      piBody n (e.instantiateLevelParams ks us) = (piBody n e).instantiateLevelParams ks us
+  | 0, _ => rfl
+  | n + 1, .forallE A B => by
+    simp only [Expr.instantiateLevelParams, piBody]; exact piBody_instLevels ks us n B
+  | n + 1, .bvar _ | n + 1, .fvar _ _ | n + 1, .sort _ | n + 1, .const _ _
+  | n + 1, .app _ _ | n + 1, .lam _ _ | n + 1, .letE _ _ _ | n + 1, .lit _
+  | n + 1, .proj _ _ _ => by simp only [Expr.instantiateLevelParams, piBody]
 
 /-! ## `Eq` -/
 
@@ -175,9 +217,116 @@ theorem WD_eqRecA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : N
       rw [hEb] at ht
       exact IsTy_eqRecMotive V hm hb ht
 
+/-! ### `Eq.rec`'s stored rule -/
+
+theorem WD_eqRecMotive {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    (h : EqAt M (φ uN)) {A a : V} (hA : A ∈ˢ (univ (φ uN) : V)) (ha : a ∈ˢ A)
+    (ρ : BVarIdx → V) : WellDenoted M φ σ (push a (push A ρ)) ConLeche.eqRecMotive :=
+  ⟨trivial, IsTy_of_mem_univ hA, fun b hb =>
+    have hs := WD_eqSpine_bv (ρ := push b (push a (push A ρ))) (l := .param uN) (i := 2)
+      (j := 1) (k := 0) (σ := σ) h hA ha hb
+    ⟨hs.1, hs.2, fun _ _ => trivial, fun _ _ => IsTy_univ _⟩,
+    fun _ _ => IsTy_piV⟩
+
+/-- The minor premise's domain `motive a (Eq.refl α a)`, graded and evaluated. -/
+theorem WD_eqRecMinor {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    (hR : M eqReflName [φ uN] = pt) {A a mot : V} (hA : A ∈ˢ (univ (φ uN) : V)) (ha : a ∈ˢ A)
+    (hm : mot ∈ˢ eqRecMotiveSpace V (φ u1N) A a) (ρ : BVarIdx → V) :
+    WellDenoted M φ σ (push mot (push a (push A ρ)))
+        (.app (.app (.bvar 0) (.bvar 1)) (.app (.app (.const eqReflName [.param uN]) (.bvar 2))
+          (.bvar 1))) ∧
+      eval M φ σ (push mot (push a (push A ρ)))
+        (.app (.app (.bvar 0) (.bvar 1)) (.app (.app (.const eqReflName [.param uN]) (.bvar 2))
+          (.bvar 1))) = app (app mot a) pt := by
+  have hm' := hm
+  unfold eqRecMotiveSpace at hm'
+  have hma1 := app_mem_piV hm' ha
+  have hR2 : app (app (M eqReflName [φ uN]) A) a = pt := by rw [hR, app_pt, app_pt]
+  refine ⟨⟨⟨trivial, trivial, appliesTo_of_mem_piV hm' (IsTy_of_mem_univ hA) ha⟩,
+    ⟨⟨trivial, trivial, (by show AppliesTo (M eqReflName [φ uN]) A; rw [hR]; exact appliesTo_pt _)⟩,
+      trivial, (by
+        show AppliesTo (app (M eqReflName [φ uN]) A) a; rw [hR, app_pt]; exact appliesTo_pt _)⟩,
+    ?_⟩, ?_⟩
+  · show AppliesTo (app mot a) (app (app (M eqReflName [φ uN]) A) a)
+    rw [hR2]
+    exact appliesTo_of_mem_piV hma1 (IsTy_eqv _ _) (pt_mem_eqv_self a)
+  · show app (app mot a) (app (app (M eqReflName [φ uN]) A) a) = _
+    rw [hR2]
+
+/-- **`Eq.rec`'s rule's right-hand side, evaluated** (at any valuation). -/
+theorem eval_eqRecRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (h : EqAt M (φ uN)) (hR : M eqReflName [φ uN] = pt) :
+    eval M φ σ ρ ConLeche.Semantics.eqRecRule.rhs = eqRecRhsS V (φ u1N) (φ uN) := by
+  refine lamV_congr fun A hA => lamV_congr fun a ha => ?_
+  show lamV (eval M φ σ (push a (push A ρ)) ConLeche.eqRecMotive) _ = _
+  rw [eval_eqRecMotive h hA ha]
+  refine lamV_congr fun mot hm => ?_
+  show lamV (eval M φ σ (push mot (push a (push A ρ)))
+    (.app (.app (.bvar 0) (.bvar 1)) (.app (.app (.const eqReflName [.param uN]) (.bvar 2))
+      (.bvar 1)))) _ = _
+  rw [(WD_eqRecMinor (σ := σ) hR hA ha hm ρ).2]
+  rfl
+
+theorem WD_eqRecRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (h : EqAt M (φ uN)) (hR : M eqReflName [φ uN] = pt) :
+    WellDenoted M φ σ ρ ConLeche.Semantics.eqRecRule.rhs := by
+  refine ⟨trivial, IsTy_univ _, fun A hA => ⟨trivial, IsTy_of_mem_univ hA, fun a ha =>
+    ⟨WD_eqRecMotive h hA ha ρ, isTy_of_eq (eval_eqRecMotive h hA ha ρ) IsTy_piV,
+      fun mot hm => ?_⟩⟩⟩
+  replace hm := mem_of_eq (eval_eqRecMotive h hA ha ρ) hm
+  have hw := WD_eqRecMinor (σ := σ) hR hA ha hm ρ
+  have hm' := hm
+  unfold eqRecMotiveSpace at hm'
+  have hma1 := app_mem_piV hm' ha
+  exact ⟨hw.1, isTy_of_eq hw.2 (IsTy_of_mem_univ (app_mem_piV hma1 (pt_mem_eqv_self a))),
+    fun _ _ => trivial⟩
+
+/-- **A fit of `Eq.rec`'s first four binders.** -/
+theorem fitsS_eqRec4 {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    {ρ : BVarIdx → V} (h : EqAt M (φ uN)) (hR : M eqReflName [φ uN] = pt) {A a mot r : V} :
+    FitsS (evalTele M φ σ 4 ρ eqRecA.toConstantVal.type) [A, a, mot, r] ↔
+      A ∈ˢ (univ (φ uN) : V) ∧ a ∈ˢ A ∧ mot ∈ˢ eqRecMotiveSpace V (φ u1N) A a ∧
+        r ∈ˢ app (app mot a) pt := by
+  constructor
+  · rintro ⟨f1, f2, f3, f4, -⟩
+    have f3' : mot ∈ˢ eqRecMotiveSpace V (φ u1N) A a := by
+      rw [← eval_eqRecMotive (σ := σ) (ρ := ρ) h f1 f2]; exact f3
+    refine ⟨f1, f2, f3', ?_⟩
+    rw [← (WD_eqRecMinor (σ := σ) hR f1 f2 f3' ρ).2]; exact f4
+  · rintro ⟨f1, f2, f3, f4⟩
+    refine ⟨f1, f2, ?_, ?_, trivial⟩
+    · rw [eval_eqRecMotive (σ := σ) (ρ := ρ) h f1 f2]; exact f3
+    · show r ∈ˢ eval M φ σ (push mot (push a (push A ρ)))
+        (.app (.app (.bvar 0) (.bvar 1)) (.app (.app (.const eqReflName [.param uN]) (.bvar 2))
+          (.bvar 1)))
+      rw [(WD_eqRecMinor (σ := σ) hR f1 f2 f3 ρ).2]; exact f4
+
+/-- **A fit of `Eq.rec`'s six binders.** -/
+theorem fitsS_eqRec6 {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    {ρ : BVarIdx → V} (h : EqAt M (φ uN)) (hR : M eqReflName [φ uN] = pt)
+    {A a mot r b t : V} :
+    FitsS (evalTele M φ σ 6 ρ eqRecA.toConstantVal.type) [A, a, mot, r, b, t] ↔
+      (A ∈ˢ (univ (φ uN) : V) ∧ a ∈ˢ A ∧ mot ∈ˢ eqRecMotiveSpace V (φ u1N) A a ∧
+        r ∈ˢ app (app mot a) pt) ∧ b ∈ˢ A ∧ t ∈ˢ eqv a b := by
+  constructor
+  · rintro ⟨f1, f2, f3, f4, f5, f6, -⟩
+    refine ⟨(fitsS_eqRec4 (σ := σ) (ρ := ρ) h hR).mp ⟨f1, f2, f3, f4, trivial⟩, f5, ?_⟩
+    change t ∈ˢ app (app (app (M eqName [φ uN]) A) a) b at f6
+    rwa [h.app₃ f1 f2 f5] at f6
+  · rintro ⟨h4, f5, f6⟩
+    obtain ⟨f1, f2, f3, f4, -⟩ := (fitsS_eqRec4 (σ := σ) (ρ := ρ) h hR).mpr h4
+    refine ⟨f1, f2, f3, f4, f5, ?_, trivial⟩
+    show t ∈ˢ app (app (app (M eqName [φ uN]) A) a) b
+    rw [h.app₃ f1 f2 f5]; exact f6
+
+/-- The six-binder body of `Eq.rec`'s type: the motive at the index and the major. -/
+theorem eval_eqRec_body {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    {ρ : BVarIdx → V} {A a mot r b t : V} :
+    eval M φ σ (pushList [A, a, mot, r, b, t] ρ) (piBody 6 eqRecA.toConstantVal.type) =
+      app (app mot b) t := rfl
+
 /-! ## `Quot` -/
 
-theorem isTy_of_eq {x y : V} (h : x = y) (hy : IsTy y) : IsTy x := h ▸ hy
 
 /-- **A graded `Quot` spine** over two bound variables. -/
 theorem WD_quotSpine_bv {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}

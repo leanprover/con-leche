@@ -121,6 +121,40 @@ theorem eqRecValS_app₆ {w u : Nat} {A a mot r b t : V} (hA : A ∈ˢ (univ u :
   rw [eqRecValS, app_lamV hA, app_lamV ha, app_lamV hm, app_lamV hr, app_lamV hb,
     app_lamV ht]
 
+/-- `Eq.rec`'s stored rule's right-hand side, `λ α a motive refl, refl`, as a set. -/
+noncomputable def eqRecRhsS (w u : Nat) : V :=
+  lamV (univ u) fun A => lamV A fun a => lamV (eqRecMotiveSpace V w A a) fun mot =>
+    lamV (app (app mot a) pt) fun r => r
+
+theorem eqRecRhsS_app₄ {w u : Nat} {A a mot r : V} (hA : A ∈ˢ (univ u : V)) (ha : a ∈ˢ A)
+    (hm : mot ∈ˢ eqRecMotiveSpace V w A a) (hr : r ∈ˢ app (app mot a) pt) :
+    app (app (app (app (eqRecRhsS V w u) A) a) mot) r = r := by
+  rw [eqRecRhsS, app_lamV hA, app_lamV ha, app_lamV hm, app_lamV hr]
+
+theorem eqRecRhsS_spineOk {w u : Nat} {A a mot r : V} (hA : A ∈ˢ (univ u : V)) (ha : a ∈ˢ A)
+    (hm : mot ∈ˢ eqRecMotiveSpace V w A a) (hr : r ∈ˢ app (app mot a) pt) :
+    SpineOk (eqRecRhsS V w u) [A, a, mot, r] := by
+  have hmt : IsTy (app (app mot a) pt) := by
+    have hm' := hm
+    unfold eqRecMotiveSpace at hm'
+    have h1 := app_mem_piV hm' ha
+    exact IsTy_of_mem_univ (app_mem_piV h1 (pt_mem_eqv_self a))
+  have h0 : eqRecRhsS V w u ∈ˢ piV (univ u) fun A => piV A fun a =>
+      piV (eqRecMotiveSpace V w A a) fun mot => piV (app (app mot a) pt) fun _ =>
+        app (app mot a) pt :=
+    lamV_mem (fun _ _ => lamV_mem (fun _ _ => lamV_mem (fun _ _ => lamV_mem (fun _ h => h)
+      fun _ _ => ?_) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV
+  · have h1 := app_mem_piV h0 hA
+    have h2 := app_mem_piV h1 ha
+    have h3 := app_mem_piV h2 hm
+    exact ⟨appliesTo_of_mem_piV h0 (IsTy_univ _) hA,
+      appliesTo_of_mem_piV h1 (IsTy_of_mem_univ hA) ha,
+      appliesTo_of_mem_piV h2 IsTy_piV hm, appliesTo_of_mem_piV h3 hmt hr, trivial⟩
+  · rename_i A' hA' a' ha' mot' hm' _ _
+    unfold eqRecMotiveSpace at hm'
+    have h1 := app_mem_piV hm' ha'
+    exact IsTy_of_mem_univ (app_mem_piV h1 (pt_mem_eqv_self a'))
+
 /-! ## `Quot` -/
 
 /-- `Quot.{u}`'s type: `∀ (α : Sort u), (α → α → Prop) → Sort u`. -/
