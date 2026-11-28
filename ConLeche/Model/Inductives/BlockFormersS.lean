@@ -22,9 +22,10 @@ The formers' half of the uniform block install, about the run's datum `BlockData
 isorts` (`BlockRunS.lean`) of a checked block (`checkBlockInds … env p isRec = .ok (env₁, p₁)`,
 at a model `m` of the pre-block environment valued as the base off the stored names).  It
 replaces `Model/Inductives/{BlockAssembly (the formers' facts, the index facts, the dummy pass),
-BlockStageFormer, BlockCaps, BlockLeafOk, FormerInEnv}` and `BlockDatum`'s former parts: the
-Term readings of the formers (`FormerData`, `FormerDeclared`) go, the run's facts are read at
-the values directly.
+BlockStageFormer, BlockCaps, BlockLeafOk}`, `FormerInEnv`'s value content, `FixKit`'s `idxOk_of`
+and `BlockDatum`'s former parts (`lfpCover_formers`, `blockMembers_read`): the Term readings of
+the formers (`FormerData`, `FormerDeclared`) go, the run's facts are read at the values
+directly.
 
 * **The run, member by member** (`blockFormer_run`): every member's former was checked at the
   pre-block environment and strips to a sort whose value is the block's.
@@ -236,7 +237,8 @@ theorem offBase_MWith {env : Env} {M : Name → List Nat → V} (h : OffBase env
 /-- **The `k` formers consed with given leaves** (`consBlockInds`, one `harvestConsS` per
 former): the leaves' rows at the pre-block model `m` suffice, everything else is the
 prefix's transports; the grown model agrees with the input, keeps its records and its base
-valuation off the stored names, and covers it but at the new names. -/
+valuation off the stored names, and covers it but at the new names (where the formers are
+stored: `blockFormers_find`). -/
 theorem consBlockInds_leavesS (p₁ : BlockShape) (isRec : Bool) (m : EnvModelS V env)
     {decl : List ConstantVal} (L : Nat → List Nat → V)
     (hnd : (decl.map (·.name)).Nodup)
@@ -263,8 +265,7 @@ theorem consBlockInds_leavesS (p₁ : BlockShape) (isRec : Bool) (m : EnvModelS 
         OffBase (ConLeche.consBlockInds p₁ isRec rest i env') m''.M ∧
         LfpCover m'' (ex ++ rest.map (·.name)) ∧
         ∀ (j : Nat) (cv : ConstantVal), i ≤ j → j < i + rest.length → decl[j]? = some cv →
-          m''.M cv.name = L j ∧ (ConLeche.consBlockInds p₁ isRec rest i env').find? cv.name =
-            some (.indInfo cv (ConLeche.blockCapsAt p₁ j isRec))
+          m''.M cv.name = L j
   | [], i, env', m', ex, _, _, _, _, _, hoff, hcov => by
     refine ⟨m', fun _ _ => rfl, rfl, hoff, by rw [List.map_nil, List.append_nil]; exact hcov,
       fun j cv h1 h2 _ => ?_⟩
@@ -339,15 +340,7 @@ theorem consBlockInds_leavesS (p₁ : BlockShape) (isRec : Bool) (m : EnvModelS 
         obtain rfl := Option.some.inj (hjd.symm.trans hi)
         have hf₁ : (env'.consC c₀).find? cv.name = some c₀ := ConLeche.Env.find?_cons_self _ _
         have hsome : ((env'.consC c₀).find? cv.name).isSome = true := by rw [hf₁]; rfl
-        refine ⟨?_, ?_⟩
-        · rw [← hag'' _ hsome, hMI]; exact MWith_self _ _ _
-        · show (ConLeche.consBlockInds p₁ isRec rest (j + 1) (env'.consC c₀)).find? cv.name = _
-          rw [ConLeche.Semantics.consBlockInds_find?_of_ne fun cv' hcv' => ?_]
-          · exact hf₁
-          · obtain ⟨t, ht⟩ := List.getElem?_of_mem hcv'
-            have := hrest (t + 1)
-            simp only [List.getElem?_cons_succ, ht] at this
-            exact hne _ _ this.symm (by omega)
+        rw [← hag'' _ hsome, hMI]; exact MWith_self _ _ _
       · exact hvals'' j cv hge (by simp only [List.length_cons] at hj; omega) hjd
 
 end Dummy
@@ -384,8 +377,8 @@ theorem declared_names
   exact List.map_congr_left fun ms hms => ((hAt ms hms).name).symm
 
 /-- **The dummy model** of the environment holding the `k` formers (see the module docstring):
-every former's leaf is its dummy (`formerDummyS`), stored as declared with the block's
-capability record; the model agrees with `m` on the pre-block environment, records its blocks,
+every former's leaf is its dummy (`formerDummyS`; stored as declared with the block's
+capability record, `blockFormers_find`); the model agrees with `m` on the pre-block environment, records its blocks,
 keeps the base valuation off the stored names, and covers it but at the members. -/
 theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
@@ -396,9 +389,7 @@ theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov 
       OffBase env₁ m₁.M ∧ LfpCover m₁ p₁.memberNames ∧
       ∀ c, c < p₁.k →
         m₁.M (blkMem p₁ c).cvT.name =
-            formerDummyS m.M (blkMem p₁ c) (p₁.nP + (blkMem p₁ c).nIdx) ∧
-          env₁.find? (blkMem p₁ c).cvT.name =
-            some (.indInfo (blkMem p₁ c).declared (ConLeche.blockCapsAt p₁ c isRec)) := by
+          formerDummyS m.M (blkMem p₁ c) (p₁.nP + (blkMem p₁ c).nIdx) := by
   obtain ⟨hm, -, -, hnm, hk, he⟩ := blockInds_keeps hInd
   have hdecl : ∀ ms ∈ p.members, ConLeche.MemberDeclaredWF env ms :=
     fun ms hms => (hAt ms hms).declaredWF
@@ -439,8 +430,7 @@ theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov 
   · rw [List.nil_append, hnames] at hcov₁; exact hcov₁
   · have hj : (p.members.map (·.declared))[c]? = some (blkMem p₁ c).declared := by
       rw [List.getElem?_map, ← hm, blkMem_getElem? hc]; rfl
-    obtain ⟨h1, h2⟩ := hvals c _ (Nat.zero_le _) (by simp [← hm]; exact hc) hj
-    rw [← hname c hc]; exact ⟨h1, h2⟩
+    rw [← hname c hc]; exact hvals c _ (Nat.zero_le _) (by simp [← hm]; exact hc) hj
 
 end DummyRun
 
@@ -773,5 +763,202 @@ theorem blockFormers_parsFit (m : EnvModelS V env) (hoff : OffBase env m.M)
     hpin p₁.nP (Nat.le_refl _) ps
 
 end ParsFit
+
+/-! ## The index telescopes in their sorts (`hidxOk`) -/
+
+section IdxOk
+
+open ConLeche.Model.RulesS (openPisAtFvars_dom openPisAtFvars_sem setFList stripPis_mono
+  Frame.binder)
+
+variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
+
+/-- **The sort row at a depth**: a framed subject whose inferred type reduces to a sort is graded
+and lies in that sort's universe, at every valuation placing its leaves. -/
+theorem sortRowAt {E : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+    (hcl : HarvestClaims E M φ) (hwf : EnvWF E) {d : Nat} {ty stype : Expr} {u : Level}
+    (hst : ConLeche.inferTypeCore .verified false E d ty = .ok stype)
+    (hens : ConLeche.ensureSortCore .verified false E d stype = .ok u)
+    (hf : Frame d ty) (σ : Nat → V) (hσ : FvarsOk M φ σ ty) :
+    WellDenoted M φ σ ρ₀ ty ∧ eval M φ σ ρ₀ ty ∈ˢ (univ (u.eval φ) : V) := by
+  obtain ⟨hwd, hgs, hm⟩ := hcl.infer hst hf σ hσ
+  have hsub : LeavesSub stype ty := ConLeche.inferTypeCore_fvarLeaves hwf hst hf.1
+  have hfs : Frame d stype := ⟨ConLeche.inferTypeCore_WScoped hwf hst hf.1,
+    ConLeche.inferTypeCore_looseBVars hwf hst hf.1 hf.2.1 hf.2.2,
+    fun l hl => hf.2.2 l (hsub l hl)⟩
+  have heq := (hcl.whnf (ConLeche.ensureSortCore_inv hens) hfs σ (hσ.of_subset hsub) hgs.1
+    hgs.2.ne_pt).2
+  rw [heq, eval_sort] at hm
+  exact ⟨hwd, hm⟩
+
+/-- A fit of `a + b` binders is a fit of the first `a` and one of the remaining `b` under them. -/
+theorem fitsS_evalTele_add {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
+    ∀ (a b : Nat) {ρ : ConLeche.BVarIdx → V} {C : Expr} {as bs : List V},
+      (C.stripPis a).isSome = true → as.length = a →
+      (FitsS (evalTele M φ σ (a + b) ρ C) (as ++ bs) ↔
+        FitsS (evalTele M φ σ a ρ C) as ∧
+          FitsS (evalTele M φ σ b (pushList as ρ) (piBody a C)) bs)
+  | 0, b, ρ, C, [], bs, _, _ => by
+    rw [Nat.zero_add]; exact ⟨fun h => ⟨trivial, h⟩, fun h => h.2⟩
+  | a + 1, b, ρ, .forallE A B, x :: as, bs, hs, hl => by
+    simp only [ConLeche.Expr.stripPis, Option.isSome_map] at hs
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+    rw [show a + 1 + b = (a + b) + 1 by omega]
+    simp only [List.cons_append, evalTele, FitsS_cons]
+    rw [fitsS_evalTele_add a b hs hl, and_assoc]
+    rfl
+  | 0, _, _, _, _ :: _, _, _, hl | _ + 1, _, _, .forallE _ _, [], _, _, hl => by simp at hl
+  | _ + 1, _, _, .bvar _, _, _, hs, _ | _ + 1, _, _, .fvar _ _, _, _, hs, _
+  | _ + 1, _, _, .sort _, _, _, hs, _ | _ + 1, _, _, .const _ _, _, _, hs, _
+  | _ + 1, _, _, .app _ _, _, _, hs, _ | _ + 1, _, _, .lam _ _, _, _, hs, _
+  | _ + 1, _, _, .letE _ _ _, _, _, hs, _ | _ + 1, _, _, .lit _, _, _, hs, _
+  | _ + 1, _, _, .proj _ _ _, _, _, hs, _ => by simp [ConLeche.Expr.stripPis] at hs
+
+omit [SetTheory V] in
+theorem piDom_piBody (a k : Nat) (C : Expr) : piDom k (piBody a C) = piDom (a + k) C := by
+  unfold piDom; rw [piBody_add]
+
+/-- **Member `c`'s index telescope lies in its index-tuple universe** at every fit of its
+parameters, at level assignments reading the index sorts (the old `idxOk_of`): the index sorts
+the check inferred at `env₁` (`BlockIdxSortsRun`), each binder's domain read by the inference
+claim at a model of `env₁`. -/
+theorem blockFormer_idxOk (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) {isorts : List (List Level)}
+    (hsorts : ConLeche.BlockIdxSortsRun .verified env₁ p₁ p₁.members isorts)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    {c : Nat} (hc : c < p₁.k) (ψ : Name → Nat) (ps : List V)
+    (hps : FitsS (teleS m.M ψ p₁.nP (blkMem p₁ c).cvT.type) ps) :
+    TeleIn (idxUnivS ψ (isorts.getD c []))
+      (evalTele m.M ψ σ₀ (blkMem p₁ c).nIdx (pushList ps ρ₀)
+        (piBody p₁.nP (blkMem p₁ c).cvT.type)) := by
+  obtain ⟨s, hccv, ⟨bs, hst⟩, -⟩ := blockFormer_run hInd hc
+  obtain ⟨-, -, hlbt, hitf, -, -, -, hcr, -⟩ := ConLeche.checkConstantVal_inv hccv
+  have hsC : ((blkMem p₁ c).cvT.type.stripPis (p₁.nP + (blkMem p₁ c).nIdx)).isSome = true := by
+    rw [hst]; rfl
+  obtain ⟨hsP, hsI⟩ := stripPis_add_isSome p₁.nP (blkMem p₁ c).nIdx hsC
+  have hwC : WellDenoted m₁.M ψ σ₀ ρ₀ (blkMem p₁ c).cvT.type :=
+    (WD_congr_M hag₁ ρ₀ hcr).mp (blockFormer_sem m hoff hInd hAt hc ψ).1.1
+  have hps₁ : FitsS (evalTele m₁.M ψ σ₀ p₁.nP ρ₀ (blkMem p₁ c).cvT.type) ps := by
+    rw [← evalTele_congr_M hag₁ p₁.nP ρ₀ hcr]; exact hps
+  have hlp : ps.length = p₁.nP := hps.length_eq
+  obtain ⟨is, tfvs, trest, hisc, hop, hFS⟩ := hsorts.2 c (blkMem p₁ c) (blkMem_getElem? hc)
+  have hisD : isorts.getD c [] = is := by rw [List.getD_eq_getElem?_getD, hisc]; rfl
+  rw [hisD, evalTele_congr_M hag₁ _ _ (piBody_constsResolve p₁.nP hcr)]
+  obtain ⟨-, hrows⟩ := hFS
+  refine teleIn_evalTele_of_sortRows (blkMem p₁ c).nIdx hsI (fun k => (is.getD k default).eval ψ)
+    (fun k hk => ?_) fun k hk zs hzs => ?_
+  · obtain ⟨-, -, u, -, hu, -⟩ := hrows k hk
+    rw [List.getD_eq_getElem?_getD, hu]
+    exact le_idxUnivS (List.mem_of_getElem? hu)
+  · obtain ⟨fv, ty, u, hfv, hu, hinf, hens, -⟩ := hrows k hk
+    rw [List.getD_eq_getElem?_getD, hu, Option.getD_some, ← pushList_append, piDom_piBody]
+    have hlz : zs.length = k := hzs.length_eq
+    have hfit : FitsS (evalTele m₁.M ψ σ₀ (p₁.nP + k) ρ₀ (blkMem p₁ c).cvT.type) (ps ++ zs) :=
+      (fitsS_evalTele_add p₁.nP k hsP hlp).mpr ⟨hps₁, hzs⟩
+    obtain ⟨fvsk, D, B, hopk, hfvk⟩ :=
+      openPisAtFvars_dom (p₁.nP + (blkMem p₁ c).nIdx) hop (p₁.nP + k) (by omega)
+    rw [List.getElem?_drop, hfvk] at hfv
+    obtain rfl := Option.some.inj hfv
+    have hs1 : ((blkMem p₁ c).cvT.type.stripPis (p₁.nP + k + 1)).isSome = true :=
+      stripPis_mono hsC (by omega)
+    obtain ⟨hfr, hσr, -, -, -, hdomk⟩ := openPisAtFvars_sem (M := m₁.M) (φ := ψ) (p₁.nP + k)
+      (ps ++ zs) σ₀ hopk (frame0_of_closed hitf hlbt) (stripPis_mono hsC (by omega))
+      (by simp [hlp, hlz]) (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hitf)) hwC hfit
+    obtain ⟨hev, -⟩ := hdomk hs1 D B rfl
+    rw [Nat.zero_add] at hfr
+    obtain ⟨hfD, -, -, -, hsD, -⟩ := Frame.binder (Or.inr rfl) hfr
+    have := (sortRowAt (harvestClaims m₁ hoff₁ ψ) m₁.wf hinf hens hfD _ (hσr.of_subset hsD)).2
+    change eval m₁.M ψ (setFList σ₀ 0 (ps ++ zs)) ρ₀ D ∈ˢ _ at this
+    rw [hev ρ₀] at this
+    exact this
+
+/-- **The index telescopes in their sorts** (the clause's `hidxOk`, for the run's datum): at a
+model `m₁` of `env₁` agreeing with `m` (`blockFormers_dummy`). -/
+theorem blockFormers_idxOk (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) {isorts : List (List Level)}
+    (hsorts : ConLeche.BlockIdxSortsRun .verified env₁ p₁ p₁.members isorts)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M) :
+    ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockDataS.ofRun m.M p₁ isorts).params ψ) ps →
+      ∀ c, c < (BlockDataS.ofRun m.M p₁ isorts).k →
+        TeleIn ((BlockDataS.ofRun m.M p₁ isorts).u c ψ)
+          ((BlockDataS.ofRun m.M p₁ isorts).ids c ψ ps) := by
+  intro ψ ps hps c hc
+  have hc' : c < p₁.k := hc
+  obtain ⟨ψ', hψ'⟩ : ∃ ψ', ψ' = restrictLv p₁.lps ψ := ⟨_, rfl⟩
+  have hag : ∀ q ∈ p₁.lps, ψ q = ψ' q := fun q hq => by simp [hψ', restrictLv, hq]
+  have hT := blockFormers_hT hInd hlps
+  have hpc := (blockFormers_parsFit m hoff hInd hAt isorts c hc ψ ps).mpr hps
+  change FitsS (teleS m.M ψ p₁.nP (blkMem p₁ c).cvT.type) ps at hpc
+  have hpc' : FitsS (teleS m.M ψ' p₁.nP (blkMem p₁ c).cvT.type) ps := by
+    unfold teleS; rw [← evalTele_congr_φ hag p₁.nP ρ₀ (hT c)]; exact hpc
+  have h := blockFormer_idxOk m hoff hInd hAt hsorts m₁ hag₁ hoff₁ hc' ψ' ps hpc'
+  change TeleIn (idxUnivS (restrictLv p₁.lps ψ) (isorts.getD c []))
+    (evalTele m.M ψ σ₀ (blkMem p₁ c).nIdx (pushList ps ρ₀) (piBody p₁.nP (blkMem p₁ c).cvT.type))
+  rw [evalTele_congr_φ hag _ _ (piBody_allLevelParamsDefined p₁.nP (hT c)), ← hψ']
+  exact h
+
+end IdxOk
+
+/-! ## The formers' facts other lanes read -/
+
+section Facts
+
+variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
+
+omit [SetTheory V] in
+/-- **Member `c`'s former type, syntactically**: resolving at the pre-block environment, closed,
+reading only the block's level parameters, and stripping at its parameters and indices to a sort
+of the block sort's value; its declared type likewise resolving and closed. -/
+theorem blockFormer_facts
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) {c : Nat} (hc : c < p₁.k) :
+    (blkMem p₁ c).cvT.type.constsResolve env = true ∧
+      (blkMem p₁ c).cvT.type.hasFvar = false ∧
+      (blkMem p₁ c).cvT.type.looseBVarsBounded 0 = true ∧
+      (blkMem p₁ c).cvT.type.allLevelParamsDefined p₁.lps = true ∧
+      (∃ (s : Level) (bs : List Expr),
+        (blkMem p₁ c).cvT.type.stripPis (p₁.nP + (blkMem p₁ c).nIdx) = some (bs, .sort s) ∧
+        ∀ ψ : Name → Nat, s.eval ψ = p₁.resSort.eval ψ) ∧
+      (blkMem p₁ c).declared.type.constsResolve env = true ∧
+      (blkMem p₁ c).declared.type.hasFvar = false ∧
+      (blkMem p₁ c).declared.type.looseBVarsBounded 0 = true := by
+  obtain ⟨s, hccv, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd hc
+  obtain ⟨g1, -, g3, g4⟩ := ConLeche.checkConstantVal_typeWF hccv
+  have hdecl : ∀ ms ∈ p.members, ConLeche.MemberDeclaredWF env ms :=
+    fun ms hms => (hAt ms hms).declaredWF
+  have hj : (p.members.map (·.declared))[c]? = some (blkMem p₁ c).declared := by
+    rw [List.getElem?_map, ← (blockInds_keeps hInd).1, blkMem_getElem? hc]; rfl
+  obtain ⟨d1, -, d3, d4, -⟩ :=
+    (ConLeche.checkBlockInds_declaredFacts hdecl hInd).1 _ (List.mem_of_getElem? hj)
+  exact ⟨g3, g1, g4, blockFormers_hT hInd hlps c, ⟨s, bs, hst, hs⟩, d3, d1, d4⟩
+
+/-- **Member `c`'s former type reads as the run datum's telescope**: its parameters, then its
+indices, into the block's universe; and the telescope's domains are types along the fits. -/
+theorem blockFormer_eval (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) (isorts : List (List Level))
+    {c : Nat} (hc : c < p₁.k) (ψ : Name → Nat) :
+    evalS m.M ψ (blkMem p₁ c).cvT.type =
+        piTele ((BlockDataS.ofRun m.M p₁ isorts).pars c ψ) (fun ps =>
+          piTele ((BlockDataS.ofRun m.M p₁ isorts).ids c ψ ps) fun _ =>
+            (univ ((BlockDataS.ofRun m.M p₁ isorts).w ψ) : V)) ∧
+      TeleTy (teleS m.M ψ (p₁.nP + (blkMem p₁ c).nIdx) (blkMem p₁ c).cvT.type) := by
+  obtain ⟨s, -, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd hc
+  have hsI : ((blkMem p₁ c).cvT.type.stripPis (p₁.nP + (blkMem p₁ c).nIdx)).isSome = true := by
+    rw [hst]; rfl
+  refine ⟨ofStored_former_eval (V := V) (M₀ := m.M) (names := p₁.memberNames) (lps := p₁.lps)
+    (k := p₁.k) (nP := p₁.nP) (resSort := p₁.resSort) (nIdx := fun c => (blkMem p₁ c).nIdx)
+    (formerTy := fun c => (blkMem p₁ c).cvT.type)
+    (u := fun c ψ => idxUnivS (restrictLv p₁.lps ψ) (isorts.getD c []))
+    (nctors := fun c => (blkMem p₁ c).ctors.length) (ctorName := fun c j => (blkCtor p₁ c j).1.name)
+    (nF := fun c j => (blkCtor p₁ c j).2) (crest := blkCrest p₁) (idxArgs := blkIdxArgs p₁)
+    (mm := c) hsI (stripPis_snd_eq_piBody _ hst).symm hs ψ, ?_⟩
+  exact teleTy_of_WD _ hsI (blockFormer_sem m hoff hInd hAt hc ψ).1.1
+
+end Facts
 
 end ConLeche.Model
