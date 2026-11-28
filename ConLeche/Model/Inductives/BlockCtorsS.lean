@@ -940,4 +940,181 @@ theorem fitsS_of_appList_lamTele : ∀ {n : Nat} (T : TeleS V n) (g : List V →
     rw [app_lamV ha] at hne' hsp'
     exact ⟨ha, fitsS_of_appList_lamTele (T a) _ as' (by simpa using hl) hsp' hne'⟩
 
+/-! ## The result indices -/
+
+omit [SetTheory V] in
+theorem piBody_erasedEq : ∀ (n : Nat) {a b : Expr}, Expr.ErasedEq a b →
+    Expr.ErasedEq (piBody n a) (piBody n b)
+  | 0, _, _, h => h
+  | n + 1, a, b, h => by
+    cases a <;> cases b <;> simp only [Expr.ErasedEq] at h <;> first
+      | exact piBody_erasedEq n h.2
+      | exact h
+      | simp [piBody, Expr.ErasedEq] at h ⊢ <;> exact h
+
+omit [SetTheory V] in
+theorem constsResolve_getAppArgs {env : Env} :
+    ∀ (e : Expr), e.constsResolve env = true → ∀ x ∈ e.getAppArgs, x.constsResolve env = true
+  | .app f a, h, x, hx => by
+    simp only [Expr.constsResolve, Bool.and_eq_true] at h
+    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
+    rcases hx with hx | rfl
+    · exact constsResolve_getAppArgs f h.1 x hx
+    · exact h.2
+  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
+  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
+  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
+
+/-- Erasure-equal spines have arguments of equal values. -/
+theorem args_eval_erasedEq {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    {ρ : Nat → V} {a b : Expr} (h : Expr.ErasedEq a b) :
+    a.getAppArgs.map (eval M φ σ ρ) = b.getAppArgs.map (eval M φ σ ρ) := by
+  obtain ⟨-, hl, hx⟩ := erasedEq_getApp _ _ h
+  refine List.ext_getElem? fun i => ?_
+  rw [List.getElem?_map, List.getElem?_map]
+  cases ha : a.getAppArgs[i]? with
+  | none =>
+    rw [List.getElem?_eq_none (by rw [← hl]; exact (List.getElem?_eq_none_iff.mp ha))]
+  | some x =>
+    obtain ⟨y, hy⟩ : ∃ y, b.getAppArgs[i]? = some y :=
+      ⟨_, List.getElem?_eq_getElem (by rw [← hl]; exact (List.getElem?_eq_some_iff.mp ha).1)⟩
+    rw [hy]
+    simp only [Option.map_some, Option.some.injEq]
+    exact eval_erasedEq _ _ ρ (hx i x y ha hy)
+
+omit [SetTheory V] in
+theorem fvarsBelow_getAppArgs {d : Nat} :
+    ∀ (e : Expr), Expr.fvarsBelow d e → ∀ x ∈ e.getAppArgs, Expr.fvarsBelow d x
+  | .app f a, h, x, hx => by
+    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
+    rcases hx with hx | rfl
+    · exact fvarsBelow_getAppArgs f h.1 x hx
+    · exact h.2
+  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
+  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
+  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
+
+section ResIdx
+
+variable {env env₁ : Env} {m : EnvModelS V env} {m₁ : EnvModelS V env₁}
+  {p : BlockShape} {isorts : List (List Level)}
+
+/-- **The datum's result indices are the walk crest's opened rest's arguments**, read at the
+constructor frame holding the fields (`RootReadsS.res`). -/
+theorem resIdx_eq_openRest (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A crest : Expr} {ty : Expr}
+    (hA : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c j).1.type
+      = some A)
+    (hcf : (blkCtor p c j).1.type.hasFvar = false)
+    (hres : A.constsResolve env = true) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
+    (hhd : (piBody (blkCtor p c j).2 A).getAppFn = .fvar (p.nP + c) ty)
+    (hE : Expr.ErasedEq crest A) (hw : Expr.WScoped (p.nP + p.k) crest) (ψ : Name → Nat)
+    {ps hs fs : List V} (hp : ps.length = p.nP) (hh : hs.length = p.k)
+    (hfs : fs.length = (blkCtor p c j).2) :
+    (BlockDataS.ofRun m.M p isorts).resIdx ψ c j ps hs fs =
+      (openRestE crest (p.nP + p.k) (blkCtor p c j).2).getAppArgs.map
+        (fun x => evalF m₁.M ψ x (blockFrame p.nP p.k ps hs fs)) := by
+  have hcr : blkCrest p c j = A := by simp [blkCrest, hA]
+  have hEb := piBody_erasedEq (blkCtor p c j).2 hE
+  obtain ⟨hhd', -, -⟩ := erasedEq_getApp _ _ hEb
+  rw [hhd] at hhd'
+  obtain ⟨ty', hty'⟩ : ∃ ty', (piBody (blkCtor p c j).2 crest).getAppFn = .fvar (p.nP + c) ty' := by
+    cases h : (piBody (blkCtor p c j).2 crest).getAppFn <;> rw [h] at hhd' <;>
+      simp [Expr.ErasedEq] at hhd'
+    exact ⟨_, by rw [hhd']⟩
+  rw [openRestE_args_eval (M := m₁.M) (φ := ψ) (blkCtor p c j).2 (e := crest)
+    (d := p.nP + p.k) _ fs (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
+    (by simpa using hw.fvarsBelow) hfs (fun l hl => by
+      unfold blockFrame
+      simp [show ¬ (p.nP + p.k + l < p.nP) by omega, show ¬ (p.nP + p.k + l < p.nP + p.k) by omega])
+    hty', args_eval_erasedEq hEb]
+  show (blkIdxArgs p c j).map (eval m.M ψ (crestVal ps hs) (pushList fs ρ₀)) = _
+  unfold blkIdxArgs
+  rw [hcr]
+  have hres' := constsResolve_getAppArgs _ (piBody_constsResolve (blkCtor p c j).2 hres)
+  have hfb : ∀ x ∈ (piBody (blkCtor p c j).2 A).getAppArgs, Expr.fvarsBelow (p.nP + p.k) x :=
+    fvarsBelow_getAppArgs _ (RulesS.fvarsBelow_piBody _ (by
+      have : Expr.WScoped (p.nP + p.k) A := by
+        refine Expr.WScoped_of_leaves _ fun l hl => ?_
+        obtain ⟨i, hi, rfl⟩ := ConLeche.fvarLeaves_nestCanonCrest hcf hA l hl
+        exact ⟨by simpa [BlockShape.memberNames, BlockShape.k] using hi, by simp [Expr.WScoped]⟩
+      exact this.fvarsBelow))
+  refine List.map_congr_left fun x hx => ?_
+  rw [eval_congr_M hag₁ _ (hres' x hx), crestVal_eq_blockFrame hp hh]
+  refine eval_congr_σ (fun l hl => ?_) _ (hfb x hx)
+  unfold blockFrame
+  by_cases h1 : l < p.nP
+  · simp [h1]
+  · simp [h1, hl]
+
+/-- **The result indices fit the member's index telescope** at every tuple of the space, under
+fields fitting at its holes: the crest is a graded type at the hole frame, so its body — the
+hole applied to the result indices — is a type under the fields, and a hole applied along a
+spine to something other than the point was applied to a fit (`fitsS_of_appList_lamTele`). -/
+theorem resIdxFit_at (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A crest : Expr} {ty : Expr}
+    (hc : c < p.k)
+    (hA : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c j).1.type
+      = some A)
+    (hres : A.constsResolve env = true) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
+    (hhd : (piBody (blkCtor p c j).2 A).getAppFn = .fvar (p.nP + c) ty)
+    (hlen : (piBody (blkCtor p c j).2 A).getAppArgs.length = (blkMem p c).nIdx)
+    (hE : Expr.ErasedEq crest A) (ψ : Name → Nat) {ps : List V} (hp : ps.length = p.nP)
+    (hdom : FrameDomS m₁.M ψ (holeFramesS (BlockDataS.ofRun m.M p isorts) ψ ps) crest)
+    {X : Nat → V}
+    (hX : InTupleSpace ((BlockDataS.ofRun m.M p isorts).w ψ) p.k
+      ((BlockDataS.ofRun m.M p isorts).toLfp.idx ψ ps) X)
+    (fs : List V)
+    (hfs : FitsS ((BlockDataS.ofRun m.M p isorts).fields ψ c j ps
+      ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X)) fs) :
+    FitsS ((BlockDataS.ofRun m.M p isorts).ids c ψ ps)
+      ((BlockDataS.ofRun m.M p isorts).resIdx ψ c j ps
+        ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) fs) := by
+  have hcr : blkCrest p c j = A := by simp [blkCrest, hA]
+  let hs := (BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X
+  have hh : hs.length = p.k := LfpDatumS.holes_length _ _ _
+  let σ := blockFrame p.nP p.k ps hs []
+  have hgr := (hdom σ ⟨X, hX, rfl⟩).2
+  -- the fields, at the crest
+  have hfs' : FitsS (evalTele m₁.M ψ σ (blkCtor p c j).2 ρ₀ crest) fs := by
+    have : (BlockDataS.ofRun m.M p isorts).fields ψ c j ps hs =
+        evalTele m.M ψ (crestVal ps hs) (blkCtor p c j).2 ρ₀ A := by
+      rw [← hcr]; rfl
+    rw [this, evalTele_congr_M hag₁ _ _ hres, crestVal_eq_blockFrame hp hh,
+      ← evalTele_erasedEq _ _ _ _ hE] at hfs
+    exact hfs
+  have hbody := WDTy_piBody_of_fit _ (by rw [stripPis_isSome_erasedEq _ hE]; exact hst) hgr hfs'
+  -- the body's head
+  have hEb := piBody_erasedEq (blkCtor p c j).2 hE
+  obtain ⟨hhd', hlenE, -⟩ := erasedEq_getApp _ _ hEb
+  rw [hhd] at hhd'
+  obtain ⟨ty', hty'⟩ : ∃ ty', (piBody (blkCtor p c j).2 crest).getAppFn = .fvar (p.nP + c) ty' := by
+    cases h : (piBody (blkCtor p c j).2 crest).getAppFn <;> rw [h] at hhd' <;>
+      simp [Expr.ErasedEq] at hhd'
+    exact ⟨_, by rw [hhd']⟩
+  rw [← Expr.mkAppN_getApp (piBody (blkCtor p c j).2 crest), hty'] at hbody
+  obtain ⟨hwd, hty⟩ := hbody
+  obtain ⟨-, -, hsp⟩ := (WD_mkAppN_iff _ _).mp hwd
+  rw [eval_mkAppN_appList] at hty
+  rw [eval_fvar] at hsp hty
+  have hσc : σ (p.nP + c) = (BlockDataS.ofRun m.M p isorts).toLfp.holeVal ψ ps X c := by
+    show blockFrame p.nP p.k ps hs [] (p.nP + c) = _
+    rw [blockFrame_hole (by omega) (by omega), Nat.add_sub_cancel_left,
+      LfpDatumS.holes_getD (show c < (BlockDataS.ofRun m.M p isorts).toLfp.k from hc)]
+  rw [hσc] at hsp hty
+  -- the result indices are the body's arguments
+  have hrI : (BlockDataS.ofRun m.M p isorts).resIdx ψ c j ps hs fs =
+      (piBody (blkCtor p c j).2 crest).getAppArgs.map (eval m₁.M ψ σ (pushList fs ρ₀)) := by
+    have hres' := constsResolve_getAppArgs _ (piBody_constsResolve (blkCtor p c j).2 hres)
+    rw [args_eval_erasedEq hEb]
+    show (blkIdxArgs p c j).map (eval m.M ψ (crestVal ps hs) (pushList fs ρ₀)) = _
+    unfold blkIdxArgs
+    rw [hcr]
+    refine List.map_congr_left fun x hx => ?_
+    rw [eval_congr_M hag₁ _ (hres' x hx), crestVal_eq_blockFrame hp hh]
+  show FitsS _ ((BlockDataS.ofRun m.M p isorts).resIdx ψ c j ps hs fs)
+  rw [hrI]
+  exact fitsS_of_appList_lamTele _ _ _ (by rw [List.length_map, hlenE, hlen]; rfl) hsp
+    hty.ne_pt
+
+end ResIdx
+
 end ConLeche.Model
