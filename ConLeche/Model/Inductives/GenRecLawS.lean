@@ -26,7 +26,7 @@ obligation `BlockRecStagedS` (`GenRecS.lean`).
 * `recRuleLawS_of` — one rule's law from its conjuncts;
 * `genRecM` — the recursors' model: the old model off the recursors' names, recursor `n`'s
   leaf at its levels on them; `genRecM_leaf`;
-* `recRulesS_cons` — the fired ι contract at the post-recursor environment: the old rules'
+* `genRecRulesS_cons` — the fired ι contract at the post-recursor environment: the old rules'
   (transported, deviation 2 of wave A) and the new recursors';
 * `genRecStagedS` — the stage's obligation from the new recursors' type readings, through
   `blockRecStagedS_of`.
@@ -196,7 +196,7 @@ theorem genRecM_leaf {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat}
 /-- **The fired ι contract at the post-recursor environment** (`RecRules`'s cons): every
 recursor stored before the cons keeps its rules' laws (the transport along the extension,
 deviation 2 of wave A: `RecRulesCons`), every new one satisfies them. -/
-theorem recRulesS_cons {envC env₃ : Env} {M' : Name → List Nat → V}
+theorem genRecRulesS_cons {envC env₃ : Env} {M' : Name → List Nat → V}
     (hold : ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
       (rules : List RecRule), envC.find? n = some (.recInfo cv mI rP isK rules) →
       env₃.find? n = some (.recInfo cv mI rP isK rules) →
@@ -243,7 +243,7 @@ theorem genRec_const_ty {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → N
 /-- **The generated recursors' stage** (`genRecStage` on values): at the recursors' model
 (`genRecM`, agreeing with the old one off the fresh recursor names), every new constant a
 recursor whose type law is its leaf's (`genRec_const_ty`), the other laws at the new model
-given (the fired ι contract by `recRulesS_cons`), the recorded blocks' clauses carried. -/
+given (the fired ι contract by `genRecRulesS_cons`), the recorded blocks' clauses carried. -/
 theorem genRecStagedS {envC env₃ : Env} (mC : EnvModelS V envC) (hwf : ConLeche.EnvWF env₃)
     (hfind : ∀ (n : Name) (c : ConstantInfo), envC.find? n = some c → env₃.find? n = some c)
     {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat} {names lps : List Name}
