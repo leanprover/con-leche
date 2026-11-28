@@ -175,4 +175,271 @@ theorem WD_eqRecA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : N
       rw [hEb] at ht
       exact IsTy_eqRecMotive V hm hb ht
 
+/-! ## `Quot` -/
+
+theorem isTy_of_eq {x y : V} (h : x = y) (hy : IsTy y) : IsTy x := h ▸ hy
+
+/-- **A graded `Quot` spine** over two bound variables. -/
+theorem WD_quotSpine_bv {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    {ρ : BVarIdx → V} {l : Level} {i j : Nat}
+    (hQ : M quotName [Level.eval φ l] = quotV V (Level.eval φ l))
+    (hA : ρ i ∈ˢ (univ (Level.eval φ l) : V)) (hR : ρ j ∈ˢ relSpace V (ρ i)) :
+    WellDenoted M φ σ ρ (.app (.app (.const quotName [l]) (.bvar i)) (.bvar j)) ∧
+      eval M φ σ ρ (.app (.app (.const quotName [l]) (.bvar i)) (.bvar j)) =
+        quotSet (Level.eval φ l) (ρ i) (ρ j) := by
+  have h0 := quotV_mem V (Level.eval φ l)
+  unfold quotTyV at h0
+  have h1 := app_mem_piV h0 hA
+  refine ⟨⟨⟨trivial, trivial, ?_⟩, trivial, ?_⟩, ?_⟩
+  · show AppliesTo (M quotName [Level.eval φ l]) (ρ i)
+    rw [hQ]; exact appliesTo_of_mem_piV h0 (IsTy_univ _) hA
+  · show AppliesTo (app (M quotName [Level.eval φ l]) (ρ i)) (ρ j)
+    rw [hQ]; exact appliesTo_of_mem_piV h1 (IsTy_relSpace V _) hR
+  · show app (app (M quotName [Level.eval φ l]) (ρ i)) (ρ j) = _
+    rw [hQ, quotV_app V hA hR]
+
+/-- **A graded `Quot.mk` spine** over three bound variables. -/
+theorem WD_quotMkSpine_bv {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    {ρ : BVarIdx → V} {l : Level} {i j k : Nat}
+    (hMk : M quotMkName [Level.eval φ l] = quotMkV V (Level.eval φ l))
+    (hA : ρ i ∈ˢ (univ (Level.eval φ l) : V)) (hR : ρ j ∈ˢ relSpace V (ρ i))
+    (ha : ρ k ∈ˢ ρ i) :
+    WellDenoted M φ σ ρ
+        (.app (.app (.app (.const quotMkName [l]) (.bvar i)) (.bvar j)) (.bvar k)) ∧
+      eval M φ σ ρ (.app (.app (.app (.const quotMkName [l]) (.bvar i)) (.bvar j)) (.bvar k)) =
+        quotClass (Level.eval φ l) (ρ i) (ρ j) (ρ k) := by
+  have h0 := quotMkV_mem V (Level.eval φ l)
+  unfold quotMkTyV at h0
+  have h1 := app_mem_piV h0 hA
+  have h2 := app_mem_piV h1 hR
+  refine ⟨⟨⟨⟨trivial, trivial, ?_⟩, trivial, ?_⟩, trivial, ?_⟩, ?_⟩
+  · show AppliesTo (M quotMkName [Level.eval φ l]) (ρ i)
+    rw [hMk]; exact appliesTo_of_mem_piV h0 (IsTy_univ _) hA
+  · show AppliesTo (app (M quotMkName [Level.eval φ l]) (ρ i)) (ρ j)
+    rw [hMk]; exact appliesTo_of_mem_piV h1 (IsTy_relSpace V _) hR
+  · show AppliesTo (app (app (M quotMkName [Level.eval φ l]) (ρ i)) (ρ j)) (ρ k)
+    rw [hMk]; exact appliesTo_of_mem_piV h2 (IsTy_of_mem_univ hA) ha
+  · show app (app (app (M quotMkName [Level.eval φ l]) (ρ i)) (ρ j)) (ρ k) = _
+    rw [hMk, quotMkV_app V hA hR ha]
+
+/-- The relation slot's grading at `α : Sort u`. -/
+theorem WD_quotRel {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+    {A : V} (hA : IsTy A) : WellDenoted M φ σ (push A ρ) ConLeche.quotRel :=
+  ⟨trivial, hA, fun _ _ => ⟨trivial, hA, fun _ _ => trivial, fun _ _ => IsTy_univ _⟩,
+    fun _ _ => IsTy_piV⟩
+
+theorem eval_quotA_type (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V)
+    (ρ : BVarIdx → V) : eval M φ σ ρ quotA.toConstantVal.type = quotTyV V (φ uN) := by rfl
+
+theorem WD_quotA_type (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V)
+    (ρ : BVarIdx → V) : WellDenotedTy M φ σ ρ quotA.toConstantVal.type :=
+  ⟨⟨trivial, IsTy_univ _, fun _ hA => ⟨WD_quotRel (IsTy_of_mem_univ hA), IsTy_piV,
+    fun _ _ => trivial, fun _ _ => IsTy_univ _⟩, fun _ _ => IsTy_piV⟩, IsTy_piV⟩
+
+theorem eval_quotMkA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN)) :
+    eval M φ σ ρ quotMkA.toConstantVal.type = quotMkTyV V (φ uN) :=
+  piV_congr fun A hA => piV_congr fun R hR => piV_congr fun a _ =>
+    (WD_quotSpine_bv (σ := σ) (ρ := push a (push R (push A ρ))) (l := .param uN) (i := 2)
+      (j := 1) hQ hA hR).2
+
+theorem WD_quotMkA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN)) :
+    WellDenotedTy M φ σ ρ quotMkA.toConstantVal.type := by
+  refine ⟨⟨trivial, IsTy_univ _, fun A hA => ⟨WD_quotRel (IsTy_of_mem_univ hA), IsTy_piV,
+    fun R hR => ⟨trivial, IsTy_of_mem_univ hA, fun a _ => ?_, fun a _ => ?_⟩,
+    fun _ _ => IsTy_piV⟩, fun _ _ => IsTy_piV⟩, IsTy_piV⟩
+  all_goals
+    have hs := WD_quotSpine_bv (σ := σ) (ρ := push a (push R (push A ρ))) (l := .param uN)
+      (i := 2) (j := 1) hQ hA hR
+  · exact hs.1
+  · exact isTy_of_eq hs.2 (IsTy_of_mem_univ (quotSet_mem_univ hA))
+
+/-- `Quot.lift`'s coherence slot at `α r β f`, evaluated. -/
+theorem eval_quotLiftH {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    (h : EqAt M (φ vN)) {ρ : BVarIdx → V} {A R B f : V} (hB : B ∈ˢ (univ (φ vN) : V))
+    (hf : f ∈ˢ piV A fun _ => B) :
+    eval M φ σ (push f (push B (push R (push A ρ)))) ConLeche.quotLiftH =
+      quotInvSpace V A R f :=
+  piV_congr fun _ ha => piV_congr fun _ hb => piV_congr fun _ _ =>
+    h.app₃ hB (app_mem_piV hf ha) (app_mem_piV hf hb)
+
+theorem eval_quotLiftA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN)) (h : EqAt M (φ vN)) :
+    eval M φ σ ρ quotLiftA.toConstantVal.type = quotLiftTyV V (φ uN) (φ vN) := by
+  refine piV_congr fun A hA => piV_congr fun R hR => piV_congr fun B hB =>
+    piV_congr fun f hf => ?_
+  show piV (eval M φ σ (push f (push B (push R (push A ρ)))) ConLeche.quotLiftH) _ = _
+  rw [eval_quotLiftH (A := A) h hB hf]
+  exact piV_congr fun x _ => by
+    show piV (eval M φ σ (push x (push f (push B (push R (push A ρ)))))
+      (.app (.app (.const quotName [.param uN]) (.bvar 4)) (.bvar 3))) _ = _
+    rw [(WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3)
+      (ρ := push x (push f (push B (push R (push A ρ))))) hQ hA hR).2]
+    rfl
+
+theorem WD_quotLiftA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN)) (h : EqAt M (φ vN)) :
+    WellDenotedTy M φ σ ρ quotLiftA.toConstantVal.type := by
+  refine ⟨⟨trivial, IsTy_univ _, fun A hA => ⟨WD_quotRel (IsTy_of_mem_univ hA), IsTy_piV,
+    fun R hR => ⟨trivial, IsTy_univ _, fun B hB => ⟨?_, IsTy_piV, fun f hf => ?_,
+      fun _ _ => IsTy_piV⟩, fun _ _ => IsTy_piV⟩, fun _ _ => IsTy_piV⟩, fun _ _ => IsTy_piV⟩,
+    (by rw [eval_quotLiftA_type σ ρ hQ h]; exact IsTy_piV)⟩
+  · exact ⟨trivial, IsTy_of_mem_univ hA, fun _ _ => trivial, fun _ _ => IsTy_of_mem_univ hB⟩
+  have hHE := eval_quotLiftH (σ := σ) (ρ := ρ) (A := A) (R := R) h hB hf
+  have hwH : WellDenoted M φ σ (push f (push B (push R (push A ρ)))) ConLeche.quotLiftH := by
+    refine ⟨trivial, IsTy_of_mem_univ hA, fun a ha => ⟨trivial, IsTy_of_mem_univ hA,
+      fun b hb => ?_, fun _ _ => IsTy_piV⟩, fun _ _ => IsTy_piV⟩
+    have hR' : R ∈ˢ piV A fun _ => piV A fun _ => (univ 0 : V) := hR
+    have hRa := app_mem_piV hR' ha
+    have hRab : app (app R a) b ∈ˢ (univ 0 : V) := app_mem_piV hRa hb
+    have hfa : AppliesTo f a := appliesTo_of_mem_piV hf (IsTy_of_mem_univ hA) ha
+    have hfb : AppliesTo f b := appliesTo_of_mem_piV hf (IsTy_of_mem_univ hA) hb
+    refine ⟨⟨⟨trivial, trivial, appliesTo_of_mem_piV hR' (IsTy_of_mem_univ hA) ha⟩, trivial,
+      appliesTo_of_mem_piV hRa (IsTy_of_mem_univ hA) hb⟩, IsTy_of_mem_univ hRab,
+      fun w _ => ?_, fun w _ => ?_⟩
+    · exact (WD_eqSpine (σ := σ) (ρ := push w (push b (push a (push f (push B (push R
+        (push A ρ))))))) (l := .param vN) (A := .bvar 4) (a := .app (.bvar 3) (.bvar 2))
+        (b := .app (.bvar 3) (.bvar 1)) h hB (app_mem_piV hf ha) (app_mem_piV hf hb) trivial
+        ⟨trivial, trivial, hfa⟩ ⟨trivial, trivial, hfb⟩).1
+    · exact isTy_of_eq (WD_eqSpine (σ := σ) (ρ := push w (push b (push a (push f (push B
+        (push R (push A ρ))))))) (l := .param vN) (A := .bvar 4) (a := .app (.bvar 3) (.bvar 2))
+        (b := .app (.bvar 3) (.bvar 1)) h hB (app_mem_piV hf ha) (app_mem_piV hf hb) trivial
+        ⟨trivial, trivial, hfa⟩ ⟨trivial, trivial, hfb⟩).2 (IsTy_eqv _ _)
+  refine ⟨hwH, (isTy_of_eq hHE IsTy_piV), fun x _ => ?_, fun _ _ => IsTy_piV⟩
+  have hs := WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3)
+    (ρ := push x (push f (push B (push R (push A ρ))))) hQ hA hR
+  exact ⟨hs.1, isTy_of_eq hs.2 (IsTy_of_mem_univ (quotSet_mem_univ hA)),
+    fun _ _ => trivial, fun _ _ => IsTy_of_mem_univ hB⟩
+
+/-- `Quot.ind`'s motive slot at `α r`, evaluated. -/
+theorem eval_quotIndMotive {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    (hQ : M quotName [φ uN] = quotV V (φ uN)) {ρ : BVarIdx → V} {A R : V}
+    (hA : A ∈ˢ (univ (φ uN) : V)) (hR : R ∈ˢ relSpace V A) :
+    eval M φ σ (push R (push A ρ)) ConLeche.quotIndMotive = quotIndMotiveSpace V (φ uN) A R := by
+  show piV (eval M φ σ (push R (push A ρ))
+    (.app (.app (.const quotName [.param uN]) (.bvar 1)) (.bvar 0))) _ = _
+  rw [(WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 1) (j := 0) (ρ := push R (push A ρ))
+    hQ hA hR).2]
+  rfl
+
+/-- `Quot.ind`'s minor slot at `α r β`, evaluated. -/
+theorem eval_quotIndMk {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) {ρ : BVarIdx → V} {A R β : V}
+    (hA : A ∈ˢ (univ (φ uN) : V)) (hR : R ∈ˢ relSpace V A) :
+    eval M φ σ (push β (push R (push A ρ))) ConLeche.quotIndMk =
+      piV A fun a => app β (quotClass (φ uN) A R a) :=
+  piV_congr fun a ha => by
+    show app β (eval M φ σ (push a (push β (push R (push A ρ))))
+      (.app (.app (.app (.const quotMkName [.param uN]) (.bvar 3)) (.bvar 2)) (.bvar 0))) = _
+    rw [(WD_quotMkSpine_bv (σ := σ) (l := .param uN) (i := 3) (j := 2) (k := 0)
+      (ρ := push a (push β (push R (push A ρ)))) hMk hA hR ha).2]
+    rfl
+
+theorem eval_quotIndA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN))
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) :
+    eval M φ σ ρ quotIndA.toConstantVal.type = quotIndTyV V (φ uN) := by
+  refine piV_congr fun A hA => piV_congr fun R hR => ?_
+  show piV (eval M φ σ (push R (push A ρ)) ConLeche.quotIndMotive) _ = _
+  rw [eval_quotIndMotive hQ hA hR]
+  refine piV_congr fun β _ => ?_
+  show piV (eval M φ σ (push β (push R (push A ρ))) ConLeche.quotIndMk) _ = _
+  rw [eval_quotIndMk hMk hA hR]
+  refine piV_congr fun mi _ => ?_
+  show piV (eval M φ σ (push mi (push β (push R (push A ρ))))
+    (.app (.app (.const quotName [.param uN]) (.bvar 3)) (.bvar 2))) _ = _
+  rw [(WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 3) (j := 2)
+    (ρ := push mi (push β (push R (push A ρ)))) hQ hA hR).2]
+  rfl
+
+theorem WD_quotIndA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN))
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) :
+    WellDenotedTy M φ σ ρ quotIndA.toConstantVal.type := by
+  refine ⟨⟨trivial, IsTy_univ _, fun A hA => ⟨WD_quotRel (IsTy_of_mem_univ hA), IsTy_piV,
+    fun R hR => ?_, fun _ _ => IsTy_piV⟩, fun _ _ => IsTy_piV⟩,
+    (by rw [eval_quotIndA_type σ ρ hQ hMk]; exact IsTy_piV)⟩
+  have hmE := eval_quotIndMotive (σ := σ) (ρ := ρ) hQ hA hR
+  have hsQ := WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 1) (j := 0)
+    (ρ := push R (push A ρ)) hQ hA hR
+  have hwm : WellDenoted M φ σ (push R (push A ρ)) ConLeche.quotIndMotive :=
+    ⟨hsQ.1, isTy_of_eq hsQ.2 (IsTy_of_mem_univ (quotSet_mem_univ hA)),
+      fun _ _ => trivial, fun _ _ => IsTy_univ _⟩
+  refine ⟨hwm, (isTy_of_eq hmE IsTy_piV), fun β hβ => ?_, fun _ _ => IsTy_piV⟩
+  rw [hmE] at hβ
+  have hβ' : β ∈ˢ piV (quotSet (φ uN) A R) fun _ => (univ 0 : V) := hβ
+  have hiE := eval_quotIndMk (σ := σ) (ρ := ρ) (β := β) hMk hA hR
+  have hwi : WellDenoted M φ σ (push β (push R (push A ρ))) ConLeche.quotIndMk := by
+    refine ⟨trivial, IsTy_of_mem_univ hA, fun a ha => ?_, fun a ha => ?_⟩
+    all_goals
+      have hs := WD_quotMkSpine_bv (σ := σ) (l := .param uN) (i := 3) (j := 2) (k := 0)
+        (ρ := push a (push β (push R (push A ρ)))) hMk hA hR ha
+      have hc : quotClass (φ uN) A R a ∈ˢ quotSet (φ uN) A R := quotClass_mem ha
+    · refine ⟨trivial, hs.1, ?_⟩
+      show AppliesTo β (eval M φ σ (push a (push β (push R (push A ρ))))
+        (.app (.app (.app (.const quotMkName [.param uN]) (.bvar 3)) (.bvar 2)) (.bvar 0)))
+      rw [hs.2]; exact appliesTo_of_mem_piV hβ' (IsTy_of_mem_univ (quotSet_mem_univ hA)) hc
+    · show IsTy (app β (eval M φ σ (push a (push β (push R (push A ρ))))
+        (.app (.app (.app (.const quotMkName [.param uN]) (.bvar 3)) (.bvar 2)) (.bvar 0))))
+      rw [hs.2]; exact IsTy_of_mem_univ (app_mem_piV hβ' hc)
+  refine ⟨hwi, (isTy_of_eq hiE IsTy_piV), fun mi _ => ?_, fun _ _ => IsTy_piV⟩
+  have hs := WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 3) (j := 2)
+    (ρ := push mi (push β (push R (push A ρ)))) hQ hA hR
+  refine ⟨hs.1, isTy_of_eq hs.2 (IsTy_of_mem_univ (quotSet_mem_univ hA)),
+    fun q hq => ?_, fun q hq => ?_⟩
+  all_goals
+    change q ∈ˢ eval M φ σ (push mi (push β (push R (push A ρ))))
+      (.app (.app (.const quotName [.param uN]) (.bvar 3)) (.bvar 2)) at hq
+    rw [hs.2] at hq
+  · exact ⟨trivial, trivial, appliesTo_of_mem_piV hβ' (IsTy_of_mem_univ (quotSet_mem_univ hA)) hq⟩
+  · exact IsTy_of_mem_univ (app_mem_piV hβ' hq)
+
+theorem eval_quotSoundA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN))
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) (h : EqAt M (φ uN)) :
+    eval M φ σ ρ quotSoundA.toConstantVal.type = quotSoundTyV V (φ uN) :=
+  piV_congr fun A hA => piV_congr fun R hR => piV_congr fun a ha => piV_congr fun b hb =>
+    piV_congr fun w _ => by
+      let ρ' := push w (push b (push a (push R (push A ρ))))
+      show app (app (app (M eqName [φ uN]) (eval M φ σ ρ'
+          (.app (.app (.const quotName [.param uN]) (.bvar 4)) (.bvar 3))))
+        (eval M φ σ ρ'
+          (.app (.app (.app (.const quotMkName [.param uN]) (.bvar 4)) (.bvar 3)) (.bvar 2))))
+        (eval M φ σ ρ'
+          (.app (.app (.app (.const quotMkName [.param uN]) (.bvar 4)) (.bvar 3)) (.bvar 1))) = _
+      rw [(WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3) (ρ := ρ') hQ hA hR).2,
+        (WD_quotMkSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3) (k := 2) (ρ := ρ') hMk hA
+          hR ha).2,
+        (WD_quotMkSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3) (k := 1) (ρ := ρ') hMk hA
+          hR hb).2]
+      exact h.app₃ (quotSet_mem_univ hA) (quotClass_mem ha) (quotClass_mem hb)
+
+theorem WD_quotSoundA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN))
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) (h : EqAt M (φ uN)) :
+    WellDenotedTy M φ σ ρ quotSoundA.toConstantVal.type := by
+  refine ⟨⟨trivial, IsTy_univ _, fun A hA => ⟨WD_quotRel (IsTy_of_mem_univ hA), IsTy_piV,
+    fun R hR => ⟨trivial, IsTy_of_mem_univ hA, fun a ha => ⟨trivial, IsTy_of_mem_univ hA,
+      fun b hb => ?_, fun _ _ => IsTy_piV⟩, fun _ _ => IsTy_piV⟩, fun _ _ => IsTy_piV⟩,
+    fun _ _ => IsTy_piV⟩, (by rw [eval_quotSoundA_type σ ρ hQ hMk h]; exact IsTy_piV)⟩
+  have hR' : R ∈ˢ piV A fun _ => piV A fun _ => (univ 0 : V) := hR
+  have hRa := app_mem_piV hR' ha
+  have hRab : app (app R a) b ∈ˢ (univ 0 : V) := app_mem_piV hRa hb
+  refine ⟨⟨⟨trivial, trivial, appliesTo_of_mem_piV hR' (IsTy_of_mem_univ hA) ha⟩, trivial,
+    appliesTo_of_mem_piV hRa (IsTy_of_mem_univ hA) hb⟩, IsTy_of_mem_univ hRab,
+    fun w _ => ?_, fun w _ => ?_⟩
+  all_goals
+    have hsQ := WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3)
+      (ρ := push w (push b (push a (push R (push A ρ))))) hQ hA hR
+    have hsa := WD_quotMkSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3) (k := 2)
+      (ρ := push w (push b (push a (push R (push A ρ))))) hMk hA hR ha
+    have hsb := WD_quotMkSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3) (k := 1)
+      (ρ := push w (push b (push a (push R (push A ρ))))) hMk hA hR hb
+    have hE := WD_eqSpine (σ := σ) (l := .param uN) h (by rw [hsQ.2]; exact quotSet_mem_univ hA)
+      (by rw [hsQ.2, hsa.2]; exact quotClass_mem ha) (by rw [hsQ.2, hsb.2]; exact quotClass_mem hb)
+      hsQ.1 hsa.1 hsb.1
+  · exact hE.1
+  · exact isTy_of_eq hE.2 (IsTy_eqv _ _)
+
 end ConLeche.Sem
