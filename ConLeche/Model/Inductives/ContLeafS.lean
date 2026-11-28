@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Env.EnvModelS
 public import ConLeche.Model.Env.LfpAccS
-public import ConLeche.Semantics.Inductives.HoleAccS
+public import ConLeche.Semantics.Inductives.TeleAccF
 import ConLeche.Model.Env.BlockLfpTupS
 import ConLeche.Semantics.EvalKit
 
@@ -134,6 +134,19 @@ theorem holdsS_grow (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X X' 
   · have hin := inTup_occOf hkN hQ hfit hH
     exact holds_of_inTup hQ hfit ⟨hin.1, hin.2.1, hle _ hin.1 _ hin.2.1 _ hin.2.2⟩
   · exact holds_of_nofit hX hX' hkN hQ hfit hH
+
+/-- **The same at a constructor's frame**: a member hole level of the frame of a smaller tuple's
+holes holds an admissible item only where the larger tuple's frame does. -/
+theorem holdsF_grow (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X X' : Nat → V}
+    (hX : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X)
+    (hX' : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X') (hle : TupleLe D.N (D.idx ψ ps) X X')
+    {pre pre' : List V} {o : OccS V} (h1 : D.nP ≤ o.1) (h2 : o.1 < D.nP + D.k)
+    (hn : o.2.1.length = D.nIdx (o.1 - D.nP))
+    (hH : HoldsF (blockFrame D.nP D.k ps (D.holes ψ ps X) pre) o) :
+    HoldsF (blockFrame D.nP D.k ps (D.holes ψ ps X') pre') o := by
+  unfold HoldsF at hH ⊢
+  rw [blockFrame_hole h1 h2] at hH ⊢
+  exact holdsS_grow hkN hX hX' hle (o := (o.1 - D.nP, o.2)) ⟨by omega, hn⟩ hH
 
 end LfpDatumS
 

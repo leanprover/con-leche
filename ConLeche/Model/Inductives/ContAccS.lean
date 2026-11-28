@@ -524,6 +524,71 @@ theorem contHitS {prog : List NestHole} {dep : Nat} {wt : Expr} {n : Name} {us :
 
 end Container
 
+/-! ## The frame rule, reduced -/
+
+section FrameStep
+
+variable {env : Env} (m : EnvModelS V env) (φ : Name → Nat) (w : Nat) (ctx : NestCtx)
+
+/-- **What remains of the frame rule** (the reading half of the old `frameIterAcc`): at each
+frame, from its walked constructors, at every recorded block holding its head and every hole
+relation of the walk's context, the block at the level at the fitting pairs (N3, the old
+`grp_sort`), the group's index sets agreeing along the relation (the container's index
+telescope reads no hole, N2, the old `grp_idx_eq`), and every group constructor accessible
+(`FrameCtorAccS`, the old `frameCtor_acc` over `walkTele_acc` and the crest's reading
+`crest_read`). -/
+@[expose] def FrameReadS : Prop :=
+  ∀ {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
+    {ctors : List (ConstantVal × Nat)} {ts : List PosTree},
+    grp ≠ [] →
+    (ctx.names.contains (grp.headD default).1 = false ∧
+      (grp.headD default).1 ≠ ConLeche.quotName) →
+    (∃ L, ConLeche.nestContainer ctx (grp.headD default).1 = some (ds.length, L)) →
+    (grp.map (·.1)).Nodup →
+    (∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env
+      (ctx.hiAt prog.length) ⟨p.1, us, ds⟩ = .ok (nI, p.2)) →
+    (∀ p ∈ grp.tail, (ConLeche.nestBlockOf ctx (grp.headD default).1).contains p.1 = true) →
+    grp.map (·.1) = (grp.headD default).1 :: ConLeche.nestFrameMates ctx (grp.headD default).1 →
+    ConLeche.groupCtors ctx ds.length (grp.map (·.1)) = some ctors →
+    (∀ p ∈ grp, ConLeche.familyKeyCheck (pureOps .verified) env ctx.find?
+      (ctx.hiAt prog.length) p.1 us ds = .ok ()) →
+    PosD (pureOps .verified) env ctx
+      (.ctors ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
+        (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
+        (ConLeche.grpHoles (ctx.hiAt prog.length) grp) ctors) ts →
+    CtorsJS m φ w ctx ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
+      (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
+      (ConLeche.grpHoles (ctx.hiAt prog.length) grp) ctors →
+    ContOkS m φ w ctx →
+    ∀ D ∈ m.lfpBlocks, ∀ mm, mm < D.k → D.member mm = (grp.headD default).1 →
+    us.length = D.lps.length → ds.length = D.nP → KeyArgsOkS ds (ctx.hiAt prog.length) →
+    ∀ {P₀ : (Nat → V) → Prop} {R₀ : FrameRelS V}, HoleRelAS w ctx prog P₀ R₀ →
+    (∀ σ, P₀ σ → ∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x) →
+      (∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ σ' →
+        D.w (keyLvS D φ us) = w) ∧
+      (∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ σ' → ∀ c, InGrpS D grp c →
+        D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ) c =
+          D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ') c) ∧
+      ∀ g j, InGrpS D grp g → j < D.nctors g →
+        FrameCtorAccS D (keyLvS D φ us) (keyValsS m.M φ ds) w (HoleQS ctx prog) ctx.nP
+          (fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀) (InGrpS D grp) g j
+
+variable {m φ w ctx}
+
+/-- **The frame rule from its reading half** (the accessibility half of the old
+`frameIterAcc`): `frameAccOutS_of` at the relation's fitting pairs. -/
+theorem frameStepS_of (h : FrameReadS m φ w ctx) : FrameStepS m φ w ctx := by
+  intro prog us ds grp ctors ts hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
+    hmm hhead hul hlenP hkey P₀ R₀ hR₀ hgr
+  obtain ⟨hwD, hIs, hper⟩ := h hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
+    hmm hhead hul hlenP hkey hR₀ hgr
+  have hC := (m.lfp_ok D hD).1
+  exact ⟨hwD, frameAccOutS_of hC (fun c hc => Nat.lt_of_lt_of_le hc.1 hC.kN)
+    (fun σ σ' hr => hr.2.1) (fun σ σ' ⟨hr, h1, h2⟩ => ⟨hR₀.symm σ σ' hr, h2, h1⟩)
+    (fun σ σ' hr c hc => hIs σ σ' hr c hc) hper⟩
+
+end FrameStep
+
 /-! ## The kit -/
 
 /-- **The concrete container kit** of a walk over a model's recorded blocks (see the module
@@ -548,5 +613,29 @@ def ContAccKitS.nested {env : Env} (m : EnvModelS V env) (φ : Name → Nat) (w 
   ctorsCons := fun hnd hcrest hty hsort htele hu4 hres hidx _ ihtele ihrest =>
     ctorsConsS hnd hcrest hty hsort htele hu4 hres hidx ihtele ihrest
   seed := fun _ _ _ _ _ _ _ _ _ => trivial
+
+/-- **A nested member constructor's fields as a `TeleAccF`** (`memberCtorD_teleAccF` at the
+nested kit, the counterpart of the flat kit's use): the container premise is coverage and the
+walk context's sort at the level, read only when some field's kind is not flat. -/
+theorem memberCtorD_teleAccF_nested {env : Env} (m : EnvModelS V env) {φ : Name → Nat}
+    {w : Nat} {ctx : NestCtx} (hread : FrameReadS m φ w ctx) (hred : RedSoundS m.M φ env)
+    {nF : Nat} {crest cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
+    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
+    (hhead : ConLeche.nestResHead cur = true)
+    (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
+    (hcov : (∃ k ∈ ks, k.flat = false) → ContOkS m φ w ctx) (hfr : Frame (ctx.hiAt 0) crest)
+    {P : (Nat → V) → Prop} {R : FrameRelS V} (hP : FrameDomS m.M φ P crest)
+    (hR : HoleRelAS w ctx [] P R)
+    (hsm : ∀ mi, mi < nF → ∀ σ σ₀, underTeleF (fun l => evalF m.M φ (openDomE crest (ctx.hiAt 0) l))
+      (ctx.hiAt 0) 0 mi R σ σ₀ → SmallAtS w (evalF m.M φ (openDomE crest (ctx.hiAt 0) mi) σ)) :
+    ∃ Af : Nat → (Nat → V) → V,
+      TeleAccF w Af (HoleQS ctx []) (fun l => evalF m.M φ (openDomE crest (ctx.hiAt 0) l))
+        (ctx.hiAt 0) 0 nF R ∧
+      (∀ (i : Nat) (nd : Expr), i < nF → nds[i]? = some nd →
+        InvOnF (MentPS ctx.nP (ctx.hiAt 0) nd) (Af i)) ∧
+      ResultIdxConstS m.M φ (underTeleF (fun l => evalF m.M φ (openDomE crest (ctx.hiAt 0) l))
+        (ctx.hiAt 0) 0 nF R) (openRestE crest (ctx.hiAt 0) nF) :=
+  memberCtorD_teleAccF (ContAccKitS.nested m φ w ctx (frameStepS_of hread)) hred htele hhead hok
+    hcov hfr hP hR hsm
 
 end ConLeche.Model

@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.ContLeafS
 public import ConLeche.Model.Inductives.PosDerivAccS
+public import ConLeche.Model.Env.BlockLfpMonoS
 
 public section
 
@@ -270,6 +271,21 @@ theorem hwalk_of_frameCtorAccS {w : Nat}
         unfold mixT; rw [ite_eq_left hG]
       rw [← e]; exact h3
   rwa [mixT_self] at this
+
+open Classical in
+/-- **The container case of the carrier's growth, closed by accessibility**
+(`LfpClauseS.carrier_le_on_group'` with its `hwalk` from `hwalk_of_frameCtorAccS`): the group's
+constructors accessible along the relation, the group's index sets agreeing, the held items
+growing, the group's carrier at the first frame's key values lies below the second's. -/
+theorem carrier_le_on_group_of_acc {M : Name → List Nat → V} (h : LfpClauseS M D) {w : Nat}
+    {Q : Nat → Nat → Prop} {nP : Nat} {R₀ : FrameRelS V} {G : Nat → Prop}
+    {σ σ' : Nat → V} (hR : R₀ σ σ') (hs : KeyFitS D ψ kp σ) (hs' : KeyFitS D ψ kp σ')
+    (hidx : ∀ g, g < D.N → G g → D.idx ψ (kp σ) g = D.idx ψ (kp σ') g)
+    (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o)
+    (hacc : ∀ g j, G g → j < D.nctors g → FrameCtorAccS D ψ kp w Q nP R₀ G g j) :
+    ∀ g, g < D.N → G g → FamLe (D.idx ψ (kp σ) g) (D.carrier ψ (kp σ) g) (D.carrier ψ (kp σ') g) :=
+  h.carrier_le_on_group' hs hs' G hidx fun g _ hG _ _ j _ hf =>
+    hwalk_of_frameCtorAccS hR hidx hgrow (hacc g j hG hf.1) hf
 
 /-! ## The leaf -/
 
