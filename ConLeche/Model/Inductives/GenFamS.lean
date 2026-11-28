@@ -63,7 +63,8 @@ theorem TgtClsS.projList_tupOf {C : TgtClsS V} {M : Name → List Nat → V} {K 
 /-! ## 2. The data -/
 
 /-- **The generated family's data on values** (see the module docstring). -/
-structure GenFamS (V : Type w) [SetTheory V] (M : Name → List Nat → V) (K : Nat) where
+structure GenFamS (V : Type w) [SetTheory V] (M : Name → List Nat → V) (K : Nat)
+    (nT : Nat → Nat) where
   /-- the classes, one per recursor -/
   C : TgtClsS V
   /-- the classes are clauses -/
@@ -72,8 +73,6 @@ structure GenFamS (V : Type w) [SetTheory V] (M : Name → List Nat → V) (K : 
   ℓ : Nat
   /-- the common prefix length (parameters, motives, minors) -/
   rP : Nat
-  /-- recursor `c`'s index count -/
-  nT : Nat → Nat
   /-- the prefix lies before the major -/
   hrP : ∀ c, c < K → rP ≤ nT c
   /-- recursor `c`'s value telescope (prefix, indices, major) -/
@@ -87,7 +86,7 @@ structure GenFamS (V : Type w) [SetTheory V] (M : Name → List Nat → V) (K : 
 
 namespace GenFamS
 
-variable {M : Name → List Nat → V} {K : Nat} (G : GenFamS V M K)
+variable {M : Name → List Nat → V} {K : Nat} {nT : Nat → Nat} (G : GenFamS V M K nT)
 
 /-- famKit's motive at the prefix spine `xs` (at an index tuple, read back). -/
 @[expose] noncomputable def F (xs : List V) (c : Nat) (i x : V) : V :=
@@ -195,7 +194,7 @@ theorem split_mem (hS : G.Split) {c : Nat} (hc : c < K) {ps : List V} {x : V}
 
 variable (G) in
 /-- **The generated family** (`RecFamS`), at the recursor side's reading. -/
-@[expose] noncomputable def fam (hS : G.Split) : RecFamS V G.ℓ K (Nat × Nat × List V) G.nT where
+@[expose] noncomputable def fam (hS : G.Split) : RecFamS V G.ℓ K (Nat × Nat × List V) nT where
   rP := fun _ => G.rP
   T := G.T
   B := G.B
