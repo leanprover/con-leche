@@ -713,44 +713,49 @@ where
 
 omit [SetTheory V] in
 /-- An instantiated spine headed by a variable other than the instantiating one was headed by
-it. -/
+it, with as many arguments. -/
 theorem getAppFn_of_instantiate1_fvar {d i : Nat} {A ty : Expr} (hid : i ≠ d) :
     ∀ (E : Expr) (k : Nat), (E.instantiate1 (.fvar d A) k).getAppFn = .fvar i ty →
-      E.getAppFn = .fvar i ty := by
+      E.getAppFn = .fvar i ty ∧
+        (E.instantiate1 (.fvar d A) k).getAppArgs.length = E.getAppArgs.length := by
   intro E
   induction E with
   | app f a ihf _ =>
     intro k h
-    simp only [Expr.instantiate1, Expr.getAppFn] at h ⊢
-    exact ihf k h
+    simp only [Expr.instantiate1, Expr.getAppFn, Expr.getAppArgs, List.length_append] at h ⊢
+    obtain ⟨h1, h2⟩ := ihf k h
+    exact ⟨h1, by simp [h2]⟩
   | bvar j =>
     intro k h
     simp only [Expr.instantiate1] at h
     split at h
     · simp only [Expr.getAppFn, Expr.fvar.injEq] at h; exact absurd h.1.symm hid
     · split at h <;> simp [Expr.getAppFn] at h
-  | fvar => intro k h; simpa [Expr.instantiate1, Expr.getAppFn] using h
+  | fvar => intro k h; simp_all [Expr.instantiate1, Expr.getAppFn, Expr.getAppArgs]
   | _ => intro k h; simp [Expr.instantiate1, Expr.getAppFn] at h
 
 omit [SetTheory V] in
-/-- **The opened residual's head, below the opened levels, is the telescope body's.** -/
+/-- **The opened residual's head, below the opened levels, is the telescope body's**, with as
+many arguments. -/
 theorem piBody_head_of_open : ∀ (n : Nat) {e : Expr} {d : Nat} {xs : List Expr} {r : Expr}
     {i : Nat} {ty : Expr}, openPisAtFvars n e d = some (xs, r) → r.getAppFn = .fvar i ty →
-    i < d → (piBody n e).getAppFn = .fvar i ty
+    i < d → (piBody n e).getAppFn = .fvar i ty ∧
+      (piBody n e).getAppArgs.length = r.getAppArgs.length
   | 0, e, d, xs, r, i, ty, h, hr, _ => by
     simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨-, rfl⟩ := h
-    exact hr
+    exact ⟨hr, rfl⟩
   | n + 1, .forallE A B, d, xs, r, i, ty, h, hr, hi => by
     simp only [openPisAtFvars] at h
     split at h
     · next fvs' r' hop =>
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-      have ih := piBody_head_of_open n hop hr (by omega)
+      obtain ⟨ih1, ih2⟩ := piBody_head_of_open n hop hr (by omega)
       have hsB := stripPis_of_openPisAtFvars.stripPis_instantiate1_rev n
         (stripPis_of_openPisAtFvars n hop)
-      rw [RulesS.piBody_instantiate1 _ n 0 hsB, Nat.zero_add] at ih
-      exact getAppFn_of_instantiate1_fvar (by omega) _ _ ih
+      rw [RulesS.piBody_instantiate1 _ n 0 hsB, Nat.zero_add] at ih1 ih2
+      obtain ⟨h1, h2⟩ := getAppFn_of_instantiate1_fvar (by omega) _ _ ih1
+      exact ⟨h1, h2.symm.trans ih2⟩
     · exact nomatch h
   | _ + 1, .bvar _, _, _, _, _, _, h, _, _ | _ + 1, .fvar _ _, _, _, _, _, _, h, _, _
   | _ + 1, .sort _, _, _, _, _, _, h, _, _ | _ + 1, .const _ _, _, _, _, _, _, h, _, _
@@ -769,7 +774,8 @@ theorem canonCrest_shape {names lps : List Name} (hnd : names.Nodup) {c : Nat}
     (hopF : openPisAtFvars nF crest₀ nP = some (xFvs, Expr.mkAppN
       (.const (names.getD c .anonymous) (lps.map .param)) (fvsP ++ idxArgs))) :
     ∃ A, ConLeche.nestCanonCrest names (lps.map .param) nP cty = some A ∧
-      (A.stripPis nF).isSome = true ∧ ∃ ty, (piBody nF A).getAppFn = .fvar (nP + c) ty := by
+      (A.stripPis nF).isSome = true ∧ (∃ ty, (piBody nF A).getAppFn = .fvar (nP + c) ty) ∧
+      (piBody nF A).getAppArgs.length = idxArgs.length := by
   let ctx : NestCtx := ⟨names, lps, nP, [], [], .zero, fun _ => none, []⟩
   obtain ⟨hlP, hvP⟩ := openPisAtFvars_vars nP hopP
   have hph : ∀ j x, (ConLeche.nestPhs nP)[j]? = some x → ∃ ty, x = Expr.fvar (0 + j) ty := by
@@ -799,11 +805,35 @@ theorem canonCrest_shape {names lps : List Name} (hnd : names.Nodup) {c : Nat}
   rw [holeAbs_memberApp (ctx := ctx) hnd hc hlP (fun q x hx => by
     obtain ⟨ty, h⟩ := hvP q x hx; exact ⟨ty, by simpa using h⟩)] at hrest
   refine ⟨stripPis_of_openPisAtFvars nF hop', ?_⟩
-  obtain ⟨hfn, -⟩ := erasedEq_getApp _ _ hrest
+  obtain ⟨hfn, hlen, -⟩ := erasedEq_getApp _ _ hrest
   rw [Expr.getAppFn_mkAppN] at hfn
+  rw [Expr.getAppArgs_mkAppN] at hlen
   obtain ⟨ty, hty⟩ : ∃ ty, rest'.getAppFn = .fvar (nP + c) ty := by
     cases h : rest'.getAppFn <;> rw [h] at hfn <;> simp [Expr.getAppFn, Expr.ErasedEq] at hfn
     exact ⟨_, by rw [hfn]⟩
-  exact ⟨ty, piBody_head_of_open nF hop' hty (by simp [ctx]; omega)⟩
+  obtain ⟨h1, h2⟩ := piBody_head_of_open nF hop' hty (by simp [ctx]; omega)
+  exact ⟨⟨ty, h1⟩, by rw [h2, hlen]; simp [Expr.getAppArgs]⟩
+
+/-! ## The crest's opened domains are the datum's fields -/
+
+/-- **The datum's fields at holes `hs` are the flat telescope of the walk's crest's opened
+domains** read at the constructor frames (the `hT` of `LfpDatumS.fitAcc_of_teleAccF`). -/
+theorem fields_teleEq_openDom {env env₁ : Env} {m : EnvModelS V env} {m₁ : EnvModelS V env₁}
+    (hag₁ : AgreeOn env m.M m₁.M) {p : BlockShape} (isorts : List (List Level)) {c j : Nat}
+    {A crest : Expr}
+    (hA : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c j).1.type
+      = some A)
+    (hres : A.constsResolve env = true) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
+    (hE : Expr.ErasedEq crest A) (hw : Expr.WScoped (p.nP + p.k) crest) (ψ : Name → Nat)
+    {ps hs : List V} (hp : ps.length = p.nP) (hh : hs.length = p.k) :
+    TeleEq ((BlockDataS.ofRun m.M p isorts).toLfp.fields ψ c j ps hs)
+      (teleOfDom (fun l pre hs => evalF m₁.M ψ (openDomE crest (p.nP + p.k) l)
+          (blockFrame p.nP p.k ps hs pre)) hs 0 (blkCtor p c j).2 []) := by
+  have hcr : blkCrest p c j = A := by simp [blkCrest, hA]
+  show TeleEq (evalTele m.M ψ (crestVal ps hs) (blkCtor p c j).2 ρ₀ (blkCrest p c j)) _
+  rw [hcr, evalTele_congr_M hag₁ _ _ hres, crestVal_eq_blockFrame hp hh,
+    ← evalTele_erasedEq _ _ _ _ hE]
+  exact teleEq_openDomE p.nP p.k ps hs crest _ crest [] (fun _ => by simp) (by simpa using
+    hw.fvarsBelow) (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
 
 end ConLeche.Model
