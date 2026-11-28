@@ -279,6 +279,27 @@ theorem inj_mem (h : LfpClauseS M D) {ψ : Name → Nat} {ps : List V}
   rw [← h.carrier_eq hp hc]
   exact (h.fibre ψ ps hp _ (lfpTuple_mem _ _ _ _) c hc t ht _).mpr ⟨j, fs, hf, rfl⟩
 
+/-- **Induction on the carrier** (task NOTERM, L5 Block; what a member class's `GraphRecKit.ind`
+row reads): a property of the carrier's elements, one per component and index tuple, holds on
+the whole carrier as soon as it holds at every injection of a hole fit at a tuple of the space
+below the carrier all of whose elements have it (`lfpTuple_induction` at the separated tuple,
+read through `fibre`). -/
+theorem induction (h : LfpClauseS M D) {ψ : Name → Nat} {ps : List V}
+    (hp : FitsS (D.params ψ) ps) (P : Nat → V → V → Prop)
+    (hP : ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) Y →
+      TupleLe D.N (D.idx ψ ps) Y (D.carrier ψ ps) →
+      (∀ m, m < D.N → ∀ t, t ∈ˢ D.idx ψ ps m → ∀ y, y ∈ˢ SetTheory.app (Y m) t → P m t y) →
+      ∀ c, c < D.N → ∀ t, t ∈ˢ D.idx ψ ps c → ∀ j fs, D.HFits ψ ps Y t c j fs →
+        P c t (D.inj ψ c j fs)) :
+    ∀ c, c < D.N → ∀ t, t ∈ˢ D.idx ψ ps c → ∀ x, x ∈ˢ SetTheory.app (D.carrier ψ ps c) t →
+      P c t x := by
+  refine lfpTuple_induction (h.closed hp) (h.mono hp) (h.maps ψ ps hp) P
+    fun c hc t ht x hx => ?_
+  have hS := sepTuple_mem (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) P
+  obtain ⟨j, fs, hf, rfl⟩ := (h.fibre ψ ps hp _ hS c hc t ht x).mp hx
+  exact hP _ hS (sepTuple_le _ _ _ _ P)
+    (fun m _ t ht y hy => (mem_app_sepTuple_imp ht hy).2) c hc t ht j fs hf
+
 end LfpClauseS
 
 /-! ## The block records -/
