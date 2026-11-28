@@ -12,7 +12,8 @@ The value form of `Model/DivMod.lean`.  `DivModS` (`Model/Env/LawsS.lean`) state
 `DivModClausesV` at the model's level-free constants `fun n => M n []`, so the law is a pure
 value fact over finitely many stored names:
 
-* `divModClausesV_congr` — the clauses read the valuation only at `dmValNames c`;
+* `divModClausesV_congr` — the clauses read the valuation only at `dmValNames c` (model-free;
+  moved here from `Model/DivMod.lean`, which imports this file);
 * `divModS_cons_fresh` — preservation across a fresh cons that is no WF operation: every name
   the clauses read is stored (`dmValNames_stored`), so the agreement moves none of them;
 * `eqLawS_cons_valueKind` — the `Eq` law at a value-kind cons, with no freshness premise
@@ -147,15 +148,17 @@ theorem dmValNames_stored {c : Name} (hc : c ∈ ConLeche.natDivModNames)
 
 /-! ## Preservation across a fresh cons -/
 
-/-- **`DivModS` at a fresh cons that is no WF operation**: the guard and pins by
-`natOpGuard_cons`/`natOpDepsOk_cons`, the clauses by `divModClausesV_congr` at the stored heads,
-which the agreement does not move. -/
-theorem divModS_cons_fresh {M M' : Name → List Nat → V} {c₀ : ConstantInfo}
+/-- **One WF operation's entry at a fresh cons** that is not it: the guard and pins by
+`natOpGuard_cons`/`natOpDepsOk_cons`, the clauses by `divModClausesV_congr` at the stored
+heads, which the agreement does not move. -/
+theorem divModS_entry_cons {M M' : Name → List Nat → V} {c₀ : ConstantInfo}
     (h : DivModS env M) (hfresh : env.find? c₀.name = none) (hag : AgreeOn env M M')
-    (hnothead : c₀.name ∉ ConLeche.natDivModNames) :
-    DivModS (env.consC c₀) M' := by
-  intro c hcN ci hf₂
-  have hne : c₀.name ≠ c := by rintro rfl; exact hnothead hcN
+    {c : Name} (hcN : c ∈ ConLeche.natDivModNames) (hne : c₀.name ≠ c) {ci : ConstantInfo}
+    (hf₂ : (env.consC c₀).find? c = some ci) :
+    natOpGuard (env.consC c₀) c = true ∧
+    (ConLeche.natOpDeps c).all (ConLeche.natOpPinnedOk (env.consC c₀)) = true ∧
+    ∀ x y : V, x ∈ˢ M' ConLeche.natName [] → y ∈ˢ M' ConLeche.natName [] →
+      DivModClausesV V (fun n => M' n []) c x y := by
   rw [find?_consC_ne hne] at hf₂
   obtain ⟨hg, hpin, hclauses⟩ := h c hcN ci hf₂
   have hstored := dmValNames_stored hcN hg (by simp [hf₂])
@@ -165,6 +168,13 @@ theorem divModS_cons_fresh {M M' : Name → List Nat → V} {c₀ : ConstantInfo
     ConLeche.Verify.natOpDepsOk_cons hfresh hpin, fun x y hx hy => ?_⟩
   rw [← hnat] at hx hy
   exact (divModClausesV_congr hcN (fun n hn => by rw [hmove n hn])).mp (hclauses x y hx hy)
+
+/-- **`DivModS` at a fresh cons that is no WF operation.** -/
+theorem divModS_cons_fresh {M M' : Name → List Nat → V} {c₀ : ConstantInfo}
+    (h : DivModS env M) (hfresh : env.find? c₀.name = none) (hag : AgreeOn env M M')
+    (hnothead : c₀.name ∉ ConLeche.natDivModNames) :
+    DivModS (env.consC c₀) M' := fun c hcN _ hf₂ =>
+  divModS_entry_cons h hfresh hag hcN (by rintro rfl; exact hnothead hcN) hf₂
 
 /-- **`EqLawS` at a value-kind cons**, with no freshness premise: `Eq`'s pin is an `indInfo`,
 so a non-inductive cons named `Eq` makes the law's premise false (`basis_pinned` at the
