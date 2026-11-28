@@ -30,7 +30,7 @@ indices `≥ p` bumped by one, `p ≤ d` the shift point); the two runs
 step in lock-step, results relating by the shift.  One claim per core
 entry point, over an arbitrary record (`ShiftClaims r`), one helper lemma
 per record-parameterized body helper (against that record), one fixpoint
-induction at the knot (`shiftClaims`, `knot_induct` with two-point
+induction at the knot (`shiftClaims`, `knot_induct_le` with two-point
 admissibility).  Setting `p := d` and shrinking with `shiftFrom_eq_self`
 turns the bisimulation into
 `whnfCore mode eager env (d+1) e = whnfCore mode eager env d e` for `e` scoped at
@@ -309,7 +309,9 @@ private theorem piResidual_shiftFrom {p : Nat} :
 
 Stated over an arbitrary record `r` of the core's entry points: the
 claims are tied at the knot by fixpoint induction (`shiftClaims`), whose
-steps see an approximation of the knot, not the knot. -/
+steps see an approximation of the knot.  The approximation lies below the
+knot, so its scoping (`CoreFns.Scoped`, which the walks read) is the knot's,
+not a claim of the induction. -/
 
 /-- A slot of shape depth → term (`whnf`, `infer`, `inferIO`) commutes
 with the fvar shift. -/
@@ -2948,31 +2950,29 @@ end Helpers
 
 /-! ## The knot
 
-Fixpoint induction (`knot_induct`), one claim per slot: the shift
-equation and the scoping preservation the walks read.  The equations
-relate two runs of the same slot (`admissible_apply2_eq`/`3_eq`, the
-two-point admissibility of `KnotInduct`); scoping is a success claim. -/
+Fixpoint induction with the knot in view (`knot_induct_le`), one claim per
+slot: the shift equation.  The equations relate two runs of the same slot
+(`admissible_apply2_eq`/`3_eq`, the two-point admissibility of `KnotInduct`).
+The scoping the walks read is not a claim of the induction: the approximation
+lies below the knot, so its successes are the knot's, whose scoping is proved
+already (`whnfCore_WScoped`, `whnf_WScoped`, `inferTypeCore_WScoped`,
+`inferTypeIO_WScoped`). -/
 
-/-- The claims at a term-valued slot of shape depth → term. -/
+/-- The claim at a term-valued slot of shape depth → term. -/
 private theorem admissible_exprSlot :
-    admissible (fun f : Nat → Expr → CheckM Expr => ExprShift f ∧ ExprScoped f) :=
-  admissible_and _ _
-    (admissible_pi _ fun p => admissible_pi _ fun d => admissible_pi _ fun _ =>
-      admissible_pi _ fun e => admissible_pi _ fun _ =>
-        admissible_apply2_eq (d + 1) d (shiftFrom p e) e _ (CheckM.map_bot (shiftFrom p)))
-    (CheckM.admissible_runs2 fun d e e' => WScoped d e → WScoped d e')
+    admissible (fun f : Nat → Expr → CheckM Expr => ExprShift f) :=
+  admissible_pi _ fun p => admissible_pi _ fun d => admissible_pi _ fun _ =>
+    admissible_pi _ fun e => admissible_pi _ fun _ =>
+      admissible_apply2_eq (d + 1) d (shiftFrom p e) e _ (CheckM.map_bot (shiftFrom p))
 
-/-- The claims at `whnfCore`'s slot (argument order of the knot:
+/-- The claim at `whnfCore`'s slot (argument order of the knot:
 depth, term, cheap flag). -/
 private theorem admissible_whnfCoreSlot :
     admissible (fun wc : Nat → Expr → Bool → CheckM Expr =>
-      WhnfCoreShift (fun c d e => wc d e c) ∧
-        ∀ d e c e', wc d e c = .ok e' → WScoped d e → WScoped d e') :=
-  admissible_and _ _
-    (admissible_pi _ fun c => admissible_pi _ fun p => admissible_pi _ fun d =>
-      admissible_pi _ fun _ => admissible_pi _ fun e => admissible_pi _ fun _ =>
-        admissible_apply3_eq (d + 1) d (shiftFrom p e) e c c _ (CheckM.map_bot (shiftFrom p)))
-    (CheckM.admissible_runs3 fun d e _ e' => WScoped d e → WScoped d e')
+      WhnfCoreShift (fun c d e => wc d e c)) :=
+  admissible_pi _ fun c => admissible_pi _ fun p => admissible_pi _ fun d =>
+    admissible_pi _ fun _ => admissible_pi _ fun e => admissible_pi _ fun _ =>
+      admissible_apply3_eq (d + 1) d (shiftFrom p e) e c c _ (CheckM.map_bot (shiftFrom p))
 
 /-- The claim at a definitional-equality slot. -/
 private theorem admissible_defeqSlot :
@@ -2982,49 +2982,56 @@ private theorem admissible_defeqSlot :
       admissible_pi _ fun _ =>
         admissible_apply3_eq (d + 1) d (shiftFrom p a) a (shiftFrom p b) b id rfl
 
-/-- The approximation record satisfies the claims when its slots do. -/
+/-- Below the knot, a record's slots preserve scoping: the knot's do. -/
+private theorem CoreFns.Scoped.of_le {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+    (h : r ⊑ pureFns mode eager env) : CoreFns.Scoped r :=
+  { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
+    wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)
+    wsInfer := fun hx => inferTypeCore_WScoped henv (CheckM.ok_of_le (h.2.2.1 _ _) hx)
+    wsIO := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.2.2.2 _ _) hx) }
+
+/-- The io view below the knot's io view: its `infer` slot is the io slot. -/
+private theorem CoreFns.Scoped.of_le_io {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+    (h : r.ioView ⊑ pureFnsIO mode eager env) : CoreFns.Scoped r.ioView :=
+  { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
+    wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)
+    wsInfer := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.1 _ _) hx)
+    wsIO := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.2.2.2 _ _) hx) }
+
+/-- The approximation record satisfies the claims when its slots do (its
+scoping from lying below the knot). -/
 private theorem knotRec_claims {wc : Bool → Nat → Expr → Bool → CheckM Expr}
     {io inf wh : Bool → Nat → Expr → CheckM Expr} {dq : Bool → Nat → Expr → Expr → CheckM Bool}
-    (hwc : ∀ eager, WhnfCoreShift (fun c d e => wc eager d e c) ∧
-      ∀ d e c e', wc eager d e c = .ok e' → WScoped d e → WScoped d e')
-    (hio : ∀ eager, ExprShift (io eager) ∧ ExprScoped (io eager))
-    (hdq : ∀ eager, DefEqShift (dq eager))
-    (hinf : ∀ eager, ExprShift (inf eager) ∧ ExprScoped (inf eager))
-    (hwh : ∀ eager, ExprShift (wh eager) ∧ ExprScoped (wh eager)) (eager : Bool) :
+    (hwc : ∀ eager, WhnfCoreShift (fun c d e => wc eager d e c))
+    (hio : ∀ eager, ExprShift (io eager)) (hdq : ∀ eager, DefEqShift (dq eager))
+    (hinf : ∀ eager, ExprShift (inf eager)) (hwh : ∀ eager, ExprShift (wh eager))
+    (hs : CoreFns.Scoped (knotRec wc io dq inf wh eager)) :
     ShiftClaims (knotRec wc io dq inf wh eager) :=
-  { wsCore := fun h hw => (hwc eager).2 _ _ _ _ h hw, wsWhnf := (hwh eager).2,
-    wsInfer := (hinf eager).2, wsIO := (hio eager).2,
-    whnfCore := (hwc eager).1, whnf := (hwh eager).1, infer := (hinf eager).1,
-    defeq := hdq eager, defeqE := hdq true, inferIO := (hio eager).1 }
+  { toScoped := hs, whnfCore := hwc eager, whnf := hwh eager, infer := hinf eager,
+    defeq := hdq eager, defeqE := hdq true, inferIO := hio eager }
 
 /-- **The bisimulation**: every entry point of the knot commutes with
 the fvar shift. -/
 theorem shiftClaims {env : Env} (henv : EnvWF env) (eager : Bool) :
     ShiftClaims (pureFns mode eager env) := by
-  have h := knot_induct mode env
-    (fun _ wc => WhnfCoreShift (fun c d e => wc d e c) ∧
-      ∀ d e c e', wc d e c = .ok e' → WScoped d e → WScoped d e')
-    (fun _ f => ExprShift f ∧ ExprScoped f) (fun _ f => ExprShift f ∧ ExprScoped f)
-    (fun _ f => ExprShift f ∧ ExprScoped f) (fun _ dq => DefEqShift dq)
+  have h := knot_induct_le mode env
+    (fun _ wc => WhnfCoreShift (fun c d e => wc d e c)) (fun _ f => ExprShift f)
+    (fun _ f => ExprShift f) (fun _ f => ExprShift f) (fun _ dq => DefEqShift dq)
     (fun _ => admissible_whnfCoreSlot) (fun _ => admissible_exprSlot)
     (fun _ => admissible_exprSlot) (fun _ => admissible_exprSlot) (fun _ => admissible_defeqSlot)
-    (fun _ _ _ _ _ hwc hio hdq hinf hwh eager =>
-      have hS := knotRec_claims hwc hio hdq hinf hwh eager
-      ⟨whnfCore_step henv hS, fun _ _ _ _ h hw =>
-        whnfCoreBody_WScoped henv hS.wsCore hS.wsWhnf h hw⟩)
-    (fun _ _ _ _ _ hwc hio hdq hinf hwh eager =>
-      have hS := knotRec_claims hwc hio hdq hinf hwh eager
-      ⟨whnf_step henv hS, fun h hw => whnfBody_WScoped henv hS.wsCore h hw⟩)
-    (fun _ _ _ _ _ hwc hio hdq hinf hwh eager =>
-      have hS := knotRec_claims hwc hio hdq hinf hwh eager
-      ⟨infer_step henv hS, fun h hw => inferBody_WScoped henv hS.wsInfer hS.wsWhnf h hw⟩)
-    (fun _ _ _ _ hwc hio hdq hwh eager =>
-      have hS := (knotRec_claims hwc hio hdq hio hwh eager).ioView
-      ⟨inferIO_step henv hS, fun h hw => inferBodyIO_WScoped henv hS.wsInfer hS.wsWhnf h hw⟩)
-    (fun _ _ _ _ _ hwc hio hdq hinf hwh eager =>
-      defeq_step henv (knotRec_claims hwc hio hdq hinf hwh eager))
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager => whnfCore_step henv
+      (knotRec_claims hwc hio hdq hinf hwh (.of_le henv (hle eager))))
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager => whnf_step henv
+      (knotRec_claims hwc hio hdq hinf hwh (.of_le henv (hle eager))))
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager => infer_step henv
+      (knotRec_claims hwc hio hdq hinf hwh (.of_le henv (hle eager))))
+    (fun _ _ _ _ hwc hio hdq hwh hle eager => inferIO_step henv
+      { toScoped := .of_le_io henv (hle eager), whnfCore := hwc eager, whnf := hwh eager,
+        infer := hio eager, defeq := hdq eager, defeqE := hdq true, inferIO := hio eager })
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager => defeq_step henv
+      (knotRec_claims hwc hio hdq hinf hwh (.of_le henv (hle eager))))
   exact knotRec_claims (fun e => (h e).1) (fun e => (h e).2.2.2.2) (fun e => (h e).2.2.2.1)
-    (fun e => (h e).2.2.1) (fun e => (h e).2.1) eager
+    (fun e => (h e).2.2.1) (fun e => (h e).2.1) (.of_le henv PartialOrder.rel_refl)
 
 /-! ## Depth invariance -/
 
