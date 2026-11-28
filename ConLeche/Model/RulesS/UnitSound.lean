@@ -363,7 +363,8 @@ theorem UnitLike.struct_sound {env : Env} (m : EnvModelS V env) {d n : Nat} {T w
   obtain rfl : cvC = cvC' := by
     rw [hfC] at hfC'
     exact (ConstantInfo.ctorInfo.inj (Option.some.inj hfC')).1
-  have hlenC : us.length = (ConstantInfo.ctorInfo cvC nPc nFc Tc).toConstantVal.levelParams.length := by
+  have hlenC : us.length =
+      (ConstantInfo.ctorInfo cvC nPc nFc Tc).toConstantVal.levelParams.length := by
     show us.length = cvC.levelParams.length
     rw [hlpsC, ← hlpsT']; exact hus
   have hwC := (m.const_at hfC hlenC φ σ ρ₀).1.1

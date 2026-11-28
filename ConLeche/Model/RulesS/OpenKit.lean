@@ -196,7 +196,8 @@ theorem openPisAtFvars_sem : ∀ (n : Nat) {C : Expr} {i : Nat} {fvs : List Expr
       have htele' : evalTele M φ (setF σ i z) n (push z ρ₀) body =
           evalTele M φ σ n (push z ρ₀) body :=
         evalTele_congr_σ hag n (push z ρ₀) hbB
-      have hfit1 : FitsS (evalTele M φ (setF σ i z) n ρ₀ (body.instantiate1 (.fvar i dom))) zs' := by
+      have hfit1 :
+          FitsS (evalTele M φ (setF σ i z) n ρ₀ (body.instantiate1 (.fvar i dom))) zs' := by
         rw [htele, htele']; exact hfit'
       obtain ⟨hfr, hσr, hσx, hev, hwdr, hdom⟩ := openPisAtFvars_sem n zs' (setF σ i z) h'
         (Frame.open hfdom hwb hbb hLb) hs1 hz hσ1 hwd1 hfit1

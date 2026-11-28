@@ -167,7 +167,8 @@ theorem Red.proj_sound {env : Env} (m : EnvModelS V env) {d : Nat} {sn : Name} {
       (e.getAppArgs.map (eval m.M φ σ ρ₀)) := by
     rw [List.length_map]
     unfold teleS
-    rw [evalTele_fvar_irrel σ₀ σ _ _ (e := cvC₀.type.instantiateLevelParams cvC₀.levelParams us) hnfC]
+    rw [evalTele_fvar_irrel σ₀ σ _ _
+      (e := cvC₀.type.instantiateLevelParams cvC₀.levelParams us) hnfC]
     exact hfitσ
   have hproj := hB _ (by rw [List.length_map, hlen]) hsp hfit₀
     (by rw [← hev]; exact hne)

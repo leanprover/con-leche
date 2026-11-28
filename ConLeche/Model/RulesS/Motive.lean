@@ -159,7 +159,8 @@ at the earlier arguments, and the residual is graded. -/
 @[expose] def PeelFit (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V) :
     Expr → List Expr → Prop
   | T, [] => WellDenoted M φ σ ρ₀ T
-  | .forallE A B, a :: as => eval M φ σ ρ₀ a ∈ˢ eval M φ σ ρ₀ A ∧ PeelFit M φ σ (B.instantiate1 a) as
+  | .forallE A B, a :: as =>
+    eval M φ σ ρ₀ a ∈ˢ eval M φ σ ρ₀ A ∧ PeelFit M φ σ (B.instantiate1 a) as
   | _, _ :: _ => False
 
 /-- **`CertsF`' motive**: the full-grade certificate establishes its arguments' grading and

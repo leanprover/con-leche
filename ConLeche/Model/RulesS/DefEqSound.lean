@@ -496,7 +496,8 @@ theorem DefEq.structEta_sound {env : Env} (m : EnvModelS V env) {d : Nat}
     hmemFam hneB
   -- the constructor side's spine fits the constructor's telescope
   have hψ : lv φ us = lv φ us' := lv_eq_of_isEquivList hus φ
-  have hlvc : us'.length = (ConstantInfo.ctorInfo cvc cnP cnF cT).toConstantVal.levelParams.length := by
+  have hlvc : us'.length =
+      (ConstantInfo.ctorInfo cvc cnP cnF cT).toConstantVal.levelParams.length := by
     show us'.length = cvc.levelParams.length
     rw [hlps]; exact hlv
   obtain ⟨hwTC, hmemC⟩ := m.const_at hctor hlvc φ σ ρ₀
