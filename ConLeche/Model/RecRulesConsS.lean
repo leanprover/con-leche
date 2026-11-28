@@ -47,29 +47,6 @@ theorem EnvExtS.findProj {env env' : Env} (hx : EnvExtS env env') (T : Name) (i 
 
 /-! ## Reading alike in two agreeing models -/
 
-section Congr
-
-variable {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn env M M') {φ : Name → Nat}
-include hM
-
-theorem evalTele_congr_M {σ : Nat → V} :
-    ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, e.constsResolve env = true →
-      evalTele M φ σ n ρ e = evalTele M' φ σ n ρ e
-  | 0, _, _, _ => rfl
-  | n + 1, ρ, .forallE A B, h => by
-    simp only [Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [evalTele]
-    rw [eval_congr_M hM _ h.1]
-    congr 1; funext a
-    exact evalTele_congr_M n (push a ρ) h.2
-  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
-  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
-  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
-    simp only [evalTele]
-    congr 1; funext _
-    exact evalTele_congr_M n ρ rfl
-
-end Congr
 
 theorem constsResolve_piBody {env : Env} : ∀ (n : Nat) {e : Expr}, e.constsResolve env = true →
     (piBody n e).constsResolve env = true

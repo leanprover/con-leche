@@ -142,7 +142,7 @@ theorem EnvModelS.defn_at {env : Env} (m : EnvModelS V env) {n : Name} {cv : Con
 `m.M` on the stored names — the stored types and values resolve in `env` (`EnvWF`), so they read
 alike.  The value laws and the block records are given for the new model (`hlaws`, `hlfp`):
 their transports along `AgreeOn` are the installs' (the old `*_cons_fresh` lemmas, L6). -/
-noncomputable def EnvModelS.agree {env : Env} (m : EnvModelS V env)
+@[expose] noncomputable def EnvModelS.agree {env : Env} (m : EnvModelS V env)
     {M' : Name → List Nat → V} (hM : AgreeOn env m.M M') (hlaws : EnvLawsS V env M')
     (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS env M' D) : EnvModelS V env where
   wf := m.wf
@@ -173,7 +173,7 @@ noncomputable def EnvModelS.agree {env : Env} (m : EnvModelS V env)
 
 /-- **The empty environment's model** (the fold's base case): every constant `∅`; every law
 is vacuous. -/
-noncomputable def EnvModelS.empty : EnvModelS V Env.empty where
+@[expose] noncomputable def EnvModelS.empty : EnvModelS V Env.empty where
   wf := ⟨fun c hc => (by cases hc), fun c hc => (by cases hc), fun t ht => (by cases ht),
     fun c hc => (by cases hc), fun c hc => (by cases hc), fun c hc => (by cases hc)⟩
   M := fun _ _ => SetTheory.empty
@@ -208,7 +208,7 @@ noncomputable def EnvModelS.empty : EnvModelS V Env.empty where
   lfp_ok := fun _ hD => nomatch hD
 
 /-- **Record a block** (`EnvModelM.addLfp`): the block install's production step. -/
-noncomputable def EnvModelS.addLfp {env : Env} (m : EnvModelS V env) (D : LfpDatumS V)
+@[expose] noncomputable def EnvModelS.addLfp {env : Env} (m : EnvModelS V env) (D : LfpDatumS V)
     (h : LfpOkS env m.M D) : EnvModelS V env :=
   { m with
     lfpBlocks := D :: m.lfpBlocks
