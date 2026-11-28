@@ -45,6 +45,7 @@ public import ConLeche.Semantics.IsModelBasis
 public import ConLeche.Semantics.Eval
 public import ConLeche.Semantics.EvalWD
 public import ConLeche.Semantics.EvalTele
+public import ConLeche.Semantics.EvalKit
 
 @[expose] public section
 

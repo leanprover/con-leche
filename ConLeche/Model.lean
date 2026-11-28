@@ -154,6 +154,7 @@ public import ConLeche.Model.Env.EnvModelS
 public import ConLeche.Model.RulesS.Motive
 public import ConLeche.Model.RulesS.RedSound
 public import ConLeche.Model.RulesS.InferSound
+public import ConLeche.Model.RulesS.IORel
 
 @[expose] public section
 
