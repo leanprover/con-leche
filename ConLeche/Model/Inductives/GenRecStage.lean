@@ -4,10 +4,9 @@ public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.RecStage
 public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.ClassGenSyntax
-import ConLeche.Model.Inductives.ClassGenRead
-import ConLeche.Model.Inductives.NestPosOut
-import ConLeche.Model.Inductives.StructFrameKit
 import ConLeche.Verify.Inductives.NestScope
+import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Rules.InferBridge
 import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Verify.Leaves
@@ -80,7 +79,6 @@ theorem classRead_recCls_motive {nP : Nat} {nPc : Name → Nat} {recs : List Rec
 end ConLeche
 
 namespace ConLeche.Model
-open ConLeche.Semantics
 open ConLeche.Verify
 open ConLeche (CheckMode Env Expr Name Level ConstantVal openPisAtFvars closeTelescope
   ClassGen ClassGenScoped SameDoms EndsInSort classGenRecTy classBinder)
