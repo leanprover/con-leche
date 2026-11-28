@@ -22,10 +22,9 @@ verbatim) turns it, at the valuation `fun _ => x` of a member `x` of the element
 `app (value's value) x = x`: both sides are members of the element type, a type, so the point
 does not separate them (`IsTy.eq_of_ne_pt`).
 
-**The leaf off its arity** (`reduceLeafS`).  `ReduceOpsS` is stated at every level values
-`vals`, while the operation is level-free; at `vals ≠ []` the leaf is the identity on
-`M elem vals`, so the law holds there by `app_lamV` whatever the element type's junk value is.
-(Stating `ReduceOpsS` at `vals.length = cv.levelParams.length` would make this unnecessary.)
+**The leaf** is the value's value at every level values: the operation is level-free and
+`ReduceOpsS` reads it at its arity `[]` (task NOTERM, L6c), so where the type is a truth value
+the leaf is the point at every level values, as every proof's is.
 -/
 
 namespace ConLeche.Model
@@ -37,15 +36,6 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 variable {env : Env}
-
-/-- **A compiler-trust operation's leaf**: its value's value `a` at its arity (no level
-values), the identity on the element type's value elsewhere. -/
-@[expose] noncomputable def reduceLeafS (M : Name → List Nat → V) (c : Name) (a : V) :
-    List Nat → V :=
-  fun vals => if vals = [] then a else lamV (M (reduceElemName c) vals) fun x => x
-
-theorem reduceLeafS_nil (M : Name → List Nat → V) (c : Name) (a : V) :
-    reduceLeafS M c a [] = a := by simp [reduceLeafS]
 
 /-- The element type expression is the element inductive's bare constant. -/
 theorem reduceElemTy_eq_const (c : Name) :
@@ -90,19 +80,18 @@ theorem reduceOpsS_install (m : EnvModelS V env) {cv : ConstantVal} {value' type
       ConLeche.Semantics.ReducePinRun env
         (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩)) cv.name value') :
     ReduceOpsS (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩))
-      (MWith m.M cv.name (reduceLeafS m.M cv.name (eval m.M φ σ₀ ρ₀ value'))) := by
-  have hag := agreeOn_MWith (M := m.M)
-    (reduceLeafS m.M cv.name (eval m.M φ σ₀ ρ₀ value')) hfresh
+      (MWith m.M cv.name fun _ => eval m.M φ σ₀ ρ₀ value') := by
+  have hag := agreeOn_MWith (M := m.M) (fun _ => eval m.M φ σ₀ ρ₀ value') hfresh
   intro c hcN cvR hf₂ hpin
   by_cases hne : (ConstantInfo.axiomInfo ⟨cv.name, cv.levelParams, type'⟩).name = c
   case neg =>
     rw [find?_consC_ne hne] at hf₂
     obtain ⟨hel, hid⟩ := m.laws.reduce_ops c hcN cvR hf₂ hpin
     have hsome : (env.find? c).isSome = true := by rw [hf₂]; rfl
-    refine ⟨?_, fun vals x hx => ?_⟩
+    refine ⟨?_, fun x hx => ?_⟩
     · rw [ConLeche.Env.find?_cons_of_isSome hfresh hel]; exact hel
     · rw [← hag _ hsome, ← hag _ hel] at *
-      exact hid vals x hx
+      exact hid x hx
   -- the installing operation
   have hcn : c = cv.name := hne.symm
   subst hcn
@@ -117,15 +106,9 @@ theorem reduceOpsS_install (m : EnvModelS V env) {cv : ConstantVal} {value' type
   obtain ⟨ciE, hfE, hlpE, htyE⟩ := ConLeche.Verify.reduceElem_sort helemOk
   have hsE : (env.find? (reduceElemName cv.name)).isSome = true := by rw [hfE]; rfl
   refine ⟨by rw [ConLeche.Env.find?_cons_of_isSome hfresh hsE]; exact hsE, ?_⟩
-  intro vals x hx
+  intro x hx
   rw [← hag _ hsE] at hx
   simp only [MWith_self]
-  by_cases hv : vals = []
-  case neg =>
-    simp only [reduceLeafS, hv, ite_false]
-    exact app_lamV hx
-  subst hv
-  rw [reduceLeafS_nil]
   -- the element type is a type
   have hEmem : m.M (reduceElemName cv.name) [] ∈ˢ (univ 1 : V) := by
     have h := (m.const_ty _ _ hfE [] (by rw [hlpE]; rfl)).2

@@ -269,9 +269,9 @@ theorem reduceOpsS_cons_fresh {M M' : Name → List Nat → V} {c₀ : ConstantI
   rw [find?_consC_ne hne] at hf
   obtain ⟨hel, hid⟩ := h c hc cv hf hpin
   have hsome : (env.find? c).isSome = true := by rw [hf]; rfl
-  refine ⟨?_, fun vals x hx => ?_⟩
+  refine ⟨?_, fun x hx => ?_⟩
   · rw [ConLeche.Env.find?_cons_of_isSome hfresh hel]; exact hel
   · rw [← hag _ hsome, ← hag _ hel] at *
-    exact hid vals x hx
+    exact hid x hx
 
 end ConLeche.Model
