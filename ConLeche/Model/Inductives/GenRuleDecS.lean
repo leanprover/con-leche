@@ -21,7 +21,19 @@ The rows `GenRecRules.lean` and `GenRecPins.lean` name, discharged from the run:
   `ihParts_erase`), and the minor premise is a binder of the stored type, which resolves in the
   constructors' environment (`classConstOk`);
 * `genPinLps_of` — `GenPinLpsS` at an outside class (`GenRecRun.nestedRead`);
-* `genRulePins_of'` — the pins' grading with the two pin rows asked only at outside classes.
+* `genRulePins_of'` — the pins' grading with the two pin rows asked only at outside classes;
+* `genIhdS_congr`, `genIhdRNF_of`, `genRun_ihdRNF`, `genRuleIhdS_of` — `GenRuleIhdS` at a run,
+  under the model-free `GenCtorNamesS` (a class's constructors carry distinct names).
+
+Not here: `GenPinDsS` (the class parameters graded at every fitting prefix — by the stored
+type's inference at the major's depth, the claims, and annotation-invariance of `WellDenoted`;
+no index fit is available) and `GenRuleDecS`.  Note on `GenRuleDecS`: its conjunct
+`ys = C.ps c pre ++ ys.drop cnP` does not follow from `RecRuleLawS`'s premises (nothing ties the
+constructor spine's parameters to the prefix); what `genIotaRowsS_of` needs of it is only
+`ctorApp … ys = C.injX c j fs` (the clause's constructor value ignores the parameters).  And at
+a `Prop` class (`w = 0`) under `ℓ = 0` the decoding fit is not determined by the major (every
+element is the point): the old rows (`BlockRuleRows3`) were asked only at `ℓ ≠ 0`, the `ℓ = 0`
+case closed separately (both sides the point, `genRuleRaZ`).
 -/
 
 namespace ConLeche.Model
