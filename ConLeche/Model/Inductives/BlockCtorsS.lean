@@ -1310,4 +1310,231 @@ theorem fieldsSmall {D : LfpDatumS V} {ψ : Name → Nat} {ps : List V} {c j : N
   rw [hl] at this
   exact mem_tg_of_mem_univ (by simpa using this)
 
+/-! ## The fields are small: the normal form's sort check, read through the walk's outputs -/
+
+section FieldsOk
+
+variable {M : Name → List Nat → V} {φ : Name → Nat}
+
+/-- **The frames of the walk under its first `i` fields**: the input frames, extended by each
+opened domain in turn (the frames `OutTeleS` reads its `i`-th output at). -/
+@[expose] def chainS (M : Name → List Nat → V) (φ : Name → Nat) :
+    Expr → Nat → ((Nat → V) → Prop) → Nat → (Nat → V) → Prop
+  | _, _, P, 0 => P
+  | .forallE A B, d, P, i + 1 =>
+    chainS M φ (B.instantiate1 (.fvar d A)) (d + 1) (underDom P d (evalF M φ A)) i
+  | _, _, P, _ + 1 => P
+
+/-- **`OutTeleS`, field by field**: the `i`-th output is closed, scoped at its level, and reads
+as the `i`-th opened domain at the frames under the first `i` fields. -/
+theorem outTele_flat {ctx : NestCtx} {prog : List ConLeche.NestHole} :
+    ∀ (ks : List NestFieldKind) (nds : List Expr) (e : Expr) (d : Nat) (P : (Nat → V) → Prop),
+      OutTeleS M φ ctx prog ks nds d P e →
+      ∀ i nd, nds[i]? = some nd → nd.looseBVarsBounded 0 = true ∧ Expr.WScoped (d + i) nd ∧
+        ∀ σ, chainS M φ e d P i σ → evalF M φ nd σ = evalF M φ (openDomE e d i) σ
+  | [], [], _, _, _, _, i, nd, h => by simp at h
+  | k :: ks, nd₀ :: nds, .forallE A B, d, P, h, i, nd, hnd => by
+    obtain ⟨⟨hb, hw, -, hev⟩, hrest⟩ := h
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hnd
+      subst hnd
+      exact ⟨hb, by simpa using hw, fun σ hσ => hev σ hσ⟩
+    | succ i =>
+      obtain ⟨h1, h2, h3⟩ := outTele_flat ks nds _ (d + 1) _ hrest i nd (by simpa using hnd)
+      exact ⟨h1, by rw [show d + (i + 1) = d + 1 + i by omega]; exact h2, fun σ hσ => h3 σ hσ⟩
+  | [], _ :: _, _, _, _, h, _, _, _ | _ :: _, [], _, _, _, h, _, _, _ => by
+    cases ‹Expr› <;> exact h.elim
+  | _ :: _, _ :: _, .bvar _, _, _, h, _, _, _ | _ :: _, _ :: _, .fvar _ _, _, _, h, _, _, _
+  | _ :: _, _ :: _, .sort _, _, _, h, _, _, _ | _ :: _, _ :: _, .const _ _, _, _, h, _, _, _
+  | _ :: _, _ :: _, .app _ _, _, _, h, _, _, _ | _ :: _, _ :: _, .lam _ _, _, _, h, _, _, _
+  | _ :: _, _ :: _, .letE _ _ _, _, _, h, _, _, _ | _ :: _, _ :: _, .lit _, _, _, h, _, _, _
+  | _ :: _, _ :: _, .proj _ _ _, _, _, h, _, _, _ => h.elim
+
+/-- **A constructor frame holding a fit of the opened domains lies under the fields.** -/
+theorem chainS_blockFrame {nP k : Nat} {ps hs : List V} :
+    ∀ (xs : List V) (n : Nat) (e : Expr) (pre : List V) (P : (Nat → V) → Prop),
+      P (blockFrame nP k ps hs pre) → xs.length ≤ n → (e.stripPis n).isSome = true →
+      (∀ i, i < xs.length → xs.getD i empty ∈ˢ
+        evalF M φ (openDomE e (nP + k + pre.length) i) (blockFrame nP k ps hs (pre ++ xs.take i))) →
+      chainS M φ e (nP + k + pre.length) P xs.length (blockFrame nP k ps hs (pre ++ xs))
+  | [], _, _, pre, P, hP, _, _, _ => by simpa [chainS] using hP
+  | x :: xs, n, e, pre, P, hP, hl, hst, hfit => by
+    obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by simp at hl; omega⟩
+    match e, hst with
+    | .forallE A B, hst =>
+      simp only [Expr.stripPis, Option.isSome_map] at hst
+      have hx : x ∈ˢ evalF M φ A (blockFrame nP k ps hs pre) := by
+        simpa [openDomE] using hfit 0 (by simp)
+      have hP' : underDom P (nP + k + pre.length) (evalF M φ A)
+          (blockFrame nP k ps hs (pre ++ [x])) :=
+        ⟨_, x, (blockFrame_snoc nP k ps hs pre x).symm, hP, hx⟩
+      have := chainS_blockFrame xs n' (B.instantiate1 (.fvar (nP + k + pre.length) A))
+        (pre ++ [x]) _ hP' (by simp at hl; omega) (Expr.stripPis_instantiate1_isSome n' 0 hst)
+        (fun i hi => by
+          have := hfit (i + 1) (by simp; omega)
+          simp only [openDomE, List.take_succ_cons, List.getD_cons_succ] at this
+          simpa [Nat.add_assoc] using this)
+      simp only [List.length_cons, chainS]
+      simpa [Nat.add_assoc] using this
+
+/-- A flat telescope whose domains lie in a universe along every fit is small there. -/
+theorem teleIn_teleOfDom {w : Nat} {D : Nat → List V → List V → V} {hs : List V} :
+    ∀ (n l : Nat) (pre : List V),
+      (∀ xs : List V, xs.length < n →
+        (∀ i, i < xs.length → xs.getD i empty ∈ˢ D (l + i) (pre ++ xs.take i) hs) →
+        D (l + xs.length) (pre ++ xs) hs ∈ˢ (univ w : V)) →
+      TeleIn w (teleOfDom D hs l n pre)
+  | 0, _, _, _ => trivial
+  | n + 1, l, pre, h => by
+    refine ⟨by simpa using h [] (by simp) (fun i hi => absurd hi (by simp)), fun a ha => ?_⟩
+    refine teleIn_teleOfDom n (l + 1) (pre ++ [a]) fun xs hl hfit => ?_
+    have := h (a :: xs) (by simp; omega) (fun i hi => by
+      cases i with
+      | zero => simpa using ha
+      | succ i =>
+        have := hfit i (by simp at hi; omega)
+        simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
+    simpa [Nat.add_assoc, Nat.add_comm 1] using this
+
+/-- **The fields are small, from the normal form's sort check** (the clause's `fieldsOk`): every
+field of the walk's normal form `tyN` (its opened domain `D`) is inferred into a sort below the
+block's at the holes' context, and reads — the walk's outputs, `OutTeleS` — as the crest's
+opened domain at the frames under the earlier fields; so at every fit of the crest's domains
+each domain lies in the block's universe.  `tyN`'s frame and leaves and the result's closedness
+are the walk's syntactic outputs. -/
+theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModelS V env₁) (hoff₁ : OffBase env₁ m₁.M)
+    {ψ : Name → Nat} {ctx : NestCtx} {ks : List NestFieldKind} {nds : List Expr}
+    {C tyN cur : Expr} {nP k nF : Nat} {s : Level} {sorts : List Level}
+    {ps hs : List V} {P : (Nat → V) → Prop}
+    (hfrC : Frame (nP + k) C) (hstC : (C.stripPis nF).isSome = true)
+    (hP0 : P (blockFrame nP k ps hs [])) (hσC : FvarsOk m₁.M ψ (blockFrame nP k ps hs []) C)
+    (hout : OutTeleS m₁.M ψ ctx [] ks nds (nP + k) P C) (hlenN : nds.length = nF)
+    (htyN : tyN = ConLeche.closeTelescope nds (nP + k) cur)
+    (hfrN : Frame (nP + k) tyN) (hsubN : LeavesSub tyN C) (hcur : cur.looseBVarsBounded 0 = true)
+    {xq : List Expr × Expr} (hxq : openPisAtFvars nF tyN (nP + k) = some xq)
+    (hsorts : ConLeche.FieldSorts .verified env₁ (Level.isEquiv s .zero == some true) false s
+      (nP + k) xq.1 [] nF sorts)
+    (hw0 : s.eval ψ ≠ 0) :
+    TeleIn (s.eval ψ) (teleOfDom (fun l pre hs => evalF m₁.M ψ (openDomE C (nP + k) l)
+      (blockFrame nP k ps hs pre)) hs 0 nF []) := by
+  have hflat := outTele_flat (M := m₁.M) (φ := ψ) ks nds C (nP + k) P hout
+  have hisP : (Level.isEquiv s .zero == some true) = false := by
+    cases h : Level.isEquiv s .zero with
+    | none => rfl
+    | some b =>
+      cases b with
+      | false => rfl
+      | true => exact absurd ((Level.isEquiv_sound h ψ).trans rfl) hw0
+  -- the normal form's opened domains are the outputs, up to annotations
+  obtain ⟨xs', rest', hop', -, hdomE⟩ := open_of_erasedEq_closeTelescope nds (nP + k) cur tyN
+    (fun nd hnd => by
+      obtain ⟨i, hi⟩ := List.getElem?_of_mem hnd
+      exact (hflat i nd hi).1) hcur (by rw [htyN]; exact Expr.ErasedEq.rfl _)
+  rw [hlenN, hxq] at hop'
+  obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj hop').symm
+  obtain ⟨hlx, hvx⟩ := openPisAtFvars_vars nF hxq
+  have hwx := (ConLeche.openPisAtFvars_WScoped nF tyN (nP + k) hxq hfrN.1).1
+  have hbx := (ConLeche.Verify.openPisAtFvars_bounded nF hxq hfrN.2.1).2
+  -- the frames
+  let fr : List V → Nat → V := fun xs => blockFrame nP k ps hs xs
+  let Fit : List V → Prop := fun xs => ∀ i, i < xs.length →
+    xs.getD i empty ∈ˢ evalF m₁.M ψ (openDomE C (nP + k) i) (fr (xs.take i))
+  have hagr : ∀ (xs : List V) (l : Nat), l ≤ xs.length → ∀ q, q < nP + k + l →
+      fr xs q = fr (xs.take l) q := by
+    intro xs l hl q hq
+    show blockFrame nP k ps hs xs q = blockFrame nP k ps hs (xs.take l) q
+    unfold blockFrame
+    by_cases h1 : q < nP
+    · simp [h1]
+    by_cases h2 : q < nP + k
+    · simp [h1, h2]
+    · simp only [h1, h2, ↓reduceIte]
+      rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt
+        (by omega)]
+  -- THE INDUCTION over the fields
+  have key : ∀ l, l < nF → ∀ xs : List V, xs.length = l → Fit xs →
+      ∃ D, xq.1[l]? = some (.fvar (nP + k + l) D) ∧ Expr.WScoped (nP + k + l) D ∧
+        FvarsOk m₁.M ψ (fr xs) D ∧ WellDenotedTy m₁.M ψ (fr xs) ρ₀ D ∧
+        eval m₁.M ψ (fr xs) ρ₀ D ∈ˢ (univ (s.eval ψ) : V) ∧
+        eval m₁.M ψ (fr xs) ρ₀ D = evalF m₁.M ψ (openDomE C (nP + k) l) (fr xs) := by
+    intro l
+    induction l using Nat.strongRecOn with
+    | _ l ih =>
+    intro hl xs hxl hfit
+    obtain ⟨fv, ty, u, hfv, -, hinf, hens, hle, -⟩ := hsorts.2 l hl
+    obtain ⟨D, rfl⟩ := hvx l fv hfv
+    have hwD : Expr.WScoped (nP + k + l) D := by
+      have := hwx _ (List.mem_of_getElem? hfv)
+      simp only [Expr.WScoped] at this
+      exact this.2
+    have hbD : D.looseBVarsBounded 0 = true := hbx _ (List.mem_of_getElem? hfv)
+    -- its leaves: the crest's, or earlier openers
+    have hleaf : ∀ q ∈ D.fvarLeaves, q ∈ C.fvarLeaves ∨ ∃ l', l' < l ∧
+        xq.1[l']? = some (.fvar q.1 q.2) ∧ q.1 = nP + k + l' := by
+      intro q hq
+      have hq' : q ∈ (Expr.fvar (nP + k + l) D).fvarLeaves := by
+        simp [Expr.fvarLeaves, hq]
+      rcases ConLeche.Verify.openPisAtFvars_leaves nF hxq q
+          (Or.inr ⟨_, List.mem_of_getElem? hfv, hq'⟩) with h | h
+      · exact Or.inl (hsubN q h)
+      · obtain ⟨l', hl'⟩ := List.getElem?_of_mem h
+        obtain ⟨ty', hty'⟩ := hvx l' _ hl'
+        simp only [Expr.fvar.injEq] at hty'
+        have hlt := (Expr.WScoped_leaves D hwD q hq).1
+        exact Or.inr ⟨l', by omega, hl', hty'.1⟩
+    have hfrD : Frame (nP + k + l) D := ⟨hwD, hbD, fun q hq => by
+      rcases hleaf q hq with h | ⟨l', -, hl', -⟩
+      · exact hfrC.2.2 q h
+      · exact hbx _ (List.mem_of_getElem? hl')⟩
+    have hσD : FvarsOk m₁.M ψ (fr xs) D := by
+      intro q hq
+      rcases hleaf q hq with h | ⟨l', hl', hq', hqi⟩
+      · exact RulesS.FvarsOk.congr_below (fun z hz => hagr xs 0 (by omega) z (by omega)) hfrC.1 hσC q h
+      · obtain ⟨D', hD', hwD', hσD', hTD', -, hevD'⟩ :=
+          ih l' hl' (by omega) (xs.take l') (by simp; omega) (fun i hi => by
+            have := hfit i (by simp at hi; omega)
+            simp only [List.length_take] at hi
+            rwa [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt (by omega),
+              ← List.getD_eq_getElem?_getD, List.take_take, Nat.min_eq_left (by omega)])
+        rw [hq'] at hD'
+        obtain ⟨q1, q2⟩ := q
+        obtain ⟨rfl, rfl⟩ : q1 = nP + k + l' ∧ q2 = D' := by
+          simpa using (Option.some.inj hD')
+        have hag : ∀ z, z < nP + k + l' → fr (xs.take l') z = fr xs z :=
+          fun z hz => (hagr xs l' (by omega) z hz).symm
+        have hfb := hwD'.fvarsBelow
+        refine ⟨?_, (WD_congr_σ hag _ hfb).mp hTD'.1, by
+          rw [← eval_congr_σ hag _ hfb]; exact hTD'.2⟩
+        show fr xs (nP + k + l') ∈ˢ _
+        rw [← eval_congr_σ hag _ hfb, hevD']
+        have hx := hfit l' (by omega)
+        have hfrq : fr xs (nP + k + l') = xs.getD l' empty := by
+          show blockFrame nP k ps hs xs (nP + k + l') = _
+          unfold blockFrame
+          simp [show ¬ (nP + k + l' < nP) by omega, show ¬ (nP + k + l' < nP + k) by omega]
+        rw [hfrq]; exact hx
+    obtain ⟨hwdD, hmD⟩ := sortRowAt (harvestClaims m₁ hoff₁ ψ) m₁.wf hinf hens hfrD _ hσD
+    have hmD' : eval m₁.M ψ (fr xs) ρ₀ D ∈ˢ (univ (s.eval ψ) : V) :=
+      univ_mono (Level.leq_sound (hle hisP) ψ) _ hmD
+    -- the domain is the output's, which is the crest's
+    obtain ⟨nd, hnd⟩ : ∃ nd, nds[l]? = some nd :=
+      ⟨_, List.getElem?_eq_getElem (by omega)⟩
+    have hE := hdomE l _ nd hfv hnd
+    have hchain : chainS m₁.M ψ C (nP + k) P l (fr xs) := by
+      have := chainS_blockFrame (M := m₁.M) (φ := ψ) xs nF C [] P hP0 (by omega) hstC
+        (fun i hi => by simpa using hfit i hi)
+      simpa [hxl] using this
+    have hev := (hflat l nd hnd).2.2 _ hchain
+    refine ⟨D, hfv, hwD, hσD, ⟨hwdD, IsTy_of_mem_univ hmD'⟩, hmD', ?_⟩
+    rw [show eval m₁.M ψ (fr xs) ρ₀ D = eval m₁.M ψ (fr xs) ρ₀ nd from eval_erasedEq _ _ _ hE]
+    exact hev
+  refine teleIn_teleOfDom nF 0 [] fun xs hl hfit => ?_
+  obtain ⟨D, -, -, -, -, hm, hev⟩ := key xs.length hl xs rfl (fun i hi => by
+    simpa using hfit i hi)
+  simp only [Nat.zero_add, List.nil_append]
+  rw [← hev]; exact hm
+
+end FieldsOk
+
 end ConLeche.Model
