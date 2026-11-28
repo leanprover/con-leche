@@ -89,11 +89,11 @@ variable {V : Type w} [SetTheory V] (D : LfpDatumS V)
 def member (mm : Nat) : Name := D.names.getD mm .anonymous
 
 /-- The tuple of index-tuple sets at the parameters. -/
-noncomputable def idx (ψ : Name → Nat) (ps : List V) : Nat → V :=
+@[expose] noncomputable def idx (ψ : Name → Nat) (ps : List V) : Nat → V :=
   fun c => towerSet (D.u c ψ) (D.ids c ψ ps)
 
 /-- **The carrier**: the least pre-fixed tuple of the operator. -/
-noncomputable def carrier (ψ : Name → Nat) (ps : List V) : Nat → V :=
+@[expose] noncomputable def carrier (ψ : Name → Nat) (ps : List V) : Nat → V :=
   lfpTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps)
 
 /-- **Member `m`'s hole value** at the tuple `X`: the abstraction over its indices of `X m` at
@@ -107,7 +107,7 @@ noncomputable def holes (ψ : Name → Nat) (ps : List V) (X : Nat → V) : List
 
 /-- **The hole fit**: `fs` fits component `c`'s constructor `j` at the holes of `(ps, X)`, and
 its result index values are the components of the index tuple `t`. -/
-def HFits (ψ : Name → Nat) (ps : List V) (X : Nat → V) (t : V) (c j : Nat) (fs : List V) :
+@[expose] def HFits (ψ : Name → Nat) (ps : List V) (X : Nat → V) (t : V) (c j : Nat) (fs : List V) :
     Prop :=
   j < D.nctors c ∧ FitsS (D.fields ψ c j ps (D.holes ψ ps X)) fs ∧
     (D.resIdx ψ c j ps (D.holes ψ ps X) fs).length = D.nIdx c ∧
@@ -292,7 +292,7 @@ def LfpStoredS (env : Env) (D : LfpDatumS V) : Prop :=
 /-- **A recorded block's formers have its telescope's value** (`LfpReads`): a former showing
 its telescope is syntactically an `n`-fold `∀` over a sort, and its stored type's value is the
 function space over its own parameters and indices into the block's universe. -/
-def LfpReadsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+@[expose] def LfpReadsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   ∀ mm, mm < D.k → ∃ cv caps, env.find? (D.member mm) = some (.indInfo cv caps) ∧
     cv.levelParams = D.lps ∧ D.nP + D.nIdx mm = caps.nparams + caps.nIdx ∧
     (ConLeche.formerDefHeaded cv = false →
@@ -312,7 +312,7 @@ stored constructor type's parameters fit where the block's do; its canonical abs
 parameters and holes is an `nF`-fold `∀` whose domains agree with the clause's fields with
 holes and whose body is member `c`'s hole at the result indices — at every hole frame whose
 holes lie in their hole types. -/
-def LfpCtorReadsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+@[expose] def LfpCtorReadsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   D.names.length = D.k ∧
   ∀ c, c < D.k → ∀ j, j < D.nctors c → ∃ cv iT,
     env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) ∧
@@ -342,7 +342,7 @@ def LfpCapsS (env : Env) (D : LfpDatumS V) : Prop :=
             (ConLeche.structPsAt nF nPc ++ es))
 
 /-- **Everything recorded of one block** (`EnvModelM.lfp_ok`'s conjunction). -/
-def LfpOkS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+@[expose] def LfpOkS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   LfpClauseS M D ∧ LfpStoredS env D ∧ LfpReadsS env M D ∧ LfpCtorReadsS env M D ∧
     LfpCapsS env D
 
