@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Modular.IsModel
 public import ConLeche.Verify.Driver.SeesCtx
 import ConLeche.Verify.Driver.SeesOwn
-import ConLeche.Model.OfEnvModelM
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.Driver.Reach
 

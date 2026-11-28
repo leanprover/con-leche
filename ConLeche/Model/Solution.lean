@@ -102,3 +102,19 @@ theorem challenge_isModel {dsS ds : Array Declaration}
       exact solution_isModel hS hC
 
 end ConLeche.Model.Solution
+
+namespace ConLeche
+
+open SetTheory
+open ConLeche.Cached (checkDecls checkChallenge)
+
+/-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
+a model in every set theory** (task NOTERM: `hind` explicit, temporary). -/
+theorem solution_model_exists (V : Type w) [SetTheory V] (hind : Model.IndTierS V)
+    (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
+    (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
+    (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
+    ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+  Model.Solution.challenge_isModel hind solution challenge
+
+end ConLeche
