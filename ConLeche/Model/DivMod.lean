@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.NatSem
+public import ConLeche.Model.DivModS
 
 public section
 
@@ -39,118 +40,6 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 variable {env : Env}
-
-/-! ## The names a clause block reads -/
-
-/-- Every head a `DivModClausesV` block can mention: the frame's `Nat`
-and its two constructors, the two `Bool` constructors, the guard's
-`Nat.ble`, the operation itself, and its recurrence dependencies.
-(`natBleName` is in `natOpDeps c` for every WF-recursive `c`, but it is
-listed here too so the congruence's users need not know that.) -/
-@[expose] def dmValNames (c : Name) : List Name :=
-  ConLeche.natName :: ConLeche.boolTrueName :: ConLeche.boolFalseName ::
-    ConLeche.natZeroName :: ConLeche.natSuccName :: ConLeche.natBleName ::
-    c :: ConLeche.natOpDeps c
-
--- The nine branches sit at different depths of `DivModClausesV`'s
--- `if`-chain, so `if_true` fires in one of them and `if_false` in the
--- rest.
-set_option linter.unusedSimpArgs false in
-/-- **The clauses read the valuation only at `dmValNames`.**  Proved
-per operation: with `c` concrete the `if`-chain reduces to one branch,
-and that branch's heads are exactly the ones supplied. -/
-theorem divModClausesV_congr {val val' : Name → V} {c : Name} {x y : V}
-    (hc : c ∈ ConLeche.natDivModNames)
-    (h : ∀ n ∈ dmValNames c, val n = val' n) :
-    DivModClausesV V val c x y ↔ DivModClausesV V val' c x y := by
-  have hT := h ConLeche.boolTrueName (by simp [dmValNames])
-  have hF := h ConLeche.boolFalseName (by simp [dmValNames])
-  have hZ := h ConLeche.natZeroName (by simp [dmValNames])
-  have hS := h ConLeche.natSuccName (by simp [dmValNames])
-  have hB := h ConLeche.natBleName (by simp [dmValNames])
-  rcases (show c = ConLeche.natDivName ∨ c = ConLeche.natModName ∨
-      c = ConLeche.natGcdName ∨ c = ConLeche.natLandName ∨
-      c = ConLeche.natLorName ∨ c = ConLeche.natXorName ∨
-      c = ConLeche.natShiftLeftName ∨ c = ConLeche.natShiftRightName
-      from by
-    simpa [ConLeche.natDivModNames] using hc) with
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · have hc' := h ConLeche.natDivName (by decide)
-    have hSub := h ConLeche.natSubName (by decide)
-    simp +decide only [DivModClausesV, ite_false, ite_true, hT, hF, hZ, hS, hB, hc', hSub]
-  · have hc' := h ConLeche.natModName (by decide)
-    have hSub := h ConLeche.natSubName (by decide)
-    simp +decide only [DivModClausesV, ite_false, ite_true, hT, hF, hZ, hS, hB, hc', hSub]
-  · have hc' := h ConLeche.natGcdName (by decide)
-    have hMod := h ConLeche.natModName (by decide)
-    simp +decide only [DivModClausesV, ite_false, ite_true, hT, hF, hZ, hS, hB, hc', hMod]
-  · have hc' := h ConLeche.natLandName (by decide)
-    have hAdd := h ConLeche.natAddName (by decide)
-    have hMul := h ConLeche.natMulName (by decide)
-    have hDiv := h ConLeche.natDivName (by decide)
-    have hMod := h ConLeche.natModName (by decide)
-    simp +decide only [DivModClausesV, ite_false, ite_true, hT, hF, hZ, hS, hB, hc', hAdd,
-      hMul, hDiv, hMod]
-  · have hc' := h ConLeche.natLorName (by decide)
-    have hAdd := h ConLeche.natAddName (by decide)
-    have hSub := h ConLeche.natSubName (by decide)
-    have hMul := h ConLeche.natMulName (by decide)
-    have hDiv := h ConLeche.natDivName (by decide)
-    have hMod := h ConLeche.natModName (by decide)
-    simp +decide only [DivModClausesV, ite_false, ite_true, hT, hF, hZ, hS, hB, hc', hAdd,
-      hSub, hMul, hDiv, hMod]
-  · have hc' := h ConLeche.natXorName (by decide)
-    have hAdd := h ConLeche.natAddName (by decide)
-    have hMul := h ConLeche.natMulName (by decide)
-    have hDiv := h ConLeche.natDivName (by decide)
-    have hMod := h ConLeche.natModName (by decide)
-    simp +decide only [DivModClausesV, ite_false, ite_true, hT, hF, hZ, hS, hB, hc', hAdd,
-      hMul, hDiv, hMod]
-  · have hc' := h ConLeche.natShiftLeftName (by decide)
-    have hSub := h ConLeche.natSubName (by decide)
-    have hMul := h ConLeche.natMulName (by decide)
-    simp +decide only [DivModClausesV, ite_false, ite_true, hT, hF, hZ, hS, hB, hc', hSub,
-      hMul]
-  · have hc' := h ConLeche.natShiftRightName (by decide)
-    have hSub := h ConLeche.natSubName (by decide)
-    have hDiv := h ConLeche.natDivName (by decide)
-    simp +decide only [DivModClausesV, ite_false, ite_true, hT, hF, hZ, hS, hB, hc', hSub,
-      hDiv]
-
-/-! ## Every mentioned head is stored -/
-
-/-- **The guard stores every head the clauses read.**  `natOpGuard`'s
-inversion supplies the numeral heads (`natLitSupported`), the
-dependencies, and — because a WF-recursive name is in the `Bool`
-branch of the guard — the two `Bool` constructors; the operation
-itself is stored by hypothesis. -/
-theorem dmValNames_stored {c : Name} (hc : c ∈ ConLeche.natDivModNames)
-    (hg : natOpGuard env c = true) (hcs : (env.find? c).isSome = true) :
-    ∀ n ∈ dmValNames c, (env.find? n).isSome = true := by
-  obtain ⟨hs, hdeps, hbool⟩ := ConLeche.natOpGuard_inv hg
-  obtain ⟨⟨ciT, hfT, -⟩, ⟨ciF, hfF, -⟩⟩ :=
-    hbool (Or.inr (Or.inr (by simpa using hc)))
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, -⟩ :=
-    ConLeche.natLitSupported_inv hs
-  have hble : ConLeche.natBleName ∈ ConLeche.natOpDeps c := by
-    rcases (show c = ConLeche.natDivName ∨ c = ConLeche.natModName ∨
-        c = ConLeche.natGcdName ∨ c = ConLeche.natLandName ∨
-        c = ConLeche.natLorName ∨ c = ConLeche.natXorName ∨
-        c = ConLeche.natShiftLeftName ∨ c = ConLeche.natShiftRightName
-        from by
-      simpa [ConLeche.natDivModNames] using hc) with
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-  intro n hn
-  simp only [dmValNames, List.mem_cons] at hn
-  rcases hn with rfl | rfl | rfl | rfl | rfl | rfl | rfl | hn
-  · simp [hfN]
-  · simp [hfT]
-  · simp [hfF]
-  · simp [hfZ]
-  · simp [hfS]
-  · exact hdeps _ hble
-  · exact hcs
-  · exact hdeps n hn
 
 /-! ## Preservation across a fresh cons -/
 
