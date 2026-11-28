@@ -99,7 +99,7 @@ theorem allTruth_mem_univZero (ps : List Prop) : (allTruth ps : V) ∈ˢ (univZe
   truthVal_mem_univZero _
 
 theorem allTruth_mem_univ (ps : List Prop) (w : Nat) : (allTruth ps : V) ∈ˢ (univ w : V) :=
-  truthVal_mem_univ _ w
+  truthVal_mem_univ_all _ w
 
 theorem IsTy_allTruth (ps : List Prop) : IsTy (allTruth ps : V) := IsTy_truthVal _
 
@@ -146,7 +146,7 @@ theorem eqsTruth_mem_univZero (as bs : List V) : eqsTruth as bs ∈ˢ (univZero 
   truthVal_mem_univZero _
 
 theorem eqsTruth_mem_univ (as bs : List V) (w : Nat) : eqsTruth as bs ∈ˢ (univ w : V) :=
-  truthVal_mem_univ _ w
+  truthVal_mem_univ_all _ w
 
 theorem IsTy_eqsTruth (as bs : List V) : IsTy (eqsTruth as bs) := IsTy_truthVal _
 

@@ -116,11 +116,11 @@ theorem univ_injective {n m : Nat} (h : (univ n : V) = univ m) : n = m := by
   · exact absurd h.symm (key hl)
 
 /-- **A truth value is in every universe.** -/
-theorem truthVal_mem_univ (p : Prop) (w : Nat) : (truthVal p : V) ∈ˢ univ w :=
+theorem truthVal_mem_univ_all (p : Prop) (w : Nat) : (truthVal p : V) ∈ˢ univ w :=
   univ_mono (Nat.zero_le w) _ (univ_zero (V := V) ▸ truthVal_mem_univZero p)
 
 /-- `ω` is in every universe above `0`. -/
-theorem omega_mem_univ_pos {w : Nat} (hw : w ≠ 0) : (omega : V) ∈ˢ univ w := by
+theorem omega_mem_univ_of_ne_zero {w : Nat} (hw : w ≠ 0) : (omega : V) ∈ˢ univ w := by
   obtain ⟨w', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw
   exact omega_mem_univ_succ w'
 
