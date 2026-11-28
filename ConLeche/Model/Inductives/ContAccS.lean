@@ -121,6 +121,10 @@ structure ContBlockOkS (env : Env) (ctx : NestCtx) (D : LfpDatumS V) : Prop wher
     ds.length = D.nP →
     ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env hi ⟨D.member c, us, ds⟩
       = .ok (nI, cty) → nI = D.nIdx c
+  /-- the members distinct (a frame's holes are the members', one each) -/
+  nodup : D.names.Nodup
+  /-- the operator as wide as the members (no instance components) -/
+  wid : D.N = D.k
 
 /-- **Coverage** (the old `ContCover`). -/
 structure ContCoverS {env : Env} (m : EnvModelS V env) (ctx : NestCtx) : Prop where

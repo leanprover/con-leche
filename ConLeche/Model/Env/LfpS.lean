@@ -332,7 +332,8 @@ stored constructor type's parameters fit where the block's do; its canonical abs
 (`nestCanonCrest`, every member application abstracted) mentions no member, and read at the
 parameters and holes is an `nF`-fold `∀` whose domains agree with the clause's fields with
 holes and whose body is member `c`'s hole at the result indices — at every hole frame whose
-holes lie in their hole types. -/
+holes lie in their hole types; the result indices are the body's arguments' values (read by a
+container frame at another frame's holes, task NOTERM sub-lane N). -/
 @[expose] def LfpCtorReadsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   D.names.length = D.k ∧
   ∀ c, c < D.k → ∀ j, j < D.nctors c → ∃ cv iT,
@@ -342,6 +343,10 @@ holes lie in their hole types. -/
       (cv.type.stripPis D.nP).isSome = true → FitsS (teleS M ψ D.nP cv.type) ps) ∧
     ∃ A, ConLeche.nestCanonCrest D.names (cv.levelParams.map .param) D.nP cv.type = some A ∧
       A.nestOcc D.names 0 0 = false ∧ (A.stripPis (D.nF c j)).isSome = true ∧
+      (∃ (ty : Expr) (args : List Expr),
+        piBody (D.nF c j) A = Expr.mkAppN (.fvar (D.nP + c) ty) args ∧
+        ∀ (ψ : Name → Nat) (ps hs fs : List V), FitsS (D.params ψ) ps →
+          D.resIdx ψ c j ps hs fs = args.map (eval M ψ (crestVal ps hs) (pushList fs ρ₀))) ∧
       ∀ (ψ : Name → Nat) (ps hs : List V), FitsS (D.params ψ) ps → hs.length = D.k →
         (∀ m, m < D.k → hs.getD m empty ∈ˢ
           piTele (D.ids m ψ ps) fun _ => (univ (D.w ψ) : V)) →

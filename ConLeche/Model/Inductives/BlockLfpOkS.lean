@@ -80,6 +80,8 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
   · obtain ⟨cv, iT, ty, hf, hfv, hlps, hpars, hA, hocc, hsA, hbody, hAr, hargs, -⟩ :=
       hctor c hc j hj
     refine ⟨cv, iT, hf, hfv, hlps, hpars, crest c j, hA, hocc, hsA,
+      ⟨ty, idxArgs c j, hbody, fun ψ ps hs fs _ =>
+        List.map_congr_left fun a ha => eval_congr_M hM _ (hargs a ha)⟩,
       fun ψ ps hs hp _ _ => ?_⟩
     obtain ⟨hT, hb⟩ := ofStored_ctor_reads (names := names) (lps := lps) (k := k)
       (resSort := resSort) (nIdx := nIdx) (formerTy := formerTy) (u := u) (nctors := nctors)

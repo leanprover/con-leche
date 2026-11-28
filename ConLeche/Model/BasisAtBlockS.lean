@@ -333,9 +333,12 @@ theorem lfpOkS_eqCopy {env' : Env} {M : Name → List Nat → V} (p : Name)
     refine ⟨_, _, hR, rfl, rfl, fun ψ ps hp _ => ?_,
       .app (.fvar 2 (.sort .zero)) (.fvar 1 (.sort .zero)), hcanon,
       (by decide : Expr.nestOcc [eqName] 0 0 (.app (.fvar 2 (.sort .zero)) (.fvar 1 (.sort .zero)))
-        = false), rfl, fun ψ ps hs hp hl _ => ?_⟩
+        = false), rfl, ⟨_, [.fvar 1 (.sort .zero)], rfl, fun ψ ps hs fs hp => ?_⟩,
+      fun ψ ps hs hp hl _ => ?_⟩
     · match ps, hp with
       | [A, a], ⟨hA, ha, _⟩ => exact ⟨hA, ha, trivial⟩
+    · match ps, hp with
+      | [A, a], _ => rfl
     · match ps, hp, hs, hl with
       | [A, a], _, [h], _ =>
         refine ⟨ConLeche.SetTheory.Tower.TeleEq.refl _, fun fs hfs => ?_⟩

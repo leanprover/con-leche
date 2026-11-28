@@ -143,6 +143,32 @@ theorem whnfTelescope_length {ops : ConLeche.CheckerOps CheckM} {env : Env} :
       simp [whnfTelescope_length n (i + 1) _ bs' s' hq]
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- **A recorded member's family telescope is `nP + nIdx` binders over a sort**: its stored type
+where that shows its telescope, else its reduct (`whnfTelescope`'s closed telescope). -/
+theorem familyTelescope_sortTele {env : Env} {m : EnvModelS V env} {D : LfpDatumS V}
+    (hD : D ∈ m.lfpBlocks) {c : Nat} (hc : c < D.k) {cv : ConstantVal} {caps : IndCaps}
+    (hf : env.find? (D.member c) = some (.indInfo cv caps)) {tyC : Expr}
+    (hfam : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC) :
+    SortTele (D.nP + D.nIdx c) tyC := by
+  obtain ⟨-, -, hRd, -, -⟩ := m.lfp_ok D hD
+  obtain ⟨cv', caps', hf', -, hcount, hshape, -⟩ := hRd c hc
+  rw [hf] at hf'
+  obtain ⟨rfl, rfl⟩ : cv = cv' ∧ caps = caps' := by simpa using hf'
+  rw [hcount]
+  rcases ConLeche.familyTelescope_cases hfam with ⟨hd, rfl⟩ | ⟨-, cvR, hr, rfl⟩
+  · obtain ⟨hs, s, hb⟩ := hshape hd
+    exact SortTele.of_piBody _ _ s hs hb
+  · unfold ConLeche.reducedFormer at hr
+    simp only [bind, Except.bind] at hr
+    split at hr
+    · simp at hr
+    rename_i q hq
+    obtain ⟨bs, s⟩ := q
+    simp only [pure, Except.pure, Except.ok.injEq] at hr
+    subst hr
+    rw [← whnfTelescope_length _ 0 _ bs s hq]
+    exact SortTele.closeTelescope bs 0 s
+
 /-! ## Coverage -/
 
 /-- **A recorded block, as the container case reads it** (`ContBlockOkS`), from its record and
@@ -177,30 +203,13 @@ theorem contBlockOkS_of {env : Env} {m : EnvModelS V env} {ex : List Name} (h : 
   nIdx := fun c hc hi us ds nI cty hlen hI => by
     obtain ⟨cvC, capsC, tyC, hfC, hfam, hF⟩ := ConLeche.nestInstType_inv hI
     rw [hfind] at hfC
-    obtain ⟨-, -, hRd, -, -⟩ := m.lfp_ok D hD
-    obtain ⟨cv, caps, hf, -, hcount, hshape, -⟩ := hRd c hc
-    rw [hfC] at hf
-    obtain ⟨rfl, rfl⟩ : cvC = cv ∧ capsC = caps := by simpa using hf
-    -- the family telescope: `nP + nIdx` binders over a sort
-    have hST : SortTele (D.nP + D.nIdx c) tyC := by
-      rw [hcount]
-      rcases ConLeche.familyTelescope_cases hfam with ⟨hd, rfl⟩ | ⟨-, cvR, hr, rfl⟩
-      · obtain ⟨hs, s, hb⟩ := hshape hd
-        exact SortTele.of_piBody _ _ s hs hb
-      · unfold ConLeche.reducedFormer at hr
-        simp only [bind, Except.bind] at hr
-        split at hr
-        · simp at hr
-        rename_i q hq
-        obtain ⟨bs, s⟩ := q
-        simp only [pure, Except.pure, Except.ok.injEq] at hr
-        subst hr
-        rw [← whnfTelescope_length _ 0 _ bs s hq]
-        exact SortTele.closeTelescope bs 0 s
+    have hST := familyTelescope_sortTele hD hc hfC hfam
     have hST' : SortTele (ds.length + D.nIdx c) (tyC.instantiateLevelParams cvC.levelParams us) :=
       by rw [hlen]; exact SortTele.instLevels _ _ hST
     rw [hF.count]
     exact SortTele.piBinders _ _ (SortTele.instPisWith ds _ _ _ hST' hF.inst)
+  nodup := h.nodup D hD
+  wid := h.wid D hD
 
 /-- **Coverage of the container kit** (the old `contCover_of`): the walk's context reads the
 environment, every stored inductive off the walk's members is covered (`LfpCover` at the

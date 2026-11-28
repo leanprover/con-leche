@@ -348,10 +348,10 @@ theorem lfpOkS_nat {M : Name → List Nat → V} (hN : env.find? natName = some 
     · exact ⟨_, _, _, _, hS⟩
   · rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl
     · refine ⟨natZeroA.toConstantVal, natName, hZ, rfl, rfl, .fvar 0 (.sort .zero),
-        by decide, by decide, rfl, fun ψ hs => ⟨ConLeche.SetTheory.Tower.TeleEq.refl _, fun fs _ => rfl⟩⟩
+        by decide, by decide, rfl, ⟨_, rfl⟩, fun ψ hs => ⟨ConLeche.SetTheory.Tower.TeleEq.refl _, fun fs _ => rfl⟩⟩
     · refine ⟨natSuccA.toConstantVal, natName, hS, rfl, rfl,
         .forallE (.fvar 0 (.sort .zero)) (.fvar 0 (.sort .zero)),
-        by decide, by decide, rfl, fun ψ hs => ⟨ConLeche.SetTheory.Tower.TeleEq.refl _, fun fs _ => rfl⟩⟩
+        by decide, by decide, rfl, ⟨_, rfl⟩, fun ψ hs => ⟨ConLeche.SetTheory.Tower.TeleEq.refl _, fun fs _ => rfl⟩⟩
   · rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl
     · exact ⟨_, _, _, _, hZ, _, [], rfl⟩
     · exact ⟨_, _, _, _, hS, _, [], rfl⟩
