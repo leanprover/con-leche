@@ -226,10 +226,6 @@ declaring `False` or `Eq` only with them. -/
 /-- A constant's type. -/
 abbrev ConstantInfo.type (c : ConstantInfo) : Expr := c.toConstantVal.type
 
-/-- `C` has a constant named `n`. -/
-def DeclaresName (C : ConstantInfo → Prop) (n : Name) : Prop :=
-  ∃ c, C c ∧ c.name = n
-
 /-- `C` has a constant `n` at the level parameters `ps` with the type `T`. -/
 def HasConstant (C : ConstantInfo → Prop) (n : Name) (ps : List LevelParam) (T : Expr) : Prop :=
   ∃ c, C c ∧ c.toConstantVal = ⟨n, ps, T⟩

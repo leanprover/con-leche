@@ -75,12 +75,6 @@ theorem renAcval_same {n : Name} (he : env'.find? n = env.find? n) :
     dsimp only
     rw [Level.substFn_param_self]
 
-omit h in
-theorem levelParamsAt_ren {n : Name} (he : env'.find? n = env.find? n) :
-    levelParamsAt env' n = levelParamsAt env n := by
-  unfold levelParamsAt
-  rw [he]
-
 /-- **Every term reads alike on both sides.** -/
 theorem denote_ren (hparams : ∀ (n : Name) (ci : ConstantInfo), env.find? n = some ci →
       ∀ ψ₁ ψ₂ : Name → Nat, (∀ p ∈ ci.toConstantVal.levelParams, ψ₁ p = ψ₂ p) →

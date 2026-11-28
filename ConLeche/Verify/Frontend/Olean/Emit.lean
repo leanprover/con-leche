@@ -617,8 +617,6 @@ theorem visits_ok {mg : Merged} {cs : List CEntry} {w : Work}
   obtain ⟨_, -, rfl⟩ := List.mem_map.mp h
   trivial
 
-theorem Emit.ones_eq (st : Emit) (cs : List CEntry) : st.ones cs = cs.foldl Emit.one st := rfl
-
 theorem emitLoop_spec (mg : Merged) (recMap : Std.HashMap Name (Array Name))
     (hN : ∀ (n : Name) (c : CEntry), mg.map[n]? = some c → c.name = n) (stack : List Work) (st : Emit) :
     (∀ w ∈ stack, WorkOk mg w) → (∀ r ∈ st.out, RecFrom mg st r) →
@@ -1061,12 +1059,6 @@ structure CoverInv (mg : Merged) (st : Emit) (stack : List Work) : Prop where
   vis : ∀ n c, st.visited.contains n = true → mg.map[n]? = some c → c.skipped = false →
     Done st stack n ∨ ∃ m, BlockPart mg n m ∧ (st.visited.contains m = true ∨ Work.visit m ∈ stack)
   parts : ∀ m, st.visited.contains m = true → ∀ n, BlockPart mg n m → Done st stack n
-
-theorem Done.mono {st st' : Emit} {stack stack' : List Work} {n : Name} (hS : Emit.Sub st st')
-    (hs : ∀ w ∈ stack, w ∈ stack') (h : Done st stack n) : Done st' stack' n := by
-  rcases h with h | ⟨w, hw, h⟩
-  · exact .inl (h.mono hS)
-  · exact .inr ⟨w, hs w hw, h⟩
 
 /-- A stack item that is no `visit` ran. -/
 theorem CoverInv.pop {mg : Merged} {st st' : Emit} {w : Work} {rest : List Work}

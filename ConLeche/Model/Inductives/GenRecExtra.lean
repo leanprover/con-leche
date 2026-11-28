@@ -131,17 +131,6 @@ theorem piResult_getAppFn_of_stripPis {I : Name} {us : List Level} :
     | .bvar _ | .sort _ | .const _ _ | .lit _ | .fvar _ _ | .app _ _ | .lam _ _
     | .letE _ _ _ | .proj _ _ _ => exact absurd h (by simp [ConLeche.Expr.stripPis])
 
-/-- **A never-zero sort datum, instantiated, is never zero.** -/
-theorem eval_ne_zero_of_isNever {lps : List Name} {us : List Level} {v : Level}
-    (h : (Level.substPW lps us (Level.zeronessOf v)).isNever = true) (φ : Name → Nat) :
-    Level.eval (Level.substFn φ lps us) v ≠ 0 := by
-  have hn := ConLeche.PropWhen.isNever_iff.mp h
-  have hh := ConLeche.Level.holds_substPW φ lps us (Level.zeronessOf v)
-  rw [hn, ConLeche.PropWhen.holds_never, ConLeche.PropWhen.zeronessOf_sound] at hh
-  intro h0
-  rw [h0] at hh
-  exact nomatch hh
-
 omit [SetTheory V] in
 theorem openFvars_getElem? : ∀ (k d q : Nat), q < k →
     (openFvars d k)[q]? = some (.fvar (d + q) (.sort .zero))
@@ -242,15 +231,6 @@ theorem holds_false_of_isNever {lps : List Name} {us : List Level} {pw : ConLech
   have hh := ConLeche.Level.holds_substPW φ lps us pw
   rw [hn, ConLeche.PropWhen.holds_never] at hh
   exact hh.symm
-
-omit [SetTheory V] in
-theorem domsBelow_drop : ∀ (n : Nat) {k : Nat} {ab : List Term},
-    DomsBelow k ab → DomsBelow (k + n) (ab.drop n)
-  | 0, _, _, h => h
-  | _ + 1, _, [], _ => trivial
-  | n + 1, k, _ :: ab, h => by
-    rw [List.drop_succ_cons, show k + (n + 1) = (k + 1) + n from by omega]
-    exact domsBelow_drop n h.2
 
 omit [SetTheory V] in
 theorem getD_append_left' {α : Type _} {l₁ l₂ : List α} {q : Nat} {x : α} (hq : q < l₁.length) :

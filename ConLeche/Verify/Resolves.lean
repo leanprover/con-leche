@@ -66,19 +66,6 @@ theorem resolves_instantiateLift {vs : List Expr} (hvs : ∀ v ∈ vs, v.Resolve
   | lit l => intro d h; cases l <;> exact h
   | _ => intro d h; simp_all [instantiateLift, Resolves]
 
-theorem resolves_instantiate1 {v : Expr} (hv : v.Resolves env) :
-    ∀ (e : Expr) (d : Nat), e.Resolves env → (e.instantiate1 v d).Resolves env := by
-  intro e
-  induction e with
-  | bvar j =>
-    intro d _
-    simp only [instantiate1]
-    split
-    · exact hv
-    · split <;> trivial
-  | lit l => intro d h; cases l <;> exact h
-  | _ => intro d h; simp_all [instantiate1, Resolves]
-
 theorem resolves_instantiateLevelParams (ks : List Name) (us : List Level) :
     ∀ e : Expr, (e.instantiateLevelParams ks us).Resolves env ↔ e.Resolves env := by
   intro e
@@ -128,20 +115,6 @@ theorem resolves_stripPis : ∀ (k : Nat) (e : Expr) {ds : List Expr} {b : Expr}
   | _ + 1, .const _ _, _, _, h, _ | _ + 1, .app _ _, _, _, h, _ | _ + 1, .lam _ _, _, _, h, _
   | _ + 1, .letE _ _ _, _, _, h, _ | _ + 1, .lit _, _, _, h, _ | _ + 1, .proj _ _ _, _, _, h, _ =>
     nomatch h
-
-theorem resolves_foldr_forallE : ∀ (ds : List Expr) (b : Expr),
-    (ds.foldr .forallE b).Resolves env ↔ (∀ x ∈ ds, x.Resolves env) ∧ b.Resolves env
-  | [], b => by simp
-  | x :: ds, b => by
-    simp only [List.foldr_cons, Resolves, resolves_foldr_forallE ds b, List.mem_cons,
-      forall_eq_or_imp]
-    constructor
-    · rintro ⟨hx, hds, hb⟩; exact ⟨⟨hx, hds⟩, hb⟩
-    · rintro ⟨⟨hx, hds⟩, hb⟩; exact ⟨hx, hds, hb⟩
-
-theorem resolves_dropVars : ∀ (n : Nat) (e : Expr), e.Resolves env → (Expr.dropVars n e).Resolves env
-  | 0, _, h => h
-  | n + 1, e, h => resolves_dropVars n _ (resolves_instantiate1 (v := .sort .zero) trivial e 0 h)
 
 end Expr
 

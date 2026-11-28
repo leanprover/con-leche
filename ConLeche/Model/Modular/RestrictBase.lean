@@ -82,10 +82,6 @@ theorem resC {n : Name} {e : Expr} (h : e.constsResolve (R n) = true) :
     e.constsResolve C = true :=
   Expr.constsResolve_of_find (fun _ hd => S.storedC hd) h
 
-theorem resE {n : Name} {e : Expr} (h : e.constsResolve (R n) = true) :
-    e.constsResolve (E n) = true :=
-  Expr.constsResolve_of_find (fun _ hd => S.storedE hd) h
-
 /-- A term read alike, at an instantiation of its levels, reads alike. -/
 theorem denote_inst {n : Name} (hn : (C.find? n).isSome = true) {e : Expr}
     (h : e.constsResolve (R n) = true) (ψ : Name → Nat) (d : Nat) (ks : List Name)
@@ -113,15 +109,6 @@ theorem type_eq {n : Name} {ci ci' : ConstantInfo} (hf : C.find? n = some ci)
       = denote (S.m n).base2.acval (E n) ψ d ci'.toConstantVal.type := by
   rw [← hr.cv]
   exact S.denote_eq (isSome_of hf) ψ d _ (resR (S.scopeR hf).1)
-
-/-- ... at an instantiation of its levels. -/
-theorem type_eq_inst {n : Name} {ci ci' : ConstantInfo} (hf : C.find? n = some ci)
-    (hr : Refines ci ci') (ψ : Name → Nat) (d : Nat) (ks : List Name) (us : List Level) :
-    denote aC C ψ d (ci.toConstantVal.type.instantiateLevelParams ks us)
-      = denote (S.m n).base2.acval (E n) ψ d
-          (ci'.toConstantVal.type.instantiateLevelParams ks us) := by
-  rw [← hr.cv]
-  exact S.denote_inst (isSome_of hf) (resR (S.scopeR hf).1) ψ d ks us
 
 /-- A stored constant's leaf is its source's. -/
 theorem leafSelf {n : Name} {ci : ConstantInfo} (hf : C.find? n = some ci) :

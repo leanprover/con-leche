@@ -388,18 +388,6 @@ theorem home_entry {w : WorkerRead}
     rw [Std.HashMap.contains_eq_isSome_getElem?, hc]; rfl)) hc hsk ht
   exact ⟨p, hpm, hp⟩
 
-/-- **No constant of the home's merge is a recursor of no block.** -/
-theorem home_recur {w : WorkerRead}
-    (hO : ∀ n, n ∈ (homeMerged w).order ↔ (homeMerged w).map.contains n = true)
-    (hb : blocksOk (homeMerged w) = .ok ())
-    {n : Name} {c : CEntry} (hc : (homeMerged w).map[n]? = some c) :
-    ∀ np ni nmo nmi rules k iu, c.kind ≠ .recur [] np ni nmo nmi rules k iu := by
-  intro np ni nmo nmi rules k iu hk
-  have hn : n ∈ (homeMerged w).order.toList := Array.mem_toList_iff.2 ((hO n).2 (by
-    rw [Std.HashMap.contains_eq_isSome_getElem?, hc]; rfl))
-  have := forM_ok hb n hn
-  simp [blockStep, hc, hk] at this
-
 theorem lazyEntry_stmt {nm : UInt64 → Option Name} {ex : UInt64 → Option Expr} {r : Region}
     {i : Nat} {s : CEntryF UInt64 UInt64} {E : CEntryF Name Expr}
     (h : lazyEntry nm ex r i s = some E) :
@@ -888,10 +876,6 @@ theorem checkViews_server {m : Name} {f : ModFiles} {l : Loaded} {expo : Array E
     · simp at h
     · simp at h
   · simp at h
-
-theorem mapM_some_eq {α : Type} : ∀ l : List α, l.mapM some = some l
-  | [] => rfl
-  | x :: l => by simp [List.mapM_cons, mapM_some_eq l, bind, Option.bind, pure]
 
 theorem listMapM_isSome {α β γ : Type} {f : α → Option β} {g : α → Option γ} :
     ∀ {l : List α}, (∀ x ∈ l, (f x).isSome → (g x).isSome) → (l.mapM f).isSome → (l.mapM g).isSome

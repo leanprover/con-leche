@@ -995,17 +995,6 @@ theorem instantiateLift_of_bvarBound_le (vs : List Expr) :
     rw [Expr.bvarBound] at h
     rw [instantiateLift, ih d h]
 
-/-- Instantiate the leading `∀`-binders at *open* arguments, returning
-the residual.  Unlike `instPisAt` this uses the general
-capture-avoiding substitution (`instantiate1Lift`), so an argument may
-mention loose `bvar`s of the surrounding context.  The specification
-vocabulary of the projection bodies (`Verify/Subst.lean`'s
-`instPisAtLift_head`); the checker builds them with `instantiateLiftC`. -/
-def instPisAtLift : List Expr → Expr → Option Expr
-  | [], e => some e
-  | a :: as, .forallE _ body => instPisAtLift as (body.instantiate1Lift a)
-  | _ :: _, _ => none
-
 /-! ## Pointer-equality shortcut -/
 
 /-! ## Level-parameter occurrence, and the substitution shortcuts

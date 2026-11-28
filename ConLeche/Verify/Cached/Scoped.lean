@@ -241,20 +241,6 @@ theorem reduceElemOk_isSome {E : Env} {c : Name} (h : reduceElemOk E c = true) :
     · next heq => intro _; rw [heq]; rfl
     · intro h; exact nomatch h
 
-/-- The compiler-trust names are no certified operation's. -/
-theorem natOpName_of_reduce {c : Name} (h : reduceOpNames.contains c = true) :
-    natOpName c = false := by
-  simp only [reduceOpNames, List.contains_cons, List.contains_nil, Bool.or_false,
-    Bool.or_eq_true, beq_iff_eq] at h
-  rcases h with rfl | rfl <;> decide
-
-/-- The certified operations' names are no compiler-trust name. -/
-theorem reduce_of_natOpName {c : Name} (h : natOpName c = true) :
-    reduceOpNames.contains c = false := by
-  cases hr : reduceOpNames.contains c with
-  | false => rfl
-  | true => rw [natOpName_of_reduce hr] at h; exact nomatch h
-
 /-! ## The checks that keep a name off the pins -/
 
 /-- Only an opaque constant takes a compiler-trust name. -/

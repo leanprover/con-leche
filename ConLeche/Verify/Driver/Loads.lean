@@ -844,12 +844,6 @@ theorem headerFixpoint_trims {a L : Roots} (ha : a.Trims L) {fs : FS} {isM : Boo
   · simp at h
   exact ⟨_, hs₁, levelsGo_trims ha _ _ _ hr₁, h⟩
 
-theorem ImpReach.trims {a L : Roots} (ha : a.Trims L) {fs : FS} {imps0 : Array ImportRec}
-    {m : Name} (h : ImpReach a fs imps0 m) : ImpReach L fs imps0 m := by
-  induction h with
-  | root hi => exact .root hi
-  | step _ hc hi ih => exact .step ih (moduleImports_trims ha hc) hi
-
 theorem PubReach.trims {a L : Roots} (ha : a.Trims L) {fs : FS} {x m : Name}
     (h : PubReach a fs x m) : PubReach L fs x m := by
   induction h with

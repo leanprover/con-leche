@@ -12,7 +12,6 @@ public import ConLeche.Semantics.Sat
 public import ConLeche.Semantics.DefEqStep
 public import ConLeche.Semantics.LitStep
 public import ConLeche.Semantics.BasisType
-public import ConLeche.Semantics.Univ
 public import ConLeche.Semantics.BasisOk
 public import ConLeche.Semantics.Skeleton
 public import ConLeche.Semantics.Hoist

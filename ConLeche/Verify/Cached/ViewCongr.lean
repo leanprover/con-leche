@@ -115,34 +115,6 @@ theorem FEnv.pushAll_append :
   | [], _, _ => rfl
   | ci :: L, L', fe => FEnv.pushAll_append L L' (fe.push ci)
 
-theorem FEnv.pushTables_append :
-    ∀ (Q Q' : List ProjTable) (fe : FEnv),
-      FEnv.pushTables Q' (FEnv.pushTables Q fe) = FEnv.pushTables (Q ++ Q') fe
-  | [], _, _ => rfl
-  | t :: Q, Q', fe => FEnv.pushTables_append Q Q' (fe.pushTable t)
-
-/-- A constant push and a table install commute: they touch different
-components. -/
-theorem FEnv.pushAll_pushTable :
-    ∀ (L : List ConstantInfo) (fe : FEnv) (t : ProjTable),
-      FEnv.pushAll L (fe.pushTable t) = (FEnv.pushAll L fe).pushTable t
-  | [], _, _ => rfl
-  | ci :: L, fe, t => FEnv.pushAll_pushTable L (fe.push ci) t
-
-theorem FEnv.pushAll_pushTables (L : List ConstantInfo) :
-    ∀ (Q : List ProjTable) (fe : FEnv),
-      FEnv.pushAll L (FEnv.pushTables Q fe) = FEnv.pushTables Q (FEnv.pushAll L fe)
-  | [], _ => rfl
-  | t :: Q, fe => by
-    show FEnv.pushAll L (FEnv.pushTables Q (fe.pushTable t)) = _
-    rw [FEnv.pushAll_pushTables L Q, FEnv.pushAll_pushTable]
-    rfl
-
-theorem FEnv.pushDelta_append (L L' : List ConstantInfo) (Q Q' : List ProjTable) (fe : FEnv) :
-    FEnv.pushDelta L' Q' (FEnv.pushDelta L Q fe) = FEnv.pushDelta (L ++ L') (Q ++ Q') fe := by
-  unfold FEnv.pushDelta
-  rw [FEnv.pushAll_pushTables, FEnv.pushAll_append, FEnv.pushTables_append]
-
 theorem Twin.pushDelta {fe₁ fe₂ : FEnv} (h : Twin fe₁ fe₂) (L : List ConstantInfo)
     (Q : List ProjTable) : Twin (FEnv.pushDelta L Q fe₁) (FEnv.pushDelta L Q fe₂) :=
   Twin.pushTables Q (h.pushAll L)
@@ -361,12 +333,6 @@ theorem PushedFrom.pushAll (fe₁ fe₂ : FEnv) (L : List ConstantInfo) :
 
 theorem PushedFrom.pushTable (fe₁ fe₂ : FEnv) (t : ProjTable) :
     PushedFrom fe₁ fe₂ (fe₁.pushTable t) (fe₂.pushTable t) := ⟨[], [t], rfl, rfl⟩
-
-theorem PushedFrom.trans {fe₁ fe₂ a₁ a₂ b₁ b₂ : FEnv} (h : PushedFrom fe₁ fe₂ a₁ a₂)
-    (h' : PushedFrom a₁ a₂ b₁ b₂) : PushedFrom fe₁ fe₂ b₁ b₂ := by
-  obtain ⟨L, Q, rfl, rfl⟩ := h
-  obtain ⟨L', Q', rfl, rfl⟩ := h'
-  exact ⟨L ++ L', Q ++ Q', FEnv.pushDelta_append _ _ _ _ _, FEnv.pushDelta_append _ _ _ _ _⟩
 
 /-! ## The cached declaration stages -/
 
@@ -1087,13 +1053,6 @@ end RecStageC
 section Blocks
 
 variable {mode : CheckMode}
-
-theorem RelRun.mono {α : Type} {R R' : α → α → Prop} {x₁ x₂ : CheckCM α}
-    (h : RelRun R x₁ x₂) (hR : ∀ a₁ a₂, R a₁ a₂ → R' a₁ a₂) : RelRun R' x₁ x₂ := by
-  intro s
-  rcases h s with ⟨e, h₁, h₂⟩ | ⟨a₁, a₂, s', h₁, h₂, hr⟩
-  · exact .inl ⟨e, h₁, h₂⟩
-  · exact .inr ⟨a₁, a₂, s', h₁, h₂, hR a₁ a₂ hr⟩
 
 /-- Chaining FEnv-producing runs: the second at the first's results. -/
 theorem RelRun.bind_push {β : Type} {R' : β → β → Prop} {fe₁ fe₂ : FEnv} (ht : Twin fe₁ fe₂)

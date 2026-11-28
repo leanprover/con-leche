@@ -244,17 +244,6 @@ theorem kinds_all : ∀ k ∈ [kName, kLevel, kLevels, kExpr], IsKind k := by
 theorem IsKind.mem {k : UInt8} (h : IsKind k) : k ∈ [kName, kLevel, kLevels, kExpr] := by
   unfold IsKind at h; rcases h with rfl | rfl | rfl | rfl <;> simp
 
-theorem size_markPass (r : Region) : ∀ (p : Nat) (st : ByteArray), (markPass r st p).size = st.size
-  | 0, _ => rfl
-  | p + 1, st => by
-    unfold markPass
-    split
-    · dsimp only
-      split
-      · rw [markSlot_eq, size_markSteps]
-      · rw [size_markPass r p, markSlot_eq, size_markSteps]
-    · exact size_markPass r p st
-
 /-- **The downward sweep keeps its invariants**, and fails only when
 `A` does not hold. -/
 theorem markPass_spec {r : Region} {n : Nat} {A : Prop} (hn : 0 < n) :

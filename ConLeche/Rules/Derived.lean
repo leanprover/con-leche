@@ -65,11 +65,6 @@ theorem Red.litToCtorIfNat {d : Nat} (e : Expr) :
 
 /-! ## `DefEq` derived rules -/
 
-/-- A reduction is an equation (`refl` after the reduction). -/
-theorem DefEq.ofRed {d : Nat} {a b : Expr} (h : Red env d a b) :
-    DefEq env d a b :=
-  .redL h .refl
-
 /-- Reduce the right side, then continue (`whnfCore b`, `Core.lean:1467`;
 the right-side literal and δ continuations). -/
 theorem DefEq.redR {d : Nat} {a b b' : Expr}

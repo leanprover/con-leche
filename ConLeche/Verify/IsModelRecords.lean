@@ -825,35 +825,4 @@ theorem checkDecls_declaresFalse {mode : CheckMode} {pins : List NatOpPinSet} {m
   | [], hok | [_], hok | _ :: _ :: _ :: _, hok =>
     simp [BasisKind.decls, falseBasis, listBeqBy] at hok
 
-/-- **An accepted stream that stores `Eq` declares the prelude's `Eq`.** -/
-theorem checkDecls_declaresEq {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
-    {ds : Array Declaration} {justify : Option Env} {env : Env}
-    (h : checkDeclsWith mode pins maxNatSize ds justify = .ok env)
-    (hs : (env.find? eqName).isSome = true) : DeclaresEq (· ∈ constantsOf ds.toList) := by
-  obtain ⟨block, nP, hmem, hok⟩ := checkDecls_pinned h (kind := .eqK) (by decide)
-    (n := eqName) (by decide) hs
-  match block, hok with
-  | [b1, b2, b3], hok =>
-    simp only [BasisKind.decls, eqBasis, listBeqBy, Bool.and_eq_true] at hok
-    obtain ⟨hcv1, -, hl1⟩ := pinCopyOk_cv hok.1 rfl
-    obtain ⟨hcv2, -, hl2⟩ := pinCopyOk_cv hok.2.1 rfl
-    obtain ⟨hcv3, hnd3, hl3⟩ := pinCopyOk_cv hok.2.2.1 rfl
-    match hq1 : b1.toConstantVal.levelParams, hl1, hq2 : b2.toConstantVal.levelParams, hl2,
-      hq3 : b3.toConstantVal.levelParams, hl3, hnd3 with
-    | [p], _, [p'], _, [p₁, p₃], _, hnd =>
-      obtain ⟨c1, hc1, hcc1⟩ : ∃ c ∈ ([b1, b2, b3] : List ConstantInfo),
-          c.toConstantVal = b1.toConstantVal := ⟨b1, by simp, rfl⟩
-      obtain ⟨c2, hc2, hcc2⟩ : ∃ c ∈ ([b1, b2, b3] : List ConstantInfo),
-          c.toConstantVal = b2.toConstantVal := ⟨b2, by simp, rfl⟩
-      obtain ⟨c3, hc3, hcc3⟩ : ∃ c ∈ ([b1, b2, b3] : List ConstantInfo),
-          c.toConstantVal = b3.toConstantVal := ⟨b3, by simp, rfl⟩
-      refine ⟨⟨p, c1, mem_constantsOf.2 ⟨_, hmem, hc1⟩, ?_⟩, ⟨p', c2, mem_constantsOf.2 ⟨_, hmem, hc2⟩, ?_⟩,
-        ⟨p₁, p₃, ?_, c3, mem_constantsOf.2 ⟨_, hmem, hc3⟩, ?_⟩⟩
-      · rw [hcc1, hcv1, hq1]; rfl
-      · rw [hcc2, hcv2, hq2]; rfl
-      · simpa [Name.nodup] using hnd
-      · rw [hcc3, hcv3, hq3]; rfl
-  | [], hok | [_], hok | [_, _], hok | _ :: _ :: _ :: _ :: _, hok =>
-    simp [BasisKind.decls, eqBasis, listBeqBy] at hok
-
 end ConLeche.Cached

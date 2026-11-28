@@ -54,11 +54,6 @@ theorem cvalOf_congr {a b : Name → (Name → Nat) → Term} {n : Name} (h : a 
     cvalOf (V := V) a n = cvalOf b n := by
   funext ψ; unfold cvalOf; rw [h]
 
-/-- The canonical proof's value is the point. -/
-theorem cvalOf_prf {a : Name → (Name → Nat) → Term} {n : Name} (h : a n = fun _ => .prf) :
-    cvalOf (V := V) a n = fun _ => SetTheory.pt := by
-  funext ψ; unfold cvalOf; rw [h]; rfl
-
 /-- A closed leaf interprets to its `cvalOf` under every environment. -/
 theorem interp_cvalOf {acval : Name → (Name → Nat) → Term}
     (hcl : ∀ n ψ, Term.Closed (acval n ψ)) (n : Name) (ψ : Name → Nat)

@@ -389,40 +389,6 @@ theorem Fits.nil_inv {ρ ρ' : Nat → V} {T R : Expr}
   | nil => exact ⟨rfl, rfl⟩
   | cons => exact nomatch hv
 
-/-- **A fit of a telescope's binders**, in one statement: it splits at any point into a fit of
-the leading binders and one of the rest, it does not read the body, and its environment is the
-values pushed. -/
-theorem Fits.foldr_aux {ρ ρ' : Nat → V} {T R : Expr} {vs : List V}
-    (h : Fits cval env φ ρ T vs ρ' R) :
-    ∀ (ds : List Expr) (b : Expr), T = ds.foldr .forallE b → R = b → vs.length = ds.length →
-      (∀ b', Fits cval env φ ρ (ds.foldr .forallE b') vs ρ' b') ∧
-      ρ' = vs.foldl (fun r x => ConLeche.push x r) ρ := by
-  induction h with
-  | nil =>
-    intro ds b hT hR hl
-    obtain rfl : ds = [] := List.eq_nil_of_length_eq_zero hl.symm
-    exact ⟨fun _ => .nil, rfl⟩
-  | cons hA hx _ ih =>
-    intro ds b hT hR hl
-    match ds, hl with
-    | d :: ds, hl =>
-      simp only [List.foldr_cons, Expr.forallE.injEq] at hT
-      obtain ⟨rfl, rfl⟩ := hT
-      obtain ⟨h1, h2⟩ := ih ds b rfl hR (by simpa using hl)
-      exact ⟨fun b' => .cons hA hx (h1 b'), h2⟩
-
-/-- A fit of a telescope's binders does not read its body. -/
-theorem Fits.rebody {ds : List Expr} {ρ ρ' : Nat → V} {b b' : Expr} {vs : List V}
-    (hl : vs.length = ds.length) (h : Fits cval env φ ρ (ds.foldr .forallE b) vs ρ' b) :
-    Fits cval env φ ρ (ds.foldr .forallE b') vs ρ' b' :=
-  (h.foldr_aux ds b rfl rfl hl).1 b'
-
-/-- A full fit's environment is the values pushed, the last one innermost. -/
-theorem Fits.env_eq {ds : List Expr} {ρ ρ' : Nat → V} {b : Expr} {vs : List V}
-    (hl : vs.length = ds.length) (h : Fits cval env φ ρ (ds.foldr .forallE b) vs ρ' b) :
-    ρ' = vs.foldl (fun r x => ConLeche.push x r) ρ :=
-  (h.foldr_aux ds b rfl rfl hl).2
-
 /-- Fits compose along a telescope. -/
 theorem Fits.append {ρ ρ₁ ρ' : Nat → V} {T R R' : Expr} {vs ws : List V}
     (h1 : Fits cval env φ ρ T vs ρ₁ R) (h2 : Fits cval env φ ρ₁ R ws ρ' R') :
@@ -446,41 +412,6 @@ theorem Fits.split {ρ ρ' : Nat → V} {T R : Expr} {vs ws : List V}
       obtain ⟨rfl, rfl⟩ := hv
       obtain ⟨ρ₁, R₁, h1, h2⟩ := ih hr
       exact ⟨ρ₁, R₁, .cons hA hx h1, h2⟩
-
-/-- A fit's residual of a closed telescope, read: the fit at the reading, with the residual's
-value (`teleFit_of_Fits` with its residual). -/
-theorem teleFit_of_Fits_rest {acval : Name → (Name → Nat) → Term}
-    (hcl : ∀ n ψ, Term.Closed (acval n ψ)) {env : Env} {φ : Name → Nat} :
-    ∀ (xs : List V) (d : Nat) (e : Expr) {ta : Term} {ρ ρ' : Nat → V} {R : Expr} {Y : V},
-      denote acval env φ d e = some ta → Expr.fvarsBelow d e →
-      e.looseBVarsBounded 0 = true →
-      Fits (cvalOf (V := V) acval) env φ ρ (closeN d e) xs ρ' R →
-      ConLeche.Denotes (cvalOf (V := V) acval) env φ ρ' R Y →
-      TeleFit V ρ ta xs Y
-  | [], d, e, ta, ρ, ρ', R, Y, h, hfb, hlb, hfit, hY => by
-    obtain ⟨rfl, rfl⟩ := hfit.nil_inv
-    have hD := Denotes_of_denote (V := V) hcl d e h hfb hlb ρ'
-
-    obtain rfl := ConLeche.Denotes_functional hY hD
-    exact .nil
-  | x :: xs, d, e, ta, ρ, ρ', R, Y, h, hfb, hlb, hfit, hY => by
-    cases e with
-    | forallE ty body =>
-      obtain ⟨tA, bA, hta, hba, rfl⟩ := denote_forallE_inv h
-      have hfb' : Expr.fvarsBelow d ty ∧ Expr.fvarsBelow d body := hfb
-      have hlb' : (ty.looseBVarsBounded 0 && body.looseBVarsBounded 1) = true := hlb
-      rw [Bool.and_eq_true] at hlb'
-      have hc : closeN d (.forallE ty body) = .forallE (closeN d ty 0) (closeN d body 1) := rfl
-      rw [hc] at hfit
-      cases hfit with
-      | cons hA hx hrest =>
-        have hA' := Denotes_of_denote (V := V) hcl d ty hta hfb'.1 hlb'.1 ρ
-        obtain rfl := ConLeche.Denotes_functional hA hA'
-        rw [← Expr.closeN_instantiate1 body 0 hlb'.2 hfb'.2, push_eq_cons] at hrest
-        exact .cons hx (teleFit_of_Fits_rest hcl xs (d + 1) _ hba
-          (Expr.fvarsBelow_instantiate1 0 hfb'.2)
-          (ConLeche.looseBVarsBounded_instantiate1 body 0 hlb'.2) hrest hY)
-    | _ => cases hfit
 
 /-- Instantiating a variable keeps a term's leading binders. -/
 theorem stripPis_isSome_instantiate1 : ∀ (n : Nat) (e v : Expr) (c : Nat),

@@ -40,11 +40,6 @@ variable (V) in
 theorem ProofLeaves.empty (a : Name → (Name → Nat) → Term) : ProofLeaves V Env.empty a :=
   fun _ _ h => nomatch h
 
-/-- **A theorem's leaf is the canonical proof.** -/
-theorem ProofLeaves.thm {E : Env} {a : Name → (Name → Nat) → Term} (h : ProofLeaves V E a)
-    {n : Name} {cv : ConstantVal} (hf : E.find? n = some (.thmInfo cv)) : a n = fun _ => .prf :=
-  (h n _ hf rfl).2 ((h n _ hf rfl).1 ⟨cv, rfl⟩)
-
 /-- **`Quot.sound`'s leaf is the canonical proof**, in every model storing it: its pin's. -/
 theorem quotSound_leaf {E : Env} (mp : EnvModelM V E) {ci : ConstantInfo}
     (hf : E.find? quotSoundName = some ci) : mp.base2.acval quotSoundName = fun _ => .prf :=

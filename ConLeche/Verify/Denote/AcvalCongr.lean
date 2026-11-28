@@ -118,33 +118,4 @@ theorem denote_acvalWith_fresh
 
 /-! ## The spine -/
 
-/-- **Head swap under a spine.**  If the head's reading survives a
-move to another head — for whatever reason: the same term, an
-unfolding, a different term with the same reading — then
-so does the whole application's, unchanged. -/
-theorem denote_mkAppN_swap {acval : Name → (Name → Nat) → Term}
-    {d : Nat} :
-    ∀ (as : List Expr) {f g : Expr} {ea : Term},
-      (∀ fa : Term, denote acval env φ d f = some fa →
-        denote acval env φ d g = some fa) →
-      denote acval env φ d (Expr.mkAppN f as) = some ea →
-      denote acval env φ d (Expr.mkAppN g as) = some ea := by
-  intro as
-  induction as with
-  | nil => intro f g ea hswap h; exact hswap ea h
-  | cons a as ih =>
-    intro f g ea hswap h
-    refine ih (f := .app f a) (g := .app g a) ?_ h
-    intro fa hfa
-    rw [denote] at hfa
-    rcases hf : denote acval env φ d f with _ | fx
-    · rw [hf] at hfa; exact nomatch hfa
-    rw [hf] at hfa
-    rcases ha : denote acval env φ d a with _ | ax
-    · rw [ha] at hfa; exact nomatch hfa
-    rw [ha] at hfa
-    obtain rfl : fa = .app fx ax := (Option.some.inj hfa).symm
-    rw [denote, hswap fx hf, ha]
-    rfl
-
 end ConLeche.Verify
