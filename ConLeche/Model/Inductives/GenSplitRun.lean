@@ -8,6 +8,9 @@ import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.GenRecStage
 import ConLeche.Verify.Inductives.GenRecCons
 import ConLeche.Model.Capstone
+public import ConLeche.Model.Inductives.GenRuleDecS
+import ConLeche.Model.Inductives.GenRuleSyn
+import ConLeche.Model.Inductives.GenCallKit
 
 public section
 
@@ -358,6 +361,57 @@ theorem genSplitRunS_of_run
   · obtain ⟨-, cv, hcv, hok⟩ := (genRun_ty_at R hc)
     rw [← hcv]
     exact classConstOk_wdTy mC.wf hW hD hI hok
+
+/-- **The rules' run facts** (`GenRuleRunS`, model-free) at a stored recursor and a constructor
+of its class: the generated rule exists (`classRulesOk_run`), so its minor slot, its declared
+fields' opening and its callees do (`classGenRule_spec`, `genRecIdx_spec`); the constructor is
+the class's first of its name (`GenCtorNamesS`).  `hidx`: the `ih` indices number the callee
+class's (the walked field's leaf is the callee class's former at its parameters and indices,
+node agreement K.53′; not derived here). -/
+theorem genRuleRunS_of_run
+    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nb pos
+      block out) (hnd : GenCtorNamesS R.g) {c j : Nat} (hc : c < out.length)
+    (hj : j < (R.g.ctors.getD (genClsOf R.rd c) []).length)
+    (hidx : ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
+      ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
+        R.g.pre.length = some (fvs, res) →
+      ConLeche.targetPiDomsWith fvs (genCtorAt R.g R.rd c j).tyN = some ws →
+      R.g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
+        (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (bs, idx) →
+      idx.length = (genCi R.g R.rd (genRecIdx R.rd q.2.1)).nIdx) :
+    GenRuleRunS R.g R.rd out.length c j := by
+  obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, -, -, -, -, hrules⟩ := R.out_at hc
+  have hgc : genClsOf R.rd c = cls := by
+    simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
+  rw [hgc] at hj
+  have hx : genCtorAt R.g R.rd c j = (R.g.ctors.getD cls [])[j] := by
+    rw [genCtorAt, hgc, List.getD_eq_getElem?_getD (l := R.g.ctors.getD cls []),
+      List.getElem?_eq_getElem hj, Option.getD_some]
+  obtain ⟨-, hall⟩ := ConLeche.classRulesOk_run hrules
+  obtain ⟨gen, -, -, hgen, -⟩ := hall j _ (List.getElem?_eq_getElem hj)
+  rw [← hx] at hgen
+  obtain ⟨s, fvs, res, ws, ihs, hslot, -, hop, -, -, hihl, hihs⟩ := classGenRule_spec hgen
+  have hmem : genCtorAt R.g R.rd c j ∈ R.g.ctors.getD (genClsOf R.rd c) [] := by
+    rw [hx, hgc]; exact List.getElem_mem hj
+  have hlG : R.cvGs.length ≤ R.rd.recCls.length :=
+    Nat.le_of_eq (by rw [genRun_recCls_length R, (genRun_lengths R).2])
+  have hlo : R.cvGs.length = out.length := by
+    rw [(genRun_lengths R).2, (genRun_lengths R).1]
+  refine ⟨⟨s, by rw [hgc]; exact hslot⟩, hmem, ?_, ⟨_, _, gen, by rw [hgc]; exact hgen⟩,
+    ⟨fvs, res, hop⟩, fun q hq => ?_, hidx⟩
+  · obtain ⟨x', hx'⟩ : ∃ x', (R.g.ctors.getD (genClsOf R.rd c) []).find?
+        (·.cv.name == (genCtorAt R.g R.rd c j).cv.name) = some x' := by
+      cases h : (R.g.ctors.getD (genClsOf R.rd c) []).find?
+          (·.cv.name == (genCtorAt R.g R.rd c j).cv.name) with
+      | some x' => exact ⟨x', rfl⟩
+      | none =>
+        exact absurd (List.find?_eq_none.mp h _ hmem) (by simp)
+    rw [hx', find?_name_self (hnd _) hmem hx']
+  · obtain ⟨l, hl, rfl⟩ := List.getElem_of_mem hq
+    obtain ⟨-, -, r, -, -, -, hr, -⟩ := hihs l _ (List.getElem?_eq_getElem hl)
+    obtain ⟨hrc, hlt⟩ := genRecIdx_spec hr hlG
+    refine ⟨?_, by omega⟩
+    simp [genClsOf, List.getD_eq_getElem?_getD, hrc]
 
 end Run
 
