@@ -1,0 +1,633 @@
+module
+
+public import ConLeche.Model.Inductives.ContKeyS
+public import ConLeche.Model.Inductives.ContAccRelS
+import ConLeche.Model.Inductives.PosDerivShape
+import ConLeche.Model.Inductives.BlockFormersS
+import ConLeche.Model.RulesS.OpenKit
+import ConLeche.Verify.SubstFvars
+import ConLeche.Verify.Subst
+import ConLeche.Verify.InstLevels
+import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.Inductives.ReplaceApps
+import ConLeche.Verify.Inductives.NestScope
+import ConLeche.Verify.Inductives.NestNfScope
+import ConLeche.Verify.Shift
+import ConLeche.Verify.Leaves
+
+public section
+
+/-!
+# The nested frame rule, on values (task NOTERM, L5 Block install, sub-lane N)
+
+`FrameReadS m φ w ctx` (`ContAccS.lean`), the container kit's frame rule's reading half, proved
+at a model of the walk's environment valued as the base off its stored names (`OffBase`): the
+value form of the old `frameIterAcc`'s reading (`ContAccFrame.lean`, `ContWalk.lean`,
+`ContN2.lean`, `ContInst.lean`, `ContSubst.lean`).  At a frame `C.{us} ds` of a recorded block
+`D` (the frame's group is the whole block, `nestFrameMates`):
+
+* **N3** (`keyInst_sort`, `ContKeyS.lean`): at an index fit the block lives at the walk's level;
+* **N2** (`keyInstS`): the group's instance types read no hole, so at related frames the index
+  telescopes have one function space over the universe — one set of fits, one index set, and an
+  item off its fit is held alike (`appList_lamTele_nofit_tele`);
+* **the walked constructors** (`frameCtorAccS_of`): the frame's walk runs along the frame
+  relation (`frameRelAS` over the key's fitting pairs, the hole values the group's at a tuple of
+  the space, `grpHvS`); a walked crest is the recorded canonical crest substituted
+  (`Expr.frameCrest_eq`), so read at a frame it is the recorded fields at the frame's key values
+  and holes (`eval_substFvars`, `LfpCtorReadsS`), and its result indices — hole-free, the `ctors`
+  rule — the recorded ones; the walk's accessibility over its outputs (`teleAccF_out`, U4) is,
+  at the frame's parameters, a hole-list accessibility (`teleAccS_of_teleAccF`), whose bound
+  and supports (`teleBoundS_support`) are the constructor's: a frame item is an enclosing item or
+  an occurrence of the group tuple.
+-/
+
+namespace ConLeche.Model
+open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory SetTheory
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq towerSet mkTower ptAt ptAt_mkTower_mem)
+open ConLeche (Env Expr Name Level ConstantVal ConstantInfo IndCaps CheckM NestCtx NestKey
+  NestHole NestFieldKind PosD PosTree pureOps closeTelescope instPisWith ρ₀)
+
+universe w
+
+variable {V : Type w} [SetTheory V]
+
+/-! ## Syntax -/
+
+section Syntax
+
+/-- The level parameters, instantiated at a list of their own length, are that list (the old
+`map_param_subst`). -/
+theorem map_param_substS : ∀ {lps : List Name} {us : List Level}, lps.Nodup →
+    us.length = lps.length → (lps.map Level.param).map (Level.subst lps us) = us
+  | [], [], _, _ => rfl
+  | [], _ :: _, _, h => by simp at h
+  | _ :: _, [], _, h => by simp at h
+  | k :: ks, v :: vs, hnd, hlen => by
+    have hk : k ∉ ks := (List.nodup_cons.mp hnd).1
+    have hrest := map_param_substS (lps := ks) (us := vs) (List.nodup_cons.mp hnd).2
+      (by simpa using hlen)
+    simp only [List.map_cons, List.cons.injEq]
+    refine ⟨by simp [Level.subst, Level.subst.go], ?_⟩
+    have hcongr : (ks.map Level.param).map (Level.subst (k :: ks) (v :: vs))
+        = (ks.map Level.param).map (Level.subst ks vs) := by
+      rw [List.map_map, List.map_map]
+      apply List.map_congr_left
+      intro q hq
+      have hne : k ≠ q := fun h => hk (h ▸ hq)
+      simp [Level.subst, Level.subst.go, hne]
+    rw [hcongr, hrest]
+
+theorem allLevelParamsDefined_instPisWith {ps : List Name} :
+    ∀ {as : List Expr} {e r : Expr}, (∀ a ∈ as, a.allLevelParamsDefined ps = true) →
+      e.allLevelParamsDefined ps = true → instPisWith as e = some r →
+      r.allLevelParamsDefined ps = true
+  | [], e, r, _, he, h => by
+    simp only [instPisWith, Option.some.injEq] at h; subst h; exact he
+  | a :: as, e, r, has, he, h => by
+    match e, h with
+    | .forallE t b, h =>
+      have h' : instPisWith as (b.instantiate1 a) = some r := h
+      simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at he
+      exact allLevelParamsDefined_instPisWith (fun x hx => has x (List.mem_cons_of_mem _ hx))
+        (allLevelParamsDefined_inst1 (has a List.mem_cons_self) b 0 he.2) h'
+where
+  allLevelParamsDefined_inst1 {a : Expr} (ha : a.allLevelParamsDefined ps = true) :
+      ∀ (e : Expr) (k : Nat), e.allLevelParamsDefined ps = true →
+        (e.instantiate1 a k).allLevelParamsDefined ps = true := by
+    intro e
+    induction e <;> intro k h <;> simp_all [Expr.instantiate1, Expr.allLevelParamsDefined]
+    case bvar i =>
+      split
+      · exact ha
+      · split <;> simp [Expr.allLevelParamsDefined]
+
+theorem allLevelParamsDefined_replaceApps {ps : List Name}
+    {f : Name → List Level → Option Expr} {b n : Nat}
+    (hf : ∀ c us e, f c us = some e → e.allLevelParamsDefined ps = true) :
+    ∀ (e : Expr), e.allLevelParamsDefined ps = true →
+      (e.replaceApps f b n).allLevelParamsDefined ps = true := by
+  intro e
+  induction e with
+  | bvar i => intro _; simp [ConLeche.Expr.replaceApps, Expr.allLevelParamsDefined]
+  | fvar i ty ih => intro h; simpa [ConLeche.Expr.replaceApps] using h
+  | sort u => intro h; simpa [ConLeche.Expr.replaceApps] using h
+  | const c us =>
+    intro h
+    rw [ConLeche.Expr.replaceApps_const]
+    split
+    · rename_i r hr
+      obtain ⟨c', us', hc⟩ := ConLeche.Expr.appHole?_some hr
+      exact hf _ _ _ hc
+    · exact h
+  | lit l => intro h; simpa [ConLeche.Expr.replaceApps] using h
+  | app a x iha ihx =>
+    intro h
+    rw [ConLeche.Expr.replaceApps_app]
+    split
+    · rename_i r hr
+      obtain ⟨c', us', hc⟩ := ConLeche.Expr.appHole?_some hr
+      exact hf _ _ _ hc
+    · simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢
+      exact ⟨iha h.1, ihx h.2⟩
+  | lam ty b iht ihb =>
+    intro h
+    simp only [ConLeche.Expr.replaceApps, Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢
+    exact ⟨iht h.1, ihb h.2⟩
+  | forallE ty b iht ihb =>
+    intro h
+    simp only [ConLeche.Expr.replaceApps, Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢
+    exact ⟨iht h.1, ihb h.2⟩
+  | letE ty v b iht ihv ihb =>
+    intro h
+    simp only [ConLeche.Expr.replaceApps, Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢
+    exact ⟨⟨iht h.1.1, ihv h.1.2⟩, ihb h.2⟩
+  | proj s i e ih =>
+    intro h
+    simp only [ConLeche.Expr.replaceApps, Expr.allLevelParamsDefined] at h ⊢
+    exact ih h
+
+/-- **The canonical crest names the stored type's level parameters only.** -/
+theorem nestCanonCrest_allLevelParamsDefined {ps : List Name} {names : List Name}
+    {us : List Level} {n : Nat} {ty A : Expr} (he : ty.allLevelParamsDefined ps = true)
+    (hA : ConLeche.nestCanonCrest names us n ty = some A) : A.allLevelParamsDefined ps = true := by
+  unfold ConLeche.nestCanonCrest at hA
+  obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.mp hA
+  refine allLevelParamsDefined_replaceApps (fun c us' r hr => ?_) _
+    (allLevelParamsDefined_instPisWith (fun x hx => ?_) he ht)
+  · obtain ⟨m, -, -, -, rfl⟩ := ConLeche.nestCanonSub_some hr
+    simp [Expr.allLevelParamsDefined, Level.allParamsDefined]
+  · obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
+    simp [Expr.allLevelParamsDefined, Level.allParamsDefined]
+
+/-- An occurrence survives instantiation (a variable's annotation is not read). -/
+theorem nestOcc_instantiate1_mono {names : List Name} {lo hi : Nat} {v : Expr} :
+    ∀ (e : Expr) (k : Nat), e.nestOcc names lo hi = true →
+      (e.instantiate1 v k).nestOcc names lo hi = true := by
+  intro e
+  induction e <;> intro k h <;> simp_all [Expr.instantiate1, Expr.nestOcc]
+  all_goals first
+    | (rcases h with h | h <;> simp_all)
+    | (rcases h with (h | h) | h <;> simp_all)
+    | skip
+
+theorem piBody_instantiate1 {v : Expr} : ∀ (n : Nat) (B : Expr) (k : Nat),
+    (B.stripPis n).isSome = true → piBody n (B.instantiate1 v k) = (piBody n B).instantiate1 v (k + n)
+  | 0, _, _, _ => rfl
+  | n + 1, .forallE A B, k, h => by
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    simp only [Expr.instantiate1, piBody]
+    rw [piBody_instantiate1 n B (k + 1) h, show k + 1 + n = k + (n + 1) by omega]
+  | _ + 1, .bvar _, _, h | _ + 1, .fvar _ _, _, h | _ + 1, .sort _, _, h
+  | _ + 1, .const _ _, _, h | _ + 1, .app _ _, _, h | _ + 1, .lam _ _, _, h
+  | _ + 1, .letE _ _ _, _, h | _ + 1, .lit _, _, h | _ + 1, .proj _ _ _, _, h => by
+    simp [Expr.stripPis] at h
+
+/-- **The opened rest of a telescope is its body, instantiated**: an occurrence-monotone map
+commuting with variable-headed spines. -/
+theorem openRestE_body : ∀ (n : Nat) (e : Expr) (d : Nat), (e.stripPis n).isSome = true →
+    ∃ f : Expr → Expr, (∀ {names : List Name} {lo hi : Nat} (x : Expr),
+        x.nestOcc names lo hi = true → (f x).nestOcc names lo hi = true) ∧
+      (∀ (h : Nat) (ty : Expr) (args : List Expr),
+        f (Expr.mkAppN (.fvar h ty) args) = Expr.mkAppN (.fvar h ty) (args.map f)) ∧
+      openRestE e d n = f (piBody n e)
+  | 0, e, _, _ => ⟨id, fun _ h => h, fun _ _ args => by simp, rfl⟩
+  | n + 1, .forallE A B, d, h => by
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    obtain ⟨f, hf1, hf2, hf3⟩ := openRestE_body n (B.instantiate1 (.fvar d A)) (d + 1)
+      (ConLeche.Expr.stripPis_instantiate1_isSome n 0 h)
+    refine ⟨fun x => f (x.instantiate1 (.fvar d A) n), fun x hx => hf1 _ (nestOcc_instantiate1_mono x n hx),
+      fun h ty args => ?_, ?_⟩
+    · show f ((Expr.mkAppN (.fvar h ty) args).instantiate1 (.fvar d A) n) = _
+      rw [ConLeche.Expr.mkAppN_instantiate1]
+      simp only [Expr.instantiate1]
+      rw [hf2, List.map_map]
+      rfl
+    · simp only [openRestE, piBody]
+      rw [hf3, piBody_instantiate1 n B 0 h, Nat.zero_add]
+  | _ + 1, .bvar _, _, h | _ + 1, .fvar _ _, _, h | _ + 1, .sort _, _, h
+  | _ + 1, .const _ _, _, h | _ + 1, .app _ _, _, h | _ + 1, .lam _ _, _, h
+  | _ + 1, .letE _ _ _, _, h | _ + 1, .lit _, _, h | _ + 1, .proj _ _ _, _, h => by
+    simp [Expr.stripPis] at h
+
+theorem substFvars_mkAppNS {b D : Nat} {s : Nat → Expr} :
+    ∀ (as : List Expr) (h : Expr),
+      Expr.substFvars b D s (Expr.mkAppN h as) =
+        Expr.mkAppN (Expr.substFvars b D s h) (as.map (Expr.substFvars b D s))
+  | [], _ => rfl
+  | a :: as, h => substFvars_mkAppNS as (.app h a)
+
+theorem instLevels_mkAppN {ks : List Name} {us : List Level} :
+    ∀ (as : List Expr) (h : Expr),
+      (Expr.mkAppN h as).instantiateLevelParams ks us =
+        Expr.mkAppN (h.instantiateLevelParams ks us) (as.map (·.instantiateLevelParams ks us))
+  | [], _ => rfl
+  | a :: as, h => instLevels_mkAppN as (.app h a)
+
+theorem piBody_substFvars {b D : Nat} {s : Nat → Expr} :
+    ∀ (n : Nat) (e : Expr), (e.stripPis n).isSome = true →
+      piBody n (Expr.substFvars b D s e) = Expr.substFvars b D s (piBody n e)
+  | 0, _, _ => rfl
+  | n + 1, .forallE _ B, h => by
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    exact piBody_substFvars n B h
+  | _ + 1, .bvar _, h | _ + 1, .fvar _ _, h | _ + 1, .sort _, h
+  | _ + 1, .const _ _, h | _ + 1, .app _ _, h | _ + 1, .lam _ _, h
+  | _ + 1, .letE _ _ _, h | _ + 1, .lit _, h | _ + 1, .proj _ _ _, h => by
+    simp [Expr.stripPis] at h
+
+theorem piBody_instLevels {ks : List Name} {us : List Level} :
+    ∀ (n : Nat) (e : Expr),
+      piBody n (e.instantiateLevelParams ks us) = (piBody n e).instantiateLevelParams ks us
+  | 0, _ => rfl
+  | n + 1, .forallE _ B => piBody_instLevels n B
+  | _ + 1, .bvar _ => rfl
+  | _ + 1, .fvar _ _ => rfl
+  | _ + 1, .sort _ => rfl
+  | _ + 1, .const _ _ => rfl
+  | _ + 1, .app _ _ => rfl
+  | _ + 1, .lam _ _ => rfl
+  | _ + 1, .letE _ _ _ => rfl
+  | _ + 1, .lit _ => rfl
+  | _ + 1, .proj _ _ _ => rfl
+
+end Syntax
+
+/-! ## Readings -/
+
+section Readings
+
+variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+
+/-- **Parallel substitution of free variables, on a telescope.** -/
+theorem evalTele_substFvars {b D : Nat} {s : Nat → Expr}
+    (hs : ∀ i, i < b → (s i).looseBVarsBounded 0 = true) :
+    ∀ (n : Nat) (e : Expr) (ρ : Nat → V), (e.stripPis n).isSome = true →
+      evalTele M φ σ n ρ (Expr.substFvars b D s e) =
+        evalTele M φ (substFvarsVal M φ b D s σ) n ρ e
+  | 0, _, _, _ => rfl
+  | n + 1, .forallE A B, ρ, h => by
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    simp only [Expr.substFvars, evalTele]
+    rw [eval_substFvars hs]
+    congr 1; funext a
+    exact evalTele_substFvars hs n B _ h
+  | _ + 1, .bvar _, _, h | _ + 1, .fvar _ _, _, h | _ + 1, .sort _, _, h
+  | _ + 1, .const _ _, _, h | _ + 1, .app _ _, _, h | _ + 1, .lam _ _, _, h
+  | _ + 1, .letE _ _ _, _, h | _ + 1, .lit _, _, h | _ + 1, .proj _ _ _, _, h => by
+    simp [Expr.stripPis] at h
+
+/-- **Level instantiation, positionally, on a telescope.** -/
+theorem evalTele_instLevels_assign {ps : List Name} {us : List Level} (hlen : us.length = ps.length) :
+    ∀ (n : Nat) (e : Expr) (ρ : Nat → V), e.allLevelParamsDefined ps = true →
+      evalTele M φ σ n ρ (e.instantiateLevelParams ps us) =
+        evalTele M (Level.assign ps (us.map (Level.eval φ))) σ n ρ e
+  | 0, _, _, _ => rfl
+  | n + 1, .forallE A B, ρ, h => by
+    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
+    simp only [Expr.instantiateLevelParams, evalTele]
+    rw [eval_instLevels_assign hlen h.1]
+    congr 1; funext a
+    exact evalTele_instLevels_assign hlen n B _ h.2
+  | n + 1, .bvar _, ρ, _ | n + 1, .fvar _ _, ρ, _ | n + 1, .sort _, ρ, _
+  | n + 1, .const _ _, ρ, _ | n + 1, .app _ _, ρ, _ | n + 1, .lam _ _, ρ, _
+  | n + 1, .letE _ _ _, ρ, _ | n + 1, .lit _, ρ, _ | n + 1, .proj _ _ _, ρ, _ => by
+    simp only [Expr.instantiateLevelParams, evalTele]
+    congr 1; funext _
+    exact evalTele_instLevels_assign hlen n (.bvar 0) ρ rfl
+
+end Readings
+
+/-! ## A container frame at a recorded block -/
+
+/-- **A container frame at a recorded block holding its head** (the premises of `FrameReadS`
+the reading uses). -/
+structure FrameAtS {env : Env} (m : EnvModelS V env) (ctx : NestCtx) (prog : List NestHole)
+    (us : List Level) (ds : List Expr) (grp : List (Name × Expr)) (D : LfpDatumS V) : Prop where
+  cov : ContCoverS m ctx
+  hD : D ∈ m.lfpBlocks
+  head : ∃ mm, mm < D.k ∧ D.member mm = (grp.headD default).1
+  hul : us.length = D.lps.length
+  hlenP : ds.length = D.nP
+  key : KeyArgsOkS ds (ctx.hiAt prog.length)
+  nodup : (grp.map (·.1)).Nodup
+  inst : ∀ p ∈ grp, ∃ nI, ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env
+    (ctx.hiAt prog.length) ⟨p.1, us, ds⟩ = .ok (nI, p.2)
+  mates : grp.map (·.1) = (grp.headD default).1 :: ConLeche.nestFrameMates ctx (grp.headD default).1
+  keyty : ∀ p ∈ grp, ConLeche.familyKeyCheck (pureOps .verified) env ctx.find?
+    (ctx.hiAt prog.length) p.1 us ds = .ok ()
+
+namespace FrameAtS
+
+variable {env : Env} {m : EnvModelS V env} {ctx : NestCtx} {prog : List NestHole}
+  {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatumS V}
+
+theorem kN (F : FrameAtS m ctx prog us ds grp D) : D.names.length = D.k :=
+  (m.lfp_ok D F.hD).2.2.2.1.1
+
+theorem member_get (F : FrameAtS m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+    D.member c = D.names[c]'(by rw [F.kN]; exact hc) := by
+  unfold LfpDatumS.member
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [F.kN]; exact hc),
+    Option.getD_some]
+
+theorem member_mem (F : FrameAtS m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+    D.member c ∈ D.names := by
+  rw [F.member_get hc]; exact List.getElem_mem _
+
+theorem idxOf_member (F : FrameAtS m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+    D.names.idxOf (D.member c) = c := by
+  rw [F.member_get hc]
+  exact (F.cov.block D F.hD).nodup.idxOf_getElem c (by rw [F.kN]; exact hc)
+
+/-- **The frame's group is the recorded block.** -/
+theorem grp_iff (F : FrameAtS m ctx prog us ds grp D) (n : Name) :
+    n ∈ grp.map (·.1) ↔ n ∈ D.names := by
+  obtain ⟨mm, hmm, hhd⟩ := F.head
+  have hblk : ConLeche.nestBlockOf ctx (grp.headD default).1 = D.names := by
+    obtain ⟨-, ⟨hst, -⟩, -, -, -⟩ := m.lfp_ok D F.hD
+    obtain ⟨cv, caps, hf⟩ := hst mm hmm
+    unfold ConLeche.nestBlockOf
+    rw [← hhd, F.cov.find, hf]
+    exact (F.cov.block D F.hD).all mm hmm cv caps hf
+  have hmem : (grp.headD default).1 ∈ D.names := by rw [← hhd]; exact F.member_mem hmm
+  rw [F.mates]
+  constructor
+  · intro h
+    rcases List.mem_cons.mp h with rfl | h
+    · exact hmem
+    · have := (ConLeche.mem_nestFrameMates h).1
+      rwa [hblk] at this
+  · intro h
+    by_cases hn : n = (grp.headD default).1
+    · exact hn ▸ List.mem_cons_self
+    · refine List.mem_cons_of_mem _ ?_
+      simp only [ConLeche.nestFrameMates, List.mem_filter, List.mem_eraseDups, bne_iff_ne, ne_eq]
+      exact ⟨by rw [hblk]; exact h, hn⟩
+
+/-- A group member's position in the recorded block. -/
+theorem grp_member (F : FrameAtS m ctx prog us ds grp D) {i : Nat} (hi : i < grp.length) :
+    D.names.idxOf grp[i].1 < D.k ∧ D.member (D.names.idxOf grp[i].1) = grp[i].1 := by
+  have hm : grp[i].1 ∈ D.names :=
+    (F.grp_iff _).mp (List.mem_map.mpr ⟨_, List.getElem_mem hi, rfl⟩)
+  have hlt := List.idxOf_lt_length_of_mem hm
+  refine ⟨by rw [← F.kN]; exact hlt, ?_⟩
+  rw [F.member_get (by rw [← F.kN]; exact hlt)]
+  exact List.getElem_idxOf hlt
+
+/-- **Member `c`'s place in the group.** -/
+@[expose] def gidx (grp : List (Name × Expr)) (D : LfpDatumS V) (c : Nat) : Nat :=
+  (grp.map (·.1)).idxOf (D.member c)
+
+theorem gidx_lt (F : FrameAtS m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+    gidx grp D c < grp.length := by
+  have := List.idxOf_lt_length_of_mem ((F.grp_iff _).mpr (F.member_mem hc))
+  simpa [gidx] using this
+
+theorem gidx_get (F : FrameAtS m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+    (grp[gidx grp D c]'(F.gidx_lt hc)).1 = D.member c := by
+  have := List.getElem_idxOf (xs := grp.map (·.1)) (x := D.member c)
+    (by rw [List.length_map]; exact F.gidx_lt hc)
+  rw [List.getElem_map] at this
+  exact this
+
+theorem gidx_member (F : FrameAtS m ctx prog us ds grp D) {i : Nat} (hi : i < grp.length) :
+    gidx grp D (D.names.idxOf grp[i].1) = i := by
+  unfold gidx
+  rw [(F.grp_member hi).2]
+  have := F.nodup.idxOf_getElem i (by rw [List.length_map]; exact hi)
+  rw [List.getElem_map] at this
+  exact this
+
+theorem member_gidx (F : FrameAtS m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+    D.names.idxOf (grp[gidx grp D c]'(F.gidx_lt hc)).1 = c := by
+  rw [F.gidx_get hc, F.idxOf_member hc]
+
+end FrameAtS
+
+/-! ## The group's holes -/
+
+section Holes
+
+variable {env : Env} {m : EnvModelS V env} {ctx : NestCtx} {prog : List NestHole}
+  {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatumS V}
+
+/-- **The group's members** in the recorded block, by group position. -/
+@[expose] def grpMms (D : LfpDatumS V) (grp : List (Name × Expr)) : List Nat :=
+  grp.map fun p => D.names.idxOf p.1
+
+/-- **A group member's hole type**, read (`keyInstS` at the member). -/
+theorem FrameAtS.keyInst (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M) {i : Nat}
+    (hi : i < grp.length) :
+    let c := D.names.idxOf grp[i].1
+    grp[i].2.looseBVarsBounded 0 = true ∧ Expr.WScoped (ctx.hiAt prog.length) grp[i].2 ∧
+    (∀ l ∈ grp[i].2.fvarLeaves, ∃ x ∈ ds, l ∈ x.fvarLeaves) ∧
+    grp[i].2.piBinders.1.length = D.nIdx c ∧ SortTele (D.nIdx c) grp[i].2 ∧
+    (∃ s, piBody (D.nIdx c) grp[i].2 = .sort s ∧ Level.isEquiv s ctx.sort = some true) ∧
+    grp[i].2.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false ∧
+    ∀ (φ : Name → Nat) (σ : Nat → V), (∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x) →
+      WellDenoted m.M φ σ ρ₀ grp[i].2 ∧
+      (FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ) →
+        eval m.M φ σ ρ₀ grp[i].2 = piTele (D.ids c (keyLvS D φ us) (keyValsS m.M φ ds σ))
+          fun _ => (univ (D.w (keyLvS D φ us)) : V)) := by
+  intro c
+  obtain ⟨hc, hmc⟩ := F.grp_member hi
+  obtain ⟨nI, hnI⟩ := F.inst _ (List.getElem_mem hi)
+  have hkey := F.keyty _ (List.getElem_mem hi)
+  rw [← hmc] at hnI hkey
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ :=
+    keyInstS m hoff F.cov.find F.hD hc hnI hkey F.hul F.hlenP F.key
+  exact ⟨h1, h2, h3, SortTele.piBinders _ _ h5, h5, h6, h7, h8⟩
+
+/-- **The frame's hole values sit in the group's hole types** at a frame placing and grading the
+key's parameters and fitting the block's. -/
+theorem FrameAtS.holeVal_mem (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M)
+    {φ : Name → Nat} {σ₀ : Nat → V} (hσ : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
+    (hfit : FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀)) {Y : Nat → V}
+    (hY : InTupleSpace (D.w (keyLvS D φ us)) D.N (D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ₀)) Y)
+    {i : Nat} (hi : i < grp.length) :
+    D.holeVal (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y (D.names.idxOf grp[i].1) ∈ˢ
+        eval m.M φ σ₀ ρ₀ grp[i].2 ∧ WellDenotedTy m.M φ σ₀ ρ₀ grp[i].2 := by
+  obtain ⟨-, -, -, -, -, -, -, hsem⟩ := F.keyInst hoff hi
+  obtain ⟨hwd, heq⟩ := hsem φ σ₀ hσ
+  rw [heq hfit]
+  have hkN : D.k ≤ D.N := (m.lfp_ok D F.hD).1.kN
+  exact ⟨LfpDatumS.holeVal_mem hkN hY.toU (F.grp_member hi).1,
+    hwd, by rw [heq hfit]; exact IsTy_piTele_univ _ _⟩
+
+end Holes
+
+/-! ## The frame's walk: its relation and its crests -/
+
+section Walk
+
+variable {env : Env} {m : EnvModelS V env} {ctx : NestCtx} {prog : List NestHole}
+  {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatumS V}
+
+/-- **The frame's hole values**: the group's at a tuple of the container's space, at the key's
+values. -/
+@[expose] noncomputable def frHv (m : EnvModelS V env) (φ : Name → Nat) (us : List Level)
+    (ds : List Expr) (grp : List (Name × Expr)) (D : LfpDatumS V) :
+    (Nat → V) → List V → Prop :=
+  grpHvS D (keyLvS D φ us) (keyValsS m.M φ ds) (grpMms D grp)
+
+/-- **The frame's relation**: the enclosing one at its pairs fitting the block, extended by the
+group's hole values. -/
+@[expose] def frRel (m : EnvModelS V env) (φ : Name → Nat) (ctx : NestCtx) (prog : List NestHole)
+    (us : List Level) (ds : List Expr) (grp : List (Name × Expr)) (D : LfpDatumS V)
+    (R₀ : FrameRelS V) : FrameRelS V :=
+  frameRelAS (fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀) (ctx.hiAt prog.length)
+    (frHv m φ us ds grp D)
+
+/-- **The frame's frames.** -/
+@[expose] def frDom (m : EnvModelS V env) (φ : Name → Nat) (ctx : NestCtx) (prog : List NestHole)
+    (us : List Level) (ds : List Expr) (grp : List (Name × Expr)) (D : LfpDatumS V)
+    (R₀ : FrameRelS V) : (Nat → V) → Prop :=
+  frameDomS (fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀) (ctx.hiAt prog.length)
+    (frHv m φ us ds grp D)
+
+theorem grpNews_length' (us : List Level) (ds : List Expr) (hi : Nat) (grp : List (Name × Expr)) :
+    (ConLeche.grpNews us ds hi grp).length = grp.length := by
+  simp [ConLeche.grpNews]
+
+theorem hiAt_frame' (ctx : NestCtx) (prog : List NestHole) (us : List Level) (ds : List Expr)
+    (grp : List (Name × Expr)) :
+    ctx.hiAt ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog).length =
+      ctx.hiAt prog.length + grp.length := by
+  rw [hiAt_frame, grpNews_length']
+
+/-- **The frame relation is a hole relation of the frame's walk** (the old `frameRelA_holeRelA`),
+where the block lives at the walk's level above `Prop`. -/
+theorem FrameAtS.holeRel (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M)
+    {φ : Name → Nat} {w : Nat} {P₀ : (Nat → V) → Prop} {R₀ : FrameRelS V}
+    (hR₀ : HoleRelAS w ctx prog P₀ R₀) (hW : w ≠ 0 → D.w (keyLvS D φ us) = w) :
+    HoleRelAS w ctx ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
+      (frDom m φ ctx prog us ds grp D R₀) (frRel m φ ctx prog us ds grp D R₀) := by
+  have hkN : D.k ≤ D.N := (m.lfp_ok D F.hD).1.kN
+  refine frameRelAS_holeRelAS (hR₀.restrict (KeyFitS D (keyLvS D φ us) (keyValsS m.M φ ds)))
+    (grpHvS_length (by simp [grpMms, grpNews_length'])) fun hw => grpHvS_ptFree hkN
+      (fun _ _ _ => hW hw) (fun t hk ht => ?_) hw
+  have htl : t < grp.length := by
+    have := (List.getElem?_eq_some_iff.mp ht).1
+    rwa [grpNews_length'] at this
+  simp only [ConLeche.grpNews, List.getElem?_map, List.getElem?_eq_getElem htl, Option.map_some,
+    Option.some.injEq] at ht
+  subst ht
+  have hmm : (grpMms D grp).getD t 0 = D.names.idxOf grp[t].1 := by
+    simp [grpMms, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem htl]
+  rw [hmm]
+  exact ⟨by simpa [grpMms] using htl, (F.grp_member htl).1, (F.keyInst hoff htl).2.2.2.1⟩
+
+/-- A crest at a key is bvar-closed where the stored type, the key's parameters and the holes
+are (`AccSyn.looseBVarsBounded_nestCrest` at closed parameters). -/
+theorem looseBVarsBounded_nestCrest' {names : List Name} {us : List Level}
+    {ds holes : List Expr} {cty crest : Expr} (hb : cty.looseBVarsBounded 0 = true)
+    (hds : ∀ x ∈ ds ++ holes, x.looseBVarsBounded 0 = true)
+    (h : ConLeche.nestCrest names us ds holes cty = some crest) :
+    crest.looseBVarsBounded 0 = true := by
+  unfold ConLeche.nestCrest at h
+  obtain ⟨A, hA, rfl⟩ := Option.map_eq_some_iff.mp h
+  unfold ConLeche.nestCanonCrest at hA
+  obtain ⟨e0, he, rfl⟩ := Option.map_eq_some_iff.mp hA
+  refine ConLeche.looseBVarsBounded_replaceFVars (fun i r hr => ?_) _ 0
+    (ConLeche.Expr.looseBVarsBounded_replaceApps (fun c us' r hr => ?_) _ 0
+      (ConLeche.looseBVarsBounded_instPisWith (fun x hx => ?_) hb he))
+  · unfold ConLeche.nestKeyMap at hr
+    split at hr
+    · exact hds r (List.mem_append_left _ (List.mem_of_getElem? hr))
+    · exact hds r (List.mem_append_right _ (List.mem_of_getElem? hr))
+  · obtain ⟨m, -, -, -, rfl⟩ := ConLeche.nestCanonSub_some hr
+    rfl
+  · simp only [ConLeche.nestPhs, List.mem_map, List.mem_range] at hx
+    obtain ⟨i, -, rfl⟩ := hx
+    rfl
+
+theorem mem_grpHoles {hi : Nat} {grp : List (Name × Expr)} {a : Expr}
+    (h : a ∈ ConLeche.grpHoles hi grp) :
+    ∃ i, ∃ hi' : i < grp.length, a = .fvar (hi + i) grp[i].2 := by
+  unfold ConLeche.grpHoles at h
+  obtain ⟨i, hi', rfl⟩ := List.mem_mapIdx.mp h
+  exact ⟨i, hi', rfl⟩
+
+/-- **A walked crest of the frame is framed and a placed, graded type at the frame's frames**
+(the `ctors` judgment's premise; the old `crest_frameT`): its leaves are the key's parameters' and
+the holes' (`fvarLeaves_nestCrest`), the holes sit in their hole types (`holeVal_mem`), and the
+`ctors` rule inferred a sort for it (`sortRowAt`). -/
+theorem FrameAtS.crestDom (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M)
+    {φ : Name → Nat} {w : Nat} {P₀ : (Nat → V) → Prop} {R₀ : FrameRelS V}
+    (hR₀ : HoleRelAS w ctx prog P₀ R₀)
+    (hgr : ∀ σ, P₀ σ → ∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x)
+    {cty crest ty : Expr} {u : Level} (hcl : cty.hasFvar = false)
+    (hbcl : cty.looseBVarsBounded 0 = true)
+    (hcr : ConLeche.nestCrest (grp.map (·.1)) us ds (ConLeche.grpHoles (ctx.hiAt prog.length) grp)
+      cty = some crest)
+    (hty : (pureOps .verified).inferType env (ctx.hiAt prog.length + grp.length) crest = .ok ty)
+    (hsort : (pureOps .verified).ensureSort env (ctx.hiAt prog.length + grp.length) ty = .ok u) :
+    Frame (ctx.hiAt prog.length + grp.length) crest ∧
+      FrameDomS m.M φ (frDom m φ ctx prog us ds grp D R₀) crest := by
+  have hlen : (grp.map (·.1)).length ≤ (ConLeche.grpHoles (ctx.hiAt prog.length) grp).length := by
+    simp [ConLeche.grpHoles]
+  have hleaves := ConLeche.fvarLeaves_nestCrest hcl hlen hcr
+  -- the holes' facts
+  have hhole : ∀ a ∈ ConLeche.grpHoles (ctx.hiAt prog.length) grp,
+      Expr.WScoped (ctx.hiAt prog.length + grp.length) a ∧ a.looseBVarsBounded 0 = true := by
+    intro a ha
+    obtain ⟨i, hi, rfl⟩ := mem_grpHoles ha
+    obtain ⟨-, hW, -⟩ := F.keyInst hoff hi
+    refine ⟨?_, rfl⟩
+    simp only [Expr.WScoped]
+    exact ⟨by omega, hW.mono (by omega)⟩
+  have hfr : Frame (ctx.hiAt prog.length + grp.length) crest := by
+    refine ⟨ConLeche.WScoped_nestCrest hcl hlen (fun a ha => ?_) hcr,
+      looseBVarsBounded_nestCrest' hbcl (fun a ha => ?_) hcr, fun l hl => ?_⟩
+    · rcases List.mem_append.mp ha with ha | ha
+      · exact (F.key a ha).2.1.mono (by omega)
+      · exact (hhole a ha).1
+    · rcases List.mem_append.mp ha with ha | ha
+      · exact (F.key a ha).1
+      · exact (hhole a ha).2
+    · obtain ⟨a, ha, hla⟩ := hleaves l hl
+      rcases List.mem_append.mp ha with ha | ha
+      · exact (F.key a ha).2.2 l hla
+      · obtain ⟨i, hi, rfl⟩ := mem_grpHoles ha
+        obtain ⟨hb, -, hlv, -⟩ := F.keyInst hoff hi
+        simp only [Expr.fvarLeaves, List.mem_cons] at hla
+        rcases hla with rfl | hla
+        · exact hb
+        · obtain ⟨x, hx, hlx⟩ := hlv l hla
+          exact (F.key x hx).2.2 l hlx
+  refine ⟨hfr, ?_⟩
+  rintro _ ⟨σ₀, σ₀', vs, hr, ⟨Y, hY, rfl⟩, rfl⟩
+  have hσ := hgr σ₀ (hR₀.dom σ₀ σ₀' hr.1).1
+  have hag : ∀ l, l < ctx.hiAt prog.length → σ₀ l =
+      frameExt (ctx.hiAt prog.length) σ₀
+        ((grpMms D grp).map (D.holeVal (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y)) l :=
+    fun l hl => (frameExt_lt hl).symm
+  have hds : ∀ x ∈ ds, FvarsOk m.M φ (frameExt (ctx.hiAt prog.length) σ₀
+      ((grpMms D grp).map (D.holeVal (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y))) x :=
+    fun x hx => FvarsOk.congr_σS hag (F.key x hx).2.1 (hσ x hx).1
+  have hσc : FvarsOk m.M φ (frameExt (ctx.hiAt prog.length) σ₀
+      ((grpMms D grp).map (D.holeVal (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y))) crest := by
+    intro l hl
+    obtain ⟨a, ha, hla⟩ := hleaves l hl
+    rcases List.mem_append.mp ha with ha | ha
+    · exact hds a ha l hla
+    · obtain ⟨i, hi, rfl⟩ := mem_grpHoles ha
+      obtain ⟨-, hW, hlv, -⟩ := F.keyInst hoff hi
+      simp only [Expr.fvarLeaves, List.mem_cons] at hla
+      rcases hla with rfl | hla
+      · obtain ⟨hmem, hwd, hTy⟩ := F.holeVal_mem hoff hσ hr.2.1 hY hi
+        have hfb := hW.fvarsBelow
+        refine ⟨?_, ?_, ?_⟩
+        · rw [frameExt_ge (by omega), show ctx.hiAt prog.length + i - ctx.hiAt prog.length = i by
+            omega, ← eval_congr_σ hag _ hfb]
+          simpa [grpMms, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi] using hmem
+        · exact (WD_congr_σ hag _ hfb).mp hwd
+        · rw [← eval_congr_σ hag _ hfb]; exact hTy
+      · obtain ⟨x, hx, hlx⟩ := hlv l hla
+        exact hds x hx l hlx
+  obtain ⟨hwd, hmem⟩ := sortRowAt (harvestClaims m hoff φ) m.wf hty hsort hfr _ hσc
+  exact ⟨hσc, hwd, IsTy_of_mem_univ hmem⟩
+
+end Walk
+
+end ConLeche.Model

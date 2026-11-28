@@ -210,6 +210,9 @@ theorem contBlockOkS_of {env : Env} {m : EnvModelS V env} {ex : List Name} (h : 
     exact SortTele.piBinders _ _ (SortTele.instPisWith ds _ _ _ hST' hF.inst)
   nodup := h.nodup D hD
   wid := h.wid D hD
+  ctors := fun c hc => by
+    obtain ⟨nP', L, hL, hlen, hj⟩ := (h.own D hD).ctors c hc
+    exact ⟨nP', L, by rw [nestContainer_ctx hfind]; exact hL, hlen, hj⟩
 
 /-- **Coverage of the container kit** (the old `contCover_of`): the walk's context reads the
 environment, every stored inductive off the walk's members is covered (`LfpCover` at the

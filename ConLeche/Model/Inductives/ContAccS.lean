@@ -125,6 +125,10 @@ structure ContBlockOkS (env : Env) (ctx : NestCtx) (D : LfpDatumS V) : Prop wher
   nodup : D.names.Nodup
   /-- the operator as wide as the members (no instance components) -/
   wid : D.N = D.k
+  /-- every member's constructors, as a container frame reads them, are the recorded ones -/
+  ctors : ∀ c, c < D.k → ∃ nP' L, ConLeche.nestContainer ctx (D.member c) = some (nP', L) ∧
+    L.length = D.nctors c ∧ ∀ j (hj : j < L.length),
+      ∃ iT, env.find? (D.ctorName c j) = some (.ctorInfo L[j].1 nP' L[j].2 iT)
 
 /-- **Coverage** (the old `ContCover`). -/
 structure ContCoverS {env : Env} (m : EnvModelS V env) (ctx : NestCtx) : Prop where
