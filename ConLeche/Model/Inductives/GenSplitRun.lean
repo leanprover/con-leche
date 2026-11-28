@@ -69,6 +69,56 @@ structure GenDeclS {env : Env} (m : EnvModelS V env) (ψ : Name → Nat) (g : Cl
   ctor : m.M (genCtorAt g rd c j).cv.name ((genCi g rd c).lvls.map (Level.eval ψ)) =
     m.M ((C.D c).ctorName (C.m c) j) ((C.D c).lps.map (C.ψ c))
 
+/-! ## 4b. The declared constructor's reading from the clause records -/
+
+section Decl
+
+variable {env : Env} {m : EnvModelS V env} {ψ : Name → Nat} {g : ClassGen} {rd : ClassRead}
+  {C : TgtClsS V} {c j : Nat}
+
+/-- **The declared result indices are the clause's** (F4's `GenResIdxS`, moved to the
+generator's declared type `x.tyD` opened at the rule frame): the premise `GenDeclS.res` asks. -/
+@[expose] def GenDeclResS (m : EnvModelS V env) (ψ : Name → Nat) (g : ClassGen) (rd : ClassRead)
+    (C : TgtClsS V) (c j : Nat) : Prop :=
+  ∀ (fvs : List Expr) (res : Expr),
+    ConLeche.openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD g.pre.length =
+      some (fvs, res) →
+    ∀ xs : List V, xs.length = g.pre.length → C.Live xs c → ∀ fs : List V,
+    FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
+        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs →
+      (res.getAppArgs.drop (genCi g rd c).nPc).map (eval m.M ψ (setFs σ₀ 0 (xs ++ fs)) ρ₀) =
+        (C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
+          ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs
+
+/-- **`GenDeclS` from the clause's records** (`declared_reads`): the declared type `x.tyD` is
+`instPisWith ds T0` (`ClassCtorRun.hD`), `T0` reading past the parameters as the stored
+constructor type at the class's levels (`DeclaredLev`: `declared_lev_member`/`declared_lev_out`),
+the class's parameters the parameter expressions read at the prefix (`GenClsReadS.ps_eq`), the
+constructor the clause's `j`-th at the clause's field count, its levels the class's; the result
+indices by `GenDeclResS`. -/
+theorem genDeclS_of (hD : C.D c ∈ m.lfpBlocks) (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
+    {cv : ConstantVal} {iT : Name}
+    (hf : env.find? ((C.D c).ctorName (C.m c) j) =
+      some (.ctorInfo cv (C.D c).nP ((C.D c).nF (C.m c) j) iT))
+    (hs : (cv.type.stripPis ((C.D c).nP + (C.D c).nF (C.m c) j)).isSome = true)
+    {T0 : Expr} (hlev : DeclaredLev m.M ψ (C.ψ c) (C.D c).nP T0 cv.type)
+    (hs0 : (T0.stripPis ((C.D c).nP + (C.D c).nF (C.m c) j)).isSome = true)
+    (hdc : ∀ a ∈ (genCi g rd c).ds, a.looseBVarsBounded 0 = true)
+    (hdl : (genCi g rd c).ds.length = (C.D c).nP)
+    (hD0 : ConLeche.instPisWith (genCi g rd c).ds T0 = some (genCtorAt g rd c j).tyD)
+    (hnF : (genCtorAt g rd c j).nF = (C.D c).nF (C.m c) j)
+    (hname : (genCtorAt g rd c j).cv.name = (C.D c).ctorName (C.m c) j)
+    (hlvl : (genCi g rd c).lvls.map (Level.eval ψ) = (C.D c).lps.map (C.ψ c))
+    (hps : ∀ xs : List V, xs.length = g.pre.length →
+      C.ps c xs = (genCi g rd c).ds.map (eval m.M ψ (setFs σ₀ 0 xs) ρ₀))
+    (hres : GenDeclResS m ψ g rd C c j) : GenDeclS m ψ g rd C c j := by
+  refine ⟨fun xs hxl hl fs => ?_, hres, by rw [hname, hlvl]⟩
+  obtain ⟨hT, -⟩ := declared_reads m hD hmk hj hf hs hlev hs0 hdc hdl hD0 (hps xs hxl).symm hl.2
+  rw [hnF]
+  exact hT.fitsS_iff
+
+end Decl
+
 /-! ## 2. The calls land at live classes -/
 
 section Rows
