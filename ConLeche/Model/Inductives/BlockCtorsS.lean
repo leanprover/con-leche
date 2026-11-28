@@ -1607,7 +1607,7 @@ accessibility lane consumes, C (3), (6) and the readings of the datum's fields a
 indices): from the formers' and the constructors' runs, the positivity stage at the formers'
 environment, read at a model `m₁` of it agreeing with the pre-block model, the walk's outputs
 (`RootOutS`) and the crests' resolution before the block. -/
-theorem rootReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+theorem ctorReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
     (isorts : List (List Level))
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
@@ -1619,7 +1619,18 @@ theorem rootReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
       (blkCrest p c j).constsResolve env = true) :
     ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps →
       ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-        RootReadsS m₁.M p env₁ (BlockDataS.ofRun m.M p isorts) ψ ps c j := by
+        RootReadsS m₁.M p env₁ (BlockDataS.ofRun m.M p isorts) ψ ps c j ∧
+        ((BlockDataS.ofRun m.M p isorts).w ψ ≠ 0 → ∀ X, InTupleSpace
+          ((BlockDataS.ofRun m.M p isorts).w ψ) p.k ((BlockDataS.ofRun m.M p isorts).toLfp.idx ψ ps) X →
+          TeleIn ((BlockDataS.ofRun m.M p isorts).w ψ) ((BlockDataS.ofRun m.M p isorts).fields ψ c j
+            ps ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X))) ∧
+        (∀ X, InTupleSpace ((BlockDataS.ofRun m.M p isorts).w ψ) p.k
+          ((BlockDataS.ofRun m.M p isorts).toLfp.idx ψ ps) X → ∀ fs : List V,
+          FitsS ((BlockDataS.ofRun m.M p isorts).fields ψ c j ps
+            ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X)) fs →
+          FitsS ((BlockDataS.ofRun m.M p isorts).ids c ψ ps)
+            ((BlockDataS.ofRun m.M p isorts).resIdx ψ c j ps
+              ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) fs)) := by
   intro ψ ps hps c hc j hj
   obtain ⟨A, ty, hA, hcr, -, hst, hhd, hlen, hE, hfr, ⟨tyI, u, hinf, hsort⟩, ⟨rest, hop0⟩, hho,
     hcrest⟩ := rootCtor_facts hctors hrun hnd hc hj
@@ -1646,22 +1657,83 @@ theorem rootReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
           ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) 0 (blkCtor p c j).2 []) :=
     fun X _ => fields_teleEq_openDom hag₁ isorts hA hres hst hE hfr.1 ψ hp
       (LfpDatumS.holes_length _ _ _)
-  refine ⟨hdom, hfields, fun X _ fs hfs => resIdx_eq_openRest hag₁ hA (hrun.ctorFvar c hc j hj)
-    hres hst hhd hE hfr.1 ψ hp (LfpDatumS.holes_length _ _ _) hfs.length_eq, ?_⟩
   -- the fields are small
-  refine fieldsSmall (D := (BlockDataS.ofRun m.M p isorts).toLfp) _ hfields
-    (fun hw0 X hX => ?_)
-  obtain ⟨nds, cur, htyN, hlenN, hcur, hfrN, hsubN, hOut⟩ := hout ψ c hc j hj
-  obtain ⟨-, -, hall, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
-    hrun.ctorFvar hrun.ctorLps
-  obtain ⟨-, -, -, -, -, ⟨xq, sorts, hxq, hsorts⟩, -⟩ := hall c hc j hj
-  rw [rootCtx_hiAt] at hxq hsorts
-  have hP0 : holeFramesS (BlockDataS.ofRun m.M p isorts) ψ ps
-      (blockFrame p.nP p.k ps ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) []) :=
-    ⟨X, hX, rfl⟩
-  refine TeleIn.of_teleEq (hfields X hX).symm ?_
-  exact fieldsTeleIn_of_walk m₁ hoff₁ hfr (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
-    hP0 (hdom _ hP0).1 (hOut hdom) hlenN htyN hfrN hsubN hcur hxq hsorts hw0
+  have hF : (BlockDataS.ofRun m.M p isorts).w ψ ≠ 0 → ∀ X, InTupleSpace
+      ((BlockDataS.ofRun m.M p isorts).w ψ) p.k ((BlockDataS.ofRun m.M p isorts).toLfp.idx ψ ps) X →
+      TeleIn ((BlockDataS.ofRun m.M p isorts).w ψ) ((BlockDataS.ofRun m.M p isorts).fields ψ c j
+        ps ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X)) := by
+    intro hw0 X hX
+    obtain ⟨nds, cur, htyN, hlenN, hcur, hfrN, hsubN, hOut⟩ := hout ψ c hc j hj
+    obtain ⟨-, -, hall, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
+      hrun.ctorFvar hrun.ctorLps
+    obtain ⟨-, -, -, -, -, ⟨xq, sorts, hxq, hsorts⟩, -⟩ := hall c hc j hj
+    rw [rootCtx_hiAt] at hxq hsorts
+    have hP0 : holeFramesS (BlockDataS.ofRun m.M p isorts) ψ ps
+        (blockFrame p.nP p.k ps ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) []) :=
+      ⟨X, hX, rfl⟩
+    refine TeleIn.of_teleEq (hfields X hX).symm ?_
+    exact fieldsTeleIn_of_walk m₁ hoff₁ hfr (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
+      hP0 (hdom _ hP0).1 (hOut hdom) hlenN htyN hfrN hsubN hcur hxq hsorts hw0
+  refine ⟨⟨hdom, hfields, fun X _ fs hfs => resIdx_eq_openRest hag₁ hA (hrun.ctorFvar c hc j hj)
+    hres hst hhd hE hfr.1 ψ hp (LfpDatumS.holes_length _ _ _) hfs.length_eq,
+    fieldsSmall (D := (BlockDataS.ofRun m.M p isorts).toLfp) _ hfields hF⟩, hF,
+    fun X hX fs hfs => resIdxFit_at hag₁ hc hA hres hst hhd hlen hE ψ hp hdom hX fs hfs⟩
+
+/-- **The root crest's readings at the hole frames, at the run** (`RootReadsS`, the input of
+the accessibility lane's `ofRun_fitAcc`). -/
+theorem rootReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    (hout : RootOutS m₁ p kinds nfs)
+    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      (blkCrest p c j).constsResolve env = true) :
+    ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps →
+      ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+        RootReadsS m₁.M p env₁ (BlockDataS.ofRun m.M p isorts) ψ ps c j :=
+  fun ψ ps hps c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hrun
+    hnd hout hcres ψ ps hps c hc j hj).1
+
+/-- **The constructors' fields are small** (`BlockDataS.lfpClause`'s `hfieldsOk`, at the run). -/
+theorem fieldsOk_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    (hout : RootOutS m₁ p kinds nfs)
+    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      (blkCrest p c j).constsResolve env = true) :
+    let d := BlockDataS.ofRun m.M p isorts
+    ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps → d.w ψ ≠ 0 →
+      ∀ X, InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X → ∀ c, c < d.k → ∀ j, j < d.nctors c →
+        TeleIn (d.w ψ) (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) :=
+  fun ψ ps hps hw0 X hX c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
+    hctors hrun hnd hout hcres ψ ps hps c hc j hj).2.1 hw0 X hX
+
+/-- **The constructors' result indices fit** (`BlockDataS.lfpClause`'s `hresIdxFit`, at the
+run): at the carrier, a tuple of the space. -/
+theorem resIdxFit_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    (hout : RootOutS m₁ p kinds nfs)
+    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      (blkCrest p c j).constsResolve env = true) :
+    let d := BlockDataS.ofRun m.M p isorts
+    ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps →
+      ∀ c, c < d.k → ∀ j, j < d.nctors c → ∀ fs : List V,
+        FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) fs →
+        FitsS (d.ids c ψ ps) (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs) :=
+  fun ψ ps hps c hc j hj fs hfs => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
+    hctors hrun hnd hout hcres ψ ps hps c hc j hj).2.2 _ (lfpTuple_mem _ _ _ _) fs hfs
 
 end Run
 
