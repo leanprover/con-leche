@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.EqTowerS
+public import ConLeche.Model.BasisLfpS
 public import ConLeche.Semantics.Decl
 
 public section
@@ -397,6 +398,51 @@ theorem extendEqRecS (m : EnvModelS V env) (hfresh : env.find? eqRecA.name = non
             (pinnedValS_eq_none vals).2.2] at hp
           exact nomatch hp⟩⟩ hlfp, rfl, rfl⟩
 
+/-! ## The block's lfp record -/
+
+/-- `Eq`'s datum at the pin's own names. -/
+noncomputable abbrev eqDatumS (V : Type w) [SetTheory V] : LfpDatumS V :=
+  eqLfpS (V := V) eqName eqReflName [uN] fun ψ => ψ uN
+
+/-- **`Eq`'s block record** (`eqLfp_clause`, `eqLfp_stored`, `eqLfp_reads`, the constructor
+reading and `eqLfp_caps`), wherever `Eq` and `Eq.refl` are stored as their pins and valued by
+their leaves. -/
+theorem lfpOkS_eqBlock {env' : Env} {M : Name → List Nat → V}
+    (hE : env'.find? eqName = some eqI) (hR : env'.find? eqReflName = some eqReflA)
+    (hEv : ∀ u, M eqName [u] = eqValS V u) (hRv : ∀ vals, M eqReflName vals = pt) :
+    LfpOkS env' M (eqDatumS V) := by
+  refine ⟨eqLfpS_clause (fun ψ A a b hA ha hb => ?_) (fun ψ => hRv _), ?_, ?_, ?_, ?_⟩
+  · show appList (M eqName [ψ uN]) [A, a, b] = eqv a b
+    rw [hEv]; exact eqValS_app₃ V hA ha hb
+  · refine ⟨fun mm hmm => ?_, fun _ _ _ _ => ⟨_, _, _, _, hR⟩⟩
+    obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
+    exact ⟨_, _, hE⟩
+  · intro mm hmm
+    obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
+    exact ⟨_, _, hE, rfl, rfl, fun _ => ⟨rfl, _, rfl⟩, fun _ => rfl, fun _ _ _ => rfl⟩
+  · refine ⟨rfl, fun c hc j hj => ?_⟩
+    obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
+    obtain rfl : j = 0 := Nat.lt_one_iff.mp hj
+    refine ⟨_, _, hR, rfl, rfl, fun ψ ps hp _ => ?_, .app (.fvar 2 (.sort .zero)) (.fvar 1 (.sort .zero)),
+      (by decide : ConLeche.nestCanonCrest [eqName] [.param uN] 2 eqReflA.toConstantVal.type
+        = some (.app (.fvar 2 (.sort .zero)) (.fvar 1 (.sort .zero)))),
+      (by decide : Expr.nestOcc [eqName] 0 0 (.app (.fvar 2 (.sort .zero)) (.fvar 1 (.sort .zero)))
+        = false), rfl, fun ψ ps hs hp hl _ => ?_⟩
+    · match ps, hp with
+      | [A, a], ⟨hA, ha, _⟩ => exact ⟨hA, ha, trivial⟩
+    · match ps, hp, hs, hl with
+      | [A, a], _, [h], _ =>
+        refine ⟨ConLeche.SetTheory.Tower.TeleEq.refl _, fun fs hfs => ?_⟩
+        match fs, hfs with
+        | [], _ => rfl
+  · refine ⟨fun mm hmm => ?_, fun c hc j hj => by
+      obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
+      exact ⟨_, _, _, _, hR, _, [.bvar 0], rfl⟩⟩
+    obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
+    refine ⟨_, _, hE, fun ψ _ => ?_, rfl⟩
+    show ConLeche.PropWhen.holds ψ (ConLeche.PropWhen.ifAllZero []) = true
+    rw [ConLeche.PropWhen.holds_ifAllZero]; rfl
+
 /-! ## The block -/
 
 /-- The `Eq` block's three grown models. -/
@@ -413,7 +459,7 @@ abbrev eqEnv₂ (env : Env) : Env := (eqEnv₁ env).consC eqReflA
 abbrev eqEnv₃ (env : Env) : Env := (eqEnv₂ env).consC eqRecA
 
 /-- **The `Eq` block on values**, at the pin's own names: the three conses, the block's lfp
-record (`D`, the `Eq` datum, recorded after `Eq.refl`), and the carried-in laws of each
+record (`eqDatumS`, recorded after `Eq.refl`, `lfpOkS_eqBlock`), and the carried-in laws of each
 extension (`ConsOthersS`, the recorded blocks' clauses).  The result's model is `eqM₃ m.M`. -/
 theorem declBasisEqS (m : EnvModelS V env) {env₃ : Env}
     (h : ConLeche.Semantics.BasisInstallRun env [eqI, eqReflA, eqRecA] env₃)
@@ -421,11 +467,11 @@ theorem declBasisEqS (m : EnvModelS V env) {env₃ : Env}
     (hl₁ : ∀ D ∈ m.lfpBlocks, LfpOkS (eqEnv₁ env) (eqM₁ m.M) D)
     (ho₂ : ConsOthersS (eqEnv₁ env) (eqEnv₂ env) (eqM₂ m.M))
     (hl₂ : ∀ D ∈ m.lfpBlocks, LfpOkS (eqEnv₂ env) (eqM₂ m.M) D)
-    (D : LfpDatumS V) (hD : LfpOkS (eqEnv₂ env) (eqM₂ m.M) D)
     (ho₃ : ConsOthersS (eqEnv₂ env) (eqEnv₃ env) (eqM₃ m.M))
-    (hl₃ : ∀ D' ∈ D :: m.lfpBlocks, LfpOkS (eqEnv₃ env) (eqM₃ m.M) D') :
+    (hl₃ : ∀ D' ∈ eqDatumS V :: m.lfpBlocks, LfpOkS (eqEnv₃ env) (eqM₃ m.M) D') :
     env₃ = eqEnv₃ env ∧ ∃ m' : EnvModelS V (eqEnv₃ env), m'.M = eqM₃ m.M ∧
-      m'.lfpBlocks = D :: m.lfpBlocks := by
+      m'.lfpBlocks = eqDatumS V :: m.lfpBlocks := by
+  let D := eqDatumS V
   obtain ⟨h1, h2, h3, hnil⟩ := h
   subst hnil
   refine ⟨rfl, ?_⟩
@@ -454,6 +500,16 @@ theorem declBasisEqS (m : EnvModelS V env) {env₃ : Env}
     rw [hM1]; exact (MWith_self _ _ _).symm ▸ rfl
   obtain ⟨m2, hM2, hL2⟩ := extendEqReflS m1 hf2 hEv1 hwf2 (by rw [hM1]; exact ho₂)
     (by rw [hM1, hL1]; exact hl₂)
+  have hE2 : (eqEnv₂ env).find? eqName = some eqI := by
+    rw [find?_consC_ne (by decide)]; exact hE1
+  have hR2 : (eqEnv₂ env).find? eqReflName = some eqReflA := ConLeche.Env.find?_cons_self _ _
+  have hD : LfpOkS (eqEnv₂ env) (eqM₂ m.M) D :=
+    lfpOkS_eqBlock hE2 hR2 (fun u => by
+        show MWith (MWith m.M eqName (eqLeaf V)) eqReflName (eqReflLeaf V) eqName [u] = _
+        rw [MWith_ne _ _ (by decide), MWith_self]; rfl)
+      (fun vals => by
+        show MWith (MWith m.M eqName (eqLeaf V)) eqReflName (eqReflLeaf V) eqReflName vals = _
+        rw [MWith_self]; rfl)
   -- the block's record (`EnvModelS.addLfp`, spelled out so that its fields compute here)
   let m2' : EnvModelS V (eqEnv₂ env) :=
     { m2 with
@@ -462,9 +518,6 @@ theorem declBasisEqS (m : EnvModelS V env) {env₃ : Env}
         rcases List.mem_cons.mp hD' with rfl | h'
         · rw [hM2, hM1]; exact hD
         · exact m2.lfp_ok D' h' }
-  have hE2 : (eqEnv₂ env).find? eqName = some eqI := by
-    rw [find?_consC_ne (by decide)]; exact hE1
-  have hR2 : (eqEnv₂ env).find? eqReflName = some eqReflA := ConLeche.Env.find?_cons_self _ _
   have hf3 : (eqEnv₂ env).find? eqRecA.name = none := Option.isNone_iff_eq_none.mp h3
   have hwf3 : EnvWF (eqEnv₃ env) := by
     have hfE : (eqEnv₃ env).find? eqName = some eqI := by
