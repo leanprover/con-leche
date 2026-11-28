@@ -2,10 +2,7 @@ module
 
 public import ConLeche.Verify.Inductives.GenRecRun
 import ConLeche.Verify.Inductives.NestScope
-public import ConLeche.Model.Inductives.NestedRecRest
-public import ConLeche.Model.Inductives.BlockDeclRun
-public import ConLeche.Model.Inductives.TargetRuleData
-public import ConLeche.Model.Inductives.TargetClass
+public import ConLeche.Verify.Inductives.RecStage
 
 public section
 
@@ -21,13 +18,9 @@ stored recursors eliminate, for the stage's assembly (`genRecStage`,
   recursor's class (the pre-pass's `recCls`) is in range
   (`classRead_recCls_lt`), and `out[j]`'s major is `classesNfs`'s entry
   there (`classRecsRulesOk_run`, `classesNfs_run`, `classMajors_run`);
-* `genRecCtor_find` / `genRecCtor_in` / `genRecCtor_seam` — the skeleton's
-  `ctorsIn` and `hctor`: every constructor a stored recursor carries is
-  stored, at its class's parameter count (a member's by the constructors'
-  core record, an outside class's by the carrier's coverage,
-  `tgtOutCls_ofR`);
-* `genOutCls` — the outside classes' recorded blocks, canonically selected
-  (`tgtOutCls_selR`), the data both B-lanes take.
+The skeleton's constructor rows (`genRecCtor_find`/`_in`/`_seam`) and the outside classes'
+records (`genOutCls`) were readings of the old model; on values they are the class records
+`TgtOutClsS` (`TargetClassS.lean`) and the block datum's `LfpOkS`, premises of the stage.
 -/
 
 namespace ConLeche
@@ -103,10 +96,6 @@ theorem classRead_recCls_lt {nP : Nat} {nPc : Name → Nat} {recs : List RecShap
 
 variable {mode : CheckMode}
 
-/-- **The `j`-th stored recursor's major is a checked class**: `out[j]`'s
-major is the class `rd.recCls[j]` with its table entries
-(`classesNfs`), the class checked as a major (`ClassMajorRun`) at the
-class key. -/
 theorem genRecClassAt {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nb : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
@@ -136,24 +125,14 @@ theorem genRecClassAt {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
 end ConLeche
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open SetTheory
-open ConLeche.Term ConLeche.Verify
 
 open ConLeche (CheckMode Env Expr Name Level ConstantVal ConstantInfo BlockShape BlockShape
   TargetMajor FEnv GenRecRun ClassMajorRun NestState)
-
-universe w
-
-variable {V : Type w} [SetTheory V]
 
 section Ctors
 
 variable {fe₁ : FEnv} {env₁ : Env} {envC : Env} {pp : BlockShape} {nb : Bool}
   {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-  {mpC : EnvModelM V envC} {dR : BlockData V} {isRec : Bool}
-  {A : Nat → (Name → Nat) → Term}
 
 /-- The `j`-th stored record, as `out`'s `j`-th entry. -/
 theorem tgtRs_getElem? {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
@@ -168,136 +147,6 @@ theorem tgtRs_getElem? {j : Nat} {r : ConstantVal × List Expr × Nat × List (C
     refine ⟨t, rfl, (Option.some.inj hr).symm, ?_⟩
     simp [ConLeche.tgtMajorsOf, List.getD_eq_getElem?_getD, ho]
 
-/-- **Every constructor a generated recursor carries is stored, at its
-class's parameter count** — a member class's by the constructors' core
-record, an outside class's by the carrier's coverage (`tgtOutCls_ofR` at
-the class's run as a major). -/
-theorem genRecCtor_find
-    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hN : BlockNamesOk (V := V) dR pp.formers)
-    (hcore : BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRec A dR.k)
-    (hmemberCtors : ∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c))
-    (hdR : ∃ (pk : Nat → BlockMemberPick) (uOfD : Nat → (Name → Nat) → Nat)
-      (ppsOf : Nat → (Name → Nat) → List Term),
-      dR = blockDataOf V pp pk uOfD ppsOf)
-    (hcov : LfpCover mpC []) :
-    ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
-        ∃ iT, envC.find? ctor.1.name
-          = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT) := by
-  obtain ⟨pk, uOfD, ppsOf, rfl⟩ := hdR
-  intro j r hr i ctor hctor
-  obtain ⟨t, ho, rfl, hMj⟩ := tgtRs_getElem? hr
-  obtain ⟨key, M₀, nfs, hM, ⟨Rc⟩⟩ := ConLeche.genRecClassAt R ho
-  rw [hMj, hM]
-  simp only at hctor ⊢
-  rw [hM] at hctor
-  simp only at hctor
-  cases hm : M₀.member with
-  | some t' =>
-    obtain ⟨hctors, hnPc⟩ := Rc.major.member_facts hm
-    have hcl : t' < pp.memberCtors.length := (List.getElem?_eq_some_iff.mp hctors).1
-    have heq : M₀.ctors = (blockDataOf V pp pk uOfD ppsOf).ctorsM t' :=
-      Option.some.inj (hctors.symm.trans (hmemberCtors _ hcl))
-    rw [heq] at hctor
-    have hck : t' < (blockDataOf V pp pk uOfD ppsOf).k := by
-      rw [← hN.2.2]; exact hN.2.1 _ i ctor hctor
-    obtain ⟨hfind, -, -⟩ := hcore.2.2 _ hck i ctor hctor
-    rw [hnPc]
-    exact ⟨_, hfind⟩
-  | none =>
-    obtain ⟨D, mm, cvI, hD⟩ := tgtOutCls_ofR hcov Rc.major hm
-    have hi : i < M₀.ctors.length := (List.getElem?_eq_some_iff.mp hctor).1
-    obtain ⟨_, hc⟩ := hD.hctor i hi
-    have hctor' : M₀.ctors[i] = ctor := (List.getElem?_eq_some_iff.mp hctor).2
-    rw [hctor'] at hc
-    have hname := ConLeche.Env.find?_name hc
-    simp only [ConstantInfo.name, ConstantInfo.toConstantVal] at hname
-    rw [hname]
-    exact ⟨_, hc⟩
-
-/-- **`ctorsIn` at the generated stage**: every constructor a stored
-recursor carries is stored. -/
-theorem genRecCtor_in
-    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hN : BlockNamesOk (V := V) dR pp.formers)
-    (hcore : BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRec A dR.k)
-    (hmemberCtors : ∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c))
-    (hdR : ∃ (pk : Nat → BlockMemberPick) (uOfD : Nat → (Name → Nat) → Nat)
-      (ppsOf : Nat → (Name → Nat) → List Term),
-      dR = blockDataOf V pp pk uOfD ppsOf)
-    (hcov : LfpCover mpC []) :
-    ∀ r ∈ tgtRs out, ∀ ctor ∈ r.2.2.2,
-      ∃ cvj cnP cnF iT, envC.find? ctor.1.name = some (.ctorInfo cvj cnP cnF iT) := by
-  intro r hr ctor hctor
-  obtain ⟨j, hj⟩ := List.getElem?_of_mem hr
-  obtain ⟨i, hi⟩ := List.getElem?_of_mem hctor
-  obtain ⟨iT, hf⟩ := genRecCtor_find R hN hcore hmemberCtors hdR hcov j r hj i ctor hi
-  exact ⟨_, _, _, iT, hf⟩
-
-/-- **`hctor` at the generated stage**: the carried constructors, stored
-at the class's parameter count, their types bound and read. -/
-theorem genRecCtor_seam
-    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hN : BlockNamesOk (V := V) dR pp.formers)
-    (hcore : BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRec A dR.k)
-    (hmemberCtors : ∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c))
-    (hdR : ∃ (pk : Nat → BlockMemberPick) (uOfD : Nat → (Name → Nat) → Nat)
-      (ppsOf : Nat → (Name → Nat) → List Term),
-      dR = blockDataOf V pp pk uOfD ppsOf)
-    (hcov : LfpCover mpC []) :
-    ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
-        ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT) ∧
-        ConstsBound envC ctor.1.type ∧
-        ∀ ψ : Name → Nat,
-          denote mpC.base2.acval envC ψ 0 ctor.1.type
-            = some (blockRecCtorTy mpC.base2.acval envC (tgtRs out) j i ψ) :=
-  tgtRecCtor_seam_of_find (genRecCtor_find R hN hcore hmemberCtors hdR hcov)
-
 end Ctors
-
-/-! ## The outside classes' data -/
-
-/-- An outside class's record reads only the major's inductive, its
-constructors and its parameter count: it survives the table entries'
-update. -/
-theorem TgtOutCls.withNfs {env : Env} {mp : EnvModelM V env} {M : TargetMajor}
-    {D : LfpDatum V} {mm : Nat} {cvI : ConstantVal} (h : TgtOutCls mp M D mm cvI)
-    (nfs : List ConLeche.NestCtorNf) : TgtOutCls mp { M with nfs := nfs } D mm cvI :=
-  ⟨h.hD, h.hmm, h.hmem, h.hfind, h.hnd, h.hnN, h.hkN, h.hlen, h.hctor⟩
-
-/-- **The outside classes' recorded blocks, canonically selected**: at
-every stored recursor whose class is outside, the class is member `mc c`
-of the SELECTED recorded block holding its inductive (`lfpSel`), stored
-as `cvc c` (`tgtOutCls_selR` at the class's run as a major). -/
-theorem genOutCls {fe₁ : FEnv} {env₁ : Env} {envC : Env} {p : BlockShape} {nb : Bool}
-    {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    {mpC : EnvModelM V envC}
-    (R : GenRecRun .verified fe₁ env₁ (ConLeche.mkFEnv envC) p nb pos block out)
-    (hcov : LfpCover mpC []) (D0 : LfpDatum V) :
-    ∃ (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal),
-      (∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-        TgtOutCls mpC (tgtMajor out c) (Dc c) (mc c) (cvc c)) ∧
-      (∀ c, Dc c = lfpSel mpC D0 (tgtMajor out c).ind) := by
-  have hcls0 : ∀ c, ∃ t : Nat × ConstantVal,
-      c < (tgtRs out).length → (tgtMajor out c).member = none →
-        TgtOutCls mpC (tgtMajor out c) (lfpSel mpC D0 (tgtMajor out c).ind) t.1 t.2 := by
-    intro c
-    by_cases hc : c < (tgtRs out).length
-    · by_cases hm : (tgtMajor out c).member = none
-      · obtain ⟨r, hr⟩ : ∃ r, (tgtRs out)[c]? = some r := ⟨_, List.getElem?_eq_getElem hc⟩
-        obtain ⟨t, ho, -, -⟩ := tgtRs_getElem? hr
-        obtain ⟨key, M₀, nfs, hM, ⟨Rc⟩⟩ := ConLeche.genRecClassAt R ho
-        have hMc : tgtMajor out c = { M₀ with nfs := nfs } := by
-          rw [← hM]; simp [tgtMajor, List.getD_eq_getElem?_getD, ho]
-        rw [hMc] at hm ⊢
-        obtain ⟨mm, cvI, hD⟩ := tgtOutCls_selR hcov D0 Rc.major hm
-        exact ⟨(mm, cvI), fun _ _ => hD.withNfs nfs⟩
-      · exact ⟨(0, default), fun _ h' => absurd h' hm⟩
-    · exact ⟨(0, default), fun h' => absurd h' hc⟩
-  obtain ⟨tc, hcls⟩ := Classical.axiomOfChoice hcls0
-  exact ⟨fun c => lfpSel mpC D0 (tgtMajor out c).ind, fun c => (tc c).1, fun c => (tc c).2,
-    fun c hc hm => hcls c hc hm, fun _ => rfl⟩
 
 end ConLeche.Model

@@ -1,27 +1,22 @@
 module
 
-import ConLeche.Model.OpenedCtx
 import ConLeche.Verify.Denote.IndFrame
 public import ConLeche.Model.Inductives.GenRecStage
-public import ConLeche.Model.Inductives.BlockRecData
-public import ConLeche.Model.Inductives.BlockRecTyShapeRun
 import ConLeche.Verify.Denote.ErasedEq
 import ConLeche.Verify.Inductives.GenRecScoped
 
 public section
 
 /-!
-# The generated recursors' parameter domains fit the block's
+# The generated recursors' parameter domains (model-free)
 
-`genParams_fit_run`: a spine fitting a generated recursor's rule prefix fits the block's parameters
-on its first `nP` values. The generated type's first binders are the canonical parameters' own
+The old `genParams_fit_run` (a spine fitting a generated recursor's rule prefix fits the block's
+parameters on its first `nP` values) was a reading; what stays is its syntax. The generated type's first binders are the canonical parameters' own
 (`ClassGen.prefixBinders`), and those open the first member's telescope (`genRun_ctx`): the
 recursor's parameter domains read as that telescope's, with no comparison between them.
 -/
 
 namespace ConLeche
-open ConLeche.Term (Term)
-
 
 /-- An application spine erasure-equal to another: heads and arguments
 pairwise. -/
@@ -45,16 +40,11 @@ theorem erasedEq_mkAppN_args :
 end ConLeche
 
 namespace ConLeche.Model
-open ConLeche.Term (Term)
-open ConLeche.Semantics
-open ConLeche.SetModel
-open SetTheory
 open ConLeche.Verify
 
 open ConLeche (CheckMode Env Expr Name Level ConstantVal ConstantInfo openPisAtFvars closeTelescope
   ClassGen ClassGenScoped SameDoms classGenRecTy classBinder GenRecRun ClassRecTyRun
   FEnv mkFEnv NestState TargetMajor RecShape BlockShape BlockShape instPisWith)
-
 
 section GenRun
 
@@ -100,10 +90,6 @@ end GenRun
 
 section Fit
 
-universe w'
-
-variable {V : Type w'} [SetTheory V]
-
 /-- A generated type's first binders are the canonical parameters'. -/
 theorem ClassGen_pre_param {g : ConLeche.ClassGen} (hg : ConLeche.ClassGenScoped g) {i : Nat}
     {x : Expr} (h : g.params[i]? = some x) : g.pre[i]? = some (g.binder x) := by
@@ -116,114 +102,6 @@ theorem ClassGen_pre_param {g : ConLeche.ClassGen} (hg : ConLeche.ClassGenScoped
     rw [← hpe, List.getElem?_append_left (by
       simpa using (List.getElem?_eq_some_iff.mp h).1), List.getElem?_map, h]
     rfl
-
-/-- **The generated recursors' parameter domains fit the block's**, at
-the members' run facts (`BlockMembersRun`): a spine fitting any stored
-recursor's rule prefix fits the block's parameters on its first `nP`
-values. -/
-theorem genParams_fit_run {envI envC : Env}
-    {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
-    {block : List ConstantInfo}
-    {out : List (ConstantVal × TargetMajor × List Expr)} (mpC : EnvModelM V envC)
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nestedBit pos
-      block out)
-    (hg : ClassGenScoped R.g)
-    (h : RecStageG .verified envC pp (ConLeche.tgtRs out))
-    {dR : BlockData V}
-    (hmr : BlockMembersRun mpC.base2 dR pp) :
-    ∀ c, c < (ConLeche.tgtRs out).length → ∀ (ψ : Name → Nat) (ρ : Nat → V) (xs : List V),
-      SpineFit ρ (blockRulePdomsAV mpC.base2.acval envC pp (ConLeche.tgtRs out) ψ c)
-        xs →
-      SpineFit ρ (dR.params ψ) (xs.take dR.nP) := by
-  intro c hc ψ ρ xs hfit
-  obtain ⟨hnPq, hkq, hlenCv, hcvF, -, -, -⟩ := hmr
-  have hnPq' : dR.nP = pp.nP := hnPq
-  -- recursor `c`
-  have hlenT : (ConLeche.tgtRs out).length = pp.recs.length := by
-    obtain ⟨S⟩ := h; exact S.len
-  obtain ⟨rc, hrc⟩ : ∃ rc, pp.recs[c]? = some rc := ⟨_, List.getElem?_eq_getElem (by omega)⟩
-  obtain ⟨cc, cvG, rhss, hcc, -, ⟨T⟩, ho, -, -⟩ := genRecRun_at R hrc
-  have hr : (ConLeche.tgtRs out)[c]? = some (cvG, rhss, (R.Ms.getD cc default).nIdx,
-      (R.Ms.getD cc default).ctors) := by
-    simp [ConLeche.tgtRs, List.getElem?_map, ho]
-  obtain ⟨fvsL, conclL, hopL, -, -, hlenRds, hbind, -, -⟩ := recStage_tyPis mpC h hr ψ
-  have hle := blockRecHrPle (p := pp) h (List.getElem?_eq_some_iff.mp hr).1
-  obtain ⟨hrP, -⟩ := genRecTy_shape R hg T
-  obtain ⟨-, -, hRc⟩ := ConLeche.recShape_at (q := pp) hrc
-  have hpl : R.pre.length = pp.nP + R.rd.slots.length :=
-    (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
-  have hroom : pp.nP ≤ pp.rulePrefixAt c := by
-    rw [hRc, hrP, hpl]; exact Nat.le_add_right _ _
-  -- the generated type's binders: the canonical parameters first
-  have htype : cvG.type = T.gty := T.type_eq
-  obtain ⟨ifs, maj, -, -, hgty, hcl, hbb⟩ := ConLeche.classGenRecTy_spec hg T.hgty
-  simp only [List.append_assoc] at hgty hcl
-  generalize hB : Expr.mkAppN (R.g.motVar cc) _ = B at hgty hbb
-  obtain ⟨xsG, restG, hopG, -, hxsG⟩ := open_of_erasedEq_closeTelescope _ 0 B cvG.type hcl hbb
-    (by rw [htype, hgty]; exact Expr.ErasedEq.rfl _)
-  have hlenPre : pp.nP ≤ (R.g.pre ++ (ifs.map R.g.binder ++ [maj])).length := by
-    have : R.g.pre.length = R.pre.length := rfl
-    simp only [List.length_append]; omega
-  obtain ⟨oG, hopGP⟩ := ConLeche.openPisAtFvars_prefix pp.nP _ cvG.type 0 hlenPre hopG
-  obtain ⟨oc, hopc⟩ := ConLeche.openPisAtFvars_prefix pp.nP _ cvG.type 0 (by omega) hopL
-  have hsame : fvsL.take pp.nP = xsG.take pp.nP := by
-    rw [hopc] at hopGP
-    exact congrArg Prod.fst (Option.some.inj hopGP)
-  -- the canonical parameters: the first member's telescope, opened
-  obtain ⟨cvT0, rest0, h0, hop0, -, -⟩ := ConLeche.genRun_ctx R
-  have hcvT0 : pp.formers[0]? = some cvT0 := by rwa [List.head?_eq_getElem?] at h0
-  obtain ⟨-, -, -, -, -, hFD0⟩ := hcvF _ _ hcvT0
-  obtain ⟨ppsT, bT, hstT, -, hlenT0, hbindT⟩ :=
-    denote_openPis (acval := mpC.base2.acval) (env := envC) (φ := ψ) pp.nP hop0 (hFD0.read ψ)
-  have hlenP0 : (dR.ppsM 0 ψ).length = dR.nP + dR.nIdxAt 0 := hFD0.len ψ
-  have hppsT : ppsT = (dR.ppsM 0 ψ).take pp.nP := by
-    have := stripPisAV_mkPisAV_take pp.nP (dR.ppsM 0 ψ)
-      (.sort (dR.resSort.eval ψ)) (by rw [hlenP0, hnPq']; omega)
-    rw [this] at hstT
-    exact congrArg Prod.fst (Option.some.inj hstT.symm)
-  have hplenC : R.ctx.params.length = pp.nP := hg.params_len
-  -- the recursor's parameter domains are the first member's
-  have hlenPd := blockRulePdomsAV_length mpC h hr ψ
-  generalize hPd : blockRulePdomsAV mpC.base2.acval envC pp (ConLeche.tgtRs out) ψ c
-    = pdoms at hfit hlenPd
-  have heq : pdoms.take pp.nP = dR.params ψ := by
-    show _ = (dR.ppsM 0 ψ).take dR.nP
-    rw [hnPq', ← hppsT]
-    refine List.ext_getElem? fun i => ?_
-    by_cases hi : i < pp.nP
-    · obtain ⟨x, hx⟩ : ∃ x, fvsL[i]? = some x := ⟨_, List.getElem?_eq_getElem (by
-        have := ConLeche.Verify.openPisAtFvars_length _ hopL; omega)⟩
-      obtain ⟨pd, hpd, hreadD⟩ := hbind i x hx
-      obtain ⟨xg, hxg⟩ : ∃ xg, xsG[i]? = some xg := by
-        have h' : (xsG.take pp.nP)[i]? = some x := by
-          rw [← hsame, List.getElem?_take, ite_eq_left hi]; exact hx
-        rw [List.getElem?_take, ite_eq_left hi] at h'
-        exact ⟨x, h'⟩
-      have hxx : xg = x := by
-        have h' : (xsG.take pp.nP)[i]? = some x := by
-          rw [← hsame, List.getElem?_take, ite_eq_left hi]; exact hx
-        rw [List.getElem?_take, ite_eq_left hi, hxg] at h'
-        exact Option.some.inj h'
-      subst hxx
-      obtain ⟨pi, hpi⟩ : ∃ pi, R.ctx.params[i]? = some pi :=
-        ⟨_, List.getElem?_eq_getElem (by omega)⟩
-      obtain ⟨p', hp', hreadT⟩ := hbindT i pi hpi
-      rw [Nat.zero_add] at hreadT
-      have hnd : (R.g.pre ++ (ifs.map R.g.binder ++ [maj]))[i]? = some (R.g.binder pi) := by
-        rw [List.getElem?_append_left (by have : R.g.pre.length = R.pre.length := rfl; omega)]
-        exact ClassGen_pre_param hg hpi
-      have hE := hxsG i xg _ hxg hnd
-      have hval : pd = p' := by
-        have h1 : denote mpC.base2.acval envC ψ i xg.fvarTypeD
-            = denote mpC.base2.acval envC ψ i pi.fvarTypeD := denote_erasedEq hE i
-        rw [hreadD, hreadT] at h1
-        exact Option.some.inj h1
-      rw [List.getElem?_take, ite_eq_left hi, hp', ← hPd, blockRulePdomsAV, List.getElem?_take,
-        ite_eq_left (by omega), hpd, hval]
-    · rw [List.getElem?_eq_none (by rw [List.length_take]; omega),
-        List.getElem?_eq_none (by omega)]
-  rw [hnPq', ← heq]
-  exact spineFit_take hfit (by rw [hlenPd]; omega)
 
 end Fit
 

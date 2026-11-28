@@ -1,8 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.TargetOutIdx
-import ConLeche.Verify.Denote.Lemmas
-import ConLeche.Model.IndPointKit
+public import ConLeche.Kernel.Inductives.RecCheck
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Subst
 import ConLeche.Verify.InstLevels
@@ -15,33 +13,14 @@ public section
 Restored from the deleted target check (`TargetOutConcl.lean`,
 `TargetOutConv.lean`): `PiConcl` ("past `n` binders, the constant `I` at
 `us` applied to `m` arguments", kept by instantiation and by opening),
-`Term.mkAppN_inj_head` (two applications of one head are equal only
-at equal argument lists), `stripPis_isSome_of_piCount`.
+model-free (`Term.mkAppN_inj_head` went with `Term`; `stripPis_isSome_of_piCount` needs `ContN2.piCount`, dropped).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
+
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape RecShape
   CheckMode)
-
-universe w
-
-variable {V : Type w} [SetTheory V]
-
-theorem stripPis_isSome_of_piCount : ∀ (n : Nat) (e : Expr), n ≤ piCount e →
-    (e.stripPis n).isSome = true
-  | 0, _, _ => rfl
-  | n + 1, .forallE t b, h => by
-    simp only [piCount] at h
-    simp only [ConLeche.Expr.stripPis, Option.isSome_map]
-    exact stripPis_isSome_of_piCount n b (by omega)
-  | _ + 1, .bvar _, h | _ + 1, .fvar _ _, h | _ + 1, .sort _, h | _ + 1, .const _ _, h
-  | _ + 1, .lit _, h | _ + 1, .app _ _, h | _ + 1, .lam _ _, h | _ + 1, .letE _ _ _, h
-  | _ + 1, .proj _ _ _, h => by simp [piCount] at h
-
 
 /-! ## The conclusion's shape, syntactically -/
 
@@ -133,52 +112,5 @@ theorem piConcl_open {I : Name} {us : List Level} {m : Nat} :
   | _ + 1, .proj _ _ _, _, _, _, _, ho => by simp [ConLeche.openPisAtFvars] at ho
 
 /-! ## Applications of one head -/
-
-omit [SetTheory V] in
-theorem sizeOf_le_mkAppN : ∀ (as : List Term) (f : Term),
-    sizeOf f ≤ sizeOf (Term.mkAppN f as)
-  | [], _ => Nat.le_refl _
-  | a :: as, f => by
-    rw [Term.mkAppN_cons]
-    refine Nat.le_trans ?_ (sizeOf_le_mkAppN as (.app f a))
-    show sizeOf f ≤ 1 + sizeOf f + sizeOf a
-    omega
-
-omit [SetTheory V] in
-/-- **Two applications of the same head are equal only at equal
-argument lists.** -/
-theorem _root_.ConLeche.Term.Term.mkAppN_inj_head {f : Term} :
-    ∀ {as bs : List Term}, Term.mkAppN f as = Term.mkAppN f bs → as = bs := by
-  intro as bs h
-  rcases Nat.lt_trichotomy as.length bs.length with hlt | heq | hgt
-  · exfalso
-    obtain ⟨b₁, b₂, rfl, hl⟩ : ∃ b₁ b₂, bs = b₁ ++ b₂ ∧ b₂.length = as.length :=
-      ⟨bs.take (bs.length - as.length), bs.drop (bs.length - as.length), by simp,
-        by rw [List.length_drop]; omega⟩
-    rw [Term.mkAppN_append] at h
-    obtain ⟨hf, -⟩ := Term.mkAppN_inj h hl.symm
-    have hne : b₁ ≠ [] := by
-      intro h0; subst h0; rw [List.nil_append] at hlt; omega
-    obtain ⟨b, b₁', rfl⟩ := List.exists_cons_of_ne_nil hne
-    have := sizeOf_le_mkAppN b₁' (.app f b)
-    rw [← Term.mkAppN_cons, ← hf] at this
-    have h2 : sizeOf f < sizeOf (Term.app f b) := by
-      show sizeOf f < 1 + sizeOf f + sizeOf b; omega
-    omega
-  · exact (Term.mkAppN_inj h heq).2
-  · exfalso
-    obtain ⟨a₁, a₂, rfl, hl⟩ : ∃ a₁ a₂, as = a₁ ++ a₂ ∧ a₂.length = bs.length :=
-      ⟨as.take (as.length - bs.length), as.drop (as.length - bs.length), by simp,
-        by rw [List.length_drop]; omega⟩
-    rw [Term.mkAppN_append] at h
-    obtain ⟨hf, -⟩ := Term.mkAppN_inj h hl
-    have hne : a₁ ≠ [] := by
-      intro h0; subst h0; rw [List.nil_append] at hgt; omega
-    obtain ⟨a, a₁', rfl⟩ := List.exists_cons_of_ne_nil hne
-    have := sizeOf_le_mkAppN a₁' (.app f a)
-    rw [← Term.mkAppN_cons, hf] at this
-    have h2 : sizeOf f < sizeOf (Term.app f a) := by
-      show sizeOf f < 1 + sizeOf f + sizeOf a; omega
-    omega
 
 end ConLeche.Model
