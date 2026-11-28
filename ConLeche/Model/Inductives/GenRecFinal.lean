@@ -19,7 +19,7 @@ run's class data, `GenRecAssembly.lean`) and the rows a run gives of it (`GenRow
   the fired ι contract at the recursors' model (`laws`: the cons transports), and per new
   rule its rows (`GenRuleRowsS`), its grading, its `RecRuleExtraS` and `RecRuleFitS`;
 * `genRecStageS` — the stage from the rows: the old rules cross by `recRulesS_ext`, the new
-  ones are `recRuleLawS_of` at `genIotaRowsS_of`, the recorded blocks cross by
+  ones are `recRuleLawS_of` at `genRuleIota_of`, the recorded blocks cross by
   `LfpOkS.transport`.
 
 The rows are discharged from the run in the files named at each field.
@@ -98,7 +98,7 @@ theorem genRecStageS {envC env₃ : Env} (mC : EnvModelS V envC) {K : Nat} {nT :
     recRulesS_ext h.ext mC.wf mC.laws.rec_ctors hag mC.laws.rec_rules
       fun φ n cv mI rP isK rules hf hn rl hrl => by
         obtain ⟨hc, hrP, hrows, hwd, hext, hfit⟩ := h.rules φ n cv mI rP isK rules hn hf rl hrl
-        exact recRuleLawS_of hc hrP hwd (genIotaRowsS_of hc hrP hrows) hext hfit
+        exact recRuleLawS_of hrP hwd (genRuleIota_of hc hrP hrows) hext hfit
   exact genRecStagedS mC h.wf h.ext.find h.fresh h.types (h.laws hrr) fun D hD =>
     LfpOkS.transport mC.wf hag (fun n ci hf _ => h.ext.find n ci hf) (mC.lfp_ok D hD)
 

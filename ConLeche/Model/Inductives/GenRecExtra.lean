@@ -127,7 +127,7 @@ holding. -/
       FitsS (teleS M φ ys.length (cvj.type.instantiateLevelParams cvj.levelParams usj)) ys ∧
       ctorApp M φ rl usj ys = a
 
-/-- **The fired ι law** (`RecRuleLawS`'s third conjunct), as `recRuleIota_of_rows` gives it. -/
+/-- **The fired ι law** (`RecRuleLawS`'s third conjunct), as `genRuleIota_of` gives it. -/
 @[expose] def GenIotaS (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (n : Name)
     (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) : Prop :=
   RuleSpineS env M φ cv mI rP rl fun us usj xs ys cnP =>
@@ -137,13 +137,13 @@ holding. -/
       SpineOk (evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
         (xs.take rP ++ ys.drop cnP)
 
-/-- **The fired ι law from the rule's rows** (`genIotaRowsS_of` + `recRuleIota_of_rows`). -/
+/-- **The fired ι law from the rule's rows** (`genRuleIota_of`). -/
 theorem genIotaS_of_rows {env : Env} {M : Name → List Nat → V} {φ : Name → Nat} {n : Name}
     {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {hS : ∀ ψ, (Gm ψ).Split} {c : Nat}
     (hc : c < K) (hrP : rP ≤ mI) (h : GenRuleRowsS env M Mc φ n cv mI rP rl Gm hS c) :
     GenIotaS env M φ n cv mI rP rl := by
   intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
-  exact recRuleIota_of_rows hc (genIotaRowsS_of hc hrP h) us hus cvj cnP cnF iT hfj usj xs ys
+  exact genRuleIota_of hc hrP h us hus cvj cnP cnF iT hfj usj xs ys
     hxl hyl husj hsub hsp hpin hfit hfitj
 
 /-- **The K law** from the fired ι law at the witness spine. -/

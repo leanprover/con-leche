@@ -17,12 +17,12 @@ obligation `BlockRecStagedS` (`GenRecS.lean`).
   gives a decoding of the kit, and the kit's step at the recursor's graph is the minor applied
   to the fields and the `ih` λs at the recursor leaves (`genIhVal_graph`: the RHS row);
 * `GenRuleRowsS` — the rows of one stored rule on values, the run-reading's obligation:
-  the rule's constructor is its class's (name, levels, the parameters the class reads at the
-  prefix — for an outside class `ds.map (eval M ψ (prefixVal xs) ρ₀)`, `tgtClsOf`), the
-  fields fit at the carrier at the recursor's indices, the `ih`s call fitting spines, and
-  the stored right-hand side computes the minor applied to the fields and the `ih` λs;
-* `genIotaRowsS_of` — `GenIotaRowsS` from the rows (hence `RecRuleLawS`'s ι conjunct by
-  `recRuleIota_of_rows`);
+  the constructor application is its class's injection, the fields fit at the carrier at the
+  recursor's indices, the `ih`s call fitting spines, and the stored right-hand side computes the
+  minor applied to the fields and the `ih` λs — or, at motive universe `0`, the right-hand side
+  lies in the recursor's body;
+* `GenIotaLawS`, `genRuleIota_of` — the ι equation (`RecRuleLawS`'s third conjunct) from the
+  rows, both routes (`RecFamS.leaf_app_mem`);
 * `recRuleLawS_of` — one rule's law from its conjuncts;
 * `genRecM` — the recursors' model: the old model off the recursors' names, recursor `n`'s
   leaf at its levels on them; `genRecM_leaf`;
@@ -83,14 +83,19 @@ end GenFamS
 /-! ## 2. One rule's rows and its ι equation -/
 
 /-- **The rows of one stored rule on values** — the run reading's obligation at the recursor
-`n` (family recursor `c`, at the family `Fm ψ` per level assignment, reading its classes in the
+`n` (family recursor `c`, at the family `Gm ψ` per level assignment, reading its classes in the
 pre-recursor model `Mc`): wherever `RecRuleLawS`'s fit premises hold, the recursor's prefix is
-the family's, the recursor spine fits the family's telescope, the rule's constructor is
-constructor `j` of its class (name, levels, the class's parameters at the prefix, the model
-`M` reading it as `Mc` does), the fields fit at the carrier at the recursor's indices, every
-`ih` calls a fitting spine of its callee, and the stored right-hand side applied to the prefix
-and the fields is the minor applied to the fields and the `ih` λs at the recursor leaves, with
-its application clauses. -/
+the family's, the recursor spine fits the family's telescope, and either
+
+* (the decoding row) the constructor application is the injection of constructor `j` of its
+  class at the fields, the fields fit at the carrier at the recursor's indices, every `ih` calls
+  a fitting spine of its callee, and the stored right-hand side applied to the prefix and the
+  fields is the minor applied to the fields and the `ih` λs at the recursor leaves; or
+* (the `Prop` row) the motive universe is `0` and the right-hand side's value lies in the
+  recursor's body at the spine (both sides of the ι equation are then its point);
+
+and the right-hand side's application clauses hold.  (The constructor spine's parameters are not
+asked to be the class's: the clause's constructor law reads only the injection.) -/
 @[expose] def GenRuleRowsS (env : Env) (M Mc : Name → List Nat → V) (φ : Name → Nat) (n : Name)
     (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) {K : Nat} {nT : Nat → Nat}
     (Gm : (Name → Nat) → GenFamS V Mc K nT) (hS : ∀ ψ, (Gm ψ).Split) (c : Nat) : Prop :=
@@ -115,51 +120,100 @@ its application clauses. -/
       let pre := xs.take rP
       let fs := ys.drop cnP
       FitsS (G.T c) (pre ++ xs.drop rP ++ [ctorApp M φ rl usj ys]) ∧
-      ∃ j, j < G.C.nCt c ∧
-        RecRule.ctor rl = (G.C.D c).ctorName (G.C.m c) j ∧
-        M (RecRule.ctor rl) = Mc (RecRule.ctor rl) ∧
-        lv φ usj = (G.C.D c).lps.map (G.C.ψ c) ∧
-        ys = G.C.ps c pre ++ fs ∧
+      ((∃ j, j < G.C.nCt c ∧
+        ctorApp M φ rl usj ys = G.C.injX c j fs ∧
         G.C.fit pre c (G.C.tupOf c (xs.drop rP)) j fs ∧
         (∀ q ∈ G.ihd pre c j fs, q.t < K ∧
           ∀ bs, FitsS q.tele bs → FitsS (G.T q.t) (pre ++ q.is bs ++ [q.x bs])) ∧
         appList (evalS M φ rhs) (pre ++ fs) =
           appList (G.mn pre c j) (fs ++ (G.ihd pre c j fs).map fun q =>
             lamTele q.tele fun bs =>
-              appList ((G.fam (hS ψ)).leaf q.t) (pre ++ q.is bs ++ [q.x bs])) ∧
-        SpineOk (evalS M φ rhs) (pre ++ fs)
+              appList ((G.fam (hS ψ)).leaf q.t) (pre ++ q.is bs ++ [q.x bs]))) ∨
+        (G.ℓ = 0 ∧ appList (evalS M φ rhs) (pre ++ fs) ∈ˢ
+          G.B c (pre ++ xs.drop rP ++ [ctorApp M φ rl usj ys]))) ∧
+      SpineOk (evalS M φ rhs) (pre ++ fs)
 
-/-- **`GenIotaRowsS` from the rule's rows**: the constructor application is the class's
-injection (the clause's `ctor`), a decoding of the kit, and the stored right-hand side
-computes the kit's step (`iota_step`). -/
-theorem genIotaRowsS_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name → Nat} {n : Name}
+/-- **The fired ι equation of one rule** (`RecRuleLawS`'s third conjunct, its ι part). -/
+@[expose] def GenIotaLawS (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (n : Name)
+    (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) : Prop :=
+  ∀ us : List Level, us.length = cv.levelParams.length →
+    let rhs := (RecRule.rhs rl).instantiateLevelParams cv.levelParams us
+    ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+      env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+    ∀ (usj : List Level) (xs ys : List V),
+      xs.length = mI → ys.length = cnP + RecRule.nfields rl →
+      usj.length = cvj.levelParams.length →
+      Level.substFn φ cvj.levelParams usj = Level.substFn φ cvj.levelParams
+        (cmpLevels rl cnP cv cvj rP us) →
+      let TVj := cvj.type.instantiateLevelParams cvj.levelParams usj
+      SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
+      (ctorApp M φ rl usj ys = pt → IotaIndexPinS M φ TVj ys.length ys cnP mI rP xs) →
+      FitsS (teleS M φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
+        (xs ++ [ctorApp M φ rl usj ys]) →
+      FitsS (teleS M φ ys.length TVj) ys →
+      appList (M n (lv φ us)) (xs ++ [ctorApp M φ rl usj ys]) =
+          appList (evalS M φ rhs) (xs.take rP ++ ys.drop cnP) ∧
+        SpineOk (evalS M φ rhs) (xs.take rP ++ ys.drop cnP)
+
+/-- At a fitting spine a family's leaf applied lies in the body, which is a set of the motive
+universe. -/
+theorem RecFamS.leaf_app_mem {ℓ K : Nat} {R : Type w} {nT : Nat → Nat} (D : RecFamS V ℓ K R nT)
+    {c : Nat} (hc : c < K) {ps : List V} {x : V} (hfit : FitsS (D.T c) (ps ++ [x])) :
+    appList (D.leaf c) (ps ++ [x]) ∈ˢ D.B c (ps ++ [x]) ∧ D.B c (ps ++ [x]) ∈ˢ (univ ℓ : V) := by
+  refine ⟨appList_mem _ (D.leaf_mem hc) hfit, ?_⟩
+  have hB := (D.kit _).hB _ (D.mem_union hc hfit)
+  rw [RecFamS.codeAt, D.hconcl c hc _ _ hfit] at hB
+  exact hB
+
+/-- **The ι equation of one rule from its rows** (both routes): at the decoding row the kit's
+step (`iota_dec`, `iota_step`, `recLeaf_iota_rule`); at the `Prop` row both sides lie in one
+truth value. -/
+theorem genRuleIota_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name → Nat} {n : Name}
     {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {K : Nat} {nT : Nat → Nat}
     {Gm : (Name → Nat) → GenFamS V Mc K nT} {hS : ∀ ψ, (Gm ψ).Split} {c : Nat} (hc : c < K)
     (hrP : rP ≤ mI) (h : GenRuleRowsS env M Mc φ n cv mI rP rl Gm hS c) :
-    GenIotaRowsS env M φ n cv mI rP rl (fun ψ => (Gm ψ).fam (hS ψ)) c := by
-  intro us hus
+    GenIotaLawS env M φ n cv mI rP rl := by
+  intro us hus _ cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub _ hsp hpin hfit hfitj
   obtain ⟨hleaf, hrPe, hrows⟩ := h us hus
-  refine ⟨hleaf, ?_⟩
-  intro cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub _ hsp hpin hfit hfitj
-  obtain ⟨hfitF, j, hj, hname, hag, hlev, hpar, hfitD, hih, hrhs, hok⟩ :=
+  obtain ⟨hfitF, hrow, hok⟩ :=
     hrows cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
+  refine ⟨?_, hok⟩
   have hx : (xs.take rP).length = (Gm (Level.assign cv.levelParams (lv φ us))).rP := by
     rw [List.length_take, hxl, Nat.min_eq_left hrP, hrPe]
-  refine ⟨hx, hfitF, ⟨j, ?_, ?_⟩, hok⟩
-  · refine GenFamS.iota_dec (hS _) hc hx hfitF hj hfitD ?_
-    have hi := (GenFamS.split_mem (hS _) hc hfitF).1
-    rw [List.take_left' hx, List.drop_left' hx] at hi
-    have hci := TgtClsS.ctor_eq (GenFamS.ok' _) hc hi hfitD
-    rw [ctorApp, hag, hname, hlev]
-    exact (congrArg (appList _) hpar).trans hci
-  · rw [hrhs]
-    exact (GenFamS.iota_step (hS _) hx hih).symm
+  have hsplit : xs ++ [ctorApp M φ rl usj ys] =
+      xs.take rP ++ xs.drop rP ++ [ctorApp M φ rl usj ys] := by
+    rw [List.take_append_drop]
+  rw [hleaf, hsplit]
+  rcases hrow with ⟨j, hj, hci, hfitD, hih, hrhs⟩ | ⟨hℓ, hmem⟩
+  · refine recLeaf_iota_rule (j := j) _ hc hx hfitF ?_ ?_
+    · exact GenFamS.iota_dec (hS _) hc hx hfitF hj hfitD hci
+    · rw [hrhs]
+      exact (GenFamS.iota_step (hS _) hx hih).symm
+  · have hfit' : FitsS (((Gm (Level.assign cv.levelParams (lv φ us))).fam (hS _)).T c)
+        ((xs.take rP ++ xs.drop rP) ++ [ctorApp M φ rl usj ys]) := by
+      exact hfitF
+    obtain ⟨hl, hB⟩ := RecFamS.leaf_app_mem _ hc hfit'
+    have hB0 : ((Gm (Level.assign cv.levelParams (lv φ us))).fam (hS _)).B c
+        ((xs.take rP ++ xs.drop rP) ++ [ctorApp M φ rl usj ys]) ∈ˢ
+        (ConLeche.SetTheory.univZero : V) := by
+      rw [← ConLeche.SetTheory.univ_zero]
+      have : ((Gm (Level.assign cv.levelParams (lv φ us))).fam (hS _)).B c
+          ((xs.take rP ++ xs.drop rP) ++ [ctorApp M φ rl usj ys]) ∈ˢ
+          (univ (Gm (Level.assign cv.levelParams (lv φ us))).ℓ : V) := hB
+      revert this
+      generalize ((Gm (Level.assign cv.levelParams (lv φ us))).fam (hS _)).B c
+        ((xs.take rP ++ xs.drop rP) ++ [ctorApp M φ rl usj ys]) = X
+      intro this; rw [hℓ] at this; exact this
+    have hmem' : appList (evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+        (xs.take rP ++ ys.drop cnP) ∈ˢ ((Gm (Level.assign cv.levelParams (lv φ us))).fam
+          (hS _)).B c ((xs.take rP ++ xs.drop rP) ++ [ctorApp M φ rl usj ys]) := by
+      exact hmem
+    rw [ConLeche.SetTheory.eq_pt_of_mem_univZero hB0 hl,
+      ConLeche.SetTheory.eq_pt_of_mem_univZero hB0 hmem']
 
 /-- **One rule's fired ι contract from its conjuncts.** -/
 theorem recRuleLawS_of {env : Env} {M : Name → List Nat → V} {φ : Name → Nat} {n : Name}
-    {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rl : RecRule} {ℓ : (Name → Nat) → Nat}
-    {K : Nat} {nT : Nat → Nat}
-    {F : (ψ : Name → Nat) → RecFamS V (ℓ ψ) K (Nat × Nat × List V) nT} {c : Nat} (hc : c < K)
+    {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rl : RecRule}
     (hrP : rP ≤ mI)
     (hwd : ∀ us : List Level, us.length = cv.levelParams.length →
       WellDenoted M φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us) ∧
@@ -168,11 +222,10 @@ theorem recRuleLawS_of {env : Env} {M : Name → List Nat → V} {φ : Name → 
           FitsS (teleS M φ rP (cv.type.instantiateLevelParams cv.levelParams us)) zs →
           WellDenoted M φ σ₀ (pushList zs ρ₀)
             ((pins.getD i default).instantiateLevelParams cv.levelParams us)))
-    (hrows : GenIotaRowsS env M φ n cv mI rP rl F c)
+    (hι : GenIotaLawS env M φ n cv mI rP rl)
     (hext : RecRuleExtraS env M φ n cv mI rP isK rl) (hfitR : RecRuleFitS env M φ cv mI rP rl) :
-    RecRuleLawS env M φ n cv mI rP isK rl := by
-  refine ⟨hrP, fun us hus => ⟨(hwd us hus).1, (hwd us hus).2, ?_⟩, hext, hfitR⟩
-  exact recRuleIota_of_rows hc hrows us hus
+    RecRuleLawS env M φ n cv mI rP isK rl :=
+  ⟨hrP, fun us hus => ⟨(hwd us hus).1, (hwd us hus).2, hι us hus⟩, hext, hfitR⟩
 
 /-! ## 3. The recursors' model and the fired ι contract -/
 
