@@ -13,33 +13,33 @@
 == ConLeche/Driver/CheckMain.lean#L37
     37    | .notImplemented _ => 2
 
-== ConLeche/IsModel.lean#L212-L213
-   212  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   213      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L216-L217
+   216  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   217      (C : ConstantInfo → Prop) : Prop :=
 
-== ConLeche/IsModel.lean#L201-L202
-   201  def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
-   202    ∀ vals : List Nat, vals.length = c.toConstantVal.levelParams.length →
+== ConLeche/IsModel.lean#L205-L206
+   205  def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
+   206    ∀ vals : List Nat, vals.length = c.toConstantVal.levelParams.length →
 
-== ConLeche/IsModel.lean#L160-L168
-   160  def Declaration.constants : Declaration → List ConstantInfo
-   161    | .axiomDecl cv =>
-   162      if cv.name = quotSoundName then [quotAt .sound cv]
-   163      else if cv.name = sorryAxName then []
-   164      else [.axiomInfo cv]
-   165    | .defnDecl cv v hint => if usesSorry v then [.axiomInfo cv] else [.defnInfo cv v hint]
-   166    | .thmDecl cv _ => [.thmInfo cv]
-   167    | .opaqueDecl cv _ => [.axiomInfo cv]
-   168    | .quotDecl k cv => [quotAt k cv]
+== ConLeche/IsModel.lean#L164-L172
+   164  def Declaration.constants : Declaration → List ConstantInfo
+   165    | .axiomDecl cv =>
+   166      if cv.name = quotSoundName then [quotAt .sound cv]
+   167      else if cv.name = sorryAxName then []
+   168      else [.axiomInfo cv]
+   169    | .defnDecl cv v hint => if usesSorry v then [.axiomInfo cv] else [.defnInfo cv v hint]
+   170    | .thmDecl cv _ => [.thmInfo cv]
+   171    | .opaqueDecl cv _ => [.axiomInfo cv]
+   172    | .quotDecl k cv => [quotAt k cv]
 
-== ConLeche/IsModel.lean#L189-L191
-   189  def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   190      (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
-   191    ∀ e, iotaEqOf cv mI rP i rl = some e → ∃ x, x ∈ˢ Expr.eval model φ ρ₀ e
+== ConLeche/IsModel.lean#L193-L195
+   193  def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   194      (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
+   195    ∀ e, iotaEqOf cv mI rP i rl = some e → ∃ x, x ∈ˢ Expr.eval model φ σ₀ ρ₀ e
 
-== ConLeche/IsModel.lean#L128-L129
-   128  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) :
-   129      (BVarIdx → V) → Expr → V
+== ConLeche/IsModel.lean#L129-L130
+   129  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+   130      (BVarIdx → V) → Expr → V
 
 == ConLeche/Semantics/IsModelBasis.lean#L44
     44  theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
@@ -1065,13 +1065,13 @@
     48      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
     49      ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
 
-== ConLeche/IsModel.lean#L212-L213
-   212  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   213      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L216-L217
+   216  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   217      (C : ConstantInfo → Prop) : Prop :=
 
-== ConLeche/IsModel.lean#L128-L129
-   128  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) :
-   129      (BVarIdx → V) → Expr → V
+== ConLeche/IsModel.lean#L129-L130
+   129  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+   130      (BVarIdx → V) → Expr → V
 
 == ConLeche/Driver/Cli.lean#L324
    324  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=

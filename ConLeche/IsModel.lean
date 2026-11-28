@@ -33,9 +33,9 @@ constants of the closure's views (`ConLeche/OleanInput.lean`).
 
 ## The reading
 
-`Expr.eval model φ ρ e` is the set the checker term `e` denotes, when `φ` assigns a natural to
-every universe parameter (`LevelParam`, a name) and `ρ` a set to every de Bruijn index
-(`BVarIdx`).  It is a total function by structural recursion, one equation per syntax form:
+`Expr.eval model φ σ ρ e` is the set the checker term `e` denotes, when `φ` assigns a natural
+to every universe parameter (`LevelParam`, a name), `σ` a set to every free variable (by its
+level) and `ρ` a set to every de Bruijn index (`BVarIdx`).  It is a total function by structural recursion, one equation per syntax form:
 
 * a constant `c.{us}` denotes `model c` at the values of `us`;
 * `Sort u` denotes `univ (Level.eval φ u)`, the types at that level;
@@ -52,7 +52,8 @@ every universe parameter (`LevelParam`, a name) and `ρ` a set to every de Bruij
 * a literal denotes what its constructor form (`natLitToConstructor`, `strLitToConstructor`)
   denotes.
 
-Some terms denote junk: a free variable (`fvar`) denotes `∅`, a projection out of something
+A free variable `fvar l` denotes `σ l`; the clauses read the stored terms, which have none, at
+`σ₀` (every free variable `∅`).  Some terms denote junk: a projection out of something
 that is not a structure value denotes whatever that pair chain's component is, and a constant
 used at the wrong number of levels reads the first values.  That is harmless: the checker
 stores only closed, well-formed terms, and the theorems speak of nothing else.
@@ -125,24 +126,27 @@ noncomputable def strLitVal (model : Name → List Nat → V) (s : String) : V :
           (app (model charOfNatName []) (natLitVal model c.toNat))) acc
 
 /-- **The set a term denotes**: see the module docstring. -/
-noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) :
+noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
     (BVarIdx → V) → Expr → V
   | ρ, .bvar i => ρ i
-  | _, .fvar _ _ => empty
+  | _, .fvar l _ => σ l
   | _, .sort u => univ (Level.eval φ u)
   | _, .const n us => model n (us.map (Level.eval φ))
-  | ρ, .app f a => SetTheory.app (Expr.eval model φ ρ f) (Expr.eval model φ ρ a)
+  | ρ, .app f a => SetTheory.app (Expr.eval model φ σ ρ f) (Expr.eval model φ σ ρ a)
   | ρ, .lam ty body =>
-    lamV (Expr.eval model φ ρ ty) fun x => Expr.eval model φ (push x ρ) body
+    lamV (Expr.eval model φ σ ρ ty) fun x => Expr.eval model φ σ (push x ρ) body
   | ρ, .forallE ty body =>
-    piV (Expr.eval model φ ρ ty) fun x => Expr.eval model φ (push x ρ) body
-  | ρ, .letE _ v body => Expr.eval model φ (push (Expr.eval model φ ρ v) ρ) body
+    piV (Expr.eval model φ σ ρ ty) fun x => Expr.eval model φ σ (push x ρ) body
+  | ρ, .letE _ v body => Expr.eval model φ σ (push (Expr.eval model φ σ ρ v) ρ) body
   | _, .lit (.natVal n) => natLitVal model n
   | _, .lit (.strVal s) => strLitVal model s
-  | ρ, .proj _ i e => field (i + 1) (Expr.eval model φ ρ e)
+  | ρ, .proj _ i e => field (i + 1) (Expr.eval model φ σ ρ e)
 
 /-- The variable environment a closed term is read at (it reads none of it). -/
 noncomputable def ρ₀ : BVarIdx → V := fun _ => empty
+
+/-- The free-variable valuation a stored term is read at (it has no free variable). -/
+noncomputable def σ₀ : Nat → V := fun _ => empty
 
 /-- **The constants a declaration (a record of the input) contributes to the model's clauses.**
 
@@ -188,7 +192,7 @@ premise's type, `rhs` the rule's right-hand side and `u` the motive's sort level
 is read: no constructor constant, no firing mode. -/
 def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
     (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
-  ∀ e, iotaEqOf cv mI rP i rl = some e → ∃ x, x ∈ˢ Expr.eval model φ ρ₀ e
+  ∀ e, iotaEqOf cv mI rP i rl = some e → ∃ x, x ∈ˢ Expr.eval model φ σ₀ ρ₀ e
 
 /-- **The constant `c` holds in `model`**: at every list of level values `vals`, one per level
 parameter, read through `φ := Level.assign ps vals`,
@@ -201,9 +205,9 @@ It reads `c` alone. -/
 def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
   ∀ vals : List Nat, vals.length = c.toConstantVal.levelParams.length →
     let φ := Level.assign c.toConstantVal.levelParams vals
-    model c.name vals ∈ˢ Expr.eval model φ ρ₀ c.toConstantVal.type ∧
+    model c.name vals ∈ˢ Expr.eval model φ σ₀ ρ₀ c.toConstantVal.type ∧
     match c with
-    | .defnInfo _ value _ => model c.name vals = Expr.eval model φ ρ₀ value
+    | .defnInfo _ value _ => model c.name vals = Expr.eval model φ σ₀ ρ₀ value
     | .recInfo cv mI rP _ rules => ∀ i rl, rules[i]? = some rl → RuleHolds V model φ cv mI rP i rl
     | _ => True
 

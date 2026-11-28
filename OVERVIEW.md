@@ -318,10 +318,10 @@ the checker builds.
 
 A model is a function `model : Name → List Nat → V`. It gives the set
 that a constant denotes at the values of its universe level parameters.
-[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L212-L213)
+[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L216-L217)
 says that `model` satisfies every constant in the set `C`. It satisfies
 a constant `c`
-([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L201-L202))
+([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L205-L206))
 if, at every list of level values, one per level parameter of `c`:
 
 * `model c.name vals` is a member of what the type of `c` denotes;
@@ -339,7 +339,7 @@ conditions.
 
 For a list of declarations `ds`, the set `C` is
 `(· ∈ constantsOf ds)`. Each declaration contributes these constants
-([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L160-L168)):
+([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L164-L172)):
 
 | Declaration | Constants |
 |---|---|
@@ -357,7 +357,7 @@ names its parts.
 #### Recursor rules
 
 A recursor's rule holds
-([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L189-L191))
+([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L193-L195))
 if its ι equation denotes an inhabited set. The ι equation
 (`iotaEqOf`) is a closed term: an `@Eq`, under the binders it needs,
 between the recursor applied to a constructor and the rule's
@@ -369,15 +369,17 @@ construction agrees with the one obtained through its constructor (§14).
 
 ### How a term denotes a set
 
-[`Expr.eval model φ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L128-L129)
+[`Expr.eval model φ σ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L129-L130)
 is the set that the term `e` denotes, where `φ` gives a natural number
-to every universe parameter and `ρ` a set to every bound variable. It
+to every universe parameter, `σ` a set to every free variable (by its
+level) and `ρ` a set to every bound variable. It
 is a total function on the checker's own terms, with one equation per
 syntax form:
 
 | Term | Denotation |
 |---|---|
 | Bound variable | Its value in `ρ`. |
+| Free variable | Its value in `σ`. |
 | `Sort u` | The types at level `u` of the universe chain. Level 0 is the set of truth values. |
 | Constant `c.{us}` | `model c` at the values of `us`. |
 | Application | The value of the function's graph at the argument. |
@@ -391,9 +393,12 @@ Propositions denote subsets of a one-element set, whose element is the
 proof point. This interpretation incorporates proof irrelevance and
 impredicativity; it does not consult typing information.
 
-Some terms denote junk; for example, a free variable denotes the empty
-set. The theorems concern only closed terms in the input, so these junk
-values do not affect their conclusions.
+The model's clauses read the input's terms at `σ₀`, where every free
+variable is the empty set; the input's terms have no free variables.
+Some terms denote junk; for example, a projection out of something that
+is not a structure value. The theorems concern only well-formed closed
+terms in the input, so these junk values do not affect their
+conclusions.
 
 ### `False` and `Eq` get their meaning from their declarations
 

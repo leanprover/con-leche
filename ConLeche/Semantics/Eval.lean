@@ -8,9 +8,10 @@ public import ConLeche.Verify.Abstract
 @[expose] public section
 
 /-!
-# `eval` — the one semantics of checker terms (task NOTERM, design spike)
+# The laws of `eval`, the one semantics of checker terms (task NOTERM)
 
-`eval M φ σ ρ e` is the set the checker's own `Expr` denotes:
+`eval M φ σ ρ e` (the public `Expr.eval`, `ConLeche/IsModel.lean`; `eval` is its alias in
+`ConLeche.Sem`) is the set the checker's own `Expr` denotes:
 
 * `M : Name → List Nat → V` gives every constant a set at every list of level values,
   positionally — the public statement's `model` (`ConLeche/IsModel.lean`), not a per-assignment
@@ -20,9 +21,8 @@ public import ConLeche.Verify.Abstract
   is the binder opened at depth `idx`), so no free variable is ever shifted;
 * `ρ : BVarIdx → V` gives the loose bound variables a set (under binders).
 
-Every clause but `fvar` is `Expr.eval`'s, so the public reading is `eval` at the valuation
-that sends every free variable to `∅` (`Expr.eval_eq_eval`), and on a term without free
-variables at every valuation (`eval_fvar_irrel`).
+The public statement reads stored terms at `σ₀` (every free variable `∅`); on a term without
+free variables every valuation reads alike (`eval_fvar_irrel`).
 
 The laws below are the semantic substitution metatheory the whole model tier needs, one per
 `Expr` operation the checker applies: instantiation (`eval_instantiate1`, `eval_inst0`),
@@ -85,22 +85,12 @@ end Valuations
 
 variable {V : Type w} [SetTheory V]
 
-/-! ## The semantics -/
+/-! ## The semantics
 
-/-- **The set a checker term denotes** (see the module docstring). -/
-noncomputable def eval (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
-    (BVarIdx → V) → Expr → V
-  | ρ, .bvar i => ρ i
-  | _, .fvar l _ => σ l
-  | _, .sort u => univ (Level.eval φ u)
-  | _, .const n us => M n (us.map (Level.eval φ))
-  | ρ, .app f a => SetTheory.app (eval M φ σ ρ f) (eval M φ σ ρ a)
-  | ρ, .lam ty body => lamV (eval M φ σ ρ ty) fun x => eval M φ σ (push x ρ) body
-  | ρ, .forallE ty body => piV (eval M φ σ ρ ty) fun x => eval M φ σ (push x ρ) body
-  | ρ, .letE _ v body => eval M φ σ (push (eval M φ σ ρ v) ρ) body
-  | _, .lit (.natVal n) => natLitVal M n
-  | _, .lit (.strVal s) => strLitVal M s
-  | ρ, .proj _ i e => field (i + 1) (eval M φ σ ρ e)
+The definition is the public statement's own, `Expr.eval` (`ConLeche/IsModel.lean`); `eval`
+names it here (an alias, not a second definition). -/
+
+export ConLeche.Expr (eval)
 
 section Clauses
 variable (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) (ρ : BVarIdx → V)
@@ -150,22 +140,6 @@ theorem eval_strLitToConstructor (s : String) :
     rfl
 
 end Clauses
-
-/-! ## The public reading is `eval` with no free variable -/
-
-/-- **`Expr.eval` is `eval` at the empty free-variable valuation**: the public statement's
-reading is the proof's, verbatim. -/
-theorem _root_.ConLeche.Expr.eval_eq_eval (M : Name → List Nat → V) (φ : LevelParam → Nat) :
-    ∀ (ρ : BVarIdx → V) (e : Expr), Expr.eval M φ ρ e = eval M φ (fun _ => empty) ρ e := by
-  intro ρ e
-  induction e generalizing ρ with
-  | bvar | fvar | sort | const => rfl
-  | app f a ihf iha => simp only [Expr.eval, eval_app, ihf, iha]
-  | lam ty b iht ihb => simp only [Expr.eval, eval_lam, iht, ihb]
-  | forallE ty b iht ihb => simp only [Expr.eval, eval_forallE, iht, ihb]
-  | letE ty v b _ ihv ihb => simp only [Expr.eval, eval_letE, ihv, ihb]
-  | lit l => cases l <;> rfl
-  | proj s i e ih => simp only [Expr.eval, eval_proj, ih]
 
 /-! ## The congruences -/
 

@@ -30,14 +30,11 @@ porting lanes, each restated on values in this shape (see `_tmp/noterm/RECIPE.md
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint ρ₀)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint ρ₀ σ₀)
 
 universe w
 
 variable (V : Type w) [SetTheory V]
-
-/-- The free-variable valuation a stored (free-variable-free) term is read at. -/
-noncomputable abbrev σ₀ : Nat → V := fun _ => empty
 
 /-- **The environment model** (see the module docstring). -/
 structure EnvModelS (env : Env) where
@@ -48,15 +45,15 @@ structure EnvModelS (env : Env) where
   /-- every stored constant's type is a graded type holding it, at every level values -/
   const_ty : ∀ n ci, env.find? n = some ci →
     ∀ vals : List Nat, vals.length = ci.toConstantVal.levelParams.length →
-      WellDenotedTy M (Level.assign ci.toConstantVal.levelParams vals) (σ₀ V) ρ₀
+      WellDenotedTy M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
           ci.toConstantVal.type ∧
-        M n vals ∈ˢ eval M (Level.assign ci.toConstantVal.levelParams vals) (σ₀ V) ρ₀
+        M n vals ∈ˢ eval M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
           ci.toConstantVal.type
   /-- every stored definition is its graded value, at every level values -/
   defn : ∀ n cv value hint, env.find? n = some (.defnInfo cv value hint) →
     ∀ vals : List Nat, vals.length = cv.levelParams.length →
-      M n vals = eval M (Level.assign cv.levelParams vals) (σ₀ V) ρ₀ value ∧
-        WellDenoted M (Level.assign cv.levelParams vals) (σ₀ V) ρ₀ value
+      M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
+        WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
 
 variable {V}
 
@@ -74,11 +71,11 @@ theorem EnvModelS.const_at {env : Env} (m : EnvModelS V env) {n : Name} {ci : Co
   obtain ⟨⟨hwd, hty⟩, hmem⟩ := m.const_ty n ci hf (us.map (Level.eval φ)) (by simpa using hus)
   have he : eval m.M φ σ ρ
       (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us)
-      = eval m.M (Level.assign ci.toConstantVal.levelParams (us.map (Level.eval φ))) (σ₀ V) ρ₀
+      = eval m.M (Level.assign ci.toConstantVal.levelParams (us.map (Level.eval φ))) σ₀ ρ₀
           ci.toConstantVal.type := by
-    rw [eval_instLevels_assign hus hlp, eval_fvar_irrel hnf σ (σ₀ V), eval_closed hlb ρ ρ₀]
+    rw [eval_instLevels_assign hus hlp, eval_fvar_irrel hnf σ σ₀, eval_closed hlb ρ ρ₀]
   refine ⟨⟨?_, by rw [he]; exact hty⟩, by rw [he, eval_const]; exact hmem⟩
-  rw [WD_instLevels_assign hus hlp, WD_fvar_irrel hnf σ (σ₀ V), WD_closed hlb ρ ρ₀]
+  rw [WD_instLevels_assign hus hlp, WD_fvar_irrel hnf σ σ₀, WD_closed hlb ρ ρ₀]
   exact hwd
 
 /-- **A stored definition at a use site**: the constant is its instantiated value, which is
@@ -94,9 +91,9 @@ theorem EnvModelS.defn_at {env : Env} (m : EnvModelS V env) {n : Name} {cv : Con
   obtain ⟨hnf, hlp, -, hlb⟩ := hd cv value hint rfl
   obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf (us.map (Level.eval φ)) (by simpa using hus)
   refine ⟨?_, ?_⟩
-  · rw [eval_const, heq, eval_instLevels_assign hus hlp, eval_fvar_irrel hnf σ (σ₀ V),
+  · rw [eval_const, heq, eval_instLevels_assign hus hlp, eval_fvar_irrel hnf σ σ₀,
       eval_closed hlb ρ ρ₀]
-  · rw [WD_instLevels_assign hus hlp, WD_fvar_irrel hnf σ (σ₀ V), WD_closed hlb ρ ρ₀]
+  · rw [WD_instLevels_assign hus hlp, WD_fvar_irrel hnf σ σ₀, WD_closed hlb ρ ρ₀]
     exact hwd
 
 /-- **Environment growth**: the laws hold in every model agreeing with `m.M` on the stored
