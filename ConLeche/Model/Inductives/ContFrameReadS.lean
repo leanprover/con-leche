@@ -630,4 +630,192 @@ theorem FrameAtS.crestDom (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase 
 
 end Walk
 
+/-! ## A walked crest, read -/
+
+section CrestRead
+
+variable {env : Env} {m : EnvModelS V env} {ctx : NestCtx} {prog : List NestHole}
+  {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatumS V}
+
+theorem stripPis_substFvars_isSome {b D : Nat} {s : Nat → Expr} :
+    ∀ (n : Nat) (e : Expr), (e.stripPis n).isSome = true →
+      ((Expr.substFvars b D s e).stripPis n).isSome = true
+  | 0, _, _ => by simp [Expr.stripPis]
+  | n + 1, .forallE _ B, h => by
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    simp only [Expr.substFvars, Expr.stripPis, Option.isSome_map]
+    exact stripPis_substFvars_isSome n B h
+  | _ + 1, .bvar _, h | _ + 1, .fvar _ _, h | _ + 1, .sort _, h
+  | _ + 1, .const _ _, h | _ + 1, .app _ _, h | _ + 1, .lam _ _, h
+  | _ + 1, .letE _ _ _, h | _ + 1, .lit _, h | _ + 1, .proj _ _ _, h => by
+    simp [Expr.stripPis] at h
+
+theorem mkAppN_args_of {P : Expr → Prop} (happ : ∀ f a, P (.app f a) → P f ∧ P a) :
+    ∀ (as : List Expr) (h : Expr), P (Expr.mkAppN h as) → ∀ a ∈ as, P a
+  | [], _, _, _, ha => nomatch ha
+  | a :: as, h, hp, x, hx => by
+    have := mkAppN_args_of happ as (.app h a) hp
+    rcases List.mem_cons.mp hx with rfl | hx
+    · have hh : P (Expr.mkAppN (.app h x) as) := hp
+      exact (happ h x (mkAppN_head as _ hh)).2
+    · exact this x hx
+where
+  mkAppN_head : ∀ (as : List Expr) (h : Expr), P (Expr.mkAppN h as) → P h
+    | [], _, hp => hp
+    | a :: as, h, hp => (happ h a (mkAppN_head as (.app h a) hp)).1
+
+/-- **The substitution a frame reads its constructors at** (`Expr.frameCrest_eq`): the canonical
+parameters by the key's, each canonical hole by its member's frame hole. -/
+@[expose] def frSub (D : LfpDatumS V) (hi : Nat) (grp : List (Name × Expr)) (ds : List Expr) :
+    Nat → Expr :=
+  fun q => if q < D.nP then ds.getD q default else
+    (ConLeche.grpHoles hi grp).getD ((grp.map (·.1)).idxOf (D.names.getD (q - D.nP) .anonymous))
+      default
+
+/-- **The frame's frame**: the enclosing frame, then the group's hole values at a tuple. -/
+@[expose] noncomputable def frFrame (m : EnvModelS V env) (φ : Name → Nat) (us : List Level)
+    (ds : List Expr) (grp : List (Name × Expr)) (D : LfpDatumS V) (hi : Nat) (σ₀ Y : Nat → V) :
+    Nat → V :=
+  frameExt hi σ₀ ((grpMms D grp).map (D.holeVal (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y))
+
+theorem FrameAtS.frSub_par (F : FrameAtS m ctx prog us ds grp D) {q : Nat} (hq : q < D.nP) :
+    frSub D (ctx.hiAt prog.length) grp ds q = ds[q]'(by rw [F.hlenP]; exact hq) := by
+  unfold frSub
+  rw [ite_eq_left hq, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [F.hlenP]; exact hq),
+    Option.getD_some]
+
+theorem FrameAtS.frSub_hole (F : FrameAtS m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
+    frSub D (ctx.hiAt prog.length) grp ds (D.nP + c) =
+      .fvar (ctx.hiAt prog.length + gidx grp D c) (grp[gidx grp D c]'(F.gidx_lt hc)).2 := by
+  unfold frSub
+  rw [ite_eq_right (by omega), show D.nP + c - D.nP = c by omega]
+  show (ConLeche.grpHoles (ctx.hiAt prog.length) grp).getD (gidx grp D c) default = _
+  simp [ConLeche.grpHoles, List.getD_eq_getElem?_getD, F.gidx_lt hc]
+
+theorem FrameAtS.frSub_closed (F : FrameAtS m ctx prog us ds grp D) :
+    ∀ i, i < D.nP + D.k → (frSub D (ctx.hiAt prog.length) grp ds i).looseBVarsBounded 0 = true := by
+  intro i hi
+  by_cases hp : i < D.nP
+  · rw [F.frSub_par hp]; exact (F.key _ (List.getElem_mem _)).1
+  · obtain ⟨c, rfl⟩ : ∃ c, i = D.nP + c := ⟨i - D.nP, by omega⟩
+    rw [F.frSub_hole (by omega)]; rfl
+
+/-- **The substituted variables read, at the frame's frame, as the recorded crest's frame**: the
+key's values, then the holes of the tuple. -/
+theorem FrameAtS.frSub_val (F : FrameAtS m ctx prog us ds grp D) {φ : Name → Nat}
+    (σ₀ Y : Nat → V) {l : Nat} (hl : l < D.nP + D.k) :
+    substFvarsVal m.M φ (D.nP + D.k) (D.nP + D.k) (frSub D (ctx.hiAt prog.length) grp ds)
+        (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) l =
+      crestVal (keyValsS m.M φ ds σ₀) (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y) l := by
+  unfold substFvarsVal
+  rw [ite_eq_left hl]
+  unfold crestVal
+  have hkl : (keyValsS m.M φ ds σ₀).length = D.nP := by simp [keyValsS, F.hlenP]
+  by_cases hp : l < D.nP
+  · have hlt : l < ds.length := by rw [F.hlenP]; exact hp
+    rw [F.frSub_par hp, List.getD_eq_getElem?_getD, List.getElem?_append_left (by omega)]
+    simp only [keyValsS, List.getElem?_map, List.getElem?_eq_getElem hlt, Option.map_some,
+      Option.getD_some]
+    exact eval_congr_σ (fun l' hl' => frameExt_lt hl') ρ₀
+      (F.key _ (List.getElem_mem hlt)).2.1.fvarsBelow
+  · obtain ⟨c, rfl⟩ : ∃ c, l = D.nP + c := ⟨l - D.nP, by omega⟩
+    have hc : c < D.k := by omega
+    have hg := F.gidx_lt hc
+    rw [F.frSub_hole hc, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hkl,
+      show D.nP + c - D.nP = c by omega, ← List.getD_eq_getElem?_getD, eval_fvar,
+      LfpDatumS.holes_getD hc]
+    unfold frFrame
+    rw [frameExt_ge (by omega), show ctx.hiAt prog.length + gidx grp D c -
+      ctx.hiAt prog.length = gidx grp D c by omega]
+    simp only [grpMms, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hg,
+      Option.map_some, Option.getD_some]
+    rw [F.member_gidx hc]
+
+/-- **A walked crest of the frame, read** (the old `crest_read`, `frameCrest_read`): the recorded
+canonical crest substituted (`Expr.frameCrest_eq`); at the frame's frame of a fitting enclosing
+frame and a tuple of the space its telescope is the recorded fields at the key's values and the
+tuple's holes, and its body is member `g`'s frame hole applied to arguments reading as the
+recorded result indices. -/
+theorem FrameAtS.crestRead (F : FrameAtS m ctx prog us ds grp D) (φ : Name → Nat) {g j : Nat}
+    (hg : g < D.k) (hj : j < D.nctors g) {cv : ConstantVal} {nF : Nat} {iT : Name}
+    (hfc : env.find? (D.ctorName g j) = some (.ctorInfo cv D.nP nF iT)) {crest : Expr}
+    (hcr : ConLeche.nestCrest (grp.map (·.1)) us ds (ConLeche.grpHoles (ctx.hiAt prog.length) grp)
+      (cv.type.instantiateLevelParams cv.levelParams us) = some crest) :
+    nF = D.nF g j ∧ (crest.stripPis nF).isSome = true ∧
+    (∃ (ty : Expr) (argsC : List Expr),
+      piBody nF crest = Expr.mkAppN (.fvar (ctx.hiAt prog.length + gidx grp D g) ty) argsC ∧
+      ∀ (σ₀ Y : Nat → V) (fs : List V),
+        FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀) →
+        D.resIdx (keyLvS D φ us) g j (keyValsS m.M φ ds σ₀)
+            (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y) fs =
+          argsC.map (eval m.M φ (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y)
+            (pushList fs ρ₀))) ∧
+    ∀ σ₀ Y : Nat → V, FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀) →
+      InTupleSpace (D.w (keyLvS D φ us)) D.N (D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ₀)) Y →
+      TeleEq (D.fields (keyLvS D φ us) g j (keyValsS m.M φ ds σ₀)
+          (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y))
+        (evalTele m.M φ (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) (D.nF g j) ρ₀
+          crest) := by
+  obtain ⟨hcl, -, -, ⟨-, hrdC⟩, -⟩ := m.lfp_ok D F.hD
+  obtain ⟨cv', iT', hf', hcf, hlps, -, A, hA, hocc, hsA, ⟨ty, args, hbody, hres⟩, hrdA⟩ :=
+    hrdC g hg j hj
+  rw [hfc] at hf'
+  simp only [Option.some.injEq, ConstantInfo.ctorInfo.injEq] at hf'
+  obtain ⟨rfl, -, rfl, rfl⟩ := hf'
+  have hwc := m.wf.consts _ (ConLeche.Env.find?_mem hfc)
+  have hAl : A.allLevelParamsDefined D.lps = true :=
+    nestCanonCrest_allLevelParamsDefined (by rw [← hlps]; exact hwc.2.1) hA
+  have hAfb : Expr.fvarsBelow (D.nP + D.k) A := by
+    refine (ConLeche.Expr.WScoped_of_leaves A fun l hl => ?_).fvarsBelow
+    obtain ⟨i, hi, rfl⟩ := ConLeche.fvarLeaves_nestCanonCrest hcf hA l hl
+    rw [F.kN] at hi
+    exact ⟨hi, by simp [Expr.WScoped]⟩
+  have hcr' := ConLeche.Expr.frameCrest_eq (names := D.names) (gnames := grp.map (·.1))
+    (lps := D.lps) (n := D.nP) (us := us) (ds := ds)
+    (holes := ConLeche.grpHoles (ctx.hiAt prog.length) grp) (b := D.nP + D.k) (D := D.nP + D.k)
+    (s := frSub D (ctx.hiAt prog.length) grp ds) (by rw [F.kN])
+    (map_param_substS ((F.cov.block D F.hD).lpsNodup g hg) F.hul) F.hlenP (fun c => F.grp_iff c)
+    (fun i hi => by unfold frSub; rw [ite_eq_left hi])
+    (fun mm _ => by unfold frSub; rw [ite_eq_right (by omega), Nat.add_sub_cancel_left])
+    (by simp [ConLeche.grpHoles]) hcf hocc (by rw [← hlps]; exact hA)
+  rw [hlps] at hcr
+  rw [hcr'] at hcr
+  obtain rfl := Option.some.inj hcr
+  have hstI : ((A.instantiateLevelParams D.lps us).stripPis (D.nF g j)).isSome = true :=
+    ConLeche.Expr.stripPis_instantiateLevelParams_isSome _ _ _ hsA
+  have hkN : D.k ≤ D.N := hcl.kN
+  refine ⟨rfl, stripPis_substFvars_isSome _ _ hstI, ⟨(grp[gidx grp D g]'(F.gidx_lt hg)).2,
+    args.map fun a =>
+    Expr.substFvars (D.nP + D.k) (D.nP + D.k) (frSub D (ctx.hiAt prog.length) grp ds)
+      (a.instantiateLevelParams D.lps us), ?_, fun σ₀ Y fs hfit => ?_⟩, fun σ₀ Y hfit hY => ?_⟩
+  · rw [piBody_substFvars _ _ hstI, piBody_instLevels, hbody, instLevels_mkAppN,
+      substFvars_mkAppNS]
+    simp only [Expr.instantiateLevelParams]
+    rw [ConLeche.Expr.substFvars_fvar_lt (by omega), F.frSub_hole hg, List.map_map]
+    rfl
+  · have hal : ∀ a ∈ args, a.allLevelParamsDefined D.lps = true := by
+      have := piBody_allLevelParamsDefined (D.nF g j) hAl
+      rw [hbody] at this
+      exact mkAppN_args_of (P := fun e => e.allLevelParamsDefined D.lps = true)
+        (fun f a h => by simpa [Expr.allLevelParamsDefined] using h) args _ this
+    have hafb : ∀ a ∈ args, Expr.fvarsBelow (D.nP + D.k) a := by
+      have := RulesS.fvarsBelow_piBody (D.nF g j) hAfb
+      rw [hbody] at this
+      exact mkAppN_args_of (P := Expr.fvarsBelow (D.nP + D.k))
+        (fun f a h => by simpa [Expr.fvarsBelow] using h) args _ this
+    rw [hres _ _ _ fs hfit, List.map_map]
+    refine List.map_congr_left fun a ha => ?_
+    simp only [Function.comp]
+    rw [eval_substFvars (fun i hi => F.frSub_closed i hi), eval_instLevels_assign F.hul (hal a ha)]
+    exact (eval_congr_σ (fun l hl => F.frSub_val σ₀ Y hl) _ (hafb a ha)).symm
+  · have hT := (hrdA (keyLvS D φ us) (keyValsS m.M φ ds σ₀)
+      (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y) hfit (by simp)
+      (LfpDatumS.holes_mem hkN hY.toU)).1
+    rw [evalTele_substFvars (fun i hi => F.frSub_closed i hi) _ _ _ hstI,
+      evalTele_instLevels_assign F.hul _ _ _ hAl,
+      evalTele_congr_σ (fun l hl => F.frSub_val σ₀ Y hl) _ _ _ hAfb]
+    exact hT.symm
+
+end CrestRead
+
 end ConLeche.Model
