@@ -77,6 +77,13 @@ theorem ProofLeavesS.step {env env₂ : Env} {M M' : Name → List Nat → V}
       rw [← hM n hns]
       exact h.prf n _ trivial hn hk ((semPropTypeS_congr hM hr _).mpr hs)
 
+/-- **Every proof is the point in every model agreeing on the stored names.** -/
+theorem ProofLeavesS.agree {env : Env} {M M' : Name → List Nat → V} (h : ProofLeavesS env M)
+    (hwf : ConLeche.EnvWF env) (hM : AgreeOn env M M') : ProofLeavesS env M' :=
+  h.step hwf (fun _ _ hf => hf) hM
+    { thm := fun n _ hn hf => by rw [hn] at hf; exact nomatch hf
+      prf := fun n _ hn hf => by rw [hn] at hf; exact nomatch hf }
+
 /-- **The checker's prop test, on values**: at a model valued as the base off the stored names
 (so that the claims hold, `checkSound`), a closed type the checker infers to be a proposition is a
 truth value at every level assignment. -/
