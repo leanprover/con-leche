@@ -111,7 +111,8 @@ parameters distinct (every declaration header checks it), and a container instan
 and index counts its own (the old route read them off the recorded constructors and the N2 run,
 `ContCover.idsLen`). -/
 structure ContBlockOkS (env : Env) (ctx : NestCtx) (D : LfpDatumS V) : Prop where
-  lpsNodup : D.lps.Nodup
+  /-- at a block with a member (its former's level parameters are the block's) -/
+  lpsNodup : ∀ mm, mm < D.k → D.lps.Nodup
   all : ∀ mm, mm < D.k → ∀ cv caps, env.find? (D.member mm) = some (.indInfo cv caps) →
     caps.all = D.names
   nP : ∀ c, c < D.k → ∀ nP' L, ConLeche.nestContainer ctx (D.member c) = some (nP', L) →
@@ -406,7 +407,7 @@ theorem contNewS {prog : List NestHole} {dep : Nat} {wt : Expr} {n : Name} {us :
       simp only [List.head?_cons, Option.some.injEq] at hhead
       subst hhead
       exact List.mem_map.mpr ⟨_, List.mem_cons_self, rfl⟩
-  exact accConclS_of_frameAccOutS m hD hmm (hok.1.block D hD).lpsNodup hul hlenP
+  exact accConclS_of_frameAccOutS m hD hmm ((hok.1.block D hD).lpsNodup mm hmm) hul hlenP
     (by rw [List.length_drop]; omega) hR hP
     (fun x hx => constOnF_of_nestOcc hR.agree (hidx x hx)) hwD
     (hacc.mono fun c hc => hc ▸ hgrp)
@@ -516,7 +517,7 @@ theorem contHitS {prog : List NestHole} {dep : Nat} {wt : Expr} {n : Name} {us :
     (fun σ o hQ => by
       have hlt : o.1 < ctx.hiAt 0 := (holeQS_lt hQ).2
       unfold HoldsF; rw [truncS_lt hlt])
-  refine accConclS_of_frameAccOutS m hD hmm (hok.1.block D hD).lpsNodup hul hlenP
+  refine accConclS_of_frameAccOutS m hD hmm ((hok.1.block D hD).lpsNodup mm hmm) hul hlenP
     (by rw [List.length_drop]; omega) hR hP
     (fun x hx => constOnF_of_nestOcc hR.agree (hidx x hx))
     (fun σ σ' hr => hwD _ _ ⟨⟨σ, σ', hr.1, rfl, rfl⟩, by unfold KeyFitS; rw [hkp]; exact hr.2.1,
