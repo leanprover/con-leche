@@ -4,6 +4,10 @@ public import ConLeche.Model.Inductives.GenSplitS
 public import ConLeche.Model.Inductives.GenFrameS
 public import ConLeche.Model.Inductives.GenClsMinor
 import ConLeche.Verify.Inductives.ClassGenReadFacts
+import ConLeche.Model.Inductives.GenRecPreRun
+import ConLeche.Model.Inductives.GenRecStage
+import ConLeche.Verify.Inductives.GenRecCons
+import ConLeche.Model.Capstone
 
 public section
 
@@ -279,5 +283,82 @@ theorem genFamOf_split_of
   genFamOf_split (genSplitHyps_of H)
 
 end Split
+
+/-! ## 6. The split's premises from the run -/
+
+section Run
+
+variable {env₁ envC : Env} {pp : ConLeche.BlockShape} {nb : Bool} {pos : ConLeche.NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+
+/-- The run's stored types, by recursor. -/
+@[expose] def genRunTys (out : List (ConstantVal × TargetMajor × List Expr)) (c : Nat) : Expr :=
+  (out.getD c default).1.type
+
+/-- **A stored recursor of the run** (`GenRecRun.out_at`, at the family's names): its type is its
+class's generated type, checked as a constant. -/
+theorem genRun_ty_at
+    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nb pos
+      block out) {c : Nat} (hc : c < out.length) :
+    classGenRecTy R.g (genClsOf R.rd c) = some (genRunTys out c) ∧
+      ∃ cv : ConstantVal, cv.type = genRunTys out c ∧
+        ConLeche.classConstOk (ConLeche.pureOps .verified) (ConLeche.mkFEnv envC) cv = .ok () := by
+  obtain ⟨rc, cls, gty, rhss, -, hcls, -, ho, hgty, -, -, hok, -⟩ := R.out_at hc
+  have hty : genRunTys out c = gty := by
+    simp [genRunTys, List.getD_eq_getElem?_getD, ho]
+  have hgc : genClsOf R.rd c = cls := by
+    simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
+  rw [hty, hgc]
+  exact ⟨hgty, _, rfl, hok⟩
+
+/-- **The split's premises from the run**: the stored types, their classes and motive slots,
+their inference and grading, the claims, the trivial guard; left: the generator's scoping
+(`hg`, `genScoped_of_run` from the install's facts), the classes' readings, the rules' run
+facts, the declared constructors' readings, the large-elimination criterion and the class
+induction. -/
+theorem genSplitRunS_of_run
+    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nb pos
+      block out)
+    (mC : EnvModelS V envC) (hoff : OffBase envC mC.M) (ψ : Name → Nat)
+    {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
+    (hg : ClassGenScoped R.g)
+    (read : ∀ c, c < out.length → GenClsReadS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c)
+    (hrun : ∀ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      GenRuleRunS R.g R.rd out.length c j)
+    (hdecl : ∀ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      GenDeclS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c j)
+    (lic : ∀ xs : List V, FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC).ℓ ≠ 0 →
+      ∀ c, c < out.length →
+      ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).w ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c)
+        = 0 →
+      ∀ i, i ∈ˢ (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Is xs c →
+      ∀ j fs j' fs', (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j fs →
+        (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j' fs' → j = j' ∧ fs = fs')
+    (ind : ∀ xs : List V, FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
+      (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ClassInd out.length
+        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC).call xs) xs) :
+    GenSplitRunS mC R.g R.rd out.length (genRunTys out) ψ (genClsS mC.M ψ R.g R.rd DB Dc mc cvc)
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC) := by
+  obtain ⟨hW0, hW, hD, hI, -⟩ := checkSound mC hoff ψ
+  refine ⟨hg, fun _ _ => trivial, fun c hc => ?_, fun c hc => (genRun_ty_at R hc).1,
+    fun c hc => ?_, fun c hc => ?_, fun c hc => ?_, hW, hI, read, hrun, hdecl, lic, ind⟩
+  · have h := genRun_cls_lt R (c := c) (by simpa [ConLeche.tgtRs] using hc)
+    exact h
+  · obtain ⟨-, cls, -, -, -, hcls, -⟩ := R.out_at hc
+    have hgc : genClsOf R.rd c = cls := by
+      simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
+    rw [hgc]
+    exact ConLeche.classRead_recCls_motive R.hrd cls (List.mem_of_getElem? hcls)
+  · obtain ⟨-, cv, hcv, hok⟩ := (genRun_ty_at R hc)
+    obtain ⟨-, -, -, hf, -, -, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok
+    rw [hcv] at hf hinf
+    exact ⟨hf, S, hinf⟩
+  · obtain ⟨-, cv, hcv, hok⟩ := (genRun_ty_at R hc)
+    rw [← hcv]
+    exact classConstOk_wdTy mC.wf hW hD hI hok
+
+end Run
 
 end ConLeche.Model
