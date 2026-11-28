@@ -500,4 +500,25 @@ theorem appList_lamTele_nofit : ∀ {n : Nat} (T : TeleS V n) {g g' : List V →
         rw [lamV_eq_graph hp, lamV_eq_graph hp', app_graph_of_not_mem ha,
           app_graph_of_not_mem ha]
 
+/-- **An abstraction whose bodies are the point on the fits is the point** (task NOTERM, L5
+Struct: a `Prop`-valued constructor's leaf). -/
+theorem lamTele_eq_pt_of : ∀ {n : Nat} (T : TeleS V n) {g : List V → V},
+    (∀ vs, FitsS T vs → g vs = pt) → lamTele T g = pt
+  | _, .nil, _, h => h [] trivial
+  | _, .cons _ T, g, h => by
+    rw [lamTele_cons]
+    exact lamV_eq_pt fun x hx =>
+      lamTele_eq_pt_of (T x) fun vs hvs => h (x :: vs) (FitsS_cons.mpr ⟨hx, hvs⟩)
+
+/-- An abstraction over a telescope of length `0` is its body at the empty list. -/
+theorem lamTele_of_len_zero : ∀ {n : Nat} (T : TeleS V n) (g : List V → V), n = 0 →
+    lamTele T g = g []
+  | _, .nil, _, _ => rfl
+  | _, .cons _ _, _, h => absurd h (Nat.succ_ne_zero _)
+
+/-- The empty list fits a telescope of length `0`. -/
+theorem FitsS_nil_of_len_zero : ∀ {n : Nat} (T : TeleS V n), n = 0 → FitsS T []
+  | _, .nil, _ => trivial
+  | _, .cons _ _, h => absurd h (Nat.succ_ne_zero _)
+
 end ConLeche.SetModel
