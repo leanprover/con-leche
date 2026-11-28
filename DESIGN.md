@@ -126605,3 +126605,35 @@ here) and `partial_correctness` for flat-order monads beyond `Option`.
 **Kept, deliberately.**  `PureRun` (= `foldlM` success from an environment, but
 its consumers induct on it); `liftFueled` (it lifts `Kernel/Level`'s own fuel);
 the declaration checker's `CheckerOps` polymorphism (above).
+
+## Dead code after the fuel-free merge (2026-11-28, agent/deadcode; base master 5971f6e66)
+
+**Census.**  `scripts/dead-census.py` (repaired: task #480 had removed the
+`#stored_basis` seeding and two capstones the seed list still named) proposed
+256 dead owners (612 constants).  A candidate was kept if its full name, a
+qualified suffix or a bare last component longer than six characters occurs in
+con-ron's `proof/ConRon/**` (af66f49d), con-agua's `ConAgua/**`,
+`vendor/con-ron/**` or `vendor/patches/**` (921d424d0), the tests, README,
+OVERVIEW, the whitepaper, this file's standing sections or `OleanCompare.lean`
+(an executable root the census does not seed); the build (with the
+`olean-compare` and `natop-pins-export` executables) and `lake test` then
+demanded back what `rw`/`simp`/dot-notation and `#print axioms` pins use (each
+restore recorded in the lane's `audit.md`).
+
+**Deleted.**  132 owners (≈1 400 lines, 67 files), mostly in
+`Verify/Frontend/Olean`, `Verify/Driver`, `Verify/Cached` and
+`Model/Inductives`; `Semantics/Univ` (empty after the cut) with its imports;
+five imports the deletions left unused.  None of the deleted names occurs in
+con-ron or con-agua.
+
+**Kept.**  28 owners named downstream or in the documents (some by short-name
+coincidence only, kept to be safe); 92 the build, the tests or `OleanCompare`
+needed; 3 with no
+unique source declaration; `CoreFns.monotone_ioView` (a
+`@[partial_fixpoint_monotone]` lemma: registered automation, no named use);
+`Kernel/RecordMono` (reads dead to the census, which does not see an
+`initialize registerBuiltinAttribute` as registration).  The `Rules/Refine`
+and `Verify/Rules/Refine` family (`EnvRefines`, `FindRefines`, the `*_refine`
+lemmas) looks dead as a whole — nothing downstream names it — but was restored
+as a unit after a half-deletion broke it; a module-level deletion is a
+separate step.
