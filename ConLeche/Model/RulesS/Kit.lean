@@ -128,6 +128,12 @@ theorem lv_eq_of_isEquivList : ∀ {us us' : List Level},
   | [], _ :: _, h, _ => by simp [ConLeche.Level.isEquivList] at h
   | _ :: _, [], h, _ => by simp [ConLeche.Level.isEquivList] at h
 
+/-- A fit read at an equal binder count. -/
+theorem fitsS_evalTele_congr {σ : Nat → V} {n n' : Nat} (h : n = n') {ρ : BVarIdx → V}
+    {e : Expr} {xs : List V} (hf : FitsS (evalTele M φ σ n ρ e) xs) :
+    FitsS (evalTele M φ σ n' ρ e) xs := by
+  subst h; exact hf
+
 /-! ## Literal readings -/
 
 /-- A literal reading (`rawNatLit?`'s two shapes) is the literal's value. -/
