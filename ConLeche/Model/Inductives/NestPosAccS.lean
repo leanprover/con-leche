@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Semantics.Inductives.TeleAccF
+public import ConLeche.Semantics.Inductives.OpenTeleS
 public import ConLeche.Model.Env.LfpAccS
 public import ConLeche.Kernel.Inductives.Positivity
 
@@ -24,7 +24,7 @@ The value form of `NestPosAcc.lean`'s vocabulary (what the positivity derivation
   symmetric, left-reflexive, point-free at a `Type`-valued block; `HoleRelAS.underBoth` one
   binder down;
 * **a field's conclusion** (`AccConclS`) and **a telescope's** (`PiAccThenS`, over the opened
-  domains `openDomE`); `teleAccF_of_piAccThenS` turns the telescope's into `TeleAccF`;
+  domains `openDomE`, `Semantics/Inductives/OpenTeleS.lean`); `teleAccF_of_piAccThenS` turns the telescope's into `TeleAccF`;
 * **the top**: `holeRelAS_top` — the datum's accessibility relation (`LfpDatumS.accRel`) on the
   crest frames (`liftRel … []`) is a hole relation of the walk's root context;
 * **the producer** `fitAcc_of_teleAccF`: per constructor a `TeleAccF` along that relation, with
@@ -59,12 +59,23 @@ theorem evalF_forallE {M : Name → List Nat → V} {φ : Name → Nat} {A B : E
   funext x
   rw [eval_open hB]
 
-/-- **The `l`-th domain of a telescope opened at levels `d, d + 1, …`** (the walk's fields; the
-domains `openPisAtFvars` annotates its free variables with). -/
-@[expose] def openDomE : Expr → Nat → Nat → Expr
-  | .forallE A _, _, 0 => A
-  | .forallE A B, d, l + 1 => openDomE (B.instantiate1 (.fvar d A)) (d + 1) l
-  | _, _, _ => .sort .zero
+/-- **The crest frame is the constructor frame before the fields** (`LfpCtorReadsS`'s
+`crestVal`, at parameter and hole lists of their lengths). -/
+theorem crestVal_eq_blockFrame {nP k : Nat} {ps hs : List V} (hp : ps.length = nP)
+    (hh : hs.length = k) : crestVal ps hs = blockFrame nP k ps hs [] := by
+  funext l
+  unfold crestVal blockFrame
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+    List.getD_eq_getElem?_getD]
+  by_cases h1 : l < nP
+  · simp only [h1, ↓reduceIte]
+    rw [List.getElem?_append_left (by omega)]
+  · by_cases h2 : l < nP + k
+    · simp only [h1, h2, ↓reduceIte]
+      rw [List.getElem?_append_right (by omega), hp]
+    · simp only [h1, h2, ↓reduceIte]
+      rw [List.getElem?_eq_none (by simp; omega)]
+      simp
 
 /-! ## Items and positions -/
 
