@@ -56,6 +56,16 @@ theorem TeleAccF.anti {w : Nat} {Af : Nat → (Nat → V) → V} {Q : Nat → Na
     ⟨h1.anti hs, h2.anti hs, fun σ σ₀ hR => h3 σ σ₀ (hs σ σ₀ hR),
       TeleAccF.anti (l + 1) n h4 (hs.underBoth _ _)⟩
 
+/-- `TeleAccF` reads the bounds from field `l` on only. -/
+theorem TeleAccF.congrAf {w : Nat} {Af Af' : Nat → (Nat → V) → V} {Q : Nat → Nat → Prop}
+    {Dom : Nat → (Nat → V) → V} {base : Nat} :
+    ∀ (l n : Nat) {R : FrameRelS V}, (∀ l', l ≤ l' → Af l' = Af' l') →
+      TeleAccF w Af Q Dom base l n R → TeleAccF w Af' Q Dom base l n R
+  | _, 0, _, _, _ => trivial
+  | l, n + 1, _, h, ⟨h1, h2, h3, h4⟩ => by
+    rw [h l (Nat.le_refl _)] at h1 h2
+    exact ⟨h1, h2, h3, TeleAccF.congrAf (l + 1) n (fun l' hl' => h l' (by omega)) h4⟩
+
 /-- The relation under `n` fields from field `l`. -/
 def underTeleF (Dom : Nat → (Nat → V) → V) (base : Nat) : Nat → Nat → FrameRelS V → FrameRelS V
   | _, 0, R => R
@@ -146,12 +156,12 @@ def TMent (nP k : Nat) (ord : Nat → Bool) (l i : Nat) : Prop :=
 
 /-- **A reading of the parameters and the ordinary earlier fields reads alike** at two hole lists
 and two field lists agreeing at the ordinary slots (`fitAcc_holes`'s `hAf`/`hF`). -/
-theorem invOnF_tagr {nP k : Nat} {ord : Nat → Bool} {a : Nat → (Nat → V) → V}
-    (h : ∀ l, InvOnF (TMent nP k ord l) (a l)) (ps : List V) :
-    ∀ l pre pre' hs hs', pre.length = l → TAgrS ord pre pre' →
-      a l (blockFrame nP k ps hs pre) = a l (blockFrame nP k ps hs' pre') := by
-  intro l pre pre' hs hs' hl hag
-  refine h l _ _ fun i hi => ?_
+theorem invOnF_tagr {nP k : Nat} {ord : Nat → Bool} {l : Nat} {a : (Nat → V) → V}
+    (h : InvOnF (TMent nP k ord l) a) (ps : List V) :
+    ∀ pre pre' hs hs', pre.length = l → TAgrS ord pre pre' →
+      a (blockFrame nP k ps hs pre) = a (blockFrame nP k ps hs' pre') := by
+  intro pre pre' hs hs' hl hag
+  refine h _ _ fun i hi => ?_
   unfold blockFrame
   rcases hi with hi | ⟨h1, h2, h3⟩
   · simp only [hi, ↓reduceIte]
