@@ -6,6 +6,7 @@ public import ConLeche.Model.Inductives.GenExtraRowsTU
 public import ConLeche.Model.Inductives.GenRunRows
 public import ConLeche.Model.Inductives.GenRuleWire
 import ConLeche.Model.Inductives.GenRecPreRun
+import ConLeche.Model.Env.CanonCrestS
 
 public section
 
@@ -142,12 +143,13 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
   kwit : isK = true → RecRule.nfields rl = 0 ∧ GenKWitS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
   /-- the rule's constructor is the class's (`GenRecCons.rule_at` + the class records) -/
   ctorId : GenCtorIdS env₃ Gm rl c
-  /-- (S)'s width row (`genNZS_of`: `GenCmpLvS`, `LfpReadsS` at the new model) -/
-  nz : GenNZS env₃ (genRecMS Mc Gm hS out pp) Gm φ cv mI rP rl c
+  /-- the comparand levels are the class's on its datum's level parameters (`genNZS_of`'s
+  level row: `recFireComparands` at the rule's levels) -/
+  cmpLv : GenCmpLvS env₃ Gm φ cv rP rl c
   /-- (T) (`genExtraTS_of` from `GenCtorBackS`) -/
   extraT : GenExtraTS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
-  /-- (P) (`genExtraPS_of`: `CtorConclS`, `GenLvS`, the datum's levels nodup) -/
-  extraP : GenExtraPS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
+  /-- the fired constructor's levels are the class's (`genExtraPS_of`'s level row) -/
+  lv : GenLvS env₃ Gm φ cv rP rl c
   /-- (U) (`FitsS.eq_of_cond` on the parameter and index telescopes; `GenResIdxS`) -/
   extraU : GenExtraUS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
   /-- at an outside class the major's levels number the rule's constructor's (the outside
@@ -223,6 +225,9 @@ structure GenStageInputsS
   (model-free: `ClassCtorRun.hD`, the stored constructor type resolving) -/
   declRnf : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
     RNF envC (genCtorAt R.g R.rd c j).tyD
+  /-- the class data are owned records at the constructors' environment (`LfpOwn`: the
+  install's coverage `LfpCover`) -/
+  own : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
   /-- at a `Prop`-valued class datum the fields are fixed by the result indices (the block's
   large-elimination criterion, `LfpPropFieldsS`: the block install) -/
   propFields : ∀ ψ c, c < out.length →
@@ -303,8 +308,16 @@ theorem genRecStage_run
       (genRuleIhdS_of R H.hg H.names φ hc) I.call I.ok
     refine ⟨hc, hrP, hrows, fun us hus => ⟨I.wd us hus, ?_⟩, ?_, ?_⟩
     · exact genRulePins_of' R H.hg φ hn hf hrl I.pinDs us hus
-    · exact genRecRuleExtraS hS hc hsp (genIotaS_of_rows hc hrP hrows) I.kwit I.ctorId I.nz
-        I.extraT I.extraP I.extraU
+    · have hRd := fun ψ => genClsReadS_run (ψ := ψ) H.hg H.link H.outLink hc
+      have hext := envExtS_genRec R mC.wf
+      have hnz := genNZS_of H.wf hS hc hsp I.ctorId
+        (fun ψ => (LfpOkS.transport mC.wf hag (fun n ci hf _ => hext.find n ci hf)
+          (mC.lfp_ok _ (hRd ψ).hD)).2.2.1) I.cmpLv
+      have hP := genExtraPS_of mC hag hext hS hc hsp I.ctorId (fun ψ => (hRd ψ).hD)
+        (fun ψ => (H.own ψ _ hc).ctorConcl) I.lv
+        (fun ψ => lfpOwn_lps_nodup (hRd ψ).hD (H.own ψ _ hc) (hRd ψ).hmm)
+      exact genRecRuleExtraS hS hc hsp (genIotaS_of_rows hc hrP hrows) I.kwit I.ctorId hnz
+        I.extraT hP I.extraU
     · exact genRecRuleFitLS hS hc hsp (genRuleLevels_of R hn hf hrl I.levelsOut) I.fit1 I.fit2 I.back I.motLev
 
 end Run

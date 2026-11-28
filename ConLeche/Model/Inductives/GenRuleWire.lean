@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.GenExtraRowsTU
 public import ConLeche.Model.Inductives.GenClsSem
 public import ConLeche.Model.Inductives.GenSplitRun
+public import ConLeche.Model.Cover
 
 public section
 
@@ -37,7 +38,7 @@ here exactly, for `LfpCtorReadsS` to carry.
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq projS)
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ClassGen ClassRead ρ₀ σ₀)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ClassGen ClassRead ClassGenScoped ρ₀ σ₀)
 
 universe w
 
@@ -262,5 +263,30 @@ theorem genRuleLevels_of {envI envC : Env} {pp : ConLeche.BlockShape} {nb : Bool
     rw [hidx] at hout
     rw [← hM] at hout
     exact hout hm cvj cnP cnF iT hfc
+
+/-! ## 5. A run's class readings, and the class datum's levels -/
+
+/-- **Every class of a run is read** (`GenClsReadS`): a member class from the block's link, an
+outside class from its record (the case split of `genFamOf_split_run`). -/
+theorem genClsReadS_run {envC : Env} {mC : EnvModelS V envC} {g : ClassGen} {rd : ClassRead}
+    {K : Nat} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} (hg : ClassGenScoped g) (hL : GenBlockLinkS mC g rd K DB)
+    (hO : GenOutLinkS mC g rd K DB Dc mc cvc) (ψ : Name → Nat) {c : Nat} (hc : c < K) :
+    GenClsReadS mC ψ g rd (genClsS mC.M ψ g rd DB Dc mc cvc) c := by
+  cases hm : (genCi g rd c).member with
+  | some t => exact genClsReadS_member hg hL hc hm
+  | none =>
+    obtain ⟨hrec, hul, hlen, hix, hids⟩ := hO c hc hm
+    exact genClsReadS_out hm hrec hul hlen hix (hids ψ)
+
+/-- **An owned recorded block's level parameters are distinct** (`LfpOwn.lvlNodup` at a member,
+whose stored levels are the block's by `LfpReadsS`). -/
+theorem lfpOwn_lps_nodup {env : Env} {m : EnvModelS V env} {D : LfpDatumS V}
+    (hD : D ∈ m.lfpBlocks) (hown : LfpOwn env D) {mm : Nat} (hmm : mm < D.k) : D.lps.Nodup := by
+  obtain ⟨cv, caps, hf, hnd⟩ := hown.lvlNodup mm hmm
+  obtain ⟨cv', caps', hf', hl', -⟩ := (m.lfp_ok D hD).2.2.1 mm hmm
+  rw [hf] at hf'
+  obtain rfl : cv = cv' := by injection hf' with h; injection h
+  rw [← hl']; exact hnd
 
 end ConLeche.Model
