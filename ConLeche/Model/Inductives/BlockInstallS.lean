@@ -531,6 +531,9 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
       (∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ vals : List Nat,
         vals.length = p₁.lps.length →
         mC.M (blkCtor p₁ c j).1.name vals = (BlockDataS.ofRun m.M p₁ isorts).ctorLeaf c j vals) ∧
+      (∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ ψ : Name → Nat,
+        TeleEq (teleS mC.M ψ p₁.nP (blkCtor p₁ c j).1.type)
+          ((BlockDataS.ofRun m.M p₁ isorts).params ψ)) ∧
       mC.lfpBlocks = (BlockDataS.ofRun m.M p₁ isorts).toLfp :: m.lfpBlocks ∧
       OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M ∧ LfpCover mC [] := by
   obtain ⟨hm, hnP, hlpsEq, hnm, hk, he⟩ := blockInds_keeps hInd
@@ -720,7 +723,16 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
           teleS mF.M ψ p₁.nP (blkCtor p₁ c j).1.type from (evalTele_congr_M hag₂ _ _ hcr₁).symm]
         exact hte.symm.fitsS_iff.mp hps
       · rw [hst, memberNames_getD hc, hlC])
-  refine ⟨m₂.addLfp _ hok, hag₂', hmF, hcC, by show _ :: m₂.lfpBlocks = _; rw [hL₂, hLF]; rfl, hoff₂, ?_⟩
+  have hteC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ ψ : Name → Nat,
+      TeleEq (teleS m₂.M ψ p₁.nP (blkCtor p₁ c j).1.type)
+        ((BlockDataS.ofRun m.M p₁ isorts).params ψ) := by
+    intro c hc j hj ψ
+    obtain ⟨_, hrun⟩ := blockCtor_run hCtors hc hj
+    have hcr₁ := (ConLeche.checkConstantVal_typeWF hrun.1.2).2.2.1
+    rw [show teleS m₂.M ψ p₁.nP (blkCtor p₁ c j).1.type =
+      teleS mF.M ψ p₁.nP (blkCtor p₁ c j).1.type from (evalTele_congr_M hag₂ _ _ hcr₁).symm]
+    exact blockCtor_parsTeleEq m hoff hInd hAt hCtors mF hoffF hagF isorts hc hj ψ
+  refine ⟨m₂.addLfp _ hok, hag₂', hmF, hcC, hteC, by show _ :: m₂.lfpBlocks = _; rw [hL₂, hLF]; rfl, hoff₂, ?_⟩
   refine hcov₂.addLfp_to _ hok (by rw [hnm]; exact hnd) hlen (fun mm hmm cv caps hf => ?_) ?_
     (by simp [BlockDataS.toLfp, BlockDataS.pre, BlockDataS.ofStored])
   · change Env.find? _ (p₁.memberNames.getD mm .anonymous) = _ at hf

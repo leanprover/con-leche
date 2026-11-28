@@ -2,9 +2,11 @@ module
 
 public import ConLeche.Semantics.EvalKit
 public import ConLeche.Kernel.Inductives.Positivity
+public import ConLeche.Model.Env.LawsS
 import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Model.Inductives.PosOccS
+import ConLeche.Verify.LooseBVar
 
 public section
 
@@ -234,5 +236,118 @@ theorem teleEq_of_prefixFits {M : Name → List Nat → V} {φ : Name → Nat} {
   | _ + 1, _, .app _ _, _, h, _, _ | _ + 1, _, .lam _ _, _, h, _, _
   | _ + 1, _, .letE _ _ _, _, h, _, _ | _ + 1, _, .lit _, _, h, _, _
   | _ + 1, _, .proj _ _ _, _, h, _, _ => by simp [ConLeche.Expr.stripPis] at h
+
+/-! ## A bound variable the term does not read -/
+
+omit [SetTheory V] in
+theorem push_congr_loose {b : Expr} {ρ ρ' : BVarIdx → V} {P : Nat → Prop}
+    (h : ∀ i, P i → ρ i = ρ' i) (hP : ∀ i, b.hasLooseBVar (i + 1) = true → P i) (x : V) :
+    ∀ i, b.hasLooseBVar i = true → push x ρ i = push x ρ' i
+  | 0, _ => rfl
+  | i + 1, hi => h i (hP i hi)
+
+section Loose
+
+variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+
+/-- **A term reads its bound-variable valuation only where it has a loose variable.** -/
+theorem eval_congr_loose : ∀ (e : Expr) {ρ ρ' : BVarIdx → V},
+    (∀ i, e.hasLooseBVar i = true → ρ i = ρ' i) → eval M φ σ ρ e = eval M φ σ ρ' e := by
+  intro e
+  induction e with
+  | bvar j => intro ρ ρ' h; exact h j (by simp [Expr.hasLooseBVar])
+  | fvar | sort | const => intro _ _ _; rfl
+  | lit l => intro _ _ _; cases l <;> rfl
+  | app f a ihf iha =>
+    intro ρ ρ' h
+    simp only [eval_app]
+    rw [ihf fun i hi => h i (by simp [Expr.hasLooseBVar, hi]),
+      iha fun i hi => h i (by simp [Expr.hasLooseBVar, hi])]
+  | lam ty b iht ihb =>
+    intro ρ ρ' h
+    simp only [eval_lam]
+    rw [iht fun i hi => h i (by simp [Expr.hasLooseBVar, hi])]
+    congr 1; funext x
+    exact ihb (push_congr_loose h (fun i hi => by simp [Expr.hasLooseBVar, hi]) x)
+  | forallE ty b iht ihb =>
+    intro ρ ρ' h
+    simp only [eval_forallE]
+    rw [iht fun i hi => h i (by simp [Expr.hasLooseBVar, hi])]
+    congr 1; funext x
+    exact ihb (push_congr_loose h (fun i hi => by simp [Expr.hasLooseBVar, hi]) x)
+  | letE ty v b _ ihv ihb =>
+    intro ρ ρ' h
+    simp only [eval_letE]
+    rw [ihv fun i hi => h i (by simp [Expr.hasLooseBVar, hi])]
+    exact ihb (push_congr_loose h (fun i hi => by simp [Expr.hasLooseBVar, hi]) _)
+  | proj s i e ih =>
+    intro ρ ρ' h
+    simp only [eval_proj]
+    rw [ih fun i hi => h i (by simp [Expr.hasLooseBVar, hi])]
+
+/-- **The grading reads the bound-variable valuation only where the term has a loose
+variable.** -/
+theorem WD_congr_loose : ∀ (e : Expr) {ρ ρ' : BVarIdx → V},
+    (∀ i, e.hasLooseBVar i = true → ρ i = ρ' i) →
+      (WellDenoted M φ σ ρ e ↔ WellDenoted M φ σ ρ' e) := by
+  intro e
+  induction e with
+  | bvar | fvar | sort | const => intro _ _ _; simp
+  | lit l => intro _ _ _; cases l <;> simp
+  | app f a ihf iha =>
+    intro ρ ρ' h
+    have hf : ∀ i, f.hasLooseBVar i = true → ρ i = ρ' i :=
+      fun i hi => h i (by simp [Expr.hasLooseBVar, hi])
+    have ha : ∀ i, a.hasLooseBVar i = true → ρ i = ρ' i :=
+      fun i hi => h i (by simp [Expr.hasLooseBVar, hi])
+    rw [WD_app, WD_app, ihf hf, iha ha, eval_congr_loose f hf, eval_congr_loose a ha]
+  | lam ty b iht ihb =>
+    intro ρ ρ' h
+    have ht : ∀ i, ty.hasLooseBVar i = true → ρ i = ρ' i :=
+      fun i hi => h i (by simp [Expr.hasLooseBVar, hi])
+    have hb := push_congr_loose h (b := b) (fun i hi => by simp [Expr.hasLooseBVar, hi])
+    rw [WD_lam, WD_lam, iht ht, eval_congr_loose ty ht]
+    exact and_congr Iff.rfl (and_congr Iff.rfl (forall_congr' fun x =>
+      imp_congr Iff.rfl (ihb (hb x))))
+  | forallE ty b iht ihb =>
+    intro ρ ρ' h
+    have ht : ∀ i, ty.hasLooseBVar i = true → ρ i = ρ' i :=
+      fun i hi => h i (by simp [Expr.hasLooseBVar, hi])
+    have hb := push_congr_loose h (b := b) (fun i hi => by simp [Expr.hasLooseBVar, hi])
+    rw [WD_forallE, WD_forallE, iht ht, eval_congr_loose ty ht]
+    refine and_congr Iff.rfl (and_congr Iff.rfl (and_congr (forall_congr' fun x =>
+      imp_congr Iff.rfl (ihb (hb x))) (forall_congr' fun x => imp_congr Iff.rfl ?_)))
+    rw [eval_congr_loose b (hb x)]
+  | letE ty v b _ ihv ihb =>
+    intro ρ ρ' h
+    have hv : ∀ i, v.hasLooseBVar i = true → ρ i = ρ' i :=
+      fun i hi => h i (by simp [Expr.hasLooseBVar, hi])
+    rw [WD_letE, WD_letE, ihv hv, eval_congr_loose v hv,
+      ihb (push_congr_loose h (fun i hi => by simp [Expr.hasLooseBVar, hi]) _)]
+  | proj s i e ih =>
+    intro ρ ρ' h
+    have he : ∀ i, e.hasLooseBVar i = true → ρ i = ρ' i :=
+      fun i hi => h i (by simp [Expr.hasLooseBVar, hi])
+    rw [WD_proj, WD_proj, ih he, eval_congr_loose e he]
+
+end Loose
+
+omit [SetTheory V] in
+/-- A telescope's later domain does not read a binder its rest does not. -/
+theorem piDom_hasLooseBVar : ∀ (m : Nat) {e : Expr} {k : Nat}, (e.stripPis (m + 1)).isSome = true →
+    e.hasLooseBVar k = false → (piDom m e).hasLooseBVar (k + m) = false
+  | 0, .forallE A B, k, _, h => by
+    simp only [Expr.hasLooseBVar, Bool.or_eq_false_iff] at h
+    simpa [piDom, piBody] using h.1
+  | m + 1, .forallE A B, k, hs, h => by
+    simp only [Expr.hasLooseBVar, Bool.or_eq_false_iff] at h
+    simp only [Expr.stripPis, Option.isSome_map] at hs
+    have := piDom_hasLooseBVar m hs h.2
+    rw [show k + (m + 1) = k + 1 + m by omega]
+    simpa [piDom, piBody] using this
+  | _, .bvar _, _, hs, _ | _, .fvar _ _, _, hs, _ | _, .sort _, _, hs, _
+  | _, .const _ _, _, hs, _ | _, .app _ _, _, hs, _ | _, .lam _ _, _, hs, _
+  | _, .letE _ _ _, _, hs, _ | _, .lit _, _, hs, _ | _, .proj _ _ _, _, hs, _ => by
+    simp [Expr.stripPis] at hs
 
 end ConLeche.Model
