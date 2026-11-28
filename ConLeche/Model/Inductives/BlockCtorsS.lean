@@ -7,6 +7,7 @@ public import ConLeche.Model.RulesS.OpenKit
 public import ConLeche.Model.Env.BlockLfpTupS
 public import ConLeche.Model.Inductives.BlockFormersS
 public import ConLeche.Model.Inductives.BlockAccS
+public import ConLeche.Model.Inductives.BlockOffS
 public import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Model.Inductives.NestPosOut
@@ -810,11 +811,11 @@ theorem canonCrest_shape {names lps : List Name} (hnd : names.Nodup) {c : Nat}
 /-- **The datum's fields at holes `hs` are the flat telescope of the walk's crest's opened
 domains** read at the constructor frames (the `hT` of `LfpDatumS.fitAcc_of_teleAccF`). -/
 theorem fields_teleEq_openDom {env env₁ : Env} {m : EnvModelS V env} {m₁ : EnvModelS V env₁}
-    (hag₁ : AgreeOn env m.M m₁.M) {p : BlockShape} (isorts : List (List Level)) {c j : Nat}
-    {A crest : Expr}
+    {p : BlockShape} (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) (isorts : List (List Level))
+    {c j : Nat} {A crest : Expr}
     (hA : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c j).1.type
       = some A)
-    (hres : A.constsResolve env = true) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
+    (hres : A.constsResolve env₁ = true) (hocc : A.nestOcc p.memberNames 0 0 = false) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
     (hE : Expr.ErasedEq crest A) (hw : Expr.WScoped (p.nP + p.k) crest) (ψ : Name → Nat)
     {ps hs : List V} (hp : ps.length = p.nP) (hh : hs.length = p.k) :
     TeleEq ((BlockDataS.ofRun m.M p isorts).toLfp.fields ψ c j ps hs)
@@ -822,7 +823,7 @@ theorem fields_teleEq_openDom {env env₁ : Env} {m : EnvModelS V env} {m₁ : E
           (blockFrame p.nP p.k ps hs pre)) hs 0 (blkCtor p c j).2 []) := by
   have hcr : blkCrest p c j = A := by simp [blkCrest, hA]
   show TeleEq (evalTele m.M ψ (crestVal ps hs) (blkCtor p c j).2 ρ₀ (blkCrest p c j)) _
-  rw [hcr, evalTele_congr_M hag₁ _ _ hres, crestVal_eq_blockFrame hp hh,
+  rw [hcr, evalTele_congr_off hag₁ _ _ hres hocc, crestVal_eq_blockFrame hp hh,
     ← evalTele_erasedEq _ _ _ _ hE]
   exact teleEq_openDomE p.nP p.k ps hs crest _ crest [] (fun _ => by simp) (by simpa using
     hw.fvarsBelow) (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
@@ -1002,11 +1003,12 @@ variable {env env₁ : Env} {m : EnvModelS V env} {m₁ : EnvModelS V env₁}
 
 /-- **The datum's result indices are the walk crest's opened rest's arguments**, read at the
 constructor frame holding the fields (`RootReadsS.res`). -/
-theorem resIdx_eq_openRest (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A crest : Expr} {ty : Expr}
+theorem resIdx_eq_openRest (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {c j : Nat}
+    {A crest : Expr} {ty : Expr}
     (hA : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c j).1.type
       = some A)
     (hcf : (blkCtor p c j).1.type.hasFvar = false)
-    (hres : A.constsResolve env = true) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
+    (hres : A.constsResolve env₁ = true) (hocc : A.nestOcc p.memberNames 0 0 = false) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
     (hhd : (piBody (blkCtor p c j).2 A).getAppFn = .fvar (p.nP + c) ty)
     (hE : Expr.ErasedEq crest A) (hw : Expr.WScoped (p.nP + p.k) crest) (ψ : Name → Nat)
     {ps hs fs : List V} (hp : ps.length = p.nP) (hh : hs.length = p.k)
@@ -1032,6 +1034,8 @@ theorem resIdx_eq_openRest (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A cres
   unfold blkIdxArgs
   rw [hcr]
   have hres' := constsResolve_getAppArgs _ (piBody_constsResolve (blkCtor p c j).2 hres)
+  have hocc' := nestOcc_mkAppN_args _
+    ((Expr.mkAppN_getApp (piBody (blkCtor p c j).2 A)).symm ▸ nestOcc_piBody _ hocc)
   have hfb : ∀ x ∈ (piBody (blkCtor p c j).2 A).getAppArgs, Expr.fvarsBelow (p.nP + p.k) x :=
     fvarsBelow_getAppArgs _ (RulesS.fvarsBelow_piBody _ (by
       have : Expr.WScoped (p.nP + p.k) A := by
@@ -1040,7 +1044,7 @@ theorem resIdx_eq_openRest (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A cres
         exact ⟨by simpa [BlockShape.memberNames, BlockShape.k] using hi, by simp [Expr.WScoped]⟩
       exact this.fvarsBelow))
   refine List.map_congr_left fun x hx => ?_
-  rw [eval_congr_M hag₁ _ (hres' x hx), crestVal_eq_blockFrame hp hh]
+  rw [eval_congr_off hag₁ _ (hres' x hx) (hocc' x hx), crestVal_eq_blockFrame hp hh]
   refine eval_congr_σ (fun l hl => ?_) _ (hfb x hx)
   unfold blockFrame
   by_cases h1 : l < p.nP
@@ -1051,11 +1055,11 @@ theorem resIdx_eq_openRest (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A cres
 fields fitting at its holes: the crest is a graded type at the hole frame, so its body — the
 hole applied to the result indices — is a type under the fields, and a hole applied along a
 spine to something other than the point was applied to a fit (`fitsS_of_appList_lamTele`). -/
-theorem resIdxFit_at (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A crest : Expr} {ty : Expr}
-    (hc : c < p.k)
+theorem resIdxFit_at (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {c j : Nat}
+    {A crest : Expr} {ty : Expr} (hc : c < p.k)
     (hA : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP (blkCtor p c j).1.type
       = some A)
-    (hres : A.constsResolve env = true) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
+    (hres : A.constsResolve env₁ = true) (hocc : A.nestOcc p.memberNames 0 0 = false) (hst : (A.stripPis (blkCtor p c j).2).isSome = true)
     (hhd : (piBody (blkCtor p c j).2 A).getAppFn = .fvar (p.nP + c) ty)
     (hlen : (piBody (blkCtor p c j).2 A).getAppArgs.length = (blkMem p c).nIdx)
     (hE : Expr.ErasedEq crest A) (ψ : Name → Nat) {ps : List V} (hp : ps.length = p.nP)
@@ -1079,7 +1083,7 @@ theorem resIdxFit_at (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A crest : Ex
     have : (BlockDataS.ofRun m.M p isorts).fields ψ c j ps hs =
         evalTele m.M ψ (crestVal ps hs) (blkCtor p c j).2 ρ₀ A := by
       rw [← hcr]; rfl
-    rw [this, evalTele_congr_M hag₁ _ _ hres, crestVal_eq_blockFrame hp hh,
+    rw [this, evalTele_congr_off hag₁ _ _ hres hocc, crestVal_eq_blockFrame hp hh,
       ← evalTele_erasedEq _ _ _ _ hE] at hfs
     exact hfs
   have hbody := WDTy_piBody_of_fit _ (by rw [stripPis_isSome_erasedEq _ hE]; exact hst) hgr hfs'
@@ -1105,12 +1109,14 @@ theorem resIdxFit_at (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A crest : Ex
   have hrI : (BlockDataS.ofRun m.M p isorts).resIdx ψ c j ps hs fs =
       (piBody (blkCtor p c j).2 crest).getAppArgs.map (eval m₁.M ψ σ (pushList fs ρ₀)) := by
     have hres' := constsResolve_getAppArgs _ (piBody_constsResolve (blkCtor p c j).2 hres)
+    have hocc' := nestOcc_mkAppN_args _
+      ((Expr.mkAppN_getApp (piBody (blkCtor p c j).2 A)).symm ▸ nestOcc_piBody _ hocc)
     rw [args_eval_erasedEq hEb]
     show (blkIdxArgs p c j).map (eval m.M ψ (crestVal ps hs) (pushList fs ρ₀)) = _
     unfold blkIdxArgs
     rw [hcr]
     refine List.map_congr_left fun x hx => ?_
-    rw [eval_congr_M hag₁ _ (hres' x hx), crestVal_eq_blockFrame hp hh]
+    rw [eval_congr_off hag₁ _ (hres' x hx) (hocc' x hx), crestVal_eq_blockFrame hp hh]
   show FitsS _ ((BlockDataS.ofRun m.M p isorts).resIdx ψ c j ps hs fs)
   rw [hrI]
   exact fitsS_of_appList_lamTele _ _ _ (by rw [List.length_map, hlenE, hlen]; rfl) hsp
@@ -1615,9 +1621,7 @@ theorem ctorReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
     (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOutS m₁ p kinds nfs)
-    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      (blkCrest p c j).constsResolve env = true) :
+    (hout : RootOutS m₁ p kinds nfs) :
     ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps →
       ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
         RootReadsS m₁.M p env₁ (BlockDataS.ofRun m.M p isorts) ψ ps c j ∧
@@ -1633,9 +1637,14 @@ theorem ctorReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
             ((BlockDataS.ofRun m.M p isorts).resIdx ψ c j ps
               ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) fs)) := by
   intro ψ ps hps c hc j hj
-  obtain ⟨A, ty, hA, hcr, -, hst, hhd, hlen, hE, hfr, ⟨tyI, u, hinf, hsort⟩, ⟨rest, hop0⟩, hho,
+  obtain ⟨A, ty, hA, hcr, hocc, hst, hhd, hlen, hE, hfr, ⟨tyI, u, hinf, hsort⟩, ⟨rest, hop0⟩, hho,
     hcrest⟩ := rootCtor_facts hctors hrun hnd hc hj
-  have hres : A.constsResolve env = true := by rw [← hcr]; exact hcres c hc j hj
+  have hres : A.constsResolve env₁ = true := by
+    obtain ⟨hcc, -⟩ := ctorRun_at hctors hc hj
+    obtain ⟨-, -, -, -, -, -, -, hr, -⟩ := ConLeche.checkConstantVal_inv hcc
+    exact nestCanonCrest_constsResolve hr hA
+  have hagO : AgreeOff env₁ p.memberNames m.M m₁.M :=
+    agreeOff_of_run hInd hAt hnd m.wf m₁.wf m₁.laws.basis_pinned.natKinds hag₁
   have hk0 : 0 < p.k := by omega
   have hkeep := blockInds_keeps hInd
   have hchk : ∀ ms ∈ p.members, ConLeche.checkConstantVal (pureOps .verified) env ms.cvT = .ok () :=
@@ -1656,7 +1665,7 @@ theorem ctorReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
         (teleOfDom (fun l pre hs => evalF m₁.M ψ (openDomE (rootCrest p env₁ c j)
           (p.nP + p.k) l) (blockFrame p.nP p.k ps hs pre))
           ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) 0 (blkCtor p c j).2 []) :=
-    fun X _ => fields_teleEq_openDom hag₁ isorts hA hres hst hE hfr.1 ψ hp
+    fun X _ => fields_teleEq_openDom hagO isorts hA hres hocc hst hE hfr.1 ψ hp
       (LfpDatumS.holes_length _ _ _)
   -- the fields are small
   have hF : (BlockDataS.ofRun m.M p isorts).w ψ ≠ 0 → ∀ X, InTupleSpace
@@ -1675,10 +1684,10 @@ theorem ctorReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     refine TeleIn.of_teleEq (hfields X hX).symm ?_
     exact fieldsTeleIn_of_walk m₁ hoff₁ hfr (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
       hP0 (hdom _ hP0).1 (hOut hdom) hlenN htyN hfrN hsubN hcur hxq hsorts hw0
-  refine ⟨⟨hdom, hfields, fun X _ fs hfs => resIdx_eq_openRest hag₁ hA (hrun.ctorFvar c hc j hj)
-    hres hst hhd hE hfr.1 ψ hp (LfpDatumS.holes_length _ _ _) hfs.length_eq,
+  refine ⟨⟨hdom, hfields, fun X _ fs hfs => resIdx_eq_openRest hagO hA (hrun.ctorFvar c hc j hj)
+    hres hocc hst hhd hE hfr.1 ψ hp (LfpDatumS.holes_length _ _ _) hfs.length_eq,
     fieldsSmall (D := (BlockDataS.ofRun m.M p isorts).toLfp) _ hfields hF⟩, hF,
-    fun X hX fs hfs => resIdxFit_at hag₁ hc hA hres hst hhd hlen hE ψ hp hdom hX fs hfs⟩
+    fun X hX fs hfs => resIdxFit_at hagO hc hA hres hocc hst hhd hlen hE ψ hp hdom hX fs hfs⟩
 
 /-- **The root crest's readings at the hole frames, at the run** (`RootReadsS`, the input of
 the accessibility lane's `ofRun_fitAcc`). -/
@@ -1689,14 +1698,12 @@ theorem rootReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
     (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOutS m₁ p kinds nfs)
-    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      (blkCrest p c j).constsResolve env = true) :
+    (hout : RootOutS m₁ p kinds nfs) :
     ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps →
       ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
         RootReadsS m₁.M p env₁ (BlockDataS.ofRun m.M p isorts) ψ ps c j :=
   fun ψ ps hps c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hrun
-    hnd hout hcres ψ ps hps c hc j hj).1
+    hnd hout ψ ps hps c hc j hj).1
 
 /-- **The constructors' fields are small** (`BlockDataS.lfpClause`'s `hfieldsOk`, at the run). -/
 theorem fieldsOk_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
@@ -1706,15 +1713,13 @@ theorem fieldsOk_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
     (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOutS m₁ p kinds nfs)
-    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      (blkCrest p c j).constsResolve env = true) :
+    (hout : RootOutS m₁ p kinds nfs) :
     let d := BlockDataS.ofRun m.M p isorts
     ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps → d.w ψ ≠ 0 →
       ∀ X, InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X → ∀ c, c < d.k → ∀ j, j < d.nctors c →
         TeleIn (d.w ψ) (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) :=
   fun ψ ps hps hw0 X hX c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
-    hctors hrun hnd hout hcres ψ ps hps c hc j hj).2.1 hw0 X hX
+    hctors hrun hnd hout ψ ps hps c hc j hj).2.1 hw0 X hX
 
 /-- **The constructors' result indices fit** (`BlockDataS.lfpClause`'s `hresIdxFit`, at the
 run): at the carrier, a tuple of the space. -/
@@ -1725,16 +1730,14 @@ theorem resIdxFit_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
     (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOutS m₁ p kinds nfs)
-    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      (blkCrest p c j).constsResolve env = true) :
+    (hout : RootOutS m₁ p kinds nfs) :
     let d := BlockDataS.ofRun m.M p isorts
     ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps →
       ∀ c, c < d.k → ∀ j, j < d.nctors c → ∀ fs : List V,
         FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) fs →
         FitsS (d.ids c ψ ps) (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs) :=
   fun ψ ps hps c hc j hj fs hfs => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
-    hctors hrun hnd hout hcres ψ ps hps c hc j hj).2.2 _ (lfpTuple_mem _ _ _ _) fs hfs
+    hctors hrun hnd hout ψ ps hps c hc j hj).2.2 _ (lfpTuple_mem _ _ _ _) fs hfs
 
 omit [SetTheory V] in
 /-- Off the block's constructors, `blkCtor` is the default. -/
@@ -1775,18 +1778,20 @@ theorem crests_lvLocal (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ 
   exact ⟨hC, fun c j a ha => ConLeche.allLevelParamsDefined_getAppArgs
     (piBody_allLevelParamsDefined _ (hC c j)) a ha⟩
 
-/-- **A constructor's parameter telescope fits where the block's does**, at the formers'
-model (`ofStored_lfpOk`'s `hpars`, read at `m₁`): its domains are definitionally its member's
-(the constructor stage's `checkStructDomsAt`), whose fits are member 0's (`hparsFit`). -/
-theorem ctorPars_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+/-- **A constructor's parameter telescope fits exactly where the block's does**, at the formers'
+model (`ofStored_lfpOk`'s `hpars`, read at `m₁`, both directions): its domains are
+definitionally its member's (the constructor stage's `checkStructDomsAt`), whose fits are
+member 0's (`hparsFit`). -/
+theorem ctorPars_iff_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
     (isorts : List (List Level))
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
     (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
     {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
-    (ps : List V) (hps : FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps) :
-    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps := by
+    (ps : List V) :
+    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps ↔
+      FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps := by
   obtain ⟨hcc, -, fvsP, crest₀, tfvs, trest, -, -, hopP, hopT, hpin, -, -⟩ := ctorRun_at hctors hc hj
   obtain ⟨-, -, hbC, hfC, -⟩ := ConLeche.checkConstantVal_inv hcc
   obtain ⟨s, hccv, ⟨bs, hst⟩, -⟩ := blockFormer_run hInd hc
@@ -1798,10 +1803,22 @@ theorem ctorPars_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
   have hiff := fitsS_evalTele_iff_of_defeq (harvestClaims m₁ hoff₁ ψ) hfC hbC
     (stripPis_of_openPisAtFvars p.nP hopP) hwC.1 hfT hbT hsT hwT hopP hopT hpin p.nP
     (Nat.le_refl _) ps
-  refine hiff.mpr ?_
-  have hpf := (blockFormers_parsFit m hoff hInd hAt isorts c hc ψ ps).mpr hps
-  change FitsS (teleS m.M ψ p.nP (blkMem p c).cvT.type) ps at hpf
+  refine hiff.trans ?_
+  have hpf := blockFormers_parsFit m hoff hInd hAt isorts c hc ψ ps
+  change FitsS (teleS m.M ψ p.nP (blkMem p c).cvT.type) ps ↔ _ at hpf
   rwa [teleS, evalTele_congr_M hag₁ _ _ hrT] at hpf
+
+/-- `ctorPars_iff_of_run`'s direction from the block's parameters. -/
+theorem ctorPars_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
+    (ps : List V) (hps : FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps) :
+    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps :=
+  (ctorPars_iff_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hc hj ψ ps).mpr hps
 
 /-- **A uniform block's stored constructors** (`ofStored_lfpOk`'s `hctor`, at the run's datum),
 at an environment storing every constructor as declared (`hfind`) and a model whose
@@ -1809,8 +1826,6 @@ constructors' parameter telescopes read as at `m₁` (`hparsM`). -/
 theorem ctorStored_of_run {envS : Env} {M : Name → List Nat → V}
     (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
     (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      (blkCrest p c j).constsResolve env = true)
     (hfind : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       envS.find? (blkCtor p c j).1.name =
         some (.ctorInfo (blkCtor p c j).1 p.nP (blkCtor p c j).2 (blkMem p c).cvT.name))
@@ -1828,8 +1843,8 @@ theorem ctorStored_of_run {envS : Env} {M : Name → List Nat → V}
       ((blkCrest p c j).stripPis (blkCtor p c j).2).isSome = true ∧
       piBody (blkCtor p c j).2 (blkCrest p c j) =
         Expr.mkAppN (.fvar (p.nP + c) ty) (blkIdxArgs p c j) ∧
-      (blkCrest p c j).constsResolve env = true ∧
-      (∀ a ∈ blkIdxArgs p c j, a.constsResolve env = true) ∧
+      (blkCrest p c j).constsResolve env₁ = true ∧
+      (∀ a ∈ blkIdxArgs p c j, a.constsResolve env₁ = true) ∧
       ∃ (bs es : List Expr), cv.type.stripPis (p.nP + (blkCtor p c j).2)
         = some (bs, Expr.mkAppN (.const (p.memberNames.getD c .anonymous)
             (cv.levelParams.map .param)) (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ es)) := by
@@ -1837,7 +1852,10 @@ theorem ctorStored_of_run {envS : Env} {M : Name → List Nat → V}
   obtain ⟨A, ty, hA, hcr, hocc, hst, hhd, -, -⟩ := rootCtor_facts hctors hrun hnd hc hj
   obtain ⟨-, ⟨bs, es, hshape⟩, -⟩ := ctorRun_at hctors hc hj
   have hl := hrun.ctorLps c hc j hj
-  have hres := hcres c hc j hj
+  have hres : (blkCrest p c j).constsResolve env₁ = true := by
+    obtain ⟨hcc, -⟩ := ctorRun_at hctors hc hj
+    obtain ⟨-, -, -, -, -, -, -, hr, -⟩ := ConLeche.checkConstantVal_inv hcc
+    rw [hcr]; exact nestCanonCrest_constsResolve hr hA
   refine ⟨(blkCtor p c j).1, (blkMem p c).cvT.name, ty, hfind c hc j hj, hrun.ctorFvar c hc j hj,
     hl, fun ψ ps h _ => hpars c hc j hj ψ ps h, by rw [hl, hcr]; exact hA, by rw [hcr]; exact hocc,
     by rw [hcr]; exact hst, ?_, hres,
