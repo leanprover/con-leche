@@ -44,16 +44,15 @@ variable {V : Type u} [SetTheory V]
 /-! ## 1. The family and its leaves -/
 
 /-- **A recursor family over the graph kit**: `K` recursors, recursor `c` over the value
-telescope `T c` (its `nT c` binders before the major, then the major) with body `B c`, its
+telescope `T c` (its `nT c` binders — a parameter, so that a family per level assignment
+has one telescope shape before the major, then the major) with body `B c`, its
 first `rP c` binders the prefix; per prefix spine a kit over the tagged union of the classes'
 index sets `Is` and carriers `Cr`; the two facts the recursor types fix: a fitting spine is a
 prefix, an index spine whose tuple is an index of the class, and a major of the class
 (`hsplit`); the kit's bound at that major is the type's body (`hconcl`). -/
-structure RecFamS (V : Type u) [SetTheory V] (ℓ K : Nat) (R : Type u) where
+structure RecFamS (V : Type u) [SetTheory V] (ℓ K : Nat) (R : Type u) (nT : Nat → Nat) where
   /-- recursor `c`'s prefix length -/
   rP : Nat → Nat
-  /-- recursor `c`'s binders before the major -/
-  nT : Nat → Nat
   /-- recursor `c`'s value telescope (prefix, indices, major) -/
   T : (c : Nat) → TeleS V (nT c + 1)
   /-- recursor `c`'s body at a spine (the motive at the indices and the major) -/
@@ -78,7 +77,7 @@ structure RecFamS (V : Type u) [SetTheory V] (ℓ K : Nat) (R : Type u) where
 
 namespace RecFamS
 
-variable {ℓ K : Nat} {R : Type u} (D : RecFamS V ℓ K R)
+variable {ℓ K : Nat} {R : Type u} {nT : Nat → Nat} (D : RecFamS V ℓ K R nT)
 
 /-- Recursor `c`'s kit at the spine before its major. -/
 noncomputable def kitAt (c : Nat) (ps : List V) :
