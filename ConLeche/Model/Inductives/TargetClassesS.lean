@@ -48,7 +48,8 @@ open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_uni
   InTupleSpace TupleLe lfpTuple_induction sepTuple sepTuple_mem sepTuple_le mem_app_sepTuple_imp
   huniq_of_dec huniq_of_prop)
 open ConLeche.SetTheory.Tower (TeleS FitsS towerSet mkTower ptAt projList towerSet_elim
-  towerSet_zero_elim ptAt_mkTower_mem ptAt_pos)
+  towerSet_zero_elim ptAt_mkTower_mem ptAt_pos ptAt_zero projS_pt projS_mkTower)
+open ConLeche.SetTheory (eq_pt_of_mem_univZero univ_zero)
 open ConLeche (Name)
 
 universe w
@@ -231,6 +232,38 @@ theorem dec_of_fit {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {c : N
     famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) (tagged c i (C.injX c j fs)) (c, j, fs) ∧
       tagged c i (C.injX c j fs) ∈ˢ unionSet K (C.Is xs) (C.Cr xs) :=
   ⟨⟨hc, hf.1, i, hi, hf, rfl⟩, tagged_mem_unionSet hc hi (inj_mem h hc hi hf)⟩
+
+/-- At a telescope of `Prop` domains every fitting value is the point. -/
+theorem eq_pt_of_fitsS_teleIn_zero : ∀ {n : Nat} {T : TeleS V n} {as : List V},
+    TeleIn 0 T → FitsS T as → ∀ a ∈ as, a = pt
+  | _, .nil, [], _, _, _, ha => nomatch ha
+  | _, .cons _ B, b :: bs, hT, hf, a, ha => by
+    rcases List.mem_cons.mp ha with rfl | ha
+    · exact eq_pt_of_mem_univZero (univ_zero (V := V) ▸ (TeleIn_cons.mp hT).1) hf.1
+    · exact eq_pt_of_fitsS_teleIn_zero ((TeleIn_cons.mp hT).2 b hf.1) hf.2 a ha
+
+/-- **A constructor's fields at the carrier's holes decode** (the old decoding row `hdec`, on
+the clause): at a live class, fields fitting constructor `j`'s field telescope at the holes of
+the carrier hole-fit it at the tuple of the result indices, an index of the class. -/
+theorem fit_of_fields {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {c : Nat} (hc : c < K)
+    {xs : List V} (hl : C.Live xs c) {j : Nat} (hj : j < C.nCt c) {fs : List V}
+    (hfs : FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
+      ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs) :
+    C.fit xs c (C.tupOf c ((C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
+        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs)) j fs ∧
+      C.tupOf c ((C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
+        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs)
+        ∈ˢ C.Is xs c := by
+  have hri := (h.cl c hc).resIdxFit _ _ hl.2 _ (h.lt_N hc) j hj fs hfs
+  refine ⟨⟨hj, hfs, hri.length_eq, fun l hl' => ?_⟩, tupOf_mem_Is hl hri⟩
+  have hlen := hri.length_eq
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+  by_cases hu : C.u c = 0
+  · have h0 : TeleIn 0 (C.ids xs c) := by
+      have := (h.cl c hc).idxOk _ _ hl.2 _ (h.lt_N hc); rw [← hu]; exact this
+    rw [tupOf, hu, ptAt_zero, projS_pt]
+    exact eq_pt_of_fitsS_teleIn_zero h0 hri _ (List.getElem_mem _)
+  · rw [tupOf, ptAt_pos hu, projS_mkTower]
 
 /-- **Every major decodes** (the clause's case analysis at the fixed point). -/
 theorem dec_of_mem {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {v : V}
