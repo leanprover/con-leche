@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.GenRecFinal
 public import ConLeche.Model.Inductives.GenSplitRun
 public import ConLeche.Model.Inductives.GenExtraRowsTU
 public import ConLeche.Model.Inductives.GenRunRows
+public import ConLeche.Model.Inductives.GenRuleWire
 import ConLeche.Model.Inductives.GenRecPreRun
 
 public section
@@ -117,14 +118,16 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
     (out : List (ConstantVal × TargetMajor × List Expr)) (pp : BlockShape) (env₃ : Env)
     (g : ClassGen) (rd : ClassRead) (φ : Name → Nat) (n : Name) (cv : ConstantVal)
     (mI rP : Nat) (isK : Bool) (rl : RecRule) (c : Nat) : Prop where
-  /-- the fired constructor is the class's injection at the fields (`genCtorInj_of` from
-  `GenCtorFitS`: the block install's constructor reading, parameter back-fit) -/
-  inj : GenCtorInjS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
+  /-- the fired constructor spine read at its class (`GenExtraRowsTU`: the block install's
+  constructor reading, with the parameter back-fit `LfpCtorParsBackS`) -/
+  ctorFit : GenCtorFitS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
   /-- the declared telescope is the class's fields (`genDeclTele_of`, F4's `declared_reads`) -/
   tele : GenDeclTeleS (genRecMS Mc Gm hS out pp) g rd Gm rP c
-  /-- the class's width is nonzero, or the motive is `Prop` and the reduct lies in the body
-  (the rule's typing at `ℓ = 0`; a `Prop` class under a large eliminator is open) -/
-  width : GenWidthS (genRecMS Mc Gm hS out pp) env₃ Gm φ cv mI rP rl c
+  /-- a large eliminator, or the `ℓ = 0` route (the rule's typing at `ℓ = 0`) -/
+  width : GenWidthLS (genRecMS Mc Gm hS out pp) env₃ Gm φ cv mI rP rl c
+  /-- at a `Prop` class under a large eliminator: one constructor (the counting guard) and the
+  fired constructor's result indices are the recursor's (the index pin + `LfpResIdxS`) -/
+  propCase : GenPropCaseS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
   /-- the `ih` calls fit their callees (`genCallTy_of` + the split's `hcall`) -/
   call : GenRuleCallS (genRecMS Mc Gm hS out pp) Mc env₃ Gm φ cv mI rP rl c
   /-- the reduct's application clauses (`WD_classGenRule` at the rule frame) -/
@@ -214,6 +217,10 @@ structure GenStageInputsS
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) →
     EnvLawsS V (consBlockRecsT pp 0 out envC)
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+  /-- at a `Prop`-valued class datum the fields are fixed by the result indices (the block's
+  large-elimination criterion, `LfpPropFieldsS`: the block install) -/
+  propFields : ∀ ψ c, c < out.length →
+    LfpPropFieldsS ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
   /-- every new rule's rows -/
   rules : ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
     ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
@@ -279,7 +286,8 @@ theorem genRecStage_run
       rw [h1, h2]
       exact Nat.le_add_right _ _
     have hrows := genRuleRowsS_of R H.hg (fun c _ => rfl) (hS := hS) φ hn hf hrl
-      (genRuleDecS_of hS hc hsp I.inj I.tele I.width)
+      (genRuleDecS_all hS hc hsp I.ctorFit I.tele I.width I.propCase
+        fun ψ => H.propFields _ _ hc)
       (genRuleIhdS_of R H.hg H.names φ hc) I.call I.ok
     refine ⟨hc, hrP, hrows, fun us hus => ⟨I.wd us hus, ?_⟩, ?_, ?_⟩
     · exact genRulePins_of' R H.hg φ hn hf hrl I.pinDs us hus
