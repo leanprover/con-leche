@@ -150,8 +150,12 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
   extraP : GenExtraPS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
   /-- (U) (`FitsS.eq_of_cond` on the parameter and index telescopes; `GenResIdxS`) -/
   extraU : GenExtraUS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
-  /-- the constructor takes the rule's levels (`recRuleLevelsS_plain`/`_nested`) -/
-  levels : RecRuleLevelsS env₃ rl
+  /-- at an outside class the major's levels number the rule's constructor's (the outside
+  record; `genRuleLevels_of` gives `RecRuleLevelsS`) -/
+  levelsOut : (g.cls.getD (rd.recCls.getD c 0) default).member = none →
+    ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+      env₃.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+      (g.cls.getD (rd.recCls.getD c 0) default).lvls.length = cvj.levelParams.length
   /-- the rule's parameters fit the constructor's parameter binders -/
   fit1 : GenFit1S env₃ (genRecMS Mc Gm hS out pp) φ cv rP rl
   /-- a fitting constructor application is a major of the live class (the decoding) -/
@@ -301,7 +305,7 @@ theorem genRecStage_run
     · exact genRulePins_of' R H.hg φ hn hf hrl I.pinDs us hus
     · exact genRecRuleExtraS hS hc hsp (genIotaS_of_rows hc hrP hrows) I.kwit I.ctorId I.nz
         I.extraT I.extraP I.extraU
-    · exact genRecRuleFitLS hS hc hsp I.levels I.fit1 I.fit2 I.back I.motLev
+    · exact genRecRuleFitLS hS hc hsp (genRuleLevels_of R hn hf hrl I.levelsOut) I.fit1 I.fit2 I.back I.motLev
 
 end Run
 

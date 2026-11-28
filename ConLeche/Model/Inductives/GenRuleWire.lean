@@ -225,4 +225,42 @@ theorem genDeclTele_of_decl {env : Env} {m : EnvModelS V env} {K : Nat} {nT : Na
   rw [← evalTele_congr_M_rnf hag _ _ (hrnf j hjl)]
   exact ((hdecl ψ j hj).fit_iff pre hpl hl fs).mpr hfs
 
+/-! ## 4. The rule's levels row at a run -/
+
+omit [SetTheory V] in
+/-- **`RecRuleLevelsS` at a new rule of a run**: a member rule fires `.plain`; an outside rule
+fires `.nested` at its major's levels, whose count is the constructor's level count
+(`hout`, the outside class's record). -/
+theorem genRuleLevels_of {envI envC : Env} {pp : ConLeche.BlockShape} {nb : Bool}
+    {pos : ConLeche.NestState} {block : List ConstantInfo}
+    {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
+    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp nb
+      pos block out)
+    {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hn : envC.find? n = none)
+    (hf : (ConLeche.consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {rl : RecRule} (hrl : rl ∈ rules)
+    (hout : (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default).member =
+        none → ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+      (ConLeche.consBlockRecsT pp 0 out envC).find? (RecRule.ctor rl) =
+        some (.ctorInfo cvj cnP cnF iT) →
+      (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default).lvls.length =
+        cvj.levelParams.length) :
+    RecRuleLevelsS (ConLeche.consBlockRecsT pp 0 out envC) rl := by
+  obtain ⟨c, t, gty, -, ht, hidx, -, hci, -, hM, -⟩ := R.new_find hf hn
+  have hrules : rules = ConLeche.generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 := by
+    injection hci
+  subst hrules
+  obtain ⟨i, ctor, x, gen, -, -, -, -, -, -, -, -, hfire, -⟩ := R.rule_at ht hrl
+  cases hm : t.2.1.member with
+  | some _ =>
+    rw [hm] at hfire
+    exact recRuleLevelsS_plain hfire
+  | none =>
+    rw [hm] at hfire
+    refine recRuleLevelsS_nested hfire fun cvj cnP cnF iT hfc => ?_
+    rw [hidx] at hout
+    rw [← hM] at hout
+    exact hout hm cvj cnP cnF iT hfc
+
 end ConLeche.Model
