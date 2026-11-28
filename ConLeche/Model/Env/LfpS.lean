@@ -86,7 +86,7 @@ namespace LfpDatumS
 variable {V : Type w} [SetTheory V] (D : LfpDatumS V)
 
 /-- Member `mm`'s name. -/
-def member (mm : Nat) : Name := D.names.getD mm .anonymous
+@[expose] def member (mm : Nat) : Name := D.names.getD mm .anonymous
 
 /-- The tuple of index-tuple sets at the parameters. -/
 @[expose] noncomputable def idx (ψ : Name → Nat) (ps : List V) : Nat → V :=
@@ -98,11 +98,11 @@ def member (mm : Nat) : Name := D.names.getD mm .anonymous
 
 /-- **Member `m`'s hole value** at the tuple `X`: the abstraction over its indices of `X m` at
 the index tuple. -/
-noncomputable def holeVal (ψ : Name → Nat) (ps : List V) (X : Nat → V) (m : Nat) : V :=
+@[expose] noncomputable def holeVal (ψ : Name → Nat) (ps : List V) (X : Nat → V) (m : Nat) : V :=
   lamTele (D.ids m ψ ps) fun is => SetTheory.app (X m) (ptAt (D.u m ψ) (mkTower is))
 
 /-- **The holes** at `(ps, X)`, one per member. -/
-noncomputable def holes (ψ : Name → Nat) (ps : List V) (X : Nat → V) : List V :=
+@[expose] noncomputable def holes (ψ : Name → Nat) (ps : List V) (X : Nat → V) : List V :=
   (List.range D.k).map (D.holeVal ψ ps X)
 
 /-- **The hole fit**: `fs` fits component `c`'s constructor `j` at the holes of `(ps, X)`, and
@@ -114,7 +114,7 @@ its result index values are the components of the index tuple `t`. -/
     ∀ l, l < D.nIdx c → (D.resIdx ψ c j ps (D.holes ψ ps X) fs).getD l empty = projS l t
 
 /-- **The hole fit is accessible with the bound `A`** (`LfpDatum.FitAcc`). -/
-def FitAcc (ψ : Name → Nat) (ps : List V) (A : V) : Prop :=
+@[expose] def FitAcc (ψ : Name → Nat) (ps : List V) (A : V) : Prop :=
   ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X → ∀ c, c < D.N → ∀ (t : V) (j : Nat) (fs : List V),
     D.HFits ψ ps X t c j fs → ∃ (B : V) (g : V → Nat × V × V), B ⊆ˢ A ∧
       (∀ b, b ∈ˢ B → InTup D.N (D.idx ψ ps) X (g b)) ∧
@@ -279,12 +279,33 @@ theorem inj_mem (h : LfpClauseS M D) {ψ : Name → Nat} {ps : List V}
   rw [← h.carrier_eq hp hc]
   exact (h.fibre ψ ps hp _ (lfpTuple_mem _ _ _ _) c hc t ht _).mpr ⟨j, fs, hf, rfl⟩
 
+/-- **Induction on the carrier** (task NOTERM, L5 Block; what a member class's `GraphRecKit.ind`
+row reads): a property of the carrier's elements, one per component and index tuple, holds on
+the whole carrier as soon as it holds at every injection of a hole fit at a tuple of the space
+below the carrier all of whose elements have it (`lfpTuple_induction` at the separated tuple,
+read through `fibre`). -/
+theorem induction (h : LfpClauseS M D) {ψ : Name → Nat} {ps : List V}
+    (hp : FitsS (D.params ψ) ps) (P : Nat → V → V → Prop)
+    (hP : ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) Y →
+      TupleLe D.N (D.idx ψ ps) Y (D.carrier ψ ps) →
+      (∀ m, m < D.N → ∀ t, t ∈ˢ D.idx ψ ps m → ∀ y, y ∈ˢ SetTheory.app (Y m) t → P m t y) →
+      ∀ c, c < D.N → ∀ t, t ∈ˢ D.idx ψ ps c → ∀ j fs, D.HFits ψ ps Y t c j fs →
+        P c t (D.inj ψ c j fs)) :
+    ∀ c, c < D.N → ∀ t, t ∈ˢ D.idx ψ ps c → ∀ x, x ∈ˢ SetTheory.app (D.carrier ψ ps c) t →
+      P c t x := by
+  refine lfpTuple_induction (h.closed hp) (h.mono hp) (h.maps ψ ps hp) P
+    fun c hc t ht x hx => ?_
+  have hS := sepTuple_mem (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) P
+  obtain ⟨j, fs, hf, rfl⟩ := (h.fibre ψ ps hp _ hS c hc t ht x).mp hx
+  exact hP _ hS (sepTuple_le _ _ _ _ P)
+    (fun m _ t ht y hy => (mem_app_sepTuple_imp ht hy).2) c hc t ht j fs hf
+
 end LfpClauseS
 
 /-! ## The block records -/
 
 /-- **A recorded block is stored** (`LfpStored`, model-free). -/
-def LfpStoredS (env : Env) (D : LfpDatumS V) : Prop :=
+@[expose] def LfpStoredS (env : Env) (D : LfpDatumS V) : Prop :=
   (∀ mm, mm < D.k → ∃ cv caps, env.find? (D.member mm) = some (.indInfo cv caps)) ∧
   ∀ c, c < D.N → ∀ j, j < D.nctors c →
     ∃ cv nP nF iT, env.find? (D.ctorName c j) = some (.ctorInfo cv nP nF iT)
@@ -304,7 +325,7 @@ function space over its own parameters and indices into the block's universe. -/
 
 /-- The free-variable valuation of a canonical crest: the parameters at levels `0 ..< nP`,
 then the holes. -/
-noncomputable def crestVal (ps hs : List V) : Nat → V := fun l => (ps ++ hs).getD l empty
+@[expose] noncomputable def crestVal (ps hs : List V) : Nat → V := fun l => (ps ++ hs).getD l empty
 
 /-- **A recorded block's constructors read as their hole telescopes** (`LfpCtorReads`): the
 stored constructor type's parameters fit where the block's do; its canonical abstraction
@@ -330,7 +351,7 @@ holes lie in their hole types. -/
             appList (hs.getD c empty) (D.resIdx ψ c j ps hs fs)
 
 /-- **A recorded block's capability records and constructor shapes** (`LfpCaps`). -/
-def LfpCapsS (env : Env) (D : LfpDatumS V) : Prop :=
+@[expose] def LfpCapsS (env : Env) (D : LfpDatumS V) : Prop :=
   (∀ mm, mm < D.k → ∃ cv caps, env.find? (D.member mm) = some (.indInfo cv caps) ∧
     (∀ ψ : Name → Nat, D.w ψ = 0 → (ConLeche.formerZ cv).holds ψ = true) ∧
     D.nP + D.nIdx mm = caps.nparams + caps.nIdx) ∧

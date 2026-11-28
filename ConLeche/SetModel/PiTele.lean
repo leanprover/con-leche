@@ -409,4 +409,95 @@ theorem mem_piTele_of_app : ∀ {n : Nat} (T : TeleS V n) {B₀ B : List V → V
         (fun as has => hB (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
         fun as has => h (a :: as) (FitsS_cons.mpr ⟨ha, has⟩)
 
+/-- **A telescope in a universe is bounded** there (`TeleIn` and `BoundS` are one predicate;
+task NOTERM, L5 Block). -/
+theorem TeleIn.boundS {w : Nat} : ∀ {n : Nat} {T : TeleS V n}, TeleIn w T →
+    ConLeche.SetTheory.Tower.BoundS w T
+  | _, .nil, _ => trivial
+  | _, .cons _ _, h => ⟨h.1, fun a ha => TeleIn.boundS (h.2 a ha)⟩
+
+/-- **Extensionality along a telescope**: two members of one function space whose codomain is a
+type on the fits, agreeing on every fit, are equal (task NOTERM, L5 Block; the old
+`eq_of_mem_mkPisAV_pos`). -/
+theorem eq_of_mem_piTele {n : Nat} (T : TeleS V n) {B : List V → V} {f g : V}
+    (hf : f ∈ˢ piTele T B) (hg : g ∈ˢ piTele T B) (hB : ∀ as, FitsS T as → IsTy (B as))
+    (h : ∀ as, FitsS T as → appList f as = appList g as) : f = g := by
+  rw [← lamTele_eta T hf hB, ← lamTele_eta T hg hB]
+  exact lamTele_congr T h
+
+/-! ## An abstraction off its fits (task NOTERM, L5 Block; the old `holeFam_foldl_*`) -/
+
+theorem appList_pt : ∀ (vs : List V), appList (pt : V) vs = pt
+  | [] => rfl
+  | v :: vs => by rw [appList_cons, app_pt]; exact appList_pt vs
+
+theorem appList_empty : ∀ (vs : List V), appList (empty : V) vs = empty
+  | [] => rfl
+  | v :: vs => by rw [appList_cons, app_empty]; exact appList_empty vs
+
+/-- **An abstraction applied to a list of its arity** computes at a fit and is junk otherwise:
+`∅` where a graph is applied off its domain, the point where a level is. -/
+theorem appList_lamTele_full : ∀ {n : Nat} (T : TeleS V n) (g : List V → V) {vs : List V},
+    vs.length = n →
+      (FitsS T vs ∧ appList (lamTele T g) vs = g vs) ∨
+        (¬ FitsS T vs ∧ (appList (lamTele T g) vs = empty ∨ appList (lamTele T g) vs = pt))
+  | _, .nil, _, [], _ => Or.inl ⟨trivial, rfl⟩
+  | _, .nil, _, _ :: _, h => by simp at h
+  | _, .cons _ _, _, [], h => by simp at h
+  | _, .cons A T, g, a :: vs, h => by
+    rw [lamTele_cons, appList_cons]
+    by_cases ha : a ∈ˢ A
+    · rw [app_lamV ha]
+      rcases appList_lamTele_full (T a) (fun as => g (a :: as)) (vs := vs) (by simpa using h) with
+        ⟨hf, he⟩ | ⟨hn, he⟩
+      · exact Or.inl ⟨FitsS_cons.mpr ⟨ha, hf⟩, he⟩
+      · exact Or.inr ⟨fun hf => hn (FitsS_cons.mp hf).2, he⟩
+    · refine Or.inr ⟨fun hf => ha (FitsS_cons.mp hf).1, ?_⟩
+      by_cases hp : lamV A (fun x => lamTele (T x) fun as => g (x :: as)) = pt
+      · rw [hp, app_pt]; exact Or.inr (appList_pt vs)
+      · rw [lamV_eq_graph hp, app_graph_of_not_mem ha]; exact Or.inl (appList_empty vs)
+
+/-- **Where an abstraction is the point**: with bodies never the point on the fits, an
+abstraction is the point exactly when no list fits — alike for any two such bodies. -/
+theorem lamTele_eq_pt_iff : ∀ {n : Nat} (T : TeleS V n) {g g' : List V → V},
+    (∀ vs, FitsS T vs → g vs ≠ pt) → (∀ vs, FitsS T vs → g' vs ≠ pt) →
+    (lamTele T g = pt ↔ lamTele T g' = pt)
+  | _, .nil, _, _, hg, hg' => ⟨fun h => absurd h (hg [] trivial), fun h => absurd h (hg' [] trivial)⟩
+  | _, .cons A T, g, g', hg, hg' => by
+    rw [lamTele_cons, lamTele_cons]
+    have key : ∀ x, x ∈ˢ A → ((lamTele (T x) fun as => g (x :: as)) = pt ↔
+        (lamTele (T x) fun as => g' (x :: as)) = pt) := fun x hx =>
+      lamTele_eq_pt_iff (T x) (fun vs hvs => hg (x :: vs) (FitsS_cons.mpr ⟨hx, hvs⟩))
+        (fun vs hvs => hg' (x :: vs) (FitsS_cons.mpr ⟨hx, hvs⟩))
+    constructor
+    · intro h
+      refine lamV_eq_pt fun x hx => (key x hx).mp ?_
+      exact Classical.byContradiction fun hne => lamV_ne_pt_of hx hne h
+    · intro h
+      refine lamV_eq_pt fun x hx => (key x hx).mpr ?_
+      exact Classical.byContradiction fun hne => lamV_ne_pt_of hx hne h
+
+/-- **Off a fit an abstraction's value does not depend on its bodies** (as long as they are
+never the point on the fits). -/
+theorem appList_lamTele_nofit : ∀ {n : Nat} (T : TeleS V n) {g g' : List V → V} {vs : List V},
+    (∀ vs, FitsS T vs → g vs ≠ pt) → (∀ vs, FitsS T vs → g' vs ≠ pt) →
+    vs.length = n → ¬ FitsS T vs → appList (lamTele T g) vs = appList (lamTele T g') vs
+  | _, .nil, _, _, [], _, _, _, hn => absurd trivial hn
+  | _, .nil, _, _, _ :: _, _, _, h, _ => by simp at h
+  | _, .cons _ _, _, _, [], _, _, h, _ => by simp at h
+  | _, .cons A T, g, g', a :: vs, hg, hg', hlen, hn => by
+    have hpt := lamTele_eq_pt_iff (.cons A T) hg hg'
+    rw [lamTele_cons, lamTele_cons] at hpt ⊢
+    rw [appList_cons, appList_cons]
+    by_cases ha : a ∈ˢ A
+    · rw [app_lamV ha, app_lamV ha]
+      exact appList_lamTele_nofit (T a) (fun ws hws => hg (a :: ws) (FitsS_cons.mpr ⟨ha, hws⟩))
+        (fun ws hws => hg' (a :: ws) (FitsS_cons.mpr ⟨ha, hws⟩)) (by simpa using hlen)
+        fun h => hn (FitsS_cons.mpr ⟨ha, h⟩)
+    · by_cases hp : lamV A (fun x => lamTele (T x) fun as => g (x :: as)) = pt
+      · rw [hp, hpt.mp hp, app_pt]
+      · have hp' := fun h => hp (hpt.mpr h)
+        rw [lamV_eq_graph hp, lamV_eq_graph hp', app_graph_of_not_mem ha,
+          app_graph_of_not_mem ha]
+
 end ConLeche.SetModel
