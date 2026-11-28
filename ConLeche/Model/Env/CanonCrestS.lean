@@ -117,26 +117,6 @@ theorem piBody_constsResolve {env : Env} :
   | _ + 1, .app _ _, h | _ + 1, .lam _ _, h | _ + 1, .letE _ _ _, h | _ + 1, .lit _, h
   | _ + 1, .proj _ _ _, h => h
 
-/-- **A resolving term's value telescope is the same in two models agreeing on the stored
-names.** -/
-theorem evalTele_congr_M {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
-    {φ : Name → Nat} {σ : Nat → V} :
-    ∀ (n : Nat) (ρ : Nat → V) {e : Expr}, e.constsResolve env = true →
-      evalTele M φ σ n ρ e = evalTele M' φ σ n ρ e
-  | 0, _, _, _ => rfl
-  | n + 1, ρ, .forallE A B, h => by
-    simp only [Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [evalTele]
-    rw [eval_congr_M hM ρ h.1]
-    congr 1; funext a
-    exact evalTele_congr_M hM n (push a ρ) h.2
-  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
-  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
-  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
-    simp only [evalTele]
-    congr 1; funext _
-    exact evalTele_congr_M hM n ρ (e := .bvar 0) rfl
-
 /-! ## The records cross growth -/
 
 /-- **The recorded clauses cross an environment extension keeping the stored inductives and
