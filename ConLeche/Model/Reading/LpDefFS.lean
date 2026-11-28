@@ -11,10 +11,10 @@ public section
 variable's type annotation, which `eval` and `WellDenoted` never read (a free variable reads
 `σ`).  `lpDefFS` is the same footprint with the annotations ignored: an opening at free
 variables keeps it (`lpDefFS_instantiate1`), and the value and the grading are level-congruent
-under it (`eval_congr_φF`, `WD_congr_φF`).  The `denote` crossing laws of `Model/Reading/Levels.lean`
-and `Model/Levels.lean` have no counterpart beyond `eval_instLevels`/`eval_instLevels_assign`
-(`Semantics/Eval.lean`); `Model/Reading/SubstFvars.lean`'s is `eval_substFvars`
-(`Semantics/EvalKit.lean`).
+under it (`eval_congr_φF`, `WD_congr_φF`).  The `denote` crossing laws of
+`Model/Reading/Levels.lean` and `Model/Levels.lean` have no counterpart beyond
+`eval_instLevels`/`eval_instLevels_assign` (`Semantics/Eval.lean`);
+`Model/Reading/SubstFvars.lean`'s is `eval_substFvars` (`Semantics/EvalKit.lean`).
 -/
 
 namespace ConLeche.Model
