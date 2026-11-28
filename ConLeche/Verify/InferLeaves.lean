@@ -940,28 +940,21 @@ theorem inferTypeCore_fvarLeaves {env : Env} (henv : EnvWF env) :
     ∀ {d : Nat} {e t : Expr},
       inferTypeCore mode eager env d e = .ok t → WScoped d e →
           ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves := by
-  -- the infer step reads the infer slot's scoping too, so the claims
-  -- carry both invariants
-  have h := knot_induct_sat
-    (fun _ d e _ e' => (WScoped d e → WScoped d e') ∧ ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    (fun _ d e e' => (WScoped d e → WScoped d e') ∧ ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    (fun _ d e t => (WScoped d e → WScoped d t) ∧ (WScoped d e →
-      ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves))
+  -- the infer step reads the infer slot's scoping: the approximation's
+  -- successes are the knot's, so `inferTypeCore_WScoped` supplies it
+  have h := knot_induct_sat_le
+    (fun _ _ e _ e' => ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
+    (fun _ _ e e' => ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
+    (fun _ d e t => WScoped d e → ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves)
     (fun _ _ _ _ => True) (fun _ _ _ _ _ => True) mode env
-    (fun _ _ hr _ _ _ _ h =>
-      ⟨whnfCoreBody_WScoped henv (fun h => (hr.1.1 _ _ _ _ h).1)
-        (fun h => (hr.1.2.1 _ _ _ h).1) h,
-       whnfCoreBody_fvarLeaves henv (fun h => (hr.1.1 _ _ _ _ h).2)
-        (fun h => (hr.1.2.1 _ _ _ h).2) h⟩)
-    (fun _ _ hr _ _ _ h =>
-      ⟨whnfBody_WScoped henv (fun h => (hr.1.1 _ _ _ _ h).1) h,
-       whnfBody_fvarLeaves henv (fun h => (hr.1.1 _ _ _ _ h).2) h⟩)
-    (fun _ _ hr _ _ _ h =>
-      ⟨inferBody_WScoped henv (fun h => (hr.2 _ _ _ h).1) (fun h => (hr.1.2.1 _ _ _ h).1) h,
-       inferBody_fvarLeaves henv (fun h => (hr.2 _ _ _ h).1) (fun h => (hr.2 _ _ _ h).2)
-        (fun h => (hr.1.2.1 _ _ _ h).2) h⟩)
-    (fun _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial) eager
-  intro _ _ _ hx; exact (h.2 _ _ _ hx).2
+    (fun _ _ hr _ _ _ _ _ h => whnfCoreBody_fvarLeaves henv (fun h => hr.1.1 _ _ _ _ h)
+      (fun h => hr.1.2.1 _ _ _ h) h)
+    (fun _ _ hr _ _ _ _ h => whnfBody_fvarLeaves henv (fun h => hr.1.1 _ _ _ _ h) h)
+    (fun _ _ hr hle _ _ _ h => inferBody_fvarLeaves henv
+      (fun h => inferTypeCore_WScoped henv (hle.2.2.1 _ _ _ h)) (fun h => hr.2 _ _ _ h)
+      (fun h => hr.1.2.1 _ _ _ h) h)
+    (fun _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ => trivial) eager
+  intro _ _ _ hx; exact h.2 _ _ _ hx
 
 /-- One inference step preserves the bvar bound, over any record whose
 `infer` and `whnf` slots do. -/
