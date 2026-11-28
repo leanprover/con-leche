@@ -194,6 +194,15 @@ end TeleSteps
 
 /-! ## Telescopes with the same prefix fits -/
 
+/-- Agreement along fits is transitive. -/
+theorem teleEq_trans : ∀ {n : Nat} {T T' T'' : TeleS V n}, TeleEq T T' → TeleEq T' T'' →
+    TeleEq T T''
+  | _, .nil, .nil, .nil, _, _ => trivial
+  | _, .cons _ _, .cons _ _, .cons _ _, h, h' => by
+    obtain ⟨rfl, h1⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp h
+    obtain ⟨rfl, h2⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp h'
+    exact ConLeche.SetTheory.Tower.TeleEq_cons.mpr ⟨rfl, fun a ha => teleEq_trans (h1 a ha) (h2 a ha)⟩
+
 /-- **Two value telescopes whose prefixes have the same fits agree along the fits** (see the
 module docstring). -/
 theorem teleEq_of_prefixFits {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
