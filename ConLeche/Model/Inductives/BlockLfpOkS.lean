@@ -41,10 +41,11 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
     (hlen : names.length = k)
     -- the members, stored
     (hmem : ∀ mm, mm < k → ∃ cv caps, env.find? (names.getD mm .anonymous) = some (.indInfo cv caps) ∧
-      cv.type = formerTy mm ∧ cv.levelParams = lps ∧ nP + nIdx mm = caps.nparams + caps.nIdx ∧
+      (ConLeche.formerDefHeaded cv = false → cv.type = formerTy mm) ∧
+      (∀ ψ : Name → Nat, evalS M ψ cv.type = evalS M₀ ψ (formerTy mm)) ∧
+      cv.levelParams = lps ∧ nP + nIdx mm = caps.nparams + caps.nIdx ∧
       ((formerTy mm).stripPis (nP + nIdx mm)).isSome = true ∧
       piBody (nP + nIdx mm) (formerTy mm) = .sort resSort ∧
-      (formerTy mm).constsResolve env₀ = true ∧
       (∀ ψ : Name → Nat, resSort.eval ψ = 0 → (ConLeche.formerZ cv).holds ψ = true))
     (hres : ∀ ψ₁ ψ₂ : Name → Nat, (∀ q ∈ lps, ψ₁ q = ψ₂ q) → resSort.eval ψ₁ = resSort.eval ψ₂)
     -- the constructors, stored
@@ -68,11 +69,10 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
     exact ⟨cv, caps, hf⟩
   · obtain ⟨cv, iT, -, hf, -⟩ := hctor c hc j hj
     exact ⟨cv, _, _, iT, hf⟩
-  · obtain ⟨cv, caps, hf, hty, hlps, hn, hstrip, hbody, hcr, -⟩ := hmem mm hmm
-    refine ⟨cv, caps, hf, hlps, hn, fun _ => ⟨by rw [← hn, hty]; exact hstrip,
-      resSort, by rw [← hn, hty]; exact hbody⟩, fun ψ => ?_, fun ψ₁ ψ₂ hag => ?_⟩
-    · show eval M ψ σ₀ ρ₀ cv.type = _
-      rw [hty, ← eval_congr_M hM ρ₀ hcr]
+  · obtain ⟨cv, caps, hf, hsy, hty, hlps, hn, hstrip, hbody, -⟩ := hmem mm hmm
+    refine ⟨cv, caps, hf, hlps, hn, fun hd => ⟨by rw [← hn, hsy hd]; exact hstrip,
+      resSort, by rw [← hn, hsy hd]; exact hbody⟩, fun ψ => ?_, fun ψ₁ ψ₂ hag => ?_⟩
+    · rw [hty ψ]
       exact ofStored_former_eval (names := names) (lps := lps) (k := k) (u := u) (nctors := nctors)
         (ctorName := ctorName) (nF := nF) (crest := crest) (idxArgs := idxArgs) hstrip hbody ψ
     · exact hres ψ₁ ψ₂ (by rw [← hlps]; exact hag)
@@ -84,7 +84,7 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
       (resSort := resSort) (nIdx := nIdx) (formerTy := formerTy) (u := u) (nctors := nctors)
       (ctorName := ctorName) (nP := nP) hM hAr hargs hbody ψ ps hs hp.length_eq
     exact ⟨hT, fun fs _ => hb fs⟩
-  · obtain ⟨cv, caps, hf, -, -, hn, -, -, -, hz⟩ := hmem mm hmm
+  · obtain ⟨cv, caps, hf, -, -, -, hn, -, -, hz⟩ := hmem mm hmm
     exact ⟨cv, caps, hf, hz, hn⟩
   · obtain ⟨cv, iT, ty, hf, -, -, -, -, -, -, -, -, -, hsh⟩ := hctor c hc j hj
     exact ⟨cv, nP, nF c j, iT, hf, hsh⟩
