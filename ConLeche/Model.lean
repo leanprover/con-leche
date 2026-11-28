@@ -79,6 +79,10 @@ public import ConLeche.Model.Inductives.GenRecStage
 public import ConLeche.Model.Inductives.GenRecClasses
 public import ConLeche.Model.Inductives.GenRecPins
 public import ConLeche.Model.Inductives.GenRecParams
+public import ConLeche.Model.Inductives.GenNodeCalls
+public import ConLeche.Model.Inductives.GenRecPre
+public import ConLeche.Model.Inductives.GenSynKit
+public import ConLeche.Model.Inductives.GenRecStageRun
 public import ConLeche.Model.Env.EnvModelM
 public import ConLeche.Model.BasisLfp
 public import ConLeche.Model.Rules.Recompose
