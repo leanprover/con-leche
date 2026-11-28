@@ -460,7 +460,7 @@ theorem basisPinned_ren (m : EnvModel V env) (h : RenEnv env env')
       refine hleaf t _ ?_
       rw [← ht]
       refine pinnedStructT_congr hres fun p hp => ?_
-      unfold pinVal
+      unfold Verify.pinVal
       rcases hr with rfl | ⟨-, -, -⟩
       · rw [Level.substFn_param_self]
       · refine substFn_ren hcp.2.1 hcp.2.2.symm ?_ (fun _ _ => rfl) p hp
