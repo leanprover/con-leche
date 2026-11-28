@@ -82,6 +82,10 @@ structure EnvModelS (env : Env) where
     ∀ vals : List Nat,
       M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
         WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
+  /-- **a stored constructor at a wrong level count is the point** (`eval` reads such a use as
+  junk; ι does not compare a fired constructor's level count at case 2, task NOTERM L3) -/
+  ctor_arity : ∀ n cv nP nF T, env.find? n = some (.ctorInfo cv nP nF T) →
+    ∀ vals : List Nat, vals.length ≠ cv.levelParams.length → M n vals = pt
   /-- the laws on values -/
   laws : EnvLawsS V env M
   /-- **the recorded blocks** (a ghost list, filled by the uniform block install) -/
@@ -150,6 +154,11 @@ noncomputable def EnvModelS.agree {env : Env} (m : EnvModelS V env)
     refine ⟨⟨(WD_congr_M hM ρ₀ hcr).mp hwd, ?_⟩, ?_⟩
     · rw [← eval_congr_M hM ρ₀ hcr]; exact hty
     · rw [← eval_congr_M hM ρ₀ hcr, ← hM n hn]; exact hmem
+  ctor_arity := by
+    intro n cv nP nF T hf vals hlen
+    have hn : (env.find? n).isSome = true := by rw [hf]; rfl
+    rw [← hM n hn]
+    exact m.ctor_arity n cv nP nF T hf vals hlen
   defn := by
     intro n cv value hint hf vals
     obtain ⟨-, -, -, -, hd, -⟩ := m.wf.consts _ (ConLeche.Env.find?_mem hf)
@@ -167,6 +176,8 @@ noncomputable def EnvModelS.empty : EnvModelS V Env.empty where
   const_ty := fun n ci hf => by
     rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
   defn := fun n _ _ _ hf => by
+    rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
+  ctor_arity := fun n _ _ _ _ hf => by
     rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
   laws :=
     { proj_ok := ConLeche.ProjOkT.empty
