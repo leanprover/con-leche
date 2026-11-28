@@ -162,8 +162,6 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
   fit1 : GenFit1S env₃ (genRecMS Mc Gm hS out pp) φ cv rP rl
   /-- a fitting constructor application is a major of the live class (the decoding) -/
   fit2 : GenFit2DecLS env₃ (genRecMS Mc Gm hS out pp) Gm φ cv mI rP rl c
-  /-- the split's converse at a live class (`genBackLS_of`: `GenClsReadS`) -/
-  back : GenBackLS (genRecMS Mc Gm hS out pp) Gm φ cv mI rP c
   /-- the stored type's motive level is the generator's (syntax of `classGenRecTy`) -/
   motLev : GenMotLevS Gm φ cv mI rP
 
@@ -318,7 +316,30 @@ theorem genRecStage_run
         (fun ψ => lfpOwn_lps_nodup (hRd ψ).hD (H.own ψ _ hc) (hRd ψ).hmm)
       exact genRecRuleExtraS hS hc hsp (genIotaS_of_rows hc hrP hrows) I.kwit I.ctorId hnz
         I.extraT hP I.extraU
-    · exact genRecRuleFitLS hS hc hsp (genRuleLevels_of R hn hf hrl I.levelsOut) I.fit1 I.fit2 I.back I.motLev
+    · obtain ⟨-, -, -, -, t, hget, hcv, hok, hgen⟩ := hR
+      have hgt : out.getD ((out.map (·.1.name)).idxOf n) default = t := by
+        rw [List.getD_eq_getElem?_getD, hget, Option.getD_some]
+      have hcvt : cv = t.1 := hcv
+      have hty : cv.type = genRunTys out ((out.map (·.1.name)).idxOf n) := by
+        rw [genRunTys, hgt, hcvt]
+      have hT : ConLeche.classGenRecTy R.g (genClsOf R.rd ((out.map (·.1.name)).idxOf n))
+          = some (genRunTys out ((out.map (·.1.name)).idxOf n)) := by
+        rw [genRunTys, hgt]; exact hgen
+      obtain ⟨s', hs', -⟩ := genRun_motive R (c := (out.map (·.1.name)).idxOf n)
+        (by simpa [ConLeche.tgtRs] using hc)
+      have hok' := ConLeche.classConstOk_inv hok
+      have hres : (genRunTys out ((out.map (·.1.name)).idxOf n)).constsResolve envC = true := by
+        rw [← hty, hcvt]; exact hok'.2.2.2.2.2.1
+      have hlpd : (genRunTys out ((out.map (·.1.name)).idxOf n)).allLevelParamsDefined
+          cv.levelParams = true := by
+        rw [← hty, hcvt]; exact hok'.2.2.2.2.1
+      have hrPe : rP = R.g.pre.length := (hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)).1
+      have hback := genBackLS_of (hC := hC) (φ := φ) hag H.hg hty hsp.1 hrPe
+        (genRun_cls_lt R (c := (out.map (·.1.name)).idxOf n) (by simpa [ConLeche.tgtRs] using hc))
+        hT (genMot_of H.hg hs').1 hres hlpd
+        (fun us _ => genClsReadS_run H.hg H.link H.outLink _ hc)
+      exact genRecRuleFitLS hS hc hsp (genRuleLevels_of R hn hf hrl I.levelsOut) I.fit1 I.fit2
+        hback I.motLev
 
 end Run
 
