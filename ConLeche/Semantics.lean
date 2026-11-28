@@ -22,6 +22,9 @@ public import ConLeche.Verify.Inductives.DirectInv
 public import ConLeche.Verify.Inductives.TargetAuxFire
 public import ConLeche.Verify.Inductives.BlockShapeInv
 public import ConLeche.Verify.Inductives.BlockWF
+public import ConLeche.Verify.Inductives.RecStageFacts
+public import ConLeche.Verify.Inductives.GenRecCons
+public import ConLeche.Verify.Inductives.ClassGenReadFacts
 public import ConLeche.Verify.Inductives.RecCheckRun
 public import ConLeche.Semantics.Inductives.BlockConsFind
 public import ConLeche.Semantics.Inductives.DeclBlockWF
@@ -37,7 +40,6 @@ public import ConLeche.Semantics.Tower.TowerKit
 public import ConLeche.Semantics.Tower.SumTower
 public import ConLeche.Semantics.Tower.FixTower
 public import ConLeche.Semantics.Tower.BlockTower
-public import ConLeche.Semantics.Tower.BlockRecTower
 public import ConLeche.Semantics.Bridge.Decl
 public import ConLeche.Semantics.Bridge.DeclRun
 public import ConLeche.Semantics.Bridge.Sound
@@ -46,6 +48,8 @@ public import ConLeche.Semantics.Eval
 public import ConLeche.Semantics.EvalWD
 public import ConLeche.Semantics.EvalTele
 public import ConLeche.Semantics.EvalKit
+public import ConLeche.Semantics.EvalClose
+public import ConLeche.Semantics.EvalGen
 
 @[expose] public section
 
