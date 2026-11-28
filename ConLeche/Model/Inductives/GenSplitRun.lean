@@ -1,0 +1,193 @@
+module
+
+public import ConLeche.Model.Inductives.GenSplitS
+public import ConLeche.Model.Inductives.GenFrameS
+public import ConLeche.Model.Inductives.GenClsMinor
+
+public section
+
+/-!
+# The generated family's `Split` from the run (task NOTERM, wave B, L5 Gen bulk)
+
+The remaining rows of `GenSplitHyps` (`GenSplitS.lean`):
+
+* `GenDeclS` — the declared constructor's reading at a live class (the premise per class and
+  constructor): the declared field telescope fits where the clause's fields at the carrier do,
+  the declared result indices read as the clause's `resIdx`, the declared constructor at the
+  class's levels and parameters is the clause's `j`-th constructor;
+* `genFam_callLive` — every `ih` call of a decoding lands at a live class, its indices fitting
+  the callee's index telescope (the chain of `genFam_hcall`, without `minor`);
+* `genFam_minor` — `good_of`'s minor row (`GenSplitHyps.minor`) from F6's `genMinor_mem` and
+  F4's decoding (`decInv_of_declared`, `dec_of_declared`);
+* `genDeclS_of` — `GenDeclS` from the clause records (`declared_reads`) and the result-index
+  premise `GenResIdxS`;
+* `genFamOf_split_run` — the split at the run's family.
+-/
+
+namespace ConLeche.Model
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory (tagged unionSet mem_unionSet tagged_mem_unionSet)
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq projList)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal TargetMajor ClassGen ClassRead
+  ClassCtor ClassGenScoped classGenRecTy ρ₀ σ₀)
+
+universe w
+
+variable {V : Type w} [SetTheory V]
+
+/-! ## 1. The declared constructor's reading, as a premise -/
+
+/-- **The declared constructor of recursor `c`'s `j`-th rule reads as the class's clause** at
+every live prefix: its declared field telescope (`x.tyD` past the class's parameters) fits
+exactly where the clause's fields at the carrier's holes do; the declared conclusion's index
+arguments (`res`, the body `openPisAtFvars` leaves) read at the frame as the clause's result
+indices; the declared constructor at the class's levels and parameters is the clause's
+constructor `j` at the clause's levels and the class's parameters. -/
+structure GenDeclS {env : Env} (m : EnvModelS V env) (ψ : Name → Nat) (g : ClassGen)
+    (rd : ClassRead) (C : TgtClsS V) (c j : Nat) : Prop where
+  fit_iff : ∀ xs : List V, xs.length = g.pre.length → C.Live xs c → ∀ fs : List V,
+    FitsS (evalTele m.M ψ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs ↔
+      FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
+        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs
+  res : ∀ (fvs : List Expr) (res : Expr),
+    ConLeche.openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD g.pre.length =
+      some (fvs, res) →
+    ∀ xs : List V, xs.length = g.pre.length → C.Live xs c → ∀ fs : List V,
+    FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
+        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs →
+      (res.getAppArgs.drop (genCi g rd c).nPc).map (eval m.M ψ (setFs σ₀ 0 (xs ++ fs)) ρ₀) =
+        (C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
+          ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs
+  ctor : m.M (genCtorAt g rd c j).cv.name ((genCi g rd c).lvls.map (Level.eval ψ)) =
+    m.M ((C.D c).ctorName (C.m c) j) ((C.D c).lps.map (C.ψ c))
+
+/-! ## 2. The calls land at live classes -/
+
+section Rows
+
+variable {env : Env} {m : EnvModelS V env} {g : ClassGen} {rd : ClassRead} {K : Nat}
+  {tys : Nat → Expr} {ψ : Name → Nat} {C : TgtClsS V} {hC : C.Ok m.M K}
+
+/-- **Every `ih` call lands at a live class**, its indices fitting the callee's index telescope
+(`genFam_hcall`'s chain, from the call typing alone). -/
+theorem genFam_callLive (hg : ClassGenScoped g)
+    (cls_lt : ∀ c, c < K → genClsOf rd c < g.cls.length)
+    (htys : ∀ c, c < K → classGenRecTy g (genClsOf rd c) = some (tys c))
+    (motPos : ∀ c, c < K → genMotPos g (genClsOf rd c) < g.pre.length)
+    (motTy : ∀ c, c < K → ∃ T, g.motiveTy (genClsOf rd c) (genMotPos g (genClsOf rd c)) = some T ∧
+      g.pre[genMotPos g (genClsOf rd c)]? = some T)
+    (wd : ∀ c, c < K → WellDenotedTy m.M ψ σ₀ ρ₀ (tys c))
+    (read : ∀ c, c < K → GenClsReadS m ψ g rd C c) (guard : ∀ c xs, C.G c xs)
+    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) {q : GenIhS V}
+    (ht : q.t < K) {bs : List V}
+    (hcall : (q.is bs).length = (genCi g rd q.t).nIdx ∧
+      SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
+      appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt) :
+    C.Live xs q.t ∧ FitsS (C.ids xs q.t) (q.is bs) := by
+  obtain ⟨hisl, hsp, hne⟩ := hcall
+  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
+  obtain ⟨ty, hty⟩ := genTyD (rd := rd) hg (htys q.t ht)
+  obtain ⟨T, hT, hpre⟩ := motTy q.t ht
+  have hm := genMot_mem hg (cls_lt q.t ht) hT hpre hxs hty
+  obtain ⟨hfit, -⟩ := fitsS_of_mem_piTele_piV hm hsp hne hisl
+  obtain ⟨hty', hsp'⟩ := genMajor_graded hg (htys q.t ht) (cls_lt q.t ht)
+    (motPos q.t ht) (wd q.t ht) hxs hty hfit
+  obtain ⟨hl, hids, -⟩ := genCls_live (read q.t ht) hxl (guard q.t xs) hfit.length_eq hty' hsp'
+  exact ⟨hl, hids⟩
+
+/-! ## 3. The minor row -/
+
+set_option maxHeartbeats 800000 in
+-- the minor premise's typing unfolded at one decoding
+/-- **`good_of`'s minor row** (`GenSplitHyps.minor`): at a fitting prefix and a decoding
+`(c, j, fs)` of an index `i`, the minor applied to the fields and to values of the `ih`
+binders' types lies in the motive at `i` and the injection — the minor premise's typing
+(`genMinor_mem`) at the declared fields (`GenDeclS.fit_iff`), its conclusion read as the
+class's motive at the decoding (`decInv_of_declared`, `dec_of_declared`, `projList_tupOf`). -/
+theorem genFam_minor (hg : ClassGenScoped g)
+    (cls_lt : ∀ c, c < K → genClsOf rd c < g.cls.length)
+    (htys : ∀ c, c < K → classGenRecTy g (genClsOf rd c) = some (tys c))
+    (motPos : ∀ c, c < K → genMotPos g (genClsOf rd c) < g.pre.length)
+    (motTy : ∀ c, c < K → ∃ T, g.motiveTy (genClsOf rd c) (genMotPos g (genClsOf rd c)) = some T ∧
+      g.pre[genMotPos g (genClsOf rd c)]? = some T)
+    (wd : ∀ c, c < K → WellDenotedTy m.M ψ σ₀ ρ₀ (tys c))
+    (read : ∀ c, c < K → GenClsReadS m ψ g rd C c) (guard : ∀ c xs, C.G c xs)
+    (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRunS g rd K c j)
+    (hdecl : ∀ c, c < K → ∀ j, j < C.nCt c → GenDeclS m ψ g rd C c j)
+    (callTy : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
+      ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
+      C.fit xs c i j fs → ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
+        ∀ bs, FitsS q.tele bs →
+        (q.is bs).length = (genCi g rd q.t).nIdx ∧
+        SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
+        appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt)
+    (xs : List V) (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
+    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
+      i ∈ˢ C.Is xs c → C.fit xs c i j fs →
+      ∀ hs : List V, hs.length = ((genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs).length →
+      (∀ (l : Nat) (q : GenIhS V) (h : V),
+        ((genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs)[l]? = some q → hs[l]? = some h →
+        h ∈ˢ piTele q.tele fun bs =>
+          (genFamOf m.M g rd K tys ψ C hC).F xs q.t (C.tupOf q.t (q.is bs)) (q.x bs)) →
+      appList ((genFamOf m.M g rd K tys ψ C hC).mn xs c j) (fs ++ hs) ∈ˢ
+        (genFamOf m.M g rd K tys ψ C hC).F xs c i (C.injX c j fs) := by
+  intro c hc j hj i fs hi hf hs hhl hhs
+  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
+  have R := hrun c hc j hj
+  have D := hdecl c hc j hj
+  have hl : C.Live xs c := TgtClsS.live_of_mem_Is hi
+  obtain ⟨s, hslot⟩ := R.slot
+  obtain ⟨recOf, rlvls, rhs, hrule⟩ := R.rule
+  obtain ⟨fvs, res, hop⟩ := R.open_
+  -- the decoding's inverse: the declared fields fit, `i` is the declared indices' tuple
+  let E : List V → List V := fun fs =>
+    (res.getAppArgs.drop (genCi g rd c).nPc).map (eval m.M ψ (setFs σ₀ 0 (xs ++ fs)) ρ₀)
+  have hE := fun fs hfs => D.res fvs res hop xs hxl hl fs hfs
+  obtain ⟨hfsF, hiE⟩ := TgtClsS.decInv_of_declared (E := E) hC hc (TeleEq.refl _)
+    (fun fs hfs => hE fs hfs) hi hf
+  obtain ⟨-, -, hEfit, hctor, -⟩ := TgtClsS.dec_of_declared (E := E) hC hc hl hf.1
+    (TeleEq.refl _) (fun fs hfs => hE fs hfs) hfsF
+  have hfs := (D.fit_iff xs hxl hl fs).mpr hfsF
+  -- the minor in its prefix domain
+  have hpl := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre)
+  obtain ⟨ihs0, hs0⟩ := genSlotOf_spec hslot
+  have hsl : s < g.slots.length := (List.getElem?_eq_some_iff.mp hs0).1
+  have hk : g.nP + s < g.pre.length := by have := hpl.1; omega
+  have hm0 := fitsS_openTele_getD (M := m.M) (φ := ψ) ρ₀ g.pre σ₀ 0 hxs (g.nP + s) hk
+  have hsc : ScB (g.nP + s) (g.pre.getD (g.nP + s) default) := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
+    exact hpl.2 _ _ (List.getElem?_eq_getElem hk)
+  have hm : xs.getD (g.nP + s) empty ∈ˢ
+      eval m.M ψ (setFs σ₀ 0 xs) ρ₀ (g.pre.getD (g.nP + s) default) := by
+    rw [← eval_congr_σ (fun l hl => setFs_take_agree_at (k := g.nP + s) (by omega)) ρ₀ hsc.1.fvarsBelow]
+    exact hm0
+  -- the `ih` values in the raw binder types
+  have hhs' : ∀ (l : Nat) (q : GenIhS V) (h : V), (genIhdS m.M ψ g rd xs c j fs)[l]? = some q →
+      hs[l]? = some h →
+      h ∈ˢ piTele q.tele fun bs =>
+        appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) := by
+    intro l q h hq hh
+    have hmem := hhs l q h hq hh
+    obtain ⟨ht, hct⟩ := callTy xs hxs c hc j hj i fs hi hf q (List.mem_of_getElem? hq)
+    refine (piTele_congr q.tele fun bs hbs => ?_) ▸ hmem
+    obtain ⟨hl', hids⟩ := genFam_callLive hg cls_lt htys motPos motTy wd read guard hxs ht
+      (hct bs hbs)
+    show appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty)
+        (projList (C.nIdx q.t) (C.tupOf q.t (q.is bs)) ++ [q.x bs]) = _
+    rw [TgtClsS.projList_tupOf hC ht hl' hids]
+  have hrt : ∀ q ∈ (genCtorAt g rd c j).recs, genClsOf rd (genRecIdx rd q.2.1) = q.2.1 :=
+    fun q hq => (R.callee q hq).1
+  have hmin := genMinor_mem hg hslot rfl R.mem rfl R.find hrule hrt hop hxl hm hfs hhl hhs'
+  -- the conclusion, read as the motive at the decoding
+  have hmn : (genFamOf m.M g rd K tys ψ C hC).mn xs c j = xs.getD (g.nP + s) empty := by
+    show xs.getD (g.nP + genMinorSlot g rd c j) empty = _
+    rw [genMinorSlot_of rfl rfl hslot]
+  rw [hmn]
+  show _ ∈ˢ appList (xs.getD (genMotPos g (genClsOf rd c)) empty)
+    (projList (C.nIdx c) i ++ [C.injX c j fs])
+  rw [hiE, TgtClsS.projList_tupOf hC hc hl hEfit, ← hctor, (read c hc).ps_eq xs hxl, ← D.ctor]
+  exact hmin
+
+end Rows
+
+end ConLeche.Model
