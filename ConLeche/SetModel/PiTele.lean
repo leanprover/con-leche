@@ -521,4 +521,20 @@ theorem FitsS_nil_of_len_zero : ∀ {n : Nat} (T : TeleS V n), n = 0 → FitsS T
   | _, .nil, _ => trivial
   | _, .cons _ _, h => absurd h (Nat.succ_ne_zero _)
 
+/-- **A spine applying a member of a telescope function space, to a value off the point, fits the
+telescope** (task NOTERM, L5 Cont: the old `spineFit_of_wellDenoted_mkAppN_pi`): at every step
+the function is no point (the point applies to the point), so it is a graph over the domain and
+the argument lies in it. -/
+theorem fitsS_of_spineOk : ∀ {n : Nat} {T : TeleS V n} {B : List V → V} {f : V} {as : List V},
+    f ∈ˢ piTele T B → SpineOk f as → appList f as ≠ pt → as.length = n → FitsS T as
+  | _, .nil, _, _, [], _, _, _, _ => trivial
+  | _, .nil, _, _, _ :: _, _, _, _, h => by simp at h
+  | _, .cons _ _, _, _, [], _, _, _, h => by simp at h
+  | _, .cons A T, B, f, a :: as, hf, ⟨hap, hsp⟩, hne, hl => by
+    rw [piTele_cons] at hf
+    have hfp : f ≠ pt := fun h => hne (by rw [h, appList_cons, app_pt, appList_pt])
+    have ha : a ∈ˢ A := hap.mem (mem_piSet_of_mem_piV hf hfp)
+    refine FitsS_cons.mpr ⟨ha, fitsS_of_spineOk (app_mem_piV hf ha) hsp ?_ (by simpa using hl)⟩
+    rwa [appList_cons] at hne
+
 end ConLeche.SetModel
