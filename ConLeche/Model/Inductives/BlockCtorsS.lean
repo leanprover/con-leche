@@ -1224,4 +1224,90 @@ theorem nestCanonCrest_allLevelParamsDefined {ps names : List Name} {us : List L
     obtain ⟨i, -, rfl⟩ := hx
     exact ⟨i, _, rfl, by simp [Expr.allLevelParamsDefined, Level.allParamsDefined]⟩
 
+/-! ## The fields along the root relation -/
+
+theorem TeleIn.of_teleEq {w : Nat} : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' →
+    TeleIn w T → TeleIn w T'
+  | _, .nil, .nil, _, _ => trivial
+  | _, .cons _ _, .cons _ _, he, h => by
+    obtain ⟨hA, hB⟩ := TeleEq_cons.mp he
+    subst hA
+    exact ⟨h.1, fun a ha => TeleIn.of_teleEq (hB a ha) (h.2 a ha)⟩
+
+/-- **A flat telescope small in a universe**: each domain, at a fit of the earlier ones, lies
+in it. -/
+theorem teleOfDom_dom_mem {w : Nat} {D : Nat → List V → List V → V} {hs : List V} :
+    ∀ (xs : List V) {l n : Nat} {pre : List V}, TeleIn w (teleOfDom D hs l n pre) →
+      xs.length < n → (∀ i, i < xs.length → xs.getD i empty ∈ˢ D (l + i) (pre ++ xs.take i) hs) →
+      D (l + xs.length) (pre ++ xs) hs ∈ˢ (univ w : V)
+  | [], l, n + 1, pre, h, _, _ => by simpa [teleOfDom] using h.1
+  | x :: xs, l, n + 1, pre, h, hl, hx => by
+    have hx0 : x ∈ˢ D l pre hs := by simpa using hx 0 (by simp)
+    have := teleOfDom_dom_mem xs (l := l + 1) (n := n) (pre := pre ++ [x]) (h.2 x hx0)
+      (by simp at hl; omega) (fun i hi => by
+        have := hx (i + 1) (by simp; omega)
+        simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
+    simpa [Nat.add_assoc, Nat.add_comm 1] using this
+  | _, _, 0, _, _, hl, _ => absurd hl (Nat.not_lt_zero _)
+
+/-- **A frame under fields, from the left**: `underTeleF` relates a frame of the relation with
+the fields set at their levels, each in its domain at the earlier ones. -/
+theorem underTeleF_left (Dom : Nat → (Nat → V) → V) (base : Nat) :
+    ∀ (m l : Nat) (R : FrameRelS V) (σ σ' : Nat → V), underTeleF Dom base l m R σ σ' →
+      ∃ τ τ' xs, R τ τ' ∧ xs.length = m ∧ σ = RulesS.setFList τ (base + l) xs ∧
+        ∀ i, i < m → xs.getD i empty ∈ˢ Dom (l + i) (RulesS.setFList τ (base + l) (xs.take i))
+  | 0, l, R, σ, σ', h => ⟨σ, σ', [], h, rfl, (RulesS.setFList_nil _ _).symm,
+      fun i hi => absurd hi (Nat.not_lt_zero _)⟩
+  | m + 1, l, R, σ, σ', h => by
+    obtain ⟨τ1, τ1', xs, ⟨x, τ, τ', rfl, rfl, hR, hx, -⟩, hl, rfl, hmem⟩ :=
+      underTeleF_left Dom base m (l + 1) _ σ σ' h
+    refine ⟨τ, τ', x :: xs, hR, by simp [hl], ?_, fun i hi => ?_⟩
+    · rw [RulesS.setFList_cons, Nat.add_assoc]
+    · cases i with
+      | zero => simpa [RulesS.setFList_nil] using hx
+      | succ i =>
+        have := hmem i (by omega)
+        rw [List.take_succ_cons, RulesS.setFList_cons, show l + (i + 1) = l + 1 + i by omega]
+        simpa [Nat.add_assoc] using this
+
+theorem setFList_blockFrame (nP k : Nat) (ps hs : List V) :
+    ∀ (xs pre : List V), RulesS.setFList (blockFrame nP k ps hs pre) (nP + k + pre.length) xs =
+      blockFrame nP k ps hs (pre ++ xs)
+  | [], pre => by simp [RulesS.setFList_nil]
+  | x :: xs, pre => by
+    rw [RulesS.setFList_cons, blockFrame_snoc,
+      show nP + k + pre.length + 1 = nP + k + (pre ++ [x]).length by simp; omega,
+      setFList_blockFrame nP k ps hs xs (pre ++ [x])]
+    simp
+
+/-- **The fields are small along the root relation** (`RootReadsS.small`, the `hsm` of
+`memberCtorD_teleAccF`), where they are small at the holes of every tuple of the space and read
+as the crest's opened domains there. -/
+theorem fieldsSmall {D : LfpDatumS V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
+    (Dom : Nat → (Nat → V) → V)
+    (hT : ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X →
+      TeleEq (D.fields ψ c j ps (D.holes ψ ps X))
+        (teleOfDom (fun l pre hs => Dom l (blockFrame D.nP D.k ps hs pre)) (D.holes ψ ps X) 0
+          (D.nF c j) []))
+    (hF : D.w ψ ≠ 0 → ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X →
+      TeleIn (D.w ψ) (D.fields ψ c j ps (D.holes ψ ps X))) :
+    ∀ m, m < D.nF c j → ∀ σ σ₀,
+      underTeleF Dom (D.nP + D.k) 0 m (liftRel D.nP D.k ps [] (D.accRel ψ ps)) σ σ₀ →
+      SmallAtS (D.w ψ) (Dom m σ) := by
+  intro m hm σ σ₀ h hw
+  obtain ⟨τ, τ', xs, ⟨hs, hs', ⟨X, Y, hX, -, rfl, -⟩, rfl, -⟩, hl, rfl, hmem⟩ :=
+    underTeleF_left Dom (D.nP + D.k) m 0 _ σ σ₀ h
+  have hT' := TeleIn.of_teleEq (hT X hX) (hF hw X hX)
+  have hb : ∀ ys : List V, RulesS.setFList (blockFrame D.nP D.k ps (D.holes ψ ps X) [])
+      (D.nP + D.k + 0) ys = blockFrame D.nP D.k ps (D.holes ψ ps X) ys := fun ys => by
+    simpa using setFList_blockFrame D.nP D.k ps (D.holes ψ ps X) ys []
+  have := teleOfDom_dom_mem (D := fun l pre hs => Dom l (blockFrame D.nP D.k ps hs pre))
+    (hs := D.holes ψ ps X) xs (l := 0) (pre := []) hT' (by omega) (fun i hi => by
+      have := hmem i (by omega)
+      rw [hb] at this
+      simpa using this)
+  rw [hb]
+  rw [hl] at this
+  exact mem_tg_of_mem_univ (by simpa using this)
+
 end ConLeche.Model
