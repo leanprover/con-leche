@@ -126616,3 +126616,16 @@ one induction?
   deleted.  `knot_ext` section 212 → 97 lines (its proof ~19 lines), Rel.lean
   −42.  `synthInstance.maxSize` is raised to 256 twice in `KnotInduct` (the
   five-fold product of slot pairs exceeds the default 128).
+
+**Addendum: `@[knot_inv]` (2026-11-28).**  The knot-level inversion corollaries
+are generated: `@[knot_inv name]` on a record-generic inversion
+(`Verify/KnotInv.lean`, elaboration-time) adds `name`, the lemma at the knot
+record its hypothesis's body selects (`inferBody` → `pureFns`, `inferBodyIO` →
+`pureFnsIO`, …), hypothesis read at the entry point along `*_unfold`, conclusion
+spelled with the entry points and `…Pure` helpers (all definitional; the kernel
+checks the statement against the instantiated generic lemma).  15 hand-written
+corollaries (InferLemmas, InferIOLemmas, Rules/InferBridge; 145 lines) are gone;
+12 generated statements are syntactically the old ones, 3 differ only in implicit
+binder order.  The generator is 200 lines (half of it docs), so the line count is
++69 net; the gain is one statement per inversion, and a new generic inversion gets
+its knot form for one attribute.

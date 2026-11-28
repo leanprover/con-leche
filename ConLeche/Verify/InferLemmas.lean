@@ -10,6 +10,7 @@ public import ConLeche.Verify.StrLitExpr
 import ConLeche.Verify.InstList
 public import ConLeche.Verify.InstSpine
 import ConLeche.Verify.IotaReduct
+meta import ConLeche.Verify.KnotInv
 
 public section
 
@@ -37,6 +38,7 @@ set_option linter.unusedSimpArgs false in
 /-- Inversion for `whnfCore` on applications: either a β step
 happened (uniform, no certificate), or an ι step (with the stuck-major
 machinery), or the application is stuck.  Over any record. -/
+@[knot_inv whnf_app_inv]
 theorem whnfCoreBody_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a e' : Expr}
     {c : Bool}
     (h : whnfCoreBody mode r env c d (.app f a) = .ok e') :
@@ -76,17 +78,6 @@ theorem whnfCoreBody_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a e' 
       | none =>
         simp only [pure, Except.pure, Except.ok.injEq] at h
         exact Or.inr (Or.inr h.symm)
-
-/-- `whnfCoreBody_app_inv` at the knot. -/
-theorem whnf_app_inv {env : Env} {d : Nat} {f a e' : Expr} {c : Bool}
-    (h : whnfCore mode eager env d (.app f a) c = .ok e') :
-    ∃ f', whnfCore mode eager env d f c = .ok f' ∧
-      ((∃ ty body, f' = .lam ty body ∧
-          whnfCore mode eager env d (body.instantiate1 a) c = .ok e') ∨
-        (∃ e'', iotaRecPure mode eager env d (.app f' a) = .ok (some e'') ∧
-          whnfCore mode eager env d e'' c = .ok e') ∨
-        e' = .app f' a) :=
-  whnfCoreBody_app_inv (by rwa [whnfCore_unfold] at h)
 
 /-- Inversion for one iteration of the reduction loop
 (`whnfStep`): head-normalize, then either the literal acceleration
@@ -146,6 +137,7 @@ domain is reused whole).  The last conjunct is the **codomain
 sort** (task #152), delivered at the verified modes only, in the
 shape the checker computes it (infer, then whnf to a sort).  At
 `.trusted`, which does not run the check, it is vacuous. -/
+@[knot_inv inferTypeCore_lam_inv]
 theorem inferBody_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBody r env d (.lam ty body) = .ok t) :
@@ -181,18 +173,6 @@ theorem inferBody_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
   rw [hbt] at h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   exact ⟨tty, u, bt, rfl, hwtty, rfl, h.symm⟩
-
-/-- `inferBody_lam_inv` at the knot. -/
-theorem inferTypeCore_lam_inv {env : Env} {d : Nat}
-    {ty body t : Expr}
-    (h : inferTypeCore mode eager env d (.lam ty body) = .ok t) :
-    ∃ tty u bt,
-      inferTypeCore mode eager env d ty = .ok tty ∧
-      whnf mode eager env d tty = .ok (.sort u) ∧
-      inferTypeCore mode eager env (d + 1)
-        (body.instantiate1 (.fvar d ty)) = .ok bt ∧
-      t = .forallE ty (bt.abstract1 d) :=
-  inferBody_lam_inv (by rwa [inferTypeCore_unfold] at h)
 
 /-- Inversion for the application rule of `inferTypeCore` (task #100
 de-gating: the per-argument re-check runs unconditionally — the former
@@ -257,6 +237,7 @@ theorem inferTypeCore_app_inv {env : Env} {d : Nat} {f a t : Expr}
 
 /-- Inversion for the ∀-rule of `inferTypeCore` (task #100 stage 6:
 the codomain sort is inferred from the opened body). -/
+@[knot_inv inferTypeCore_forall_inv]
 theorem inferBody_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBody r env d (.forallE ty body) = .ok t) :
@@ -299,18 +280,6 @@ theorem inferBody_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
   simp only [pure, Except.pure, Except.ok.injEq] at h
   exact ⟨tty, u, bt, v, rfl, hwt, rfl, hes, h.symm⟩
 
-/-- `inferBody_forall_inv` at the knot. -/
-theorem inferTypeCore_forall_inv {env : Env} {d : Nat}
-    {ty body t : Expr}
-    (h : inferTypeCore mode eager env d (.forallE ty body) = .ok t) :
-    ∃ tty u bt v, inferTypeCore mode eager env d ty = .ok tty ∧
-      whnf mode eager env d tty = .ok (.sort u) ∧
-      inferTypeCore mode eager env (d + 1)
-        (body.instantiate1 (.fvar d ty)) = .ok bt ∧
-      ensureSortCore mode eager env (d + 1) bt = .ok v ∧
-      t = .sort (.imax u v) :=
-  inferBody_forall_inv (by rwa [inferTypeCore_unfold] at h)
-
 /-- Inversion for `ensureSortCore`: the subject whnfs to the sort. -/
 theorem ensureSort_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {t : Expr} {u : Level}
     (h : ensureSort r env d t = .ok u) : r.whnf d t = .ok (.sort u) := by
@@ -352,6 +321,7 @@ theorem Expr.WScoped.getAppFn {d : Nat} :
 `infer_let`): the type's type is a sort, the value's full-grade type is
 definitionally the type, and the result is the body's type at the
 value. -/
+@[knot_inv inferTypeCore_letE_inv]
 theorem inferBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty v b t : Expr}
     (h : inferBody r env d (.letE ty v b) = .ok t) :
@@ -379,30 +349,13 @@ theorem inferBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     simp only [hty, hes, hv, hde] at h
     exact ⟨tty, u, tv, rfl, hes, rfl, hde, h⟩
 
-/-- `inferBody_letE_inv` at the knot. -/
-theorem inferTypeCore_letE_inv {env : Env} {d : Nat}
-    {ty v b t : Expr}
-    (h : inferTypeCore mode eager env d (.letE ty v b) = .ok t) :
-    ∃ tty u tv, inferTypeCore mode eager env d ty = .ok tty ∧
-      ensureSortCore mode eager env d tty = .ok u ∧
-      inferTypeCore mode eager env d v = .ok tv ∧
-      isDefEqCore mode eager env d tv ty = .ok true ∧
-      inferTypeCore mode eager env d (b.instantiate1 v) = .ok t :=
-  inferBody_letE_inv (by rwa [inferTypeCore_unfold] at h)
-
 /-- The ζ arm of `whnfCore`: the body at the value. -/
+@[knot_inv whnfCore_letE_inv]
 theorem whnfCoreBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty v b e' : Expr} {c : Bool}
     (h : whnfCoreBody mode r env c d (.letE ty v b) = .ok e') :
     r.whnfCore c d (b.instantiate1 v) = .ok e' := by
   simpa [whnfCoreBody] using h
-
-/-- `whnfCoreBody_letE_inv` at the knot. -/
-theorem whnfCore_letE_inv {env : Env} {d : Nat}
-    {ty v b e' : Expr} {c : Bool}
-    (h : whnfCore mode eager env d (.letE ty v b) c = .ok e') :
-    whnfCore mode eager env d (b.instantiate1 v) c = .ok e' :=
-  whnfCoreBody_letE_inv (by rwa [whnfCore_unfold] at h)
 
 /-! ## Inversions for the projection walk
 
@@ -572,6 +525,7 @@ theorem reduceProjCore_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name
 itself (a stuck projection keeps its scrutinee as it was, official
 `whnf_core`: `reduce_proj` fails and the input is returned) or a firing
 projection rule (`reduceProjCore`) and the field's head normalization. -/
+@[knot_inv whnf_proj_inv]
 theorem whnfCoreBody_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name}
     {i : Nat} {e e' : Expr} {c : Bool}
     (h : whnfCoreBody mode r env c d (.proj sn i e) = .ok e') :
@@ -614,17 +568,6 @@ theorem whnfCoreBody_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : N
     cases o with
     | some m => exact Or.inr ⟨m, rfl, h⟩
     | none => exact Or.inl (Except.ok.inj h).symm
-
-/-- `whnfCoreBody_proj_inv` at the knot. -/
-theorem whnf_proj_inv {env : Env} {d : Nat} {sn : Name} {i : Nat} {e e' : Expr}
-    {c : Bool}
-    (h : whnfCore mode eager env d (.proj sn i e) c = .ok e') :
-    ∃ e₂, ((c = true ∧ whnfCore mode eager env d e true = .ok e₂) ∨
-        (c = false ∧ whnf mode eager env d e = .ok e₂)) ∧
-      (e' = .proj sn i e ∨
-        ∃ m, reduceProjCorePure mode eager env d sn i e₂ = .ok (some m) ∧
-          whnfCore mode eager env d m c = .ok e') :=
-  whnfCoreBody_proj_inv (by rwa [whnfCore_unfold] at h)
 
 /-- At the verified mode the fire's gate is the arity check
 (`projCertAt`; parity mirrors official, 2026-09-06): the head is a
@@ -2130,6 +2073,7 @@ theorem etaCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {ty₁ body₁ b 
 type whnfs to a type application whose head has a native
 projection-table entry, and the result is the entry type's residual
 along the arguments and the subject. -/
+@[knot_inv inferTypeCore_proj_inv]
 theorem inferBody_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name} {i : Nat}
     {e t : Expr}
     (h : inferBody r env d (.proj sn i e) = .ok t) :
@@ -2192,27 +2136,6 @@ theorem inferBody_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name
       simp only [pure, Except.pure, Except.ok.injEq] at h
       exact ⟨tpe, te, T, us, entry, rfl, hw, hfn, hfp, hlen, hus,
         hg, h.symm, hsn⟩
-
-/-- `inferBody_proj_inv` at the knot. -/
-theorem inferTypeCore_proj_inv {env : Env} {d : Nat} {sn : Name} {i : Nat}
-    {e t : Expr}
-    (h : inferTypeCore mode eager env d (.proj sn i e) = .ok t) :
-    ∃ tpe te T us entry,
-      inferTypeCore mode eager env d e = .ok tpe ∧
-      whnf mode eager env d tpe = .ok te ∧
-      te.getAppFn = .const T us ∧
-      env.findProj? T i = some entry ∧
-      te.getAppArgs.length = entry.numParams ∧
-      us.length = entry.levelParams.length ∧
-      -- the official `infer_proj` restriction, at this use
-      checkProjGuard (pureFns mode eager env).inferIO (pureFns mode eager env).whnf
-        env entry us = .ok () ∧
-      -- task #175 S1: the returned type is the entry's body at the
-      -- spine and the subject (`ProjEntry.typeAt`)
-      (t = entry.typeAt us te.getAppArgs e ∧
-       -- task #175 wiring W5: the node's struct name is the head's
-       T = sn) :=
-  inferBody_proj_inv (by rwa [inferTypeCore_unfold] at h)
 
 /-! ## The tower-entry helpers (task #175 wiring W2c)
 

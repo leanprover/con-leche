@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.InferLemmas
+meta import ConLeche.Verify.KnotInv
 
 public section
 
@@ -32,6 +33,7 @@ variable {mode : CheckMode} {eager : Bool}
 `inferTypeCore_forall_inv`: the clause is `inferBody`'s verbatim, so
 the only deltas are the lane of the two recursive inferences and the
 lane-folding rewrites. -/
+@[knot_inv inferTypeCoreIO_forall_inv]
 theorem inferBodyIO_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBodyIO r env d (.forallE ty body)
@@ -76,21 +78,9 @@ theorem inferBodyIO_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
   simp only [pure, Except.pure, Except.ok.injEq] at h
   exact ⟨tty, u, bt, v, rfl, hwt, rfl, hes, h.symm⟩
 
-/-- `inferBodyIO_forall_inv` at the knot. -/
-theorem inferTypeCoreIO_forall_inv {env : Env} {d : Nat}
-    {ty body t : Expr}
-    (h : inferTypeCoreIO mode eager env d (.forallE ty body)
-      = .ok t) :
-    ∃ tty u bt v, inferTypeCoreIO mode eager env d ty = .ok tty ∧
-      whnf mode eager env d tty = .ok (.sort u) ∧
-      inferTypeCoreIO mode eager env (d + 1)
-        (body.instantiate1 (.fvar d ty)) = .ok bt ∧
-      ensureSortCore mode eager env (d + 1) bt = .ok v ∧
-      t = .sort (.imax u v) :=
-  inferBodyIO_forall_inv (by rwa [inferTypeCoreIO_unfold] at h)
-
 /-- Inversion for the λ-rule of the io lane: the body at the io lane,
 and no domain-sort run (official `infer_lambda` at `infer_only`). -/
+@[knot_inv inferTypeCoreIO_lam_inv]
 theorem inferBodyIO_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBodyIO r env d (.lam ty body)
@@ -109,21 +99,11 @@ theorem inferBodyIO_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
   simp only [Except.ok.injEq] at h
   exact ⟨bt, rfl, h.symm⟩
 
-/-- `inferBodyIO_lam_inv` at the knot. -/
-theorem inferTypeCoreIO_lam_inv {env : Env} {d : Nat}
-    {ty body t : Expr}
-    (h : inferTypeCoreIO mode eager env d (.lam ty body)
-      = .ok t) :
-    ∃ bt,
-      inferTypeCoreIO mode eager env (d + 1)
-        (body.instantiate1 (.fvar d ty)) = .ok bt ∧
-      t = .forallE ty (bt.abstract1 d) :=
-  inferBodyIO_lam_inv (by rwa [inferTypeCoreIO_unfold] at h)
-
 /-- **Inversion for the application rule of the io lane** (official
 `infer_app` at `infer_only`, task #346): the function's type reduces to a
 ∀ and the result is its body at the argument; the argument is not
 checked. -/
+@[knot_inv inferTypeCoreIO_app_inv]
 theorem inferBodyIO_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a t : Expr}
     (h : inferBodyIO r env d (.app f a) = .ok t) :
     ∃ tf ty' body', r.infer d f = .ok tf ∧
@@ -155,17 +135,10 @@ theorem inferBodyIO_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a t : 
   | .lit l2, h => exact nomatch h
   | .proj s2 i2 e2, h => exact nomatch h
 
-/-- `inferBodyIO_app_inv` at the knot. -/
-theorem inferTypeCoreIO_app_inv {env : Env} {d : Nat} {f a t : Expr}
-    (h : inferTypeCoreIO mode eager env d (.app f a) = .ok t) :
-    ∃ tf ty' body', inferTypeCoreIO mode eager env d f = .ok tf ∧
-      whnf mode eager env d tf = .ok (.forallE ty' body') ∧
-      t = body'.instantiate1 a :=
-  inferBodyIO_app_inv (by rwa [inferTypeCoreIO_unfold] at h)
-
 /-- The let-rule of the io lane (official `infer_let` at `infer_only`,
 task #342 R-C): the body's type at the value, neither the type nor the
 value checked. -/
+@[knot_inv inferTypeCoreIO_letE_inv]
 theorem inferBodyIO_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty v b t : Expr}
     (h : inferBodyIO r env d (.letE ty v b)
@@ -173,17 +146,10 @@ theorem inferBodyIO_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     r.infer d (b.instantiate1 v) = .ok t := by
   simpa [inferBodyIO] using h
 
-/-- `inferBodyIO_letE_inv` at the knot. -/
-theorem inferTypeCoreIO_letE_inv {env : Env} {d : Nat}
-    {ty v b t : Expr}
-    (h : inferTypeCoreIO mode eager env d (.letE ty v b)
-      = .ok t) :
-    inferTypeCoreIO mode eager env d (b.instantiate1 v) = .ok t :=
-  inferBodyIO_letE_inv (by rwa [inferTypeCoreIO_unfold] at h)
-
 /-- Inversion for the projection rule of the io lane
 (`inferTypeCore_proj_inv`'s twin: the scrutinee's inference at the io
 lane, the reduction at the full one). -/
+@[knot_inv inferTypeCoreIO_proj_inv]
 theorem inferBodyIO_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name}
     {i : Nat} {e t : Expr}
     (h : inferBodyIO r env d (.proj sn i e) = .ok t) :
@@ -246,26 +212,6 @@ theorem inferBodyIO_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Na
       simp only [pure, Except.pure, Except.ok.injEq] at h
       exact ⟨tpe, te, T, us, entry, rfl, hw, hfn, hfp, hlen, hus,
         hg, h.symm, hsn⟩
-
-/-- `inferBodyIO_proj_inv` at the knot. -/
-theorem inferTypeCoreIO_proj_inv {env : Env} {d : Nat} {sn : Name}
-    {i : Nat} {e t : Expr}
-    (h : inferTypeCoreIO mode eager env d (.proj sn i e) = .ok t) :
-    ∃ tpe te T us entry,
-      inferTypeCoreIO mode eager env d e = .ok tpe ∧
-      whnf mode eager env d tpe = .ok te ∧
-      te.getAppFn = .const T us ∧
-      env.findProj? T i = some entry ∧
-      te.getAppArgs.length = entry.numParams ∧
-      us.length = entry.levelParams.length ∧
-      -- the official `infer_proj` restriction, as in
-      -- `inferTypeCore_proj_inv`
-      checkProjGuard (pureFnsIO mode eager env).infer (pureFnsIO mode eager env).whnf
-        env entry us = .ok () ∧
-      (t = entry.typeAt us te.getAppArgs e ∧
-       -- task #175 wiring W5: the node's struct name is the head's
-       T = sn) :=
-  inferBodyIO_proj_inv (by rwa [inferTypeCoreIO_unfold] at h)
 
 /-- **The literal clauses are lane-independent**: neither recurses, so
 the io run *is* the full run — the io twins of the two literal claims
