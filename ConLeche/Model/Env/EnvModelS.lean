@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Env.LfpS
+public import ConLeche.Model.Env.BasisPinnedS
 public import ConLeche.Verify.EnvPreds
 
 public section
@@ -60,6 +61,9 @@ structure EnvLawsS (env : Env) (M : Name → List Nat → V) : Prop where
   reduce_ops : ReduceOpsS env M
   /-- the stored projection tables' η laws and their entries' typing and ι laws -/
   tower_ok : ∀ φ : Name → Nat, TowerOkS env M φ
+  /-- every stored reserved-basis constant is a copy of its pin, valued by it (L4,
+  `Model/Env/BasisPinnedS.lean`) -/
+  basis_pinned : BasisPinnedS env M
 
 /-- **The environment model** (see the module docstring). -/
 structure EnvModelS (env : Env) where
@@ -184,7 +188,8 @@ noncomputable def EnvModelS.empty : EnvModelS V Env.empty where
         { table := fun T tbl hf => by
             rw [show Env.empty.findTable? T = none from rfl] at hf; exact nomatch hf
           entry := fun T i entry hf => by
-            rw [show Env.empty.findProj? T i = none from rfl] at hf; exact nomatch hf } }
+            rw [show Env.empty.findProj? T i = none from rfl] at hf; exact nomatch hf }
+      basis_pinned := BasisPinnedS.empty _ }
   lfpBlocks := []
   lfp_ok := fun _ hD => nomatch hD
 
