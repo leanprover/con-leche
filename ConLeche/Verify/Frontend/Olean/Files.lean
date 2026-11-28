@@ -659,29 +659,6 @@ theorem InClosure.mem_order {sp : Roots} {fs : FS} {roots order : Array Name} {m
     have := hc.view_imports hk (readView_of_viewOf hv) i hi
     exact Array.mem_toList_iff.mp (List.mem_of_mem_take this)
 
-/-- A private view read off a snapshot is the snapshot's. -/
-theorem readView_unique {sp : Roots} {m : Name} {fs : FS} {a b : ModDecoded}
-    (ha : ModelIO.CanGive (readView sp m .private) fs (.ok a))
-    (hb : ModelIO.CanGive (readView sp m .private) fs (.ok b)) : a = b := by
-  obtain ⟨_, _, ha⟩ := ha
-  obtain ⟨_, _, hb⟩ := hb
-  simp only [readView, ModelIO.bind_ok] at ha hb
-  obtain ⟨y, _, hy, ha⟩ := ha
-  obtain ⟨y', _, hy', hb⟩ := hb
-  rcases y with x | f
-  · simp at ha
-  rcases y' with x | f'
-  · simp at hb
-  have hff : f = f' := by
-    have := (readFiles_of_all .private hy).ok hy'
-    simpa [ModFiles.upTo, eq_comm] using this
-  subst hff
-  cases hv : parseView f .private with
-  | none => simp [hv] at ha
-  | some x =>
-    simp only [hv, ModelIO.pure_iff, Except.ok.injEq] at ha hb
-    exact ha.1.trans hb.1.symm
-
 /-- A module's files are the snapshot's. -/
 theorem readFiles_unique {sp : Roots} {m : Name} {fs : FS} {a b : ModFiles}
     (ha : ModelIO.CanGive (readFiles sp m .private) fs (.ok a))

@@ -198,18 +198,6 @@ theorem mapM_of_forall {α β : Type} {f : α → Option β} {P : β → Prop} :
     simp only [List.mem_cons, forall_eq_or_imp]
     exact ⟨hP, hPs⟩
 
-/-- A function that reads part of what `f` reads succeeds where `f` does. -/
-theorem mapM_project {α β γ : Type} {f : α → Option β} {g : α → Option γ} {k : β → γ}
-    (hg : ∀ x y, f x = some y → g x = some (k y)) :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → xs.mapM g = some (ys.map k)
-  | [], ys, h => by simp at h; subst h; rfl
-  | x :: xs, ys, h => by
-    rw [List.mapM_cons] at h
-    obtain ⟨y, hy, h⟩ := bind_some_left h
-    obtain ⟨ys', hys, h⟩ := bind_some_left h
-    cases h
-    simp [List.mapM_cons, hg x y hy, mapM_project hg hys]
-
 /-- The same, the result depending on the element too. -/
 theorem mapM_project_zip {α β γ : Type} {f : α → Option β} {g : α → Option γ} {k : α → β → γ}
     (hg : ∀ x y, f x = some y → g x = some (k x y)) :
@@ -286,11 +274,6 @@ theorem constSpec_parts {r : Region} {c : Nat} {e : CEntryF Name Expr}
     (h : constSpec r c = some e) :
     ∃ s, constSkel r c = some s ∧ s.mapM (nameP r) (exprP r) = some e := by
   simpa [constSpec] using bind_some_left h
-
-theorem stmtP_of_entry {r : Region} {s : CEntryF UInt64 UInt64} {e : CEntryF Name Expr}
-    (h : s.mapM (nameP r) (exprP r) = some e) : stmtP r s = some e.stmt := by
-  obtain ⟨hn, hl, ht, -⟩ := CEntryF.mapM_parts h
-  simp [stmtP, hn, hl, ht, CEntryF.stmt, bind, Option.bind, pure]
 
 /-! ## The reads, of a full parse -/
 
@@ -489,26 +472,6 @@ theorem entriesAt_eq (r : Region) (cs : List Nat) : entriesAt r cs = cs.mapM (en
   | some sks =>
     simp only [Option.bind_eq_bind, Option.bind_some]
     rw [memoName_eq (hG sks {} (SM.good_empty r)), memoExpr_eq (hG sks {} (SM.good_empty r))]
-
-/-- **The statements of any of a parsed module's constants** are those of
-the constants its full parse holds at those locations. -/
-theorem stmtsAt_of_full {r : Region} {root : UInt64} {d : ModDecoded} {sk : ModSkel}
-    {cs : List Nat} (h : parseAt r root = some d) (hs : moduleSkel r root = some sk)
-    (hsub : ∀ c ∈ cs, c ∈ sk.consts) :
-    ∃ es, cs.mapM (entryAt r) = some es ∧ stmtsAt r cs = some (es.map CEntryF.stmt) ∧
-      ∀ e ∈ es, e ∈ d.constants := by
-  obtain ⟨-, sk', hs', -, hc, -⟩ := parseAt_some h
-  obtain rfl : sk = sk' := Option.some.inj (hs.symm.trans hs')
-  obtain ⟨es, hes, hin⟩ := mapM_of_forall (f := entryAt r) (P := (· ∈ d.constants)) (xs := cs)
-    fun c hm => by
-      obtain ⟨e, he, hx⟩ := mapM_mem hc (hsub c hm)
-      exact ⟨e, by rw [entryAt_eq, hx], by simpa using he⟩
-  refine ⟨es, hes, ?_, hin⟩
-  rw [stmtsAt_eq]
-  refine mapM_project (f := entryAt r) (fun c e he => ?_) hes
-  rw [entryAt_eq] at he
-  obtain ⟨s, hsk, hm⟩ := constSpec_parts he
-  simp [hsk, stmtP_of_entry hm]
 
 /-! ## The prefix read -/
 

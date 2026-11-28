@@ -183,12 +183,6 @@ theorem Step.mono {sp : Roots} {fs : FS} {NL NL' : Name → Spot → Prop}
   part_new x hx := (h.part_new x hx).imp id (hp x)
   views := h.views
 
-/-- Every value outcome of an action satisfies both of two properties. -/
-theorem ModelIO.AllOk.and {α : Type} {x : ModelIO α} {fs : FS} {hs : HS} {P Q : α → Prop}
-    (hP : ModelIO.AllOk x fs hs P) (hQ : ModelIO.AllOk x fs hs Q) :
-    ModelIO.AllOk x fs hs fun a => P a ∧ Q a :=
-  fun v hs' h => ⟨hP v hs' h, hQ v hs' h⟩
-
 /-! ## The reads that change none of it -/
 
 section
@@ -258,17 +252,6 @@ theorem privSpot_fr (c : ReachCache) (s : Spot) :
     | ok l =>
       simp only []
       split <;> (simp only [ModelIO.allOk_pure]; exact h1)
-
-theorem inExported_fr (c : ReachCache) (m : Name) (level : OLeanLevel) (y : Name) :
-    ModelIO.AllOk (inExported env c m level y) fs ho fun p => Fr c p.1 := by
-  unfold inExported
-  split
-  · simp only [ModelIO.allOk_pure]; exact Fr.rfl
-  · simp only [ModelIO.allOk_bind]
-    intro x _ hx
-    have h1 := lookOf_fr c _ x _ hx
-    obtain ⟨c', r⟩ := x
-    cases r <;> simpa using h1
 
 theorem recBlocksOf_fr (c : ReachCache) (k : PartKey) :
     ModelIO.AllOk (recBlocksOf env c k) fs ho fun p => Fr c p.1 := by

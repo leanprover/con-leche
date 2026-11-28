@@ -141,24 +141,6 @@ theorem mapM_res {ε α γ δ : Type} {F : α → Except ε δ} {G : γ → δ} 
   | x :: xs, c :: L, .cons h t => by
     simp [List.mapM_cons, hR x c h, mapM_res hR t, bind, Except.bind, pure, Except.pure]
 
-theorem mapM_ok_length {ε α β : Type} {f : α → Except ε β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = .ok ys → ys.length = xs.length
-  | [], ys, h => by simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h; subst h; rfl
-  | x :: xs, ys, h => by
-    simp only [List.mapM_cons, bind, Except.bind] at h
-    cases hx : f x with
-    | error e => rw [hx] at h; cases h
-    | ok y =>
-      rw [hx] at h
-      simp only at h
-      cases hxs : xs.mapM f with
-      | error e => rw [hxs] at h; cases h
-      | ok zs =>
-        rw [hxs] at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        subst h
-        simp [mapM_ok_length hxs]
-
 theorem mapM_some_forall₂ {α β : Type} {f : α → Option β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → Forall₂ (fun x y => f x = some y) xs ys
   | [], ys, h => by simp only [List.mapM_nil, pure, Option.some.injEq] at h; subst h; exact .nil

@@ -147,8 +147,6 @@ CAPSTONES = [
     "ConLeche.Model.no_proof_of_False_pure",
     "ConLeche.Cached.no_proof_of_Empty_cached",
     "ConLeche.Cached.checkDecls_sound",
-    "ConLeche.Cached.fullyChecked_checkDecls",
-    "ConLeche.Cached.no_proof_of_False_checked",
     "ConLeche.Model.no_proof_of_Empty_pure",
 ]
 SEED_MODULE_PREFIXES = ("ConLecheTests", "ConLeche.Challenge",
@@ -357,7 +355,7 @@ def main():
             named_seeds |= hits
         else:
             missing.append(f"{short} (README link into {mod})")
-    for short, mod in sorted(overview | annotate_seeds()):
+    for short, mod in sorted(overview):
         named_seeds |= {n for n, (m, _k) in info.items()
                         if m == mod and (n == short or n.endswith("." + short))}
     if missing:

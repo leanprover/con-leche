@@ -5,7 +5,6 @@ import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Verify.Inductives.RecStage
 import ConLeche.Model.Inductives.BlockRecTyping
 public import ConLeche.Semantics.Tower.BlockRecTower
-import ConLeche.Verify.Denote.Inst
 import ConLeche.Verify.Subst
 import ConLeche.Model.Inductives.BlockRecRead
 public import ConLeche.Model.Inductives.BlockRecData
@@ -647,60 +646,6 @@ theorem openPisAtFvars_prefix_getElem {n N : Nat} {e : Expr} {d : Nat}
 
 /-! ## C. `CtxOk` at an opening whose entries only AGREE with the
 context's -/
-
-/-- **`ctxOk_of_openers` with the context's entries only SEMANTICALLY
-equal to the openers' own readings.**  `CtxOk`'s per-leaf obligation is
-an EQUATION between the leaf annotation's reading and the context
-entry, not a syntactic identity, so an opening may correlate with
-another opening's context as soon as the two agree at the satisfying
-frames — which is exactly what a `checkBlockDefEqList` between the two
-buys.  With `Ba := Aa` and `hagree := rfl` this is `ctxOk_of_openers`. -/
-theorem ctxOk_of_openers_congr {env : Env} {m : EnvModel V env} {φ : Name → Nat}
-    (hacl : ∀ (n : Name) (ψ : Name → Nat) (k : Nat),
-      (m.acval n ψ).liftN 1 k = m.acval n ψ)
-    {k : Nat} {fvs : List Expr} {Aa Ba : Nat → Term} {Δa : List Term}
-    (hΔlen : Δa.length = k)
-    (hshape : ∀ (i : Nat) (x : Expr), fvs[i]? = some x → ∃ ty, x = Expr.fvar i ty)
-    (hws : ∀ x ∈ fvs, Expr.WScoped k x)
-    (hdoms : ∀ (i : Nat) (x : Expr), fvs[i]? = some x →
-      denote m.acval env φ i (Expr.fvarTypeD x) = some (Ba i))
-    {e : Expr} {n : Nat}
-    (hleaf : ∀ l ∈ e.fvarLeaves, Expr.fvar l.1 l.2 ∈ fvs)
-    (hltE : ∀ l ∈ e.fvarLeaves, l.1 < n)
-    (hent : ∀ i, i < n → Δa[k - 1 - i]? = some (Aa i))
-    (hagree : ∀ i, i < n → i < k → ∀ ρ : Nat → V, Sat V Δa ρ →
-      interp V (shiftE (k - i) 0 ρ) (Ba i) = interp V (shiftE (k - i) 0 ρ) (Aa i))
-    (hokB : ∀ i, i < n → i < k → ∀ ρ : Nat → V, Sat V Δa ρ →
-      WellDenotedTy V (shiftE (k - i) 0 ρ) (Ba i)) :
-    CtxOk m φ k Δa e := by
-  refine ⟨hΔlen, ?_⟩
-  intro l hl
-  have hmem := hleaf l hl
-  obtain ⟨pos, hpos⟩ := List.getElem?_of_mem hmem
-  obtain ⟨ty, hx⟩ := hshape pos _ hpos
-  obtain ⟨h1, h2⟩ : l.1 = pos ∧ l.2 = ty := by
-    injection hx with a b
-    exact ⟨a, b⟩
-  subst h1 h2
-  have hlt : l.1 < n := hltE l hl
-  have hw := hws _ (List.mem_of_getElem? hpos)
-  have hwty : l.1 < k ∧ Expr.WScoped l.1 l.2 := by
-    simpa [Expr.WScoped] using hw
-  refine ⟨hwty.1, hwty.2.fvarsBelow, (Ba l.1).liftN (k - l.1) 0, Aa l.1,
-    ?_, hent l.1 hlt, ?_, ?_⟩
-  · have hd1 := hdoms l.1 _ hpos
-    rw [show Expr.fvarTypeD (Expr.fvar l.1 l.2) = l.2 from rfl] at hd1
-    rw [denote_lift hacl hwty.2 k (by omega), hd1]
-    rfl
-  · intro ρ hρ
-    rw [interp_liftN, hagree l.1 hlt hwty.1 ρ hρ, shiftE_zero]
-    congr 1
-    funext j
-    congr 1
-    omega
-  · intro ρ hρ
-    refine (WellDenotedTy_liftN (k - l.1) (Ba l.1) 0 ρ).mpr ?_
-    exact hokB l.1 hlt hwty.1 ρ hρ
 
 /-! ## D. Small list/frame helpers -/
 

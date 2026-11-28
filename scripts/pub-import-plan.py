@@ -449,7 +449,6 @@ FALLBACK = {
     ('ConLeche.Model.Claims', 'ConLeche.Semantics.Skeleton'),
     ('ConLeche.Model.IndProjEta', 'ConLeche.Model.IndProjCaps'),
     ('ConLeche.Model.Tiers', 'ConLeche.Model.CtxOkKit'),
-    ('ConLeche.Semantics.Skeleton', 'ConLeche.Semantics.Univ'),
     # lane NESTIND session 9: `TargetClassCall`'s public statements name
     # `replF` (`TargetCallKit`), `TgtOutCls` (`TargetClass`), `TgtDsOk`
     # (`TargetFrame`) and `tgtMajor` (`TargetIhData`'s re-exports); each

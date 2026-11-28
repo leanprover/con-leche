@@ -264,48 +264,6 @@ theorem consBlockInds_find?_isSome_mono {p₁ : BlockShape} {isRec : Bool} :
       ⟨.indInfo cvT (ConLeche.blockCapsAt p₁ i isRec) :: env.consts, env.tables⟩).find? n).isSome = true
     exact consBlockInds_find?_isSome_mono rest (i + 1) _ n (find?_isSome_consB h)
 
-/-- **Every former is stored after the `k` conses.** -/
-theorem consBlockInds_find?_isSome {p₁ : BlockShape} {isRec : Bool} :
-    ∀ (formers : List ConstantVal) (i j : Nat) (env : Env) (cvTa : ConstantVal),
-      formers[j]? = some cvTa →
-      (((ConLeche.consBlockInds p₁ isRec formers i env).find? cvTa.name).isSome) = true
-  | [], _, _, _, _, h => by simp at h
-  | cvT :: rest, i, 0, env, cvTa, h => by
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-    show ((ConLeche.consBlockInds p₁ isRec rest (i + 1)
-      ⟨.indInfo cvT (ConLeche.blockCapsAt p₁ i isRec) :: env.consts, env.tables⟩).find? cvTa.name).isSome
-      = true
-    refine consBlockInds_find?_isSome_mono rest (i + 1) _ cvTa.name ?_
-    have hn : (ConstantInfo.indInfo cvT (ConLeche.blockCapsAt p₁ i isRec)).name = cvT.name := rfl
-    rw [← h, ← hn, ConLeche.Env.find?_cons_self]
-    rfl
-  | cvT :: rest, i, j + 1, env, cvTa, h => by
-    simp only [List.getElem?_cons_succ] at h
-    show ((ConLeche.consBlockInds p₁ isRec rest (i + 1)
-      ⟨.indInfo cvT (ConLeche.blockCapsAt p₁ i isRec) :: env.consts, env.tables⟩).find? cvTa.name).isSome
-      = true
-    exact consBlockInds_find?_isSome rest (i + 1) j _ cvTa h
-
-/-- A declared former, found at the install of distinct names. -/
-theorem consBlockInds_find?_at {q : BlockShape} {isRec : Bool} :
-    ∀ (dcl : List ConstantVal) (i j : Nat) (env : Env) (cv : ConstantVal),
-      (dcl.map (·.name)).Nodup → dcl[j]? = some cv →
-      (ConLeche.consBlockInds q isRec dcl i env).find? cv.name
-        = some (.indInfo cv (ConLeche.blockCapsAt q (i + j) isRec))
-  | [], _, _, _, _, _, h => nomatch h
-  | c :: rest, i, 0, env, cv, hnd, h => by
-    obtain rfl : c = cv := by simpa using h
-    show (ConLeche.consBlockInds q isRec rest (i + 1) _).find? c.name = _
-    have hne : ∀ c' ∈ rest, c'.name ≠ c.name := fun c' hc' he =>
-      (List.nodup_cons.mp hnd).1 (List.mem_map.mpr ⟨c', hc', he⟩)
-    rw [ConLeche.Semantics.consBlockInds_find?_of_ne hne, Nat.add_zero]
-    exact ConLeche.Env.find?_cons_self (.indInfo c (ConLeche.blockCapsAt q i isRec)) env
-  | c :: rest, i, j + 1, env, cv, hnd, h => by
-    show (ConLeche.consBlockInds q isRec rest (i + 1) _).find? cv.name = _
-    rw [consBlockInds_find?_at rest (i + 1) j _ cv (List.nodup_cons.mp hnd).2 (by simpa using h)]
-    congr 3
-    omega
-
 /-! ## Coverage at the formers' carrier -/
 
 /-- **Coverage across the formers' cons**: a carrier of the formers'

@@ -270,19 +270,6 @@ theorem iotaEqAt_of {cvj : ConstantVal} {cnP : Nat} {cv : ConstantVal} {mI rP : 
   unfold iotaEqAt
   simp only [hf, hp, bind, Option.bind_some, pure]
 
-/-- **Equations of parts with the same indices, levels and parameters** are telescopes over one
-body, through their fields' domains. -/
-theorem iotaEqMk_fields (cv : ConstantVal) (rP nIdx : Nat) (pre : List Expr) (body : Expr)
-    (u : Level) (rl : RecRule) {p' p : IotaParts} (hi : p'.idx = p.idx) (hu : p'.us = p.us)
-    (hp : p'.params = p.params) :
-    ∃ B, iotaEqMk cv rP nIdx pre body u rl p' = (pre ++ p'.fieldDoms).foldr .forallE B ∧
-      iotaEqMk cv rP nIdx pre body u rl p = (pre ++ p.fieldDoms).foldr .forallE B := by
-  obtain ⟨fd', idx', us', ps'⟩ := p'
-  obtain ⟨fd, idx, us, ps⟩ := p
-  simp only at hi hu hp
-  subst hi hu hp
-  exact ⟨_, rfl, rfl⟩
-
 /-- The statement's reading reads no firing mode. -/
 theorem iotaEqOf_unfired (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) :
     iotaEqOf cv mI rP i { rl with fire := .plain } = iotaEqOf cv mI rP i rl := rfl

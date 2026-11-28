@@ -585,10 +585,6 @@ theorem CoverTo.trans {env env₁ env₂ : Env} {mp : EnvModelM V env}
   obtain ⟨mp₂, r₂, h₂⟩ := h₂ mp₁
   exact ⟨mp₂, r₁.trans r₂, h₂ ∘ h₁⟩
 
-/-- A step whose result is the input environment. -/
-theorem CoverTo.of_eq {env env' : Env} {mp : EnvModelM V env} {ex : List Name}
-    (h : env' = env) : CoverTo mp ex env' ex := h ▸ CoverTo.refl mp ex
-
 /-! ## The cons funnel, keeping the recorded list -/
 
 /-- **A funnel carrier, rebuilt with the input's recorded list** (the
@@ -698,10 +694,6 @@ flags as a proof has the canonical proof as its leaf. -/
     (P : Prop) : Prop :=
   ∃ mp' : EnvModelM V env', CoverRel mp mp' ∧ (P → mp'.base2.acval n = fun _ => .prf) ∧
     (LfpCover mp [] → LfpCover mp' [])
-
-theorem CoverStepLeaf.step {env env' : Env} {mp : EnvModelM V env} {n : Name} {P : Prop}
-    (h : CoverStepLeaf mp env' n P) : CoverStep mp env' :=
-  h.elim fun mp' h' => ⟨mp', h'.1, h'.2.2⟩
 
 /-- A fresh non-inductive cons through the funnel, with its new leaf. -/
 theorem coverStepLeaf_cons {env : Env} {mp : EnvModelM V env} {c₀ : ConstantInfo}

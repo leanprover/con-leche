@@ -471,18 +471,6 @@ theorem mem_blockCtors_stored {mg : Merged} (hN : ∀ (n : Name) (c : CEntry), m
     rw [hN w z hw]; exact hw
   · cases hz
 
-/-- The type formers a block's names list are those names. -/
-theorem blockTys_names {mg : Merged} (hN : ∀ (n : Name) (c : CEntry), mg.map[n]? = some c → c.name = n) :
-    ∀ {l : List Name}, (∀ x ∈ l, ∃ m, mg.map[x]? = some m ∧ m.kind.tag = 5) →
-      (((l.filterMap (mg.map[·]?)).filter (·.kind.tag == 5)).map (·.toCEntryF)).map (·.name) = l
-  | [], _ => rfl
-  | x :: l, h => by
-    obtain ⟨m, hm, ht⟩ := h x List.mem_cons_self
-    simp only [List.filterMap_cons, hm, List.filter_cons, ht, beq_self_eq_true, ↓reduceIte,
-      List.map_cons]
-    rw [blockTys_names hN (fun y hy => h y (List.mem_cons_of_mem _ hy))]
-    rw [show m.toCEntryF.name = x from hN x m hm]
-
 /-- **A block member's record is in its block's record**: a type former as `indInfo`, a
 constructor at its parameter count, a recursor with its rules firing against the block's type
 formers, which are its `all`. -/

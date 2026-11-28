@@ -239,12 +239,6 @@ theorem getAppArgs_const' (c : Name) (us : List Level) : (Expr.const c us).getAp
 theorem getAppFn_const' (c : Name) (us : List Level) :
     (Expr.const c us).getAppFn = .const c us := rfl
 
-/-- A spine head is never an application. -/
-theorem getAppFn_ne_app : ∀ (e f a : Expr), e.getAppFn ≠ .app f a := by
-  intro e; induction e with
-  | app g b ih _ => intro f a; simpa [Expr.getAppFn] using ih f a
-  | _ => intro f a; simp [Expr.getAppFn]
-
 end ArraySpine
 
 section Walks
@@ -1017,13 +1011,6 @@ grind_pattern [conleche_grind] iotaRecK_ctor =>
   guard major.getAppFn = .const cj usj
   guard env.find? cj = some (.ctorInfo cvj nP nF induct)
   guard findRule rules cj = some rl
-
-theorem iotaRecK_notconst {args : List Expr} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
-    {rules : List RecRule} {major : Expr} (h : ∀ c us, major.getAppFn = .const c us → False) :
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major = pure none := by
-  rw [iotaRecK]; split
-  · next h' => exact (h _ _ h').elim
-  · rfl
 
 theorem iotaRecK_notctor {args : List Expr} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
     {rules : List RecRule} {major : Expr} {cj : Name} {usj : List Level}

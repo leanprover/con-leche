@@ -134,10 +134,6 @@ theorem coneClosed_lift {JS : Solution} {E Ef : Env} {T : Name → Prop}
   rw [entryNeeds_congr (g := E.findTable?) (by rw [hnm]; exact htab n hs)] at hm
   exact hc ci h1 m hm
 
-theorem cone_shared {JS : Solution} {Ef : Env} {T : Name → Prop}
-    (h : ConeClosed JS Ef.find? Ef.findTable? T) {n : Name} (hn : T n) : Shared JS Ef n :=
-  ⟨T, h, hn⟩
-
 /-! ## A shared name's copies -/
 
 theorem copyB_spec {ci' ci : ConstantInfo} (h : copyB ci' ci = true) :

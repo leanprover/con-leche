@@ -377,17 +377,6 @@ theorem own_type_stored {sp : Roots} {fs : FS} {M : Name}
   rw [hq.env] at this
   exact this
 
-/-- A name the context stores is stored in the own environment. -/
-theorem ctx_stored_own {sp : Roots} {fs : FS} {M : Name} {w : WorkerRead} {n : Name}
-    (h : ((streamEnv w.reach.ctx.toList).find? n).isSome = true) :
-    ((ownEnvOf sp fs M w).find? n).isSome = true := by
-  obtain ⟨d, hd, hn⟩ := streamEnv_find_mem h
-  simp only [declNames, List.mem_map] at hn
-  obtain ⟨ci, hci, rfl⟩ := hn
-  simp only [Env.find?, List.find?_isSome]
-  exact ⟨ci, (mem_streamEnv_consts _ _).2 (.inr ((mem_streamEnv_consts _ _).2 (.inl ⟨d, hd, hci⟩))),
-    by simp [ConstantInfo.name]⟩
-
 /-- **What an own record reads is stored in the context**, where the reach's roots keep it: no
 own name, and loaded or no name of a pinned own constant's fast path (`ownRoots`' filter). -/
 theorem own_reads_ctx {sp : Roots} {fs : FS} {M : Name} {jobs : Nat} {w : WorkerRead}

@@ -848,7 +848,7 @@ is the proof point. The interpretation chooses the treatment of a
 
 The model that the proofs build for an environment instead uses
 `Denotes`, a relation on checker expressions; the main theorem's
-`IsModel` (§1) is obtained from that model. [`Denotes_of_denote`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Denotes.lean#L194-L200)
+`IsModel` (§1) is obtained from that model. [`Denotes_of_denote`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Denotes.lean#L189-L195)
 connects the two: under its scoping and closedness assumptions, the
 interpretation of a successful reading is a `Denotes`-denotation of
 the expression after closing its free variables.

@@ -600,13 +600,4 @@ theorem whnfTelescope_ext (hx : EnvExt env₁ env₂) :
         rw [this]
       | _ => rfl
 
-/-- **A former's reduct at an extension is the one at the prefix.** -/
-theorem reducedFormer_ext {envB env : Env} (hx : EnvExt envB env)
-    {cv : ConstantVal} {n : Nat} {f : ConstantVal} (hr : cv.type.constsResolve envB = true)
-    (h : reducedFormer (pureOps .verified) envB cv n = .ok f) :
-    reducedFormer (pureOps .verified) env cv n = .ok f := by
-  unfold reducedFormer at h ⊢
-  rw [whnfTelescope_ext hx n 0 hr]
-  exact h
-
 end ConLeche.Verify

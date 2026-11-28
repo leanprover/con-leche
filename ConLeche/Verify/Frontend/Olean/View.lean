@@ -228,32 +228,6 @@ theorem readEntry_of_view {f : ModFiles} {level : OLeanLevel} {d : ModDecoded} {
   obtain ⟨⟨c, e⟩, ⟨hc1, hc2⟩, rfl⟩ := hq
   exact entryAt_of_full hf hs hc1
 
-/-- **The statements of any of a parsed view's constants**, at positions its name
-positions hold. -/
-theorem readStmts_of_view {f : ModFiles} {level : OLeanLevel} {d : ModDecoded} {ps : NamePositions}
-    {cs : List Nat} (h : parseView f level = some d)
-    (hp : readNamePositions f level = some ps) (hc : ∀ c ∈ cs, ∃ q ∈ ps.consts, q.loc = c) :
-    ∃ es, cs.mapM (readEntry f level) = some es ∧
-      readStmts f level cs = some (es.map CEntryF.stmt) ∧ ∀ e ∈ es, e ∈ d.constants := by
-  obtain ⟨r, a, hv, hf, -⟩ := parseView_some h
-  obtain ⟨-, sk, hs, -, hcs, -⟩ := parseAt_some hf
-  simp only [readNamePositions, hv, bind, Option.bind, namePositionsAt_of_full hf hs,
-    Option.some.injEq] at hp
-  subst hp
-  have hsub : ∀ c ∈ cs, c ∈ sk.consts := by
-    intro c hm
-    obtain ⟨q, hq, rfl⟩ := hc c hm
-    simp only [List.mem_toArray, List.mem_map] at hq
-    obtain ⟨⟨c', e⟩, hz, rfl⟩ := hq
-    exact (List.of_mem_zip hz).1
-  obtain ⟨es, h1, h2, h3⟩ := stmtsAt_of_full hf hs hsub
-  have hre : readEntry f level = entryAt r := by
-    funext c
-    simp only [readEntry, hv, bind, Option.bind]
-  refine ⟨es, ?_, ?_, h3⟩
-  · rw [hre]; exact h1
-  · simpa only [readStmts, hv, bind, Option.bind] using h2
-
 /-- **Several constants read with one memo** are each read with a memo of its own, on
 every input (where the files have the view's region). -/
 theorem readEntries_eq (f : ModFiles) (level : OLeanLevel) (cs : List Nat) :

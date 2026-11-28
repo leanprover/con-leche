@@ -138,24 +138,6 @@ syntax "ybind" : tactic
 macro_rules
   | `(tactic| ybind) => `(tactic| (with_reducible apply Yields.bind); intro)
 
-/-- The fold rule, with an abstraction `R` of the accumulator: if each
-step takes `R b c` to `R b' (g c a)`, the fold takes it to
-`R b' (l.foldl g c)`.  This is the shape both drivers' folds have —
-the *specification* accumulator `c` is a pure function of the stream,
-which is exactly how the two drivers are compared. -/
-theorem Yields.foldlM_rel {α β γ : Type} {R : β → γ → Prop}
-    {f : β → α → CheckCM β} {g : γ → α → γ}
-    (hf : ∀ b a c, R b c → Yields (f b a) (fun b' => R b' (g c a))) :
-    ∀ (l : List α) (b : β) (c : γ), R b c →
-      Yields (l.foldlM f b) (fun b' => R b' (l.foldl g c))
-  | [], b, c, h => by
-      simp only [List.foldlM_nil, List.foldl_nil]
-      exact Yields.pure h
-  | a :: l, b, c, h => by
-      simp only [List.foldlM_cons, List.foldl_cons]
-      exact Yields.bind' (hf b a c h) fun b' hb' =>
-        Yields.foldlM_rel hf l b' (g c a) hb'
-
 /-! ## The install stages -/
 
 /-- The record a definition's value check returns is the definition
@@ -253,10 +235,6 @@ record's name with its TARGET member's constructors as its rules, and
 a structure-like member its table.  The recursor stage is read at its
 CHECK. -/
 
-theorem Yields.and {α : Type} {m : CheckCM α} {P Q : α → Prop}
-    (hP : Yields m P) (hQ : Yields m Q) : Yields m (fun a => P a ∧ Q a) :=
-  fun s a s' hr => ⟨hP s a s' hr, hQ s a s' hr⟩
-
 theorem checkBlockTeleC_fresh (mode : CheckMode) (fe : FEnv) (nP : Nat)
     (ms : MemberShape) :
     Yields (checkBlockTeleC mode fe nP ms)
@@ -308,14 +286,6 @@ theorem checkBlockIndsC_fresh (mode : CheckMode) (fe : FEnv) (p : BlockShape)
       rcases List.mem_cons.mp hmm with rfl | hmm
       · exact h0.2
       · exact hcvs.2 m hmm
-
-/-- `consSumCtorsF` is a left fold: over an append it is the two conses
-in turn. -/
-theorem consSumCtorsF_append (nP : Nat) (T : Name) :
-    ∀ (a b : List (ConstantVal × Nat)) (fe : FEnv),
-      consSumCtorsF nP T (a ++ b) fe = consSumCtorsF nP T b (consSumCtorsF nP T a fe)
-  | [], _, _ => rfl
-  | _ :: a, b, _ => consSumCtorsF_append nP T a b _
 
 /-- The constructors' stage: every declared name fresh at the environment the stage runs at. -/
 theorem checkBlockCtorsC_fresh (mode : CheckMode) (fe₀ fe : FEnv) (p : BlockShape) :
@@ -786,11 +756,5 @@ theorem checkDecls_env {mode : CheckMode} {ds : Array Declaration} {justify : Op
     env = streamEnv (sideRecords justify ds).toList := by
   obtain ⟨n, fe, r, rfl⟩ := checkDecls_run mode h
   exact declsRun_env mode r
-
-/-- **Two modes that both accept a stream end in the same environment.** -/
-theorem checkDecls_agree {μ₁ μ₂ : CheckMode} {ds : Array Declaration} {env₁ env₂ : Env}
-    (h₁ : checkDecls μ₁ pins maxNatSize ds = .ok env₁) (h₂ : checkDecls μ₂ pins maxNatSize ds = .ok env₂) :
-    env₁ = env₂ :=
-  (checkDecls_env h₁).trans (checkDecls_env h₂).symm
 
 end ConLeche.Cached

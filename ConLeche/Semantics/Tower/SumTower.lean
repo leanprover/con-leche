@@ -3,7 +3,7 @@ module
 public import ConLeche.Semantics.Tower.TowerKit
 public import ConLeche.Verify.Denote.Shift
 public import ConLeche.SetModel.TaggedSum
-import ConLeche.Semantics.Univ
+import ConLeche.Semantics.Kit
 
 @[expose] public section
 
@@ -820,16 +820,6 @@ theorem sumTyAV_wellDenoted {w : Nat} {Fss : List (List Term)} :
     show WellDenoted V ρ (.lam d (mkLamsAV pps (sumBodyAV w Fss)))
     rw [WellDenoted_lam]
     exact ⟨h.1, h.2.1, fun a ha => sumTyAV_wellDenoted (h.2.2 a ha)⟩
-
-/-- **The leaf's application fold**: along a fitting parameter spine
-the leaf computes the instantiated carrier. -/
-theorem sumTyAV_fold {w : Nat} {Fss : List (List Term)}
-    {pps : List Term} {ρ : Nat → V} {as : List V}
-    (hsp : SpineFit ρ pps as)
-    (hok : SumFieldsOkB w (consList as ρ) Fss) :
-    as.foldl SetTheory.app (interp V ρ (sumTyAV w pps Fss))
-      = sumSet w (sumFibre w (consList as ρ) Fss) := by
-  rw [sumTyAV, mkLamsAV_fold hsp, sumBodyAV_interp hok]
 
 /-!
 ## The index equation, spelled

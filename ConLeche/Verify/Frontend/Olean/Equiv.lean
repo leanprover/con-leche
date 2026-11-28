@@ -38,17 +38,6 @@ theorem listMapM_congr {α β : Type} {f g : α → Option β} :
     simp only [List.mapM_cons]
     rw [h x (by simp), listMapM_congr l (fun y hy => h y (List.mem_cons_of_mem _ hy))]
 
-theorem mapM_none {α β : Type} {f : α → Option β} :
-    ∀ (l : List α), (∃ x ∈ l, f x = none) → l.mapM f = none
-  | [], ⟨_, h, _⟩ => by simp at h
-  | x :: l, ⟨y, hy, hn⟩ => by
-    simp only [List.mapM_cons]
-    simp only [List.mem_cons] at hy
-    rcases hy with rfl | hy
-    · simp [hn]
-    · rw [mapM_none l ⟨y, hy, hn⟩]
-      cases f x <;> rfl
-
 theorem mapM_bind {α β γ : Type} (f : α → Option β) (g : β → Option γ) :
     ∀ (l : List α), l.mapM (fun x => f x >>= g) = l.mapM f >>= fun bs => bs.mapM g
   | [] => rfl

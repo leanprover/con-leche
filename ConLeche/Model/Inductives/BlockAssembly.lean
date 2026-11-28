@@ -5,7 +5,6 @@ import ConLeche.Model.Inductives.BlockCtorFuns
 import ConLeche.Model.Inductives.BlockLeafOk
 public import ConLeche.Verify.Inductives.BlockWF
 public import ConLeche.Model.Inductives.BlockStageFormer
-import ConLeche.Model.Inductives.BlockCaps
 import ConLeche.Model.Inductives.StreamRecsSem
 import ConLeche.Model.Inductives.FixKit
 public section
@@ -484,16 +483,6 @@ theorem blockNIdxs_getD {q : BlockShape} {j : Nat} (hj : j < q.members.length) :
     List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
   rfl
 
-/-- An η member has no index. -/
-theorem blockCapsAt_eta_nIdx {q : BlockShape} {j : Nat} {isRec : Bool}
-    (he : (ConLeche.blockCapsAt q j isRec).eta = true) :
-    (q.members.getD j default).nIdx = 0 := by
-  rcases blockCapsAt_cases q j isRec with ⟨c, -, hc⟩ | hc
-  · rw [hc] at he
-    simp only [Bool.and_eq_true, beq_iff_eq] at he
-    exact he.1
-  · rw [hc] at he; exact nomatch he
-
 /-- **The DUMMY former pass**: the `k` formers consed with the EMPTY
 chain lists.  This is the carrier at which the members' constructors' readings are taken:
 every member's leaf must exist before any real one is built, because a
@@ -548,21 +537,6 @@ theorem blockDummyPass (mp : EnvModelM V env) {p₀ : BlockShape} {isRec : Bool}
     (fun j _ _ ψ ρ => sumTyAV_mem (hwalks j ψ ρ))
 
 /-! ## The members' index telescopes -/
-
-/-- Positional reading of a zip. -/
-theorem zip_getElem? : ∀ {α β : Type} (l₁ : List α) (l₂ : List β) (i : Nat) (a : α) (b : β),
-    l₁[i]? = some a → l₂[i]? = some b → (l₁.zip l₂)[i]? = some (a, b)
-  | _, _, [], _, _, _, _, h, _ => by simp at h
-  | _, _, _ :: _, [], _, _, _, _, h => by simp at h
-  | _, _, _ :: _, _ :: _, 0, a, b, h₁, h₂ => by
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at h₁ h₂
-    subst h₁; subst h₂; rfl
-  | _, _, x :: l₁, y :: l₂, i + 1, a, b, h₁, h₂ => by
-    simp only [List.getElem?_cons_succ] at h₁ h₂
-    show (List.zip (x :: l₁) (y :: l₂))[i + 1]? = _
-    rw [List.zip_cons_cons]
-    simp only [List.getElem?_cons_succ]
-    exact zip_getElem? l₁ l₂ i a b h₁ h₂
 
 /-- **Every member's index telescope is graded** at its own parameter
 frame, at the universe its index binders' sorts give (`idxOk_of` at `k`

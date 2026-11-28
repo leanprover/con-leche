@@ -29,8 +29,6 @@ open Expr
 @[expose] def GuardRowsWS (rows : List (Nat × Expr)) : Prop :=
   ∀ p ∈ rows, Expr.WScoped p.1 p.2
 
-theorem GuardRowsWS.nil : GuardRowsWS [] := fun _ h => nomatch h
-
 theorem GuardRowsWS.head {d : Nat} {dom : Expr} {rest : List (Nat × Expr)}
     (h : GuardRowsWS ((d, dom) :: rest)) : Expr.WScoped d dom :=
   h (d, dom) List.mem_cons_self

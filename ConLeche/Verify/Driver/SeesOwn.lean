@@ -493,15 +493,6 @@ theorem stored_name {M : Name} (hM : M ∈ R.names) {c : ConstantInfo}
   rw [← hn]
   exact own_of_decl hd (List.mem_map_of_mem hci)
 
-/-- **A module's constants are stored by its own records.** -/
-theorem own_covers {M : Name} (hM : M ∈ R.names) (hx : R.x M = #[]) {c : ConstantInfo}
-    (hc : moduleConstants (R.look M) fs M c) :
-    ∃ c' ∈ constantsOf (R.dev (R.rk M)).decls, StoredAs c' c := by
-  obtain ⟨f, d, e, hf, hd, he, hc⟩ := hc
-  have hw := R.facts₀ hM hx
-  obtain ⟨e', he', hst⟩ := home_view_entry hw ⟨f, hf, hd⟩ he (entryConstants_safe hc).1
-  exact R.covered_own hM hx (covered_of_merged (homeMergeFacts hw) he' hst hc)
-
 /-- **A constant of a part of a module of the run is stored in its own environment.** -/
 theorem part_own {M : Name} (hM : M ∈ R.names) (hx : R.x M = #[]) {p : OLeanLevel}
     {c : ConstantInfo} (hc : InModulePart (R.look M) fs M p c) :

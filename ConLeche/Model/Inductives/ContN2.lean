@@ -157,38 +157,6 @@ of the earlier binders). -/
   | [] => True
   | F :: Fs => interp V ρ F = interp V ρ' F ∧ ∀ a, TeleEq (cons a ρ) (cons a ρ') Fs
 
-theorem TeleEq.teleOfFields : ∀ {Fs : List Term} {ρ ρ' : Nat → V}, TeleEq ρ ρ' Fs →
-    teleOfFields ρ Fs = teleOfFields ρ' Fs
-  | [], _, _, _ => rfl
-  | _ :: Fs, _, _, ⟨h1, h2⟩ => by
-    simp only [teleOfFields_cons, h1]
-    congr 1
-    funext a
-    exact TeleEq.teleOfFields (Fs := Fs) (h2 a)
-
-theorem TeleEq.idxSet {u : Nat} {Fs : List Term} {ρ ρ' : Nat → V} (h : TeleEq ρ ρ' Fs) :
-    idxSet u ρ Fs = idxSet u ρ' Fs := by
-  unfold ConLeche.Semantics.idxSet
-  rw [h.teleOfFields]
-
-theorem TeleEq.spineFit : ∀ {Fs : List Term} {ρ ρ' : Nat → V}, TeleEq ρ ρ' Fs →
-    ∀ as : List V, SpineFit ρ Fs as ↔ SpineFit ρ' Fs as
-  | [], _, _, _, [] => Iff.rfl
-  | [], _, _, _, _ :: _ => Iff.rfl
-  | _ :: _, _, _, _, [] => Iff.rfl
-  | _ :: Fs, _, _, ⟨h1, h2⟩, a :: as => by
-    show (_ ∧ _) ↔ (_ ∧ _)
-    rw [h1, TeleEq.spineFit (Fs := Fs) (h2 a) as]
-
-theorem TeleEq.holeFam : ∀ {Fs : List Term} {ρ ρ' : Nat → V}, TeleEq ρ ρ' Fs →
-    ∀ g : List V → V, holeFam ρ Fs g = holeFam ρ' Fs g
-  | [], _, _, _, _ => rfl
-  | _ :: Fs, _, _, ⟨h1, h2⟩, g => by
-    simp only [ConLeche.Model.holeFam, h1]
-    congr 1
-    funext a
-    exact TeleEq.holeFam (Fs := Fs) (h2 a) _
-
 /-! ## Telescopes of one tower value at two frames
 
 The block's index telescope and a run's are compared by value only (`familyRead`): two Π-towers
@@ -302,20 +270,6 @@ theorem teleEq_of_noBVarTele : ∀ {Fs : List Term} {P : Nat → Prop} {ρ ρ' :
   | F :: _, _, _, _, ⟨h1, h2⟩, hag =>
     ⟨interp_congr_noBVar F h1 hag, fun a => teleEq_of_noBVarTele h2 (agreeOff_cons hag a)⟩
 
-/-- A substituted telescope reads the same exactly where the telescope
-does at the substituted frames. -/
-theorem teleEq_substTele (τ : Nat → Term) : ∀ (ab : List Term) (k : Nat)
-    {ρ ρ' : Nat → V}, TeleEq ρ ρ' (Term.substTele τ k ab) →
-    TeleEq (substE V τ k ρ) (substE V τ k ρ') ab
-  | [], _, _, _, _ => trivial
-  | d :: ab, k, ρ, ρ', ⟨h1, h2⟩ => by
-    refine ⟨?_, fun a => ?_⟩
-    · have := h1
-      simp only [interp_substAV] at this
-      exact this
-    · have := teleEq_substTele τ ab (k + 1) (h2 a)
-      rwa [← cons_substE, ← cons_substE] at this
-
 /-! ## Small syntactic facts -/
 
 theorem piCount_eq_length : ∀ e : Expr, piCount e = e.piBinders.1.length := by
@@ -393,24 +347,6 @@ theorem keyFrame_eq_substE {dsa : List Term} {hi nP : Nat} (hl : dsa.length = nP
       List.getElem?_eq_getElem (by omega)]
     rfl
   · rfl
-
-/-- A Π-telescope instantiated at variables strips as many binders. -/
-theorem stripPis_isSome_of_instPisWith_fvars :
-    ∀ {as : List Expr} {e r : Expr}, (∀ a ∈ as, ∃ i ty, a = .fvar i ty) →
-      ConLeche.instPisWith as e = some r → (e.stripPis as.length).isSome = true
-  | [], _, _, _, _ => rfl
-  | a :: as, e, r, hv, h => by
-    match e, h with
-    | .forallE t b, h =>
-      have h' : ConLeche.instPisWith as (b.instantiate1 a) = some r := h
-      obtain ⟨i, ty, rfl⟩ := hv a List.mem_cons_self
-      have ih := stripPis_isSome_of_instPisWith_fvars
-        (fun x hx => hv x (List.mem_cons_of_mem _ hx)) h'
-      have hb := ConLeche.Verify.stripPis_instantiate1_fvar_isSome_rev _ 0 ih
-      simp only [List.length_cons, Expr.stripPis]
-      cases hs : b.stripPis as.length with
-      | none => rw [hs] at hb; exact nomatch hb
-      | some _ => rfl
 
 /-- **A closed telescope, instantiated, read** (the canonical opening, substituted at the key's
 parameters — one `Expr.substFvars`, read by `denote_substFvars`): a closed type reading at the

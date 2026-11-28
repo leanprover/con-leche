@@ -1,9 +1,7 @@
 module
 
-public import ConLeche.Frontend.Olean.Records
 public import ConLeche.Frontend.Olean.Snapshot
 import ConLeche.Verify.Frontend.ModelIO
-import Std.Data.HashMap.Lemmas
 
 /-!
 # The reads through some directories see only those directories (task #607, T1)
@@ -51,10 +49,6 @@ theorem ModelIO.localTo_pure {α : Type} {Q : α → Prop} {a : α} (h : Q a) :
 theorem ModelIO.localTo_pure_true {α : Type} {a : α} :
     (pure a : ModelIO α).LocalTo P (fun _ => True) :=
   ModelIO.localTo_pure trivial
-
-theorem ModelIO.localTo_liftIO {α : Type} (a : IO α) :
-    (CheckerIO.liftIO a : ModelIO α).LocalTo P (fun _ => True) :=
-  ⟨fun _ _ _ => rfl, fun _ _ _ _ _ => trivial⟩
 
 theorem ModelIO.LocalTo.bind {α β : Type} {Q : α → Prop} {R : β → Prop} {x : ModelIO α}
     {f : α → ModelIO β} (hx : x.LocalTo P Q) (hf : ∀ a, Q a → (f a).LocalTo P R) :
@@ -114,34 +108,6 @@ theorem ModelIO.localTo_mapM {α β : Type} {f : α → ModelIO β} {Q : α → 
     · obtain ⟨a, ha, hq⟩ := hbs y hy
       exact ⟨a, List.mem_cons_of_mem _ ha, hq⟩
 
-theorem ModelIO.localTo_mapExcept {α β ε : Type} {f : α → ModelIO (Except ε β)} :
-    ∀ {xs : List α}, (∀ a ∈ xs, (f a).LocalTo P (fun _ => True)) →
-      (mapExcept f xs : ModelIO _).LocalTo P (fun _ => True)
-  | [], _ => ModelIO.localTo_pure_true
-  | x :: xs, h => by
-    simp only [mapExcept]
-    refine (h x List.mem_cons_self).bind fun r _ => ?_
-    split
-    · exact ModelIO.localTo_pure_true
-    · refine (ModelIO.localTo_mapExcept fun a ha => h a (List.mem_cons_of_mem _ ha)).bind
-        fun _ _ => ?_
-      split <;> exact ModelIO.localTo_pure_true
-
-theorem ModelIO.localTo_foldReads {σ ρ : Type} {rd : ModelIO ByteArray} {csz size : Nat}
-    {step : σ → ByteArray → ModelIO (Except ρ σ)} {fin : σ → ModelIO ρ}
-    (hrd : rd.LocalTo P (fun _ => True)) (hstep : ∀ s c, (step s c).LocalTo P (fun _ => True))
-    (hfin : ∀ s, (fin s).LocalTo P (fun _ => True)) (off : Nat) (s : σ) :
-    (foldReads rd csz size step fin off s).LocalTo P (fun _ => True) := by
-  rw [foldReads]
-  split
-  · refine hrd.bind fun c _ => (hstep s c).bind fun r _ => ?_
-    split
-    · exact ModelIO.localTo_pure_true
-    · exact ModelIO.localTo_foldReads hrd hstep hfin _ _
-  · exact hfin s
-termination_by size - off
-decreasing_by omega
-
 /-! ## The file operations under the directories -/
 
 variable {dirs : List System.FilePath}
@@ -171,24 +137,6 @@ theorem ModelIO.localTo_readBinFile {p : System.FilePath} (hp : Under dirs p) :
   ⟨fun fs₁ fs₂ h => by
     show (fun hs => ModelIO.ret (fs₁.file p) hs) = (fun hs => ModelIO.ret (fs₂.file p) hs)
     rw [(h p hp).2.2], fun _ _ _ _ _ => trivial⟩
-
-theorem ModelIO.localTo_fileSize {p : System.FilePath} (hp : Under dirs p) :
-    (CheckerIO.fileSize p : ModelIO Nat).LocalTo (FS.AgreeUnder dirs) (fun _ => True) :=
-  ⟨fun fs₁ fs₂ h => by
-    show (fun hs => ModelIO.ret ((fs₁.file p).map (·.size)) hs) =
-      (fun hs => ModelIO.ret ((fs₂.file p).map (·.size)) hs)
-    rw [(h p hp).2.2], fun _ _ _ _ _ => trivial⟩
-
-theorem ModelIO.localTo_openRead {p : System.FilePath} (hp : Under dirs p) :
-    (CheckerIO.openRead (m := ModelIO) p).LocalTo (FS.AgreeUnder dirs) (fun _ => True) :=
-  ⟨fun fs₁ fs₂ h => by
-    show ModelIO.openRead p fs₁ = ModelIO.openRead p fs₂
-    unfold ModelIO.openRead
-    rw [(h p hp).2.2], fun _ _ _ _ _ => trivial⟩
-
-theorem ModelIO.localTo_read (h : Nat) (n : USize) :
-    (CheckerIO.read (m := ModelIO) h n).LocalTo P (fun _ => True) :=
-  ⟨fun _ _ _ => rfl, fun _ _ _ _ _ => trivial⟩
 
 namespace Frontend.Olean
 
@@ -267,18 +215,6 @@ theorem Roots.rootOf_local {R : Roots} (hR : RootsIn dirs R) (r : Name) :
     exact ModelIO.localTo_pure fun d hd => hR.2.2 r d (hd ▸ ha)
   · exact lookAt_local hR.1 hR.2.1 r
 
-theorem Roots.resolve_local {R : Roots} (hR : RootsIn dirs R) (m : Name) :
-    (R.resolve m : ModelIO Roots).LocalTo (FS.AgreeUnder dirs) (RootsIn dirs) := by
-  simp only [Roots.resolve]
-  split
-  · exact ModelIO.localTo_pure hR
-  · refine (lookAt_local hR.1 hR.2.1 m.root).bind fun a ha => ModelIO.localTo_pure ?_
-    refine ⟨hR.1, hR.2.1, fun r d hd => ?_⟩
-    simp only [Std.HashMap.getElem?_insert] at hd
-    split at hd
-    · exact ha d (Option.some.inj hd)
-    · exact hR.2.2 r d hd
-
 theorem findModule_local {R : Roots} (hR : RootsIn dirs R) (m : Name) :
     (findModule R m : ModelIO (Except CheckError Located)).LocalTo (FS.AgreeUnder dirs)
       (fun x => ∀ loc, x = .ok loc → loc.dir ∈ dirs) := by
@@ -317,32 +253,6 @@ theorem readPartOr_local {p : System.FilePath} (hp : Under dirs p)
     ModelIO.localTo_pure_true).tryCatch
       fun e => (ha e).map (R := fun _ => True) _ fun _ _ => trivial
 
-theorem foldChunks_local {σ ρ : Type} {p : System.FilePath} (hp : Under dirs p) (csz : USize)
-    (init : σ) (step : σ → ByteArray → Except ρ σ) (fin : σ → ρ) :
-    (foldChunks p csz init step fin : ModelIO ρ).LocalTo (FS.AgreeUnder dirs) (fun _ => True) := by
-  simp only [foldChunks]
-  exact (ModelIO.localTo_fileSize hp).bind fun _ _ => (ModelIO.localTo_openRead hp).bind
-    fun h _ => ModelIO.localTo_foldReads (ModelIO.localTo_read h csz)
-      (fun _ _ => ModelIO.localTo_pure_true) (fun _ => ModelIO.localTo_pure_true) _ _
-
-theorem readImportsAt_local {loc : Located} (hd : loc.dir ∈ dirs) (m : Name) :
-    (readImportsAt loc m : ModelIO (Except CheckError (Array ImportRec))).LocalTo
-      (FS.AgreeUnder dirs) (fun _ => True) := by
-  simp only [readImportsAt]
-  refine (((foldChunks_local (under_modFile hd m "olean") _ _ _ _).map (R := fun _ => True) _
-    fun _ _ => trivial).tryCatch fun e => (oleanFailed_local hd m e).map (R := fun _ => True) _
-      fun _ _ => trivial).bind fun x _ => ?_
-  split <;> exact ModelIO.localTo_pure_true
-
-theorem moduleImports_local {R : Roots} (hR : RootsIn dirs R) (m : Name) :
-    (moduleImports R m : ModelIO (Except CheckError (Array ImportRec))).LocalTo
-      (FS.AgreeUnder dirs) (fun _ => True) := by
-  simp only [moduleImports]
-  refine (findModule_local hR m).bind fun x hx => ?_
-  split
-  · exact ModelIO.localTo_pure_true
-  · exact readImportsAt_local (hx _ rfl) m
-
 theorem readFilesAt_local {loc : Located} (hd : loc.dir ∈ dirs) (m : Name) (level : OLeanLevel) :
     (readFilesAt loc m level : ModelIO (Except CheckError ModFiles)).LocalTo
       (FS.AgreeUnder dirs) (fun _ => True) := by
@@ -377,71 +287,6 @@ theorem readFiles_local {R : Roots} (hR : RootsIn dirs R) (m : Name) (level : OL
   split
   · exact ModelIO.localTo_pure_true
   · exact readFilesAt_local (hx _ rfl) m level
-
-theorem closureGo_local : ∀ (fuel : Nat) (sp : Roots) (stack : List (Name × Bool))
-    (seen done : Std.HashSet Name) (out : Array Name), RootsIn dirs sp →
-    (closureGo sp fuel stack seen done out : ModelIO _).LocalTo (FS.AgreeUnder dirs)
-      (fun x => ∀ o T, x = .ok (o, T) → RootsIn dirs T)
-  | _, sp, [], _, _, _, hR => by
-    simp only [closureGo]
-    exact ModelIO.localTo_pure fun o T h => by cases h; exact hR
-  | 0, sp, _ :: _, _, _, _, hR => by
-    simp only [closureGo]
-    exact ModelIO.localTo_pure fun o T h => by cases h
-  | fuel + 1, sp, (m, true) :: rest, seen, done, out, hR => by
-    simp only [closureGo]
-    exact closureGo_local fuel sp rest _ _ _ hR
-  | fuel + 1, sp, (m, false) :: rest, seen, done, out, hR => by
-    simp only [closureGo]
-    split
-    · exact closureGo_local fuel sp rest _ _ _ hR
-    · refine (Roots.resolve_local hR m).bind fun sp' hR' =>
-        (moduleImports_local hR' m).bind fun x _ => ?_
-      split
-      · exact ModelIO.localTo_pure fun o T h => by cases h
-      · split
-        · exact ModelIO.localTo_pure fun o T h => by cases h
-        · exact closureGo_local fuel sp' _ _ _ _ hR'
-
-theorem closureOrder_local {sp : Roots} (hR : RootsIn dirs sp) (roots : Array Name) :
-    (closureOrder sp roots : ModelIO _).LocalTo (FS.AgreeUnder dirs)
-      (fun x => ∀ o T, x = .ok (o, T) → RootsIn dirs T) :=
-  closureGo_local _ sp _ _ _ _ hR
-
-theorem loadModule_local {sp : Roots} (hR : RootsIn dirs sp) (n : ReadNotes) (total : Nat)
-    (x : Name × Nat) :
-    (loadModule sp n total x : ModelIO _).LocalTo (FS.AgreeUnder dirs) (fun _ => True) := by
-  simp only [loadModule]
-  refine (readFiles_local hR x.1 .private).bind fun y _ => ?_
-  split
-  · exact (ModelIO.localTo_liftIO _).bind fun _ _ => ModelIO.localTo_pure_true
-  · exact ModelIO.localTo_pure_true
-
-theorem loadClosure_local {sp : Roots} (hR : RootsIn dirs sp) (n : ReadNotes)
-    (roots : Array Name) (jobs : Nat) :
-    (loadClosure sp n roots jobs : ModelIO _).LocalTo (FS.AgreeUnder dirs) (fun _ => True) := by
-  simp only [loadClosure]
-  refine (ModelIO.localTo_liftIO _).bind fun _ _ => (closureOrder_local hR roots).bind
-    fun x hx => ?_
-  split
-  · exact ModelIO.localTo_pure_true
-  · have hT := hx _ _ rfl
-    refine (ModelIO.localTo_liftIO _).bind fun _ _ => ?_
-    exact (ModelIO.localTo_mapExcept fun y _ => loadModule_local hT n _ y).map _
-      fun _ _ => trivial
-
-/-- **The whole read, through a lookup inside the directories, is local to them.** -/
-theorem readOleansAt_local {R : Roots} (hR : RootsIn dirs R) (roots : Array Name)
-    (constants : Option (Array Name)) (jobs : Nat) (pace : Pace) (lenient homes : Bool) :
-    (readOleansAt R roots constants jobs pace lenient homes : ModelIO _).LocalTo
-      (FS.AgreeUnder dirs) (fun _ => True) := by
-  simp only [readOleansAt]
-  refine (ModelIO.localTo_liftIO _).bind fun n _ => (loadClosure_local hR n roots jobs).bind
-    fun x _ => ?_
-  repeat' (first
-    | exact ModelIO.localTo_pure_true
-    | refine (ModelIO.localTo_liftIO _).bind fun _ _ => ?_
-    | split)
 
 end Frontend.Olean
 

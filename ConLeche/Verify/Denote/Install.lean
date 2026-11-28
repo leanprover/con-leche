@@ -24,18 +24,6 @@ namespace ConLeche.Verify
 
 open ConLeche.Term
 
-/-- A fresh cons cannot create a table lookup where none existed: a
-stored table's structure is stored (`EnvWF`), so no table waits for the
-fresh name (task #362). -/
-theorem findProj?_cons_of_base_none {env : Env} {c₀ : ConstantInfo} (hwf : EnvWF env)
-    (hfresh : env.find? c₀.name = none) :
-    ∀ (sn : Name) (i : Nat),
-      env.findProj? sn i = none →
-      Env.findProj? ⟨c₀ :: env.consts, env.tables⟩ sn i = none := by
-  intro sn i h0
-  rw [hwf.findProj?_cons hfresh]
-  exact h0
-
 
 /-! ## The guards are monotone, not merely congruent
 

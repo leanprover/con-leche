@@ -299,14 +299,6 @@ theorem ConstRen.symm {c c' : ConstantInfo} (h : ConstRen c c') : ConstRen c' c 
   · exact .inl rfl
   · exact .inr ⟨by rw [hn]; exact hr, by rw [hn]; exact h2, by rw [hn]; exact h1⟩
 
-theorem ConstsRen.symm {cs cs' : List ConstantInfo} (h : ConstsRen cs cs') : ConstsRen cs' cs := by
-  induction h with
-  | nil => exact .nil
-  | cons hc _ ih => exact .cons hc.symm ih
-
-theorem RenEnv.symm {env env' : Env} (h : RenEnv env env') : RenEnv env' env :=
-  ⟨h.consts.symm, h.tables.symm⟩
-
 /-- **The lookups correspond.** -/
 theorem find_ren : ∀ {cs cs' : List ConstantInfo}, ConstsRen cs cs' → ∀ n,
     (cs.find? (·.name == n) = none ∧ cs'.find? (·.name == n) = none) ∨
@@ -322,19 +314,6 @@ theorem RenEnv.find {env env' : Env} (h : RenEnv env env') (n : Name) :
     (env.find? n = none ∧ env'.find? n = none) ∨
     ∃ c c', env.find? n = some c ∧ env'.find? n = some c' ∧ ConstRen c c' :=
   find_ren h.consts n
-
-theorem RenEnv.mem {env env' : Env} (h : RenEnv env env') {c' : ConstantInfo}
-    (hc : c' ∈ env'.consts) : ∃ c ∈ env.consts, ConstRen c c' := by
-  have := h.consts
-  generalize env.consts = cs at this
-  generalize env'.consts = cs' at this hc
-  induction this with
-  | nil => exact absurd hc List.not_mem_nil
-  | cons h0 _ ih =>
-    rcases List.mem_cons.mp hc with rfl | hc'
-    · exact ⟨_, List.mem_cons_self, h0⟩
-    · obtain ⟨c, hm, hr⟩ := ih hc'
-      exact ⟨c, List.mem_cons_of_mem _ hm, hr⟩
 
 /-- A name no pin holds keeps its lookup. -/
 theorem RenEnv.find_nonres {env env' : Env} (h : RenEnv env env') {n : Name}

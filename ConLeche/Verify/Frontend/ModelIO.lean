@@ -130,15 +130,6 @@ instance : LawfulMonad ModelIO := LawfulMonad.mk'
   · rintro ⟨a, ha, rfl⟩
     exact ⟨a, hs', ha, rfl, rfl⟩
 
-/-- Two continuations that agree on a snapshot give the same outcomes there. -/
-theorem ModelIO.bind_congr_at {α β : Type} (x : ModelIO α) {f g : α → ModelIO β} {fs : FS}
-    {hs : HS} (h : ∀ a hs₁, f a fs hs₁ = g a fs hs₁) : (x >>= f) fs hs = (x >>= g) fs hs := by
-  show (fun o hs'' => (∃ a hs₁, x fs hs (.ok a) hs₁ ∧ f a fs hs₁ o hs'') ∨
-      (∃ e, o = .error e ∧ x fs hs (.error e) hs'')) =
-    (fun o hs'' => (∃ a hs₁, x fs hs (.ok a) hs₁ ∧ g a fs hs₁ o hs'') ∨
-      (∃ e, o = .error e ∧ x fs hs (.error e) hs''))
-  simp only [h]
-
 /-- A determined action's continuation. -/
 theorem ModelIO.bind_det {α β : Type} {x : ModelIO α} {a : α} {fs : FS} {hs hs₁ : HS}
     (hx : x fs hs = ModelIO.ret (some a) hs₁) (f : α → ModelIO β) :
@@ -279,9 +270,6 @@ theorem ModelIO.Gives.eq {α : Type} {x : ModelIO α} {fs : FS} {v w : α} (h : 
     (h' : x.CanGive fs w) : w = v :=
   let ⟨_, _, h'⟩ := h'
   h.ok h'
-
-theorem ModelIO.pure_eq_ret {α : Type} (a : α) (fs : FS) (hs : HS) :
-    (pure a : ModelIO α) fs hs = ModelIO.ret (some a) hs := rfl
 
 theorem ModelIO.gives_pure {α : Type} (a : α) (fs : FS) : (pure a : ModelIO α).Gives fs a :=
   fun hs => ⟨hs, rfl⟩

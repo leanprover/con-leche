@@ -92,29 +92,6 @@ theorem andRescueSlots_ext (hx : EnvExt env₁ env₂) (hA : (env₁.find? andNa
   unfold andRescueSlots andRescueSlotsOf
   simp only [hx.findProj hA]
 
-theorem res_openPisAtFvars : ∀ (n : Nat) {e : Expr} (i : Nat) {fvs : List Expr} {b : Expr},
-    Res env₁ e → openPisAtFvars n e i = some (fvs, b) → ∀ x ∈ fvs, Res env₁ x
-  | 0, _, _, _, _, _, h => by
-    simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at h
-    intro x hx
-    rw [← h.1] at hx
-    exact nomatch hx
-  | n + 1, e, i, fvs, b, he, h => by
-    cases e with
-    | forallE dom body =>
-      obtain ⟨hd, hb⟩ := res_forall.mp he
-      simp only [openPisAtFvars] at h
-      split at h
-      · rename_i fvs' e' heq
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        intro x hx
-        rcases List.mem_cons.mp hx with rfl | hx
-        · exact res_fvar.mpr hd
-        · exact res_openPisAtFvars n (i + 1) (res_open hd hb) heq x hx
-      · exact nomatch h
-    | _ => simp [openPisAtFvars] at h
-
 theorem projGuardRows_ext (hx : EnvExt env₁ env₂) {entry : ProjEntry}
     (hc : (env₁.find? entry.ctor).isSome = true) (us : List Level) :
     projGuardRows env₂.find? entry us = projGuardRows env₁.find? entry us := by

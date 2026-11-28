@@ -94,13 +94,6 @@ def Opts.parse : List String → Opts → Except String Opts
     else if v == "-commands" then Opts.parse vs { o with commands := true }
     else .error s!"unknown option --schedule{v}"
 
-/-- The workers' standard streams, all three pipes, so that the worker inherits nothing else.
-(Lean's `IO.Process.spawn` opens `/dev/null` in the child for a `.null` stream without checking
-the result or closing it: the worker would inherit the open `/dev/null` descriptor, and where
-the open fails, at the descriptor limit, the PARENT's stream.  A pipe is `dup2`ed from a
-descriptor opened close-on-exec.) -/
-abbrev WCfg : IO.Process.StdioConfig := { stdin := .piped, stdout := .piped, stderr := .piped }
-
 /-- The running worker's streams: its stdin closed at the start (`Child.takeStdin`). -/
 abbrev RCfg : IO.Process.StdioConfig := { stdin := .null, stdout := .piped, stderr := .piped }
 
