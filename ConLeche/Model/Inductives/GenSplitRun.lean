@@ -119,6 +119,85 @@ theorem genDeclS_of (hD : C.D c ∈ m.lfpBlocks) (hmk : C.m c < (C.D c).k) (hj :
 
 end Decl
 
+/-! ## 4c. The member classes' reading from the block's link -/
+
+section Member
+
+variable {env : Env} {m : EnvModelS V env} {ψ : Name → Nat} {g : ClassGen} {rd : ClassRead}
+  {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+
+/-- A clause's index telescope fits alike at equal data. -/
+theorem fitsS_ids_congr {D D' : LfpDatumS V} {mm mm' : Nat} (hD : D = D') (hm : mm = mm')
+    {ψ : Name → Nat} {ps is : List V} :
+    FitsS (D.ids mm ψ ps) is ↔ FitsS (D'.ids mm' ψ ps) is := by
+  subst hD; subst hm; rfl
+
+/-- The canonical parameters read at a prefix are its first `nP` values. -/
+theorem map_params_eval (hg : ClassGenScoped g) {M : Name → List Nat → V} {φ : Name → Nat}
+    {xs : List V} (hxl : g.nP ≤ xs.length) :
+    g.params.map (eval M φ (setFs σ₀ 0 xs) ρ₀) = xs.take g.nP := by
+  apply List.ext_getElem (by simp [hg.params_len]; omega)
+  intro i h1 h2
+  have hi : i < g.params.length := by simpa using h1
+  obtain ⟨ty, hx, -⟩ := hg.params i _ (List.getElem?_eq_getElem hi)
+  have hat := setFs_at xs (σ := σ₀) (i := 0) (k := i) (by rw [hg.params_len] at hi; omega)
+  rw [Nat.zero_add] at hat
+  simp only [List.getElem_map, hx, eval_fvar, hat, List.getElem_take]
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hg.params_len] at hi; omega),
+    Option.getD_some]
+
+/-- **The block's link to the run's member classes** (the block install's facts): every
+recursor `c < K` whose class is a member `t` of the block reads the block's datum `DB` (a recorded
+block of the model): `t` is a member of `DB`, the class's inductive is `DB`'s member `t` at
+`DB`'s level parameters, its parameters are the canonical ones (`DB`'s parameter count), its index
+count `DB`'s, and the generator's index binders (the member's former instantiated at the
+parameters) fit where `DB`'s index telescope does (`LfpReadsS`'s former value, piTele
+injectivity: `piTele_univ_fitsS_iff`). -/
+structure GenBlockLinkS (m : EnvModelS V env) (g : ClassGen) (rd : ClassRead) (K : Nat)
+    (DB : LfpDatumS V) : Prop where
+  hD : DB ∈ m.lfpBlocks
+  nP : DB.nP = g.nP
+  mem : ∀ c, c < K → ∀ t, (genCi g rd c).member = some t →
+    t < DB.k ∧ (genCi g rd c).ind = DB.member t ∧
+    (genCi g rd c).lvls = DB.lps.map .param ∧ (genCi g rd c).ds = g.params ∧
+    (genCi g rd c).nIdx = DB.nIdx t
+  ids : ∀ (ψ : Name → Nat) (c : Nat), c < K → ∀ t, (genCi g rd c).member = some t →
+    ∀ xs : List V, xs.length = g.pre.length → FitsS (DB.params ψ) (xs.take g.nP) →
+    ∀ ty : Expr,
+    ConLeche.instPisWith (genCi g rd c).ds (g.formerTys.getD (genClsOf rd c) default) = some ty →
+    ∀ is : List V, FitsS (DB.ids t ψ (xs.take g.nP)) is →
+      FitsS (evalTele m.M ψ (setFs σ₀ 0 xs) (genCi g rd c).nIdx ρ₀ ty) is
+
+/-- **A member class's reading** (`GenClsReadS` at a member class), from the block's link. -/
+theorem genClsReadS_member (hg : ClassGenScoped g) {K : Nat} (L : GenBlockLinkS m g rd K DB)
+    {c t : Nat} (hc : c < K) (hm : (genCi g rd c).member = some t) :
+    GenClsReadS m ψ g rd (genClsS m.M ψ g rd DB Dc mc cvc) c := by
+  have hms : (g.cls.getD (genClsOf rd c) default).member.isSome = true := by
+    simp only [genCi] at hm; rw [hm]; rfl
+  obtain ⟨h1, h2, h3, h4⟩ := genClsS_member (M := m.M) (ψ := ψ) (DB := DB) (Dc := Dc) (mc := mc)
+    (cvc := cvc) hms
+  have hmt : (genClsS m.M ψ g rd DB Dc mc cvc).m c = t := by
+    rw [h3]; simp only [genCi] at hm; rw [hm]; rfl
+  obtain ⟨ht, hind, hlv, hds, hidx⟩ := L.mem c hc t hm
+  have hpl := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
+  refine ⟨fun xs hxl => ?_, ?_, ?_, ?_, ?_, ?_, fun xs hxl hl ty hty is his => ?_⟩
+  · rw [h4, hds, map_params_eval hg (by omega)]
+  · rw [h1, h2, hmt, hind, hlv, List.map_map]; rfl
+  · rw [h1]; exact L.hD
+  · rw [h1, hmt]; exact ht
+  · rw [h1, hds, hg.params_len, L.nP]
+  · rw [h1, hmt, hidx]
+  · have hp := hl.2
+    rw [h1, h2, h4] at hp
+    have his' : FitsS (DB.ids t ψ (xs.take g.nP)) is := by
+      have := his
+      unfold TgtClsS.ids at this
+      rw [h2, h4] at this
+      exact (fitsS_ids_congr h1 hmt).mp this
+    exact L.ids ψ c hc t hm xs hxl hp ty hty is his'
+
+end Member
+
 /-! ## 2. The calls land at live classes -/
 
 section Rows
