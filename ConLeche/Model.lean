@@ -91,8 +91,6 @@ public import ConLeche.Model.Inductives.NestPosAccKit
 public import ConLeche.Model.Inductives.ContAccRel
 public import ConLeche.Model.Inductives.ContAccFrame
 public import ConLeche.Model.Inductives.ContAcc
-public import ConLeche.Model.Inductives.BlockAccRun
-public import ConLeche.Model.Inductives.BlockAccRunCont
 public import ConLeche.Model.Inductives.ClassGenMinor
 public import ConLeche.Model.Inductives.ClassGenUniq
 public import ConLeche.Model.Inductives.GenRecStage
