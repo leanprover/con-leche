@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.BlockInstallS
+public import ConLeche.Model.Inductives.GenClsSem
 import ConLeche.Model.Inductives.BlockEvalKitS
 public import ConLeche.Model.Inductives.StructBodyS
 import ConLeche.Model.RulesS.OpenKit
@@ -168,7 +169,7 @@ theorem blockCtors_find (hndC : (p₁.allCtors.map (·.1.name)).Nodup) {c j : Na
     (hj : j < (blkMem p₁ c).ctors.length) :
     (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? (blkCtor p₁ c j).1.name =
       some (ctorCI p₁ (c, j)) := by
-  rw [consBlockCtors_eq]
+  rw [consBlockCtors_eq_list]
   refine find?_append_nodup ?_
     (List.mem_reverse.mpr (List.mem_map_of_mem ((mem_ctorIx (x := (c, j))).mpr ⟨hc, hj⟩))) _
   rw [List.map_reverse, (List.reverse_perm _).nodup_iff, List.map_map,
@@ -457,6 +458,50 @@ theorem blockTables_towerOk (m : EnvModelS V env) (hoff : OffBase env m.M)
     rw [Nat.zero_add]
     refine ⟨(List.getElem?_eq_some_iff.mp hc).1, ?_⟩
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hc]; rfl) (fun _ => rfl) hT hQ
+
+/-- **The block's constructors' conclusion indices are the datum's** (`GenResIdxS`, the Gen
+lane's premise) at every model of an environment extending the constructors' whose block
+names are the former leaves: `ofStored_resIdx` at each stored constructor. -/
+theorem blockCtors_genResIdx
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hndC : (p.allCtors.map (·.1.name)).Nodup)
+    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (M₀ : Name → List Nat → V) (isorts : List (List Level))
+    (hloc : (BlockDataS.ofRun M₀ p₁ isorts).LvLocal)
+    (hcrest : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∃ ty : Expr,
+      ConLeche.nestCanonCrest p₁.memberNames (p₁.lps.map .param) p₁.nP (blkCtor p₁ c j).1.type
+          = some (blkCrest p₁ c j) ∧
+      (blkCrest p₁ c j).nestOcc p₁.memberNames 0 0 = false ∧
+      ((blkCrest p₁ c j).stripPis (blkCtor p₁ c j).2).isSome = true ∧
+      piBody (blkCtor p₁ c j).2 (blkCrest p₁ c j)
+        = Expr.mkAppN (.fvar (p₁.nP + c) ty) (blkIdxArgs p₁ c j) ∧
+      (blkCrest p₁ c j).constsResolve env = true ∧
+      ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env = true)
+    {E : Env} (mE : EnvModelS V E)
+    (hext : ∀ n ci, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci →
+      E.find? n = some ci)
+    (hM₀ : AgreeOn env M₀ mE.M)
+    (hform : ∀ c, c < p₁.k →
+      mE.M (blkMem p₁ c).cvT.name = (BlockDataS.ofRun M₀ p₁ isorts).formerLeaf c) :
+    GenResIdxS mE (BlockDataS.ofRun M₀ p₁ isorts).toLfp := by
+  obtain ⟨hm, -, -, -, -, -⟩ := blockInds_keeps hInd
+  have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
+  intro c hc j hj cv iT hf ψ ps fs hp hfs
+  have hc' : c < p₁.k := hc
+  have hj' : j < (blkMem p₁ c).ctors.length := hj
+  rw [show (BlockDataS.ofRun M₀ p₁ isorts).toLfp.ctorName c j = (blkCtor p₁ c j).1.name from rfl,
+    hext _ _ (blockCtors_find (hallC ▸ hndC) hc' hj')] at hf
+  obtain ⟨rfl, -, -, -⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj hf)
+  obtain ⟨_, hrun⟩ := blockCtor_run hCtors hc' hj'
+  have hccv := hrun.1.2
+  obtain ⟨-, ⟨cbs, es, hst, -⟩, -⟩ := hrun
+  obtain ⟨hfv, -, -, -⟩ := ConLeche.checkConstantVal_typeWF hccv
+  obtain ⟨ty, hA, -, hsA, hbody, -, hargs⟩ := hcrest c hc' j hj'
+  have hpb := stripPis_snd_eq_piBody _ hst
+  exact ofStored_resIdx (env₀ := env) hM₀ hloc (List.length_map _) (ψ := ψ)
+    (fun mm hmm => by rw [memberNames_getD hmm, hform mm hmm]; rfl) hc' hfv
+    (by rw [hst]; rfl) (T := (blkMem p₁ c).cvT.name) (us := p₁.lps.map .param)
+    (by rw [← hpb, ConLeche.Expr.getAppFn_mkAppN]; rfl) hA hsA hbody hargs hp hfs
 
 end Tables
 

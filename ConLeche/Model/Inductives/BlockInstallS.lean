@@ -28,7 +28,7 @@ own constructor ownership `blockLfpOwn`).  It replaces `Model/Inductives/BlockCo
 
 * **the constructors' cons loop** (`consCtorsS`): a list of fresh constructor constants, each
   valued by a leaf in its stored type at a base model the current one agrees with;
-* **the constructors' environment as a list** (`consBlockCtors_eq`), indexed by the pairs
+* **the constructors' environment as a list** (`consBlockCtors_eq_list`), indexed by the pairs
   (member, constructor) of the block (`ctorIx`);
 * **the leaves' rows** (`blockFormer_row`, `blockCtor_row`): a former's leaf lies in its type at
   the pre-block model, a constructor's at the formers' model `mF` (the override law,
@@ -230,7 +230,7 @@ theorem ctorGroups_flat (p : BlockShape) :
 
 omit [SetTheory V] in
 /-- **The constructors' environment, as a list.** -/
-theorem consBlockCtors_eq (p : BlockShape) (env : Env) :
+theorem consBlockCtors_eq_list (p : BlockShape) (env : Env) :
     ConLeche.consBlockCtors p.nP p.ctorGroups env =
       ⟨((ctorIx p).map (ctorCI p)).reverse ++ env.consts, env.tables⟩ := by
   rw [← ctorGroups_flat, ← consBlockCtors_consts, ← consBlockCtors_tables p.nP p.ctorGroups env]
@@ -452,7 +452,7 @@ theorem blockCtor_parsTeleEq (m : EnvModelS V env) (hoff : OffBase env m.M)
     (evalTele_congr_M hagX _ _ hcrT).symm
   change TeleEq _ (teleS mX.M ψ p₁.nP (blkMem p₁ c).cvT.type) at h1
   rw [h3] at h1
-  exact teleEq_trans h1 h2
+  exact teleEq_comp h1 h2
 
 end Run
 
@@ -657,7 +657,7 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
       exact ConLeche.checkBlockCtors_fresh hCtors _ (List.mem_map_of_mem (blkMem_mem hc)) _
         (blkCtor_mem hj))
     (fun _ h => h) (fun _ _ => rfl) hoffF hcovF
-  rw [consBlockCtors_eq, ← hattach]
+  rw [consBlockCtors_eq_list, ← hattach]
   -- the formers' environment stays below the constructors'
   have hnew : (((ctorIx p₁).attach.map ci).reverse.map (·.name)).Nodup := by
     rw [List.map_reverse, (List.reverse_perm _).nodup_iff,

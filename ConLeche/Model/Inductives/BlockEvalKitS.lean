@@ -20,8 +20,9 @@ Generic laws the block install's lanes share:
   `nestCanonCrest`) reads, at a free-variable valuation `σ`, as its `n`-fold body under the
   values `σ 0, …, σ (n - 1)`; the opening is scoped below `n` (`wscoped_instPisWith_phs`);
 * **a spine up to erasure** (`erasedEq_mkAppN`);
-* **the same at the telescope level** (`evalTele_instPisWith`, `evalTele_erasedEq`,
-  `evalTele_substFvars`): the value telescope of an opened, erased or substituted type;
+* **the same at the telescope level** (`evalTele_eq_of_erasedEq`, `evalTele_substFvars`; the
+  opened type's is `CtorCrestS`'s `evalTele_instPisWith`): the value telescope of an erased or
+  substituted type;
 * **telescopes with the same fits at every prefix agree** (`teleEq_of_prefixFits`): two value
   telescopes of terms whose `k`-prefixes have the same fits for every `k ≤ n` have equal
   domains along the fits (`TeleEq`) — what a binder-wise definitional equality claim gives
@@ -102,61 +103,8 @@ section TeleSteps
 
 variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
 
-/-- **The body's telescope of an instantiated type** is the body's telescope at the instantiated
-valuation. -/
-theorem evalTele_piBody_instantiate1 {a : Expr} (ha : a.looseBVarsBounded 0 = true) :
-    ∀ (len m : Nat) (B : Expr) (k : Nat) (ρ : BVarIdx → V) (xs : List V), xs.length = len →
-      (B.stripPis (len + m)).isSome = true →
-      evalTele M φ σ m (pushList xs ρ) (piBody len (B.instantiate1 a k)) =
-        evalTele M φ σ m (pushList xs (instE k (eval M φ σ ρ a) ρ)) (piBody len B)
-  | 0, m, B, k, ρ, xs, hxs, hs => by
-    rw [List.length_eq_zero_iff.mp hxs]
-    exact (evalTele_instantiate1 ha m B k ρ (by simpa using hs)).2.1
-  | len + 1, m, .forallE A C, k, ρ, xs, hxs, hs => by
-    obtain ⟨y, ys, rfl⟩ : ∃ y ys, xs = y :: ys := by
-      cases xs with
-      | nil => simp at hxs
-      | cons y ys => exact ⟨y, ys, rfl⟩
-    rw [show len + 1 + m = (len + m) + 1 by omega] at hs
-    simp only [Expr.stripPis, Option.isSome_map] at hs
-    show evalTele M φ σ m (pushList ys (push y ρ)) (piBody len (C.instantiate1 a (k + 1))) =
-      evalTele M φ σ m (pushList ys (push y (instE k (eval M φ σ ρ a) ρ))) (piBody len C)
-    rw [evalTele_piBody_instantiate1 ha len m C (k + 1) (push y ρ) ys (by simpa using hxs) hs,
-      eval_closed ha (push y ρ) ρ, ← push_instE]
-  | _ + 1, _, .bvar _, _, _, _, _, h | _ + 1, _, .fvar _ _, _, _, _, _, h
-  | _ + 1, _, .sort _, _, _, _, _, h | _ + 1, _, .const _ _, _, _, _, _, h
-  | _ + 1, _, .app _ _, _, _, _, _, h | _ + 1, _, .lam _ _, _, _, _, _, h
-  | _ + 1, _, .letE _ _ _, _, _, _, _, h | _ + 1, _, .lit _, _, _, _, _, h
-  | _ + 1, _, .proj _ _ _, _, _, _, _, h => by
-    rw [Nat.add_right_comm] at h
-    simp [Expr.stripPis] at h
-
-/-- **The telescope of an opened type** is the body's telescope under the arguments' values. -/
-theorem evalTele_instPisWith (m : Nat) :
-    ∀ (as : List Expr) {ty A : Expr} (ρ : BVarIdx → V), (∀ a ∈ as, a.looseBVarsBounded 0 = true) →
-      (ty.stripPis (as.length + m)).isSome = true → instPisWith as ty = some A →
-      evalTele M φ σ m ρ A =
-        evalTele M φ σ m (pushList (as.map (eval M φ σ ρ)) ρ) (piBody as.length ty)
-  | [], ty, A, ρ, _, _, h => by
-    simp only [ConLeche.instPisWith, Option.some.injEq] at h; subst h; rfl
-  | a :: as, .forallE D B, A, ρ, has, hs, h => by
-    have ha := has a List.mem_cons_self
-    have h' : instPisWith as (B.instantiate1 a) = some A := h
-    simp only [List.length_cons] at hs
-    rw [show as.length + 1 + m = (as.length + m) + 1 by omega] at hs
-    simp only [Expr.stripPis, Option.isSome_map] at hs
-    have hs' := (evalTele_instantiate1 (M := M) (φ := φ) (σ := σ) ha (as.length + m) B 0 ρ hs).1
-    rw [evalTele_instPisWith m as ρ (fun x hx => has x (List.mem_cons_of_mem _ hx)) hs' h',
-      evalTele_piBody_instantiate1 ha as.length m B 0 ρ _ (by simp) hs, instE_zero]
-    rfl
-  | _ :: _, .bvar _, _, _, _, _, h | _ :: _, .fvar _ _, _, _, _, _, h
-  | _ :: _, .sort _, _, _, _, _, h | _ :: _, .const _ _, _, _, _, _, h
-  | _ :: _, .app _ _, _, _, _, _, h | _ :: _, .lam _ _, _, _, _, _, h
-  | _ :: _, .letE _ _ _, _, _, _, _, h | _ :: _, .lit _, _, _, _, _, h
-  | _ :: _, .proj _ _ _, _, _, _, _, h => by simp [ConLeche.instPisWith] at h
-
 /-- **Erasure-equal types have one telescope.** -/
-theorem evalTele_erasedEq : ∀ (n : Nat) {e e' : Expr} (ρ : BVarIdx → V),
+theorem evalTele_eq_of_erasedEq : ∀ (n : Nat) {e e' : Expr} (ρ : BVarIdx → V),
     Expr.ErasedEq e e' → evalTele M φ σ n ρ e = evalTele M φ σ n ρ e'
   | 0, _, _, _, _ => rfl
   | n + 1, .forallE A B, e', ρ, h => by
@@ -166,7 +114,7 @@ theorem evalTele_erasedEq : ∀ (n : Nat) {e e' : Expr} (ρ : BVarIdx → V),
       simp only [evalTele]
       rw [eval_erasedEq A A' ρ hA]
       congr 1; funext x
-      exact evalTele_erasedEq n (push x ρ) hB
+      exact evalTele_eq_of_erasedEq n (push x ρ) hB
     | _ => simp [Expr.ErasedEq] at h
   | _ + 1, .bvar _, e', _, h | _ + 1, .fvar _ _, e', _, h | _ + 1, .sort _, e', _, h
   | _ + 1, .const _ _, e', _, h | _ + 1, .app _ _, e', _, h | _ + 1, .lam _ _, e', _, h
@@ -197,13 +145,13 @@ end TeleSteps
 /-! ## Telescopes with the same prefix fits -/
 
 /-- Agreement along fits is transitive. -/
-theorem teleEq_trans : ∀ {n : Nat} {T T' T'' : TeleS V n}, TeleEq T T' → TeleEq T' T'' →
+theorem teleEq_comp : ∀ {n : Nat} {T T' T'' : TeleS V n}, TeleEq T T' → TeleEq T' T'' →
     TeleEq T T''
   | _, .nil, .nil, .nil, _, _ => trivial
   | _, .cons _ _, .cons _ _, .cons _ _, h, h' => by
     obtain ⟨rfl, h1⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp h
     obtain ⟨rfl, h2⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp h'
-    exact ConLeche.SetTheory.Tower.TeleEq_cons.mpr ⟨rfl, fun a ha => teleEq_trans (h1 a ha) (h2 a ha)⟩
+    exact ConLeche.SetTheory.Tower.TeleEq_cons.mpr ⟨rfl, fun a ha => teleEq_comp (h1 a ha) (h2 a ha)⟩
 
 /-- **Two value telescopes whose prefixes have the same fits agree along the fits** (see the
 module docstring). -/

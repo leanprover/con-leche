@@ -3,12 +3,14 @@ module
 public import ConLeche.Model.Inductives.BlockReadS
 public import ConLeche.Model.Inductives.StructTowerS
 import ConLeche.Model.Inductives.BlockEvalKitS
+import ConLeche.Model.Inductives.CtorCrestS
 import ConLeche.Model.Env.BlockLfpTupS
 import ConLeche.Model.RulesS.Kit
 import ConLeche.Model.RulesS.OpenKit
 import ConLeche.Verify.Inductives.HoleBack
 import ConLeche.SetModel.IdxTuple
 import ConLeche.Model.Inductives.PosOccS
+import ConLeche.Verify.InferLemmas
 import ConLeche.Model.Inductives.BlockFormersS
 
 public section
@@ -204,8 +206,8 @@ theorem override_tele (hloc : d.LvLocal) (hk : d.names.length = d.k) {M : Name �
     rfl
   rw [← holeBack_val hloc hk hM hp,
     ← evalTele_substFvars (fun i _ => holeBack_closed _ _ _ i) n ρ₀ hsA,
-    evalTele_erasedEq n ρ₀ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
-    evalTele_instPisWith n (nestPhs d.nP) ρ₀ hargs (by rw [nestPhs_length]; exact hs) h0,
+    evalTele_eq_of_erasedEq n ρ₀ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
+    (evalTele_instPisWith (nestPhs d.nP) n ρ₀ hargs (by rw [nestPhs_length]; exact hs) h0).2.1,
     nestPhs_map_eval, range_map_crestVal hlen, nestPhs_length,
     RulesS.evalTele_fvar_irrel _ _ n _ hbf]
 
@@ -378,5 +380,211 @@ theorem ofStored_ctorTele {env₀ : Env} {M : Name → List Nat → V} (hM₀ : 
     BlockDataS.override_tele (d := d) hloc hk hM hfv hs hA hsA hp
   rw [ho, ← evalTele_congr_M hM₀ _ _ hAr]
   exact Iff.rfl
+
+/-! ## The override at the conclusion's arguments (`GenResIdxS`) -/
+
+section Args
+
+variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+
+omit [SetTheory V] in
+theorem getAppArgs_instantiate1_const (a : Expr) (k : Nat) :
+    ∀ (e : Expr) {n : Name} {us : List Level}, e.getAppFn = .const n us →
+      (e.instantiate1 a k).getAppFn = .const n us ∧
+        (e.instantiate1 a k).getAppArgs = e.getAppArgs.map (·.instantiate1 a k)
+  | .const _ _, _, _, h => by
+    simp only [Expr.getAppFn] at h; obtain ⟨rfl, rfl⟩ := Expr.const.inj h
+    exact ⟨rfl, rfl⟩
+  | .app f x, n, us, h => by
+    obtain ⟨h1, h2⟩ := getAppArgs_instantiate1_const a k f (n := n) (us := us) h
+    exact ⟨h1, by show (f.instantiate1 a k).getAppArgs ++ [x.instantiate1 a k] = _; simp [h2,
+      Expr.getAppArgs]⟩
+  | .bvar _, _, _, h | .fvar _ _, _, _, h | .sort _, _, _, h | .lam _ _, _, _, h
+  | .forallE _ _, _, _, h | .letE _ _ _, _, _, h | .lit _, _, _, h | .proj _ _ _, _, _, h => by
+    simp [Expr.getAppFn] at h
+
+omit [SetTheory V] in
+theorem getAppFn_piBody_instantiate1 {a : Expr} {k j : Nat} {B : Expr} {n : Name}
+    {us : List Level} (hs : (B.stripPis k).isSome = true)
+    (hB : (piBody k B).getAppFn = .const n us) :
+    (piBody k (B.instantiate1 a j)).getAppFn = .const n us := by
+  rw [piBody_instantiate1 a k j hs]
+  exact (getAppArgs_instantiate1_const a (j + k) _ hB).1
+
+/-- **An opened type's conclusion arguments, read**: the body's arguments under the
+arguments' values (at a constant-headed conclusion). -/
+theorem getAppArgs_instPisWith : ∀ (as : List Expr) {ty A : Expr} (m : Nat) (ρ : BVarIdx → V)
+    (xs : List V), (∀ a ∈ as, a.looseBVarsBounded 0 = true) →
+    (ty.stripPis (as.length + m)).isSome = true → instPisWith as ty = some A → xs.length = m →
+    ∀ {n : Name} {us : List Level}, (piBody (as.length + m) ty).getAppFn = .const n us →
+    (piBody m A).getAppArgs.map (eval M φ σ (pushList xs ρ)) =
+      (piBody (as.length + m) ty).getAppArgs.map
+        (eval M φ σ (pushList xs (pushList (as.map (eval M φ σ ρ)) ρ)))
+  | [], ty, A, m, ρ, xs, _, _, h, _, _, _, _ => by
+    simp only [ConLeche.instPisWith, Option.some.injEq] at h; subst h
+    simp only [List.length_nil, Nat.zero_add, List.map_nil]; rfl
+  | a :: as, .forallE D B, A, m, ρ, xs, has, hs, h, hxs, n, us, hB => by
+    have ha := has a List.mem_cons_self
+    have h' : instPisWith as (B.instantiate1 a) = some A := h
+    simp only [List.length_cons] at hs hB
+    rw [show as.length + 1 + m = (as.length + m) + 1 by omega] at hs hB
+    simp only [Expr.stripPis, Option.isSome_map] at hs
+    have hB' : (piBody (as.length + m) B).getAppFn = .const n us := hB
+    have hs' := (evalTele_instantiate1 (M := M) (φ := φ) (σ := σ) ha (as.length + m) B 0 ρ hs).1
+    rw [getAppArgs_instPisWith as m ρ xs (fun x hx => has x (List.mem_cons_of_mem _ hx)) hs' h'
+      hxs (getAppFn_piBody_instantiate1 hs hB'),
+      piBody_instantiate1 a _ 0 hs, (getAppArgs_instantiate1_const a _ _ hB').2, List.map_map]
+    rw [show (a :: as).length + m = (as.length + m) + 1 by simp; omega]
+    show _ = (piBody (as.length + m) B).getAppArgs.map _
+    refine List.map_congr_left fun x _ => ?_
+    simp only [Function.comp_apply]
+    rw [eval_instantiate1 ha, Nat.zero_add, eval_closed ha _ ρ]
+    congr 1
+    rw [show as.length + m = 0 + (as.map (eval M φ σ ρ)).length + xs.length by simp only [List.length_map]; omega,
+      ← pushList_instE, ← pushList_instE, instE_zero]
+    rfl
+  | _ :: _, .bvar _, _, _, _, _, _, _, h, _, _, _, _
+  | _ :: _, .fvar _ _, _, _, _, _, _, _, h, _, _, _, _
+  | _ :: _, .sort _, _, _, _, _, _, _, h, _, _, _, _
+  | _ :: _, .const _ _, _, _, _, _, _, _, h, _, _, _, _
+  | _ :: _, .app _ _, _, _, _, _, _, _, h, _, _, _, _
+  | _ :: _, .lam _ _, _, _, _, _, _, _, h, _, _, _, _
+  | _ :: _, .letE _ _ _, _, _, _, _, _, _, h, _, _, _, _
+  | _ :: _, .lit _, _, _, _, _, _, _, h, _, _, _, _
+  | _ :: _, .proj _ _ _, _, _, _, _, _, _, h, _, _, _, _ => by
+    simp [ConLeche.instPisWith] at h
+
+/-- Erasure-equal terms have arguments of equal values. -/
+theorem getAppArgs_eval_erasedEq : ∀ {X Y : Expr} (ρ : BVarIdx → V), Expr.ErasedEq X Y →
+    X.getAppArgs.map (eval M φ σ ρ) = Y.getAppArgs.map (eval M φ σ ρ)
+  | .app f a, .app g b, ρ, ⟨hf, ha⟩ => by
+    simp only [Expr.getAppArgs, List.map_append, List.map_cons, List.map_nil]
+    rw [getAppArgs_eval_erasedEq ρ hf, eval_erasedEq a b ρ ha]
+  | .app _ _, .bvar _, _, h | .app _ _, .fvar _ _, _, h | .app _ _, .sort _, _, h
+  | .app _ _, .const _ _, _, h | .app _ _, .lam _ _, _, h | .app _ _, .forallE _ _, _, h
+  | .app _ _, .letE _ _ _, _, h | .app _ _, .lit _, _, h | .app _ _, .proj _ _ _, _, h => h.elim
+  | .bvar _, Y, _, h | .fvar _ _, Y, _, h | .sort _, Y, _, h | .const _ _, Y, _, h
+  | .lam _ _, Y, _, h | .forallE _ _, Y, _, h | .letE _ _ _, Y, _, h | .lit _, Y, _, h
+  | .proj _ _ _, Y, _, h => by cases Y <;> simp_all [Expr.ErasedEq, Expr.getAppArgs]
+
+omit [SetTheory V] in
+theorem ErasedEq.piBody : ∀ (n : Nat) {a b : Expr}, Expr.ErasedEq a b →
+    Expr.ErasedEq (piBody n a) (piBody n b)
+  | 0, _, _, h => h
+  | n + 1, .forallE _ B, .forallE _ B', h => ErasedEq.piBody n h.2
+  | _ + 1, .forallE _ _, .bvar _, h | _ + 1, .forallE _ _, .fvar _ _, h
+  | _ + 1, .forallE _ _, .sort _, h | _ + 1, .forallE _ _, .const _ _, h
+  | _ + 1, .forallE _ _, .app _ _, h | _ + 1, .forallE _ _, .lam _ _, h
+  | _ + 1, .forallE _ _, .letE _ _ _, h | _ + 1, .forallE _ _, .lit _, h
+  | _ + 1, .forallE _ _, .proj _ _ _, h => h.elim
+  | n + 1, .bvar _, b, h | n + 1, .fvar _ _, b, h | n + 1, .sort _, b, h
+  | n + 1, .const _ _, b, h | n + 1, .app _ _, b, h | n + 1, .lam _ _, b, h
+  | n + 1, .letE _ _ _, b, h | n + 1, .lit _, b, h | n + 1, .proj _ _ _, b, h => by
+    cases b <;> first | exact h | exact h.elim
+
+omit [SetTheory V] in
+theorem piBody_substFvars {b D : Nat} {s : Nat → Expr} : ∀ (n : Nat) {e : Expr},
+    (e.stripPis n).isSome = true →
+    piBody n (Expr.substFvars b D s e) = Expr.substFvars b D s (piBody n e)
+  | 0, _, _ => rfl
+  | n + 1, .forallE A B, h => by
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    exact piBody_substFvars n h
+  | _ + 1, .bvar _, h | _ + 1, .fvar _ _, h | _ + 1, .sort _, h | _ + 1, .const _ _, h
+  | _ + 1, .app _ _, h | _ + 1, .lam _ _, h | _ + 1, .letE _ _ _, h | _ + 1, .lit _, h
+  | _ + 1, .proj _ _ _, h => by simp [Expr.stripPis] at h
+
+omit [SetTheory V] in
+theorem substFvars_mkAppN_list {b D : Nat} {s : Nat → Expr} : ∀ (as : List Expr) (f : Expr),
+    Expr.substFvars b D s (Expr.mkAppN f as) =
+      Expr.mkAppN (Expr.substFvars b D s f) (as.map (Expr.substFvars b D s))
+  | [], _ => rfl
+  | a :: as, f => substFvars_mkAppN_list as (.app f a)
+
+omit [SetTheory V] in
+theorem hasFvar_getAppArgs : ∀ (e : Expr), e.hasFvar = false → ∀ x ∈ e.getAppArgs,
+    x.hasFvar = false
+  | .app f a, h, x, hx => by
+    simp only [Expr.hasFvar, Bool.or_eq_false_iff] at h
+    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
+    rcases hx with hx | rfl
+    · exact hasFvar_getAppArgs f h.1 x hx
+    · exact h.2
+  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
+  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
+  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
+
+end Args
+
+/-- **The override at the conclusion's index arguments** (the Gen lane's `GenResIdxS`): at a
+model whose block names are the former leaves, fitting parameters and fields at the carrier's
+holes, a stored constructor type's conclusion arguments past its parameters read as the datum's
+result indices. -/
+theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : AgreeOn env₀ M₀ M)
+    (hloc : (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
+      ctorName nF crest idxArgs).LvLocal) (hk : names.length = k) {ψ : Name → Nat}
+    (hM : ∀ mm, mm < k → M (names.getD mm .anonymous) (lps.map ψ) =
+      (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors ctorName nF
+        crest idxArgs).formerLeaf mm (lps.map ψ))
+    {c j : Nat} (hc : c < k) {cty : Expr} (hfv : cty.hasFvar = false)
+    (hs : (cty.stripPis (nP + nF c j)).isSome = true) {T : Name} {us : List Level}
+    (hhead : (piBody (nP + nF c j) cty).getAppFn = .const T us)
+    (hA : ConLeche.nestCanonCrest names (lps.map .param) nP cty = some (crest c j))
+    (hsA : ((crest c j).stripPis (nF c j)).isSome = true) {ty : Expr}
+    (hbody : piBody (nF c j) (crest c j) = Expr.mkAppN (.fvar (nP + c) ty) (idxArgs c j))
+    (hargs : ∀ a ∈ idxArgs c j, a.constsResolve env₀ = true) :
+    let d := BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
+      ctorName nF crest idxArgs
+    ∀ {ps fs : List V}, FitsS (d.params ψ) ps →
+      FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) fs →
+      ((piBody (nF c j) (piBody nP cty)).getAppArgs.drop nP).map
+          (eval M ψ σ₀ (pushList fs (pushList ps ρ₀))) =
+        d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs := by
+  intro d ps fs hp hfs
+  have hlen : ps.length = nP := hp.length_eq
+  have hlf : fs.length = nF c j := hfs.length_eq
+  obtain ⟨A0, h0, hcr⟩ := Option.map_eq_some_iff.mp hA
+  have hval : substFvarsVal M ψ (nP + names.length) (nP + names.length)
+      (holeBack names (lps.map .param) nP) (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))
+      = crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) :=
+    BlockDataS.holeBack_val (d := d) hloc hk hM hp
+  have herased := holeBack_erasedEq (names := names) (us := lps.map .param) (b := nP + names.length)
+    (D := nP + names.length) (Nat.le_refl _) hfv h0
+  rw [hcr] at herased
+  have hpb := ErasedEq.piBody (nF c j) herased
+  rw [piBody_substFvars _ hsA, hbody, substFvars_mkAppN_list] at hpb
+  have hsc : Expr.substFvars (nP + names.length) (nP + names.length)
+      (holeBack names (lps.map .param) nP) (.fvar (nP + c) ty) =
+      Expr.mkAppN (.const (names.getD c .anonymous) (lps.map .param)) (nestPhs nP) := by
+    rw [ConLeche.Expr.substFvars_fvar_lt (by omega)]
+    show (if nP + c < nP then _ else _) = _
+    simp only [show ¬ (nP + c < nP) by omega, ↓reduceIte, Nat.add_sub_cancel_left]
+  rw [hsc] at hpb
+  -- the crest side
+  have hA' := getAppArgs_eval_erasedEq (M := M) (φ := ψ) (σ := (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) (pushList fs ρ₀) hpb
+  rw [ConLeche.Expr.getAppArgs_mkAppN, ConLeche.Expr.getAppArgs_mkAppN] at hA'
+  -- the stored side
+  have hargs0 : ∀ a ∈ nestPhs nP, a.looseBVarsBounded 0 = true := by
+    intro a ha
+    simp only [nestPhs, List.mem_map, List.mem_range] at ha
+    obtain ⟨i, -, rfl⟩ := ha
+    rfl
+  have hB := getAppArgs_instPisWith (M := M) (φ := ψ) (σ := (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) (nestPhs nP) (nF c j) ρ₀ fs hargs0
+    (by rw [nestPhs_length]; exact hs) h0 hlf (by rw [nestPhs_length]; exact hhead)
+  rw [nestPhs_map_eval, range_map_crestVal hlen, nestPhs_length] at hB
+  have hbf : (piBody (nP + nF c j) cty).hasFvar = false :=
+    ConLeche.Expr.not_hasFvar_of_fvarsBelow_zero (RulesS.fvarsBelow_piBody _
+      (Expr.WScoped.of_not_hasFvar (d := 0) hfv).fvarsBelow)
+  rw [← piBody_add, List.map_drop]
+  rw [show (piBody (nP + nF c j) cty).getAppArgs.map (eval M ψ σ₀ (pushList fs (pushList ps ρ₀))) =
+      (piBody (nP + nF c j) cty).getAppArgs.map (eval M ψ (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (pushList fs (pushList ps ρ₀))) from
+    List.map_congr_left fun x hx => eval_fvar_irrel (hasFvar_getAppArgs _ hbf x hx) _ _ _]
+  rw [← hB, ← hA']
+  simp only [Expr.getAppArgs, List.nil_append, List.map_append]
+  rw [List.drop_left' (by simp [nestPhs_length]), List.map_map]
+  show _ = (idxArgs c j).map (eval M₀ ψ (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (pushList fs ρ₀))
+  refine List.map_congr_left fun a ha => ?_
+  simp only [Function.comp_apply]
+  rw [eval_substFvars (fun i _ => holeBack_closed _ _ _ i), hval, eval_congr_M hM₀ _ (hargs a ha)]
 
 end ConLeche.Model
