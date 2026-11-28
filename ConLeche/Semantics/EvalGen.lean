@@ -366,4 +366,140 @@ theorem evalTele_classGenRecTy {g : ClassGen} (hg : ClassGenScoped g) {c : Nat} 
     simp only [List.length_append, List.length_singleton]
     exact List.take_of_length_le (by simp; omega)
 
+/-- **A spine of the opened variables `d, d+1, …`** reads, at the values `as` set from level
+`d`, as the first values. -/
+theorem eval_fvars_setFsAt (σ : Nat → V) (ρ : BVarIdx → V) {fs : List Expr} {d : Nat}
+    (hfs : ∀ (k : Nat) (x : Expr), fs[k]? = some x → ∃ ty, x = .fvar (d + k) ty)
+    {as : List V} (hl : fs.length ≤ as.length) :
+    fs.map (eval M φ (setFs σ d as) ρ) = as.take fs.length := by
+  refine List.ext_getElem (by simp; omega) fun k h1 h2 => ?_
+  simp only [List.getElem_map, List.getElem_take]
+  have hk : k < fs.length := by simpa using h1
+  obtain ⟨ty, hx⟩ := hfs k _ (List.getElem?_eq_getElem hk)
+  rw [hx, eval_fvar, setFs_at as (by omega), List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (by omega), Option.getD_some]
+
+/-! ## 7. Instantiated telescopes -/
+
+/-- The body past `k` binders of an instantiated telescope is the instantiated body. -/
+theorem piBody_instantiate1 {a : Expr} :
+    ∀ (k : Nat) (b : Expr) (j : Nat), (b.stripPis k).isSome = true →
+      piBody k (b.instantiate1 a j) = (piBody k b).instantiate1 a (j + k)
+  | 0, _, _, _ => rfl
+  | k + 1, .forallE A C, j, h => by
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    simp only [Expr.instantiate1, piBody]
+    rw [piBody_instantiate1 k C (j + 1) h, show j + 1 + k = j + (k + 1) by omega]
+  | _ + 1, .bvar _, _, h | _ + 1, .fvar _ _, _, h | _ + 1, .sort _, _, h
+  | _ + 1, .const _ _, _, h | _ + 1, .app _ _, _, h | _ + 1, .lam _ _, _, h
+  | _ + 1, .letE _ _ _, _, h | _ + 1, .lit _, _, h | _ + 1, .proj _ _ _, _, h => by
+    simp [Expr.stripPis] at h
+
+/-- The binders past `k` of a telescope. -/
+theorem stripPis_piBody :
+    ∀ (k n : Nat) (b : Expr), (b.stripPis (k + n)).isSome = true →
+      ((piBody k b).stripPis n).isSome = true
+  | 0, n, b, h => by rw [Nat.zero_add] at h; exact h
+  | k + 1, n, .forallE A C, h => by
+    rw [show k + 1 + n = (k + n) + 1 by omega] at h
+    simp only [Expr.stripPis, Option.isSome_map] at h
+    exact stripPis_piBody k n C h
+  | k + 1, n, .bvar _, h | k + 1, n, .fvar _ _, h | k + 1, n, .sort _, h
+  | k + 1, n, .const _ _, h | k + 1, n, .app _ _, h | k + 1, n, .lam _ _, h
+  | k + 1, n, .letE _ _ _, h | k + 1, n, .lit _, h | k + 1, n, .proj _ _ _, h => by
+    rw [show k + 1 + n = (k + n) + 1 by omega] at h
+    simp [Expr.stripPis] at h
+
+/-- A telescope with more binders has fewer. -/
+theorem stripPis_isSome_le : ∀ {k n : Nat} {e : Expr}, k ≤ n → (e.stripPis n).isSome = true →
+    (e.stripPis k).isSome = true
+  | 0, _, _, _, _ => rfl
+  | k + 1, n + 1, .forallE _ C, h, hs => by
+    simp only [Expr.stripPis, Option.isSome_map] at hs ⊢
+    exact stripPis_isSome_le (by omega) hs
+  | _ + 1, 0, _, h, _ => absurd h (by omega)
+  | _ + 1, _ + 1, .bvar _, _, h | _ + 1, _ + 1, .fvar _ _, _, h | _ + 1, _ + 1, .sort _, _, h
+  | _ + 1, _ + 1, .const _ _, _, h | _ + 1, _ + 1, .app _ _, _, h
+  | _ + 1, _ + 1, .lam _ _, _, h | _ + 1, _ + 1, .letE _ _ _, _, h
+  | _ + 1, _ + 1, .lit _, _, h | _ + 1, _ + 1, .proj _ _ _, _, h => by simp [Expr.stripPis] at h
+
+/-- **A telescope instantiated at closed arguments** (`instPisWith`) reads as the telescope's
+rest under the arguments' values. -/
+theorem evalTele_instPisWith (σ : Nat → V) :
+    ∀ (ds : List Expr) {F r : Expr} (ρ : BVarIdx → V) (n : Nat),
+      ConLeche.instPisWith ds F = some r → (∀ a ∈ ds, a.looseBVarsBounded 0 = true) →
+      (F.stripPis (ds.length + n)).isSome = true →
+      evalTele M φ σ n ρ r =
+          evalTele M φ σ n (pushList (ds.map (eval M φ σ ρ)) ρ) (piBody ds.length F) ∧
+        ∀ as : List V, as.length = n →
+          eval M φ σ (pushList as ρ) (piBody n r) =
+            eval M φ σ (pushList as (pushList (ds.map (eval M φ σ ρ)) ρ))
+              (piBody n (piBody ds.length F))
+  | [], F, r, ρ, n, h, _, _ => by
+    simp only [ConLeche.instPisWith, Option.some.injEq] at h
+    subst h
+    exact ⟨rfl, fun _ _ => rfl⟩
+  | a :: ds, .forallE A b, r, ρ, n, h, hds, hs => by
+    simp only [ConLeche.instPisWith] at h
+    have ha := hds a List.mem_cons_self
+    have hds' : ∀ x ∈ ds, x.looseBVarsBounded 0 = true :=
+      fun x hx => hds x (List.mem_cons_of_mem _ hx)
+    have hsb : (b.stripPis (ds.length + n)).isSome = true := by
+      rw [List.length_cons, show ds.length + 1 + n = (ds.length + n) + 1 by omega] at hs
+      simpa [Expr.stripPis] using hs
+    have hsb' := (evalTele_instantiate1 (M := M) (φ := φ) (σ := σ) ha (ds.length + n) b 0 ρ
+      hsb).1
+    obtain ⟨ih1, ih2⟩ := evalTele_instPisWith σ ds ρ n h hds' hsb'
+    have hpk := stripPis_piBody ds.length n b hsb
+    have hstr : (b.stripPis ds.length).isSome = true :=
+      stripPis_isSome_le (Nat.le_add_right _ _) hsb
+    have hlen : (ds.map (eval M φ σ ρ)).length = ds.length := List.length_map _
+    obtain ⟨-, hT, hB⟩ := evalTele_instantiate1 (M := M) (φ := φ) (σ := σ) ha n
+      (piBody ds.length b) (0 + ds.length) (pushList (ds.map (eval M φ σ ρ)) ρ) hpk
+    have hpush : instE (0 + ds.length) (eval M φ σ (pushList (ds.map (eval M φ σ ρ)) ρ) a)
+        (pushList (ds.map (eval M φ σ ρ)) ρ) =
+        pushList (ds.map (eval M φ σ ρ)) (push (eval M φ σ ρ a) ρ) := by
+      rw [eval_closed ha _ ρ, ← hlen, ← pushList_instE, instE_zero]
+    refine ⟨?_, fun as has => ?_⟩
+    · rw [ih1, piBody_instantiate1 ds.length b 0 hstr, hT, hpush]; rfl
+    · rw [ih2 as has, piBody_instantiate1 ds.length b 0 hstr, hB as has, hpush]; rfl
+  | _ :: _, .bvar _, _, _, _, h, _, _ | _ :: _, .fvar _ _, _, _, _, h, _, _
+  | _ :: _, .sort _, _, _, _, h, _, _ | _ :: _, .const _ _, _, _, _, h, _, _
+  | _ :: _, .app _ _, _, _, _, h, _, _ | _ :: _, .lam _ _, _, _, _, h, _, _
+  | _ :: _, .letE _ _ _, _, _, _, h, _, _ | _ :: _, .lit _, _, _, _, h, _, _
+  | _ :: _, .proj _ _ _, _, _, _, h, _, _ => by simp [ConLeche.instPisWith] at h
+
+/-! ## 8. A class's major -/
+
+open ConLeche (ClassGen ClassGenScoped) in
+/-- **A class's index binders and major, opened at `d ≥ nP`** (`ClassGen.major`), on values:
+the binders are the value telescope of the class's former instantiated at its parameters, and
+the major at index values `is` is the class's inductive applied to the parameters' values and
+`is`. -/
+theorem eval_classMajor {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat}
+    (hc : c < g.cls.length) (hd : g.nP ≤ d) {ifs : List Expr} {maj : Expr}
+    (h : g.major c d = some (ifs, maj)) (σ : Nat → V) (ρ : BVarIdx → V) :
+    ∃ ty, ConLeche.instPisWith (g.cls.getD c default).ds (g.formerTys.getD c default) = some ty ∧
+      ConLeche.ScB d ty ∧ ifs.length = (g.cls.getD c default).nIdx ∧
+      HEq (openTele M φ ρ σ d (ifs.map g.binder))
+        (evalTele M φ σ (g.cls.getD c default).nIdx ρ ty) ∧
+      ∀ is : List V, is.length = (g.cls.getD c default).nIdx →
+        eval M φ (setFs σ d is) ρ maj =
+          appList (M (g.cls.getD c default).ind
+              ((g.cls.getD c default).lvls.map (Level.eval φ)))
+            ((g.cls.getD c default).ds.map (eval M φ σ ρ) ++ is) := by
+  obtain ⟨ty, body, hty, hop, rfl⟩ := ClassGen.major_inv h
+  have hty' : ConLeche.ScB d ty := ConLeche.ScB.of_instPisWith hty
+    ((hg.former c hc).mono (Nat.zero_le _)) (fun e he => (hg.ds c e he).mono hd)
+  obtain ⟨hl, hheq, -⟩ := openTele_openPisAtFvars (M := M) (φ := φ) ρ _ σ hop hty'.1.fvarsBelow
+  obtain ⟨-, hfvs, -⟩ := ConLeche.ScB.openPis hop hty'
+  refine ⟨ty, hty, hty', hl, hheq, fun is his => ?_⟩
+  rw [eval_mkAppN_appList, eval_const, List.map_append]
+  congr 2
+  · exact List.map_congr_left fun e he =>
+      eval_congr_σ (fun l hl' => setFs_lt is hl') ρ (((hg.ds c e he).mono hd).1.fvarsBelow)
+  · rw [eval_fvars_setFsAt σ ρ (fun k x hx => by
+      obtain ⟨ty', hx', -⟩ := hfvs k x hx; exact ⟨ty', hx'⟩) (by omega)]
+    exact List.take_of_length_le (by omega)
+
 end ConLeche.Sem
