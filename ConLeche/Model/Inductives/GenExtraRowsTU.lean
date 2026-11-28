@@ -207,13 +207,13 @@ nonzero), is the injection of a hole fit at the class's parameters (`carrier_cas
 fields; the class's own spine at the comparand levels (`GenCtorBackS` (b)) has the same value. -/
 theorem genExtraTS_of {M' : Name → List Nat → V} {env₃ : Env} (hS : ∀ ψ, (Gm ψ).Split)
     {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule} (hc : c < K)
-    (hsp : GenSpineS M' Gm φ cv mI rP c) (hnz : GenNZS env₃ M' Gm φ cv rP rl c)
+    (hsp : GenSpineS M' Gm φ cv mI rP c) (hnz : GenNZS env₃ M' Gm φ cv mI rP rl c)
     (hb : GenCtorBackS M' env₃ Gm φ cv rP rl c) :
     GenExtraTS env₃ M' φ cv mI rP rl := by
   intro us hus cvj cnP cnF iT hfj hnzj usj husj xs ys hxl hyl hfit hfitj hspj hne
   obtain ⟨j, hj, hown, hback⟩ := hb us hus cvj cnP cnF iT hfj
   obtain ⟨hwj, hfl, happ⟩ := hown usj husj ys hyl hfitj hspj
-  have hw := hnz us hus cvj cnP cnF iT hfj hnzj
+  have hw := hnz us hus cvj cnP cnF iT hfj hnzj xs _ hxl hfit
   obtain ⟨hl, -, hti, hx⟩ := genMajor_of_split hS hc hsp hus hfit
   have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
   have hcl := hok.cl c hc
