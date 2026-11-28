@@ -220,8 +220,8 @@ theorem blockTables_towerOk (m : EnvModelS V env) (hoff : OffBase env m.M)
       ((blkCrest p₁ c j).stripPis (blkCtor p₁ c j).2).isSome = true ∧
       piBody (blkCtor p₁ c j).2 (blkCrest p₁ c j)
         = Expr.mkAppN (.fvar (p₁.nP + c) ty) (blkIdxArgs p₁ c j) ∧
-      (blkCrest p₁ c j).constsResolve env = true ∧
-      ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env = true)
+      (blkCrest p₁ c j).constsResolve env₁ = true ∧
+      ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env₁ = true)
     (hfieldsZ : ∀ (ψ : Name → Nat) (ps : List V),
       FitsS ((BlockDataS.ofRun m.M p₁ isorts).params ψ) ps →
       (BlockDataS.ofRun m.M p₁ isorts).w ψ = 0 → p₁.isProp = false →
@@ -233,7 +233,7 @@ theorem blockTables_towerOk (m : EnvModelS V env) (hoff : OffBase env m.M)
     {E : Env} {M : Name → List Nat → V}
     (hext : ∀ n ci, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci →
       E.find? n = some ci)
-    (hM₀ : AgreeOn env m.M M)
+    (hM₀ : AgreeOn env m.M M) (hOff : AgreeOff env₁ p₁.memberNames m.M M)
     (hform : ∀ c, c < p₁.k →
       M (blkMem p₁ c).cvT.name = (BlockDataS.ofRun m.M p₁ isorts).formerLeaf c)
     (hctorM : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ vals : List Nat,
@@ -299,7 +299,7 @@ theorem blockTables_towerOk (m : EnvModelS V env) (hoff : OffBase env m.M)
     rw [hlC] at hlpd
     have hsc' : ((blkCtor p₁ i 0).1.type.stripPis (p₁.nP + (blkCtor p₁ i 0).2)).isSome = true := by
       rw [hst]; rfl
-    obtain ⟨ty, hAc, -, hsA, -, hAr, -⟩ := hcrest i hc 0 hj0
+    obtain ⟨ty, hAc, hocc, hsA, -, hAr, -⟩ := hcrest i hc 0 hj0
     -- the family at a use's levels
     have hfam : ∀ us : List Level, us.length = p₁.lps.length →
         let F := StructFamS.ofBlock hcl hc hn hI (lv φ us)
@@ -310,8 +310,8 @@ theorem blockTables_towerOk (m : EnvModelS V env) (hoff : OffBase env m.M)
       refine ⟨by show _ = _; rw [hTn, hform i hc]; rfl,
         by show _ = _; rw [hctorM i hc 0 hj0 _ (by simp [hus])]; rfl, fun ys hys => ?_⟩
       rw [teleS_instLevels_assign hus hlpd]
-      exact ofStored_ctorTele (env₀ := env) hM₀ hloc hlen (ψ := Level.assign p₁.lps (lv φ us))
-        (fun mm hmm => by rw [memberNames_getD hmm, hform mm hmm]; rfl) hfv hsc' hAc hsA hAr
+      exact ofStored_ctorTele (env₀ := env₁) hOff hloc hlen (ψ := Level.assign p₁.lps (lv φ us))
+        (fun mm hmm => by rw [memberNames_getD hmm, hform mm hmm]; rfl) hfv hsc' hAc hsA hAr hocc
         (hte i hc 0 hj0 _) ys hys
     have hTex : ∃ (cvT : ConstantVal) (capsT : IndCaps),
         E'.find? (blkMem p₁ i).declared.name = some (.indInfo cvT capsT) ∧
@@ -475,12 +475,12 @@ theorem blockCtors_genResIdx
       ((blkCrest p₁ c j).stripPis (blkCtor p₁ c j).2).isSome = true ∧
       piBody (blkCtor p₁ c j).2 (blkCrest p₁ c j)
         = Expr.mkAppN (.fvar (p₁.nP + c) ty) (blkIdxArgs p₁ c j) ∧
-      (blkCrest p₁ c j).constsResolve env = true ∧
-      ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env = true)
+      (blkCrest p₁ c j).constsResolve env₁ = true ∧
+      ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env₁ = true)
     {E : Env} (mE : EnvModelS V E)
     (hext : ∀ n ci, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci →
       E.find? n = some ci)
-    (hM₀ : AgreeOn env M₀ mE.M)
+    (hM₀ : AgreeOff env₁ p₁.memberNames M₀ mE.M)
     (hform : ∀ c, c < p₁.k →
       mE.M (blkMem p₁ c).cvT.name = (BlockDataS.ofRun M₀ p₁ isorts).formerLeaf c) :
     GenResIdxS mE (BlockDataS.ofRun M₀ p₁ isorts).toLfp := by
@@ -496,12 +496,12 @@ theorem blockCtors_genResIdx
   have hccv := hrun.1.2
   obtain ⟨-, ⟨cbs, es, hst, -⟩, -⟩ := hrun
   obtain ⟨hfv, -, -, -⟩ := ConLeche.checkConstantVal_typeWF hccv
-  obtain ⟨ty, hA, -, hsA, hbody, -, hargs⟩ := hcrest c hc' j hj'
+  obtain ⟨ty, hA, hocc, hsA, hbody, -, hargs⟩ := hcrest c hc' j hj'
   have hpb := stripPis_snd_eq_piBody _ hst
-  exact ofStored_resIdx (env₀ := env) hM₀ hloc (List.length_map _) (ψ := ψ)
+  exact ofStored_resIdx (env₀ := env₁) hM₀ hloc (List.length_map _) (ψ := ψ)
     (fun mm hmm => by rw [memberNames_getD hmm, hform mm hmm]; rfl) hc' hfv
     (by rw [hst]; rfl) (T := (blkMem p₁ c).cvT.name) (us := p₁.lps.map .param)
-    (by rw [← hpb, ConLeche.Expr.getAppFn_mkAppN]; rfl) hA hsA hbody hargs hp hfs
+    (by rw [← hpb, ConLeche.Expr.getAppFn_mkAppN]; rfl) hA hsA hbody hocc hargs hp hfs
 
 end Tables
 

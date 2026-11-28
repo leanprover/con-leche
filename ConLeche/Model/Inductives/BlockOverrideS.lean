@@ -266,7 +266,7 @@ variable {M₀ : Name → List Nat → V} {names lps : List Name} {k nP : Nat} {
 /-- **A stored constructor type's value at the real model** (see the module docstring): the
 parameters, then the fields with holes at the carrier, into the carrier's fibre at the result
 indices. -/
-theorem ofStored_ctorType_eval {env₀ : Env} {M : Name → List Nat → V} (hM₀ : AgreeOn env₀ M₀ M)
+theorem ofStored_ctorType_eval {env₀ : Env} {M : Name → List Nat → V} (hM₀ : AgreeOff env₀ names M₀ M)
     (hloc : (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs).LvLocal) (hk : names.length = k) {ψ : Name → Nat}
     (hM : ∀ mm, mm < k → M (names.getD mm .anonymous) (lps.map ψ) =
@@ -278,6 +278,7 @@ theorem ofStored_ctorType_eval {env₀ : Env} {M : Name → List Nat → V} (hM�
     (hsA : ((crest c j).stripPis (nF c j)).isSome = true) {ty : Expr}
     (hbody : piBody (nF c j) (crest c j) = Expr.mkAppN (.fvar (nP + c) ty) (idxArgs c j))
     (hAr : (crest c j).constsResolve env₀ = true)
+    (hocc : (crest c j).nestOcc names 0 0 = false)
     (hargs : ∀ a ∈ idxArgs c j, a.constsResolve env₀ = true) :
     let d := BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs
@@ -299,7 +300,7 @@ theorem ofStored_ctorType_eval {env₀ : Env} {M : Name → List Nat → V} (hM�
   rw [ho, eval_piTele (nF c j) ρ₀ hsA]
   obtain ⟨hT, hb⟩ := ofStored_ctor_reads (names := names) (lps := lps) (k := k)
     (resSort := resSort) (nIdx := nIdx) (formerTy := formerTy) (u := u) (nctors := nctors)
-    (ctorName := ctorName) (nP := nP) hM₀ hAr hargs hbody ψ ps
+    (ctorName := ctorName) (nP := nP) hM₀ hAr hocc hargs hbody ψ ps
     (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) hp.length_eq
   refine piTele_congr_tele hT fun fs hfs => ?_
   rw [hb fs, LfpDatumS.holes_getD (D := d.toLfp) hc]
@@ -350,7 +351,7 @@ theorem ofStored_ctorLeaf_mem {d : BlockDataS V} {c j : Nat} (hc : c < d.k) (hj 
 /-- **A structure-like member's constructor telescope** at the real model (`CtorTeleS` of
 `StructFamS.ofBlock`): a spine of the constructor's arity fits its stored type exactly where its
 parameters fit the block's and its fields the fields with holes at the carrier. -/
-theorem ofStored_ctorTele {env₀ : Env} {M : Name → List Nat → V} (hM₀ : AgreeOn env₀ M₀ M)
+theorem ofStored_ctorTele {env₀ : Env} {M : Name → List Nat → V} (hM₀ : AgreeOff env₀ names M₀ M)
     (hloc : (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs).LvLocal) (hk : names.length = k) {ψ : Name → Nat}
     (hM : ∀ mm, mm < k → M (names.getD mm .anonymous) (lps.map ψ) =
@@ -360,7 +361,8 @@ theorem ofStored_ctorTele {env₀ : Env} {M : Name → List Nat → V} (hM₀ : 
     (hs : (cty.stripPis (nP + nF c j)).isSome = true)
     (hA : ConLeche.nestCanonCrest names (lps.map .param) nP cty = some (crest c j))
     (hsA : ((crest c j).stripPis (nF c j)).isSome = true)
-    (hAr : (crest c j).constsResolve env₀ = true) :
+    (hAr : (crest c j).constsResolve env₀ = true)
+    (hocc : (crest c j).nestOcc names 0 0 = false) :
     let d := BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs
     TeleEq (teleS M ψ nP cty) (d.params ψ) →
@@ -378,7 +380,7 @@ theorem ofStored_ctorTele {env₀ : Env} {M : Name → List Nat → V} (hM₀ : 
   refine and_congr_right fun hp => ?_
   have ho : evalTele M ψ σ₀ (nF c j) (pushList (ys.take nP) ρ₀) (piBody nP cty) = _ :=
     BlockDataS.override_tele (d := d) hloc hk hM hfv hs hA hsA hp
-  rw [ho, ← evalTele_congr_M hM₀ _ _ hAr]
+  rw [ho, ← evalTele_congr_off hM₀ _ _ hAr hocc]
   exact Iff.rfl
 
 /-! ## The override at the conclusion's arguments (`GenResIdxS`) -/
@@ -520,7 +522,7 @@ end Args
 model whose block names are the former leaves, fitting parameters and fields at the carrier's
 holes, a stored constructor type's conclusion arguments past its parameters read as the datum's
 result indices. -/
-theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : AgreeOn env₀ M₀ M)
+theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : AgreeOff env₀ names M₀ M)
     (hloc : (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs).LvLocal) (hk : names.length = k) {ψ : Name → Nat}
     (hM : ∀ mm, mm < k → M (names.getD mm .anonymous) (lps.map ψ) =
@@ -532,6 +534,7 @@ theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : Ag
     (hA : ConLeche.nestCanonCrest names (lps.map .param) nP cty = some (crest c j))
     (hsA : ((crest c j).stripPis (nF c j)).isSome = true) {ty : Expr}
     (hbody : piBody (nF c j) (crest c j) = Expr.mkAppN (.fvar (nP + c) ty) (idxArgs c j))
+    (hocc : (crest c j).nestOcc names 0 0 = false)
     (hargs : ∀ a ∈ idxArgs c j, a.constsResolve env₀ = true) :
     let d := BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs
@@ -585,6 +588,8 @@ theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : Ag
   show _ = (idxArgs c j).map (eval M₀ ψ (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (pushList fs ρ₀))
   refine List.map_congr_left fun a ha => ?_
   simp only [Function.comp_apply]
-  rw [eval_substFvars (fun i _ => holeBack_closed _ _ _ i), hval, eval_congr_M hM₀ _ (hargs a ha)]
+  have hocc' := nestOcc_mkAppN_args _ (hbody ▸ nestOcc_piBody (nF c j) hocc)
+  rw [eval_substFvars (fun i _ => holeBack_closed _ _ _ i), hval,
+    eval_congr_off hM₀ _ (hargs a ha) (hocc' a ha)]
 
 end ConLeche.Model

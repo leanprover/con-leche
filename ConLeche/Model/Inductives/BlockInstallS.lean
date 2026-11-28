@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.BlockOverrideS
 public import ConLeche.Model.Inductives.BlockLfpOkS
 public import ConLeche.Model.Inductives.BlockFormersS
 import ConLeche.Model.Fold
+import ConLeche.Model.Inductives.BlockOffS
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Extend.Inversions
@@ -522,8 +523,8 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
       ((blkCrest p₁ c j).stripPis (blkCtor p₁ c j).2).isSome = true ∧
       piBody (blkCtor p₁ c j).2 (blkCrest p₁ c j)
         = Expr.mkAppN (.fvar (p₁.nP + c) ty) (blkIdxArgs p₁ c j) ∧
-      (blkCrest p₁ c j).constsResolve env = true ∧
-      ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env = true) :
+      (blkCrest p₁ c j).constsResolve env₁ = true ∧
+      ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env₁ = true) :
     ∃ mC : EnvModelS V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁),
       AgreeOn env m.M mC.M ∧
       (∀ c, c < p₁.k →
@@ -585,6 +586,9 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
           (stripPis_snd_eq_piBody _ hst).symm hs _
       rw [hev]
       exact BlockDataS.formerLeaf_mem hc vals (hparsTE c hc _))
+  have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
+  have hOF : AgreeOff env₁ p₁.memberNames m.M mF.M :=
+    agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hagF
   have hMF : ∀ mm, mm < p₁.k → mF.M (p₁.memberNames.getD mm .anonymous) =
       (BlockDataS.ofRun m.M p₁ isorts).formerLeaf mm := fun mm hmm => by
     rw [memberNames_getD hmm, hvalF mm hmm]
@@ -611,7 +615,7 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
       have hccv := hrun.1.2
       obtain ⟨-, ⟨cbs, es, hst, -⟩, -⟩ := hrun
       obtain ⟨-, -, -, hfC, -⟩ := ConLeche.checkConstantVal_inv hccv
-      obtain ⟨ty, hA, -, hsA, hbody, hAr, hargs⟩ := hcrest _ hc _ hj
+      obtain ⟨ty, hA, hocc, hsA, hbody, hAr, hargs⟩ := hcrest _ hc _ hj
       have hlC := hClps₁ _ hc _ hj
       show WellDenotedTy mF.M (Level.assign (blkCtor p₁ x.1.1 x.1.2).1.levelParams vals) σ₀ ρ₀
           (blkCtor p₁ x.1.1 x.1.2).1.type ∧
@@ -621,10 +625,10 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
       rw [hlC] at hl ⊢
       obtain ⟨u, hwC, huC⟩ := checkedType_sortRow mF hoffF hccv (Level.assign p₁.lps vals)
       refine ⟨⟨hwC, IsTy_of_mem_univ huC⟩, ?_⟩
-      have hev := ofStored_ctorType_eval (env₀ := env) (M := mF.M) hagF hloc hlen
+      have hev := ofStored_ctorType_eval (env₀ := env₁) (M := mF.M) hOF hloc hlen
         (ψ := Level.assign p₁.lps vals)
         (fun mm hmm => by rw [hMF mm hmm]; rfl) hc hfC
-        (RulesS.stripPis_mono (by rw [hst]; rfl) (Nat.le_add_right _ _)) hA hsA hbody hAr hargs
+        (RulesS.stripPis_mono (by rw [hst]; rfl) (Nat.le_add_right _ _)) hA hsA hbody hAr hocc hargs
         (blockCtor_parsTeleEq m hoff hInd hAt hCtors mF hoffF hagF isorts hc hj _)
         (fun ps hp fs hf => hresIdxFit _ ps hp _ hc _ hj fs hf)
       show (if vals.length = p₁.lps.length then _ else pt) ∈ˢ evalS mF.M _ _
@@ -704,7 +708,8 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
       rw [memberNames_getD hmm]; exact hmF mm hmm)
     (fun c hc j hj vals hl => hcC c hc j hj vals hl)
     hidxOk hfitAcc (blockFormers_parsFit m hoff hInd hAt isorts) hresIdxFit hfieldsOk
-  have hok := BlockDataS.ofStored_lfpOk (env₀ := env) hag₂' hclause hlen
+  have hok := BlockDataS.ofStored_lfpOk (env₀ := env₁)
+    (agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hag₂') hclause hlen
     (blockFormers_hmem m hoff hInd hAt hlps hnd hext hag₂')
     (blockFormers_hres hInd hlps)
     (fun c hc j hj => by
