@@ -1,0 +1,215 @@
+module
+
+public import ConLeche.Model.Inductives.GenClsData
+public import ConLeche.Model.Inductives.GenClassNodes
+public import ConLeche.Model.Env.CanonCrestS
+public import ConLeche.Model.Inductives.GenRecTypingS
+public import ConLeche.Semantics.EvalGen
+
+public section
+
+/-!
+# The generated family's recursor-side reading, `Split` (task NOTERM, wave B, L5 Gen bulk)
+
+`genFamOf_split` — `GenFamS.Split` of the generated family of a run (`genFamOf` at the run's
+class data `genClsS`, `GenRecAssembly.lean`), the `hS` the stage's rows take
+(`GenRowsS`, `genRecStageS`).  It replaces the old class split `GenClsSplit`/`genCls_split`,
+the class's core readings (`genCls_coreI`/`coreII`, `GenClsRd.hsat`), the generated calls'
+typing (`GenClsCall`, `genCallTy`) and the rule frame's grading rows (`GenClsFrame`,
+`GenClsRows`), whose old files are deleted.
+
+* `fitsS_openTele_getD` — a fit of an opened telescope puts each value in its domain, read at
+  the earlier values;
+* `fitsS_of_mem_piTele_piV` — a spine-ok application of a member of `Π is, F is → B` to
+  `is ++ [x]`, off the point, makes `is` fit and `x` lie in `F is`;
+* `GenClsReadS` — a class's reading facts on values (the premise per class): its parameters
+  are the class's parameter expressions read at the prefix, its former the class's inductive
+  at the class's levels, its record a recorded clause, its counts, and its index telescope
+  read along the generator's (`ids`);
+* `genMajor_graded` — the major domain of a stored recursor type is a graded type at every
+  fit (the stored type's grading, `wdOpen_of_WDTy_closeTelescope`);
+* `genCls_live` — a fit of the generator's index binders at a class whose major is graded
+  makes the class live, the indices fit the class's index telescope, and the major domain is
+  the class's former applied (`member_mem_tower`, `fitsS_of_spineOk`, `parsFit`);
+* `genMot_mem` — the motive slot's value is a member of the motive type's value (`eval_motiveTy`);
+* `genFam_hmot`, `genFam_hcall` — `good_of`'s motive and call rows;
+* `genFamOf_split` — the reading, from the rows.
+-/
+
+namespace ConLeche.Model
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet)
+open ConLeche.SetTheory.Tower (TeleS FitsS FitsS_append)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal TargetMajor ClassGen ClassRead
+  ClassGenScoped classGenRecTy ρ₀ σ₀)
+
+universe w
+
+variable {V : Type w} [SetTheory V]
+
+/-! ## 1. Generic value facts -/
+
+section Generic
+
+variable {M : Name → List Nat → V} {φ : Name → Nat}
+
+/-- **A fit of an opened telescope puts each value in its domain**, read at the earlier
+values. -/
+theorem fitsS_openTele_getD (ρ : ConLeche.BVarIdx → V) :
+    ∀ (bs : List Expr) (σ : Nat → V) (i : Nat) {as : List V},
+      FitsS (openTele M φ ρ σ i bs) as → ∀ k, k < bs.length →
+        as.getD k empty ∈ˢ eval M φ (setFs σ i (as.take k)) ρ (bs.getD k default)
+  | [], _, _, _, _, k, hk => absurd hk (Nat.not_lt_zero k)
+  | _ :: _, _, _, [], hf, _, _ => absurd hf (by simp [openTele, FitsS])
+  | b :: bs, σ, i, a :: as, hf, 0, _ => by
+    obtain ⟨ha, -⟩ := FitsS_cons.mp hf
+    simpa using ha
+  | b :: bs, σ, i, a :: as, hf, k + 1, hk => by
+    obtain ⟨-, hf'⟩ := FitsS_cons.mp hf
+    have h := fitsS_openTele_getD ρ bs (setF σ i a) (i + 1) hf' k (by simpa using hk)
+    simpa [setFs_cons] using h
+
+/-- **A spine-ok application of a member of `Π is, F is → B is`**, off the point, makes the
+index spine fit and the last argument lie in `F is`. -/
+theorem fitsS_of_mem_piTele_piV {n : Nat} {T : TeleS V n} {F : List V → V}
+    {B : List V → V → V} {f x : V} {is : List V}
+    (hf : f ∈ˢ piTele T fun is => piV (F is) (B is)) (hsp : SpineOk f (is ++ [x]))
+    (hne : appList f (is ++ [x]) ≠ pt) (hl : is.length = n) : FitsS T is ∧ x ∈ˢ F is := by
+  obtain ⟨hsp1, hsp2⟩ := (SpineOk_append f is [x]).mp hsp
+  rw [appList_append] at hne
+  have hne' : appList f is ≠ pt := fun h => hne (by rw [h]; simp [app_pt])
+  have hfit := fitsS_of_spineOk hf hsp1 hne' hl
+  have hmem := appList_mem T hf hfit
+  exact ⟨hfit, hsp2.1.mem (mem_piSet_of_mem_piV hmem hne')⟩
+
+end Generic
+
+/-! ## 2. The class reading premise -/
+
+/-- Recursor `c`'s class, as a checked major. -/
+@[expose] def genCi (g : ClassGen) (rd : ClassRead) (c : Nat) : TargetMajor :=
+  g.cls.getD (genClsOf rd c) default
+
+/-- **Class `c`'s reading facts on values** (`GenClsRd` on values): at a prefix spine `xs`
+its parameters are the class's parameter expressions read at the prefix's values; its former
+at its levels is the class's inductive at the class's levels; its record is a recorded clause
+with the class's member; the class's parameter and index counts are the record's; and the
+class's index telescope fits where the generator's index binders (the former instantiated at
+the parameters) do. -/
+structure GenClsReadS {env : Env} (m : EnvModelS V env) (ψ : Name → Nat) (g : ClassGen)
+    (rd : ClassRead) (C : TgtClsS V) (c : Nat) : Prop where
+  ps_eq : ∀ xs : List V, xs.length = g.pre.length →
+    C.ps c xs = (genCi g rd c).ds.map (eval m.M ψ (setFs σ₀ 0 xs) ρ₀)
+  former_eq : m.M (genCi g rd c).ind ((genCi g rd c).lvls.map (Level.eval ψ)) =
+    m.M ((C.D c).member (C.m c)) ((C.D c).lps.map (C.ψ c))
+  hD : C.D c ∈ m.lfpBlocks
+  hmm : C.m c < (C.D c).k
+  hlen : (genCi g rd c).ds.length = (C.D c).nP
+  hidx : (genCi g rd c).nIdx = (C.D c).nIdx (C.m c)
+  ids : ∀ xs : List V, xs.length = g.pre.length → C.Live xs c → ∀ ty : Expr,
+    ConLeche.instPisWith (genCi g rd c).ds (g.formerTys.getD (genClsOf rd c) default) = some ty →
+    ∀ is : List V, FitsS (C.ids xs c) is →
+      FitsS (evalTele m.M ψ (setFs σ₀ 0 xs) (genCi g rd c).nIdx ρ₀ ty) is
+
+/-! ## 3. The major domain, graded -/
+
+/-- **The stored recursor type closes as `evalTele_classGenRecTy` reads it** (`CloseOk` of its
+telescope). -/
+theorem closeOk_classGenRecTy {g : ClassGen} (hg : ClassGenScoped g) {c : Nat}
+    {ifs : List Expr} {maj : Expr} (hmaj : g.major c g.pre.length = some (ifs, maj))
+    (hmot : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD 0 < g.pre.length) :
+    CloseOk ConLeche.closeTelescope 0 (g.pre ++ ifs.map g.binder ++ [maj])
+      (Expr.mkAppN (g.motVar c) (ifs ++ [.fvar (g.pre.length + ifs.length) maj])) := by
+  obtain ⟨-, hpre⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
+  obtain ⟨hifs, hmajS⟩ := ConLeche.ClassGen.major_scoped hg (by omega) hmaj
+  have hbs : ∀ (k : Nat) (nd : Expr), (g.pre ++ ifs.map g.binder ++ [maj])[k]? = some nd →
+      ConLeche.ScB (0 + k) nd := by
+    intro k nd hk
+    rw [Nat.zero_add]
+    rcases Nat.lt_or_ge k g.pre.length with h1 | h1
+    · rw [List.append_assoc, List.getElem?_append_left h1] at hk
+      exact hpre k nd hk
+    · rw [List.append_assoc, List.getElem?_append_right h1] at hk
+      rcases Nat.lt_or_ge (k - g.pre.length) ifs.length with h2 | h2
+      · rw [List.getElem?_append_left (by simpa using h2), List.getElem?_map] at hk
+        obtain ⟨ty, hx, hty⟩ := hifs _ _ (List.getElem?_eq_getElem h2)
+        rw [List.getElem?_eq_getElem h2, hx] at hk
+        simp only [Option.map_some, Option.some.injEq] at hk
+        subst hk
+        exact hty.mono (by omega)
+      · rw [List.getElem?_append_right (by simpa using h2)] at hk
+        simp only [List.length_map, List.getElem?_singleton] at hk
+        split at hk
+        · obtain rfl := Option.some.inj hk
+          exact hmajS.mono (by omega)
+        · exact nomatch hk
+  have hbody : ConLeche.ScB (0 + (g.pre ++ ifs.map g.binder ++ [maj]).length)
+      (Expr.mkAppN (g.motVar c) (ifs ++ [.fvar (g.pre.length + ifs.length) maj])) := by
+    refine ConLeche.ScB.mkAppN (ConLeche.ScB.fvar (by simp; omega) (ConLeche.ScB.sort _ _))
+      fun a ha => ?_
+    rcases List.mem_append.mp ha with ha | ha
+    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+      obtain ⟨ty, hx, hty⟩ := hifs k _ (List.getElem?_eq_getElem hk)
+      rw [hx]; exact ConLeche.ScB.fvar (by simp; omega) hty
+    · simp only [List.mem_singleton] at ha
+      subst ha
+      exact ConLeche.ScB.fvar (by simp) hmajS
+  exact closeOk_closeTelescope_of_scoped hbs hbody
+
+/-- **The major domain of a stored recursor type is a graded type at every fit** of the prefix
+and the index binders: its value is the class's inductive applied to the parameters' values and
+the indices, a type, the application spine-ok. -/
+theorem genMajor_graded {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen}
+    (hg : ClassGenScoped g) {c : Nat} {T : Expr} (hT : classGenRecTy g c = some T)
+    (hc : c < g.cls.length)
+    (hmot : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD 0 < g.pre.length)
+    (hwd : WellDenotedTy M φ σ₀ ρ₀ T) {xs : List V} (hxs : FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs)
+    {ty : Expr}
+    (hty : ConLeche.instPisWith (g.cls.getD c default).ds (g.formerTys.getD c default) = some ty)
+    {is : List V} (his : FitsS (evalTele M φ (setFs σ₀ 0 xs) (g.cls.getD c default).nIdx ρ₀ ty) is) :
+    IsTy (appList (M (g.cls.getD c default).ind ((g.cls.getD c default).lvls.map (Level.eval φ)))
+        ((g.cls.getD c default).ds.map (eval M φ (setFs σ₀ 0 xs) ρ₀) ++ is)) ∧
+      SpineOk (M (g.cls.getD c default).ind ((g.cls.getD c default).lvls.map (Level.eval φ)))
+        ((g.cls.getD c default).ds.map (eval M φ (setFs σ₀ 0 xs) ρ₀) ++ is) := by
+  obtain ⟨ifs, maj, hmaj, hlen, rfl, -, -⟩ := ConLeche.classGenRecTy_spec hg hT
+  have hok := closeOk_classGenRecTy hg hmaj hmot
+  have hW := wdOpen_of_WDTy_closeTelescope (M := M) (φ := φ) ρ₀ _ _ σ₀ 0 hok hwd
+  obtain ⟨ty', hty', -, hl', hheq, hval⟩ :=
+    eval_classMajor (M := M) (φ := φ) hg hc (Nat.le_of_lt (by omega)) hmaj (setFs σ₀ 0 xs) ρ₀
+  obtain rfl : ty' = ty := Option.some.inj (hty'.symm.trans hty)
+  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele M φ ρ₀ σ₀ 0 g.pre) hxs
+  have hisl : is.length = (g.cls.getD c default).nIdx := his.length_eq
+  have his' : FitsS (openTele M φ ρ₀ (setFs σ₀ 0 xs) g.pre.length (ifs.map g.binder)) is :=
+    (FitsS_of_heq (by simp [hl']) hheq is).mpr his
+  have hfit : FitsS (openTele M φ ρ₀ σ₀ 0
+      ((g.pre ++ ifs.map g.binder ++ [maj]).take (g.pre.length + ifs.length))) (xs ++ is) := by
+    rw [List.take_left' (by simp)]
+    exact (FitsS_openTele_append ρ₀ g.pre _ σ₀ 0 hxl).mpr ⟨hxs, by simpa using his'⟩
+  have hk : g.pre.length + ifs.length < (g.pre ++ ifs.map g.binder ++ [maj]).length := by simp
+  have hd := wdOpen_dom_at hW hk hfit
+  have hget : (g.pre ++ ifs.map g.binder ++ [maj]).getD (g.pre.length + ifs.length) default
+      = maj := by simp
+  rw [hget, setFs_append, Nat.zero_add, hxl] at hd
+  obtain ⟨hwdM, htyM⟩ := hd
+  have hv := hval is (by omega)
+  refine ⟨by rw [← hv]; exact htyM, ?_⟩
+  obtain ⟨-, -, -, -, rfl⟩ := ConLeche.ClassGen.major_inv hmaj
+  rw [WD_mkAppN_iff] at hwdM
+  have hsp := hwdM.2.2
+  rw [eval_mkAppN_appList, eval_const] at hv
+  have hargs : ((g.cls.getD c default).ds ++ ifs).map
+      (eval M φ (setFs (setFs σ₀ 0 xs) g.pre.length is) ρ₀) =
+      (g.cls.getD c default).ds.map (eval M φ (setFs σ₀ 0 xs) ρ₀) ++ is := by
+    obtain ⟨hifs, -⟩ := ConLeche.ClassGen.major_scoped hg (by omega) hmaj
+    rw [List.map_append]
+    congr 1
+    · exact List.map_congr_left fun e he =>
+        eval_congr_σ (fun l hl'' => setFs_lt is hl'') ρ₀
+          (((hg.ds c e he).mono (by omega)).1.fvarsBelow)
+    · rw [eval_fvars_setFsAt (setFs σ₀ 0 xs) ρ₀ (fun k x hx => by
+        obtain ⟨ty'', hx', -⟩ := hifs k x hx; exact ⟨ty'', hx'⟩) (by omega)]
+      exact List.take_of_length_le (by omega)
+  rw [hargs, eval_const] at hsp
+  exact hsp
+
+end ConLeche.Model
