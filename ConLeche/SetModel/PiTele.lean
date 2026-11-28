@@ -409,4 +409,11 @@ theorem mem_piTele_of_app : ∀ {n : Nat} (T : TeleS V n) {B₀ B : List V → V
         (fun as has => hB (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
         fun as has => h (a :: as) (FitsS_cons.mpr ⟨ha, has⟩)
 
+/-- **A telescope in a universe is bounded** there (`TeleIn` and `BoundS` are one predicate;
+task NOTERM, L5 Block). -/
+theorem TeleIn.boundS {w : Nat} : ∀ {n : Nat} {T : TeleS V n}, TeleIn w T →
+    ConLeche.SetTheory.Tower.BoundS w T
+  | _, .nil, _ => trivial
+  | _, .cons _ _, h => ⟨h.1, fun a ha => TeleIn.boundS (h.2 a ha)⟩
+
 end ConLeche.SetModel
