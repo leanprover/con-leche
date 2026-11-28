@@ -19,6 +19,7 @@ constructor's types; here every clause is about the CLASS the major lies in, rea
   the index tuple, the class live, the indices fitting (the family's `Split` + `split_of_former`);
 * `genExtra_S` — (S): a class of nonzero width has no point in its carrier (`carrier_case`,
   `injNePt`);
+* `genIotaS_of_rows` — the fired ι law (`GenIotaS`) from the rule's rows (`GenRuleRowsS`);
 * `genExtra_K` — the K law from the fired ι law at a witness spine (`GenKWitS`, the old
   `RecRuleKWit`);
 * `genRecRuleExtraS` — `RecRuleExtraS` from the family, the ι law, the constructor's arity
@@ -135,6 +136,15 @@ holding. -/
           (xs.take rP ++ ys.drop cnP) ∧
       SpineOk (evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
         (xs.take rP ++ ys.drop cnP)
+
+/-- **The fired ι law from the rule's rows** (`genIotaRowsS_of` + `recRuleIota_of_rows`). -/
+theorem genIotaS_of_rows {env : Env} {M : Name → List Nat → V} {φ : Name → Nat} {n : Name}
+    {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {hS : ∀ ψ, (Gm ψ).Split} {c : Nat}
+    (hc : c < K) (hrP : rP ≤ mI) (h : GenRuleRowsS env M Mc φ n cv mI rP rl Gm hS c) :
+    GenIotaS env M φ n cv mI rP rl := by
+  intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
+  exact recRuleIota_of_rows hc (genIotaRowsS_of hc hrP h) us hus cvj cnP cnF iT hfj usj xs ys
+    hxl hyl husj hsub hsp hpin hfit hfitj
 
 /-- **The K law** from the fired ι law at the witness spine. -/
 theorem genExtra_K {env : Env} {M : Name → List Nat → V} {φ : Name → Nat} {n : Name}
