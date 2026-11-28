@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Semantics.EvalWD
-public import ConLeche.Verify.EnvWF
+public import ConLeche.Model.Env.LfpS
+public import ConLeche.Verify.EnvPreds
 
 public section
 
@@ -23,9 +23,11 @@ public `ModelOf` clause.  So:
 * environment growth is `EnvModelS.agree`: the laws of the old constants hold in every model
   agreeing with this one on the stored names (`eval_congr_M`, `WD_congr_M`).
 
-Only the two laws the spike's rules read are here (the types and the definitions); the
-inductive, basis, literal and projection laws of `Model/Env/Laws.lean` move over in the
-porting lanes, each restated on values in this shape (see `_tmp/noterm/RECIPE.md`).
+Beyond the types and the definitions, the structure carries every law `EnvModelM` carried,
+restated on values (`Model/Env/LawsS.lean`, `Model/Env/LfpS.lean`): the literal heads and
+recurrences, `Eq`, the opaques, the fired ι contract, the tower projection law and the
+recorded blocks' lfp clauses.  `EnvLawsS` bundles the `Prop` laws, so that an extension that
+builds a new model states them once.
 -/
 
 namespace ConLeche.Model
@@ -35,6 +37,29 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint ρ�
 universe w
 
 variable (V : Type w) [SetTheory V]
+
+/-- **The environment laws on values** (`EnvModelM`'s fields past the types and the
+definitions; see `Model/Env/LawsS.lean`). -/
+structure EnvLawsS (env : Env) (M : Name → List Nat → V) : Prop where
+  /-- every stored projection-table entry is a pinned pair entry with its block stored
+  (model-free) -/
+  proj_ok : ConLeche.ProjOkT env
+  /-- every stored recursor rule's constructor is stored (model-free) -/
+  rec_ctors : ConLeche.RecCtorsStored env
+  /-- the two `Nat`-literal head facts -/
+  nat_heads : NatHeadsS env M
+  /-- the structural-`Nat` recurrences -/
+  nat_ops : NatOpsS env M
+  /-- the pin-certified WF operations' guarded recurrences -/
+  div_mod : DivModS env M
+  /-- the stored `Eq` is equality -/
+  eq_law : EqLawS env M
+  /-- the stored recursors' fired ι contracts -/
+  rec_rules : RecRulesS env M
+  /-- the compiler-trust opaques are the identity -/
+  reduce_ops : ReduceOpsS env M
+  /-- the stored projection tables' η laws and their entries' typing and ι laws -/
+  tower_ok : ∀ φ : Name → Nat, TowerOkS env M φ
 
 /-- **The environment model** (see the module docstring). -/
 structure EnvModelS (env : Env) where
@@ -54,6 +79,12 @@ structure EnvModelS (env : Env) where
     ∀ vals : List Nat, vals.length = cv.levelParams.length →
       M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
         WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
+  /-- the laws on values -/
+  laws : EnvLawsS V env M
+  /-- **the recorded blocks** (a ghost list, filled by the uniform block install) -/
+  lfpBlocks : List (LfpDatumS V)
+  /-- every recorded block's lfp clause and records -/
+  lfp_ok : ∀ D ∈ lfpBlocks, LfpOkS env M D
 
 variable {V}
 
@@ -96,14 +127,18 @@ theorem EnvModelS.defn_at {env : Env} (m : EnvModelS V env) {n : Name} {cv : Con
   · rw [WD_instLevels_assign hus hlp, WD_fvar_irrel hnf σ σ₀, WD_closed hlb ρ ρ₀]
     exact hwd
 
-/-- **Environment growth**: the laws hold in every model agreeing with `m.M` on the stored
-names — the stored types and values resolve in `env` (`EnvWF`), so they read alike.  The
-extension of an environment by a constant builds `M'` (the old `M` on the old names, the new
-constant's set on its own) and proves the new constant's laws; the old ones are this. -/
+/-- **Environment growth**: the type and definition laws hold in every model agreeing with
+`m.M` on the stored names — the stored types and values resolve in `env` (`EnvWF`), so they read
+alike.  The value laws and the block records are given for the new model (`hlaws`, `hlfp`):
+their transports along `AgreeOn` are the installs' (the old `*_cons_fresh` lemmas, L6). -/
 noncomputable def EnvModelS.agree {env : Env} (m : EnvModelS V env)
-    {M' : Name → List Nat → V} (hM : AgreeOn env m.M M') : EnvModelS V env where
+    {M' : Name → List Nat → V} (hM : AgreeOn env m.M M') (hlaws : EnvLawsS V env M')
+    (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS env M' D) : EnvModelS V env where
   wf := m.wf
   M := M'
+  laws := hlaws
+  lfpBlocks := m.lfpBlocks
+  lfp_ok := hlfp
   const_ty := by
     intro n ci hf vals hlen
     obtain ⟨-, -, hcr, -, -⟩ := m.wf.consts _ (ConLeche.Env.find?_mem hf)
@@ -119,5 +154,48 @@ noncomputable def EnvModelS.agree {env : Env} (m : EnvModelS V env)
     obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf vals hlen
     have hn : (env.find? n).isSome = true := by rw [hf]; rfl
     exact ⟨by rw [← hM n hn, heq, eval_congr_M hM ρ₀ hcr], (WD_congr_M hM ρ₀ hcr).mp hwd⟩
+
+/-- **The empty environment's model** (the fold's base case): every constant `∅`; every law
+is vacuous. -/
+noncomputable def EnvModelS.empty : EnvModelS V Env.empty where
+  wf := ⟨fun c hc => (by cases hc), fun c hc => (by cases hc), fun t ht => (by cases ht),
+    fun c hc => (by cases hc), fun c hc => (by cases hc), fun c hc => (by cases hc)⟩
+  M := fun _ _ => SetTheory.empty
+  const_ty := fun n ci hf => by
+    rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
+  defn := fun n _ _ _ hf => by
+    rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
+  laws :=
+    { proj_ok := ConLeche.ProjOkT.empty
+      rec_ctors := ConLeche.RecCtorsStored.empty
+      nat_heads := fun hg => by
+        rw [show ConLeche.natLitSupported Env.empty = false from rfl] at hg; exact nomatch hg
+      nat_ops := fun c _ ci hf => by
+        rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
+      div_mod := fun c _ ci hf => by
+        rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
+      eq_law := fun _ _ hf => by
+        rw [show Env.empty.find? ConLeche.eqName = none from rfl] at hf; exact nomatch hf
+      rec_rules := fun _ n _ _ _ _ _ hf => by
+        rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
+      reduce_ops := fun c _ cv hf => by
+        rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
+      tower_ok := fun _ =>
+        { table := fun T tbl hf => by
+            rw [show Env.empty.findTable? T = none from rfl] at hf; exact nomatch hf
+          entry := fun T i entry hf => by
+            rw [show Env.empty.findProj? T i = none from rfl] at hf; exact nomatch hf } }
+  lfpBlocks := []
+  lfp_ok := fun _ hD => nomatch hD
+
+/-- **Record a block** (`EnvModelM.addLfp`): the block install's production step. -/
+noncomputable def EnvModelS.addLfp {env : Env} (m : EnvModelS V env) (D : LfpDatumS V)
+    (h : LfpOkS env m.M D) : EnvModelS V env :=
+  { m with
+    lfpBlocks := D :: m.lfpBlocks
+    lfp_ok := fun D' hD' => by
+      rcases List.mem_cons.mp hD' with rfl | h'
+      · exact h
+      · exact m.lfp_ok D' h' }
 
 end ConLeche.Model
