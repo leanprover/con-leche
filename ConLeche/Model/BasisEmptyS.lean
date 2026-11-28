@@ -111,6 +111,7 @@ theorem pinnedValS_emptyRec (vals : List Nat) :
         rw [show emptyI.name = emptyName from rfl, pinnedValS_empty] at hp
         exact Option.some.inj hp⟩)
     (constTy_emptyI (by rw [show emptyName = emptyI.name from rfl, MWith_self]; rfl))
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (natHeadsS_cons_offNat m.laws.nat_heads (agreeOn_MWith _ hfresh) (by decide) (by decide)
       (by decide))
     (eqLawS_cons_fresh m.laws.eq_law (agreeOn_MWith _ hfresh) (by decide))
@@ -135,6 +136,7 @@ theorem pinnedValS_emptyRec (vals : List Nat) :
     (constTy_emptyRecA (by rw [← hag _ hsome]; exact hEv)
       (fun vals => by
         rw [show emptyName.str "rec" = emptyRecA.name from rfl, MWith_self]; rfl))
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
     (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
     (recRulesS_cons_fresh K m hfresh (envWF_emptyRecA m.wf hE) hag

@@ -368,7 +368,7 @@ theorem EnvModelS.renameS (m : EnvModelS V env) (h : RenEnv env env') (hwf : Env
   have hnres : ∀ {c : Name}, c ∈ ConLeche.natOpNames ++ ConLeche.natDivModNames →
       env'.find? c = env.find? c := fun hc => h.find_nonres (natOpNames_nonres _ hc)
   refine ⟨{ wf := hwf, M := m.M, lfpBlocks := blocks, lfp_ok := hlfp,
-            const_ty := ?_, defn := ?_, laws := ?_ }, rfl, rfl⟩
+            const_ty := ?_, defn := ?_, ctor_arity := ?_, laws := ?_ }, rfl, rfl⟩
   · -- the types: a copy's type reads as its pin's
     intro n ci' hf' vals hl
     rcases h.find n with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩
@@ -380,14 +380,25 @@ theorem EnvModelS.renameS (m : EnvModelS V env) (h : RenEnv env env') (hwf : Env
       obtain ⟨⟨hwd, hty⟩, hmem⟩ := m.const_ty n c h1 vals (hl.trans hr.len)
       exact ⟨⟨hw.mpr hwd, by rw [he]; exact hty⟩, by rw [he]; exact hmem⟩
   · -- the definitions: no pin is one
-    intro n cv v hint hf' vals hl
+    intro n cv v hint hf' vals
     rcases h.find n with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩
     · rw [h2] at hf'; exact nomatch hf'
     · rw [h2] at hf'
       obtain rfl := Option.some.inj hf'
       rcases hr with rfl | ⟨hrs, -, h4⟩
-      · exact m.defn n cv v hint h1 vals hl
+      · exact m.defn n cv v hint h1 vals
       · exact absurd rfl (h4.not_defn (pinnedInfo_wf hrs).2 cv v hint)
+  · -- the constructors' arity: a copy of a constructor is a constructor of the same arity
+    intro n cv' nP nF T hf' vals hl
+    rcases h.find n with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩
+    · rw [h2] at hf'; exact nomatch hf'
+    · rw [h2] at hf'
+      obtain rfl := Option.some.inj hf'
+      have hlen := hr.len
+      rcases hr with rfl | ⟨-, h3, h4⟩
+      · exact m.ctor_arity n cv' nP nF T h1 vals hl
+      · obtain ⟨cvc, rfl⟩ := PinCopy.ctor h4 h3
+        exact m.ctor_arity n cvc nP nF T h1 vals fun he => hl (he.trans hlen.symm)
   · exact
     { proj_ok := ProjOkT.ren m.laws.proj_ok h
       rec_ctors := ConLeche.Verify.RecCtorsStored.ren m.laws.rec_ctors h

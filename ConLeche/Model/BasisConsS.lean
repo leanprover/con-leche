@@ -14,8 +14,9 @@ The value form of `Model/Install.lean`'s `declStep_preserves_of_cons` and of
 (`MWith M c₀.name A`, which agrees with `M` on the prefix: `agreeOn_MWith`).  The new model's
 obligations are
 
-* the new constant's own type law (`ConstTyS`) and, for a definition, its value law
-  (`DefnS`) — the old constants' come from the prefix by `eval_congr_M` (`EnvModelS.consS`);
+* the new constant's own type law (`ConstTyS`), for a definition its value law (`DefnS`)
+  and for a constructor its arity law (`CtorArityS`) — the old constants' come from the
+  prefix by `eval_congr_M` (`EnvModelS.consS`);
 * the laws on values at the extension (`EnvLawsS`): the transports below for the laws
   this lane owns (`basis_pinned`, `nat_heads`, `eq_law`, `reduce_ops`;
   `natOpsS_cons_fresh`/`divModS_cons_fresh` are `Model/NatEqsS`/`Model/DivModS`'s), the
@@ -78,10 +79,13 @@ its arity, its stored type is a graded type holding its value. -/
       M ci.name vals ∈ˢ eval M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
         ci.toConstantVal.type
 
-/-- **A constant's value law** (`EnvModelS.defn` at one constant; vacuous off a definition). -/
+/-- **A constant's value law** (`EnvModelS.defn` at one constant; vacuous off a definition):
+at level values of ANY length, not only of its arity (`Level.assign` reads a missing value as
+`0`).  The installer of a definition produces it by valuing the constant as its value's
+evaluation at every level-value list, the wrong-length ones included. -/
 @[expose] def DefnS (M : Name → List Nat → V) (ci : ConstantInfo) : Prop :=
   ∀ cv value hint, ci = .defnInfo cv value hint →
-    ∀ vals : List Nat, vals.length = cv.levelParams.length →
+    ∀ vals : List Nat,
       M ci.name vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
         WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
 
@@ -89,6 +93,27 @@ its arity, its stored type is a graded type holding its value. -/
 theorem DefnS.of_not_defn {M : Name → List Nat → V} {ci : ConstantInfo}
     (h : ∀ cv value hint, ci ≠ .defnInfo cv value hint) : DefnS M ci :=
   fun cv value hint he => absurd he (h cv value hint)
+
+/-- **A constructor's arity law** (`EnvModelS.ctor_arity` at one constant; vacuous off a
+constructor): at a level-value list of the wrong length the constructor is the point.  The
+installer of a constructor produces it by valuing the constant at such lists as the junk value
+`pt` (they are never read at the right arity, so `ConstTyS` does not see them). -/
+@[expose] def CtorArityS (M : Name → List Nat → V) (ci : ConstantInfo) : Prop :=
+  ∀ cv nP nF T, ci = .ctorInfo cv nP nF T →
+    ∀ vals : List Nat, vals.length ≠ cv.levelParams.length → M ci.name vals = pt
+
+/-- Off a constructor the arity law is vacuous. -/
+theorem CtorArityS.of_not_ctor {M : Name → List Nat → V} {ci : ConstantInfo}
+    (h : ∀ cv nP nF T, ci ≠ .ctorInfo cv nP nF T) : CtorArityS M ci :=
+  fun cv nP nF T he => absurd he (h cv nP nF T)
+
+/-- The arity law from the value at the wrong level counts. -/
+theorem CtorArityS.of_val {M : Name → List Nat → V} {ci : ConstantInfo}
+    (h : ∀ vals : List Nat, vals.length ≠ ci.toConstantVal.levelParams.length →
+      M ci.name vals = pt) : CtorArityS M ci := by
+  intro cv nP nF T he vals hl
+  subst he
+  exact h vals hl
 
 /-- The type law depends on the model only at the type's constants and the constant itself. -/
 theorem ConstTyS.congr {M M' : Name → List Nat → V} {ci : ConstantInfo}
@@ -103,12 +128,14 @@ theorem ConstTyS.congr {M M' : Name → List Nat → V} {ci : ConstantInfo}
 /-! ## The cons step -/
 
 /-- **The cons step on values**: the prefix model, a grown model agreeing with it on the
-prefix (the head fresh, so that it shadows nothing: `agreeOn_MWith`), the new constant's type and value laws, the laws at the extension and the recorded
-blocks' clauses there give the extension's model. -/
+prefix (the head fresh, so that it shadows nothing: `agreeOn_MWith`), the new constant's
+type, value and constructor-arity laws, the laws at the extension and the recorded blocks'
+clauses there give the extension's model. -/
 @[expose] noncomputable def EnvModelS.consS (m : EnvModelS V env) {c₀ : ConstantInfo}
     (hwf : EnvWF (env.consC c₀))
     {M' : Name → List Nat → V} (hag : AgreeOn env m.M M')
-    (hty : ConstTyS M' c₀) (hdef : DefnS M' c₀) (hlaws : EnvLawsS V (env.consC c₀) M')
+    (hty : ConstTyS M' c₀) (hdef : DefnS M' c₀) (hctor : CtorArityS M' c₀)
+    (hlaws : EnvLawsS V (env.consC c₀) M')
     (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC c₀) M' D) :
     EnvModelS V (env.consC c₀) where
   wf := hwf
@@ -132,25 +159,36 @@ blocks' clauses there give the extension's model. -/
         (by rw [hci]; exact hag n hsome) hcr vals hl
       rw [hci] at h
       exact h
-  defn := by
-    intro n cv value hint hf vals hl
+  ctor_arity := by
+    intro n cv nP nF T hf vals hl
     by_cases hn : c₀.name = n
     · subst hn
       rw [ConLeche.Env.find?_cons_self] at hf
-      exact hdef cv value hint (Option.some.inj hf) vals hl
+      exact hctor cv nP nF T (Option.some.inj hf) vals hl
+    · rw [find?_consC_ne hn] at hf
+      have hsome : (env.find? n).isSome = true := by rw [hf]; rfl
+      rw [← hag n hsome]
+      exact m.ctor_arity n cv nP nF T hf vals hl
+  defn := by
+    intro n cv value hint hf vals
+    by_cases hn : c₀.name = n
+    · subst hn
+      rw [ConLeche.Env.find?_cons_self] at hf
+      exact hdef cv value hint (Option.some.inj hf) vals
     · rw [find?_consC_ne hn] at hf
       obtain ⟨-, -, -, -, hd, -⟩ := m.wf.consts _ (ConLeche.Env.find?_mem hf)
       obtain ⟨-, -, hcr, -⟩ := hd cv value hint rfl
       have hsome : (env.find? n).isSome = true := by rw [hf]; rfl
-      obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf vals hl
+      obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf vals
       exact ⟨by rw [← hag n hsome, heq, eval_congr_M hag ρ₀ hcr], (WD_congr_M hag ρ₀ hcr).mp hwd⟩
 
 @[simp] theorem EnvModelS.consS_M (m : EnvModelS V env) {c₀ : ConstantInfo}
     (hwf : EnvWF (env.consC c₀))
     {M' : Name → List Nat → V} (hag : AgreeOn env m.M M')
-    (hty : ConstTyS M' c₀) (hdef : DefnS M' c₀) (hlaws : EnvLawsS V (env.consC c₀) M')
+    (hty : ConstTyS M' c₀) (hdef : DefnS M' c₀) (hctor : CtorArityS M' c₀)
+    (hlaws : EnvLawsS V (env.consC c₀) M')
     (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC c₀) M' D) :
-    (m.consS hwf hag hty hdef hlaws hlfp).M = M' := rfl
+    (m.consS hwf hag hty hdef hctor hlaws hlfp).M = M' := rfl
 
 /-! ## The law transports at a fresh cons -/
 

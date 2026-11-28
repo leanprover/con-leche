@@ -94,8 +94,16 @@ theorem pinnedValS_natRec (vals : List Nat) :
 
 /-- The `Nat` leaves. -/
 @[expose] noncomputable def natVal : List Nat → V := fun _ => omega
-@[expose] noncomputable def natZeroVal : List Nat → V := fun _ => natzero
-@[expose] noncomputable def natSuccVal : List Nat → V := fun _ => natSuccV V
+/-- `Nat.zero`'s leaf: `natzero` at its arity (no levels), the point at a wrong level count
+(`CtorArityS`). -/
+@[expose] noncomputable def natZeroVal : List Nat → V
+  | [] => natzero
+  | _ :: _ => pt
+/-- `Nat.succ`'s leaf: `natSuccV` at its arity (no levels), the point at a wrong level count
+(`CtorArityS`). -/
+@[expose] noncomputable def natSuccVal : List Nat → V
+  | [] => natSuccV V
+  | _ :: _ => pt
 @[expose] noncomputable def natRecVal : List Nat → V := fun vals => natRecV V (vals.getD 0 0)
 
 /-! ## The well-formed conses -/
@@ -201,6 +209,7 @@ theorem pinCopy_natI : ConLeche.Verify.PinCopy natI (ConLeche.pinnedInfo natI.na
         rw [show natI.name = natName from rfl, pinnedValS_nat] at hp
         exact Option.some.inj hp⟩)
     (constTy_natI (by rw [show natName = natI.name from rfl, MWith_self]; rfl))
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (natHeadsS_of_noZero (by rw [find?_consC_ne (by decide)]; exact hZ0))
     (eqLawS_cons_fresh m.laws.eq_law (agreeOn_MWith _ hfresh) (by decide))
     (recRulesS_cons_fresh K m hfresh (envWF_natI m.wf) (agreeOn_MWith _ hfresh)
@@ -216,11 +225,17 @@ theorem pinCopy_natI : ConLeche.Verify.PinCopy natI (ConLeche.pinnedInfo natI.na
   m.basisCons K natZeroVal hfresh (envWF_natZeroA m.wf hN) (by decide)
     (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
     (fun _ => ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [natZeroA] at h,
-      fun vals x _ hp => by
+      fun vals x hl hp => by
         rw [show natZeroA.name = natZeroName from rfl, pinnedValS_natZero] at hp
+        obtain rfl : vals = [] := List.eq_nil_of_length_eq_zero hl
         exact Option.some.inj hp⟩)
     (constTy_natZeroA (by rw [← hag _ hsN]; exact hNv)
       (by rw [show natZeroName = natZeroA.name from rfl, MWith_self]; rfl))
+    (CtorArityS.of_val fun vals hl => by
+      rw [MWith_self]
+      cases vals with
+      | nil => exact absurd rfl hl
+      | cons => rfl)
     (natHeadsS_of_noSucc (by rw [find?_consC_ne (by decide)]; exact hS0))
     (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
     (recRulesS_cons_fresh K m hfresh (envWF_natZeroA m.wf hN) hag
@@ -242,10 +257,16 @@ heads become true here. -/
   m.basisCons K natSuccVal hfresh (envWF_natSuccA m.wf hN) (by decide)
     (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
     (fun _ => ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [natSuccA] at h,
-      fun vals x _ hp => by
+      fun vals x hl hp => by
         rw [show natSuccA.name = natSuccName from rfl, pinnedValS_natSucc] at hp
+        obtain rfl : vals = [] := List.eq_nil_of_length_eq_zero hl
         exact Option.some.inj hp⟩)
     (constTy_natSuccA hNv' hSv')
+    (CtorArityS.of_val fun vals hl => by
+      rw [MWith_self]
+      cases vals with
+      | nil => exact absurd rfl hl
+      | cons => rfl)
     (natHeadsS_natSucc hNv' (by rw [← hag _ hsZ]; exact hZv) hSv')
     (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
     (recRulesS_cons_fresh K m hfresh (envWF_natSuccA m.wf hN) hag
@@ -295,6 +316,7 @@ fired ι contracts are `natRecRowsS`. -/
       (by rw [← hag _ hsS]; exact hSv)
       (fun vals => by
         rw [show natName.str "rec" = natRecA.name from rfl, MWith_self]; rfl))
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
     (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
     (recRulesS_cons K m hfresh (envWF_natRecA m.wf hN hZ hS) hag fun φ =>

@@ -52,8 +52,11 @@ theorem quotMkLeaf_of {M : Name → List Nat → V} (hB : BasisPinnedS env M)
 /-- The quotient slots' leaves, positional (their pinned values). -/
 @[expose] noncomputable def quotLeaf (V : Type w) [SetTheory V] (vals : List Nat) : V :=
   quotV V (vals.getD 0 0)
-@[expose] noncomputable def quotMkLeaf (V : Type w) [SetTheory V] (vals : List Nat) : V :=
-  quotMkV V (vals.getD 0 0)
+/-- `Quot.mk`'s leaf: its pin at its arity (one level), the point at a wrong level count
+(`CtorArityS`: `Quot.mk` is stored as a constructor). -/
+@[expose] noncomputable def quotMkLeaf (V : Type w) [SetTheory V] : List Nat → V
+  | [u] => quotMkV V u
+  | _ => pt
 @[expose] noncomputable def quotLiftLeaf (V : Type w) [SetTheory V] (vals : List Nat) : V :=
   quotLiftV V (vals.getD 0 0) (vals.getD 1 0)
 @[expose] noncomputable def ptLeaf (V : Type w) [SetTheory V] (_vals : List Nat) : V := pt
@@ -102,6 +105,7 @@ theorem extendQuotS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.f
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (quotLeaf V) hfresh
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
       (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h)
@@ -128,13 +132,21 @@ theorem extendQuotMkS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env
   have hQ : ∀ u, MWith m.M quotMkName (quotMkLeaf V) quotName [u] = quotV V u := fun u => by
     rw [MWith_ne _ _ (by decide)]; exact quotLeaf_of m.laws.basis_pinned hQs u
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
+    (CtorArityS.of_val fun vals hl => by
+      rw [show quotMkA.name = quotMkName from rfl, MWith_self]
+      match vals, hl with
+      | [], _ => rfl
+      | _ :: _ :: _, _ => rfl
+      | [_], hl => exact absurd rfl hl)
     (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
       (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h)
-      fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals x _ hp =>
-        pinnedHead (fun vals x hp => by
+      fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals x hl hp => by
+        rw [MWith_self]
+        match vals, hl with
+        | [_], _ =>
           simp (config := { decide := true }) [pinnedValS] at hp
-          exact hp ▸ rfl) vals x hp⟩) (K.lfp m hfresh hwf hag), rfl, rfl⟩
+          exact hp ▸ rfl⟩) (K.lfp m hfresh hwf hag), rfl, rfl⟩
   intro vals hl
   match vals, hl with
   | [u], _ =>
@@ -169,6 +181,7 @@ theorem extendQuotLiftS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : e
     (fun u v => by rw [MWith_self]; rfl) (by rw [find?_consC_ne (by decide)]; exact hfQ)
     (by rw [find?_consC_ne (by decide)]; exact hfM) φ
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ heq r hr => by
         injection heq with _ _ _ _ h4
@@ -227,6 +240,7 @@ theorem extendQuotIndS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : en
     (fun vals => by rw [MWith_self]; rfl) (by rw [find?_consC_ne (by decide)]; exact hfQ)
     (by rw [find?_consC_ne (by decide)]; exact hfM) φ
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ heq r hr => by
         injection heq with _ _ _ _ h4
@@ -278,6 +292,7 @@ theorem extendQuotSoundS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : 
     rw [MWith_ne _ _ (by decide)]
     exact eqAt_of_laws m.laws.eq_law m.laws.basis_pinned hEs u A a b hA ha hb
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inr (by decide)) (fun _ _ _ _ _ h => nomatch h)
       (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h)

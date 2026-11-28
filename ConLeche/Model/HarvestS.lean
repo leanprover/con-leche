@@ -214,18 +214,19 @@ theorem constTyS_of_rows (m : EnvModelS V env) {c₀ : ConstantInfo} {L : List N
   · rw [← eval_congr_M hag ρ₀ hcr, MWith_self]; exact hmem
 
 /-- **The harvest's common cons**: the model grown by the leaf `L`, at a fresh non-reserved
-value-kind head. -/
+value-kind head (no constructor, so its arity law is vacuous: `hnctor`). -/
 theorem harvestConsS (m : EnvModelS V env) {c₀ : ConstantInfo} (L : List Nat → V)
     (hfresh : env.find? c₀.name = none) (hwf₂ : EnvWF (env.consC c₀))
     (hnres : ConLeche.reservedBasisNames.contains c₀.name = false)
     (hnrec : ∀ cvR mI rP isK rules, c₀ ≠ .recInfo cvR mI rP isK rules)
+    (hnctor : ∀ cv nP nF T, c₀ ≠ .ctorInfo cv nP nF T)
     (hty : ConstTyS (MWith m.M c₀.name L) c₀) (hdef : DefnS (MWith m.M c₀.name L) c₀)
     (hred : ReduceOpsS (env.consC c₀) (MWith m.M c₀.name L))
     (hown : OwnedLawsS (env.consC c₀) (MWith m.M c₀.name L))
     (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC c₀) (MWith m.M c₀.name L) D) :
     ∃ m' : EnvModelS V (env.consC c₀), m'.M = MWith m.M c₀.name L ∧
       m'.lfpBlocks = m.lfpBlocks :=
-  ⟨m.consS hwf₂ (agreeOn_MWith L hfresh) hty hdef
+  ⟨m.consS hwf₂ (agreeOn_MWith L hfresh) hty hdef (CtorArityS.of_not_ctor hnctor)
     (envLawsS_valueKind m hfresh hnres hnrec hred hown) hlfp, rfl, rfl⟩
 
 /-! ## The `def` harvest -/
@@ -257,12 +258,12 @@ theorem harvestDefnS (m : EnvModelS V env) {cv : ConstantVal} {value : Expr}
   obtain ⟨hvlb, hvhf, hannv, -, hvr, ⟨vtype, hvrun, hvde⟩⟩ := hvfr
   subst hann; subst value'
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
-  have hrows : ∀ vals : List Nat, vals.length = cv.levelParams.length →
+  have hrows : ∀ vals : List Nat,
       WellDenotedTy m.M (Level.assign cv.levelParams vals) σ₀ ρ₀ cv.type ∧
         WellDenoted m.M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
         valueLeafS m.M cv.levelParams value vals ∈ˢ
           eval m.M (Level.assign cv.levelParams vals) σ₀ ρ₀ cv.type := by
-    intro vals _
+    intro vals
     have hT := sortRow (hcl (Level.assign cv.levelParams vals)) m.wf hst hens hitf hlbt
     have hTy : WellDenotedTy m.M (Level.assign cv.levelParams vals) σ₀ ρ₀ cv.type :=
       ⟨hT.1, IsTy_of_mem_univ hT.2⟩
@@ -271,22 +272,22 @@ theorem harvestDefnS (m : EnvModelS V env) {cv : ConstantVal} {value : Expr}
   have hag := agreeOn_MWith (M := m.M) (valueLeafS m.M cv.levelParams value) hfresh
   have hdef : DefnS (MWith m.M cv.name (valueLeafS m.M cv.levelParams value))
       (defnC cv value hint) := by
-    intro cv₂ value₂ hint₂ he vals hl
+    intro cv₂ value₂ hint₂ he vals
     injection he with h1 h2
     subst h1; subst h2
-    obtain ⟨-, hwd, -⟩ := hrows vals hl
+    obtain ⟨-, hwd, -⟩ := hrows vals
     exact ⟨by rw [show (defnC cv value hint).name = cv.name from rfl, MWith_self,
         ← eval_congr_M hag ρ₀ hvr]; rfl,
       (WD_congr_M hag ρ₀ hvr).mp hwd⟩
   obtain ⟨m', hM, hL⟩ := harvestConsS m (c₀ := defnC cv value hint) _ hfresh hwf₂ hnres
-    (fun _ _ _ _ _ h => nomatch h)
-    (constTyS_of_rows m hfresh htr fun vals hl => ⟨(hrows vals hl).1, (hrows vals hl).2.2⟩)
+    (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ _ h => nomatch h)
+    (constTyS_of_rows m hfresh htr fun vals _ => ⟨(hrows vals).1, (hrows vals).2.2⟩)
     hdef
     (reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag (Or.inl fun _ h => nomatch h))
     hown hlfp
   refine ⟨m', hM, hL, fun hp vals hl => ?_⟩
   rw [hM, show (defnC cv value hint).name = cv.name from rfl, MWith_self]
-  exact valueLeafS_pt (fun vals hl => (hrows vals hl).2.2) hp vals hl
+  exact valueLeafS_pt (fun vals _ => (hrows vals).2.2) hp vals hl
 
 /-! ## The `theorem` harvest
 
@@ -326,7 +327,7 @@ theorem harvestThmS (m : EnvModelS V env) {cv : ConstantVal} {value : Expr} {env
     have hv := (valueRow (hcl _) m.wf hvrun hvde hvhf hvlb hitf hlbt hTy).2
     exact ⟨hTy, eq_pt_of_mem_univZero hT.2 hv ▸ hv⟩
   exact harvestConsS m (c₀ := thmC cv) _ hfresh hwf₂ hnres (fun _ _ _ _ _ h => nomatch h)
-    (constTyS_of_rows m hfresh htr hrows)
+    (fun _ _ _ _ h => nomatch h) (constTyS_of_rows m hfresh htr hrows)
     (DefnS.of_not_defn fun _ _ _ h => nomatch h)
     (reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag (Or.inl fun _ h => nomatch h))
     hown hlfp
@@ -382,7 +383,8 @@ theorem harvestOpaqueS (m : EnvModelS V env) {cv : ConstantVal} {value : Expr} {
     · exact reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag
         (Or.inr fun hm => hr (List.contains_iff_mem.mpr hm))
   obtain ⟨m', hM, hL⟩ := harvestConsS m (c₀ := opaqueC cv) _ hfresh hwf₂ hnres
-    (fun _ _ _ _ _ h => nomatch h) (constTyS_of_rows m hfresh htr hrows)
+    (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ _ h => nomatch h)
+    (constTyS_of_rows m hfresh htr hrows)
     (DefnS.of_not_defn fun _ _ _ h => nomatch h) hred hown hlfp
   refine ⟨m', hM, hL, fun hp vals hl => ?_⟩
   rw [hM, show (opaqueC cv).name = cv.name from rfl, MWith_self]
@@ -435,7 +437,8 @@ theorem harvestAxiomS (m : EnvModelS V env) {cv : ConstantVal} {type' : Expr}
     · next hp => exact eq_pt_of_mem_univZero (hp vals hl) (hmemA vals hl) ▸ hmemA vals hl
     · exact hmemA vals hl
   obtain ⟨m', hM, hL⟩ := harvestConsS m (c₀ := axiomC cv cv.type) _ hfresh hwf₂ hnres
-    (fun _ _ _ _ _ h => nomatch h) (constTyS_of_rows m hfresh htr hrows)
+    (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ _ h => nomatch h)
+    (constTyS_of_rows m hfresh htr hrows)
     (DefnS.of_not_defn fun _ _ _ h => nomatch h)
     (reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag (Or.inr hnotreduce)) hown hlfp
   refine ⟨m', hM, hL, fun hp vals => ?_, fun hp => ?_⟩

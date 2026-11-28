@@ -107,6 +107,7 @@ theorem pinnedValS_falseRec (vals : List Nat) :
         rw [show falseI.name = falseName from rfl, pinnedValS_false] at hp
         exact Option.some.inj hp⟩)
     (constTy_falseI (by rw [show falseName = falseI.name from rfl, MWith_self]; rfl))
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (natHeadsS_cons_offNat m.laws.nat_heads (agreeOn_MWith _ hfresh) (by decide) (by decide)
       (by decide))
     (eqLawS_cons_fresh m.laws.eq_law (agreeOn_MWith _ hfresh) (by decide))
@@ -131,6 +132,7 @@ theorem pinnedValS_falseRec (vals : List Nat) :
     (constTy_falseRecA (by rw [← hag _ hsome]; exact hEv)
       (fun vals => by
         rw [show falseName.str "rec" = falseRecA.name from rfl, MWith_self]; rfl))
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
     (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
     (recRulesS_cons_fresh K m hfresh (envWF_falseRecA m.wf hE) hag

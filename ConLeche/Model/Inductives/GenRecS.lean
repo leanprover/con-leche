@@ -80,10 +80,10 @@ stability on pre-recursor-bounded expressions) is `eval_congr_M` at the agreemen
     (∀ (n : Name) (c : ConstantInfo), envC.find? n = some c → env₃.find? n = some c) ∧
     m'.lfpBlocks = mC.lfpBlocks
 
-/-- **The generic recursors' stage** (`blockRecStaged_of` on values): the old constants' type
-and definition laws cross by the agreement (`eval_congr_M`, `WD_congr_M`, the stored terms
-resolve in `envC`); every new constant is a recursor whose type law holds at the new model; the
-value laws and the recorded blocks' clauses at the new model are given. -/
+/-- **The generic recursors' stage** (`blockRecStaged_of` on values): the old constants' type,
+definition and constructor-arity laws cross by the agreement (`eval_congr_M`, `WD_congr_M`, the
+stored terms resolve in `envC`); every new constant is a recursor whose type law holds at the
+new model; the value laws and the recorded blocks' clauses at the new model are given. -/
 theorem blockRecStagedS_of {envC env₃ : Env} (mC : EnvModelS V envC) (hwf : ConLeche.EnvWF env₃)
     (hfind : ∀ (n : Name) (c : ConstantInfo), envC.find? n = some c → env₃.find? n = some c)
     {M' : Name → List Nat → V} (hag : AgreeOn envC mC.M M')
@@ -96,7 +96,7 @@ theorem blockRecStagedS_of {envC env₃ : Env} (mC : EnvModelS V envC) (hwf : Co
             ci.toConstantVal.type)
     (hlaws : EnvLawsS V env₃ M') (hlfp : ∀ D ∈ mC.lfpBlocks, LfpOkS env₃ M' D) :
     BlockRecStagedS envC env₃ mC := by
-  refine ⟨⟨hwf, M', ?_, ?_, hlaws, mC.lfpBlocks, hlfp⟩, hag, hfind, rfl⟩
+  refine ⟨⟨hwf, M', ?_, ?_, ?_, hlaws, mC.lfpBlocks, hlfp⟩, hag, hfind, rfl⟩
   · intro n ci hf vals hlen
     cases hC : envC.find? n with
     | none => exact (hnew n ci hf hC).2 vals hlen
@@ -108,7 +108,7 @@ theorem blockRecStagedS_of {envC env₃ : Env} (mC : EnvModelS V envC) (hwf : Co
       refine ⟨⟨(WD_congr_M hag ρ₀ hcr).mp hwd, ?_⟩, ?_⟩
       · rw [← eval_congr_M hag ρ₀ hcr]; exact hty
       · rw [← eval_congr_M hag ρ₀ hcr, ← hag n hn]; exact hmem
-  · intro n cv value hint hf vals hlen
+  · intro n cv value hint hf vals
     cases hC : envC.find? n with
     | none =>
       obtain ⟨cv', mI, rP, isK, rules, h⟩ := (hnew n _ hf hC).1
@@ -117,9 +117,19 @@ theorem blockRecStagedS_of {envC env₃ : Env} (mC : EnvModelS V envC) (hwf : Co
       obtain rfl : ci' = .defnInfo cv value hint := Option.some.inj ((hfind n ci' hC).symm.trans hf)
       obtain ⟨-, -, -, -, hd, -⟩ := mC.wf.consts _ (ConLeche.Env.find?_mem hC)
       obtain ⟨-, -, hcr, -⟩ := hd cv value hint rfl
-      obtain ⟨heq, hwd⟩ := mC.defn n cv value hint hC vals hlen
+      obtain ⟨heq, hwd⟩ := mC.defn n cv value hint hC vals
       have hn : (envC.find? n).isSome = true := by rw [hC]; rfl
       exact ⟨by rw [← hag n hn, heq, eval_congr_M hag ρ₀ hcr], (WD_congr_M hag ρ₀ hcr).mp hwd⟩
+  · intro n cv nP nF T hf vals hlen
+    cases hC : envC.find? n with
+    | none =>
+      obtain ⟨cv', mI, rP, isK, rules, h⟩ := (hnew n _ hf hC).1
+      exact nomatch h
+    | some ci' =>
+      obtain rfl : ci' = .ctorInfo cv nP nF T := Option.some.inj ((hfind n ci' hC).symm.trans hf)
+      have hn : (envC.find? n).isSome = true := by rw [hC]; rfl
+      rw [← hag n hn]
+      exact mC.ctor_arity n cv nP nF T hC vals hlen
 
 /-! ## 3. A recursor's type law at its leaf -/
 

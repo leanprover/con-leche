@@ -119,7 +119,9 @@ theorem basisLawsS (K : ConsTransportS V) (m : EnvModelS V env)
         exact ⟨h1, h2, fun vals x hl hp => by rw [MWith_self]; exact h3 vals x hl hp⟩ }
 
 /-- **The P step at a basis cons, on values**: `basisLawsS` with the head's type law
-(`hty`), the recorded blocks' clauses from the bundle. -/
+(`hty`) and constructor-arity law (`hctor`: a basis constructor's installer values it as the
+point at a wrong level count; vacuous off a constructor, `CtorArityS.of_not_ctor`), the
+recorded blocks' clauses from the bundle. -/
 @[expose] noncomputable def EnvModelS.basisCons (K : ConsTransportS V) (m : EnvModelS V env)
     {c₀ : ConstantInfo} (A : List Nat → V)
     (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
@@ -135,11 +137,12 @@ theorem basisLawsS (K : ConsTransportS V) (m : EnvModelS V env)
       ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
         pinnedValS c₀.name vals = some x → A vals = x)
     (hty : ConstTyS (MWith m.M c₀.name A) c₀)
+    (hctor : CtorArityS (MWith m.M c₀.name A) c₀)
     (hnh : NatHeadsS (env.consC c₀) (MWith m.M c₀.name A))
     (heq : EqLawS (env.consC c₀) (MWith m.M c₀.name A))
     (hrec : RecRulesS (env.consC c₀) (MWith m.M c₀.name A)) :
     EnvModelS V (env.consC c₀) :=
-  m.consS hwf (agreeOn_MWith (M := m.M) A hfresh) hty (DefnS.of_not_defn hnotdefn)
+  m.consS hwf (agreeOn_MWith (M := m.M) A hfresh) hty (DefnS.of_not_defn hnotdefn) hctor
     (basisLawsS K m A hfresh hwf hop hred hctors hpin hnh heq hrec)
     (K.lfp m hfresh hwf (agreeOn_MWith (M := m.M) A hfresh))
 
@@ -159,23 +162,25 @@ theorem EnvModelS.basisCons_exists (K : ConsTransportS V) (m : EnvModelS V env)
       ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
         pinnedValS c₀.name vals = some x → A vals = x)
     (hty : ConstTyS (MWith m.M c₀.name A) c₀)
+    (hctor : CtorArityS (MWith m.M c₀.name A) c₀)
     (hnh : NatHeadsS (env.consC c₀) (MWith m.M c₀.name A))
     (heq : EqLawS (env.consC c₀) (MWith m.M c₀.name A))
     (hrec : RecRulesS (env.consC c₀) (MWith m.M c₀.name A)) :
     ∃ m' : EnvModelS V (env.consC c₀), m'.M = MWith m.M c₀.name A ∧
       m'.lfpBlocks = m.lfpBlocks :=
-  ⟨EnvModelS.basisCons K m A hfresh hwf hop hnotdefn hred hctors hpin hty hnh heq hrec, rfl, rfl⟩
+  ⟨EnvModelS.basisCons K m A hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh heq hrec,
+    rfl, rfl⟩
 
 theorem EnvModelS.basisCons_M (K : ConsTransportS V) (m : EnvModelS V env)
-    {c₀ : ConstantInfo} (A : List Nat → V) (hfresh hwf hop hnotdefn hred hctors hpin hty hnh heq
-      hrec) :
-    (EnvModelS.basisCons K m (c₀ := c₀) A hfresh hwf hop hnotdefn hred hctors hpin hty hnh heq
-      hrec).M = MWith m.M c₀.name A := rfl
+    {c₀ : ConstantInfo} (A : List Nat → V) (hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh
+      heq hrec) :
+    (EnvModelS.basisCons K m (c₀ := c₀) A hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh
+      heq hrec).M = MWith m.M c₀.name A := rfl
 
 theorem EnvModelS.basisCons_lfpBlocks (K : ConsTransportS V) (m : EnvModelS V env)
-    {c₀ : ConstantInfo} (A : List Nat → V) (hfresh hwf hop hnotdefn hred hctors hpin hty hnh heq
-      hrec) :
-    (EnvModelS.basisCons K m (c₀ := c₀) A hfresh hwf hop hnotdefn hred hctors hpin hty hnh heq
-      hrec).lfpBlocks = m.lfpBlocks := rfl
+    {c₀ : ConstantInfo} (A : List Nat → V) (hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh
+      heq hrec) :
+    (EnvModelS.basisCons K m (c₀ := c₀) A hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh
+      heq hrec).lfpBlocks = m.lfpBlocks := rfl
 
 end ConLeche.Model

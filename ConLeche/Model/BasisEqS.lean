@@ -85,6 +85,7 @@ theorem extendEqS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.fin
         (pinnedValS_eq_none vals).1] at hp
       exact nomatch hp⟩)
     (constTyS_eq hv)
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
     (eqLawS_of_val hv)
     (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h), rfl, rfl⟩
@@ -121,6 +122,8 @@ theorem extendEqReflS (K : ConsTransportS V) (m : EnvModelS V env)
       exact nomatch hp⟩)
     (constTyS_eqRefl (fun u => eqAt_of_val (hEv' u)) (fun vals => by
       show MWith m.M eqReflName (eqReflLeaf V) eqReflName vals = pt; rw [MWith_self]; rfl))
+    (CtorArityS.of_val fun vals _ => by
+      show MWith m.M eqReflName (eqReflLeaf V) eqReflName vals = pt; rw [MWith_self]; rfl)
     (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
     (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
     (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h), rfl, rfl⟩
@@ -336,6 +339,7 @@ theorem extendEqRecS (K : ConsTransportS V) (m : EnvModelS V env)
         (pinnedValS_eq_none vals).2.2] at hp
       exact nomatch hp⟩)
     (constTyS_eqRec hE hR hRec)
+    (CtorArityS.of_not_ctor fun _ _ _ _ h => nomatch h)
     (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
     (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
     (recRulesS_cons K m hfresh hwf hag fun φ cv mI rP isK rules hc rl hrl => by
