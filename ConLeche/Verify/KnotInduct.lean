@@ -485,7 +485,7 @@ variable (Qwc : Bool → Nat → Expr → Bool → Expr → Prop)
 
 /-- The knot record with every success that violates the claims cut to ⊥
 (the eager slot restricted by the claims at `eager := true`). -/
-noncomputable def CoreFns.restrict (r : CoreFns CheckM) (eager : Bool) : CoreFns CheckM :=
+@[expose] noncomputable def CoreFns.restrict (r : CoreFns CheckM) (eager : Bool) : CoreFns CheckM :=
   { whnfCore := fun c d e => CheckM.restrictTo (Qwc eager d e c) (r.whnfCore c d e)
     whnf := fun d e => CheckM.restrictTo (Qwh eager d e) (r.whnf d e)
     infer := fun d e => CheckM.restrictTo (Qinf eager d e) (r.infer d e)

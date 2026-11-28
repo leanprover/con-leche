@@ -4,7 +4,7 @@ public import ConLeche.Verify.InferIOLeaves
 public import ConLeche.Verify.Inductives.PosDeriv
 import ConLeche.Verify.Inductives.UniformOcc
 import ConLeche.Verify.EnvGuards
-import ConLeche.Verify.KnotInduct
+public import ConLeche.Verify.KnotInduct
 public import ConLeche.Kernel.Inductives.BlockTail
 
 import ConLeche.Verify.IotaReduct
@@ -517,18 +517,32 @@ theorem projEntry_typeAt_occDeep {env : Env} {names : List Name}
     · rcases List.mem_singleton.mp ha with rfl
       exact hpe
 
+/-- The member-freeness claim of a term-valued slot: a member-free input
+has a member-free answer. -/
+@[expose] def OccPres (names : List Name) (e e' : Expr) : Prop :=
+  e.occDeep names = false → e'.occDeep names = false
+
+/-- The knot restricted to the member-freeness claims (`CoreFns.restrict`):
+its calls answer exactly where the knot's do and the claim holds. -/
+noncomputable abbrev occKnot (mode : CheckMode) (eager : Bool) (env : Env) (names : List Name) :
+    CoreFns CheckM :=
+  CoreFns.restrict (fun _ _ e _ => OccPres names e) (fun _ _ e => OccPres names e)
+    (fun _ _ e => OccPres names e) (fun _ _ e => OccPres names e) (fun _ _ _ _ _ => True)
+    (pureFns mode eager env) eager
+
 /-- **One head-normalization step introduces no member constant** (annotations
-included), over any record whose `whnfCore`, `whnf` and `inferIO` slots introduce none. -/
+included), over the knot restricted to the claims. -/
 theorem whnfCoreBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    {r : CoreFns CheckM}
-    (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
-      e.occDeep names = false → e'.occDeep names = false)
-    (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' →
-      e.occDeep names = false → e'.occDeep names = false)
-    (ihIO : ∀ {d : Nat} {e t : Expr}, r.inferIO d e = .ok t →
-      e.occDeep names = false → t.occDeep names = false)
-    {c : Bool} {d : Nat} {e e' : Expr} (h : whnfCoreBody mode r env c d e = .ok e')
+    {c : Bool} {d : Nat} {e e' : Expr}
+    (h : whnfCoreBody mode (occKnot mode eager env names) env c d e = .ok e')
     (he : e.occDeep names = false) : e'.occDeep names = false := by
+  -- a recursive call that answers: the knot's answer, satisfying the claim
+  have ihCore : ∀ {c d e e'}, (occKnot mode eager env names).whnfCore c d e = .ok e' →
+      OccPres names e e' := fun h => (CheckM.restrictTo_ok.mp h).2
+  have ihLoop : ∀ {d e e'}, (occKnot mode eager env names).whnf d e = .ok e' →
+      OccPres names e e' := fun h => (CheckM.restrictTo_ok.mp h).2
+  have ihIO : ∀ {d e t}, (occKnot mode eager env names).inferIO d e = .ok t →
+      OccPres names e t := fun h => (CheckM.restrictTo_ok.mp h).2
   cases e with
   | sort u =>
     simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
@@ -600,16 +614,15 @@ theorem whnfCoreBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree
         Expr.occDeep_getAppArgs ihLoop
         (fun s hs => strLitToConstructor_occDeep hN hs s) hr h2)
 
-/-- **The reduction loop introduces no member constant**, over any record whose `whnfCore`
-slot introduces none: an induction on the loop's own step budget. -/
+/-- **The reduction loop introduces no member constant**, over the knot restricted
+to the claims: an induction on the loop's own step budget. -/
 theorem whnfBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    {r : CoreFns CheckM}
-    (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
-      e.occDeep names = false → e'.occDeep names = false)
-    {d : Nat} {e e' : Expr} (h : whnfBody r env d e = .ok e')
+    {d : Nat} {e e' : Expr} (h : whnfBody (occKnot mode eager env names) env d e = .ok e')
     (he : e.occDeep names = false) : e'.occDeep names = false := by
+  have ihCore : ∀ {c d e e'}, (occKnot mode eager env names).whnfCore c d e = .ok e' →
+      OccPres names e e' := fun h => (CheckM.restrictTo_ok.mp h).2
   have hloop : ∀ (n : Nat) {d : Nat} {e e' : Expr},
-      whnfLoop r env d n e = .ok e' →
+      whnfLoop (occKnot mode eager env names) env d n e = .ok e' →
       e.occDeep names = false → e'.occDeep names = false := by
     intro n
     induction n with
@@ -633,16 +646,15 @@ theorem whnfBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env
       · exact h1
   exact hloop whnfLoopFuel h he
 
-/-- **Inference introduces no member constant**, over any record whose `infer` and `whnf`
-slots introduce none. -/
+/-- **Inference introduces no member constant**, over the knot restricted to the
+claims. -/
 theorem inferBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    {r : CoreFns CheckM}
-    (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t →
-      e.occDeep names = false → t.occDeep names = false)
-    (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' →
-      e.occDeep names = false → e'.occDeep names = false)
-    {d : Nat} {e t : Expr} (h : inferBody r env d e = .ok t)
+    {d : Nat} {e t : Expr} (h : inferBody (occKnot mode eager env names) env d e = .ok t)
     (he : e.occDeep names = false) : t.occDeep names = false := by
+  have ihInf : ∀ {d e t}, (occKnot mode eager env names).infer d e = .ok t →
+      OccPres names e t := fun h => (CheckM.restrictTo_ok.mp h).2
+  have ihLoop : ∀ {d e e'}, (occKnot mode eager env names).whnf d e = .ok e' →
+      OccPres names e e' := fun h => (CheckM.restrictTo_ok.mp h).2
   cases e with
   | sort u =>
     simp only [inferBody, Bind.bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
@@ -729,16 +741,16 @@ theorem inferBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree en
     simp only [Expr.occDeep, Bool.or_eq_false_iff] at he
     exact ihInf hb (Expr.occDeep_instantiate1 he.1.2 b' 0 he.2)
 
-/-- **The io body introduces no member constant**, over any record whose `infer` and `whnf`
-slots introduce none (the io knot runs it over its io view). -/
+/-- **The io body introduces no member constant**, over the restricted knot's io
+view (whose `infer` slot is the restricted io slot). -/
 theorem inferBodyIO_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    {r : CoreFns CheckM}
-    (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t →
-      e.occDeep names = false → t.occDeep names = false)
-    (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' →
-      e.occDeep names = false → e'.occDeep names = false)
-    {d : Nat} {e t : Expr} (h : inferBodyIO r env d e = .ok t)
+    {d : Nat} {e t : Expr}
+    (h : inferBodyIO (occKnot mode eager env names).ioView env d e = .ok t)
     (he : e.occDeep names = false) : t.occDeep names = false := by
+  have ihInf : ∀ {d e t}, (occKnot mode eager env names).inferIO d e = .ok t →
+      OccPres names e t := fun h => (CheckM.restrictTo_ok.mp h).2
+  have ihLoop : ∀ {d e e'}, (occKnot mode eager env names).whnf d e = .ok e' →
+      OccPres names e e' := fun h => (CheckM.restrictTo_ok.mp h).2
   cases e with
   | sort u =>
     simp only [inferBodyIO, Bind.bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
@@ -836,20 +848,13 @@ theorem whnfPres_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env
       e.occDeep names = false → t.occDeep names = false) ∧
     (∀ {d : Nat} {e t : Expr}, inferTypeIO mode eager env d e = .ok t →
       e.occDeep names = false → t.occDeep names = false) := by
-  have h := knot_induct_sat
-    (fun _ _ e _ e' => e.occDeep names = false → e'.occDeep names = false)
-    (fun _ _ e e' => e.occDeep names = false → e'.occDeep names = false)
-    (fun _ _ e t => e.occDeep names = false → t.occDeep names = false)
-    (fun _ _ e t => e.occDeep names = false → t.occDeep names = false)
+  have h := knot_induct_restrict
+    (fun _ _ e _ => OccPres names e) (fun _ _ e => OccPres names e)
+    (fun _ _ e => OccPres names e) (fun _ _ e => OccPres names e)
     (fun _ _ _ _ _ => True) mode env
-    (fun _ _ hr _ _ _ _ h => whnfCoreBody_occDeep hN (fun h => hr.1.1 _ _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) (fun h => hr.1.2.2.2.2 _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => whnfBody_occDeep hN (fun h => hr.1.1 _ _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => inferBody_occDeep hN (fun h => hr.2 _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun r _ hr _ _ _ h => inferBodyIO_occDeep hN (r := r.ioView) (fun h => hr.2.2.2.2 _ _ _ h)
-      (fun h => hr.2.1 _ _ _ h) h)
-    (fun _ _ _ _ _ _ _ _ => trivial) eager
+    (fun _ _ _ _ _ h => whnfCoreBody_occDeep hN h) (fun _ _ _ _ h => whnfBody_occDeep hN h)
+    (fun _ _ _ _ h => inferBody_occDeep hN h) (fun _ _ _ _ h => inferBodyIO_occDeep hN h)
+    (fun _ _ _ _ _ _ => trivial) eager
   exact ⟨fun hx => h.1.1 _ _ _ _ hx, fun hx => h.1.2.1 _ _ _ hx, fun hx => h.2 _ _ _ hx,
     fun hx => h.1.2.2.2.2 _ _ _ hx⟩
 
