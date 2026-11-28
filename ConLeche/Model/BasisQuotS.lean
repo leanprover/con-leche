@@ -58,14 +58,14 @@ theorem quotMkLeaf_of {M : Name → List Nat → V} (hB : BasisPinnedS env M)
   quotLiftV V (vals.getD 0 0) (vals.getD 1 0)
 @[expose] noncomputable def ptLeaf (V : Type w) [SetTheory V] (_vals : List Nat) : V := pt
 
-/-! ## The collapsed rows of a basis cons (local; the sibling `Model/BasisStepS` has the general
-form) -/
+/-! ## The collapsed rows of a basis cons -/
 
-/-- **The laws at a basis cons off `Nat` and `Eq`**: every row is the transport but the ones
-carried in (`ConsOthersS`), the new recursor's rules (`hrec`) and the pinned head (`hpin`). -/
-theorem basisConsLawsS (m : EnvModelS V env) {c₀ : ConstantInfo} {A : List Nat → V}
-    (hfresh : env.find? c₀.name = none)
-    (ho : ConsOthersS env (env.consC c₀) (MWith m.M c₀.name A))
+/-- **The laws at a basis cons off `Nat` and `Eq`** (`basisLawsS`, `Model/BasisStepS`, with the
+`Nat` heads and `Eq` transported): the new recursor's rules (`hrec`) and the pinned head
+(`hpin`) are the slot's. -/
+theorem basisConsLawsS (K : ConsTransportS V) (m : EnvModelS V env) {c₀ : ConstantInfo}
+    {A : List Nat → V} (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
+    (hop : ConLeche.natOpName c₀.name = false)
     (hnN : c₀.name ≠ ConLeche.natName) (hnZ : c₀.name ≠ ConLeche.natZeroName)
     (hnS : c₀.name ≠ ConLeche.natSuccName) (hnE : c₀.name ≠ eqName)
     (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨ c₀.name ∉ ConLeche.reduceOpNames)
@@ -79,12 +79,11 @@ theorem basisConsLawsS (m : EnvModelS V env) {c₀ : ConstantInfo} {A : List Nat
         pinnedValS c₀.name vals = some x → MWith m.M c₀.name A c₀.name vals = x) :
     EnvLawsS V (env.consC c₀) (MWith m.M c₀.name A) := by
   have hag := agreeOn_MWith (M := m.M) A hfresh
-  exact ⟨ConLeche.Verify.ProjOkT.cons m.laws.proj_ok m.wf hfresh,
-    ConLeche.RecCtorsStored.cons m.laws.rec_ctors hfresh hctors,
-    natHeadsS_cons_offNat m.laws.nat_heads hag hnN hnZ hnS, ho.nat_ops, ho.div_mod,
-    eqLawS_cons_fresh m.laws.eq_law hag hnE, hrec,
-    reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag hred, ho.tower_ok,
-    basisPinnedS_cons_fresh m.laws.basis_pinned m.laws.rec_ctors hfresh hag hpin⟩
+  refine basisLawsS K m A hfresh hwf hop hred hctors (fun hres => ?_)
+    (natHeadsS_cons_offNat m.laws.nat_heads hag hnN hnZ hnS)
+    (eqLawS_cons_fresh m.laws.eq_law hag hnE) hrec
+  obtain ⟨h1, h2, h3⟩ := hpin hres
+  exact ⟨h1, h2, fun vals x hl hp => by have := h3 vals x hl hp; rwa [MWith_self] at this⟩
 
 /-- The head value clause at a reserved slot whose leaf is its pinned value. -/
 theorem pinnedHead {M : Name → List Nat → V} {n : Name} {A : List Nat → V}
@@ -93,53 +92,49 @@ theorem pinnedHead {M : Name → List Nat → V} {n : Name} {A : List Nat → V}
   fun vals x hp => by rw [MWith_self]; exact hA vals x hp
 
 /-- The one-level slot's level value. -/
-theorem assign_one (u : Nat) : Level.assign [uN] [u] uN = u := by simp [Level.assign]
+theorem assign_uN (u : Nat) : Level.assign [uN] [u] uN = u := by simp [Level.assign]
 
 /-! ## `Quot` -/
 
-theorem extendQuotS (m : EnvModelS V env) (hfresh : env.find? quotName = none)
-    (hwf : EnvWF (env.consC quotA))
-    (ho : ConsOthersS env (env.consC quotA) (MWith m.M quotName (quotLeaf V)))
-    (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC quotA) (MWith m.M quotName (quotLeaf V)) D) :
+theorem extendQuotS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.find? quotName = none)
+    (hwf : EnvWF (env.consC quotA)) :
     ∃ m' : EnvModelS V (env.consC quotA), m'.M = MWith m.M quotName (quotLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (quotLeaf V) hfresh
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
-    (basisConsLawsS m hfresh ho (by decide) (by decide) (by decide) (by decide)
+    (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-      (recRulesS_cons_nonrec (fun _ _ _ _ _ h => nomatch h) ho.rec_old)
+      (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h)
       fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals x _ hp =>
         pinnedHead (fun vals x hp => by
           simp (config := { decide := true }) [pinnedValS] at hp
-          exact hp ▸ rfl) vals x hp⟩) hlfp, rfl, rfl⟩
+          exact hp ▸ rfl) vals x hp⟩) (K.lfp m hfresh hwf hag), rfl, rfl⟩
   intro vals hl
   match vals, hl with
   | [u], _ =>
     refine ⟨WD_quotA_type _ _ σ₀ ρ₀, ?_⟩
     show MWith m.M quotName (quotLeaf V) quotName [u] ∈ˢ eval _ (Level.assign [uN] [u]) σ₀ ρ₀
       quotA.toConstantVal.type
-    rw [eval_quotA_type, assign_one, MWith_self]
+    rw [eval_quotA_type, assign_uN, MWith_self]
     exact quotV_mem V u
 
 /-! ## `Quot.mk` -/
 
-theorem extendQuotMkS (m : EnvModelS V env) (hfresh : env.find? quotMkName = none)
-    (hQs : (env.find? quotName).isSome = true) (hwf : EnvWF (env.consC quotMkA))
-    (ho : ConsOthersS env (env.consC quotMkA) (MWith m.M quotMkName (quotMkLeaf V)))
-    (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC quotMkA) (MWith m.M quotMkName (quotMkLeaf V)) D) :
+theorem extendQuotMkS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.find? quotMkName = none)
+    (hQs : (env.find? quotName).isSome = true) (hwf : EnvWF (env.consC quotMkA)) :
     ∃ m' : EnvModelS V (env.consC quotMkA), m'.M = MWith m.M quotMkName (quotMkLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (quotMkLeaf V) hfresh
   have hQ : ∀ u, MWith m.M quotMkName (quotMkLeaf V) quotName [u] = quotV V u := fun u => by
     rw [MWith_ne _ _ (by decide)]; exact quotLeaf_of m.laws.basis_pinned hQs u
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
-    (basisConsLawsS m hfresh ho (by decide) (by decide) (by decide) (by decide)
+    (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-      (recRulesS_cons_nonrec (fun _ _ _ _ _ h => nomatch h) ho.rec_old)
+      (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h)
       fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals x _ hp =>
         pinnedHead (fun vals x hp => by
           simp (config := { decide := true }) [pinnedValS] at hp
-          exact hp ▸ rfl) vals x hp⟩) hlfp, rfl, rfl⟩
+          exact hp ▸ rfl) vals x hp⟩) (K.lfp m hfresh hwf hag), rfl, rfl⟩
   intro vals hl
   match vals, hl with
   | [u], _ =>
@@ -147,19 +142,16 @@ theorem extendQuotMkS (m : EnvModelS V env) (hfresh : env.find? quotMkName = non
     refine ⟨WD_quotMkA_type σ₀ ρ₀ hQ', ?_⟩
     show MWith m.M quotMkName (quotMkLeaf V) quotMkName [u] ∈ˢ eval _ (Level.assign [uN] [u]) σ₀ ρ₀
       quotMkA.toConstantVal.type
-    rw [eval_quotMkA_type σ₀ ρ₀ hQ', assign_one, MWith_self]
+    rw [eval_quotMkA_type σ₀ ρ₀ hQ', assign_uN, MWith_self]
     exact quotMkV_mem V u
 
 /-! ## `Quot.lift` -/
 
-theorem extendQuotLiftS (m : EnvModelS V env) (hfresh : env.find? quotLiftName = none)
+theorem extendQuotLiftS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.find? quotLiftName = none)
     (hEs : (env.find? eqName).isSome = true) (hQs : (env.find? quotName).isSome = true)
     {cvM : ConstantVal} {nPM nFM : Nat} {iTM : Name}
     (hMk : env.find? quotMkName = some (.ctorInfo cvM nPM nFM iTM))
-    (hwf : EnvWF (env.consC quotLiftA))
-    (ho : ConsOthersS env (env.consC quotLiftA) (MWith m.M quotLiftName (quotLiftLeaf V)))
-    (hlfp : ∀ D ∈ m.lfpBlocks,
-      LfpOkS (env.consC quotLiftA) (MWith m.M quotLiftName (quotLiftLeaf V)) D) :
+    (hwf : EnvWF (env.consC quotLiftA)) :
     ∃ m' : EnvModelS V (env.consC quotLiftA), m'.M = MWith m.M quotLiftName (quotLiftLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (quotLiftLeaf V) hfresh
@@ -177,14 +169,17 @@ theorem extendQuotLiftS (m : EnvModelS V env) (hfresh : env.find? quotLiftName =
     (fun u v => by rw [MWith_self]; rfl) (by rw [find?_consC_ne (by decide)]; exact hfQ)
     (by rw [find?_consC_ne (by decide)]; exact hfM) φ
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
-    (basisConsLawsS m hfresh ho (by decide) (by decide) (by decide) (by decide)
+    (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ heq r hr => by
         injection heq with _ _ _ _ h4
         rw [← h4] at hr
         rcases List.mem_cons.mp hr with rfl | hr'
         · exact ⟨_, _, _, _, hMk⟩
         · exact nomatch hr')
-      (recRulesS_cons_rec ConLeche.Semantics.quotLiftA_eq ho.rec_old fun φ rl hrl => by
+      (recRulesS_cons K m hfresh hwf hag fun φ cv mI rP isK rules hc rl hrl => by
+        have he := ConLeche.Semantics.quotLiftA_eq.symm.trans hc
+        injection he with h1 h2 h3 h4 h5
+        subst h1 h2 h3 h4 h5
         rcases List.mem_cons.mp hrl with rfl | hr'
         · exact hrow φ
         · exact nomatch hr')
@@ -196,7 +191,7 @@ theorem extendQuotLiftS (m : EnvModelS V env) (hfresh : env.find? quotLiftName =
           · exact nomatch hr'), fun vals x _ hp =>
         pinnedHead (fun vals x hp => by
           simp (config := { decide := true }) [pinnedValS] at hp
-          exact hp ▸ rfl) vals x hp⟩) hlfp, rfl, rfl⟩
+          exact hp ▸ rfl) vals x hp⟩) (K.lfp m hfresh hwf hag), rfl, rfl⟩
   intro vals hl
   match vals, hl with
   | [u, v], _ =>
@@ -213,13 +208,11 @@ theorem extendQuotLiftS (m : EnvModelS V env) (hfresh : env.find? quotLiftName =
 
 /-! ## `Quot.ind` -/
 
-theorem extendQuotIndS (m : EnvModelS V env) (hfresh : env.find? quotIndName = none)
+theorem extendQuotIndS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.find? quotIndName = none)
     (hQs : (env.find? quotName).isSome = true)
     {cvM : ConstantVal} {nPM nFM : Nat} {iTM : Name}
     (hMk : env.find? quotMkName = some (.ctorInfo cvM nPM nFM iTM))
-    (hwf : EnvWF (env.consC quotIndA))
-    (ho : ConsOthersS env (env.consC quotIndA) (MWith m.M quotIndName (ptLeaf V)))
-    (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC quotIndA) (MWith m.M quotIndName (ptLeaf V)) D) :
+    (hwf : EnvWF (env.consC quotIndA)) :
     ∃ m' : EnvModelS V (env.consC quotIndA), m'.M = MWith m.M quotIndName (ptLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (ptLeaf V) hfresh
@@ -234,14 +227,17 @@ theorem extendQuotIndS (m : EnvModelS V env) (hfresh : env.find? quotIndName = n
     (fun vals => by rw [MWith_self]; rfl) (by rw [find?_consC_ne (by decide)]; exact hfQ)
     (by rw [find?_consC_ne (by decide)]; exact hfM) φ
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
-    (basisConsLawsS m hfresh ho (by decide) (by decide) (by decide) (by decide)
+    (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ heq r hr => by
         injection heq with _ _ _ _ h4
         rw [← h4] at hr
         rcases List.mem_cons.mp hr with rfl | hr'
         · exact ⟨_, _, _, _, hMk⟩
         · exact nomatch hr')
-      (recRulesS_cons_rec ConLeche.Semantics.quotIndA_eq ho.rec_old fun φ rl hrl => by
+      (recRulesS_cons K m hfresh hwf hag fun φ cv mI rP isK rules hc rl hrl => by
+        have he := ConLeche.Semantics.quotIndA_eq.symm.trans hc
+        injection he with h1 h2 h3 h4 h5
+        subst h1 h2 h3 h4 h5
         rcases List.mem_cons.mp hrl with rfl | hr'
         · exact hrow φ
         · exact nomatch hr')
@@ -253,7 +249,7 @@ theorem extendQuotIndS (m : EnvModelS V env) (hfresh : env.find? quotIndName = n
           · exact nomatch hr'), fun vals x _ hp =>
         pinnedHead (fun vals x hp => by
           simp (config := { decide := true }) [pinnedValS] at hp
-          exact hp ▸ rfl) vals x hp⟩) hlfp, rfl, rfl⟩
+          exact hp ▸ rfl) vals x hp⟩) (K.lfp m hfresh hwf hag), rfl, rfl⟩
   intro vals hl
   match vals, hl with
   | [u], _ =>
@@ -262,18 +258,15 @@ theorem extendQuotIndS (m : EnvModelS V env) (hfresh : env.find? quotIndName = n
     refine ⟨WD_quotIndA_type σ₀ ρ₀ hQ' hM', ?_⟩
     show MWith m.M quotIndName (ptLeaf V) quotIndName [u] ∈ˢ
       eval _ (Level.assign [uN] [u]) σ₀ ρ₀ quotIndA.toConstantVal.type
-    rw [eval_quotIndA_type σ₀ ρ₀ hQ' hM', assign_one, MWith_self]
+    rw [eval_quotIndA_type σ₀ ρ₀ hQ' hM', assign_uN, MWith_self]
     exact pt_mem_quotIndTyV V u
 
 /-! ## `Quot.sound` -/
 
-theorem extendQuotSoundS (m : EnvModelS V env) (hfresh : env.find? quotSoundName = none)
+theorem extendQuotSoundS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.find? quotSoundName = none)
     (hEs : (env.find? eqName).isSome = true) (hQs : (env.find? quotName).isSome = true)
     (hMs : (env.find? quotMkName).isSome = true)
-    (hwf : EnvWF (env.consC quotSoundA))
-    (ho : ConsOthersS env (env.consC quotSoundA) (MWith m.M quotSoundName (ptLeaf V)))
-    (hlfp : ∀ D ∈ m.lfpBlocks,
-      LfpOkS (env.consC quotSoundA) (MWith m.M quotSoundName (ptLeaf V)) D) :
+    (hwf : EnvWF (env.consC quotSoundA)) :
     ∃ m' : EnvModelS V (env.consC quotSoundA), m'.M = MWith m.M quotSoundName (ptLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (ptLeaf V) hfresh
@@ -285,13 +278,13 @@ theorem extendQuotSoundS (m : EnvModelS V env) (hfresh : env.find? quotSoundName
     rw [MWith_ne _ _ (by decide)]
     exact eqAt_of_laws m.laws.eq_law m.laws.basis_pinned hEs u A a b hA ha hb
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
-    (basisConsLawsS m hfresh ho (by decide) (by decide) (by decide) (by decide)
+    (basisConsLawsS K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
       (Or.inr (by decide)) (fun _ _ _ _ _ h => nomatch h)
-      (recRulesS_cons_nonrec (fun _ _ _ _ _ h => nomatch h) ho.rec_old)
+      (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h)
       fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals x _ hp =>
         pinnedHead (fun vals x hp => by
           simp (config := { decide := true }) [pinnedValS] at hp
-          exact hp ▸ rfl) vals x hp⟩) hlfp, rfl, rfl⟩
+          exact hp ▸ rfl) vals x hp⟩) (K.lfp m hfresh hwf hag), rfl, rfl⟩
   intro vals hl
   match vals, hl with
   | [u], _ =>
@@ -301,7 +294,7 @@ theorem extendQuotSoundS (m : EnvModelS V env) (hfresh : env.find? quotSoundName
     refine ⟨WD_quotSoundA_type σ₀ ρ₀ hQ' hM' hE', ?_⟩
     show MWith m.M quotSoundName (ptLeaf V) quotSoundName [u] ∈ˢ
       eval _ (Level.assign [uN] [u]) σ₀ ρ₀ quotSoundA.toConstantVal.type
-    rw [eval_quotSoundA_type σ₀ ρ₀ hQ' hM' hE', assign_one, MWith_self]
+    rw [eval_quotSoundA_type σ₀ ρ₀ hQ' hM' hE', assign_uN, MWith_self]
     exact pt_mem_quotSoundTyV V u
 
 /-! ## The dispatcher -/
@@ -315,15 +308,10 @@ theorem extendQuotSoundS (m : EnvModelS V env) (hfresh : env.find? quotSoundName
   | .sound => ptLeaf V
 
 /-- **A quotient slot's pin on values** (`declQuotPB`), on the slots it needs, at whatever names
-they are stored; the extension's laws the block does not establish and the recorded blocks'
-clauses are carried in. -/
-theorem declQuotS {k : ConLeche.QuotKind} (m : EnvModelS V env)
+they are stored, over the transport bundle (`ConsTransportS`). -/
+theorem declQuotS (K : ConsTransportS V) {k : ConLeche.QuotKind} (m : EnvModelS V env)
     (hp : ConLeche.quotPredsOk env.find? k = true)
-    (hfr : (env.find? (ConLeche.quotPin k).name).isNone = true)
-    (ho : ConsOthersS env (env.consC (ConLeche.quotPin k))
-      (MWith m.M (ConLeche.quotPin k).name (quotLeafK V k)))
-    (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC (ConLeche.quotPin k))
-      (MWith m.M (ConLeche.quotPin k).name (quotLeafK V k)) D) :
+    (hfr : (env.find? (ConLeche.quotPin k).name).isNone = true) :
     ∃ m' : EnvModelS V (env.consC (ConLeche.quotPin k)),
       m'.M = MWith m.M (ConLeche.quotPin k).name (quotLeafK V k) ∧
         m'.lfpBlocks = m.lfpBlocks := by
@@ -337,7 +325,7 @@ theorem declQuotS {k : ConLeche.QuotKind} (m : EnvModelS V env)
       EnvWF.cons (by decide) m.wf ⟨rfl, rfl, rfl, rfl,
         (fun _ _ _ heq => nomatch heq), (fun _ _ _ _ _ heq => nomatch heq)⟩
           (by intro _ _ h hn; cases h; exact nomatch hn)
-    exact extendQuotS m hf1 hwf1 ho hlfp
+    exact extendQuotS K m hf1 hwf1
   | ctor =>
     obtain ⟨q, hQ⟩ := quotStoredS m.laws.basis_pinned hp
     have hf2 : env.find? quotMkA.name = none := Option.isNone_iff_eq_none.mp hfr
@@ -357,7 +345,7 @@ theorem declQuotS {k : ConLeche.QuotKind} (m : EnvModelS V env)
                 (.app (.app (.const quotName [.param uN]) (.bvar 2))
                   (.bvar 1)))) from rfl]
       simp [Expr.constsResolve, hf]
-    exact extendQuotMkS m hf2 hp hwf2 ho hlfp
+    exact extendQuotMkS K m hf2 hp hwf2
   | lift =>
     simp only [ConLeche.quotPredsOk, Bool.and_eq_true] at hp
     obtain ⟨⟨hEs, hQs⟩, hMs⟩ := hp
@@ -408,7 +396,7 @@ theorem declQuotS {k : ConLeche.QuotKind} (m : EnvModelS V env)
             simp [Expr.constsResolve, ConLeche.Semantics.quotLiftRule, hfE], rfl,
             fun lvls pins heqf => nomatch heqf⟩
         · exact nomatch hr'
-    exact extendQuotLiftS m hf3 hEs hQs hM hwf3 ho hlfp
+    exact extendQuotLiftS K m hf3 hEs hQs hM hwf3
   | ind =>
     simp only [ConLeche.quotPredsOk, Bool.and_eq_true] at hp
     obtain ⟨q, hQ⟩ := quotStoredS m.laws.basis_pinned hp.1
@@ -452,7 +440,7 @@ theorem declQuotS {k : ConLeche.QuotKind} (m : EnvModelS V env)
             simp [Expr.constsResolve, ConLeche.Semantics.quotIndRule, hfQ, hfM], rfl,
             fun lvls pins heqf => nomatch heqf⟩
         · exact nomatch hr'
-    exact extendQuotIndS m hf4 hp.1 hM hwf4 ho hlfp
+    exact extendQuotIndS K m hf4 hp.1 hM hwf4
   | sound =>
     simp only [ConLeche.quotPredsOk, Bool.and_eq_true] at hp
     obtain ⟨⟨hEs, hQs⟩, hMs⟩ := hp
@@ -491,7 +479,7 @@ theorem declQuotS {k : ConLeche.QuotKind} (m : EnvModelS V env)
                           (.const quotMkName [.param uN])
                           (.bvar 4)) (.bvar 3)) (.bvar 1))))))) from rfl]
       simp [Expr.constsResolve, hfQ, hfM, hfE]
-    exact extendQuotSoundS m hf5 hEs hQs hMs hwf5 ho hlfp
+    exact extendQuotSoundS K m hf5 hEs hQs hMs hwf5
 
 
 end ConLeche.Model
