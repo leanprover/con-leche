@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.BlockRepS
+public import ConLeche.Model.Inductives.SumKitS
 
 public section
 
@@ -263,49 +263,31 @@ facts. -/
 @[expose] noncomputable def ofBlock {d : BlockDataS V} {M : Name → List Nat → V}
     (hcl : LfpClauseS M d.toLfp) {mm : Nat} (hmm : mm < d.k) (hn : d.nctors mm = 1)
     (hI : d.nIdx mm = 0) (vals : List Nat) : StructFamS V :=
-  have hN : mm < d.toLfp.N := hmm
   have hc' : d.toLfp.nctors mm = 1 := hn
   have hI' : d.toLfp.nIdx mm = 0 := hI
   { w := d.w (Level.assign d.lps vals)
     nP := d.nP
     nF := d.nF mm 0
     pars := d.params (Level.assign d.lps vals)
-    fields := fun ts => d.fields (Level.assign d.lps vals) mm 0 ts (d.toLfp.holes (Level.assign d.lps vals) ts (d.toLfp.carrier (Level.assign d.lps vals) ts))
+    fields := fun ts => d.fields (Level.assign d.lps vals) mm 0 ts
+      (d.toLfp.holes (Level.assign d.lps vals) ts (d.toLfp.carrier (Level.assign d.lps vals) ts))
     L := d.formerLeaf mm vals
     K := d.ctorLeaf mm 0 vals
-    fit := fun ts x hlen hne hx => by
-      unfold BlockDataS.formerLeaf at hne hx
-      rcases appList_lamTele_full (d.params (Level.assign d.lps vals)) _ (vs := ts) hlen with ⟨hf, -⟩ | ⟨-, he | he⟩
-      · exact hf
-      · rw [he] at hx; exact absurd hx (not_mem_empty _)
-      · exact absurd he hne
+    fit := fun _ _ hlen hne hx => BlockDataS.formerLeaf_fit hlen hne hx
     mem := fun ts hp x => by
-      have hc : mm < d.toLfp.N := hmm
-      have ht : ptAt (d.u mm (Level.assign d.lps vals)) (mkTower []) ∈ˢ d.toLfp.idx (Level.assign d.lps vals) ts mm :=
-        ptAt_mkTower_mem (FitsS_nil_of_len_zero _ hI)
-      show x ∈ˢ appList (lamTele (d.params (Level.assign d.lps vals)) fun ps => lamTele (d.ids mm (Level.assign d.lps vals) ps) fun is =>
-        SetTheory.app (d.toLfp.carrier (Level.assign d.lps vals) ps mm) (ptAt (d.u mm (Level.assign d.lps vals)) (mkTower is))) ts ↔ _
-      rw [appList_lamTele _ hp, lamTele_of_len_zero _ _ hI]
+      have h := BlockDataS.formerLeaf_mem_iff hcl hmm vals hp (FitsS_nil_of_len_zero _ hI) x
+      rw [List.append_nil] at h
+      rw [h]
       constructor
-      · intro hx
-        obtain ⟨j, fs, ⟨hj, hfs, -⟩, rfl⟩ := hcl.carrier_case hp hc ht hx
+      · rintro ⟨j, fs, ⟨hj, hfs, -⟩, rfl⟩
         obtain rfl : j = 0 := by omega
         exact ⟨fs, hfs, rfl⟩
       · rintro ⟨fs, hfs, rfl⟩
-        have hres := hcl.resIdxFit (Level.assign d.lps vals) ts hp mm hc 0 (by omega) fs hfs
-        exact hcl.inj_mem hp hc ht (j := 0)
-          ⟨by omega, hfs, by rw [hres.length_eq], fun l hl => absurd hl (by omega)⟩
-    ctor := fun ts fs hp hf => by
-      show appList (lamTele (d.params (Level.assign d.lps vals)) fun ps =>
-        lamTele (d.fields (Level.assign d.lps vals) mm 0 ps (d.toLfp.holes (Level.assign d.lps vals) ps (d.toLfp.carrier (Level.assign d.lps vals) ps))) fun fs =>
-          blockInj (d.w (Level.assign d.lps vals)) 0 fs) (ts ++ fs) = _
-      rw [appList_append, appList_lamTele _ hp, appList_lamTele _ hf]
-    ctorZero := fun hw => by
-      show (lamTele (d.params (Level.assign d.lps vals)) fun ps =>
-        lamTele (d.fields (Level.assign d.lps vals) mm 0 ps (d.toLfp.holes (Level.assign d.lps vals) ps (d.toLfp.carrier (Level.assign d.lps vals) ps))) fun fs =>
-          blockInj (d.w (Level.assign d.lps vals)) 0 fs) = pt
-      exact lamTele_eq_pt_of _ fun ps _ => lamTele_eq_pt_of _ fun fs _ => by
-        rw [hw]; exact blockInj_zero 0 fs
+        have hres := hcl.resIdxFit (Level.assign d.lps vals) ts hp mm hmm 0 (by omega) fs hfs
+        exact ⟨0, fs, ⟨by omega, hfs, by rw [hres.length_eq], fun l hl => absurd hl (by omega)⟩,
+          rfl⟩
+    ctor := fun _ _ hp hf => BlockDataS.ctorLeaf_app' hp hf
+    ctorZero := BlockDataS.ctorLeaf_zero
     fieldsIn := fun hw ts hp =>
       hcl.fieldsOk (Level.assign d.lps vals) ts hp hw _ (lfpTuple_mem _ _ _ _) mm hmm 0 (by omega) }
 
