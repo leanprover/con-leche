@@ -1117,4 +1117,111 @@ theorem resIdxFit_at (hag₁ : AgreeOn env m.M m₁.M) {c j : Nat} {A crest : Ex
 
 end ResIdx
 
+/-! ## The constructors' run, positionally -/
+
+omit [SetTheory V] in
+/-- **Constructor `j` of member `c`, as checked** (`BlockCtorsRun`): its constant check at the
+formers' environment, its result shape, and its concrete opening (parameters at `0 ..< nP`,
+fields at `nP ..< nP + nF`) ending in member `c` at the parameter variables and its result
+indices; its parameter domains definitionally member `c`'s. -/
+theorem ctorRun_at {env₁ : Env} {p : BlockShape} {sortsss : List (List (List Level))}
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) :
+    ConLeche.checkConstantVal (pureOps .verified) env₁ (blkCtor p c j).1 = .ok () ∧
+    (∃ bs es, (blkCtor p c j).1.type.stripPis (p.nP + (blkCtor p c j).2)
+      = some (bs, Expr.mkAppN (.const (p.memberNames.getD c .anonymous) (p.lps.map .param))
+          (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ es))) ∧
+    ∃ (fvsP : List Expr) (crest₀ : Expr) (tfvs : List Expr) (trest : Expr) (xFvs idxArgs : List Expr),
+      openPisAtFvars p.nP (blkCtor p c j).1.type 0 = some (fvsP, crest₀) ∧
+      openPisAtFvars p.nP (blkMem p c).cvT.type 0 = some (tfvs, trest) ∧
+      (∀ i, i < p.nP → ∃ a b, fvsP[i]? = some a ∧ tfvs[i]? = some b ∧
+        ConLeche.isDefEqCore .verified false env₁ i a.fvarTypeD b.fvarTypeD = .ok true) ∧
+      openPisAtFvars (blkCtor p c j).2 crest₀ p.nP = some (xFvs, Expr.mkAppN
+        (.const (p.memberNames.getD c .anonymous) (p.lps.map .param)) (fvsP ++ idxArgs)) ∧
+      idxArgs.length = (blkMem p c).nIdx := by
+  obtain ⟨-, hall⟩ := hctors
+  obtain ⟨sortss, -, hS⟩ := hall c (blkMem p c) (blkMem_getElem? hc)
+  obtain ⟨-, -, hS⟩ := hS
+  obtain ⟨-, sorts, -, ⟨⟨-, hcc⟩, ⟨bs, es, hst, -⟩, fvsP, crest₀, tfvs, trest, xFvs, idxArgs,
+    hop, hopT, hdoms, hopF, hlen, -⟩⟩ := hS j _ _ (blkCtor_getElem? hj) (blkCtor_getElem? hj)
+  have hT : (blkMem p c).cvT.name = p.memberNames.getD c .anonymous := (memberNames_getD hc).symm
+  rw [hT] at hst hopF
+  refine ⟨hcc, ⟨bs, es, hst⟩, fvsP, crest₀, tfvs, trest, xFvs, idxArgs, hop, hopT, fun i hi => ?_,
+    hopF, hlen⟩
+  obtain ⟨a, b, ha, hb, hd⟩ := ConLeche.checkStructDomsAt_inv hdoms i hi
+  rw [List.getElem?_map] at hb
+  obtain ⟨b', hb', rfl⟩ := Option.map_eq_some_iff.mp hb
+  exact ⟨a, b', ha, hb', by rw [Nat.zero_add] at hd; exact hd⟩
+
+omit [SetTheory V] in
+theorem allLevelParamsDefined_replaceApps {ps : List Name} {f : Name → List Level → Option Expr}
+    {b n : Nat} (hf : ∀ c us h, f c us = some h → h.allLevelParamsDefined ps = true) :
+    ∀ (e : Expr), e.allLevelParamsDefined ps = true →
+      (e.replaceApps f b n).allLevelParamsDefined ps = true := by
+  intro e
+  induction e with
+  | app a x iha ihx =>
+    intro h
+    rw [Expr.replaceApps_app]
+    split
+    · next _ hh => obtain ⟨c, us, hc⟩ := Expr.appHole?_some hh; exact hf c us _ hc
+    · simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢
+      exact ⟨iha h.1, ihx h.2⟩
+  | const c us =>
+    intro h
+    rw [Expr.replaceApps_const]
+    split
+    · next _ hh => obtain ⟨c, us, hc⟩ := Expr.appHole?_some hh; exact hf c us _ hc
+    · exact h
+  | lam t body iht ihb =>
+    intro h
+    simp only [Expr.replaceApps, Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢
+    exact ⟨iht h.1, ihb h.2⟩
+  | forallE t body iht ihb =>
+    intro h
+    simp only [Expr.replaceApps, Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢
+    exact ⟨iht h.1, ihb h.2⟩
+  | letE t v body iht ihv ihb =>
+    intro h
+    simp only [Expr.replaceApps, Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢
+    exact ⟨⟨iht h.1.1, ihv h.1.2⟩, ihb h.2⟩
+  | proj s i x ih =>
+    intro h
+    simp only [Expr.replaceApps, Expr.allLevelParamsDefined] at h ⊢
+    exact ih h
+  | bvar | fvar | sort | lit => intro h; simpa [Expr.replaceApps] using h
+
+omit [SetTheory V] in
+theorem allLevelParamsDefined_instPisWith {ps : List Name} :
+    ∀ {as : List Expr} {e r : Expr}, (∀ a ∈ as, ∃ d ty, a = .fvar d ty ∧
+      ty.allLevelParamsDefined ps = true) → e.allLevelParamsDefined ps = true →
+      instPisWith as e = some r → r.allLevelParamsDefined ps = true
+  | [], e, r, _, he, h => by
+    simp only [instPisWith, Option.some.injEq] at h; subst h; exact he
+  | a :: as, .forallE t b, r, has, he, h => by
+    have h' : instPisWith as (b.instantiate1 a) = some r := h
+    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at he
+    obtain ⟨d, ty, rfl, hty⟩ := has a List.mem_cons_self
+    exact allLevelParamsDefined_instPisWith (fun x hx => has x (List.mem_cons_of_mem _ hx))
+      (ConLeche.Expr.allLevelParamsDefined_instantiate1 hty 0 he.2) h'
+  | _ :: _, .bvar _, _, _, _, h | _ :: _, .fvar _ _, _, _, _, h | _ :: _, .sort _, _, _, _, h
+  | _ :: _, .const _ _, _, _, _, h | _ :: _, .app _ _, _, _, _, h | _ :: _, .lam _ _, _, _, _, h
+  | _ :: _, .letE _ _ _, _, _, _, h | _ :: _, .lit _, _, _, _, h
+  | _ :: _, .proj _ _ _, _, _, _, h => by simp [instPisWith] at h
+
+omit [SetTheory V] in
+/-- **A canonical crest reads only the stored type's level parameters.** -/
+theorem nestCanonCrest_allLevelParamsDefined {ps names : List Name} {us : List Level} {n : Nat}
+    {ty A : Expr} (he : ty.allLevelParamsDefined ps = true)
+    (hA : ConLeche.nestCanonCrest names us n ty = some A) : A.allLevelParamsDefined ps = true := by
+  unfold ConLeche.nestCanonCrest at hA
+  obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.mp hA
+  refine allLevelParamsDefined_replaceApps (fun c us' r hr => ?_) _
+    (allLevelParamsDefined_instPisWith (fun x hx => ?_) he ht)
+  · obtain ⟨m, -, -, -, rfl⟩ := ConLeche.nestCanonSub_some hr
+    simp [Expr.allLevelParamsDefined, Level.allParamsDefined]
+  · simp only [ConLeche.nestPhs, List.mem_map, List.mem_range] at hx
+    obtain ⟨i, -, rfl⟩ := hx
+    exact ⟨i, _, rfl, by simp [Expr.allLevelParamsDefined, Level.allParamsDefined]⟩
+
 end ConLeche.Model
