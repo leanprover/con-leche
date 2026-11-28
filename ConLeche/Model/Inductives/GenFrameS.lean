@@ -11,6 +11,8 @@ import ConLeche.Verify.BinderLoop
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Model.Inductives.GenSplitS
+import ConLeche.Verify.Inductives.NestCallSyn
 
 public section
 
@@ -260,5 +262,337 @@ theorem sortRowAt {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat 
   have heq := (hW hw hft σ (fun l hl => hσ l (hsub l hl)) hgt.1 hgt.2.ne_pt).2
   rw [heq, eval_sort] at hm
   exact ⟨hwd, IsTy_of_mem_univ hm⟩
+
+/-! ## 4. Helpers -/
+
+omit [SetTheory V] in
+/-- Below the length of a prefix, setting the prefix or the whole list agrees (any base). -/
+theorem setFs_take_agree_at {σ : Nat → V} {i : Nat} {xs : List V} {k l : Nat} (hl : l < i + k) :
+    setFs σ i (xs.take k) l = setFs σ i xs l := by
+  have h : setFs σ i xs l = setFs σ i (xs.take k ++ xs.drop k) l := by
+    rw [List.take_append_drop]
+  rw [h, setFs_append]
+  by_cases hk : k ≤ xs.length
+  · rw [setFs_lt (xs.drop k) (by simp; omega)]
+  · rw [List.drop_eq_nil_of_le (by omega), setFs_nil]
+
+omit [SetTheory V] in
+theorem getD_append_left' {α : Type} {as bs : List α} {i : Nat} (d : α) (h : i < as.length) :
+    (as ++ bs).getD i d = as.getD i d := by
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left h]
+
+omit [SetTheory V] in
+theorem getD_of_lt {α : Type} {as : List α} {i : Nat} (d : α) (h : i < as.length) :
+    as.getD i d = as[i] := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]; rfl
+
+/-- **A leaf of an opened domain** is a leaf of the subject or an opener with its domain. -/
+theorem openPis_dom_leaf {n d : Nat} {e o : Expr} {fvs : List Expr}
+    (hop : openPisAtFvars n e d = some (fvs, o)) {k : Nat} (hk : k < fvs.length)
+    {lf : Nat × Expr} (hl : lf ∈ (fvs.getD k default).fvarTypeD.fvarLeaves) :
+    lf ∈ e.fvarLeaves ∨ ∃ i, i < fvs.length ∧ lf = (d + i, (fvs.getD i default).fvarTypeD) := by
+  have hget : fvs.getD k default = fvs[k] := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]; rfl
+  obtain ⟨ty, hty⟩ := ConLeche.openPisAtFvars_index n e d hop k fvs[k]
+    (List.getElem?_eq_getElem hk)
+  rw [hget, hty] at hl
+  simp only [Expr.fvarTypeD] at hl
+  have hx : lf ∈ (Expr.fvar (d + k) ty).fvarLeaves := by
+    simp only [Expr.fvarLeaves, List.mem_cons]; exact Or.inr hl
+  rcases ConLeche.Verify.openPisAtFvars_leaves n hop lf
+      (Or.inr ⟨_, hty ▸ List.getElem_mem hk, hx⟩) with h | h
+  · exact Or.inl h
+  · right
+    obtain ⟨i, hi, hfi⟩ := List.getElem_of_mem h
+    obtain ⟨ty', hty'⟩ := ConLeche.openPisAtFvars_index n e d hop i fvs[i]
+      (List.getElem?_eq_getElem hi)
+    rw [hty'] at hfi
+    simp only [Expr.fvar.injEq] at hfi
+    refine ⟨i, hi, ?_⟩
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some, hty']
+    obtain ⟨h1, h2⟩ := hfi
+    exact Prod.ext h1.symm h2.symm
+
+/-- A closed nonempty telescope's body is bounded (`CloseOk`'s last rest). -/
+theorem closeOk_body_bounded {body : Expr} :
+    ∀ {i : Nat} {bs : List Expr}, bs ≠ [] → CloseOk closeTelescope i bs body →
+      body.looseBVarsBounded 0 = true
+  | _, [], h, _ => absurd rfl h
+  | _, [_], _, ⟨hb, _, _⟩ => by simpa [closeTelescope] using hb
+  | _, _ :: b :: bs, _, ⟨_, _, hok⟩ => closeOk_body_bounded (List.cons_ne_nil b bs) hok
+
+/-! ## 5. The `ih` binder types at the rule frame -/
+
+set_option maxHeartbeats 1600000 in
+-- one walk through the stored type's inference, two openings and the frame's placement
+/-- **Every `ih` binder type of the generated rule is a graded type at every frame fit**
+(`WD_classGenRule`'s `hihTy`): the stored recursor type `T` (of any recursor of the family: the
+prefix is shared) is inferred at the constructors' environment; its minor slot's domain is
+inferred at its depth, hence (depth invariance) at the rule prefix, where it opens to the
+declared fields and the `ih` binders, each inferred at its depth.  The `ih` binder's leaves are
+the prefix's and the fields' openers, placed by the frame's fit and graded by the stored type's
+grading; the claims grade it, and erasure carries the grading to the generator's term. -/
+theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
+    {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
+    {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T S : Expr}
+    (hT : classGenRecTy g c0 = some T)
+    (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
+    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
+    {s cls : Nat} {C : Name} (hslot : genSlotOf g cls C = some s) {x : ClassCtor}
+    (hx : x ∈ g.ctors.getD cls []) (hxC : x.cv.name = C)
+    (hfind : (g.ctors.getD cls []).find? (·.cv.name == C) = some x)
+    {recOf : Nat → Option Name} {rlvls : List Level} {rhs : Expr}
+    (hrule : classGenRule g recOf rlvls cls x = some rhs) :
+    ∀ xs fs, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
+      FitsS (evalTele M φ (setFs σ₀ 0 xs) x.nF ρ₀ x.tyD) fs →
+      ∀ (l : Nat) (q : Nat × Nat × Nat) (fvs ws bs idx : List Expr) (res : Expr),
+        x.recs[l]? = some q →
+        ConLeche.openPisAtFvars x.nF x.tyD g.pre.length = some (fvs, res) →
+        ConLeche.targetPiDomsWith fvs x.tyN = some ws →
+        g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) (g.pre.length + x.nF) = some (bs, idx) →
+        WellDenotedTy M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀
+          (closeTelescope (bs.map g.binder) (g.pre.length + x.nF)
+            (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs]))) := by
+  intro xs fs hxs hfs l q fvs ws bs idx res hq hop hws hparts
+  obtain ⟨ihs0, hs⟩ := genSlotOf_spec hslot
+  obtain ⟨Tm, ws', ihs, hpreT, hTs, hws', hihl, hihE, hihB, hmc, hTE, hokm⟩ :=
+    genMinor_syn hg hs hx hxC hfind hrule hop
+  obtain rfl : ws = ws' := (Option.some.inj (hws'.symm.trans hws)).symm
+  obtain ⟨bs', idx', hparts', hmq, hihl'⟩ := hihE l q hq
+  obtain ⟨rfl, rfl⟩ : bs = bs' ∧ idx = idx' := by
+    have := hparts.symm.trans hparts'
+    simp only [Option.some.injEq, Prod.mk.injEq] at this
+    exact this
+  -- lengths and scoping of the pieces
+  obtain ⟨hpl, hpreS⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
+  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele M φ ρ₀ σ₀ 0 g.pre) hxs
+  have hkpre : g.nP + s < g.pre.length := (List.getElem?_eq_some_iff.mp hpreT).1
+  have htyD' : ScB g.pre.length x.tyD := (hg.tyD cls x hx).mono (by omega)
+  obtain ⟨hfl, hfvs0, hres⟩ := ScB.openPis hop htyD'
+  have hfl' : fs.length = x.nF := by simpa using hfs.length_eq
+  have hll : l < ihs.length := by
+    rw [hihl]; exact (List.getElem?_eq_some_iff.mp hq).1
+  -- the fields' fit, as an opened telescope
+  obtain ⟨-, hheq, -⟩ := openTele_openPisAtFvars (M := M) (φ := φ) ρ₀ x.nF (setFs σ₀ 0 xs) hop
+    htyD'.1.fvarsBelow
+  have hfs' : FitsS (openTele M φ ρ₀ (setFs σ₀ 0 xs) g.pre.length (fvs.map g.binder)) fs :=
+    (FitsS_of_heq (by simp [hfl]) hheq fs).mpr hfs
+  have hσ : setFs (setFs σ₀ 0 xs) g.pre.length fs = setFs σ₀ 0 (xs ++ fs) := by
+    rw [setFs_append, Nat.zero_add, hxl]
+  -- the `ih` binders' scoping
+  have hfvsk : ∀ k, k < x.nF → ∃ ty, fvs.getD k default = .fvar (g.pre.length + k) ty ∧
+      ScB (g.pre.length + k) ty := by
+    intro k hk
+    obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem (by omega))
+    exact ⟨ty, by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
+      Option.getD_some, hye], hty⟩
+  have hihS : ∀ b ∈ ihs, ScB (g.pre.length + x.nF) b := by
+    intro b hb
+    obtain ⟨l', hl', rfl⟩ := List.getElem_of_mem hb
+    obtain ⟨q', hq'⟩ : ∃ q', x.recs[l']? = some q' :=
+      ⟨_, List.getElem?_eq_getElem (by rw [← hihl]; exact hl')⟩
+    obtain ⟨bs'', idx'', hparts'', hmq', hb''⟩ := hihE l' q' hq'
+    rw [List.getElem?_eq_getElem hl'] at hb''
+    rw [Option.some.inj hb'']
+    have hq1 := (ConLeche.ClassGen.recs_mem (List.mem_of_getElem? hq')).1
+    have hwq : ScB (g.pre.length + x.nF) (ws.getD q'.1 default) :=
+      ScB.targetPiDomsWith_getD hws ((hg.tyN cls x hx).mono (by omega)) (fun a ha => by
+        obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+        obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
+        rw [hye]; exact ScB.fvar (by omega) hty) (by omega)
+    exact (genIh_close hfvsk hq1 hwq hmq' hparts'').2
+  -- the stored type opened to its minor slot
+  obtain ⟨ifs, maj, hmaj, -, hTE', hnds, hbody⟩ := ConLeche.classGenRecTy_spec hg hT
+  have hTb : T.looseBVarsBounded 0 = true := by
+    rw [hTE']; exact ConLeche.closeTelescope_bounded _ 0 _ hnds hbody
+  have hTScB : ScB 0 T := ⟨Expr.WScoped.of_not_hasFvar hTf, hTb⟩
+  obtain ⟨xsO, restO, hopT, -, hdomT⟩ := open_of_erasedEq_closeTelescope
+    (g.pre ++ ifs.map g.binder ++ [maj]) 0 _ T hnds hbody (by rw [hTE']; exact Expr.ErasedEq.rfl _)
+  obtain ⟨hxsOl, hxsO, -⟩ := ScB.openPis hopT hTScB
+  have hkn : g.nP + s < (g.pre ++ ifs.map g.binder ++ [maj]).length := by simp; omega
+  have hkO : g.nP + s < xsO.length := by rw [hxsOl]; exact hkn
+  obtain ⟨t1, u1, hinf1, hw1⟩ := infer_openPis_dom _ hopT hinf (g.nP + s) hkn
+  rw [Nat.zero_add] at hinf1 hw1
+  have hnth : ∀ j, j < g.pre.length →
+      (g.pre ++ ifs.map g.binder ++ [maj])[j]? = g.pre[j]? := fun j hj => by
+    rw [List.append_assoc, List.getElem?_append_left hj]
+  have hdomO : ∀ j, j < g.pre.length →
+      Expr.ErasedEq (xsO.getD j default).fvarTypeD (g.pre.getD j default) := by
+    intro j hj
+    have hjO : j < xsO.length := by rw [hxsOl]; simp; omega
+    refine hdomT j _ _ (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjO]; rfl) ?_
+    rw [hnth j hj, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]; rfl
+  have hScO : ∀ j, j < xsO.length → ScB j (xsO.getD j default).fvarTypeD := by
+    intro j hj
+    obtain ⟨ty, hye, hty⟩ := hxsO j _ (List.getElem?_eq_getElem hj)
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some, hye]
+    simpa [Expr.fvarTypeD] using hty
+  have hDk : Expr.ErasedEq (xsO.getD (g.nP + s) default).fvarTypeD Tm := by
+    have := hdomO _ hkpre
+    rwa [show g.pre.getD (g.nP + s) default = Tm by
+      rw [List.getD_eq_getElem?_getD, hpreT]; rfl] at this
+  have hDkS := hScO _ hkO
+  -- the minor domain inferred at the rule prefix, opened there
+  have hinf2 : inferTypeCore .verified false env g.pre.length
+      (xsO.getD (g.nP + s) default).fvarTypeD = .ok t1 := by
+    rw [ConLeche.inferTypeCore_depth_inv hwf (Expr.WScoped.to_wscopedB (hDkS.mono (by omega)).1)
+      (Expr.WScoped.to_wscopedB hDkS.1)]
+    exact hinf1
+  have hbFs : ∀ p ∈ fvs.map g.binder ++ ihs, p.looseBVarsBounded 0 = true := by
+    intro p hp
+    rcases List.mem_append.mp hp with hp | hp
+    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
+      exact (ScB.openPis_binders (fun _ => rfl) hop htyD' k _ (List.getElem?_eq_getElem hk)).2
+    · exact (hihS p hp).2
+  have hne : fvs.map g.binder ++ ihs ≠ [] := by
+    intro h
+    have := congrArg List.length h
+    simp only [List.length_append, List.length_map, List.length_nil] at this
+    omega
+  obtain ⟨ys, rest2, hop2, -, hdom2⟩ := open_of_erasedEq_closeTelescope (fvs.map g.binder ++ ihs)
+    g.pre.length _ _ hbFs (closeOk_body_bounded hne hokm) (hTE ▸ hDk)
+  obtain ⟨hysl, hysS, -⟩ := ScB.openPis hop2 (hDkS.mono (by omega))
+  have hkF : x.nF + l < (fvs.map g.binder ++ ihs).length := by simp; omega
+  obtain ⟨t2, u2, hinf3, hw3⟩ := infer_openPis_dom _ hop2 hinf2 (x.nF + l) hkF
+  have hyk : x.nF + l < ys.length := by rw [hysl]; exact hkF
+  have hdomY : ∀ i, i < ys.length → Expr.ErasedEq (ys.getD i default).fvarTypeD
+      ((fvs.map g.binder ++ ihs).getD i default) := by
+    intro i hi
+    refine hdom2 i _ _ (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl) ?_
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [← hysl]; exact hi)]; rfl
+  have hScY : ∀ i, i < ys.length → ScB (g.pre.length + i) (ys.getD i default).fvarTypeD := by
+    intro i hi
+    obtain ⟨ty, hye, hty⟩ := hysS i _ (List.getElem?_eq_getElem hi)
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some, hye]
+    simpa [Expr.fvarTypeD] using hty
+  have hH : Expr.ErasedEq (ys.getD (x.nF + l) default).fvarTypeD (ihs.getD l default) := by
+    have := hdomY _ hyk
+    rwa [show (fvs.map g.binder ++ ihs).getD (x.nF + l) default = ihs.getD l default by
+      simp only [List.getD_eq_getElem?_getD]
+      rw [List.getElem?_append_right (by simp [hfl])]
+      simp [hfl]] at this
+  have hihl2 : ihs.getD l default = closeTelescope (bs.map g.binder) (g.pre.length + x.nF)
+      (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs])) := by
+    rw [List.getD_eq_getElem?_getD, hihl']; rfl
+  have hHS := hScY _ hyk
+  have hHb : Expr.fvarsBelow (g.pre.length + x.nF) (ys.getD (x.nF + l) default).fvarTypeD :=
+    fvarsBelow_of_erasedEq hH (hihB _ (by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hll]; exact List.getElem_mem _))
+  -- the leaves of the `ih` binder: the prefix's and the fields' openers
+  have hcases : ∀ lf ∈ (ys.getD (x.nF + l) default).fvarTypeD.fvarLeaves,
+      (∃ j, j < g.nP + s ∧ lf = (j, (xsO.getD j default).fvarTypeD)) ∨
+      (∃ i, i < x.nF ∧ lf = (g.pre.length + i, (ys.getD i default).fvarTypeD)) := by
+    intro lf hlf
+    have hlt := fvarLeaves_lt_of_fvarsBelow hHb hHS.1 lf hlf
+    rcases openPis_dom_leaf hop2 hyk hlf with h | ⟨i, hi, rfl⟩
+    · left
+      have hlk := Expr.fvarLeaves_lt_of_wscoped hDkS.1 lf h
+      rcases openPis_dom_leaf hopT hkO h with h' | ⟨j, hj, rfl⟩
+      · rw [Expr.fvarLeaves_eq_nil_of_not_hasFvar hTf] at h'; exact nomatch h'
+      · exact ⟨j, by simpa using hlk, by simp⟩
+    · right
+      exact ⟨i, by simp at hlt; omega, rfl⟩
+  -- the stored type's grading along the prefix
+  have hokT := closeOk_classGenRecTy hg hmaj hmot0
+  have hWo := wdOpen_of_WDTy_closeTelescope (M := M) (φ := φ) ρ₀ _ _ σ₀ 0 hokT (hTE' ▸ hWT)
+  have hpreWD : ∀ j, j < g.pre.length →
+      WellDenotedTy M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ (g.pre.getD j default) := by
+    intro j hj
+    have hfit : FitsS (openTele M φ ρ₀ σ₀ 0 ((g.pre ++ ifs.map g.binder ++ [maj]).take j))
+        (xs.take j) := by
+      rw [List.append_assoc, List.take_append_of_le_length (by omega)]
+      exact FitsS_openTele_take ρ₀ hxs j
+    have h := wdOpen_dom_at hWo (by simp; omega) hfit
+    rw [List.append_assoc, getD_append_left' _ hj] at h
+    have hsj := hpreS j _ (List.getElem?_eq_getElem hj)
+    rw [← getD_of_lt default hj] at hsj
+    refine ⟨(WD_congr_σ (d := j) (fun l' hl' => ?_) ρ₀ hsj.1.fvarsBelow).mp h.1, ?_⟩
+    · rw [setFs_take_agree hl', setFs_append xs fs, setFs_lt fs (show l' < 0 + xs.length by omega)]
+    · rw [← eval_congr_σ (d := j) (fun l' hl' => ?_) ρ₀ hsj.1.fvarsBelow]
+      · exact h.2
+      · rw [setFs_take_agree hl', setFs_append xs fs, setFs_lt fs (show l' < 0 + xs.length by omega)]
+  have hagx : ∀ l', l' < g.pre.length → setFs σ₀ 0 (xs ++ fs) l' = setFs σ₀ 0 xs l' := by
+    intro l' hl'
+    rw [setFs_append, setFs_lt _ (by omega)]
+  -- the minor domain's grading, then its fields'
+  have hTmWD : WellDenotedTy M φ (setFs σ₀ 0 xs) ρ₀ Tm := by
+    have h := hpreWD _ hkpre
+    rw [List.getD_eq_getElem?_getD, hpreT, Option.getD_some] at h
+    refine ⟨(WD_congr_σ (d := g.pre.length) (fun l' hl' => hagx l' hl') ρ₀
+      (Expr.fvarsBelow_mono (by omega) hTs.1.fvarsBelow)).mp h.1, ?_⟩
+    rw [← eval_congr_σ (d := g.pre.length) (fun l' hl' => hagx l' hl') ρ₀
+      (Expr.fvarsBelow_mono (by omega) hTs.1.fvarsBelow)]
+    exact h.2
+  have hWm := wdOpen_of_WDTy_closeTelescope (M := M) (φ := φ) ρ₀ _ _ (setFs σ₀ 0 xs)
+    g.pre.length hokm (hTE ▸ hTmWD)
+  have hfldWD : ∀ i, i < x.nF →
+      WellDenotedTy M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ ((fvs.map g.binder).getD i default) := by
+    intro i hi
+    have hfit : FitsS (openTele M φ ρ₀ (setFs σ₀ 0 xs) g.pre.length
+        ((fvs.map g.binder ++ ihs).take i)) (fs.take i) := by
+      rw [List.take_append_of_le_length (by simp; omega)]
+      exact FitsS_openTele_take ρ₀ hfs' i
+    have h := wdOpen_dom_at hWm (by simp; omega) hfit
+    rw [getD_append_left' _ (by simp; omega)] at h
+    have hsi := ScB.openPis_binders (fun _ => rfl) hop htyD' i _
+      (List.getElem?_eq_getElem (show i < (fvs.map g.binder).length by simp; omega))
+    rw [← getD_of_lt default] at hsi
+    have hag : ∀ l', l' < g.pre.length + i →
+        setFs (setFs σ₀ 0 xs) g.pre.length (fs.take i) l' = setFs σ₀ 0 (xs ++ fs) l' := by
+      intro l' hl'
+      rw [setFs_take_agree_at hl', hσ]
+    refine ⟨(WD_congr_σ hag ρ₀ hsi.1.fvarsBelow).mp h.1, ?_⟩
+    rw [← eval_congr_σ hag ρ₀ hsi.1.fvarsBelow]
+    exact h.2
+  -- the leaves placed
+  have hσok : FvarsOk M φ (setFs σ₀ 0 (xs ++ fs))
+      (ys.getD (x.nF + l) default).fvarTypeD := by
+    intro lf hlf
+    rcases hcases lf hlf with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl⟩
+    · have hjp : j < g.pre.length := by omega
+      have hE := hdomO j hjp
+      rw [WDTy_erasedEq _ hE, eval_erasedEq _ hE]
+      refine ⟨?_, hpreWD j hjp⟩
+      have hmem := FitsS_openTele_mem ρ₀ g.pre (fun k b hb => by
+        simpa using (hpreS k b hb).1.fvarsBelow) hxs j (xs.getD j empty) (g.pre.getD j default)
+        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
+        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjp]; rfl)
+      have hsj := hpreS j _ (List.getElem?_eq_getElem hjp)
+      rw [← getD_of_lt default hjp] at hsj
+      have hv : setFs σ₀ 0 (xs ++ fs) j = xs.getD j empty := by
+        have := setFs_at (xs ++ fs) (σ := σ₀) (i := 0) (k := j) (by simp; omega)
+        rw [Nat.zero_add] at this
+        rw [this, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+          List.getElem?_append_left (by omega)]
+      rw [hv, eval_congr_σ (d := g.pre.length) (fun l' hl' => hagx l' hl') ρ₀
+        (Expr.fvarsBelow_mono (by omega) hsj.1.fvarsBelow)]
+      exact hmem
+    · have hiy : i < ys.length := by rw [hysl]; simp; omega
+      have hE := hdomY i hiy
+      rw [getD_append_left' _ (by simp; omega)] at hE
+      rw [WDTy_erasedEq _ hE, eval_erasedEq _ hE]
+      refine ⟨?_, hfldWD i hi⟩
+      have hmem := FitsS_openTele_mem ρ₀ (fvs.map g.binder) (fun k b hb =>
+        (ScB.openPis_binders (fun _ => rfl) hop htyD' k b hb).1.fvarsBelow) hfs' i
+        (fs.getD i empty) ((fvs.map g.binder).getD i default)
+        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
+        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp; omega)]; rfl)
+      have hv : setFs σ₀ 0 (xs ++ fs) (g.pre.length + i) = fs.getD i empty := by
+        have := setFs_at (xs ++ fs) (σ := σ₀) (i := 0) (k := g.pre.length + i) (by simp; omega)
+        rw [Nat.zero_add] at this
+        rw [this, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+          List.getElem?_append_right (by omega), hxl, Nat.add_sub_cancel_left]
+      rw [hv, ← hσ]
+      exact hmem
+  -- the claims
+  have hFr : Frame (g.pre.length + (x.nF + l)) (ys.getD (x.nF + l) default).fvarTypeD := by
+    refine ⟨hHS.1, hHS.2, fun lf hlf => ?_⟩
+    rcases hcases lf hlf with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl⟩
+    · exact (hScO j (by omega)).2
+    · exact (hScY i (by rw [hysl]; simp; omega)).2
+  have hfin := sortRowAt hwf hW hI hinf3 hw3 hFr hσok
+  rw [WDTy_erasedEq _ hH, hihl2] at hfin
+  exact hfin
 
 end ConLeche.Model
