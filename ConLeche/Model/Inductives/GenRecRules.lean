@@ -25,19 +25,18 @@ applied to the fields and the `ih` λs at the recursor leaves (`appList_classGen
 * `classRecOf_name`, `classRecOf_idx` — the generated rule calls, at class `t`, the recursor at
   family position `genRecIdx rd t` (model-free);
 * `genRuleRowsS_of` — `GenRuleRowsS` from the run and four named rows:
-  - `GenRuleDecS` — the decoding at the rule frame (the rule's constructor is its class's `j`-th,
-    its levels the class's, its arguments the class's parameters and the fields, the fields a
-    decoding fit at the recursor's indices and a fit of the declared field telescope): the old
-    `genRows3_mem`/`genRows3_out`, from F4's `dec_of_declared`/`decInv_of_declared` at the
-    recursor spine's major (lane: the decoding rows, not yet discharged);
+  - `GenRuleDecS` — the decoding at the rule frame (the constructor application is the class's
+    injection of constructor `j`, the fields a decoding fit at the recursor's indices and a fit
+    of the declared field telescope), or at motive universe `0` the right-hand side in the
+    recursor's body: the old `genRows3_mem`/`genRows3_out`, `genRuleRaZ` (`GenRuleDecS.lean`);
   - `GenRuleIhdS` — the `ih` data reads alike at the recursors' and the constructors' model (the
     `ih` pieces name no recursor: `GenRuleFree`; lane: this file's successor);
   - `GenRuleCallS` — every `ih` call fits its callee's telescope (`GenRuleRowsS`'s `hih`; lane F7,
     `hcall`);
   - `GenRuleOkS` — the stored right-hand side's application clauses at `pre ++ fs` (lane F6, the
     rule's grading).
-  The leaf equation, the shared prefix, the recursor spine's fit of the family's telescope, the
-  constructor's model value and the right-hand-side row are proved here.
+  The leaf equation, the shared prefix, the recursor spine's fit of the family's telescope and the
+  right-hand-side row are proved here.
 -/
 
 namespace ConLeche.Model
@@ -143,26 +142,29 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- **The decoding at the rule frame** (the old `genRows3_mem`/`genRows3_out`): at a use of the
-rule with fitting spines and its constructor the class's `j`-th, the constructor is the class
-datum's `j`-th (below its constructor count), at the class's levels, applied to the class's
-parameters at the prefix and the fields; the fields are a decoding fit at the recursor's index
-tuple and fit the declared field telescope (`x.tyD`) at the prefix. -/
+rule with fitting spines and its constructor the class's `j`-th, either the constructor
+application is the class's injection of constructor `j` (below the class's constructor count)
+at the fields, the fields are a decoding fit at the recursor's index tuple and fit the declared
+field telescope (`x.tyD`) at the prefix; or the motive universe is `0` and the right-hand side
+lies in the recursor's body at the spine (`GenRuleRowsS`'s `Prop` route). -/
 @[expose] def GenRuleDecS (M' Mc : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
     (rd : ClassRead) {K : Nat} {nT : Nat → Nat} (Gm : (Name → Nat) → GenFamS V Mc K nT)
     (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   RuleSpineS env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
     ∀ j, (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
       RecRule.ctor rl = (genCtorAt g rd c j).cv.name →
-      j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c ∧
-      RecRule.ctor rl = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).ctorName
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j ∧
-      lv φ usj = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps.map
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ∧
-      ys = (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP) ++ ys.drop cnP ∧
-      (Gm (Level.assign cv.levelParams (lv φ us))).C.fit (xs.take rP) c
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP)) j (ys.drop cnP) ∧
-      FitsS (evalTele M' (Level.assign cv.levelParams (lv φ us)) (setFs σ₀ 0 (xs.take rP))
-        (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) (ys.drop cnP)
+      (j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c ∧
+        ctorApp M' φ rl usj ys =
+          (Gm (Level.assign cv.levelParams (lv φ us))).C.injX c j (ys.drop cnP) ∧
+        (Gm (Level.assign cv.levelParams (lv φ us))).C.fit (xs.take rP) c
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP)) j (ys.drop cnP) ∧
+        FitsS (evalTele M' (Level.assign cv.levelParams (lv φ us)) (setFs σ₀ 0 (xs.take rP))
+          (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) (ys.drop cnP)) ∨
+      ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
+        appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+            (xs.take rP ++ ys.drop cnP) ∈ˢ
+          (Gm (Level.assign cv.levelParams (lv φ us))).B c
+            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys]))
 
 /-- **The `ih` data reads alike** at the recursors' model and the constructors' (the `ih`
 pieces name no recursor, `GenRuleFree`). -/
@@ -257,7 +259,7 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   have hxi' : (R.g.ctors.getD (genClsOf R.rd c) [])[i]? = some (genCtorAt R.g R.rd c i) := by
     rw [hxe]; exact hxi
   have hnm : RecRule.ctor rl = (genCtorAt R.g R.rd c i).cv.name := by rw [hxe, hxcv, hrc]
-  obtain ⟨hj, hname, hlev, hpar, hfitD, hfF⟩ :=
+  have hdec' :=
     hdec us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i hxi' hnm
   have hih' := hih us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
   have hihd' := hihd us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
@@ -274,18 +276,14 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
     List.take_append_drop _ _
   have hpreL : (xs.take (pp.rulePrefixAt c)).length = R.g.pre.length := by
     rw [List.length_take, hxl, hmI, hrP]; omega
-  refine ⟨?_, i, hj, hname, ?_, hlev, hpar, hfitD, hih', ?_, hok'⟩
+  refine ⟨?_, ?_, hok'⟩
   · show FitsS (G.T c) (pre ++ xs.drop (pp.rulePrefixAt c) ++ _)
     show FitsS ((G.fam (hS ψ)).T c) _
     rw [hpre]
     exact ((hTE ψ).fitsS_iff).mpr hfit'
-  · unfold genRecMS genRecM
-    refine recConsM_of_notin fun hm => ?_
-    cases henv : envC.find? (RecRule.ctor rl) with
-    | some _ => rw [hfresh _ hm] at henv; exact nomatch henv
-    | none =>
-      obtain ⟨_, _, _, _, _, _, _, hci', _⟩ := R.new_find hfj henv
-      cases hci'
+  rcases hdec' with ⟨hj, hci, hfitD, hfF⟩ | hprop
+  case inr => exact Or.inr hprop
+  refine Or.inl ⟨i, hj, hci, hfitD, hih', ?_⟩
   · -- the right-hand side row
     have hrhs : evalS (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
         φ rhs = eval (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)

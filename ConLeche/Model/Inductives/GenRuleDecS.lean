@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenRecRules
 public import ConLeche.Model.Inductives.GenRecPins
+public import ConLeche.Model.Inductives.GenRecExtra
 public import ConLeche.Model.Inductives.GenRuleFree
 import ConLeche.Verify.Inductives.TargetAuxFire
 
@@ -27,13 +28,17 @@ The rows `GenRecRules.lean` and `GenRecPins.lean` name, discharged from the run:
 
 Not here: `GenPinDsS` (the class parameters graded at every fitting prefix — by the stored
 type's inference at the major's depth, the claims, and annotation-invariance of `WellDenoted`;
-no index fit is available) and `GenRuleDecS`.  Note on `GenRuleDecS`: its conjunct
-`ys = C.ps c pre ++ ys.drop cnP` does not follow from `RecRuleLawS`'s premises (nothing ties the
-constructor spine's parameters to the prefix); what `genIotaRowsS_of` needs of it is only
-`ctorApp … ys = C.injX c j fs` (the clause's constructor value ignores the parameters).  And at
-a `Prop` class (`w = 0`) under `ℓ = 0` the decoding fit is not determined by the major (every
-element is the point): the old rows (`BlockRuleRows3`) were asked only at `ℓ ≠ 0`, the `ℓ = 0`
-case closed separately (both sides the point, `genRuleRaZ`).
+no index fit is available) and `GenRuleDecS` (restated by F13 in `GenRecRules.lean`: the
+constructor application is the class's injection — the constructor spine's parameters are not
+tied to the prefix by `RecRuleLawS`'s premises — or, at motive universe `0`, the right-hand side
+lies in the recursor's body).
+
+* `genRuleDecS_of` — `GenRuleDecS` from three rows: `GenCtorInjS` (the fired constructor spine
+  is the class's injection of the rule's constructor at the fields), `GenDeclTeleS` (the class's
+  field telescope at the carrier fits into the declared one at the prefix: F4's `declared_reads`)
+  and `GenWidthS` (the class's width is nonzero, or the motive universe is `0` and the
+  right-hand side lies in the recursor's body); at nonzero width the decoding is
+  `carrier_case` at the recursor's major (`genMajor_of_split`) and `mkInj`.
 -/
 
 namespace ConLeche.Model
@@ -493,5 +498,91 @@ theorem genRuleIhdS_of {Mc : Name → List Nat → V}
   exact genIhdS_congr hag (genRun_ihdRNF R hg hnd hc j) _ _ _
 
 end RunIhd
+
+
+/-! ## The decoding row at a class of nonzero width -/
+
+section Dec
+
+variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
+  {Gm : (Name → Nat) → GenFamS V Mc K nT}
+
+/-- **The fired constructor spine is the class's injection** of the rule's constructor `j` at the
+fields (from the constructor's own fit: `ctor_reads_carrier` at its parameters, the clause's
+`ctor`, `injFrame` and the rule's levels — the block install's reading of the constructor). -/
+@[expose] def GenCtorInjS (M' : Name → List Nat → V) (env₃ : Env) (g : ClassGen) (rd : ClassRead)
+    (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
+    (rl : RecRule) (c : Nat) : Prop :=
+  RuleSpineS env₃ M' φ cv mI rP rl fun us usj _ ys cnP =>
+    ∀ j, (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
+      RecRule.ctor rl = (genCtorAt g rd c j).cv.name →
+      j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c ∧
+      (ys.drop cnP).length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nF
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j ∧
+      ctorApp M' φ rl usj ys =
+        (Gm (Level.assign cv.levelParams (lv φ us))).C.injX c j (ys.drop cnP)
+
+/-- **Fields fitting the class's field telescope at the carrier fit the declared field
+telescope at the prefix** (F4's `declared_reads` at `genCls_declared_member`/`genCls_declared_out`:
+the two telescopes are `TeleEq`). -/
+@[expose] def GenDeclTeleS (M' : Name → List Nat → V) (g : ClassGen) (rd : ClassRead)
+    (Gm : (Name → Nat) → GenFamS V Mc K nT) (rP : Nat) (c : Nat) : Prop :=
+  ∀ (ψ : Name → Nat) (pre : List V) (j : Nat),
+    (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
+    (Gm ψ).C.Live pre c → pre.length = rP → ∀ fs : List V,
+    FitsS (((Gm ψ).C.D c).fields ((Gm ψ).C.ψ c) ((Gm ψ).C.m c) j ((Gm ψ).C.ps c pre)
+      (((Gm ψ).C.D c).holes ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)
+        (((Gm ψ).C.D c).carrier ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)))) fs →
+    FitsS (evalTele M' ψ (setFs σ₀ 0 pre) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs
+
+/-- **The class's width is nonzero, or the `Prop` route holds** at every fired spine. -/
+@[expose] def GenWidthS (M' : Name → List Nat → V) (env₃ : Env) (Gm : (Name → Nat) → GenFamS V Mc K nT)
+    (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
+  RuleSpineS env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
+    ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ≠ 0 ∨
+      ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
+        appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+            (xs.take rP ++ ys.drop cnP) ∈ˢ
+          (Gm (Level.assign cv.levelParams (lv φ us))).B c
+            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys]))
+
+/-- **`GenRuleDecS` from the injection row, the declared telescope and the width**: at a class
+of nonzero width the fired major lies in the class's carrier at the recursor's index tuple
+(`genMajor_of_split`), decodes there (`carrier_case`), and the decoding is the rule's
+constructor at the fields (`mkInj` against `GenCtorInjS`); the declared fields fit by
+`GenDeclTeleS`.  Otherwise the `Prop` route. -/
+theorem genRuleDecS_of {M' : Name → List Nat → V} {env₃ : Env} {g : ClassGen} {rd : ClassRead}
+    (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP : Nat} {rl : RecRule}
+    {c : Nat} (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c)
+    (hinj : GenCtorInjS M' env₃ g rd Gm φ cv mI rP rl c)
+    (htele : GenDeclTeleS M' g rd Gm rP c)
+    (hw : GenWidthS M' env₃ Gm φ cv mI rP rl c) :
+    GenRuleDecS M' Mc env₃ g rd Gm φ cv mI rP rl c := by
+  intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
+  rcases hw us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj with
+    hw0 | hprop
+  case inr => exact Or.inr hprop
+  refine Or.inl ?_
+  obtain ⟨hj, hlen, hci⟩ :=
+    hinj us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
+  obtain ⟨hl, -, hti, hx⟩ := genMajor_of_split hS hc hsp hus hfit
+  have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
+  have hcl := hok.cl c hc
+  rw [hci] at hx
+  obtain ⟨j', fs', hf', heq⟩ :=
+    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtClsS.idx_of_mem_Is hti) hx
+  obtain ⟨rfl, rfl⟩ := hcl.mkInj _ hw0 _ (hok.lt_N hc) j (ys.drop cnP) j' fs' hj hf'.1 hlen
+    hf'.2.1.length_eq heq
+  refine ⟨hj, hci, hf', ?_⟩
+  have hpl : (xs.take rP).length = rP := by
+    rw [List.length_take, hxl, Nat.min_eq_left]
+    have hmI := hsp.1
+    have hrP := ((hsp.2 us hus).1)
+    have := (Gm (Level.assign cv.levelParams (lv φ us))).hrP c hc
+    omega
+  exact htele _ (xs.take rP) j hxj hl hpl _ hf'.2.1
+
+end Dec
 
 end ConLeche.Model
