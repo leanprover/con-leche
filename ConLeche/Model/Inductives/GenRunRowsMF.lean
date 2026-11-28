@@ -1,6 +1,10 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecStageRun
+public import ConLeche.Model.Inductives.GenRecFinal
+public import ConLeche.Model.Inductives.GenSplitRun
+public import ConLeche.Model.Inductives.GenExtraRowsTU
+public import ConLeche.Model.Inductives.GenRunRows
+import ConLeche.Model.Inductives.GenRecPreRun
 public import ConLeche.Verify.Inductives.GenRunFacts
 import ConLeche.Model.Env.CanonCrestS
 import ConLeche.Model.Inductives.GenRecStage
