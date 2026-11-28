@@ -261,6 +261,18 @@ theorem storedMotive_sort {envK : Env} {S st : Expr} {n rP : Nat}
     · exact nomatch hml
   · exact nomatch hml
 
+/-- **The generator's declared constructor type** (`ClassCtorRun.hD`): the generator's `j`-th
+constructor of class `cls` is the major's `j`-th, its declared type the major's constructor at
+the class's levels (`targetCtorAt`) instantiated at the class's parameters, its name the
+major constructor's, its field count the major's. -/
+theorem GenRecRun.ctor_decl (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
+    {cls j : Nat} {x : ClassCtor} (hx : (R.g.ctors.getD cls [])[j]? = some x) :
+    ∃ ctor, (R.g.cls.getD cls default).ctors[j]? = some ctor ∧ x.cv = ctor.1 ∧ x.nF = ctor.2 ∧
+      instPisWith (R.g.cls.getD cls default).ds
+        (targetCtorAt (R.g.cls.getD cls default) ctor.1) = some x.tyD := by
+  obtain ⟨ctor, hc, hcv, hnF, ⟨CR⟩⟩ := R.ctor_at hx
+  exact ⟨ctor, hc, hcv, hnF, CR.hD⟩
+
 /-! ## The motive level of a type at instantiated levels -/
 
 theorem stripPis_instLevels_eq (ks : List Name) (us : List Level) :
