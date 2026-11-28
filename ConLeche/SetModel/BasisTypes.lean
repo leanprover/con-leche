@@ -71,4 +71,28 @@ theorem emptyRecV_mem_ty (u : Nat) : emptyRecV V u ∈ˢ emptyRecTyV V u :=
   lamV_mem (fun _ _ => lamV_mem (fun t ht => absurd ht (not_mem_empty t))
     fun t ht => absurd ht (not_mem_empty t)) fun _ _ => IsTy_piV
 
+/-! ## The von Neumann successor (the `Nat` block's injections) -/
+
+omit [SetTheory V] in
+/-- The von Neumann successor is injective. -/
+theorem vsucc_inj' {V : Type w} [SetTheory V] {m m' : V} (h : vsucc m = vsucc m') : m = m' := by
+  have h1 : m ∈ˢ vsucc m' := h ▸ mem_vsucc.mpr (Or.inr rfl)
+  have h2 : m' ∈ˢ vsucc m := h ▸ mem_vsucc.mpr (Or.inr rfl)
+  rcases mem_vsucc.mp h1 with h1 | h1
+  · rcases mem_vsucc.mp h2 with h2 | h2
+    · exact (SetTheory.no_two_cycle h1 h2).elim
+    · exact h2.symm
+  · exact h1
+
+omit [SetTheory V] in
+/-- A von Neumann successor is not the proof point. -/
+theorem vsucc_ne_pt' {V : Type w} [SetTheory V] (m : V) : vsucc m ≠ pt := fun h => by
+  have hm : m = ptTag := mem_pt.mp (h ▸ mem_vsucc.mpr (Or.inr rfl))
+  subst hm
+  have h0 : (empty : V) = ptTag :=
+    mem_pt.mp (h ▸ mem_vsucc.mpr (Or.inl empty_mem_ptTag))
+  have h1 : (empty : V) ∈ˢ ptTag := empty_mem_ptTag
+  rw [← h0] at h1
+  exact not_mem_empty _ h1
+
 end ConLeche.SetModel
