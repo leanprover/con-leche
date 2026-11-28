@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.EqTowerS
+public import ConLeche.Model.BasisStepS
 public import ConLeche.Model.BasisLfpS
 public import ConLeche.Semantics.Decl
 
@@ -17,11 +18,12 @@ cons is `EnvModelS.consS` at the grown model `MWith M n leaf`, the leaves being 
   and the leaf's membership in the type space (`SetModel/BasisTypesEq.lean`);
 * `eq_law` is bespoke at the `Eq` cons (`eqLawS_of_val`) and transported at the other two;
 * `basis_pinned`'s head is the pin itself (the `Eq` family has no `pinnedValS` entry);
-* `rec_rules` at `Eq.rec` is the old recursors' transport (carried in, L3's `RecRulesCons`)
-  plus the new rule's law, `eqRecLawS`;
-* `nat_ops`, `div_mod`, `tower_ok` and the recorded blocks' clauses at the extension are carried
-  in (`ConsOthersS`, their transports are their owners'), and so is the block's own lfp record
-  (the `Eq` datum, recorded after `Eq.refl`, `Model/BasisLfpS`).
+* `rec_rules` at `Eq.rec` is the old recursors' transport plus the new rule's law,
+  `eqRecLawS` (`recRulesS_cons`);
+* the laws other tiers own and the recorded blocks' clauses at the extension come from the
+  transport bundle `ConsTransportS` (`Model/BasisStepS`), as at every basis cons
+  (`EnvModelS.basisCons`); the block's own lfp record is the `Eq` datum, recorded after
+  `Eq.refl` (`lfpOkS_eqBlock`).
 
 The block ends in an `EnvModelS` at the installed environment (the coverage step is L6's).
 -/
@@ -39,51 +41,7 @@ universe w
 variable {V : Type w} [SetTheory V]
 variable {env : Env}
 
-/-! ## The carried-in laws -/
-
-/-- **The old recursors' laws at an extension** (`RecRulesS` restricted to the prefix's
-recursors; their transport along a fresh cons is L3's `RecRulesCons`). -/
-@[expose] def RecRulesOldS (env env' : Env) (M' : Name → List Nat → V) : Prop :=
-  ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
-    (rules : List RecRule), env.find? n = some (.recInfo cv mI rP isK rules) →
-    ∀ rl ∈ rules, RecRuleLawS env' M' φ n cv mI rP isK rl
-
-/-- **The extension's laws this block does not establish**, carried in. -/
-structure ConsOthersS (env env' : Env) (M' : Name → List Nat → V) : Prop where
-  nat_ops : NatOpsS env' M'
-  div_mod : DivModS env' M'
-  tower_ok : ∀ φ : Name → Nat, TowerOkS env' M' φ
-  rec_old : RecRulesOldS env env' M'
-
-/-- `rec_rules` at a cons that is no recursor: the old recursors' laws. -/
-theorem recRulesS_cons_nonrec {c₀ : ConstantInfo} {M' : Name → List Nat → V}
-    (hk : ∀ cv mI rP isK rules, c₀ ≠ .recInfo cv mI rP isK rules)
-    (h : RecRulesOldS env (env.consC c₀) M') : RecRulesS (env.consC c₀) M' := by
-  intro φ n cv mI rP isK rules hf rl hrl
-  by_cases hn : c₀.name = n
-  · subst hn
-    rw [ConLeche.Env.find?_cons_self] at hf
-    exact absurd (Option.some.inj hf) (hk _ _ _ _ _)
-  · rw [find?_consC_ne hn] at hf
-    exact h φ n cv mI rP isK rules hf rl hrl
-
-/-- `rec_rules` at a recursor cons: the old recursors' laws and the new rules'. -/
-theorem recRulesS_cons_rec {c₀ : ConstantInfo} {M' : Name → List Nat → V}
-    {cv₀ : ConstantVal} {mI₀ rP₀ : Nat} {isK₀ : Bool} {rules₀ : List RecRule}
-    (hk : c₀ = .recInfo cv₀ mI₀ rP₀ isK₀ rules₀)
-    (h : RecRulesOldS env (env.consC c₀) M')
-    (hnew : ∀ φ, ∀ rl ∈ rules₀, RecRuleLawS (env.consC c₀) M' φ c₀.name cv₀ mI₀ rP₀ isK₀ rl) :
-    RecRulesS (env.consC c₀) M' := by
-  intro φ n cv mI rP isK rules hf rl hrl
-  by_cases hn : c₀.name = n
-  · subst hn
-    rw [ConLeche.Env.find?_cons_self] at hf
-    have he := hk.symm.trans (Option.some.inj hf)
-    injection he with h1 h2 h3 h4 h5
-    subst h1 h2 h3 h4 h5
-    exact hnew φ rl hrl
-  · rw [find?_consC_ne hn] at hf
-    exact h φ n cv mI rP isK rules hf rl hrl
+/-! ## Kit -/
 
 /-- `pinnedValS` has no entry for the `Eq` family. -/
 theorem pinnedValS_eq_none (vals : List Nat) :
@@ -113,28 +71,23 @@ theorem constTyS_eq {M : Name → List Nat → V} (hv : ∀ u, M eqName [u] = eq
     exact eqValS_mem V u
 
 /-- **`Eq`'s cons.** -/
-theorem extendEqS (m : EnvModelS V env) (hfresh : env.find? eqName = none)
-    (hwf : EnvWF (env.consC eqI))
-    (ho : ConsOthersS env (env.consC eqI) (MWith m.M eqName (eqLeaf V)))
-    (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC eqI) (MWith m.M eqName (eqLeaf V)) D) :
+theorem extendEqS (K : ConsTransportS V) (m : EnvModelS V env) (hfresh : env.find? eqName = none)
+    (hwf : EnvWF (env.consC eqI)) :
     ∃ m' : EnvModelS V (env.consC eqI), m'.M = MWith m.M eqName (eqLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (eqLeaf V) hfresh
   have hv : ∀ u, MWith m.M eqName (eqLeaf V) eqName [u] = eqValS V u := fun u => by
     rw [MWith_self]; rfl
-  refine ⟨m.consS hwf hag (constTyS_eq hv)
-    (DefnS.of_not_defn fun _ _ _ h => nomatch h) ⟨ConLeche.Verify.ProjOkT.cons m.laws.proj_ok m.wf hfresh,
-      ConLeche.RecCtorsStored.cons m.laws.rec_ctors hfresh (fun _ _ _ _ _ h => nomatch h),
-      natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide),
-      ho.nat_ops, ho.div_mod, eqLawS_of_val hv,
-      recRulesS_cons_nonrec (fun _ _ _ _ _ h => nomatch h) ho.rec_old,
-      reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag (Or.inl fun _ h => nomatch h),
-      ho.tower_ok,
-      basisPinnedS_cons_fresh m.laws.basis_pinned m.laws.rec_ctors hfresh hag fun _ =>
-        ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals _ _ hp => by
-          rw [show (pinnedValS eqI.name vals : Option V) = none from
-            (pinnedValS_eq_none vals).1] at hp
-          exact nomatch hp⟩⟩ hlfp, rfl, rfl⟩
+  exact ⟨EnvModelS.basisCons K m (c₀ := eqI) (eqLeaf V) hfresh hwf (by decide)
+    (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
+    (fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals _ _ hp => by
+      rw [show (pinnedValS eqI.name vals : Option V) = none from
+        (pinnedValS_eq_none vals).1] at hp
+      exact nomatch hp⟩)
+    (constTyS_eq hv)
+    (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
+    (eqLawS_of_val hv)
+    (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h), rfl, rfl⟩
 
 /-! ## `Eq.refl` -/
 
@@ -151,30 +104,26 @@ theorem constTyS_eqRefl {M : Name → List Nat → V} (hE : ∀ u, EqAt M u)
     exact pt_mem_eqReflTyV V _
 
 /-- **`Eq.refl`'s cons**, over a prefix whose `Eq` is the block's. -/
-theorem extendEqReflS (m : EnvModelS V env) (hfresh : env.find? eqReflName = none)
+theorem extendEqReflS (K : ConsTransportS V) (m : EnvModelS V env)
+    (hfresh : env.find? eqReflName = none)
     (hEv : ∀ u, m.M eqName [u] = eqValS V u)
-    (hwf : EnvWF (env.consC eqReflA))
-    (ho : ConsOthersS env (env.consC eqReflA) (MWith m.M eqReflName (eqReflLeaf V)))
-    (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC eqReflA) (MWith m.M eqReflName (eqReflLeaf V)) D) :
+    (hwf : EnvWF (env.consC eqReflA)) :
     ∃ m' : EnvModelS V (env.consC eqReflA), m'.M = MWith m.M eqReflName (eqReflLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (eqReflLeaf V) hfresh
   have hEv' : ∀ u, MWith m.M eqReflName (eqReflLeaf V) eqName [u] = eqValS V u := fun u => by
     rw [MWith_ne _ _ (by decide)]; exact hEv u
-  refine ⟨m.consS hwf hag (constTyS_eqRefl (fun u => eqAt_of_val (hEv' u))
-    (fun vals => by rw [MWith_self]; rfl))
-    (DefnS.of_not_defn fun _ _ _ h => nomatch h) ⟨ConLeche.Verify.ProjOkT.cons m.laws.proj_ok m.wf hfresh,
-      ConLeche.RecCtorsStored.cons m.laws.rec_ctors hfresh (fun _ _ _ _ _ h => nomatch h),
-      natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide),
-      ho.nat_ops, ho.div_mod, eqLawS_cons_fresh m.laws.eq_law hag (by decide),
-      recRulesS_cons_nonrec (fun _ _ _ _ _ h => nomatch h) ho.rec_old,
-      reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag (Or.inl fun _ h => nomatch h),
-      ho.tower_ok,
-      basisPinnedS_cons_fresh m.laws.basis_pinned m.laws.rec_ctors hfresh hag fun _ =>
-        ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals _ _ hp => by
-          rw [show (pinnedValS eqReflA.name vals : Option V) = none from
-            (pinnedValS_eq_none vals).2.1] at hp
-          exact nomatch hp⟩⟩ hlfp, rfl, rfl⟩
+  exact ⟨EnvModelS.basisCons K m (c₀ := eqReflA) (eqReflLeaf V) hfresh hwf (by decide)
+    (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
+    (fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals _ _ hp => by
+      rw [show (pinnedValS eqReflA.name vals : Option V) = none from
+        (pinnedValS_eq_none vals).2.1] at hp
+      exact nomatch hp⟩)
+    (constTyS_eqRefl (fun u => eqAt_of_val (hEv' u)) (fun vals => by
+      show MWith m.M eqReflName (eqReflLeaf V) eqReflName vals = pt; rw [MWith_self]; rfl))
+    (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
+    (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
+    (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h), rfl, rfl⟩
 
 /-! ## `Eq.rec` -/
 
@@ -349,12 +298,11 @@ theorem constTyS_eqRec {M : Name → List Nat → V} (hE : ∀ u, EqAt M u)
     exact eqRecValS_mem V w u
 
 /-- **`Eq.rec`'s cons**, over a prefix holding the block's `Eq` and `Eq.refl`. -/
-theorem extendEqRecS (m : EnvModelS V env) (hfresh : env.find? eqRecA.name = none)
+theorem extendEqRecS (K : ConsTransportS V) (m : EnvModelS V env)
+    (hfresh : env.find? eqRecA.name = none)
     (hfR : env.find? eqReflName = some eqReflA)
     (hEv : ∀ u, m.M eqName [u] = eqValS V u) (hRv : ∀ vals, m.M eqReflName vals = pt)
-    (hwf : EnvWF (env.consC eqRecA))
-    (ho : ConsOthersS env (env.consC eqRecA) (MWith m.M eqRecA.name (eqRecLeaf V)))
-    (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC eqRecA) (MWith m.M eqRecA.name (eqRecLeaf V)) D) :
+    (hwf : EnvWF (env.consC eqRecA)) :
     ∃ m' : EnvModelS V (env.consC eqRecA), m'.M = MWith m.M eqRecA.name (eqRecLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
   have hag := agreeOn_MWith (M := m.M) (eqRecLeaf V) hfresh
@@ -367,36 +315,36 @@ theorem extendEqRecS (m : EnvModelS V env) (hfresh : env.find? eqRecA.name = non
     fun vals => by rw [MWith_self]
   have hfR' : (env.consC eqRecA).find? eqReflName = some eqReflA := by
     rw [find?_consC_ne (by decide)]; exact hfR
-  refine ⟨m.consS hwf hag (constTyS_eqRec hE hR hRec)
-    (DefnS.of_not_defn fun _ _ _ h => nomatch h) ⟨ConLeche.Verify.ProjOkT.cons m.laws.proj_ok
-        m.wf hfresh,
-      ConLeche.RecCtorsStored.cons m.laws.rec_ctors hfresh (fun _ _ _ _ _ heq r hr => by
-        injection heq with _ _ _ _ h4
-        rw [← h4] at hr
-        rcases List.mem_cons.mp hr with rfl | hr'
-        · exact ⟨_, _, _, _, hfR⟩
-        · exact nomatch hr'),
-      natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide),
-      ho.nat_ops, ho.div_mod, eqLawS_cons_fresh m.laws.eq_law hag (by decide),
-      recRulesS_cons_rec ConLeche.Semantics.eqRecA_eq ho.rec_old (fun φ rl hrl => by
-        rcases List.mem_cons.mp hrl with rfl | hr'
-        · exact eqRecLawS hE hR hRec hfR' φ
-        · exact nomatch hr'),
-      reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag (Or.inl fun _ h => nomatch h),
-      ho.tower_ok,
-      basisPinnedS_cons_fresh m.laws.basis_pinned m.laws.rec_ctors hfresh hag fun _ =>
-        ⟨⟨rfl, by decide, rfl⟩, (fun cv mI rP isK rules hci rl hrl _ cvj cnP cnF T hfc us _ => by
-          injection hci with h1 _ _ _ h5
-          subst h1 h5
-          rcases List.mem_cons.mp hrl with rfl | hr'
-          · rw [show RecRule.ctor _ = eqReflName from rfl, hfR'] at hfc
-            injection Option.some.inj hfc with a1
-            subst a1
-            rfl
-          · exact nomatch hr'), fun vals _ _ hp => by
-          rw [show (pinnedValS eqRecA.name vals : Option V) = none from
-            (pinnedValS_eq_none vals).2.2] at hp
-          exact nomatch hp⟩⟩ hlfp, rfl, rfl⟩
+  exact ⟨EnvModelS.basisCons K m (c₀ := eqRecA) (eqRecLeaf V) hfresh hwf (by decide)
+    (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h)
+    (fun _ _ _ _ _ heq r hr => by
+      injection heq with _ _ _ _ h4
+      rw [← h4] at hr
+      rcases List.mem_cons.mp hr with rfl | hr'
+      · exact ⟨_, _, _, _, hfR⟩
+      · exact nomatch hr')
+    (fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun cv mI rP isK rules hci rl hrl _ cvj cnP cnF T hfc us _ => by
+      injection hci with h1 _ _ _ h5
+      subst h1 h5
+      rcases List.mem_cons.mp hrl with rfl | hr'
+      · rw [show RecRule.ctor _ = eqReflName from rfl, hfR'] at hfc
+        injection Option.some.inj hfc with a1
+        subst a1
+        rfl
+      · exact nomatch hr'), fun vals _ _ hp => by
+      rw [show (pinnedValS eqRecA.name vals : Option V) = none from
+        (pinnedValS_eq_none vals).2.2] at hp
+      exact nomatch hp⟩)
+    (constTyS_eqRec hE hR hRec)
+    (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
+    (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
+    (recRulesS_cons K m hfresh hwf hag fun φ cv mI rP isK rules hc rl hrl => by
+      have he := ConLeche.Semantics.eqRecA_eq.symm.trans hc
+      injection he with h1 h2 h3 h4 h5
+      subst h1 h2 h3 h4 h5
+      rcases List.mem_cons.mp hrl with rfl | hr'
+      · exact eqRecLawS hE hR hRec hfR' φ
+      · exact nomatch hr'), rfl, rfl⟩
 
 /-! ## The block's lfp record -/
 
@@ -459,16 +407,10 @@ abbrev eqEnv₂ (env : Env) : Env := (eqEnv₁ env).consC eqReflA
 abbrev eqEnv₃ (env : Env) : Env := (eqEnv₂ env).consC eqRecA
 
 /-- **The `Eq` block on values**, at the pin's own names: the three conses, the block's lfp
-record (`eqDatumS`, recorded after `Eq.refl`, `lfpOkS_eqBlock`), and the carried-in laws of each
-extension (`ConsOthersS`, the recorded blocks' clauses).  The result's model is `eqM₃ m.M`. -/
-theorem declBasisEqS (m : EnvModelS V env) {env₃ : Env}
-    (h : ConLeche.Semantics.BasisInstallRun env [eqI, eqReflA, eqRecA] env₃)
-    (ho₁ : ConsOthersS env (eqEnv₁ env) (eqM₁ m.M))
-    (hl₁ : ∀ D ∈ m.lfpBlocks, LfpOkS (eqEnv₁ env) (eqM₁ m.M) D)
-    (ho₂ : ConsOthersS (eqEnv₁ env) (eqEnv₂ env) (eqM₂ m.M))
-    (hl₂ : ∀ D ∈ m.lfpBlocks, LfpOkS (eqEnv₂ env) (eqM₂ m.M) D)
-    (ho₃ : ConsOthersS (eqEnv₂ env) (eqEnv₃ env) (eqM₃ m.M))
-    (hl₃ : ∀ D' ∈ eqDatumS V :: m.lfpBlocks, LfpOkS (eqEnv₃ env) (eqM₃ m.M) D') :
+record (`eqDatumS`, recorded after `Eq.refl`, `lfpOkS_eqBlock`), and, at each extension, the
+transport bundle (`ConsTransportS`).  The result's model is `eqM₃ m.M`. -/
+theorem declBasisEqS (K : ConsTransportS V) (m : EnvModelS V env) {env₃ : Env}
+    (h : ConLeche.Semantics.BasisInstallRun env [eqI, eqReflA, eqRecA] env₃) :
     env₃ = eqEnv₃ env ∧ ∃ m' : EnvModelS V (eqEnv₃ env), m'.M = eqM₃ m.M ∧
       m'.lfpBlocks = eqDatumS V :: m.lfpBlocks := by
   let D := eqDatumS V
@@ -480,7 +422,7 @@ theorem declBasisEqS (m : EnvModelS V env) {env₃ : Env}
     EnvWF.cons (by decide) m.wf ⟨rfl, rfl, rfl, rfl,
       (fun _ _ _ heq => nomatch heq), (fun _ _ _ _ _ heq => nomatch heq)⟩
       (by intro _ _ h hn; cases h; exact nomatch hn)
-  obtain ⟨m1, hM1, hL1⟩ := extendEqS m hf1 hwf1 ho₁ hl₁
+  obtain ⟨m1, hM1, hL1⟩ := extendEqS K m hf1 hwf1
   have hE1 : (eqEnv₁ env).find? eqName = some eqI := ConLeche.Env.find?_cons_self _ _
   have hf2 : (eqEnv₁ env).find? eqReflA.name = none := Option.isNone_iff_eq_none.mp h2
   have hwf2 : EnvWF (eqEnv₂ env) := by
@@ -498,8 +440,7 @@ theorem declBasisEqS (m : EnvModelS V env) {env₃ : Env}
     simp [Expr.constsResolve, hf]
   have hEv1 : ∀ u, m1.M eqName [u] = eqValS V u := fun u => by
     rw [hM1]; exact (MWith_self _ _ _).symm ▸ rfl
-  obtain ⟨m2, hM2, hL2⟩ := extendEqReflS m1 hf2 hEv1 hwf2 (by rw [hM1]; exact ho₂)
-    (by rw [hM1, hL1]; exact hl₂)
+  obtain ⟨m2, hM2, hL2⟩ := extendEqReflS K m1 hf2 hEv1 hwf2
   have hE2 : (eqEnv₂ env).find? eqName = some eqI := by
     rw [find?_consC_ne (by decide)]; exact hE1
   have hR2 : (eqEnv₂ env).find? eqReflName = some eqReflA := ConLeche.Env.find?_cons_self _ _
@@ -562,10 +503,7 @@ theorem declBasisEqS (m : EnvModelS V env) {env₃ : Env}
   have hRv2 : ∀ vals, m2'.M eqReflName vals = pt := fun vals => by
     show m2.M eqReflName vals = _
     rw [hM2, MWith_self]; rfl
-  obtain ⟨m3, hM3, hL3⟩ := extendEqRecS m2' hf3 hR2 hEv2 hRv2 hwf3
-    (by show ConsOthersS _ _ (MWith m2.M _ _); rw [hM2, hM1]; exact ho₃)
-    (by show ∀ D' ∈ D :: m2.lfpBlocks, LfpOkS _ (MWith m2.M _ _) D'
-        rw [hM2, hM1, hL2, hL1]; exact hl₃)
+  obtain ⟨m3, hM3, hL3⟩ := extendEqRecS K m2' hf3 hR2 hEv2 hRv2 hwf3
   exact ⟨m3, by rw [hM3]; show MWith m2.M _ _ = _; rw [hM2, hM1]; rfl,
     by rw [hL3]; show D :: m2.lfpBlocks = _; rw [hL2, hL1]⟩
 

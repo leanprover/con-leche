@@ -82,10 +82,44 @@ theorem recRulesS_cons_fresh (K : ConsTransportS V) (m : EnvModelS V env) {c₀ 
   recRulesS_cons K m hfresh hwf hag fun _ cv mI rP isK rules hc rl hrl => by
     rw [hnotrec cv mI rP isK rules hc] at hrl; exact nomatch hrl
 
-/-- **The P step at a basis cons, on values.**  The head `c₀` is valued `A`; the collapsed
-rows are discharged here, the four that can involve the head (`nat_heads`, `eq_law`,
-`rec_rules`, the head's pin) are premises — at a cons off `Nat`/`Eq`/recursors with rules
-they are `natHeadsS_cons_offNat`, `eqLawS_cons_fresh`, `recRulesS_cons_fresh`. -/
+/-- **The laws at a basis cons, on values.**  The head `c₀` is valued `A`; the collapsed rows
+are discharged here, the four that can involve the head (`nat_heads`, `eq_law`, `rec_rules`, the
+head's pin) are premises — at a cons off `Nat`/`Eq`/recursors with rules they are
+`natHeadsS_cons_offNat`, `eqLawS_cons_fresh`, `recRulesS_cons_fresh`. -/
+theorem basisLawsS (K : ConsTransportS V) (m : EnvModelS V env)
+    {c₀ : ConstantInfo} (A : List Nat → V)
+    (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
+    (hop : ConLeche.natOpName c₀.name = false)
+    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨ c₀.name ∉ ConLeche.reduceOpNames)
+    (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
+      ∀ r ∈ rules, ∃ cvj cnP cnF iT,
+        env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF iT))
+    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true →
+      ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfo c₀.name) ∧
+      ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀ ∧
+      ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
+        pinnedValS c₀.name vals = some x → A vals = x)
+    (hnh : NatHeadsS (env.consC c₀) (MWith m.M c₀.name A))
+    (heq : EqLawS (env.consC c₀) (MWith m.M c₀.name A))
+    (hrec : RecRulesS (env.consC c₀) (MWith m.M c₀.name A)) :
+    EnvLawsS V (env.consC c₀) (MWith m.M c₀.name A) :=
+  have hag := agreeOn_MWith (M := m.M) A hfresh
+  { proj_ok := ConLeche.Verify.ProjOkT.cons m.laws.proj_ok m.wf hfresh
+    rec_ctors := ConLeche.RecCtorsStored.cons m.laws.rec_ctors hfresh hctors
+    nat_heads := hnh
+    nat_ops := K.nat_ops m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).1
+    div_mod := K.div_mod m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).2
+    eq_law := heq
+    rec_rules := hrec
+    reduce_ops := reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag hred
+    tower_ok := K.tower_ok m hfresh hwf hag
+    basis_pinned := basisPinnedS_cons_fresh m.laws.basis_pinned m.laws.rec_ctors hfresh hag
+      fun hres => by
+        obtain ⟨h1, h2, h3⟩ := hpin hres
+        exact ⟨h1, h2, fun vals x hl hp => by rw [MWith_self]; exact h3 vals x hl hp⟩ }
+
+/-- **The P step at a basis cons, on values**: `basisLawsS` with the head's type law
+(`hty`), the recorded blocks' clauses from the bundle. -/
 @[expose] noncomputable def EnvModelS.basisCons (K : ConsTransportS V) (m : EnvModelS V env)
     {c₀ : ConstantInfo} (A : List Nat → V)
     (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
@@ -105,22 +139,32 @@ they are `natHeadsS_cons_offNat`, `eqLawS_cons_fresh`, `recRulesS_cons_fresh`. -
     (heq : EqLawS (env.consC c₀) (MWith m.M c₀.name A))
     (hrec : RecRulesS (env.consC c₀) (MWith m.M c₀.name A)) :
     EnvModelS V (env.consC c₀) :=
-  have hag := agreeOn_MWith (M := m.M) A hfresh
-  m.consS hwf hag hty (DefnS.of_not_defn hnotdefn)
-    { proj_ok := ConLeche.Verify.ProjOkT.cons m.laws.proj_ok m.wf hfresh
-      rec_ctors := ConLeche.RecCtorsStored.cons m.laws.rec_ctors hfresh hctors
-      nat_heads := hnh
-      nat_ops := K.nat_ops m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).1
-      div_mod := K.div_mod m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).2
-      eq_law := heq
-      rec_rules := hrec
-      reduce_ops := reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag hred
-      tower_ok := K.tower_ok m hfresh hwf hag
-      basis_pinned := basisPinnedS_cons_fresh m.laws.basis_pinned m.laws.rec_ctors hfresh hag
-        fun hres => by
-          obtain ⟨h1, h2, h3⟩ := hpin hres
-          exact ⟨h1, h2, fun vals x hl hp => by rw [MWith_self]; exact h3 vals x hl hp⟩ }
-    (K.lfp m hfresh hwf hag)
+  m.consS hwf (agreeOn_MWith (M := m.M) A hfresh) hty (DefnS.of_not_defn hnotdefn)
+    (basisLawsS K m A hfresh hwf hop hred hctors hpin hnh heq hrec)
+    (K.lfp m hfresh hwf (agreeOn_MWith (M := m.M) A hfresh))
+
+/-- A basis cons as the step's conclusion shape: the grown model and the prefix's records. -/
+theorem EnvModelS.basisCons_exists (K : ConsTransportS V) (m : EnvModelS V env)
+    {c₀ : ConstantInfo} (A : List Nat → V)
+    (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
+    (hop : ConLeche.natOpName c₀.name = false)
+    (hnotdefn : ∀ cv v hint, c₀ ≠ .defnInfo cv v hint)
+    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨ c₀.name ∉ ConLeche.reduceOpNames)
+    (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
+      ∀ r ∈ rules, ∃ cvj cnP cnF iT,
+        env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF iT))
+    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true →
+      ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfo c₀.name) ∧
+      ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀ ∧
+      ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
+        pinnedValS c₀.name vals = some x → A vals = x)
+    (hty : ConstTyS (MWith m.M c₀.name A) c₀)
+    (hnh : NatHeadsS (env.consC c₀) (MWith m.M c₀.name A))
+    (heq : EqLawS (env.consC c₀) (MWith m.M c₀.name A))
+    (hrec : RecRulesS (env.consC c₀) (MWith m.M c₀.name A)) :
+    ∃ m' : EnvModelS V (env.consC c₀), m'.M = MWith m.M c₀.name A ∧
+      m'.lfpBlocks = m.lfpBlocks :=
+  ⟨EnvModelS.basisCons K m A hfresh hwf hop hnotdefn hred hctors hpin hty hnh heq hrec, rfl, rfl⟩
 
 theorem EnvModelS.basisCons_M (K : ConsTransportS V) (m : EnvModelS V env)
     {c₀ : ConstantInfo} (A : List Nat → V) (hfresh hwf hop hnotdefn hred hctors hpin hty hnh heq
