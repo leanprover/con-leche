@@ -12,6 +12,7 @@ public import ConLeche.SetModel.HoleClose
 public import ConLeche.SetModel.NestRec
 public import ConLeche.SetModel.NestRecCls
 public import ConLeche.SetModel.Access
+public import ConLeche.SetModel.PiTele
 
 @[expose] public section
 

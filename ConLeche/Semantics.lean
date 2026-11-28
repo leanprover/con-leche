@@ -42,6 +42,9 @@ public import ConLeche.Semantics.Bridge.Decl
 public import ConLeche.Semantics.Bridge.DeclRun
 public import ConLeche.Semantics.Bridge.Sound
 public import ConLeche.Semantics.IsModelBasis
+public import ConLeche.Semantics.Eval
+public import ConLeche.Semantics.EvalWD
+public import ConLeche.Semantics.EvalTele
 
 @[expose] public section
 

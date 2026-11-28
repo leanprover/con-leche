@@ -150,6 +150,10 @@ public import ConLeche.Model.Modular.Step
 public import ConLeche.Model.Modular.Valid
 public import ConLeche.Model.Modular.Restrict
 public import ConLeche.Model.IsModelBridge
+public import ConLeche.Model.Env.EnvModelS
+public import ConLeche.Model.RulesS.Motive
+public import ConLeche.Model.RulesS.RedSound
+public import ConLeche.Model.RulesS.InferSound
 
 @[expose] public section
 
