@@ -99,7 +99,7 @@ partial_fixpoint
 end
 
 /-- The pure core as a record. -/
-def pureFns (eager : Bool) (env : Env) : CoreFns CheckM :=
+def pureFns (eager : Bool) (env : Env) : CoreFns :=
   { whnfCore := fun c d e => whnfCore mode eager env d e c, whnf := whnf mode eager env,
     infer := inferTypeCore mode eager env, defeq := isDefEqCore mode eager env,
     defeqE := isDefEqCore mode true env, inferIO := inferTypeIO mode eager env }

@@ -359,7 +359,7 @@ theorem unfoldDefinition_looseBVars {env : Env} (henv : EnvWF env)
 
 /-- One head-normalization step only shrinks the leaf closure, over any
 record whose `whnfCore` and `whnf` slots do. -/
-theorem whnfCoreBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem whnfCoreBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
       ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
     (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' →
@@ -480,7 +480,7 @@ theorem whnfCoreBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns Chec
 /-- The reduction loop only shrinks the leaf closure, over any record
 whose `whnfCore` slot does (induction on the loop's own step budget, task
 #106). -/
-theorem whnfBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem whnfBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
       ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
     {d : Nat} {e e' : Expr} (h : whnfBody r env d e = .ok e') :
@@ -525,7 +525,7 @@ theorem whnfPres_fvarLeaves {env : Env} (henv : EnvWF env) :
 
 /-- One head-normalization step preserves the bvar bound, over any
 record whose `whnfCore` and `whnf` slots do. -/
-theorem whnfCoreBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem whnfCoreBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
       e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true)
     (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → e.looseBVarsBounded 0 = true →
@@ -620,7 +620,7 @@ theorem whnfCoreBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns Chec
 
 /-- The reduction loop preserves the bvar bound, over any record whose
 `whnfCore` slot does. -/
-theorem whnfBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem whnfBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
       e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true)
     {d : Nat} {e e' : Expr} (h : whnfBody r env d e = .ok e')
@@ -679,7 +679,7 @@ theorem whnf_looseBVars {env : Env} (henv : EnvWF env)
 
 /-- One inference step preserves well-scopedness, over any record whose
 `infer` and `whnf` slots do. -/
-theorem inferBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem inferBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e → WScoped d t)
     (ihWh : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
     {d : Nat} {e t : Expr} (h : inferBody r env d e = .ok t) (hw : WScoped d e) :
@@ -799,7 +799,7 @@ theorem inferTypeCore_WScoped {env : Env} (henv : EnvWF env) :
 /-- One inference step only shrinks the leaf closure, over any record
 whose `infer` slot preserves well-scopedness and shrinks the leaves, and
 whose `whnf` slot shrinks them. -/
-theorem inferBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem inferBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihWS : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e → WScoped d t)
     (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e →
         ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves)
@@ -958,7 +958,7 @@ theorem inferTypeCore_fvarLeaves {env : Env} (henv : EnvWF env) :
 
 /-- One inference step preserves the bvar bound, over any record whose
 `infer` and `whnf` slots do. -/
-theorem inferBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem inferBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e →
         e.looseBVarsBounded 0 = true → Expr.LeavesBounded e → t.looseBVarsBounded 0 = true)
     (ihWh : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → e.looseBVarsBounded 0 = true →

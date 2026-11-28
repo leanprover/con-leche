@@ -226,16 +226,16 @@ theorem defeqBindersI_succ (fe : FEnv) (lv : Nat) (lam : Bool) (n d : Nat) (fvs 
     | some q => rfl
 
 section PureBinders
-variable {m : Type → Type} [Monad m] (r : CoreFns m)
+variable (r : CoreFns)
 
 /-- The pure innermost level on the bulk-opened bodies. -/
 @[expose] def bindersLeafP (mode : CheckMode) (lam : Bool) (d : Nat) (fvs : List Expr)
-    (b₁ b₂ : Expr) : m Bool :=
+    (b₁ b₂ : Expr) : CheckM Bool :=
   defeqBindersInner mode r lam d (b₁.instantiateList fvs) (b₂.instantiateList fvs)
 
 /-- The pure binder-telescope comparison past the domains. -/
 @[expose] def bindersStepP (mode : CheckMode) (lam : Bool) (n d : Nat) (fvs : List Expr)
-    (b₁ b₂ : Expr) : m Bool :=
+    (b₁ b₂ : Expr) : CheckM Bool :=
   match Expr.binderPair? lam b₁ b₂ with
   | some q => defeqBinders mode r lam n (d + 1) fvs q.1 q.2.1 q.2.2.1 q.2.2.2
   | none => bindersLeafP r mode lam d fvs b₁ b₂
@@ -243,7 +243,7 @@ variable {m : Type → Type} [Monad m] (r : CoreFns m)
 theorem defeqBinders_zero (lam : Bool) (d : Nat) (fvs : List Expr) (ty₁ body₁ ty₂ body₂ : Expr) :
     defeqBinders mode r lam 0 d fvs ty₁ body₁ ty₂ body₂ = (do
       unless ← defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) do return false
-      bindersLeafP r mode lam d (.fvar d (ty₂.instantiateList fvs) :: fvs) body₁ body₂ : m Bool) := by
+      bindersLeafP r mode lam d (.fvar d (ty₂.instantiateList fvs) :: fvs) body₁ body₂ : CheckM Bool) := by
   rw [defeqBinders.eq_1]
   rfl
 
@@ -251,7 +251,7 @@ theorem defeqBinders_succ (lam : Bool) (n d : Nat) (fvs : List Expr)
     (ty₁ body₁ ty₂ body₂ : Expr) :
     defeqBinders mode r lam (n + 1) d fvs ty₁ body₁ ty₂ body₂ = (do
       unless ← defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) do return false
-      bindersStepP r mode lam n d (.fvar d (ty₂.instantiateList fvs) :: fvs) body₁ body₂ : m Bool) := by
+      bindersStepP r mode lam n d (.fvar d (ty₂.instantiateList fvs) :: fvs) body₁ body₂ : CheckM Bool) := by
   rw [defeqBinders.eq_1]
   refine congrArg (defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) >>= ·)
     (funext fun x => ?_)
@@ -351,8 +351,7 @@ theorem defeqBindersC_spec (ih : SSimC mode eager env f) (fuel : Nat) {lam : Boo
 
 /-- The syntactic fast path of `quickDefEq` (the arms' equations carry
 it inside their `if`). -/
-theorem quickDefEq_self {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (r : CoreFns m) {d : Nat} {a b : Expr} (h : a = b) :
+theorem quickDefEq_self (r : CoreFns) {d : Nat} {a b : Expr} (h : a = b) :
     quickDefEq mode r d a b = pure (some true) := by
   subst h; simp [quickDefEq]
 grind_pattern [conleche_grind] quickDefEq_self => quickDefEq mode r d a b
@@ -411,15 +410,14 @@ theorem lazyDeltaStepC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d 
 
 section PureLazy
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-  (r : CoreFns m) (env : Env) (depth : Nat)
+variable (r : CoreFns) (env : Env) (depth : Nat)
 
 /-! The pure lazy-delta loop's continuations, named (the loop's `match`es
 on the literal accelerations share one matcher, so as lambdas `grind`
 would compare them). -/
 
 /-- Past the step. -/
-@[expose] def ldrStepP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : DeltaStep → m
+@[expose] def ldrStepP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : DeltaStep → CheckM
     LazyRes
   | .cont a' b' => lazyDeltaReduction mode eager r env depth n a' b'
   | .eq => pure (.verdict true)
@@ -427,13 +425,13 @@ would compare them). -/
   | .unknown => pure (.unknown a b)
 
 /-- Past the right literal acceleration. -/
-@[expose] def ldrNatBP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Expr → m
+@[expose] def ldrNatBP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Expr → CheckM
     LazyRes
   | some b₂ => r.defeq depth a b₂ >>= fun v => pure (.verdict v)
   | none => lazyDeltaStep mode r env depth a b >>= ldrStepP r env depth mode eager n a b
 
 /-- Past the left literal acceleration. -/
-@[expose] def ldrNatAP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Expr → m
+@[expose] def ldrNatAP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Expr → CheckM
     LazyRes
   | some a₂ => r.defeq depth a₂ b >>= fun v => pure (.verdict v)
   | none =>
@@ -441,7 +439,7 @@ would compare them). -/
       else pure none) >>= ldrNatBP r env depth mode eager n a b
 
 /-- Past the offset check. -/
-@[expose] def ldrOffP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Bool → m
+@[expose] def ldrOffP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Bool → CheckM
     LazyRes
   | some v => pure (.verdict v)
   | none =>
@@ -654,15 +652,14 @@ theorem defeqStuckC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : N
 
 section PureBody
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-  (r : CoreFns m) (env : Env) (depth : Nat)
+variable (r : CoreFns) (env : Env) (depth : Nat)
 
 /-! The pure body's continuations, named (a `fun` holding a `match`
 would reach `grind` as a lambda it compares by splitting). -/
 
 /-- Past the lazy-delta loop's stuck pair: the proj/proj check, the full
 `whnfCore` restart and the stuck comparison. -/
-@[expose] def bodyTailP (mode : CheckMode) (a₁ b₁ : Expr) : m Bool := do
+@[expose] def bodyTailP (mode : CheckMode) (a₁ b₁ : Expr) : CheckM Bool := do
   if ← defeqProjPair mode r env depth a₁ b₁ then pure true else
   if !a₁.headIsProj && !b₁.headIsProj then defeqStuck mode r env depth a₁ b₁ else
   let a₂ ← r.whnfCore false depth a₁
@@ -671,55 +668,55 @@ would reach `grind` as a lambda it compares by splitting). -/
   else r.defeq depth a₂ b₂
 
 /-- The lazy-delta loop's outcome. -/
-@[expose] def bodyLazyP (mode : CheckMode) : LazyRes → m Bool
+@[expose] def bodyLazyP (mode : CheckMode) : LazyRes → CheckM Bool
   | .verdict v => pure v
   | .unknown a₁ b₁ => bodyTailP r env depth mode a₁ b₁
 
 /-- Past `quickDefEq` on the cheaply normalized pair. -/
-@[expose] def bodyQ2P (mode : CheckMode) (eager : Bool) (a' b' : Expr) : Option Bool → m Bool
+@[expose] def bodyQ2P (mode : CheckMode) (eager : Bool) (a' b' : Expr) : Option Bool → CheckM Bool
   | some v => pure v
   | none => lazyDeltaReduction mode eager r env depth defeqLoopFuel a' b' >>= bodyLazyP r env depth
       mode
 
 /-- Past proof irrelevance: the cheap normalization and `quickDefEq`. -/
-@[expose] def bodyPIP (mode : CheckMode) (eager : Bool) (a b : Expr) : m Bool := do
+@[expose] def bodyPIP (mode : CheckMode) (eager : Bool) (a b : Expr) : CheckM Bool := do
   if ← propIrrel r env depth a b then pure true else
   let a' ← r.whnfCore true depth a
   let b' ← r.whnfCore true depth b
   quickDefEq mode r depth a' b' >>= bodyQ2P r env depth mode eager a' b'
 
 /-- Past `quickDefEq` on the unreduced pair. -/
-@[expose] def bodyQ1P (mode : CheckMode) (eager : Bool) (a b : Expr) : Option Bool → m Bool
+@[expose] def bodyQ1P (mode : CheckMode) (eager : Bool) (a b : Expr) : Option Bool → CheckM Bool
   | some v => pure v
   | none => bodyPIP r env depth mode eager a b
 
 /-- `defeqLazy` with its continuations named. -/
 theorem defeqLazy_eq (mode : CheckMode) (a b : Expr) :
     defeqLazy mode eager r env depth a b =
-      (quickDefEq mode r depth a b >>= bodyQ1P r env depth mode eager a b : m Bool) := by
+      (quickDefEq mode r depth a b >>= bodyQ1P r env depth mode eager a b : CheckM Bool) := by
   rw [defeqLazy.eq_1]; rfl
 
 /-- The constructor shortcut past the right side's normal form `w`. -/
-@[expose] def ctorRightP (mode : CheckMode) (eager : Bool) (c : Name) (a b w : Expr) : m Bool :=
+@[expose] def ctorRightP (mode : CheckMode) (eager : Bool) (c : Name) (a b w : Expr) : CheckM Bool :=
   match ctorHeadAgainst env c w with
   | some true => defeqLazy mode eager r env depth w b
   | some false => pure false
   | none => defeqLazy mode eager r env depth a b
 
 /-- The constructor shortcut past the left side's normal form `w`. -/
-@[expose] def ctorLeftP (mode : CheckMode) (eager : Bool) (c : Name) (a b w : Expr) : m Bool :=
+@[expose] def ctorLeftP (mode : CheckMode) (eager : Bool) (c : Name) (a b w : Expr) : CheckM Bool :=
   match ctorHeadAgainst env c w with
   | some true => defeqLazy mode eager r env depth a w
   | some false => pure false
   | none => defeqLazy mode eager r env depth a b
 
 /-- The left side's target. -/
-@[expose] def ctorLeftTP (mode : CheckMode) (eager : Bool) (a b : Expr) : Option Name → m Bool
+@[expose] def ctorLeftTP (mode : CheckMode) (eager : Bool) (a b : Expr) : Option Name → CheckM Bool
   | some c => r.whnf depth b >>= ctorLeftP r env depth mode eager c a b
   | none => defeqLazy mode eager r env depth a b
 
 /-- The right side's target. -/
-@[expose] def ctorRightTP (mode : CheckMode) (eager : Bool) (a b : Expr) : Option Name → m Bool
+@[expose] def ctorRightTP (mode : CheckMode) (eager : Bool) (a b : Expr) : Option Name → CheckM Bool
   | some c => r.whnf depth a >>= ctorRightP r env depth mode eager c a b
   | none => ctorLeftTP r env depth mode eager a b (ctorTargetFor env eager b a)
 
@@ -727,7 +724,7 @@ theorem defeqLazy_eq (mode : CheckMode) (a b : Expr) :
 theorem defeqBody_eq (mode : CheckMode) (a b : Expr) :
     defeqBody mode eager r env depth a b =
       (if a == b then pure true else
-        ctorRightTP r env depth mode eager a b (ctorTargetFor env eager a b) : m Bool) := by
+        ctorRightTP r env depth mode eager a b (ctorTargetFor env eager a b) : CheckM Bool) := by
   rw [defeqBody.eq_1]; rfl
 
 end PureBody

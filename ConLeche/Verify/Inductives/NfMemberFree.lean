@@ -327,7 +327,7 @@ theorem natOpResult_const {c : Name} {a b : Nat} {bn : Name}
 
 /-- Literal acceleration's reducts, precisely: a literal, or a `Bool`
 constructor. -/
-theorem reduceNat_inv_bool {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₂ : Expr}
+theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
     (h : reduceNat r env d e = .ok (some e₂)) :
     (∃ n, e₂ = .lit (.natVal n)) ∨
     (∃ bn, e₂ = .const bn [] ∧ (bn = boolTrueName ∨ bn = boolFalseName)) := by
@@ -470,7 +470,7 @@ applications: the heads are stored constructors or a non-member
 structure's η family, the arguments come from the major and its
 (member-free) inferred type. -/
 theorem majorToCtor_occDeep {env : Env} {names : List Name}
-    (hN : WhnfNamesFree env names) {r : CoreFns CheckM} {d : Nat}
+    (hN : WhnfNamesFree env names) {r : CoreFns} {d : Nat}
     (hW : ∀ {e w : Expr}, r.whnf d e = .ok w →
       e.occDeep names = false → w.occDeep names = false)
     (hI : ∀ {e t : Expr}, r.inferIO d e = .ok t →
@@ -520,7 +520,7 @@ theorem projEntry_typeAt_occDeep {env : Env} {names : List Name}
 /-- **One head-normalization step introduces no member constant** (annotations
 included), over any record whose `whnfCore`, `whnf` and `inferIO` slots introduce none. -/
 theorem whnfCoreBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    {r : CoreFns CheckM}
+    {r : CoreFns}
     (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
       e.occDeep names = false → e'.occDeep names = false)
     (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' →
@@ -603,7 +603,7 @@ theorem whnfCoreBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree
 /-- **The reduction loop introduces no member constant**, over any record whose `whnfCore`
 slot introduces none: an induction on the loop's own step budget. -/
 theorem whnfBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    {r : CoreFns CheckM}
+    {r : CoreFns}
     (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
       e.occDeep names = false → e'.occDeep names = false)
     {d : Nat} {e e' : Expr} (h : whnfBody r env d e = .ok e')
@@ -636,7 +636,7 @@ theorem whnfBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env
 /-- **Inference introduces no member constant**, over any record whose `infer` and `whnf`
 slots introduce none. -/
 theorem inferBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    {r : CoreFns CheckM}
+    {r : CoreFns}
     (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t →
       e.occDeep names = false → t.occDeep names = false)
     (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' →
@@ -732,7 +732,7 @@ theorem inferBody_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree en
 /-- **The io body introduces no member constant**, over any record whose `infer` and `whnf`
 slots introduce none (the io knot runs it over its io view). -/
 theorem inferBodyIO_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    {r : CoreFns CheckM}
+    {r : CoreFns}
     (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t →
       e.occDeep names = false → t.occDeep names = false)
     (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' →

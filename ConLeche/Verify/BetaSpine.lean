@@ -49,12 +49,11 @@ variable {mi : CheckMode}
 
 open Expr
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 
 /-- The continuation of `whnfCoreBody`'s app case after the function
 part's head normalization: uniform beta on a lambda, iota otherwise. -/
-def appStep (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr) (w a : Expr) : m Expr :=
+def appStep (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr) (w a : Expr) : CheckM Expr :=
   match w with
   | .lam _ body => k (body.instantiate1 a)
   | f' => do
@@ -64,7 +63,7 @@ def appStep (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
 
 /-- `whnfCoreBody`'s app case is one head normalization followed by
 `appStep`. -/
-theorem whnfCoreBody_app (r : CoreFns m) (env : Env) (c : Bool) (depth : Nat)
+theorem whnfCoreBody_app (r : CoreFns) (env : Env) (c : Bool) (depth : Nat)
     (f a : Expr) :
     whnfCoreBody mode r env c depth (.app f a)
       = r.whnfCore c depth f >>= fun w =>
@@ -74,9 +73,9 @@ mutual
 
 /-- Pure mirror of the cached bulk-beta loop `whnfAppI`: consume the
 spine against the whnf'd head. -/
-@[expose] def whnfApp (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr) :
-    Expr → List Expr → m Expr
+@[expose] def whnfApp (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr) :
+    Expr → List Expr → CheckM Expr
   | v, [] => pure v
   | v, a :: rest =>
     match v with
@@ -95,9 +94,9 @@ decreasing_by
 lambda body after the binders consumed so far, `acc` their arguments
 (innermost first; the cached loop reads them in place, as a range of
 its spine array). -/
-def betaPeel (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr) :
-    Expr → List Expr → List Expr → m Expr
+def betaPeel (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr) :
+    Expr → List Expr → List Expr → CheckM Expr
   | t, acc, [] => k (t.instantiateList acc)
   | t, acc, a :: rest =>
     match t with
@@ -115,35 +114,35 @@ end
 as a standalone computation: `whnfApp_ne_lam` identifies the loop with
 it, giving every downstream proof a single equation instead of nine
 head shapes. -/
-@[expose] def whnfAppIota (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr) (v a : Expr) (rest : List Expr) : m Expr := do
+@[expose] def whnfAppIota (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr) (v a : Expr) (rest : List Expr) : CheckM Expr := do
   match ← iotaRec mode r env depth (.app v a) with
   | some e'' => k (Expr.mkAppN e'' rest)
   | none => whnfApp mode r env depth k (.app v a) rest
 
 /-- The lambda arm of `whnfApp` (first binder of the peel), as a
 standalone computation. -/
-@[expose] def whnfAppLam (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr)
+@[expose] def whnfAppLam (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr)
     (body : Expr) (a : Expr)
-    (rest : List Expr) : m Expr :=
+    (rest : List Expr) : CheckM Expr :=
   betaPeel mode r env depth k body [a] rest
 
-theorem whnfApp_nil (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr) (v : Expr) :
+theorem whnfApp_nil (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr) (v : Expr) :
     whnfApp mode r env depth k v [] = pure v := by
   rw [whnfApp]
 
-theorem whnfApp_lam (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr)
+theorem whnfApp_lam (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr)
     (ty body : Expr) (a : Expr)
     (rest : List Expr) :
     whnfApp mode r env depth k (.lam ty body) (a :: rest)
       = whnfAppLam mode r env depth k body a rest := by
   rw [whnfApp, whnfAppLam]
 
-theorem whnfApp_ne_lam (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr)
+theorem whnfApp_ne_lam (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr)
     {v : Expr} (hv : ∀ ty body, v ≠ .lam ty body)
     (a : Expr) (rest : List Expr) :
     whnfApp mode r env depth k v (a :: rest)
@@ -154,8 +153,8 @@ theorem whnfApp_ne_lam (r : CoreFns m) (env : Env) (depth : Nat)
 
 /-- The non-lambda arm of `betaPeel` for a raw body that is not a
 lambda: substitute and continue with the rest of the spine. -/
-theorem betaPeel_ne_lam (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr)
+theorem betaPeel_ne_lam (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr)
     {t : Expr} (ht : ∀ ty body, t ≠ .lam ty body)
     (acc : List Expr) (a : Expr) (rest : List Expr) :
     betaPeel mode r env depth k t acc (a :: rest)
@@ -164,20 +163,20 @@ theorem betaPeel_ne_lam (r : CoreFns m) (env : Env) (depth : Nat)
   | lam ty body => exact absurd rfl (ht ty body)
   | _ => rw [betaPeel] <;> exact fun _ _ h => nomatch h
 
-theorem betaPeel_nil (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr) (t : Expr) (acc : List Expr) :
+theorem betaPeel_nil (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr) (t : Expr) (acc : List Expr) :
     betaPeel mode r env depth k t acc [] = k (t.instantiateList acc) := by
   rw [betaPeel]
 
 /-- The lambda arm of `betaPeel` (peel one more binder). -/
-@[expose] def betaPeelLam (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr)
+@[expose] def betaPeelLam (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr)
     (body : Expr) (acc : List Expr)
-    (a : Expr) (rest : List Expr) : m Expr :=
+    (a : Expr) (rest : List Expr) : CheckM Expr :=
   betaPeel mode r env depth k body (a :: acc) rest
 
-theorem betaPeel_lam (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr)
+theorem betaPeel_lam (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr)
     (ty body : Expr) (acc : List Expr)
     (a : Expr) (rest : List Expr) :
     betaPeel mode r env depth k (.lam ty body) acc (a :: rest)
@@ -194,15 +193,15 @@ identify each with the continuation-passing mirror above followed by
 `WhnfStep.run`, which is where the soundness argument lives. -/
 
 /-- Continue a step's outcome with the continuation `k`. -/
-@[expose] def WhnfStep.run (k : Expr → m Expr) : WhnfStep → m Expr
+@[expose] def WhnfStep.run (k : Expr → CheckM Expr) : WhnfStep → CheckM Expr
   | .done v => pure v
   | .cont e => k e
 
 mutual
 
 /-- Pure mirror of the cached `whnfAppI`. -/
-@[expose] def whnfAppW (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat) :
-    Expr → List Expr → m WhnfStep
+@[expose] def whnfAppW (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat) :
+    Expr → List Expr → CheckM WhnfStep
   | v, [] => pure (.done v)
   | v, a :: rest =>
     match v with
@@ -218,8 +217,8 @@ decreasing_by
     | (apply Prod.Lex.right' <;> simp)
 
 /-- Pure mirror of the cached `betaPeelI`. -/
-@[expose] def betaPeelW (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat) :
-    Expr → List Expr → List Expr → m WhnfStep
+@[expose] def betaPeelW (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat) :
+    Expr → List Expr → List Expr → CheckM WhnfStep
   | t, acc, [] => pure (.cont (t.instantiateList acc))
   | t, acc, a :: rest =>
     match t with
@@ -233,17 +232,17 @@ decreasing_by
 
 end
 
-theorem whnfAppW_nil (r : CoreFns m) (env : Env) (depth : Nat) (v : Expr) :
+theorem whnfAppW_nil (r : CoreFns) (env : Env) (depth : Nat) (v : Expr) :
     whnfAppW mode r env depth v [] = pure (.done v) := by
   rw [whnfAppW]
 
-theorem whnfAppW_lam (r : CoreFns m) (env : Env) (depth : Nat)
+theorem whnfAppW_lam (r : CoreFns) (env : Env) (depth : Nat)
     (ty body : Expr) (a : Expr) (rest : List Expr) :
     whnfAppW mode r env depth (.lam ty body) (a :: rest)
       = betaPeelW mode r env depth body [a] rest := by
   rw [whnfAppW]
 
-theorem whnfAppW_ne_lam (r : CoreFns m) (env : Env) (depth : Nat)
+theorem whnfAppW_ne_lam (r : CoreFns) (env : Env) (depth : Nat)
     {v : Expr} (hv : ∀ ty body, v ≠ .lam ty body)
     (a : Expr) (rest : List Expr) :
     whnfAppW mode r env depth v (a :: rest)
@@ -255,18 +254,18 @@ theorem whnfAppW_ne_lam (r : CoreFns m) (env : Env) (depth : Nat)
   | lam ty body => exact absurd rfl (hv ty body)
   | _ => rw [whnfAppW] <;> exact fun _ _ h => nomatch h
 
-theorem betaPeelW_nil (r : CoreFns m) (env : Env) (depth : Nat)
+theorem betaPeelW_nil (r : CoreFns) (env : Env) (depth : Nat)
     (t : Expr) (acc : List Expr) :
     betaPeelW mode r env depth t acc [] = pure (.cont (t.instantiateList acc)) := by
   rw [betaPeelW]
 
-theorem betaPeelW_lam (r : CoreFns m) (env : Env) (depth : Nat)
+theorem betaPeelW_lam (r : CoreFns) (env : Env) (depth : Nat)
     (ty body : Expr) (acc : List Expr) (a : Expr) (rest : List Expr) :
     betaPeelW mode r env depth (.lam ty body) acc (a :: rest)
       = betaPeelW mode r env depth body (a :: acc) rest := by
   rw [betaPeelW]
 
-theorem betaPeelW_ne_lam (r : CoreFns m) (env : Env) (depth : Nat)
+theorem betaPeelW_ne_lam (r : CoreFns) (env : Env) (depth : Nat)
     {t : Expr} (ht : ∀ ty body, t ≠ .lam ty body)
     (acc : List Expr) (a : Expr) (rest : List Expr) :
     betaPeelW mode r env depth t acc (a :: rest)
@@ -288,8 +287,8 @@ above it) is unchanged. -/
 
 /-- Pure mirror of `whnfCoreStepI`: one head-normalization step with
 the loop's continuation `k` abstracted. -/
-@[expose] def whnfCoreStepM (mode : CheckMode) (r : CoreFns m) (env : Env) (cheap : Bool)
-    (depth : Nat) (k : Expr → m Expr) : Expr → m Expr
+@[expose] def whnfCoreStepM (mode : CheckMode) (r : CoreFns) (env : Env) (cheap : Bool)
+    (depth : Nat) (k : Expr → CheckM Expr) : Expr → CheckM Expr
   | .sort u => pure (.sort u)
   | .fvar idx ty => pure (.fvar idx ty)
   | .forallE ty body => pure (.forallE ty body)
@@ -309,8 +308,8 @@ the loop's continuation `k` abstracted. -/
 
 /-- Pure mirror of `whnfCoreStepI`: one head-normalization step,
 returning the head normal form or the term to continue with. -/
-@[expose] def whnfCoreStepW (mode : CheckMode) (r : CoreFns m) (env : Env) (cheap : Bool)
-    (depth : Nat) : Expr → m WhnfStep
+@[expose] def whnfCoreStepW (mode : CheckMode) (r : CoreFns) (env : Env) (cheap : Bool)
+    (depth : Nat) : Expr → CheckM WhnfStep
   | .sort u => pure (.done (.sort u))
   | .fvar idx ty => pure (.done (.fvar idx ty))
   | .forallE ty body => pure (.done (.forallE ty body))
@@ -751,7 +750,7 @@ step substitutes and normalizes, exactly like the chained body. -/
 
 /-- The continuation of `inferBody`'s app case after the function
 part's inference. -/
-def inferStep (r : CoreFns m) (depth : Nat) (tf a : Expr) : m Expr := do
+def inferStep (r : CoreFns) (depth : Nat) (tf a : Expr) : CheckM Expr := do
   match ← r.whnf depth tf with
   | .forallE ty body => do
     let ta ← r.infer depth a
@@ -770,8 +769,8 @@ theorem inferBody_app_pure (env : Env) (depth : Nat) (f a : Expr) :
 /-- Pure mirror of the cached inference spine loop `inferSpineI`:
 `ty` is the raw Π-telescope after the binders consumed so far, `acc`
 their arguments (innermost first). -/
-@[expose] def inferSpine (r : CoreFns m) (depth : Nat) :
-    Expr → List Expr → List Expr → m Expr
+@[expose] def inferSpine (r : CoreFns) (depth : Nat) :
+    Expr → List Expr → List Expr → CheckM Expr
   | ty, acc, [] => pure (ty.instantiateList acc)
   | ty, acc, a :: rest =>
     match ty with
@@ -790,17 +789,17 @@ their arguments (innermost first). -/
       | _ => throw (.invalid "function expected")
 
 /-- The syntactic-`∀` arm of `inferSpine`. -/
-@[expose] def inferSpinePi (r : CoreFns m) (depth : Nat) (dom body : Expr)
+@[expose] def inferSpinePi (r : CoreFns) (depth : Nat) (dom body : Expr)
     (acc : List Expr) (a : Expr) (rest : List Expr) :
-    m Expr := do
+    CheckM Expr := do
   let ta ← r.infer depth a
   unless ← defeqArg r depth a ta (dom.instantiateList acc) do
     throw (.invalid "application type mismatch")
   inferSpine r depth body (a :: acc) rest
 
 /-- The normalize-and-retry arm of `inferSpine`. -/
-@[expose] def inferSpineWhnf (r : CoreFns m) (depth : Nat) (ty : Expr)
-    (acc : List Expr) (a : Expr) (rest : List Expr) : m Expr := do
+@[expose] def inferSpineWhnf (r : CoreFns) (depth : Nat) (ty : Expr)
+    (acc : List Expr) (a : Expr) (rest : List Expr) : CheckM Expr := do
   match ← r.whnf depth (ty.instantiateList acc) with
   | .forallE dom body => do
     let ta ← r.infer depth a
@@ -809,19 +808,19 @@ their arguments (innermost first). -/
     inferSpine r depth body [a] rest
   | _ => throw (.invalid "function expected")
 
-theorem inferSpine_nil (r : CoreFns m) (depth : Nat) (ty : Expr)
+theorem inferSpine_nil (r : CoreFns) (depth : Nat) (ty : Expr)
     (acc : List Expr) :
     inferSpine r depth ty acc [] = pure (ty.instantiateList acc) := by
   rw [inferSpine]
 
-theorem inferSpine_pi (r : CoreFns m) (depth : Nat)
+theorem inferSpine_pi (r : CoreFns) (depth : Nat)
     (dom body : Expr) (acc : List Expr) (a : Expr)
     (rest : List Expr) :
     inferSpine r depth (.forallE dom body) acc (a :: rest)
       = inferSpinePi r depth dom body acc a rest := by
   rw [inferSpine, inferSpinePi]
 
-theorem inferSpine_ne_pi (r : CoreFns m) (depth : Nat) {ty : Expr}
+theorem inferSpine_ne_pi (r : CoreFns) (depth : Nat) {ty : Expr}
     (hty : ∀ dom body, ty ≠ .forallE dom body)
     (acc : List Expr) (a : Expr) (rest : List Expr) :
     inferSpine r depth ty acc (a :: rest)
@@ -1029,20 +1028,19 @@ walks consume at the application clause.  The io grade is official's
 stated over the knot's io *slot* family (`inferTypeIO` /
 `CoreFns.inferIO`), which is the io lane (`inferTypeIO`). -/
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 
 /-- The io continuation of the application clause: the head's type
 reduces to a `∀`, whose body at the argument is the result. -/
-def inferStepIO (r : CoreFns m) (depth : Nat)
-    (tf a : Expr) : m Expr := do
+def inferStepIO (r : CoreFns) (depth : Nat)
+    (tf a : Expr) : CheckM Expr := do
   match ← r.whnf depth tf with
   | .forallE _ body => pure (body.instantiate1 a)
   | _ => throw (.invalid "function expected")
 
 /-- The io-grade spine mirror (the cached `inferSpineIOI`'s pure
 twin): no argument is checked. -/
-@[expose] def inferSpineIO (r : CoreFns m) (depth : Nat) :
-    Expr → List Expr → List Expr → m Expr
+@[expose] def inferSpineIO (r : CoreFns) (depth : Nat) :
+    Expr → List Expr → List Expr → CheckM Expr
   | ty, acc, [] => pure (ty.instantiateList acc)
   | ty, acc, a :: rest =>
     match ty with
@@ -1053,32 +1051,32 @@ twin): no argument is checked. -/
       | _ => throw (.invalid "function expected")
 
 /-- The syntactic-`∀` arm of `inferSpineIO`. -/
-@[expose] def inferSpineIOPi (r : CoreFns m) (depth : Nat)
+@[expose] def inferSpineIOPi (r : CoreFns) (depth : Nat)
     (body : Expr) (acc : List Expr) (a : Expr)
-    (rest : List Expr) : m Expr :=
+    (rest : List Expr) : CheckM Expr :=
   inferSpineIO r depth body (a :: acc) rest
 
 /-- The normalize-and-retry arm of `inferSpineIO`. -/
-@[expose] def inferSpineIOWhnf (r : CoreFns m) (depth : Nat)
+@[expose] def inferSpineIOWhnf (r : CoreFns) (depth : Nat)
     (ty : Expr) (acc : List Expr) (a : Expr) (rest : List Expr) :
-    m Expr := do
+    CheckM Expr := do
   match ← r.whnf depth (ty.instantiateList acc) with
   | .forallE _ body => inferSpineIO r depth body [a] rest
   | _ => throw (.invalid "function expected")
 
-theorem inferSpineIO_nil (r : CoreFns m) (depth : Nat)
+theorem inferSpineIO_nil (r : CoreFns) (depth : Nat)
     (ty : Expr) (acc : List Expr) :
     inferSpineIO r depth ty acc [] = pure (ty.instantiateList acc) := by
   rw [inferSpineIO]
 
-theorem inferSpineIO_pi (r : CoreFns m) (depth : Nat)
+theorem inferSpineIO_pi (r : CoreFns) (depth : Nat)
     (dom body : Expr) (acc : List Expr)
     (a : Expr) (rest : List Expr) :
     inferSpineIO r depth (.forallE dom body) acc (a :: rest)
       = inferSpineIOPi r depth body acc a rest := by
   rw [inferSpineIO, inferSpineIOPi]
 
-theorem inferSpineIO_ne_pi (r : CoreFns m) (depth : Nat)
+theorem inferSpineIO_ne_pi (r : CoreFns) (depth : Nat)
     {ty : Expr} (hty : ∀ dom body, ty ≠ .forallE dom body)
     (acc : List Expr) (a : Expr) (rest : List Expr) :
     inferSpineIO r depth ty acc (a :: rest)

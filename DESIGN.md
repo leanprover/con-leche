@@ -126676,3 +126676,14 @@ knot-level corollaries nothing used, the generator produced three used lemmas
 `Rules.inferTypeCore_const_inv_full`); those are hand-written one-line
 corollaries again (`… := X_body_inv (by rwa [inferTypeCore_unfold] at h)`), and
 `Verify/KnotInv.lean` with its shake/plan entries is gone (−177 lines net).
+
+**Core bodies monomorphic (2026-11-28).**  The core bodies (`Kernel/Core.lean`)
+and their proof-side mirrors (`Verify/BetaSpine`, `Verify/BinderLoop`,
+`Verify/Cached/DiscC1–5`) are stated at `CheckM`, and `CoreFns` has no monad
+parameter: the polymorphism existed for the `FueledM`/`PairM` instantiations,
+which are gone, and con-ron/con-agua use their own `CoreFnsA`.  The cached core
+(`Cached/CoreC`) never used the bodies.  `@[record_monotone]` lost its monad
+instantiation step.  `liftFueled` stays polymorphic (the declaration checker uses
+it at `CheckM` and `CheckCM`), as does the declaration checker over `CheckerOps m`
+(`pureOps`, and the cached `sharedOpsC` for the shared pin and constant-value
+checks).

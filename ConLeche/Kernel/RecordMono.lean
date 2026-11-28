@@ -6,14 +6,14 @@ public meta import Lean.Elab.Term
 /-!
 # `@[record_monotone]`: derived monotonicity lemmas for monad-polymorphic bodies
 
-For a definition `f {m} [Monad m] [MonadExceptOf CheckError m] (xs…)`, the
-attribute states and proves, at `m := CheckM`,
+For a core body or helper `f (xs…)` over the record `CoreFns` (at `CheckM`), the
+attribute states and proves
 
     theorem f.record_monotone {γ} [PartialOrder γ] (xs…) :
       monotone (fun x => f xs[p ↦ p x])
 
-where every explicit parameter `p : T` whose type mentions `CheckM` (the core
-record, a callback) is lifted to `p : γ → T` with a hypothesis: `monotone p`
+where every explicit parameter `p : T` whose type mentions `CoreFns` or `CheckM`
+(the core record, a callback) is lifted to `p : γ → T` with a hypothesis: `monotone p`
 for a non-function `T`, `∀ ys, monotone (fun x => p x ys)` for a function
 type.  The proof unfolds `f` (under an induction on the structural recursion
 argument, if there is one) and runs `monotonicity` together with the
@@ -34,33 +34,9 @@ open scoped Lean.Order
 /-- The monad the lemmas are stated at. -/
 def monadName : Name := `ConLeche.CheckM
 
+/-- A parameter the lemma lifts: the core record, or a callback into `CheckM`. -/
 private def mentionsMonad (e : Expr) : Bool :=
-  (e.find? (·.isConstOf monadName)).isSome
-
-/-- Instantiate the leading implicit monad binder and instance binders. -/
-private partial def instPrefix (e ty : Expr) : MetaM (Expr × Expr) := do
-  match ty with
-  | .forallE _ d b bi =>
-    if bi.isInstImplicit then
-      let inst ← synthInstance d
-      instPrefix (mkApp e inst) (b.instantiate1 inst)
-    else if !bi.isExplicit then
-      if ← isDefEq d (← mkArrow (mkSort Level.one) (mkSort Level.one)) then
-        let m ← mkConstWithFreshMVarLevels monadName
-        unless ← isDefEq d (← inferType m) do
-          throwError "record_monotone: monad binder of unexpected type {d}"
-        let m ← instantiateMVars m
-        instPrefix (mkApp e m) (b.instantiate1 m)
-      else
-        throwError "record_monotone: unexpected implicit binder of type {d}"
-    else return (e, ty)
-  | _ => return (e, ty)
-
-/-- Number of leading non-explicit binders (to translate `recArgPos`). -/
-private def numPrefix (ty : Expr) : Nat := go ty 0
-where go : Expr → Nat → Nat
-  | .forallE _ _ b bi, n => if bi.isExplicit then n else go b (n + 1)
-  | _, n => n
+  (e.find? (fun x => x.isConstOf monadName || x.isConstOf `ConLeche.CoreFns)).isSome
 
 def tac (declName : Name) (names : Array Ident) (recArg? : Option (Ident × Array Ident)) :
     MetaM Syntax := do
@@ -80,9 +56,13 @@ def derive (declName : Name) : TermElabM Name := do
   let ci ← getConstInfo declName
   let u ← mkFreshUserName `u
   let lvl := mkLevelParam u
-  let (f0, ty) ← instPrefix (mkConst declName (ci.levelParams.map mkLevelParam)) ci.type
+  let f0 := mkConst declName (ci.levelParams.map mkLevelParam)
+  let ty := ci.type
+  if let .forallE _ _ _ bi := ty then
+    unless bi.isExplicit do
+      throwError "record_monotone: {declName} has an implicit leading binder"
   let recPos? := (Structural.eqnInfoExt.find? (← getEnv) declName).map
-    (·.recArgPos - numPrefix ci.type)
+    (·.recArgPos)
   forallTelescope ty fun xs _ => do
   withLocalDeclD `γ (mkSort lvl) fun γ => do
   withLocalDecl `inst .instImplicit (← mkAppM ``Lean.Order.PartialOrder #[γ]) fun inst => do

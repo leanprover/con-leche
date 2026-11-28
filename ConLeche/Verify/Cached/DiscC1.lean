@@ -244,7 +244,7 @@ theorem defEqListC_spec (ih : SSimC mode eager env f) {d : Nat} :
 
 /-- The pure certificate loop at a bulk-instantiated telescope, stepped
 in the cached loop's shape. -/
-theorem iotaCertsFull_instList_cons {m : Type → Type} [Monad m] (r : CoreFns m) (env : Env)
+theorem iotaCertsFull_instList_cons (r : CoreFns) (env : Env)
     (d : Nat) (ty : Expr) (acc : List Expr) (a : Expr) (rest : List Expr) :
     iotaCertsFull r env d (ty.instantiateList acc) (a :: rest) =
       match ty, acc with
@@ -375,8 +375,7 @@ variable {env : Env} {f : Nat}
 constructor per level (the definition's overlapping wildcard gives a
 conditional equation whose premise `grind` cannot discharge from the
 nested arms' hypotheses). -/
-theorem reduceNat_nested {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (r : CoreFns m) (env : Env) (d : Nat) (e : Expr) :
+theorem reduceNat_nested (r : CoreFns) (env : Env) (d : Nat) (e : Expr) :
     reduceNat r env d e =
       match e with
       | .app f₁ b =>

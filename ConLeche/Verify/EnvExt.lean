@@ -21,7 +21,7 @@ namespace ConLeche.Verify
 
 open ConLeche
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
+variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns}
 
 /-- What a lazy-delta step hands on resolves. -/
 def DeltaRes (env : Env) : DeltaStep → Prop
@@ -532,7 +532,7 @@ abbrev KRdq (env₁ : Env) (_ : Bool) (f₂ f₁ : Nat → Expr → Expr → Che
   ∀ d a b, Res env₁ a → Res env₁ b → Rel TT (f₂ d a b) (f₁ d a b)
 
 /-- Records related slot by slot are related by `KR`. -/
-private theorem KR.of_rel₂ {env₁ : Env} {r₂ r₁ : CoreFns CheckM} {eager : Bool}
+private theorem KR.of_rel₂ {env₁ : Env} {r₂ r₁ : CoreFns} {eager : Bool}
     (h : CoreFns.Rel₂ (KRwc env₁) (KRex env₁) (KRex env₁) (KRex env₁) (KRdq env₁) r₂ r₁ eager) :
     KR env₁ r₂ r₁ :=
   ⟨fun c d _ he => h.1.1 d _ c he, fun d _ he => h.1.2.1 d _ he, fun d _ he => h.2 d _ he,
@@ -540,7 +540,7 @@ private theorem KR.of_rel₂ {env₁ : Env} {r₂ r₁ : CoreFns CheckM} {eager 
     fun d _ _ ha hb => h.1.2.2.2.1 d _ _ ha hb⟩
 
 /-- The io views of records related at the io body's slots are related by `KR`. -/
-private theorem KR.of_rel₂IO {env₁ : Env} {r₂ r₁ : CoreFns CheckM} {eager : Bool}
+private theorem KR.of_rel₂IO {env₁ : Env} {r₂ r₁ : CoreFns} {eager : Bool}
     (h : CoreFns.Rel₂IO (KRwc env₁) (KRex env₁) (KRex env₁) (KRdq env₁) r₂ r₁ eager) :
     KR env₁ r₂.ioView r₁.ioView :=
   ⟨fun c d _ he => h.1 d _ c he, fun d _ he => h.2.1 d _ he, fun d _ he => h.2.2.2.2 d _ he,

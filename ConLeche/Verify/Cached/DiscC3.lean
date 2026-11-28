@@ -282,12 +282,10 @@ grind_pattern [conleche_grind] wscoped_of_wscopedB => e.wscopedB d
   andRescueSlotsF_spec
 
 /-- The proof-irrelevance certificate behind its mode gate. -/
-@[expose] def proofIrrelGate {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (mode : CheckMode) (r : CoreFns m) (depth : Nat) (a b : Expr) : m Bool :=
+@[expose] def proofIrrelGate (mode : CheckMode) (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM Bool :=
   if mode.verifiedChecks then proofIrrel r depth a b else pure true
 
-theorem proofIrrelGate_of {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (r : CoreFns m) (depth : Nat) (a b : Expr) :
+theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
     proofIrrelGate .verified r depth a b = proofIrrel r depth a b := by
   simp [proofIrrelGate, CheckMode.verifiedChecks]
 
@@ -404,11 +402,11 @@ theorem majorToCtorI_eq (fe : FEnv) (lv : Nat) (depth : Nat) (recName : Name) (i
 
 section PureMtc
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {r : CoreFns m} {d : Nat}
+variable {r : CoreFns} {d : Nat}
 
 /-- The pure K rescue past the major's type. -/
-@[expose] def mtcKCont (mode : CheckMode) (r : CoreFns m) (depth : Nat) (major : Expr)
-    (rl : RecRule) (cvj : ConstantVal) (cnP : Nat) (T : Name) (tmaj : Expr) : m Expr :=
+@[expose] def mtcKCont (mode : CheckMode) (r : CoreFns) (depth : Nat) (major : Expr)
+    (rl : RecRule) (cvj : ConstantVal) (cnP : Nat) (T : Name) (tmaj : Expr) : CheckM Expr :=
   match tmaj.getAppFn with
   | .const T' ust =>
     if T' = T ∧ cvj.levelParams.length = ust.length then
@@ -431,8 +429,8 @@ variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {r : CoreFns
   | _ => pure major
 
 /-- The pure η rescue past the major's type. -/
-@[expose] def mtcEtaCont (r : CoreFns m) (depth : Nat) (major : Expr) (T : Name)
-    (cvT : ConstantVal) (caps : IndCaps) (tbl : ProjTable) (tmaj : Expr) : m Expr :=
+@[expose] def mtcEtaCont (r : CoreFns) (depth : Nat) (major : Expr) (T : Name)
+    (cvT : ConstantVal) (caps : IndCaps) (tbl : ProjTable) (tmaj : Expr) : CheckM Expr :=
   match tmaj.getAppFn with
   | .const T' ust =>
     if T' = T ∧ tmaj.getAppArgs.length = tbl.numParams ∧
@@ -453,9 +451,9 @@ variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {r : CoreFns
   | _ => pure major
 
 /-- The pure `And` rescue past the major's type. -/
-@[expose] def mtcAndCont (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
+@[expose] def mtcAndCont (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
     (major : Expr) (rl : RecRule) (cvj : ConstantVal) (cnP : Nat) (T : Name) (tmaj : Expr) :
-    m Expr :=
+    CheckM Expr :=
   match tmaj.getAppFn with
   | .const T' ust =>
     if T' = T ∧ tmaj.getAppArgs.length = cnP ∧
@@ -484,9 +482,9 @@ variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {r : CoreFns
   | _ => pure major
 
 /-- The pure rescue past its syntactic gates. -/
-@[expose] def mtcBodyP (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat)
+@[expose] def mtcBodyP (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
     (major : Expr) (isK : Bool) (rl : RecRule) (cvj : ConstantVal) (cnP : Nat) (T : Name)
-    (cvT : ConstantVal) (caps : IndCaps) : m Expr :=
+    (cvT : ConstantVal) (caps : IndCaps) : CheckM Expr :=
   if isK = true then
     r.inferIO depth major >>= fun tm => r.whnf depth tm >>=
       mtcKCont mode r depth major rl cvj cnP T
@@ -564,7 +562,6 @@ grind_pattern [conleche_grind] mtc_notInd =>
   guard rules = [rl]
   guard env.find? rl.ctor = some (.ctorInfo cvj cnP cnF T)
 
-omit [MonadExceptOf CheckError m] in
 /-- The literal conversion leaves a constructor application as it is. -/
 theorem litMajorToCtor_ctorApp {e : Expr} (h : isCtorApp env e = true) :
     litMajorToCtor r env d e = pure e := by
@@ -881,10 +878,9 @@ major's `margs`, read as lists past the case decision. -/
   else pure true
 
 /-- The pure ι certificate block (case 3 of the ι case split). -/
-@[expose] def iotaCertP {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (r : CoreFns m) (env : Env) (depth : Nat) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
+@[expose] def iotaCertP (r : CoreFns) (env : Env) (depth : Nat) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
     (us : List Level) (args : List Expr) (usj : List Level) (cvj : ConstantVal) (induct : Name)
-    (cnP : Nat) (rl : RecRule) (margs : List Expr) : m Bool := do
+    (cnP : Nat) (rl : RecRule) (margs : List Expr) : CheckM Bool := do
   let cmp := recFireComparands rl cnP cv.levelParams us cvj.levelParams args rP
   if ← iotaCaseAt r.whnf env.find? isK induct cmp.1 then do
     if ← liftFueled "level comparison" (Level.isEquivList usj cmp.1) then
@@ -901,26 +897,24 @@ major's `margs`, read as lists past the case decision. -/
   else pure true
 
 /-- The pure ι certificate block behind its mode gate. -/
-@[expose] def iotaCertGate {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (mode : CheckMode) (r : CoreFns m) (env : Env) (depth : Nat) (cv : ConstantVal)
+@[expose] def iotaCertGate (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat) (cv : ConstantVal)
     (mI rP : Nat) (isK : Bool) (us : List Level) (args : List Expr) (usj : List Level) (cvj : ConstantVal)
-    (induct : Name) (cnP : Nat) (rl : RecRule) (margs : List Expr) : m Bool :=
+    (induct : Name) (cnP : Nat) (rl : RecRule) (margs : List Expr) : CheckM Bool :=
   if mode.verifiedChecks then iotaCertP r env depth cv mI rP isK us args usj cvj induct cnP rl margs
   else pure true
 
 /-- The firing tail of the pure ι step. -/
-@[expose] def iotaRecFire {m : Type → Type} [Monad m] (cv : ConstantVal) (us : List Level)
+@[expose] def iotaRecFire (cv : ConstantVal) (us : List Level)
     (args : List Expr) (rP cnP : Nat) (rl : RecRule) (margs : List Expr) (ok : Bool) :
-    m (Option Expr) :=
+    CheckM (Option Expr) :=
   if ok then
     pure (some (rl.iotaReduct cv.levelParams us rP (args.take rP ++ margs.drop cnP)))
   else pure none
 
 /-- The pure ι step past the major's preparation. -/
-@[expose] def iotaRecK {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (r : CoreFns m) (env : Env) (depth : Nat) (args : List Expr) (us : List Level)
+@[expose] def iotaRecK (r : CoreFns) (env : Env) (depth : Nat) (args : List Expr) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (major : Expr) :
-    m (Option Expr) :=
+    CheckM (Option Expr) :=
   match major.getAppFn with
   | .const cj usj =>
     match env.find? cj with
@@ -959,8 +953,7 @@ theorem iotaRecI_eq (fe : FEnv) (lv : Nat) (depth : Nat) (c : Name) (us : List L
   rw [iotaRecI.eq_def]; rfl
 
 /-- `iotaRec` with its continuation past the major named. -/
-theorem iotaRec_eq {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (r : CoreFns m) (env : Env) (depth : Nat) (e : Expr) :
+theorem iotaRec_eq (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
     iotaRec mode r env depth e =
     (match e.getAppFn with
     | .const c us =>
@@ -978,7 +971,7 @@ theorem iotaRec_eq {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 
 section PureArms
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {r : CoreFns m} {d : Nat}
+variable {r : CoreFns} {d : Nat}
 
 theorem iotaRec_rec {e : Expr} {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
     {rules : List RecRule} (h1 : e.getAppFn = .const c us)
@@ -1071,7 +1064,7 @@ grind_pattern [conleche_grind] iotaRecK_stuck =>
     iotaRecK (mode := mode) r env d args us cv mI rP isK rules major where
   guard isCtorApp env major = false
 
-theorem iotaCertGate_of (r : CoreFns m) (env : Env)
+theorem iotaCertGate_of (r : CoreFns) (env : Env)
     (depth : Nat) (cv : ConstantVal) (mI rP : Nat) (us : List Level) (args : List Expr)
     (usj : List Level) (cvj : ConstantVal) (induct : Name) (cnP : Nat) (isK : Bool) (rl : RecRule)
     (margs : List Expr) :
@@ -1079,16 +1072,14 @@ theorem iotaCertGate_of (r : CoreFns m) (env : Env)
       iotaCertP r env depth cv mI rP isK us args usj cvj induct cnP rl margs := by
   simp [iotaCertGate, CheckMode.verifiedChecks]
 
-omit [MonadExceptOf CheckError m] in
 @[conleche_grind =] theorem iotaRecFire_true (cv : ConstantVal) (us : List Level)
     (args : List Expr) (rP cnP : Nat) (rl : RecRule) (margs : List Expr) :
-    (iotaRecFire cv us args rP cnP rl margs true : m (Option Expr)) =
+    (iotaRecFire cv us args rP cnP rl margs true : CheckM (Option Expr)) =
       pure (some (rl.iotaReduct cv.levelParams us rP (args.take rP ++ margs.drop cnP))) := rfl
 
-omit [MonadExceptOf CheckError m] in
 @[conleche_grind =] theorem iotaRecFire_false (cv : ConstantVal) (us : List Level)
     (args : List Expr) (rP cnP : Nat) (rl : RecRule) (margs : List Expr) :
-    (iotaRecFire cv us args rP cnP rl margs false : m (Option Expr)) = pure none := rfl
+    (iotaRecFire cv us args rP cnP rl margs false : CheckM (Option Expr)) = pure none := rfl
 
 end PureArms
 

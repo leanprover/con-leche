@@ -31,7 +31,7 @@ variable {mode : CheckMode} {eager : Bool}
 `inferTypeCore_forall_inv`: the clause is `inferBody`'s verbatim, so
 the only deltas are the lane of the two recursive inferences and the
 lane-folding rewrites. -/
-theorem inferBodyIO_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
+theorem inferBodyIO_forall_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBodyIO r env d (.forallE ty body)
       = .ok t) :
@@ -77,7 +77,7 @@ theorem inferBodyIO_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
 
 /-- Inversion for the λ-rule of the io lane: the body at the io lane,
 and no domain-sort run (official `infer_lambda` at `infer_only`). -/
-theorem inferBodyIO_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
+theorem inferBodyIO_lam_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBodyIO r env d (.lam ty body)
       = .ok t) :
@@ -99,7 +99,7 @@ theorem inferBodyIO_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
 `infer_app` at `infer_only`, task #346): the function's type reduces to a
 ∀ and the result is its body at the argument; the argument is not
 checked. -/
-theorem inferBodyIO_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a t : Expr}
+theorem inferBodyIO_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a t : Expr}
     (h : inferBodyIO r env d (.app f a) = .ok t) :
     ∃ tf ty' body', r.infer d f = .ok tf ∧
       r.whnf d tf = .ok (.forallE ty' body') ∧
@@ -133,7 +133,7 @@ theorem inferBodyIO_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a t : 
 /-- The let-rule of the io lane (official `infer_let` at `infer_only`,
 task #342 R-C): the body's type at the value, neither the type nor the
 value checked. -/
-theorem inferBodyIO_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
+theorem inferBodyIO_letE_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty v b t : Expr}
     (h : inferBodyIO r env d (.letE ty v b)
       = .ok t) :
@@ -143,7 +143,7 @@ theorem inferBodyIO_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
 /-- Inversion for the projection rule of the io lane
 (`inferTypeCore_proj_inv`'s twin: the scrutinee's inference at the io
 lane, the reduction at the full one). -/
-theorem inferBodyIO_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name}
+theorem inferBodyIO_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     {i : Nat} {e t : Expr}
     (h : inferBodyIO r env d (.proj sn i e) = .ok t) :
     ∃ tpe te T us entry,

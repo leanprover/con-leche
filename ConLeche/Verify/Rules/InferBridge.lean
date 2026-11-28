@@ -32,7 +32,7 @@ record's `inferIO` and whose `whnf` is the record's.
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns CheckM}
+variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-! ## The leaf clauses' inversions
 
@@ -138,7 +138,7 @@ theorem inferBodyIO_bvar_inv {d i : Nat} {t : Expr}
 /-- **The leaf clauses are grade- and record-independent**: neither
 body recurses at `.sort`, `.fvar`, `.const` or a literal, so the io
 body's run there is the full body's, over any two records. -/
-theorem inferBodyIO_leaf_eq {r' : CoreFns CheckM} {d : Nat} {e : Expr}
+theorem inferBodyIO_leaf_eq {r' : CoreFns} {d : Nat} {e : Expr}
     (he : (∃ u, e = .sort u) ∨ (∃ i ty, e = .fvar i ty) ∨ (∃ n us, e = .const n us) ∨
       (∃ l, e = .lit l)) :
     inferBodyIO r' env d e = inferBody r env d e := by

@@ -37,7 +37,7 @@ set_option linter.unusedSimpArgs false in
 /-- Inversion for `whnfCore` on applications: either a β step
 happened (uniform, no certificate), or an ι step (with the stuck-major
 machinery), or the application is stuck.  Over any record. -/
-theorem whnfCoreBody_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a e' : Expr}
+theorem whnfCoreBody_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a e' : Expr}
     {c : Bool}
     (h : whnfCoreBody mode r env c d (.app f a) = .ok e') :
     ∃ f', r.whnfCore c d f = .ok f' ∧
@@ -86,7 +86,7 @@ iteration on `whnfLoop`'s own budget, so this is stated about the
 continuation-parameterized body, over any record; `whnfLoop … (n+1)` *is*
 `whnfStep … (whnfLoop … n)`, so consumers apply it after `cases` on
 the budget and use the budget induction hypothesis for `k`. -/
-theorem whnfStep_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {k : Expr → CheckM Expr}
+theorem whnfStep_inv {r : CoreFns} {env : Env} {d : Nat} {k : Expr → CheckM Expr}
     {e e' : Expr}
     (h : whnfStep r env d k e = .ok e') :
     ∃ e₁, r.whnfCore false d e = .ok e₁ ∧
@@ -135,7 +135,7 @@ domain is reused whole).  The last conjunct is the **codomain
 sort** (task #152), delivered at the verified modes only, in the
 shape the checker computes it (infer, then whnf to a sort).  At
 `.trusted`, which does not run the check, it is vacuous. -/
-theorem inferBody_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
+theorem inferBody_lam_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBody r env d (.lam ty body) = .ok t) :
     ∃ tty u bt,
@@ -175,7 +175,7 @@ theorem inferBody_lam_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
 de-gating: the per-argument re-check runs unconditionally — the former
 possibly-Prop gate of task #49 is unsound-to-model under the
 domain-relative collapse). -/
-theorem inferBody_app_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {f a t : Expr}
+theorem inferBody_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a t : Expr}
     (h : inferBody r env d (.app f a) = .ok t) :
     ∃ tf ty' body', r.infer d f = .ok tf ∧
       r.whnf d tf = .ok (.forallE ty' body') ∧
@@ -234,7 +234,7 @@ theorem inferTypeCore_app_inv {env : Env} {d : Nat} {f a t : Expr}
 
 /-- Inversion for the ∀-rule of `inferTypeCore` (task #100 stage 6:
 the codomain sort is inferred from the opened body). -/
-theorem inferBody_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
+theorem inferBody_forall_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBody r env d (.forallE ty body) = .ok t) :
     ∃ tty u bt v, r.infer d ty = .ok tty ∧
@@ -287,7 +287,7 @@ theorem inferTypeCore_forall_inv {env : Env} {d : Nat} {ty body t : Expr}
   inferBody_forall_inv (by rwa [inferTypeCore_unfold] at h)
 
 /-- Inversion for `ensureSortCore`: the subject whnfs to the sort. -/
-theorem ensureSort_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {t : Expr} {u : Level}
+theorem ensureSort_inv {r : CoreFns} {env : Env} {d : Nat} {t : Expr} {u : Level}
     (h : ensureSort r env d t = .ok u) : r.whnf d t = .ok (.sort u) := by
   unfold ensureSort at h
   simp only [Bind.bind, Except.bind] at h
@@ -327,7 +327,7 @@ theorem Expr.WScoped.getAppFn {d : Nat} :
 `infer_let`): the type's type is a sort, the value's full-grade type is
 definitionally the type, and the result is the body's type at the
 value. -/
-theorem inferBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
+theorem inferBody_letE_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty v b t : Expr}
     (h : inferBody r env d (.letE ty v b) = .ok t) :
     ∃ tty u tv, r.infer d ty = .ok tty ∧
@@ -355,7 +355,7 @@ theorem inferBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     exact ⟨tty, u, tv, rfl, hes, rfl, hde, h⟩
 
 /-- The ζ arm of `whnfCore`: the body at the value. -/
-theorem whnfCoreBody_letE_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
+theorem whnfCoreBody_letE_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty v b e' : Expr} {c : Bool}
     (h : whnfCoreBody mode r env c d (.letE ty v b) = .ok e') :
     r.whnfCore c d (b.instantiate1 v) = .ok e' := by
@@ -486,7 +486,7 @@ theorem Expr.getAppArgs_mkAppN : ∀ (args : List Expr) (f : Expr),
 /-- Inversion for a firing projection rule (`reduceProjCore`): the
 string-literal expansion step (`projLitToCtor`), then a firing
 table entry, certified, and the selected field. -/
-theorem reduceProjCore_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name} {i : Nat}
+theorem reduceProjCore_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i : Nat}
     {c m : Expr}
     (h : reduceProjCore mode r env d sn i c = .ok (some m)) :
     ∃ e₃ us entry, projLitToCtor r env d c = .ok e₃ ∧
@@ -529,7 +529,7 @@ theorem reduceProjCore_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name
 itself (a stuck projection keeps its scrutinee as it was, official
 `whnf_core`: `reduce_proj` fails and the input is returned) or a firing
 projection rule (`reduceProjCore`) and the field's head normalization. -/
-theorem whnfCoreBody_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name}
+theorem whnfCoreBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     {i : Nat} {e e' : Expr} {c : Bool}
     (h : whnfCoreBody mode r env c d (.proj sn i e) = .ok e') :
     ∃ e₂, ((c = true ∧ r.whnfCore true d e = .ok e₂) ∨
@@ -597,7 +597,7 @@ the rescue did NOT already produce a constructor (`hca` below) — the
 alone connect `a` to `m` there.  Every consumer of the chain (scoping,
 bound variables, leaves, the P tier's readings and gradings) is an
 instance, so none of them names the order. -/
-theorem prepareMajor_ind {r : CoreFns CheckM} {env : Env} {d : Nat} {recName : Name}
+theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
     {isK : Bool}
     {rules : List RecRule} {a m : Expr}
     (h : prepareMajor mode r env d recName isK rules a = .ok m)
@@ -672,7 +672,7 @@ theorem prepareMajor_ind {r : CoreFns CheckM} {env : Env} {d : Nat} {recName : N
 
 /-- **The recursor's arity at a successful iota step** (task #342 L18):
 the stored type has the spine's number of syntactic ∀-binders. -/
-theorem iotaRec_arity {r : CoreFns CheckM} {env : Env} {d : Nat} {e eout : Expr} {c : Name}
+theorem iotaRec_arity {r : CoreFns} {env : Env} {d : Nat} {e eout : Expr} {c : Name}
     {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (h : iotaRec mode r env d e = .ok (some eout))
     (hfn : e.getAppFn = .const c us)
@@ -689,7 +689,7 @@ theorem iotaRec_arity {r : CoreFns CheckM} {env : Env} {d : Nat} {e eout : Expr}
   · rw [ite_eq_right hlen] at h; exact nomatch h
 
 /-- Inversion of a successful iota step. -/
-theorem iotaRec_inv {R : CoreFns CheckM} {env : Env} {d : Nat} {e eout : Expr}
+theorem iotaRec_inv {R : CoreFns} {env : Env} {d : Nat} {e eout : Expr}
     (h : iotaRec mode R env d e = .ok (some eout)) :
     ∃ c us cv mI rP isK rules major cj usj cvj cnP cnF induct r,
       e.getAppFn = .const c us ∧
@@ -874,7 +874,7 @@ theorem iotaRec_inv {R : CoreFns CheckM} {env : Env} {d : Nat} {e eout : Expr}
 /-- Inversion of the canonical-index comparison where the recursor has
 indices: the constructor telescope's residual exists and its index
 arguments compare equal to the recursor's. -/
-theorem iotaIndexOk_inv {r : CoreFns CheckM} {env : Env} {d mI rP cnP : Nat} {tyCtor : Expr}
+theorem iotaIndexOk_inv {r : CoreFns} {env : Env} {d mI rP cnP : Nat} {tyCtor : Expr}
     {margs idx : List Expr}
     (h : iotaIndexOk r env d mI rP cnP tyCtor margs idx = .ok true)
     (hne : mI ≠ rP) :
@@ -891,7 +891,7 @@ unchanged, or a constructor application was fabricated — in the
 K branch certified by proof irrelevance, in the structure-eta branch
 guarded by the η law's keys (no certificate), in the `And` branch by proof irrelevance again — and its
 scoping was checked syntactically (the scope guard). -/
-theorem majorToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {recName : Name} {isK : Bool}
+theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {isK : Bool}
     {rules : List RecRule} {major major' : Expr}
     (h : majorToCtor mode r env d recName isK rules major = .ok major') :
     major' = major ∨
@@ -1357,7 +1357,7 @@ theorem majorToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {recName : Na
       Or.inr (Or.inl ⟨tbl, hE, hplen, hlvl, rfl⟩)⟩
 
 /-- Inversion of one pairwise-defeq step. -/
-theorem defEqList_step_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+theorem defEqList_step_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     {as bs : List Expr}
     (h : defEqList r env d (a :: as) (b :: bs) = .ok true) :
     r.defeq d a b = .ok true ∧
@@ -1378,7 +1378,7 @@ theorem defEqList_step_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Exp
 are applications of the same constant, at pointwise-equivalent levels,
 with pairwise definitionally equal spines of equal length, compared
 last to first (the reversed spines). -/
-theorem defeqSpine_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+theorem defeqSpine_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     (h : defeqSpine r env d a b = .ok true) :
     ∃ n us us', a.getAppFn = .const n us ∧ b.getAppFn = .const n us' ∧
       a.getAppArgs.length = b.getAppArgs.length ∧
@@ -1418,7 +1418,7 @@ theorem defeqSpine_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
 /-- Inversion of one step of the full-grade certificate (task #342
 L10): the argument's FULL-grade type is defeq to the domain, and the
 rest certifies. -/
-theorem iotaCertsFull_step_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
+theorem iotaCertsFull_step_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body : Expr} {arg : Expr} {rest : List Expr}
     (h : iotaCertsFull r env d (.forallE ty body) (arg :: rest) =
       .ok true) :
@@ -1448,7 +1448,7 @@ head-symbol readers say "proof" — or both types' sorts are `Prop` by
 the slow branch.  The fast "not a proof" arm only ever answers
 `false`, so it contributes nothing here.  Ungated since 2026-09-06:
 the arms run in both modes, so no mode conjunct survives. -/
-theorem propIrrel_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+theorem propIrrel_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     (h : propIrrel r env d a b = .ok true) :
     (isProofFast env.find? env.findTable? a = true ∧ isProofFast env.find? env.findTable? b = true) ∨
     ∃ ta sta uT tb stb vT,
@@ -1540,7 +1540,7 @@ theorem propIrrel_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
 
 /-- Inversion of a successful proof-irrelevance certification: both
 types' sorts are `Prop`. -/
-theorem proofIrrel_inv {r : CoreFns CheckM} {d : Nat} {a b : Expr}
+theorem proofIrrel_inv {r : CoreFns} {d : Nat} {a b : Expr}
     (h : proofIrrel r d a b = .ok true) :
     ∃ ta sta uT tb stb vT,
       r.inferIO d a = .ok ta ∧
@@ -1641,7 +1641,7 @@ theorem andRescueSlots_inv {env : Env} {ctor : Name} {nP : Nat}
 
 set_option maxHeartbeats 3200000 in
 /-- Inversion of a successful structural eta certification. -/
-theorem structEtaCertWith_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b wtb : Expr}
+theorem structEtaCertWith_inv {r : CoreFns} {env : Env} {d : Nat} {a b wtb : Expr}
     (h : structEtaCertWith r env d a b wtb = .ok true) :
     ∃ (c : Name) (us : List Level) (cvc : ConstantVal) (cnP cnF : Nat) (cT : Name)
       (T : Name) (us' : List Level)
@@ -1755,7 +1755,7 @@ theorem structEtaCertWith_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b wt
 /-- Inversion of the fully-applied structure-eta certificate through its
 type reduction: the stuck side's type is inferred and reduced, and the
 `With` form of the certificate ran on the result. -/
-theorem structEtaFull_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+theorem structEtaFull_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     (h : structEtaFull r env d a b = .ok true) :
     ∃ tb wtb, r.inferIO d b = .ok tb ∧
       r.whnf d tb = .ok wtb ∧
@@ -1778,7 +1778,7 @@ theorem structEtaFull_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr
 
 /-- Inversion of the η-expansion at `k + 1`: a `∀` whose opened body
 carries the expansion one level down. -/
-theorem structEtaExpand_succ_inv {r : CoreFns CheckM} {env : Env} {k d : Nat} {a b t : Expr}
+theorem structEtaExpand_succ_inv {r : CoreFns} {env : Env} {k d : Nat} {a b t : Expr}
     (h : structEtaExpand r env (k + 1) d a b t = .ok true) :
     ∃ dom body, t = .forallE dom body ∧
       structEtaExpand r env k (d + 1) (.app a (.fvar d dom))
@@ -1799,7 +1799,7 @@ theorem ioNeutral_of_etaCtorPartial {env : Env} {a : Expr} {k : Nat}
 certificate, or the partial arm — a neutral other side, the two
 io-inferred types compared, and the η-expansion along the constructor
 side's type. -/
-theorem structEtaCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+theorem structEtaCert_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     (h : structEtaCert r env d a b = .ok true) :
     structEtaFull r env d a b = .ok true ∨
       ∃ k ta tb, a.ioNeutral = true ∧ b.ioNeutral = true ∧
@@ -1841,7 +1841,7 @@ theorem structEtaCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr
   | true => exact Or.inr ⟨k, ta, tb, hna, rfl, rfl, rfl, hde, h⟩
 
 /-- Inversion of the proposition test (official's `is_prop`). -/
-theorem isPropType_inv {r : CoreFns CheckM} {d : Nat} {T : Expr}
+theorem isPropType_inv {r : CoreFns} {d : Nat} {T : Expr}
     (h : isPropType r d T = .ok true) :
     ∃ tt u, r.inferIO d T = .ok tt ∧
       r.whnf d tt = .ok (.sort u) ∧
@@ -1869,7 +1869,7 @@ theorem isPropType_inv {r : CoreFns CheckM} {d : Nat} {T : Expr}
   | _ => exact nomatch h
 
 /-- Inversion of the field loop of the unit-like test, one field. -/
-theorem unitLikeFields_succ_inv {r : CoreFns CheckM} {n d : Nat} {t : Expr}
+theorem unitLikeFields_succ_inv {r : CoreFns} {n d : Nat} {t : Expr}
     {ul : Nat → Expr → CheckM Bool}
     (h : unitLikeFields r ul (n + 1) d t = .ok true) :
     ∃ dom body, t = .forallE dom body ∧
@@ -1902,7 +1902,7 @@ theorem unitLikeFields_succ_inv {r : CoreFns CheckM} {n d : Nat} {t : Expr}
 
 /-- Inversion of the structure arm of the unit-like test: an η family
 whose field telescope passes the field loop. -/
-theorem unitLikeStruct_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {w : Expr}
+theorem unitLikeStruct_inv {r : CoreFns} {env : Env} {d : Nat} {w : Expr}
     {ul : Nat → Expr → CheckM Bool}
     (h : unitLikeStruct r ul env d w = .ok true) :
     ∃ tele n, unitLikeShape env w = some (tele, n) ∧
@@ -1916,7 +1916,7 @@ theorem unitLikeStruct_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {w : Expr}
 /-- Inversion of a successful unit-like test at `f + 1`: the reduct is
 a `∀` whose opened codomain is unit-like one level down, or no `∀` and
 passes the structure arm. -/
-theorem unitLikeLoop_succ_inv {r : CoreFns CheckM} {env : Env} {f d : Nat} {T : Expr}
+theorem unitLikeLoop_succ_inv {r : CoreFns} {env : Env} {f d : Nat} {T : Expr}
     (h : unitLikeLoop r env (f + 1) d T = .ok true) :
     ∃ w, r.whnf d T = .ok w ∧
       ((∃ dom body, w = .forallE dom body ∧
@@ -1937,7 +1937,7 @@ theorem unitLikeLoop_succ_inv {r : CoreFns CheckM} {env : Env} {f d : Nat} {T : 
   | _ => exact Or.inr h
 
 /-- Inversion of a successful unit-likeness certification. -/
-theorem structUnitCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Expr}
+theorem structUnitCert_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     (h : structUnitCert r env d a b = .ok true) :
     ∃ (ta wta tb wtb : Expr),
       r.inferIO d a = .ok ta ∧
@@ -2001,7 +2001,7 @@ theorem structUnitCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {a b : Exp
   exact ⟨ta, wta, tb, wtb, rfl, hwta, hA, hu, rfl, hwtb, hB, h⟩
 
 /-- Inversion of a successful eta certification. -/
-theorem etaCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {ty₁ body₁ b : Expr}
+theorem etaCert_inv {r : CoreFns} {env : Env} {d : Nat} {ty₁ body₁ b : Expr}
     (h : etaCert mode r env d ty₁ body₁ b = .ok true) :
     b.ioNeutral = true ∧ ∃ tb ty₂ fb,
       r.inferIO d b = .ok tb ∧
@@ -2076,7 +2076,7 @@ theorem etaCert_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {ty₁ body₁ b 
 type whnfs to a type application whose head has a native
 projection-table entry, and the result is the entry type's residual
 along the arguments and the subject. -/
-theorem inferBody_proj_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name} {i : Nat}
+theorem inferBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i : Nat}
     {e t : Expr}
     (h : inferBody r env d (.proj sn i e) = .ok t) :
     ∃ tpe te T us entry,
@@ -2289,7 +2289,7 @@ theorem natLitToConstructor_WScoped (n : Nat) {d : Nat} :
 /-- Inversion of the literal-major conversion: either the one-layer
 `Nat` conversion applied, or the major was a supported string literal
 and the result is the reduced constructor form. -/
-theorem litMajorToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₁ : Expr}
+theorem litMajorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
     (h : litMajorToCtor r env d e = .ok e₁) :
     e₁ = litToCtorIfNat env e ∨
     ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
@@ -2318,7 +2318,7 @@ theorem litMajorToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₁ : 
 /-- Inversion of the projection-scrutinee literal conversion: either the
 identity, or the scrutinee was a supported string literal and the
 result is the reduced constructor form. -/
-theorem projLitToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₁ : Expr}
+theorem projLitToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
     (h : projLitToCtor r env d e = .ok e₁) :
     e₁ = e ∨
     ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
@@ -2347,7 +2347,7 @@ theorem projLitToCtor_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₁ : E
 /-- A predicate passes through a firing projection rule
 (`reduceProjCore`) when it passes to an application's arguments,
 through `whnf` and to a string literal's constructor form. -/
-theorem reduceProjCore_pres {r : CoreFns CheckM} {env : Env} {d : Nat} {sn : Name} {i : Nat}
+theorem reduceProjCore_pres {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i : Nat}
     {c m : Expr} (P : Expr → Prop)
     (hargs : ∀ {x : Expr}, P x → ∀ y ∈ x.getAppArgs, P y)
     (hW : ∀ {x y : Expr}, r.whnf d x = .ok y → P x → P y)
@@ -2443,7 +2443,7 @@ theorem natOpResult_shape {c : Name} {a b : Nat} {e₂ : Expr}
 
 /-- Literal acceleration produces closed atoms: a literal or a
 `Bool`-constant head. -/
-theorem reduceNat_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {e e₂ : Expr}
+theorem reduceNat_inv {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
     (h : reduceNat r env d e = .ok (some e₂)) :
     (∃ n, e₂ = .lit (.natVal n)) ∨ (∃ bn, e₂ = .const bn []) := by
   revert h
@@ -2568,7 +2568,7 @@ theorem unfoldDefinition_WScoped {env : Env} (henv : EnvWF env)
 
 /-- **One head-normalization step preserves well-scopedness**, over any
 record whose `whnfCore` and `whnf` slots do. -/
-theorem whnfCoreBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem whnfCoreBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
       WScoped d e → WScoped d e')
     (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
@@ -2644,7 +2644,7 @@ theorem whnfCoreBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
 /-- **The reduction loop preserves well-scopedness**, over any record
 whose `whnfCore` slot does: the chain is iteration on the loop's own
 step budget (task #106), an induction on that budget. -/
-theorem whnfBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem whnfBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
       WScoped d e → WScoped d e')
     {d : Nat} {e e' : Expr} (h : whnfBody r env d e = .ok e') (hw : WScoped d e) :
@@ -2697,7 +2697,7 @@ theorem whnf_WScoped {env : Env} (henv : EnvWF env)
 
 /-- The major chain preserves well-scopedness, over any record whose
 `whnf` slot does (an instance of `prepareMajor_ind`). -/
-theorem prepareMajor_WScoped {r : CoreFns CheckM} {env : Env}
+theorem prepareMajor_WScoped {r : CoreFns} {env : Env}
     (hW : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
     (h : prepareMajor mode r env d recName isK rules a = .ok m)
@@ -2739,7 +2739,7 @@ is reached from the input pair by those operations. -/
 
 section LazyPres
 
-variable {env : Env} {d : Nat} {r : CoreFns CheckM}
+variable {env : Env} {d : Nat} {r : CoreFns}
 
 /-- `deltaQuick` hands on its own pair. -/
 theorem deltaQuick_cont {x y a' b' : Expr}

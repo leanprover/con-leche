@@ -29,7 +29,7 @@ open Expr
 
 /-- One io-grade inference step preserves well-scopedness, over any
 record whose `infer` and `whnf` slots do. -/
-theorem inferBodyIO_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+theorem inferBodyIO_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns}
     (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e → WScoped d t)
     (ihWh : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
     {d : Nat} {e t : Expr} (h : inferBodyIO r env d e = .ok t) (hw : WScoped d e) :

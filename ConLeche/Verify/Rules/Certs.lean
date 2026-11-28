@@ -26,7 +26,7 @@ and is inverted by hand) followed by the one rule.
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns CheckM}
+variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- `iotaCertsFull` ⇒ `CertsF` (`iotaCertsFull_step_inv`; every slot
 through `hi` and `hd`; task #342 L10). -/

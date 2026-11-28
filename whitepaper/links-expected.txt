@@ -2223,7 +2223,7 @@
 == ConLeche/Kernel/Core.lean#L1451-L1457
   1451  /-- The innermost level of `defeqBinders`: the opened bodies, and for
   1452  two λ-telescopes at the verified mode their FULL-grade types. -/
-  1453  def defeqBindersInner (r : CoreFns m) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : m Bool := do
+  1453  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
   1454    unless ← r.defeq (depth + 1) b₁ b₂ do return false
   1455    if lam && mode.verifiedChecks then
   1456      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)

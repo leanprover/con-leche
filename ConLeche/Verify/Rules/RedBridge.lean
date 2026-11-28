@@ -26,7 +26,7 @@ split inline), `litMajorToCtor_inv`, `projLitToCtor_inv`,
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns CheckM}
+variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- `reduceNat` ⇒ `Red.natSucc` / `Red.natOp` (the two accelerated
 shapes; the WF-names safety net throws or answers `none`). -/

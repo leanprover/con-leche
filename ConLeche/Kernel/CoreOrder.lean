@@ -10,7 +10,7 @@ meta import ConLeche.Kernel.RecordMono
 # The order the pure knot is tied in
 
 A flat order on `CheckM` (bottom: an internal "nontermination" error, never
-produced by a body), the pointwise order on `CoreFns CheckM`, and one derived
+produced by a body), the pointwise order on `CoreFns`, and one derived
 monotonicity lemma per core body (`@[record_monotone]`), so that
 `partial_fixpoint` ties the knot (`ConLeche/Kernel/TypeChecker.lean`) without
 fuel, and its `fixpoint_induct` premises are discharged by
@@ -73,10 +73,10 @@ abbrev CoreFns.Tup := ((Bool → Nat → Expr → CheckM Expr) ×'
     (Nat → Expr → Expr → CheckM Bool) ×' (Nat → Expr → Expr → CheckM Bool) ×'
     (Nat → Expr → CheckM Expr))
 
-def CoreFns.toTup (r : CoreFns CheckM) : CoreFns.Tup :=
+def CoreFns.toTup (r : CoreFns) : CoreFns.Tup :=
   ⟨r.whnfCore, r.whnf, r.infer, r.defeq, r.defeqE, r.inferIO⟩
 
-instance : PartialOrder (CoreFns CheckM) where
+instance : PartialOrder (CoreFns) where
   rel r s := r.toTup ⊑ s.toTup
   rel_refl := PartialOrder.rel_refl
   rel_trans h₁ h₂ := PartialOrder.rel_trans h₁ h₂
@@ -93,10 +93,10 @@ theorem CoreFns.monotone_mk
     (d e : γ → Nat → Expr → Expr → CheckM Bool)
     (ha : monotone a) (hb : monotone b) (hc : monotone c) (hd : monotone d)
     (he : monotone e) (hf : monotone f) :
-    monotone (fun x => (CoreFns.mk (a x) (b x) (c x) (d x) (e x) (f x) : CoreFns CheckM)) :=
+    monotone (fun x => (CoreFns.mk (a x) (b x) (c x) (d x) (e x) (f x) : CoreFns)) :=
   fun _ _ h => ⟨ha _ _ h, hb _ _ h, hc _ _ h, hd _ _ h, he _ _ h, hf _ _ h⟩
 
-variable (r : γ → CoreFns CheckM) (hr : monotone r)
+variable (r : γ → CoreFns) (hr : monotone r)
 include hr
 
 theorem CoreFns.monotone_whnfCore : monotone (fun x => (r x).whnfCore) :=

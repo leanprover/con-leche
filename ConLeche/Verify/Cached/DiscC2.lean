@@ -197,14 +197,14 @@ theorem projNodesC_spec (T : Name) (b : Expr) :
 
 section PureSeta
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {r : CoreFns m} {d : Nat}
+variable {r : CoreFns} {d : Nat}
 
 /-- The pure structure-η certificate past its lookups (the constructor
 head, its record, the arity, the type's head, its former and its
 table). -/
-@[expose] def setaBodyP (r : CoreFns m) (env : Env) (depth : Nat) (a b wtb : Expr) (c : Name)
+@[expose] def setaBodyP (r : CoreFns) (env : Env) (depth : Nat) (a b wtb : Expr) (c : Name)
     (us : List Level) (cvc : ConstantVal) (T : Name) (us' : List Level) (cvT : ConstantVal)
-    (caps : IndCaps) (tbl : ProjTable) : m Bool := do
+    (caps : IndCaps) (tbl : ProjTable) : CheckM Bool := do
   if caps.eta = true ∧ tbl.ctor = c ∧
       wtb.getAppArgs.length = tbl.numParams ∧
       us'.length = cvT.levelParams.length ∧

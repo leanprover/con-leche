@@ -65,7 +65,7 @@ theorem iteB (b : Bool) {a₂ a₁ b₂ b₁ : CheckM α}
 end Rel
 
 /-- **The relation at every slot of two records**, on resolved terms. -/
-structure KR (env₁ : Env) (r₂ r₁ : CoreFns CheckM) : Prop where
+structure KR (env₁ : Env) (r₂ r₁ : CoreFns) : Prop where
   whnfCore : ∀ c d {e}, Res env₁ e → Rel (Res env₁) (r₂.whnfCore c d e) (r₁.whnfCore c d e)
   whnf : ∀ d {e}, Res env₁ e → Rel (Res env₁) (r₂.whnf d e) (r₁.whnf d e)
   infer : ∀ d {e}, Res env₁ e → Rel (Res env₁) (r₂.infer d e) (r₁.infer d e)
@@ -74,7 +74,7 @@ structure KR (env₁ : Env) (r₂ r₁ : CoreFns CheckM) : Prop where
   defeqE : ∀ d {a b}, Res env₁ a → Res env₁ b → Rel TT (r₂.defeqE d a b) (r₁.defeqE d a b)
 
 /-- The io view of two related records. -/
-theorem KR.ioView {env₁ : Env} {r₂ r₁ : CoreFns CheckM} (K : KR env₁ r₂ r₁) :
+theorem KR.ioView {env₁ : Env} {r₂ r₁ : CoreFns} (K : KR env₁ r₂ r₁) :
     KR env₁ r₂.ioView r₁.ioView where
   whnfCore := K.whnfCore
   whnf := K.whnf
@@ -83,7 +83,7 @@ theorem KR.ioView {env₁ : Env} {r₂ r₁ : CoreFns CheckM} (K : KR env₁ r�
   defeq := K.defeq
   defeqE := K.defeqE
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
+variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns}
 
 theorem res_take {l : List Expr} (h : ∀ a ∈ l, Res env₁ a) (n : Nat) :
     ∀ a ∈ l.take n, Res env₁ a :=

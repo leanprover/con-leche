@@ -773,10 +773,10 @@ theorem ensureSortIOC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {s
       ensureSort (CoreFns.ioView (pureFns mode eager env)) env d i = .ok v; ⊤⦄ :=
   ensureSortC_spec ih hs hw
 
-theorem CoreFns.ioView_whnf {m : Type → Type} (r : CoreFns m) (d : Nat) (e : Expr) :
+theorem CoreFns.ioView_whnf (r : CoreFns) (d : Nat) (e : Expr) :
     (CoreFns.ioView r).whnf d e = r.whnf d e := rfl
 
-theorem CoreFns.ioView_infer {m : Type → Type} (r : CoreFns m) (d : Nat) (e : Expr) :
+theorem CoreFns.ioView_infer (r : CoreFns) (d : Nat) (e : Expr) :
     (CoreFns.ioView r).infer d e = r.inferIO d e := rfl
 
 /-! ### The inference spine loops

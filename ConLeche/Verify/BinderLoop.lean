@@ -42,28 +42,27 @@ variable {mode : CheckMode} {eager : Bool}
 
 open Expr
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 
 /-! ## The pure mirrors -/
 
 /-- Pure mirror of `inferLamsOutI` (a pure rebuild fold). -/
 @[expose] def inferLamsOut (d : Nat) :
-    List Expr → Nat → Expr → m Expr
+    List Expr → Nat → Expr → CheckM Expr
   | [], _j, cur => pure cur
   | tyo :: rest, j, cur =>
     inferLamsOut d rest (j - 1) (Expr.forallE (tyo.abstractRange d j) cur)
 
 /-- Pure mirror of `inferLamsLeafI`: the bulk-opened residual's type,
 then the rebuild. -/
-@[expose] def inferLamsLeaf (r : CoreFns m) (d : Nat)
+@[expose] def inferLamsLeaf (r : CoreFns) (d : Nat)
     (t : Expr) (k : Nat) (fvs : List Expr)
-    (stk : List Expr) : m Expr := do
+    (stk : List Expr) : CheckM Expr := do
   let bt ← r.infer (d + k) (t.instantiateList fvs)
   inferLamsOut d stk (k - 1) (bt.abstractRange d k)
 
 /-- Pure mirror of `inferLamsI`. -/
-@[expose] def inferLams (r : CoreFns m) (d : Nat) :
-    Nat → Expr → Nat → List Expr → List Expr → m Expr
+@[expose] def inferLams (r : CoreFns) (d : Nat) :
+    Nat → Expr → Nat → List Expr → List Expr → CheckM Expr
   | fuel + 1, t, k, fvs, stk =>
     match t with
     | .lam ty body => do
@@ -78,14 +77,14 @@ then the rebuild. -/
   | 0, t, k, fvs, stk => inferLamsLeaf r d t k fvs stk
 
 /-- Pure mirror of `inferPisOutI` (the `imax` fold, pure). -/
-@[expose] def inferPisOut : List Level → Level → m Level
+@[expose] def inferPisOut : List Level → Level → CheckM Level
   | [], v => pure v
   | u :: rest, v => inferPisOut rest (.imax u v)
 
 /-- Pure mirror of `inferPisLeafI`. -/
-@[expose] def inferPisLeaf (r : CoreFns m) (d : Nat)
+@[expose] def inferPisLeaf (r : CoreFns) (d : Nat)
     (t : Expr) (k : Nat)
-    (fvs : List Expr) (stk : List Level) : m Expr := do
+    (fvs : List Expr) (stk : List Level) : CheckM Expr := do
   let bt ← r.infer (d + k) (t.instantiateList fvs)
   match ← r.whnf (d + k) bt with
   | .sort v => do
@@ -94,8 +93,8 @@ then the rebuild. -/
   | _ => throw (.invalid "expected a sort")
 
 /-- Pure mirror of `inferPisI`. -/
-@[expose] def inferPis (r : CoreFns m) (d : Nat) :
-    Nat → Expr → Nat → List Expr → List Level → m Expr
+@[expose] def inferPis (r : CoreFns) (d : Nat) :
+    Nat → Expr → Nat → List Expr → List Level → CheckM Expr
   | fuel + 1, t, k, fvs, stk =>
     match t with
     | .forallE ty body => do
@@ -115,7 +114,7 @@ then the rebuild. -/
 (innermost first, `j` the head entry's binder level): the fold is
 pure. -/
 @[expose] def inferLamsWrap (d : Nat) :
-    List Expr → Nat → Expr → m Expr
+    List Expr → Nat → Expr → CheckM Expr
   | [], _j, bt => pure bt
   | tyo :: rest, j, bt =>
     inferLamsWrap d rest (j - 1) (.forallE tyo (bt.abstract1 (d + j)))
@@ -123,9 +122,9 @@ pure. -/
 /-- The chained `inferBody` ∀-tail folded over the peeled binders: per
 level, the chained rule's `ensureSort` of the freshly built inner sort
 (reproduced by `whnf_sort`), then the `imax`. -/
-@[expose] def inferPisWrap (r : CoreFns m) (env : Env)
+@[expose] def inferPisWrap (r : CoreFns) (env : Env)
     (d : Nat) :
-    List Level → Nat → Expr → m Expr
+    List Level → Nat → Expr → CheckM Expr
   | [], _j, bt => pure bt
   | u :: rest, j, bt => do
     let v ← ensureSort r env (d + j + 1) bt
@@ -135,7 +134,7 @@ level, the chained rule's `ensureSort` of the freshly built inner sort
 
 section Unfold
 
-variable {r : CoreFns m} {env : Env} {d : Nat}
+variable {r : CoreFns} {env : Env} {d : Nat}
 
 theorem inferLams_zero (t : Expr) (k : Nat) (fvs : List Expr)
     (stk : List Expr) :
@@ -266,17 +265,17 @@ cursor the leaf phase enters with (`stk.length = j + 1`). -/
 theorem inferLamsOut_wrap {d : Nat} :
     ∀ (stk : List Expr) (j : Nat) (bt : Expr),
       stk.length = j + 1 →
-      inferLamsOut (m := CheckM) d stk j (bt.abstractRange d (j + 1))
-        = inferLamsWrap (m := CheckM) d stk j bt := by
+      inferLamsOut d stk j (bt.abstractRange d (j + 1))
+        = inferLamsWrap d stk j bt := by
   intro stk
   induction stk with
   | nil => intro j bt hlen; exact nomatch hlen
   | cons tyo rest ih =>
     intro j bt hlen
-    show inferLamsOut (m := CheckM) d rest (j - 1)
+    show inferLamsOut d rest (j - 1)
         (Expr.forallE (tyo.abstractRange d j)
           (bt.abstractRange d (j + 1)))
-      = inferLamsWrap (m := CheckM) d rest (j - 1)
+      = inferLamsWrap d rest (j - 1)
           (Expr.forallE tyo (bt.abstract1 (d + j)))
     cases rest with
     | nil =>
@@ -310,7 +309,7 @@ theorem inferLamsLeaf_sound {d : Nat} {t : Expr}
     (hlen : stk.length = k)
     (hrun : inferLamsLeaf (pureFns mode eager env) d t k fvs stk = .ok res) :
     (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
-      fun bt => inferLamsWrap (m := CheckM) d stk (k - 1) bt) = .ok res := by
+      fun bt => inferLamsWrap d stk (k - 1) bt) = .ok res := by
   unfold inferLamsLeaf at hrun
   obtain ⟨bt, hbt, hrun⟩ := bind_okB hrun
   rw [infer_def] at hbt
@@ -337,7 +336,7 @@ theorem inferLams_sound {d : Nat} :
       stk.length = k →
       inferLams (pureFns mode eager env) d fuel t k fvs stk = .ok res →
       (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
-        fun bt => inferLamsWrap (m := CheckM) d stk (k - 1) bt) = .ok res := by
+        fun bt => inferLamsWrap d stk (k - 1) bt) = .ok res := by
   intro fuel
   induction fuel with
   | zero =>
@@ -394,7 +393,7 @@ run (the chained per-level `ensureSort`s reduce by `whnf_sort`). -/
 theorem inferPisWrap_sort {d : Nat} :
     ∀ (stk : List Level) (j : Nat) (v : Level),
       inferPisWrap (pureFns mode eager env) env d stk j (.sort v)
-        = (inferPisOut (m := CheckM) stk v).map Expr.sort := by
+        = (inferPisOut stk v).map Expr.sort := by
   intro stk
   induction stk with
   | nil => intro j v; rfl

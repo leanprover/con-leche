@@ -42,7 +42,7 @@ open Lean.Order
 shape `mutual_fixpoint_induct`'s premises read the bodies at). -/
 @[expose] def knotRec (wc : Bool → Nat → Expr → Bool → CheckM Expr)
     (io : Bool → Nat → Expr → CheckM Expr) (dq : Bool → Nat → Expr → Expr → CheckM Bool)
-    (inf wh : Bool → Nat → Expr → CheckM Expr) (eager : Bool) : CoreFns CheckM :=
+    (inf wh : Bool → Nat → Expr → CheckM Expr) (eager : Bool) : CoreFns :=
   { whnfCore := fun c d e => wc eager d e c, whnf := wh eager, infer := inf eager,
     defeq := dq eager, defeqE := dq true, inferIO := io eager }
 
@@ -108,7 +108,7 @@ variable (Qwc : Bool → Nat → Expr → Bool → Expr → Prop)
   (Qdq : Bool → Nat → Expr → Expr → Bool → Prop)
 
 /-- The claims at every slot but `infer` (the slots the io body reads). -/
-@[expose] def CoreFns.SatIO (r : CoreFns CheckM) (eager : Bool) : Prop :=
+@[expose] def CoreFns.SatIO (r : CoreFns) (eager : Bool) : Prop :=
   (∀ c d e v, r.whnfCore c d e = .ok v → Qwc eager d e c v) ∧
   (∀ d e v, r.whnf d e = .ok v → Qwh eager d e v) ∧
   (∀ d a b v, r.defeq d a b = .ok v → Qdq eager d a b v) ∧
@@ -116,7 +116,7 @@ variable (Qwc : Bool → Nat → Expr → Bool → Expr → Prop)
   (∀ d e v, r.inferIO d e = .ok v → Qio eager d e v)
 
 /-- The claims at every slot. -/
-@[expose] def CoreFns.Sat (r : CoreFns CheckM) (eager : Bool) : Prop :=
+@[expose] def CoreFns.Sat (r : CoreFns) (eager : Bool) : Prop :=
   CoreFns.SatIO Qwc Qwh Qio Qdq r eager ∧ (∀ d e v, r.infer d e = .ok v → Qinf eager d e v)
 
 /-- **Knot induction for success claims.**  If every body, over a record
@@ -179,7 +179,7 @@ theorem CheckM.flat_eq_of_le {β : Type} {x y : CheckM β} (h : x ⊑ y) (hx : x
   · rfl
 
 /-- Every success of `r` is the same success of `s`. -/
-@[expose] def CoreFns.SuccLe (r s : CoreFns CheckM) : Prop :=
+@[expose] def CoreFns.SuccLe (r s : CoreFns) : Prop :=
   (∀ c d e v, r.whnfCore c d e = .ok v → s.whnfCore c d e = .ok v) ∧
   (∀ d e v, r.whnf d e = .ok v → s.whnf d e = .ok v) ∧
   (∀ d e v, r.infer d e = .ok v → s.infer d e = .ok v) ∧
@@ -192,7 +192,7 @@ theorem CheckM.ok_of_le {β : Type} {x y : CheckM β} {v : β} (h : x ⊑ y) (hx
     y = .ok v :=
   (CheckM.flat_eq_of_le h (by rw [hx]; exact fun h => nomatch h)) ▸ hx
 
-theorem CoreFns.SuccLe.of_le {r s : CoreFns CheckM} (h : r ⊑ s) : CoreFns.SuccLe r s :=
+theorem CoreFns.SuccLe.of_le {r s : CoreFns} (h : r ⊑ s) : CoreFns.SuccLe r s :=
   ⟨fun c d e _ => CheckM.ok_of_le (h.1 c d e), fun d e _ => CheckM.ok_of_le (h.2.1 d e),
    fun d e _ => CheckM.ok_of_le (h.2.2.1 d e), fun d a b _ => CheckM.ok_of_le (h.2.2.2.1 d a b),
    fun d a b _ => CheckM.ok_of_le (h.2.2.2.2.1 d a b), fun d e _ => CheckM.ok_of_le (h.2.2.2.2.2 d e)⟩
@@ -555,13 +555,13 @@ variable (Pwc : Bool → (Nat → Expr → Bool → CheckM Expr) → (Nat → Ex
 
 /-- The per-slot relations between two records at every slot but `infer` (the
 slots the io body reads), the eager slot at `eager := true`. -/
-@[expose] def CoreFns.Rel₂IO (r₂ r₁ : CoreFns CheckM) (eager : Bool) : Prop :=
+@[expose] def CoreFns.Rel₂IO (r₂ r₁ : CoreFns) (eager : Bool) : Prop :=
   Pwc eager (fun d e c => r₂.whnfCore c d e) (fun d e c => r₁.whnfCore c d e) ∧
   Pwh eager r₂.whnf r₁.whnf ∧ Pdq eager r₂.defeq r₁.defeq ∧ Pdq true r₂.defeqE r₁.defeqE ∧
   Pio eager r₂.inferIO r₁.inferIO
 
 /-- The per-slot relations between two records at every slot. -/
-@[expose] def CoreFns.Rel₂ (r₂ r₁ : CoreFns CheckM) (eager : Bool) : Prop :=
+@[expose] def CoreFns.Rel₂ (r₂ r₁ : CoreFns) (eager : Bool) : Prop :=
   CoreFns.Rel₂IO Pwc Pwh Pio Pdq r₂ r₁ eager ∧ Pinf eager r₂.infer r₁.infer
 
 /-- The knot's five slots, in the order of `whnfCore.mutual` (each indexed by the flag). -/

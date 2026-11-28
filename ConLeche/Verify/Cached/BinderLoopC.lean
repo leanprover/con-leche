@@ -46,7 +46,7 @@ equation lemmas go into the `sym` list. -/
 theorem inferLamsOutC_spec {d : Nat} :
     ∀ {stk : List Expr} {j : Nat} {cur : Expr} {s₀ : CState}, CSOK mode eager env s₀ →
       ⦃fun s => s = s₀⦄ inferLamsOutI d stk j cur
-      ⦃fun v s' => CSOK mode eager env s' ∧ (inferLamsOut (m := CheckM) d stk j cur) = .ok v; ⊤⦄ :=
+      ⦃fun v s' => CSOK mode eager env s' ∧ (inferLamsOut d stk j cur) = .ok v; ⊤⦄ :=
           by
   intro stk
   induction stk with
@@ -94,7 +94,7 @@ its codomain sort, so the cached side runs a telescope loop) -/
 theorem inferPisOutC_spec :
     ∀ {stk : List Level} {v : Level} {s₀ : CState}, CSOK mode eager env s₀ →
       ⦃fun s => s = s₀⦄ inferPisOutI stk v
-      ⦃fun r s' => CSOK mode eager env s' ∧ (inferPisOut (m := CheckM) stk v) = .ok r; ⊤⦄ := by
+      ⦃fun r s' => CSOK mode eager env s' ∧ (inferPisOut stk v) = .ok r; ⊤⦄ := by
   intro stk
   induction stk with
   | nil =>

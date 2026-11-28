@@ -15,7 +15,7 @@ namespace ConLeche.Verify
 
 open ConLeche
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
+variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns}
 
 /-- What an optional result carries. -/
 abbrev ResO (env : Env) (o : Option Expr) : Prop := ∀ x, o = some x → Res env x
@@ -321,7 +321,7 @@ theorem litMajorToCtor_rel {e : Expr} (he : Res env₁ e) :
     simp only [litMajorToCtor]
     rw [strLit_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
-  · have h₁ : ∀ env r, litMajorToCtor (m := CheckM) r env d e = .ok (litToCtorIfNat env e) := by
+  · have h₁ : ∀ env r, litMajorToCtor r env d e = .ok (litToCtorIfNat env e) := by
       intro env r
       cases e with
       | lit l =>
@@ -339,7 +339,7 @@ theorem projLitToCtor_rel {e : Expr} (he : Res env₁ e) :
     simp only [projLitToCtor]
     rw [strLit_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
-  · have h₁ : ∀ env r, projLitToCtor (m := CheckM) r env d e = .ok e := by
+  · have h₁ : ∀ env r, projLitToCtor r env d e = .ok e := by
       intro env r
       cases e with
       | lit l =>

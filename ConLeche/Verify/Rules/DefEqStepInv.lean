@@ -33,10 +33,10 @@ induction on their budgets.
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns CheckM}
+variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- **The easy cases' `true` exits** (`quickDefEq`, `Kernel/Core.lean`). -/
-inductive QuickExit (μ : CheckMode) (r : CoreFns CheckM) (d : Nat) : Expr → Expr → Prop where
+inductive QuickExit (μ : CheckMode) (r : CoreFns) (d : Nat) : Expr → Expr → Prop where
   /-- The syntactic fast path. -/
   | refl {a : Expr} : QuickExit μ r d a a
   /-- Two sorts at equivalent levels. -/
@@ -169,7 +169,7 @@ theorem quickDefEq_inv {d : Nat} {a b : Expr}
 call `stuckIrrel` on the *same* pair, so one constructor stands for all
 of them.  The others are the certificates the arms run, each at the
 shapes its pattern pinned. -/
-inductive DefeqStuckExit (μ : CheckMode) (r : CoreFns CheckM) (env : Env) (d : Nat) :
+inductive DefeqStuckExit (μ : CheckMode) (r : CoreFns) (env : Env) (d : Nat) :
     Expr → Expr → Prop where
   /-- Every non-firing arm's fallback. -/
   | fallback {a b : Expr} :

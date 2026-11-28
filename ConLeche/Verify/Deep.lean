@@ -339,14 +339,14 @@ with the fvar shift. -/
 
 /-- The record's term-valued slots preserve well-scopedness (the walks
 below read the scoping of every intermediate result). -/
-structure CoreFns.Scoped (r : CoreFns CheckM) : Prop where
+structure CoreFns.Scoped (r : CoreFns) : Prop where
   wsCore : WhnfCoreScoped r.whnfCore
   wsWhnf : ExprScoped r.whnf
   wsInfer : ExprScoped r.infer
   wsIO : ExprScoped r.inferIO
 
 /-- All entry-point bisimulation claims of a record, with its scoping. -/
-structure ShiftClaims (r : CoreFns CheckM) : Prop extends CoreFns.Scoped r where
+structure ShiftClaims (r : CoreFns) : Prop extends CoreFns.Scoped r where
   whnfCore : WhnfCoreShift r.whnfCore
   whnf : ExprShift r.whnf
   infer : ExprShift r.infer
@@ -380,7 +380,7 @@ theorem isEagerReduce_shiftFrom {p : Nat} {e : Expr} :
 
 section Helpers
 
-variable {env : Env} {r : CoreFns CheckM}
+variable {env : Env} {r : CoreFns}
 
 private theorem ensureSort_shift (_henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
@@ -2976,7 +2976,7 @@ private theorem admissible_defeqSlot :
         admissible_apply3_eq (d + 1) d (shiftFrom p a) a (shiftFrom p b) b id rfl
 
 /-- Below the knot, a record's slots preserve scoping: the knot's do. -/
-private theorem CoreFns.Scoped.of_le {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+private theorem CoreFns.Scoped.of_le {env : Env} (henv : EnvWF env) {r : CoreFns}
     (h : r ⊑ pureFns mode eager env) : CoreFns.Scoped r :=
   { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
     wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)
@@ -2984,7 +2984,7 @@ private theorem CoreFns.Scoped.of_le {env : Env} (henv : EnvWF env) {r : CoreFns
     wsIO := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.2.2.2 _ _) hx) }
 
 /-- The io view below the knot's io view: its `infer` slot is the io slot. -/
-private theorem CoreFns.Scoped.of_le_io {env : Env} (henv : EnvWF env) {r : CoreFns CheckM}
+private theorem CoreFns.Scoped.of_le_io {env : Env} (henv : EnvWF env) {r : CoreFns}
     (h : r.ioView ⊑ (pureFns mode eager env).ioView) : CoreFns.Scoped r.ioView :=
   { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
     wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)

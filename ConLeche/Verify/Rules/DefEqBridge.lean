@@ -33,7 +33,7 @@ rules:
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns CheckM}
+variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- What a binder-telescope comparison establishes: `DefEq` for two
 ∀-telescopes, `DefEqLams` for two λ-telescopes. -/

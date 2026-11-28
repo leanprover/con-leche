@@ -171,7 +171,7 @@ there drops the arity equation (it is consumed inside its own
 `inferTypeCore_const_inv` returns the stored type; this returns the
 equation the clause's second `throw` tests — which is precisely
 `denote`'s `.const` guard. -/
-theorem inferBody_const_inv_len {r : ConLeche.CoreFns ConLeche.CheckM} {d : Nat}
+theorem inferBody_const_inv_len {r : ConLeche.CoreFns} {d : Nat}
     {n : Name} {us : List Level} {t : Expr}
     (h : ConLeche.inferBody r env d (.const n us) = .ok t) :
     ∃ ci, env.find? n = some ci ∧
@@ -191,7 +191,7 @@ theorem inferBody_const_inv_len {r : ConLeche.CoreFns ConLeche.CheckM} {d : Nat}
 
 /-- **The `Nat`-literal clause's guard, recorded** — `denote`'s own
 literal guard, verbatim. -/
-theorem inferBody_natLit_inv {r : ConLeche.CoreFns ConLeche.CheckM} {d k : Nat} {t : Expr}
+theorem inferBody_natLit_inv {r : ConLeche.CoreFns} {d k : Nat} {t : Expr}
     (h : ConLeche.inferBody r env d (.lit (.natVal k)) = .ok t) :
     ConLeche.natLitStored env = true := by
   simp only [ConLeche.inferBody, pure, Except.pure] at h
@@ -201,7 +201,7 @@ theorem inferBody_natLit_inv {r : ConLeche.CoreFns ConLeche.CheckM} {d k : Nat} 
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- **The string-literal clause's guard, recorded.** -/
-theorem inferBody_strLit_inv {r : ConLeche.CoreFns ConLeche.CheckM} {d : Nat} {s : String}
+theorem inferBody_strLit_inv {r : ConLeche.CoreFns} {d : Nat} {s : String}
     {t : Expr}
     (h : ConLeche.inferBody r env d (.lit (.strVal s)) = .ok t) :
     ConLeche.strLitStored env = true := by
@@ -222,7 +222,7 @@ private abbrev ReadsQ (m : EnvModel V env) (φ : Name → Nat) (d : Nat) (e : Ex
 /-- The walk's step: the inference body over a record whose `infer`
 slot's successes read reads its own subject. -/
 private theorem acceptedReads_step (m : EnvModel V env) (φ : Name → Nat)
-    {r : ConLeche.CoreFns ConLeche.CheckM}
+    {r : ConLeche.CoreFns}
     (ih : ∀ d e t, r.infer d e = .ok t → ReadsQ m φ d e) :
     ∀ {d : Nat} {e t : Expr},
       ConLeche.inferBody r env d e = .ok t → ReadsQ m φ d e := by

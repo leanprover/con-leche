@@ -262,10 +262,10 @@
     55  inductive CheckMode where
 
 == ConLeche/Kernel/Core.lean#L1157
-  1157  def whnfBody (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
+  1157  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
 == ConLeche/Kernel/Core.lean#L1866-L1884
-  1866  def defeqBody (eager : Bool) (r : CoreFns m) (env : Env) : Nat → Expr → Expr → m Bool :=
+  1866  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
   1867    fun depth a b => do
   1868      if a == b then pure true else
   1869      match ctorTargetFor env eager a b with
@@ -286,7 +286,7 @@
   1884      | none => defeqLazy mode eager r env depth a b
 
 == ConLeche/Kernel/Core.lean#L1341
-  1341  def inferBodyIO (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
+  1341  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
 == ConLeche/Verify/Cached/BridgeC.lean#L289
    289  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
@@ -980,8 +980,8 @@
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
 
 == ConLeche/Kernel/Core.lean#L1205-L1215
-  1205  def checkProjGuard (inf wh : Nat → Expr → m Expr) (env : Env) (entry : ProjEntry)
-  1206      (us : List Level) : m Unit :=
+  1205  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+  1206      (us : List Level) : CheckM Unit :=
   1207    match env.find? entry.structName with
   1208    | some (.indInfo cvT caps) => do
   1209      match ← projGuardSort wh cvT caps us with
