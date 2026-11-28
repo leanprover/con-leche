@@ -1,0 +1,146 @@
+module
+
+public import ConLeche.Model.Inductives.GenRecExtra
+public import ConLeche.SetModel.PiTeleSort
+import ConLeche.Verify.Inductives.DirectInv
+import ConLeche.Verify.PropWhen
+
+public section
+
+/-!
+# The remaining run rows of the generated stage, on values (task NOTERM, L5 Gen bulk F14)
+
+* `towerEndsPt_piTele_univ` — a walk's tower over a telescope ending in `univ w'` ends at `w'`
+  along a fit (the set-level fact the (S) row reads `FamNZS`'s tower clause with);
+* `genNZS_of` — the restated `GenNZS` (at a fitting recursor spine) from the class's reading:
+  the rule's constructor is the class datum's (`GenCtorIdS`), its family's stored type is the
+  member's former (`LfpCapsS`'s conclusion, `LfpReadsS`), the comparand levels are the class's on
+  the datum's level parameters (`GenCmpLvS`), and the former's zero-ness datum holds wherever
+  the datum's width is zero (`LfpCapsS`).
+-/
+
+namespace ConLeche.Model
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory.Tower (TeleS FitsS)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀)
+
+universe w
+
+variable {V : Type w} [SetTheory V]
+
+/-! ## 1. Towers over a universe, along a fit -/
+
+/-- **A walk's tower over a telescope ending in a universe ends at that universe** along a fit
+of the telescope. -/
+theorem towerEndsPt_piTele_univ {w : Nat} : ∀ {n : Nat} {T : TeleS V n} {w' : Nat}
+    {as : List V}, TowerEndsPt n (piTele T fun _ => (univ w' : V)) w → FitsS T as → w = w'
+  | 0, .nil, w', [], h, _ => by
+    rcases h with h | h
+    · exact absurd h (IsTy_univ w').ne_pt
+    · exact (univ_injective h).symm
+  | _ + 1, .cons A T, w', a :: as, h, hfit => by
+    rw [piTele_cons] at h
+    rcases h with h | ⟨A', B', heq, hB'⟩
+    · exact absurd h IsTy_piV.ne_pt
+    have hp := towerPath_of_fitsS w' (T := .cons A T) hfit
+    rw [piTele_cons] at hp
+    have hs := hp.strict
+    have hB : ∀ x, x ∈ˢ A → ∃ y, y ∈ˢ piTele (T x) fun _ => (univ w' : V) :=
+      fun x _ => (towerEnds_piTele_univ w' (T x)).nonempty
+    have hne := piV_nonempty hB
+    have h₁ := piV_eq_piSet_of hs hne
+    have h₂ := piV_eq_piSet_of (heq ▸ hs) (heq ▸ hne)
+    have hset : piSet A (fun x => piTele (T x) fun _ => (univ w' : V)) = piSet A' B' := by
+      rw [← h₁, ← h₂, heq]
+    obtain ⟨ha', hBa⟩ := piSet_inj hset hB (FitsS_cons.mp hfit).1
+    have h' := hB' a ha'
+    rw [← hBa] at h'
+    exact towerEndsPt_piTele_univ h' (FitsS_cons.mp hfit).2
+  | _ + 1, .cons _ _, _, [], _, hfit => hfit.elim
+
+/-- The same for a parameter telescope followed by index telescopes. -/
+theorem towerEndsPt_piTele2_univ {w w' n m : Nat} {P : TeleS V n} {I : List V → TeleS V m}
+    {ps is : List V}
+    (h : TowerEndsPt (n + m) (piTele P fun ps => piTele (I ps) fun _ => (univ w' : V)) w)
+    (hp : FitsS P ps) (hi : FitsS (I ps) is) : w = w' := by
+  have hl : ps.length = n := hp.length_eq
+  rw [← piTele_append P I (fun _ => (univ w' : V)), Nat.add_comm] at h
+  exact towerEndsPt_piTele_univ h ((ConLeche.SetTheory.Tower.FitsS_append P I hl).mpr ⟨hp, hi⟩)
+
+/-! ## 2. (S): the class's width at a fitting spine -/
+
+section NZ
+
+variable {Mc M' : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
+  {Gm : (Name → Nat) → GenFamS V Mc K nT}
+
+/-- **The comparand levels are the class's** on its datum's level parameters (the level row of
+the rule's constructor at its class: the recursor's levels at a member class, the major's levels
+at an outside one). -/
+@[expose] def GenCmpLvS (env : Env) (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat)
+    (cv : ConstantVal) (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
+  ∀ us : List Level, us.length = cv.levelParams.length →
+  ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+    env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+    ∀ q ∈ ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps,
+      Level.substFn φ ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps
+          (cmpLevels rl cnP cv cvj rP us) q =
+        (Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c q
+
+/-- **`GenNZS` from the class's reading**: the rule's constructor is the class datum's
+(`GenCtorIdS`, whose `LfpCapsS` puts its conclusion at the member's former), the former's stored
+type reads as the datum's tower (`LfpReadsS` at `M'`), and the comparand levels are the class's
+(`GenCmpLvS`).  At a fitting spine the class is live, so its parameters and indices fit the
+tower: a tower ending at a nonzero universe there ends at the datum's width (`FamNZS`'s tower
+clause), and a never-zero sort is never the zero width (`LfpCapsS`'s zero-ness datum). -/
+theorem genNZS_of {env : Env} (hwf : ConLeche.EnvWF env) (hS : ∀ ψ, (Gm ψ).Split)
+    {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule} (hc : c < K)
+    (hsp : GenSpineS M' Gm φ cv mI rP c) (hid : GenCtorIdS env Gm rl c)
+    (hrd : ∀ ψ, LfpReadsS env M' ((Gm ψ).C.D c)) (hcmp : GenCmpLvS env Gm φ cv rP rl c) :
+    GenNZS env M' Gm φ cv mI rP rl c := by
+  intro us hus cvj cnP cnF iT hfj hnz xs a hxl hfit
+  obtain ⟨hl, hids, -, -⟩ := genMajor_of_split hS hc hsp hus hfit
+  obtain ⟨j, hj, hname, -, hcaps, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
+  -- the constructor's family is the member's former
+  obtain ⟨cv', nPc, nF, iT', hf', bs, es, hstrip⟩ := hcaps.2 _ hm j hj
+  rw [← hname, hfj] at hf'
+  obtain rfl : cvj = cv' := by injection hf' with h; injection h
+  obtain ⟨cvM, capsM, hfM, hlpsM, hcnt, -, hval, hwcong⟩ := hrd _ _ hm
+  obtain ⟨cvT, caps, hfam, -, hdisj⟩ := hnz
+  have hpr := ConLeche.piResult_getAppFn_of_stripPis _ hstrip
+  simp only [ctorTypeFamilyS, hpr, ConLeche.ctorFamily, hfM, Option.some.injEq,
+    Prod.mk.injEq] at hfam
+  obtain ⟨rfl, rfl⟩ := hfam
+  -- the comparand assignment agrees with the class's on the former's level parameters
+  have hagree : ∀ q ∈ cvM.levelParams, Level.substFn φ cvM.levelParams
+      (cmpLevels rl cnP cv cvj rP us) q = (Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c q := by
+    rw [hlpsM]; exact hcmp us hus cvj cnP cnF iT hfj
+  have hw : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w (Level.substFn φ cvM.levelParams (cmpLevels rl cnP cv cvj rP us)) =
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) := hwcong _ _ hagree
+  intro hw0
+  rcases hdisj with hnv | ⟨-, w0, hw0', htow⟩
+  · -- a never-zero sort: the zero-ness datum fails everywhere
+    obtain ⟨cvZ, capsZ, hfZ, hZ, -⟩ := hcaps.1 _ hm
+    rw [hfM] at hfZ
+    obtain rfl : cvM = cvZ := by injection hfZ with h; injection h
+    have hh := hZ _ (hw.trans hw0)
+    unfold ConLeche.formerNeverZero at hnv
+    rw [ConLeche.PropWhen.isNever_iff] at hnv
+    have := ConLeche.Level.holds_substPW φ cvM.levelParams (cmpLevels rl cnP cv cvj rP us)
+      (ConLeche.formerZ cvM)
+    rw [hnv, ConLeche.PropWhen.holds_never, hh] at this
+    exact Bool.false_ne_true this
+  · -- a tower over a nonzero universe: it ends at the datum's width along the class's fit
+    have hres := (hwf.consts _ (ConLeche.Env.find?_mem hfM)).2.1
+    have heval : evalS M' φ (cvM.type.instantiateLevelParams cvM.levelParams
+        (cmpLevels rl cnP cv cvj rP us)) = evalS M' ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) cvM.type := by
+      unfold evalS
+      rw [eval_instLevels]
+      exact eval_congr_φ hagree ρ₀ hres
+    rw [heval, hval, hcnt.symm] at htow
+    have hpars := (((Gm (Level.assign cv.levelParams (lv φ us))).ok.cl c hc).parsFit _ hm _ _).mpr hl.2
+    exact hw0' ((towerEndsPt_piTele2_univ htow hpars hids).trans hw0)
+
+end NZ
+
+end ConLeche.Model
