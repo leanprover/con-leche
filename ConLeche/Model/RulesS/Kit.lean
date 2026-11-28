@@ -88,6 +88,46 @@ theorem evalTele_congr_σ {σ σ' : Nat → V} {d : Nat} (hag : ∀ l, l < d →
     congr 1; funext _
     exact evalTele_congr_σ hag n ρ trivial
 
+/-- A fit of a value telescope of the first `n` binders needs `n` syntactic binders (past
+them the telescope is the empty domain). -/
+theorem stripPis_of_fitsS {σ : Nat → V} : ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}
+    {xs : List V}, FitsS (evalTele M φ σ n ρ e) xs → (e.stripPis n).isSome = true
+  | 0, _, _, _, _ => by simp [Expr.stripPis]
+  | n + 1, ρ, .forallE A B, x :: xs, h => by
+    simp only [Expr.stripPis, Option.isSome_map]
+    exact stripPis_of_fitsS n (push x ρ) h.2
+  | n + 1, _, .forallE _ _, [], h => nomatch h
+  | n + 1, _, .bvar _, xs, h | n + 1, _, .fvar _ _, xs, h | n + 1, _, .sort _, xs, h
+  | n + 1, _, .const _ _, xs, h | n + 1, _, .app _ _, xs, h | n + 1, _, .lam _ _, xs, h
+  | n + 1, _, .letE _ _ _, xs, h | n + 1, _, .lit _, xs, h | n + 1, _, .proj _ _ _, xs, h => by
+    cases xs with
+    | nil => exact nomatch h
+    | cons x xs => exact absurd h.1 (not_mem_empty x)
+
+/-- The model's projection `field` is the tower's `projS`. -/
+theorem field_eq_projS : ∀ (i : Nat) (x : V), ConLeche.field i x =
+    ConLeche.SetTheory.Tower.projS i x
+  | 0, _ => rfl
+  | i + 1, x => field_eq_projS i (ssnd x)
+
+/-- Equivalent level lists read alike. -/
+theorem lv_eq_of_isEquivList : ∀ {us us' : List Level},
+    ConLeche.Level.isEquivList us us' = some true → ∀ φ : Name → Nat,
+    us.map (Level.eval φ) = us'.map (Level.eval φ)
+  | [], [], _, _ => rfl
+  | u :: us, v :: vs, h, φ => by
+    have hb : ∀ {x y : Option Bool},
+        (do if ← x then y else pure false : Option Bool) = some true →
+        x = some true ∧ y = some true := by
+      intro x y h
+      cases x with
+      | none => simp_all [Bind.bind, Option.bind]
+      | some b => cases b <;> simp_all [Bind.bind, Option.bind, Pure.pure]
+    obtain ⟨h1, h2⟩ := hb (by simpa [ConLeche.Level.isEquivList] using h)
+    simp only [List.map_cons, ConLeche.Level.isEquiv_sound h1 φ, lv_eq_of_isEquivList h2 φ]
+  | [], _ :: _, h, _ => by simp [ConLeche.Level.isEquivList] at h
+  | _ :: _, [], h, _ => by simp [ConLeche.Level.isEquivList] at h
+
 /-! ## Literal readings -/
 
 /-- A literal reading (`rawNatLit?`'s two shapes) is the literal's value. -/
