@@ -122,10 +122,12 @@ variable {M₀ : Name → List Nat → V} {names lps : List Name} {k nP : Nat} {
   {crest : Nat → Nat → Expr} {idxArgs : Nat → Nat → List Expr}
 
 /-- **A member's former type reads as the block's telescope** into the block's universe (the
-value clause of `LfpReadsS`), when it shows its parameters and indices over the result sort. -/
+value clause of `LfpReadsS`), when it shows its parameters and indices over a sort of the result
+sort's value (a member's own sort is only `Level.isEquiv` to member 0's). -/
 theorem ofStored_former_eval {mm : Nat}
     (hstrip : ((formerTy mm).stripPis (nP + nIdx mm)).isSome = true)
-    (hbody : piBody (nP + nIdx mm) (formerTy mm) = .sort resSort) (ψ : Name → Nat) :
+    {s : Level} (hbody : piBody (nP + nIdx mm) (formerTy mm) = .sort s)
+    (hs : ∀ ψ : Name → Nat, s.eval ψ = resSort.eval ψ) (ψ : Name → Nat) :
     let d := BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs
     evalS M₀ ψ (formerTy mm) =
@@ -139,7 +141,7 @@ theorem ofStored_former_eval {mm : Nat}
   refine piTele_congr _ fun ps _ => ?_
   rw [eval_piTele (nIdx mm) _ h2]
   refine piTele_congr _ fun is _ => ?_
-  rw [← piBody_add, hbody, eval_sort]
+  rw [← piBody_add, hbody, eval_sort, hs ψ]
 
 /-- **A constructor's crest reads as its hole telescope** in every model agreeing with `M₀` where
 the crest and its result indices resolve (the value clauses of `LfpCtorReadsS`): its domains are

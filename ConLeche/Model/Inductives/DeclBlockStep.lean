@@ -22,7 +22,6 @@ import ConLeche.Model.Inductives.RunEnv
 public import ConLeche.Model.Inductives.DeclBlock
 import ConLeche.Model.Inductives.BlockRecPreHpre
 import ConLeche.Model.Inductives.StreamRecsSwap
-import ConLeche.Model.Inductives.BlockCaps
 import ConLeche.Verify.Cached.GenRecC
 
 public section
