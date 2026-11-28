@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.BasisEmptyS
 public import ConLeche.Semantics.BasisRules
+public import ConLeche.Model.BasisNatRecS
 
 public section
 
@@ -17,9 +18,8 @@ public section
   names are not yet stored), at `Nat.rec`'s the three values are the prefix's.
 * The block records its lfp clause (`natLfpS`) once its constructors are stored
   (`lfpOkS_nat`).
-* **`Nat.rec`'s two stored rules' fired ι contracts are a premise** (`hrows` of
-  `EnvModelS.consNatRec`): the value form of `natRecZeroLaw`/`natRecSuccLaw`,
-  `natRecExtra`, `natRecZeroFit`/`natRecSuccFit` (`Model/BasisBlocks.lean`) is not ported yet.
+* `Nat.rec`'s two stored rules' fired ι contracts are `Model/BasisNatRecS.lean`'s
+  (`natRecRowsS`).
 -/
 
 namespace ConLeche.Model
@@ -251,17 +251,13 @@ heads become true here. -/
     (recRulesS_cons_fresh K m hfresh (envWF_natSuccA m.wf hN) hag
       fun _ _ _ _ _ h => nomatch h)
 
-/-- **`Nat.rec`, installed** (`Nat` and its constructors stored and valued), given its two
-rules' fired ι contracts at the extension (`hrows`; not ported yet, see the module
-docstring). -/
+/-- **`Nat.rec`, installed** (`Nat` and its constructors stored and valued); its two rules'
+fired ι contracts are `natRecRowsS`. -/
 @[expose] noncomputable def EnvModelS.consNatRec (K : ConsTransportS V) (m : EnvModelS V env)
     (hN : env.find? natName = some natI) (hNv : m.M natName [] = omega)
     (hZ : env.find? natZeroName = some natZeroA) (hZv : m.M natZeroName [] = natzero)
     (hS : env.find? natSuccName = some natSuccA) (hSv : m.M natSuccName [] = natSuccV V)
-    (hfresh : env.find? natRecA.name = none)
-    (hrows : ∀ φ cv mI rP isK rules, natRecA = .recInfo cv mI rP isK rules →
-      ∀ rl ∈ rules, RecRuleLawS (env.consC natRecA) (MWith m.M natRecA.name natRecVal) φ
-        natRecA.name cv mI rP isK rl) :
+    (hfresh : env.find? natRecA.name = none) :
     EnvModelS V (env.consC natRecA) :=
   have hag : AgreeOn env m.M (MWith m.M natRecA.name natRecVal) := agreeOn_MWith _ hfresh
   have hsN : (env.find? natName).isSome = true := by rw [hN]; rfl
@@ -301,7 +297,10 @@ docstring). -/
         rw [show natName.str "rec" = natRecA.name from rfl, MWith_self]; rfl))
     (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
     (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
-    (recRulesS_cons K m hfresh (envWF_natRecA m.wf hN hZ hS) hag (hrows ·))
+    (recRulesS_cons K m hfresh (envWF_natRecA m.wf hN hZ hS) hag fun φ =>
+      natRecRowsS hZ hS (by rw [← hag _ hsN]; exact hNv) (by rw [← hag _ hsZ]; exact hZv)
+        (by rw [← hag _ hsS]; exact hSv)
+        (fun vals => by rw [show natName.str "rec" = natRecA.name from rfl, MWith_self]; rfl) φ)
 
 /-! ## The lfp record -/
 
@@ -337,16 +336,10 @@ theorem lfpOkS_nat {M : Name → List Nat → V} (hN : env.find? natName = some 
 
 /-! ## The block -/
 
-/-- **The `Nat` block, installed** (`BasisInstallRun` at `natK`), given `Nat.rec`'s rows at
-the last extension: a model of the installed environment agreeing with the prefix's,
+/-- **The `Nat` block, installed** (`BasisInstallRun` at `natK`): a model of the installed environment agreeing with the prefix's,
 recording `Nat`'s clause. -/
 theorem basisS_natK (K : ConsTransportS V) (m : EnvModelS V env) {env₂ : Env}
-    (h : ConLeche.Semantics.BasisInstallRun env ConLeche.BasisKind.natK.installed env₂)
-    (hrows : ∀ (env₃ : Env) (M₃ : Name → List Nat → V), env₂ = env₃.consC natRecA →
-      M₃ natName [] = omega → M₃ natZeroName [] = natzero → M₃ natSuccName [] = natSuccV V →
-      ∀ φ cv mI rP isK rules, natRecA = .recInfo cv mI rP isK rules →
-      ∀ rl ∈ rules, RecRuleLawS env₂ (MWith M₃ natRecA.name natRecVal) φ
-        natRecA.name cv mI rP isK rl) :
+    (h : ConLeche.Semantics.BasisInstallRun env ConLeche.BasisKind.natK.installed env₂) :
     ∃ m' : EnvModelS V env₂, AgreeOn env m.M m'.M ∧
       m'.lfpBlocks = natLfpS (V := V) natName natZeroName natSuccName :: m.lfpBlocks := by
   rw [show ConLeche.BasisKind.natK.installed = [natI, natZeroA, natSuccA, natRecA] from rfl]
@@ -393,7 +386,6 @@ theorem basisS_natK (K : ConsTransportS V) (m : EnvModelS V env) {env₂ : Env}
     show MWith m2.M natSuccA.name natSuccVal natSuccName [] = natSuccV V
     rw [show natSuccName = natSuccA.name from rfl, MWith_self]; rfl
   let m4 := m3.consNatRec K hN3 hNv3 hZ3 hZv3 hS3 hSv3 hf4
-    (hrows _ m3.M rfl hNv3 hZv3 hSv3)
   have hag4 : AgreeOn (((env.consC natI).consC natZeroA).consC natSuccA) m3.M m4.M :=
     agreeOn_MWith _ hf4
   have hs : ∀ n, (env.find? n).isSome = true → ∀ c₀ (e : Env), (e.find? c₀.name) = none →

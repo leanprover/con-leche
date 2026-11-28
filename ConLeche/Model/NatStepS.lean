@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.NatWfS
+import ConLeche.Model.NatEqsS
 public import ConLeche.Rules.Rel
 
 public section
@@ -76,28 +77,6 @@ theorem eval_rawNatLit (M : Name → List Nat → V) (φ : Name → Nat) (σ ρ 
       subst hc
       obtain rfl : (0 : Nat) = n := Option.some.inj h
       rfl
-    · exact nomatch h
-
-/-- The pinned binary type's syntactic shape (the `natOpTyPinned` else-branch, unpacked; the
-model-free half of `Model/NatEqs.lean`'s `natOpTyPinned_shape_bin`, here only its codomain's
-shape). -/
-theorem natOpTyPinned_binS {env' : Env} {c : Name} {ty : Expr}
-    (hnu : ¬(c = ConLeche.natPredName))
-    (h : ConLeche.natOpTyPinned env' c ty = true) :
-    ∃ codN, ty = .forallE (.const natName []) (.forallE (.const natName []) (.const codN [])) := by
-  unfold ConLeche.natOpTyPinned at h
-  split at h
-  · next hc => exact absurd hc hnu
-  · split at h
-    · next a dom b dom2 body =>
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨rfl, rfl⟩, hcod⟩ := h
-      unfold ConLeche.natOpCod at hcod
-      split at hcod
-      · simp only [Bool.and_eq_true, beq_iff_eq] at hcod
-        exact ⟨_, by rw [hcod.1]⟩
-      · simp only [beq_iff_eq] at hcod
-        exact ⟨_, by rw [hcod]⟩
     · exact nomatch h
 
 /-- The fourteen operations the binary row fires on. -/
@@ -203,8 +182,12 @@ theorem natOpHeadS_of (m : EnvModelS V env) : NatOpHeadS env m.M := by
   have hnp : ¬(c = ConLeche.natPredName) := by
     rcases natBinOp_cases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
       rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-  obtain ⟨codN, hty⟩ :=
-    natOpTyPinned_binS hnp (ConLeche.natOpTyPinned_of_deps hmemN hpins hf)
+  obtain ⟨cod, hty, hb, hn⟩ :=
+    natOpTyPinned_shape_bin hnp (ConLeche.natOpTyPinned_of_deps hmemN hpins hf)
+  obtain ⟨codN, rfl⟩ : ∃ codN, cod = .const codN [] := by
+    by_cases h : c = ConLeche.natBeqName ∨ c = ConLeche.natBleName
+    · exact ⟨_, (hb h).1⟩
+    · exact ⟨_, hn h⟩
   obtain ⟨_, hfc, hlpc⟩ := ConLeche.natOpDepsOk_inv hpins c (ConLeche.mem_natOpDeps_self hmemN)
   rw [hf] at hfc
   obtain rfl := Option.some.inj hfc
