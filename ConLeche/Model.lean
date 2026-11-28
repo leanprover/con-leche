@@ -7,15 +7,10 @@ public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Model.Inductives.PosDerivTie
 public import ConLeche.Model.Inductives.PosDerivNodes
 public import ConLeche.Model.Inductives.BlockRep
-public import ConLeche.Model.Inductives.BlockHoleFold
-public import ConLeche.Model.Inductives.BlockCtorFuns
-public import ConLeche.Model.Inductives.BlockCtorsLoop
 public import ConLeche.Model.Inductives.BlockModel
 public import ConLeche.Model.Inductives.BlockModelRecords
 public import ConLeche.Model.Inductives.BlockHoleRead
 public import ConLeche.Model.Inductives.DeclaredShapes
-public import ConLeche.Model.Inductives.BlockAbsRead
-public import ConLeche.Model.Inductives.BlockStageCtors
 public import ConLeche.Model.Inductives.BlockStageTables
 public import ConLeche.Model.Inductives.BlockDatum
 public import ConLeche.Model.Inductives.BlockRecRead
