@@ -74,9 +74,12 @@ structure EnvModelS (env : Env) where
           ci.toConstantVal.type ∧
         M n vals ∈ˢ eval M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
           ci.toConstantVal.type
-  /-- every stored definition is its graded value, at every level values -/
+  /-- every stored definition is its graded value, at every level values — of any length
+  (`Level.assign` reads a missing value as `0`): a use at the wrong level count, which `eval`
+  reads as junk, reads the value too, so a δ-step the checker takes without an arity check
+  (`unwrapIdDefs`) is sound -/
   defn : ∀ n cv value hint, env.find? n = some (.defnInfo cv value hint) →
-    ∀ vals : List Nat, vals.length = cv.levelParams.length →
+    ∀ vals : List Nat,
       M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
         WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
   /-- the laws on values -/
@@ -120,7 +123,7 @@ theorem EnvModelS.defn_at {env : Env} (m : EnvModelS V env) {n : Name} {cv : Con
       WellDenoted m.M φ σ ρ (value.instantiateLevelParams cv.levelParams us) := by
   obtain ⟨-, -, -, -, hd, -⟩ := m.wf.consts _ (ConLeche.Env.find?_mem hf)
   obtain ⟨hnf, hlp, -, hlb⟩ := hd cv value hint rfl
-  obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf (us.map (Level.eval φ)) (by simpa using hus)
+  obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf (us.map (Level.eval φ))
   refine ⟨?_, ?_⟩
   · rw [eval_const, heq, eval_instLevels_assign hus hlp, eval_fvar_irrel hnf σ σ₀,
       eval_closed hlb ρ ρ₀]
@@ -148,10 +151,10 @@ noncomputable def EnvModelS.agree {env : Env} (m : EnvModelS V env)
     · rw [← eval_congr_M hM ρ₀ hcr]; exact hty
     · rw [← eval_congr_M hM ρ₀ hcr, ← hM n hn]; exact hmem
   defn := by
-    intro n cv value hint hf vals hlen
+    intro n cv value hint hf vals
     obtain ⟨-, -, -, -, hd, -⟩ := m.wf.consts _ (ConLeche.Env.find?_mem hf)
     obtain ⟨-, -, hcr, -⟩ := hd cv value hint rfl
-    obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf vals hlen
+    obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf vals
     have hn : (env.find? n).isSome = true := by rw [hf]; rfl
     exact ⟨by rw [← hM n hn, heq, eval_congr_M hM ρ₀ hcr], (WD_congr_M hM ρ₀ hcr).mp hwd⟩
 
