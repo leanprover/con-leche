@@ -78,11 +78,18 @@ structure EnvModelS (env : Env) where
           ci.toConstantVal.type ∧
         M n vals ∈ˢ eval M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
           ci.toConstantVal.type
-  /-- every stored definition is its graded value, at every level values -/
+  /-- every stored definition is its graded value, at every level values — of any length
+  (`Level.assign` reads a missing value as `0`): a use at the wrong level count, which `eval`
+  reads as junk, reads the value too, so a δ-step the checker takes without an arity check
+  (`unwrapIdDefs`) is sound -/
   defn : ∀ n cv value hint, env.find? n = some (.defnInfo cv value hint) →
-    ∀ vals : List Nat, vals.length = cv.levelParams.length →
+    ∀ vals : List Nat,
       M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
         WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
+  /-- **a stored constructor at a wrong level count is the point** (`eval` reads such a use as
+  junk; ι does not compare a fired constructor's level count at case 2, task NOTERM L3) -/
+  ctor_arity : ∀ n cv nP nF T, env.find? n = some (.ctorInfo cv nP nF T) →
+    ∀ vals : List Nat, vals.length ≠ cv.levelParams.length → M n vals = pt
   /-- the laws on values -/
   laws : EnvLawsS V env M
   /-- **the recorded blocks** (a ghost list, filled by the uniform block install) -/
@@ -124,7 +131,7 @@ theorem EnvModelS.defn_at {env : Env} (m : EnvModelS V env) {n : Name} {cv : Con
       WellDenoted m.M φ σ ρ (value.instantiateLevelParams cv.levelParams us) := by
   obtain ⟨-, -, -, -, hd, -⟩ := m.wf.consts _ (ConLeche.Env.find?_mem hf)
   obtain ⟨hnf, hlp, -, hlb⟩ := hd cv value hint rfl
-  obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf (us.map (Level.eval φ)) (by simpa using hus)
+  obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf (us.map (Level.eval φ))
   refine ⟨?_, ?_⟩
   · rw [eval_const, heq, eval_instLevels_assign hus hlp, eval_fvar_irrel hnf σ σ₀,
       eval_closed hlb ρ ρ₀]
@@ -151,11 +158,16 @@ noncomputable def EnvModelS.agree {env : Env} (m : EnvModelS V env)
     refine ⟨⟨(WD_congr_M hM ρ₀ hcr).mp hwd, ?_⟩, ?_⟩
     · rw [← eval_congr_M hM ρ₀ hcr]; exact hty
     · rw [← eval_congr_M hM ρ₀ hcr, ← hM n hn]; exact hmem
+  ctor_arity := by
+    intro n cv nP nF T hf vals hlen
+    have hn : (env.find? n).isSome = true := by rw [hf]; rfl
+    rw [← hM n hn]
+    exact m.ctor_arity n cv nP nF T hf vals hlen
   defn := by
-    intro n cv value hint hf vals hlen
+    intro n cv value hint hf vals
     obtain ⟨-, -, -, -, hd, -⟩ := m.wf.consts _ (ConLeche.Env.find?_mem hf)
     obtain ⟨-, -, hcr, -⟩ := hd cv value hint rfl
-    obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf vals hlen
+    obtain ⟨heq, hwd⟩ := m.defn n cv value hint hf vals
     have hn : (env.find? n).isSome = true := by rw [hf]; rfl
     exact ⟨by rw [← hM n hn, heq, eval_congr_M hM ρ₀ hcr], (WD_congr_M hM ρ₀ hcr).mp hwd⟩
 
@@ -168,6 +180,8 @@ noncomputable def EnvModelS.empty : EnvModelS V Env.empty where
   const_ty := fun n ci hf => by
     rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
   defn := fun n _ _ _ hf => by
+    rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
+  ctor_arity := fun n _ _ _ _ hf => by
     rw [show Env.empty.find? n = none from rfl] at hf; exact nomatch hf
   laws :=
     { proj_ok := ConLeche.ProjOkT.empty

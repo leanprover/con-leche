@@ -1,0 +1,72 @@
+module
+
+public import ConLeche.Model.RulesS.IORel
+public import ConLeche.Kernel.TypeChecker
+
+public section
+
+/-!
+# The checker's soundness claims over `eval` (task NOTERM, wave B)
+
+`Model/Claims.lean` and `Model/ClaimsIO.lean` in the one semantics (RECIPE §1.5): a run of the
+`.verified` core checker on a framed subject says something at every free-variable valuation
+`σ` that places the subject's leaves (`FvarsOk`).  No context list, no reading premise and no
+reading of the result: `eval` is total.
+
+* `WhnfCoreClaim`/`WhnfClaim` — the reduct is graded and has the subject's value, where the
+  subject is graded and not the point;
+* `DefEqClaim` — two graded sides that are not the point are equal (between two types or two
+  members of one type, `IsTy.eq_of_ne_pt` removes the condition);
+* `InferClaim` — establishment: the subject is graded, its type a graded type holding it;
+* `InferClaimIO` — the io lane, premise form: the subject's grading is a premise, the claim the
+  hereditary `IORel` at the io-inferred type.
+-/
+
+namespace ConLeche.Model
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name ρ₀ whnf whnfCore inferTypeCore inferTypeIO)
+open ConLeche.Model.RulesS (IORel)
+
+universe w
+
+variable {V : Type w} [SetTheory V]
+
+/-- Head normalisation, conditional on the point. -/
+@[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+      WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+
+/-- The reduction loop, conditional on the point. -/
+@[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+      WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+
+/-- Definitional equality, conditional on the point. -/
+@[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
+    Frame d a → Frame d b →
+    ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
+      WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
+      eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
+
+/-- Inference, establishment: the subject's grading is a conclusion. -/
+@[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
+    ∀ σ : Nat → V, FvarsOk M φ σ e →
+      WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+
+/-- **The io inference family, premise form** (see `Model/ClaimsIO.lean` for why the io lane
+consumes the subject's grading instead of establishing it). -/
+@[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+      IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
+
+/-- Two types are equal when they are equal away from the point. -/
+theorem eq_of_IsTy_of_ne_pt {x y : V} (hx : IsTy x) (hy : IsTy y)
+    (h : x ≠ pt → y ≠ pt → x = y) : x = y :=
+  h hx.ne_pt hy.ne_pt
+
+end ConLeche.Model
