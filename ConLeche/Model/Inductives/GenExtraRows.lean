@@ -2,6 +2,8 @@ module
 
 public import ConLeche.Model.Inductives.GenRecExtra
 public import ConLeche.Model.Inductives.GenRecFit
+public import ConLeche.Model.RecRulesConsS
+import ConLeche.Model.Env.CanonCrestS
 import ConLeche.Model.Inductives.GenClsSem
 
 public section
@@ -189,5 +191,86 @@ theorem ctorApp_pt_of_w0 {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
   have hm2 := appList_mem _ hm1 hfit2
   rw [univ_zero] at hm2
   exact eq_pt_of_mem_univZero hm2 hin
+
+/-- **The constructor's levels are its class's** at a fired spine (the comparand levels' value,
+`cmpLevels`: the recursor's at a member class, the major's at an outside one) — the shape the
+rule decoding (`GenRuleDecS`) states. -/
+@[expose] def GenLvS {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
+    (env : Env) (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat) (cv : ConstantVal)
+    (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
+  ∀ us : List Level, us.length = cv.levelParams.length →
+  ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+    env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+  ∀ usj : List Level, usj.length = cvj.levelParams.length →
+    Level.substFn φ cvj.levelParams usj =
+      Level.substFn φ cvj.levelParams (cmpLevels rl cnP cv cvj rP us) →
+    lv φ usj = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps.map
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+
+/-- **A class datum's constructors conclude in their member** (`LfpOwn.ctorConcl`, the
+block install's coverage). -/
+@[expose] def CtorConclS (env : Env) (D : LfpDatumS V) : Prop :=
+  ∀ c, c < D.k → ∀ j, j < D.nctors c → ∃ cv nPc nF iT,
+    env.find? (D.ctorName c j) = some (.ctorInfo cv nPc nF iT) ∧
+    ∃ bs args, cv.type.stripPis (nPc + nF)
+        = some (bs, Expr.mkAppN (.const (D.member c) (cv.levelParams.map .param)) args) ∧
+      args.length = nPc + D.nIdx c
+
+/-- **(P) at the generated recursors** (`GenExtraPS`): where the recursor's major domain holds
+the point, the class is `Prop`-valued (the family's split and `genExtra_S_core`), so every
+fitting application of the rule's constructor — the class's `j`-th, at the class's levels —
+is the point (`ctorApp_pt_of_w0` at the constructors' model, the recursors' model agreeing). -/
+theorem genExtraPS_of {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V}
+    (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env) {K : Nat} {nT : Nat → Nat}
+    {Gm : (Name → Nat) → GenFamS V mC.M K nT} (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat}
+    {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule} (hc : c < K)
+    (hsp : GenSpineS M' Gm φ cv mI rP c) (hid : GenCtorIdS env Gm rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
+    (hlv : GenLvS env Gm φ cv rP rl c) (hnd : ∀ ψ, ((Gm ψ).C.D c).lps.Nodup) :
+    GenExtraPS env M' φ cv mI rP rl := by
+  intro us hus cvj cnP cnF iT hfj usj husj hsub xs a hxl hfit ha ys hfitj hyl _
+  obtain ⟨-, -, ht, hamem⟩ := genMajor_of_split hS hc hsp hus hfit
+  -- the class is `Prop`-valued
+  have hw0 : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) = 0 := by
+    refine Decidable.byContradiction fun hw => ?_
+    exact genExtra_S_core (Gm _).ok hc ht hamem hw ha
+  obtain ⟨j, hj, hname, hnf, -, hmk⟩ := hid (Level.assign cv.levelParams (lv φ us))
+  -- the record of the class's datum at the constructors' environment
+  obtain ⟨-, -, hrd, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ (hD (Level.assign cv.levelParams (lv φ us)))
+  obtain ⟨cv₁, iT₁, hf₁, -, hlps₁, -⟩ := hrdC _ hmk j hj
+  obtain ⟨cv₂, nPc, nF, iT₂, hf₂, bs, args, hstrip, hlen⟩ :=
+    hcc (Level.assign cv.levelParams (lv φ us)) _ hmk j hj
+  rw [hf₁] at hf₂
+  obtain ⟨rfl, rfl, rfl, rfl⟩ : cv₁ = cv₂ ∧ _ = nPc ∧ _ = nF ∧ iT₁ = iT₂ := by
+    injection hf₂ with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
+  have hfC := hext.find _ _ hf₁
+  rw [← hname, hfj] at hfC
+  injection hfC with hfC; injection hfC with h1 h2 h3 h4
+  subst h1 h2 h3 h4
+  -- the level values
+  have hlvj := hlv us hus cvj _ _ iT hfj usj husj hsub
+  obtain ⟨cvI, caps, -, hlI, -, -, -, hwc⟩ := hrd _ hmk
+  have hw : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
+      (Level.assign ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps (lv φ usj)) = 0 := by
+    rw [← hw0]
+    refine hwc _ _ fun q hq => ?_
+    rw [hlI] at hq
+    rw [hlvj]
+    exact assign_map_self _ _ q hq
+  -- the model-free facts of the constructor
+  have hres : (cvj.type.instantiateLevelParams cvj.levelParams usj).constsResolve envC = true := by
+    have := constsResolve_storedType mC.wf hf₁ usj
+    simpa [ConstantInfo.toConstantVal] using this
+  -- the transport to the constructors' model
+  have hcs : (envC.find? (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).ctorName
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j)).isSome = true := by rw [hf₁]; rfl
+  simp only [teleS] at hfitj
+  rw [← evalTele_congr_M hag _ ρ₀ hres] at hfitj
+  show appList (M' (RecRule.ctor rl) (lv φ usj)) ys = pt
+  rw [hname, ← hag _ hcs]
+  have hnfj := hnf _ _ _ _ hfj
+  refine ctorApp_pt_of_w0 mC hrd hmk hf₁ hstrip hlen rfl (by rw [hlps₁]; exact hnd _) hlps₁ φ
+    husj hw (by rw [hyl, hnfj]) hfitj
 
 end ConLeche.Model
