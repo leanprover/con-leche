@@ -578,4 +578,88 @@ theorem eval_motiveTy {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat}
     rw [hmaj is hil]
     rfl
 
+
+/-! ## 8. Opened telescopes of independent and of scoped pieces (F6) -/
+
+/-- **A telescope of pieces that read no opened level** (each scoped below `d ≤ i`): a fit is
+a list of members of the pieces, each read at `σ`. -/
+theorem FitsS_openTele_indep (ρ : BVarIdx → V) {d : Nat} :
+    ∀ (bs : List Expr) {σ : Nat → V} {i : Nat} {as : List V}, d ≤ i →
+      (∀ b ∈ bs, Expr.fvarsBelow d b) →
+      (FitsS (openTele M φ ρ σ i bs) as ↔
+        as.length = bs.length ∧ ∀ (k : Nat) (a : V) (b : Expr), as[k]? = some a → bs[k]? = some b →
+          a ∈ˢ eval M φ σ ρ b)
+  | [], σ, i, [], _, _ => by simp [openTele]
+  | [], σ, i, _ :: _, _, _ => by simp [openTele, FitsS]
+  | _ :: _, σ, i, [], _, _ => by simp [openTele, FitsS]
+  | b :: bs, σ, i, a :: as, hd, hb => by
+    simp only [openTele, FitsS_cons]
+    have hb' : ∀ b' ∈ bs, Expr.fvarsBelow d b' := fun b' h => hb b' (List.mem_cons_of_mem _ h)
+    rw [FitsS_openTele_indep ρ bs (σ := setF σ i a) (i := i + 1) (by omega) hb']
+    have hc : ∀ b' ∈ bs, eval M φ (setF σ i a) ρ b' = eval M φ σ ρ b' := fun b' h =>
+      eval_congr_σ (fun l hl => setF_lt a (by omega)) ρ (hb' b' h)
+    constructor
+    · rintro ⟨ha, hl, hm⟩
+      refine ⟨by simp [hl], fun k a' b' hk hbk => ?_⟩
+      cases k with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hk hbk
+        subst hk; subst hbk; exact ha
+      | succ k =>
+        simp only [List.getElem?_cons_succ] at hk hbk
+        rw [← hc b' (List.mem_of_getElem? hbk)]; exact hm k a' b' hk hbk
+    · rintro ⟨hl, hm⟩
+      refine ⟨hm 0 a b rfl rfl, by simpa using hl, fun k a' b' hk hbk => ?_⟩
+      rw [hc b' (List.mem_of_getElem? hbk)]
+      exact hm (k + 1) a' b' (by simpa using hk) (by simpa using hbk)
+
+/-- **A fit of an opened telescope of scoped pieces** (piece `k` scoped below `i + k`): each
+value lies in its piece read at the whole fit. -/
+theorem FitsS_openTele_mem (ρ : BVarIdx → V) :
+    ∀ (bs : List Expr) {σ : Nat → V} {i : Nat} {as : List V},
+      (∀ (k : Nat) (b : Expr), bs[k]? = some b → Expr.fvarsBelow (i + k) b) →
+      FitsS (openTele M φ ρ σ i bs) as →
+      ∀ (k : Nat) (a : V) (b : Expr), as[k]? = some a → bs[k]? = some b →
+        a ∈ˢ eval M φ (setFs σ i as) ρ b
+  | [], _, _, [], _, _, k, a, b, _, hb => by simp at hb
+  | [], _, _, _ :: _, _, h, _, _, _, _, _ => by simp [openTele, FitsS] at h
+  | _ :: _, _, _, [], _, h, _, _, _, _, _ => by simp [openTele, FitsS] at h
+  | b :: bs, σ, i, a :: as, hs, h, k, a', b', hk, hbk => by
+    obtain ⟨ha, hf⟩ := FitsS_cons.mp h
+    have hs' : ∀ (k : Nat) (b : Expr), bs[k]? = some b → Expr.fvarsBelow (i + 1 + k) b :=
+      fun k b hb => by
+        have := hs (k + 1) b (by simpa using hb)
+        rwa [show i + (k + 1) = i + 1 + k by omega] at this
+    rw [setFs_cons]
+    cases k with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hk hbk
+      subst hk; subst hbk
+      have hb0 := hs 0 b rfl
+      rw [Nat.add_zero] at hb0
+      rw [eval_congr_σ (σ' := σ) (fun l hl => by
+        rw [setFs_lt as (by omega), setF_lt _ hl]) ρ hb0]
+      exact ha
+    | succ k =>
+      exact FitsS_openTele_mem ρ bs hs' hf k a' b' (by simpa using hk) (by simpa using hbk)
+
+/-- **A graded opened telescope is a telescope of types.** -/
+theorem teleTy_of_wdOpen {ρ : BVarIdx → V} {P : (Nat → V) → Prop} :
+    ∀ (bs : List Expr) {σ : Nat → V} {i : Nat}, WDOpen M φ ρ P σ i bs →
+      TeleTy (openTele M φ ρ σ i bs)
+  | [], _, _, _ => trivial
+  | _ :: bs, _, _, ⟨_, hty, h⟩ => TeleTy_cons.mpr ⟨hty, fun x hx => teleTy_of_wdOpen bs (h x hx)⟩
+
+/-- **`WDOpen` is monotone along fits**: the body predicate need only follow at the fits. -/
+theorem WDOpen.mono_fit {ρ : BVarIdx → V} {P Q : (Nat → V) → Prop} :
+    ∀ (bs : List Expr) {σ : Nat → V} {i : Nat}, WDOpen M φ ρ P σ i bs →
+      (∀ xs, FitsS (openTele M φ ρ σ i bs) xs → P (setFs σ i xs) → Q (setFs σ i xs)) →
+      WDOpen M φ ρ Q σ i bs
+  | [], _, _, h, hPQ => hPQ [] trivial h
+  | _ :: bs, σ, i, ⟨h1, h2, h3⟩, hPQ =>
+    ⟨h1, h2, fun x hx => WDOpen.mono_fit bs (h3 x hx) fun xs hf hp => by
+      have := hPQ (x :: xs) (FitsS_cons.mpr ⟨hx, hf⟩)
+      rw [setFs_cons] at this
+      exact this hp⟩
+
 end ConLeche.Sem
