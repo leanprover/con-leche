@@ -293,4 +293,114 @@ theorem genMot_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassG
   rw [hT', hds] at hm
   exact hm
 
+/-! ## 6. The rows of `Good` and the reading -/
+
+/-- **The family's rows a run gives** at the level assignment `ψ` (the premises of
+`genFamOf_split`), for the family `G` of the run's generator `g` and class data `C` at the
+constructors' model `m`:
+
+* `hg` … `wd` — the generator and its stored types (model-free, and the stored types'
+  grading, `GenRecTypingS`);
+* `read` — every recursor's class reads as `GenClsReadS` says;
+* `callTy` — every `ih` of a decoding is a spine-ok application of its callee class's motive
+  variable, off the point (the minor premise's `ih` binder graded: its domain reading,
+  `GenClsMinor`);
+* `minor`, `lic`, `ind` — `good_of`'s minor, large-elimination and induction rows at every
+  fitting prefix. -/
+structure GenSplitHyps {env : Env} (m : EnvModelS V env) (g : ClassGen) (rd : ClassRead)
+    (K : Nat) (tys : Nat → Expr) (ψ : Name → Nat) (C : TgtClsS V)
+    (G : GenFamS V m.M K (genNT g rd)) : Prop where
+  hg : ClassGenScoped g
+  guard : ∀ c xs, C.G c xs
+  cls_lt : ∀ c, c < K → genClsOf rd c < g.cls.length
+  htys : ∀ c, c < K → classGenRecTy g (genClsOf rd c) = some (tys c)
+  motPos : ∀ c, c < K → genMotPos g (genClsOf rd c) < g.pre.length
+  motTy : ∀ c, c < K → ∃ T, g.motiveTy (genClsOf rd c) (genMotPos g (genClsOf rd c)) = some T ∧
+    g.pre[genMotPos g (genClsOf rd c)]? = some T
+  wd : ∀ c, c < K → WellDenotedTy m.M ψ σ₀ ρ₀ (tys c)
+  read : ∀ c, c < K → GenClsReadS m ψ g rd C c
+  callTy : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
+    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
+    C.fit xs c i j fs → ∀ q ∈ G.ihd xs c j fs, q.t < K ∧ ∀ bs, FitsS q.tele bs →
+      (q.is bs).length = (genCi g rd q.t).nIdx ∧
+      SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
+      appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt
+  minor : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
+    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
+      i ∈ˢ C.Is xs c → C.fit xs c i j fs →
+      ∀ hs : List V, hs.length = (G.ihd xs c j fs).length →
+      (∀ (l : Nat) (q : GenIhS V) (h : V), (G.ihd xs c j fs)[l]? = some q → hs[l]? = some h →
+        h ∈ˢ piTele q.tele fun bs => G.F xs q.t (C.tupOf q.t (q.is bs)) (q.x bs)) →
+      appList (G.mn xs c j) (fs ++ hs) ∈ˢ G.F xs c i (C.injX c j fs)
+  lic : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
+    G.ℓ ≠ 0 → ∀ c, c < K → (C.D c).w (C.ψ c) = 0 → ∀ i, i ∈ˢ C.Is xs c →
+      ∀ j fs j' fs', C.fit xs c i j fs → C.fit xs c i j' fs' → j = j' ∧ fs = fs'
+  ind : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs → C.ClassInd K (G.call xs) xs
+
+section Rows
+
+variable {env : Env} {m : EnvModelS V env} {g : ClassGen} {rd : ClassRead} {K : Nat}
+  {tys : Nat → Expr} {ψ : Name → Nat} {C : TgtClsS V} {hC : C.Ok m.M K}
+
+/-- The generator's index binders of recursor `c`'s class: its former instantiated at its
+parameters. -/
+theorem genTyD (hg : ClassGenScoped g) {c : Nat} {T : Expr}
+    (hT : classGenRecTy g (genClsOf rd c) = some T) :
+    ∃ ty, ConLeche.instPisWith (genCi g rd c).ds (g.formerTys.getD (genClsOf rd c) default)
+      = some ty := by
+  obtain ⟨ifs, maj, hmaj, -⟩ := ConLeche.classGenRecTy_spec hg hT
+  obtain ⟨ty, -, hty, -⟩ := ConLeche.ClassGen.major_inv hmaj
+  exact ⟨ty, hty⟩
+
+/-- **`good_of`'s motive row** at a fitting prefix: the motive slot applied to a class's
+indices and a major of its carrier lands in the elimination universe. -/
+theorem genFam_hmot (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
+    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
+    ∀ c, c < K → C.Live xs c → ∀ is, FitsS (C.ids xs c) is →
+      ∀ x, x ∈ˢ app (C.Cr xs c) (C.tupOf c is) →
+        (genFamOf m.M g rd K tys ψ C hC).mot xs c is x ∈ˢ
+          (univ (genFamOf m.M g rd K tys ψ C hC).ℓ : V) := by
+  intro c hc hl is his x hx
+  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
+  obtain ⟨ty, hty⟩ := genTyD (rd := rd) H.hg (H.htys c hc)
+  obtain ⟨T, hT, hpre⟩ := H.motTy c hc
+  have hR := H.read c hc
+  have his' := hR.ids xs hxl hl ty hty is his
+  have hm := genMot_mem H.hg (H.cls_lt c hc) hT hpre hxs hty
+  have h1 := appList_mem _ hm his'
+  rw [← TgtClsS.former_eq hC hc hl his, hR.ps_eq xs hxl, ← hR.former_eq] at hx
+  show appList (xs.getD (genMotPos g (genClsOf rd c)) empty) (is ++ [x]) ∈ˢ _
+  rw [appList_append]
+  exact app_mem_piV h1 hx
+
+/-- **`good_of`'s call row** at a fitting prefix: every `ih` call is a major of its callee's
+class (the call's motive application spine-ok: its indices fit the motive's index binders and
+the applied field lies in the major domain, which is graded, so the class is live there). -/
+theorem genFam_hcall (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
+    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
+    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
+      i ∈ˢ C.Is xs c → C.fit xs c i j fs →
+      ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
+        ∀ bs, FitsS q.tele bs → tagged q.t (C.tupOf q.t (q.is bs)) (q.x bs) ∈ˢ
+          unionSet K (C.Is xs) (C.Cr xs) := by
+  intro c hc j hj i fs hi hf q hq
+  obtain ⟨ht, hcall⟩ := H.callTy xs hxs c hc j hj i fs hi hf q hq
+  refine ⟨ht, fun bs hbs => ?_⟩
+  obtain ⟨hisl, hsp, hne⟩ := hcall bs hbs
+  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
+  obtain ⟨ty, hty⟩ := genTyD (rd := rd) H.hg (H.htys q.t ht)
+  obtain ⟨T, hT, hpre⟩ := H.motTy q.t ht
+  have hm := genMot_mem H.hg (H.cls_lt q.t ht) hT hpre hxs hty
+  obtain ⟨hfit, hmaj⟩ := fitsS_of_mem_piTele_piV hm hsp hne hisl
+  obtain ⟨hty', hsp'⟩ := genMajor_graded H.hg (H.htys q.t ht) (H.cls_lt q.t ht)
+    (H.motPos q.t ht) (H.wd q.t ht) hxs hty hfit
+  obtain ⟨hl, hids, heq⟩ := genCls_live (H.read q.t ht) hxl (H.guard q.t xs) hfit.length_eq
+    hty' hsp'
+  simp only [genCi] at heq
+  rw [heq] at hmaj
+  obtain ⟨hI, hX⟩ := TgtClsS.split_of_former hC ht hl hids hmaj
+  exact tagged_mem_unionSet ht hI hX
+
+end Rows
+
 end ConLeche.Model
