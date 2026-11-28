@@ -288,8 +288,8 @@
 == ConLeche/Kernel/Core.lean#L1341
   1341  def inferBodyIO (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
 
-== ConLeche/Verify/Cached/BridgeC.lean#L285
-   285  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
+== ConLeche/Verify/Cached/BridgeC.lean#L289
+   289  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
 
 == ConLeche/Term/Syntax.lean#L188-L219
    188  inductive Term where
@@ -405,84 +405,85 @@
     62  variable {V}
     63  
 
-== ConLeche/Model/Claims.lean#L49-L125
-    49  /-- Head normalisation, dual success, P currency, conditional on the
-    50  point (task #342, L9): the reduct is graded and equal where the subject
-    51  is not the point. -/
-    52  @[expose] def WhnfCoreClaim {env : Env} (m : EnvModel V env)
-    53      (φ : Name → Nat) (fuel : Nat) : Prop :=
-    54    ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
-    55      whnfCore .verified false env fuel d e = .ok e' →
-    56      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-    57      Expr.LeavesBounded e →
-    58      ∀ {ea ea' : Term},
-    59        CtxOk m φ d Δa e →
-    60        denote m.acval env φ d e = some ea →
-    61        denote m.acval env φ d e' = some ea' →
-    62        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) →
-    63        (∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-    64            WellDenoted V ρ ea') ∧
-    65          ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-    66            interp V ρ ea = interp V ρ ea'
-    67  
-    68  /-- The reduction loop, dual success, P currency, conditional on the
-    69  point (task #342, L9). -/
-    70  @[expose] def WhnfClaim {env : Env} (m : EnvModel V env)
-    71      (φ : Name → Nat) (fuel : Nat) : Prop :=
-    72    ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
-    73      whnf .verified false env fuel d e = .ok e' →
-    74      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-    75      Expr.LeavesBounded e →
-    76      ∀ {ea ea' : Term},
-    77        CtxOk m φ d Δa e →
-    78        denote m.acval env φ d e = some ea →
-    79        denote m.acval env φ d e' = some ea' →
-    80        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) →
-    81        (∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-    82            WellDenoted V ρ ea') ∧
-    83          ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-    84            interp V ρ ea = interp V ρ ea'
-    85  
-    86  /-- Definitional equality, P currency, conditional on the point (task
-    87  #342, L9): two sides that are not the point are equal.  A consumer
-    88  comparing two types or two members of one type closes with
-    89  `eq_of_IsTy_of_ne_pt` / `IsTy.eq_of_ne_pt`. -/
-    90  @[expose] def DefEqClaim {env : Env} (m : EnvModel V env)
-    91      (φ : Name → Nat) (fuel : Nat) : Prop :=
-    92    ∀ {d : Nat} {a b : Expr} {Δa : List Term},
-    93      ConLeche.isDefEqCore .verified false env fuel d a b = .ok true →
-    94      Expr.WScoped d a → a.looseBVarsBounded 0 = true →
-    95      Expr.LeavesBounded a →
-    96      Expr.WScoped d b → b.looseBVarsBounded 0 = true →
-    97      Expr.LeavesBounded b →
-    98      ∀ {aa ba : Term},
-    99        CtxOk m φ d Δa a →
-   100        CtxOk m φ d Δa b →
-   101        denote m.acval env φ d a = some aa →
-   102        denote m.acval env φ d b = some ba →
-   103        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ aa) →
-   104        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ba) →
-   105        ∀ ρ : Nat → V, Sat V Δa ρ →
-   106          interp V ρ aa ≠ pt → interp V ρ ba ≠ pt →
-   107          interp V ρ aa = interp V ρ ba
-   108  
-   109  /-- Inference, dual success, P currency: the subject's and the
-   110  type's truthfulness are *conclusions*, and
-   111  the type denotes a type. -/
-   112  @[expose] def InferClaim {env : Env} (m : EnvModel V env)
-   113      (φ : Name → Nat) (fuel : Nat) : Prop :=
-   114    ∀ {d : Nat} {e t : Expr} {Δa : List Term},
-   115      inferTypeCore .verified false env fuel d e = .ok t →
-   116      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-   117      Expr.LeavesBounded e →
-   118      ∀ {ea ta : Term},
-   119        CtxOk m φ d Δa e →
-   120        denote m.acval env φ d e = some ea →
-   121        denote m.acval env φ d t = some ta →
-   122        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) ∧
-   123          (∀ ρ : Nat → V, Sat V Δa ρ → WellDenotedTy V ρ ta) ∧
-   124          ∀ ρ : Nat → V, Sat V Δa ρ →
-   125            interp V ρ ea ∈ˢ interp V ρ ta
+== ConLeche/Model/Claims.lean#L48-L125
+    48  /-- Head normalisation, dual success, P currency, conditional on the
+    49  point (task #342, L9): the reduct is graded and equal where the subject
+    50  is not the point. -/
+    51  @[expose] def WhnfCoreClaim {env : Env} (m : EnvModel V env)
+    52      (φ : Name → Nat) : Prop :=
+    53    ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
+    54      whnfCore .verified false env d e = .ok e' →
+    55      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
+    56      Expr.LeavesBounded e →
+    57      ∀ {ea ea' : Term},
+    58        CtxOk m φ d Δa e →
+    59        denote m.acval env φ d e = some ea →
+    60        denote m.acval env φ d e' = some ea' →
+    61        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) →
+    62        (∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
+    63            WellDenoted V ρ ea') ∧
+    64          ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
+    65            interp V ρ ea = interp V ρ ea'
+    66  
+    67  /-- The reduction loop, dual success, P currency, conditional on the
+    68  point (task #342, L9). -/
+    69  @[expose] def WhnfClaim {env : Env} (m : EnvModel V env)
+    70      (φ : Name → Nat) : Prop :=
+    71    ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
+    72      whnf .verified false env d e = .ok e' →
+    73      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
+    74      Expr.LeavesBounded e →
+    75      ∀ {ea ea' : Term},
+    76        CtxOk m φ d Δa e →
+    77        denote m.acval env φ d e = some ea →
+    78        denote m.acval env φ d e' = some ea' →
+    79        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) →
+    80        (∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
+    81            WellDenoted V ρ ea') ∧
+    82          ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
+    83            interp V ρ ea = interp V ρ ea'
+    84  
+    85  /-- Definitional equality, P currency, conditional on the point (task
+    86  #342, L9): two sides that are not the point are equal.  A consumer
+    87  comparing two types or two members of one type closes with
+    88  `eq_of_IsTy_of_ne_pt` / `IsTy.eq_of_ne_pt`. -/
+    89  @[expose] def DefEqClaim {env : Env} (m : EnvModel V env)
+    90      (φ : Name → Nat) : Prop :=
+    91    ∀ {d : Nat} {a b : Expr} {Δa : List Term},
+    92      ConLeche.isDefEqCore .verified false env d a b = .ok true →
+    93      Expr.WScoped d a → a.looseBVarsBounded 0 = true →
+    94      Expr.LeavesBounded a →
+    95      Expr.WScoped d b → b.looseBVarsBounded 0 = true →
+    96      Expr.LeavesBounded b →
+    97      ∀ {aa ba : Term},
+    98        CtxOk m φ d Δa a →
+    99        CtxOk m φ d Δa b →
+   100        denote m.acval env φ d a = some aa →
+   101        denote m.acval env φ d b = some ba →
+   102        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ aa) →
+   103        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ba) →
+   104        ∀ ρ : Nat → V, Sat V Δa ρ →
+   105          interp V ρ aa ≠ pt → interp V ρ ba ≠ pt →
+   106          interp V ρ aa = interp V ρ ba
+   107  
+   108  /-- Inference, dual success, P currency: the subject's and the
+   109  type's truthfulness are *conclusions*, and
+   110  the type denotes a type. -/
+   111  @[expose] def InferClaim {env : Env} (m : EnvModel V env)
+   112      (φ : Name → Nat) : Prop :=
+   113    ∀ {d : Nat} {e t : Expr} {Δa : List Term},
+   114      inferTypeCore .verified false env d e = .ok t →
+   115      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
+   116      Expr.LeavesBounded e →
+   117      ∀ {ea ta : Term},
+   118        CtxOk m φ d Δa e →
+   119        denote m.acval env φ d e = some ea →
+   120        denote m.acval env φ d t = some ta →
+   121        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) ∧
+   122          (∀ ρ : Nat → V, Sat V Δa ρ → WellDenotedTy V ρ ta) ∧
+   123          ∀ ρ : Nat → V, Sat V Δa ρ →
+   124            interp V ρ ea ∈ˢ interp V ρ ta
+   125  
 
 == ConLeche/Model/Rules/IORel.lean#L53-L79
     53  
@@ -543,11 +544,13 @@
     44    no check of the value (the `g = .full →` premises).  Its claim is the
     45    hereditary `IORel`, keyed on the type's syntax, not membership.
 
-== ConLeche/Verify/Rules/Bridge.lean#L29-L32
-    29  theorem bridgeAt (env : Env) :
-    30      ∀ (fuel : Nat) (eager : Bool),
-    31        WhnfCoreBridge .verified eager env fuel ∧ WhnfBridge .verified eager env fuel ∧
-    32          DefEqBridge .verified eager env fuel ∧ InferBridge .verified eager env fuel ∧
+== ConLeche/Verify/Rules/Bridge.lean#L32-L37
+    32  theorem bridgeAt (env : Env) (eager : Bool) :
+    33      WhnfCoreBridge env (fun c d e => whnfCore .verified eager env d e c) ∧
+    34        WhnfBridge env (whnf .verified eager env) ∧
+    35          DefEqBridge env (isDefEqCore .verified eager env) ∧
+    36            InferBridge env (inferTypeCore .verified eager env) ∧
+    37              InferIOBridge env (inferTypeCoreIO .verified eager env) := by
 
 == ConLeche/Model/Rules/Sound.lean#L75-L78
     75  mutual
@@ -555,13 +558,11 @@
     77  theorem red_sound (hin : RulesInputs V m φ) :
     78      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m φ d e e'
 
-== ConLeche/Model/Rules/Recompose.lean#L49-L54
+== ConLeche/Model/Rules/Recompose.lean#L49-L52
     49  theorem checkSoundAtP5
     50      {m : EnvModel V env} (h : RulesInputs V m φ) :
-    51      ∀ fuel : Nat,
-    52        WhnfCoreClaim m φ fuel ∧ WhnfClaim m φ fuel ∧
-    53          DefEqClaim m φ fuel ∧ InferClaim m φ fuel ∧
-    54            InferClaimIO m φ fuel := by
+    51      WhnfCoreClaim m φ ∧ WhnfClaim m φ ∧ DefEqClaim m φ ∧ InferClaim m φ ∧
+    52        InferClaimIO m φ := by
 
 == ConLeche/Kernel/Inductives/BlockTail.lean#L153
    153  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
@@ -616,12 +617,12 @@
     40  step's typing (`hst`); uniqueness needs ONE sort-dependent fact,
 
 == ConLeche/Model/Inductives/BlockRunFacts.lean#L127-L136
-   127  theorem declBlock {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat} {p₀ : BlockShape}
+   127  theorem declBlock {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat} {p₀ : BlockShape}
    128      (mp : EnvModelM V env)
    129      (hdp : ConLeche.readBlock nPd block = .ok p₀)
    130      -- the reserved names' check (`basisNamesOk`), at a block no pinned one's
    131      (hres : ∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false)
-   132      (hrun : ConLeche.Semantics.BlockRun F env block p₀ env₂) (hcov : LfpCover mp [])
+   132      (hrun : ConLeche.Semantics.BlockRun env block p₀ env₂) (hcov : LfpCover mp [])
    133      (hNat : NatFacts env) :
    134      (∃ mp' : EnvModelM V env₂, LfpCover mp' [] ∧
    135        ∀ n, (env.find? n).isSome = true → mp'.base2.acval n = mp.base2.acval n) ∧
@@ -638,8 +639,8 @@
    465    [natPredName, natAddName, natSubName, natMulName, natPowName,
    466     natBeqName, natBleName]
 
-== ConLeche/Model/NatEqs.lean#L1046
-  1046  theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat}
+== ConLeche/Model/NatEqs.lean#L1045
+  1045  theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat} (hde : DefEqClaim mp.base2 φ)
 
 == ConLeche/Kernel/NatOpPins.lean#L1-L16
      1  module
@@ -660,7 +661,7 @@
     16  what the shipped binary hands the fold as its PIN-LIST PARAMETER (task
 
 == ConLeche/Model/DivModCert.lean#L1968
-  1968  theorem divMod_install {F : Nat} (mp : EnvModelM V env)
+  1968  theorem divMod_install (mp : EnvModelM V env)
 
 == ConLeche/Kernel/CoreDefs.lean#L611-L638
    611  /-- Stored-constant guards for op `c`: the `Nat` basis, every

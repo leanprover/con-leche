@@ -815,7 +815,7 @@ comparison.
 The pure checker uses fuel to bound recursion; exhausting it is an error,
 not a rejection of the input. Reduction loops have separate fuel budgets.
 The cached checker uses memoization, and
-[`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L285)
+[`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L289)
 relates a successful verified cached declaration check to a successful pure
 check with sufficient fuel.
 
@@ -862,7 +862,7 @@ with facts about the stored environment and pinned basis constants.
 The proof states semantic claims for successful reduction, equality
 checking and inference, subject to their scoping, environment and
 reading assumptions. The
-[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L49-L125)
+[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L48-L125)
 give the precise conditions:
 
 * Reduction preserves the denotation and `WellDenoted` when the original
@@ -894,13 +894,13 @@ needed for soundness while leaving fuel and dispatch details out.
 
 The argument has three steps:
 
-1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L29-L32)
+1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
    turns a successful checker run into a derivation of the corresponding
    relation.
 2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L75-L78)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
-3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L49-L54)
+3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L49-L52)
    combines the bridge and soundness to establish the checker claims at
    every fuel value.
 
@@ -1018,7 +1018,7 @@ expected type and checks its recurrence equations by definitional equality.
 It performs the equation checks before storing the operation, so the operation's
 own fast path cannot justify them. The model proof derives the literal results
 from the certified equations
-([`natOps_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L1046)).
+([`natOps_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L1045)).
 
 ### Well-founded operations
 
