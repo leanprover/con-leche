@@ -98,4 +98,24 @@ theorem WD_mkAppN_of_fit {ρ ρ' : BVarIdx → V} (as : List Expr) {T f : Expr}
   rw [eval_mkAppN_appList]
   exact appList_mem _ hmem hfit
 
+/-- **A resolving term's value telescope is the same in two models agreeing on the stored
+names** (shared by the rules tier's and the block records' transports). -/
+theorem evalTele_congr_M {env : ConLeche.Env} {M M' : Name → List Nat → V}
+    (hM : AgreeOn env M M') {σ : Nat → V} :
+    ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, e.constsResolve env = true →
+      evalTele M φ σ n ρ e = evalTele M' φ σ n ρ e
+  | 0, _, _, _ => rfl
+  | n + 1, ρ, .forallE A B, h => by
+    simp only [Expr.constsResolve, Bool.and_eq_true] at h
+    simp only [evalTele]
+    rw [eval_congr_M hM _ h.1]
+    congr 1; funext a
+    exact evalTele_congr_M hM n (push a ρ) h.2
+  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
+  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
+  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
+    simp only [evalTele]
+    congr 1; funext _
+    exact evalTele_congr_M hM n ρ (e := .bvar 0) rfl
+
 end ConLeche.Sem
