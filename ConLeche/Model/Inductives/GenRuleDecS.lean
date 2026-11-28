@@ -176,4 +176,239 @@ theorem openTele_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : 
     congr 1; funext x
     exact openTele_congr_M_rnf hM ρ bs _ _ fun b' hb' => h b' (List.mem_cons_of_mem _ hb')
 
+/-! ## 2. The pins -/
+
+section Pins
+
+variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+
+omit [SetTheory V] in
+/-- **`GenPinLpsS` at an outside class**: the pins read off the stored type name only the
+recursor's level parameters (`GenRecRun.nestedRead`). -/
+theorem genPinLps_of
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    {c : Nat} {t : ConstantVal × TargetMajor × List Expr} (ht : out[c]? = some t)
+    (hm : t.2.1.member = none) : GenPinLpsS t.1 (pp.rulePrefixAt c) t.2.1 := by
+  obtain ⟨-, -, hpins, -⟩ := R.nestedRead ht hm
+  intro d hd
+  exact (hpins _ (List.mem_map_of_mem hd)).2.1
+
+/-- **The pins' grading at a new rule, the pin rows asked at outside classes only** (at a
+member class no rule fires `.nested`). -/
+theorem genRulePins_of' {M' : Name → List Nat → V}
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (hg : ClassGenScoped R.g) (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat}
+    {isK : Bool} {rules : List RecRule} (hn : envC.find? n = none)
+    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {rl : RecRule} (hrl : rl ∈ rules)
+    (hds : (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default).member
+        = none →
+      GenPinDsS M' φ cv rP (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
+        default)) :
+    ∀ us : List Level, us.length = cv.levelParams.length →
+      ∀ lvls pins, RecRule.fire rl = .nested lvls pins → ∀ i, i < pins.length →
+        ∀ zs : List V, zs.length = rP →
+          FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) zs →
+          WellDenoted M' φ σ₀ (pushList zs ρ₀)
+            ((pins.getD i default).instantiateLevelParams cv.levelParams us) := by
+  obtain ⟨c, t, gty, hc, ht, hidx, -, hci, -, hM, -⟩ := R.new_find hf hn
+  obtain ⟨rfl, rfl, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
+      recKExpected pp t.2.1 = isK ∧ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
+    injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
+  intro us hus lvls pins hfn
+  cases hmb : t.2.1.member with
+  | some _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hfire, _⟩ := R.rule_at ht hrl
+    rw [hfire, hmb] at hfn; exact nomatch hfn
+  | none =>
+    have hmb' : (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
+        default).member = none := by rw [hidx, ← hM]; exact hmb
+    have hlp : GenPinLpsS t.1 (pp.rulePrefixAt c)
+        (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default) := by
+      rw [hidx, ← hM]; exact genPinLps_of R ht hmb
+    exact genRulePins_of R hg φ hn hf hrl (hds hmb') hlp us hus lvls pins hfn
+
+end Pins
+
+/-! ## 3. The `ih` data across the recursors' cons -/
+
+/-- **The `ih` pieces of recursor `c`'s `j`-th rule resolve, annotations forgotten** (the pieces
+`genIhdS` evaluates: the `ih` binders, the index arguments, the applied field). -/
+@[expose] def GenIhdRNF (env : Env) (g : ClassGen) (rd : ClassRead) (c j : Nat) : Prop :=
+  ∀ q ∈ (genCtorAt g rd c j).recs,
+    (∀ b ∈ (((g.ihParts q.2.1 q.2.2
+        ((((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
+          (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []) (genCtorAt g rd c j).tyN)).getD
+          []).getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], [])).1.map
+          g.binder), RNF env b) ∧
+    (∀ e ∈ ((g.ihParts q.2.1 q.2.2
+        ((((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
+          (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []) (genCtorAt g rd c j).tyN)).getD
+          []).getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], [])).2,
+        RNF env e) ∧
+    RNF env (Expr.mkAppN ((((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
+          (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []).getD q.1 default)
+      ((g.ihParts q.2.1 q.2.2
+        ((((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
+          (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []) (genCtorAt g rd c j).tyN)).getD
+          []).getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], [])).1)
+
+/-- **The `ih` data reads alike in two models agreeing on `env`**, where its pieces resolve. -/
+theorem genIhdS_congr {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
+    {g : ClassGen} {rd : ClassRead} {c j : Nat} (h : GenIhdRNF env g rd c j) (ψ : Name → Nat)
+    (xs fs : List V) : genIhdS M' ψ g rd xs c j fs = genIhdS M ψ g rd xs c j fs := by
+  unfold genIhdS
+  refine List.map_congr_left fun q hq => ?_
+  obtain ⟨hb, he, hx⟩ := h q hq
+  simp only
+  rw [← openTele_congr_M_rnf hM ρ₀ _ _ _ hb]
+  congr 1
+  · funext as
+    exact List.map_congr_left fun e hei => (eval_congr_M_rnf hM ρ₀ (he e hei)).symm
+  · funext as
+    exact (eval_congr_M_rnf hM ρ₀ hx).symm
+
+/-! ### The pieces resolve, from the stored type -/
+
+omit [SetTheory V] in
+/-- The slot the generator finds is a minor slot of the class and the name. -/
+theorem genSlotOf_slot {g : ClassGen} {c : Nat} {C : Name} {s : Nat}
+    (h : genSlotOf g c C = some s) : ∃ ihs0, g.slots[s]? = some (.minor c C ihs0) := by
+  unfold genSlotOf at h
+  have hs := List.mem_range.mp (List.mem_of_find?_eq_some h)
+  have hp := List.find?_some h
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hs, Option.getD_some] at hp
+  revert hp
+  cases hsl : g.slots[s] with
+  | motive _ => intro hp; exact nomatch hp
+  | minor c' C' ihs0 =>
+    intro hp
+    simp only [Bool.and_eq_true, beq_iff_eq] at hp
+    obtain ⟨rfl, rfl⟩ := hp
+    exact ⟨ihs0, by rw [List.getElem?_eq_getElem hs, hsl]⟩
+
+omit [SetTheory V] in
+theorem inj_of_nodup_map {α β : Type} {f : α → β} :
+    ∀ {l : List α}, (l.map f).Nodup → ∀ {a b : α}, a ∈ l → b ∈ l → f a = f b → a = b
+  | [], _, _, _, ha, _, _ => nomatch ha
+  | x :: l, hnd, a, b, ha, hb, he => by
+    rw [List.map_cons, List.nodup_cons] at hnd
+    rcases List.mem_cons.mp ha with ha' | ha'
+    · rcases List.mem_cons.mp hb with hb' | hb'
+      · rw [ha', hb']
+      · subst ha'; exact absurd (he ▸ List.mem_map_of_mem hb') hnd.1
+    · rcases List.mem_cons.mp hb with hb' | hb'
+      · subst hb'; exact absurd (he.symm ▸ List.mem_map_of_mem ha') hnd.1
+      · exact inj_of_nodup_map hnd.2 ha' hb' he
+
+omit [SetTheory V] in
+theorem map_eq_getD {α β : Type} {f : α → β} (d : α) :
+    ∀ {l l' : List α}, l.map f = l'.map f → ∀ i, f (l.getD i d) = f (l'.getD i d)
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => nomatch h
+  | _ :: _, [], h, _ => nomatch h
+  | a :: l, a' :: l', h, i => by
+    simp only [List.map_cons, List.cons.injEq] at h
+    cases i with
+    | zero => simpa using h.1
+    | succ i => simpa using map_eq_getD d h.2 i
+
+omit [SetTheory V] in
+/-- At distinct names, the constructor found by its name is itself. -/
+theorem find?_name_self {l : List ClassCtor} (hnd : (l.map (·.cv.name)).Nodup) {x x' : ClassCtor}
+    (hx : x ∈ l) (h : l.find? (·.cv.name == x.cv.name) = some x') : x' = x := by
+  have hx' := List.mem_of_find?_eq_some h
+  have hn : x'.cv.name = x.cv.name := by simpa using List.find?_some h
+  exact inj_of_nodup_map hnd hx' hx hn
+
+omit [SetTheory V] in
+/-- A recursive field's index is a field. -/
+theorem ClassCtor.recs_lt {x : ClassCtor} {q : Nat × Nat × Nat} (hq : q ∈ x.recs) : q.1 < x.nF := by
+  unfold ClassCtor.recs at hq
+  obtain ⟨i, hi, hq⟩ := List.mem_filterMap.mp hq
+  revert hq
+  cases x.kinds.getD i .ordinary with
+  | ordinary => intro hq; exact nomatch hq
+  | recursive t tele =>
+    intro hq
+    simp only [Option.some.injEq] at hq
+    rw [← hq]; exact List.mem_range.mp hi
+
+omit [SetTheory V] in
+/-- The binders and the leaf of an `ih`: its variables are free variables. -/
+theorem ihParts_fvars {g : ClassGen} {t tele : Nat} {w : Expr} {d : Nat} {xs idx : List Expr}
+    (h : g.ihParts t tele w d = some (xs, idx)) : ∀ y ∈ xs, ∃ i T, y = .fvar i T := by
+  unfold ClassGen.ihParts at h
+  obtain ⟨⟨ys, leaf⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
+  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, -⟩ := h
+  intro y hy
+  obtain ⟨k, hk⟩ := List.getElem?_of_mem hy
+  obtain ⟨T, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ hop k y hk
+  exact ⟨_, T, rfl⟩
+
+omit [SetTheory V] in
+/-- Two lists agreeing after a map: every element of the first has a partner in the second. -/
+theorem exists_of_map_eq {α β : Type} {f : α → β} {l l' : List α} (h : l.map f = l'.map f)
+    {a : α} (ha : a ∈ l) : ∃ a' ∈ l', f a' = f a := by
+  have : f a ∈ l'.map f := h ▸ List.mem_map_of_mem ha
+  exact List.mem_map.mp this
+
+/-- **The `ih` pieces resolve where the shared prefix does** (the minor premise of the rule's
+constructor is a binder of the prefix): the rule's pieces are the minor premise's `ih` pieces
+opened at the rule frame (`targetPiDomsWith_erase`, `ihParts_erase`). -/
+theorem genIhdRNF_of {env : Env} {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead}
+    {c j : Nat} (hnd : ((g.ctors.getD (genClsOf rd c) []).map (·.cv.name)).Nodup)
+    (hpre : ∀ b ∈ g.pre, RNF env b)
+    (hx : genCtorAt g rd c j ∈ g.ctors.getD (genClsOf rd c) [])
+    {recOf : Nat → Option Name} {rlvls : List Level} {gen : Expr}
+    (hgen : ConLeche.classGenRule g recOf rlvls (genClsOf rd c) (genCtorAt g rd c j) = some gen) :
+    GenIhdRNF env g rd c j := by
+  unfold GenIhdRNF
+  generalize genCtorAt g rd c j = x at hx hgen ⊢
+  obtain ⟨s, fvs, res, ws, ihs, hslot, -, hop, hws, -, -, hih⟩ := classGenRule_spec hgen
+  obtain ⟨ihs0, hss⟩ := genSlotOf_slot hslot
+  obtain ⟨x', T', hfind, hmin, hpreT⟩ := ConLeche.ClassGen.prefixBinders_minor hg hss
+  obtain rfl := find?_name_self hnd hx hfind
+  have hT' : RNF env T' := hpre T' (List.mem_of_getElem? hpreT)
+  obtain ⟨fvs', res', ws', ihs', concl, hop', hws', rfl, -, hih'⟩ := minorTy_spec' hmin
+  have hT2 := (RNF.closeTelescope _ _ _ hT').1
+  have hfl := ConLeche.Verify.openPisAtFvars_length _ hop
+  have hfl' := ConLeche.Verify.openPisAtFvars_length _ hop'
+  have hfv : ∀ y ∈ fvs, ∃ i T, y = .fvar i T := fun y hy => by
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem hy
+    obtain ⟨T, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ hop k y hk
+    exact ⟨_, T, rfl⟩
+  have hfv' : ∀ y ∈ fvs', ∃ i T, y = .fvar i T := fun y hy => by
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem hy
+    obtain ⟨T, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ hop' k y hk
+    exact ⟨_, T, rfl⟩
+  have hwsE := targetPiDomsWith_erase fvs fvs' hfv hfv' (by rw [hfl, hfl']) rfl hws hws'
+  intro q hq
+  obtain ⟨l, hl⟩ := List.getElem?_of_mem hq
+  obtain ⟨xs, idx, r, ih, -, hpart, -, -⟩ := hih l q hl
+  obtain ⟨xs', idx', hpart', hihl⟩ := hih' l q hl
+  have hih2 := hT2 _ (List.mem_append_right _ (List.mem_of_getElem? hihl))
+  obtain ⟨hbs', hbody'⟩ := RNF.closeTelescope _ _ _ hih2
+  have hidx' := ((RNF.mkAppN _ _).mp hbody').2
+  have hwq : eraseFVars (ws.getD q.1 default) = eraseFVars (ws'.getD q.1 default) := by
+    exact map_eq_getD default hwsE q.1
+  obtain ⟨hxsE, hidxE⟩ := ihParts_erase hwq hpart hpart'
+  simp only [hop, hws, hpart, Option.map_some, Option.getD_some]
+  refine ⟨fun b hb => ?_, fun e he => ?_, ?_⟩
+  · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hb
+    obtain ⟨y', hy', hE⟩ := exists_of_map_eq hxsE hy
+    have := (RNF.of_erase hE).mp (hbs' _ (List.mem_map_of_mem hy'))
+    exact this
+  · obtain ⟨e', he', hE⟩ := exists_of_map_eq hidxE he
+    exact (RNF.of_erase hE).mp (hidx' _ (List.mem_append_left _ he'))
+  · refine (RNF.mkAppN _ _).mpr ⟨?_, fun y hy => ?_⟩
+    · have hq1 : q.1 < fvs.length := by rw [hfl]; exact ClassCtor.recs_lt hq
+      obtain ⟨i, T, he⟩ := hfv _ (List.getElem_mem hq1)
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hq1, Option.getD_some, he]
+      exact RNF.fvar i T
+    · obtain ⟨i, T, rfl⟩ := ihParts_fvars hpart y hy
+      exact RNF.fvar i T
+
 end ConLeche.Model
