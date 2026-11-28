@@ -6,6 +6,7 @@ public import ConLeche.Model.Inductives.PosDerivAccS
 public import ConLeche.Model.RulesS.OpenKit
 public import ConLeche.Model.Env.BlockLfpTupS
 public import ConLeche.Model.Inductives.BlockFormersS
+public import ConLeche.Model.Inductives.BlockAccS
 public import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Model.Inductives.NestPosOut
@@ -351,13 +352,6 @@ end HoleFrame
 
 /-! ## The walk's crest at the hole frames -/
 
-/-- **The hole frames** at the parameters `ps`: the parameters, then the holes of a tuple of the
-tuple space (the frames the walk's crest is read at). -/
-@[expose] def holeFramesS (d : BlockDataS V) (ψ : Name → Nat) (ps : List V) :
-    (Nat → V) → Prop :=
-  fun σ => ∃ X, InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X ∧
-    σ = blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) []
-
 /-- **A checked constant's type is closed and graded** (the constant check's sort row). -/
 theorem checked_graded {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
     {cv : ConstantVal} (h : ConLeche.checkConstantVal (pureOps .verified) env cv = .ok ())
@@ -514,21 +508,23 @@ theorem crest_frameDom (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M m₁.M
     (hparsFit : ∀ t, t < p.k → ∀ (ψ : Name → Nat) (ps : List V),
       FitsS ((BlockDataS.ofRun m.M p isorts).pars t ψ) ps ↔
         FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps)
-    {ctx : NestCtx} {holes : List Expr}
-    (hctx : ConLeche.blockNestCtx (m := CheckM) p env₁.find? = .ok (ctx, holes))
+    (hk0 : 0 < p.k) {fvsP holes : List Expr} {rest : Expr}
+    (hop0 : openPisAtFvars p.nP (blkMem p 0).cvT.type 0 = some (fvsP, rest))
+    (hholes : ConLeche.nestHoles (p.nestCtx fvsP env₁.find?) = some holes)
     {cty crest ty : Expr} {u : Level} (hcf : cty.hasFvar = false)
     (hcb : cty.looseBVarsBounded 0 = true)
-    (hcrest : ConLeche.nestCrest ctx.names (p.lps.map .param) ctx.params holes cty = some crest)
-    (hinf : (pureOps .verified).inferType env₁ (ctx.hiAt 0) crest = .ok ty)
-    (hsort : (pureOps .verified).ensureSort env₁ (ctx.hiAt 0) ty = .ok u)
+    (hcrest : ConLeche.nestCrest p.memberNames (p.lps.map .param) fvsP holes cty = some crest)
+    (hinf : (pureOps .verified).inferType env₁ (p.nP + p.k) crest = .ok ty)
+    (hsort : (pureOps .verified).ensureSort env₁ (p.nP + p.k) ty = .ok u)
     (ψ : Name → Nat) {ps : List V}
     (hps : FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps) :
-    ctx.hiAt 0 = p.nP + p.k ∧ Frame (ctx.hiAt 0) crest ∧
+    Frame (p.nP + p.k) crest ∧
       FrameDomS m₁.M ψ (holeFramesS (BlockDataS.ofRun m.M p isorts) ψ ps) crest := by
-  obtain ⟨cvTa0, fvsP, rest, hcv0, hop0, rfl, hholes⟩ := ConLeche.blockNestCtx_inv hctx
+  have hcv0 : p.formers.head? = some (blkMem p 0).cvT := by
+    rw [List.head?_eq_getElem?]
+    simp only [BlockShape.formers, List.getElem?_map, blkMem_getElem? hk0, Option.map_some]
+  generalize (blkMem p 0).cvT = cvTa0 at hop0 hcv0
   have hk : p.memberNames.length = p.k := by simp [BlockShape.memberNames, BlockShape.k]
-  have hhi : (p.nestCtx fvsP env₁.find?).hiAt 0 = p.nP + p.k := by
-    simp only [NestCtx.hiAt, BlockShape.nestCtx, hk, Nat.add_zero]
   have hgr := fun ms (hms : ms ∈ p.members) => checked_graded m hoff (hchk ms hms)
   have hcl : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false ∧
       ms.cvT.type.looseBVarsBounded 0 = true := fun ms hms =>
@@ -543,11 +539,6 @@ theorem crest_frameDom (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M m₁.M
     simp [BlockShape.formers, hms0] at hcv0; exact hcv0
   subst hcv0'
   have hb0 : blkMem p 0 = ms0 := blkMem_of_getElem? (by rwa [List.head?_eq_getElem?] at hms0)
-  have hk0 : 0 < p.k := by
-    show 0 < p.members.length
-    cases h : p.members with
-    | nil => simp [h] at hms0
-    | cons _ _ => simp
   have hms0m : ms0 ∈ p.members := List.mem_of_mem_head? hms0
   obtain ⟨hf0, hbb0, hr0, -, hwd0⟩ := hgr ms0 hms0m ψ
   have hs0 : (ms0.cvT.type.stripPis p.nP).isSome = true := by
@@ -566,14 +557,13 @@ theorem crest_frameDom (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M m₁.M
   have hwd0₁ : WellDenoted m₁.M ψ σ₀ ρ₀ ms0.cvT.type := (WD_congr_M hag₁ _ hr0).mp hwd0.1
   -- the frame
   have hfr : Frame (p.nP + p.k) crest := by
-    refine ⟨ConLeche.WScoped_nestCrest hcf (by simp [BlockShape.nestCtx, hk, hlenH])
+    refine ⟨ConLeche.WScoped_nestCrest hcf (by simp [hk, hlenH])
         (fun x hx => (hvar x hx).1) hcrest,
       looseBVarsBounded_nestCrest' hcb (fun x hx => (hvar x hx).2) hcrest, fun l hl => ?_⟩
     obtain ⟨a, ha, hla⟩ := ConLeche.fvarLeaves_nestCrest hcf
-      (by simp [BlockShape.nestCtx, hk, hlenH]) hcrest l hl
+      (by simp [hk, hlenH]) hcrest l hl
     simpa [Expr.fvarTypeD] using hbnd _ (hlf a ha l hla)
-  rw [hhi] at hinf hsort ⊢
-  refine ⟨rfl, hfr, ?_⟩
+  refine ⟨hfr, ?_⟩
   -- the frames
   rintro σ ⟨X, hX, rfl⟩
   have hσp : ∀ l, l < p.nP → blockFrame p.nP p.k ps
@@ -622,7 +612,7 @@ theorem crest_frameDom (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M m₁.M
       ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) []) crest := by
     intro l hl
     obtain ⟨a, ha, hla⟩ := ConLeche.fvarLeaves_nestCrest hcf
-      (by simp [BlockShape.nestCtx, hk, hlenH]) hcrest l hl
+      (by simp [hk, hlenH]) hcrest l hl
     exact hplace a ha l hla
   have hcl₁ := harvestClaims m₁ hoff₁ ψ
   obtain ⟨hwdc, hwdty, hmem⟩ := hcl₁.infer hinf hfr _ hσc
@@ -835,5 +825,119 @@ theorem fields_teleEq_openDom {env env₁ : Env} {m : EnvModelS V env} {m₁ : E
     ← evalTele_erasedEq _ _ _ _ hE]
   exact teleEq_openDomE p.nP p.k ps hs crest _ crest [] (fun _ => by simp) (by simpa using
     hw.fvarsBelow) (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
+
+/-! ## The crest's body under fitting fields -/
+
+omit [SetTheory V] in
+/-- Instantiating a spine headed by a free variable instantiates its arguments. -/
+theorem getAppArgs_instantiate1_fvarHead {v : Expr} {k i : Nat} {ty : Expr} :
+    ∀ (E : Expr), E.getAppFn = .fvar i ty →
+      (E.instantiate1 v k).getAppFn = .fvar i ty ∧
+        (E.instantiate1 v k).getAppArgs = E.getAppArgs.map (·.instantiate1 v k) := by
+  intro E
+  induction E with
+  | app f a ihf _ =>
+    intro h
+    simp only [Expr.getAppFn] at h
+    obtain ⟨h1, h2⟩ := ihf h
+    simp only [Expr.instantiate1, Expr.getAppFn, Expr.getAppArgs, h1, h2, List.map_append,
+      List.map_cons, List.map_nil, true_and]
+  | fvar => intro h; simp_all [Expr.instantiate1, Expr.getAppFn, Expr.getAppArgs]
+  | _ => intro h; simp [Expr.getAppFn] at h
+
+/-- **The opened rest's arguments read as the telescope body's** under the field values, at a
+frame holding the fields at their levels, when the body is headed by a free variable. -/
+theorem openRestE_args_eval {M : Name → List Nat → V} {φ : Name → Nat} :
+    ∀ (n : Nat) {e : Expr} {d : Nat} (σ : Nat → V) (fs : List V) {i : Nat} {ty : Expr},
+      (e.stripPis n).isSome = true → Expr.fvarsBelow d e → fs.length = n →
+      (∀ l, l < n → σ (d + l) = fs.getD l empty) → (piBody n e).getAppFn = .fvar i ty →
+      (openRestE e d n).getAppArgs.map (fun x => evalF M φ x σ) =
+        (piBody n e).getAppArgs.map (eval M φ σ (pushList fs ρ₀))
+  | 0, e, d, σ, fs, i, ty, _, _, hl, _, _ => by
+    obtain rfl := List.eq_nil_of_length_eq_zero hl
+    rfl
+  | n + 1, .forallE A B, d, σ, fs, i, ty, hs, hfb, hl, hσ, hh => by
+    simp only [Expr.stripPis, Option.isSome_map] at hs
+    obtain ⟨f, fs', rfl⟩ : ∃ f fs', fs = f :: fs' := by
+      cases fs with
+      | nil => simp at hl
+      | cons f fs' => exact ⟨f, fs', rfl⟩
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+    have hbB : Expr.fvarsBelow d B := hfb.2
+    have hpb : piBody (n + 1) (.forallE A B) = piBody n B := rfl
+    rw [hpb] at hh ⊢
+    have hs' := Expr.stripPis_instantiate1_isSome (v := .fvar d A) n 0 hs
+    have hpi := RulesS.piBody_instantiate1 (.fvar d A) n 0 hs
+    rw [Nat.zero_add] at hpi
+    obtain ⟨hh', hargs⟩ := getAppArgs_instantiate1_fvarHead (v := .fvar d A) (k := n) _ hh
+    have ih := openRestE_args_eval (M := M) (φ := φ) n (e := B.instantiate1 (.fvar d A))
+      (d := d + 1) σ fs' hs'
+      (ConLeche.Expr.fvarsBelow_instantiate1 0 hbB) hl
+      (fun l hl' => by
+        have := hσ (l + 1) (by omega)
+        rw [show d + (l + 1) = d + 1 + l by omega] at this
+        simpa using this) (by rw [hpi]; exact hh')
+    show (openRestE (B.instantiate1 (.fvar d A)) (d + 1) n).getAppArgs.map _ = _
+    rw [ih, hpi, hargs, List.map_map]
+    refine List.map_congr_left fun x hx => ?_
+    show eval M φ σ (pushList fs' ρ₀) (x.instantiate1 (.fvar d A) n) =
+      eval M φ σ (pushList fs' (push f ρ₀)) x
+    rw [eval_instantiate1 (by simp [Expr.looseBVarsBounded]), eval_fvar,
+      show σ d = f by simpa using hσ 0 (by omega), ← hl,
+      show fs'.length = 0 + fs'.length by simp, ← pushList_instE, instE_zero]
+  | _ + 1, .bvar _, _, _, _, _, _, hs, _, _, _, _ | _ + 1, .fvar _ _, _, _, _, _, _, hs, _, _, _, _
+  | _ + 1, .sort _, _, _, _, _, _, hs, _, _, _, _ | _ + 1, .const _ _, _, _, _, _, _, hs, _, _, _, _
+  | _ + 1, .app _ _, _, _, _, _, _, hs, _, _, _, _ | _ + 1, .lam _ _, _, _, _, _, _, hs, _, _, _, _
+  | _ + 1, .letE _ _ _, _, _, _, _, _, hs, _, _, _, _ | _ + 1, .lit _, _, _, _, _, _, hs, _, _, _, _
+  | _ + 1, .proj _ _ _, _, _, _, _, _, hs, _, _, _, _ => by simp [Expr.stripPis] at hs
+
+/-- **A graded type's body is a graded type along every fit.** -/
+theorem WDTy_piBody_of_fit {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
+    ∀ (k : Nat) {C : Expr} {ρ : Nat → V} {zs : List V},
+    (C.stripPis k).isSome = true → WellDenotedTy M φ σ ρ C →
+    FitsS (evalTele M φ σ k ρ C) zs → WellDenotedTy M φ σ (pushList zs ρ) (piBody k C)
+  | 0, C, ρ, zs, _, hw, hfit => by
+    cases zs with
+    | nil => exact hw
+    | cons _ _ => exact absurd hfit (by simp [evalTele, FitsS])
+  | k + 1, .forallE A B, ρ, zs, hs, hw, hfit => by
+    simp only [Expr.stripPis, Option.isSome_map] at hs
+    cases zs with
+    | nil => exact absurd hfit (by simp [evalTele, FitsS])
+    | cons z zs' =>
+      simp only [evalTele, FitsS_cons] at hfit
+      obtain ⟨hw1, -⟩ := hw
+      rw [WD_forallE] at hw1
+      exact WDTy_piBody_of_fit k (ρ := push z ρ) hs ⟨hw1.2.2.1 z hfit.1, hw1.2.2.2 z hfit.1⟩
+        hfit.2
+  | _ + 1, .bvar _, _, _, hs, _, _ | _ + 1, .fvar _ _, _, _, hs, _, _
+  | _ + 1, .sort _, _, _, hs, _, _ | _ + 1, .const _ _, _, _, hs, _, _
+  | _ + 1, .app _ _, _, _, hs, _, _ | _ + 1, .lam _ _, _, _, hs, _, _
+  | _ + 1, .letE _ _ _, _, _, hs, _, _ | _ + 1, .lit _, _, _, hs, _, _
+  | _ + 1, .proj _ _ _, _, _, hs, _, _ => by simp [Expr.stripPis] at hs
+
+/-- **An abstraction over a telescope, applied along a spine to something other than the point,
+was applied to a fit** (each step a graph, never the point, so each argument lies in its
+domain). -/
+theorem fitsS_of_appList_lamTele : ∀ {n : Nat} (T : TeleS V n) (g : List V → V) (as : List V),
+    as.length = n → SpineOk (lamTele T g) as → appList (lamTele T g) as ≠ pt → FitsS T as
+  | _, .nil, _, as, hl, _, _ => by
+    obtain rfl := List.eq_nil_of_length_eq_zero hl
+    trivial
+  | _, .cons A T, g, as, hl, hsp, hne => by
+    obtain ⟨a, as', rfl⟩ : ∃ a as', as = a :: as' := by
+      cases as with
+      | nil => simp at hl
+      | cons a as' => exact ⟨a, as', rfl⟩
+    obtain ⟨happ, hsp'⟩ := hsp
+    have hne' : appList (SetTheory.app (lamTele (.cons A T) g) a) as' ≠ pt := hne
+    have hlam : lamTele (.cons A T) g = lamV A fun a => lamTele (T a) fun as => g (a :: as) := rfl
+    by_cases hpt : lamTele (.cons A T) g = pt
+    · rw [hpt, app_pt, appList_pt] at hne'; exact absurd rfl hne'
+    rw [hlam] at hpt happ hne' hsp'
+    rw [lamV_eq_graph hpt] at happ
+    obtain ⟨-, ha⟩ := appliesTo_graph.mp happ
+    rw [app_lamV ha] at hne' hsp'
+    exact ⟨ha, fitsS_of_appList_lamTele (T a) _ as' (by simpa using hl) hsp' hne'⟩
 
 end ConLeche.Model
