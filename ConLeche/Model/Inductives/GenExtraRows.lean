@@ -21,7 +21,12 @@ Discharges named class premises of `genRecRuleExtraS` / `genRecRuleFitS`
   point: the constructor's type concludes in its member (`LfpOwn.ctorConcl`), whose stored type
   is a tower over `univ (D.w ψ)` (`LfpReadsS`), so the conclusion is a truth value;
 * `genExtraPS_of` — (P) (`GenExtraPS`): where the recursor's major domain holds the point, the
-  class is `Prop`-valued (`genExtra_S_core`, the family's split), so `ctorApp_pt_of_w0` applies.
+  class is `Prop`-valued (`genExtra_S_core`, the family's split), so `ctorApp_pt_of_w0` applies;
+  its premises: `GenCtorIdS` (the rule's constructor is the class's `j`-th), the class datum
+  recorded (`∈ mC.lfpBlocks`, giving `LfpReadsS`/`LfpCtorReadsS`), `CtorConclS` (the datum's
+  constructors conclude in their member, `LfpOwn.ctorConcl`), `GenLvS` (the constructor's levels
+  at a fired spine are the class's — the rule decoding's level row) and the datum's level
+  parameters distinct.
 -/
 
 namespace ConLeche.Model
