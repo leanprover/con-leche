@@ -10,7 +10,6 @@ public import ConLeche.Verify.StrLitExpr
 import ConLeche.Verify.InstList
 public import ConLeche.Verify.InstSpine
 import ConLeche.Verify.IotaReduct
-meta import ConLeche.Verify.KnotInv
 
 public section
 
@@ -235,7 +234,6 @@ theorem inferTypeCore_app_inv {env : Env} {d : Nat} {f a t : Expr}
 
 /-- Inversion for the ∀-rule of `inferTypeCore` (task #100 stage 6:
 the codomain sort is inferred from the opened body). -/
-@[knot_inv inferTypeCore_forall_inv]
 theorem inferBody_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
     {ty body t : Expr}
     (h : inferBody r env d (.forallE ty body) = .ok t) :
@@ -277,6 +275,16 @@ theorem inferBody_forall_inv {r : CoreFns CheckM} {env : Env} {d : Nat}
   rw [hes] at h
   simp only [pure, Except.pure, Except.ok.injEq] at h
   exact ⟨tty, u, bt, v, rfl, hwt, rfl, hes, h.symm⟩
+
+/-- `inferBody_forall_inv` at the knot. -/
+theorem inferTypeCore_forall_inv {env : Env} {d : Nat} {ty body t : Expr}
+    (h : inferTypeCore mode eager env d (.forallE ty body) = .ok t) :
+    ∃ tty u bt v, inferTypeCore mode eager env d ty = .ok tty ∧
+      whnf mode eager env d tty = .ok (.sort u) ∧
+      inferTypeCore mode eager env (d + 1) (body.instantiate1 (.fvar d ty)) = .ok bt ∧
+      ensureSortCore mode eager env (d + 1) bt = .ok v ∧
+      t = .sort (.imax u v) :=
+  inferBody_forall_inv (by rwa [inferTypeCore_unfold] at h)
 
 /-- Inversion for `ensureSortCore`: the subject whnfs to the sort. -/
 theorem ensureSort_inv {r : CoreFns CheckM} {env : Env} {d : Nat} {t : Expr} {u : Level}

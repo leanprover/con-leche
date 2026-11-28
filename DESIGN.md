@@ -126669,3 +126669,10 @@ is the lane's `audit.md`.
   `pureOps_{inferType,isDefEq,ensureSort}` equations (used by `simp only`).
 * Numbers: `ConLeche/` 307 833 → 307 225 lines (−608; 36 files, +195 −803);
   theorems 10 069 → 10 015; one module fewer (`Kernel/CoreIO`).
+
+**`@[knot_inv]` withdrawn (2026-11-28).**  After the clean-up removed the
+knot-level corollaries nothing used, the generator produced three used lemmas
+(`inferTypeCore_forall_inv`, `Rules.inferTypeCore_fvar_inv`,
+`Rules.inferTypeCore_const_inv_full`); those are hand-written one-line
+corollaries again (`… := X_body_inv (by rwa [inferTypeCore_unfold] at h)`), and
+`Verify/KnotInv.lean` with its shake/plan entries is gone (−177 lines net).

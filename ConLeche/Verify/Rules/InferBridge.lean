@@ -2,11 +2,7 @@ module
 
 public import ConLeche.Verify.Rules.Defs
 import ConLeche.Verify.InferLemmas
--- the `@[knot_inv]` corollaries below are public declarations whose proofs
--- use `inferTypeCore_unfold`
-public import ConLeche.Verify.Knot
 import ConLeche.Verify.InferIOLemmas
-meta import ConLeche.Verify.KnotInv
 
 public section
 
@@ -57,7 +53,6 @@ theorem inferBody_sort_inv {d : Nat} {u : Level} {t : Expr}
   exact h.symm
 
 /-- The `.fvar` clause: the scope guard and the stored annotation. -/
-@[knot_inv inferTypeCore_fvar_inv]
 theorem inferBody_fvar_inv {d idx : Nat} {ty t : Expr}
     (h : inferBody r env d (.fvar idx ty) = .ok t) :
     idx < d ∧ t = ty := by
@@ -69,6 +64,11 @@ theorem inferBody_fvar_inv {d idx : Nat} {ty t : Expr}
   · rw [ite_eq_right hlt] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- `inferBody_fvar_inv` at the knot. -/
+theorem inferTypeCore_fvar_inv {d idx : Nat} {ty t : Expr}
+    (h : inferTypeCore mode eager env d (.fvar idx ty) = .ok t) : idx < d ∧ t = ty :=
+  inferBody_fvar_inv (by rwa [inferTypeCore_unfold] at h)
+
 /-- The `.bvar` clause throws. -/
 theorem inferBody_bvar_inv {d i : Nat} {t : Expr}
     (h : inferBody r env d (.bvar i) = .ok t) : False := by
@@ -78,7 +78,6 @@ theorem inferBody_bvar_inv {d i : Nat} {t : Expr}
 and the instantiated type
 (`inferTypeCore_const_inv` drops the arity — it is consumed inside its
 own `split`). -/
-@[knot_inv inferTypeCore_const_inv_full]
 theorem inferBody_const_inv {d : Nat} {n : Name} {us : List Level}
     {t : Expr} (h : inferBody r env d (.const n us) = .ok t) :
     ∃ ci, env.find? n = some ci ∧
@@ -98,6 +97,14 @@ theorem inferBody_const_inv {d : Nat} {n : Name} {us : List Level}
       exact ⟨ci, rfl, hlen, h.symm⟩
     · rw [ite_eq_right hlen] at h
       simp [throw, throwThe, MonadExceptOf.throw] at h
+
+/-- `inferBody_const_inv` at the knot. -/
+theorem inferTypeCore_const_inv_full {d : Nat} {n : Name} {us : List Level} {t : Expr}
+    (h : inferTypeCore mode eager env d (.const n us) = .ok t) :
+    ∃ ci, env.find? n = some ci ∧
+      us.length = ci.toConstantVal.levelParams.length ∧
+      t = ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us :=
+  inferBody_const_inv (by rwa [inferTypeCore_unfold] at h)
 
 /-- The `Nat`-literal clause: the support guard and `Nat`. -/
 theorem inferBody_natLit_inv {d k : Nat} {t : Expr}

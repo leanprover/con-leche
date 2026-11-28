@@ -54,12 +54,6 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
-    # @[knot_inv] (agent/fuelfree): the generated knot-level corollaries in
-    # `Rules/InferBridge.lean` are public declarations whose proofs name
-    # `inferTypeCore_unfold`; the census sees no source identifier.  Measured by
-    # demoting it alone (unknown constant `ConLeche.inferTypeCore_unfold`,
-    # `InferBridge.lean:50`).
-    ('ConLeche.Verify.Rules.InferBridge', 'ConLeche.Verify.Knot'),
     # knot_induct₂ (agent/fuelfree): `EnvExt.lean`'s statements name `pureFns` (`knot_ext`),
     # `whnfTelescope` and `reducedFormer` through this; the census attributes them elsewhere.
     # Measured by demoting it alone (unknown identifier `pureFns`,
