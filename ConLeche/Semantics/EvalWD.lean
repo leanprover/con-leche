@@ -67,6 +67,11 @@ noncomputable def charListVal (M : Name → List Nat → V) (cs : List Char) : V
       app (app (app (M ConLeche.listConsName [0]) (M ConLeche.charName []))
         (app (M ConLeche.charOfNatName []) (natLitVal M c.toNat))) acc
 
+theorem charListVal_cons (M : Name → List Nat → V) (c : Char) (cs : List Char) :
+    charListVal M (c :: cs) =
+      app (app (app (M ConLeche.listConsName [0]) (M ConLeche.charName []))
+        (app (M ConLeche.charOfNatName []) (natLitVal M c.toNat))) (charListVal M cs) := rfl
+
 theorem strLitVal_eq (M : Name → List Nat → V) (s : String) :
     strLitVal M s = app (M ConLeche.stringOfListName []) (charListVal M s.toList) := rfl
 
@@ -409,6 +414,132 @@ theorem WD_zeta {T v b : Expr} (hv : v.looseBVarsBounded 0 = true) {ρ : BVarIdx
   rw [WD_letE]
   exact ⟨fun h => ⟨h.1, (WD_inst0 hv b h.1).mpr h.2⟩,
     fun h => ⟨h.1, (WD_inst0 hv b h.1).mp h.2⟩⟩
+
+/-- **Level instantiation**, for the invariant. -/
+theorem WD_instLevels {M : Name → List Nat → V} {φ : LevelParam → Nat} {σ : Nat → V}
+    (ks : List Name) (us : List Level) :
+    ∀ (e : Expr) (ρ : BVarIdx → V),
+      WellDenoted M φ σ ρ (e.instantiateLevelParams ks us) ↔
+        WellDenoted M (Level.substFn φ ks us) σ ρ e := by
+  intro e
+  induction e with
+  | bvar | fvar | sort | const => intro _; simp [Expr.instantiateLevelParams]
+  | lit l => intro _; cases l <;> simp [Expr.instantiateLevelParams]
+  | app f a ihf iha =>
+    intro ρ; simp only [Expr.instantiateLevelParams]
+    rw [WD_app, WD_app, ihf, iha, eval_instLevels, eval_instLevels]
+  | lam ty b iht ihb =>
+    intro ρ; simp only [Expr.instantiateLevelParams]
+    rw [WD_lam, WD_lam, iht, eval_instLevels]
+    exact and_congr Iff.rfl (and_congr Iff.rfl (forall_congr' fun x =>
+      imp_congr Iff.rfl (ihb _)))
+  | forallE ty b iht ihb =>
+    intro ρ; simp only [Expr.instantiateLevelParams]
+    rw [WD_forallE, WD_forallE, iht, eval_instLevels]
+    refine and_congr Iff.rfl (and_congr Iff.rfl (and_congr (forall_congr' fun x =>
+      imp_congr Iff.rfl (ihb _)) (forall_congr' fun x => imp_congr Iff.rfl ?_)))
+    rw [eval_instLevels]
+  | letE ty v b _ ihv ihb =>
+    intro ρ; simp only [Expr.instantiateLevelParams]
+    rw [WD_letE, WD_letE, ihv, eval_instLevels, ihb]
+  | proj s i e ih =>
+    intro ρ; simp only [Expr.instantiateLevelParams]
+    rw [WD_proj, WD_proj, ih, eval_instLevels]
+
+/-- A stored term at a constant's levels, for the invariant (`eval_instLevels_assign`). -/
+theorem WD_instLevels_assign {M : Name → List Nat → V} {φ : LevelParam → Nat} {σ : Nat → V}
+    {ps : List Name} {us : List Level} (hlen : us.length = ps.length) {e : Expr}
+    (hps : e.allLevelParamsDefined ps = true) (ρ : BVarIdx → V) :
+    WellDenoted M φ σ ρ (e.instantiateLevelParams ps us)
+      ↔ WellDenoted M (Level.assign ps (us.map (Level.eval φ))) σ ρ e := by
+  rw [WD_instLevels]
+  exact WD_congr_φ (fun p hp => (assign_map_eval φ ps us hlen p hp).symm) ρ hps
+
+/-- The literal clauses read the model at the literal's constants only. -/
+theorem natLitOk_congr {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
+    (hz : (env.find? ConLeche.natZeroName).isSome = true)
+    (hs : (env.find? ConLeche.natSuccName).isSome = true) (n : Nat) :
+    (NatLitOk M n ↔ NatLitOk M' n) ∧ natLitVal M n = natLitVal M' n := by
+  induction n with
+  | zero => simp [NatLitOk, natLitVal, hM _ hz]
+  | succ n ih => simp [NatLitOk, natLitVal, hM _ hs, ih.1, ih.2]
+
+/-- **Environment growth**, for the invariant. -/
+theorem WD_congr_M {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
+    {φ : LevelParam → Nat} {σ : Nat → V} :
+    ∀ {e : Expr} (ρ : BVarIdx → V), e.constsResolve env = true →
+      (WellDenoted M φ σ ρ e ↔ WellDenoted M' φ σ ρ e) := by
+  intro e
+  induction e with
+  | bvar | fvar | sort | const => intro _ _; simp
+  | lit l =>
+    intro ρ h
+    cases l with
+    | natVal n =>
+      simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
+      simpa using (natLitOk_congr hM h.1.2 h.2 n).1
+    | strVal s =>
+      simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
+      have hn := natLitOk_congr hM h.1.1.1.1.1.1.1.1.2 h.1.1.1.1.1.1.1.2
+      have hcl : ∀ cs : List Char, (CharListOk M cs ↔ CharListOk M' cs) ∧
+          charListVal M cs = charListVal M' cs := by
+        intro cs
+        induction cs with
+        | nil => simp [CharListOk, charListVal, hM _ h.1.1.1.2, hM _ h.1.2]
+        | cons c cs ih =>
+          simp only [CharListOk, charListVal_cons, hM _ h.1.1.2, hM _ h.1.2, hM _ h.2,
+            (hn c.toNat).1, (hn c.toNat).2, ih.1, ih.2]
+          simp
+      simp only [WD_strLit, StrLitOk, (hcl _).1, (hcl _).2, hM _ h.1.1.1.1.1.2]
+  | app f a ihf iha =>
+    intro ρ h; simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
+    rw [WD_app, WD_app, ihf ρ h.1, iha ρ h.2, eval_congr_M hM ρ h.1, eval_congr_M hM ρ h.2]
+  | lam ty b iht ihb =>
+    intro ρ h; simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
+    rw [WD_lam, WD_lam, iht ρ h.1, eval_congr_M hM ρ h.1]
+    exact and_congr Iff.rfl (and_congr Iff.rfl (forall_congr' fun x =>
+      imp_congr Iff.rfl (ihb _ h.2)))
+  | forallE ty b iht ihb =>
+    intro ρ h; simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
+    rw [WD_forallE, WD_forallE, iht ρ h.1, eval_congr_M hM ρ h.1]
+    refine and_congr Iff.rfl (and_congr Iff.rfl (and_congr (forall_congr' fun x =>
+      imp_congr Iff.rfl (ihb _ h.2)) (forall_congr' fun x => imp_congr Iff.rfl ?_)))
+    rw [eval_congr_M hM _ h.2]
+  | letE ty v b _ ihv ihb =>
+    intro ρ h; simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
+    rw [WD_letE, WD_letE, ihv ρ h.1.2, eval_congr_M hM ρ h.1.2, ihb _ h.2]
+  | proj s i e ih =>
+    intro ρ h; simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
+    rw [WD_proj, WD_proj, ih ρ h.2, eval_congr_M hM ρ (e := e) h.2]
+
+/-! ## Spines and fields -/
+
+/-- **A spine's grading depends on its head only through the head's grading and value**:
+it transfers along an equal-valued graded head (δ's and the head congruences' shape). -/
+theorem WD_mkAppN_head {M : Name → List Nat → V} {φ : LevelParam → Nat} {σ : Nat → V}
+    {ρ : BVarIdx → V} :
+    ∀ (as : List Expr) {f f' : Expr}, eval M φ σ ρ f = eval M φ σ ρ f' →
+      WellDenoted M φ σ ρ f' → WellDenoted M φ σ ρ (Expr.mkAppN f as) →
+      WellDenoted M φ σ ρ (Expr.mkAppN f' as) ∧
+        eval M φ σ ρ (Expr.mkAppN f as) = eval M φ σ ρ (Expr.mkAppN f' as)
+  | [], _, _, heq, hf', _ => ⟨hf', heq⟩
+  | a :: as, f, f', heq, hf', h => by
+    have hrec := WD_mkAppN_head (M := M) (φ := φ) (σ := σ) (ρ := ρ) as
+      (f := .app f a) (f' := .app f' a) (by rw [eval_app, eval_app, heq])
+    have hsub : ∀ (g : Expr) (bs : List Expr), WellDenoted M φ σ ρ (Expr.mkAppN g bs) →
+        WellDenoted M φ σ ρ g := by
+      intro g bs
+      induction bs generalizing g with
+      | nil => exact id
+      | cons b bs ih => intro hg; exact ((WD_app M φ σ ρ g b) ▸ ih _ hg).1
+    have hfa : WellDenoted M φ σ ρ (.app f a) := hsub _ as h
+    rw [WD_app] at hfa
+    exact hrec (by rw [WD_app, ← heq]; exact ⟨hf', hfa.2⟩) h
+
+/-- A field of the point is the point. -/
+theorem field_pt : ∀ i : Nat, field i (pt : V) = pt
+  | 0 => sfst_pt
+  | i + 1 => by simp only [field, ssnd_pt]; exact field_pt i
 
 end Subst
 
