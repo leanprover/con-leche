@@ -22,6 +22,8 @@ telescope (`TeleS`, `SetModel/TupleTower.lean`) and every frame a list of values
 | `resIdx ψ c j : List Term` under the fields | `resIdx ψ c j ps hs fs : List V` |
 | `idx ψ ρp c = idxSet (u c ψ) ρp (ids c ψ)` | `idx ψ ps c = towerSet (u c ψ) (ids c ψ ps)` |
 | `holeVal` (`holeFam`, a λ-tower over a Term telescope) | `lamTele (ids m ψ ps) …` |
+| `tupW u is` | `ptAt u (mkTower is)` |
+| `FieldsEqOn` (Term domains agreeing under `Sat`) | `TeleEq` |
 | `frame ψ ρp X` (`consList` of the holes) | `holes ψ ps X : List V` |
 | `SpineFit`, `IdxOk`, `FieldsOkB` | `FitsS`, `TeleIn` |
 | the leaf `acval (member mm) ψ` | `M (member mm) (lps.map ψ)` (the block's level parameters `lps`) |
@@ -32,14 +34,10 @@ analysis, the fit's growth — are proved here on the value datum exactly as on 
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory
-open ConLeche.SetTheory.Tower (TeleS FitsS projS towerSet mkTower)
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq projS towerSet mkTower ptAt)
 open ConLeche (Name Level Env Expr ConstantVal ConstantInfo IndCaps σ₀ ρ₀)
 
 universe w
-
-/-- The index tuple's value (`tupW`): the point at index level `0`, the tuple tower above. -/
-noncomputable def tupWS {V : Type w} [SetTheory V] (u : Nat) (is : List V) : V :=
-  if u = 0 then pt else mkTower is
 
 /-- **The part of a block's representation the lfp clause reads**, on values (see the module
 docstring). -/
@@ -101,7 +99,7 @@ noncomputable def carrier (ψ : Name → Nat) (ps : List V) : Nat → V :=
 /-- **Member `m`'s hole value** at the tuple `X`: the abstraction over its indices of `X m` at
 the index tuple. -/
 noncomputable def holeVal (ψ : Name → Nat) (ps : List V) (X : Nat → V) (m : Nat) : V :=
-  lamTele (D.ids m ψ ps) fun is => SetTheory.app (X m) (tupWS (D.u m ψ) is)
+  lamTele (D.ids m ψ ps) fun is => SetTheory.app (X m) (ptAt (D.u m ψ) (mkTower is))
 
 /-- **The holes** at `(ps, X)`, one per member. -/
 noncomputable def holes (ψ : Name → Nat) (ps : List V) (X : Nat → V) : List V :=
@@ -149,7 +147,7 @@ theorem FitAcc.accTuple {ψ : Name → Nat} {ps : List V} {A : V} (h : D.FitAcc 
 /-- **A hole applied to fitting indices is the tuple's component** at the index tuple. -/
 theorem holeVal_app {ψ : Name → Nat} {ps : List V} {X : Nat → V} {m : Nat} {is : List V}
     (his : FitsS (D.ids m ψ ps) is) :
-    appList (D.holeVal ψ ps X m) is = SetTheory.app (X m) (tupWS (D.u m ψ) is) :=
+    appList (D.holeVal ψ ps X m) is = SetTheory.app (X m) (ptAt (D.u m ψ) (mkTower is)) :=
   appList_lamTele _ his
 
 end LfpDatumS
@@ -179,7 +177,7 @@ structure LfpClauseS (M : Name → List Nat → V) (D : LfpDatumS V) : Prop wher
   leaf : ∀ mm, mm < D.k → ∀ (ψ : Name → Nat) (ps is : List V),
     FitsS (D.params ψ) ps → FitsS (D.ids mm ψ ps) is →
     appList (M (D.member mm) (D.lps.map ψ)) (ps ++ is)
-      = SetTheory.app (D.carrier ψ ps mm) (tupWS (D.u mm ψ) is)
+      = SetTheory.app (D.carrier ψ ps mm) (ptAt (D.u mm ψ) (mkTower is))
   /-- at a `Prop`-valued block every injection is the point -/
   mkZero : ∀ ψ : Name → Nat, D.w ψ = 0 → ∀ c j fs, D.inj ψ c j fs = pt
   /-- at a `Type`-valued block the injections are injective across a component's constructors -/
@@ -304,11 +302,6 @@ def LfpReadsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop
       piTele (D.pars mm ψ) fun ps => piTele (D.ids mm ψ ps) fun _ => univ (D.w ψ)) ∧
     ∀ ψ₁ ψ₂ : Name → Nat, (∀ q ∈ cv.levelParams, ψ₁ q = ψ₂ q) → D.w ψ₁ = D.w ψ₂
 
-/-- **Two telescopes agree along their fits**: equal domains at every fitting prefix. -/
-def TeleAgree : {n : Nat} → TeleS V n → TeleS V n → Prop
-  | _, .nil, .nil => True
-  | _, .cons A T, .cons A' T' => A = A' ∧ ∀ a, a ∈ˢ A → TeleAgree (T a) (T' a)
-
 /-- The free-variable valuation of a canonical crest: the parameters at levels `0 ..< nP`,
 then the holes. -/
 noncomputable def crestVal (ps hs : List V) : Nat → V := fun l => (ps ++ hs).getD l empty
@@ -331,7 +324,7 @@ def LfpCtorReadsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : 
       ∀ (ψ : Name → Nat) (ps hs : List V), FitsS (D.params ψ) ps → hs.length = D.k →
         (∀ m, m < D.k → hs.getD m empty ∈ˢ
           piTele (D.ids m ψ ps) fun _ => (univ (D.w ψ) : V)) →
-        TeleAgree (evalTele M ψ (crestVal ps hs) (D.nF c j) ρ₀ A) (D.fields ψ c j ps hs) ∧
+        TeleEq (evalTele M ψ (crestVal ps hs) (D.nF c j) ρ₀ A) (D.fields ψ c j ps hs) ∧
         ∀ fs : List V, FitsS (D.fields ψ c j ps hs) fs →
           eval M ψ (crestVal ps hs) (pushList fs ρ₀) (piBody (D.nF c j) A) =
             appList (hs.getD c empty) (D.resIdx ψ c j ps hs fs)
