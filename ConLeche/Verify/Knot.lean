@@ -1,6 +1,5 @@
 module
 
-import ConLeche.Kernel.TypeChecker
 public import ConLeche.Kernel.CoreIO
 
 public section

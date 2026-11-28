@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.Knot
+import ConLeche.Verify.Knot
 import ConLeche.Verify.KnotInduct
 import ConLeche.Kernel.TypeChecker
 import ConLeche.Verify.Shift

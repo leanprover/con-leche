@@ -54,6 +54,12 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # fuel-free port: `BridgeWfImp.lean`'s statements name `Expr`, `Name`, `natOpNames`
+    # (`BridgeWfImp.lean:42`, `:52`) and `Bridge.lean`'s `Env`, `WhnfCoreBridge`
+    # (`Bridge.lean:32`, `:33`) through these.  Each measured by demoting it alone (unknown
+    # identifier at the cited line).
+    ('ConLeche.Verify.BridgeWfImp', 'ConLeche.Kernel.Checker'),
+    ('ConLeche.Verify.Rules.Bridge', 'ConLeche.Verify.Rules.Defs'),
     # task #629 (con-ron #166): `PureRun.lean`'s statements name `BlockRun` (through `Scoped`) and
     # `FreshNames` (`PushChain`, through `IotaRead`); `IsModelRecords.lean`'s name `constantsOf`
     # (`IsModel`), `checkDecl` (`Kernel.CheckDecl`) and reach `ConstantInfo.dropCaps` by

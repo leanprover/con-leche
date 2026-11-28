@@ -7,7 +7,7 @@ import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.KnotInduct
 public import ConLeche.Kernel.Inductives.BlockTail
 
-public import ConLeche.Verify.IotaReduct
+import ConLeche.Verify.IotaReduct
 public section
 
 /-!

@@ -1,6 +1,5 @@
 module
 
-public meta import Lean.Elab.Tactic.Monotonicity
 public meta import Lean.Elab.PreDefinition.Structural.Eqns
 public meta import Lean.Elab.Term
 

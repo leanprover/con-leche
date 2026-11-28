@@ -3,8 +3,6 @@ module
 public import ConLeche.Model.Env.CanonCrest
 public import ConLeche.Model.Cover
 public import ConLeche.Verify.EnvExt
-import ConLeche.Verify.Cached.BridgeCS4
-import ConLeche.Verify.Inductives.NestContInv
 
 public section
 

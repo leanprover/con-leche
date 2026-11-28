@@ -7,7 +7,7 @@ import ConLeche.Kernel.Checker
 public import ConLeche.Model.IndDomGrade
 import ConLeche.Model.IndFrame
 public import ConLeche.Model.IndStageKit
-public import ConLeche.Verify.BridgeWfImp
+import ConLeche.Verify.BridgeWfImp
 public section
 
 /-!

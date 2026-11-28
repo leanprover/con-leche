@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.Cached.KnotC
-public import ConLeche.Kernel.CheckerBase
+import ConLeche.Kernel.CheckerBase
 import ConLeche.Cached.CheckerC
 
 public section
