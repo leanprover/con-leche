@@ -58,11 +58,6 @@ theorem pt_mem_piV_of {A : V} {B : V → V}
   rw [piV_eq_zero fun x hx => (h x hx).1]
   exact pt_mem_piR_zero_of fun x hx => (h x hx).2
 
-/-- A function space whose fibres are truth values is a truth value. -/
-theorem piV_mem_univZero_of {A : V} {B : V → V}
-    (h : ∀ x, x ∈ˢ A → B x ∈ˢ (univZero : V)) : piV A B ∈ˢ (univZero : V) := by
-  rw [piV_eq_zero h]; exact piR_zero_mem_univZero
-
 /-! ## The stored `Iff` family's shapes
 
 The pin comparison is plain equality, so each stored type is its pin,
