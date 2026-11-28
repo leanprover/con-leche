@@ -212,4 +212,85 @@ theorem genMajor_graded {M : Name → List Nat → V} {φ : Name → Nat} {g : C
   rw [hargs, eval_const] at hsp
   exact hsp
 
+/-! ## 4. A graded major makes its class live -/
+
+/-- **A graded major domain at a class makes it live** (the old `GenClsRd.hsat`): the major
+domain is the class's former applied to its parameters and the indices; the former inhabits its
+telescope (`member_mem_tower`), so the spine fits it (`fitsS_of_spineOk`): the parameters fit
+the block's (`parsFit`), the indices the class's index telescope. -/
+theorem genCls_live {env : Env} {m : EnvModelS V env} {ψ : Name → Nat} {g : ClassGen}
+    {rd : ClassRead} {C : TgtClsS V} {c : Nat} (hR : GenClsReadS m ψ g rd C c)
+    {xs : List V} (hxl : xs.length = g.pre.length) (hG : C.G c xs) {is : List V}
+    (hisl : is.length = (genCi g rd c).nIdx)
+    (hty : IsTy (appList (m.M (genCi g rd c).ind ((genCi g rd c).lvls.map (Level.eval ψ)))
+      ((genCi g rd c).ds.map (eval m.M ψ (setFs σ₀ 0 xs) ρ₀) ++ is)))
+    (hsp : SpineOk (m.M (genCi g rd c).ind ((genCi g rd c).lvls.map (Level.eval ψ)))
+      ((genCi g rd c).ds.map (eval m.M ψ (setFs σ₀ 0 xs) ρ₀) ++ is)) :
+    C.Live xs c ∧ FitsS (C.ids xs c) is ∧
+      appList (m.M (genCi g rd c).ind ((genCi g rd c).lvls.map (Level.eval ψ)))
+          ((genCi g rd c).ds.map (eval m.M ψ (setFs σ₀ 0 xs) ρ₀) ++ is) =
+        appList (m.M ((C.D c).member (C.m c)) ((C.D c).lps.map (C.ψ c))) (C.ps c xs ++ is) := by
+  have heq : appList (m.M (genCi g rd c).ind ((genCi g rd c).lvls.map (Level.eval ψ)))
+          ((genCi g rd c).ds.map (eval m.M ψ (setFs σ₀ 0 xs) ρ₀) ++ is) =
+        appList (m.M ((C.D c).member (C.m c)) ((C.D c).lps.map (C.ψ c))) (C.ps c xs ++ is) := by
+    rw [hR.former_eq, hR.ps_eq xs hxl]
+  rw [heq] at hty
+  rw [hR.former_eq, ← hR.ps_eq xs hxl] at hsp
+  have hf0 := m.member_mem_tower hR.hD hR.hmm (C.ψ c)
+  have hf : m.M ((C.D c).member (C.m c)) ((C.D c).lps.map (C.ψ c)) ∈ˢ
+      piTele (((C.D c).pars (C.m c) (C.ψ c)).append ((C.D c).ids (C.m c) (C.ψ c)))
+        fun _ => (univ ((C.D c).w (C.ψ c)) : V) := by
+    rw [piTele_append]; exact hf0
+  have hpl : (C.ps c xs).length = (C.D c).nP := by
+    rw [hR.ps_eq xs hxl, List.length_map, hR.hlen]
+  have hfit := fitsS_of_spineOk hf hsp hty.ne_pt (by
+    rw [List.length_append, hpl, hisl, hR.hidx, Nat.add_comm])
+  obtain ⟨hp, hi⟩ := (FitsS_append _ _ hpl).mp hfit
+  have hcl := (m.lfp_ok _ hR.hD).1
+  exact ⟨⟨hG, (hcl.parsFit _ hR.hmm _ _).mp hp⟩, hi, heq⟩
+
+/-! ## 5. The motive slot -/
+
+/-- **The motive slot's value at a fitting prefix** is a member of the motive type's value:
+the function space over the generator's index binders (read at the prefix's parameters) into the
+function space from the major domain to the elimination universe. -/
+theorem genMot_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen}
+    (hg : ClassGenScoped g) {t : Nat} (ht : t < g.cls.length) {T : Expr}
+    (hT : g.motiveTy t (genMotPos g t) = some T) (hpre : g.pre[genMotPos g t]? = some T)
+    {xs : List V} (hxs : FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs) {ty : Expr}
+    (hty : ConLeche.instPisWith (g.cls.getD t default).ds (g.formerTys.getD t default) = some ty) :
+    xs.getD (genMotPos g t) empty ∈ˢ
+      piTele (evalTele M φ (setFs σ₀ 0 xs) (g.cls.getD t default).nIdx ρ₀ ty) fun is =>
+        piV (appList (M (g.cls.getD t default).ind
+            ((g.cls.getD t default).lvls.map (Level.eval φ)))
+          ((g.cls.getD t default).ds.map (eval M φ (setFs σ₀ 0 xs) ρ₀) ++ is))
+          fun _ => univ (Level.eval φ g.elim) := by
+  have hk : genMotPos g t < g.pre.length := (List.getElem?_eq_some_iff.mp hpre).1
+  have hm := fitsS_openTele_getD ρ₀ g.pre σ₀ 0 hxs _ hk
+  rw [show g.pre.getD (genMotPos g t) default = T by
+    rw [List.getD_eq_getElem?_getD, hpre]; rfl] at hm
+  have hnP : g.nP ≤ genMotPos g t := Nat.le_add_right _ _
+  obtain ⟨ty', hty', hv⟩ := eval_motiveTy (M := M) (φ := φ) hg ht hnP hT
+    (setFs σ₀ 0 (xs.take (genMotPos g t))) ρ₀
+  obtain rfl : ty = ty' := Option.some.inj (hty.symm.trans hty')
+  rw [hv] at hm
+  have hag : ∀ l, l < g.nP → setFs σ₀ 0 (xs.take (genMotPos g t)) l = setFs σ₀ 0 xs l := by
+    intro l hl
+    have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele M φ ρ₀ σ₀ 0 g.pre) hxs
+    have h1 := setFs_at (xs.take (genMotPos g t)) (σ := σ₀) (i := 0) (k := l)
+      (by rw [List.length_take]; omega)
+    have h2 := setFs_at xs (σ := σ₀) (i := 0) (k := l) (by omega)
+    rw [Nat.zero_add] at h1 h2
+    rw [h1, h2, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+      List.getElem?_take_of_lt (by omega)]
+  have htyS : ConLeche.ScB g.nP ty := ConLeche.ScB.of_instPisWith hty
+    ((hg.former t ht).mono (Nat.zero_le _)) (fun e he => hg.ds t e he)
+  have hT' := evalTele_congr_σ (M := M) (φ := φ) hag (g.cls.getD t default).nIdx ρ₀
+    htyS.1.fvarsBelow
+  have hds : (g.cls.getD t default).ds.map (eval M φ (setFs σ₀ 0 (xs.take (genMotPos g t))) ρ₀)
+      = (g.cls.getD t default).ds.map (eval M φ (setFs σ₀ 0 xs) ρ₀) :=
+    List.map_congr_left fun e he => eval_congr_σ hag ρ₀ (hg.ds t e he).1.fvarsBelow
+  rw [hT', hds] at hm
+  exact hm
+
 end ConLeche.Model
