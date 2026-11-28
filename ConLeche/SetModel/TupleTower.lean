@@ -438,6 +438,254 @@ theorem FitsS.eq_dropLast {n : Nat} {T : TeleS V (n + 1)} {as : List V} (h : Fit
   exact key as (by rintro rfl; simp at hl)
 
 
+/-- **Two telescopes agree along fits**: equal first domains, and agreeing continuations at
+every member of it.  What two readings of one stored telescope satisfy. -/
+def TeleEq : {n : Nat} → TeleS V n → TeleS V n → Prop
+  | _, .nil, .nil => True
+  | _, .cons A T, .cons A' T' => A = A' ∧ ∀ a, a ∈ˢ A → TeleEq (T a) (T' a)
+
+theorem TeleEq_cons {n : Nat} {A A' : V} {T T' : V → TeleS V n} :
+    TeleEq (.cons A T) (.cons A' T') ↔ A = A' ∧ ∀ a, a ∈ˢ A → TeleEq (T a) (T' a) := Iff.rfl
+
+theorem TeleEq.refl : ∀ {n : Nat} (T : TeleS V n), TeleEq T T
+  | _, .nil => trivial
+  | _, .cons _ T => TeleEq_cons.mpr ⟨rfl, fun a _ => TeleEq.refl (T a)⟩
+
+theorem TeleEq.symm : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' → TeleEq T' T
+  | _, .nil, .nil, _ => trivial
+  | _, .cons _ _, .cons _ _, h => by
+    obtain ⟨rfl, h'⟩ := TeleEq_cons.mp h
+    exact TeleEq_cons.mpr ⟨rfl, fun a ha => (h' a ha).symm⟩
+
+/-- Agreeing telescopes have the same fits. -/
+theorem TeleEq.fitsS_iff : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' →
+    ∀ {as : List V}, FitsS T as ↔ FitsS T' as
+  | _, .nil, .nil, _, _ => Iff.rfl
+  | _, .cons _ _, .cons _ _, _, [] => Iff.rfl
+  | _, .cons _ T, .cons _ T', h, a :: as => by
+    obtain ⟨rfl, h'⟩ := TeleEq_cons.mp h
+    show (a ∈ˢ _ ∧ FitsS (T a) as) ↔ (a ∈ˢ _ ∧ FitsS (T' a) as)
+    exact ⟨fun ⟨ha, hf⟩ => ⟨ha, ((h' a ha).fitsS_iff).mp hf⟩,
+      fun ⟨ha, hf⟩ => ⟨ha, ((h' a ha).fitsS_iff).mpr hf⟩⟩
+
+
+/-! ## The tower with a terminal set (task NOTERM, L1) -/
+
+/-- **The tuple tower with a terminal set `Q`**: the right-nested `sigmaSet w` over the
+telescope, ending in `Q` at the values.  `towerSet w T` is the terminal unit
+(`towerSet_eq_towerSetQ`); a payload with a trailing proposition (an index equation) is the
+terminal truth value. -/
+noncomputable def towerSetQ (w : Nat) : {n : Nat} → TeleS V n → (List V → V) → V
+  | _, .nil, Q => Q []
+  | _, .cons A B, Q => sigmaSet w A fun a => towerSetQ w (B a) fun as => Q (a :: as)
+
+/-- The tupler with a terminal value. -/
+noncomputable def mkTowerQ (as : List V) (q : V) : V := as.foldr spair q
+
+@[simp] theorem towerSetQ_nil (w : Nat) (Q : List V → V) : towerSetQ w (.nil : TeleS V 0) Q = Q [] :=
+  rfl
+theorem towerSetQ_cons (w : Nat) {n : Nat} (A : V) (B : V → TeleS V n) (Q : List V → V) :
+    towerSetQ w (.cons A B) Q = sigmaSet w A fun a => towerSetQ w (B a) fun as => Q (a :: as) :=
+  rfl
+
+@[simp] theorem mkTowerQ_nil (q : V) : mkTowerQ [] q = q := rfl
+theorem mkTowerQ_cons (a : V) (as : List V) (q : V) :
+    mkTowerQ (a :: as) q = spair a (mkTowerQ as q) := rfl
+
+theorem towerSet_eq_towerSetQ (w : Nat) : ∀ {n : Nat} (T : TeleS V n),
+    towerSet w T = towerSetQ w T fun _ => unitSetAt w
+  | _, .nil => rfl
+  | _, .cons A B => by
+    show sigmaSet w A _ = sigmaSet w A _
+    congr 1; funext a; exact towerSet_eq_towerSetQ w (B a)
+
+theorem mkTower_eq_mkTowerQ : ∀ as : List V, mkTower as = mkTowerQ as empty
+  | [] => rfl
+  | a :: as => by rw [mkTowerQ_cons, ← mkTower_eq_mkTowerQ as]; rfl
+
+/-- **Membership in the tower with a terminal set**: the point at level `0` exactly when some
+fit and terminal value exist (the terminal values truth values there), above `0` a tupled fit
+and terminal value. -/
+theorem mem_towerSetQ_iff {w : Nat} : ∀ {n : Nat} {T : TeleS V n} {Q : List V → V} {x : V},
+    (w = 0 → ∀ as, FitsS T as → Q as ∈ˢ (univZero : V)) →
+    (x ∈ˢ towerSetQ w T Q ↔
+      (w = 0 ∧ x = pt ∧ ∃ as q, FitsS T as ∧ q ∈ˢ Q as) ∨
+      (w ≠ 0 ∧ ∃ as q, FitsS T as ∧ q ∈ˢ Q as ∧ x = mkTowerQ as q))
+  | _, .nil, Q, x, hQ => by
+    rw [towerSetQ_nil]
+    by_cases hw : w = 0
+    · have hQ0 := hQ hw [] trivial
+      refine ⟨fun hx => Or.inl ⟨hw, eq_pt_of_mem_univZero hQ0 hx, [], x, trivial, hx⟩, ?_⟩
+      rintro (⟨-, rfl, as, q, has, hq⟩ | ⟨hw', -⟩)
+      · cases as with
+        | nil => rwa [eq_pt_of_mem_univZero hQ0 hq] at hq
+        | cons => exact has.elim
+      · exact absurd hw hw'
+    · refine ⟨fun hx => Or.inr ⟨hw, [], x, trivial, hx, rfl⟩, ?_⟩
+      rintro (⟨hw', -⟩ | ⟨-, as, q, has, hq, rfl⟩)
+      · exact absurd hw' hw
+      · cases as with
+        | nil => exact hq
+        | cons => exact has.elim
+  | _, .cons A B, Q, x, hQ => by
+    have ih : ∀ a, a ∈ˢ A → ∀ y : V, (y ∈ˢ towerSetQ w (B a) fun as => Q (a :: as)) ↔
+        ((w = 0 ∧ y = pt ∧ ∃ as q, FitsS (B a) as ∧ q ∈ˢ Q (a :: as)) ∨
+          (w ≠ 0 ∧ ∃ as q, FitsS (B a) as ∧ q ∈ˢ Q (a :: as) ∧ y = mkTowerQ as q)) :=
+      fun a ha y => mem_towerSetQ_iff fun hw as has => hQ hw (a :: as) ⟨ha, has⟩
+    rw [towerSetQ_cons]
+    constructor
+    · intro hx
+      obtain ⟨a, y, ha, hy, h0, hpos⟩ := mem_sigma_elim hx
+      rcases (ih a ha y).mp hy with ⟨hw, -, as, q, has, hq⟩ | ⟨hw, as, q, has, hq, rfl⟩
+      · exact Or.inl ⟨hw, h0 hw, a :: as, q, ⟨ha, has⟩, hq⟩
+      · exact Or.inr ⟨hw, a :: as, q, ⟨ha, has⟩, hq, hpos hw⟩
+    · rintro (⟨rfl, rfl, as', q, has', hq⟩ | ⟨hw, as', q, has', hq, rfl⟩)
+      · cases as' with
+        | nil => exact has'.elim
+        | cons a as =>
+          obtain ⟨ha, has⟩ := has'
+          exact pt_mem_sigma ha ((ih a ha pt).mpr (Or.inl ⟨rfl, rfl, as, q, has, hq⟩))
+      · cases as' with
+        | nil => exact has'.elim
+        | cons a as =>
+          obtain ⟨ha, has⟩ := has'
+          exact spair_mem hw ha ((ih a ha _).mpr (Or.inr ⟨hw, as, q, has, hq, rfl⟩))
+
+/-- Above `0`, the tower with a terminal set is its tupled fits. -/
+theorem mem_towerSetQ_pos {w : Nat} (hw : w ≠ 0) {n : Nat} {T : TeleS V n} {Q : List V → V}
+    {x : V} : x ∈ˢ towerSetQ w T Q ↔ ∃ as q, FitsS T as ∧ q ∈ˢ Q as ∧ x = mkTowerQ as q := by
+  rw [mem_towerSetQ_iff fun h => absurd h hw]
+  exact ⟨fun h => h.resolve_left (fun h' => hw h'.1) |>.2, fun h => Or.inr ⟨hw, h⟩⟩
+
+/-- **Intro**, above `0`. -/
+theorem mkTowerQ_mem {w : Nat} (hw : w ≠ 0) {n : Nat} {T : TeleS V n} {Q : List V → V}
+    {as : List V} {q : V} (has : FitsS T as) (hq : q ∈ˢ Q as) :
+    mkTowerQ as q ∈ˢ towerSetQ w T Q :=
+  (mem_towerSetQ_pos hw).mpr ⟨as, q, has, hq, rfl⟩
+
+/-- **Intro**, at `0`: the point, at a fit and a terminal value. -/
+theorem pt_mem_towerSetQ_zero : ∀ {n : Nat} {T : TeleS V n} {Q : List V → V} {as : List V}
+    {q : V}, (∀ as, FitsS T as → Q as ∈ˢ (univZero : V)) → FitsS T as → q ∈ˢ Q as →
+    (pt : V) ∈ˢ towerSetQ 0 T Q := by
+  intro n T Q as q hQ has hq
+  exact (mem_towerSetQ_iff fun _ => hQ).mpr (Or.inl ⟨rfl, rfl, as, q, has, hq⟩)
+
+/-- The projections of a tupled value with a terminal value. -/
+theorem projS_mkTowerQ : ∀ (i : Nat) (as : List V) (q : V) (h : i < as.length),
+    projS i (mkTowerQ as q) = as[i]
+  | 0, a :: as, q, _ => sfst_spair a (mkTowerQ as q)
+  | i + 1, a :: as, q, h => by
+    show projS i (ssnd (spair a (mkTowerQ as q))) = as[i]'(Nat.lt_of_succ_lt_succ h)
+    rw [ssnd_spair]; exact projS_mkTowerQ i as q _
+
+/-- Dropping the tupled values reaches the terminal value. -/
+theorem dropS_mkTowerQ : ∀ (as : List V) (q : V), dropS as.length (mkTowerQ as q) = q
+  | [], _ => rfl
+  | a :: as, q => by
+    show dropS as.length (ssnd (spair a (mkTowerQ as q))) = q
+    rw [ssnd_spair]; exact dropS_mkTowerQ as q
+
+/-- **`dropS` past a prefix of a tuple** is the tuple of the rest. -/
+theorem dropS_mkTower_append (as bs : List V) :
+    dropS as.length (mkTower (as ++ bs)) = mkTower bs := by
+  rw [mkTower_eq_mkTowerQ, mkTowerQ, List.foldr_append, ← mkTowerQ, dropS_mkTowerQ,
+    mkTower_eq_mkTowerQ]; rfl
+
+/-- `dropS` at a length. -/
+theorem dropS_mkTower {k : Nat} {as bs : List V} (h : as.length = k) :
+    dropS k (mkTower (as ++ bs)) = mkTower bs := h ▸ dropS_mkTower_append as bs
+
+/-- A field past a prefix. -/
+theorem projS_mkTower_append (i : Nat) (as bs : List V) (h : i < bs.length) :
+    projS (i + as.length) (mkTower (as ++ bs)) = bs[i] := by
+  rw [projS_add_dropS, dropS_mkTower_append, projS_mkTower]
+
+/-! ### Typing, congruence, level -/
+
+/-- **Formation**: domains and terminal sets in `univ w`. -/
+theorem towerSetQ_mem_univ {w : Nat} : ∀ {n : Nat} (T : TeleS V n) {Q : List V → V},
+    BoundS w T → (∀ as, FitsS T as → Q as ∈ˢ (univ w : V)) → towerSetQ w T Q ∈ˢ (univ w : V)
+  | _, .nil, _, _, hQ => hQ [] trivial
+  | _, .cons A B, Q, hb, hQ => by
+    rw [towerSetQ_cons]
+    have h := sigma_mem_univ (u := w) (v := w) hb.1
+      (fun a ha => towerSetQ_mem_univ (B a) (hb.2 a ha) fun as has => hQ (a :: as) ⟨ha, has⟩)
+    rwa [show Nat.max w w = w from Nat.max_self w] at h
+
+/-- At `0` a tower with at least one stage is a truth value, unconditionally. -/
+theorem towerSetQ_zero_mem_univZero {n : Nat} (A : V) (B : V → TeleS V n) (Q : List V → V) :
+    towerSetQ 0 (.cons A B) Q ∈ˢ (univZero : V) := by
+  rw [towerSetQ_cons, sigmaSet_zero]; exact truthVal_mem_univZero _
+
+/-- A tower with a terminal set is a type where its terminal sets are. -/
+theorem IsTy_towerSetQ (w : Nat) : ∀ {n : Nat} (T : TeleS V n) {Q : List V → V},
+    (∀ as, FitsS T as → IsTy (Q as)) → IsTy (towerSetQ w T Q)
+  | _, .nil, _, hQ => hQ [] trivial
+  | _, .cons A B, _, _ => by
+    rw [towerSetQ_cons]; exact IsTy_of_Fib (Fib_sigmaSet w A _)
+
+/-- A tower is a type. -/
+theorem IsTy_towerSet (w : Nat) {n : Nat} (T : TeleS V n) : IsTy (towerSet w T) := by
+  rw [towerSet_eq_towerSetQ]
+  exact IsTy_towerSetQ w T fun _ _ => IsTy_of_Fib (Fib_unitSetAt w)
+
+/-- **Congruence**: agreeing telescopes and terminal sets agreeing on the fits give one tower. -/
+theorem towerSetQ_congr (w : Nat) : ∀ {n : Nat} {T T' : TeleS V n} {Q Q' : List V → V},
+    TeleEq T T' → (∀ as, FitsS T as → Q as = Q' as) → towerSetQ w T Q = towerSetQ w T' Q'
+  | _, .nil, .nil, _, _, _, h => h [] trivial
+  | _, .cons _ B, .cons _ B', Q, Q', hTT, h => by
+    obtain ⟨rfl, hT⟩ := TeleEq_cons.mp hTT
+    rw [towerSetQ_cons, towerSetQ_cons]
+    exact sigma_congr fun a ha => towerSetQ_congr w (hT a ha) fun as has => h (a :: as) ⟨ha, has⟩
+
+theorem towerSet_congr (w : Nat) {n : Nat} {T T' : TeleS V n} (h : TeleEq T T') :
+    towerSet w T = towerSet w T' := by
+  rw [towerSet_eq_towerSetQ, towerSet_eq_towerSetQ]
+  exact towerSetQ_congr w h fun _ _ => rfl
+
+/-- **Level change above `0`**: a tower reads its level only through its regime. -/
+theorem towerSetQ_level {w w' : Nat} (hw : w ≠ 0) (hw' : w' ≠ 0) : ∀ {n : Nat} (T : TeleS V n)
+    (Q : List V → V), towerSetQ w T Q = towerSetQ w' T Q
+  | _, .nil, _ => rfl
+  | _, .cons A B, Q => by
+    rw [towerSetQ_cons, towerSetQ_cons, sigmaSet_pos hw, sigmaSet_pos hw']
+    exact sigmaPairs_congr fun a _ => towerSetQ_level hw hw' (B a) _
+
+theorem towerSet_level {w w' : Nat} (hw : w ≠ 0) (hw' : w' ≠ 0) {n : Nat} (T : TeleS V n) :
+    towerSet w T = towerSet w' T := by
+  rw [towerSet_eq_towerSetQ, towerSet_eq_towerSetQ, towerSetQ_level hw hw',
+    unitSetAt_pos hw, unitSetAt_pos hw']
+
+/-! ### The "point at level `0`" wrapper -/
+
+/-- **The value at a level**: the point at `0`, `x` above (what `tupW`, `injW` and `unitAt`
+each spell). -/
+noncomputable def ptAt (w : Nat) (x : V) : V := if w = 0 then pt else x
+
+theorem ptAt_zero (x : V) : ptAt 0 x = (pt : V) := rfl
+theorem ptAt_pos {w : Nat} (hw : w ≠ 0) (x : V) : ptAt w x = x := ite_eq_right hw
+
+theorem unitAt_eq_ptAt (w : Nat) : (unitAt w : V) = ptAt w empty := rfl
+
+/-- `ptAt` of a member of a set that holds the point at `0`. -/
+theorem ptAt_mem {w : Nat} {S x : V} (h0 : w = 0 → (pt : V) ∈ˢ S) (hx : w ≠ 0 → x ∈ˢ S) :
+    ptAt w x ∈ˢ S := by
+  by_cases hw : w = 0
+  · rw [hw, ptAt_zero]; exact h0 hw
+  · rw [ptAt_pos hw]; exact hx hw
+
+/-- **The tupled fit at a level is a member of the tower.** -/
+theorem ptAt_mkTower_mem {w n : Nat} {T : TeleS V n} {as : List V} (has : FitsS T as) :
+    ptAt w (mkTower as) ∈ˢ towerSet w T :=
+  ptAt_mem (fun h => h ▸ pt_mem_tower has) fun hw => mkTower_mem hw has
+
+/-! ### The non-dependent telescope -/
+
+/-- **The constant telescope** of the sets `F s, …, F (s + n - 1)`: what the non-dependent
+pair towers (`ndTowerSet`) range over. -/
+def ndTele (F : Nat → V) : Nat → (n : Nat) → TeleS V n
+  | _, 0 => .nil
+  | s, n + 1 => .cons (F s) fun _ => ndTele F (s + 1) n
 /-! ## Degeneracy checks (build-time regressions) -/
 
 /-- `n = 1`: the terminator makes `projS 0 = sfst` lawful — the sole

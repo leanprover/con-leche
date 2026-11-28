@@ -25,7 +25,7 @@ telescope of types, `TeleTy`); β along a fit (`appList_lamTele`); congruence on
 namespace ConLeche.SetModel
 
 open SetTheory
-open ConLeche.SetTheory.Tower (TeleS FitsS teleNth fitsS_mem_teleNth)
+open ConLeche.SetTheory.Tower (TeleS FitsS teleNth fitsS_mem_teleNth TeleEq TeleEq_cons)
 
 universe u
 
@@ -300,36 +300,6 @@ theorem _root_.ConLeche.SetTheory.Tower.FitsS.eq_of_cond_getD {n : Nat} {T : Tel
     List.getElem?_eq_getElem hib] using this
 
 /-! ## Telescopes that agree along fits -/
-
-/-- **Two telescopes agree along fits**: equal first domains, and agreeing continuations at
-every member of it.  What two readings of one stored telescope satisfy. -/
-def TeleEq : {n : Nat} → TeleS V n → TeleS V n → Prop
-  | _, .nil, .nil => True
-  | _, .cons A T, .cons A' T' => A = A' ∧ ∀ a, a ∈ˢ A → TeleEq (T a) (T' a)
-
-theorem TeleEq_cons {n : Nat} {A A' : V} {T T' : V → TeleS V n} :
-    TeleEq (.cons A T) (.cons A' T') ↔ A = A' ∧ ∀ a, a ∈ˢ A → TeleEq (T a) (T' a) := Iff.rfl
-
-theorem TeleEq.refl : ∀ {n : Nat} (T : TeleS V n), TeleEq T T
-  | _, .nil => trivial
-  | _, .cons _ T => TeleEq_cons.mpr ⟨rfl, fun a _ => TeleEq.refl (T a)⟩
-
-theorem TeleEq.symm : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' → TeleEq T' T
-  | _, .nil, .nil, _ => trivial
-  | _, .cons _ _, .cons _ _, h => by
-    obtain ⟨rfl, h'⟩ := TeleEq_cons.mp h
-    exact TeleEq_cons.mpr ⟨rfl, fun a ha => (h' a ha).symm⟩
-
-/-- Agreeing telescopes have the same fits. -/
-theorem TeleEq.fitsS_iff : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' →
-    ∀ {as : List V}, FitsS T as ↔ FitsS T' as
-  | _, .nil, .nil, _, _ => Iff.rfl
-  | _, .cons _ _, .cons _ _, _, [] => Iff.rfl
-  | _, .cons _ T, .cons _ T', h, a :: as => by
-    obtain ⟨rfl, h'⟩ := TeleEq_cons.mp h
-    rw [FitsS_cons, FitsS_cons]
-    exact ⟨fun ⟨ha, hf⟩ => ⟨ha, ((h' a ha).fitsS_iff).mp hf⟩,
-      fun ⟨ha, hf⟩ => ⟨ha, ((h' a ha).fitsS_iff).mpr hf⟩⟩
 
 /-- **Agreeing telescopes and codomains agreeing on the fits give one function space.** -/
 theorem piTele_congr_tele : ∀ {n : Nat} {T T' : TeleS V n} {B B' : List V → V},

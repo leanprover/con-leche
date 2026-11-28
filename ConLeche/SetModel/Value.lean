@@ -449,7 +449,7 @@ theorem lfpFamV_mem (u w : Nat) :
 
 section LfpTuple
 
-open ConLeche.SetTheory.Tower (mkTower projS projS_mkTower)
+open ConLeche.SetTheory.Tower (mkTower projS projS_mkTower towerSet ndTele)
 
 /-! ## `lfpTuple k` (task #315)
 
@@ -469,6 +469,14 @@ of the family tuple for EVERY operator. -/
 noncomputable def ndTowerSet (r : Nat) (F : Nat → V) : Nat → Nat → V
   | _, 0 => unitSetAt r
   | s, n + 1 => sigmaSet r (F s) fun _ => ndTowerSet r F (s + 1) n
+
+/-- **The non-dependent tower is the tower over the constant telescope** (`ndTele`). -/
+theorem ndTowerSet_eq_towerSet (r : Nat) (F : Nat → V) :
+    ∀ (s n : Nat), ndTowerSet V r F s n = towerSet r (ndTele F s n)
+  | _, 0 => rfl
+  | s, n + 1 => by
+    show sigmaSet r (F s) _ = sigmaSet r (F s) _
+    congr 1; funext _; exact ndTowerSet_eq_towerSet r F (s + 1) n
 
 theorem ndTowerSet_mem_univ {r : Nat} {F : Nat → V} :
     ∀ (n s : Nat), (∀ m, m < s + n → F m ∈ˢ (univ r : V)) →
