@@ -2,6 +2,7 @@ module
 
 public import ConLeche.MainTheorem
 public import ConLeche.Model.PureChecker
+public import ConLeche.Model.Solution
 public import ConLeche.Model.Modular.IsModel
 public import ConLecheTests.CompareAttack
 public import ConLeche.Verify.Frontend.Olean.Files
@@ -78,7 +79,6 @@ equation the compiled equality rests on.
 | `checkDecls_of_jobs` | every record's job at the frozen index passing is an accept of the fold |
 | `no_proof_of_False_pure` | the pure checker's letter |
 | `no_proof_of_Empty_pure` | the same about `Empty` |
-| `no_proof_of_Empty_pure_of` | its install-tier-conditional milestone shape |
 | `no_constant_of_False` | the business end at the invariant |
 | `no_constant_of_Empty` | the same about `Empty` |
 | `no_constant_of_emptyPin` | the pin under it |
@@ -106,16 +106,16 @@ partial function, is proved with the relation itself (task #284) and is pinned h
 Everything below them is what they are corollaries of. -/
 
 /--
-info: 'ConLeche.main_compare_json_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_compare_json_model_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_compare_json_model
+#print axioms ConLeche.main_compare_json_model_ind
 
 /--
-info: 'ConLeche.main_compare_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_compare_model_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_compare_model
+#print axioms ConLeche.main_compare_model_ind
 
 /--
 info: 'ConLeche.Denotes_functional' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -124,16 +124,16 @@ info: 'ConLeche.Denotes_functional' depends on axioms: [propext, Classical.choic
 #print axioms ConLeche.Denotes_functional
 
 /--
-info: 'ConLeche.main_json_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_json_model_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_json_model
+#print axioms ConLeche.main_json_model_ind
 
 /--
-info: 'ConLeche.main_no_False' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_no_False_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_no_False
+#print axioms ConLeche.main_no_False_ind
 
 /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
 
@@ -162,40 +162,40 @@ constant, under its own name, with its own level parameters and its
 own declared type, in the environment the fold returns. -/
 
 /--
-info: 'ConLeche.main_oleans' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_oleans_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_oleans
+#print axioms ConLeche.main_oleans_ind
 
 /--
-info: 'ConLeche.main_modular_compare' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_modular_compare_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_modular_compare
+#print axioms ConLeche.main_modular_compare_ind
 
 /--
-info: 'ConLeche.main_modular_compare_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_modular_compare_one_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_modular_compare_one
+#print axioms ConLeche.main_modular_compare_one_ind
 
 /--
-info: 'ConLeche.main_modular_compare_no_False' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_modular_compare_no_False_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_modular_compare_no_False
+#print axioms ConLeche.main_modular_compare_no_False_ind
 
 /--
-info: 'ConLeche.main_modular' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_modular_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_modular
+#print axioms ConLeche.main_modular_ind
 
 /--
-info: 'ConLeche.main_modular_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.main_modular_one_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.main_modular_one
+#print axioms ConLeche.main_modular_one_ind
 
 /- The step `main_modular` rests on: a development of modules (`ConLeche/Modular.lean`) every
 module of which passes the local checks has a compatible family of models. -/
@@ -556,12 +556,6 @@ info: 'ConLeche.Model.no_proof_of_Empty_pure' depends on axioms: [propext, Class
 -/
 #guard_msgs in
 #print axioms ConLeche.Model.no_proof_of_Empty_pure
-
-/--
-info: 'ConLeche.Model.no_proof_of_Empty_pure_of' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms ConLeche.Model.no_proof_of_Empty_pure_of
 
 /-! ## The business end (`ConLeche/Model/Capstone.lean`) -/
 

@@ -123,14 +123,17 @@ values. -/
       appList (M ConLeche.eqName [u]) [A, a, b] = eqv a b ∧
         SpineOk (M ConLeche.eqName [u]) [A, a, b]
 
-/-- **The compiler-trust opaques are the identity** (`ReduceOps`). -/
+/-- **The compiler-trust opaques are the identity** (`ReduceOps`), at their arity: the
+operation and its element type are level-free (the pin), so the law reads them at `[]` (task
+NOTERM, L6c: a law at every level list forced the leaf off its arity to be the identity, not
+the point where the type is a truth value, so two proofs of one statement at such a name would
+not get one value). -/
 @[expose] def ReduceOpsS (env : Env) (M : Name → List Nat → V) : Prop :=
   ∀ c ∈ ConLeche.reduceOpNames, ∀ cv : ConstantVal,
     env.find? c = some (.axiomInfo cv) →
     ConstantVal.matchesPin cv (ConLeche.reduceOpCvA c) = true →
     (env.find? (ConLeche.reduceElemName c)).isSome = true ∧
-    ∀ (vals : List Nat) (x : V), x ∈ˢ M (ConLeche.reduceElemName c) vals →
-      SetTheory.app (M c vals) x = x
+    ∀ x : V, x ∈ˢ M (ConLeche.reduceElemName c) [] → SetTheory.app (M c []) x = x
 
 /-! ## The family facts -/
 
