@@ -322,6 +322,258 @@ theorem knot_induct_sat_le (mode : CheckMode) (env : Env)
 
 end SatLe
 
+/-! ## Knot induction with the knot below every step
+
+`knot_induct_le` is `knot_induct` whose steps also see that the approximation
+record lies below the knot in the flat order: wherever the approximation is
+defined it agrees with the knot, so a step may use every result of the
+approximation as the knot's own (successes *and* errors), and knot-level
+lemmas proved earlier apply.  `knot_induct_sat_le` is its special case for
+success claims, exposed as `CoreFns.SuccLe`. -/
+
+/-- The approximation record of `knot_induct`'s premises lies below the knot. -/
+private theorem knotRec_le {mode : CheckMode} {env : Env} {wc io dq inf wh}
+    (hwc : ∀ e, wc e ⊑ fun d x c => whnfCore mode e env d x c)
+    (hwh : ∀ e, wh e ⊑ whnf mode e env) (hinf : ∀ e, inf e ⊑ inferTypeCore mode e env)
+    (hdq : ∀ e, dq e ⊑ isDefEqCore mode e env) (hio : ∀ e, io e ⊑ inferTypeIO mode e env)
+    (eager : Bool) : knotRec wc io dq inf wh eager ⊑ pureFns mode eager env :=
+  ⟨fun c d e => hwc eager d e c, hwh eager, hinf eager, hdq eager, hdq true, hio eager⟩
+
+/-- The io step's record (its `infer` slot is the io approximation) lies below
+the knot's io view. -/
+private theorem knotRec_ioView_le {mode : CheckMode} {env : Env} {wc io dq wh}
+    (hwc : ∀ e, wc e ⊑ fun d x c => whnfCore mode e env d x c)
+    (hwh : ∀ e, wh e ⊑ whnf mode e env)
+    (hdq : ∀ e, dq e ⊑ isDefEqCore mode e env) (hio : ∀ e, io e ⊑ inferTypeIO mode e env)
+    (eager : Bool) : (knotRec wc io dq io wh eager).ioView ⊑ pureFnsIO mode eager env :=
+  ⟨fun c d e => hwc eager d e c, hwh eager, hio eager, hdq eager, hdq true, hio eager⟩
+
+/-- **Knot induction, the knot in view.**  As `knot_induct`; every step
+also gets that the approximation record lies below the knot (`⊑`, at every
+flag; for the io step, its record below the knot's io view). -/
+theorem knot_induct_le (mode : CheckMode) (env : Env)
+    (Pwc : Bool → (Nat → Expr → Bool → CheckM Expr) → Prop)
+    (Pwh Pinf Pio : Bool → (Nat → Expr → CheckM Expr) → Prop)
+    (Pdq : Bool → (Nat → Expr → Expr → CheckM Bool) → Prop)
+    (awc : ∀ eager, admissible (Pwc eager)) (awh : ∀ eager, admissible (Pwh eager))
+    (ainf : ∀ eager, admissible (Pinf eager)) (aio : ∀ eager, admissible (Pio eager))
+    (adq : ∀ eager, admissible (Pdq eager))
+    (swc : ∀ wc io dq inf wh, (∀ e, Pwc e (wc e)) → (∀ e, Pio e (io e)) → (∀ e, Pdq e (dq e)) →
+      (∀ e, Pinf e (inf e)) → (∀ e, Pwh e (wh e)) →
+      (∀ e, knotRec wc io dq inf wh e ⊑ pureFns mode e env) →
+      ∀ eager, Pwc eager fun d e c => whnfCoreBody mode (knotRec wc io dq inf wh eager) env c d e)
+    (swh : ∀ wc io dq inf wh, (∀ e, Pwc e (wc e)) → (∀ e, Pio e (io e)) → (∀ e, Pdq e (dq e)) →
+      (∀ e, Pinf e (inf e)) → (∀ e, Pwh e (wh e)) →
+      (∀ e, knotRec wc io dq inf wh e ⊑ pureFns mode e env) →
+      ∀ eager, Pwh eager (whnfBody (knotRec wc io dq inf wh eager) env))
+    (sinf : ∀ wc io dq inf wh, (∀ e, Pwc e (wc e)) → (∀ e, Pio e (io e)) → (∀ e, Pdq e (dq e)) →
+      (∀ e, Pinf e (inf e)) → (∀ e, Pwh e (wh e)) →
+      (∀ e, knotRec wc io dq inf wh e ⊑ pureFns mode e env) →
+      ∀ eager, Pinf eager (inferBody (knotRec wc io dq inf wh eager) env))
+    (sio : ∀ wc io dq wh, (∀ e, Pwc e (wc e)) → (∀ e, Pio e (io e)) → (∀ e, Pdq e (dq e)) →
+      (∀ e, Pwh e (wh e)) →
+      (∀ e, (knotRec wc io dq io wh e).ioView ⊑ pureFnsIO mode e env) →
+      ∀ eager, Pio eager (inferBodyIO (knotRec wc io dq io wh eager).ioView env))
+    (sdq : ∀ wc io dq inf wh, (∀ e, Pwc e (wc e)) → (∀ e, Pio e (io e)) → (∀ e, Pdq e (dq e)) →
+      (∀ e, Pinf e (inf e)) → (∀ e, Pwh e (wh e)) →
+      (∀ e, knotRec wc io dq inf wh e ⊑ pureFns mode e env) →
+      ∀ eager, Pdq eager (defeqBody mode eager (knotRec wc io dq inf wh eager) env)) :
+    ∀ eager, Pwc eager (fun d e c => whnfCore mode eager env d e c) ∧ Pwh eager (whnf mode eager env) ∧
+      Pinf eager (inferTypeCore mode eager env) ∧ Pdq eager (isDefEqCore mode eager env) ∧
+      Pio eager (inferTypeIO mode eager env) := by
+  have h := knot_induct mode env
+    (fun eager wc => wc ⊑ (fun d e c => whnfCore mode eager env d e c) ∧ Pwc eager wc)
+    (fun eager wh => wh ⊑ whnf mode eager env ∧ Pwh eager wh)
+    (fun eager inf => inf ⊑ inferTypeCore mode eager env ∧ Pinf eager inf)
+    (fun eager io => io ⊑ inferTypeIO mode eager env ∧ Pio eager io)
+    (fun eager dq => dq ⊑ isDefEqCore mode eager env ∧ Pdq eager dq)
+    (fun e => admissible_and _ _ (admissible_le _) (awc e))
+    (fun e => admissible_and _ _ (admissible_le _) (awh e))
+    (fun e => admissible_and _ _ (admissible_le _) (ainf e))
+    (fun e => admissible_and _ _ (admissible_le _) (aio e))
+    (fun e => admissible_and _ _ (admissible_le _) (adq e))
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager => by
+      have hle := knotRec_le (fun e => (hwc e).1) (fun e => (hwh e).1) (fun e => (hinf e).1)
+        (fun e => (hdq e).1) (fun e => (hio e).1)
+      refine ⟨fun d e c => ?_, swc wc io dq inf wh (fun e => (hwc e).2) (fun e => (hio e).2)
+        (fun e => (hdq e).2) (fun e => (hinf e).2) (fun e => (hwh e).2) hle eager⟩
+      show _ ⊑ whnfCore mode eager env d e c
+      rw [whnfCore_unfold]
+      exact whnfCoreBody.record_monotone _ mode id monotone_id env c d e _ _ (hle eager))
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager => by
+      have hle := knotRec_le (fun e => (hwc e).1) (fun e => (hwh e).1) (fun e => (hinf e).1)
+        (fun e => (hdq e).1) (fun e => (hio e).1)
+      refine ⟨fun d e => ?_, swh wc io dq inf wh (fun e => (hwc e).2) (fun e => (hio e).2)
+        (fun e => (hdq e).2) (fun e => (hinf e).2) (fun e => (hwh e).2) hle eager⟩
+      show _ ⊑ whnf mode eager env d e
+      rw [whnf_unfold]
+      exact whnfBody.record_monotone _ id monotone_id env d e _ _ (hle eager))
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager => by
+      have hle := knotRec_le (fun e => (hwc e).1) (fun e => (hwh e).1) (fun e => (hinf e).1)
+        (fun e => (hdq e).1) (fun e => (hio e).1)
+      refine ⟨fun d e => ?_, sinf wc io dq inf wh (fun e => (hwc e).2) (fun e => (hio e).2)
+        (fun e => (hdq e).2) (fun e => (hinf e).2) (fun e => (hwh e).2) hle eager⟩
+      show _ ⊑ inferTypeCore mode eager env d e
+      rw [inferTypeCore_unfold]
+      exact inferBody.record_monotone _ id monotone_id env d e _ _ (hle eager))
+    (fun wc io dq wh hwc hio hdq hwh eager => by
+      have hle := knotRec_ioView_le (fun e => (hwc e).1) (fun e => (hwh e).1)
+        (fun e => (hdq e).1) (fun e => (hio e).1)
+      refine ⟨fun d e => ?_, sio wc io dq wh (fun e => (hwc e).2) (fun e => (hio e).2)
+        (fun e => (hdq e).2) (fun e => (hwh e).2) hle eager⟩
+      show _ ⊑ inferTypeIO mode eager env d e
+      rw [inferTypeIO_unfold]
+      exact inferBodyIO.record_monotone _ id monotone_id env d e _ _ (hle eager))
+    (fun wc io dq inf wh hwc hio hdq hinf hwh eager => by
+      have hle := knotRec_le (fun e => (hwc e).1) (fun e => (hwh e).1) (fun e => (hinf e).1)
+        (fun e => (hdq e).1) (fun e => (hio e).1)
+      refine ⟨fun d a b => ?_, sdq wc io dq inf wh (fun e => (hwc e).2) (fun e => (hio e).2)
+        (fun e => (hdq e).2) (fun e => (hinf e).2) (fun e => (hwh e).2) hle eager⟩
+      show _ ⊑ isDefEqCore mode eager env d a b
+      rw [isDefEqCore_unfold]
+      exact defeqBody.record_monotone _ mode eager id monotone_id env d a b _ _ (hle eager))
+  intro eager
+  obtain ⟨hwc, hwh, hinf, hdq, hio⟩ := h eager
+  exact ⟨hwc.2, hwh.2, hinf.2, hdq.2, hio.2⟩
+
+/-! ## Knot induction over the restricted knot
+
+The call-precise form: no approximation in sight.  `CoreFns.restrict` is the
+knot with every success that violates the claims replaced by ⊥.  A body run
+over it sees, at each recursive call that answers, exactly "the knot's call
+answered `w`, and `w` satisfies the claim" (`CheckM.restrictTo_ok`) — the
+hypotheses functional induction gives at a recursive call.  If every body over
+the restricted knot satisfies its claim, the knot does
+(`knot_induct_restrict`): any approximation that satisfies the claims and lies
+below the knot lies below the restricted knot, and the bodies are monotone. -/
+
+open Classical in
+/-- Keep a success only where it satisfies `Q`; other results stay. -/
+noncomputable def CheckM.restrictTo {α : Type} (Q : α → Prop) (x : CheckM α) : CheckM α :=
+  match x with
+  | .ok v => if Q v then .ok v else CheckM.bot
+  | .error e => .error e
+
+@[simp] theorem CheckM.restrictTo_ok {α : Type} {Q : α → Prop} {x : CheckM α} {v : α} :
+    CheckM.restrictTo Q x = .ok v ↔ x = .ok v ∧ Q v := by
+  cases x with
+  | error e => simp [CheckM.restrictTo]
+  | ok w =>
+    by_cases hq : Q w
+    · simp only [CheckM.restrictTo, hq, ite_true, Except.ok.injEq]
+      exact ⟨fun h => h ▸ ⟨rfl, hq⟩, fun h => h.1⟩
+    · simp only [CheckM.restrictTo, hq, ite_false, CheckM.bot, reduceCtorEq, Except.ok.injEq,
+        false_iff, not_and]
+      exact fun h => h ▸ hq
+
+/-- Below `x`, and satisfying `Q` wherever it succeeds: below `restrictTo Q x`. -/
+theorem CheckM.le_restrictTo {α : Type} {Q : α → Prop} {x y : CheckM α} (h : y ⊑ x)
+    (hq : ∀ v, y = .ok v → Q v) : y ⊑ CheckM.restrictTo Q x := by
+  by_cases hy : y = CheckM.bot
+  · rw [hy]; exact FlatOrder.rel.bot
+  · have := CheckM.flat_eq_of_le h hy
+    subst this
+    cases hx : y with
+    | error e => simp only [CheckM.restrictTo]; exact FlatOrder.rel.refl
+    | ok w =>
+      simp only [CheckM.restrictTo, hq w hx, ite_true]; exact FlatOrder.rel.refl
+
+section Restrict
+variable (Qwc : Bool → Nat → Expr → Bool → Expr → Prop)
+  (Qwh Qinf Qio : Bool → Nat → Expr → Expr → Prop)
+  (Qdq : Bool → Nat → Expr → Expr → Bool → Prop)
+
+/-- The knot record with every success that violates the claims cut to ⊥
+(the eager slot restricted by the claims at `eager := true`). -/
+noncomputable def CoreFns.restrict (r : CoreFns CheckM) (eager : Bool) : CoreFns CheckM :=
+  { whnfCore := fun c d e => CheckM.restrictTo (Qwc eager d e c) (r.whnfCore c d e)
+    whnf := fun d e => CheckM.restrictTo (Qwh eager d e) (r.whnf d e)
+    infer := fun d e => CheckM.restrictTo (Qinf eager d e) (r.infer d e)
+    defeq := fun d a b => CheckM.restrictTo (Qdq eager d a b) (r.defeq d a b)
+    defeqE := fun d a b => CheckM.restrictTo (Qdq true d a b) (r.defeqE d a b)
+    inferIO := fun d e => CheckM.restrictTo (Qio eager d e) (r.inferIO d e) }
+
+/-- **Knot induction over the restricted knot.**  Every body, run over the knot
+restricted to the claims, satisfies its claim: then the knot satisfies the
+claims.  The io body runs over the restricted knot's io view (its `infer` slot
+is the restricted io slot). -/
+theorem knot_induct_restrict (mode : CheckMode) (env : Env)
+    (swc : ∀ eager c d e v, whnfCoreBody mode
+      (CoreFns.restrict Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager) env c d e = .ok v →
+      Qwc eager d e c v)
+    (swh : ∀ eager d e v, whnfBody
+      (CoreFns.restrict Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager) env d e = .ok v →
+      Qwh eager d e v)
+    (sinf : ∀ eager d e v, inferBody
+      (CoreFns.restrict Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager) env d e = .ok v →
+      Qinf eager d e v)
+    (sio : ∀ eager d e v, inferBodyIO
+      (CoreFns.restrict Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager).ioView env d e =
+        .ok v → Qio eager d e v)
+    (sdq : ∀ eager d a b v, defeqBody mode eager
+      (CoreFns.restrict Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager) env d a b = .ok v →
+      Qdq eager d a b v) :
+    ∀ eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager := by
+  -- the approximation below the restricted knot, from `⊑ knot` and its claims
+  have hR : ∀ (wc io dq inf wh) (eager : Bool),
+      (∀ e d x c v, wc e d x c = .ok v → Qwc e d x c v) →
+      (∀ e d x v, wh e d x = .ok v → Qwh e d x v) →
+      (∀ e d x v, inf e d x = .ok v → Qinf e d x v) →
+      (∀ e d a b v, dq e d a b = .ok v → Qdq e d a b v) →
+      (∀ e d x v, io e d x = .ok v → Qio e d x v) →
+      knotRec wc io dq inf wh eager ⊑ pureFns mode eager env →
+      knotRec wc io dq inf wh eager ⊑
+        CoreFns.restrict Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager :=
+    fun wc io dq inf wh eager hwc hwh hinf hdq hio hle =>
+      ⟨fun c d e => CheckM.le_restrictTo (hle.1 c d e) (hwc eager d e c),
+       fun d e => CheckM.le_restrictTo (hle.2.1 d e) (hwh eager d e),
+       fun d e => CheckM.le_restrictTo (hle.2.2.1 d e) (hinf eager d e),
+       fun d a b => CheckM.le_restrictTo (hle.2.2.2.1 d a b) (hdq eager d a b),
+       fun d a b => CheckM.le_restrictTo (hle.2.2.2.2.1 d a b) (hdq true d a b),
+       fun d e => CheckM.le_restrictTo (hle.2.2.2.2.2 d e) (hio eager d e)⟩
+  have h := knot_induct_le mode env
+    (fun eager wc => ∀ d e c v, wc d e c = .ok v → Qwc eager d e c v)
+    (fun eager wh => ∀ d e v, wh d e = .ok v → Qwh eager d e v)
+    (fun eager inf => ∀ d e v, inf d e = .ok v → Qinf eager d e v)
+    (fun eager io => ∀ d e v, io d e = .ok v → Qio eager d e v)
+    (fun eager dq => ∀ d a b v, dq d a b = .ok v → Qdq eager d a b v)
+    (fun _ => CheckM.admissible_runs3 _) (fun _ => CheckM.admissible_runs2 _)
+    (fun _ => CheckM.admissible_runs2 _) (fun _ => CheckM.admissible_runs2 _)
+    (fun _ => CheckM.admissible_runs3 _)
+    (fun wc io dq inf wh hwc hio hdq hinf hwh hle eager d e c v hv =>
+      swc eager c d e v (CheckM.ok_of_le
+        (whnfCoreBody.record_monotone _ mode id monotone_id env c d e _ _
+          (hR wc io dq inf wh eager hwc hwh hinf hdq hio (hle eager))) hv))
+    (fun wc io dq inf wh hwc hio hdq hinf hwh hle eager d e v hv =>
+      swh eager d e v (CheckM.ok_of_le
+        (whnfBody.record_monotone _ id monotone_id env d e _ _
+          (hR wc io dq inf wh eager hwc hwh hinf hdq hio (hle eager))) hv))
+    (fun wc io dq inf wh hwc hio hdq hinf hwh hle eager d e v hv =>
+      sinf eager d e v (CheckM.ok_of_le
+        (inferBody.record_monotone _ id monotone_id env d e _ _
+          (hR wc io dq inf wh eager hwc hwh hinf hdq hio (hle eager))) hv))
+    (fun wc io dq wh hwc hio hdq hwh hle eager d e v hv => by
+      have hle' : (knotRec wc io dq io wh eager).ioView ⊑
+          (CoreFns.restrict Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager).ioView :=
+        let h := hle eager
+        ⟨fun c d e => CheckM.le_restrictTo (h.1 c d e) (hwc eager d e c),
+         fun d e => CheckM.le_restrictTo (h.2.1 d e) (hwh eager d e),
+         fun d e => CheckM.le_restrictTo (h.2.2.1 d e) (hio eager d e),
+         fun d a b => CheckM.le_restrictTo (h.2.2.2.1 d a b) (hdq eager d a b),
+         fun d a b => CheckM.le_restrictTo (h.2.2.2.2.1 d a b) (hdq true d a b),
+         fun d e => CheckM.le_restrictTo (h.2.2.2.2.2 d e) (hio eager d e)⟩
+      exact sio eager d e v (CheckM.ok_of_le
+        (inferBodyIO.record_monotone _ id monotone_id env d e _ _ hle') hv))
+    (fun wc io dq inf wh hwc hio hdq hinf hwh hle eager d a b v hv =>
+      sdq eager d a b v (CheckM.ok_of_le
+        (defeqBody.record_monotone _ mode eager id monotone_id env d a b _ _
+          (hR wc io dq inf wh eager hwc hwh hinf hdq hio (hle eager))) hv))
+  intro eager
+  obtain ⟨hwc, hwh, hinf, hdq, hio⟩ := h eager
+  exact ⟨⟨fun c d e v => hwc d e c v, hwh, hdq, (h true).2.2.2.1, hio⟩, hinf⟩
+
+end Restrict
+
 /-! ## Two-point admissibility -/
 
 /-- An evaluation `ex` of a CCPO into `CheckM` whose value at a chain's
