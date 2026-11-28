@@ -126524,166 +126524,84 @@ OVERVIEW §14 lists the combine beside the literal hash.
 `partial_fixpoint` of the five entry points over the core bodies, in a flat
 order on `CheckM` whose bottom is an internal "nontermination" error that no
 body produces (`Kernel/CoreOrder.lean`).  Entry points take no fuel;
-`fueledOps F` is `pureOps`; `PureRun` and every pure-side `∃ F` are gone.  The
-io leaf lane is the io view of the knot (`inferTypeIO_on` is `rfl`).  The
-cached knot (`Cached/*`, `checkFuel`) and the local loop budgets
-(`whnfLoopFuel`, …) are unchanged; the shipped binary does not run the pure
-tier, and every e2e/arena verdict is unchanged.
+`fueledOps F` is `pureOps`; every pure-side `∃ F` is gone.  The io leaf lane is
+the knot's io slot (`inferTypeIO`) over the io view of the record (the
+`pureFnsIO`/`inferTypeCoreIO` aliases and `Kernel/CoreIO.lean` are gone).  The
+core bodies and `CoreFns` are monomorphic at `CheckM` (their polymorphism
+served only the `FueledM`/`PairM` instantiations; con-ron/con-agua have their
+own `CoreFnsA`).  The cached knot (`Cached/*`, `checkFuel`) and the local loop
+budgets (`whnfLoopFuel`, …) are unchanged; the shipped binary does not run the
+pure tier, and every e2e/arena verdict is unchanged.  The declaration checker
+stays polymorphic over `CheckerOps m`: the cached simulation proofs instantiate
+it at the cached `sharedOpsC`/`sharedOpsRuleR` (~230 proof lines), though the
+binary runs none of it — `certifyNatEqs`, the one Kernel function it shared,
+now takes the definitional-equality check itself.
 
 **How.**
 * Monotonicity: `@[record_monotone]` (`Kernel/RecordMono.lean`, elaboration-time)
-  states and proves, per monad-polymorphic body, monotonicity in its record and
-  callbacks at `CheckM`, by unfolding (under induction on the structural
-  recursion argument) and the `monotonicity` loop, and registers it
-  `@[partial_fixpoint_monotone]`; one `attribute` line covers the 54 bodies.
+  states and proves, per body, monotonicity in its record and callbacks, by
+  unfolding (under induction on the structural recursion argument) and the
+  `monotonicity` loop, and registers it `@[partial_fixpoint_monotone]`; one
+  `attribute` line covers the 54 bodies, and the knot's own monotonicity is then
+  automatic.
 * Facts: `*_unfold` (the `partial_fixpoint` equations, `Verify/Knot.lean`)
   replace `*_succ`/`*_zero`; `*_def` stay `rfl`.  Knot-wide families are proved
-  by fixpoint induction (`Verify/KnotInduct.lean`): `knot_induct` (per-slot
-  predicates), `knot_induct_sat` (success claims, steps over a record that
-  satisfies them), `knot_induct_sat_le` (steps also see that the record's
-  successes are the knot's); admissibility by `CheckM.admissible_runs*`
-  (one-point) and `admissible_two_point`/`admissible_apply{2,3}_eq` (Deep's
-  equations between two runs; a flat supremum is attained by a chain element).
-* Families ported by fixpoint induction: the rules bridge (`bridgeAt`), the
-  depth-shift bisimulation (`shiftClaims`, which now carries scoping in its
-  claims), the scope/leaf/bvar preservation families (InferLemmas, InferLeaves,
+  by fixpoint induction (`Verify/KnotInduct.lean`):
+  - `knot_induct` (per-slot predicates) and `knot_induct_le` (the same, every
+    step also seeing that the approximation record lies below the knot, so its
+    defined results are the knot's and knot-level lemmas apply inside a step);
+  - `knot_induct_sat` (success claims; steps over a record satisfying them) and
+    `knot_induct_sat_le` (its `⊑ knot` form, via `CoreFns.SuccLe`);
+  - `knot_induct₂` (two knots — `knot_ext`'s two environments — by one
+    simultaneous induction; `fix_induct_pair`);
+  - admissibility: `CheckM.admissible_runs1/2/3` (one-point, in CoreOrder),
+    `admissible_two_point`/`admissible_apply{2,3}_eq` (equations between two
+    runs; a flat supremum is attained by a chain element), `admissible_le`.
+* Families by fixpoint induction: the rules bridge (`bridgeAt`), the depth-shift
+  bisimulation (`shiftClaims`, scoping read off the knot through `⊑`), the
+  scope/leaf/bvar preservation families (InferLemmas, InferLeaves,
   InferIOLeaves), `NfMemberFree`'s occurrence family, `Model/Tiers`'
-  `acceptedReads`; `knot_ext` (two environments, two least fixed points) by two
-  one-sided inductions over a comparison-indexed relation (`Rel ω`, `Cmp`).
-  Inversions used inside a step are stated over a record (`inferBody_*_inv`,
-  `whnfCoreBody_*_inv`, …), the knot-level names their one-line corollaries.
+  `acceptedReads`, `knot_ext`.  Inversions used inside a step are stated over a
+  record (`inferBody_*_inv`, `whnfCoreBody_*_inv`, …); the knot-level forms that
+  have users are one-line corollaries (`… := X_body_inv (by rwa [X_unfold] at h)`).
 * Deleted: `Verify/Mono` (fuel monotonicity), `Verify/Fueled` (`FueledM`, the
   `atF` battery), `Verify/PairM`, `Verify/BridgeDecl` (`datF`; `checkDecl_inv`
-  moved to `Verify/CheckDeclInv`), BetaSpine's `atF`/`KSound` sections.  The
+  moved to `Verify/CheckDeclInv`), BetaSpine's `atF`/`KSound` sections,
+  BinderLoop's `atF` section; the `…Fueled` helper spellings and their folds.  The
   cached tier's pure-side answer is the equation `p = .ok v` (`Cached.Runs` and
   its fuel-merging lemmas are three `rfl` grind lemmas, `CheckM.ok_bind` …);
   CSOK clauses are `∀ d, wscopedB d k → … = .ok v`.
 
-**Numbers** (lines, master → branch): all of `ConLeche/` 311 015 → 307 382
-(−3 633; the four deleted modules were 3 774); Verify 112 854 → 109 058,
-Verify/Cached 21 395 → 21 179, Model 121 023 → 120 913, Semantics −2, Kernel
-+275 (order, attribute, knot); theorems 10 052 → 9 788; `maxHeartbeats`
+**Numbers** (master → branch): `ConLeche/` 311 015 → 306 937 lines (−4 078;
+the four deleted modules alone were 3 774); Verify 112 854 → 108 675,
+Verify/Cached 21 395 → 21 157, Model 121 023 → 120 912, Semantics −7, Kernel
++219 (order, attribute, knot); theorems 10 052 → 9 735; `maxHeartbeats`
 options 140 → 129, `maxRecDepth` 9 → 5; one new `finish (ematch := 6)`
-(`checkThmValCI_spec`).
+(`checkThmValCI_spec`), two `synthInstance.maxSize 256` (`knot_induct₂`'s
+five-fold product of slot pairs).  Largest single cuts: BetaSpine 1 765 → 1 238,
+BinderLoop 659 → 530, EnvExt's `knot_ext` section 212 → 97.
 
-**Costs and open ends.**  Inversions used inside fixpoint-induction steps exist
-twice (record-generic + knot corollary).  Induction ties are longer than a
-three-line fuel induction (`bridgeAt`, `shiftClaims` ~80 lines with
-admissibility).  A step sees an approximation, not the knot, so claims that a
-fuel step got by citing a knot lemma at the previous fuel are carried as
-conjuncts (Deep's scoping) unless `knot_induct_sat_le` applies.  `knot_ext`
-grew from ~15 to ~190 lines: relating two least fixed points wants a
-simultaneous (product) fixpoint induction, not yet written.  In the cached
-tier an equation cannot head a grind pattern the way `Runs X v` could, so a few
-answer lemmas bind their variables through extra pattern terms (DiscC4).
-`FlatOrder.mk`/`flat_csup` are not exposed by core (`import all
-Init.Internal.Order.Basic` in CoreOrder and KnotInduct).
+**Assessment.**  Gone everywhere: fuel bookkeeping (`*_mono` lifts, `max F₁ F₂`,
+zero cases, `F = F₀+1` peeling), the `atF`/`datF`/`PairM` batteries a new
+checker function had to extend, the fuel-offset io leaf lane.  Costs: a
+fixpoint-induction tie is longer than a three-line fuel induction (five
+admissibility side conditions, five steps); inversions used inside steps are
+stated over a record, with knot-level corollaries where needed; a few facts that
+held by `rfl` at a fuel need an unfolding `rw`; in the cached tier an equation
+cannot head a grind pattern the way `Runs X v` could, so a few answer lemmas bind
+their variables through extra pattern terms (DiscC4).  A step sees an
+approximation, not the knot — exactly as a fuel step saw the knot one fuel down;
+with `⊑ knot` in the step (`_le` forms) knot-level lemmas apply there, as
+"at every fuel" lemmas applied at fuel `F`.  The restricted-knot form
+("bodies over the knot cut to the claims", call-precise like functional
+induction) was tried on NfMemberFree and reverted: it needs the same
+record-generic inversions and adds adapters.  For direct-style
+`partial_fixpoint` definitions a FunInd-style principle (cases along the body,
+each recursive call as the real call plus its IH) is derivable from
+`fixpoint_induct` with the `⊑` strengthening — an upstream candidate, as are
+exposing `FlatOrder.mk`/`flat_csup` (two `import all Init.Internal.Order.Basic`
+here) and `partial_correctness` for flat-order monads beyond `Option`.
 
-## Fixpoint induction with the knot in view: four measurements (2026-11-28, agent/fuelfree)
-
-**Question.**  A fixpoint-induction step sees an approximation of the knot, so
-the port carried as conjuncts facts that a fuel step cited from the knot lemma
-at the previous fuel.  Do `knot_induct_le` / `knot_induct_sat_le` (the
-approximation lies below the knot) and `knot_induct_restrict` (bodies over the
-knot restricted to the claims) remove that, and can two knots be related by
-one induction?
-
-* **Deep** (`shiftClaims`, `knot_induct_le`): the per-slot claims are the shift
-  equations only; `ShiftClaims`' scoping part (`CoreFns.Scoped`, read by the
-  walks) comes from `⊑ knot` and the knot's scoping lemmas
-  (`CoreFns.Scoped.of_le`, `of_le_io`).  `ShiftClaims` still extends `Scoped`
-  (the ~60 walk sites read `ih.wsX`), but nothing proves scoping by induction.
-* **InferLeaves** (`inferTypeCore_fvarLeaves`, `knot_induct_sat_le`): the
-  WScoped conjunct in every slot is gone; the infer step cites
-  `inferTypeCore_WScoped` through `CoreFns.SuccLe` (26 → 19 lines).
-* **NfMemberFree** (`whnfPres_occDeep`, `knot_induct_restrict`): tried and
-  reverted.  The tie loses its `hr.1.2.2.2.2` projections, but the step lemmas
-  become specific to one restricted knot, each opens with the same
-  `restrictTo_ok` adapters (the knot-answer half is never used, so the bodies
-  are unchanged), and the file needs `CoreFns.restrict` exposed and a public
-  `KnotInduct` import; net +7 lines.  The record-generic `knot_induct_sat` form
-  stays (it is also what the other families use).
-* **EnvExt** (`knot_ext`, new `knot_induct₂`): one simultaneous induction over
-  the knots at both environments.  `fix_induct_pair` (the packed pair of least
-  fixed points is the least fixed point of the packed functional; both orders
-  by plain fixpoint induction, no continuity argument) and `knot_induct₂`
-  (per-slot relations between the two knots' slots, admissible on the pair of
-  functions; steps over two records related slot by slot) live in
-  `KnotInduct`; agreement at a point is admissible on the pair by two-point
-  admissibility (`admissible_pair_eq`, `Attained.pprod_fst/snd`).  The
-  comparison index is gone: `Rel P` is "the same run, the second's answers
-  have `P`", `KR` lost its `ω`, `Cmp` and the one-sided `knot_ext_ge/le` are
-  deleted.  `knot_ext` section 212 → 97 lines (its proof ~19 lines), Rel.lean
-  −42.  `synthInstance.maxSize` is raised to 256 twice in `KnotInduct` (the
-  five-fold product of slot pairs exceeds the default 128).
-
-**Addendum: `@[knot_inv]` (2026-11-28).**  The knot-level inversion corollaries
-are generated: `@[knot_inv name]` on a record-generic inversion
-(`Verify/KnotInv.lean`, elaboration-time) adds `name`, the lemma at the knot
-record its hypothesis's body selects (`inferBody` → `pureFns`, `inferBodyIO` →
-`pureFnsIO`, …), hypothesis read at the entry point along `*_unfold`, conclusion
-spelled with the entry points and `…Pure` helpers (all definitional; the kernel
-checks the statement against the instantiated generic lemma).  15 hand-written
-corollaries (InferLemmas, InferIOLemmas, Rules/InferBridge; 145 lines) are gone;
-12 generated statements are syntactically the old ones, 3 differ only in implicit
-binder order.  The generator is 200 lines (half of it docs), so the line count is
-+69 net; the gain is one statement per inversion, and a new generic inversion gets
-its knot form for one attribute.
-
-**Addendum: clean-up (2026-11-28).**  What the fuel-free knot made unnecessary,
-found by a proof-term census (`scripts/dead-census.lean`: no other constant
-mentions it) plus grep for `rfl`/`simp` uses and doc citations; the full table
-is the lane's `audit.md`.
-* `KnotInduct`: `knot_induct_restrict` and its restriction machinery
-  (`CoreFns.restrict`, `CheckM.restrictTo*`; its only use was reverted),
-  `knotRec_ioView`, `pureFns_eq_knotRec`, `CheckM.flat_bot_of_le`;
-  `CheckM.admissible_runs4` (`runs2` moved to `CoreOrder` beside `runs1/3`).
-  `knot_induct_sat_le` is now a corollary of `knot_induct_le` (its five steps
-  re-derived `knotRec ⊑ knot`).  888 → 681 lines.
-* `Verify/Knot.lean`: the 33 `…Pure` abbreviations, the 32 `*_fold` lemmas and
-  `defeq_def` had no user (353 → 111); OVERVIEW's `Pure` naming row went with them.
-* The io alias: `pureFnsIO` was `(pureFns …).ioView` and `inferTypeCoreIO` was
-  `inferTypeIO` by `rfl`, so both are gone (~60 uses; `inferTypeCoreIO_bridge`/
-  `_refine` are `inferTypeIO_bridge`/`_refine`), with `inferTypeIO_on`,
-  `inferTypeCoreIO_unfold` and the `pureFnsIO_*`/`*IO_def` folds;
-  `inferTypeCoreIO_WScoped` merged into `inferTypeIO_WScoped`; the four
-  io-equals-full leaf equations (`inferTypeCoreIO_{lit,sort,fvar,const}_eq`) had
-  no user.  `Kernel/CoreIO.lean` held only the aliases: deleted, its io-lane doc
-  is in `Kernel/TypeChecker.lean` (layering lists, one `RULES_CLOSURE_DOORS`
-  entry, the shake allowlist and `pub-import-plan.py`'s exception repointed).
-* `@[knot_inv]`: 12 of the 15 generated corollaries had no user (the record-generic
-  forms are what the steps and the knot-level families cite); 3 remain
-  (`inferTypeCore_forall_inv`, `Rules.inferTypeCore_fvar_inv`,
-  `Rules.inferTypeCore_const_inv_full`, all used in `Model/Inductives`).  The
-  generator lost the `…Pure` re-spelling and its io branch (200 → 182).  Open:
-  182 lines of generator for 3 one-line corollaries.
-* Fuel residues: `prepareMajorFueled_ind`/`litMajorToCtorFueled_inv`/
-  `projLitToCtorFueled_inv` are `prepareMajor_ind`/`litMajorToCtor_inv`/
-  `projLitToCtor_inv`; `prepareMajorFueled_WScoped`, `ShiftClaims.ioView` and
-  `pureOps_whnf` had no user; twelve `have hF := hs` left from `obtain ⟨F, hF⟩`;
-  fuel wording in doc comments (`checkFuel` is now described as the cached
-  core's fuel).  `liftFueled` stays: it lifts `Kernel/Level`'s fuel.
-* Kept: `PureRun` (= `foldlM` success from an environment, but its consumers,
-  the `Modular` statement and nine inductions in Model/Modular and
-  Verify/Driver, use it as an inductive); `Verify/CheckDeclInv`; the
-  `pureOps_{inferType,isDefEq,ensureSort}` equations (used by `simp only`).
-* Numbers: `ConLeche/` 307 833 → 307 225 lines (−608; 36 files, +195 −803);
-  theorems 10 069 → 10 015; one module fewer (`Kernel/CoreIO`).
-
-**`@[knot_inv]` withdrawn (2026-11-28).**  After the clean-up removed the
-knot-level corollaries nothing used, the generator produced three used lemmas
-(`inferTypeCore_forall_inv`, `Rules.inferTypeCore_fvar_inv`,
-`Rules.inferTypeCore_const_inv_full`); those are hand-written one-line
-corollaries again (`… := X_body_inv (by rwa [inferTypeCore_unfold] at h)`), and
-`Verify/KnotInv.lean` with its shake/plan entries is gone (−177 lines net).
-
-**Core bodies monomorphic (2026-11-28).**  The core bodies (`Kernel/Core.lean`)
-and their proof-side mirrors (`Verify/BetaSpine`, `Verify/BinderLoop`,
-`Verify/Cached/DiscC1–5`) are stated at `CheckM`, and `CoreFns` has no monad
-parameter: the polymorphism existed for the `FueledM`/`PairM` instantiations,
-which are gone, and con-ron/con-agua use their own `CoreFnsA`.  The cached core
-(`Cached/CoreC`) never used the bodies.  `@[record_monotone]` lost its monad
-instantiation step.  `liftFueled` stays polymorphic (the declaration checker uses
-it at `CheckM` and `CheckCM`), as does the declaration checker over `CheckerOps m`
-(`pureOps`, and the cached `sharedOpsC` for the shared pin and constant-value
-checks).
+**Kept, deliberately.**  `PureRun` (= `foldlM` success from an environment, but
+its consumers induct on it); `liftFueled` (it lifts `Kernel/Level`'s own fuel);
+the declaration checker's `CheckerOps` polymorphism (above).
