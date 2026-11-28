@@ -126629,3 +126629,43 @@ corollaries (InferLemmas, InferIOLemmas, Rules/InferBridge; 145 lines) are gone;
 binder order.  The generator is 200 lines (half of it docs), so the line count is
 +69 net; the gain is one statement per inversion, and a new generic inversion gets
 its knot form for one attribute.
+
+**Addendum: clean-up (2026-11-28).**  What the fuel-free knot made unnecessary,
+found by a proof-term census (`scripts/dead-census.lean`: no other constant
+mentions it) plus grep for `rfl`/`simp` uses and doc citations; the full table
+is the lane's `audit.md`.
+* `KnotInduct`: `knot_induct_restrict` and its restriction machinery
+  (`CoreFns.restrict`, `CheckM.restrictTo*`; its only use was reverted),
+  `knotRec_ioView`, `pureFns_eq_knotRec`, `CheckM.flat_bot_of_le`;
+  `CheckM.admissible_runs4` (`runs2` moved to `CoreOrder` beside `runs1/3`).
+  `knot_induct_sat_le` is now a corollary of `knot_induct_le` (its five steps
+  re-derived `knotRec ⊑ knot`).  888 → 681 lines.
+* `Verify/Knot.lean`: the 33 `…Pure` abbreviations, the 32 `*_fold` lemmas and
+  `defeq_def` had no user (353 → 111); OVERVIEW's `Pure` naming row went with them.
+* The io alias: `pureFnsIO` was `(pureFns …).ioView` and `inferTypeCoreIO` was
+  `inferTypeIO` by `rfl`, so both are gone (~60 uses; `inferTypeCoreIO_bridge`/
+  `_refine` are `inferTypeIO_bridge`/`_refine`), with `inferTypeIO_on`,
+  `inferTypeCoreIO_unfold` and the `pureFnsIO_*`/`*IO_def` folds;
+  `inferTypeCoreIO_WScoped` merged into `inferTypeIO_WScoped`; the four
+  io-equals-full leaf equations (`inferTypeCoreIO_{lit,sort,fvar,const}_eq`) had
+  no user.  `Kernel/CoreIO.lean` held only the aliases: deleted, its io-lane doc
+  is in `Kernel/TypeChecker.lean` (layering lists, one `RULES_CLOSURE_DOORS`
+  entry, the shake allowlist and `pub-import-plan.py`'s exception repointed).
+* `@[knot_inv]`: 12 of the 15 generated corollaries had no user (the record-generic
+  forms are what the steps and the knot-level families cite); 3 remain
+  (`inferTypeCore_forall_inv`, `Rules.inferTypeCore_fvar_inv`,
+  `Rules.inferTypeCore_const_inv_full`, all used in `Model/Inductives`).  The
+  generator lost the `…Pure` re-spelling and its io branch (200 → 182).  Open:
+  182 lines of generator for 3 one-line corollaries.
+* Fuel residues: `prepareMajorFueled_ind`/`litMajorToCtorFueled_inv`/
+  `projLitToCtorFueled_inv` are `prepareMajor_ind`/`litMajorToCtor_inv`/
+  `projLitToCtor_inv`; `prepareMajorFueled_WScoped`, `ShiftClaims.ioView` and
+  `pureOps_whnf` had no user; twelve `have hF := hs` left from `obtain ⟨F, hF⟩`;
+  fuel wording in doc comments (`checkFuel` is now described as the cached
+  core's fuel).  `liftFueled` stays: it lifts `Kernel/Level`'s fuel.
+* Kept: `PureRun` (= `foldlM` success from an environment, but its consumers,
+  the `Modular` statement and nine inductions in Model/Modular and
+  Verify/Driver, use it as an inductive); `Verify/CheckDeclInv`; the
+  `pureOps_{inferType,isDefEq,ensureSort}` equations (used by `simp only`).
+* Numbers: `ConLeche/` 307 833 → 307 225 lines (−608; 36 files, +195 −803);
+  theorems 10 069 → 10 015; one module fewer (`Kernel/CoreIO`).
