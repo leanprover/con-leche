@@ -15,6 +15,7 @@ public import ConLeche.SetModel.Access
 public import ConLeche.SetModel.PiTele
 public import ConLeche.SetModel.PiTeleSort
 public import ConLeche.SetModel.Truth
+public import ConLeche.SetModel.RecTele
 
 @[expose] public section
 
