@@ -121,8 +121,6 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
   /-- the fired constructor spine read at its class (`GenExtraRowsTU`: the block install's
   constructor reading, with the parameter back-fit `LfpCtorParsBackS`) -/
   ctorFit : GenCtorFitS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
-  /-- the declared telescope is the class's fields (`genDeclTele_of`, F4's `declared_reads`) -/
-  tele : GenDeclTeleS (genRecMS Mc Gm hS out pp) g rd Gm rP c
   /-- a large eliminator, or the `ℓ = 0` route (the rule's typing at `ℓ = 0`) -/
   width : GenWidthLS (genRecMS Mc Gm hS out pp) env₃ Gm φ cv mI rP rl c
   /-- at a `Prop` class under a large eliminator: one constructor (the counting guard) and the
@@ -217,6 +215,10 @@ structure GenStageInputsS
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) →
     EnvLawsS V (consBlockRecsT pp 0 out envC)
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+  /-- the generator's declared constructor types resolve in the constructors' environment
+  (model-free: `ClassCtorRun.hD`, the stored constructor type resolving) -/
+  declRnf : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
+    RNF envC (genCtorAt R.g R.rd c j).tyD
   /-- at a `Prop`-valued class datum the fields are fixed by the result indices (the block's
   large-elimination criterion, `LfpPropFieldsS`: the block install) -/
   propFields : ∀ ψ c, c < out.length →
@@ -286,7 +288,13 @@ theorem genRecStage_run
       rw [h1, h2]
       exact Nat.le_add_right _ _
     have hrows := genRuleRowsS_of R H.hg (fun c _ => rfl) (hS := hS) φ hn hf hrl
-      (genRuleDecS_all hS hc hsp I.ctorFit I.tele I.width I.propCase
+      (genRuleDecS_all hS hc hsp I.ctorFit
+        (by
+          have hrPe : rP = R.g.pre.length := (hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)).1
+          rw [hrPe]
+          exact genDeclTele_of_decl hag (fun ψ j hj => H.decl ψ _ hc j hj)
+            (H.declRnf _ hc))
+        I.width I.propCase
         fun ψ => H.propFields _ _ hc)
       (genRuleIhdS_of R H.hg H.names φ hc) I.call I.ok
     refine ⟨hc, hrP, hrows, fun us hus => ⟨I.wd us hus, ?_⟩, ?_, ?_⟩

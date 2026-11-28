@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenExtraRowsTU
 public import ConLeche.Model.Inductives.GenClsSem
+public import ConLeche.Model.Inductives.GenSplitRun
 
 public section
 
@@ -177,8 +178,51 @@ theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : Class
         hf'.2.1.length_eq heq
       exact hf'
   refine ⟨hj, hci, hfin, ?_⟩
-  exact htele _ (xs.take rP) j hxj hl hpl _ hfin.2.1
+  exact htele _ (xs.take rP) j hxj hj hl hpl _ hfin.2.1
 
 end Dec
+
+/-! ## 3. The declared telescope from the declared readings -/
+
+/-- `evalTele` reads alike in two models agreeing on `env` at a telescope resolving there, the
+free variables' annotations forgotten (`eval_congr_M_rnf`). -/
+theorem evalTele_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : Name → Nat}
+    (hM : AgreeOn env M M') {σ : Nat → V} :
+    ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, RNF env e →
+      evalTele M φ σ n ρ e = evalTele M' φ σ n ρ e
+  | 0, _, _, _ => rfl
+  | n + 1, ρ, .forallE A B, h => by
+    have hA : RNF env A := by
+      simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h ⊢
+      exact h.1
+    have hB : RNF env B := by
+      simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h ⊢
+      exact h.2
+    simp only [evalTele]
+    rw [eval_congr_M_rnf hM _ hA]
+    congr 1; funext a
+    exact evalTele_congr_M_rnf hM n (push a ρ) hB
+  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
+  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
+  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
+    simp only [evalTele]
+    congr 1; funext _
+    exact evalTele_congr_M_rnf hM n ρ (e := .bvar 0) rfl
+
+/-- **`GenDeclTeleS` from the declared readings** (`GenDeclS.fit_iff`, `GenSplitRun.lean`, at the
+constructors' model) moved to any model agreeing with it on `env`, the declared types resolving
+there (`RNF`). -/
+theorem genDeclTele_of_decl {env : Env} {m : EnvModelS V env} {K : Nat} {nT : Nat → Nat}
+    {Gm : (Name → Nat) → GenFamS V m.M K nT} {M' : Name → List Nat → V} {g : ClassGen}
+    {rd : ClassRead} {c : Nat} (hag : AgreeOn env m.M M')
+    (hdecl : ∀ ψ j, j < (Gm ψ).C.nCt c → GenDeclS m ψ g rd (Gm ψ).C c j)
+    (hrnf : ∀ j, j < (g.ctors.getD (genClsOf rd c) []).length →
+      RNF env (genCtorAt g rd c j).tyD) :
+    GenDeclTeleS M' g rd Gm g.pre.length c := by
+  intro ψ pre j hxj hj hl hpl fs hfs
+  have hjl : j < (g.ctors.getD (genClsOf rd c) []).length :=
+    (List.getElem?_eq_some_iff.mp hxj).1
+  rw [← evalTele_congr_M_rnf hag _ _ (hrnf j hjl)]
+  exact ((hdecl ψ j hj).fit_iff pre hpl hl fs).mpr hfs
 
 end ConLeche.Model
