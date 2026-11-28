@@ -81,30 +81,35 @@ theorem genExtra_S_core {C : TgtClsS V} (hC : C.Ok Mc K) {c : Nat} (hc : c < K) 
     (hC.lt_N hc) (TgtClsS.idx_of_mem_Is ht) ha
   exact (hC.cl c hc).injNePt _ hw _ _ _
 
-/-- **The class's width is nonzero** wherever the rule's constructor's family is never `Prop`
-at the comparand levels (`FamNZS`): the class row (S) reads. -/
+/-- **The class's width is nonzero** at a fitting recursor spine wherever the rule's
+constructor's family is never `Prop` at the comparand levels (`FamNZS`): the class row (S)
+reads.  Stated at the fit: off every fit a tower reads no universe (`TowerEndsPt` holds
+vacuously over an empty parameter telescope). -/
 @[expose] def GenNZS (env : Env) (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V Mc K nT)
-    (φ : Name → Nat) (cv : ConstantVal) (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
+    (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
   ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
     env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
     FamNZS env M' φ cvj (cmpLevels rl cnP cv cvj rP us) →
+    ∀ (xs : List V) (a : V), xs.length = mI →
+      FitsS (teleS M' φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
+        (xs ++ [a]) →
     ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
       ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ≠ 0
 
 /-- **(S)**: at a family never `Prop`, the major of a fitting recursor spine is no point. -/
 theorem genExtra_S (hS : ∀ ψ, (Gm ψ).Split) {env : Env} {φ : Name → Nat} {cv : ConstantVal}
     {mI rP c : Nat} {rl : RecRule} (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c)
-    (hnz : GenNZS env M' Gm φ cv rP rl c) {us : List Level}
+    (hnz : GenNZS env M' Gm φ cv mI rP rl c) {us : List Level}
     (hus : us.length = cv.levelParams.length) {cvj : ConstantVal} {cnP cnF : Nat} {iT : Name}
     (hfj : env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT))
     (hnzj : FamNZS env M' φ cvj (cmpLevels rl cnP cv cvj rP us)) :
     ∀ (xs : List V) (a : V), xs.length = mI →
       FitsS (teleS M' φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
         (xs ++ [a]) → a ≠ pt := by
-  intro xs a _ hfit
+  intro xs a hxl hfit
   obtain ⟨-, -, ht, ha⟩ := genMajor_of_split hS hc hsp hus hfit
-  exact genExtra_S_core (Gm _).ok hc ht ha (hnz us hus cvj cnP cnF iT hfj hnzj)
+  exact genExtra_S_core (Gm _).ok hc ht ha (hnz us hus cvj cnP cnF iT hfj hnzj xs a hxl hfit)
 
 /-- **The K witness** (`RecRuleKWit`): at a K-target every fitting recursor spine's major is the
 rule's constructor at a fitting constructor spine with no fields, all the ι law's premises
@@ -270,7 +275,7 @@ theorem genRecRuleExtraS (hS : ∀ ψ, (Gm ψ).Split) {env : Env} {φ : Name →
     {cv : ConstantVal} {mI rP c : Nat} {isK : Bool} {rl : RecRule} (hc : c < K)
     (hsp : GenSpineS M' Gm φ cv mI rP c) (hι : GenIotaS env M' φ n cv mI rP rl)
     (hK : isK = true → RecRule.nfields rl = 0 ∧ GenKWitS env M' φ cv mI rP rl)
-    (hid : GenCtorIdS env Gm rl c) (hnz : GenNZS env M' Gm φ cv rP rl c)
+    (hid : GenCtorIdS env Gm rl c) (hnz : GenNZS env M' Gm φ cv mI rP rl c)
     (hT : GenExtraTS env M' φ cv mI rP rl) (hP : GenExtraPS env M' φ cv mI rP rl)
     (hU : GenExtraUS env M' φ cv mI rP rl) :
     RecRuleExtraS env M' φ n cv mI rP isK rl := by
