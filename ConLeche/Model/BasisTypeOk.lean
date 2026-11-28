@@ -68,19 +68,6 @@ theorem WellDenoted_lfpTuple (k : Nat) (us : List Nat) (ρ : Nat → V) :
   rw [WellDenoted_pi]
   exact ⟨h0, t0, fun x _ => h1 x, fun x _ => t1 x⟩
 
-/-- A member of a function space into one universe, applied on its
-domain, is a type. -/
-theorem IsTy_app_piV_univ {u : Nat} {f a S : V}
-    (hf : f ∈ˢ piV S fun _ => (univ u : V)) (ha : a ∈ˢ S) : IsTy (app f a) :=
-  IsTy_of_mem_univ (app_mem_piV hf ha)
-
-/-- A member of a two-binder function space into one universe, applied
-twice on its domains, is a type (a relation's value). -/
-theorem IsTy_app2_piV_univ {u : Nat} {R a b A : V} {A2 : V → V}
-    (hR : R ∈ˢ piV A fun x => piV (A2 x) fun _ => (univ u : V)) (ha : a ∈ˢ A)
-    (hb : b ∈ˢ A2 a) : IsTy (app (app R a) b) := by
-  have h1 : app R a ∈ˢ piV (A2 a) fun _ => (univ u : V) := app_mem_piV hR ha
-  exact IsTy_of_mem_univ (app_mem_piV h1 hb)
 
 /-- A two-binder member applied once (a relation applied to its first
 argument) applies to the second. -/
@@ -186,8 +173,8 @@ theorem WellDenoted_bconst_type (c : BConst) (us : List Nat) (ρ : Nat → V) :
       | exact IsTy_eqv _ _
       | exact IsTy_of_mem_univ ‹_›
       | exact IsTy_of_mem_univ (unitSetAt_mem_univ _)
-      | exact IsTy_quotV_app V ‹_› ‹_›
-      | exact IsTy_psigmaV_app V ‹_› ‹_›
+      | exact IsTy_app_quotV V ‹_› ‹_›
+      | exact IsTy_app_psigmaV V ‹_› ‹_›
       | exact IsTy_of_mem_univ (app_mem_piR_pos (Nat.succ_ne_zero _) ‹_› ‹_›)
       | exact IsTy_of_mem_univ (app_mem_piR_pos Nat.one_ne_zero ‹_› ‹_›)
       | exact IsTy_of_mem_univ (app_mem_piR_pos (Nat.succ_ne_zero _) ‹_› natzero_mem)
@@ -195,10 +182,10 @@ theorem WellDenoted_bconst_type (c : BConst) (us : List Nat) (ρ : Nat → V) :
           (app_mem_piR_pos Nat.one_ne_zero (natSuccV_mem V) ‹_›))
       | exact IsTy_of_mem_univ (app_mem_piR_pos Nat.one_ne_zero ‹_›
           (quotMk_mem_quot V ‹_› ‹_› ‹_›))
-      | (apply IsTy_app_piV_univ V <;> first
+      | (apply IsTy_app_piV_univ <;> first
           | assumption | exact natzero_mem
           | exact app_mem_piR_pos Nat.one_ne_zero (natSuccV_mem V) (by assumption))
-      | (apply IsTy_app2_piV_univ V <;> assumption)
+      | (apply IsTy_app2_piV_univ <;> assumption)
       | (apply appliesTo_app_piV V <;> first
           | assumption | exact IsTy_of_mem_univ (by assumption))
       | (apply appliesTo_of_mem_piV <;> first
@@ -226,9 +213,9 @@ theorem WellDenoted_bconst_type (c : BConst) (us : List Nat) (ρ : Nat → V) :
       | trivial)
   -- `Quot.ind`'s motive applied at a `Quot.mk` spine, and at a class
   all_goals first
-    | exact appliesTo_of_mem_piV ‹_› (IsTy_quotV_app V ‹_› ‹_›) (quotMk_mem_quot V ‹_› ‹_› ‹_›)
-    | exact IsTy_app_piV_univ V ‹_› (quotMk_mem_quot V ‹_› ‹_› ‹_›)
-    | exact appliesTo_of_mem_piV ‹_› (IsTy_quotV_app V ‹_› ‹_›) ‹_›
+    | exact appliesTo_of_mem_piV ‹_› (IsTy_app_quotV V ‹_› ‹_›) (quotMk_mem_quot V ‹_› ‹_› ‹_›)
+    | exact IsTy_app_piV_univ ‹_› (quotMk_mem_quot V ‹_› ‹_› ‹_›)
+    | exact appliesTo_of_mem_piV ‹_› (IsTy_app_quotV V ‹_› ‹_›) ‹_›
 
 /-- **Every built-in constant's type reads to a type**: a
 dependent function space, a universe, `ω` (`Nat.zero : Nat`) or a unit type

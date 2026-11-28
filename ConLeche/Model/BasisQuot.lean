@@ -210,8 +210,6 @@ theorem quotRelTy_interp (ρ : Nat → V) (Aset : V) :
     interp V (cons Aset ρ) quotRelTy = relSpace V Aset := by
   rw [quotRelTy_eq]; exact relAV_interp ρ Aset
 
-theorem IsTy_relSpace (Aset : V) : IsTy (relSpace V Aset) := IsTy_piV
-
 /-! ### The first two installs -/
 
 /-- **`Quot`, installed at the P tier.** -/
@@ -427,7 +425,7 @@ theorem quotApp_data {u i j : Nat} {ρ : Nat → V} {Aset R : V}
       exact h
     · have h := bconst_appliesTo_2 V .quot [u] ρ
         (A := .sort u) (A2 := relAV (.bvar 0)) rfl hA' hR'
-        (by rw [relAV_interp]; exact IsTy_relSpace _)
+        (by rw [relAV_interp]; exact IsTy_relSpace V _)
       rw [← hAi, ← hRj] at h
       simpa [interp_const, bval, ConLeche.Term.lv] using h
   · rw [quotApp]
@@ -465,7 +463,7 @@ theorem quotMkApp_data {u i j k : Nat} {ρ : Nat → V} {Aset R a : V}
         exact h
       · have h := bconst_appliesTo_2 V .quotMk [u] ρ
           (A := .sort u) (A2 := relAV (.bvar 0)) rfl hA' hR'
-          (by rw [relAV_interp]; exact IsTy_relSpace _)
+          (by rw [relAV_interp]; exact IsTy_relSpace V _)
         rw [← hAi, ← hRj] at h
         simpa [interp_const, bval, ConLeche.Term.lv] using h
     · have h := bconst_appliesTo_3 V .quotMk [u] ρ
@@ -1547,7 +1545,7 @@ theorem quotSoundTy_wellDenoted {E : Term} {u : Nat} (ρ : Nat → V)
     intro Aset hAset
     exact WellDenoted_pi_zero (Aa := quotRelTy)
       (quotRelTy_wellDenoted _ (IsTy_of_mem_univ hAset))
-      (by rw [quotRelTy_interp]; exact IsTy_relSpace _)
+      (by rw [quotRelTy_interp]; exact IsTy_relSpace V _)
       (fun R hR => (h3 Aset R hAset
         (by rwa [quotRelTy_interp] at hR)).1)
       (fun R hR => (h3 Aset R hAset
@@ -1941,7 +1939,7 @@ theorem quotLiftTy_wellDenoted {E : Term} {u v : Nat}
                 (.pi (quotApp u 4 3) (.bvar 3)))))) := fun Aset hAset =>
     WellDenoted_pi_of (Aa := quotRelTy)
       (quotRelTy_wellDenoted _ (IsTy_of_mem_univ hAset))
-      (by rw [quotRelTy_interp]; exact IsTy_relSpace _)
+      (by rw [quotRelTy_interp]; exact IsTy_relSpace V _)
       (fun R hR => h3 Aset R hAset (by rwa [quotRelTy_interp] at hR))
       (fun _ _ => IsTy_interp_pi)
   rw [quotLiftTy]
@@ -2210,7 +2208,7 @@ theorem quotLiftRa_facts {E : Term} {u v : Nat}
         piV (piV Aset (fun _ => B))
           (fun f => piV (quotInvSpace V Aset R f) (fun _ => piV Aset (fun _ => B)))))
       (quotRelTy_wellDenoted _ (IsTy_of_mem_univ hAset))
-      (by rw [quotRelTy_interp]; exact IsTy_relSpace _)
+      (by rw [quotRelTy_interp]; exact IsTy_relSpace V _)
       (fun R hR => h3 Aset R hAset (by rwa [quotRelTy_interp] at hR))
       (fun _ _ => IsTy_piV)
     rwa [quotRelTy_interp] at this
@@ -2761,7 +2759,7 @@ theorem quotLiftLaw {m : EnvModel V env}
     have hRm := hRa.2
     rw [quotLiftRaSpace] at hRm
     have h1 := WellDenoted_app_fibre hRa.1 (hxsA x1 (by simp)) hRm f1 (IsTy_univ _)
-    have h2 := WellDenoted_app_fibre h1.1 (hxsA x2 (by simp)) h1.2 f2 (IsTy_relSpace _)
+    have h2 := WellDenoted_app_fibre h1.1 (hxsA x2 (by simp)) h1.2 f2 (IsTy_relSpace V _)
     have h3 := WellDenoted_app_fibre h2.1 (hxsA x3 (by simp)) h2.2 f3 (IsTy_univ _)
     have h4 := WellDenoted_app_fibre h3.1 (hxsA x4 (by simp)) h3.2 f4 IsTy_piV
     have h5 := WellDenoted_app_fibre h4.1 (hxsA x5 (by simp)) h4.2 f5 (IsTy_piR _ _ _)
