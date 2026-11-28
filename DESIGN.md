@@ -126578,3 +126578,41 @@ tier an equation cannot head a grind pattern the way `Runs X v` could, so a few
 answer lemmas bind their variables through extra pattern terms (DiscC4).
 `FlatOrder.mk`/`flat_csup` are not exposed by core (`import all
 Init.Internal.Order.Basic` in CoreOrder and KnotInduct).
+
+## Fixpoint induction with the knot in view: four measurements (2026-11-28, agent/fuelfree)
+
+**Question.**  A fixpoint-induction step sees an approximation of the knot, so
+the port carried as conjuncts facts that a fuel step cited from the knot lemma
+at the previous fuel.  Do `knot_induct_le` / `knot_induct_sat_le` (the
+approximation lies below the knot) and `knot_induct_restrict` (bodies over the
+knot restricted to the claims) remove that, and can two knots be related by
+one induction?
+
+* **Deep** (`shiftClaims`, `knot_induct_le`): the per-slot claims are the shift
+  equations only; `ShiftClaims`' scoping part (`CoreFns.Scoped`, read by the
+  walks) comes from `⊑ knot` and the knot's scoping lemmas
+  (`CoreFns.Scoped.of_le`, `of_le_io`).  `ShiftClaims` still extends `Scoped`
+  (the ~60 walk sites read `ih.wsX`), but nothing proves scoping by induction.
+* **InferLeaves** (`inferTypeCore_fvarLeaves`, `knot_induct_sat_le`): the
+  WScoped conjunct in every slot is gone; the infer step cites
+  `inferTypeCore_WScoped` through `CoreFns.SuccLe` (26 → 19 lines).
+* **NfMemberFree** (`whnfPres_occDeep`, `knot_induct_restrict`): tried and
+  reverted.  The tie loses its `hr.1.2.2.2.2` projections, but the step lemmas
+  become specific to one restricted knot, each opens with the same
+  `restrictTo_ok` adapters (the knot-answer half is never used, so the bodies
+  are unchanged), and the file needs `CoreFns.restrict` exposed and a public
+  `KnotInduct` import; net +7 lines.  The record-generic `knot_induct_sat` form
+  stays (it is also what the other families use).
+* **EnvExt** (`knot_ext`, new `knot_induct₂`): one simultaneous induction over
+  the knots at both environments.  `fix_induct_pair` (the packed pair of least
+  fixed points is the least fixed point of the packed functional; both orders
+  by plain fixpoint induction, no continuity argument) and `knot_induct₂`
+  (per-slot relations between the two knots' slots, admissible on the pair of
+  functions; steps over two records related slot by slot) live in
+  `KnotInduct`; agreement at a point is admissible on the pair by two-point
+  admissibility (`admissible_pair_eq`, `Attained.pprod_fst/snd`).  The
+  comparison index is gone: `Rel P` is "the same run, the second's answers
+  have `P`", `KR` lost its `ω`, `Cmp` and the one-sided `knot_ext_ge/le` are
+  deleted.  `knot_ext` section 212 → 97 lines (its proof ~19 lines), Rel.lean
+  −42.  `synthInstance.maxSize` is raised to 256 twice in `KnotInduct` (the
+  five-fold product of slot pairs exceeds the default 128).
