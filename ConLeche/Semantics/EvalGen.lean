@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Semantics.EvalClose
+public import ConLeche.Verify.Inductives.ClassGenScope
 
 @[expose] public section
 
@@ -218,5 +219,151 @@ theorem lamTele_openTele_append (ρ : BVarIdx → V) (B : List V → V) :
     congr 1; funext x
     rw [lamTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)]
     simp only [setFs_cons, show i + 1 + bs.length = i + (bs.length + 1) by omega]
+
+/-! ## 4. Closing scoped pieces -/
+
+/-- **A telescope of scoped pieces closes as `eval_closeTelescope`/`eval_closeLams` ask**
+(`CloseOk`), whichever closing. -/
+theorem closeOk_closeTelescope_of_scoped :
+    ∀ {i : Nat} {bs : List Expr} {body : Expr},
+      (∀ (k : Nat) (nd : Expr), bs[k]? = some nd → ConLeche.ScB (i + k) nd) →
+      ConLeche.ScB (i + bs.length) body → CloseOk ConLeche.closeTelescope i bs body
+  | _, [], _, _, _ => trivial
+  | i, b :: bs, body, hn, hb => by
+    have hn' : ∀ (k : Nat) (nd : Expr), bs[k]? = some nd → ConLeche.ScB (i + 1 + k) nd :=
+      fun k nd hk => by
+        have := hn (k + 1) nd (by simpa using hk)
+        rwa [show i + (k + 1) = i + 1 + k by omega] at this
+    have hb' : ConLeche.ScB (i + 1 + bs.length) body := by
+      rw [show i + 1 + bs.length = i + (b :: bs).length by simp; omega]; exact hb
+    have hr := ConLeche.ScB.of_closeTelescope hn' hb'
+    exact ⟨hr.2, hr.1.fvarsBelow, closeOk_closeTelescope_of_scoped hn' hb'⟩
+
+/-- `closeLams` likewise. -/
+theorem closeOk_closeLams_of_scoped :
+    ∀ {i : Nat} {bs : List Expr} {body : Expr},
+      (∀ (k : Nat) (nd : Expr), bs[k]? = some nd → ConLeche.ScB (i + k) nd) →
+      ConLeche.ScB (i + bs.length) body → CloseOk ConLeche.closeLams i bs body
+  | _, [], _, _, _ => trivial
+  | i, b :: bs, body, hn, hb => by
+    have hn' : ∀ (k : Nat) (nd : Expr), bs[k]? = some nd → ConLeche.ScB (i + 1 + k) nd :=
+      fun k nd hk => by
+        have := hn (k + 1) nd (by simpa using hk)
+        rwa [show i + (k + 1) = i + 1 + k by omega] at this
+    have hb' : ConLeche.ScB (i + 1 + bs.length) body := by
+      rw [show i + 1 + bs.length = i + (b :: bs).length by simp; omega]; exact hb
+    have hr := ConLeche.ScB.of_closeLams hn' hb'
+    exact ⟨hr.2, hr.1.fvarsBelow, closeOk_closeLams_of_scoped hn' hb'⟩
+
+/-! ## 5. Variable spines -/
+
+/-- **A spine of the opened variables `i, i+1, …`** reads, at the values `as` set from level
+`0`, as the values from position `i`. -/
+theorem eval_fvars_setFs (σ : Nat → V) (ρ : BVarIdx → V) {fs : List Expr} {i : Nat}
+    (hfs : ∀ (k : Nat) (x : Expr), fs[k]? = some x → ∃ ty, x = .fvar (i + k) ty)
+    {as : List V} (hl : i + fs.length ≤ as.length) :
+    fs.map (eval M φ (setFs σ 0 as) ρ) = (as.drop i).take fs.length := by
+  refine List.ext_getElem (by simp; omega) fun k h1 h2 => ?_
+  simp only [List.getElem_map, List.getElem_take, List.getElem_drop]
+  have hk : k < fs.length := by simpa using h1
+  obtain ⟨ty, hx⟩ := hfs k _ (List.getElem?_eq_getElem hk)
+  have hs := setFs_at as (σ := σ) (i := 0) (k := i + k) (by omega)
+  rw [Nat.zero_add] at hs
+  rw [hx, eval_fvar, hs, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
+    Option.getD_some]
+
+/-! ## 6. The generated recursor type -/
+
+open ConLeche (ClassGen ClassGenScoped ClassRead classGenRecTy) in
+/-- **The generated recursor type, on values** (`classGenRecTy`): it has its `rP + nIdx + 1`
+binders; its value telescope is the opened one of the prefix, the class's index binders and the
+major (`g.major c rP`); its body at a spine is the class's motive (its prefix slot) applied to
+the spine past the prefix. -/
+theorem evalTele_classGenRecTy {g : ClassGen} (hg : ClassGenScoped g) {c : Nat} {T : Expr}
+    (h : classGenRecTy g c = some T)
+    (hmot : g.nP + (ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD 0 < g.pre.length)
+    (σ : Nat → V) (ρ : BVarIdx → V) :
+    ∃ ifs maj, g.major c g.pre.length = some (ifs, maj) ∧
+      ifs.length = (g.cls.getD c default).nIdx ∧
+      (T.stripPis (g.pre.length + (g.cls.getD c default).nIdx + 1)).isSome = true ∧
+      HEq (evalTele M φ σ (g.pre.length + (g.cls.getD c default).nIdx + 1) ρ T)
+        (openTele M φ ρ σ 0 (g.pre ++ ifs.map g.binder ++ [maj])) ∧
+      ∀ as : List V, as.length = g.pre.length + (g.cls.getD c default).nIdx + 1 →
+        eval M φ σ (pushList as ρ) (piBody (g.pre.length + (g.cls.getD c default).nIdx + 1) T) =
+          appList (as.getD (g.nP + (ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD 0) empty)
+            (as.drop g.pre.length) := by
+  obtain ⟨hpl, hpre⟩ := ClassGen.prefixBinders_scoped hg hg.pre
+  obtain ⟨ifs, maj, hmaj, hlen, rfl, -, -⟩ := ConLeche.classGenRecTy_spec hg h
+  obtain ⟨hifs, hmajS⟩ := ClassGen.major_scoped hg (by omega) hmaj
+  have hbs : ∀ (k : Nat) (nd : Expr), (g.pre ++ ifs.map g.binder ++ [maj])[k]? = some nd →
+      ConLeche.ScB (0 + k) nd := by
+    intro k nd hk
+    rw [Nat.zero_add]
+    rcases Nat.lt_or_ge k g.pre.length with h1 | h1
+    · rw [List.append_assoc, List.getElem?_append_left h1] at hk
+      exact hpre k nd hk
+    · rw [List.append_assoc, List.getElem?_append_right h1] at hk
+      rcases Nat.lt_or_ge (k - g.pre.length) ifs.length with h2 | h2
+      · rw [List.getElem?_append_left (by simpa using h2), List.getElem?_map] at hk
+        obtain ⟨ty, hx, hty⟩ := hifs _ _ (List.getElem?_eq_getElem h2)
+        rw [List.getElem?_eq_getElem h2, hx] at hk
+        simp only [Option.map_some, Option.some.injEq] at hk
+        subst hk
+        exact hty.mono (by omega)
+      · rw [List.getElem?_append_right (by simpa using h2)] at hk
+        simp only [List.length_map, List.getElem?_singleton] at hk
+        split at hk
+        · obtain rfl := Option.some.inj hk
+          exact hmajS.mono (by omega)
+        · exact nomatch hk
+  have hlenbs : (g.pre ++ ifs.map g.binder ++ [maj]).length =
+      g.pre.length + (g.cls.getD c default).nIdx + 1 := by simp [hlen]; omega
+  have hbody : ConLeche.ScB (0 + (g.pre ++ ifs.map g.binder ++ [maj]).length)
+      (Expr.mkAppN (g.motVar c) (ifs ++ [.fvar (g.pre.length + ifs.length) maj])) := by
+    refine ConLeche.ScB.mkAppN (ConLeche.ScB.fvar (by simp; omega) (ConLeche.ScB.sort _ _))
+      fun a ha => ?_
+    rcases List.mem_append.mp ha with ha | ha
+    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+      obtain ⟨ty, hx, hty⟩ := hifs k _ (List.getElem?_eq_getElem hk)
+      rw [hx]; exact ConLeche.ScB.fvar (by simp; omega) hty
+    · simp only [List.mem_singleton] at ha
+      subst ha
+      exact ConLeche.ScB.fvar (by simp) hmajS
+  have hok := closeOk_closeTelescope_of_scoped hbs hbody
+  obtain ⟨hE, hB⟩ := evalTele_closeTelescope (M := M) (φ := φ) ρ _ (σ := σ) hok
+  have hs := stripPis_closeTelescope (g.pre ++ ifs.map g.binder ++ [maj]) 0
+    (Expr.mkAppN (g.motVar c) (ifs ++ [.fvar (g.pre.length + ifs.length) maj]))
+  have hnheq : HEq (evalTele M φ σ (g.pre.length + (g.cls.getD c default).nIdx + 1) ρ
+      (closeTelescope (g.pre ++ ifs.map g.binder ++ [maj]) 0
+        (Expr.mkAppN (g.motVar c) (ifs ++ [.fvar (g.pre.length + ifs.length) maj]))))
+      (evalTele M φ σ (g.pre ++ ifs.map g.binder ++ [maj]).length ρ
+      (closeTelescope (g.pre ++ ifs.map g.binder ++ [maj]) 0
+        (Expr.mkAppN (g.motVar c) (ifs ++ [.fvar (g.pre.length + ifs.length) maj])))) := by
+    rw [hlenbs]
+  rw [hlenbs] at hB hs
+  refine ⟨ifs, maj, hmaj, hlen, hs, hnheq.trans (heq_of_eq hE), fun as has => ?_⟩
+  rw [hB as has, eval_mkAppN_appList]
+  congr 1
+  · show eval M φ (setFs σ 0 as) ρ
+      (.fvar (g.nP + (ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD 0) (.sort .zero)) = _
+    rw [eval_fvar]
+    have := setFs_at as (σ := σ) (i := 0)
+      (k := g.nP + (ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD 0) (by omega)
+    rwa [Nat.zero_add] at this
+  · have hfv : ∀ (k : Nat) (x : Expr), (ifs ++ [.fvar (g.pre.length + ifs.length) maj])[k]? =
+        some x → ∃ ty, x = .fvar (g.pre.length + k) ty := by
+      intro k x hk
+      rcases Nat.lt_or_ge k ifs.length with h1 | h1
+      · rw [List.getElem?_append_left h1] at hk
+        obtain ⟨ty, hx, -⟩ := hifs k x hk
+        exact ⟨ty, hx⟩
+      · rw [List.getElem?_append_right h1, List.getElem?_singleton] at hk
+        split at hk
+        · obtain rfl := Option.some.inj hk
+          exact ⟨maj, by congr 1; omega⟩
+        · exact nomatch hk
+    rw [eval_fvars_setFs σ ρ hfv (by simp; omega)]
+    simp only [List.length_append, List.length_singleton]
+    exact List.take_of_length_le (by simp; omega)
 
 end ConLeche.Sem
