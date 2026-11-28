@@ -16,6 +16,7 @@ import ConLeche.Model.Inductives.PosOccS
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.PropReadInst
 
 public section
 
@@ -1734,6 +1735,116 @@ theorem resIdxFit_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
         FitsS (d.ids c ψ ps) (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs) :=
   fun ψ ps hps c hc j hj fs hfs => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
     hctors hrun hnd hout hcres ψ ps hps c hc j hj).2.2 _ (lfpTuple_mem _ _ _ _) fs hfs
+
+omit [SetTheory V] in
+/-- Off the block's constructors, `blkCtor` is the default. -/
+theorem blkCtor_out {p : BlockShape} {c j : Nat} (h : ¬ (c < p.k ∧ j < (blkMem p c).ctors.length)) :
+    blkCtor p c j = default := by
+  unfold blkCtor
+  by_cases hc : c < p.k
+  · have hj : (blkMem p c).ctors.length ≤ j := by omega
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hj]; rfl
+  · have : blkMem p c = default := by
+      unfold blkMem
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp [BlockShape.k] at hc; omega)]
+      rfl
+    rw [this]; rfl
+
+omit [SetTheory V] in
+/-- **The crests and the result indices read only the block's level parameters**
+(`ofStored_lvLocal`'s `hC`, `hI`, consumed by `blockFormers_lvLocal`). -/
+theorem crests_lvLocal (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hlpsC : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      (blkCtor p c j).1.levelParams = p.lps) :
+    (∀ c j, (blkCrest p c j).allLevelParamsDefined p.lps = true) ∧
+      (∀ c j, ∀ a ∈ blkIdxArgs p c j, a.allLevelParamsDefined p.lps = true) := by
+  have hT : ∀ c j, (blkCtor p c j).1.type.allLevelParamsDefined p.lps = true := by
+    intro c j
+    by_cases h : c < p.k ∧ j < (blkMem p c).ctors.length
+    · obtain ⟨hcc, -⟩ := ctorRun_at hctors h.1 h.2
+      obtain ⟨-, -, -, -, -, -, hl, -⟩ := ConLeche.checkConstantVal_inv hcc
+      rwa [hlpsC c h.1 j h.2] at hl
+    · rw [blkCtor_out h]; rfl
+  have hC : ∀ c j, (blkCrest p c j).allLevelParamsDefined p.lps = true := by
+    intro c j
+    unfold blkCrest
+    cases hA : ConLeche.nestCanonCrest p.memberNames (p.lps.map .param) p.nP
+        (blkCtor p c j).1.type with
+    | none => rfl
+    | some A => exact nestCanonCrest_allLevelParamsDefined (hT c j) hA
+  exact ⟨hC, fun c j a ha => ConLeche.allLevelParamsDefined_getAppArgs
+    (piBody_allLevelParamsDefined _ (hC c j)) a ha⟩
+
+/-- **A constructor's parameter telescope fits where the block's does**, at the formers'
+model (`ofStored_lfpOk`'s `hpars`, read at `m₁`): its domains are definitionally its member's
+(the constructor stage's `checkStructDomsAt`), whose fits are member 0's (`hparsFit`). -/
+theorem ctorPars_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
+    (ps : List V) (hps : FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps) :
+    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps := by
+  obtain ⟨hcc, -, fvsP, crest₀, tfvs, trest, -, -, hopP, hopT, hpin, -, -⟩ := ctorRun_at hctors hc hj
+  obtain ⟨-, -, hbC, hfC, -⟩ := ConLeche.checkConstantVal_inv hcc
+  obtain ⟨s, hccv, ⟨bs, hst⟩, -⟩ := blockFormer_run hInd hc
+  obtain ⟨-, -, hbT, hfT, -, -, -, hrT, -⟩ := ConLeche.checkConstantVal_inv hccv
+  have hwC := (checked_graded m₁ hoff₁ hcc ψ).2.2.2.2
+  have hwT := (WD_congr_M hag₁ _ hrT).mp (blockFormer_sem m hoff hInd hAt hc ψ).1.1
+  have hsT : ((blkMem p c).cvT.type.stripPis p.nP).isSome = true :=
+    stripPis_of_openPisAtFvars p.nP hopT
+  have hiff := fitsS_evalTele_iff_of_defeq (harvestClaims m₁ hoff₁ ψ) hfC hbC
+    (stripPis_of_openPisAtFvars p.nP hopP) hwC.1 hfT hbT hsT hwT hopP hopT hpin p.nP
+    (Nat.le_refl _) ps
+  refine hiff.mpr ?_
+  have hpf := (blockFormers_parsFit m hoff hInd hAt isorts c hc ψ ps).mpr hps
+  change FitsS (teleS m.M ψ p.nP (blkMem p c).cvT.type) ps at hpf
+  rwa [teleS, evalTele_congr_M hag₁ _ _ hrT] at hpf
+
+/-- **A uniform block's stored constructors** (`ofStored_lfpOk`'s `hctor`, at the run's datum),
+at an environment storing every constructor as declared (`hfind`) and a model whose
+constructors' parameter telescopes read as at `m₁` (`hparsM`). -/
+theorem ctorStored_of_run {envS : Env} {M : Name → List Nat → V}
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    (hcres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      (blkCrest p c j).constsResolve env = true)
+    (hfind : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+      envS.find? (blkCtor p c j).1.name =
+        some (.ctorInfo (blkCtor p c j).1 p.nP (blkCtor p c j).2 (blkMem p c).cvT.name))
+    (hpars : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length → ∀ (ψ : Name → Nat) (ps : List V),
+      FitsS (teleS M₀ ψ p.nP (blkMem p 0).cvT.type) ps →
+      FitsS (teleS M ψ p.nP (blkCtor p c j).1.type) ps) :
+    ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length → ∃ cv iT ty,
+      envS.find? (blkCtor p c j).1.name = some (.ctorInfo cv p.nP (blkCtor p c j).2 iT) ∧
+      cv.type.hasFvar = false ∧ cv.levelParams = p.lps ∧
+      (∀ (ψ : Name → Nat) (ps : List V), FitsS (teleS M₀ ψ p.nP (blkMem p 0).cvT.type) ps →
+        (cv.type.stripPis p.nP).isSome = true → FitsS (teleS M ψ p.nP cv.type) ps) ∧
+      ConLeche.nestCanonCrest p.memberNames (cv.levelParams.map .param) p.nP cv.type =
+        some (blkCrest p c j) ∧
+      (blkCrest p c j).nestOcc p.memberNames 0 0 = false ∧
+      ((blkCrest p c j).stripPis (blkCtor p c j).2).isSome = true ∧
+      piBody (blkCtor p c j).2 (blkCrest p c j) =
+        Expr.mkAppN (.fvar (p.nP + c) ty) (blkIdxArgs p c j) ∧
+      (blkCrest p c j).constsResolve env = true ∧
+      (∀ a ∈ blkIdxArgs p c j, a.constsResolve env = true) ∧
+      ∃ (bs es : List Expr), cv.type.stripPis (p.nP + (blkCtor p c j).2)
+        = some (bs, Expr.mkAppN (.const (p.memberNames.getD c .anonymous)
+            (cv.levelParams.map .param)) (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ es)) := by
+  intro c hc j hj
+  obtain ⟨A, ty, hA, hcr, hocc, hst, hhd, -, -⟩ := rootCtor_facts hctors hrun hnd hc hj
+  obtain ⟨-, ⟨bs, es, hshape⟩, -⟩ := ctorRun_at hctors hc hj
+  have hl := hrun.ctorLps c hc j hj
+  have hres := hcres c hc j hj
+  refine ⟨(blkCtor p c j).1, (blkMem p c).cvT.name, ty, hfind c hc j hj, hrun.ctorFvar c hc j hj,
+    hl, fun ψ ps h _ => hpars c hc j hj ψ ps h, by rw [hl, hcr]; exact hA, by rw [hcr]; exact hocc,
+    by rw [hcr]; exact hst, ?_, hres,
+    fun a ha => constsResolve_getAppArgs _ (piBody_constsResolve _ hres) a ha, bs, es,
+    by rw [hl]; exact hshape⟩
+  unfold blkIdxArgs
+  rw [hcr, ← hhd, Expr.mkAppN_getApp]
 
 end Run
 
