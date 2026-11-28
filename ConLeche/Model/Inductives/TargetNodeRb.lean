@@ -2,13 +2,11 @@ module
 
 import ConLeche.Verify.Inductives.NestCallSyn
 public import ConLeche.Verify.Inductives.NestNfScope
-import ConLeche.Model.Reading.SubstFvars
-import ConLeche.Model.Inductives.ContSubst
-public import ConLeche.Model.Inductives.ContN2
-public import ConLeche.Model.Inductives.BlockHoleRead
 public import ConLeche.Verify.Inductives.PosNodes
-import ConLeche.Kernel.Inductives.RecCheck
-import ConLeche.Verify.Denote.ErasedEq
+public import ConLeche.Kernel.Inductives.RecCheck
+public import ConLeche.Verify.Denote.ErasedEq
+public import ConLeche.Semantics.EvalKit
+import ConLeche.Model.Inductives.GenFrameS
 
 public section
 
@@ -33,13 +31,12 @@ The read-back is ONE parallel substitution up to the variables'
 annotations (`nodeRb_erasedEq_substFvars`: parameters to themselves, holes
 to their applications, `nodeImg`), whose images all read at one depth
 `rP ≥ nP` (a recursor's prefix); so a read-back key's reading is the key's
-own reading at the substituted valuation (`denote_substFvars`):
-`interp_readback`, `keyFrame_readback`.
+own value at the substituted valuation (`eval_substFvars`, `eval_erasedEq`):
+`eval_nodeRb`, `map_eval_nodeRb`.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.Term ConLeche.Verify SetTheory
+open ConLeche.Sem ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level NestCtx NestHole NestKey PosTree TargetMajor)
 
@@ -109,101 +106,38 @@ the node's group and MATCHES the node's key read back, per component
   M.member = none ∧ M.ind ∈ t.grp.map (·.1) ∧
     ClassMatches envC p formerTys M t.key.lvls (t.key.ds.map (nodeRb ctx t.occ))
 
-/-! ## The read-back, read -/
+/-! ## The read-back, on values -/
 
 section Read
 
-variable {V : Type w} [SetTheory V] {env : Env} {φ : Name → Nat}
+variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {φ : Name → Nat}
 
-/-- **The read-back's images, read** at the depth `d`. -/
-@[expose] noncomputable def nodeImgX (m : EnvModel V env) (φ : Name → Nat) (ctx : NestCtx)
-    (occ : List NestHole) (d : Nat) : Nat → Term :=
-  fun i => (denote m.acval env φ d (nodeImg ctx occ i)).getD .prf
-
-/-- **The images are scoped** at the block's parameters (a parameter
-variable, or an application mentioning only the canonical parameters), so
-they read at every depth `rP ≥ nP` where they read at all. -/
-theorem nodeImg_hs (m : EnvModel V env) {ctx : NestCtx} {occ : List NestHole} {rP : Nat}
-    (hPr : ctx.nP ≤ rP) (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x)
-    (hsc : ConLeche.ProgScB ctx occ)
-    (hread : ∀ i, i < ctx.hiAt occ.length →
-      ∃ x, denote m.acval env φ rP (nodeImg ctx occ i) = some x) :
-    ∀ i, i < ctx.hiAt occ.length → Expr.WScoped rP (nodeImg ctx occ i) ∧
-      (nodeImg ctx occ i).looseBVarsBounded 0 = true ∧
-      denote m.acval env φ rP (nodeImg ctx occ i) = some (nodeImgX m φ ctx occ rP i) := by
+/-- **The images are closed**: a parameter variable, or an application mentioning only the
+canonical parameters. -/
+theorem nodeImg_closed {ctx : NestCtx} {occ : List NestHole}
+    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) (hsc : ConLeche.ProgScB ctx occ) :
+    ∀ i, i < ctx.hiAt occ.length → ConLeche.ScB ctx.nP (nodeImg ctx occ i) := by
   intro i hi
-  have hsb : ConLeche.ScB ctx.nP (nodeImg ctx occ i) := by
-    unfold nodeImg
-    split
-    · rename_i h1
-      exact ConLeche.ScB.fvar h1 (ConLeche.ScB.sort i _)
-    · rename_i h1
-      obtain ⟨e, he⟩ := ConLeche.nestHoleImg_isSome (Nat.le_of_not_lt h1) occ hi
-      rw [he, Option.getD_some]
-      exact (ConLeche.nestHoleImg_scb hpar occ hsc).1 i e he
-  obtain ⟨x, hx⟩ := hread i hi
-  refine ⟨Expr.WScoped.mono hPr hsb.1, hsb.2, ?_⟩
-  unfold nodeImgX
-  rw [hx]; rfl
+  unfold nodeImg
+  split
+  · rename_i h1
+    exact ConLeche.ScB.fvar h1 (ConLeche.ScB.sort i _)
+  · rename_i h1
+    obtain ⟨e, he⟩ := ConLeche.nestHoleImg_isSome (Nat.le_of_not_lt h1) occ hi
+    rw [he, Option.getD_some]
+    exact (ConLeche.nestHoleImg_scb hpar occ hsc).1 i e he
 
-/-- **One read-back term, read**: at a depth `rP` where the images read, the
-read-back term's reading is the term's own reading at the substituted
-valuation. -/
-theorem interp_readback (m : EnvModel V env) {ctx : NestCtx} {occ : List NestHole} {rP : Nat}
-    (hs : ∀ i, i < ctx.hiAt occ.length → Expr.WScoped rP (nodeImg ctx occ i) ∧
-      (nodeImg ctx occ i).looseBVarsBounded 0 = true ∧
-      denote m.acval env φ rP (nodeImg ctx occ i) = some (nodeImgX m φ ctx occ rP i))
-    {e : Expr} (he : Expr.WScoped (ctx.hiAt occ.length) e) {ea : Term}
-    (hea : denote m.acval env φ (ctx.hiAt occ.length) e = some ea) (σ : Nat → V) :
-    ∃ eb, denote m.acval env φ rP (nodeRb ctx occ e) = some eb ∧
-      interp V σ eb = interp V (substE V (substTau (ctx.hiAt occ.length) rP
-        (nodeImgX m φ ctx occ rP)) 0 σ) ea := by
-  have hfb : Expr.fvarsBelow (ctx.hiAt occ.length) e := he.fvarsBelow
-  rw [denote_erasedEq (nodeRb_erasedEq_substFvars (D := rP) hfb) rP]
-  have h := denote_substFvars m hs e 0 (by rw [Nat.add_zero]; exact hfb)
-  rw [Nat.add_zero, Nat.add_zero, hea, Option.map_some] at h
-  exact ⟨_, h, interp_substAV V _ _ _ _⟩
-
-/-- **THE READ-BACK FRAME**: a major whose parameters are a key's read
-back (up to erasure), read at a depth `rP` where the images read, has the
-key frame the key has at the substituted valuation. -/
-theorem keyFrame_readback (m : EnvModel V env) {ctx : NestCtx} {occ : List NestHole} {rP : Nat}
-    (hs : ∀ i, i < ctx.hiAt occ.length → Expr.WScoped rP (nodeImg ctx occ i) ∧
-      (nodeImg ctx occ i).looseBVarsBounded 0 = true ∧
-      denote m.acval env φ rP (nodeImg ctx occ i) = some (nodeImgX m φ ctx occ rP i)) :
-    ∀ {ds : List Expr} {dsa : List Term} {dsM : List Expr},
-      (∀ x ∈ ds, Expr.WScoped (ctx.hiAt occ.length) x) →
-      DenoteSpine m.acval env φ (ctx.hiAt occ.length) ds dsa →
-      Expr.ErasedEqL dsM (ds.map (nodeRb ctx occ)) → ∀ σ : Nat → V,
-      keyFrame (dsM.map fun x => (denote m.acval env φ rP x).getD default) rP σ
-        = keyFrame dsa (ctx.hiAt occ.length)
-            (substE V (substTau (ctx.hiAt occ.length) rP (nodeImgX m φ ctx occ rP)) 0 σ) := by
-  intro ds dsa dsM hws hsp hE σ
-  have htl : (fun j => σ (j + rP)) = fun j => substE V (substTau (ctx.hiAt occ.length) rP
-      (nodeImgX m φ ctx occ rP)) 0 σ (j + ctx.hiAt occ.length) := by
-    funext j
-    have := substE_substTau (V := V) (nP := 0) (k := ctx.hiAt occ.length) (D' := rP)
-      (nodeImgX m φ ctx occ rP) σ
-    rw [Nat.zero_add] at this
-    rw [this, show j + ctx.hiAt occ.length = j + ((List.range (ctx.hiAt occ.length)).map fun mm =>
-      interp V σ (nodeImgX m φ ctx occ rP (0 + mm))).length by simp, consList_apply_add]
-    simp
-  unfold keyFrame
-  rw [htl]
-  congr 1
-  rw [List.map_map]
-  induction hsp generalizing dsM with
-  | nil =>
-    match dsM, hE with
-    | [], _ => rfl
-  | @cons a v as' vs ha _ ih =>
-    match dsM, hE with
-    | mm :: ms, hE =>
-      obtain ⟨hm, hms⟩ := hE
-      obtain ⟨eb, heb, hint⟩ := interp_readback m hs (hws a List.mem_cons_self) ha σ
-      simp only [List.map_cons, Function.comp_apply]
-      rw [denote_erasedEq hm rP, heb, Option.getD_some, hint,
-        ih (fun x hx => hws x (List.mem_cons_of_mem _ hx)) hms]
+/-- **One read-back term, on values**: below the stack's holes, the read-back term's value is
+the term's own value at the substituted valuation (`substFvarsVal`: the parameters and holes at
+their images' values). -/
+theorem eval_nodeRb {ctx : NestCtx} {occ : List NestHole}
+    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) (hsc : ConLeche.ProgScB ctx occ)
+    {e : Expr} (he : e.fvarsBelow (ctx.hiAt occ.length)) (σ : Nat → V) (ρ : BVarIdx → V) :
+    eval M φ σ ρ (nodeRb ctx occ e) =
+      eval M φ (substFvarsVal M φ (ctx.hiAt occ.length) (ctx.hiAt occ.length) (nodeImg ctx occ) σ)
+        ρ e := by
+  rw [eval_erasedEq σ (nodeRb_erasedEq_substFvars (D := ctx.hiAt occ.length) he) ρ]
+  exact eval_substFvars (fun i hi => (nodeImg_closed hpar hsc i hi).2) e ρ
 
 end Read
 
