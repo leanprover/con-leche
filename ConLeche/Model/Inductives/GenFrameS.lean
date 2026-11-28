@@ -595,4 +595,46 @@ theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
   rw [WDTy_erasedEq _ hH, hihl2] at hfin
   exact hfin
 
+/-! ## 6. The calls of a graded `ih` binder -/
+
+/-- **A graded `ih` binder makes its call a spine-ok motive application, off the point**
+(F7's `callTy`, one `ih`): at every fit of the `ih` telescope (the `genIhdS` record's), the
+callee class's motive variable applied to the call's indices and applied field. -/
+theorem genIh_spine {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen}
+    {x : ClassCtor} {xs fs : List V} (hxl : xs.length = g.pre.length) {q : Nat × Nat × Nat}
+    {fvs ws bs idx : List Expr}
+    (hfvsk : ∀ k, k < x.nF → ∃ ty, fvs.getD k default = .fvar (g.pre.length + k) ty ∧
+      ScB (g.pre.length + k) ty)
+    (hq : q.1 < x.nF) (hw : ScB (g.pre.length + x.nF) (ws.getD q.1 default))
+    (hmot : genMotPos g q.2.1 < g.pre.length)
+    (hparts : g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) (g.pre.length + x.nF) = some (bs, idx))
+    (hty : WellDenotedTy M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀
+      (closeTelescope (bs.map g.binder) (g.pre.length + x.nF)
+        (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs])))) :
+    ∀ as, FitsS (openTele M φ ρ₀ (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF)
+        (bs.map g.binder)) as →
+      SpineOk (xs.getD (genMotPos g q.2.1) empty)
+          (idx.map (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀) ++
+            [eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀
+              (Expr.mkAppN (fvs.getD q.1 default) bs)]) ∧
+        appList (xs.getD (genMotPos g q.2.1) empty)
+          (idx.map (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀) ++
+            [eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀
+              (Expr.mkAppN (fvs.getD q.1 default) bs)]) ≠ pt := by
+  intro as has
+  obtain ⟨hok, -⟩ := genIh_close hfvsk hq hw hmot hparts
+  have hW := wdOpen_of_WDTy_closeTelescope (M := M) (φ := φ) ρ₀ _ _ _ _ hok hty
+  obtain ⟨hwd, hT⟩ := wdOpen_at_fit _ hW has
+  have hat := setFs_at (xs ++ fs) (σ := σ₀) (i := 0) (k := genMotPos g q.2.1) (by simp; omega)
+  rw [Nat.zero_add] at hat
+  have hget : (xs ++ fs).getD (genMotPos g q.2.1) empty = xs.getD (genMotPos g q.2.1) empty := by
+    simp only [List.getD_eq_getElem?_getD,
+      List.getElem?_append_left (show genMotPos g q.2.1 < xs.length by omega)]
+  have hhead : eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀
+      (g.motVar q.2.1) = xs.getD (genMotPos g q.2.1) empty := by
+    rw [motVar_eq_genMotPos, eval_fvar, setFs_lt as (by omega), hat, hget]
+  rw [WD_mkAppN_iff, hhead, List.map_append, List.map_singleton] at hwd
+  rw [eval_mkAppN_appList, hhead, List.map_append, List.map_singleton] at hT
+  exact ⟨hwd.2.2, hT.ne_pt⟩
+
 end ConLeche.Model
