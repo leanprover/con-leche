@@ -84,6 +84,34 @@ theorem genIh_close {g : ClassGen} {x : ClassCtor} {fvs ws : List Expr}
       exact ScB.fvar (by omega) hty'
   exact ⟨closeOk_closeTelescope_of_scoped hbs hbody, ScB.of_closeTelescope hbs hbody⟩
 
+/-- **The generator's slot search finds a minor slot** of the class and the constructor's name. -/
+theorem genSlotOf_spec {g : ClassGen} {cls s : Nat} {C : Name}
+    (h : genSlotOf g cls C = some s) :
+    ∃ ihs0, g.slots[s]? = some (.minor cls C ihs0) := by
+  unfold genSlotOf at h
+  have hpr := List.find?_some h
+  have hsl : s < g.slots.length := by
+    have := List.mem_of_find?_eq_some h
+    simpa using this
+  rw [List.getElem?_eq_getElem hsl]
+  have hgd : g.slots.getD s default = g.slots[s] := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hsl]; rfl
+  rw [hgd] at hpr
+  revert hpr
+  cases g.slots[s] with
+  | minor c' C' ihs0 =>
+    intro hpr
+    simp only [Bool.and_eq_true, beq_iff_eq] at hpr
+    obtain ⟨rfl, rfl⟩ := hpr
+    exact ⟨ihs0, rfl⟩
+  | motive _ => intro hpr; exact nomatch hpr
+
+/-- `genMinorSlot` at a found slot. -/
+theorem genMinorSlot_of {g : ClassGen} {rd : ClassRead} {c j cls s : Nat} {x : ClassCtor}
+    (hcls : genClsOf rd c = cls) (hxe : genCtorAt g rd c j = x)
+    (h : genSlotOf g cls x.cv.name = some s) : genMinorSlot g rd c j = s := by
+  rw [genMinorSlot_eq, hcls, hxe, h]; rfl
+
 set_option maxHeartbeats 800000 in
 -- the unfolding of `minorTy` at the rule prefix and of every `ih` binder is one long proof
 /-- **The minor premise's prefix entry, spelled out at the rule prefix** (`minorTy_depth`): the
@@ -285,7 +313,7 @@ declared result indices and the constructor applied to the class's parameters an
 `hrt`: each recursive field's callee recursor is at the field's class. -/
 theorem genMinor_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen}
     (hg : ClassGenScoped g) {rd : ClassRead} {c j s cls : Nat} {C : Name}
-    {ihs0 : List (Nat × Nat)} (hs : g.slots[s]? = some (.minor cls C ihs0)) {x : ClassCtor}
+    (hslot : genSlotOf g cls C = some s) {x : ClassCtor}
     (hxe : genCtorAt g rd c j = x)
     (hx : x ∈ g.ctors.getD cls []) (hxC : x.cv.name = C)
     (hfind : (g.ctors.getD cls []).find? (·.cv.name == C) = some x)
@@ -309,6 +337,7 @@ theorem genMinor_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : Clas
             (eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀) ++
           [appList (M x.cv.name ((g.cls.getD cls default).lvls.map (Level.eval φ)))
             ((g.cls.getD cls default).ds.map (eval M φ (setFs σ₀ 0 xs) ρ₀) ++ fs)]) := by
+  obtain ⟨ihs0, hs⟩ := genSlotOf_spec hslot
   obtain ⟨T, ws, ihs, hpreT, hTs, hws, hihl, hihE, hihB, hmc, hTE, hok⟩ :=
     genMinor_syn hg hs hx hxC hfind hrule hop
   have htyD' : ScB g.pre.length x.tyD := (hg.tyD cls x hx).mono (by
