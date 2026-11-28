@@ -163,7 +163,8 @@ theorem offBase_normM (env : Env) (M : Name → List Nat → V) : OffBase env (n
 
 /-- **The model re-valued off the stored names** (`OffBase`): its laws, its records and its
 values at the stored names are the model's. -/
-@[expose] noncomputable def EnvModelS.normalize {env : Env} (m : EnvModelS V env) : EnvModelS V env :=
+@[expose] noncomputable def EnvModelS.normalize {env : Env} (m : EnvModelS V env) :
+    EnvModelS V env :=
   m.agree (agreeOn_normM env m.M) (m.laws.agree m.wf (agreeOn_normM env m.M))
     fun D hD => LfpOkS.transport m.wf (agreeOn_normM env m.M) (fun _ _ hf _ => hf)
       (m.lfp_ok D hD)
