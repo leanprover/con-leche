@@ -516,4 +516,33 @@ theorem piV_univ_eq_pos {v : Nat} (hv : v ≠ 0) {A : V} {x : V} (hx : x ∈ˢ A
     rw [hw] at h
     exact univ_not_mem_univZero w h
 
+/-! ## Universe facts about function spaces (task NOTERM, L1) -/
+
+/-- A function space whose fibres are truth values is a truth value. -/
+theorem piV_mem_univZero_of {A : V} {B : V → V}
+    (h : ∀ x, x ∈ˢ A → B x ∈ˢ (univZero : V)) : piV A B ∈ˢ (univZero : V) := by
+  rw [piV_eq_zero h]; exact piR_zero_mem_univZero
+
+/-- A member of a function space into one universe, applied on its domain, is a type. -/
+theorem IsTy_app_piV_univ {u : Nat} {f a S : V}
+    (hf : f ∈ˢ piV S fun _ => (univ u : V)) (ha : a ∈ˢ S) : IsTy (app f a) :=
+  IsTy_of_mem_univ (app_mem_piV hf ha)
+
+/-- A member of a two-binder function space into one universe, applied twice on its domains,
+is a type (a relation's value). -/
+theorem IsTy_app2_piV_univ {u : Nat} {R a b A : V} {A2 : V → V}
+    (hR : R ∈ˢ piV A fun x => piV (A2 x) fun _ => (univ u : V)) (ha : a ∈ˢ A)
+    (hb : b ∈ˢ A2 a) : IsTy (app (app R a) b) := by
+  have h1 : app R a ∈ˢ piV (A2 a) fun _ => (univ u : V) := app_mem_piV hR ha
+  exact IsTy_of_mem_univ (app_mem_piV h1 hb)
+
+/-- `∀`-formation in one universe: domain and fibres in `univ w`, the space in `univ w`. -/
+theorem piV_mem_univ_same {w : Nat} {A : V} {B : V → V}
+    (hA : A ∈ˢ (univ w : V)) (hB : ∀ x, x ∈ˢ A → B x ∈ˢ (univ w : V)) :
+    piV A B ∈ˢ (univ w : V) := by
+  have h := piV_mem_univ hA hB
+  by_cases hw : w = 0
+  · subst hw; simpa using h
+  · simpa [hw, Nat.max_self] using h
+
 end ConLeche.SetModel

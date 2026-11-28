@@ -160,6 +160,12 @@ theorem psigmaV_app {u v : Nat} {A B : V} (hA : A ∈ˢ (univ u : V))
     app (app (psigmaV V u v) A) B = sigmaSet (Nat.max u v) A fun x => app B x := by
   rw [psigmaV, app_lamV hA, app_lamV hB]
 
+/-- A dependent pair type is a type. -/
+theorem IsTy_psigmaV_app {u v : Nat} {A B : V} (hA : A ∈ˢ (univ u : V))
+    (hB : B ∈ˢ psigmaFibreSpace V v A) : IsTy (app (app (psigmaV V u v) A) B) := by
+  rw [psigmaV_app V hA hB]
+  exact IsTy_of_mem_univ (sigma_mem_univ hA fun x hx => psigmaFibre_apply V hB hx)
+
 /-- The pair former inhabits its type. -/
 theorem psigmaV_mem (u v : Nat) :
     psigmaV V u v ∈ˢ piV (univ u : V) fun A =>
@@ -239,6 +245,14 @@ theorem quotV_app {u : Nat} {A R : V} (hA : A ∈ˢ (univ u : V))
     (hR : R ∈ˢ relSpace V A) :
     app (app (quotV V u) A) R = quotSet u A R := by
   rw [quotV, app_lamV hA, app_lamV hR]
+
+/-- The relation space is a type. -/
+theorem IsTy_relSpace (A : V) : IsTy (relSpace V A) := IsTy_piV
+
+/-- A quotient is a type. -/
+theorem IsTy_quotV_app {u : Nat} {A R : V} (hA : A ∈ˢ (univ u : V))
+    (hR : R ∈ˢ relSpace V A) : IsTy (app (app (quotV V u) A) R) := by
+  rw [quotV_app V hA hR]; exact IsTy_of_mem_univ (quotSet_mem_univ hA)
 
 /-- `Quot.mk.{u}`. -/
 noncomputable def quotMkV (u : Nat) : V :=
