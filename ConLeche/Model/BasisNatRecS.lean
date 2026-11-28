@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.BasisStepS
 public import ConLeche.Semantics.BasisTypesS
 public import ConLeche.Semantics.BasisRules
+import ConLeche.Semantics.BasisTypesEqS
 
 public section
 
@@ -17,7 +18,7 @@ public section
 The recursor's instantiated type reads as the telescope `motive, zero, succ, t` over
 `natMotiveSpace u`, `motive 0`, `natStepSpace motive`, `ω` with body `motive t`
 (`natRecTele`): a level instantiation is a change of level valuation on telescopes too
-(`evalTele_instLevels`).  The ι equations are `natrec_zero`/`natrec_succ` through
+(`Sem.evalTele_instLevels`, `Semantics/BasisTypesEqS`).  The ι equations are `natrec_zero`/`natrec_succ` through
 `natRecV_app`; `ω` holds no point, which settles (S) and (P); the constructors have no level
 parameters and no indices, which settles (T) and (U).
 -/
@@ -33,32 +34,6 @@ open ConLeche.BasisDSL (uN)
 universe w
 
 variable {V : Type w} [SetTheory V]
-
-/-! ## Level instantiation on telescopes -/
-
-theorem evalTele_instLevels {M : Name → List Nat → V} {φ : LevelParam → Nat} {σ : Nat → V}
-    (ks : List Name) (us : List Level) :
-    ∀ (n : Nat) (ρ : BVarIdx → V) (e : Expr),
-      evalTele M φ σ n ρ (e.instantiateLevelParams ks us) =
-        evalTele M (Level.substFn φ ks us) σ n ρ e
-  | 0, _, _ => rfl
-  | n + 1, ρ, e => by
-    cases e with
-    | forallE A B =>
-      simp only [Expr.instantiateLevelParams, evalTele, eval_instLevels]
-      congr 1; funext a; exact evalTele_instLevels ks us n _ B
-    | _ =>
-      simp only [Expr.instantiateLevelParams, evalTele]
-      congr 1; funext _; exact evalTele_instLevels ks us n ρ (.bvar 0)
-
-theorem piBody_instLevels (ks : List Name) (us : List Level) :
-    ∀ (n : Nat) (e : Expr),
-      piBody n (e.instantiateLevelParams ks us) = (piBody n e).instantiateLevelParams ks us
-  | 0, _ => rfl
-  | n + 1, e => by
-    cases e with
-    | forallE A B => simp only [Expr.instantiateLevelParams, piBody]; exact piBody_instLevels ks us n B
-    | _ => simp only [Expr.instantiateLevelParams, piBody]
 
 /-! ## The recursor's telescope -/
 
