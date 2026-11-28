@@ -303,7 +303,8 @@ theorem accConclS_of_frameAccOutS {env : Env} (m : EnvModelS V env) (hD : D ∈ 
     (hR : HoleRelAS w ctx prog P R)
     (hP : FrameDomS m.M φ P (Expr.mkAppN (.const (D.member mm) us) (ds ++ is)))
     (hisC : ∀ x ∈ is, ConstOnF R (evalF m.M φ x))
-    (hwD : ∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R σ σ' → D.w (keyLvS D φ us) = w)
+    (hwD : ∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R σ σ' →
+      ∀ is, FitsS (D.ids mm (keyLvS D φ us) (keyValsS m.M φ ds σ)) is → D.w (keyLvS D φ us) = w)
     (hacc : FrameAccOutS D (keyLvS D φ us) (keyValsS m.M φ ds) w (HoleQS ctx prog) ctx.nP
       (fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R) (· = mm)) :
     AccConclS w ctx prog (Expr.mkAppN (.const (D.member mm) us) (ds ++ is)) R
@@ -323,7 +324,7 @@ theorem accConclS_of_frameAccOutS {env : Env} (m : EnvModelS V env) (hD : D ∈ 
     change (pt : V) ∈ˢ eval m.M φ σ ρ₀ _ at hpt
     rw [he] at hpt
     obtain ⟨j, fs, -, hj⟩ := hC.carrier_case hfp hmN (ptAt_mkTower_mem hfi) hpt
-    exact hC.injNePt _ (by rw [hwD σ σ' (hfr σ σ' hr)]; exact hw) mm j fs hj.symm
+    exact hC.injNePt _ (by rw [hwD σ σ' (hfr σ σ' hr) _ hfi]; exact hw) mm j fs hj.symm
   · obtain ⟨hfp, hfi, he⟩ := hleaf σ (hR.dom σ σ₀ hr).1
     change x ∈ˢ eval m.M φ σ ρ₀ _ at hx
     rw [he] at hx
