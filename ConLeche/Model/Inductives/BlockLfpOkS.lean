@@ -45,7 +45,8 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
       (∀ ψ : Name → Nat, evalS M ψ cv.type = evalS M₀ ψ (formerTy mm)) ∧
       cv.levelParams = lps ∧ nP + nIdx mm = caps.nparams + caps.nIdx ∧
       ((formerTy mm).stripPis (nP + nIdx mm)).isSome = true ∧
-      piBody (nP + nIdx mm) (formerTy mm) = .sort resSort ∧
+      (∃ s : Level, piBody (nP + nIdx mm) (formerTy mm) = .sort s ∧
+        ∀ ψ : Name → Nat, s.eval ψ = resSort.eval ψ) ∧
       (∀ ψ : Name → Nat, resSort.eval ψ = 0 → (ConLeche.formerZ cv).holds ψ = true))
     (hres : ∀ ψ₁ ψ₂ : Name → Nat, (∀ q ∈ lps, ψ₁ q = ψ₂ q) → resSort.eval ψ₁ = resSort.eval ψ₂)
     -- the constructors, stored
@@ -69,12 +70,12 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
     exact ⟨cv, caps, hf⟩
   · obtain ⟨cv, iT, -, hf, -⟩ := hctor c hc j hj
     exact ⟨cv, _, _, iT, hf⟩
-  · obtain ⟨cv, caps, hf, hsy, hty, hlps, hn, hstrip, hbody, -⟩ := hmem mm hmm
+  · obtain ⟨cv, caps, hf, hsy, hty, hlps, hn, hstrip, ⟨s, hbody, hs⟩, -⟩ := hmem mm hmm
     refine ⟨cv, caps, hf, hlps, hn, fun hd => ⟨by rw [← hn, hsy hd]; exact hstrip,
-      resSort, by rw [← hn, hsy hd]; exact hbody⟩, fun ψ => ?_, fun ψ₁ ψ₂ hag => ?_⟩
+      s, by rw [← hn, hsy hd]; exact hbody⟩, fun ψ => ?_, fun ψ₁ ψ₂ hag => ?_⟩
     · rw [hty ψ]
       exact ofStored_former_eval (names := names) (lps := lps) (k := k) (u := u) (nctors := nctors)
-        (ctorName := ctorName) (nF := nF) (crest := crest) (idxArgs := idxArgs) hstrip hbody ψ
+        (ctorName := ctorName) (nF := nF) (crest := crest) (idxArgs := idxArgs) hstrip hbody hs ψ
     · exact hres ψ₁ ψ₂ (by rw [← hlps]; exact hag)
   · obtain ⟨cv, iT, ty, hf, hfv, hlps, hpars, hA, hocc, hsA, hbody, hAr, hargs, -⟩ :=
       hctor c hc j hj

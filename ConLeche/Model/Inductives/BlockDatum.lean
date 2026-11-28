@@ -3,11 +3,9 @@ module
 import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.DirectInv
 public import ConLeche.Model.Inductives.RunEnv
-public import ConLeche.Model.Inductives.BlockAssembly
 public import ConLeche.Model.Inductives.BlockStageTables
 import ConLeche.Verify.PropWhen
 import ConLeche.Model.Env.LfpHoleOp
-import ConLeche.Model.Inductives.BlockCaps
 import ConLeche.Model.Inductives.BlockHoleGrade
 import ConLeche.Verify.Inductives.NfMemberFree
 public import ConLeche.Model.Inductives.BlockPosRun
@@ -263,68 +261,6 @@ theorem consBlockInds_find?_isSome_mono {p₁ : BlockShape} {isRec : Bool} :
     show ((ConLeche.consBlockInds p₁ isRec rest (i + 1)
       ⟨.indInfo cvT (ConLeche.blockCapsAt p₁ i isRec) :: env.consts, env.tables⟩).find? n).isSome = true
     exact consBlockInds_find?_isSome_mono rest (i + 1) _ n (find?_isSome_consB h)
-
-/-! ## Coverage at the formers' carrier -/
-
-/-- **Coverage across the formers' cons**: a carrier of the formers'
-environment that keeps every old name's leaf is covered (rebuilt with the
-input's recorded list) with the block's members exempt, where the input
-is covered — what the walk's container case reads (`ContCover`,
-`contCover_of`) at the dummy and the real carrier. -/
-theorem lfpCover_formers (mp : EnvModelM V env) {envI : Env} {q : BlockShape} {isRec : Bool}
-    {dcl : List ConstantVal}
-    (hcons : envI = ConLeche.consBlockInds q isRec dcl 0 env)
-    (mpX : EnvModelM V envI)
-    (hfresh : ∀ cvTb ∈ dcl, env.find? cvTb.name = none)
-    (hagX : ∀ n : Name, (∀ cvTb ∈ dcl, n ≠ cvTb.name) → mpX.base2.acval n = mp.base2.acval n)
-    {names : List Name} (hnames : ∀ cvTb ∈ dcl, cvTb.name ∈ names)
-    (hex : ∀ n ∈ names, env.find? n = none) :
-    LfpCover mp [] → ∃ mk : EnvModelM V envI, mk.base2 = mpX.base2 ∧
-      mk.lfpBlocks = mp.lfpBlocks ∧ LfpCover mk names := by
-  intro h0
-  obtain ⟨newI, hnewI, hnewIall⟩ := consBlockInds_consts (p₁ := q) (isRec := isRec) dcl 0 env
-  have henv : envI.consts = newI ++ env.consts := by rw [hcons]; exact hnewI
-  obtain ⟨mk, hbk, hlk, hcov⟩ := lfpCover_append (ex := []) (ex' := names) mp mpX (new := newI) henv
-    (by rw [hcons]; exact consBlockInds_tables dcl 0 env)
-    (fun n ci hf => by
-      have hfr : ∀ c ∈ newI, env.find? c.name = none := by
-        intro c hc
-        obtain ⟨cv, hcv, j, rfl⟩ := hnewIall c hc
-        exact hfresh cv hcv
-      show List.find? _ _ = _
-      rw [henv]
-      exact find?_append_of_fresh hfr hf)
-    (fun n hn => hagX n fun cvTb hcvTb h => by
-      rw [h, hfresh cvTb hcvTb] at hn
-      exact nomatch hn)
-    (fun _ h => nomatch h)
-    (fun n hn => Or.inr (hex n hn))
-    (fun c hc cv caps h => by
-      obtain ⟨cv', hcv', j, rfl⟩ := hnewIall c hc
-      exact hnames _ hcv')
-    (fun c hc C hC => by
-      obtain ⟨cv', -, j, rfl⟩ := hnewIall c hc
-      simp [ctorEntry] at hC)
-  exact ⟨mk, hbk, hlk, hcov h0⟩
-
-/-- The stage's telescopes are the block's members'. -/
-theorem blockMembers_read {V : Type w} [SetTheory V] {q : BlockShape}
-    {pk : Nat → BlockMemberPick}
-    {uOf : Nat → (Name → Nat) → Nat} {ppsOf : Nat → (Name → Nat) → List Term}
-    {formers : List ConstantVal}
-    (hN : BlockNamesOk (V := V) (blockDataOf V q pk uOf ppsOf) formers)
-    (htelescope : ∀ (m : Nat) (cvTa : ConstantVal), formers[m]? = some cvTa →
-      (blockDataOf V q pk uOf ppsOf).telescope m = some cvTa) :
-    q.members.map (·.cvT) = formers := by
-  have hlen : formers.length = q.members.length := hN.2.2
-  refine List.ext_getElem? fun i => ?_
-  cases hc : formers[i]? with
-  | some cvTa =>
-    rw [List.getElem?_map]
-    exact htelescope i cvTa hc
-  | none =>
-    have hi : formers.length ≤ i := List.getElem?_eq_none_iff.mp hc
-    rw [List.getElem?_eq_none (by simp; omega)]
 
 /-! ## The constructors' stage, from the run -/
 
