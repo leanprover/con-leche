@@ -416,4 +416,13 @@ theorem TeleIn.boundS {w : Nat} : ∀ {n : Nat} {T : TeleS V n}, TeleIn w T →
   | _, .nil, _ => trivial
   | _, .cons _ _, h => ⟨h.1, fun a ha => TeleIn.boundS (h.2 a ha)⟩
 
+/-- **Extensionality along a telescope**: two members of one function space whose codomain is a
+type on the fits, agreeing on every fit, are equal (task NOTERM, L5 Block; the old
+`eq_of_mem_mkPisAV_pos`). -/
+theorem eq_of_mem_piTele {n : Nat} (T : TeleS V n) {B : List V → V} {f g : V}
+    (hf : f ∈ˢ piTele T B) (hg : g ∈ˢ piTele T B) (hB : ∀ as, FitsS T as → IsTy (B as))
+    (h : ∀ as, FitsS T as → appList f as = appList g as) : f = g := by
+  rw [← lamTele_eta T hf hB, ← lamTele_eta T hg hB]
+  exact lamTele_congr T h
+
 end ConLeche.SetModel
