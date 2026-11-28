@@ -1,160 +1,123 @@
 module
 
-import ConLeche.Model.Install
-public import ConLeche.Model.Tiers
-import ConLeche.Model.NatStep
+public import ConLeche.Model.Install
+public import ConLeche.Model.HarvestS
+public import ConLeche.Model.NatStepS
+public import ConLeche.Model.RulesS.Recompose
 
 public section
 
 /-!
-# The P capstone's shape (task #161, P4 — frozen early, per the ruling)
+# The capstone's business end and the claims at an environment, on values (task NOTERM, L6a)
 
-Two deliverables, both statement-sensitive and frozen here before the
-harvest layer builds toward them:
+Two deliverables:
 
-* **the business end, proved now**: `no_constant_of_Empty` — an
-  environment carrying the P invariant stores no constant of type
-  `Empty`.  The membership is `mem_type` (the `denote` reading),
-  the reading of `.const emptyName []` is the leaf by the
-  `denote` constant clause, and the leaf's `interp` value is the
-  empty set by the carrier's `Empty` pin.
-* **the final statement, frozen** (checked against the goal's letter —
-  consistency of the checker, hypothesis minimal, the #16 precedent):
-
-  `no_proof_of_Empty_pure : ∀ (V) [SetTheory V],
-   ∀ {ds env'}, checkDeclsPure .verified (pureOps .verified) pins ds = .ok env' →
-   ∀ c ∈ env'.consts, c.toConstantVal.type = .const emptyName [] →
-   False`
-
-  Input-level hypotheses ONLY: the accepted run, the stored constant,
-  its type — at the validating mode, which is part of the goal's
-  letter (the checker the model covers IS the verified mode;
-  `--trusted` omits the certification-only work by design).  No
-  residue hypotheses: the intermediate, install-tier-conditional form is a *milestone shape*,
-  never the close (the conditional-forms ruling).
-
-**The semantic bill is empty** (task #161): no environment-tier
-hypothesis remains.  `acceptedReads_of` (`Model/Tiers.lean`) is a
-syntactic totality walk over `inferBody`'s clauses, where every
-`denote` failure mode is one of the front door's own acceptance
-guards, and the harvest layer proves: accepted stream ⇒
-`Nonempty (EnvModelM …)` at the final environment; this file's
-`no_constant_of_Empty` then closes the capstone.
+* **the business end** (`no_constant_of_Empty`, `no_constant_of_False`): an environment model
+  stores no constant of type `Empty` (or `False`).  The constant's type law (`const_ty`) puts
+  its value in the value of `.const Empty []`, which is `M Empty []`; the stored `Empty` is a
+  copy of its pin (`basis_pinned`), valued `∅` (`pinnedValS`).
+* **the claims at an environment** (`checkSound`): the rules tier's environment inputs
+  (`RulesS.RulesInputsS`) are the model's own laws plus the literal tier's rows
+  (`natOpRowS_of`, `natOpHeadS_of`, L4), which hold where an unstored operation is the point
+  (`OffBase`, `Model/Install.lean`); then `RulesS.checkSoundAtP5` (L3) gives the five claims.
+  `harvestClaims`, `defEqClaimV`, `inferClaimV` restate them in the shapes the harvest and the
+  literal installs consume (L4's names, overnight decision 2).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo ρ₀ σ₀)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 variable {env : Env}
 
-/-! ## The Empty pin, at the core carrier -/
+/-! ## The rules tier's inputs -/
 
-/-- The `Empty` leaf is the pinned constant.  The pin is a
-premise (`∀ ψ, ∃ u, acval n ψ = emptyT u`), discharged by projection
-from the carrier. -/
-theorem acval_empty_pinnedC (m : EnvModel V env) {n : Name}
-    (hpin : ∀ ψ : Name → Nat, ∃ u, m.acval n ψ = emptyT u)
-    (ψ : Name → Nat) :
-    ∃ u, m.acval n ψ = .const .empty [u] := by
-  obtain ⟨u, hu⟩ := hpin ψ
-  exact ⟨u, hu⟩
+/-- An operation the binary row fires on is not `Eq`. -/
+theorem natBinOp_ne_eq {c : Name} (hc : c ∈ ConLeche.Rules.natBinOpNames) :
+    c ≠ ConLeche.eqName := by
+  rintro rfl; revert hc; decide
 
-/-- …so its `interp` reading is the empty set, at every
-assignment.  Stated at any name whose leaf is an `emptyT` pin (task
-#181): `Empty`'s is `emptyT 1`, `False`'s is `emptyT 0`. -/
-theorem interp_acval_emptyC (m : EnvModel V env) {n : Name}
-    (hpin : ∀ ψ : Name → Nat, ∃ u, m.acval n ψ = emptyT u)
-    (ψ : Name → Nat) (ρ : Nat → V) :
-    interp V ρ (m.acval n ψ) = SetTheory.empty := by
-  obtain ⟨u, hu⟩ := acval_empty_pinnedC m hpin ψ
-  rw [hu, interp_const]
-  rfl
+/-- **The rules tier's environment inputs**, at a model valued as the base off the stored
+names: the binary row and head of the literal tier at a stored operation (L4), and the point at
+an unstored one. -/
+theorem rulesInputsS_of (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+    RulesS.RulesInputsS m φ where
+  nat_kinds := m.laws.basis_pinned.natKinds
+  nat_op := by
+    intro c wa wb r n₁ n₂ hc h₁ h₂ hr σ hg hne
+    cases hs : (env.find? c).isSome with
+    | true => exact natOpRowS_of m φ hc hs h₁ h₂ hr hg
+    | false =>
+      have hpt := hoff.pt (Option.not_isSome_iff_eq_none.mp (by simp [hs]))
+        (natBinOp_ne_eq hc) []
+      exact absurd (by simp only [eval_app, eval_const, List.map_nil, hpt, app_pt]) hne
+  nat_op_head := by
+    intro c hc hne
+    cases hs : (env.find? c).isSome with
+    | true => exact natOpHeadS_of m hc hs
+    | false =>
+      exact absurd (hoff.pt (Option.not_isSome_iff_eq_none.mp (by simp [hs]))
+        (natBinOp_ne_eq hc) []) hne
 
-/-- **The empty-pin argument, at any pinned name** (task #181): an
-environment carrying the P invariant stores no constant whose type is
-a reserved constant whose direct pin is `emptyT u` — the membership is
-`mem_type` at the `denote` reading, the reading of `.const n []` is
-the leaf by the constant clause, and the leaf's `interp` value is the
-empty set by `basis_pinned`.  The `Empty` and
-`False` capstones are its two instances. -/
-theorem no_constant_of_emptyPin (mp : EnvModelM V env) {n : Name} {u : Nat}
+/-! ## The claims -/
+
+/-- **The five claims at an environment** (`RulesS.checkSoundAtP5`). -/
+theorem checkSound (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+    WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
+      InferClaim env m.M φ ∧ InferClaimIO env m.M φ :=
+  RulesS.checkSoundAtP5 m (rulesInputsS_of m hoff φ)
+
+/-- The claims in the harvest's shape (`HarvestClaims`). -/
+theorem harvestClaims (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+    HarvestClaims env m.M φ :=
+  ⟨(checkSound m hoff φ).2.1, (checkSound m hoff φ).2.2.1, (checkSound m hoff φ).2.2.2.1⟩
+
+/-- The definitional-equality claim in the literal installs' shape (`DefEqClaimV`). -/
+theorem defEqClaimV (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+    DefEqClaimV env m.M φ :=
+  (checkSound m hoff φ).2.2.1
+
+/-- The inference claim in the literal installs' shape (`InferClaimV`). -/
+theorem inferClaimV (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+    InferClaimV env m.M φ :=
+  (checkSound m hoff φ).2.2.2.1
+
+/-! ## The business end -/
+
+/-- **The empty-pin argument, at any pinned name**: no stored constant's type is a reserved
+constant without level parameters whose pinned value is `∅`.  The `Empty` and `False`
+capstones are its two instances. -/
+theorem no_constant_of_emptyPin (m : EnvModelS V env) {n : Name}
     (hres : ConLeche.reservedBasisNames.contains n = true)
-    (hpin : ∀ ψ : Name → Nat,
-      ConLeche.Verify.pinnedStructT n ψ = some (emptyT u))
-    (c : ConstantInfo) (hc : c ∈ env.consts)
+    (hlps : (ConLeche.pinnedInfo n).toConstantVal.levelParams = [])
+    (hpin : pinnedValS (V := V) n [] = some SetTheory.empty)
+    {c : ConstantInfo} (hself : env.find? c.name = some c)
     (hty : c.toConstantVal.type = .const n []) : False := by
-  obtain ⟨ta, hta0⟩ := mp.type_reads c hc (fun _ => 0)
-  have hta := hta0
-  rw [hty] at hta
-  cases hf : env.find? n with
-  | none => rw [denote, hf] at hta; exact nomatch hta
-  | some ci =>
-    by_cases hlen :
-        ([] : List Level).length = ci.toConstantVal.levelParams.length
-    · rw [denote_const hf hlen] at hta
-      obtain rfl : ta = mp.base2.acval n
-          (Level.substFn (fun _ => 0)
-            ci.toConstantVal.levelParams []) :=
-        (Option.some.inj hta).symm
-      have hmem := mp.mem_type c hc (fun _ => 0) _ hta0
-        (fun _ => (SetTheory.empty : V))
-      rw [interp_acval_emptyC mp.base2 (fun ψ =>
-        ⟨u, EnvModel.acval_pinned_free mp.base2 hf hres hpin⟩)] at hmem
-      exact not_mem_empty _ hmem
-    · rw [denote, hf] at hta
-      dsimp only at hta
-      rw [ite_eq_right hlen] at hta
-      exact nomatch hta
+  obtain ⟨-, -, hcr, -, -⟩ := m.wf.consts c (ConLeche.Env.find?_mem hself)
+  rw [hty] at hcr
+  obtain ⟨ci, hf⟩ := Option.isSome_iff_exists.mp (show (env.find? n).isSome = true from hcr)
+  obtain ⟨hcopy, -, hval⟩ := m.laws.basis_pinned n ci hf hres
+  have hM : m.M n [] = SetTheory.empty :=
+    hval [] _ (by rw [hcopy.2.2, hlps]; rfl) hpin
+  have hmem := (m.const_ty c.name c hself (c.toConstantVal.levelParams.map fun _ => 0)
+    (by simp)).2
+  rw [hty, eval_const, List.map_nil, hM] at hmem
+  exact not_mem_empty _ hmem
 
-/-- **The capstone's business end**: an environment carrying the P
-invariant stores no constant of type `Empty` — the membership read
-entirely at the stored-term reading (`mem_type` over
-`denote`/`interp`). -/
-theorem no_constant_of_Empty (mp : EnvModelM V env)
-    (c : ConstantInfo) (hc : c ∈ env.consts)
-    (hty : c.toConstantVal.type = .const emptyName []) : False :=
-  -- **the pin, discharged by the carrier itself** (task #161 S7):
-  -- `Empty` is stored, so `basis_pinned` — the core's own field since
-  -- S3 — gives the leaf its direct pin.  This is the S3 seal's
-  -- prediction cashed: the premise dies with `EnvModelM.base`, it is
-  -- not replaced.
-  no_constant_of_emptyPin mp (u := 1) (by decide)
-    (fun ψ => by simp +decide [ConLeche.Verify.pinnedStructT, ConLeche.Term.emptyT])
-    c hc hty
+/-- **The capstone's business end**: an environment model stores no constant of type
+`Empty`. -/
+theorem no_constant_of_Empty (m : EnvModelS V env) {c : ConstantInfo}
+    (hself : env.find? c.name = some c)
+    (hty : c.toConstantVal.type = .const ConLeche.emptyName []) : False :=
+  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedValS]) hself hty
 
-/-- **The capstone's business end, about `False`** (task #181): an
-environment carrying the P invariant stores no constant of type
-`False` — the pinned `False` block's leaf is `emptyT 0`, the empty set
-at `Prop`. -/
-theorem no_constant_of_False (mp : EnvModelM V env)
-    (c : ConstantInfo) (hc : c ∈ env.consts)
-    (hty : c.toConstantVal.type = .const falseName []) : False :=
-  no_constant_of_emptyPin mp (u := 0) (by decide)
-    (fun ψ => by simp +decide [ConLeche.Verify.pinnedStructT, ConLeche.Term.emptyT])
-    c hc hty
-
-/-! ## The rules tier's inputs
-
-What the soundness reads about the environment is `Rules.RulesInputs`
-(`Model/Rules/Inputs.lean`), built from the fold's invariant alone. -/
-
-/-- **The rules tier's environment inputs, from the fold's
-invariant**: the other fields are `EnvModelM` projections
-(`RulesInputs.ofEnvModelM`, `Model/Rules/Inputs.lean`) and the three
-literal rows are this file's own imports — `natSuccRow_of`/
-`natOpRow_of`/`natOpHead_of` (`Model/NatStep.lean`), which stand on the
-numeral transports and so cannot be projections down there. -/
-theorem Rules.RulesInputs.ofSem (mp : EnvModelM V env) (φ : Name → Nat) :
-    Rules.RulesInputs V mp.base2 φ :=
-  Rules.RulesInputs.ofEnvModelM mp (natSuccRow_of mp φ) (natOpRow_of mp φ)
-    (natOpHead_of mp φ)
+/-- **The capstone's business end, about `False`.** -/
+theorem no_constant_of_False (m : EnvModelS V env) {c : ConstantInfo}
+    (hself : env.find? c.name = some c)
+    (hty : c.toConstantVal.type = .const ConLeche.falseName []) : False :=
+  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedValS]) hself hty
 
 end ConLeche.Model
