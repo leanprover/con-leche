@@ -415,4 +415,139 @@ theorem natLfpS_clause {M : Name → List Nat → V} {nm zn sn : Name}
       · exact ⟨unitSet, fun _ => m, Subset.refl _, fun _ _ => hm,
           fun _ h' => Or.inr ⟨hj, m, hfs, h' pt pt_mem_unitSet⟩⟩)
 
+/-! ## `Eq`: two parameters, one index, one field-less constructor
+
+`Eq.{u} {α : Sort u} (a : α) : α → Prop`: its constructor `refl` has no field, so its
+operator is constant in the tuple — at the parameters `[α, a]` the fibre over the index tuple
+`t` is the truth value of `a = t.0` (`eqFibS`), and the least fixed point is that constant. -/
+
+/-- `Eq`'s fibre at the parameters `ps = [α, a]` over the index tuple `t`. -/
+@[expose] noncomputable def eqFibS (ps : List V) (t : V) : V :=
+  truthVal (ps.getD 1 empty = projS 0 t)
+
+/-- `Eq`'s index telescope at the parameters: one index in `α`. -/
+@[expose] noncomputable def eqIdsS (ps : List V) : TeleS V 1 := .cons (ps.getD 0 empty) fun _ => .nil
+
+/-- **`Eq`'s datum**: the former `nm` at the level parameters `lps`, parameters `α : Sort lv`
+and `a : α`, the index `b : α`, the constructor `cn` with no field and the result index `a`. -/
+@[expose] noncomputable def eqLfpS (nm cn : Name) (lps : List Name) (lv : (Name → Nat) → Nat) :
+    LfpDatumS V where
+  names := [nm]
+  lps := lps
+  k := 1
+  N := 1
+  w := fun _ => 0
+  nP := 2
+  params := fun ψ => .cons (univ (lv ψ)) fun A => .cons A fun _ => .nil
+  pars := fun _ ψ => .cons (univ (lv ψ)) fun A => .cons A fun _ => .nil
+  nIdx := fun _ => 1
+  ids := fun _ _ ps => eqIdsS ps
+  u := fun _ ψ => lv ψ
+  Φ := fun ψ ps _ _ => famOf (eqFibS ps) (towerSet (lv ψ) (eqIdsS ps))
+  inj := fun _ _ _ _ => pt
+  nctors := fun _ => 1
+  ctorName := fun _ _ => cn
+  nF := fun _ _ => 0
+  fields := fun _ _ _ _ _ => .nil
+  resIdx := fun _ _ _ ps _ _ => [ps.getD 1 empty]
+
+section EqLfp
+
+variable {nm cn : Name} {lps : List Name} {lv : (Name → Nat) → Nat}
+
+/-- `Eq`'s operator is constant, so its carrier is the operator's value. -/
+theorem app_eqLfpS_carrier {ψ : Name → Nat} {ps : List V} {t : V}
+    (ht : t ∈ˢ towerSet (lv ψ) (eqIdsS ps)) :
+    app ((eqLfpS (V := V) nm cn lps lv).carrier ψ ps 0) t = eqFibS ps t := by
+  let D := eqLfpS (V := V) nm cn lps lv
+  let K : Nat → V := fun _ => famOf (eqFibS ps) (towerSet (lv ψ) (eqIdsS ps))
+  have hK : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) K := fun _ _ =>
+    famOf_mem_famSpace fun _ _ => by
+      show _ ∈ˢ (strictU 0 : V); rw [strictU_zero]; exact truthVal_mem_univZero _
+  have hcl : IsClosedTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) K :=
+    ⟨hK, TupleLe.refl _ _ _⟩
+  have hmono : MonoTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) :=
+    fun _ _ _ _ _ => TupleLe.refl _ _ _
+  have h1 := lfpTuple_le hcl 0 Nat.one_pos t ht
+  have h2 := lfpTuple_closed ⟨K, hcl⟩ hmono (fun _ _ => hK) 0 Nat.one_pos t ht
+  have hKt : app (K 0) t = eqFibS ps t := app_famOf ht
+  rw [← hKt]
+  exact Subset.antisymm h1 h2
+
+/-- The index tuple's first projection is the index — at `Prop` both are the point. -/
+theorem eqFibS_ptAt {u : Nat} {A a b : V}
+    (hA : A ∈ˢ (univ u : V)) (ha : a ∈ˢ A) (hb : b ∈ˢ A) :
+    eqFibS [A, a] (ptAt u (mkTower [b])) = eqv a b := by
+  unfold eqFibS eqv
+  refine truthVal_congr ?_
+  show a = projS 0 (ptAt u (mkTower [b])) ↔ a = b
+  by_cases hu : u = 0
+  · subst hu
+    rw [univ_zero] at hA
+    rw [ConLeche.SetTheory.Tower.ptAt_zero, eq_pt_of_mem_univZero hA ha,
+      eq_pt_of_mem_univZero hA hb]
+    show pt = sfst pt ↔ pt = pt
+    rw [sfst_pt]
+  · rw [ConLeche.SetTheory.Tower.ptAt_pos hu]
+    show a = sfst (spair b (mkTower [])) ↔ a = b
+    rw [sfst_spair]
+
+/-- **`Eq`'s clause**, from its former's value at a fitting spine (the truth value of the
+equation) and its constructor's (the point). -/
+theorem eqLfpS_clause {M : Name → List Nat → V}
+    (hleaf : ∀ (ψ : Name → Nat) (A a b : V), A ∈ˢ (univ (lv ψ) : V) →
+      a ∈ˢ A → b ∈ˢ A → appList (M nm (lps.map ψ)) [A, a, b] = eqv a b)
+    (hctor : ∀ ψ : Name → Nat, M cn (lps.map ψ) = pt) :
+    LfpClauseS M (eqLfpS (V := V) nm cn lps lv) where
+  kN := Nat.le_refl 1
+  idxOk := fun ψ ps hp _ _ => by
+    match ps, hp with
+    | [A, a], ⟨hA, _, _⟩ => exact ⟨hA, fun _ _ => trivial⟩
+  maps := fun ψ ps _ X _ _ _ =>
+    famOf_mem_famSpace fun _ _ => by
+      show _ ∈ˢ (strictU 0 : V); rw [strictU_zero]; exact truthVal_mem_univZero _
+  fitAcc := fun ψ ps _ => ⟨empty, fun hw => absurd rfl hw, fun X _ c _ t j fs hf =>
+    ⟨empty, fun _ => (0, pt, pt), empty_subset _, fun b hb => absurd hb (not_mem_empty b),
+      fun Y _ _ => by
+        obtain ⟨hj, hfs, hl, hidx⟩ := hf
+        exact ⟨hj, hfs, hl, hidx⟩⟩⟩
+  fibre := fun ψ ps _ X _ c _ t ht x => by
+    show x ∈ˢ app (famOf (eqFibS ps) _) t ↔ _
+    rw [app_famOf (show t ∈ˢ towerSet (lv ψ) (eqIdsS ps) from ht)]
+    unfold eqFibS
+    rw [mem_truthVal]
+    constructor
+    · rintro ⟨h, hx⟩
+      refine ⟨0, [], ⟨Nat.one_pos, trivial, rfl, fun l hl => ?_⟩, hx⟩
+      obtain rfl : l = 0 := Nat.lt_one_iff.mp hl
+      exact h
+    · rintro ⟨j, fs, ⟨_, _, _, hidx⟩, hx⟩
+      exact ⟨hidx 0 Nat.one_pos, hx⟩
+  leaf := fun mm hmm ψ ps is hp hi => by
+    obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
+    match ps, is, hp, hi with
+    | [A, a], [b], ⟨hA, ha, _⟩, ⟨hb, _⟩ =>
+      show appList (M nm (lps.map ψ)) [A, a, b] =
+        app ((eqLfpS (V := V) nm cn lps lv).carrier ψ [A, a] 0) (ptAt (lv ψ) (mkTower [b]))
+      rw [app_eqLfpS_carrier (ConLeche.SetTheory.Tower.ptAt_mkTower_mem
+        (show FitsS (eqIdsS [A, a]) [b] from ⟨hb, trivial⟩)), eqFibS_ptAt hA ha hb]
+      exact hleaf ψ A a b hA ha hb
+  mkZero := fun _ _ _ _ _ => rfl
+  mkInj := fun _ hw => absurd rfl hw
+  injNePt := fun _ hw => absurd rfl hw
+  injFrame := fun _ _ hw => absurd rfl hw
+  fieldsOk := fun _ _ _ hw => absurd rfl hw
+  ctor := fun _ _ _ ψ ps fs _ _ _ _ => by
+    show appList (M cn (lps.map ψ)) (ps ++ fs) = pt
+    rw [hctor]
+    induction ps ++ fs with
+    | nil => rfl
+    | cons a as ih => rw [appList_cons, app_pt]; exact ih
+  parsFit := fun _ _ _ _ => Iff.rfl
+  resIdxFit := fun ψ ps hp _ _ _ _ fs _ => by
+    match ps, hp with
+    | [A, a], ⟨_, ha, _⟩ => exact ⟨ha, trivial⟩
+
+end EqLfp
+
 end ConLeche.Model
