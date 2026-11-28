@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.BasisEqS
+public import ConLeche.Model.BasisQuotRowsS
 
 public section
 
@@ -15,9 +15,8 @@ prefix — `Quot`, `Quot.mk` as their pinned values, `Eq` as the equation's trut
 stored type's evaluation (`Semantics/BasisTypesEqS.lean`) and the leaf's membership in its type
 space (`SetModel/BasisTypesEq.lean`).
 
-The two recursors' rule laws (`Quot.lift`'s and `Quot.ind`'s `.levels` rules, the old
-`quotLiftLaw`/`quotIndLaw` with their `Extra`/`Fit` rows) are carried in as hypotheses (`hrow`):
-not yet ported.
+The two recursors' rule laws (`Quot.lift`'s and `Quot.ind`'s `.levels` rules) are
+`Model/BasisQuotRowsS.lean`'s `quotLiftLawS`/`quotIndLawS`.
 -/
 
 namespace ConLeche.Model
@@ -159,8 +158,6 @@ theorem extendQuotLiftS (m : EnvModelS V env) (hfresh : env.find? quotLiftName =
     (hMk : env.find? quotMkName = some (.ctorInfo cvM nPM nFM iTM))
     (hwf : EnvWF (env.consC quotLiftA))
     (ho : ConsOthersS env (env.consC quotLiftA) (MWith m.M quotLiftName (quotLiftLeaf V)))
-    (hrow : ∀ φ, RecRuleLawS (env.consC quotLiftA) (MWith m.M quotLiftName (quotLiftLeaf V)) φ
-      quotLiftName quotLiftA.toConstantVal 5 5 false ConLeche.Semantics.quotLiftRule)
     (hlfp : ∀ D ∈ m.lfpBlocks,
       LfpOkS (env.consC quotLiftA) (MWith m.M quotLiftName (quotLiftLeaf V)) D) :
     ∃ m' : EnvModelS V (env.consC quotLiftA), m'.M = MWith m.M quotLiftName (quotLiftLeaf V) ∧
@@ -171,6 +168,14 @@ theorem extendQuotLiftS (m : EnvModelS V env) (hfresh : env.find? quotLiftName =
   have hE : ∀ u, EqAt (MWith m.M quotLiftName (quotLiftLeaf V)) u := fun u A a b hA ha hb => by
     rw [MWith_ne _ _ (by decide)]
     exact eqAt_of_laws m.laws.eq_law m.laws.basis_pinned hEs u A a b hA ha hb
+  have hMs : (env.find? quotMkName).isSome = true := by rw [hMk]; rfl
+  have hMv : ∀ u, MWith m.M quotLiftName (quotLiftLeaf V) quotMkName [u] = quotMkV V u :=
+    fun u => by rw [MWith_ne _ _ (by decide)]; exact quotMkLeaf_of m.laws.basis_pinned hMs u
+  obtain ⟨q, hfQ⟩ := quotStoredS m.laws.basis_pinned hQs
+  obtain ⟨x, hfM⟩ := quotMkStoredS m.laws.basis_pinned hMs
+  have hrow := fun φ => quotLiftLawS (env := env.consC quotLiftA) hQ hMv hE
+    (fun u v => by rw [MWith_self]; rfl) (by rw [find?_consC_ne (by decide)]; exact hfQ)
+    (by rw [find?_consC_ne (by decide)]; exact hfM) φ
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
     (basisConsLawsS m hfresh ho (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ heq r hr => by
@@ -214,8 +219,6 @@ theorem extendQuotIndS (m : EnvModelS V env) (hfresh : env.find? quotIndName = n
     (hMk : env.find? quotMkName = some (.ctorInfo cvM nPM nFM iTM))
     (hwf : EnvWF (env.consC quotIndA))
     (ho : ConsOthersS env (env.consC quotIndA) (MWith m.M quotIndName (ptLeaf V)))
-    (hrow : ∀ φ, RecRuleLawS (env.consC quotIndA) (MWith m.M quotIndName (ptLeaf V)) φ
-      quotIndName quotIndA.toConstantVal 4 4 false ConLeche.Semantics.quotIndRule)
     (hlfp : ∀ D ∈ m.lfpBlocks, LfpOkS (env.consC quotIndA) (MWith m.M quotIndName (ptLeaf V)) D) :
     ∃ m' : EnvModelS V (env.consC quotIndA), m'.M = MWith m.M quotIndName (ptLeaf V) ∧
       m'.lfpBlocks = m.lfpBlocks := by
@@ -225,6 +228,11 @@ theorem extendQuotIndS (m : EnvModelS V env) (hfresh : env.find? quotIndName = n
     rw [MWith_ne _ _ (by decide)]; exact quotLeaf_of m.laws.basis_pinned hQs u
   have hM : ∀ u, MWith m.M quotIndName (ptLeaf V) quotMkName [u] = quotMkV V u := fun u => by
     rw [MWith_ne _ _ (by decide)]; exact quotMkLeaf_of m.laws.basis_pinned hMs u
+  obtain ⟨q, hfQ⟩ := quotStoredS m.laws.basis_pinned hQs
+  obtain ⟨x, hfM⟩ := quotMkStoredS m.laws.basis_pinned hMs
+  have hrow := fun φ => quotIndLawS (env := env.consC quotIndA) hQ hM
+    (fun vals => by rw [MWith_self]; rfl) (by rw [find?_consC_ne (by decide)]; exact hfQ)
+    (by rw [find?_consC_ne (by decide)]; exact hfM) φ
   refine ⟨m.consS hwf hag ?_ (DefnS.of_not_defn fun _ _ _ h => nomatch h)
     (basisConsLawsS m hfresh ho (by decide) (by decide) (by decide) (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ heq r hr => by
