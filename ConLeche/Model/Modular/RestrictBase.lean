@@ -278,10 +278,10 @@ theorem reduce_ops : ReduceOpsS C MC := by
     (S.scopeR hf).2.2.2.2 _ (by
       simp only [reduceOpNames, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl <;> decide)
-  refine ⟨S.storedC helR, fun vals x hx => ?_⟩
+  refine ⟨S.storedC helR, fun x hx => ?_⟩
   rw [S.leaf c (isSome_of hf) _ helR] at hx
   rw [S.leafSelf hf]
-  exact hlaw vals x hx
+  exact hlaw x hx
 
 omit [SetTheory V] S in
 theorem pinnedInfo_nat : pinnedInfo natName = natI := by simp (decide := true)
