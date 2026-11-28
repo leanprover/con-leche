@@ -401,6 +401,100 @@ theorem genFam_hcall (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K ty
   obtain ⟨hI, hX⟩ := TgtClsS.split_of_former hC ht hl hids hmaj
   exact tagged_mem_unionSet ht hI hX
 
+/-- **`Good` at every fitting prefix**, from the rows. -/
+theorem genFam_good (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
+    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
+    (genFamOf m.M g rd K tys ψ C hC).Good xs :=
+  GenFamS.good_of (genFam_hmot H hxs) (genFam_hcall H hxs) (H.minor xs hxs) (H.lic xs hxs)
+    (H.ind xs hxs)
+
+/-- **THE RECURSOR SIDE'S READING of the generated family** (`GenFamS.Split`, the old
+`GenClsSplit`): at a fitting recursor spine, the stored type's telescope splits into the
+prefix, the class's index binders and the major domain; the prefix is `Good`, the graded major
+domain makes the class live with the indices fitting its index telescope, and the major lies in
+the class's former at its parameters and the indices. -/
+theorem genFamOf_split (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC)) :
+    (genFamOf m.M g rd K tys ψ C hC).Split := by
+  intro c hc ps x hfit
+  change FitsS (evalTele m.M ψ σ₀ (g.pre.length + (g.cls.getD (genClsOf rd c) default).nIdx + 1)
+    ρ₀ (tys c)) (ps ++ [x]) at hfit
+  obtain ⟨ifs, maj, hmaj, hlen, -, hheq, -⟩ :=
+    evalTele_classGenRecTy (M := m.M) (φ := ψ) H.hg (H.htys c hc) (H.motPos c hc) σ₀ ρ₀
+  have hf := (FitsS_of_heq (by simp [hlen]; omega) hheq _).mp hfit
+  have hpl : ps.length = g.pre.length + ifs.length := by
+    have := hfit.length_eq
+    simp only [List.length_append, List.length_singleton] at this
+    omega
+  obtain ⟨h1, h2⟩ := (FitsS_openTele_append ρ₀ (g.pre ++ ifs.map g.binder) [maj] σ₀ 0
+    (by simp; omega)).mp hf
+  have hps : ps = ps.take g.pre.length ++ ps.drop g.pre.length := (List.take_append_drop _ _).symm
+  have hxl : (ps.take g.pre.length).length = g.pre.length := by
+    rw [List.length_take]; omega
+  rw [hps] at h1
+  obtain ⟨hxs, his⟩ := (FitsS_openTele_append ρ₀ g.pre _ σ₀ 0 hxl).mp h1
+  rw [Nat.zero_add] at his
+  obtain ⟨ty, hty, -, hl', hheq2, hval⟩ := eval_classMajor (M := m.M) (φ := ψ) H.hg
+    (H.cls_lt c hc) (Nat.le_of_lt (by have := H.motPos c hc; simp [genMotPos] at this; omega))
+    hmaj (setFs σ₀ 0 (ps.take g.pre.length)) ρ₀
+  have hisE := (FitsS_of_heq (by simp [hl']) hheq2 _).mp his
+  have hisl : (ps.drop g.pre.length).length = (g.cls.getD (genClsOf rd c) default).nIdx := by
+    rw [List.length_drop]; omega
+  have hx : x ∈ˢ eval m.M ψ (setFs σ₀ 0 ps) ρ₀ maj := (FitsS_cons.mp h2).1
+  rw [hps, setFs_append, Nat.zero_add, hxl, hval _ hisl] at hx
+  obtain ⟨hty', hsp'⟩ := genMajor_graded H.hg (H.htys c hc) (H.cls_lt c hc) (H.motPos c hc)
+    (H.wd c hc) hxs hty hisE
+  obtain ⟨hl, hids, heq⟩ := genCls_live (H.read c hc) hxl (H.guard c _) hisl hty' hsp'
+  simp only [genCi] at heq
+  rw [heq] at hx
+  exact ⟨genFam_good H hxs, hl, hids, hx⟩
+
 end Rows
+
+/-! ## 7. An outside class's reading -/
+
+/-- The prefix valuation is the prefix set over the empty valuation. -/
+theorem prefixVal_eq_setFs (xs : List V) : prefixVal xs = setFs σ₀ 0 xs := by
+  funext l
+  rcases Nat.lt_or_ge l xs.length with h | h
+  · have := setFs_at xs (σ := σ₀) (i := 0) (k := l) h
+    rw [Nat.zero_add] at this
+    rw [this]; rfl
+  · rw [setFs_ge xs (by omega)]
+    show xs.getD l empty = empty
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none h]; rfl
+
+/-- **An outside class's reading** (`GenClsReadS` at an outside class), from its record
+(`TgtOutClsS`): the parameters are the class's parameter expressions read at the prefix, the
+former is the record's member at the class's levels; the counts and the index telescope's
+reading are given. -/
+theorem genClsReadS_out {env : Env} {m : EnvModelS V env} {ψ : Name → Nat} {g : ClassGen}
+    {rd : ClassRead} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} {c : Nat}
+    (hm : (genCi g rd c).member = none)
+    (hrec : TgtOutClsS m (genCi g rd c) (Dc c) (mc c) (cvc c))
+    (hul : (genCi g rd c).lvls.length = (cvc c).levelParams.length)
+    (hlen : (genCi g rd c).ds.length = (Dc c).nP)
+    (hidx : (genCi g rd c).nIdx = (Dc c).nIdx (mc c))
+    (hids : ∀ xs : List V, xs.length = g.pre.length →
+      (genClsS m.M ψ g rd DB Dc mc cvc).Live xs c → ∀ ty : Expr,
+      ConLeche.instPisWith (genCi g rd c).ds (g.formerTys.getD (genClsOf rd c) default) = some ty →
+      ∀ is : List V, FitsS ((genClsS m.M ψ g rd DB Dc mc cvc).ids xs c) is →
+        FitsS (evalTele m.M ψ (setFs σ₀ 0 xs) (genCi g rd c).nIdx ρ₀ ty) is) :
+    GenClsReadS m ψ g rd (genClsS m.M ψ g rd DB Dc mc cvc) c := by
+  obtain ⟨h1, h2, h3, h4⟩ := genClsS_out (M := m.M) (ψ := ψ) (DB := DB) (Dc := Dc) (mc := mc)
+    (cvc := cvc) (g := g) (rd := rd) (c := c) hm
+  have hlps : (cvc c).levelParams = (Dc c).lps := by
+    obtain ⟨cv, caps, hf, hl, -⟩ := (m.lfp_ok _ hrec.hD).2.2.1 (mc c) hrec.hmm
+    obtain ⟨caps', hfI⟩ := hrec.hfind
+    rw [hrec.hmem, hfI] at hf
+    injection hf with h; injection h with h1 _
+    rw [h1, hl]
+  refine ⟨fun xs _ => ?_, ?_, ?_, ?_, ?_, ?_, hids⟩
+  · rw [h4]; simp only [prefixVal_eq_setFs, genCi]
+  · rw [h1, h2, h3]; exact (TgtOutClsS.former_eq hrec hlps ψ hul m.M).symm
+  · rw [h1]; exact hrec.hD
+  · rw [h1, h3]; exact hrec.hmm
+  · rw [h1]; exact hlen
+  · rw [h1, h3]; exact hidx
 
 end ConLeche.Model
