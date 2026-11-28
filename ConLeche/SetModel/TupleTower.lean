@@ -363,6 +363,81 @@ level — hence unit-likeness and, at `w = 0`, the correct truth value
 theorem towerSet_nil {w : Nat} : towerSet w (.nil : TeleS V 0) = unitSetAt w := by
   rfl
 
+/-! ## Telescope algebra: appending, splitting fits -/
+
+/-- **A telescope followed by a dependent one**: the parameters `T`, then the fields
+`F as` at the parameters' values `as`.  The length index is `m + n` (fields first), so the
+`cons` clause reduces definitionally. -/
+def TeleS.append {m : Nat} : {n : Nat} → TeleS V n → (List V → TeleS V m) → TeleS V (m + n)
+  | _, .nil, F => F []
+  | _, .cons A T, F => .cons A fun a => TeleS.append (T a) fun as => F (a :: as)
+
+omit [SetTheory V] in
+@[simp] theorem TeleS.append_nil {m : Nat} (F : List V → TeleS V m) :
+    TeleS.append TeleS.nil F = F [] := rfl
+omit [SetTheory V] in
+theorem TeleS.append_cons {m n : Nat} (A : V) (T : V → TeleS V n) (F : List V → TeleS V m) :
+    TeleS.append (.cons A T) F = .cons A fun a => TeleS.append (T a) fun as => F (a :: as) := rfl
+
+/-- **A fit of an append is a fit of each part.** -/
+theorem FitsS_append {m : Nat} : ∀ {n : Nat} (T : TeleS V n) (F : List V → TeleS V m)
+    {as bs : List V}, as.length = n →
+    (FitsS (T.append F) (as ++ bs) ↔ FitsS T as ∧ FitsS (F as) bs)
+  | _, .nil, F, [], bs, _ => ⟨fun h => ⟨trivial, h⟩, fun h => h.2⟩
+  | _, .cons A T, F, a :: as, bs, h => by
+    show (a ∈ˢ A ∧ FitsS (TeleS.append (T a) fun as => F (a :: as)) (as ++ bs)) ↔
+      (a ∈ˢ A ∧ FitsS (T a) as) ∧ FitsS (F (a :: as)) bs
+    rw [FitsS_append (T a) (fun as => F (a :: as)) (by simpa using h)]
+    exact ⟨fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, h3⟩, fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, h3⟩⟩
+
+theorem FitsS.append {m n : Nat} {T : TeleS V n} {F : List V → TeleS V m} {as bs : List V}
+    (ha : FitsS T as) (hb : FitsS (F as) bs) : FitsS (T.append F) (as ++ bs) :=
+  (FitsS_append T F ha.length_eq).mpr ⟨ha, hb⟩
+
+/-- **Splitting a fit of an append** at the first part's length. -/
+theorem FitsS.split {m : Nat} : ∀ {n : Nat} {T : TeleS V n} {F : List V → TeleS V m}
+    {cs : List V}, FitsS (T.append F) cs →
+    FitsS T (cs.take n) ∧ FitsS (F (cs.take n)) (cs.drop n) ∧ cs = cs.take n ++ cs.drop n
+  | _, .nil, _, cs, h => ⟨trivial, by simpa using h, by simp⟩
+  | _, .cons A T, F, [], h => h.elim
+  | n + 1, .cons A T, F, c :: cs, h => by
+    obtain ⟨hc, h'⟩ := h
+    obtain ⟨h1, h2, -⟩ := FitsS.split (T := T c) (F := fun as => F (c :: as)) h'
+    exact ⟨⟨hc, h1⟩, h2, by simp⟩
+
+/-- A fit of an append, split into its two parts. -/
+theorem FitsS.split_exists {m n : Nat} {T : TeleS V n} {F : List V → TeleS V m} {cs : List V}
+    (h : FitsS (T.append F) cs) :
+    ∃ as bs, cs = as ++ bs ∧ FitsS T as ∧ FitsS (F as) bs :=
+  let ⟨h1, h2, h3⟩ := h.split
+  ⟨_, _, h3, h1, h2⟩
+
+/-- The value at position `i` of a fit lies in the `i`-th domain at the earlier values
+(`getD` form of `fitsS_mem_teleNth`). -/
+theorem FitsS.getD_mem {n : Nat} {T : TeleS V n} {as : List V} (h : FitsS T as) {i : Nat}
+    (hi : i < n) (d : V) : as.getD i d ∈ˢ teleNth T i (as.take i) := by
+  have hl := h.length_eq
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hl ▸ hi), Option.getD_some]
+  exact fitsS_mem_teleNth h i hi
+
+/-- **A fit of length `n + 1` is a fit of its initial part followed by its last value.** -/
+theorem FitsS.eq_dropLast {n : Nat} {T : TeleS V (n + 1)} {as : List V} (h : FitsS T as) :
+    as = as.dropLast ++ [as.getLastD pt] := by
+  have hl := h.length_eq
+  have key : ∀ bs : List V, bs ≠ [] → bs = bs.dropLast ++ [bs.getLastD pt] := by
+    intro bs hbs
+    induction bs with
+    | nil => exact absurd rfl hbs
+    | cons b bs ih =>
+      cases bs with
+      | nil => rfl
+      | cons c cs =>
+        have := ih (List.cons_ne_nil _ _)
+        simp only [List.dropLast_cons_cons, List.getLastD_cons, List.cons_append] at this ⊢
+        exact congrArg (b :: ·) this
+  exact key as (by rintro rfl; simp at hl)
+
+
 /-! ## Degeneracy checks (build-time regressions) -/
 
 /-- `n = 1`: the terminator makes `projS 0 = sfst` lawful — the sole
