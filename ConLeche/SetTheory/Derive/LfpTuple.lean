@@ -274,6 +274,24 @@ theorem lfpTuple_congr (hIs : ∀ m, m < k → Is m = Is' m)
       exact ⟨hx' _ (Classical.choose_spec h), hx'⟩
   · rw [lfpTuple_of_not h, lfpTuple_of_not (fun h' => h (hcl.mpr h')), hIs m hm]
 
+/-- **The least tuple reads only the index sets below its width** (the operator fixed). -/
+theorem lfpTuple_congr_Is (hIs : ∀ m, m < k → Is m = Is' m) {m : Nat} (hm : m < k) :
+    lfpTuple w k Is Φ m = lfpTuple w k Is' Φ m :=
+  lfpTuple_congr hIs (fun _ _ _ _ => rfl) hm
+
+/-- **The least tuple reads its operator on the tuple space only.** -/
+theorem lfpTuple_congr_op (hΦ : ∀ X, InTupleSpace w k Is X → ∀ m, m < k → Φ X m = Φ' X m)
+    {m : Nat} (hm : m < k) : lfpTuple w k Is Φ m = lfpTuple w k Is Φ' m :=
+  lfpTuple_congr (fun _ _ => rfl) hΦ hm
+
+/-- **Monotonicity in the operator**: a componentwise smaller operator has a smaller least
+tuple, where the larger one has a closed tuple. -/
+theorem lfpTuple_mono_op (hΦ' : ∃ L, IsClosedTuple w k Is Φ' L)
+    (h : ∀ X, InTupleSpace w k Is X → TupleLe k Is (Φ X) (Φ' X)) :
+    TupleLe k Is (lfpTuple w k Is Φ) (lfpTuple w k Is Φ') := fun m hm i hi =>
+  subset_app_lfpTuple hΦ' hm hi (famSpace_app (lfpTuple_mem w k Is Φ m hm) hi) fun X hX =>
+    lfpTuple_le ⟨hX.1, fun j hj l hl => Subset.trans (h X hX.1 j hj l hl) (hX.2 j hj l hl)⟩ m hm i hi
+
 end Congr
 
 end ConLeche.SetTheory
