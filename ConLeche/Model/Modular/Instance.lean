@@ -37,8 +37,8 @@ con-leche's set models (`conlecheSemantics`), so that the modular theorem is the
 * **Acceptance** is the pure fold's run from the context (`PureRun`); **the step** is
   `pureRun_proofs` (`Step.lean`).
 
-**Task NOTERM (temporary)**: the step of an inductive block is the inductive tier's contract, so
-the instance takes it (`hind : IndTierS V`).
+The step of an inductive block is the inductive tier's contract, so
+the instance takes it (`hind : IndTierS V`; `Model.indTier`).
 -/
 
 namespace ConLeche.Model.Modular

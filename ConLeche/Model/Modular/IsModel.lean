@@ -22,9 +22,7 @@ The models are the compatible family's (`modularModels`), each valued as the bas
 environment's stored names (`MMod.envModel`): a module's own records are stored in its own
 environment as they say (`PureRun.blockRead`, `PureRun.reads`: the pure fold's accepting run from
 the context), so the bridge (`isModel_of_envModelS`) applies; a context name is stored by the
-module it is read from (`agree_alike`), and the family gives it one value.  **Task NOTERM
-(temporary)**: `hnodes`, the Gen lane's open premise (`Model.indTier`,
-`Model/IndTier.lean`).
+module it is read from (`agree_alike`), and the family gives it one value.
 -/
 
 namespace ConLeche.Model.Modular
@@ -67,7 +65,6 @@ theorem MMod.envModel {V : Type w} [SetTheory V] {E : XEnv} (m : MMod V E) :
 
 /-- **The modular theorem, over the input** (see the module docstring). -/
 theorem modular_isModel (V : Type w) [SetTheory V]
-    (hnodes : GenNodeListOpenS V)
     (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
     (hok : ∀ j ≤ i, LocalOk pins dev j) :
     ∃ model : Nat → Name → List Nat → V,
@@ -75,7 +72,7 @@ theorem modular_isModel (V : Type w) [SetTheory V]
       ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
         (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
   classical
-  obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) (ConLeche.Model.indTier hnodes) hok
+  obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) (ConLeche.Model.indTier) hok
   let model : Nat → Name → List Nat → V := fun j =>
     if hj : j ≤ i then Model.normM (dev j).own (mm j (by omega)).1 else fun _ _ => empty
   have hmodel : ∀ j (hj : j ≤ i), model j = Model.normM (dev j).own (mm j (by omega)).1 := by

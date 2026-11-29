@@ -40,8 +40,7 @@ stream; `FoldInvS.no_Empty`/`FoldInvS.no_False` are the capstones at the invaria
 **The inductive tier's contract** (`IndTierS`) is everything the fold takes from the inductive
 lanes: the install of a checked block, and coverage across the steps that store an inductive
 (the pinned blocks, the quotient records).  The fold's steps carry it as their one
-hypothesis (`hind`); `Model/IndTier.lean` builds it (`indTier`) from the Gen lane's two open
-premises and states the pure checker's capstones (`no_proof_of_Empty_pure`,
+hypothesis (`hind`); `Model/IndTier.lean` builds it (`indTier`) and states the pure checker's capstones (`no_proof_of_Empty_pure`,
 `no_proof_of_False_pure`), which cannot live here: the block install imports this module.
 -/
 
@@ -68,8 +67,8 @@ variable {pins : List ConLeche.NatOpPinSet}
   | .eqK, D => ∃ p, D = eqDatumAtS V p
   | .quotK, _ => False
 
-/-- **The inductive tier's contract** (task NOTERM, L6a; `indTier`, `Model/IndTier.lean`,
-builds it from the Gen lane's open premise).
+/-- **The inductive tier's contract** (`indTier`,
+`Model/IndTier.lean`, builds it).
 
 * `install` — **the uniform block install**: at a recognised block taking no reserved name,
   from a model valued as the base off the stored names (`OffBase`, so the claims hold at it:

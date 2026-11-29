@@ -17,8 +17,8 @@ point (`ProofLeavesS`, `pureRun_proofs`; along the cached fold's run, `declsRun_
 a pure one by `DeclsRun.pureRun`).  Each record is the fold's step (`declStepS`): it keeps the
 prefix's values, and every new proof is the point.
 
-**Task NOTERM (temporary)**: the step of an inductive block is the inductive tier's contract
-(`hind : IndTierS V`, `Model/Fold.lean`), a hypothesis here until it is discharged.
+The step of an inductive block is the inductive tier's contract
+(`hind : IndTierS V`, `Model/Fold.lean`; `Model.indTier`).
 -/
 
 namespace ConLeche.Model.Modular
