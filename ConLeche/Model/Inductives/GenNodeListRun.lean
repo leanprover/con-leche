@@ -28,9 +28,9 @@ assignment or the prefix:
 * `posNodeOk_blk` — a node's group lies in one recorded block (the frame rule's group is the
   head's `IndCaps.all`, which is a recorded block's names, `LfpCover`); its names share their
   level parameters (`LfpReadsS`);
-* `genNodeList_static` — THE NODE LIST: one reached node per outside class, its
-  `NodeListFactsS` and the coverage in a form free of `ψ` and the prefix (`NodeListCoverS` at
-  every class data and prefix, `genNodeListCover`);
+* `genNodeListCover` — the coverage in a form free of `ψ` and the prefix (`NodeListCoverS` at
+  every class data and prefix); THE NODE LIST itself, forest-wide with parent pointers, is
+  `genNodeList_forest` (`GenNodeForest.lean`);
 * `nodeFrameTieS_keyFit` — the frame tie (`NodeFrameTieS`) from the read-back key's fit
   (`NodeKeyFitS`, open) and `nodeFrameTieS_of`'s syntactic premises, the claims by `checkSound`
   and the class's half of the shared telescope by its liveness.
@@ -234,75 +234,6 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
   {nfs : List (List Expr)} {pos : ConLeche.NestState} {nb : Bool}
   {out : List (ConstantVal × TargetMajor × List Expr)}
-
-/-- **THE NODE LIST at the block install** (see the module docstring): one reached node per
-outside class, every node a node of the walk with its static facts, and every outside class
-matching a listed node. -/
-theorem genNodeList_static (hwf₁ : ConLeche.EnvWF env₁)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
-    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (mC : EnvModelS V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (hcovC : LfpCover mC [])
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
-      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
-    (hg : ConLeche.ClassGenScoped R.g) :
-    ∃ ns : List PosTree,
-      (∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t) ∧
-      NodeListFactsS mC R.ctx ns ∧
-      ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →
-        ∃ t ∈ ns, NodeMajor (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
-          (p₁.formers.map (·.type)) R.ctx (R.g.cls.getD (genClsOf R.rd c) default) t := by
-  classical
-  obtain ⟨hfindR, hall⟩ := genRun_reachedNodes hwf₁ hInd hAt hlps hClps hCtors hPos R
-  -- the walk's inductives are the constructors' environment's
-  have hheads := genRun_heads hCtors
-  have hfind : ∀ n cv caps, R.ctx.find? n = some (.indInfo cv caps) →
-      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some (.indInfo cv caps) := by
-    intro n cv caps hf
-    rw [hfindR] at hf
-    rw [ConLeche.Semantics.consBlockCtors_find?_of_ne]
-    · exact hf
-    · intro g hg' hn
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hn
-      rw [(hheads g hg' c hc).1] at hf
-      exact nomatch hf
-  -- one node per outside class
-  have hex : ∀ c, ∃ t : PosTree, c < out.length →
-      (R.g.cls.getD (genClsOf R.rd c) default).member = none →
-      PosNodeOk (pureOps .verified) env₁ R.ctx t ∧ ConLeche.ProgScB R.ctx t.occ ∧
-        NodeMajor (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
-          (p₁.formers.map (·.type)) R.ctx (R.g.cls.getD (genClsOf R.rd c) default) t := by
-    intro c
-    by_cases h : c < out.length ∧ (R.g.cls.getD (genClsOf R.rd c) default).member = none
-    · obtain ⟨t, ht⟩ := hall c h.1 h.2
-      exact ⟨t, fun _ _ => ht⟩
-    · exact ⟨default, fun h1 h2 => absurd ⟨h1, h2⟩ h⟩
-  obtain ⟨tOf, htOf⟩ := Classical.axiomOfChoice hex
-  let ns := ((List.range out.length).filter
-    fun c => (R.g.cls.getD (genClsOf R.rd c) default).member.isNone).map tOf
-  have hmem : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t ∧
-      ConLeche.ProgScB R.ctx t.occ := by
-    intro t ht
-    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp ht
-    obtain ⟨hcl, hcn⟩ := List.mem_filter.mp hc
-    obtain ⟨h1, h2, -⟩ := htOf c (List.mem_range.mp hcl) (Option.isNone_iff_eq_none.mp hcn)
-    exact ⟨h1, h2⟩
-  refine ⟨ns, fun t ht => (hmem t ht).1, ?_, fun c hc hm => ⟨tOf c, ?_, (htOf c hc hm).2.2⟩⟩
-  · refine
-      { blk := fun t ht n hn => ?_
-        lps := fun t ht n hn => ?_
-        par := R.ctx_params_scb hg
-        sc := fun t ht => (hmem t ht).2 }
-    · obtain ⟨D, hD, hDn⟩ := posNodeOk_blk hcovC hfind (hmem t ht).1
-      exact ⟨D, hD, hDn _ (hmem t ht).1.2.1, hDn n hn⟩
-    · obtain ⟨D, hD, hDn⟩ := posNodeOk_blk hcovC hfind (hmem t ht).1
-      rw [lpsOf_blk hcovC hD (hDn _ (hmem t ht).1.2.1), lpsOf_blk hcovC hD (hDn n hn)]
-  · exact List.mem_map_of_mem
-      (List.mem_filter.mpr ⟨List.mem_range.mpr hc, Option.isNone_iff_eq_none.mpr hm⟩)
 
 /-- **The coverage at every class data and prefix** (`NodeListCoverS` does not read them). -/
 theorem genNodeListCover {envC : Env} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
