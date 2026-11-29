@@ -32,7 +32,7 @@ agreeing with the pre-block model on `env` (the "dummy pass").  The old route
 
 * **the walk's crest is the canonical crest up to annotations** (`nestCrest` puts the parameter
   variables and the holes back with their annotations only), so `eval`, `evalTele` and
-  `WellDenoted` agree on the two (`eval_erasedEq`, `WD_erasedEq`, `evalTele_erasedEq`);
+  `WellDenoted` agree on the two (`eval_erasedEqP`, `WD_erasedEqP`, `evalTele_erasedEq`);
 * **the hole frames place the walk's leaves** (`fvarsOk_holeFrame`): a parameter variable is an
   opener of member 0's telescope (`openPisAtFvars_sem`), a hole the variable `nP + t` typed by
   member `t`'s former at the parameters, and a hole value inhabits that type
@@ -81,7 +81,7 @@ theorem evalTele_erasedEq :
     cases a <;> cases b <;> simp only [Expr.ErasedEq] at h <;> try rfl
     rename_i A B A' B'
     simp only [evalTele]
-    rw [eval_erasedEq _ _ ρ h.1]
+    rw [eval_erasedEqP _ _ ρ h.1]
     congr 1; funext x
     exact ih B B' _ h.2
 
@@ -233,9 +233,9 @@ theorem fvarsBelow_zero_of_hasFvar {e : Expr} (h : e.hasFvar = false) : Expr.fva
   induction e <;> simp_all [Expr.hasFvar, Expr.fvarsBelow]
 
 /-- A free-variable-free term's telescope reads no free variable. -/
-theorem evalTele_fvar_irrel {e : Expr} (h : e.hasFvar = false) (σ σ' : Nat → V) (n : Nat)
+theorem evalTele_noFvar_irrel {e : Expr} (h : e.hasFvar = false) (σ σ' : Nat → V) (n : Nat)
     (ρ : Nat → V) : evalTele M φ σ n ρ e = evalTele M φ σ' n ρ e :=
-  evalTele_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) n e ρ
+  evalTele_congr_σO (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) n e ρ
     (fvarsBelow_zero_of_hasFvar h)
 
 /-- A free-variable-free telescope's body reads no free variable. -/
@@ -264,7 +264,7 @@ theorem open_at_fit {T : Expr} {n : Nat} {fvs : List Expr} {r : Expr}
   have hlen := hfit.length_eq
   have hfr := frame0_of_closed hf hb
   have hfit' : FitsS (evalTele M φ σ n ρ₀ T) ps := by
-    rw [evalTele_fvar_irrel hf σ σ₀]; exact hfit
+    rw [evalTele_noFvar_irrel hf σ σ₀]; exact hfit
   obtain ⟨-, hσr, hσx, hev, hwdr, -⟩ := RulesS.openPisAtFvars_sem n ps σ hop hfr hs hlen
     (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hf))
     ((WD_fvar_irrel hf σ₀ σ ρ₀).mp hwd) hfit'
@@ -299,9 +299,9 @@ theorem fvarsOk_hole {T0 Tt : Expr} {nP : Nat} {fvsP : List Expr} {rest : Expr}
   rw [hty] at hr'
   obtain rfl := Option.some.inj hr'
   have hev' : eval M φ σ ρ₀ ty = eval M φ σ₀ (pushList ps ρ₀) (piBody nP Tt) := by
-    rw [← eval_erasedEq _ _ _ hE, hev]
+    rw [← eval_erasedEqP _ _ _ hE, hev]
   have hwd' : WellDenoted M φ σ ρ₀ ty ↔ WellDenoted M φ σ₀ (pushList ps ρ₀) (piBody nP Tt) := by
-    rw [← WD_erasedEq _ _ _ hE, hwdr]
+    rw [← WD_erasedEqP _ _ _ hE, hwdr]
   intro l hl
   simp only [Expr.fvarLeaves, List.mem_cons] at hl
   rcases hl with rfl | hl
@@ -854,7 +854,7 @@ theorem openRestE_args_eval {M : Name → List Nat → V} {φ : Name → Nat} :
   | _ + 1, .proj _ _ _, _, _, _, _, _, hs, _, _, _, _ => by simp [Expr.stripPis] at hs
 
 /-- **A graded type's body is a graded type along every fit.** -/
-theorem WDTy_piBody_of_fit {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
+theorem WDTy_piBody_of_fitC {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
     ∀ (k : Nat) {C : Expr} {ρ : Nat → V} {zs : List V},
     (C.stripPis k).isSome = true → WellDenotedTy M φ σ ρ C →
     FitsS (evalTele M φ σ k ρ C) zs → WellDenotedTy M φ σ (pushList zs ρ) (piBody k C)
@@ -870,7 +870,7 @@ theorem WDTy_piBody_of_fit {M : Name → List Nat → V} {φ : Name → Nat} {σ
       simp only [evalTele, FitsS_cons] at hfit
       obtain ⟨hw1, -⟩ := hw
       rw [WD_forallE] at hw1
-      exact WDTy_piBody_of_fit k (ρ := push z ρ) hs ⟨hw1.2.2.1 z hfit.1, hw1.2.2.2 z hfit.1⟩
+      exact WDTy_piBody_of_fitC k (ρ := push z ρ) hs ⟨hw1.2.2.1 z hfit.1, hw1.2.2.2 z hfit.1⟩
         hfit.2
   | _ + 1, .bvar _, _, _, hs, _, _ | _ + 1, .fvar _ _, _, _, hs, _, _
   | _ + 1, .sort _, _, _, hs, _, _ | _ + 1, .const _ _, _, _, hs, _, _
@@ -929,15 +929,15 @@ theorem args_eval_erasedEq {M : Name → List Nat → V} {φ : Name → Nat} {σ
       ⟨_, List.getElem?_eq_getElem (by rw [← hl]; exact (List.getElem?_eq_some_iff.mp ha).1)⟩
     rw [hy]
     simp only [Option.map_some, Option.some.injEq]
-    exact eval_erasedEq _ _ ρ (hx i x y ha hy)
+    exact eval_erasedEqP _ _ ρ (hx i x y ha hy)
 
 omit [SetTheory V] in
-theorem fvarsBelow_getAppArgs {d : Nat} :
+theorem fvarsBelow_getAppArgsC {d : Nat} :
     ∀ (e : Expr), Expr.fvarsBelow d e → ∀ x ∈ e.getAppArgs, Expr.fvarsBelow d x
   | .app f a, h, x, hx => by
     simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
     rcases hx with hx | rfl
-    · exact fvarsBelow_getAppArgs f h.1 x hx
+    · exact fvarsBelow_getAppArgsC f h.1 x hx
     · exact h.2
   | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
   | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
@@ -984,7 +984,7 @@ theorem resIdx_eq_openRest (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {
   have hocc' := nestOcc_mkAppN_args _
     ((Expr.mkAppN_getApp (piBody (blkCtor p c j).2 A)).symm ▸ nestOcc_piBody _ hocc)
   have hfb : ∀ x ∈ (piBody (blkCtor p c j).2 A).getAppArgs, Expr.fvarsBelow (p.nP + p.k) x :=
-    fvarsBelow_getAppArgs _ (RulesS.fvarsBelow_piBody _ (by
+    fvarsBelow_getAppArgsC _ (RulesS.fvarsBelow_piBody _ (by
       have : Expr.WScoped (p.nP + p.k) A := by
         refine Expr.WScoped_of_leaves _ fun l hl => ?_
         obtain ⟨i, hi, rfl⟩ := ConLeche.fvarLeaves_nestCanonCrest hcf hA l hl
@@ -1033,7 +1033,7 @@ theorem resIdxFit_at (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {c j : 
     rw [this, evalTele_congr_off hag₁ _ _ hres hocc, crestVal_eq_blockFrame hp hh,
       ← evalTele_erasedEq _ _ _ _ hE] at hfs
     exact hfs
-  have hbody := WDTy_piBody_of_fit _ (by rw [stripPis_isSome_erasedEq _ hE]; exact hst) hgr hfs'
+  have hbody := WDTy_piBody_of_fitC _ (by rw [stripPis_isSome_erasedEq _ hE]; exact hst) hgr hfs'
   -- the body's head
   have hEb := piBody_erasedEq (blkCtor p c j).2 hE
   obtain ⟨hhd', hlenE, -⟩ := erasedEq_getApp _ _ hEb
@@ -1351,6 +1351,17 @@ theorem teleIn_teleOfDom {w : Nat} {D : Nat → List V → List V → V} {hs : L
         simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
     simpa [Nat.add_assoc, Nat.add_comm 1] using this
 
+omit [SetTheory V] in
+/-- A sort whose value at some assignment is not `0` is not literally `Prop`. -/
+theorem isEquiv_zero_false_of_ne {s : Level} {ψ : Name → Nat} (hw0 : s.eval ψ ≠ 0) :
+    (Level.isEquiv s .zero == some true) = false := by
+  cases h : Level.isEquiv s .zero with
+  | none => rfl
+  | some b =>
+    cases b with
+    | false => rfl
+    | true => exact absurd ((Level.isEquiv_sound h ψ).trans rfl) hw0
+
 /-- **The fields are small, from the normal form's sort check** (the clause's `fieldsOk`): every
 field of the walk's normal form `tyN` (its opened domain `D`) is inferred into a sort below the
 block's at the holes' context, and reads — the walk's outputs, `OutTeleS` — as the crest's
@@ -1369,17 +1380,10 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModelS V env₁) (hoff₁
     {xq : List Expr × Expr} (hxq : openPisAtFvars nF tyN (nP + k) = some xq)
     (hsorts : ConLeche.FieldSorts .verified env₁ (Level.isEquiv s .zero == some true) false s
       (nP + k) xq.1 [] nF sorts)
-    (hw0 : s.eval ψ ≠ 0) :
+    (hisP : (Level.isEquiv s .zero == some true) = false) :
     TeleIn (s.eval ψ) (teleOfDom (fun l pre hs => evalF m₁.M ψ (openDomE C (nP + k) l)
       (blockFrame nP k ps hs pre)) hs 0 nF []) := by
   have hflat := outTele_flat (M := m₁.M) (φ := ψ) ks nds C (nP + k) P hout
-  have hisP : (Level.isEquiv s .zero == some true) = false := by
-    cases h : Level.isEquiv s .zero with
-    | none => rfl
-    | some b =>
-      cases b with
-      | false => rfl
-      | true => exact absurd ((Level.isEquiv_sound h ψ).trans rfl) hw0
   -- the normal form's opened domains are the outputs, up to annotations
   obtain ⟨xs', rest', hop', -, hdomE⟩ := open_of_erasedEq_closeTelescope nds (nP + k) cur tyN
     (fun nd hnd => by
@@ -1468,7 +1472,7 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModelS V env₁) (hoff₁
           unfold blockFrame
           simp [show ¬ (nP + k + l' < nP) by omega, show ¬ (nP + k + l' < nP + k) by omega]
         rw [hfrq]; exact hx
-    obtain ⟨hwdD, hmD⟩ := sortRowAt (harvestClaims m₁ hoff₁ ψ) m₁.wf hinf hens hfrD _ hσD
+    obtain ⟨hwdD, hmD⟩ := sortRowAtF (harvestClaims m₁ hoff₁ ψ) m₁.wf hinf hens hfrD _ hσD
     have hmD' : eval m₁.M ψ (fr xs) ρ₀ D ∈ˢ (univ (s.eval ψ) : V) :=
       univ_mono (Level.leq_sound (hle hisP) ψ) _ hmD
     -- the domain is the output's, which is the crest's
@@ -1481,7 +1485,7 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModelS V env₁) (hoff₁
       simpa [hxl] using this
     have hev := (hflat l nd hnd).2.2 _ hchain
     refine ⟨D, hfv, hwD, hσD, ⟨hwdD, IsTy_of_mem_univ hmD'⟩, hmD', ?_⟩
-    rw [show eval m₁.M ψ (fr xs) ρ₀ D = eval m₁.M ψ (fr xs) ρ₀ nd from eval_erasedEq _ _ _ hE]
+    rw [show eval m₁.M ψ (fr xs) ρ₀ D = eval m₁.M ψ (fr xs) ρ₀ nd from eval_erasedEqP _ _ _ hE]
     exact hev
   refine teleIn_teleOfDom nF 0 [] fun xs hl hfit => ?_
   obtain ⟨D, -, -, -, -, hm, hev⟩ := key xs.length hl xs rfl (fun i hi => by
@@ -1572,7 +1576,7 @@ theorem ctorReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps →
       ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
         RootReadsS m₁.M p env₁ (BlockDataS.ofRun m.M p isorts) ψ ps c j ∧
-        ((BlockDataS.ofRun m.M p isorts).w ψ ≠ 0 → ∀ X, InTupleSpace
+        ((Level.isEquiv p.resSort .zero == some true) = false → ∀ X, InTupleSpace
           ((BlockDataS.ofRun m.M p isorts).w ψ) p.k ((BlockDataS.ofRun m.M p isorts).toLfp.idx ψ ps) X →
           TeleIn ((BlockDataS.ofRun m.M p isorts).w ψ) ((BlockDataS.ofRun m.M p isorts).fields ψ c j
             ps ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X))) ∧
@@ -1615,7 +1619,7 @@ theorem ctorReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     fun X _ => fields_teleEq_openDom hagO isorts hA hres hocc hst hE hfr.1 ψ hp
       (LfpDatumS.holes_length _ _ _)
   -- the fields are small
-  have hF : (BlockDataS.ofRun m.M p isorts).w ψ ≠ 0 → ∀ X, InTupleSpace
+  have hF : (Level.isEquiv p.resSort .zero == some true) = false → ∀ X, InTupleSpace
       ((BlockDataS.ofRun m.M p isorts).w ψ) p.k ((BlockDataS.ofRun m.M p isorts).toLfp.idx ψ ps) X →
       TeleIn ((BlockDataS.ofRun m.M p isorts).w ψ) ((BlockDataS.ofRun m.M p isorts).fields ψ c j
         ps ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X)) := by
@@ -1633,7 +1637,8 @@ theorem ctorReads_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
       hP0 (hdom _ hP0).1 (hOut hdom) hlenN htyN hfrN hsubN hcur hxq hsorts hw0
   refine ⟨⟨hdom, hfields, fun X _ fs hfs => resIdx_eq_openRest hagO hA (hrun.ctorFvar c hc j hj)
     hres hocc hst hhd hE hfr.1 ψ hp (LfpDatumS.holes_length _ _ _) hfs.length_eq,
-    fieldsSmall (D := (BlockDataS.ofRun m.M p isorts).toLfp) _ hfields hF⟩, hF,
+    fieldsSmall (D := (BlockDataS.ofRun m.M p isorts).toLfp) _ hfields
+      fun hw0 => hF (isEquiv_zero_false_of_ne hw0)⟩, hF,
     fun X hX fs hfs => resIdxFit_at hagO hc hA hres hocc hst hhd hlen hE ψ hp hdom hX fs hfs⟩
 
 /-- **The root crest's readings at the hole frames, at the run** (`RootReadsS`, the input of
@@ -1666,7 +1671,25 @@ theorem fieldsOk_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
       ∀ X, InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X → ∀ c, c < d.k → ∀ j, j < d.nctors c →
         TeleIn (d.w ψ) (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) :=
   fun ψ ps hps hw0 X hX c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
-    hctors hrun hnd hout ψ ps hps c hc j hj).2.1 hw0 X hX
+    hctors hrun hnd hout ψ ps hps c hc j hj).2.1 (isEquiv_zero_false_of_ne hw0) X hX
+
+/-- **The constructors' fields are proofs at a `Prop`-valued instance of a block not literally
+`Prop`** (`blockTables_towerOk`'s `hfieldsZ`, at the run): the per-field sort check bounds every
+field's sort by the block's, whose value is `0` there. -/
+theorem fieldsZ_of_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (m₁ : EnvModelS V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
+    (isorts : List (List Level))
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
+    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
+    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
+    (hrun : RootRunS env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
+    (hout : RootOutS m₁ p kinds nfs) (hisP : (Level.isEquiv p.resSort .zero == some true) = false) :
+    let d := BlockDataS.ofRun m.M p isorts
+    ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps →
+      ∀ c, c < d.k → ∀ j, j < d.nctors c →
+        TeleIn (d.w ψ) (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) :=
+  fun ψ ps hps c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
+    hctors hrun hnd hout ψ ps hps c hc j hj).2.1 hisP _ (lfpTuple_mem _ _ _ _)
 
 /-- **The constructors' result indices fit** (`BlockDataS.lfpClause`'s `hresIdxFit`, at the
 run): at the carrier, a tuple of the space. -/

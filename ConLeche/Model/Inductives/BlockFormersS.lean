@@ -827,7 +827,7 @@ variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
 
 /-- **The sort row at a depth**: a framed subject whose inferred type reduces to a sort is graded
 and lies in that sort's universe, at every valuation placing its leaves. -/
-theorem sortRowAt {E : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+theorem sortRowAtF {E : Env} {M : Name → List Nat → V} {φ : Name → Nat}
     (hcl : HarvestClaims E M φ) (hwf : EnvWF E) {d : Nat} {ty stype : Expr} {u : Level}
     (hst : ConLeche.inferTypeCore .verified false E d ty = .ok stype)
     (hens : ConLeche.ensureSortCore .verified false E d stype = .ok u)
@@ -920,7 +920,7 @@ theorem blockFormer_idxOk (m : EnvModelS V env) (hoff : OffBase env m.M)
     obtain ⟨hev, -⟩ := hdomk hs1 D B rfl
     rw [Nat.zero_add] at hfr
     obtain ⟨hfD, -, -, -, hsD, -⟩ := Frame.binder (Or.inr rfl) hfr
-    have := (sortRowAt (harvestClaims m₁ hoff₁ ψ) m₁.wf hinf hens hfD _ (hσr.of_subset hsD)).2
+    have := (sortRowAtF (harvestClaims m₁ hoff₁ ψ) m₁.wf hinf hens hfD _ (hσr.of_subset hsD)).2
     change eval m₁.M ψ (setFList σ₀ 0 (ps ++ zs)) ρ₀ D ∈ˢ _ at this
     rw [hev ρ₀] at this
     exact this

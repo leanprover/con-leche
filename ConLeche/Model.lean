@@ -8,18 +8,14 @@ public import ConLeche.Model.Inductives.PosDerivTie
 public import ConLeche.Model.Inductives.PosDerivNodes
 public import ConLeche.Model.Inductives.BlockRep
 public import ConLeche.Model.Inductives.BlockModel
-public import ConLeche.Model.Inductives.BlockModelRecords
 public import ConLeche.Model.Inductives.BlockHoleRead
 public import ConLeche.Model.Inductives.DeclaredShapes
-public import ConLeche.Model.Inductives.BlockDatum
 public import ConLeche.Model.Inductives.TargetRecRead
 public import ConLeche.Model.Inductives.TargetNodeRead
 public import ConLeche.Model.Inductives.TargetRuleData
 public import ConLeche.Model.Inductives.TargetIhSlot
 public import ConLeche.Model.Inductives.TargetFrame
 public import ConLeche.Model.Inductives.TargetResidue
-public import ConLeche.Model.Inductives.DeclBlock
-public import ConLeche.Model.Inductives.DeclBlockStep
 public import ConLeche.Model.ClaimsIO
 public import ConLeche.Model.WellDenotedTransport
 public import ConLeche.Model.CtxOkKit
@@ -57,6 +53,7 @@ public import ConLeche.Model.Inductives.GenNodeCalls
 public import ConLeche.Model.Inductives.GenRecPre
 public import ConLeche.Model.Inductives.GenSynKit
 public import ConLeche.Model.Inductives.GenRecStageRun
+public import ConLeche.Model.Inductives.BlockStepS
 public import ConLeche.Model.Env.EnvModelM
 public import ConLeche.Model.BasisLfp
 public import ConLeche.Model.Rules.Recompose

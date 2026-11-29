@@ -112,7 +112,7 @@ theorem evalTele_eq_of_erasedEq : ∀ (n : Nat) {e e' : Expr} (ρ : BVarIdx → 
     | forallE A' B' =>
       obtain ⟨hA, hB⟩ := h
       simp only [evalTele]
-      rw [eval_erasedEq A A' ρ hA]
+      rw [eval_erasedEqP A A' ρ hA]
       congr 1; funext x
       exact evalTele_eq_of_erasedEq n (push x ρ) hB
     | _ => simp [Expr.ErasedEq] at h
