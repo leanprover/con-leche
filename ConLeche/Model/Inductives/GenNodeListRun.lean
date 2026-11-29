@@ -3,6 +3,8 @@ module
 public import ConLeche.Model.Inductives.GenNodeList
 public import ConLeche.Model.Inductives.BlockCtorsStageS
 import ConLeche.Model.Inductives.BlockAccS
+public import ConLeche.Model.Inductives.TargetDefeqTie
+import ConLeche.Model.Capstone
 import ConLeche.Model.Inductives.BlockRecsS
 import ConLeche.Verify.Inductives.GenNodeFacts
 import ConLeche.Verify.Extend.Inversions
@@ -28,13 +30,17 @@ assignment or the prefix:
   level parameters (`LfpReadsS`);
 * `genNodeList_static` — THE NODE LIST: one reached node per outside class, its
   `NodeListFactsS` and the coverage in a form free of `ψ` and the prefix (`NodeListCoverS` at
-  every class data and prefix, `genNodeListCover`).
+  every class data and prefix, `genNodeListCover`);
+* `nodeFrameTieS_keyFit` — the frame tie (`NodeFrameTieS`) from the read-back key's fit
+  (`NodeKeyFitS`, open) and `nodeFrameTieS_of`'s syntactic premises, the claims by `checkSound`
+  and the class's half of the shared telescope by its liveness.
 -/
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory.Tower (FitsS)
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape TargetMajor ClassGen
-  ClassRead GenRecRun NestCtx NestKey NestFieldKind PosTree PosNodeOk PosD pureOps mkFEnv)
+  ClassRead GenRecRun NestCtx NestKey NestFieldKind PosTree PosNodeOk PosD pureOps mkFEnv ρ₀)
 
 universe w
 
@@ -306,5 +312,59 @@ theorem genNodeListCover {envC : Env} {ctx : NestCtx} {p : BlockShape} {formerTy
   nodeListCoverS_of_reached h
 
 end List
+
+/-! ## The frame tie, up to the read-back key's fit -/
+
+section Tie
+
+variable {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {p : BlockShape}
+  {formerTys : List Expr} {ψ : Name → Nat} {DB : LfpDatumS V} {nP : Nat} {memTgt : Nat → Nat}
+  {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+  {G : Nat → List V → Prop} {ns : List PosTree} {xs : List V} {K : Nat}
+
+/-- **The read-back key fits its class's telescope** (the frame tie's open half): at a live
+outside class matching a listed node, the class's parameter telescope is a telescope of types,
+and the node's key read back (`nodeRb`, the holes the members applied) and read at the prefix
+fits it.  This is K.52 (the frame rule's `familyKeyCheck`, `keyCerts_fit`) moved from the walk's
+frame valuation to the read-back at the constructors' model. -/
+@[expose] def NodeKeyFitS (envC : Env) (mC : EnvModelS V envC) (ctx : NestCtx) (p : BlockShape)
+    (formerTys : List Expr) (C : TgtClsS V) (Mj : Nat → TargetMajor) (ns : List PosTree)
+    (ψ : Name → Nat) (xs : List V) (K : Nat) : Prop :=
+  ∀ c, c < K → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t → C.Live xs c →
+    TeleTy ((C.D c).params (C.ψ c)) ∧
+    FitsS ((C.D c).params (C.ψ c))
+      ((t.key.ds.map (nodeRb ctx t.occ)).map (eval mC.M ψ (prefixVal xs) ρ₀))
+
+/-- **The frame tie from the read-back key's fit** (`nodeFrameTieS_of`: the claims by
+`checkSound`, the class's half of the shared telescope by its liveness). -/
+theorem nodeFrameTieS_keyFit (hoffC : OffBase envC mC.M)
+    (hpre : ∀ c, c < K →
+      (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).Live xs c →
+      (∀ (i : Nat) (x : Expr), (Mj c).pfvs[i]? = some x →
+        ∃ ty, x = .fvar i ty ∧ ConLeche.ScB i ty) ∧
+      (∀ x ∈ (Mj c).pfvs, Expr.LeavesBounded x) ∧
+      ∀ x ∈ (Mj c).pfvs, FvarsOk mC.M ψ (prefixVal xs) x)
+    (hholes : ∃ hv : List V,
+      (∀ t, t < formerTys.length →
+        (formerTys.getD t default).hasFvar = false ∧
+        (formerTys.getD t default).looseBVarsBounded 0 = true ∧
+        hv.getD t empty ∈ˢ eval mC.M ψ σ₀ ρ₀ (formerTys.getD t default) ∧
+        WellDenotedTy mC.M ψ σ₀ ρ₀ (formerTys.getD t default)) ∧
+      ∀ (n : Name) (t : Nat), p.memberNames.findIdx? (· == n) = some t →
+        t < formerTys.length →
+          hv.getD t empty = mC.M n ((p.lps.map Level.param).map (Level.eval ψ)))
+    (hkey : NodeKeyFitS envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
+      ns ψ xs K) :
+    NodeFrameTieS envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns ψ
+      xs K := by
+  refine nodeFrameTieS_of (checkSound mC hoffC ψ).2.2.2.1 (checkSound mC hoffC ψ).2.2.1 hpre
+    hholes fun c hc t ht hNM hl => ?_
+  obtain ⟨hTT, hkf⟩ := hkey c hc t ht hNM hl
+  have hps : (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).ps c xs
+      = (Mj c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀) := by
+    simp [tgtClsOf, hNM.1]
+  exact ⟨_, _, hTT, hps ▸ hl.2, hkf⟩
+
+end Tie
 
 end ConLeche.Model
