@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.ContKeyS
 import ConLeche.Model.RulesS.Sound
 import ConLeche.Model.RulesS.IotaSound
 import ConLeche.Verify.Rules.Bridge
-import ConLeche.Verify.Inductives.NestContInv
+public import ConLeche.Verify.Inductives.NestContInv
 import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.InstLevels
@@ -98,27 +98,21 @@ theorem familyTelescope_constMem {env : Env} (m : EnvModelS V env) (hoff : OffBa
       rw [WD_instLevels, WD_closed hfC.2.1 ρ ρ₀]; exact hc1
     exact ⟨⟨hwd, by rw [heq]; exact (hWD σ ρ).2⟩, by rw [heq]; exact hca.2⟩
 
-/-- **A frame hole's whole application inhabits its hole type** (see the module docstring): at
-a model of the walk's environment, a key checked by `nestInstType` (hole type `cty`) and by
-`familyKeyCheck` at the scope `hi`, its parameters framed there and placed at `σ`: the
-container applied to the key's values lies in `cty`, a graded type, and the parameters are
-graded. -/
-theorem frameHole_mem {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
-    {ctx : NestCtx} (hfind : ∀ n, ctx.find? n = env.find? n) {hi : Nat} {key : NestKey}
-    {nI : Nat} {cty : Expr}
-    (hnI : ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env hi key = .ok (nI, cty))
-    (hkey : ConLeche.familyKeyCheck (pureOps .verified) env ctx.find? hi key.cname key.lvls key.ds
-      = .ok ())
+/-- **A frame hole's whole application inhabits its hole type, from its pieces**: the
+container's record and family telescope at the model's environment, `nestInstType`'s facts
+and the key's certificate run (`checkSpineAt`) there. -/
+theorem frameHole_mem_of {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
+    {ctx : NestCtx} {hi : Nat} {key : NestKey} {nI : Nat} {cty : Expr} {cvC : ConstantVal}
+    {capsC : IndCaps} {tyC : Expr} (hfC : env.find? key.cname = some (.indInfo cvC capsC))
+    (hfam : ConLeche.familyTelescope (pureOps .verified) env cvC capsC = .ok tyC)
+    (hF : ConLeche.NestInstFacts ctx hi key cvC.levelParams tyC nI cty)
+    (hspine : ConLeche.checkSpineAt (pureOps .verified) env hi
+      (tyC.instantiateLevelParams cvC.levelParams key.lvls) key.ds = .ok ())
     (hds : ∀ x ∈ key.ds, Frame hi x) {φ : Name → Nat} {σ : Nat → V}
     (hσ : ∀ x ∈ key.ds, FvarsOk m.M φ σ x) :
     appList (eval m.M φ σ ρ₀ (.const key.cname key.lvls)) (key.ds.map (eval m.M φ σ ρ₀)) ∈ˢ
         eval m.M φ σ ρ₀ cty ∧ WellDenotedTy m.M φ σ ρ₀ cty ∧
       ∀ x ∈ key.ds, WellDenoted m.M φ σ ρ₀ x := by
-  obtain ⟨cvC, capsC, tyC, hfC0, hfam, hF⟩ := ConLeche.nestInstType_inv hnI
-  have hfC : env.find? key.cname = some (.indInfo cvC capsC) := by rw [← hfind]; exact hfC0
-  obtain ⟨tyC₂, hfam₂, hspine⟩ := familyKeyCheck_invS hfC0 hkey
-  have htt : tyC₂ = tyC := by rw [hfam] at hfam₂; exact (Except.ok.inj hfam₂).symm
-  rw [htt] at hspine
   have hwfc := m.wf.consts _ (ConLeche.Env.find?_mem hfC)
   have hclT : tyC.hasFvar = false :=
     ConLeche.familyTelescope_hasFvar (fun d e w hw he => ConLeche.whnf_WScoped m.wf hw he) hfam
@@ -162,5 +156,28 @@ theorem frameHole_mem {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
   have hST := SortTele.of_piBinders rest hs
   rw [eval_sortTele hST (by rw [← SortTele.piBinders_snd _ _ hST]; exact hs)]
   exact IsTy_piTele _ fun _ _ => IsTy_univ _
+
+/-- **A frame hole's whole application inhabits its hole type** (see the module docstring): at
+a model of the walk's environment, a key checked by `nestInstType` (hole type `cty`) and by
+`familyKeyCheck` at the scope `hi`, its parameters framed there and placed at `σ`: the
+container applied to the key's values lies in `cty`, a graded type, and the parameters are
+graded. -/
+theorem frameHole_mem {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
+    {ctx : NestCtx} (hfind : ∀ n, ctx.find? n = env.find? n) {hi : Nat} {key : NestKey}
+    {nI : Nat} {cty : Expr}
+    (hnI : ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env hi key = .ok (nI, cty))
+    (hkey : ConLeche.familyKeyCheck (pureOps .verified) env ctx.find? hi key.cname key.lvls key.ds
+      = .ok ())
+    (hds : ∀ x ∈ key.ds, Frame hi x) {φ : Name → Nat} {σ : Nat → V}
+    (hσ : ∀ x ∈ key.ds, FvarsOk m.M φ σ x) :
+    appList (eval m.M φ σ ρ₀ (.const key.cname key.lvls)) (key.ds.map (eval m.M φ σ ρ₀)) ∈ˢ
+        eval m.M φ σ ρ₀ cty ∧ WellDenotedTy m.M φ σ ρ₀ cty ∧
+      ∀ x ∈ key.ds, WellDenoted m.M φ σ ρ₀ x := by
+  obtain ⟨cvC, capsC, tyC, hfC0, hfam, hF⟩ := ConLeche.nestInstType_inv hnI
+  have hfC : env.find? key.cname = some (.indInfo cvC capsC) := by rw [← hfind]; exact hfC0
+  obtain ⟨tyC₂, hfam₂, hspine⟩ := familyKeyCheck_invS hfC0 hkey
+  have htt : tyC₂ = tyC := by rw [hfam] at hfam₂; exact (Except.ok.inj hfam₂).symm
+  rw [htt] at hspine
+  exact frameHole_mem_of m hoff hfC hfam hF hspine hds hσ
 
 end ConLeche.Model

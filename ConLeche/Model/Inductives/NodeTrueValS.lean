@@ -177,26 +177,37 @@ theorem stackLeaf_bounded {M₀ Mv : Name → List Nat → V} {ψ : Name → Nat
       (fun x hx' => ConLeche.Expr.bvarB_le (Nat.le_of_eq (hx x hx').2.1))
       (by rw [Expr.looseBVarsBounded_instantiateLevelParams]; exact hbT) hF.inst
 
-/-- **The frame stack's leaves are placed at its true valuation** (see the module docstring):
-by strong induction on the leaf's level — a base leaf by `StackBasePlacedS` (below the frames
-the stack does not matter, `nodeValS_below`), a frame hole by its value, the container applied
-to the key at the true valuation (`nodeValS_frame`), which lies in its instance type
-(`frameHole_mem`) where the key's leaves (lower stack leaves) are placed.  The walk's model `m`
-reads the types; the list's model `Mv` values the holes, agreeing with `m` on every frame's
-container and key (`hcon`, `hdsM`: they name no member). -/
-theorem stackPlacedS_of {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
-    {ctx : NestCtx} (hfind : ∀ n, ctx.find? n = env.find? n)
-    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) {Mv : Name → List Nat → V}
+/-- **The frame stack's leaves are placed at its true valuation, from the frame-hole step**
+(see the module docstring): by strong induction on the leaf's level — a base leaf by
+`StackBasePlacedS` (below the frames the stack does not matter, `nodeValS_below`), a frame
+hole by its value, the container applied to the key at the true valuation (`nodeValS_frame`),
+which the step `hhole` puts in its instance type where the key's leaves (lower stack leaves)
+are placed.  The stack is checked at the walk's environment `envW`; the model `Mt` reads the
+types, the model `Mv` values the holes, agreeing with `Mt` on every frame's container and key
+(`hcon`, `hdsM`). -/
+theorem stackPlacedS_gen {envW : Env} (henvW : ConLeche.EnvWF envW) {ctx : NestCtx}
+    (hfindW : ∀ n, ctx.find? n = envW.find? n)
+    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) {Mt Mv : Name → List Nat → V}
     {ψ : Name → Nat} {prog : List NestHole} {xs : List V} (hsc : ConLeche.ProgScB ctx prog)
-    (hS : ConLeche.StackOk (pureOps .verified) env ctx prog)
-    (hbase : StackBasePlacedS m.M Mv ψ ctx xs)
-    (hcon : ∀ hk ∈ prog, Mv hk.key.cname = m.M hk.key.cname)
+    (hS : ConLeche.StackOk (pureOps .verified) envW ctx prog)
+    (hbase : StackBasePlacedS Mt Mv ψ ctx xs)
+    (hcon : ∀ hk ∈ prog, Mv hk.key.cname = Mt hk.key.cname)
     (hdsM : ∀ hk ∈ prog, ∀ x ∈ hk.key.ds, ∀ σ : Nat → V,
-      eval Mv ψ σ ρ₀ x = eval m.M ψ σ ρ₀ x) :
-    StackPlacedS m.M Mv ψ (pureOps .verified) env ctx prog xs := by
+      eval Mv ψ σ ρ₀ x = eval Mt ψ σ ρ₀ x)
+    (hhole : ∀ (j : Nat) (hk : NestHole), prog.reverse[j]? = some hk → ∀ nI cty,
+      ConLeche.nestInstType (m := ConLeche.CheckM) ctx (pureOps .verified) envW hk.base hk.key
+        = .ok (nI, cty) →
+      ConLeche.familyKeyCheck (pureOps .verified) envW ctx.find? hk.base hk.key.cname
+        hk.key.lvls hk.key.ds = .ok () →
+      (∀ x ∈ hk.key.ds, Frame hk.base x) → ∀ σ : Nat → V,
+      (∀ x ∈ hk.key.ds, FvarsOk Mt ψ σ x) →
+      appList (eval Mt ψ σ ρ₀ (.const hk.key.cname hk.key.lvls))
+          (hk.key.ds.map (eval Mt ψ σ ρ₀)) ∈ˢ eval Mt ψ σ ρ₀ cty ∧
+        WellDenotedTy Mt ψ σ ρ₀ cty) :
+    StackPlacedS Mt Mv ψ (pureOps .verified) envW ctx prog xs := by
   generalize hσ : nodeValS Mv ψ ctx prog xs = σ
-  have key : ∀ n, ∀ l, ConLeche.StackLeaf (pureOps .verified) env ctx prog l → l.1 < n →
-      σ l.1 ∈ˢ eval m.M ψ σ ρ₀ l.2 ∧ WellDenotedTy m.M ψ σ ρ₀ l.2 := by
+  have key : ∀ n, ∀ l, ConLeche.StackLeaf (pureOps .verified) envW ctx prog l → l.1 < n →
+      σ l.1 ∈ˢ eval Mt ψ σ ρ₀ l.2 ∧ WellDenotedTy Mt ψ σ ρ₀ l.2 := by
     intro n
     induction n with
     | zero => intro l _ h; omega
@@ -210,16 +221,16 @@ theorem stackPlacedS_of {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.
       · obtain ⟨hb, -, hkty, hx⟩ := hS j hk hj
         have hjH : ctx.hiAt 0 + j = ctx.hiAt j := by simp only [NestCtx.hiAt]; omega
         have hkm : hk ∈ prog := List.mem_reverse.mp (List.mem_of_getElem? hj)
-        have hσds : ∀ x ∈ hk.key.ds, FvarsOk m.M ψ σ x := by
+        have hσds : ∀ x ∈ hk.key.ds, FvarsOk Mt ψ σ x := by
           intro x hx' l' hl'
           have hlt := (Expr.WScoped_leaves x (hx x hx').1 l' hl').1
           exact ih l' ((hx x hx').2.2 l' hl') (by omega)
         have hfr : ∀ x ∈ hk.key.ds, Frame hk.base x := fun x hx' =>
           ⟨(hx x hx').1, ConLeche.Expr.bvarB_le (Nat.le_of_eq (hx x hx').2.1),
-            fun l' hl' => stackLeaf_bounded m.wf hfind hbase hS ((hx x hx').2.2 l' hl')⟩
-        obtain ⟨hmem, hty, -⟩ := frameHole_mem m hoff hfind hnI hkty hfr hσds
-        have hv : σ l.1 = appList (eval m.M ψ σ ρ₀ (.const hk.key.cname hk.key.lvls))
-            (hk.key.ds.map (eval m.M ψ σ ρ₀)) := by
+            fun l' hl' => stackLeaf_bounded henvW hfindW hbase hS ((hx x hx').2.2 l' hl')⟩
+        obtain ⟨hmem, hty⟩ := hhole j hk hj nI l.2 hnI hkty hfr σ hσds
+        have hv : σ l.1 = appList (eval Mt ψ σ ρ₀ (.const hk.key.cname hk.key.lvls))
+            (hk.key.ds.map (eval Mt ψ σ ρ₀)) := by
           rw [h1, hjH, ← hσ, nodeValS_frame Mv ψ hpar hsc xs hj
             (fun x hx' => Expr.WScoped.mono (by omega) (hx x hx').1), hσ]
           simp only [eval_const, hcon hk hkm]
@@ -229,6 +240,23 @@ theorem stackPlacedS_of {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.
   intro l hl
   rw [hσ]
   exact key (l.1 + 1) l hl (Nat.lt_succ_self _)
+
+/-- **The frame stack's leaves are placed at its true valuation**, the stack checked at the
+walk model's own environment (`stackPlacedS_gen` at `frameHole_mem`). -/
+theorem stackPlacedS_of {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
+    {ctx : NestCtx} (hfind : ∀ n, ctx.find? n = env.find? n)
+    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) {Mv : Name → List Nat → V}
+    {ψ : Name → Nat} {prog : List NestHole} {xs : List V} (hsc : ConLeche.ProgScB ctx prog)
+    (hS : ConLeche.StackOk (pureOps .verified) env ctx prog)
+    (hbase : StackBasePlacedS m.M Mv ψ ctx xs)
+    (hcon : ∀ hk ∈ prog, Mv hk.key.cname = m.M hk.key.cname)
+    (hdsM : ∀ hk ∈ prog, ∀ x ∈ hk.key.ds, ∀ σ : Nat → V,
+      eval Mv ψ σ ρ₀ x = eval m.M ψ σ ρ₀ x) :
+    StackPlacedS m.M Mv ψ (pureOps .verified) env ctx prog xs :=
+  stackPlacedS_gen m.wf hfind hpar hsc hS hbase hcon hdsM
+    fun _ _ _ _ _ hnI hkty hfr _ hσ =>
+      let h := frameHole_mem m hoff hfind hnI hkty hfr hσ
+      ⟨h.1, h.2.1⟩
 
 /-- **A listed node's key is placed at its true valuation** from its stack's leaves: the key's
 leaves are the stack's (`NodeLeafOk`), placed at the true valuation of the stack its frame is
