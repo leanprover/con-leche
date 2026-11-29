@@ -38,7 +38,7 @@ it for the lfp clauses only):
   outside class at a node whose key its major matches, `NodeMajor`); the class tie (`tgtNodeTie`)
   and the frame tie (`NodeFrameTie`: the class match's defeq soundness);
 * the DYNAMIC part (old `TargetNodeDynOf`): the admissible frames `nodeAdmS` with `hAdm`, `top`
-  by construction and `trans` from the derived nodes' monotonicity (`NodeMonoS`);
+  by construction and `trans` from the derived nodes' monotonicity (`NodeMonoAS`);
 * the CALLS (old `GenNodeCalls.genNodeCalls`, `TargetNodeCalls`): every generated call lands
   (`NodeLands`) at a node related to its callee's class — K.53′ node agreement at the node's
   own table entry, the walk side's `callWalkSyn`/`fieldCall_core`.
@@ -105,14 +105,14 @@ calls (`TgtNodeDynS`: admissible frames, `hAdm`/`top`/`trans`, the calls landing
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs K
 
 /-- **The generated calls' landing at a node list** (`TgtNodeDynS.hcall` at the admissible
-frames `nodeAdmS`): every generated call of a decoding at a related (class, node) pair lands
+frames `nodeAdmS` of an owner map `own`): every generated call of a decoding at a related (class, node) pair lands
 (`NodeLands`) at a node related to the callee's class (the old `TargetNodeCalls`, `GenNodeCalls`,
 `TargetCall*`). -/
 @[expose] def GenNodeCallsS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead)
     (K : Nat) (tys : Nat → Expr) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K)
     (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree)
-    (ψ : Name → Nat) (xs : List V) : Prop :=
+    (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
   ∀ c b, c < K → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
@@ -127,7 +127,7 @@ frames `nodeAdmS`): every generated call of a decoding at a related (class, node
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs c' b' ∧
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
-          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs) b
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs own) b
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c') t' y
 
@@ -138,18 +138,19 @@ theorem genNodeListS_of_calls {envC : Env} {mC : EnvModelS V envC} {g : ClassGen
     {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K} (hDB : DB ∈ mC.lfpBlocks)
     (h : ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
-      ∃ (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree),
+      ∃ (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree)
+        (own : Nat → Nat → Nat × Nat),
         NodeListFactsS mC ctx ns ∧
         (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
-          NodeMonoS mC ctx DB g.nP ns ψ xs b) ∧
-        GenNodeCallsS mC g rd K tys DB Dc mc cvc hC ctx p formerTys ns ψ xs ∧
+          NodeMonoAS mC ctx DB g.nP ns ψ xs b) ∧
+        GenNodeCallsS mC g rd K tys DB Dc mc cvc hC ctx p formerTys ns own ψ xs ∧
         NodeFrameTieS envC mC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K ∧
         NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs K) :
     GenNodeListS mC g rd K tys DB Dc mc cvc hC := fun ψ xs hxs => by
-  obtain ⟨ctx, p, formerTys, ns, hF, hmono, hcall, hfrT, hcover⟩ := h ψ xs hxs
-  exact ⟨ctx, p, formerTys, ns, hF, ⟨tgtNodeDynS_of_calls hDB hmono hcall⟩, hfrT, hcover⟩
+  obtain ⟨ctx, p, formerTys, ns, own, hF, hmono, hcall, hfrT, hcover⟩ := h ψ xs hxs
+  exact ⟨ctx, p, formerTys, ns, hF, ⟨tgtNodeDynS_of_calls own hDB hmono hcall⟩, hfrT, hcover⟩
 
 /-- **The node presentations from the node lists** (`tgtNodePres_of_list` at the generated
 stage): the static part (`tgtNodePresS_of_list`: the block at node `0`, the listed nodes at their
@@ -195,7 +196,7 @@ with the generated call unwrapped (`genCallS`, `tagged_inj`). -/
 @[expose] def GenNodeFieldLandS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
-    (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
+    (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
   ∀ c b, c < K → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
@@ -208,7 +209,7 @@ with the generated call unwrapped (`genCallS`, `tagged_inj`). -/
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
-          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs) b
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs own) b
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
           ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
@@ -236,9 +237,9 @@ theorem genNodeCallsS_of_fields {envC : Env} {mC : EnvModelS V envC} {g : ClassG
     {rd : ClassRead} {K : Nat} {tys : Nat → Expr} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V}
     {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K} {ctx : NestCtx} {p : BlockShape}
-    {formerTys : List Expr} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
-    (hF : GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs) :
-    GenNodeCallsS mC g rd K tys DB Dc mc cvc hC ctx p formerTys ns ψ xs := by
+    {formerTys : List Expr} {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat}
+    {xs : List V} (hF : GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
+    GenNodeCallsS mC g rd K tys DB Dc mc cvc hC ctx p formerTys ns own ψ xs := by
   intro c b hc hR t j fs ht hf c' t' y hc' ht' _ hcall
   obtain ⟨q, hq, bs, hbs, hv⟩ := hcall
   obtain ⟨rfl, rfl, rfl⟩ := ConLeche.SetTheory.tagged_inj hv
