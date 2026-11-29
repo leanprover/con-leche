@@ -2,8 +2,6 @@ module
 
 public import ConLeche.Model.Inductives.TargetNodeRb
 public import ConLeche.Model.Inductives.TargetClass
-import ConLeche.Verify.Inductives.ClassMatchRun
-import ConLeche.Verify.Level
 
 public section
 

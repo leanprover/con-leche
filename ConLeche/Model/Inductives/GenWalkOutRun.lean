@@ -5,19 +5,13 @@ import ConLeche.Model.Inductives.GenWalkSynRun
 import ConLeche.Model.Inductives.TargetCallTie
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.GenNodeCalls
-import ConLeche.Model.Inductives.GenRuleSyn
-import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.EnvExt
 import ConLeche.Verify.InferLeaves
-import ConLeche.Verify.Cached.Erase
-import ConLeche.Model.Inductives.BlockRecs
-import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Inductives.HoleImg
-import ConLeche.Semantics.Inductives.BlockConsFind
 
 public section
 

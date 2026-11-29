@@ -5,7 +5,6 @@ import ConLeche.Verify.Inductives.NestContInv
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.EnvWF
-import ConLeche.Semantics.EvalKit
 import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.Inductives.NestScope
 

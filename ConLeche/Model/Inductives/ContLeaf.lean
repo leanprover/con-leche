@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Env.EnvModel
 public import ConLeche.Model.Env.LfpAcc
 public import ConLeche.Semantics.Inductives.TeleAccF
-import ConLeche.Model.Env.BlockLfpTup
 import ConLeche.Semantics.EvalKit
 
 public section

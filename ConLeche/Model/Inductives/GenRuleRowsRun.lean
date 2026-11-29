@@ -6,7 +6,6 @@ public import ConLeche.Model.Inductives.GenRuleWire
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Model.Rules.IotaSound
-import ConLeche.Model.Inductives.GenRecPins
 public import ConLeche.Model.Inductives.GenRuleWdRun
 import ConLeche.Verify.Level
 import ConLeche.Verify.Inductives.TargetAuxFire

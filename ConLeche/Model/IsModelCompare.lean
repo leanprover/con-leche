@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.IsModelBridge
 import ConLeche.Model.IsModelJson
 import ConLeche.Verify.Driver.CompareJsonRun

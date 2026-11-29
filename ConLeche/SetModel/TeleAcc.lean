@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.SetModel.PiTele
-import ConLeche.SetTheory.Derive.Tg
 
 @[expose] public section
 

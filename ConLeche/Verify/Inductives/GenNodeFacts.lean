@@ -3,7 +3,6 @@ module
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.RecCheckRun
-import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Cached.Erase

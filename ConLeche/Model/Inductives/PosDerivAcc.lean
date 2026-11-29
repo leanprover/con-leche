@@ -4,7 +4,6 @@ public import ConLeche.Model.Inductives.PosOcc
 public import ConLeche.Model.Rules.Motive
 public import ConLeche.Verify.Inductives.PosDeriv
 import ConLeche.Verify.Rules.Bridge
-import ConLeche.Semantics.EvalKit
 
 public section
 

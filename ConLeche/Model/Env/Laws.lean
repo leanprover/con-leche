@@ -12,28 +12,15 @@ public section
 /-!
 # The environment laws on values (task NOTERM, L2)
 
-`Model/Env/Laws.lean`'s laws restated over the public model `M : Name → List Nat → V` and
-`eval` (`ConLeche/IsModel.lean`, `Semantics/Eval*.lean`): no `Term`, no `denote`, no
-`interp`, no reading carried (`∃ Ta, denote … = some Ta`), no `TeleFit`/`TeleFitPA`/
-`TeleSkipFit`/`SpineFit` currency and no `Sat`.  The rule of the translation, clause by
-clause:
-
-* a stored term's reading `denote … φ 0 (T.instantiateLevelParams lps us)` is its value
-  `evalS M φ (T.instantiateLevelParams lps us)` (at `σ₀`, `ρ₀`: a stored term is closed and
-  free-variable-free), and a constant's leaf `acval c (Level.substFn φ lps us)` is
-  `M c (lv φ us)`;
-* a spine of readings `xs : List Term` with their gradings is a spine of values
-  `xs : List V`; the grading of an application of a leaf to it is the application clauses on
-  values (`SpineOk`), the reading of the application is `appList`;
-* a fit `TeleFitPA ρ TVa xs rest` of the readings against a stored ∀-telescope is the one fit
-  currency `FitsS (teleS M φ n T) xs` (`Semantics/EvalTele.lean`), its residual
-  `bodyS M φ n T xs` (the body read under the values); `TeleSkipFit` is a fit of the
-  telescope instantiated at the skipped values (`TeleSkipFit`);
-* an open reading at depth `rP` substituted along a prefix (`Term.instRevChain xs vpa` of
-  `denote … rP (openRev 0 rP P)`) is `P` read under the prefix pushed (`eval … (pushList xs
-  ρ₀) P`: `openRev` sends `bvar i` to `fvar i`, the chain sends `fvar (rP-1-j)` to `xs[j]`);
-* `Sat`/`FieldsOkB`/`FieldsBound` of a Term telescope at a frame are `TeleTy`/`TeleIn` of a
-  value telescope.
+The laws an environment model satisfies, over the public model `M : Name → List Nat → V` and
+`eval` (`ConLeche/IsModel.lean`, `Semantics/Eval*.lean`).  A stored term is read by its value
+`evalS M φ (T.instantiateLevelParams lps us)` (at `σ₀`, `ρ₀`: a stored term is closed and
+free-variable-free) and a constant by `M c (lv φ us)`; a spine is a list of values, its
+application `appList`, its application clauses `SpineOk`; a fit against a stored ∀-telescope is
+`FitsS (teleS M φ n T) xs` (`Semantics/EvalTele.lean`) with residual `bodyS M φ n T xs`; an open
+pin at depth `rP` along a prefix `xs` is the pin read under the prefix pushed
+(`eval … (pushList xs ρ₀) P`).  (Task NOTERM, L2: these are the old Term-reading laws,
+restated clause by clause.)
 
 **Positional or per-use.**  `EnvModel.const_ty`/`defn` are positional (`Level.assign ps
 vals`, the shape of the public `ModelOf`).  The laws below keep the old laws' level
@@ -143,7 +130,7 @@ application is not the point. -/
   SpineOk L ts ∧ appList L ts ≠ pt
 
 /-- **The family a constructor's type concludes in**, read off the type (`ctorTypeFamily`,
-model-free; it moves here from `Laws.lean`). -/
+model-free). -/
 @[expose] def ctorTypeFamily (find? : Name → Option ConstantInfo) (cvj : ConstantVal) :
     Option (ConstantVal × IndCaps) :=
   match cvj.type.piResult.getAppFn with
@@ -246,8 +233,8 @@ application clauses fail. -/
       ys.getD i empty ≠ pt → pinVal M φ cv us pins i (xs.take rP) ≠ pt →
       ys.getD i empty = pinVal M φ cv us pins i (xs.take rP))
 
-/-- **The ι case split's environment facts, one rule** (`RecRuleExtra`; see its docstring in
-`Laws.lean` for the K/(S)/(T)/(P)/(U) clauses), on values. -/
+/-- **The ι case split's environment facts, one rule** (`RecRuleExtra`): the K, (S), (T),
+(P) and (U) clauses, on values. -/
 @[expose] def RecRuleExtra (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
     (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rl : RecRule) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →

@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.BlockRead
-public import ConLeche.Model.Inductives.StructTower
 import ConLeche.Model.Inductives.BlockEvalKit
 import ConLeche.Model.Inductives.CtorCrest
 import ConLeche.Model.Env.BlockLfpTup

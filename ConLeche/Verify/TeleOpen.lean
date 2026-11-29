@@ -3,7 +3,6 @@ module
 public import ConLeche.Kernel.CoreDefs
 import ConLeche.Verify.Subst
 public import ConLeche.Verify.OpenVars
-import ConLeche.Verify.InferLemmas
 
 public section
 
