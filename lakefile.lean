@@ -18,7 +18,7 @@ package «con-leche» where
 -- for more focus").
 --
 --             ConLecheBase
---   Kernel/* · model-free Verify/* · SetTheory/* · Term/*
+--   Kernel/* · model-free Verify/* · SetTheory/*
 --   SetModel/* (pure set constructions) · Semantics/* (Expr-facing
 --   denotation and claims; the two halves of the former SetBase/*)
 --                               ↑
@@ -88,12 +88,11 @@ lean_lib ConLechePinCerts where
   roots := #[`ConLeche.PinGen.Certs]
 
 -- The shared base: the checker itself (`ConLeche.Kernel.*`), the model-free
--- verification tier (`ConLeche.Verify.*`), the `SetTheory` interface, the
--- erased term language (`ConLeche.Term.*`, task #74 — its own module
--- hierarchy, importing nothing from the checker; it was `ConLeche.TT.*`
--- until task #209 removed the declarative lane above it), `ConLeche.SetModel.*`
--- (the pure set constructions) and `ConLeche.Semantics.*` (the Expr-facing
--- denotation and claims) — the two halves the former `ConLeche.SetBase.*`
+-- verification tier (`ConLeche.Verify.*`), the `SetTheory` interface,
+-- `ConLeche.SetModel.*` (the pure set constructions) and
+-- `ConLeche.Semantics.*` (the laws of the evaluation `Expr.eval`; the
+-- erased term language `ConLeche.Term.*` that stood here was removed with
+-- the Term layer, task NOTERM) — the two halves the former `ConLeche.SetBase.*`
 -- (task #161 S1) was split into on 2026-09-06.  The model lane stands on
 -- this and nothing here may import it.
 @[default_target]
