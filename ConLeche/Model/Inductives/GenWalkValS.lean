@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.GenWalkRecS
 public import ConLeche.Model.Inductives.BlockReadS
 public import ConLeche.Verify.Inductives.GenWalkSyn
 public import ConLeche.Verify.Inductives.ClassMatchRun
+public import ConLeche.Model.Inductives.GenRuleDecS
 import ConLeche.Model.Inductives.GenFrameS
 import ConLeche.Model.Inductives.PosOccS
 import ConLeche.Model.Inductives.GenDeclRun
@@ -92,6 +93,73 @@ theorem eval_switch {env : Env} {names : List Name} {M M' : Name → List Nat �
   · simp only [hn, ↓reduceIte]; exact hσ l hn hl
   · simp [hn]
 
+/-- The free variables with their annotations forgotten (indices kept). -/
+@[expose] def stripTys (e : Expr) : Expr := e.replaceFVars fun i => some (.fvar i (.sort .zero))
+
+theorem eval_stripTys {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V) :
+    ∀ (e : Expr) (ρ : Nat → V), eval M φ σ ρ (stripTys e) = eval M φ σ ρ e := by
+  intro e
+  induction e with
+  | bvar | sort | const => intro _; rfl
+  | lit l => intro _; cases l <;> rfl
+  | fvar i ty => intro _; rfl
+  | app a b iha ihb => intro ρ; simp only [stripTys, Expr.replaceFVars, eval_app] at *; rw [iha, ihb]
+  | lam ty b iht ihb =>
+    intro ρ; simp only [stripTys, Expr.replaceFVars, eval_lam] at *; rw [iht]
+    congr 1; funext x; exact ihb _
+  | forallE ty b iht ihb =>
+    intro ρ; simp only [stripTys, Expr.replaceFVars, eval_forallE] at *; rw [iht]
+    congr 1; funext x; exact ihb _
+  | letE ty v b iht ihv ihb =>
+    intro ρ; simp only [stripTys, Expr.replaceFVars, eval_letE] at *; rw [ihv]; exact ihb _
+  | proj sn i e ih => intro ρ; simp only [stripTys, Expr.replaceFVars, eval_proj] at *; rw [ih]
+
+theorem stripTys_facts {env : Env} {names : List Name} {lo hi n : Nat} :
+    ∀ (e : Expr), ((stripTys e).constsResolve env = (eraseFVars e).constsResolve env) ∧
+      (e.nestOcc names lo hi = false → (stripTys e).nestOcc names lo hi = false) ∧
+      (e.fvarsBelow n → (stripTys e).fvarsBelow n) := by
+  intro e
+  induction e with
+  | bvar | sort | const | lit => exact ⟨rfl, id, id⟩
+  | fvar i ty =>
+    refine ⟨rfl, fun h => h, fun h => h⟩
+  | app a b iha ihb =>
+    simp only [stripTys, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Expr.nestOcc,
+      Bool.or_eq_false_iff, Expr.fvarsBelow] at *
+    exact ⟨by rw [iha.1, ihb.1], fun h => ⟨iha.2.1 h.1, ihb.2.1 h.2⟩,
+      fun h => ⟨iha.2.2 h.1, ihb.2.2 h.2⟩⟩
+  | lam a b iha ihb =>
+    simp only [stripTys, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Expr.nestOcc,
+      Bool.or_eq_false_iff, Expr.fvarsBelow] at *
+    exact ⟨by rw [iha.1, ihb.1], fun h => ⟨iha.2.1 h.1, ihb.2.1 h.2⟩,
+      fun h => ⟨iha.2.2 h.1, ihb.2.2 h.2⟩⟩
+  | forallE a b iha ihb =>
+    simp only [stripTys, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Expr.nestOcc,
+      Bool.or_eq_false_iff, Expr.fvarsBelow] at *
+    exact ⟨by rw [iha.1, ihb.1], fun h => ⟨iha.2.1 h.1, ihb.2.1 h.2⟩,
+      fun h => ⟨iha.2.2 h.1, ihb.2.2 h.2⟩⟩
+  | letE a v b iha ihv ihb =>
+    simp only [stripTys, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Expr.nestOcc,
+      Bool.or_eq_false_iff, Expr.fvarsBelow] at *
+    exact ⟨by rw [iha.1, ihv.1, ihb.1], fun h => ⟨⟨iha.2.1 h.1.1, ihv.2.1 h.1.2⟩, ihb.2.1 h.2⟩,
+      fun h => ⟨iha.2.2 h.1, ihv.2.2 h.2.1, ihb.2.2 h.2.2⟩⟩
+  | proj sn i e ih =>
+    simp only [stripTys, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Expr.nestOcc,
+      Expr.fvarsBelow] at *
+    exact ⟨by rw [ih.1], ih.2⟩
+
+/-- `eval_switch` at a term resolving with its annotations forgotten (`RNF`). -/
+theorem eval_switchR {env : Env} {names : List Name} {M M' : Name → List Nat → V}
+    (hM : AgreeOff env names M M') {φ : Name → Nat} {lo hi n : Nat} {e : Expr}
+    (hres : RNF env e) (hocc : e.nestOcc names lo hi = false)
+    (hfb : e.fvarsBelow n) {σ σ' : Nat → V}
+    (hσ : ∀ l, l < n → ¬ (lo ≤ l ∧ l < hi) → σ l = σ' l) :
+    eval M φ σ ρ₀ e = eval M' φ σ' ρ₀ e := by
+  obtain ⟨h1, h2, h3⟩ := stripTys_facts (env := env) (names := names) (lo := lo) (hi := hi)
+    (n := n) e
+  rw [← eval_stripTys σ, ← eval_stripTys σ']
+  exact eval_switch hM (by rw [h1]; exact hres) (h2 hocc) (h3 hfb) hσ
+
 theorem erasedEqs_getElem : ∀ {as bs : List Expr}, ErasedEqs as bs →
     as.length = bs.length ∧ ∀ m (h : m < as.length) (h' : m < bs.length),
       Expr.ErasedEq as[m] bs[m]
@@ -115,8 +183,8 @@ theorem walkPieces_read {env : Env} {names : List Name} {M M₁ : Name → List 
     (hsB : ∀ v, v < b → (s v).looseBVarsBounded 0 = true) {σR σc : Nat → V}
     (hσ : ∀ l, l < b → ¬ (lo ≤ l ∧ l < hi) → eval M ψ σR ρ₀ (s l) = σc l)
     {bs : List Expr} {w : Expr} (hFs : FramesAt b bs) (hFw : Frame (b + bs.length) w)
-    (hbs : ∀ x ∈ bs, x.nestOcc names lo hi = false ∧ x.constsResolve env = true)
-    (hargs : ∀ x ∈ w.getAppArgs, x.nestOcc names lo hi = false ∧ x.constsResolve env = true)
+    (hbs : ∀ x ∈ bs, x.nestOcc names lo hi = false ∧ RNF env x)
+    (hargs : ∀ x ∈ w.getAppArgs, x.nestOcc names lo hi = false ∧ RNF env x)
     {xs idx : List Expr} (hxl : xs.length = bs.length)
     (hxE : ErasedEqs (xs.map Expr.fvarTypeD) (bs.map (Expr.substFvars b D s)))
     (hidx : ErasedEqs idx (w.getAppArgs.map (Expr.substFvars b D s))) :
@@ -133,13 +201,13 @@ theorem walkPieces_read {env : Env} {names : List Name} {M M₁ : Name → List 
       exact hσ l hlb hh
     · obtain ⟨m, rfl⟩ : ∃ m, l = b + m := ⟨l - b, by omega⟩
       rw [setFs_at pre (by omega), setFs_at pre (by omega)]
-  have hsub : ∀ (x : Expr) (pre : List V), x.constsResolve env = true →
+  have hsub : ∀ (x : Expr) (pre : List V), RNF env x →
       x.nestOcc names lo hi = false → x.fvarsBelow (b + pre.length) →
       eval M ψ (setFs σR D pre) ρ₀ (Expr.substFvars b D s x) =
         eval M₁ ψ (setFs σc b pre) ρ₀ x := by
     intro x pre hr ho hf
     rw [eval_substFvars hsB, substFvarsVal_setFs hsF]
-    exact (eval_switch hM hr ho hf fun l hl hh => (hag pre l hl hh).symm).symm
+    exact (eval_switchR hM hr ho hf fun l hl hh => (hag pre l hl hh).symm).symm
   obtain ⟨hlx, hallx⟩ := erasedEqs_getElem hxE
   obtain ⟨hli, halli⟩ := erasedEqs_getElem hidx
   refine ⟨openTele_heq_of _ _ _ _ _ _ (by simpa using hxl) fun m hm hm' pre hpre => ?_,
