@@ -85,9 +85,29 @@ an occurrence in the group tuple. -/
             (∀ b, b ∈ˢ B → GrpItemS D ψ kp Q G σ' Y' (gi b)) →
             D.HFits ψ (kp σ') (mixT G (D.carrier ψ (kp σ')) Y') t g j fs
 
+/-- **One frame constructor's accessibility, at every index tuple** (`FrameCtorAccS` without
+the index tuple's membership: the walked constructor's support does not read it, and the
+node kit's `trans` has none). -/
+@[expose] def FrameCtorAccTS (w : Nat) (Q : Nat → Nat → Prop) (nP : Nat) (R₀ : FrameRelS V)
+    (G : Nat → Prop) (g j : Nat) : Prop :=
+  ∃ TB : (Nat → V) → V, (∀ σ, SmallAtS w (TB σ)) ∧ InvOnF (fun l => l < nP) TB ∧
+    ∀ σ σ₀ Y, R₀ σ σ₀ → InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ)) Y →
+      ∀ t fs, D.HFits ψ (kp σ) (mixT G (D.carrier ψ (kp σ)) Y) t g j fs →
+        ∃ (B : V) (gi : V → OccS V ⊕ (Nat × V × V)), B ⊆ˢ TB σ ∧
+          (∀ b, b ∈ˢ B → GrpItemS D ψ kp Q G σ Y (gi b)) ∧
+          ∀ σ' Y', R₀ σ σ' → InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ')) Y' →
+            (∀ b, b ∈ˢ B → GrpItemS D ψ kp Q G σ' Y' (gi b)) →
+            D.HFits ψ (kp σ') (mixT G (D.carrier ψ (kp σ')) Y') t g j fs
+
 end Defs
 
 variable {D : LfpDatumS V} {ψ : Name → Nat} {kp : (Nat → V) → List V}
+
+theorem FrameCtorAccTS.toS {w : Nat} {Q : Nat → Nat → Prop} {nP : Nat} {R₀ : FrameRelS V}
+    {G : Nat → Prop} {g j : Nat} (h : FrameCtorAccTS D ψ kp w Q nP R₀ G g j) :
+    FrameCtorAccS D ψ kp w Q nP R₀ G g j :=
+  let ⟨TB, h1, h2, h3⟩ := h
+  ⟨TB, h1, h2, fun σ σ₀ Y hr hY t _ fs hf => h3 σ σ₀ Y hr hY t fs hf⟩
 
 /-! ## The frame from its constructors -/
 
@@ -260,6 +280,44 @@ theorem hwalk_of_frameCtorAccS {w : Nat}
     funext x; unfold mixT; by_cases hx : G x <;> simp [hx]
   obtain ⟨_, -, -, hsup⟩ := hacc
   obtain ⟨B, gi, -, hgi, htr⟩ := hsup σ σ' _ hR hY t ht fs (by rw [hmm]; exact hf)
+  have := htr σ' (D.carrier ψ (kp σ')) hR (lfpTuple_mem _ _ _ _) fun b hb => by
+    have hb' := hgi b hb
+    revert hb'
+    unfold GrpItemS
+    cases gi b with
+    | inl o => exact fun ⟨hQ, hH⟩ => ⟨hQ, hgrow o hQ hH⟩
+    | inr o =>
+      rintro ⟨hG, h1, h2, h3⟩
+      refine ⟨hG, h1, by rw [← hidx o.1 h1 hG]; exact h2, ?_⟩
+      have e : mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ')) o.1 = D.carrier ψ (kp σ') o.1 := by
+        unfold mixT; rw [ite_eq_left hG]
+      rw [← e]; exact h3
+  rwa [mixT_self] at this
+
+open Classical in
+/-- **`hwalk_of_frameCtorAccS` at every index tuple** (from `FrameCtorAccTS`). -/
+theorem hwalk_of_frameCtorAccTS {w : Nat}
+    {Q : Nat → Nat → Prop} {nP : Nat} {R₀ : FrameRelS V} {G : Nat → Prop}
+    {σ σ' : Nat → V} (hR : R₀ σ σ')
+    (hidx : ∀ g, g < D.N → G g → D.idx ψ (kp σ) g = D.idx ψ (kp σ') g)
+    (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o) {g j : Nat}
+    (hacc : FrameCtorAccTS D ψ kp w Q nP R₀ G g j) {t : V} {fs : List V}
+    (hf : D.HFits ψ (kp σ)
+      (fun x => if G x then D.carrier ψ (kp σ') x else D.carrier ψ (kp σ) x) t g j fs) :
+    D.HFits ψ (kp σ') (D.carrier ψ (kp σ')) t g j fs := by
+  classical
+  have hY : InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ))
+      (mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ'))) := by
+    intro m hm
+    unfold mixT
+    split
+    · rename_i hGm; rw [hidx m hm hGm]; exact lfpTuple_mem _ _ _ _ m hm
+    · exact lfpTuple_mem _ _ _ _ m hm
+  have hmm : mixT G (D.carrier ψ (kp σ)) (mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ'))) =
+      fun x => if G x then D.carrier ψ (kp σ') x else D.carrier ψ (kp σ) x := by
+    funext x; unfold mixT; by_cases hx : G x <;> simp [hx]
+  obtain ⟨_, -, -, hsup⟩ := hacc
+  obtain ⟨B, gi, -, hgi, htr⟩ := hsup σ σ' _ hR hY t fs (by rw [hmm]; exact hf)
   have := htr σ' (D.carrier ψ (kp σ')) hR (lfpTuple_mem _ _ _ _) fun b hb => by
     have hb' := hgi b hb
     revert hb'

@@ -1126,7 +1126,7 @@ theorem FrameAtS.ctorAcc (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase e
       (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
       (ConLeche.grpHoles (ctx.hiAt prog.length) grp) (frDom m φ ctx prog us ds grp D R₀)
       (frRel m φ ctx prog us ds grp D R₀) (cv, nF)) :
-    FrameCtorAccS D (keyLvS D φ us) (keyValsS m.M φ ds) w (HoleQS ctx prog) ctx.nP
+    FrameCtorAccTS D (keyLvS D φ us) (keyValsS m.M φ ds) w (HoleQS ctx prog) ctx.nP
       (fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀) (InGrpS D grp) g j := by
   classical
   obtain ⟨-, crest, ks, nds, cur, ts, hcr, hfr, hPc, htele, hU4, -, hidx, hPi, hO⟩ := hwk
@@ -1261,7 +1261,7 @@ theorem FrameAtS.ctorAcc (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase e
       (fun l pre hs => evalF m.M φ (nds.getD l default) (blockFrame cnP kk (cpsOf σ) hs pre)) []
       0 (D.nF g j) [],
     fun σ hw => teleBoundS_mem hw _ _ _ _ _ _ _, fun σ σ' hag => ?_,
-    fun σ₀ σ₀₀ Y hr hY t _ fs hf => ?_⟩
+    fun σ₀ σ₀₀ Y hr hY t fs hf => ?_⟩
   · show teleBoundS _ _ (fun l pre hs => Af l (blockFrame cnP kk (cpsOf σ) hs pre)) _ _ _ _ _ =
       teleBoundS _ _ (fun l pre hs => Af l (blockFrame cnP kk (cpsOf σ') hs pre)) _ _ _ _ _
     rw [hcps σ σ' fun l hl => hag l hl]
@@ -1502,7 +1502,7 @@ theorem frameReadS_of {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
           (by rw [Expr.hasFvar_instantiateLevelParams]; exact hwc.1)
           (by rw [Expr.looseBVarsBounded_instantiateLevelParams]; exact hwc.2.2.2.1) hcr hty hsort)
       (fun _ hx => hx) L[j] hmem
-    exact F.ctorAcc hoff hR₀ hgr hW hg.1 hj hfc hwk
+    exact (F.ctorAcc hoff hR₀ hgr hW hg.1 hj hfc hwk).toS
   · refine ⟨fun _ => empty, fun _ hw => empty_mem_tg _, InvOnF.const _ _,
       fun σ₀ σ₀₀ Y hr _ t ht fs _ => absurd (fun _ => ?_) hW⟩
     obtain ⟨is, his, -⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
