@@ -94,7 +94,8 @@ theorem nodeGrpHolesS_of {env₁ envC : Env} {m₁ : EnvModelS V env₁} {mC : E
   have hlt0 : ¬ ctx.hiAt (ns.getD (b - 1) default).anc.length + i < ctx.hiAt 0 := by
     simp only [NestCtx.hiAt]; omega
   have har : nlArity ctx ns b'' (ctx.hiAt (ns.getD (b - 1) default).anc.length + i) =
-      (nlDbS mC DB ns b).nIdx ((nlDbS mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1) := by
+      (nlDbS mC DB ns b).nIdx
+        ((nlDbS mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1) := by
     unfold nlArity; rw [ite_eq_right hlt0, hsub, hget]; exact hnI
   refine ⟨Nat.lt_of_lt_of_le hmmk hkN, fun is hlen => ?_⟩
   rw [har] at hlen
