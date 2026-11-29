@@ -793,12 +793,6 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
         (fun mm hmm => by rw [memberNames_getD hmm, hmF mm hmm]; rfl) hc' hfv
         (by rw [hst]; rfl) (T := (blkMem p₁ c).cvT.name) (us := p₁.lps.map .param)
         (by rw [← hpb, ConLeche.Expr.getAppFn_mkAppN]; rfl) hA hsA hbody hocc hargs hp hfs)
-    -- the formers' parameter telescopes, at the final and the pre-block model
-    (fun mm hmm ψ ps hp => by
-      obtain ⟨-, hccv, -⟩ := blockFormer_run hInd hmm
-      change FitsS (evalTele m₂.M ψ σ₀ p₁.nP ρ₀ (blkMem p₁ mm).cvT.type) ps at hp
-      change FitsS (evalTele m.M ψ σ₀ p₁.nP ρ₀ (blkMem p₁ mm).cvT.type) ps
-      rwa [evalTele_congr_M hag₂' _ _ (ConLeche.checkConstantVal_typeWF hccv).2.2.1])
   refine ⟨m₂.addLfp _ hok, hag₂', hmF, hcC, hteC,
     by show _ :: m₂.lfpBlocks = _; rw [hL₂, hLF]; rfl, hoff₂, ?_⟩
   refine hcov₂.addLfp_to _ hok (by rw [hnm]; exact hnd) hlen (fun mm hmm cv caps hf => ?_) ?_

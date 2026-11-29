@@ -286,8 +286,8 @@ theorem genRun_fit2
   have hsp := genSpineS_of R hg (fun c _ => rfl) (hS := hS) φ hn hf
   refine genFit2_of mC hag hext hc (genRun_ctorId R mC hC hL hM hO hn hf hrl)
     (genRun_levels R mC hO hn hf hrl) (genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl)
-    (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl) (fun ψ => lfpCtorParsBackS_of ((mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1.1))
-    (fun ψ => (mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1.2)
+    (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl) (fun ψ => lfpCtorParsBackS_of ((mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1))
+    (fun ψ => (mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.2)
     (fun _ _ => trivial) (fun ψ => ?_) (genRun_parsRead R mC hC (hS := hS) hg hL hO φ hn hf hrl)
   have hsu := hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)
   rw [hsp.1, hsu.1]
@@ -329,8 +329,8 @@ theorem genRun_extraT (hwf : ConLeche.EnvWF (consBlockRecsT pp 0 out envC))
       (mC.lfp_ok _ (hRd ψ).hD)).2.2.1) hLv.2
   exact genExtraT_of mC hag hext hS hc hsp hnz (genRun_ctorId R mC hC hL hM hO hn hf hrl)
     (genRun_levels R mC hO hn hf hrl) (genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl)
-    (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl) (fun ψ => lfpCtorParsBackS_of ((mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1.1))
-    (fun ψ => (mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1.2)
+    (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl) (fun ψ => lfpCtorParsBackS_of ((mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1))
+    (fun ψ => (mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.2)
 
 /-- **`GenRuleInS.extraU` at the run** (`genExtraU_of`). -/
 theorem genRun_extraU
@@ -361,8 +361,8 @@ theorem genRun_extraU
   have hsp := genSpineS_of R hg (fun c _ => rfl) (hS := hS) φ hn hf
   exact genExtraU_of mC hag hext hS hc hsp (genRun_ctorId R mC hC hL hM hO hn hf hrl)
     (genRun_levels R mC hO hn hf hrl) (genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl)
-    (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl) (fun ψ => lfpCtorParsBackS_of ((mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1.1))
-    (fun ψ => (mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1.2) (genRun_parsCond R mC hC (hS := hS) hg hL hO φ hn hf hrl)
+    (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl) (fun ψ => lfpCtorParsBackS_of ((mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1))
+    (fun ψ => (mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.2) (genRun_parsCond R mC hC (hS := hS) hg hL hO φ hn hf hrl)
 
 /-! ## 4. The parameters' fit (`fit1`) -/
 
@@ -744,8 +744,8 @@ theorem genRun_kwit
   refine genKWit_of mC hag hext hS hc hsp (genRun_ctorId R mC hC hL hM hO hn hf hrl)
     (genRun_levels R mC hO hn hf hrl) (genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl)
     (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl)
-    (fun ψ => lfpCtorParsBackS_of ((mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1.1))
-    (fun ψ => (mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1.2) (fun ψ => ?_) hK'
+    (fun ψ => lfpCtorParsBackS_of ((mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.1))
+    (fun ψ => (mC.lfp_ok _ (hRd ψ).hD).2.2.2.2.2.2) (fun ψ => ?_) hK'
     (genRun_parsAgree R mC hC (hS := hS) hg hL hO φ hn hf hrl)
   have hsu := hsp.2 (List.map (fun _ => Level.zero) _) (List.length_map _)
   rw [hsp.1, hsu.1]
