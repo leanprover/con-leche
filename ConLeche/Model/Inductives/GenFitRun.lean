@@ -58,6 +58,29 @@ theorem fitsS_evalTele_split {M : Name → List Nat → V} {φ : Name → Nat} {
   | _ + 1, _, .letE _ _ _, _, _, hs, _ | _ + 1, _, .lit _, _, _, hs, _
   | _ + 1, _, .proj _ _ _, _, _, hs, _ => by simp [ConLeche.Expr.stripPis] at hs
 
+/-- **Two fits join to a fit of the longer telescope** (`fitsS_evalTele_split`'s converse). -/
+theorem fitsS_evalTele_join {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
+    ∀ (a b : Nat) {e : Expr} (ρ : Nat → V) (as bs : List V), (e.stripPis a).isSome = true →
+      as.length = a → FitsS (evalTele M φ σ a ρ e) as →
+      FitsS (evalTele M φ σ b (pushList as ρ) (piBody a e)) bs →
+      FitsS (evalTele M φ σ (a + b) ρ e) (as ++ bs)
+  | 0, b, e, ρ, as, bs, _, hl, _, h => by
+    obtain rfl := List.length_eq_zero_iff.mp hl
+    rw [Nat.zero_add, List.nil_append]; exact h
+  | a + 1, b, .forallE A B, ρ, x :: xs, bs, hs, hl, h1, h2 => by
+    rw [show a + 1 + b = (a + b) + 1 by omega]
+    simp only [evalTele, FitsS, List.cons_append] at h1 ⊢
+    have hs' : (B.stripPis a).isSome = true := by
+      simpa [ConLeche.Expr.stripPis] using hs
+    exact ⟨h1.1, fitsS_evalTele_join a b (push x ρ) xs bs hs' (by simpa using hl) h1.2
+      (by simpa [pushList, piBody] using h2)⟩
+  | _ + 1, _, .forallE _ _, _, [], _, _, hl, _, _ => by simp at hl
+  | _ + 1, _, .bvar _, _, _, _, hs, _, _, _ | _ + 1, _, .fvar _ _, _, _, _, hs, _, _, _
+  | _ + 1, _, .sort _, _, _, _, hs, _, _, _ | _ + 1, _, .const _ _, _, _, _, hs, _, _, _
+  | _ + 1, _, .app _ _, _, _, _, hs, _, _, _ | _ + 1, _, .lam _ _, _, _, _, hs, _, _, _
+  | _ + 1, _, .letE _ _ _, _, _, _, hs, _, _, _ | _ + 1, _, .lit _, _, _, _, hs, _, _, _
+  | _ + 1, _, .proj _ _ _, _, _, _, hs, _, _, _ => by simp [ConLeche.Expr.stripPis] at hs
+
 /-! ## 2. A constructor spine read at its class -/
 
 /-- **A fitting spine of a recorded constructor, read at its class** (the core of the fit
@@ -161,6 +184,67 @@ theorem ctorSpine_class {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
       simp only [Function.comp]
       rw [eval_instLevels_assign husj haD, eval_congr_φ hag _ haD, ← pushList_append,
         List.take_append_drop]
+
+/-- **A constructor spine at its class's frame** (`ctorSpine_class`'s converse): at fitting
+parameters and fields fitting the clause's fields at the carrier, the spine fits the stored
+type at levels `usj` (valued as `ψ` on the datum's level parameters), is spine-ok, and reads as
+the injection. -/
+theorem ctorSpine_forward {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+    (hD : D ∈ m.lfpBlocks) {c j : Nat} (hc : c < D.k) (hj : j < D.nctors c)
+    {cv : ConstantVal} {iT : Name}
+    (hf : env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT))
+    (hcc : CtorConclS env D) {φ ψ : Name → Nat} {usj : List Level}
+    (husj : usj.length = cv.levelParams.length) (hlv : lv φ usj = D.lps.map ψ) {ps fs : List V}
+    (hp : FitsS (D.params ψ) ps)
+    (hfs : FitsS (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) fs) :
+    FitsS (teleS m.M φ (ps ++ fs).length (cv.type.instantiateLevelParams cv.levelParams usj))
+      (ps ++ fs) ∧
+    SpineOk (m.M (D.ctorName c j) (lv φ usj)) (ps ++ fs) ∧
+    appList (m.M (D.ctorName c j) (lv φ usj)) (ps ++ fs) = D.inj ψ c j fs := by
+  obtain ⟨hcl, -, -, ⟨-, hrdC⟩, -⟩ := m.lfp_ok D hD
+  obtain ⟨cv', iT', hf', -, hlps, hpf, -⟩ := hrdC c hc j hj
+  rw [hf] at hf'
+  obtain hcv : cv' = cv := by injection hf' with h; injection h with h1; exact h1.symm
+  subst cv'
+  obtain ⟨cv2, nPc, nF, iT2, hf2, bs, args, hstrip, hlen⟩ := hcc c hc j hj
+  rw [hf] at hf2
+  obtain ⟨h1, h2, h3, h4⟩ : cv2 = cv ∧ nPc = D.nP ∧ nF = D.nF c j ∧ iT2 = iT := by
+    injection hf2 with h; injection h with h1 h2 h3 h4
+    exact ⟨h1.symm, h2.symm, h3.symm, h4.symm⟩
+  subst cv2 nPc nF iT2
+  have hdef : cv.type.allLevelParamsDefined cv.levelParams = true := by
+    have := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
+    simpa [ConstantInfo.toConstantVal] using this
+  have hs : (cv.type.stripPis (D.nP + D.nF c j)).isSome = true := by rw [hstrip]; rfl
+  have hsP := (stripPis_add_isSome _ _ hs).1
+  have hag : ∀ q ∈ cv.levelParams, Level.assign cv.levelParams (usj.map (Level.eval φ)) q = ψ q := by
+    intro q hq
+    have : usj.map (Level.eval φ) = D.lps.map ψ := hlv
+    rw [this, hlps]; rw [hlps] at hq
+    exact assign_map_self ψ D.lps q hq
+  obtain ⟨hT, -⟩ := ctor_reads_carrier m hD hc hj hf hs hp σ₀
+  have hpl : ps.length = D.nP := hp.length_eq
+  have hfl : fs.length = D.nF c j := by
+    have := hfs.length_eq; exact this
+  have hfit : FitsS (teleS m.M φ (ps ++ fs).length
+      (cv.type.instantiateLevelParams cv.levelParams usj)) (ps ++ fs) := by
+    simp only [teleS]
+    rw [evalTele_instLevels_assign husj _ ρ₀ hdef, evalTele_congr_φ hag _ ρ₀ hdef,
+      List.length_append, hpl, hfl]
+    exact fitsS_evalTele_join _ _ ρ₀ ps fs hsP hpl (hpf ψ ps hp hsP) (hT.fitsS_iff.mpr hfs)
+  have hct := m.const_at hf husj φ σ₀ ρ₀
+  simp only [ConstantInfo.toConstantVal] at hct
+  obtain ⟨hwd, hmem⟩ := hct
+  rw [eval_const] at hmem
+  have hsT : ((cv.type.instantiateLevelParams cv.levelParams usj).stripPis
+      (ps ++ fs).length).isSome = true :=
+    stripPis_instLevels _ _ _ (by rw [List.length_append, hpl, hfl]; exact hs)
+  rw [eval_piTele _ ρ₀ hsT] at hmem
+  refine ⟨hfit, spineOk_of_mem _ hmem (teleTy_of_WD _ hsT hwd.1) hfit, ?_⟩
+  obtain ⟨hhf, hti⟩ := hcl.hfits_of_fields hp (Nat.lt_of_lt_of_le hc hcl.kN) hj hfs
+  have hct' := hcl.ctor _ (Nat.lt_of_lt_of_le hc hcl.kN) j _ _ _ _ hp hti hhf
+  rw [show lv φ usj = D.lps.map ψ from hlv]
+  exact hct'
 
 /-! ## 3. The decoding's converse (`GenFit2DecLS`) -/
 
