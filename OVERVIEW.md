@@ -867,7 +867,7 @@ with facts about the stored environment and pinned basis constants.
 The proof states semantic claims for successful reduction, equality
 checking and inference, subject to their scoping, environment and
 reading assumptions. The
-[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L48-L125)
+[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/ClaimsS.lean#L33-L65)
 give the precise conditions:
 
 * Reduction preserves the denotation and `WellDenoted` when the original
@@ -902,10 +902,10 @@ The argument has three steps:
 1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
    turns a successful checker run into a derivation of the corresponding
    relation.
-2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L75-L78)
+2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/RulesS/Sound.lean#L42-L43)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
-3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L49-L52)
+3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/RulesS/Recompose.lean#L29-L33)
    combines the bridge and soundness to establish the checker claims.
 
 The proof does not need Π-injectivity. For an application, inference
@@ -1001,7 +1001,7 @@ block's induction principle shows that this relation gives a unique value at
 each major premise
 ([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L36-L40)).
 The model construction for an installed block is proved by
-[`declBlock` in `ConLeche/Model/Inductives/BlockRunFacts.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockRunFacts.lean#L127-L136).
+[`blockInstallS` in `ConLeche/Model/Inductives/BlockStepS.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStepS.lean#L349-L356).
 
 ## 6. The Nat operations
 
@@ -1022,7 +1022,7 @@ expected type and checks its recurrence equations by definitional equality.
 It performs the equation checks before storing the operation, so the operation's
 own fast path cannot justify them. The model proof derives the literal results
 from the certified equations
-([`natOps_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L1045)).
+([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqsS.lean#L533)).
 
 ### Well-founded operations
 
@@ -1035,7 +1035,7 @@ To accept a definition, the checker must match it by definitional equality to
 a pinned definition, match the relevant pinned types, and check the associated
 certificate proofs. The certificates characterize the operation using
 `Nat.ble`; the model proof uses their checked statements to justify literal
-reduction ([`divMod_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L1968)).
+reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCertS.lean#L844)).
 The soundness theorem is parameterized by the list of pins.
 
 ### Bool and declaration order
