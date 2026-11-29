@@ -98,6 +98,7 @@ docstring). -/
         ((kinds.getD tc []).getD j []) nds cur) ts →
     tc < p.k ∧ r.1 < (blkCtor p tc j).2 ∧ r.1 < nds.length ∧ RNF env₁ (nds.getD r.1 default) ∧
     genRecIdx R.rd r.2.1 < out.length ∧ genClsOf R.rd (genRecIdx R.rd r.2.1) = r.2.1 ∧
+    (genCtorAt R.g R.rd c j).nF = (blkCtor p tc j).2 ∧
     (∃ fvs res, openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
       R.g.pre.length = some (fvs, res)) ∧
     (∃ b, ((kinds.getD tc []).getD j [])[r.1]? = some (.nested b)) ∧
@@ -395,6 +396,7 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
     ⟨htck, hi, by rw [hndl]; exact hi,
       by rw [List.getD_eq_getElem?_getD, hnd, Option.getD_some]; exact RNF.of_constsResolve hndR,
       hltT, by simp only [genClsOf, List.getD_eq_getElem?_getD, hrcT, Option.getD_some],
+      by rw [hgx]; exact hnF,
       ⟨fvs, res, by rw [hgx]; exact hop⟩, H.1, hdsN, H.2⟩
   cases k with
   | ordinary =>
