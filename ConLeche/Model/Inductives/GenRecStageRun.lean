@@ -13,6 +13,7 @@ public import ConLeche.Model.Inductives.GenLevelRow
 public import ConLeche.Model.Inductives.GenDeclRun
 public import ConLeche.Model.Inductives.GenRuleWdRun
 import ConLeche.Model.Inductives.GenRecPreRun
+import ConLeche.Verify.Inductives.GenNodeFacts
 import ConLeche.Model.Env.CanonCrestS
 
 public section
@@ -201,8 +202,6 @@ structure GenStageInputsS
   outLink : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc
   /-- the classes' majors list distinct constructors (`genCtorNamesS_of`) -/
   majNames : GenMajNamesS R.g
-  /-- a class major's parameter count is its parameters' (model-free: `targetMajorOf`) -/
-  hnpc : ∀ c, c < out.length → (genCi R.g R.rd c).nPc = (genCi R.g R.rd c).ds.length
   /-- a node presentation of the classes at every fitting prefix (the node route;
   `genClassIndS_of_pres`) -/
   pres : GenNodePresS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
@@ -240,7 +239,7 @@ theorem genRecStage_run
   have hnames := genCtorNamesS_of R H.majNames
   have HH := genSplitHyps_run R mC H.hoff hC H.hg H.blk.link H.outLink hnames
     (genRun_nCtS R mC H.blk.memCtors H.outLink) (genRun_idxLen R mC.wf H.hg hnames)
-    (genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx H.hnpc) (genLic_run R mC hC H.blk.licIn)
+    (genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx (fun c _ => R.cls_nPc (genClsOf R.rd c))) (genLic_run R mC hC H.blk.licIn)
     (genClassIndS_of_pres H.pres)
   have hS : ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).Split :=
     fun ψ => genFamOf_split (HH ψ)
@@ -305,7 +304,7 @@ theorem genRecStage_run
         (by
           have hrPe : rP = R.g.pre.length := (hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)).1
           rw [hrPe]
-          exact genDeclTele_of_decl hag (fun ψ j hj => genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx H.hnpc ψ _ hc j hj)
+          exact genDeclTele_of_decl hag (fun ψ j hj => genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx (fun c _ => R.cls_nPc (genClsOf R.rd c)) ψ _ hc j hj)
             (H.declRnf _ hc))
         I.width I.propCase
         fun ψ => H.blk.propFields _ _ hc)
