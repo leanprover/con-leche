@@ -6,6 +6,8 @@ public import ConLeche.Model.Inductives.GenRuleWire
 import ConLeche.Model.Env.CanonCrestS
 import ConLeche.Model.Inductives.BlockReadS
 import ConLeche.Model.RulesS.IotaSound
+import ConLeche.Model.Inductives.GenRecPins
+public import ConLeche.Model.Inductives.GenRuleWdRun
 import ConLeche.Verify.Level
 import ConLeche.Verify.Inductives.TargetAuxFire
 
@@ -347,5 +349,279 @@ theorem genRun_ctorFit
   · rw [genRecMS, genRecM, recConsM_of_notin hnotin, hrc, ← hname, hlv]
   · exact (ctor_reads_carrier mC hD hmk hi hfC' hs hp σ₀).1.fitsS_iff.mp
       (fitsS_evalTele_drop _ _ ρ₀ (by rw [Nat.add_comm]; exact hF))
+
+/-! ## The fired fields at the recursor's prefix -/
+
+/-- **Reading a term abstracted over the prefix** (`Expr.abstractPrefix`, the pins' form) is
+reading it at the prefix's free-variable valuation (`eval_abstract1F` along the prefix). -/
+theorem eval_abstractPrefix {M : Name → List Nat → V} {φ : Name → Nat} :
+    ∀ (k c : Nat) {e : Expr} (σ : Nat → V) (ρ : BVarIdx → V) (zs : List V), zs.length = k →
+      e.looseBVarsBounded c = true → Expr.fvarsBelow k e →
+      eval M φ σ (instEList c zs.reverse ρ) (Expr.abstractPrefix k c e) =
+        eval M φ (setFs σ 0 zs) ρ e
+  | 0, c, e, σ, ρ, zs, hl, _, _ => by
+    rw [List.length_eq_zero_iff.mp hl]
+    simp [Expr.abstractPrefix, instEList_nil]
+  | k + 1, c, e, σ, ρ, zs, hl, hb, hf => by
+    obtain ⟨zs', z, rfl⟩ : ∃ zs' z, zs = zs' ++ [z] := by
+      rcases List.eq_nil_or_concat zs with h | ⟨zs', z, h⟩
+      · subst h; exact absurd hl (by simp)
+      · exact ⟨zs', z, by rw [h, List.concat_eq_append]⟩
+    have hl' : zs'.length = k := by simpa using hl
+    rw [Expr.abstractPrefix, List.reverse_append, List.reverse_singleton, List.singleton_append,
+      ← instEList_cons,
+      eval_abstractPrefix k (c + 1) σ (instE c z ρ) zs' hl'
+        (looseBVarsBounded_abstract1 e c hb) (fvarsBelow_abstract1_last hf),
+      setFs_append, hl', Nat.zero_add, setFs_cons, setFs_nil]
+    exact eval_abstract1F z hb hf
+
+/-- **The fired constructor's parameters are the class's at the prefix where the constructor
+application is the point and the parameters agree off the point** (`ParamsAgreeS`): both lists
+fit the constructor's parameter telescope (the fired one through its class fit, the class's by
+`LfpCtorReadsS`'s forward clause), a telescope of types (the constructor's type graded,
+`const_ty`), so `FitsS.eq_of_cond_getD`; at a `.plain` firing the class's parameters are the
+prefix's leading values, at a `.nested` one the pins read at the prefix (`eval_abstractPrefix`). -/
+theorem genRun_params_eq
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    {hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
+    (hg : ConLeche.ClassGenScoped R.g)
+    (hL : GenBlockLinkS mC R.g R.rd out.length DB) (hM : GenMemCtorsS envC R.g R.rd out.length DB)
+    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
+    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c))
+    (hsub : GenLpsSubS pp DB)
+    (φ : Name → Nat)
+    {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hn : envC.find? n = none)
+    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {rl : RecRule} (hrl : rl ∈ rules) {us : List Level} (hus : us.length = cv.levelParams.length)
+    {cvj : ConstantVal} {cnP cnF : Nat} {iT : Name}
+    (hfj : (consBlockRecsT pp 0 out envC).find? (RecRule.ctor rl) =
+      some (.ctorInfo cvj cnP cnF iT))
+    {usj : List Level} {xs ys : List V} (hxl : xs.length = mI)
+    (hpt : ctorApp (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc
+        hC) hS out pp) φ rl usj ys = pt)
+    (hpa : ParamsAgreeS (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
+        cvc hC) hS out pp) φ cv us rl usj xs ys cnP mI rP)
+    (hp1 : FitsS (((genClsS mC.M (Level.assign cv.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc).D
+        ((out.map (·.1.name)).idxOf n)).params
+      ((genClsS mC.M (Level.assign cv.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc).ψ
+        ((out.map (·.1.name)).idxOf n))) (ys.take cnP))
+    (hp2 : FitsS (((genClsS mC.M (Level.assign cv.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc).D
+        ((out.map (·.1.name)).idxOf n)).params
+      ((genClsS mC.M (Level.assign cv.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc).ψ
+        ((out.map (·.1.name)).idxOf n)))
+      ((genClsS mC.M (Level.assign cv.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc).ps
+        ((out.map (·.1.name)).idxOf n) (xs.take rP))) :
+    ys.take cnP = (genClsS mC.M (Level.assign cv.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc).ps
+      ((out.map (·.1.name)).idxOf n) (xs.take rP) := by
+  have hlvRow := genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl us hus cvj cnP cnF iT hfj
+  have hsp := genSpineS_of R hg (fun c _ => rfl) (hS := hS) φ hn hf
+  obtain ⟨c, t, gty, hc, ht, hidx, -, hci, hlpsT, hM0, -⟩ := R.new_find hf hn
+  obtain ⟨rfl, rfl, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
+      recKExpected pp t.2.1 = isK ∧ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
+    injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
+  rw [hidx] at hp1 hp2 hlvRow hsp ⊢
+  have hmaj : t.2.1 = genCi R.g R.rd c := hM0
+  have hext := envExtS_genRec R mC.wf
+  have hag : AgreeOn envC mC.M
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
+    agreeOn_recConsM (genRun_names_fresh R)
+  obtain ⟨i, ctor, -, -, hctor, -, -, -, -, hrc, -, -, hfire, -⟩ := R.rule_at ht hrl
+  rw [hmaj] at hctor hfire
+  obtain ⟨hD, hmk, hi, hname, -, iT0, hfC⟩ :=
+    genRun_ctor_cls R mC hL hM hO (Level.assign t.1.levelParams (lv φ us)) hc hctor
+  rw [hrc, hext.find _ _ hfC] at hfj
+  obtain ⟨rfl, rfl, rfl, -⟩ : ctor.1 = cvj ∧ _ = cnP ∧ _ = cnF ∧ iT0 = iT := by
+    injection hfj with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
+  obtain ⟨hlps, -, -⟩ := hlvRow
+  have hGC : (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+      (Level.assign t.1.levelParams (lv φ us))).C =
+      genClsS mC.M (Level.assign t.1.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc := rfl
+  rw [hGC] at hlps
+  have hrPe : pp.rulePrefixAt c = R.g.pre.length := by
+    have := (hsp.2 us hus).1; exact this
+  have hpl : (xs.take (pp.rulePrefixAt c)).length = pp.rulePrefixAt c := by
+    rw [List.length_take, hxl, Nat.min_eq_left]
+    have h1 := hsp.1
+    rw [h1, genNT, hrPe]; exact Nat.le_add_right _ _
+  -- positionwise, the fired parameters are the class's where neither is the point
+  have hP : ∀ k (hk : k < ((genClsS mC.M (Level.assign t.1.levelParams (lv φ us)) R.g R.rd DB Dc
+        mc cvc).ps c (xs.take (pp.rulePrefixAt c))).length),
+      k < ((genClsS mC.M (Level.assign t.1.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc).D c).nP →
+      ys.getD k empty ≠ pt →
+      ((genClsS mC.M (Level.assign t.1.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc).ps c
+        (xs.take (pp.rulePrefixAt c)))[k] ≠ pt →
+      ys.getD k empty = ((genClsS mC.M (Level.assign t.1.levelParams (lv φ us)) R.g R.rd DB Dc
+        mc cvc).ps c (xs.take (pp.rulePrefixAt c)))[k] := by
+    intro k hk hkn h1 h2
+    cases hm : (genCi R.g R.rd c).member with
+    | some tm =>
+      have hs : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
+        simp only [genCi] at hm; rw [hm]; rfl
+      obtain ⟨-, -, -, h4⟩ := genClsS_member (M := mC.M)
+        (ψ := Level.assign t.1.levelParams (lv φ us)) (DB := DB) (Dc := Dc) (mc := mc)
+        (cvc := cvc) hs
+      have hpl' : RecRule.fire rl = .plain := by rw [hfire, hm]
+      simp only [h4] at hk h2 ⊢
+      have hkx : k < xs.length := by simp at hk; omega
+      have hkm : k < pp.majorIdxAt c := by rw [← hxl]; exact hkx
+      have hx2 : xs.getD k empty ≠ pt := by
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkx, Option.getD_some]
+        simpa [List.getElem_take] using h2
+      have := hpa.1 hpl' hpt k hkn hkm h1 hx2
+      rw [this, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkx, Option.getD_some]
+      simp [List.getElem_take]
+    | none =>
+      obtain ⟨-, -, -, h4⟩ := genClsS_out (M := mC.M) (ψ := Level.assign t.1.levelParams (lv φ us))
+        (DB := DB) (Dc := Dc) (mc := mc) (cvc := cvc) (g := R.g) (rd := R.rd) (c := c) hm
+      have hnst : RecRule.fire rl = ConLeche.auxRuleFire (genCi R.g R.rd c) (pp.rulePrefixAt c) := by
+        rw [hfire, hm]
+      have hmt : t.2.1.member = none := by rw [hmaj]; exact hm
+      obtain ⟨-, -, hpins, -⟩ := R.nestedRead ht hmt
+      rw [hmaj] at hpins
+      simp only [h4, List.length_map] at hk h2 ⊢
+      have hkd : k < (genCi R.g R.rd c).ds.length := hk
+      have hdk : (genCi R.g R.rd c).ds[k] ∈ (R.g.cls.getD (genClsOf R.rd c) default).ds :=
+        List.getElem_mem _
+      have hsc := hg.ds (genClsOf R.rd c) _ hdk
+      have hpinE : ((genCi R.g R.rd c).ds.map (Expr.abstractPrefix (pp.rulePrefixAt c) 0)).getD k
+          default = Expr.abstractPrefix (pp.rulePrefixAt c) 0 (genCi R.g R.rd c).ds[k] := by
+        rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hkd]; rfl
+      obtain ⟨-, hpl1, hres1, -⟩ := hpins _ (List.mem_map_of_mem hdk)
+      have hval : pinVal (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
+            cvc hC) hS out pp) φ t.1 us
+            ((genCi R.g R.rd c).ds.map (Expr.abstractPrefix (pp.rulePrefixAt c) 0)) k
+            (xs.take (pp.rulePrefixAt c)) =
+          eval mC.M (Level.assign t.1.levelParams (lv φ us)) (prefixVal (xs.take (pp.rulePrefixAt c)))
+            ρ₀ (genCi R.g R.rd c).ds[k] := by
+        rw [pinVal, hpinE, eval_instLevels_assign hus hpl1, ← eval_congr_M hag _ hres1,
+          pushList_eq_instEList, eval_abstractPrefix _ 0 σ₀ ρ₀ _ hpl hsc.2
+            (Expr.fvarsBelow_mono (by rw [hrPe]; exact (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1 ▸ Nat.le_add_right _ _)
+              (Expr.WScoped.fvarsBelow hsc.1)),
+          prefixVal_eq_setFs]
+      have := hpa.2 _ _ hnst hpt k hkn h1 (by rw [hval]; rw [List.getElem_map] at h2; exact h2)
+      rw [this, hval]
+      exact (List.getElem_map ..).symm
+  generalize genClsS mC.M (Level.assign t.1.levelParams (lv φ us)) R.g R.rd DB Dc mc cvc = C
+    at hD hmk hi hname hfC hlps hp1 hp2 hP ⊢
+  -- the constructor's parameter telescope, a telescope of types both lists fit
+  have hfC' : envC.find? ((C.D c).ctorName (C.m c) i) = some (.ctorInfo ctor.1 (C.D c).nP
+      ((C.D c).nF (C.m c) i) iT0) := by rw [hname]; exact hfC
+  obtain ⟨-, hlpd0, -, -⟩ := mC.wf.consts _ (ConLeche.Env.find?_mem hfC)
+  have hlpd : ctor.1.type.allLevelParamsDefined ctor.1.levelParams = true := hlpd0
+  obtain ⟨-, hrdC⟩ := (mC.lfp_ok _ hD).2.2.2.1
+  obtain ⟨cv', iT', hf', -, -, hfwd, -⟩ := hrdC (C.m c) hmk i hi
+  rw [hfC'] at hf'
+  obtain rfl : ctor.1 = cv' := by injection hf' with h; injection h
+  have hs : (ctor.1.type.stripPis ((C.D c).nP + (C.D c).nF (C.m c) i)).isSome = true := by
+    obtain ⟨cv'', nPc, nF', iT'', hf'', bs, es, hstrip⟩ :=
+      (mC.lfp_ok _ hD).2.2.2.2.2 (C.m c) hmk i hi
+    rw [hfC'] at hf''
+    obtain ⟨rfl, rfl, rfl, -⟩ : ctor.1 = cv'' ∧ (C.D c).nP = nPc ∧ (C.D c).nF (C.m c) i = nF' ∧
+        iT0 = iT'' := by
+      injection hf'' with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
+    rw [hstrip]; rfl
+  have hsP := (stripPis_add_isSome _ _ hs).1
+  have hT1 := hfwd (C.ψ c) _ hp1 hsP
+  have hT2 := hfwd (C.ψ c) _ hp2 hsP
+  have hTT : TeleTy (teleS mC.M (C.ψ c) (C.D c).nP ctor.1.type) := by
+    have hct := (mC.const_ty _ _ hfC' ((C.D c).lps.map (C.ψ c))
+      (by show _ = ctor.1.levelParams.length; rw [hlps]; simp)).1.1
+    simp only [ConstantInfo.toConstantVal] at hct
+    rw [hlps] at hct hlpd
+    exact teleTy_of_WD _ hsP ((WD_congr_φ (ps := (C.D c).lps) (φ' := C.ψ c)
+      (fun p hp => assign_map_of_mem _ hp) ρ₀ hlpd).mp hct)
+  have hlen1 := hT1.length_eq
+  have hlen2 := hT2.length_eq
+  refine FitsS.eq_of_cond_getD hTT hT1 hT2 fun k hk h1 h2 => ?_
+  have hk1 : k < (ys.take (C.D c).nP).length := by omega
+  have hk2 : k < (C.ps c (xs.take (pp.rulePrefixAt c))).length := by omega
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk1, Option.getD_some] at h1 ⊢
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk2, Option.getD_some] at h2 ⊢
+  have hky : k < ys.length := by simp at hk1; omega
+  have hyk : (ys.take (C.D c).nP)[k] = ys.getD k empty := by
+    rw [List.getElem_take, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hky,
+      Option.getD_some]
+  rw [hyk] at h1 ⊢
+  exact hP k hk2 (by simpa using hk) h1 h2
+
+/-- **`GenRuleInS.fields`**: where the fired parameters agree with the recursor's off the point,
+the fired fields fit the rule's declared fields at the recursor's prefix — at a nonzero width
+the major's decoding (`carrier_case`, `mkInj`), at width `0` the parameters' equality
+(`FitsS.eq_of_cond` on the constructor's parameter telescope, both parameter lists fitting it:
+the fired one by the spine, the class's by `LfpCtorReadsS`'s forward clause) — then the
+declared telescope (`GenDeclTeleS`). -/
+theorem genRun_fields
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    {hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
+    (hg : ConLeche.ClassGenScoped R.g)
+    (hL : GenBlockLinkS mC R.g R.rd out.length DB) (hM : GenMemCtorsS envC R.g R.rd out.length DB)
+    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
+    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c))
+    (hsub : GenLpsSubS pp DB) (hnames : GenCtorNamesS R.g)
+    (hpb : ∀ ψ c, c < out.length →
+      LfpCtorParsBackS envC mC.M ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c))
+    (φ : Name → Nat)
+    {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hn : envC.find? n = none)
+    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {rl : RecRule} (hrl : rl ∈ rules)
+    (htele : GenDeclTeleS (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc
+        mc cvc hC) hS out pp) R.g R.rd (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
+        cvc hC) rP ((out.map (·.1.name)).idxOf n)) :
+    GenFieldsFitS (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
+        hS out pp) (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP rl
+      ((out.map (·.1.name)).idxOf n) := by
+  have hfitC := genRun_ctorFit R mC hC (hS := hS) hL hM hO hown hsub hnames hpb φ hn hf hrl
+  have hsp := genSpineS_of R hg (fun c _ => rfl) (hS := hS) φ hn hf
+  have hc : (out.map (·.1.name)).idxOf n < out.length := (genRun_new_rows R hf hn).2.1
+  have hag : AgreeOn envC mC.M
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
+    agreeOn_recConsM (genRun_names_fresh R)
+  have hext := envExtS_genRec R mC.wf
+  intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsubst hsp' hpin hfit hfitj hpa j hxj hnm
+  obtain ⟨hj, hMc, hpC, hfsC⟩ :=
+    hfitC us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsubst hsp' hpin hfit hfitj j hxj hnm
+  obtain ⟨hl, his, hti, hx⟩ := genMajor_of_split hS hc hsp hus hfit
+  have hok := (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+    (Level.assign cv.levelParams (lv φ us))).ok
+  have hcl := hok.cl _ hc
+  have hpl : (xs.take rP).length = rP := by
+    rw [List.length_take, hxl, Nat.min_eq_left]
+    rw [hsp.1, (hsp.2 us hus).1]
+    exact (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+      (Level.assign cv.levelParams (lv φ us))).hrP _ hc
+  refine htele _ (xs.take rP) j hxj hj hl hpl _ ?_
+  have hinj := genCtorInj_of hc hfitC
+  obtain ⟨-, hlen, hci⟩ :=
+    hinj us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsubst hsp' hpin hfit hfitj j hxj hnm
+  by_cases hw0 : ((genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+      (Level.assign cv.levelParams (lv φ us))).C.D ((out.map (·.1.name)).idxOf n)).w
+      ((genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+        (Level.assign cv.levelParams (lv φ us))).C.ψ ((out.map (·.1.name)).idxOf n)) = 0
+  case neg =>
+    rw [hci] at hx
+    obtain ⟨j', fs', hf', heq⟩ :=
+      hcl.carrier_case hl.2 (hok.lt_N hc) (TgtClsS.idx_of_mem_Is hti) hx
+    obtain ⟨rfl, rfl⟩ := hcl.mkInj _ hw0 _ (hok.lt_N hc) j (ys.drop cnP) j' fs' hj hf'.1 hlen
+      hf'.2.1.length_eq heq
+    exact hf'.2.1
+  · -- at width `0` the constructor application is the point; the parameters agree
+    have hpt : ctorApp (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
+        cvc hC) hS out pp) φ rl usj ys = pt := by
+      rw [hci]; exact hcl.mkZero _ hw0 _ _ _
+    have hpeq : ys.take cnP = (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+        (Level.assign cv.levelParams (lv φ us))).C.ps ((out.map (·.1.name)).idxOf n)
+        (xs.take rP) := by
+      exact genRun_params_eq R mC hC hg hL hM hO hown hsub φ hn hf hrl hus hfj hxl hpt hpa
+        hpC hl.2
+    rw [← hpeq]
+    exact hfsC
 
 end ConLeche.Model
