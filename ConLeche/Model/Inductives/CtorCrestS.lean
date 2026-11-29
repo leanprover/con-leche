@@ -246,24 +246,6 @@ theorem evalTele_instPisWith {σ : Nat → V} :
 
 /-! ## 3. Closed telescopes, level instantiation -/
 
-/-- **A closed term's value telescope reads no free variable.** -/
-theorem evalTele_fvar_irrel (σ σ' : Nat → V) :
-    ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, e.hasFvar = false →
-      evalTele M φ σ n ρ e = evalTele M φ σ' n ρ e
-  | 0, _, _, _ => rfl
-  | n + 1, ρ, .forallE A B, h => by
-    simp only [Expr.hasFvar, Bool.or_eq_false_iff] at h
-    simp only [evalTele]
-    rw [eval_fvar_irrel h.1 σ σ' ρ]
-    congr 1; funext a
-    exact evalTele_fvar_irrel σ σ' n (push a ρ) h.2
-  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
-  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
-  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
-    simp only [evalTele]
-    congr 1; funext _
-    exact evalTele_fvar_irrel σ σ' n ρ (e := .bvar 0) rfl
-
 /-- **Level instantiation of a value telescope is a level assignment.** -/
 theorem evalTele_instLevels_assign {σ : Nat → V} {ps : List Name} {us : List Level}
     (hlen : us.length = ps.length) :

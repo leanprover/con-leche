@@ -418,7 +418,7 @@ theorem genRun_classFamFit (m : EnvModelS V env) (hoff : OffBase env m.M)
       Mj.ds.length).isSome = true :=
     RulesS.stripPis_mono (SortTele.stripPis _ _ hST) (by omega)
   have hfitT := RulesS.fitsS_of_peelFit Mj.ds (fun a ha => (hdsS a ha).2) hstrip hpeel
-  rw [RulesS.evalTele_fvar_irrel (setFs σ₀ 0 xs) σ₀ _ ρ₀ hcl] at hfitT
+  rw [Sem.evalTele_fvar_irrel (setFs σ₀ 0 xs) σ₀ _ ρ₀ hcl] at hfitT
   refine ⟨cv, caps, tyC, hfC, hfamC, ?_, ?_⟩
   · exact teleTy_of_WD _ hstrip (hsem σ₀ ρ₀).1.1
   · rw [prefixVal_eq_setFs]; exact hfitT

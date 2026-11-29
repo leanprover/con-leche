@@ -210,7 +210,7 @@ theorem override_tele (hloc : d.LvLocal) (hk : d.names.length = d.k) {M : Name �
     evalTele_eq_of_erasedEq n ρ₀ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
     (evalTele_instPisWith (nestPhs d.nP) n ρ₀ hargs (by rw [nestPhs_length]; exact hs) h0).2.1,
     nestPhs_map_eval, range_map_crestVal hlen, nestPhs_length,
-    RulesS.evalTele_fvar_irrel _ _ n _ hbf]
+    Sem.evalTele_fvar_irrel _ _ n _ hbf]
 
 /-! ## The clause's core, model-free -/
 

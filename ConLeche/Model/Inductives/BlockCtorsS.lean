@@ -232,12 +232,6 @@ variable {M : Name → List Nat → V} {φ : Name → Nat}
 theorem fvarsBelow_zero_of_hasFvar {e : Expr} (h : e.hasFvar = false) : Expr.fvarsBelow 0 e := by
   induction e <;> simp_all [Expr.hasFvar, Expr.fvarsBelow]
 
-/-- A free-variable-free term's telescope reads no free variable. -/
-theorem evalTele_noFvar_irrel {e : Expr} (h : e.hasFvar = false) (σ σ' : Nat → V) (n : Nat)
-    (ρ : Nat → V) : evalTele M φ σ n ρ e = evalTele M φ σ' n ρ e :=
-  evalTele_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) n ρ (e := e)
-    (fvarsBelow_zero_of_hasFvar h)
-
 /-- A free-variable-free telescope's body reads no free variable. -/
 theorem eval_piBody_fvar_irrel {e : Expr} (h : e.hasFvar = false) (σ σ' : Nat → V) (n : Nat)
     (ρ : Nat → V) : eval M φ σ ρ (piBody n e) = eval M φ σ' ρ (piBody n e) :=
@@ -264,7 +258,7 @@ theorem open_at_fit {T : Expr} {n : Nat} {fvs : List Expr} {r : Expr}
   have hlen := hfit.length_eq
   have hfr := frame0_of_closed hf hb
   have hfit' : FitsS (evalTele M φ σ n ρ₀ T) ps := by
-    rw [evalTele_noFvar_irrel hf σ σ₀]; exact hfit
+    rw [evalTele_fvar_irrel σ σ₀ _ _ hf]; exact hfit
   obtain ⟨-, hσr, hσx, hev, hwdr, -⟩ := RulesS.openPisAtFvars_sem n ps σ hop hfr hs hlen
     (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hf))
     ((WD_fvar_irrel hf σ₀ σ ρ₀).mp hwd) hfit'

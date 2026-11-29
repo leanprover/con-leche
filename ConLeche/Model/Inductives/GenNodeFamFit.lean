@@ -350,7 +350,7 @@ theorem genRun_nodeFamFit (m : EnvModelS V env) (hoff : OffBase env m.M)
       t.key.ds.length).isSome = true :=
     ConLeche.Expr.stripPis_instantiateLevelParams_isSome _ _ _ hFI.strip
   have hfitT := RulesS.fitsS_of_peelFit t.key.ds (fun a ha => (hdsW a ha).2) hstrip hpeel
-  rw [RulesS.evalTele_fvar_irrel (nodeValS mC.M ψ R.ctx t.occ xs) σ₀ _ ρ₀ hcl] at hfitT
+  rw [Sem.evalTele_fvar_irrel (nodeValS mC.M ψ R.ctx t.occ xs) σ₀ _ ρ₀ hcl] at hfitT
   exact hfitT
 
 /-- **THE FRAME TIE AT THE RUN, from the true valuation's placement** (`genRun_nodeFrameTie`

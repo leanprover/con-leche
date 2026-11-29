@@ -118,6 +118,24 @@ theorem evalTele_congr_M {env : ConLeche.Env} {M M' : Name → List Nat → V}
     congr 1; funext _
     exact evalTele_congr_M hM n ρ (e := .bvar 0) rfl
 
+/-- **The value telescope of a free-variable-free term** does not read `σ`. -/
+theorem evalTele_fvar_irrel (σ σ' : Nat → V) :
+    ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, e.hasFvar = false →
+      evalTele M φ σ n ρ e = evalTele M φ σ' n ρ e
+  | 0, _, _, _ => rfl
+  | n + 1, ρ, .forallE A B, h => by
+    simp only [Expr.hasFvar, Bool.or_eq_false_iff] at h
+    simp only [evalTele]
+    rw [eval_fvar_irrel h.1 σ σ']
+    congr 1; funext a
+    exact evalTele_fvar_irrel σ σ' n (push a ρ) h.2
+  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
+  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
+  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
+    simp only [evalTele]
+    congr 1; funext _
+    exact evalTele_fvar_irrel σ σ' n ρ (by rfl)
+
 /-- `evalTele` reads the free-variable valuation only below the term's free variables. -/
 theorem evalTele_congr_σ {d : Nat} {σ σ' : Nat → V} (hσ : ∀ l, l < d → σ l = σ' l) :
     ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, Expr.fvarsBelow d e →
