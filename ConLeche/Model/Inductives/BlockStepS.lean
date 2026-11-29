@@ -209,8 +209,10 @@ theorem blockTables_heads
   have hres : ConLeche.reservedBasisNames.contains (blkMem p₁ c).cvT.name = false :=
     hresM _ hmemP
   have hctC : blkCtor p₁ c 0 ∈ p.allCtors := hallC ▸ blkCtor_mem_allCtors hc hj
-  refine ⟨by rw [hsn, hname]; exact hres, by rw [hsn, hname]; exact reservedBasisNames_str_rec' hres,
-    by rw [hct]; exact hresC _ hctC, ⟨(blkMem p₁ c).declared, ConLeche.blockCapsAt p₁ c isRec, ?_, ?_⟩,
+  refine ⟨by rw [hsn, hname]; exact hres,
+    by rw [hsn, hname]; exact reservedBasisNames_str_rec' hres,
+    by rw [hct]; exact hresC _ hctC,
+    ⟨(blkMem p₁ c).declared, ConLeche.blockCapsAt p₁ c isRec, ?_, ?_⟩,
     ⟨(blkCtor p₁ c 0).1, (blkMem p₁ c).cvT.name, ?_, ?_, ?_⟩⟩
   · rw [hsn, hname, ← memberNames_getD hc]
     exact hext _ _ (blockCtors_ext hCtors _ _ (blockFormers_find hInd hAt hnd hc))
@@ -298,7 +300,8 @@ theorem recEntries_ruleCtors {q : BlockShape} {envC : Env}
       envC.find? x.1.name = some (.ctorInfo x.1 nPc nF T)) :
     ∀ c ∈ (recEntries q 0 L).reverse, ∃ cv mI rP isK rules,
       c = ConstantInfo.recInfo cv mI rP isK rules ∧
-      ∀ r ∈ rules, ∃ cvj cnP cnF T, envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
+      ∀ r ∈ rules, ∃ cvj cnP cnF T,
+        envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
   intro c hc
   obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
   refine ⟨_, _, _, _, _, rfl, fun r hr => ?_⟩
@@ -321,7 +324,8 @@ theorem genLaws_of
     (hndO : (out.map (·.1.name)).Nodup)
     (hres : ∀ g ∈ out, ConLeche.reservedRecName g.1.name = false ∧
       ConLeche.reservedBasisNames.contains g.1.name = false)
-    {M' : Name → List Nat → V} (hag : AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M M')
+    {M' : Name → List Nat → V}
+    (hag : AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M M')
     (hrec : RecRulesS (ConLeche.consBlockRecsT p₁ 0 out
       (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) M') :
     EnvLawsS V (ConLeche.consBlockRecsT p₁ 0 out
@@ -497,7 +501,8 @@ theorem blockInstallS (hgen : GenOpenS V) :
         · exact ⟨h, List.not_mem_nil⟩
         · exact nomatch h
       · intro C hC _ _
-        refine nestContainer_congr (by rw [hextS C _ (Option.get_mem hC)]; exact Option.some_get hC) fun n => ?_
+        refine nestContainer_congr
+          (by rw [hextS C _ (Option.get_mem hC)]; exact Option.some_get hC) fun n => ?_
         simp only [ctorLook]
         cases hn : (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n with
         | some ci => rw [hextS n ci hn]

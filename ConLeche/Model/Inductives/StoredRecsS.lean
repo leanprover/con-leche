@@ -104,7 +104,8 @@ theorem lawsS_consList (h : EnvLawsS V envC M) :
   | [], _ => ⟨h.nat_heads, h.nat_ops, h.div_mod, h.eq_law, h.reduce_ops, h.basis_pinned,
       h.rec_ctors⟩
   | c :: rest, ⟨hfr, hnd, hrec, hres⟩ => by
-    have hfr' : ∀ c' ∈ rest, envC.find? c'.name = none := fun c' h' => hfr c' (List.mem_cons_of_mem _ h')
+    have hfr' : ∀ c' ∈ rest, envC.find? c'.name = none :=
+      fun c' h' => hfr c' (List.mem_cons_of_mem _ h')
     obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := lawsS_consList h rest
       ⟨hfr', (List.nodup_cons.mp hnd).2, fun c' h' => hrec c' (List.mem_cons_of_mem _ h'),
         fun c' h' => hres c' (List.mem_cons_of_mem _ h')⟩
@@ -113,7 +114,8 @@ theorem lawsS_consList (h : EnvLawsS V envC M) :
       show List.find? _ (_ ++ _) = none
       rw [List.find?_append, List.find?_eq_none.mpr fun c' hc' he => by
         have : c'.name = c.name := by simpa using he
-        exact (List.nodup_cons.mp hnd).1 (by show c.name ∈ _; rw [← this]; exact List.mem_map_of_mem hc')]
+        exact (List.nodup_cons.mp hnd).1
+          (by show c.name ∈ _; rw [← this]; exact List.mem_map_of_mem hc')]
       exact hfr c List.mem_cons_self
     have hag : AgreeOn (⟨rest ++ envC.consts, envC.tables⟩ : Env) M M := fun _ _ => rfl
     obtain ⟨hrr, hrb⟩ := hres c List.mem_cons_self
@@ -459,7 +461,8 @@ theorem recRuleLawS_stored {n : Name} {cvG : ConstantVal} {T e : Expr} {mI rP : 
     have h3' := (hN us hus _).mpr h3
     rcases hmot with rfl | hmot
     · exact ⟨h3, h4⟩
-    · exact ⟨h3', fun pre idx rest body u hp hi hm => hmot us hus pre idx rest body u hp hi hm _ h3'⟩
+    · exact ⟨h3', fun pre idx rest body u hp hi hm =>
+        hmot us hus pre idx rest body u hp hi hm _ h3'⟩
 
 end Rules
 
@@ -567,7 +570,8 @@ theorem assign_map_self_at : ∀ (ps : List Name) (φ : Name → Nat) (p : Name)
     by_cases hq : q = p
     · simp [hq]
     · simp only [hq, ↓reduceIte]
-      exact assign_map_self_at ps φ p (by rcases List.mem_cons.mp h with h' | h'; exact absurd h'.symm hq; exact h')
+      exact assign_map_self_at ps φ p
+        (by rcases List.mem_cons.mp h with h' | h'; exact absurd h'.symm hq; exact h')
 
 /-- A stored constant's type is graded at every level assignment (its type law at the assignment's
 values, read on its own parameters). -/
@@ -612,7 +616,8 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
     (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) (ConLeche.pureOps .verified)
       (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) q.recs out = .ok ())
     (hwfS : ConLeche.EnvWF (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)) :
-    BlockRecStagedS envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) mC := by
+    BlockRecStagedS envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
+      mC := by
   have hLn : (ConLeche.streamRecs q.recs out).map (·.1.name) = out.map (·.1.name) :=
     ConLeche.streamRecs_map_name hlen
   have hndL : ((ConLeche.streamRecs q.recs out).map (·.1.name)).Nodup := by rw [hLn]; exact hnd
@@ -698,7 +703,8 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
       exact ⟨hW, hev⟩
   have hrc : ∀ (c : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule),
       (ConLeche.consBlockRecsT q 0 out envC).find? c = some (.recInfo cv mI rP isK rules) →
-      ∀ r ∈ rules, ∃ cvj cnP cnF T, envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
+      ∀ r ∈ rules, ∃ cvj cnP cnF T,
+        envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
     intro c cv mI rP isK rules hf r hr
     obtain ⟨cvj, cnP, cnF, T, hc⟩ := mG.laws.rec_ctors c cv mI rP isK rules hf r hr
     rcases find?_consBlockRecsT_pos hc with h | ⟨j, t, -, -, he⟩
@@ -727,7 +733,8 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
   have hxS : EnvExtS envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) := by
     rw [consBlockRecsT_eq_list]; exact envExtS_recsCons mC.wf hfresh.1
   -- the ι contract at the stored install
-  have hrec : RecRulesS (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) mG.M := by
+  have hrec : RecRulesS (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
+      mG.M := by
     intro φ n cv mI rP isK rules hf rl hrl
     rcases hcases _ _ hf with hC | ⟨j, rc, g, hr, hg, rfl, he⟩
     · exact recRuleLawS_ext hxS mC.wf mC.laws.rec_ctors hagG hC hrl

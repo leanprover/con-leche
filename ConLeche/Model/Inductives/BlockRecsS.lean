@@ -183,7 +183,8 @@ theorem blockClassEnvAgree (hS : ConLeche.Verify.StoredFacts env₁)
     exact nestContainer_blockCtors hCtors hI (by rw [hf]; rfl)
   · rw [ConLeche.mkFEnv_env, ConLeche.mkFEnv_env]
     unfold ConLeche.familyTelescope ConLeche.reducedFormer
-    have hr : cv.type.constsResolve env₁ = true := (hS.wf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
+    have hr : cv.type.constsResolve env₁ = true :=
+      (hS.wf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
     rw [ConLeche.Verify.whnfTelescope_ext hx _ 0 hr]
 
 end Recs
@@ -367,7 +368,8 @@ theorem blockGenLink (m : EnvModelS V env) {isorts : List (List Level)}
       obtain ⟨i, hi⟩ := List.getElem?_of_mem ha
       obtain ⟨ty', rfl, -⟩ := hg.params i a hi
       rfl
-    have hstr : ((blkMem p₁ t).cvT.type.stripPis (R.ctx.params.length + (blkMem p₁ t).nIdx)).isSome = true := by
+    have hstr : ((blkMem p₁ t).cvT.type.stripPis
+        (R.ctx.params.length + (blkMem p₁ t).nIdx)).isSome = true := by
       rw [hpl, hst]; rfl
     have hgl : p₁.nP ≤ xs.length := by
       rw [hxl]; show p₁.nP ≤ R.pre.length; rw [genRun_pre_length R hg]; omega
