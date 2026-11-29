@@ -47,7 +47,7 @@ theorem lfp_ctor_stored {env : Env} {m : EnvModelS V env} {D : LfpDatumS V} (hD 
     {t j : Nat} (ht : t < D.k) (hj : j < D.nctors t) :
     ∃ cv iT, env.find? (D.ctorName t j) = some (.ctorInfo cv D.nP (D.nF t j) iT) ∧
       (cv.type.stripPis (D.nP + D.nF t j)).isSome = true := by
-  obtain ⟨-, -, -, ⟨-, hrdC⟩, ⟨-, hcC⟩⟩ := m.lfp_ok D hD
+  obtain ⟨-, -, -, ⟨-, hrdC⟩, ⟨-, hcC⟩, -⟩ := m.lfp_ok D hD
   obtain ⟨cv, iT, hf, -⟩ := hrdC t ht j hj
   obtain ⟨cv', nPc, nF, iT', hf', bs, es, hs⟩ := hcC t ht j hj
   rw [hf] at hf'
@@ -299,19 +299,6 @@ end ResIdx
 
 section ResIdxRun
 
-/-- **The block install's statement on the result indices** (to be added to `LfpCtorReadsS`):
-a recorded clause's result indices of constructor `j` of member `c`, at fields fitting the
-clause's fields at the carrier's holes, are the stored constructor type's conclusion arguments
-past the parameters, read under the parameters and the fields. -/
-@[expose] def LfpResIdxS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
-  ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ (cv : ConstantVal) (iT : Name),
-    env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) →
-    ∀ (ψ : Name → Nat) (ps fs : List V), FitsS (D.params ψ) ps →
-    FitsS (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) fs → ∀ σ : Nat → V,
-      ((piBody (D.nF c j) (piBody D.nP cv.type)).getAppArgs.drop D.nP).map
-          (eval M ψ σ (pushList fs (pushList ps ρ₀))) =
-        D.resIdx ψ c j ps (D.holes ψ ps (D.carrier ψ ps)) fs
-
 theorem alpd_getAppArgs {ps : List Name} :
     ∀ (e : Expr), e.allLevelParamsDefined ps = true →
       ∀ a ∈ e.getAppArgs, a.allLevelParamsDefined ps = true
@@ -364,7 +351,10 @@ theorem genDeclResS_of (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
   have hjD : j < (C.D c).nctors (C.m c) := hj
   rw [List.map_drop, hσ, hB fs (by rw [hfl, hnF]), hnF, hK ρ₀ fs hfl, ← hps xs hxl, hdl,
     hlevA, piBody_add, ← List.map_drop, hnpc]
-  exact hres (C.m c) hmk j hjD cv iT hf (C.ψ c) (C.ps c xs) fs hl.2 hfs _
+  rw [← hres (C.m c) hmk j hjD cv iT hf (C.ψ c) (C.ps c xs) fs hl.2 hfs]
+  have hfv : cv.type.hasFvar = false := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).1
+  refine List.map_congr_left fun a ha => eval_fvar_irrel (hasFvar_getAppArgs _
+    (hasFvar_piBody _ (hasFvar_piBody _ hfv)) a (List.mem_of_mem_drop ha)) _ _ _
 
 end ResIdxRun
 
@@ -373,7 +363,7 @@ theorem lfp_ctor_head {env : Env} {m : EnvModelS V env} {D : LfpDatumS V} (hD : 
     {t j : Nat} (ht : t < D.k) (hj : j < D.nctors t) {cv : ConstantVal} {iT : Name}
     (hf : env.find? (D.ctorName t j) = some (.ctorInfo cv D.nP (D.nF t j) iT)) :
     ConstHead (piBody (D.nP + D.nF t j) cv.type) := by
-  obtain ⟨-, -, -, -, ⟨-, hcC⟩⟩ := m.lfp_ok D hD
+  obtain ⟨-, -, -, -, ⟨-, hcC⟩, -⟩ := m.lfp_ok D hD
   obtain ⟨cv', nPc, nF, iT', hf', bs, es, hs⟩ := hcC t ht j hj
   rw [hf] at hf'
   obtain ⟨rfl, rfl, rfl, -⟩ : cv = cv' ∧ D.nP = nPc ∧ D.nF t j = nF ∧ iT = iT' := by

@@ -31,8 +31,8 @@ parameter expressions `ds`) is read at the real model:
 
 The declared result indices `E fs` are related to the clause's `resIdx` by the premise `hE`:
 `LfpCtorReadsS` reads the crest's body only as a VALUE (`appList hole (resIdx …)`), not its
-arguments, so which index values the clause records is the block install's fact
-(`GenResIdxS` below states it on the stored type).
+arguments; which index values the clause records is the block install's fact, recorded in
+`LfpOkS` (`LfpResIdxS`, aliased `GenResIdxS` below, read by `EnvModelS.genResIdxS`).
 -/
 
 namespace ConLeche.Model
@@ -233,17 +233,21 @@ end TgtClsS
 /-! ## 4. The declared result indices: the block install's fact -/
 
 /-- **The recorded result indices are the stored constructor type's** (the premise of the
-decoding at the class's indices): at fitting parameters and fields at the carrier's holes, the
-clause's `resIdx` is the stored constructor type's conclusion's index arguments (past its `nP`
-parameter arguments), read at the real model.  `LfpCtorReadsS` reads the crest's body only as a
-value; this pins its arguments. -/
-@[expose] def GenResIdxS {env : Env} (m : EnvModelS V env) (D : LfpDatumS V) : Prop :=
-  ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ (cv : ConstantVal) (iT : Name),
-    env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) →
-    ∀ (ψ : Name → Nat) (ps fs : List V), FitsS (D.params ψ) ps →
-      FitsS (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) fs →
-      ((piBody (D.nF c j) (piBody D.nP cv.type)).getAppArgs.drop D.nP).map
-          (eval m.M ψ σ₀ (pushList fs (pushList ps ρ₀))) =
-        D.resIdx ψ c j ps (D.holes ψ ps (D.carrier ψ ps)) fs
+decoding at the class's indices): `LfpOkS`'s `LfpResIdxS` at the model (`Model/Env/LfpS.lean`),
+read off any recorded block by `EnvModelS.genResIdxS`. -/
+abbrev GenResIdxS {env : Env} (m : EnvModelS V env) (D : LfpDatumS V) : Prop :=
+  LfpResIdxS env m.M D
+
+/-- **Every recorded block's result indices are its stored constructors'** (`LfpOkS`'s last
+record). -/
+theorem EnvModelS.genResIdxS {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+    (hD : D ∈ m.lfpBlocks) : GenResIdxS m D :=
+  (m.lfp_ok D hD).2.2.2.2.2.2
+
+/-- **Every recorded block's constructors' parameter binders fit only where its parameters do**
+(`LfpOkS`'s last record, `LfpCtorParsS`). -/
+theorem EnvModelS.ctorParsBack {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+    (hD : D ∈ m.lfpBlocks) : LfpCtorParsS env m.M D :=
+  (m.lfp_ok D hD).2.2.2.2.2.1
 
 end ConLeche.Model

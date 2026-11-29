@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Env.EnvModelS
 public import ConLeche.Model.Env.BlockLfpTupS
 import ConLeche.Verify.Inductives.ReplaceApps
+import ConLeche.Model.RecRulesConsS
 
 public section
 
@@ -103,6 +104,19 @@ theorem nestCanonCrest_constsResolve {env : Env} {names : List Name} {us : List 
   · obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
     exact ⟨i, _, rfl, by simp [Expr.constsResolve]⟩
 
+/-- A resolving spine's arguments resolve. -/
+theorem constsResolve_getAppArgs {env : Env} :
+    ∀ (e : Expr), e.constsResolve env = true → ∀ x ∈ e.getAppArgs, x.constsResolve env = true
+  | .app f a, h, x, hx => by
+    simp only [Expr.constsResolve, Bool.and_eq_true] at h
+    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
+    rcases hx with hx | rfl
+    · exact constsResolve_getAppArgs f h.1 x hx
+    · exact h.2
+  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
+  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
+  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
+
 /-! ## Telescopes under model agreement -/
 
 variable {V : Type w} [SetTheory V]
@@ -126,14 +140,23 @@ theorem LfpOkS.transport {env env' : Env} (hwf : ConLeche.EnvWF env)
     (hfind : ∀ n ci, env.find? n = some ci → (∀ cv mI rP isK rules, ci ≠ .recInfo cv mI rP isK rules) →
       env'.find? n = some ci)
     (h : LfpOkS env M D) : LfpOkS env' M' D := by
-  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩⟩ := h
+  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := h
   have hres : ∀ {n ci}, env.find? n = some ci → ci.toConstantVal.type.constsResolve env = true :=
     fun hf => (hwf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
   have hsome : ∀ {n ci}, env.find? n = some ci → (env.find? n).isSome = true :=
     fun hf => by rw [hf]; rfl
+  -- a constructor stored in `env'` at a recorded name is the one stored in `env`
+  have hback : ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ cv iT,
+      env'.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) →
+      env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) := by
+    intro c hc j hj cv iT hf'
+    obtain ⟨cv₀, a, b, iT₀, hf⟩ := hstC c (Nat.lt_of_lt_of_le hc hL.kN) j hj
+    rw [hfind _ _ hf fun _ _ _ _ _ h => ConstantInfo.noConfusion h] at hf'
+    rw [hf, hf']
   refine ⟨hL.congr (fun mm hmm => ?_) (fun c hc j hj => ?_),
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_, ⟨hnk, fun c hc j hj => ?_⟩,
-    ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩⟩
+    ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩,
+    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩⟩
   · obtain ⟨cv, caps, hf⟩ := hst mm hmm
     exact (hM _ (hsome hf)).symm
   · obtain ⟨cv, a, b, iT, hf⟩ := hstC c hc j hj
@@ -147,11 +170,20 @@ theorem LfpOkS.transport {env env' : Env} (hwf : ConLeche.EnvWF env)
       fun ψ => ?_, hw⟩
     rw [← hval ψ]
     exact (eval_congr_M hM ρ₀ (hres hf)).symm
-  · obtain ⟨cv, iT, hf, hcf, hlps, hpars, A, hA, hocc, hsA, hrdA⟩ := hrdC c hc j hj
+  · obtain ⟨cv, iT, hf, hcf, hlps, hpars, A, hA, hocc, hsA, ⟨ty, args, hbody, hres'⟩, hrdA⟩ :=
+      hrdC c hc j hj
     have hcr : cv.type.constsResolve env = true := hres hf
     have hAr := nestCanonCrest_constsResolve hcr hA
+    have hargs : ∀ a ∈ args, a.constsResolve env = true := by
+      have := piBody_constsResolve (D.nF c j) hAr
+      rw [hbody] at this
+      exact (constsResolve_mkAppN args this).2
     refine ⟨cv, iT, hfind _ _ hf fun _ _ _ _ _ h => ConstantInfo.noConfusion h, hcf, hlps,
-      fun ψ ps hp hs => ?_, A, hA, hocc, hsA, fun ψ ps hs hp hl hmem => ?_⟩
+      fun ψ ps hp hs => ?_, A, hA, hocc, hsA,
+      ⟨ty, args, hbody, fun ψ ps hs fs hp => by
+        rw [hres' ψ ps hs fs hp]
+        exact List.map_congr_left fun a ha => eval_congr_M hM _ (hargs a ha)⟩,
+      fun ψ ps hs hp hl hmem => ?_⟩
     · show FitsS (evalTele M' ψ σ₀ D.nP ρ₀ cv.type) ps
       rw [← evalTele_congr_M hM _ _ hcr]; exact hpars ψ ps hp hs
     · obtain ⟨hT, hb⟩ := hrdA ψ ps hs hp hl hmem
@@ -162,6 +194,15 @@ theorem LfpOkS.transport {env env' : Env} (hwf : ConLeche.EnvWF env)
     exact ⟨cv, caps, hfind _ _ hf fun _ _ _ _ _ h => ConstantInfo.noConfusion h, hz⟩
   · obtain ⟨cv, nPc, nF, iT, hf, hsh⟩ := hcC c hc j hj
     exact ⟨cv, nPc, nF, iT, hfind _ _ hf fun _ _ _ _ _ h => ConstantInfo.noConfusion h, hsh⟩
+  · have hf := hback c hc j hj cv iT hf'
+    refine hbk c hc j hj cv iT hf ψ ps ?_
+    show FitsS (evalTele M ψ σ₀ D.nP ρ₀ cv.type) ps
+    rw [evalTele_congr_M hM _ _ (show cv.type.constsResolve env = true from hres hf)]; exact hp
+  · have hf := hback c hc j hj cv iT hf'
+    rw [← hri c hc j hj cv iT hf ψ ps fs hp hfs]
+    refine List.map_congr_left fun a ha => (eval_congr_M hM _ ?_).symm
+    exact constsResolve_getAppArgs _ (piBody_constsResolve _ (piBody_constsResolve _
+      (show cv.type.constsResolve env = true from hres hf))) a (List.mem_of_mem_drop ha)
 
 /-! ## The formers' telescope -/
 
