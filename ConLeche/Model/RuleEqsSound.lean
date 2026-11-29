@@ -610,7 +610,24 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
   have hlaw := (hmain us hus).2.2 cvj cnP cnF iT hc usj (xs ++ Is) (Ps ++ fs)
     (by simp [hxl, hIl]; omega) (by simp [hPl, hfl]) hlenj hsub hspine
     (fun _ => by rw [← hTVj] at hpin; exact hpin) (by rw [hTV]; exact hfitRec)
-    (by rw [← hTVj] at hPFfit; exact hPFfit)
+    (by rw [← hTVj] at hPFfit; exact hPFfit) (by
+      -- the parameters are the prefix's (plain) or the pins under it (nested), exactly
+      have hgx : ∀ i, i < xs.length → (xs ++ Is).getD i empty = xs.getD i empty := fun i hi => by
+        simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi]
+      have hgP : ∀ i, i < Ps.length → (Ps ++ fs).getD i empty = Ps.getD i empty := fun i hi => by
+        simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi]
+      refine ⟨fun hp _ i hi _ _ _ => ?_, fun lvls pins hn _ i hi _ _ => ?_⟩
+      · have hcr : cnP ≤ rP := by
+          have := hplen
+          rw [← hps] at this
+          simp only [RecRule.iotaParams, hp, List.length_map, List.length_range] at this
+          omega
+        have h := hRPR.2 i hi
+        rw [hp] at h
+        rw [hgP i (by omega), h, hgx i (by omega)]
+      · have h := hRPR.2 i hi
+        rw [hn] at h
+        rw [hgP i (by omega), h, List.take_left' hxl])
   obtain ⟨hEq, -⟩ := hlaw
   rw [hrhs, List.take_left' hxl, List.drop_left' hPl, ← hnm] at hEq
   -- the motive's body, read at the equation's valuation

@@ -31,7 +31,7 @@ counting guard, NOT a change of `RecRuleLawS`.
   recursor's index tuple (the split), decodes there (`carrier_case`), the decoding is the rule's
   constructor (at most one) at fields with the same result indices, hence the same fields.
 
-The two block-install records the lane still takes (`LfpResIdxS`, `LfpCtorParsBackS`) are stated
+The two block-install records the lane still takes (`LfpResIdxS`, `GenDeclRun.lean`; `LfpCtorParsBackS`) are stated
 here exactly, for `LfpCtorReadsS` to carry.
 -/
 
@@ -45,13 +45,6 @@ universe w
 variable {V : Type w} [SetTheory V]
 
 /-! ## 1. The block install's records -/
-
-/-- **A recorded constructor's result indices are its stored type's conclusion arguments**
-(the block install's record; `GenResIdxS`, `GenClsSem.lean`): past the `nP` parameters and the
-`nF` fields the stored type is the member applied, and its arguments past the parameters, read
-at the parameters and the fields, are the clause's `resIdx` at the carrier's holes. -/
-@[expose] def LfpResIdxS {env : Env} (m : EnvModelS V env) (D : LfpDatumS V) : Prop :=
-  GenResIdxS m D
 
 /-- **A recorded constructor's parameter binders fit only at the block's parameters** (the
 converse of `LfpCtorReadsS`'s parameter clause): a spine fitting the stored constructor type's
