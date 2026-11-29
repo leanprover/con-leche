@@ -97,12 +97,16 @@ docstring). -/
       (.tele [] ((rootCtx p env₁).hiAt 0) (blkCtor p tc j).2 0 (rootCrest p env₁ tc j)
         ((kinds.getD tc []).getD j []) nds cur) ts →
     tc < p.k ∧ r.1 < (blkCtor p tc j).2 ∧ r.1 < nds.length ∧ RNF env₁ (nds.getD r.1 default) ∧
+    genRecIdx R.rd r.2.1 < out.length ∧ genClsOf R.rd (genRecIdx R.rd r.2.1) = r.2.1 ∧
+    (∃ fvs res, openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
+      R.g.pre.length = some (fvs, res)) ∧
     (∃ b, ((kinds.getD tc []).getD j [])[r.1]? = some (.nested b)) ∧
     (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ds.length =
       (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc ∧
     ∀ (bs : List Expr) (w : Expr) (n : Name) (us : List Level),
       nds[r.1]? = some (closeTelescope bs (p.nP + p.k + r.1) w) → w.getAppFn = .const n us →
       (∀ x ∈ bs, x.looseBVarsBounded 0 = true) → w.looseBVarsBounded 0 = true →
+      n = (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ind ∧ (
       (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc ≤ w.getAppArgs.length →
       (∀ x ∈ w.getAppArgs.take (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc,
         Expr.WScoped (p.nP + p.k) x) →
@@ -114,7 +118,7 @@ docstring). -/
         (∀ i', i' < r.1 → ∃ ty, s (p.nP + p.k + i') = .fvar (R.g.pre.length + i') ty) ∧
         openPisAtFvars r.2.2 (genW R.g (genCtorAt R.g R.rd c j) r.1)
           (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (xsO, leaf') ∧
-        bs.length = r.2.2 ∧ n = (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ind ∧
+        bs.length = r.2.2 ∧
         ErasedEqs (xsO.map Expr.fvarTypeD) (bs.map (Expr.substFvars (p.nP + p.k + r.1)
           (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) s)) ∧
         ErasedEqs (leaf'.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc)
@@ -122,7 +126,7 @@ docstring). -/
             (Expr.substFvars (p.nP + p.k + r.1) (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) s)) ∧
         ClassMatches envC p (p.formers.map (·.type)) (genCi R.g R.rd (genRecIdx R.rd r.2.1)) us
           ((w.getAppArgs.take (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc).map
-            (nodeRb (rootCtx p env₁) []))
+            (nodeRb (rootCtx p env₁) [])))
 
 section Syn
 
@@ -390,7 +394,8 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
   suffices H : (∃ b, ((kinds.getD tc []).getD j [])[r.1]? = some (.nested b)) ∧ _ from
     ⟨htck, hi, by rw [hndl]; exact hi,
       by rw [List.getD_eq_getElem?_getD, hnd, Option.getD_some]; exact RNF.of_constsResolve hndR,
-      H.1, hdsN, H.2⟩
+      hltT, by simp only [genClsOf, List.getD_eq_getElem?_getD, hrcT, Option.getD_some],
+      ⟨fvs, res, by rw [hgx]; exact hop⟩, H.1, hdsN, H.2⟩
   cases k with
   | ordinary =>
     exfalso
@@ -427,10 +432,17 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
     rw [hIN, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem htl, Option.getD_some] at hInm
     exact Bool.noConfusion ((List.contains_iff_mem.mpr (List.getElem_mem htl)).symm.trans hInm)
   | nested b =>
-    refine ⟨⟨b, hk⟩, fun bs w n us₀ hnd' hfn hbsB hwB hle hds => ?_⟩
+    refine ⟨⟨b, hk⟩, fun bs w n us₀ hnd' hfn hbsB hwB => ?_⟩
     rw [hnd] at hnd'
     obtain rfl := Option.some.inj hnd'
     rw [hhi] at hsF hsv hEq hsF' hsB'
+    have hσw0 : Expr.substFvars (p.nP + p.k + r.1) (R.g.pre.length + x.nF) s w =
+        Expr.mkAppN (.const n us₀) (w.getAppArgs.map
+          (Expr.substFvars (p.nP + p.k + r.1) (R.g.pre.length + x.nF) s)) := by
+      conv => lhs; rw [← Expr.mkAppN_getApp w]
+      rw [substFvars_mkAppN', hfn]; rfl
+    have hIn0 := k53_head hsF' hsB' hbsB hwB hσw0 hEq hst hKer hopW
+    refine ⟨by rw [← hIn0, hI, hciT], fun hle hds => ?_⟩
     rw [hciN] at hle hds ⊢
     -- the moved leaf, split at the class's parameters
     have hσw : Expr.substFvars (p.nP + p.k + r.1) (R.g.pre.length + x.nF) s w =
@@ -470,7 +482,7 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
         exact Expr.ErasedEq.rfl _
       · omega
     refine ⟨s, xsO, leaf', fun v hv => by rw [hgx]; exact hsF v hv, ?_, ?_, by rw [hgW, hgx]; exact hopW,
-      hlenB, ?_, ?_, ?_, ?_⟩
+      hlenB, ?_, ?_, ?_⟩
     · intro v hv
       rcases hsv v (by omega) with ⟨-, h2⟩ | ⟨h1, -⟩ | ⟨h1, -⟩
       · exact ⟨_, h2⟩
@@ -481,7 +493,6 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
       · omega
       · omega
       · exact ⟨ty, by rw [h2, Nat.add_sub_cancel_left]⟩
-    · rw [← hIn, hI, hciT]
     · rw [hgx]; exact hxE
     · rw [hgx]; exact hidx
     · unfold ClassMatches
