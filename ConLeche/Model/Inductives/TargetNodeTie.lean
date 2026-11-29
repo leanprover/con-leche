@@ -45,10 +45,10 @@ container's level parameters. -/
   Level.assign (lpsOf envC t.key.cname) (t.key.lvls.map (Level.eval ψ))
 
 /-- **The true valuation at a frame stack**: the read-back's substituted valuation at the
-prefix spine `xs` (the parameters at the prefix's values, every hole at its image's value). -/
+prefix spine `xs` (every hole at its image's value, read at the prefix). -/
 @[expose] noncomputable def nodeValS (M : Name → List Nat → V) (ψ : Name → Nat) (ctx : NestCtx)
     (occ : List NestHole) (xs : List V) : Nat → V :=
-  substFvarsVal M ψ (ctx.hiAt occ.length) (ctx.hiAt occ.length) (nodeImg ctx occ) (prefixVal xs)
+  replVal M ψ (ConLeche.nestHoleImg ctx occ) (prefixVal xs)
 
 /-- **A node's TRUE frame** at the prefix spine `xs`: its key's parameters at the true
 valuation. -/
@@ -92,8 +92,7 @@ theorem tgtNodeTieS {envC : Env} {mC : EnvModelS V envC} {ex : List Name}
       = (t.key.ds.map (nodeRb ctx t.occ)).map (eval M ψ (prefixVal xs) ρ₀))
     (hblk : ∃ D ∈ mC.lfpBlocks, t.key.cname ∈ D.names ∧ (Mj c).ind ∈ D.names)
     (hlps : lpsOf envC t.key.cname = lpsOf envC (Mj c).ind)
-    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) (hsc : ConLeche.ProgScB ctx t.occ)
-    (hws : ∀ x ∈ t.key.ds, x.fvarsBelow (ctx.hiAt t.occ.length)) :
+    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) (hsc : ConLeche.ProgScB ctx t.occ) :
     (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).D c = lfpSel mC D0 t.key.cname ∧
     (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).ψ c = nodeψS envC ψ t ∧
     (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).ps c xs = nodeFrS M ψ ctx t xs := by
@@ -108,7 +107,6 @@ theorem tgtNodeTieS {envC : Env} {mC : EnvModelS V envC} {ex : List Name}
       simp only [lpsOf, hf]; rfl
     rw [hP, nodeψS, hl, hlps, map_eval_of_isEquivList ψ hlv]
   · rw [hps xs, hfr, nodeFrS, List.map_map]
-    refine List.map_congr_left fun x hx => ?_
-    exact eval_nodeRb hpar hsc (hws x hx) (prefixVal xs) ρ₀
+    exact List.map_congr_left fun x _ => eval_nodeRb hpar hsc x (prefixVal xs) ρ₀
 
 end ConLeche.Model

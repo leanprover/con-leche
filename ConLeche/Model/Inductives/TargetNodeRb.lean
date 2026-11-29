@@ -1,12 +1,9 @@
 module
 
-import ConLeche.Verify.Inductives.NestCallSyn
 public import ConLeche.Verify.Inductives.NestNfScope
 public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Kernel.Inductives.RecCheck
-public import ConLeche.Verify.Denote.ErasedEq
-public import ConLeche.Semantics.EvalKit
-import ConLeche.Model.Inductives.GenFrameS
+public import ConLeche.Semantics.Eval
 
 public section
 
@@ -27,16 +24,12 @@ holes: the kernel's own read-back (`nestHoleImg`, `nodeRb`), and the class
 the read-back key: the major is a member of the node's group, its levels
 and parameters match the key's per component (`ClassMatches`).
 
-The read-back is ONE parallel substitution up to the variables'
-annotations (`nodeRb_erasedEq_substFvars`: parameters to themselves, holes
-to their applications, `nodeImg`), whose images all read at one depth
-`rP ≥ nP` (a recursor's prefix); so a read-back key's reading is the key's
-own value at the substituted valuation (`eval_substFvars`, `eval_erasedEq`):
-`eval_nodeRb`, `map_eval_nodeRb`.
+The read-back replaces every hole by a closed application, so a read-back key's value is the
+key's own value at the replaced valuation (`eval_replaceFVars`, `eval_nodeRb`).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Sem ConLeche.Verify SetTheory
+open ConLeche.Sem SetTheory
 
 open ConLeche (Env Expr Name Level NestCtx NestHole NestKey PosTree TargetMajor)
 
@@ -70,25 +63,6 @@ theorem nestHoleImg_append {ctx : NestCtx} (X anc : List NestHole) {v : Nat}
     rw [ite_eq_right (by simp [NestCtx.hiAt, List.length_append] at hv ⊢; omega)]
     exact ih
 
-/-- **The read-back's images**, as one substitution: a parameter variable
-stays (annotated `Sort 0`), a hole its application. -/
-@[expose] def nodeImg (ctx : NestCtx) (occ : List NestHole) (i : Nat) : Expr :=
-  if i < ctx.nP then .fvar i (.sort .zero) else (ConLeche.nestHoleImg ctx occ i).getD default
-
-/-- **The read-back is one parallel substitution**, up to the variables'
-annotations, below the frame stack's holes. -/
-theorem nodeRb_erasedEq_substFvars {ctx : NestCtx} {occ : List NestHole} {D : Nat}
-    {x : Expr} (hx : x.fvarsBelow (ctx.hiAt occ.length)) :
-    Expr.ErasedEq (nodeRb ctx occ x) (Expr.substFvars (ctx.hiAt occ.length) D (nodeImg ctx occ) x) := by
-  refine Expr.replaceFVars_erasedEq_substFvars (fun v hv ty => ?_) x hx
-  by_cases h1 : v < ctx.nP
-  · rw [nestHoleImg_none_of_lt h1]
-    simp only [nodeImg, ite_eq_left h1, Option.getD_none]
-    simp [Expr.ErasedEq]
-  · obtain ⟨e, he⟩ := ConLeche.nestHoleImg_isSome (Nat.le_of_not_lt h1) occ hv
-    simp only [nodeImg, ite_eq_right h1, he, Option.getD_some]
-    exact Expr.ErasedEq.rfl _
-
 /-- **A class matches an instantiation** (`targetClassMatch` passed over the verified
 pure knot): levels up to `Level.isEquivList`, every
 parameter defeq with the members abstracted, over the class's
@@ -112,32 +86,48 @@ section Read
 
 variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {φ : Name → Nat}
 
-/-- **The images are closed**: a parameter variable, or an application mentioning only the
-canonical parameters. -/
-theorem nodeImg_closed {ctx : NestCtx} {occ : List NestHole}
-    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) (hsc : ConLeche.ProgScB ctx occ) :
-    ∀ i, i < ctx.hiAt occ.length → ConLeche.ScB ctx.nP (nodeImg ctx occ i) := by
-  intro i hi
-  unfold nodeImg
-  split
-  · rename_i h1
-    exact ConLeche.ScB.fvar h1 (ConLeche.ScB.sort i _)
-  · rename_i h1
-    obtain ⟨e, he⟩ := ConLeche.nestHoleImg_isSome (Nat.le_of_not_lt h1) occ hi
-    rw [he, Option.getD_some]
-    exact (ConLeche.nestHoleImg_scb hpar occ hsc).1 i e he
+/-- **The valuation a free-variable replacement reads at**: a replaced variable at its image's
+value, the others as they are. -/
+@[expose] noncomputable def replVal (M : Name → List Nat → V) (φ : Name → Nat)
+    (f : Nat → Option Expr) (σ : Nat → V) : Nat → V :=
+  fun l => match f l with
+    | some x => eval M φ σ ρ₀ x
+    | none => σ l
 
-/-- **One read-back term, on values**: below the stack's holes, the read-back term's value is
-the term's own value at the substituted valuation (`substFvarsVal`: the parameters and holes at
-their images' values). -/
+/-- **Replacing free variables by closed terms is a change of valuation.** -/
+theorem eval_replaceFVars {f : Nat → Option Expr}
+    (hf : ∀ i x, f i = some x → x.looseBVarsBounded 0 = true) (σ : Nat → V) :
+    ∀ (e : Expr) (ρ : BVarIdx → V),
+      eval M φ σ ρ (e.replaceFVars f) = eval M φ (replVal M φ f σ) ρ e := by
+  intro e
+  induction e with
+  | bvar | sort | const => intro _; rfl
+  | lit l => intro _; cases l <;> rfl
+  | fvar i ty =>
+    intro ρ
+    simp only [ConLeche.Expr.replaceFVars, eval_fvar, replVal]
+    cases h : f i with
+    | none => rfl
+    | some x => exact eval_closed (hf i x h) ρ ρ₀
+  | app a b iha ihb => intro ρ; simp only [ConLeche.Expr.replaceFVars, eval_app, iha, ihb]
+  | lam ty b iht ihb =>
+    intro ρ; simp only [ConLeche.Expr.replaceFVars, eval_lam, iht]
+    congr 1; funext x; exact ihb _
+  | forallE ty b iht ihb =>
+    intro ρ; simp only [ConLeche.Expr.replaceFVars, eval_forallE, iht]
+    congr 1; funext x; exact ihb _
+  | letE ty v b iht ihv ihb =>
+    intro ρ; simp only [ConLeche.Expr.replaceFVars, eval_letE, ihv]; exact ihb _
+  | proj s i e ih => intro ρ; simp only [ConLeche.Expr.replaceFVars, eval_proj, ih]
+
+/-- **One read-back term, on values**: the read-back term's value is the term's own value at
+the read-back's valuation (every hole at its image's value). -/
 theorem eval_nodeRb {ctx : NestCtx} {occ : List NestHole}
     (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) (hsc : ConLeche.ProgScB ctx occ)
-    {e : Expr} (he : e.fvarsBelow (ctx.hiAt occ.length)) (σ : Nat → V) (ρ : BVarIdx → V) :
+    (e : Expr) (σ : Nat → V) (ρ : BVarIdx → V) :
     eval M φ σ ρ (nodeRb ctx occ e) =
-      eval M φ (substFvarsVal M φ (ctx.hiAt occ.length) (ctx.hiAt occ.length) (nodeImg ctx occ) σ)
-        ρ e := by
-  rw [eval_erasedEq σ (nodeRb_erasedEq_substFvars (D := ctx.hiAt occ.length) he) ρ]
-  exact eval_substFvars (fun i hi => (nodeImg_closed hpar hsc i hi).2) e ρ
+      eval M φ (replVal M φ (ConLeche.nestHoleImg ctx occ) σ) ρ e :=
+  eval_replaceFVars (fun i x h => ((ConLeche.nestHoleImg_scb hpar occ hsc).1 i x h).2) σ e ρ
 
 end Read
 
