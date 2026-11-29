@@ -14,7 +14,8 @@ public section
 `genRun_rules` — the `rules` field of `GenOpenRowsS` (`GenRecStageRun.lean`) from the run and
 the block situation's facts: each `GenRuleInS` field is the merged run lemma of its row
 (`GenRuleRowsRun`: `ctorFit`, `fields`, `lvAt`; `GenWidthRun`: `width`; `GenPropCaseRun`:
-`propCase`; `GenExtraRun`: `pinDs`; `GenOutFit1`: `fit1`; `GenFitWire`: `fit2`, `extraT`, `extraU`, `kwit`).
+`propCase`; `GenExtraRun`: `pinDs`; `GenOutFit1`: `fit1`; `GenFitWire`: `fit2`, `extraT`,
+`extraU`, `kwit`).
 The recorded blocks' converse parameter clause and result indices are read off `mC.lfp_ok`
 (`LfpCtorResS`); the split's hypotheses (`genSplitHyps_run`) take the class induction
 `GenClassIndS` (the node route, `genRun_ind`), and fit1 the member classes' liveness at every

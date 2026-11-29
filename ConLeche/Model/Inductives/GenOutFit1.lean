@@ -435,7 +435,8 @@ theorem genRun_fit1_out
   subst hpsE
   -- the outside class's record
   obtain ⟨hDe, hψe, hme, -⟩ := genClsS_out (M := mC.M) (ψ := ψ) (g := R.g) (rd := R.rd)
-    (DB := DB) (Dc := Dc) (mc := mc) (cvc := cvc) (c := (out.map (·.1.name)).idxOf n) (by simpa only [genCi] using hmo)
+    (DB := DB) (Dc := Dc) (mc := mc) (cvc := cvc) (c := (out.map (·.1.name)).idxOf n)
+    (by simpa only [genCi] using hmo)
   obtain ⟨hcl, -, -, -, -⟩ := hO _ hc hmo
   obtain ⟨capsI, hfI⟩ := hcl.hfind
   obtain ⟨cvI', capsI', hfI', hlpsI, -⟩ := (mC.lfp_ok _ hcl.hD).2.2.1 _ hcl.hmm
@@ -445,7 +446,8 @@ theorem genRun_fit1_out
   -- the rule's class constructor and its minor premise
   obtain ⟨c, t, gty, -, ht, hidx, -, hci, -, hM0, hgty, hty, hok0⟩ := R.new_find hf hn
   obtain ⟨rfl, -, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
-      recKExpected pp t.2.1 = isK ∧ ConLeche.generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
+      recKExpected pp t.2.1 = isK ∧
+      ConLeche.generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
     injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
   obtain ⟨i0, ctor, x, gen, -, -, hxi, hxcv, -, hrc, -, -, -, hgen, -, -⟩ := R.rule_at ht hrl
   have hxmem : x ∈ R.g.ctors.getD (R.rd.recCls.getD c 0) [] := List.mem_of_getElem? hxi
@@ -465,7 +467,8 @@ theorem genRun_fit1_out
   rw [hty] at hTf hinf hWT
   obtain ⟨s', hs', hsl'⟩ := genRun_motive R (c := c) (by simpa [ConLeche.tgtRs] using
     (List.getElem?_eq_some_iff.mp ht).1)
-  have hmot0 : R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.g.slots, []⟩ (R.rd.recCls.getD c 0)).getD 0
+  have hmot0 : R.g.nP +
+      (ConLeche.ClassRead.motiveSlot ⟨R.g.slots, []⟩ (R.rd.recCls.getD c 0)).getD 0
       < R.g.pre.length := by
     have hpl := genRun_pre_length R hg
     show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0

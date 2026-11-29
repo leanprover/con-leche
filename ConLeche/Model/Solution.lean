@@ -25,8 +25,8 @@ the solution then carries a model (`sideFold`), and the records the fold checked
 (`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).
 
 **Task NOTERM (temporary)**: the step of an inductive block is the inductive tier's contract
-(`IndTierS`, `Model/Fold.lean`), here `indTier hdef hnodes` (`Model/IndTier.lean`) from the Gen
-lane's two open premises until they are proved.
+(`IndTierS`, `Model/Fold.lean`), here `indTier hnodes` (`Model/IndTier.lean`) from the Gen
+lane's open premise until they are proved.
 -/
 
 namespace ConLeche.Model.Solution
@@ -40,7 +40,7 @@ variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {maxNatSize : Nat}
 
 /-- **An accepting run of the fold with a solution carries a model**: over any records `rs`,
 read with the solution's environment and `rs`'s record mates (`solutionOf`). -/
-theorem solution_envModel_run (hdef : FamParsDefLawS V)
+theorem solution_envModel_run
     (hnodes : GenNodeListOpenS V) {dsS rs : Array Declaration} {envS : Env}
     {n : Nat} {fe : FEnv}
     (hS : checkDecls .verified pins maxNatSize dsS = .ok envS)
@@ -54,7 +54,7 @@ theorem solution_envModel_run (hdef : FamParsDefLawS V)
   let m₀ : EnvModelS V Env.empty := EnvModelS.base
   have hcov₀ : LfpCover m₀ [] := lfpCover_empty EnvModelS.base_lfpBlocks
   have hN₀ : NatFacts Env.empty := ⟨fun h => by rcases h with h | h | h <;> exact nomatch h⟩
-  obtain ⟨mS₀, -, hcovS₀, hNS₀, hPLS₀⟩ := declsRun_proofs (ConLeche.Model.indTier hdef hnodes) runS' rfl m₀ hcov₀ hN₀
+  obtain ⟨mS₀, -, hcovS₀, hNS₀, hPLS₀⟩ := declsRun_proofs (ConLeche.Model.indTier hnodes) runS' rfl m₀ hcov₀ hN₀
     (ProofLeavesS.empty _)
   subst hfeS
   have hchS := declsRun_chain .verified runS (PushChain.refl Env.empty)
@@ -74,33 +74,33 @@ theorem solution_envModel_run (hdef : FamParsDefLawS V)
   have hNS : NatFacts (renEnv fe.env feS.env) := NatFacts.copies (renEnv_copies hndS) hNS₀
   have hPLS : ProofLeavesS (renEnv fe.env feS.env) mS.M := by
     rw [hac]; exact ProofLeavesS.copies mS₀.wf (renEnv_copies hndS) hPLS₀
-  obtain ⟨mq, -⟩ := sideFold (ConLeche.Model.indTier hdef hnodes) (JS := JS) (envS := feS.env) (Ef := fe.env) rfl mS hcovS hNS
+  obtain ⟨mq, -⟩ := sideFold (ConLeche.Model.indTier hnodes) (JS := JS) (envS := feS.env) (Ef := fe.env) rfl mS hcovS hNS
     hPLS htS run' rfl (fun pd hpd block nP he b hb b' hb' => by
       subst he; exact recordMates_spec hpd hb hb') (L := []) rfl rfl List.nodup_nil Scoped.empty
     m₀ hcov₀ hN₀ (fun x hx => nomatch hx)
   exact ⟨mq⟩
 
 /-- **The input's environment, checked with a solution, carries a model.** -/
-theorem solution_envModel (hdef : FamParsDefLawS V)
+theorem solution_envModel
     (hnodes : GenNodeListOpenS V) {dsS ds : Array Declaration} {envS env : Env}
     (hS : checkDecls .verified pins maxNatSize dsS = .ok envS)
     (hC : checkDeclsWith .verified pins maxNatSize ds (some envS) = .ok env) :
     Nonempty (EnvModelS V env) := by
   obtain ⟨n, fe, run, hfe⟩ := checkDecls_run .verified hC
-  exact hfe ▸ solution_envModel_run hdef hnodes hS run
+  exact hfe ▸ solution_envModel_run hnodes hS run
 
 /-- **A stream checked with a solution has a model.** -/
-theorem solution_isModel (hdef : FamParsDefLawS V)
+theorem solution_isModel
     (hnodes : GenNodeListOpenS V) {dsS ds : Array Declaration} {envS env : Env}
     (hS : checkDecls .verified pins maxNatSize dsS = .ok envS)
     (hC : checkDeclsWith .verified pins maxNatSize ds (some envS) = .ok env) :
     ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
-  obtain ⟨m⟩ := solution_envModel hdef hnodes hS hC
+  obtain ⟨m⟩ := solution_envModel hnodes hS hC
   obtain ⟨model, hm⟩ := isModel_of_envModelS' m (checkDecls_recordsStored hC)
   exact ⟨model, (isModel_sideRecords _ (some envS) ds).mp hm⟩
 
 /-- **A challenge checked with an accepted solution has a model** (`checkChallenge`). -/
-theorem challenge_isModel (hdef : FamParsDefLawS V)
+theorem challenge_isModel
     (hnodes : GenNodeListOpenS V) {dsS ds : Array Declaration}
     (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
     (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
@@ -113,7 +113,7 @@ theorem challenge_isModel (hdef : FamParsDefLawS V)
     | ok env =>
       have henv : envS = streamEnv dsS.toList := checkDecls_env hS
       subst henv
-      exact solution_isModel hdef hnodes hS hC
+      exact solution_isModel hnodes hS hC
 
 end ConLeche.Model.Solution
 
@@ -123,13 +123,13 @@ open SetTheory
 open ConLeche.Cached (checkDecls checkChallenge)
 
 /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
-a model in every set theory** (task NOTERM: `hdef hnodes` explicit, temporary). -/
-theorem solution_model_exists (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+a model in every set theory** (task NOTERM: `hnodes` explicit, temporary). -/
+theorem solution_model_exists (V : Type w) [SetTheory V]
     (hnodes : Model.GenNodeListOpenS V)
     (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
     (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
     (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
     ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
-  Model.Solution.challenge_isModel hdef hnodes solution challenge
+  Model.Solution.challenge_isModel hnodes solution challenge
 
 end ConLeche
