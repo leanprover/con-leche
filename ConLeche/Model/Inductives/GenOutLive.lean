@@ -42,14 +42,16 @@ parameters (`familyKeyCheck` at the formers' environment, `targetMajorPins_key`)
   grading grades (`genRun_preWD`); so the key's values fit the family telescope's first `nP`
   binders (`RulesS.fitsS_of_peelFit`).
 
-**The gap** (`LfpFamParsS`): the recorded block's laws read its former only as a VALUE
-(`LfpReadsS`: the stored type's value is `piTele (pars mm) …`).  Two telescope function spaces
-over universes agree on their fits only along a full fit (`piTele_univ_fitsS_of_eq`); where the
-key's parameters extend to no index fit (every index telescope empty), the family's type is the
-point and nothing ties its binders to the datum's parameter telescope.  `LfpFamParsS` is the
-telescope-level twin of `LfpCtorParsS` for the formers: a spine fitting a family telescope's
-first `nP` binders, at a key's levels, fits the block's parameter telescope.  It is the one
-premise (`FamParsLawS`: at every recorded block of every model).
+**The gap**: the recorded block's laws read its former as a VALUE (`LfpReadsS`: the stored
+type's value is `piTele (pars mm) …`).  Two telescope function spaces over universes agree on
+their fits only along a full fit (`piTele_univ_fitsS_of_eq`); where the key's parameters extend
+to no index fit (every index telescope empty), the family's type is the point and nothing ties
+its binders to the datum's parameter telescope.  The record closes it with `LfpOkS`'s last clause
+`LfpFamParsS` (`Model/Env/LfpS.lean`, the formers' twin of `LfpCtorParsS`) wherever the family
+telescope is the stored type.  A family stored at a definition-headed type reads its telescope
+as its reduct, which depends on the environment's definitions; no transport of the records keeps
+that, so this case stays the one premise (`LfpFamParsDefS`; `FamParsDefLawS`: at every recorded
+block of every model).
 -/
 
 namespace ConLeche.Model
@@ -65,21 +67,45 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## 1. The law -/
 
-/-- **A recorded family's telescope fits only at the block's parameters** (the formers' twin of
-`LfpCtorParsS`): a spine fitting the first `nP` binders of member `mm`'s family telescope
-(`familyTelescope`: its stored type, or its reduct), instantiated at levels `us`, fits the
-block's parameter telescope at the key's level values. -/
-@[expose] def LfpFamParsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+/-- **A definition-headed recorded family's reduct fits only at the block's parameters** (the
+case `LfpFamParsS` leaves out): a spine fitting the first `nP` binders of member `mm`'s family
+telescope (`familyTelescope`: at a definition-headed stored type, its reduct), instantiated at
+levels `us`, fits the block's parameter telescope at the key's level values. -/
+@[expose] def LfpFamParsDefS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   ∀ mm, mm < D.k → ∀ (cv : ConstantVal) (caps : IndCaps) (tyC : Expr),
-    env.find? (D.member mm) = some (.indInfo cv caps) →
+    env.find? (D.member mm) = some (.indInfo cv caps) → ConLeche.formerDefHeaded cv = true →
     ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC →
     ∀ (us : List Level), us.length = D.lps.length → ∀ (φ : Name → Nat) (ps : List V),
       FitsS (teleS M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)) ps →
       FitsS (D.params (keyLvS D φ us)) ps
 
-/-- **`LfpFamParsS` at every recorded block of every model** (the premise). -/
-@[expose] def FamParsLawS (V : Type w) [SetTheory V] : Prop :=
-  ∀ {env : Env} (m : EnvModelS V env), ∀ D ∈ m.lfpBlocks, LfpFamParsS env m.M D
+/-- **`LfpFamParsDefS` at every recorded block of every model** (the premise). -/
+@[expose] def FamParsDefLawS (V : Type w) [SetTheory V] : Prop :=
+  ∀ {env : Env} (m : EnvModelS V env), ∀ D ∈ m.lfpBlocks, LfpFamParsDefS env m.M D
+
+/-- **A recorded family's telescope fits only at the block's parameters**, at a key's levels:
+the record's `LfpFamParsS` where the family telescope is the stored type, the premise
+`LfpFamParsDefS` where it is the reduct. -/
+theorem famPars_at {env : Env} (m : EnvModelS V env) (hdef : FamParsDefLawS V) {D : LfpDatumS V}
+    (hD : D ∈ m.lfpBlocks) {mm : Nat} (hmm : mm < D.k) {cv : ConstantVal} {caps : IndCaps}
+    {tyC : Expr} (hf : env.find? (D.member mm) = some (.indInfo cv caps))
+    (hfam : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC)
+    {us : List Level} (hul : us.length = D.lps.length) (φ : Name → Nat) {ps : List V}
+    (hp : FitsS (teleS m.M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)) ps) :
+    FitsS (D.params (keyLvS D φ us)) ps := by
+  rcases ConLeche.familyTelescope_cases hfam with ⟨hdh, rfl⟩ | ⟨hdh, -⟩
+  · obtain ⟨cv', caps', hf', hlps, -⟩ := (m.lfp_ok D hD).2.2.1 mm hmm
+    rw [hf] at hf'
+    obtain ⟨rfl, rfl⟩ : cv = cv' ∧ caps = caps' := by simpa using hf'
+    have hlpd : cv.type.allLevelParamsDefined cv.levelParams = true :=
+      (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
+    have hul' : us.length = cv.levelParams.length := by rw [hlps]; exact hul
+    change FitsS (evalTele m.M φ σ₀ D.nP ρ₀ (cv.type.instantiateLevelParams cv.levelParams us))
+      ps at hp
+    rw [evalTele_instLevels_assign hul' D.nP ρ₀ hlpd] at hp
+    have h := (m.lfp_ok D hD).2.2.2.2.2.2 mm hmm cv caps hf hdh _ ps hp
+    unfold keyLvS; rwa [← hlps]
+  · exact hdef m D hD mm hmm cv caps tyC hf hdh hfam us hul φ ps hp
 
 /-! ## 2. Resolution at the formers' environment (model-free) -/
 
@@ -418,8 +444,8 @@ end Run
 /-! ## 4. The open statement -/
 
 /-- **THE OUTSIDE CLASSES LIVE AT EVERY FITTING PREFIX** (`GenOutParamsLiveOpenS`, see the module
-docstring), under the law `FamParsLawS`. -/
-theorem genOutParamsLiveOpenS (hlaw : FamParsLawS V) : GenOutParamsLiveOpenS V := by
+docstring), under the premise `FamParsDefLawS` (definition-headed families). -/
+theorem genOutParamsLiveOpenS (hdef : FamParsDefLawS V) : GenOutParamsLiveOpenS V := by
   intro env env₁ block p p₁ isRec sortsss kinds nfs pos isorts nb out m hoff hcov hN hInd hAt
     hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
   intro ψ xs hfit c hc hm
@@ -564,7 +590,7 @@ theorem genOutParamsLiveOpenS (hlaw : FamParsLawS V) : GenOutParamsLiveOpenS V :
   have hfitT := RulesS.fitsS_of_peelFit Mj.ds (fun a ha => (hdsS a ha).2) hstrip hpeel
   rw [RulesS.evalTele_fvar_irrel (setFs σ₀ 0 xs) σ₀ _ ρ₀ hcl, hdl] at hfitT
   -- the law
-  have hF := hlaw mC D hrec.hD mm hrec.hmm cv caps tyC hfCm hfamC Mj.lvls hul ψ _ hfitT
+  have hF := famPars_at mC hdef hrec.hD hrec.hmm hfCm hfamC hul ψ hfitT
   have hψ : Level.assign cv.levelParams (Mj.lvls.map (Level.eval ψ)) = keyLvS D ψ Mj.lvls := by
     unfold keyLvS; rw [hlpsD]
   rw [hψ]
@@ -577,5 +603,24 @@ theorem genOutParamsLiveOpenS (hlaw : FamParsLawS V) : GenOutParamsLiveOpenS V :
     rw [this]; rfl
   rw [hvals]
   exact hF
+
+/-! ## 5. The block step from the node lists -/
+
+/-- **The Gen lane's open rows** (`GenOpenS`) from the node lists, the outside classes' liveness
+discharged by `genOutParamsLiveOpenS` (under `FamParsDefLawS`). -/
+theorem genOpenS_of_nodes (hdef : FamParsDefLawS V) (hnodes : GenNodeListOpenS V) :
+    GenOpenS V :=
+  genOpenS_of (genOutParamsLiveOpenS hdef) hnodes
+
+/-- **The uniform block install on values** (`blockInstallS_of`) from the node lists. -/
+theorem blockInstallS_of_nodes (hdef : FamParsDefLawS V) (hnodes : GenNodeListOpenS V) :
+    ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+    {p₀ : ConLeche.BlockShape} (m : EnvModelS V env),
+    OffBase env m.M → LfpCover m [] → NatFacts env →
+    ConLeche.readBlock nPd block = .ok p₀ →
+    (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
+    ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
+    ∃ m' : EnvModelS V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ :=
+  blockInstallS_of (genOutParamsLiveOpenS hdef) hnodes
 
 end ConLeche.Model

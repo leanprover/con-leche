@@ -151,7 +151,8 @@ theorem lfpOkS_empty {M : Name → List Nat → V} (hE : env.find? emptyName = s
     lfp0S_ctorReads (fun j hj => absurd hj (Nat.not_lt_zero j)),
     lfp0S_caps hE (fun _ h => absurd h Nat.one_ne_zero) rfl
       (fun j hj => absurd hj (Nat.not_lt_zero j)),
-    lfp0S_ctorRes (fun j hj => absurd hj (Nat.not_lt_zero j))⟩
+    lfp0S_ctorRes (fun j hj => absurd hj (Nat.not_lt_zero j)),
+    lfp0S_famPars⟩
 
 /-- **The `Empty` block, installed** (`BasisInstallRun` at `emptyK`): a model of the installed
 environment agreeing with the prefix's, recording `Empty`'s clause. -/

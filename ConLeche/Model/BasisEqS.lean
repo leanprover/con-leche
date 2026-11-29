@@ -364,7 +364,8 @@ theorem lfpOkS_eqBlock {env' : Env} {M : Name → List Nat → V}
     (hEv : ∀ u, M eqName [u] = eqValS V u) (hRv : ∀ vals, M eqReflName vals = pt) :
     LfpOkS env' M (eqDatumS V) := by
   refine ⟨eqLfpS_clause (fun ψ A a b hA ha hb => ?_) (fun ψ => hRv _), ?_, ?_, ?_, ?_,
-    eqLfpS_ctorRes fun cv iT hf => by rw [hR] at hf; cases hf; exact ⟨_, rfl⟩⟩
+    eqLfpS_ctorRes (fun cv iT hf => by rw [hR] at hf; cases hf; exact ⟨_, rfl⟩),
+    eqLfpS_famPars fun cv caps hf => by rw [hE] at hf; cases hf; rfl⟩
   · show appList (M eqName [ψ uN]) [A, a, b] = eqv a b
     rw [hEv]; exact eqValS_app₃ V hA ha hb
   · refine ⟨fun mm hmm => ?_, fun _ _ _ _ => ⟨_, _, _, _, hR⟩⟩

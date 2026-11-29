@@ -36,7 +36,7 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 /-- **A recorded block's result indices, from its record** (`LfpCtorResS`). -/
 theorem lfpResIdxS_blocks {env : Env} (m : EnvModelS V env) :
     ∀ D ∈ m.lfpBlocks, LfpResIdxS env m.M D :=
-  fun D hD => (m.lfp_ok D hD).2.2.2.2.2.2
+  fun D hD => (m.lfp_ok D hD).2.2.2.2.2.1.2
 
 /-- **Every new rule's rows at the run** (`GenOpenRowsS.rules`). -/
 theorem genRun_rules
@@ -71,7 +71,7 @@ theorem genRun_rules
     (genLic_run R mC hC hlic) hind
   have hpb : ∀ ψ c, c < out.length →
       LfpCtorParsBackS envC mC.M ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c) :=
-    fun ψ c hc => lfpCtorParsBackS_of (mC.lfp_ok _ (genClsReadS_run hg hL hO ψ hc).hD).2.2.2.2.2.1
+    fun ψ c hc => lfpCtorParsBackS_of (mC.lfp_ok _ (genClsReadS_run hg hL hO ψ hc).hD).2.2.2.2.2.1.1
   have hc : (out.map (·.1.name)).idxOf n < out.length := (genRun_new_rows R hf hn).2.1
   have hag : AgreeOn envC mC.M
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
