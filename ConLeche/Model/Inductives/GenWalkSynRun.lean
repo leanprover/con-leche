@@ -78,7 +78,8 @@ theorem posD_fieldOut
     have hwW := hws _ _ _ hw hw'
     have hwR := hwr _ _ _ hw hr
     refine ⟨by split <;> assumption, by split <;> assumption, by split <;> assumption,
-      fun _ => ?_, fun b hk => (nomatch hk), fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk),
+      fun _ => ?_, fun b hk => (nomatch hk),
+      fun t hk => by rcases hk with hk | hk <;> exact (nomatch hk),
       fun hk => (nomatch hk)⟩
     split
     · exact hocc

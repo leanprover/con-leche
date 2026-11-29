@@ -17,6 +17,10 @@ import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.EnvExt
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Cached.Erase
+import ConLeche.Model.Inductives.BlockRecsS
+import ConLeche.Verify.Inductives.GenRecScoped
+import ConLeche.Verify.Inductives.NestNfScope
+import ConLeche.Semantics.Inductives.BlockConsFind
 
 public section
 
@@ -32,9 +36,15 @@ public section
   the rule's frame (parameters kept, the earlier fields renamed to the declared fields, member
   `t`'s hole read back as its inductive at the canonical parameters), the root entry's field
   being the moved walked field up to annotations and K.53′ holding between it and the datum's
-  field `W` that the generator opens (`ClassGen.ihParts`).  Producer: the generated stage's run
-  (`genK53_entry` at the root entry `rootEntry_mem`, `targetPiDomsWith_close`,
-  `replaceFVars_erasedEq_substFvars`, the kind exclusion by the leaf's head) — not yet assembled.
+  field `W` that the generator opens (`ClassGen.ihParts`).  Stated at a plain block (every
+  recursor's class a member): a nested field lands at an outside class.
+* `genWalkSynS_of` (model-free) — `GenWalkSynS` from the run: K.53′ (`genK53_entry`) at the
+  root entry (`CtorsRecRoot`, kept by the seeds' walk, `genRun_pos_sub`), the entry's field the
+  walked one moved by `callSubst` (`targetPiDomsWith_close`, `dom_erasedEq_callSubst`), the
+  ordinary, frame-hole and container kinds excluded by the K.53′ tower's member head
+  (`k53_head`, `nestOcc_substFvars_zero`), the normal form resolving (the walk's whnf keeps
+  resolution, `knot_ext` at the formers' environment; `posD_teleOut`); `genWalkSynS_run` at the
+  premises of `GenOpenS`, `genRun_ind_plain_run` the class induction without the premise.
 * `genWalkDomBlkS_of` — `GenWalkDomBlkS` at the situation of `GenOpenS`, from `GenWalkSynS`:
   the crest's readings `RootReadsS` at the dummy model of the formers' environment
   (`rootReads_of_run`), the walk's derivation (`rootWalk_outTele`), one field by `walkField_dom`.
@@ -597,7 +607,8 @@ theorem genWalkSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : N
     exfalso
     obtain ⟨bs, w, n, us₀, rfl, hfn, hnm, hbsB, hwB⟩ := hnest b rfl
     have hσw : Expr.substFvars ((rootCtx p env₁).hiAt 0 + r.1) (R.g.pre.length + x.nF) s w =
-        Expr.mkAppN (.const n us₀) (w.getAppArgs.map (Expr.substFvars ((rootCtx p env₁).hiAt 0 + r.1) (R.g.pre.length + x.nF) s)) := by
+        Expr.mkAppN (.const n us₀) (w.getAppArgs.map
+          (Expr.substFvars ((rootCtx p env₁).hiAt 0 + r.1) (R.g.pre.length + x.nF) s)) := by
       conv => lhs; rw [← Expr.mkAppN_getApp w]
       rw [substFvars_mkAppN', hfn]; rfl
     have hIn := k53_head hsF' hsB' hbsB hwB hσw hEq hst hKer hopW
@@ -611,7 +622,8 @@ theorem genWalkSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : N
           (rootFvs p ++ w.getAppArgs.map
             (Expr.substFvars ((rootCtx p env₁).hiAt 0 + r.1) (R.g.pre.length + x.nF) s)) := by
       conv => lhs; rw [← Expr.mkAppN_getApp w]
-      rw [substFvars_mkAppN', hfn, Expr.substFvars_fvar_lt (by simp only [rootCtx_nP] at hlt ⊢; omega),
+      rw [substFvars_mkAppN', hfn,
+        Expr.substFvars_fvar_lt (by simp only [rootCtx_nP] at hlt ⊢; omega),
         rootCtx_nP, hhole t htk, mkAppN_mkAppN']
     have hIN := k53_head hsF' hsB' hbsB hwB hσw hEq hst hKer hopW
     -- the callee class's member is the hole's
@@ -659,6 +671,102 @@ theorem genWalkSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : N
       show M₀t.ds.length = M₀t.nPc
       rw [hdsT, hnPcT, hparR, List.length_take, hlenP, Nat.min_self]
     · rw [hgW, hgx]; exact hopW
+/-- **The field reading at the block install's situation** (`genWalkSynS_of` at the premises of
+`GenOpenS`): the formers' dummy model's stored facts, the stages' runs, the scoping of the
+generator and of the table. -/
+theorem genWalkSynS_run {V : Type w} [SetTheory V] {env env₁ : Env} {p p₁ : BlockShape}
+    {isRec : Bool} {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
+    {nfs : List (List Expr)} {pos : NestState} {nb : Bool} {block : List ConstantInfo}
+    {out : List (ConstantVal × TargetMajor × List Expr)}
+    (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : LfpCover m []) (hN : NatFacts env)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
+    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
+    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
+    (hnd : p.memberNames.Nodup)
+    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (mC : EnvModelS V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
+    (R : GenRecRun .verified (mkFEnv env₁) env₁
+      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out) :
+    GenWalkSynS R env₁ p₁ kinds := by
+  obtain ⟨hm, -, -, hnm₁, -, he⟩ := blockInds_keeps hInd
+  have hnd₁ : p₁.memberNames.Nodup := by rw [hnm₁]; exact hnd
+  obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
+  have hSF := m₁.storedFacts (natFacts_formers hN hInd hAt hresM)
+  have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
+  have hmem : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
+    intro ms hms
+    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
+    exact ⟨c, hc, Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))⟩
+  -- the pre-block names stay stored at the formers' environment
+  have henv₁ : ∀ n, (env.find? n).isSome = true → (env₁.find? n).isSome = true := by
+    intro n hn
+    rw [he, ConLeche.Semantics.consBlockInds_find?_of_ne fun cv hcv hcn => ?_]
+    · exact hn
+    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
+    have hfr := ConLeche.Semantics.checkBlockInds_fresh hInd ms.cvT (List.mem_map_of_mem hms)
+    rw [(hAt ms hms).name, hcn] at hfr
+    rw [hfr] at hn; exact nomatch hn
+  have hTres : ∀ ms ∈ p₁.members, ms.cvT.type.constsResolve env₁ = true := by
+    intro ms hms
+    obtain ⟨c, hc, rfl⟩ := hmem ms hms
+    exact Expr.constsResolve_of_find henv₁ (blockFormer_facts hInd hAt hlps hc).1
+  have hCres : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
+      (blkCtor p₁ c j).1.type.constsResolve env₁ = true := fun c hc j hj =>
+    (ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1).2.2.1
+  have hMc : ∀ ms ∈ p₁.members, ms.cvT.type.hasFvar = false := fun ms hms => by
+    obtain ⟨c, hc, rfl⟩ := hmem ms hms
+    exact (blockFormer_facts hInd hAt hlps hc).2.1
+  have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
+    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
+    obtain ⟨c, hc, rfl⟩ := hmem ms hms
+    exact ConLeche.ScB.of_closed (blockFormer_facts hInd hAt hlps hc).2.1
+      (blockFormer_facts hInd hAt hlps hc).2.2.1 0
+  have hct : ∀ ctorList ∈ p₁.memberCtors, ∀ c ∈ ctorList, ConLeche.ScB 0 c.1.type :=
+    fun ctorList hL ct hct => by
+      obtain ⟨c, j, hc, hj, rfl⟩ := memberCtors_blkCtor hL hct
+      have h := ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1
+      exact ConLeche.ScB.of_closed h.1 h.2.2.2 0
+  have hTbl := ConLeche.genRun_tbl_scoped R m₁.wf mC.wf hMc hT hct
+    (ConLeche.checkBlockPositivity_nfScoped m₁.wf hMc hT hct hPos)
+  exact genWalkSynS_of hSF hrun hTres hCres hnd₁ R
+    (blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R) hTbl
+
+/-- **THE CLASS INDUCTION AT A PLAIN BLOCK, FROM THE RUN**, its field reading discharged
+(`genRun_ind_plain` at `genWalkSynS_run`). -/
+theorem genRun_ind_plain_run {V : Type w} [SetTheory V] {env env₁ : Env} {p p₁ : BlockShape}
+    {isRec : Bool} {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
+    {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)}
+    {nb : Bool} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : LfpCover m []) (hN : NatFacts env)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
+    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
+    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
+    (hnd : p.memberNames.Nodup)
+    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (mC : EnvModelS V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
+    (hagC : AgreeOn env m.M mC.M)
+    (R : GenRecRun .verified (mkFEnv env₁) env₁
+      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
+    {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc
+      cvc).Ok mC.M out.length)
+    (hg : ConLeche.ClassGenScoped R.g)
+    (L : GenBlockLinkS mC R.g R.rd out.length (BlockDataS.ofRun m.M p₁ isorts).toLfp)
+    (O : GenOutLinkS mC R.g R.rd out.length (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc)
+    (hM : GenMemCtorsS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) R.g R.rd out.length
+      (BlockDataS.ofRun m.M p₁ isorts).toLfp)
+    (hmaj : GenMajNamesS R.g)
+    (hall : ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true) :
+    GenClassIndS mC.M R.g R.rd out.length (genRunTys out) (BlockDataS.ofRun m.M p₁ isorts).toLfp
+      Dc mc cvc hC :=
+  genRun_ind_plain m hoff hcov hInd hAt hlps hClps hresM hnd hCtors hPos mC hagC R hC hg L O hM
+    hmaj hall (genWalkSynS_run m hoff hcov hN hInd hAt hlps hClps hresM hnd hCtors hPos mC R)
 
 end Syn
 
