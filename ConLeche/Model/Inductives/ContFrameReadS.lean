@@ -18,6 +18,7 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.LooseBVar
+import ConLeche.SetModel.IdxTuple
 
 public section
 
@@ -961,5 +962,140 @@ theorem walkedCtorAccS {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
       intro σ σ' _; rfl
 
 end Walked
+
+/-! ## The frames as constructor frames, the fields' sizes, N2 -/
+
+section Frames
+
+theorem TeleIn.of_teleEq {w : Nat} : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' → TeleIn w T →
+    TeleIn w T'
+  | _, .nil, .nil, _, _ => trivial
+  | _, .cons _ _, .cons _ _, h, hT => by
+    obtain ⟨h1, h2⟩ := hT
+    obtain ⟨rfl, hT⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp h
+    exact ⟨h1, fun a ha => TeleIn.of_teleEq (hT a ha) (h2 a ha)⟩
+
+/-- **A frame vanishing from `nP + k` on is a constructor frame** of its parameters and holes. -/
+theorem eq_blockFrame {nP k : Nat} {τ : Nat → V} (h : ∀ l, nP + k ≤ l → τ l = empty) :
+    τ = blockFrame nP k ((List.range nP).map τ) ((List.range k).map fun t => τ (nP + t)) [] := by
+  funext l
+  unfold blockFrame
+  by_cases h1 : l < nP
+  · simp [h1, List.getD_eq_getElem?_getD]
+  · by_cases h2 : l < nP + k
+    · simp only [h1, h2, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_map,
+        List.getElem?_range (show l - nP < k by omega), Option.map_some, Option.getD_some]
+      congr 1; omega
+    · simp only [h1, h2, ↓reduceIte]
+      rw [h l (by omega)]; simp
+
+/-- **The fields' domains are small under the fields** along a relation of constructor frames at
+which the fields' telescope lies in the universe. -/
+theorem small_underTeleF {w nP k : Nat} {Dom : Nat → (Nat → V) → V} :
+    ∀ (m l : Nat) (R : FrameRelS V),
+      (∀ τ τ', R τ τ' → ∃ (ps hs pre : List V), pre.length = l ∧ τ = blockFrame nP k ps hs pre ∧
+        TeleIn w (teleOfDom (fun l pre hs => Dom l (blockFrame nP k ps hs pre)) hs l (m + 1) pre)) →
+      ∀ σ σ', underTeleF Dom (nP + k) l m R σ σ' → Dom (l + m) σ ∈ˢ (univ w : V)
+  | 0, l, R, hR, σ, σ', h => by
+    obtain ⟨ps, hs, pre, -, rfl, hT⟩ := hR σ σ' h
+    exact hT.1
+  | m + 1, l, R, hR, σ, σ', h => by
+    have := small_underTeleF (w := w) (Dom := Dom) m (l + 1) (R.underBoth (nP + k + l) (Dom l))
+      ?_ σ σ' h
+    · rwa [show l + 1 + m = l + (m + 1) by omega] at this
+    rintro _ _ ⟨x, τ, τ', rfl, rfl, hr, hx, -⟩
+    obtain ⟨ps, hs, pre, hl, rfl, hT⟩ := hR τ τ' hr
+    refine ⟨ps, hs, pre ++ [x], by simp [hl], ?_, ?_⟩
+    · rw [← hl, blockFrame_snoc]
+    · exact hT.2 x hx
+
+variable {env : Env} {m : EnvModelS V env} {ctx : NestCtx} {prog : List NestHole}
+  {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatumS V}
+
+theorem frFrame_ge {φ : Name → Nat} {hi : Nat} {σ₀ Y : Nat → V} {l : Nat}
+    (hl : hi + grp.length ≤ l) : frFrame m φ us ds grp D hi σ₀ Y l = empty := by
+  unfold frFrame
+  rw [frameExt_ge (by omega), List.getD_eq_getElem?_getD, List.getElem?_eq_none (by
+    simp [grpMms]; omega)]
+  rfl
+
+/-- **N2**: at two enclosing frames agreeing off the holes, fitting the block, placing and grading
+the key's parameters, a member's index telescopes at the two key values have one function space
+over the universe (the instance type reads no hole, `keyInstS`). -/
+theorem FrameAtS.n2 (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M)
+    {φ : Name → Nat} {σ₀ σ₀' : Nat → V}
+    (hag : ∀ l, ¬ (ctx.nP ≤ l ∧ l < ctx.hiAt prog.length) → σ₀ l = σ₀' l)
+    (hσ : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
+    (hσ' : ∀ x ∈ ds, FvarsOk m.M φ σ₀' x ∧ WellDenoted m.M φ σ₀' ρ₀ x)
+    (hk : FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀))
+    (hk' : FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀')) {c : Nat} (hc : c < D.k) :
+    (piTele (D.ids c (keyLvS D φ us) (keyValsS m.M φ ds σ₀))
+        fun _ => (univ (D.w (keyLvS D φ us)) : V)) =
+      piTele (D.ids c (keyLvS D φ us) (keyValsS m.M φ ds σ₀'))
+        fun _ => (univ (D.w (keyLvS D φ us)) : V) := by
+  obtain ⟨-, -, -, -, -, -, hocc, hsem⟩ := F.keyInst hoff (F.gidx_lt hc)
+  rw [F.member_gidx hc] at hsem
+  rw [← (hsem φ σ₀ hσ).2 hk, ← (hsem φ σ₀' hσ').2 hk']
+  exact invOnF_of_nestOcc (M := m.M) (φ := φ) hocc σ₀ σ₀' hag
+
+/-- N2's index sets. -/
+theorem FrameAtS.n2_idx (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M)
+    {φ : Name → Nat} {σ₀ σ₀' : Nat → V}
+    (hag : ∀ l, ¬ (ctx.nP ≤ l ∧ l < ctx.hiAt prog.length) → σ₀ l = σ₀' l)
+    (hσ : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
+    (hσ' : ∀ x ∈ ds, FvarsOk m.M φ σ₀' x ∧ WellDenoted m.M φ σ₀' ρ₀ x)
+    (hk : FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀))
+    (hk' : FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀')) {c : Nat} (hc : c < D.k) :
+    D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ₀) c =
+      D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ₀') c := by
+  have h := F.n2 hoff hag hσ hσ' hk hk' hc
+  unfold LfpDatumS.idx
+  refine SetTheory.ext fun t => ⟨fun ht => ?_, fun ht => ?_⟩
+  · obtain ⟨is, his, rfl⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
+    exact ptAt_mkTower_mem ((piTele_univ_fitsS_iff h is).1.mp his)
+  · obtain ⟨is, his, rfl⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
+    exact ptAt_mkTower_mem ((piTele_univ_fitsS_iff h is).1.mpr his)
+
+end Frames
+
+/-! ## One walked frame constructor is accessible -/
+
+section CtorAcc
+
+/-- An admissible level of the frame's walk below the frame's holes is an enclosing one. -/
+theorem holeQS_down {ctx : NestCtx} {prog news : List NestHole} {i n : Nat}
+    (h : HoleQS ctx (news.reverse ++ prog) i n) (hi : i < ctx.hiAt prog.length) :
+    HoleQS ctx prog i n := by
+  rcases h with h | ⟨j, hk, hj, rfl, hn⟩
+  · exact Or.inl h
+  · refine Or.inr ⟨j, hk, ?_, rfl, hn⟩
+    rw [List.reverse_append, List.reverse_reverse,
+      List.getElem?_append_left (by simp only [NestCtx.hiAt] at hi; simp; omega)] at hj
+    exact hj
+
+/-- An admissible level of the frame's walk at the frame's holes is a new hole at its arity. -/
+theorem holeQS_up {ctx : NestCtx} {prog news : List NestHole} {i n : Nat}
+    (h : HoleQS ctx (news.reverse ++ prog) i n) (hi : ctx.hiAt prog.length ≤ i) :
+    ∃ hk, news[i - ctx.hiAt prog.length]? = some hk ∧ n = hk.nIdx := by
+  rcases h with ⟨t, ht, rfl, -⟩ | ⟨j, hk, hj, rfl, hn⟩
+  · simp only [NestCtx.hiAt] at hi; omega
+  · refine ⟨hk, ?_, hn⟩
+    rw [List.reverse_append, List.reverse_reverse,
+      List.getElem?_append_right (by simp only [NestCtx.hiAt] at hi; simp; omega)] at hj
+    simp only [List.length_reverse] at hj
+    rw [show ctx.hiAt 0 + j - ctx.hiAt prog.length = j - prog.length by
+      simp only [NestCtx.hiAt]; omega]
+    exact hj
+
+theorem TeleIn.prefix {w : Nat} {Dom : Nat → List V → List V → V} {hs : List V} :
+    ∀ (n m l : Nat) (pre : List V), m ≤ n → TeleIn w (teleOfDom Dom hs l n pre) →
+      TeleIn w (teleOfDom Dom hs l m pre)
+  | _, 0, _, _, _, _ => trivial
+  | 0, _ + 1, _, _, h, _ => absurd h (by omega)
+  | n + 1, m + 1, l, pre, h, hT => by
+    obtain ⟨h1, h2⟩ := hT
+    exact ⟨h1, fun a ha => TeleIn.prefix n m (l + 1) (pre ++ [a]) (by omega) (h2 a ha)⟩
+
+end CtorAcc
 
 end ConLeche.Model
