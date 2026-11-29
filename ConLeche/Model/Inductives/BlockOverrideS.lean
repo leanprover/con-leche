@@ -505,19 +505,6 @@ theorem substFvars_mkAppN_list {b D : Nat} {s : Nat → Expr} : ∀ (as : List E
   | [], _ => rfl
   | a :: as, f => substFvars_mkAppN_list as (.app f a)
 
-omit [SetTheory V] in
-theorem hasFvar_getAppArgs : ∀ (e : Expr), e.hasFvar = false → ∀ x ∈ e.getAppArgs,
-    x.hasFvar = false
-  | .app f a, h, x, hx => by
-    simp only [Expr.hasFvar, Bool.or_eq_false_iff] at h
-    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
-    rcases hx with hx | rfl
-    · exact hasFvar_getAppArgs f h.1 x hx
-    · exact h.2
-  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
-  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
-  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
-
 end Args
 
 /-- **The override at the conclusion's index arguments** (the Gen lane's `GenResIdxS`): at a

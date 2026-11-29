@@ -380,4 +380,30 @@ theorem ofStored_lvLocal
   · funext c j ps hs fs
     exact List.map_congr_left fun a ha => eval_congr_φ hag _ (hI c j a ha)
 
+/-! ## Free variables of a conclusion -/
+
+omit [SetTheory V] in
+/-- A closed term's telescope body is closed. -/
+theorem hasFvar_piBody : ∀ (n : Nat) {e : Expr}, e.hasFvar = false → (piBody n e).hasFvar = false
+  | 0, _, h => h
+  | n + 1, .forallE _ B, h => by
+    simp only [Expr.hasFvar, Bool.or_eq_false_iff] at h
+    exact hasFvar_piBody n h.2
+  | n + 1, .bvar _, h | n + 1, .fvar _ _, h | n + 1, .sort _, h | n + 1, .const _ _, h
+  | n + 1, .app _ _, h | n + 1, .lam _ _, h | n + 1, .letE _ _ _, h | n + 1, .lit _, h
+  | n + 1, .proj _ _ _, h => h
+
+omit [SetTheory V] in
+theorem hasFvar_getAppArgs : ∀ (e : Expr), e.hasFvar = false → ∀ x ∈ e.getAppArgs,
+    x.hasFvar = false
+  | .app f a, h, x, hx => by
+    simp only [Expr.hasFvar, Bool.or_eq_false_iff] at h
+    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
+    rcases hx with hx | rfl
+    · exact hasFvar_getAppArgs f h.1 x hx
+    · exact h.2
+  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
+  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
+  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
+
 end ConLeche.Model
