@@ -5,11 +5,10 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.PropRead
 import ConLeche.Verify.EnvWF
 import ConLeche.Verify.InstLevels
-public import ConLeche.Verify.InferIOLeaves
+public import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Knot
 import ConLeche.Verify.KnotInduct
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.InstSpine
 import ConLeche.Verify.IotaReduct

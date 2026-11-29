@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.InferLemmas
+public import ConLeche.Verify.KnotPres
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.Subst
 import ConLeche.Verify.Abstract
@@ -283,823 +283,329 @@ closure. -/
 theorem unfoldDefinition_fvarLeaves {env : Env} (henv : EnvWF env)
     {e e₂ : Expr} (h : unfoldDefinition env e = some e₂) :
     ∀ l ∈ e₂.fvarLeaves, l ∈ e.fvarLeaves := by
-  unfold unfoldDefinition at h
-  revert h
-  match hfn : e.getAppFn with
-  | .const n us => ?_
-  | .bvar _ | .fvar _ _ | .sort _ | .app _ _ | .lam _ _
-  | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ =>
-    intro h; exact nomatch h
-  intro h
-  dsimp only at h
-  revert h
-  match hf : env.find? n with
-  | none => intro h; exact nomatch h
-  | some (.axiomInfo _) => intro h; exact nomatch h
-  | some (.thmInfo _) => intro h; exact nomatch h
-  | some (.indInfo _ _) => intro h; exact nomatch h
-  | some (.ctorInfo _ _ _ _) => intro h; exact nomatch h
-  | some (.recInfo _ _ _ _ _) => intro h; exact nomatch h
-  | some (.defnInfo cv value hint) => ?_
-  intro h
-  dsimp only at h
-  revert h
-  split
-  · intro h
-    simp only [Option.some.injEq] at h
-    subst h
-    intro l hl
-    obtain ⟨-, -, -, -, hval, -⟩ := henv.consts _ (Env.find?_mem hf)
-    obtain ⟨hvc, -, -, -⟩ := hval cv value hint rfl
-    rcases fvarLeaves_mkAppN hl with hl' | ⟨x, hx, hlx⟩
-    · rw [fvarLeaves_eq_nil_of_not_hasFvar
-        (by rw [hasFvar_instantiateLevelParams]; exact hvc)] at hl'
-      cases hl'
-    · exact fvarLeaves_getAppArgs hx l hlx
-  · intro h; exact nomatch h
+  obtain ⟨_, us, _, _, _, -, hf, rfl⟩ := unfoldDefinition_inv h
+  intro l hl
+  rcases fvarLeaves_mkAppN hl with hl' | ⟨x, hx, hlx⟩
+  · rw [fvarLeaves_eq_nil_of_not_hasFvar (unfoldDefinition_value_wf henv hf us).1] at hl'
+    cases hl'
+  · exact fvarLeaves_getAppArgs hx l hlx
 
 /-- Unfolding a definition at the head preserves the bvar bound. -/
 theorem unfoldDefinition_looseBVars {env : Env} (henv : EnvWF env)
     {e e₂ : Expr} (h : unfoldDefinition env e = some e₂)
     (hb : e.looseBVarsBounded 0 = true) :
     e₂.looseBVarsBounded 0 = true := by
-  unfold unfoldDefinition at h
-  revert h
-  match hfn : e.getAppFn with
-  | .const n us => ?_
-  | .bvar _ | .fvar _ _ | .sort _ | .app _ _ | .lam _ _
-  | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ =>
-    intro h; exact nomatch h
-  intro h
-  dsimp only at h
-  revert h
-  match hf : env.find? n with
-  | none => intro h; exact nomatch h
-  | some (.axiomInfo _) => intro h; exact nomatch h
-  | some (.thmInfo _) => intro h; exact nomatch h
-  | some (.indInfo _ _) => intro h; exact nomatch h
-  | some (.ctorInfo _ _ _ _) => intro h; exact nomatch h
-  | some (.recInfo _ _ _ _ _) => intro h; exact nomatch h
-  | some (.defnInfo cv value hint) => ?_
-  intro h
-  dsimp only at h
-  revert h
-  split
-  · intro h
-    simp only [Option.some.injEq] at h
-    subst h
-    obtain ⟨-, -, -, -, hval, -⟩ := henv.consts _ (Env.find?_mem hf)
-    obtain ⟨-, -, -, hvb⟩ := hval cv value hint rfl
-    refine looseBVarsBounded_mkAppN ?_ ?_
-    · rw [looseBVarsBounded_instantiateLevelParams]
-      exact hvb
-    · intro x hx
-      exact looseBVarsBounded_getAppArgs hb x hx
-  · intro h; exact nomatch h
+  obtain ⟨_, us, _, _, _, -, hf, rfl⟩ := unfoldDefinition_inv h
+  exact looseBVarsBounded_mkAppN (unfoldDefinition_value_wf henv hf us).2
+    (looseBVarsBounded_getAppArgs hb)
 
-/-- One head-normalization step only shrinks the leaf closure, over any
-record whose `whnfCore` and `whnf` slots do. -/
-theorem whnfCoreBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
-      ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' →
-        ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    {c : Bool} {d : Nat} {e e' : Expr}
-    (h : whnfCoreBody mode r env c d e = .ok e') : ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves := by
-  cases e with
-  | sort u =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ fun l hl => hl
-  | fvar idx ty =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ fun l hl => hl
-  | forallE ty body =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ fun l hl => hl
-  | lam ty body =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ fun l hl => hl
-  | const n ws =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ fun l hl => hl
-  | lit l0 =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ fun l hl => hl
-  | bvar i =>
-    simp [whnfCoreBody, throw, throwThe, MonadExceptOf.throw] at h
-  | letE tt vv bb =>
-    -- ζ: the body at the value
-    intro l hl
-    have hl' := ihCore (whnfCoreBody_letE_inv h) l hl
-    simp only [fvarLeaves, List.mem_append]
-    rcases fvarLeaves_instantiate1 bb 0 hl' with hb | hb
-    · exact Or.inr hb
-    · exact Or.inl (Or.inr hb)
-  | app f a =>
-    intro l hl
-    obtain ⟨f', hwf, hcase⟩ := whnfCoreBody_app_inv h
-    simp only [fvarLeaves, List.mem_append]
-    rcases hcase with ⟨ty, body, rfl, hbeta⟩ |
-      ⟨e'', hio, hwe''⟩ | rfl
-    · have hl' := ihCore hbeta l hl
-      rcases fvarLeaves_instantiate1 body 0 hl' with hb | hb
-      · exact Or.inl (ihCore hwf l (by simp [fvarLeaves, hb]))
-      · exact Or.inr hb
-    · -- iota step
-      obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj,
-        cvj, cnP, cnF, induct, rl, hfn, hfc, hlen, -, hprep,
-        hmfn, hfj,
-        hrule,
-        hml, hlev, hpeq, hmcerts, -, rfl⟩ :=
-        iotaRec_inv hio
-      -- the major's leaves are the argument's, through the chain in
-      -- either order
-      have hsubM : ∀ l ∈ major.fvarLeaves,
-          l ∈ ((Expr.app f' a).getAppArgs.getD mI (.bvar 0)).fvarLeaves :=
-        prepareMajor_ind hprep
-          (fun x => ∀ l ∈ x.fvarLeaves,
-            l ∈ ((Expr.app f' a).getAppArgs.getD mI (.bvar 0)).fvarLeaves)
-          (fun hw' hP l' hl' => hP l' (ihLoop hw' l' hl'))
-          (fun hl hP l' hl' => by
-            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
-            · exact hP l' (litToCtorIfNat_fvarLeaves l' hl')
-            · have h0 := ihLoop hred l' hl'
-              rw [strLitToConstructor_fvarLeaves] at h0
-              cases h0)
-          (fun hs hP l' hl' => by
-            rcases majorToCtor_inv hs with rfl | ⟨-, -, hall, -⟩
-            · exact hP l' hl'
-            · have := List.all_eq_true.mp hall l' hl'
-              exact hP l' (by simpa using this))
-          (fun l' hl' => hl')
-      have hl2 := ihCore hwe'' l hl
-      have hrf : rl.rhs.hasFvar = false := by
-        obtain ⟨-, -, -, -, -, hrules⟩ := henv.consts _ (Env.find?_mem hfc)
-        exact (hrules cv mI rP isK rules rfl rl (List.mem_of_find?_eq_some hrule)).1
-      obtain ⟨x, hx, hlx⟩ := RecRule.fvarLeaves_iotaReduct hrf hl2
-      · rcases List.mem_append.mp hx with hx | hx
-        · have hll := fvarLeaves_getAppArgs (List.mem_of_mem_take hx)
-            l hlx
-          simp only [fvarLeaves, List.mem_append] at hll
-          rcases hll with hll | hll
-          · exact Or.inl (ihCore hwf l hll)
-          · exact Or.inr hll
-        · have hxa := fvarLeaves_getAppArgs (List.mem_of_mem_drop hx)
-            l hlx
-          have hmj := hsubM l hxa
-          have hll := fvarLeaves_getAppArgs
-            (getD_mem (l := (Expr.app f' a).getAppArgs) (by omega)) l hmj
-          simp only [fvarLeaves, List.mem_append] at hll
-          rcases hll with hll | hll
-          · exact Or.inl (ihCore hwf l hll)
-          · exact Or.inr hll
-    · simp only [fvarLeaves, List.mem_append] at hl
-      rcases hl with hl | hl
-      · exact Or.inl (ihCore hwf l hl)
-      · exact Or.inr hl
-  | proj sn i pe =>
-    intro l hl
-    obtain ⟨e₂, hst, hcase⟩ := whnfCoreBody_proj_inv h
-    have hsub₂ : ∀ l ∈ e₂.fvarLeaves, l ∈ pe.fvarLeaves := by
-      rcases hst with ⟨-, h2⟩ | ⟨-, h2⟩
-      · exact ihCore h2
-      · exact ihLoop h2
-    simp only [fvarLeaves]
-    rcases hcase with rfl | ⟨m, hr, hm⟩
-    · simpa only [fvarLeaves] using hl
-    · have hsub := reduceProjCore_pres
-        (fun x => ∀ l ∈ x.fvarLeaves, l ∈ e₂.fvarLeaves)
-        (fun hx y hy l hl => hx l (fvarLeaves_getAppArgs hy l hl))
-        (fun hw hx l hl => hx l (ihLoop hw l hl))
-        (fun s _ l hl => by
-          rw [strLitToConstructor_fvarLeaves] at hl
-          cases hl)
-        hr (fun l hl => hl)
-      exact hsub₂ l (hsub l (ihCore hm l hl))
+/-! ## The families' closure obligations
 
-/-- The reduction loop only shrinks the leaf closure, over any record
-whose `whnfCore` slot does (induction on the loop's own step budget, task
-#106). -/
-theorem whnfBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
-      ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    {d : Nat} {e e' : Expr} (h : whnfBody r env d e = .ok e') :
-    ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves := by
-  have hloop : ∀ (n : Nat) {d : Nat} {e e' : Expr},
-      whnfLoop r env d n e = .ok e' →
-      ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves := by
-    intro n
-    induction n with
-    | zero => intro _ _ _ h _ _; exact nomatch h
-    | succ n ihN =>
-      intro d e e' h l hl
-      obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
-      rcases hcase with ⟨e₂, hrn, ⟨-, rfl⟩ | hcont⟩ | ⟨-, e₂, hu, hcont⟩ | ⟨-, -, rfl⟩
-      · rcases reduceNat_inv hrn with ⟨k, rfl⟩ | ⟨bn, rfl⟩ <;>
-          simp [Expr.fvarLeaves] at hl
-      · rcases reduceNat_inv hrn with ⟨k, rfl⟩ | ⟨bn, rfl⟩ <;>
-        · have := ihN hcont l hl
-          simp [Expr.fvarLeaves] at this
-      · exact ihCore hwc l
-          (unfoldDefinition_fvarLeaves henv hu l (ihN hcont l hl))
-      · exact ihCore hwc l hl
-  exact hloop whnfLoopFuel h
+Scoping, the leaf closure and the bvar bound are each closed under the
+operations of the knot (`ConLeche/Verify/KnotPres.lean`); the knot-level
+preservation theorems below are `knot_keeps_whnf`/`knot_keeps` at them. -/
 
-/-- Head normalization and the reduction loop only shrink the leaf
-closure. -/
-theorem whnfPres_fvarLeaves {env : Env} (henv : EnvWF env) :
-    (∀ {c : Bool} {d : Nat} {e e' : Expr}, whnfCore mode eager env d e c = .ok e' →
-      ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves) ∧
-    (∀ {d : Nat} {e e' : Expr}, whnf mode eager env d e = .ok e' →
-        ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves) := by
-  have h := knot_induct_sat
-    (fun _ _ e _ e' => ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    (fun _ _ e e' => ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    (fun _ _ _ _ => True) (fun _ _ _ _ => True) (fun _ _ _ _ _ => True) mode env
-    (fun _ _ hr _ _ _ _ h => whnfCoreBody_fvarLeaves henv (fun h => hr.1.1 _ _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => whnfBody_fvarLeaves henv (fun h => hr.1.1 _ _ _ _ h) h)
-    (fun _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ _ _ => trivial) eager
-  exact ⟨fun hx => h.1.1 _ _ _ _ hx, fun hx => h.1.2.1 _ _ _ hx⟩
+section Families
 
-/-- One head-normalization step preserves the bvar bound, over any
-record whose `whnfCore` and `whnf` slots do. -/
-theorem whnfCoreBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
-      e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true)
-    (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → e.looseBVarsBounded 0 = true →
-        e'.looseBVarsBounded 0 = true)
-    {c : Bool} {d : Nat} {e e' : Expr}
-    (h : whnfCoreBody mode r env c d e = .ok e') (hb : e.looseBVarsBounded 0 = true) :
-    e'.looseBVarsBounded 0 = true := by
-  cases e with
-  | sort u =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ hb
-  | fvar idx ty =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ hb
-  | forallE ty body =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ hb
-  | lam ty body =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ hb
-  | const n ws =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ hb
-  | lit l0 =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ hb
-  | bvar i =>
-    simp [whnfCoreBody, throw, throwThe, MonadExceptOf.throw] at h
-  | letE tt vv bb =>
-    -- ζ: the body at the value
+variable {env : Env} {ι : Type}
+
+/-- A stored rule's right-hand side is fvar-free and bvar-closed. -/
+theorem recRule_rhs_wf (henv : EnvWF env) {c : Name} {cv : ConstantVal} {mI rP : Nat}
+    {isK : Bool} {rules : List RecRule} {rl : RecRule}
+    (hfc : env.find? c = some (.recInfo cv mI rP isK rules)) (hrl : rl ∈ rules) :
+    rl.rhs.hasFvar = false ∧ rl.rhs.looseBVarsBounded 0 = true ∧ rP ≤ mI := by
+  obtain ⟨-, -, -, -, -, hrules⟩ := henv.consts _ (Env.find?_mem hfc)
+  obtain ⟨hf, -, -, hb, -⟩ := hrules cv mI rP isK rules rfl rl hrl
+  exact ⟨hf, hb, (henv.rules _ (Env.find?_mem hfc) cv mI rP isK rules rfl rl hrl).1⟩
+
+/-- A stored constant's instantiated type is fvar-free and bvar-closed. -/
+theorem constType_wf (henv : EnvWF env) {n : Name} {ci : ConstantInfo}
+    (hf : env.find? n = some ci) (us : List Level) :
+    (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us).hasFvar
+      = false ∧
+    (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams
+      us).looseBVarsBounded 0 = true := by
+  obtain ⟨htc, -, -, htb, -⟩ := henv.consts _ (Env.find?_mem hf)
+  rw [hasFvar_instantiateLevelParams, looseBVarsBounded_instantiateLevelParams]
+  exact ⟨htc, htb⟩
+
+/-- Abstraction only drops leaves. -/
+theorem Expr.fvarLeaves_abstract1_sub {D : Nat} {l : Nat × Expr} :
+    ∀ (e : Expr) (k : Nat), l ∈ (e.abstract1 D k).fvarLeaves → l ∈ e.fvarLeaves := by
+  intro e
+  induction e with
+  | fvar idx ty => intro k hl; simp only [abstract1] at hl; split at hl <;> simp_all [fvarLeaves]
+  | app _ _ ihf iha =>
+    intro k hl
+    simp only [abstract1, fvarLeaves, List.mem_append] at hl ⊢
+    exact hl.imp (ihf k) (iha k)
+  | lam _ _ iht ihb | forallE _ _ iht ihb =>
+    intro k hl
+    simp only [abstract1, fvarLeaves, List.mem_append] at hl ⊢
+    exact hl.imp (iht k) (ihb (k + 1))
+  | letE _ _ _ iht ihv ihb =>
+    intro k hl
+    simp only [abstract1, fvarLeaves, List.mem_append] at hl ⊢
+    exact hl.imp (Or.imp (iht k) (ihv k)) (ihb (k + 1))
+  | proj _ _ _ ih => intro k hl; simp only [abstract1, fvarLeaves] at hl ⊢; exact ih k hl
+  | bvar _ | sort _ | const _ _ | lit _ => intro k hl; simp [abstract1, fvarLeaves] at hl
+
+/-- The leaves of an instantiation are the body's or the value's. -/
+theorem leaves_instantiate1 {S : Nat × Expr → Prop} {b a : Expr} (k : Nat)
+    (hb : ∀ l ∈ b.fvarLeaves, S l) (ha : ∀ l ∈ a.fvarLeaves, S l) :
+    ∀ l ∈ (b.instantiate1 a k).fvarLeaves, S l :=
+  fun l hl => (fvarLeaves_instantiate1 b k hl).elim (hb l) (ha l)
+
+/-- The leaves of a projection's type are the spine's or the subject's. -/
+theorem leaves_typeAt (henv : EnvWF env) {S : Nat × Expr → Prop} {T : Name} {k : Nat}
+    {entry : ProjEntry} (hfp : env.findProj? T k = some entry) (us : List Level)
+    {targs : List Expr} (hlen : targs.length = entry.numParams) {pe : Expr}
+    (hargs : ∀ a ∈ targs, ∀ l ∈ a.fvarLeaves, S l) (hpe : ∀ l ∈ pe.fvarLeaves, S l) :
+    ∀ l ∈ (entry.typeAt us targs pe).fvarLeaves, S l := by
+  intro l hl
+  rw [ProjEntry.typeAt_eq_instSpine entry us hlen pe] at hl
+  rcases fvarLeaves_instSpine _ hl with hty | ⟨a, ha, hla⟩
+  · rw [fvarLeaves_eq_nil_of_not_hasFvar (projEntry_body_hasFvar henv hfp us)] at hty
+    exact nomatch hty
+  · rcases List.mem_append.mp ha with ha | ha
+    · exact hargs a ha l hla
+    · rcases List.mem_singleton.mp ha with rfl
+      exact hpe l hla
+
+theorem wscoped_reduceOps (henv : EnvWF env) :
+    ReduceOps env (fun (_ : ι) d e => WScoped d e) where
+  zeta h := by simp only [WScoped] at h; exact WScoped.instantiate1_gen h.2.1 0 h.2.2
+  appFn h := by simp only [WScoped] at h; exact h.1
+  appCongr h hf := by simp only [WScoped] at h ⊢; exact ⟨hf, h.2⟩
+  beta h := by simp only [WScoped] at h; exact WScoped.instantiate1_gen h.2 0 h.1.2
+  args h := h.getAppArgs
+  iota _ _ hfc hrl _ _ hv := RecRule.iotaReduct_WScoped (recRule_rhs_wf henv hfc hrl).1 hv
+  litCtor h := litToCtorIfNat_WScoped h
+  strCtor s _ := strLitToConstructor_WScoped s _
+  projSub h := by simpa [WScoped] using h
+  natLit _ := by simp [WScoped]
+  boolLit _ _ := by simp [WScoped]
+  delta hu h := unfoldDefinition_WScoped henv hu h
+
+theorem leaves_reduceOps (henv : EnvWF env) (S : ι → Nat × Expr → Prop) :
+    ReduceOps env (fun i _ e => ∀ l ∈ e.fvarLeaves, S i l) where
+  zeta h := leaves_instantiate1 0 (fun l hl => h l (by simp [fvarLeaves, hl]))
+    (fun l hl => h l (by simp [fvarLeaves, hl]))
+  appFn h l hl := h l (by simp [fvarLeaves, hl])
+  appCongr h hf l hl := by
+    simp only [fvarLeaves, List.mem_append] at hl
+    exact hl.elim (hf l) fun hl => h l (by simp [fvarLeaves, hl])
+  beta h := leaves_instantiate1 0 (fun l hl => h l (by simp [fvarLeaves, hl]))
+    (fun l hl => h l (by simp [fvarLeaves, hl]))
+  args h _ hx l hl := h l (fvarLeaves_getAppArgs hx l hl)
+  iota _ _ hfc hrl _ _ hv l hl := by
+    obtain ⟨x, hx, hlx⟩ := RecRule.fvarLeaves_iotaReduct (recRule_rhs_wf henv hfc hrl).1 hl
+    exact hv x hx l hlx
+  litCtor h l hl := h l (litToCtorIfNat_fvarLeaves l hl)
+  strCtor s _ l hl := by rw [strLitToConstructor_fvarLeaves] at hl; cases hl
+  projSub h l hl := h l (by simpa [fvarLeaves] using hl)
+  natLit _ l hl := by simp [fvarLeaves] at hl
+  boolLit _ _ l hl := by simp [fvarLeaves] at hl
+  delta hu h l hl := h l (unfoldDefinition_fvarLeaves henv hu l hl)
+
+theorem looseBVars_reduceOps (henv : EnvWF env) :
+    ReduceOps env (fun (_ : ι) _ e => e.looseBVarsBounded 0 = true) where
+  zeta h := by
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    exact looseBVarsBounded_instantiate1_gen h.1.2 h.2
+  appFn h := by simp only [looseBVarsBounded, Bool.and_eq_true] at h; exact h.1
+  appCongr h hf := by
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h ⊢; exact ⟨hf, h.2⟩
+  beta h := by
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    exact looseBVarsBounded_instantiate1_gen h.2 h.1.2
+  args h := looseBVarsBounded_getAppArgs h
+  iota _ _ hfc hrl hlen hml hv := by
+    obtain ⟨-, hb, hle⟩ := recRule_rhs_wf henv hfc hrl
+    exact RecRule.iotaReduct_closed hb (iotaVals_length (by rw [hlen]; omega) hml) hv
+  litCtor h := litToCtorIfNat_looseBVars h
+  strCtor s _ := strLitToConstructor_looseBVars s 0
+  projSub h := by simpa [looseBVarsBounded] using h
+  natLit _ := by simp [looseBVarsBounded]
+  boolLit _ _ := by simp [looseBVarsBounded]
+  delta hu h := unfoldDefinition_looseBVars henv hu h
+
+/-- The stuck-major rescue checks its fabrication's scope, bvar bound
+and leaves at run time (`majorToCtor_inv`). -/
+theorem wscoped_major {r : CoreFns} : MajorKeeps mode env (fun (_ : ι) d e => WScoped d e) r :=
+  fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hm => by
+    rcases majorToCtor_inv hs with rfl | h
+    · exact hm
+    · exact WScoped.of_wscopedB h.1
+
+theorem leaves_major (S : ι → Nat × Expr → Prop) {r : CoreFns} :
+    MajorKeeps mode env (fun i _ e => ∀ l ∈ e.fvarLeaves, S i l) r :=
+  fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hm => by
+    rcases majorToCtor_inv hs with rfl | h
+    · exact hm
+    · exact fun l hl => hm l (by simpa using List.all_eq_true.mp h.2.2.1 l hl)
+
+theorem looseBVars_major {r : CoreFns} :
+    MajorKeeps mode env (fun (_ : ι) _ e => e.looseBVarsBounded 0 = true) r :=
+  fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hm => by
+    rcases majorToCtor_inv hs with rfl | h
+    · exact hm
+    · exact h.2.1
+
+/-- Scoped at `d`, with every leaf in `S`. -/
+abbrev ScopedIn (S : Nat × Expr → Prop) (d : Nat) (e : Expr) : Prop :=
+  WScoped d e ∧ ∀ l ∈ e.fvarLeaves, S l
+
+theorem scopedIn_inferOps (henv : EnvWF env) : InferOps env ScopedIn where
+  sort _ := ⟨by simp [WScoped], by simp [fvarLeaves]⟩
+  fvar h hlt := by
+    obtain ⟨hw, hL⟩ := h
+    simp only [WScoped] at hw
+    exact ⟨hw.2.mono (by omega), fun l hl => hL l (by simp [fvarLeaves, hl])⟩
+  const _ hf := ⟨WScoped.of_not_hasFvar (constType_wf henv hf _).1, fun l hl => by
+    rw [fvarLeaves_eq_nil_of_not_hasFvar (constType_wf henv hf _).1] at hl; cases hl⟩
+  natType _ := ⟨by simp [WScoped], by simp [fvarLeaves]⟩
+  strType _ := ⟨by simp [WScoped], by simp [fvarLeaves]⟩
+  lam {S d ty body bt} h ih := by
+    obtain ⟨hw, hL⟩ := h
+    simp only [WScoped] at hw
+    obtain ⟨hwbt, hLbt⟩ := ih (fun l => S l ∨ l = (d, ty)) ⟨hw.1.instantiate1 0 hw.2,
+      leaves_instantiate1 0 (fun l hl => .inl (hL l (by simp [fvarLeaves, hl]))) fun l hl => by
+        simp only [fvarLeaves, List.mem_cons] at hl
+        exact hl.elim .inr fun hl => .inl (hL l (by simp [fvarLeaves, hl]))⟩
+    refine ⟨?_, fun l hl => ?_⟩
+    · simp only [WScoped]; exact ⟨hw.1, WScoped.abstract1 0 hwbt⟩
+    simp only [fvarLeaves, List.mem_append] at hl
+    rcases hl with hl | hl
+    · exact hL l (by simp [fvarLeaves, hl])
+    · obtain ⟨hlbt, hne⟩ := fvarLeaves_abstract1_ne bt 0 hwbt l hl
+      exact (hLbt l hlbt).resolve_right fun h => hne (by rw [h])
+  piInst h hpi := by
+    obtain ⟨hw, hL⟩ := h
+    obtain ⟨hwpi, hLpi⟩ := hpi
+    simp only [WScoped] at hw hwpi
+    exact ⟨WScoped.instantiate1_gen hw.2 0 hwpi.2,
+      leaves_instantiate1 0 (fun l hl => hLpi l (by simp [fvarLeaves, hl]))
+        (fun l hl => hL l (by simp [fvarLeaves, hl]))⟩
+  projType h hfp hlen hargs :=
+    ⟨projEntry_typeAt_WScoped henv hfp _ hlen (fun a ha => (hargs a ha).1)
+      (by simpa [WScoped] using h.1),
+     leaves_typeAt henv hfp _ hlen (fun a ha => (hargs a ha).2)
+      (fun l hl => h.2 l (by simpa [fvarLeaves] using hl))⟩
+
+/-- Bvar-closed, with every leaf annotation bvar-closed. -/
+abbrev BVarClosed (_ : Unit) (_ : Nat) (e : Expr) : Prop :=
+  e.looseBVarsBounded 0 = true ∧ Expr.LeavesBounded e
+
+theorem bvarClosed_inferOps (henv : EnvWF env) : InferOps env BVarClosed where
+  sort _ := ⟨by simp [looseBVarsBounded], fun l hl => by simp [fvarLeaves] at hl⟩
+  fvar {_ _ idx ty} h _ :=
+    ⟨h.2 (idx, ty) (by simp [fvarLeaves]), fun l hl => h.2 l (by simp [fvarLeaves, hl])⟩
+  const _ hf := ⟨(constType_wf henv hf _).2, .of_not_hasFvar (constType_wf henv hf _).1⟩
+  natType _ := ⟨by simp [looseBVarsBounded], fun l hl => by simp [fvarLeaves] at hl⟩
+  strType _ := ⟨by simp [looseBVarsBounded], fun l hl => by simp [fvarLeaves] at hl⟩
+  lam {_ d ty body bt} h ih := by
+    obtain ⟨hb, hL⟩ := h
     simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    exact ihCore (whnfCoreBody_letE_inv h) (looseBVarsBounded_instantiate1_gen hb.1.2 hb.2)
-  | app f a =>
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    obtain ⟨f', hwf, hcase⟩ := whnfCoreBody_app_inv h
-    have hbf' := ihCore hwf hb.1
-    rcases hcase with ⟨ty, body, rfl, hbeta⟩ |
-      ⟨e'', hio, hwe''⟩ | rfl
-    · simp only [looseBVarsBounded, Bool.and_eq_true] at hbf'
-      exact ihCore hbeta
-        (looseBVarsBounded_instantiate1_gen hb.2 hbf'.2)
-    · -- iota step
-      obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj,
-        cvj, cnP, cnF, induct, rl, hfn, hfc, hlen, -, hprep,
-        hmfn, hfj,
-        hrule,
-        hml, hlev, hpeq, hmcerts, -, rfl⟩ :=
-        iotaRec_inv hio
-      have hbapp : (Expr.app f' a).looseBVarsBounded 0 = true := by
-        simp only [looseBVarsBounded, Bool.and_eq_true]
-        exact ⟨hbf', hb.2⟩
-      -- the major's bound variables, through the chain in either order
-      have hbmaj : major.looseBVarsBounded 0 = true :=
-        prepareMajor_ind hprep (fun x => x.looseBVarsBounded 0 = true)
-          (fun hw' hb' => ihLoop hw' hb')
-          (fun hl hb' => by
-            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
-            · exact litToCtorIfNat_looseBVars hb'
-            · exact ihLoop hred (strLitToConstructor_looseBVars s 0))
-          (fun hs hb' => by
-            rcases majorToCtor_inv hs with rfl | ⟨-, hbM, -, -⟩
-            · exact hb'
-            · exact hbM)
-          (looseBVarsBounded_getAppArgs hbapp _ (getD_mem (by omega)))
-      refine ihCore hwe'' ?_
-      obtain ⟨hrPle, -⟩ := henv.rules _ (Env.find?_mem hfc) cv mI rP isK rules rfl rl
-        (List.mem_of_find?_eq_some hrule)
-      refine RecRule.iotaReduct_closed ?_
-        (iotaVals_length (by rw [hlen]; omega) hml) ?_
-      · obtain ⟨-, -, -, -, -, hrules⟩ := henv.consts _ (Env.find?_mem hfc)
-        exact (hrules cv mI rP isK rules rfl rl (List.mem_of_find?_eq_some hrule)).2.2.2.1
-      · intro x hx
-        rcases List.mem_append.mp hx with hx | hx
-        · exact looseBVarsBounded_getAppArgs hbapp _
-            (List.mem_of_mem_take hx)
-        · exact looseBVarsBounded_getAppArgs hbmaj _
-            (List.mem_of_mem_drop hx)
+    obtain ⟨hbbt, hLbt⟩ := ih () ⟨looseBVarsBounded_instantiate1 body 0 hb.2,
+      leaves_instantiate1 0 (fun l hl => hL l (by simp [fvarLeaves, hl])) fun l hl => by
+        simp only [fvarLeaves, List.mem_cons] at hl
+        rcases hl with rfl | hl
+        · exact hb.1
+        · exact hL l (by simp [fvarLeaves, hl])⟩
+    refine ⟨?_, fun l hl => ?_⟩
     · simp only [looseBVarsBounded, Bool.and_eq_true]
-      exact ⟨hbf', hb.2⟩
-  | proj sn i pe =>
-    simp only [looseBVarsBounded] at hb
-    obtain ⟨e₂, hst, hcase⟩ := whnfCoreBody_proj_inv h
-    have hbe₂ : e₂.looseBVarsBounded 0 = true := by
-      rcases hst with ⟨-, h2⟩ | ⟨-, h2⟩
-      · exact ihCore h2 hb
-      · exact ihLoop h2 hb
-    rcases hcase with rfl | ⟨m, hr, hm⟩
-    · simpa [looseBVarsBounded] using hb
-    · exact ihCore hm (reduceProjCore_pres (fun x => x.looseBVarsBounded 0 = true)
-        looseBVarsBounded_getAppArgs ihLoop
-        (fun s _ => strLitToConstructor_looseBVars s 0) hr hbe₂)
+      exact ⟨hb.1, looseBVarsBounded_abstract1 bt 0 hbbt⟩
+    simp only [fvarLeaves, List.mem_append] at hl
+    rcases hl with hl | hl
+    · exact hL l (by simp [fvarLeaves, hl])
+    · exact hLbt l (Expr.fvarLeaves_abstract1_sub bt 0 hl)
+  piInst h hpi := by
+    obtain ⟨hb, hL⟩ := h
+    obtain ⟨hbpi, hLpi⟩ := hpi
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb hbpi
+    exact ⟨looseBVarsBounded_instantiate1_gen hb.2 hbpi.2,
+      leaves_instantiate1 0 (fun l hl => hLpi l (by simp [fvarLeaves, hl]))
+        (fun l hl => hL l (by simp [fvarLeaves, hl]))⟩
+  projType h hfp hlen hargs :=
+    ⟨projEntry_typeAt_looseBVars henv hfp _ hlen (fun a ha => (hargs a ha).1)
+      (by simpa [looseBVarsBounded] using h.1),
+     leaves_typeAt henv hfp _ hlen (fun a ha => (hargs a ha).2)
+      (fun l hl => h.2 l (by simpa [fvarLeaves] using hl))⟩
 
-/-- The reduction loop preserves the bvar bound, over any record whose
-`whnfCore` slot does. -/
-theorem whnfBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
-      e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true)
-    {d : Nat} {e e' : Expr} (h : whnfBody r env d e = .ok e')
-    (hb : e.looseBVarsBounded 0 = true) : e'.looseBVarsBounded 0 = true := by
-  have hloop : ∀ (n : Nat) {d : Nat} {e e' : Expr},
-      whnfLoop r env d n e = .ok e' →
-      e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true := by
-    intro n
-    induction n with
-    | zero => intro _ _ _ h _; exact nomatch h
-    | succ n ihN =>
-      intro d e e' h hb
-      obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
-      have hbe₁ := ihCore hwc hb
-      rcases hcase with ⟨e₂, hrn, ⟨-, rfl⟩ | hcont⟩ | ⟨-, e₂, hu, hcont⟩ | ⟨-, -, rfl⟩
-      · rcases reduceNat_inv hrn with ⟨k, rfl⟩ | ⟨bn, rfl⟩ <;> simp [looseBVarsBounded]
-      · rcases reduceNat_inv hrn with ⟨k, rfl⟩ | ⟨bn, rfl⟩ <;>
-          exact ihN hcont (by simp [looseBVarsBounded])
-      · exact ihN hcont (unfoldDefinition_looseBVars henv hu hbe₁)
-      · exact hbe₁
-  exact hloop whnfLoopFuel h hb
+end Families
 
-/-- Head normalization and the reduction loop preserve the bvar
-bound. -/
-theorem whnfPres_looseBVars {env : Env} (henv : EnvWF env) :
+/-! ## The knot -/
+
+theorem scopedIn_knot {env : Env} (henv : EnvWF env) :
+    (∀ c, Keeps ScopedIn (fun d e => whnfCore mode eager env d e c)) ∧
+      Keeps ScopedIn (whnf mode eager env) ∧ Keeps ScopedIn (inferTypeCore mode eager env) ∧
+      Keeps ScopedIn (inferTypeIO mode eager env) :=
+  knot_keeps ((wscoped_reduceOps henv).and (leaves_reduceOps henv id)) (scopedIn_inferOps henv)
+    fun _ _ _ => wscoped_major.and (leaves_major id)
+
+/-- Head normalization and the reduction loop preserve
+well-scopedness. -/
+theorem whnfPres_WScoped {env : Env} (henv : EnvWF env) :
     (∀ {c : Bool} {d : Nat} {e e' : Expr}, whnfCore mode eager env d e c = .ok e' →
-      e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true) ∧
-    (∀ {d : Nat} {e e' : Expr}, whnf mode eager env d e = .ok e' → e.looseBVarsBounded 0 = true →
-        e'.looseBVarsBounded 0 = true) := by
-  have h := knot_induct_sat
-    (fun _ _ e _ e' => e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true)
-    (fun _ _ e e' => e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true)
-    (fun _ _ _ _ => True) (fun _ _ _ _ => True) (fun _ _ _ _ _ => True) mode env
-    (fun _ _ hr _ _ _ _ h => whnfCoreBody_looseBVars henv (fun h => hr.1.1 _ _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => whnfBody_looseBVars henv (fun h => hr.1.1 _ _ _ _ h) h)
-    (fun _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ _ _ => trivial) eager
-  exact ⟨fun hx => h.1.1 _ _ _ _ hx, fun hx => h.1.2.1 _ _ _ hx⟩
+      WScoped d e → WScoped d e') ∧
+    (∀ {d : Nat} {e e' : Expr}, whnf mode eager env d e = .ok e' →
+      WScoped d e → WScoped d e') :=
+  ⟨fun h hw => ((scopedIn_knot henv).1 _ h (i := fun _ => True) ⟨hw, fun _ _ => trivial⟩).1,
+   fun h hw => ((scopedIn_knot henv).2.1 h (i := fun _ => True) ⟨hw, fun _ _ => trivial⟩).1⟩
+
+/-- Head normalization preserves well-scopedness. -/
+theorem whnfCore_WScoped {env : Env} (henv : EnvWF env)
+    {d : Nat} {e e' : Expr} {c : Bool}
+    (h : whnfCore mode eager env d e c = .ok e') (hw : WScoped d e) : WScoped d e' :=
+  (whnfPres_WScoped henv).1 h hw
+
+/-- The reduction loop preserves well-scopedness. -/
+theorem whnf_WScoped {env : Env} (henv : EnvWF env)
+    {d : Nat} {e e' : Expr}
+    (h : whnf mode eager env d e = .ok e' ) (hw : WScoped d e) : WScoped d e' :=
+  (whnfPres_WScoped henv).2 h hw
+
+theorem inferTypeCore_WScoped {env : Env} (henv : EnvWF env) :
+    ∀ {d : Nat} {e t : Expr},
+      inferTypeCore mode eager env d e = .ok t → WScoped d e → WScoped d t :=
+  fun h hw => ((scopedIn_knot henv).2.2.1 h (i := fun _ => True) ⟨hw, fun _ _ => trivial⟩).1
+
+/-- The knot's io slot preserves scoping. -/
+theorem inferTypeIO_WScoped {env : Env} (henv : EnvWF env)
+    {d : Nat} {e t : Expr}
+    (h : inferTypeIO mode eager env d e = .ok t) (hw : WScoped d e) :
+    WScoped d t :=
+  ((scopedIn_knot henv).2.2.2 h (i := fun _ => True) ⟨hw, fun _ _ => trivial⟩).1
 
 /-- The reduction loop only shrinks the leaf closure. -/
 theorem whnf_fvarLeaves {env : Env} (henv : EnvWF env)
     {d : Nat} {e e' : Expr}
     (h : whnf mode eager env d e = .ok e') :
     ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves :=
-  (whnfPres_fvarLeaves henv).2 h
+  (knot_keeps_whnf (leaves_reduceOps henv id) fun _ _ => leaves_major id).2 h
+    (i := (· ∈ e.fvarLeaves)) fun _ hl => hl
 
 /-- The reduction loop preserves the bvar bound. -/
 theorem whnf_looseBVars {env : Env} (henv : EnvWF env)
     {d : Nat} {e e' : Expr}
     (h : whnf mode eager env d e = .ok e')
     (hb : e.looseBVarsBounded 0 = true) : e'.looseBVarsBounded 0 = true :=
-  (whnfPres_looseBVars henv).2 h hb
-
-/-! ## Preservation through `inferTypeCore` -/
-
-/-- One inference step preserves well-scopedness, over any record whose
-`infer` and `whnf` slots do. -/
-theorem inferBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e → WScoped d t)
-    (ihWh : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
-    {d : Nat} {e t : Expr} (h : inferBody r env d e = .ok t) (hw : WScoped d e) :
-    WScoped d t := by
-  cases e with
-  | sort u =>
-    simp only [inferBody, pure, Except.pure, Except.ok.injEq] at h
-    subst h; simp [WScoped]
-  | fvar idx ty =>
-    simp only [inferBody, pure,
-      Except.pure] at h
-    revert h
-    split
-    · intro h
-      simp only [Except.ok.injEq] at h
-      subst h
-      simp only [WScoped] at hw
-      exact hw.2.mono (by omega)
-    · intro h
-      simp [throw, throwThe, MonadExceptOf.throw] at h
-  | const n ws =>
-    simp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-    revert h
-    cases hf : env.find? n with
-    | none => intro h; exact nomatch h
-    | some ci =>
-      intro h
-      dsimp only at h
-      revert h
-      split
-      · intro h
-        simp only [Except.ok.injEq] at h
-        subst h
-        obtain ⟨htc, -, -, -, -⟩ := henv.consts _ (Env.find?_mem hf)
-        exact WScoped.of_not_hasFvar
-          (by rw [hasFvar_instantiateLevelParams]; exact htc)
-      · intro h; exact nomatch h
-  | lit l0 =>
-    match l0, h with
-    | .natVal n, h => ?natCase
-    | .strVal s, h => ?strCase
-    case strCase =>
-      dsimp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      split
-      case isFalse =>
-        intro h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
-      case isTrue =>
-        intro h
-        simp only [Except.ok.injEq] at h
-        subst h; simp [WScoped]
-    case natCase =>
-      dsimp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      split
-      case isFalse =>
-        intro h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
-      case isTrue =>
-        intro h
-        simp only [Except.ok.injEq] at h
-        subst h; simp [WScoped]
-  | forallE ty body =>
-    obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, -, rfl⟩ :=
-      inferBody_forall_inv h
-    simp [WScoped]
-  | lam ty body =>
-    obtain ⟨tty, u, bt, -, -, hbt, -, -, rfl⟩ :=
-      inferBody_lam_inv h
-    simp only [WScoped] at hw
-    have hwo : WScoped (d + 1) (body.instantiate1 (.fvar d ty)) :=
-      hw.1.instantiate1 0 hw.2
-    have hwbt := ihInf hbt hwo
-    simp only [WScoped]
-    exact ⟨hw.1, WScoped.abstract1 0 hwbt⟩
-  | app f a =>
-    obtain ⟨tf, ty', body', htf, hwh, rfl, -⟩ :=
-      inferBody_app_inv h
-    simp only [WScoped] at hw
-    have hwtf := ihInf htf hw.1
-    have hwPi := ihWh hwh hwtf
-    simp only [WScoped] at hwPi
-    exact WScoped.instantiate1_gen hw.2 0 hwPi.2
-  | proj sn i pe =>
-    obtain ⟨tpe, te, T, us, entry, hte, hwt, hfn, hfp, hlen,
-      hus, -, rfl, -⟩ := inferBody_proj_inv h
-    simp only [WScoped] at hw
-    have hwte := ihInf hte hw
-    have hwPi := ihWh hwt hwte
-    -- task #175 S1: the body at the spine and the subject — the
-    -- stored body is fvar-free and the spine and subject are scoped
-    exact projEntry_typeAt_WScoped henv hfp us hlen
-      (fun a ha => hwPi.getAppArgs a ha) hw
-  | bvar i =>
-    simp [inferBody, throw, throwThe, MonadExceptOf.throw] at h
-  | letE t' v' b' =>
-    obtain ⟨-, -, -, -, -, -, -, hb⟩ := inferBody_letE_inv h
-    simp only [WScoped] at hw
-    exact ihInf hb (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
-
-theorem inferTypeCore_WScoped {env : Env} (henv : EnvWF env) :
-    ∀ {d : Nat} {e t : Expr},
-      inferTypeCore mode eager env d e = .ok t → WScoped d e → WScoped d t := by
-  have h := knot_induct_sat
-    (fun _ d e _ e' => WScoped d e → WScoped d e') (fun _ d e e' => WScoped d e → WScoped d e')
-    (fun _ d e t => WScoped d e → WScoped d t) (fun _ _ _ _ => True)
-    (fun _ _ _ _ _ => True) mode env
-    (fun _ _ hr _ _ _ _ h => whnfCoreBody_WScoped henv (fun h => hr.1.1 _ _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => whnfBody_WScoped henv (fun h => hr.1.1 _ _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => inferBody_WScoped henv (fun h => hr.2 _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial) eager
-  intro _ _ _ hx; exact h.2 _ _ _ hx
-
-/-- One inference step only shrinks the leaf closure, over any record
-whose `infer` slot preserves well-scopedness and shrinks the leaves, and
-whose `whnf` slot shrinks them. -/
-theorem inferBody_fvarLeaves {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihWS : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e → WScoped d t)
-    (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e →
-        ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves)
-    (ihWh : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    {d : Nat} {e t : Expr} (h : inferBody r env d e = .ok t) (hw : WScoped d e) :
-    ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves := by
-  cases e with
-  | sort u =>
-    simp only [inferBody, pure, Except.pure, Except.ok.injEq] at h
-    subst h; intro l hl; simp [fvarLeaves] at hl
-  | fvar idx ty =>
-    simp only [inferBody, pure,
-      Except.pure] at h
-    revert h
-    split
-    · intro h
-      simp only [Except.ok.injEq] at h
-      subst h
-      intro l hl
-      simp [fvarLeaves, hl]
-    · intro h
-      simp [throw, throwThe, MonadExceptOf.throw] at h
-  | const n ws =>
-    simp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-    revert h
-    cases hf : env.find? n with
-    | none => intro h; exact nomatch h
-    | some ci =>
-      intro h
-      dsimp only at h
-      revert h
-      split
-      · intro h
-        simp only [Except.ok.injEq] at h
-        subst h
-        obtain ⟨htc, -, -, -, -⟩ := henv.consts _ (Env.find?_mem hf)
-        intro l hl
-        rw [fvarLeaves_eq_nil_of_not_hasFvar
-          (by rw [hasFvar_instantiateLevelParams]; exact htc)] at hl
-        cases hl
-      · intro h; exact nomatch h
-  | lit l0 =>
-    match l0, h with
-    | .natVal n, h => ?natCase
-    | .strVal s, h => ?strCase
-    case strCase =>
-      dsimp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      split
-      case isFalse =>
-        intro h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
-      case isTrue =>
-        intro h
-        simp only [Except.ok.injEq] at h
-        subst h; intro l hl; simp [fvarLeaves] at hl
-    case natCase =>
-      dsimp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      split
-      case isFalse =>
-        intro h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
-      case isTrue =>
-        intro h
-        simp only [Except.ok.injEq] at h
-        subst h; intro l hl; simp [fvarLeaves] at hl
-  | forallE ty body =>
-    obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, -, rfl⟩ :=
-      inferBody_forall_inv h
-    intro l hl
-    simp [fvarLeaves] at hl
-  | lam ty body =>
-    obtain ⟨tty, u, bt, -, -, hbt, -, -, rfl⟩ :=
-      inferBody_lam_inv h
-    simp only [WScoped] at hw
-    have hwo : WScoped (d + 1) (body.instantiate1 (.fvar d ty)) :=
-      hw.1.instantiate1 0 hw.2
-    have hwbt := ihWS hbt hwo
-    intro l hl
-    simp only [fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · exact Or.inl hl
-    · obtain ⟨hlbt, hlne⟩ := fvarLeaves_abstract1_ne bt 0 hwbt l hl
-      have hlo := ihInf hbt hwo l hlbt
-      rcases fvarLeaves_instantiate1 body 0 hlo with hb | hb
-      · exact Or.inr hb
-      · simp only [fvarLeaves, List.mem_cons] at hb
-        rcases hb with rfl | hb
-        · exact absurd rfl hlne
-        · exact Or.inl hb
-  | app f a =>
-    obtain ⟨tf, ty', body', htf, hwh, rfl, -⟩ :=
-      inferBody_app_inv h
-    simp only [WScoped] at hw
-    intro l hl
-    simp only [fvarLeaves, List.mem_append]
-    rcases fvarLeaves_instantiate1 body' 0 hl with hb | hb
-    · refine Or.inl (ihInf htf hw.1 l ?_)
-      refine ihWh hwh l ?_
-      simp [fvarLeaves, hb]
-    · exact Or.inr hb
-  | proj sn i pe =>
-    obtain ⟨tpe, te, T, us, entry, hte, hwt, hfn, hfp, hlen,
-      hus, -, rfl, -⟩ := inferBody_proj_inv h
-    simp only [WScoped] at hw
-    intro l hl
-    simp only [fvarLeaves]
-    have hsub : ∀ l', l' ∈ te.fvarLeaves → l' ∈ pe.fvarLeaves :=
-      fun l' hl' =>
-      ihInf hte hw l'
-        (ihWh hwt l' hl')
-    -- task #175 S1: the body's leaves come from the spine or the
-    -- subject (the stored body is fvar-free)
-    rw [ProjEntry.typeAt_eq_instSpine entry us hlen pe] at hl
-    rcases fvarLeaves_instSpine _ hl with hty | ⟨a, ha, hla⟩
-    · rw [fvarLeaves_eq_nil_of_not_hasFvar
-        (projEntry_body_hasFvar henv hfp us)] at hty
-      exact nomatch hty
-    · rcases List.mem_append.mp ha with ha | ha
-      · exact hsub l (fvarLeaves_getAppArgs ha l hla)
-      · rcases List.mem_singleton.mp ha with rfl
-        exact hla
-  | bvar i =>
-    simp [inferBody, throw, throwThe, MonadExceptOf.throw] at h
-  | letE t' v' b' =>
-    obtain ⟨-, -, -, -, -, -, -, hb⟩ := inferBody_letE_inv h
-    simp only [WScoped] at hw
-    intro l hl
-    have hl' := ihInf hb
-      (WScoped.instantiate1_gen hw.2.1 0 hw.2.2) l hl
-    simp only [fvarLeaves, List.mem_append]
-    rcases fvarLeaves_instantiate1 b' 0 hl' with hb' | hb'
-    · exact Or.inr hb'
-    · exact Or.inl (Or.inr hb')
+  (knot_keeps_whnf (ι := Unit) (looseBVars_reduceOps henv) fun _ _ => looseBVars_major).2 h
+    (i := ()) hb
 
 theorem inferTypeCore_fvarLeaves {env : Env} (henv : EnvWF env) :
     ∀ {d : Nat} {e t : Expr},
       inferTypeCore mode eager env d e = .ok t → WScoped d e →
-          ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves := by
-  -- the infer step reads the infer slot's scoping: the approximation's
-  -- successes are the knot's, so `inferTypeCore_WScoped` supplies it
-  have h := knot_induct_sat_le
-    (fun _ _ e _ e' => ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    (fun _ _ e e' => ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves)
-    (fun _ d e t => WScoped d e → ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves)
-    (fun _ _ _ _ => True) (fun _ _ _ _ _ => True) mode env
-    (fun _ _ hr _ _ _ _ _ h => whnfCoreBody_fvarLeaves henv (fun h => hr.1.1 _ _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ hr _ _ _ _ h => whnfBody_fvarLeaves henv (fun h => hr.1.1 _ _ _ _ h) h)
-    (fun _ _ hr hle _ _ _ h => inferBody_fvarLeaves henv
-      (fun h => inferTypeCore_WScoped henv (hle.2.2.1 _ _ _ h)) (fun h => hr.2 _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ => trivial) eager
-  intro _ _ _ hx; exact h.2 _ _ _ hx
-
-/-- One inference step preserves the bvar bound, over any record whose
-`infer` and `whnf` slots do. -/
-theorem inferBody_looseBVars {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihInf : ∀ {d : Nat} {e t : Expr}, r.infer d e = .ok t → WScoped d e →
-        e.looseBVarsBounded 0 = true → Expr.LeavesBounded e → t.looseBVarsBounded 0 = true)
-    (ihWh : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → e.looseBVarsBounded 0 = true →
-        e'.looseBVarsBounded 0 = true)
-    {d : Nat} {e t : Expr} (h : inferBody r env d e = .ok t) (hw : WScoped d e)
-    (hb : e.looseBVarsBounded 0 = true) (hLb : Expr.LeavesBounded e) :
-    t.looseBVarsBounded 0 = true := by
-  cases e with
-  | sort u =>
-    simp only [inferBody, pure, Except.pure, Except.ok.injEq] at h
-    subst h; simp [looseBVarsBounded]
-  | fvar idx ty =>
-    simp only [inferBody, pure,
-      Except.pure] at h
-    revert h
-    split
-    · intro h
-      simp only [Except.ok.injEq] at h
-      subst h
-      exact hLb (idx, ty) (by simp [fvarLeaves])
-    · intro h
-      simp [throw, throwThe, MonadExceptOf.throw] at h
-  | const n ws =>
-    simp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-    revert h
-    cases hf : env.find? n with
-    | none => intro h; exact nomatch h
-    | some ci =>
-      intro h
-      dsimp only at h
-      revert h
-      split
-      · intro h
-        simp only [Except.ok.injEq] at h
-        subst h
-        obtain ⟨-, -, -, htb, -⟩ := henv.consts _ (Env.find?_mem hf)
-        rw [looseBVarsBounded_instantiateLevelParams]
-        exact htb
-      · intro h; exact nomatch h
-  | lit l0 =>
-    match l0, h with
-    | .natVal n, h => ?natCase
-    | .strVal s, h => ?strCase
-    case strCase =>
-      dsimp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      split
-      case isFalse =>
-        intro h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
-      case isTrue =>
-        intro h
-        simp only [Except.ok.injEq] at h
-        subst h; simp [looseBVarsBounded]
-    case natCase =>
-      dsimp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      split
-      case isFalse =>
-        intro h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
-      case isTrue =>
-        intro h
-        simp only [Except.ok.injEq] at h
-        subst h; simp [looseBVarsBounded]
-  | forallE ty body =>
-    obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, -, rfl⟩ :=
-      inferBody_forall_inv h
-    simp [looseBVarsBounded]
-  | lam ty body =>
-    obtain ⟨tty, u, bt, -, -, hbt, -, -, rfl⟩ :=
-      inferBody_lam_inv h
-    simp only [WScoped] at hw
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    have hwo : WScoped (d + 1) (body.instantiate1 (.fvar d ty)) :=
-      hw.1.instantiate1 0 hw.2
-    have hbo : (body.instantiate1 (.fvar d ty)).looseBVarsBounded 0
-        = true := looseBVarsBounded_instantiate1 body 0 hb.2
-    have hLbo : Expr.LeavesBounded (body.instantiate1 (.fvar d ty)) := by
-      intro l hl
-      rcases fvarLeaves_instantiate1 body 0 hl with hb' | hb'
-      · exact hLb l (by simp [fvarLeaves, hb'])
-      · simp only [fvarLeaves, List.mem_cons] at hb'
-        rcases hb' with rfl | hb'
-        · exact hb.1
-        · exact hLb l (by simp [fvarLeaves, hb'])
-    have hbbt := ihInf hbt hwo hbo hLbo
-    simp only [looseBVarsBounded, Bool.and_eq_true]
-    exact ⟨hb.1, looseBVarsBounded_abstract1 bt 0 hbbt⟩
-  | app f a =>
-    obtain ⟨tf, ty', body', htf, hwh, rfl, -⟩ :=
-      inferBody_app_inv h
-    simp only [WScoped] at hw
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    have hLbf : Expr.LeavesBounded f := fun l hl =>
-      hLb l (by simp [fvarLeaves, hl])
-    have hbtf := ihInf htf hw.1 hb.1 hLbf
-    have hbPi := ihWh hwh hbtf
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hbPi
-    exact looseBVarsBounded_instantiate1_gen hb.2 hbPi.2
-  | proj sn i pe =>
-    obtain ⟨tpe, te, T, us, entry, hte, hwt, hfn, hfp, hlen,
-      hus, -, rfl, -⟩ := inferBody_proj_inv h
-    simp only [WScoped] at hw
-    simp only [looseBVarsBounded] at hb
-    have hLbe : Expr.LeavesBounded pe := fun l hl => hLb l (by
-      simp only [fvarLeaves]; exact hl)
-    have hbte := ihInf hte hw hb hLbe
-    have hbPi := ihWh hwt hbte
-    -- task #175 S1: the body at bvar-closed arguments is bvar-closed
-    exact projEntry_typeAt_looseBVars henv hfp us hlen
-      (fun a ha => looseBVarsBounded_getAppArgs hbPi _ ha) hb
-  | bvar i =>
-    simp [inferBody, throw, throwThe, MonadExceptOf.throw] at h
-  | letE t' v' b' =>
-    obtain ⟨-, -, -, -, -, -, -, hbd⟩ := inferBody_letE_inv h
-    simp only [WScoped] at hw
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    refine ihInf hbd
-      (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
-      (looseBVarsBounded_instantiate1_gen hb.1.2 hb.2) ?_
-    intro l hl
-    rcases fvarLeaves_instantiate1 b' 0 hl with hl' | hl'
-    · exact hLb l (by simp [fvarLeaves, hl'])
-    · exact hLb l (by simp [fvarLeaves, hl'])
+          ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves :=
+  fun h hw => ((scopedIn_knot henv).2.2.1 h (i := (· ∈ _)) ⟨hw, fun _ hl => hl⟩).2
 
 theorem inferTypeCore_looseBVars {env : Env} (henv : EnvWF env) :
     ∀ {d : Nat} {e t : Expr},
       inferTypeCore mode eager env d e = .ok t → WScoped d e → e.looseBVarsBounded 0 = true →
-          Expr.LeavesBounded e → t.looseBVarsBounded 0 = true := by
-  have h := knot_induct_sat
-    (fun _ _ e _ e' => e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true)
-    (fun _ _ e e' => e.looseBVarsBounded 0 = true → e'.looseBVarsBounded 0 = true)
-    (fun _ d e t => WScoped d e → e.looseBVarsBounded 0 = true → Expr.LeavesBounded e →
-      t.looseBVarsBounded 0 = true) (fun _ _ _ _ => True) (fun _ _ _ _ _ => True) mode env
-    (fun _ _ hr _ _ _ _ h => whnfCoreBody_looseBVars henv (fun h => hr.1.1 _ _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => whnfBody_looseBVars henv (fun h => hr.1.1 _ _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => inferBody_looseBVars henv (fun h => hr.2 _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial) eager
-  intro _ _ _ hx; exact h.2 _ _ _ hx
+          Expr.LeavesBounded e → t.looseBVarsBounded 0 = true :=
+  fun h _ hb hL => ((knot_keeps ((looseBVars_reduceOps henv).and
+    (leaves_reduceOps henv fun _ l => l.2.looseBVarsBounded 0 = true)) (bvarClosed_inferOps henv)
+    fun _ _ _ => looseBVars_major.and (leaves_major _)).2.2.1 h (i := ()) ⟨hb, hL⟩).1
 
 end ConLeche

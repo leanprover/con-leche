@@ -2441,11 +2441,71 @@ theorem natOpResult_shape {c : Name} {a b : Nat} {e₂ : Expr}
   rw [ite_eq_right h16] at h
   exact nomatch h
 
-/-- Literal acceleration produces closed atoms: a literal or a
-`Bool`-constant head. -/
-theorem reduceNat_inv {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
+/-- The fast-path reducts: a literal, or a `Bool` constructor from
+`Nat.beq`/`Nat.ble`. -/
+theorem natOpResult_const {c : Name} {a b : Nat} {bn : Name}
+    (h : natOpResult c a b = some (.const bn [])) :
+    (c = natBeqName ∨ c = natBleName) ∧ (bn = boolTrueName ∨ bn = boolFalseName) := by
+  unfold natOpResult at h
+  by_cases h0 : c = natPredName
+  · rw [ite_eq_left h0] at h; simp at h
+  rw [ite_eq_right h0] at h
+  by_cases h1 : c = natAddName
+  · rw [ite_eq_left h1] at h; simp at h
+  rw [ite_eq_right h1] at h
+  by_cases h2 : c = natSubName
+  · rw [ite_eq_left h2] at h; simp at h
+  rw [ite_eq_right h2] at h
+  by_cases h3 : c = natMulName
+  · rw [ite_eq_left h3] at h; simp at h
+  rw [ite_eq_right h3] at h
+  by_cases h4 : c = natPowName
+  · rw [ite_eq_left h4] at h; simp at h
+  rw [ite_eq_right h4] at h
+  by_cases h5 : c = natDivName
+  · rw [ite_eq_left h5] at h; simp at h
+  rw [ite_eq_right h5] at h
+  by_cases h6 : c = natModName
+  · rw [ite_eq_left h6] at h; simp at h
+  rw [ite_eq_right h6] at h
+  by_cases h7 : c = natGcdName
+  · rw [ite_eq_left h7] at h; simp at h
+  rw [ite_eq_right h7] at h
+  by_cases h8 : c = natLandName
+  · rw [ite_eq_left h8] at h; simp at h
+  rw [ite_eq_right h8] at h
+  by_cases h9 : c = natLorName
+  · rw [ite_eq_left h9] at h; simp at h
+  rw [ite_eq_right h9] at h
+  by_cases h10 : c = natXorName
+  · rw [ite_eq_left h10] at h; simp at h
+  rw [ite_eq_right h10] at h
+  by_cases h11 : c = natShiftLeftName
+  · rw [ite_eq_left h11] at h; simp at h
+  rw [ite_eq_right h11] at h
+  by_cases h12 : c = natShiftRightName
+  · rw [ite_eq_left h12] at h; simp at h
+  rw [ite_eq_right h12] at h
+  by_cases hb : c = natBeqName
+  · rw [ite_eq_left hb] at h
+    simp only [Option.some.injEq, Expr.const.injEq] at h
+    refine ⟨Or.inl hb, ?_⟩
+    split at h <;> simp_all
+  rw [ite_eq_right hb] at h
+  by_cases hl : c = natBleName
+  · rw [ite_eq_left hl] at h
+    simp only [Option.some.injEq, Expr.const.injEq] at h
+    refine ⟨Or.inr hl, ?_⟩
+    split at h <;> simp_all
+  rw [ite_eq_right hl] at h
+  exact nomatch h
+
+/-- Literal acceleration's reducts, precisely: a literal, or a `Bool`
+constructor. -/
+theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
     (h : reduceNat r env d e = .ok (some e₂)) :
-    (∃ n, e₂ = .lit (.natVal n)) ∨ (∃ bn, e₂ = .const bn []) := by
+    (∃ n, e₂ = .lit (.natVal n)) ∨
+    (∃ bn, e₂ = .const bn [] ∧ (bn = boolTrueName ∨ bn = boolFalseName)) := by
   revert h
   match e with
   | .app (.const c []) a => ?_
@@ -2467,8 +2527,7 @@ theorem reduceNat_inv {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
     intro h; simp [reduceNat, pure, Except.pure] at h
   | .app (.app (.const c (_ :: _)) _) _ =>
     intro h; simp [reduceNat, pure, Except.pure] at h
-  · -- unary heads: `succ` folding or the `pred` fast path
-    intro h
+  · intro h
     simp only [reduceNat, Bind.bind, Except.bind] at h
     revert h
     split
@@ -2487,12 +2546,11 @@ theorem reduceNat_inv {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
         exact Or.inl ⟨n + 1, h.symm⟩
       | none => intro h; simp [pure, Except.pure] at h
     · intro h; simp [pure, Except.pure] at h
-  · -- binary fast paths
-    intro h
+  · intro h
     simp only [reduceNat, Bind.bind, Except.bind] at h
     revert h
     split
-    · -- first argument first; the second only behind a literal (D15)
+    · rename_i hcond
       intro h
       revert h
       cases hw1 : r.whnf d a with
@@ -2522,9 +2580,48 @@ theorem reduceNat_inv {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
             rw [hres] at h
             simp only [pure, Except.pure, Except.ok.injEq,
               Option.some.injEq] at h
-            exact h ▸ natOpResult_shape hres
+            subst h
+            rcases natOpResult_shape hres with hl | ⟨bn, rfl⟩
+            · exact Or.inl hl
+            · obtain ⟨-, hb⟩ := natOpResult_const hres
+              exact Or.inr ⟨bn, rfl, hb⟩
         | none => intro h; simp [pure, Except.pure] at h
     · intro h; simp [pure, Except.pure] at h
+
+/-- Literal acceleration produces closed atoms: a literal or a
+`Bool`-constant head. -/
+theorem reduceNat_inv {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
+    (h : reduceNat r env d e = .ok (some e₂)) :
+    (∃ n, e₂ = .lit (.natVal n)) ∨ (∃ bn, e₂ = .const bn []) :=
+  (reduceNat_inv_bool h).imp id fun ⟨bn, h, _⟩ => ⟨bn, h⟩
+
+/-- **Inversion of δ**: the head is a stored definition, and the reduct
+is its level-instantiated value applied to the arguments. -/
+theorem unfoldDefinition_inv {env : Env} {e e₂ : Expr} (h : unfoldDefinition env e = some e₂) :
+    ∃ n us cv v hint, e.getAppFn = .const n us ∧ env.find? n = some (.defnInfo cv v hint) ∧
+      e₂ = Expr.mkAppN (v.instantiateLevelParams cv.levelParams us) e.getAppArgs := by
+  unfold unfoldDefinition at h
+  split at h
+  · rename_i n us hfn
+    split at h
+    · rename_i cv v hint hf
+      split at h
+      · exact ⟨n, us, cv, v, hint, hfn, hf, (Option.some.inj h).symm⟩
+      · exact nomatch h
+    · exact nomatch h
+  · exact nomatch h
+
+/-- The δ reduct's value is a stored definition's, which `EnvWF` makes
+fvar-free and bvar-closed. -/
+theorem unfoldDefinition_value_wf {env : Env} (henv : EnvWF env) {n : Name} {cv : ConstantVal}
+    {v : Expr} {hint : ReducibilityHint} (hf : env.find? n = some (.defnInfo cv v hint))
+    (us : List Level) :
+    (v.instantiateLevelParams cv.levelParams us).hasFvar = false ∧
+      (v.instantiateLevelParams cv.levelParams us).looseBVarsBounded 0 = true := by
+  obtain ⟨-, -, -, -, hval, -⟩ := henv.consts _ (Env.find?_mem hf)
+  obtain ⟨hvc, -, -, hvb⟩ := hval cv v hint rfl
+  rw [hasFvar_instantiateLevelParams, looseBVarsBounded_instantiateLevelParams]
+  exact ⟨hvc, hvb⟩
 
 /-- Unfolding a definition at the head preserves well-scopedness (the
 stored value is closed by environment well-formedness). -/
@@ -2532,168 +2629,9 @@ theorem unfoldDefinition_WScoped {env : Env} (henv : EnvWF env)
     {d : Nat} {e e₂ : Expr}
     (h : unfoldDefinition env e = some e₂) (hw : WScoped d e) :
     WScoped d e₂ := by
-  unfold unfoldDefinition at h
-  revert h
-  match hfn : e.getAppFn with
-  | .const n us => ?_
-  | .bvar _ | .fvar _ _ | .sort _ | .app _ _ | .lam _ _
-  | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ =>
-    intro h; exact nomatch h
-  intro h
-  dsimp only at h
-  revert h
-  match hf : env.find? n with
-  | none => intro h; exact nomatch h
-  | some (.axiomInfo _) => intro h; exact nomatch h
-  | some (.thmInfo _) => intro h; exact nomatch h
-  | some (.indInfo _ _) => intro h; exact nomatch h
-  | some (.ctorInfo _ _ _ _) => intro h; exact nomatch h
-  | some (.recInfo _ _ _ _ _) => intro h; exact nomatch h
-  | some (.defnInfo cv value hint) => ?_
-  intro h
-  dsimp only at h
-  revert h
-  split
-  · intro h
-    simp only [Option.some.injEq] at h
-    subst h
-    obtain ⟨-, -, -, -, hval, -⟩ := henv.consts _ (Env.find?_mem hf)
-    obtain ⟨hvc, -, -, -⟩ := hval cv value hint rfl
-    refine Expr.WScoped.mkAppN
-      (WScoped.of_not_hasFvar (by
-        rw [hasFvar_instantiateLevelParams]; exact hvc)) ?_
-    intro x hx
-    exact hw.getAppArgs x hx
-  · intro h; exact nomatch h
-
-/-- **One head-normalization step preserves well-scopedness**, over any
-record whose `whnfCore` and `whnf` slots do. -/
-theorem whnfCoreBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
-      WScoped d e → WScoped d e')
-    (ihLoop : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
-    {c : Bool} {d : Nat} {e e' : Expr}
-    (h : whnfCoreBody mode r env c d e = .ok e') (hw : WScoped d e) : WScoped d e' := by
-  cases e with
-  | sort _ | fvar _ _ | forallE _ _ | lam _ _ | const _ _ | lit _ =>
-    simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ hw
-  | bvar i =>
-    simp [whnfCoreBody, throw, throwThe, MonadExceptOf.throw] at h
-  | letE tt vv bb =>
-    -- ζ: the body at the value
-    simp only [WScoped] at hw
-    exact ihCore (whnfCoreBody_letE_inv h) (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
-  | app f a =>
-    simp only [WScoped] at hw
-    obtain ⟨f', hwf, hcase⟩ := whnfCoreBody_app_inv h
-    have hwf' : WScoped d f' := ihCore hwf hw.1
-    rcases hcase with ⟨ty, body, rfl, hbeta⟩ |
-      ⟨e'', hio, hwe''⟩ | rfl
-    · simp only [WScoped] at hwf'
-      exact ihCore hbeta (WScoped.instantiate1_gen hw.2 0 hwf'.2)
-    · -- iota step
-      obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj,
-        cvj, cnP, cnF, induct, rl, hfn, hfc, hlen, -, hprep,
-        hmfn, hfj,
-        hrule,
-        hml, hlev, hpeq, hmcerts, -, rfl⟩ :=
-        iotaRec_inv hio
-      have hwapp : WScoped d (Expr.app f' a) := by
-        simp only [WScoped]
-        exact ⟨hwf', hw.2⟩
-      have hargs : ∀ x, x ∈ (Expr.app f' a).getAppArgs → WScoped d x :=
-        fun x hx => hwapp.getAppArgs x hx
-      have hrf : rl.rhs.hasFvar = false := by
-        obtain ⟨-, -, -, -, -, hrules⟩ := henv.consts _ (Env.find?_mem hfc)
-        exact (hrules cv mI rP isK rules rfl rl (List.mem_of_find?_eq_some hrule)).1
-      -- the major's scoping, through the chain in either order
-      have hmajw : WScoped d major :=
-        prepareMajor_ind hprep (WScoped d)
-          (fun hw' hwe => ihLoop hw' hwe)
-          (fun hl hwe => by
-            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
-            · exact litToCtorIfNat_WScoped hwe
-            · exact ihLoop hred (strLitToConstructor_WScoped s d))
-          (fun hs hwe => by
-            rcases majorToCtor_inv hs with rfl | ⟨hwsc, -, -, -⟩
-            · exact hwe
-            · exact WScoped.of_wscopedB hwsc)
-          (hargs _ (getD_mem (by omega)))
-      refine ihCore hwe'' ?_
-      refine RecRule.iotaReduct_WScoped hrf ?_
-      intro x hx
-      rcases List.mem_append.mp hx with hx | hx
-      · exact hargs _ (List.mem_of_mem_take hx)
-      · exact hmajw.getAppArgs _ (List.mem_of_mem_drop hx)
-    · simp only [WScoped]
-      exact ⟨hwf', hw.2⟩
-  | proj sn i pe =>
-    simp only [WScoped] at hw
-    obtain ⟨e₂, hst, hcase⟩ := whnfCoreBody_proj_inv h
-    have hwe₂ : WScoped d e₂ := by
-      rcases hst with ⟨-, h2⟩ | ⟨-, h2⟩
-      · exact ihCore h2 hw
-      · exact ihLoop h2 hw
-    rcases hcase with rfl | ⟨m, hr, hm⟩
-    · simpa [WScoped] using hw
-    · exact ihCore hm (reduceProjCore_pres (WScoped d)
-        (fun hx => hx.getAppArgs) ihLoop
-        (fun s _ => strLitToConstructor_WScoped s d) hr hwe₂)
-
-/-- **The reduction loop preserves well-scopedness**, over any record
-whose `whnfCore` slot does: the chain is iteration on the loop's own
-step budget (task #106), an induction on that budget. -/
-theorem whnfBody_WScoped {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (ihCore : ∀ {c : Bool} {d : Nat} {e e' : Expr}, r.whnfCore c d e = .ok e' →
-      WScoped d e → WScoped d e')
-    {d : Nat} {e e' : Expr} (h : whnfBody r env d e = .ok e') (hw : WScoped d e) :
-    WScoped d e' := by
-  have hloop : ∀ (n : Nat) {d : Nat} {e e' : Expr},
-      whnfLoop r env d n e = .ok e' → WScoped d e → WScoped d e' := by
-    intro n
-    induction n with
-    | zero => intro _ _ _ h _; exact nomatch h
-    | succ n ihN =>
-      intro d e e' h hw
-      obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
-      have hwe₁ : WScoped d e₁ := ihCore hwc hw
-      rcases hcase with ⟨e₂, hrn, ⟨-, rfl⟩ | hcont⟩ | ⟨-, e₂, hu, hcont⟩ | ⟨-, -, rfl⟩
-      · rcases reduceNat_inv hrn with ⟨k, rfl⟩ | ⟨bn, rfl⟩ <;> simp [WScoped]
-      · rcases reduceNat_inv hrn with ⟨k, rfl⟩ | ⟨bn, rfl⟩ <;>
-          exact ihN hcont (by simp [WScoped])
-      · exact ihN hcont (unfoldDefinition_WScoped henv hu hwe₁)
-      · exact hwe₁
-  exact hloop whnfLoopFuel h hw
-
-/-- Head normalization and the reduction loop preserve
-well-scopedness (knot induction over the two step lemmas). -/
-theorem whnfPres_WScoped {env : Env} (henv : EnvWF env) :
-    (∀ {c : Bool} {d : Nat} {e e' : Expr}, whnfCore mode eager env d e c = .ok e' →
-      WScoped d e → WScoped d e') ∧
-    (∀ {d : Nat} {e e' : Expr}, whnf mode eager env d e = .ok e' →
-      WScoped d e → WScoped d e') := by
-  have h := knot_induct_sat
-    (fun _ d e _ e' => WScoped d e → WScoped d e') (fun _ d e e' => WScoped d e → WScoped d e')
-    (fun _ _ _ _ => True) (fun _ _ _ _ => True) (fun _ _ _ _ _ => True) mode env
-    (fun _ _ hr _ _ _ _ h => whnfCoreBody_WScoped henv (fun h => hr.1.1 _ _ _ _ h)
-      (fun h => hr.1.2.1 _ _ _ h) h)
-    (fun _ _ hr _ _ _ h => whnfBody_WScoped henv (fun h => hr.1.1 _ _ _ _ h) h)
-    (fun _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ _ _ => trivial) eager
-  exact ⟨fun hx => h.1.1 _ _ _ _ hx, fun hx => h.1.2.1 _ _ _ hx⟩
-
-/-- Head normalization preserves well-scopedness. -/
-theorem whnfCore_WScoped {env : Env} (henv : EnvWF env)
-    {d : Nat} {e e' : Expr} {c : Bool}
-    (h : whnfCore mode eager env d e c = .ok e') (hw : WScoped d e) : WScoped d e' :=
-  (whnfPres_WScoped henv).1 h hw
-
-/-- The reduction loop preserves well-scopedness. -/
-theorem whnf_WScoped {env : Env} (henv : EnvWF env)
-    {d : Nat} {e e' : Expr}
-    (h : whnf mode eager env d e = .ok e' ) (hw : WScoped d e) : WScoped d e' :=
-  (whnfPres_WScoped henv).2 h hw
+  obtain ⟨_, us, _, _, _, -, hf, rfl⟩ := unfoldDefinition_inv h
+  exact Expr.WScoped.mkAppN (WScoped.of_not_hasFvar (unfoldDefinition_value_wf henv hf us).1)
+    hw.getAppArgs
 
 /-- The major chain preserves well-scopedness, over any record whose
 `whnf` slot does (an instance of `prepareMajor_ind`). -/
