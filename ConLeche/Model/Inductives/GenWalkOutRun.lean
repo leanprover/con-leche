@@ -98,6 +98,8 @@ docstring). -/
         ((kinds.getD tc []).getD j []) nds cur) ts →
     tc < p.k ∧ r.1 < (blkCtor p tc j).2 ∧ r.1 < nds.length ∧
     (∃ b, ((kinds.getD tc []).getD j [])[r.1]? = some (.nested b)) ∧
+    (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ds.length =
+      (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc ∧
     ∀ (bs : List Expr) (w : Expr) (n : Name) (us : List Level),
       nds[r.1]? = some (closeTelescope bs (p.nP + p.k + r.1) w) → w.getAppFn = .const n us →
       (∀ x ∈ bs, x.looseBVarsBounded 0 = true) → w.looseBVarsBounded 0 = true →
@@ -383,7 +385,10 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
   have hgW : genW R.g (genCtorAt R.g R.rd c j) r.1 = ws.getD r.1 default := by
     simp only [genW, genFvs, hgx, hop, hws', Option.map_some, Option.getD_some]
   have hciN : (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc = M₀t.nPc := by rw [hciT]
-  refine ⟨htck, hi, by rw [hndl]; exact hi, ?_⟩
+  have hdsN : (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ds.length =
+      (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc := by rw [hciT]; exact hdsLen
+  suffices H : (∃ b, ((kinds.getD tc []).getD j [])[r.1]? = some (.nested b)) ∧ _ from
+    ⟨htck, hi, by rw [hndl]; exact hi, H.1, hdsN, H.2⟩
   cases k with
   | ordinary =>
     exfalso
