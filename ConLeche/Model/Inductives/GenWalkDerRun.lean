@@ -5,6 +5,8 @@ public import ConLeche.Model.Inductives.GenWalkDerSyn
 import ConLeche.Model.Inductives.GenWalkDerRes
 import ConLeche.Model.Inductives.GenWalkDerOwn
 import ConLeche.Model.Inductives.GenWalkDomOutRun
+import ConLeche.Verify.EnvBound
+import ConLeche.Semantics.Inductives.BlockConsFind
 
 public section
 
@@ -155,5 +157,124 @@ theorem derRead {env₁ : Env} {m₁ : EnvModelS V env₁} (hoff₁ : OffBase en
       simpa [derHi] using hcl' _ _ hP (by simpa [derHi] using hO') hlt⟩
 
 end Read
+
+/-! ## Small facts -/
+
+section Facts
+
+variable {V : Type w} [SetTheory V]
+
+/-- **A class's member status is its inductive's membership** (the class majors' two arms). -/
+theorem genCi_member_iff {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out) {c : Nat}
+    (hc : c < out.length) :
+    (genCi R.g R.rd c).member = none ↔ (genCi R.g R.rd c).ind ∉ p.memberNames := by
+  obtain ⟨-, cls, -, -, M₀, nfs₀, -, hcl, -, -, hMs, -, -, ⟨CM⟩, -⟩ := genOut_cls R hc
+  have hci : genCi R.g R.rd c = { M₀ with nfs := nfs₀ } := by
+    simp only [genCi, genClsOf, GenRecRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
+      hcl, Option.getD_some, hMs]
+  rw [hci]
+  show M₀.member = none ↔ M₀.ind ∉ p.memberNames
+  cases hmt : M₀.member with
+  | none =>
+    obtain ⟨-, hfi, -⟩ := CM.outside_of hmt
+    refine ⟨fun _ hmem => ?_, fun _ => rfl⟩
+    have := List.findIdx?_eq_none_iff.mp hfi _ hmem
+    simp at this
+  | some t =>
+    obtain ⟨hfi, -⟩ := CM.member_of hmt
+    obtain ⟨hlt', hget, -⟩ := List.findIdx?_eq_some_iff_getElem.mp hfi
+    refine ⟨fun h => (nomatch h), fun h => absurd ?_ h⟩
+    have := beq_iff_eq.mp hget
+    rw [← this]; exact List.getElem_mem _
+
+/-- **An outside class's container, at the walk's context** (`targetCtorsOf` at the
+constructors' environment read at the formers'). -/
+theorem genRun_cont {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : NestState}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    {sortsss : List (List (List Level))}
+    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (R : GenRecRun .verified (mkFEnv env₁) env₁
+      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
+    (hfind : ∀ n, R.ctx.find? n = env₁.find? n) {c : Nat} (hc : c < out.length)
+    (hm : (genCi R.g R.rd c).member = none) :
+    ConLeche.nestContainer R.ctx (genCi R.g R.rd c).ind =
+      some ((genCi R.g R.rd c).nPc, (genCi R.g R.rd c).ctors) := by
+  have hnm := (genCi_member_iff R hc).mp hm
+  obtain ⟨-, cls, -, -, M₀, nfs₀, -, hcl, -, -, hMs, -, -, ⟨CM⟩, -⟩ := genOut_cls R hc
+  have hci : genCi R.g R.rd c = { M₀ with nfs := nfs₀ } := by
+    simp only [genCi, genClsOf, GenRecRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
+      hcl, Option.getD_some, hMs]
+  rw [hci] at hm hnm ⊢
+  obtain ⟨_, -, -, hct, -, -, hinst, -⟩ := CM.outside_of hm
+  obtain ⟨cvI, capsI, hfI⟩ := targetOutsideInst_find hinst
+  rw [ConLeche.mkFEnv_find?] at hfI
+  have hfI₁ := ConLeche.Semantics.consBlockCtors_find?_indInfo hfI
+  rw [targetCtorsOf_mkFEnv, nestContainer_blockCtors hCtors hnm (by rw [hfI₁]; rfl),
+    ← nestContainer_ctx hfind] at hct
+  exact hct
+
+/-- Below the parameters a node's true valuation is the prefix's. -/
+theorem nlValS_lt_nP {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (ns : List PosTree)
+    (ψ : Name → Nat) (xs : List V) (b : Nat) {v : Nat} (hv : v < ctx.nP) :
+    nlValS mC ctx ns ψ xs b v = xs.getD v empty := by
+  unfold nlValS nodeValS replVal
+  rw [ConLeche.nestHoleImg_lt_nP hv]
+  rfl
+
+/-- Two stacks reading a level back alike give it one true value. -/
+theorem nlValS_eq_of_img {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx)
+    (ns : List PosTree) (ψ : Name → Nat) (xs : List V) {b b' l : Nat}
+    (h : ConLeche.nestHoleImg ctx (ns.getD (b - 1) default).occ l =
+      ConLeche.nestHoleImg ctx (ns.getD (b' - 1) default).occ l) :
+    nlValS mC ctx ns ψ xs b l = nlValS mC ctx ns ψ xs b' l := by
+  unfold nlValS nodeValS replVal
+  rw [h]
+
+theorem mkAppN_const_inj {N N' : Name} {lv lv' : List Level} {P P' : List Expr}
+    (h : Expr.mkAppN (.const N lv) P = Expr.mkAppN (.const N' lv') P') :
+    N = N' ∧ lv = lv' ∧ P = P' := by
+  have h1 := congrArg Expr.getAppFn h
+  have h2 := congrArg Expr.getAppArgs h
+  rw [ConLeche.Expr.getAppFn_mkAppN, ConLeche.Expr.getAppFn_mkAppN] at h1
+  rw [ConLeche.Expr.getAppArgs_mkAppN, ConLeche.Expr.getAppArgs_mkAppN] at h2
+  simp only [Expr.getAppFn, Expr.const.injEq] at h1
+  simp only [Expr.getAppArgs, List.nil_append] at h2
+  exact ⟨h1.1, h1.2, h2⟩
+
+/-- **A node's own group hole reads back as the group member at the key** (the frame's
+constructors' stack). -/
+theorem derStk_grpImg {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env} {ctx : NestCtx}
+    {u : PosTree} (hok : PosNodeOk ops env ctx u) {k : Nat} (hk : k < u.grp.length) :
+    ConLeche.nestHoleImg ctx (derStk ctx u) (ctx.hiAt u.anc.length + k) =
+      some (Expr.mkAppN (.const u.grp[k].1 u.key.lvls) (u.key.ds.map (nodeRb ctx u.occ))) := by
+  have hSl : (derStk ctx u).length = u.grp.length + u.anc.length := by
+    simp [derStk, ConLeche.grpNews]
+  have hrev : (derStk ctx u).reverse = u.anc.reverse ++
+      ConLeche.grpNews u.key.lvls u.key.ds (ctx.hiAt u.anc.length) u.grp := by
+    simp [derStk]
+  have hh : (derStk ctx u).reverse[u.anc.length + k]? = some
+      { key := ⟨u.grp[k].1, u.key.lvls, u.key.ds⟩, base := ctx.hiAt u.anc.length,
+        nIdx := u.grp[k].2.piBinders.1.length } := by
+    rw [hrev, List.getElem?_append_right (by simp), List.length_reverse,
+      Nat.add_sub_cancel_left]
+    simp [ConLeche.grpNews, hk]
+  have himg := ConLeche.nestHoleImg_frame (ctx := ctx) hh
+  have hiE : ctx.hiAt (u.anc.length + k) = ctx.hiAt u.anc.length + k := by
+    simp only [NestCtx.hiAt]; omega
+  rw [hiE] at himg
+  rw [himg]
+  have hdrop : (derStk ctx u).drop ((derStk ctx u).length - (u.anc.length + k)) =
+      (ConLeche.grpNews u.key.lvls u.key.ds (ctx.hiAt u.anc.length) u.grp).reverse.drop
+        (u.grp.length - k) ++ u.anc := by
+    rw [hSl, show u.grp.length + u.anc.length - (u.anc.length + k) = u.grp.length - k by omega]
+    simp only [derStk]
+    exact List.drop_append_of_le_length (by simp [ConLeche.grpNews])
+  rw [hdrop]
+  simp only
+  rw [entryDs_readback hok _]
+
+end Facts
 
 end ConLeche.Model
