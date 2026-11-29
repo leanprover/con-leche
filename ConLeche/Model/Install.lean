@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.BasisStepS
 public import ConLeche.Model.RecRulesConsS
 public import ConLeche.Model.NatEqsS
-public import ConLeche.Model.DivModS
+import ConLeche.Model.DivModS
 public import ConLeche.Model.Env.CanonCrestS
 
 public section
@@ -121,10 +121,10 @@ theorem EnvLawsS.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → L
     fun _ _ _ _ _ _ _ hf hn => by rw [hf] at hn; exact nomatch hn
   reduce_ops c hc cv hf hp := by
     obtain ⟨hs, hid⟩ := h.reduce_ops c hc cv hf hp
-    refine ⟨hs, fun vals x hx => ?_⟩
+    refine ⟨hs, fun x hx => ?_⟩
     rw [← hM _ hs] at hx
     rw [← hM c (by rw [hf]; rfl)]
-    exact hid vals x hx
+    exact hid x hx
   tower_ok φ := towerOkS_ext (EnvExtS.refl env) hwf h.proj_ok hM (h.tower_ok φ)
   basis_pinned n ci hf hres := by
     obtain ⟨h1, h2, h3⟩ := h.basis_pinned n ci hf hres

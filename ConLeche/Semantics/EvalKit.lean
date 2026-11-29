@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Semantics.EvalTele
 public import ConLeche.Verify.SubstFvars
-public import ConLeche.Verify.Subst
+import ConLeche.Verify.Subst
 
 @[expose] public section
 

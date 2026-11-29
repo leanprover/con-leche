@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Model.Modular.Sees
+public import ConLeche.Model.Fold
 public import ConLeche.Verify.Driver.SeesMoves
 public import ConLeche.Verify.Driver.ComposeCompare
 public import ConLeche.Driver.Cli
@@ -44,7 +45,7 @@ universe w
 
 /-- **The family of an accepted compared run, over the challenge's closure through its own
 directories** (see the module docstring). -/
-theorem compare_sees_isModel (V : Type w) [SetTheory V] {C S : Name}
+theorem compare_sees_isModel (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {C S : Name}
     {fs : FS} {T D : SearchPath}
     (Cg : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ Cg, Graph.NodeOk (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs
@@ -69,7 +70,7 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V] {C S : Name}
   obtain ⟨_, w0, -⟩ := acc C hC
   let R := Run.ofCompare C S Cg rk good edges inj plain acc w0
   have hnames : R.names = Cg.map (·.1) := Run.ofCompare_names C S Cg rk good edges inj plain acc _
-  obtain ⟨model, hM, hS⟩ := Run.sees_isModel V R (fun _ => rfl)
+  obtain ⟨model, hM, hS⟩ := Run.sees_isModel V hind R (fun _ => rfl)
   intro fs' hag
   have hf := readFiles_iff_of_agree hag
   have hmem : ∀ m, InClosure (trustedOr T D : Roots) fs' #[C] m → m ∈ R.names := by
@@ -92,7 +93,7 @@ theorem inst_false {e : Expr} {ks : List Name} {us : List Level}
 /-- **An accepted compared run holds no constant of type `False`** in a module of the challenge's
 closure through its own directories: the constant is stored, as itself or as the copy it is, in
 its module's own environment of the run, which has a model (`Model.no_constant_of_False`). -/
-theorem compare_no_False (V : Type w) [SetTheory V] {C S : Name}
+theorem compare_no_False (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {C S : Name}
     {fs : FS} {T D : SearchPath}
     (Cg : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ Cg, Graph.NodeOk (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs
@@ -124,18 +125,19 @@ theorem compare_no_False (V : Type w) [SetTheory V] {C S : Name}
   let i := R.rk m
   have hok : ∀ j ≤ i, Modular.LocalOk pins R.dev j :=
     fun j _ => R.localOk j
-  obtain ⟨mm, -⟩ := Model.Modular.modularModels (V := V) (pins := pins) hok
-  obtain ⟨mp, -⟩ := (mm i (by omega)).2.2.2.2
+  obtain ⟨mm, -⟩ := Model.Modular.modularModels (V := V) (pins := pins) hind hok
+  obtain ⟨-, mp, -⟩ := (mm i (by omega)).2
+  have hnd := (Model.Modular.ImportOk.chain (R.localOk i).importOk).1
   have hcty : c.toConstantVal.type = .const falseName [] := hty
   rcases R.own_covers_x hmR hc with ⟨c', hc', hst⟩ | ⟨ci, hci, -, ⟨hst, -⟩ | hren⟩
   · obtain ⟨ci, hf, hst', -⟩ := Model.Modular.own_recordsStored (R.localOk i).importOk c' hc'
-    refine Model.no_constant_of_False mp ci (Env.find?_mem hf) ?_
+    refine Model.no_constant_of_False mp (Driver.find?_of_nodup hnd (Env.find?_mem hf)) ?_
     rw [hst'.1, hst.1, hcty]
   · have hown : ci ∈ (R.dev i).own.consts := by
       show ci ∈ (R.dev (R.rk m)).own.consts
       rw [R.dev_rk hmR]
       exact (ConLeche.Driver.mem_streamEnv_consts _ _).2 (.inr hci)
-    refine Model.no_constant_of_False mp ci hown ?_
+    refine Model.no_constant_of_False mp (Driver.find?_of_nodup hnd hown) ?_
     rw [hst.1, hcty]
   · have hown : ci ∈ (R.dev i).own.consts := by
       show ci ∈ (R.dev (R.rk m)).own.consts
@@ -143,11 +145,11 @@ theorem compare_no_False (V : Type w) [SetTheory V] {C S : Name}
       exact (ConLeche.Driver.mem_streamEnv_consts _ _).2 (.inr hci)
     obtain ⟨-, -, -, -, ht, -⟩ := hren
     rw [hcty] at ht
-    exact Model.no_constant_of_False mp ci hown (inst_false ht.symm)
+    exact Model.no_constant_of_False mp (Driver.find?_of_nodup hnd hown) (inst_false ht.symm)
 
 /-- **The modular comparison, run by run** (`--check-graph --compare`, a worker at every module of
 the closures but the challenge's, the compare worker at the challenge). -/
-theorem modular_compare_graph (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+theorem modular_compare_graph (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {T D c s : String} {C S : Name}
     {fs : FS} (hc : parseModName c = some C) (hs : parseModName s = some S)
     (hgraph : ModelIO.CanGive (runArgs ["--check-graph", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0)
@@ -180,7 +182,7 @@ theorem modular_compare_graph (V : Type w) [SetTheory V] {T D c s : String} {C S
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_sees_isModel V (pins := natOpPinSets) Cg rk good hC edges inj
+  refine compare_sees_isModel V hind (pins := natOpPinSets) Cg rk good hC edges inj
     hhdr (fun M hM => ?_)
   by_cases hMC : M = C'
   · subst hMC
@@ -192,7 +194,7 @@ theorem modular_compare_graph (V : Type w) [SetTheory V] {T D c s : String} {C S
     exact ⟨jobs', by rw [cmpExtra_other hMC]; exact hacc C' S'⟩
 
 /-- **The modular comparison, in one process** (`--olean --modular --compare`). -/
-theorem modular_compare_one (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+theorem modular_compare_one (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {T D c s : String} {C S : Name}
     {fs : FS} (hc : parseModName c = some C) (hs : parseModName s = some S)
     (h : ModelIO.CanGive (runArgs ["--olean", "--modular", "--compare",
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
@@ -216,13 +218,13 @@ theorem modular_compare_one (V : Type w) [SetTheory V] {T D c s : String} {C S :
       split at hi
       · simp [Graph.solutionImport] at hi; simp [hi]
       · simp at hi) hg
-  exact compare_sees_isModel V (pins := natOpPinSets) Cg.toList rk good
+  exact compare_sees_isModel V hind (pins := natOpPinSets) Cg.toList rk good
     (hroots C' (by simp)) edges inj hhdr (fun M hM => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hM
       exact ⟨1, hall e he⟩)
 
 /-- **No constant of type `False` in an accepted modular comparison, run by run.** -/
-theorem modular_compare_graph_no_False (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+theorem modular_compare_graph_no_False (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {T D c s : String} {C S : Name}
     {fs : FS} (hc : parseModName c = some C) (hs : parseModName s = some S)
     (hgraph : ModelIO.CanGive (runArgs ["--check-graph", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0)
@@ -251,7 +253,7 @@ theorem modular_compare_graph_no_False (V : Type w) [SetTheory V] {T D c s : Str
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_no_False V (pins := natOpPinSets) Cg rk good hC edges inj
+  refine compare_no_False V hind (pins := natOpPinSets) Cg rk good hC edges inj
     hhdr (fun M hM => ?_) hcl hci hty
   by_cases hMC : M = C'
   · subst hMC

@@ -2,8 +2,8 @@ module
 
 public import ConLeche.Model.Env.EnvModelS
 public import ConLeche.Model.RulesS.IORel
-public import ConLeche.Rules.Rel
-public import ConLeche.Semantics.Frame
+import ConLeche.Rules.Rel
+import ConLeche.Semantics.Frame
 
 public section
 

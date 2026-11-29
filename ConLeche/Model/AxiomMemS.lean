@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Verify.StdAxiomPin
 public import ConLeche.Model.Env.EnvModelS
-public import ConLeche.SetModel.Truth
+import ConLeche.SetModel.Truth
 
 public section
 

@@ -3,7 +3,6 @@ module
 public import ConLeche.IsModel
 public import ConLeche.Semantics.IsModelBasis
 public import ConLecheTests.IotaEqTests
-public import ConLecheTests.CompareAttack
 
 public section
 
@@ -26,10 +25,29 @@ stream's own records, with nothing of the environment the checker builds:
 
 namespace ConLeche.IsModelTest
 
-open BasisDSL SetTheory ConLeche.SetModel ConLeche.IotaEqTest ConLeche.CompareAttackTest
+open BasisDSL SetTheory ConLeche.SetModel ConLeche.IotaEqTest
 
 universe w
 variable {V : Type w} [SetTheory V]
+
+/-! ### The attack's constants (task #613)
+
+The shape of the `CmpHomeA`/`CmpHomeC` fixtures: a module defines `f` without exposing its body,
+and the challenge imports it and has a hole whose statement contradicts `f`'s value.  A solution
+that redeclares `f` with another value, or any other solution, must not be accepted. -/
+
+/-- `f`. -/
+@[expose] def fN : Name := bn "f"
+/-- The hole `t`. -/
+@[expose] def holeN : Name := bn "t"
+/-- `f : T`. -/
+@[expose] def fCV : ConstantVal := ⟨fN, [], cnst tN⟩
+/-- The level `1`: `T : Type`. -/
+@[expose] def l1 : Level := .succ .zero
+/-- `@Eq.{1} T f T.b`. -/
+@[expose] def holeTy : Expr := ap3 (cnst eqName [l1]) (cnst tN) (cnst fN) (cnst tbN)
+/-- The hole's statement, `t : f = T.b`. -/
+@[expose] def holeCV : ConstantVal := ⟨holeN, [], holeTy⟩
 
 /-- `T : Type`. -/
 @[expose] def tCV : ConstantVal := ⟨tN, [], srt (.succ .zero)⟩

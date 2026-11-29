@@ -656,7 +656,8 @@ theorem renameHeadS {E env env' : Env} {pin p' : ConstantInfo} {L₀ : List Cons
 theorem basisS_at_quot (K : ConsTransportS V) (m : EnvModelS V E) {k : ConLeche.QuotKind}
     {cv : ConstantVal} {env₂ : Env}
     (h : ConLeche.Semantics.DeclQuotRun E k cv env₂) (hwf : EnvWF env₂) :
-    ∃ m' : EnvModelS V env₂, AgreeOn E m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks := by
+    ∃ m' : EnvModelS V env₂, AgreeOn E m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
+      m'.M (quotPin k).name = quotLeafK V k := by
   obtain ⟨hhit, hp, hfr, rfl⟩ := h
   simp only [ConLeche.quotPinHit, Bool.and_eq_true, beq_iff_eq] at hhit
   obtain ⟨⟨hnd, hlen⟩, -⟩ := hhit
@@ -690,7 +691,7 @@ theorem basisS_at_quot (K : ConsTransportS V) (m : EnvModelS V E) {k : ConLeche.
         obtain rfl := List.mem_singleton.mp hrp
         exact nomatch hpl)
     (fun D hD => m₁.lfp_ok D (hL₁ ▸ hD))
-  refine ⟨m', fun n hn => ?_, hL'⟩
+  refine ⟨m', fun n hn => ?_, hL', by rw [hM', hM₁, MWith_self]⟩
   have hne : (quotPin k).name ≠ n := by
     rintro rfl; rw [hfE] at hn; exact nomatch hn
   rw [hM', hM₁, MWith_ne _ _ (Ne.symm hne)]

@@ -5,6 +5,7 @@ public import ConLeche.Model.Inductives.GenRecPins
 public import ConLeche.Model.Inductives.GenRecExtra
 public import ConLeche.Model.Inductives.GenRuleFree
 import ConLeche.Verify.Inductives.TargetAuxFire
+import ConLeche.Verify.Denote.IndFrame
 
 public section
 

@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.RulesS.Motive
-public import ConLeche.Verify.EnvGuards
+import ConLeche.Verify.EnvGuards
 
 public section
 

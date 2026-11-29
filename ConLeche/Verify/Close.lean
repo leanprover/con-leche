@@ -8,8 +8,8 @@ public section
 # Closing free variables as de Bruijn indices
 
 The checker opens a binder with a fresh `fvar d` and reads the body at
-depth `d + 1` (`denote`); the statement's relation
-`Denotes` (`ConLeche/Denotes.lean`) reads the body under its binder
+depth `d + 1` (`denote`); a reading under binders (the statement's
+`Expr.eval`, `ConLeche/IsModel.lean`) reads the body under its binder
 with `bvar 0` for the bound variable.  `closeN d e k` translates: every
 `fvar idx` with `idx < d` becomes the de Bruijn index `k + (d - 1 - idx)`
 at cursor `k` (bumped under binders) — the index the open reading
