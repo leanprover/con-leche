@@ -78,6 +78,152 @@ theorem erasedEqs_len : ∀ {as bs : List Expr}, ErasedEqs as bs → as.length =
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨_, h⟩ => by simp [erasedEqs_len h]
 
+/-! ### Exactly, below the binders -/
+
+/-- The variables at or above `d` with their annotations forgotten (the others untouched). -/
+@[expose] def eraseAbove (d : Nat) : Expr → Expr
+  | .fvar i ty => if d ≤ i then .fvar i (.sort .zero) else .fvar i ty
+  | .app f a => .app (eraseAbove d f) (eraseAbove d a)
+  | .lam t b => .lam (eraseAbove d t) (eraseAbove d b)
+  | .forallE t b => .forallE (eraseAbove d t) (eraseAbove d b)
+  | .letE t v b => .letE (eraseAbove d t) (eraseAbove d v) (eraseAbove d b)
+  | .proj s i e => .proj s i (eraseAbove d e)
+  | e => e
+
+theorem eraseAbove_abstract1 (d j : Nat) :
+    ∀ (X : Expr) (k : Nat), eraseAbove d (X.abstract1 j k) = (eraseAbove d X).abstract1 j k := by
+  intro X
+  induction X with
+  | fvar i ty _ =>
+    intro k
+    by_cases hij : i = j
+    · subst hij; by_cases h : d ≤ i <;> simp [Expr.abstract1, eraseAbove, h]
+    · by_cases h : d ≤ i <;> simp [Expr.abstract1, eraseAbove, h, hij]
+  | app f a ihf iha => intro k; simp only [Expr.abstract1, eraseAbove, ihf, iha]
+  | lam t b iht ihb => intro k; simp only [Expr.abstract1, eraseAbove, iht, ihb]
+  | forallE t b iht ihb => intro k; simp only [Expr.abstract1, eraseAbove, iht, ihb]
+  | letE t v b iht ihv ihb => intro k; simp only [Expr.abstract1, eraseAbove, iht, ihv, ihb]
+  | proj s i e ih => intro k; simp only [Expr.abstract1, eraseAbove, ih]
+  | bvar => intro k; rfl
+  | sort => intro k; rfl
+  | const => intro k; rfl
+  | lit => intro k; rfl
+
+theorem eraseAbove_closeTelescope (d₀ : Nat) :
+    ∀ (bs : List Expr) (d : Nat) (w : Expr),
+      eraseAbove d₀ (closeTelescope bs d w) = closeTelescope (bs.map (eraseAbove d₀)) d
+        (eraseAbove d₀ w)
+  | [], _, _ => rfl
+  | a :: bs, d, w => by
+    simp only [closeTelescope, eraseAbove, List.map_cons, eraseAbove_abstract1,
+      eraseAbove_closeTelescope d₀ bs (d + 1) w]
+
+theorem eraseAbove_consistent {d₀ j : Nat} (hj : d₀ ≤ j) :
+    ∀ X : Expr, Expr.fvarConsistent j (.sort .zero) (eraseAbove d₀ X) := by
+  intro X
+  induction X with
+  | fvar i ty _ =>
+    by_cases h : d₀ ≤ i
+    · simp [eraseAbove, h, Expr.fvarConsistent]
+    · simp only [eraseAbove, h, ite_false, Expr.fvarConsistent]; omega
+  | app f a ihf iha => exact ⟨ihf, iha⟩
+  | lam t b iht ihb => exact ⟨iht, ihb⟩
+  | forallE t b iht ihb => exact ⟨iht, ihb⟩
+  | letE t v b iht ihv ihb => exact ⟨iht, ihv, ihb⟩
+  | proj s i e ih => exact ih
+  | bvar => trivial
+  | sort => trivial
+  | const => trivial
+  | lit => trivial
+
+theorem eraseAbove_bounded (d₀ : Nat) :
+    ∀ (X : Expr) (k : Nat), (eraseAbove d₀ X).looseBVarsBounded k = X.looseBVarsBounded k := by
+  intro X
+  induction X with
+  | fvar i ty _ => intro k; by_cases h : d₀ ≤ i <;> simp [eraseAbove, h, Expr.looseBVarsBounded]
+  | app f a ihf iha => intro k; simp only [eraseAbove, Expr.looseBVarsBounded, ihf, iha]
+  | lam t b iht ihb => intro k; simp only [eraseAbove, Expr.looseBVarsBounded, iht, ihb]
+  | forallE t b iht ihb => intro k; simp only [eraseAbove, Expr.looseBVarsBounded, iht, ihb]
+  | letE t v b iht ihv ihb =>
+    intro k; simp only [eraseAbove, Expr.looseBVarsBounded, iht, ihv, ihb]
+  | proj s i e ih => intro k; simp only [eraseAbove, Expr.looseBVarsBounded, ih]
+  | bvar => intro k; rfl
+  | sort => intro k; rfl
+  | const => intro k; rfl
+  | lit => intro k; rfl
+
+theorem eraseAbove_of_fvarsBelow {d₀ : Nat} :
+    ∀ {X : Expr}, X.fvarsBelow d₀ → eraseAbove d₀ X = X := by
+  intro X
+  induction X with
+  | fvar i ty _ => intro h; simp only [Expr.fvarsBelow] at h; simp [eraseAbove]; omega
+  | app f a ihf iha => intro h; simp only [eraseAbove, ihf h.1, iha h.2]
+  | lam t b iht ihb => intro h; simp only [eraseAbove, iht h.1, ihb h.2]
+  | forallE t b iht ihb => intro h; simp only [eraseAbove, iht h.1, ihb h.2]
+  | letE t v b iht ihv ihb => intro h; simp only [eraseAbove, iht h.1, ihv h.2.1, ihb h.2.2]
+  | proj s i e ih => intro h; simp only [eraseAbove, ih h]
+  | bvar => intro _; rfl
+  | sort => intro _; rfl
+  | const => intro _; rfl
+  | lit => intro _; rfl
+
+theorem eraseAbove_getAppArgs (d₀ : Nat) :
+    ∀ (w : Expr), (eraseAbove d₀ w).getAppArgs = w.getAppArgs.map (eraseAbove d₀)
+  | .app f a => by
+    simp only [eraseAbove, Expr.getAppArgs, eraseAbove_getAppArgs d₀ f, List.map_append,
+      List.map_cons, List.map_nil]
+  | .fvar i ty => by by_cases h : d₀ ≤ i <;> simp [eraseAbove, h, Expr.getAppArgs]
+  | .bvar _ | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _
+  | .proj _ _ _ => rfl
+
+theorem eraseAbove_forallE_inv {d₀ : Nat} {w a b : Expr} (h : eraseAbove d₀ w = .forallE a b) :
+    ∃ a' b', w = .forallE a' b' := by
+  cases w with
+  | forallE a' b' => exact ⟨a', b', rfl⟩
+  | fvar i ty => by_cases hi : d₀ ≤ i <;> simp [eraseAbove, hi] at h
+  | _ => simp [eraseAbove] at h
+
+/-- **A closed telescope over a non-binder leaf decomposes uniquely, exactly below its
+binders** (the annotations of the variables at or above `d₀` forgotten). -/
+theorem closeTelescope_eraseAbove_inv {d₀ : Nat} :
+    ∀ (bs bs' : List Expr) (d : Nat) (w w' : Expr), d₀ ≤ d →
+      (∀ x ∈ bs, x.looseBVarsBounded 0 = true) → w.looseBVarsBounded 0 = true →
+      (∀ x ∈ bs', x.looseBVarsBounded 0 = true) → w'.looseBVarsBounded 0 = true →
+      (∀ a b, w ≠ .forallE a b) → (∀ a b, w' ≠ .forallE a b) →
+      closeTelescope (bs.map (eraseAbove d₀)) d (eraseAbove d₀ w) =
+        closeTelescope (bs'.map (eraseAbove d₀)) d (eraseAbove d₀ w') →
+      eraseAbove d₀ w = eraseAbove d₀ w'
+  | [], [], _, _, _, _, _, _, _, _, _, _, h => h
+  | [], _ :: _, _, w, _, _, _, _, _, _, hw, _, h => by
+    exfalso
+    simp only [closeTelescope, List.map_nil, List.map_cons] at h
+    obtain ⟨a', b', rfl⟩ := eraseAbove_forallE_inv h
+    exact hw _ _ rfl
+  | _ :: _, [], _, _, w', _, _, _, _, _, _, hw', h => by
+    exfalso
+    simp only [closeTelescope, List.map_nil, List.map_cons] at h
+    obtain ⟨a', b', rfl⟩ := eraseAbove_forallE_inv h.symm
+    exact hw' _ _ rfl
+  | a :: bs, a' :: bs', d, w, w', hd, hb, hw, hb', hw', hnw, hnw', h => by
+    simp only [closeTelescope, List.map_cons, Expr.forallE.injEq] at h
+    obtain ⟨-, hX⟩ := h
+    have hC : ∀ (bs : List Expr) (w : Expr), (∀ x ∈ bs, x.looseBVarsBounded 0 = true) →
+        w.looseBVarsBounded 0 = true →
+        Expr.instantiate1 (Expr.abstract1
+          (closeTelescope (bs.map (eraseAbove d₀)) (d + 1) (eraseAbove d₀ w)) d 0)
+          (.fvar d (.sort .zero)) 0 =
+          closeTelescope (bs.map (eraseAbove d₀)) (d + 1) (eraseAbove d₀ w) := by
+      intro bs w hb hw
+      rw [← eraseAbove_closeTelescope]
+      exact abstract1_instantiate1 _ 0 (eraseAbove_consistent hd _) (by
+        rw [eraseAbove_bounded]; exact ConLeche.closeTelescope_bounded bs (d + 1) w hb hw)
+    have hCC := congrArg (fun X => Expr.instantiate1 X (.fvar d (.sort .zero)) 0) hX
+    rw [hC bs w (fun x hx => hb x (List.mem_cons_of_mem _ hx)) hw,
+      hC bs' w' (fun x hx => hb' x (List.mem_cons_of_mem _ hx)) hw'] at hCC
+    exact closeTelescope_eraseAbove_inv bs bs' (d + 1) w w' (by omega)
+      (fun x hx => hb x (List.mem_cons_of_mem _ hx)) hw
+      (fun x hx => hb' x (List.mem_cons_of_mem _ hx)) hw' hnw hnw' hCC
+
 /-! ## A derived node's walked field, read at one valuation and hole tuple -/
 
 section Read
