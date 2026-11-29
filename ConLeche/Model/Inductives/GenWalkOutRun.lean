@@ -96,7 +96,7 @@ docstring). -/
     PosD (pureOps .verified) env₁ (rootCtx p env₁)
       (.tele [] ((rootCtx p env₁).hiAt 0) (blkCtor p tc j).2 0 (rootCrest p env₁ tc j)
         ((kinds.getD tc []).getD j []) nds cur) ts →
-    tc < p.k ∧ r.1 < (blkCtor p tc j).2 ∧ r.1 < nds.length ∧
+    tc < p.k ∧ r.1 < (blkCtor p tc j).2 ∧ r.1 < nds.length ∧ RNF env₁ (nds.getD r.1 default) ∧
     (∃ b, ((kinds.getD tc []).getD j [])[r.1]? = some (.nested b)) ∧
     (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ds.length =
       (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc ∧
@@ -388,7 +388,9 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
   have hdsN : (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ds.length =
       (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc := by rw [hciT]; exact hdsLen
   suffices H : (∃ b, ((kinds.getD tc []).getD j [])[r.1]? = some (.nested b)) ∧ _ from
-    ⟨htck, hi, by rw [hndl]; exact hi, H.1, hdsN, H.2⟩
+    ⟨htck, hi, by rw [hndl]; exact hi,
+      by rw [List.getD_eq_getElem?_getD, hnd, Option.getD_some]; exact RNF.of_constsResolve hndR,
+      H.1, hdsN, H.2⟩
   cases k with
   | ordinary =>
     exfalso
