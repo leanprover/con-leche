@@ -710,6 +710,15 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
       rw [memberNames_getD hmm]; exact hmF mm hmm)
     (fun c hc j hj vals hl => hcC c hc j hj vals hl)
     hidxOk hfitAcc (blockFormers_parsFit m hoff hInd hAt isorts) hresIdxFit hfieldsOk
+  have hteC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ ψ : Name → Nat,
+      TeleEq (teleS m₂.M ψ p₁.nP (blkCtor p₁ c j).1.type)
+        ((BlockDataS.ofRun m.M p₁ isorts).params ψ) := by
+    intro c hc j hj ψ
+    obtain ⟨_, hrun⟩ := blockCtor_run hCtors hc hj
+    have hcr₁ := (ConLeche.checkConstantVal_typeWF hrun.1.2).2.2.1
+    rw [show teleS m₂.M ψ p₁.nP (blkCtor p₁ c j).1.type =
+      teleS mF.M ψ p₁.nP (blkCtor p₁ c j).1.type from (evalTele_congr_M hag₂ _ _ hcr₁).symm]
+    exact blockCtor_parsTeleEq m hoff hInd hAt hCtors mF hoffF hagF isorts hc hj ψ
   have hok := BlockDataS.ofStored_lfpOk (env₀ := env₁)
     (agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hag₂') hclause hlen
     (blockFormers_hmem m hoff hInd hAt hlps hnd hext hag₂')
@@ -730,15 +739,34 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
           teleS mF.M ψ p₁.nP (blkCtor p₁ c j).1.type from (evalTele_congr_M hag₂ _ _ hcr₁).symm]
         exact hte.symm.fitsS_iff.mp hps
       · rw [hst, memberNames_getD hc, hlC])
-  have hteC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ ψ : Name → Nat,
-      TeleEq (teleS m₂.M ψ p₁.nP (blkCtor p₁ c j).1.type)
-        ((BlockDataS.ofRun m.M p₁ isorts).params ψ) := by
-    intro c hc j hj ψ
-    obtain ⟨_, hrun⟩ := blockCtor_run hCtors hc hj
-    have hcr₁ := (ConLeche.checkConstantVal_typeWF hrun.1.2).2.2.1
-    rw [show teleS m₂.M ψ p₁.nP (blkCtor p₁ c j).1.type =
-      teleS mF.M ψ p₁.nP (blkCtor p₁ c j).1.type from (evalTele_congr_M hag₂ _ _ hcr₁).symm]
-    exact blockCtor_parsTeleEq m hoff hInd hAt hCtors mF hoffF hagF isorts hc hj ψ
+    (fun c hc j hj cv iT hf ψ ps hp => by
+      change Env.find? _ (ci ⟨(c, j), mem_ctorIx.mpr ⟨hc, hj⟩⟩).name =
+        some (.ctorInfo cv p₁.nP (blkCtor p₁ c j).2 iT) at hf
+      rw [hfindC] at hf
+      dsimp only [ci, ctorCI] at hf
+      obtain ⟨rfl, -, -, -⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj hf)
+      exact (hteC c hc j hj ψ).fitsS_iff.mp hp)
+    -- the result indices: the override law at each stored constructor (as `blockCtors_genResIdx`)
+    (fun c hc j hj cv iT hf ψ ps fs hp hfs => by
+      have hc' : c < p₁.k := hc
+      have hj' : j < (blkMem p₁ c).ctors.length := hj
+      change Env.find? _ (ci ⟨(c, j), mem_ctorIx.mpr ⟨hc', hj'⟩⟩).name =
+        some (.ctorInfo cv p₁.nP (blkCtor p₁ c j).2 iT) at hf
+      rw [hfindC] at hf
+      dsimp only [ci, ctorCI] at hf
+      obtain ⟨rfl, -, -, -⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj hf)
+      obtain ⟨_, hrun⟩ := blockCtor_run hCtors hc' hj'
+      have hccv := hrun.1.2
+      obtain ⟨-, ⟨cbs, es, hst, -⟩, -⟩ := hrun
+      obtain ⟨hfv, -, -, -⟩ := ConLeche.checkConstantVal_typeWF hccv
+      obtain ⟨ty, hA, hocc, hsA, hbody, -, hargs⟩ := hcrest c hc' j hj'
+      have hpb := stripPis_snd_eq_piBody _ hst
+      exact ofStored_resIdx (env₀ := env₁)
+        (agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hag₂') hloc
+        (List.length_map _) (ψ := ψ)
+        (fun mm hmm => by rw [memberNames_getD hmm, hmF mm hmm]; rfl) hc' hfv
+        (by rw [hst]; rfl) (T := (blkMem p₁ c).cvT.name) (us := p₁.lps.map .param)
+        (by rw [← hpb, ConLeche.Expr.getAppFn_mkAppN]; rfl) hA hsA hbody hocc hargs hp hfs)
   refine ⟨m₂.addLfp _ hok, hag₂', hmF, hcC, hteC,
     by show _ :: m₂.lfpBlocks = _; rw [hL₂, hLF]; rfl, hoff₂, ?_⟩
   refine hcov₂.addLfp_to _ hok (by rw [hnm]; exact hnd) hlen (fun mm hmm cv caps hf => ?_) ?_
