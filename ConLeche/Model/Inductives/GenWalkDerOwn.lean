@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.TargetNodeOwn
-import ConLeche.Model.Inductives.TargetNodeTie
 
 public section
 

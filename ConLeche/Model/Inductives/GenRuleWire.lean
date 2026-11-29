@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.GenExtraRowsTU
-import ConLeche.Model.Inductives.GenClsSem
 public import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Cover
 

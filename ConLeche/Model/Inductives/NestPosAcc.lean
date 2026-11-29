@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Semantics.Inductives.OpenTele
 public import ConLeche.Model.Env.LfpAcc
-import ConLeche.Kernel.Inductives.Positivity
 
 public section
 

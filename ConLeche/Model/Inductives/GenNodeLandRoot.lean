@@ -1,6 +1,5 @@
 module
 
-import ConLeche.Model.Inductives.GenClassNodes
 public import ConLeche.Model.Inductives.GenWalkBlkRun
 import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenDeclRun

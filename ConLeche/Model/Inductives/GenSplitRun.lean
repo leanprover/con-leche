@@ -1,6 +1,5 @@
 module
 
-import ConLeche.Model.Inductives.GenSplit
 public import ConLeche.Model.Inductives.GenFrame
 import ConLeche.Model.Inductives.GenClsMinor
 import ConLeche.Verify.Inductives.ClassGenReadFacts
