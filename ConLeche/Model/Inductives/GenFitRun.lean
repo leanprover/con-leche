@@ -360,4 +360,124 @@ theorem genFit2_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
 
 end Fit2
 
+/-! ## 4. (T) (`GenExtraTS`) -/
+
+section ExtraT
+
+variable {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V} {K : Nat}
+  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFamS V mC.M K nT}
+
+/-- **(T) from the constructor's readings**: a fitting, spine-ok constructor application, no
+point, landing as the major of a fitting recursor spine at a family never `Prop` (`GenNZS`), is
+(read at its own levels, `ctorSpine_class` + `ctorSpine_forward`; its width nonzero since it is
+no point, `ctorApp_pt_of_w0`) the injection of its fields, which the major's decoding at the
+class (`carrier_case`, `injFrame`, `mkInj`) makes the class's constructor `j` at the same
+fields; the class's own spine at the comparand levels (`ctorSpine_forward`) has that value. -/
+theorem genExtraT_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
+    (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat}
+    {rl : RecRule} (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c)
+    (hnz : GenNZS env M' Gm φ cv mI rP rl c) (hid : GenCtorIdS env Gm rl c)
+    (hlev : RecRuleLevelsS env rl) (hlvAt : GenLvAtS env Gm φ cv rP rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
+    (hpb : ∀ ψ, LfpCtorParsBackS envC mC.M ((Gm ψ).C.D c))
+    (hres : ∀ ψ, LfpResIdxS envC mC.M ((Gm ψ).C.D c)) :
+    GenExtraTS env M' φ cv mI rP rl := by
+  intro us hus cvj cnP cnF iT hfj hnzj usj husj xs ys hxl hyl hfit hfitj hspj hne
+  obtain ⟨j, hj, hname, hnf, -, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
+  obtain ⟨hcl0, -, hrd, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ (hD (Level.assign cv.levelParams (lv φ us)))
+  obtain ⟨cv₁, iT₁, hf₁, -, hlps₁, -⟩ := hrdC _ hm j hj
+  have hfE := hext.find _ _ hf₁
+  rw [← hname, hfj] at hfE
+  obtain ⟨h1, h2, h3, h4⟩ : cvj = cv₁ ∧ cnP = _ ∧ cnF = _ ∧ iT = iT₁ := by
+    injection hfE with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
+  subst h1 h2 h3 h4
+  obtain ⟨hlpsj, hndj, hcmp⟩ := hlvAt us hus _ _ _ _ hfj
+  have hnd : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps.Nodup := by
+    rw [← hlpsj]; exact hndj
+  have hfl' := hnf _ _ _ _ hfj
+  have hyl' : ys.length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP +
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nF
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j := by rw [hyl, hfl']
+  have hTV : (cvj.type.instantiateLevelParams cvj.levelParams usj).constsResolve envC = true := by
+    have := constsResolve_storedType mC.wf hf₁ usj
+    simpa [ConstantInfo.toConstantVal] using this
+  have hfitj' := hfitj
+  simp only [teleS] at hfitj'
+  rw [← evalTele_congr_M hag _ ρ₀ hTV] at hfitj'
+  have hcs : (envC.find? (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).ctorName
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j)).isSome = true := by
+    rw [hf₁]; rfl
+  have hMc : M' (RecRule.ctor rl) = mC.M (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).ctorName
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j) := by rw [hname, ← hag _ hcs]
+  -- the spine at its own levels
+  have hlvj : lv φ usj = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps.map
+      (Level.assign ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps (lv φ usj)) :=
+    (map_assign_self hnd (by simp [lv, husj, hlpsj])).symm
+  obtain ⟨hp, hfs, -, -⟩ :=
+    ctorSpine_class mC (hD _) hm hj hf₁ (hcc _) (hpb _) (hres _) hnd husj hlvj hyl' hfitj'
+  obtain ⟨-, -, happ⟩ := ctorSpine_forward mC (hD _) hm hj hf₁ (hcc _) husj hlvj hp hfs
+  rw [List.take_append_drop] at happ
+  -- its width is nonzero
+  obtain ⟨cv₂, nPc, nF, iT₂, hf₂, bs, args, hstrip, hlen⟩ := hcc _ _ hm j hj
+  rw [hf₁] at hf₂
+  obtain ⟨g1, g2, g3, g4⟩ : cv₂ = cvj ∧ nPc = _ ∧ nF = _ ∧ iT₂ = iT := by
+    injection hf₂ with h; injection h with h1 h2 h3 h4
+    exact ⟨h1.symm, h2.symm, h3.symm, h4.symm⟩
+  subst cv₂ nPc nF iT₂
+  have hne' : appList (mC.M (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).ctorName
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j) (lv φ usj)) ys ≠ pt := by
+    rw [← hMc]; exact hne
+  have hwj : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
+      (Level.assign ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps (lv φ usj)) ≠ 0 := by
+    intro hw
+    exact hne' (ctorApp_pt_of_w0 mC hrd hm hf₁ hstrip hlen rfl hndj hlps₁ φ husj
+      hw hyl' hfitj')
+  -- the major's decoding at the class
+  have hw := hnz us hus cvj _ _ iT hfj hnzj xs _ hxl hfit
+  obtain ⟨hl, -, hti, hx⟩ := genMajor_of_split hS hc hsp hus hfit
+  have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
+  have hcl := hok.cl c hc
+  obtain ⟨j', fs', hf', heq⟩ :=
+    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtClsS.idx_of_mem_Is hti) hx
+  have hca : ctorApp M' φ rl usj ys = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).inj
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j (ys.drop
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP) := by
+    show appList (M' (RecRule.ctor rl) (lv φ usj)) ys = _
+    rw [hMc, happ, hcl.injFrame _ _ hwj hw]
+  rw [hca] at heq
+  have hdl : (ys.drop ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP).length =
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nF
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j := by
+    rw [List.length_drop, hyl']; omega
+  obtain ⟨rfl, hfsE⟩ := hcl.mkInj _ hw _ (hok.lt_N hc) j _ j' fs' hj hf'.1 hdl
+    hf'.2.1.length_eq heq
+  rw [← hfsE] at hf'
+  -- the class's own spine at the comparand levels
+  have hcml : (cmpLevels rl ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP cv cvj rP
+      us).length = cvj.levelParams.length := by
+    rw [cmpLevels, ConLeche.recFireComparands_fst_length]
+    exact hlev cvj _ _ iT hfj
+  obtain ⟨hfit2, hsp2, happ2⟩ := ctorSpine_forward mC (hD _) hm hj hf₁ (hcc _) hcml hcmp hl.2
+    hf'.2.1
+  have hpl : ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP)).length =
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP := hl.2.length_eq
+  refine ⟨cmpLevels rl ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP cv cvj rP us,
+    (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP) ++
+      ys.drop ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP,
+    hcml, rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [List.length_append, hpl, hdl, hyl']
+  · rw [List.drop_left' hpl]
+  · simp only [teleS]
+    rw [← evalTele_congr_M hag _ ρ₀ (by
+      have := constsResolve_storedType mC.wf hf₁
+        (cmpLevels rl ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP cv cvj rP us)
+      simpa [ConstantInfo.toConstantVal] using this)]
+    exact hfit2
+  · rw [hMc]; exact hsp2
+  · show appList (M' (RecRule.ctor rl) _) _ = ctorApp M' φ rl usj ys
+    rw [hca, hMc, happ2]
+
+end ExtraT
+
 end ConLeche.Model
