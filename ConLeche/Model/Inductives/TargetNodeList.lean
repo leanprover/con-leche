@@ -140,6 +140,27 @@ structure NodeListFactsS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx)
   /-- the stacks are progressively scoped -/
   sc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ
 
+/-- **The node facts from coverage** (`NodeListFactsS.blk`): a listed node's container is a
+covered stored inductive whose `all` holds the node's group, so one recorded block holds both
+(`LfpCover.cover`, `lfp_names_all`); the other fields are the model-free node facts. -/
+theorem nodeListFactsS_of {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx}
+    {ns : List PosTree} {ex : List Name} (hcov : LfpCover mC ex)
+    (hkey : ∀ t ∈ ns, ∃ cv caps, envC.find? t.key.cname = some (.indInfo cv caps) ∧
+      t.key.cname ∉ ex ∧ t.key.cname ≠ ConLeche.quotName ∧
+      ∀ n ∈ t.grp.map (·.1), n ∈ caps.all)
+    (hlps : ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1), lpsOf envC t.key.cname = lpsOf envC n)
+    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x)
+    (hsc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ) : NodeListFactsS mC ctx ns where
+  blk t ht n hn := by
+    obtain ⟨cv, caps, hf, hex, hq, hall⟩ := hkey t ht
+    obtain ⟨D, hD, hmem⟩ := lfp_cover_mem hcov hf hex hq
+    refine ⟨D, hD, hmem, ?_⟩
+    rw [lfp_names_all hcov hD hmem hf]
+    exact hall n hn
+  lps := hlps
+  par := hpar
+  sc := hsc
+
 /-! ## A clause's own `trans` -/
 
 /-- **`trans` at the TRUE frame itself** (node `0`, whose only admissible frame is its true
