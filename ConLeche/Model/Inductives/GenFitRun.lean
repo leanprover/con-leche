@@ -1,0 +1,165 @@
+module
+
+public import ConLeche.Model.Inductives.GenRecStageRun
+import ConLeche.Model.Env.CanonCrestS
+import ConLeche.Model.Inductives.BlockReadS
+import ConLeche.Semantics.EvalLift
+
+public section
+
+/-!
+# A fitting constructor spine read at its class, and the fit rows (task NOTERM, Gen bulk H5)
+
+* `fitsS_evalTele_split` — a fit of an `(a + b)`-fold telescope splits at `a`;
+* `ctorSpine_class` — the core: a fitting spine `ys` of a recorded constructor at levels
+  `usj` (whose values are the class's assignment `ψ` on the datum's level parameters) has its
+  parameters fitting the datum's (`LfpCtorParsBackS`), its fields fitting the clause's fields
+  at the carrier (`ctor_reads_carrier`), lies in the member at its parameters and the result
+  indices, and its stored conclusion's index arguments read as those result indices
+  (`LfpResIdxS`);
+* `genFit2_of` — `GenFit2DecLS` (the decoding's converse: the class live, the indices pinned
+  fit the class's index telescope, the application in the class's former).
+-/
+
+namespace ConLeche.Model
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀)
+
+universe w
+
+variable {V : Type w} [SetTheory V]
+
+/-! ## 1. Splitting a telescope fit -/
+
+theorem fitsS_evalTele_split {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
+    ∀ (a b : Nat) {e : Expr} (ρ : Nat → V) (as : List V), (e.stripPis a).isSome = true →
+      FitsS (evalTele M φ σ (a + b) ρ e) as →
+      FitsS (evalTele M φ σ a ρ e) (as.take a) ∧
+        FitsS (evalTele M φ σ b (pushList (as.take a) ρ) (piBody a e)) (as.drop a)
+  | 0, b, e, ρ, as, _, h => by
+    rw [Nat.zero_add] at h
+    refine ⟨?_, ?_⟩
+    · rw [List.take_zero]; exact trivial
+    · rw [List.take_zero, List.drop_zero]; exact h
+  | a + 1, b, .forallE A B, ρ, as, hs, h => by
+    rw [show a + 1 + b = (a + b) + 1 by omega] at h
+    cases as with
+    | nil => simp [evalTele, FitsS] at h
+    | cons x xs =>
+      simp only [evalTele, FitsS] at h
+      have hs' : (B.stripPis a).isSome = true := by
+        simpa [ConLeche.Expr.stripPis] using hs
+      obtain ⟨h1, h2⟩ := fitsS_evalTele_split a b (push x ρ) xs hs' h.2
+      exact ⟨⟨h.1, h1⟩, by simpa [pushList, piBody] using h2⟩
+  | _ + 1, _, .bvar _, _, _, hs, _ | _ + 1, _, .fvar _ _, _, _, hs, _
+  | _ + 1, _, .sort _, _, _, hs, _ | _ + 1, _, .const _ _, _, _, hs, _
+  | _ + 1, _, .app _ _, _, _, hs, _ | _ + 1, _, .lam _ _, _, _, hs, _
+  | _ + 1, _, .letE _ _ _, _, _, hs, _ | _ + 1, _, .lit _, _, _, hs, _
+  | _ + 1, _, .proj _ _ _, _, _, hs, _ => by simp [ConLeche.Expr.stripPis] at hs
+
+/-! ## 2. A constructor spine read at its class -/
+
+/-- **A fitting spine of a recorded constructor, read at its class** (the core of the fit
+rows): at levels `usj` whose values are the assignment `ψ` on the datum's level parameters, the
+spine's parameters fit the datum's (`LfpCtorParsBackS`), its fields the clause's fields at the
+carrier (`ctor_reads_carrier`), the application lies in the member at the parameters and the
+result indices, and the stored conclusion's index arguments read as the result indices
+(`LfpResIdxS`). -/
+theorem ctorSpine_class {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+    (hD : D ∈ m.lfpBlocks) {c j : Nat} (hc : c < D.k) (hj : j < D.nctors c)
+    {cv : ConstantVal} {iT : Name}
+    (hf : env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT))
+    (hcc : CtorConclS env D) (hpb : LfpCtorParsBackS env m.M D) (hres : LfpResIdxS env m.M D)
+    (hnd : D.lps.Nodup) {φ ψ : Name → Nat} {usj : List Level}
+    (husj : usj.length = cv.levelParams.length) (hlv : lv φ usj = D.lps.map ψ) {ys : List V}
+    (hyl : ys.length = D.nP + D.nF c j)
+    (hfit : FitsS (teleS m.M φ ys.length (cv.type.instantiateLevelParams cv.levelParams usj)) ys) :
+    FitsS (D.params ψ) (ys.take D.nP) ∧
+    FitsS (D.fields ψ c j (ys.take D.nP) (D.holes ψ (ys.take D.nP) (D.carrier ψ (ys.take D.nP))))
+      (ys.drop D.nP) ∧
+    appList (m.M (D.ctorName c j) (lv φ usj)) ys ∈ˢ
+      appList (m.M (D.member c) (D.lps.map ψ)) (ys.take D.nP ++
+        D.resIdx ψ c j (ys.take D.nP) (D.holes ψ (ys.take D.nP) (D.carrier ψ (ys.take D.nP)))
+          (ys.drop D.nP)) ∧
+    ∃ args : List Expr,
+      piBody ys.length (cv.type.instantiateLevelParams cv.levelParams usj) =
+        Expr.mkAppN (.const (D.member c) usj) args ∧ args.length = D.nP + D.nIdx c ∧
+      (args.drop D.nP).map (eval m.M φ σ₀ (pushList ys ρ₀)) =
+        D.resIdx ψ c j (ys.take D.nP) (D.holes ψ (ys.take D.nP) (D.carrier ψ (ys.take D.nP)))
+          (ys.drop D.nP) := by
+  obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := m.lfp_ok D hD
+  obtain ⟨cv', iT', hf', -, hlps, -⟩ := hrdC c hc j hj
+  rw [hf] at hf'
+  obtain hcv : cv' = cv := by injection hf' with h; injection h with h1; exact h1.symm
+  subst cv'
+  obtain ⟨cv2, nPc, nF, iT2, hf2, bs, args, hstrip, hlen⟩ := hcc c hc j hj
+  rw [hf] at hf2
+  obtain ⟨h1, h2, h3, h4⟩ : cv2 = cv ∧ nPc = D.nP ∧ nF = D.nF c j ∧ iT2 = iT := by
+    injection hf2 with h; injection h with h1 h2 h3 h4
+    exact ⟨h1.symm, h2.symm, h3.symm, h4.symm⟩
+  subst cv2 nPc nF iT2
+  have hdef : cv.type.allLevelParamsDefined cv.levelParams = true := by
+    have := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
+    simpa [ConstantInfo.toConstantVal] using this
+  have hs : (cv.type.stripPis (D.nP + D.nF c j)).isSome = true := by rw [hstrip]; rfl
+  have hsP := (stripPis_add_isSome _ _ hs).1
+  have hag : ∀ q ∈ cv.levelParams, Level.assign cv.levelParams (usj.map (Level.eval φ)) q = ψ q := by
+    intro q hq
+    have : usj.map (Level.eval φ) = D.lps.map ψ := hlv
+    rw [this, hlps]; rw [hlps] at hq
+    exact assign_map_self ψ D.lps q hq
+  have hfit0 := hfit
+  simp only [teleS] at hfit
+  rw [evalTele_instLevels_assign husj _ ρ₀ hdef, evalTele_congr_φ hag _ ρ₀ hdef, hyl] at hfit
+  obtain ⟨h1, h2⟩ := fitsS_evalTele_split D.nP (D.nF c j) ρ₀ ys hsP hfit
+  have hp : FitsS (D.params ψ) (ys.take D.nP) := hpb c hc j hj cv iT hf ψ _ hsP h1
+  obtain ⟨hT, hB⟩ := ctor_reads_carrier m hD hc hj hf hs hp σ₀
+  have hfs := hT.fitsS_iff.mp h2
+  refine ⟨hp, hfs, ?_, ?_⟩
+  · -- the application in the stored type's body
+    have hct := m.const_at hf husj φ σ₀ ρ₀
+    simp only [ConstantInfo.toConstantVal] at hct
+    obtain ⟨-, hmem⟩ := hct
+    rw [eval_const] at hmem
+    have hsT : ((cv.type.instantiateLevelParams cv.levelParams usj).stripPis ys.length).isSome =
+        true := stripPis_instLevels _ _ _ (by rw [hyl]; exact hs)
+    rw [eval_piTele _ ρ₀ hsT] at hmem
+    have hin := appList_mem _ hmem hfit0
+    have hbody : eval m.M φ σ₀ (pushList ys ρ₀)
+        (piBody ys.length (cv.type.instantiateLevelParams cv.levelParams usj)) =
+        eval m.M ψ σ₀ (pushList (ys.drop D.nP) (pushList (ys.take D.nP) ρ₀))
+          (piBody (D.nF c j) (piBody D.nP cv.type)) := by
+      rw [piBody_instLevels, eval_instLevels_assign husj
+        (piBody_allLevelParamsDefined _ hdef), eval_congr_φ hag _
+        (piBody_allLevelParamsDefined _ hdef), hyl, piBody_add, ← pushList_append,
+        List.take_append_drop]
+    rw [hbody, hB _ hfs] at hin
+    exact hin
+  · -- the conclusion's index arguments
+    have hpb' : piBody (D.nF c j) (piBody D.nP cv.type) =
+        Expr.mkAppN (.const (D.member c) (cv.levelParams.map .param)) args := by
+      rw [← piBody_add, piBody_of_stripPis _ _ hstrip]
+    have hcvnd : cv.levelParams.Nodup := by rw [hlps]; exact hnd
+    refine ⟨args.map fun x => x.instantiateLevelParams cv.levelParams usj, ?_, by
+      rw [List.length_map, hlen], ?_⟩
+    · rw [piBody_instLevels, hyl, piBody_add, hpb', ConLeche.instantiateLevelParams_mkAppN]
+      simp only [Expr.instantiateLevelParams]
+      rw [map_param_subst' hcvnd husj]
+    · have hr := hres c hc j hj cv iT hf ψ (ys.take D.nP) (ys.drop D.nP) hp hfs σ₀
+      rw [hpb', ConLeche.Expr.getAppArgs_mkAppN] at hr
+      simp only [Expr.getAppArgs, List.nil_append] at hr
+      rw [← hr, ← List.map_drop, List.map_map]
+      refine List.map_congr_left fun a ha => ?_
+      have haD : a.allLevelParamsDefined cv.levelParams = true := by
+        have hA := piBody_allLevelParamsDefined (D.nF c j) (piBody_allLevelParamsDefined D.nP hdef)
+        rw [hpb'] at hA
+        refine alpd_getAppArgs _ hA a ?_
+        rw [ConLeche.Expr.getAppArgs_mkAppN]
+        simp only [Expr.getAppArgs, List.nil_append]
+        exact List.mem_of_mem_drop ha
+      simp only [Function.comp]
+      rw [eval_instLevels_assign husj haD, eval_congr_φ hag _ haD, ← pushList_append,
+        List.take_append_drop]
+
+end ConLeche.Model
