@@ -30,11 +30,21 @@ the target classes `C := tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G` and a prefix
 as a premise stated at the list's data (`TgtNodeDynS`: the admissible frames with
 `hAdm`/`top`/`trans`, and the calls `hcall`).  It covers every live class once every live
 OUTSIDE class's major matches some node's key read back (`NodeListCoverS`).
+
+The admissible frames (`nodeAdmS`, the old `nodeAdm`/`AdmVal` on values): node `0` at its true
+frame only; a derived node at its key read at an admissible valuation of its frame stack
+(`AdmValS`: the true valuation off the holes, every hole's elements satisfying the visit's
+hypotheses at every OWNER of the hole — a shallower live node whose true carrier is the hole's
+true value there, `HoleOwnS` — and below the true value where the hole has no owner), where the
+key fits the block with the true index sets.  `hAdm` and `top` hold by construction
+(`admValS_true`); `trans` at a derived node is its frame's monotonicity below the true valuation
+(`NodeMonoS`, a premise of `tgtNodeDynS_of_calls`), an admissible valuation lying below the true
+one once the hypotheses' elements are true (`AdmValS.below`).
 -/
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory ConLeche.SetTheory
-open ConLeche.SetTheory.Tower (FitsS)
+open ConLeche.SetTheory.Tower (FitsS ptAt mkTower ptAt_mkTower_mem)
 open ConLeche (Env Expr Name Level NestCtx NestHole NestKey PosTree TargetMajor ConstantVal
   BlockShape ρ₀)
 
@@ -227,36 +237,7 @@ structure TgtNodeDynS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (p : 
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
           (nlFrS mC ctx nP ns ψ xs) (nlDp ns) Adm b (C.m c) t j fs b' (C.m c') t' y
 
-/-! ### The canonical admissible frames -/
-
-/-- **The canonical admissible frames**: a frame of node `b` is admissible at the hypotheses `G`
-when the node is live, the frame fits its block's parameters with the true frame's index sets,
-and — wherever `G`'s values lie in the deeper nodes' true carriers — a hole fit at the frame below
-the true carrier is a fit at the true frame and carrier.  The monotonicity the old route proved of
-its dynamic frames (`posD_mono`, accessibility) is thereby the admissibility itself: `hAdm`,
-`top` and `trans` hold by construction, and the content moves to the calls' landing
-(`TgtNodeDynS.hcall`, `NodeLands`'s deeper-node arm). -/
-@[expose] def canonAdmS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (DB : LfpDatumS V)
-    (nP : Nat) (ns : List PosTree) (ψ : Name → Nat) (xs : List V) (b : Nat)
-    (G : Nat → Nat → V → V → Prop) (ρ : List V) : Prop :=
-  nlLiveS mC ctx DB nP ns ψ xs b ∧
-  FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) ρ ∧
-  (∀ c, c < (nlDbS mC DB ns b).N → (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) ρ c
-    = (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) c) ∧
-  ((∀ b' c t y, G b' c t y →
-      y ∈ˢ app ((lfpSClauseS (nlDbS mC DB ns b') (nlψS envC ns ψ b')
-        (pinIdxS (nlDbS mC DB ns b') (nlψS envC ns ψ b') (nlFrS mC ctx nP ns ψ xs b')
-          (nlLiveS mC ctx DB nP ns ψ xs b'))).carrier (nlFrS mC ctx nP ns ψ xs b') c) t) →
-    ∀ Y,
-    InTupleSpace ((nlDbS mC DB ns b).w (nlψS envC ns ψ b)) (nlDbS mC DB ns b).N
-      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y →
-    TupleLe (nlDbS mC DB ns b).N
-      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y
-      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) →
-    ∀ t c j fs, c < (nlDbS mC DB ns b).N →
-      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) ρ Y t c j fs →
-      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
-        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t c j fs)
+/-! ### The admissible frames -/
 
 /-- Every node's block is recorded. -/
 theorem nlDbS_mem {envC : Env} {mC : EnvModelS V envC} {DB : LfpDatumS V} (hDB : DB ∈ mC.lfpBlocks)
@@ -266,12 +247,139 @@ theorem nlDbS_mem {envC : Env} {mC : EnvModelS V envC} {DB : LfpDatumS V} (hDB :
   · exact hDB
   · exact lfpSel_mem_blocks hDB _
 
-/-- **The dynamic part from the calls alone**, at the canonical admissible frames: `hAdm`, `top`
-and `trans` by construction (`top` by the clause's `fitsMono`, `lfpS_trans_self`). -/
+section Adm
+
+variable {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (DB : LfpDatumS V) (nP : Nat)
+  (ns : List PosTree) (ψ : Name → Nat) (xs : List V)
+
+/-- **Node `b`'s true valuation** (`b ≠ 0`): its frame stack's read-back valuation at the
+prefix (`nodeValS`: the parameters the prefix's values, every hole its image's value). -/
+@[expose] noncomputable def nlValS (b : Nat) : Nat → V :=
+  nodeValS mC.M ψ ctx (ns.getD (b - 1) default).occ xs
+
+/-- **Node `b`'s hole levels**: the member holes and its frame stack's holes. -/
+@[expose] def nlHole (b l : Nat) : Prop :=
+  ctx.nP ≤ l ∧ l < ctx.hiAt (ns.getD (b - 1) default).occ.length
+
+/-- **Node `b`'s frame at a valuation**: its key's parameters read there. -/
+@[expose] noncomputable def nlKeyS (b : Nat) (σ : Nat → V) : List V :=
+  (ns.getD (b - 1) default).key.ds.map (eval mC.M ψ σ ρ₀)
+
+theorem nlKeyS_val {b : Nat} (hb : b ≠ 0) :
+    nlKeyS mC ns ψ b (nlValS mC ctx ns ψ xs b) = nlFrS mC ctx nP ns ψ xs b := by
+  simp only [nlKeyS, nlValS, nlFrS, hb, ite_false, nodeFrS]
+
+/-- **Node `o` owns hole level `l` of node `b` at the index list `is`**: `o` is a live node
+shallower than `b` whose true carrier's component `c`, at the tuple of the fitting `is`, is the
+hole's true value applied to `is` (a member hole: node `0`; a frame hole: a node of the frame's
+instance). -/
+@[expose] def HoleOwnS (b l o c : Nat) (is : List V) : Prop :=
+  o < ns.length + 1 ∧ nlDp ns o < nlDp ns b ∧ nlLiveS mC ctx DB nP ns ψ xs o ∧
+    c < (nlDbS mC DB ns o).N ∧
+    FitsS ((nlDbS mC DB ns o).ids c (nlψS envC ns ψ o) (nlFrS mC ctx nP ns ψ xs o)) is ∧
+    appList (nlValS mC ctx ns ψ xs b l) is =
+      SetTheory.app ((nlDbS mC DB ns o).carrier (nlψS envC ns ψ o) (nlFrS mC ctx nP ns ψ xs o) c)
+        (ptAt ((nlDbS mC DB ns o).u c (nlψS envC ns ψ o)) (mkTower is))
+
+/-- **An admissible valuation of node `b`'s frame stack** at the visit's hypotheses `G` (the
+old `AdmVal`, on values): the true valuation off the holes; at every hole level and index list,
+every element of the hole's value is one `G` holds of at every owner of the hole there, and,
+where the hole has no owner, an element of the true value. -/
+structure AdmValS (b : Nat) (G : Nat → Nat → V → V → Prop) (σ : Nat → V) : Prop where
+  agree : ∀ l, ¬ nlHole ctx ns b l → σ l = nlValS mC ctx ns ψ xs b l
+  hole : ∀ l, nlHole ctx ns b l → ∀ (is : List V) (y : V), y ∈ˢ appList (σ l) is →
+    (∀ o c, HoleOwnS mC ctx DB nP ns ψ xs b l o c is →
+      G o c (ptAt ((nlDbS mC DB ns o).u c (nlψS envC ns ψ o)) (mkTower is)) y) ∧
+    ((¬ ∃ o c, HoleOwnS mC ctx DB nP ns ψ xs b l o c is) →
+      y ∈ˢ appList (nlValS mC ctx ns ψ xs b l) is)
+
+/-- **The admissible frames of node `b`** (the old `nodeAdm`, on values): only at a live node;
+node `0` at its true frame only; a derived node at its key's parameters read at an admissible
+valuation of its frame stack (`AdmValS`), where they fit the node's block with the true frame's
+index sets. -/
+@[expose] def nodeAdmS (b : Nat) (G : Nat → Nat → V → V → Prop) (ρ : List V) : Prop :=
+  nlLiveS mC ctx DB nP ns ψ xs b ∧ (b = 0 → ρ = nlFrS mC ctx nP ns ψ xs 0) ∧
+    (b ≠ 0 → ∃ σ, AdmValS mC ctx DB nP ns ψ xs b G σ ∧ ρ = nlKeyS mC ns ψ b σ ∧
+      FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) ρ ∧
+      ∀ c, c < (nlDbS mC DB ns b).N → (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) ρ c
+        = (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) c)
+
+/-- **A derived node's frame is monotone below its true valuation** (the node's positivity at
+its instantiation; what accessibility proves of the node's frame derivation): at a valuation
+agreeing with the true one off the holes, whose hole values lie below the true ones, where the
+key fits the block with the true index sets, a fit at holes below the true carrier is a fit at
+the true frame and carrier. -/
+@[expose] def NodeMonoS (b : Nat) : Prop :=
+  ∀ σ : Nat → V, (∀ l, ¬ nlHole ctx ns b l → σ l = nlValS mC ctx ns ψ xs b l) →
+    (∀ l, nlHole ctx ns b l → ∀ is : List V,
+      appList (σ l) is ⊆ˢ appList (nlValS mC ctx ns ψ xs b l) is) →
+    FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) (nlKeyS mC ns ψ b σ) →
+    (∀ c, c < (nlDbS mC DB ns b).N →
+      (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlKeyS mC ns ψ b σ) c
+        = (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) c) →
+    ∀ Y, InTupleSpace ((nlDbS mC DB ns b).w (nlψS envC ns ψ b)) (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y →
+    TupleLe (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) →
+    ∀ t c j fs, c < (nlDbS mC DB ns b).N →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlKeyS mC ns ψ b σ) Y t c j fs →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t c j fs
+
+end Adm
+
+section AdmFacts
+
+variable {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {DB : LfpDatumS V} {nP : Nat}
+  {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
+
+/-- **An admissible valuation lies below the true one where `G`'s elements are true**: every
+hole value, applied to any index list, is below the true value. -/
+theorem AdmValS.below {b : Nat} {G : Nat → Nat → V → V → Prop} {σ : Nat → V}
+    (hσ : AdmValS mC ctx DB nP ns ψ xs b G σ)
+    (hG : ∀ b' c t y, G b' c t y →
+      y ∈ˢ app ((lfpSClauseS (nlDbS mC DB ns b') (nlψS envC ns ψ b')
+        (pinIdxS (nlDbS mC DB ns b') (nlψS envC ns ψ b') (nlFrS mC ctx nP ns ψ xs b')
+          (nlLiveS mC ctx DB nP ns ψ xs b'))).carrier (nlFrS mC ctx nP ns ψ xs b') c) t)
+    {l : Nat} (hl : nlHole ctx ns b l) (is : List V) :
+    appList (σ l) is ⊆ˢ appList (nlValS mC ctx ns ψ xs b l) is := by
+  intro y hy
+  obtain ⟨hown, hno⟩ := hσ.hole l hl is y hy
+  by_cases hex : ∃ o c, HoleOwnS mC ctx DB nP ns ψ xs b l o c is
+  · obtain ⟨o, c, ho⟩ := hex
+    have h := hG _ _ _ _ (hown o c ho)
+    rw [pinIdxS_of ho.2.2.1, lfpSClauseS_carrier rfl] at h
+    rw [ho.2.2.2.2.2]; exact h
+  · exact hno hex
+
+/-- **The true valuation is admissible** once the shallower live nodes' true elements satisfy
+`G` (every owner is shallower). -/
+theorem admValS_true {b : Nat} {G : Nat → Nat → V → V → Prop}
+    (hG : ∀ b' c t y, b' < ns.length + 1 → nlDp ns b' < nlDp ns b →
+      c < (nlDbS mC DB ns b').N → nlLiveS mC ctx DB nP ns ψ xs b' →
+      t ∈ˢ (nlDbS mC DB ns b').idx (nlψS envC ns ψ b') (nlFrS mC ctx nP ns ψ xs b') c →
+      y ∈ˢ app ((nlDbS mC DB ns b').carrier (nlψS envC ns ψ b')
+        (nlFrS mC ctx nP ns ψ xs b') c) t → G b' c t y) :
+    AdmValS mC ctx DB nP ns ψ xs b G (nlValS mC ctx ns ψ xs b) where
+  agree _ _ := rfl
+  hole l _ is y hy := by
+    refine ⟨fun o c ho => hG o c _ y ho.1 ho.2.1 ho.2.2.2.1 ho.2.2.1
+      (ptAt_mkTower_mem ho.2.2.2.2.1) ?_, fun _ => hy⟩
+    rw [← ho.2.2.2.2.2]; exact hy
+
+end AdmFacts
+
+/-- **The dynamic part from the calls**, at the admissible frames `nodeAdmS`: `hAdm` and `top`
+by the admissibility's own clauses and the true valuation's (`admValS_true`); `trans` at node
+`0` by the clause's `fitsMono` (`lfpS_trans_self`), at a derived node by its monotonicity
+(`NodeMonoS`) below the true valuation (`AdmValS.below`). -/
 @[expose] def tgtNodeDynS_of_calls {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx}
     {p : BlockShape} {formerTys : List Expr} {C : TgtClsS V} {Mj : Nat → TargetMajor}
     {DB : LfpDatumS V} {nP K : Nat} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
     {call : Nat → Nat → List V → V → Prop} (hDB : DB ∈ mC.lfpBlocks)
+    (hmono : ∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB nP ns ψ xs b →
+      NodeMonoS mC ctx DB nP ns ψ xs b)
     (hcall : ∀ c b, c < K → nlRelS envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
       t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) (C.m c) →
       (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
@@ -281,14 +389,27 @@ and `trans` by construction (`top` by the clause's `fitsMono`, `lfpS_trans_self`
         call c j fs (tagged c' t' y) →
         ∃ b', nlRelS envC ctx p formerTys C Mj ns xs c' b' ∧
           NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
-            (nlFrS mC ctx nP ns ψ xs) (nlDp ns) (canonAdmS mC ctx DB nP ns ψ xs) b (C.m c) t j fs
+            (nlFrS mC ctx nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB nP ns ψ xs) b (C.m c) t j fs
             b' (C.m c') t' y) :
     TgtNodeDynS mC ctx p formerTys C Mj DB nP K ns ψ xs call where
-  Adm := canonAdmS mC ctx DB nP ns ψ xs
-  hAdm := fun _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.1⟩
-  top := fun b _ hl _ _ => ⟨hl, hl, fun _ _ => rfl, fun _ _ hY hle _ _ _ _ hc hf =>
-    lfpS_trans_self (mC.lfp_ok _ (nlDbS_mem hDB ns b)).1 hl hY hle hc hf⟩
-  trans := fun _ _ _ hG _ hA Y hY hle t c j fs hc hf => hA.2.2.2 hG Y hY hle t c j fs hc hf
+  Adm := nodeAdmS mC ctx DB nP ns ψ xs
+  hAdm := fun b _ G ρ h => by
+    by_cases hb : b = 0
+    · subst hb; rw [h.2.1 rfl]; exact ⟨h.1, h.1, fun _ _ => rfl⟩
+    · obtain ⟨_, -, rfl, hf, hi⟩ := h.2.2 hb
+      exact ⟨h.1, hf, hi⟩
+  top := fun b _ hl G hG => by
+    refine ⟨hl, fun hb => by subst hb; rfl, fun hb => ⟨_, admValS_true hG, ?_, ?_, fun _ _ => ?_⟩⟩
+    · exact (nlKeyS_val mC ctx nP ns ψ xs hb).symm
+    · exact hl
+    · rfl
+  trans := fun b hbn G hG ρ hA Y hY hle t c j fs hc hf => by
+    by_cases hb : b = 0
+    · rw [hA.2.1 hb] at hf; subst hb
+      exact lfpS_trans_self (mC.lfp_ok _ (nlDbS_mem hDB ns 0)).1 hA.1 hY hle hc hf
+    · obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 hb
+      exact hmono b (Nat.pos_of_ne_zero hb) hbn hA.1 σ hσ.agree
+        (fun l hl is => hσ.below hG hl is) hfit hidx Y hY hle t c j fs hc hf
   hcall := hcall
 
 /-- **The class tie at a related pair** (member arm: the block itself; outside arm:
