@@ -56,8 +56,8 @@ variable {V : Type w} [SetTheory V]
     ∀ σ : Nat → V, FvarsOk M φ σ e →
       WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
-/-- **The io inference family, premise form** (see `Model/ClaimsIO.lean` for why the io lane
-consumes the subject's grading instead of establishing it). -/
+/-- **The io inference family, premise form**: the io lane consumes the subject's grading
+instead of establishing it. -/
 @[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
     ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
