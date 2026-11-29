@@ -1284,7 +1284,62 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       refine ⟨hmx, fun x hx => ?_, by rw [← hkv]; exact hk1⟩
       have hx' := hFv.of_subset (fun l hl => leaves_mkAppN_argS (List.mem_append_left _ hx) hl)
       exact FvarsOk.congr_σS hτ (hKsc x hx) hx'
-    sorry
+    have hmqv : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m (genRecIdx R.rd r.2.1) =
+        mc (genRecIdx R.rd r.2.1) := hmq
+    have hDqN : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D (genRecIdx R.rd r.2.1) =
+        nlDbS mC DB ns b' := htieQ.1
+    have hψqN : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ (genRecIdx R.rd r.2.1) =
+        nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b' := htieQ.2.1
+    have hψK : keyLvS (nlDbS mC DB ns b') ψ us = nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b' := by
+      rw [← hKlv]; exact hBk.hψ
+    refine ⟨b', hqK, hRq, Or.inr (Or.inr ⟨h0', hb', hp', hlt', hkid',
+      fun G σ hσ hfit hidx Y hY hfY => ?_⟩)⟩
+    rw [hmc] at hfY
+    obtain ⟨a1, a2, a3, a4, a5⟩ := hadm G σ hσ hfit hidx Y hY hfY
+    obtain ⟨hx, hFvK, hfK⟩ := hreadK σ Y a1 a2 a3 a4 a5
+    -- N2 at the kid, at the kid's valuation cut to its frame stack and the true one
+    have hag0 : ∀ l, l < R.ctx.hiAt (ns.getD (b' - 1) default).anc.length → (kidValS mC R.ctx DB ns ψ xs b b' σ Y) l = (fun l => if l < R.ctx.hiAt (ns.getD (b' - 1) default).anc.length then kidValS mC R.ctx DB ns ψ xs b b' σ Y l else nlValS mC R.ctx ns ψ xs b' l) l :=
+      fun l hl => by simp only [ite_eq_left hl]
+    have hkσ : keyValsS m₁.M ψ (ns.getD (b' - 1) default).key.ds (fun l => if l < R.ctx.hiAt (ns.getD (b' - 1) default).anc.length then kidValS mC R.ctx DB ns ψ xs b b' σ Y l else nlValS mC R.ctx ns ψ xs b' l) = keyValsS m₁.M ψ (ns.getD (b' - 1) default).key.ds (kidValS mC R.ctx DB ns ψ xs b b' σ Y) :=
+      List.map_congr_left fun x hx => (eval_congr_σ hag0 ρ₀ (FK.key x hx).2.1.fvarsBelow).symm
+    have hag : ∀ l, ¬ (R.ctx.nP ≤ l ∧ l < R.ctx.hiAt (ns.getD (b' - 1) default).anc.length) →
+        (fun l => if l < R.ctx.hiAt (ns.getD (b' - 1) default).anc.length then kidValS mC R.ctx DB ns ψ xs b b' σ Y l else nlValS mC R.ctx ns ψ xs b' l) l = nlValS mC R.ctx ns ψ xs b' l := by
+      intro l hl
+      by_cases h : l < R.ctx.hiAt (ns.getD (b' - 1) default).anc.length
+      · simp only [ite_eq_left h]
+        have hlP : l < R.ctx.nP := Nat.lt_of_not_le fun h' => hl ⟨h', h⟩
+        unfold kidValS
+        rw [ite_eq_left (show l < R.ctx.hiAt (ns.getD (b - 1) default).anc.length by simp only [NestCtx.hiAt]; omega),
+          a1 l hlP, nlValS_lt_nP mC R.ctx ns ψ xs b' hlP]
+      · simp only [ite_eq_right h]
+    have hpl : ∀ x ∈ (ns.getD (b' - 1) default).key.ds, FvarsOk m₁.M ψ (fun l => if l < R.ctx.hiAt (ns.getD (b' - 1) default).anc.length then kidValS mC R.ctx DB ns ψ xs b b' σ Y l else nlValS mC R.ctx ns ψ xs b' l) x :=
+      fun x hx => FvarsOk.congr_σS hag0 (FK.key x hx).2.1 (hFvK x hx)
+    have hplT : ∀ x ∈ (ns.getD (b' - 1) default).key.ds, FvarsOk m₁.M ψ (nlValS mC R.ctx ns ψ xs b') x :=
+      (hBk.hann _).mp hplK
+    have hk : FitsS ((nlDbS mC DB ns b').params (keyLvS (nlDbS mC DB ns b') ψ (ns.getD (b' - 1) default).key.lvls))
+        (keyValsS m₁.M ψ (ns.getD (b' - 1) default).key.ds (fun l => if l < R.ctx.hiAt (ns.getD (b' - 1) default).anc.length then kidValS mC R.ctx DB ns ψ xs b b' σ Y l else nlValS mC R.ctx ns ψ xs b' l)) := by rw [hkσ, hKlv]; exact hfK
+    have hk' : FitsS ((nlDbS mC DB ns b').params (keyLvS (nlDbS mC DB ns b') ψ (ns.getD (b' - 1) default).key.lvls))
+        (keyValsS m₁.M ψ (ns.getD (b' - 1) default).key.ds (nlValS mC R.ctx ns ψ xs b')) := by
+      rw [hBk.hψ, hBk.hkp, nlKeyS_val mC R.ctx R.g.nP ns ψ xs (by omega)]; exact hliveK
+    have hidxK : ∀ c', c' < (nlDbS mC DB ns b').N →
+        (nlDbS mC DB ns b').idx (nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b') (nlKeyS mC ns ψ b' (kidValS mC R.ctx DB ns ψ xs b b' σ Y)) c' =
+          (nlDbS mC DB ns b').idx (nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b') (nlFrS mC R.ctx R.g.nP ns ψ xs b') c' := by
+      intro c' hc'
+      have h := FK.n2_idx hoff₁ hag (fun x hx => ⟨hpl x hx, FK.keyArgsWD hoff₁ hneK hpl x hx⟩)
+        (fun x hx => ⟨hplT x hx, FK.keyArgsWD hoff₁ hneK hplT x hx⟩) hk hk'
+        (show c' < (nlDbS mC DB ns b').k by rw [← hBlkK.wid]; exact hc')
+      rw [hkσ, hBk.hψ, hBk.hkp, hBk.hkp, nlKeyS_val mC R.ctx R.g.nP ns ψ xs (by omega)] at h
+      exact h
+    refine ⟨(hBk.hann _).mpr hFvK, by rw [← hBk.hψ, ← hBk.hkp, hKlv]; exact hfK, hidxK, ?_⟩
+    have hcar : (lfpSClauseS (nlDbS mC DB ns b') (nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b')
+        ((nlDbS mC DB ns b').idx (nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b') (nlFrS mC R.ctx R.g.nP ns ψ xs b'))).carrier
+          (nlKeyS mC ns ψ b' (kidValS mC R.ctx DB ns ψ xs b b' σ Y)) (mc (genRecIdx R.rd r.2.1)) =
+        (nlDbS mC DB ns b').carrier (nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b') (nlKeyS mC ns ψ b' (kidValS mC R.ctx DB ns ψ xs b b' σ Y))
+          (mc (genRecIdx R.rd r.2.1)) :=
+      ConLeche.SetTheory.lfpTuple_congr_Is (fun c' hc' => (hidxK c' hc').symm)
+        (by rw [hBlkK.wid]; exact hmmk)
+    rw [hmqv, TgtClsS.tupOf, TgtClsS.u, hDqN, hψqN, hmqv, hcar, ← hψK, ← hBk.hkp]
+    exact hx
 
 end Main
 
