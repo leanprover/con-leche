@@ -141,7 +141,8 @@ theorem stackHole_ptFree {env : Env} (m : EnvModelS V env) (hoff : OffBase env m
   subst hmn
   have hfr : ∀ x ∈ ds, Frame base x := fun x hx => ⟨(hds x hx).2.1, (hds x hx).1, (hds x hx).2.2⟩
   have hwd := (frameHole_mem m hoff hcov.find hnIt hkty hfr hσ).2.2
-  obtain ⟨-, -, -, -, hSTc, hsort, -, hsem⟩ := keyInstS m hoff hcov.find hD hmm hnIt hkty hul hdl hds
+  obtain ⟨-, -, -, -, hSTc, hsort, -, hsem⟩ :=
+    keyInstS m hoff hcov.find hD hmm hnIt hkty hul hdl hds
   obtain ⟨-, hfeq⟩ := hsem φ σ fun x hx => ⟨hσ x hx, hwd x hx⟩
   have hf := m.member_mem_tower hD hmm (keyLvS D φ us)
   rw [show (piTele (D.pars mm (keyLvS D φ us)) fun ps =>
