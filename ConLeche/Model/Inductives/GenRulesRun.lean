@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecStageRun
-public import ConLeche.Model.Inductives.GenFitWire
+public import ConLeche.Model.Inductives.GenOutFit1
 public import ConLeche.Model.Inductives.GenWidthRun
 public import ConLeche.Model.Inductives.GenPropCaseRun
 import ConLeche.Verify.Inductives.GenNodeFacts
@@ -14,11 +14,11 @@ public section
 `genRun_rules` — the `rules` field of `GenOpenRowsS` (`GenRecStageRun.lean`) from the run and
 the block situation's facts: each `GenRuleInS` field is the merged run lemma of its row
 (`GenRuleRowsRun`: `ctorFit`, `fields`, `lvAt`; `GenWidthRun`: `width`; `GenPropCaseRun`:
-`propCase`; `GenExtraRun`: `pinDs`; `GenFitWire`: `fit1`, `fit2`, `extraT`, `extraU`, `kwit`).
+`propCase`; `GenExtraRun`: `pinDs`; `GenOutFit1`: `fit1`; `GenFitWire`: `fit2`, `extraT`, `extraU`, `kwit`).
 The recorded blocks' converse parameter clause and result indices are read off `mC.lfp_ok`
 (`LfpCtorResS`); the split's hypotheses (`genSplitHyps_run`) take the class induction
-`GenClassIndS` (the node route, `genRun_ind`), and fit1 the classes' liveness at every fitting
-prefix (`GenParamsLiveS`).
+`GenClassIndS` (the node route, `genRun_ind`), and fit1 the member classes' liveness at every
+fitting prefix (`GenParamsLiveS`; an outside class's rule goes by the stored type's inference).
 -/
 
 namespace ConLeche.Model
@@ -97,7 +97,7 @@ theorem genRun_rules
       lvAt := hlvAt
       extraT := genRun_extraT hwf R mC hC hS hg hL hM hO hown hsub φ hn hf hrl
       extraU := genRun_extraU R mC hC hS hg hL hM hO hown hsub φ hn hf hrl
-      fit1 := genRun_fit1 R mC hC hS hg hL hM hO hown hsub hlive φ hn hf hrl
+      fit1 := genRun_fit1_all R mC hoff hC hS hg hL hM hO hown hsub hnames hlive φ hn hf hrl
       fit2 := genRun_fit2 R mC hC hS hg hL hM hO hown hsub φ hn hf hrl }
 
 end ConLeche.Model

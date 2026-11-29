@@ -418,17 +418,16 @@ theorem genFit1_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
 
 end Fit1
 
-/-- **Every class is live at every fitting prefix** (the classes' parameters fit their data's
-there; no field and no major needed) — the premise `genRun_fit1` takes.  At a member class the
-prefix's first `nP` binders are the canonical parameters, which open the first member's
-telescope, the datum's parameter telescope by its `LfpReadsS` (the block install's link); at an
-outside class the class's parameter expressions at the prefix fit the recorded block's
-parameters (the family's key check, `familyKeyCheck`, read on values). -/
+/-- **Every member class is live at every fitting prefix** (the classes' parameters fit their
+data's there; no field and no major needed) — the premise `genRun_fit1` takes: the prefix's
+first `nP` binders are the canonical parameters, which open the first member's telescope, the
+datum's parameter telescope by its `LfpReadsS` (the block install's link).  An outside class's
+rule goes by the stored type's inference instead (`genRun_fit1_out`, `GenOutFit1.lean`). -/
 @[expose] def GenParamsLiveS (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
     (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
     Prop :=
   ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
-    ∀ c, c < K → FitsS (((genClsS mC.M ψ g rd DB Dc mc cvc).D c).params
+    ∀ c, c < K → (genCi g rd c).member.isSome = true → FitsS (((genClsS mC.M ψ g rd DB Dc mc cvc).D c).params
       ((genClsS mC.M ψ g rd DB Dc mc cvc).ψ c)) ((genClsS mC.M ψ g rd DB Dc mc cvc).ps c xs)
 
 /-- **A fitting rule prefix of a new recursor is a fitting generator prefix** (at the
@@ -483,8 +482,8 @@ theorem genRun_prefixFitS
   rw [hrP, hTe2, List.append_assoc, e] at hxs
   exact hxs
 
-/-- **`GenRuleInS.fit1` at the run** (`genFit1_of`, the classes live at every fitting prefix:
-`GenParamsLiveS`). -/
+/-- **`GenRuleInS.fit1` at the run, at a member class** (`genFit1_of`, the member classes live at
+every fitting prefix: `GenParamsLiveS`). -/
 theorem genRun_fit1
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
@@ -501,7 +500,8 @@ theorem genRun_fit1
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
-    {rl : RecRule} (hrl : rl ∈ rules) :
+    {rl : RecRule} (hrl : rl ∈ rules)
+    (hmem : (genCi R.g R.rd ((out.map (·.1.name)).idxOf n)).member.isSome = true) :
     GenFit1S (consBlockRecsT pp 0 out envC)
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
       φ cv rP rl := by
@@ -515,7 +515,7 @@ theorem genRun_fit1
     (genRun_levels R mC hO hn hf hrl) (genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl)
     (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl)
     (genRun_parsRead R mC hC (hS := hS) hg hL hO φ hn hf hrl) fun us hus xs _ hxs =>
-      hlive _ xs (genRun_prefixFitS R mC hC (hS := hS) hg φ hn hf hus hxs) _ hc
+      hlive _ xs (genRun_prefixFitS R mC hC (hS := hS) hg φ hn hf hus hxs) _ hc hmem
 
 /-! ## 5. The K witness (`kwit`) -/
 
