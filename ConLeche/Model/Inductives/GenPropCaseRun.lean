@@ -97,9 +97,9 @@ theorem genRun_propCase
   intro hw hℓ j hxj hnm
   generalize hψ : Level.assign t.1.levelParams (lv φ us) = ψ at hw hℓ ⊢
   -- the class is live at the prefix, the indices fit its index telescope
-  obtain ⟨hl, hids, -, -⟩ := genMajor_of_split hS hc hsp hus hfitR
-  rw [hψ] at hl hids
-  dsimp only [genGmS, genFamOf] at hl hids
+  obtain ⟨hl, hids, hti, -⟩ := genMajor_of_split hS hc hsp hus hfitR
+  rw [hψ] at hl hids hti
+  dsimp only [genGmS, genFamOf] at hl hids hti
   -- the rule's constructor at its class
   obtain ⟨ctor, hctor, hxcv, -, hrc, hrn, -⟩ := genRun_rule_ctor R hnames ht hrl hxj hnm
   have hctor' : (genCi R.g R.rd c).ctors[j]? = some ctor := by
@@ -128,7 +128,7 @@ theorem genRun_propCase
       have hw' := hw
       change ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).w
         ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = 0 at hw'
-      rw [h1, hlic.wOut ψ _ c hc hmb hl] at hw'
+      rw [h1, hlic.wOut ψ _ c hc hmb _ hti] at hw'
       obtain ⟨-, -, hnest, -⟩ := blockLargeElim_counting hallow hw'
       have hlt := genRun_cls_lt R hcT
       obtain ⟨key, M₀, nfs, hMs, hMs₀, -⟩ := genRun_class R hlt

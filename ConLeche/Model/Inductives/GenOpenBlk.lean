@@ -14,7 +14,7 @@ public section
 The rows of `GenOpenS` (`BlockStepS.lean`) that are records of the block or of its recorded
 blocks rather than facts of the generated stage:
 
-* `lfpCtorParsBackS_of` — the converse parameter clause the generated rows read
+* `lfpCtorParsBackS_ofOk` — the converse parameter clause the generated rows read
   (`LfpCtorParsBackS`, `GenRuleWire.lean`) is the recorded `LfpCtorParsS` (inside `LfpOkS`);
 * `genLpsSubS_ofRun` — the run's datum's level parameters are the recursors' (`GenLpsSubS`);
 * `genOutDc`/`genOutMc`/`genOutCvc` — the outside classes' data, canonically selected
@@ -35,14 +35,14 @@ variable {V : Type w} [SetTheory V]
 /-! ## 1. Records of every recorded block -/
 
 /-- **The converse parameter clause** of a recorded block, in the form the generated rows read. -/
-theorem lfpCtorParsBackS_of {env : Env} {M : Name → List Nat → V} {D : LfpDatumS V}
+theorem lfpCtorParsBackS_ofOk {env : Env} {M : Name → List Nat → V} {D : LfpDatumS V}
     (h : LfpOkS env M D) : LfpCtorParsBackS env M D :=
   fun c hc j hj cv iT hf ψ ps _ hfit => h.2.2.2.2.2.1 c hc j hj cv iT hf ψ ps hfit
 
 /-- The converse parameter clause at every recorded block of a model. -/
 theorem lfpCtorParsBackS_blocks {env : Env} (m : EnvModelS V env) :
     ∀ D ∈ m.lfpBlocks, LfpCtorParsBackS env m.M D :=
-  fun D hD => lfpCtorParsBackS_of (m.lfp_ok D hD)
+  fun D hD => lfpCtorParsBackS_ofOk (m.lfp_ok D hD)
 
 /-! ## 2. The run's datum's level parameters -/
 
