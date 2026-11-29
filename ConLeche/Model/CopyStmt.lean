@@ -335,9 +335,19 @@ theorem CopiesEnv.keepK (h : CopiesEnv env env') (hk : StmtCopies env env') {n :
 block's formers and constructors, which are kept. -/
 theorem LfpOkS.copies (h : CopiesEnv env env') (hk : StmtCopies env env')
     {M : Name → List Nat → V} {D : LfpDatumS V} (hD : LfpOkS env M D) : LfpOkS env' M D := by
-  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩⟩ := hD
+  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := hD
+  -- a constructor stored in `env'` at a recorded name is the one stored in `env`
+  have hback : ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ cv iT,
+      env'.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) →
+      env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) := by
+    intro c hc j hj cv iT hf'
+    obtain ⟨cv₀, a, b, iT₀, hf⟩ := hstC c (Nat.lt_of_lt_of_le hc hL.kN) j hj
+    rw [h.keepK hk hf rfl] at hf'
+    rw [hf, hf']
   refine ⟨hL, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_, ⟨hnk, fun c hc j hj => ?_⟩,
-    ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩⟩
+    ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩,
+    ⟨fun c hc j hj cv iT hf' => hbk c hc j hj cv iT (hback c hc j hj cv iT hf'),
+      fun c hc j hj cv iT hf' => hri c hc j hj cv iT (hback c hc j hj cv iT hf')⟩⟩
   · obtain ⟨cv, caps, hf⟩ := hst mm hmm
     exact ⟨cv, caps, h.keepK hk hf rfl⟩
   · obtain ⟨cv, a, b, iT, hf⟩ := hstC c hc j hj
