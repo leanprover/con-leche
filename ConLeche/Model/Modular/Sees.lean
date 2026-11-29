@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Model.IndTier
 public import ConLeche.Model.Modular.IsModel
 public import ConLeche.Verify.Driver.SeesCtx
 import ConLeche.Verify.Driver.SeesOwn
@@ -48,7 +49,8 @@ variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet}
 `i`, an environment model of its own environment valued as the base off its stored names
 (`MMod.envModel`); a context name has the value of the module it is read from, and of every
 earlier module that agrees on it and stores it. -/
-theorem modular_posModels (V : Type w) [SetTheory V] (hind : IndTierS V)
+theorem modular_posModels (V : Type w) [SetTheory V] (hdef : FamParsDefLawS V)
+    (hnodes : GenNodeListOpenS V)
     (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
     (hok : ∀ j ≤ i, LocalOk pins dev j) :
     ∃ base : Nat → Name → List Nat → V,
@@ -58,7 +60,7 @@ theorem modular_posModels (V : Type w) [SetTheory V] (hind : IndTierS V)
       (∀ j ≤ i, ∀ b < j, ∀ n, ((dev j).context.find? n).isSome = true → Agree dev j b n →
         ((dev b).own.find? n).isSome = true → base j n = base b n) := by
   classical
-  obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) hind hok
+  obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) (ConLeche.Model.indTier hdef hnodes) hok
   let base : Nat → Name → List Nat → V := fun j =>
     if hj : j ≤ i then normM (dev j).own (mm j (by omega)).1 else fun _ _ => empty
   have hbase : ∀ j (hj : j ≤ i), base j = normM (dev j).own (mm j (by omega)).1 := by
@@ -83,7 +85,7 @@ theorem modular_posModels (V : Type w) [SetTheory V] (hind : IndTierS V)
     exact hsame j hj _ hsi n (own_stored_of_context hok hj hn) (by rw [hB]; rfl) he
   · have hbi : b ≤ i := by omega
     obtain ⟨hs, he, hsrcs⟩ := hc j (by omega) n ⟨hn, trivial⟩
-    have hy : (b, viewOf dev j b) ∈ (toDev V pins hind dev).sources j :=
+    have hy : (b, viewOf dev j b) ∈ (toDev V pins (ConLeche.Model.indTier hdef hnodes) dev).sources j :=
       List.mem_map.2 ⟨b, List.mem_range.2 hbj, rfl⟩
     have hb' := hsrcs _ hy (by omega) ⟨hbn, hn, hag⟩
     exact hsame j hj b hbi n (own_stored_of_context hok hj hn) hbn (he.trans hb'.symm)
@@ -113,7 +115,8 @@ variable {pins : List NatOpPinSet} {V : Type w} [SetTheory V] {sp : Roots} {fs :
 lookup (see the module docstring), with imports added at some modules (a compared challenge's
 solution, task #619): what a module sees with them (`SeesX`) is valued as its seen module values
 it. -/
-theorem sees_isModel (V : Type w) [SetTheory V] (hind : IndTierS V) (R : Run pins sp fs)
+theorem sees_isModel (V : Type w) [SetTheory V] (hdef : FamParsDefLawS V)
+    (hnodes : GenNodeListOpenS V) (R : Run pins sp fs)
     (hl : ∀ M, R.look M = sp) :
     ∃ model : Name → (Name → List Nat → V),
       (∀ M ∈ R.names, IsModel V (model M) (moduleConstants sp fs M)) ∧
@@ -123,7 +126,7 @@ theorem sees_isModel (V : Type w) [SetTheory V] (hind : IndTierS V) (R : Run pin
   have hle : ∀ M ∈ R.names, R.rk M ≤ i := fun M hM =>
     le_sum_of_mem (List.mem_map_of_mem hM)
   have hok : ∀ j ≤ i, LocalOk pins R.dev j := fun j _ => R.localOk j
-  obtain ⟨base, hmp, hctx, hagr⟩ := modular_posModels V hind pins R.dev i hok
+  obtain ⟨base, hmp, hctx, hagr⟩ := modular_posModels V hdef hnodes pins R.dev i hok
   let own : Name → Env := fun M => (R.dev (R.rk M)).own
   let model : Name → Name → List Nat → V := fun M n =>
     if ((own M).find? n).isSome then base (R.rk M) n
