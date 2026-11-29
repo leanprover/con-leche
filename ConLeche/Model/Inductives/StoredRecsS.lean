@@ -16,7 +16,7 @@ import ConLeche.Model.RulesS.OpenKit
 import ConLeche.Semantics.BasisTypesEqS
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Level
-import ConLeche.Verify.Inductives.StreamRecsInv
+public import ConLeche.Verify.Inductives.StreamRecsInv
 
 public section
 
@@ -546,5 +546,250 @@ theorem find?_consBlockRecsT_at {q : BlockShape} {m : Nat}
   exact find?_append_nodup hnd' hmem env
 
 end Conses
+
+/-! ## The stored recursors' stage -/
+
+section Stage
+
+omit [SetTheory V] in
+theorem assign_map_self_at : ∀ (ps : List Name) (φ : Name → Nat) (p : Name), p ∈ ps →
+    Level.assign ps (ps.map φ) p = φ p
+  | [], _, _, h => nomatch h
+  | q :: ps, φ, p, h => by
+    simp only [List.map_cons, Level.assign]
+    by_cases hq : q = p
+    · simp [hq]
+    · simp only [hq, ↓reduceIte]
+      exact assign_map_self_at ps φ p (by rcases List.mem_cons.mp h with h' | h'; exact absurd h'.symm hq; exact h')
+
+/-- A stored constant's type is graded at every level assignment (its type law at the assignment's
+values, read on its own parameters). -/
+theorem EnvModelS.type_wdTy {env : Env} (m : EnvModelS V env) {n : Name} {ci : ConstantInfo}
+    (hf : env.find? n = some ci) (φ : Name → Nat) :
+    WellDenotedTy m.M φ σ₀ ρ₀ ci.toConstantVal.type := by
+  have hlp := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
+  have hφ : ∀ p ∈ ci.toConstantVal.levelParams,
+      Level.assign ci.toConstantVal.levelParams (ci.toConstantVal.levelParams.map φ) p = φ p :=
+    fun p hp => assign_map_self_at _ φ p hp
+  obtain ⟨⟨hwd, hty⟩, -⟩ := m.const_ty n ci hf (ci.toConstantVal.levelParams.map φ) (by simp)
+  exact ⟨(WD_congr_φ hφ ρ₀ hlp).mp hwd, by rw [← eval_congr_φ hφ ρ₀ hlp]; exact hty⟩
+
+omit [SetTheory V] in
+theorem ctorTypeFamilyS_mono {f g : Name → Option ConstantInfo}
+    (h : ∀ T cv caps, f T = some (.indInfo cv caps) → g T = some (.indInfo cv caps))
+    {cvj : ConstantVal} {x : ConstantVal × ConLeche.IndCaps} (hx : ctorTypeFamilyS f cvj = some x) :
+    ctorTypeFamilyS g cvj = some x := by
+  unfold ctorTypeFamilyS at hx ⊢
+  split at hx
+  · rename_i T us hT
+    unfold ConLeche.ctorFamily at hx ⊢
+    split at hx
+    · rename_i cvT caps hfT
+      rw [h T cvT caps hfT]; exact hx
+    · exact nomatch hx
+  · exact nomatch hx
+
+/-- **THE STORED RECURSORS' STAGE ON VALUES** (the old `blockRecStagedAt_stored`): from a model
+of the generated recursors' environment, valued as the base off its names, agreeing with the
+constructors' model and keeping its records, the stage's obligation at the environment holding
+the stream's recursors. -/
+theorem storedRecs_staged {envC : Env} {q : BlockShape}
+    {out : List (ConstantVal × TargetMajor × List Expr)} (mC : EnvModelS V envC)
+    (mG : EnvModelS V (ConLeche.consBlockRecsT q 0 out envC))
+    (hoffG : OffBase (ConLeche.consBlockRecsT q 0 out envC) mG.M)
+    (hagG : AgreeOn envC mC.M mG.M)
+    (hlen : out.length = q.recs.length) (hfr : ∀ g ∈ out, envC.find? g.1.name = none)
+    (hnd : (out.map (·.1.name)).Nodup)
+    (hnres : ∀ g ∈ out, ConLeche.reservedRecName g.1.name = false)
+    (hresB : ∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false)
+    (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) (ConLeche.pureOps .verified)
+      (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) q.recs out = .ok ())
+    (hwfS : ConLeche.EnvWF (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)) :
+    BlockRecStagedS envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) mC := by
+  have hLn : (ConLeche.streamRecs q.recs out).map (·.1.name) = out.map (·.1.name) :=
+    ConLeche.streamRecs_map_name hlen
+  have hndL : ((ConLeche.streamRecs q.recs out).map (·.1.name)).Nodup := by rw [hLn]; exact hnd
+  have hfrL : ∀ t ∈ ConLeche.streamRecs q.recs out, envC.find? t.1.name = none := by
+    intro t ht
+    obtain ⟨g, hg, hgn, -⟩ := ConLeche.mem_streamRecs ht
+    rw [hgn]; exact hfr g hg
+  -- the lookups below survive the conses
+  have hextL : ∀ (L : List (ConstantVal × TargetMajor × List Expr)),
+      (∀ t ∈ L, envC.find? t.1.name = none) →
+      ∀ n ci, envC.find? n = some ci → (ConLeche.consBlockRecsT q 0 L envC).find? n = some ci := by
+    intro L hL n ci hf
+    rw [consBlockRecsT_eq_list]
+    refine find?_append_of_fresh' hf fun c hc => ?_
+    obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+    exact hL t (List.mem_of_getElem? hj)
+  have hextS := hextL _ hfrL
+  have hextG := hextL out hfr
+  -- the check, position by position
+  obtain ⟨-, hall⟩ := ConLeche.streamRecsCheck_inv hS
+  have hpos : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
+      q.recs[j]? = some rc → out[j]? = some g →
+      q.majorIdxAt j = rc.mI ∧ q.rulePrefixAt j = rc.rP ∧
+      (rc.cvR.type = g.1.type ∨ ConLeche.recTyCheck (ConLeche.pureOps .verified)
+        (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) g.1.name g.1.levelParams
+        (rc.mI + 1) rc.cvR.type g.1.type = .ok ()) ∧
+      ConLeche.streamRulesCheck (ConLeche.pureOps .verified)
+        (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) g.1.name g.1.levelParams rc.rP
+        rc.rules g.2.2 = .ok () := by
+    intro j rc g hr hg
+    obtain ⟨-, -, hcmp⟩ := ConLeche.streamRecCheck_inv (hall j rc g hr hg)
+    obtain ⟨h1, h2⟩ := ConLeche.streamRecCompare_inv hcmp
+    refine ⟨?_, ?_, h1, h2⟩ <;> simp [BlockShape.majorIdxAt, BlockShape.rulePrefixAt,
+      List.getD_eq_getElem?_getD, hr]
+  -- a stored lookup is the one below or a stored recursor's
+  have hcases : ∀ n ci, (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? n
+      = some ci → envC.find? n = some ci ∨ ∃ j rc g, q.recs[j]? = some rc ∧ out[j]? = some g ∧
+        g.1.name = n ∧
+        ci = recEntryAt q j ({ g.1 with type := rc.cvR.type }, g.2.1, rc.rules.map (·.rhs)) := by
+    intro n ci hf
+    rcases find?_consBlockRecsT_pos hf with h | ⟨j, t, hj, hn, rfl⟩
+    · exact Or.inl h
+    · obtain ⟨rc, g, hr, hg, rfl⟩ := ConLeche.streamRecs_getElem? hj
+      exact Or.inr ⟨j, rc, g, hr, hg, hn, by rw [Nat.zero_add]⟩
+  have hfindG : ∀ (j : Nat) (g : ConstantVal × TargetMajor × List Expr), out[j]? = some g →
+      (ConLeche.consBlockRecsT q 0 out envC).find? g.1.name = some (recEntryAt q j g) := by
+    intro j g hg
+    have := find?_consBlockRecsT_at (q := q) (m := 0) (env := envC) hnd hg
+    rwa [Nat.zero_add] at this
+  -- the stored entries' constructor lookups and families read as the generated ones'
+  have hctorSG : ∀ c cvj cnP cnF iT,
+      (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? c =
+        some (.ctorInfo cvj cnP cnF iT) →
+      (ConLeche.consBlockRecsT q 0 out envC).find? c = some (.ctorInfo cvj cnP cnF iT) := by
+    intro c cvj cnP cnF iT hf
+    rcases hcases _ _ hf with h | ⟨j, rc, g, -, -, -, he⟩
+    · exact hextG _ _ h
+    · exact nomatch he
+  have hindSG : ∀ T cv caps,
+      (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? T =
+        some (.indInfo cv caps) →
+      (ConLeche.consBlockRecsT q 0 out envC).find? T = some (.indInfo cv caps) := by
+    intro T cv caps hf
+    rcases hcases _ _ hf with h | ⟨j, rc, g, -, -, -, he⟩
+    · exact hextG _ _ h
+    · exact nomatch he
+  have hfamSG : ∀ φ cvj us,
+      FamNZS (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) mG.M φ cvj us →
+      FamNZS (ConLeche.consBlockRecsT q 0 out envC) mG.M φ cvj us := by
+    intro φ cvj us ⟨cvT, caps, hfam, hrest⟩
+    exact ⟨cvT, caps, ctorTypeFamilyS_mono hindSG hfam, hrest⟩
+  -- the stored type, position by position
+  have hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
+      q.recs[j]? = some rc → out[j]? = some g → ∀ φ : Name → Nat,
+      WellDenotedTy mG.M φ σ₀ ρ₀ rc.cvR.type ∧
+        eval mG.M φ σ₀ ρ₀ rc.cvR.type = eval mG.M φ σ₀ ρ₀ g.1.type := by
+    intro j rc g hr hg φ
+    have hGw := fun φ => mG.type_wdTy (hfindG j g hg) φ
+    rcases (hpos j rc g hr hg).2.2.1 with heq | hck
+    · rw [heq]; exact ⟨hGw φ, rfl⟩
+    · have hGb := (mG.wf.consts _ (ConLeche.Env.find?_mem (hfindG j g hg))).2.2.2.1
+      obtain ⟨hW, -, -, -, -, hev⟩ := storedTy_semS mG hoffG hck hGb hGw φ
+      exact ⟨hW, hev⟩
+  have hrc : ∀ (c : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule),
+      (ConLeche.consBlockRecsT q 0 out envC).find? c = some (.recInfo cv mI rP isK rules) →
+      ∀ r ∈ rules, ∃ cvj cnP cnF T, envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
+    intro c cv mI rP isK rules hf r hr
+    obtain ⟨cvj, cnP, cnF, T, hc⟩ := mG.laws.rec_ctors c cv mI rP isK rules hf r hr
+    rcases find?_consBlockRecsT_pos hc with h | ⟨j, t, -, -, he⟩
+    · exact ⟨cvj, cnP, cnF, T, h⟩
+    · exact nomatch he
+  -- the laws at the stored install
+  have hfresh : FreshRecs envC (recEntries q 0 (ConLeche.streamRecs q.recs out)).reverse := by
+    refine ⟨fun c hc => ?_, ?_, fun c hc => ?_, fun c hc => ?_⟩
+    · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+      exact hfrL t (List.mem_of_getElem? hj)
+    · rw [List.map_reverse, (List.reverse_perm _).nodup_iff, recEntries_names]; exact hndL
+    · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+      obtain ⟨rc, g, hr, hg, rfl⟩ := ConLeche.streamRecs_getElem? (by simpa using hj)
+      refine ⟨_, _, _, _, _, rfl, fun r hr' => ?_⟩
+      obtain ⟨hlr, -⟩ := ConLeche.streamRulesCheck_inv (hpos _ rc g hr hg).2.2.2
+      obtain ⟨-, rG, hrG, -, -, hrlE⟩ := ConLeche.streamRule_corr
+        (rhssS := rc.rules.map (·.rhs)) (rhssG := g.2.2) (by rw [List.length_map]; exact hlr) hr'
+      rw [hrlE]
+      rw [Nat.zero_add] at hrG
+      exact hrc _ _ _ _ _ _ (hfindG _ g hg) rG hrG
+    · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+      obtain ⟨g, hg, hgn, -⟩ := ConLeche.mem_streamRecs (List.mem_of_getElem? hj)
+      show ConLeche.reservedRecName t.1.name = false ∧
+        ConLeche.reservedBasisNames.contains t.1.name = false
+      rw [hgn]; exact ⟨hnres g hg, hresB g hg⟩
+  have hxS : EnvExtS envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) := by
+    rw [consBlockRecsT_eq_list]; exact envExtS_recsCons mC.wf hfresh.1
+  -- the ι contract at the stored install
+  have hrec : RecRulesS (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) mG.M := by
+    intro φ n cv mI rP isK rules hf rl hrl
+    rcases hcases _ _ hf with hC | ⟨j, rc, g, hr, hg, rfl, he⟩
+    · exact recRuleLawS_ext hxS mC.wf mC.laws.rec_ctors hagG hC hrl
+        (mC.laws.rec_rules φ n cv mI rP isK rules hC rl hrl)
+    obtain ⟨hmI, hrP, htyc, hrules⟩ := hpos j rc g hr hg
+    simp only [recEntryAt, ConstantInfo.recInfo.injEq] at he
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := he
+    obtain ⟨hlr, hallr⟩ := ConLeche.streamRulesCheck_inv hrules
+    obtain ⟨i, rG, hrG, hiS, hiG, hrlE⟩ := ConLeche.streamRule_corr
+      (rhssS := rc.rules.map (·.rhs)) (rhssG := g.2.2) (by rw [List.length_map]; exact hlr) hrl
+    have hG := mG.laws.rec_rules φ g.1.name g.1 (q.majorIdxAt j) (q.rulePrefixAt j)
+      (ConLeche.recKExpected q g.2.1) _ (hfindG j g hg) rG hrG
+    have hrPmI : q.rulePrefixAt j ≤ q.majorIdxAt j := hG.1
+    have hGw := fun φ => mG.type_wdTy (hfindG j g hg) φ
+    have hGb := (mG.wf.consts _ (ConLeche.Env.find?_mem (hfindG j g hg))).2.2.2.1
+    have hwfG := (mG.wf.consts _ (ConLeche.Env.find?_mem (hfindG j g hg))).2.2.2.2.2
+      _ _ _ _ _ rfl rG hrG
+    rw [hrlE]
+    refine recRuleLawS_stored (hctorSG) (hfamSG φ) ?_ ?_ ?_ hG
+    · -- fits of at most `mI + 1` arguments
+      intro us hus k hk xs
+      rcases htyc with heq | hck
+      · show FitsS (teleS mG.M φ k (rc.cvR.type.instantiateLevelParams _ us)) xs ↔ _
+        rw [heq]
+      · obtain ⟨-, hsS, hsG, hTE, -, -⟩ := storedTy_semS mG hoffG hck hGb hGw
+          (Level.substFn φ g.1.levelParams us)
+        rw [hmI] at hk
+        have hTE' := teleEq_evalTele_le (rc.mI + 1) k hk ρ₀ _ _ hsS hsG hTE
+        simp only [teleS]
+        rw [evalTele_instLevels, evalTele_instLevels]
+        exact hTE'.fitsS_iff
+    · -- the stored motive
+      rcases htyc with heq | hck
+      · exact Or.inl heq
+      · refine Or.inr fun us hus pre idx rest body u h1 h2 h3 zs hfit => ?_
+        rw [hmI] at h2 h3 hfit ⊢
+        rw [hmI, hrP] at hrPmI
+        rw [hrP] at h1 h2 h3
+        exact storedMotive_univS mG hoffG hck hGb hGw hrPmI φ us h1 h2 h3 zs hfit
+    · -- the stored right-hand side
+      intro us hus
+      obtain ⟨r, hri, hrr⟩ : ∃ r, rc.rules[i]? = some r ∧ r.rhs = rl.rhs := by
+        rw [List.getElem?_map] at hiS
+        obtain ⟨r, hr', hrr⟩ := Option.map_eq_some_iff.mp hiS
+        exact ⟨r, hr', hrr⟩
+      rcases (hallr i r rG.rhs hri hiG).2 with heq | hag
+      · rw [← hrr, heq]
+        exact ⟨(hG.2.1 us hus).1, rfl⟩
+      · have hgb := (hwfG).2.2.2.1
+        obtain ⟨hwd, hev⟩ := storedRhs_semS mG hoffG hag hgb (Level.substFn φ g.1.levelParams us)
+        rw [← hrr]
+        exact ⟨(WD_instLevels _ _ _ _).mpr hwd, by
+          simp only [evalS]; rw [eval_instLevels, eval_instLevels]; exact hev⟩
+  have hlaws : EnvLawsS V (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
+      mG.M := by
+    rw [consBlockRecsT_eq_list] at hrec ⊢
+    exact envLawsS_recsCons mC.wf (mC.laws.agree mC.wf hagG) hfresh hrec
+  refine blockRecStagedS_of mC hwfS hextS hagG (fun n ci hf hn => ?_) hlaws
+    fun D hD => LfpOkS.transport mC.wf hagG (fun n ci hf _ => hextS n ci hf) (mC.lfp_ok D hD)
+  rcases hcases _ _ hf with hC | ⟨j, rc, g, hr, hg, rfl, rfl⟩
+  · rw [hn] at hC; exact nomatch hC
+  refine ⟨⟨_, _, _, _, _, rfl⟩, fun vals hvl => ?_⟩
+  obtain ⟨⟨-, -⟩, hmem⟩ := mG.const_ty g.1.name _ (hfindG j g hg) vals hvl
+  obtain ⟨hW, hev⟩ := hty j rc g hr hg (Level.assign g.1.levelParams vals)
+  show WellDenotedTy mG.M (Level.assign g.1.levelParams vals) σ₀ ρ₀ rc.cvR.type ∧
+    mG.M g.1.name vals ∈ˢ eval mG.M (Level.assign g.1.levelParams vals) σ₀ ρ₀ rc.cvR.type
+  rw [hev]
+  exact ⟨hW, hmem⟩
+
+end Stage
 
 end ConLeche.Model
