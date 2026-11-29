@@ -12,6 +12,7 @@ import ConLeche.Model.Fold
 import ConLeche.Model.Inductives.StructBodyS
 import ConLeche.Verify.PropWhen
 import ConLeche.Verify.Inductives.NfMemberFree
+import ConLeche.Model.Inductives.BlockEvalKitS
 
 public section
 
@@ -376,20 +377,23 @@ theorem declared_names
   rw [hm, List.map_map]
   exact List.map_congr_left fun ms hms => ((hAt ms hms).name).symm
 
-/-- **The dummy model** of the environment holding the `k` formers (see the module docstring):
-every former's leaf is its dummy (`formerDummyS`; stored as declared with the block's
-capability record, `blockFormers_find`); the model agrees with `m` on the pre-block environment, records its blocks,
-keeps the base valuation off the stored names, and covers it but at the members. -/
-theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+/-- **The `k` formers consed with given leaves** at the checked shape: every former's leaf is
+`L c` (stored as declared with the block's capability record, `blockFormers_find`), given each
+leaf in its declared type's value at the pre-block model; the model agrees with `m` on the
+pre-block environment, records its blocks, keeps the base valuation off the stored names, and
+covers it but at the members. -/
+theorem blockFormers_leaves (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
     (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
     (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
-    (hnd : p.memberNames.Nodup) :
+    (hnd : p.memberNames.Nodup) (L : Nat → List Nat → V)
+    (hrowL : ∀ c, c < p₁.k → ∀ vals : List Nat,
+      vals.length = (blkMem p₁ c).declared.levelParams.length →
+      L c vals ∈ˢ eval m.M (Level.assign (blkMem p₁ c).declared.levelParams vals) σ₀ ρ₀
+        (blkMem p₁ c).declared.type) :
     ∃ m₁ : EnvModelS V env₁, AgreeOn env m.M m₁.M ∧ m₁.lfpBlocks = m.lfpBlocks ∧
       OffBase env₁ m₁.M ∧ LfpCover m₁ p₁.memberNames ∧
-      ∀ c, c < p₁.k →
-        m₁.M (blkMem p₁ c).cvT.name =
-          formerDummyS m.M (blkMem p₁ c) (p₁.nP + (blkMem p₁ c).nIdx) := by
+      ∀ c, c < p₁.k → m₁.M (blkMem p₁ c).cvT.name = L c := by
   obtain ⟨hm, -, -, hnm, hk, he⟩ := blockInds_keeps hInd
   have hdecl : ∀ ms ∈ p.members, ConLeche.MemberDeclaredWF env ms :=
     fun ms hms => (hAt ms hms).declaredWF
@@ -401,8 +405,7 @@ theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov 
   have hname : ∀ c, c < p₁.k → (blkMem p₁ c).declared.name = (blkMem p₁ c).cvT.name :=
     fun c hc => (blockMemberAt hInd hAt hc).name.symm
   obtain ⟨m₁, hag, hL, hoff₁, hcov₁, hvals⟩ := consBlockInds_leavesS p₁ isRec m
-    (decl := p.members.map (·.declared))
-    (fun j => formerDummyS m.M (blkMem p₁ j) (p₁.nP + (blkMem p₁ j).nIdx))
+    (decl := p.members.map (·.declared)) L
     (by rw [hnames, hnm]; exact hnd)
     (fun j cv hj => by
       obtain ⟨hjk, rfl⟩ := declared_getElem? hInd hj
@@ -414,10 +417,9 @@ theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov 
     (fun j cv hj => (hfacts cv (List.mem_of_getElem? hj)).2.2.1)
     (fun j cv hj vals hl => by
       obtain ⟨hjk, rfl⟩ := declared_getElem? hInd hj
-      have hlps := (blockMemberAt hInd hAt hjk).lps
-      obtain ⟨-, hD, heq, hpi⟩ := blockFormer_sem m hoff hInd hAt hjk
+      obtain ⟨-, hD, -⟩ := blockFormer_sem m hoff hInd hAt hjk
         (Level.assign (blkMem p₁ j).declared.levelParams vals)
-      exact ⟨hD, by rw [heq]; exact formerDummyS_mem hpi (by rw [hlps])⟩)
+      exact ⟨hD, hrowL j hjk vals hl⟩)
     (fun j cv hj _ henv hres => ConLeche.checkBlockInds_cons_envWF hdecl hInd hj henv hres)
     _ 0 env m [] (fun j => by rw [Nat.zero_add])
     (fun j cv hj => (hfacts cv (List.mem_of_getElem? hj)).2.2.1)
@@ -431,6 +433,26 @@ theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov 
   · have hj : (p.members.map (·.declared))[c]? = some (blkMem p₁ c).declared := by
       rw [List.getElem?_map, ← hm, blkMem_getElem? hc]; rfl
     rw [← hname c hc]; exact hvals c _ (Nat.zero_le _) (by simp [← hm]; exact hc) hj
+
+/-- **The dummy model** of the environment holding the `k` formers (see the module docstring):
+every former's leaf is its dummy (`formerDummyS`; stored as declared with the block's
+capability record, `blockFormers_find`); the model agrees with `m` on the pre-block environment, records its blocks,
+keeps the base valuation off the stored names, and covers it but at the members. -/
+theorem blockFormers_dummy (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
+    (hnd : p.memberNames.Nodup) :
+    ∃ m₁ : EnvModelS V env₁, AgreeOn env m.M m₁.M ∧ m₁.lfpBlocks = m.lfpBlocks ∧
+      OffBase env₁ m₁.M ∧ LfpCover m₁ p₁.memberNames ∧
+      ∀ c, c < p₁.k →
+        m₁.M (blkMem p₁ c).cvT.name =
+          formerDummyS m.M (blkMem p₁ c) (p₁.nP + (blkMem p₁ c).nIdx) :=
+  blockFormers_leaves m hoff hcov hInd hAt hresM hnd _ fun j hjk vals _ => by
+    have hlps := (blockMemberAt hInd hAt hjk).lps
+    obtain ⟨-, -, heq, hpi⟩ := blockFormer_sem m hoff hInd hAt hjk
+      (Level.assign (blkMem p₁ j).declared.levelParams vals)
+    rw [heq]; exact formerDummyS_mem hpi (by rw [hlps])
 
 end DummyRun
 
@@ -761,6 +783,36 @@ theorem blockFormers_parsFit (m : EnvModelS V env) (hoff : OffBase env m.M)
   obtain ⟨f0, b0, s0, w0⟩ := hfacts 0 h0
   exact fitsS_evalTele_iff_of_defeq (harvestClaims m hoff ψ) f1 b1 s1 w1 f0 b0 s0 w0 hop hop0
     hpin p₁.nP (Nat.le_refl _) ps
+
+/-- **The members' parameter telescopes agree along their fits** (`TeleEq`; the formers' type
+laws read a member's own parameters as the block's): `blockFormers_parsFit` at every prefix. -/
+theorem blockFormers_parsTeleEq (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) (isorts : List (List Level)) :
+    ∀ mm, mm < (BlockDataS.ofRun m.M p₁ isorts).k → ∀ ψ : Name → Nat,
+      ConLeche.SetTheory.Tower.TeleEq ((BlockDataS.ofRun m.M p₁ isorts).pars mm ψ)
+        ((BlockDataS.ofRun m.M p₁ isorts).params ψ) := by
+  intro mm hmm ψ
+  change ConLeche.SetTheory.Tower.TeleEq (teleS m.M ψ p₁.nP (blkMem p₁ mm).cvT.type)
+    (teleS m.M ψ p₁.nP (blkMem p₁ 0).cvT.type)
+  have hmm' : mm < p₁.k := hmm
+  have hfacts : ∀ c, c < p₁.k → (blkMem p₁ c).cvT.type.hasFvar = false ∧
+      (blkMem p₁ c).cvT.type.looseBVarsBounded 0 = true ∧
+      ((blkMem p₁ c).cvT.type.stripPis p₁.nP).isSome = true ∧
+      WellDenoted m.M ψ σ₀ ρ₀ (blkMem p₁ c).cvT.type := by
+    intro c hc
+    obtain ⟨s, hccv, ⟨bs, hst⟩, -⟩ := blockFormer_run hInd hc
+    obtain ⟨-, -, hlbt, hitf, -⟩ := ConLeche.checkConstantVal_inv hccv
+    exact ⟨hitf, hlbt, stripPis_mono (by rw [hst]; rfl) (Nat.le_add_right _ _),
+      (blockFormer_sem m hoff hInd hAt hc ψ).1.1⟩
+  rcases mm with _ | j
+  · exact ConLeche.SetTheory.Tower.TeleEq.refl _
+  obtain ⟨tfvs0, trest0, tfvs, trest, hop0, hop, hpin⟩ := blockFormer_agree hInd hmm'
+  obtain ⟨f1, b1, s1, w1⟩ := hfacts _ hmm'
+  obtain ⟨f0, b0, s0, w0⟩ := hfacts 0 (by omega)
+  exact teleEq_of_prefixFits p₁.nP s1 s0 fun k hk zs =>
+    fitsS_evalTele_iff_of_defeq (harvestClaims m hoff ψ) f1 b1 s1 w1 f0 b0 s0 w0 hop hop0
+      hpin k hk zs
 
 end ParsFit
 
