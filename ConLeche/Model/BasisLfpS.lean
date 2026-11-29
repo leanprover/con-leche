@@ -229,6 +229,7 @@ theorem lfp0S_ctorReads {env : Env} {M : Name → List Nat → V}
       cv.type.hasFvar = false ∧ cv.levelParams = [] ∧
       ∃ A, ConLeche.nestCanonCrest [nm] [] 0 cv.type = some A ∧
         A.nestOcc [nm] 0 0 = false ∧ (A.stripPis (nf j)).isSome = true ∧
+        (∃ ty, piBody (nf j) A = .fvar 0 ty) ∧
         ∀ (ψ : Name → Nat) (hs : List V),
           TeleEq (evalTele M ψ (crestVal [] hs) (nf j) ρ₀ A) (flds j (hs.getD 0 empty)) ∧
           ∀ fs : List V, FitsS (flds j (hs.getD 0 empty)) fs →
@@ -236,9 +237,9 @@ theorem lfp0S_ctorReads {env : Env} {M : Name → List Nat → V}
     LfpCtorReadsS env M (lfp0S (V := V) nm w F inj n cn nf flds) := by
   refine ⟨rfl, fun c hc j hj => ?_⟩
   obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
-  obtain ⟨cv, iT, hf, hcf, hl, A, hA, hocc, hstrip, hrd⟩ := h j hj
+  obtain ⟨cv, iT, hf, hcf, hl, A, hA, hocc, hstrip, ⟨ty, hbody⟩, hrd⟩ := h j hj
   refine ⟨cv, iT, hf, hcf, hl, fun ψ ps hp _ => ?_, A, by rw [hl]; exact hA, hocc, hstrip,
-    fun ψ ps hs hp _ _ => ?_⟩
+    ⟨ty, [], hbody, fun _ _ _ _ _ => rfl⟩, fun ψ ps hs hp _ _ => ?_⟩
   · obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hp.length_eq
     trivial
   · obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hp.length_eq

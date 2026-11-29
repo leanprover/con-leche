@@ -347,7 +347,7 @@ theorem ctor_reads_carrier {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
           appList (m.M (D.member c) (D.lps.map ψ))
             (ps ++ D.resIdx ψ c j ps (D.holes ψ ps (D.carrier ψ ps)) fs) := by
   obtain ⟨hnk, hrdC⟩ := (m.lfp_ok D hD).2.2.2.1
-  obtain ⟨cv', iT', hf', hfv, hlps, -, A, hA, -, -, hread⟩ := hrdC c hc j hj
+  obtain ⟨cv', iT', hf', hfv, hlps, -, A, hA, -, -, -, hread⟩ := hrdC c hc j hj
   rw [hf] at hf'
   obtain rfl : cv = cv' := by injection hf' with h; injection h
   have hpl : ps.length = D.nP := hp.length_eq

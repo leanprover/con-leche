@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Env.EnvModelS
 public import ConLeche.Model.Env.BlockLfpTupS
 import ConLeche.Verify.Inductives.ReplaceApps
+import ConLeche.Model.RecRulesConsS
 
 public section
 
@@ -169,11 +170,20 @@ theorem LfpOkS.transport {env env' : Env} (hwf : ConLeche.EnvWF env)
       fun ψ => ?_, hw⟩
     rw [← hval ψ]
     exact (eval_congr_M hM ρ₀ (hres hf)).symm
-  · obtain ⟨cv, iT, hf, hcf, hlps, hpars, A, hA, hocc, hsA, hrdA⟩ := hrdC c hc j hj
+  · obtain ⟨cv, iT, hf, hcf, hlps, hpars, A, hA, hocc, hsA, ⟨ty, args, hbody, hres'⟩, hrdA⟩ :=
+      hrdC c hc j hj
     have hcr : cv.type.constsResolve env = true := hres hf
     have hAr := nestCanonCrest_constsResolve hcr hA
+    have hargs : ∀ a ∈ args, a.constsResolve env = true := by
+      have := piBody_constsResolve (D.nF c j) hAr
+      rw [hbody] at this
+      exact (constsResolve_mkAppN args this).2
     refine ⟨cv, iT, hfind _ _ hf fun _ _ _ _ _ h => ConstantInfo.noConfusion h, hcf, hlps,
-      fun ψ ps hp hs => ?_, A, hA, hocc, hsA, fun ψ ps hs hp hl hmem => ?_⟩
+      fun ψ ps hp hs => ?_, A, hA, hocc, hsA,
+      ⟨ty, args, hbody, fun ψ ps hs fs hp => by
+        rw [hres' ψ ps hs fs hp]
+        exact List.map_congr_left fun a ha => eval_congr_M hM _ (hargs a ha)⟩,
+      fun ψ ps hs hp hl hmem => ?_⟩
     · show FitsS (evalTele M' ψ σ₀ D.nP ρ₀ cv.type) ps
       rw [← evalTele_congr_M hM _ _ hcr]; exact hpars ψ ps hp hs
     · obtain ⟨hT, hb⟩ := hrdA ψ ps hs hp hl hmem

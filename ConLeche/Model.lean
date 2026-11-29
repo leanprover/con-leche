@@ -32,10 +32,6 @@ public import ConLeche.Model.Env.BlockLfpMono
 public import ConLeche.Model.Env.LfpAcc
 public import ConLeche.Model.Env.LfpFormer
 public import ConLeche.Model.Reading.SubstFvars
-public import ConLeche.Model.Inductives.ContSubst
-public import ConLeche.Model.Inductives.ContSem
-public import ConLeche.Model.Inductives.ContInst
-public import ConLeche.Model.Inductives.ContInstRule
 public import ConLeche.Model.Inductives.TargetClass
 public import ConLeche.Model.Inductives.TargetOutRow
 public import ConLeche.Model.Inductives.TargetOutSat
@@ -54,13 +50,7 @@ public import ConLeche.Model.Inductives.TargetNodeSem
 public import ConLeche.Model.Inductives.TargetNodeAdm
 public import ConLeche.Model.Inductives.TargetNodeDynOf
 public import ConLeche.Model.Inductives.TargetNodeCalls
-public import ConLeche.Model.Inductives.LfpCover
 public import ConLeche.Model.Inductives.NestPosMono
-public import ConLeche.Model.Inductives.NestPosAcc
-public import ConLeche.Model.Inductives.NestPosAccKit
-public import ConLeche.Model.Inductives.ContAccRel
-public import ConLeche.Model.Inductives.ContAccFrame
-public import ConLeche.Model.Inductives.ContAcc
 public import ConLeche.Model.Inductives.ClassGenMinor
 public import ConLeche.Model.Inductives.ClassGenUniq
 public import ConLeche.Model.Inductives.GenRecStage
