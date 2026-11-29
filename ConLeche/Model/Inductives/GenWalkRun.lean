@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.BlockAccS
 public import ConLeche.Semantics.EvalClose
 public import ConLeche.Verify.Inductives.GenWalkFacts
+public import ConLeche.Model.Inductives.PosDerivAccS
 
 public section
 
@@ -124,5 +125,51 @@ theorem rootReads_teleNth {M₁ : Name → List Nat → V} {p : BlockShape} {env
   rw [teleNth_teleEq (h.fields X hX) i hfs,
     teleNth_teleOfDom _ _ 0 (d.nF c j) [] (fs.take i) i hi (by simp; omega)]
   simp
+
+/-! ## 5. A walked output at a field, read at a fit of the earlier domains -/
+
+/-- **Values fitting a telescope's opened domains** one after the other (`openDomE`'s
+levels): each value lies in its domain at the frame holding the earlier ones. -/
+@[expose] def OpenFits (M : Name → List Nat → V) (φ : Name → Nat) :
+    Expr → Nat → (Nat → V) → List V → Prop
+  | _, _, _, [] => True
+  | .forallE A B, d, σ, a :: pre =>
+    a ∈ˢ evalF M φ A σ ∧ OpenFits M φ (B.instantiate1 (.fvar d A)) (d + 1) (setF σ d a) pre
+  | _, _, _, _ :: _ => False
+
+/-- An output telescope at a nonempty output list is a `∀` at a field. -/
+theorem outTele_inv {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
+    {prog : List ConLeche.NestHole} {ks : List ConLeche.NestFieldKind} {nds : List Expr}
+    {d : Nat} {P : (Nat → V) → Prop} {e : Expr}
+    (h : OutTeleS M φ ctx prog ks nds d P e) (hn : nds ≠ []) :
+    ∃ k ks' nd nds' A B, ks = k :: ks' ∧ nds = nd :: nds' ∧ e = .forallE A B ∧
+      OutOkS M φ ctx prog d P k nd A ∧
+      OutTeleS M φ ctx prog ks' nds' (d + 1) (underDom P d (evalF M φ A))
+        (B.instantiate1 (.fvar d A)) := by
+  cases ks <;> cases nds <;> cases e <;> simp only [OutTeleS] at h
+  all_goals first
+    | exact absurd rfl hn
+    | exact h.elim
+    | exact ⟨_, _, _, _, _, _, rfl, rfl, rfl, h.1, h.2⟩
+
+/-- **The walked output of field `i` reads as the walked telescope's `i`-th opened domain** at
+every frame of `P` extended by a fit of the earlier domains (`OutTeleS`, field by field). -/
+theorem outTele_at {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
+    {prog : List ConLeche.NestHole} :
+    ∀ (pre : List V) {ks : List ConLeche.NestFieldKind} {nds : List Expr} {d : Nat}
+      {P : (Nat → V) → Prop} {e : Expr} {σ : Nat → V},
+      OutTeleS M φ ctx prog ks nds d P e → P σ → OpenFits M φ e d σ pre →
+      (hi : pre.length < nds.length) →
+      evalF M φ (nds[pre.length]'hi) (setFs σ d pre) =
+        evalF M φ (openDomE e d pre.length) (setFs σ d pre)
+  | [], _, nds, _, _, _, σ, hT, hP, _, hi => by
+    obtain ⟨k, ks', nd, nds', A, B, rfl, rfl, rfl, hok, -⟩ :=
+      outTele_inv hT (List.ne_nil_of_length_pos hi)
+    exact hok.2.2.2 σ hP
+  | a :: pre, _, nds, d, P, _, σ, hT, hP, hF, hi => by
+    obtain ⟨k, ks', nd, nds', A, B, rfl, rfl, rfl, -, hT'⟩ :=
+      outTele_inv hT (List.ne_nil_of_length_pos (Nat.lt_of_le_of_lt (Nat.zero_le _) hi))
+    have h := outTele_at pre hT' ⟨σ, a, rfl, hP, hF.1⟩ hF.2 (by simpa using hi)
+    simpa [setFs_cons, openDomE] using h
 
 end ConLeche.Model
