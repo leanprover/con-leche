@@ -281,11 +281,6 @@ theorem getD_append_left' {α : Type} {as bs : List α} {i : Nat} (d : α) (h : 
     (as ++ bs).getD i d = as.getD i d := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left h]
 
-omit [SetTheory V] in
-theorem getD_of_lt {α : Type} {as : List α} {i : Nat} (d : α) (h : i < as.length) :
-    as.getD i d = as[i] := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]; rfl
-
 /-- **A leaf of an opened domain** is a leaf of the subject or an opener with its domain. -/
 theorem openPis_dom_leaf {n d : Nat} {e o : Expr} {fvs : List Expr}
     (hop : openPisAtFvars n e d = some (fvs, o)) {k : Nat} (hk : k < fvs.length)

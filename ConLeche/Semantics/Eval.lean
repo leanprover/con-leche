@@ -401,6 +401,17 @@ theorem assign_map_eval (φ : LevelParam → Nat) :
       exact assign_map_eval φ ps us (by simpa using h) p
         (by rcases List.mem_cons.mp hp with h' | h'; exact absurd h'.symm hq; exact h')
 
+/-- **The positional assignment reads its own parameters back** (distinct parameters). -/
+theorem map_assign_self : ∀ {ps : List Name} {vals : List Nat}, ps.Nodup →
+    vals.length = ps.length → ps.map (Level.assign ps vals) = vals
+  | [], [], _, _ => rfl
+  | p :: ps, v :: vs, hnd, hl => by
+    have hnd' := List.nodup_cons.mp hnd
+    simp only [List.map_cons, Level.assign, ↓reduceIte, List.cons.injEq, true_and]
+    refine Eq.trans (List.map_congr_left fun q hq => ?_) (map_assign_self hnd'.2 (by simpa using hl))
+    have : p ≠ q := fun h => hnd'.1 (h ▸ hq)
+    simp [this]
+
 /-- **A stored term at a constant's levels**: the term instantiated at `us` reads as the term
 at the positional assignment of `us`'s values — what the environment model states
 (`EnvModelS`, at `Level.assign ps vals`) is what a use site reads (at `instantiateLevelParams`). -/

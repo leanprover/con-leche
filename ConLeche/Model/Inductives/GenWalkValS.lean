@@ -245,7 +245,7 @@ theorem walkPieces_read {env : Env} {names : List Name} {M M₁ : Name → List 
     HEq (openTele M ψ ρ₀ σR D (xs.map Expr.fvarTypeD)) (openTele M₁ ψ ρ₀ σc b bs) ∧
       ∀ as : List V, as.length = bs.length → idx.map (eval M ψ (setFs σR D as) ρ₀) =
         w.getAppArgs.map (eval M₁ ψ (setFs σc b as) ρ₀) :=
-  walkPieces_readL hM hsF hsB hσ hFs (fun _ hx => fvarsBelow_getAppArgs w hFw.1.fvarsBelow _ hx)
+  walkPieces_readL hM hsF hsB hσ hFs (fun _ hx => Expr.fvarsBelow_getAppArgs w hFw.1.fvarsBelow _ hx)
     hbs hargs hxl hxE hidx
 
 end ConLeche.Model

@@ -227,11 +227,6 @@ theorem piResult_foldr : ∀ (ds : List Expr) (b : Expr),
   | [], _ => rfl
   | _ :: ds, b => by simp only [List.foldr_cons, Expr.piResult, piResult_foldr ds b]
 
-theorem getD_of_lt' {α : Type _} (L : List α) {i : Nat} {d : α} (h : i < L.length) :
-    L.getD i d = L[i] := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
-
-
 /-! ## 2. Telescopes on values -/
 
 section Tele
@@ -332,7 +327,7 @@ theorem WD_foldr_fit : ∀ (ds : List Expr) {b : Expr} {ρ : BVarIdx → V} {vs 
 theorem pushList_rev (L : List V) (ρ : BVarIdx → V) {n : Nat} (hn : L.length = n) (i : Nat)
     (hi : i < n) : pushList L ρ (n - 1 - i) = L[i]'(by omega) := by
   subst hn
-  rw [pushList_lt L ρ _ (by omega), getD_of_lt' _ (by simp; omega), List.getElem_reverse]
+  rw [pushList_lt L ρ _ (by omega), getD_of_lt _ (by simp; omega), List.getElem_reverse]
   congr 1; omega
 
 /-- A list of variables reads as the list it names. -/
@@ -454,7 +449,7 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
     rw [pushList_lt _ _ _ (by omega)]
     simp only [ilV, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero, List.length_reverse, hplen, hj,
       ↓reduceDIte, Nat.add_zero, Ps]
-    rw [getD_of_lt' _ (by simp [hplen]; omega)]
+    rw [getD_of_lt _ (by simp [hplen]; omega)]
     simp
   -- the fields fit the constructor's telescope past the parameters' values
   have hskip : FitsS (evalTele m.M φ σ₀ rl.nfields (pushList Ps ρ₀) ctorBody) fs := by
@@ -471,7 +466,7 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
       have hpp : ps = pins := by rw [← hps]; simp [RecRule.iotaParams, hfire]
       subst hpp
       simp only [pinVal, hself, Ps]
-      rw [getD_of_lt' _ (by simp; omega), getD_of_lt' _ (by omega), List.getElem_map]
+      rw [getD_of_lt _ (by simp; omega), getD_of_lt _ (by omega), List.getElem_map]
       simp only [hρx]
     all_goals
       rename_i hfire
@@ -482,7 +477,7 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
       have hcr : cnP ≤ rP := by
         have := hplen; rw [hpsE, List.length_map, List.length_range] at this; omega
       subst hpsE
-      rw [getD_of_lt' _ (by simp [Ps]; omega), getD_of_lt' _ (by omega)]
+      rw [getD_of_lt _ (by simp [Ps]; omega), getD_of_lt _ (by omega)]
       simp only [Ps, List.getElem_map, List.getElem_range, eval_bvar, hρx]
       exact pushList_rev xs ρ₀ hxl i (by omega)
   -- the rule's typing: the parameters fit, and then the whole telescope
@@ -545,7 +540,7 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
       have := hidx; rw [hindE, List.length_drop, List.length_map] at this; omega
     refine ⟨_, _, by rw [hpb, Expr.mkAppN_getApp], Or.inr hcl0, fun i hi => ?_⟩
     have hj : cnP + i < conclS.getAppArgs.length := by omega
-    rw [getD_of_lt' _ hj, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
+    rw [getD_of_lt _ hj, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
       hxl, Nat.add_sub_cancel_left]
     simp only [Is, hindE, List.getElem?_map, List.getElem?_drop,
       List.getElem?_eq_getElem hj, Option.map_some, Option.getD_some]
@@ -561,7 +556,7 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
       simp only [ilV, hjn, ↓reduceIte, List.length_reverse, hplen,
         show j - rl.nfields < cnP by omega, ↓reduceDIte, hsh]
       rw [pushList_ge _ _ _ (by omega), hfl, pushList_lt _ _ _ (by omega)]
-      rw [getD_of_lt' _ (by simp [hPl]; omega)]
+      rw [getD_of_lt _ (by simp [hPl]; omega)]
       simp [Ps]
   -- the whole telescope fits, the motive's body in its universe
   obtain ⟨hfitRec, huniv⟩ := hF2 fs Is hfl hIl hPFfit hpin
@@ -651,7 +646,7 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
     · by_cases hj1 : j < mI - rP
       · simp [liftV, ilV, pushList, push, hj1]
         split
-        · rw [pushList_lt _ _ _ (by simp [Is]; omega), getD_of_lt' _ (by simp [Is]; omega)]
+        · rw [pushList_lt _ _ _ (by simp [Is]; omega), getD_of_lt _ (by simp [Is]; omega)]
           simp [Is, List.getElem_reverse]
         · omega
       · simp [liftV, ilV, pushList, push, hj1]

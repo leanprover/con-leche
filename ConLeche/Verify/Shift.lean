@@ -47,6 +47,18 @@ theorem fvarsBelow_mono {d d' : Nat} (h : d ≤ d') :
   intro e
   induction e <;> simp_all [fvarsBelow] <;> omega
 
+/-- The arguments of an application spine keep its free variables below. -/
+theorem fvarsBelow_getAppArgs {d : Nat} :
+    ∀ (e : Expr), fvarsBelow d e → ∀ a ∈ e.getAppArgs, fvarsBelow d a
+  | .app f a, h, b, hb => by
+    simp only [getAppArgs, List.mem_append, List.mem_singleton] at hb
+    rcases hb with hb | rfl
+    · exact fvarsBelow_getAppArgs f h.1 b hb
+    · exact h.2
+  | .bvar _, _, _, hb | .fvar _ _, _, _, hb | .sort _, _, _, hb | .const _ _, _, _, hb
+  | .lam _ _, _, _, hb | .forallE _ _, _, _, hb | .letE _ _ _, _, _, hb | .lit _, _, _, hb
+  | .proj _ _ _, _, _, hb => by simp [getAppArgs] at hb
+
 /-- Bump every reachable `fvar` index `≥ p` by one. -/
 @[expose] def shiftFrom (p : Nat) : Expr → Expr
   | .bvar i => .bvar i

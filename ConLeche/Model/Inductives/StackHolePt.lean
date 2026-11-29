@@ -151,7 +151,7 @@ theorem stackHole_ptFree {env : Env} (m : EnvModelS V env) (hoff : OffBase env m
         fun _ => (univ (D.w (keyLvS D φ us)) : V) from
       (piTele_append _ _ fun _ => (univ (D.w (keyLvS D φ us)) : V)).symm] at hf
   have hmap : D.lps.map (keyLvS D φ us) = us.map (Level.eval φ) :=
-    map_assign_selfL ((hcov.block D hD).lpsNodup mm hmm) (by simpa using hul)
+    map_assign_self ((hcov.block D hD).lpsNodup mm hmm) (by simpa using hul)
   rw [hmap] at hf
   have hkl : (ds.map (eval m.M φ σ ρ₀)).length = D.nP := by simpa using hdl
   rw [← appList_append]

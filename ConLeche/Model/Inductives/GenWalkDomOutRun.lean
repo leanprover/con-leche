@@ -328,7 +328,7 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   -- the walked pieces' facts
   have hargsF : ∀ x ∈ w.getAppArgs.drop nPcW,
       x.fvarsBelow (p₁.nP + p₁.k + r.1 + bsW.length) := fun x hx =>
-    fvarsBelow_getAppArgs w hFw.1.fvarsBelow _ (List.mem_of_mem_drop hx)
+    Expr.fvarsBelow_getAppArgs w hFw.1.fvarsBelow _ (List.mem_of_mem_drop hx)
   have hwR := (RNF.mkAppN _ _).mp (by rw [Expr.mkAppN_getApp]; exact hresW)
   have hbsN : ∀ x ∈ bsW, x.nestOcc (rootCtx p₁ env₁).names p₁.nP (p₁.nP + p₁.k) = false ∧
       RNF env₁ x := fun x hx => ⟨by

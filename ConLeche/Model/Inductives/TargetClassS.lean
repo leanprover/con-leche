@@ -81,18 +81,6 @@ theorem TgtOutClsS.ctor_at {env : Env} {m : EnvModelS V env} {Mj : TargetMajor}
   injection hfm with h; injection h with h1 _
   rw [h1, hlm]
 
-omit [SetTheory V] in
-/-- **The positional assignment reads its own parameters back** (distinct parameters). -/
-theorem map_assign_self : ∀ {ps : List Name} {vals : List Nat}, ps.Nodup →
-    vals.length = ps.length → ps.map (Level.assign ps vals) = vals
-  | [], [], _, _ => rfl
-  | p :: ps, v :: vs, hnd, hl => by
-    have hnd' := List.nodup_cons.mp hnd
-    simp only [List.map_cons, Level.assign, ↓reduceIte, List.cons.injEq, true_and]
-    refine Eq.trans (List.map_congr_left fun q hq => ?_) (map_assign_self hnd'.2 (by simpa using hl))
-    have : p ≠ q := fun h => hnd'.1 (h ▸ hq)
-    simp [this]
-
 /-- **An outside class's former is the major's head** at the major's level values: the
 recorded member at the class's levels is the inductive at `lvls.map (Level.eval ψ)`. -/
 theorem TgtOutClsS.former_eq {env : Env} {m : EnvModelS V env} {Mj : TargetMajor}

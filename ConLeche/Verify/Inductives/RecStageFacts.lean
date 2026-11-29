@@ -500,17 +500,6 @@ theorem FvarList.reverse_idx {E : Nat} {as1 : List Expr} (h : FvarList E as1) :
   rw [hty] at hx
   exact ⟨ty, by rw [← Option.some.inj hx, show E - 1 - (E - 1 - k) = k from by omega]⟩
 
-/-- Bulk instantiation distributes over an application spine. -/
-theorem instantiateList_mkAppN :
-    ∀ (as : List Expr) (f : Expr) (xs : List Expr) (k : Nat),
-      (Expr.mkAppN f as).instantiateList xs k
-        = Expr.mkAppN (f.instantiateList xs k) (as.map (·.instantiateList xs k))
-  | [], _, _, _ => rfl
-  | a :: as, f, xs, k => by
-    show (Expr.mkAppN (.app f a) as).instantiateList xs k = _
-    rw [instantiateList_mkAppN as (.app f a) xs k, Expr.instantiateList]
-    rfl
-
 /-! ## From `BlockRecOpenerRead` -/
 
 /-- **The opener list, extended by the openers standing before it**,

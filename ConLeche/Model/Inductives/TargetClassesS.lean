@@ -38,15 +38,14 @@ fit at the carrier) are the clause's.  The rows here need only the clauses (`Tgt
 * `huniq` — `famKit`'s uniqueness row (`genUniq`);
 * `ClassInd` — `famKit`'s induction row, as an interface (`TgtClassIndG`); `classInd_single` —
   it at classes of ONE clause at ONE frame (a plain block's member classes), from the clause's
-  carrier induction (`lfpClauseS_induction`) and a landing premise for the calls;
+  carrier induction (`LfpClauseS.induction`) and a landing premise for the calls;
 * `kitAt` — the kit at a prefix spine, `huniq` filled in.
 -/
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet tagged_inj
-  InTupleSpace TupleLe lfpTuple_induction sepTuple sepTuple_mem sepTuple_le mem_app_sepTuple_imp
-  huniq_of_dec huniq_of_prop)
+  InTupleSpace TupleLe huniq_of_dec huniq_of_prop)
 open ConLeche.SetTheory.Tower (TeleS FitsS towerSet mkTower ptAt projList towerSet_elim
   towerSet_zero_elim ptAt_mkTower_mem ptAt_pos ptAt_zero projS_pt projS_mkTower)
 open ConLeche.SetTheory (eq_pt_of_mem_univZero univ_zero)
@@ -56,26 +55,7 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-! ## 1. The clause's carrier induction -/
-
-/-- **Induction over a clause's carrier** (`lfpTuple_induction` through the fibre law): a
-property of the carrier's elements that holds of every injection of a hole fit at a tuple below
-the carrier whose elements have it, holds everywhere. -/
-theorem lfpClauseS_induction {M : Name → List Nat → V} {D : LfpDatumS V} (h : LfpClauseS M D)
-    {ψ : Name → Nat} {ps : List V} (hp : FitsS (D.params ψ) ps) (P : Nat → V → V → Prop)
-    (hP : ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) Y →
-      TupleLe D.N (D.idx ψ ps) Y (D.carrier ψ ps) →
-      (∀ n, n < D.N → ∀ t, t ∈ˢ D.idx ψ ps n → ∀ y, y ∈ˢ app (Y n) t → P n t y) →
-      ∀ c, c < D.N → ∀ t, t ∈ˢ D.idx ψ ps c → ∀ j fs, D.HFits ψ ps Y t c j fs →
-        P c t (D.inj ψ c j fs)) :
-    ∀ c, c < D.N → ∀ t, t ∈ˢ D.idx ψ ps c → ∀ x, x ∈ˢ app (D.carrier ψ ps c) t → P c t x := by
-  refine lfpTuple_induction (h.closed hp) (h.mono hp) (h.maps ψ ps hp) P
-    fun c hc t ht x hx => ?_
-  obtain ⟨j, fs, hf, rfl⟩ := (h.fibre ψ ps hp _ (sepTuple_mem _ _ _ _ _) c hc t ht x).mp hx
-  exact hP _ (sepTuple_mem _ _ _ _ _) (sepTuple_le _ _ _ _ _)
-    (fun n _ t ht y hy => (mem_app_sepTuple_imp ht hy).2) c hc t ht j fs hf
-
-/-! ## 2. The class data -/
+/-! ## 1. The class data -/
 
 /-- **The recursor's classes, on values**: class `c` is the recorded clause `D c` at the level
 assignment `ψ c`, at the parameters `ps c xs` (the prefix spine `xs` read), at component `m c`;
@@ -307,7 +287,7 @@ theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List 
   · exact (h.cl c hc).mkInj _ hw (C.m c) (h.lt_N hc) j fs j' fs' hf.1 hf'.1
       hf.2.1.length_eq hf'.2.1.length_eq hinjE
 
-/-! ## 3. The class induction -/
+/-! ## 2. The class induction -/
 
 /-- **The induction over the classes' majors at a call relation** (`TgtClassIndG` on values, at
 one prefix spine): `famKit`'s `hind`. -/
@@ -346,7 +326,7 @@ theorem classInd_single {M : Name → List Nat → V} {D : LfpDatumS V} {ψ : Na
   have hcl : LfpClauseS M D := h.cl c0 hc0
   let Pm : Nat → V → V → Prop := fun n t y =>
     ∀ c, c < K → m c = n → (single D ψ ps m G).Live xs c → P (tagged c t y)
-  have hind := lfpClauseS_induction hcl hp Pm fun Y hY hle hYP n _ t ht j fs hf => by
+  have hind := hcl.induction hp Pm fun Y hY hle hYP n _ t ht j fs hf => by
     intro c hc hmc hl
     subst hmc
     have hfC : (single D ψ ps m G).fit xs c t j fs :=
@@ -360,7 +340,7 @@ theorem classInd_single {M : Name → List Nat → V} {D : LfpDatumS V} {ψ : Na
     exact hYP (m c') (h.lt_N hc') t' ht' y' hy' c' hc' rfl hl'
   exact hind (m c0) (h.lt_N hc0) i0 (idx_of_mem_Is hi0) x0 hx0 c0 hc0 rfl (live_of_mem_Is hi0)
 
-/-! ## 4. The kit at a prefix spine -/
+/-! ## 3. The kit at a prefix spine -/
 
 /-- **The graph kit at the classes** (`famKit`), at the prefix spine `xs`: `huniq` from the
 clauses, the step's typing `hstep`, the motive's typing `hF` and the class induction `hind`

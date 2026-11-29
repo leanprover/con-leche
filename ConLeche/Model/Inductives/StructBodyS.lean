@@ -261,30 +261,6 @@ theorem structProjBody_pos {T : Name} {nP nF : Nat} {cty : Expr} {bodies : Array
 
 /-! ## At a use's levels -/
 
-theorem evalTele_bvar_φ {φ' : Name → Nat} : ∀ (n : Nat) (ρ : Nat → V),
-    evalTele M φ σ n ρ (.bvar 0) = evalTele M φ' σ n ρ (.bvar 0)
-  | 0, _ => rfl
-  | n + 1, ρ => by
-    show TeleS.cons empty (fun _ => evalTele M φ σ n ρ (.bvar 0)) =
-      TeleS.cons empty (fun _ => evalTele M φ' σ n ρ (.bvar 0))
-    rw [evalTele_bvar_φ n ρ]
-
-/-- **A telescope at a use's levels** is the stored telescope at the substituted assignment. -/
-theorem evalTele_instLevels (ks : List Name) (us : List Level) :
-    ∀ (n : Nat) (ρ : Nat → V) (e : Expr),
-      evalTele M φ σ n ρ (e.instantiateLevelParams ks us) =
-        evalTele M (Level.substFn φ ks us) σ n ρ e
-  | 0, _, _ => rfl
-  | n + 1, ρ, .forallE A B => by
-    simp only [Expr.instantiateLevelParams, evalTele, eval_instLevels]
-    congr 1; funext a; exact evalTele_instLevels ks us n (push a ρ) B
-  | n + 1, ρ, .bvar _ | n + 1, ρ, .fvar _ _ | n + 1, ρ, .sort _ | n + 1, ρ, .const _ _
-  | n + 1, ρ, .app _ _ | n + 1, ρ, .lam _ _ | n + 1, ρ, .letE _ _ _ | n + 1, ρ, .lit _
-  | n + 1, ρ, .proj _ _ _ => by
-    show TeleS.cons empty (fun _ => evalTele M φ σ n ρ (.bvar 0)) =
-      TeleS.cons empty (fun _ => evalTele M (Level.substFn φ ks us) σ n ρ (.bvar 0))
-    rw [evalTele_bvar_φ n ρ]
-
 /-- **The typing law's `hpos` premise for a stored projection body** (`StructFamS.typing`,
 `towerEntryLawS_of`): at the use's levels `us`, a structure-like family whose constructor's
 stored type `cty` (instantiated at `us`) has the family's telescope (`CtorTeleS`) and is graded,

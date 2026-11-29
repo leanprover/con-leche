@@ -235,7 +235,7 @@ theorem fvarsBelow_zero_of_hasFvar {e : Expr} (h : e.hasFvar = false) : Expr.fva
 /-- A free-variable-free term's telescope reads no free variable. -/
 theorem evalTele_noFvar_irrel {e : Expr} (h : e.hasFvar = false) (σ σ' : Nat → V) (n : Nat)
     (ρ : Nat → V) : evalTele M φ σ n ρ e = evalTele M φ σ' n ρ e :=
-  evalTele_congr_σO (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) n e ρ
+  evalTele_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) n ρ (e := e)
     (fvarsBelow_zero_of_hasFvar h)
 
 /-- A free-variable-free telescope's body reads no free variable. -/
@@ -931,18 +931,6 @@ theorem args_eval_erasedEq {M : Name → List Nat → V} {φ : Name → Nat} {σ
     simp only [Option.map_some, Option.some.injEq]
     exact eval_erasedEqP _ _ ρ (hx i x y ha hy)
 
-omit [SetTheory V] in
-theorem fvarsBelow_getAppArgsC {d : Nat} :
-    ∀ (e : Expr), Expr.fvarsBelow d e → ∀ x ∈ e.getAppArgs, Expr.fvarsBelow d x
-  | .app f a, h, x, hx => by
-    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
-    rcases hx with hx | rfl
-    · exact fvarsBelow_getAppArgsC f h.1 x hx
-    · exact h.2
-  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
-  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
-  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
-
 section ResIdx
 
 variable {env env₁ : Env} {m : EnvModelS V env} {m₁ : EnvModelS V env₁}
@@ -984,7 +972,7 @@ theorem resIdx_eq_openRest (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {
   have hocc' := nestOcc_mkAppN_args _
     ((Expr.mkAppN_getApp (piBody (blkCtor p c j).2 A)).symm ▸ nestOcc_piBody _ hocc)
   have hfb : ∀ x ∈ (piBody (blkCtor p c j).2 A).getAppArgs, Expr.fvarsBelow (p.nP + p.k) x :=
-    fvarsBelow_getAppArgsC _ (RulesS.fvarsBelow_piBody _ (by
+    Expr.fvarsBelow_getAppArgs _ (RulesS.fvarsBelow_piBody _ (by
       have : Expr.WScoped (p.nP + p.k) A := by
         refine Expr.WScoped_of_leaves _ fun l hl => ?_
         obtain ⟨i, hi, rfl⟩ := ConLeche.fvarLeaves_nestCanonCrest hcf hA l hl

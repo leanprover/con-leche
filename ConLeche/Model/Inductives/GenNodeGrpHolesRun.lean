@@ -103,7 +103,7 @@ theorem nlValS_kidGrp {env₁ envC : Env} {m₁ : EnvModelS V env₁} {mC : EnvM
   have hlv : (ns.getD (b - 1) default).key.lvls.map (Level.eval ψ) =
       (nlDbS mC DB ns b).lps.map (nlψS envC ns ψ b) := by
     rw [← hB.hψ]; unfold keyLvS
-    rw [map_assign_selfL ((hcovC.block _ hB.hD).lpsNodup _ hmmk) (by rw [List.length_map, hB.hul])]
+    rw [map_assign_self ((hcovC.block _ hB.hD).lpsNodup _ hmmk) (by rw [List.length_map, hB.hul])]
   unfold nlValS
   rw [hval, hfr, eval_const]
   dsimp only
