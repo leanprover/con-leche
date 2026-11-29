@@ -206,6 +206,70 @@ structure TgtNodeDynS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (p : 
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
           (nlFrS mC ctx nP ns ψ xs) (nlDp ns) Adm b (C.m c) t j fs b' (C.m c') t' y
 
+/-! ### The canonical admissible frames -/
+
+/-- **The canonical admissible frames**: a frame of node `b` is admissible at the hypotheses `G`
+when the node is live, the frame fits its block's parameters with the true frame's index sets,
+and — wherever `G`'s values lie in the deeper nodes' true carriers — a hole fit at the frame below
+the true carrier is a fit at the true frame and carrier.  The monotonicity the old route proved of
+its dynamic frames (`posD_mono`, accessibility) is thereby the admissibility itself: `hAdm`,
+`top` and `trans` hold by construction, and the content moves to the calls' landing
+(`TgtNodeDynS.hcall`, `NodeLands`'s deeper-node arm). -/
+@[expose] def canonAdmS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (DB : LfpDatumS V)
+    (nP : Nat) (ns : List PosTree) (ψ : Name → Nat) (xs : List V) (b : Nat)
+    (G : Nat → Nat → V → V → Prop) (ρ : List V) : Prop :=
+  nlLiveS mC ctx DB nP ns ψ xs b ∧
+  FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) ρ ∧
+  (∀ c, c < (nlDbS mC DB ns b).N → (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) ρ c
+    = (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) c) ∧
+  ((∀ b' c t y, G b' c t y →
+      y ∈ˢ app ((lfpSClauseS (nlDbS mC DB ns b') (nlψS envC ns ψ b')
+        (pinIdxS (nlDbS mC DB ns b') (nlψS envC ns ψ b') (nlFrS mC ctx nP ns ψ xs b')
+          (nlLiveS mC ctx DB nP ns ψ xs b'))).carrier (nlFrS mC ctx nP ns ψ xs b') c) t) →
+    ∀ Y,
+    InTupleSpace ((nlDbS mC DB ns b).w (nlψS envC ns ψ b)) (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y →
+    TupleLe (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) →
+    ∀ t c j fs, c < (nlDbS mC DB ns b).N →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) ρ Y t c j fs →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t c j fs)
+
+/-- Every node's block is recorded. -/
+theorem nlDbS_mem {envC : Env} {mC : EnvModelS V envC} {DB : LfpDatumS V} (hDB : DB ∈ mC.lfpBlocks)
+    (ns : List PosTree) (b : Nat) : nlDbS mC DB ns b ∈ mC.lfpBlocks := by
+  unfold nlDbS
+  split
+  · exact hDB
+  · exact lfpSel_mem_blocks hDB _
+
+/-- **The dynamic part from the calls alone**, at the canonical admissible frames: `hAdm`, `top`
+and `trans` by construction (`top` by the clause's `fitsMono`, `lfpS_trans_self`). -/
+@[expose] def tgtNodeDynS_of_calls {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx}
+    {p : BlockShape} {formerTys : List Expr} {C : TgtClsS V} {Mj : Nat → TargetMajor}
+    {DB : LfpDatumS V} {nP K : Nat} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
+    {call : Nat → Nat → List V → V → Prop} (hDB : DB ∈ mC.lfpBlocks)
+    (hcall : ∀ c b, c < K → nlRelS envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
+      t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) (C.m c) →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t
+        (C.m c) j fs →
+      ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
+        call c j fs (tagged c' t' y) →
+        ∃ b', nlRelS envC ctx p formerTys C Mj ns xs c' b' ∧
+          NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
+            (nlFrS mC ctx nP ns ψ xs) (nlDp ns) (canonAdmS mC ctx DB nP ns ψ xs) b (C.m c) t j fs
+            b' (C.m c') t' y) :
+    TgtNodeDynS mC ctx p formerTys C Mj DB nP K ns ψ xs call where
+  Adm := canonAdmS mC ctx DB nP ns ψ xs
+  hAdm := fun _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.1⟩
+  top := fun b _ hl _ _ => ⟨hl, hl, fun _ _ => rfl, fun _ _ hY hle _ _ _ _ hc hf =>
+    lfpS_trans_self (mC.lfp_ok _ (nlDbS_mem hDB ns b)).1 hl hY hle hc hf⟩
+  trans := fun _ _ _ hG _ hA Y hY hle t c j fs hc hf => hA.2.2.2 hG Y hY hle t c j fs hc hf
+  hcall := hcall
+
 /-- **The class tie at a related pair** (member arm: the block itself; outside arm:
 `tgtNodeTieS`). -/
 theorem nlRelS_tie {ex : List Name} (hcov : LfpCover mC ex) (hF : NodeListFactsS mC ctx ns)
