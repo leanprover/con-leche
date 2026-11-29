@@ -180,7 +180,8 @@ theorem override_eval (hloc : d.LvLocal) (hk : d.names.length = d.k) {M : Name �
       (Expr.WScoped.of_not_hasFvar (d := 0) hfv).fvarsBelow)
   rw [← holeBack_val hloc hk hM hp,
     ← eval_substFvars (fun i _ => holeBack_closed _ _ _ i),
-    eval_erasedEq _ _ ρ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0), eval_instPisWith_phs hs h0,
+    eval_erasedEq _ _ ρ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
+    eval_instPisWith_phs hs h0,
     range_map_crestVal hlen, eval_fvar_irrel hbf]
 
 /-- **The override law at the telescope** of the type's next `n` binders. -/
@@ -442,7 +443,8 @@ theorem getAppArgs_instPisWith : ∀ (as : List Expr) {ty A : Expr} (m : Nat) (�
     simp only [Function.comp_apply]
     rw [eval_instantiate1 ha, Nat.zero_add, eval_closed ha _ ρ]
     congr 1
-    rw [show as.length + m = 0 + (as.map (eval M φ σ ρ)).length + xs.length by simp only [List.length_map]; omega,
+    rw [show as.length + m = 0 + (as.map (eval M φ σ ρ)).length + xs.length by
+        simp only [List.length_map]; omega,
       ← pushList_instE, ← pushList_instE, instE_zero]
     rfl
   | _ :: _, .bvar _, _, _, _, _, _, _, h, _, _, _, _
@@ -564,7 +566,8 @@ theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : Ag
     simp only [show ¬ (nP + c < nP) by omega, ↓reduceIte, Nat.add_sub_cancel_left]
   rw [hsc] at hpb
   -- the crest side
-  have hA' := getAppArgs_eval_erasedEq (M := M) (φ := ψ) (σ := (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) (pushList fs ρ₀) hpb
+  have hA' := getAppArgs_eval_erasedEq (M := M) (φ := ψ)
+    (σ := (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) (pushList fs ρ₀) hpb
   rw [ConLeche.Expr.getAppArgs_mkAppN, ConLeche.Expr.getAppArgs_mkAppN] at hA'
   -- the stored side
   have hargs0 : ∀ a ∈ nestPhs nP, a.looseBVarsBounded 0 = true := by
@@ -572,7 +575,9 @@ theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : Ag
     simp only [nestPhs, List.mem_map, List.mem_range] at ha
     obtain ⟨i, -, rfl⟩ := ha
     rfl
-  have hB := getAppArgs_instPisWith (M := M) (φ := ψ) (σ := (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) (nestPhs nP) (nF c j) ρ₀ fs hargs0
+  have hB := getAppArgs_instPisWith (M := M) (φ := ψ)
+    (σ := (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) (nestPhs nP) (nF c j) ρ₀ fs
+    hargs0
     (by rw [nestPhs_length]; exact hs) h0 hlf (by rw [nestPhs_length]; exact hhead)
   rw [nestPhs_map_eval, range_map_crestVal hlen, nestPhs_length] at hB
   have hbf : (piBody (nP + nF c j) cty).hasFvar = false :=
@@ -580,12 +585,15 @@ theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : Ag
       (Expr.WScoped.of_not_hasFvar (d := 0) hfv).fvarsBelow)
   rw [← piBody_add, List.map_drop]
   rw [show (piBody (nP + nF c j) cty).getAppArgs.map (eval M ψ σ₀ (pushList fs (pushList ps ρ₀))) =
-      (piBody (nP + nF c j) cty).getAppArgs.map (eval M ψ (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (pushList fs (pushList ps ρ₀))) from
+      (piBody (nP + nF c j) cty).getAppArgs.map (eval M ψ
+        (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (pushList fs (pushList ps ρ₀)))
+      from
     List.map_congr_left fun x hx => eval_fvar_irrel (hasFvar_getAppArgs _ hbf x hx) _ _ _]
   rw [← hB, ← hA']
   simp only [Expr.getAppArgs, List.nil_append, List.map_append]
   rw [List.drop_left' (by simp [nestPhs_length]), List.map_map]
-  show _ = (idxArgs c j).map (eval M₀ ψ (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (pushList fs ρ₀))
+  show _ = (idxArgs c j).map
+    (eval M₀ ψ (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (pushList fs ρ₀))
   refine List.map_congr_left fun a ha => ?_
   simp only [Function.comp_apply]
   have hocc' := nestOcc_mkAppN_args _ (hbody ▸ nestOcc_piBody (nF c j) hocc)

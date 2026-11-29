@@ -503,6 +503,117 @@ theorem blockCtors_genResIdx
     (by rw [hst]; rfl) (T := (blkMem p₁ c).cvT.name) (us := p₁.lps.map .param)
     (by rw [← hpb, ConLeche.Expr.getAppFn_mkAppN]; rfl) hA hsA hbody hocc hargs hp hfs
 
+/-- **The tables at the real model** (`blockTables_towerOk` read off `blockCtors_model`'s
+model `mC`): at every model `M` of an environment `E` extending the constructors' environment
+that agrees with `mC.M` there and has the tower projection law, the law holds with the block's
+tables pushed. -/
+theorem blockTables_towerOk_at (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
+    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
+    (hnd : p.memberNames.Nodup) (hndC : (p.allCtors.map (·.1.name)).Nodup)
+    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (isorts : List (List Level))
+    (hloc : (BlockDataS.ofRun m.M p₁ isorts).LvLocal)
+    (hcrest : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∃ ty : Expr,
+      ConLeche.nestCanonCrest p₁.memberNames (p₁.lps.map .param) p₁.nP (blkCtor p₁ c j).1.type
+          = some (blkCrest p₁ c j) ∧
+      (blkCrest p₁ c j).nestOcc p₁.memberNames 0 0 = false ∧
+      ((blkCrest p₁ c j).stripPis (blkCtor p₁ c j).2).isSome = true ∧
+      piBody (blkCtor p₁ c j).2 (blkCrest p₁ c j)
+        = Expr.mkAppN (.fvar (p₁.nP + c) ty) (blkIdxArgs p₁ c j) ∧
+      (blkCrest p₁ c j).constsResolve env₁ = true ∧
+      ∀ a ∈ blkIdxArgs p₁ c j, a.constsResolve env₁ = true)
+    (hfieldsZ : ∀ (ψ : Name → Nat) (ps : List V),
+      FitsS ((BlockDataS.ofRun m.M p₁ isorts).params ψ) ps →
+      (BlockDataS.ofRun m.M p₁ isorts).w ψ = 0 → p₁.isProp = false →
+      ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
+        TeleIn 0 ((BlockDataS.ofRun m.M p₁ isorts).fields ψ c j ps
+          ((BlockDataS.ofRun m.M p₁ isorts).toLfp.holes ψ ps
+            ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ ps))))
+    (mC : EnvModelS V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
+    (hagm : AgreeOn env m.M mC.M)
+    (hformC : ∀ c, c < p₁.k →
+      mC.M (blkMem p₁ c).cvT.name = (BlockDataS.ofRun m.M p₁ isorts).formerLeaf c)
+    (hctorC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ vals : List Nat,
+      vals.length = p₁.lps.length →
+      mC.M (blkCtor p₁ c j).1.name vals = (BlockDataS.ofRun m.M p₁ isorts).ctorLeaf c j vals)
+    (hteC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ ψ : Name → Nat,
+      TeleEq (teleS mC.M ψ p₁.nP (blkCtor p₁ c j).1.type)
+        ((BlockDataS.ofRun m.M p₁ isorts).params ψ))
+    (hLC : mC.lfpBlocks = (BlockDataS.ofRun m.M p₁ isorts).toLfp :: m.lfpBlocks)
+    (hOff : AgreeOff env₁ p₁.memberNames m.M mC.M)
+    {E : Env} {M : Name → List Nat → V}
+    (hext : ∀ n ci, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci →
+      E.find? n = some ci)
+    (hag : AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M M)
+    {Q : List ProjTable} (hQ : ConLeche.blockTables p₁ p₁.members = some Q) (φ : Name → Nat)
+    (hT : TowerOkS E M φ) : TowerOkS (E.pushDelta [] Q) M φ := by
+  obtain ⟨hm, -, hlpsEq, hnm, -, he⟩ := blockInds_keeps hInd
+  have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
+  have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
+  -- the pre-block names stay stored up to the constructors' environment
+  have henv₁ : ∀ n, (env.find? n).isSome = true → (env₁.find? n).isSome = true := by
+    intro n hn
+    rw [he, ConLeche.Semantics.consBlockInds_find?_of_ne fun cv hcv hcn => ?_]
+    · exact hn
+    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
+    have hfr := ConLeche.Semantics.checkBlockInds_fresh hInd ms.cvT (List.mem_map_of_mem hms)
+    rw [(hAt ms hms).name, hcn] at hfr
+    rw [hfr] at hn; exact nomatch hn
+  have hC₁ : ∀ n, (env₁.find? n).isSome = true →
+      ((ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n).isSome = true := by
+    intro n hn
+    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
+    rw [blockCtors_ext hCtors n ci hci]; rfl
+  have hstoredT : ∀ c, c < p₁.k →
+      ((ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? (blkMem p₁ c).cvT.name).isSome
+        = true := fun c hc => hC₁ _ (by
+    rw [← memberNames_getD hc, blockFormers_find hInd hAt hnd hc]; rfl)
+  have hstoredC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
+      ((ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? (blkCtor p₁ c j).1.name).isSome
+        = true := fun c hc j hj => by
+    rw [blockCtors_find (hallC ▸ hndC) hc hj]; rfl
+  have hcr : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
+      (blkCtor p₁ c j).1.type.constsResolve (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)
+        = true := fun c hc j hj => by
+    obtain ⟨_, hrun⟩ := blockCtor_run hCtors hc hj
+    exact Expr.constsResolve_of_find hC₁ (ConLeche.checkConstantVal_typeWF hrun.1.2).2.2.1
+  refine blockTables_towerOk m hoff hInd hAt hlps hClps hnd hndC hCtors isorts hloc hcrest
+    hfieldsZ (hcl := (mC.lfp_ok _ (by rw [hLC]; exact List.mem_cons_self)).1) hext
+    (fun n hn => (hagm n hn).trans (hag n (hC₁ n (henv₁ n hn))))
+    ⟨fun n hn ho => (hOff.off n hn ho).trans (hag n (hC₁ n hn)),
+      fun hs => ?_, fun hs => ?_⟩
+    (fun c hc => by rw [← hag _ (hstoredT c hc)]; exact hformC c hc)
+    (fun c hc j hj vals hl => by rw [← hag _ (hstoredC c hc j hj)]; exact hctorC c hc j hj vals hl)
+    (fun c hc j hj ψ => by
+      rw [show teleS M ψ p₁.nP (blkCtor p₁ c j).1.type = teleS mC.M ψ p₁.nP (blkCtor p₁ c j).1.type
+        from (evalTele_congr_M hag _ _ (hcr c hc j hj)).symm]
+      exact hteC c hc j hj ψ)
+    (fun c hc j hj φ' us hus => by
+      have hlC : (blkCtor p₁ c j).1.levelParams = p₁.lps := by
+        rw [hlpsEq]; exact hClps _ (hallC ▸ blkCtor_mem_allCtors hc hj)
+      have hf := blockCtors_find (env₁ := env₁) (hallC ▸ hndC) hc hj
+      have hcv : (ctorCI p₁ (c, j)).toConstantVal = (blkCtor p₁ c j).1 := rfl
+      have hus' : us.length = (ctorCI p₁ (c, j)).toConstantVal.levelParams.length := by
+        rw [hcv, hlC]; exact hus
+      have h := (mC.const_at hf hus' φ' σ₀ ρ₀).1.1
+      rw [hcv, hlC] at h
+      exact (WD_congr_M hag ρ₀ (by
+        rw [Expr.constsResolve_instantiateLevelParams]; exact hcr c hc j hj)).mp h)
+    hQ φ hT
+  · obtain ⟨h1, h2⟩ := hOff.nat hs
+    refine ⟨h1.trans (hag _ ?_), h2.trans (hag _ ?_)⟩ <;>
+      simp only [ConLeche.natLitStored, Bool.and_eq_true] at hs
+    · exact hC₁ _ hs.1.2
+    · exact hC₁ _ hs.2
+  · obtain ⟨h1, h2, h3, h4, h5⟩ := hOff.str hs
+    simp only [ConLeche.strLitStored, Bool.and_eq_true] at hs
+    exact ⟨h1.trans (hag _ (hC₁ _ hs.1.1.1.1.1.2)), h2.trans (hag _ (hC₁ _ hs.1.1.1.2)),
+      h3.trans (hag _ (hC₁ _ hs.1.1.2)), h4.trans (hag _ (hC₁ _ hs.1.2)),
+      h5.trans (hag _ (hC₁ _ hs.2))⟩
+
 end Tables
 
 end ConLeche.Model

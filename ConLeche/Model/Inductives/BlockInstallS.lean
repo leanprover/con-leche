@@ -653,7 +653,8 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
     (ctorIx p₁).attach env₁ mF
     (by
       rw [show ((ctorIx p₁).attach.map fun x => (ci x).name) =
-        (ctorIx p₁).map (fun x => (ctorCI p₁ x).name) from List.attach_map_val (f := fun x => (ctorCI p₁ x).name),
+        (ctorIx p₁).map (fun x => (ctorCI p₁ x).name) from
+          List.attach_map_val (f := fun x => (ctorCI p₁ x).name),
         ctorIx_names, hallC]
       exact hndC)
     (fun x _ => by
@@ -666,7 +667,8 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
   have hnew : (((ctorIx p₁).attach.map ci).reverse.map (·.name)).Nodup := by
     rw [List.map_reverse, (List.reverse_perm _).nodup_iff,
       show ((ctorIx p₁).attach.map ci).map (·.name) = (ctorIx p₁).map (fun x => (ctorCI p₁ x).name)
-        by rw [List.map_map]; exact List.attach_map_val (f := fun x => (ctorCI p₁ x).name), ctorIx_names, hallC]
+        by rw [List.map_map]; exact List.attach_map_val (f := fun x => (ctorCI p₁ x).name),
+      ctorIx_names, hallC]
     exact hndC
   have hext : ∀ n ci', env₁.find? n = some ci' →
       Env.find? ⟨((ctorIx p₁).attach.map ci).reverse ++ env₁.consts, env₁.tables⟩ n = some ci' := by
@@ -737,7 +739,8 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
     rw [show teleS m₂.M ψ p₁.nP (blkCtor p₁ c j).1.type =
       teleS mF.M ψ p₁.nP (blkCtor p₁ c j).1.type from (evalTele_congr_M hag₂ _ _ hcr₁).symm]
     exact blockCtor_parsTeleEq m hoff hInd hAt hCtors mF hoffF hagF isorts hc hj ψ
-  refine ⟨m₂.addLfp _ hok, hag₂', hmF, hcC, hteC, by show _ :: m₂.lfpBlocks = _; rw [hL₂, hLF]; rfl, hoff₂, ?_⟩
+  refine ⟨m₂.addLfp _ hok, hag₂', hmF, hcC, hteC,
+    by show _ :: m₂.lfpBlocks = _; rw [hL₂, hLF]; rfl, hoff₂, ?_⟩
   refine hcov₂.addLfp_to _ hok (by rw [hnm]; exact hnd) hlen (fun mm hmm cv caps hf => ?_) ?_
     (by simp [BlockDataS.toLfp, BlockDataS.pre, BlockDataS.ofStored])
   · change Env.find? _ (p₁.memberNames.getD mm .anonymous) = _ at hf
