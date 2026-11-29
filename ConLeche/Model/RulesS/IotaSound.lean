@@ -96,27 +96,6 @@ theorem zip_cond_getD {A B : List V} (h : ∀ p ∈ A.zip B, p.1 ≠ pt → p.2 
     ⟨i, by simp only [List.length_zip]; exact Nat.lt_min.mpr ⟨hA, hB⟩, by simp⟩
   exact h _ hmem ha hb
 
-theorem fvarsBelow_getAppArgs' {d : Nat} : ∀ (e : Expr), Expr.fvarsBelow d e →
-    ∀ x ∈ e.getAppArgs, Expr.fvarsBelow d x
-  | .app f a, h, x, hx => by
-    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
-    rcases hx with hx | rfl
-    · exact fvarsBelow_getAppArgs' f h.1 x hx
-    · exact h.2
-  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
-  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
-  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
-
-theorem instantiateList_mkAppN' :
-    ∀ (as : List Expr) (f : Expr) (xs : List Expr) (k : Nat),
-      (Expr.mkAppN f as).instantiateList xs k
-        = Expr.mkAppN (f.instantiateList xs k) (as.map (·.instantiateList xs k))
-  | [], _, _, _ => rfl
-  | a :: as, f, xs, k => by
-    show (Expr.mkAppN (.app f a) as).instantiateList xs k = _
-    rw [instantiateList_mkAppN' as (.app f a) xs k, Expr.instantiateList]
-    rfl
-
 /-- A spine head is no application. -/
 theorem getAppFn_ne_app : ∀ (e f a : Expr), e.getAppFn ≠ .app f a
   | .app g _, f, a => getAppFn_ne_app g f a
@@ -624,7 +603,7 @@ theorem iota_index {env : Env} (m : EnvModelS V env) {d : Nat} {cj : Name} {cvj 
       (cvj.type.instantiateLevelParams cvj.levelParams usj)).getAppArgs.map
         (·.instantiateList margs.reverse 0) := by
     rw [piResidual_eq margs hclM hstrip hres', ← ConLeche.Expr.mkAppN_getApp (piBody _ _),
-      instantiateList_mkAppN', ConLeche.Expr.getAppArgs_mkAppN,
+      ConLeche.Expr.instantiateList_mkAppN, ConLeche.Expr.getAppArgs_mkAppN,
       getAppArgs_instantiateList_head hB (getAppFn_ne_app _), List.nil_append,
       ConLeche.Expr.mkAppN_getApp]
   have hfb : Expr.fvarsBelow 0 (piBody margs.length
@@ -637,7 +616,7 @@ theorem iota_index {env : Env} (m : EnvModelS V env) {d : Nat} {cj : Name} {cvj 
     intro x hx
     rw [eval_instantiateList_rev margs hclM]
     exact eval_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) _
-      (fvarsBelow_getAppArgs' _ hfb x hx)
+      (Expr.fvarsBelow_getAppArgs _ hfb x hx)
   have hz := hdef.2 (fun x hx => (hspR x (List.mem_of_mem_drop hx)).1)
     (fun x hx => hfa x (List.mem_of_mem_take (List.mem_of_mem_drop hx))) σ
     (fun x hx => hσRes.of_subset (hspR x (List.mem_of_mem_drop hx)).2)

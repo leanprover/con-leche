@@ -875,7 +875,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       obtain ⟨hT, hI⟩ := walkPieces_readL hM' (fun v hv => (hsFB v hv).1)
         (fun v hv => (hsFB v hv).2) (lo := R.ctx.nP)
         (hi := derHi R.ctx (ns.getD (b - 1) default)) (hσR σ Y hσP) hFs'
-        (fun x hx => fvarsBelow_getAppArgs w' hFw'.1.fvarsBelow _ hx)
+        (fun x hx => Expr.fvarsBelow_getAppArgs w' hFw'.1.fvarsBelow _ hx)
         (fun x hx => ⟨hbsO x hx, hbsR x hx⟩) (fun x hx => ⟨hargsO x hx, hargsR x hx⟩) hxl' hxE'
         hidx'
       have hfit' := (FitsS_of_heq (by simp [hxl']) hT bs₀).mp hqtele
@@ -1283,7 +1283,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       obtain ⟨hT, hI⟩ := walkPieces_readL hM' (fun v hv => (hsFB v hv).1)
         (fun v hv => (hsFB v hv).2) (lo := R.ctx.nP)
         (hi := derHi R.ctx (ns.getD (b - 1) default)) (hσR σ Y hσP) hFs''
-        (fun x hx => fvarsBelow_getAppArgs w'' hFw''.1.fvarsBelow _ (List.mem_of_mem_drop hx))
+        (fun x hx => Expr.fvarsBelow_getAppArgs w'' hFw''.1.fvarsBelow _ (List.mem_of_mem_drop hx))
         (fun x hx => ⟨by rw [← hSTK]; exact hbsO x hx, hbsR x hx⟩)
         (fun x hx => ⟨by rw [← hSTK]; exact hidxO x hx, hargsR x (List.mem_of_mem_drop hx)⟩)
         hxl' hxE' hidx'

@@ -179,17 +179,6 @@ theorem getAppArgs_instantiate1_const (v : Expr) :
   | .lam _ _, _, ⟨_, _, h⟩ | .forallE _ _, _, ⟨_, _, h⟩ | .letE _ _ _, _, ⟨_, _, h⟩
   | .lit _, _, ⟨_, _, h⟩ | .proj _ _ _, _, ⟨_, _, h⟩ => by simp [Expr.getAppFn] at h
 
-theorem fvarsBelow_getAppArgs {d : Nat} :
-    ∀ (e : Expr), Expr.fvarsBelow d e → ∀ a ∈ e.getAppArgs, Expr.fvarsBelow d a
-  | .app f a, h, b, hb => by
-    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hb
-    rcases hb with hb | rfl
-    · exact fvarsBelow_getAppArgs f h.1 b hb
-    · exact h.2
-  | .bvar _, _, _, hb | .fvar _ _, _, _, hb | .sort _, _, _, hb | .const _ _, _, _, hb
-  | .lam _ _, _, _, hb | .forallE _ _, _, _, hb | .letE _ _ _, _, _, hb | .lit _, _, _, hb
-  | .proj _ _ _, _, _, hb => by simp [Expr.getAppArgs] at hb
-
 variable {M : Name → List Nat → V} {φ : Name → Nat}
 
 /-- **The arguments of an opened telescope's constant-headed body, read at the binders'
@@ -237,7 +226,7 @@ theorem getAppArgs_openPisAtFvars (ρ : ConLeche.BVarIdx → V) :
       rw [eval_instantiate1 rfl e (0 + n) (pushList as' ρ), eval_fvar, setF_same,
         Nat.zero_add, ← hl, ← Nat.zero_add as'.length, ← pushList_instE, instE_zero]
       exact eval_congr_σ (fun l hl' => setF_lt a hl') _
-        (fvarsBelow_getAppArgs _ (fvarsBelow_piBodyE n hb.2) e he)
+        (Expr.fvarsBelow_getAppArgs _ (fvarsBelow_piBodyE n hb.2) e he)
   | _ + 1, .bvar _, _, _, _, _, h, _, _ | _ + 1, .fvar _ _, _, _, _, _, h, _, _
   | _ + 1, .sort _, _, _, _, _, h, _, _ | _ + 1, .const _ _, _, _, _, _, h, _, _
   | _ + 1, .app _ _, _, _, _, _, h, _, _ | _ + 1, .lam _ _, _, _, _, _, h, _, _

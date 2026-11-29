@@ -25,7 +25,7 @@ container case reads:
   monotonicity-from-accessibility route (`AccOnF.mem_of_holds`, `TeleAccS.fits_of_holds`) that
   replaces the old `posD_mono` induction (Overnight decision 1).
 
-The block's level parameters are read at the key's levels positionally (`map_assign_selfL`), so
+The block's level parameters are read at the key's levels positionally (`map_assign_self`), so
 the block's level parameters are distinct (`D.lps.Nodup`: every declaration header is checked
 with `Name.nodup`, `Kernel/CheckerBase.lean`; the old route derived it per frame from the
 constructors' checks, `frame_lps_nodup`).
@@ -39,18 +39,6 @@ open ConLeche (Env Expr Name Level ConstantVal ConstantInfo IndCaps σ₀ ρ₀)
 universe w
 
 variable {V : Type w} [SetTheory V]
-
-/-- The positional assignment of distinct parameters reads its own values back. -/
-theorem map_assign_selfL : ∀ {ps : List Name}, ps.Nodup → ∀ {vals : List Nat},
-    vals.length = ps.length → ps.map (Level.assign ps vals) = vals
-  | [], _, [], _ => rfl
-  | [], _, _ :: _, hl => nomatch hl
-  | p :: ps, hnd, v :: vs, hl => by
-    obtain ⟨hp, hnt⟩ := List.nodup_cons.mp hnd
-    have ih := map_assign_selfL hnt (vals := vs) (Nat.succ.inj hl)
-    simp only [List.map_cons, Level.assign, ite_true, List.cons.injEq, true_and]
-    refine Eq.trans (List.map_congr_left fun q hq => ?_) ih
-    rw [ite_eq_right fun he => by subst he; exact hp hq]
 
 /-- **The values of a key's parameters** at a valuation. -/
 @[expose] noncomputable def keyValsS (M : Name → List Nat → V) (φ : Name → Nat)
@@ -111,7 +99,7 @@ theorem contLeafS {env : Env} (m : EnvModelS V env) {D : LfpDatumS V} (hD : D �
   have hfp' : FitsS (D.params ψ) (keyValsS m.M φ ds σ) := (hC.parsFit mm hmm ψ _).mp hfp
   refine ⟨hfp', hfi, ?_⟩
   rw [eval_mkAppN_appList, eval_const, List.map_append,
-    ← map_assign_selfL hnd (vals := us.map (Level.eval φ)) (by simpa using hul)]
+    ← map_assign_self hnd (vals := us.map (Level.eval φ)) (by simpa using hul)]
   change appList (m.M (D.member mm) (D.lps.map (keyLvS D φ us))) _ = _
   rw [hψ]
   exact hC.leaf mm hmm ψ _ _ hfp' hfi

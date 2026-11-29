@@ -18,7 +18,7 @@ public section
 The recursor's instantiated type reads as the telescope `motive, zero, succ, t` over
 `natMotiveSpace u`, `motive 0`, `natStepSpace motive`, `ω` with body `motive t`
 (`natRecTele`): a level instantiation is a change of level valuation on telescopes too
-(`Sem.evalTele_instLevels`, `Semantics/BasisTypesEqS`).  The ι equations are `natrec_zero`/`natrec_succ` through
+(`Sem.evalTele_instLevels`, `Semantics/EvalTele`).  The ι equations are `natrec_zero`/`natrec_succ` through
 `natRecV_app`; `ω` holds no point, which settles (S) and (P); the constructors have no level
 parameters and no indices, which settles (T) and (U).
 -/

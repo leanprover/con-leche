@@ -89,30 +89,6 @@ theorem WD_eqSpine_bv {M : Name → List Nat → V} {φ : Name → Nat} {σ : Na
 
 /-! ## Level instantiation inside a telescope (general; candidate for `Semantics/EvalTele`) -/
 
-theorem evalTele_bvar0 {M M' : Name → List Nat → V} {φ φ' : Name → Nat} {σ σ' : Nat → V} :
-    ∀ (n : Nat) (ρ ρ' : BVarIdx → V),
-      evalTele M φ σ n ρ (.bvar 0) = evalTele M' φ' σ' n ρ' (.bvar 0)
-  | 0, _, _ => rfl
-  | n + 1, ρ, ρ' => by
-    simp only [evalTele]
-    congr 1; funext _; exact evalTele_bvar0 n ρ ρ'
-
-/-- **Level instantiation is a change of level valuation**, telescope-wise. -/
-theorem evalTele_instLevels {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-    (ks : List Name) (us : List Level) :
-    ∀ (n : Nat) (e : Expr) (ρ : BVarIdx → V),
-      evalTele M φ σ n ρ (e.instantiateLevelParams ks us) =
-        evalTele M (Level.substFn φ ks us) σ n ρ e
-  | 0, _, _ => rfl
-  | n + 1, .forallE A B, ρ => by
-    simp only [Expr.instantiateLevelParams, evalTele, eval_instLevels]
-    congr 1; funext a; exact evalTele_instLevels ks us n B (push a ρ)
-  | n + 1, .bvar _, ρ | n + 1, .fvar _ _, ρ | n + 1, .sort _, ρ | n + 1, .const _ _, ρ
-  | n + 1, .app _ _, ρ | n + 1, .lam _ _, ρ | n + 1, .letE _ _ _, ρ | n + 1, .lit _, ρ
-  | n + 1, .proj _ _ _, ρ => by
-    simp only [Expr.instantiateLevelParams, evalTele]
-    congr 1; funext _; exact evalTele_bvar0 n ρ ρ
-
 theorem piBody_instLevels (ks : List Name) (us : List Level) :
     ∀ (n : Nat) (e : Expr),
       piBody n (e.instantiateLevelParams ks us) = (piBody n e).instantiateLevelParams ks us

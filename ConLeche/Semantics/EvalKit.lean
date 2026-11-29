@@ -514,4 +514,9 @@ theorem eval_instPisAt : ∀ (args : List Expr) {ty rest : Expr} {ds : List Expr
   | _ :: _, .letE _ _ _, _, _, _, _, _, h | _ :: _, .lit _, _, _, _, _, _, h
   | _ :: _, .proj _ _ _, _, _, _, _, _, h => by simp [Expr.instPisAt] at h
 
+/-- **A list read below its length** with a default is its entry. -/
+theorem getD_of_lt {α : Type _} {as : List α} {i : Nat} (d : α) (h : i < as.length) :
+    as.getD i d = as[i] := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
+
 end ConLeche.Sem

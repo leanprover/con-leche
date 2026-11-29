@@ -818,7 +818,7 @@ theorem FrameAtS.crestRead (F : FrameAtS m ctx prog us ds grp D) (φ : Name → 
       (LfpDatumS.holes_mem hkN hY.toU)).1
     rw [evalTele_substFvarsR (fun i hi => F.frSub_closed i hi) _ _ _ hstI,
       evalTele_instLevels_assignR F.hul _ _ _ hAl,
-      evalTele_congr_σO (fun l hl => F.frSub_val σ₀ Y hl) _ _ _ hAfb]
+      evalTele_congr_σ (fun l hl => F.frSub_val σ₀ Y hl) _ _ hAfb]
     exact hT.symm
 
 end CrestRead
