@@ -336,7 +336,7 @@ theorem genRun_ctorFit
       ((C.D c).nF (C.m c) j) iT0) := by rw [hname]; exact hfC
   have hs : (ctor.1.type.stripPis ((C.D c).nP + (C.D c).nF (C.m c) j)).isSome = true := by
     obtain ⟨cv', nPc, nF', iT', hf', bs, es, hstrip⟩ :=
-      (mC.lfp_ok _ hD).2.2.2.2.2 (C.m c) hmk j hi
+      (mC.lfp_ok _ hD).2.2.2.2.1.2 (C.m c) hmk j hi
     rw [hfC'] at hf'
     obtain ⟨rfl, rfl, rfl, -⟩ : ctor.1 = cv' ∧ (C.D c).nP = nPc ∧ (C.D c).nF (C.m c) j = nF' ∧
         iT0 = iT' := by
@@ -518,7 +518,7 @@ theorem genRun_params_eq
   obtain rfl : ctor.1 = cv' := by injection hf' with h; injection h
   have hs : (ctor.1.type.stripPis ((C.D c).nP + (C.D c).nF (C.m c) i)).isSome = true := by
     obtain ⟨cv'', nPc, nF', iT'', hf'', bs, es, hstrip⟩ :=
-      (mC.lfp_ok _ hD).2.2.2.2.2 (C.m c) hmk i hi
+      (mC.lfp_ok _ hD).2.2.2.2.1.2 (C.m c) hmk i hi
     rw [hfC'] at hf''
     obtain ⟨rfl, rfl, rfl, -⟩ : ctor.1 = cv'' ∧ (C.D c).nP = nPc ∧ (C.D c).nF (C.m c) i = nF' ∧
         iT0 = iT'' := by
