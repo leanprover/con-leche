@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenRecAssembly
 public import ConLeche.Model.Inductives.TargetNodePresS
+public import ConLeche.Model.Inductives.TargetNodeList
 
 public section
 
@@ -46,7 +47,7 @@ it for the lfp clauses only):
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche.SetTheory.Tower (FitsS)
-open ConLeche (Expr Name ConstantVal ClassGen ClassRead ρ₀ σ₀)
+open ConLeche (Env Expr Name ConstantVal ClassGen ClassRead NestCtx PosTree BlockShape TargetMajor ρ₀ σ₀)
 
 universe w
 
@@ -82,5 +83,57 @@ theorem genClassIndS_of_pres {Mc : Name → List Nat → V} {g : ClassGen} {rd :
     GenClassIndS Mc g rd K tys DB Dc mc cvc hC := fun ψ xs hxs => by
   obtain ⟨P, hex⟩ := h ψ xs hxs
   exact classInd_of_pres P hex
+
+/-- **The generated stage's node lists** (the static premise of `genNodePresS_of_list`): at every
+level assignment and fitting prefix, a positivity context `ctx`, the block shape and formers the
+class match reads, and a node list `ns` with its node facts, its DYNAMIC part at the generated
+calls (`TgtNodeDynS`: admissible frames, `hAdm`/`top`/`trans`, the calls landing), the frame tie
+(`NodeFrameTieS`: the class match's defeq soundness) and the coverage of the live outside classes
+(`NodeListCoverS`). -/
+@[expose] def GenNodeListS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead)
+    (K : Nat) (tys : Nat → Expr) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) (hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K) : Prop :=
+  ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
+    ∃ (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree),
+      NodeListFactsS mC ctx ns ∧
+      Nonempty (TgtNodeDynS mC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+        (fun c => g.cls.getD (genClsOf rd c) default) DB g.nP K ns ψ xs
+        ((genFamOf mC.M g rd K tys ψ (genClsS mC.M ψ g rd DB Dc mc cvc) (hC ψ)).call xs)) ∧
+      NodeFrameTieS envC mC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+        (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K ∧
+      NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+        (fun c => g.cls.getD (genClsOf rd c) default) ns xs K
+
+/-- **The node presentations from the node lists** (`tgtNodePres_of_list` at the generated
+stage): the static part (`tgtNodePresS_of_list`: the block at node `0`, the listed nodes at their
+selected blocks, the class tie `tgtNodeTieS`) from coverage, the block's record, the outside
+classes' records at their canonically selected blocks, and the node lists. -/
+theorem genNodePresS_of_list {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
+    {rd : ClassRead} {K : Nat} {tys : Nat → Expr} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V}
+    {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K} {ex : List Name}
+    (hcov : LfpCover mC ex) (hDB : DB ∈ mC.lfpBlocks)
+    (hcls : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member = none →
+      TgtOutClsS mC (g.cls.getD (genClsOf rd c) default) (Dc c) (mc c) (cvc c))
+    (hsel : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member = none →
+      Dc c = lfpSel mC DB (g.cls.getD (genClsOf rd c) default).ind)
+    (hL : GenNodeListS mC g rd K tys DB Dc mc cvc hC) :
+    GenNodePresS mC.M g rd K tys DB Dc mc cvc hC := fun ψ xs hxs => by
+  obtain ⟨ctx, p, formerTys, ns, hF, ⟨Dy⟩, hfrT, hcover⟩ := hL ψ xs hxs
+  exact tgtNodePresS_of_list hcov hDB hF (hC ψ) hcls hsel Dy hfrT hcover
+
+/-- **The class induction at the generated calls from the node lists.** -/
+theorem genClassIndS_of_list {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
+    {rd : ClassRead} {K : Nat} {tys : Nat → Expr} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V}
+    {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K} {ex : List Name}
+    (hcov : LfpCover mC ex) (hDB : DB ∈ mC.lfpBlocks)
+    (hcls : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member = none →
+      TgtOutClsS mC (g.cls.getD (genClsOf rd c) default) (Dc c) (mc c) (cvc c))
+    (hsel : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member = none →
+      Dc c = lfpSel mC DB (g.cls.getD (genClsOf rd c) default).ind)
+    (hL : GenNodeListS mC g rd K tys DB Dc mc cvc hC) :
+    GenClassIndS mC.M g rd K tys DB Dc mc cvc hC :=
+  genClassIndS_of_pres (genNodePresS_of_list hcov hDB hcls hsel hL)
 
 end ConLeche.Model
