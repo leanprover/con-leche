@@ -22,7 +22,7 @@ under the earlier input domains opened at their levels, and `recTele_at` reads f
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory SetTheory
-open ConLeche.SetTheory.Tower (TeleS FitsS)
+open ConLeche.SetTheory.Tower (TeleS FitsS teleNth)
 open ConLeche (Env Expr Name NestCtx NestHole NestFieldKind PosD PosJ PosTree pureOps ρ₀
   closeTelescope)
 
@@ -263,5 +263,87 @@ theorem recTele_at {M : Name → List Nat → V} {φ : Name → Nat} {ctx : Nest
       simp only [List.length_cons, openDomE, List.getElem_cons_succ]
       rw [show d + (pre.length + 1) = d + 1 + pre.length by omega, setFs_cons]
       exact h
+
+/-- `recTele_at` at a field index `i` named apart. -/
+theorem recTele_at' {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {hi : Nat}
+    {pre : List V} {ks : List NestFieldKind} {nds : List Expr} {d : Nat}
+    {P : (Nat → V) → Prop} {e : Expr} {σ : Nat → V}
+    (hT : RecTeleS M φ ctx hi ks nds d P e) (hP : P σ) (hF : OpenFits M φ e d σ pre)
+    {i : Nat} (hl : pre.length = i) (t : Nat) (hi' : i < nds.length)
+    (hk : ks[i]? = some (.recursive t) ∨ ks[i]? = some (.reflexive t)) :
+    RecReadS M φ ctx hi (d + i) (fun τ => τ = setFs σ d pre) t (nds[i]'hi') (openDomE e d i) := by
+  subst hl
+  exact recTele_at pre hT hP hF t hi' hk
+
+/-! ## 3. At the root crest -/
+
+/-- A block frame is the empty one with the fields set past the holes. -/
+theorem blockFrame_eq_setFs (nP k : Nat) (ps hs : List V) :
+    ∀ pre : List V, blockFrame nP k ps hs pre = setFs (blockFrame nP k ps hs []) (nP + k) pre := by
+  intro pre
+  funext l
+  by_cases h1 : l < nP + k
+  · rw [setFs_lt pre h1]; unfold blockFrame; simp [h1]
+  · by_cases h2 : l < nP + k + pre.length
+    · obtain ⟨m, rfl⟩ : ∃ m, l = nP + k + m := ⟨l - (nP + k), by omega⟩
+      rw [setFs_at pre (by omega)]
+      unfold blockFrame; simp [show ¬ nP + k + m < nP by omega, h1]
+    · rw [setFs_ge pre (by omega)]
+      unfold blockFrame
+      simp only [show ¬ l < nP by omega, h1, ↓reduceIte, List.getD_nil]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+
+/-- **A recursive field of a member constructor, read at the root crest** (`RootReadsS` and the
+root walk's telescope derivation): at a hole tuple and fitting fields, the datum's `i`-th field
+set is `piTele` of the walked field's opened domains of member `t`'s hole applied to its indices,
+the walked field's leaf a graded type along every fit. -/
+theorem rootField_read {M₁ : Name → List Nat → V} {p : ConLeche.BlockShape} {env₁ : Env}
+    {d : BlockDataS V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
+    (h : RootReadsS M₁ p env₁ d ψ ps c j) (hred : RedSoundS M₁ ψ env₁)
+    (hd : d.nP + d.k = (rootCtx p env₁).hiAt 0)
+    {ks : List NestFieldKind} {nds : List Expr} {cur : Expr} {ts : List PosTree}
+    (htele : PosD (pureOps .verified) env₁ (rootCtx p env₁)
+      (.tele [] ((rootCtx p env₁).hiAt 0) (d.nF c j) 0 (rootCrest p env₁ c j) ks nds cur) ts)
+    (hfr : Frame ((rootCtx p env₁).hiAt 0) (rootCrest p env₁ c j))
+    (hst : ((rootCrest p env₁ c j).stripPis (d.nF c j)).isSome = true)
+    {X : Nat → V} (hX : InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X) {fs : List V}
+    (hfs : FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) fs) {i t : Nat}
+    (hi : i < d.nF c j) (hin : i < nds.length)
+    (hk : ks[i]? = some (.recursive t) ∨ ks[i]? = some (.reflexive t)) :
+    ∃ (bs : List Expr) (w ty : Expr), nds[i] = closeTelescope bs (d.nP + d.k + i) w ∧
+      w.getAppFn = .fvar ((rootCtx p env₁).nP + t) ty ∧
+      (rootCtx p env₁).nP + t < (rootCtx p env₁).hiAt 0 ∧
+      w.getAppArgs.length = (rootCtx p env₁).nIdxs.getD t 0 ∧
+      FramesAt (d.nP + d.k + i) bs ∧ Frame (d.nP + d.k + i + bs.length) w ∧
+      CloseOk closeTelescope (d.nP + d.k + i) bs w ∧
+      (∀ x ∈ w.getAppArgs,
+        x.nestOcc (rootCtx p env₁).names (rootCtx p env₁).nP ((rootCtx p env₁).hiAt 0) = false) ∧
+      (∀ b ∈ bs,
+        b.nestOcc (rootCtx p env₁).names (rootCtx p env₁).nP ((rootCtx p env₁).hiAt 0) = false) ∧
+      teleNth (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) i (fs.take i) =
+        piTele (openTele M₁ ψ ρ₀ (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) (fs.take i))
+          (d.nP + d.k + i) bs) (fun as =>
+          appList (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) (fs.take i)
+              ((rootCtx p env₁).nP + t))
+            (w.getAppArgs.map (eval M₁ ψ
+              (setFs (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) (fs.take i))
+                (d.nP + d.k + i) as) ρ₀))) ∧
+      ∀ as, FitsS (openTele M₁ ψ ρ₀
+          (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) (fs.take i)) (d.nP + d.k + i) bs) as →
+        WellDenotedTy M₁ ψ (setFs (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) (fs.take i))
+          (d.nP + d.k + i) as) ρ₀ w := by
+  have hσ0 : holeFramesS d ψ ps (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) []) := ⟨X, hX, rfl⟩
+  have hT := tele_recTeleS hred htele (by omega) (by simpa using hfr) h.dom
+  rw [Nat.add_zero, ← hd] at hT
+  have hF := OpenFits.take i (rootReads_openFits h hX hst hfs)
+  have hl : (fs.take i).length = i := by
+    rw [List.length_take, hfs.length_eq]; omega
+  obtain ⟨bs, w, ty, h1, h2, h3, h4, h5, h6, h7, h8, h9, hv⟩ :=
+    recTele_at' hT hσ0 hF hl t hin hk
+  obtain ⟨hval, hwd⟩ := hv _ rfl
+  rw [← blockFrame_eq_setFs] at hval hwd
+  refine ⟨bs, w, ty, h1, h2, h3, h4, h5, h6, h7, h8, h9, ?_, hwd⟩
+  rw [rootReads_teleNth h hX hfs hi]
+  exact hval
 
 end ConLeche.Model
