@@ -57,15 +57,18 @@ first `nP` binders fits the block's parameter telescope. -/
 
 /-- **At a `Prop`-valued block a constructor's fields are determined by its result indices**
 (the old `BlockCtorFacts.srcProp`, the block's large-elimination criterion, on values): two
-field spines, at any two parameter frames and hole tuples, with equal result indices, are equal.
+field spines, at any two parameter frames and the carrier's holes there, with equal result
+indices, are equal.  (At the carrier: a recursive field's type is then a truth value; at an
+arbitrary hole tuple it is not.)
 -/
 @[expose] def LfpPropFieldsS (D : LfpDatumS V) : Prop :=
   ∀ (ψ : Name → Nat), D.w ψ = 0 → ∀ m, m < D.N → ∀ j, j < D.nctors m →
-  ∀ (ps ps' : List V) (X X' : Nat → V) (fs fs' : List V),
+  ∀ (ps ps' : List V) (fs fs' : List V),
     FitsS (D.params ψ) ps → FitsS (D.params ψ) ps' →
-    FitsS (D.fields ψ m j ps (D.holes ψ ps X)) fs →
-    FitsS (D.fields ψ m j ps' (D.holes ψ ps' X')) fs' →
-    D.resIdx ψ m j ps (D.holes ψ ps X) fs = D.resIdx ψ m j ps' (D.holes ψ ps' X') fs' →
+    FitsS (D.fields ψ m j ps (D.holes ψ ps (D.carrier ψ ps))) fs →
+    FitsS (D.fields ψ m j ps' (D.holes ψ ps' (D.carrier ψ ps'))) fs' →
+    D.resIdx ψ m j ps (D.holes ψ ps (D.carrier ψ ps)) fs =
+      D.resIdx ψ m j ps' (D.holes ψ ps' (D.carrier ψ ps')) fs' →
     fs = fs'
 
 /-! ## 2. The decoding row at every width -/
@@ -166,7 +169,7 @@ theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : Class
                 ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP)))) fs'
           = xs.drop rP :=
         TgtClsS.eq_of_projS_tupOf hok hc hl his hri' fun l hl' => hf'.2.2.2 l hl'
-      have hfe := hpf _ _ _ hℓ hti hw0 _ hw0 _ (hok.lt_N hc) j' hf'.1 _ _ _ _ _ _ hpC hl.2 hfsC hf'.2.1
+      have hfe := hpf _ _ _ hℓ hti hw0 _ hw0 _ (hok.lt_N hc) j' hf'.1 _ _ _ _ hpC hl.2 hfsC hf'.2.1
         (hres.trans hre.symm)
       rw [hfe]
       exact hf'

@@ -55,8 +55,9 @@ structure GenLicInS {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestS
   /-- the block's members have at most the block's constructor count -/
   nctors : ∀ t, t < DB.k → DB.nctors t ≤ pp.numCtors
   /-- at a large `Prop` block a hole fit's fields are a function of the index tuple -/
-  fields : pp.large = true → ∀ (ψ : Name → Nat), DB.w ψ = 0 → ∀ (ps : List V) (X : Nat → V)
-    (t : V) (m j : Nat) (fs fs' : List V), DB.HFits ψ ps X t m j fs → DB.HFits ψ ps X t m j fs' →
+  fields : pp.large = true → ∀ (ψ : Name → Nat), DB.w ψ = 0 → ∀ (ps : List V),
+    FitsS (DB.params ψ) ps → ∀ (t : V) (m j : Nat) (fs fs' : List V),
+    DB.HFits ψ ps (DB.carrier ψ ps) t m j fs → DB.HFits ψ ps (DB.carrier ψ ps) t m j fs' →
     fs = fs'
 
 /-- **The elimination guard's uniqueness from the run** (`GenStageInputsS.lic`). -/
@@ -129,7 +130,9 @@ theorem genLic_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestSt
     have hj : j = 0 := by have := hfD.1; omega
     have hj' : j' = 0 := by have := hfD'.1; omega
     subst hj hj'
-    exact ⟨rfl, H.fields hL ψ hw _ _ _ _ _ _ _ hfD hfD'⟩
+    have hpf := hlive.2
+    rw [h1, h2] at hpf
+    exact ⟨rfl, H.fields hL ψ hw _ hpf _ _ _ _ _ hfD hfD'⟩
 
 /-- **Under a large eliminator a `Prop` class holding an index is a member of the block**: an
 outside class has the block's result sort as its width (`wOut`), never zero under the guard
