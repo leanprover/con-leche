@@ -121,4 +121,53 @@ theorem stackHole_block {env : Env} {m : EnvModelS V env} {ctx : NestCtx}
   obtain ⟨rfl, rfl⟩ : cv' = cvC ∧ caps' = capsC := by simpa using hfC
   exact ⟨D, hD, mm, hmm, hmn, by rw [← hlps]; exact hF.lvls, hdl, hnIdx⟩
 
+/-- **A checked stack hole's value never holds the point above `Prop`** (see the module
+docstring): the hole's container applied to its key's values at a valuation placing them, then
+to any index list of the hole's arity. -/
+theorem stackHole_ptFree {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
+    {ctx : NestCtx} (hcov : ContCoverS m ctx) {hk : NestHole}
+    (hS : ConLeche.StackHoleOk (pureOps .verified) env ctx hk)
+    (hkty : ConLeche.familyKeyCheck (pureOps .verified) env ctx.find? hk.base hk.key.cname
+      hk.key.lvls hk.key.ds = .ok ())
+    (hds : KeyArgsOkS hk.key.ds hk.base) {φ : Name → Nat} {σ : Nat → V}
+    (hσ : ∀ x ∈ hk.key.ds, FvarsOk m.M φ σ x) (hw : ctx.sort.eval φ ≠ 0) {vs : List V}
+    (hlen : vs.length = hk.nIdx) :
+    ¬ (pt : V) ∈ˢ appList (appList (m.M hk.key.cname (hk.key.lvls.map (Level.eval φ)))
+      (hk.key.ds.map (eval m.M φ σ ρ₀))) vs := by
+  obtain ⟨D, hD, mm, hmm, hmn, hul, hdl, hnI⟩ := stackHole_block hcov hS
+  obtain ⟨cty, hnIt⟩ := hS.1
+  obtain ⟨⟨cn, us, ds⟩, base, nI⟩ := hk
+  simp only at hmn hul hdl hkty hds hσ hnIt hnI hlen ⊢
+  subst hmn
+  have hfr : ∀ x ∈ ds, Frame base x := fun x hx => ⟨(hds x hx).2.1, (hds x hx).1, (hds x hx).2.2⟩
+  have hwd := (frameHole_mem m hoff hcov.find hnIt hkty hfr hσ).2.2
+  obtain ⟨-, -, -, -, hSTc, hsort, -, hsem⟩ := keyInstS m hoff hcov.find hD hmm hnIt hkty hul hdl hds
+  obtain ⟨-, hfeq⟩ := hsem φ σ fun x hx => ⟨hσ x hx, hwd x hx⟩
+  have hf := m.member_mem_tower hD hmm (keyLvS D φ us)
+  rw [show (piTele (D.pars mm (keyLvS D φ us)) fun ps =>
+      piTele (D.ids mm (keyLvS D φ us) ps) fun _ => (univ (D.w (keyLvS D φ us)) : V)) =
+      piTele ((D.pars mm (keyLvS D φ us)).append (D.ids mm (keyLvS D φ us)))
+        fun _ => (univ (D.w (keyLvS D φ us)) : V) from
+      (piTele_append _ _ fun _ => (univ (D.w (keyLvS D φ us)) : V)).symm] at hf
+  have hmap : D.lps.map (keyLvS D φ us) = us.map (Level.eval φ) :=
+    map_assign_selfL ((hcov.block D hD).lpsNodup mm hmm) (by simpa using hul)
+  rw [hmap] at hf
+  have hkl : (ds.map (eval m.M φ σ ρ₀)).length = D.nP := by simpa using hdl
+  rw [← appList_append]
+  by_cases hfull : FitsS ((D.pars mm (keyLvS D φ us)).append (D.ids mm (keyLvS D φ us)))
+      (ds.map (eval m.M φ σ ρ₀) ++ vs)
+  · obtain ⟨hfp, hfi⟩ := (ConLeche.SetTheory.Tower.FitsS_append _ _ hkl).mp hfull
+    have hpar : FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ) :=
+      ((m.lfp_ok D hD).1.parsFit mm hmm _ _).mp hfp
+    have hwD := keyInst_sort m hSTc hsort (hfeq hpar) hfi
+    have heq := m.former_app_eq hD hmm hpar
+    rw [hmap] at heq
+    rw [appList_append]
+    change ¬ (pt : V) ∈ˢ appList (appList (m.M (D.member mm) (us.map (Level.eval φ)))
+      (keyValsS m.M φ ds σ)) vs
+    rw [heq]
+    exact holeVal_carrier_ptFree (m.lfp_ok D hD).1.kN (by rw [hwD]; exact hw) hmm
+      (hlen.trans hnI)
+  · exact (appList_junk_of_no_fit _ hf (by simp only [List.length_append, hkl]; omega) hfull).not_pt
+
 end ConLeche.Model
