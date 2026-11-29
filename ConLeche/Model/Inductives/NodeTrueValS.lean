@@ -2,7 +2,10 @@ module
 
 public import ConLeche.Model.Inductives.TargetNodeTie
 public import ConLeche.Model.Env.LfpFormerS
+public import ConLeche.Model.Inductives.TargetNodeList
+public import ConLeche.Verify.Inductives.PosKeyLeaves
 import ConLeche.Model.Inductives.TargetNodeRb
+import ConLeche.Model.Inductives.ContAccS
 
 public section
 
@@ -15,6 +18,12 @@ image at the prefix.  Below the frames (`l < ctx.hiAt 0`) the frame stack does n
 levels applied to the prefix's parameters (`nodeValS_member`), which at a recorded block whose
 parameters the prefix fits is the member's hole value at the carrier (`nodeValS_member_holeVal`,
 `EnvModelS.former_app_eq`).
+
+**The stack's leaves, placed** (`StackPlacedS`): every leaf a frame stack provides
+(`StackLeaf`, `Verify/Inductives/PosKeyLeaves.lean`) has its true value in its graded type.  A
+listed node's key (`NodeLeafOk`, `posD_leafOk`) is then placed at its true valuation
+(`nodeKeyPlacedS_of_stack`), the form the admissible frames' `top` and the walk's monotonicity
+read (`NodeKeyPlacedS`).
 -/
 
 namespace ConLeche.Model
@@ -78,5 +87,33 @@ theorem nodeValS_member_holeVal {env : Env} (m₀ : EnvModelS V env) {DB : LfpDa
       DB.holeVal ψ (xs.take ctx.nP) (DB.carrier ψ (xs.take ctx.nP)) m := by
   rw [nodeValS_member m₀.M ψ ctx prog xs hpar hplen hxs hm, hname, hlps]
   exact m₀.former_app_eq hDB hmk hfit
+
+/-- **Every leaf of the frame stack `prog` is placed at the stack's true valuation.** -/
+@[expose] def StackPlacedS (M : Name → List Nat → V) (ψ : Name → Nat) (ops : ConLeche.CheckerOps
+    ConLeche.CheckM) (env : Env) (ctx : NestCtx) (prog : List NestHole) (xs : List V) : Prop :=
+  ∀ l, ConLeche.StackLeaf ops env ctx prog l →
+    nodeValS M ψ ctx prog xs l.1 ∈ˢ eval M ψ (nodeValS M ψ ctx prog xs) ρ₀ l.2 ∧
+      WellDenotedTy M ψ (nodeValS M ψ ctx prog xs) ρ₀ l.2
+
+/-- **A listed node's key is placed at its true valuation** from its stack's leaves: the key's
+leaves are the stack's (`NodeLeafOk`), placed at the true valuation of the stack its frame is
+derived under, which agrees with its own true valuation below that stack's holes (a cache hit's
+key is below every frame hole, `nodeValS_below`). -/
+theorem nodeKeyPlacedS_of_stack {M : Name → List Nat → V} {ψ : Name → Nat}
+    {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env} {ctx : NestCtx} {xs : List V}
+    {t : ConLeche.PosTree} (hL : ConLeche.NodeLeafOk ops env ctx t)
+    (hanc : t.anc = t.occ ∨ t.anc = [])
+    (hsc : ∀ x ∈ t.key.ds, Expr.WScoped (ctx.hiAt t.anc.length) x)
+    (hP : StackPlacedS M ψ ops env ctx t.anc xs) :
+    NodeKeyPlacedS M ψ t (nodeValS M ψ ctx t.occ xs) := by
+  have hag : ∀ l, l < ctx.hiAt t.anc.length →
+      nodeValS M ψ ctx t.anc xs l = nodeValS M ψ ctx t.occ xs l := by
+    intro l hl
+    rcases hanc with h | h
+    · rw [h]
+    · rw [h] at hl ⊢
+      exact (nodeValS_below M ψ ctx t.occ xs hl).symm
+  intro x hx
+  exact FvarsOk.congr_σS hag (hsc x hx) fun l hl => hP l (hL.2 x hx l hl)
 
 end ConLeche.Model
