@@ -80,6 +80,7 @@ public import ConLeche.Model.Inductives.GenNodeForest
 public import ConLeche.Model.Inductives.GenNodeLandRoot
 public import ConLeche.Model.Inductives.GenNodeTieRun
 public import ConLeche.Model.Inductives.NodeMonoRun
+public import ConLeche.Model.Inductives.NodeMonoTyRun
 public import ConLeche.Model.Inductives.NodeTrueValS
 public import ConLeche.Model.Inductives.TypeStep
 public import ConLeche.Model.IsModelCompare
