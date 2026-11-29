@@ -480,4 +480,208 @@ theorem genExtraT_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
 
 end ExtraT
 
+/-! ## 5. (U) (`GenExtraUS`) -/
+
+/-- **The datum's parameters fit the constructor's parameter binders** at levels `usj` valued
+as `ψ` on the datum's level parameters (`LfpCtorReadsS`'s parameter clause). -/
+theorem ctorPars_forward {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+    (hD : D ∈ m.lfpBlocks) {c j : Nat} (hc : c < D.k) (hj : j < D.nctors c)
+    {cv : ConstantVal} {iT : Name}
+    (hf : env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT))
+    (hsP : (cv.type.stripPis D.nP).isSome = true) {φ ψ : Name → Nat} {usj : List Level}
+    (husj : usj.length = cv.levelParams.length) (hlv : lv φ usj = D.lps.map ψ) {ps : List V}
+    (hp : FitsS (D.params ψ) ps) :
+    FitsS (teleS m.M φ D.nP (cv.type.instantiateLevelParams cv.levelParams usj)) ps := by
+  obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := m.lfp_ok D hD
+  obtain ⟨cv', iT', hf', -, hlps, hpf, -⟩ := hrdC c hc j hj
+  rw [hf] at hf'
+  obtain hcv : cv' = cv := by injection hf' with h; injection h with h1; exact h1.symm
+  subst cv'
+  have hdef : cv.type.allLevelParamsDefined cv.levelParams = true := by
+    have := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
+    simpa [ConstantInfo.toConstantVal] using this
+  have hag : ∀ q ∈ cv.levelParams, Level.assign cv.levelParams (usj.map (Level.eval φ)) q = ψ q := by
+    intro q hq
+    have : usj.map (Level.eval φ) = D.lps.map ψ := hlv
+    rw [this, hlps]; rw [hlps] at hq
+    exact assign_map_self ψ D.lps q hq
+  simp only [teleS]
+  rw [evalTele_instLevels_assign husj _ ρ₀ hdef, evalTele_congr_φ hag _ ρ₀ hdef]
+  exact hpf ψ ps hp hsP
+
+section ExtraU
+
+variable {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V} {K : Nat}
+  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFamS V mC.M K nT}
+
+/-- **(U)'s parameter comparisons at the class**: where the constructor application is the
+point, the fired spine's parameters and the class's at the prefix agree wherever neither is
+the point (the plain rule's comparison with the prefix, the nested rule's with the pins, which
+are the class's parameters at the prefix). -/
+@[expose] def GenParsCondS (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V mC.M K nT)
+    (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
+  ∀ us : List Level, us.length = cv.levelParams.length → ∀ (cnP : Nat) (usj : List Level)
+    (xs ys : List V), xs.length = mI →
+    (RecRule.fire rl = .plain → ctorApp M' φ rl usj ys = pt →
+      ∀ i, i < cnP → i < mI →
+        ys.getD i empty ≠ pt → xs.getD i empty ≠ pt → ys.getD i empty = xs.getD i empty) →
+    (∀ lvls pins, RecRule.fire rl = .nested lvls pins → ctorApp M' φ rl usj ys = pt →
+      ∀ i, i < cnP →
+        ys.getD i empty ≠ pt → pinVal M' φ cv us pins i (xs.take rP) ≠ pt →
+        ys.getD i empty = pinVal M' φ cv us pins i (xs.take rP)) →
+    ctorApp M' φ rl usj ys = pt →
+    ∀ i, i < cnP → (ys.take cnP).getD i pt ≠ pt →
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP)).getD i pt ≠ pt →
+      (ys.take cnP).getD i pt =
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP)).getD i pt
+
+/-- **(U) from the constructor's readings**: at a point constructor application both the
+fired spine's parameters and the class's at the prefix fit the constructor's parameter binders
+(`ctorSpine_class`'s split, `ctorPars_forward`), so the conditional comparisons
+(`GenParsCondS`) make them equal (`FitsS.eq_of_cond_getD`); then the result indices and the
+recursor's indices both fit the class's index telescope there, and the conditional index pin
+makes them equal: the pin holds exactly. -/
+theorem genExtraU_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
+    (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat}
+    {rl : RecRule} (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c)
+    (hid : GenCtorIdS env Gm rl c) (hlev : RecRuleLevelsS env rl)
+    (hlvAt : GenLvAtS env Gm φ cv rP rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
+    (hpb : ∀ ψ, LfpCtorParsBackS envC mC.M ((Gm ψ).C.D c))
+    (hres : ∀ ψ, LfpResIdxS envC mC.M ((Gm ψ).C.D c))
+    (hpc : GenParsCondS mC M' Gm φ cv mI rP rl c) :
+    GenExtraUS env M' φ cv mI rP rl := by
+  intro us hus cvj cnP cnF iT hfj usj husj hsub xs ys hxl hyl hfit hfitj hspj hplain hnested
+    hpinC hpt
+  obtain ⟨j, hj, hname, hnf, -, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
+  obtain ⟨hcl0, -, -, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ (hD (Level.assign cv.levelParams (lv φ us)))
+  obtain ⟨cv₁, iT₁, hf₁, -, hlps₁, -⟩ := hrdC _ hm j hj
+  have hfE := hext.find _ _ hf₁
+  rw [← hname, hfj] at hfE
+  obtain ⟨h1, h2, h3, h4⟩ : cvj = cv₁ ∧ cnP = _ ∧ cnF = _ ∧ iT = iT₁ := by
+    injection hfE with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
+  subst h1 h2 h3 h4
+  have hlvc := (genLv_of hlev hlvAt).1 us hus _ _ _ _ hfj usj husj hsub
+  obtain ⟨hlpsj, hndj, -⟩ := hlvAt us hus _ _ _ _ hfj
+  have hnd : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps.Nodup := by
+    rw [← hlpsj]; exact hndj
+  have hfl' := hnf _ _ _ _ hfj
+  have hyl' : ys.length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP +
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nF
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j := by rw [hyl, hfl']
+  have hTV : (cvj.type.instantiateLevelParams cvj.levelParams usj).constsResolve envC = true := by
+    have := constsResolve_storedType mC.wf hf₁ usj
+    simpa [ConstantInfo.toConstantVal] using this
+  have hfitj' := hfitj
+  simp only [teleS] at hfitj'
+  rw [← evalTele_congr_M hag _ ρ₀ hTV] at hfitj'
+  obtain ⟨hp, hfs, -, args, hpbody, hal, hargs⟩ :=
+    ctorSpine_class mC (hD _) hm hj hf₁ (hcc _) (hpb _) (hres _) hnd husj hlvc hyl' hfitj'
+  obtain ⟨hl, his, -, -⟩ := genMajor_of_split hS hc hsp hus hfit
+  -- the parameters are the class's at the prefix
+  obtain ⟨cv₂, nPc, nF, iT₂, hf₂, bs, args₂, hstrip, -⟩ := hcc _ _ hm j hj
+  rw [hf₁] at hf₂
+  obtain ⟨g1, g2, g3, g4⟩ : cv₂ = cvj ∧ nPc = _ ∧ nF = _ ∧ iT₂ = iT := by
+    injection hf₂ with h; injection h with h1 h2 h3 h4
+    exact ⟨h1.symm, h2.symm, h3.symm, h4.symm⟩
+  subst cv₂ nPc nF iT₂
+  have hsP : (cvj.type.stripPis ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP).isSome =
+      true := (stripPis_add_isSome _ _ (by rw [hstrip]; rfl)).1
+  have hsPT : ((cvj.type.instantiateLevelParams cvj.levelParams usj).stripPis
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP).isSome = true :=
+    stripPis_instLevels _ _ _ hsP
+  have hct := mC.const_at hf₁ husj φ σ₀ ρ₀
+  simp only [ConstantInfo.toConstantVal] at hct
+  have hTT := teleTy_of_WD _ (σ := σ₀) (ρ := ρ₀) hsPT hct.1.1
+  rw [hyl'] at hfitj'
+  have hys1 := (fitsS_evalTele_split _ _ ρ₀ ys hsPT hfitj').1
+  have hcp1 := ctorPars_forward mC (hD _) hm hj hf₁ hsP husj hlvc hl.2
+  have hpsE : ys.take ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP =
+      (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP) :=
+    ConLeche.SetTheory.Tower.FitsS.eq_of_cond_getD hTT hys1 hcp1 fun i hi =>
+      hpc us hus _ usj xs ys hxl hplain hnested hpt i hi
+  -- the result indices are the recursor's indices
+  rw [hpsE] at hp hfs hargs
+  have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
+  have hcl := hok.cl c hc
+  have hri := hcl.resIdxFit _ _ hp _ (hok.lt_N hc) j hj _ hfs
+  have hTI := (hcl.idxOk _ _ hp _ (hok.lt_N hc)).teleTy
+  have hpinC' := ((iotaIndexPinS_iff hag hTV _ _ _ _ _ _).2).mpr (hpinC hpt)
+  obtain ⟨H, cargs, hHe, hor, hcp⟩ := hpinC'
+  have hnI : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nIdx
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) = mI - rP := by
+    have := his.length_eq
+    rw [List.length_drop, hxl] at this
+    exact this.symm
+  have hrl := hri.length_eq
+  have hval : ∀ (l : List V) (k : Nat) (h : k < l.length), l.getD k pt = l[k] := fun l k h => by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
+  -- at an index position the argument reads as the result index
+  have hR : ∀ i, i < mI - rP → (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).resIdx
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))
+      (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).holes
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))
+        (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).carrier
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))))
+      (ys.drop ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP)).getD i pt =
+      eval mC.M φ σ₀ (pushList ys ρ₀) (cargs.getD
+        (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP + i) default) := by
+    intro i hi
+    have hor' : cargs.length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP +
+        (mI - rP) := by
+      rcases hor with h | h
+      · omega
+      · exact h
+    have hargsE : args = cargs := by
+      have ha := congrArg Expr.getAppArgs (hHe.symm.trans hpbody)
+      rw [ConLeche.Expr.getAppArgs_mkAppN, ConLeche.Expr.getAppArgs_mkAppN] at ha
+      simp only [Expr.getAppArgs, List.nil_append] at ha
+      have hl := congrArg List.length ha
+      rw [List.length_append, hal, hor', hnI] at hl
+      have hH : H.getAppArgs = [] := List.eq_nil_of_length_eq_zero (by omega)
+      rw [hH, List.nil_append] at ha
+      exact ha.symm
+    have hiR : i < (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).resIdx
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))
+      (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).holes
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))
+        (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).carrier
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))))
+      (ys.drop ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP)).length := by rw [hrl, hnI]; exact hi
+    rw [hval _ _ hiR, List.getElem_of_eq hargs.symm hiR, List.getElem_map, List.getElem_drop,
+      ← hargsE, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, Option.getD_some]
+  have hX : ∀ i, i < mI - rP → (xs.drop rP).getD i pt = xs.getD (rP + i) empty := by
+    intro i hi
+    have hir : i < (xs.drop rP).length := by rw [List.length_drop, hxl]; omega
+    rw [hval _ _ hir, List.getElem_drop, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem, Option.getD_some]
+  have hidxE : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).resIdx
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))
+      (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).holes
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))
+        (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).carrier
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))))
+      (ys.drop ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP) = xs.drop rP := by
+    refine ConLeche.SetTheory.Tower.FitsS.eq_of_cond_getD hTI hri his fun i hi h1 h2 => ?_
+    have hi' : i < mI - rP := by rw [← hnI]; exact hi
+    rw [hR i hi'] at h1 ⊢
+    rw [hX i hi'] at h2 ⊢
+    exact hcp i hi' h1 h2
+  refine ((iotaIndexPinS_iff hag hTV _ _ _ _ _ _).1).mp ⟨H, cargs, hHe, hor, fun i hi => ?_⟩
+  rw [← hR i hi, hidxE, hX i hi]
+
+end ExtraU
+
 end ConLeche.Model
