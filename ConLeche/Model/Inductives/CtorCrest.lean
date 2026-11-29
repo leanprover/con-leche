@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Inductives.BlockRead
 public import ConLeche.Semantics.EvalKit
-public import ConLeche.Kernel.Inductives.Positivity
+import ConLeche.Kernel.Inductives.Positivity
 
 public section
 

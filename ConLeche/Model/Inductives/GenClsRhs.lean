@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenClsMinor
-public import ConLeche.Model.Inductives.GenRecTyping
+import ConLeche.Model.Inductives.GenRecTyping
 
 public section
 

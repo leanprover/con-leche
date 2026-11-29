@@ -2,9 +2,9 @@ module
 
 public import ConLeche.Model.BasisStep
 public import ConLeche.Model.BasisLfp
-public import ConLeche.Semantics.BasisTypes
+import ConLeche.Semantics.BasisTypes
 public import ConLeche.Semantics.Decl
-public import ConLeche.Model.BasisEmpty
+import ConLeche.Model.BasisEmpty
 
 public section
 

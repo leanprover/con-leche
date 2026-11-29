@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.IndTier
-public import ConLeche.Model.DeclsRun
+import ConLeche.Model.DeclsRun
 public section
 
 /-!

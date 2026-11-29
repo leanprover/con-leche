@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.BlockRead
-public import ConLeche.Kernel.Inductives.BlockInstall
+import ConLeche.Kernel.Inductives.BlockInstall
 public import ConLeche.Model.Inductives.FixTele
 
 public section

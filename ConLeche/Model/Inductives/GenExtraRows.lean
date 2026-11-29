@@ -1,8 +1,8 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecExtra
+import ConLeche.Model.Inductives.GenRecExtra
 public import ConLeche.Model.Inductives.GenRecFit
-public import ConLeche.Model.RecRulesCons
+import ConLeche.Model.RecRulesCons
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Inductives.GenClsSem
 

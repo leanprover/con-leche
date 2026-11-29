@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Semantics.EvalKit
 public import ConLeche.Semantics.DivModEval
-public import ConLeche.Verify.ProjTele
+import ConLeche.Verify.ProjTele
 public import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.EnvWF
 public import ConLeche.SetModel.Tower

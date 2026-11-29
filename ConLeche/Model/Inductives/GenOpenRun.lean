@@ -1,11 +1,11 @@
 module
 
 public import ConLeche.Model.Inductives.GenWalkBlkRun
-public import ConLeche.Model.Inductives.GenRulesRun
-public import ConLeche.Model.Inductives.GenParamsLive
+import ConLeche.Model.Inductives.GenRulesRun
+import ConLeche.Model.Inductives.GenParamsLive
 public import ConLeche.Model.Inductives.GenBlockFields
 public import ConLeche.Model.Inductives.GenWOutRun
-public import ConLeche.Model.Inductives.BlockRecs
+import ConLeche.Model.Inductives.BlockRecs
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.Inductives.GenNodeFacts

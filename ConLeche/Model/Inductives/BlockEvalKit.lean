@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Semantics.EvalKit
-public import ConLeche.Kernel.Inductives.Positivity
+import ConLeche.Semantics.EvalKit
+import ConLeche.Kernel.Inductives.Positivity
 public import ConLeche.Model.Env.Laws
 import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.Inductives.ReplaceApps

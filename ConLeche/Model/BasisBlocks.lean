@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.BasisEmpty
-public import ConLeche.Semantics.BasisRules
+import ConLeche.Semantics.BasisRules
 public import ConLeche.Model.BasisNatRec
 
 public section

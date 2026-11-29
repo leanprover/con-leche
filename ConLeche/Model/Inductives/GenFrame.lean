@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenClsRhs
-public import ConLeche.Model.Claims
+import ConLeche.Model.Claims
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Deep
 import ConLeche.Verify.Leaves

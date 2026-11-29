@@ -1,10 +1,10 @@
 module
 
 public import ConLeche.Model.Inductives.GenNodeGrpHolesRun
-public import ConLeche.Model.Inductives.GenOpenRun
-public import ConLeche.Model.Inductives.NodeMonoTyRun
+import ConLeche.Model.Inductives.GenOpenRun
+import ConLeche.Model.Inductives.NodeMonoTyRun
 public import ConLeche.Model.Inductives.GenNodeFamFit
-public import ConLeche.Model.Inductives.NodePlacedRun
+import ConLeche.Model.Inductives.NodePlacedRun
 import ConLeche.Model.Inductives.GenNodeList
 import ConLeche.Model.Inductives.GenOpenBlk
 import ConLeche.Model.Inductives.GenSplitRun

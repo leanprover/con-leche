@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenRunRowsMF
 public import ConLeche.Model.Inductives.GenLevelRow
-public import ConLeche.Model.Inductives.GenRuleWire
+import ConLeche.Model.Inductives.GenRuleWire
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Model.Rules.IotaSound

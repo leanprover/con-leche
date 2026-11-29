@@ -1,9 +1,9 @@
 module
 
-public import ConLeche.Model.Inductives.GenRuleWire
+import ConLeche.Model.Inductives.GenRuleWire
 public import ConLeche.Model.Inductives.GenRuleRowsRun
 public import ConLeche.Model.Inductives.GenLic
-public import ConLeche.Model.Inductives.GenDeclRun
+import ConLeche.Model.Inductives.GenDeclRun
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Semantics.EvalLift

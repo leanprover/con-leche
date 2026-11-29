@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.NestPosAcc
 public import ConLeche.Model.Inductives.NestPosOut
-public import ConLeche.Verify.Abstract
+import ConLeche.Verify.Abstract
 
 public section
 

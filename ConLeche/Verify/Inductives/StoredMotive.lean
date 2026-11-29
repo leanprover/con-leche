@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.Inductives.ClassGenReadFacts
+import ConLeche.Verify.Inductives.ClassGenReadFacts
 public import ConLeche.Verify.Inductives.ClassGenSyntax
 public import ConLeche.Kernel.Inductives.IotaEq
 import ConLeche.Verify.Inductives.DirectGen

@@ -1,8 +1,8 @@
 module
 
-public import ConLeche.Model.Inductives.GenSplitRun
+import ConLeche.Model.Inductives.GenSplitRun
 public import ConLeche.Model.Inductives.GenRunRows
-public import ConLeche.Model.Inductives.GenRecRules
+import ConLeche.Model.Inductives.GenRecRules
 
 public section
 

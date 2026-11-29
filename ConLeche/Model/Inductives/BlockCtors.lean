@@ -1,15 +1,15 @@
 module
 
-public import ConLeche.Model.Inductives.BlockLfpOk
-public import ConLeche.Model.Inductives.BlockRun
-public import ConLeche.Model.Inductives.PosDerivAcc
+import ConLeche.Model.Inductives.BlockLfpOk
+import ConLeche.Model.Inductives.BlockRun
+import ConLeche.Model.Inductives.PosDerivAcc
 public import ConLeche.Model.Rules.OpenKit
-public import ConLeche.Model.Env.BlockLfpTup
-public import ConLeche.Model.Inductives.BlockFormers
+import ConLeche.Model.Env.BlockLfpTup
+import ConLeche.Model.Inductives.BlockFormers
 public import ConLeche.Model.Inductives.BlockAcc
 public import ConLeche.Model.Inductives.BlockOff
-public import ConLeche.Verify.Inductives.PositivityInv
-public import ConLeche.Verify.Inductives.BlockInv
+import ConLeche.Verify.Inductives.PositivityInv
+import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Model.Inductives.NestPosOut
 import ConLeche.Model.Inductives.StructBody
 import ConLeche.Model.Inductives.BlockHoleRead

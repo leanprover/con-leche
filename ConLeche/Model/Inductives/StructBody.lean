@@ -3,7 +3,7 @@ module
 public import ConLeche.Semantics.EvalLift
 public import ConLeche.Model.Inductives.StructTower
 public import ConLeche.Model.Inductives.BlockRead
-public import ConLeche.Kernel.Inductives.StructParts
+import ConLeche.Kernel.Inductives.StructParts
 
 public section
 

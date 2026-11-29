@@ -2,8 +2,8 @@ module
 
 public import ConLeche.Model.Inductives.GenRuleCallRun
 public import ConLeche.Model.Inductives.GenRuleWire
-public import ConLeche.Model.Inductives.GenRuleDec
-public import ConLeche.Model.Inductives.GenClsRhs
+import ConLeche.Model.Inductives.GenRuleDec
+import ConLeche.Model.Inductives.GenClsRhs
 public import ConLeche.Model.Capstone
 
 public section

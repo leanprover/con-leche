@@ -1,8 +1,8 @@
 module
 
-public import ConLeche.Model.Inductives.GenSplit
+import ConLeche.Model.Inductives.GenSplit
 public import ConLeche.Model.Inductives.GenFrame
-public import ConLeche.Model.Inductives.GenClsMinor
+import ConLeche.Model.Inductives.GenClsMinor
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.GenRecStage

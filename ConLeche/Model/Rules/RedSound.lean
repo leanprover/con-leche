@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Rules.Motive
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.StrLitExpr
-public import ConLeche.Verify.IotaReduct
+import ConLeche.Verify.IotaReduct
 import ConLeche.Verify.InstList
 
 public section

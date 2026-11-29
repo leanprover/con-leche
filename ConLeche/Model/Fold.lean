@@ -1,12 +1,12 @@
 module
 
-public import ConLeche.Model.Capstone
+import ConLeche.Model.Capstone
 public import ConLeche.Model.ProofLeaves
 public import ConLeche.Model.Cover
 public import ConLeche.Model.BasisAtBlock
 public import ConLeche.Model.AxiomPin
-public import ConLeche.Model.ReduceOps
-public import ConLeche.Model.DivModCert
+import ConLeche.Model.ReduceOps
+import ConLeche.Model.DivModCert
 public import ConLeche.Semantics.Bridge.Sound
 public import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.PureRun

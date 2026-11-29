@@ -1,14 +1,14 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecFinal
-public import ConLeche.Model.Inductives.GenSplitRun
-public import ConLeche.Model.Inductives.GenExtraRowsTU
-public import ConLeche.Model.Inductives.GenRunRows
-public import ConLeche.Model.Inductives.GenRuleWire
-public import ConLeche.Model.Inductives.GenRunRowsMF
+import ConLeche.Model.Inductives.GenRecFinal
+import ConLeche.Model.Inductives.GenSplitRun
+import ConLeche.Model.Inductives.GenExtraRowsTU
+import ConLeche.Model.Inductives.GenRunRows
+import ConLeche.Model.Inductives.GenRuleWire
+import ConLeche.Model.Inductives.GenRunRowsMF
 public import ConLeche.Model.Inductives.GenLic
-public import ConLeche.Model.Inductives.GenClassNodes
-public import ConLeche.Model.Inductives.GenRuleCallRun
+import ConLeche.Model.Inductives.GenClassNodes
+import ConLeche.Model.Inductives.GenRuleCallRun
 public import ConLeche.Model.Inductives.GenLevelRow
 public import ConLeche.Model.Inductives.GenDeclRun
 public import ConLeche.Model.Inductives.GenRuleWdRun

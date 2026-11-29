@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRec
-public import ConLeche.Model.Install
+import ConLeche.Model.Install
 import ConLeche.Model.BasisCons
 import ConLeche.Model.NatEqs
 import ConLeche.Model.DivMod

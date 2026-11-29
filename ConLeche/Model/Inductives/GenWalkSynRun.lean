@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Verify.Inductives.PosDeriv
-public import ConLeche.Verify.EnvExt.Reads
+import ConLeche.Verify.Inductives.PosDeriv
+import ConLeche.Verify.EnvExt.Reads
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Shift
 import ConLeche.Model.Inductives.NestPosOut

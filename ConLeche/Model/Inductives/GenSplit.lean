@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenClsData
 public import ConLeche.Model.Inductives.GenClassNodes
-public import ConLeche.Model.Env.CanonCrest
+import ConLeche.Model.Env.CanonCrest
 public import ConLeche.Model.Inductives.GenRecTyping
 public import ConLeche.Semantics.EvalGen
 

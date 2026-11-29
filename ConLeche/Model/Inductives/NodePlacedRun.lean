@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenNodeFamFit
-public import ConLeche.Model.Inductives.NodeTrueVal
+import ConLeche.Model.Inductives.NodeTrueVal
 public import ConLeche.Model.Inductives.StackBaseRun
 import ConLeche.Model.Inductives.ContHoleTy
 import ConLeche.Model.Inductives.GenOutLive

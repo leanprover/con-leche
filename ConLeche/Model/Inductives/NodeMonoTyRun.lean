@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.NodeMonoRun
+import ConLeche.Model.Inductives.NodeMonoRun
 public import ConLeche.Model.Inductives.NodePlacedRun
 public import ConLeche.Model.Inductives.GenWalkDomOutRun
 import ConLeche.Model.Inductives.StackHolePt

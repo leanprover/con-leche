@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Install
 public import ConLeche.Model.Harvest
-public import ConLeche.Model.NatStep
+import ConLeche.Model.NatStep
 public import ConLeche.Model.Rules.Recompose
 
 public section

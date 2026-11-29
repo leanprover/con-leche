@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecExtra
-public import ConLeche.SetModel.PiTeleSort
+import ConLeche.SetModel.PiTeleSort
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.PropWhen
 public import ConLeche.Model.Inductives.GenSplit

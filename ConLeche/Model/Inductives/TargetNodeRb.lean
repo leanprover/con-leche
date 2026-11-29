@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Verify.Inductives.NestNfScope
 public import ConLeche.Verify.Inductives.PosNodes
-public import ConLeche.Kernel.Inductives.RecCheck
+import ConLeche.Kernel.Inductives.RecCheck
 public import ConLeche.Semantics.Eval
 
 public section
