@@ -37,12 +37,22 @@ namespace ConLeche
   (∃ (j : Nat) (hk : NestHole), prog.reverse[j]? = some hk ∧ l.1 = ctx.hiAt 0 + j ∧
     ∃ nI, nestInstType (m := CheckM) ctx ops env hk.base hk.key = .ok (nI, l.2))
 
+/-- **A stack hole's origin** (the frame rule that pushed it): its instance type at the hole's
+own index count, and the frame's head `h` — off the members, not the quotient, a container at
+the key's parameter count — whose recorded block (`nestBlockOf`) holds the hole's container. -/
+@[expose] def StackHoleOk (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) (hk : NestHole) :
+    Prop :=
+  (∃ cty, nestInstType (m := CheckM) ctx ops env hk.base hk.key = .ok (hk.nIdx, cty)) ∧
+  ∃ h L, ctx.names.contains h = false ∧ h ≠ quotName ∧
+    nestContainer ctx h = some (hk.key.ds.length, L) ∧
+    (hk.key.cname = h ∨ (nestBlockOf ctx h).contains hk.key.cname = true)
+
 /-- **A checked frame stack** (see the module docstring). -/
 @[expose] def StackOk (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx)
     (prog : List NestHole) : Prop :=
   ∀ (j : Nat) (hk : NestHole), prog.reverse[j]? = some hk →
     hk.base ≤ ctx.hiAt 0 + j ∧
-    (∃ nI cty, nestInstType (m := CheckM) ctx ops env hk.base hk.key = .ok (nI, cty)) ∧
+    StackHoleOk ops env ctx hk ∧
     familyKeyCheck ops env ctx.find? hk.base hk.key.cname hk.key.lvls hk.key.ds = .ok () ∧
     ∀ x ∈ hk.key.ds, Expr.WScoped hk.base x ∧ x.bvarB = 0 ∧
       ∀ l ∈ x.fvarLeaves, StackLeaf ops env ctx prog l
@@ -221,10 +231,22 @@ theorem posD_leafOk {mode : CheckMode} {env : Env} {ctx : NestCtx} (henv : EnvWF
           Option.some.injEq] at hj
         subst hj
         simp only [List.length_reverse] at hjp
-        refine ⟨by simp only [NestCtx.hiAt]; omega, ?_, hkty _ (List.getElem_mem hjl),
+        refine ⟨by simp only [NestCtx.hiAt]; omega, ⟨?_, ?_⟩, hkty _ (List.getElem_mem hjl),
           fun x hx => ⟨(hds x hx).1, (hds x hx).2.1, fun l hl => ((hds x hx).2.2 l hl).ext⟩⟩
-        obtain ⟨nI, h⟩ := hinst _ (List.getElem_mem hjl)
-        exact ⟨nI, _, h⟩
+        · obtain ⟨nI, h⟩ := hinst _ (List.getElem_mem hjl)
+          obtain ⟨_, _, _, -, -, hFI⟩ := nestInstType_inv h
+          exact ⟨_, hFI.count ▸ h⟩
+        · obtain ⟨L, hL⟩ := hhdC
+          refine ⟨(grp.headD default).1, L, hhd.1, hhd.2, hL, ?_⟩
+          show grp[j - prog.reverse.length].1 = _ ∨ _
+          generalize j - prog.reverse.length = i at hjl ⊢
+          obtain ⟨p₀, ps₀, rfl⟩ := List.exists_cons_of_ne_nil hne
+          cases i with
+          | zero => simp
+          | succ i =>
+            right
+            simp only [List.getElem_cons_succ]
+            exact hblk _ (List.getElem_mem _)
     · intro x hx l hl
       rcases List.mem_append.mp hx with hx | hx
       · exact ((hds x hx).2.2 l hl).ext
