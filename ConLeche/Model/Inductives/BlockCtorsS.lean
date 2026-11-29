@@ -32,7 +32,7 @@ agreeing with the pre-block model on `env` (the "dummy pass").  The old route
 
 * **the walk's crest is the canonical crest up to annotations** (`nestCrest` puts the parameter
   variables and the holes back with their annotations only), so `eval`, `evalTele` and
-  `WellDenoted` agree on the two (`eval_erasedEq`, `WD_erasedEq`, `evalTele_erasedEq`);
+  `WellDenoted` agree on the two (`eval_erasedEqP`, `WD_erasedEqP`, `evalTele_erasedEq`);
 * **the hole frames place the walk's leaves** (`fvarsOk_holeFrame`): a parameter variable is an
   opener of member 0's telescope (`openPisAtFvars_sem`), a hole the variable `nP + t` typed by
   member `t`'s former at the parameters, and a hole value inhabits that type
@@ -81,7 +81,7 @@ theorem evalTele_erasedEq :
     cases a <;> cases b <;> simp only [Expr.ErasedEq] at h <;> try rfl
     rename_i A B A' B'
     simp only [evalTele]
-    rw [eval_erasedEq _ _ ρ h.1]
+    rw [eval_erasedEqP _ _ ρ h.1]
     congr 1; funext x
     exact ih B B' _ h.2
 
@@ -235,7 +235,7 @@ theorem fvarsBelow_zero_of_hasFvar {e : Expr} (h : e.hasFvar = false) : Expr.fva
 /-- A free-variable-free term's telescope reads no free variable. -/
 theorem evalTele_noFvar_irrel {e : Expr} (h : e.hasFvar = false) (σ σ' : Nat → V) (n : Nat)
     (ρ : Nat → V) : evalTele M φ σ n ρ e = evalTele M φ σ' n ρ e :=
-  evalTele_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) n e ρ
+  evalTele_congr_σO (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) n e ρ
     (fvarsBelow_zero_of_hasFvar h)
 
 /-- A free-variable-free telescope's body reads no free variable. -/
@@ -299,9 +299,9 @@ theorem fvarsOk_hole {T0 Tt : Expr} {nP : Nat} {fvsP : List Expr} {rest : Expr}
   rw [hty] at hr'
   obtain rfl := Option.some.inj hr'
   have hev' : eval M φ σ ρ₀ ty = eval M φ σ₀ (pushList ps ρ₀) (piBody nP Tt) := by
-    rw [← eval_erasedEq _ _ _ hE, hev]
+    rw [← eval_erasedEqP _ _ _ hE, hev]
   have hwd' : WellDenoted M φ σ ρ₀ ty ↔ WellDenoted M φ σ₀ (pushList ps ρ₀) (piBody nP Tt) := by
-    rw [← WD_erasedEq _ _ _ hE, hwdr]
+    rw [← WD_erasedEqP _ _ _ hE, hwdr]
   intro l hl
   simp only [Expr.fvarLeaves, List.mem_cons] at hl
   rcases hl with rfl | hl
@@ -854,7 +854,7 @@ theorem openRestE_args_eval {M : Name → List Nat → V} {φ : Name → Nat} :
   | _ + 1, .proj _ _ _, _, _, _, _, _, hs, _, _, _, _ => by simp [Expr.stripPis] at hs
 
 /-- **A graded type's body is a graded type along every fit.** -/
-theorem WDTy_piBody_of_fit {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
+theorem WDTy_piBody_of_fitC {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
     ∀ (k : Nat) {C : Expr} {ρ : Nat → V} {zs : List V},
     (C.stripPis k).isSome = true → WellDenotedTy M φ σ ρ C →
     FitsS (evalTele M φ σ k ρ C) zs → WellDenotedTy M φ σ (pushList zs ρ) (piBody k C)
@@ -870,7 +870,7 @@ theorem WDTy_piBody_of_fit {M : Name → List Nat → V} {φ : Name → Nat} {σ
       simp only [evalTele, FitsS_cons] at hfit
       obtain ⟨hw1, -⟩ := hw
       rw [WD_forallE] at hw1
-      exact WDTy_piBody_of_fit k (ρ := push z ρ) hs ⟨hw1.2.2.1 z hfit.1, hw1.2.2.2 z hfit.1⟩
+      exact WDTy_piBody_of_fitC k (ρ := push z ρ) hs ⟨hw1.2.2.1 z hfit.1, hw1.2.2.2 z hfit.1⟩
         hfit.2
   | _ + 1, .bvar _, _, _, hs, _, _ | _ + 1, .fvar _ _, _, _, hs, _, _
   | _ + 1, .sort _, _, _, hs, _, _ | _ + 1, .const _ _, _, _, hs, _, _
@@ -929,7 +929,7 @@ theorem args_eval_erasedEq {M : Name → List Nat → V} {φ : Name → Nat} {σ
       ⟨_, List.getElem?_eq_getElem (by rw [← hl]; exact (List.getElem?_eq_some_iff.mp ha).1)⟩
     rw [hy]
     simp only [Option.map_some, Option.some.injEq]
-    exact eval_erasedEq _ _ ρ (hx i x y ha hy)
+    exact eval_erasedEqP _ _ ρ (hx i x y ha hy)
 
 omit [SetTheory V] in
 theorem fvarsBelow_getAppArgs {d : Nat} :
@@ -1033,7 +1033,7 @@ theorem resIdxFit_at (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {c j : 
     rw [this, evalTele_congr_off hag₁ _ _ hres hocc, crestVal_eq_blockFrame hp hh,
       ← evalTele_erasedEq _ _ _ _ hE] at hfs
     exact hfs
-  have hbody := WDTy_piBody_of_fit _ (by rw [stripPis_isSome_erasedEq _ hE]; exact hst) hgr hfs'
+  have hbody := WDTy_piBody_of_fitC _ (by rw [stripPis_isSome_erasedEq _ hE]; exact hst) hgr hfs'
   -- the body's head
   have hEb := piBody_erasedEq (blkCtor p c j).2 hE
   obtain ⟨hhd', hlenE, -⟩ := erasedEq_getApp _ _ hEb
@@ -1472,7 +1472,7 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModelS V env₁) (hoff₁
           unfold blockFrame
           simp [show ¬ (nP + k + l' < nP) by omega, show ¬ (nP + k + l' < nP + k) by omega]
         rw [hfrq]; exact hx
-    obtain ⟨hwdD, hmD⟩ := sortRowAt (harvestClaims m₁ hoff₁ ψ) m₁.wf hinf hens hfrD _ hσD
+    obtain ⟨hwdD, hmD⟩ := sortRowAtF (harvestClaims m₁ hoff₁ ψ) m₁.wf hinf hens hfrD _ hσD
     have hmD' : eval m₁.M ψ (fr xs) ρ₀ D ∈ˢ (univ (s.eval ψ) : V) :=
       univ_mono (Level.leq_sound (hle hisP) ψ) _ hmD
     -- the domain is the output's, which is the crest's
@@ -1485,7 +1485,7 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModelS V env₁) (hoff₁
       simpa [hxl] using this
     have hev := (hflat l nd hnd).2.2 _ hchain
     refine ⟨D, hfv, hwD, hσD, ⟨hwdD, IsTy_of_mem_univ hmD'⟩, hmD', ?_⟩
-    rw [show eval m₁.M ψ (fr xs) ρ₀ D = eval m₁.M ψ (fr xs) ρ₀ nd from eval_erasedEq _ _ _ hE]
+    rw [show eval m₁.M ψ (fr xs) ρ₀ D = eval m₁.M ψ (fr xs) ρ₀ nd from eval_erasedEqP _ _ _ hE]
     exact hev
   refine teleIn_teleOfDom nF 0 [] fun xs hl hfit => ?_
   obtain ⟨D, -, -, -, -, hm, hev⟩ := key xs.length hl xs rfl (fun i hi => by

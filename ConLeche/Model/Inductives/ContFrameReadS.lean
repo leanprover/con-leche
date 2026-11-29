@@ -82,7 +82,7 @@ theorem map_param_substS : ∀ {lps : List Name} {us : List Level}, lps.Nodup �
       simp [Level.subst, Level.subst.go, hne]
     rw [hcongr, hrest]
 
-theorem allLevelParamsDefined_instPisWith {ps : List Name} :
+theorem allLevelParamsDefined_instPisWithR {ps : List Name} :
     ∀ {as : List Expr} {e r : Expr}, (∀ a ∈ as, a.allLevelParamsDefined ps = true) →
       e.allLevelParamsDefined ps = true → instPisWith as e = some r →
       r.allLevelParamsDefined ps = true
@@ -93,7 +93,7 @@ theorem allLevelParamsDefined_instPisWith {ps : List Name} :
     | .forallE t b, h =>
       have h' : instPisWith as (b.instantiate1 a) = some r := h
       simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at he
-      exact allLevelParamsDefined_instPisWith (fun x hx => has x (List.mem_cons_of_mem _ hx))
+      exact allLevelParamsDefined_instPisWithR (fun x hx => has x (List.mem_cons_of_mem _ hx))
         (allLevelParamsDefined_inst1 (has a List.mem_cons_self) b 0 he.2) h'
 where
   allLevelParamsDefined_inst1 {a : Expr} (ha : a.allLevelParamsDefined ps = true) :
@@ -106,7 +106,7 @@ where
       · exact ha
       · split <;> simp [Expr.allLevelParamsDefined]
 
-theorem allLevelParamsDefined_replaceApps {ps : List Name}
+theorem allLevelParamsDefined_replaceAppsR {ps : List Name}
     {f : Name → List Level → Option Expr} {b n : Nat}
     (hf : ∀ c us e, f c us = some e → e.allLevelParamsDefined ps = true) :
     ∀ (e : Expr), e.allLevelParamsDefined ps = true →
@@ -152,13 +152,13 @@ theorem allLevelParamsDefined_replaceApps {ps : List Name}
     exact ih h
 
 /-- **The canonical crest names the stored type's level parameters only.** -/
-theorem nestCanonCrest_allLevelParamsDefined {ps : List Name} {names : List Name}
+theorem nestCanonCrest_allLevelParamsDefinedR {ps : List Name} {names : List Name}
     {us : List Level} {n : Nat} {ty A : Expr} (he : ty.allLevelParamsDefined ps = true)
     (hA : ConLeche.nestCanonCrest names us n ty = some A) : A.allLevelParamsDefined ps = true := by
   unfold ConLeche.nestCanonCrest at hA
   obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.mp hA
-  refine allLevelParamsDefined_replaceApps (fun c us' r hr => ?_) _
-    (allLevelParamsDefined_instPisWith (fun x hx => ?_) he ht)
+  refine allLevelParamsDefined_replaceAppsR (fun c us' r hr => ?_) _
+    (allLevelParamsDefined_instPisWithR (fun x hx => ?_) he ht)
   · obtain ⟨m, -, -, -, rfl⟩ := ConLeche.nestCanonSub_some hr
     simp [Expr.allLevelParamsDefined, Level.allParamsDefined]
   · obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
@@ -175,13 +175,13 @@ theorem nestOcc_instantiate1_mono {names : List Name} {lo hi : Nat} {v : Expr} :
     | (rcases h with (h | h) | h <;> simp_all)
     | skip
 
-theorem piBody_instantiate1 {v : Expr} : ∀ (n : Nat) (B : Expr) (k : Nat),
+theorem piBody_instantiate1R {v : Expr} : ∀ (n : Nat) (B : Expr) (k : Nat),
     (B.stripPis n).isSome = true → piBody n (B.instantiate1 v k) = (piBody n B).instantiate1 v (k + n)
   | 0, _, _, _ => rfl
   | n + 1, .forallE A B, k, h => by
     simp only [Expr.stripPis, Option.isSome_map] at h
     simp only [Expr.instantiate1, piBody]
-    rw [piBody_instantiate1 n B (k + 1) h, show k + 1 + n = k + (n + 1) by omega]
+    rw [piBody_instantiate1R n B (k + 1) h, show k + 1 + n = k + (n + 1) by omega]
   | _ + 1, .bvar _, _, h | _ + 1, .fvar _ _, _, h | _ + 1, .sort _, _, h
   | _ + 1, .const _ _, _, h | _ + 1, .app _ _, _, h | _ + 1, .lam _ _, _, h
   | _ + 1, .letE _ _ _, _, h | _ + 1, .lit _, _, h | _ + 1, .proj _ _ _, _, h => by
@@ -208,7 +208,7 @@ theorem openRestE_body : ∀ (n : Nat) (e : Expr) (d : Nat), (e.stripPis n).isSo
       rw [hf2, List.map_map]
       rfl
     · simp only [openRestE, piBody]
-      rw [hf3, piBody_instantiate1 n B 0 h, Nat.zero_add]
+      rw [hf3, piBody_instantiate1R n B 0 h, Nat.zero_add]
   | _ + 1, .bvar _, _, h | _ + 1, .fvar _ _, _, h | _ + 1, .sort _, _, h
   | _ + 1, .const _ _, _, h | _ + 1, .app _ _, _, h | _ + 1, .lam _ _, _, h
   | _ + 1, .letE _ _ _, _, h | _ + 1, .lit _, _, h | _ + 1, .proj _ _ _, _, h => by
@@ -228,23 +228,23 @@ theorem instLevels_mkAppN {ks : List Name} {us : List Level} :
   | [], _ => rfl
   | a :: as, h => instLevels_mkAppN as (.app h a)
 
-theorem piBody_substFvars {b D : Nat} {s : Nat → Expr} :
+theorem piBody_substFvarsR {b D : Nat} {s : Nat → Expr} :
     ∀ (n : Nat) (e : Expr), (e.stripPis n).isSome = true →
       piBody n (Expr.substFvars b D s e) = Expr.substFvars b D s (piBody n e)
   | 0, _, _ => rfl
   | n + 1, .forallE _ B, h => by
     simp only [Expr.stripPis, Option.isSome_map] at h
-    exact piBody_substFvars n B h
+    exact piBody_substFvarsR n B h
   | _ + 1, .bvar _, h | _ + 1, .fvar _ _, h | _ + 1, .sort _, h
   | _ + 1, .const _ _, h | _ + 1, .app _ _, h | _ + 1, .lam _ _, h
   | _ + 1, .letE _ _ _, h | _ + 1, .lit _, h | _ + 1, .proj _ _ _, h => by
     simp [Expr.stripPis] at h
 
-theorem piBody_instLevels {ks : List Name} {us : List Level} :
+theorem piBody_instLevelsR {ks : List Name} {us : List Level} :
     ∀ (n : Nat) (e : Expr),
       piBody n (e.instantiateLevelParams ks us) = (piBody n e).instantiateLevelParams ks us
   | 0, _ => rfl
-  | n + 1, .forallE _ B => piBody_instLevels n B
+  | n + 1, .forallE _ B => piBody_instLevelsR n B
   | _ + 1, .bvar _ => rfl
   | _ + 1, .fvar _ _ => rfl
   | _ + 1, .sort _ => rfl
@@ -264,7 +264,7 @@ section Readings
 variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
 
 /-- **Parallel substitution of free variables, on a telescope.** -/
-theorem evalTele_substFvars {b D : Nat} {s : Nat → Expr}
+theorem evalTele_substFvarsR {b D : Nat} {s : Nat → Expr}
     (hs : ∀ i, i < b → (s i).looseBVarsBounded 0 = true) :
     ∀ (n : Nat) (e : Expr) (ρ : Nat → V), (e.stripPis n).isSome = true →
       evalTele M φ σ n ρ (Expr.substFvars b D s e) =
@@ -275,14 +275,14 @@ theorem evalTele_substFvars {b D : Nat} {s : Nat → Expr}
     simp only [Expr.substFvars, evalTele]
     rw [eval_substFvars hs]
     congr 1; funext a
-    exact evalTele_substFvars hs n B _ h
+    exact evalTele_substFvarsR hs n B _ h
   | _ + 1, .bvar _, _, h | _ + 1, .fvar _ _, _, h | _ + 1, .sort _, _, h
   | _ + 1, .const _ _, _, h | _ + 1, .app _ _, _, h | _ + 1, .lam _ _, _, h
   | _ + 1, .letE _ _ _, _, h | _ + 1, .lit _, _, h | _ + 1, .proj _ _ _, _, h => by
     simp [Expr.stripPis] at h
 
 /-- **Level instantiation, positionally, on a telescope.** -/
-theorem evalTele_instLevels_assign {ps : List Name} {us : List Level} (hlen : us.length = ps.length) :
+theorem evalTele_instLevels_assignR {ps : List Name} {us : List Level} (hlen : us.length = ps.length) :
     ∀ (n : Nat) (e : Expr) (ρ : Nat → V), e.allLevelParamsDefined ps = true →
       evalTele M φ σ n ρ (e.instantiateLevelParams ps us) =
         evalTele M (Level.assign ps (us.map (Level.eval φ))) σ n ρ e
@@ -292,13 +292,13 @@ theorem evalTele_instLevels_assign {ps : List Name} {us : List Level} (hlen : us
     simp only [Expr.instantiateLevelParams, evalTele]
     rw [eval_instLevels_assign hlen h.1]
     congr 1; funext a
-    exact evalTele_instLevels_assign hlen n B _ h.2
+    exact evalTele_instLevels_assignR hlen n B _ h.2
   | n + 1, .bvar _, ρ, _ | n + 1, .fvar _ _, ρ, _ | n + 1, .sort _, ρ, _
   | n + 1, .const _ _, ρ, _ | n + 1, .app _ _, ρ, _ | n + 1, .lam _ _, ρ, _
   | n + 1, .letE _ _ _, ρ, _ | n + 1, .lit _, ρ, _ | n + 1, .proj _ _ _, ρ, _ => by
     simp only [Expr.instantiateLevelParams, evalTele]
     congr 1; funext _
-    exact evalTele_instLevels_assign hlen n (.bvar 0) ρ rfl
+    exact evalTele_instLevels_assignR hlen n (.bvar 0) ρ rfl
 
 end Readings
 
@@ -524,7 +524,7 @@ theorem FrameAtS.holeRel (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase e
 
 /-- A crest at a key is bvar-closed where the stored type, the key's parameters and the holes
 are (`AccSyn.looseBVarsBounded_nestCrest` at closed parameters). -/
-theorem looseBVarsBounded_nestCrest' {names : List Name} {us : List Level}
+theorem looseBVarsBounded_nestCrestR {names : List Name} {us : List Level}
     {ds holes : List Expr} {cty crest : Expr} (hb : cty.looseBVarsBounded 0 = true)
     (hds : ∀ x ∈ ds ++ holes, x.looseBVarsBounded 0 = true)
     (h : ConLeche.nestCrest names us ds holes cty = some crest) :
@@ -556,7 +556,7 @@ theorem mem_grpHoles {hi : Nat} {grp : List (Name × Expr)} {a : Expr}
 /-- **A walked crest of the frame is framed and a placed, graded type at the frame's frames**
 (the `ctors` judgment's premise; the old `crest_frameT`): its leaves are the key's parameters' and
 the holes' (`fvarLeaves_nestCrest`), the holes sit in their hole types (`holeVal_mem`), and the
-`ctors` rule inferred a sort for it (`sortRowAt`). -/
+`ctors` rule inferred a sort for it (`sortRowAtF`). -/
 theorem FrameAtS.crestDom (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M)
     {φ : Name → Nat} {w : Nat} {P₀ : (Nat → V) → Prop} {R₀ : FrameRelS V}
     (hR₀ : HoleRelAS w ctx prog P₀ R₀)
@@ -583,7 +583,7 @@ theorem FrameAtS.crestDom (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase 
     exact ⟨by omega, hW.mono (by omega)⟩
   have hfr : Frame (ctx.hiAt prog.length + grp.length) crest := by
     refine ⟨ConLeche.WScoped_nestCrest hcl hlen (fun a ha => ?_) hcr,
-      looseBVarsBounded_nestCrest' hbcl (fun a ha => ?_) hcr, fun l hl => ?_⟩
+      looseBVarsBounded_nestCrestR hbcl (fun a ha => ?_) hcr, fun l hl => ?_⟩
     · rcases List.mem_append.mp ha with ha | ha
       · exact (F.key a ha).2.1.mono (by omega)
       · exact (hhole a ha).1
@@ -630,7 +630,7 @@ theorem FrameAtS.crestDom (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase 
         · rw [← eval_congr_σ hag _ hfb]; exact hTy
       · obtain ⟨x, hx, hlx⟩ := hlv l hla
         exact hds x hx l hlx
-  obtain ⟨hwd, hmem⟩ := sortRowAt (harvestClaims m hoff φ) m.wf hty hsort hfr _ hσc
+  obtain ⟨hwd, hmem⟩ := sortRowAtF (harvestClaims m hoff φ) m.wf hty hsort hfr _ hσc
   exact ⟨hσc, hwd, IsTy_of_mem_univ hmem⟩
 
 end Walk
@@ -769,7 +769,7 @@ theorem FrameAtS.crestRead (F : FrameAtS m ctx prog us ds grp D) (φ : Name → 
   obtain ⟨rfl, -, rfl, rfl⟩ := hf'
   have hwc := m.wf.consts _ (ConLeche.Env.find?_mem hfc)
   have hAl : A.allLevelParamsDefined D.lps = true :=
-    nestCanonCrest_allLevelParamsDefined (by rw [← hlps]; exact hwc.2.1) hA
+    nestCanonCrest_allLevelParamsDefinedR (by rw [← hlps]; exact hwc.2.1) hA
   have hAfb : Expr.fvarsBelow (D.nP + D.k) A := by
     refine (ConLeche.Expr.WScoped_of_leaves A fun l hl => ?_).fvarsBelow
     obtain ⟨i, hi, rfl⟩ := ConLeche.fvarLeaves_nestCanonCrest hcf hA l hl
@@ -793,7 +793,7 @@ theorem FrameAtS.crestRead (F : FrameAtS m ctx prog us ds grp D) (φ : Name → 
     args.map fun a =>
     Expr.substFvars (D.nP + D.k) (D.nP + D.k) (frSub D (ctx.hiAt prog.length) grp ds)
       (a.instantiateLevelParams D.lps us), ?_, fun σ₀ Y fs hfit => ?_⟩, fun σ₀ Y hfit hY => ?_⟩
-  · rw [piBody_substFvars _ _ hstI, piBody_instLevels, hbody, instLevels_mkAppN,
+  · rw [piBody_substFvarsR _ _ hstI, piBody_instLevelsR, hbody, instLevels_mkAppN,
       substFvars_mkAppNS]
     simp only [Expr.instantiateLevelParams]
     rw [ConLeche.Expr.substFvars_fvar_lt (by omega), F.frSub_hole hg, List.map_map]
@@ -816,9 +816,9 @@ theorem FrameAtS.crestRead (F : FrameAtS m ctx prog us ds grp D) (φ : Name → 
   · have hT := (hrdA (keyLvS D φ us) (keyValsS m.M φ ds σ₀)
       (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y) hfit (by simp)
       (LfpDatumS.holes_mem hkN hY.toU)).1
-    rw [evalTele_substFvars (fun i hi => F.frSub_closed i hi) _ _ _ hstI,
-      evalTele_instLevels_assign F.hul _ _ _ hAl,
-      evalTele_congr_σ (fun l hl => F.frSub_val σ₀ Y hl) _ _ _ hAfb]
+    rw [evalTele_substFvarsR (fun i hi => F.frSub_closed i hi) _ _ _ hstI,
+      evalTele_instLevels_assignR F.hul _ _ _ hAl,
+      evalTele_congr_σO (fun l hl => F.frSub_val σ₀ Y hl) _ _ _ hAfb]
     exact hT.symm
 
 end CrestRead
@@ -967,13 +967,13 @@ end Walked
 
 section Frames
 
-theorem TeleIn.of_teleEq {w : Nat} : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' → TeleIn w T →
+theorem TeleIn.of_teleEqR {w : Nat} : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' → TeleIn w T →
     TeleIn w T'
   | _, .nil, .nil, _, _ => trivial
   | _, .cons _ _, .cons _ _, h, hT => by
     obtain ⟨h1, h2⟩ := hT
     obtain ⟨rfl, hT⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp h
-    exact ⟨h1, fun a ha => TeleIn.of_teleEq (hT a ha) (h2 a ha)⟩
+    exact ⟨h1, fun a ha => TeleIn.of_teleEqR (hT a ha) (h2 a ha)⟩
 
 /-- **A frame vanishing from `nP + k` on is a constructor frame** of its parameters and holes. -/
 theorem eq_blockFrame {nP k : Nat} {τ : Nat → V} (h : ∀ l, nP + k ≤ l → τ l = empty) :
@@ -1191,7 +1191,7 @@ theorem FrameAtS.ctorAcc (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase e
       hframe σ₀ Y, ?_⟩
     have hok := (m.lfp_ok D F.hD).1.fieldsOk _ _ hr.2.1 hw' Y hY g (by omega) j hj
     rw [hW hw] at hok
-    exact TeleIn.prefix (D.nF g j) (m' + 1) 0 [] (by omega) (TeleIn.of_teleEq (hTin σ₀ Y hr.2.1 hY) hok)
+    exact TeleIn.prefix (D.nF g j) (m' + 1) 0 [] (by omega) (TeleIn.of_teleEqR (hTin σ₀ Y hr.2.1 hY) hok)
   -- the walk, for the producer
   have hfr' : Frame (cnP + kk) crest := by rw [← hb]; exact hfr
   have htele' := htele
@@ -1416,7 +1416,7 @@ end CtorAcc
 
 section FrameRead
 
-theorem groupCtors_mem {ctx : NestCtx} {n : Nat} :
+theorem groupCtors_memR {ctx : NestCtx} {n : Nat} :
     ∀ {names : List Name} {ctors : List (ConstantVal × Nat)},
       ConLeche.groupCtors ctx n names = some ctors →
       ∀ {C : Name} {nP' : Nat} {L : List (ConstantVal × Nat)}, C ∈ names →
@@ -1432,7 +1432,7 @@ theorem groupCtors_mem {ctx : NestCtx} {n : Nat} :
         · rw [hL] at hc
           obtain ⟨rfl, rfl⟩ : nP' = nP₁ ∧ L = L₁ := by simpa using hc
           exact List.mem_append_left _ hx
-        · exact List.mem_append_right _ (groupCtors_mem hrest hC hL x hx)
+        · exact List.mem_append_right _ (groupCtors_memR hrest hC hL x hx)
       · exact nomatch h
     · exact nomatch h
 
@@ -1484,7 +1484,7 @@ theorem frameReadS_of {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
     rw [hfc] at hf'
     simp only [Option.some.injEq, ConstantInfo.ctorInfo.injEq] at hf'
     obtain ⟨-, rfl, -, -⟩ := hf'
-    have hmem : L[j] ∈ ctors := groupCtors_mem hctors hg.2 hL _ (List.getElem_mem hjL)
+    have hmem : L[j] ∈ ctors := groupCtors_memR hctors hg.2 hL _ (List.getElem_mem hjL)
     have hwk := ih hok (hiAt_frame' ctx prog us ds grp) (F.holeRel hoff hR₀ hW) (· ∈ ctors)
       (fun x crest hx hcr ⟨ty, u, hty, hsort⟩ => by
         obtain ⟨C, hC, nP₁, L₁, hL₁, hxL⟩ := groupCtors_mem_inv hctors x hx

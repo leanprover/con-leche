@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.BlockTablesS
 public import ConLeche.Model.Inductives.BlockGapsS
 public import ConLeche.Model.Inductives.ContCoverS
-public import ConLeche.Model.Inductives.ContAccS
+public import ConLeche.Model.Inductives.ContFrameReadS
 import ConLeche.Model.Inductives.BlockEvalKitS
 import ConLeche.Verify.BridgeWfImp
 import ConLeche.Verify.Inductives.BlockInv
@@ -24,8 +24,6 @@ environment valued as the base off its stored names:
   outputs `rootOutS_of_run`; the level locality), the fields at a `Prop`-valued instance
   (`hfieldsZ`, `fieldsZ_of_run`) and the real model at the constructors' environment
   (`blockCtors_model`).
-
-The container kit's frame rule (`FrameReadS`, sub-lane N) is the step's premise `hread`.
 -/
 
 namespace ConLeche.Model
@@ -37,12 +35,6 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape M
 universe w
 
 variable {V : Type w} [SetTheory V]
-
-/-- **The nested frame rule's reading half at every model valued as the base off its stored
-names** (sub-lane N's `frameReadS_of`; a premise of the block step until it lands). -/
-@[expose] def FrameReadAllS (V : Type w) [SetTheory V] : Prop :=
-  ∀ {env : Env} (m : EnvModelS V env), OffBase env m.M →
-    ∀ (φ : Name → Nat) (w : Nat) (ctx : ConLeche.NestCtx), FrameReadS m φ w ctx
 
 section Ctors
 
@@ -105,7 +97,7 @@ theorem blockCrest_facts
 /-- **The constructors' stage of the block step** (see the module docstring): the dummy model
 of the formers' environment, the obligations at the run's datum and the real model at the
 constructors' environment. -/
-theorem blockCtorsStageS (hread : FrameReadAllS V)
+theorem blockCtorsStageS
     (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
     (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
@@ -152,14 +144,14 @@ theorem blockCtorsStageS (hread : FrameReadAllS V)
   -- the dummy model of the formers' environment
   obtain ⟨m₁, hag₁, -, hoff₁, hcov₁, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
   have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
-  -- the nested kit: its frame rule is `hread`, its coverage the dummy model's
+  -- the nested kit: its frame rule `frameReadS_of`, its coverage the dummy model's
   let K : ∀ ψ : Name → Nat, ContAccKitS m₁.M ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) env₁ :=
     fun ψ => ContAccKitS.nested m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁)
-      (frameStepS_of (hread m₁ hoff₁ ψ _ _))
+      (frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _))
   have hK : ∀ (ψ : Name → Nat) (c : Nat), c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
       (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → (K ψ).ok :=
     fun ψ _ _ _ _ _ =>
-      (show ContOkS m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) from ⟨rootCtx_contCoverS hcov₁, rfl⟩)
+      by rw [ContAccKitS.nested_ok]; exact ⟨rootCtx_contCoverS hcov₁, rfl⟩
   have hout := rootOutS_of_run m₁ hoff₁ hrun K hK
   have hC := rootReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
   -- the level locality

@@ -30,7 +30,7 @@ into the carrier's fibre at the result indices:
   parameters and the carrier's holes — `instPisWith (nestPhs nP)` read by
   `eval_instPisWith_phs`, the whole applications put back by
   `Verify/Inductives/HoleBack`'s `substFvars_replaceApps_erasedEq` (read by `eval_substFvars`,
-  `eval_erasedEq`), and each put-back application `T_m.{lps} p⃗` is the hole: the former leaf at
+  `eval_erasedEqP`), and each put-back application `T_m.{lps} p⃗` is the hole: the former leaf at
   the parameters (`formerLeaf_appParams`);
 * **the constructor type's value** (`ofStored_ctorType_eval`) for the read datum
   (`BlockDataS.ofStored`), hence **the leaves' type laws**: a constructor's leaf lies in its
@@ -180,7 +180,7 @@ theorem override_eval (hloc : d.LvLocal) (hk : d.names.length = d.k) {M : Name �
       (Expr.WScoped.of_not_hasFvar (d := 0) hfv).fvarsBelow)
   rw [← holeBack_val hloc hk hM hp,
     ← eval_substFvars (fun i _ => holeBack_closed _ _ _ i),
-    eval_erasedEq _ _ ρ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
+    eval_erasedEqP _ _ ρ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
     eval_instPisWith_phs hs h0,
     range_map_crestVal hlen, eval_fvar_irrel hbf]
 
@@ -463,7 +463,7 @@ theorem getAppArgs_eval_erasedEq : ∀ {X Y : Expr} (ρ : BVarIdx → V), Expr.E
     X.getAppArgs.map (eval M φ σ ρ) = Y.getAppArgs.map (eval M φ σ ρ)
   | .app f a, .app g b, ρ, ⟨hf, ha⟩ => by
     simp only [Expr.getAppArgs, List.map_append, List.map_cons, List.map_nil]
-    rw [getAppArgs_eval_erasedEq ρ hf, eval_erasedEq a b ρ ha]
+    rw [getAppArgs_eval_erasedEq ρ hf, eval_erasedEqP a b ρ ha]
   | .app _ _, .bvar _, _, h | .app _ _, .fvar _ _, _, h | .app _ _, .sort _, _, h
   | .app _ _, .const _ _, _, h | .app _ _, .lam _ _, _, h | .app _ _, .forallE _ _, _, h
   | .app _ _, .letE _ _ _, _, h | .app _ _, .lit _, _, h | .app _ _, .proj _ _ _, _, h => h.elim
