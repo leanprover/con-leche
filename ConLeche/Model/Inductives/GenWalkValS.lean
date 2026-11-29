@@ -172,25 +172,23 @@ theorem erasedEqs_getElem : ∀ {as bs : List Expr}, ErasedEqs as bs →
     | zero => exact hab
     | succ m => exact hall m (by simpa using hm) (by simpa using hm')
 
-/-- **The generator's pieces read as the walked pieces** (see the module docstring): binders
-`xs` whose domains are, up to annotations, the walked domains `bs` substituted, and index
-arguments `idx` that are the walked indices substituted, read at the rule's frame `σR` (the
-binders from `D`) as the walked pieces at the crest's frame `σc` (the binders from `b`), in two
-models agreeing off the members, the crest's frame the substitution's valuation off the holes. -/
-theorem walkPieces_read {env : Env} {names : List Name} {M M₁ : Name → List Nat → V}
+/-- **The generator's pieces read as the walked pieces, at an argument list** (`walkPieces_read`
+with the walked indices any list `args` of terms below the binders). -/
+theorem walkPieces_readL {env : Env} {names : List Name} {M M₁ : Name → List Nat → V}
     (hM : AgreeOff env names M₁ M) {ψ : Name → Nat} {b D lo hi : Nat}
     {s : Nat → Expr} (hsF : ∀ v, v < b → (s v).fvarsBelow D)
     (hsB : ∀ v, v < b → (s v).looseBVarsBounded 0 = true) {σR σc : Nat → V}
     (hσ : ∀ l, l < b → ¬ (lo ≤ l ∧ l < hi) → eval M ψ σR ρ₀ (s l) = σc l)
-    {bs : List Expr} {w : Expr} (hFs : FramesAt b bs) (hFw : Frame (b + bs.length) w)
+    {bs : List Expr} {args : List Expr} (hFs : FramesAt b bs)
+    (hargsF : ∀ x ∈ args, x.fvarsBelow (b + bs.length))
     (hbs : ∀ x ∈ bs, x.nestOcc names lo hi = false ∧ RNF env x)
-    (hargs : ∀ x ∈ w.getAppArgs, x.nestOcc names lo hi = false ∧ RNF env x)
+    (hargs : ∀ x ∈ args, x.nestOcc names lo hi = false ∧ RNF env x)
     {xs idx : List Expr} (hxl : xs.length = bs.length)
     (hxE : ErasedEqs (xs.map Expr.fvarTypeD) (bs.map (Expr.substFvars b D s)))
-    (hidx : ErasedEqs idx (w.getAppArgs.map (Expr.substFvars b D s))) :
+    (hidx : ErasedEqs idx (args.map (Expr.substFvars b D s))) :
     HEq (openTele M ψ ρ₀ σR D (xs.map Expr.fvarTypeD)) (openTele M₁ ψ ρ₀ σc b bs) ∧
       ∀ as : List V, as.length = bs.length → idx.map (eval M ψ (setFs σR D as) ρ₀) =
-        w.getAppArgs.map (eval M₁ ψ (setFs σc b as) ρ₀) := by
+        args.map (eval M₁ ψ (setFs σc b as) ρ₀) := by
   -- the frames agree off the holes
   have hag : ∀ pre : List V, ∀ l, l < b + pre.length → ¬ (lo ≤ l ∧ l < hi) →
       setFs (substFvarsVal M ψ b D s σR) b pre l = setFs σc b pre l := by
@@ -220,12 +218,34 @@ theorem walkPieces_read {env : Env} {names : List Name} {M M₁ : Name → List 
   · apply List.ext_getElem (by simpa using hli)
     intro m hm hm'
     simp only [List.getElem_map]
-    have hma : m < w.getAppArgs.length := by simpa using hm'
+    have hma : m < args.length := by simpa using hm'
     rw [eval_erasedEq _ (halli m (by simpa using hm) (by simpa using hma)) ρ₀]
     simp only [List.getElem_map]
     have hx := List.getElem_mem hma
-    have hfb : (w.getAppArgs[m]).fvarsBelow (b + as.length) := by
-      rw [has]; exact fvarsBelow_getAppArgs w hFw.1.fvarsBelow _ hx
+    have hfb : (args[m]).fvarsBelow (b + as.length) := by
+      rw [has]; exact hargsF _ hx
     exact hsub _ as (hargs _ hx).2 (hargs _ hx).1 hfb
+
+/-- **The generator's pieces read as the walked pieces** (see the module docstring): binders
+`xs` whose domains are, up to annotations, the walked domains `bs` substituted, and index
+arguments `idx` that are the walked indices substituted, read at the rule's frame `σR` (the
+binders from `D`) as the walked pieces at the crest's frame `σc` (the binders from `b`), in two
+models agreeing off the members, the crest's frame the substitution's valuation off the holes. -/
+theorem walkPieces_read {env : Env} {names : List Name} {M M₁ : Name → List Nat → V}
+    (hM : AgreeOff env names M₁ M) {ψ : Name → Nat} {b D lo hi : Nat}
+    {s : Nat → Expr} (hsF : ∀ v, v < b → (s v).fvarsBelow D)
+    (hsB : ∀ v, v < b → (s v).looseBVarsBounded 0 = true) {σR σc : Nat → V}
+    (hσ : ∀ l, l < b → ¬ (lo ≤ l ∧ l < hi) → eval M ψ σR ρ₀ (s l) = σc l)
+    {bs : List Expr} {w : Expr} (hFs : FramesAt b bs) (hFw : Frame (b + bs.length) w)
+    (hbs : ∀ x ∈ bs, x.nestOcc names lo hi = false ∧ RNF env x)
+    (hargs : ∀ x ∈ w.getAppArgs, x.nestOcc names lo hi = false ∧ RNF env x)
+    {xs idx : List Expr} (hxl : xs.length = bs.length)
+    (hxE : ErasedEqs (xs.map Expr.fvarTypeD) (bs.map (Expr.substFvars b D s)))
+    (hidx : ErasedEqs idx (w.getAppArgs.map (Expr.substFvars b D s))) :
+    HEq (openTele M ψ ρ₀ σR D (xs.map Expr.fvarTypeD)) (openTele M₁ ψ ρ₀ σc b bs) ∧
+      ∀ as : List V, as.length = bs.length → idx.map (eval M ψ (setFs σR D as) ρ₀) =
+        w.getAppArgs.map (eval M₁ ψ (setFs σc b as) ρ₀) :=
+  walkPieces_readL hM hsF hsB hσ hFs (fun _ hx => fvarsBelow_getAppArgs w hFw.1.fvarsBelow _ hx)
+    hbs hargs hxl hxE hidx
 
 end ConLeche.Model

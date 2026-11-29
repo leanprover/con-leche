@@ -239,6 +239,22 @@ theorem FrameAtS.keyArgsWD (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase
 
 end KeyWD
 
+/-! ## The true carrier's hole values never hold the point -/
+
+/-- **A recorded block's hole values at its carrier never hold the point** at a positive level,
+at their full arity (`accRel_ptFree` at the carrier's own pair): the member-hole half of
+`nodeMonoTyS_of_walk`'s `hptT` (a member hole's true value is its hole value at the carrier,
+`nodeValS_member_holeVal`; a frame hole's, along a full fit of its container's telescope,
+`stackHole_ptFree`, `StackHolePt.lean`). -/
+theorem holeVal_carrier_ptFree {D : LfpDatumS V} (hkN : D.k ≤ D.N) {ψ : Name → Nat}
+    {ps : List V} (hw : D.w ψ ≠ 0) {t : Nat} (ht : t < D.k) {vs : List V}
+    (hlen : vs.length = D.nIdx t) :
+    ¬ (pt : V) ∈ˢ appList (D.holeVal ψ ps (D.carrier ψ ps) t) vs := by
+  have h := LfpDatumS.accRel_ptFree hkN hw _ _
+    ⟨D.carrier ψ ps, D.carrier ψ ps, lfpTuple_mem _ _ _ _, lfpTuple_mem _ _ _ _, rfl, rfl⟩
+    t vs ⟨ht, hlen⟩
+  rwa [LfpDatumS.holes_getD ht] at h
+
 /-! ## The monotonicity from the walk -/
 
 set_option maxHeartbeats 1600000 in
