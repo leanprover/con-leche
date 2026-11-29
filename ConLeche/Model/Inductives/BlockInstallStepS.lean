@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.BlockPushS
+public import ConLeche.Model.Inductives.StoredRecsS
 public import ConLeche.Model.Fold
 import ConLeche.Model.Inductives.BlockRunFacts
 import ConLeche.Verify.Inductives.BlockShapeInv
@@ -8,6 +9,7 @@ import ConLeche.Verify.Inductives.StreamRecsInv
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.TargetRecC
 import ConLeche.Verify.Cached.Scoped
+import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Semantics.Inductives.DeclBlockWF
 import ConLeche.Semantics.Inductives.BlockConsFind
@@ -43,8 +45,7 @@ variable {V : Type w} [SetTheory V]
 /-! ## The two premises -/
 
 /-- **The Gen lane's open rows of the generated stage, at a run's class data**: the rows of
-`GenStageInputsS` (`GenOpenRowsS`), the laws' transport across the generated recursors (L6's
-install kit; `envLawsS_recsCons` is it, given the rules' constructors stored), and the three rows
+`GenStageInputsS` (`GenOpenRowsS`) and the three rows
 of the block install's records (`GenBlockRecordsS`) the block step does not prove: an outside
 class's width, a large `Prop` block's fields, the class data's `Prop` fields. -/
 structure GenBlockOpenS {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : ConLeche.NestState}
@@ -54,11 +55,6 @@ structure GenBlockOpenS {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : C
     (cvc : Nat → ConstantVal)
     (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop where
   rows : GenOpenRowsS R mC DB Dc mc cvc hC
-  laws : ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
-    RecRulesS (ConLeche.consBlockRecsT pp 0 out envC)
-      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) →
-    EnvLawsS V (ConLeche.consBlockRecsT pp 0 out envC)
-      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
   wOut : ∀ (ψ : Name → Nat) (xs : List V) (c : Nat), c < out.length →
     (genCi R.g R.rd c).member = none → (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Live xs c →
     (Dc c).w ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = Level.eval ψ pp.resSort
@@ -104,23 +100,6 @@ stage has class data and rows. -/
       (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc
         cvc).Ok mC.M out.length),
       GenBlockOpenS R mC (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc hC
-
-/-- **The stored recursors' swap on values** (the old `blockRecStagedAt_stored`): a model of the
-environment holding the generated recursors, valued as the base off its names, gives one of the
-environment holding the stream's (their types and right-hand sides, checked against the generated
-ones, `streamRecsCheck`) with the same valuation and records. -/
-@[expose] def StoredRecsSwapS (V : Type w) [SetTheory V] : Prop :=
-  ∀ {envC : Env} {q : BlockShape} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (mG : EnvModelS V (ConLeche.consBlockRecsT q 0 out envC)),
-    OffBase (ConLeche.consBlockRecsT q 0 out envC) mG.M →
-    out.length = q.recs.length → (∀ g ∈ out, envC.find? g.1.name = none) →
-    (∀ g ∈ out, ConLeche.reservedRecName g.1.name = false) →
-    (∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false) →
-    ConLeche.streamRecsCheck (m := ConLeche.CheckM) (pureOps .verified)
-      (mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) q.recs out = .ok () →
-    ConLeche.EnvWF (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) →
-    ∃ mS : EnvModelS V (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC),
-      mS.M = mG.M ∧ mS.lfpBlocks = mG.lfpBlocks
 
 /-! ## The recursors' conses, as lookups -/
 
@@ -241,11 +220,124 @@ theorem blockTables_heads
 
 end Heads
 
+
+/-! ## The laws across the generated recursors -/
+
+section GenLaws
+
+variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool} {block : List ConstantInfo}
+  {sortsss : List (List (List Level))} {pos : ConLeche.NestState}
+  {out : List (ConstantVal × TargetMajor × List Expr)}
+
+omit [SetTheory V] in
+/-- **The generated recursors' rules are at stored constructors**: a class's constructors are
+its member's (stored by the constructors' stage) or its outside inductive's (stored, the
+container reading). -/
+theorem genRun_ruleCtors
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hndC : (p.allCtors.map (·.1.name)).Nodup) {nb : Bool}
+    (R : GenRecRun .verified (mkFEnv env₁) env₁
+      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
+    {j : Nat} {g : ConstantVal × TargetMajor × List Expr} (hg : out[j]? = some g) :
+    ∀ x ∈ g.2.1.ctors, ∃ nPc nF T,
+      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? x.1.name =
+        some (.ctorInfo x.1 nPc nF T) := by
+  obtain ⟨hm, -, -, -, -, -⟩ := blockInds_keeps hInd
+  have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
+  have hjl : j < (ConLeche.tgtRs out).length := by
+    simp only [ConLeche.tgtRs, List.length_map]; exact (List.getElem?_eq_some_iff.mp hg).1
+  obtain ⟨-, cls, cvG, rhss, -, -, -, -, ho, -⟩ := genRun_at R hjl
+  rw [hg] at ho
+  obtain rfl := Option.some.inj ho
+  intro x hx
+  have hi : cls < R.Ms.length := by
+    rcases Nat.lt_or_ge cls R.Ms.length with hl | hl
+    · exact hl
+    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hl] at hx
+      exact nomatch hx
+  obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi
+  have hget : R.Ms.getD cls default = { M₀ with nfs := nfs } := by
+    rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
+  rw [hget] at hx
+  have hmaj := CR.major
+  cases hmaj with
+  | member I t ms hfn ht hms hpar nfs' =>
+    have htk : t < p₁.k := (List.getElem?_eq_some_iff.mp hms).1
+    have hbm : blkMem p₁ t = ms := Option.some.inj ((blkMem_getElem? htk).symm.trans hms)
+    obtain ⟨i, hil, rfl⟩ := List.getElem_of_mem (show x ∈ ms.ctors from hx)
+    subst hbm
+    have hbc : blkCtor p₁ t i = (blkMem p₁ t).ctors[i] := by
+      unfold blkCtor; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hil]; rfl
+    rw [← hbc]
+    exact ⟨_, _, _, blockCtors_find (hallC ▸ hndC) htk hil⟩
+  | outside I us nPc nIdx ctors sI hfn ht hnq hctors hdsLen hdsSc hment hinst hsort nfs' =>
+    have e : ConLeche.targetCtorsOf (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) I
+        = ConLeche.nestContainer (envCtx (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) I := by
+      have hfE : (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)).find? =
+          (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? :=
+        funext (ConLeche.mkFEnv_find? _)
+      simp only [ConLeche.targetCtorsOf, envCtx, hfE]
+    rw [e] at hctors
+    obtain ⟨n, nPc', T, hf⟩ := ConLeche.nestContainer_mem hctors x hx
+    have hn : (ConstantInfo.ctorInfo x.1 nPc' x.2 T).name = n := by
+      have := List.find?_some hf
+      simpa using this
+    subst hn
+    exact ⟨nPc', x.2, T, hf⟩
+
+omit [SetTheory V] in
+/-- **The rules of a recursors' cons are at constructors stored below**, from its entries'. -/
+theorem recEntries_ruleCtors {q : BlockShape} {envC : Env}
+    {L : List (ConstantVal × TargetMajor × List Expr)}
+    (h : ∀ (j : Nat) (g : ConstantVal × TargetMajor × List Expr), L[j]? = some g →
+      ∀ x ∈ g.2.1.ctors, ∃ nPc nF T,
+      envC.find? x.1.name = some (.ctorInfo x.1 nPc nF T)) :
+    ∀ c ∈ (recEntries q 0 L).reverse, ∃ cv mI rP isK rules,
+      c = ConstantInfo.recInfo cv mI rP isK rules ∧
+      ∀ r ∈ rules, ∃ cvj cnP cnF T, envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
+  intro c hc
+  obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+  refine ⟨_, _, _, _, _, rfl, fun r hr => ?_⟩
+  rw [ConLeche.generatedRules_eq_map] at hr
+  obtain ⟨⟨x, e⟩, hxe, rfl⟩ := List.mem_map.mp hr
+  obtain ⟨nPc, nF, T, hf⟩ := h j t (by simpa using hj) x (List.of_mem_zip hxe).1
+  refine ⟨x.1, nPc, nF, T, ?_⟩
+  unfold ConLeche.tgtRuleAt
+  cases t.2.1.member <;> exact hf
+
+/-- **The laws but the fired ι contract across the generated recursors** (`GenStageInputsS.laws`):
+`envLawsS_recsCons` at the generated entries — fresh, distinct, unreserved, their rules at stored
+constructors. -/
+theorem genLaws_of
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hndC : (p.allCtors.map (·.1.name)).Nodup) {nb : Bool}
+    (R : GenRecRun .verified (mkFEnv env₁) env₁
+      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
+    (mC : EnvModelS V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
+    (hndO : (out.map (·.1.name)).Nodup)
+    (hres : ∀ g ∈ out, ConLeche.reservedRecName g.1.name = false ∧
+      ConLeche.reservedBasisNames.contains g.1.name = false)
+    {M' : Name → List Nat → V} (hag : AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M M')
+    (hrec : RecRulesS (ConLeche.consBlockRecsT p₁ 0 out
+      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) M') :
+    EnvLawsS V (ConLeche.consBlockRecsT p₁ 0 out
+      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) M' := by
+  rw [consBlockRecsT_eq_list] at hrec ⊢
+  refine envLawsS_recsCons mC.wf (mC.laws.agree mC.wf hag) ⟨fun c hc => ?_, ?_,
+    recEntries_ruleCtors fun j g hg => genRun_ruleCtors hInd hndC R hg, fun c hc => ?_⟩ hrec
+  · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+    exact genRun_names_fresh R _ (List.mem_map_of_mem (List.mem_of_getElem? hj))
+  · rw [List.map_reverse, (List.reverse_perm _).nodup_iff, recEntries_names]; exact hndO
+  · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+    exact hres t (List.mem_of_getElem? hj)
+
+end GenLaws
+
 /-! ## The block step -/
 
 /-- **THE UNIFORM BLOCK INSTALL ON VALUES** (`IndTierS.install`, see the module docstring), from
 the Gen lane's open rows (`hgen`) and the stored recursors' swap (`hswap`). -/
-theorem blockInstallS (hgen : GenOpenS V) (hswap : StoredRecsSwapS V) :
+theorem blockInstallS (hgen : GenOpenS V) :
     ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
     {p₀ : ConLeche.BlockShape} (m : EnvModelS V env),
     OffBase env m.M → LfpCover m [] → NatFacts env →
@@ -322,10 +414,6 @@ theorem blockInstallS (hgen : GenOpenS V) (hswap : StoredRecsSwapS V) :
   have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
   obtain ⟨Dc, mc, cvc, hC, H⟩ := hgen m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC
     hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
-  obtain ⟨mG, hagG, hfindG, hLG⟩ := genRecStage_run R mC hC
-    { toGenOpenRowsS := H.rows, hoff := hoffC, hg := hg, laws := H.laws,
-      blk := blockGenRecords m hInd hAt hlps hndC mC hagC hcovC hLC R hg H.rows.outLink
-        (blockRecsWF mC.wf hctx hcls hRec) H.wOut H.fields H.propFields }
   -- the stored recursors
   have hRec' : ConLeche.genRecCheck (pureOps .verified)
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
@@ -342,10 +430,26 @@ theorem blockInstallS (hgen : GenOpenS V) (hswap : StoredRecsSwapS V) :
       have := (List.getElem?_eq_some_iff.mp hi).1; omega
     rw [hcvO i _ g (List.getElem?_eq_getElem hil) hi]
     exact hresR _ (hrecs₁ ▸ List.getElem_mem hil)
+  have hndO : (out.map (·.1.name)).Nodup := by
+    obtain ⟨RR⟩ := ConLeche.genRecCheck_run hRec'
+    rw [ConLeche.Cached.genRecCheck_out_names hRec']
+    exact ConLeche.Cached.targetRecPins_nodup RR.pins
+  obtain ⟨mG, hagG, hfindG, hLG⟩ := genRecStage_run R mC hC
+    { toGenOpenRowsS := H.rows, hoff := hoffC, hg := hg,
+      laws := fun _ hrec => genLaws_of hInd hndC R mC hndO
+        (fun g hg' => ⟨ConLeche.Cached.genRecCheck_out_unreserved hRec' g hg', hresB g hg'⟩)
+        (agreeOn_recConsM (genRun_names_fresh R)) hrec,
+      blk := blockGenRecords m hInd hAt hlps hndC mC hagC hcovC hLC R hg H.rows.outLink
+        (blockRecsWF mC.wf hctx hcls hRec) H.wOut H.fields H.propFields }
   have hwfS := ConLeche.Semantics.declBlockRun_recsWF mC.wf hctx hcls hRec hS
-  obtain ⟨mS, hMS, hLS⟩ := hswap mG.normalize mG.normalize_offBase
-    (ConLeche.Cached.genRecCheck_outCv hRec').1 hfr (ConLeche.Cached.genRecCheck_out_unreserved hRec')
-    hresB hS hwfS
+  have hagGn : AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M mG.normalize.M := by
+    intro n hn
+    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
+    rw [EnvModelS.normalize_M, ← agreeOn_normM _ mG.M n (by rw [hfindG n ci hci]; rfl)]
+    exact hagG n hn
+  obtain ⟨mS, hagS, -, hLS⟩ := storedRecs_staged mC mG.normalize mG.normalize_offBase hagGn
+    (ConLeche.Cached.genRecCheck_outCv hRec').1 hfr hndO
+    (ConLeche.Cached.genRecCheck_out_unreserved hRec') hresB hS hwfS
   -- the lookups of the constructors' environment survive the recursors
   have hnot : ∀ n, ((ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n).isSome = true →
       ∀ t ∈ ConLeche.streamRecs p₁.recs out, t.1.name ≠ n := by
@@ -357,12 +461,6 @@ theorem blockInstallS (hgen : GenOpenS V) (hswap : StoredRecsSwapS V) :
       (ConLeche.consBlockRecsT p₁ 0 (ConLeche.streamRecs p₁.recs out)
         (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)).find? n = some ci := fun n ci hf => by
     rw [find?_consBlockRecsT_of_not_mem' (hnot n (by rw [hf]; rfl))]; exact hf
-  have hagS : AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M mS.M := by
-    intro n hn
-    rw [hMS, EnvModelS.normalize_M]
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
-    rw [← agreeOn_normM _ mG.M n (by rw [hfindG n ci hci]; rfl)]
-    exact hagG n hn
   -- the tables
   have hOff : AgreeOff env₁ p₁.memberNames m.M mC.M :=
     agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds
@@ -389,7 +487,7 @@ theorem blockInstallS (hgen : GenOpenS V) (hswap : StoredRecsSwapS V) :
     exact hagC n hn
   · -- coverage: the recursors store no inductive, the tables none
     have hcovS : LfpCover mS [] := by
-      refine hcovC.ext (by rw [hLS, EnvModelS.normalize_lfpBlocks, hLG]) hextS ?_ (fun _ h => nomatch h) ?_
+      refine hcovC.ext hLS hextS ?_ (fun _ h => nomatch h) ?_
       · intro n cv caps hf _ _
         rcases find?_consBlockRecsT_cases hf with h | ⟨_, _, _, _, _, h⟩
         · exact ⟨h, List.not_mem_nil⟩
