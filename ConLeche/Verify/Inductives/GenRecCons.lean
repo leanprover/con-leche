@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.ClassGenScope
-public import ConLeche.Kernel.Inductives.BlockTail
+import ConLeche.Kernel.Inductives.BlockTail
 import ConLeche.Verify.Inductives.NestScope
 
 public section

@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Env.LawsS
 public import ConLeche.SetModel.Access
-public import ConLeche.SetModel.PiTele
+import ConLeche.SetModel.PiTele
 
 public section
 

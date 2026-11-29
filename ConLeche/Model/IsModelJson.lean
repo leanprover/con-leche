@@ -3,10 +3,9 @@ module
 public import ConLeche.Model.Fold
 import ConLeche.Model.PureChecker
 public import ConLeche.Driver.Cli
-public import ConLeche.IsModel
+import ConLeche.IsModel
 public import ConLeche.Accepts
 import ConLeche.Verify.FalseRuns
-import ConLeche.Verify.Driver.CompareJsonRun
 import ConLeche.Semantics.NoFalse
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Frontend.Prepare

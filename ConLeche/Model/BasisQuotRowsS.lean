@@ -370,7 +370,7 @@ theorem quotIndLawS {M : Name → List Nat → V} {q x : Name}
     have hr : evalS M φ (quotIndRule.rhs.instantiateLevelParams
         quotIndA.toConstantVal.levelParams [l]) = pt := by
       rw [evalS, eval_instLevels]; exact eval_quotIndRule_rhs (hQ _) (hMk _)
-    refine ⟨?_, fun _ _ h => by simp [quotIndRule] at h, fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ?_⟩
+    refine ⟨?_, fun _ _ h => by simp [quotIndRule] at h, fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ?_⟩
     · rw [WD_instLevels]; exact WD_quotIndRule_rhs (hQ _) (hMk _)
     · rw [hInd, hr, appList_pt', appList_pt']; exact ⟨rfl, spineOk_pt _⟩
   · -- the case split
@@ -680,6 +680,7 @@ theorem quotLiftLawS {M : Name → List Nat → V} {q x : Name}
     rw [hj] at g1
     obtain ⟨hy3, hcls⟩ := quotClass_of_mem_quotSet f1 g1 g3 f6
     rw [hr, hmkApp lj (by rw [hj]; exact g1) g2 g3, hj, hcls]
+    intro _
     show appList (M quotLiftName [l₁.eval φ, l₂.eval φ]) [A, R, B, f, h, _] =
         appList _ [A, R, B, f, h, y3] ∧ SpineOk _ [A, R, B, f, h, y3]
     rw [hL, quotLiftV_firedS f1 f2 f3 f4 f5 hy3, quotLiftRhsS_app f1 f2 f3 f4 f5 hy3]

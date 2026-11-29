@@ -851,13 +851,6 @@ As in §1, propositions are subsets of a one-element set; its element
 is the proof point. The interpretation chooses the treatment of a
 Π-type or lambda-expression from the values of its body.
 
-The model that the proofs build for an environment instead uses
-`Denotes`, a relation on checker expressions; the main theorem's
-`IsModel` (§1) is obtained from that model. [`Denotes_of_denote`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Denotes.lean#L189-L195)
-connects the two: under its scoping and closedness assumptions, the
-interpretation of a successful reading is a `Denotes`-denotation of
-the expression after closing its free variables.
-
 ### The semantic invariant
 
 [`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/WellDenoted.lean#L49-L72)
@@ -1243,7 +1236,7 @@ These modules define the model and connect it to accepted checker runs.
 | Location | Contents |
 |---|---|
 | [ConLeche/Term/](./ConLeche/Term/), [ConLeche/SetTheory/](./ConLeche/SetTheory/), [ConLeche/SetModel/](./ConLeche/SetModel/) | The term language, set-theory interface, and set constructions used in the model. |
-| [ConLeche/IsModel.lean](./ConLeche/IsModel.lean), [ConLeche/Denotes.lean](./ConLeche/Denotes.lean) | The semantics of declaration streams and the environment model built by the proofs. |
+| [ConLeche/IsModel.lean](./ConLeche/IsModel.lean) | The semantics of declaration streams. |
 | [ConLeche/Semantics/](./ConLeche/Semantics/) | Interpretation, the semantic invariant, and facts about models of declarations. |
 | [ConLeche/Rules/](./ConLeche/Rules/), [ConLeche/Verify/Rules/](./ConLeche/Verify/Rules/) | Relational rules for the core checker and proofs connecting checker runs to those rules. |
 | [ConLeche/Verify/](./ConLeche/Verify/) | Proofs about checker functions, the cached implementation, input parsing, and driver runs. |

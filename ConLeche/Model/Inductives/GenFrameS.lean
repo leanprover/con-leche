@@ -664,31 +664,25 @@ structure GenRuleRunS (g : ClassGen) (rd : ClassRead) (K : Nat) (c j : Nat) : Pr
 
 set_option maxHeartbeats 800000 in
 -- the `ih` record unfolded at one recursive field
-/-- **F7's `callTy` from the stored type's inference** (`genIhTy_graded` + `genIh_spine`): at a
+/-- **The call typing at a frame fit** (fields fitting the declared field telescope; F7's `callTy`'s core) (`genIhTy_graded` + `genIh_spine`): at a
 prefix fit and fields fitting the declared field telescope (`hdecl`: a decoding fit gives it,
 F4's `decInv_of_declared`), every `ih` of the family's data calls a recursor of the family, its
 indices numbering the callee class's, the callee's motive applied spine-ok and off the point. -/
-theorem genCallTy_of {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
+theorem genCallTy_fit {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
     {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
     {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T S : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
     (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
-    {C : TgtClsS V} (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRunS g rd K c j)
-    (hdecl : ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
-      ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
-      C.fit xs c i j fs →
-      FitsS (evalTele M φ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs) :
-    ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
-    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
-    C.fit xs c i j fs → ∀ q ∈ genIhdS M φ g rd xs c j fs, q.t < K ∧ ∀ bs, FitsS q.tele bs →
+    {c j : Nat} (R : GenRuleRunS g rd K c j) :
+    ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs → ∀ fs : List V,
+    FitsS (evalTele M φ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs →
+    ∀ q ∈ genIhdS M φ g rd xs c j fs, q.t < K ∧ ∀ bs, FitsS q.tele bs →
       (q.is bs).length = (genCi g rd q.t).nIdx ∧
       SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
       appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt := by
-  intro xs hxs c hc j hj i fs hi hf q hqm
-  have R := hrun c hc j hj
-  have hfs := hdecl xs hxs c hc j hj i fs hi hf
+  intro xs hxs fs hfs q hqm
   have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele M φ ρ₀ σ₀ 0 g.pre) hxs
   obtain ⟨s, hslot⟩ := R.slot
   obtain ⟨recOf, rlvls, rhs, hrule⟩ := R.rule
@@ -732,5 +726,29 @@ theorem genCallTy_of {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List N
   refine ⟨?_, hsp, hne⟩
   rw [List.length_map]
   exact R.idxLen qq (List.mem_of_getElem? hqq) fvs ws bs idx res hop hws hparts
+
+/-- **F7's `callTy` from the stored type's inference** (`genCallTy_fit` at a decoding fit:
+`hdecl`, F4's `decInv_of_declared`). -/
+theorem genCallTy_of {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
+    {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
+    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T S : Expr}
+    (hT : classGenRecTy g c0 = some T)
+    (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
+    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
+    {C : TgtClsS V} (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRunS g rd K c j)
+    (hdecl : ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
+      ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
+      C.fit xs c i j fs →
+      FitsS (evalTele M φ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs) :
+    ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
+    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
+    C.fit xs c i j fs → ∀ q ∈ genIhdS M φ g rd xs c j fs, q.t < K ∧ ∀ bs, FitsS q.tele bs →
+      (q.is bs).length = (genCi g rd q.t).nIdx ∧
+      SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
+      appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt :=
+  fun xs hxs c hc j hj i fs hi hf =>
+    genCallTy_fit hwf hW hI hg hT hmot0 hinf hTf hWT (hrun c hc j hj) xs hxs fs
+      (hdecl xs hxs c hc j hj i fs hi hf)
 
 end ConLeche.Model

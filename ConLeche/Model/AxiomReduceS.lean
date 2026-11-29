@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Model.Env.EnvModelS
-public import ConLeche.Verify.OfReducePin
-public import ConLeche.SetModel.Truth
+import ConLeche.Verify.OfReducePin
+import ConLeche.SetModel.Truth
 
 public section
 
@@ -92,7 +92,7 @@ theorem ofReduce_memV (m : EnvModelS V env) {cv : ConstantVal}
     fun x y hx hy => (m.laws.eq_law ciQ _ hfQ hlQ 1 E x y hEmem hx hy).1
   -- the trusted operation is the identity
   have hopx : ∀ x, x ∈ˢ E → app (m.M (ofReduceOp cv.name) []) x = x :=
-    fun x hx => (m.laws.reduce_ops _ hmemOp cvR hfR hmpR).2 [] x hx
+    fun x hx => (m.laws.reduce_ops _ hmemOp cvR hfR hmpR).2 x hx
   have htv : ∀ x y, x ∈ˢ E → y ∈ˢ E →
       app (app (app (m.M eqName [1]) E) x) y ∈ˢ (univZero : V) :=
     fun x y hx hy => by rw [hQ x y hx hy]; exact eqv_mem_univZero x y

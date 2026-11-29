@@ -195,6 +195,18 @@ theorem recRuleFitS_ren (r : RuleRenS env env' M φ cv cv' rP isK rl rl')
   have := h2 fs is hfl
   simpa only [ctorApp, r.hctor] using this
 
+/-- The parameter agreement of a renamed rule is the original's. -/
+theorem paramsAgreeS_ren (r : RuleRenS env env' M φ cv cv' rP isK rl rl') {us usj : List Level}
+    {xs ys : List V} {cnP mI : Nat}
+    (h : ParamsAgreeS M φ cv' us rl' usj xs ys cnP mI rP) :
+    ParamsAgreeS M φ cv us rl usj xs ys cnP mI rP := by
+  unfold ParamsAgreeS at h ⊢
+  simp only [ctorApp, r.hctor] at h ⊢
+  refine ⟨fun hp => h.1 (r.hplain.mpr hp), fun lvls pins hfire => ?_⟩
+  have hcv := r.hnest lvls pins hfire
+  subst hcv
+  exact h.2 lvls pins ((r.hfire lvls pins).mpr hfire)
+
 theorem recRuleLawS_ren (r : RuleRenS env env' M φ cv cv' rP isK rl rl')
     (hL : RecRuleLawS env M φ n cv mI rP isK rl) : RecRuleLawS env' M φ n cv' mI rP isK rl' := by
   obtain ⟨hle, hmain, hX, hF⟩ := hL
@@ -215,7 +227,11 @@ theorem recRuleLawS_ren (r : RuleRenS env env' M φ cv cv' rP isK rl rl')
     have hsj' := (hsub us hus0 usj hlj0).mp (by rw [← hcmp us hus0]; exact hsj)
     rw [htj usj hlj0]
     rw [r.hnf] at hys
+    intro hsp hpin hfR hfC hpa
     simpa only [ctorApp, r.hctor] using hlaw cvj cnP cnF iT hfcj usj xs ys hxs hys hlj0 hsj'
+      (by simpa only [ctorApp, r.hctor] using hsp) (by simpa only [ctorApp, r.hctor] using hpin)
+      (by simpa only [ctorApp, r.hctor] using hfR) (by simpa only [ctorApp, r.hctor] using hfC)
+      (paramsAgreeS_ren r hpa)
 
 end Law
 

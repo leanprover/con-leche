@@ -126,13 +126,15 @@ LANE = {m: lane(m) for m in mods}
 # clause did, from the SetR removal to 2026-09-26).
 LANE_NAMES = ('base', 'model', 'caps', 'umbrella', 'parked')
 NAMED_MODS = (CAPS | UMBRELLAS |
-              {'ConLeche.Model.Rules.Recompose', 'ConLeche.Kernel.Core',
+              {'ConLeche.Model.Rules.Recompose', 'ConLeche.Model.RulesS.Recompose',
+               'ConLeche.Kernel.Core',
                'ConLeche.Kernel.TypeChecker',
                'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Checker',
                'ConLeche.Kernel.CheckerBase', 'ConLeche.Kernel.CoreDefs',
                'Main', 'ConLeche.Challenge', 'ConLeche.Driver.CmpReq',
                'ConLeche.Frontend.Olean.Snapshot'})
 NAMED_DIRS = IMPL_DIRS + DRIVER_DIRS + ('ConLeche/Rules/', 'ConLeche/Model/Rules/',
+                          'ConLeche/Model/RulesS/',
                           'ConLeche/Model/', 'ConLeche/Complete/')
 _stale = ([f'lane {l!r} assigned to no module' for l in LANE_NAMES
            if l not in LANE.values()] +
@@ -180,9 +182,13 @@ parkv = sorted((a, b) for a in mods for b in edges[a]
 # (`ConLeche/Verify/Rules/*`) and the recomposition
 # (`ConLeche/Model/Rules/Recompose.lean`) are the two places that see
 # both sides, and are exempt by name.  A DIRECT-import fence, like the
-# two above; the closure clause below is its transitive form.
-RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/Rules/')
-RULES_EXEMPT = {'ConLeche.Model.Rules.Recompose'}
+# two above; the closure clause below is its transitive form.  The
+# soundness tier on values (`ConLeche/Model/RulesS/*`, task NOTERM: the
+# rules over `Expr.eval` and `EnvModelS`) is the same tier and stands
+# under the same fence, its recomposition exempt the same way; it
+# replaces `ConLeche/Model/Rules/*`, which goes at the Term removal.
+RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/Rules/', 'ConLeche/Model/RulesS/')
+RULES_EXEMPT = {'ConLeche.Model.Rules.Recompose', 'ConLeche.Model.RulesS.Recompose'}
 def impl_mod(b):
     return (b in ('ConLeche.Kernel.Core', 'ConLeche.Kernel.TypeChecker',
                   'ConLeche.Kernel.DeclCheck')
@@ -257,6 +263,34 @@ for m in rules_mods:
 new_doors  = sorted(t for t in doors_seen if t not in RULES_CLOSURE_DOORS)
 gone_doors = sorted(t for t in RULES_CLOSURE_DOORS if t not in doors_seen)
 
+# THE VALUE-TIER FENCE (task NOTERM).  The proof is being ported from the
+# `Term` reading (`denote`, `interp`, `EnvModel`) to the one evaluation
+# `Expr.eval` with set-valued constant models (`EnvModelS`); the ported
+# modules sit next to the old ones, named `…S` (and `Model/RulesS/*`,
+# `Semantics/Eval*`), and the old ones are deleted at the end.  The
+# maintainer's ruling (no bridge, no old model kept alive) is this
+# clause: a value-tier module never imports the old reading core
+# directly — `Term/*`, `Semantics/{Interp,WellDenoted,Sat,SubstAV}`, the
+# `Verify/Denote` reading modules, `Model/Env/{EnvModel,EnvModelM,Laws,
+# LeafInterp}`, `Model/Rules/*`.  A DIRECT-import fence: the closure
+# still reaches `Term/*` through shared modules (`Semantics/DivModEval`,
+# `Verify/Resolves`, …) until those are ported.
+VALUE_PFX = ('ConLeche.Model.RulesS.', 'ConLeche.Semantics.Eval')
+def value_mod(m):
+    return (m.startswith(VALUE_PFX)
+            or (m.startswith(('ConLeche.Model.', 'ConLeche.Semantics.')) and m.endswith('S')))
+OLD_CORE_PFX = ('ConLeche.Term.', 'ConLeche.Model.Rules.')
+OLD_CORE = {'ConLeche.Term', 'ConLeche.Semantics.Interp', 'ConLeche.Semantics.WellDenoted',
+            'ConLeche.Semantics.Sat', 'ConLeche.Semantics.SubstAV',
+            'ConLeche.Model.Env.EnvModel', 'ConLeche.Model.Env.EnvModelM',
+            'ConLeche.Model.Env.Laws', 'ConLeche.Model.Env.LeafInterp',
+            'ConLeche.Verify.Denote'} | {
+            'ConLeche.Verify.Denote.' + x for x in
+            ('Lemmas', 'Inst', 'Depth', 'Shift', 'Closed', 'VClosed', 'AcvalCongr', 'ErasedEq',
+             'OpenVars', 'TeleOpen', 'OpenRevDenote', 'Pinned')}
+valuev = sorted((a, b) for a in mods for b in edges[a]
+                if value_mod(a) and (b in OLD_CORE or b.startswith(OLD_CORE_PFX)))
+
 if '--list' in sys.argv[1:]:
     for a, b in basev:
         print(f'{a} -> {b}')
@@ -314,7 +348,7 @@ CHALLENGE_FORBIDDEN = {'ConLeche.MainTheorem', 'ConLeche.Kernel.Core',
                        'ConLeche.Kernel.TypeChecker',
                        'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Install',
                        'ConLeche.Frontend.ExportC', 'ConLeche.Frontend.Olean.Records',
-                       'ConLeche.Modular', 'ConLeche.Denotes'}
+                       'ConLeche.Modular'}
 def full_closure(m):
     seen, todo = set(), list(edges[m])
     while todo:
@@ -369,6 +403,10 @@ report('rules tier importing the pure implementation', rulesv,
        'task #305: ConLeche/Rules/* and ConLeche/Model/Rules/* are stated '
        'over Kernel/CoreDefs and may not import Kernel/{Core,TypeChecker,'
        'Checker*,DeclCheck} or Cached/*.')
+report('value tier importing the old Term reading core', valuev,
+       'task NOTERM (no bridge, no old model kept alive): a `…S`, `Model/RulesS/*` or '
+       '`Semantics/Eval*` module states and proves over `Expr.eval`/`EnvModelS`; port the '
+       'fact it needs onto values instead of importing the Term reading.')
 report('rules tier CLOSURE reaching an unlisted implementation module',
        [(doors_seen[t][0], t) for t in new_doors] +
        [('  via', doors_seen[t][1]) for t in new_doors],
@@ -386,7 +424,9 @@ if not fail:
           f'umbrella {n["umbrella"]} / parked {n["parked"]} modules; '
           f'{len(basev)} base->lane edges, {len(implv)} impl->theory, '
           f'{len(driverv)} driver->non-Verify theory, '
-          f'{len(rulesv)} rules->impl; rules closure: {len(rules_mods)} modules, '
+          f'{len(rulesv)} rules->impl, '
+          f'{sum(1 for m in mods if value_mod(m))} value-tier modules with {len(valuev)} '
+          f'old-core imports; rules closure: {len(rules_mods)} modules, '
           f'{len(doors_seen)} doors as listed; challenge closure: {len(chal_closure)} '
           f'modules, specification only')
 sys.exit(fail)

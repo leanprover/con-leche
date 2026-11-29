@@ -2,8 +2,8 @@ module
 
 public import ConLeche.Semantics.EvalKit
 public import ConLeche.SetModel.BasisTypesEq
-public import ConLeche.Kernel.Basis.Eq
-public import ConLeche.Kernel.Basis.Quot
+import ConLeche.Kernel.Basis.Eq
+import ConLeche.Kernel.Basis.Quot
 public import ConLeche.Semantics.BasisRules
 
 @[expose] public section

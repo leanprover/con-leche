@@ -1,85 +1,52 @@
 module
 
-public import ConLeche.Model.Inductives.TargetCallKit
-public import ConLeche.Model.Inductives.ContN2
+public import ConLeche.Model.Inductives.TargetNodeList
+public import ConLeche.Model.Inductives.GenFrameS
 public import ConLeche.Verify.Inductives.ClassMatchRun
-import ConLeche.Model.Inductives.TargetFrame
-import ConLeche.Model.Inductives.TargetIhSlot
-import ConLeche.Model.Inductives.ContFrame
-import ConLeche.Model.Inductives.StructFrameKit
-import ConLeche.Verify.Denote.Closed
-import ConLeche.Verify.Denote.Inst
-import ConLeche.Verify.Denote.ErasedEq
-import ConLeche.Model.Rules.Sound
-import ConLeche.Semantics.Tower.TowerKit
-import ConLeche.Semantics.Tower.SumTower
-import ConLeche.Verify.Rules.Bridge
 import ConLeche.Verify.Inductives.RecCheckScope
+import ConLeche.Verify.Rules.Bridge
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Shift
+import ConLeche.Verify.Leaves
 
 public section
 
 /-!
-# The defeq tie: a class match reads alike
+# The defeq tie on values: a class match reads alike (task NOTERM, Gen bulk phase 2)
 
-The recursor check matches a recursor class against an instantiation the
-positivity check recorded PER COMPONENT (`targetClassMatch`, ruling
-2026-09-27): levels by `Level.isEquivList`, every parameter by the
-kernel's defeq — over the class's recursor prefix `pfvs`, with the
-block's members abstracted to holes on top.  At a `Prop`-valued class the
-class induction reads DECODINGS (the hole fits at the class's parameter
-FRAME), not merely readings of types: two instances whose majors read
-alike need not share a frame (`P Nat`, `P Bool`: both `{pt}`), which is
-why the match is per component and not one defeq of the two majors.
+The recursor check matches a recursor class against an instantiation the positivity check
+recorded PER COMPONENT (`targetClassMatch`, ruling 2026-09-27): levels by `Level.isEquivList`,
+every parameter by the kernel's defeq — over the class's prefix openers `pfvs`, with the block's
+members abstracted to holes on top (`targetAbs … (targetHoles formerTys |pfvs|)`).  What the
+model needs is that the FRAMES agree: every parameter pair has one value at the prefix.
 
-What the model needs is that the FRAMES agree: every parameter pair
-reads alike at every valuation of the prefix.  The defeq ran over the
-holes, so its soundness (`Rules.defeq_sound`, a conditional claim)
-equates the two readings, where neither is the point, at every valuation
-of the holes that carries values of the formers' types — in particular
-at the members' own values, where the abstraction reads as the concrete
-term (`targetAbs_read`); the holes sit above the prefix, so the concrete
-readings are the prefix-depth ones lifted (`denote_lift`).  A
-syntactically equal pair needs no defeq: the abstraction read at the
-members' values gives it directly.
+* `eval_canon` — moving to the openers at their own indices changes no value (`eval` reads no
+  annotation);
+* `eval_targetAbs` — the member abstraction read with the holes at the members' values is the
+  term itself;
+* `param_eval_eq` — one matched pair (`ParamMatch`) has one value at the prefix where neither
+  value is the point: a syntactically equal pair directly, a defeq pair by the conditional
+  `DefEqClaim` at the prefix extended by the holes (the old `param_read_eq`);
+* `params_eval_eq` — the pairwise conditional equations along the class match, upgraded to an
+  equation of the two parameter spines where both fit one telescope of types
+  (`FitsS.eq_of_cond_getD`);
+* `nodeFrameTieS_of` — `NodeFrameTieS` (TargetNodeList) from the claims at the constructors'
+  environment and the frames' premises (the old `genNodeFrameTie`).
 
-Parameters may be proofs, so a pair is equated here only where neither
-reading is the point.  The caller upgrades the pairwise conditional
-equations along the family's parameter telescope, which both spines fit
-(`spineFit_eq_of_cond`; `genNodeFrameTie`, `GenFrameTie.lean`).
-
-* `walkCtx_holes` — the prefix's walk context extended by the holes at
-  values of the formers' types;
-* `param_read_eq` — one matched pair (`ParamMatch`) reads alike at the
-  prefix where neither reading is the point;
-* `keyFrame_eq_of_params` — spines reading alike give one key frame
-  (whence one fit, one carrier, one index set: the parked `tie_fits`).
+The old Term half (`walkCtx_holes`, `readAgree_lift`, `keyFrame_eq_of_params`, the chain
+readings) is gone: there is no reading to lift.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open SetTheory
-
-open ConLeche.Term ConLeche.Verify
-open ConLeche (Env Expr Name Level CheckMode)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory.Tower (FitsS)
+open ConLeche (Env Expr Name Level NestCtx PosTree TargetMajor BlockShape ρ₀)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
 /-! ## The canonical move, syntactically -/
-
-/-- A frame list read backwards has the variable `i` at position `i`. -/
-theorem fvarList_rev_getElem {E : Nat} {L : List Expr} (hL : FvarList E L.reverse) {i : Nat}
-    {x : Expr} (hx : L[i]? = some x) : ∃ ty, x = .fvar i ty := by
-  have hlen : L.length = E := by rw [← List.length_reverse]; exact hL.1
-  have hi : i < E := by have := (List.getElem?_eq_some_iff.mp hx).1; omega
-  obtain ⟨ty, hty⟩ := hL.2.1 (E - 1 - i) (by omega)
-  rw [List.getElem?_reverse (by omega), show L.length - 1 - (E - 1 - i) = i by omega, hx,
-    Option.some.injEq] at hty
-  exact ⟨ty, by rw [hty]; congr 1; omega⟩
 
 /-- Moving to openers at their own indices is invisible to erasure. -/
 theorem canon_erasedEq {pfvs : List Expr}
@@ -201,224 +168,347 @@ theorem canon_leaves {pfvs : List Expr} :
       ConLeche.Expr.fvarLeaves] at hl
     exact ih h l hl
 
-/-! ## The prefix extended by the holes -/
+/-! ## The two moves, on values -/
 
-section Walk
+section Moves
 
-variable {envT : Env} {mT : EnvModel V envT} {φ : Name → Nat}
+variable {M : Name → List Nat → V} {φ : Name → Nat}
 
-/-- The holes' valuation slots: hole `t` of `k` sits at `k - 1 - t`. -/
-theorem consList_hole {hv : List V} {σ : Nat → V} {t : Nat} (ht : t < hv.length) :
-    consList hv σ (hv.length - 1 - t) = hv.getD t pt := by
-  rw [consList_getD_of_lt _ _ _ (by omega), show hv.length - 1 - (hv.length - 1 - t) = t by omega]
+/-- **Moving to the openers at their own indices changes no value.** -/
+theorem eval_canon {pfvs : List Expr}
+    (hp : ∀ (i : Nat) (x : Expr), pfvs[i]? = some x → ∃ ty, x = .fvar i ty)
+    {a : Expr} (ha : a.fvarsBelow pfvs.length) (σ : Nat → V) (ρ : BVarIdx → V) :
+    eval M φ σ ρ (ConLeche.targetCanonParams pfvs a) = eval M φ σ ρ a :=
+  eval_erasedEq σ (canon_erasedEq hp a ha) ρ
 
-/-- **The prefix's walk context extended by the holes**, at values `hv`
-of the formers' (closed) types. -/
-theorem walkCtx_holes
-    (hacl : ∀ (n : Name) (ψ : Name → Nat) (m k : Nat), (mT.acval n ψ).liftN m k = mT.acval n ψ)
-    {D : Nat} {L : List Expr} (hL : FvarList D L) {σ : Nat → V} {Δ : List Term}
-    (hW : WalkCtx V mT φ D σ Δ L) {formerTys : List Expr} {hv : List V}
-    (hvl : hv.length = formerTys.length)
-    (hformer : ∀ t, t < formerTys.length →
+/-- **The member abstraction, read with every hole at its member's value, is the term.** -/
+theorem eval_targetAbs {names : List Name} {lvls : List Level} {formerTys : List Expr}
+    {D : Nat} {σ : Nat → V}
+    (hH : ∀ (n : Name) (t : Nat), names.findIdx? (· == n) = some t →
+      t < formerTys.length → σ (D + t) = M n (lvls.map (Level.eval φ))) :
+    ∀ (e : Expr) (ρ : BVarIdx → V),
+      eval M φ σ ρ (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys D) e) =
+        eval M φ σ ρ e := by
+  intro e
+  induction e with
+  | bvar | fvar | sort | lit => intro ρ; rfl
+  | const n us =>
+    intro ρ
+    simp only [ConLeche.targetAbs]
+    split
+    · rename_i hus
+      have hus' : us = lvls := by simpa using hus
+      split
+      · rename_i t ht
+        rcases Nat.lt_or_ge t formerTys.length with hlt | hge
+        · rw [List.getD_eq_getElem?_getD, ConLeche.targetHoles, List.getElem?_map,
+            List.getElem?_range hlt, Option.map_some, Option.getD_some, eval_fvar, eval_const,
+            hH n t ht hlt, hus']
+        · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp [ConLeche.targetHoles]; omega),
+            Option.getD_none]
+      · rfl
+    · rfl
+  | app f a ihf iha => intro ρ; simp only [ConLeche.targetAbs, eval_app, ihf, iha]
+  | lam t b iht ihb =>
+    intro ρ; simp only [ConLeche.targetAbs, eval_lam, iht]; congr 1; funext x; exact ihb _
+  | forallE t b iht ihb =>
+    intro ρ; simp only [ConLeche.targetAbs, eval_forallE, iht]; congr 1; funext x; exact ihb _
+  | letE t v b iht ihv ihb => intro ρ; simp only [ConLeche.targetAbs, eval_letE, ihv, ihb]
+  | proj s i e ih => intro ρ; simp only [ConLeche.targetAbs, eval_proj, ih]
+
+end Moves
+
+/-! ## One matched pair -/
+
+section Pair
+
+variable {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+
+/-- The holes' leaves, at closed former types. -/
+theorem targetHoles_leaves {formerTys : List Expr} {D : Nat}
+    (hcl : ∀ t, t < formerTys.length → (formerTys.getD t default).hasFvar = false)
+    {h : Expr} (hh : h ∈ ConLeche.targetHoles formerTys D) {l : Nat × Expr}
+    (hl : l ∈ h.fvarLeaves) :
+    ∃ t, t < formerTys.length ∧ l = (D + t, formerTys.getD t default) := by
+  simp only [ConLeche.targetHoles, List.mem_map, List.mem_range] at hh
+  obtain ⟨t, ht, rfl⟩ := hh
+  simp only [ConLeche.Expr.fvarLeaves, List.mem_cons,
+    ConLeche.Expr.fvarLeaves_eq_nil_of_not_hasFvar (hcl t ht), List.not_mem_nil, or_false] at hl
+  exact ⟨t, ht, hl⟩
+
+/-- **One matched parameter pair has one value at the prefix, off the point** (the old
+`param_read_eq`): at a valuation `σ` placing the openers' leaves (`hσp`) and holding, at every
+hole, its member's value, a value of the (closed, graded) former type (`hfT`, `hH`), a pair the
+class match passed (`ParamMatch`) has one value where neither value is the point (the
+conditional `DefEqClaim`; a syntactically equal pair, everywhere). -/
+theorem param_eval_eq (hI : InferClaim env M φ) (hD : DefEqClaim env M φ)
+    {pfvs : List Expr}
+    (hp : ∀ (i : Nat) (x : Expr), pfvs[i]? = some x → ∃ ty, x = .fvar i ty ∧ ConLeche.ScB i ty)
+    (hpL : ∀ x ∈ pfvs, Expr.LeavesBounded x)
+    {names : List Name} {lvls : List Level} {formerTys : List Expr} {σ : Nat → V}
+    (hσp : ∀ x ∈ pfvs, FvarsOk M φ σ x)
+    (hfT : ∀ t, t < formerTys.length →
       (formerTys.getD t default).hasFvar = false ∧
       (formerTys.getD t default).looseBVarsBounded 0 = true ∧
-      ConstsBound envT (formerTys.getD t default) ∧
-      ∃ T : Term, denote mT.acval envT φ 0 (formerTys.getD t default) = some T ∧
-        (∀ σ : Nat → V, WellDenotedTy V σ T) ∧ ∀ σ : Nat → V, hv.getD t pt ∈ˢ interp V σ T) :
-    ∃ Δ', FvarList (D + formerTys.length) ((ConLeche.targetHoles formerTys D).reverse ++ L) ∧
-      WalkCtx V mT φ (D + formerTys.length) (consList hv σ) Δ'
-        ((ConLeche.targetHoles formerTys D).reverse ++ L) := by
-  have hacl1 : ∀ (n : Name) (ψ : Name → Nat) (k : Nat), (mT.acval n ψ).liftN 1 k = mT.acval n ψ :=
-    fun n ψ k => hacl n ψ 1 k
-  generalize hk : formerTys.length = k at *
-  let Ts : List Term := (List.range k).map fun t =>
-    (denote mT.acval envT φ 0 (formerTys.getD t default)).getD default
-  have hTsLen : Ts.length = k := by simp [Ts]
-  have hTsGet : ∀ t, t < k → ∃ T, Ts.getD t default = T ∧
-      denote mT.acval envT φ 0 (formerTys.getD t default) = some T ∧
-      Term.bvarsBelow 0 T ∧ (∀ σ : Nat → V, WellDenotedTy V σ T) ∧
-      ∀ σ : Nat → V, hv.getD t pt ∈ˢ interp V σ T := by
-    intro t ht
-    obtain ⟨hf, hb, -, T, hT, hG, hvT⟩ := hformer t ht
-    refine ⟨T, ?_, hT, bvarsBelow_of_reading (m := mT) (Expr.WScoped.of_not_hasFvar hf) hb hT,
-      hG, hvT⟩
-    have hT' := hT
-    rw [List.getD_eq_getElem?_getD] at hT'
-    simp [Ts, List.getD_eq_getElem?_getD, List.getElem?_range ht, hT']
-  have hL0 : FvarList (D + k) ((ConLeche.targetHoles formerTys D).reverse ++ L) := by
-    have h := fvarList_ihs hL formerTys (fun t ht => by
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ht
-      have := (hformer i (by omega)).1
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some] at this
-      exact Expr.WScoped.of_not_hasFvar this)
-    rw [hk] at h
-    exact h
-  have h := walkCtx_ihs hacl hL hW formerTys Ts hv (by rw [hTsLen, hk]) (by rw [hvl, hTsLen])
-    (fun t ht => by
-      rw [hTsLen] at ht
-      obtain ⟨T, hTe, hT, hcl, hG, hvT⟩ := hTsGet t ht
-      obtain ⟨hf, hb, hcb, -⟩ := hformer t ht
-      have hnl : ∀ l ∈ (formerTys.getD t default).fvarLeaves, Expr.fvar l.1 l.2 ∈ L := by
-        intro l hl
-        rw [ConLeche.Expr.fvarLeaves_eq_nil_of_not_hasFvar hf] at hl
-        exact nomatch hl
-      refine ⟨hnl, hb, hcb, ?_, fun σ _ => by rw [hTe]; exact hG σ, ?_⟩
-      · rw [hTe]
-        exact denote_depth_of_closed hacl1 hf (fun j => liftN_eq_self_of_closed hcl j 1) hT D
-      · rw [hTe]
-        exact hvT _)
-  rw [hTsLen] at h
-  exact ⟨_, hL0, h⟩
-
-/-! ## One matched pair reads alike -/
-
-/-- The concrete side of an abstraction read at the members' values. -/
-theorem readAgree_lift
-    (hacl1 : ∀ (n : Name) (ψ : Name → Nat) (k : Nat), (mT.acval n ψ).liftN 1 k = mT.acval n ψ)
-    {D k : Nat} {hvC : Nat → V} {o : Option Term} {A : Expr} (hA : Expr.WScoped D A)
-    (h : ReadAgree (AbsAgree V k 0 hvC) o (denote mT.acval envT φ (D + k) A))
-    {hv : List V} (hvl : hv.length = k) (hvget : ∀ t, t < k → hv.getD t pt = hvC t)
-    (σ : Nat → V) :
-    o.map (interp V (consList hv σ)) = (denote mT.acval envT φ D A).map (interp V σ) := by
-  rw [denote_lift hacl1 hA (D + k) (by omega), show D + k - D = k by omega] at h
-  cases ho : o with
-  | none =>
-    rw [ho] at h
-    cases hd : denote mT.acval envT φ D A with
-    | none => rfl
-    | some a => rw [hd] at h; exact nomatch h
-  | some x =>
-    rw [ho] at h
-    cases hd : denote mT.acval envT φ D A with
-    | none => rw [hd] at h; exact nomatch h
-    | some a =>
-      rw [hd] at h
-      obtain ⟨hval, -⟩ := h [] (consList hv σ) rfl (fun t ht => by
-        rw [← hvl] at ht ⊢
-        rw [consList_hole ht, hvget t (by omega)])
-      simp only [Option.map_some, Option.some.injEq]
-      rw [consList_nil] at hval
-      rw [hval, ← hvl, interp_liftN_consList]
-
-set_option maxHeartbeats 4000000 in
-/-- **One matched parameter pair reads alike at the prefix, off the
-point**: at a prefix walk context over the openers `pfvs`, with the holes
-valued at the members' own values `hv` (values of the formers' types,
-`hformer`; the abstraction read back, `hnames`), a pair the class match
-passed (`ParamMatch`) has one reading at the prefix's valuation where
-neither reading is the point (the conditional `Rules.defeq_sound`; a
-syntactically equal pair, everywhere). -/
-theorem param_read_eq
-    (hacl : ∀ (n : Name) (ψ : Name → Nat) (m k : Nat), (mT.acval n ψ).liftN m k = mT.acval n ψ)
-    (hin : Rules.RulesInputs V mT φ) {D : Nat} {pfvs : List Expr}
-    (hL : FvarList D pfvs.reverse) {σ : Nat → V} {Δ : List Term}
-    (hW : WalkCtx V mT φ D σ Δ pfvs.reverse)
-    {names : List Name} {lvls : List Level} {formerTys : List Expr} {hv : List V}
-    (hvl : hv.length = formerTys.length)
-    (hformer : ∀ t, t < formerTys.length →
-      (formerTys.getD t default).hasFvar = false ∧
-      (formerTys.getD t default).looseBVarsBounded 0 = true ∧
-      ConstsBound envT (formerTys.getD t default) ∧
-      ∃ T : Term, denote mT.acval envT φ 0 (formerTys.getD t default) = some T ∧
-        (∀ σ : Nat → V, WellDenotedTy V σ T) ∧ ∀ σ : Nat → V, hv.getD t pt ∈ˢ interp V σ T)
-    (hnames : ∀ (n : Name) (t : Nat), names.findIdx? (· == n) = some t →
-      t < formerTys.length ∧ ∃ ci : ConLeche.ConstantInfo, envT.find? n = some ci ∧
-        lvls.length = ci.toConstantVal.levelParams.length ∧
-        ∀ σ : Nat → V, interp V σ (mT.acval n (Level.substFn φ ci.toConstantVal.levelParams lvls))
-          = hv.getD t pt)
+      σ (pfvs.length + t) ∈ˢ eval M φ σ ρ₀ (formerTys.getD t default) ∧
+      WellDenotedTy M φ σ ρ₀ (formerTys.getD t default))
+    (hH : ∀ (n : Name) (t : Nat), names.findIdx? (· == n) = some t →
+      t < formerTys.length → σ (pfvs.length + t) = M n (lvls.map (Level.eval φ)))
     {a b : Expr}
-    (hm : ConLeche.ParamMatch (ConLeche.pureOps .verified) envT (D + formerTys.length)
-      (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys D)) pfvs a b) :
-    ∀ x y : V, (denote mT.acval envT φ D a).map (interp V σ) = some x →
-      (denote mT.acval envT φ D b).map (interp V σ) = some y → x ≠ pt → y ≠ pt →
-        x = y := by
-  intro x y hx hy hxn hyn
-  have hacl1 : ∀ (n : Name) (ψ : Name → Nat) (k : Nat), (mT.acval n ψ).liftN 1 k = mT.acval n ψ :=
-    fun n ψ k => hacl n ψ 1 k
+    (hm : ConLeche.ParamMatch (ConLeche.pureOps .verified) env (pfvs.length + formerTys.length)
+      (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)) pfvs a b) :
+    eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b := by
+  intro hna hnb
   obtain ⟨-, -, haf, hbf, hcase⟩ := hm
-  have hpl : pfvs.length = D := by rw [← List.length_reverse]; exact hL.1
-  have hp := fun i x (hx : pfvs[i]? = some x) => fvarList_rev_getElem hL hx
-  have haB : a.fvarsBelow pfvs.length := ConLeche.Expr.fvarsBelow_iff.mpr (ConLeche.Expr.fvarB_eq a ▸ haf)
-  have hbB : b.fvarsBelow pfvs.length := ConLeche.Expr.fvarsBelow_iff.mpr (ConLeche.Expr.fvarB_eq b ▸ hbf)
-  -- the canonical sides read as the parameters
-  have hpW : ∀ x ∈ pfvs, Expr.WScoped D x := fun x hx => hL.2.2 x (List.mem_reverse.mpr hx)
-  have hAW := ConLeche.targetCanonParams_WScoped hpW a haB
-  have hBW := ConLeche.targetCanonParams_WScoped hpW b hbB
-  have hAe := denote_erasedEq (acval := mT.acval) (env := envT) (φ := φ)
-    (canon_erasedEq hp a haB) D
-  have hBe := denote_erasedEq (acval := mT.acval) (env := envT) (φ := φ)
-    (canon_erasedEq hp b hbB) D
-  rw [← hAe] at hx
-  rw [← hBe] at hy
-  -- the abstraction read at the members' values
-  generalize hA : ConLeche.targetCanonParams pfvs a = A at *
-  generalize hB : ConLeche.targetCanonParams pfvs b = B at *
-  have hread := fun (X : Expr) => targetAbs_read (m := mT) (env := envT) (φ := φ) (names := names)
-    (lvls := lvls) (formerTys := formerTys) (B := D) (hvC := fun t => hv.getD t pt) hnames X 0
-    [] [] (LocList.nil _) (LocList.nil _)
-  simp only [ConLeche.Expr.instantiateList_nil, Nat.add_zero] at hread
-  have hrA := readAgree_lift (φ := φ) hacl1 hAW (hread A) hvl (fun t _ => rfl) σ
-  have hrB := readAgree_lift (φ := φ) hacl1 hBW (hread B) hvl (fun t _ => rfl) σ
-  rw [← hrA] at hx
-  rw [← hrB] at hy
+  have hp' : ∀ i x, pfvs[i]? = some x → ∃ ty, x = Expr.fvar i ty := fun i x h =>
+    let ⟨ty, h1, _⟩ := hp i x h; ⟨ty, h1⟩
+  have haB : a.fvarsBelow pfvs.length :=
+    ConLeche.Expr.fvarsBelow_iff.mpr (ConLeche.Expr.fvarB_eq a ▸ haf)
+  have hbB : b.fvarsBelow pfvs.length :=
+    ConLeche.Expr.fvarsBelow_iff.mpr (ConLeche.Expr.fvarB_eq b ▸ hbf)
+  -- the values of the two moves
+  have hval : ∀ e, e.fvarsBelow pfvs.length →
+      eval M φ σ ρ₀ (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)
+        (ConLeche.targetCanonParams pfvs e)) = eval M φ σ ρ₀ e := fun e he => by
+    rw [eval_targetAbs hH, eval_canon hp' he]
+  rw [← hval a haB] at hna
+  rw [← hval b hbB] at hnb
+  rw [← hval a haB, ← hval b hbB]
+  generalize hA : ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)
+    (ConLeche.targetCanonParams pfvs a) = A at *
+  generalize hB : ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)
+    (ConLeche.targetCanonParams pfvs b) = B at *
   rcases hcase with heq | ⟨⟨ta, hta⟩, ⟨tb, htb⟩, hd⟩
-  · rw [heq] at hx; exact Option.some.inj (hx.symm.trans hy)
-  -- the defeq branch: both sides read over the holes, and alike
-  obtain ⟨Δ', hL0, hW0⟩ := walkCtx_holes (σ := σ) hacl hL hW hvl hformer
-  have habsL : ∀ e : Expr, e.fvarsBelow pfvs.length →
-      ∀ l ∈ (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys D)
-        (ConLeche.targetCanonParams pfvs e)).fvarLeaves,
-        Expr.fvar l.1 l.2 ∈ (ConLeche.targetHoles formerTys D).reverse ++ pfvs.reverse := by
+  · rw [heq]
+  -- the frames and the placement of the two abstracted sides
+  have hpW : ∀ x ∈ pfvs, Expr.WScoped pfvs.length x := by
+    intro x hx
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem hx
+    obtain ⟨ty, rfl, hty⟩ := hp i x hi
+    have hil : i < pfvs.length := (List.getElem?_eq_some_iff.mp hi).1
+    unfold Expr.WScoped; exact ⟨hil, hty.1⟩
+  have hhW : ∀ h ∈ ConLeche.targetHoles formerTys pfvs.length,
+      Expr.WScoped (pfvs.length + formerTys.length) h := by
+    intro h hh
+    simp only [ConLeche.targetHoles, List.mem_map, List.mem_range] at hh
+    obtain ⟨t, ht, rfl⟩ := hh
+    unfold Expr.WScoped; exact ⟨by omega, Expr.WScoped.of_not_hasFvar (hfT t ht).1⟩
+  have hleaf : ∀ e, e.fvarsBelow pfvs.length → ∀ l ∈ (ConLeche.targetAbs names lvls
+      (ConLeche.targetHoles formerTys pfvs.length) (ConLeche.targetCanonParams pfvs e)).fvarLeaves,
+      (∃ x ∈ pfvs, l ∈ x.fvarLeaves) ∨
+        ∃ t, t < formerTys.length ∧ l = (pfvs.length + t, formerTys.getD t default) := by
     intro e he l hl
     rcases ConLeche.targetAbs_fvarLeaves _ l hl with h1 | ⟨h, hh, h1⟩
-    · obtain ⟨x, hx, hlx⟩ := canon_leaves e he l h1
-      refine List.mem_append_right _ (List.mem_reverse.mpr ?_)
-      obtain ⟨i, hi⟩ := List.getElem?_of_mem hx
-      obtain ⟨ty, rfl⟩ := hp i x hi
-      simp only [ConLeche.Expr.fvarLeaves, List.mem_cons] at hlx
-      rcases hlx with rfl | hlx
-      · exact hx
-      · exact List.mem_reverse.mp (hW.2.2.2.2.2.2 _ (List.mem_reverse.mpr hx) l hlx)
-    · have hh' := hh
-      simp only [ConLeche.targetHoles, List.mem_map, List.mem_range] at hh'
-      obtain ⟨t', ht', rfl⟩ := hh'
-      have hcl := (hformer t' ht').1
-      simp only [ConLeche.Expr.fvarLeaves, List.mem_cons,
-        ConLeche.Expr.fvarLeaves_eq_nil_of_not_hasFvar hcl, List.not_mem_nil, or_false] at h1
-      subst h1
-      exact List.mem_append_left _ (List.mem_reverse.mpr hh)
-  rw [← hA] at hta hd
-  rw [← hB] at htb hd
-  have hAL := habsL a haB
-  have hBL := habsL b hbB
-  have hWS0 := hW0.2.2.2.2.1
-  have hAb := ConLeche.infer_full_bvarClosed (Rules.inferTypeCore_bridge hta)
-  have hBb := ConLeche.infer_full_bvarClosed (Rules.inferTypeCore_bridge htb)
-  obtain ⟨aa, haa⟩ := acceptedReads_of mT φ hta (wscoped_of_leaves_mem hL0 _ hAL) hAb
-    (fun l hl => hWS0 _ (hAL l hl))
-  obtain ⟨ba, hba⟩ := acceptedReads_of mT φ htb (wscoped_of_leaves_mem hL0 _ hBL) hBb
-    (fun l hl => hWS0 _ (hBL l hl))
-  obtain ⟨hFrA, hCA, hGA⟩ := WalkCtx.subjOkL hacl1 hin hL0 hW0 hAL hAb haa
-    ⟨_, Rules.inferTypeCore_bridge hta⟩
-  obtain ⟨hFrB, hCB, hGB⟩ := WalkCtx.subjOkL hacl1 hin hL0 hW0 hBL hBb hba
-    ⟨_, Rules.inferTypeCore_bridge htb⟩
-  rw [← hA, haa, Option.map_some, Option.some.injEq] at hx
-  rw [← hB, hba, Option.map_some, Option.some.injEq] at hy
-  subst hx hy
-  -- the conditional claim: equal where neither reading is the point
-  have hS := hW0.2.1
-  exact Rules.defeq_sound hin (Rules.isDefEqCore_bridge hd) hFrA hFrB hCA.toS hCB.toS haa hba _
-    hS (hCA.leavesGr hS) (hCB.leavesGr hS) (hGA _ hS) (hGB _ hS) hxn hyn
+    · exact Or.inl (canon_leaves e he l h1)
+    · exact Or.inr (targetHoles_leaves (fun t ht => (hfT t ht).1) hh h1)
+  have hframe : ∀ e, e.fvarsBelow pfvs.length → ∀ te,
+      ConLeche.inferTypeCore .verified false env (pfvs.length + formerTys.length)
+        (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)
+          (ConLeche.targetCanonParams pfvs e)) = .ok te →
+      Frame (pfvs.length + formerTys.length) (ConLeche.targetAbs names lvls
+          (ConLeche.targetHoles formerTys pfvs.length) (ConLeche.targetCanonParams pfvs e)) ∧
+        FvarsOk M φ σ (ConLeche.targetAbs names lvls
+          (ConLeche.targetHoles formerTys pfvs.length) (ConLeche.targetCanonParams pfvs e)) := by
+    intro e he te hte
+    refine ⟨⟨ConLeche.targetAbs_WScoped hhW _
+        ((ConLeche.targetCanonParams_WScoped hpW e he).mono (Nat.le_add_right _ _)),
+      ConLeche.infer_full_bvarClosed (ConLeche.Rules.inferTypeCore_bridge hte),
+      fun l hl => ?_⟩, fun l hl => ?_⟩
+    · rcases hleaf e he l hl with ⟨x, hx, hlx⟩ | ⟨t, ht, rfl⟩
+      · exact hpL x hx l hlx
+      · exact (hfT t ht).2.1
+    · rcases hleaf e he l hl with ⟨x, hx, hlx⟩ | ⟨t, ht, rfl⟩
+      · exact hσp x hx l hlx
+      · exact ⟨(hfT t ht).2.2.1, (hfT t ht).2.2.2⟩
+  have hta' : ConLeche.inferTypeCore .verified false env (pfvs.length + formerTys.length) A
+      = .ok ta := hta
+  have htb' : ConLeche.inferTypeCore .verified false env (pfvs.length + formerTys.length) B
+      = .ok tb := htb
+  rw [← hA] at hta'
+  rw [← hB] at htb'
+  obtain ⟨hFA, hσA⟩ := hframe a haB ta hta'
+  obtain ⟨hFB, hσB⟩ := hframe b hbB tb htb'
+  rw [hA] at hFA hσA hta'
+  rw [hB] at hFB hσB htb'
+  have hgA := (hI hta' hFA σ hσA).1
+  have hgB := (hI htb' hFB σ hσB).1
+  exact hD hd hFA hFB σ hσA hσB hgA hgB hna hnb
 
-end Walk
+/-- **The class match's parameters have one value, positionwise, off the point.** -/
+theorem params_eval_cond (hI : InferClaim env M φ) (hD : DefEqClaim env M φ)
+    {pfvs : List Expr}
+    (hp : ∀ (i : Nat) (x : Expr), pfvs[i]? = some x → ∃ ty, x = .fvar i ty ∧ ConLeche.ScB i ty)
+    (hpL : ∀ x ∈ pfvs, Expr.LeavesBounded x)
+    {names : List Name} {lvls : List Level} {formerTys : List Expr} {σ : Nat → V}
+    (hσp : ∀ x ∈ pfvs, FvarsOk M φ σ x)
+    (hfT : ∀ t, t < formerTys.length →
+      (formerTys.getD t default).hasFvar = false ∧
+      (formerTys.getD t default).looseBVarsBounded 0 = true ∧
+      σ (pfvs.length + t) ∈ˢ eval M φ σ ρ₀ (formerTys.getD t default) ∧
+      WellDenotedTy M φ σ ρ₀ (formerTys.getD t default))
+    (hH : ∀ (n : Name) (t : Nat), names.findIdx? (· == n) = some t →
+      t < formerTys.length → σ (pfvs.length + t) = M n (lvls.map (Level.eval φ)))
+    {as bs : List Expr}
+    (hm : ConLeche.targetParamsDefEq (ConLeche.pureOps .verified) env
+      (pfvs.length + formerTys.length)
+      (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)) pfvs as bs
+        = .ok true) :
+    as.length = bs.length ∧ ∀ i, i < as.length →
+      (as.map (eval M φ σ ρ₀)).getD i pt ≠ pt → (bs.map (eval M φ σ ρ₀)).getD i pt ≠ pt →
+      (as.map (eval M φ σ ρ₀)).getD i pt = (bs.map (eval M φ σ ρ₀)).getD i pt := by
+  obtain ⟨hl, hall⟩ := ConLeche.targetParamsDefEq_true hm
+  refine ⟨hl, fun i hi ha hb => ?_⟩
+  have hib : i < bs.length := hl ▸ hi
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hi,
+    List.getElem?_eq_getElem hib, Option.map_some, Option.getD_some] at ha hb ⊢
+  exact param_eval_eq hI hD hp hpL hσp hfT hH
+    (hall i _ _ (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hib)) ha hb
 
-/-! ## One key frame -/
+end Pair
 
-/-- Key frames of spines reading alike agree (whence one hole fit, one
-carrier, one index set — the parked `tie_fits`). -/
-theorem keyFrame_eq_of_params {dsa₁ dsa₂ : List Term} {hi : Nat} {ρ : Nat → V}
-    (h : dsa₁.map (interp V ρ) = dsa₂.map (interp V ρ)) :
-    keyFrame dsa₁ hi ρ = keyFrame dsa₂ hi ρ := by
-  unfold keyFrame; rw [h]
+/-! ## At the prefix: the holes added on top -/
+
+section Prefix
+
+variable {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+
+/-- The prefix valuation `σ` below `D`, the hole values `hv` from `D` on. -/
+@[expose] noncomputable def holeVal (σ : Nat → V) (D : Nat) (hv : List V) : Nat → V :=
+  fun l => if l < D then σ l else hv.getD (l - D) empty
+
+theorem holeVal_lt {σ : Nat → V} {D : Nat} {hv : List V} {l : Nat} (h : l < D) :
+    holeVal σ D hv l = σ l := by simp [holeVal, h]
+
+theorem holeVal_hole {σ : Nat → V} {D : Nat} {hv : List V} (t : Nat) :
+    holeVal σ D hv (D + t) = hv.getD t empty := by
+  simp [holeVal, show ¬ D + t < D by omega]
+
+/-- A leaf-placement below `D` moves to `holeVal`. -/
+theorem fvarsOk_holeVal {σ : Nat → V} {D : Nat} {hv : List V} {x : Expr}
+    (hw : Expr.WScoped D x) (h : FvarsOk M φ σ x) : FvarsOk M φ (holeVal σ D hv) x := by
+  intro l hl
+  have hlt := fvarLeaves_lt_of_fvarsBelow hw.fvarsBelow hw l hl
+  obtain ⟨h1, h2, h3⟩ := h l hl
+  have hlw : Expr.WScoped l.1 l.2 := (ConLeche.Expr.WScoped_leaves x hw l hl).2
+  have hag : ∀ l', l' < l.1 → σ l' = holeVal σ D hv l' := fun l' hl' =>
+    (holeVal_lt (by omega)).symm
+  refine ⟨?_, ?_, ?_⟩
+  · rw [holeVal_lt hlt, ← eval_congr_σ hag ρ₀ hlw.fvarsBelow]; exact h1
+  · exact (WD_congr_σ hag ρ₀ hlw.fvarsBelow).mp h2
+  · rw [← eval_congr_σ hag ρ₀ hlw.fvarsBelow]; exact h3
+
+/-- **The class match's parameters at the prefix** (`params_eval_cond` at the prefix valuation
+`σ` extended by the holes' values `hv`): positionwise one value off the point. -/
+theorem params_eval_cond_prefix (hI : InferClaim env M φ) (hD : DefEqClaim env M φ)
+    {pfvs : List Expr}
+    (hp : ∀ (i : Nat) (x : Expr), pfvs[i]? = some x → ∃ ty, x = .fvar i ty ∧ ConLeche.ScB i ty)
+    (hpL : ∀ x ∈ pfvs, Expr.LeavesBounded x)
+    {names : List Name} {lvls : List Level} {formerTys : List Expr} {σ : Nat → V}
+    (hσp : ∀ x ∈ pfvs, FvarsOk M φ σ x) {hv : List V}
+    (hfT : ∀ t, t < formerTys.length →
+      (formerTys.getD t default).hasFvar = false ∧
+      (formerTys.getD t default).looseBVarsBounded 0 = true ∧
+      hv.getD t empty ∈ˢ eval M φ σ ρ₀ (formerTys.getD t default) ∧
+      WellDenotedTy M φ σ ρ₀ (formerTys.getD t default))
+    (hH : ∀ (n : Name) (t : Nat), names.findIdx? (· == n) = some t →
+      t < formerTys.length → hv.getD t empty = M n (lvls.map (Level.eval φ)))
+    {as bs : List Expr}
+    (hm : ConLeche.targetParamsDefEq (ConLeche.pureOps .verified) env
+      (pfvs.length + formerTys.length)
+      (ConLeche.targetAbs names lvls (ConLeche.targetHoles formerTys pfvs.length)) pfvs as bs
+        = .ok true) :
+    as.length = bs.length ∧ ∀ i, i < as.length →
+      (as.map (eval M φ σ ρ₀)).getD i pt ≠ pt → (bs.map (eval M φ σ ρ₀)).getD i pt ≠ pt →
+      (as.map (eval M φ σ ρ₀)).getD i pt = (bs.map (eval M φ σ ρ₀)).getD i pt := by
+  have hpW : ∀ x ∈ pfvs, Expr.WScoped pfvs.length x := by
+    intro x hx
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem hx
+    obtain ⟨ty, rfl, hty⟩ := hp i x hi
+    have hil : i < pfvs.length := (List.getElem?_eq_some_iff.mp hi).1
+    unfold Expr.WScoped; exact ⟨hil, hty.1⟩
+  obtain ⟨hl, hall⟩ := params_eval_cond (σ := holeVal σ pfvs.length hv) hI hD hp hpL
+    (fun x hx => fvarsOk_holeVal (hpW x hx) (hσp x hx))
+    (fun t ht => by
+      obtain ⟨h1, h2, h3, h4⟩ := hfT t ht
+      refine ⟨h1, h2, ?_, (WD_fvar_irrel h1 _ _ ρ₀).mp h4.1, ?_⟩
+      · rw [holeVal_hole, eval_fvar_irrel h1 _ σ]; exact h3
+      · rw [eval_fvar_irrel h1 _ σ]; exact h4.2)
+    (fun n t hn ht => by rw [holeVal_hole]; exact hH n t hn ht) hm
+  obtain ⟨-, hpairs⟩ := ConLeche.targetParamsDefEq_true hm
+  -- every parameter lies below the openers, so it reads alike at `σ`
+  have hbelow : ∀ (cs : List Expr), (∀ (i : Nat) (e : Expr), cs[i]? = some e → ConLeche.Expr.fvarB e ≤ pfvs.length) →
+      cs.map (eval M φ (holeVal σ pfvs.length hv) ρ₀) = cs.map (eval M φ σ ρ₀) := by
+    intro cs hcs
+    refine List.ext_getElem (by simp) fun i h1 _ => ?_
+    simp only [List.getElem_map]
+    have hcl : i < cs.length := by simpa using h1
+    have hf := hcs i _ (List.getElem?_eq_getElem hcl)
+    exact eval_congr_σ (fun l hl => holeVal_lt hl) ρ₀
+      (ConLeche.Expr.fvarsBelow_iff.mpr (ConLeche.Expr.fvarB_eq _ ▸ hf))
+  have hA := hbelow as fun i e h => by
+    have hib : i < bs.length := hl ▸ (List.getElem?_eq_some_iff.mp h).1
+    exact (hpairs i e _ h (List.getElem?_eq_getElem hib)).2.2.1
+  have hB := hbelow bs fun i e h => by
+    have hia : i < as.length := hl.symm ▸ (List.getElem?_eq_some_iff.mp h).1
+    exact (hpairs i _ e (List.getElem?_eq_getElem hia) h).2.2.2.1
+  rw [hA, hB] at hall
+  exact ⟨hl, hall⟩
+
+end Prefix
+
+/-! ## The frame tie at a node list -/
+
+section Tie
+
+variable {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {p : BlockShape}
+  {formerTys : List Expr} {C : TgtClsS V} {Mj : Nat → TargetMajor} {ns : List PosTree}
+  {ψ : Name → Nat} {xs : List V} {K : Nat}
+
+/-- **`NodeFrameTieS` from the claims and the frames' premises** (the old `genNodeFrameTie`):
+at a live class matching a listed node, the class match's parameter pairs have one value at the
+prefix off the point (`params_eval_cond_prefix`, the holes at the members' values), and both
+parameter spines fit one telescope of types, so they are equal (`FitsS.eq_of_cond_getD`).
+Premises, per live related pair: the class's openers canonical and placed at the prefix
+(`hpre`), the holes' values (`hholes`: the members' values, in the closed graded former types),
+and the shared telescope (`hfit`: the class's parameters fit it at a live class, the node's true
+frame — the read-back key — at a live node). -/
+theorem nodeFrameTieS_of (hI : InferClaim envC mC.M ψ) (hD : DefEqClaim envC mC.M ψ)
+    (hpre : ∀ c, c < K → C.Live xs c →
+      (∀ (i : Nat) (x : Expr), (Mj c).pfvs[i]? = some x →
+        ∃ ty, x = .fvar i ty ∧ ConLeche.ScB i ty) ∧
+      (∀ x ∈ (Mj c).pfvs, Expr.LeavesBounded x) ∧
+      ∀ x ∈ (Mj c).pfvs, FvarsOk mC.M ψ (prefixVal xs) x)
+    (hholes : ∃ hv : List V,
+      (∀ t, t < formerTys.length →
+        (formerTys.getD t default).hasFvar = false ∧
+        (formerTys.getD t default).looseBVarsBounded 0 = true ∧
+        hv.getD t empty ∈ˢ eval mC.M ψ σ₀ ρ₀ (formerTys.getD t default) ∧
+        WellDenotedTy mC.M ψ σ₀ ρ₀ (formerTys.getD t default)) ∧
+      ∀ (n : Name) (t : Nat), p.memberNames.findIdx? (· == n) = some t →
+        t < formerTys.length → hv.getD t empty = mC.M n ((p.lps.map Level.param).map (Level.eval ψ)))
+    (hfit : ∀ c, c < K → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t → C.Live xs c →
+      ∃ (n : Nat) (T : ConLeche.SetTheory.Tower.TeleS V n), TeleTy T ∧
+        FitsS T ((Mj c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀)) ∧
+        FitsS T ((t.key.ds.map (nodeRb ctx t.occ)).map (eval mC.M ψ (prefixVal xs) ρ₀))) :
+    NodeFrameTieS envC mC ctx p formerTys C Mj ns ψ xs K := by
+  intro c hc t ht hNM hl
+  obtain ⟨n, T, hT, hfa, hfb⟩ := hfit c hc t ht hNM hl
+  obtain ⟨-, -, hmatch⟩ := hNM
+  obtain ⟨-, hdefeq⟩ := ConLeche.targetClassMatch_true hmatch
+  obtain ⟨hp, hpL, hσp⟩ := hpre c hc hl
+  obtain ⟨hv, hfT, hH⟩ := hholes
+  obtain ⟨-, hcond⟩ := params_eval_cond_prefix (σ := prefixVal xs) hI hD hp hpL hσp
+    (fun t ht => by
+      obtain ⟨h1, h2, h3, h4⟩ := hfT t ht
+      refine ⟨h1, h2, ?_, (WD_fvar_irrel h1 _ _ ρ₀).mp h4.1, ?_⟩
+      · rw [eval_fvar_irrel h1 _ σ₀]; exact h3
+      · rw [eval_fvar_irrel h1 _ σ₀]; exact h4.2)
+    hH hdefeq
+  refine FitsS.eq_of_cond_getD hT hfa hfb fun i hi ha hb => ?_
+  have hla := hfa.length_eq
+  simp only [List.length_map] at hla
+  exact hcond i (by omega) ha hb
+
+end Tie
 
 end ConLeche.Model

@@ -2,9 +2,9 @@ module
 
 public import ConLeche.Semantics.EvalKit
 public import ConLeche.SetModel.BasisTypes
-public import ConLeche.Kernel.Basis.Nat
-public import ConLeche.Kernel.Basis.Empty
-public import ConLeche.Kernel.Basis.False
+import ConLeche.Kernel.Basis.Nat
+import ConLeche.Kernel.Basis.Empty
+import ConLeche.Kernel.Basis.False
 
 @[expose] public section
 

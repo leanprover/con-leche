@@ -564,7 +564,7 @@ levels, instantiated at the parameters) fit where the record's index telescope d
       ∀ is : List V, FitsS ((genClsS m.M ψ g rd DB Dc mc cvc).ids xs c) is →
         FitsS (evalTele m.M ψ (setFs σ₀ 0 xs) (genCi g rd c).nIdx ρ₀ ty) is
 
-/-- **THE SPLIT OF THE RUN'S GENERATED FAMILY**, at every level assignment: the run's family
+/-- **The split's premises of the run's generated family**, at every level assignment: the run's family
 `genFamOf` at its class data `genClsS`, from the block's link to its member classes
 (`GenBlockLinkS`), the outside classes' records (`GenOutLinkS`), the claims' model premise
 (`OffBase`), the generator's scoping (`hg`), the classes' constructor names (`GenCtorNamesS`),
@@ -572,6 +572,54 @@ the `ih` index counts (`hidx`), the class counts (`hnCt`), the declared construc
 (`hdecl`, by `genDeclS_of` from the records and `GenDeclResS`), the large-elimination criterion
 (`lic`) and the class induction (`ind`: `genClsS_classInd` at a plain block, `GenClassIndS`
 with outside classes). -/
+theorem genSplitHyps_run
+    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nb pos
+      block out)
+    (mC : EnvModelS V envC) (hoff : OffBase envC mC.M)
+    {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hg : ClassGenScoped R.g) (hL : GenBlockLinkS mC R.g R.rd out.length DB)
+    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
+    (hnd : GenCtorNamesS R.g)
+    (hnCt : ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      j < (R.g.ctors.getD (genClsOf R.rd c) []).length)
+    (hidx : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
+      ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
+      ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
+        R.g.pre.length = some (fvs, res) →
+      ConLeche.targetPiDomsWith fvs (genCtorAt R.g R.rd c j).tyN = some ws →
+      R.g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
+        (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (bs, idx) →
+      idx.length = (genCi R.g R.rd (genRecIdx R.rd q.2.1)).nIdx)
+    (hdecl : ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      GenDeclS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c j)
+    (lic : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).ℓ ≠ 0 →
+      ∀ c, c < out.length →
+      ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).w ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c)
+        = 0 →
+      ∀ i, i ∈ˢ (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Is xs c →
+      ∀ j fs j' fs', (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j fs →
+        (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j' fs' → j = j' ∧ fs = fs')
+    (ind : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
+      (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ClassInd out.length
+        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).call xs) xs) :
+    ∀ ψ, GenSplitHyps mC R.g R.rd out.length (genRunTys out) ψ
+      (genClsS mC.M ψ R.g R.rd DB Dc mc cvc)
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)) := by
+  intro ψ
+  refine genSplitHyps_of (genSplitRunS_of_run R mC hoff ψ hg (fun c hc => ?_)
+    (fun c hc j hj => genRuleRunS_of_run R hnd hc (hnCt ψ c hc j hj)
+      (hidx c hc j (hnCt ψ c hc j hj)))
+    (hdecl ψ) (lic ψ) (ind ψ))
+  cases hm : (genCi R.g R.rd c).member with
+  | some t => exact genClsReadS_member hg hL hc hm
+  | none =>
+    obtain ⟨hrec, hul, hlen, hix, hids⟩ := hO c hc hm
+    exact genClsReadS_out hm hrec hul hlen hix (hids ψ)
+
+
+/-- **THE SPLIT OF THE RUN'S GENERATED FAMILY**, at every level assignment (`genSplitHyps_run`). -/
 theorem genFamOf_split_run
     (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nb pos
       block out)
@@ -604,17 +652,8 @@ theorem genFamOf_split_run
     (ind : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
       (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ClassInd out.length
         ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).call xs) xs) :
-    ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).Split := by
-  intro ψ
-  refine genFamOf_split_of (genSplitRunS_of_run R mC hoff ψ hg (fun c hc => ?_)
-    (fun c hc j hj => genRuleRunS_of_run R hnd hc (hnCt ψ c hc j hj)
-      (hidx c hc j (hnCt ψ c hc j hj)))
-    (hdecl ψ) (lic ψ) (ind ψ))
-  cases hm : (genCi R.g R.rd c).member with
-  | some t => exact genClsReadS_member hg hL hc hm
-  | none =>
-    obtain ⟨hrec, hul, hlen, hix, hids⟩ := hO c hc hm
-    exact genClsReadS_out hm hrec hul hlen hix (hids ψ)
+    ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).Split := fun ψ =>
+  genFamOf_split (genSplitHyps_run R mC hoff hC hg hL hO hnd hnCt hidx hdecl lic ind ψ)
 
 end Run
 

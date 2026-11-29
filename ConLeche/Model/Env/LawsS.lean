@@ -4,7 +4,7 @@ public import ConLeche.Semantics.EvalKit
 public import ConLeche.Semantics.DivModEval
 public import ConLeche.Verify.ProjTele
 public import ConLeche.Verify.EnvGuards
-public import ConLeche.Verify.EnvWF
+import ConLeche.Verify.EnvWF
 public import ConLeche.SetModel.Tower
 
 public section
@@ -123,14 +123,17 @@ values. -/
       appList (M ConLeche.eqName [u]) [A, a, b] = eqv a b ∧
         SpineOk (M ConLeche.eqName [u]) [A, a, b]
 
-/-- **The compiler-trust opaques are the identity** (`ReduceOps`). -/
+/-- **The compiler-trust opaques are the identity** (`ReduceOps`), at their arity: the
+operation and its element type are level-free (the pin), so the law reads them at `[]` (task
+NOTERM, L6c: a law at every level list forced the leaf off its arity to be the identity, not
+the point where the type is a truth value, so two proofs of one statement at such a name would
+not get one value). -/
 @[expose] def ReduceOpsS (env : Env) (M : Name → List Nat → V) : Prop :=
   ∀ c ∈ ConLeche.reduceOpNames, ∀ cv : ConstantVal,
     env.find? c = some (.axiomInfo cv) →
     ConstantVal.matchesPin cv (ConLeche.reduceOpCvA c) = true →
     (env.find? (ConLeche.reduceElemName c)).isSome = true ∧
-    ∀ (vals : List Nat) (x : V), x ∈ˢ M (ConLeche.reduceElemName c) vals →
-      SetTheory.app (M c vals) x = x
+    ∀ x : V, x ∈ˢ M (ConLeche.reduceElemName c) [] → SetTheory.app (M c []) x = x
 
 /-! ## The family facts -/
 
@@ -224,6 +227,24 @@ telescope after its first `ps.length` binders, instantiated at `ps`. -/
 @[expose] def TeleSkipFitS (M : Name → List Nat → V) (φ : Name → Nat) (T : Expr)
     (ps fs : List V) : Prop :=
   FitsS (evalTele M φ σ₀ fs.length (pushList ps ρ₀) (piBody ps.length T)) fs
+
+/-- **The fired constructor's parameters agree with the recursor's where the constructor
+application is the point** (the case-3 parameter comparison the ι step runs, `(U)`'s
+antecedents; task NOTERM Gen bulk): at a `.plain` firing the parameters with the prefix's
+leading values, at a `.nested` one with the pins under the prefix, wherever neither is the
+point.  `RecRuleLawS` takes it as a premise of the ι equation: at a `Prop` class the
+constructor's own parameters are otherwise unrelated to the recursor's, and the reduct's
+application clauses fail. -/
+@[expose] def ParamsAgreeS (M : Name → List Nat → V) (φ : Name → Nat) (cv : ConstantVal)
+    (us : List Level) (rl : RecRule) (usj : List Level) (xs ys : List V) (cnP mI rP : Nat) :
+    Prop :=
+  (RecRule.fire rl = .plain → ctorApp M φ rl usj ys = pt →
+    ∀ i, i < cnP → i < mI →
+      ys.getD i empty ≠ pt → xs.getD i empty ≠ pt → ys.getD i empty = xs.getD i empty) ∧
+  (∀ lvls pins, RecRule.fire rl = .nested lvls pins → ctorApp M φ rl usj ys = pt →
+    ∀ i, i < cnP →
+      ys.getD i empty ≠ pt → pinVal M φ cv us pins i (xs.take rP) ≠ pt →
+      ys.getD i empty = pinVal M φ cv us pins i (xs.take rP))
 
 /-- **The ι case split's environment facts, one rule** (`RecRuleExtra`; see its docstring in
 `Laws.lean` for the K/(S)/(T)/(P)/(U) clauses), on values. -/
@@ -349,6 +370,7 @@ application clauses wherever the recursor's and the constructor's spines fit. -/
       (ctorApp M φ rl usj ys = pt → IotaIndexPinS M φ TVj ys.length ys cnP mI rP xs) →
       FitsS (teleS M φ (mI + 1) TV) (xs ++ [ctorApp M φ rl usj ys]) →
       FitsS (teleS M φ ys.length TVj) ys →
+      ParamsAgreeS M φ cv us rl usj xs ys cnP mI rP →
       appList (M n (lv φ us)) (xs ++ [ctorApp M φ rl usj ys]) =
           appList (evalS M φ rhs) (xs.take rP ++ ys.drop cnP) ∧
         SpineOk (evalS M φ rhs) (xs.take rP ++ ys.drop cnP))

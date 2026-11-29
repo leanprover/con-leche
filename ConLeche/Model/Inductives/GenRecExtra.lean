@@ -130,12 +130,14 @@ holding. -/
         IotaIndexPinS M φ (cvj.type.instantiateLevelParams cvj.levelParams usj) ys.length ys
           cnP mI rP xs) ∧
       FitsS (teleS M φ ys.length (cvj.type.instantiateLevelParams cvj.levelParams usj)) ys ∧
+      ParamsAgreeS M φ cv us rl usj xs ys cnP mI rP ∧
       ctorApp M φ rl usj ys = a
 
 /-- **The fired ι law** (`RecRuleLawS`'s third conjunct), as `genRuleIota_of` gives it. -/
 @[expose] def GenIotaS (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (n : Name)
     (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) : Prop :=
   RuleSpineS env M φ cv mI rP rl fun us usj xs ys cnP =>
+    ParamsAgreeS M φ cv us rl usj xs ys cnP mI rP →
     appList (M n (lv φ us)) (xs ++ [ctorApp M φ rl usj ys]) =
         appList (evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
           (xs.take rP ++ ys.drop cnP) ∧
@@ -164,10 +166,9 @@ theorem genExtra_K {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
         SpineOk (evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
           (xs.take rP) := by
   intro xs a hxl hfit
-  obtain ⟨cvj, cnP, cnF, iT, usj, ys, hfj, hyl, hyd, husj, hsub, hsp, hpin, hfitj, rfl⟩ :=
+  obtain ⟨cvj, cnP, cnF, iT, usj, ys, hfj, hyl, hyd, husj, hsub, hsp, hpin, hfitj, hpa, rfl⟩ :=
     hw us hus xs _ hxl hfit
-  have h := hι us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
-  simp only at h
+  have h := hι us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj hpa
   rw [hyd, List.append_nil] at h
   exact h
 
