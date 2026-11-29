@@ -23,6 +23,7 @@ public import ConLeche.Verify.Driver.Main
 public import ConLeche.Verify.Cached.MainC
 public import ConLeche.Model.StreamConsts
 public import ConLeche.Model.Fold
+public import ConLeche.Model.IndTier
 public import ConLeche.Model.Capstone
 public import ConLeche.Semantics.DeclWF
 public section
