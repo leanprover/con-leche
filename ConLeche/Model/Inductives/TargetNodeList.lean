@@ -140,6 +140,18 @@ structure NodeListFactsS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx)
   /-- the stacks are progressively scoped -/
   sc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ
 
+/-! ## A clause's own `trans` -/
+
+/-- **`trans` at the TRUE frame itself** (node `0`, whose only admissible frame is its true
+one): the clause's `fitsMono` along `Y ≤ carrier`. -/
+theorem lfpS_trans_self {M : Name → List Nat → V} {D : LfpDatumS V} (hcl : LfpClauseS M D)
+    {ψ : Name → Nat} {ps : List V} (hp : FitsS (D.params ψ) ps) {Y : Nat → V}
+    (hY : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) Y)
+    (hle : TupleLe D.N (D.idx ψ ps) Y (D.carrier ψ ps)) {t : V} {c j : Nat} {fs : List V}
+    (hc : c < D.N) (hf : D.HFits ψ ps Y t c j fs) :
+    D.HFits ψ ps (D.carrier ψ ps) t c j fs :=
+  hcl.fitsMono ψ ps hp Y _ hY (lfpTuple_mem _ _ _ _) hle c hc t j fs hf
+
 /-! ## The dynamic part, and the presentation -/
 
 section Build
