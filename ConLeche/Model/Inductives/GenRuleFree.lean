@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRuleSyn
-public import ConLeche.Verify.Denote.ConstsBound
+public import ConLeche.Verify.ConstsBound
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Inductives.NestScope

@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.ContKeyS
 public import ConLeche.Model.Inductives.ContAccRelS
 import ConLeche.Model.Inductives.PosDerivShape
 import ConLeche.Verify.Inductives.PosNodes
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Model.Inductives.BlockFormersS
 import ConLeche.Model.RulesS.OpenKit
 import ConLeche.Verify.SubstFvars

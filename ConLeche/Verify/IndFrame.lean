@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.Denote.TeleOpen
+public import ConLeche.Verify.TeleOpen
 import ConLeche.Verify.Leaves
 
 public section
@@ -20,7 +20,6 @@ set_option linter.unusedVariables false
 
 namespace ConLeche.Verify
 
-open ConLeche.Term
 
 /-- Indexing a list by its own `range` is mapping it. -/
 theorem map_range_getD {α β : Type} [Inhabited α] (xs : List α)

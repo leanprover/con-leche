@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.Env.CanonCrest
 public import ConLeche.Model.Cover
 public import ConLeche.Verify.EnvExt
 
@@ -17,7 +16,7 @@ constants keep their old names' entries (`findTable_of_added`).
 
 namespace ConLeche.Model
 open ConLeche.Semantics
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 open ConLeche (Env Expr Name ConstantVal ConstantInfo IndCaps pureOps)
 
@@ -55,28 +54,5 @@ theorem familyTelescope_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) {c
       = ConLeche.familyTelescope (pureOps .verified) env₁ cv caps := by
   unfold ConLeche.familyTelescope ConLeche.reducedFormer
   rw [whnfTelescope_ext hx _ 0 hr]
-
-/-- **What the knot reads of an environment past the term in hand**, off the carrier. -/
-theorem EnvModelM.storedFacts {env : Env} (mp : EnvModelM V env) (hN : NatFacts env) :
-    StoredFacts env where
-  wf := mp.base2.wf
-  natTrio := hN.trio
-  recCtors := mp.base2.rec_ctors
-  tableCtors := fun _ _ hf => by
-    obtain ⟨-, -, -, -, cvC, _, hc, -⟩ := mp.base2.proj_ok _ _ hf
-    rw [hc]; rfl
-  boolCtors := by
-    have hg : ∀ c, c ∈ ConLeche.natOpNames → (c = ConLeche.natBeqName ∨ c = ConLeche.natBleName) →
-        (env.find? c).isSome = true →
-        (env.find? ConLeche.boolTrueName).isSome = true ∧
-          (env.find? ConLeche.boolFalseName).isSome = true := by
-      intro c hmemc hc hs
-      obtain ⟨-, -, hb⟩ := ConLeche.natOpGuard_inv (natOpGuardLaw_of mp c (Or.inl hmemc) hs).1
-      obtain ⟨⟨ciT, hT, -⟩, ⟨ciF, hF', -⟩⟩ := hb (by rcases hc with h | h <;> simp [h])
-      rw [hT, hF']
-      exact ⟨rfl, rfl⟩
-    rintro (h | h)
-    · exact hg _ (by simp [ConLeche.natOpNames]) (Or.inl rfl) h
-    · exact hg _ (by simp [ConLeche.natOpNames]) (Or.inr rfl) h
 
 end ConLeche.Model

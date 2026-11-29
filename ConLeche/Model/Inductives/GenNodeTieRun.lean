@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.GenNodeListRun
 public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.Inductives.GenParamsLive
 import ConLeche.Model.Inductives.GenSplitS
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.GenNodeFacts
 import ConLeche.Model.Inductives.GenExtraRun

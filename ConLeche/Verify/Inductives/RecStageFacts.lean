@@ -2,12 +2,13 @@ module
 
 public import ConLeche.Verify.Inductives.RecStage
 public import ConLeche.Verify.Extend.Recs
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Shift
 import ConLeche.Verify.Leaves
+import ConLeche.Verify.Level
 import ConLeche.Verify.Inductives.DirectGen
 public import ConLeche.Rules.Rel
-public import ConLeche.Verify.Denote.ConstsBound
+public import ConLeche.Verify.ConstsBound
 public import ConLeche.Verify.InferLeaves
 
 public section

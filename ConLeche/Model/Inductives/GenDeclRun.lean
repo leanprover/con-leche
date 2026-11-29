@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.GenRunRowsMF
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Model.Inductives.NestPosOut
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Rules.InferBridge
 import ConLeche.Verify.Deep
 import ConLeche.Verify.InferLemmas

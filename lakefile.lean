@@ -98,7 +98,7 @@ lean_lib ConLechePinCerts where
 -- this and nothing here may import it.
 @[default_target]
 lean_lib ConLecheBase where
-  roots := #[`ConLeche, `ConLeche.Term, `ConLeche.SetModel, `ConLeche.Semantics]
+  roots := #[`ConLeche, `ConLeche.SetModel, `ConLeche.Semantics]
 
 -- The graded-model lane (task #161 S2): the `WellDenoted` bit carriers, the
 -- de-basing's `EnvModel`/`EnvModelM`, the per-rule `…P` quarters and rows,

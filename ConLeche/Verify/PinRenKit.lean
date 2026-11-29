@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.PinRen
-public import ConLeche.Verify.Denote.Install
+public import ConLeche.Verify.InstallGuards
 
 public section
 

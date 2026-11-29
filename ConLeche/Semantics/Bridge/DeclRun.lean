@@ -30,7 +30,7 @@ guards-only.  The reserved names' check (`basisNamesOk`) is `DeclRun`'s own conj
 
 namespace ConLeche.Semantics
 
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 variable {pins : List NatOpPinSet}
 

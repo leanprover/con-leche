@@ -11,7 +11,7 @@ import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.GenNodeCalls
 import ConLeche.Model.Inductives.GenRuleSyn
 import ConLeche.Model.Inductives.GenRuleDecS
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.EnvExt

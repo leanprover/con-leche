@@ -7,7 +7,7 @@ public import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.ReplaceApps
-public import ConLeche.Verify.Denote.IndFrame
+public import ConLeche.Verify.IndFrame
 import ConLeche.Verify.InferLemmas
 public import ConLeche.Verify.InferLeaves
 

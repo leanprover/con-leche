@@ -6,7 +6,7 @@ import ConLeche.Verify.Deep
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Model.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.NestCallSyn
 

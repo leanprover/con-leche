@@ -3,7 +3,6 @@ module
 import ConLeche.Model.IotaReadSem
 public import ConLeche.Model.Install
 public import ConLeche.Verify.IsModelRecords
-import ConLeche.Verify.Resolves
 import ConLeche.Verify.InstLevels
 import ConLeche.Model.RulesS.IotaSound
 
@@ -142,6 +141,22 @@ theorem fits_rule_transfer {env : Env} (m : EnvModelS V env)
       simp)]
     exact (WD_congr_ρ hcbB hag).mpr hwdB
   exact fitsS_annEq m _ _ B B concl hfd hwdF hfs
+
+/-- Two `∀`-telescopes over an application are equal only binder by binder, function and
+argument alike. -/
+theorem foldr_forallE_app_inj : ∀ {ds ds' : List Expr} {f a f' a' : Expr},
+    ds.foldr Expr.forallE (Expr.app f a) = ds'.foldr Expr.forallE (Expr.app f' a') →
+    ds = ds' ∧ f = f' ∧ a = a'
+  | [], [], _, _, _, _, h => by
+    simp only [List.foldr_nil, Expr.app.injEq] at h
+    exact ⟨rfl, h⟩
+  | d :: ds, d' :: ds', _, _, _, _, h => by
+    simp only [List.foldr_cons, Expr.forallE.injEq] at h
+    obtain ⟨h1, h2⟩ := h
+    obtain ⟨h3, h4⟩ := foldr_forallE_app_inj h2
+    exact ⟨by rw [h1, h3], h4⟩
+  | [], _ :: _, _, _, _, _, h | _ :: _, [], _, _, _, _, h => by
+    simp at h
 
 /-- **A rule that reads holds**: its ι equation read off the recursor's type is the stored one
 up to the fields' domains, whose fits are the stored one's (`fits_rule_transfer`), where the two

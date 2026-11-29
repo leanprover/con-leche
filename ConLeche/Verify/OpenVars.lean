@@ -1,7 +1,6 @@
 module
 
 import ConLeche.Kernel.ExprOps
-import ConLeche.Term.Subst
 import ConLeche.Verify.Shift
 public import ConLeche.Verify.Subst
 
@@ -12,12 +11,11 @@ public section
 
 `openFvars d k` — the `k` opening variables of a telescope at depth
 `d`, outermost first.  A leaf module: the definition and its index
-bookkeeping live here, and `ConLeche/Verify/Denote/TeleOpen.lean`
+bookkeeping live here, and `ConLeche/Verify/TeleOpen.lean`
 re-exports them.
 
-`denote` reads neither an opening variable's name nor its annotation
-(`ConLeche/Verify/Denote.lean`), so canonical ones are as good as the
-binders' own — which is what lets a single opening stand for every
+The evaluation reads neither an opening variable's name nor its annotation, so canonical ones
+are as good as the binders' own — which is what lets a single opening stand for every
 telescope an alignment relates.
 -/
 
@@ -35,7 +33,7 @@ theorem openFvars_succ (d k : Nat) :
 
 /-! ## The reverse opening
 
-The bookkeeping order `denote`'s own recursion produces: substitute
+The bookkeeping order of a binder-by-binder reading: substitute
 the *innermost* loose variable first, each at cut `0`, the opener
 indices ascending with the substitution order.  `Expr.instSeq` at real
 arguments relates to *this* opening, which is why the nested iota rules'

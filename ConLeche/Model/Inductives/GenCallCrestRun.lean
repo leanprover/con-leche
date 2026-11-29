@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.GenClsData
 public import ConLeche.Model.Inductives.GenFrameS
 import ConLeche.Model.Inductives.GenRuleDecS
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 
 public section
 

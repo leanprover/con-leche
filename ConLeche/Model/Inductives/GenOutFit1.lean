@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.GenFitWire
 import ConLeche.Model.Capstone
 import ConLeche.Model.RulesS.Sound
 import ConLeche.Verify.Inductives.ClassGenReadFacts
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Rules.Bridge
 import ConLeche.Model.Inductives.NestPosOut

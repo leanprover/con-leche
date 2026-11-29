@@ -1,63 +1,21 @@
 module
 
+public import ConLeche.Kernel.CoreDefs
 import ConLeche.Verify.Subst
-public import ConLeche.Verify.Denote.OpenVars
+public import ConLeche.Verify.OpenVars
 import ConLeche.Verify.InferLemmas
-public import ConLeche.Verify.Denote.Shift
 
 public section
 
 /-!
-# Opening a telescope, and substituting a spine into what is left
+# The checker's telescope opener, read as a strip plus a canonical opening
 
-**The thing that moves a spine between two descriptions of the same
-telescope.**  Both folds and both bottoms need the *residual* of a
-`∀`-telescope after `k` arguments, and the two sides describe it
-differently:
-
-* the pins describe it **syntactically**, as `stripPis`' body with `k`
-  loose bvars;
-* the laws consume it **semantically**, as a `Term` with the use
-  site's spine `xs` already substituted.
-
-Composing the two is: open the `k` binders at fresh variables
-(`Expr.instSeq` at `openFvars`, so the existing `instSeq_*` algebra
-applies verbatim), denote, then substitute `xs` — which is
-`Term.instSeq`, the missing half.
-
-**Why `Term.instSeq` mirrors `Expr.instSeq` clause for clause**
-(descending cuts, the same `t - 1`): the two are applied to the *same*
-telescope, one before and one after `denote`, and every index fact is
-then a transcription rather than a re-derivation.  The one place they
-differ is `instSeq_bvar`, and the difference is instructive:
-`Expr.instantiate1` does **not** lift, so the `Expr` lemma needs
-`looseBVarsBounded 0` on every argument; `Term.inst` does, so the
-`Term` lemma needs nothing and pays instead by producing
-`liftN c x` — the lifts the consumer's own `inst` then absorbs.
+`openPisAtFvars` (the opener every ι pin is stated with) against `stripPis` and
+`Expr.instSeq (openFvars d k)` (the opener the folds are built on): both peel outermost-first,
+giving the `j`-th binder the free variable at level `d + j`.
 -/
 
-namespace ConLeche.Term
-namespace Term
-
-/-! ## `Term.instSeq` -/
-
-/-- Instantiate a spine at descending cuts, outermost argument first —
-the term-side counterpart of `ConLeche.Expr.instSeq`. -/
-@[expose] def instSeq : List Term → Nat → Term → Term
-  | [], _, e => e
-  | a :: as, t, e => instSeq as (t - 1) (e.inst a t)
-
-@[simp] theorem instSeq_nil (t : Nat) (e : Term) : instSeq [] t e = e := rfl
-
-theorem instSeq_cons (a : Term) (as : List Term) (t : Nat) (e : Term) :
-    instSeq (a :: as) t e = instSeq as (t - 1) (e.inst a t) := rfl
-
-end Term
-end ConLeche.Term
-
 namespace ConLeche.Verify
-
-open ConLeche.Term
 
 /-! ## The checker's opener, tied to the fold machinery
 
@@ -72,9 +30,8 @@ everything the folds built rather than re-deriving it against a
 second opener.
 
 `openPisAtFvars` opens with the binder's *own* name and domain and
-`openFvars` with canonical ones; `denote` reads neither
-(`ConLeche/Verify/Denote.lean`), so the two bodies are `ErasedEq` and
-that is exactly the tolerance the denotation has. -/
+`openFvars` with canonical ones, so the two bodies are `ErasedEq`: equal up to the free
+variables' annotations, which the evaluation does not read. -/
 
 /-- A telescope that opens at a free variable strips.  **The `fvar`
 restriction is not cosmetic**: for a general `v` the statement is

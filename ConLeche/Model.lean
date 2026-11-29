@@ -4,26 +4,15 @@ public import ConLeche.Model.RuleEqsSound
 public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Model.Inductives.PosDerivTie
 public import ConLeche.Model.Inductives.BlockHoleRead
-public import ConLeche.Model.WellDenotedTransport
-public import ConLeche.Model.CtxOkKit
-public import ConLeche.Model.Currency
-public import ConLeche.Model.Env.EnvModel
-public import ConLeche.Model.Env.Laws
-public import ConLeche.Model.Env.BlockLfp
 public import ConLeche.Model.Inductives.TargetClass
 public import ConLeche.Model.Inductives.TargetNodeRb
 public import ConLeche.Model.Inductives.TargetNodeTie
 public import ConLeche.Model.Inductives.TargetNodeList
 public import ConLeche.Model.Inductives.GenRecStage
-public import ConLeche.Model.Inductives.GenRecClasses
 public import ConLeche.Model.Inductives.GenRecPins
-public import ConLeche.Model.Inductives.GenRecParams
 public import ConLeche.Model.Inductives.GenNodeCalls
-public import ConLeche.Model.Inductives.GenRecPre
-public import ConLeche.Model.Inductives.GenSynKit
 public import ConLeche.Model.Inductives.GenRecStageRun
 public import ConLeche.Model.Inductives.BlockStepS
-public import ConLeche.Model.Env.EnvModelM
 public import ConLeche.Model.Install
 public import ConLeche.Model.NatEqsS
 public import ConLeche.Model.NatSemS
@@ -45,9 +34,6 @@ public import ConLeche.Model.HarvestS
 public import ConLeche.Model.Fold
 public import ConLeche.Model.DeclsRun
 public import ConLeche.Model.StreamConsts
-public import ConLeche.Semantics.Tower.TowerKit
-public import ConLeche.Verify.Denote
-public import ConLeche.Model.Reading.Levels
 -- Modules named here so `lake build ConLecheModel` roots the whole tree.
 public import ConLeche.Model.AxiomMemS
 public import ConLeche.Model.AxiomReduceS
@@ -74,7 +60,6 @@ public import ConLeche.Model.Inductives.GenRecLawS
 public import ConLeche.Model.Inductives.StructBodyS
 public import ConLeche.Model.Inductives.TargetClassS
 public import ConLeche.Model.Inductives.TargetNodePresS
-public import ConLeche.Model.Reading.LpDefFS
 public import ConLeche.Model.IndTier
 public import ConLeche.Model.Inductives.GenNodeForest
 public import ConLeche.Model.Inductives.GenNodeLandRoot
@@ -88,7 +73,6 @@ public import ConLeche.Model.Inductives.GenNodeTieRun
 public import ConLeche.Model.Inductives.NodeMonoRun
 public import ConLeche.Model.Inductives.NodeMonoTyRun
 public import ConLeche.Model.Inductives.NodeTrueValS
-public import ConLeche.Model.Inductives.TypeStep
 public import ConLeche.Model.IsModelCompare
 public import ConLeche.Model.IsModelOlean
 public import ConLeche.Model.Modular.SeesCompare

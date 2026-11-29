@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Inductives.GenCallData
 public import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.Inductives.GenK53Rename
-import ConLeche.Verify.Denote.ErasedEq
 
 public section
 

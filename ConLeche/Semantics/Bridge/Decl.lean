@@ -20,7 +20,7 @@ Consumer: `Semantics/Bridge/DeclRun.lean`.
 
 namespace ConLeche.Semantics
 
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 variable {pins : List NatOpPinSet}
 

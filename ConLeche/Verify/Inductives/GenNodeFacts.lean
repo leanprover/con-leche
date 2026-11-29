@@ -7,7 +7,7 @@ import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Cached.Erase
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 
 public section
 

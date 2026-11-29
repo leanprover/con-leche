@@ -16,7 +16,7 @@ import ConLeche.Model.Inductives.BlockHoleRead
 import ConLeche.Model.Inductives.PosOccS
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Verify.Inductives.NestScope
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.PropReadInst
 
 public section

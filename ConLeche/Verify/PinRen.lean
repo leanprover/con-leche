@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Verify.Denote.Pinned
+public import ConLeche.Verify.PinCopy
+public import ConLeche.Verify.EnvWF
 
 public section
 
@@ -399,7 +400,7 @@ parameters, the second's distinct. -/
     c.toConstantVal.levelParams.length = c'.toConstantVal.levelParams.length)
 
 /-- **Two environments a term reads alike in**, up to the level-parameter names of their
-constants (`Model/BasisRename.lean`'s `denote_ren`). -/
+constants. -/
 structure CopyEnv (env env' : Env) : Prop where
   find : ∀ n, (env.find? n = none ∧ env'.find? n = none) ∨
     ∃ c c', env.find? n = some c ∧ env'.find? n = some c' ∧ LpsCopy c c'

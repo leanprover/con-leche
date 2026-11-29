@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Env.EnvModelS
 public import ConLeche.Verify.Extend.Sibs
-public import ConLeche.Verify.Denote.Install
+public import ConLeche.Verify.InstallGuards
 
 public section
 

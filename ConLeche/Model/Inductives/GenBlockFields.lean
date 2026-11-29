@@ -6,7 +6,7 @@ public import ConLeche.Model.Inductives.GenRuleWire
 public import ConLeche.Model.Inductives.GenRunRowsMF
 import ConLeche.Model.Inductives.StructBodyS
 import ConLeche.Verify.ProjGuard
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.CheckerF
 import ConLeche.Model.RulesS.OpenKit

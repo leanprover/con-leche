@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.BlockRecsS
-import ConLeche.Verify.Denote.Install
+import ConLeche.Verify.InstallGuards
 import ConLeche.Verify.Cached.Scoped
 import ConLeche.Verify.Inductives.DirectInv
 

@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Verify.EnvGuards
+public import ConLeche.Kernel.Checker
 import ConLeche.Verify.Extend.Inversions
 public import ConLeche.Verify.NatOpFrag
 

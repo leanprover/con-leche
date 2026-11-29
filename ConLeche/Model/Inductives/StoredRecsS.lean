@@ -8,7 +8,7 @@ import ConLeche.Model.DivModS
 import ConLeche.Model.RecRulesConsS
 import ConLeche.Model.Cover
 import ConLeche.Verify.Extend.Sibs
-import ConLeche.Verify.Denote.Install
+import ConLeche.Verify.InstallGuards
 public import ConLeche.Model.Inductives.BlockCtorsS
 import ConLeche.Model.Inductives.BlockInstallS
 import ConLeche.Verify.Inductives.StoredMotive

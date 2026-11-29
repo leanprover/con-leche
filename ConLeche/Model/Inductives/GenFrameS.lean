@@ -9,7 +9,7 @@ import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.BinderLoop
 import ConLeche.Verify.ExceptBind
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Model.Inductives.NestPosOut
 public import ConLeche.Model.Inductives.GenSplitS
 import ConLeche.Verify.Inductives.NestCallSyn

@@ -679,13 +679,6 @@ theorem ptAt_mkTower_mem {w n : Nat} {T : TeleS V n} {as : List V} (has : FitsS 
     ptAt w (mkTower as) ∈ˢ towerSet w T :=
   ptAt_mem (fun h => h ▸ pt_mem_tower has) fun hw => mkTower_mem hw has
 
-/-! ### The non-dependent telescope -/
-
-/-- **The constant telescope** of the sets `F s, …, F (s + n - 1)`: what the non-dependent
-pair towers (`ndTowerSet`) range over. -/
-def ndTele (F : Nat → V) : Nat → (n : Nat) → TeleS V n
-  | _, 0 => .nil
-  | s, n + 1 => .cons (F s) fun _ => ndTele F (s + 1) n
 /-! ## Degeneracy checks (build-time regressions) -/
 
 /-- `n = 1`: the terminator makes `projS 0 = sfst` lawful — the sole
