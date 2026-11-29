@@ -304,7 +304,8 @@ theorem lfpOwn_of {envC : Env} {D : LfpDatumS V} (ctorsOf : Nat → List (Consta
     (hshape : ∀ m, m < D.k → ∀ ctor ∈ ctorsOf m, ∃ bs args,
       ctor.1.type.stripPis (D.nP + ctor.2)
         = some (bs, Expr.mkAppN (.const (D.member m) (ctor.1.levelParams.map .param)) args) ∧
-      args.length = D.nP + D.nIdx m) :
+      args.length = D.nP + D.nIdx m)
+    (hnodup : ∀ c, c < D.k → ((ctorsOf c).map (·.1.name)).Nodup) :
     LfpOwn envC D := by
   -- a member's recorded constructors, looked up
   have hentry : ∀ c, c < D.k → ∀ caps : IndCaps, caps.ctors = (ctorsOf c).map (·.1.name) →
@@ -353,7 +354,17 @@ theorem lfpOwn_of {envC : Env} {D : LfpDatumS V} (ctorsOf : Nat → List (Consta
     rw [hname c hc j (by rw [hn c hc]; exact hj), List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hj, Option.getD_some]
     exact hfindC c hc _ (List.getElem_mem hj)
-  refine ⟨fun c hc => ?_, fun c hc nP' hL => ?_, fun c hc => ?_, fun c hc j hj => ?_⟩
+  refine ⟨fun c hc => ?_, fun c hc nP' hL => ?_, fun c hc => ?_, fun c hc j hj => ?_,
+    fun c hc j j' hj hj' heq => ?_⟩
+  rotate_right
+  · have h1 : j < (ctorsOf c).length := by rw [← hn c hc]; exact hj
+    have h2 : j' < (ctorsOf c).length := by rw [← hn c hc]; exact hj'
+    rw [hname c hc j hj, hname c hc j' hj', List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem h1, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
+      at heq
+    have hl1 : j < ((ctorsOf c).map (·.1.name)).length := by simpa using h1
+    have hl2 : j' < ((ctorsOf c).map (·.1.name)).length := by simpa using h2
+    exact ((hnodup c hc).getElem_inj (hi := hl1) (hj := hl2)).mp (by simpa using heq)
   · obtain ⟨cv, caps, -, hnp, -, hN⟩ := hnc c hc
     rw [hN]
     by_cases hl : ctorsOf c = []
@@ -468,6 +479,42 @@ variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
 @[expose] noncomputable def ctorLeafAt (d : BlockDataS V) (c j : Nat) (vals : List Nat) : V :=
   if vals.length = d.lps.length then d.ctorLeaf c j vals else pt
 
+/-- **The formers valued by their leaves** (`blockFormers_leaves` at the run datum's former
+leaves): the model of the formers' environment whose block names are the former leaves. -/
+theorem blockFormers_real (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
+    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
+    (hnd : p.memberNames.Nodup) (isorts : List (List Level)) :
+    ∃ mF : EnvModelS V env₁, AgreeOn env m.M mF.M ∧ mF.lfpBlocks = m.lfpBlocks ∧
+      OffBase env₁ mF.M ∧ LfpCover mF p₁.memberNames ∧
+      ∀ c, c < p₁.k → mF.M (blkMem p₁ c).cvT.name = (BlockDataS.ofRun m.M p₁ isorts).formerLeaf c := by
+  have hlps₁ : ∀ c, c < p₁.k → (blkMem p₁ c).cvT.levelParams = p₁.lps :=
+    fun c hc => blockFormer_lps hInd hlps hc
+  have hparsTE := blockFormers_parsTeleEq m hoff hInd hAt isorts
+  exact blockFormers_leaves m hoff hcov hInd hAt hresM hnd (fun c => (BlockDataS.ofRun m.M p₁ isorts).formerLeaf c) (fun c hc vals hl => by
+      have hlpsD : (blkMem p₁ c).declared.levelParams = p₁.lps := by
+        rw [← (blockMemberAt hInd hAt hc).lps]; exact hlps₁ c hc
+      obtain ⟨s, -, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd hc
+      rw [hlpsD, (blockFormer_sem m hoff hInd hAt hc _).2.2.1]
+      have hstrip : ((blkMem p₁ c).cvT.type.stripPis (p₁.nP + (blkMem p₁ c).nIdx)).isSome = true := by
+        rw [hst]; rfl
+      have hev : eval m.M (Level.assign p₁.lps vals) σ₀ ρ₀ (blkMem p₁ c).cvT.type =
+          piTele ((BlockDataS.ofRun m.M p₁ isorts).pars c (Level.assign p₁.lps vals)) fun ps =>
+            piTele ((BlockDataS.ofRun m.M p₁ isorts).ids c (Level.assign p₁.lps vals) ps)
+              fun _ => (univ ((BlockDataS.ofRun m.M p₁ isorts).w (Level.assign p₁.lps vals)) : V) :=
+        ofStored_former_eval (V := V) (M₀ := m.M) (names := p₁.memberNames) (lps := p₁.lps)
+          (k := p₁.k) (nP := p₁.nP) (resSort := p₁.resSort) (nIdx := fun c => (blkMem p₁ c).nIdx)
+          (formerTy := fun c => (blkMem p₁ c).cvT.type)
+          (u := fun c ψ => idxUnivS (restrictLv p₁.lps ψ) (isorts.getD c []))
+          (nctors := fun c => (blkMem p₁ c).ctors.length)
+          (ctorName := fun c j => (blkCtor p₁ c j).1.name) (nF := fun c j => (blkCtor p₁ c j).2)
+          (crest := blkCrest p₁) (idxArgs := blkIdxArgs p₁) (mm := c) hstrip
+          (stripPis_snd_eq_piBody _ hst).symm hs _
+      rw [hev]
+      exact BlockDataS.formerLeaf_mem hc vals (hparsTE c hc _))
+
 /-- **The real model of a checked block at its constructors' environment** (see the module
 docstring): the formers and constructors valued by their leaves, the block recorded and
 covered.  Premises from the other lanes: the datum's level locality and the clause's
@@ -563,29 +610,8 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
     rw [(hAt ms hms).name, hcn] at hfr
     rw [hfr] at hn; exact nomatch hn
   -- the formers, valued by their leaves
-  have hparsTE := blockFormers_parsTeleEq m hoff hInd hAt isorts
-  obtain ⟨mF, hagF, hLF, hoffF, hcovF, hvalF⟩ := blockFormers_leaves m hoff hcov hInd hAt hresM
-    hnd (fun c => (BlockDataS.ofRun m.M p₁ isorts).formerLeaf c) (fun c hc vals hl => by
-      have hlpsD : (blkMem p₁ c).declared.levelParams = p₁.lps := by
-        rw [← (blockMemberAt hInd hAt hc).lps]; exact hlps₁ c hc
-      obtain ⟨s, -, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd hc
-      rw [hlpsD, (blockFormer_sem m hoff hInd hAt hc _).2.2.1]
-      have hstrip : ((blkMem p₁ c).cvT.type.stripPis (p₁.nP + (blkMem p₁ c).nIdx)).isSome = true := by
-        rw [hst]; rfl
-      have hev : eval m.M (Level.assign p₁.lps vals) σ₀ ρ₀ (blkMem p₁ c).cvT.type =
-          piTele ((BlockDataS.ofRun m.M p₁ isorts).pars c (Level.assign p₁.lps vals)) fun ps =>
-            piTele ((BlockDataS.ofRun m.M p₁ isorts).ids c (Level.assign p₁.lps vals) ps)
-              fun _ => (univ ((BlockDataS.ofRun m.M p₁ isorts).w (Level.assign p₁.lps vals)) : V) :=
-        ofStored_former_eval (V := V) (M₀ := m.M) (names := p₁.memberNames) (lps := p₁.lps)
-          (k := p₁.k) (nP := p₁.nP) (resSort := p₁.resSort) (nIdx := fun c => (blkMem p₁ c).nIdx)
-          (formerTy := fun c => (blkMem p₁ c).cvT.type)
-          (u := fun c ψ => idxUnivS (restrictLv p₁.lps ψ) (isorts.getD c []))
-          (nctors := fun c => (blkMem p₁ c).ctors.length)
-          (ctorName := fun c j => (blkCtor p₁ c j).1.name) (nF := fun c j => (blkCtor p₁ c j).2)
-          (crest := blkCrest p₁) (idxArgs := blkIdxArgs p₁) (mm := c) hstrip
-          (stripPis_snd_eq_piBody _ hst).symm hs _
-      rw [hev]
-      exact BlockDataS.formerLeaf_mem hc vals (hparsTE c hc _))
+  obtain ⟨mF, hagF, hLF, hoffF, hcovF, hvalF⟩ :=
+    blockFormers_real m hoff hcov hInd hAt hlps hresM hnd isorts
   have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
   have hOF : AgreeOff env₁ p₁.memberNames m.M mF.M :=
     agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hagF
@@ -781,6 +807,7 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
         (blockCapsAt_tele p₁ mm isRec).1,
         by rw [← (blockMemberAt hInd hAt hmm).lps]; exact hlps₁ mm hmm,
         blockCapsAt_ctors p₁ mm isRec⟩) hlpsNd (fun c hc ctor hct => ?_) (fun c hc ctor hct => ?_)
+      (fun c hc => ?_)
     · obtain ⟨j, hj⟩ := List.getElem?_of_mem hct
       have hjl := (List.getElem?_eq_some_iff.mp hj).1
       have hb : blkCtor p₁ c j = ctor := by
@@ -805,6 +832,10 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
         rw [hst, memberNames_getD hc, hlC]
       · show (ConLeche.structPsAt ctor.2 p₁.nP ++ es).length = p₁.nP + (blkMem p₁ c).nIdx
         simp [ConLeche.structPsAt, hes]
+    · have hsub : List.Sublist (blkMem p₁ c).ctors p₁.allCtors :=
+        List.sublist_flatten_of_mem (List.mem_map_of_mem (blkMem_mem hc))
+      have hnd' : (p₁.allCtors.map (·.1.name)).Nodup := by rw [hallC]; exact hndC
+      exact hnd'.sublist (hsub.map _)
 
 end Model
 

@@ -409,10 +409,13 @@ theorem blockGenRecords (m : EnvModelS V env) {isorts : List (List Level)}
       (Dc c).w ((genClsS mC.M ψ R.g R.rd (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc).ψ c)
         = Level.eval ψ p₁.resSort)
     (hfields : p₁.large = true → ∀ (ψ : Name → Nat),
-      (BlockDataS.ofRun m.M p₁ isorts).toLfp.w ψ = 0 → ∀ (ps : List V) (X : Nat → V)
-      (t : V) (m' j : Nat) (fs fs' : List V),
-      (BlockDataS.ofRun m.M p₁ isorts).toLfp.HFits ψ ps X t m' j fs →
-      (BlockDataS.ofRun m.M p₁ isorts).toLfp.HFits ψ ps X t m' j fs' → fs = fs')
+      (BlockDataS.ofRun m.M p₁ isorts).toLfp.w ψ = 0 → ∀ (ps : List V),
+      FitsS ((BlockDataS.ofRun m.M p₁ isorts).toLfp.params ψ) ps → ∀ (t : V) (m' j : Nat)
+      (fs fs' : List V),
+      (BlockDataS.ofRun m.M p₁ isorts).toLfp.HFits ψ ps
+        ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ ps) t m' j fs →
+      (BlockDataS.ofRun m.M p₁ isorts).toLfp.HFits ψ ps
+        ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ ps) t m' j fs' → fs = fs')
     (hprop : p₁.large = true → LfpPropFieldsS (BlockDataS.ofRun m.M p₁ isorts).toLfp) :
     GenBlockRecordsS R mC (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc := by
   obtain ⟨hm, -, -, -, -, -⟩ := blockInds_keeps hInd
