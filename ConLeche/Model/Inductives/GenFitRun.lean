@@ -169,7 +169,7 @@ theorem ctorSpine_class {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
     · rw [piBody_instLevels, hyl, piBody_add, hpb', ConLeche.instantiateLevelParams_mkAppN]
       simp only [Expr.instantiateLevelParams]
       rw [map_param_subst' hcvnd husj]
-    · have hr := hres c hc j hj cv iT hf ψ (ys.take D.nP) (ys.drop D.nP) hp hfs σ₀
+    · have hr := hres c hc j hj cv iT hf ψ (ys.take D.nP) (ys.drop D.nP) hp hfs
       rw [hpb', ConLeche.Expr.getAppArgs_mkAppN] at hr
       simp only [Expr.getAppArgs, List.nil_append] at hr
       rw [← hr, ← List.map_drop, List.map_map]
