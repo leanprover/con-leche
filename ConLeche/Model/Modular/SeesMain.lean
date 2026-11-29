@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Model.Inductives.GenOutLive
 public import ConLeche.Model.Modular.Sees
 public import ConLeche.Driver.Cli
 import ConLeche.Verify.Driver.Main
@@ -35,7 +36,8 @@ theorem inClosure_hdr {sp : Roots} {fs : FS} {roots : Array Name} {m : Name}
 
 /-- **The family at an accepted closure** (`Run.sees_isModel`), over the specification's closure
 of a module of it. -/
-theorem closure_sees_isModel (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {sp : Roots} {fs : FS}
+theorem closure_sees_isModel (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+    (hnodes : Model.GenNodeListOpenS V) {sp : Roots} {fs : FS}
     (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
@@ -48,7 +50,7 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V] (hind : Model.IndTierS V
   obtain ⟨_, w, -⟩ := acc r hr
   let R := Run.ofAccepted C rk good edges inj acc w
   have hnames : R.names = C.map (·.1) := Run.ofAccepted_names C rk good edges inj acc w
-  obtain ⟨model, hM, hS⟩ := Run.sees_isModel V hind R
+  obtain ⟨model, hM, hS⟩ := Run.sees_isModel V hdef hnodes R
     (Run.ofAccepted_look C rk good edges inj acc w)
   have hmem : ∀ m, InClosure sp fs #[r] m → m ∈ R.names := fun m hm => by
     rw [hnames]
@@ -61,7 +63,8 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V] (hind : Model.IndTierS V
 
 /-- **The modular theorem over what each module sees, run by run** (`--check-graph` and a worker
 for every module of the headers' closure). -/
-theorem modular_sees_graph (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {dirs root : String} {r : Name} {fs : FS}
+theorem modular_sees_graph (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+    (hnodes : Model.GenNodeListOpenS V) {dirs root : String} {r : Name} {fs : FS}
     (hr : parseModName root = some r)
     (h : ModelIO.CanGive (runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root]) fs 0)
     (hwork : ∀ m', Frontend.Olean.HdrClosure (searchPathOf dirs) fs [r] m' → ∃ root',
@@ -77,7 +80,7 @@ theorem modular_sees_graph (V : Type w) [SetTheory V] (hind : Model.IndTierS V) 
   obtain ⟨C, rk, good, hroots, edges, inj, hhdr⟩ :=
     Graph.checkGraphG_ok rfl (fun _ h => h) (fun _ _ h => by simp at h) hg
   replace good := fun e he => (good e he).plain
-  refine closure_sees_isModel V hind (pins := natOpPinSets) C rk good edges inj
+  refine closure_sees_isModel V hdef hnodes (pins := natOpPinSets) C rk good edges inj
     (fun M hM => ?_) (hroots r List.mem_cons_self)
   obtain ⟨e, he, rfl⟩ := List.mem_map.1 hM
   obtain ⟨root', hp, _, _, hw⟩ := hwork e.1 (hhdr e he)
@@ -86,7 +89,8 @@ theorem modular_sees_graph (V : Type w) [SetTheory V] (hind : Model.IndTierS V) 
   exact ⟨jobs', hacc⟩
 
 /-- **The modular theorem over what each module sees, in one process** (`--olean --modular`). -/
-theorem modular_sees_one (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {dirs root : String} {r : Name} {fs : FS}
+theorem modular_sees_one (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+    (hnodes : Model.GenNodeListOpenS V) {dirs root : String} {r : Name} {fs : FS}
     (hr : parseModName root = some r)
     (h : ModelIO.CanGive
       (runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
@@ -98,7 +102,7 @@ theorem modular_sees_one (V : Type w) [SetTheory V] (hind : Model.IndTierS V) {d
   obtain ⟨_, _, h⟩ := h
   obtain ⟨m₀, hp, C, rk, good, hm₀, edges, inj, hacc⟩ := runArgs_modular_accept h
   obtain rfl : m₀ = r := Option.some.inj (hp.symm.trans hr)
-  exact closure_sees_isModel V hind (pins := natOpPinSets) C rk good edges inj
+  exact closure_sees_isModel V hdef hnodes (pins := natOpPinSets) C rk good edges inj
     (fun M hM => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hM
       exact ⟨1, hacc e he⟩) hm₀

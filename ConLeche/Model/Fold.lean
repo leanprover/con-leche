@@ -21,7 +21,7 @@ public section
 
 `foldS` carries `FoldInvS` — an environment model (`EnvModelS`) with coverage (`LfpCover`),
 `Nat`'s block stored at once (`NatFacts`) and distinct stored names — through an accepted
-stream; `no_proof_of_Empty_pure_of`/`no_proof_of_False_pure_of` are the capstones.
+stream; `FoldInvS.no_Empty`/`FoldInvS.no_False` are the capstones at the invariant.
 
 **One step** (`declStepS`): the input model is first re-valued off the stored names
 (`EnvModelS.normalize`, `Model/Install.lean`), so that the claims hold at it (`checkSound`,
@@ -39,9 +39,10 @@ stream; `no_proof_of_Empty_pure_of`/`no_proof_of_False_pure_of` are the capstone
 
 **The inductive tier's contract** (`IndTierS`) is everything the fold takes from the inductive
 lanes: the install of a checked block, and coverage across the steps that store an inductive
-(the pinned blocks, the quotient records).  The capstones here carry it as their one
-hypothesis (`hind`); the public capstones (`ConLeche/MainTheorem.lean`) are proved again once
-it is discharged.
+(the pinned blocks, the quotient records).  The fold's steps carry it as their one
+hypothesis (`hind`); `Model/IndTier.lean` builds it (`indTier`) from the Gen lane's two open
+premises and states the pure checker's capstones (`no_proof_of_Empty_pure`,
+`no_proof_of_False_pure`), which cannot live here: the block install imports this module.
 -/
 
 namespace ConLeche.Model
@@ -67,8 +68,8 @@ variable {pins : List ConLeche.NatOpPinSet}
   | .eqK, D => ∃ p, D = eqDatumAtS V p
   | .quotK, _ => False
 
-/-- **The inductive tier's contract** (task NOTERM, L6a; the Gen continuation and
-container-kit lanes discharge it).
+/-- **The inductive tier's contract** (task NOTERM, L6a; `indTier`, `Model/IndTier.lean`,
+builds it from the Gen lane's two open premises).
 
 * `install` — **the uniform block install**: at a recognised block taking no reserved name,
   from a model valued as the base off the stored names (`OffBase`, so the claims hold at it:
@@ -81,9 +82,7 @@ container-kit lanes discharge it).
 * `basis_cover`, `quot_cover` — **coverage across the steps that store an inductive but are
   not the uniform install**: a pinned block (whose model is L4's `basisS_at_*K`, recording the
   datum `BasisDatum`) and a quotient record (`basisS_at_quot`, storing `Quot` and `Quot.mk`).
-  The old proofs were the `CoverTo` chains of `Model/Basis{Blocks,Empty,False,Eq,Quot}.lean`
-  and `Model/BasisAtBlock.lean`; coverage is the install's own invariant, so its owner proves
-  it. -/
+  Proved by `basisCoverS` and `quotCoverS` (`Model/BasisCover.lean`). -/
 structure IndTierS (V : Type w) [SetTheory V] : Prop where
   install : ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
     {p₀ : ConLeche.BlockShape} (m : EnvModelS V env),
@@ -836,21 +835,5 @@ theorem FoldInvS.no_False {env : Env} (h : FoldInvS V env) :
     ∀ c ∈ env.consts, c.toConstantVal.type = .const ConLeche.falseName [] → False := by
   obtain ⟨⟨m, -⟩, -, hnd⟩ := h
   exact fun c hc hty => no_constant_of_False m (find?_self_of_nodup hnd hc) hty
-
-/-- **THE CAPSTONE, conditional on the inductive tier** (`hind`, until the uniform install is
-ported): the checker, running in a validating mode, never accepts a declaration stream in
-which some stored constant has type `Empty`. -/
-theorem no_proof_of_Empty_pure (V : Type w) [SetTheory V] (hind : IndTierS V)
-    {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (pureOps .verified) pins ds = .ok env') :
-    ∀ c ∈ env'.consts, c.toConstantVal.type = .const ConLeche.emptyName [] → False :=
-  (checkDeclsPure_inv hind h).no_Empty
-
-/-- **THE CAPSTONE ABOUT `False`, conditional on the inductive tier** (`hind`). -/
-theorem no_proof_of_False_pure (V : Type w) [SetTheory V] (hind : IndTierS V)
-    {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (pureOps .verified) pins ds = .ok env') :
-    ∀ c ∈ env'.consts, c.toConstantVal.type = .const ConLeche.falseName [] → False :=
-  (checkDeclsPure_inv hind h).no_False
 
 end ConLeche.Model
