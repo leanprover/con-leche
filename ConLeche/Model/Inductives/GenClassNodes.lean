@@ -104,6 +104,53 @@ calls (`TgtNodeDynS`: admissible frames, `hAdm`/`top`/`trans`, the calls landing
       NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs K
 
+/-- **The generated calls' landing at a node list** (`TgtNodeDynS.hcall` at the canonical
+admissible frames `canonAdmS`): every generated call of a decoding at a related (class, node)
+pair lands (`NodeLands`) at a node related to the callee's class.  This is the whole content of the
+old dynamic route (`TargetNodeDynOf`, `TargetNodeCalls`, `GenNodeCalls`, `TargetCall*`): at the
+canonical frames `hAdm`/`top`/`trans` are by construction (`tgtNodeDynS_of_calls`), so the frames
+a call's deeper-node arm exhibits must carry the frame monotonicity (accessibility). -/
+@[expose] def GenNodeCallsS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead)
+    (K : Nat) (tys : Nat → Expr) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) (hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K)
+    (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree)
+    (ψ : Name → Nat) (xs : List V) : Prop :=
+  ∀ c b, c < K → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+      (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
+    t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) →
+    (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)) t
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
+    ∀ c' t' y, c' < K → t' ∈ˢ (genClsS mC.M ψ g rd DB Dc mc cvc).Is xs c' →
+      y ∈ˢ app ((genClsS mC.M ψ g rd DB Dc mc cvc).Cr xs c') t' →
+      (genFamOf mC.M g rd K tys ψ (genClsS mC.M ψ g rd DB Dc mc cvc) (hC ψ)).call xs c j fs
+        (ConLeche.SetTheory.tagged c' t' y) →
+      ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+          (fun c => g.cls.getD (genClsOf rd c) default) ns xs c' b' ∧
+        NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (canonAdmS mC ctx DB g.nP ns ψ xs) b
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).m c') t' y
+
+/-- **The node lists from the calls' landing**: `GenNodeListS` with its dynamic part at the
+canonical admissible frames (`tgtNodeDynS_of_calls`). -/
+theorem genNodeListS_of_calls {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
+    {rd : ClassRead} {K : Nat} {tys : Nat → Expr} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V}
+    {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K} (hDB : DB ∈ mC.lfpBlocks)
+    (h : ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
+      ∃ (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree),
+        NodeListFactsS mC ctx ns ∧
+        GenNodeCallsS mC g rd K tys DB Dc mc cvc hC ctx p formerTys ns ψ xs ∧
+        NodeFrameTieS envC mC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+          (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K ∧
+        NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+          (fun c => g.cls.getD (genClsOf rd c) default) ns xs K) :
+    GenNodeListS mC g rd K tys DB Dc mc cvc hC := fun ψ xs hxs => by
+  obtain ⟨ctx, p, formerTys, ns, hF, hcall, hfrT, hcover⟩ := h ψ xs hxs
+  exact ⟨ctx, p, formerTys, ns, hF, ⟨tgtNodeDynS_of_calls hDB hcall⟩, hfrT, hcover⟩
+
 /-- **The node presentations from the node lists** (`tgtNodePres_of_list` at the generated
 stage): the static part (`tgtNodePresS_of_list`: the block at node `0`, the listed nodes at their
 selected blocks, the class tie `tgtNodeTieS`) from coverage, the block's record, the outside
