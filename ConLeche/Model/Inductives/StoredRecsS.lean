@@ -10,6 +10,7 @@ import ConLeche.Model.Cover
 import ConLeche.Verify.Extend.Sibs
 import ConLeche.Verify.Denote.Install
 public import ConLeche.Model.Inductives.BlockCtorsS
+import ConLeche.Model.Inductives.BlockInstallS
 import ConLeche.Verify.Inductives.StoredMotive
 import ConLeche.Model.RulesS.OpenKit
 import ConLeche.Semantics.BasisTypesEqS
@@ -394,7 +395,7 @@ theorem recRuleLawS_stored {n : Name} {cvG : ConstantVal} {T e : Expr} {mI rP : 
     (hfits : ∀ us : List Level, us.length = cvG.levelParams.length → ∀ k, k ≤ mI + 1 →
       ∀ xs : List V, FitsS (teleS M φ k (T.instantiateLevelParams cvG.levelParams us)) xs ↔
         FitsS (teleS M φ k (cvG.type.instantiateLevelParams cvG.levelParams us)) xs)
-    (hmot : ∀ us : List Level, us.length = cvG.levelParams.length →
+    (hmot : T = cvG.type ∨ ∀ us : List Level, us.length = cvG.levelParams.length →
       ∀ (pre idx : List Expr) (rest body : Expr) (u : Level),
         (T.instantiateLevelParams cvG.levelParams us).stripPis rP = some (pre, rest) →
         rest.stripPis (mI - rP + 1) = some (idx, body) →
@@ -447,10 +448,103 @@ theorem recRuleLawS_stored {n : Name} {cvG : ConstantVal} {T e : Expr} {mI rP : 
     obtain ⟨h1, h2⟩ := hfit us hus cvj cnP cnF iT (hctor _ _ _ _ _ hf) usj husj hsub xs ps hxl
       ((hfits us hus rP (by omega) xs).mp hxf) hps
     refine ⟨h1, fun fs is hfl hil hfj hpin => ?_⟩
-    obtain ⟨h3, -⟩ := h2 fs is hfl hil hfj hpin
+    obtain ⟨h3, h4⟩ := h2 fs is hfl hil hfj hpin
     have h3' := (hN us hus _).mpr h3
-    exact ⟨h3', fun pre idx rest body u hp hi hm => hmot us hus pre idx rest body u hp hi hm _ h3'⟩
+    rcases hmot with rfl | hmot
+    · exact ⟨h3, h4⟩
+    · exact ⟨h3', fun pre idx rest body u hp hi hm => hmot us hus pre idx rest body u hp hi hm _ h3'⟩
 
 end Rules
+
+/-! ## The recursors' conses, positionally -/
+
+section Conses
+
+/-- The recursor entry the install conses at block position `m` (`consBlockRecsT`'s head). -/
+@[expose] def recEntryAt (q : BlockShape) (m : Nat) (t : ConstantVal × TargetMajor × List Expr) :
+    ConstantInfo :=
+  .recInfo t.1 (q.majorIdxAt m) (q.rulePrefixAt m) (ConLeche.recKExpected q t.2.1)
+    (ConLeche.generatedRules (q.rulePrefixAt m) t.2.1 t.2.2)
+
+/-- The entries `consBlockRecsT` conses, in order. -/
+@[expose] def recEntries (q : BlockShape) : Nat → List (ConstantVal × TargetMajor × List Expr) →
+    List ConstantInfo
+  | _, [] => []
+  | m, t :: rest => recEntryAt q m t :: recEntries q (m + 1) rest
+
+omit [SetTheory V] in
+theorem consBlockRecsT_eq_list (q : BlockShape) :
+    ∀ (m : Nat) (L : List (ConstantVal × TargetMajor × List Expr)) (env : Env),
+      ConLeche.consBlockRecsT q m L env = ⟨(recEntries q m L).reverse ++ env.consts, env.tables⟩
+  | _, [], env => by cases env; rfl
+  | m, (cv, M, rhss) :: rest, env => by
+    simp only [ConLeche.consBlockRecsT, recEntries, List.reverse_cons, List.append_assoc]
+    rw [consBlockRecsT_eq_list q (m + 1) rest]
+    rfl
+
+omit [SetTheory V] in
+theorem recEntries_mem {q : BlockShape} :
+    ∀ {m : Nat} {L : List (ConstantVal × TargetMajor × List Expr)} {c : ConstantInfo},
+      c ∈ recEntries q m L → ∃ j t, L[j]? = some t ∧ c = recEntryAt q (m + j) t
+  | _, [], _, h => nomatch h
+  | m, t :: rest, c, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact ⟨0, t, rfl, rfl⟩
+    · obtain ⟨j, t', hj, rfl⟩ := recEntries_mem h
+      exact ⟨j + 1, t', by simpa using hj, by rw [Nat.add_assoc, Nat.add_comm 1 j]⟩
+
+omit [SetTheory V] in
+theorem recEntries_names {q : BlockShape} :
+    ∀ (m : Nat) (L : List (ConstantVal × TargetMajor × List Expr)),
+      (recEntries q m L).map (·.name) = L.map (·.1.name)
+  | _, [] => rfl
+  | m, t :: rest => by
+    simp only [recEntries, List.map_cons, recEntries_names (m + 1) rest]
+    rfl
+
+omit [SetTheory V] in
+/-- **A lookup above the recursors' conses**: the one below, or the entry at a position. -/
+theorem find?_consBlockRecsT_pos {q : BlockShape} {m : Nat}
+    {L : List (ConstantVal × TargetMajor × List Expr)} {env : Env} {n : Name} {ci : ConstantInfo}
+    (h : (ConLeche.consBlockRecsT q m L env).find? n = some ci) :
+    env.find? n = some ci ∨ ∃ j t, L[j]? = some t ∧ t.1.name = n ∧ ci = recEntryAt q (m + j) t := by
+  rw [consBlockRecsT_eq_list] at h
+  have h' : List.find? (·.name == n) ((recEntries q m L).reverse ++ env.consts) = some ci := h
+  rw [List.find?_append] at h'
+  cases hx : (recEntries q m L).reverse.find? (·.name == n) with
+  | none => rw [hx] at h'; exact Or.inl h'
+  | some x =>
+    rw [hx] at h'
+    obtain rfl := Option.some.inj h'
+    obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp (List.mem_of_find?_eq_some hx))
+    have := List.find?_some hx
+    simp only [beq_iff_eq] at this
+    exact Or.inr ⟨j, t, hj, this, rfl⟩
+
+omit [SetTheory V] in
+/-- **The entry at a position** is found at its name, the names distinct and fresh below. -/
+theorem find?_consBlockRecsT_at {q : BlockShape} {m : Nat}
+    {L : List (ConstantVal × TargetMajor × List Expr)} {env : Env}
+    (hnd : (L.map (·.1.name)).Nodup) {j : Nat} {t : ConstantVal × TargetMajor × List Expr}
+    (hj : L[j]? = some t) :
+    (ConLeche.consBlockRecsT q m L env).find? t.1.name = some (recEntryAt q (m + j) t) := by
+  rw [consBlockRecsT_eq_list]
+  have hmem : recEntryAt q (m + j) t ∈ (recEntries q m L).reverse := by
+    refine List.mem_reverse.mpr ?_
+    clear hnd
+    induction L generalizing m j with
+    | nil => exact nomatch hj
+    | cons t' rest ih =>
+      cases j with
+      | zero => obtain rfl := Option.some.inj hj; exact List.mem_cons_self
+      | succ j =>
+        have := ih (m := m + 1) (j := j) (by simpa using hj)
+        rw [show m + 1 + j = m + (j + 1) by omega] at this
+        exact List.mem_cons_of_mem _ this
+  have hnd' : ((recEntries q m L).reverse.map (·.name)).Nodup := by
+    rw [List.map_reverse, (List.reverse_perm _).nodup_iff, recEntries_names]; exact hnd
+  exact find?_append_nodup hnd' hmem env
+
+end Conses
 
 end ConLeche.Model
