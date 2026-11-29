@@ -6,6 +6,7 @@ import ConLeche.Model.Inductives.GenCallCrestRun
 import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenDeclRun
 import ConLeche.Model.Inductives.GenRunRowsMF
+import ConLeche.Model.Inductives.TargetNodeOwn
 
 public section
 
@@ -25,7 +26,12 @@ own-group disjunct, `b' = b = 0`).  It is the plain-block reading at one call:
 * `GenNodeFieldLandRestS` — what is left of `GenNodeFieldLandS`: the calls at a derived node, and
   the calls of node `0` whose callee class is an outside class (a container field);
 * `GenNodeLandRootOutS`, `GenNodeLandDerS` — the rest's two arms (node `0`'s container calls; a
-  derived node's calls), `genNodeFieldLandRestS_of`;
+  derived node's calls), `genNodeFieldLandRestS_of`, at the admissible frames of an owner map
+  `own` (one designated owner per hole, `TargetNodeOwn.lean`);
+* `genNodeLandRootOutS_of` — the container arm at node `0` (the deeper disjunct: the root
+  valuation of the visit's tuple, `rootValS`, is admissible at the field's root entry,
+  `admValS_root`) from the walk's container fields at the root (`GenWalkDomOutS`), the owner
+  map's member clause and the members' true values;
 * `genNodeFieldLandS_of_rest` — `GenNodeFieldLandS` from the own-group arm and the rest;
 * `genNodeFieldLandS_run` — the same at the block situation of `GenOpenS`, the own-group arm's
   premises discharged from the run (`genWalkDomMemS_of`, `genWalkSynS_run`,
@@ -186,6 +192,164 @@ class (a nested field of a member constructor) lands at a node related to the ca
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
           ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
+
+/-! ## The container arm at node `0` -/
+
+/-- **A root node's valuation at a visit's hole tuple `Y`**: the member holes (`[nP, hiAt 0)`)
+the block's holes at `Y` (`LfpDatumS.holeVal`), every other level as `v` (the node's true
+valuation): the frame a member constructor's container field is read at. -/
+@[expose] noncomputable def rootValS (ctx : NestCtx) (DB : LfpDatumS V) (ψ : Name → Nat)
+    (ps : List V) (Y : Nat → V) (v : Nat → V) : Nat → V :=
+  fun l => if ctx.nP ≤ l ∧ l < ctx.hiAt 0 then DB.holeVal ψ ps Y (l - ctx.nP) else v l
+
+/-- **The walk's container fields at the root, on values** (the positivity walk's soundness at a
+member constructor's container field, `GenWalkDomMemS`'s outside counterpart): at a member
+class's decoding at the true carrier and an `ih` whose callee class is an outside one, a listed
+ROOT entry `b'` (its stack empty: a root of the member constructor's derivation,
+`GenMemberForestsS`) matches the callee class, is live, and at every hole tuple `Y` the
+decoding's fields fit at, the key read at the root valuation of `Y` (`rootValS`) fits the
+entry's block with the true index sets, and the `ih`'s applied field lies in the entry's carrier
+there at the callee's index tuple. -/
+@[expose] def GenWalkDomOutS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
+    (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
+    (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
+  ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true →
+    (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs c →
+  ∀ t, t ∈ˢ DB.idx ψ (xs.take g.nP) ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) →
+  ∀ j fs, DB.HFits ψ (xs.take g.nP) (DB.carrier ψ (xs.take g.nP)) t
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
+  ∀ q ∈ genIhdS mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+    (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
+    (g.cls.getD (genClsOf rd q.t) default).member = none →
+    ∃ b', 0 < b' ∧ b' ≤ ns.length ∧ (ns.getD (b' - 1) default).occ = [] ∧
+      NodeMajor envC p formerTys ctx (g.cls.getD (genClsOf rd q.t) default)
+        (ns.getD (b' - 1) default) ∧
+      nlLiveS mC ctx DB g.nP ns ψ xs b' ∧
+      ∀ Y, InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take g.nP)) Y →
+        DB.HFits ψ (xs.take g.nP) Y t ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
+        FitsS ((nlDbS mC DB ns b').params (nlψS envC ns ψ b'))
+            (nlKeyS mC ns ψ b' (rootValS ctx DB ψ (xs.take g.nP) Y (nlValS mC ctx ns ψ xs b'))) ∧
+          (∀ c', c' < (nlDbS mC DB ns b').N →
+            (nlDbS mC DB ns b').idx (nlψS envC ns ψ b')
+                (nlKeyS mC ns ψ b' (rootValS ctx DB ψ (xs.take g.nP) Y (nlValS mC ctx ns ψ xs b')))
+                c'
+              = (nlDbS mC DB ns b').idx (nlψS envC ns ψ b') (nlFrS mC ctx g.nP ns ψ xs b') c') ∧
+          q.x bs ∈ˢ app ((lfpSClauseS (nlDbS mC DB ns b') (nlψS envC ns ψ b')
+              ((nlDbS mC DB ns b').idx (nlψS envC ns ψ b') (nlFrS mC ctx g.nP ns ψ xs b'))).carrier
+              (nlKeyS mC ns ψ b' (rootValS ctx DB ψ (xs.take g.nP) Y (nlValS mC ctx ns ψ xs b')))
+              ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t))
+            ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))
+
+/-- A family of the tuple space never takes the point at a fitting index list. -/
+theorem holeBody_ne_pt {DB : LfpDatumS V} {ψ : Name → Nat} {ps : List V} {X : Nat → V}
+    (hX : InTupleSpace (DB.w ψ) DB.N (DB.idx ψ ps) X) {m : Nat} (hm : m < DB.N) :
+    ∀ vs, FitsS (DB.ids m ψ ps) vs → app (X m) (ptAt (DB.u m ψ) (mkTower vs)) ≠ pt :=
+  fun _ hvs => IsTy.ne_pt (IsTy_of_mem_strictU (famSpace_app (hX m hm) (ptAt_mkTower_mem hvs)))
+
+/-- **A root valuation of a visit's hole tuple is admissible at the root's kid** (`AdmValS` at
+an entry with an empty stack, the visit's hypotheses extended by node `0`'s tuple `Y`): every
+member hole's designated owner is node `0` at the member (`hown`), whose tuple holds the hole's
+elements at a fitting index list, and off a fit the hole's value is the true one's (both
+abstractions over the member's index telescope, `appList_lamTele_nofit`). -/
+theorem admValS_root {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {DB : LfpDatumS V}
+    {nP : Nat} {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat} {xs : List V}
+    {b' : Nat} (h0 : 0 < b') (hb : b' ≤ ns.length) (hocc : (ns.getD (b' - 1) default).occ = [])
+    (hown : ∀ b l, l < ctx.hiAt 0 → own b l = (0, l - ctx.nP))
+    (htrue : ∀ m, m < ctx.names.length →
+      nodeValS mC.M ψ ctx [] xs (ctx.nP + m) = DB.holeVal ψ (xs.take nP) (DB.carrier ψ (xs.take nP)) m)
+    (hnI : ∀ m, m < ctx.names.length → ctx.nIdxs.getD m 0 = DB.nIdx m)
+    (hkN : ctx.names.length ≤ DB.N)
+    (hl0 : nlLiveS mC ctx DB nP ns ψ xs 0)
+    {G : Nat → Nat → V → V → Prop} {Y : Nat → V}
+    (hY : InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take nP)) Y) :
+    AdmValS mC ctx DB nP ns ψ xs own b'
+      (addOwn G 0 DB.N (DB.idx ψ (xs.take nP)) Y)
+      (rootValS ctx DB ψ (xs.take nP) Y (nlValS mC ctx ns ψ xs b')) where
+  agree l hl := by
+    unfold rootValS
+    rw [ite_eq_right]
+    intro h
+    exact hl ⟨h.1, by rw [hocc]; exact h.2⟩
+  hole l hl is hlen y hy := by
+    have hl' : ctx.nP ≤ l ∧ l < ctx.hiAt 0 := by
+      have := hl.2; rw [hocc] at this; exact ⟨hl.1, this⟩
+    obtain ⟨m, rfl⟩ : ∃ m, l = ctx.nP + m := ⟨l - ctx.nP, by omega⟩
+    have hm : m < ctx.names.length := by have := hl'.2; simp only [NestCtx.hiAt] at this; omega
+    have hmN : m < DB.N := Nat.lt_of_lt_of_le hm hkN
+    have hsub : ctx.nP + m - ctx.nP = m := by omega
+    have hσ : rootValS ctx DB ψ (xs.take nP) Y (nlValS mC ctx ns ψ xs b') (ctx.nP + m)
+        = DB.holeVal ψ (xs.take nP) Y m := by
+      unfold rootValS; rw [ite_eq_left hl', hsub]
+    have hv : nlValS mC ctx ns ψ xs b' (ctx.nP + m)
+        = DB.holeVal ψ (xs.take nP) (DB.carrier ψ (xs.take nP)) m := by
+      unfold nlValS; rw [hocc]; exact htrue m hm
+    have hlen' : is.length = DB.nIdx m := by
+      rw [hlen]; unfold nlArity; rw [ite_eq_left hl'.2, hsub]; exact hnI m hm
+    have hwn : (ctx.nP + m) < ctx.hiAt 0 := hl'.2
+    rw [hσ] at hy
+    rw [hv]
+    by_cases hfit : FitsS (DB.ids m ψ (xs.take nP)) is
+    · rw [LfpDatumS.holeVal_app hfit] at hy
+      refine ⟨fun o c ho => ?_, fun hno => absurd ⟨0, m, ?_⟩ hno⟩
+      · obtain ⟨ho1, -⟩ := ho
+        rw [hown b' _ hwn, hsub] at ho1
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj ho1
+        rw [nlDbS_zero, nlψS_zero]
+        exact Or.inr ⟨rfl, hmN, ptAt_mkTower_mem hfit, hy⟩
+      · refine ⟨by rw [hown b' _ hwn, hsub], Nat.succ_pos _, nlDp_zero_lt h0 hb, hl0, ?_, ?_, ?_⟩
+        · rw [nlDbS_zero]; exact hmN
+        · rw [nlDbS_zero, nlψS_zero, nlFrS_zero]; exact hfit
+        · rw [nlDbS_zero, nlψS_zero, nlFrS_zero, hv, LfpDatumS.holeVal_app hfit]
+    · refine ⟨fun o c ho => ?_, fun _ => ?_⟩
+      · obtain ⟨ho1, -, -, -, -, hof, -⟩ := ho
+        rw [hown b' _ hwn, hsub] at ho1
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj ho1
+        rw [nlDbS_zero, nlψS_zero, nlFrS_zero] at hof
+        exact absurd hof hfit
+      · have hC : InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take nP))
+            (DB.carrier ψ (xs.take nP)) := lfpTuple_mem _ _ _ _
+        unfold LfpDatumS.holeVal at hy ⊢
+        rw [appList_lamTele_nofit _ (holeBody_ne_pt hC hmN)
+          (holeBody_ne_pt hY hmN) hlen' hfit]
+        exact hy
+
+/-- **THE CONTAINER ARM AT NODE `0`** (`GenNodeLandRootOutS`): from the walk's container fields
+at the root (`GenWalkDomOutS`: the listed root entry, its liveness, the key's fit and the field
+in its carrier at the root valuation of the visit's tuple), the owner map's member clause
+(`hown`), the members' true values (`htrue`: the hole's true value is the block's carrier as a
+family over the member's indices) and arities.  The deeper arm of `NodeLands`: the root entry is
+deeper than node `0`, admissible at the root valuation of `Y` with node `0`'s tuple added
+(`admValS_root`). -/
+theorem genNodeLandRootOutS_of {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
+    {rd : ClassRead} {K : Nat} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
+    {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat} {xs : List V}
+    (hown : ∀ b l, l < ctx.hiAt 0 → own b l = (0, l - ctx.nP))
+    (htrue : ∀ m, m < ctx.names.length →
+      nodeValS mC.M ψ ctx [] xs (ctx.nP + m)
+        = DB.holeVal ψ (xs.take g.nP) (DB.carrier ψ (xs.take g.nP)) m)
+    (hnI : ∀ m, m < ctx.names.length → ctx.nIdxs.getD m 0 = DB.nIdx m)
+    (hkN : ctx.names.length ≤ DB.N)
+    (hW : GenWalkDomOutS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs) :
+    GenNodeLandRootOutS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
+  intro c hc hR t j fs ht hf q hq bs hbs hlq hmq
+  obtain ⟨hl, hRb⟩ := hR
+  have hcm : (g.cls.getD (genClsOf rd c) default).member.isSome = true := by
+    rcases hRb with ⟨hm, -⟩ | ⟨h0, -⟩
+    · exact hm
+    · exact absurd h0 (Nat.lt_irrefl 0)
+  rw [nlDbS_zero, nlψS_zero, nlFrS_zero] at ht hf
+  obtain ⟨b', h0, hb, hocc, hNM, hlive, hY⟩ := hW c hc hcm hl t ht j fs hf q hq bs hbs hlq hmq
+  refine ⟨b', ⟨hlq, Or.inr ⟨h0, hb, hNM⟩⟩, fun G ρ hA Y hYs hfY => Or.inr (Or.inr ?_)⟩
+  rw [hA.2.1 rfl] at hfY
+  rw [nlDbS_zero, nlψS_zero, nlFrS_zero] at hYs hfY
+  obtain ⟨hfit, hidx, hx⟩ := hY Y hYs hfY
+  refine ⟨nlDp_zero_lt h0 hb, by omega,
+    nlKeyS mC ns ψ b' (rootValS ctx DB ψ (xs.take g.nP) Y (nlValS mC ctx ns ψ xs b')),
+    ⟨hlive, fun h => absurd h (Nat.pos_iff_ne_zero.mp h0), fun _ => ⟨_, ?_, rfl, hfit, hidx⟩⟩, hx⟩
+  rw [nlDbS_zero, nlψS_zero, nlFrS_zero]
+  exact admValS_root h0 hb hocc hown htrue hnI hkN hA.1 hYs
 
 /-- **The derived-node arm**: every call of a decoding at a derived node `b > 0` (an outside
 class's) lands at a node related to the callee class — the own group (`b' = b`), an enclosing

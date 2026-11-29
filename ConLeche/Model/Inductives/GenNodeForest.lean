@@ -60,9 +60,6 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
   {nfs : List (List Expr)} {pos : ConLeche.NestState} {nb : Bool}
   {out : List (ConstantVal × TargetMajor × List Expr)}
 
-set_option maxHeartbeats 800000 in
--- two derivation inversions, the choice of one forest per class and per member constructor,
--- the preorder flattening and its parent pointers
 /-- **THE FOREST-WIDE NODE LIST at the block install** (see the module docstring). -/
 theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
