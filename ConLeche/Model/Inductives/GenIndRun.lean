@@ -188,23 +188,25 @@ every level assignment and every fitting prefix). -/
 fitting prefix, a positivity context, the block shape and formers the class match reads, and a
 node list with its node facts, the frame tie, the coverage of the live outside classes
 (`nodeListFactsS_of`, `nodeFrameTieS_of`, `nodeListCoverS_of_reached` reduce these to the walk's
-records), the derived nodes' monotonicity below their true valuations (`NodeMonoS`: the
-accessibility of the nodes' frame derivations) and the landing of the walk's fields at the
-admissible frames (`GenNodeFieldLandS`: the walk's soundness at its recorded normal forms). -/
+records), an owner map `own` (one designated owner per hole: the node list's parent pointers),
+the derived nodes' monotonicity below their true valuations at the holes' arities (`NodeMonoAS`:
+the accessibility of the nodes' frame derivations) and the landing of the walk's fields at the
+admissible frames of `own` (`GenNodeFieldLandS`: the walk's soundness at its recorded normal
+forms). -/
 @[expose] def GenNodeListBlkS (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
     (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
     Prop :=
   ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
     ∃ (ctx : ConLeche.NestCtx) (p : BlockShape) (formerTys : List Expr)
-      (ns : List ConLeche.PosTree),
+      (ns : List ConLeche.PosTree) (own : Nat → Nat → Nat × Nat),
       NodeListFactsS mC ctx ns ∧
       NodeFrameTieS envC mC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K ∧
       NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs K ∧
       (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
-        NodeMonoS mC ctx DB g.nP ns ψ xs b) ∧
-      GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs
+        NodeMonoAS mC ctx DB g.nP ns ψ xs b) ∧
+      GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs
 
 /-! ## 5. The class induction at a run -/
 
@@ -237,7 +239,7 @@ theorem genRun_ind
       hxs.length_eq (hW hall ψ xs hxs)
   · refine genClassIndS_of_list hcov L.hD (fun c hc hm => (O c hc hm).1) hsel
       (genNodeListS_of_calls L.hD fun ψ xs hxs => ?_)
-    obtain ⟨ctx, p, formerTys, ns, hF, hfrT, hcover, hmono, hland⟩ := hN ψ xs hxs
-    exact ⟨ctx, p, formerTys, ns, hF, hmono, genNodeCallsS_of_fields hland, hfrT, hcover⟩
+    obtain ⟨ctx, p, formerTys, ns, own, hF, hfrT, hcover, hmono, hland⟩ := hN ψ xs hxs
+    exact ⟨ctx, p, formerTys, ns, own, hF, hmono, genNodeCallsS_of_fields hland, hfrT, hcover⟩
 
 end ConLeche.Model

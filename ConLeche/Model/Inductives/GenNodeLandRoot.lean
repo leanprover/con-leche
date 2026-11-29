@@ -61,7 +61,7 @@ own-group arm at the root, see the module docstring). -/
 theorem genNodeLand_rootOwn {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
     {rd : ClassRead} {K : Nat} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
-    {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
+    {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat} {xs : List V}
     (hC : (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K)
     (hxs : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs)
     (hW : GenWalkDomMemS mC g rd K DB Dc mc cvc)
@@ -82,7 +82,7 @@ theorem genNodeLand_rootOwn {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
     nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t 0 ∧
       NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
-        (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs) 0
+        (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs own) 0
         ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs 0
         ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
         ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs) := by
@@ -144,7 +144,7 @@ is an outside class). -/
 @[expose] def GenNodeFieldLandRestS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
-    (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
+    (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
   ∀ c b, c < K → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
@@ -158,7 +158,7 @@ is an outside class). -/
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
-          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs) b
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs own) b
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
           ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
@@ -168,7 +168,7 @@ class (a nested field of a member constructor) lands at a node related to the ca
 @[expose] def GenNodeLandRootOutS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
-    (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
+    (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
   ∀ c, c < K → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c 0 → ∀ t j fs,
     t ∈ˢ (nlDbS mC DB ns 0).idx (nlψS envC ns ψ 0) (nlFrS mC ctx g.nP ns ψ xs 0)
@@ -182,7 +182,7 @@ class (a nested field of a member constructor) lands at a node related to the ca
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
-          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs) 0
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs own) 0
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
           ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
@@ -193,7 +193,7 @@ owner (`G`) or a kid (deeper). -/
 @[expose] def GenNodeLandDerS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
-    (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
+    (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
   ∀ c b, c < K → 0 < b → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
@@ -206,7 +206,7 @@ owner (`G`) or a kid (deeper). -/
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
-          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs) b
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs own) b
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
           ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
@@ -215,10 +215,10 @@ owner (`G`) or a kid (deeper). -/
 theorem genNodeFieldLandRestS_of {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
     {rd : ClassRead} {K : Nat} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
-    {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
-    (h0 : GenNodeLandRootOutS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs)
-    (hd : GenNodeLandDerS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs) :
-    GenNodeFieldLandRestS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs := by
+    {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat} {xs : List V}
+    (h0 : GenNodeLandRootOutS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs)
+    (hd : GenNodeLandDerS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
+    GenNodeFieldLandRestS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
   intro c b hc hR t j fs ht hf q hq bs hbs hlq hout
   rcases Nat.eq_zero_or_pos b with rfl | hb
   · exact h0 c hc hR t j fs ht hf q hq bs hbs hlq (hout rfl)
@@ -228,7 +228,7 @@ theorem genNodeFieldLandRestS_of {envC : Env} {mC : EnvModelS V envC} {g : Class
 theorem genNodeFieldLandS_of_rest {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
     {rd : ClassRead} {K : Nat} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
-    {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
+    {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat} {xs : List V}
     (hC : (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K)
     (hxs : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs)
     (hW : GenWalkDomMemS mC g rd K DB Dc mc cvc)
@@ -237,8 +237,8 @@ theorem genNodeFieldLandS_of_rest {envC : Env} {mC : EnvModelS V envC} {g : Clas
     (hnF : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true →
       ∀ j, j < (genClsS mC.M ψ g rd DB Dc mc cvc).nCt c →
         (genCtorAt g rd c j).nF = DB.nF ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j)
-    (hrest : GenNodeFieldLandRestS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs) :
-    GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs := by
+    (hrest : GenNodeFieldLandRestS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
+    GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
   intro c b hc hR t j fs ht hf q hq bs hbs hlq
   by_cases hown : b = 0 ∧ (g.cls.getD (genClsOf rd q.t) default).member.isSome = true
   · obtain ⟨rfl, hmq⟩ := hown
@@ -276,12 +276,12 @@ theorem genNodeFieldLandS_run {env env₁ : Env} {p p₁ : BlockShape} {isRec : 
     (hM : GenMemCtorsS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) R.g R.rd out.length
       (BlockDataS.ofRun m.M p₁ isorts).toLfp)
     (hmaj : GenMajNamesS R.g) {ctx : NestCtx} {pB : BlockShape} {formerTys : List Expr}
-    {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
+    {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat} {xs : List V}
     (hxs : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs)
     (hrest : GenNodeFieldLandRestS mC R.g R.rd out.length (BlockDataS.ofRun m.M p₁ isorts).toLfp
-      Dc mc cvc ctx pB formerTys ns ψ xs) :
+      Dc mc cvc ctx pB formerTys ns own ψ xs) :
     GenNodeFieldLandS mC R.g R.rd out.length (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc
-      ctx pB formerTys ns ψ xs := by
+      ctx pB formerTys ns own ψ xs := by
   have hnd' := genCtorNamesS_of R hmaj
   have hW := genWalkDomMemS_of (isorts := isorts) m hoff hcov hInd hAt hlps hClps hresM hnd
     hCtors hPos mC hagC R
