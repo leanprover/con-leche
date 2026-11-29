@@ -129,9 +129,10 @@ end Defs
 
 /-- **The derived node's walked fields, read at the calls** (see the module docstring): at a
 derived node `b` related to an outside class `c`, a decoding at the true carrier and a generated
-`ih` of it at a fit `bs` of its telescope, whose callee class is live, the callee class is
-one of the run's, related to a node `b'` at which the walked field's leaf lands — the node's own group, the
-designated owner of a hole of the node's frame stack, or a kid of the node. -/
+`ih` of it at a fit `bs` of its telescope, whose index tuple is in the callee class's index
+set, the callee class is one of the run's, related to a node `b'` at which the walked field's
+leaf lands — the node's own group, the designated owner of a hole of the node's frame stack, or
+a kid of the node. -/
 @[expose] def GenWalkDerS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
     (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
@@ -146,6 +147,8 @@ designated owner of a hole of the node's frame stack, or a kid of the node. -/
       ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
     ∀ q ∈ genIhdS mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
       (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
+      (genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+        (genClsS mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
       ∃ b', q.t < K ∧ nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         ((b' = b ∧ DerVisitS mC ctx DB g.nP ns ψ xs own b t
@@ -209,7 +212,8 @@ theorem admValS_kid (hPP : ParentPtrsS ns par) (hanc : ∀ t ∈ ns, t.anc = t.o
     {Y : Nat → V}
     (hY : InTupleSpace ((nlDbS mC DB ns b).w (nlψS envC ns ψ b)) (nlDbS mC DB ns b).N
       ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y)
-    (hty : NodeKeyPlacedS mC.M ψ (ns.getD (b'' - 1) default) (kidValS mC ctx DB ns ψ xs b b'' σ Y)) :
+    (hty : NodeKeyPlacedS mC.M ψ (ns.getD (b'' - 1) default)
+      (kidValS mC ctx DB ns ψ xs b b'' σ Y)) :
     AdmValS mC ctx DB nP ns ψ xs (nlOwnS mC DB ctx ns par) b''
       (addOwn G b (nlDbS mC DB ns b).N
         ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y)
@@ -334,12 +338,12 @@ theorem genNodeLandDerS_of {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
     (hW : GenWalkDerS mC g rd K DB Dc mc cvc ctx p formerTys ns (nlOwnS mC DB ctx ns par) par ψ
       xs) :
     GenNodeLandDerS mC g rd K DB Dc mc cvc ctx p formerTys ns (nlOwnS mC DB ctx ns par) ψ xs := by
-  intro c b hc hb0 hR t j fs ht hf q hq bs hbs hlq
+  intro c b hc hb0 hR t j fs ht hf q hq bs hbs hlq hIs
   have hbl : b ≤ ns.length := by
     obtain ⟨-, ⟨-, h⟩ | ⟨-, h, -⟩⟩ := hR
     · omega
     · exact h
-  obtain ⟨b', hqt, hR', hcase⟩ := hW c b hc hb0 hR t j fs ht hf q hq bs hbs hlq
+  obtain ⟨b', hqt, hR', hcase⟩ := hW c b hc hb0 hR t j fs ht hf q hq bs hbs hlq hIs
   refine ⟨b', hR', fun G ρ hA Y hY hfY => ?_⟩
   obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 (Nat.pos_iff_ne_zero.mp hb0)
   have htie := nlRelS_tie (memTgt := fun c =>
