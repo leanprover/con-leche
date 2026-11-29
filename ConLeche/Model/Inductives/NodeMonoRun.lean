@@ -25,9 +25,10 @@ admissible items never hold the point where the true valuation's do not (`hptT`)
 leaves are graded at its frames by the key's `familyKeyCheck` certificates
 (`FrameAtS.keyArgsWD`).  Three reductions make the walk's premises the node's own:
 
-* **typed valuations** (`NodeMonoTyS`, `NodeMonoAS` at the holes' arities): the monotonicity at the valuations PLACING THE KEY'S
-  LEAVES (an admissible valuation's hole values lie in their hole types — the old `AdmVal.sat`);
-  the walk reads the key at its frames, so it cannot reach an untyped one;
+* **typed valuations** (`NodeMonoTyS`, `TargetNodeList.lean`: `NodeMonoAS` at the valuations
+  PLACING THE KEY'S LEAVES, an admissible valuation's hole values lying in their hole types,
+  `AdmValS.ty`, the old `AdmVal.sat`): the walk reads the key at its frames, so it cannot
+  reach an untyped one;
 * **the patch** (`nodeMonoOnS_patch`): a valuation agreeing with the true one above the frames
   the node's frame is derived under (`t.anc`) reads the key alike, so a cache hit (`t.anc = []`,
   its key below every frame hole) is handled at the empty stack;
@@ -72,17 +73,6 @@ variable (mC ctx DB nP ns ψ xs)
       (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlKeyS mC ns ψ b σ) Y t c j fs →
       (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
         ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t c j fs
-
-/-- **A node's key leaves are placed at a valuation** (in the model `M`). -/
-@[expose] def NodeKeyPlacedS (M : Name → List Nat → V) (ψ : Name → Nat) (t : PosTree)
-    (σ : Nat → V) : Prop :=
-  ∀ x ∈ t.key.ds, FvarsOk M ψ σ x
-
-/-- **A derived node's monotonicity below its true valuation, at the valuations placing its
-key's leaves** (`NodeMonoS` with the typing an admissible valuation carries, the old
-`AdmVal.sat`; see the module docstring). -/
-@[expose] def NodeMonoTyS (b : Nat) : Prop :=
-  NodeMonoOnS mC ctx DB nP ns ψ xs (NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default)) b
 
 end On
 
@@ -295,7 +285,8 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModelS V env₁) (hoff₁ : OffBase env�
   have hval := nlKeyS_val mC ctx nP ns ψ xs hb
   unfold nlLiveS at hlive
   rw [← hval] at hlive
-  unfold NodeMonoTyS
+  change NodeMonoOnS mC ctx DB nP ns ψ xs
+    (NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default)) b
   let τ := nlValS mC ctx ns ψ xs b
   generalize ht : ns.getD (b - 1) default = t at *
   generalize hDdef : nlDbS mC DB ns b = D at *

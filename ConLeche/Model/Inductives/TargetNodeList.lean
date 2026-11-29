@@ -280,6 +280,12 @@ theorem nlKeyS_val {b : Nat} (hb : b ≠ 0) :
   if l < ctx.hiAt 0 then ctx.nIdxs.getD (l - ctx.nP) 0
   else ((ns.getD (b - 1) default).occ.reverse.getD (l - ctx.hiAt 0) default).nIdx
 
+/-- **A node's key leaves are placed at a valuation** (in the model `M`): every leaf's value
+lies in its graded type. -/
+@[expose] def NodeKeyPlacedS (M : Name → List Nat → V) (ψ : Name → Nat) (t : PosTree)
+    (σ : Nat → V) : Prop :=
+  ∀ x ∈ t.key.ds, FvarsOk M ψ σ x
+
 /-- **The DESIGNATED owner `o` of hole level `l` of node `b`, at component `c` and the index list
 `is`** (the old design's `holeOwner`, one owner OCCURRENCE per hole: the owner map `own` names
 it): `o` is a live node shallower than `b` whose true carrier's component `c`, at the tuple of
@@ -302,6 +308,8 @@ the hole there (`HoleOwnS` fails), an element of the true value. -/
 structure AdmValS (own : Nat → Nat → Nat × Nat) (b : Nat) (G : Nat → Nat → V → V → Prop)
     (σ : Nat → V) : Prop where
   agree : ∀ l, ¬ nlHole ctx ns b l → σ l = nlValS mC ctx ns ψ xs b l
+  /-- the key's leaves placed (its hole values in their hole types: the old `AdmVal.sat`) -/
+  ty : NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default) σ
   hole : ∀ l, nlHole ctx ns b l → ∀ (is : List V), is.length = nlArity ctx ns b l → ∀ (y : V),
     y ∈ˢ appList (σ l) is →
     (∀ o c, HoleOwnS mC ctx DB nP ns ψ xs own b l o c is →
@@ -368,6 +376,28 @@ is a graph over the remaining indices, not a subset of the true one. -/
       (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
         ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t c j fs
 
+/-- **`NodeMonoAS` at the valuations placing the key's leaves** (the form the admissible frames'
+`trans` reads, an admissible valuation being typed, `AdmValS.ty`): the walk's monotonicity reads
+the key at its frames, so it reaches only typed ones (`NodeMonoRun.lean`). -/
+@[expose] def NodeMonoTyS (b : Nat) : Prop :=
+  ∀ σ : Nat → V, NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default) σ →
+    (∀ l, ¬ nlHole ctx ns b l → σ l = nlValS mC ctx ns ψ xs b l) →
+    (∀ l, nlHole ctx ns b l → ∀ is : List V, is.length = nlArity ctx ns b l →
+      appList (σ l) is ⊆ˢ appList (nlValS mC ctx ns ψ xs b l) is) →
+    FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) (nlKeyS mC ns ψ b σ) →
+    (∀ c, c < (nlDbS mC DB ns b).N →
+      (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlKeyS mC ns ψ b σ) c
+        = (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) c) →
+    ∀ Y, InTupleSpace ((nlDbS mC DB ns b).w (nlψS envC ns ψ b)) (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y →
+    TupleLe (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) →
+    ∀ t c j fs, c < (nlDbS mC DB ns b).N →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlKeyS mC ns ψ b σ) Y t c j fs →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t c j fs
+
 end Adm
 
 section AdmFacts
@@ -401,9 +431,11 @@ theorem admValS_true {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → N
       c < (nlDbS mC DB ns b').N → nlLiveS mC ctx DB nP ns ψ xs b' →
       t ∈ˢ (nlDbS mC DB ns b').idx (nlψS envC ns ψ b') (nlFrS mC ctx nP ns ψ xs b') c →
       y ∈ˢ app ((nlDbS mC DB ns b').carrier (nlψS envC ns ψ b')
-        (nlFrS mC ctx nP ns ψ xs b') c) t → G b' c t y) :
+        (nlFrS mC ctx nP ns ψ xs b') c) t → G b' c t y)
+    (hty : NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default) (nlValS mC ctx ns ψ xs b)) :
     AdmValS mC ctx DB nP ns ψ xs own b G (nlValS mC ctx ns ψ xs b) where
   agree _ _ := rfl
+  ty := hty
   hole l _ is _ y hy := by
     refine ⟨fun o c ho => hG o c _ y ho.2.1 ho.2.2.1 ho.2.2.2.2.1 ho.2.2.2.1
       (ptAt_mkTower_mem ho.2.2.2.2.2.1) ?_, fun _ => hy⟩
@@ -414,14 +446,17 @@ end AdmFacts
 /-- **The dynamic part from the calls**, at the admissible frames `nodeAdmS` of an owner map
 `own`: `hAdm` and `top` by the admissibility's own clauses and the true valuation's
 (`admValS_true`); `trans` at node `0` by the clause's `fitsMono` (`lfpS_trans_self`), at a
-derived node by its monotonicity (`NodeMonoAS`) below the true valuation (`AdmValS.below`). -/
+derived node by its monotonicity at the typed valuations (`NodeMonoTyS`) below the true valuation
+(`AdmValS.below`), the true valuation placing the live derived nodes' keys (`htv`). -/
 @[expose] def tgtNodeDynS_of_calls {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx}
     {p : BlockShape} {formerTys : List Expr} {C : TgtClsS V} {Mj : Nat → TargetMajor}
     {DB : LfpDatumS V} {nP K : Nat} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
     {call : Nat → Nat → List V → V → Prop} (own : Nat → Nat → Nat × Nat)
     (hDB : DB ∈ mC.lfpBlocks)
     (hmono : ∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB nP ns ψ xs b →
-      NodeMonoAS mC ctx DB nP ns ψ xs b)
+      NodeMonoTyS mC ctx DB nP ns ψ xs b)
+    (htv : ∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB nP ns ψ xs b →
+      NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default) (nlValS mC ctx ns ψ xs b))
     (hcall : ∀ c b, c < K → nlRelS envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
       t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) (C.m c) →
       (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
@@ -440,8 +475,9 @@ derived node by its monotonicity (`NodeMonoAS`) below the true valuation (`AdmVa
     · subst hb; rw [h.2.1 rfl]; exact ⟨h.1, h.1, fun _ _ => rfl⟩
     · obtain ⟨_, -, rfl, hf, hi⟩ := h.2.2 hb
       exact ⟨h.1, hf, hi⟩
-  top := fun b _ hl G hG => by
-    refine ⟨hl, fun hb => by subst hb; rfl, fun hb => ⟨_, admValS_true hG, ?_, ?_, fun _ _ => ?_⟩⟩
+  top := fun b hbn hl G hG => by
+    refine ⟨hl, fun hb => by subst hb; rfl, fun hb => ⟨_,
+      admValS_true hG (htv b (Nat.pos_of_ne_zero hb) hbn hl), ?_, ?_, fun _ _ => ?_⟩⟩
     · exact (nlKeyS_val mC ctx nP ns ψ xs hb).symm
     · exact hl
     · rfl
@@ -450,7 +486,7 @@ derived node by its monotonicity (`NodeMonoAS`) below the true valuation (`AdmVa
     · rw [hA.2.1 hb] at hf; subst hb
       exact lfpS_trans_self (mC.lfp_ok _ (nlDbS_mem hDB ns 0)).1 hA.1 hY hle hc hf
     · obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 hb
-      exact hmono b (Nat.pos_of_ne_zero hb) hbn hA.1 σ hσ.agree
+      exact hmono b (Nat.pos_of_ne_zero hb) hbn hA.1 σ hσ.ty hσ.agree
         (fun l hl is hlen => hσ.below hG hl is hlen) hfit hidx Y hY hle t c j fs hc hf
   hcall := hcall
 
