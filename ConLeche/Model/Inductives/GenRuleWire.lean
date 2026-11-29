@@ -115,7 +115,8 @@ theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : Class
     (htele : GenDeclTeleS M' g rd Gm rP c)
     (hw : GenWidthLS M' env₃ Gm φ cv mI rP rl c)
     (hprop : GenPropCaseS M' env₃ g rd Gm φ cv mI rP rl c)
-    (hpf : ∀ ψ, LfpPropFieldsS ((Gm ψ).C.D c)) :
+    (hpf : ∀ (ψ : Name → Nat) (xs : List V) (i : V), (Gm ψ).ℓ ≠ 0 → i ∈ˢ (Gm ψ).C.Is xs c →
+      ((Gm ψ).C.D c).w ((Gm ψ).C.ψ c) = 0 → LfpPropFieldsS ((Gm ψ).C.D c)) :
     GenRuleDecS M' Mc env₃ g rd Gm φ cv mI rP rl c := by
   intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
   rcases hw us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj with
@@ -165,7 +166,7 @@ theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : Class
                 ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP)))) fs'
           = xs.drop rP :=
         TgtClsS.eq_of_projS_tupOf hok hc hl his hri' fun l hl' => hf'.2.2.2 l hl'
-      have hfe := hpf _ _ hw0 _ (hok.lt_N hc) j' hf'.1 _ _ _ _ _ _ hpC hl.2 hfsC hf'.2.1
+      have hfe := hpf _ _ _ hℓ hti hw0 _ hw0 _ (hok.lt_N hc) j' hf'.1 _ _ _ _ _ _ hpC hl.2 hfsC hf'.2.1
         (hres.trans hre.symm)
       rw [hfe]
       exact hf'
