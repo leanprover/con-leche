@@ -220,7 +220,7 @@ structure GenBlockRecordsS
 /-- **The Gen lane's open rows of the generated recursors' stage** (`GenStageInputsS` but what
 the block step proves: the constructors' model off the basis, the generator's scoping, the laws'
 transport and the block install's records): the outside classes' records, the majors' names, the
-node presentation, the declared types' resolution and every new rule's rows. -/
+class induction, the declared types' resolution and every new rule's rows. -/
 structure GenOpenRowsS
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModelS V envC) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
@@ -230,9 +230,9 @@ structure GenOpenRowsS
   outLink : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc
   /-- the classes' majors list distinct constructors (`genCtorNamesS_of`) -/
   majNames : GenMajNamesS R.g
-  /-- a node presentation of the classes at every fitting prefix (the node route;
-  `genClassIndS_of_pres`) -/
-  pres : GenNodePresS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+  /-- the class induction at every fitting prefix (`genRun_ind_plain` at a block whose classes
+  are all members, `genRun_ind` otherwise) -/
+  pres : GenClassIndS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
   /-- the generator's declared constructor types resolve in the constructors' environment
   (model-free: `ClassCtorRun.hD`, the stored constructor type resolving) -/
   declRnf : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
@@ -283,7 +283,7 @@ theorem genRecStage_run
   have HH := genSplitHyps_run R mC H.hoff hC H.hg H.blk.link H.outLink hnames
     (genRun_nCtS R mC H.blk.memCtors H.outLink) (genRun_idxLen R mC.wf H.hg hnames)
     (genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx (fun c _ => R.cls_nPc (genClsOf R.rd c))) (genLic_run R mC hC H.blk.licIn)
-    (genClassIndS_of_pres H.pres)
+    H.pres
   have hS : ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).Split :=
     fun ψ => genFamOf_split (HH ψ)
   have hag : AgreeOn envC mC.M
