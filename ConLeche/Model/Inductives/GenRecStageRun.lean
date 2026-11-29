@@ -135,8 +135,10 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
   /-- at a `Prop` class under a large eliminator: one constructor (the counting guard) and the
   fired constructor's result indices are the recursor's (the index pin + `LfpResIdxS`) -/
   propCase : GenPropCaseS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
-  /-- the reduct's application clauses (`WD_classGenRule` at the rule frame) -/
-  ok : GenRuleOkS (genRecMS Mc Gm hS out pp) env₃ φ cv mI rP rl
+  /-- the fired constructor's fields fit the declared fields at the recursor's prefix where the
+  parameters agree off the point (`GenFieldsFitS`: the decoding at a nonzero width, the
+  parameters' equality and `LfpCtorParsBackS` at the point; gives `ok` by `genRuleOk_run`) -/
+  fields : GenFieldsFitS (genRecMS Mc Gm hS out pp) env₃ g rd φ cv mI rP rl c
   /-- an outside class's parameters are graded at every fitting prefix (the stored type's
   inference: `infer_openPis_dom`, `WD_erasedEq`, `InferClaim`) -/
   pinDs : (g.cls.getD (rd.recCls.getD c 0) default).member = none →
@@ -296,7 +298,9 @@ theorem genRecStage_run
             (H.declRnf _ hc))
         I.width I.propCase
         fun ψ => H.propFields _ _ hc)
-      (genRuleIhdS_of R H.hg hnames φ hc) hcall I.ok
+      (genRuleIhdS_of R H.hg hnames φ hc) hcall
+      (genRuleOk_run R mC H.hoff H.hg hnames HH (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ
+        hn hf hrl I.fields)
     refine ⟨hc, hrP, hrows, fun us hus => ⟨genRuleWd_run R mC H.hoff H.hg hnames HH
       (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ hn hf hrl us hus, ?_⟩, ?_, ?_⟩
     · exact genRulePins_of' R H.hg φ hn hf hrl I.pinDs us hus
