@@ -244,8 +244,8 @@ end KeyWD
 /-- **A recorded block's hole values at its carrier never hold the point** at a positive level,
 at their full arity (`accRel_ptFree` at the carrier's own pair): the member-hole half of
 `nodeMonoTyS_of_walk`'s `hptT` (a member hole's true value is its hole value at the carrier,
-`nodeValS_member_holeVal`; a frame hole's, at its owner's block, where the owner's key fits it,
-`EnvModelS.former_app_eq`). -/
+`nodeValS_member_holeVal`; a frame hole's, along a full fit of its container's telescope,
+`stackHole_ptFree`, `StackHolePt.lean`). -/
 theorem holeVal_carrier_ptFree {D : LfpDatumS V} (hkN : D.k ≤ D.N) {ψ : Name → Nat}
     {ps : List V} (hw : D.w ψ ≠ 0) {t : Nat} (ht : t < D.k) {vs : List V}
     (hlen : vs.length = D.nIdx t) :
@@ -254,20 +254,6 @@ theorem holeVal_carrier_ptFree {D : LfpDatumS V} (hkN : D.k ≤ D.N) {ψ : Name 
     ⟨D.carrier ψ ps, D.carrier ψ ps, lfpTuple_mem _ _ _ _, lfpTuple_mem _ _ _ _, rfl, rfl⟩
     t vs ⟨ht, hlen⟩
   rwa [LfpDatumS.holes_getD ht] at h
-
-/-- **OPEN (the frame-hole half of `hptT`): every frame hole's key fits its container's recorded
-block at the stack's true valuation.**  A frame hole's true value is its container applied to the
-key (`nodeValS_frame`); the model laws read a recorded former only at fitting parameters
-(`EnvModelS.former_app_eq`, then `holeVal_carrier_ptFree`).  The key's certificates
-(`familyKeyCheck`) fit it to the container's OWN parameter telescope (`frameHole_mem`); that this
-is the block's parameter telescope needs a fit-free form of `piTele_univ_fitsS_of_eq` (today it
-asks for a fit of the whole telescope, indices included) — the route to close this. -/
-@[expose] def StackFrameFitS {envC : Env} (mC : EnvModelS V envC) (DB : LfpDatumS V)
-    (ψ : Name → Nat) (ctx : NestCtx) (prog : List NestHole) (xs : List V) : Prop :=
-  ∀ (j : Nat) (hk : NestHole), prog.reverse[j]? = some hk →
-    FitsS ((lfpSel mC DB hk.key.cname).params
-        (Level.assign (lpsOf envC hk.key.cname) (hk.key.lvls.map (Level.eval ψ))))
-      (hk.key.ds.map (eval mC.M ψ (nodeValS mC.M ψ ctx prog xs) ρ₀))
 
 /-! ## The monotonicity from the walk -/
 
