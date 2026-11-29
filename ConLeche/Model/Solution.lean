@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Model.IndTier
+public import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.IndTier
 public import ConLeche.Model.Solution.Fold
 import ConLeche.IsModel
 import ConLeche.Model.Modular.Step

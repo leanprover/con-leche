@@ -126,7 +126,7 @@ LANE = {m: lane(m) for m in mods}
 # clause did, from the SetR removal to 2026-09-26).
 LANE_NAMES = ('base', 'model', 'caps', 'umbrella', 'parked')
 NAMED_MODS = (CAPS | UMBRELLAS |
-              {'ConLeche.Model.Rules.Recompose', 'ConLeche.Model.RulesS.Recompose',
+              {'ConLeche.Model.RulesS.Recompose',
                'ConLeche.Kernel.Core',
                'ConLeche.Kernel.TypeChecker',
                'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Checker',
@@ -180,15 +180,15 @@ parkv = sorted((a, b) for a in mods for b in edges[a]
 # the declaration checker (`Kernel/Checker*`,
 # `Kernel/DeclCheck`) or the cached tier (`Cached/*`).  The bridge
 # (`ConLeche/Verify/Rules/*`) and the recomposition
-# (`ConLeche/Model/Rules/Recompose.lean`) are the two places that see
+# (`ConLeche/Model/RulesS/Recompose.lean`) are the two places that see
 # both sides, and are exempt by name.  A DIRECT-import fence, like the
 # two above; the closure clause below is its transitive form.  The
 # soundness tier on values (`ConLeche/Model/RulesS/*`, task NOTERM: the
 # rules over `Expr.eval` and `EnvModelS`) is the same tier and stands
-# under the same fence, its recomposition exempt the same way; it
-# replaces `ConLeche/Model/Rules/*`, which goes at the Term removal.
+# under the same fence; it replaces `ConLeche/Model/Rules/*` (the old
+# recomposition is deleted), which goes at the Term removal.
 RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/Rules/', 'ConLeche/Model/RulesS/')
-RULES_EXEMPT = {'ConLeche.Model.Rules.Recompose', 'ConLeche.Model.RulesS.Recompose'}
+RULES_EXEMPT = {'ConLeche.Model.RulesS.Recompose'}
 def impl_mod(b):
     return (b in ('ConLeche.Kernel.Core', 'ConLeche.Kernel.TypeChecker',
                   'ConLeche.Kernel.DeclCheck')

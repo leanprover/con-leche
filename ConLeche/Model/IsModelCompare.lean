@@ -1,10 +1,9 @@
 module
 
-public import ConLeche.Model.IndTier
+public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.IsModelBridge
 import ConLeche.Model.IsModelJson
 import ConLeche.Verify.Driver.CompareJsonRun
-public import ConLeche.Model.Fold
 import ConLeche.Model.Solution
 import ConLeche.Verify.CompareInput
 public import ConLeche.OleanInput

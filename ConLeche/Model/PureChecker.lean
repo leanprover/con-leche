@@ -1,9 +1,8 @@
 module
 
-public import ConLeche.Model.IndTier
+public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.IsModel
 import ConLeche.Cached.Decls
-public import ConLeche.Model.Fold
 import ConLeche.Model.IsModelBridge
 import ConLeche.Verify.Cached.MainC
 

@@ -1,8 +1,8 @@
 module
 
-public import ConLeche.Model.IndTier
+public import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.IndTier
 import ConLeche.Model.Modular.Sees
-public import ConLeche.Model.Fold
 public import ConLeche.Verify.Driver.SeesMoves
 public import ConLeche.Verify.Driver.ComposeCompare
 public import ConLeche.Driver.Cli

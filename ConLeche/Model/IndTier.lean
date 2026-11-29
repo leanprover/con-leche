@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Model.BasisCover
+public import ConLeche.Model.Fold
+import ConLeche.Model.BasisCover
 public import ConLeche.Model.Inductives.GenOutLive
 
 public section

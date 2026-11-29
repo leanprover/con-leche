@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.IndTier
 public import ConLeche.Accepts
 public import ConLeche.Model.Modular.SeesCompare
 import ConLeche.Model.IsModelJson

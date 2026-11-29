@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Fold
 import ConLeche.Model.BasisQuotRowsS
 import ConLeche.Verify.InstLevels
-import ConLeche.Verify.PinRen
 
 public section
 

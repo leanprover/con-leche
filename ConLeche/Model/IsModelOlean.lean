@@ -1,7 +1,6 @@
 module
 
-public import ConLeche.Model.IndTier
-public import ConLeche.Model.Fold
+public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.IsModelBridge
 public import ConLeche.Verify.OleanInput
 public import ConLeche.Verify.Driver.Main

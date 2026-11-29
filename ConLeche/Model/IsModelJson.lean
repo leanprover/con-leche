@@ -1,7 +1,6 @@
 module
 
-public import ConLeche.Model.IndTier
-public import ConLeche.Model.Fold
+public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.PureChecker
 public import ConLeche.Driver.Cli
 import ConLeche.IsModel
