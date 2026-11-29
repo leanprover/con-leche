@@ -160,6 +160,8 @@ is an outside class). -/
       ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
     ∀ q ∈ genIhdS mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
       (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
+      (genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+        (genClsS mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
       (b = 0 → (g.cls.getD (genClsOf rd q.t) default).member = none) →
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
@@ -372,6 +374,8 @@ owner (`G`) or a kid (deeper). -/
       ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
     ∀ q ∈ genIhdS mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
       (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
+      (genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+        (genClsS mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
@@ -388,10 +392,10 @@ theorem genNodeFieldLandRestS_of {envC : Env} {mC : EnvModelS V envC} {g : Class
     (h0 : GenNodeLandRootOutS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs)
     (hd : GenNodeLandDerS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
     GenNodeFieldLandRestS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
-  intro c b hc hR t j fs ht hf q hq bs hbs hlq hout
+  intro c b hc hR t j fs ht hf q hq bs hbs hlq hIs hout
   rcases Nat.eq_zero_or_pos b with rfl | hb
   · exact h0 c hc hR t j fs ht hf q hq bs hbs hlq (hout rfl)
-  · exact hd c b hc hb hR t j fs ht hf q hq bs hbs hlq
+  · exact hd c b hc hb hR t j fs ht hf q hq bs hbs hlq hIs
 
 /-- **The walk's fields land, from the own-group arm at node `0` and the rest.** -/
 theorem genNodeFieldLandS_of_rest {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
@@ -408,11 +412,11 @@ theorem genNodeFieldLandS_of_rest {envC : Env} {mC : EnvModelS V envC} {g : Clas
         (genCtorAt g rd c j).nF = DB.nF ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j)
     (hrest : GenNodeFieldLandRestS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
     GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
-  intro c b hc hR t j fs ht hf q hq bs hbs hlq
+  intro c b hc hR t j fs ht hf q hq bs hbs hlq hIs
   by_cases hown : b = 0 ∧ (g.cls.getD (genClsOf rd q.t) default).member.isSome = true
   · obtain ⟨rfl, hmq⟩ := hown
     exact ⟨0, genNodeLand_rootOwn hC hxs hW hrun hnF hc hR ht hq hbs hlq hmq⟩
-  · refine hrest c b hc hR t j fs ht hf q hq bs hbs hlq fun hb => ?_
+  · refine hrest c b hc hR t j fs ht hf q hq bs hbs hlq hIs fun hb => ?_
     cases hm : (g.cls.getD (genClsOf rd q.t) default).member with
     | none => rfl
     | some _ => exact absurd ⟨hb, by rw [hm]; rfl⟩ hown

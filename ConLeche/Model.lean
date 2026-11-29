@@ -78,6 +78,7 @@ public import ConLeche.Model.Reading.LpDefFS
 public import ConLeche.Model.IndTier
 public import ConLeche.Model.Inductives.GenNodeForest
 public import ConLeche.Model.Inductives.GenNodeLandRoot
+public import ConLeche.Model.Inductives.GenNodeListOpenRun
 public import ConLeche.Model.Inductives.GenNodeTieRun
 public import ConLeche.Model.Inductives.NodeMonoRun
 public import ConLeche.Model.Inductives.NodeMonoTyRun

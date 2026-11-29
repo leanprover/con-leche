@@ -208,6 +208,8 @@ with the generated call unwrapped (`genCallS`, `tagged_inj`). -/
       ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
     ∀ q ∈ genIhdS mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
       (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
+      (genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+        (genClsS mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
@@ -245,6 +247,6 @@ theorem genNodeCallsS_of_fields {envC : Env} {mC : EnvModelS V envC} {g : ClassG
   intro c b hc hR t j fs ht hf c' t' y hc' ht' _ hcall
   obtain ⟨q, hq, bs, hbs, hv⟩ := hcall
   obtain ⟨rfl, rfl, rfl⟩ := ConLeche.SetTheory.tagged_inj hv
-  exact hF c b hc hR t j fs ht hf q hq bs hbs (TgtClsS.live_of_mem_Is ht')
+  exact hF c b hc hR t j fs ht hf q hq bs hbs (TgtClsS.live_of_mem_Is ht') ht'
 
 end ConLeche.Model
