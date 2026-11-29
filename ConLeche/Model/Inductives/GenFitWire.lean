@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.GenFitRun
 public import ConLeche.Model.Inductives.GenRuleRowsRun
 public import ConLeche.Model.Inductives.GenExtraRun
 import ConLeche.Model.Env.CanonCrestS
+import ConLeche.Model.Inductives.BlockReadS
 import ConLeche.Model.Inductives.GenRecPins
 import ConLeche.Verify.Inductives.TargetAuxFire
 
@@ -362,5 +363,158 @@ theorem genRun_extraU
     (genRun_levels R mC hO hn hf hrl) (genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl)
     (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl) (fun ψ => hpb ψ _ hc)
     (fun ψ => hres _ (hRd ψ).hD) (genRun_parsCond R mC hC (hS := hS) hg hL hO φ hn hf hrl)
+
+/-! ## 4. The parameters' fit (`fit1`) -/
+
+section Fit1
+
+variable {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V} {K : Nat}
+  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFamS V mC.M K nT}
+
+/-- **`GenFit1S` from the class's liveness at a fitting prefix**: the rule's parameters are the
+class's at the prefix (`GenParsReadS`), which fit the datum's parameters there (`hlive`), hence
+the constructor's parameter binders (`ctorPars_forward`). -/
+theorem genFit1_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
+    {φ : Name → Nat} {cv : ConstantVal} {rP c : Nat} {rl : RecRule}
+    (hid : GenCtorIdS env Gm rl c) (hlev : RecRuleLevelsS env rl)
+    (hlvAt : GenLvAtS env Gm φ cv rP rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
+    (hps : GenParsReadS mC M' Gm φ cv rP rl c)
+    (hlive : ∀ us : List Level, us.length = cv.levelParams.length → ∀ xs : List V,
+      xs.length = rP →
+      FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) xs →
+      FitsS (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).params
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c))
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c xs)) :
+    GenFit1S env M' φ cv rP rl := by
+  intro us hus cvj cnP cnF iT hfj usj husj hsub xs ps hxl hxs hpr
+  obtain ⟨j, hj, hname, -, -, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
+  obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ (hD (Level.assign cv.levelParams (lv φ us)))
+  obtain ⟨cv₁, iT₁, hf₁, -, -, -⟩ := hrdC _ hm j hj
+  have hfE := hext.find _ _ hf₁
+  rw [← hname, hfj] at hfE
+  obtain ⟨h1, h2, h3, h4⟩ : cvj = cv₁ ∧ cnP = _ ∧ cnF = _ ∧ iT = iT₁ := by
+    injection hfE with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
+  subst h1 h2 h3 h4
+  have hlvj := (genLv_of hlev hlvAt).1 us hus _ _ _ _ hfj usj husj hsub
+  have hpsE := hps us hus _ xs ps rfl hxl hxs hpr
+  have hp := hlive us hus xs hxl hxs
+  rw [hpsE] at hp
+  obtain ⟨cv2, nPc, nF, iT2, hf2, bs, args, hstrip, -⟩ := hcc _ _ hm j hj
+  rw [hf₁] at hf2
+  obtain ⟨h1, h2, -, -⟩ : cv2 = cvj ∧ nPc = _ ∧ nF = _ ∧ iT2 = iT := by
+    injection hf2 with h; injection h with h1 h2 h3 h4
+    exact ⟨h1.symm, h2.symm, h3.symm, h4.symm⟩
+  subst h1 h2
+  have hsP := (stripPis_add_isSome _ _ (e := cv2.type) (by rw [hstrip]; rfl)).1
+  have hfw := ctorPars_forward mC (hD _) hm hj hf₁ hsP husj hlvj hp
+  have hTV : (cv2.type.instantiateLevelParams cv2.levelParams usj).constsResolve envC = true := by
+    have := constsResolve_storedType mC.wf hf₁ usj
+    simpa [ConstantInfo.toConstantVal] using this
+  have hpl := hpr.1
+  simp only [teleS] at hfw ⊢
+  rw [hpl, ← evalTele_congr_M hag _ ρ₀ hTV]
+  exact hfw
+
+end Fit1
+
+/-- **Every class is live at every fitting prefix** (the classes' parameters fit their data's
+there; no field and no major needed) — the premise `genRun_fit1` takes.  At a member class the
+prefix's first `nP` binders are the canonical parameters, which open the first member's
+telescope, the datum's parameter telescope by its `LfpReadsS` (the block install's link); at an
+outside class the class's parameter expressions at the prefix fit the recorded block's
+parameters (the family's key check, `familyKeyCheck`, read on values). -/
+@[expose] def GenParamsLiveS (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
+    (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
+    Prop :=
+  ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
+    ∀ c, c < K → FitsS (((genClsS mC.M ψ g rd DB Dc mc cvc).D c).params
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).ψ c)) ((genClsS mC.M ψ g rd DB Dc mc cvc).ps c xs)
+
+/-- **A fitting rule prefix of a new recursor is a fitting generator prefix** (at the
+recursor's level assignment and the constructors' model). -/
+theorem genRun_prefixFitS
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    {hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
+    (hg : ConLeche.ClassGenScoped R.g) (φ : Name → Nat)
+    {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hn : envC.find? n = none)
+    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {us : List Level} (hus : us.length = cv.levelParams.length) {xs : List V}
+    (hxs : FitsS (teleS (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
+      cvc hC) hS out pp) φ rP (cv.type.instantiateLevelParams cv.levelParams us)) xs) :
+    FitsS (openTele mC.M (Level.assign cv.levelParams (lv φ us)) ρ₀ σ₀ 0 R.g.pre) xs := by
+  obtain ⟨hmem, hlt, -, -, t, hget, hcv, hok, hgen⟩ := genRun_new_rows R hf hn
+  have hgt : out.getD ((out.map (·.1.name)).idxOf n) default = t := by
+    rw [List.getD_eq_getElem?_getD, hget, Option.getD_some]
+  have hcvt : cv = t.1 := hcv
+  have hty : cv.type = genRunTys out ((out.map (·.1.name)).idxOf n) := by rw [genRunTys, hgt, hcvt]
+  have hT : ConLeche.classGenRecTy R.g (genClsOf R.rd ((out.map (·.1.name)).idxOf n)) = some (genRunTys out ((out.map (·.1.name)).idxOf n)) := by
+    rw [genRunTys, hgt]; exact hgen
+  have hag : AgreeOn envC mC.M
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
+    agreeOn_recConsM (genRun_names_fresh R)
+  have hok' := ConLeche.classConstOk_inv hok
+  have hres : (genRunTys out ((out.map (·.1.name)).idxOf n)).constsResolve envC = true := by
+    rw [← hty, hcvt]; exact hok'.2.2.2.2.2.1
+  have hlps : (genRunTys out ((out.map (·.1.name)).idxOf n)).allLevelParamsDefined cv.levelParams = true := by
+    rw [← hty, hcvt]; exact hok'.2.2.2.2.1
+  have hsp := genSpineS_of R hg (fun c _ => rfl) (hS := hS) φ hn hf
+  have hrP : rP = R.g.pre.length := (hsp.2 us hus).1
+  obtain ⟨s', hs', -⟩ := genRun_motive R (c := ((out.map (·.1.name)).idxOf n)) (by simpa [ConLeche.tgtRs] using hlt)
+  have hmot := (genMot_of hg hs').1
+  unfold teleS at hxs
+  rw [hty, evalTele_instLevels_assign hus _ ρ₀ hlps, ← evalTele_congr_M hag _ ρ₀ hres] at hxs
+  obtain ⟨ifs, maj, -, -, hTe, -, -⟩ := ConLeche.classGenRecTy_spec hg hT
+  obtain ⟨ifs', maj', hmaj, -, -, -, -⟩ := evalTele_classGenRecTy (M := mC.M)
+    (φ := Level.assign cv.levelParams (lv φ us)) hg hT hmot σ₀ ρ₀
+  have hmaj2 := (ConLeche.classGenRecTy_spec hg hT)
+  obtain ⟨ifs2, maj2, hmaj2', -, hTe2, -, -⟩ := hmaj2
+  rw [hmaj] at hmaj2'
+  obtain ⟨rfl, rfl⟩ : ifs' = ifs2 ∧ maj' = maj2 := by
+    injection hmaj2' with h; injection h with h1 h2; exact ⟨h1, h2⟩
+  have hok2 := closeOk_classGenRecTy hg hmaj hmot
+  have e := evalTele_closeTelescope_prefix (M := mC.M) (φ := Level.assign cv.levelParams (lv φ us))
+    ρ₀ (σ := σ₀) (bs := R.g.pre) (cs := ifs'.map R.g.binder ++ [maj']) (by
+      rw [← List.append_assoc]; exact hok2)
+  rw [hrP, hTe2, List.append_assoc, e] at hxs
+  exact hxs
+
+/-- **`GenRuleInS.fit1` at the run** (`genFit1_of`, the classes live at every fitting prefix:
+`GenParamsLiveS`). -/
+theorem genRun_fit1
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split)
+    (hg : ConLeche.ClassGenScoped R.g)
+    (hL : GenBlockLinkS mC R.g R.rd out.length DB) (hM : GenMemCtorsS envC R.g R.rd out.length DB)
+    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
+    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c))
+    (hsub : GenLpsSubS pp DB)
+    (hlive : GenParamsLiveS mC R.g R.rd out.length DB Dc mc cvc)
+    (φ : Name → Nat)
+    {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hn : envC.find? n = none)
+    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {rl : RecRule} (hrl : rl ∈ rules) :
+    GenFit1S (consBlockRecsT pp 0 out envC)
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+      φ cv rP rl := by
+  have hc : (out.map (·.1.name)).idxOf n < out.length := (genRun_new_rows R hf hn).2.1
+  have hag : AgreeOn envC mC.M
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
+    agreeOn_recConsM (genRun_names_fresh R)
+  have hext := envExtS_genRec R mC.wf
+  have hRd := fun ψ => genClsReadS_run (ψ := ψ) hg hL hO hc
+  refine genFit1_of mC hag hext (genRun_ctorId R mC hC hL hM hO hn hf hrl)
+    (genRun_levels R mC hO hn hf hrl) (genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl)
+    (fun ψ => (hRd ψ).hD) (fun ψ => (hown ψ _ hc).ctorConcl)
+    (genRun_parsRead R mC hC (hS := hS) hg hL hO φ hn hf hrl) fun us hus xs _ hxs =>
+      hlive _ xs (genRun_prefixFitS R mC hC (hS := hS) hg φ hn hf hus hxs) _ hc
 
 end ConLeche.Model
