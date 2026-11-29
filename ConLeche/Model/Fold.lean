@@ -69,7 +69,7 @@ variable {pins : List ConLeche.NatOpPinSet}
   | .quotK, _ => False
 
 /-- **The inductive tier's contract** (task NOTERM, L6a; `indTier`, `Model/IndTier.lean`,
-builds it from the Gen lane's two open premises).
+builds it from the Gen lane's open premise).
 
 * `install` — **the uniform block install**: at a recognised block taking no reserved name,
   from a model valued as the base off the stored names (`OffBase`, so the claims hold at it:
