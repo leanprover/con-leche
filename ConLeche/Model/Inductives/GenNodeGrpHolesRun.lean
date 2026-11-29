@@ -52,6 +52,66 @@ theorem kid_occ_grp {anc : List NestHole} {us : List Level} {ds : List Expr} {hi
       { key := ⟨grp[i].1, us, ds⟩, base := hi, nIdx := grp[i].2.piBinders.1.length } := by
   rw [List.getD_eq_getElem?_getD, kid_occ_grp? hi', Option.getD_some]
 
+/-- **A kid's true value at its parent's group hole** (the parent `b` live): the parent's group
+member's hole value at the parent's true frame and carrier. -/
+theorem nlValS_kidGrp {env₁ envC : Env} {m₁ : EnvModelS V env₁} {mC : EnvModelS V envC}
+    {ctx : NestCtx} (hcovC : ContCoverS m₁ ctx) {DB : LfpDatumS V}
+    (hDB : DB ∈ mC.lfpBlocks) {nP : Nat} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
+    (hF : NodeListFactsS mC ctx ns) (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ ctx t)
+    (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
+    {b : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) (hB : NodeBridgeS m₁ mC ctx DB ns ψ b)
+    (hlive : nlLiveS mC ctx DB nP ns ψ xs b) {b'' : Nat} (h0'' : 0 < b'') (hb'' : b'' ≤ ns.length)
+    (hk : ns.getD (b'' - 1) default ∈ (ns.getD (b - 1) default).kids) {i : Nat}
+    (hi : i < (ns.getD (b - 1) default).grp.length) :
+    nlValS mC ctx ns ψ xs b'' (ctx.hiAt (ns.getD (b - 1) default).anc.length + i) =
+      (nlDbS mC DB ns b).holeVal (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b))
+        ((nlDbS mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1) := by
+  have hu := getD_mem_of_lt h0 hb
+  have hu'' := getD_mem_of_lt h0'' hb''
+  obtain ⟨hfrN, -, hkids, -, -, -⟩ := hok _ hu
+  have hokid := hkids _ hk
+  cases hfrN with
+  | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk =>
+  have F : FrameAtS m₁ ctx (ns.getD (b - 1) default).anc (ns.getD (b - 1) default).key.lvls
+      (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDbS mC DB ns b) :=
+    ⟨hcovC, hB.hD, hB.head, hB.hul, hB.hlenP, hB.key, hnd, hinst, hgrp, hkty⟩
+  obtain ⟨hmmk, hmem⟩ := F.grp_member hi
+  have hval := nodeValS_frame mC.M ψ hF.par (hF.sc _ hu'') xs (by
+      rw [hokid]; exact kid_occ_grp? hi)
+    (fun x hx => (F.key x hx).2.1.mono (hiAt_le_hiAt (by omega)))
+  have hhi : ctx.hiAt ((ns.getD (b - 1) default).anc.length + i) =
+      ctx.hiAt (ns.getD (b - 1) default).anc.length + i := by simp only [NestCtx.hiAt]; omega
+  rw [hhi] at hval
+  have hagF : ∀ l, l < ctx.hiAt (ns.getD (b - 1) default).anc.length →
+      nodeValS mC.M ψ ctx (ns.getD (b'' - 1) default).occ xs l =
+        nodeValS mC.M ψ ctx (ns.getD (b - 1) default).occ xs l := by
+    intro l hl
+    have e : nodeValS mC.M ψ ctx (ns.getD (b'' - 1) default).occ xs l =
+        nodeValS mC.M ψ ctx (ns.getD (b - 1) default).anc xs l := by
+      unfold nodeValS replVal; rw [hokid, nestHoleImg_append _ _ hl]
+    rcases hanc _ hu with h | h
+    · rw [e, h]
+    · rw [e, h]; rw [h] at hl
+      exact (nodeValS_below _ _ _ _ _ (by simpa using hl)).symm
+  have hfr : (ns.getD (b - 1) default).key.ds.map
+      (eval mC.M ψ (nodeValS mC.M ψ ctx (ns.getD (b'' - 1) default).occ xs) ρ₀) =
+      nlFrS mC ctx nP ns ψ xs b := by
+    unfold nlFrS nodeFrS
+    rw [ite_eq_right (by omega)]
+    exact List.map_congr_left fun x hx => eval_congr_σ hagF ρ₀ (F.key x hx).2.1.fvarsBelow
+  have hlv : (ns.getD (b - 1) default).key.lvls.map (Level.eval ψ) =
+      (nlDbS mC DB ns b).lps.map (nlψS envC ns ψ b) := by
+    rw [← hB.hψ]; unfold keyLvS
+    rw [map_assign_selfL ((hcovC.block _ hB.hD).lpsNodup _ hmmk) (by rw [List.length_map, hB.hul])]
+  unfold nlValS
+  rw [hval, hfr, eval_const]
+  dsimp only
+  rw [hlv]
+  have h := mC.former_app_eq (nlDbS_mem hDB ns b) hmmk hlive
+  rw [hmem] at h
+  exact h
+
 /-- **A listed node's group holes, as its kids see them** (see the module docstring). -/
 theorem nodeGrpHolesS_of {env₁ envC : Env} {m₁ : EnvModelS V env₁} {mC : EnvModelS V envC}
     (hoff₁ : OffBase env₁ m₁.M) {ctx : NestCtx} (hcovC : ContCoverS m₁ ctx) {DB : LfpDatumS V}
@@ -66,6 +126,7 @@ theorem nodeGrpHolesS_of {env₁ envC : Env} {m₁ : EnvModelS V env₁} {mC : E
   intro hlive b'' h0'' hb'' hk G σ hσ hfit hidx Y hY l hl1 hl2
   have hu := getD_mem_of_lt h0 hb
   have hu'' := getD_mem_of_lt h0'' hb''
+  have hkid := hk
   obtain ⟨hfrN, -, hkids, -, -, -⟩ := hok _ hu
   have hokid := hkids _ hk
   cases hfrN with
@@ -134,45 +195,7 @@ theorem nodeGrpHolesS_of {env₁ envC : Env} {m₁ : EnvModelS V env₁} {mC : E
     (fun x hx => ⟨hplT x hx, F.keyArgsWD hoff₁ hne hplT x hx⟩) hk hk' hmmk
   rw [hB.hψ, hB.hkp, hB.hkp, hkσ, nlKeyS_val mC ctx nP ns ψ xs (by omega)] at hn2
   have hiff := (piTele_univ_fitsS_iff hn2 is).1
-  -- the kid's true value at the group hole
-  have hval := nodeValS_frame mC.M ψ hF.par (hF.sc _ hu'') xs (by
-      rw [hokid]; exact kid_occ_grp? hi)
-    (fun x hx => (F.key x hx).2.1.mono (hiAt_le_hiAt (by omega)))
-  have hhi : ctx.hiAt ((ns.getD (b - 1) default).anc.length + i) =
-      ctx.hiAt (ns.getD (b - 1) default).anc.length + i := by simp only [NestCtx.hiAt]; omega
-  rw [hhi] at hval
-  have hagF : ∀ l, l < ctx.hiAt (ns.getD (b - 1) default).anc.length →
-      nodeValS mC.M ψ ctx (ns.getD (b'' - 1) default).occ xs l =
-        nodeValS mC.M ψ ctx (ns.getD (b - 1) default).occ xs l := by
-    intro l hl
-    have e : nodeValS mC.M ψ ctx (ns.getD (b'' - 1) default).occ xs l =
-        nodeValS mC.M ψ ctx (ns.getD (b - 1) default).anc xs l := by
-      unfold nodeValS replVal; rw [hokid, nestHoleImg_append _ _ hl]
-    rcases hanc _ hu with h | h
-    · rw [e, h]
-    · rw [e, h]; rw [h] at hl
-      exact (nodeValS_below _ _ _ _ _ (by simpa using hl)).symm
-  have hfr : (ns.getD (b - 1) default).key.ds.map
-      (eval mC.M ψ (nodeValS mC.M ψ ctx (ns.getD (b'' - 1) default).occ xs) ρ₀) =
-      nlFrS mC ctx nP ns ψ xs b := by
-    unfold nlFrS nodeFrS
-    rw [ite_eq_right (by omega)]
-    exact List.map_congr_left fun x hx => eval_congr_σ hagF ρ₀ (F.key x hx).2.1.fvarsBelow
-  have hlv : (ns.getD (b - 1) default).key.lvls.map (Level.eval ψ) =
-      (nlDbS mC DB ns b).lps.map (nlψS envC ns ψ b) := by
-    rw [← hB.hψ]; unfold keyLvS
-    rw [map_assign_selfL ((hcovC.block _ hB.hD).lpsNodup _ hmmk) (by rw [List.length_map, hB.hul])]
-  have hTV : nlValS mC ctx ns ψ xs b'' (ctx.hiAt (ns.getD (b - 1) default).anc.length + i) =
-      (nlDbS mC DB ns b).holeVal (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
-        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b))
-        ((nlDbS mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1) := by
-    unfold nlValS
-    rw [hval, hfr, eval_const]
-    dsimp only
-    rw [hlv]
-    have h := mC.former_app_eq (nlDbS_mem hDB ns b) hmmk hlive
-    rw [hmem] at h
-    exact h
+  have hTV := nlValS_kidGrp hcovC hDB hF hok hanc h0 hb hB hlive h0'' hb'' hkid hi
   refine ⟨hiff, fun hf => ?_, fun hnf => ?_⟩
   · rw [hTV, LfpDatumS.holeVal_app hf]
   · have hmN := Nat.lt_of_lt_of_le hmmk hkN
