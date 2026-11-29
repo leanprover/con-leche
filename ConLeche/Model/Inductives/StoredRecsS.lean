@@ -12,6 +12,9 @@ import ConLeche.Verify.Denote.Install
 public import ConLeche.Model.Inductives.BlockCtorsS
 import ConLeche.Verify.Inductives.StoredMotive
 import ConLeche.Model.RulesS.OpenKit
+import ConLeche.Semantics.BasisTypesEqS
+import ConLeche.Verify.InstLevels
+import ConLeche.Verify.Level
 import ConLeche.Verify.Inductives.StreamRecsInv
 
 public section
@@ -297,6 +300,78 @@ theorem storedTy_semS {envG : Env} (m : EnvModelS V envG) (hoff : OffBase envG m
   refine ⟨hWS, hsS, hsG, hTE, hbody, ?_⟩
   rw [eval_piTele n ρ₀ hsS, eval_piTele n ρ₀ hsG]
   exact piTele_congr_tele hTE hbody
+
+/-- **A stored right-hand side, in the model** (`ruleAgree` at the generated install): graded, and
+of the generated one's value (both inferred, their types definitionally equal, so both members of
+one type, and definitionally equal). -/
+theorem storedRhs_semS {envG : Env} (m : EnvModelS V envG) (hoff : OffBase envG m.M)
+    {rec ctor : Name} {lps : List Name} {s g : Expr}
+    (hck : ConLeche.ruleAgree (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec ctor lps
+      s g = .ok ()) (hgb : g.looseBVarsBounded 0 = true) (φ : Name → Nat) :
+    WellDenoted m.M φ σ₀ ρ₀ s ∧ eval m.M φ σ₀ ρ₀ s = eval m.M φ σ₀ ρ₀ g := by
+  have hcl := harvestClaims m hoff φ
+  obtain ⟨hsb, hsf, hgf, -, -, ts, tg, hts, htg, hdT, hdS⟩ := ConLeche.ruleAgree_inv hck
+  change ConLeche.inferTypeCore .verified false envG 0 s = .ok ts at hts
+  change ConLeche.inferTypeCore .verified false envG 0 g = .ok tg at htg
+  change ConLeche.isDefEqCore .verified false envG 0 ts tg = .ok true at hdT
+  change ConLeche.isDefEqCore .verified false envG 0 s g = .ok true at hdS
+  have hfs := frame0_of_closed hsf hsb
+  have hfg := frame0_of_closed hgf hgb
+  have hσs : FvarsOk m.M φ σ₀ s := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hsf)
+  have hσg : FvarsOk m.M φ σ₀ g := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hgf)
+  obtain ⟨hws, hwts, hms⟩ := hcl.infer hts hfs σ₀ hσs
+  obtain ⟨hwg, hwtg, hmg⟩ := hcl.infer htg hfg σ₀ hσg
+  obtain ⟨hfts, hlts⟩ := infer_closed m.wf hts hsf hsb
+  obtain ⟨hftg, hltg⟩ := infer_closed m.wf htg hgf hgb
+  have hT : eval m.M φ σ₀ ρ₀ ts = eval m.M φ σ₀ ρ₀ tg :=
+    hcl.defeq hdT hfts hftg σ₀ (fvarsOk_of_nil hlts) (fvarsOk_of_nil hltg) hwts.1 hwtg.1
+      hwts.2.ne_pt hwtg.2.ne_pt
+  refine ⟨hws, IsTy.eq_of_ne_pt hwtg.2 (hT ▸ hms) hmg fun h1 h2 => ?_⟩
+  exact hcl.defeq hdS hfs hfg σ₀ hσs hσg hws hwg h1 h2
+
+/-- **The stored conclusion after the major is a type of the stored motive's universe** at
+every fit of the stored type's first `mI + 1` binders, at any level instantiation: its opened
+conclusion infers to the motive's sort (`storedMotive_sort`), which the inference claim reads. -/
+theorem storedMotive_univS {envG : Env} (m : EnvModelS V envG) (hoff : OffBase envG m.M)
+    {rec : Name} {lps : List Name} {mI rP : Nat} {S G : Expr}
+    (hck : ConLeche.recTyCheck (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec lps (mI + 1)
+      S G = .ok ())
+    (hGb : G.looseBVarsBounded 0 = true) (hGw : ∀ φ : Name → Nat, WellDenotedTy m.M φ σ₀ ρ₀ G)
+    (hrP : rP ≤ mI) (φ : Name → Nat) (us : List Level) {pre idx : List Expr} {rest body : Expr}
+    {u : Level} (h1 : (S.instantiateLevelParams lps us).stripPis rP = some (pre, rest))
+    (h2 : rest.stripPis (mI - rP + 1) = some (idx, body))
+    (h3 : ConLeche.motiveLevel? pre (mI - rP) body = some u) (zs : List V)
+    (hfit : FitsS (teleS m.M φ (mI + 1) (S.instantiateLevelParams lps us)) zs) :
+    bodyS m.M φ (mI + 1) (S.instantiateLevelParams lps us) zs ∈ˢ (univ (Level.eval φ u) : V) := by
+  obtain ⟨hSb, hSf, -, -, -, ⟨st, u', hinf, -⟩, sfvs, srest, gfvs, grest, hopS, -, -, -⟩ :=
+    ConLeche.recTyCheck_inv hck
+  change ConLeche.inferTypeCore .verified false envG 0 S = .ok st at hinf
+  -- the uninstantiated telescope
+  rw [ConLeche.Expr.stripPis_instantiateLevelParams] at h1
+  obtain ⟨⟨pre₀, rest₀⟩, hpre₀, he⟩ := Option.map_eq_some_iff.mp h1
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, rfl⟩ := he
+  rw [ConLeche.Expr.stripPis_instantiateLevelParams] at h2
+  obtain ⟨⟨idx₀, body₀⟩, hidx₀, he'⟩ := Option.map_eq_some_iff.mp h2
+  simp only [Prod.mk.injEq] at he'
+  obtain ⟨rfl, rfl⟩ := he'
+  obtain ⟨u₀, hml₀, rfl⟩ := ConLeche.Verify.motiveLevel?_instantiateLevelParams lps us h3
+  obtain ⟨hsort, -⟩ := ConLeche.Verify.storedMotive_sort hinf hopS hrP hpre₀ hidx₀ hml₀
+  -- at the substituted assignment
+  have hfit' : FitsS (evalTele m.M (Level.substFn φ lps us) σ₀ (mI + 1) ρ₀ S) zs := by
+    have := hfit
+    simp only [teleS] at this
+    rwa [evalTele_instLevels] at this
+  obtain ⟨hWS, hsS, -⟩ := storedTy_semS m hoff hck hGb hGw (Level.substFn φ lps us)
+  obtain ⟨hfr, hσr, -, hev, -, -⟩ := openPisAtFvars_sem (mI + 1) zs σ₀ hopS
+    (frame0_of_closed hSf hSb) hsS hfit'.length_eq
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf)) hWS.1 hfit'
+  rw [Nat.zero_add] at hfr
+  obtain ⟨-, -, hmem⟩ := (harvestClaims m hoff (Level.substFn φ lps us)).infer hsort hfr _ hσr
+  rw [hev ρ₀] at hmem
+  show eval m.M φ σ₀ (pushList zs ρ₀) (piBody (mI + 1) (S.instantiateLevelParams lps us)) ∈ˢ _
+  rw [ConLeche.Sem.piBody_instLevels, eval_instLevels, ConLeche.Level.eval_subst]
+  simpa using hmem
 
 end Types
 
