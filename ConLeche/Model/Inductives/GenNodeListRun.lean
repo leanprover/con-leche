@@ -322,21 +322,24 @@ variable {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {p : BlockShape}
   {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
   {G : Nat → List V → Prop} {ns : List PosTree} {xs : List V} {K : Nat}
 
-/-- **The read-back key fits its class's telescope** (the frame tie's open half): at a live
-outside class matching a listed node, the class's parameter telescope is a telescope of types,
-and the node's key read back (`nodeRb`, the holes the members applied) and read at the prefix
-fits it.  This is K.52 (the frame rule's `familyKeyCheck`, `keyCerts_fit`) moved from the walk's
-frame valuation to the read-back at the constructors' model. -/
+/-- **The read-back key fits a telescope of types the class's parameters fit** (the frame
+tie's open half, `nodeFrameTieS_of`'s `hfit`): at a live outside class matching a listed node,
+some telescope of types — the class's family telescope at the class's levels — is fit by the
+class's parameters and by the node's key read back (`nodeRb`, the holes the members applied),
+both read at the prefix.  This is K.52 (the frame rule's `familyKeyCheck`, `keyCerts_fit`) moved
+from the walk's frame valuation to the read-back at the constructors' model.  (Stated with a
+telescope of the class's own choosing: the recorded block's parameter telescope carries no
+`TeleTy` law, the family telescope does, `teleTy_of_WD`.) -/
 @[expose] def NodeKeyFitS (envC : Env) (mC : EnvModelS V envC) (ctx : NestCtx) (p : BlockShape)
     (formerTys : List Expr) (C : TgtClsS V) (Mj : Nat → TargetMajor) (ns : List PosTree)
     (ψ : Name → Nat) (xs : List V) (K : Nat) : Prop :=
   ∀ c, c < K → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t → C.Live xs c →
-    TeleTy ((C.D c).params (C.ψ c)) ∧
-    FitsS ((C.D c).params (C.ψ c))
-      ((t.key.ds.map (nodeRb ctx t.occ)).map (eval mC.M ψ (prefixVal xs) ρ₀))
+    ∃ (n : Nat) (T : ConLeche.SetTheory.Tower.TeleS V n), TeleTy T ∧
+      FitsS T ((Mj c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀)) ∧
+      FitsS T ((t.key.ds.map (nodeRb ctx t.occ)).map (eval mC.M ψ (prefixVal xs) ρ₀))
 
 /-- **The frame tie from the read-back key's fit** (`nodeFrameTieS_of`: the claims by
-`checkSound`, the class's half of the shared telescope by its liveness). -/
+`checkSound`). -/
 theorem nodeFrameTieS_keyFit (hoffC : OffBase envC mC.M)
     (hpre : ∀ c, c < K →
       (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).Live xs c →
@@ -356,14 +359,9 @@ theorem nodeFrameTieS_keyFit (hoffC : OffBase envC mC.M)
     (hkey : NodeKeyFitS envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
       ns ψ xs K) :
     NodeFrameTieS envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns ψ
-      xs K := by
-  refine nodeFrameTieS_of (checkSound mC hoffC ψ).2.2.2.1 (checkSound mC hoffC ψ).2.2.1 hpre
-    hholes fun c hc t ht hNM hl => ?_
-  obtain ⟨hTT, hkf⟩ := hkey c hc t ht hNM hl
-  have hps : (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).ps c xs
-      = (Mj c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀) := by
-    simp [tgtClsOf, hNM.1]
-  exact ⟨_, _, hTT, hps ▸ hl.2, hkf⟩
+      xs K :=
+  nodeFrameTieS_of (checkSound mC hoffC ψ).2.2.2.1 (checkSound mC hoffC ψ).2.2.1 hpre hholes
+    hkey
 
 end Tie
 
