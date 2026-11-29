@@ -24,6 +24,8 @@ own-group disjunct, `b' = b = 0`).  It is the plain-block reading at one call:
   at `Y` over the `ih` telescope (`appList_mem`, `holeVal_app`);
 * `GenNodeFieldLandRestS` — what is left of `GenNodeFieldLandS`: the calls at a derived node, and
   the calls of node `0` whose callee class is an outside class (a container field);
+* `GenNodeLandRootOutS`, `GenNodeLandDerS` — the rest's two arms (node `0`'s container calls; a
+  derived node's calls), `genNodeFieldLandRestS_of`;
 * `genNodeFieldLandS_of_rest` — `GenNodeFieldLandS` from the own-group arm and the rest;
 * `genNodeFieldLandS_run` — the same at the block situation of `GenOpenS`, the own-group arm's
   premises discharged from the run (`genWalkDomMemS_of`, `genWalkSynS_run`,
@@ -160,6 +162,67 @@ is an outside class). -/
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
           ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
+
+/-- **The container arm at node `0`**: a member class's call whose callee class is an outside
+class (a nested field of a member constructor) lands at a node related to the callee class. -/
+@[expose] def GenNodeLandRootOutS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
+    (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
+    (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
+  ∀ c, c < K → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+      (fun c => g.cls.getD (genClsOf rd c) default) ns xs c 0 → ∀ t j fs,
+    t ∈ˢ (nlDbS mC DB ns 0).idx (nlψS envC ns ψ 0) (nlFrS mC ctx g.nP ns ψ xs 0)
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) →
+    (nlDbS mC DB ns 0).HFits (nlψS envC ns ψ 0) (nlFrS mC ctx g.nP ns ψ xs 0)
+      ((nlDbS mC DB ns 0).carrier (nlψS envC ns ψ 0) (nlFrS mC ctx g.nP ns ψ xs 0)) t
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
+    ∀ q ∈ genIhdS mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+      (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
+      (g.cls.getD (genClsOf rd q.t) default).member = none →
+      ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+          (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
+        NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs) 0
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
+
+/-- **The derived-node arm**: every call of a decoding at a derived node `b > 0` (an outside
+class's) lands at a node related to the callee class — the own group (`b' = b`), an enclosing
+owner (`G`) or a kid (deeper). -/
+@[expose] def GenNodeLandDerS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
+    (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
+    (ns : List PosTree) (ψ : Name → Nat) (xs : List V) : Prop :=
+  ∀ c b, c < K → 0 < b → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+      (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
+    t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) →
+    (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)) t
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
+    ∀ q ∈ genIhdS mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+      (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
+      ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+          (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
+        NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs) b
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
+
+/-- **The rest from its two arms.** -/
+theorem genNodeFieldLandRestS_of {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
+    {rd : ClassRead} {K : Nat} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
+    {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
+    (h0 : GenNodeLandRootOutS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs)
+    (hd : GenNodeLandDerS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs) :
+    GenNodeFieldLandRestS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs := by
+  intro c b hc hR t j fs ht hf q hq bs hbs hlq hout
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · exact h0 c hc hR t j fs ht hf q hq bs hbs hlq (hout rfl)
+  · exact hd c b hc hb hR t j fs ht hf q hq bs hbs hlq
 
 /-- **The walk's fields land, from the own-group arm at node `0` and the rest.** -/
 theorem genNodeFieldLandS_of_rest {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
