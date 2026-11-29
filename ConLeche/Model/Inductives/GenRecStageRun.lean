@@ -10,6 +10,8 @@ public import ConLeche.Model.Inductives.GenLicS
 public import ConLeche.Model.Inductives.GenClassNodes
 public import ConLeche.Model.Inductives.GenRuleCallRun
 public import ConLeche.Model.Inductives.GenLevelRow
+public import ConLeche.Model.Inductives.GenDeclRun
+public import ConLeche.Model.Inductives.GenRuleWdRun
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Env.CanonCrestS
 
@@ -178,18 +180,11 @@ structure GenStageInputsS
   majNames : GenMajNamesS R.g
   /-- a member class's constructors are its datum's (`genRun_nCtS`, `genRun_ctorId`) -/
   memCtors : GenMemCtorsS envC R.g R.rd out.length DB
-  /-- an `ih`'s indices number its callee class's (node agreement / the stored inference) -/
-  idxLen : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
-    ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
-    ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
-      R.g.pre.length = some (fvs, res) →
-    ConLeche.targetPiDomsWith fvs (genCtorAt R.g R.rd c j).tyN = some ws →
-    R.g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
-      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (bs, idx) →
-    idx.length = (genCi R.g R.rd (genRecIdx R.rd q.2.1)).nIdx
-  /-- the declared constructor readings (`genDeclS_of`: `ClassCtorRun.hD`, `GenDeclResS`) -/
-  decl : ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
-    GenDeclS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c j
+  /-- a recorded block's result indices are its stored constructors' conclusion arguments
+  (`LfpResIdxS`, `GenDeclRun.lean`: the block install, to be added to `LfpCtorReadsS`) -/
+  resIdx : ∀ D ∈ mC.lfpBlocks, LfpResIdxS envC mC.M D
+  /-- a class major's parameter count is its parameters' (model-free: `targetMajorOf`) -/
+  hnpc : ∀ c, c < out.length → (genCi R.g R.rd c).nPc = (genCi R.g R.rd c).ds.length
   /-- the large-elimination criterion's inputs (`genLic_run`) -/
   licIn : GenLicInS R mC DB Dc mc cvc
   /-- a node presentation of the classes at every fitting prefix (the node route;
@@ -235,7 +230,8 @@ theorem genRecStage_run
     BlockRecStagedS envC (consBlockRecsT pp 0 out envC) mC := by
   have hnames := genCtorNamesS_of R H.majNames
   have HH := genSplitHyps_run R mC H.hoff hC H.hg H.link H.outLink hnames
-    (genRun_nCtS R mC H.memCtors H.outLink) H.idxLen H.decl (genLic_run R mC hC H.licIn)
+    (genRun_nCtS R mC H.memCtors H.outLink) (genRun_idxLen R mC.wf H.hg hnames)
+    (genRun_decl_lfp R mC H.hg H.link H.outLink H.memCtors H.resIdx H.hnpc) (genLic_run R mC hC H.licIn)
     (genClassIndS_of_pres H.pres)
   have hS : ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).Split :=
     fun ψ => genFamOf_split (HH ψ)
@@ -300,7 +296,7 @@ theorem genRecStage_run
         (by
           have hrPe : rP = R.g.pre.length := (hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)).1
           rw [hrPe]
-          exact genDeclTele_of_decl hag (fun ψ j hj => H.decl ψ _ hc j hj)
+          exact genDeclTele_of_decl hag (fun ψ j hj => genRun_decl_lfp R mC H.hg H.link H.outLink H.memCtors H.resIdx H.hnpc ψ _ hc j hj)
             (H.declRnf _ hc))
         I.width I.propCase
         fun ψ => H.propFields _ _ hc)
