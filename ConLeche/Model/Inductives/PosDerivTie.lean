@@ -4,8 +4,8 @@ public import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Kernel.Inductives.BlockTail
 import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.Inductives.ClassMatchRun
-import ConLeche.Model.Inductives.BlockCover
 public import ConLeche.Model.Inductives.TargetNodeRb
+public import ConLeche.Model.Cover
 import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Verify.BridgeWfImp
 import ConLeche.Verify.InferLemmas
@@ -15,7 +15,6 @@ import ConLeche.Verify.EnvBound
 import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.Inductives.HoleBack
 import ConLeche.Verify.Inductives.ReplaceApps
-public import ConLeche.Model.Inductives.TargetRuleData
 
 public section
 
@@ -47,6 +46,51 @@ conclude in its members).
 namespace ConLeche.Model
 
 open ConLeche
+
+
+/-! ## The constructors' cons, its constants (copies of `BlockCover`'s, which no longer builds) -/
+
+private theorem find?_append (new : List ConstantInfo) (env : Env) (n : Name) :
+    Env.find? ⟨new ++ env.consts, env.tables⟩ n = (new.find? (·.name == n)).or (env.find? n) := by
+  simp only [Env.find?, List.find?_append]
+
+private theorem consSumCtors_consts (nP : Nat) (T : Name) :
+    ∀ (cs : List (ConstantVal × Nat)) (env : Env),
+      (ConLeche.consSumCtors nP T cs env).consts
+        = (cs.map fun c => ConstantInfo.ctorInfo c.1 nP c.2 T).reverse ++ env.consts
+  | [], _ => rfl
+  | c :: cs, env => by
+    rw [show ConLeche.consSumCtors nP T (c :: cs) env
+      = ConLeche.consSumCtors nP T cs ⟨.ctorInfo c.1 nP c.2 T :: env.consts, env.tables⟩ from rfl,
+      consSumCtors_consts nP T cs]
+    simp
+
+private theorem consBlockCtors_consts (nP : Nat) :
+    ∀ (L : List (Name × List (ConstantVal × Nat))) (env : Env),
+      (ConLeche.consBlockCtors nP L env).consts
+        = (L.flatMap fun g => g.2.map fun c => ConstantInfo.ctorInfo c.1 nP c.2 g.1).reverse ++
+          env.consts
+  | [], _ => rfl
+  | (T, l) :: L, env => by
+    rw [show ConLeche.consBlockCtors nP ((T, l) :: L) env
+      = ConLeche.consBlockCtors nP L (ConLeche.consSumCtors nP T l env) from rfl,
+      consBlockCtors_consts nP L, consSumCtors_consts]
+    simp
+
+private theorem consSumCtors_tables (nP : Nat) (T : Name) :
+    ∀ (L : List (ConstantVal × Nat)) (env : Env),
+      (ConLeche.consSumCtors nP T L env).tables = env.tables
+  | [], _ => rfl
+  | _ :: rest, _ => consSumCtors_tables nP T rest _
+
+private theorem consBlockCtors_tables (nP : Nat) :
+    ∀ (L : List (Name × List (ConstantVal × Nat))) (env : Env),
+      (ConLeche.consBlockCtors nP L env).tables = env.tables
+  | [], _ => rfl
+  | (T, l) :: L, env => by
+    rw [show ConLeche.consBlockCtors nP ((T, l) :: L) env
+      = ConLeche.consBlockCtors nP L (ConLeche.consSumCtors nP T l env) from rfl,
+      consBlockCtors_tables nP L, consSumCtors_tables]
 
 /-! ## Reached nodes -/
 

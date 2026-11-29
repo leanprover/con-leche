@@ -138,7 +138,7 @@ theorem genDeclTele_of {M' : Name → List Nat → V} {g : ClassGen} {rd : Class
               (((Gm ψ).C.D c).carrier ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre))))
           (evalTele M' ψ (setFs σ₀ 0 pre) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD)) :
     GenDeclTeleS M' g rd Gm rP c := by
-  intro ψ pre j hxj hl hpl fs hfs
+  intro ψ pre j hxj _ hl hpl fs hfs
   obtain ⟨h, hT⟩ := hTE ψ pre j hxj hl hpl
   refine hT.fitsS_iff.mp ((FitsS_of_heq h (by first | exact eqRec_heq _ _ | exact cast_heq _ _ | simp) fs).mp hfs)
 

@@ -4,7 +4,17 @@ public import ConLeche.Model.Inductives.GenRecFinal
 public import ConLeche.Model.Inductives.GenSplitRun
 public import ConLeche.Model.Inductives.GenExtraRowsTU
 public import ConLeche.Model.Inductives.GenRunRows
+public import ConLeche.Model.Inductives.GenRuleWire
+public import ConLeche.Model.Inductives.GenRunRowsMF
+public import ConLeche.Model.Inductives.GenLicS
+public import ConLeche.Model.Inductives.GenClassNodes
+public import ConLeche.Model.Inductives.GenRuleCallRun
+public import ConLeche.Model.Inductives.GenLevelRow
+public import ConLeche.Model.Inductives.GenDeclRun
+public import ConLeche.Model.Inductives.GenRuleWdRun
 import ConLeche.Model.Inductives.GenRecPreRun
+import ConLeche.Verify.Inductives.GenNodeFacts
+import ConLeche.Model.Env.CanonCrestS
 
 public section
 
@@ -24,7 +34,7 @@ producer:
 * the post-recursor environment's well-formedness and the cons transport of the laws other than
   the fired ι contract (L6's install kit);
 * per new rule (`GenRuleInS`): the rows the reduction lemmas still take — the decoding's pieces
-  (`GenCtorInjS`, `GenDeclTeleS`, `GenWidthS`), the calls (`GenRuleCallS`), the reduct's
+  (`GenCtorInjS`, `GenDeclTeleS`, `GenWidthS`), the reduct's
   application clauses (`GenRuleOkS`), the right-hand side's grading, the class parameters' grading
   (`GenPinDsS`), `RecRuleExtraS`'s class rows (K witness, `GenCtorIdS`, `GenNZS`, (T), (P), (U))
   and `RecRuleFitS`'s (`RecRuleLevelsS`, `GenFit1S`, `GenFit2DecLS`, `GenBackLS`,
@@ -32,7 +42,8 @@ producer:
 
 The per-rule rows have reductions in the lane (`genNZS_of`, `genExtraPS_of`, `genExtraTS_of`,
 `genCtorInj_of`, `genDeclTele_of`, `genBackLS_of`, `WD_classGenRule`, `genIhTy_graded`,
-`genCallTy_of`); they are not wired here because each brings further premises of its own.
+`genCallTy_fit`); the calls (`genFam_callBack`, `GenRuleCallRun.lean`) and the level rows
+(`genLv_of`, `GenLevelRow.lean`) are wired.
 -/
 
 namespace ConLeche.Model
@@ -117,48 +128,63 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
     (out : List (ConstantVal × TargetMajor × List Expr)) (pp : BlockShape) (env₃ : Env)
     (g : ClassGen) (rd : ClassRead) (φ : Name → Nat) (n : Name) (cv : ConstantVal)
     (mI rP : Nat) (isK : Bool) (rl : RecRule) (c : Nat) : Prop where
-  /-- the fired constructor is the class's injection at the fields (`genCtorInj_of` from
-  `GenCtorFitS`: the block install's constructor reading, parameter back-fit) -/
-  inj : GenCtorInjS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
-  /-- the declared telescope is the class's fields (`genDeclTele_of`, F4's `declared_reads`) -/
-  tele : GenDeclTeleS (genRecMS Mc Gm hS out pp) g rd Gm rP c
-  /-- the class's width is nonzero, or the motive is `Prop` and the reduct lies in the body
-  (the rule's typing at `ℓ = 0`; a `Prop` class under a large eliminator is open) -/
-  width : GenWidthS (genRecMS Mc Gm hS out pp) env₃ Gm φ cv mI rP rl c
-  /-- the `ih` calls fit their callees (`genCallTy_of` + the split's `hcall`) -/
-  call : GenRuleCallS (genRecMS Mc Gm hS out pp) Mc env₃ Gm φ cv mI rP rl c
-  /-- the reduct's application clauses (`WD_classGenRule` at the rule frame) -/
-  ok : GenRuleOkS (genRecMS Mc Gm hS out pp) env₃ φ cv mI rP rl
-  /-- the right-hand side is graded (`WD_classGenRule` + `genIhTy_graded`, `WD_instLevels`) -/
-  wd : ∀ us : List Level, us.length = cv.levelParams.length →
-    WellDenoted (genRecMS Mc Gm hS out pp) φ σ₀ ρ₀
-      ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us)
+  /-- the fired constructor spine read at its class (`GenExtraRowsTU`: the block install's
+  constructor reading, with the parameter back-fit `LfpCtorParsBackS`) -/
+  ctorFit : GenCtorFitS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
+  /-- a large eliminator, or the `ℓ = 0` route (the rule's typing at `ℓ = 0`) -/
+  width : GenWidthLS (genRecMS Mc Gm hS out pp) env₃ Gm φ cv mI rP rl c
+  /-- at a `Prop` class under a large eliminator: one constructor (the counting guard) and the
+  fired constructor's result indices are the recursor's (the index pin + `LfpResIdxS`) -/
+  propCase : GenPropCaseS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
+  /-- the fired constructor's fields fit the declared fields at the recursor's prefix where the
+  parameters agree off the point (`GenFieldsFitS`: the decoding at a nonzero width, the
+  parameters' equality and `LfpCtorParsBackS` at the point; gives `ok` by `genRuleOk_run`) -/
+  fields : GenFieldsFitS (genRecMS Mc Gm hS out pp) env₃ g rd φ cv mI rP rl c
   /-- an outside class's parameters are graded at every fitting prefix (the stored type's
   inference: `infer_openPis_dom`, `WD_erasedEq`, `InferClaim`) -/
   pinDs : (g.cls.getD (rd.recCls.getD c 0) default).member = none →
     GenPinDsS (genRecMS Mc Gm hS out pp) φ cv rP (g.cls.getD (rd.recCls.getD c 0) default)
   /-- the K witness (a K target: one `Prop` member, one fieldless constructor) -/
   kwit : isK = true → RecRule.nfields rl = 0 ∧ GenKWitS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
-  /-- the rule's constructor is the class's (`GenRecCons.rule_at` + the class records) -/
-  ctorId : GenCtorIdS env₃ Gm rl c
-  /-- (S)'s width row (`genNZS_of`: `GenCmpLvS`, `LfpReadsS` at the new model) -/
-  nz : GenNZS env₃ (genRecMS Mc Gm hS out pp) Gm φ cv mI rP rl c
+  /-- the rule's level row: its constructor has the class datum's (distinct) level parameters
+  and the comparand levels' values are the class's level assignment there (`GenLevelRow`;
+  gives `GenLvS` and `GenCmpLvS` by `genLv_of`) -/
+  lvAt : GenLvAtS env₃ Gm φ cv rP rl c
   /-- (T) (`genExtraTS_of` from `GenCtorBackS`) -/
   extraT : GenExtraTS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
-  /-- (P) (`genExtraPS_of`: `CtorConclS`, `GenLvS`, the datum's levels nodup) -/
-  extraP : GenExtraPS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
   /-- (U) (`FitsS.eq_of_cond` on the parameter and index telescopes; `GenResIdxS`) -/
   extraU : GenExtraUS env₃ (genRecMS Mc Gm hS out pp) φ cv mI rP rl
-  /-- the constructor takes the rule's levels (`recRuleLevelsS_plain`/`_nested`) -/
-  levels : RecRuleLevelsS env₃ rl
   /-- the rule's parameters fit the constructor's parameter binders -/
   fit1 : GenFit1S env₃ (genRecMS Mc Gm hS out pp) φ cv rP rl
   /-- a fitting constructor application is a major of the live class (the decoding) -/
   fit2 : GenFit2DecLS env₃ (genRecMS Mc Gm hS out pp) Gm φ cv mI rP rl c
-  /-- the split's converse at a live class (`genBackLS_of`: `GenClsReadS`) -/
-  back : GenBackLS (genRecMS Mc Gm hS out pp) Gm φ cv mI rP c
-  /-- the stored type's motive level is the generator's (syntax of `classGenRecTy`) -/
-  motLev : GenMotLevS Gm φ cv mI rP
+
+/-- **The block install's records the generated stage reads** (one bundle, each field the
+block install's or its coverage's): the block's datum against its member classes, a member
+class's constructors, the result indices, the large-elimination inputs, the class data's
+ownership, the `Prop` fields' criterion, the post-recursor environment's well-formedness. -/
+structure GenBlockRecordsS
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) : Prop where
+  /-- the block's datum and its member classes (block install) -/
+  link : GenBlockLinkS mC R.g R.rd out.length DB
+  /-- a member class's constructors are its datum's (`genRun_nCtS`, `genRun_ctorId`) -/
+  memCtors : GenMemCtorsS envC R.g R.rd out.length DB
+  /-- a recorded block's result indices are its stored constructors' conclusion arguments
+  (`LfpResIdxS`, `GenDeclRun.lean`: the block install, to be added to `LfpCtorReadsS`) -/
+  resIdx : ∀ D ∈ mC.lfpBlocks, LfpResIdxS envC mC.M D
+  /-- the large-elimination criterion's inputs (`genLic_run`) -/
+  licIn : GenLicInS R mC DB Dc mc cvc
+  /-- the post-recursor environment is well formed (the block install) -/
+  wf : ConLeche.EnvWF (consBlockRecsT pp 0 out envC)
+  /-- the class data are owned records at the constructors' environment (`LfpOwn`: the
+  install's coverage `LfpCover`) -/
+  own : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
+  /-- at a `Prop`-valued class datum the fields are fixed by the result indices (the block's
+  large-elimination criterion, `LfpPropFieldsS`: the block install) -/
+  propFields : ∀ ψ c, c < out.length →
+    LfpPropFieldsS ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
 
 /-- **What the generated recursors' stage still takes from the block install**: the family's
 split inputs (`genFamOf_split_run`), the post-recursor environment's well-formedness, the cons
@@ -172,48 +198,25 @@ structure GenStageInputsS
   hoff : OffBase envC mC.M
   /-- the generator's inputs are scoped (`genScoped_of_run` at the block install) -/
   hg : ClassGenScoped R.g
-  /-- the block's datum and its member classes (block install) -/
-  link : GenBlockLinkS mC R.g R.rd out.length DB
   /-- the outside classes' records (install coverage) -/
   outLink : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc
-  /-- a class's constructors have distinct names (they are its inductive's) -/
-  names : GenCtorNamesS R.g
-  /-- the class's constructor count is the generator's -/
-  nCt : ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
-    j < (R.g.ctors.getD (genClsOf R.rd c) []).length
-  /-- an `ih`'s indices number its callee class's (node agreement / the stored inference) -/
-  idxLen : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
-    ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
-    ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
-      R.g.pre.length = some (fvs, res) →
-    ConLeche.targetPiDomsWith fvs (genCtorAt R.g R.rd c j).tyN = some ws →
-    R.g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
-      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (bs, idx) →
-    idx.length = (genCi R.g R.rd (genRecIdx R.rd q.2.1)).nIdx
-  /-- the declared constructor readings (`genDeclS_of`: `ClassCtorRun.hD`, `GenDeclResS`) -/
-  decl : ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
-    GenDeclS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c j
-  /-- the elimination guard's uniqueness at a `Prop` class under a large eliminator -/
-  lic : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
-    (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).ℓ ≠ 0 →
-    ∀ c, c < out.length →
-    ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).w ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c)
-      = 0 →
-    ∀ i, i ∈ˢ (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Is xs c →
-    ∀ j fs j' fs', (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j fs →
-      (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j' fs' → j = j' ∧ fs = fs'
-  /-- the class induction (plain: `genClsS_classInd` + `GenCallCrestS`; outside: `GenClassIndS`) -/
-  ind : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
-    (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ClassInd out.length
-      ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).call xs) xs
-  /-- the post-recursor environment is well formed (the block install) -/
-  wf : ConLeche.EnvWF (consBlockRecsT pp 0 out envC)
+  /-- the classes' majors list distinct constructors (`genCtorNamesS_of`) -/
+  majNames : GenMajNamesS R.g
+  /-- a node presentation of the classes at every fitting prefix (the node route;
+  `genClassIndS_of_pres`) -/
+  pres : GenNodePresS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
   /-- the laws but the fired ι contract cross the recursors' cons (L6's install kit) -/
   laws : ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
     RecRulesS (consBlockRecsT pp 0 out envC)
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) →
     EnvLawsS V (consBlockRecsT pp 0 out envC)
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+  /-- the generator's declared constructor types resolve in the constructors' environment
+  (model-free: `ClassCtorRun.hD`, the stored constructor type resolving) -/
+  declRnf : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
+    RNF envC (genCtorAt R.g R.rd c j).tyD
+  /-- the block install's records -/
+  blk : GenBlockRecordsS R mC DB Dc mc cvc
   /-- every new rule's rows -/
   rules : ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
     ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
@@ -233,8 +236,13 @@ theorem genRecStage_run
     (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
     (H : GenStageInputsS R mC DB Dc mc cvc hC) :
     BlockRecStagedS envC (consBlockRecsT pp 0 out envC) mC := by
-  have hS := genFamOf_split_run R mC H.hoff hC H.hg H.link H.outLink H.names H.nCt H.idxLen
-    H.decl H.lic H.ind
+  have hnames := genCtorNamesS_of R H.majNames
+  have HH := genSplitHyps_run R mC H.hoff hC H.hg H.blk.link H.outLink hnames
+    (genRun_nCtS R mC H.blk.memCtors H.outLink) (genRun_idxLen R mC.wf H.hg hnames)
+    (genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx (fun c _ => R.cls_nPc (genClsOf R.rd c))) (genLic_run R mC hC H.blk.licIn)
+    (genClassIndS_of_pres H.pres)
+  have hS : ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).Split :=
+    fun ψ => genFamOf_split (HH ψ)
   have hag : AgreeOn envC mC.M
       (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
     agreeOn_recConsM (genRun_names_fresh R)
@@ -244,7 +252,7 @@ theorem genRecStage_run
     (lps := recLps pp)
     (idx := fun n => (out.map fun t : ConstantVal × TargetMajor × List Expr => t.1.name).idxOf n)
     (hS := hS) mC
-    { wf := H.wf
+    { wf := H.blk.wf
       ext := envExtS_genRec R mC.wf
       fresh := genRun_names_fresh R
       types := fun n ci hf hn => ?_
@@ -278,14 +286,69 @@ theorem genRecStage_run
       have h2 := (hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)).1
       rw [h1, h2]
       exact Nat.le_add_right _ _
+    have hcall : GenRuleCallS (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB
+        Dc mc cvc hC) hS out pp) mC.M (consBlockRecsT pp 0 out envC)
+        (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv mI rP rl
+        ((out.map (·.1.name)).idxOf n) := by
+      intro us hus _ _ _ _ _ usj xs ys hxl _ _ _ _ _ hfit _ j hj hIs hfD
+      have hsu := hsp.2 us hus
+      have hF := (hsu.2.1 _).mp hfit
+      have hrPe : rP = R.g.pre.length := hsu.1
+      have hpl : (xs.take rP).length = R.g.pre.length := by
+        rw [List.length_take, hxl, hsp.1, ← hrPe]
+        exact Nat.min_eq_left (by rw [genNT, hrPe]; exact Nat.le_add_right _ _)
+      rw [← List.take_append_drop rP xs, List.append_assoc] at hF
+      exact genFam_callBack (HH _) (genFam_prefixFit (HH _) hc hpl hF) hc hj hIs hfD
     have hrows := genRuleRowsS_of R H.hg (fun c _ => rfl) (hS := hS) φ hn hf hrl
-      (genRuleDecS_of hS hc hsp I.inj I.tele I.width)
-      (genRuleIhdS_of R H.hg H.names φ hc) I.call I.ok
-    refine ⟨hc, hrP, hrows, fun us hus => ⟨I.wd us hus, ?_⟩, ?_, ?_⟩
+      (genRuleDecS_all hS hc hsp I.ctorFit
+        (by
+          have hrPe : rP = R.g.pre.length := (hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)).1
+          rw [hrPe]
+          exact genDeclTele_of_decl hag (fun ψ j hj => genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx (fun c _ => R.cls_nPc (genClsOf R.rd c)) ψ _ hc j hj)
+            (H.declRnf _ hc))
+        I.width I.propCase
+        fun ψ => H.blk.propFields _ _ hc)
+      (genRuleIhdS_of R H.hg hnames φ hc) hcall
+      (genRuleOk_run R mC H.hoff H.hg hnames HH (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ
+        hn hf hrl I.fields)
+    refine ⟨hc, hrP, hrows, fun us hus => ⟨genRuleWd_run R mC H.hoff H.hg hnames HH
+      (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ hn hf hrl us hus, ?_⟩, ?_, ?_⟩
     · exact genRulePins_of' R H.hg φ hn hf hrl I.pinDs us hus
-    · exact genRecRuleExtraS hS hc hsp (genIotaS_of_rows hc hrP hrows) I.kwit I.ctorId I.nz
-        I.extraT I.extraP I.extraU
-    · exact genRecRuleFitLS hS hc hsp I.levels I.fit1 I.fit2 I.back I.motLev
+    · have hLv := genLv_of (genRun_levels R mC H.outLink hn hf hrl) I.lvAt
+      have hRd := fun ψ => genClsReadS_run (ψ := ψ) H.hg H.blk.link H.outLink hc
+      have hext := envExtS_genRec R mC.wf
+      have hnz := genNZS_of H.blk.wf hS hc hsp (genRun_ctorId R mC hC H.blk.link H.blk.memCtors H.outLink hn hf hrl)
+        (fun ψ => (LfpOkS.transport mC.wf hag (fun n ci hf _ => hext.find n ci hf)
+          (mC.lfp_ok _ (hRd ψ).hD)).2.2.1) hLv.2
+      have hP := genExtraPS_of mC hag hext hS hc hsp (genRun_ctorId R mC hC H.blk.link H.blk.memCtors H.outLink hn hf hrl) (fun ψ => (hRd ψ).hD)
+        (fun ψ => (H.blk.own ψ _ hc).ctorConcl) hLv.1
+        (fun ψ => lfpOwn_lps_nodup (hRd ψ).hD (H.blk.own ψ _ hc) (hRd ψ).hmm)
+      exact genRecRuleExtraS hS hc hsp (genIotaS_of_rows hc hrP hrows) I.kwit (genRun_ctorId R mC hC H.blk.link H.blk.memCtors H.outLink hn hf hrl) hnz
+        I.extraT hP I.extraU
+    · obtain ⟨-, -, -, -, t, hget, hcv, hok, hgen⟩ := hR
+      have hgt : out.getD ((out.map (·.1.name)).idxOf n) default = t := by
+        rw [List.getD_eq_getElem?_getD, hget, Option.getD_some]
+      have hcvt : cv = t.1 := hcv
+      have hty : cv.type = genRunTys out ((out.map (·.1.name)).idxOf n) := by
+        rw [genRunTys, hgt, hcvt]
+      have hT : ConLeche.classGenRecTy R.g (genClsOf R.rd ((out.map (·.1.name)).idxOf n))
+          = some (genRunTys out ((out.map (·.1.name)).idxOf n)) := by
+        rw [genRunTys, hgt]; exact hgen
+      obtain ⟨s', hs', -⟩ := genRun_motive R (c := (out.map (·.1.name)).idxOf n)
+        (by simpa [ConLeche.tgtRs] using hc)
+      have hok' := ConLeche.classConstOk_inv hok
+      have hres : (genRunTys out ((out.map (·.1.name)).idxOf n)).constsResolve envC = true := by
+        rw [← hty, hcvt]; exact hok'.2.2.2.2.2.1
+      have hlpd : (genRunTys out ((out.map (·.1.name)).idxOf n)).allLevelParamsDefined
+          cv.levelParams = true := by
+        rw [← hty, hcvt]; exact hok'.2.2.2.2.1
+      have hrPe : rP = R.g.pre.length := (hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)).1
+      have hback := genBackLS_of (hC := hC) (φ := φ) hag H.hg hty hsp.1 hrPe
+        (genRun_cls_lt R (c := (out.map (·.1.name)).idxOf n) (by simpa [ConLeche.tgtRs] using hc))
+        hT (genMot_of H.hg hs').1 hres hlpd
+        (fun us _ => genClsReadS_run H.hg H.blk.link H.outLink _ hc)
+      exact genRecRuleFitLS hS hc hsp (genRun_levels R mC H.outLink hn hf hrl) I.fit1 I.fit2
+        hback (genRun_motLev R H.hg mC hC φ hn hf)
 
 end Run
 

@@ -28,7 +28,6 @@ public import ConLeche.Model.Inductives.TargetRuleData
 public import ConLeche.Model.Inductives.TargetIhSlot
 public import ConLeche.Model.Inductives.TargetFrame
 public import ConLeche.Model.Inductives.TargetResidue
-public import ConLeche.Model.Inductives.TargetNestKit
 public import ConLeche.Model.Inductives.DeclBlock
 public import ConLeche.Model.Inductives.DeclBlockStep
 public import ConLeche.Model.ClaimsIO
@@ -52,9 +51,6 @@ public import ConLeche.Model.Inductives.TargetOutSat
 public import ConLeche.Model.Inductives.TargetOutRows
 public import ConLeche.Model.Inductives.TargetOutChain
 public import ConLeche.Model.Inductives.TargetOutIdx
-public import ConLeche.Model.Inductives.TargetClasses
-public import ConLeche.Model.Inductives.TargetClassRows
-public import ConLeche.Model.Inductives.TargetNodePres
 public import ConLeche.Model.Inductives.TargetNodeRb
 public import ConLeche.Model.Inductives.TargetNodeTie
 public import ConLeche.Model.Inductives.TargetNodeList

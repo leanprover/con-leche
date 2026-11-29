@@ -867,6 +867,7 @@ theorem Red.iota_app_sound {env : Env} (m : EnvModelS V env) {d : Nat} {e : Expr
     obtain ⟨heqLaw, hspLaw⟩ := hlaw cvj cnP cnF cT hctor usj' xs0 ys' hxs0len
       (by rw [hyl', hylen]) hlen' hψ' hspY' (fun hpt => absurd (hval' ▸ hpt) hneY)
       (by rw [hval', ← heqA]; exact hfitR1) hfitC'
+      ⟨fun _ hpt => absurd (hval' ▸ hpt) hneY, fun _ _ _ hpt => absurd (hval' ▸ hpt) hneY⟩
     rw [hdrop'] at heqLaw hspLaw
     refine hfinal (fun x hx => hwmargs x (List.mem_of_mem_drop hx)) ?_ hspLaw
     rw [heqA, ← hval']; exact heqLaw
@@ -959,7 +960,7 @@ theorem Red.iota_app_sound {env : Env} (m : EnvModelS V env) {d : Nat} {e : Expr
   -- **(U)**, and the law fires
   have hpinU := hU xs0 ys hxs0len hylen hfitR' hfitC hspY hplain hnested hpinC
   obtain ⟨heqLaw, hspLaw⟩ := hlaw cvj cnP cnF cT hctor usj xs0 ys hxs0len hylen hlenUj hψ hspY
-    hpinU hfitR' hfitC
+    hpinU hfitR' hfitC ⟨hplain, hnested⟩
   refine hfinal (fun x hx => hwmargs x (List.mem_of_mem_drop hx)) ?_ hspLaw
   rw [heqA]; exact heqLaw
 
