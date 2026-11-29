@@ -126809,3 +126809,77 @@ parentheses):
 `Verify/*` holds the model-free tier and the cached simulation, which the port barely
 touched; the semantic tiers lost a third of their code.  `SetModel/*` grew by the shared set
 library that replaced the Term spellings.
+
+## One preservation theorem for the knot (2026-11-29, lane #8 "preservation"; branch agent/lev-preserve, base master ac7b9899d)
+
+**Problem.** The syntactic invariants of the pure checker core were proved knot-wide once per
+predicate, each family re-doing the same case analysis of `whnfCoreBody`, `whnfBody`
+(budget induction), `inferBody` and `inferBodyIO` and then one `knot_induct_sat`: scoping
+(`whnfCoreBody_WScoped`, `whnfBody_WScoped` in `InferLemmas`, `inferBody_WScoped`,
+`inferBodyIO_WScoped` in `InferLeaves`/`InferIOLeaves`), the leaf closure
+(`whnfCoreBody_fvarLeaves`, `whnfBody_fvarLeaves`, `inferBody_fvarLeaves`), the bvar bound
+(`…_looseBVars`) and "names no member" (`whnfCoreBody_occDeep`, `whnfBody_occDeep`,
+`inferBody_occDeep`, `inferBodyIO_occDeep` in `NfMemberFree`).
+
+**Census** (every knot-level fixpoint induction in the tree; `Model/*` only consumes):
+
+| family | shape | outcome |
+|---|---|---|
+| `WScoped` (4 slots) | unary, depth-indexed | converted |
+| leaf closure `fvarLeaves` (whnf; infer under `WScoped`) | relational ⊆, made unary by indexing over the leaf set | converted |
+| bvar bound (whnf; infer under `WScoped ∧ LeavesBounded`) | unary | converted |
+| `occDeep` (4 slots) | unary | converted |
+| depth shift (`Deep.shiftClaims`) | two runs related (bisimulation, defeq slot non-trivial), two-point admissibility | left: not a predicate on one run |
+| environment extension (`EnvExt`, `knot_induct₂`) | two knots, `Res` preservation interleaved with run equality | left: two knots; the `Res` half could be split off with `knot_keeps`, but `knot_induct₂` has no knot-in-view variant to consume it |
+| rules bridge (`Rules/Bridge`) | every slot's success is a `Red`/rules derivation, defeq included | left: a relation to the rules tier, not a closure predicate |
+
+**Design.** `ConLeche/Verify/KnotPres.lean`.  A predicate is a family `P i d e` (term `e` at
+depth `d`, index `i`).  `Keeps P f`: every success of `f` at a `P`-term is a `P`-term at the same
+index and depth.  The closure obligations are three: `ReduceOps env P` (ζ, the application
+spine, β, the spine's arguments, ι at a stored rule, the literal forms, the projection's subject,
+the literal-acceleration reducts, δ), `InferOps env P` (the leaf types, the stored constant
+type, `λ` — at *any* index, since the leaf closure grows its set by the opened variable —, the
+∀ at the argument, the projection's type), `MajorKeeps mode env P r` (the stuck-major rescue
+over a record).  The body analyses are done once (`whnfCoreBody_keeps`, `whnfBody_keeps`,
+`inferBody_keeps`, `inferBodyIO_keeps`, the io leaves delegated to the full body), and
+
+```lean
+theorem knot_keeps (ops : ReduceOps env P) (iops : InferOps env P)
+    (hmaj : ∀ r, Keeps P r.whnf → Keeps P r.inferIO → MajorKeeps mode env P r) :
+    (∀ c, Keeps P (fun d e => whnfCore mode eager env d e c)) ∧ Keeps P (whnf mode eager env) ∧
+      Keeps P (inferTypeCore mode eager env) ∧ Keeps P (inferTypeIO mode eager env)
+```
+
+is one `knot_induct_sat`; `knot_keeps_whnf` (reduction slots only, from `ReduceOps` and a
+rescue obligation over the `whnf` slot) serves the predicates that are not closed under
+inference on their own (the leaf closure without scoping, the bvar bound without leaf bounds).
+`ReduceOps.and`/`MajorKeeps.and` combine families; `InferOps` has no conjunction (its `λ`
+premise is over the conjunction).
+
+Instances: `ScopedIn S d e := WScoped d e ∧ leaves ⊆ S` (one instance gives scoping, at
+`S := ⊤`, and the infer leaf closure, at `S := leaves of the input`); `BVarClosed` (bvar bound
+and bounded leaves) for `inferTypeCore_looseBVars`, whose `WScoped` premise is now unused (kept:
+statements unchanged); `leaves_reduceOps`/`looseBVars_reduceOps` for the whnf-only claims;
+`occDeep_reduceOps`/`occDeep_inferOps` with the rescue's existing `majorToCtor_occDeep`.
+Side-effects: `unfoldDefinition_inv` replaces four copies of the δ match
+(`unfoldDefinition_{WScoped,fvarLeaves,looseBVars,occDeep}` are now a few lines each);
+`reduceNat_inv_bool` (with `natOpResult_const`) moved from `NfMemberFree` to `InferLemmas` and
+`reduceNat_inv` is its corollary; `InferIOLeaves.lean` folded into `InferLeaves.lean`; the
+`WScoped` knot theorems (`whnfPres_WScoped`, `whnfCore_WScoped`, `whnf_WScoped`) moved from
+`InferLemmas` to `InferLeaves` (which imports `KnotPres`, which imports `InferIOLemmas`).
+
+Every consumer-facing statement is unchanged (`whnf{Pres,Core,}_WScoped`,
+`inferType{Core,IO}_WScoped`, `whnf_fvarLeaves`, `inferTypeCore_fvarLeaves`, `whnf_looseBVars`,
+`inferTypeCore_looseBVars`, `whnfPres_occDeep`, `whnf_occDeep`, the four `unfoldDefinition_*`).
+The internal glue `whnfPres_fvarLeaves`/`whnfPres_looseBVars` (no consumer) is gone.
+
+**Size** (code lines, `_tmp/study/loc.py`): the knot-wide families 1,260 → 318 (scope, leaf,
+bvar 939 → 258; `occDeep` 321 → 60) plus the generic module 226, so 1,260 → 544; with the δ
+and `reduceNat` deduplication the touched modules go 7,870 → 6,982 (−888).
+
+Imports: seven `import ConLeche.Verify.InferLemmas` lines that only served `whnf_WScoped`, and
+the `KnotInduct`/`IotaReduct` imports the deleted analyses used, are gone; `KnotPres`
+re-exports only `Kernel.TypeChecker`; the shake allowlist's `InferIOLeaves` lines are retargeted
+to `InferLeaves` (Deep, NfMemberFree; compensated) or deleted; `Model/Modular/Sees`'s
+`public import …IsModel` is a recorded `FALLBACK` (the census called it demotable; the build
+asked it back: `EnvModel`, `OffBase`, `EqReads`).

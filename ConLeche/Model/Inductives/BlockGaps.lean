@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Inductives.BlockCtors
 import ConLeche.Verify.Inductives.UniformOcc
 import ConLeche.Verify.InferLeaves
-import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.Abstract
 import ConLeche.Semantics.Frame

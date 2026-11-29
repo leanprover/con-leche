@@ -8,7 +8,6 @@ import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.ReplaceApps
 public import ConLeche.Verify.IndFrame
-import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.InferLeaves
 
 public section

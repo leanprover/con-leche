@@ -1,7 +1,6 @@
 module
 
 import ConLeche.Verify.Knot
-import ConLeche.Verify.KnotInduct
 import ConLeche.Kernel.TypeChecker
 import ConLeche.Verify.Shift
 import ConLeche.Verify.InstLevels
@@ -9,7 +8,6 @@ public import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.StrLitExpr
 import ConLeche.Verify.InstList
 public import ConLeche.Verify.InstSpine
-import ConLeche.Verify.IotaReduct
 
 public section
 

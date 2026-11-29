@@ -1,12 +1,12 @@
 module
 
 public import ConLeche.Verify.KnotPres
+public import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.Subst
 import ConLeche.Verify.Abstract
 
 import ConLeche.Verify.IotaReduct
-import ConLeche.Verify.KnotInduct
 public section
 
 /-!

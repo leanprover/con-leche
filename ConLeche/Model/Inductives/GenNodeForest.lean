@@ -9,7 +9,6 @@ import ConLeche.Verify.Cached.NestPosC
 import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.IndFrame
-import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.GenNodeFacts
 import ConLeche.Semantics.Inductives.BlockConsFind
 

@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Verify.InferIOLemmas
+public import ConLeche.Kernel.TypeChecker
+import ConLeche.Verify.InferIOLemmas
 import ConLeche.Verify.KnotInduct
 
 public section
