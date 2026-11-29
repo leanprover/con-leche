@@ -42,7 +42,7 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
     (hfs : FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) fs) {i t : Nat}
     (hi : i < d.nF c j) (hin : i < nds.length)
     (hk : ks[i]? = some (.recursive t) ∨ ks[i]? = some (.reflexive t))
-    (hnI : (rootCtx p env₁).nIdxs.getD t 0 = d.nIdx t)
+    (hnI : t < d.k → (rootCtx p env₁).nIdxs.getD t 0 = d.nIdx t)
     (hres : RNF env₁ nds[i])
     -- the rule's frame and the substitution
     {D : Nat} {s : Nat → Expr} {σR : Nat → V}
@@ -101,7 +101,7 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
     rw [eval_fvar, setFs_lt as (by omega), hσc,
       LfpDatumS.holes_getD (show t < d.toLfp.k from htk)] at hsp hty'
     rw [hI as hfit'.length_eq]
-    exact fitsS_of_appList_lamTele _ _ _ (by rw [List.length_map, hlen, hnI]) hsp
+    exact fitsS_of_appList_lamTele _ _ _ (by rw [List.length_map, hlen, hnI htk]) hsp
       hty'.ne_pt
 
 end ConLeche.Model
