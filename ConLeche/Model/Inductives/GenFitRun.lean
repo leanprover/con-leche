@@ -162,4 +162,118 @@ theorem ctorSpine_class {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
       rw [eval_instLevels_assign husj haD, eval_congr_φ hag _ haD, ← pushList_append,
         List.take_append_drop]
 
+/-! ## 3. The decoding's converse (`GenFit2DecLS`) -/
+
+section Fit2
+
+variable {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V} {K : Nat}
+  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFamS V mC.M K nT}
+
+/-- **The fired constructor's spine at its class's frame** (the parameters of `RuleParamsReadS`
+are the class's at the prefix). -/
+@[expose] def GenParsReadS (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V mC.M K nT)
+    (φ : Name → Nat) (cv : ConstantVal) (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
+  ∀ us : List Level, us.length = cv.levelParams.length → ∀ (cnP : Nat) (xs ps : List V),
+    xs.length = rP →
+    FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) xs →
+    RuleParamsReadS M' φ cv cnP us rl xs ps →
+    (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c xs = ps
+
+/-- **`GenFit2DecLS` from the constructor's reading at its class** (`ctorSpine_class`): the
+fired spine's parameters are the class's at the prefix (`GenParsReadS`), fit the datum's
+(`LfpCtorParsBackS`), the index pin and `LfpResIdxS` make the pinned indices the result
+indices, which fit the class's index telescope (`resIdxFit`), and the application lies in the
+member there. -/
+theorem genFit2_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
+    {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule} (hc : c < K)
+    (hid : GenCtorIdS env Gm rl c) (hlev : RecRuleLevelsS env rl)
+    (hlvAt : GenLvAtS env Gm φ cv rP rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
+    (hpb : ∀ ψ, LfpCtorParsBackS envC mC.M ((Gm ψ).C.D c))
+    (hres : ∀ ψ, LfpResIdxS envC mC.M ((Gm ψ).C.D c))
+    (hG : ∀ ψ xs, (Gm ψ).C.G c xs)
+    (hnI : ∀ ψ, ((Gm ψ).C.D c).nIdx ((Gm ψ).C.m c) = mI - rP)
+    (hps : GenParsReadS mC M' Gm φ cv rP rl c) :
+    GenFit2DecLS env M' Gm φ cv mI rP rl c := by
+  intro us hus cvj cnP cnF iT hfj usj husj hsub xs ps hxl hxs hpr fs is hfl hil hfit hpin
+  obtain ⟨j, hj, hname, hnf, -, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
+  obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ (hD (Level.assign cv.levelParams (lv φ us)))
+  obtain ⟨cv₁, iT₁, hf₁, -, hlps₁, -⟩ := hrdC _ hm j hj
+  have hfE := hext.find _ _ hf₁
+  rw [← hname, hfj] at hfE
+  obtain ⟨h1, h2, h3, h4⟩ : cvj = cv₁ ∧ cnP = _ ∧ cnF = _ ∧ iT = iT₁ := by
+    injection hfE with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
+  subst h1 h2 h3 h4
+  have hlvj := (genLv_of hlev hlvAt).1 us hus _ _ _ _ hfj usj husj hsub
+  obtain ⟨hlpsj, hndj, -⟩ := hlvAt us hus _ _ _ _ hfj
+  have hnd : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps.Nodup := by
+    rw [← hlpsj]; exact hndj
+  have hpl : ps.length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP := hpr.1
+  have hfl' := hnf _ _ _ _ hfj
+  have hyl : (ps ++ fs).length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP +
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nF
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j := by
+    rw [List.length_append, hpl, hfl, hfl']
+  have hTV : (cvj.type.instantiateLevelParams cvj.levelParams usj).constsResolve envC = true := by
+    have := constsResolve_storedType mC.wf hf₁ usj
+    simpa [ConstantInfo.toConstantVal] using this
+  have hfit' := hfit
+  simp only [teleS] at hfit'
+  rw [← evalTele_congr_M hag _ ρ₀ hTV] at hfit'
+  obtain ⟨hp, hfs, hin, args, hpbody, hal, hargs⟩ :=
+    ctorSpine_class mC (hD _) hm hj hf₁ (hcc _) (hpb _) (hres _) hnd husj hlvj hyl hfit'
+  simp only [List.take_left' hpl, List.drop_left' hpl] at hp hfs hin hargs
+  -- the pinned indices are the result indices
+  have hpin' := ((iotaIndexPinS_iff hag hTV _ _ _ _ _ _).1).mpr hpin
+  obtain ⟨H, cargs, hHe, hor, hcp⟩ := hpin'
+  have hcl := (Gm (Level.assign cv.levelParams (lv φ us))).ok.cl c hc
+  have hri := hcl.resIdxFit _ _ hp _ ((Gm _).ok.lt_N hc) j hj fs hfs
+  have hrl := hri.length_eq
+  have hnIc := hnI (Level.assign cv.levelParams (lv φ us))
+  have his : is = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).resIdx
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j ps
+      (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).holes
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ps
+        (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).carrier
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ps)) fs := by
+    apply List.ext_getElem (by rw [hil, hrl, hnIc])
+    intro i hi1 hi2
+    have hi : i < mI - rP := by rw [← hil]; exact hi1
+    have hlen2 : cargs.length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP +
+        (mI - rP) := by
+      rcases hor with h | h
+      · omega
+      · rw [h]
+    have hargsE : args = cargs := by
+      have ha := congrArg Expr.getAppArgs (hHe.symm.trans hpbody)
+      rw [ConLeche.Expr.getAppArgs_mkAppN, ConLeche.Expr.getAppArgs_mkAppN] at ha
+      simp only [Expr.getAppArgs, List.nil_append] at ha
+      have hl := congrArg List.length ha
+      rw [List.length_append, hal, hlen2, hnIc] at hl
+      have hH : H.getAppArgs = [] := List.eq_nil_of_length_eq_zero (by omega)
+      rw [hH, List.nil_append] at ha
+      exact ha.symm
+    have hq := hcp i hi
+    rw [← hpl] at hq
+    have hx : (xs ++ is).getD (rP + i) empty = is[i] := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
+        show rP + i - xs.length = i by omega, List.getElem?_eq_getElem hi1, Option.getD_some]
+    rw [hx] at hq
+    rw [← hq]
+    rw [List.getElem_of_eq hargs.symm hi2, List.getElem_map, List.getElem_drop, ← hargsE,
+      List.getD_eq_getElem?_getD, hpl, List.getElem?_eq_getElem, Option.getD_some]
+  have hpsE := hps us hus _ xs ps hxl hxs hpr
+  refine ⟨⟨hG _ _, by rw [hpsE]; exact hp⟩, ?_, ?_⟩
+  · show FitsS (((Gm _).C.D c).ids ((Gm _).C.m c) ((Gm _).C.ψ c) ((Gm _).C.ps c xs)) is
+    rw [hpsE, his]; exact hri
+  · have hcs : (envC.find? (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).ctorName
+        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j)).isSome = true := by
+      rw [hf₁]; rfl
+    show appList (M' (RecRule.ctor rl) (lv φ usj)) (ps ++ fs) ∈ˢ _
+    rw [hname, ← hag _ hcs, hpsE, his]
+    exact hin
+
+end Fit2
+
 end ConLeche.Model
