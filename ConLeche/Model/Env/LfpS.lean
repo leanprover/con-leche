@@ -407,8 +407,9 @@ telescope (`formerDefHeaded = false`, so its family telescope is its stored type
 
 A member stored at a definition-headed type is not covered: its family telescope is its reduct
 (`familyTelescope`), which depends on the environment's definitions, and no transport of the
-records (the basis renamings, the modular restriction) keeps it; `GenOutLive.lean` carries that
-case as its premise `FamParsDefLawS`. -/
+records (the basis renamings, the modular restriction) keeps it.  (No consumer reads this clause
+any more: an outside class's rule parameters fit by the stored type's inference,
+`genRun_fit1_out`.) -/
 @[expose] def LfpFamParsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   ∀ mm, mm < D.k → ∀ (cv : ConstantVal) (caps : IndCaps),
     env.find? (D.member mm) = some (.indInfo cv caps) → ConLeche.formerDefHeaded cv = false →

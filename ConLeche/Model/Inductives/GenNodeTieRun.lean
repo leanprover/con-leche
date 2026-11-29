@@ -45,7 +45,7 @@ the run discharges:
 * `genRun_nodeFrameTie` — `NodeFrameTieS` at the run's classes from the read-back key's fit
   (`NodeKeyFitS`) alone.
 * `genRun_classFamFit` — an outside class's parameters fit its family telescope at its levels,
-  a telescope of types (`genOutParamsLiveOpenS`'s certificate route, before its law).
+  a telescope of types (the outside key's certificate route of `GenOutLive.lean`).
 * `genRun_nodeKeyFit` — `NodeKeyFitS` at the run from `NodeFamFitS` (every listed node's key
   fits the family telescope of each member of its group at its own levels, at its TRUE
   valuation — K.52 on values, the open node half): the shared telescope is the class's family
@@ -262,8 +262,8 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
 
 /-- **An outside class's parameters fit its family telescope at the class's levels** (the class
 check's `familyKeyCheck` at the formers' environment moved to the constructors' environment and
-read on values by `certsF_sound`, `genOutParamsLiveOpenS`'s route before its law), a telescope of
-types (`teleTy_of_WD`). -/
+read on values by `certsF_sound`, the outside key's certificate route of `GenOutLive.lean`), a
+telescope of types (`teleTy_of_WD`). -/
 theorem genRun_classFamFit (m : EnvModelS V env) (hoff : OffBase env m.M)
     (hcov : LfpCover m []) (hN : NatFacts env)
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
