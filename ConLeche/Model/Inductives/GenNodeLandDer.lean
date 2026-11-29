@@ -80,13 +80,13 @@ index sets, and every hole tuple `Y` of the node's block the decoding's fields f
     (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlKeyS mC ns ψ b σ) Y t m j fs → P σ Y
 
 /-- **A derived node's group holes, as its kids see them** (N2 and the true values at the
-group's holes): at an admissible valuation `σ` of node `b` and a hole tuple `Y`, at each group
-hole `l` of a kid `b''` (the kid's stack above `b`'s derivation stack) with its member `mm`, the
-member is a component of `b`'s block; at every index list of the hole's arity a fit at the key
-read at `σ` is one at the true frame; at a fit the kid's true value is `b`'s true carrier at the
-tuple; off a fit the group's hole value at `Y` is the kid's true value. -/
+group's holes): at a live node `b`, an admissible valuation `σ` of it and a hole tuple `Y`, at
+each group hole `l` of a kid `b''` (the kid's stack above `b`'s derivation stack) with its
+member `mm`, the member is a component of `b`'s block; at every index list of the hole's arity
+a fit at the key read at `σ` is one at the true frame; at a fit the kid's true value is `b`'s
+true carrier at the tuple; off a fit the group's hole value at `Y` is the kid's true value. -/
 @[expose] def NodeGrpHolesS (own : Nat → Nat → Nat × Nat) (b : Nat) : Prop :=
-  ∀ b'', 0 < b'' → b'' ≤ ns.length →
+  nlLiveS mC ctx DB nP ns ψ xs b → ∀ b'', 0 < b'' → b'' ≤ ns.length →
     ns.getD (b'' - 1) default ∈ (ns.getD (b - 1) default).kids →
   ∀ (G : Nat → Nat → V → V → Prop) (σ : Nat → V), AdmValS mC ctx DB nP ns ψ xs own b G σ →
     FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) (nlKeyS mC ns ψ b σ) →
@@ -290,7 +290,7 @@ theorem admValS_kid (hPP : ParentPtrsS ns par) (hanc : ∀ t ∈ ns, t.anc = t.o
             ((ns.getD (b'' - 1) default).occ.reverse.getD (l - ctx.hiAt 0) default).key.cname))
           is := by
         have := hy; unfold kidValS at this; rwa [ite_eq_right h1, ite_eq_left hl2] at this
-      obtain ⟨hmm, hfacts⟩ := hH b'' h0'' hb'' hk G σ hσ hfit hidx Y hY l (by omega) hl2
+      obtain ⟨hmm, hfacts⟩ := hH hlive b'' h0'' hb'' hk G σ hσ hfit hidx Y hY l (by omega) hl2
       obtain ⟨hiff, htv, hnofit⟩ := hfacts is hlen
       have hOw : nlOwnS mC DB ctx ns par b'' l = (b, (nlDbS mC DB ns b).names.idxOf
           ((ns.getD (b'' - 1) default).occ.reverse.getD (l - ctx.hiAt 0) default).key.cname) := by
