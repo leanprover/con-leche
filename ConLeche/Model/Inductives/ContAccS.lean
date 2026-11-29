@@ -627,6 +627,11 @@ def ContAccKitS.nested {env : Env} (m : EnvModelS V env) (φ : Name → Nat) (w 
     ctorsConsS hnd hcrest hty hsort htele hu4 hres hidx ihtele ihrest
   seed := fun _ _ _ _ _ _ _ _ _ => trivial
 
+/-- The nested kit's container premise is coverage and the walk context's sort at the level. -/
+theorem ContAccKitS.nested_ok {env : Env} (m : EnvModelS V env) (φ : Name → Nat) (w : Nat)
+    (ctx : NestCtx) (hframe : FrameStepS m φ w ctx) :
+    (ContAccKitS.nested m φ w ctx hframe).ok = ContOkS m φ w ctx := by rfl
+
 /-- **A nested member constructor's fields as a `TeleAccF`** (`memberCtorD_teleAccF` at the
 nested kit, the counterpart of the flat kit's use): the container premise is coverage and the
 walk context's sort at the level, read only when some field's kind is not flat. -/

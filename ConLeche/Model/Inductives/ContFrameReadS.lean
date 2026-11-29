@@ -1412,4 +1412,125 @@ theorem FrameAtS.ctorAcc (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase e
 
 end CtorAcc
 
+/-! ## The frame rule's reading half -/
+
+section FrameRead
+
+theorem groupCtors_mem {ctx : NestCtx} {n : Nat} :
+    ∀ {names : List Name} {ctors : List (ConstantVal × Nat)},
+      ConLeche.groupCtors ctx n names = some ctors →
+      ∀ {C : Name} {nP' : Nat} {L : List (ConstantVal × Nat)}, C ∈ names →
+        ConLeche.nestContainer ctx C = some (nP', L) → ∀ x ∈ L, x ∈ ctors
+  | [], _, _, _, _, _, hC, _, _, _ => nomatch hC
+  | c :: cs, ctors, h, C, nP', L, hC, hL, x, hx => by
+    unfold ConLeche.groupCtors at h
+    split at h
+    · rename_i nP₁ L₁ hc
+      split at h
+      · obtain ⟨rest, hrest, rfl⟩ := Option.map_eq_some_iff.mp h
+        rcases List.mem_cons.mp hC with rfl | hC
+        · rw [hL] at hc
+          obtain ⟨rfl, rfl⟩ : nP' = nP₁ ∧ L = L₁ := by simpa using hc
+          exact List.mem_append_left _ hx
+        · exact List.mem_append_right _ (groupCtors_mem hrest hC hL x hx)
+      · exact nomatch h
+    · exact nomatch h
+
+theorem groupCtors_mem_inv {ctx : NestCtx} {n : Nat} :
+    ∀ {names : List Name} {ctors : List (ConstantVal × Nat)},
+      ConLeche.groupCtors ctx n names = some ctors → ∀ x ∈ ctors,
+        ∃ C ∈ names, ∃ nP' L, ConLeche.nestContainer ctx C = some (nP', L) ∧ x ∈ L
+  | [], ctors, h, x, hx => by
+    simp only [ConLeche.groupCtors, Option.some.injEq] at h; subst h; exact nomatch hx
+  | c :: cs, ctors, h, x, hx => by
+    unfold ConLeche.groupCtors at h
+    split at h
+    · rename_i nP₁ L₁ hc
+      split at h
+      · obtain ⟨rest, hrest, rfl⟩ := Option.map_eq_some_iff.mp h
+        rcases List.mem_append.mp hx with hx | hx
+        · exact ⟨c, List.mem_cons_self, nP₁, L₁, hc, hx⟩
+        · obtain ⟨C, hC, h'⟩ := groupCtors_mem_inv hrest x hx
+          exact ⟨C, List.mem_cons_of_mem _ hC, h'⟩
+      · exact nomatch h
+    · exact nomatch h
+
+/-- **THE NESTED FRAME RULE'S READING HALF** (`FrameReadS`, see the module docstring): at a model
+of the walk's environment valued as the base off its stored names. -/
+theorem frameReadS_of {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat)
+    (w : Nat) (ctx : NestCtx) : FrameReadS m φ w ctx := by
+  intro prog us ds grp ctors ts _hne _hhd _hhdC hnd hinst _hblk hgrp hctors hkty _hwalk ih hok D hD
+    mm hmm hhead hul hlenP hkey P₀ R₀ hR₀ hgr
+  have F : FrameAtS m ctx prog us ds grp D :=
+    ⟨hok.1, hD, ⟨mm, hmm, hhead⟩, hul, hlenP, hkey, hnd, hinst, hgrp, hkty⟩
+  -- N3
+  have hN3 : ∀ σ σ', fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ σ' → ∀ c, InGrpS D grp c →
+      ∀ is, FitsS (D.ids c (keyLvS D φ us) (keyValsS m.M φ ds σ)) is →
+        D.w (keyLvS D φ us) = w := by
+    intro σ σ' hr c hc is his
+    obtain ⟨-, -, -, -, hST, hsort, -, hsem⟩ := F.keyInst hoff (F.gidx_lt hc.1)
+    rw [F.member_gidx hc.1] at hST hsort hsem
+    rw [keyInst_sort m hST hsort ((hsem φ σ (hgr σ (hR₀.dom σ σ' hr.1).1)).2 hr.2.1) his]
+    exact hok.2
+  refine ⟨hN3, fun σ σ' hr c hc => F.n2_idx hoff (hR₀.agree σ σ' hr.1)
+    (hgr σ (hR₀.dom σ σ' hr.1).1) (hgr σ' (hR₀.dom σ σ' hr.1).2) hr.2.1 hr.2.2 hc.1,
+    fun g j hg hj => ?_⟩
+  by_cases hW : w ≠ 0 → D.w (keyLvS D φ us) = w
+  · obtain ⟨nP', L, hL, hLl, hLj⟩ := (F.cov.block D hD).ctors g hg.1
+    have hjL : j < L.length := by rw [hLl]; exact hj
+    obtain ⟨iT, hfc⟩ := hLj j hjL
+    obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := m.lfp_ok D hD
+    obtain ⟨cv', iT', hf', -⟩ := hrdC g hg.1 j hj
+    rw [hfc] at hf'
+    simp only [Option.some.injEq, ConstantInfo.ctorInfo.injEq] at hf'
+    obtain ⟨-, rfl, -, -⟩ := hf'
+    have hmem : L[j] ∈ ctors := groupCtors_mem hctors hg.2 hL _ (List.getElem_mem hjL)
+    have hwk := ih hok (hiAt_frame' ctx prog us ds grp) (F.holeRel hoff hR₀ hW) (· ∈ ctors)
+      (fun x crest hx hcr ⟨ty, u, hty, hsort⟩ => by
+        obtain ⟨C, hC, nP₁, L₁, hL₁, hxL⟩ := groupCtors_mem_inv hctors x hx
+        obtain ⟨c, hc, rfl⟩ : ∃ c, c < D.k ∧ D.member c = C := by
+          have hm := (F.grp_iff C).mp hC
+          obtain ⟨c, hc, he⟩ := List.getElem_of_mem hm
+          exact ⟨c, by rw [← F.kN]; exact hc, by rw [F.member_get (by rw [← F.kN]; exact hc), he]⟩
+        obtain ⟨nP₂, L₂, hL₂, -, hL₂j⟩ := (F.cov.block D hD).ctors c hc
+        rw [hL₁] at hL₂
+        obtain ⟨rfl, rfl⟩ : nP₁ = nP₂ ∧ L₁ = L₂ := by simpa using hL₂
+        obtain ⟨j', hj', rfl⟩ := List.getElem_of_mem hxL
+        obtain ⟨iT₂, hf₂⟩ := hL₂j j' hj'
+        have hwc := m.wf.consts _ (ConLeche.Env.find?_mem hf₂)
+        exact F.crestDom hoff hR₀ hgr
+          (by rw [Expr.hasFvar_instantiateLevelParams]; exact hwc.1)
+          (by rw [Expr.looseBVarsBounded_instantiateLevelParams]; exact hwc.2.2.2.1) hcr hty hsort)
+      (fun _ hx => hx) L[j] hmem
+    exact F.ctorAcc hoff hR₀ hgr hW hg.1 hj hfc hwk
+  · refine ⟨fun _ => empty, fun _ hw => empty_mem_tg _, InvOnF.const _ _,
+      fun σ₀ σ₀₀ Y hr _ t ht fs _ => absurd (fun _ => ?_) hW⟩
+    obtain ⟨is, his, -⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
+    exact hN3 σ₀ σ₀₀ hr g hg is his
+
+end FrameRead
+
+/-! ## The nested block's hole fit -/
+
+/-- **The hole fit of a nested block is accessible** (`ofRun_fitAcc` at the nested kit, its frame
+rule `frameReadS_of`): at a model of the formers' environment valued as the base off its stored
+names and covering every stored inductive but the block's members. -/
+theorem ofRun_fitAcc_nested {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModelS V env₁)
+    (hoff₁ : OffBase env₁ m₁.M) {p : ConLeche.BlockShape}
+    {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
+    {pos : ConLeche.NestState} (isorts : List (List Level))
+    (hrun : RootRunS env₁ p kinds nfs pos) (hcov : LfpCover m₁ p.memberNames)
+    (hC : ∀ (ψ : Name → Nat) (ps : List V),
+      FitsS ((BlockDataS.ofRun M₀ p isorts).params ψ) ps →
+      ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+        RootReadsS m₁.M p env₁ (BlockDataS.ofRun M₀ p isorts) ψ ps c j)
+    (ψ : Name → Nat) (ps : List V) (hps : FitsS ((BlockDataS.ofRun M₀ p isorts).params ψ) ps) :
+    ∃ A, ((BlockDataS.ofRun M₀ p isorts).w ψ ≠ 0 →
+        A ∈ˢ (tg ((BlockDataS.ofRun M₀ p isorts).w ψ) : V)) ∧
+      (BlockDataS.ofRun M₀ p isorts).toLfp.FitAcc ψ ps A :=
+  ofRun_fitAcc M₀ m₁ hoff₁ isorts hrun
+    (fun ψ => ContAccKitS.nested m₁ ψ (p.resSort.eval ψ) (rootCtx p env₁)
+      (frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _)))
+    (fun _ _ _ _ _ _ => by rw [ContAccKitS.nested_ok]; exact ⟨rootCtx_contCoverS hcov, rfl⟩) hC ψ ps hps
+
 end ConLeche.Model
