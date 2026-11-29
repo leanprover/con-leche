@@ -422,7 +422,7 @@ theorem blockGenRecords (m : EnvModelS V env) {isorts : List (List Level)}
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
   have hmemb := genRun_memberMajor R hg
   refine ⟨blockGenLink m hInd hAt hlps mC hag hLC R hg, fun c hc t hmt => ?_,
-    fun D hD => (mC.lfp_ok D hD).2.2.2.2.2.2, ⟨fun ψ => rfl, hwOut, fun t ht => ?_, hfields⟩, hwf,
+    fun D hD => (mC.lfp_ok D hD).2.2.2.2.2.1.2, ⟨fun ψ => rfl, hwOut, fun t ht => ?_, hfields⟩, hwf,
     fun ψ c hc => ?_, hprop⟩
   · obtain ⟨ms, hms, heq, -⟩ := hmemb _ t hmt
     have ht : t < p₁.k := (List.getElem?_eq_some_iff.mp hms).1
