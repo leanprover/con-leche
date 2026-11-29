@@ -175,11 +175,17 @@ pieces name no recursor, `GenRuleFree`). -/
     genIhdS M' (Level.assign cv.levelParams (lv φ us)) g rd (xs.take rP) c j (ys.drop cnP) =
       genIhdS Mc (Level.assign cv.levelParams (lv φ us)) g rd (xs.take rP) c j (ys.drop cnP)
 
-/-- **Every `ih` call fits its callee's telescope** (`GenRuleRowsS`'s `hih`). -/
+/-- **Every `ih` call of the decoding fits its callee's telescope** (`GenRuleRowsS`'s `hih`):
+at the constructor `j` decoding the major at the recursor's indices. -/
 @[expose] def GenRuleCallS (M' Mc : Name → List Nat → V) (env₃ : Env) {K : Nat} {nT : Nat → Nat}
     (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
     (rl : RecRule) (c : Nat) : Prop :=
   RuleSpineS env₃ M' φ cv mI rP rl fun us _ xs ys cnP => ∀ j,
+    j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c →
+    (Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP) ∈ˢ
+      (Gm (Level.assign cv.levelParams (lv φ us))).C.Is (xs.take rP) c →
+    (Gm (Level.assign cv.levelParams (lv φ us))).C.fit (xs.take rP) c
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP)) j (ys.drop cnP) →
     ∀ q ∈ (Gm (Level.assign cv.levelParams (lv φ us))).ihd (xs.take rP) c j (ys.drop cnP),
       q.t < K ∧ ∀ bs, FitsS q.tele bs →
         FitsS ((Gm (Level.assign cv.levelParams (lv φ us))).T q.t)
@@ -261,7 +267,6 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   have hnm : RecRule.ctor rl = (genCtorAt R.g R.rd c i).cv.name := by rw [hxe, hxcv, hrc]
   have hdec' :=
     hdec us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i hxi' hnm
-  have hih' := hih us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
   have hihd' := hihd us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
   have hok' := hok us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
   -- the recursor spine at the stored type, at the level assignment
@@ -276,13 +281,22 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
     List.take_append_drop _ _
   have hpreL : (xs.take (pp.rulePrefixAt c)).length = R.g.pre.length := by
     rw [List.length_take, hxl, hmI, hrP]; omega
-  refine ⟨?_, ?_, hok'⟩
-  · show FitsS (G.T c) (pre ++ xs.drop (pp.rulePrefixAt c) ++ _)
+  have hfitT : FitsS (G.T c) (pre ++ xs.drop (pp.rulePrefixAt c) ++ [ctorApp
+      (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
     show FitsS ((G.fam (hS ψ)).T c) _
     rw [hpre]
     exact ((hTE ψ).fitsS_iff).mpr hfit'
+  refine ⟨hfitT, ?_, hok'⟩
   rcases hdec' with ⟨hj, hci, hfitD, hfF⟩ | hprop
   case inr => exact Or.inr hprop
+  have hIs : G.C.tupOf c (xs.drop (pp.rulePrefixAt c)) ∈ˢ G.C.Is pre c := by
+    obtain ⟨-, hl, hids, -⟩ := hS ψ c hc _ _ hfitT
+    have hrPG : G.rP = pre.length := hpreL.symm
+    rw [hrPG, List.take_left' rfl] at hl
+    rw [hrPG, List.take_left' rfl, List.drop_left' rfl] at hids
+    exact TgtClsS.tupOf_mem_Is hl hids
+  have hih' := hih us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
+    hj hIs hfitD
   refine Or.inl ⟨i, hj, hci, hfitD, hih', ?_⟩
   · -- the right-hand side row
     have hrhs : evalS (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
