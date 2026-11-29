@@ -129,8 +129,9 @@ asked to be the class's: the clause's constructor law reads only the injection.)
           appList (G.mn pre c j) (fs ++ (G.ihd pre c j fs).map fun q =>
             lamTele q.tele fun bs =>
               appList ((G.fam (hS ψ)).leaf q.t) (pre ++ q.is bs ++ [q.x bs]))) ∨
-        (G.ℓ = 0 ∧ appList (evalS M φ rhs) (pre ++ fs) ∈ˢ
-          G.B c (pre ++ xs.drop rP ++ [ctorApp M φ rl usj ys]))) ∧
+        (G.ℓ = 0 ∧ (ParamsAgreeS M φ cv us rl usj xs ys cnP mI rP →
+          appList (evalS M φ rhs) (pre ++ fs) ∈ˢ
+            G.B c (pre ++ xs.drop rP ++ [ctorApp M φ rl usj ys])))) ∧
       (ParamsAgreeS M φ cv us rl usj xs ys cnP mI rP → SpineOk (evalS M φ rhs) (pre ++ fs))
 
 /-- **The fired ι equation of one rule** (`RecRuleLawS`'s third conjunct, its ι part). -/
@@ -208,7 +209,7 @@ theorem genRuleIota_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name �
     have hmem' : appList (evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
         (xs.take rP ++ ys.drop cnP) ∈ˢ ((Gm (Level.assign cv.levelParams (lv φ us))).fam
           (hS _)).B c ((xs.take rP ++ xs.drop rP) ++ [ctorApp M φ rl usj ys]) := by
-      exact hmem
+      exact hmem hpa
     rw [ConLeche.SetTheory.eq_pt_of_mem_univZero hB0 hl,
       ConLeche.SetTheory.eq_pt_of_mem_univZero hB0 hmem']
 

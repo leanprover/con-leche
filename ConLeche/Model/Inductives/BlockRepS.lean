@@ -214,7 +214,8 @@ variable {d : BlockDataS V}
 docstring). -/
 theorem lfpClause {M : Name → List Nat → V} (hloc : d.LvLocal)
     (hformer : ∀ mm, mm < d.k → M (d.toLfp.member mm) = d.formerLeaf mm)
-    (hctor : ∀ c, c < d.k → ∀ j, j < d.nctors c → M (d.ctorName c j) = d.ctorLeaf c j)
+    (hctor : ∀ c, c < d.k → ∀ j, j < d.nctors c → ∀ vals : List Nat, vals.length = d.lps.length →
+      M (d.ctorName c j) vals = d.ctorLeaf c j vals)
     (hidxOk : ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps →
       ∀ c, c < d.k → TeleIn (d.u c ψ) (d.ids c ψ ps))
     (hfitAcc : ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps →
@@ -247,7 +248,7 @@ theorem lfpClause {M : Name → List Nat → V} (hloc : d.LvLocal)
     exact ⟨rfl, List.append_cancel_right (mkTower_inj (by simp [hl, hl']) h2)⟩
   ctor := fun c hc j ψ ps fs t hp _ hf => by
     show appList (M (d.ctorName c j) (d.lps.map ψ)) (ps ++ fs) = blockInj (d.w ψ) j fs
-    rw [hctor c hc j hf.1]; exact ctorLeaf_app hloc hp hf.2.1
+    rw [hctor c hc j hf.1 _ (List.length_map _)]; exact ctorLeaf_app hloc hp hf.2.1
   parsFit := hparsFit
   resIdxFit := hresIdxFit
   injNePt := fun ψ hw c j fs => blockInj_ne_pt hw j fs

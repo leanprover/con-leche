@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRuleCallRun
+public import ConLeche.Model.Inductives.GenRuleWire
 public import ConLeche.Model.Inductives.GenRuleDecS
 public import ConLeche.Model.Inductives.GenClsRhs
 public import ConLeche.Model.Capstone
@@ -22,7 +23,7 @@ instantiated at the recursor's levels, is graded in the recursors' model.  `WD_c
   field fit, the class live, the family's converse of the split; `RecFamS.leaf_mem`).
 
 The kit: `RNF.abstract1_of`, `RNF.closeTelescope_of` (the forward directions),
-`WD_congr_M_rnf`, `evalTele_congr_M_rnf`.
+`WD_congr_M_rnf` (`evalTele_congr_M_rnf` is GenRuleWire's).
 -/
 
 namespace ConLeche.Model
@@ -124,25 +125,6 @@ theorem WD_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : Name �
     intro ρ h
     simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
     rw [WD_proj, WD_proj, ih ρ h.2, eval_congr_M_rnf hM ρ (e := e) h.2]
-
-/-- A value telescope of a resolving term reads alike in two agreeing models. -/
-theorem evalTele_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : Name → Nat}
-    (hM : AgreeOn env M M') {σ : Nat → V} :
-    ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, RNF env e →
-      evalTele M φ σ n ρ e = evalTele M' φ σ n ρ e
-  | 0, _, _, _ => rfl
-  | n + 1, ρ, .forallE A B, h => by
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [evalTele]
-    rw [eval_congr_M_rnf hM _ h.1]
-    congr 1; funext a
-    exact evalTele_congr_M_rnf hM n (push a ρ) h.2
-  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
-  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
-  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
-    simp only [evalTele]
-    congr 1; funext _
-    exact evalTele_congr_M_rnf hM n ρ (e := .bvar 0) (RNF.of_constsResolve rfl)
 
 /-- **A λ-telescope applies along a fit** of a telescope of types. -/
 theorem spineOk_lamTele : ∀ {n : Nat} (T : TeleS V n) {g : List V → V} {as : List V},
