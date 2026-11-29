@@ -1096,6 +1096,320 @@ theorem TeleIn.prefix {w : Nat} {Dom : Nat → List V → List V → V} {hs : Li
     obtain ⟨h1, h2⟩ := hT
     exact ⟨h1, fun a ha => TeleIn.prefix n m (l + 1) (pre ++ [a]) (by omega) (h2 a ha)⟩
 
+variable {env : Env} {m : EnvModelS V env} {ctx : NestCtx} {prog : List NestHole}
+  {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatumS V}
+
+theorem frFrame_lt {φ : Name → Nat} {hi : Nat} {σ₀ Y : Nat → V} {l : Nat} (hl : l < hi) :
+    frFrame m φ us ds grp D hi σ₀ Y l = σ₀ l := frameExt_lt hl
+
+theorem frFrame_hole {φ : Name → Nat} {hi : Nat} {σ₀ Y : Nat → V} {i : Nat}
+    (hi' : i < grp.length) :
+    frFrame m φ us ds grp D hi σ₀ Y (hi + i) =
+      D.holeVal (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y (D.names.idxOf grp[i].1) := by
+  unfold frFrame
+  rw [frameExt_ge (by omega), show hi + i - hi = i by omega]
+  simp [grpMms, List.getD_eq_getElem?_getD, hi']
+
+set_option maxHeartbeats 1600000 in
+-- one walked constructor: the crest's reading, the walk's transports, the hole-list bound and the
+-- support's three kinds of items, in one proof (the old `frameCtor_acc` and `frame_item_*`)
+/-- **One walked frame constructor is accessible** (the old `frameCtor_acc`; see the module
+docstring), where the block lives at the walk's level above `Prop`. -/
+theorem FrameAtS.ctorAcc (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M)
+    {φ : Name → Nat} {w : Nat} {P₀ : (Nat → V) → Prop} {R₀ : FrameRelS V}
+    (hR₀ : HoleRelAS w ctx prog P₀ R₀)
+    (hgr : ∀ σ, P₀ σ → ∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x)
+    (hW : w ≠ 0 → D.w (keyLvS D φ us) = w) {g j : Nat} (hg : g < D.k) (hj : j < D.nctors g)
+    {cv : ConstantVal} {nF : Nat} {iT : Name}
+    (hfc : env.find? (D.ctorName g j) = some (.ctorInfo cv D.nP nF iT))
+    (hwk : CtorWalkedAS m φ w ctx ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
+      (ctx.hiAt prog.length + grp.length) us ds (grp.map (·.1))
+      (ConLeche.grpHoles (ctx.hiAt prog.length) grp) (frDom m φ ctx prog us ds grp D R₀)
+      (frRel m φ ctx prog us ds grp D R₀) (cv, nF)) :
+    FrameCtorAccS D (keyLvS D φ us) (keyValsS m.M φ ds) w (HoleQS ctx prog) ctx.nP
+      (fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀) (InGrpS D grp) g j := by
+  classical
+  obtain ⟨-, crest, ks, nds, cur, ts, hcr, hfr, hPc, htele, hU4, -, hidx, hPi, hO⟩ := hwk
+  obtain ⟨hnF, hstr, ⟨tyh, argsC, hbody, hresI⟩, hTeq⟩ := F.crestRead φ hg hj hfc hcr
+  subst hnF
+  -- the frame as a constructor frame
+  have hnPhi : ctx.nP ≤ ctx.hiAt prog.length := by simp only [NestCtx.hiAt]; omega
+  generalize hcnP : ctx.nP = cnP at hnPhi
+  generalize hkk : ctx.hiAt prog.length + grp.length - cnP = kk
+  have hb : ctx.hiAt prog.length + grp.length = cnP + kk := by omega
+  have hhi' : ctx.hiAt ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++
+      prog).length = cnP + kk := by rw [hiAt_frame']; exact hb
+  have hkN : D.k ≤ D.N := (m.lfp_ok D F.hD).1.kN
+  have hwid : D.N = D.k := (F.cov.block D F.hD).wid
+  let cpsOf : (Nat → V) → List V := fun σ => (List.range cnP).map σ
+  let chsOf : (Nat → V) → List V := fun τ => (List.range kk).map fun t => τ (cnP + t)
+  have hframe : ∀ σ₀ Y, frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y =
+      blockFrame cnP kk (cpsOf σ₀) (chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y))
+        [] := by
+    intro σ₀ Y
+    have h1 := eq_blockFrame (nP := cnP) (k := kk)
+      (τ := frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y)
+      (fun l hl => frFrame_ge (by omega))
+    have h2 : (List.range cnP).map (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) =
+        cpsOf σ₀ :=
+      List.map_congr_left fun l hl => frameExt_lt (by have := List.mem_range.mp hl; omega)
+    rw [h2] at h1
+    exact h1
+  have hcps : ∀ σ σ', (∀ l, l < cnP → σ l = σ' l) → cpsOf σ = cpsOf σ' := fun σ σ' h =>
+    List.map_congr_left fun l hl => h l (List.mem_range.mp hl)
+  have hR₀' := hR₀.restrict (KeyFitS D (keyLvS D φ us) (keyValsS m.M φ ds))
+  have hRel := F.holeRel hoff hR₀ hW
+  -- the frame's frames
+  have hPframe : ∀ σ₀ σ₀₀ Y, fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ₀ σ₀₀ →
+      InTupleSpace (D.w (keyLvS D φ us)) D.N (D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ₀)) Y →
+      frDom m φ ctx prog us ds grp D R₀ (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) :=
+    fun σ₀ σ₀₀ Y hr hY => ⟨σ₀, σ₀₀, _, hr, ⟨Y, hY, rfl⟩, rfl⟩
+  -- the crest's input telescope at a frame
+  have hfb : Expr.fvarsBelow (cnP + kk) crest := by rw [← hb]; exact hfr.1.fvarsBelow
+  have hTin : ∀ σ₀ Y, FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀) →
+      InTupleSpace (D.w (keyLvS D φ us)) D.N (D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ₀)) Y →
+      TeleEq (D.fields (keyLvS D φ us) g j (keyValsS m.M φ ds σ₀)
+          (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y))
+        (teleOfDom (fun l pre hs => evalF m.M φ (openDomE crest (cnP + kk) l)
+          (blockFrame cnP kk (cpsOf σ₀) hs pre))
+          (chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y)) 0 (D.nF g j) []) := by
+    intro σ₀ Y hk hY
+    have h1 := hTeq σ₀ Y hk hY
+    rw [hframe σ₀ Y] at h1
+    exact teleEq_trans h1 (teleEq_openDomE cnP kk (cpsOf σ₀) _ crest (D.nF g j) crest []
+      (fun _ => by simp) hfb hstr)
+  -- the fields are small along the relation
+  have hsm : ∀ m', m' < D.nF g j → ∀ σ σ', underTeleF (fun l => evalF m.M φ
+      (openDomE crest (cnP + kk) l)) (cnP + kk) 0 m' (frRel m φ ctx prog us ds grp D R₀) σ σ' →
+      SmallAtS w (evalF m.M φ (openDomE crest (cnP + kk) m') σ) := by
+    intro m' hm σ σ' h hw
+    have hw' : D.w (keyLvS D φ us) ≠ 0 := by rw [hW hw]; exact hw
+    have := small_underTeleF (w := w) (nP := cnP) (k := kk) m' 0 _ ?_ σ σ' h
+    · rw [Nat.zero_add] at this; exact mem_tg_of_mem_univ this
+    rintro _ _ ⟨σ₀, σ₀', vs, vs', hr, ⟨Y, hY, rfl⟩, -, rfl, -⟩
+    refine ⟨cpsOf σ₀, chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y), [], rfl,
+      hframe σ₀ Y, ?_⟩
+    have hok := (m.lfp_ok D F.hD).1.fieldsOk _ _ hr.2.1 hw' Y hY g (by omega) j hj
+    rw [hW hw] at hok
+    exact TeleIn.prefix (D.nF g j) (m' + 1) 0 [] (by omega) (TeleIn.of_teleEq (hTin σ₀ Y hr.2.1 hY) hok)
+  -- the walk, for the producer
+  have hfr' : Frame (cnP + kk) crest := by rw [← hb]; exact hfr
+  have htele' := htele
+  rw [← hiAt_frame'] at htele' hU4 hPi hO
+  obtain ⟨Af, hnl, hkl, htA, hAf, hFo, hcurE⟩ := walkedCtorAccS m.wf hhi' hcnP htele' hU4 hfr'
+    hRel.dom hPi hO hsm
+  rw [hhi'] at hO
+  -- the output telescope at a frame
+  have hTout : ∀ σ₀ σ₀₀ Y, fitRelS D (keyLvS D φ us) (keyValsS m.M φ ds) R₀ σ₀ σ₀₀ →
+      InTupleSpace (D.w (keyLvS D φ us)) D.N (D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ₀)) Y →
+      TeleEq (D.fields (keyLvS D φ us) g j (keyValsS m.M φ ds σ₀)
+          (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y))
+        (teleOfDom (fun l pre hs => evalF m.M φ (nds.getD l default)
+          (blockFrame cnP kk (cpsOf σ₀) hs pre))
+          (chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y)) 0 (D.nF g j) []) := by
+    intro σ₀ σ₀₀ Y hr hY
+    have hP := hPframe σ₀ σ₀₀ Y hr hY
+    rw [hframe σ₀ Y] at hP
+    exact teleEq_trans (hTin σ₀ Y hr.2.1 hY) (teleEq_out (M := m.M) (φ := φ) (ctx := ctx)
+      (nP := cnP) (k := kk) (cpsOf σ₀) _ crest nds (D.nF g j) crest ks nds []
+      (frDom m φ ctx prog us ds grp D R₀) (fun _ => by simp) (fun _ => by simp) hkl hP
+      (by simpa using hO))
+  -- the walk on hole lists, at the frame's parameters
+  let Rh : List V → List V → List V → Prop := fun cps hs hs' =>
+    frRel m φ ctx prog us ds grp D R₀ (blockFrame cnP kk cps hs []) (blockFrame cnP kk cps hs' [])
+  have hQ : ∀ i n, HoleQS ctx ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++
+      prog) i n → cnP ≤ i ∧ i < cnP + kk ∧ HoleQS ctx ((ConLeche.grpNews us ds
+        (ctx.hiAt prog.length) grp).reverse ++ prog) (cnP + (i - cnP)) n := by
+    intro i n hq
+    have := holeQS_lt hq
+    rw [hhi', hcnP] at this
+    exact ⟨this.1, this.2, by rw [show cnP + (i - cnP) = i by omega]; exact hq⟩
+  have hTS : ∀ cps, TeleAccS w (fun l pre hs => Af l (blockFrame cnP kk cps hs pre))
+      (fun t n => HoleQS ctx ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
+        (cnP + t) n)
+      (fun l pre hs => evalF m.M φ (nds.getD l default) (blockFrame cnP kk cps hs pre)) 0
+        (D.nF g j) [] (Rh cps) := fun cps =>
+    teleAccS_of_teleAccF hQ 0 (D.nF g j) [] (Rh cps) rfl
+      (TeleAccF.anti 0 (D.nF g j) htA fun σ σ' ⟨hs, hs', h, e1, e2⟩ => by rw [e1, e2]; exact h)
+  have hAf' : ∀ cps l pre pre' (hs hs' : List V), pre.length = l → TAgrS (ordOf ks) pre pre' →
+      Af l (blockFrame cnP kk cps hs pre) = Af l (blockFrame cnP kk cps hs' pre') :=
+    fun cps l pre pre' hs hs' hl hag => invOnF_tagr (hAf l) cps pre pre' hs hs' hl hag
+  have hF' : ∀ cps l, ordOf ks l = true → ∀ pre pre' (hs hs' : List V), pre.length = l →
+      TAgrS (ordOf ks) pre pre' →
+      evalF m.M φ (nds.getD l default) (blockFrame cnP kk cps hs pre) =
+        evalF m.M φ (nds.getD l default) (blockFrame cnP kk cps hs' pre') :=
+    fun cps l ho pre pre' hs hs' hl hag => invOnF_tagr (hFo l ho) cps pre pre' hs hs' hl hag
+  have hchs : ∀ τ t, t < kk → (chsOf τ).getD t empty = τ (cnP + t) := by
+    intro τ t ht
+    simp [chsOf, List.getD_eq_getElem?_getD, ht]
+  -- the result indices read no hole
+  have hargs : ∀ a ∈ argsC, a.nestOcc ctx.names ctx.nP (cnP + kk) = false := by
+    obtain ⟨f, hf1, hf2, hf3⟩ := openRestE_body (D.nF g j) crest (cnP + kk) hstr
+    rw [hcurE, hbody, hf2] at hf3
+    rw [hf3, ConLeche.Expr.getAppArgs_mkAppN] at hidx
+    intro a ha
+    have := List.all_eq_true.mp hidx (f a) (by simpa [Expr.getAppArgs] using List.mem_map_of_mem (f := f) ha)
+    rw [hb] at this
+    cases h : a.nestOcc ctx.names ctx.nP (cnP + kk)
+    · rfl
+    · rw [hf1 a h] at this; exact absurd this (by decide)
+  have hmixh : ∀ (σ X Y' : Nat → V), D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ)
+      (mixT (InGrpS D grp) X Y') = D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ) Y' :=
+    fun σ X Y' => LfpDatumS.holes_congr fun c hc => by
+      unfold mixT; rw [ite_eq_left ⟨hc, (F.grp_iff _).mpr (F.member_mem hc)⟩]
+  refine ⟨fun σ => teleBoundS w (ordOf ks) (fun l pre hs => Af l (blockFrame cnP kk (cpsOf σ) hs pre))
+      (fun l pre hs => evalF m.M φ (nds.getD l default) (blockFrame cnP kk (cpsOf σ) hs pre)) []
+      0 (D.nF g j) [],
+    fun σ hw => teleBoundS_mem hw _ _ _ _ _ _ _, fun σ σ' hag => ?_,
+    fun σ₀ σ₀₀ Y hr hY t _ fs hf => ?_⟩
+  · show teleBoundS _ _ (fun l pre hs => Af l (blockFrame cnP kk (cpsOf σ) hs pre)) _ _ _ _ _ =
+      teleBoundS _ _ (fun l pre hs => Af l (blockFrame cnP kk (cpsOf σ') hs pre)) _ _ _ _ _
+    rw [hcps σ σ' fun l hl => hag l hl]
+  have hσ := hgr σ₀ (hR₀.dom σ₀ σ₀₀ hr.1).1
+  unfold LfpDatumS.HFits at hf
+  rw [hmixh] at hf
+  obtain ⟨hjj, hfit, hlen, hidxs⟩ := hf
+  have hfOut := (hTout σ₀ σ₀₀ Y hr hY).fitsS_iff.mp hfit
+  have hRc : Rh (cpsOf σ₀) (chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y))
+      (chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y)) := by
+    show frRel m φ ctx prog us ds grp D R₀ (blockFrame cnP kk (cpsOf σ₀) _ [])
+      (blockFrame cnP kk (cpsOf σ₀) _ [])
+    rw [← hframe σ₀ Y]
+    exact ⟨σ₀, σ₀, _, _, hR₀'.lrefl σ₀ σ₀₀ hr, ⟨Y, hY, rfl⟩, ⟨Y, hY, rfl⟩, rfl, rfl⟩
+  obtain ⟨B, gi, hB, hgi, htr⟩ := teleBoundS_support (hAf' (cpsOf σ₀)) (hF' (cpsOf σ₀)) 0
+    (D.nF g j) [] (Rh (cpsOf σ₀)) rfl (hTS (cpsOf σ₀)) _ hRc fs hfOut
+  -- the items: an enclosing one, an occurrence of the group tuple, or a hole off its fit
+  let cOf : Nat → Nat := fun t => D.names.idxOf
+    ((grp[cnP + t - ctx.hiAt prog.length]?).getD default).1
+  have hitem : ∀ (o : OccS V), AdmS (fun t n => HoleQS ctx ((ConLeche.grpNews us ds
+      (ctx.hiAt prog.length) grp).reverse ++ prog) (cnP + t) n) o →
+      o.1 < kk ∧ (cnP + o.1 < ctx.hiAt prog.length →
+        AdmS (HoleQS ctx prog) (cnP + o.1, o.2)) ∧
+      (ctx.hiAt prog.length ≤ cnP + o.1 → ∃ i, ∃ hi : i < grp.length,
+        cnP + o.1 = ctx.hiAt prog.length + i ∧ cOf o.1 = D.names.idxOf grp[i].1 ∧
+        o.2.1.length = D.nIdx (D.names.idxOf grp[i].1)) := by
+    intro o hadm
+    have hl := holeQS_lt hadm
+    rw [hhi', hcnP] at hl
+    refine ⟨by omega, fun h => holeQS_down hadm h, fun h => ?_⟩
+    obtain ⟨hk, hk', hn⟩ := holeQS_up hadm h
+    have hil : cnP + o.1 - ctx.hiAt prog.length < grp.length := by
+      have := (List.getElem?_eq_some_iff.mp hk').1
+      rwa [grpNews_length'] at this
+    refine ⟨_, hil, by omega, by simp [cOf, List.getElem?_eq_getElem hil], ?_⟩
+    simp only [ConLeche.grpNews, List.getElem?_map, List.getElem?_eq_getElem hil, Option.map_some,
+      Option.some.injEq] at hk'
+    rw [hn, ← hk']
+    exact (F.keyInst hoff hil).2.2.2.1
+  let Rep : OccS V → Prop := fun o => cnP + o.1 < ctx.hiAt prog.length ∨
+    FitsS (D.ids (cOf o.1) (keyLvS D φ us) (keyValsS m.M φ ds σ₀)) o.2.1
+  let giS : V → OccS V ⊕ (Nat × V × V) := fun b =>
+    if cnP + (gi b).1 < ctx.hiAt prog.length then .inl (cnP + (gi b).1, (gi b).2)
+    else .inr (cOf (gi b).1, ptAt (D.u (cOf (gi b).1) (keyLvS D φ us)) (mkTower (gi b).2.1),
+      (gi b).2.2)
+  refine ⟨sep B fun b => Rep (gi b), giS, fun b hb => ?_, fun b hb => ?_,
+    fun σ₀' Y' hr' hY' hitems => ?_⟩
+  · have := hB b (sep_subset b hb)
+    rwa [teleBoundS_agr (hAf' (cpsOf σ₀)) (hF' (cpsOf σ₀)) 0 _ [] [] _ [] rfl
+      ⟨rfl, fun _ _ _ => rfl⟩] at this
+  · obtain ⟨hbB, hRep⟩ := mem_sep.mp hb
+    obtain ⟨hadm, hhold⟩ := hgi b hbB
+    obtain ⟨hlt, hdown, hup⟩ := hitem (gi b) hadm
+    unfold HoldsS at hhold
+    rw [hchs _ _ hlt] at hhold
+    show GrpItemS D (keyLvS D φ us) (keyValsS m.M φ ds) (HoleQS ctx prog) (InGrpS D grp) σ₀ Y
+      (giS b)
+    by_cases hl : cnP + (gi b).1 < ctx.hiAt prog.length
+    · simp only [giS, hl, ↓reduceIte]
+      refine ⟨hdown hl, ?_⟩
+      unfold HoldsF
+      rw [frFrame_lt hl] at hhold
+      exact hhold
+    · simp only [giS, hl, ↓reduceIte]
+      obtain ⟨i, hi, he, hc, -⟩ := hup (by omega)
+      have hfitc : FitsS (D.ids (cOf (gi b).1) (keyLvS D φ us) (keyValsS m.M φ ds σ₀))
+          (gi b).2.1 := hRep.resolve_left hl
+      obtain ⟨hcm, -⟩ := F.grp_member hi
+      rw [hc] at hfitc ⊢
+      refine ⟨⟨hcm, (F.grp_iff _).mpr (F.member_mem hcm)⟩, by omega,
+        ptAt_mkTower_mem hfitc, ?_⟩
+      rw [he, frFrame_hole hi, LfpDatumS.holeVal_app hfitc] at hhold
+      exact hhold
+  · -- carrying the fit to a related frame
+    have hag₀ := hR₀.agree σ₀ σ₀' hr'.1
+    have hσ' := hgr σ₀' (hR₀.dom σ₀ σ₀' hr'.1).2
+    have hcpe : cpsOf σ₀' = cpsOf σ₀ := hcps σ₀' σ₀ fun l hl =>
+      (hag₀ l fun h => by rw [hcnP] at h; omega).symm
+    have hRc' : Rh (cpsOf σ₀) (chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y))
+        (chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀' Y')) := by
+      show frRel m φ ctx prog us ds grp D R₀ (blockFrame cnP kk (cpsOf σ₀) _ [])
+        (blockFrame cnP kk (cpsOf σ₀) _ [])
+      rw [← hframe σ₀ Y, ← hcpe, ← hframe σ₀' Y']
+      exact ⟨σ₀, σ₀', _, _, hr', ⟨Y, hY, rfl⟩, ⟨Y', hY', rfl⟩, rfl, rfl⟩
+    have hfrσ : ∀ l, ¬ (cnP ≤ l ∧ l < cnP + kk) →
+        frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y l =
+          frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀' Y' l := by
+      intro l hl
+      by_cases h1 : l < cnP
+      · rw [frFrame_lt (by omega), frFrame_lt (by omega)]
+        exact hag₀ l fun h => by rw [hcnP] at h; omega
+      · rw [frFrame_ge (by omega), frFrame_ge (by omega)]
+    have hheld : ∀ b, b ∈ˢ B → HoldsS (chsOf (frFrame m φ us ds grp D (ctx.hiAt prog.length)
+        σ₀' Y')) (gi b) := by
+      intro b hbB
+      obtain ⟨hadm, hhold⟩ := hgi b hbB
+      obtain ⟨hlt, -, hup⟩ := hitem (gi b) hadm
+      unfold HoldsS at hhold ⊢
+      rw [hchs _ _ hlt] at hhold ⊢
+      by_cases hRep : Rep (gi b)
+      · have hit := hitems b (mem_sep.mpr ⟨hbB, hRep⟩)
+        by_cases hl : cnP + (gi b).1 < ctx.hiAt prog.length
+        · simp only [giS, hl, ↓reduceIte] at hit
+          rw [frFrame_lt hl]
+          exact hit.2
+        · simp only [giS, hl, ↓reduceIte] at hit
+          obtain ⟨i, hi, he, hc, -⟩ := hup (by omega)
+          have hfitc : FitsS (D.ids (cOf (gi b).1) (keyLvS D φ us) (keyValsS m.M φ ds σ₀))
+              (gi b).2.1 := hRep.resolve_left hl
+          obtain ⟨hcm, -⟩ := F.grp_member hi
+          rw [hc] at hfitc hit
+          have hfit' := (piTele_univ_fitsS_iff (F.n2 hoff (fun l hl => hag₀ l hl) hσ hσ' hr.2.1
+            hr'.2.2 hcm) _).1.mp hfitc
+          rw [he, frFrame_hole hi, LfpDatumS.holeVal_app hfit']
+          exact hit.2.2.2
+      · obtain ⟨i, hi, he, hc, hlen'⟩ := hup (Nat.le_of_not_lt fun h => hRep (Or.inl h))
+        have hnf : ¬ FitsS (D.ids (cOf (gi b).1) (keyLvS D φ us) (keyValsS m.M φ ds σ₀))
+            (gi b).2.1 := fun h => hRep (Or.inr h)
+        obtain ⟨hcm, -⟩ := F.grp_member hi
+        rw [hc] at hnf
+        rw [he, frFrame_hole hi] at hhold ⊢
+        have hcN : D.names.idxOf grp[i].1 < D.N := by omega
+        unfold LfpDatumS.holeVal at hhold ⊢
+        rw [appList_lamTele_nofit_tele (F.n2 hoff (fun l hl => hag₀ l hl) hσ hσ' hr.2.1 hr'.2.2 hcm).symm
+          (fun is his => (IsTy_of_mem_strictU (famSpace_app (hY' _ hcN)
+            (ptAt_mkTower_mem his))).ne_pt)
+          (fun is his => (IsTy_of_mem_strictU (famSpace_app (hY _ hcN)
+            (ptAt_mkTower_mem his))).ne_pt) hlen'
+          (fun h => hnf ((piTele_univ_fitsS_iff (F.n2 hoff (fun l hl => hag₀ l hl) hσ hσ'
+            hr.2.1 hr'.2.2 hcm) _).1.mpr h))]
+        exact hhold
+    have hfit' := htr _ hRc' hheld
+    rw [← hcpe] at hfit'
+    have hfit'' := (hTout σ₀' σ₀ Y' (hR₀'.symm σ₀ σ₀' hr') hY').fitsS_iff.mpr hfit'
+    have hre : D.resIdx (keyLvS D φ us) g j (keyValsS m.M φ ds σ₀')
+        (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀') Y') fs =
+        D.resIdx (keyLvS D φ us) g j (keyValsS m.M φ ds σ₀)
+          (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y) fs := by
+      rw [hresI σ₀' Y' fs hr'.2.2, hresI σ₀ Y fs hr.2.1]
+      refine List.map_congr_left fun a ha => ?_
+      refine eval_congr_ment a _ fun l hl => (hfrσ l fun ⟨h1, h2⟩ => ?_).symm
+      have := hargs a ha
+      rw [hcnP, nestOcc_of_ment (names := ctx.names) h1 h2 a hl] at this
+      exact absurd this (by decide)
+    unfold LfpDatumS.HFits
+    rw [hmixh]
+    exact ⟨hjj, hfit'', by rw [hre]; exact hlen, fun l hl => by rw [hre]; exact hidxs l hl⟩
+
 end CtorAcc
 
 end ConLeche.Model
