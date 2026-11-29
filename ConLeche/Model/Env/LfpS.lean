@@ -28,6 +28,12 @@ telescope (`TeleS`, `SetModel/TupleTower.lean`) and every frame a list of values
 | `SpineFit`, `IdxOk`, `FieldsOkB` | `FitsS`, `TeleIn` |
 | the leaf `acval (member mm) ψ` | `M (member mm) (lps.map ψ)` (the block's level parameters `lps`) |
 
+The block records (`LfpOkS`): the clause `LfpClauseS`, the stored names `LfpStoredS`, the
+formers' values `LfpReadsS`, the constructors' hole telescopes `LfpCtorReadsS`, the capability
+records `LfpCapsS` and, last, the constructors read back `LfpCtorResS` (the converse of the
+parameter clause, `LfpCtorParsS`, and the result indices as the stored type's conclusion
+arguments, `LfpResIdxS`).
+
 The clause's derived facts — accessibility, (W), monotonicity, the fixed point and its case
 analysis, the fit's growth — are proved here on the value datum exactly as on the old one.
 -/
@@ -362,9 +368,37 @@ holes lie in their hole types. -/
         = some (bs, Expr.mkAppN (.const (D.member c) (cv.levelParams.map .param))
             (ConLeche.structPsAt nF nPc ++ es))
 
-/-- **Everything recorded of one block** (`EnvModelM.lfp_ok`'s conjunction). -/
+/-- **The converse of `LfpCtorReadsS`'s parameter clause**: a stored constructor's own
+parameter binders, read at the model, fit only where the block's parameters do. -/
+@[expose] def LfpCtorParsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+  ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ (cv : ConstantVal) (iT : Name),
+    env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) →
+    ∀ (ψ : Name → Nat) (ps : List V), FitsS (teleS M ψ D.nP cv.type) ps → FitsS (D.params ψ) ps
+
+/-- **The recorded result indices are the stored constructor type's**: at fitting parameters
+and fields at the carrier's holes, the clause's `resIdx` is the stored constructor type's
+conclusion's arguments past its `nP` parameter arguments, read at the model.
+(`LfpCtorReadsS` reads the crest's body only as a value, `appList hole (resIdx …)`; this pins
+its arguments.) -/
+@[expose] def LfpResIdxS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+  ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ (cv : ConstantVal) (iT : Name),
+    env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) →
+    ∀ (ψ : Name → Nat) (ps fs : List V), FitsS (D.params ψ) ps →
+      FitsS (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) fs →
+      ((piBody (D.nF c j) (piBody D.nP cv.type)).getAppArgs.drop D.nP).map
+          (eval M ψ σ₀ (pushList fs (pushList ps ρ₀))) =
+        D.resIdx ψ c j ps (D.holes ψ ps (D.carrier ψ ps)) fs
+
+/-- **A recorded block's constructors, read back** (task NOTERM, block install sub-lane R):
+the converse parameter clause (`LfpCtorParsS`) and the result-index clause (`LfpResIdxS`), what
+the generated recursors read of every recorded block beyond `LfpCtorReadsS`. -/
+@[expose] def LfpCtorResS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+  LfpCtorParsS env M D ∧ LfpResIdxS env M D
+
+/-- **Everything recorded of one block** (`EnvModelM.lfp_ok`'s conjunction, and, last,
+`LfpCtorResS`). -/
 @[expose] def LfpOkS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   LfpClauseS M D ∧ LfpStoredS env D ∧ LfpReadsS env M D ∧ LfpCtorReadsS env M D ∧
-    LfpCapsS env D
+    LfpCapsS env D ∧ LfpCtorResS env M D
 
 end ConLeche.Model

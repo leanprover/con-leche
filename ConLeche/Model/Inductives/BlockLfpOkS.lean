@@ -15,7 +15,8 @@ conjunction over the Term datum.
 
 The hypotheses are exactly what only the block's check shows: the clause's obligations
 (`lfpClause`'s), the members' and constructors' stored shapes, the crests' resolution (in the formers' environment `env₀`, read off the members at a model agreeing with `M₀` there, `AgreeOff`) and their
-bodies (the hole applied to the result indices), and the constructors' parameter telescopes.
+bodies (the hole applied to the result indices), the constructors' parameter telescopes, and
+the record `LfpCtorResS` (the converse parameter clause `hparsC`, the result indices `hresIdx`).
 -/
 
 namespace ConLeche.Model
@@ -61,11 +62,17 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
       (crest c j).constsResolve env₀ = true ∧ (∀ a ∈ idxArgs c j, a.constsResolve env₀ = true) ∧
       ∃ (bs es : List Expr), cv.type.stripPis (nP + nF c j)
         = some (bs, Expr.mkAppN (.const (names.getD c .anonymous) (cv.levelParams.map .param))
-            (ConLeche.structPsAt (nF c j) nP ++ es))) :
+            (ConLeche.structPsAt (nF c j) nP ++ es)))
+    -- the constructors read back (`LfpCtorResS`): their parameter binders fit only where the
+    -- block's parameters do, and their conclusions' index arguments are the result indices
+    (hparsC : LfpCtorParsS env M (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx
+      formerTy u nctors ctorName nF crest idxArgs).toLfp)
+    (hresIdx : LfpResIdxS env M (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx
+      formerTy u nctors ctorName nF crest idxArgs).toLfp) :
     LfpOkS env M (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs).toLfp := by
   refine ⟨hclause, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_,
-    ⟨hlen, fun c hc j hj => ?_⟩, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩⟩
+    ⟨hlen, fun c hc j hj => ?_⟩, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, hparsC, hresIdx⟩
   · obtain ⟨cv, caps, hf, -⟩ := hmem mm hmm
     exact ⟨cv, caps, hf⟩
   · obtain ⟨cv, iT, -, hf, -⟩ := hctor c hc j hj
