@@ -284,7 +284,7 @@ theorem genNodeListOpenS_of (hW : GenWalkDerRunS V) : GenNodeListOpenS V := by
         (genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c) :=
     fun c hc hm => (O c hc hm).1
   -- the node list
-  obtain ⟨ns, par, hok, hleaf, hF, hPP, hanc, hforest, hcoverR⟩ :=
+  obtain ⟨ns, par, hok, hleaf, hF, hPP, hanc, hforest, hcoverR, hrec⟩ :=
     genNodeList_forest m₁.wf hInd hAt hlps hClps hCtors hPos mC hcovC R hg
   have hctx := (genRun_rootCtx R).1
   have hplace := genRun_nodePlaced_fit m hoff hcov hN hInd hAt hlps hresM hnd hCtors hPos isorts
