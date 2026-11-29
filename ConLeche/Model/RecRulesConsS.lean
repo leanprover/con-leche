@@ -325,7 +325,7 @@ theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
   · -- the law
     obtain ⟨hwr, hpins, hlaw⟩ := hL us hus
     refine ⟨(WD_congr_M hM _ (hrhs us)).mp hwr, fun lvls pins hn i hi zs hzl hf => ?_,
-      fun cvj cnP cnF iT hfc' usj xs ys hxl hyl hul hψ hsp hidx hf hfj => ?_⟩
+      fun cvj cnP cnF iT hfc' usj xs ys hxl hyl hul hψ hsp hidx hf hfj hpa => ?_⟩
     · rw [← htv] at hf
       exact (WD_congr_M hM _ (hpin lvls pins hn i us)).mp (hpins lvls pins hn i hi zs hzl hf)
     · obtain ⟨hfc, htvj⟩ := hctor hfc'
@@ -336,6 +336,12 @@ theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
       rw [← hMn, ← hev]
       exact hlaw cvj cnP cnF iT hfc usj xs ys hxl hyl hul hψ hsp
         (fun h0 => ((iotaIndexPinS_iff hM (hTVj hfc usj) _ _ _ _ _ _).1).mpr (hidx h0)) hf hfj
+        (by
+          unfold ParamsAgreeS at hpa ⊢
+          simp only [ctorApp] at hpa ⊢
+          rw [← hMc] at hpa
+          exact ⟨hpa.1, fun lvls pins hn h0 i hi hy hx => by
+            rw [hpv lvls pins hn] at hx ⊢; exact hpa.2 lvls pins hn h0 i hi hy hx⟩)
   · -- the ι case split's facts
     obtain ⟨hK, hrest⟩ := hX us hus
     refine ⟨fun hk => ?_, fun cvj cnP cnF iT hfc' => ?_⟩

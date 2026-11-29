@@ -194,7 +194,8 @@ at the constructor `j` decoding the major at the recursor's indices. -/
 /-- **The stored right-hand side's application clauses** at the prefix and the fields. -/
 @[expose] def GenRuleOkS (M' : Name → List Nat → V) (env₃ : Env) (φ : Name → Nat)
     (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) : Prop :=
-  RuleSpineS env₃ M' φ cv mI rP rl fun us _ xs ys cnP =>
+  RuleSpineS env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
+    ParamsAgreeS M' φ cv us rl usj xs ys cnP mI rP →
     SpineOk (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
       (xs.take rP ++ ys.drop cnP)
 
