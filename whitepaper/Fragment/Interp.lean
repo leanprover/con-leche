@@ -31,9 +31,9 @@ at a binder the regime is read off the values (`piV`/`lamV`,
 | `letE T v b` | `⟦b⟧ (⟦v⟧ :: ρ)` |
 
 A `let` reads its body at the value's value; its type is not read,
-as no type is read anywhere (the counterpart of con-leche's `Denotes`
-`let` rule: `Denotes ρ v Y → Denotes (Y :: ρ) b X → Denotes ρ (let x :
-T := v; b) X`, `interp_letE_of`).  The checker's ζ step substitutes
+as no type is read anywhere (the counterpart of the `letE` clause of
+con-leche's `Expr.eval`, `ConLeche/IsModel.lean`, which skips the type
+too; `interp_letE_of`).  The checker's ζ step substitutes
 the value (`Red.zeta`), which the β-substitution lemma makes an
 identity on every environment (`interp_zeta`), the point included.
 
@@ -47,12 +47,12 @@ domain both are read as propositional (task #344).
 A sort denotes its **universe of types** `typeU` (`Lib.lean`): the
 truth values at `0`, above it the members of `univ n` that are types
 — truth values, or the sets that are not the point and do not contain
-it.  Con-leche's `ConLeche/Semantics/Interp.lean` reads a sort the
+it.  Con-leche's `Expr.eval` (`ConLeche/IsModel.lean`) reads a sort the
 same way (its `univ` is `tyU`, `ConLeche/SetTheory/Derive/Univ.lean`),
-and reads its binders by the same value-driven `piV`/`lamV`; where it
-reads a constant through its basis valuation `bval`, the fragment
-reads the model's assignment `M` directly, and its terms have no
-equality, projection or proof-term constructors.
+reads its binders by the same value-driven `piV`/`lamV` and a constant
+by the model's assignment, as here; it reads con-leche's further forms
+too: a free variable by its level, a projection, a literal.  This
+`interp` is `Expr.eval`, clause by clause, on the fragment's terms.
 -/
 
 namespace Fragment
@@ -163,7 +163,7 @@ variable (M : Name → List Nat → V) (φ : Name → Nat)
 @[simp] theorem interp_letE (ρ : Nat → V) (T v b : Expr) :
     interp M φ ρ (.letE T v b) = interp M φ (cons (interp M φ ρ v) ρ) b := rfl
 
-/-- **The `let` clause, in `Denotes`' shape**: a `let` whose value
+/-- **The `let` clause, by values**: a `let` whose value
 denotes `Y` and whose body denotes `X` at `Y` pushed denotes `X`.  The
 type is not read. -/
 theorem interp_letE_of {ρ : Nat → V} {T v b : Expr} {Y X : V}

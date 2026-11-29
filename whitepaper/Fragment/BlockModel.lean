@@ -27,8 +27,8 @@ later installation because the block's syntax mentions only constants
 stored before it (`EnvModel.transport`'s argument again:
 `famSet_congr`, `ctorSet_congr`, `DomsBounded_congr`).
 
-Con-leche: the `lfpBlocks` of `EnvModelM`
-(`ConLeche/Model/Env/EnvModelM.lean`), the datum of every installed
+Con-leche: the `lfpBlocks` of `EnvModel`
+(`ConLeche/Model/Env/EnvModel.lean`), the datum of every installed
 block kept with the model.
 -/
 

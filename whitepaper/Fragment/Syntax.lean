@@ -19,9 +19,9 @@ interpretation reads the regime of a binder off the VALUES
 (`Interp.lean`, `SetLib.lamV`/`piV`), so no rule reads or checks one.
 
 Mirrors `ConLeche.Expr` (`ConLeche/Kernel/Expr.lean`) restricted to
-the fragment; the lifting and instantiation are those of con-leche's
-terms (`Term` of `ConLeche/Term/Subst.lean`), which this
-file copies.
+the fragment: de Bruijn terms without con-leche's free variables
+(`fvar`, a binder opened at a depth), so lifting and instantiation
+are the plain de Bruijn operations.
 -/
 
 namespace Fragment
@@ -43,7 +43,7 @@ inductive Expr where
   /-- `let x : ty := v; b`.  Kept as Lean stores it: the
   checker substitutes the value (`Red.zeta`, `Infer.letE`), and the
   interpretation reads the body at the value's value, ignoring the type
-  (`Interp.lean`), as con-leche's `Denotes` `let` rule does. -/
+  (`Interp.lean`), as con-leche's `Expr.eval` `letE` clause does. -/
   | letE (ty v b : Expr)
   deriving DecidableEq
 
