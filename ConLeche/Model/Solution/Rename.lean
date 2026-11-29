@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.CopyStmt
 import ConLeche.Model.ProofLeavesS
 public import ConLeche.Verify.Cached.Cone
-import ConLeche.Verify.EnvBound
 public import ConLeche.Model.Modular.Read
 import ConLeche.Verify.Cached.DeclNames
 

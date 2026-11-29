@@ -1,11 +1,9 @@
 module
 
 public import ConLeche.Verify.Inductives.RecStage
-import ConLeche.Verify.Inductives.BlockWF
 public import ConLeche.Verify.Extend.Recs
 import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Verify.Shift
-import ConLeche.Verify.Level
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.Inductives.DirectGen
 public import ConLeche.Rules.Rel

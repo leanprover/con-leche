@@ -6,7 +6,6 @@ public import ConLeche.Driver.Cli
 import ConLeche.IsModel
 public import ConLeche.Accepts
 import ConLeche.Verify.FalseRuns
-import ConLeche.Verify.Driver.CompareJsonRun
 import ConLeche.Semantics.NoFalse
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Frontend.Prepare

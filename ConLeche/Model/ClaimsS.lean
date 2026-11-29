@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.RulesS.IORel
-import ConLeche.Kernel.TypeChecker
 
 public section
 

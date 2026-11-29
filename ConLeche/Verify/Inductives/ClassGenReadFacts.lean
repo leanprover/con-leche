@@ -2,10 +2,7 @@ module
 
 public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.ClassGenSyntax
-public import ConLeche.Verify.Denote.ErasedEq
-import ConLeche.Verify.Leaves
 import ConLeche.Verify.Denote.IndFrame
-import ConLeche.Verify.Extend.Inversions
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.BinderLoop
 import ConLeche.Verify.ExceptBind

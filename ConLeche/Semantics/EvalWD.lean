@@ -3,7 +3,6 @@ module
 public import ConLeche.Semantics.Eval
 public import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Leaves
-import ConLeche.SetTheory.Derive.Sigma
 
 @[expose] public section
 
