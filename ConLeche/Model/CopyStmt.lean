@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Copies
 public import ConLeche.Model.Cover
-import ConLeche.Model.BasisRenameS
+import ConLeche.Model.BasisRename
 import ConLeche.Verify.InstLevels
 
 public section
@@ -10,7 +10,7 @@ public section
 /-!
 # The invariant across copies of statements (task #619)
 
-`EnvModelS.copyStmt` carries the model invariant from `env` to a copy `env'` (`CopiesEnv`) in
+`EnvModel.copyStmt` carries the model invariant from `env` to a copy `env'` (`CopiesEnv`) in
 which only definitions, theorems and axioms at unreserved names differ (`StmtCopies`), each at
 other level-parameter names.  The model is positional (`M : Name → List Nat → V`), so it is **the
 same model** (task NOTERM; the old renamed leaf valuation `renAcval` goes): a renamed statement's
@@ -333,8 +333,8 @@ theorem CopiesEnv.keepK (h : CopiesEnv env env') (hk : StmtCopies env env') {n :
 
 /-- **A recorded block's records across the copy**: they read the environment only at the
 block's formers and constructors, which are kept. -/
-theorem LfpOkS.copies (h : CopiesEnv env env') (hk : StmtCopies env env')
-    {M : Name → List Nat → V} {D : LfpDatumS V} (hD : LfpOkS env M D) : LfpOkS env' M D := by
+theorem LfpOk.copies (h : CopiesEnv env env') (hk : StmtCopies env env')
+    {M : Name → List Nat → V} {D : LfpDatum V} (hD : LfpOk env M D) : LfpOk env' M D := by
   obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := hD
   -- a constructor stored in `env'` at a recorded name is the one stored in `env`
   have hback : ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ cv iT,
@@ -363,7 +363,7 @@ theorem LfpOkS.copies (h : CopiesEnv env env') (hk : StmtCopies env env')
 
 /-- **A recorded block's names are kept**: formers and constructors. -/
 theorem CopiesEnv.lfp_names (h : CopiesEnv env env') (hk : StmtCopies env env')
-    (m : EnvModelS V env) {D : LfpDatumS V} (hD : D ∈ m.lfpBlocks) :
+    (m : EnvModel V env) {D : LfpDatum V} (hD : D ∈ m.lfpBlocks) :
     (∀ mm, mm < D.k → env'.find? (D.member mm) = env.find? (D.member mm)) ∧
     (∀ c, c < D.N → ∀ j, j < D.nctors c →
       env'.find? (D.ctorName c j) = env.find? (D.ctorName c j)) := by
@@ -389,16 +389,16 @@ theorem CopiesEnv.ctorFamily_eq (h : CopiesEnv env env') (hk : StmtCopies env en
         simp [ConstantInfo.isStmtKind] at hs' <;> rfl
 
 theorem CopiesEnv.ctorTypeFamilyS_eq (h : CopiesEnv env env') (hk : StmtCopies env env')
-    (cvj : ConstantVal) : ctorTypeFamilyS env'.find? cvj = ctorTypeFamilyS env.find? cvj := by
-  unfold ctorTypeFamilyS
+    (cvj : ConstantVal) : ctorTypeFamily env'.find? cvj = ctorTypeFamily env.find? cvj := by
+  unfold ctorTypeFamily
   split
   · exact h.ctorFamily_eq hk _
   · rfl
 
 /-- **The transport**, the same model, keeping the recorded blocks. -/
-theorem EnvModelS.copyStmtCore (m : EnvModelS V env) (h : CopiesEnv env env')
+theorem EnvModel.copyStmtCore (m : EnvModel V env) (h : CopiesEnv env env')
     (hk : StmtCopies env env') :
-    ∃ m' : EnvModelS V env', m'.M = m.M ∧ m'.lfpBlocks = m.lfpBlocks := by
+    ∃ m' : EnvModel V env', m'.M = m.M ∧ m'.lfpBlocks = m.lfpBlocks := by
   have hcopy := h.copy m.wf
   have hpk : ConLeche.natOpPinnedOk env' = ConLeche.natOpPinnedOk env := funext h.natOpPinnedOk_eq
   have hfind0 : ∀ {c : Name} {ci : ConstantInfo}, env'.find? c = some ci →
@@ -407,7 +407,7 @@ theorem EnvModelS.copyStmtCore (m : EnvModelS V env) (h : CopiesEnv env env')
     · rw [h2] at hf; exact nomatch hf
     · exact ⟨c0, h1⟩
   -- a stored recursor's rules: the recursor, its constructors and their families are kept
-  have hrec : RecRulesS env' m.M := by
+  have hrec : RecRules env' m.M := by
     intro φ n cv mI rP isK rules hf' rl hrl
     have h1 := (h.keep' hk hf' (.inl rfl)).symm.trans hf'
     refine recRuleLawS_ren ?_ (m.laws.rec_rules φ n cv mI rP isK rules h1 rl hrl)
@@ -420,7 +420,7 @@ theorem EnvModelS.copyStmtCore (m : EnvModelS V env) (h : CopiesEnv env env')
     exact ⟨cvj', hfc0, rfl, fun _ _ => rfl, rfl, fun _ _ => rfl, fun _ _ _ _ => Iff.rfl,
       fun _ _ => famNZS_congr (h.ctorTypeFamilyS_eq hk cvj')⟩
   refine ⟨{ wf := h.envWF hk m.wf, M := m.M, lfpBlocks := m.lfpBlocks,
-            lfp_ok := fun D hD => LfpOkS.copies h hk (m.lfp_ok D hD),
+            lfp_ok := fun D hD => LfpOk.copies h hk (m.lfp_ok D hD),
             const_ty := ?_, defn := ?_, ctor_arity := ?_, laws := ?_ }, rfl, rfl⟩
   · -- the types: a copy's type reads as its original's
     intro n ci' hf' vals hl
@@ -494,7 +494,7 @@ theorem EnvModelS.copyStmtCore (m : EnvModelS V env) (h : CopiesEnv env env')
           have heT := h.keep hk hT (.inl rfl)
           have heC := h.keep hk hC (.inl rfl)
           have hlaw := (m.laws.tower_ok φ).table T tbl hf
-          unfold TowerTableLawS TowerEtaLawS EtaCoherentS at hlaw ⊢
+          unfold TowerTableLaw TowerEtaLaw EtaCoherent at hlaw ⊢
           rw [heT, heC]
           exact hlaw
         · rw [hcopy.findProj] at hf
@@ -504,7 +504,7 @@ theorem EnvModelS.copyStmtCore (m : EnvModelS V env) (h : CopiesEnv env env')
           have heC := h.keep hk hfC (.inl rfl)
           have heS : env'.find? entry.structName = env.find? entry.structName := by
             rw [hsn]; exact heT
-          unfold TowerEntryLawS TowerGuardAtS at hlaw ⊢
+          unfold TowerEntryLaw TowerGuardAt at hlaw ⊢
           rw [heT, heC, heS]
           exact hlaw
       basis_pinned := by
@@ -516,8 +516,8 @@ theorem EnvModelS.copyStmtCore (m : EnvModelS V env) (h : CopiesEnv env env')
 
 /-- **The invariant across copies of statements**: a model of `env` is one of `env'`, the same
 positional model, and its coverage carries over. -/
-theorem EnvModelS.copyStmt (m : EnvModelS V env) (hcov : LfpCover m []) (h : CopiesEnv env env')
-    (hk : StmtCopies env env') : ∃ m' : EnvModelS V env', m'.M = m.M ∧ LfpCover m' [] := by
+theorem EnvModel.copyStmt (m : EnvModel V env) (hcov : LfpCover m []) (h : CopiesEnv env env')
+    (hk : StmtCopies env env') : ∃ m' : EnvModel V env', m'.M = m.M ∧ LfpCover m' [] := by
   obtain ⟨m', hM, hbl⟩ := m.copyStmtCore h hk
   refine ⟨m', hM, ?_⟩
   have hind : ∀ T cv caps, env'.find? T = some (.indInfo cv caps) →
@@ -534,7 +534,7 @@ theorem EnvModelS.copyStmt (m : EnvModelS V env) (hcov : LfpCover m []) (h : Cop
       · rw [he]
       · obtain ⟨hs, -⟩ := hk x d d' g1 g2 he
         rw [ctorEntry_stmt hs, ctorEntry_stmt (hrd.isStmtKind.trans hs)]
-  have hkeepD := fun {D : LfpDatumS V} (hD : D ∈ m.lfpBlocks) => h.lfp_names hk m hD
+  have hkeepD := fun {D : LfpDatum V} (hD : D ∈ m.lfpBlocks) => h.lfp_names hk m hD
   exact {
     cover := fun n cv caps hf hn hq => by
       rw [hbl]

@@ -1,16 +1,16 @@
 module
 
-public import ConLeche.Model.Inductives.BlockAccS
+public import ConLeche.Model.Inductives.BlockAcc
 public import ConLeche.Semantics.EvalClose
 public import ConLeche.Verify.Inductives.GenWalkFacts
-public import ConLeche.Model.Inductives.PosDerivAccS
+public import ConLeche.Model.Inductives.PosDerivAcc
 
 public section
 
 /-!
 # The walk's field reading on values, the value half (task NOTERM, wave B, L5 Gen bulk, phase 4)
 
-Pieces of the class induction's walk premise `GenWalkDomS` (`GenCallCrestRun.lean`) at a plain
+Pieces of the class induction's walk premise `GenWalkDom` (`GenCallCrestRun.lean`) at a plain
 block, on values:
 
 * `walkRecShape_close` (syntax) — a recursive field's walked normal form (`WalkRecShape`) is a
@@ -22,11 +22,11 @@ block, on values:
   `TeleEq`, and of a flat telescope;
 * `rootReads_teleNth` — the block datum's `i`-th field set at a hole tuple and a prefix of
   fitting fields is the opened root crest's `i`-th domain at the constructor's frame
-  (`RootReadsS.fields`).
+  (`RootReads.fields`).
 
-What `GenWalkDomS` still needs on top (the chain of the phase-4 plan, steps 1(b) and 3): the
-walked output of field `i` reading as the crest's domain (`OutTeleS` at field `i`), and the
-generator's `ih` pieces (`genIhdS`: `ihParts` of the datum entry's walked field at the declared
+What `GenWalkDom` still needs on top (the chain of the phase-4 plan, steps 1(b) and 3): the
+walked output of field `i` reading as the crest's domain (`OutTele` at field `i`), and the
+generator's `ih` pieces (`genIhd`: `ihParts` of the datum entry's walked field at the declared
 fields) reading as this telescope and these indices (node agreement at the root entry, the
 read-back, a relocation of the field levels).
 -/
@@ -112,10 +112,10 @@ theorem teleNth_teleOfDom (Dom : Nat → List V → List V → V) (hs : List V) 
 /-! ## 4. The datum's field sets are the root crest's domains -/
 
 /-- **The block datum's `i`-th field set** at a hole tuple and a prefix of fitting fields is the
-opened root crest's `i`-th domain at the constructor's frame (`RootReadsS.fields`). -/
+opened root crest's `i`-th domain at the constructor's frame (`RootReads.fields`). -/
 theorem rootReads_teleNth {M₁ : Name → List Nat → V} {p : BlockShape} {env₁ : Env}
-    {d : BlockDataS V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
-    (h : RootReadsS M₁ p env₁ d ψ ps c j) {X : Nat → V}
+    {d : BlockData V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
+    (h : RootReads M₁ p env₁ d ψ ps c j) {X : Nat → V}
     (hX : InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X) {fs : List V}
     (hfs : FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) fs) {i : Nat} (hi : i < d.nF c j) :
     teleNth (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) i (fs.take i) =
@@ -141,24 +141,24 @@ levels): each value lies in its domain at the frame holding the earlier ones. -/
 theorem outTele_inv {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
     {prog : List ConLeche.NestHole} {ks : List ConLeche.NestFieldKind} {nds : List Expr}
     {d : Nat} {P : (Nat → V) → Prop} {e : Expr}
-    (h : OutTeleS M φ ctx prog ks nds d P e) (hn : nds ≠ []) :
+    (h : OutTele M φ ctx prog ks nds d P e) (hn : nds ≠ []) :
     ∃ k ks' nd nds' A B, ks = k :: ks' ∧ nds = nd :: nds' ∧ e = .forallE A B ∧
-      OutOkS M φ ctx prog d P k nd A ∧
-      OutTeleS M φ ctx prog ks' nds' (d + 1) (underDom P d (evalF M φ A))
+      OutOk M φ ctx prog d P k nd A ∧
+      OutTele M φ ctx prog ks' nds' (d + 1) (underDom P d (evalF M φ A))
         (B.instantiate1 (.fvar d A)) := by
-  cases ks <;> cases nds <;> cases e <;> simp only [OutTeleS] at h
+  cases ks <;> cases nds <;> cases e <;> simp only [OutTele] at h
   all_goals first
     | exact absurd rfl hn
     | exact h.elim
     | exact ⟨_, _, _, _, _, _, rfl, rfl, rfl, h.1, h.2⟩
 
 /-- **The walked output of field `i` reads as the walked telescope's `i`-th opened domain** at
-every frame of `P` extended by a fit of the earlier domains (`OutTeleS`, field by field). -/
+every frame of `P` extended by a fit of the earlier domains (`OutTele`, field by field). -/
 theorem outTele_at {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
     {prog : List ConLeche.NestHole} :
     ∀ (pre : List V) {ks : List ConLeche.NestFieldKind} {nds : List Expr} {d : Nat}
       {P : (Nat → V) → Prop} {e : Expr} {σ : Nat → V},
-      OutTeleS M φ ctx prog ks nds d P e → P σ → OpenFits M φ e d σ pre →
+      OutTele M φ ctx prog ks nds d P e → P σ → OpenFits M φ e d σ pre →
       (hi : pre.length < nds.length) →
       evalF M φ (nds[pre.length]'hi) (setFs σ d pre) =
         evalF M φ (openDomE e d pre.length) (setFs σ d pre)
@@ -211,11 +211,11 @@ theorem openFits_of_fitsS_teleOfDom {M : Name → List Nat → V} {φ : Name →
   | n + 1, .letE _ _ _, _, _, _, hst, _ | n + 1, .lit _, _, _, _, hst, _
   | n + 1, .proj _ _ _, _, _, _, hst, _ => by simp [Expr.stripPis] at hst
 
-/-- **The datum's fields at a hole tuple open the root crest** (`RootReadsS.fields` +
+/-- **The datum's fields at a hole tuple open the root crest** (`RootReads.fields` +
 `openFits_of_fitsS_teleOfDom`), given the crest's `nF` binders. -/
 theorem rootReads_openFits {M₁ : Name → List Nat → V} {p : BlockShape} {env₁ : Env}
-    {d : BlockDataS V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
-    (h : RootReadsS M₁ p env₁ d ψ ps c j) {X : Nat → V}
+    {d : BlockData V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
+    (h : RootReads M₁ p env₁ d ψ ps c j) {X : Nat → V}
     (hX : InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X)
     (hst : ((rootCrest p env₁ c j).stripPis (d.nF c j)).isSome = true) {fs : List V}
     (hfs : FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) fs) :

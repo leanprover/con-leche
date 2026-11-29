@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecExtra
-import ConLeche.Model.Inductives.BlockReadS
+import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Model.Inductives.GenClsSem
 
 public section
@@ -9,27 +9,27 @@ public section
 /-!
 # The generated rules' forward fit, on values (task NOTERM, L5 Gen bulk)
 
-`RecRuleFitS` (`Model/Env/LawsS.lean`) at a new rule — the last conjunct of `GenRowsS.rules`
+`RecRuleFit` (`Model/Env/Laws.lean`) at a new rule — the last conjunct of `GenRows.rules`
 (`GenRecFinal.lean`).  The old files (`GenRecFit`, `GenRecFit1`, `GenRecFit2`,
 `GenRecFitBase`, now merged here) read the recursor's and the constructor's types through Term
 readings (`blockRecTyAV`, `blockRecCtorTy`, `GenPs`, `GenLv`); on values the fit is about the
 class the constructor's application lands in:
 
-* `GenFit1S` — the rule's parameters fit the constructor's parameter binders (the old
-  `GenFit1`: the class live at the prefix, `LfpCtorReadsS`'s parameter clause at the class's
+* `GenFit1` — the rule's parameters fit the constructor's parameter binders (the old
+  `GenFit1`: the class live at the prefix, `LfpCtorReads`'s parameter clause at the class's
   parameters, which the rule's parameters are);
-* `GenFit2DecS` — a fitting constructor application at the rule's parameters, its result
+* `GenFit2Dec` — a fitting constructor application at the rule's parameters, its result
   indices pinned to the recursor's, lies in the class's former at the class's parameters and
   those indices, the indices fitting the class's index telescope (the converse of the decoding,
-  `TgtClsS.dec_of_declared` at the declared fields);
-* `GenBackS` — the converse of the family's split: a fitting prefix, indices fitting the class's
+  `TgtCls.dec_of_declared` at the declared fields);
+* `GenBack` — the converse of the family's split: a fitting prefix, indices fitting the class's
   index telescope and a major in the class's former make a fitting recursor spine (the old
   `GenClsBack`);
-* `GenMotLevS` — the stored type's motive level is the family's elimination level (model-free
+* `GenMotLev` — the stored type's motive level is the family's elimination level (model-free
   reading of `motiveLevel?` at the generated type);
-* `genRecRuleFitS` — `RecRuleFitS` from these: the recursor fit by `GenBackS` at the decoding,
+* `genRecRuleFit` — `RecRuleFit` from these: the recursor fit by `GenBack` at the decoding,
   the universe clause from the family's `Good` at the fitting spine (its motive clause, through
-  `GenSpineS`'s body).
+  `GenSpine`'s body).
 -/
 
 namespace ConLeche.Model
@@ -44,11 +44,11 @@ variable {V : Type w} [SetTheory V]
 section Core
 
 variable {Mc M' : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
-  {Gm : (Name → Nat) → GenFamS V Mc K nT}
+  {Gm : (Name → Nat) → GenFam V Mc K nT}
 
 /-- **The rule's parameters fit the constructor's parameter binders** (`GenFit1`), at every
 fitting prefix. -/
-@[expose] def GenFit1S (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (cv : ConstantVal)
+@[expose] def GenFit1 (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (cv : ConstantVal)
     (rP : Nat) (rl : RecRule) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
   ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
@@ -58,13 +58,13 @@ fitting prefix. -/
       Level.substFn φ cvj.levelParams (cmpLevels rl cnP cv cvj rP us) →
   ∀ (xs ps : List V), xs.length = rP →
     FitsS (teleS M φ rP (cv.type.instantiateLevelParams cv.levelParams us)) xs →
-    RuleParamsReadS M φ cv cnP us rl xs ps →
+    RuleParamsRead M φ cv cnP us rl xs ps →
     FitsS (teleS M φ ps.length (cvj.type.instantiateLevelParams cvj.levelParams usj)) ps
 
 /-- **A fitting constructor application lands in the class's former** at the class's
 parameters and the pinned indices (the converse of the decoding). -/
-@[expose] def GenFit2DecS (env : Env) (M' : Name → List Nat → V)
-    (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
+@[expose] def GenFit2Dec (env : Env) (M' : Name → List Nat → V)
+    (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
     (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
   ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
@@ -74,11 +74,11 @@ parameters and the pinned indices (the converse of the decoding). -/
       Level.substFn φ cvj.levelParams (cmpLevels rl cnP cv cvj rP us) →
   ∀ (xs ps : List V), xs.length = rP →
     FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) xs →
-    RuleParamsReadS M' φ cv cnP us rl xs ps →
+    RuleParamsRead M' φ cv cnP us rl xs ps →
   ∀ (fs is : List V), fs.length = RecRule.nfields rl → is.length = mI - rP →
     FitsS (teleS M' φ (ps ++ fs).length (cvj.type.instantiateLevelParams cvj.levelParams usj))
       (ps ++ fs) →
-    IotaIndexPinS M' φ (cvj.type.instantiateLevelParams cvj.levelParams usj) (ps ++ fs).length
+    IotaIndexPin M' φ (cvj.type.instantiateLevelParams cvj.levelParams usj) (ps ++ fs).length
       (ps ++ fs) cnP mI rP (xs ++ is) →
     let G := Gm (Level.assign cv.levelParams (lv φ us))
     FitsS (G.C.ids xs c) is ∧
@@ -87,7 +87,7 @@ parameters and the pinned indices (the converse of the decoding). -/
 
 /-- **The converse of the family's split** (`GenClsBack`): a fitting prefix, indices fitting the
 class's index telescope and a major in the class's former make a fitting recursor spine. -/
-@[expose] def GenBackS (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V Mc K nT)
+@[expose] def GenBack (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFam V Mc K nT)
     (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
     let G := Gm (Level.assign cv.levelParams (lv φ us))
@@ -100,7 +100,7 @@ class's index telescope and a major in the class's former make a fitting recurso
         (xs ++ is ++ [x])
 
 /-- **The stored type's motive level is the family's elimination level.** -/
-@[expose] def GenMotLevS (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat)
+@[expose] def GenMotLev (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat)
     (cv : ConstantVal) (mI rP : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
   ∀ (pre idx : List Expr) (rest body : Expr) (u : Level),
@@ -113,7 +113,7 @@ class's index telescope and a major in the class's former make a fitting recurso
 family's motive at the class's index tuple and the major, which `Good` (the family's split)
 puts in the motive universe. -/
 theorem genFit_univ (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat}
-    (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c) {us : List Level}
+    (hc : c < K) (hsp : GenSpine M' Gm φ cv mI rP c) {us : List Level}
     (hus : us.length = cv.levelParams.length) {xs is : List V} {x : V} (hxl : xs.length = rP)
     (hfit : FitsS (teleS M' φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
       (xs ++ is ++ [x])) :
@@ -126,21 +126,21 @@ theorem genFit_univ (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : Const
   have hxl' : xs.length = (Gm (Level.assign cv.levelParams (lv φ us))).rP := hrP ▸ hxl
   rw [List.take_left' hxl'] at hgood hl his hx
   rw [List.drop_left' hxl'] at his hx
-  obtain ⟨hi, hxm⟩ := TgtClsS.split_of_former (Gm (Level.assign cv.levelParams (lv φ us))).ok hc hl his hx
+  obtain ⟨hi, hxm⟩ := TgtCls.split_of_former (Gm (Level.assign cv.levelParams (lv φ us))).ok hc hl his hx
   have h1 := hgood.1 c hc _ hi x hxm
-  rw [GenFamS.F, TgtClsS.projList_tupOf (Gm (Level.assign cv.levelParams (lv φ us))).ok hc hl his] at h1
+  rw [GenFam.F, TgtCls.projList_tupOf (Gm (Level.assign cv.levelParams (lv φ us))).ok hc hl his] at h1
   have hB' : (Gm (Level.assign cv.levelParams (lv φ us))).B c (xs ++ is ++ [x]) = (Gm (Level.assign cv.levelParams (lv φ us))).mot xs c is x := by
-    simp only [GenFamS.B, List.dropLast_concat, List.getLastD_concat, List.take_left' hxl',
+    simp only [GenFam.B, List.dropLast_concat, List.getLastD_concat, List.take_left' hxl',
       List.drop_left' hxl']
   rw [hB']; exact h1
 
-/-- **`RecRuleFitS` at a new rule** from the class rows. -/
-theorem genRecRuleFitS (hS : ∀ ψ, (Gm ψ).Split) {env : Env} {φ : Name → Nat} {cv : ConstantVal}
-    {mI rP c : Nat} {rl : RecRule} (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c)
-    (hlev : RecRuleLevelsS env rl) (h1 : GenFit1S env M' φ cv rP rl)
-    (hdec : GenFit2DecS env M' Gm φ cv mI rP rl c) (hback : GenBackS M' Gm φ cv mI rP c)
-    (hmot : GenMotLevS Gm φ cv mI rP) :
-    RecRuleFitS env M' φ cv mI rP rl := by
+/-- **`RecRuleFit` at a new rule** from the class rows. -/
+theorem genRecRuleFit (hS : ∀ ψ, (Gm ψ).Split) {env : Env} {φ : Name → Nat} {cv : ConstantVal}
+    {mI rP c : Nat} {rl : RecRule} (hc : c < K) (hsp : GenSpine M' Gm φ cv mI rP c)
+    (hlev : RecRuleLevels env rl) (h1 : GenFit1 env M' φ cv rP rl)
+    (hdec : GenFit2Dec env M' Gm φ cv mI rP rl c) (hback : GenBack M' Gm φ cv mI rP c)
+    (hmot : GenMotLev Gm φ cv mI rP) :
+    RecRuleFit env M' φ cv mI rP rl := by
   refine ⟨hlev, fun us hus cvj cnP cnF iT hfj usj husj hsub xs ps hxl hxs hps => ⟨fun _ _ _ =>
     h1 us hus cvj cnP cnF iT hfj usj husj hsub xs ps hxl hxs hps, fun fs is hfl hil hfit hpin =>
     ?_⟩⟩
@@ -161,21 +161,21 @@ open ConLeche (TargetMajor BlockShape ClassGen ClassRead GenRecRun ClassGenScope
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
-/-- **`GenSpineS` at a new recursor of a run**: its stored type's value telescope and body at
+/-- **`GenSpine` at a new recursor of a run**: its stored type's value telescope and body at
 every use are the family's (`genTypeRows`), its prefix and major position the generator's
 (`GenRecRun.prefix_eq`). -/
 theorem genSpineS_of {Mc : Name → List Nat → V}
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hg : ClassGenScoped R.g) {tys : Nat → Expr}
     (htys : ∀ c, c < out.length → tys c = (out.getD c default).1.type)
-    {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    {hC : ∀ ψ, (genClsS Mc ψ R.g R.rd DB Dc mc cvc).Ok Mc out.length}
-    {hS : ∀ ψ, (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).Split}
+    {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genCls Mc ψ R.g R.rd DB Dc mc cvc).Ok Mc out.length}
+    {hS : ∀ ψ, (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).Split}
     (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules)) :
-    GenSpineS (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
-      (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) φ cv mI rP
+    GenSpine (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+      (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) φ cv mI rP
       ((out.map (·.1.name)).idxOf n) := by
   obtain ⟨c, t, gty, hc, ht, hidx, -, hci, -, -, hgty, hty, hok0⟩ := R.new_find hf hn
   obtain ⟨rfl, rfl, rfl, -, -⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
@@ -185,7 +185,7 @@ theorem genSpineS_of {Mc : Name → List Nat → V}
   obtain ⟨hrP, hmI⟩ := R.prefix_eq hg hc
   obtain ⟨-, -, -, -, hlpd, hres, -⟩ := ConLeche.classConstOk_inv hok0
   have hfresh := genRun_names_fresh R
-  have hag : AgreeOn envC Mc (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
+  have hag : AgreeOn envC Mc (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
       out pp) := agreeOn_recConsM hfresh
   have htc : tys c = t.1.type := by rw [htys c hc, List.getD_eq_getElem?_getD, ht]; rfl
   have hgty' : ConLeche.classGenRecTy R.g (genClsOf R.rd c) = some (tys c) := by

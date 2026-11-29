@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.TargetNodeList
-public import ConLeche.Model.Inductives.GenFrameS
+public import ConLeche.Model.Inductives.GenFrame
 public import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.Inductives.RecCheckScope
 import ConLeche.Verify.Rules.Bridge
@@ -30,7 +30,7 @@ model needs is that the FRAMES agree: every parameter pair has one value at the 
 * `params_eval_eq` — the pairwise conditional equations along the class match, upgraded to an
   equation of the two parameter spines where both fit one telescope of types
   (`FitsS.eq_of_cond_getD`);
-* `nodeFrameTieS_of` — `NodeFrameTieS` (TargetNodeList) from the claims at the constructors'
+* `nodeFrameTieS_of` — `NodeFrameTie` (TargetNodeList) from the claims at the constructors'
   environment and the frames' premises (the old `genNodeFrameTie`).
 
 The old Term half (`walkCtx_holes`, `readAgree_lift`, `keyFrame_eq_of_params`, the chain
@@ -460,11 +460,11 @@ end Prefix
 
 section Tie
 
-variable {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {p : BlockShape}
-  {formerTys : List Expr} {C : TgtClsS V} {Mj : Nat → TargetMajor} {ns : List PosTree}
+variable {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {p : BlockShape}
+  {formerTys : List Expr} {C : TgtCls V} {Mj : Nat → TargetMajor} {ns : List PosTree}
   {ψ : Name → Nat} {xs : List V} {K : Nat}
 
-/-- **`NodeFrameTieS` from the claims and the frames' premises** (the old `genNodeFrameTie`):
+/-- **`NodeFrameTie` from the claims and the frames' premises** (the old `genNodeFrameTie`):
 at a live class matching a listed node, the class match's parameter pairs have one value at the
 prefix off the point (`params_eval_cond_prefix`, the holes at the members' values), and both
 parameter spines fit one telescope of types, so they are equal (`FitsS.eq_of_cond_getD`).
@@ -490,7 +490,7 @@ theorem nodeFrameTieS_of (hI : InferClaim envC mC.M ψ) (hD : DefEqClaim envC mC
       ∃ (n : Nat) (T : ConLeche.SetTheory.Tower.TeleS V n), TeleTy T ∧
         FitsS T ((Mj c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀)) ∧
         FitsS T ((t.key.ds.map (nodeRb ctx t.occ)).map (eval mC.M ψ (prefixVal xs) ρ₀))) :
-    NodeFrameTieS envC mC ctx p formerTys C Mj ns ψ xs K := by
+    NodeFrameTie envC mC ctx p formerTys C Mj ns ψ xs K := by
   intro c hc t ht hNM hl
   obtain ⟨n, T, hT, hfa, hfb⟩ := hfit c hc t ht hNM hl
   obtain ⟨-, -, hmatch⟩ := hNM

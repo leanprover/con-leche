@@ -1,21 +1,21 @@
 module
 
 public import ConLeche.Model.Modular.RestrictBase
-import ConLeche.Model.RecRulesConsS
+import ConLeche.Model.RecRulesCons
 
 public section
 
 /-!
 # A context's recursor rules and projection entries, read from their sources
 
-The fourth part of `ctxModel` (`Model/Modular/Restrict.lean`): `RecRulesS` and `TowerOkS` at the
+The fourth part of `ctxModel` (`Model/Modular/Restrict.lean`): `RecRules` and `TowerOk` at the
 context.  A recursor and a structure are inductive kinds, so the context stores its source's
 copy; what a rule's law reads (the recursor's type, the rule's right-hand side and nested pins,
 the constructor, its type and its family) and what an entry's law reads (the structure, its
 constructor and their types, the entry's body) is read alike from the source (`CtxRead.scope`,
 `CtxRead.deep`), so each law is the source's, transported: the restriction twins
 (`recRuleLawS_ag`, `towerEntryLawS_ag`, `towerTableLawS_ag`) of the extension transports of
-`Model/RecRulesConsS.lean`, over the part `R` read alike in place of the prefix.
+`Model/RecRulesCons.lean`, over the part `R` read alike in place of the prefix.
 -/
 
 namespace ConLeche.Model.Modular
@@ -36,8 +36,8 @@ variable {V : Type w} [SetTheory V] {env env' R : Env} {M M' : Name → List Nat
 /-- **What one rule's law reads, alike on both sides** (the old `RuleAg`, on values): the two models
 agree on `R`, where the recursor's type, the rule's right-hand side and pins and the constructor's
 type resolve; the recursor's and the constructor's values agree; the constructor is stored alike;
-and its family's `FamNZS` reads back. -/
-structure RuleAgS (env env' R : Env) (M M' : Name → List Nat → V) (φ : Name → Nat) (n : Name)
+and its family's `FamNZ` reads back. -/
+structure RuleAg (env env' R : Env) (M M' : Name → List Nat → V) (φ : Name → Nat) (n : Name)
     (cv : ConstantVal) (rl : RecRule) : Prop where
   agree : AgreeOn R M M'
   recM : M n = M' n
@@ -50,11 +50,11 @@ structure RuleAgS (env env' R : Env) (M M' : Name → List Nat → V) (φ : Name
   ctorTy : ∀ {cvj cnP cnF iT}, env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
     cvj.type.constsResolve R = true
   fam : ∀ {cvj cnP cnF iT}, env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
-    ∀ {us}, FamNZS env' M' φ cvj us → FamNZS env M φ cvj us
+    ∀ {us}, FamNZ env' M' φ cvj us → FamNZ env M φ cvj us
 
 /-- **One rule's fired ι contract across a restriction** (`recRuleLawS_ext`'s twin). -/
-theorem recRuleLawS_ag (r : RuleAgS env env' R M M' φ n cv rl)
-    (h : RecRuleLawS env M φ n cv mI rP isK rl) : RecRuleLawS env' M' φ n cv mI rP isK rl := by
+theorem recRuleLawS_ag (r : RuleAg env env' R M M' φ n cv rl)
+    (h : RecRuleLaw env M φ n cv mI rP isK rl) : RecRuleLaw env' M' φ n cv mI rP isK rl := by
   obtain ⟨hrP, hL, hX, hLv, hF⟩ := h
   have hM := r.agree
   have hMn := r.recM
@@ -103,7 +103,7 @@ theorem recRuleLawS_ag (r : RuleAgS env env' R M M' φ n cv rl)
       exact hlaw cvj cnP cnF iT hfc usj xs ys hxl hyl hul hψ hsp
         (fun h0 => ((iotaIndexPinS_iff hM (hTVj hfc usj) _ _ _ _ _ _).1).mpr (hidx h0)) hf hfj
         (by
-          unfold ParamsAgreeS at hpa ⊢
+          unfold ParamsAgree at hpa ⊢
           simp only [ctorApp] at hpa ⊢
           rw [← hMc] at hpa
           exact ⟨hpa.1, fun lvls pins hn h0 i hi hy hx => by
@@ -155,7 +155,7 @@ theorem recRuleLawS_ag (r : RuleAgS env env' R M M' φ n cv rl)
     dsimp only
     intro cvj cnP cnF iT hfc' usj hu hψ xs ps hxl hfx hps
     obtain ⟨hfc, htvj⟩ := hctor hfc'
-    have hpsr : RuleParamsReadS M φ cv cnP us rl xs ps := by
+    have hpsr : RuleParamsRead M φ cv cnP us rl xs ps := by
       refine ⟨hps.1, fun i hi => ?_⟩
       have := hps.2 i hi
       revert this
@@ -166,7 +166,7 @@ theorem recRuleLawS_ag (r : RuleAgS env env' R M M' φ n cv rl)
     obtain ⟨hF1, hF2⟩ := hF us hus cvj cnP cnF iT hfc usj hu hψ xs ps hxl hfx hpsr
     have hbr := hTVj hfc usj
     refine ⟨fun fs hfl hsk => ?_, fun fs is hfl hil hfit hidx => ?_⟩
-    · unfold TeleSkipFitS at hsk
+    · unfold TeleSkipFit at hsk
       rw [← evalTele_congr_M hM _ _ (constsResolve_piBody _ hbr)] at hsk
       rw [← htvj]
       exact hF1 fs hfl hsk
@@ -189,8 +189,8 @@ end Law
 copies there are alike. -/
 theorem ctorTypeFamilyS_alike {f g : Name → Option ConstantInfo} {cvj : ConstantVal}
     (h : ∀ T us, cvj.type.piResult.getAppFn = .const T us → LookAlike (f T) (g T)) :
-    ctorTypeFamilyS f cvj = ctorTypeFamilyS g cvj := by
-  unfold ctorTypeFamilyS ctorFamily
+    ctorTypeFamily f cvj = ctorTypeFamily g cvj := by
+  unfold ctorTypeFamily ctorFamily
   split
   · next T us hh =>
     obtain ⟨a, b, e1, e2, hab⟩ := h T us hh
@@ -201,9 +201,9 @@ theorem ctorTypeFamilyS_alike {f g : Name → Option ConstantInfo} {cvj : Consta
   · rfl
 
 theorem ctorTypeFamilyS_find {f : Name → Option ConstantInfo} {cvj cvT : ConstantVal}
-    {caps : IndCaps} (h : ctorTypeFamilyS f cvj = some (cvT, caps)) :
+    {caps : IndCaps} (h : ctorTypeFamily f cvj = some (cvT, caps)) :
     ∃ T us, cvj.type.piResult.getAppFn = .const T us ∧ f T = some (.indInfo cvT caps) := by
-  unfold ctorTypeFamilyS ctorFamily at h
+  unfold ctorTypeFamily ctorFamily at h
   split at h
   · next T us hh =>
     split at h
@@ -225,7 +225,7 @@ include S
 theorem ruleAg {φ : Name → Nat} {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hf : C.find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules) :
-    RuleAgS (E n) C (R n) (S.m n).M MC φ n cv rl := by
+    RuleAg (E n) C (R n) (S.m n).M MC φ n cv rl := by
   have hn := isSome_of hf
   obtain ⟨hrhsR, hcR, hpinsR⟩ := (S.scopeR hf).2.2.1 cv mI rP isK rules rfl rl hrl
   refine ⟨S.agree hn, (S.leafSelf hf).symm, (S.leaf n hn _ hcR).symm, resR (S.scopeR hf).1,
@@ -234,7 +234,7 @@ theorem ruleAg {φ : Name → Nat} {n : Name} {cv : ConstantVal} {mI rP : Nat} {
     fun hfc => S.deepType hn hcR (S.findC hn hcR hfc rfl) rfl, fun {cvj} _ _ _ hfc us h => ?_⟩
   have hfcC := S.findC hn hcR hfc rfl
   have hty := S.deepType hn hcR hfcC rfl
-  have hfam : ctorTypeFamilyS C.find? cvj = ctorTypeFamilyS (E n).find? cvj :=
+  have hfam : ctorTypeFamily C.find? cvj = ctorTypeFamily (E n).find? cvj :=
     ctorTypeFamilyS_alike fun T us hh =>
       S.look hn (Expr.find?_isSome_of_piResult_getAppFn_const hty hh)
   obtain ⟨cvT, caps, hfC, hlen, hor⟩ := h
@@ -246,14 +246,14 @@ theorem ruleAg {φ : Name → Nat} {n : Name} {cv : ConstantVal} {mI rP : Nat} {
   unfold evalS at htow ⊢
   rw [← S.eval_eq hn hTr]; exact htow
 
-theorem rec_rules : RecRulesS C MC := by
+theorem rec_rules : RecRules C MC := by
   intro φ n cv mI rP isK rules hf rl hrl
   exact recRuleLawS_ag (S.ruleAg hf hrl)
     ((S.m n).laws.rec_rules φ n cv mI rP isK rules (S.src_ind hf rfl) rl hrl)
 
 /-! ## The projection tables and entries -/
 
-theorem tower_ok (φ : Name → Nat) : TowerOkS C MC φ := by
+theorem tower_ok (φ : Name → Nat) : TowerOk C MC φ := by
   refine ⟨fun T tbl ht => ?_, fun T i entry hfP => ?_⟩
   · obtain ⟨-, -, hT⟩ := Env.findTable?_mem ht
     have hR := S.read.self T hT
@@ -303,10 +303,10 @@ theorem tower_ok (φ : Name → Nat) : TowerOkS C MC φ := by
         us).constsResolve (R T) = true := resInst (resR (hbR _ hbmem)) _ us
     have hCr : (cvC.type.instantiateLevelParams cvC.levelParams us).constsResolve (R T) = true :=
       resInst (S.deepType hT hcR hfCC rfl) cvC.levelParams us
-    have hguard : TowerGuardAtS C MC φ (tbl.entry i) us cvC →
-        TowerGuardAtS (E T) (S.m T).M φ (tbl.entry i) us cvC := by
-      have hrows : ∀ u, RowsAtS MC φ (tbl.entry i) us cvC u →
-          RowsAtS (S.m T).M φ (tbl.entry i) us cvC u :=
+    have hguard : TowerGuardAt C MC φ (tbl.entry i) us cvC →
+        TowerGuardAt (E T) (S.m T).M φ (tbl.entry i) us cvC := by
+      have hrows : ∀ u, RowsAt MC φ (tbl.entry i) us cvC u →
+          RowsAt (S.m T).M φ (tbl.entry i) us cvC u :=
         fun u hr hs => towerRowsAtS_back (S.agree hT) hCr (hr hs)
       rintro (⟨cvT', caps, s, hf, hres, hz⟩ | hr | ⟨cvT', caps, u, hf, htow, hor⟩)
       · rw [hsnT] at hf

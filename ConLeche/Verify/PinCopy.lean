@@ -11,8 +11,8 @@ public section
 A stored reserved-basis constant is a copy of its pin (`PinCopy`), links its rules'
 constructors as the pin does (`PinLinked`), and the stored `Eq` sits at one level parameter
 (`EqStored`).  These are facts about `ConstantInfo`s and `Env`s only; the model's half of
-the basis invariant — what a pinned leaf's value is — is `BasisPinnedS`
-(`Model/Env/LawsS.lean`), and, for the Term reading, `BasisPinnedTT`
+the basis invariant — what a pinned leaf's value is — is `BasisPinned`
+(`Model/Env/Laws.lean`), and, for the Term reading, `BasisPinnedTT`
 (`Verify/Denote/Pinned.lean`).  Moved out of `Verify/Denote/Pinned.lean` (task NOTERM, L4).
 -/
 

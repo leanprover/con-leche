@@ -20,7 +20,7 @@ con-leche's set models (`conlecheSemantics`), so that the modular theorem is the
   every name; the view a module reads of an earlier one is that module's own environment exposing
   what the reader reads alike.  Nothing is renamed.
 * **A model** (`MMod`) is a valuation `M : Name → List Nat → V` under which every proof is the
-  point (`ProofLeavesS`) and the environment has a covered environment model (`EnvModelS`, with
+  point (`ProofLeaves`) and the environment has a covered environment model (`EnvModel`, with
   the `Nat` facts) agreeing with it on the stored names; a name's **value** is `M`'s at it, and
   every proof's is the point at every level values.
 * **Assembly** (`AssembledX`): the environment is a member's, exposing no more names, or every name
@@ -29,16 +29,16 @@ con-leche's set models (`conlecheSemantics`), so that the modular theorem is the
   the model (`Restrict.lean`).
 * **A proof by `C`** (`ProofInX`): a definition, theorem or axiom whose type `C` infers to be a
   proposition and reads alike (`ReadsX`); a model of `C` reads it as a truth value
-  (`semPropTypeS_of_prop'`), so does the agreeing model, and `ProofLeavesS` gives the point.
+  (`semPropTypeS_of_prop'`), so does the agreeing model, and `ProofLeaves` gives the point.
   **A proof by a theorem** (`ProofByX`): a definition, theorem or axiom of the statement of a
   theorem of another environment, both reading it alike over `C`; the theorem's model reads it as a
-  truth value (`ProofLeavesS.thm`), so does a model of `C` agreeing with it, and so the copy's
+  truth value (`ProofLeaves.thm`), so does a model of `C` agreeing with it, and so the copy's
   model.
 * **Acceptance** is the pure fold's run from the context (`PureRun`); **the step** is
   `pureRun_proofs` (`Step.lean`).
 
 The step of an inductive block is the inductive tier's contract, so
-the instance takes it (`hind : IndTierS V`; `Model.indTier`).
+the instance takes it (`hind : IndTier V`; `Model.indTier`).
 -/
 
 namespace ConLeche.Model.Modular
@@ -58,8 +58,8 @@ variable (V : Type w) [SetTheory V]
 
 /-- **A model of an environment** (see the module docstring). -/
 @[expose] def MMod (E : XEnv) : Type w :=
-  { M : Name → List Nat → V // ProofLeavesS E.1 M ∧
-    ∃ m : EnvModelS V E.1, LfpCover m [] ∧ NatFacts E.1 ∧
+  { M : Name → List Nat → V // ProofLeaves E.1 M ∧
+    ∃ m : EnvModel V E.1, LfpCover m [] ∧ NatFacts E.1 ∧
       ∀ n, (E.1.find? n).isSome = true → m.M n = M n }
 
 variable {V}
@@ -97,8 +97,8 @@ theorem AssembledX.src {C : XEnv} {ι : Type} {E : ι → XEnv} (h : AssembledX 
     exact ⟨i, by rw [hE]; rfl, hexp n i hi n hself⟩
 
 /-- The empty environment's model, covered. -/
-theorem envModel_empty : ∃ m : EnvModelS V Env.empty, LfpCover m [] ∧ NatFacts Env.empty :=
-  ⟨EnvModelS.base, lfpCover_empty EnvModelS.base_lfpBlocks,
+theorem envModel_empty : ∃ m : EnvModel V Env.empty, LfpCover m [] ∧ NatFacts Env.empty :=
+  ⟨EnvModel.base, lfpCover_empty EnvModel.base_lfpBlocks,
     ⟨fun h => by rcases h with h | h | h <;> exact nomatch h⟩⟩
 
 /-- **Amalgamation** of a family that agrees on `C`. -/
@@ -113,7 +113,7 @@ theorem amalgamateX {C : XEnv} {ι : Type} {E : ι → XEnv} (h : AssembledX C E
     exact hc n i i' hn ⟨by rw [← hC]; exact hn.1, hs n hn.1 hn.2⟩ hs'
   | reads src R hall hsrc hexp hread =>
     -- each name's source model
-    have hex : ∀ n, ∃ mp : EnvModelS V (srcEnv E src n), LfpCover mp [] ∧
+    have hex : ∀ n, ∃ mp : EnvModel V (srcEnv E src n), LfpCover mp [] ∧
         NatFacts (srcEnv E src n) ∧
         ∀ i, src n = some i → ∀ d, ((E i).1.find? d).isSome = true → mp.M d = (m i).1 d := by
       intro n
@@ -167,11 +167,11 @@ theorem amalgamateX {C : XEnv} {ι : Type} {E : ι → XEnv} (h : AssembledX C E
     obtain ⟨mp, hcov, hnat, hac⟩ := ctxModel hread mm (fun n => (hmm n).1)
       (fun n => (hmm n).2.1) hleaf
     -- every proof, and every theorem's type, read off its source's
-    have hPL : ProofLeavesS C.1 MC := by
+    have hPL : ProofLeaves C.1 MC := by
       have key : ∀ {n ci}, C.1.find? n = some ci → ∃ i ci', src n = some i ∧
           (E i).1.find? n = some ci' ∧ Refines ci ci' ∧
-          (SemPropTypeS MC ci.toConstantVal.levelParams ci.toConstantVal.type ↔
-            SemPropTypeS (m i).1 ci'.toConstantVal.levelParams ci'.toConstantVal.type) := by
+          (SemPropType MC ci.toConstantVal.levelParams ci.toConstantVal.type ↔
+            SemPropType (m i).1 ci'.toConstantVal.levelParams ci'.toConstantVal.type) := by
         intro n ci hf
         have hn : (C.1.find? n).isSome = true := by rw [hf]; rfl
         obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp (hsrc n hn)
@@ -218,12 +218,12 @@ theorem streamEnv_isSome_base : ∀ (D : List Declaration) {E : Env} {n : Name},
 
 /-- **The step**: every model of the context extends to one of the own environment, with the
 same values on the context. -/
-theorem AcceptsX.step (hind : IndTierS V) {pins : List NatOpPinSet} {Γ Γ' : XEnv}
+theorem AcceptsX.step (hind : IndTier V) {pins : List NatOpPinSet} {Γ Γ' : XEnv}
     {D : List Declaration} (h : AcceptsX pins Γ D Γ') (m : MMod V Γ) :
     ∃ m' : MMod V Γ', ∀ n, StoresX Γ n → StoresX Γ' n ∧ m'.1 n = m.1 n := by
   obtain ⟨hΓ', hall, E, hrun⟩ := h
   obtain ⟨hPL, mp, hcov, hnat, hag⟩ := m.2
-  have hPL' : ProofLeavesS Γ.1 mp.M := hPL.agree mp.wf fun n hn => (hag n hn).symm
+  have hPL' : ProofLeaves Γ.1 mp.M := hPL.agree mp.wf fun n hn => (hag n hn).symm
   have key := pureRun_proofs hind hrun mp hcov hnat hPL'
   have henv : E = Γ'.1 := by rw [hrun.env, hΓ']
   rw [henv] at key
@@ -262,7 +262,7 @@ theorem LookAlike.symm {f g : Option ConstantInfo} (h : LookAlike f g) : LookAli
 on `C`. -/
 theorem ReadsX.semProp_iff {C E : XEnv} {ty : Expr} (h : ReadsX C E ty) (mC : MMod V C)
     (m : MMod V E) (hag : ∀ c, StoresX C c → StoresX E c → mC.1 c = m.1 c) (ps : List Name) :
-    SemPropTypeS mC.1 ps ty ↔ SemPropTypeS m.1 ps ty := by
+    SemPropType mC.1 ps ty ↔ SemPropType m.1 ps ty := by
   classical
   -- the names the type reads, as an environment
   let q : Name → Bool := fun x => decide (x ∈ ty.readNames)
@@ -310,7 +310,7 @@ theorem proofByX_val {C E E' : XEnv} {n : Name} (h : ProofByX C E E' n) (mC : MM
 variable (V) in
 /-- **Con-leche's models as a modular semantics.** -/
 @[expose, reducible] noncomputable def conlecheSemantics (pins : List NatOpPinSet)
-    (hind : IndTierS V) : ModularSemantics.{0, w} where
+    (hind : IndTier V) : ModularSemantics.{0, w} where
   Env := XEnv
   Name := Name
   Stores := StoresX

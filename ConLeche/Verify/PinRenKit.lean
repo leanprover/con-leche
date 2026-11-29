@@ -9,7 +9,7 @@ public section
 # Two copies of the pins, model-free (task NOTERM, L4)
 
 The syntactic half of `Model/BasisRename.lean`, moved out so that the value form
-(`Model/BasisRenameS.lean`) reads it without the `Term` reading: what a copy of a pin has of its
+(`Model/BasisRename.lean`) reads it without the `Term` reading: what a copy of a pin has of its
 pin (`PinCopy.cv`/`type_eq`/`inst`/`kind`/`ctor`/`ind`/`recr`), the relation on one constant
 (`ConstRen.len`/`inst`/`ctor`/`ind`), the positional level assignments (`substFn_pos`,
 `substFn_map_param_agree`), and the stored data a renaming keeps (`ProjOkT.ren`,

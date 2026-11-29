@@ -15,7 +15,7 @@ public section
 /-!
 # The extra rows of a new rule, at the run (task NOTERM, L5 Gen bulk, phase 3)
 
-`GenRuleInS` fields (`GenRecStageRun.lean`) discharged from the run:
+`GenRuleIn` fields (`GenRecStageRun.lean`) discharged from the run:
 
 * `genRun_pinDs` — the `pinDs` row: every parameter expression of a recursor's class is graded
   at every fitting prefix.  The stored recursor type is inferred at the constructors'
@@ -80,7 +80,7 @@ theorem frame_mkAppN_arg {d : Nat} :
   | [], _, h => ⟨h, fun i hi => absurd hi (Nat.not_lt_zero _)⟩
   | a :: as, f, h => by
     obtain ⟨hfa, hargs⟩ := frame_mkAppN_arg as (f := .app f a) h
-    obtain ⟨hf, ha⟩ := RulesS.Frame.app hfa
+    obtain ⟨hf, ha⟩ := Rules.Frame.app hfa
     refine ⟨hf, fun i hi => ?_⟩
     cases i with
     | zero => exact ha
@@ -110,19 +110,19 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 
 set_option maxHeartbeats 1600000 in
 -- the run at one recursor unfolded, then the stored type's inference opened to its major
-/-- **`GenRuleInS.pinDs` at a run**: every parameter expression of the recursor's class is
+/-- **`GenRuleIn.pinDs` at a run**: every parameter expression of the recursor's class is
 graded in the recursors' model at every fitting prefix (the stored type's inference). -/
 theorem genRun_pinDs
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
-    {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    {hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
-    {hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
+    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
+    {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
+    {hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
     (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules)) :
     (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default).member = none →
-    GenPinDsS (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
+    GenPinDs (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
         hS out pp) φ cv rP
       (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default) := by
   intro _
@@ -133,7 +133,7 @@ theorem genRun_pinDs
   rw [hidx]
   obtain ⟨-, -, -, hTf, hlpd, hres, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok0
   have hrP : pp.rulePrefixAt c = R.g.pre.length := (R.prefix_eq hg hc).1
-  have hag : AgreeOn envC mC.M (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out)
+  have hag : AgreeOn envC mC.M (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out)
       DB Dc mc cvc hC) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
   -- the stored type, its shape
   have hgty' : ConLeche.classGenRecTy R.g (R.rd.recCls.getD c 0) = some t.1.type := by rw [hty]; exact hgty

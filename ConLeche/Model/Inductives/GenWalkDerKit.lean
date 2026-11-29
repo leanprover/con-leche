@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Model.Inductives.GenWalkProgS
-public import ConLeche.Model.Inductives.ContFrameReadS
+public import ConLeche.Model.Inductives.GenWalkProg
+public import ConLeche.Model.Inductives.ContFrameRead
 public import ConLeche.Model.Inductives.TargetCallTie
 public import ConLeche.Model.Inductives.TargetNodeRb
 import ConLeche.Model.Inductives.GenWalkOutRun
@@ -23,7 +23,7 @@ The pieces the derived nodes' walked-field reading (`GenWalkDerRun.lean`) shares
   its key read back; below a stack's holes the call's one substitution is the read-back, up to
   annotations;
 * `openFits_evalTele` — a fit of a value telescope opens the telescope, field by field;
-* `FrameAtS.crestOpen` — a walked crest of a recorded container frame, at the frame's frame of
+* `FrameAt.crestOpen` — a walked crest of a recorded container frame, at the frame's frame of
   one enclosing valuation and a tuple: framed, its frames' domains placed and graded, the datum's
   fields opening it, each field set the crest's opened domain.
 -/
@@ -179,13 +179,13 @@ theorem openFits_evalTele {M : Name → List Nat → V} {φ : Name → Nat} :
 /-! ## A walked crest of a container frame, opened at one frame -/
 
 /-- **A walked crest, opened at the frame's frame of one enclosing valuation `σ₀` and a tuple
-`Y`** (`FrameAtS.crestRead`, `FrameAtS.crestDom` at the one-frame relation): the crest is framed,
+`Y`** (`FrameAt.crestRead`, `FrameAt.crestDom` at the one-frame relation): the crest is framed,
 a frame set holding the frame's frame has the crest's domains placed and graded, a fit `fs` of the
 datum's fields there opens the crest, and each field set is the crest's opened domain at the
 frame holding the earlier fields. -/
-theorem FrameAtS.crestOpen {env : Env} {m : EnvModelS V env} {ctx : NestCtx}
+theorem FrameAt.crestOpen {env : Env} {m : EnvModel V env} {ctx : NestCtx}
     {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
-    {D : LfpDatumS V} (F : FrameAtS m ctx prog us ds grp D) (hoff : OffBase env m.M)
+    {D : LfpDatum V} (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
     (φ : Name → Nat) {g j : Nat} (hg : g < D.k) (hj : j < D.nctors g) {cv : ConstantVal}
     {nF : Nat} {iT : Name}
     (hfc : env.find? (D.ctorName g j) = some (.ctorInfo cv D.nP nF iT)) {crest ty : Expr}
@@ -196,26 +196,26 @@ theorem FrameAtS.crestOpen {env : Env} {m : EnvModelS V env} {ctx : NestCtx}
     (hty : (pureOps .verified).inferType env (ctx.hiAt prog.length + grp.length) crest = .ok ty)
     (hsort : (pureOps .verified).ensureSort env (ctx.hiAt prog.length + grp.length) ty = .ok u)
     {σ₀ Y : Nat → V} (hgr : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
-    (hfit : FitsS (D.params (keyLvS D φ us)) (keyValsS m.M φ ds σ₀))
-    (hY : InTupleSpace (D.w (keyLvS D φ us)) D.N
-      (D.idx (keyLvS D φ us) (keyValsS m.M φ ds σ₀)) Y)
-    {fs : List V} (hfs : FitsS (D.fields (keyLvS D φ us) g j (keyValsS m.M φ ds σ₀)
-      (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y)) fs) :
+    (hfit : FitsS (D.params (keyLv D φ us)) (keyVals m.M φ ds σ₀))
+    (hY : InTupleSpace (D.w (keyLv D φ us)) D.N
+      (D.idx (keyLv D φ us) (keyVals m.M φ ds σ₀)) Y)
+    {fs : List V} (hfs : FitsS (D.fields (keyLv D φ us) g j (keyVals m.M φ ds σ₀)
+      (D.holes (keyLv D φ us) (keyVals m.M φ ds σ₀) Y)) fs) :
     nF = D.nF g j ∧ Frame (ctx.hiAt prog.length + grp.length) crest ∧
     ∃ P : (Nat → V) → Prop, P (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) ∧
-      FrameDomS m.M φ P crest ∧
+      FrameDom m.M φ P crest ∧
       OpenFits m.M φ crest (ctx.hiAt prog.length + grp.length)
         (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) fs ∧
       ∀ i, i < D.nF g j →
-        teleNth (D.fields (keyLvS D φ us) g j (keyValsS m.M φ ds σ₀)
-          (D.holes (keyLvS D φ us) (keyValsS m.M φ ds σ₀) Y)) i (fs.take i) =
+        teleNth (D.fields (keyLv D φ us) g j (keyVals m.M φ ds σ₀)
+          (D.holes (keyLv D φ us) (keyVals m.M φ ds σ₀) Y)) i (fs.take i) =
         evalF m.M φ (openDomE crest (ctx.hiAt prog.length + grp.length) i)
           (setFs (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y)
             (ctx.hiAt prog.length + grp.length) (fs.take i)) := by
   obtain ⟨hnF, hst, -, hTE⟩ := F.crestRead φ hg hj hfc hcr
   have hT := hTE σ₀ Y hfit hY
-  let R₀ : FrameRelS V := fun a b => a = σ₀ ∧ b = σ₀
-  have hR₀ : HoleRelAS 0 ctx prog (fun σ => σ = σ₀) R₀ :=
+  let R₀ : FrameRel V := fun a b => a = σ₀ ∧ b = σ₀
+  have hR₀ : HoleRelA 0 ctx prog (fun σ => σ = σ₀) R₀ :=
     { dom := fun _ _ h => ⟨h.1, h.2⟩
       agree := fun _ _ h l _ => by rw [h.1, h.2]
       symm := fun _ _ h => ⟨h.2, h.1⟩

@@ -1,13 +1,13 @@
 module
 
 public import ConLeche.Model.Inductives.NodeMonoTyRun
-public import ConLeche.Model.Inductives.GenRuleDecS
+public import ConLeche.Model.Inductives.GenRuleDec
 public import ConLeche.Verify.Inductives.PosKeyLeaves
 import ConLeche.Model.Inductives.GenNodeFamFit
 import ConLeche.Model.Inductives.GenOutLive
-import ConLeche.Model.Inductives.ContKeyS
+import ConLeche.Model.Inductives.ContKey
 import ConLeche.Model.Inductives.GenWalkSynRun
-import ConLeche.Model.Env.CanonCrestS
+import ConLeche.Model.Env.CanonCrest
 import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.EnvExt
@@ -17,7 +17,7 @@ public section
 /-!
 # The derived nodes' resolution invariant (task NOTERM, Gen bulk X7)
 
-What the derived nodes' walked-field reading (`GenWalkDerS`, `GenNodeLandDer.lean`) needs of
+What the derived nodes' walked-field reading (`GenWalkDer`, `GenNodeLandDer.lean`) needs of
 resolution, the analogue at a derived node of the root's (`rootCrest_res`, `posD_teleOut`,
 `GenWalkSynRun.lean`): at the walk's environment `env₁`,
 
@@ -70,9 +70,9 @@ theorem frameKey_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env
   have hinst := posD_frame_inst hfr
   obtain ⟨⟨nI, hnI⟩, hkty⟩ := hinst _ (ConLeche.headD_mem_of_ne_nil hne)
   obtain ⟨cvC, caps, tyC, hf, -, -⟩ := ConLeche.nestInstType_inv hnI
-  obtain ⟨_, -, hsp⟩ := familyKeyCheck_invS hf hkty
+  obtain ⟨_, -, hsp⟩ := familyKeyCheck_inv hf hkty
   have hdsR : ∀ a ∈ ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer (checkSpineAt_certsS hsp) a ha
+    obtain ⟨ta, hta⟩ := CertsF.infer (checkSpineAt_certs hsp) a ha
     exact res_of_rnf (Infer.rnf hta rfl) fun l hl =>
       (stackLeaf_good hS (funext hfind) hbase hst l (hleaf a ha l hl)).1
   refine ⟨hdsR, fun q hq => ?_⟩
@@ -211,8 +211,8 @@ theorem genRun_nodeRes (hN : NatFacts env)
     (hnd : p.memberNames.Nodup)
     (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
     (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (mC : EnvModelS V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (m₁ : EnvModelS V env₁)
+    (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
+    (m₁ : EnvModel V env₁)
     (R : GenRecRun .verified (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     {ns : List PosTree} (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t)

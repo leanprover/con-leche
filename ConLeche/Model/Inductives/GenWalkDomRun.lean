@@ -1,8 +1,8 @@
 module
 
-public import ConLeche.Model.Inductives.GenWalkFieldS
+public import ConLeche.Model.Inductives.GenWalkField
 import ConLeche.Semantics.EvalGen
-import ConLeche.Model.Inductives.BlockCtorsS
+import ConLeche.Model.Inductives.BlockCtors
 
 public section
 
@@ -29,8 +29,8 @@ variable {V : Type w} [SetTheory V]
 
 /-- **One recursive field read at the rule's frame** (see the module docstring). -/
 theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShape} {env₁ : Env}
-    {d : BlockDataS V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
-    (h : RootReadsS M₁ p env₁ d ψ ps c j) (hred : RedSoundS M₁ ψ env₁)
+    {d : BlockData V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
+    (h : RootReads M₁ p env₁ d ψ ps c j) (hred : RedSound M₁ ψ env₁)
     (hd : d.nP + d.k = (rootCtx p env₁).hiAt 0) (hnP : (rootCtx p env₁).nP = d.nP)
     (hM : AgreeOff env₁ (rootCtx p env₁).names M₁ M)
     {ks : List NestFieldKind} {nds : List Expr} {cur : Expr} {ts : List PosTree}
@@ -99,7 +99,7 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
     obtain ⟨-, -, hsp⟩ := (WD_mkAppN_iff _ _).mp hwd'
     rw [eval_mkAppN_appList] at hty'
     rw [eval_fvar, setFs_lt as (by omega), hσc,
-      LfpDatumS.holes_getD (show t < d.toLfp.k from htk)] at hsp hty'
+      LfpDatum.holes_getD (show t < d.toLfp.k from htk)] at hsp hty'
     rw [hI as hfit'.length_eq]
     exact fitsS_of_appList_lamTele _ _ _ (by rw [List.length_map, hlen, hnI htk]) hsp
       hty'.ne_pt

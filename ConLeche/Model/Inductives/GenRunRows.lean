@@ -4,8 +4,8 @@ public import ConLeche.Model.Inductives.GenRecExtra
 public import ConLeche.SetModel.PiTeleSort
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.PropWhen
-public import ConLeche.Model.Inductives.GenSplitS
-import ConLeche.Model.Inductives.CtorCrestS
+public import ConLeche.Model.Inductives.GenSplit
+import ConLeche.Model.Inductives.CtorCrest
 
 public section
 
@@ -13,14 +13,14 @@ public section
 # The remaining run rows of the generated stage, on values (task NOTERM, L5 Gen bulk F14)
 
 * `towerEndsPt_piTele_univ` — a walk's tower over a telescope ending in `univ w'` ends at `w'`
-  along a fit (the set-level fact the (S) row reads `FamNZS`'s tower clause with);
-* `genNZS_of` — the restated `GenNZS` (at a fitting recursor spine) from the class's reading:
-  the rule's constructor is the class datum's (`GenCtorIdS`), its family's stored type is the
-  member's former (`LfpCapsS`'s conclusion, `LfpReadsS`), the comparand levels are the class's on
-  the datum's level parameters (`GenCmpLvS`), and the former's zero-ness datum holds wherever
-  the datum's width is zero (`LfpCapsS`);
-* `GenBackLS`, `genBackLS_of` — the converse of the split at a LIVE class (`GenBackS` plus the
-  class's liveness: without it the class's index row `GenClsReadS.ids` does not apply), from the
+  along a fit (the set-level fact the (S) row reads `FamNZ`'s tower clause with);
+* `genNZS_of` — the restated `GenNZ` (at a fitting recursor spine) from the class's reading:
+  the rule's constructor is the class datum's (`GenCtorId`), its family's stored type is the
+  member's former (`LfpCaps`'s conclusion, `LfpReads`), the comparand levels are the class's on
+  the datum's level parameters (`GenCmpLv`), and the former's zero-ness datum holds wherever
+  the datum's width is zero (`LfpCaps`);
+* `GenBackL`, `genBackLS_of` — the converse of the split at a LIVE class (`GenBack` plus the
+  class's liveness: without it the class's index row `GenClsRead.ids` does not apply), from the
   class's reading and the stored type's facts; `closeTelescope_append`, `closeOk_append_left`,
   `evalTele_closeTelescope_prefix` (a closed telescope's prefix reads as the opened prefix).
 -/
@@ -48,7 +48,7 @@ theorem towerEndsPt_piTele_univ {w : Nat} : ∀ {n : Nat} {T : TeleS V n} {w' : 
     rw [piTele_cons] at h
     rcases h with h | ⟨A', B', heq, hB'⟩
     · exact absurd h IsTy_piV.ne_pt
-    have hp := towerPath_of_fitsS w' (T := .cons A T) hfit
+    have hp := towerPath_of_fits w' (T := .cons A T) hfit
     rw [piTele_cons] at hp
     have hs := hp.strict
     have hB : ∀ x, x ∈ˢ A → ∃ y, y ∈ˢ piTele (T x) fun _ => (univ w' : V) :=
@@ -78,12 +78,12 @@ theorem towerEndsPt_piTele2_univ {w w' n m : Nat} {P : TeleS V n} {I : List V �
 section NZ
 
 variable {Mc M' : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
-  {Gm : (Name → Nat) → GenFamS V Mc K nT}
+  {Gm : (Name → Nat) → GenFam V Mc K nT}
 
 /-- **The comparand levels are the class's** on its datum's level parameters (the level row of
 the rule's constructor at its class: the recursor's levels at a member class, the major's levels
 at an outside one). -/
-@[expose] def GenCmpLvS (env : Env) (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat)
+@[expose] def GenCmpLv (env : Env) (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat)
     (cv : ConstantVal) (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
   ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
@@ -93,17 +93,17 @@ at an outside one). -/
           (cmpLevels rl cnP cv cvj rP us) q =
         (Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c q
 
-/-- **`GenNZS` from the class's reading**: the rule's constructor is the class datum's
-(`GenCtorIdS`, whose `LfpCapsS` puts its conclusion at the member's former), the former's stored
-type reads as the datum's tower (`LfpReadsS` at `M'`), and the comparand levels are the class's
-(`GenCmpLvS`).  At a fitting spine the class is live, so its parameters and indices fit the
-tower: a tower ending at a nonzero universe there ends at the datum's width (`FamNZS`'s tower
-clause), and a never-zero sort is never the zero width (`LfpCapsS`'s zero-ness datum). -/
+/-- **`GenNZ` from the class's reading**: the rule's constructor is the class datum's
+(`GenCtorId`, whose `LfpCaps` puts its conclusion at the member's former), the former's stored
+type reads as the datum's tower (`LfpReads` at `M'`), and the comparand levels are the class's
+(`GenCmpLv`).  At a fitting spine the class is live, so its parameters and indices fit the
+tower: a tower ending at a nonzero universe there ends at the datum's width (`FamNZ`'s tower
+clause), and a never-zero sort is never the zero width (`LfpCaps`'s zero-ness datum). -/
 theorem genNZS_of {env : Env} (hwf : ConLeche.EnvWF env) (hS : ∀ ψ, (Gm ψ).Split)
     {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule} (hc : c < K)
-    (hsp : GenSpineS M' Gm φ cv mI rP c) (hid : GenCtorIdS env Gm rl c)
-    (hrd : ∀ ψ, LfpReadsS env M' ((Gm ψ).C.D c)) (hcmp : GenCmpLvS env Gm φ cv rP rl c) :
-    GenNZS env M' Gm φ cv mI rP rl c := by
+    (hsp : GenSpine M' Gm φ cv mI rP c) (hid : GenCtorId env Gm rl c)
+    (hrd : ∀ ψ, LfpReads env M' ((Gm ψ).C.D c)) (hcmp : GenCmpLv env Gm φ cv rP rl c) :
+    GenNZ env M' Gm φ cv mI rP rl c := by
   intro us hus cvj cnP cnF iT hfj hnz xs a hxl hfit
   obtain ⟨hl, hids, -, -⟩ := genMajor_of_split hS hc hsp hus hfit
   obtain ⟨j, hj, hname, -, hcaps, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
@@ -114,7 +114,7 @@ theorem genNZS_of {env : Env} (hwf : ConLeche.EnvWF env) (hS : ∀ ψ, (Gm ψ).S
   obtain ⟨cvM, capsM, hfM, hlpsM, hcnt, -, hval, hwcong⟩ := hrd _ _ hm
   obtain ⟨cvT, caps, hfam, -, hdisj⟩ := hnz
   have hpr := ConLeche.piResult_getAppFn_of_stripPis _ hstrip
-  simp only [ctorTypeFamilyS, hpr, ConLeche.ctorFamily, hfM, Option.some.injEq,
+  simp only [ctorTypeFamily, hpr, ConLeche.ctorFamily, hfM, Option.some.injEq,
     Prod.mk.injEq] at hfam
   obtain ⟨rfl, rfl⟩ := hfam
   -- the comparand assignment agrees with the class's on the former's level parameters
@@ -147,7 +147,7 @@ theorem genNZS_of {env : Env} (hwf : ConLeche.EnvWF env) (hS : ∀ ψ, (Gm ψ).S
     have hpars := (((Gm (Level.assign cv.levelParams (lv φ us))).ok.cl c hc).parsFit _ hm _ _).mpr hl.2
     exact hw0' ((towerEndsPt_piTele2_univ htow hpars hids).trans hw0)
 
-/-! ## 3. The converse of the split (`GenBackS`) -/
+/-! ## 3. The converse of the split (`GenBack`) -/
 
 /-- A closed telescope of appended binders closes the first binders over the rest. -/
 theorem closeTelescope_append (body : Expr) : ∀ (bs cs : List Expr) (i : Nat),
@@ -184,12 +184,12 @@ theorem evalTele_closeTelescope_prefix {M : Name → List Nat → V} {φ : Name 
   rw [closeTelescope_append body bs cs 0]
   exact (evalTele_closeTelescope ρ bs (closeOk_append_left body bs cs 0 h)).1
 
-/-- **The converse of the split, at a live class** (`GenBackS` with the class's liveness, which a
+/-- **The converse of the split, at a live class** (`GenBack` with the class's liveness, which a
 fitting constructor spine gives): a fitting prefix, indices fitting the class's index telescope
 and a major in the class's former make a fitting recursor spine.  At the generated family
 `genFamOf` of a run's generator, its stored types `tys` the generated ones. -/
-@[expose] def GenBackLS {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
-    (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V Mc K nT)
+@[expose] def GenBackL {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
+    (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFam V Mc K nT)
     (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
     ∀ (xs is : List V) (x : V), xs.length = rP →
@@ -204,13 +204,13 @@ and a major in the class's former make a fitting recursor spine.  At the generat
       FitsS (teleS M' φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
         (xs ++ is ++ [x])
 
-/-- **`GenBackLS` at the generated family**, from the class's reading (`GenClsReadS`, its index
+/-- **`GenBackL` at the generated family**, from the class's reading (`GenClsRead`, its index
 row `ids` reversed as given) and the stored type's facts: it is the generated type of its class
 (`htys`), its constants resolve in the constructors' environment (the model `M'` agreeing with
 `m.M` there) and its level parameters are defined. -/
-theorem genBackLS_of {envC : Env} {m : EnvModelS V envC} {M' : Name → List Nat → V}
+theorem genBackLS_of {envC : Env} {m : EnvModel V envC} {M' : Name → List Nat → V}
     (hag : AgreeOn envC m.M M') {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead}
-    {K : Nat} {tys : Nat → Expr} {C : (Name → Nat) → TgtClsS V}
+    {K : Nat} {tys : Nat → Expr} {C : (Name → Nat) → TgtCls V}
     {hC : ∀ ψ, (C ψ).Ok m.M K} {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat}
     (hty : cv.type = tys c) (hmI : mI = genNT g rd c) (hrP : rP = g.pre.length)
     (hcls : genClsOf rd c < g.cls.length)
@@ -219,9 +219,9 @@ theorem genBackLS_of {envC : Env} {m : EnvModelS V envC} {M' : Name → List Nat
     (hres : (tys c).constsResolve envC = true)
     (hlps : (tys c).allLevelParamsDefined cv.levelParams = true)
     (hR : ∀ us : List Level, us.length = cv.levelParams.length →
-      GenClsReadS m (Level.assign cv.levelParams (lv φ us)) g rd
+      GenClsRead m (Level.assign cv.levelParams (lv φ us)) g rd
         (C (Level.assign cv.levelParams (lv φ us))) c) :
-    GenBackLS M' (fun ψ => genFamOf m.M g rd K tys ψ (C ψ) (hC ψ)) φ cv mI rP c := by
+    GenBackL M' (fun ψ => genFamOf m.M g rd K tys ψ (C ψ) (hC ψ)) φ cv mI rP c := by
   intro us hus xs is x hxl hpre hlive hids hx
   -- move both fits to the stored type at `m.M`, `ψ`
   have hmove : ∀ n, evalTele M' φ σ₀ n ρ₀ (cv.type.instantiateLevelParams cv.levelParams us) =

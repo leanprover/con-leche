@@ -25,7 +25,7 @@ closure), opens binders above the stack's holes (never a key's leaf: keys are sc
 them), and instantiates crests at a key and at the frame's holes (`fvarLeaves_nestCrest`).
 
 The true valuation's reading of these leaves (each leaf's value in its type) is the semantic
-half (`Model/Inductives/NodeTrueValS.lean`).
+half (`Model/Inductives/NodeTrueVal.lean`).
 -/
 
 namespace ConLeche

@@ -54,7 +54,7 @@ theorem modular_posModels (V : Type w) [SetTheory V]
     (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
     (hok : ∀ j ≤ i, LocalOk pins dev j) :
     ∃ base : Nat → Name → List Nat → V,
-      (∀ j ≤ i, ∃ mp : EnvModelS V (dev j).own, mp.M = base j ∧ OffBase (dev j).own mp.M) ∧
+      (∀ j ≤ i, ∃ mp : EnvModel V (dev j).own, mp.M = base j ∧ OffBase (dev j).own mp.M) ∧
       (∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
         (dev j).src n ≤ i ∧ base j n = base ((dev j).src n) n) ∧
       (∀ j ≤ i, ∀ b < j, ∀ n, ((dev j).context.find? n).isSome = true → Agree dev j b n →

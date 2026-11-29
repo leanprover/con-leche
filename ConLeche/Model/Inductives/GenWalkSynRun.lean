@@ -5,8 +5,8 @@ public import ConLeche.Verify.EnvExt.Reads
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Shift
 import ConLeche.Model.Inductives.NestPosOut
-import ConLeche.Model.Inductives.GenWalkFieldS
-import ConLeche.Model.Env.CanonCrestS
+import ConLeche.Model.Inductives.GenWalkField
+import ConLeche.Model.Env.CanonCrest
 public import ConLeche.Model.Inductives.BlockAccSyn
 public import ConLeche.Model.Inductives.GenCallData
 import ConLeche.Verify.Inductives.GenRecScoped
@@ -24,7 +24,7 @@ public section
 /-!
 # The root walk's field outputs, syntactically (task NOTERM, wave B, L5 Gen bulk, phase 4)
 
-What the model-free field reading `GenWalkSynS` (`GenWalkBlkRun.lean`) reads off the positivity
+What the model-free field reading `GenWalkSyn` (`GenWalkBlkRun.lean`) reads off the positivity
 derivation of a root telescope (`posD_teleOut`, from `posD_fieldOut`): each walked normal form
 is bvar-closed, scoped at its depth and resolves where the field does (the walk's whnf keeping
 the three, `hwb`/`hws`/`hwr`), and its kind fixes its shape (`FieldOut`): an ordinary field's

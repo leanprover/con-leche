@@ -4,14 +4,14 @@ import ConLeche.Model.IotaReadSem
 public import ConLeche.Model.Install
 public import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.InstLevels
-import ConLeche.Model.RulesS.IotaSound
+import ConLeche.Model.Rules.IotaSound
 
 public section
 
 /-!
 # From an environment model to a model of the input (task #617; task NOTERM, L6b)
 
-The proofs' invariant carries an environment model `m : EnvModelS V env` of the environment the
+The proofs' invariant carries an environment model `m : EnvModel V env` of the environment the
 checker builds; `IsModel V model R` (`ConLeche/IsModel.lean`) is the public notion, over the input.
 The model `m.M` is already positional and the evaluation is the public `Expr.eval`, so the bridge
 reads the clauses off the model's laws:
@@ -26,8 +26,8 @@ reads the clauses off the model's laws:
   by the base valuation off the stored names (`OffBase`, `Model/Install.lean`).
 
 `isModel_of_envModelS_eqReads`: at a model reading `Eq` as equality, the input's records have a
-model; `isModel_of_envModelS`: so at a model valued as the base off the stored names
-(`EnvModelS.normalize` makes one).
+model; `isModel_of_envModel`: so at a model valued as the base off the stored names
+(`EnvModel.normalize` makes one).
 -/
 
 namespace ConLeche
@@ -46,8 +46,8 @@ triple application of `Eq`'s value at that universe is the truth value of their 
     app (app (app (model eqName [k]) T) L) R = eqv L R
 
 /-- **An environment model valued as the base off the stored names reads `Eq` as equality**: a
-stored `Eq` by its law (`EqLawS`), an unstored one by the base valuation (`eqRel`). -/
-theorem eqReads_of_offBase {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M) :
+stored `Eq` by its law (`EqLaw`), an unstored one by the base valuation (`eqRel`). -/
+theorem eqReads_of_offBase {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) :
     EqReads m.M := by
   intro k T L R hT hL hR
   cases hfe : env.find? eqName with
@@ -67,7 +67,7 @@ prefix is shared; the fields' domains are the constructor's up to equivalent lev
 consumed annotations, whose meaning — the identity on a type — is read in the constructor's own
 telescope (graded by its type law), which a plain rule's parameters fit through the recursor's
 parameter domains (`paramsAnnEq`). -/
-theorem fits_rule_transfer {env : Env} (m : EnvModelS V env)
+theorem fits_rule_transfer {env : Env} (m : EnvModel V env)
     {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {cvj : ConstantVal} {cnP nF0 : Nat}
     {T0 : Name} (hfj : env.find? rl.ctor = some (.ctorInfo cvj cnP nF0 T0))
     {pre : List Expr} {rest : Expr} (hpre : cv.type.stripPis rP = some (pre, rest))
@@ -109,7 +109,7 @@ theorem fits_rule_transfer {env : Env} (m : EnvModelS V env)
   have hxR : FitsS (evalTele m.M φ σ₀ rP ρ₀ cv.type) xs := by
     rw [evalTele_foldr_body pre _ rest, ← hpreEq] at hx
     exact fitsS_len hprel hx
-  have hxT := RulesS.fitsS_evalTele_take cnP rP ρ₀ hcr hxR
+  have hxT := Rules.fitsS_evalTele_take cnP rP ρ₀ hcr hxR
   rw [hrdEq] at hxT
   obtain ⟨hwdC, -⟩ := m.const_at hfj (us := cvj.levelParams.map .param) (by simp [ConstantInfo.toConstantVal]) φ σ₀ ρ₀
   simp only [ConstantInfo.toConstantVal, Expr.instantiateLevelParams_self] at hwdC
@@ -161,7 +161,7 @@ theorem foldr_forallE_app_inj : ∀ {ds ds' : List Expr} {f a f' a' : Expr},
 /-- **A rule that reads holds**: its ι equation read off the recursor's type is the stored one
 up to the fields' domains, whose fits are the stored one's (`fits_rule_transfer`), where the two
 sides are one member of a type (`Model.ruleEq_sides`); `Eq` reads as equality. -/
-theorem iotaEqOf_holdsE {env : Env} (m : EnvModelS V env) (heqR : EqReads m.M)
+theorem iotaEqOf_holdsE {env : Env} (m : EnvModel V env) (heqR : EqReads m.M)
     {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hf : env.find? cv.name = some (.recInfo cv mI rP isK rules))
     {i : Nat} {rl : RecRule} (hrl : rules[i]? = some rl)
@@ -218,7 +218,7 @@ theorem iotaEqOf_holdsE {env : Env} (m : EnvModelS V env) (heqR : EqReads m.M)
   exact ⟨IsTy_eqv _ _, pt_mem_eqv_self _⟩
 
 /-- `iotaEqOf_holdsE` at a model valued as the base off the stored names. -/
-theorem iotaEqOf_holds {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
+theorem iotaEqOf_holds {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
     {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hf : env.find? cv.name = some (.recInfo cv mI rP isK rules))
     {i : Nat} {rl : RecRule} (hrl : rules[i]? = some rl)
@@ -230,7 +230,7 @@ theorem iotaEqOf_holds {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M
 /-- **A quotient eliminator's rule reads**: a stored quotient constant is its pin at its own
 names (`basis_pinned`), and so is the stored `Quot.mk`; the pins' rules read
 (`quotLift_reads`, `quotInd_reads`). -/
-theorem quot_reads {env : Env} (m : EnvModelS V env)
+theorem quot_reads {env : Env} (m : EnvModel V env)
     {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hf : env.find? cv.name = some (.recInfo cv mI rP isK rules)) {k : QuotKind}
     {cvq : ConstantVal} (hq : ConstantInfo.recInfo cv mI rP isK rules = quotAt k cvq)
@@ -311,7 +311,7 @@ theorem quot_reads {env : Env} (m : EnvModelS V env)
 
 /-- **The bridge**: at an environment model reading `Eq` as equality, every stored record holds
 (`RecordsStored`): the input has a model. -/
-theorem isModel_of_envModelS_eqReads {R : ConstantInfo → Prop} {env : Env} (m : EnvModelS V env)
+theorem isModel_of_envModelS_eqReads {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
     (heqR : EqReads m.M) (hrec : RecordsStored R env) : IsModel V m.M R := by
   intro c hc vals hl
   obtain ⟨ci, hf, ⟨hcv, hdef, hrc, -⟩, hreads⟩ := hrec c hc
@@ -344,14 +344,14 @@ theorem isModel_of_envModelS_eqReads {R : ConstantInfo → Prop} {env : Env} (m 
 
 /-- **The bridge**: at an environment model valued as the base off the stored names, every
 stored record holds (`RecordsStored`): the input has a model. -/
-theorem isModel_of_envModelS {R : ConstantInfo → Prop} {env : Env} (m : EnvModelS V env)
+theorem isModel_of_envModel {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
     (hoff : OffBase env m.M) (hrec : RecordsStored R env) : IsModel V m.M R :=
   isModel_of_envModelS_eqReads m (eqReads_of_offBase m hoff) hrec
 
 /-- **The bridge**, at any environment model: re-valued off the stored names
-(`EnvModelS.normalize`), it is a model of the input. -/
-theorem isModel_of_envModelS' {R : ConstantInfo → Prop} {env : Env} (m : EnvModelS V env)
+(`EnvModel.normalize`), it is a model of the input. -/
+theorem isModel_of_envModelS' {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
     (hrec : RecordsStored R env) : ∃ model, IsModel V model R :=
-  ⟨_, isModel_of_envModelS m.normalize (EnvModelS.normalize_offBase m) hrec⟩
+  ⟨_, isModel_of_envModel m.normalize (EnvModel.normalize_offBase m) hrec⟩
 
 end ConLeche

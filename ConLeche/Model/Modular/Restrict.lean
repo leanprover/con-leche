@@ -29,7 +29,7 @@ variable {V : Type w} [SetTheory V] {C : Env} {E R : Name → Env}
 include S
 
 /-- **The context's model**, at the values `MC`. -/
-noncomputable def model : EnvModelS V C where
+noncomputable def model : EnvModel V C where
   wf := S.wf
   M := MC
   const_ty := S.const_ty
@@ -75,7 +75,7 @@ end CtxSrc
 at the values `MC`, wherever they are the sources' on the names read alike. -/
 theorem ctxModel {V : Type w} [SetTheory V] {C : Env} {E R : Name → Env}
     {MC : Name → List Nat → V}
-    (hread : CtxRead C E R) (m : (n : Name) → EnvModelS V (E n)) (hcov : ∀ n, LfpCover (m n) [])
+    (hread : CtxRead C E R) (m : (n : Name) → EnvModel V (E n)) (hcov : ∀ n, LfpCover (m n) [])
     (hnat : ∀ n, NatFacts (E n))
     (hleaf : ∀ n, (C.find? n).isSome = true → ∀ d, ((R n).find? d).isSome = true →
       MC d = (m n).M d) :

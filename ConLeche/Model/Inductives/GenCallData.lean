@@ -11,7 +11,7 @@ public section
 `genCtor_at` — recursor `c`'s `j`-th constructor at the run: its class, the class's checked
 major and table entries, the generator's constructor `x` (`genCtorAt`) with its run
 (`ClassCtorRun`) and its generated rule.  The call's decoding (`genCall_data`) was a
-reading; on values a call is `genIhdS` (`GenRecAssembly.lean`).
+reading; on values a call is `genIhd` (`GenRecAssembly.lean`).
 -/
 
 namespace ConLeche.Model

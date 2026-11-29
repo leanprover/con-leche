@@ -27,7 +27,7 @@ statements are these at `pins := natOpPinSets`.
 namespace ConLeche.Cached
 
 open ConLeche ConLeche.Semantics SetTheory ConLeche.SetModel
-open ConLeche.Model (EnvModelS IndTierS FoldInvS)
+open ConLeche.Model (EnvModel IndTier FoldInv)
 
 universe w
 variable {V : Type w} [SetTheory V]
@@ -36,14 +36,14 @@ variable {pins : List NatOpPinSet}
 /-- **Acceptance**: what the fold accepts carries the model. -/
 theorem checkDecls_inv {ds : Array Declaration} {env' : Env}
     (h : checkDecls .verified pins maxNatSize ds = .ok env') :
-    FoldInvS V env' := by
+    FoldInv V env' := by
   obtain ⟨n, fe, r, rfl⟩ := checkDecls_run .verified h
-  exact declsRun_model (V := V) (ConLeche.Model.indTier) r rfl ConLeche.Model.FoldInvS.empty
+  exact declsRun_model (V := V) (ConLeche.Model.indTier) r rfl ConLeche.Model.FoldInv.empty
 
 /-- **Acceptance**: what the fold accepts carries the model. -/
 theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
     (h : checkDecls .verified pins maxNatSize ds = .ok env') :
-    Nonempty (EnvModelS V env') :=
+    Nonempty (EnvModel V env') :=
   (checkDecls_inv h).nonempty
 
 /-- **The fold's letter about `Empty`**: the checker, running a

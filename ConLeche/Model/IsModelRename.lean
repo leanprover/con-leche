@@ -29,7 +29,7 @@ universe w
 variable {V : Type w} [SetTheory V]
 
 /-- **A constant holds where a stored constant it renames holds** (see the module docstring). -/
-theorem modelOf_renamed {env : Env} (m : Model.EnvModelS V env)
+theorem modelOf_renamed {env : Env} (m : Model.EnvModel V env)
     {model : Name → List Nat → V} (hag : AgreeOn env m.M model)
     {ci c : ConstantInfo} (hf : env.find? c.name = some ci)
     (hr : RenamedAs ci c) : ModelOf model c := by
@@ -63,12 +63,12 @@ theorem modelOf_renamed {env : Env} (m : Model.EnvModelS V env)
 
 /-- **The bridge at a model agreeing with an environment model on the stored names**, reading
 `Eq` as equality: the input's records hold there. -/
-theorem isModel_of_agree {R : ConstantInfo → Prop} {env : Env} (m : Model.EnvModelS V env)
+theorem isModel_of_agree {R : ConstantInfo → Prop} {env : Env} (m : Model.EnvModel V env)
     (hrec : RecordsStored R env) {model : Name → List Nat → V} (hag : AgreeOn env m.M model)
     (heq : EqReads model) : IsModel V model R :=
   isModel_of_envModelS_eqReads
     (m.agree hag (m.laws.agree m.wf hag) fun D hD =>
-      Model.LfpOkS.transport m.wf hag (fun _ _ hf _ => hf) (m.lfp_ok D hD))
+      Model.LfpOk.transport m.wf hag (fun _ _ hf _ => hf) (m.lfp_ok D hD))
     heq hrec
 
 end ConLeche

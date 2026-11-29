@@ -12,7 +12,7 @@ import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Model.Inductives.GenRuleSyn
 import ConLeche.Model.Inductives.GenCallKit
 import ConLeche.Model.Inductives.GenRecPreRun
-import ConLeche.Model.Inductives.BlockReadS
+import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Model.Inductives.GenExtraRows
 import ConLeche.Verify.InstLevels
 
@@ -21,12 +21,12 @@ public section
 /-!
 # The declared constructors' readings at a run (Gen bulk phase 2, sub-lane G5)
 
-`genRun_decl` — `GenStageInputsS.decl` (`GenRecStageRun.lean`): every class's `j`-th declared
-constructor reads as its clause (`GenDeclS`, `genDeclS_of`), with every syntactic input of
+`genRun_decl` — `GenStageInputs.decl` (`GenRecStageRun.lean`): every class's `j`-th declared
+constructor reads as its clause (`GenDecl`, `genDeclS_of`), with every syntactic input of
 `genDeclS_of` from the run (`GenRecRun.ctor_decl`: `ClassCtorRun.hD`), the clause records
-(`LfpCtorReadsS`/`LfpCapsS` of the class's datum, `TgtOutClsS.ctor_at`), the block's links
-(`GenBlockLinkS`, `GenOutLinkS`, `GenMemCtorsS`) and the environment's well-formedness; the
-result indices' reading (`GenDeclResS`) stays the block install's.
+(`LfpCtorReads`/`LfpCaps` of the class's datum, `TgtOutCls.ctor_at`), the block's links
+(`GenBlockLink`, `GenOutLink`, `GenMemCtors`) and the environment's well-formedness; the
+result indices' reading (`GenDeclRes`) stays the block install's.
 -/
 
 namespace ConLeche.Model
@@ -43,7 +43,7 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 
 /-- A recorded clause's constructor `j` of member `t`: stored at the clause's parameter and
 field counts, with its binders. -/
-theorem lfp_ctor_stored {env : Env} {m : EnvModelS V env} {D : LfpDatumS V} (hD : D ∈ m.lfpBlocks)
+theorem lfp_ctor_stored {env : Env} {m : EnvModel V env} {D : LfpDatum V} (hD : D ∈ m.lfpBlocks)
     {t j : Nat} (ht : t < D.k) (hj : j < D.nctors t) :
     ∃ cv iT, env.find? (D.ctorName t j) = some (.ctorInfo cv D.nP (D.nF t j) iT) ∧
       (cv.type.stripPis (D.nP + D.nF t j)).isSome = true := by
@@ -55,19 +55,19 @@ theorem lfp_ctor_stored {env : Env} {m : EnvModelS V env} {D : LfpDatumS V} (hD 
     injection hf' with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
   exact ⟨cv, iT, hf, by rw [hs]; rfl⟩
 
-/-- **`GenStageInputsS.decl` at a run**: every class's declared constructors read as the
-clause's, from the run, the records, the links and `GenDeclResS`. -/
+/-- **`GenStageInputs.decl` at a run**: every class's declared constructors read as the
+clause's, from the run, the records, the links and `GenDeclRes`. -/
 theorem genRun_decl
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hg : ConLeche.ClassGenScoped R.g)
-    (L : GenBlockLinkS mC R.g R.rd out.length DB)
-    (O : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
-    (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (hres : ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
-      GenDeclResS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c j) :
-    ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
-      GenDeclS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c j := by
+    (L : GenBlockLink mC R.g R.rd out.length DB)
+    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
+    (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hres : ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      GenDeclRes mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j) :
+    ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      GenDecl mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j := by
   intro ψ c hc j hj
   -- the generator's constructor and the major's
   have hjg := genRun_nCtS R mC hM O ψ c hc j hj
@@ -78,14 +78,14 @@ theorem genRun_decl
   obtain ⟨ctor, hctor, hcv, hnF, hD0⟩ := R.ctor_decl hx
   have hdc : ∀ a ∈ (genCi R.g R.rd c).ds, a.looseBVarsBounded 0 = true :=
     fun a ha => (hg.ds (genClsOf R.rd c) a ha).2
-  simp only [TgtClsS.nCt] at hj
+  simp only [TgtCls.nCt] at hj
   cases hm : (genCi R.g R.rd c).member with
   | some t =>
     have hs' : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
       simp only [genCi] at hm; rw [hm]; rfl
     obtain ⟨h1, h2, h3, -⟩ := genClsS_member (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
       (mc := mc) (cvc := cvc) hs'
-    have hmt : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c = t := by
+    have hmt : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c = t := by
       rw [h3]; simp only [genCi] at hm; rw [hm]; rfl
     obtain ⟨ht, -, hlv, hds, -⟩ := L.mem c hc t hm
     have hjD : j < DB.nctors t := by rw [h1, hmt] at hj; exact hj
@@ -97,11 +97,11 @@ theorem genRun_decl
       injection hf' with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
     have hT0 : ConLeche.targetCtorAt (genCi R.g R.rd c) ctor.1 = ctor.1.type := by
       simp [ConLeche.targetCtorAt, hm]
-    refine genDeclS_of (C := genClsS mC.M ψ R.g R.rd DB Dc mc cvc) (T0 := ctor.1.type)
+    refine genDeclS_of (C := genCls mC.M ψ R.g R.rd DB Dc mc cvc) (T0 := ctor.1.type)
       (cv := ctor.1) (iT := iT) ?_ ?_ ?_ ?_ ?_ ?_ ?_ hdc ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · rw [h1]; exact L.hD
     · rw [h1, hmt]; exact ht
-    · simp only [TgtClsS.nCt]; rw [h1, hmt]; exact hjD
+    · simp only [TgtCls.nCt]; rw [h1, hmt]; exact hjD
     · rw [h1, hmt, hnm]; exact hf
     · rw [h1, hmt]; exact hs
     · rw [h2, h1]; exact declared_lev_member mC.M ψ DB.nP ctor.1.type
@@ -112,7 +112,7 @@ theorem genRun_decl
     · rw [h1, hmt, hcv, hnm]
     · rw [h1, h2, hlv, List.map_map]; rfl
     · exact (genClsReadS_member (Dc := Dc) (mc := mc) (cvc := cvc) (ψ := ψ) hg L hc hm).ps_eq
-    · have := hres ψ c hc j (by simp only [TgtClsS.nCt]; rw [h1, hmt]; exact hjD)
+    · have := hres ψ c hc j (by simp only [TgtCls.nCt]; rw [h1, hmt]; exact hjD)
       exact this
   | none =>
     obtain ⟨hrec, hul, hlen, hidx, hids⟩ := O c hc hm
@@ -130,16 +130,16 @@ theorem genRun_decl
     have hdef : ctor.1.type.allLevelParamsDefined ctor.1.levelParams = true := hwf.2.1
     have hul' : (genCi R.g R.rd c).lvls.length = ctor.1.levelParams.length := by
       rw [hul, hlpI, hlpC]
-    have hψ : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c = Level.assign ctor.1.levelParams
+    have hψ : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c = Level.assign ctor.1.levelParams
         ((genCi R.g R.rd c).lvls.map (Level.eval ψ)) := by
       rw [h2, hlpI, ← hlpC]; rfl
     have hname := ConLeche.Env.find?_name hf
-    refine genDeclS_of (C := genClsS mC.M ψ R.g R.rd DB Dc mc cvc)
+    refine genDeclS_of (C := genCls mC.M ψ R.g R.rd DB Dc mc cvc)
       (T0 := ctor.1.type.instantiateLevelParams ctor.1.levelParams (genCi R.g R.rd c).lvls)
       (cv := ctor.1) (iT := iT) ?_ ?_ ?_ ?_ ?_ ?_ ?_ hdc ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · rw [h1]; exact hrec.hD
     · rw [h1, h3]; exact hrec.hmm
-    · simp only [TgtClsS.nCt]; rw [h1, h3]; exact hjD
+    · simp only [TgtCls.nCt]; rw [h1, h3]; exact hjD
     · rw [h1, h3, ← hnPc, ← hnF']; exact hf
     · rw [h1, h3]; exact hs0
     · rw [hψ, h1]; exact declared_lev_out mC.M ψ (Dc c).nP hul' hdef
@@ -152,7 +152,7 @@ theorem genRun_decl
       exact (map_assign_self (by rw [hlpC, ← hlpI]; exact hrec.hnd)
         (by simp [hul'])).symm
     · exact (genClsReadS_out (DB := DB) (ψ := ψ) hm hrec hul hlen hidx (hids ψ)).ps_eq
-    · have := hres ψ c hc j (by simp only [TgtClsS.nCt]; rw [h1, h3]; exact hjD)
+    · have := hres ψ c hc j (by simp only [TgtCls.nCt]; rw [h1, h3]; exact hjD)
       exact this
 
 /-! ## The declared result indices from the block's records -/
@@ -301,10 +301,10 @@ theorem alpd_getAppArgs {ps : List Name} :
   | .lam _ _, _, _, hb | .forallE _ _, _, _, hb | .letE _ _ _, _, _, hb | .lit _, _, _, hb
   | .proj _ _ _, _, _, hb => by simp [Expr.getAppArgs] at hb
 
-variable {env : Env} {m : EnvModelS V env} {ψ : Name → Nat} {g : ClassGen} {rd : ClassRead}
-  {C : TgtClsS V} {c j : Nat}
+variable {env : Env} {m : EnvModel V env} {ψ : Name → Nat} {g : ClassGen} {rd : ClassRead}
+  {C : TgtCls V} {c j : Nat}
 
-/-- **`GenDeclResS` from the block install's `LfpResIdxS`**: the declared type `x.tyD =
+/-- **`GenDeclRes` from the block install's `LfpResIdx`**: the declared type `x.tyD =
 instPisWith ds T0`, opened at the rule prefix, has as its conclusion's index arguments the
 stored constructor type's (`getAppArgs_openPisAtFvars`, `getAppArgs_instPisWith`, the levels
 `hlevA`), read at the class's parameters and the fields. -/
@@ -326,7 +326,7 @@ theorem genDeclResS_of (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
     (hps : ∀ xs : List V, xs.length = g.pre.length →
       C.ps c xs = (genCi g rd c).ds.map (eval m.M ψ (setFs σ₀ 0 xs) ρ₀))
     (hnpc : (genCi g rd c).nPc = (C.D c).nP)
-    (hres : LfpResIdxS env m.M (C.D c)) : GenDeclResS m ψ g rd C c j := by
+    (hres : LfpResIdx env m.M (C.D c)) : GenDeclRes m ψ g rd C c j := by
   intro fvs res hop xs hxl hl fs hfs
   have hfl : fs.length = (C.D c).nF (C.m c) j := hfs.length_eq
   obtain ⟨hcK, hK⟩ := getAppArgs_instPisWith (M := m.M) (φ := ψ) (setFs σ₀ 0 xs)
@@ -348,7 +348,7 @@ theorem genDeclResS_of (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
 end ResIdxRun
 
 /-- A recorded clause's stored constructor type concludes in a constant-headed spine. -/
-theorem lfp_ctor_head {env : Env} {m : EnvModelS V env} {D : LfpDatumS V} (hD : D ∈ m.lfpBlocks)
+theorem lfp_ctor_head {env : Env} {m : EnvModel V env} {D : LfpDatum V} (hD : D ∈ m.lfpBlocks)
     {t j : Nat} (ht : t < D.k) (hj : j < D.nctors t) {cv : ConstantVal} {iT : Name}
     (hf : env.find? (D.ctorName t j) = some (.ctorInfo cv D.nP (D.nF t j) iT)) :
     ConstHead (piBody (D.nP + D.nF t j) cv.type) := by
@@ -360,19 +360,19 @@ theorem lfp_ctor_head {env : Env} {m : EnvModelS V env} {D : LfpDatumS V} (hD : 
   rw [piBody_of_stripPis _ _ hs]
   exact ⟨_, _, by rw [Expr.getAppFn_mkAppN]; rfl⟩
 
-/-- **The declared result indices at a run** (`GenDeclResS` at every class), from the block
-install's `LfpResIdxS` at every recorded block and the classes' parameter counts. -/
+/-- **The declared result indices at a run** (`GenDeclRes` at every class), from the block
+install's `LfpResIdx` at every recorded block and the classes' parameter counts. -/
 theorem genRun_declRes
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hg : ConLeche.ClassGenScoped R.g)
-    (L : GenBlockLinkS mC R.g R.rd out.length DB)
-    (O : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
-    (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (hlres : ∀ D ∈ mC.lfpBlocks, LfpResIdxS envC mC.M D)
+    (L : GenBlockLink mC R.g R.rd out.length DB)
+    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
+    (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hlres : ∀ D ∈ mC.lfpBlocks, LfpResIdx envC mC.M D)
     (hnpc : ∀ c, c < out.length → (genCi R.g R.rd c).nPc = (genCi R.g R.rd c).ds.length) :
-    ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
-      GenDeclResS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c j := by
+    ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      GenDeclRes mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j := by
   intro ψ c hc j hj
   have hjg := genRun_nCtS R mC hM O ψ c hc j hj
   have hx : (R.g.ctors.getD (genClsOf R.rd c) [])[j]? = some (genCtorAt R.g R.rd c j) := by
@@ -387,14 +387,14 @@ theorem genRun_declRes
   have hpl := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
   have htyB : Expr.fvarsBelow R.g.pre.length (genCtorAt R.g R.rd c j).tyD :=
     Expr.fvarsBelow_mono (by omega) (hg.tyD (genClsOf R.rd c) _ hxm).1.fvarsBelow
-  simp only [TgtClsS.nCt] at hj
+  simp only [TgtCls.nCt] at hj
   cases hm : (genCi R.g R.rd c).member with
   | some t =>
     have hs' : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
       simp only [genCi] at hm; rw [hm]; rfl
     obtain ⟨h1, h2, h3, -⟩ := genClsS_member (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
       (mc := mc) (cvc := cvc) hs'
-    have hmt : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c = t := by
+    have hmt : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c = t := by
       rw [h3]; simp only [genCi] at hm; rw [hm]; rfl
     obtain ⟨ht, -, -, hds, -⟩ := L.mem c hc t hm
     have hjD : j < DB.nctors t := by rw [h1, hmt] at hj; exact hj
@@ -408,10 +408,10 @@ theorem genRun_declRes
     have hT0 : ConLeche.targetCtorAt (genCi R.g R.rd c) ctor.1 = ctor.1.type := by
       simp [ConLeche.targetCtorAt, hm]
     have hdl : (genCi R.g R.rd c).ds.length = DB.nP := by rw [hds, hg.params_len, L.nP]
-    refine genDeclResS_of (C := genClsS mC.M ψ R.g R.rd DB Dc mc cvc) (T0 := ctor.1.type)
+    refine genDeclResS_of (C := genCls mC.M ψ R.g R.rd DB Dc mc cvc) (T0 := ctor.1.type)
       (cv := ctor.1) (iT := iT) ?_ ?_ ?_ ?_ ?_ ?_ hdc ?_ ?_ ?_ htyB ?_ ?_ ?_
     · rw [h1, hmt]; exact ht
-    · simp only [TgtClsS.nCt]; rw [h1, hmt]; exact hjD
+    · simp only [TgtCls.nCt]; rw [h1, hmt]; exact hjD
     · rw [h1, hmt]; exact hf
     · rw [h1, hmt]; exact hs
     · rw [h1, hmt]; exact lfp_ctor_head L.hD ht hjD hf
@@ -439,15 +439,15 @@ theorem genRun_declRes
     have hdef : ctor.1.type.allLevelParamsDefined ctor.1.levelParams = true := hwf.2.1
     have hul' : (genCi R.g R.rd c).lvls.length = ctor.1.levelParams.length := by
       rw [hul, hlpI, hlpC]
-    have hψ : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c = Level.assign ctor.1.levelParams
+    have hψ : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c = Level.assign ctor.1.levelParams
         ((genCi R.g R.rd c).lvls.map (Level.eval ψ)) := by
       rw [h2, hlpI, ← hlpC]; rfl
     have hhd := lfp_ctor_head hrec.hD hrec.hmm hjD hf
-    refine genDeclResS_of (C := genClsS mC.M ψ R.g R.rd DB Dc mc cvc)
+    refine genDeclResS_of (C := genCls mC.M ψ R.g R.rd DB Dc mc cvc)
       (T0 := ctor.1.type.instantiateLevelParams ctor.1.levelParams (genCi R.g R.rd c).lvls)
       (cv := ctor.1) (iT := iT) ?_ ?_ ?_ ?_ ?_ ?_ hdc ?_ ?_ ?_ htyB ?_ ?_ ?_
     · rw [h1, h3]; exact hrec.hmm
-    · simp only [TgtClsS.nCt]; rw [h1, h3]; exact hjD
+    · simp only [TgtCls.nCt]; rw [h1, h3]; exact hjD
     · rw [h1, h3]; exact hf
     · rw [h1, h3]; exact stripPis_instLevels _ _ _ hs0
     · rw [h1, h3, piBody_instLevels]
@@ -465,19 +465,19 @@ theorem genRun_declRes
     · rw [h1, hnpc c hc, hlen]
     · rw [h1]; exact hlres (Dc c) hrec.hD
 
-/-- **`GenStageInputsS.decl` at a run, with the result indices from the block install's
-`LfpResIdxS`.** -/
+/-- **`GenStageInputs.decl` at a run, with the result indices from the block install's
+`LfpResIdx`.** -/
 theorem genRun_decl_lfp
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal} (hg : ConLeche.ClassGenScoped R.g)
-    (L : GenBlockLinkS mC R.g R.rd out.length DB)
-    (O : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
-    (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (hlres : ∀ D ∈ mC.lfpBlocks, LfpResIdxS envC mC.M D)
+    (L : GenBlockLink mC R.g R.rd out.length DB)
+    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
+    (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hlres : ∀ D ∈ mC.lfpBlocks, LfpResIdx envC mC.M D)
     (hnpc : ∀ c, c < out.length → (genCi R.g R.rd c).nPc = (genCi R.g R.rd c).ds.length) :
-    ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
-      GenDeclS mC ψ R.g R.rd (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) c j :=
+    ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      GenDecl mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j :=
   genRun_decl R mC hg L O hM (genRun_declRes R mC hg L O hM hlres hnpc)
 
 /-! ## The `ih` index counts -/
@@ -485,10 +485,10 @@ theorem genRun_decl_lfp
 set_option maxHeartbeats 1600000 in
 -- the stored type opened twice (to the minor slot, then to the `ih` binder), the binder's
 -- motive application inverted: one long syntactic chain
-/-- **`GenStageInputsS.idxLen` at a run**: from the stored type's inference. -/
+/-- **`GenStageInputs.idxLen` at a run**: from the stored type's inference. -/
 theorem genRun_idxLen
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (hwf : ConLeche.EnvWF envC) (hg : ConLeche.ClassGenScoped R.g) (hnd : GenCtorNamesS R.g) :
+    (hwf : ConLeche.EnvWF envC) (hg : ConLeche.ClassGenScoped R.g) (hnd : GenCtorNames R.g) :
     ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
     ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
     ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD

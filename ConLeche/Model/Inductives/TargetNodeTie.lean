@@ -11,15 +11,15 @@ public section
 # The class tie at a node, on values
 
 A node of the positivity walk (`PosTree`) presents its instantiation as ONE recorded clause:
-the block `lfpSel` selects for the key's container, at the key's levels (`nodeψS`), at the
-key's parameters read at the TRUE valuation (`nodeFrS`: the read-back's substituted
-valuation `nodeValS` — the parameters at the prefix's values, every hole at its image's
+the block `lfpSel` selects for the key's container, at the key's levels (`nodeψ`), at the
+key's parameters read at the TRUE valuation (`nodeFr`: the read-back's substituted
+valuation `nodeVal` — the parameters at the prefix's values, every hole at its image's
 value).  An outside recursor class whose major matches the node's key read back
-(`NodeMajor`) has exactly these data (`tgtNodeTieS`): its block by the canonical selection,
+(`NodeMajor`) has exactly these data (`tgtNodeTie`): its block by the canonical selection,
 its levels by the key's up to `Level.isEquivList`, its frame because its parameters read as the
 read-back key's (the match's defeq soundness, handed in as `hfr`) and those read as the key at
 the true valuation (`eval_nodeRb`).  This is the class tie of the node presentation
-(`TgtNodePresS.hDb/hψb/hfr`) at a related pair.  No reading, no depth: a frame is a list of
+(`TgtNodePres.hDb/hψb/hfr`) at a related pair.  No reading, no depth: a frame is a list of
 values.
 -/
 
@@ -41,20 +41,20 @@ variable {V : Type w} [SetTheory V]
 
 /-- **A node's level assignment**: the key's levels' values, positionally over its
 container's level parameters. -/
-@[expose] def nodeψS (envC : Env) (ψ : Name → Nat) (t : PosTree) : Name → Nat :=
+@[expose] def nodeψ (envC : Env) (ψ : Name → Nat) (t : PosTree) : Name → Nat :=
   Level.assign (lpsOf envC t.key.cname) (t.key.lvls.map (Level.eval ψ))
 
 /-- **The true valuation at a frame stack**: the read-back's substituted valuation at the
 prefix spine `xs` (every hole at its image's value, read at the prefix). -/
-@[expose] noncomputable def nodeValS (M : Name → List Nat → V) (ψ : Name → Nat) (ctx : NestCtx)
+@[expose] noncomputable def nodeVal (M : Name → List Nat → V) (ψ : Name → Nat) (ctx : NestCtx)
     (occ : List NestHole) (xs : List V) : Nat → V :=
   replVal M ψ (ConLeche.nestHoleImg ctx occ) (prefixVal xs)
 
 /-- **A node's TRUE frame** at the prefix spine `xs`: its key's parameters at the true
 valuation. -/
-@[expose] noncomputable def nodeFrS (M : Name → List Nat → V) (ψ : Name → Nat) (ctx : NestCtx)
+@[expose] noncomputable def nodeFr (M : Name → List Nat → V) (ψ : Name → Nat) (ctx : NestCtx)
     (t : PosTree) (xs : List V) : List V :=
-  t.key.ds.map (eval M ψ (nodeValS M ψ ctx t.occ xs) ρ₀)
+  t.key.ds.map (eval M ψ (nodeVal M ψ ctx t.occ xs) ρ₀)
 
 /-- Equivalent level lists have equal values. -/
 theorem map_eval_of_isEquivList (φ : Name → Nat) :
@@ -79,13 +79,13 @@ theorem map_eval_of_isEquivList (φ : Name → Nat) :
 classes `tgtClsOf` whose major matches the node's key read back (levels `hlv`, parameters
 `hfr` at the prefix spine `xs`), with the canonically selected block, reads the node's block,
 levels and true frame. -/
-theorem tgtNodeTieS {envC : Env} {mC : EnvModelS V envC} {ex : List Name}
-    (hcov : LfpCover mC ex) {D0 : LfpDatumS V} {M : Name → List Nat → V} {ψ : Name → Nat}
-    {DB : LfpDatumS V} {nP : Nat} {memTgt : Nat → Nat} {Mj : Nat → TargetMajor}
-    {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal} {G : Nat → List V → Prop}
+theorem tgtNodeTie {envC : Env} {mC : EnvModel V envC} {ex : List Name}
+    (hcov : LfpCover mC ex) {D0 : LfpDatum V} {M : Name → List Nat → V} {ψ : Name → Nat}
+    {DB : LfpDatum V} {nP : Nat} {memTgt : Nat → Nat} {Mj : Nat → TargetMajor}
+    {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal} {G : Nat → List V → Prop}
     {ctx : NestCtx} {t : PosTree} {c : Nat} {xs : List V}
     (hm : (Mj c).member = none)
-    (hcls : TgtOutClsS mC (Mj c) (Dc c) (mc c) (cvc c))
+    (hcls : TgtOutCls mC (Mj c) (Dc c) (mc c) (cvc c))
     (hsel : Dc c = lfpSel mC D0 (Mj c).ind)
     (hlv : Level.isEquivList (Mj c).lvls t.key.lvls = some true)
     (hfr : (Mj c).ds.map (eval M ψ (prefixVal xs) ρ₀)
@@ -94,8 +94,8 @@ theorem tgtNodeTieS {envC : Env} {mC : EnvModelS V envC} {ex : List Name}
     (hlps : lpsOf envC t.key.cname = lpsOf envC (Mj c).ind)
     (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x) (hsc : ConLeche.ProgScB ctx t.occ) :
     (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).D c = lfpSel mC D0 t.key.cname ∧
-    (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).ψ c = nodeψS envC ψ t ∧
-    (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).ps c xs = nodeFrS M ψ ctx t xs := by
+    (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).ψ c = nodeψ envC ψ t ∧
+    (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).ps c xs = nodeFr M ψ ctx t xs := by
   obtain ⟨hD, hP, -, hps⟩ := tgtClsOf_out (M := M) (ψ := ψ) (DB := DB) (nP := nP)
     (memTgt := memTgt) (Dc := Dc) (mc := mc) (cvc := cvc) (G := G) hm
   refine ⟨?_, ?_, ?_⟩
@@ -105,8 +105,8 @@ theorem tgtNodeTieS {envC : Env} {mC : EnvModelS V envC} {ex : List Name}
   · obtain ⟨caps, hf⟩ := hcls.hfind
     have hl : (cvc c).levelParams = lpsOf envC (Mj c).ind := by
       simp only [lpsOf, hf]; rfl
-    rw [hP, nodeψS, hl, hlps, map_eval_of_isEquivList ψ hlv]
-  · rw [hps xs, hfr, nodeFrS, List.map_map]
+    rw [hP, nodeψ, hl, hlps, map_eval_of_isEquivList ψ hlv]
+  · rw [hps xs, hfr, nodeFr, List.map_map]
     exact List.map_congr_left fun x _ => eval_nodeRb hpar hsc x (prefixVal xs) ρ₀
 
 end ConLeche.Model

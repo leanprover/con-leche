@@ -2,8 +2,8 @@ module
 
 public import ConLeche.Model.Inductives.GenRecExtra
 public import ConLeche.Model.Inductives.GenRecFit
-public import ConLeche.Model.RecRulesConsS
-import ConLeche.Model.Env.CanonCrestS
+public import ConLeche.Model.RecRulesCons
+import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Inductives.GenClsSem
 
 public section
@@ -11,20 +11,20 @@ public section
 /-!
 # The class rows of the ι case split, on values (task NOTERM, L5 Gen bulk, F12)
 
-Discharges named class premises of `genRecRuleExtraS` / `genRecRuleFitS`
+Discharges named class premises of `genRecRuleExtra` / `genRecRuleFit`
 (`GenRecExtra.lean`, `GenRecFit.lean`):
 
 * `WDTy_piBody_of_fit` — a graded type stays graded past a fitting spine of its binders;
-* `recRuleLevelsS_plain` / `recRuleLevelsS_nested` — `RecRuleLevelsS` at a plain rule, and at a
+* `recRuleLevelsS_plain` / `recRuleLevelsS_nested` — `RecRuleLevels` at a plain rule, and at a
   `.nested` rule from the levels' count (`recFireLevelCount`);
 * `ctorApp_pt_of_w0` — at a `Prop`-valued block, every fitting constructor application is the
   point: the constructor's type concludes in its member (`LfpOwn.ctorConcl`), whose stored type
-  is a tower over `univ (D.w ψ)` (`LfpReadsS`), so the conclusion is a truth value;
-* `genExtraPS_of` — (P) (`GenExtraPS`): where the recursor's major domain holds the point, the
+  is a tower over `univ (D.w ψ)` (`LfpReads`), so the conclusion is a truth value;
+* `genExtraPS_of` — (P) (`GenExtraP`): where the recursor's major domain holds the point, the
   class is `Prop`-valued (`genExtra_S_core`, the family's split), so `ctorApp_pt_of_w0` applies;
-  its premises: `GenCtorIdS` (the rule's constructor is the class's `j`-th), the class datum
-  recorded (`∈ mC.lfpBlocks`, giving `LfpReadsS`/`LfpCtorReadsS`), `CtorConclS` (the datum's
-  constructors conclude in their member, `LfpOwn.ctorConcl`), `GenLvS` (the constructor's levels
+  its premises: `GenCtorId` (the rule's constructor is the class's `j`-th), the class datum
+  recorded (`∈ mC.lfpBlocks`, giving `LfpReads`/`LfpCtorReads`), `CtorConcl` (the datum's
+  constructors conclude in their member, `LfpOwn.ctorConcl`), `GenLv` (the constructor's levels
   at a fired spine are the class's — the rule decoding's level row) and the datum's level
   parameters distinct.
 -/
@@ -109,19 +109,19 @@ theorem map_param_subst' : ∀ {lps : List Name} {us : List Level}, lps.Nodup �
 
 /-! ## 2. The levels row -/
 
-/-- `RecRuleLevelsS` at a plain rule. -/
+/-- `RecRuleLevels` at a plain rule. -/
 theorem recRuleLevelsS_plain {env : Env} {rl : RecRule} (h : RecRule.fire rl = .plain) :
-    RecRuleLevelsS env rl := by
+    RecRuleLevels env rl := by
   intro cvj cnP cnF iT _
   simp [ConLeche.recFireLevelCount, h]
 
-/-- `RecRuleLevelsS` at a `.nested` rule, from the levels' count. -/
+/-- `RecRuleLevels` at a `.nested` rule, from the levels' count. -/
 theorem recRuleLevelsS_nested {env : Env} {rl : RecRule} {lvls : List Level} {pins : List Expr}
     (h : RecRule.fire rl = .nested lvls pins)
     (hl : ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
       env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
       lvls.length = cvj.levelParams.length) :
-    RecRuleLevelsS env rl := by
+    RecRuleLevels env rl := by
   intro cvj cnP cnF iT hf
   simp only [ConLeche.recFireLevelCount, h]
   exact hl cvj cnP cnF iT hf
@@ -130,10 +130,10 @@ theorem recRuleLevelsS_nested {env : Env} {rl : RecRule} {lvls : List Level} {pi
 
 /-- **At a `Prop`-valued block every fitting constructor application is the point**: the
 constructor's type concludes in its member (`LfpOwn.ctorConcl`'s shape) at the constructor's
-levels, whose stored type is a tower over `univ (D.w ψ)` (`LfpReadsS`); at `D.w ψ = 0` the
+levels, whose stored type is a tower over `univ (D.w ψ)` (`LfpReads`); at `D.w ψ = 0` the
 conclusion is a truth value, so its element is the point. -/
-theorem ctorApp_pt_of_w0 {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
-    (hrd : LfpReadsS env m.M D) {mm j : Nat} (hmm : mm < D.k) {cv : ConstantVal}
+theorem ctorApp_pt_of_w0 {env : Env} (m : EnvModel V env) {D : LfpDatum V}
+    (hrd : LfpReads env m.M D) {mm j : Nat} (hmm : mm < D.k) {cv : ConstantVal}
     {nPc nF : Nat} {iT : Name}
     (hf : env.find? (D.ctorName mm j) = some (.ctorInfo cv nPc nF iT)) {bs args : List Expr}
     (hstrip : cv.type.stripPis (nPc + nF) =
@@ -199,9 +199,9 @@ theorem ctorApp_pt_of_w0 {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
 
 /-- **The constructor's levels are its class's** at a fired spine (the comparand levels' value,
 `cmpLevels`: the recursor's at a member class, the major's at an outside one) — the shape the
-rule decoding (`GenRuleDecS`) states. -/
-@[expose] def GenLvS {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
-    (env : Env) (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat) (cv : ConstantVal)
+rule decoding (`GenRuleDec`) states. -/
+@[expose] def GenLv {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
+    (env : Env) (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal)
     (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
   ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
@@ -214,25 +214,25 @@ rule decoding (`GenRuleDecS`) states. -/
 
 /-- **A class datum's constructors conclude in their member** (`LfpOwn.ctorConcl`, the
 block install's coverage). -/
-@[expose] def CtorConclS (env : Env) (D : LfpDatumS V) : Prop :=
+@[expose] def CtorConcl (env : Env) (D : LfpDatum V) : Prop :=
   ∀ c, c < D.k → ∀ j, j < D.nctors c → ∃ cv nPc nF iT,
     env.find? (D.ctorName c j) = some (.ctorInfo cv nPc nF iT) ∧
     ∃ bs args, cv.type.stripPis (nPc + nF)
         = some (bs, Expr.mkAppN (.const (D.member c) (cv.levelParams.map .param)) args) ∧
       args.length = nPc + D.nIdx c
 
-/-- **(P) at the generated recursors** (`GenExtraPS`): where the recursor's major domain holds
+/-- **(P) at the generated recursors** (`GenExtraP`): where the recursor's major domain holds
 the point, the class is `Prop`-valued (the family's split and `genExtra_S_core`), so every
 fitting application of the rule's constructor — the class's `j`-th, at the class's levels —
 is the point (`ctorApp_pt_of_w0` at the constructors' model, the recursors' model agreeing). -/
-theorem genExtraPS_of {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V}
+theorem genExtraPS_of {envC env : Env} (mC : EnvModel V envC) {M' : Name → List Nat → V}
     (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env) {K : Nat} {nT : Nat → Nat}
-    {Gm : (Name → Nat) → GenFamS V mC.M K nT} (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat}
+    {Gm : (Name → Nat) → GenFam V mC.M K nT} (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat}
     {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule} (hc : c < K)
-    (hsp : GenSpineS M' Gm φ cv mI rP c) (hid : GenCtorIdS env Gm rl c)
-    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
-    (hlv : GenLvS env Gm φ cv rP rl c) (hnd : ∀ ψ, ((Gm ψ).C.D c).lps.Nodup) :
-    GenExtraPS env M' φ cv mI rP rl := by
+    (hsp : GenSpine M' Gm φ cv mI rP c) (hid : GenCtorId env Gm rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConcl envC ((Gm ψ).C.D c))
+    (hlv : GenLv env Gm φ cv rP rl c) (hnd : ∀ ψ, ((Gm ψ).C.D c).lps.Nodup) :
+    GenExtraP env M' φ cv mI rP rl := by
   intro us hus cvj cnP cnF iT hfj usj husj hsub xs a hxl hfit ha ys hfitj hyl _
   obtain ⟨-, -, ht, hamem⟩ := genMajor_of_split hS hc hsp hus hfit
   -- the class is `Prop`-valued

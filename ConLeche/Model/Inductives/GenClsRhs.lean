@@ -1,14 +1,14 @@
 module
 
 public import ConLeche.Model.Inductives.GenClsMinor
-public import ConLeche.Model.Inductives.GenRecTypingS
+public import ConLeche.Model.Inductives.GenRecTyping
 
 public section
 
 /-!
 # The stored generated rule is graded (task NOTERM, wave B, L5 Gen bulk F6)
 
-The grading half of a new rule's row (`GenRowsS.rules`, `GenRecFinal.lean`): the stored rule
+The grading half of a new rule's row (`GenRows.rules`, `GenRecFinal.lean`): the stored rule
 `classGenRule` — `λ (prefix) (fields), minor fields ih⃗` with `ih_l = λ a⃗, rec_t p⃗ e⃗ (f a⃗)` —
 is `WellDenoted` (`WD_closeLams` + `WD_mkAppN_iff`):
 
@@ -93,7 +93,7 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
             (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs]))))
     (hcall : ∀ xs fs, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
       FitsS (evalTele M φ (setFs σ₀ 0 xs) x.nF ρ₀ x.tyD) fs →
-      ∀ q ∈ genIhdS M φ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+      ∀ q ∈ genIhd M φ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
         SpineOk (N q.t) (xs ++ q.is bs ++ [q.x bs]) ∧
         appList (N q.t) (xs ++ q.is bs ++ [q.x bs]) ∈ˢ
           appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs])) :

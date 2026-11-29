@@ -18,7 +18,7 @@ public section
 /-!
 # The generated stage's FOREST-WIDE node list with parent pointers (task NOTERM, Gen bulk W11)
 
-The node list the admissible frames' designated owners need (`nodeAdmS`'s owner map,
+The node list the admissible frames' designated owners need (`nodeAdm`'s owner map,
 `TargetNodeOwn.lean`): not one node per outside class (the earlier `genNodeList_static`) but
 every node of the walk's derivation forests — every outside class's seed derivation and every
 member constructor's derivation (the old `genRecCtx_nodes`, `GenNodeList.lean` before the
@@ -26,10 +26,10 @@ member constructor's derivation (the old `genRecCtx_nodes`, `GenNodeList.lean` b
 hole's owner is a listed, shallower entry and a container field of a member constructor has its
 node listed.
 
-* `GenMemberForestsS` — every member constructor's derivation, its forest listed (the old
+* `GenMemberForests` — every member constructor's derivation, its forest listed (the old
   `MemberForests`, without the table entry);
 * `genNodeList_forest` — THE NODE LIST at the block install: its entries walk nodes
-  (`PosNodeOk`), its `NodeListFactsS`, parent pointers (`ParentPtrsS`), every entry deriving its
+  (`PosNodeOk`), its `NodeListFacts`, parent pointers (`ParentPtrs`), every entry deriving its
   frame at its occurrence stack or the empty one, the member forests, the outside classes'
   coverage, and every entry's frame recorded in the run's table (`FrameRec`, K.53′'s entries).
 -/
@@ -44,7 +44,7 @@ universe w
 /-- **Every member constructor's walk, its forest listed** (the old `MemberForests`): at the
 walk's context, every member constructor has a derivation (`MemberCtorD`) at its recorded normal
 form and field kinds, whose forest is among the listed nodes. -/
-@[expose] def GenMemberForestsS (env₁ : Env) (p : BlockShape)
+@[expose] def GenMemberForests (env₁ : Env) (p : BlockShape)
     (kinds : List (List (List NestFieldKind))) (nfs : List (List Expr)) (ctx : NestCtx)
     (ns : List PosTree) : Prop :=
   ∃ holes, ConLeche.nestHoles ctx = some holes ∧
@@ -71,7 +71,7 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
     (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
     (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
     (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (mC : EnvModelS V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
+    (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
     (hcovC : LfpCover mC [])
     (R : GenRecRun .verified (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
@@ -79,10 +79,10 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
     ∃ (ns : List PosTree) (par : Nat → Nat),
       (∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t) ∧
       (∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ R.ctx t) ∧
-      NodeListFactsS mC R.ctx ns ∧
-      ParentPtrsS ns par ∧
+      NodeListFacts mC R.ctx ns ∧
+      ParentPtrs ns par ∧
       (∀ t ∈ ns, t.anc = t.occ ∨ t.anc = []) ∧
-      GenMemberForestsS env₁ p₁ kinds nfs R.ctx ns ∧
+      GenMemberForests env₁ p₁ kinds nfs R.ctx ns ∧
       (∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →
         ∃ t ∈ ns, NodeMajor (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁
           (p₁.formers.map (·.type)) R.ctx (R.g.cls.getD (genClsOf R.rd c) default) t) ∧
@@ -202,7 +202,7 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
             hleafM hm0 hj0 (hparams ▸ hcr0) hd⟩
         · exact ⟨(ConLeche.seedD_nodes hd).1, (ConLeche.seedD_nodes hd).2, hleafS hd⟩
       exact ⟨ts, hTR, hroots.1, hroots.2.1, hroots.2.2, fun _ _ =>
-        ⟨t, PosTree.mem_forest_of_reachedS hR, by rw [← hMeq]; exact hNM⟩⟩
+        ⟨t, PosTree.mem_forest_of_reached hR, by rw [← hMeq]; exact hNM⟩⟩
     · exact ⟨[], ConLeche.TreeRec.nil _, by simp,
         fun u hu => absurd (ConLeche.PosTree.mem_forest_iff.mp hu) (by simp),
         fun u hu => absurd (ConLeche.PosTree.mem_forest_iff.mp hu) (by simp),
@@ -281,7 +281,7 @@ theorem genNodeList_forest (hwf₁ : ConLeche.EnvWF env₁)
   have hsc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ := fun t ht =>
     PosTree.forest_progScB_roots hroot0 hokAll t (hns ▸ ht)
   -- the parent pointers
-  have hPP : ParentPtrsS ns (fun b => (L.getD (b - 1) default).2) := by
+  have hPP : ParentPtrs ns (fun b => (L.getD (b - 1) default).2) := by
     obtain ⟨-, hP, hK⟩ := PosTree.annF_spec (rtC ++ rtM)
     have hget : ∀ b, 0 < b → b ≤ ns.length → L[b - 1]? = some (ns.getD (b - 1) default,
         (L.getD (b - 1) default).2) := by

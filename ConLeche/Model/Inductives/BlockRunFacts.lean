@@ -3,7 +3,7 @@ module
 import ConLeche.Verify.Inductives.BlockShapeInv
 public import ConLeche.Model.Cover
 public import ConLeche.Semantics.Inductives.DeclBlock
-import ConLeche.Model.Inductives.BlockInstallS
+import ConLeche.Model.Inductives.BlockInstall
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.BlockPushes
@@ -16,8 +16,8 @@ public section
 
 Read off the run alone: the constants it adds lie under its records' names, all of them fresh, and
 its tables under its members' names. The fold's two environment facts (`NatFacts`, the tables on
-old names) cross the install by these.  (The model part, the old `declBlock`, is `blockInstallS`
-(`BlockStepS.lean`).)
+old names) cross the install by these.  (The model part, the old `declBlock`, is `blockInstall`
+(`BlockStep.lean`).)
 -/
 
 namespace ConLeche.Model

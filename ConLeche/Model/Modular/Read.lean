@@ -23,7 +23,7 @@ predicate: `EntryScopedP`); a name read alike has alike copies in the context an
 inductive group arrives whole, so what a group member read alike reads is read alike too (`ctors`,
 `deep`); a compiler-trust name is never presented as a statement (`reduce`).  `CtxModel`
 (`Model/Modular/Restrict.lean`) builds the context's model from its sources' models, every law of
-a context constant read off its source's law (task NOTERM: an `EnvModelS`, valued as the source
+a context constant read off its source's law (task NOTERM: an `EnvModel`, valued as the source
 on every name read alike).
 -/
 
@@ -203,7 +203,7 @@ structure CtxRead (C : Env) (E R : Name → Env) : Prop where
 /-- **A context's model** at the values `MC`: a covered environment model with the `Nat` facts,
 whose value at every stored name is `MC`'s. -/
 @[expose] def CtxModel (V : Type w) [SetTheory V] (C : Env) (MC : Name → List Nat → V) : Prop :=
-  ∃ m : EnvModelS V C, LfpCover m [] ∧ NatFacts C ∧
+  ∃ m : EnvModel V C, LfpCover m [] ∧ NatFacts C ∧
     ∀ n, (C.find? n).isSome = true → m.M n = MC n
 
 end ConLeche.Model.Modular

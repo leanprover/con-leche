@@ -11,15 +11,15 @@ public section
 /-!
 # Every new rule's rows at the run (task NOTERM, Gen bulk phase 4, J5)
 
-`genRun_rules` — the `rules` field of `GenOpenRowsS` (`GenRecStageRun.lean`) from the run and
-the block situation's facts: each `GenRuleInS` field is the merged run lemma of its row
+`genRun_rules` — the `rules` field of `GenOpenRows` (`GenRecStageRun.lean`) from the run and
+the block situation's facts: each `GenRuleIn` field is the merged run lemma of its row
 (`GenRuleRowsRun`: `ctorFit`, `fields`, `lvAt`; `GenWidthRun`: `width`; `GenPropCaseRun`:
 `propCase`; `GenExtraRun`: `pinDs`; `GenOutFit1`: `fit1`; `GenFitWire`: `fit2`, `extraT`,
 `extraU`, `kwit`).
 The recorded blocks' converse parameter clause and result indices are read off `mC.lfp_ok`
-(`LfpCtorResS`); the split's hypotheses (`genSplitHyps_run`) take the class induction
-`GenClassIndS` (the node route, `genRun_ind`), and fit1 the member classes' liveness at every
-fitting prefix (`GenParamsLiveS`; an outside class's rule goes by the stored type's inference).
+(`LfpCtorRes`); the split's hypotheses (`genSplitHyps_run`) take the class induction
+`GenClassInd` (the node route, `genRun_ind`), and fit1 the member classes' liveness at every
+fitting prefix (`GenParamsLive`; an outside class's rule goes by the stored type's inference).
 -/
 
 namespace ConLeche.Model
@@ -34,32 +34,32 @@ variable {V : Type w} [SetTheory V]
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
-/-- **A recorded block's result indices, from its record** (`LfpCtorResS`). -/
-theorem lfpResIdxS_blocks {env : Env} (m : EnvModelS V env) :
-    ∀ D ∈ m.lfpBlocks, LfpResIdxS env m.M D :=
+/-- **A recorded block's result indices, from its record** (`LfpCtorRes`). -/
+theorem lfpResIdxS_blocks {env : Env} (m : EnvModel V env) :
+    ∀ D ∈ m.lfpBlocks, LfpResIdx env m.M D :=
   fun D hD => (m.lfp_ok D hD).2.2.2.2.2.2
 
-/-- **Every new rule's rows at the run** (`GenOpenRowsS.rules`). -/
+/-- **Every new rule's rows at the run** (`GenOpenRows.rules`). -/
 theorem genRun_rules
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
-    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
     (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
-    (hL : GenBlockLinkS mC R.g R.rd out.length DB) (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (hlic : GenLicInS R mC DB Dc mc cvc) (hwf : ConLeche.EnvWF (consBlockRecsT pp 0 out envC))
-    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c))
-    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc) (hmaj : GenMajNamesS R.g)
+    (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hlic : GenLicIn R mC DB Dc mc cvc) (hwf : ConLeche.EnvWF (consBlockRecsT pp 0 out envC))
+    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c))
+    (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc) (hmaj : GenMajNames R.g)
     (hdeclR : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
       RNF envC (genCtorAt R.g R.rd c j).tyD)
-    (hsub : GenLpsSubS pp DB) (hlive : GenParamsLiveS mC R.g R.rd out.length DB Dc mc cvc)
-    (hind : GenClassIndS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) :
-    ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
+    (hsub : GenLpsSub pp DB) (hlive : GenParamsLive mC R.g R.rd out.length DB Dc mc cvc)
+    (hind : GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) :
+    ∀ hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
     ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
     (rules : List RecRule), envC.find? n = none →
     (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules) →
     ∀ rl ∈ rules,
-    GenRuleInS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp
+    GenRuleIn mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp
       (consBlockRecsT pp 0 out envC) R.g R.rd φ n cv mI rP isK rl ((out.map (·.1.name)).idxOf n) := by
   intro hS φ n cv mI rP isK rules hn hf rl hrl
   have hnames := genCtorNamesS_of R hmaj
@@ -71,16 +71,16 @@ theorem genRun_rules
   have HH := genSplitHyps_run R mC hoff hC hg hL hO hnames (genRun_nCtS R mC hM hO) hidxL hdecl
     (genLic_run R mC hC hlic) hind
   have hpb : ∀ ψ c, c < out.length →
-      LfpCtorParsBackS envC mC.M ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c) :=
+      LfpCtorParsBack envC mC.M ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c) :=
     fun ψ c hc => lfpCtorParsBackS_of (mC.lfp_ok _ (genClsReadS_run hg hL hO ψ hc).hD).2.2.2.2.2.1
   have hc : (out.map (·.1.name)).idxOf n < out.length := (genRun_new_rows R hf hn).2.1
   have hag : AgreeOn envC mC.M
-      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
+      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
     agreeOn_recConsM (genRun_names_fresh R)
   have hsp := genSpineS_of R hg (fun c _ => rfl) (hS := hS) φ hn hf
   have hrPe : rP = R.g.pre.length := (hsp.2 (cv.levelParams.map fun _ => .zero) (by simp)).1
-  have htele : GenDeclTeleS (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc
-      mc cvc hC) hS out pp) R.g R.rd (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
+  have htele : GenDeclTele (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc
+      mc cvc hC) hS out pp) R.g R.rd (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
       cvc hC) rP ((out.map (·.1.name)).idxOf n) := by
     rw [hrPe]
     exact genDeclTele_of_decl hag (fun ψ j hj => hdecl ψ _ hc j hj) (hdeclR _ hc)

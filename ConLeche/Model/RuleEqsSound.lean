@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Env.EnvModelS
+public import ConLeche.Model.Env.EnvModel
 public import ConLeche.Semantics.EvalLift
 import ConLeche.Verify.Inductives.IotaRead
 public import ConLeche.Verify.RuleEqs
@@ -17,8 +17,8 @@ Every stored recursor rule's ι equation (`ConLeche.iotaEq`, read through the ru
 at every fit of its telescope, a type of the motive's universe for its `Eq` type, the left-hand
 side a member of it and the right-hand side equal to it (`ruleEq_sides`).  This is what the
 equation holds by, whatever `Eq` denotes; the bridge (`Model/IsModelBridge.lean`) reads it
-through `Eq`'s law.  It comes from the model's two rule laws on values (`RecRuleLawS`, the
-fired equation at a fit of the recursor's telescope, and `RecRuleFitS`, that fit from a fit of
+through `Eq`'s law.  It comes from the model's two rule laws on values (`RecRuleLaw`, the
+fired equation at a fit of the recursor's telescope, and `RecRuleFit`, that fit from a fit of
 the prefix and the fields), read at the recursor's own level parameters.
 
 * §1 the syntax of telescopes and of the equation (model-free);
@@ -359,7 +359,7 @@ end Tele
 telescope over `@Eq.{u} ty lhs rhs`, and at every fit `ty` is a type of the universe `u`, `lhs` a
 member of it and `rhs` equal to `lhs`.  This is what an equation holds by, whatever `Eq` denotes;
 it needs no `Eq` stored. -/
-theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
+theorem ruleEq_sides {env : Env} (m : EnvModel V env) {e : Expr}
     (he : e ∈ ConLeche.ruleEqs env) :
     ∃ (ds : List Expr) (u : Level) (ty lhs rhs : Expr),
       e = ds.foldr .forallE (ConLeche.eqApp u ty lhs rhs) ∧
@@ -459,7 +459,7 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
     rw [evalTele_instantiateLift _ _ _ _ _ (by rw [hcbS, ← hfdSl, stripPis_foldr]; rfl)] at h2
     rwa [evalTele_congr_ρ _ (by rw [hcbS, ← hfdSl, stripPis_foldr]; rfl) hcbB hilV] at h2
   -- the parameters are the rule's
-  have hRPR : RuleParamsReadS m.M φ cv cnP us rl xs Ps := by
+  have hRPR : RuleParamsRead m.M φ cv cnP us rl xs Ps := by
     refine ⟨hPl, fun i hi => ?_⟩
     split
     · rename_i lvls pins hfire
@@ -509,7 +509,7 @@ theorem ruleEq_sides {env : Env} (m : EnvModelS V env) {e : Expr}
   -- the indices' values
   let Is : List V := ind.map (eval m.M φ σ₀ ρ')
   have hIl : Is.length = mI - rP := by simp [Is, hidx]
-  have hpin : IotaIndexPinS m.M φ TVj (Ps ++ fs).length (Ps ++ fs) cnP mI rP (xs ++ Is) := by
+  have hpin : IotaIndexPin m.M φ TVj (Ps ++ fs).length (Ps ++ fs) cnP mI rP (xs ++ Is) := by
     have hpb : piBody (Ps ++ fs).length TVj = conclS := by
       rw [hTVjF, show (Ps ++ fs).length = (pd ++ fdS).length by simp [hPl, hfl, hpdl, hfdSl],
         piBody_foldr]

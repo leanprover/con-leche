@@ -21,7 +21,7 @@ reads from another module is interpreted as that module interprets it.
 The models are the compatible family's (`modularModels`), each valued as the base off its own
 environment's stored names (`MMod.envModel`): a module's own records are stored in its own
 environment as they say (`PureRun.blockRead`, `PureRun.reads`: the pure fold's accepting run from
-the context), so the bridge (`isModel_of_envModelS`) applies; a context name is stored by the
+the context), so the bridge (`isModel_of_envModel`) applies; a context name is stored by the
 module it is read from (`agree_alike`), and the family gives it one value.
 -/
 
@@ -53,14 +53,14 @@ theorem own_recordsStored {pins : List NatOpPinSet}
   rwa [henv] at this
 
 /-- **A model of the instance, valued as the base off the stored names, is an environment
-model**: its own environment model, carried to its values (`EnvModelS.agree`) and re-valued off
-the stored names (`EnvModelS.normalize`). -/
+model**: its own environment model, carried to its values (`EnvModel.agree`) and re-valued off
+the stored names (`EnvModel.normalize`). -/
 theorem MMod.envModel {V : Type w} [SetTheory V] {E : XEnv} (m : MMod V E) :
-    ∃ mp : EnvModelS V E.1, mp.M = Model.normM E.1 m.1 ∧ Model.OffBase E.1 mp.M := by
+    ∃ mp : EnvModel V E.1, mp.M = Model.normM E.1 m.1 ∧ Model.OffBase E.1 mp.M := by
   obtain ⟨-, mp, -, -, hag⟩ := m.2
   have hM : Sem.AgreeOn E.1 mp.M m.1 := hag
   let m' := mp.agree hM (mp.laws.agree mp.wf hM) fun D hD =>
-    LfpOkS.transport mp.wf hM (fun _ _ hf _ => hf) (mp.lfp_ok D hD)
+    LfpOk.transport mp.wf hM (fun _ _ hf _ => hf) (mp.lfp_ok D hD)
   exact ⟨m'.normalize, rfl, m'.normalize_offBase⟩
 
 /-- **The modular theorem, over the input** (see the module docstring). -/
@@ -80,7 +80,7 @@ theorem modular_isModel (V : Type w) [SetTheory V]
   refine ⟨model, fun j hj => ?_, fun j hj n hn => ?_⟩
   · obtain ⟨mp, hmp, hoff⟩ := (mm j (by omega)).envModel
     rw [hmodel j hj, ← hmp]
-    exact isModel_of_envModelS mp hoff (own_recordsStored (hok j hj).importOk)
+    exact isModel_of_envModel mp hoff (own_recordsStored (hok j hj).importOk)
   · obtain ⟨hs, he, -⟩ := hc j (by omega) n ⟨hn, trivial⟩
     have hs' : (dev j).src n < i + 1 := hs
     have hsi : (dev j).src n ≤ i := by omega

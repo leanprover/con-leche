@@ -10,7 +10,7 @@ public section
 /-!
 # The recursor's outside classes on values: the canonical block, the records from a run
 
-The value-level port of `TargetClass.lean` (the record `TgtOutClsS` itself lives in
+The value-level port of `TargetClass.lean` (the record `TgtOutCls` itself lives in
 `TargetClassS.lean`):
 
 * `targetCtorsOf_mkFEnv` — the target check's constructor reading is coverage's
@@ -19,8 +19,8 @@ The value-level port of `TargetClass.lean` (the record `TgtOutClsS` itself lives
 * `lfpSel` — the recorded block holding a name, canonically (one block per members' list), and
   `lfpSel_spec`/`lfpSel_eq_of_mem`/`lfpSel_mem_blocks`: two members of one recorded block
   select the same block (`LfpCover.all`);
-* `tgtOutCls_atR`/`tgtOutCls_ofR`/`tgtOutCls_selR` — an outside class's record `TgtOutClsS`,
-  from the entry's `TargetMajorRun.outside` and coverage (`LfpCover` over `EnvModelS`).
+* `tgtOutCls_atR`/`tgtOutCls_ofR`/`tgtOutCls_selR` — an outside class's record `TgtOutCls`,
+  from the entry's `TargetMajorRun.outside` and coverage (`LfpCover` over `EnvModel`).
 -/
 
 namespace ConLeche.Model
@@ -51,7 +51,7 @@ theorem targetOutsideInst_find {ops : ConLeche.CheckerOps ConLeche.CheckM} {fe :
 
 section Sel
 
-variable {env : Env} (mp : EnvModelS V env)
+variable {env : Env} (mp : EnvModel V env)
 
 /-- The members' list of a recorded block holding `n` (`[]` if none). -/
 @[expose] noncomputable def lfpNamesOf (n : Name) : List Name :=
@@ -60,24 +60,24 @@ variable {env : Env} (mp : EnvModelS V env)
 
 /-- **The recorded block holding `n`, canonically**: one block per
 members' list (`D0` if none). -/
-@[expose] noncomputable def lfpSel (D0 : LfpDatumS V) (n : Name) : LfpDatumS V :=
+@[expose] noncomputable def lfpSel (D0 : LfpDatum V) (n : Name) : LfpDatum V :=
   open Classical in
   if h : ∃ D ∈ mp.lfpBlocks, D.names = lfpNamesOf mp n then Classical.choose h else D0
 
 variable {mp}
 
 /-- A recorded block's names are its members. -/
-theorem lfp_mem_names {ex : List Name} (hcov : LfpCover mp ex) {D : LfpDatumS V}
+theorem lfp_mem_names {ex : List Name} (hcov : LfpCover mp ex) {D : LfpDatum V}
     (hD : D ∈ mp.lfpBlocks) {n : Name} (hn : n ∈ D.names) :
     ∃ mm, mm < D.k ∧ D.member mm = n := by
   obtain ⟨mm, hmm, rfl⟩ := List.getElem_of_mem hn
   refine ⟨mm, by rw [← hcov.len D hD]; exact hmm, ?_⟩
-  unfold LfpDatumS.member
+  unfold LfpDatum.member
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmm, Option.getD_some]
 
 /-- A recorded block's names, read at any of its members: the stored
 `IndCaps.all`. -/
-theorem lfp_names_all {ex : List Name} (hcov : LfpCover mp ex) {D : LfpDatumS V}
+theorem lfp_names_all {ex : List Name} (hcov : LfpCover mp ex) {D : LfpDatum V}
     (hD : D ∈ mp.lfpBlocks) {n : Name} (hn : n ∈ D.names) {cv : ConstantVal}
     {caps : ConLeche.IndCaps} (hf : env.find? n = some (.indInfo cv caps)) :
     D.names = caps.all := by
@@ -86,7 +86,7 @@ theorem lfp_names_all {ex : List Name} (hcov : LfpCover mp ex) {D : LfpDatumS V}
 
 /-- The members' list of an inductive some recorded block holds is its
 stored `all`. -/
-theorem lfpNamesOf_of_mem {ex : List Name} (hcov : LfpCover mp ex) {D : LfpDatumS V}
+theorem lfpNamesOf_of_mem {ex : List Name} (hcov : LfpCover mp ex) {D : LfpDatum V}
     (hD : D ∈ mp.lfpBlocks) {n : Name} (hnD : n ∈ D.names) {cv : ConstantVal}
     {caps : ConLeche.IndCaps} (hf : env.find? n = some (.indInfo cv caps)) :
     lfpNamesOf mp n = caps.all := by
@@ -103,14 +103,14 @@ theorem lfp_cover_mem {ex : List Name} (hcov : LfpCover mp ex) {n : Name} {cv : 
     (hq : n ≠ ConLeche.quotName) : ∃ D ∈ mp.lfpBlocks, n ∈ D.names := by
   obtain ⟨D, hD, mm, hmm, hmem⟩ := hcov.cover n cv caps hf hn hq
   refine ⟨D, hD, ?_⟩
-  rw [← hmem]; unfold LfpDatumS.member
+  rw [← hmem]; unfold LfpDatum.member
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hcov.len D hD]; exact hmm),
     Option.getD_some]
   exact List.getElem_mem _
 
 /-- **The selected block** of an inductive some recorded block holds:
 recorded, its names the stored `all` (so it holds `n`). -/
-theorem lfpSel_spec {ex : List Name} (hcov : LfpCover mp ex) (D0 : LfpDatumS V) {D : LfpDatumS V}
+theorem lfpSel_spec {ex : List Name} (hcov : LfpCover mp ex) (D0 : LfpDatum V) {D : LfpDatum V}
     (hD : D ∈ mp.lfpBlocks) {n : Name} (hnD : n ∈ D.names) {cv : ConstantVal}
     {caps : ConLeche.IndCaps} (hf : env.find? n = some (.indInfo cv caps)) :
     lfpSel mp D0 n ∈ mp.lfpBlocks ∧ (lfpSel mp D0 n).names = caps.all ∧
@@ -126,8 +126,8 @@ theorem lfpSel_spec {ex : List Name} (hcov : LfpCover mp ex) (D0 : LfpDatumS V) 
   exact ⟨hD', hnm, by rw [hnm, ← hDn]; exact hnD⟩
 
 /-- **Two members of one recorded block select the same block.** -/
-theorem lfpSel_eq_of_mem {ex : List Name} (hcov : LfpCover mp ex) (D0 : LfpDatumS V)
-    {D : LfpDatumS V} (hD : D ∈ mp.lfpBlocks) {n n' : Name} (hnD : n ∈ D.names)
+theorem lfpSel_eq_of_mem {ex : List Name} (hcov : LfpCover mp ex) (D0 : LfpDatum V)
+    {D : LfpDatum V} (hD : D ∈ mp.lfpBlocks) {n n' : Name} (hnD : n ∈ D.names)
     (hnD' : n' ∈ D.names) : lfpSel mp D0 n' = lfpSel mp D0 n := by
   obtain ⟨mm, hmm, rfl⟩ := lfp_mem_names hcov hD hnD
   obtain ⟨mm', hmm', rfl⟩ := lfp_mem_names hcov hD hnD'
@@ -141,7 +141,7 @@ theorem lfpSel_eq_of_mem {ex : List Name} (hcov : LfpCover mp ex) (D0 : LfpDatum
   rw [h1, h2]
 
 /-- The selected block is recorded, if `D0` is. -/
-theorem lfpSel_mem_blocks {D0 : LfpDatumS V} (hD0 : D0 ∈ mp.lfpBlocks) (n : Name) :
+theorem lfpSel_mem_blocks {D0 : LfpDatum V} (hD0 : D0 ∈ mp.lfpBlocks) (n : Name) :
     lfpSel mp D0 n ∈ mp.lfpBlocks := by
   classical
   unfold lfpSel
@@ -155,14 +155,14 @@ end Sel
 run (`TargetMajorRun.outside`) and coverage: the major's inductive is
 stored and not the block's, and the block owns its constructors — the
 ones `targetMajorOf` read. -/
-theorem tgtOutCls_atR {env : Env} {mp : EnvModelS V env} (hcov : LfpCover mp [])
+theorem tgtOutCls_atR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
     {mode : CheckMode}
     {p : BlockShape} {pfvs fvs : List Expr}
     {mty : Expr} {M : TargetMajor}
     (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
-    (hM : M.member = none) {D : LfpDatumS V} (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k)
+    (hM : M.member = none) {D : LfpDatum V} (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k)
     (hmem : D.member mm = M.ind) :
-    ∃ cvI, TgtOutClsS mp M D mm cvI := by
+    ∃ cvI, TgtOutCls mp M D mm cvI := by
   obtain ⟨sI, -, -, hnq, hct, -, -, -, hinst, -⟩ := Rm.outside_facts hM
   obtain ⟨cvI, caps, hf⟩ := targetOutsideInst_find hinst
   rw [mkFEnv_find?] at hf
@@ -177,13 +177,13 @@ theorem tgtOutCls_atR {env : Env} {mp : EnvModelS V env} (hcov : LfpCover mp [])
 /-- **The outside class, from the major's run and coverage**: the
 carrier's coverage records the major's (stored, not the block's)
 inductive as a member of some block, which owns its constructors. -/
-theorem tgtOutCls_ofR {env : Env} {mp : EnvModelS V env} (hcov : LfpCover mp [])
+theorem tgtOutCls_ofR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
     {mode : CheckMode}
     {p : BlockShape} {pfvs fvs : List Expr}
     {mty : Expr} {M : TargetMajor}
     (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
     (hM : M.member = none) :
-    ∃ D mm cvI, TgtOutClsS mp M D mm cvI := by
+    ∃ D mm cvI, TgtOutCls mp M D mm cvI := by
   obtain ⟨sI, -, -, hnq, -, -, -, -, hinst, -⟩ := Rm.outside_facts hM
   obtain ⟨cvI, caps, hf⟩ := targetOutsideInst_find hinst
   rw [mkFEnv_find?] at hf
@@ -193,12 +193,12 @@ theorem tgtOutCls_ofR {env : Env} {mp : EnvModelS V env} (hcov : LfpCover mp [])
 
 /-- **The outside class at the SELECTED block** (`lfpSel`), from the
 major's run. -/
-theorem tgtOutCls_selR {env : Env} {mp : EnvModelS V env} (hcov : LfpCover mp [])
-    {mode : CheckMode} (D0 : LfpDatumS V) {p : BlockShape}
+theorem tgtOutCls_selR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
+    {mode : CheckMode} (D0 : LfpDatum V) {p : BlockShape}
     {pfvs fvs : List Expr} {mty : Expr} {M : TargetMajor}
     (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
     (hM : M.member = none) :
-    ∃ mm cvI, TgtOutClsS mp M (lfpSel mp D0 M.ind) mm cvI := by
+    ∃ mm cvI, TgtOutCls mp M (lfpSel mp D0 M.ind) mm cvI := by
   obtain ⟨sI, -, -, hnq, -, -, -, -, hinst, -⟩ := Rm.outside_facts hM
   obtain ⟨cvI, caps, hf⟩ := targetOutsideInst_find hinst
   rw [mkFEnv_find?] at hf

@@ -14,7 +14,7 @@ An accepting run of the fold (`DeclsRun`, `ConLeche/Cached/Decls.lean`) from a c
 environment carries the model carries the model to its end: at each position the model supplies the
 well-formedness of the environment the bridge from the executable core takes, the record's check is a
 pure `checkDecl` run (`checkDeclStepC_run`), and `declStepS_check` carries the model across it —
-given the inductive tier's contract (`IndTierS`, `Model/Fold.lean`), until the uniform install is
+given the inductive tier's contract (`IndTier`, `Model/Fold.lean`), until the uniform install is
 ported (task NOTERM).
 
 The set theory is a hypothesis although the conclusions of the fold's letters
@@ -32,11 +32,11 @@ variable {pins : List NatOpPinSet}
 
 /-- **One record, with the model**: its check, from a canonical index whose environment carries the
 model, leaves the model on the environment it produces and *is* a pure `checkDecl` run. -/
-theorem checkDeclStepC_model (hind : IndTierS V) {fe fe₁ : FEnv} {pd : Declaration}
+theorem checkDeclStepC_model (hind : IndTier V) {fe fe₁ : FEnv} {pd : Declaration}
     {s s₁ : CState}
-    (hfe : fe = mkFEnv fe.env) (hm : FoldInvS V fe.env) (hres : CSOKF s)
+    (hfe : fe = mkFEnv fe.env) (hm : FoldInv V fe.env) (hres : CSOKF s)
     (h : checkDeclStepC .verified pins fe pd s = .ok (fe₁, s₁)) :
-    FoldInvS V fe₁.env ∧ fe₁ = mkFEnv fe₁.env ∧ CSOKF s₁ ∧
+    FoldInv V fe₁.env ∧ fe₁ = mkFEnv fe₁.env ∧ CSOKF s₁ ∧
       checkDecl .verified (pureOps .verified) pins fe.env pd = .ok fe₁.env := by
   obtain ⟨m⟩ := hm.nonempty
   have henv : EnvWF fe.env := m.wf
@@ -45,9 +45,9 @@ theorem checkDeclStepC_model (hind : IndTierS V) {fe fe₁ : FEnv} {pd : Declara
   exact ⟨declStepS_check hind hm hF, hcanon, hres₁, hF⟩
 
 /-- **The model along the run.** -/
-theorem declsRun_model (hind : IndTierS V) {ds : List Declaration} {p q : Nat × FEnv}
+theorem declsRun_model (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
     (hrun : DeclsRun .verified pins maxNatSize none ds p q) :
-    p.2 = mkFEnv p.2.env → FoldInvS V p.2.env → FoldInvS V q.2.env := by
+    p.2 = mkFEnv p.2.env → FoldInv V p.2.env → FoldInv V q.2.env := by
   induction hrun with
   | nil p => exact fun _ hm => hm
   | @cons pd ds p p₁ q hstep rest ih =>

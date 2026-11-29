@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.BlockRunS
+public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.PosDerivInv
 public import ConLeche.Verify.Inductives.DirectInv
@@ -16,7 +16,7 @@ public section
 /-!
 # The positivity run's root walk, syntactically (task NOTERM, L5 Block install, lane A)
 
-The model-free half of the block install's accessibility (`BlockAccS.lean`): what the positivity
+The model-free half of the block install's accessibility (`BlockAcc.lean`): what the positivity
 stage's run (`PositivityRun`, `DeclBlockRun` conjunct 4) leaves of every member constructor, as
 syntax.
 

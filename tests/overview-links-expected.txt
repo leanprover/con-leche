@@ -147,7 +147,7 @@
    128  an exit 0 of `--olean --module`, every module of the closure has a model of its constants, and
    129  the models agree on what the modules see of each other. -/
    130  theorem main_modular_ind (V : Type w) [SetTheory V]
-   131      (hnodes : Model.GenNodeListOpenS V)
+   131      (hnodes : Model.GenNodeListOpen V)
    132      {dirs root : String} {r : Name} {fs : FS}
    133      (hr : Olean.parseModName root = some r)
    134      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
@@ -160,7 +160,7 @@
    147  /-- **The same, in one process**: every exit 0 of `--olean --modular --search-path=<dirs>
    148  -- <root>` has the family of models of `main_modular`. -/
    149  theorem main_modular_one_ind (V : Type w) [SetTheory V]
-   150      (hnodes : Model.GenNodeListOpenS V)
+   150      (hnodes : Model.GenNodeListOpen V)
    151      {dirs root : String} {r : Name} {fs : FS}
    152      (hr : Olean.parseModName root = some r)
    153      (h : ModelIO.CanGive
@@ -184,7 +184,7 @@
    191  /-- **The same, in one process**: every exit 0 of `--olean --modular --compare` has the family
    192  of `main_modular_compare`. -/
    193  theorem main_modular_compare_one_ind (V : Type w) [SetTheory V]
-   194      (hnodes : Model.GenNodeListOpenS V)
+   194      (hnodes : Model.GenNodeListOpen V)
    195      {T D c s : String} {C S : Name}
    196      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
    197      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--modular", "--compare",
@@ -194,10 +194,10 @@
     55    rwa [henv] at this
     56  
     57  /-- **A model of the instance, valued as the base off the stored names, is an environment
-    58  model**: its own environment model, carried to its values (`EnvModelS.agree`) and re-valued off
-    59  the stored names (`EnvModelS.normalize`). -/
+    58  model**: its own environment model, carried to its values (`EnvModel.agree`) and re-valued off
+    59  the stored names (`EnvModel.normalize`). -/
     60  theorem MMod.envModel {V : Type w} [SetTheory V] {E : XEnv} (m : MMod V E) :
-    61      ∃ mp : EnvModelS V E.1, mp.M = Model.normM E.1 m.1 ∧ Model.OffBase E.1 mp.M := by
+    61      ∃ mp : EnvModel V E.1, mp.M = Model.normM E.1 m.1 ∧ Model.OffBase E.1 mp.M := by
 
 == tests/ConLecheTests/Axioms.lean#L126-L130
    126  -/
@@ -241,7 +241,7 @@
 == ConLeche/Model/DeclsRun.lean#L46-L48
     46  
     47  /-- **The model along the run.** -/
-    48  theorem declsRun_model (hind : IndTierS V) {ds : List Declaration} {p q : Nat × FEnv}
+    48  theorem declsRun_model (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
 
 == ConLeche/Verify/Cached/MainC.lean#L34-L37
     34  universe w
@@ -396,7 +396,7 @@
     62  variable {V}
     63  
 
-== ConLeche/Model/ClaimsS.lean#L33-L65
+== ConLeche/Model/Claims.lean#L33-L65
     33  /-- Head normalisation, conditional on the point. -/
     34  @[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
     35    ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
@@ -498,14 +498,14 @@
     36            InferBridge env (inferTypeCore .verified eager env) ∧
     37              InferIOBridge env (inferTypeIO .verified eager env) := by
 
-== ConLeche/Model/RulesS/Sound.lean#L42-L43
-    42  theorem red_sound (m : EnvModelS V env) (hin : RulesInputsS m φ) :
+== ConLeche/Model/Rules/Sound.lean#L42-L43
+    42  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
     43      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
-== ConLeche/Model/RulesS/Recompose.lean#L29-L33
+== ConLeche/Model/Rules/Recompose.lean#L29-L33
     29  /-- **The soundness at one environment — the five claims**, recomposed from the bridge and the
     30  rules soundness. -/
-    31  theorem checkSoundAtP5 (m : EnvModelS V env) (h : RulesInputsS m φ) :
+    31  theorem checkSoundAtP5 (m : EnvModel V env) (h : RulesInputs m φ) :
     32      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
     33        InferClaim env m.M φ ∧ InferClaimIO env m.M φ := by
 
@@ -561,15 +561,15 @@
     39  predicate "the graph's fibre is a singleton".  Existence needs the
     40  step's typing (`hst`); uniqueness needs ONE sort-dependent fact,
 
-== ConLeche/Model/Inductives/BlockStepS.lean#L349-L356
-   349  theorem blockInstallS (hgen : GenOpenS V) :
+== ConLeche/Model/Inductives/BlockStep.lean#L349-L356
+   349  theorem blockInstall (hgen : GenOpen V) :
    350      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
-   351      {p₀ : ConLeche.BlockShape} (m : EnvModelS V env),
+   351      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
    352      OffBase env m.M → LfpCover m [] → NatFacts env →
    353      ConLeche.readBlock nPd block = .ok p₀ →
    354      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
    355      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
-   356      ∃ m' : EnvModelS V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
+   356      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == ConLeche/Kernel/CoreDefs.lean#L458-L466
    458  /-- The certified structural-`Nat` operations.  Six of them
@@ -582,7 +582,7 @@
    465    [natPredName, natAddName, natSubName, natMulName, natPowName,
    466     natBeqName, natBleName]
 
-== ConLeche/Model/NatEqsS.lean#L533
+== ConLeche/Model/NatEqs.lean#L533
    533  theorem natOpsS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/NatOpPins.lean#L1-L16
@@ -603,7 +603,7 @@
     15  variants are listed in `natOpPinSets` in the order below.  That list is
     16  what the shipped binary hands the fold as its PIN-LIST PARAMETER (task
 
-== ConLeche/Model/DivModCertS.lean#L844
+== ConLeche/Model/DivModCert.lean#L844
    844  theorem divModS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/CoreDefs.lean#L611-L638
@@ -1119,7 +1119,7 @@
    128  an exit 0 of `--olean --module`, every module of the closure has a model of its constants, and
    129  the models agree on what the modules see of each other. -/
    130  theorem main_modular_ind (V : Type w) [SetTheory V]
-   131      (hnodes : Model.GenNodeListOpenS V)
+   131      (hnodes : Model.GenNodeListOpen V)
    132      {dirs root : String} {r : Name} {fs : FS}
    133      (hr : Olean.parseModName root = some r)
    134      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
@@ -1203,7 +1203,7 @@
    147  /-- **The same, in one process**: every exit 0 of `--olean --modular --search-path=<dirs>
    148  -- <root>` has the family of models of `main_modular`. -/
    149  theorem main_modular_one_ind (V : Type w) [SetTheory V]
-   150      (hnodes : Model.GenNodeListOpenS V)
+   150      (hnodes : Model.GenNodeListOpen V)
    151      {dirs root : String} {r : Name} {fs : FS}
    152      (hr : Olean.parseModName root = some r)
    153      (h : ModelIO.CanGive

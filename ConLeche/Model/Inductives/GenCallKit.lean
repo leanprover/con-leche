@@ -8,7 +8,7 @@ public section
 # The generated calls' kit (lane GENREC-B2; model-free remainder)
 
 The calls' readings (`openPis_stripPis_locOpen`'s reading half, `genFap_read`) went with the
-`Term` semantics: on values a call is `genIhdS` (`GenRecAssembly.lean`).  The opening's syntax
+`Term` semantics: on values a call is `genIhd` (`GenRecAssembly.lean`).  The opening's syntax
 (`openPis_stripPis_locOpen`) needs the target route's `LocList`/`locOpen`, unported; dropped.
 
 * `genRecIdx_spec` — the recursor a generated rule calls at class `t`

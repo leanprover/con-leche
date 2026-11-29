@@ -16,7 +16,7 @@ A justified axiom `cv` of the input is installed with the renamed solution model
 name, read at the input's level parameters: the solution's constant is `cv` up to those names, and
 everything `cv`'s type reads is shared, where the input's model and the solution's agree, so the
 type reads alike on both sides (`eval_congr_M`) and the solution's value inhabits it
-(`harvestAxiomS`).
+(`harvestAxiom`).
 -/
 
 namespace ConLeche.Model.Solution
@@ -97,8 +97,8 @@ private theorem needs_mem {e : Expr} {n : Name} (h : n ∈ e.needs) : n ∈ (nee
 
 /-- **A justified axiom's step** (see the module docstring). -/
 theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
-    (mp : EnvModelS V E) (hcov : LfpCover mp []) (hN : NatFacts E)
-    (mS : EnvModelS V (renEnv Ef envS)) (hPL : ProofLeavesS (renEnv Ef envS) mS.M)
+    (mp : EnvModel V E) (hcov : LfpCover mp []) (hN : NatFacts E)
+    (mS : EnvModel V (renEnv Ef envS)) (hPL : ProofLeaves (renEnv Ef envS) mS.M)
     (hagree : ∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.M x = mS.M x)
     (hEF : ∀ x ci, E.find? x = some ci → Ef.find? x = some ci)
     (hEFt : ∀ x, (E.find? x).isSome = true → Ef.findTable? x = E.findTable? x)
@@ -107,7 +107,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     (hrun : ConstantValRun E cv cv.type)
     (hwf₂ : EnvWF ⟨.axiomInfo cv :: E.consts, E.tables⟩)
     (hEf : Ef.find? cv.name = some (.axiomInfo cv)) :
-    ∃ mp' : EnvModelS V ⟨.axiomInfo cv :: E.consts, E.tables⟩, AgreeOn E mp.M mp'.M ∧
+    ∃ mp' : EnvModel V ⟨.axiomInfo cv :: E.consts, E.tables⟩, AgreeOn E mp.M mp'.M ∧
       LfpCover mp' [] ∧ NatFacts ⟨.axiomInfo cv :: E.consts, E.tables⟩ ∧
       (Shared JS Ef cv.name → mp'.M cv.name = mS.M cv.name) := by
   classical
@@ -178,16 +178,16 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
   have heval : ∀ φ, eval mS.M φ σ₀ ρ₀ cv.type = eval m₀.M φ σ₀ ρ₀ cv.type :=
     fun φ => eval_congr_M hagR ρ₀ hres
   -- the leaf: the solution's value
-  have hmemA : LeafMemS m₀.M cv (mS.M cv.name) := by
+  have hmemA : LeafMem m₀.M cv (mS.M cv.name) := by
     intro vals hl
     have h := (mS.const_ty cv.name c₀ hf₀ vals (by rw [hlen]; exact hl)).2
     rwa [← hty, heval] at h
   obtain ⟨hop1, hop2⟩ := not_mem_natOpNames_of hopn
-  obtain ⟨mp', hM', hL, hpt, hnpt⟩ := harvestAxiomS m₀ (type' := cv.type) hrun hwf₂ hnres
+  obtain ⟨mp', hM', hL, hpt, hnpt⟩ := harvestAxiom m₀ (type' := cv.type) hrun hwf₂ hnres
     (harvestClaims m₀ hoff) hmemA hnotreduce
     (ownedLawsS_fresh m₀ (c₀ := axiomC cv cv.type) hfresh hwf₂ hop1 hop2
       fun _ _ _ _ _ h => nomatch h)
-    (consTransportS.lfp m₀ hfresh hwf₂ (agreeOn_MWith _ hfresh))
+    (consTransport.lfp m₀ hfresh hwf₂ (agreeOn_MWith _ hfresh))
   have hag' : AgreeOn E m₀.M mp'.M := by rw [hM']; exact agreeOn_MWith _ hfresh
   have hnat : NatFacts (⟨.axiomInfo cv :: E.consts, E.tables⟩ : Env) := by
     refine hN.append (new := [.axiomInfo cv]) rfl fun c hc => ?_
@@ -209,8 +209,8 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     rcases g3 with h | ⟨-, h⟩
     · rw [← h]; rfl
     · exact h
-  by_cases hp : SemPropTypeS m₀.M cv.levelParams cv.type
-  · have hpS : SemPropTypeS mS.M c₀.toConstantVal.levelParams c₀.toConstantVal.type := by
+  by_cases hp : SemPropType m₀.M cv.levelParams cv.type
+  · have hpS : SemPropType mS.M c₀.toConstantVal.levelParams c₀.toConstantVal.type := by
       rw [hcv₀]
       intro vals hl
       rw [heval]; exact hp vals hl

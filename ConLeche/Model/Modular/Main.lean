@@ -28,7 +28,7 @@ open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Cached
 
 universe w
 
-variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {hind : IndTierS V}
+variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {hind : IndTier V}
 
 /-- The view module `i` reads of module `b`: `b`'s own environment, exposing what `i` reads alike
 from it. -/
@@ -212,7 +212,7 @@ theorem own_stored_of_context {dev : Nat → Module} {i j : Nat}
   rw [own_find?_of_context (ImportOk.chain (hok j hj).importOk).1 hc]; rfl
 
 /-- **The compatible family of models**, over the instance. -/
-theorem modularModels (hind : IndTierS V) {dev : Nat → Module} {i : Nat}
+theorem modularModels (hind : IndTier V) {dev : Nat → Module} {i : Nat}
     (hok : ∀ j ≤ i, LocalOk pins dev j) :
     ∃ m : (j : Nat) → j < i + 1 → MMod V ((dev j).own, fun _ => True),
       (toDev V pins hind dev).Compatible (i + 1) m :=

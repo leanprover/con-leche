@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Modular.Read
-import ConLeche.Model.ProofLeavesS
+import ConLeche.Model.ProofLeaves
 public import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.PinRen
 
@@ -10,8 +10,8 @@ public section
 /-!
 # Model-free facts behind agreement by proof
 
-The invariant behind agreement by proof irrelevance is `Model.ProofLeavesS`
-(`Model/ProofLeavesS.lean`): every model stores a theorem's type as a truth value and every proof
+The invariant behind agreement by proof irrelevance is `Model.ProofLeaves`
+(`Model/ProofLeaves.lean`): every model stores a theorem's type as a truth value and every proof
 as the point.  This file holds what the modular tier reads of the records and the lookups around
 it: which records install a definition, theorem or axiom (`stmt_of_record`, `thm_of_record`), a
 step's lookups of the earlier names (`pushChain_find_old`), and names read by a term

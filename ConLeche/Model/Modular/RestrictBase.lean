@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Modular.RestrictAgree
 import ConLeche.Model.StreamConsts
-import ConLeche.Model.BasisBlocksS
+import ConLeche.Model.BasisBlocks
 
 public section
 
@@ -63,12 +63,12 @@ theorem NestedRead.mono {p q : Expr → Bool} {lps : List Name} {tyA : Expr} {mI
   exact ⟨h1, h2, fun pin hp => ⟨(h3 pin hp).1, (h3 pin hp).2.1, hq pin hp, (h3 pin hp).2.2.2⟩, h4⟩
 
 /-- **Two pinned level-free leaves have one value**: both are their pin's. -/
-theorem BasisPinnedS.val_nil_eq {V : Type w} [SetTheory V] {env env' : Env}
-    {M M' : Name → List Nat → V} (h : BasisPinnedS env M) (h' : BasisPinnedS env' M') {k : Name}
+theorem BasisPinned.val_nil_eq {V : Type w} [SetTheory V] {env env' : Env}
+    {M M' : Name → List Nat → V} (h : BasisPinned env M) (h' : BasisPinned env' M') {k : Name}
     {ci ci' : ConstantInfo} (hf : env.find? k = some ci) (hf' : env'.find? k = some ci')
     (hres : reservedBasisNames.contains k = true)
     (hl : (pinnedInfo k).toConstantVal.levelParams = []) {x : V}
-    (hp : pinnedValS k [] = some x) : M k [] = M' k [] := by
+    (hp : pinnedVal k [] = some x) : M k [] = M' k [] := by
   rw [h.val hf hres (by rw [(h k ci hf hres).1.2.2, hl]; rfl) hp,
     h'.val hf' hres (by rw [(h' k ci' hf' hres).1.2.2, hl]; rfl) hp]
 
@@ -233,7 +233,7 @@ theorem rec_ctors : RecCtorsStored C := by
   exact ⟨cvj, cnP, cnF, T, S.findC (isSome_of hf) hcR hfc rfl⟩
 
 /-- **The basis pins hold in the context**, valued as the source. -/
-theorem basis_pinned : BasisPinnedS C MC := by
+theorem basis_pinned : BasisPinned C MC := by
   intro n ci hf hres
   have hE := S.src_reserved hf hres
   obtain ⟨h1, h2, h3⟩ := (S.m n).laws.basis_pinned n ci hE hres
@@ -246,7 +246,7 @@ theorem basis_pinned : BasisPinnedS C MC := by
 
 /-! ## The value laws keyed on one constant -/
 
-theorem nat_heads : NatHeadsS C MC := by
+theorem nat_heads : NatHeads C MC := by
   intro hs
   obtain ⟨cvN, capsN, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, -⟩ := natLitSupported_inv hs
   -- the source of `Nat` stores the trio
@@ -260,17 +260,17 @@ theorem nat_heads : NatHeadsS C MC := by
   obtain ⟨ciZ, hEZ⟩ := Option.isSome_iff_exists.mp htrio.2.1
   obtain ⟨ciS, hES⟩ := Option.isSome_iff_exists.mp htrio.2.2
   have hb := S.basis_pinned
-  rw [BasisPinnedS.val_nil_eq hb hbE hfN hEN (by decide) rfl (pinnedValS_nat (V := V) []),
-    BasisPinnedS.val_nil_eq hb hbE hfZ hEZ (by decide) rfl (pinnedValS_natZero (V := V) []),
-    BasisPinnedS.val_nil_eq hb hbE hfS hES (by decide) rfl (pinnedValS_natSucc (V := V) [])]
+  rw [BasisPinned.val_nil_eq hb hbE hfN hEN (by decide) rfl (pinnedValS_nat (V := V) []),
+    BasisPinned.val_nil_eq hb hbE hfZ hEZ (by decide) rfl (pinnedValS_natZero (V := V) []),
+    BasisPinned.val_nil_eq hb hbE hfS hES (by decide) rfl (pinnedValS_natSucc (V := V) [])]
   exact (S.m natName).laws.nat_heads hsE
 
-theorem eq_law : EqLawS C MC := by
+theorem eq_law : EqLaw C MC := by
   intro ci p hf hl u A a b hA ha hb
   rw [S.leafSelf hf]
   exact (S.m eqName).laws.eq_law ci p (S.src_reserved hf (by decide)) hl u A a b hA ha hb
 
-theorem reduce_ops : ReduceOpsS C MC := by
+theorem reduce_ops : ReduceOps C MC := by
   intro c hc cv hf hpin
   have hE := S.read.reduce c _ hf hc
   obtain ⟨-, hlaw⟩ := (S.m c).laws.reduce_ops c hc cv hE hpin

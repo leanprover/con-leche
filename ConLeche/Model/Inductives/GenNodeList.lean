@@ -27,7 +27,7 @@ public section
 
 * `genOutsideClass_reachedNode` (model-free): every stored recursor's outside class is a seed
   of the positivity walk, so a reached node of its seed's derivation, matching it
-  (`NodeMajor`); `nodeListCoverS_of_reached` — `NodeListCoverS` at a node list holding those
+  (`NodeMajor`); `nodeListCoverS_of_reached` — `NodeListCover` at a node list holding those
   nodes.
 
 The node list over the table (`genRecCtx_nodes`) is the dynamic node route's, not ported.
@@ -405,14 +405,14 @@ theorem genOutsideClass_reachedNode {envC envI : Env} (hwf : ConLeche.EnvWF envI
       hlenP hds)
 
 
-/-- **`NodeListCoverS` from the reached nodes** (`genOutsideClass_reachedNode` gives, per
+/-- **`NodeListCover` from the reached nodes** (`genOutsideClass_reachedNode` gives, per
 outside class, a reached node of its seed's derivation matching it): a node list holding every
 such node covers every live outside class. -/
 theorem nodeListCoverS_of_reached {V : Type _} [SetTheory V] {envC : Env} {ctx : NestCtx}
-    {p : BlockShape} {formerTys : List Expr} {C : TgtClsS V} {Mj : Nat → TargetMajor}
+    {p : BlockShape} {formerTys : List Expr} {C : TgtCls V} {Mj : Nat → TargetMajor}
     {ns : List ConLeche.PosTree} {xs : List V} {K : Nat}
     (h : ∀ c, c < K → (Mj c).member = none → ∃ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t) :
-    NodeListCoverS envC ctx p formerTys C Mj ns xs K :=
+    NodeListCover envC ctx p formerTys C Mj ns xs K :=
   fun c hc hm _ => h c hc hm
 
 /-! ## The node list -/

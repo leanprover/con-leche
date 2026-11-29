@@ -8,9 +8,9 @@ public import ConLeche.SetModel.Value
 # The pinned basis constants' types as sets: `Nat`, `Empty`, `False` (task NOTERM, L4; §5.2 (h))
 
 The set-level type of each pinned constant of the `Nat`, `Empty` and `False` blocks, and the
-membership of its value (`Model/Env/BasisPinnedS.lean`'s `pinnedValS`) in it.  They replace the
+membership of its value (`Model/Env/BasisPinned.lean`'s `pinnedVal`) in it.  They replace the
 `Term` spellings `BConst.typeAV` (`Semantics/BasisType.lean`) and their `interp` readings
-(`Semantics/BasisOk.lean`): `Semantics/BasisTypesS.lean` reads each pinned stored type
+(`Semantics/BasisOk.lean`): `Semantics/BasisTypes.lean` reads each pinned stored type
 (`Kernel/Basis/{Nat,Empty,False}.lean`) as the set here, by `eval`.
 
 Each type is a telescope of single binders written out with `piV` (the binders are few and

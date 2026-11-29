@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Model.Inductives.CtorCrestS
-public import ConLeche.Model.Inductives.TargetClassesS
+public import ConLeche.Model.Inductives.CtorCrest
+public import ConLeche.Model.Inductives.TargetClasses
 
 public section
 
@@ -9,7 +9,7 @@ public section
 # A class's constructors read, and the decoding at the rule frame (task NOTERM, wave B, L5 Gen bulk)
 
 The value-level home of the old `GenClsRd`, `genCls_open`, `GenClsDec`/`GenClsDecInv`
-(`genCls_dec`/`genCls_decInv`): at a class `c` of the recursor's classes (`TgtClsS`, its datum a
+(`genCls_dec`/`genCls_decInv`): at a class `c` of the recursor's classes (`TgtCls`, its datum a
 recorded clause of the constructors' model), the generator's DECLARED constructor type
 (`ClassCtor.tyD`: the stored constructor type at the class's levels, instantiated at the class's
 parameter expressions `ds`) is read at the real model:
@@ -21,18 +21,18 @@ parameter expressions `ds`) is read at the real model:
   `evalTele_instPisWith`), given the level reading `hlev`; `declared_lev_member` /
   `declared_lev_out` discharge `hlev` at a member class (the stored type itself, at the
   recursor's levels) and at an outside class (instantiated at the major's levels);
-* `TgtClsS.dec_of_declared` — **the decoding**: fields fitting the declared telescope hole-fit
+* `TgtCls.dec_of_declared` — **the decoding**: fields fitting the declared telescope hole-fit
   constructor `j` at the tuple of the declared result indices, a tuple of the class's index set,
   and the constructor application at the class's parameters is the injection, in the carrier;
-* `TgtClsS.decInv_of_declared` — **its inverse**: a hole fit at an index of the class fits the
+* `TgtCls.decInv_of_declared` — **its inverse**: a hole fit at an index of the class fits the
   declared telescope, the index being the declared result indices' tuple;
-* `TgtClsS.body_of_declared` — the declared body at fitting fields is the carrier's fibre at
+* `TgtCls.body_of_declared` — the declared body at fitting fields is the carrier's fibre at
   that tuple.
 
 The declared result indices `E fs` are related to the clause's `resIdx` by the premise `hE`:
-`LfpCtorReadsS` reads the crest's body only as a VALUE (`appList hole (resIdx …)`), not its
+`LfpCtorReads` reads the crest's body only as a VALUE (`appList hole (resIdx …)`), not its
 arguments; which index values the clause records is the block install's fact, recorded in
-`LfpOkS` (`LfpResIdxS`, aliased `GenResIdxS` below, read by `EnvModelS.genResIdxS`).
+`LfpOk` (`LfpResIdx`, aliased `GenResIdx` below, read by `EnvModel.genResIdx`).
 -/
 
 namespace ConLeche.Model
@@ -115,7 +115,7 @@ theorem declared_lev_out (M : Name → List Nat → V) (ψ : Name → Nat) (nP :
 parameter expressions `ds` read as the clause's parameters `ps` at the clause's levels `ψ'`:
 its field telescope is the clause's fields at the carrier's holes, its body at fitting fields
 the member's former at `ps` and the result indices. -/
-theorem declared_reads {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+theorem declared_reads {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     (hD : D ∈ m.lfpBlocks) {c j : Nat} (hc : c < D.k) (hj : j < D.nctors c)
     {cv : ConstantVal} {iT : Name}
     (hf : env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT))
@@ -142,9 +142,9 @@ theorem declared_reads {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
 
 /-! ## 3. The decoding at a class -/
 
-namespace TgtClsS
+namespace TgtCls
 
-variable {C : TgtClsS V} {M : Name → List Nat → V} {K : Nat}
+variable {C : TgtCls V} {M : Name → List Nat → V} {K : Nat}
 
 /-- A fitting index spine is recovered from its tuple's projections. -/
 theorem eq_of_projS_tupOf {c : Nat} {xs : List V} (h : C.Ok M K) (hc : c < K) (hl : C.Live xs c)
@@ -228,26 +228,26 @@ theorem body_of_declared (h : C.Ok M K) {c : Nat} (hc : c < K) {xs : List V} (hl
   rw [hE fs hfs]
   exact former_eq h hc hl hri
 
-end TgtClsS
+end TgtCls
 
 /-! ## 4. The declared result indices: the block install's fact -/
 
 /-- **The recorded result indices are the stored constructor type's** (the premise of the
-decoding at the class's indices): `LfpOkS`'s `LfpResIdxS` at the model (`Model/Env/LfpS.lean`),
-read off any recorded block by `EnvModelS.genResIdxS`. -/
-abbrev GenResIdxS {env : Env} (m : EnvModelS V env) (D : LfpDatumS V) : Prop :=
-  LfpResIdxS env m.M D
+decoding at the class's indices): `LfpOk`'s `LfpResIdx` at the model (`Model/Env/Lfp.lean`),
+read off any recorded block by `EnvModel.genResIdx`. -/
+abbrev GenResIdx {env : Env} (m : EnvModel V env) (D : LfpDatum V) : Prop :=
+  LfpResIdx env m.M D
 
-/-- **Every recorded block's result indices are its stored constructors'** (`LfpOkS`'s last
+/-- **Every recorded block's result indices are its stored constructors'** (`LfpOk`'s last
 record). -/
-theorem EnvModelS.genResIdxS {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
-    (hD : D ∈ m.lfpBlocks) : GenResIdxS m D :=
+theorem EnvModel.genResIdx {env : Env} (m : EnvModel V env) {D : LfpDatum V}
+    (hD : D ∈ m.lfpBlocks) : GenResIdx m D :=
   (m.lfp_ok D hD).2.2.2.2.2.2
 
 /-- **Every recorded block's constructors' parameter binders fit only where its parameters do**
-(`LfpOkS`'s last record, `LfpCtorParsS`). -/
-theorem EnvModelS.ctorParsBack {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
-    (hD : D ∈ m.lfpBlocks) : LfpCtorParsS env m.M D :=
+(`LfpOk`'s last record, `LfpCtorPars`). -/
+theorem EnvModel.ctorParsBack {env : Env} (m : EnvModel V env) {D : LfpDatum V}
+    (hD : D ∈ m.lfpBlocks) : LfpCtorPars env m.M D :=
   (m.lfp_ok D hD).2.2.2.2.2.1
 
 end ConLeche.Model

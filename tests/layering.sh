@@ -126,14 +126,14 @@ LANE = {m: lane(m) for m in mods}
 # clause did, from the SetR removal to 2026-09-26).
 LANE_NAMES = ('base', 'model', 'caps', 'umbrella', 'parked')
 NAMED_MODS = (CAPS | UMBRELLAS |
-              {'ConLeche.Model.RulesS.Recompose',
+              {'ConLeche.Model.Rules.Recompose',
                'ConLeche.Kernel.Core',
                'ConLeche.Kernel.TypeChecker',
                'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Checker',
                'ConLeche.Kernel.CheckerBase', 'ConLeche.Kernel.CoreDefs',
                'Main', 'ConLeche.Challenge', 'ConLeche.Driver.CmpReq',
                'ConLeche.Frontend.Olean.Snapshot'})
-NAMED_DIRS = IMPL_DIRS + DRIVER_DIRS + ('ConLeche/Rules/', 'ConLeche/Model/RulesS/',
+NAMED_DIRS = IMPL_DIRS + DRIVER_DIRS + ('ConLeche/Rules/', 'ConLeche/Model/Rules/',
                           'ConLeche/Model/', 'ConLeche/Complete/')
 _stale = ([f'lane {l!r} assigned to no module' for l in LANE_NAMES
            if l not in LANE.values()] +
@@ -172,18 +172,18 @@ parkv = sorted((a, b) for a in mods for b in edges[a]
 
 # THE RULES FENCE (task #305).  The rules tier — the relational
 # description of the core checker (`ConLeche/Rules/*`) and the soundness
-# of its derivations on values (`ConLeche/Model/RulesS/*`) — is stated over the
+# of its derivations on values (`ConLeche/Model/Rules/*`) — is stated over the
 # checker's Expr syntax and its fuel-free helpers (`Kernel/CoreDefs`)
 # and must not import the pure implementation: the bodies and the knot
 # (`Kernel/Core`), the knot's entry points (`Kernel/TypeChecker`),
 # the declaration checker (`Kernel/Checker*`,
 # `Kernel/DeclCheck`) or the cached tier (`Cached/*`).  The bridge
 # (`ConLeche/Verify/Rules/*`) and the recomposition
-# (`ConLeche/Model/RulesS/Recompose.lean`) are the two places that see
+# (`ConLeche/Model/Rules/Recompose.lean`) are the two places that see
 # both sides, and are exempt by name.  A DIRECT-import fence, like the
 # two above; the closure clause below is its transitive form.
-RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/RulesS/')
-RULES_EXEMPT = {'ConLeche.Model.RulesS.Recompose'}
+RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/Rules/')
+RULES_EXEMPT = {'ConLeche.Model.Rules.Recompose'}
 def impl_mod(b):
     return (b in ('ConLeche.Kernel.Core', 'ConLeche.Kernel.TypeChecker',
                   'ConLeche.Kernel.DeclCheck')
@@ -200,7 +200,7 @@ rulesv = sorted((a, b) for a in mods for b in edges[a]
 # is elaboration-time only and invisible to a proof).  The closure of a
 # rules module along those edges is therefore the exact bound on what its
 # proofs can reach, computed from source.  The clause: for every module
-# under `ConLeche/Rules/` and `ConLeche/Model/RulesS/` (the recomposition
+# under `ConLeche/Rules/` and `ConLeche/Model/Rules/` (the recomposition
 # exempt as above) that closure contains no `Kernel/Core`,
 # `Kernel/TypeChecker`, `Kernel/Checker*`,
 # `Kernel/DeclCheck`, `Cached/*` — EXCEPT the doors listed in
@@ -208,7 +208,7 @@ rulesv = sorted((a, b) for a in mods for b in edges[a]
 # public re-exports still carry into every model module (today:
 # `Semantics/EvalKit` → `Verify/SubstFvars` → `Kernel/Inductives/Positivity`
 # →(public) `Kernel/CheckerBase` → `Kernel/TypeChecker` → `Kernel/Core`, and
-# `Model/Env/LawsS` → `Semantics/DivModEval` → `Verify/DivModInv` →
+# `Model/Env/Laws` → `Semantics/DivModEval` → `Verify/DivModInv` →
 # `Verify/Extend/Inversions` → `Kernel/Checker`; `--list` prints them; the
 # DESIGN record of task #305's closing holds the repointing campaign that
 # removes them).  The residue is EXACT in both
@@ -368,7 +368,7 @@ report('module importing the parked completeness work', parkv,
        'lane PARKFIX: nothing outside ConLeche/Complete/* may import it; '
        'a result that gains a consumer moves out of the directory.')
 report('rules tier importing the pure implementation', rulesv,
-       'task #305: ConLeche/Rules/* and ConLeche/Model/RulesS/* are stated '
+       'task #305: ConLeche/Rules/* and ConLeche/Model/Rules/* are stated '
        'over Kernel/CoreDefs and may not import Kernel/{Core,TypeChecker,'
        'Checker*,DeclCheck} or Cached/*.')
 report('rules tier CLOSURE reaching an unlisted implementation module',

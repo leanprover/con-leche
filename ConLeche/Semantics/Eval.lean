@@ -414,7 +414,7 @@ theorem map_assign_self : ∀ {ps : List Name} {vals : List Nat}, ps.Nodup →
 
 /-- **A stored term at a constant's levels**: the term instantiated at `us` reads as the term
 at the positional assignment of `us`'s values — what the environment model states
-(`EnvModelS`, at `Level.assign ps vals`) is what a use site reads (at `instantiateLevelParams`). -/
+(`EnvModel`, at `Level.assign ps vals`) is what a use site reads (at `instantiateLevelParams`). -/
 theorem eval_instLevels_assign {M : Name → List Nat → V} {φ : LevelParam → Nat} {σ : Nat → V}
     {ps : List Name} {us : List Level} (hlen : us.length = ps.length) {e : Expr}
     (hps : e.allLevelParamsDefined ps = true) (ρ : BVarIdx → V) :

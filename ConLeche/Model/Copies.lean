@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Env.EnvModelS
+public import ConLeche.Model.Env.EnvModel
 public import ConLeche.Verify.PinRen
 
 public section
