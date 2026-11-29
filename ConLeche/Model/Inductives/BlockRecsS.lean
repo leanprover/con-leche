@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.BlockStepS
+public import ConLeche.Model.Inductives.BlockCtorsStageS
 public import ConLeche.Model.Inductives.GenRecStageRun
 public import ConLeche.Semantics.Inductives.DeclBlock
 public import ConLeche.Verify.EnvExt.Reads

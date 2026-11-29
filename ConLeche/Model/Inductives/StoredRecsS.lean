@@ -29,7 +29,14 @@ sides) once they agree with the generated ones (`streamRecsCheck`).  The old
 
 * **the laws across fresh recursors** (`envLawsS_recsCons`): every law but the fired ι contract
   crosses a list of fresh, unreserved recursors whose rules' constructors are stored — the
-  single-cons transports iterated, the table laws along the extension (`EnvExtS`).
+  single-cons transports iterated, the table laws along the extension (`EnvExtS`);
+* **the stored type** (`storedTy_semS`): graded, its first `mI + 1` binders equal to the generated
+  type's along the fits (`TeleEq`, the domains' definitional equalities read by the claim), its
+  body there the generated one's, so one value; its conclusion a type of the stored motive's
+  universe (`storedMotive_univS`, the inference of `storedMotive_sort`);
+* **a stored right-hand side** (`storedRhs_semS`): graded and of the generated one's value;
+* **the ι contract carried over** (`recRuleLawS_stored`), and **the stage** (`storedRecs_staged`,
+  `blockRecStagedS_of` at the stored install).
 -/
 
 namespace ConLeche.Model

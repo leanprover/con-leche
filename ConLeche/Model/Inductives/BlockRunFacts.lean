@@ -16,9 +16,8 @@ public section
 
 Read off the run alone: the constants it adds lie under its records' names, all of them fresh, and
 its tables under its members' names. The fold's two environment facts (`NatFacts`, the tables on
-old names) cross the install by these.  (The model part, the old `declBlock`, is gone: the model
-at the constructors' environment is `blockCtors_model` (`BlockInstallS.lean`), the tables'
-`blockTables_towerOk` (`BlockTablesS.lean`); the coordinator assembles `IndTierS.install`.)
+old names) cross the install by these.  (The model part, the old `declBlock`, is `blockInstallS`
+(`BlockStepS.lean`).)
 -/
 
 namespace ConLeche.Model
