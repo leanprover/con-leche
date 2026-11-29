@@ -133,4 +133,46 @@ theorem univ_ne_zero_of_walk {n : Nat} {T : TeleS V n} {as : List V} {w w' : Nat
     w ≠ 0 :=
   (towerPath_of_fitsS w hfit).ne_zero ht hw
 
+/-- **Off a fit, abstractions over two telescopes of one function space over universes agree**
+(the cross-telescope form of `appList_lamTele_nofit`, task NOTERM sub-lane N): where the
+telescopes have a fit they agree stage by stage (`piTele_univ_cons_eq`), so the applied
+abstraction leaves both at the same argument; where they have none both abstractions are the
+point. -/
+theorem appList_lamTele_nofit_tele : ∀ {n : Nat} {T T' : TeleS V n} {w w' : Nat}
+    {g g' : List V → V} {vs : List V},
+    (piTele T fun _ => (univ w : V)) = (piTele T' fun _ => (univ w' : V)) →
+    (∀ vs, FitsS T vs → g vs ≠ pt) → (∀ vs, FitsS T' vs → g' vs ≠ pt) →
+    vs.length = n → ¬ FitsS T vs → appList (lamTele T g) vs = appList (lamTele T' g') vs
+  | _, .nil, .nil, _, _, _, _, [], _, _, _, _, hn => absurd trivial hn
+  | _, .nil, .nil, _, _, _, _, _ :: _, _, _, _, hl, _ => by simp at hl
+  | _, .cons _ _, .cons _ _, _, _, _, _, [], _, _, _, hl, _ => by simp at hl
+  | _, .cons A T, .cons A' T', w, w', g, g', a :: vs, h, hg, hg', hlen, hn => by
+    by_cases hfit : ∃ ws, FitsS (.cons A T) ws
+    · obtain ⟨ws, hws⟩ := hfit
+      obtain ⟨hA, hT⟩ := piTele_univ_cons_eq h hws
+      have hws' := (piTele_univ_fitsS_of_eq h hws).1
+      subst hA
+      have hne : lamTele (.cons A T) g ≠ pt := fun he => by
+        have := appList_lamTele (.cons A T) (g := g) hws
+        rw [he, appList_pt] at this
+        exact hg ws hws this.symm
+      have hne' : lamTele (.cons A T') g' ≠ pt := fun he => by
+        have := appList_lamTele (.cons A T') (g := g') hws'
+        rw [he, appList_pt] at this
+        exact hg' ws hws' this.symm
+      rw [lamTele_cons] at hne hne' ⊢
+      rw [lamTele_cons, appList_cons, appList_cons]
+      by_cases ha : a ∈ˢ A
+      · rw [app_lamV ha, app_lamV ha]
+        exact appList_lamTele_nofit_tele (hT a ha)
+          (fun ws h => hg (a :: ws) ⟨ha, h⟩) (fun ws h => hg' (a :: ws) ⟨ha, h⟩)
+          (by simpa using hlen) (fun h => hn ⟨ha, h⟩)
+      · rw [lamV_eq_graph hne, lamV_eq_graph hne', app_graph_of_not_mem ha,
+          app_graph_of_not_mem ha]
+    · have hnf : ∀ ws, ¬ FitsS (.cons A T) ws := fun ws hw => hfit ⟨ws, hw⟩
+      have hnf' : ∀ ws, ¬ FitsS (.cons A' T') ws := fun ws hw =>
+        hfit ⟨ws, (piTele_univ_fitsS_of_eq h.symm hw).1⟩
+      rw [lamTele_eq_pt_of _ (fun ws hw => absurd hw (hnf ws)),
+        lamTele_eq_pt_of _ (fun ws hw => absurd hw (hnf' ws))]
+
 end ConLeche.SetModel

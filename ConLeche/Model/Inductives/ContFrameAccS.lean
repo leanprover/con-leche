@@ -20,7 +20,7 @@ and of `BlockLfpMono`'s container growth (`carrier_le_on_group'`):
   parameters, and every group member's carrier at the key's values accessible along the
   enclosing relation, with admissible enclosing items;
 * **one constructor's accessibility** (`FrameCtorAccS`): every fit of a group constructor at a
-  group tuple mixed into the carrier has a support — enclosing items or occurrences in the group
+  group tuple mixed into the carrier, at an index tuple of its component, has a support — enclosing items or occurrences in the group
   tuple (`SetModel/Access.lean`'s `ItemIn`) — carrying it to every related frame and tuple;
 * **the frame from its constructors** (`frameAccOutS_of`): `lfpP_acc_group` (the least tuple of
   the group operator is accessible in the parameter) at the parameter = the enclosing frame;
@@ -78,7 +78,7 @@ an occurrence in the group tuple. -/
     (G : Nat → Prop) (g j : Nat) : Prop :=
   ∃ TB : (Nat → V) → V, (∀ σ, SmallAtS w (TB σ)) ∧ InvOnF (fun l => l < nP) TB ∧
     ∀ σ σ₀ Y, R₀ σ σ₀ → InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ)) Y →
-      ∀ t fs, D.HFits ψ (kp σ) (mixT G (D.carrier ψ (kp σ)) Y) t g j fs →
+      ∀ t, t ∈ˢ D.idx ψ (kp σ) g → ∀ fs, D.HFits ψ (kp σ) (mixT G (D.carrier ψ (kp σ)) Y) t g j fs →
         ∃ (B : V) (gi : V → OccS V ⊕ (Nat × V × V)), B ⊆ˢ TB σ ∧
           (∀ b, b ∈ˢ B → GrpItemS D ψ kp Q G σ Y (gi b)) ∧
           ∀ σ' Y', R₀ σ σ' → InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ')) Y' →
@@ -113,7 +113,8 @@ theorem frameAccOutS_of {M : Name → List Nat → V} (h : LfpClauseS M D) {w : 
   have hTB : ∀ g j (hG : G g) (hj : j < D.nctors g),
       (∀ σ, SmallAtS w (TBt g j σ)) ∧ InvOnF (fun l => l < nP) (TBt g j) ∧
       ∀ σ σ₀ Y, R₀ σ σ₀ → InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ)) Y →
-        ∀ t fs, D.HFits ψ (kp σ) (mixT G (D.carrier ψ (kp σ)) Y) t g j fs →
+        ∀ t, t ∈ˢ D.idx ψ (kp σ) g → ∀ fs,
+          D.HFits ψ (kp σ) (mixT G (D.carrier ψ (kp σ)) Y) t g j fs →
           ∃ (B : V) (gi : V → OccS V ⊕ (Nat × V × V)), B ⊆ˢ TBt g j σ ∧
             (∀ b, b ∈ˢ B → GrpItemS D ψ kp Q G σ Y (gi b)) ∧
             ∀ σ' Y', R₀ σ σ' → InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ')) Y' →
@@ -147,7 +148,7 @@ theorem frameAccOutS_of {M : Name → List Nat → V} (h : LfpClauseS M D) {w : 
     have hs := hfit p p₀ hp
     have hmix := mixT_mem (G := G) (C := D.carrier ψ (kp p)) (lfpTuple_mem _ _ _ _) hY
     obtain ⟨j, fs, hf, rfl⟩ := (h.fibre ψ (kp p) hs _ hmix m hm i hiI x).mp hx
-    obtain ⟨B, gi, hB, hgi, htr⟩ := (hTB m j hGm hf.1).2.2 p p₀ Y hp hY i fs hf
+    obtain ⟨B, gi, hB, hgi, htr⟩ := (hTB m j hGm hf.1).2.2 p p₀ Y hp hY i hiI fs hf
     refine ⟨B, gi, fun b hb => ?_, hgi, fun p' Y' hR' ⟨p₀', hp'⟩ hY' hitems => ?_⟩
     · exact subset_finUnionS (f := fun c => finUnionS (fun j => TBt c j p) (D.nctors c)) hm _
         (subset_finUnionS (f := fun j => TBt m j p) hf.1 _ (hB b hb))
@@ -240,7 +241,8 @@ theorem hwalk_of_frameCtorAccS {w : Nat}
     {σ σ' : Nat → V} (hR : R₀ σ σ')
     (hidx : ∀ g, g < D.N → G g → D.idx ψ (kp σ) g = D.idx ψ (kp σ') g)
     (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o) {g j : Nat}
-    (hacc : FrameCtorAccS D ψ kp w Q nP R₀ G g j) {t : V} {fs : List V}
+    (hacc : FrameCtorAccS D ψ kp w Q nP R₀ G g j) {t : V} (ht : t ∈ˢ D.idx ψ (kp σ) g)
+    {fs : List V}
     (hf : D.HFits ψ (kp σ)
       (fun x => if G x then D.carrier ψ (kp σ') x else D.carrier ψ (kp σ) x) t g j fs) :
     D.HFits ψ (kp σ') (D.carrier ψ (kp σ')) t g j fs := by
@@ -257,7 +259,7 @@ theorem hwalk_of_frameCtorAccS {w : Nat}
       fun x => if G x then D.carrier ψ (kp σ') x else D.carrier ψ (kp σ) x := by
     funext x; unfold mixT; by_cases hx : G x <;> simp [hx]
   obtain ⟨_, -, -, hsup⟩ := hacc
-  obtain ⟨B, gi, -, hgi, htr⟩ := hsup σ σ' _ hR hY t fs (by rw [hmm]; exact hf)
+  obtain ⟨B, gi, -, hgi, htr⟩ := hsup σ σ' _ hR hY t ht fs (by rw [hmm]; exact hf)
   have := htr σ' (D.carrier ψ (kp σ')) hR (lfpTuple_mem _ _ _ _) fun b hb => by
     have hb' := hgi b hb
     revert hb'
@@ -284,8 +286,8 @@ theorem carrier_le_on_group_of_acc {M : Name → List Nat → V} (h : LfpClauseS
     (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o)
     (hacc : ∀ g j, G g → j < D.nctors g → FrameCtorAccS D ψ kp w Q nP R₀ G g j) :
     ∀ g, g < D.N → G g → FamLe (D.idx ψ (kp σ) g) (D.carrier ψ (kp σ) g) (D.carrier ψ (kp σ') g) :=
-  h.carrier_le_on_group' hs hs' G hidx fun g _ hG _ _ j _ hf =>
-    hwalk_of_frameCtorAccS hR hidx hgrow (hacc g j hG hf.1) hf
+  h.carrier_le_on_group' hs hs' G hidx fun g _ hG _ ht j _ hf =>
+    hwalk_of_frameCtorAccS hR hidx hgrow (hacc g j hG hf.1) ht hf
 
 /-! ## The leaf -/
 

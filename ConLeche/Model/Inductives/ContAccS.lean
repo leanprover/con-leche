@@ -121,6 +121,14 @@ structure ContBlockOkS (env : Env) (ctx : NestCtx) (D : LfpDatumS V) : Prop wher
     ds.length = D.nP →
     ConLeche.nestInstType (m := CheckM) ctx (pureOps .verified) env hi ⟨D.member c, us, ds⟩
       = .ok (nI, cty) → nI = D.nIdx c
+  /-- the members distinct (a frame's holes are the members', one each) -/
+  nodup : D.names.Nodup
+  /-- the operator as wide as the members (no instance components) -/
+  wid : D.N = D.k
+  /-- every member's constructors, as a container frame reads them, are the recorded ones -/
+  ctors : ∀ c, c < D.k → ∃ nP' L, ConLeche.nestContainer ctx (D.member c) = some (nP', L) ∧
+    L.length = D.nctors c ∧ ∀ j (hj : j < L.length),
+      ∃ iT, env.find? (D.ctorName c j) = some (.ctorInfo L[j].1 nP' L[j].2 iT)
 
 /-- **Coverage** (the old `ContCover`). -/
 structure ContCoverS {env : Env} (m : EnvModelS V env) (ctx : NestCtx) : Prop where
@@ -618,6 +626,11 @@ def ContAccKitS.nested {env : Env} (m : EnvModelS V env) (φ : Name → Nat) (w 
   ctorsCons := fun hnd hcrest hty hsort htele hu4 hres hidx _ ihtele ihrest =>
     ctorsConsS hnd hcrest hty hsort htele hu4 hres hidx ihtele ihrest
   seed := fun _ _ _ _ _ _ _ _ _ => trivial
+
+/-- The nested kit's container premise is coverage and the walk context's sort at the level. -/
+theorem ContAccKitS.nested_ok {env : Env} (m : EnvModelS V env) (φ : Name → Nat) (w : Nat)
+    (ctx : NestCtx) (hframe : FrameStepS m φ w ctx) :
+    (ContAccKitS.nested m φ w ctx hframe).ok = ContOkS m φ w ctx := by rfl
 
 /-- **A nested member constructor's fields as a `TeleAccF`** (`memberCtorD_teleAccF` at the
 nested kit, the counterpart of the flat kit's use): the container premise is coverage and the

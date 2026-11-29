@@ -380,9 +380,12 @@ theorem lfpOkS_eqBlock {env' : Env} {M : Name → List Nat → V}
       (by decide : ConLeche.nestCanonCrest [eqName] [.param uN] 2 eqReflA.toConstantVal.type
         = some (.app (.fvar 2 (.sort .zero)) (.fvar 1 (.sort .zero)))),
       (by decide : Expr.nestOcc [eqName] 0 0 (.app (.fvar 2 (.sort .zero)) (.fvar 1 (.sort .zero)))
-        = false), rfl, fun ψ ps hs hp hl _ => ?_⟩
+        = false), rfl, ⟨_, [.fvar 1 (.sort .zero)], rfl, fun ψ ps hs fs hp => ?_⟩,
+      fun ψ ps hs hp hl _ => ?_⟩
     · match ps, hp with
       | [A, a], ⟨hA, ha, _⟩ => exact ⟨hA, ha, trivial⟩
+    · match ps, hp with
+      | [A, a], _ => rfl
     · match ps, hp, hs, hl with
       | [A, a], _, [h], _ =>
         refine ⟨ConLeche.SetTheory.Tower.TeleEq.refl _, fun fs hfs => ?_⟩
