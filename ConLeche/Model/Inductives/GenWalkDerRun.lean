@@ -7,11 +7,50 @@ import ConLeche.Model.Inductives.GenWalkDerOwn
 import ConLeche.Model.Inductives.GenWalkDomOutRun
 import ConLeche.Verify.EnvBound
 import ConLeche.Semantics.Inductives.BlockConsFind
+import ConLeche.Verify.Inductives.GenRecScoped
+import ConLeche.Verify.Inductives.NestNfScope
+import ConLeche.Model.Inductives.BlockFormersS
+import ConLeche.Model.Inductives.BlockOffS
+import ConLeche.Model.Inductives.ContCoverS
+import ConLeche.Model.Inductives.NodePlacedRun
+import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.Inductives.BlockInstallS
+import ConLeche.Model.Inductives.GenWalkSynRun
+import ConLeche.Model.Inductives.BlockAccSyn
 
 public section
 
 /-!
 # The derived nodes' walked fields at the run (task NOTERM, Gen bulk X9)
+
+`genWalkDerS_of` — `GenWalkDerS` (`GenNodeLandDer.lean`), the derived-node arm's walk reading:
+at a node `b > 0` matching an outside class `c`, a generated `ih` of a decoding of `c` at the
+true carrier lands. The model-free reading of the call (`GenWalkDerSynS`, `GenWalkDerSyn.lean`)
+gives the field's shape; its value is read at every admissible valuation `σ` of the node's frame
+stack and hole tuple `Y` (`derRead`: `FrameAtS.crestOpen` at the frame's frame and the telescope
+readings `RecReadS`/`ProgReadS`/`NestReadS`), the generator's pieces being the walked ones moved
+(`walkPieces_readL`; the two decompositions of the walked normal form agree up to annotations,
+`closeTelescope_erasedEq_inv`, and exactly below the binders, `closeTelescope_eraseAbove_inv`):
+
+* **a member hole** — the callee is the member's class (`genCi_member_idx`), owned by node `0`:
+  the index fit at the true frame from the leaf's grading at the true valuation (the hole's
+  true value its hole value at the carrier, `htrue`);
+* **an enclosing frame's hole** — owned along the parent pointers (`holeOwner_chain`): the
+  hole reads back as the owner's group member at the owner's key (`derStk_grpImg`), so the callee
+  is an outside class (the formers' model records no member, `hnm₁`) matching the owner, at the
+  owner's parameter count (the X8 caveat, from the owner's recorded block: `ContBlockOkS.nP`);
+  the fit and the true value at the owner's true frame by the kid seeing the hole as the owner's
+  group hole (`nlValS_kidGrp`);
+* **one of the node's own group holes** — the callee matches the node itself; the applied field
+  lies in `Y` at the group member's component, the fit at the key read at `σ` by the leaf's
+  grading;
+* **a kid** — the container instance's node, a kid `b'` of `b` (the parent pointers); at the
+  kid's valuation (`kidValS`, the frame's frame below the node's constructors' stack) the
+  instance is graded, so its key is placed and fits the kid's block and the applied field lies in
+  the kid's carrier (`contLeafS`), at the true index sets (N2, `FrameAtS.n2_idx`).
+
+`genWalkDerRunS` discharges `GenWalkDerRunS` from the run, so `genNodeListOpenS` — the
+positivity walk's node lists, `GenNodeListOpenS` — has no open premise.
 -/
 
 namespace ConLeche.Model
@@ -1340,6 +1379,137 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
         (by rw [hBlkK.wid]; exact hmmk)
     rw [hmqv, TgtClsS.tupOf, TgtClsS.u, hDqN, hψqN, hmqv, hcar, ← hψK, ← hBk.hkp]
     exact hx
+
+/-! ## At the run -/
+
+/-- **THE DERIVED NODES' WALKED FIELDS AT THE RUN** (`GenWalkDerRunS`): `genWalkDerS_of` at the
+run's facts — the formers' dummy model agreeing with the constructors' (`blockFormers_agreeC`),
+the model-free reading at every listed node (`genWalkDerSynS_of`), the nodes' resolution
+(`genRun_nodeRes`), bridges (`nodeBridgeS_run`), tie and placement (`genRun_nodeFrameTie_placed`,
+`genRun_nodePlaced_fit`), the outside classes' records (`genRun_outLink`) and containers
+(`genRun_cont`), and the members' true values (`genRun_memberTrue`). -/
+theorem genWalkDerRunS : GenWalkDerRunS V := by
+  intro env env₁ block p p₁ isRec sortsss kinds nfs pos isorts nb out m hoff hcov hN hInd hAt
+    hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
+    hex ψ xs hxs ns par hok hleaf hF hPP hanc hrec
+  have hDB : (BlockDataS.ofRun m.M p₁ isorts).toLfp ∈ mC.lfpBlocks := by
+    rw [hLC]; exact List.mem_cons_self
+  obtain ⟨-, -, -, hnm, -, he⟩ := blockInds_keeps hInd
+  have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
+  obtain ⟨m₁, hag₁, hL₁, hoff₁, hcov₁⟩ :=
+    blockFormers_agreeC m hoff hcov hInd hAt hlps hresM hnd isorts mC hagC hformC
+  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  obtain ⟨-, -, hfind, hnames, -, -⟩ :=
+    genRun_walkFacts hN hInd hAt hlps hresM hnd hCtors hPos mC m₁ R
+  have hcovS : ContCoverS m₁ R.ctx := contCoverS_of (hnames ▸ hcov₁) hfind fun n hn hm => by
+    have : R.ctx.names.contains n = true := List.elem_eq_true_of_mem hm
+    rw [this] at hn; exact Bool.noConfusion hn
+  -- the two models agree off the members
+  have henv₁ : ∀ n, (env.find? n).isSome = true → (env₁.find? n).isSome = true := by
+    intro n hn
+    rw [he, ConLeche.Semantics.consBlockInds_find?_of_ne fun cv hcv hcn => ?_]
+    · exact hn
+    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
+    have hfr := ConLeche.Semantics.checkBlockInds_fresh hInd ms.cvT (List.mem_map_of_mem hms)
+    rw [(hAt ms hms).name, hcn] at hfr
+    rw [hfr] at hn; exact nomatch hn
+  have hagE : AgreeOn env m.M m₁.M := fun n hn => (hagC n hn).trans (hag₁ n (henv₁ n hn)).symm
+  have hO1 := agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds hagE
+  have hO2 := agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds hagC
+  have hM : AgreeOff env₁ p₁.memberNames m₁.M mC.M := hO1.symm.trans hO2
+  -- the formers' model records only the pre-block blocks, none naming a member
+  have hnm₁ : ∀ D ∈ m₁.lfpBlocks, ∀ n ∈ D.names, n ∉ p₁.memberNames := by
+    intro D hD n hn hmn
+    rw [hL₁] at hD
+    obtain ⟨mm, hmm, rfl⟩ := lfp_mem_names hcov hD hn
+    obtain ⟨cv, caps, hf⟩ := LfpCover.member_find hD hmm
+    rw [hnm] at hmn
+    obtain ⟨ms, hms, hmsn⟩ := List.mem_map.mp hmn
+    have hfr := ConLeche.Semantics.checkBlockInds_fresh hInd ms.cvT (List.mem_map_of_mem hms)
+    have hfr' : env.find? ms.cvT.name = none := hfr
+    rw [hmsn, hf] at hfr'; exact nomatch hfr'
+  -- the run's context
+  obtain ⟨-, -, -, -, hctx, -⟩ := ConLeche.genRun_ctx R
+  have hctxnP : R.ctx.nP = p₁.nP := by rw [hctx]; rfl
+  have hctxR := (genRun_rootCtx R).1
+  have hkN : p₁.memberNames.length ≤ (BlockDataS.ofRun m.M p₁ isorts).toLfp.N := by
+    have h := (mC.lfp_ok _ hDB).1.kN
+    have hk : (BlockDataS.ofRun m.M p₁ isorts).toLfp.k = p₁.k := rfl
+    simpa [BlockShape.memberNames, hk, BlockShape.k] using h
+  -- the outside classes' records
+  have hfindI : ∀ n cv caps,
+      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some (.indInfo cv caps) →
+      env₁.find? n = some (.indInfo cv caps) :=
+    fun _ _ _ h => ConLeche.Semantics.consBlockCtors_find?_indInfo h
+  have O := genRun_outLink R mC hoffC hcovC (BlockDataS.ofRun m.M p₁ isorts).toLfp hfindI
+  have hcls : ∀ c, c < out.length → (genCi R.g R.rd c).member = none →
+      TgtOutClsS mC (genCi R.g R.rd c)
+        (genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c)
+        (genOutMc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c)
+        (genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c) :=
+    fun c hc hm => (O c hc hm).1
+  -- the node list's placement, tie and bridges
+  have hplace := genRun_nodePlaced_fit m hoff hcov hN hInd hAt hlps hresM hnd hCtors hPos isorts
+    mC hagC hDB hoffC R ψ hxs hok hleaf hF
+  obtain ⟨c0, hc0, -⟩ := hex
+  have hfrT := genRun_nodeFrameTie_placed m hoff hcov hN hInd hAt hlps hresM hnd hCtors hPos mC
+    hagC hoffC hcovC (BlockDataS.ofRun m.M p₁ isorts).toLfp
+    (Dc := genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+    (mc := genOutMc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+    (cvc := genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd) R
+    (by omega) ψ hxs hF hok hleaf hplace
+  have hbr := nodeBridgeS_run m hN hInd hAt hlps hresM hnd hCtors hPos mC hLC hcovC m₁ hag₁ hL₁
+    hcov₁ R ψ hok hleaf
+  -- the model-free reading at every listed node
+  have hmemS : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
+    intro ms hms
+    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
+    exact ⟨c, hc, Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))⟩
+  have hMc : ∀ ms ∈ p₁.members, ms.cvT.type.hasFvar = false := fun ms hms => by
+    obtain ⟨c, hc, rfl⟩ := hmemS ms hms
+    exact (blockFormer_facts hInd hAt hlps hc).2.1
+  have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
+    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
+    obtain ⟨c, hc, rfl⟩ := hmemS ms hms
+    exact ConLeche.ScB.of_closed (blockFormer_facts hInd hAt hlps hc).2.1
+      (blockFormer_facts hInd hAt hlps hc).2.2.1 0
+  have hct : ∀ ctorList ∈ p₁.memberCtors, ∀ c ∈ ctorList, ConLeche.ScB 0 c.1.type :=
+    fun ctorList hL ct hct => by
+      obtain ⟨c, j, hc, hj, rfl⟩ := memberCtors_blkCtor hL hct
+      have h := ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1
+      exact ConLeche.ScB.of_closed h.1 h.2.2.2 0
+  have hTbl := ConLeche.genRun_tbl_scoped R m₁.wf mC.wf hMc hT hct
+    (ConLeche.checkBlockPositivity_nfScoped m₁.wf hMc hT hct hPos)
+  have hcB : ConLeche.NestCtxOk R.ctx ∧ ConLeche.NestCtxB R.ctx := by
+    rw [hctx]; exact ConLeche.nestCtx_ok_of_envWF m₁.wf p₁ R.ctx.params hMc
+  have hcont : ∀ c, c < out.length → (genCi R.g R.rd c).member = none →
+      ConLeche.nestContainer R.ctx (genCi R.g R.rd c).ind =
+        some ((genCi R.g R.rd c).nPc, (genCi R.g R.rd c).ctors) :=
+    fun c hc hm => genRun_cont hCtors R hfind hc hm
+  have hsyn : ∀ t ∈ ns, GenWalkDerSynS R t := fun t ht =>
+    genWalkDerSynS_of m₁.wf R hg hTbl hcB.1 hcB.2 hF.par hcont (hok t ht) (hF.sc t ht) (hrec t ht)
+  have hres := genRun_nodeRes hN hInd hAt hlps hresM hnd hCtors hPos mC m₁ R hok hleaf
+  have hnIdx : ∀ t, t < R.ctx.names.length →
+      R.ctx.nIdxs.getD t 0 = (BlockDataS.ofRun m.M p₁ isorts).toLfp.nIdx t := by
+    intro t ht
+    rw [hnames] at ht
+    have htk : t < p₁.k := by simpa [BlockShape.memberNames, BlockShape.k] using ht
+    rw [hctxR, rootCtx_nIdx p₁ env₁ htk]
+    rfl
+  have htrue : ∀ m', m' < R.ctx.names.length →
+      nodeValS mC.M ψ R.ctx [] xs (R.ctx.nP + m')
+        = (BlockDataS.ofRun m.M p₁ isorts).toLfp.holeVal ψ (xs.take R.g.nP)
+          ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP)) m' := by
+    rw [hctxR]; exact genRun_memberTrue m hInd hAt hlps mC hagC hDB R hg ψ hxs
+  exact genWalkDerS_of hnd₁ m₁ hoff₁ mC hcovC hM hDB hkN R hg hctxnP hnames hcovS hnm₁ hcont
+    hcls (fun _ _ _ => rfl) hok hsyn
+    (fun t ht ctors hc x hx crest ks nds cur ts' hcr htele nd hnd =>
+      (((hres t ht).2 ctors hc x hx crest ks nds cur ts' hcr htele).2.2 nd hnd).2)
+    hF hPP hanc (fun t ht k hk => (hok t ht).2.2.1 k hk) hxs hfrT hbr hnIdx htrue
+    (fun b hb0 hbl _ => hplace _ (getD_mem_of_lt hb0 (by omega)))
+
+/-- **THE POSITIVITY WALK'S NODE LISTS AT THE RUN** (`GenNodeListOpenS`), with no open premise. -/
+theorem genNodeListOpenS : GenNodeListOpenS V := genNodeListOpenS_of genWalkDerRunS
 
 end Main
 
