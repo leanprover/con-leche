@@ -31,7 +31,7 @@ producer:
 * the post-recursor environment's well-formedness and the cons transport of the laws other than
   the fired ι contract (L6's install kit);
 * per new rule (`GenRuleInS`): the rows the reduction lemmas still take — the decoding's pieces
-  (`GenCtorInjS`, `GenDeclTeleS`, `GenWidthS`), the calls (`GenRuleCallS`), the reduct's
+  (`GenCtorInjS`, `GenDeclTeleS`, `GenWidthS`), the reduct's
   application clauses (`GenRuleOkS`), the right-hand side's grading, the class parameters' grading
   (`GenPinDsS`), `RecRuleExtraS`'s class rows (K witness, `GenCtorIdS`, `GenNZS`, (T), (P), (U))
   and `RecRuleFitS`'s (`RecRuleLevelsS`, `GenFit1S`, `GenFit2DecLS`, `GenBackLS`,
@@ -39,7 +39,8 @@ producer:
 
 The per-rule rows have reductions in the lane (`genNZS_of`, `genExtraPS_of`, `genExtraTS_of`,
 `genCtorInj_of`, `genDeclTele_of`, `genBackLS_of`, `WD_classGenRule`, `genIhTy_graded`,
-`genCallTy_of`); they are not wired here because each brings further premises of its own.
+`genCallTy_fit`); the calls (`genFam_callBack`, `GenRuleCallRun.lean`) and the level rows
+(`genLv_of`, `GenLevelRow.lean`) are wired.
 -/
 
 namespace ConLeche.Model
