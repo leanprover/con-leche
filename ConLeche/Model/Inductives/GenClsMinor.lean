@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRuleVal
-public import ConLeche.Verify.Inductives.GenDepth
+import ConLeche.Verify.Inductives.GenDepth
 
 public section
 

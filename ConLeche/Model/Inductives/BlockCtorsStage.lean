@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.BlockTables
 public import ConLeche.Model.Inductives.BlockGaps
-public import ConLeche.Model.Inductives.ContCover
+import ConLeche.Model.Inductives.ContCover
 public import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Model.Inductives.BlockEvalKit
 import ConLeche.Verify.BridgeWfImp

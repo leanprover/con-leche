@@ -2,9 +2,9 @@ module
 
 public import ConLeche.Model.BasisAtBlockKit
 public import ConLeche.Model.BasisRename
-public import ConLeche.Model.BasisEmpty
-public import ConLeche.Model.BasisFalse
-public import ConLeche.Model.BasisBlocks
+import ConLeche.Model.BasisEmpty
+import ConLeche.Model.BasisFalse
+import ConLeche.Model.BasisBlocks
 public import ConLeche.Model.BasisQuot
 public import ConLeche.Verify.BasisBlock
 

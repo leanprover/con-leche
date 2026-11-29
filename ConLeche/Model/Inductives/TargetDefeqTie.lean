@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.TargetNodeList
+import ConLeche.Model.Inductives.TargetNodeList
 public import ConLeche.Model.Inductives.GenFrame
 public import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.Inductives.RecCheckScope

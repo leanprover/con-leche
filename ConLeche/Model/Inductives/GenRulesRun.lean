@@ -1,9 +1,9 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecStageRun
+import ConLeche.Model.Inductives.GenRecStageRun
 public import ConLeche.Model.Inductives.GenOutFit1
-public import ConLeche.Model.Inductives.GenWidthRun
-public import ConLeche.Model.Inductives.GenPropCaseRun
+import ConLeche.Model.Inductives.GenWidthRun
+import ConLeche.Model.Inductives.GenPropCaseRun
 import ConLeche.Verify.Inductives.GenNodeFacts
 
 public section

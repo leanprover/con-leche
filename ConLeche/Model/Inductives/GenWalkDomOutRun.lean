@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.GenNodeLandRoot
 public import ConLeche.Model.Inductives.GenWalkNest
 public import ConLeche.Model.Inductives.GenWalkOutRun
 public import ConLeche.Model.Inductives.GenNodeForest
-public import ConLeche.Model.Inductives.ContFrameRead
+import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Model.Inductives.NodeMonoRun
 import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.ContCover

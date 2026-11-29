@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Model.Inductives.TargetNodeTie
-public import ConLeche.Model.Env.LfpFormer
+import ConLeche.Model.Inductives.TargetNodeTie
+import ConLeche.Model.Env.LfpFormer
 public import ConLeche.Model.Inductives.TargetNodeList
 public import ConLeche.Verify.Inductives.PosKeyLeaves
 public import ConLeche.Model.Inductives.ContHoleTy

@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenWalkDomRun
 public import ConLeche.Model.Inductives.GenIndRun
-public import ConLeche.Model.Inductives.BlockCtorsStage
+import ConLeche.Model.Inductives.BlockCtorsStage
 public import ConLeche.Verify.EnvExt.Reads
 import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.GenWalkSynRun

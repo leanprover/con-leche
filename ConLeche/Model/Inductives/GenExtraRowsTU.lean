@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenRuleDec
 public import ConLeche.Model.Inductives.GenExtraRows
+import ConLeche.Semantics.EvalGen
 
 public section
 

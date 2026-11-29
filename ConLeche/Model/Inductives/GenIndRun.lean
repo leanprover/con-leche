@@ -2,8 +2,8 @@ module
 
 public import ConLeche.Model.Inductives.GenDeclRun
 public import ConLeche.Model.Inductives.GenCallCrestRun
-public import ConLeche.Model.Inductives.GenClassNodes
-public import ConLeche.Model.Inductives.GenRuleDec
+import ConLeche.Model.Inductives.GenClassNodes
+import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.Inductives.GenRunFacts
 import ConLeche.Verify.Inductives.GenRecCons
 import ConLeche.Verify.EnvWF

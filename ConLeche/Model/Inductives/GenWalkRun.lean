@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.BlockAcc
 public import ConLeche.Semantics.EvalClose
 public import ConLeche.Verify.Inductives.GenWalkFacts
-public import ConLeche.Model.Inductives.PosDerivAcc
+import ConLeche.Model.Inductives.PosDerivAcc
 
 public section
 

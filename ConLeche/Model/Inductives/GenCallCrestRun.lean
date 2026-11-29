@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.GenClsData
+import ConLeche.Model.Inductives.GenClsData
 public import ConLeche.Model.Inductives.GenFrame
 import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.IndFrame

@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenOpenBlk
-public import ConLeche.Model.Inductives.ContKey
+import ConLeche.Model.Inductives.ContKey
 import ConLeche.Verify.EnvBound
 import ConLeche.Verify.CheckerF
 import ConLeche.Verify.Cached.Erase

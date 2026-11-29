@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.IndTier
 import ConLeche.Model.Modular.Sees
 public import ConLeche.Verify.Driver.SeesMoves

@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.BlockCtorsStage
-public import ConLeche.Model.Inductives.BlockInstall
+import ConLeche.Model.Inductives.BlockInstall
 public import ConLeche.Model.Inductives.GenRuleWire
 public import ConLeche.Model.Inductives.GenRunRowsMF
 import ConLeche.Model.Inductives.StructBody

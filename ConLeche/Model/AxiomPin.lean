@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.AxiomMem
-public import ConLeche.Model.AxiomReduce
+import ConLeche.Model.AxiomReduce
 public import ConLeche.Model.BasisCons
 
 public section

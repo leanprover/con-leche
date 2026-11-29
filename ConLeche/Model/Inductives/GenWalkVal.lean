@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenWalkRec
-public import ConLeche.Model.Inductives.BlockRead
+import ConLeche.Model.Inductives.BlockRead
 public import ConLeche.Verify.Inductives.GenWalkSyn
 public import ConLeche.Verify.Inductives.ClassMatchRun
 public import ConLeche.Model.Inductives.GenRuleDec

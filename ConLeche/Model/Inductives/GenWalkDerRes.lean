@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Model.Inductives.NodeMonoTyRun
-public import ConLeche.Model.Inductives.GenRuleDec
-public import ConLeche.Verify.Inductives.PosKeyLeaves
+import ConLeche.Model.Inductives.GenRuleDec
+import ConLeche.Verify.Inductives.PosKeyLeaves
 import ConLeche.Model.Inductives.GenNodeFamFit
 import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.Inductives.ContKey

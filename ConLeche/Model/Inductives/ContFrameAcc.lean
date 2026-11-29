@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.ContLeaf
 public import ConLeche.Model.Inductives.PosDerivAcc
-public import ConLeche.Model.Env.BlockLfpMono
+import ConLeche.Model.Env.BlockLfpMono
 
 public section
 

@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.GenRuleWdRun
+import ConLeche.Model.Inductives.GenRuleWdRun
 public import ConLeche.Model.Inductives.GenRuleRowsRun
 import ConLeche.Model.Inductives.GenRecPreRun
 

@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenRecTyping
 public import ConLeche.Model.Inductives.GenTypeRows
-public import ConLeche.Model.Inductives.GenRuleVal
+import ConLeche.Model.Inductives.GenRuleVal
 public import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.GenCallKit
 import ConLeche.Model.Inductives.CtorCrest

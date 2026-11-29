@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecAssembly
-public import ConLeche.Semantics.EvalGen
+import ConLeche.Semantics.EvalGen
 import ConLeche.Model.RecRulesCons
 
 public section

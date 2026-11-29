@@ -1,9 +1,9 @@
 module
 
 public import ConLeche.Model.NatEqs
-public import ConLeche.Model.DivMod
-public import ConLeche.Verify.DivModInv
-public import ConLeche.Verify.InferLeaves
+import ConLeche.Model.DivMod
+import ConLeche.Verify.DivModInv
+import ConLeche.Verify.InferLeaves
 
 public section
 

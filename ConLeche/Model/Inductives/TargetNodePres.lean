@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.SetModel.NestRecCls
+import ConLeche.SetModel.NestRecCls
 public import ConLeche.Model.Inductives.TargetNestKit
 public import ConLeche.Model.Inductives.TargetClasses
 
