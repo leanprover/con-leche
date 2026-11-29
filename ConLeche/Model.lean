@@ -79,6 +79,8 @@ public import ConLeche.Model.IndTier
 public import ConLeche.Model.Inductives.GenNodeForest
 public import ConLeche.Model.Inductives.GenNodeLandRoot
 public import ConLeche.Model.Inductives.GenNodeListOpenRun
+public import ConLeche.Model.Inductives.GenWalkDerKit
+public import ConLeche.Model.Inductives.GenWalkDerOwn
 public import ConLeche.Model.Inductives.GenNodeTieRun
 public import ConLeche.Model.Inductives.NodeMonoRun
 public import ConLeche.Model.Inductives.NodeMonoTyRun
