@@ -766,7 +766,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       obtain ⟨i', rfl⟩ : ∃ i', i = R.ctx.hiAt 0 + i' := ⟨i - R.ctx.hiAt 0, by omega⟩
       have hi'a : i' < (ns.getD (b - 1) default).anc.length := by simp only [NestCtx.hiAt] at hia; omega
       have hi'o : i' < (ns.getD (b - 1) default).occ.length := by rw [← hancO]; exact hi'a
-      obtain ⟨b'', h0'', hb'', -, -, ho0, hkid'', hnotanc, -, himgE, hentE⟩ :=
+      obtain ⟨b'', h0'', hb'', -, -, ho0, hkid'', hnotanc, hi''o, himgE, hentE⟩ :=
         holeOwner_chain hPP hanc hokid b hb0 hbl i' hi'o
       obtain ⟨-, hol, hdpo⟩ := holeOwnerS_lt hPP hanc b hb0 hbl i' hi'o
       have huo := getD_mem_of_lt ho0 hol
@@ -774,11 +774,112 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       have hokidO := hokid _ huo _ hkid''
       obtain ⟨k, hk_eq⟩ : ∃ k, i' = (ns.getD (holeOwnerS ns par b i' - 1) default).anc.length + k := ⟨i' - (ns.getD (holeOwnerS ns par b i' - 1) default).anc.length, by omega⟩
       have hk : k < (ns.getD (holeOwnerS ns par b i' - 1) default).grp.length := by
-        have := hi'o; rw [hancO.symm] at this
-        have h2 := (holeOwner_chain hPP hanc hokid b hb0 hbl i' hi'o)
-        obtain ⟨b₂, -, -, -, -, -, -, -, hocc₂, -⟩ := h2
-        sorry
-      sorry
+        have hl := congrArg List.length hokidO
+        simp only [List.length_append, List.length_reverse, grpNews_length'] at hl; omega
+      have hiO : R.ctx.hiAt 0 + i' = R.ctx.hiAt (ns.getD (holeOwnerS ns par b i' - 1) default).anc.length + k := by
+        simp only [NestCtx.hiAt]; omega
+      -- the owner's frame
+      obtain ⟨hfrO, -, -, -, -, -⟩ := hok _ huo
+      cases hfrO with
+      | frame hneO hhdO hhdCO hndO hinstO hblkO hgrpO hctorsO hktyO hwalkO =>
+      have FO : FrameAtS m₁ R.ctx (ns.getD (holeOwnerS ns par b i' - 1) default).anc (ns.getD (holeOwnerS ns par b i' - 1) default).key.lvls (ns.getD (holeOwnerS ns par b i' - 1) default).key.ds (ns.getD (holeOwnerS ns par b i' - 1) default).grp
+          (nlDbS mC DB ns (holeOwnerS ns par b i')) :=
+        ⟨hcovS, hBo.hD, hBo.head, hBo.hul, hBo.hlenP, hBo.key, hndO, hinstO, hgrpO, hktyO⟩
+      have hBlkO := hcovS.block _ hBo.hD
+      obtain ⟨hgk, hgm⟩ := FO.grp_member hk
+      obtain ⟨-, -, -, hnI, -⟩ := FO.keyInst hoff₁ hk
+      -- the hole reads back as the owner's group member at the owner's key
+      have himg : ConLeche.nestHoleImg R.ctx (derStk R.ctx (ns.getD (b - 1) default)) (R.ctx.hiAt 0 + i') =
+          some (Expr.mkAppN (.const (ns.getD (holeOwnerS ns par b i' - 1) default).grp[k].1 (ns.getD (holeOwnerS ns par b i' - 1) default).key.lvls)
+            ((ns.getD (holeOwnerS ns par b i' - 1) default).key.ds.map (nodeRb R.ctx (ns.getD (holeOwnerS ns par b i' - 1) default).occ))) := by
+        have e1 : ConLeche.nestHoleImg R.ctx (derStk R.ctx (ns.getD (b - 1) default)) (R.ctx.hiAt 0 + i') =
+            ConLeche.nestHoleImg R.ctx (ns.getD (b - 1) default).occ (R.ctx.hiAt 0 + i') := by
+          rw [← hancO]; exact nestHoleImg_append _ _ hia
+        rw [e1, himgE, hokidO, hiO]
+        exact derStk_grpImg (hok _ huo) hk
+      rw [hsImg _ hiP hiD, hsi] at himg
+      obtain ⟨hNk, hlvk, hPk⟩ := mkAppN_const_inj (Option.some.inj himg)
+      have hmoq : (genCi R.g R.rd (genRecIdx R.rd r.2.1)).member = none := by
+        rw [genCi_member_iff R hqK, ← hN, hNk]
+        exact hnm₁ _ hBo.hD _ (hgm ▸ FO.member_mem hgk)
+      have hcq := hcont _ hqK hmoq
+      have hnPq : (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc =
+          (nlDbS mC DB ns (holeOwnerS ns par b i')).nP :=
+        hBlkO.nP _ hgk _ _ (by rw [hgm, ← hNk, hN]; exact hcq)
+      have hPl : P.length = (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc := by
+        rw [hPk, List.length_map, hBo.hlenP, hnPq]
+      obtain ⟨-, -, -, hCMq⟩ := hcond hPl
+      have hRq : nlRelS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) R.ctx p₁ (p₁.formers.map (·.type))
+          (genClsS mC.M ψ R.g R.rd DB Dc mc cvc) (fun c => R.g.cls.getD (genClsOf R.rd c) default)
+          ns xs (genRecIdx R.rd r.2.1) (holeOwnerS ns par b i') :=
+        ⟨hlq, Or.inr ⟨ho0, hol, hmoq, by
+          show (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ind ∈ _
+          rw [← hN, hNk]; exact List.mem_map_of_mem (List.getElem_mem hk), by
+          rw [hlvk, hPk] at hCMq; exact hCMq⟩⟩
+      have htieQ := nlRelS_tie (memTgt := fun c =>
+        ((R.g.cls.getD (genClsOf R.rd c) default).member).getD 0) (G := fun _ _ => True) hcovC hF
+        hcls hsel hfrT hqK hRq
+      obtain ⟨hDq, -, hmq, -⟩ := genClsS_out (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc) (mc := mc)
+        (cvc := cvc) (g := R.g) (rd := R.rd) (c := genRecIdx R.rd r.2.1) hmoq
+      have Tq := hcls _ hqK hmoq
+      have hDqb : Dc (genRecIdx R.rd r.2.1) = nlDbS mC DB ns (holeOwnerS ns par b i') :=
+        hDq.symm.trans htieQ.1
+      have hmqv : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m (genRecIdx R.rd r.2.1) =
+          (nlDbS mC DB ns (holeOwnerS ns par b i')).names.idxOf (ns.getD (holeOwnerS ns par b i' - 1) default).grp[k].1 := by
+        have h1 : (nlDbS mC DB ns (holeOwnerS ns par b i')).names.idxOf
+            ((nlDbS mC DB ns (holeOwnerS ns par b i')).member (mc (genRecIdx R.rd r.2.1))) =
+            mc (genRecIdx R.rd r.2.1) :=
+          blk_idxOf_member hcovS hBo.hD (by rw [← hDqb]; exact Tq.hmm)
+        rw [hmq, ← h1]
+        congr 1
+        rw [← hDqb, Tq.hmem, ← hN, hNk]
+      have hliveO : nlLiveS mC R.ctx DB R.g.nP ns ψ xs (holeOwnerS ns par b i') := by
+        have h' := hlq.2; unfold nlLiveS; rw [← htieQ.1, ← htieQ.2.1, ← htieQ.2.2]; exact h'
+      -- the hole's true value: the owner's group member's hole value at its true carrier
+      have hTV : nlValS mC R.ctx ns ψ xs b (R.ctx.hiAt 0 + i') =
+          (nlDbS mC DB ns (holeOwnerS ns par b i')).holeVal (nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (holeOwnerS ns par b i'))
+            (nlFrS mC R.ctx R.g.nP ns ψ xs (holeOwnerS ns par b i'))
+            ((nlDbS mC DB ns (holeOwnerS ns par b i')).carrier
+              (nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (holeOwnerS ns par b i'))
+              (nlFrS mC R.ctx R.g.nP ns ψ xs (holeOwnerS ns par b i')))
+            ((nlDbS mC DB ns (holeOwnerS ns par b i')).names.idxOf (ns.getD (holeOwnerS ns par b i' - 1) default).grp[k].1) := by
+        rw [nlValS_eq_of_img mC R.ctx ns ψ xs himgE, hiO]
+        exact nlValS_kidGrp hcovS hDB hF hok hanc ho0 hol hBo hliveO h0'' hb'' hkid'' hk
+      -- the hole's entry and arity
+      have hent : (ns.getD (b - 1) default).occ.reverse.getD i' default =
+          { key := ⟨(ns.getD (holeOwnerS ns par b i' - 1) default).grp[k].1, (ns.getD (holeOwnerS ns par b i' - 1) default).key.lvls, (ns.getD (holeOwnerS ns par b i' - 1) default).key.ds⟩, base := R.ctx.hiAt (ns.getD (holeOwnerS ns par b i' - 1) default).anc.length,
+            nIdx := (ns.getD (holeOwnerS ns par b i' - 1) default).grp[k].2.piBinders.1.length } := by
+        rw [hentE, hokidO]
+        have h' := kid_occ_grp (anc := (ns.getD (holeOwnerS ns par b i' - 1) default).anc) (us := (ns.getD (holeOwnerS ns par b i' - 1) default).key.lvls) (ds := (ns.getD (holeOwnerS ns par b i' - 1) default).key.ds)
+          (hi := R.ctx.hiAt (ns.getD (holeOwnerS ns par b i' - 1) default).anc.length) hk
+        rw [← hk_eq] at h'
+        exact h'
+      have hhE : h = (ns.getD (b - 1) default).occ.reverse.getD i' default := by
+        rw [Nat.add_sub_cancel_left] at hh
+        have hrev : (derStk R.ctx (ns.getD (b - 1) default)).reverse[i']? = (ns.getD (b - 1) default).occ.reverse[i']? := by
+          simp only [derStk, List.reverse_append, List.reverse_reverse]
+          rw [List.getElem?_append_left (by simpa using hi'a), hancO]
+        rw [hrev] at hh
+        rw [List.getD_eq_getElem?_getD, hh, Option.getD_some]
+      rw [hhE, hent] at hlenH
+      obtain ⟨-, hspT, hneT, hlenT, -⟩ := hread hPl _ _ hT.1 hT.2.1 hT.2.2.1 hT.2.2.2.1 hT.2.2.2.2
+      rw [frFrame_lt hia, hTV] at hspT hneT
+      have hfitT : FitsS ((nlDbS mC DB ns (holeOwnerS ns par b i')).ids
+          ((nlDbS mC DB ns (holeOwnerS ns par b i')).names.idxOf (ns.getD (holeOwnerS ns par b i' - 1) default).grp[k].1)
+          (nlψS (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (holeOwnerS ns par b i'))
+          (nlFrS mC R.ctx R.g.nP ns ψ xs (holeOwnerS ns par b i'))) (q.is bs₀) := by
+        unfold LfpDatumS.holeVal at hspT hneT
+        exact fitsS_of_appList_lamTele _ _ _ (by rw [hlenT, hlenH]; exact hnI) hspT hneT
+      have hkNo : (nlDbS mC DB ns (holeOwnerS ns par b i')).k ≤
+          (nlDbS mC DB ns (holeOwnerS ns par b i')).N := (m₁.lfp_ok _ hBo.hD).1.kN
+      have hn0 : ¬ R.ctx.hiAt 0 + i' < R.ctx.hiAt 0 := by omega
+      refine ⟨holeOwnerS ns par b i', hqK, hRq, Or.inr (Or.inl ⟨R.ctx.hiAt 0 + i',
+        ⟨by omega, by rw [← hancO]; exact hia⟩, ?_, ?_, hvisit hPl hia⟩)⟩
+      · rw [hlenT, hlenH]; unfold nlArity; rw [ite_eq_right hn0, Nat.add_sub_cancel_left, hent]
+      · refine ⟨?_, Nat.lt_succ_of_le hol, hdpo, hliveO, by rw [hmqv]; omega, by
+          rw [hmqv]; exact hfitT, by rw [hmqv, hTV, LfpDatumS.holeVal_app hfitT]⟩
+        simp only [nlOwnS, hn0, ite_false, Nat.add_sub_cancel_left]
+        rw [hmqv, hent]
     · -- one of the node's own group holes: the node's own group
       have hia' : R.ctx.hiAt (ns.getD (b - 1) default).anc.length ≤ i := Nat.le_of_not_lt hia
       obtain ⟨hNg, hlvg, hPg⟩ := hgrpK hia'
