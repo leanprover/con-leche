@@ -304,7 +304,8 @@ theorem lfpOwn_of {envC : Env} {D : LfpDatumS V} (ctorsOf : Nat → List (Consta
     (hshape : ∀ m, m < D.k → ∀ ctor ∈ ctorsOf m, ∃ bs args,
       ctor.1.type.stripPis (D.nP + ctor.2)
         = some (bs, Expr.mkAppN (.const (D.member m) (ctor.1.levelParams.map .param)) args) ∧
-      args.length = D.nP + D.nIdx m) :
+      args.length = D.nP + D.nIdx m)
+    (hnodup : ∀ c, c < D.k → ((ctorsOf c).map (·.1.name)).Nodup) :
     LfpOwn envC D := by
   -- a member's recorded constructors, looked up
   have hentry : ∀ c, c < D.k → ∀ caps : IndCaps, caps.ctors = (ctorsOf c).map (·.1.name) →
@@ -353,7 +354,17 @@ theorem lfpOwn_of {envC : Env} {D : LfpDatumS V} (ctorsOf : Nat → List (Consta
     rw [hname c hc j (by rw [hn c hc]; exact hj), List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hj, Option.getD_some]
     exact hfindC c hc _ (List.getElem_mem hj)
-  refine ⟨fun c hc => ?_, fun c hc nP' hL => ?_, fun c hc => ?_, fun c hc j hj => ?_⟩
+  refine ⟨fun c hc => ?_, fun c hc nP' hL => ?_, fun c hc => ?_, fun c hc j hj => ?_,
+    fun c hc j j' hj hj' heq => ?_⟩
+  rotate_right
+  · have h1 : j < (ctorsOf c).length := by rw [← hn c hc]; exact hj
+    have h2 : j' < (ctorsOf c).length := by rw [← hn c hc]; exact hj'
+    rw [hname c hc j hj, hname c hc j' hj', List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem h1, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2]
+      at heq
+    have hl1 : j < ((ctorsOf c).map (·.1.name)).length := by simpa using h1
+    have hl2 : j' < ((ctorsOf c).map (·.1.name)).length := by simpa using h2
+    exact ((hnodup c hc).getElem_inj (hi := hl1) (hj := hl2)).mp (by simpa using heq)
   · obtain ⟨cv, caps, -, hnp, -, hN⟩ := hnc c hc
     rw [hN]
     by_cases hl : ctorsOf c = []
@@ -796,6 +807,7 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
         (blockCapsAt_tele p₁ mm isRec).1,
         by rw [← (blockMemberAt hInd hAt hmm).lps]; exact hlps₁ mm hmm,
         blockCapsAt_ctors p₁ mm isRec⟩) hlpsNd (fun c hc ctor hct => ?_) (fun c hc ctor hct => ?_)
+      (fun c hc => ?_)
     · obtain ⟨j, hj⟩ := List.getElem?_of_mem hct
       have hjl := (List.getElem?_eq_some_iff.mp hj).1
       have hb : blkCtor p₁ c j = ctor := by
@@ -820,6 +832,10 @@ theorem blockCtors_model (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : 
         rw [hst, memberNames_getD hc, hlC]
       · show (ConLeche.structPsAt ctor.2 p₁.nP ++ es).length = p₁.nP + (blkMem p₁ c).nIdx
         simp [ConLeche.structPsAt, hes]
+    · have hsub : List.Sublist (blkMem p₁ c).ctors p₁.allCtors :=
+        List.sublist_flatten_of_mem (List.mem_map_of_mem (blkMem_mem hc))
+      have hnd' : (p₁.allCtors.map (·.1.name)).Nodup := by rw [hallC]; exact hndC
+      exact hnd'.sublist (hsub.map _)
 
 end Model
 

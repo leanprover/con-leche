@@ -3,10 +3,12 @@ module
 public import ConLeche.Model.Inductives.BlockCtorsStageS
 public import ConLeche.Model.Inductives.BlockInstallS
 public import ConLeche.Model.Inductives.GenRuleWire
+public import ConLeche.Model.Inductives.GenRunRowsMF
 import ConLeche.Model.Inductives.StructBodyS
 import ConLeche.Verify.ProjGuard
 import ConLeche.Verify.Denote.IndFrame
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.CheckerF
 import ConLeche.Model.RulesS.OpenKit
 
 public section
@@ -366,5 +368,72 @@ theorem blockFields_run (m : EnvModelS V env) (hoff : OffBase env m.M) (hcov : L
     List.getElem?_eq_getElem h2] using this
 
 end Fields
+
+/-! ## The majors' constructor names -/
+
+section MajNames
+
+variable {env env₁ envC : Env} {p p₁ : BlockShape} {isRec nb : Bool} {pos : ConLeche.NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
+
+/-- **`GenOpenRowsS.majNames` at the block step's situation**: a member class's constructors are
+its member's, distinct among the block's (`allCtors` nodup); an outside class's are its
+container's stored constructors, recorded by a covered block that owns them at distinct names
+(`LfpOwn.ctorNames`). -/
+theorem genRun_majNames
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hndC : (p.allCtors.map (·.1.name)).Nodup) (mC : EnvModelS V envC) (hcovC : LfpCover mC [])
+    (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) p₁ nb
+      pos block out) :
+    GenMajNamesS R.g := by
+  obtain ⟨hm, -, -, -, -, -⟩ := blockInds_keeps hInd
+  have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
+  intro cls
+  show ((R.Ms.getD cls default).ctors.map (·.1.name)).Nodup
+  by_cases hi : cls < R.Ms.length
+  case neg =>
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
+    exact List.nodup_nil
+  obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi
+  rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
+  show (M₀.ctors.map (·.1.name)).Nodup
+  have hmaj := CR.major
+  cases hmaj with
+  | member I t ms hfn ht hms hpar nfs' =>
+    have hsub : List.Sublist ms.ctors p₁.allCtors :=
+      List.sublist_flatten_of_mem (List.mem_map_of_mem (List.mem_of_getElem? hms))
+    have hnd' : (p₁.allCtors.map (·.1.name)).Nodup := by rw [hallC]; exact hndC
+    exact hnd'.sublist (hsub.map _)
+  | outside I us nPc nIdx ctors sI hfn ht hnq hctors hdsLen hdsSc hment hinst hsort nfs' =>
+    have e : ConLeche.targetCtorsOf (ConLeche.mkFEnv envC) I =
+        ConLeche.nestContainer (envCtx envC) I := by
+      have hfE : (ConLeche.mkFEnv envC).find? = envC.find? := funext (ConLeche.mkFEnv_find? _)
+      simp only [ConLeche.targetCtorsOf, envCtx, hfE]
+    rw [e] at hctors
+    obtain ⟨cvI, capsI, hfI⟩ : ∃ cv caps, envC.find? I = some (.indInfo cv caps) := by
+      rw [nestContainer_eq] at hctors
+      revert hctors
+      show (match envC.find? I with
+        | some (.indInfo _ caps) => nestPick caps (caps.ctors.filterMap (ctorLook envC.find? I))
+        | _ => none) = _ → _
+      split
+      · next cv caps h => exact fun _ => ⟨cv, caps, h⟩
+      · exact fun h => nomatch h
+    obtain ⟨D, hD, mm, hmm, hmem⟩ := hcovC.cover I cvI capsI hfI (by simp) hnq
+    have hown := hcovC.own D hD
+    obtain ⟨nP', L, hL, hlen, hget⟩ := hown.ctors mm hmm
+    rw [hmem, hctors] at hL
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj hL)
+    rw [List.nodup_iff_eq_of_getElem_eq]
+    intro i j hi hj hij
+    simp only [List.length_map] at hi hj
+    simp only [List.getElem_map] at hij
+    have hni : ∀ l (hl : l < ctors.length), ctors[l].1.name = D.ctorName mm l := fun l hl => by
+      obtain ⟨iT, h⟩ := hget l hl
+      exact ConLeche.Env.find?_name h
+    rw [hni i hi, hni j hj] at hij
+    exact hown.ctorNames mm hmm i j (hlen ▸ hi) (hlen ▸ hj) hij
+
+end MajNames
 
 end ConLeche.Model

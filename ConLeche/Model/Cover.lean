@@ -179,6 +179,10 @@ structure LfpOwn (env : Env) (D : LfpDatumS V) : Prop where
     ∃ bs args, cv.type.stripPis (nPc + nF)
         = some (bs, Expr.mkAppN (.const (D.member c) (cv.levelParams.map .param)) args) ∧
       args.length = nPc + D.nIdx c
+  /-- **a member's constructors have distinct names** (the block's check: the declared
+  constructor names are distinct, `checkBlockInds`' `allCtors` nodup) -/
+  ctorNames : ∀ c, c < D.k → ∀ j j', j < D.nctors c → j' < D.nctors c →
+    D.ctorName c j = D.ctorName c j' → j = j'
 
 omit [SetTheory V] in
 /-- Ownership across a change of environment that keeps its members' and
@@ -203,6 +207,7 @@ theorem LfpOwn.monoOn {env env' : Env} {D : LfpDatumS V} (h : LfpOwn env D)
   ctorConcl := fun c hc j hj => by
     obtain ⟨cv, nPc, nF, iT, hf, hsh⟩ := h.ctorConcl c hc j hj
     exact ⟨cv, nPc, nF, iT, (hC c hc j hj).trans hf, hsh⟩
+  ctorNames := h.ctorNames
 
 omit [SetTheory V] in
 /-- Ownership across an extension that keeps every lookup and every
@@ -226,6 +231,7 @@ theorem LfpOwn.mono {env env' : Env} {D : LfpDatumS V} (h : LfpOwn env D)
   ctorConcl := fun c hc j hj => by
     obtain ⟨cv, nPc, nF, iT, hf, hsh⟩ := h.ctorConcl c hc j hj
     exact ⟨cv, nPc, nF, iT, hfwd _ _ hf, hsh⟩
+  ctorNames := h.ctorNames
 
 /-! ### Constructor entries, computed -/
 
@@ -278,7 +284,9 @@ theorem lfpOwn_one {env : Env} {D : LfpDatumS V} {T : Name} {cv : ConstantVal}
     (hconcl : ∀ nP' L, nestPick caps cs = some (nP', L) → ∀ j (hj : j < L.length),
       ∃ bs args, L[j].1.type.stripPis (nP' + L[j].2)
           = some (bs, Expr.mkAppN (.const T (L[j].1.levelParams.map .param)) args) ∧
-        args.length = nP' + D.nIdx 0) : LfpOwn env D := by
+        args.length = nP' + D.nIdx 0)
+    (hnames : ∀ j j', j < D.nctors 0 → j' < D.nctors 0 → D.ctorName 0 j = D.ctorName 0 j' →
+      j = j') : LfpOwn env D := by
   have hnc : ConLeche.nestContainer (envCtx env) T = nestPick caps cs := by
     rw [nestContainer_eq]
     show (match env.find? T with
@@ -287,7 +295,11 @@ theorem lfpOwn_one {env : Env} {D : LfpDatumS V} {T : Name} {cv : ConstantVal}
     rw [hf]
     show nestPick caps (caps.ctors.filterMap (ctorLook env.find? T)) = _
     rw [hcs]
-  refine ⟨fun c hc => ?_, fun c hc nP' hL => ?_, fun c hc => ?_, fun c hc j hj => ?_⟩
+  refine ⟨fun c hc => ?_, fun c hc nP' hL => ?_, fun c hc => ?_, fun c hc j hj => ?_,
+    fun c hc => ?_⟩
+  rotate_right
+  · obtain rfl : c = 0 := by omega
+    exact hnames
   · obtain rfl : c = 0 := by omega
     rw [hm, hnc]; exact hctors
   · obtain rfl : c = 0 := by omega
@@ -325,6 +337,7 @@ theorem lfpOwn_former0 {env : Env} {c₀ : ConstantInfo}
       simp only [nestPick, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨-, rfl⟩ := h
       exact absurd hj (Nat.not_lt_zero j))
+    (fun j _ hj _ _ => absurd hj (by omega))
   rw [hcn]; rfl
 
 /-- **Coverage**, except at the names `ex`; with constructor ownership. -/
