@@ -186,18 +186,15 @@ structure GenBlockRecordsS
   propFields : ∀ ψ c, c < out.length →
     LfpPropFieldsS ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
 
-/-- **What the generated recursors' stage still takes from the block install**: the family's
-split inputs (`genFamOf_split_run`), the post-recursor environment's well-formedness, the cons
-transport of the laws but the fired ι contract, and the rows of every new rule. -/
-structure GenStageInputsS
+/-- **The Gen lane's open rows of the generated recursors' stage** (`GenStageInputsS` but what
+the block step proves: the constructors' model off the basis, the generator's scoping, the laws'
+transport and the block install's records): the outside classes' records, the majors' names, the
+node presentation, the declared types' resolution and every new rule's rows. -/
+structure GenOpenRowsS
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModelS V envC) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal)
     (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop where
-  /-- the constructors' model is off the basis (the install's `normalize`) -/
-  hoff : OffBase envC mC.M
-  /-- the generator's inputs are scoped (`genScoped_of_run` at the block install) -/
-  hg : ClassGenScoped R.g
   /-- the outside classes' records (install coverage) -/
   outLink : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc
   /-- the classes' majors list distinct constructors (`genCtorNamesS_of`) -/
@@ -205,18 +202,10 @@ structure GenStageInputsS
   /-- a node presentation of the classes at every fitting prefix (the node route;
   `genClassIndS_of_pres`) -/
   pres : GenNodePresS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
-  /-- the laws but the fired ι contract cross the recursors' cons (L6's install kit) -/
-  laws : ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
-    RecRulesS (consBlockRecsT pp 0 out envC)
-      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) →
-    EnvLawsS V (consBlockRecsT pp 0 out envC)
-      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
   /-- the generator's declared constructor types resolve in the constructors' environment
   (model-free: `ClassCtorRun.hD`, the stored constructor type resolving) -/
   declRnf : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
     RNF envC (genCtorAt R.g R.rd c j).tyD
-  /-- the block install's records -/
-  blk : GenBlockRecordsS R mC DB Dc mc cvc
   /-- every new rule's rows -/
   rules : ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
     ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
@@ -225,6 +214,29 @@ structure GenStageInputsS
     ∀ rl ∈ rules,
     GenRuleInS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp
       (consBlockRecsT pp 0 out envC) R.g R.rd φ n cv mI rP isK rl ((out.map (·.1.name)).idxOf n)
+
+/-- **What the generated recursors' stage still takes from the block install**: the Gen lane's
+open rows (`GenOpenRowsS`), and what the block step proves: the constructors' model off the
+basis, the generator's scoping, the cons transport of the laws but the fired ι contract, and the
+block install's records. -/
+structure GenStageInputsS
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal)
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop
+    extends GenOpenRowsS R mC DB Dc mc cvc hC where
+  /-- the constructors' model is off the basis (the install's `normalize`) -/
+  hoff : OffBase envC mC.M
+  /-- the generator's inputs are scoped (`genScoped_of_run` at the block install) -/
+  hg : ClassGenScoped R.g
+  /-- the laws but the fired ι contract cross the recursors' cons (L6's install kit) -/
+  laws : ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
+    RecRulesS (consBlockRecsT pp 0 out envC)
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) →
+    EnvLawsS V (consBlockRecsT pp 0 out envC)
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+  /-- the block install's records -/
+  blk : GenBlockRecordsS R mC DB Dc mc cvc
 
 /-! ## 3. The stage -/
 

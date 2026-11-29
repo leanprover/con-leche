@@ -229,6 +229,7 @@ theorem lfp0S_ctorReads {env : Env} {M : Name → List Nat → V}
       cv.type.hasFvar = false ∧ cv.levelParams = [] ∧
       ∃ A, ConLeche.nestCanonCrest [nm] [] 0 cv.type = some A ∧
         A.nestOcc [nm] 0 0 = false ∧ (A.stripPis (nf j)).isSome = true ∧
+        (∃ ty, piBody (nf j) A = .fvar 0 ty) ∧
         ∀ (ψ : Name → Nat) (hs : List V),
           TeleEq (evalTele M ψ (crestVal [] hs) (nf j) ρ₀ A) (flds j (hs.getD 0 empty)) ∧
           ∀ fs : List V, FitsS (flds j (hs.getD 0 empty)) fs →
@@ -236,14 +237,29 @@ theorem lfp0S_ctorReads {env : Env} {M : Name → List Nat → V}
     LfpCtorReadsS env M (lfp0S (V := V) nm w F inj n cn nf flds) := by
   refine ⟨rfl, fun c hc j hj => ?_⟩
   obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
-  obtain ⟨cv, iT, hf, hcf, hl, A, hA, hocc, hstrip, hrd⟩ := h j hj
+  obtain ⟨cv, iT, hf, hcf, hl, A, hA, hocc, hstrip, ⟨ty, hbody⟩, hrd⟩ := h j hj
   refine ⟨cv, iT, hf, hcf, hl, fun ψ ps hp _ => ?_, A, by rw [hl]; exact hA, hocc, hstrip,
-    fun ψ ps hs hp _ _ => ?_⟩
+    ⟨ty, [], hbody, fun _ _ _ _ _ => rfl⟩, fun ψ ps hs hp _ _ => ?_⟩
   · obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hp.length_eq
     trivial
   · obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hp.length_eq
     obtain ⟨hte, hb⟩ := hrd ψ hs
     exact ⟨hte, fun fs hfs => hb fs hfs⟩
+
+/-- **A one-member unparameterized block's constructors, read back** (`LfpCtorResS`): with no
+parameters the converse is trivial; the result indices are none, as each stored constructor
+type's conclusion has no argument. -/
+theorem lfp0S_ctorRes {env : Env} {M : Name → List Nat → V}
+    (h : ∀ j, j < n → ∀ cv iT, env.find? (cn j) = some (.ctorInfo cv 0 (nf j) iT) →
+      (piBody (nf j) cv.type).getAppArgs = []) :
+    LfpCtorResS env M (lfp0S (V := V) nm w F inj n cn nf flds) := by
+  refine ⟨fun c _ j _ cv iT _ ψ ps hp => ?_, fun c hc j hj cv iT hf ψ ps fs _ _ => ?_⟩
+  · obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hp.length_eq
+    trivial
+  · obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
+    show ((piBody (nf j) (piBody 0 cv.type)).getAppArgs.drop 0).map _ = []
+    rw [show piBody 0 cv.type = cv.type from rfl, h j hj cv iT hf]
+    rfl
 
 end Lfp0
 
@@ -547,6 +563,28 @@ theorem eqLfpS_clause {M : Name → List Nat → V}
   resIdxFit := fun ψ ps hp _ _ _ _ fs _ => by
     match ps, hp with
     | [A, a], ⟨_, ha, _⟩ => exact ⟨ha, trivial⟩
+
+/-- **`Eq`'s constructor, read back** (`LfpCtorResS`), its stored type
+`∀ {α : Sort p} (a : α), nm α a a` (any level arguments): its parameter binders are the
+block's, its conclusion's index argument the parameter `a`. -/
+theorem eqLfpS_ctorRes {env : Env} {M : Name → List Nat → V} {p : Name}
+    (hR : ∀ cv iT, env.find? cn = some (.ctorInfo cv 2 0 iT) → ∃ us, cv.type =
+      .forallE (.sort (.param p)) (.forallE (.bvar 0)
+        (.app (.app (.app (.const nm us) (.bvar 1)) (.bvar 0)) (.bvar 0)))) :
+    LfpCtorResS env M (eqLfpS (V := V) nm cn lps fun ψ => ψ p) := by
+  refine ⟨fun c _ j _ cv iT hf ψ ps hp => ?_, fun c _ j _ cv iT hf ψ ps fs hp hfs => ?_⟩
+  · obtain ⟨us, hty⟩ := hR cv iT hf
+    have hp' : FitsS (teleS M ψ 2 (.forallE (.sort (.param p)) (.forallE (.bvar 0)
+        (.app (.app (.app (.const nm us) (.bvar 1)) (.bvar 0)) (.bvar 0))))) ps := hty ▸ hp
+    match ps, hp' with
+    | [A, a], ⟨hA, ha, _⟩ => exact ⟨hA, ha, trivial⟩
+  · obtain ⟨us, hty⟩ := hR cv iT hf
+    obtain rfl : fs = [] := List.eq_nil_of_length_eq_zero hfs.length_eq
+    match ps, hp with
+    | [A, a], _ =>
+      show ((piBody 0 (piBody 2 cv.type)).getAppArgs.drop 2).map _ = [a]
+      rw [hty]
+      rfl
 
 end EqLfp
 

@@ -287,17 +287,6 @@ theorem evalTele_instLevels_assign {σ : Nat → V} {ps : List Name} {us : List 
 /-! ## 4. The crest at the carrier's holes -/
 
 omit [SetTheory V] in
-/-- A closed term's telescope body is closed. -/
-theorem hasFvar_piBody : ∀ (n : Nat) {e : Expr}, e.hasFvar = false → (piBody n e).hasFvar = false
-  | 0, _, h => h
-  | n + 1, .forallE _ B, h => by
-    simp only [Expr.hasFvar, Bool.or_eq_false_iff] at h
-    exact hasFvar_piBody n h.2
-  | n + 1, .bvar _, h | n + 1, .fvar _ _, h | n + 1, .sort _, h | n + 1, .const _ _, h
-  | n + 1, .app _ _, h | n + 1, .lam _ _, h | n + 1, .letE _ _ _, h | n + 1, .lit _, h
-  | n + 1, .proj _ _ _, h => h
-
-omit [SetTheory V] in
 theorem map_eval_param (ψ : Name → Nat) (ps : List Name) :
     (ps.map Level.param).map (Level.eval ψ) = ps.map ψ := by
   simp [List.map_map, Function.comp_def, Level.eval]
@@ -347,7 +336,7 @@ theorem ctor_reads_carrier {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
           appList (m.M (D.member c) (D.lps.map ψ))
             (ps ++ D.resIdx ψ c j ps (D.holes ψ ps (D.carrier ψ ps)) fs) := by
   obtain ⟨hnk, hrdC⟩ := (m.lfp_ok D hD).2.2.2.1
-  obtain ⟨cv', iT', hf', hfv, hlps, -, A, hA, -, -, hread⟩ := hrdC c hc j hj
+  obtain ⟨cv', iT', hf', hfv, hlps, -, A, hA, -, -, -, hread⟩ := hrdC c hc j hj
   rw [hf] at hf'
   obtain rfl : cv = cv' := by injection hf' with h; injection h
   have hpl : ps.length = D.nP := hp.length_eq

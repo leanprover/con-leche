@@ -3,9 +3,6 @@ module
 import ConLeche.Kernel.Inductives.Positivity
 public import ConLeche.Verify.Inductives.ReplaceApps
 public import ConLeche.Verify.Inductives.DirectGen
-import ConLeche.Verify.Denote.Lemmas
-public import ConLeche.Semantics.Tower.TowerKit
-import ConLeche.Verify.Denote
 public section
 
 /-!
@@ -30,14 +27,9 @@ annotations (`Expr.ErasedEq`, which the reading ignores).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestCtx instPisWith nestCanonSub)
 
-universe w
 
 /-! ## Constant replacement by variables commutes with opening -/
 
@@ -283,43 +275,6 @@ theorem holeAbs_memberApp {ctx : NestCtx} (hnd : ctx.names.Nodup) {t : Nat}
     exact ⟨ty', by rw [h, Nat.zero_add]⟩
 
 /-! ## Peeling a read Π-telescope along its opening -/
-
-/-- **A read telescope, peeled along its opening**: the body reads as
-the reading's body, every opened variable's annotation as its domain. -/
-theorem denote_peel {acval : Name → (Name → Nat) → Term} {env : Env} {φ : Name → Nat} :
-    ∀ (n : Nat) {e : Expr} {D : Nat} {xs : List Expr} {rest : Expr}
-      {gds : List Term} {B : Term},
-      openPisAtFvars n e D = some (xs, rest) → gds.length = n →
-      denote acval env φ D e = some (mkPisAV gds B) →
-      denote acval env φ (D + n) rest = some B ∧
-      ∀ l x, xs[l]? = some x → denote acval env φ (D + l) x.fvarTypeD = some (gds.getD l default)
-  | 0, e, D, xs, rest, gds, B, h, hl, hr => by
-    simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    obtain rfl := List.eq_nil_of_length_eq_zero hl
-    exact ⟨by simpa [mkPisAV] using hr, fun l x hx => nomatch hx⟩
-  | n + 1, e, D, xs, rest, gds, B, h, hl, hr => by
-    match e, h, gds, hl with
-    | .forallE dom body, h, g :: gds, hl =>
-      simp only [openPisAtFvars] at h
-      split at h
-      · next fvs r hop =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        obtain ⟨ta, ba, hta, hba, heq⟩ := denote_forallE_inv hr
-        simp only [mkPisAV, Term.pi.injEq] at heq
-        obtain ⟨hg, rfl⟩ := heq
-        obtain ⟨hB, hdoms⟩ := denote_peel n hop (by simpa using hl) hba
-        refine ⟨by rwa [show D + 1 + n = D + (n + 1) by omega] at hB, fun l x hx => ?_⟩
-        cases l with
-        | zero =>
-          obtain rfl : Expr.fvar D dom = x := by simpa using hx
-          simp only [Expr.fvarTypeD, Nat.add_zero, List.getD_cons_zero]
-          rw [hta, hg]
-        | succ l =>
-          have := hdoms l x (by simpa using hx)
-          rwa [show D + 1 + l = D + (l + 1) by omega] at this
-      · exact nomatch h
 
 /-! ## The walk's own term: parameters at the former's variables -/
 

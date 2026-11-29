@@ -181,7 +181,7 @@ theorem genRun_ctorId
   have hext := envExtS_genRec R mC.wf
   have hcaps : ∀ D, D ∈ mC.lfpBlocks → LfpCapsS (consBlockRecsT pp 0 out envC) D := fun D hD =>
     (LfpOkS.transport mC.wf (M' := mC.M) (fun _ _ => rfl)
-      (fun n ci hf _ => hext.find n ci hf) (mC.lfp_ok D hD)).2.2.2.2
+      (fun n ci hf _ => hext.find n ci hf) (mC.lfp_ok D hD)).2.2.2.2.1
   intro ψ
   change ∃ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c ∧
     RecRule.ctor rl = ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).ctorName
