@@ -169,7 +169,7 @@ theorem ctorSpine_class {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
     · rw [piBody_instLevels, hyl, piBody_add, hpb', ConLeche.instantiateLevelParams_mkAppN]
       simp only [Expr.instantiateLevelParams]
       rw [map_param_subst' hcvnd husj]
-    · have hr := hres c hc j hj cv iT hf ψ (ys.take D.nP) (ys.drop D.nP) hp hfs σ₀
+    · have hr := hres c hc j hj cv iT hf ψ (ys.take D.nP) (ys.drop D.nP) hp hfs
       rw [hpb', ConLeche.Expr.getAppArgs_mkAppN] at hr
       simp only [Expr.getAppArgs, List.nil_append] at hr
       rw [← hr, ← List.map_drop, List.map_map]
@@ -258,7 +258,7 @@ are the class's at the prefix). -/
 @[expose] def GenParsReadS (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V mC.M K nT)
     (φ : Name → Nat) (cv : ConstantVal) (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length → ∀ (cnP : Nat) (xs ps : List V),
-    xs.length = rP →
+    cnP = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP → xs.length = rP →
     FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) xs →
     RuleParamsReadS M' φ cv cnP us rl xs ps →
     (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c xs = ps
@@ -347,7 +347,7 @@ theorem genFit2_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
     rw [← hq]
     rw [List.getElem_of_eq hargs.symm hi2, List.getElem_map, List.getElem_drop, ← hargsE,
       List.getD_eq_getElem?_getD, hpl, List.getElem?_eq_getElem, Option.getD_some]
-  have hpsE := hps us hus _ xs ps hxl hxs hpr
+  have hpsE := hps us hus _ xs ps rfl hxl hxs hpr
   refine ⟨⟨hG _ _, by rw [hpsE]; exact hp⟩, ?_, ?_⟩
   · show FitsS (((Gm _).C.D c).ids ((Gm _).C.m c) ((Gm _).C.ψ c) ((Gm _).C.ps c xs)) is
     rw [hpsE, his]; exact hri
@@ -521,7 +521,8 @@ are the class's parameters at the prefix). -/
 @[expose] def GenParsCondS (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V mC.M K nT)
     (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length → ∀ (cnP : Nat) (usj : List Level)
-    (xs ys : List V), xs.length = mI →
+    (xs ys : List V), cnP = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP →
+    xs.length = mI →
     (RecRule.fire rl = .plain → ctorApp M' φ rl usj ys = pt →
       ∀ i, i < cnP → i < mI →
         ys.getD i empty ≠ pt → xs.getD i empty ≠ pt → ys.getD i empty = xs.getD i empty) →
@@ -599,7 +600,7 @@ theorem genExtraU_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
   have hpsE : ys.take ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP =
       (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP) :=
     ConLeche.SetTheory.Tower.FitsS.eq_of_cond_getD hTT hys1 hcp1 fun i hi =>
-      hpc us hus _ usj xs ys hxl hplain hnested hpt i hi
+      hpc us hus _ usj xs ys rfl hxl hplain hnested hpt i hi
   -- the result indices are the recursor's indices
   rw [hpsE] at hp hfs hargs
   have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
