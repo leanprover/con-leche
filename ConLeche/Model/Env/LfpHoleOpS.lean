@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Model.Env.BlockLfpTupS
-public import ConLeche.SetModel.Truth
-public import ConLeche.SetModel.TaggedSum
+import ConLeche.SetModel.Truth
+import ConLeche.SetModel.TaggedSum
 
 public section
 

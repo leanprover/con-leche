@@ -339,15 +339,6 @@
    144    | ρ, .snd e => ssnd (interp ρ e)
    145    | _, .prf => pt
 
-== ConLeche/Model/Denotes.lean#L189-L195
-   189  theorem Denotes_of_denote {acval : Name → (Name → Nat) → Term}
-   190      (hcl : ∀ n ψ, Term.Closed (acval n ψ)) {env : Env} {φ : Name → Nat} :
-   191      ∀ (d : Nat) (e : Expr) {ta : Term},
-   192        denote acval env φ d e = some ta →
-   193        Expr.fvarsBelow d e → e.looseBVarsBounded 0 = true →
-   194        ∀ ρ : Nat → V,
-   195          Denotes (cvalOf (V := V) acval) env φ ρ (closeN d e) (interp V ρ ta) := by
-
 == ConLeche/Semantics/WellDenoted.lean#L49-L72
     49  def WellDenoted : (Nat → V) → Term → Prop
     50    | ρ, .pi A B =>

@@ -5,6 +5,7 @@ public import ConLeche.Model.Inductives.GenRecPins
 public import ConLeche.Model.Inductives.GenRecExtra
 public import ConLeche.Model.Inductives.GenRuleFree
 import ConLeche.Verify.Inductives.TargetAuxFire
+import ConLeche.Verify.Denote.IndFrame
 
 public section
 
@@ -529,7 +530,7 @@ the two telescopes are `TeleEq`). -/
     (Gm : (Name → Nat) → GenFamS V Mc K nT) (rP : Nat) (c : Nat) : Prop :=
   ∀ (ψ : Name → Nat) (pre : List V) (j : Nat),
     (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
-    (Gm ψ).C.Live pre c → pre.length = rP → ∀ fs : List V,
+    j < (Gm ψ).C.nCt c → (Gm ψ).C.Live pre c → pre.length = rP → ∀ fs : List V,
     FitsS (((Gm ψ).C.D c).fields ((Gm ψ).C.ψ c) ((Gm ψ).C.m c) j ((Gm ψ).C.ps c pre)
       (((Gm ψ).C.D c).holes ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)
         (((Gm ψ).C.D c).carrier ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)))) fs →
@@ -581,7 +582,7 @@ theorem genRuleDecS_of {M' : Name → List Nat → V} {env₃ : Env} {g : ClassG
     have hrP := ((hsp.2 us hus).1)
     have := (Gm (Level.assign cv.levelParams (lv φ us))).hrP c hc
     omega
-  exact htele _ (xs.take rP) j hxj hl hpl _ hf'.2.1
+  exact htele _ (xs.take rP) j hxj hj hl hpl _ hf'.2.1
 
 end Dec
 

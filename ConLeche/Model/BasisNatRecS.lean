@@ -308,6 +308,7 @@ theorem natRecZeroRowS (φ : LevelParam → Nat) :
       hRv, List.getD_cons_zero, List.take,
       List.drop, List.append_nil, List.cons_append, List.nil_append, appList, List.foldl]
     have hMz : IsTy (app a natzero) := IsTy_of_mem_univ (natMotive_apply V ha natzero_mem)
+    intro _
     refine ⟨?_, ?_⟩
     · rw [natRecV_app V ha hb hc natzero_mem, natrec_zero, app_lamV ha, app_lamV hb,
         app_lamV hc]
@@ -416,6 +417,7 @@ theorem natRecSuccRowS (φ : LevelParam → Nat) :
       hRv, List.getD_cons_zero, List.take, List.drop, List.cons_append, List.nil_append,
       appList, List.foldl]
     have hMz : IsTy (app a natzero) := IsTy_of_mem_univ (natMotive_apply V ha natzero_mem)
+    intro _
     refine ⟨?_, ?_⟩
     · rw [natRecV_app V ha hb hc (natsucc_mem hn), natrec_succ _ _ hn, app_lamV ha, app_lamV hb,
         app_lamV hc, app_lamV hn, natRecV_app V ha hb hc hn]

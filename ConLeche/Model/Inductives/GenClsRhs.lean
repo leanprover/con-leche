@@ -332,4 +332,70 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
       obtain rfl := (Option.some.inj hh).symm
       exact (hih l ih b hlr hb).2
 
+/-- **The stored rule is a closed λ-telescope** over the prefix and the declared fields, with
+its closing syntax (`CloseOk`): the reading `eval_closeLams`/`WD_closeLams` consume. -/
+theorem classGenRule_closeOk {g : ClassGen} (hg : ClassGenScoped g) {cls : Nat} {x : ClassCtor}
+    (hx : x ∈ g.ctors.getD cls []) {recOf : Nat → Option Name} {rlvls : List Level}
+    {gen : Expr} (hrule : classGenRule g recOf rlvls cls x = some gen) :
+    ∃ (fvs : List Expr) (res body : Expr),
+      ConLeche.openPisAtFvars x.nF x.tyD g.pre.length = some (fvs, res) ∧
+      fvs.length = x.nF ∧
+      gen = closeLams (g.pre ++ fvs.map g.binder) 0 body ∧
+      CloseOk closeLams 0 (g.pre ++ fvs.map g.binder) body := by
+  obtain ⟨s, fvs, res, ws, ihsR, -, hsl, hop, hws, rfl, hlenR, hihsR⟩ := classGenRule_spec hrule
+  obtain ⟨hpl, hpre0⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
+  have htyD' : ScB g.pre.length x.tyD := (hg.tyD cls x hx).mono (by omega)
+  obtain ⟨hfl, hfvs0, -⟩ := ScB.openPis hop htyD'
+  have hfvs : ∀ k, k < x.nF → ∃ ty, fvs.getD k default = .fvar (g.pre.length + k) ty ∧
+      ScB (g.pre.length + k) ty := by
+    intro k hk
+    obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem (by omega))
+    exact ⟨ty, by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
+      Option.getD_some, hye], hty⟩
+  have hwsB : ∀ i, i < x.nF → ScB (g.pre.length + x.nF) (ws.getD i default) := by
+    intro i hi
+    refine ScB.targetPiDomsWith_getD hws ((hg.tyN cls x hx).mono (by omega)) (fun a ha => ?_)
+      (by omega)
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+    obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
+    rw [hye]
+    exact ScB.fvar (by omega) hty
+  have hrecs : ∀ q ∈ x.recs, q.1 < x.nF := fun q hq => (ConLeche.ClassGen.recs_mem hq).1
+  have hbs : ∀ (k : Nat) (nd : Expr), (g.pre ++ fvs.map g.binder)[k]? = some nd →
+      ScB (0 + k) nd := by
+    intro k nd hk
+    rw [Nat.zero_add]
+    rcases Nat.lt_or_ge k g.pre.length with h1 | h1
+    · rw [List.getElem?_append_left h1] at hk; exact hpre0 k nd hk
+    · rw [List.getElem?_append_right h1, List.getElem?_map] at hk
+      cases hy : fvs[k - g.pre.length]? with
+      | none => rw [hy] at hk; exact nomatch hk
+      | some y =>
+        rw [hy] at hk
+        obtain rfl := (Option.some.inj hk).symm
+        obtain ⟨ty, hye, hty⟩ := hfvs0 _ y hy
+        rw [show g.pre.length + (k - g.pre.length) = k by omega] at hty
+        exact ScB.binder g hye hty
+  have hihsS : ∀ ih ∈ ihsR, ScB (g.pre.length + x.nF) ih := by
+    intro ih hih
+    obtain ⟨l, hl, rfl⟩ := List.getElem_of_mem hih
+    obtain ⟨q, hq⟩ : ∃ q, x.recs[l]? = some q :=
+      ⟨_, List.getElem?_eq_getElem (by rw [← hlenR]; exact hl)⟩
+    obtain ⟨xs', idx, r, ih, hih', hparts, -, hihe⟩ := hihsR l q hq
+    rw [List.getElem?_eq_getElem hl] at hih'
+    rw [Option.some.inj hih', hihe]
+    have hq1 := hrecs q (List.mem_of_getElem? hq)
+    exact (ih_scoped hg hfvs hq1 (hwsB _ hq1) hparts).2
+  have hbody : ScB (0 + (g.pre ++ fvs.map g.binder).length)
+      (Expr.mkAppN (g.slotVar s) (fvs ++ ihsR)) := by
+    have hL : 0 + (g.pre ++ fvs.map g.binder).length = g.pre.length + x.nF := by simp [hfl]
+    rw [hL, show g.slotVar s = .fvar (g.nP + s) (.sort .zero) from rfl]
+    refine ScB.mkAppN (ScB.fvar (by omega) (ScB.sort _ _)) fun a ha => ?_
+    rcases List.mem_append.mp ha with ha | ha
+    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+      obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
+      rw [hye]; exact ScB.fvar (by omega) hty
+    · exact hihsS a ha
+  exact ⟨fvs, res, _, hop, hfl, rfl, closeOk_closeLams_of_scoped hbs hbody⟩
+
 end ConLeche.Model

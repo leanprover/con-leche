@@ -1,49 +1,42 @@
 module
 
-public import ConLeche.Model.Inductives.TargetNodePres
+public import ConLeche.Model.Inductives.TargetNodePresS
 public import ConLeche.Model.Inductives.TargetNodeTie
+import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.Inductives.PosAnn
 
 public section
 
 /-!
-# The node presentation over a NODE LIST
+# The node presentation over a NODE LIST, on values
 
-`TgtNodePres` (`TargetNodePres.lean`) asks, per node, a recorded clause,
-a level assignment, a true frame and a depth, and a class → node
-relation along which the class data are the node's.  This module fixes
-that STATIC part from a list `ns` of positivity nodes (`PosTree`):
+`TgtNodePresS` (`TargetNodePresS.lean`) asks, per node, a recorded clause, a level assignment,
+a true frame and a depth, and a class → node relation along which the class data are the
+node's.  This module fixes that STATIC part from a list `ns` of positivity nodes (`PosTree`), at
+the target classes `C := tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G` and a prefix spine `xs`:
 
-* node `0` is the block itself — its datum `d.toLfp`, the level
-  assignment `ψ`, the frame of the prefix's first `nP` values; every
-  MEMBER class is related to it;
-* node `b + 1` is `ns[b]` — the block `lfpSel` selects for its key's
-  container (`nodeψ`, `nodeFr`: the read-back); an OUTSIDE class
-  is related to it when its major matches the node's key read back
-  (`NodeMajor`), its frame then the node's by the match's defeq
-  soundness (`NodeFrameTie`, `TargetMatchFrame.lean`);
-* the relation carries the class's guard (so the prefix spine has the
-  rule prefix's length, which the read-back frame needs);
-* a node's depth is the list's height bound minus its tree's height (node `0` is the
-  root).
+* node `0` is the block itself — its datum `DB`, the level assignment `ψ`, the prefix's first
+  `nP` values; every MEMBER class is related to it;
+* node `b + 1` is `ns[b]` — the block `lfpSel` selects for its key's container, the key's levels
+  (`nodeψS`), the key's parameters at the true valuation (`nodeFrS`); an OUTSIDE class is
+  related to it when its major matches the node's key read back (`NodeMajor`), its frame then
+  the node's by the match's defeq soundness (`NodeFrameTieS`, a premise);
+* a node is live where its true frame fits its block's parameters (`nlLiveS`);
+* the relation carries the class's liveness;
+* a node's depth is the list's height bound minus its tree's height (node `0` the root).
 
-`tgtNodePres_of_list` builds the presentation from the static facts
-(the class tie, `tgtNodeTie`, at every related pair — its node premises
-as `NodeListFacts`) and the DYNAMIC part as premises stated at the
-list's data (`nlDb`, `nlψ`, `nlFr`, `nlDp`, `nlRel`): the admissible
-frames `Adm` with `hAdm`/`top`/`trans`, and the calls `hcall`.  The
-presentation covers every guarded class once every guarded OUTSIDE
-class's major matches some node's key read back (`NodeListCover`, the form
-`outsideClass_reachedNode` takes).
+`tgtNodePresS_of_list` builds the presentation from the static facts (the class tie,
+`tgtNodeTieS`, at every related pair — its node premises `NodeListFactsS`) and the DYNAMIC part
+as a premise stated at the list's data (`TgtNodeDynS`: the admissible frames with
+`hAdm`/`top`/`trans`, and the calls `hcall`).  It covers every live class once every live
+OUTSIDE class's major matches some node's key read back (`NodeListCoverS`).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level NestCtx NestHole NestKey PosTree TargetMajor
-  ConstantVal BlockShape)
+open ConLeche.Sem ConLeche.SetModel SetTheory ConLeche.SetTheory
+open ConLeche.SetTheory.Tower (FitsS)
+open ConLeche (Env Expr Name Level NestCtx NestHole NestKey PosTree TargetMajor ConstantVal
+  BlockShape ρ₀)
 
 universe w
 
@@ -53,379 +46,355 @@ variable {V : Type w} [SetTheory V]
 
 section Data
 
-variable {envC : Env} (mpC : EnvModelM V envC) (ctx : NestCtx) (d : BlockData V)
-  (ns : List PosTree) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
+variable {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (DB : LfpDatumS V) (nP : Nat)
+  (ns : List PosTree) (ψ : Name → Nat) (xs : List V)
 
-/-- Node `b`'s recorded clause: the block at `0`, the selected block of
-`ns[b - 1]`'s container above. -/
-@[expose] noncomputable def nlDb (b : Nat) : LfpDatum V :=
-  if b = 0 then d.toLfp else lfpSel mpC d.toLfp (ns.getD (b - 1) default).key.cname
+/-- Node `b`'s recorded clause: the block at `0`, the selected block of `ns[b - 1]`'s
+container above. -/
+@[expose] noncomputable def nlDbS (b : Nat) : LfpDatumS V :=
+  if b = 0 then DB else lfpSel mC DB (ns.getD (b - 1) default).key.cname
 
 /-- Node `b`'s level assignment. -/
-@[expose] def nlψ (envC : Env) (ns : List PosTree) (ψ : Name → Nat) (b : Nat) : Name → Nat :=
-  if b = 0 then ψ else nodeψ envC ψ (ns.getD (b - 1) default)
+@[expose] def nlψS (envC : Env) (ns : List PosTree) (ψ : Name → Nat) (b : Nat) : Name → Nat :=
+  if b = 0 then ψ else nodeψS envC ψ (ns.getD (b - 1) default)
 
 /-- Node `b`'s TRUE frame at the prefix spine `xs`. -/
-@[expose] noncomputable def nlFr (b : Nat) : Nat → V :=
-  if b = 0 then consList (xs.take d.nP) ρ
-  else nodeFr mpC.base2.acval envC ctx ψ ρ xs (ns.getD (b - 1) default)
+@[expose] noncomputable def nlFrS (b : Nat) : List V :=
+  if b = 0 then xs.take nP else nodeFrS mC.M ψ ctx (ns.getD (b - 1) default) xs
 
-/-- Node `b` is live: node `0` always (the prefix fits the block's
-parameters wherever a class is guarded), a listed node where its true frame
-fits its recorded block (`LfpDatum.FrFit`). -/
-@[expose] def nlLive (b : Nat) : Prop :=
-  if b = 0 then True else (nlDb mpC d ns b).FrFit (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)
+/-- Node `b` is live: its true frame fits its recorded block's parameters. -/
+@[expose] def nlLiveS (b : Nat) : Prop :=
+  FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) (nlFrS mC ctx nP ns ψ xs b)
 
 /-- A strict bound of every depth: the list's greatest height, plus two. -/
 @[expose] def nlDd (ns : List PosTree) : Nat := (ns.map (·.height)).foldr max 0 + 2
 
-/-- Node `b`'s depth (`0` the root): the bound minus its tree's height, so a
-kid is deeper than its parent and an owner shallower than the nodes it owns
-holes of (a cache hit's kids occur at its own group's frames only, so
-the stack's length is not monotone along kids). -/
+/-- Node `b`'s depth (`0` the root): the bound minus its tree's height. -/
 @[expose] def nlDp (ns : List PosTree) (b : Nat) : Nat :=
   if b = 0 then 0 else nlDd ns - (ns.getD (b - 1) default).height
 
 end Data
 
-section Rel
-
-variable {envC : Env} (acval : Name → (Name → Nat) → Term) (ctx : NestCtx)
-  (d : BlockData V) (p : BlockShape) (out : List (ConstantVal × TargetMajor × List Expr))
-  (ns : List PosTree) (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
-
-/-- **The class → node relation**: the class is guarded at the prefix
-spine, and either a member class at node `0` or an outside class whose
-major matches node `b`'s key read back. -/
-@[expose] def nlRel (envC : Env) (formerTys : List Expr) (c b : Nat) : Prop :=
-  tgtClsG d acval envC p out ψ ρ xs c ∧
-    (((tgtMajor out c).member.isSome = true ∧ b = 0) ∨
-      (0 < b ∧ b ≤ ns.length ∧
-        NodeMajor envC p formerTys ctx (tgtMajor out c) (ns.getD (b - 1) default)))
-
-/-- **The frame half of the class tie at a node list**: an outside class
-matching a listed node's key read back reads its parameters as the
-read-back key's at every prefix spine it is guarded at (the class match's
-defeq soundness, `param_read_eq`, along the family's parameter
-telescope). -/
-@[expose] def NodeFrameTie (envC : Env) (formerTys : List Expr) : Prop :=
-  ∀ c, c < (tgtRs out).length → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (tgtMajor out c) t →
-    SpineFit ρ (blockRulePdomsAV acval envC p (tgtRs out) ψ c) xs →
-    (tgtMajor out c).ds.map (fun x => interp V (consList xs ρ)
-        ((denote acval envC ψ (tgtRP p c) x).getD default))
-      = (t.key.ds.map (nodeRb ctx t.occ)).map (fun x => interp V (consList xs ρ)
-        ((denote acval envC ψ (tgtRP p c) x).getD default))
-
-end Rel
-
-/-! ## The static facts -/
-
 theorem le_foldr_max {l : List Nat} {x : Nat} (h : x ∈ l) : x ≤ l.foldr max 0 := by
   induction l with
-  | nil => exact nomatch h
+  | nil => exact absurd h (List.not_mem_nil)
   | cons a l ih =>
     rcases List.mem_cons.mp h with rfl | h
     · exact Nat.le_max_left _ _
     · exact Nat.le_trans (ih h) (Nat.le_max_right _ _)
 
-theorem height_le_nlDd {ns : List PosTree} {t : PosTree} (ht : t ∈ ns) : t.height + 2 ≤ nlDd ns := by
-  have := le_foldr_max (List.mem_map_of_mem (f := (·.height)) ht)
-  unfold nlDd; omega
-
-theorem nlDp_lt (ns : List PosTree) (b : Nat) (hb : b < ns.length + 1) : nlDp ns b < nlDd ns := by
+theorem nlDp_lt (ns : List PosTree) (b : Nat) : nlDp ns b < nlDd ns := by
   unfold nlDp
   split
   · unfold nlDd; omega
   · have := PosTree.height_pos (ns.getD (b - 1) default)
-    have h2 : (ns.getD (b - 1) default).height + 2 ≤ nlDd ns := by
-      refine height_le_nlDd ?_
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-      exact List.getElem_mem _
-    omega
-
-/-- A selected block is recorded, once the default is. -/
-theorem lfpSel_mem_blocks {env : Env} {mp : EnvModelM V env} {D0 : LfpDatum V}
-    (hD0 : D0 ∈ mp.lfpBlocks) (n : Name) : lfpSel mp D0 n ∈ mp.lfpBlocks := by
-  classical
-  unfold lfpSel
-  split
-  · rename_i h; exact (Classical.choose_spec h).1
-  · exact hD0
-
-/-- **The node facts the class tie reads** (`tgtNodeTie`'s node premises),
-at every node of the list. -/
-structure NodeListFacts {envC : Env} (mpC : EnvModelM V envC) (ctx : NestCtx)
-    (ns : List PosTree) : Prop where
-  /-- the key's container and every group member lie in one recorded block -/
-  blk : ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1),
-    ∃ D ∈ mpC.lfpBlocks, t.key.cname ∈ D.names ∧ n ∈ D.names
-  /-- the group's level parameters are the container's -/
-  lps : ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1), lpsOf envC t.key.cname = lpsOf envC n
-  /-- the stack's hole constants are stored at arity -/
-  read : ∀ t ∈ ns, NodeHolesRead mpC.base2.acval envC ctx t.occ
-  /-- the key's parameters are scoped at the stack's depth -/
-  ws : ∀ t ∈ ns, ∀ x ∈ t.key.ds, Expr.WScoped (ctx.hiAt t.occ.length) x
-  /-- and read there, at every level assignment -/
-  sp : ∀ t ∈ ns, ∀ ψ : Name → Nat, ∃ dsa, DenoteSpine mpC.base2.acval envC ψ
-    (ctx.hiAt t.occ.length) t.key.ds dsa
-
-/-- **Coverage in `NodeMajor` form** (`outsideClass_reachedNode`'s
-shape): every guarded outside class's major matches some listed
-node's key read back. -/
-@[expose] def NodeListCover (acval : Name → (Name → Nat) → Term) (envC : Env)
-    (ctx : NestCtx) (d : BlockData V) (p : BlockShape)
-    (out : List (ConstantVal × TargetMajor × List Expr)) (ns : List PosTree) (ψ : Name → Nat)
-    (ρ : Nat → V) (xs : List V) (formerTys : List Expr) : Prop :=
-  ∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-    tgtClsG d acval envC p out ψ ρ xs c → ∃ t ∈ ns, NodeMajor envC p formerTys ctx (tgtMajor out c) t
-
-/-- **The presentation's DYNAMIC part over a node list**: the admissible
-frames, their three kit facts, and the calls at the call relation `call` —
-stated at the list's data. -/
-structure TgtNodeDyn {envC : Env} (mpC : EnvModelM V envC)
-    (ctx : NestCtx) (d : BlockData V) (p : BlockShape) (formerTys : List Expr)
-    (out : List (ConstantVal × TargetMajor × List Expr)) (Dc : Nat → LfpDatum V)
-    (mc : Nat → Nat) (cvc : Nat → ConstantVal) (ns : List PosTree) (ψ : Name → Nat)
-    (ρ : Nat → V) (xs : List V) (call : List V → Nat → Nat → List V → V → Prop) where
-  Adm : Nat → (Nat → Nat → V → V → Prop) → (Nat → V) → Prop
-  hAdm : ∀ b, b < ns.length + 1 → ∀ G ρ', Adm b G ρ' → nlLive mpC ctx d ns ψ ρ xs b ∧
-    Sat V ((nlDb mpC d ns b).params (nlψ envC ns ψ b)).reverse ρ' ∧
-      ∀ c, c < (nlDb mpC d ns b).N → (nlDb mpC d ns b).idx (nlψ envC ns ψ b) ρ' c
-        = (nlDb mpC d ns b).idx (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b) c
-  top : ∀ b, b < ns.length + 1 → nlLive mpC ctx d ns ψ ρ xs b → ∀ G, (∀ b' c t y,
-      b' < ns.length + 1 → nlDp ns b' < nlDp ns b → c < (nlDb mpC d ns b').N →
-      nlLive mpC ctx d ns ψ ρ xs b' → t ∈ˢ (nlDb mpC d ns b').idx (nlψ envC ns ψ b') (nlFr mpC ctx d ns ψ ρ xs b') c →
-      y ∈ˢ app ((nlDb mpC d ns b').carrier (nlψ envC ns ψ b')
-        (nlFr mpC ctx d ns ψ ρ xs b') c) t → G b' c t y) →
-    Adm b G (nlFr mpC ctx d ns ψ ρ xs b)
-  trans : ∀ b, b < ns.length + 1 → ∀ G,
-    (∀ b' c t y, G b' c t y →
-      y ∈ˢ app ((lfpSClause (nlDb mpC d ns b') (nlψ envC ns ψ b')
-        (pinIdx (nlDb mpC d ns b') (nlψ envC ns ψ b') (nlFr mpC ctx d ns ψ ρ xs b')
-          (nlLive mpC ctx d ns ψ ρ xs b'))).carrier
-        (nlFr mpC ctx d ns ψ ρ xs b') c) t) →
-    ∀ ρ', Adm b G ρ' → ∀ Y,
-    InTupleSpace ((nlDb mpC d ns b).w (nlψ envC ns ψ b)) (nlDb mpC d ns b).N
-      ((nlDb mpC d ns b).idx (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)) Y →
-    TupleLe (nlDb mpC d ns b).N
-      ((nlDb mpC d ns b).idx (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)) Y
-      ((nlDb mpC d ns b).carrier (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)) →
-    ∀ t c j fs, c < (nlDb mpC d ns b).N → (nlDb mpC d ns b).HFits (nlψ envC ns ψ b) ρ' Y t c j fs →
-      (nlDb mpC d ns b).HFits (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)
-        ((nlDb mpC d ns b).carrier (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)) t c j fs
-  hcall : ∀ c b, c < (tgtRs out).length →
-    nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b →
-    tgtClsLive d Dc cvc mpC.base2.acval envC p out ψ ρ xs c → ∀ t j fs,
-    t ∈ˢ (nlDb mpC d ns b).idx (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)
-      (tgtClsM mc p out c) →
-    (nlDb mpC d ns b).HFits (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)
-      ((nlDb mpC d ns b).carrier (nlψ envC ns ψ b) (nlFr mpC ctx d ns ψ ρ xs b)) t
-      (tgtClsM mc p out c) j fs →
-    ∀ c' t' y, c' < (tgtRs out).length →
-      t' ∈ˢ tgtClsIs d Dc mc cvc mpC.base2.acval envC p out ψ ρ xs c' →
-      y ∈ˢ app (tgtClsCr d Dc mc cvc mpC.base2.acval envC p out ψ ρ xs c') t' →
-      call xs c j fs (tagged c' t' y) →
-      ∃ b', nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c' b' ∧
-        NodeLands (ns.length + 1) (nlDb mpC d ns) (nlψ envC ns ψ)
-          (nlFr mpC ctx d ns ψ ρ xs) (nlDp ns) Adm b (tgtClsM mc p out c) t j fs b'
-          (tgtClsM mc p out c') t' y
-
-/-! ## A clause's own `trans`, and the fit's dependence on the tuple -/
-
-section Dyn
-
-variable {acval : Name → (Name → Nat) → Term} {D : LfpDatum V} {ψ : Name → Nat}
-
-/-- **`trans` at the TRUE frame itself** (node `0`, whose only admissible
-frame is its true one): the clause's `fitsMono` along `Y ≤ carrier`. -/
-theorem lfp_trans_self (hcl : LfpClause acval D) {F : Nat → V}
-    (hsat : Sat V (D.params ψ).reverse F) {Y : Nat → V}
-    (hY : InTupleSpace (D.w ψ) D.N (D.idx ψ F) Y)
-    (hle : TupleLe D.N (D.idx ψ F) Y (D.carrier ψ F)) {t : V} {c j : Nat} {fs : List V}
-    (hc : c < D.N) (hf : D.HFits ψ F Y t c j fs) : D.HFits ψ F (D.carrier ψ F) t c j fs :=
-  hcl.fitsMono ψ F hsat Y _ hY (lfpTuple_mem _ _ _ _) hle c hc t j fs hf
-
-/-- **The hole fit reads the tuple only at the members**: the hole frame
-holds one hole value per MEMBER (`LfpDatum.frame`), each reading its own
-component. -/
-theorem LfpDatum.frame_congr_members {ρp X X' : Nat → V} (h : ∀ m, m < D.k → X m = X' m) :
-    D.frame ψ ρp X = D.frame ψ ρp X' := by
-  unfold LfpDatum.frame
-  congr 1
-  refine List.map_congr_left fun m hm => ?_
-  have hmk : m < D.k := List.mem_range.mp hm
-  unfold LfpDatum.holeVal
-  rw [h m hmk]
-
-theorem LfpDatum.hfits_congr_members {ρp X X' : Nat → V} (h : ∀ m, m < D.k → X m = X' m)
-    {t : V} {c j : Nat} {fs : List V} : D.HFits ψ ρp X t c j fs ↔ D.HFits ψ ρp X' t c j fs := by
-  unfold LfpDatum.HFits
-  rw [LfpDatum.frame_congr_members h]
-
-end Dyn
-
-section Build
-
-variable {envC : Env} {mpC : EnvModelM V envC} {ctx : NestCtx} {d : BlockData V}
-  {p : BlockShape} {formerTys : List Expr} {out : List (ConstantVal × TargetMajor × List Expr)}
-  {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal} {ns : List PosTree}
-  {ψ : Name → Nat} {ρ : Nat → V} {xs : List V}
+    unfold nlDd; omega
 
 theorem getD_mem_of_lt {ns : List PosTree} {b : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) :
     ns.getD (b - 1) default ∈ ns := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
   exact List.getElem_mem _
 
-/-- **The class tie at a related pair** (outside arm: `tgtNodeTie`). -/
-theorem nlRel_tie (hcov : LfpCover mpC [])
-    (hF : NodeListFacts mpC ctx ns)
-    (hcls : ∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-      TgtOutCls mpC (tgtMajor out c) (Dc c) (mc c) (cvc c))
-    (hsel : ∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-      Dc c = lfpSel mpC d.toLfp (tgtMajor out c).ind)
-    (hnP : ∀ c, c < (tgtRs out).length → ctx.nP ≤ tgtRP p c)
-    (hpd : ∀ c, c < (tgtRs out).length →
-      (blockRulePdomsAV mpC.base2.acval envC p (tgtRs out) ψ c).length = tgtRP p c)
-    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC formerTys)
-    {c b : Nat} (hc : c < (tgtRs out).length)
-    (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b) :
-    tgtClsD d Dc out c = nlDb mpC d ns b ∧ tgtClsψ cvc out ψ c = nlψ envC ns ψ b ∧
-      tgtClsFr d mpC.base2.acval envC p out ψ ρ xs c = nlFr mpC ctx d ns ψ ρ xs b := by
-  obtain ⟨hg, ⟨hm, rfl⟩ | ⟨h0, hbl, hNM⟩⟩ := hR
-  · refine ⟨?_, ?_, ?_⟩ <;> simp only [tgtClsD, tgtClsψ, tgtClsFr, hm, ite_true, nlDb, nlψ, nlFr]
+/-! ## The relation and the static premises -/
+
+section Rel
+
+variable (envC : Env) (mC : EnvModelS V envC) (ctx : NestCtx) (p : BlockShape)
+  (formerTys : List Expr) (C : TgtClsS V) (Mj : Nat → TargetMajor) (ns : List PosTree)
+  (ψ : Name → Nat) (xs : List V)
+
+/-- **The class → node relation**: the class is live at the prefix spine, and either a member
+class at node `0` or an outside class whose major matches node `b`'s key read back. -/
+@[expose] def nlRelS (c b : Nat) : Prop :=
+  C.Live xs c ∧
+    (((Mj c).member.isSome = true ∧ b = 0) ∨
+      (0 < b ∧ b ≤ ns.length ∧ NodeMajor envC p formerTys ctx (Mj c) (ns.getD (b - 1) default)))
+
+/-- **The frame half of the class tie at a node list** (the class match's defeq soundness,
+`param_read_eq`, along the family's parameter telescope): a live outside class matching a listed
+node's key read back reads its parameters at the prefix as the read-back key's. -/
+@[expose] def NodeFrameTieS (K : Nat) : Prop :=
+  ∀ c, c < K → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t → C.Live xs c →
+    (Mj c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀)
+      = (t.key.ds.map (nodeRb ctx t.occ)).map (eval mC.M ψ (prefixVal xs) ρ₀)
+
+/-- **Coverage in `NodeMajor` form** (`outsideClass_reachedNode`'s shape): every live outside
+class's major matches some listed node's key read back. -/
+@[expose] def NodeListCoverS (K : Nat) : Prop :=
+  ∀ c, c < K → (Mj c).member = none → C.Live xs c →
+    ∃ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t
+
+end Rel
+
+/-- **The node facts the class tie reads** (`tgtNodeTieS`'s node premises), at every node of
+the list. -/
+structure NodeListFactsS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx)
+    (ns : List PosTree) : Prop where
+  /-- the key's container and every group member lie in one recorded block -/
+  blk : ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1),
+    ∃ D ∈ mC.lfpBlocks, t.key.cname ∈ D.names ∧ n ∈ D.names
+  /-- the group's level parameters are the container's -/
+  lps : ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1), lpsOf envC t.key.cname = lpsOf envC n
+  /-- the canonical parameters are scoped -/
+  par : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x
+  /-- the stacks are progressively scoped -/
+  sc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ
+
+/-- **The node facts from coverage** (`NodeListFactsS.blk`): a listed node's container is a
+covered stored inductive whose `all` holds the node's group, so one recorded block holds both
+(`LfpCover.cover`, `lfp_names_all`); the other fields are the model-free node facts. -/
+theorem nodeListFactsS_of {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx}
+    {ns : List PosTree} {ex : List Name} (hcov : LfpCover mC ex)
+    (hkey : ∀ t ∈ ns, ∃ cv caps, envC.find? t.key.cname = some (.indInfo cv caps) ∧
+      t.key.cname ∉ ex ∧ t.key.cname ≠ ConLeche.quotName ∧
+      ∀ n ∈ t.grp.map (·.1), n ∈ caps.all)
+    (hlps : ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1), lpsOf envC t.key.cname = lpsOf envC n)
+    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x)
+    (hsc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ) : NodeListFactsS mC ctx ns where
+  blk t ht n hn := by
+    obtain ⟨cv, caps, hf, hex, hq, hall⟩ := hkey t ht
+    obtain ⟨D, hD, hmem⟩ := lfp_cover_mem hcov hf hex hq
+    refine ⟨D, hD, hmem, ?_⟩
+    rw [lfp_names_all hcov hD hmem hf]
+    exact hall n hn
+  lps := hlps
+  par := hpar
+  sc := hsc
+
+/-! ## A clause's own `trans` -/
+
+/-- **`trans` at the TRUE frame itself** (node `0`, whose only admissible frame is its true
+one): the clause's `fitsMono` along `Y ≤ carrier`. -/
+theorem lfpS_trans_self {M : Name → List Nat → V} {D : LfpDatumS V} (hcl : LfpClauseS M D)
+    {ψ : Name → Nat} {ps : List V} (hp : FitsS (D.params ψ) ps) {Y : Nat → V}
+    (hY : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) Y)
+    (hle : TupleLe D.N (D.idx ψ ps) Y (D.carrier ψ ps)) {t : V} {c j : Nat} {fs : List V}
+    (hc : c < D.N) (hf : D.HFits ψ ps Y t c j fs) :
+    D.HFits ψ ps (D.carrier ψ ps) t c j fs :=
+  hcl.fitsMono ψ ps hp Y _ hY (lfpTuple_mem _ _ _ _) hle c hc t j fs hf
+
+/-! ## The dynamic part, and the presentation -/
+
+section Build
+
+variable {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {p : BlockShape}
+  {formerTys : List Expr} {ψ : Name → Nat} {DB : LfpDatumS V} {nP : Nat} {memTgt : Nat → Nat}
+  {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+  {G : Nat → List V → Prop} {K : Nat} {ns : List PosTree} {xs : List V}
+
+/-- **The presentation's DYNAMIC part over a node list** at the call relation `call` — the
+admissible frames, their three kit facts, and the calls — stated at the list's data (the
+fields of `TgtNodePresS` that the static part does not fix). -/
+structure TgtNodeDynS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (p : BlockShape)
+    (formerTys : List Expr) (C : TgtClsS V) (Mj : Nat → TargetMajor) (DB : LfpDatumS V)
+    (nP K : Nat) (ns : List PosTree) (ψ : Name → Nat) (xs : List V)
+    (call : Nat → Nat → List V → V → Prop) where
+  Adm : Nat → (Nat → Nat → V → V → Prop) → List V → Prop
+  hAdm : ∀ b, b < ns.length + 1 → ∀ G ρ, Adm b G ρ → nlLiveS mC ctx DB nP ns ψ xs b ∧
+    FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) ρ ∧
+      ∀ c, c < (nlDbS mC DB ns b).N → (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) ρ c
+        = (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) c
+  top : ∀ b, b < ns.length + 1 → nlLiveS mC ctx DB nP ns ψ xs b → ∀ G, (∀ b' c t y,
+      b' < ns.length + 1 → nlDp ns b' < nlDp ns b → c < (nlDbS mC DB ns b').N →
+      nlLiveS mC ctx DB nP ns ψ xs b' →
+      t ∈ˢ (nlDbS mC DB ns b').idx (nlψS envC ns ψ b') (nlFrS mC ctx nP ns ψ xs b') c →
+      y ∈ˢ app ((nlDbS mC DB ns b').carrier (nlψS envC ns ψ b')
+        (nlFrS mC ctx nP ns ψ xs b') c) t → G b' c t y) →
+    Adm b G (nlFrS mC ctx nP ns ψ xs b)
+  trans : ∀ b, b < ns.length + 1 → ∀ G,
+    (∀ b' c t y, G b' c t y →
+      y ∈ˢ app ((lfpSClauseS (nlDbS mC DB ns b') (nlψS envC ns ψ b')
+        (pinIdxS (nlDbS mC DB ns b') (nlψS envC ns ψ b') (nlFrS mC ctx nP ns ψ xs b')
+          (nlLiveS mC ctx DB nP ns ψ xs b'))).carrier (nlFrS mC ctx nP ns ψ xs b') c) t) →
+    ∀ ρ, Adm b G ρ → ∀ Y,
+    InTupleSpace ((nlDbS mC DB ns b).w (nlψS envC ns ψ b)) (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y →
+    TupleLe (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) →
+    ∀ t c j fs, c < (nlDbS mC DB ns b).N →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) ρ Y t c j fs →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t c j fs
+  hcall : ∀ c b, c < K → nlRelS envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
+    t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) (C.m c) →
+    (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t
+      (C.m c) j fs →
+    ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
+      call c j fs (tagged c' t' y) →
+      ∃ b', nlRelS envC ctx p formerTys C Mj ns xs c' b' ∧
+        NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
+          (nlFrS mC ctx nP ns ψ xs) (nlDp ns) Adm b (C.m c) t j fs b' (C.m c') t' y
+
+/-! ### The canonical admissible frames -/
+
+/-- **The canonical admissible frames**: a frame of node `b` is admissible at the hypotheses `G`
+when the node is live, the frame fits its block's parameters with the true frame's index sets,
+and — wherever `G`'s values lie in the deeper nodes' true carriers — a hole fit at the frame below
+the true carrier is a fit at the true frame and carrier.  The monotonicity the old route proved of
+its dynamic frames (`posD_mono`, accessibility) is thereby the admissibility itself: `hAdm`,
+`top` and `trans` hold by construction, and the content moves to the calls' landing
+(`TgtNodeDynS.hcall`, `NodeLands`'s deeper-node arm). -/
+@[expose] def canonAdmS {envC : Env} (mC : EnvModelS V envC) (ctx : NestCtx) (DB : LfpDatumS V)
+    (nP : Nat) (ns : List PosTree) (ψ : Name → Nat) (xs : List V) (b : Nat)
+    (G : Nat → Nat → V → V → Prop) (ρ : List V) : Prop :=
+  nlLiveS mC ctx DB nP ns ψ xs b ∧
+  FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) ρ ∧
+  (∀ c, c < (nlDbS mC DB ns b).N → (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) ρ c
+    = (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) c) ∧
+  ((∀ b' c t y, G b' c t y →
+      y ∈ˢ app ((lfpSClauseS (nlDbS mC DB ns b') (nlψS envC ns ψ b')
+        (pinIdxS (nlDbS mC DB ns b') (nlψS envC ns ψ b') (nlFrS mC ctx nP ns ψ xs b')
+          (nlLiveS mC ctx DB nP ns ψ xs b'))).carrier (nlFrS mC ctx nP ns ψ xs b') c) t) →
+    ∀ Y,
+    InTupleSpace ((nlDbS mC DB ns b).w (nlψS envC ns ψ b)) (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y →
+    TupleLe (nlDbS mC DB ns b).N
+      ((nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) Y
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) →
+    ∀ t c j fs, c < (nlDbS mC DB ns b).N →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) ρ Y t c j fs →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t c j fs)
+
+/-- Every node's block is recorded. -/
+theorem nlDbS_mem {envC : Env} {mC : EnvModelS V envC} {DB : LfpDatumS V} (hDB : DB ∈ mC.lfpBlocks)
+    (ns : List PosTree) (b : Nat) : nlDbS mC DB ns b ∈ mC.lfpBlocks := by
+  unfold nlDbS
+  split
+  · exact hDB
+  · exact lfpSel_mem_blocks hDB _
+
+/-- **The dynamic part from the calls alone**, at the canonical admissible frames: `hAdm`, `top`
+and `trans` by construction (`top` by the clause's `fitsMono`, `lfpS_trans_self`). -/
+@[expose] def tgtNodeDynS_of_calls {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx}
+    {p : BlockShape} {formerTys : List Expr} {C : TgtClsS V} {Mj : Nat → TargetMajor}
+    {DB : LfpDatumS V} {nP K : Nat} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
+    {call : Nat → Nat → List V → V → Prop} (hDB : DB ∈ mC.lfpBlocks)
+    (hcall : ∀ c b, c < K → nlRelS envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
+      t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b) (C.m c) →
+      (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)
+        ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx nP ns ψ xs b)) t
+        (C.m c) j fs →
+      ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
+        call c j fs (tagged c' t' y) →
+        ∃ b', nlRelS envC ctx p formerTys C Mj ns xs c' b' ∧
+          NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
+            (nlFrS mC ctx nP ns ψ xs) (nlDp ns) (canonAdmS mC ctx DB nP ns ψ xs) b (C.m c) t j fs
+            b' (C.m c') t' y) :
+    TgtNodeDynS mC ctx p formerTys C Mj DB nP K ns ψ xs call where
+  Adm := canonAdmS mC ctx DB nP ns ψ xs
+  hAdm := fun _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.1⟩
+  top := fun b _ hl _ _ => ⟨hl, hl, fun _ _ => rfl, fun _ _ hY hle _ _ _ _ hc hf =>
+    lfpS_trans_self (mC.lfp_ok _ (nlDbS_mem hDB ns b)).1 hl hY hle hc hf⟩
+  trans := fun _ _ _ hG _ hA Y hY hle t c j fs hc hf => hA.2.2.2 hG Y hY hle t c j fs hc hf
+  hcall := hcall
+
+/-- **The class tie at a related pair** (member arm: the block itself; outside arm:
+`tgtNodeTieS`). -/
+theorem nlRelS_tie {ex : List Name} (hcov : LfpCover mC ex) (hF : NodeListFactsS mC ctx ns)
+    (hcls : ∀ c, c < K → (Mj c).member = none → TgtOutClsS mC (Mj c) (Dc c) (mc c) (cvc c))
+    (hsel : ∀ c, c < K → (Mj c).member = none → Dc c = lfpSel mC DB (Mj c).ind)
+    (hfrT : NodeFrameTieS envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
+      ns ψ xs K)
+    {c b : Nat} (hc : c < K)
+    (hR : nlRelS envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns xs c b) :
+    (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).D c = nlDbS mC DB ns b ∧
+      (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).ψ c = nlψS envC ns ψ b ∧
+      (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).ps c xs = nlFrS mC ctx nP ns ψ xs b := by
+  obtain ⟨hl, ⟨hm, rfl⟩ | ⟨h0, hbl, hNM⟩⟩ := hR
+  · obtain ⟨h1, h2, -, h4⟩ := tgtClsOf_mem (M := mC.M) (ψ := ψ) (DB := DB) (nP := nP)
+      (memTgt := memTgt) (Dc := Dc) (mc := mc) (cvc := cvc) (G := G) hm
+    refine ⟨?_, ?_, ?_⟩
+    · rw [h1]; simp [nlDbS]
+    · rw [h2]; simp [nlψS]
+    · rw [h4]; simp [nlFrS]
   · have hb0 : b ≠ 0 := by omega
-    simp only [nlDb, nlψ, nlFr, hb0, ite_false]
+    simp only [nlDbS, nlψS, nlFrS, hb0, ite_false]
     have ht := getD_mem_of_lt h0 hbl
-    have hMo : (tgtMajor out c).member = none := hNM.1
-    have hg' : SpineFit ρ (blockRulePdomsAV mpC.base2.acval envC p (tgtRs out) ψ c) xs := by
-      have hg' := hg
-      simp only [tgtClsG, hMo, Option.isSome_none, Bool.false_eq_true, ite_false] at hg'
-      exact hg'
-    have hxs : xs.length = tgtRP p c := by
-      rw [SpineFit.length_eq hg', hpd c hc]
-    obtain ⟨dsa, hsp⟩ := hF.sp _ ht ψ
+    have hMo : (Mj c).member = none := hNM.1
     obtain ⟨D, hD, h1, h2⟩ := hF.blk _ ht _ hNM.2.1
     have hlps := hF.lps _ ht _ hNM.2.1
-    exact tgtNodeTie hcov (hcls c hc hMo) (hsel c hc hMo) hNM (hfrT c hc _ ht hNM hg')
-      ⟨D, hD, h1, h2⟩ hlps
-      (hF.read _ ht) (hF.ws _ ht) hsp (hnP c hc) hxs
+    have hlv := (ConLeche.targetClassMatch_true hNM.2.2).1
+    exact tgtNodeTieS hcov hMo (hcls c hc hMo) (hsel c hc hMo) hlv
+      (hfrT c hc _ ht hNM hl) ⟨D, hD, h1, h2⟩ hlps hF.par (hF.sc _ ht)
 
-/-- **A node related to a live class is live**: node `0` always; a listed
-node's true frame is the outside class's (`nlRel_tie`), which fits. -/
-theorem nlRel_live (hcov : LfpCover mpC [])
-    (hF : NodeListFacts mpC ctx ns)
-    (hcls : ∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-      TgtOutCls mpC (tgtMajor out c) (Dc c) (mc c) (cvc c))
-    (hsel : ∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-      Dc c = lfpSel mpC d.toLfp (tgtMajor out c).ind)
-    (hnP : ∀ c, c < (tgtRs out).length → ctx.nP ≤ tgtRP p c)
-    (hpd : ∀ c, c < (tgtRs out).length →
-      (blockRulePdomsAV mpC.base2.acval envC p (tgtRs out) ψ c).length = tgtRP p c)
-    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC formerTys)
-    {c b : Nat} (hc : c < (tgtRs out).length)
-    (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b)
-    (hl : tgtClsLive d Dc cvc mpC.base2.acval envC p out ψ ρ xs c) :
-    nlLive mpC ctx d ns ψ ρ xs b := by
-  obtain ⟨hD, hψ', hfr⟩ := nlRel_tie (mc := mc) hcov hF hcls hsel hnP hpd hfrT hc hR
-  unfold nlLive
-  split
-  · trivial
-  · rename_i hb0
-    obtain ⟨-, ⟨hm, rfl⟩ | ⟨-, -, hNM⟩⟩ := hR
-    · exact absurd rfl hb0
-    · unfold tgtClsLive at hl
-      rw [ite_eq_right (by rw [hNM.1]; exact Bool.false_ne_true)] at hl
-      rw [← hD, ← hψ', ← hfr]
-      exact hl
-
-/-- **THE NODE PRESENTATION OVER A NODE LIST**, its static part proved,
-its dynamic part (`Adm`, `hAdm`, `top`, `trans`, `hcall`) the premises;
-it covers every guarded class once `NodeListCover` holds. -/
-theorem tgtNodePres_of_list (hcov : LfpCover mpC []) (hd0 : d.toLfp ∈ mpC.lfpBlocks)
-    (hF : NodeListFacts mpC ctx ns)
-    (hcls : ∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-      TgtOutCls mpC (tgtMajor out c) (Dc c) (mc c) (cvc c))
-    (hsel : ∀ c, c < (tgtRs out).length → (tgtMajor out c).member = none →
-      Dc c = lfpSel mpC d.toLfp (tgtMajor out c).ind)
-    (hnP : ∀ c, c < (tgtRs out).length → ctx.nP ≤ tgtRP p c)
-    (hpd : ∀ c, c < (tgtRs out).length →
-      (blockRulePdomsAV mpC.base2.acval envC p (tgtRs out) ψ c).length = tgtRP p c)
-    (hmemk : ∀ c, c < (tgtRs out).length → (tgtMajor out c).member.isSome = true →
-      p.recTgtAt c < d.toLfp.N)
-    (hnCt : ∀ c, c < (tgtRs out).length →
-      blockRecNCt (tgtRs out) c = (tgtClsD d Dc out c).nctors (tgtClsM mc p out c))
-    {call : List V → Nat → Nat → List V → V → Prop}
-    (Dy : TgtNodeDyn mpC ctx d p formerTys out Dc mc cvc ns ψ ρ xs call)
-    (hfrT : NodeFrameTie mpC.base2.acval ctx p out ns ψ ρ xs envC formerTys)
-    (hcover : NodeListCover mpC.base2.acval envC ctx d p out ns ψ ρ xs formerTys) :
-    ∃ P : TgtNodePres envC mpC.base2.acval p out d Dc mc cvc ψ ρ xs call,
+/-- **THE NODE PRESENTATION OVER A NODE LIST**, on values: its static part proved, its dynamic
+part (`TgtNodeDynS`) and the frame tie (`NodeFrameTieS`) the premises; it covers every live
+class once `NodeListCoverS` holds. -/
+theorem tgtNodePresS_of_list {ex : List Name} (hcov : LfpCover mC ex)
+    (hDB : DB ∈ mC.lfpBlocks) (hF : NodeListFactsS mC ctx ns)
+    (hok : (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).Ok mC.M K)
+    (hcls : ∀ c, c < K → (Mj c).member = none → TgtOutClsS mC (Mj c) (Dc c) (mc c) (cvc c))
+    (hsel : ∀ c, c < K → (Mj c).member = none → Dc c = lfpSel mC DB (Mj c).ind)
+    {call : Nat → Nat → List V → V → Prop}
+    (Dy : TgtNodeDynS mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj DB nP K
+      ns ψ xs call)
+    (hfrT : NodeFrameTieS envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
+      ns ψ xs K)
+    (hcover : NodeListCoverS envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns
+      xs K) :
+    ∃ P : TgtNodePresS (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) mC.M K xs call,
       TgtNodeHex P := by
-  have htie := fun (c b : Nat) (hc : c < (tgtRs out).length)
-      (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b) =>
-    nlRel_tie (Dc := Dc) (mc := mc) (cvc := cvc) hcov hF hcls hsel hnP hpd hfrT hc hR
-  have hmemB : ∀ b, b < ns.length + 1 → nlDb mpC d ns b ∈ mpC.lfpBlocks := by
-    intro b _
-    unfold nlDb
+  have htie := fun (c b : Nat) (hc : c < K) hR =>
+    nlRelS_tie (memTgt := memTgt) (G := G) hcov hF hcls hsel hfrT (c := c) (b := b) hc hR
+  have hmemB : ∀ b, nlDbS mC DB ns b ∈ mC.lfpBlocks := by
+    intro b
+    unfold nlDbS
     split
-    · exact hd0
-    · exact lfpSel_mem_blocks hd0 _
-  have hliveR := fun (c b : Nat) (hc : c < (tgtRs out).length)
-      (hR : nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b) =>
-    nlRel_live (Dc := Dc) (mc := mc) (cvc := cvc) hcov hF hcls hsel hnP hpd hfrT hc hR
+    · exact hDB
+    · exact lfpSel_mem_blocks hDB _
   refine ⟨{
     nC := ns.length + 1
-    Db := nlDb mpC d ns
-    ψb := nlψ envC ns ψ
-    frb := nlFr mpC ctx d ns ψ ρ xs
-    live := nlLive mpC ctx d ns ψ ρ xs
+    Db := nlDbS mC DB ns
+    ψb := nlψS envC ns ψ
+    frb := nlFrS mC ctx nP ns ψ xs
+    live := nlLiveS mC ctx DB nP ns ψ xs
     dp := nlDp ns
     Dd := nlDd ns
-    hD := nlDp_lt ns
+    hD := fun b _ => nlDp_lt ns b
     Adm := Dy.Adm
-    hcl := fun b hb => mpC.lfpClause_of_mem (hmemB b hb)
+    hcl := fun b _ => (mC.lfp_ok _ (hmemB b)).1
     hAdm := Dy.hAdm
     top := Dy.top
     trans := Dy.trans
-    Rel := fun c b => nlRel mpC.base2.acval ctx d p out ns ψ ρ xs envC formerTys c b ∧
-      tgtClsLive d Dc cvc mpC.base2.acval envC p out ψ ρ xs c
-    mOf := fun c _ => tgtClsM mc p out c
+    Rel := nlRelS envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns xs
+    mOf := fun c _ => (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).m c
     hb := fun c b _ hR => by
-      obtain ⟨⟨-, ⟨-, rfl⟩ | ⟨-, hbl, -⟩⟩, -⟩ := hR
+      obtain ⟨-, ⟨-, rfl⟩ | ⟨-, hbl, -⟩⟩ := hR
       · omega
       · omega
     hm := fun c b hc hR => by
-      have hD := (htie c b hc hR.1).1
-      rw [← hD]
-      obtain ⟨⟨-, ⟨hm, rfl⟩ | ⟨-, -, hNM⟩⟩, -⟩ := hR
-      · simp only [tgtClsD, tgtClsM, hm, ite_true]
-        exact hmemk c hc hm
-      · have hMo := hNM.1
-        have hMo' : (tgtMajor out c).member.isSome = false := by rw [hMo]; rfl
-        have hcl := hcls c hc hMo
-        simp only [tgtClsD, tgtClsM, hMo', Bool.false_eq_true, ite_false]
-        exact Nat.lt_of_lt_of_le hcl.hmm (mpC.lfpClause_of_mem hcl.hD).kN
-    hDb := fun c b hc hR => (htie c b hc hR.1).1
-    hψb := fun c b hc hR => (htie c b hc hR.1).2.1
-    hfr := fun c b hc hR => (htie c b hc hR.1).2.2
+      rw [← (htie c b hc hR).1]
+      exact hok.lt_N hc
+    hDb := fun c b hc hR => (htie c b hc hR).1
+    hψb := fun c b hc hR => (htie c b hc hR).2.1
+    hfr := fun c b hc hR => (htie c b hc hR).2.2
     hmc := fun _ _ _ _ => rfl
-    hG := fun _ _ _ hR => ⟨hR.1.1, hR.2⟩
-    hlive := fun c b hc hR => hliveR c b hc hR.1 hR.2
+    hG := fun _ _ _ hR => hR.1
+    hlive := fun c b hc hR => by
+      obtain ⟨hD, hψ', hfr⟩ := htie c b hc hR
+      have h := hR.1.2
+      unfold nlLiveS
+      rw [← hD, ← hψ', ← hfr]
+      exact h
     hnCt := fun c b hc hR t j fs hf => by
-      rw [hnCt c hc, (htie c b hc hR.1).1]
-      exact hf.1
-    hcall := fun c b hc hR t j fs ht hf c' t' y hc' ht' hy hcl => by
-      obtain ⟨b', hR', hL⟩ := Dy.hcall c b hc hR.1 hR.2 t j fs ht hf c' t' y hc' ht' hy hcl
-      exact ⟨b', ⟨hR', (tgtClsIs_guard ht').2⟩, hL⟩ }, ?_⟩
-  intro c hc hg hl
-  by_cases hm : (tgtMajor out c).member.isSome = true
-  · exact ⟨0, ⟨hg, Or.inl ⟨hm, rfl⟩⟩, hl⟩
-  · have hMo : (tgtMajor out c).member = none := by
-      cases h : (tgtMajor out c).member with
+      have h := hf.1
+      rw [← (htie c b hc hR).1] at h
+      exact h
+    hcall := fun c b hc hR t j fs ht hf c' t' y hc' ht' hy hcl =>
+      Dy.hcall c b hc hR t j fs ht hf c' t' y hc' ht' hy hcl }, ?_⟩
+  intro c hc hl
+  by_cases hm : (Mj c).member.isSome = true
+  · exact ⟨0, hl, Or.inl ⟨hm, rfl⟩⟩
+  · have hMo : (Mj c).member = none := by
+      cases h : (Mj c).member with
       | none => rfl
       | some _ => rw [h] at hm; exact absurd rfl hm
-    obtain ⟨t, ht, hNM⟩ := hcover c hc hMo hg
+    obtain ⟨t, ht, hNM⟩ := hcover c hc hMo hl
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ht
-    refine ⟨i + 1, ⟨hg, Or.inr ⟨by omega, by omega, ?_⟩⟩, hl⟩
+    refine ⟨i + 1, hl, Or.inr ⟨by omega, by omega, ?_⟩⟩
     rw [Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
       Option.getD_some]
     exact hNM

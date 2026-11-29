@@ -42,6 +42,31 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## The two premises -/
 
+/-- **The Gen lane's open rows of the generated stage, at a run's class data**: the rows of
+`GenStageInputsS` (`GenOpenRowsS`), the laws' transport across the generated recursors (L6's
+install kit; `envLawsS_recsCons` is it, given the rules' constructors stored), and the three rows
+of the block install's records (`GenBlockRecordsS`) the block step does not prove: an outside
+class's width, a large `Prop` block's fields, the class data's `Prop` fields. -/
+structure GenBlockOpenS {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : ConLeche.NestState}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal)
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop where
+  rows : GenOpenRowsS R mC DB Dc mc cvc hC
+  laws : ∀ hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
+    RecRulesS (ConLeche.consBlockRecsT pp 0 out envC)
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) →
+    EnvLawsS V (ConLeche.consBlockRecsT pp 0 out envC)
+      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+  wOut : ∀ (ψ : Name → Nat) (xs : List V) (c : Nat), c < out.length →
+    (genCi R.g R.rd c).member = none → (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Live xs c →
+    (Dc c).w ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = Level.eval ψ pp.resSort
+  fields : pp.large = true → ∀ (ψ : Name → Nat), DB.w ψ = 0 → ∀ (ps : List V) (X : Nat → V)
+    (t : V) (m j : Nat) (fs fs' : List V), DB.HFits ψ ps X t m j fs → DB.HFits ψ ps X t m j fs' →
+    fs = fs'
+  propFields : ∀ ψ c, c < out.length → LfpPropFieldsS ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
+
 /-- **The Gen lane's open rows at a uniform block** (`GenOpenRowsS`, the rows of
 `GenStageInputsS` but the four the block step proves): at the block's situation at its
 constructors' environment — the pre-block model valued as the base off its names and covered, the
@@ -78,7 +103,7 @@ stage has class data and rows. -/
     ∃ (Dc : Nat → LfpDatumS V) (mc : Nat → Nat) (cvc : Nat → ConstantVal)
       (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc
         cvc).Ok mC.M out.length),
-      GenOpenRowsS R mC (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc hC
+      GenBlockOpenS R mC (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc hC
 
 /-- **The stored recursors' swap on values** (the old `blockRecStagedAt_stored`): a model of the
 environment holding the generated recursors, valued as the base off its names, gives one of the
@@ -295,12 +320,12 @@ theorem blockInstallS (hgen : GenOpenS V) (hswap : StoredRecsSwapS V) :
   have hSF := m₁.storedFacts (natFacts_formers hN hInd hAt hresM)
   obtain ⟨R⟩ := blockGenRecRun hSF hCtors hctx hcls hst hRec
   have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
-  have hL := blockGenLink m hInd hAt hlps mC hagC hLC R hg
   obtain ⟨Dc, mc, cvc, hC, H⟩ := hgen m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC
     hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
   obtain ⟨mG, hagG, hfindG, hLG⟩ := genRecStage_run R mC hC
-    { toGenOpenRowsS := H, hoff := hoffC, hg := hg, link := hL,
-      wf := blockRecsWF mC.wf hctx hcls hRec }
+    { toGenOpenRowsS := H.rows, hoff := hoffC, hg := hg, laws := H.laws,
+      blk := blockGenRecords m hInd hAt hlps hndC mC hagC hcovC hLC R hg H.rows.outLink
+        (blockRecsWF mC.wf hctx hcls hRec) H.wOut H.fields H.propFields }
   -- the stored recursors
   have hRec' : ConLeche.genRecCheck (pureOps .verified)
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁

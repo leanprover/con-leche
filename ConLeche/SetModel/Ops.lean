@@ -9,7 +9,7 @@ public import ConLeche.SetTheory.Basic
 
 `piR v`/`lamR v` are the function space and abstraction at an explicit
 regime numeral; `piV`/`lamV` (the last section) read the numeral off
-the values, and are what the interpretation and `Denotes` use.
+the values, and are what the reading `Expr.eval` (`ConLeche/IsModel.lean`) uses.
 
 * **`v = 0` — the truth-value regime.**  `piR 0 A B` is the truth value
   `[∀ x ∈ A, B x inhabited]`, `lamR 0 A F` is the canonical proof.
@@ -236,11 +236,11 @@ theorem AppliesTo.mem {A f a : V} {B : V → V} (h : AppliesTo f a) (hf : f ∈�
 
 /-! ## The value-read regimes (task #342, L14a)
 
-The interpretation's binder clauses (`Semantics/Interp.lean`) and
-`Denotes`' (`ConLeche/Denotes.lean`).  The regime is not a datum but a
-property of the values: a function space is a truth value exactly when
-every fibre over the domain is one (`propN`), an abstraction is the
-point exactly when every body value over the domain is (`ptN`).  Over a
+The binder clauses of the reading `Expr.eval` (`ConLeche/IsModel.lean`).
+The regime is not a datum but a property of the values: a function
+space is a truth value exactly when every fibre over the domain is one
+(`propN`), an abstraction is the point exactly when every body value
+over the domain is (`ptN`).  Over a
 nonempty domain this is the regime the binder's codomain sort gives;
 over an empty domain both read "proposition": the function space is
 `{pt}`, the abstraction the point. -/

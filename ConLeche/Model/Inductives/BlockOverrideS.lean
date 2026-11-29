@@ -391,7 +391,7 @@ section Args
 variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
 
 omit [SetTheory V] in
-theorem getAppArgs_instantiate1_const (a : Expr) (k : Nat) :
+theorem getAppArgs_instantiate1_constO (a : Expr) (k : Nat) :
     ∀ (e : Expr) {n : Name} {us : List Level}, e.getAppFn = .const n us →
       (e.instantiate1 a k).getAppFn = .const n us ∧
         (e.instantiate1 a k).getAppArgs = e.getAppArgs.map (·.instantiate1 a k)
@@ -399,7 +399,7 @@ theorem getAppArgs_instantiate1_const (a : Expr) (k : Nat) :
     simp only [Expr.getAppFn] at h; obtain ⟨rfl, rfl⟩ := Expr.const.inj h
     exact ⟨rfl, rfl⟩
   | .app f x, n, us, h => by
-    obtain ⟨h1, h2⟩ := getAppArgs_instantiate1_const a k f (n := n) (us := us) h
+    obtain ⟨h1, h2⟩ := getAppArgs_instantiate1_constO a k f (n := n) (us := us) h
     exact ⟨h1, by show (f.instantiate1 a k).getAppArgs ++ [x.instantiate1 a k] = _; simp [h2,
       Expr.getAppArgs]⟩
   | .bvar _, _, _, h | .fvar _ _, _, _, h | .sort _, _, _, h | .lam _ _, _, _, h
@@ -412,11 +412,11 @@ theorem getAppFn_piBody_instantiate1 {a : Expr} {k j : Nat} {B : Expr} {n : Name
     (hB : (piBody k B).getAppFn = .const n us) :
     (piBody k (B.instantiate1 a j)).getAppFn = .const n us := by
   rw [piBody_instantiate1 a k j hs]
-  exact (getAppArgs_instantiate1_const a (j + k) _ hB).1
+  exact (getAppArgs_instantiate1_constO a (j + k) _ hB).1
 
 /-- **An opened type's conclusion arguments, read**: the body's arguments under the
 arguments' values (at a constant-headed conclusion). -/
-theorem getAppArgs_instPisWith : ∀ (as : List Expr) {ty A : Expr} (m : Nat) (ρ : BVarIdx → V)
+theorem getAppArgs_instPisWithO : ∀ (as : List Expr) {ty A : Expr} (m : Nat) (ρ : BVarIdx → V)
     (xs : List V), (∀ a ∈ as, a.looseBVarsBounded 0 = true) →
     (ty.stripPis (as.length + m)).isSome = true → instPisWith as ty = some A → xs.length = m →
     ∀ {n : Name} {us : List Level}, (piBody (as.length + m) ty).getAppFn = .const n us →
@@ -434,9 +434,9 @@ theorem getAppArgs_instPisWith : ∀ (as : List Expr) {ty A : Expr} (m : Nat) (�
     simp only [Expr.stripPis, Option.isSome_map] at hs
     have hB' : (piBody (as.length + m) B).getAppFn = .const n us := hB
     have hs' := (evalTele_instantiate1 (M := M) (φ := φ) (σ := σ) ha (as.length + m) B 0 ρ hs).1
-    rw [getAppArgs_instPisWith as m ρ xs (fun x hx => has x (List.mem_cons_of_mem _ hx)) hs' h'
+    rw [getAppArgs_instPisWithO as m ρ xs (fun x hx => has x (List.mem_cons_of_mem _ hx)) hs' h'
       hxs (getAppFn_piBody_instantiate1 hs hB'),
-      piBody_instantiate1 a _ 0 hs, (getAppArgs_instantiate1_const a _ _ hB').2, List.map_map]
+      piBody_instantiate1 a _ 0 hs, (getAppArgs_instantiate1_constO a _ _ hB').2, List.map_map]
     rw [show (a :: as).length + m = (as.length + m) + 1 by simp; omega]
     show _ = (piBody (as.length + m) B).getAppArgs.map _
     refine List.map_congr_left fun x _ => ?_
@@ -505,19 +505,6 @@ theorem substFvars_mkAppN_list {b D : Nat} {s : Nat → Expr} : ∀ (as : List E
   | [], _ => rfl
   | a :: as, f => substFvars_mkAppN_list as (.app f a)
 
-omit [SetTheory V] in
-theorem hasFvar_getAppArgs : ∀ (e : Expr), e.hasFvar = false → ∀ x ∈ e.getAppArgs,
-    x.hasFvar = false
-  | .app f a, h, x, hx => by
-    simp only [Expr.hasFvar, Bool.or_eq_false_iff] at h
-    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
-    rcases hx with hx | rfl
-    · exact hasFvar_getAppArgs f h.1 x hx
-    · exact h.2
-  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
-  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
-  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
-
 end Args
 
 /-- **The override at the conclusion's index arguments** (the Gen lane's `GenResIdxS`): at a
@@ -575,7 +562,7 @@ theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : Ag
     simp only [nestPhs, List.mem_map, List.mem_range] at ha
     obtain ⟨i, -, rfl⟩ := ha
     rfl
-  have hB := getAppArgs_instPisWith (M := M) (φ := ψ)
+  have hB := getAppArgs_instPisWithO (M := M) (φ := ψ)
     (σ := (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) (nestPhs nP) (nF c j) ρ₀ fs
     hargs0
     (by rw [nestPhs_length]; exact hs) h0 hlf (by rw [nestPhs_length]; exact hhead)

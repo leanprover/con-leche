@@ -9,7 +9,7 @@ public import ConLeche.Modular.Generic
 /-!
 # Modular checking: modules, agreement, the local checks
 
-The statement half of modular checking, in the style of `ConLeche/Denotes.lean`: definitions only,
+The statement half of modular checking, in the style of `ConLeche/IsModel.lean`: definitions only,
 importing the checker and nothing of the proof tiers.  The abstract argument is
 `ConLeche/Modular/Generic.lean` (the whitepaper fragment's `ModularSemantics.lean`); what this file
 adds is what a module is for con-leche and what its checks are.

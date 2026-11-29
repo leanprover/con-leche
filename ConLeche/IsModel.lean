@@ -58,12 +58,13 @@ that is not a structure value denotes whatever that pair chain's component is, a
 used at the wrong number of levels reads the first values.  That is harmless: the checker
 stores only closed, well-formed terms, and the theorems speak of nothing else.
 
-**Why a total function on the checker's `Expr`.**  The proofs interpret the checker's terms
-through their own translation (`interp` over the internal `Term`, `ConLeche/Semantics`), which
-is partial — it reads only where the checker's invariant says it can — and carries the
-proof's bookkeeping.  A reader of the theorem needs neither: `Expr.eval` reads the input's own
-terms, directly, in a dozen lines, and the proofs show that it agrees with their translation
-wherever that one reads.
+**Why a total function on the checker's `Expr`.**  `Expr.eval` reads the input's own terms,
+directly, in a dozen lines, and it is the one reading of the whole development: the proofs
+state their facts about this same function (its laws are in `ConLeche/Semantics/Eval*.lean`),
+with no second semantics and no translation in between.  Being total, it keeps the proofs'
+bookkeeping out of the statement: what a term needs for its value to be the one the checker's
+typing promises (the invariant `Sem.WellDenoted`) is a predicate of the proofs, not a premise
+of the reading.
 
 ## The set theory
 

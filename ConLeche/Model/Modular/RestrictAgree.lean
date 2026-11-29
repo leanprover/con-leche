@@ -8,25 +8,22 @@ public section
 # A context and its sources: what they read alike
 
 The first part of `ctxModel` (`Model/Modular/Restrict.lean`).  `CtxSrc` bundles a context read
-from its sources (`CtxRead`) with the sources' models and the context's leaves `aC`, which are the
-sources' leaves on every name read alike.  This file proves what the two sides agree on: a name
-read alike is stored on both sides, with the same level parameters, and an inductive kind is
-stored identically; its table and projections are the same; the literal guards agree where their
-names are read alike; and so (`CtxSrc.denote_eq`) a term all of whose names are read alike
-(`constsResolve` at `R n`) reads alike, at the context's leaves and at its source's.
+from its sources (`CtxRead`) with the sources' models and the context's values `MC`, which are the
+sources' values on every name read alike.  This file proves what the two sides agree on: a name
+read alike is stored on both sides, and an inductive kind is stored identically; its table and
+projections are the same; the literal guards agree where their names are read alike; and so
+(`CtxSrc.eval_eq`) a term all of whose names are read alike (`constsResolve` at `R n`) has one
+value at the context's values and at its source's (`eval` reads the environment nowhere, only the
+model at constant names: `eval_congr_M`).
 -/
 
 namespace ConLeche.Model.Modular
 
-open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Semantics
-open ConLeche.Term
+open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Sem
 
 universe w
 
 /-! ## Alike copies and the literal guards -/
-
-theorem Alike.lps {a b : ConstantInfo} (h : Alike a b) :
-    a.toConstantVal.levelParams = b.toConstantVal.levelParams := by rw [h.cv]
 
 theorem Alike.natIndOk {a b : ConstantInfo} (h : Alike a b) :
     natIndOk (some a) = natIndOk (some b) := by
@@ -55,14 +52,6 @@ theorem LookAlike.cv {f g : Option ConstantInfo} (h : LookAlike f g) :
   obtain ⟨a, b, rfl, rfl, h⟩ := h
   simp [h.cv]
 
-/-- A guard that reads only the copy's constant value agrees on alike lookups. -/
-theorem LookAlike.of_cv {f g : Option ConstantInfo} (h : LookAlike f g)
-    (ok : Option ConstantInfo → Bool)
-    (hok : ∀ a b : ConstantInfo, a.toConstantVal = b.toConstantVal → ok (some a) = ok (some b)) :
-    ok f = ok g := by
-  obtain ⟨a, b, rfl, rfl, h⟩ := h
-  exact hok a b h.cv
-
 theorem natLitSupported_alike {C E : Env}
     (hN : LookAlike (C.find? natName) (E.find? natName))
     (hZ : LookAlike (C.find? natZeroName) (E.find? natZeroName))
@@ -74,169 +63,27 @@ theorem natLitSupported_alike {C E : Env}
   unfold natLitSupported
   rw [e1, e2, e3, f1, f2, f3, h1.natIndOk, h2.natZeroOk, h3.natSuccOk]
 
-theorem strLitSupported_alike {C E : Env}
-    (hN : LookAlike (C.find? natName) (E.find? natName))
-    (hZ : LookAlike (C.find? natZeroName) (E.find? natZeroName))
-    (hS : LookAlike (C.find? natSuccName) (E.find? natSuccName))
-    (h1 : LookAlike (C.find? stringName) (E.find? stringName))
-    (h2 : LookAlike (C.find? stringOfListName) (E.find? stringOfListName))
-    (h3 : LookAlike (C.find? listName) (E.find? listName))
-    (h4 : LookAlike (C.find? listNilName) (E.find? listNilName))
-    (h5 : LookAlike (C.find? listConsName) (E.find? listConsName))
-    (h6 : LookAlike (C.find? charName) (E.find? charName))
-    (h7 : LookAlike (C.find? charOfNatName) (E.find? charOfNatName)) :
-    strLitSupported C = strLitSupported E := by
-  unfold strLitSupported
-  rw [natLitSupported_alike hN hZ hS,
-    h1.of_cv stringTyOk (fun a b h => by simp only [stringTyOk, h]),
-    h2.of_cv stringOfListTyOk (fun a b h => by simp only [stringOfListTyOk, h]),
-    h3.of_cv listTyOk (fun a b h => by simp only [listTyOk, h]),
-    h4.of_cv listNilTyOk (fun a b h => by simp only [listNilTyOk, h]),
-    h5.of_cv listConsTyOk (fun a b h => by simp only [listConsTyOk, h]),
-    h6.of_cv charTyOk (fun a b h => by simp only [charTyOk, h]),
-    h7.of_cv charOfNatTyOk (fun a b h => by simp only [charOfNatTyOk, h])]
-
-theorem levelParamsAt_alike {C E : Env} {x : Name} (h : LookAlike (C.find? x) (E.find? x)) :
-    levelParamsAt C x = levelParamsAt E x := by
-  obtain ⟨a, b, e, f, h⟩ := h
-  unfold levelParamsAt
-  rw [e, f]
-  exact h.lps
-
 theorem isSome_of {C : Env} {n : Name} {ci : ConstantInfo} (hf : C.find? n = some ci) :
     (C.find? n).isSome = true := by rw [hf]; rfl
-
-theorem findProj_alike {E₁ E₂ R : Env}
-    (htab : ∀ {x}, (R.find? x).isSome = true → E₁.findTable? x = E₂.findTable? x) {d : Name}
-    (hd : (R.find? d).isSome = true) (i : Nat) : E₁.findProj? d i = E₂.findProj? d i := by
-  unfold Env.findProj?
-  rw [htab hd]
-
-/-- **A term read alike reads alike**: at two leaf assignments and environments that agree on
-every name `R` stores (alike copies, one leaf, one table), a term all of whose names `R` stores
-reads the same. -/
-theorem denote_alike {a₁ a₂ : Name → (Name → Nat) → Term} {E₁ E₂ R : Env}
-    (hlook : ∀ {x}, (R.find? x).isSome = true → LookAlike (E₁.find? x) (E₂.find? x))
-    (hleaf : ∀ x, (R.find? x).isSome = true → a₁ x = a₂ x)
-    (htab : ∀ {x}, (R.find? x).isSome = true → E₁.findTable? x = E₂.findTable? x)
-    (ψ : Name → Nat) :
-    ∀ (d : Nat) (e : Expr), e.constsResolve R = true →
-      denote a₁ E₁ ψ d e = denote a₂ E₂ ψ d e := by
-  intro d e
-  induction d, e using denote.induct (env := E₁) with
-  | case1 d u => intro _; rw [denote, denote]
-  | case2 d idx ty => intro _; rw [denote, denote]
-  | case3 d x us ci hf hlen =>
-    intro hc
-    simp only [Expr.constsResolve] at hc
-    obtain ⟨a, b, h1, h2, h3⟩ := hlook hc
-    rw [hf] at h1
-    obtain rfl := Option.some.inj h1
-    rw [denote, hf, denote, h2]
-    dsimp only
-    rw [ite_eq_left hlen, ite_eq_left (h3.lps ▸ hlen), h3.lps, hleaf x hc]
-  | case4 d x us ci hf hlen =>
-    intro hc
-    simp only [Expr.constsResolve] at hc
-    obtain ⟨a, b, h1, h2, h3⟩ := hlook hc
-    rw [hf] at h1
-    obtain rfl := Option.some.inj h1
-    rw [denote, hf, denote, h2]
-    dsimp only
-    rw [ite_eq_right hlen, ite_eq_right (fun h => hlen (h3.lps ▸ h))]
-  | case5 d x us hf =>
-    intro hc
-    simp only [Expr.constsResolve] at hc
-    obtain ⟨a, b, h1, -, -⟩ := hlook hc
-    rw [hf] at h1
-    exact nomatch h1
-  | case6 d ty body ihty ihbody =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    rw [denote, denote, ihty hc.1, ihbody (Expr.constsResolve_instantiate1 hc.1 0 hc.2)]
-  | case7 d ty body ihty ihbody =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    rw [denote, denote, ihty hc.1, ihbody (Expr.constsResolve_instantiate1 hc.1 0 hc.2)]
-  | case8 d f a ihf iha =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    rw [denote, denote, ihf hc.1, iha hc.2]
-  | case9 d ty val body ihty ihv ihbody =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    rw [denote, denote, ihty hc.1.1, ihv hc.1.2,
-      ihbody (Expr.constsResolve_instantiate1 hc.1.1 0 hc.2)]
-  | case10 d sn i e ihe =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    rw [denote, denote, ihe hc.2, findProj_alike htab hc.1 i]
-  | case11 d k hsup =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    have hg := natLitSupported_alike (hlook hc.1.1) (hlook hc.1.2) (hlook hc.2)
-    rw [denote, ite_eq_left hsup, denote, ite_eq_left (hg ▸ hsup), hleaf _ hc.1.2, hleaf _ hc.2]
-  | case12 d k hsup =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    have hg := natLitSupported_alike (hlook hc.1.1) (hlook hc.1.2) (hlook hc.2)
-    rw [denote, ite_eq_right hsup, denote, ite_eq_right (fun h => hsup (hg.trans h))]
-  | case13 d s hsup =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hN, hZ⟩, hS⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := hc
-    have hg := strLitSupported_alike (hlook hN) (hlook hZ) (hlook hS)
-      (hlook h1) (hlook h2) (hlook h3) (hlook h4) (hlook h5)
-      (hlook h6) (hlook h7)
-    rw [denote, ite_eq_left hsup, denote, ite_eq_left (hg ▸ hsup),
-      levelParamsAt_alike (hlook h4), levelParamsAt_alike (hlook h5),
-      hleaf _ h2, hleaf _ h4, hleaf _ h5, hleaf _ h6, hleaf _ h7, hleaf _ hZ, hleaf _ hS]
-  | case14 d s hsup =>
-    intro hc
-    simp only [Expr.constsResolve, Bool.and_eq_true] at hc
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hN, hZ⟩, hS⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := hc
-    have hg := strLitSupported_alike (hlook hN) (hlook hZ) (hlook hS)
-      (hlook h1) (hlook h2) (hlook h3) (hlook h4) (hlook h5)
-      (hlook h6) (hlook h7)
-    rw [denote, ite_eq_right hsup, denote, ite_eq_right (fun h => hsup (hg.trans h))]
-  | case15 d x hs hfv hc hpi hlam happ hlet hproj hnat hstr =>
-    intro _
-    cases x with
-    | bvar i => rw [denote.eq_def, denote.eq_def]
-    | sort u => exact absurd rfl (hs u)
-    | fvar i ty => exact absurd rfl (hfv i ty)
-    | const n us => exact absurd rfl (hc n us)
-    | forallE ty b => exact absurd rfl (hpi ty b)
-    | lam ty b => exact absurd rfl (hlam ty b)
-    | app f a => exact absurd rfl (happ f a)
-    | letE ty v b => exact absurd rfl (hlet ty v b)
-    | proj sn i e => exact absurd rfl (hproj sn i e)
-    | lit l =>
-      cases l with
-      | natVal n => exact absurd rfl (hnat n)
-      | strVal s => exact absurd rfl (hstr s)
-
 
 /-! ## The bundle -/
 
 /-- **A context, read from its sources' models** (see the module docstring). -/
 structure CtxSrc (V : Type w) [SetTheory V] (C : Env) (E R : Name → Env)
-    (aC : Name → (Name → Nat) → Term) where
+    (MC : Name → List Nat → V) where
   read : CtxRead C E R
   /-- each source's model -/
-  m : (n : Name) → EnvModelM V (E n)
+  m : (n : Name) → EnvModelS V (E n)
   cover : ∀ n, LfpCover (m n) []
   nat : ∀ n, NatFacts (E n)
-  /-- the context's leaf at a name read alike is its source's -/
+  /-- the context's value at a name read alike is its source's -/
   leaf : ∀ n, (C.find? n).isSome = true → ∀ d, ((R n).find? d).isSome = true →
-    aC d = (m n).base2.acval d
-  closed : ∀ n ψ, Term.Closed (aC n ψ)
-  wd : ∀ n ψ (ρ : Nat → V), WellDenoted V ρ (aC n ψ)
+    MC d = (m n).M d
 
 namespace CtxSrc
 
 variable {V : Type w} [SetTheory V] {C : Env} {E R : Name → Env}
-  {aC : Name → (Name → Nat) → Term} (S : CtxSrc V C E R aC)
+  {MC : Name → List Nat → V} (S : CtxSrc V C E R MC)
 include S
 
 /-! ## Lookups -/
@@ -305,13 +152,27 @@ theorem findProj_eq {n d : Name} (hn : (C.find? n).isSome = true)
   unfold Env.findProj?
   rw [S.table_eq hn hd]
 
-/-! ## The agreement of readings -/
+/-! ## The agreement of values -/
 
-/-- **A term read alike reads alike** (see the module docstring). -/
-theorem denote_eq {n : Name} (hn : (C.find? n).isSome = true) (ψ : Name → Nat) :
-    ∀ (d : Nat) (e : Expr), e.constsResolve (R n) = true →
-      denote aC C ψ d e = denote (S.m n).base2.acval (E n) ψ d e :=
-  denote_alike (S.look hn) (S.leaf n hn) (S.table_eq hn) ψ
+/-- **The source's model agrees with the context's values on the part read alike.** -/
+theorem agree {n : Name} (hn : (C.find? n).isSome = true) : AgreeOn (R n) (S.m n).M MC :=
+  fun d hd => (S.leaf n hn d hd).symm
+
+/-- A stored constant's value is its source's. -/
+theorem leafSelf {n : Name} {ci : ConstantInfo} (hf : C.find? n = some ci) :
+    MC n = (S.m n).M n := S.leaf n (isSome_of hf) n (S.selfR hf)
+
+/-- **A term read alike has one value** at the context's values and at its source's. -/
+theorem eval_eq {n : Name} (hn : (C.find? n).isSome = true) {e : Expr}
+    (h : e.constsResolve (R n) = true) (φ : Name → Nat) (σ : Nat → V) (ρ : Nat → V) :
+    eval MC φ σ ρ e = eval (S.m n).M φ σ ρ e :=
+  (eval_congr_M (S.agree hn) ρ h).symm
+
+/-- ... and one grading. -/
+theorem WD_eq {n : Name} (hn : (C.find? n).isSome = true) {e : Expr}
+    (h : e.constsResolve (R n) = true) (φ : Name → Nat) (σ : Nat → V) (ρ : Nat → V) :
+    WellDenoted MC φ σ ρ e ↔ WellDenoted (S.m n).M φ σ ρ e :=
+  (WD_congr_M (S.agree hn) ρ h).symm
 
 end CtxSrc
 

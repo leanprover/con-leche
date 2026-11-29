@@ -131,7 +131,7 @@ asked to be the class's: the clause's constructor law reads only the injection.)
               appList ((G.fam (hS ψ)).leaf q.t) (pre ++ q.is bs ++ [q.x bs]))) ∨
         (G.ℓ = 0 ∧ appList (evalS M φ rhs) (pre ++ fs) ∈ˢ
           G.B c (pre ++ xs.drop rP ++ [ctorApp M φ rl usj ys]))) ∧
-      SpineOk (evalS M φ rhs) (pre ++ fs)
+      (ParamsAgreeS M φ cv us rl usj xs ys cnP mI rP → SpineOk (evalS M φ rhs) (pre ++ fs))
 
 /-- **The fired ι equation of one rule** (`RecRuleLawS`'s third conjunct, its ι part). -/
 @[expose] def GenIotaLawS (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (n : Name)
@@ -151,6 +151,7 @@ asked to be the class's: the clause's constructor law reads only the injection.)
       FitsS (teleS M φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
         (xs ++ [ctorApp M φ rl usj ys]) →
       FitsS (teleS M φ ys.length TVj) ys →
+      ParamsAgreeS M φ cv us rl usj xs ys cnP mI rP →
       appList (M n (lv φ us)) (xs ++ [ctorApp M φ rl usj ys]) =
           appList (evalS M φ rhs) (xs.take rP ++ ys.drop cnP) ∧
         SpineOk (evalS M φ rhs) (xs.take rP ++ ys.drop cnP)
@@ -173,11 +174,11 @@ theorem genRuleIota_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name �
     {Gm : (Name → Nat) → GenFamS V Mc K nT} {hS : ∀ ψ, (Gm ψ).Split} {c : Nat} (hc : c < K)
     (hrP : rP ≤ mI) (h : GenRuleRowsS env M Mc φ n cv mI rP rl Gm hS c) :
     GenIotaLawS env M φ n cv mI rP rl := by
-  intro us hus _ cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub _ hsp hpin hfit hfitj
+  intro us hus _ cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub _ hsp hpin hfit hfitj hpa
   obtain ⟨hleaf, hrPe, hrows⟩ := h us hus
   obtain ⟨hfitF, hrow, hok⟩ :=
     hrows cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
-  refine ⟨?_, hok⟩
+  refine ⟨?_, hok hpa⟩
   have hx : (xs.take rP).length = (Gm (Level.assign cv.levelParams (lv φ us))).rP := by
     rw [List.length_take, hxl, Nat.min_eq_left hrP, hrPe]
   have hsplit : xs ++ [ctorApp M φ rl usj ys] =

@@ -194,7 +194,7 @@ theorem eqRecLawS {M : Name → List Nat → V} (hE : ∀ u, EqAt M u)
     obtain ⟨-, rfl, -⟩ := eqRec_ctor hfR hfj
     have hd : ys.drop 2 = [] := List.drop_eq_nil_of_le (by rw [hyl]; exact Nat.le_refl 2)
     rw [hd, List.append_nil]
-    exact eqRec_fire hE hR hRec φ l₁ l₂ xs _ hxl hfit
+    exact fun _ => eqRec_fire hE hR hRec φ l₁ l₂ xs _ hxl hfit
   · obtain ⟨l₁, l₂, rfl⟩ := hlen2 us hus
     dsimp only
     refine ⟨fun _ => ⟨rfl, fun xs a hxl hfit => eqRec_fire hE hR hRec φ l₁ l₂ xs a hxl hfit⟩,
