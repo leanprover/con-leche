@@ -137,10 +137,6 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
   propCase : GenPropCaseS (genRecMS Mc Gm hS out pp) env₃ g rd Gm φ cv mI rP rl c
   /-- the reduct's application clauses (`WD_classGenRule` at the rule frame) -/
   ok : GenRuleOkS (genRecMS Mc Gm hS out pp) env₃ φ cv mI rP rl
-  /-- the right-hand side is graded (`WD_classGenRule` + `genIhTy_graded`, `WD_instLevels`) -/
-  wd : ∀ us : List Level, us.length = cv.levelParams.length →
-    WellDenoted (genRecMS Mc Gm hS out pp) φ σ₀ ρ₀
-      ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us)
   /-- an outside class's parameters are graded at every fitting prefix (the stored type's
   inference: `infer_openPis_dom`, `WD_erasedEq`, `InferClaim`) -/
   pinDs : (g.cls.getD (rd.recCls.getD c 0) default).member = none →
@@ -301,7 +297,8 @@ theorem genRecStage_run
         I.width I.propCase
         fun ψ => H.propFields _ _ hc)
       (genRuleIhdS_of R H.hg hnames φ hc) hcall I.ok
-    refine ⟨hc, hrP, hrows, fun us hus => ⟨I.wd us hus, ?_⟩, ?_, ?_⟩
+    refine ⟨hc, hrP, hrows, fun us hus => ⟨genRuleWd_run R mC H.hoff H.hg hnames HH
+      (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ hn hf hrl us hus, ?_⟩, ?_, ?_⟩
     · exact genRulePins_of' R H.hg φ hn hf hrl I.pinDs us hus
     · have hLv := genLv_of (genRun_levels R mC H.outLink hn hf hrl) I.lvAt
       have hRd := fun ψ => genClsReadS_run (ψ := ψ) H.hg H.link H.outLink hc

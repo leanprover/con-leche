@@ -183,4 +183,166 @@ theorem genFam_callFit (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K 
 
 end Call
 
+/-! ## 3. The rule's grading at the run -/
+
+section Run
+
+variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+
+set_option maxHeartbeats 1600000 in
+-- the run at one rule unfolded, then `WD_classGenRule`'s five premises
+/-- **`GenRuleInS.wd` at a run**: a new rule's right-hand side, instantiated, is graded in the
+recursors' model. -/
+theorem genRuleWd_run
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
+    (hnames : GenCtorNamesS R.g)
+    {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
+    (HH : ∀ ψ, GenSplitHyps mC R.g R.rd out.length (genRunTys out) ψ
+      (genClsS mC.M ψ R.g R.rd DB Dc mc cvc)
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)))
+    (hidxL : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
+      ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
+      ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
+        R.g.pre.length = some (fvs, res) →
+      ConLeche.targetPiDomsWith fvs (genCtorAt R.g R.rd c j).tyN = some ws →
+      R.g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
+        (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (bs, idx) →
+      idx.length = (genCi R.g R.rd (genRecIdx R.rd q.2.1)).nIdx)
+    (hdeclR : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
+      RNF envC (genCtorAt R.g R.rd c j).tyD)
+    {hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
+    (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
+    {rules : List RecRule} (hn : envC.find? n = none)
+    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {rl : RecRule} (hrl : rl ∈ rules) :
+    ∀ us : List Level, us.length = cv.levelParams.length →
+      WellDenoted (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
+        hS out pp) φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us) := by
+  obtain ⟨c, t, gty, hc, ht, hidx, htn, hci, hlps, -, hgty, hty, hok0⟩ := R.new_find hf hn
+  obtain ⟨rfl, rfl, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
+      recKExpected pp t.2.1 = isK ∧ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
+    injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
+  obtain ⟨i, ctor, x, gen, -, -, hxi, -, -, -, -, hrr, -, hgen, -, ⟨RR⟩⟩ :=
+    R.rule_at ht hrl
+  obtain ⟨-, hnodup, -, hTf, -, hres, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok0
+  have hnd : t.1.levelParams.Nodup := ConLeche.nodup_of_nameNodup hnodup
+  have hxe : genCtorAt R.g R.rd c i = x := by
+    show (R.g.ctors.getD (R.rd.recCls.getD c 0) []).getD i default = x
+    rw [List.getD_eq_getElem?_getD, hxi]; rfl
+  have hj : i < (R.g.ctors.getD (genClsOf R.rd c) []).length :=
+    (List.getElem?_eq_some_iff.mp hxi).1
+  have Rr := genRuleRunS_of_run R hnames hc hj (hidxL c hc i hj)
+  obtain ⟨s, hslot⟩ := Rr.slot
+  have hag : AgreeOn envC mC.M (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out)
+      DB Dc mc cvc hC) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
+  have htc : genRunTys out c = t.1.type := by
+    simp [genRunTys, List.getD_eq_getElem?_getD, ht]
+  have hgty' : ConLeche.classGenRecTy R.g (genClsOf R.rd c) = some (genRunTys out c) := by
+    rw [htc, hty]; exact hgty
+  obtain ⟨s', hs', hsl'⟩ := genRun_motive R (c := c) (by simpa [ConLeche.tgtRs] using hc)
+  have hmot0 : R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.g.slots, []⟩ (genClsOf R.rd c)).getD 0
+      < R.g.pre.length := by
+    have hpl := genRun_pre_length R hg
+    show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0
+      < R.pre.length
+    rw [hs', hpl]; exact Nat.add_lt_add_left hsl' _
+  have hinf' : ConLeche.inferTypeCore .verified false envC 0 (genRunTys out c) = .ok S := by
+    rw [htc]; exact hinf
+  have hTf' : (genRunTys out c).hasFvar = false := by rw [htc]; exact hTf
+  have hres' : (genRunTys out c).constsResolve envC = true := by rw [htc]; exact hres
+  have hgen' : ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.cvGs)
+      (t.1.levelParams.map .param) (genClsOf R.rd c) (genCtorAt R.g R.rd c i) = some gen := by
+    rw [hxe]; exact hgen
+  have hpreR := genRun_pre_rnf R hc
+  have hihdR := genRun_ihdRNF R hg hnames hc i
+  intro us hus
+  rw [hrr, WD_instLevels_assign hus RR.hlp ρ₀]
+  generalize hψ : Level.assign t.1.levelParams (us.map (Level.eval φ)) = ψ
+  obtain ⟨hW, hI⟩ : WhnfClaim envC mC.M ψ ∧ InferClaim envC mC.M ψ :=
+    ⟨(checkSound mC hoff ψ).2.1, (checkSound mC hoff ψ).2.2.2.1⟩
+  have H := HH ψ
+  have hWT : WellDenotedTy mC.M ψ σ₀ ρ₀ (genRunTys out c) := H.wd c hc
+  -- the stored type at the recursors' model
+  have hWT' : WellDenotedTy (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB
+      Dc mc cvc hC) hS out pp) ψ σ₀ ρ₀ (genRunTys out c) :=
+    ⟨(WD_congr_M hag ρ₀ hres').mp hWT.1, by rw [← eval_congr_M hag ρ₀ hres']; exact hWT.2⟩
+  obtain ⟨ifs, maj, hmaj, -, hTeq, -, -⟩ := ConLeche.classGenRecTy_spec hg hgty'
+  have hok := closeOk_classGenRecTy hg hmaj hmot0
+  rw [hTeq] at hWT'
+  have hWO := wdOpen_of_WDTy_closeTelescope ρ₀ _ _ σ₀ 0 hok hWT'
+  rw [List.append_assoc, wdOpen_append] at hWO
+  -- the fits at the two models
+  have hpreEq : ∀ σ, openTele mC.M ψ ρ₀ σ 0 R.g.pre = openTele (genRecMS mC.M
+      (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) ψ ρ₀ σ 0
+      R.g.pre := fun σ => openTele_congr_M_rnf hag ρ₀ _ σ 0 hpreR
+  have htyDEq : ∀ σ, evalTele mC.M ψ σ (genCtorAt R.g R.rd c i).nF ρ₀
+      (genCtorAt R.g R.rd c i).tyD = evalTele (genRecMS mC.M (genGmS mC.M R.g R.rd out.length
+        (genRunTys out) DB Dc mc cvc hC) hS out pp) ψ σ (genCtorAt R.g R.rd c i).nF ρ₀
+      (genCtorAt R.g R.rd c i).tyD := fun σ => evalTele_congr_M_rnf hag _ ρ₀ (hdeclR c hc i hj)
+  refine WD_classGenRule hg hslot rfl Rr.mem rfl Rr.find hgen'
+    (fun q hq => (Rr.callee q hq).1)
+    (fun t' => ((genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).fam
+      (hS ψ)).leaf t') ?_ hWO ?_ ?_
+  · -- the callees are the family's leaves
+    intro t' r hr
+    obtain ⟨hrm, hri⟩ := classRecOf_idx R hr
+    show genRecM mC.M (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
+      (fun ψ => (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).fam (hS ψ))
+      r _ = _
+    rw [genRecM_leaf hrm, hri, ← hlps, List.map_map]
+    have hv : (t.1.levelParams.map (Level.eval ψ ∘ Level.param)) = us.map (Level.eval φ) := by
+      show t.1.levelParams.map (fun p => ψ p) = _
+      rw [← hψ]
+      exact map_assign_self hnd (by simpa using hus)
+    rw [hv, hψ]
+  · -- the `ih` binders, graded at the constructors' model and carried over
+    intro xs fs hxs hfs l q fvs ws bs idx res hq hop hws hip
+    rw [← hpreEq] at hxs
+    rw [← htyDEq] at hfs
+    have h := genIhTy_graded mC.wf hW hI hg hgty' hmot0 hinf' hTf' hWT hslot Rr.mem rfl Rr.find
+      hgen' xs fs hxs hfs l q fvs ws bs idx res hq hop hws hip
+    have hqm : q ∈ (genCtorAt R.g R.rd c i).recs := List.mem_of_getElem? hq
+    obtain ⟨hb, hix, hfx⟩ := hihdR q hqm
+    simp only [hop, hws, hip, Option.map_some, Option.getD_some] at hb hix hfx
+    have hrnf : RNF envC (ConLeche.closeTelescope (bs.map R.g.binder)
+        (R.g.pre.length + (genCtorAt R.g R.rd c i).nF)
+        (Expr.mkAppN (R.g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs]))) := by
+      refine RNF.closeTelescope_of _ _ _ hb ((RNF.mkAppN _ _).mpr ⟨?_, fun a ha => ?_⟩)
+      · simp only [ConLeche.ClassGen.motVar, ConLeche.ClassGen.slotVar]; exact RNF.fvar _ _
+      · rcases List.mem_append.mp ha with ha | ha
+        · exact hix a ha
+        · rw [List.mem_singleton.mp ha]; exact hfx
+    exact ⟨(WD_congr_M_rnf hag ρ₀ hrnf).mp h.1, by rw [← eval_congr_M_rnf hag ρ₀ hrnf]; exact h.2⟩
+  · -- every call: the callee's leaf applied, spine-ok, in the callee's motive
+    intro xs fs hxs hfs q hq bs hbs
+    rw [← hpreEq] at hxs
+    rw [← htyDEq] at hfs
+    rw [genIhdS_congr hag hihdR ψ xs fs] at hq
+    obtain ⟨ht', hfit⟩ := genFam_callFit H mC.wf hW hI hgty' hmot0 hinf' hTf' hWT Rr hxs hfs q hq
+    have hF := hfit bs hbs
+    have hxl : xs.length = R.g.pre.length := FitsS.length_eq (T := openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) hxs
+    obtain ⟨hmem, -⟩ := RecFamS.leaf_app_mem ((genGmS mC.M R.g R.rd out.length (genRunTys out)
+      DB Dc mc cvc hC ψ).fam (hS ψ)) ht' (ps := xs ++ q.is bs) hF
+    have hB : ((genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).fam
+        (hS ψ)).B q.t (xs ++ q.is bs ++ [q.x bs]) =
+        appList (xs.getD (genMotPos R.g (genClsOf R.rd q.t)) empty) (q.is bs ++ [q.x bs]) := by
+      show GenFamS.B (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ) q.t _ = _
+      simp only [GenFamS.B, List.dropLast_concat, List.getLastD_concat]
+      have hrP : (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).rP =
+          xs.length := hxl.symm
+      rw [hrP, List.take_left, List.drop_left]
+      rfl
+    rw [hB] at hmem
+    refine ⟨?_, hmem⟩
+    obtain ⟨ifs', maj', -, hifl', hst, -, -⟩ := evalTele_classGenRecTy (M := mC.M) (φ := ψ) hg
+      (H.htys q.t ht') (H.motPos q.t ht') σ₀ ρ₀
+    have hTT := teleTy_of_WD (M := mC.M) (φ := ψ) (σ := σ₀) _ hst (H.wd q.t ht').1
+    exact spineOk_of_mem _ (RecFamS.leaf_mem (D := (genGmS mC.M R.g R.rd out.length (genRunTys out)
+      DB Dc mc cvc hC ψ).fam (hS ψ)) ht') hTT hF
+
+end Run
+
 end ConLeche.Model
