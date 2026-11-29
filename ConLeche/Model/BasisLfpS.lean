@@ -261,6 +261,13 @@ theorem lfp0S_ctorRes {env : Env} {M : Name → List Nat → V}
     rw [show piBody 0 cv.type = cv.type from rfl, h j hj cv iT hf]
     rfl
 
+/-- **The formers' converse parameter clause** (`LfpFamParsS`) of a parameterless block: trivial. -/
+theorem lfp0S_famPars {env : Env} {M : Name → List Nat → V} :
+    LfpFamParsS env M (lfp0S (V := V) nm w F inj n cn nf flds) := by
+  intro _ _ _ _ _ _ ψ ps hp
+  obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hp.length_eq
+  trivial
+
 end Lfp0
 
 /-! ## `Empty` and `False`: no constructor -/
@@ -585,6 +592,19 @@ theorem eqLfpS_ctorRes {env : Env} {M : Name → List Nat → V} {p : Name}
       show ((piBody 0 (piBody 2 cv.type)).getAppArgs.drop 2).map _ = [a]
       rw [hty]
       rfl
+
+/-- **`Eq`'s formers' converse parameter clause** (`LfpFamParsS`): the stored former's two
+parameter binders read as the datum's. -/
+theorem eqLfpS_famPars {env : Env} {M : Name → List Nat → V} {p : Name}
+    (hE : ∀ cv caps, env.find? nm = some (.indInfo cv caps) → cv.type =
+      .forallE (.sort (.param p)) (.forallE (.bvar 0) (.forallE (.bvar 1) (.sort .zero)))) :
+    LfpFamParsS env M (eqLfpS (V := V) nm cn lps fun ψ => ψ p) := by
+  intro mm hmm cv caps hf _ ψ ps hp
+  obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
+  have hp' : FitsS (teleS M ψ 2 (.forallE (.sort (.param p)) (.forallE (.bvar 0)
+      (.forallE (.bvar 1) (.sort .zero))))) ps := hE cv caps hf ▸ hp
+  match ps, hp' with
+  | [A, a], ⟨hA, ha, _⟩ => exact ⟨hA, ha, trivial⟩
 
 end EqLfp
 

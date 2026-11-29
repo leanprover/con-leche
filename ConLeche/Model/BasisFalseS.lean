@@ -147,7 +147,8 @@ theorem lfpOkS_false {M : Name → List Nat → V} (hE : env.find? falseName = s
     lfp0S_ctorReads (fun j hj => absurd hj (Nat.not_lt_zero j)),
     lfp0S_caps hE (fun _ _ => rfl) rfl
       (fun j hj => absurd hj (Nat.not_lt_zero j)),
-    lfp0S_ctorRes (fun j hj => absurd hj (Nat.not_lt_zero j))⟩
+    lfp0S_ctorRes (fun j hj => absurd hj (Nat.not_lt_zero j)),
+    lfp0S_famPars⟩
 
 /-- **The `False` block, installed** (`BasisInstallRun` at `falseK`): a model of the installed
 environment agreeing with the prefix's, recording `False`'s clause. -/

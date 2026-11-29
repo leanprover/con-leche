@@ -343,7 +343,7 @@ theorem lfpOkS_nat {M : Name → List Nat → V} (hN : env.find? natName = some 
     lfp0S_reads (s := .succ .zero) hN rfl rfl rfl (fun _ => rfl) (fun _ _ => rfl),
     lfp0S_ctorReads (fun j hj => ?_),
     lfp0S_caps hN (fun _ h => absurd h Nat.one_ne_zero) rfl (fun j hj => ?_),
-    lfp0S_ctorRes (fun j hj cv iT hf => ?_)⟩
+    lfp0S_ctorRes (fun j hj cv iT hf => ?_), lfp0S_famPars⟩
   · rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl
     · exact ⟨_, _, _, _, hZ⟩
     · exact ⟨_, _, _, _, hS⟩

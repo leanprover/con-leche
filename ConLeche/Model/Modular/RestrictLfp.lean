@@ -186,14 +186,15 @@ theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOkS C MC D := by
   have hn := isSome_of hfn
   obtain ⟨hbm, hbc⟩ := S.blockNames hfn hD hmem
   have hwid := (S.cover n).wid D hD
-  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := (S.m n).lfp_ok D hD
+  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩, hfp⟩ := (S.m n).lfp_ok D hD
   have hck : ∀ c, c < D.N → c < D.k := fun c hc => hwid ▸ hc
   have hM := S.agree hn
   refine ⟨hL.congr (fun mm hmm => S.leaf n hn _ (hbm mm hmm).1)
       (fun c hc j hj => S.leaf n hn _ (hbc c (hck c hc) j hj).1),
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_, ⟨hnk, fun c hc j hj => ?_⟩,
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩,
-    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩⟩
+    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩,
+    fun mm hmm cv caps hf' hdh ψ ps hp => ?_⟩
   · obtain ⟨cv, caps, hf⟩ := hst mm hmm
     exact ⟨cv, caps, bfwd (hbm mm hmm) hf⟩
   · obtain ⟨cv, a, b, iT, hf⟩ := hstC c hc j hj
@@ -240,6 +241,13 @@ theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOkS C MC D := by
     refine List.map_congr_left fun a ha => (eval_congr_M hM _ ?_).symm
     exact constsResolve_getAppArgs _ (piBody_constsResolve _ (piBody_constsResolve _
       (S.btypeR hn (hbc c hc j hj) hf rfl))) a (List.mem_of_mem_drop ha)
+  · have hf : (E n).find? (D.member mm) = some (.indInfo cv caps) := by
+      rw [← (hbm mm hmm).2]; exact hf'
+    refine hfp mm hmm cv caps hf hdh ψ ps ?_
+    show FitsS (evalTele (S.m n).M ψ σ₀ D.nP ρ₀ cv.type) ps
+    rw [evalTele_congr_M hM _ _
+      (show cv.type.constsResolve (R n) = true from S.btypeR hn (hbm mm hmm) hf rfl)]
+    exact hp
 
 /-- **The context owns its recorded blocks' constructors**, as the source does. -/
 theorem lfpOwn {D : LfpDatumS V} (hDl : D ∈ S.lfpList) : LfpOwn C D := by

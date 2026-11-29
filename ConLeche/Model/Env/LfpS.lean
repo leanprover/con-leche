@@ -30,9 +30,9 @@ telescope (`TeleS`, `SetModel/TupleTower.lean`) and every frame a list of values
 
 The block records (`LfpOkS`): the clause `LfpClauseS`, the stored names `LfpStoredS`, the
 formers' values `LfpReadsS`, the constructors' hole telescopes `LfpCtorReadsS`, the capability
-records `LfpCapsS` and, last, the constructors read back `LfpCtorResS` (the converse of the
+records `LfpCapsS`, the constructors read back `LfpCtorResS` (the converse of the
 parameter clause, `LfpCtorParsS`, and the result indices as the stored type's conclusion
-arguments, `LfpResIdxS`).
+arguments, `LfpResIdxS`) and, last, the formers' converse parameter clause `LfpFamParsS`.
 
 The clause's derived facts — accessibility, (W), monotonicity, the fixed point and its case
 analysis, the fit's growth — are proved here on the value datum exactly as on the old one.
@@ -400,10 +400,24 @@ the generated recursors read of every recorded block beyond `LfpCtorReadsS`. -/
 @[expose] def LfpCtorResS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   LfpCtorParsS env M D ∧ LfpResIdxS env M D
 
-/-- **Everything recorded of one block** (`EnvModelM.lfp_ok`'s conjunction, and, last,
-`LfpCtorResS`). -/
+/-- **A recorded family's stored telescope fits only at the block's parameters** (task NOTERM,
+L5 Gen bulk W8; the formers' twin of `LfpCtorParsS`): a stored member whose type shows its
+telescope (`formerDefHeaded = false`, so its family telescope is its stored type) has its first
+`nP` binders, read at the model, fit only where the block's parameters do.
+
+A member stored at a definition-headed type is not covered: its family telescope is its reduct
+(`familyTelescope`), which depends on the environment's definitions, and no transport of the
+records (the basis renamings, the modular restriction) keeps it; `GenOutLive.lean` carries that
+case as its premise `FamParsDefLawS`. -/
+@[expose] def LfpFamParsS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+  ∀ mm, mm < D.k → ∀ (cv : ConstantVal) (caps : IndCaps),
+    env.find? (D.member mm) = some (.indInfo cv caps) → ConLeche.formerDefHeaded cv = false →
+    ∀ (ψ : Name → Nat) (ps : List V), FitsS (teleS M ψ D.nP cv.type) ps → FitsS (D.params ψ) ps
+
+/-- **Everything recorded of one block** (`EnvModelM.lfp_ok`'s conjunction, then
+`LfpCtorResS` and, last, `LfpFamParsS`). -/
 @[expose] def LfpOkS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   LfpClauseS M D ∧ LfpStoredS env D ∧ LfpReadsS env M D ∧ LfpCtorReadsS env M D ∧
-    LfpCapsS env D ∧ LfpCtorResS env M D
+    LfpCapsS env D ∧ LfpCtorResS env M D ∧ LfpFamParsS env M D
 
 end ConLeche.Model
