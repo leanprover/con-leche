@@ -1,9 +1,8 @@
 module
 
 public import ConLeche.Model.CopyStmt
-public import ConLeche.Model.ProofLeavesS
+import ConLeche.Model.ProofLeavesS
 public import ConLeche.Verify.Cached.Cone
-public import ConLeche.Verify.EnvBound
 public import ConLeche.Model.Modular.Read
 import ConLeche.Verify.Cached.DeclNames
 

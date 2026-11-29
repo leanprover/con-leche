@@ -1,9 +1,8 @@
 module
 
-public import ConLeche.Model.IotaReadSem
+import ConLeche.Model.IotaReadSem
 public import ConLeche.Model.Install
 public import ConLeche.Verify.IsModelRecords
-import ConLeche.Verify.Inductives.IotaRead
 import ConLeche.Verify.Resolves
 import ConLeche.Verify.InstLevels
 import ConLeche.Model.RulesS.IotaSound

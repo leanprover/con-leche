@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Model.Modular.RestrictNat
-public import ConLeche.Model.Modular.RestrictRules
+import ConLeche.Model.Modular.RestrictNat
+import ConLeche.Model.Modular.RestrictRules
 public import ConLeche.Model.Modular.RestrictLfp
 
 public section

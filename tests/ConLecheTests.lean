@@ -13,7 +13,7 @@ import ConLecheTests.RecCheckTests
 import ConLecheTests.AccessTests
 import ConLecheTests.LfpTypes
 import ConLecheTests.CondCompare
-import ConLecheTests.LetDenotes
+import ConLecheTests.LetEval
 import ConLecheTests.StreamTests
 import ConLecheTests.RoundsTests
 import ConLecheTests.CheckerIOTests
@@ -25,7 +25,6 @@ import ConLecheTests.RefineTests
 import ConLecheTests.LitHashTests
 import ConLecheTests.ExprHashTests
 import ConLecheTests.IotaEqTests
-import ConLecheTests.CompareAttack
 import ConLecheTests.IsModelTests
 /- The suite's `#guard`s are EVALUATED, so every constant they name must be
 reachable from meta code too; a module needed at both levels is imported

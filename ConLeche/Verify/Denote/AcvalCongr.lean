@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Verify.Denote.Closed
 public import ConLeche.Verify.Denote.Install
 
 public section

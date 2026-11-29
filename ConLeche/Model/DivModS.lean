@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.BasisConsS
-public import ConLeche.Semantics.DivModEval
 
 public section
 

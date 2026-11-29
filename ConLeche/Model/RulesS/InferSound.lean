@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.RulesS.Motive
-import ConLeche.Verify.InferLemmas
 import ConLeche.Model.RulesS.RedSound
 import ConLeche.Verify.InstLevels
 

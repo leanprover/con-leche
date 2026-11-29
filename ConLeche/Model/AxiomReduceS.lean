@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Model.Env.EnvModelS
-public import ConLeche.Verify.OfReducePin
-public import ConLeche.SetModel.Truth
+import ConLeche.Verify.OfReducePin
+import ConLeche.SetModel.Truth
 
 public section
 
