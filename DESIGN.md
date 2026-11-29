@@ -126883,3 +126883,201 @@ re-exports only `Kernel.TypeChecker`; the shake allowlist's `InferIOLeaves` line
 to `InferLeaves` (Deep, NfMemberFree; compensated) or deleted; `Model/Modular/Sees`'s
 `public import …IsModel` is a recorded `FALLBACK` (the census called it demotable; the build
 asked it back: `EnvModel`, `OffBase`, `EqReads`).
+||||||| ac7b9899d
+
+
+## NODESPIKE — the node route against one joint lfp tuple (2026-11-29, spike, branch agent/lev-nodespike)
+
+Question: is the recursor-class machinery for nested blocks (the node route) necessary in its
+shape, or can the classes be components of one joint lfp tuple so that the class induction is
+tuple induction?  Spike only; nothing ported or deleted.
+
+**Map (code lines of declarations).**  Cut point: `GenNodeListOpen` (`GenOpenRun.lean`), the
+one premise `blockInstallS_of` takes; `indTier` passes `genNodeListOpen`.  PRODUCERS (import
+closure of `GenWalkDerRun` minus that of `GenOpenRun`/`Fold`/`BasisCover`): 31 modules, 9.3k —
+the walk readers at derived nodes (`GenWalkDer{Run,Syn,Kit,Res,Own}` 2.5k, `GenWalkDomOutRun`,
+`GenWalkOutRun`, `GenWalkNest`, `GenWalkProg`), the landings (`GenNodeLand{Root,Der}`), the node
+list with parent pointers (`GenNodeForest`, `GenNodeListRun`, `TargetNodeOwn`), the frame tie
+and key read-back (`GenNodeTieRun`, `TargetDefeqTie`, `GenNodeFamFit`, `GenOutLive`), the
+nodes' monotonicity (`NodeMono{Run,TyRun}`, `TargetNodeMono`), placement of the stacks
+(`NodePlacedRun`, `StackBaseRun`, `StackHolePt`, `NodeTrueVal`, `ContHoleTy`,
+V:`PosKeyLeaves`).  INTERFACE/CONSUMERS ≈ 2.6k: `TgtNodePres`/`classInd_of_pres`
+(`TargetNodePres`), `lfpNestKit` (`TargetNestKit`), `NestKit`/`NestNodeInd.ind_recNodesOn`
+(`SetModel/NestRec*`), `nodeAdm`/`TgtNodeDyn` (`TargetNodeList`), `GenClassInd`,
+`GenNodeFieldLand` (`GenClassNodes`), `GenNodeList`, `GenNodeCalls`, `genRun_ind` (`GenIndRun`).
+Of the ~12k, the DYNAMIC layer — admissible frames, the owner map, `NodeLands`' three-way
+landing, `NestKit`'s strengthened predicate, the nodes' carrier monotonicity, `top` — is
+≈ 3.3k; the rest reads the walk's syntax at the nodes.
+
+**The alternative, proved on a real case** (`Model/Inductives/JointClassSpike.lean`, 236
+lines, standard axioms, outside the build roots):
+* `JointOk.bekic` — an auxiliary component whose fit is a container's at the parameter read
+  from ANOTHER component's hole is that container's own carrier there.  Two `lfpTuple_le`
+  arguments; no induction over the nesting depth, no carrier monotonicity in the parameter
+  (only the joint fit's own monotonicity), no `Prop` case.
+* `classInd_joint` — `TgtCls.ClassInd` along `genCall` when every class is a component of one
+  joint datum and the landing is a PROJECTION (`IhProj`: a generated `ih`'s field at a joint
+  fit at `Y` lies in `Y` at its callee's component).  `classInd_single` with a class → component
+  map.
+* `depth2Cls_classInd` — `T ::= … (D (D T)) …`: the member and the two outside classes, the
+  latter in TODAY's shape (`D`'s own recorded datum at `[⟦T p⃗⟧]`, `[⟦D (T p⃗)⟧]`); class
+  induction at every level, `Prop` included, plus the two carrier equalities.
+Scaffold (statements only): `GroupBekic` (mutual containers), `SiteJoint` (one component per
+SITE — member or walk node, study #10's "class carries its site"), `MemberAgree`.
+
+**NODESIMP's objections.**  (1) "Node agreement at every related node": stays, as the
+class ↔ site agreement (the class's key/params are the site's); it is a clause per site, not a
+landing argument.  (2) "Prop classes need a depth-wise induction": does not hold for the joint
+tuple — the depth recursion is replaced by per-component Bekič at a FIXED parameter, and the
+induction moves the same spine (fit level), so `Prop` is not special.  ∈-rank (PRIMREC) was the
+route that needed it.
+
+**What does not go.**  The landing becomes a projection only once the joint fit's recursive
+positions are holes of the tuple; proving the install's/the reading's side of that (`hfit` per
+auxiliary site, `IhProj`, the member fields against the model) still reads the walk's syntax at
+each node: key read-back, owners of frame holes, the class match tie, placement.  Those readers
+are most of the 9.3k; they lose the quantification over admissible valuations (one valuation:
+the joint tuple), not their content.
+
+**Verdict.**  GO, staged, for the proof-only variant (the joint tuple built in the proof from
+the recorded data; model and install unchanged): delete the dynamic layer (≈ 3.3k) and
+simplify the readers to one valuation (−0.5…−1k); add the joint datum and its laws, group
+Bekič, and the ih typing at the joint tuple (+1…1.8k).  Net −2…−3.5k (central −2.5k), low–medium
+confidence; with sites (study #10) designed in, a further −0.5…−1.5k of table matching.
+6–9 sessions.  Stage 0 (1–2 sessions, gate): `GroupBekic` proved and `GenClassInd` at outside
+classes from `SiteJoint` + `IhProj` at the run's classes in ≤ 0.7k.  Risks: building the joint
+operator for a member site whose nested fields are read through the model (strictness of the
+separated fibre at `w ≠ 0`, the `dropTo` corner); index sets of a key independent of the
+parameter (today's N2, needed as `hidx`); containers at another universe level than the block
+(the joint tuple has one `w`; today's nodes each have their own).  The radical variant (the
+joint datum as the block's recorded datum, outside classes as its components) would also unify
+member/outside classes but rewrites the install (LfpDatum holes over `N`, `LfpCtorReads` for
+auxiliary sites, accessibility): NO-GO now, 10+ sessions, savings not demonstrated.
+
+## NODESPIKE stage 0 — group Bekič, sites, `GenClassInd` from a site joint (2026-11-29, gate, branch agent/lev-nodespike)
+
+`Model/Inductives/JointClassStage0.lean` (outside the build roots, sorry-free, axioms
+propext/Classical.choice/Quot.sound; builds warning-free).  **GO** against the gate: (b) is
+357 code lines (§3–§7; with the spike's reused `JointOk`/`classInd_joint` ≈ 0.48k), ≤ 0.7k;
+no risk is a blocker.
+
+**(a) `JointOk.groupBekic`** (≈ 65 lines): components `b ..< b + G.N` of a joint datum whose
+fit is the joint datum `G`'s at parameters read outside the group are `G`'s carrier there.
+`JointOk.memberBekic` (≈ 40): the members of a joint datum are the recorded block's carrier,
+given a coherent completion `ext` and the member fit agreeing at coherent tuples.
+
+**Finding: the group's datum must be the container's JOINT FORM, not its recorded datum.**
+With `G` the recorded container the Bekič step fails exactly at a self-nested container
+(`Tree α ::= node (List (Tree α))` used as `Tree T`): the inner site `List (Tree T)` reads its
+parameter from the group, so replacing the group breaks the inner site's coherence (the
+classic need for monotonicity in the parameter).  The fix needs no monotonicity: every recorded
+block carries a `JointForm` (joint datum + per component the class it carries: datum, levels,
+member, parameters, with index set/carrier/injection/fit agreeing); a non-nested block is its
+own (`JointForm.ofClause`); `SiteJoint.form` is the inductive step (a nested block's form from
+its sites and its containers' forms).  The sites are then ordered so a key's parameters read
+only EARLIER components (`gpar`), which makes `ext` a strong recursion and the coherence of the
+carrier a strong induction (`SiteJoint.coh`).
+
+**(b)** `SiteJoint` (one component per site; per site its group, container form, key
+parameters `gpar X`) → `SiteJoint.form` → `classInd_form` → `genClassInd_of_sites`: today's
+`GenClassInd` (`genCls`, `genFamOf … |>.call`) at every level assignment and fitting prefix,
+from a site joint at `xs.take nP`, the containers' forms at the true key parameters (`Forms`),
+the class ↔ site agreement (member class at its member; outside class: `Dc c`, the major's
+levels, `mc c`, the major's `ds` read at the prefix = the site's form data), and `IhProj`.
+Run-reading premises, as stated: `red` (member fit = recorded fit at coherent tuples),
+`gfit`, `gidx`, `gw`, `gok`, the group layout, the agreement, `IhProj`.
+
+**(c) Risks.**
+* Strictness / `dropTo` at `w ≠ 0`: not a blocker.  Build `J.Φ := J.holeOp` — `holeOp_maps`
+  (fibres strict by `strict_sumSet`) needs only the fields small at every tuple, and a joint
+  datum's nested positions read `app (X s) t` (small by the space), simpler than the recorded
+  datum's model reads.  `dropTo` lives inside `lfpTuple`; the Bekič proofs use only
+  `lfpTuple_le`/`lfpTuple_mem`/`famSpace_ext`.
+* N2 (`hidx`): not a blocker.  Today's `FrameAt.n2_idx` is exactly the needed equation at two
+  valuations agreeing off the holes, PROVIDED the key's parameters fit at both.  Stage 0 uses
+  `gidx`/`gok` at `J`'s carrier, at `ext` of the recorded carrier and at tuples patched from
+  those; today the fit is carried by admissibility (`nodeAdm`), so stage 1 must prove the
+  key's parameters fit at any hole valuation in the space (evaluation soundness at a typed
+  non-true valuation) — the one new reader obligation found.
+* Universe level: not a blocker.  The checker requires every key's sort `isEquiv` the block's
+  (`Kernel/Inductives/Positivity.lean`, `Cached/IndPositivity.lean`; official rejects mixed
+  sorts, fixtures `corner_nestpos_sort{,prop}_bad`), which gives `gw`; inner sites of a
+  container are inside its own form.
+
+**Remaining stages.**  (1) The joint datum from the walk (`holeOp`, fields with the nested
+occurrences abstracted to site holes): `JointOk` (FitAcc new), `gfit`, `red`, `gidx` (+ the
+parameter fit), `gw`, layout in post-order, ≈ +0.6…0.9k.  (2) `JointForm` as an invariant of
+every recorded block (the `EnvModel` or recomputed per install), ≈ +0.2…0.3k.  (3) The
+agreement (key read-back) and `IhProj` (generated `ih` fields vs the joint fields),
+≈ +0.3…0.4k.  (4) Delete the dynamic layer (≈ −3.3k) and the readers' quantification over
+admissible valuations (−0.5…−1k).  Refined: net −2.3…−3.2k (central −2.7k), 6–8 sessions;
+medium confidence (stage 1's FitAcc and parameter fit are the unknowns).
+
+## NODEROUTE stage 1 — GATE: STOP (2026-11-29, branch agent/noderoute, base master 59e98d884)
+
+Stage 1 of the joint-carrier route (records "NODESPIKE" and "NODESPIKE stage 0" above).  The
+gate was: stage 1 lands within ≈ +1.2k code lines AND the parameter-fit fact is proved.
+**Neither holds; the lane stops before stage 2.**  Nothing in the build changed; master's
+`lake build`/`lake test`/`tests/arena.sh` are not affected (the four `JointClass*` files are
+outside the build roots).
+
+**Done: tree Bekič** (`Model/Inductives/JointClassTree.lean`, 220 code lines, sorry-free,
+axioms propext/Classical.choice/Quot.sound).  A design change against stage 0: the joint datum
+`J` has one GROUP of components per NODE of the positivity walk (the root's group the members,
+each node's group its container's recorded block at the node's key, pre-order, each subtree
+contiguous), and its fits read the kids as holes.  `NodeTree.Ok.form` builds `J`'s `JointForm`
+from `J` and the containers' RECORDED blocks alone (`nred`: at a tuple whose kids are coherent,
+a node's joint fit is its recorded block's fit at the key read off the tuple).  The containers'
+own joint forms, and so stage 2 (a `JointForm` invariant of every recorded block), are not
+needed.  The proof is a strong induction on the subtree size over "least on a range" tuples
+(`SubLeast`); no container is monotone in its parameter.
+
+**The parameter fit is not provable from today's invariants.**  `NodeTree.Ok` (like stage 0's
+`SiteJoint`) needs `gok`/`gidx` at EVERY tuple `X` of `J`'s space: the node's key, read at the
+valuation `X` gives the holes, must fit its recorded block's parameter telescope `D.params`.
+Soundness gives less: at any valuation placing the key's leaves, `familyKeyCheck`'s certificates
+(`certsF_sound`, as in `frameHole_mem_of`/`keyInstS`) give a fit of the FAMILY TELESCOPE's
+parameter binders (the stored former type, or its reduct).  `EnvModel` relates that telescope
+to `D.pars` only through the evaluated former type (`LfpReads`: `evalS M ψ cv.type = piTele
+(D.pars mm ψ) (… univ)`), and that equation does not determine the parameter telescope: over an
+empty index domain both sides are the truth value `{pt}`.  `LfpCtorReads`/`LfpCtorPars` relate
+`D.params` to the CONSTRUCTORS' parameter binders, not the former's.  Today nothing proves a key
+fit at any valuation: at the true valuation it is the class's liveness (`nlLive` from the class
+tie), at the admissible ones a clause of `nodeAdm`.  `contLeaf` (fit from a graded
+`C.{us} (ds ++ is)`) does not reach it either: under a binder over an empty domain (a reflexive
+nested field) the occurrence is never graded.
+The fix: a new `LfpReads` clause `TeleEq (D.pars mm ψ) (teleS M ψ nP T)` for `T` the family
+telescope (`familyTelescope … = .ok T`; preserved along extensions by `familyTelescope_ext`),
+proved at the install from `blockFormers_hmem` (`cv.type = cvT.type` when not def-headed, the
+reduct otherwise) and by hand at the basis blocks; then the fit at a placed valuation (≈ 50
+lines from `keyInstS`'s `hfitT`) and the placement of `X`'s valuation along the frame stack
+(`StackPlaced` at a non-true valuation: `basePlaced_holeFrame` for the base,
+`FrameAt.holeVal_mem` per frame, inductively).  Estimate ≈ 0.4–0.5k.
+
+**Stage 1 re-estimated: ≈ +2.0…2.9k, not +0.6…0.9k.**  Beyond tree Bekič (0.22k, done) and
+the parameter fit (0.4–0.5k): the walk's telescopes with every node occurrence abstracted to its
+group's hole, at the root and in every frame (new syntax over `PosD`/`PosTree`, 0.3–0.5k); `J`'s
+`maps` (the fields' sizes at a frame) and its accessibility (`posD_acc` today reads the
+container occurrences through the container kit; the abstracted telescopes need their own
+accessibility, or the kit re-pointed at the holes, 0.3–0.6k); `nred` at the root and at every
+frame (the abstracted walked field at the valuation of `X` against the recorded fields, through
+`frameCrest_eq`/`LfpCtorReads`/the whnf soundness, 0.3–0.5k); `gw`, `gidx`, the layout, glue
+(≈ 0.15k).  Stage 2 drops (−0.2…0.3k against the plan); stage 3 (≈ 0.3–0.4k) and the deletions
+of stage 4 (≈ −3.3k dynamic layer, −0.5…1k readers) are unchanged.  Net ≈ −0.5…−2k (central
+−1.2k), against the approved −2.3…−3.2k, over ≈ 6–9 more sessions.  Medium-low confidence: the
+accessibility and `nred` items are the least known.
+
+**For a decision.**  (a) Continue with the larger stage 1 (net ≈ −1.2k); (b) keep the fit as a
+liveness guard in `J` (a node's fit includes its key's fit; the guard makes `gidx` hold
+vacuously off the fit but breaks `nred` there, so the Bekič induction needs the fit anyway — not
+recommended); (c) stop here, keep the node route as it is, and park the `JointClass*` files
+(922 code lines, outside the build) or delete them.  The `LfpReads` clause above is useful on
+its own if a later lane wants key fits off the true valuation.
+
+**Outcome (maintainer, 2026-11-29): stopped.** The revised net (about −1.2k code lines over
+6–9 sessions, medium-low confidence) does not justify the route change. The node route stays
+as it is. The prototype files (`JointClassSpike`, `JointClassSpikeScaffold`,
+`JointClassStage0`, `JointClassTree`; 922 code lines, outside the build) are kept on the
+unmerged branch `agent/noderoute` as the record of the experiment. Anyone reopening this should
+start from the missing `LfpReads` clause above: a `TeleEq` of `D.pars` with the family
+telescope.
