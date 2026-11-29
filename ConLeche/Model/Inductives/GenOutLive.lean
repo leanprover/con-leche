@@ -12,7 +12,10 @@ import ConLeche.Model.Inductives.GenClsRhs
 import ConLeche.Model.Capstone
 import ConLeche.Model.RulesS.IotaSound
 import ConLeche.Model.RulesS.Kit
+import ConLeche.Model.RulesS.Sound
+import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Verify.EnvExt
+import ConLeche.Verify.CheckerF
 import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.GenNodeFacts
 import ConLeche.Verify.Inductives.NestContInv
@@ -325,6 +328,254 @@ theorem checkSpineAt_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) (d : 
           | false => rfl
     | _ => rfl
 
+/-- A certificate run infers each of its arguments. -/
+theorem CertsF.infer {env : Env} :
+    ∀ {d : Nat} {T : Expr} {args : List Expr}, ConLeche.Rules.CertsF env d T args →
+      ∀ a ∈ args, ∃ ta, ConLeche.Rules.Infer env .full d a ta
+  | _, _, _, .nil => fun _ h => nomatch h
+  | _, _, _, .cert hta _ hrest => fun a ha => by
+    rcases List.mem_cons.mp ha with rfl | ha
+    · exact ⟨_, hta⟩
+    · exact CertsF.infer hrest a ha
+
 end Res
+
+/-! ## 3. The run's outside keys -/
+
+section Run
+
+variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : ConLeche.NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+
+omit [SetTheory V] in
+/-- **An outside class's key was typed against its family** at the formers' environment, at the
+block's parameters (`targetMajorPins_key`). -/
+theorem genRun_out_key
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    {c : Nat} (hc : c < out.length) (hm : (genCi R.g R.rd c).member = none) :
+    R.Ms[genClsOf R.rd c]? = some (genCi R.g R.rd c) ∧
+    ConLeche.familyKeyCheck (pureOps .verified) envI envI.find? pp.nP (genCi R.g R.rd c).ind
+      (genCi R.g R.rd c).lvls (genCi R.g R.rd c).ds = .ok () := by
+  have hlt : genClsOf R.rd c < R.Ms.length :=
+    genRun_cls_lt R (by simpa [ConLeche.tgtRs] using hc)
+  have hM : R.Ms[genClsOf R.rd c]? = some (genCi R.g R.rd c) := by
+    show R.Ms[genClsOf R.rd c]? = some (R.Ms.getD (genClsOf R.rd c) default)
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
+  refine ⟨hM, ?_⟩
+  obtain ⟨hlen, hall⟩ := ConLeche.classesNfs_run R.hMs
+  have hi : genClsOf R.rd c < R.Ms₀.length := by rw [← hlen]; exact hlt
+  obtain ⟨M₀, hM₀⟩ : ∃ M₀, R.Ms₀[genClsOf R.rd c]? = some M₀ :=
+    ⟨_, List.getElem?_eq_getElem hi⟩
+  obtain ⟨nfs, hMs, -⟩ := hall _ M₀ hM₀
+  rw [hM] at hMs
+  have he := Option.some.inj hMs
+  have hpin := ConLeche.classMajors_pins R.hMs₀ M₀ (List.mem_of_getElem? hM₀)
+  have hm₀ : M₀.member = none := by rw [he] at hm; exact hm
+  have hkey := ConLeche.targetMajorPins_key hpin hm₀
+  rw [ConLeche.mkFEnv_env,
+    show (mkFEnv envI).find? = envI.find? from funext (ConLeche.mkFEnv_find? envI)] at hkey
+  rw [he]
+  exact hkey
+
+/-- **The prefix's domains are graded at every fit of the prefix** (the stored recursor type's
+grading, `classConstOk_wdTy`, opened: `genRun_pinDs`'s step). -/
+theorem genRun_preWD
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) (hoff : OffBase envC mC.M) (hg : ConLeche.ClassGenScoped R.g)
+    {c : Nat} (hc : c < out.length) (ψ : Name → Nat) {xs : List V}
+    (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) {j : Nat} (hj : j < R.g.pre.length) :
+    Sem.WellDenotedTy mC.M ψ (setFs σ₀ 0 xs) ρ₀ (R.g.pre.getD j default) := by
+  obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, hgty, -, -, hok, -⟩ := R.out_at hc
+  have hcl : genClsOf R.rd c = cls := by
+    simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
+  obtain ⟨s', hs', hsl'⟩ := genRun_motive R (c := c) (by simpa [ConLeche.tgtRs] using hc)
+  have hmot0 : R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.g.slots, []⟩ cls).getD 0
+      < R.g.pre.length := by
+    have hpl := genRun_pre_length R hg
+    rw [← hcl]
+    show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0
+      < R.pre.length
+    rw [hs', hpl]; exact Nat.add_lt_add_left hsl' _
+  obtain ⟨ifs, maj, hmaj, -, hTeq, -, -⟩ := ConLeche.classGenRecTy_spec hg hgty
+  have hok' := closeOk_classGenRecTy hg hmaj hmot0
+  obtain ⟨-, hpreS⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
+  have hWT : Sem.WellDenotedTy mC.M ψ σ₀ ρ₀ gty :=
+    classConstOk_wdTy mC.wf (checkSound mC hoff ψ).2.1 (checkSound mC hoff ψ).2.2.1
+      (checkSound mC hoff ψ).2.2.2.1 hok
+  rw [hTeq] at hWT
+  have hWO := wdOpen_of_WDTy_closeTelescope ρ₀ _ _ σ₀ 0 hok' hWT
+  rw [List.append_assoc, wdOpen_append] at hWO
+  have h := wdOpen_dom_at hWO hj (FitsS_openTele_take ρ₀ hfit j)
+  have hsj := hpreS j _ (List.getElem?_eq_getElem hj)
+  rw [← getD_of_lt default hj] at hsj
+  have hag' : ∀ l, l < j → setFs σ₀ 0 (xs.take j) l = setFs σ₀ 0 xs l :=
+    fun l hl => setFs_take_agree_at (by omega)
+  exact ⟨(WD_congr_σ hag' ρ₀ hsj.1.fvarsBelow).mp h.1,
+    by rw [← eval_congr_σ hag' ρ₀ hsj.1.fvarsBelow]; exact h.2⟩
+
+end Run
+
+/-! ## 4. The open statement -/
+
+/-- **THE OUTSIDE CLASSES LIVE AT EVERY FITTING PREFIX** (`GenOutParamsLiveOpenS`, see the module
+docstring), under the law `FamParsLawS`. -/
+theorem genOutParamsLiveOpenS (hlaw : FamParsLawS V) : GenOutParamsLiveOpenS V := by
+  intro env env₁ block p p₁ isRec sortsss kinds nfs pos isorts nb out m hoff hcov hN hInd hAt
+    hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
+  intro ψ xs hfit c hc hm
+  -- the formers' environment and its extension
+  obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
+  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have hS₁ : ConLeche.Verify.StoredFacts env₁ :=
+    EnvModelS.storedFacts m₁ (natFacts_formers hN hInd hAt hresM)
+  have hx : EnvExt env₁ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) :=
+    envExt_blockCtors hS₁ hCtors
+  have hx₁ : EnvExt env₁ env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS₁⟩
+  have hfindI : ∀ n cv caps,
+      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some (.indInfo cv caps) →
+      env₁.find? n = some (.indInfo cv caps) :=
+    fun _ _ _ h => ConLeche.Semantics.consBlockCtors_find?_indInfo h
+  -- the class's record
+  obtain ⟨hrec, hlv, hdl, -, -⟩ :=
+    genRun_outLink R mC hoffC hcovC (BlockDataS.ofRun m.M p₁ isorts).toLfp hfindI c hc hm
+  obtain ⟨h1, h2, -, h4⟩ := genClsS_out (M := mC.M) (ψ := ψ)
+    (DB := (BlockDataS.ofRun m.M p₁ isorts).toLfp)
+    (Dc := genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+    (mc := genOutMc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+    (cvc := genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+    (g := R.g) (rd := R.rd) (c := c) hm
+  rw [h1, h2, h4]
+  change FitsS ((genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c).params
+    (Level.assign (genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c).levelParams
+      ((genCi R.g R.rd c).lvls.map (Level.eval ψ))))
+    ((genCi R.g R.rd c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀))
+  generalize genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c = D at hrec hdl ⊢
+  generalize genOutMc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c = mm at hrec
+  generalize genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c = cv at hrec hlv ⊢
+  obtain ⟨hRun, hkey⟩ := genRun_out_key R hc hm
+  generalize hMj : genCi R.g R.rd c = Mj at hrec hlv hdl hRun hkey hm ⊢
+  obtain ⟨caps, hfC⟩ := hrec.hfind
+  have hfCm : (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? (D.member mm) =
+      some (.indInfo cv caps) := by rw [hrec.hmem]; exact hfC
+  obtain ⟨-, -, hRd, -, -⟩ := mC.lfp_ok _ hrec.hD
+  obtain ⟨cv', caps', hf', hlpsD, -⟩ := hRd _ hrec.hmm
+  rw [hfCm] at hf'
+  obtain ⟨hcv, -⟩ : cv = cv' ∧ caps = caps' := by simpa using hf'
+  subst hcv
+  have hul : Mj.lvls.length = D.lps.length := by rw [hlv, hlpsD]
+  -- the key, at the formers' environment
+  have hfI₁ := hfindI _ _ _ hfC
+  obtain ⟨tyC, hfam₁, hsp₁⟩ := familyKeyCheck_invS hfI₁ hkey
+  have hr : Res env₁ cv.type := (hS₁.wf.consts _ (ConLeche.Env.find?_mem hfI₁)).2.2.1
+  have hfamC : ConLeche.familyTelescope (pureOps .verified)
+      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) cv caps = .ok tyC :=
+    (familyTelescope_ext hx caps hr).trans hfam₁
+  have hRT : Res env₁ (tyC.instantiateLevelParams cv.levelParams Mj.lvls) :=
+    res_inst _ _ (familyTelescope_res hx₁ hr hfam₁)
+  have certs₁ := checkSpineAt_certsS hsp₁
+  -- the key's parameters: over the canonical parameters, resolving at the formers' environment
+  have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
+    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
+    obtain ⟨c', hc', rfl⟩ := List.getElem_of_mem hms
+    have hb : blkMem p₁ c' = p₁.members[c'] :=
+      Option.some.inj ((blkMem_getElem? hc').symm.trans (List.getElem?_eq_getElem hc'))
+    rw [← hb]
+    exact ConLeche.ScB.of_closed (blockFormer_facts hInd hAt hlps hc').2.1
+      (blockFormer_facts hInd hAt hlps hc').2.2.1 0
+  have hleaves := ConLeche.genRun_out_leaves R hT hRun hm
+  obtain ⟨cv0, rest, h0, hop, -, -⟩ := ConLeche.genRun_ctx R
+  have hcv0 : cv0 = (blkMem p₁ 0).cvT := by
+    simp only [ConLeche.BlockShape.formers, List.head?_map, Option.map_eq_some_iff] at h0
+    obtain ⟨ms, hms, rfl⟩ := h0
+    simp only [blkMem]
+    cases hmb : p₁.members with
+    | nil => rw [hmb] at hms; exact nomatch hms
+    | cons a as => rw [hmb] at hms; simp at hms; subst hms; rfl
+  have hR0 : Res env₁ cv0.type := by
+    rw [hcv0]
+    refine Expr.constsResolve_of_find (fun n hn => ?_) (blockFormer_facts hInd hAt hlps R.hk).1
+    cases hc' : p₁.memberNames.contains n with
+    | true =>
+      obtain ⟨c', -, hf, -⟩ := blockInds_find_member hInd hAt
+        (by obtain ⟨-, -, -, hnm, -, -⟩ := blockInds_keeps hInd; rw [hnm]; exact hnd) hc'
+      rw [hf]; rfl
+    | false => rw [blockInds_find_off hInd hAt hc']; exact hn
+  have hparR : ∀ x ∈ R.ctx.params, Res env₁ x := res_openPisAtFvars_fvs _ 0 hR0 hop
+  have hdsR : ∀ a ∈ Mj.ds, Res env₁ a := fun a ha => by
+    obtain ⟨ta, hta⟩ := CertsF.infer certs₁ a ha
+    refine res_of_rnf (Infer.rnf hta rfl) fun l hl => ?_
+    have := hparR _ (hleaves a ha l hl)
+    simpa [Res, Expr.constsResolve] using this
+  -- the key, at the constructors' environment
+  have hspC : ConLeche.checkSpineAt (pureOps .verified)
+      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁.nP
+      (tyC.instantiateLevelParams cv.levelParams Mj.lvls) Mj.ds = .ok () :=
+    (checkSpineAt_ext hx _ _ hRT hdsR).trans hsp₁
+  have certsC := checkSpineAt_certsS hspC
+  obtain ⟨-, hcl, hbcl, hST, hsem⟩ := familyInstS mC hoffC hrec.hD hrec.hmm hfCm hfamC hul ψ
+  -- the leaves of the key's parameters: the prefix's first binders
+  obtain ⟨slotBs, hpreEq⟩ := ClassGen.pre_params hg
+  obtain ⟨hplen, hpreS⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
+  have hxl : xs.length = R.g.pre.length := by simpa using hfit.length_eq
+  have hpl : R.g.params.length = p₁.nP := hg.params_len
+  have hnP : R.g.nP = p₁.nP := rfl
+  have hleaf : ∀ a ∈ Mj.ds, ∀ l ∈ a.fvarLeaves, l.1 < p₁.nP ∧
+      R.g.pre.getD l.1 default = l.2 ∧ ConLeche.ScB l.1 l.2 := by
+    intro a ha l hl
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem (hleaves a ha l hl)
+    replace hi : R.g.params[i]? = some (Expr.fvar l.1 l.2) := hi
+    obtain ⟨ty, he, hty⟩ := hg.params i _ hi
+    obtain ⟨rfl, rfl⟩ : l.1 = i ∧ l.2 = ty := by injection he with e1 e2; exact ⟨e1, e2⟩
+    have hil : l.1 < R.g.params.length := (List.getElem?_eq_some_iff.mp hi).1
+    refine ⟨by omega, ?_, hty⟩
+    rw [hpreEq, List.getD_eq_getElem?_getD, List.getElem?_append_left (by simpa using hil),
+      List.getElem?_map, hi]
+    rfl
+  have hFv : ∀ a ∈ Mj.ds, FvarsOk mC.M ψ (setFs σ₀ 0 xs) a := fun a ha l hl => by
+    obtain ⟨hi, hget, -⟩ := hleaf a ha l hl
+    have hip : l.1 < R.g.pre.length := by omega
+    refine ⟨?_, ?_⟩
+    · have hmem := FitsS_openTele_mem ρ₀ R.g.pre (fun k b hb => by
+          have := (hpreS k b hb).1.fvarsBelow; simpa using this) hfit l.1
+        (xs.getD l.1 empty) (R.g.pre.getD l.1 default)
+        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
+        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hip]; rfl)
+      have hv : setFs σ₀ 0 xs l.1 = xs.getD l.1 empty := by
+        have := setFs_at xs (σ := σ₀) (i := 0) (k := l.1) (by omega)
+        rwa [Nat.zero_add] at this
+      rw [hv, ← hget]; exact hmem
+    · rw [← hget]; exact genRun_preWD R mC hoffC hg hc ψ hfit hip
+  have hdsS : ∀ a ∈ Mj.ds, ConLeche.ScB p₁.nP a := fun a ha => by
+    have := hg.ds (genClsOf R.rd c) a (by rw [← hMj] at ha; exact ha)
+    exact this
+  have hnl : (tyC.instantiateLevelParams cv.levelParams Mj.lvls).fvarLeaves = [] :=
+    Expr.fvarLeaves_eq_nil_of_not_hasFvar hcl
+  have hfrT : Frame p₁.nP (tyC.instantiateLevelParams cv.levelParams Mj.lvls) :=
+    ⟨ConLeche.Expr.WScoped.of_not_hasFvar hcl, hbcl, fun l hl => by
+      rw [hnl] at hl; exact absurd hl List.not_mem_nil⟩
+  -- the certificates on values, at the prefix
+  obtain ⟨-, hpeel⟩ := RulesS.certsF_sound mC (rulesInputsS_of mC hoffC ψ) certsC hfrT
+    (fun a ha => ⟨(hdsS a ha).1, (hdsS a ha).2, fun l hl => (hleaf a ha l hl).2.2.2⟩)
+    (setFs σ₀ 0 xs) (fun l hl => by rw [hnl] at hl; exact absurd hl List.not_mem_nil) hFv
+    (hsem (setFs σ₀ 0 xs) ρ₀).1.1
+  have hstrip : ((tyC.instantiateLevelParams cv.levelParams Mj.lvls).stripPis
+      Mj.ds.length).isSome = true :=
+    RulesS.stripPis_mono (SortTele.stripPis _ _ hST) (by omega)
+  have hfitT := RulesS.fitsS_of_peelFit Mj.ds (fun a ha => (hdsS a ha).2) hstrip hpeel
+  rw [RulesS.evalTele_fvar_irrel (setFs σ₀ 0 xs) σ₀ _ ρ₀ hcl, hdl] at hfitT
+  -- the law
+  have hF := hlaw mC D hrec.hD mm hrec.hmm cv caps tyC hfCm hfamC Mj.lvls hul ψ _ hfitT
+  have hψ : Level.assign cv.levelParams (Mj.lvls.map (Level.eval ψ)) = keyLvS D ψ Mj.lvls := by
+    unfold keyLvS; rw [hlpsD]
+  rw [hψ]
+  have hvals : Mj.ds.map (eval mC.M ψ (prefixVal xs) ρ₀) =
+      Mj.ds.map (eval mC.M ψ (setFs σ₀ 0 xs) ρ₀) := by
+    refine List.map_congr_left fun a ha => eval_congr_σ (d := p₁.nP) (fun l hl => ?_) ρ₀
+      (hdsS a ha).1.fvarsBelow
+    have := setFs_at xs (σ := σ₀) (i := 0) (k := l) (by omega)
+    rw [Nat.zero_add] at this
+    rw [this]; rfl
+  rw [hvals]
+  exact hF
 
 end ConLeche.Model
