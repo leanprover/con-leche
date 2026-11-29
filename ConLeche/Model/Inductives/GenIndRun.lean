@@ -188,8 +188,9 @@ every level assignment and every fitting prefix). -/
 fitting prefix, a positivity context, the block shape and formers the class match reads, and a
 node list with its node facts, the frame tie, the coverage of the live outside classes
 (`nodeListFactsS_of`, `nodeFrameTieS_of`, `nodeListCoverS_of_reached` reduce these to the walk's
-records) and the landing of the walk's fields at the canonical frames (`GenNodeFieldLandS`: the
-walk's soundness at its recorded normal forms). -/
+records), the derived nodes' monotonicity below their true valuations (`NodeMonoS`: the
+accessibility of the nodes' frame derivations) and the landing of the walk's fields at the
+admissible frames (`GenNodeFieldLandS`: the walk's soundness at its recorded normal forms). -/
 @[expose] def GenNodeListBlkS (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
     (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
     Prop :=
@@ -201,6 +202,8 @@ walk's soundness at its recorded normal forms). -/
         (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K ∧
       NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs K ∧
+      (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
+        NodeMonoS mC ctx DB g.nP ns ψ xs b) ∧
       GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs
 
 /-! ## 5. The class induction at a run -/
@@ -234,7 +237,7 @@ theorem genRun_ind
       hxs.length_eq (hW hall ψ xs hxs)
   · refine genClassIndS_of_list hcov L.hD (fun c hc hm => (O c hc hm).1) hsel
       (genNodeListS_of_calls L.hD fun ψ xs hxs => ?_)
-    obtain ⟨ctx, p, formerTys, ns, hF, hfrT, hcover, hland⟩ := hN ψ xs hxs
-    exact ⟨ctx, p, formerTys, ns, hF, genNodeCallsS_of_fields hcover hland, hfrT, hcover⟩
+    obtain ⟨ctx, p, formerTys, ns, hF, hfrT, hcover, hmono, hland⟩ := hN ψ xs hxs
+    exact ⟨ctx, p, formerTys, ns, hF, hmono, genNodeCallsS_of_fields hland, hfrT, hcover⟩
 
 end ConLeche.Model
