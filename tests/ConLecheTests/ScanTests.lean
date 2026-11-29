@@ -88,6 +88,19 @@ def isApp (f a i : Nat) : LineRec → Bool
 #guard (scan1 "{\"ie\":9,\"strVal\":\"a\\\"b\\\\c\"}").any fun
   | .expr 9 (.strVal s) => s == "a\"b\\c"
   | _ => false
+-- a surrogate pair is one code point; a surrogate on its own denotes no
+-- `Char`, so its escape is malformed (no U+FFFD substitution: it would
+-- equate `"\ud800"` with `"\ud801"`)
+#guard (scan1 "{\"ie\":9,\"strVal\":\"\\ud83d\\ude00\"}").any fun
+  | .expr 9 (.strVal s) => s == String.singleton (Char.ofNat 0x1F600)
+  | _ => false
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800\"}" == some .badEscape
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800x\"}" == some .badEscape
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800\\u0041\"}" == some .badEscape
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800\\ud801\"}" == some .badEscape
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ude00\"}" == some .badEscape
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ude00\\ud83d\"}" == some .badEscape
+#guard scanErr "{\"in\":3,\"str\":{\"pre\":0,\"str\":\"\\ud800\"}}" == some .badEscape
 
 -- a binder: `binderInfo` and `name` are validated and dropped
 #guard (scan1 "{\"ie\":5,\"lam\":{\"binderInfo\":\"instImplicit\",\"body\":4,\"name\":1,\"type\":0}}").any fun

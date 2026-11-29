@@ -556,10 +556,6 @@ def hex3 (b : @& ByteArray) (j : USize) : Option UInt32 := do
 /-- The UTF-8 bytes of a code point. -/
 def utf8Of (v : UInt32) : ByteArray := (String.singleton (Char.ofNat v.toNat)).toUTF8
 
-/-- The Unicode replacement character, which is what a lone surrogate
-decodes to (the toolchain's own `Lean.Json` reader does the same). -/
-def replacementChar : UInt32 := 0xFFFD
-
 /-- Decode the string body `[j, e)`, resolving escapes into `acc`.
 The no-escape case never comes here (`scanString` slices instead), so
 this is the rare path: 38 lines of `init-full` reach it. -/
@@ -595,26 +591,26 @@ def unescape (b : @& ByteArray) (j e : USize) (acc : ByteArray) : Option String 
               if v < 0xD800 || 0xE000 ≤ v then
                 (if _hj : j < j6 then unescape b j6 e (acc ++ utf8Of v) else none)
               else if 0xDC00 ≤ v then
-                (if _hj : j < j6 then
-                    unescape b j6 e (acc ++ utf8Of replacementChar) else none)
+                -- a lone low surrogate: no `Char` (a `String` is a
+                -- sequence of Unicode scalar values), so the escape is
+                -- malformed; the toolchain's `Lean.Json` reader
+                -- substitutes U+FFFD and so equates different literals
+                -- (lean4#16877)
+                none
               else
-                -- a high surrogate: the toolchain's reader looks for a
-                -- `\uDxxx` continuation and falls back to U+FFFD
+                -- a high surrogate: it must be followed by a `\uDxxx`
+                -- low surrogate, and the pair denotes one code point
                 let cont :=
                   byteAt b j6 == 92 && byteAt b (j6 + 1) == 117 &&
                     (byteAt b (j6 + 1 + 1) == 100 || byteAt b (j6 + 1 + 1) == 68)
                 match (if cont then hex3 b (j6 + 1 + 1 + 1) else none) with
                 | some v2 =>
-                  if v2 < 0xC00 then
-                    (if _hj : j < j6 then
-                        unescape b j6 e (acc ++ utf8Of replacementChar) else none)
+                  if v2 < 0xC00 then none
                   else
                     let j12 := j6 + 1 + 1 + 1 + 1 + 1 + 1
                     let cv := (((v &&& 0x3FF) <<< 10) ||| (v2 &&& 0x3FF)) + 0x10000
                     if _hj : j < j12 then unescape b j12 e (acc ++ utf8Of cv) else none
-                | none =>
-                  if _hj : j < j6 then
-                    unescape b j6 e (acc ++ utf8Of replacementChar) else none
+                | none => none
     else String.fromUTF8? acc
   else String.fromUTF8? acc
 termination_by b.size - j.toNat

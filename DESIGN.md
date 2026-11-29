@@ -127081,3 +127081,39 @@ as it is. The prototype files (`JointClassSpike`, `JointClassSpikeScaffold`,
 unmerged branch `agent/noderoute` as the record of the experiment. Anyone reopening this should
 start from the missing `LfpReads` clause above: a `TeleEq` of `D.pars` with the family
 telescope.
+
+## TASK #639 — a lone surrogate escape is malformed, not U+FFFD (2026-11-29, worktree-str-surrogates; base master 8a61078c3)
+
+The kernel arena's `invalid-utf8` tests (lean4#16877) equate two string
+literals that only a lenient decoder takes to be one. `unescape`
+(`Frontend/Scan/Fast.lean`), which the fast and naive recognisers share,
+decoded a lone surrogate escape to U+FFFD, copying `Lean.Json`: a high
+one without a `\uDC00`–`\uDFFF` escape after it, or a low one on its own.
+So `"\ud800" = "\ud801"`, `"\ude00" = "\ude01"` and
+`"\ude00\ud83d" = "\ude01\ud83d"` were accepted by `rfl` (as by the
+official checker), and so was a name component `\ud800`.
+
+A `String` is a sequence of Unicode scalar values, so such an escape now
+fails the string (`badEscape`, a scan error, exit 3), like a body that
+is not UTF-8 (`badUtf8`). The pair `😀` still decodes to one
+code point. Since `unescape` is shared and the frontend equivalence
+proofs case on its result, no proof changed; `replacementChar` is gone.
+The `badEscape` message says "malformed string escape (unknown, or a
+surrogate without its pair)".
+
+Verdicts on the arena's 17 string tests, from local copies (the `str-*`
+streams rebuilt on `str_lit.ndjson` in gen.py's shape, the `name-*`
+streams the arena's files): the 5 wrong accepts are now exit 3; the 3
+valid spellings accept; `str-nul` rejects (exit 1); the raw-byte tests
+(FF/FE, overlong, CESU-8, UTF-8 surrogates, two names) stay exit 3, which
+the arena shows as a crash. Whether malformed input should exit 1
+instead of 3 (`CheckError.exitCode`, the `binder_pw_field` entry of
+`tests/e2e-expected.txt`) is a maintainer decision, not taken here.
+
+Tests: `ScanTests.lean` guards (the pair accepted; `\ud800`, `\ud800x`,
+`\ud800A`, `\ud800\ud801`, `\ude00`, `\ude00\ud83d` and a name
+`\ud800` give `badEscape`); e2e fixtures `str_lone_surrogate`,
+`str_lone_surrogates`, `str_lone_low_surrogates`,
+`str_reversed_surrogate_pair` (3), `str_escape_surrogate_pair` (0),
+`name_lone_surrogate` (3), `name_surrogate_pair` (0). OVERVIEW §14
+gains "Reading the export".

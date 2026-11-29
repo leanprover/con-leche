@@ -1441,6 +1441,14 @@ its treatment of input records:
 * The stream's recursors are installed after comparison with the generated
   recursors; the official kernel installs its own (§5).
 
+### Reading the export
+
+A string in the export, whether a string literal or a name component,
+must denote a sequence of Unicode scalar values. Bytes that are not
+UTF-8, and a `\u` escape of a surrogate that is not one half of a pair,
+make the input malformed. The official kernel's reader replaces either
+with U+FFFD, so it can take two different literals to be equal.
+
 ### Modular checking
 
 Modular checking validates the `.olean` views and imported contexts instead
