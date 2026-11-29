@@ -5,11 +5,7 @@ public import ConLeche.Model.Claims
 public import ConLeche.Model.Inductives.StructRecKit
 public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Model.Inductives.PosDerivTie
-public import ConLeche.Model.Inductives.PosDerivNodes
-public import ConLeche.Model.Inductives.BlockRep
-public import ConLeche.Model.Inductives.BlockModel
 public import ConLeche.Model.Inductives.BlockHoleRead
-public import ConLeche.Model.Inductives.DeclaredShapes
 public import ConLeche.Model.Inductives.TargetRecRead
 public import ConLeche.Model.Inductives.TargetNodeRead
 public import ConLeche.Model.Inductives.TargetRuleData
