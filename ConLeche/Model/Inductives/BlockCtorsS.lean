@@ -69,46 +69,6 @@ section Erased
 
 variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
 
-/-- `WellDenoted` ignores what erasure ignores. -/
-theorem WD_erasedEq :
-    ∀ (a b : Expr) (ρ : Nat → V), Expr.ErasedEq a b →
-      (WellDenoted M φ σ ρ a ↔ WellDenoted M φ σ ρ b) := by
-  intro a
-  induction a with
-  | bvar i => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | fvar i ty => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | sort u => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | const n us => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | lit l => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | app f a ihf iha =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_app, WD_app, ihf _ ρ h.1, iha _ ρ h.2, eval_erasedEq _ _ ρ h.1,
-      eval_erasedEq _ _ ρ h.2]
-  | lam t c iht ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_lam, WD_lam, iht _ ρ h.1, eval_erasedEq _ _ ρ h.1]
-    exact and_congr_right fun _ => and_congr_right fun _ =>
-      forall_congr' fun x => imp_congr_right fun _ => ihc _ _ h.2
-  | forallE t c iht ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_forallE, WD_forallE, iht _ ρ h.1, eval_erasedEq _ _ ρ h.1]
-    refine and_congr_right fun _ => and_congr_right fun _ => and_congr ?_ ?_
-    · exact forall_congr' fun x => imp_congr_right fun _ => ihc _ _ h.2
-    · exact forall_congr' fun x => imp_congr_right fun _ => by
-        rw [eval_erasedEq _ _ _ h.2]
-  | letE t v c iht ihv ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_letE, WD_letE, ihv _ ρ h.2.1, eval_erasedEq _ _ ρ h.2.1, ihc _ _ h.2.2]
-  | proj s i e ih =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨rfl, rfl, h⟩ := h
-    rw [WD_proj, WD_proj, ih _ ρ h, eval_erasedEq _ _ ρ h]
-
 /-- A telescope's values ignore what erasure ignores. -/
 theorem evalTele_erasedEq :
     ∀ (n : Nat) (a b : Expr) (ρ : Nat → V), Expr.ErasedEq a b →
