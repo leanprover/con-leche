@@ -186,13 +186,14 @@ theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOkS C MC D := by
   have hn := isSome_of hfn
   obtain ⟨hbm, hbc⟩ := S.blockNames hfn hD hmem
   have hwid := (S.cover n).wid D hD
-  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩⟩ := (S.m n).lfp_ok D hD
+  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := (S.m n).lfp_ok D hD
   have hck : ∀ c, c < D.N → c < D.k := fun c hc => hwid ▸ hc
   have hM := S.agree hn
   refine ⟨hL.congr (fun mm hmm => S.leaf n hn _ (hbm mm hmm).1)
       (fun c hc j hj => S.leaf n hn _ (hbc c (hck c hc) j hj).1),
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_, ⟨hnk, fun c hc j hj => ?_⟩,
-    ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩⟩
+    ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩,
+    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩⟩
   · obtain ⟨cv, caps, hf⟩ := hst mm hmm
     exact ⟨cv, caps, bfwd (hbm mm hmm) hf⟩
   · obtain ⟨cv, a, b, iT, hf⟩ := hstC c hc j hj
@@ -202,11 +203,19 @@ theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOkS C MC D := by
     refine ⟨cv, caps, bfwd (hbm mm hmm) hf, hlps, hnI, hfl, fun ψ => ?_, hw⟩
     rw [← hval ψ]
     exact S.eval_eq hn hty ψ σ₀ ρ₀
-  · obtain ⟨cv, iT, hf, hcf, hlps, hpars, A, hA, hocc, hsA, hrdA⟩ := hrdC c hc j hj
+  · obtain ⟨cv, iT, hf, hcf, hlps, hpars, A, hA, hocc, hsA, ⟨ty, args, hbody, hres'⟩, hrdA⟩ :=
+      hrdC c hc j hj
     have hbcj := hbc c hc j hj
     have hty : cv.type.constsResolve (R n) = true := S.btypeR hn hbcj hf rfl
     have hAr := nestCanonCrest_constsResolve hty hA
+    have hargs : ∀ a ∈ args, a.constsResolve (R n) = true := by
+      have := piBody_constsResolve (D.nF c j) hAr
+      rw [hbody] at this
+      exact (constsResolve_mkAppN args this).2
     refine ⟨cv, iT, bfwd hbcj hf, hcf, hlps, fun ψ ps hp hs => ?_, A, hA, hocc, hsA,
+      ⟨ty, args, hbody, fun ψ ps hs fs hp => by
+        rw [hres' ψ ps hs fs hp]
+        exact List.map_congr_left fun a ha => eval_congr_M hM _ (hargs a ha)⟩,
       fun ψ ps hs hp hl hmem' => ?_⟩
     · show FitsS (evalTele MC ψ σ₀ D.nP ρ₀ cv.type) ps
       rw [← evalTele_congr_M hM _ _ hty]; exact hpars ψ ps hp hs
@@ -218,6 +227,19 @@ theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOkS C MC D := by
     exact ⟨cv, caps, bfwd (hbm mm hmm) hf, hz⟩
   · obtain ⟨cv, nPc, nF, iT, hf, hsh⟩ := hcC c hc j hj
     exact ⟨cv, nPc, nF, iT, bfwd (hbc c hc j hj) hf, hsh⟩
+  · have hf : (E n).find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) := by
+      rw [← (hbc c hc j hj).2]; exact hf'
+    refine hbk c hc j hj cv iT hf ψ ps ?_
+    show FitsS (evalTele (S.m n).M ψ σ₀ D.nP ρ₀ cv.type) ps
+    rw [evalTele_congr_M hM _ _
+      (show cv.type.constsResolve (R n) = true from S.btypeR hn (hbc c hc j hj) hf rfl)]
+    exact hp
+  · have hf : (E n).find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) := by
+      rw [← (hbc c hc j hj).2]; exact hf'
+    rw [← hri c hc j hj cv iT hf ψ ps fs hp hfs]
+    refine List.map_congr_left fun a ha => (eval_congr_M hM _ ?_).symm
+    exact constsResolve_getAppArgs _ (piBody_constsResolve _ (piBody_constsResolve _
+      (S.btypeR hn (hbc c hc j hj) hf rfl))) a (List.mem_of_mem_drop ha)
 
 /-- **The context owns its recorded blocks' constructors**, as the source does. -/
 theorem lfpOwn {D : LfpDatumS V} (hDl : D ∈ S.lfpList) : LfpOwn C D := by
