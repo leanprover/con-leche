@@ -800,7 +800,7 @@ that is the function space's domain, which therefore holds the argument.
   kernel. The law there is proved without the comparisons: when the
   redex is not the point, the major is a tagged tuple, which ties the
   constructor application to the recursor's levels and parameters
-  (#src("ConLeche/Model/Env/Laws.lean", 249, 287)[what the law
+  (#src("ConLeche/Model/Env/Laws.lean", 236, 274)[what the law
   provides instead]).
 ]
 

@@ -55,11 +55,10 @@ nothing else — the `Empty` statement lives with the letters, and the
 |---|---|---|
 | `ConLeche.no_proof_of_False` | `ConLeche/MainTheorem.lean` | **THE MAIN THEOREM** — if the checker in its default `--verified` mode accepts a stream, the resulting environment holds no constant of type `False` (task #181: `False` is a pinned basis block, `ConLeche/Kernel/Basis/False.lean`, so the statement needs no hypothesis about how the stream declares it — a stream declaring the name any other way is rejected) |
 | `ConLeche.Cached.no_proof_of_{False,Empty}_cached` | `ConLeche/Verify/Cached/MainC.lean` | the shipped driver's letters, stated at `.verified`, the mode the model covers |
-| `ConLeche.Model.no_proof_of_{False,Empty}_pure` | `ConLeche/Model/Fold.lean` | **the pure letters** — the same conclusions for the pure checker `checkDeclsPure .verified (pureOps .verified)` |
-| `ConLeche.Model.no_proof_of_Empty_pure_of` | `ConLeche/Model/Fold.lean` | its install-tier-conditional form, the shape the harvest closes |
-| `ConLeche.Cached.checkDecls_sound` | `ConLeche/Verify/Cached/MainC.lean` | the acceptance corollary under the driver's letter: an accepted cached run yields the model invariant `EnvModelM` at the final environment |
-| `ConLeche.Cached.fold_preserves` | `ConLeche/Verify/Cached/MainC.lean` | the fold that threads that invariant step by step (an assembly lemma: fold-state hypotheses) |
-| `ConLeche.Model.no_constant_of_{False,Empty}` | `ConLeche/Model/Capstone.lean` | the business end: an environment carrying the model invariant stores no constant of type `False` / `Empty` (the invariant is its hypothesis; the harvest is what discharges it); both are instances of `no_constant_of_emptyPin`, the argument at any reserved name pinned to `emptyT u` |
+| `ConLeche.Model.no_proof_of_{False,Empty}_pure` | `ConLeche/Model/IndTier.lean` | **the pure letters** — the same conclusions for the pure checker `checkDeclsPure .verified (pureOps .verified)` |
+| `ConLeche.Cached.checkDecls_sound` | `ConLeche/Verify/Cached/MainC.lean` | the acceptance corollary under the driver's letter: an accepted cached run yields the model invariant `EnvModel` (a set per constant and list of level values, `ConLeche/Model/Env/EnvModel.lean`) at the final environment |
+| `ConLeche.Model.declsRun_model` | `ConLeche/Model/DeclsRun.lean` | the fold that threads that invariant step by step (an assembly lemma: fold-state hypotheses; the inductive step is `Model.indTier`, `ConLeche/Model/IndTier.lean`) |
+| `ConLeche.Model.no_constant_of_{False,Empty}` | `ConLeche/Model/Capstone.lean` | the business end: an environment carrying the model invariant stores no constant of type `False` / `Empty` (the invariant is its hypothesis; the harvest is what discharges it); both are instances of `no_constant_of_emptyPin`, the argument at any reserved name whose pinned value is the empty set |
 
 The axiom footprint is **pinned in the tree, not only claimed**:
 `tests/ConLecheTests/Axioms.lean` (built by `lake test`, reported by `tests/arena.sh`
@@ -71,8 +70,9 @@ term can REACH is exactly its module's import closure along `public
 import` edges, which `tests/layering.sh` now computes from source for
 the rules tier, so the pin retired — see the task #305 closing record.)
 
-**Where the claims are proved** (task #305): the four claims of
-`Model/Claims.lean` are proved through the RULES TIER — a relational
+**Where the claims are proved** (task #305): the five claims of
+`Model/Claims.lean` (over the one evaluation `Expr.eval`, see "The
+evaluation" below) are proved through the RULES TIER — a relational
 description of the core checker (`ConLeche/Rules/Rel.lean`), the
 bridge from an accepting run to a derivation
 (`ConLeche/Verify/Rules/Bridge.lean`), the soundness of a derivation
@@ -80,7 +80,7 @@ by structural induction (`ConLeche/Model/Rules/Sound.lean`), and the
 recomposition `checkSoundAtP5` (`ConLeche/Model/Rules/Recompose.lean`,
 under `RulesInputs`, the environment-level inputs of
 `Model/Rules/Inputs.lean`); the declaration fold consumes it through
-`Model/Tiers.lean`.
+`Model/Capstone.lean`.
 
 **THE PROGRESS LANE IS A SECOND, UNVERIFIED FOLD** (user ruling,
 2026-09-07).  A default run calls `checkDecls` — the function
@@ -112,17 +112,12 @@ zero acceptance delta between the two verified configurations. The P
 theorems above replace all three, claim for claim. Prose references to
 those paths elsewhere in this document are **historical citations**;
 the opening of this section is the one place kept current.
-**Nothing of the declarative lane is left** (task #209).  What the
-tower consumes is the **syntax**, not the declarative semantics —
-`VExpr`/`BConst`/`mkAppN`, `liftN`/`inst`/`arrow` with their laws, and
-the basis constants — so at #209 those three modules moved out from
-under the retired theory's name to `ConLeche/Term/{Syntax,Subst,Const}`
-(`namespace ConLeche.Term`, `ConLeche/VExpr/*` until task #222), and
-`ConLeche/TT/*` is gone.  They are read by
-`Semantics/BasisType`, `SetModel/Value` and — `emptyT`, which the
-`Empty` letter is stated at — `Model/Capstone`; the model tier's
-`interp`/`bval` are its **own**, in `ConLeche/Semantics/*`, and never
-were the lane's.  `ConLeche/TT/Semantics/*` (the lane's model and its
+**Nothing of the declarative lane is left** (task #209).  Its syntax
+outlived it as `ConLeche/Term/*`, the intermediate term language the
+graded tier read expressions into; that layer went too, with the task
+NOTERM record at the end of this document: the proof reads the checker's
+own `Expr` with the statement's `Expr.eval` (see "The evaluation"
+below).  `ConLeche/TT/Semantics/*` (the lane's model and its
 soundness theorem) went at task #190 unread; `TT/Judgment`'s `HasType`
 relation lost its last reader with it and went at #209, together with
 the two premise-type formers it carried and the `ConLeche.TTVerify`
@@ -130,6 +125,21 @@ namespace, which now labels nothing (renamed to `ConLeche.Verify`, its
 modules' own).  Both lane records — `ConLeche/TT/DESIGN.md` and
 `ConLeche/TTVerify/DESIGN.md` — were deleted with their subject; what of
 them is still live is the **House practices** section below.
+
+**The evaluation** (current, task NOTERM).  There is one semantics of
+terms: `Expr.eval M φ σ ρ` (`ConLeche/IsModel.lean`, the trusted
+statement surface), total on the checker's `Expr`, with `σ` valuing free
+variables by level and `ρ` bound variables; the statement reads stored
+terms at `σ₀` (every free variable `∅`).  `Semantics/Eval.lean` proves
+its laws (opening a binder is pushing a value, `eval_open`; substitution,
+level instantiation, environment growth along `AgreeOn`).  The invariant
+is `Sem.WellDenoted M φ σ ρ : Expr → Prop` (`Semantics/EvalWD.lean`), the
+context discipline `FvarsOk` (every free variable's value lies in each of
+its annotations).  The environment invariant `EnvModel V env`
+(`Model/Env/EnvModel.lean`) holds the model `M : Name → List Nat → V`,
+positional in the level values like `IsModel`'s, with its laws on values
+(`Model/Env/{Laws,Lfp}.lean`); inductive blocks' carriers, constructors
+and recursors are sets of the library `ConLeche/SetModel/*`.
 
 **Project goal** (set 2026-08-19): the lean kernel arena *tutorial* tests
 (except those involving custom axioms) are accepted by the checker, and the
@@ -355,9 +365,9 @@ Since the exporter's hygienic binder names are unstable across
 preprocessor runs, pin matching compares types up to binder names
 (`Expr.eraseNames`); the pins themselves carry only `.default` binder
 annotations, matching the frontend's parse-time strip (task #142
-below).  The interpretation never reads what is erased
-(`Expr.ErasedEq.of_eraseNames` + `interp_erasedEq` transport the model
-facts from the pin to the stored type).  Models: `propext` is the
+below).  The evaluation never reads what is erased (binder names and
+annotations), so the model facts transport from the pin to the stored
+type.  Models: `propext` is the
 proof point `pt`, true by propositional extensionality of the set
 model (`SetTheory.prop_ext`) via the stored `Iff.rec`'s member fact;
 `Classical.choice` is a function tower ending in a global choice
@@ -394,8 +404,8 @@ three stay declined by design under the axiom ceiling.
 
 * **Strict layering**: implementation code (`ConLeche/Kernel/*`,
   `ConLeche/Cached/*`, `ConLeche/Frontend/*`, `Main.lean`) must not depend on
-  any module from the theory/verification part (`ConLeche/Term/*`,
-  `ConLeche/SetTheory/*`, `ConLeche/SetModel/*`, `ConLeche/Semantics/*`,
+  any module from the theory/verification part (`ConLeche/SetTheory/*`,
+  `ConLeche/SetModel/*`, `ConLeche/Semantics/*`,
   `ConLeche/Model/*`, `ConLeche/Verify/*`, `ConLeche/Complete/*`). The verification imports the implementation, never
   the other way around. `tests/layering.sh` is the fence (Lake's lib
   split is only the layout); `tests/trust-surface.sh` is its companion
@@ -126652,3 +126662,150 @@ telescope, tower, sum, lfp, truth-value and recursor constructions (`SetModel/*`
 `EnvModelM` law restated on values in `EnvModelS` (`Model/Env/{LawsS, LfpS, EnvModelS}`).
 The porting contract and the wave B module split are in the NOTERM recipe
 (`_tmp/noterm/RECIPE.md`, "Wave A result"); this record is completed at L7.
+
+## Removing the Term layer (2026-11-29, task NOTERM; branch agent/noterm, base master a82fa858f)
+
+**What changed.**  The proof no longer reads a checker expression as a second term language.
+`Term` (`ConLeche/Term/*`), its reading `denote` (`Verify/Denote*`), its interpretation `interp`
+(`Semantics/Interp`), the invariant on readings (`Semantics/WellDenoted`), the context
+discipline (`CtxOk`, `Sat`, `LeavesGr`) and the Term-valued constant model (the old `EnvModel`,
+`EnvModelM`, `acval`, `cvalOf`, `posModel`) are gone, and with them every Term spelling of a
+set (`mkPisAV`, `blockTyG`, `mkTowerGo*`, `sumBodyAV`, `natRecAV`, `quotIndTy`, …) and its
+`_wellDenoted`/`_below`/`_liftN`/`_inst` obligations.  What replaces them:
+
+* **One evaluation.**  The statement's `Expr.eval M φ σ ρ` (`ConLeche/IsModel.lean`) takes a
+  free-variable valuation `σ` (`fvar l` reads `σ l`); the public clauses read stored terms at
+  `σ₀` (every free variable `∅`).  `Semantics/Eval.lean` proves its laws (`eval_open`,
+  `eval_abstract1`, `eval_instantiate1`, `eval_instLevels_assign`, `eval_congr_M`, …); there is
+  no second definition.
+* **One invariant**, `Sem.WellDenoted M φ σ ρ : Expr → Prop` (`Semantics/EvalWD.lean`), with
+  `proj`/`lit` clauses on values, and **one context discipline**, `FvarsOk M φ σ e` (every free
+  variable's value lies in each of its annotations).  Claims carry no reading premise and no
+  existence conclusion: `eval` is total.
+* **Set-valued constant models**: `EnvModel V env` (`Model/Env/EnvModel.lean`) holds
+  `M : Name → List Nat → V`, positional in the level values — the public `IsModel`'s shape —
+  with the laws `EnvLaws` and the lfp records `LfpOk` (`Model/Env/{Laws,Lfp}.lean`) on values.
+  Environment growth is `eval_congr_M` along `AgreeOn` (stored terms resolve).
+* **A shared set library** (`SetModel/{PiTele,PiTeleSort,TupleTower,TaggedSum,LfpFam,RecTele,
+  Truth}`): telescope functions `piTele`/`lamTele` with one fit currency `FitsS`, tuple towers,
+  tagged sums, lfp families, recursors over a telescope, truth-value chains.  An inductive
+  block's carrier, constructors and recursor are these sets, built from the stored types'
+  values.
+* The capstones are unchanged: `MainTheorem.lean` is master's text (the statements of
+  `Challenge.lean`), and every pin in `tests/ConLecheTests/Axioms.lean` shows
+  `[propext, Classical.choice, Quot.sound]`.  `ConLeche/Denotes.lean` and its relation are
+  deleted (D2); `Denotes_functional` and `no_proof_of_Empty_pure_of` left the pins with them.
+
+**The maintainer's decisions** (2026-11-28; the porting contract was `_tmp/noterm/RECIPE.md`):
+
+* **D1, revised: one evaluation function.**  The general evaluation with `σ` is THE definition,
+  in the trusted `IsModel.lean`; the statement uses it at `σ₀`.  The trusted text gained only
+  the `fvar` clause and the argument; the challenge's import closure did not change (55
+  modules).  Reason: two recursive definitions joined by a lemma are two things to trust.
+* **D2: `ConLeche/Denotes.lean` is deleted.**  con-agua's `Twin.lean` is restated over
+  `IsModel` at its next bump.  Reason: one notion of model.
+* **D3: one integration branch, no temporary bridge** (no `EnvModelS.ofEnvModelM`, no old model
+  kept alive).  Lanes ported bottom-up in their own worktrees and merged back; the capstones
+  built again only at assembly.  Reason: CLAUDE.md forbids keeping an old body alive as a
+  reference.
+* **D4: Term removal only.**  The inductive tier was ported to set-valued carriers keeping its
+  structure; the inductive redesign is a separate project.
+
+**The coordinator's overnight decisions** (2026-11-28/29, for the maintainer's review):
+
+* **`posD_mono` is dropped, not ported**: block monotonicity follows from accessibility
+  (`TeleAcc.fits_of_holds`, `AccOnF.mem_of_holds`) plus "holes grow with the tuple"; the separate
+  monotone induction is redundant on values.
+* **L4's claim names** were adapted to L3's by one-line adapters at merge.
+* **`ReduceOps` is read at arity `[]`**: `∀ x ∈ M elem [], app (M c []) x = x`.  The old
+  all-level-lists form forced a compiler-trust opaque's off-arity value to be the identity, not
+  `pt`, which broke "two proofs of one statement have one value" in the modular family.
+* **MainTheorem's theorems were `main_*_ind (hnodes)`** while `GenNodeListOpenS` was open; it is
+  proved (`genNodeListOpenS`, now `genNodeListOpen`, `Model/Inductives/GenWalkDerRun.lean`), `indTier` takes no premise,
+  and the names and statements are master's again.
+* **The width-0 large eliminator** (a `Prop` class under ℓ ≠ 0) uses the old subsingleton
+  criterion (`genRuleDecS_all`, `Model/Inductives/GenRuleWire.lean`, with the block-install fact
+  `LfpPropFields` and the per-rule row `GenPropCase`), not a change to `RecRuleLaw`.
+* **`FamParsDefLaw` is made unnecessary, not proved**: an outside class's rule parameters fit by
+  the stored recursor type's inference (`genRun_fit1_out`, `Model/Inductives/GenOutFit1.lean`,
+  the old `teleFitPA_of_inferSpine` on values), as the old proof did.
+
+**Statement changes to the laws** (internal; the public statement is unchanged):
+
+* **`EnvModel.defn` holds at level-value lists of any length.**  The identity-wrapper unfolding
+  (`unwrapIdDefs`) checks no level count, so its step is read on values at whatever list the use
+  carries.
+* **`EnvModel.ctor_arity`** (new): a stored constructor at a wrong level count is the point.  The
+  ι step does not compare a fired constructor's level count, and `eval` reads such a use as junk.
+* **`ReduceOps` at `[]`** (above).
+* **`ParamsAgree` in `RecRuleLaw`**: the ι equation takes as a premise that the fired
+  constructor's parameters agree with the recursor's where the constructor application is the
+  point (the case-3 comparison the ι step runs).  At a `Prop` class the constructor's own
+  parameters are otherwise unrelated to the recursor's.
+* **The lfp records** (`LfpOk`, `Model/Env/Lfp.lean`) are six: the clause, stored, reads,
+  constructor reads, caps, and the constructors' read-back `LfpCtorRes` (constructor parameters
+  fit only where the block's do; result indices).  `LfpFamPars` (the formers' converse parameter
+  clause) lost its consumer to `genRun_fit1_out` and is removed with its producers.
+
+**L7 (this lane).**
+
+* Discharged `hnodes`: `indTier` passes `genNodeListOpen`; 14 capstone files lose the binder.
+* Deleted the old tier (114 modules): `Term/*` (and its lakefile root), the `Verify/Denote`
+  reading core, `Verify/{Resolves,Close}`, the Term-reading `Semantics/*` (`Interp`,
+  `WellDenoted`, `Sat`, `SubstAV`, `Kit`, `BasisOk`, `BasisType`, `NoBVar`, `EnvFacts`, `Hoist`,
+  `Skeleton`, `LitStep`, `DefEqStep`, `DefEqList`, `EqTower`, `LitParams`, `IndBlockFacts`,
+  `Inductives/{FieldsEqOn,HoleMono,HoleAcc,TeleAcc}`, `Tower/*`), the old `Model/Env/*`,
+  `Model/Rules/*` and `Model/{Currency,CtxOkKit,OpenedCtx,WellDenotedTransport}`, and every
+  module off the capstones' import closure — among them the consumer-less model-free
+  `Rules/Refine`, `Verify/Rules/Refine`, `Verify/Extend/RecsTy`.  `SetModel/Value` lost `bval`
+  and the value towers of the lfp-tuple Term spelling.
+* Moved the model-free kit out of `Denote/`: `Verify/{IndFrame,ConstsBound,TeleOpen,OpenVars,
+  InstallGuards}` (`InstallGuards` was `Denote/Install`, without `acvalWith`).
+* Retired the layering gate's value-tier fence with the core it named.
+* Merged duplicate lemmas, one each: `evalTele_congr_σ`, `evalTele_instLevels`,
+  `evalTele_fvar_irrel` (`Semantics/EvalTele`), `map_assign_self` (`Semantics/Eval`),
+  `getD_of_lt` (`Semantics/EvalKit`), `Expr.fvarsBelow_getAppArgs` (`Verify/Shift`),
+  `Expr.instantiateList_mkAppN` (`Verify/InstList`); `lfpClauseS_induction` gave way to
+  `LfpClause.induction` (`Model/Env/Lfp`).  Not done: `genWalkSynOutS_of` repeats about 240
+  lines of `genWalkSynS_of`'s prefix, but the two split after 75 lines (outside versus member
+  class) and the shared part produces some 25 facts both endings use; a shared lemma would be a
+  restructuring.
+* Re-decided the import gates (`tests/shake.sh`): 32 imports deleted by the task #223 criterion
+  (`--only` at the noise floor), 249 compensated proposals recorded in the allowlist with their
+  compensating additions, the stale lines gone; 100 `public import`s demoted in rounds of one
+  per module to the gate's fixpoint, and the ones the build asked back for recorded in
+  `scripts/pub-import-plan.py`'s `FALLBACK` with the failure each produced (the census sees no
+  `variable` binder's class, no dot-notation field, no re-export consumed two imports down).
+* Renamed the `…S` twins to the plain names in one mechanical commit: 95 modules `FooS.lean`,
+  the directory `Model/RulesS` (namespace `ConLeche.Model.Rules` again), 381 declarations.  Kept,
+  because the plain name is taken or the result reads wrong: the modules `TargetClassS`
+  (`TargetClass` exists) and `Verify/Cached/SimCS` (not a twin); the declarations `AdmS`,
+  `FrameReadS`, `FrameStepS`, `KeyFitS`, `EnvExtS`, `HoldsS`, `StepS`, `bodyS`, `boundS`, `chainS`,
+  `consS`, `constTyS`, `contHitS`, `contNewS`, `ctorsConsS`, `ctorsNilS`, `declStepS`, `evalS`,
+  `foldS`, `genRecMS`, `genRun_nCtS`, `keyInstS`, `leaves_mkAppN_argS`, `natFS`, `natOpGuardS`,
+  `truncS`, `whnf_stepS`, `checkBlockPositivity_derivS`, `genExtra_S`; lemma names that contain
+  a twin as a component (`envModelS_…`, `lfp0S_…`) are unchanged.
+
+Over the whole branch, against master: 212 modules deleted, 145 added.
+
+**Size** (code lines, comments and blank lines stripped, `_tmp/study/loc.py`; modules in
+parentheses):
+
+| tier | master | after | change |
+|---|---:|---:|---:|
+| `Term/*` | 149 (4) | 0 (0) | -149 (-100 %) |
+| `Semantics/*` | 8,887 (42) | 5,336 (28) | -3,551 (-40 %) |
+| `SetModel/*` | 2,251 (13) | 3,745 (22) | +1,494 (+66 %) |
+| `Model/Env/*` | 2,284 (11) | 1,342 (10) | -942 (-41 %) |
+| `Model/Rules/*` | 6,718 (19) | 4,536 (19) | -2,182 (-32 %) |
+| `Model/Inductives/*` | 55,167 (166) | 40,408 (140) | -14,759 (-27 %) |
+| `Model/*`, other | 26,423 (67) | 12,603 (47) | -13,820 (-52 %) |
+| `Verify/*` | 87,496 (238) | 87,209 (231) | -287 (-0 %) |
+| `Model/{Modular,Solution}/*` | 4,821 (22) | 4,410 (22) | -411 (-9 %) |
+| `tests/ConLecheTests*` | 2,610 (25) | 2,325 (24) | -285 (-11 %) |
+| **total** | 196,806 (607) | 161,914 (543) | -34,892 (-18 %) |
+| total without `Verify/*` | 109,310 | 74,705 | -34,605 (-32 %) |
+
+`Verify/*` holds the model-free tier and the cached simulation, which the port barely
+touched; the semantic tiers lost a third of their code.  `SetModel/*` grew by the shared set
+library that replaced the Term spellings.

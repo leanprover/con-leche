@@ -106,12 +106,12 @@
     65      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     66        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Model/Solution.lean#L124-L128
-   124  theorem solution_model_exists (V : Type w) [SetTheory V]
-   125      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
-   126      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
-   127      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
-   128      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L123-L127
+   123  theorem solution_model_exists (V : Type w) [SetTheory V]
+   124      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
+   125      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
+   126      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
+   127      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/Cached/Decls.lean#L114-L116
    114  def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)

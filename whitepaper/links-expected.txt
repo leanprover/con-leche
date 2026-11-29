@@ -4672,46 +4672,46 @@
    241        Red env d e
    242          (rl.iotaReduct cv.levelParams us rP (e.getAppArgs.take rP ++ major.getAppArgs.drop cnP))
 
-== ConLeche/Model/Env/Laws.lean#L249-L287
-   249  /-- **The ι case split's environment facts, one rule** (`RecRuleExtra`; see its docstring in
-   250  `Laws.lean` for the K/(S)/(T)/(P)/(U) clauses), on values. -/
-   251  @[expose] def RecRuleExtra (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
-   252      (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rl : RecRule) : Prop :=
-   253    ∀ us : List Level, us.length = cv.levelParams.length →
-   254      let TV := cv.type.instantiateLevelParams cv.levelParams us
-   255      let rhs := (RecRule.rhs rl).instantiateLevelParams cv.levelParams us
-   256      -- K
-   257      (isK = true → RecRule.nfields rl = 0 ∧
-   258        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
-   259          appList (M n (lv φ us)) (xs ++ [a]) = appList (evalS M φ rhs) (xs.take rP) ∧
-   260          SpineOk (evalS M φ rhs) (xs.take rP)) ∧
-   261      ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
-   262        env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
-   263      let cmp := cmpLevels rl cnP cv cvj rP us
-   264      -- the constructor's arity
-   265      (cvj.type.stripPis (cnP + RecRule.nfields rl)).isSome = true ∧
-   266      (isK = false →
-   267      -- (S)
-   268      (FamNZ env M φ cvj cmp →
-   269        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
-   270          a ≠ pt) ∧
-   271      -- (T)
-   272      (FamNZ env M φ cvj cmp →
-   273        ∀ usj : List Level, usj.length = cvj.levelParams.length →
-   274        let TVj := cvj.type.instantiateLevelParams cvj.levelParams usj
-   275        ∀ (xs ys : List V), xs.length = mI → ys.length = cnP + RecRule.nfields rl →
-   276          FitsS (teleS M φ (mI + 1) TV) (xs ++ [ctorApp M φ rl usj ys]) →
-   277          FitsS (teleS M φ ys.length TVj) ys →
-   278          SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
-   279          ctorApp M φ rl usj ys ≠ pt →
-   280          ∃ (usj' : List Level) (ys' : List V),
-   281            usj'.length = cvj.levelParams.length ∧
-   282            Level.substFn φ cvj.levelParams usj' = Level.substFn φ cvj.levelParams cmp ∧
-   283            ys'.length = ys.length ∧ ys'.drop cnP = ys.drop cnP ∧
-   284            FitsS (teleS M φ ys'.length (cvj.type.instantiateLevelParams cvj.levelParams usj'))
-   285              ys' ∧
-   286            SpineOk (M (RecRule.ctor rl) (lv φ usj')) ys' ∧
-   287            ctorApp M φ rl usj' ys' = ctorApp M φ rl usj ys) ∧
+== ConLeche/Model/Env/Laws.lean#L236-L274
+   236  /-- **The ι case split's environment facts, one rule** (`RecRuleExtra`): the K, (S), (T),
+   237  (P) and (U) clauses, on values. -/
+   238  @[expose] def RecRuleExtra (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
+   239      (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rl : RecRule) : Prop :=
+   240    ∀ us : List Level, us.length = cv.levelParams.length →
+   241      let TV := cv.type.instantiateLevelParams cv.levelParams us
+   242      let rhs := (RecRule.rhs rl).instantiateLevelParams cv.levelParams us
+   243      -- K
+   244      (isK = true → RecRule.nfields rl = 0 ∧
+   245        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
+   246          appList (M n (lv φ us)) (xs ++ [a]) = appList (evalS M φ rhs) (xs.take rP) ∧
+   247          SpineOk (evalS M φ rhs) (xs.take rP)) ∧
+   248      ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+   249        env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+   250      let cmp := cmpLevels rl cnP cv cvj rP us
+   251      -- the constructor's arity
+   252      (cvj.type.stripPis (cnP + RecRule.nfields rl)).isSome = true ∧
+   253      (isK = false →
+   254      -- (S)
+   255      (FamNZ env M φ cvj cmp →
+   256        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
+   257          a ≠ pt) ∧
+   258      -- (T)
+   259      (FamNZ env M φ cvj cmp →
+   260        ∀ usj : List Level, usj.length = cvj.levelParams.length →
+   261        let TVj := cvj.type.instantiateLevelParams cvj.levelParams usj
+   262        ∀ (xs ys : List V), xs.length = mI → ys.length = cnP + RecRule.nfields rl →
+   263          FitsS (teleS M φ (mI + 1) TV) (xs ++ [ctorApp M φ rl usj ys]) →
+   264          FitsS (teleS M φ ys.length TVj) ys →
+   265          SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
+   266          ctorApp M φ rl usj ys ≠ pt →
+   267          ∃ (usj' : List Level) (ys' : List V),
+   268            usj'.length = cvj.levelParams.length ∧
+   269            Level.substFn φ cvj.levelParams usj' = Level.substFn φ cvj.levelParams cmp ∧
+   270            ys'.length = ys.length ∧ ys'.drop cnP = ys.drop cnP ∧
+   271            FitsS (teleS M φ ys'.length (cvj.type.instantiateLevelParams cvj.levelParams usj'))
+   272              ys' ∧
+   273            SpineOk (M (RecRule.ctor rl) (lv φ usj')) ys' ∧
+   274            ctorApp M φ rl usj' ys' = ctorApp M φ rl usj ys) ∧
 
 == whitepaper/Fragment/EnvModel.lean#L121-L188
    121  /-- **The ι law of one recursor rule** (con-leche's `RecRuleLaw`,
@@ -5864,30 +5864,30 @@
     32  | Π, hole-free domain | `MonoOnF.pi` | `AccOnF.pi` | `piBoundF` | `PtOnF.pi` |
     33  | a hole at hole-free arguments | `MonoOnF.holeApp` | `AccOnF.holeApp` | `{pt}` | `PtOnF.holeApp` |
 
-== ConLeche/Model/Inductives/ContAcc.lean#L14-L36
-    14  /-!
-    15  # The concrete container kit, on values (task NOTERM, L5 Cont)
-    16  
-    17  The value form of the container half of `PosDerivAcc.lean` (`ContOk`, `FrameAccJ`, the `ctors`
-    18  judgment's `CtorWalkedA`, `contNew_accD`, `keyAcc_of_frameD`/`contHit_acc`) and of `ContSem.lean`'s
-    19  coverage (`ContCover`, `ContBlockOk`): a `ContAccKit m.M φ w ctx env` for nested blocks, over
-    20  `EnvModel`'s recorded blocks (`LfpDatum`).
-    21  
-    22  * **the kit's `ok`** (`ContOk`): coverage (`ContCover`: the walk's context reads the
-    23    environment, every stored inductive but `Quot` off the block is a member of a recorded block,
-    24    every recorded block read as `ContBlockOk` says) and the walk context's sort at the level;
-    25  * **a frame's judgment** (`FrameJ`): at every recorded block holding the frame's head, along
-    26    every hole relation of the walk's context at whose frames the key's parameters are placed and
-    27    graded, the block at the level at the fitting pairs and the group's carriers accessible at
-    28    the key's values (`FrameAccOut`, `ContFrameAcc.lean`).  No depth: the key's parameters are
-    29    read at the enclosing frame itself (`keyVals`), so `FrameRel.drop`/`dropBase`/`unlift` go;
-    30  * **the `ctors` judgment** (`CtorsJ`): every constructor of the list, at the frames of a hole
-    31    relation where its crest is a placed, graded type, walked (`CtorWalkedA`: its telescope's
-    32    `PiAccThen` and `OutTele`, the `ctors` rule's facts);
-    33  * **the container rules** (`contNewS`, `contHitS`): the leaf (`accConclS_of_frameAccOut`) at
-    34    the frame's conclusion; a cache hit reads its frame's conclusion at the empty frame stack
-    35    through the TRUNCATION of the frame holes (`truncS`, `FrameAccOut.comap`) — the old
-    36    `HoleRelA.extendEmpty`/`frameAccOut_unextend`/`KeyAcc` triple is one frame map;
+== ConLeche/Model/Inductives/ContAcc.lean#L13-L35
+    13  /-!
+    14  # The concrete container kit, on values (task NOTERM, L5 Cont)
+    15  
+    16  The value form of the container half of `PosDerivAcc.lean` (`ContOk`, `FrameAccJ`, the `ctors`
+    17  judgment's `CtorWalkedA`, `contNew_accD`, `keyAcc_of_frameD`/`contHit_acc`) and of `ContSem.lean`'s
+    18  coverage (`ContCover`, `ContBlockOk`): a `ContAccKit m.M φ w ctx env` for nested blocks, over
+    19  `EnvModel`'s recorded blocks (`LfpDatum`).
+    20  
+    21  * **the kit's `ok`** (`ContOk`): coverage (`ContCover`: the walk's context reads the
+    22    environment, every stored inductive but `Quot` off the block is a member of a recorded block,
+    23    every recorded block read as `ContBlockOk` says) and the walk context's sort at the level;
+    24  * **a frame's judgment** (`FrameJ`): at every recorded block holding the frame's head, along
+    25    every hole relation of the walk's context at whose frames the key's parameters are placed and
+    26    graded, the block at the level at the fitting pairs and the group's carriers accessible at
+    27    the key's values (`FrameAccOut`, `ContFrameAcc.lean`).  No depth: the key's parameters are
+    28    read at the enclosing frame itself (`keyVals`), so `FrameRel.drop`/`dropBase`/`unlift` go;
+    29  * **the `ctors` judgment** (`CtorsJ`): every constructor of the list, at the frames of a hole
+    30    relation where its crest is a placed, graded type, walked (`CtorWalkedA`: its telescope's
+    31    `PiAccThen` and `OutTele`, the `ctors` rule's facts);
+    32  * **the container rules** (`contNewS`, `contHitS`): the leaf (`accConclS_of_frameAccOut`) at
+    33    the frame's conclusion; a cache hit reads its frame's conclusion at the empty frame stack
+    34    through the TRUNCATION of the frame holes (`truncS`, `FrameAccOut.comap`) — the old
+    35    `HoleRelA.extendEmpty`/`frameAccOut_unextend`/`KeyAcc` triple is one frame map;
 
 == ConLeche/SetModel/Access.lean#L530-L540
    530  /-- **THE NESTED CASE: the least tuple is accessible in its parameter.**
@@ -7084,17 +7084,17 @@
    161    | none => x.2
    162  
 
-== ConLeche/Model/Solution.lean#L18-L27
-    18  /-!
-    19  # A stream checked with a solution has a model
-    20  
-    21  The solution's accepted fold carries a covered model with every proof the point
-    22  (`declsRun_proofs`); renamed to the input's level-parameter names (`renEnv`), the same values are a
-    23  model of the renamed solution (`EnvModel.copyStmt`, `ProofLeaves.copies`).  The input's fold with
-    24  the solution then carries a model (`sideFold`), and the records the fold checked have a model
-    25  (`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).  The step of an inductive block is the inductive tier's contract
-    26  (`IndTier`, `Model/Fold.lean`), here `indTier` (`Model/IndTier.lean`).
-    27  -/
+== ConLeche/Model/Solution.lean#L17-L26
+    17  /-!
+    18  # A stream checked with a solution has a model
+    19  
+    20  The solution's accepted fold carries a covered model with every proof the point
+    21  (`declsRun_proofs`); renamed to the input's level-parameter names (`renEnv`), the same values are a
+    22  model of the renamed solution (`EnvModel.copyStmt`, `ProofLeaves.copies`).  The input's fold with
+    23  the solution then carries a model (`sideFold`), and the records the fold checked have a model
+    24  (`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).  The step of an inductive block is the inductive tier's contract
+    25  (`IndTier`, `Model/Fold.lean`), here `indTier` (`Model/IndTier.lean`).
+    26  -/
 
 == ConLeche/Model/Solution/Fold.lean#L18-L26
     18  /-!
@@ -7107,14 +7107,14 @@
     25  are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
     26  -/
 
-== ConLeche/Model/Solution.lean#L122-L128
-   122  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
-   123  a model in every set theory**. -/
-   124  theorem solution_model_exists (V : Type w) [SetTheory V]
-   125      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
-   126      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
-   127      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
-   128      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L121-L127
+   121  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
+   122  a model in every set theory**. -/
+   123  theorem solution_model_exists (V : Type w) [SetTheory V]
+   124      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
+   125      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
+   126      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
+   127      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/MainTheorem.lean#L61-L66
     61  /-- **An accepted comparison's challenge file has a model**: an exit 0 of `--compare -- <c> <s>`
