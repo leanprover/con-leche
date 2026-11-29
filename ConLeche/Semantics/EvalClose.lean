@@ -27,7 +27,7 @@ telescope construction of the library (`SetModel/PiTele.lean`):
 * `WD_closeLams` (an iff) and `WDTy_closeTelescope` — the invariant along the telescope;
 * `evalTele_closeTelescope` — a closed `∀`-telescope's `evalTele` IS the opened telescope, and
   its `piBody` under values is the body at the binders' values (the form `teleS`/`bodyS` of
-  `LawsS` read), with `stripPis_closeTelescope`;
+  `Laws` read), with `stripPis_closeTelescope`;
 * `eval_openLamsM` — the converse reading: a term whose first `n` binders `openLamsM` opens
   reads as `lamTele` of the opened domains, its body at the binders' values (`eval_open`).
 

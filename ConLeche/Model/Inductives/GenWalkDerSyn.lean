@@ -6,7 +6,7 @@ import ConLeche.Model.Inductives.GenWalkSynRun
 import ConLeche.Model.Inductives.GenNodeCalls
 import ConLeche.Model.Inductives.GenRuleSyn
 import ConLeche.Model.Inductives.NestPosOut
-import ConLeche.Model.Inductives.ContFrameReadS
+import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Model.Inductives.GenNodeFamFit
 import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.ClassMatchRun
@@ -26,10 +26,10 @@ public section
 /-!
 # A derived node's walked field at a call, model-free (task NOTERM, Gen bulk X8)
 
-The derived-node twin of `GenWalkSynOutS` (`GenWalkOutRun.lean`) and `GenWalkSynS`
+The derived-node twin of `GenWalkSynOut` (`GenWalkOutRun.lean`) and `GenWalkSyn`
 (`GenWalkBlkRun.lean`): the SYNTAX of a recursive field of an outside class's constructor at a
 node `u` of the walk (a container frame) that the class matches (`NodeMajor`), the piece of the
-derived nodes' walk reading `GenWalkDerS` (`GenNodeLandDer.lean`) that needs no model.
+derived nodes' walk reading `GenWalkDer` (`GenNodeLandDer.lean`) that needs no model.
 
 * `posD_teleSynD` (with `posD_fieldSynD`) — a telescope walk's fields, model-free and without
   resolution: each walked normal form bvar-closed and scoped at its depth, its kind fixing its
@@ -39,7 +39,7 @@ derived nodes' walk reading `GenWalkDerS` (`GenNodeLandDer.lean`) that needs no 
   full arity); a container's (`nested`) is a closed telescope over the container at a concrete
   instantiation, its parameters scoped below the stack's holes, its indices hole-free, and its
   node (the kid) among the field's derived nodes.
-* `GenWalkDerSynS R u` — at a node `u` matching an outside class `c`, for every recursive field
+* `GenWalkDerSyn R u` — at a node `u` matching an outside class `c`, for every recursive field
   `r` of `c`'s constructor `j`: the constructor is one of the frame's (`groupCtors`), the frame's
   derivation of its telescope (typed, its nodes `u`'s kids), and one parallel substitution
   `callSubst ctx (u's constructor stack) (the rule's declared fields)` moving the walked field to
@@ -274,7 +274,7 @@ fields of the class's constructor `j`). -/
 node `u` matching the outside class `c`, every recursive field `r` of `c`'s constructor `j`
 (callee class `Mt`), the frame's derivation of the constructor's telescope, the substitution's
 facts, and the field's shape: a hole leaf or a kid. -/
-@[expose] def GenWalkDerSynS {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
+@[expose] def GenWalkDerSyn {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
     (u : PosTree) : Prop :=
@@ -369,7 +369,7 @@ section Run
 
 open ConLeche (NestCtorNf ClassMajorRun ClassCtorRun)
 
-/-- **The model-free reading of the calls at a derived node** (`GenWalkDerSynS`, see the module
+/-- **The model-free reading of the calls at a derived node** (`GenWalkDerSyn`, see the module
 docstring), from the run: the formers' environment well formed (`hwf`, the walk's whnf keeping
 bvar-closedness and scoping), the generator and the table scoped (`hg`, `hTbl`, as at
 `genWalkSynS_of`), the walk's context closed (`hcO`, `hcB`) with scoped canonical parameters
@@ -391,7 +391,7 @@ theorem genWalkDerSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
     (hsc : ProgScB R.ctx u.occ)
     (hrec : ConLeche.FrameRec (pureOps .verified) env₁ R.ctx R.st.ctorNfs.toList u.anc
       u.key.lvls u.key.ds u.grp) :
-    GenWalkDerSynS R u := by
+    GenWalkDerSyn R u := by
   intro c hc hNM j l r hr
   have hwb : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w →
       e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true :=

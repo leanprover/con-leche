@@ -7,7 +7,7 @@ public section
 /-!
 # The `.nested` pins' grading on values (task NOTERM, wave B, L5 Gen bulk)
 
-The second half of the grading row of `GenRowsS.rules` (`GenRecFinal.lean`): every `.nested`
+The second half of the grading row of `GenRows.rules` (`GenRecFinal.lean`): every `.nested`
 pin of a generated rule, instantiated at a use of the recursor, is graded under every prefix
 spine fitting the recursor's rule prefix.  An outside class's rules fire `auxRuleFire`
 (`Kernel/Inductives/RecCheck.lean`): the pins are the class's parameter expressions `ds` closed
@@ -17,11 +17,11 @@ over the rule prefix (`Expr.abstractPrefix rP 0`), so under `pushList zs ρ₀` 
 
 * `WD_abstractPrefix` — a term closed over its first `k` free variables, read under the values
   pushed, is the term read at those values (generic);
-* `GenPinDsS` — the class's parameter expressions graded at every fitting prefix (the row this
+* `GenPinDs` — the class's parameter expressions graded at every fitting prefix (the row this
   file reduces the pins to; producer: the stored type's inference at the major's frame, the old
   `storedMajorSub_ctx` route — the major's arguments are inferred there, and the claims at the
   constructors' environment grade them at every valuation placing the parameters);
-* `genRulePins_of` — the pins row from `GenPinDsS` and the model-free level fact `GenPinLpsS`.
+* `genRulePins_of` — the pins row from `GenPinDs` and the model-free level fact `GenPinLps`.
 -/
 
 namespace ConLeche.Model
@@ -125,18 +125,18 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 
 /-- **The class's parameter expressions are graded at every fitting prefix** (at recursor `c`,
 the model `M'`, every use's level assignment): the row the pins reduce to. -/
-@[expose] def GenPinDsS (M' : Name → List Nat → V) (φ : Name → Nat) (cv : ConstantVal)
+@[expose] def GenPinDs (M' : Name → List Nat → V) (φ : Name → Nat) (cv : ConstantVal)
     (rP : Nat) (Mj : TargetMajor) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length → ∀ zs : List V, zs.length = rP →
     FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) zs →
     ∀ d ∈ Mj.ds, WellDenoted M' (Level.assign cv.levelParams (lv φ us)) (setFs σ₀ 0 zs) ρ₀ d
 
 /-- **The pins name only the recursor's level parameters** (model-free). -/
-@[expose] def GenPinLpsS (cv : ConstantVal) (rP : Nat) (Mj : TargetMajor) : Prop :=
+@[expose] def GenPinLps (cv : ConstantVal) (rP : Nat) (Mj : TargetMajor) : Prop :=
   ∀ d ∈ Mj.ds, (Expr.abstractPrefix rP 0 d).allLevelParamsDefined cv.levelParams = true
 
 /-- **The `.nested` pins' grading at a new rule** (the second conjunct of the grading row of
-`GenRowsS.rules`): the rule's pins are its class's parameter expressions closed over the
+`GenRows.rules`): the rule's pins are its class's parameter expressions closed over the
 prefix (`GenRecRun.rule_at`, `auxRuleFire`), each scoped below the parameters
 (`ClassGenScoped.ds`), read under the prefix values as at them (`WD_abstractPrefix`). -/
 theorem genRulePins_of {M' : Name → List Nat → V}
@@ -145,9 +145,9 @@ theorem genRulePins_of {M' : Name → List Nat → V}
     {isK : Bool} {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules)
-    (hds : GenPinDsS M' φ cv rP (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
+    (hds : GenPinDs M' φ cv rP (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
       default))
-    (hlp : GenPinLpsS cv rP (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
+    (hlp : GenPinLps cv rP (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
       default)) :
     ∀ us : List Level, us.length = cv.levelParams.length →
       ∀ lvls pins, RecRule.fire rl = .nested lvls pins → ∀ i, i < pins.length →

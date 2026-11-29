@@ -449,7 +449,7 @@ type, also when its value is the point
 #src("whitepaper/Fragment/Probe.lean", 65, 72)[only at some values of a variable].
 
 The three claims are proved together, by #src("whitepaper/Fragment/Sound.lean", 2173, 2282)[one structural induction] over
-the three mutually inductive relations (#src("ConLeche/Model/Rules/Sound.lean", 77, 78)[as in con-leche]).
+the three mutually inductive relations (#src("ConLeche/Model/Rules/Sound.lean", 42, 43)[as in con-leche]).
 Every rule is one case, and every case is a lemma about that rule
 alone, with the induction hypothesis for each premise as an assumption.
 The routine cases are listed at the end; the others follow.

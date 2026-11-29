@@ -3,16 +3,16 @@ module
 public import ConLeche.Model.Inductives.GenOpenRun
 import ConLeche.Model.Inductives.GenExtraRun
 import ConLeche.Model.Inductives.GenIndRun
-import ConLeche.Model.Inductives.ContKeyS
+import ConLeche.Model.Inductives.ContKey
 import ConLeche.Model.Inductives.GenWOutRun
-import ConLeche.Model.Inductives.BlockRecsS
+import ConLeche.Model.Inductives.BlockRecs
 import ConLeche.Model.Inductives.RunEnv
-import ConLeche.Model.Inductives.GenRecTypingS
+import ConLeche.Model.Inductives.GenRecTyping
 import ConLeche.Model.Inductives.GenClsRhs
 import ConLeche.Model.Capstone
-import ConLeche.Model.RulesS.IotaSound
-import ConLeche.Model.RulesS.Kit
-import ConLeche.Model.RulesS.Sound
+import ConLeche.Model.Rules.IotaSound
+import ConLeche.Model.Rules.Kit
+import ConLeche.Model.Rules.Sound
 import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Verify.EnvExt
 import ConLeche.Verify.CheckerF
@@ -353,7 +353,7 @@ theorem genRun_out_key
 grading, `classConstOk_wdTy`, opened: `genRun_pinDs`'s step). -/
 theorem genRun_preWD
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) (hoff : OffBase envC mC.M) (hg : ConLeche.ClassGenScoped R.g)
+    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ConLeche.ClassGenScoped R.g)
     {c : Nat} (hc : c < out.length) (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) {j : Nat} (hj : j < R.g.pre.length) :
     Sem.WellDenotedTy mC.M ψ (setFs σ₀ 0 xs) ρ₀ (R.g.pre.getD j default) := by

@@ -2,12 +2,10 @@ module
 
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.ClassGenScope
-public import ConLeche.Verify.Inductives.RecCheckRun
-import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Cached.Erase
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 
 public section
 
@@ -21,9 +19,9 @@ public section
   `GenDeclRun.genRun_decl_lfp`): a member's are the canonical parameters, an outside
   major's the major type's first `nPc` arguments;
 * `GenRecRun.ctx_params_scb` — the canonical parameters are scoped below the block's parameter
-  count (`NodeListFactsS.par`);
+  count (`NodeListFacts.par`);
 * `PosTree.forest_progScB` — every node of a derivation forest whose roots' stacks are scoped
-  (at the walk's roots, empty) has a scoped stack (`NodeListFactsS.sc`): a kid's stack is its
+  (at the walk's roots, empty) has a scoped stack (`NodeListFacts.sc`): a kid's stack is its
   parent's ancestors' with the parent's group pushed, at the parent's key — scoped at the
   ancestors' depth by `PosNodeOk` (the ancestors being the parent's own stack or empty).
 -/
@@ -139,7 +137,7 @@ theorem PosTree.forest_progScB {ops : CheckerOps CheckM} {env : Env} {ctx : Nest
       (hokt.kid_progScB ht k hk) (fun v hv => hok v ?_) u hu
     exact PosTree.mem_nodes.mpr (Or.inr (PosTree.mem_forest_iff.mpr ⟨k, hk, hv⟩))
 
-/-- **Every node of a walk's forest has a scoped stack** (`NodeListFactsS.sc`): the roots occur
+/-- **Every node of a walk's forest has a scoped stack** (`NodeListFacts.sc`): the roots occur
 at the empty stack. -/
 theorem PosTree.forest_progScB_roots {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
     {ts : List PosTree} (hroot : ∀ r ∈ ts, r.occ = [])

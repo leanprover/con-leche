@@ -1,11 +1,11 @@
 module
 
 public import ConLeche.Model.Inductives.GenNodeList
-public import ConLeche.Model.Inductives.BlockCtorsStageS
-import ConLeche.Model.Inductives.BlockAccS
+public import ConLeche.Model.Inductives.BlockCtorsStage
+import ConLeche.Model.Inductives.BlockAcc
 public import ConLeche.Model.Inductives.TargetDefeqTie
 import ConLeche.Model.Capstone
-import ConLeche.Model.Inductives.BlockRecsS
+import ConLeche.Model.Inductives.BlockRecs
 import ConLeche.Verify.Inductives.GenNodeFacts
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Semantics.Inductives.BlockConsFind
@@ -16,8 +16,8 @@ public section
 # The generated stage's node list at the block install, its static facts (task NOTERM, Gen bulk
 W6)
 
-At the block situation of `GenOpenS` (`BlockStepS.lean`), the positivity walk's node list that
-`GenNodeListBlkS` (`GenIndRun.lean`) asks for, with the facts that do not depend on the level
+At the block situation of `GenOpen` (`BlockStep.lean`), the positivity walk's node list that
+`GenNodeListBlk` (`GenIndRun.lean`) asks for, with the facts that do not depend on the level
 assignment or the prefix:
 
 * `genRun_heads` — the constructors' install conses fresh names whose heads are members (the
@@ -27,12 +27,12 @@ assignment or the prefix:
   (`NodeMajor`);
 * `posNodeOk_blk` — a node's group lies in one recorded block (the frame rule's group is the
   head's `IndCaps.all`, which is a recorded block's names, `LfpCover`); its names share their
-  level parameters (`LfpReadsS`);
-* `genNodeListCover` — the coverage in a form free of `ψ` and the prefix (`NodeListCoverS` at
+  level parameters (`LfpReads`);
+* `genNodeListCover` — the coverage in a form free of `ψ` and the prefix (`NodeListCover` at
   every class data and prefix); THE NODE LIST itself, forest-wide with parent pointers, is
   `genNodeList_forest` (`GenNodeForest.lean`);
-* `nodeFrameTieS_keyFit` — the frame tie (`NodeFrameTieS`) from the read-back key's fit
-  (`NodeKeyFitS`, open) and `nodeFrameTieS_of`'s syntactic premises, the claims by `checkSound`
+* `nodeFrameTieS_keyFit` — the frame tie (`NodeFrameTie`) from the read-back key's fit
+  (`NodeKeyFit`, open) and `nodeFrameTieS_of`'s syntactic premises, the claims by `checkSound`
   and the class's half of the shared telescope by its liveness.
 -/
 
@@ -46,7 +46,7 @@ universe w
 
 /-! ## Forests -/
 
-theorem PosTree.nodes_kidS : ∀ (n : Nat) (r : PosTree), r.height ≤ n → ∀ {t k : PosTree},
+theorem PosTree.nodes_kid : ∀ (n : Nat) (r : PosTree), r.height ≤ n → ∀ {t k : PosTree},
     t ∈ r.nodes → k ∈ t.kids → k ∈ r.nodes
   | 0, r, hh, _, _, _, _ => by
     cases r with
@@ -56,17 +56,17 @@ theorem PosTree.nodes_kidS : ∀ (n : Nat) (r : PosTree), r.height ≤ n → ∀
     · exact PosTree.mem_nodes.mpr (Or.inr (PosTree.mem_forest_of_mem hk))
     · obtain ⟨r', hr', htr'⟩ := PosTree.mem_forest_iff.mp ht
       have := PosTree.height_kid hr'
-      have h' := PosTree.nodes_kidS n r' (by omega) htr' hk
+      have h' := PosTree.nodes_kid n r' (by omega) htr' hk
       exact PosTree.mem_nodes.mpr (Or.inr (PosTree.mem_forest_iff.mpr ⟨r', hr', h'⟩))
 
 /-- A reached node is a node of the forest. -/
-theorem PosTree.mem_forest_of_reachedS {ts : List PosTree} {t : PosTree}
+theorem PosTree.mem_forest_of_reached {ts : List PosTree} {t : PosTree}
     (h : PosTree.Reached ts t) : t ∈ PosTree.forest ts := by
   induction h with
   | root hr => exact PosTree.mem_forest_of_mem hr
   | kid _ hk ih =>
     obtain ⟨r, hr, htr⟩ := PosTree.mem_forest_iff.mp ih
-    exact PosTree.mem_forest_iff.mpr ⟨r, hr, PosTree.nodes_kidS r.height r (Nat.le_refl _) htr hk⟩
+    exact PosTree.mem_forest_iff.mpr ⟨r, hr, PosTree.nodes_kid r.height r (Nat.le_refl _) htr hk⟩
 
 /-! ## The run's model-free facts -/
 
@@ -165,7 +165,7 @@ theorem genRun_reachedNodes (hwf₁ : ConLeche.EnvWF env₁)
     rcases hS with ⟨m0, cs0, j0, ctor0, crest0, ks0, -, -, -, hd⟩ | ⟨key, hd⟩
     · exact ConLeche.memberCtorD_nodes hd
     · exact ConLeche.seedD_nodes hd
-  have hsc := PosTree.forest_progScB_roots hroots.1 hroots.2 t (PosTree.mem_forest_of_reachedS hR)
+  have hsc := PosTree.forest_progScB_roots hroots.1 hroots.2 t (PosTree.mem_forest_of_reached hR)
   rw [hctx]
   exact ⟨t, hok, hsc, hNM⟩
 
@@ -202,7 +202,7 @@ theorem posD_frame_grp {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env} {
 
 /-- **A node's group lies in one recorded block** (`posD_frame_grp`: the group is its head's
 `IndCaps.all`, which `LfpCover` records), the walk context's inductives being the model's. -/
-theorem posNodeOk_blk {envC env : Env} {mC : EnvModelS V envC} (hcov : LfpCover mC [])
+theorem posNodeOk_blk {envC env : Env} {mC : EnvModel V envC} (hcov : LfpCover mC [])
     {ops : ConLeche.CheckerOps ConLeche.CheckM} {ctx : NestCtx}
     (hfind : ∀ n cv caps, ctx.find? n = some (.indInfo cv caps) →
       envC.find? n = some (.indInfo cv caps))
@@ -217,9 +217,9 @@ theorem posNodeOk_blk {envC env : Env} {mC : EnvModelS V envC} (hcov : LfpCover 
   · exact hmem
   · rw [hDn]; exact h
 
-/-- **One recorded block's names share their level parameters** (`LfpReadsS`). -/
-theorem lpsOf_blk {envC : Env} {mC : EnvModelS V envC} {ex : List Name} (hcov : LfpCover mC ex)
-    {D : LfpDatumS V} (hD : D ∈ mC.lfpBlocks) {n : Name} (hn : n ∈ D.names) :
+/-- **One recorded block's names share their level parameters** (`LfpReads`). -/
+theorem lpsOf_blk {envC : Env} {mC : EnvModel V envC} {ex : List Name} (hcov : LfpCover mC ex)
+    {D : LfpDatum V} (hD : D ∈ mC.lfpBlocks) {n : Name} (hn : n ∈ D.names) :
     lpsOf envC n = D.lps := by
   obtain ⟨mm, hmm, rfl⟩ := lfp_mem_names hcov hD hn
   obtain ⟨cv, caps, hf, hl, -⟩ := (mC.lfp_ok D hD).2.2.1 mm hmm
@@ -235,11 +235,11 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
   {nfs : List (List Expr)} {pos : ConLeche.NestState} {nb : Bool}
   {out : List (ConstantVal × TargetMajor × List Expr)}
 
-/-- **The coverage at every class data and prefix** (`NodeListCoverS` does not read them). -/
+/-- **The coverage at every class data and prefix** (`NodeListCover` does not read them). -/
 theorem genNodeListCover {envC : Env} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
-    {C : TgtClsS V} {Mj : Nat → TargetMajor} {ns : List PosTree} {K : Nat}
+    {C : TgtCls V} {Mj : Nat → TargetMajor} {ns : List PosTree} {K : Nat}
     (h : ∀ c, c < K → (Mj c).member = none → ∃ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t)
-    (xs : List V) : NodeListCoverS envC ctx p formerTys C Mj ns xs K :=
+    (xs : List V) : NodeListCover envC ctx p formerTys C Mj ns xs K :=
   nodeListCoverS_of_reached h
 
 end List
@@ -248,9 +248,9 @@ end List
 
 section Tie
 
-variable {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {p : BlockShape}
-  {formerTys : List Expr} {ψ : Name → Nat} {DB : LfpDatumS V} {nP : Nat} {memTgt : Nat → Nat}
-  {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+variable {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {p : BlockShape}
+  {formerTys : List Expr} {ψ : Name → Nat} {DB : LfpDatum V} {nP : Nat} {memTgt : Nat → Nat}
+  {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
   {G : Nat → List V → Prop} {ns : List PosTree} {xs : List V} {K : Nat}
 
 /-- **The read-back key fits a telescope of types the class's parameters fit** (the frame
@@ -261,8 +261,8 @@ both read at the prefix.  This is K.52 (the frame rule's `familyKeyCheck`, `keyC
 from the walk's frame valuation to the read-back at the constructors' model.  (Stated with a
 telescope of the class's own choosing: the recorded block's parameter telescope carries no
 `TeleTy` law, the family telescope does, `teleTy_of_WD`.) -/
-@[expose] def NodeKeyFitS (envC : Env) (mC : EnvModelS V envC) (ctx : NestCtx) (p : BlockShape)
-    (formerTys : List Expr) (C : TgtClsS V) (Mj : Nat → TargetMajor) (ns : List PosTree)
+@[expose] def NodeKeyFit (envC : Env) (mC : EnvModel V envC) (ctx : NestCtx) (p : BlockShape)
+    (formerTys : List Expr) (C : TgtCls V) (Mj : Nat → TargetMajor) (ns : List PosTree)
     (ψ : Name → Nat) (xs : List V) (K : Nat) : Prop :=
   ∀ c, c < K → ∀ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t → C.Live xs c →
     ∃ (n : Nat) (T : ConLeche.SetTheory.Tower.TeleS V n), TeleTy T ∧
@@ -287,9 +287,9 @@ theorem nodeFrameTieS_keyFit (hoffC : OffBase envC mC.M)
       ∀ (n : Name) (t : Nat), p.memberNames.findIdx? (· == n) = some t →
         t < formerTys.length →
           hv.getD t empty = mC.M n ((p.lps.map Level.param).map (Level.eval ψ)))
-    (hkey : NodeKeyFitS envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
+    (hkey : NodeKeyFit envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
       ns ψ xs K) :
-    NodeFrameTieS envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns ψ
+    NodeFrameTie envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns ψ
       xs K :=
   nodeFrameTieS_of (checkSound mC hoffC ψ).2.2.2.1 (checkSound mC hoffC ψ).2.2.1 hpre hholes
     hkey

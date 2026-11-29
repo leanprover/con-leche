@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.RuleEqsSound
-import ConLeche.Model.RulesS.Kit
+import ConLeche.Model.Rules.Kit
 import ConLeche.Verify.Inductives.IotaRead
 
 public section
@@ -54,7 +54,7 @@ theorem eval_lvlEq : ∀ (s c : Expr) (ρ : BVarIdx → V), s.lvlEq c = true →
     rcases h with rfl | h; · rfl
     cases c <;> simp at h
     obtain ⟨rfl, h⟩ := h
-    simp only [eval_const, RulesS.lv_eq_of_isEquivList h φ]
+    simp only [eval_const, Rules.lv_eq_of_isEquivList h φ]
   | app f a ihf iha =>
     intro c ρ h
     unfold Expr.lvlEq at h; simp only [Bool.or_eq_true, beq_iff_eq] at h
@@ -114,7 +114,7 @@ end LvlEq
 
 section Ann
 
-variable {env : Env} (m : EnvModelS V env) {φ : Name → Nat} {σ : Nat → V}
+variable {env : Env} (m : EnvModel V env) {φ : Name → Nat} {σ : Nat → V}
 
 /-- The truth value `true` is a type of every universe. -/
 theorem truthTrue_mem_univ (k : Nat) : (truthVal True : V) ∈ˢ univ k :=

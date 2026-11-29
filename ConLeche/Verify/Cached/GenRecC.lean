@@ -2,7 +2,7 @@ module
 
 import ConLeche.Verify.Cached.IotaReadC
 import ConLeche.Verify.Cached.IndBlockC
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.BlockShapeInv
 public import ConLeche.Verify.Cached.TargetRecC
 public import ConLeche.Kernel.Inductives.GenRec

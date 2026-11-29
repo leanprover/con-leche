@@ -54,6 +54,103 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # task NOTERM L7: each demoted alone in its module (one demotion per module per batch),
+    # the build asked for it back; the census does not see a `variable` binder's class, a
+    # dot-notation field or a re-export consumed two imports down.  The failure, per edge:
+
+
+
+
+    # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Verify.Inductives.StreamRecsInv: Unknown identifier `ConLeche.streamRecs` (`:618`)
+    ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Verify.Inductives.StreamRecsInv'),
+    # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Verify.Inductives.PosKeyLeaves: Unknown identifier `ConLeche.NodeLeafOk` (`:81`)
+    ('ConLeche.Model.Inductives.GenNodeForest', 'ConLeche.Verify.Inductives.PosKeyLeaves'),
+    # ConLeche.Model.Install -> ConLeche.Model.RecRulesCons: Unknown identifier `EnvExtS` (`:45`)
+    ('ConLeche.Model.Install', 'ConLeche.Model.RecRulesCons'),
+    # ConLeche.Model.Inductives.BlockEvalKit -> ConLeche.Model.Env.Laws: Unknown identifier `piDom` (`:285`)
+    ('ConLeche.Model.Inductives.BlockEvalKit', 'ConLeche.Model.Env.Laws'),
+    # ConLeche.Model.Inductives.GenRunRows -> ConLeche.Model.Inductives.GenSplit: Unknown identifier `GenClsRead` (`:222`)
+    ('ConLeche.Model.Inductives.GenRunRows', 'ConLeche.Model.Inductives.GenSplit'),
+    # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Model.Inductives.GenRec: Unknown identifier `BlockRecStaged` (`:619`)
+    ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Model.Inductives.GenRec'),
+    # ConLeche.Model.Inductives.BlockInstall -> ConLeche.Model.Inductives.BlockOverride: Unknown identifier `ofStored_ctorTele` in ConLeche/Model/Inductives/BlockTables.lean (`:313`)
+    ('ConLeche.Model.Inductives.BlockInstall', 'ConLeche.Model.Inductives.BlockOverride'),
+    # ConLeche.Model.Inductives.StructBody -> ConLeche.Model.Inductives.BlockRead: Unknown identifier `ofStored_ctorTele` in ConLeche/Model/Inductives/BlockTables.lean (`:313`)
+    ('ConLeche.Model.Inductives.StructBody', 'ConLeche.Model.Inductives.BlockRead'),
+    # ConLeche.Model.Inductives.GenSplit -> ConLeche.Semantics.EvalGen: Unknown identifier `evalTele_classGenRecTy` in ConLeche/Model/Inductives/GenRunRows.lean (`:235`)
+    ('ConLeche.Model.Inductives.GenSplit', 'ConLeche.Semantics.EvalGen'),
+    # ConLeche.Model.Inductives.CtorCrest -> ConLeche.Semantics.EvalKit: Unknown identifier `evalTele_classGenRecTy` in ConLeche/Model/Inductives/GenRunRows.lean (`:235`)
+    ('ConLeche.Model.Inductives.CtorCrest', 'ConLeche.Semantics.EvalKit'),
+    # ConLeche.Model.Inductives.GenWalkSynRun -> ConLeche.Model.Inductives.GenCallData: Unknown identifier `GenRecRun` (`:384`)
+    ('ConLeche.Model.Inductives.GenWalkSynRun', 'ConLeche.Model.Inductives.GenCallData'),
+    # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Model.Inductives.TargetNodeOwn: Unknown identifier `ParentPtrs` (`:83`)
+    ('ConLeche.Model.Inductives.GenNodeForest', 'ConLeche.Model.Inductives.TargetNodeOwn'),
+    # ConLeche.Model.Inductives.GenWalkDerKit -> ConLeche.Model.Inductives.TargetNodeRb: Unknown identifier `nodeRb` (`:104`)
+    ('ConLeche.Model.Inductives.GenWalkDerKit', 'ConLeche.Model.Inductives.TargetNodeRb'),
+    # ConLeche.Verify.Inductives.RecStage -> ConLeche.Verify.Inductives.BlockRecRun: Unknown identifier `RecTyGen` (`:138`)
+    ('ConLeche.Verify.Inductives.RecStage', 'ConLeche.Verify.Inductives.BlockRecRun'),
+    # ConLeche.Verify.Inductives.GenK53Rename -> ConLeche.Verify.Inductives.ClassMatchRun: Unknown identifier `ErasedEqs` (`:85`)
+    ('ConLeche.Verify.Inductives.GenK53Rename', 'ConLeche.Verify.Inductives.ClassMatchRun'),
+    # ConLeche.Model.Rules.RedSound -> ConLeche.Model.Rules.Motive: Unknown identifier `SetTheory` (`:29`)
+    ('ConLeche.Model.Rules.RedSound', 'ConLeche.Model.Rules.Motive'),
+    # ConLeche.Model.Inductives.RunEnv -> ConLeche.Model.Cover: Unknown identifier `SetTheory` (`:25`)
+    ('ConLeche.Model.Inductives.RunEnv', 'ConLeche.Model.Cover'),
+    # ConLeche.Model.Install -> ConLeche.Model.BasisStep: Unknown identifier `ConsTransport` (`:69`)
+    ('ConLeche.Model.Install', 'ConLeche.Model.BasisStep'),
+    # ConLeche.Model.DivModCert -> ConLeche.Model.NatEqs: Unknown identifier `SetTheory` (`:44`)
+    ('ConLeche.Model.DivModCert', 'ConLeche.Model.NatEqs'),
+    # ConLeche.Model.BasisBlocks -> ConLeche.Model.BasisNatRec: Unknown identifier `WD_natZeroA_type` (`:49`)
+    ('ConLeche.Model.BasisBlocks', 'ConLeche.Model.BasisNatRec'),
+    # ConLeche.Model.StreamConsts -> ConLeche.Cached.Decls: Unknown identifier `DeclsRun` (`:184`)
+    ('ConLeche.Model.StreamConsts', 'ConLeche.Cached.Decls'),
+    # ConLeche.Model.Rules.ProofFastSound -> ConLeche.Model.Rules.Kit: Unknown identifier `SetTheory` (`:34`)
+    ('ConLeche.Model.Rules.ProofFastSound', 'ConLeche.Model.Rules.Kit'),
+    # ConLeche.Model.BasisEmpty -> ConLeche.Semantics.BasisTypes: Unknown identifier `WD_natZeroA_type` in ConLeche/Model/BasisBlocks.lean (`:49`)
+    ('ConLeche.Model.BasisEmpty', 'ConLeche.Semantics.BasisTypes'),
+    # ConLeche.Model.BasisNatRec -> ConLeche.Semantics.BasisTypes: Unknown identifier `WD_natZeroA_type` in ConLeche/Model/BasisBlocks.lean (`:49`)
+    ('ConLeche.Model.BasisNatRec', 'ConLeche.Semantics.BasisTypes'),
+    # ConLeche.Model.Rules.IotaSound -> ConLeche.Model.Rules.Kit: Unknown identifier `SetTheory` (`:63`)
+    ('ConLeche.Model.Rules.IotaSound', 'ConLeche.Model.Rules.Kit'),
+    # ConLeche.Model.Inductives.BlockFormers -> ConLeche.Model.Cover: Unknown identifier `LfpCover` (`:263`)
+    ('ConLeche.Model.Inductives.BlockFormers', 'ConLeche.Model.Cover'),
+    # ConLeche.Model.Inductives.GenRunRows -> ConLeche.Model.Inductives.GenRecExtra: Unknown identifier `GenSpine` (`:104`)
+    ('ConLeche.Model.Inductives.GenRunRows', 'ConLeche.Model.Inductives.GenRecExtra'),
+    # ConLeche.Model.Inductives.BlockOverride -> ConLeche.Model.Inductives.BlockRead: Unknown identifier `SetTheory` (`:50`)
+    ('ConLeche.Model.Inductives.BlockOverride', 'ConLeche.Model.Inductives.BlockRead'),
+    # ConLeche.Model.Inductives.GenExtraRun -> ConLeche.Model.Inductives.GenRuleWdRun: Unknown identifier `SetTheory` (`:41`)
+    ('ConLeche.Model.Inductives.GenExtraRun', 'ConLeche.Model.Inductives.GenRuleWdRun'),
+    # ConLeche.Model.Inductives.ContKey -> ConLeche.SetModel.PiTeleSort: Unknown identifier `IsTy_piTele_univ` in ConLeche/Model/Inductives/ContFrameRead.lean (`:460`)
+    ('ConLeche.Model.Inductives.ContKey', 'ConLeche.SetModel.PiTeleSort'),
+    # ConLeche.Model.Inductives.GenWalkSynRun -> ConLeche.Model.Inductives.BlockAccSyn: Unknown identifier `rootOpen` (`:346`)
+    ('ConLeche.Model.Inductives.GenWalkSynRun', 'ConLeche.Model.Inductives.BlockAccSyn'),
+    # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Model.Inductives.BlockCtors: Unknown identifier `setFList` (`:178`)
+    ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Model.Inductives.BlockCtors'),
+    # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Model.Inductives.GenNodeListRun: Unknown identifier `ConLeche.MemberAt` (`:69`)
+    ('ConLeche.Model.Inductives.GenNodeForest', 'ConLeche.Model.Inductives.GenNodeListRun'),
+    # ConLeche.Model.Inductives.GenRuleDec -> ConLeche.Model.Inductives.GenRecRules: Unknown identifier `genRecIdx_spec` in ConLeche/Model/Inductives/GenWalkBlkRun.lean (`:448`)
+    ('ConLeche.Model.Inductives.GenRuleDec', 'ConLeche.Model.Inductives.GenRecRules'),
+    # ConLeche.Model.Inductives.BlockRecs -> ConLeche.Semantics.Inductives.DeclBlock: Unknown identifier `genRecIdx_spec` in ConLeche/Model/Inductives/GenWalkBlkRun.lean (`:448`)
+    ('ConLeche.Model.Inductives.BlockRecs', 'ConLeche.Semantics.Inductives.DeclBlock'),
+    # ConLeche.Model.Inductives.GenNodeListRun -> ConLeche.Model.Inductives.BlockCtorsStage: Unknown identifier `rootRunS_of` in ConLeche/Model/Inductives/GenNodeForest.lean (`:92`)
+    ('ConLeche.Model.Inductives.GenNodeListRun', 'ConLeche.Model.Inductives.BlockCtorsStage'),
+    # ConLeche.Verify.Inductives.PosKeyLeaves -> ConLeche.Verify.Inductives.NestContInv: Unknown identifier `rootRunS_of` in ConLeche/Model/Inductives/GenNodeForest.lean (`:92`)
+    ('ConLeche.Verify.Inductives.PosKeyLeaves', 'ConLeche.Verify.Inductives.NestContInv'),
+    # ConLeche.Verify.Inductives.GenNodeFacts -> ConLeche.Verify.Inductives.ClassGenScope: Unknown identifier `rootRunS_of` in ConLeche/Model/Inductives/GenNodeForest.lean (`:92`)
+    ('ConLeche.Verify.Inductives.GenNodeFacts', 'ConLeche.Verify.Inductives.ClassGenScope'),
+    # ConLeche.Model.Inductives.BlockStep -> ConLeche.Model.Inductives.StoredRecs: Unknown identifier `recEntries` (`:302`)
+    ('ConLeche.Model.Inductives.BlockStep', 'ConLeche.Model.Inductives.StoredRecs'),
+    # ConLeche.Model.Inductives.GenWalkDerKit -> ConLeche.Model.Inductives.ContFrameRead: Unknown identifier `FrameAt` (`:188`)
+    ('ConLeche.Model.Inductives.GenWalkDerKit', 'ConLeche.Model.Inductives.ContFrameRead'),
+    # ConLeche.Model.Inductives.GenCallData -> ConLeche.Model.Inductives.GenCallKit: Unknown identifier `genRecIdx_spec` in ConLeche/Model/Inductives/GenWalkBlkRun.lean (and GenWalkOutRun, GenWal (`:448`)
+    ('ConLeche.Model.Inductives.GenCallData', 'ConLeche.Model.Inductives.GenCallKit'),
+    # ConLeche.Model.Inductives.GenNodeListOpenRun -> ConLeche.Model.Inductives.GenNodeFamFit: Unknown identifier `genRun_nodeFrameTie_placed` in ConLeche/Model/Inductives/GenWalkDerRun.lean (`:1456`)
+    ('ConLeche.Model.Inductives.GenNodeListOpenRun', 'ConLeche.Model.Inductives.GenNodeFamFit'),
+    # ConLeche.Model.Inductives.NodePlacedRun -> ConLeche.Model.Inductives.GenNodeFamFit: Unknown identifier `genRun_nodeFrameTie_placed` in ConLeche/Model/Inductives/GenWalkDerRun.lean (`:1456`)
+    ('ConLeche.Model.Inductives.NodePlacedRun', 'ConLeche.Model.Inductives.GenNodeFamFit'),
+    # ConLeche.Model.Inductives.BlockInstall -> ConLeche.Model.Inductives.BlockLfpOk: Unknown identifier `genRun_nodeFrameTie_placed` in ConLeche/Model/Inductives/GenWalkDerRun.lean (`:1456`)
+    ('ConLeche.Model.Inductives.BlockInstall', 'ConLeche.Model.Inductives.BlockLfpOk'),
+    # ConLeche.Model.Inductives.BlockAccSyn -> ConLeche.Verify.Inductives.PositivityInv: Unknown identifier `genRun_nodeFrameTie_placed` in ConLeche/Model/Inductives/GenWalkDerRun.lean (`:1456`)
+    ('ConLeche.Model.Inductives.BlockAccSyn', 'ConLeche.Verify.Inductives.PositivityInv'),
     # knot_induct₂ (agent/fuelfree): `EnvExt.lean`'s statements name `pureFns` (`knot_ext`),
     # `whnfTelescope` and `reducedFormer` through this; the census attributes them elsewhere.
     # Measured by demoting it alone (unknown identifier `pureFns`,
@@ -993,8 +1090,8 @@ files=[f for f in subprocess.check_output(['git','ls-files','*.lean']).decode().
                             'whitepaper/','pinners/')) and f != 'lakefile.lean']
 mod=lambda f: f[:-5].replace('/','.')
 fileof={mod(f):f for f in files}
-UMBRELLA={'ConLeche.lean','ConLeche/Frontend/Olean.lean','ConLeche/Term.lean','ConLeche/SetModel.lean','ConLeche/Semantics.lean',
-          'ConLeche/Model.lean','ConLeche/Verify/Cached.lean','ConLeche/Verify/Denote.lean',
+UMBRELLA={'ConLeche.lean','ConLeche/Frontend/Olean.lean','ConLeche/SetModel.lean','ConLeche/Semantics.lean',
+          'ConLeche/Model.lean','ConLeche/Verify/Cached.lean',
           'ConLeche/Kernel/Basis.lean','ConLeche/Complete.lean'}
 # frozen: the umbrellas exist to re-export, the classic roots have no `public`
 # keyword, `tests/*` and the PinGen generator are outside the census roots.

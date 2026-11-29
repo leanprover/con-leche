@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecStageRun
-import ConLeche.Model.Env.CanonCrestS
-import ConLeche.Model.Inductives.BlockReadS
+import ConLeche.Model.Env.CanonCrest
+import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Semantics.EvalLift
 
 public section
@@ -13,11 +13,11 @@ public section
 * `fitsS_evalTele_split` — a fit of an `(a + b)`-fold telescope splits at `a`;
 * `ctorSpine_class` — the core: a fitting spine `ys` of a recorded constructor at levels
   `usj` (whose values are the class's assignment `ψ` on the datum's level parameters) has its
-  parameters fitting the datum's (`LfpCtorParsBackS`), its fields fitting the clause's fields
+  parameters fitting the datum's (`LfpCtorParsBack`), its fields fitting the clause's fields
   at the carrier (`ctor_reads_carrier`), lies in the member at its parameters and the result
   indices, and its stored conclusion's index arguments read as those result indices
-  (`LfpResIdxS`);
-* `genFit2_of` — `GenFit2DecLS` (the decoding's converse: the class live, the indices pinned
+  (`LfpResIdx`);
+* `genFit2_of` — `GenFit2DecL` (the decoding's converse: the class live, the indices pinned
   fit the class's index telescope, the application in the class's former).
 -/
 
@@ -85,15 +85,15 @@ theorem fitsS_evalTele_join {M : Name → List Nat → V} {φ : Name → Nat} {�
 
 /-- **A fitting spine of a recorded constructor, read at its class** (the core of the fit
 rows): at levels `usj` whose values are the assignment `ψ` on the datum's level parameters, the
-spine's parameters fit the datum's (`LfpCtorParsBackS`), its fields the clause's fields at the
+spine's parameters fit the datum's (`LfpCtorParsBack`), its fields the clause's fields at the
 carrier (`ctor_reads_carrier`), the application lies in the member at the parameters and the
 result indices, and the stored conclusion's index arguments read as the result indices
-(`LfpResIdxS`). -/
-theorem ctorSpine_class {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+(`LfpResIdx`). -/
+theorem ctorSpine_class {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     (hD : D ∈ m.lfpBlocks) {c j : Nat} (hc : c < D.k) (hj : j < D.nctors c)
     {cv : ConstantVal} {iT : Name}
     (hf : env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT))
-    (hcc : CtorConclS env D) (hpb : LfpCtorParsBackS env m.M D) (hres : LfpResIdxS env m.M D)
+    (hcc : CtorConcl env D) (hpb : LfpCtorParsBack env m.M D) (hres : LfpResIdx env m.M D)
     (hnd : D.lps.Nodup) {φ ψ : Name → Nat} {usj : List Level}
     (husj : usj.length = cv.levelParams.length) (hlv : lv φ usj = D.lps.map ψ) {ys : List V}
     (hyl : ys.length = D.nP + D.nF c j)
@@ -189,11 +189,11 @@ theorem ctorSpine_class {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
 parameters and fields fitting the clause's fields at the carrier, the spine fits the stored
 type at levels `usj` (valued as `ψ` on the datum's level parameters), is spine-ok, and reads as
 the injection. -/
-theorem ctorSpine_forward {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+theorem ctorSpine_forward {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     (hD : D ∈ m.lfpBlocks) {c j : Nat} (hc : c < D.k) (hj : j < D.nctors c)
     {cv : ConstantVal} {iT : Name}
     (hf : env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT))
-    (hcc : CtorConclS env D) {φ ψ : Name → Nat} {usj : List Level}
+    (hcc : CtorConcl env D) {φ ψ : Name → Nat} {usj : List Level}
     (husj : usj.length = cv.levelParams.length) (hlv : lv φ usj = D.lps.map ψ) {ps fs : List V}
     (hp : FitsS (D.params ψ) ps)
     (hfs : FitsS (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) fs) :
@@ -246,39 +246,39 @@ theorem ctorSpine_forward {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
   rw [show lv φ usj = D.lps.map ψ from hlv]
   exact hct'
 
-/-! ## 3. The decoding's converse (`GenFit2DecLS`) -/
+/-! ## 3. The decoding's converse (`GenFit2DecL`) -/
 
 section Fit2
 
-variable {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V} {K : Nat}
-  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFamS V mC.M K nT}
+variable {envC env : Env} (mC : EnvModel V envC) {M' : Name → List Nat → V} {K : Nat}
+  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFam V mC.M K nT}
 
-/-- **The fired constructor's spine at its class's frame** (the parameters of `RuleParamsReadS`
+/-- **The fired constructor's spine at its class's frame** (the parameters of `RuleParamsRead`
 are the class's at the prefix). -/
-@[expose] def GenParsReadS (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V mC.M K nT)
+@[expose] def GenParsRead (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFam V mC.M K nT)
     (φ : Name → Nat) (cv : ConstantVal) (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length → ∀ (cnP : Nat) (xs ps : List V),
     cnP = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP → xs.length = rP →
     FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) xs →
-    RuleParamsReadS M' φ cv cnP us rl xs ps →
+    RuleParamsRead M' φ cv cnP us rl xs ps →
     (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c xs = ps
 
-/-- **`GenFit2DecLS` from the constructor's reading at its class** (`ctorSpine_class`): the
-fired spine's parameters are the class's at the prefix (`GenParsReadS`), fit the datum's
-(`LfpCtorParsBackS`), the index pin and `LfpResIdxS` make the pinned indices the result
+/-- **`GenFit2DecL` from the constructor's reading at its class** (`ctorSpine_class`): the
+fired spine's parameters are the class's at the prefix (`GenParsRead`), fit the datum's
+(`LfpCtorParsBack`), the index pin and `LfpResIdx` make the pinned indices the result
 indices, which fit the class's index telescope (`resIdxFit`), and the application lies in the
 member there. -/
 theorem genFit2_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
     {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule} (hc : c < K)
-    (hid : GenCtorIdS env Gm rl c) (hlev : RecRuleLevelsS env rl)
-    (hlvAt : GenLvAtS env Gm φ cv rP rl c)
-    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
-    (hpb : ∀ ψ, LfpCtorParsBackS envC mC.M ((Gm ψ).C.D c))
-    (hres : ∀ ψ, LfpResIdxS envC mC.M ((Gm ψ).C.D c))
+    (hid : GenCtorId env Gm rl c) (hlev : RecRuleLevels env rl)
+    (hlvAt : GenLvAt env Gm φ cv rP rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConcl envC ((Gm ψ).C.D c))
+    (hpb : ∀ ψ, LfpCtorParsBack envC mC.M ((Gm ψ).C.D c))
+    (hres : ∀ ψ, LfpResIdx envC mC.M ((Gm ψ).C.D c))
     (hG : ∀ ψ xs, (Gm ψ).C.G c xs)
     (hnI : ∀ ψ, ((Gm ψ).C.D c).nIdx ((Gm ψ).C.m c) = mI - rP)
-    (hps : GenParsReadS mC M' Gm φ cv rP rl c) :
-    GenFit2DecLS env M' Gm φ cv mI rP rl c := by
+    (hps : GenParsRead mC M' Gm φ cv rP rl c) :
+    GenFit2DecL env M' Gm φ cv mI rP rl c := by
   intro us hus cvj cnP cnF iT hfj usj husj hsub xs ps hxl hxs hpr fs is hfl hil hfit hpin
   obtain ⟨j, hj, hname, hnf, -, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
   obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ (hD (Level.assign cv.levelParams (lv φ us)))
@@ -360,28 +360,28 @@ theorem genFit2_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
 
 end Fit2
 
-/-! ## 4. (T) (`GenExtraTS`) -/
+/-! ## 4. (T) (`GenExtraT`) -/
 
 section ExtraT
 
-variable {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V} {K : Nat}
-  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFamS V mC.M K nT}
+variable {envC env : Env} (mC : EnvModel V envC) {M' : Name → List Nat → V} {K : Nat}
+  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFam V mC.M K nT}
 
 /-- **(T) from the constructor's readings**: a fitting, spine-ok constructor application, no
-point, landing as the major of a fitting recursor spine at a family never `Prop` (`GenNZS`), is
+point, landing as the major of a fitting recursor spine at a family never `Prop` (`GenNZ`), is
 (read at its own levels, `ctorSpine_class` + `ctorSpine_forward`; its width nonzero since it is
 no point, `ctorApp_pt_of_w0`) the injection of its fields, which the major's decoding at the
 class (`carrier_case`, `injFrame`, `mkInj`) makes the class's constructor `j` at the same
 fields; the class's own spine at the comparand levels (`ctorSpine_forward`) has that value. -/
 theorem genExtraT_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
     (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat}
-    {rl : RecRule} (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c)
-    (hnz : GenNZS env M' Gm φ cv mI rP rl c) (hid : GenCtorIdS env Gm rl c)
-    (hlev : RecRuleLevelsS env rl) (hlvAt : GenLvAtS env Gm φ cv rP rl c)
-    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
-    (hpb : ∀ ψ, LfpCtorParsBackS envC mC.M ((Gm ψ).C.D c))
-    (hres : ∀ ψ, LfpResIdxS envC mC.M ((Gm ψ).C.D c)) :
-    GenExtraTS env M' φ cv mI rP rl := by
+    {rl : RecRule} (hc : c < K) (hsp : GenSpine M' Gm φ cv mI rP c)
+    (hnz : GenNZ env M' Gm φ cv mI rP rl c) (hid : GenCtorId env Gm rl c)
+    (hlev : RecRuleLevels env rl) (hlvAt : GenLvAt env Gm φ cv rP rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConcl envC ((Gm ψ).C.D c))
+    (hpb : ∀ ψ, LfpCtorParsBack envC mC.M ((Gm ψ).C.D c))
+    (hres : ∀ ψ, LfpResIdx envC mC.M ((Gm ψ).C.D c)) :
+    GenExtraT env M' φ cv mI rP rl := by
   intro us hus cvj cnP cnF iT hfj hnzj usj husj xs ys hxl hyl hfit hfitj hspj hne
   obtain ⟨j, hj, hname, hnf, -, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
   obtain ⟨hcl0, -, hrd, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ (hD (Level.assign cv.levelParams (lv φ us)))
@@ -438,7 +438,7 @@ theorem genExtraT_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
   have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
   have hcl := hok.cl c hc
   obtain ⟨j', fs', hf', heq⟩ :=
-    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtClsS.idx_of_mem_Is hti) hx
+    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtCls.idx_of_mem_Is hti) hx
   have hca : ctorApp M' φ rl usj ys = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).inj
       ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
       ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j (ys.drop
@@ -480,11 +480,11 @@ theorem genExtraT_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
 
 end ExtraT
 
-/-! ## 5. (U) (`GenExtraUS`) -/
+/-! ## 5. (U) (`GenExtraU`) -/
 
 /-- **The datum's parameters fit the constructor's parameter binders** at levels `usj` valued
-as `ψ` on the datum's level parameters (`LfpCtorReadsS`'s parameter clause). -/
-theorem ctorPars_forward {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
+as `ψ` on the datum's level parameters (`LfpCtorReads`'s parameter clause). -/
+theorem ctorPars_forward {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     (hD : D ∈ m.lfpBlocks) {c j : Nat} (hc : c < D.k) (hj : j < D.nctors c)
     {cv : ConstantVal} {iT : Name}
     (hf : env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT))
@@ -511,14 +511,14 @@ theorem ctorPars_forward {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
 
 section ExtraU
 
-variable {envC env : Env} (mC : EnvModelS V envC) {M' : Name → List Nat → V} {K : Nat}
-  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFamS V mC.M K nT}
+variable {envC env : Env} (mC : EnvModel V envC) {M' : Name → List Nat → V} {K : Nat}
+  {nT : Nat → Nat} {Gm : (Name → Nat) → GenFam V mC.M K nT}
 
 /-- **(U)'s parameter comparisons at the class**: where the constructor application is the
 point, the fired spine's parameters and the class's at the prefix agree wherever neither is
 the point (the plain rule's comparison with the prefix, the nested rule's with the pins, which
 are the class's parameters at the prefix). -/
-@[expose] def GenParsCondS (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFamS V mC.M K nT)
+@[expose] def GenParsCond (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFam V mC.M K nT)
     (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length → ∀ (cnP : Nat) (usj : List Level)
     (xs ys : List V), cnP = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP →
@@ -539,19 +539,19 @@ are the class's parameters at the prefix). -/
 /-- **(U) from the constructor's readings**: at a point constructor application both the
 fired spine's parameters and the class's at the prefix fit the constructor's parameter binders
 (`ctorSpine_class`'s split, `ctorPars_forward`), so the conditional comparisons
-(`GenParsCondS`) make them equal (`FitsS.eq_of_cond_getD`); then the result indices and the
+(`GenParsCond`) make them equal (`FitsS.eq_of_cond_getD`); then the result indices and the
 recursor's indices both fit the class's index telescope there, and the conditional index pin
 makes them equal: the pin holds exactly. -/
 theorem genExtraU_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
     (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat}
-    {rl : RecRule} (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c)
-    (hid : GenCtorIdS env Gm rl c) (hlev : RecRuleLevelsS env rl)
-    (hlvAt : GenLvAtS env Gm φ cv rP rl c)
-    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConclS envC ((Gm ψ).C.D c))
-    (hpb : ∀ ψ, LfpCtorParsBackS envC mC.M ((Gm ψ).C.D c))
-    (hres : ∀ ψ, LfpResIdxS envC mC.M ((Gm ψ).C.D c))
-    (hpc : GenParsCondS mC M' Gm φ cv mI rP rl c) :
-    GenExtraUS env M' φ cv mI rP rl := by
+    {rl : RecRule} (hc : c < K) (hsp : GenSpine M' Gm φ cv mI rP c)
+    (hid : GenCtorId env Gm rl c) (hlev : RecRuleLevels env rl)
+    (hlvAt : GenLvAt env Gm φ cv rP rl c)
+    (hD : ∀ ψ, (Gm ψ).C.D c ∈ mC.lfpBlocks) (hcc : ∀ ψ, CtorConcl envC ((Gm ψ).C.D c))
+    (hpb : ∀ ψ, LfpCtorParsBack envC mC.M ((Gm ψ).C.D c))
+    (hres : ∀ ψ, LfpResIdx envC mC.M ((Gm ψ).C.D c))
+    (hpc : GenParsCond mC M' Gm φ cv mI rP rl c) :
+    GenExtraU env M' φ cv mI rP rl := by
   intro us hus cvj cnP cnF iT hfj usj husj hsub xs ys hxl hyl hfit hfitj hspj hplain hnested
     hpinC hpt
   obtain ⟨j, hj, hname, hnf, -, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))

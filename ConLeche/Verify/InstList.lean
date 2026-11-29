@@ -63,4 +63,15 @@ theorem instSpine_eq_instantiateList :
       congr 2
       simp [hlen']
 
+/-- Bulk instantiation distributes over an application spine. -/
+theorem instantiateList_mkAppN :
+    ∀ (as : List Expr) (f : Expr) (xs : List Expr) (k : Nat),
+      (mkAppN f as).instantiateList xs k
+        = mkAppN (f.instantiateList xs k) (as.map (·.instantiateList xs k))
+  | [], _, _, _ => rfl
+  | a :: as, f, xs, k => by
+    show (mkAppN (.app f a) as).instantiateList xs k = _
+    rw [instantiateList_mkAppN as (.app f a) xs k, instantiateList]
+    rfl
+
 end ConLeche.Expr

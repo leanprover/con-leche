@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Model.Modular.RestrictBase
-import ConLeche.Model.DivModS
-import ConLeche.Model.NatEqsS
+import ConLeche.Model.DivMod
+import ConLeche.Model.NatEqs
 public import ConLeche.Verify.NatOpFrag
 
 public section
@@ -10,8 +10,8 @@ public section
 /-!
 # A context's certified `Nat` operations, read from their sources
 
-The third part of `ctxModel` (`Model/Modular/Restrict.lean`): the context's `NatOpsS` and
-`DivModS`, keyed on the stored name whatever its kind (a context may hold an operation as its
+The third part of `ctxModel` (`Model/Modular/Restrict.lean`): the context's `NatOps` and
+`DivMod`, keyed on the stored name whatever its kind (a context may hold an operation as its
 statement).  What an operation's guard, its dependencies' pins and its recurrences read is its
 `pinFootprint` and itself, all read alike from its own source (`CtxRead.scope`), so the guard,
 the pins and the values the laws read are its source's.
@@ -127,7 +127,7 @@ theorem storedNoLevels_R {c d : Name} (hd : ((R c).find? d).isSome = true)
   obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hd
   exact storedNoLevels_congr (by rw [hci, (S.read.R_sub c d ci hci).1]) h
 
-theorem nat_ops : NatOpsS C MC := by
+theorem nat_ops : NatOps C MC := by
   intro c hcN ci hf
   have hc : c ∈ natOpNames ∨ c ∈ natDivModNames := .inl hcN
   have hn := isSome_of hf
@@ -155,7 +155,7 @@ theorem nat_ops : NatOpsS C MC := by
   rw [S.eval_eq hn (hres _ f1), S.eval_eq hn (hres _ f2)]
   exact hlaws eq hq φ x y hx hy
 
-theorem div_mod : DivModS C MC := by
+theorem div_mod : DivMod C MC := by
   intro c hcN ci hf
   have hc : c ∈ natOpNames ∨ c ∈ natDivModNames := .inr hcN
   have hn := isSome_of hf

@@ -1,380 +1,303 @@
 module
 
-public import ConLeche.Verify.Denote.Lemmas
+public import ConLeche.Model.Env.EnvModel
 public import ConLeche.Model.Rules.IORel
+import ConLeche.Rules.Rel
+import ConLeche.Semantics.Frame
 
 public section
 
 /-!
-# The soundness motives: derivation ⇒ P currency (task #305)
+# The soundness motives over `eval` (task NOTERM, design spike)
 
-One motive per relation of the rules tier, in the currency of
-`Model/Claims.lean` (`interp` equality, `WellDenoted` grading,
-membership), with the claims' own premises — the subject's frame
-(`WScoped`, `looseBVarsBounded`, `LeavesBounded`), its context
-discipline, its reading, its grading where the claim takes it — stated
-at one valuation at a time and conditional on the point where the claim
-is (task #342, L9; the section below), and with THREE deliberate
-strengthenings over the claim statements, all forced by the
-recursive-structure rules (ruling 1):
+The motives of `Model/Rules/Motive.lean`, restated over the one semantics `eval` and the
+invariant `WellDenoted` on `Expr`.  What goes:
 
-1. **Existence form.**  `RedSem` and the two `InferSem`s conclude the
-   reduct's / the type's reading (`∃ ea', denote … e' = some ea'`)
-   instead of taking it as a premise.  A rule like `DefEq.redL` needs
-   the middle term's reading to apply the continuation's motive, and
-   nothing else can supply it: reading totality is part of the main
-   statements.  The dual-success claims follow by
-   `Option.some.inj`.
-2. **The frame in the conclusion.**  `RedSem` and `InferSem` also
-   conclude the reduct's / the type's frame and leaf inclusion, so the
-   continuation's `CtxOkS` is `CtxOkS.of_subset` — the run lemmas
-   `whnfCore_WScoped`/`inferTypeCore_fvarLeaves` become conjuncts of
-   the semantic induction rather than a second induction.
-3. **The grade splits the inference motive**: full grade establishes
-   the subject's grading (`InferClaim`'s shape), io grade consumes it
-   (`InferClaimIO`'s premise form) — the establishment/consumption
-   asymmetry, verbatim.
+* the reading premise `denote … e = some ea` and the existence of the reduct's / type's
+  reading (`∃ ea', denote … e' = some ea'`): `eval` is total, so a reduct and an inferred
+  type always have a value;
+* the context `Δa : List Term`, its satisfaction `Sat V Δa ρ`, the structural discipline
+  `CtxOkS` and the per-valuation leaf grading `LeavesGr`: all four are `FvarsOk M φ σ e`, at
+  the one free-variable valuation `σ` the claim speaks about.
 
-The motives are `@[expose]` because the per-rule lemma files and the
-master induction unfold them.
+What stays: the frame (`Frame`, now `Sem.Frame`) and the leaf inclusion of the conclusion
+(`LeavesSub`), the per-valuation shape, and the conditionality on the point.  Bound variables
+are read at `ρ₀`: every subject is closed (`Frame`'s second conjunct), so the valuation is
+immaterial (`eval_closed`).
+
+The motives are parametrized by the model `M` alone; a rule that reads the environment's laws
+takes the `EnvModel` whose `M` it is.
 -/
 
 namespace ConLeche.Model.Rules
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (Env Expr Name)
-open ConLeche.Rules
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ρ₀)
+open ConLeche.SetTheory.Tower (TeleS FitsS)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-- A subject's syntactic frame — the three scoping premises every
-claim carries. -/
-@[expose] def Frame (d : Nat) (e : Expr) : Prop :=
-  Expr.WScoped d e ∧ e.looseBVarsBounded 0 = true ∧ Expr.LeavesBounded e
-
-/-- A reading is graded under every satisfying valuation. -/
-@[expose] def Graded (V : Type w) [SetTheory V] (Δa : List Term)
-    (ea : Term) : Prop :=
-  ∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea
-
-/-- A reading is a graded type under every satisfying valuation — the
-inferred type's currency (task #342, L5: `IsTy ⟦T⟧`). -/
-@[expose] def GradedTy (V : Type w) [SetTheory V] (Δa : List Term)
-    (ta : Term) : Prop :=
-  ∀ ρ : Nat → V, Sat V Δa ρ → WellDenotedTy V ρ ta
-
-/-- A graded type is graded. -/
-theorem GradedTy.graded {Δa : List Term} {ta : Term}
-    (h : GradedTy V Δa ta) : Graded V Δa ta := fun ρ hρ => (h ρ hρ).1
-
-/-- No new free-variable leaf. -/
-@[expose] def LeavesSub (e' e : Expr) : Prop :=
-  ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves
-
-/-! ## The per-valuation motives (task #342, L9)
-
-Every motive speaks about ONE valuation at a time, as the fragment's
-claims do (`whitepaper/Fragment/Motive.lean`): the subject's grading, its
-leaves' grading (`LeavesGr`) and the context's satisfaction are premises at
-`ρ`, and so are the conclusions.  The context discipline outside `ρ` is the
-structural `CtxOkS`.
-
-`RedSem`, `DefEqSem` and `DefEqListSem` are **conditional on the point**:
-they equate two readings only at a valuation where neither is the point
-(a reduction: where the subject is not).  They say nothing about proofs,
-which is what lets β fire with no certificate (`Red.beta_sound`).  The
-inference motives are not conditional: an inferred type is a type, never
-the point.
-
-The `…U` motives are the same statements without the point condition.
-Some rules conclude them, a strengthening (ι and the K/`And` rescues,
-`RedSemU`; the λ-telescope congruence, `DefEqLamsSem`), and reach the
-conditional motives through `RedSemU.cond`/`DefEqSemU.cond`. -/
-
-/-- **`Red`'s motive**: a reduction of a framed, readable subject
-preserves the frame and reads; at a valuation where the subject is
-graded and not the point, the reduct is graded and has the same
-interpretation. -/
-@[expose] def RedSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (e e' : Expr) : Prop :=
+/-- **`Red`'s motive**: a reduction of a framed subject preserves the frame and adds no
+leaf; at a valuation where the subject's leaves are placed, the subject is graded and not the
+point, the reduct is graded and has the same value. -/
+@[expose] def RedSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (e e' : Expr) :
+    Prop :=
   Frame d e →
-  ∀ {Δa : List Term} {ea : Term},
-    CtxOkS m φ d Δa e →
-    denote m.acval env φ d e = some ea →
-    Frame d e' ∧ LeavesSub e' e ∧
-      ∃ ea', denote m.acval env φ d e' = some ea' ∧
-        ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d e ρ →
-          WellDenoted V ρ ea → interp V ρ ea ≠ pt →
-          WellDenoted V ρ ea' ∧ interp V ρ ea = interp V ρ ea'
+  Frame d e' ∧ LeavesSub e' e ∧
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+      WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
 
-/-- `RedSem` without the point condition (a strengthening some rules conclude). -/
-@[expose] def RedSemU {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (e e' : Expr) : Prop :=
+/-- `RedSem` without the point condition. -/
+@[expose] def RedSemU (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (e e' : Expr) :
+    Prop :=
   Frame d e →
-  ∀ {Δa : List Term} {ea : Term},
-    CtxOkS m φ d Δa e →
-    denote m.acval env φ d e = some ea →
-    Frame d e' ∧ LeavesSub e' e ∧
-      ∃ ea', denote m.acval env φ d e' = some ea' ∧
-        ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d e ρ →
-          WellDenoted V ρ ea →
-          WellDenoted V ρ ea' ∧ interp V ρ ea = interp V ρ ea'
+  Frame d e' ∧ LeavesSub e' e ∧
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+      WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
 
-/-- **`DefEq`'s motive**: at a valuation where both sides are graded and
-neither is the point, they are equal. -/
-@[expose] def DefEqSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (a b : Expr) : Prop :=
+/-- **`DefEq`'s motive**: at a valuation where both sides are placed and graded and neither is
+the point, they are equal. -/
+@[expose] def DefEqSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (a b : Expr) :
+    Prop :=
   Frame d a → Frame d b →
-  ∀ {Δa : List Term} {aa ba : Term},
-    CtxOkS m φ d Δa a → CtxOkS m φ d Δa b →
-    denote m.acval env φ d a = some aa →
-    denote m.acval env φ d b = some ba →
-    ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d a ρ → LeavesGr m φ d b ρ →
-      WellDenoted V ρ aa → WellDenoted V ρ ba →
-      interp V ρ aa ≠ pt → interp V ρ ba ≠ pt →
-      interp V ρ aa = interp V ρ ba
+  ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
+    WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
+    eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt →
+    eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
 
-/-- `DefEqSem` without the point condition (a strengthening some rules conclude). -/
-@[expose] def DefEqSemU {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (a b : Expr) : Prop :=
-  Frame d a → Frame d b →
-  ∀ {Δa : List Term} {aa ba : Term},
-    CtxOkS m φ d Δa a → CtxOkS m φ d Δa b →
-    denote m.acval env φ d a = some aa →
-    denote m.acval env φ d b = some ba →
-    ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d a ρ → LeavesGr m φ d b ρ →
-      WellDenoted V ρ aa → WellDenoted V ρ ba →
-      interp V ρ aa = interp V ρ ba
-
-/-- **`DefEqLams`' motive** (task #349): UNCONDITIONAL — at a valuation
-where both λ-telescopes are graded they are equal, the point included.
-The innermost level's body-type comparison puts the two bodies in one
-type, whose members are all the point or none, so the bodies' conditional
-claim is an equation; an equation of the bodies at every value of the
-variable is an equation of the λs, so the claim propagates outward with
-no further type comparison (the fragment's `LamsSem`). -/
-@[expose] def DefEqLamsSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (a b : Expr) : Prop :=
-  Frame d a → Frame d b →
-  ∀ {Δa : List Term} {aa ba : Term},
-    CtxOkS m φ d Δa a → CtxOkS m φ d Δa b →
-    denote m.acval env φ d a = some aa →
-    denote m.acval env φ d b = some ba →
-    ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d a ρ → LeavesGr m φ d b ρ →
-      WellDenoted V ρ aa → WellDenoted V ρ ba →
-      interp V ρ aa = interp V ρ ba
-
-/-- **`Infer`'s motive at the full grade** — establishment: the
-subject's grading is a conclusion; the type is a graded type
-(`WellDenotedTy`: its denotation is a type). -/
-@[expose] def InferSemFull {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (e t : Expr) : Prop :=
+/-- **`Infer`'s motive at the full grade**: the subject's grading is a conclusion, the type is
+a graded type holding the subject. -/
+@[expose] def InferSemFull (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (e t : Expr) :
+    Prop :=
   Frame d e →
-  ∀ {Δa : List Term} {ea : Term},
-    CtxOkS m φ d Δa e →
-    denote m.acval env φ d e = some ea →
-    Frame d t ∧ LeavesSub t e ∧
-      ∃ ta, denote m.acval env φ d t = some ta ∧
-        ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d e ρ →
-          WellDenoted V ρ ea ∧ WellDenotedTy V ρ ta ∧
-            interp V ρ ea ∈ˢ interp V ρ ta
+  Frame d t ∧ LeavesSub t e ∧
+    ∀ σ : Nat → V, FvarsOk M φ σ e →
+      WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
-/-- **`Infer`'s motive at the io grade** — consumption: the subject's
-grading is a premise (`InferClaimIO`'s premise form), and the claim is
-the hereditary `IORel` of task #346 (`IORel.lean`), keyed on the type's
-syntax: at Lean's `infer_only` (no argument check at an application) an
-io-inferred type need not hold its term.  At a subject whose head is
-no λ and no `let` (`Expr.ioNeutral`) the claim is not hereditary
-(`IORelN`): η's consumer. -/
-@[expose] def InferSemIO {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (e t : Expr) : Prop :=
+/-- `DefEqSem` without the point condition. -/
+@[expose] def DefEqSemU (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (a b : Expr) :
+    Prop :=
+  Frame d a → Frame d b →
+  ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
+    WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
+    eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
+
+/-- **`DefEqLams`' motive**: unconditional, the point included (the innermost body-type
+comparison puts the two bodies in one type). -/
+@[expose] def DefEqLamsSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (a b : Expr) :
+    Prop :=
+  DefEqSemU M φ d a b
+
+/-- **`Infer`'s motive at the io grade**: the subject's grading is a premise; the claim is the
+hereditary `IORelN` at the io-inferred type (`Model/Rules/IORel.lean`). -/
+@[expose] def InferSemIO (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (e t : Expr) :
+    Prop :=
   Frame d e →
-  ∀ {Δa : List Term} {ea : Term},
-    CtxOkS m φ d Δa e →
-    denote m.acval env φ d e = some ea →
-    Frame d t ∧ LeavesSub t e ∧
-      ∃ ta, denote m.acval env φ d t = some ta ∧
-        ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d e ρ →
-          WellDenoted V ρ ea → IORelN m φ d e t ρ (interp V ρ ea)
+  Frame d t ∧ LeavesSub t e ∧
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+      IORelN M φ σ ρ₀ e t (eval M φ σ ρ₀ e)
 
-/-- **A proposition's io claim is the point** (proof irrelevance at the
-io grade): at every satisfying valuation, a value satisfying the io
-claim at the type `T` is the point.  What the io inference of `T`'s
-own sort, reducing to `Prop`, gives (`Sound.lean`, `prop_pt_io`): the
-member half by the type's sort, the hereditary half by the ∀'s body's
-sort, at the hereditary clause's witness. -/
-@[expose] def PropPt {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (T : Expr) : Prop :=
+/-- The grade-dispatched inference motive. -/
+@[expose] def InferSem (M : Name → List Nat → V) (φ : Name → Nat) :
+    ConLeche.Rules.Grade → Nat → Expr → Expr → Prop
+  | .full, d, e, t => InferSemFull M φ d e t
+  | .io, d, e, t => InferSemIO M φ d e t
+
+/-- **A proposition's io claim is the point** (proof irrelevance at the io grade). -/
+@[expose] def PropPt (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (T : Expr) : Prop :=
   Frame d T →
-  ∀ {Δa : List Term} {ta : Term},
-    CtxOkS m φ d Δa T →
-    denote m.acval env φ d T = some ta →
-    ∀ (ρ : Nat → V) (v : V), Sat V Δa ρ → LeavesGr m φ d T ρ →
-      IORel m φ d T ρ v → v = pt
+  ∀ (σ : Nat → V) (v : V), FvarsOk M φ σ T → IORel M φ σ ρ₀ T v → v = pt
 
-/-- **The guard rows' motive** (`GuardRows`): each row's io claim, its
-type's reduction to a sort, and that sort's vanishing with `guardSort`. -/
-@[expose] def GuardRowsSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
+/-- **The guard rows' motive** (`GuardRows`). -/
+@[expose] def GuardRowsSem {env : Env} (M : Name → List Nat → V) (φ : Name → Nat)
     (guardSort : Level) (rows : List (Nat × Expr)) : Prop :=
-  ∀ p ∈ rows, ∃ (t : Expr) (u : Level), InferSemIO m φ p.1 p.2 t ∧ RedSem m φ p.1 t (.sort u) ∧
-    Red env p.1 t (.sort u) ∧ Level.zeroWhereZero guardSort u = true
+  ∀ p ∈ rows, ∃ (t : Expr) (u : Level), InferSemIO M φ p.1 p.2 t ∧
+    RedSem M φ p.1 t (.sort u) ∧ ConLeche.Rules.Red env p.1 t (.sort u) ∧
+    Level.zeroWhereZero guardSort u = true
 
-/-- **A projection's guard's motive** (`ProjGuard`): at a stored constructor, the
-typing law's premise. -/
-@[expose] def ProjGuardSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (entry : ProjEntry) (us : List Level) : Prop :=
-  ∀ (cvC : ConstantVal) (nP nF : Nat) (iT : Name),
+/-- **A projection's guard's motive** (`ProjGuard`): at a stored constructor, the typing
+law's premise. -/
+@[expose] def ProjGuardSem (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
+    (entry : ConLeche.ProjEntry) (us : List Level) : Prop :=
+  ∀ (cvC : ConLeche.ConstantVal) (nP nF : Nat) (iT : Name),
     env.find? entry.ctor = some (.ctorInfo cvC nP nF iT) → us.length = cvC.levelParams.length →
     (∀ cvT caps, env.find? entry.structName = some (.indInfo cvT caps) →
       us.length = cvT.levelParams.length) →
-    TowerGuardAt m φ entry us cvC
+    TowerGuardAt env M φ entry us cvC
 
-/-- **The walk to a sort's motive** (`FormerSort`): where the subject is graded its
-value is a tower of function spaces over the universe of the walk's sort, unless
-a stage is the point, of which a reduction claims nothing. -/
-@[expose] def FormerSortSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d n : Nat) (e : Expr) (s : Level) : Prop :=
+/-- **The walk to a sort's motive** (`FormerSort`). -/
+@[expose] def FormerSortSem (M : Name → List Nat → V) (φ : Name → Nat) (d n : Nat) (e : Expr)
+    (s : Level) : Prop :=
   Frame d e →
-  ∀ {Δa : List Term} {ea : Term},
-    CtxOkS m φ d Δa e →
-    denote m.acval env φ d e = some ea →
-    ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d e ρ → WellDenoted V ρ ea →
-      TowerEndsPt n (interp V ρ ea) (s.eval φ)
+  ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+    TowerEndsPt n (eval M φ σ ρ₀ e) (s.eval φ)
 
-/-- **The ι case split's motive** (`IotaCase`): off a K rule, `false` means the
-family is never `Prop` at the levels. -/
-@[expose] def IotaCaseSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (isK : Bool) (cvj : ConstantVal) (us : List Level) (c3 : Bool) : Prop :=
-  c3 = false → isK = false → FamNZ (V := V) m.acval env φ cvj us
+/-- **The ι case split's motive** (`IotaCase`). -/
+@[expose] def IotaCaseSem (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (isK : Bool)
+    (cvj : ConLeche.ConstantVal) (us : List Level) (c3 : Bool) : Prop :=
+  c3 = false → isK = false → FamNZ env M φ cvj us
 
-/-- The grade-dispatched inference motive. -/
-@[expose] def InferSem {env : Env} (m : EnvModel V env) (φ : Name → Nat) :
-    Grade → Nat → Expr → Expr → Prop
-  | .full, d, e, t => InferSemFull m φ d e t
-  | .io, d, e, t => InferSemIO m φ d e t
+/-- **The arity-checked telescope's motive**: where the spine's values are graded, the
+head's value `f` lies in the telescope's value, its application clauses hold along the spine
+and the application is not the point, the spine fits the telescope and the residual is
+graded. -/
+@[expose] def TeleAritySem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (ty : Expr)
+    (args : List Expr) : Prop :=
+  Frame d ty → (∀ x ∈ args, Frame d x) →
+  (ty.stripPis args.length).isSome = true ∧
+  ∀ σ : Nat → V, FvarsOk M φ σ ty → (∀ x ∈ args, FvarsOk M φ σ x) →
+    WellDenoted M φ σ ρ₀ ty → (∀ x ∈ args, WellDenoted M φ σ ρ₀ x) →
+    ∀ f : V, f ∈ˢ eval M φ σ ρ₀ ty → SpineOk f (args.map (eval M φ σ ρ₀)) →
+      appList f (args.map (eval M φ σ ρ₀)) ≠ pt →
+      FitsS (evalTele M φ σ args.length ρ₀ ty) (args.map (eval M φ σ ρ₀)) ∧
+        WellDenoted M φ σ (pushList (args.map (eval M φ σ ρ₀)) ρ₀) (piBody args.length ty)
 
-/-- **The arity-checked telescope's motive**: a spine of the subject
-whose head's telescope has the spine's syntactic arity fits the
-telescope's reading, substitution-peeling, where the spine is graded,
-its head a member of the telescope's reading and the application not
-the point ("not pt" source (2): a reduction claims nothing of a redex
-that is the point) — premises exactly there. -/
-@[expose] def TeleAritySem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (ty : Expr) (args : List Expr) : Prop :=
-  Frame d ty →
-  ∀ {Δa : List Term} {Ta fa : Term} {vs : List Term},
-    CtxOkS m φ d Δa ty →
-    denote m.acval env φ d ty = some Ta →
-    (∀ x ∈ args, Frame d x ∧ CtxOkS m φ d Δa x) →
-    DenoteSpine m.acval env φ d args vs →
-    ∃ resta : Term,
-      ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d ty ρ →
-        (∀ x ∈ args, LeavesGr m φ d x ρ) →
-        WellDenoted V ρ Ta → (∀ x ∈ vs, WellDenoted V ρ x) →
-        (WellDenoted V ρ (Term.mkAppN fa vs) ∧
-            interp V ρ fa ∈ˢ interp V ρ Ta ∧
-            interp V ρ (Term.mkAppN fa vs) ≠ pt) →
-        TeleFitPA V ρ Ta vs resta ∧ WellDenoted V ρ resta
+/-- **The checker's substitution-peeling fit** of a spine against a telescope (the old
+`TeleFitPA` with its residual graded): each argument's value lies in its domain instantiated
+at the earlier arguments, and the residual is graded. -/
+@[expose] def PeelFit (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V) :
+    Expr → List Expr → Prop
+  | T, [] => WellDenoted M φ σ ρ₀ T
+  | .forallE A B, a :: as =>
+    eval M φ σ ρ₀ a ∈ˢ eval M φ σ ρ₀ A ∧ PeelFit M φ σ (B.instantiate1 a) as
+  | _, _ :: _ => False
 
-/-- **`CertsF`' motive** (task #342 L10): the full-grade certificate
-ESTABLISHES its arguments' grading (each slot ran `Infer .full`), so,
-unlike `TeleAritySem`, it takes no grading of the spine and concludes it,
-with the fit and the residual's grading. -/
-@[expose] def CertsFSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (ty : Expr) (args : List Expr) : Prop :=
-  Frame d ty →
-  ∀ {Δa : List Term} {Ta : Term} {vs : List Term},
-    CtxOkS m φ d Δa ty →
-    denote m.acval env φ d ty = some Ta →
-    (∀ x ∈ args, Frame d x ∧ CtxOkS m φ d Δa x) →
-    DenoteSpine m.acval env φ d args vs →
-    ∃ resta : Term,
-      ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d ty ρ →
-        (∀ x ∈ args, LeavesGr m φ d x ρ) →
-        WellDenoted V ρ Ta →
-        (∀ x ∈ vs, WellDenoted V ρ x) ∧ TeleFitPA V ρ Ta vs resta ∧
-          WellDenoted V ρ resta
+/-- **`CertsF`' motive**: the full-grade certificate establishes its arguments' grading and
+their substitution-peeling fit. -/
+@[expose] def CertsFSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (ty : Expr)
+    (args : List Expr) : Prop :=
+  Frame d ty → (∀ x ∈ args, Frame d x) →
+  ∀ σ : Nat → V, FvarsOk M φ σ ty → (∀ x ∈ args, FvarsOk M φ σ x) →
+    WellDenoted M φ σ ρ₀ ty →
+    (∀ x ∈ args, WellDenoted M φ σ ρ₀ x) ∧ PeelFit M φ σ ty args
 
-/-- **`DefEqList`'s motive**: the walk's LENGTH, and pointwise `interp`
-equality where neither side is the point.  The length is a conclusion
-of its own because the pointwise equality is only available once both
-lists have been handed over as read spines — and a consumer
-(`Red.iota_sound`'s `.nested` pin block) needs the length to BUILD the
-second spine. -/
-@[expose] def DefEqListSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (as bs : List Expr) : Prop :=
+/-- **`DefEqList`'s motive**: the length, and pointwise equality where neither side is the
+point. -/
+@[expose] def DefEqListSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat)
+    (as bs : List Expr) : Prop :=
   as.length = bs.length ∧
-  ∀ {Δa : List Term} {asa bsa : List Term},
-    (∀ x ∈ as, Frame d x ∧ CtxOkS m φ d Δa x) →
-    (∀ x ∈ bs, Frame d x ∧ CtxOkS m φ d Δa x) →
-    DenoteSpine m.acval env φ d as asa →
-    DenoteSpine m.acval env φ d bs bsa →
-    ∀ ρ : Nat → V, Sat V Δa ρ →
-      (∀ x ∈ as, LeavesGr m φ d x ρ) → (∀ x ∈ bs, LeavesGr m φ d x ρ) →
-      (∀ x ∈ asa, WellDenoted V ρ x) → (∀ x ∈ bsa, WellDenoted V ρ x) →
-      ∀ p ∈ (asa.map (interp V ρ)).zip (bsa.map (interp V ρ)),
-        p.1 ≠ pt → p.2 ≠ pt → p.1 = p.2
+  ((∀ x ∈ as, Frame d x) → (∀ x ∈ bs, Frame d x) →
+    ∀ σ : Nat → V, (∀ x ∈ as, FvarsOk M φ σ x) → (∀ x ∈ bs, FvarsOk M φ σ x) →
+      (∀ x ∈ as, WellDenoted M φ σ ρ₀ x) → (∀ x ∈ bs, WellDenoted M φ σ ρ₀ x) →
+      ∀ p ∈ (as.map (eval M φ σ ρ₀)).zip (bs.map (eval M φ σ ρ₀)),
+        p.1 ≠ pt → p.2 ≠ pt → p.1 = p.2)
 
-/-- **The unit-like motive** (`UnitLike`): at a valuation where the type
-is graded, any two of its members are equal. -/
-@[expose] def UnitLikeSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (T : Expr) : Prop :=
+/-- **The unit-like motive** (`UnitLike`): any two members of the graded type are equal. -/
+@[expose] def UnitLikeSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (T : Expr) :
+    Prop :=
   Frame d T →
-  ∀ {Δa : List Term} {Ta : Term},
-    CtxOkS m φ d Δa T →
-    denote m.acval env φ d T = some Ta →
-    ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d T ρ → WellDenotedTy V ρ Ta →
-      ∀ x y : V, x ∈ˢ interp V ρ Ta → y ∈ˢ interp V ρ Ta → x = y
+  ∀ σ : Nat → V, FvarsOk M φ σ T → WellDenotedTy M φ σ ρ₀ T →
+    ∀ x y : V, x ∈ˢ eval M φ σ ρ₀ T → y ∈ˢ eval M φ σ ρ₀ T → x = y
 
-/-- **The field motive** (`UnitFields`): two spines of `n` values fitting
-the graded telescope are equal. -/
-@[expose] def UnitFieldsSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (tele : Expr) (n : Nat) : Prop :=
+/-- **The field motive** (`UnitFields`): two spines fitting the graded telescope's first `n`
+binders are equal. -/
+@[expose] def UnitFieldsSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (tele : Expr)
+    (n : Nat) : Prop :=
   Frame d tele →
-  ∀ {Δa : List Term} {telea : Term},
-    CtxOkS m φ d Δa tele →
-    denote m.acval env φ d tele = some telea →
-    ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d tele ρ → WellDenoted V ρ telea →
-      ∀ (xs ys : List V) (rx ry : V), xs.length = n → ys.length = n →
-        TeleFit V ρ telea xs rx → TeleFit V ρ telea ys ry → xs = ys
+  ∀ σ : Nat → V, FvarsOk M φ σ tele → WellDenoted M φ σ ρ₀ tele →
+    ∀ xs ys : List V, FitsS (evalTele M φ σ n ρ₀ tele) xs →
+      FitsS (evalTele M φ σ n ρ₀ tele) ys → xs = ys
 
-/-- **The η-expansion's motive** (`DefEqExpand`): two members of the
-graded type are equal. -/
-@[expose] def DefEqExpandSem {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (d : Nat) (a b T : Expr) : Prop :=
+/-- **The η-expansion's motive** (`DefEqExpand`): two members of the graded type are equal. -/
+@[expose] def DefEqExpandSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat)
+    (a b T : Expr) : Prop :=
   Frame d a → Frame d b → Frame d T →
-  ∀ {Δa : List Term} {aa ba Ta : Term},
-    CtxOkS m φ d Δa a → CtxOkS m φ d Δa b → CtxOkS m φ d Δa T →
-    denote m.acval env φ d a = some aa →
-    denote m.acval env φ d b = some ba →
-    denote m.acval env φ d T = some Ta →
-    ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d a ρ → LeavesGr m φ d b ρ →
-      LeavesGr m φ d T ρ →
-      WellDenoted V ρ aa → WellDenoted V ρ ba → WellDenotedTy V ρ Ta →
-      interp V ρ aa ∈ˢ interp V ρ Ta → interp V ρ ba ∈ˢ interp V ρ Ta →
-      interp V ρ aa = interp V ρ ba
+  ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b → FvarsOk M φ σ T →
+    WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b → WellDenotedTy M φ σ ρ₀ T →
+    eval M φ σ ρ₀ a ∈ˢ eval M φ σ ρ₀ T → eval M φ σ ρ₀ b ∈ˢ eval M φ σ ρ₀ T →
+    eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
 
-/-! ### The unconditional motives weaken to the conditional ones -/
+theorem DefEqSemU.cond {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat} {a b : Expr}
+    (h : DefEqSemU M φ d a b) : DefEqSem M φ d a b :=
+  fun hfa hfb σ hσa hσb hga hgb _ _ => h hfa hfb σ hσa hσb hga hgb
 
+theorem DefEqLamsSem.cond {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat} {a b : Expr}
+    (h : DefEqLamsSem M φ d a b) : DefEqSem M φ d a b := DefEqSemU.cond h
 
-theorem RedSemU.cond {env : Env} {m : EnvModel V env} {φ : Name → Nat}
-    {d : Nat} {e e' : Expr} (h : RedSemU m φ d e e') : RedSem m φ d e e' := by
-  intro hf Δa ea hC hea
-  obtain ⟨hf', hsub, ea', hea', hs⟩ := h hf hC hea
-  exact ⟨hf', hsub, ea', hea', fun ρ hρ hL hw _ => hs ρ hρ hL hw⟩
+theorem RedSemU.cond {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat} {e e' : Expr}
+    (h : RedSemU M φ d e e') : RedSem M φ d e e' := fun hf =>
+  let ⟨hf', hs, hr⟩ := h hf
+  ⟨hf', hs, fun σ hσ hg _ => hr σ hσ hg⟩
 
-theorem DefEqSemU.cond {env : Env} {m : EnvModel V env} {φ : Name → Nat}
-    {d : Nat} {a b : Expr} (h : DefEqSemU m φ d a b) : DefEqSem m φ d a b :=
-  fun hfa hfb _ _ _ hCa hCb haa hba ρ hρ hLa hLb hwa hwb _ _ =>
-    h hfa hfb hCa hCb haa hba ρ hρ hLa hLb hwa hwb
+/-! ## The frame kit (model-free) -/
 
-theorem DefEqLamsSem.cond {env : Env} {m : EnvModel V env} {φ : Name → Nat}
-    {d : Nat} {a b : Expr} (h : DefEqLamsSem m φ d a b) : DefEqSem m φ d a b :=
-  fun hfa hfb _ _ _ hCa hCb haa hba ρ hρ hLa hLb hwa hwb _ _ =>
-    h hfa hfb hCa hCb haa hba ρ hρ hLa hLb hwa hwb
+/-- The application's two frames. -/
+theorem Frame.app {d : Nat} {f a : Expr} (h : Frame d (.app f a)) : Frame d f ∧ Frame d a := by
+  obtain ⟨hws, hb, hLb⟩ := h
+  simp only [Expr.WScoped] at hws
+  simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+  exact ⟨⟨hws.1, hb.1, fun l hl => hLb l (by simp [Expr.fvarLeaves, hl])⟩,
+    ⟨hws.2, hb.2, fun l hl => hLb l (by simp [Expr.fvarLeaves, hl])⟩⟩
+
+/-- A head's reduct rebuilds the application's frame. -/
+theorem Frame.app_fn {d : Nat} {f f' a : Expr} (h : Frame d (.app f a)) (hf' : Frame d f')
+    (hsub : LeavesSub f' f) :
+    Frame d (.app f' a) ∧ LeavesSub (.app f' a) (.app f a) := by
+  obtain ⟨hws, hb, hLb⟩ := h
+  obtain ⟨hwf', hbf', hLf'⟩ := hf'
+  simp only [Expr.WScoped] at hws
+  simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+  refine ⟨⟨by simp only [Expr.WScoped]; exact ⟨hwf', hws.2⟩, by
+      simp only [Expr.looseBVarsBounded, Bool.and_eq_true]; exact ⟨hbf', hb.2⟩,
+      fun l hl => ?_⟩, fun l hl => ?_⟩
+  · simp only [Expr.fvarLeaves, List.mem_append] at hl
+    rcases hl with hl | hl
+    · exact hLf' l hl
+    · exact hLb l (by simp [Expr.fvarLeaves, hl])
+  · simp only [Expr.fvarLeaves, List.mem_append] at hl ⊢
+    exact hl.imp (hsub l) id
+
+/-- The two leaf inclusions of an application. -/
+theorem LeavesSub.app_fn {f a : Expr} : LeavesSub f (.app f a) := fun l hl => by
+  simp [Expr.fvarLeaves, hl]
+theorem LeavesSub.app_arg {f a : Expr} : LeavesSub a (.app f a) := fun l hl => by
+  simp [Expr.fvarLeaves, hl]
+theorem LeavesSub.trans {a b c : Expr} (h₁ : LeavesSub a b) (h₂ : LeavesSub b c) :
+    LeavesSub a c := fun l hl => h₂ l (h₁ l hl)
+
+/-- The binder's two frames and two leaf inclusions (λ and ∀ alike). -/
+theorem Frame.binder {d : Nat} {ty body e : Expr}
+    (he : e = .lam ty body ∨ e = .forallE ty body) (h : Frame d e) :
+    Frame d ty ∧ Expr.WScoped d body ∧ body.looseBVarsBounded 1 = true ∧
+      Expr.LeavesBounded body ∧ LeavesSub ty e ∧ LeavesSub body e := by
+  obtain ⟨hws, hb, hLb⟩ := h
+  have hsty : LeavesSub ty e := fun l hl => by
+    rcases he with rfl | rfl <;> simp [Expr.fvarLeaves, hl]
+  have hsb : LeavesSub body e := fun l hl => by
+    rcases he with rfl | rfl <;> simp [Expr.fvarLeaves, hl]
+  rcases he with rfl | rfl <;>
+  · simp only [Expr.WScoped] at hws
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
+    exact ⟨⟨hws.1, hb.1, fun l hl => hLb l (hsty l hl)⟩, hws.2, hb.2,
+      fun l hl => hLb l (hsb l hl), hsty, hsb⟩
+
+/-- The binder body opened at `fvar d`: framed at `d + 1`, its leaves the body's and the
+domain's plus the new one. -/
+theorem Frame.open {d : Nat} {ty body : Expr} (hty : Frame d ty) (hwb : Expr.WScoped d body)
+    (hbb : body.looseBVarsBounded 1 = true) (hLb : Expr.LeavesBounded body) :
+    Frame (d + 1) (body.instantiate1 (.fvar d ty)) :=
+  ConLeche.Semantics.frame_open2 hty.1 hty.2.1 hwb hbb hty.2.2 hLb
+
+/-- A body instantiated at a framed closed term: framed, its leaves the body's and the
+term's. -/
+theorem Frame.inst {d : Nat} {body a : Expr} (hwb : Expr.WScoped d body)
+    (hbb : body.looseBVarsBounded 1 = true) (hLb : Expr.LeavesBounded body) (ha : Frame d a) :
+    Frame d (body.instantiate1 a) ∧
+      ∀ l ∈ (body.instantiate1 a).fvarLeaves, l ∈ body.fvarLeaves ∨ l ∈ a.fvarLeaves := by
+  have hsub := fun l (hl : l ∈ (body.instantiate1 a).fvarLeaves) =>
+    ConLeche.Expr.fvarLeaves_instantiate1 body 0 hl
+  refine ⟨⟨ConLeche.Expr.WScoped.instantiate1_gen ha.1 0 hwb,
+    ConLeche.Expr.looseBVarsBounded_instantiate1_gen ha.2.1 hbb, fun l hl => ?_⟩, hsub⟩
+  rcases hsub l hl with h | h
+  · exact hLb l h
+  · exact ha.2.2 l h
+
+/-- A leaf-free term framed at every depth. -/
+theorem frame_atom {d : Nat} {e : Expr} (h : e.fvarLeaves = [])
+    (hw : Expr.WScoped d e) (hb : e.looseBVarsBounded 0 = true) :
+    Frame d e ∧ ∀ (x : Expr), LeavesSub e x :=
+  ⟨⟨hw, hb, fun l hl => by rw [h] at hl; exact nomatch hl⟩,
+   fun _ l hl => by rw [h] at hl; exact nomatch hl⟩
 
 end ConLeche.Model.Rules

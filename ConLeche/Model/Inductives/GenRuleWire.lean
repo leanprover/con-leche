@@ -1,9 +1,8 @@
 module
 
 public import ConLeche.Model.Inductives.GenExtraRowsTU
-public import ConLeche.Model.Inductives.GenClsSem
 public import ConLeche.Model.Inductives.GenSplitRun
-public import ConLeche.Model.Cover
+import ConLeche.Model.Cover
 
 public section
 
@@ -11,28 +10,28 @@ public section
 # The decoding row at every width, and the block install's two missing records
 (task NOTERM, wave B, L5 Gen bulk phase 2, G2)
 
-The decoding row `GenRuleDecS` (`GenRecRules.lean`) at a `Prop` class under a large eliminator
+The decoding row `GenRuleDec` (`GenRecRules.lean`) at a `Prop` class under a large eliminator
 (class width `0`, motive universe `ℓ ≠ 0`) — the mechanical port of the old
 `blockRuleDeclaredFit_sq` (`BlockRuleFit.lean`, deleted): the subsingleton criterion under the
-counting guard, NOT a change of `RecRuleLawS`.
+counting guard, NOT a change of `RecRuleLaw`.
 
-* `LfpPropFieldsS` — the old `BlockCtorFacts.srcProp` (`blockCtorFieldProp`/`srcVals_of_fit`) on
+* `LfpPropFields` — the old `BlockCtorFacts.srcProp` (`blockCtorFieldProp`/`srcVals_of_fit`) on
   values: at a `Prop`-valued block a constructor's fields are determined by its result indices,
   at ANY two parameter frames and hole tuples (every field is a truth value, the point, or a
   source of an index argument — the large-elimination criterion the block's check enforces);
-* `GenPropCaseS` — at width `0` under a large eliminator, the class has at most one constructor
+* `GenPropCase` — at width `0` under a large eliminator, the class has at most one constructor
   (the counting guard, the old `genCount`) and the fired constructor's result indices at its OWN
-  parameter frame are the recursor's indices (the ι rule's index pin `IotaIndexPinS` at the
-  point, with `LfpResIdxS`: the old `blockRuleIdxPin_run`/`hpinW`);
-* `GenWidthLS` — the width row reduced to the motive universe: `ℓ ≠ 0`, or the `ℓ = 0` route;
-* `genRuleDecS_all` — `GenRuleDecS` at every width from `GenCtorFitS` (the fired constructor
-  read at its class, `GenExtraRowsTU.lean`), `GenDeclTeleS`, `GenWidthLS`, and, at width `0`,
-  `GenPropCaseS` and `LfpPropFieldsS`: the fired major lies in the carrier at the prefix and the
+  parameter frame are the recursor's indices (the ι rule's index pin `IotaIndexPin` at the
+  point, with `LfpResIdx`: the old `blockRuleIdxPin_run`/`hpinW`);
+* `GenWidthL` — the width row reduced to the motive universe: `ℓ ≠ 0`, or the `ℓ = 0` route;
+* `genRuleDecS_all` — `GenRuleDec` at every width from `GenCtorFit` (the fired constructor
+  read at its class, `GenExtraRowsTU.lean`), `GenDeclTele`, `GenWidthL`, and, at width `0`,
+  `GenPropCase` and `LfpPropFields`: the fired major lies in the carrier at the prefix and the
   recursor's index tuple (the split), decodes there (`carrier_case`), the decoding is the rule's
   constructor (at most one) at fields with the same result indices, hence the same fields.
 
-The two block-install records the lane still takes (`LfpResIdxS`, `GenDeclRun.lean`; `LfpCtorParsBackS`) are stated
-here exactly, for `LfpCtorReadsS` to carry.
+The two block-install records the lane still takes (`LfpResIdx`, `GenDeclRun.lean`; `LfpCtorParsBack`) are stated
+here exactly, for `LfpCtorReads` to carry.
 -/
 
 namespace ConLeche.Model
@@ -47,9 +46,9 @@ variable {V : Type w} [SetTheory V]
 /-! ## 1. The block install's records -/
 
 /-- **A recorded constructor's parameter binders fit only at the block's parameters** (the
-converse of `LfpCtorReadsS`'s parameter clause): a spine fitting the stored constructor type's
+converse of `LfpCtorReads`'s parameter clause): a spine fitting the stored constructor type's
 first `nP` binders fits the block's parameter telescope. -/
-@[expose] def LfpCtorParsBackS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
+@[expose] def LfpCtorParsBack (env : Env) (M : Name → List Nat → V) (D : LfpDatum V) : Prop :=
   ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ (cv : ConstantVal) (iT : Name),
     env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) →
     ∀ (ψ : Name → Nat) (ps : List V), (cv.type.stripPis D.nP).isSome = true →
@@ -61,7 +60,7 @@ field spines, at any two parameter frames and the carrier's holes there, with eq
 indices, are equal.  (At the carrier: a recursive field's type is then a truth value; at an
 arbitrary hole tuple it is not.)
 -/
-@[expose] def LfpPropFieldsS (D : LfpDatumS V) : Prop :=
+@[expose] def LfpPropFields (D : LfpDatum V) : Prop :=
   ∀ (ψ : Name → Nat), D.w ψ = 0 → ∀ m, m < D.N → ∀ j, j < D.nctors m →
   ∀ (ps ps' : List V) (fs fs' : List V),
     FitsS (D.params ψ) ps → FitsS (D.params ψ) ps' →
@@ -76,17 +75,17 @@ arbitrary hole tuple it is not.)
 section Dec
 
 variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
-  {Gm : (Name → Nat) → GenFamS V Mc K nT}
+  {Gm : (Name → Nat) → GenFam V Mc K nT}
 
 /-- **The width row, by the motive universe**: a large eliminator, or the `ℓ = 0` route (the
 right-hand side in the recursor's body). -/
-@[expose] def GenWidthLS (M' : Name → List Nat → V) (env₃ : Env)
-    (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
+@[expose] def GenWidthL (M' : Name → List Nat → V) (env₃ : Env)
+    (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
     (rl : RecRule) (c : Nat) : Prop :=
-  RuleSpineS env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
+  RuleSpine env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
     (Gm (Level.assign cv.levelParams (lv φ us))).ℓ ≠ 0 ∨
       ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
-        (ParamsAgreeS M' φ cv us rl usj xs ys cnP mI rP →
+        (ParamsAgree M' φ cv us rl usj xs ys cnP mI rP →
           appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
             (xs.take rP ++ ys.drop cnP) ∈ˢ
           (Gm (Level.assign cv.levelParams (lv φ us))).B c
@@ -95,10 +94,10 @@ right-hand side in the recursor's body). -/
 /-- **The `Prop` class under a large eliminator** (the old counting guard `genCount` and index
 pin `hpinW`): at class width `0` and `ℓ ≠ 0` the class has at most one constructor, and the
 fired constructor's result indices at its own parameter frame are the recursor's indices. -/
-@[expose] def GenPropCaseS (M' : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
-    (rd : ClassRead) (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat) (cv : ConstantVal)
+@[expose] def GenPropCase (M' : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
+    (rd : ClassRead) (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal)
     (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
-  RuleSpineS env₃ M' φ cv mI rP rl fun us _ xs ys cnP =>
+  RuleSpine env₃ M' φ cv mI rP rl fun us _ xs ys cnP =>
     let G := Gm (Level.assign cv.levelParams (lv φ us))
     (G.C.D c).w (G.C.ψ c) = 0 → G.ℓ ≠ 0 →
     ∀ j, (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
@@ -108,19 +107,19 @@ fired constructor's result indices at its own parameter frame are the recursor's
           ((G.C.D c).holes (G.C.ψ c) (ys.take cnP) ((G.C.D c).carrier (G.C.ψ c) (ys.take cnP)))
           (ys.drop cnP) = xs.drop rP
 
-/-- **`GenRuleDecS` at every width** (the old `blockRuleDeclaredFit_any`): injectivity at a
+/-- **`GenRuleDec` at every width** (the old `blockRuleDeclaredFit_any`): injectivity at a
 nonzero width, the subsingleton criterion at width `0` under a large eliminator, the `ℓ = 0`
 route otherwise. -/
 theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : ClassGen} {rd : ClassRead}
     (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP : Nat} {rl : RecRule}
-    {c : Nat} (hc : c < K) (hsp : GenSpineS M' Gm φ cv mI rP c)
-    (hfitC : GenCtorFitS M' env₃ g rd Gm φ cv mI rP rl c)
-    (htele : GenDeclTeleS M' g rd Gm rP c)
-    (hw : GenWidthLS M' env₃ Gm φ cv mI rP rl c)
-    (hprop : GenPropCaseS M' env₃ g rd Gm φ cv mI rP rl c)
+    {c : Nat} (hc : c < K) (hsp : GenSpine M' Gm φ cv mI rP c)
+    (hfitC : GenCtorFit M' env₃ g rd Gm φ cv mI rP rl c)
+    (htele : GenDeclTele M' g rd Gm rP c)
+    (hw : GenWidthL M' env₃ Gm φ cv mI rP rl c)
+    (hprop : GenPropCase M' env₃ g rd Gm φ cv mI rP rl c)
     (hpf : ∀ (ψ : Name → Nat) (xs : List V) (i : V), (Gm ψ).ℓ ≠ 0 → i ∈ˢ (Gm ψ).C.Is xs c →
-      ((Gm ψ).C.D c).w ((Gm ψ).C.ψ c) = 0 → LfpPropFieldsS ((Gm ψ).C.D c)) :
-    GenRuleDecS M' Mc env₃ g rd Gm φ cv mI rP rl c := by
+      ((Gm ψ).C.D c).w ((Gm ψ).C.ψ c) = 0 → LfpPropFields ((Gm ψ).C.D c)) :
+    GenRuleDec M' Mc env₃ g rd Gm φ cv mI rP rl c := by
   intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
   rcases hw us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj with
     hℓ | hprop0
@@ -136,7 +135,7 @@ theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : Class
   have hcl := hok.cl c hc
   rw [hci] at hx
   obtain ⟨j', fs', hf', heq⟩ :=
-    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtClsS.idx_of_mem_Is hti) hx
+    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtCls.idx_of_mem_Is hti) hx
   have hpl : (xs.take rP).length = rP := by
     rw [List.length_take, hxl, Nat.min_eq_left]
     have hmI := hsp.1
@@ -168,7 +167,7 @@ theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : Class
                 ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
                 ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP)))) fs'
           = xs.drop rP :=
-        TgtClsS.eq_of_projS_tupOf hok hc hl his hri' fun l hl' => hf'.2.2.2 l hl'
+        TgtCls.eq_of_projS_tupOf hok hc hl his hri' fun l hl' => hf'.2.2.2 l hl'
       have hfe := hpf _ _ _ hℓ hti hw0 _ hw0 _ (hok.lt_N hc) j' hf'.1 _ _ _ _ hpC hl.2 hfsC hf'.2.1
         (hres.trans hre.symm)
       rw [hfe]
@@ -208,16 +207,16 @@ theorem evalTele_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : 
     congr 1; funext _
     exact evalTele_congr_M_rnf hM n ρ (e := .bvar 0) rfl
 
-/-- **`GenDeclTeleS` from the declared readings** (`GenDeclS.fit_iff`, `GenSplitRun.lean`, at the
+/-- **`GenDeclTele` from the declared readings** (`GenDecl.fit_iff`, `GenSplitRun.lean`, at the
 constructors' model) moved to any model agreeing with it on `env`, the declared types resolving
 there (`RNF`). -/
-theorem genDeclTele_of_decl {env : Env} {m : EnvModelS V env} {K : Nat} {nT : Nat → Nat}
-    {Gm : (Name → Nat) → GenFamS V m.M K nT} {M' : Name → List Nat → V} {g : ClassGen}
+theorem genDeclTele_of_decl {env : Env} {m : EnvModel V env} {K : Nat} {nT : Nat → Nat}
+    {Gm : (Name → Nat) → GenFam V m.M K nT} {M' : Name → List Nat → V} {g : ClassGen}
     {rd : ClassRead} {c : Nat} (hag : AgreeOn env m.M M')
-    (hdecl : ∀ ψ j, j < (Gm ψ).C.nCt c → GenDeclS m ψ g rd (Gm ψ).C c j)
+    (hdecl : ∀ ψ j, j < (Gm ψ).C.nCt c → GenDecl m ψ g rd (Gm ψ).C c j)
     (hrnf : ∀ j, j < (g.ctors.getD (genClsOf rd c) []).length →
       RNF env (genCtorAt g rd c j).tyD) :
-    GenDeclTeleS M' g rd Gm g.pre.length c := by
+    GenDeclTele M' g rd Gm g.pre.length c := by
   intro ψ pre j hxj hj hl hpl fs hfs
   have hjl : j < (g.ctors.getD (genClsOf rd c) []).length :=
     (List.getElem?_eq_some_iff.mp hxj).1
@@ -227,7 +226,7 @@ theorem genDeclTele_of_decl {env : Env} {m : EnvModelS V env} {K : Nat} {nT : Na
 /-! ## 4. The rule's levels row at a run -/
 
 omit [SetTheory V] in
-/-- **`RecRuleLevelsS` at a new rule of a run**: a member rule fires `.plain`; an outside rule
+/-- **`RecRuleLevels` at a new rule of a run**: a member rule fires `.plain`; an outside rule
 fires `.nested` at its major's levels, whose count is the constructor's level count
 (`hout`, the outside class's record). -/
 theorem genRuleLevels_of {envI envC : Env} {pp : ConLeche.BlockShape} {nb : Bool}
@@ -245,7 +244,7 @@ theorem genRuleLevels_of {envI envC : Env} {pp : ConLeche.BlockShape} {nb : Bool
         some (.ctorInfo cvj cnP cnF iT) →
       (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default).lvls.length =
         cvj.levelParams.length) :
-    RecRuleLevelsS (ConLeche.consBlockRecsT pp 0 out envC) rl := by
+    RecRuleLevels (ConLeche.consBlockRecsT pp 0 out envC) rl := by
   obtain ⟨c, t, gty, -, ht, hidx, -, hci, -, hM, -⟩ := R.new_find hf hn
   have hrules : rules = ConLeche.generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 := by
     injection hci
@@ -264,13 +263,13 @@ theorem genRuleLevels_of {envI envC : Env} {pp : ConLeche.BlockShape} {nb : Bool
 
 /-! ## 5. A run's class readings, and the class datum's levels -/
 
-/-- **Every class of a run is read** (`GenClsReadS`): a member class from the block's link, an
+/-- **Every class of a run is read** (`GenClsRead`): a member class from the block's link, an
 outside class from its record (the case split of `genFamOf_split_run`). -/
-theorem genClsReadS_run {envC : Env} {mC : EnvModelS V envC} {g : ClassGen} {rd : ClassRead}
-    {K : Nat} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal} (hg : ClassGenScoped g) (hL : GenBlockLinkS mC g rd K DB)
-    (hO : GenOutLinkS mC g rd K DB Dc mc cvc) (ψ : Name → Nat) {c : Nat} (hc : c < K) :
-    GenClsReadS mC ψ g rd (genClsS mC.M ψ g rd DB Dc mc cvc) c := by
+theorem genClsReadS_run {envC : Env} {mC : EnvModel V envC} {g : ClassGen} {rd : ClassRead}
+    {K : Nat} {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} (hg : ClassGenScoped g) (hL : GenBlockLink mC g rd K DB)
+    (hO : GenOutLink mC g rd K DB Dc mc cvc) (ψ : Name → Nat) {c : Nat} (hc : c < K) :
+    GenClsRead mC ψ g rd (genCls mC.M ψ g rd DB Dc mc cvc) c := by
   cases hm : (genCi g rd c).member with
   | some t => exact genClsReadS_member hg hL hc hm
   | none =>
@@ -278,8 +277,8 @@ theorem genClsReadS_run {envC : Env} {mC : EnvModelS V envC} {g : ClassGen} {rd 
     exact genClsReadS_out hm hrec hul hlen hix (hids ψ)
 
 /-- **An owned recorded block's level parameters are distinct** (`LfpOwn.lvlNodup` at a member,
-whose stored levels are the block's by `LfpReadsS`). -/
-theorem lfpOwn_lps_nodup {env : Env} {m : EnvModelS V env} {D : LfpDatumS V}
+whose stored levels are the block's by `LfpReads`). -/
+theorem lfpOwn_lps_nodup {env : Env} {m : EnvModel V env} {D : LfpDatum V}
     (hD : D ∈ m.lfpBlocks) (hown : LfpOwn env D) {mm : Nat} (hmm : mm < D.k) : D.lps.Nodup := by
   obtain ⟨cv, caps, hf, hnd⟩ := hown.lvlNodup mm hmm
   obtain ⟨cv', caps', hf', hl', -⟩ := (m.lfp_ok D hD).2.2.1 mm hmm

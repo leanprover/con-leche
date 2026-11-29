@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Verify.EnvGuards
+public import ConLeche.Kernel.Checker
 public import ConLeche.Verify.NatOpFrag
 
 public section
@@ -16,7 +17,6 @@ shared tier (task #148 T6).
 
 namespace ConLeche.Verify
 
-open ConLeche.Term
 
 /-! ## The two shapes, uniformly
 

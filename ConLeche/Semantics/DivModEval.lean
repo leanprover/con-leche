@@ -1,7 +1,8 @@
 module
 
+import ConLeche.Verify.Level
+import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.DivModInv
-import ConLeche.Verify.Denote
 import ConLeche.Verify.Shift
 public import ConLeche.Verify.InferLeaves
 public import ConLeche.SetTheory.Basic
@@ -15,7 +16,7 @@ The syntactic and `V`-generic half of the div/mod certificates: the two
 `substConst0` invariances, the pinned-type inversions, the applied
 form's leaf lemmas, the `dmLeavesOk` decision procedure, the frame's
 well-scopedness lemmas and `dmEvalV`, the statement fragment's value
-at a valuation of the heads.  None of them mentions `denote`
+at a valuation of the heads.  None of them mentions a model
 or a relation of the `Infer`/`DefEq` family: `dmEvalV` is `SetTheory`
 evaluation over an abstract `val : Name → W`, and the rest is `Expr`
 syntax.  `Model/DivModCert.lean` builds its certificate discharges on
@@ -25,7 +26,7 @@ them.
 universe w
 
 namespace ConLeche.Semantics
-open ConLeche.Term ConLeche.Verify SetTheory
+open SetTheory
 
 variable {V : Type w} [SetTheory V]
 

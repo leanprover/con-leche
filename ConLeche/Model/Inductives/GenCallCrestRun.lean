@@ -1,32 +1,32 @@
 module
 
-public import ConLeche.Model.Inductives.GenClsData
-public import ConLeche.Model.Inductives.GenFrameS
-import ConLeche.Model.Inductives.GenRuleDecS
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Model.Inductives.GenClsData
+public import ConLeche.Model.Inductives.GenFrame
+import ConLeche.Model.Inductives.GenRuleDec
+import ConLeche.Verify.IndFrame
 
 public section
 
 /-!
 # The generated calls land in their hole, at a plain block (task NOTERM, Gen bulk G11)
 
-`GenCallCrestS` (`GenClsData.lean`, the one row `genClsS_classInd` — the class induction at a
+`GenCallCrest` (`GenClsData.lean`, the one row `genClsS_classInd` — the class induction at a
 block whose recursors' classes are all members — asks of the generated calls) at the run's
-family `genIhdS`, reduced to the walked-field row `GenWalkDomS`:
+family `genIhd`, reduced to the walked-field row `GenWalkDom`:
 
 * `genIhdS_x` — an `ih`'s applied field is the decoding's field `i` applied along the `ih`
   telescope (the generator's syntax: the declared fields are opened at the rule prefix, the
   `ih` binders at the rule frame, `setFs` reads them back);
-* `GenWalkDomS` — **the walked field read at the frame is the clause's field domain**: at a hole
+* `GenWalkDom` — **the walked field read at the frame is the clause's field domain**: at a hole
   fit at a tuple `Y`, recursive field `i`'s `ih` telescope fits the callee's index telescope and
   the clause's `i`-th field domain at `Y`'s holes is `∀ a⃗, hole_t (indices)` over the `ih`
   telescope.  This is the positivity walk's content (the walked normal form `x.tyN` of the
-  declared field, its node agreement K.53′ `classFieldsAgree`, and the crest `LfpCtorReadsS`):
+  declared field, its node agreement K.53′ `classFieldsAgree`, and the crest `LfpCtorReads`):
   the old route `genCall_data` / `k53_rename` / `fieldCall_core` read both sides as Terms; on
   values it needs the walk's whnf soundness at the datum entry, a positivity-walk record that has
   no value form yet — so it is the premise, stated exactly;
-* `genCallCrestS_of` — `GenCallCrestS` at a plain block from `GenWalkDomS`, the run's callee
-  facts (`GenRuleRunS.callee`) and the declared field count;
+* `genCallCrestS_of` — `GenCallCrest` at a plain block from `GenWalkDom`, the run's callee
+  facts (`GenRuleRun.callee`) and the declared field count;
 * `genClsS_classInd_walk` — the class induction at a plain block (`hind`) from those.
 -/
 
@@ -61,11 +61,11 @@ theorem genIhdS_x {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGe
     {fvs : List Expr} {res : Expr}
     (hop : ConLeche.openPisAtFvars x.nF x.tyD g.pre.length = some (fvs, res))
     (hxl : xs.length = g.pre.length) (hfl : fs.length = x.nF)
-    {l : Nat} {r : Nat × Nat × Nat} (hr : x.recs[l]? = some r) {q : GenIhS V}
-    (hq : (genIhdS M φ g rd xs c j fs)[l]? = some q) :
+    {l : Nat} {r : Nat × Nat × Nat} (hr : x.recs[l]? = some r) {q : GenIh V}
+    (hq : (genIhd M φ g rd xs c j fs)[l]? = some q) :
     ∀ as, as.length = q.n → q.x as = appList (fs.getD r.1 empty) as := by
   subst hxe
-  unfold genIhdS at hq
+  unfold genIhd at hq
   rw [List.getElem?_map, hr, Option.map_some, Option.some.injEq] at hq
   subst hq
   have hi : r.1 < (genCtorAt g rd c j).nF := ClassCtor.recs_lt (List.mem_of_getElem? hr)
@@ -105,15 +105,15 @@ index arguments fitting the callee's index telescope along its own telescope, an
 field domain `r.1` at `Y`'s holes (after the earlier fields) is `∀ a⃗, hole_{t} (indices)` over
 the `ih` telescope.  Producer: the positivity walk's soundness at the datum entry (the walked
 normal form `x.tyN` of the declared field with the node agreement `classFieldsAgree`, read
-against the canonical crest `LfpCtorReadsS`). -/
-@[expose] def GenWalkDomS (C : TgtClsS V) (K : Nat) (D : LfpDatumS V) (ψ : Name → Nat)
+against the canonical crest `LfpCtorReads`). -/
+@[expose] def GenWalkDom (C : TgtCls V) (K : Nat) (D : LfpDatum V) (ψ : Name → Nat)
     (ps : List V → List V) (g : ClassGen) (rd : ClassRead)
-    (ihd : List V → Nat → Nat → List V → List (GenIhS V)) (xs : List V) : Prop :=
+    (ihd : List V → Nat → Nat → List V → List (GenIh V)) (xs : List V) : Prop :=
   ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ (ps xs)) Y →
     TupleLe D.N (D.idx ψ (ps xs)) Y (D.carrier ψ (ps xs)) →
     ∀ c, c < K → C.Live xs c → ∀ t, t ∈ˢ D.idx ψ (ps xs) (C.m c) →
     ∀ j fs, D.HFits ψ (ps xs) Y t (C.m c) j fs →
-    ∀ (l : Nat) (r : Nat × Nat × Nat) (q : GenIhS V), (genCtorAt g rd c j).recs[l]? = some r →
+    ∀ (l : Nat) (r : Nat × Nat × Nat) (q : GenIh V), (genCtorAt g rd c j).recs[l]? = some r →
       (ihd xs c j fs)[l]? = some q →
       (∀ bs, FitsS q.tele bs → FitsS (D.ids (C.m q.t) ψ (ps xs)) (q.is bs)) ∧
       teleNth (D.fields ψ (C.m c) j (ps xs) (D.holes ψ (ps xs) Y)) r.1 (fs.take r.1) =
@@ -121,20 +121,20 @@ against the canonical crest `LfpCtorReadsS`). -/
 
 /-! ## 3. The own-group landing -/
 
-/-- **`GenCallCrestS` at a plain block**: every class of the family one clause at one frame
-(`hone`), the run's rule facts (`GenRuleRunS`: the declared fields open, the callees are the
+/-- **`GenCallCrest` at a plain block**: every class of the family one clause at one frame
+(`hone`), the run's rule facts (`GenRuleRun`: the declared fields open, the callees are the
 family's), the declared field counts the clause's, and the walked fields read as the clause's
-field domains (`GenWalkDomS`). -/
+field domains (`GenWalkDom`). -/
 theorem genCallCrestS_of {M : Name → List Nat → V} {ψ : Name → Nat} {g : ClassGen}
-    {rd : ClassRead} {C : TgtClsS V} {K : Nat} (hC : C.Ok M K) {D : LfpDatumS V}
+    {rd : ClassRead} {C : TgtCls V} {K : Nat} (hC : C.Ok M K) {D : LfpDatum V}
     {ps : List V → List V}
     (hone : ∀ c, c < K → C.D c = D ∧ C.ψ c = ψ ∧ C.ps c = ps)
     (hG : ∀ c xs, C.G c xs)
-    (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRunS g rd K c j)
+    (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRun g rd K c j)
     (hnF : ∀ c, c < K → ∀ j, j < C.nCt c → (genCtorAt g rd c j).nF = D.nF (C.m c) j)
     {xs : List V} (hxl : xs.length = g.pre.length)
-    (hW : GenWalkDomS C K D ψ ps g rd (genIhdS M ψ g rd) xs) :
-    GenCallCrestS C K D ψ ps (genIhdS M ψ g rd) xs := by
+    (hW : GenWalkDom C K D ψ ps g rd (genIhd M ψ g rd) xs) :
+    GenCallCrest C K D ψ ps (genIhd M ψ g rd) xs := by
   intro Y hY hle c hc hl t ht j fs hf q hq
   obtain ⟨hDc, hψc, hpc⟩ := hone c hc
   have hj : j < C.nCt c := by
@@ -142,7 +142,7 @@ theorem genCallCrestS_of {M : Name → List Nat → V} {ψ : Name → Nat} {g : 
   have R := hrun c hc j hj
   obtain ⟨l, hql⟩ := List.mem_iff_getElem?.mp hq
   have hql' := hql
-  unfold genIhdS at hql'
+  unfold genIhd at hql'
   rw [List.getElem?_map] at hql'
   cases hr : (genCtorAt g rd c j).recs[l]? with
   | none => rw [hr] at hql'; exact nomatch hql'
@@ -170,21 +170,21 @@ theorem genCallCrestS_of {M : Name → List Nat → V} {ψ : Name → Nat} {g : 
     · rw [← hdom]; exact hf.2.1.getD_mem hi empty
 
 /-- **The class induction at a plain block, from the walked fields** (`genClsS_classInd` with its
-`GenCallCrestS` discharged): the run's classes all members, the rule facts, the field counts,
+`GenCallCrest` discharged): the run's classes all members, the rule facts, the field counts,
 the walked-field row. -/
 theorem genClsS_classInd_walk {M : Name → List Nat → V} {ψ : Name → Nat} {g : ClassGen}
-    {rd : ClassRead} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal} {K : Nat} (hC : (genClsS M ψ g rd DB Dc mc cvc).Ok M K)
+    {rd : ClassRead} {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} {K : Nat} (hC : (genCls M ψ g rd DB Dc mc cvc).Ok M K)
     (hmem : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true)
-    (hrun : ∀ c, c < K → ∀ j, j < (genClsS M ψ g rd DB Dc mc cvc).nCt c →
-      GenRuleRunS g rd K c j)
-    (hnF : ∀ c, c < K → ∀ j, j < (genClsS M ψ g rd DB Dc mc cvc).nCt c →
-      (genCtorAt g rd c j).nF = DB.nF ((genClsS M ψ g rd DB Dc mc cvc).m c) j)
+    (hrun : ∀ c, c < K → ∀ j, j < (genCls M ψ g rd DB Dc mc cvc).nCt c →
+      GenRuleRun g rd K c j)
+    (hnF : ∀ c, c < K → ∀ j, j < (genCls M ψ g rd DB Dc mc cvc).nCt c →
+      (genCtorAt g rd c j).nF = DB.nF ((genCls M ψ g rd DB Dc mc cvc).m c) j)
     {xs : List V} (hxl : xs.length = g.pre.length)
-    (hW : GenWalkDomS (genClsS M ψ g rd DB Dc mc cvc) K DB ψ (fun xs => xs.take g.nP) g rd
-      (genIhdS M ψ g rd) xs) :
-    (genClsS M ψ g rd DB Dc mc cvc).ClassInd K
-      (genCallS (genIhdS M ψ g rd xs) (genClsS M ψ g rd DB Dc mc cvc).tupOf) xs :=
+    (hW : GenWalkDom (genCls M ψ g rd DB Dc mc cvc) K DB ψ (fun xs => xs.take g.nP) g rd
+      (genIhd M ψ g rd) xs) :
+    (genCls M ψ g rd DB Dc mc cvc).ClassInd K
+      (genCall (genIhd M ψ g rd xs) (genCls M ψ g rd DB Dc mc cvc).tupOf) xs :=
   genClsS_classInd hC hmem
     (genCallCrestS_of hC (genClsS_one hmem) (fun _ _ => trivial) hrun hnF hxl hW)
 

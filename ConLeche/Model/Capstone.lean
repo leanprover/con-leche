@@ -1,9 +1,9 @@
 module
 
 public import ConLeche.Model.Install
-public import ConLeche.Model.HarvestS
-public import ConLeche.Model.NatStepS
-public import ConLeche.Model.RulesS.Recompose
+public import ConLeche.Model.Harvest
+import ConLeche.Model.NatStep
+public import ConLeche.Model.Rules.Recompose
 
 public section
 
@@ -15,11 +15,11 @@ Two deliverables:
 * **the business end** (`no_constant_of_Empty`, `no_constant_of_False`): an environment model
   stores no constant of type `Empty` (or `False`).  The constant's type law (`const_ty`) puts
   its value in the value of `.const Empty []`, which is `M Empty []`; the stored `Empty` is a
-  copy of its pin (`basis_pinned`), valued `∅` (`pinnedValS`).
+  copy of its pin (`basis_pinned`), valued `∅` (`pinnedVal`).
 * **the claims at an environment** (`checkSound`): the rules tier's environment inputs
-  (`RulesS.RulesInputsS`) are the model's own laws plus the literal tier's rows
+  (`Rules.RulesInputs`) are the model's own laws plus the literal tier's rows
   (`natOpRowS_of`, `natOpHeadS_of`, L4), which hold where an unstored operation is the point
-  (`OffBase`, `Model/Install.lean`); then `RulesS.checkSoundAtP5` (L3) gives the five claims.
+  (`OffBase`, `Model/Install.lean`); then `Rules.checkSoundAtP5` (L3) gives the five claims.
   `harvestClaims`, `defEqClaimV`, `inferClaimV` restate them in the shapes the harvest and the
   literal installs consume (L4's names, overnight decision 2).
 -/
@@ -43,8 +43,8 @@ theorem natBinOp_ne_eq {c : Name} (hc : c ∈ ConLeche.Rules.natBinOpNames) :
 /-- **The rules tier's environment inputs**, at a model valued as the base off the stored
 names: the binary row and head of the literal tier at a stored operation (L4), and the point at
 an unstored one. -/
-theorem rulesInputsS_of (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    RulesS.RulesInputsS m φ where
+theorem rulesInputsS_of (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+    Rules.RulesInputs m φ where
   nat_kinds := m.laws.basis_pinned.natKinds
   nat_op := by
     intro c wa wb r n₁ n₂ hc h₁ h₂ hr σ hg hne
@@ -64,24 +64,24 @@ theorem rulesInputsS_of (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Nam
 
 /-! ## The claims -/
 
-/-- **The five claims at an environment** (`RulesS.checkSoundAtP5`). -/
-theorem checkSound (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+/-- **The five claims at an environment** (`Rules.checkSoundAtP5`). -/
+theorem checkSound (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
     WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
       InferClaim env m.M φ ∧ InferClaimIO env m.M φ :=
-  RulesS.checkSoundAtP5 m (rulesInputsS_of m hoff φ)
+  Rules.checkSoundAtP5 m (rulesInputsS_of m hoff φ)
 
 /-- The claims in the harvest's shape (`HarvestClaims`). -/
-theorem harvestClaims (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+theorem harvestClaims (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
     HarvestClaims env m.M φ :=
   ⟨(checkSound m hoff φ).2.1, (checkSound m hoff φ).2.2.1, (checkSound m hoff φ).2.2.2.1⟩
 
 /-- The definitional-equality claim in the literal installs' shape (`DefEqClaimV`). -/
-theorem defEqClaimV (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+theorem defEqClaimV (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
     DefEqClaimV env m.M φ :=
   (checkSound m hoff φ).2.2.1
 
 /-- The inference claim in the literal installs' shape (`InferClaimV`). -/
-theorem inferClaimV (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+theorem inferClaimV (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
     InferClaimV env m.M φ :=
   (checkSound m hoff φ).2.2.2.1
 
@@ -90,10 +90,10 @@ theorem inferClaimV (m : EnvModelS V env) (hoff : OffBase env m.M) (φ : Name �
 /-- **The empty-pin argument, at any pinned name**: no stored constant's type is a reserved
 constant without level parameters whose pinned value is `∅`.  The `Empty` and `False`
 capstones are its two instances. -/
-theorem no_constant_of_emptyPin (m : EnvModelS V env) {n : Name}
+theorem no_constant_of_emptyPin (m : EnvModel V env) {n : Name}
     (hres : ConLeche.reservedBasisNames.contains n = true)
     (hlps : (ConLeche.pinnedInfo n).toConstantVal.levelParams = [])
-    (hpin : pinnedValS (V := V) n [] = some SetTheory.empty)
+    (hpin : pinnedVal (V := V) n [] = some SetTheory.empty)
     {c : ConstantInfo} (hself : env.find? c.name = some c)
     (hty : c.toConstantVal.type = .const n []) : False := by
   obtain ⟨-, -, hcr, -, -⟩ := m.wf.consts c (ConLeche.Env.find?_mem hself)
@@ -109,15 +109,15 @@ theorem no_constant_of_emptyPin (m : EnvModelS V env) {n : Name}
 
 /-- **The capstone's business end**: an environment model stores no constant of type
 `Empty`. -/
-theorem no_constant_of_Empty (m : EnvModelS V env) {c : ConstantInfo}
+theorem no_constant_of_Empty (m : EnvModel V env) {c : ConstantInfo}
     (hself : env.find? c.name = some c)
     (hty : c.toConstantVal.type = .const ConLeche.emptyName []) : False :=
-  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedValS]) hself hty
+  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedVal]) hself hty
 
 /-- **The capstone's business end, about `False`.** -/
-theorem no_constant_of_False (m : EnvModelS V env) {c : ConstantInfo}
+theorem no_constant_of_False (m : EnvModel V env) {c : ConstantInfo}
     (hself : env.find? c.name = some c)
     (hty : c.toConstantVal.type = .const ConLeche.falseName []) : False :=
-  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedValS]) hself hty
+  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedVal]) hself hty
 
 end ConLeche.Model

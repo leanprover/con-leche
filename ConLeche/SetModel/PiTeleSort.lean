@@ -37,11 +37,11 @@ theorem towerEnds_piTele_univ (w : Nat) : ∀ {n : Nat} (T : TeleS V n),
   | _, .cons _ T => ⟨_, _, rfl, fun a _ => towerEnds_piTele_univ w (T a)⟩
 
 /-- A fit of a telescope over a universe is a path through its tower. -/
-theorem towerPath_of_fitsS (w : Nat) : ∀ {n : Nat} {T : TeleS V n} {as : List V},
+theorem towerPath_of_fits (w : Nat) : ∀ {n : Nat} {T : TeleS V n} {as : List V},
     FitsS T as → TowerPath n (piTele T fun _ => (univ w : V)) w
   | _, .nil, [], _ => .zero
   | _, .cons _ T, _ :: _, h =>
-    .succ (fun x _ => towerEnds_piTele_univ w (T x)) h.1 (towerPath_of_fitsS w h.2)
+    .succ (fun x _ => towerEnds_piTele_univ w (T x)) h.1 (towerPath_of_fits w h.2)
 
 /-- A telescope over a universe is a type. -/
 theorem IsTy_piTele_univ (w : Nat) : ∀ {n : Nat} (T : TeleS V n),
@@ -56,7 +56,7 @@ private theorem piTele_univ_head {A A' : V} {n n' k : Nat} {T T' : V → TeleS V
     piSet A (fun x => piTele (T x) fun _ => (univ n : V))
       = piSet A' (fun x => piTele (T' x) fun _ => (univ n' : V)) ∧
       ∀ x, x ∈ˢ A → ∃ y, y ∈ˢ piTele (T x) fun _ => (univ n : V) := by
-  have hstrict := (towerPath_of_fitsS n hfit).strict
+  have hstrict := (towerPath_of_fits n hfit).strict
   rw [piTele_cons, piTele_cons] at h
   rw [piTele_cons] at hstrict
   have hB : ∀ x, x ∈ˢ A → ∃ y, y ∈ˢ piTele (T x) fun _ => (univ n : V) :=
@@ -131,7 +131,7 @@ theorem piTele_univ_tail_eq {m : Nat} : ∀ {n : Nat} {T T' : TeleS V n}
 theorem univ_ne_zero_of_walk {n : Nat} {T : TeleS V n} {as : List V} {w w' : Nat}
     (hfit : FitsS T as) (ht : TowerEndsPt n (piTele T fun _ => (univ w : V)) w') (hw : w' ≠ 0) :
     w ≠ 0 :=
-  (towerPath_of_fitsS w hfit).ne_zero ht hw
+  (towerPath_of_fits w hfit).ne_zero ht hw
 
 /-- **Off a fit, abstractions over two telescopes of one function space over universes agree**
 (the cross-telescope form of `appList_lamTele_nofit`, task NOTERM sub-lane N): where the

@@ -20,8 +20,8 @@ leaf it fed (`blockRecAV`, the Σ'-chain choice of a tuple satisfying the spelle
 with `blockRecAV_facts`, `blockRecAV_iota`, `iotaEqsAV`, `chainFrame`): with set-valued leaves
 the candidate IS the leaf, so there is no equation list to spell and no choice to make.
 
-* `RecFamS`: the family's data (the old `GraphFamData`, over value telescopes);
-* `RecFamS.leaf`: recursor `c`'s value;
+* `RecFam`: the family's data (the old `GraphFamData`, over value telescopes);
+* `RecFam.leaf`: recursor `c`'s value;
 * `leaf_mem` (typing), `leaf_fold` (β along a fit), `leaf_iota` (the ι law at a decoding);
 * `famDec`, `famPred`, `famMot`, `famKit`: the kit at a family of classes (the old
   `graphDecG`, `graphPredG`, `blockRecMot`, `graphKitR` of `Model/Inductives/BlockRecGraph`,
@@ -50,7 +50,7 @@ first `rP c` binders the prefix; per prefix spine a kit over the tagged union of
 index sets `Is` and carriers `Cr`; the two facts the recursor types fix: a fitting spine is a
 prefix, an index spine whose tuple is an index of the class, and a major of the class
 (`hsplit`); the kit's bound at that major is the type's body (`hconcl`). -/
-structure RecFamS (V : Type u) [SetTheory V] (ℓ K : Nat) (R : Type u) (nT : Nat → Nat) where
+structure RecFam (V : Type u) [SetTheory V] (ℓ K : Nat) (R : Type u) (nT : Nat → Nat) where
   /-- recursor `c`'s prefix length -/
   rP : Nat → Nat
   /-- recursor `c`'s value telescope (prefix, indices, major) -/
@@ -75,9 +75,9 @@ structure RecFamS (V : Type u) [SetTheory V] (ℓ K : Nat) (R : Type u) (nT : Na
   hconcl : ∀ c, c < K → ∀ (ps : List V) (x : V), FitsS (T c) (ps ++ [x]) →
     (kit (ps.take (rP c))).B (tagged c (tupOf c (ps.drop (rP c))) x) = B c (ps ++ [x])
 
-namespace RecFamS
+namespace RecFam
 
-variable {ℓ K : Nat} {R : Type u} {nT : Nat → Nat} (D : RecFamS V ℓ K R nT)
+variable {ℓ K : Nat} {R : Type u} {nT : Nat → Nat} (D : RecFam V ℓ K R nT)
 
 /-- Recursor `c`'s kit at the spine before its major. -/
 noncomputable def kitAt (c : Nat) (ps : List V) :
@@ -156,7 +156,7 @@ theorem leaf_mem_G {c : Nat} (hc : c < K) {xs is : List V} {x : V}
   rw [codeAt, h1, h2] at hu
   exact (D.kit xs).rec_mem_G hu
 
-end RecFamS
+end RecFam
 
 /-! ## 2. The kit at a family of classes -/
 

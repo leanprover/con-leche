@@ -1,39 +1,39 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecTypingS
-public import ConLeche.Model.Inductives.GenTypeRowsS
-public import ConLeche.Model.Inductives.GenRuleValS
+public import ConLeche.Model.Inductives.GenRecTyping
+public import ConLeche.Model.Inductives.GenTypeRows
+import ConLeche.Model.Inductives.GenRuleVal
 public import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.GenCallKit
-import ConLeche.Model.Inductives.CtorCrestS
+import ConLeche.Model.Inductives.CtorCrest
 
 public section
 
 /-!
 # The generated recursors' RULES on values (task NOTERM, wave B, L5 Gen bulk)
 
-The rule side of the generated recursor stage: `GenRuleRowsS` (`GenRecLawS.lean`) at every
-stored rule of a new recursor, the `rules` row of `GenRowsS` (`GenRecFinal.lean`).  The old file
+The rule side of the generated recursor stage: `GenRuleRows` (`GenRecLaw.lean`) at every
+stored rule of a new recursor, the `rules` row of `GenRows` (`GenRecFinal.lean`).  The old file
 read the stored rule as a λ-tower (`denote_openLamsM`, `genRuleTower`); here a stored rule is the
 generated one (`GenRecRun.rule_at`), and its value at a fitting spine is the minor premise's slot
 applied to the fields and the `ih` λs at the recursor leaves (`appList_classGenRule`, F1).
 
-* `RuleSpineS` — the binders and fit premises of `RecRuleLawS`'s ι conjunct (a use of the
+* `RuleSpine` — the binders and fit premises of `RecRuleLaw`'s ι conjunct (a use of the
   recursor, a use of the rule's constructor, the two spines fitting), with a conclusion `P`;
-* `genRecMS`, `genGmS` — the recursors' model and the family of a run (the backbone's
+* `genRecMS`, `genGm` — the recursors' model and the family of a run (the backbone's
   `genRecM`/`genFamOf` at the run's names, positions and level parameters);
 * `classRecOf_name`, `classRecOf_idx` — the generated rule calls, at class `t`, the recursor at
   family position `genRecIdx rd t` (model-free);
-* `genRuleRowsS_of` — `GenRuleRowsS` from the run and four named rows:
-  - `GenRuleDecS` — the decoding at the rule frame (the constructor application is the class's
+* `genRuleRowsS_of` — `GenRuleRows` from the run and four named rows:
+  - `GenRuleDec` — the decoding at the rule frame (the constructor application is the class's
     injection of constructor `j`, the fields a decoding fit at the recursor's indices and a fit
     of the declared field telescope), or at motive universe `0` the right-hand side in the
-    recursor's body: the old `genRows3_mem`/`genRows3_out`, `genRuleRaZ` (`GenRuleDecS.lean`);
-  - `GenRuleIhdS` — the `ih` data reads alike at the recursors' and the constructors' model (the
+    recursor's body: the old `genRows3_mem`/`genRows3_out`, `genRuleRaZ` (`GenRuleDec.lean`);
+  - `GenRuleIhd` — the `ih` data reads alike at the recursors' and the constructors' model (the
     `ih` pieces name no recursor: `GenRuleFree`; lane: this file's successor);
-  - `GenRuleCallS` — every `ih` call fits its callee's telescope (`GenRuleRowsS`'s `hih`; lane F7,
+  - `GenRuleCall` — every `ih` call fits its callee's telescope (`GenRuleRows`'s `hih`; lane F7,
     `hcall`);
-  - `GenRuleOkS` — the stored right-hand side's application clauses at `pre ++ fs` (lane F6, the
+  - `GenRuleOk` — the stored right-hand side's application clauses at `pre ++ fs` (lane F6, the
     rule's grading).
   The leaf equation, the shared prefix, the recursor spine's fit of the family's telescope and the
   right-hand-side row are proved here.
@@ -52,9 +52,9 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## 1. The spine binders of a rule's ι conjunct -/
 
-/-- **The binders and fit premises of `RecRuleLawS`'s ι conjunct** at the recursor `cv` (rule
+/-- **The binders and fit premises of `RecRuleLaw`'s ι conjunct** at the recursor `cv` (rule
 prefix `rP`, major position `mI`) and its rule `rl`, with conclusion `P us usj xs ys cnP`. -/
-@[expose] def RuleSpineS (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
+@[expose] def RuleSpine (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
     (cv : ConstantVal) (mI rP : Nat) (rl : RecRule)
     (P : List Level → List Level → List V → List V → Nat → Prop) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
@@ -67,7 +67,7 @@ prefix `rP`, major position `mI`) and its rule `rl`, with conclusion `P us usj x
       (cmpLevels rl cnP cv cvj rP us) →
     SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
     (ctorApp M φ rl usj ys = pt →
-      IotaIndexPinS M φ (cvj.type.instantiateLevelParams cvj.levelParams usj) ys.length ys cnP
+      IotaIndexPin M φ (cvj.type.instantiateLevelParams cvj.levelParams usj) ys.length ys cnP
         mI rP xs) →
     FitsS (teleS M φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
       (xs ++ [ctorApp M φ rl usj ys]) →
@@ -82,16 +82,16 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- **The family of a run** (`genFamOf` at the run's class data). -/
-@[expose] noncomputable def genGmS (Mc : Name → List Nat → V) (g : ClassGen) (rd : ClassRead)
-    (K : Nat) (tys : Nat → Expr) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
-    (cvc : Nat → ConstantVal) (hC : ∀ ψ, (genClsS Mc ψ g rd DB Dc mc cvc).Ok Mc K)
-    (ψ : Name → Nat) : GenFamS V Mc K (genNT g rd) :=
-  genFamOf Mc g rd K tys ψ (genClsS Mc ψ g rd DB Dc mc cvc) (hC ψ)
+@[expose] noncomputable def genGm (Mc : Name → List Nat → V) (g : ClassGen) (rd : ClassRead)
+    (K : Nat) (tys : Nat → Expr) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) (hC : ∀ ψ, (genCls Mc ψ g rd DB Dc mc cvc).Ok Mc K)
+    (ψ : Name → Nat) : GenFam V Mc K (genNT g rd) :=
+  genFamOf Mc g rd K tys ψ (genCls Mc ψ g rd DB Dc mc cvc) (hC ψ)
 
 /-- **The recursors' model of a run** (`genRecM` at the run's names, positions and level
 parameters). -/
 @[expose] noncomputable def genRecMS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
-    (Gm : (Name → Nat) → GenFamS V Mc K nT) (hS : ∀ ψ, (Gm ψ).Split)
+    (Gm : (Name → Nat) → GenFam V Mc K nT) (hS : ∀ ψ, (Gm ψ).Split)
     (out : List (ConstantVal × TargetMajor × List Expr)) (pp : BlockShape) :
     Name → List Nat → V :=
   genRecM Mc (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
@@ -146,11 +146,11 @@ rule with fitting spines and its constructor the class's `j`-th, either the cons
 application is the class's injection of constructor `j` (below the class's constructor count)
 at the fields, the fields are a decoding fit at the recursor's index tuple and fit the declared
 field telescope (`x.tyD`) at the prefix; or the motive universe is `0` and the right-hand side
-lies in the recursor's body at the spine (`GenRuleRowsS`'s `Prop` route). -/
-@[expose] def GenRuleDecS (M' Mc : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
-    (rd : ClassRead) {K : Nat} {nT : Nat → Nat} (Gm : (Name → Nat) → GenFamS V Mc K nT)
+lies in the recursor's body at the spine (`GenRuleRows`'s `Prop` route). -/
+@[expose] def GenRuleDec (M' Mc : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
+    (rd : ClassRead) {K : Nat} {nT : Nat → Nat} (Gm : (Name → Nat) → GenFam V Mc K nT)
     (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
-  RuleSpineS env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
+  RuleSpine env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
     ∀ j, (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
       RecRule.ctor rl = (genCtorAt g rd c j).cv.name →
       (j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c ∧
@@ -161,7 +161,7 @@ lies in the recursor's body at the spine (`GenRuleRowsS`'s `Prop` route). -/
         FitsS (evalTele M' (Level.assign cv.levelParams (lv φ us)) (setFs σ₀ 0 (xs.take rP))
           (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) (ys.drop cnP)) ∨
       ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
-        (ParamsAgreeS M' φ cv us rl usj xs ys cnP mI rP →
+        (ParamsAgree M' φ cv us rl usj xs ys cnP mI rP →
           appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
             (xs.take rP ++ ys.drop cnP) ∈ˢ
           (Gm (Level.assign cv.levelParams (lv φ us))).B c
@@ -169,19 +169,19 @@ lies in the recursor's body at the spine (`GenRuleRowsS`'s `Prop` route). -/
 
 /-- **The `ih` data reads alike** at the recursors' model and the constructors' (the `ih`
 pieces name no recursor, `GenRuleFree`). -/
-@[expose] def GenRuleIhdS (M' Mc : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
+@[expose] def GenRuleIhd (M' Mc : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
     (rd : ClassRead) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) :
     Prop :=
-  RuleSpineS env₃ M' φ cv mI rP rl fun us _ xs ys cnP => ∀ j,
-    genIhdS M' (Level.assign cv.levelParams (lv φ us)) g rd (xs.take rP) c j (ys.drop cnP) =
-      genIhdS Mc (Level.assign cv.levelParams (lv φ us)) g rd (xs.take rP) c j (ys.drop cnP)
+  RuleSpine env₃ M' φ cv mI rP rl fun us _ xs ys cnP => ∀ j,
+    genIhd M' (Level.assign cv.levelParams (lv φ us)) g rd (xs.take rP) c j (ys.drop cnP) =
+      genIhd Mc (Level.assign cv.levelParams (lv φ us)) g rd (xs.take rP) c j (ys.drop cnP)
 
-/-- **Every `ih` call of the decoding fits its callee's telescope** (`GenRuleRowsS`'s `hih`):
+/-- **Every `ih` call of the decoding fits its callee's telescope** (`GenRuleRows`'s `hih`):
 at the constructor `j` decoding the major at the recursor's indices. -/
-@[expose] def GenRuleCallS (M' Mc : Name → List Nat → V) (env₃ : Env) {K : Nat} {nT : Nat → Nat}
-    (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
+@[expose] def GenRuleCall (M' Mc : Name → List Nat → V) (env₃ : Env) {K : Nat} {nT : Nat → Nat}
+    (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
     (rl : RecRule) (c : Nat) : Prop :=
-  RuleSpineS env₃ M' φ cv mI rP rl fun us _ xs ys cnP => ∀ j,
+  RuleSpine env₃ M' φ cv mI rP rl fun us _ xs ys cnP => ∀ j,
     j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c →
     (Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP) ∈ˢ
       (Gm (Level.assign cv.levelParams (lv φ us))).C.Is (xs.take rP) c →
@@ -193,14 +193,14 @@ at the constructor `j` decoding the major at the recursor's indices. -/
           (xs.take rP ++ q.is bs ++ [q.x bs])
 
 /-- **The stored right-hand side's application clauses** at the prefix and the fields. -/
-@[expose] def GenRuleOkS (M' : Name → List Nat → V) (env₃ : Env) (φ : Name → Nat)
+@[expose] def GenRuleOk (M' : Name → List Nat → V) (env₃ : Env) (φ : Name → Nat)
     (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) : Prop :=
-  RuleSpineS env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
-    ParamsAgreeS M' φ cv us rl usj xs ys cnP mI rP →
+  RuleSpine env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
+    ParamsAgree M' φ cv us rl usj xs ys cnP mI rP →
     SpineOk (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
       (xs.take rP ++ ys.drop cnP)
 
-/-- **`GenRuleRowsS` at a new rule, from the run and the four named rows** (see the module
+/-- **`GenRuleRows` at a new rule, from the run and the four named rows** (see the module
 docstring): the leaf equation (`genRecM_leaf`), the shared prefix (`GenRecRun.prefix_eq`), the
 recursor spine's fit of the family's telescope (`genTypeRows`), the constructor's value in the
 recursors' model (it is stored before the cons), and the right-hand-side row
@@ -209,26 +209,26 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (hg : ClassGenScoped R.g) {tys : Nat → Expr}
     (htys : ∀ c, c < out.length → tys c = (out.getD c default).1.type)
-    {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    {hC : ∀ ψ, (genClsS Mc ψ R.g R.rd DB Dc mc cvc).Ok Mc out.length}
-    {hS : ∀ ψ, (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).Split}
+    {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genCls Mc ψ R.g R.rd DB Dc mc cvc).Ok Mc out.length}
+    {hS : ∀ ψ, (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).Split}
     (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules)
-    (hdec : GenRuleDecS (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
-      Mc (consBlockRecsT pp 0 out envC) R.g R.rd (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+    (hdec : GenRuleDec (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+      Mc (consBlockRecsT pp 0 out envC) R.g R.rd (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
       φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
-    (hihd : GenRuleIhdS (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+    (hihd : GenRuleIhd (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
       Mc (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
-    (hih : GenRuleCallS (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
-      Mc (consBlockRecsT pp 0 out envC) (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+    (hih : GenRuleCall (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+      Mc (consBlockRecsT pp 0 out envC) (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
       φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
-    (hok : GenRuleOkS (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+    (hok : GenRuleOk (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
       (consBlockRecsT pp 0 out envC) φ cv mI rP rl) :
-    GenRuleRowsS (consBlockRecsT pp 0 out envC)
-      (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) Mc φ n cv mI
-      rP rl (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
+    GenRuleRows (consBlockRecsT pp 0 out envC)
+      (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) Mc φ n cv mI
+      rP rl (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
       ((out.map (·.1.name)).idxOf n) := by
   -- the run at the recursor
   obtain ⟨c, t, gty, hc, ht, hidx, htn, hci, hlps, -, hgty, hty, hok0⟩ := R.new_find hf hn
@@ -246,7 +246,7 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   have hnd : t.1.levelParams.Nodup := ConLeche.nodup_of_nameNodup hnodup
   have hmem : n ∈ out.map (·.1.name) := List.mem_map.mpr ⟨t, List.mem_of_getElem? ht, htn⟩
   have hfresh := genRun_names_fresh R
-  have hag : AgreeOn envC Mc (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
+  have hag : AgreeOn envC Mc (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
       out pp) := agreeOn_recConsM hfresh
   have htc : tys c = t.1.type := by rw [htys c hc, List.getD_eq_getElem?_getD, ht]; rfl
   have hgty' : ConLeche.classGenRecTy R.g (genClsOf R.rd c) = some (tys c) := by
@@ -261,7 +261,7 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   intro us hus ψ TV rhs G
   refine ⟨?_, hrP, ?_⟩
   · show genRecM Mc (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
-      (fun ψ => (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).fam (hS ψ)) n (lv φ us) = _
+      (fun ψ => (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).fam (hS ψ)) n (lv φ us) = _
     rw [genRecM_leaf hmem, hidx, ← hlps]
   intro cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub TVj hsp hpin hfit hfitj pre fs
   have hxi' : (R.g.ctors.getD (genClsOf R.rd c) [])[i]? = some (genCtorAt R.g R.rd c i) := by
@@ -272,9 +272,9 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   have hihd' := hihd us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
   have hok' := hok us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
   -- the recursor spine at the stored type, at the level assignment
-  have hfit' : FitsS (evalTele (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+  have hfit' : FitsS (evalTele (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
       hS out pp) ψ σ₀ (genNT R.g R.rd c + 1) ρ₀ (tys c)) (xs ++ [ctorApp (genRecMS Mc
-      (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
+      (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
     have h := hfit
     simp only [teleS] at h
     rw [evalTele_instLevels_assign hus _ ρ₀ hlpd, hmI] at h
@@ -284,7 +284,7 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   have hpreL : (xs.take (pp.rulePrefixAt c)).length = R.g.pre.length := by
     rw [List.length_take, hxl, hmI, hrP]; omega
   have hfitT : FitsS (G.T c) (pre ++ xs.drop (pp.rulePrefixAt c) ++ [ctorApp
-      (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
+      (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
     show FitsS ((G.fam (hS ψ)).T c) _
     rw [hpre]
     exact ((hTE ψ).fitsS_iff).mpr hfit'
@@ -296,20 +296,20 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
     have hrPG : G.rP = pre.length := hpreL.symm
     rw [hrPG, List.take_left' rfl] at hl
     rw [hrPG, List.take_left' rfl, List.drop_left' rfl] at hids
-    exact TgtClsS.tupOf_mem_Is hl hids
+    exact TgtCls.tupOf_mem_Is hl hids
   have hih' := hih us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
     hj hIs hfitD
   refine Or.inl ⟨i, hj, hci, hfitD, hih', ?_⟩
   · -- the right-hand side row
-    have hrhs : evalS (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
-        φ rhs = eval (genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+    have hrhs : evalS (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+        φ rhs = eval (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
           ψ σ₀ ρ₀ gen := by
       show eval _ φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us) = _
       rw [hrr]
       exact eval_instLevels_assign hus RR.hlp ρ₀
     -- the prefix fits the shared prefix
     obtain ⟨ifs, maj, -, hifl, -, hheq, -⟩ := evalTele_classGenRecTy
-      (M := genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) (φ := ψ)
+      (M := genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) (φ := ψ)
       hg hgty' hmot σ₀ ρ₀
     have hfo := (FitsS_of_heq (by simp [hifl]; omega) hheq _).mp hfit'
     rw [List.append_assoc, ← hpre, List.append_assoc] at hfo
@@ -320,13 +320,13 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
         (t.1.levelParams.map .param) (genClsOf R.rd c) (genCtorAt R.g R.rd c i) = some gen := by
       rw [hxe]; exact hgen
     have hN : ∀ t' r, ConLeche.classRecOf R.rd.recCls R.cvGs t' = some r →
-        genRecMS Mc (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp r
+        genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp r
             ((t.1.levelParams.map Level.param).map (Level.eval ψ)) =
           (G.fam (hS ψ)).leaf (genRecIdx R.rd t') := by
       intro t' r hr
       obtain ⟨hrm, hri⟩ := classRecOf_idx R hr
       show genRecM Mc (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
-        (fun ψ => (genGmS Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).fam (hS ψ)) r _ = _
+        (fun ψ => (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).fam (hS ψ)) r _ = _
       rw [genRecM_leaf hrm, hri, ← hlps, List.map_map]
       have hv : (t.1.levelParams.map (Level.eval ψ ∘ Level.param)) = lv φ us := by
         show t.1.levelParams.map (fun p => ψ p) = _

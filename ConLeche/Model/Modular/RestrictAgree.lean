@@ -73,7 +73,7 @@ structure CtxSrc (V : Type w) [SetTheory V] (C : Env) (E R : Name → Env)
     (MC : Name → List Nat → V) where
   read : CtxRead C E R
   /-- each source's model -/
-  m : (n : Name) → EnvModelS V (E n)
+  m : (n : Name) → EnvModel V (E n)
   cover : ∀ n, LfpCover (m n) []
   nat : ∀ n, NatFacts (E n)
   /-- the context's value at a name read alike is its source's -/

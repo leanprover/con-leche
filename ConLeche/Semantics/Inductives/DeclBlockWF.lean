@@ -4,7 +4,7 @@ public import ConLeche.Semantics.Inductives.DeclBlock
 public import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.GenRecRun
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.TargetRecC
 

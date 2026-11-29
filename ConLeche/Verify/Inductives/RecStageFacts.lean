@@ -2,12 +2,13 @@ module
 
 public import ConLeche.Verify.Inductives.RecStage
 public import ConLeche.Verify.Extend.Recs
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Shift
 import ConLeche.Verify.Leaves
+import ConLeche.Verify.Level
 import ConLeche.Verify.Inductives.DirectGen
 public import ConLeche.Rules.Rel
-public import ConLeche.Verify.Denote.ConstsBound
+public import ConLeche.Verify.ConstsBound
 public import ConLeche.Verify.InferLeaves
 
 public section
@@ -498,17 +499,6 @@ theorem FvarList.reverse_idx {E : Nat} {as1 : List Expr} (h : FvarList E as1) :
   obtain ⟨ty, hty⟩ := h.2.1 (E - 1 - k) (by omega)
   rw [hty] at hx
   exact ⟨ty, by rw [← Option.some.inj hx, show E - 1 - (E - 1 - k) = k from by omega]⟩
-
-/-- Bulk instantiation distributes over an application spine. -/
-theorem instantiateList_mkAppN :
-    ∀ (as : List Expr) (f : Expr) (xs : List Expr) (k : Nat),
-      (Expr.mkAppN f as).instantiateList xs k
-        = Expr.mkAppN (f.instantiateList xs k) (as.map (·.instantiateList xs k))
-  | [], _, _, _ => rfl
-  | a :: as, f, xs, k => by
-    show (Expr.mkAppN (.app f a) as).instantiateList xs k = _
-    rw [instantiateList_mkAppN as (.app f a) xs k, Expr.instantiateList]
-    rfl
 
 /-! ## From `BlockRecOpenerRead` -/
 

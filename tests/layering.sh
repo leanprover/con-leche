@@ -18,7 +18,7 @@
 # exists is not a loosening).  What survives is the part of the fence
 # that was never about the R/P split:
 #   * any base→lane edge         (BASE PURITY — `ConLeche/{Kernel,Verify,
-#     SetTheory,Term,SetModel,Semantics}/*` stand BELOW the model lane and may not
+#     SetTheory,SetModel,Semantics}/*` stand BELOW the model lane and may not
 #     import `ConLeche/Model/*`), AND
 #   * any implementation→theory edge   (the CLAUDE.md rule:
 #     `ConLeche/{Kernel,Cached,Frontend}/*` and `Main.lean` may never
@@ -92,7 +92,7 @@ for name, rel in mods.items():
 IMPL_DIRS   = ('ConLeche/Kernel/', 'ConLeche/Cached/', 'ConLeche/Frontend/')
 THEORY_PFX  = ('ConLeche.Verify.', 'ConLeche.SetTheory.',
                'ConLeche.Model.', 'ConLeche.SetModel.', 'ConLeche.Semantics.',
-               'ConLeche.Term.', 'ConLeche.Complete.')
+               'ConLeche.Complete.')
 # THE DRIVER DOOR (task #329, maintainer ruling 2026-10-08): the
 # proof-carrying IO driver (`ConLeche/Driver/*`, `Main.lean`) carries
 # the serial fold's accepting run and needs the theorems about kernel
@@ -105,7 +105,7 @@ DRIVER_DIRS = ('ConLeche/Driver/',)
 DRIVER_ROOTS = ('Main',)
 DRIVER_FORBIDDEN_PFX = ('ConLeche.SetTheory.', 'ConLeche.Model.',
                         'ConLeche.SetModel.', 'ConLeche.Semantics.',
-                        'ConLeche.Term.', 'ConLeche.Complete.')
+                        'ConLeche.Complete.')
 CAPS        = {'ConLeche.Verify.Cached.MainC', 'ConLeche.Verify.Cached',
                'ConLeche.MainTheorem'}
 UMBRELLAS   = {'ConLeche'}                  # `ConLeche.Model` is gated as the model lane
@@ -126,7 +126,7 @@ LANE = {m: lane(m) for m in mods}
 # clause did, from the SetR removal to 2026-09-26).
 LANE_NAMES = ('base', 'model', 'caps', 'umbrella', 'parked')
 NAMED_MODS = (CAPS | UMBRELLAS |
-              {'ConLeche.Model.RulesS.Recompose',
+              {'ConLeche.Model.Rules.Recompose',
                'ConLeche.Kernel.Core',
                'ConLeche.Kernel.TypeChecker',
                'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Checker',
@@ -134,7 +134,6 @@ NAMED_MODS = (CAPS | UMBRELLAS |
                'Main', 'ConLeche.Challenge', 'ConLeche.Driver.CmpReq',
                'ConLeche.Frontend.Olean.Snapshot'})
 NAMED_DIRS = IMPL_DIRS + DRIVER_DIRS + ('ConLeche/Rules/', 'ConLeche/Model/Rules/',
-                          'ConLeche/Model/RulesS/',
                           'ConLeche/Model/', 'ConLeche/Complete/')
 _stale = ([f'lane {l!r} assigned to no module' for l in LANE_NAMES
            if l not in LANE.values()] +
@@ -173,22 +172,18 @@ parkv = sorted((a, b) for a in mods for b in edges[a]
 
 # THE RULES FENCE (task #305).  The rules tier — the relational
 # description of the core checker (`ConLeche/Rules/*`) and the soundness
-# of its derivations (`ConLeche/Model/Rules/*`) — is stated over the
+# of its derivations on values (`ConLeche/Model/Rules/*`) — is stated over the
 # checker's Expr syntax and its fuel-free helpers (`Kernel/CoreDefs`)
 # and must not import the pure implementation: the bodies and the knot
 # (`Kernel/Core`), the knot's entry points (`Kernel/TypeChecker`),
 # the declaration checker (`Kernel/Checker*`,
 # `Kernel/DeclCheck`) or the cached tier (`Cached/*`).  The bridge
 # (`ConLeche/Verify/Rules/*`) and the recomposition
-# (`ConLeche/Model/RulesS/Recompose.lean`) are the two places that see
+# (`ConLeche/Model/Rules/Recompose.lean`) are the two places that see
 # both sides, and are exempt by name.  A DIRECT-import fence, like the
-# two above; the closure clause below is its transitive form.  The
-# soundness tier on values (`ConLeche/Model/RulesS/*`, task NOTERM: the
-# rules over `Expr.eval` and `EnvModelS`) is the same tier and stands
-# under the same fence; it replaces `ConLeche/Model/Rules/*` (the old
-# recomposition is deleted), which goes at the Term removal.
-RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/Rules/', 'ConLeche/Model/RulesS/')
-RULES_EXEMPT = {'ConLeche.Model.RulesS.Recompose'}
+# two above; the closure clause below is its transitive form.
+RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/Rules/')
+RULES_EXEMPT = {'ConLeche.Model.Rules.Recompose'}
 def impl_mod(b):
     return (b in ('ConLeche.Kernel.Core', 'ConLeche.Kernel.TypeChecker',
                   'ConLeche.Kernel.DeclCheck')
@@ -210,12 +205,13 @@ rulesv = sorted((a, b) for a in mods for b in edges[a]
 # `Kernel/TypeChecker`, `Kernel/Checker*`,
 # `Kernel/DeclCheck`, `Cached/*` — EXCEPT the doors listed in
 # RULES_CLOSURE_DOORS, which are the impl modules the base tiers' own
-# public re-exports still carry into every model module (measured at the
-# closing: `Model/Env/EnvModel` → `Verify/EnvWF` →(public) `Kernel/Core`,
-# `Verify/Denote` →(public) `Kernel/Checker`, `EnvModelM` → `Verify/ProjTele`
-# → `ProjSlots` → `Abstract` → `Knot` →(public) `Kernel/TypeChecker`, …; the
-# DESIGN record of task #305's closing holds the full chain list and the
-# repointing campaign that removes them).  The residue is EXACT in both
+# public re-exports still carry into every model module (today:
+# `Semantics/EvalKit` → `Verify/SubstFvars` → `Kernel/Inductives/Positivity`
+# →(public) `Kernel/CheckerBase` → `Kernel/TypeChecker` → `Kernel/Core`, and
+# `Model/Env/Laws` → `Semantics/DivModEval` → `Verify/DivModInv` →
+# `Verify/Extend/Inversions` → `Kernel/Checker`; `--list` prints them; the
+# DESIGN record of task #305's closing holds the repointing campaign that
+# removes them).  The residue is EXACT in both
 # directions: a door not listed is a regression and fails; a listed door
 # no longer reached is progress that must be recorded by deleting its
 # line, and also fails.  `--list` prints each rules module's closure with
@@ -262,34 +258,6 @@ for m in rules_mods:
             doors_seen.setdefault(t, (m, chain_to(rules_closure[m], m, t)))
 new_doors  = sorted(t for t in doors_seen if t not in RULES_CLOSURE_DOORS)
 gone_doors = sorted(t for t in RULES_CLOSURE_DOORS if t not in doors_seen)
-
-# THE VALUE-TIER FENCE (task NOTERM).  The proof is being ported from the
-# `Term` reading (`denote`, `interp`, `EnvModel`) to the one evaluation
-# `Expr.eval` with set-valued constant models (`EnvModelS`); the ported
-# modules sit next to the old ones, named `…S` (and `Model/RulesS/*`,
-# `Semantics/Eval*`), and the old ones are deleted at the end.  The
-# maintainer's ruling (no bridge, no old model kept alive) is this
-# clause: a value-tier module never imports the old reading core
-# directly — `Term/*`, `Semantics/{Interp,WellDenoted,Sat,SubstAV}`, the
-# `Verify/Denote` reading modules, `Model/Env/{EnvModel,EnvModelM,Laws,
-# LeafInterp}`, `Model/Rules/*`.  A DIRECT-import fence: the closure
-# still reaches `Term/*` through shared modules (`Semantics/DivModEval`,
-# `Verify/Resolves`, …) until those are ported.
-VALUE_PFX = ('ConLeche.Model.RulesS.', 'ConLeche.Semantics.Eval')
-def value_mod(m):
-    return (m.startswith(VALUE_PFX)
-            or (m.startswith(('ConLeche.Model.', 'ConLeche.Semantics.')) and m.endswith('S')))
-OLD_CORE_PFX = ('ConLeche.Term.', 'ConLeche.Model.Rules.')
-OLD_CORE = {'ConLeche.Term', 'ConLeche.Semantics.Interp', 'ConLeche.Semantics.WellDenoted',
-            'ConLeche.Semantics.Sat', 'ConLeche.Semantics.SubstAV',
-            'ConLeche.Model.Env.EnvModel', 'ConLeche.Model.Env.EnvModelM',
-            'ConLeche.Model.Env.Laws', 'ConLeche.Model.Env.LeafInterp',
-            'ConLeche.Verify.Denote'} | {
-            'ConLeche.Verify.Denote.' + x for x in
-            ('Lemmas', 'Inst', 'Depth', 'Shift', 'Closed', 'VClosed', 'AcvalCongr', 'ErasedEq',
-             'OpenVars', 'TeleOpen', 'OpenRevDenote', 'Pinned')}
-valuev = sorted((a, b) for a in mods for b in edges[a]
-                if value_mod(a) and (b in OLD_CORE or b.startswith(OLD_CORE_PFX)))
 
 if '--list' in sys.argv[1:]:
     for a, b in basev:
@@ -340,7 +308,7 @@ oleanpv = [(a, b) for a in sorted(edges) if a.startswith(OLEAN_V_PFX) for b in e
 # of the modules that define a hole (Lean would refuse the duplicate anyway).
 CHALLENGE = 'ConLeche.Challenge'
 CHALLENGE_FORBIDDEN_PFX = ('ConLeche.Verify.', 'ConLeche.Model.', 'ConLeche.Semantics.',
-                           'ConLeche.Term.', 'ConLeche.Complete.', 'ConLeche.Rules.',
+                           'ConLeche.Complete.', 'ConLeche.Rules.',
                            'ConLeche.Cached.', 'ConLeche.Driver.', 'ConLeche.Kernel.Checker',
                            'ConLeche.PinGen.')
 CHALLENGE_TYPES = {'ConLeche.Driver.CmpReq'}
@@ -387,7 +355,7 @@ report('the challenge reaching beyond the specification', challv,
        'ConLeche/Challenge.lean imports specification and data types only; move the '
        'definition a statement needs out of the module that also holds checker code.')
 report('base module importing the model lane', basev,
-       'ConLeche/{Kernel,Verify,SetTheory,Term,SetModel,Semantics}/* stand BELOW the '
+       'ConLeche/{Kernel,Verify,SetTheory,SetModel,Semantics}/* stand BELOW the '
        'lane; nothing there may import ConLeche/Model/*.')
 report('implementation importing theory', implv,
        'CLAUDE.md: ConLeche/{Kernel,Cached,Frontend}/* must never import '
@@ -395,7 +363,7 @@ report('implementation importing theory', implv,
 report('driver importing the model lane or another theory prefix', driverv,
        'CLAUDE.md: ConLeche/Driver/* and Main.lean may import ConLeche/Verify/* '
        '(the theorems about kernel functions that need no model) and nothing '
-       'else of ConLeche/{SetTheory,SetModel,Semantics,Model,Term,Complete}/*.')
+       'else of ConLeche/{SetTheory,SetModel,Semantics,Model,Complete}/*.')
 report('module importing the parked completeness work', parkv,
        'lane PARKFIX: nothing outside ConLeche/Complete/* may import it; '
        'a result that gains a consumer moves out of the directory.')
@@ -403,10 +371,6 @@ report('rules tier importing the pure implementation', rulesv,
        'task #305: ConLeche/Rules/* and ConLeche/Model/Rules/* are stated '
        'over Kernel/CoreDefs and may not import Kernel/{Core,TypeChecker,'
        'Checker*,DeclCheck} or Cached/*.')
-report('value tier importing the old Term reading core', valuev,
-       'task NOTERM (no bridge, no old model kept alive): a `…S`, `Model/RulesS/*` or '
-       '`Semantics/Eval*` module states and proves over `Expr.eval`/`EnvModelS`; port the '
-       'fact it needs onto values instead of importing the Term reading.')
 report('rules tier CLOSURE reaching an unlisted implementation module',
        [(doors_seen[t][0], t) for t in new_doors] +
        [('  via', doors_seen[t][1]) for t in new_doors],
@@ -425,8 +389,7 @@ if not fail:
           f'{len(basev)} base->lane edges, {len(implv)} impl->theory, '
           f'{len(driverv)} driver->non-Verify theory, '
           f'{len(rulesv)} rules->impl, '
-          f'{sum(1 for m in mods if value_mod(m))} value-tier modules with {len(valuev)} '
-          f'old-core imports; rules closure: {len(rules_mods)} modules, '
+          f'rules closure: {len(rules_mods)} modules, '
           f'{len(doors_seen)} doors as listed; challenge closure: {len(chal_closure)} '
           f'modules, specification only')
 sys.exit(fail)

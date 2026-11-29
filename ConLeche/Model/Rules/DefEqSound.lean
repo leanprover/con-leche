@@ -1,561 +1,437 @@
 module
 
-public import ConLeche.Model.Rules.Inputs
-import ConLeche.Model.Rules.DefEqSoundKit
-import ConLeche.Model.Rules.ProofFastSound
-import ConLeche.Model.Rules.EtaSoundKit
-import ConLeche.Model.Rules.IotaSoundKit
-import ConLeche.Model.CtxOkKit
-import ConLeche.Semantics.DefEqStep
-import ConLeche.Semantics.LitStep
-import ConLeche.Verify.Denote.Depth
+public import ConLeche.Model.Rules.Kit
+import ConLeche.Verify.EnvWF
+import ConLeche.Model.Rules.OpenKit
+import ConLeche.Model.Rules.CertsSound
+import ConLeche.Rules.Rigid
 
 public section
 
 /-!
-# The soundness of the definitional-equality rules (task #305)
+# The definitional-equality rules over `eval` (task NOTERM, wave B)
 
-One lemma per constructor of `DefEq`: the structural rules, the
-recursive-structure rule, η, the two proof-irrelevance arms, and the
-capability rule `structEta` (unit-likeness and the partial-constructor
-η are `UnitSound.lean`'s).
-
-The rules are proved at the conditional motive `DefEqSem` (task #342,
-L9, L11).  A few leaf rules read no claim and are proved unconditionally
-(`…_soundU`, `DefEqSemU`) and weakened.  Structure η reads the η
-constructor's telescope coherence (task #342 L11b, `EtaSoundKit`).
-λ-congruence (`DefEqLams`) and η are the last section
-(task #342 S4).
+`Model/Rules/DefEqSound.lean` (with the proof-irrelevance steps of `DefEqSoundKit.lean`) on
+values.  Each rule is its semantic content: the atoms are `eval`'s clauses; the congruences
+compare parts that are not the point ("not pt" sources: (1) the subject is a type, (2) a part
+of a non-point application/projection is not the point, (3) two members of one type are both
+the point or neither, `IsTy.eq_of_ne_pt`); λ-congruence and η open the binder at a value of the
+domain (`setF σ d x`, `FvarsOk.open`) and read the body back under it (`eval_open`).  Structure
+η reads the family's η and coherence laws (`TowerEtaLaw`) and compares two fits of one
+telescope of types (`FitsS.eq_of_cond`).
 -/
 
 namespace ConLeche.Model.Rules
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (Env Expr Name)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ProjTable IndCaps BVarIdx push ρ₀ σ₀)
+open ConLeche.SetTheory.Tower (TeleS FitsS)
 open ConLeche.Rules
 
 universe w
 
-variable {V : Type w} [SetTheory V] {env : Env} {m : EnvModel V env}
-  {φ : Name → Nat}
+variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {φ : Name → Nat}
 
-theorem DefEq.refl_soundU {d : Nat} {a : Expr} : DefEqSemU m φ d a a := by
-  intro _ _ Δa aa ba _ _ haa hba _ _ _ _ _ _
-  rw [haa] at hba
-  cases hba
-  rfl
+/-! ## The atoms -/
 
-/-- Equivalent levels, equal sorts. -/
-theorem DefEq.sort_soundU {d : Nat} {u v : Level}
-    (h : Level.isEquiv u v = some true) :
-    DefEqSemU m φ d (.sort u) (.sort v) := by
-  intro _ _ Δa aa ba _ _ haa hba _ _ _ _ _ _
-  rw [denote_sort] at haa hba
-  obtain rfl : aa = Term.sort (u.eval φ) := (Option.some.inj haa).symm
-  obtain rfl : ba = Term.sort (v.eval φ) := (Option.some.inj hba).symm
-  rw [Level.isEquiv_sound h φ]
+theorem DefEq.refl_soundU {d : Nat} {a : Expr} : DefEqSemU M φ d a a :=
+  fun _ _ _ _ _ _ _ => rfl
 
-/-- The `fvar` arm: the reading ignores the annotation. -/
+theorem DefEq.sort_soundU {d : Nat} {u v : Level} (h : Level.isEquiv u v = some true) :
+    DefEqSemU M φ d (.sort u) (.sort v) := fun _ _ _ _ _ _ _ => by
+  simp only [eval_sort, ConLeche.Level.isEquiv_sound h φ]
+
 theorem DefEq.fvar_soundU {d i : Nat} {ty₁ ty₂ : Expr} :
-    DefEqSemU m φ d (.fvar i ty₁) (.fvar i ty₂) := by
-  intro _ _ Δa aa ba _ _ haa hba _ _ _ _ _ _
-  rw [denote_fvar] at haa hba
-  obtain rfl : aa = Term.bvar (d - 1 - i) := (Option.some.inj haa).symm
-  obtain rfl : ba = Term.bvar (d - 1 - i) := (Option.some.inj hba).symm
-  rfl
+    DefEqSemU M φ d (.fvar i ty₁) (.fvar i ty₂) := fun _ _ _ _ _ _ _ => rfl
 
-/-- `acval_const_congr`, on the `acval_params` field. -/
 theorem DefEq.const_soundU {d : Nat} {n : Name} {us us' : List Level}
     (h : Level.isEquivList us us' = some true) :
-    DefEqSemU m φ d (.const n us) (.const n us') := by
-  intro _ _ Δa aa ba _ _ haa hba _ _ _ _ _ _
-  obtain rfl : aa = ba := acval_const_congr h haa hba
-  rfl
+    DefEqSemU M φ d (.const n us) (.const n us') := fun _ _ _ _ _ _ _ => by
+  simp only [eval_const, lv_eq_of_isEquivList h φ]
 
-/-- `denoteNatZeroConst`: the literal `0` reads as `Nat.zero`. -/
 theorem DefEq.natZero_soundU {d : Nat} :
-    DefEqSemU m φ d (.lit (.natVal 0)) (.const natZeroName []) := by
-  intro _ _ Δa aa ba _ _ haa hba _ _ _ _ _ _
-  obtain ⟨hg, rfl⟩ := denote_natLit_inv haa
-  rw [denoteNatZeroConst hg] at hba
-  obtain rfl : ba = m.acval ConLeche.natZeroName (Level.substFn φ [] []) :=
-    (Option.some.inj hba).symm
-  rfl
+    DefEqSemU M φ d (.lit (.natVal 0)) (.const ConLeche.natZeroName []) :=
+  fun _ _ _ _ _ _ _ => rfl
 
-/-! ## The conditional rules (task #342, L11)
+theorem DefEq.refl_sound {d : Nat} {a : Expr} : DefEqSem M φ d a a := DefEq.refl_soundU.cond
 
-The rules at the conditional motive `DefEqSem`: two graded sides are
-equal at a valuation where neither is the point.  Every step that uses
-"not the point" names its source (`_tmp/port/COMMON.md`'s proof rule):
-(1) the subject is a type; (2) the hypothesis of the conditional claim
-(a head, a projected subject of a non-point is not the point, since the
-point applied or projected is the point); (3) membership in a type
-whose members are all the point or none of them (`IsTy.eq_of_ne_pt`).
-
-λ-congruence and η compare the two bodies at every value of the bound
-variable, and a body may be the point at one value while the other is
-not; their rules carry the body-type check (task #342 S4, the last
-section).  Structure η compares the constructor side's parameters and
-fields with the stuck side's projections, and nothing at the rules tier
-places both spines in one telescope of types (the DESIGN record of task
-#342 L11): the η constructor's telescope coherence does (L11b). -/
-
-theorem DefEq.refl_sound {d : Nat} {a : Expr} : DefEqSem m φ d a a :=
-  DefEq.refl_soundU.cond
-
-theorem DefEq.symm_sound {d : Nat} {a b : Expr} (h : DefEqSem m φ d a b) :
-    DefEqSem m φ d b a := by
-  intro hfb hfa Δa ba aa hCb hCa hba haa ρ hρ hLb hLa hwb hwa hnb hna
-  exact (h hfa hfb hCa hCb haa hba ρ hρ hLa hLb hwa hwb hna hnb).symm
-
-/-- The recursive-structure rule: the reduct is graded and equal to the
-subject where the subject is not the point ("not pt" source (2)), so it
-is not the point there either and the continuation's claim applies. -/
-theorem DefEq.redL_sound {d : Nat} {a a' b : Expr}
-    (ha : RedSem m φ d a a') (hb : DefEqSem m φ d a' b) :
-    DefEqSem m φ d a b := by
-  intro hfa hfb Δa aa ba hCa hCb haa hba ρ hρ hLa hLb hwa hwb hna hnb
-  obtain ⟨hfa', hsub, aa', haa', hs⟩ := ha hfa hCa haa
-  obtain ⟨hwaa', heq⟩ := hs ρ hρ hLa hwa hna
-  rw [heq] at hna ⊢
-  exact hb hfa' hfb (hCa.of_subset hsub) hCb haa' hba ρ hρ
-    (hLa.of_subset hsub) hLb hwaa' hwb hna hnb
-
-theorem DefEq.sort_sound {d : Nat} {u v : Level}
-    (h : Level.isEquiv u v = some true) :
-    DefEqSem m φ d (.sort u) (.sort v) :=
-  (DefEq.sort_soundU h).cond
+theorem DefEq.sort_sound {d : Nat} {u v : Level} (h : Level.isEquiv u v = some true) :
+    DefEqSem M φ d (.sort u) (.sort v) := (DefEq.sort_soundU h).cond
 
 theorem DefEq.fvar_sound {d i : Nat} {ty₁ ty₂ : Expr} :
-    DefEqSem m φ d (.fvar i ty₁) (.fvar i ty₂) :=
-  DefEq.fvar_soundU.cond
+    DefEqSem M φ d (.fvar i ty₁) (.fvar i ty₂) := DefEq.fvar_soundU.cond
 
 theorem DefEq.const_sound {d : Nat} {n : Name} {us us' : List Level}
     (h : Level.isEquivList us us' = some true) :
-    DefEqSem m φ d (.const n us) (.const n us') :=
-  (DefEq.const_soundU h).cond
+    DefEqSem M φ d (.const n us) (.const n us') := (DefEq.const_soundU h).cond
 
 theorem DefEq.natZero_sound {d : Nat} :
-    DefEqSem m φ d (.lit (.natVal 0)) (.const natZeroName []) :=
+    DefEqSem M φ d (.lit (.natVal 0)) (.const ConLeche.natZeroName []) :=
   DefEq.natZero_soundU.cond
 
-/-- The packed successor: the two arguments are members of `Nat`, a
-type ("not pt" source (3)).  The literal's membership is
-`natLit_factsAV`; the other argument's comes from its slot, whose head
-is the successor, a member of a graph-regime Π-type and so never the
-point, so its domain is `Nat` (`AppliesTo.mem`). -/
-theorem DefEq.natSucc_sound (hin : RulesInputs V m φ) {d : Nat} {k : Nat} {x : Expr}
-    (h : DefEqSem m φ d (.lit (.natVal k)) x) :
-    DefEqSem m φ d (.lit (.natVal (k + 1))) (.app (.const natSuccName []) x) := by
-  intro hfa hfb Δa aa ba hCa hCb haa hba ρ hρ hLa hLb hwa hwb _ _
-  obtain ⟨hg, rfl⟩ := denote_natLit_inv haa
-  obtain ⟨fa, xa, hfa', hxa, rfl⟩ := denote_app_inv hba
-  rw [denoteNatSuccConst hg] at hfa'
-  obtain rfl : fa = m.acval ConLeche.natSuccName (Level.substFn φ [] []) :=
-    (Option.some.inj hfa').symm
-  obtain ⟨hz, hs, hT⟩ := hin.nat_heads hg ρ
-  have hmk := (natLit_factsAV (m.acval_wellDenoted _ _ ρ) (m.acval_wellDenoted _ _ ρ)
-    hz hs hT k).2
-  have hw := hwb
-  rw [WellDenoted_app] at hw
-  obtain ⟨-, -, hap⟩ := hw
-  have hxm := hap.mem (by rw [piR_pos Nat.one_ne_zero] at hs; exact hs)
-  have hwk : WellDenoted V ρ (natLitT (m.acval natZeroName (Level.substFn φ [] []))
-      (m.acval natSuccName (Level.substFn φ [] [])) k) := by
-    simp only [natLitT] at hwa
-    exact hwa.app_arg
-  refine deqStep_appCong rfl (hT.eq_of_ne_pt hmk hxm fun hn₁ hn₂ =>
-    h (Frame.of_not_hasFvar rfl rfl) hfb.app_arg
-      (CtxOkS.of_fvarLeaves_nil hCa.length (by simp [Expr.fvarLeaves]))
-      hCb.app_arg (denote_natLit hg) hxa ρ hρ
-      (LeavesGr.of_fvarLeaves_nil (by simp [Expr.fvarLeaves]))
-      hLb.app_arg hwk hwb.app_arg hn₁ hn₂)
+/-! ## The structural rules -/
 
-/-- Π-congruence.  Both sides are types: the domains and every fibre are
-types, never the point ("not pt" source (1)), so the premises' claims
-apply with no condition. -/
-theorem DefEq.forallE_sound {d : Nat} {ty₁ body₁ ty₂ body₂ : Expr}
-   
-    (hty : DefEqSem m φ d ty₁ ty₂)
-    (hbody : DefEqSem m φ (d + 1) (body₁.instantiate1 (.fvar d ty₂))
-      (body₂.instantiate1 (.fvar d ty₂))) :
-    DefEqSem m φ d (.forallE ty₁ body₁) (.forallE ty₂ body₂) := by
-  intro hfa hfb Δa aa ba hCa hCb haa hba ρ hρ hLa hLb hwa hwb _ _
-  obtain ⟨ta₁, ba₁, hta₁, hva₁, rfl⟩ := denote_forallE_inv haa
-  obtain ⟨ta₂, ba₂, hta₂, hva₂, rfl⟩ := denote_forallE_inv hba
-  have hdom : interp V ρ ta₁ = interp V ρ ta₂ :=
-    hty hfa.forallE_ty hfb.forallE_ty hCa.forallE_ty hCb.forallE_ty hta₁ hta₂
-      ρ hρ hLa.forallE_ty hLb.forallE_ty hwa.pi_dom.1 hwb.pi_dom.1
-      hwa.pi_dom.ne_pt hwb.pi_dom.ne_pt
-  refine deqStep_piCong hdom (fun x hx => ?_)
-  have hx₂ : x ∈ˢ interp V ρ ta₂ := hdom ▸ hx
-  exact hbody (hfa.forallE_open hfb.forallE_ty) (hfb.forallE_open hfb.forallE_ty)
-    (CtxOkS.openS hCb.forallE_ty hCa.forallE_body hta₂)
-    (CtxOkS.openS hCb.forallE_ty hCb.forallE_body hta₂)
-    (denote_open_rename hva₁) hva₂
-    (cons x ρ) (Sat_cons V hρ hx₂)
-    (LeavesGr.open hCb.forallE_ty hCa.forallE_body hLb.forallE_ty hLa.forallE_body
-      hta₂ hwb.pi_dom)
-    (LeavesGr.open hCb.forallE_ty hCb.forallE_body hLb.forallE_ty hLb.forallE_body
-      hta₂ hwb.pi_dom)
-    (hwa.pi_body x hx) (hwb.pi_body x hx₂)
-    (hwa.pi_fib x hx).ne_pt (hwb.pi_fib x hx₂).ne_pt
+theorem DefEq.symm_sound {d : Nat} {a b : Expr} (h : DefEqSem M φ d a b) :
+    DefEqSem M φ d b a := fun hfb hfa σ hσb hσa hwb hwa hnb hna =>
+  (h hfa hfb σ hσa hσb hwa hwb hna hnb).symm
 
-/-- Application congruence.  The heads of two applications that are not
-the point are not the point ("not pt" source (2)), so they are equal;
-their application clauses make each a graph over a type holding its
-argument, and a graph determines its domain (`graph_dom_unique`): the
-arguments are both the point or neither is ("not pt" source (3)). -/
-theorem DefEq.app_sound {d : Nat} {f₁ a₁ f₂ a₂ : Expr}
-    (hf : DefEqSem m φ d f₁ f₂) (ha : DefEqSem m φ d a₁ a₂) :
-    DefEqSem m φ d (.app f₁ a₁) (.app f₂ a₂) := by
-  intro hfa hfb Δa aa ba hCa hCb haa hba ρ hρ hLa hLb hwa hwb hna hnb
-  obtain ⟨fa₁, xa₁, hf₁, hx₁, rfl⟩ := denote_app_inv haa
-  obtain ⟨fa₂, xa₂, hf₂, hx₂, rfl⟩ := denote_app_inv hba
-  have hn₁ : interp V ρ fa₁ ≠ pt := by
-    intro h; apply hna; rw [interp_app, h, app_pt]
-  have hn₂ : interp V ρ fa₂ ≠ pt := by
-    intro h; apply hnb; rw [interp_app, h, app_pt]
-  have heF := hf hfa.app_fn hfb.app_fn hCa.app_fn hCb.app_fn hf₁ hf₂ ρ hρ
-    hLa.app_fn hLb.app_fn hwa.app_fn hwb.app_fn hn₁ hn₂
-  obtain ⟨F₁, A₁, hg₁, hT₁, hm₁⟩ := hwa.app_clause.resolve_left hn₁
-  obtain ⟨F₂, A₂, hg₂, -, hm₂⟩ := hwb.app_clause.resolve_left hn₂
-  rw [← heF] at hg₂
+/-- The recursive-structure rule: the reduct is graded and equal to the subject where the
+subject is not the point, so the continuation's claim applies. -/
+theorem DefEq.redL_sound {d : Nat} {a a' b : Expr}
+    (ha : RedSem M φ d a a') (hb : DefEqSem M φ d a' b) : DefEqSem M φ d a b := by
+  intro hfa hfb σ hσa hσb hwa hwb hna hnb
+  obtain ⟨hfa', hsub, hs⟩ := ha hfa
+  obtain ⟨hwa', heq⟩ := hs σ hσa hwa hna
+  rw [heq] at hna ⊢
+  exact hb hfa' hfb σ (hσa.of_subset hsub) hσb hwa' hwb hna hnb
+
+/-- **Two values a non-point function applies to lie in one type** (its graph's domain,
+`graph_dom_unique`): they are equal where neither is the point. -/
+theorem eq_of_appliesTo {f a b : V} (hf : f ≠ pt) (ha : AppliesTo f a) (hb : AppliesTo f b)
+    (h : a ≠ pt → b ≠ pt → a = b) : a = b := by
+  obtain ⟨F₁, A₁, hg₁, hT₁, hm₁⟩ := ha.resolve_left hf
+  obtain ⟨F₂, A₂, hg₂, -, hm₂⟩ := hb.resolve_left hf
   have hA : A₁ = A₂ := graph_dom_unique (hg₁.symm.trans hg₂)
   rw [← hA] at hm₂
-  exact deqStep_appCong heF (hT₁.eq_of_ne_pt hm₁ hm₂ fun h₁ h₂ =>
-    ha hfa.app_arg hfb.app_arg hCa.app_arg hCb.app_arg hx₁ hx₂ ρ hρ
-      hLa.app_arg hLb.app_arg hwa.app_arg hwb.app_arg h₁ h₂)
+  exact hT₁.eq_of_ne_pt hm₁ hm₂ h
 
-/-- Congruence under a projection: a projection of the point is the
-point (`projS_pt`), so the projected subjects of
-two projections that are not the point are not the point ("not pt"
-source (2)). -/
+/-- The packed successor: the two arguments of the successor (not the point, the redex being
+not) lie in its graph's domain, so they are equal where neither is the point. -/
+theorem DefEq.natSucc_sound {d : Nat} {k : Nat} {x : Expr}
+    (h : DefEqSem M φ d (.lit (.natVal k)) x) :
+    DefEqSem M φ d (.lit (.natVal (k + 1))) (.app (.const ConLeche.natSuccName []) x) := by
+  intro hfa hfb σ hσa hσb hwa hwb hna _
+  rw [WD_app] at hwb
+  obtain ⟨-, hwx, hapx⟩ := hwb
+  simp only [WD_natLit, NatLitOk] at hwa
+  obtain ⟨hwk, hapk⟩ := hwa
+  simp only [eval_natLit, natLitVal] at hna
+  have hsne : M ConLeche.natSuccName [] ≠ pt := fun h0 => hna (by rw [h0, app_pt])
+  simp only [eval_app, eval_const, List.map_nil] at hapx ⊢
+  obtain ⟨hfk, -⟩ := frame_atom (d := d) (e := .lit (.natVal k)) (by simp [Expr.fvarLeaves])
+    (by simp [Expr.WScoped]) (by simp [Expr.looseBVarsBounded])
+  have heq := eq_of_appliesTo hsne hapk hapx fun h₁ h₂ =>
+    h hfk (Frame.app hfb).2 σ (FvarsOk.of_nil (by simp [Expr.fvarLeaves]))
+      (hσb.of_subset LeavesSub.app_arg) (by simpa using hwk) hwx h₁ h₂
+  show SetTheory.app _ (natLitVal M k) = _
+  rw [heq]
+
+/-- Π-congruence: both sides are types, so the domains and every fibre are never the point. -/
+theorem DefEq.forallE_sound {d : Nat} {ty₁ body₁ ty₂ body₂ : Expr}
+    (hty : DefEqSem M φ d ty₁ ty₂)
+    (hbody : DefEqSem M φ (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+      (body₂.instantiate1 (.fvar d ty₂))) :
+    DefEqSem M φ d (.forallE ty₁ body₁) (.forallE ty₂ body₂) := by
+  intro hfa hfb σ hσa hσb hwa hwb _ _
+  obtain ⟨hfty₁, hwb₁, hbb₁, hLb₁, hsty₁, hsb₁⟩ := Frame.binder (Or.inr rfl) hfa
+  obtain ⟨hfty₂, hwb₂, hbb₂, hLb₂, hsty₂, hsb₂⟩ := Frame.binder (Or.inr rfl) hfb
+  rw [WD_forallE] at hwa hwb
+  obtain ⟨hwty₁, hIty₁, hwbody₁, hIbody₁⟩ := hwa
+  obtain ⟨hwty₂, hIty₂, hwbody₂, hIbody₂⟩ := hwb
+  have hdom := hty hfty₁ hfty₂ σ (hσa.of_subset hsty₁) (hσb.of_subset hsty₂) hwty₁ hwty₂
+    hIty₁.ne_pt hIty₂.ne_pt
+  refine eval_forallE_congr hdom fun x hx => ?_
+  have hx₂ : x ∈ˢ eval M φ σ ρ₀ ty₂ := hdom ▸ hx
+  have h := hbody (Frame.open hfty₂ hwb₁ hbb₁ hLb₁) (Frame.open hfty₂ hwb₂ hbb₂ hLb₂) (setF σ d x)
+    (FvarsOk.open (hσb.of_subset hsty₂) (hσa.of_subset hsb₁) hfty₂.1 hwb₁ hx₂ ⟨hwty₂, hIty₂⟩)
+    (FvarsOk.open (hσb.of_subset hsty₂) (hσb.of_subset hsb₂) hfty₂.1 hwb₂ hx₂ ⟨hwty₂, hIty₂⟩)
+    ((WD_open hwb₁.fvarsBelow x ρ₀).mpr (hwbody₁ x hx))
+    ((WD_open hwb₂.fvarsBelow x ρ₀).mpr (hwbody₂ x hx₂))
+    (by rw [eval_open hwb₁.fvarsBelow]; exact (hIbody₁ x hx).ne_pt)
+    (by rw [eval_open hwb₂.fvarsBelow]; exact (hIbody₂ x hx₂).ne_pt)
+  rwa [eval_open hwb₁.fvarsBelow, eval_open hwb₂.fvarsBelow] at h
+
+/-- Application congruence: the heads of two non-point applications are not the point, so
+they are equal; their application clauses put the arguments in one type. -/
+theorem DefEq.app_sound {d : Nat} {f₁ a₁ f₂ a₂ : Expr}
+    (hf : DefEqSem M φ d f₁ f₂) (ha : DefEqSem M φ d a₁ a₂) :
+    DefEqSem M φ d (.app f₁ a₁) (.app f₂ a₂) := by
+  intro hfa hfb σ hσa hσb hwa hwb hna hnb
+  rw [WD_app] at hwa hwb
+  obtain ⟨hwf₁, hwa₁, hap₁⟩ := hwa
+  obtain ⟨hwf₂, hwa₂, hap₂⟩ := hwb
+  simp only [eval_app] at hna hnb ⊢
+  have hn₁ : eval M φ σ ρ₀ f₁ ≠ pt := fun h => hna (by rw [h, app_pt])
+  have hn₂ : eval M φ σ ρ₀ f₂ ≠ pt := fun h => hnb (by rw [h, app_pt])
+  have heF := hf (Frame.app hfa).1 (Frame.app hfb).1 σ (hσa.of_subset LeavesSub.app_fn)
+    (hσb.of_subset LeavesSub.app_fn) hwf₁ hwf₂ hn₁ hn₂
+  rw [← heF] at hap₂ ⊢
+  rw [eq_of_appliesTo hn₁ hap₁ hap₂ fun h₁ h₂ =>
+    ha (Frame.app hfa).2 (Frame.app hfb).2 σ (hσa.of_subset LeavesSub.app_arg)
+      (hσb.of_subset LeavesSub.app_arg) hwa₁ hwa₂ h₁ h₂]
+
+/-- The frames of a projection's scrutinee. -/
+theorem Frame.proj {d : Nat} {s : Name} {i : Nat} {e : Expr} (h : Frame d (.proj s i e)) :
+    Frame d e ∧ LeavesSub e (.proj s i e) := by
+  obtain ⟨hws, hb, hLb⟩ := h
+  have hsub : LeavesSub e (.proj s i e) := fun l hl => by simpa [Expr.fvarLeaves] using hl
+  exact ⟨⟨by simpa [Expr.WScoped] using hws, by simpa [Expr.looseBVarsBounded] using hb,
+    fun l hl => hLb l (hsub l hl)⟩, hsub⟩
+
+/-- Congruence under a projection: a projection of the point is the point. -/
 theorem DefEq.proj_sound {d : Nat} {s : Name} {i : Nat} {e₁ e₂ : Expr}
-    (h : DefEqSem m φ d e₁ e₂) :
-    DefEqSem m φ d (.proj s i e₁) (.proj s i e₂) := by
-  intro hfa hfb Δa aa ba hCa hCb haa hba ρ hρ hLa hLb hwa hwb hna hnb
-  obtain ⟨ia₁, entry, he₁, hfe, rfl⟩ := denote_proj_inv haa
-  obtain ⟨ia₂, entry', he₂, hfe', rfl⟩ := denote_proj_inv hba
-  obtain rfl : entry = entry' := Option.some.inj (hfe.symm.trans hfe')
-  have hn₁ : interp V ρ ia₁ ≠ pt := by
-    intro h; apply hna; rw [projNV_interp, h, ConLeche.SetTheory.Tower.projS_pt]
-  have hn₂ : interp V ρ ia₂ ≠ pt := by
-    intro h; apply hnb; rw [projNV_interp, h, ConLeche.SetTheory.Tower.projS_pt]
-  exact ProjAV.interp_congr (h hfa.proj_arg hfb.proj_arg hCa.proj_arg
-    hCb.proj_arg he₁ he₂ ρ hρ hLa.proj_arg hLb.proj_arg
-    (ProjAV.hoistV hwa) (ProjAV.hoistV hwb) hn₁ hn₂)
+    (h : DefEqSem M φ d e₁ e₂) : DefEqSem M φ d (.proj s i e₁) (.proj s i e₂) := by
+  intro hfa hfb σ hσa hσb hwa hwb hna hnb
+  obtain ⟨hf₁, hs₁⟩ := Frame.proj hfa
+  obtain ⟨hf₂, hs₂⟩ := Frame.proj hfb
+  rw [WD_proj] at hwa hwb
+  simp only [eval_proj] at hna hnb ⊢
+  have hn₁ : eval M φ σ ρ₀ e₁ ≠ pt := fun h => hna (by rw [h, field_pt])
+  have hn₂ : eval M φ σ ρ₀ e₂ ≠ pt := fun h => hnb (by rw [h, field_pt])
+  rw [h hf₁ hf₂ σ (hσa.of_subset hs₁) (hσb.of_subset hs₂) hwa.1 hwb.1 hn₁ hn₂]
 
-/-- Both sides are the point (`prf_of_isProofFast`): vacuous at the
+/-! ## Proof irrelevance at the io grade -/
+
+/-- The member half: a member of a type whose type reduces to a sort evaluating to zero is the
+point. -/
+theorem propPt_of_mem {env : Env} {d : Nat} {T tt : Expr} {w : Level}
+    (hsem : InferSemIO M φ d T tt) (hrs : RedSem M φ d tt (.sort w))
+    (hr : Red env d tt (.sort w)) (hw0 : w.eval φ = 0) (hfT : Frame d T)
+    (σ : Nat → V) (v : V) (hσ : FvarsOk M φ σ T) (hm : IOMem M φ σ ρ₀ T v) : v = pt := by
+  obtain ⟨hwT, hvm⟩ := hm
+  obtain ⟨hftt, hsub, hrow⟩ := hsem hfT
+  rcases (hrow σ hσ hwT.1).1 with h | h | h
+  · exact absurd h hwT.2.ne_pt
+  · obtain ⟨hwtt, hTm⟩ := h
+    obtain ⟨-, -, hs⟩ := hrs hftt
+    obtain ⟨-, heq⟩ := hs σ (hσ.of_subset hsub) hwtt.1 hwtt.2.ne_pt
+    rw [heq, eval_sort, hw0] at hTm
+    exact mem_univ_zero hTm hvm
+  · obtain ⟨_, _, rfl⟩ := h.forallE
+    exact nomatch Red.rigid hr trivial
+
+/-- At a type that is not a ∀ the io claim is the point or a member. -/
+theorem propPt_of_not_forallE {env : Env} {d : Nat} {T tt : Expr} {w : Level}
+    (hsem : InferSemIO M φ d T tt) (hrs : RedSem M φ d tt (.sort w))
+    (hr : Red env d tt (.sort w)) (hw0 : w.eval φ = 0)
+    (hnf : ∀ ty body, T ≠ .forallE ty body) : PropPt M φ d T := by
+  intro hfT σ v hσ h
+  rcases h.of_not_forallE hnf with h | h
+  · exact h
+  · exact propPt_of_mem hsem hrs hr hw0 hfT σ v hσ h
+
+/-- At a ∀: the member half as above; the hereditary half is the point at its witness by the
+body's claim (opened at the witness, `IORel_open`), a contradiction. -/
+theorem propPt_forallE {env : Env} {d : Nat} {ty body tt : Expr} {w : Level}
+    (hsem : InferSemIO M φ d (.forallE ty body) tt) (hrs : RedSem M φ d tt (.sort w))
+    (hr : Red env d tt (.sort w)) (hw0 : w.eval φ = 0)
+    (hbody : PropPt M φ (d + 1) (body.instantiate1 (.fvar d ty))) :
+    PropPt M φ d (.forallE ty body) := by
+  intro hfT σ v hσ h
+  rcases h with h | h | h
+  · exact h
+  · exact propPt_of_mem hsem hrs hr hw0 hfT σ v hσ h
+  · rw [IOHered_forallE] at h
+    obtain ⟨hwT, -, ⟨x₀, hx₀, hne⟩, hall⟩ := h
+    obtain ⟨hfty, hwb, hbb, hLb, hsty, hsb⟩ := Frame.binder (Or.inr rfl) hfT
+    refine absurd (hbody (Frame.open hfty hwb hbb hLb) (setF σ d x₀) _
+      (FvarsOk.open (hσ.of_subset hsty) (hσ.of_subset hsb) hfty.1 hwb hx₀ hwT) ?_) hne
+    have h := hall x₀ hx₀
+    rw [← instE_zero] at h
+    exact (IORel_open body 0 ρ₀ _ hwb.fvarsBelow).mpr h
+
+/-- A ∀'s sort `imax u v` reducing to a sort that evaluates to zero: `v` evaluates to zero. -/
+theorem eval_zero_of_red_imax {env : Env} {d : Nat} {u v w : Level}
+    (hr : Red env d (.sort (.imax u v)) (.sort w)) (hw0 : w.eval φ = 0) :
+    v.eval φ = 0 := by
+  have h := Red.rigid hr trivial
+  injection h with h
+  subst h
+  revert hw0
+  simp only [Level.eval]
+  split
+  · next h => exact fun _ => h
+  · next h => exact fun h' => absurd (Nat.max_eq_zero_iff.mp h').2 h
+
+/-- **Proof irrelevance at the io grade**: the left side is the point, vacuous at the
 conditional motive. -/
-theorem DefEq.proofFast_sound (hin : RulesInputs V m φ) {d : Nat} {a b : Expr}
-    (ha : ConLeche.isProofFast env.find? env.findTable? a = true)
-    (_hb : ConLeche.isProofFast env.find? env.findTable? b = true) :
-    DefEqSem m φ d a b := by
-  intro hfa _ Δa aa ba hCa hCb haa _ ρ hρ hLa _ hwa _ hna _
-  exact absurd (prf_of_isProofFast hin ha hfa hCa haa ρ hρ hLa hwa) hna
-
-/-- **Proof irrelevance at the io grade**: the left side's io claim at its
-io-inferred type, whose io-inferred sort reduces to `Prop` (`PropPt`,
-`Sound.lean`'s `prop_pt_io`), makes it the point: vacuous at the
-conditional motive.  The right side's premises are the checker's
-symmetric run, not consumed. -/
 theorem DefEq.proofIrrel_sound {d : Nat} {a ta b : Expr}
-    (hta : InferSemIO m φ d a ta) (hpt : PropPt m φ d ta) :
-    DefEqSem m φ d a b := by
-  intro hfa _ Δa aa ba hCa _ haa _ ρ hρ hLa _ hwa _ hna _
-  obtain ⟨hfta, hsub, taa, htaa, hrow⟩ := hta hfa hCa haa
-  exact absurd (hpt hfta (hCa.of_subset hsub) htaa ρ _ hρ (hLa.of_subset hsub)
-    (hrow ρ hρ hLa hwa).1) hna
+    (hta : InferSemIO M φ d a ta) (hpt : PropPt M φ d ta) : DefEqSem M φ d a b := by
+  intro hfa _ σ hσa _ hwa _ hna _
+  obtain ⟨hfta, hsub, hrow⟩ := hta hfa
+  exact absurd (hpt hfta σ _ (hσa.of_subset hsub) (hrow σ hσa hwa).1) hna
 
-/-! ## λ-congruence and η at the value reading (task #342 S4)
+/-! ## λ-congruence and η -/
 
-`DefEqLams` (task #349) concludes the UNCONDITIONAL `DefEqLamsSem`: the
-innermost level's full-grade body types put the two bodies in one type,
-whose members are all the point or none, so the bodies' conditional claim
-is an equation there; an equation of the bodies at every value of the
-variable is an equation of the λs, so `outer` needs no type.  η's typed
-premise does the same for the λ's body and `b` applied.  The proofs are
-the fragment's (`whitepaper/Fragment/Sound.lean`: `DefEqLams.inner_sound`,
-`outer_sound`, `DefEq.eta_sound`) at the value reading; η's other side is
-atom-headed (`Expr.ioNeutral`), so its io claim is a membership where it
-is not the point (`IORelN`). -/
-
-/-- Syntactically equal λs are equal outright. -/
-theorem DefEqLams.refl_sound {d : Nat} {a : Expr} : DefEqLamsSem m φ d a a :=
+theorem DefEqLams.refl_sound {d : Nat} {a : Expr} : DefEqLamsSem M φ d a a :=
   DefEq.refl_soundU
 
-/-- **The innermost level** (the fragment's `DefEqLams.inner_sound`): the
-two opened bodies lie in one type at every value of the variable — their
-full-grade types are types ("not pt" source (1)), compared equal — so
-they are both the point or neither, and where neither is the bodies'
-conditional claim makes them equal (`IsTy.eq_of_ne_pt`).  The claim is
-unconditional: no side need be off the point. -/
+/-- **The innermost level**: the two opened bodies lie in one type at every value of the
+variable — their full-grade types are types, compared equal — so they are both the point or
+neither, and where neither the bodies' conditional claim makes them equal. -/
 theorem DefEqLams.inner_sound {d : Nat} {ty₁ body₁ ty₂ body₂ t₁ t₂ : Expr}
-   
-    (hty : DefEqSem m φ d ty₁ ty₂)
-    (hbody : DefEqSem m φ (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+    (hty : DefEqSem M φ d ty₁ ty₂)
+    (hbody : DefEqSem M φ (d + 1) (body₁.instantiate1 (.fvar d ty₂))
       (body₂.instantiate1 (.fvar d ty₂)))
-    (ht₁ : InferSemFull m φ (d + 1) (body₁.instantiate1 (.fvar d ty₂)) t₁)
-    (ht₂ : InferSemFull m φ (d + 1) (body₂.instantiate1 (.fvar d ty₂)) t₂)
-    (ht : DefEqSem m φ (d + 1) t₁ t₂) :
-    DefEqLamsSem m φ d (.lam ty₁ body₁) (.lam ty₂ body₂) := by
-  intro hfa hfb Δa aa ba hCa hCb haa hba ρ hρ hLa hLb hwa hwb
-  obtain ⟨ta₁, ba₁, hta₁, hva₁, rfl⟩ := denote_lam_inv haa
-  obtain ⟨ta₂, ba₂, hta₂, hva₂, rfl⟩ := denote_lam_inv hba
-  -- "not pt" source (1): the two domains are types
-  have hdom : interp V ρ ta₁ = interp V ρ ta₂ :=
-    hty hfa.lam_ty hfb.lam_ty hCa.lam_ty hCb.lam_ty hta₁ hta₂
-      ρ hρ hLa.lam_ty hLb.lam_ty hwa.lam_dom.1 hwb.lam_dom.1
-      hwa.lam_dom.ne_pt hwb.lam_dom.ne_pt
-  simp only [interp_lam]
-  rw [hdom]
-  refine lamV_congr fun x hx => ?_
-  have hx₁ : x ∈ˢ interp V ρ ta₁ := hdom ▸ hx
-  have hf₁ := hfa.lam_open hfb.lam_ty
-  have hf₂ := hfb.lam_open hfb.lam_ty
-  have hC₁ := CtxOkS.openS hCb.lam_ty hCa.lam_body hta₂
-  have hC₂ := CtxOkS.openS hCb.lam_ty hCb.lam_body hta₂
-  have hv₁ := denote_open_rename (ty' := ty₂) hva₁
-  have hρ' := Sat_cons V hρ hx
-  have hL₁ := LeavesGr.open (x := x) hCb.lam_ty hCa.lam_body hLb.lam_ty
-    hLa.lam_body hta₂ hwb.lam_dom
-  have hL₂ := LeavesGr.open (x := x) hCb.lam_ty hCb.lam_body hLb.lam_ty
-    hLb.lam_body hta₂ hwb.lam_dom
-  obtain ⟨hft₁, hsub₁, t₁a, ht₁a, hrow₁⟩ := ht₁ hf₁ hC₁ hv₁
-  obtain ⟨hft₂, hsub₂, t₂a, ht₂a, hrow₂⟩ := ht₂ hf₂ hC₂ hva₂
-  obtain ⟨hw₁, hT₁, hm₁⟩ := hrow₁ _ hρ' hL₁
-  obtain ⟨hw₂, hT₂, hm₂⟩ := hrow₂ _ hρ' hL₂
-  -- "not pt" source (1): the two bodies' inferred types are types
-  have heT := ht hft₁ hft₂ (hC₁.of_subset hsub₁) (hC₂.of_subset hsub₂) ht₁a ht₂a
-    _ hρ' (hL₁.of_subset hsub₁) (hL₂.of_subset hsub₂) hT₁.1 hT₂.1 hT₁.ne_pt hT₂.ne_pt
+    (ht₁ : InferSemFull M φ (d + 1) (body₁.instantiate1 (.fvar d ty₂)) t₁)
+    (ht₂ : InferSemFull M φ (d + 1) (body₂.instantiate1 (.fvar d ty₂)) t₂)
+    (ht : DefEqSem M φ (d + 1) t₁ t₂) :
+    DefEqLamsSem M φ d (.lam ty₁ body₁) (.lam ty₂ body₂) := by
+  intro hfa hfb σ hσa hσb hwa hwb
+  obtain ⟨hfty₁, hwb₁, hbb₁, hLb₁, hsty₁, hsb₁⟩ := Frame.binder (Or.inl rfl) hfa
+  obtain ⟨hfty₂, hwb₂, hbb₂, hLb₂, hsty₂, hsb₂⟩ := Frame.binder (Or.inl rfl) hfb
+  rw [WD_lam] at hwa hwb
+  obtain ⟨hwty₁, hIty₁, -⟩ := hwa
+  obtain ⟨hwty₂, hIty₂, -⟩ := hwb
+  have hdom := hty hfty₁ hfty₂ σ (hσa.of_subset hsty₁) (hσb.of_subset hsty₂) hwty₁ hwty₂
+    hIty₁.ne_pt hIty₂.ne_pt
+  refine eval_lam_congr hdom fun x hx => ?_
+  have hx₂ : x ∈ˢ eval M φ σ ρ₀ ty₂ := hdom ▸ hx
+  have hf₁ := Frame.open hfty₂ hwb₁ hbb₁ hLb₁
+  have hf₂ := Frame.open hfty₂ hwb₂ hbb₂ hLb₂
+  have hσ₁ := FvarsOk.open (hσb.of_subset hsty₂) (hσa.of_subset hsb₁) hfty₂.1 hwb₁ hx₂
+    ⟨hwty₂, hIty₂⟩
+  have hσ₂ := FvarsOk.open (hσb.of_subset hsty₂) (hσb.of_subset hsb₂) hfty₂.1 hwb₂ hx₂
+    ⟨hwty₂, hIty₂⟩
+  obtain ⟨hft₁, hsub₁, hrow₁⟩ := ht₁ hf₁
+  obtain ⟨hft₂, hsub₂, hrow₂⟩ := ht₂ hf₂
+  obtain ⟨hw₁, hT₁, hm₁⟩ := hrow₁ _ hσ₁
+  obtain ⟨hw₂, hT₂, hm₂⟩ := hrow₂ _ hσ₂
+  have heT := ht hft₁ hft₂ _ (hσ₁.of_subset hsub₁) (hσ₂.of_subset hsub₂) hT₁.1 hT₂.1
+    hT₁.2.ne_pt hT₂.2.ne_pt
   rw [heT] at hm₁
-  exact IsTy.eq_of_ne_pt hT₂.2 hm₁ hm₂ fun hn₁ hn₂ =>
-    hbody hf₁ hf₂ hC₁ hC₂ hv₁ hva₂ _ hρ' hL₁ hL₂ hw₁ hw₂ hn₁ hn₂
+  have h := IsTy.eq_of_ne_pt hT₂.2 hm₁ hm₂ fun hn₁ hn₂ =>
+    hbody hf₁ hf₂ _ hσ₁ hσ₂ hw₁ hw₂ hn₁ hn₂
+  rwa [eval_open hwb₁.fvarsBelow, eval_open hwb₂.fvarsBelow] at h
 
-/-- **An outer level needs no type** (the fragment's
-`DefEqLams.outer_sound`): the bodies are equal at every value of the
-variable, unconditionally, so the λs are; the domains are types ("not
-pt" source (1)), so their conditional claim applies. -/
+/-- **An outer level needs no type**: the bodies are equal at every value of the variable,
+unconditionally, so the λs are. -/
 theorem DefEqLams.outer_sound {d : Nat} {ty₁ body₁ ty₂ body₂ : Expr}
-   
-    (hty : DefEqSem m φ d ty₁ ty₂)
-    (hbody : DefEqLamsSem m φ (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+    (hty : DefEqSem M φ d ty₁ ty₂)
+    (hbody : DefEqLamsSem M φ (d + 1) (body₁.instantiate1 (.fvar d ty₂))
       (body₂.instantiate1 (.fvar d ty₂))) :
-    DefEqLamsSem m φ d (.lam ty₁ body₁) (.lam ty₂ body₂) := by
-  intro hfa hfb Δa aa ba hCa hCb haa hba ρ hρ hLa hLb hwa hwb
-  obtain ⟨ta₁, ba₁, hta₁, hva₁, rfl⟩ := denote_lam_inv haa
-  obtain ⟨ta₂, ba₂, hta₂, hva₂, rfl⟩ := denote_lam_inv hba
-  have hdom : interp V ρ ta₁ = interp V ρ ta₂ :=
-    hty hfa.lam_ty hfb.lam_ty hCa.lam_ty hCb.lam_ty hta₁ hta₂
-      ρ hρ hLa.lam_ty hLb.lam_ty hwa.lam_dom.1 hwb.lam_dom.1
-      hwa.lam_dom.ne_pt hwb.lam_dom.ne_pt
-  simp only [interp_lam]
-  rw [hdom]
-  refine lamV_congr fun x hx => ?_
-  have hx₁ : x ∈ˢ interp V ρ ta₁ := hdom ▸ hx
-  exact hbody (hfa.lam_open hfb.lam_ty) (hfb.lam_open hfb.lam_ty)
-    (CtxOkS.openS hCb.lam_ty hCa.lam_body hta₂)
-    (CtxOkS.openS hCb.lam_ty hCb.lam_body hta₂)
-    (denote_open_rename hva₁) hva₂ _ (Sat_cons V hρ hx)
-    (LeavesGr.open hCb.lam_ty hCa.lam_body hLb.lam_ty hLa.lam_body hta₂ hwb.lam_dom)
-    (LeavesGr.open hCb.lam_ty hCb.lam_body hLb.lam_ty hLb.lam_body hta₂ hwb.lam_dom)
-    (hwa.lam_body x hx₁) (hwb.lam_body x hx)
+    DefEqLamsSem M φ d (.lam ty₁ body₁) (.lam ty₂ body₂) := by
+  intro hfa hfb σ hσa hσb hwa hwb
+  obtain ⟨hfty₁, hwb₁, hbb₁, hLb₁, hsty₁, hsb₁⟩ := Frame.binder (Or.inl rfl) hfa
+  obtain ⟨hfty₂, hwb₂, hbb₂, hLb₂, hsty₂, hsb₂⟩ := Frame.binder (Or.inl rfl) hfb
+  rw [WD_lam] at hwa hwb
+  obtain ⟨hwty₁, hIty₁, hwbody₁⟩ := hwa
+  obtain ⟨hwty₂, hIty₂, hwbody₂⟩ := hwb
+  have hdom := hty hfty₁ hfty₂ σ (hσa.of_subset hsty₁) (hσb.of_subset hsty₂) hwty₁ hwty₂
+    hIty₁.ne_pt hIty₂.ne_pt
+  refine eval_lam_congr hdom fun x hx => ?_
+  have hx₂ : x ∈ˢ eval M φ σ ρ₀ ty₂ := hdom ▸ hx
+  have h := hbody (Frame.open hfty₂ hwb₁ hbb₁ hLb₁) (Frame.open hfty₂ hwb₂ hbb₂ hLb₂) (setF σ d x)
+    (FvarsOk.open (hσb.of_subset hsty₂) (hσa.of_subset hsb₁) hfty₂.1 hwb₁ hx₂ ⟨hwty₂, hIty₂⟩)
+    (FvarsOk.open (hσb.of_subset hsty₂) (hσb.of_subset hsb₂) hfty₂.1 hwb₂ hx₂ ⟨hwty₂, hIty₂⟩)
+    ((WD_open hwb₁.fvarsBelow x ρ₀).mpr (hwbody₁ x hx))
+    ((WD_open hwb₂.fvarsBelow x ρ₀).mpr (hwbody₂ x hx₂))
+  rwa [eval_open hwb₁.fvarsBelow, eval_open hwb₂.fvarsBelow] at h
 
 /-- λ-congruence: the telescopes' unconditional claim, weakened. -/
-theorem DefEq.lams_sound {d : Nat} {a b : Expr} (h : DefEqLamsSem m φ d a b) :
-    DefEqSem m φ d a b :=
-  h.cond
+theorem DefEq.lams_sound {d : Nat} {a b : Expr} (h : DefEqLamsSem M φ d a b) :
+    DefEqSem M φ d a b := h.cond
 
-/-- **η, typed, from `b`'s membership where it is not the point** (the
-fragment's `DefEq.eta_sound`).  At every value of the variable the λ's
-opened body and `b` applied lie in one type — the body's full-grade
-type is the ∀'s fibre, a type ("not pt" source (1)) — so they are both
-the point or neither, and where neither is the body's conditional claim
-makes them equal; a member of a function space whose fibres are types
-is the abstraction of its applications (`lamV_eta`).  `hmb` is the
-claim of `b`'s type: where `b` is not the point it is a member of it,
-which the type's io claim gives for an atom-headed `b`. -/
-theorem DefEq.eta_core {d : Nat}
-    {ty₁ body₁ b tb ty₂ B t₁ : Expr}
-    (htb : Frame d b → ∀ {Δa : List Term} {ea : Term},
-      CtxOkS m φ d Δa b → denote m.acval env φ d b = some ea →
-      Frame d tb ∧ LeavesSub tb b ∧
-        ∃ ta, denote m.acval env φ d tb = some ta ∧
-          ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d b ρ →
-            WellDenoted V ρ ea → interp V ρ ea ≠ pt →
-            WellDenotedTy V ρ ta ∧ interp V ρ ea ∈ˢ interp V ρ ta)
-    (hwtb : RedSem m φ d tb (.forallE ty₂ B))
-    (hty : DefEqSem m φ d ty₂ ty₁)
-    (hbody : DefEqSem m φ (d + 1) (body₁.instantiate1 (.fvar d ty₁))
+/-- **η, typed**: at every value of the variable the λ's opened body and `b` applied lie in
+one type — the body's full-grade type is the ∀'s fibre, a type — so they are both the point or
+neither, and where neither the body's conditional claim makes them equal; a member of a
+function space whose fibres are types is the abstraction of its applications (`lamV_eta`).
+`b` is atom-headed (`Expr.ioNeutral`), so where it is not the point its io claim is a
+membership. -/
+theorem DefEq.eta_sound {d : Nat} {ty₁ body₁ b tb ty₂ B t₁ : Expr}
+    (hneu : b.ioNeutral = true)
+    (htb : InferSemIO M φ d b tb) (hwtb : RedSem M φ d tb (.forallE ty₂ B))
+    (hty : DefEqSem M φ d ty₂ ty₁)
+    (hbody : DefEqSem M φ (d + 1) (body₁.instantiate1 (.fvar d ty₁))
       (.app b (.fvar d ty₁)))
-    (ht₁ : InferSemFull m φ (d + 1) (body₁.instantiate1 (.fvar d ty₁)) t₁)
-    (htB : DefEqSem m φ (d + 1) t₁ (B.instantiate1 (.fvar d ty₁))) :
-    DefEqSem m φ d (.lam ty₁ body₁) b := by
-  intro hfa hfb Δa aa ba hCa hCb hda hdb ρ hρ hLa hLb hokA hokB _ hnb
-  obtain ⟨hwF1, hbF1, hLF1⟩ := hfa
-  obtain ⟨hwF2, hbF2, hLF2⟩ := hfb
-  simp only [Expr.WScoped] at hwF1
-  simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hbF1
-  have hLty : Expr.LeavesBounded ty₁ := fun l hl =>
-    hLF1 l (by simp [Expr.fvarLeaves, hl])
-  have hLbd : Expr.LeavesBounded body₁ := fun l hl =>
-    hLF1 l (by simp [Expr.fvarLeaves, hl])
-  have hfty : Frame d ty₁ := ⟨hwF1.1, hbF1.1, hLty⟩
-  have hCty : CtxOkS m φ d Δa ty₁ := hCa.lam_ty
-  have hCbd : CtxOkS m φ d Δa body₁ := hCa.lam_body
-  have hLtyρ : LeavesGr m φ d ty₁ ρ := hLa.lam_ty
-  have hLbdρ : LeavesGr m φ d body₁ ρ := hLa.lam_body
-  -- the λ's own reading, and its grading at ρ
-  obtain ⟨ta, bda, hta, hbda, rfl⟩ := denote_lam_inv hda
-  have hokTa : WellDenotedTy V ρ ta := hokA.lam_dom
-  -- `b`'s type, its reduct, and both readings; `b` is not the point, so
-  -- it is a member
-  obtain ⟨hftb, hsubtb, tba, htba, hX⟩ := htb ⟨hwF2, hbF2, hLF2⟩ hCb hdb
-  obtain ⟨hokTb, hmemB⟩ := hX ρ hρ hLb hokB hnb
-  have hCtb : CtxOkS m φ d Δa tb := hCb.of_subset hsubtb
-  have hLtbρ : LeavesGr m φ d tb ρ := hLb.of_subset hsubtb
-  obtain ⟨hfW, hsubW, wtba, hwtba, hY⟩ := hwtb hftb hCtb htba
-  -- "not pt" source (1): `b`'s type is a type
-  obtain ⟨hokW, heqW⟩ := hY ρ hρ hLtbρ hokTb.1 hokTb.ne_pt
-  have hCwr : CtxOkS m φ d Δa (Expr.forallE ty₂ B) := hCtb.of_subset hsubW
-  have hLwρ : LeavesGr m φ d (Expr.forallE ty₂ B) ρ := hLtbρ.of_subset hsubW
-  obtain ⟨ta₂, ba₂, hta₂, hba₂, rfl⟩ := denote_forallE_inv hwtba
-  have hokTa₂ : WellDenotedTy V ρ ta₂ := hokW.pi_dom
-  -- the two domains agree ("not pt" source (1): two types)
-  have hdom : interp V ρ ta₂ = interp V ρ ta :=
-    hty hfW.forallE_ty hfty hCwr.forallE_ty hCty hta₂ hta ρ hρ
-      hLwρ.forallE_ty hLtyρ hokTa₂.1 hokTa.1 hokTa₂.ne_pt hokTa.ne_pt
-  have hmem : interp V ρ ba ∈ˢ piV (interp V ρ ta₂)
-      (fun x => interp V (cons x ρ) ba₂) := by
-    have h := hmemB
-    rw [heqW, interp_pi] at h
-    exact h
-  -- the λ's fibre is `app ⟦b⟧`
-  have hdbUp : denote m.acval env φ (d + 1) b = some ba.lift := by
-    rw [denote_weaken_top m.acval_closed hwF2, hdb]; rfl
-  have hdapp : denote m.acval env φ (d + 1) (.app b (.fvar d ty₁))
-      = some (.app ba.lift (.bvar 0)) := by
-    rw [denote, hdbUp, denote_fvar]
-    simp
-  have hCfvar : CtxOkS m φ (d + 1) (ta :: Δa) (.fvar d ty₁) := by
-    have := CtxOkS.openS (body := Expr.bvar 0) hCty
-      (CtxOkS.of_fvarLeaves_nil hCa.length (by simp [Expr.fvarLeaves])) hta
-    simpa [Expr.instantiate1] using this
-  have hCapp : CtxOkS m φ (d + 1) (ta :: Δa) (.app b (.fvar d ty₁)) :=
-    CtxOkS.app (CtxOkS.weakenTop hCb) hCfvar
-  have hlift : ∀ x, interp V (cons x ρ) ba.lift = interp V ρ ba := fun x =>
-    interp_lift_cons V ba x ρ
-  have hokApp : ∀ x, x ∈ˢ interp V ρ ta →
-      WellDenoted V (cons x ρ) (.app ba.lift (.bvar 0)) := by
+    (ht₁ : InferSemFull M φ (d + 1) (body₁.instantiate1 (.fvar d ty₁)) t₁)
+    (htB : DefEqSem M φ (d + 1) t₁ (B.instantiate1 (.fvar d ty₁))) :
+    DefEqSem M φ d (.lam ty₁ body₁) b := by
+  intro hfa hfb σ hσa hσb hwa hwb _ hnb
+  obtain ⟨hfty, hwb₁, hbb₁, hLb₁, hsty, hsb₁⟩ := Frame.binder (Or.inl rfl) hfa
+  rw [WD_lam] at hwa
+  obtain ⟨hwty, hIty, -⟩ := hwa
+  have hT : WellDenotedTy M φ σ ρ₀ ty₁ := ⟨hwty, hIty⟩
+  obtain ⟨hftb, hsubtb, hX⟩ := htb hfb
+  obtain ⟨hokTb, hmemB0⟩ : IOMem M φ σ ρ₀ tb (eval M φ σ ρ₀ b) := by
+    rcases (hX σ hσb hwb).2 hneu with h | h
+    · exact absurd h hnb
+    · exact h
+  obtain ⟨hfW, hsubW, hY⟩ := hwtb hftb
+  obtain ⟨hokW, heqW⟩ := hY σ (hσb.of_subset hsubtb) hokTb.1 hokTb.2.ne_pt
+  rw [WD_forallE] at hokW
+  obtain ⟨hwty₂, hIty₂, hwB, hIB⟩ := hokW
+  obtain ⟨hfty₂, hwB', hbB, hLB, hsty₂, hsB⟩ := Frame.binder (Or.inr rfl) hfW
+  have hσW := hσb.of_subset (LeavesSub.trans hsubW hsubtb)
+  have hdom := hty hfty₂ hfty σ (hσW.of_subset hsty₂) (hσa.of_subset hsty) hwty₂ hwty
+    hIty₂.ne_pt hIty.ne_pt
+  have hmem : eval M φ σ ρ₀ b ∈ˢ piV (eval M φ σ ρ₀ ty₂)
+      (fun x => eval M φ σ (push x ρ₀) B) := by
+    rw [heqW, eval_forallE] at hmemB0; exact hmemB0
+  have hbfb : Expr.fvarsBelow d b := hfb.1.fvarsBelow
+  have hpt : ∀ x, x ∈ˢ eval M φ σ ρ₀ ty₁ →
+      eval M φ σ (push x ρ₀) body₁ = SetTheory.app (eval M φ σ ρ₀ b) x := by
     intro x hx
-    have hok0 : WellDenoted V (cons x ρ) ba.lift :=
-      (WellDenoted_liftN V 1 ba 0 (cons x ρ)).mpr (by rw [shiftE_zero]; exact hokB)
-    rw [WellDenoted_app]
-    refine ⟨hok0, by simp,
-      appliesTo_of_mem_piV (B := fun y => interp V (cons y ρ) ba₂) ?_ hokTa₂.2 ?_⟩
-    · rw [hlift]; exact hmem
-    · show x ∈ˢ _
-      rw [hdom]; exact hx
-  have hfopen : Frame (d + 1) (body₁.instantiate1 (.fvar d ty₁)) :=
-    Frame.open_body hfty hwF1.2 hbF1.2 hLbd
-  have hfapp : Frame (d + 1) (.app b (.fvar d ty₁)) := by
-    refine ⟨?_, by simp [Expr.looseBVarsBounded, hbF2], fun l hl => ?_⟩
-    · simp only [Expr.WScoped]
-      exact ⟨Expr.WScoped.mono (by omega) hwF2, by omega,
-        Expr.WScoped.mono (by omega) hwF1.1⟩
-    · rw [ConLeche.Expr.fvarLeaves] at hl
+    have hx₂ : x ∈ˢ eval M φ σ ρ₀ ty₂ := hdom ▸ hx
+    have hag : ∀ l, l < d → setF σ d x l = σ l := fun l hl => setF_lt x hl
+    have hfopen := Frame.open hfty hwb₁ hbb₁ hLb₁
+    have hσopen := FvarsOk.open (hσa.of_subset hsty) (hσa.of_subset hsb₁) hfty.1 hwb₁ hx hT
+    -- `b` applied to the new variable
+    have hfapp : Frame (d + 1) (.app b (.fvar d ty₁)) := by
+      refine ⟨?_, by simp [Expr.looseBVarsBounded, hfb.2.1], fun l hl => ?_⟩
+      · simp only [Expr.WScoped]
+        exact ⟨Expr.WScoped.mono (by omega) hfb.1, by omega, Expr.WScoped.mono (by omega) hfty.1⟩
+      · rw [ConLeche.Expr.fvarLeaves] at hl
+        rcases List.mem_append.mp hl with h2 | h2
+        · exact hfb.2.2 l h2
+        · rw [ConLeche.Expr.fvarLeaves] at h2
+          rcases List.mem_cons.mp h2 with rfl | h3
+          · exact hfty.2.1
+          · exact hfty.2.2 l h3
+    have hσapp : FvarsOk M φ (setF σ d x) (.app b (.fvar d ty₁)) := by
+      intro l hl
+      rw [ConLeche.Expr.fvarLeaves] at hl
       rcases List.mem_append.mp hl with h2 | h2
-      · exact hLF2 l h2
+      · exact FvarsOk.congr_below hag hfb.1 hσb l h2
       · rw [ConLeche.Expr.fvarLeaves] at h2
         rcases List.mem_cons.mp h2 with rfl | h3
-        · exact hbF1.1
-        · exact hLty l h3
-  have hCopen : CtxOkS m φ (d + 1) (ta :: Δa) (body₁.instantiate1 (.fvar d ty₁)) :=
-    CtxOkS.openS hCty hCbd hta
-  have hLopenBody : ∀ x : V, LeavesGr m φ (d + 1)
-      (body₁.instantiate1 (.fvar d ty₁)) (cons x ρ) := fun _ =>
-    LeavesGr.open hCty hCbd hLtyρ hLbdρ hta hokTa
-  have hLfvar : ∀ x : V, LeavesGr m φ (d + 1) (.fvar d ty₁) (cons x ρ) := by
-    intro x
-    have := LeavesGr.open (body := Expr.bvar 0) (x := x) hCty
-      (CtxOkS.of_fvarLeaves_nil hCa.length (by simp [Expr.fvarLeaves]))
-      hLtyρ (LeavesGr.of_fvarLeaves_nil (by simp [Expr.fvarLeaves])) hta hokTa
-    simpa [Expr.instantiate1] using this
-  have hLapp : ∀ x : V, LeavesGr m φ (d + 1) (.app b (.fvar d ty₁)) (cons x ρ) :=
-    fun x => LeavesGr.app (LeavesGr.weakenTop (ρ := cons x ρ) hCb hLb) (hLfvar x)
-  -- the ∀'s body opened at the λ's domain: the fibre
-  have hfB : Frame (d + 1) (B.instantiate1 (.fvar d ty₁)) := hfW.forallE_open hfty
-  have hCB : CtxOkS m φ (d + 1) (ta :: Δa) (B.instantiate1 (.fvar d ty₁)) :=
-    CtxOkS.openS hCty hCwr.forallE_body hta
-  have hdB : denote m.acval env φ (d + 1) (B.instantiate1 (.fvar d ty₁))
-      = some ba₂ := denote_open_rename hba₂
-  have hLB : ∀ x : V, LeavesGr m φ (d + 1) (B.instantiate1 (.fvar d ty₁)) (cons x ρ) :=
-    fun _ => LeavesGr.open hCty hCwr.forallE_body hLtyρ hLwρ.forallE_body hta hokTa
-  -- at every value: the body and `b` applied are in one type
-  have hpt : ∀ x, x ∈ˢ interp V ρ ta →
-      interp V (cons x ρ) bda = SetTheory.app (interp V ρ ba) x := by
-    intro x hx
-    have hx₂ : x ∈ˢ interp V ρ ta₂ := by rw [hdom]; exact hx
-    have hρ' := Sat_cons V hρ hx
-    obtain ⟨hft₁, hsub₁, t₁a, ht₁a, hrow₁⟩ := ht₁ hfopen hCopen hbda
-    obtain ⟨hw₁, hT₁, hm₁⟩ := hrow₁ _ hρ' (hLopenBody x)
-    have hokB₂ : WellDenoted V (cons x ρ) ba₂ := hokW.pi_body x hx₂
-    have hTB₂ : IsTy (interp V (cons x ρ) ba₂) := hokW.pi_fib x hx₂
-    -- "not pt" source (1): the body's type and the fibre are types
-    have heT := htB hft₁ hfB (hCopen.of_subset hsub₁) hCB ht₁a hdB _ hρ'
-      ((hLopenBody x).of_subset hsub₁) (hLB x) hT₁.1 hokB₂ hT₁.ne_pt hTB₂.ne_pt
+        · refine ⟨?_, ?_, ?_⟩
+          · show setF σ d x d ∈ˢ _
+            rw [setF_same, eval_congr_σ hag _ hfty.1.fvarsBelow]; exact hx
+          · exact (WD_congr_σ hag _ hfty.1.fvarsBelow).mpr hwty
+          · rw [eval_congr_σ hag _ hfty.1.fvarsBelow]; exact hIty
+        · exact FvarsOk.congr_below hag hfty.1 (hσa.of_subset hsty) l h3
+    have hevapp : eval M φ (setF σ d x) ρ₀ (.app b (.fvar d ty₁)) =
+        SetTheory.app (eval M φ σ ρ₀ b) x := by
+      rw [eval_app, eval_fvar, setF_same, eval_congr_σ hag _ hbfb]
+    have hwapp : WellDenoted M φ (setF σ d x) ρ₀ (.app b (.fvar d ty₁)) := by
+      rw [WD_app]
+      refine ⟨(WD_congr_σ hag _ hbfb).mpr hwb, by simp, ?_⟩
+      rw [eval_fvar, setF_same, eval_congr_σ hag _ hbfb]
+      exact appliesTo_of_mem_piV hmem hIty₂ hx₂
+    obtain ⟨hft₁, hsub₁, hrow₁⟩ := ht₁ hfopen
+    obtain ⟨hw₁, hT₁, hm₁⟩ := hrow₁ _ hσopen
+    have hfB := Frame.open hfty hwB' hbB hLB
+    have hσB := FvarsOk.open (hσa.of_subset hsty) (hσW.of_subset hsB) hfty.1 hwB' hx hT
+    have hwdB : WellDenoted M φ (setF σ d x) ρ₀ (B.instantiate1 (.fvar d ty₁)) :=
+      (WD_open hwB'.fvarsBelow x ρ₀).mpr (hwB x hx₂)
+    have hIB' : IsTy (eval M φ (setF σ d x) ρ₀ (B.instantiate1 (.fvar d ty₁))) := by
+      rw [eval_open hwB'.fvarsBelow]; exact hIB x hx₂
+    have heT := htB hft₁ hfB _ (hσopen.of_subset hsub₁) hσB hT₁.1 hwdB hT₁.2.ne_pt hIB'.ne_pt
     rw [heT] at hm₁
-    have hm₂ : interp V (cons x ρ) (.app ba.lift (.bvar 0))
-        ∈ˢ interp V (cons x ρ) ba₂ := by
-      rw [interp_app, hlift, interp_bvar]
+    have hm₂ : eval M φ (setF σ d x) ρ₀ (.app b (.fvar d ty₁)) ∈ˢ
+        eval M φ (setF σ d x) ρ₀ (B.instantiate1 (.fvar d ty₁)) := by
+      rw [hevapp, eval_open hwB'.fvarsBelow]
       exact app_mem_piV hmem hx₂
-    rw [IsTy.eq_of_ne_pt hTB₂ hm₁ hm₂ fun hn₁ hn₂ =>
-      hbody hfopen hfapp hCopen hCapp hbda hdapp (cons x ρ) hρ'
-        (hLopenBody x) (hLapp x) hw₁ (hokApp x hx) hn₁ hn₂,
-      interp_app, hlift, interp_bvar]
-    rfl
-  rw [interp_lam, lamV_congr hpt, ← hdom]
-  exact lamV_eta hmem fun x hx => hokW.pi_fib x hx
+    have h := IsTy.eq_of_ne_pt hIB' hm₁ hm₂ fun hn₁ hn₂ =>
+      hbody hfopen hfapp _ hσopen hσapp hw₁ hwapp hn₁ hn₂
+    rwa [eval_open hwb₁.fvarsBelow, hevapp] at h
+  rw [eval_lam, lamV_congr hpt, ← hdom]
+  exact lamV_eta hmem fun x hx => hIB x hx
 
-/-- **η, typed**, with `b`'s io-inferred type: where `b` is not the point,
-its io claim is a membership — for an atom-headed `b` (the fragment's
-`etaIO_sound`). -/
-theorem DefEq.eta_sound {d : Nat}
-    {ty₁ body₁ b tb ty₂ B t₁ : Expr}
-    (hneu : b.ioNeutral = true)
-    (htb : InferSemIO m φ d b tb) (hwtb : RedSem m φ d tb (.forallE ty₂ B))
-    (hty : DefEqSem m φ d ty₂ ty₁)
-    (hbody : DefEqSem m φ (d + 1) (body₁.instantiate1 (.fvar d ty₁))
-      (.app b (.fvar d ty₁)))
-    (ht₁ : InferSemFull m φ (d + 1) (body₁.instantiate1 (.fvar d ty₁)) t₁)
-    (htB : DefEqSem m φ (d + 1) t₁ (B.instantiate1 (.fvar d ty₁))) :
-    DefEqSem m φ d (.lam ty₁ body₁) b := by
-  refine DefEq.eta_core (fun hf Δa ea hC hea => ?_) hwtb hty hbody ht₁ htB
-  obtain ⟨hft, hsub, ta, hta, hrow⟩ := htb hf hC hea
-  refine ⟨hft, hsub, ta, hta, fun ρ hρ hL hw hn => ?_⟩
-  -- `b`'s head is no λ and no `let`: its io claim is not hereditary
-  rcases (hrow ρ hρ hL hw).2 hneu with h | h
-  · exact absurd h hn
-  · exact h.of_reading hta
+/-! ## Structure η -/
 
-set_option maxHeartbeats 800000 in
-/-- **Structure η at the conditional motive** (task #342 L11b).  Neither
-side is the point.  The stuck side's type is a type ("not pt" source
-(1)), so its reduct is graded and equal, and `etaSide` gives the η law
-and the coherence law: `tsa ++ ps` fits the η constructor's telescope.
-The constructor side is graded and not the point, so its spine fits the
-same telescope ("not pt" source (2), `teleFitPA_of_graded_ne_pt`).  The
-telescope's domains are types, so the two comparisons, conditional on
-the point, make the spines equal (`teleFit_eq_of_cond`, L11's finding
-2).  The type application's certificate is not read. -/
-theorem DefEq.structEta_sound (hin : RulesInputs V m φ) {d : Nat}
+/-- **Structure η at the conditional motive.**  Neither side is the point.  The stuck side's
+type is a type, so its reduct is graded and equal; it is the family at its parameters, so the
+η law makes the stuck side the table's constructor at the parameters and the stuck side's
+projections, and the coherence law fits that spine to the constructor's telescope.  The
+constructor side's spine fits the same telescope (`fit_of_spine`).  The telescope's domains are
+types, so the two comparisons, conditional on the point, make the spines equal
+(`FitsS.eq_of_cond`). -/
+theorem DefEq.structEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
     {a b tb wtb : Expr} {c : Name} {us : List Level} {cvc : ConstantVal}
     {cnP cnF : Nat} {cT T : Name} {us' : List Level} {cvT : ConstantVal}
     {caps : IndCaps} {tbl : ProjTable}
-    (htb : InferSemIO m φ d b tb) (hwtb : RedSem m φ d tb wtb)
+    (htb : InferSemIO m.M φ d b tb) (hwtb : RedSem m.M φ d tb wtb)
     (hwtbr : Red env d tb wtb)
     (hhead : a.getAppFn = .const c us)
     (hctor : env.find? c = some (.ctorInfo cvc cnP cnF cT))
@@ -568,112 +444,140 @@ theorem DefEq.structEta_sound (hin : RulesInputs V m φ) {d : Nat}
     (hlv : us'.length = cvT.levelParams.length)
     (hlps : cvc.levelParams = cvT.levelParams)
     (hus : Level.isEquivList us us' = some true)
-    (hparams : DefEqListSem m φ d (a.getAppArgs.take tbl.numParams)
-      wtb.getAppArgs)
-    (hfields : DefEqListSem m φ d (a.getAppArgs.drop tbl.numParams)
+    (hparams : DefEqListSem m.M φ d (a.getAppArgs.take tbl.numParams) wtb.getAppArgs)
+    (hfields : DefEqListSem m.M φ d (a.getAppArgs.drop tbl.numParams)
       (ConLeche.etaProjs T b tbl.numFields)) :
-    DefEqSem m φ d a b := by
-  intro hfa hfb Δa aa ba hCa hCb hda hdb ρ hρ hLa hLb hokA hokB hneA hneB
-  -- the stuck side's inferred type, reduced: a type; the stuck side is
-  -- not the point and its type reduces to a family's application, so
-  -- its io claim is a membership (`Red.rigid`)
-  obtain ⟨hftb, hsubtb, tba, htba, hX⟩ := htb hfb hCb hdb
-  obtain ⟨hokTb, hmemB0⟩ := (IORel.mem_of_red (hX ρ hρ hLb hokB).1 hneB hwtbr
-    (not_forallE_of_getAppFn hthead)).of_reading htba
-  have hCtb : CtxOkS m φ d Δa tb := hCb.of_subset hsubtb
-  have hLtbρ : LeavesGr m φ d tb ρ := hLb.of_subset hsubtb
-  obtain ⟨hfW, hsubW, wtba, hwtba, hY⟩ := hwtb hftb hCtb htba
-  obtain ⟨hokW, heqW⟩ := hY ρ hρ hLtbρ hokTb.1 hokTb.ne_pt
-  have hCr : CtxOkS m φ d Δa wtb := hCtb.of_subset hsubW
-  have hLrρ : LeavesGr m φ d wtb ρ := hLtbρ.of_subset hsubW
-  have hmemB : interp V ρ ba ∈ˢ interp V ρ wtba := by rw [← heqW]; exact hmemB0
-  have hneW : interp V ρ wtba ≠ pt := by rw [← heqW]; exact hokTb.ne_pt
-  -- the reduced type is the family applied to its parameters
-  rw [show wtb = Expr.mkAppN wtb.getAppFn wtb.getAppArgs from
-    (ConLeche.Expr.mkAppN_getApp wtb).symm, hthead] at hwtba
-  obtain ⟨vT, tsa, hvT, hspt, rfl⟩ := denote_mkAppN_inv hwtba
-  rw [denote, hind] at hvT
-  dsimp only at hvT
-  split at hvT
-  case isFalse => exact nomatch hvT
-  case isTrue =>
-  obtain rfl : vT = m.acval T (Level.substFn φ cvT.levelParams us') :=
-    (Option.some.inj hvT).symm
-  -- the constructor side is the constructor applied to its arguments
-  rw [show a = Expr.mkAppN a.getAppFn a.getAppArgs from
-    (ConLeche.Expr.mkAppN_getApp a).symm, hhead] at hda
-  obtain ⟨vf, asa, hvf, hspa, rfl⟩ := denote_mkAppN_inv hda
-  rw [denote, hctor] at hvf
-  dsimp only at hvf
-  split at hvf
-  case isFalse => exact nomatch hvf
-  case isTrue =>
-  obtain rfl : vf = m.acval c (Level.substFn φ cvc.levelParams us) :=
-    (Option.some.inj hvf).symm
-  have hψc : Level.substFn φ cvc.levelParams us
-      = Level.substFn φ cvT.levelParams us' := by
-    rw [hlps]
-    exact ConLeche.Level.substFn_congr
-      (ConLeche.Level.isEquivList_sound hus φ)
-  -- the stuck side: the η law and the coherence law
-  obtain ⟨ps, hsps, hfps, TCa, hTCa, hside⟩ := etaSide hin hind heta htbl
-    (by rw [hetaCtor]; exact hctor) hlv htlen hfb hCb hdb hspt
-  obtain ⟨hLps, hokps, hb, restC, hfitC⟩ :=
-    hside ρ hρ hLb (leavesGr_spine hLrρ) hokW hneW hokB hmemB hneB
-  obtain ⟨-, hoA⟩ := hoist_spineV asa hokA
-  obtain ⟨-, hoT⟩ := hoist_spineV tsa hokW
-  -- the constructor side fits the same telescope: its head inhabits
-  -- the constructor's type reading, and it is not the point
-  have hlvc : us'.length = cvc.levelParams.length := by rw [hlps]; exact hlv
-  obtain ⟨tc, htc, hoktc, hmemC, -, -⟩ :=
-    constTy_pkg hin.const_ty hctor (show us'.length = _ from hlvc)
-  dsimp only [ConLeche.ConstantInfo.toConstantVal] at htc hmemC
-  obtain rfl : TCa = tc := Option.some.inj (hTCa.symm.trans (htc 0))
-  have hlenA : asa.length = (tsa ++ ps).length := by
+    DefEqSem m.M φ d a b := by
+  intro hfa hfb σ hσa hσb hwa hwb hneA hneB
+  -- the stuck side's type, reduced: the family at its parameters, holding `b`
+  obtain ⟨hftb, hsubtb, hX⟩ := htb hfb
+  obtain ⟨hokTb, hmemB0⟩ := IORel.mem_of_red (hX σ hσb hwb).1 hneB hwtbr
+    (not_forallE_of_getAppFn hthead)
+  obtain ⟨hfW, hsubW, hY⟩ := hwtb hftb
+  obtain ⟨hokW, heqW⟩ := hY σ (hσb.of_subset hsubtb) hokTb.1 hokTb.2.ne_pt
+  have hσW := hσb.of_subset (LeavesSub.trans hsubW hsubtb)
+  have hmemB : eval m.M φ σ ρ₀ b ∈ˢ eval m.M φ σ ρ₀ wtb := heqW ▸ hmemB0
+  have hneW : eval m.M φ σ ρ₀ wtb ≠ pt := heqW ▸ hokTb.2.ne_pt
+  have hwe : wtb = Expr.mkAppN (.const T us') wtb.getAppArgs := by
+    rw [← hthead]; exact (ConLeche.Expr.mkAppN_getApp wtb).symm
+  have hae : a = Expr.mkAppN (.const c us) a.getAppArgs := by
+    rw [← hhead]; exact (ConLeche.Expr.mkAppN_getApp a).symm
+  have hevW : eval m.M φ σ ρ₀ wtb =
+      appList (m.M T (lv φ us')) (wtb.getAppArgs.map (eval m.M φ σ ρ₀)) := by
+    have h := eval_mkAppN_appList (M := m.M) (φ := φ) (σ := σ) ρ₀ (.const T us') wtb.getAppArgs
+    rw [← hwe, eval_const] at h; exact h
+  have hevA : eval m.M φ σ ρ₀ a =
+      appList (m.M c (lv φ us)) (a.getAppArgs.map (eval m.M φ σ ρ₀)) := by
+    have h := eval_mkAppN_appList (M := m.M) (φ := φ) (σ := σ) ρ₀ (.const c us) a.getAppArgs
+    rw [← hae, eval_const] at h; exact h
+  have hokW' := hokW
+  rw [hwe, WD_mkAppN_iff] at hokW'
+  obtain ⟨-, hwtargs, hspW⟩ := hokW'
+  rw [eval_const] at hspW
+  have hwa' := hwa
+  rw [hae, WD_mkAppN_iff] at hwa'
+  obtain ⟨-, hwaargs, hspA⟩ := hwa'
+  rw [eval_const] at hspA
+  obtain ⟨tvs, htvs⟩ : ∃ l, l = wtb.getAppArgs.map (eval m.M φ σ ρ₀) := ⟨_, rfl⟩
+  obtain ⟨avs, havs⟩ : ∃ l, l = a.getAppArgs.map (eval m.M φ σ ρ₀) := ⟨_, rfl⟩
+  rw [← htvs] at hevW hspW
+  rw [← havs] at hevA hspA
+  have hfam : FamFit (m.M T (lv φ us')) tvs := ⟨hspW, hevW ▸ hneW⟩
+  have hlenT : tvs.length = tbl.numParams := by rw [htvs, List.length_map, htlen]
+  -- the η and coherence laws
+  obtain ⟨⟨cvT', capsT', hfT', hlpsT'⟩, hetaL⟩ := (m.laws.tower_ok φ).table T tbl htbl
+  obtain ⟨rfl, rfl⟩ : cvT = cvT' ∧ caps = capsT' := by
+    rw [hind] at hfT'
+    exact ConstantInfo.indInfo.inj (Option.some.inj hfT')
+  obtain ⟨hlaw, hcoh⟩ := hetaL cvT caps hind us' (by rw [← hlpsT']; exact hlv)
+  have hmemFam : eval m.M φ σ ρ₀ b ∈ˢ appList (m.M T (lv φ us')) tvs := hevW ▸ hmemB
+  have hb := hlaw tvs _ hlenT hfam hmemFam
+  have hfitC := hcoh heta cvc cnP cnF cT (by rw [hetaCtor]; exact hctor) tvs _ hlenT hfam
+    hmemFam hneB
+  -- the constructor side's spine fits the constructor's telescope
+  have hψ : lv φ us = lv φ us' := lv_eq_of_isEquivList hus φ
+  have hlvc : us'.length =
+      (ConstantInfo.ctorInfo cvc cnP cnF cT).toConstantVal.levelParams.length := by
+    show us'.length = cvc.levelParams.length
+    rw [hlps]; exact hlv
+  obtain ⟨hwTC, hmemC⟩ := m.const_at hctor hlvc φ σ ρ₀
+  rw [eval_const] at hmemC
+  obtain ⟨hnfC, -⟩ := storedType_closed m.wf hctor us'
+  have hlenA : avs.length = (etaSpine tbl.numFields tvs (eval m.M φ σ ρ₀ b)).length := by
     have h1 := hparams.1
     have h2 := hfields.1
     rw [List.length_take, htlen] at h1
-    rw [List.length_drop, hsps.length] at h2
-    rw [List.length_append, ← hspt.length, ← hspa.length, htlen]
+    simp only [ConLeche.etaProjs, List.length_map, List.length_range] at h2
+    simp only [havs, etaSpine, List.length_append, List.length_map, List.length_range, hlenT]
+    rw [List.length_drop] at h2
     omega
-  have hpcA : PiChain asa.length TCa := by
-    have := piChain_of_teleFit hfitC
-    rwa [List.length_map, ← hlenA] at this
-  have hmemC' : interp V ρ (m.acval c (Level.substFn φ cvc.levelParams us))
-      ∈ˢ interp V ρ TCa := by
-    rw [hψc, ← hlps]; exact hmemC ρ
-  obtain ⟨restA, hfitA⟩ := teleFitPA_of_graded_ne_pt asa hpcA (hoktc ρ) hmemC' hokA hneA
-  have hfitA' := teleFit_of_teleFitPA hpcA hfitA
+  have hfitC' : FitsS (evalTele m.M φ σ avs.length ρ₀
+      (cvc.type.instantiateLevelParams cvc.levelParams us'))
+      (etaSpine tbl.numFields tvs (eval m.M φ σ ρ₀ b)) := by
+    rw [hlenA, evalTele_fvar_irrel σ σ₀ _ _ (e := cvc.type.instantiateLevelParams
+      cvc.levelParams us') hnfC]
+    exact hfitC
+  have hstrip := stripPis_of_fits _ ρ₀ hfitC'
+  have hneA' : appList (m.M c (lv φ us')) avs ≠ pt := by rw [← hψ, ← hevA]; exact hneA
+  have hψ' : us.map (Level.eval φ) = us'.map (Level.eval φ) := hψ
+  obtain ⟨hfitA, -⟩ := fit_of_spine avs hstrip hwTC.1 hmemC (by rw [← hψ']; exact hspA) hneA'
   -- the two comparisons, conditional on the point
+  have hspineA := Frame.spine hfa
+  have hspineW := Frame.spine hfW
   have htk := hparams.2
-    (fun x hx => frame_spine hfa hCa x (List.mem_of_mem_take hx))
-    (frame_spine hfW hCr) (hspa.take tbl.numParams) hspt ρ hρ
-    (fun x hx => leavesGr_spine hLa x (List.mem_of_mem_take hx))
-    (leavesGr_spine hLrρ)
-    (fun x hx => hoA x (List.mem_of_mem_take hx)) hoT
+    (fun x hx => (hspineA x (List.mem_of_mem_take hx)).1)
+    (fun x hx => (hspineW x hx).1) σ
+    (fun x hx => hσa.of_subset (hspineA x (List.mem_of_mem_take hx)).2)
+    (fun x hx => hσW.of_subset (hspineW x hx).2)
+    (fun x hx => hwaargs x (List.mem_of_mem_take hx)) hwtargs
+  rw [← htvs] at htk
+  have hprojs : ∀ x ∈ ConLeche.etaProjs T b tbl.numFields, ∃ j, j < tbl.numFields ∧
+      x = .proj T j b := by
+    intro x hx
+    simp only [ConLeche.etaProjs, List.mem_map, List.mem_range] at hx
+    obtain ⟨j, hj, rfl⟩ := hx
+    exact ⟨j, hj, rfl⟩
   have hdr := hfields.2
-    (fun x hx => frame_spine hfa hCa x (List.mem_of_mem_drop hx))
-    (fun x hx => ⟨(hfps x hx).1, (hfps x hx).2.1⟩) (hspa.drop tbl.numParams) hsps ρ hρ
-    (fun x hx => leavesGr_spine hLa x (List.mem_of_mem_drop hx))
-    hLps (fun x hx => hoA x (List.mem_of_mem_drop hx)) hokps
-  have htkLen : ((asa.take tbl.numParams).map (interp V ρ)).length
-      = (tsa.map (interp V ρ)).length := by
-    rw [List.length_map, List.length_map, List.length_take, ← hspt.length, htlen]
-    have := hlenA
-    rw [List.length_append, ← hspt.length, htlen] at this
-    omega
-  have hspine : asa.map (interp V ρ) = (tsa ++ ps).map (interp V ρ) := by
-    refine teleFit_eq_of_cond (hoktc ρ) hfitA' hfitC
-      (by rw [List.length_map, List.length_map, hlenA]) fun p hp => ?_
-    rw [← List.take_append_drop tbl.numParams asa, List.map_append, List.map_append,
-      List.zip_append htkLen] at hp
+    (fun x hx => (hspineA x (List.mem_of_mem_drop hx)).1)
+    (fun x hx => by
+      obtain ⟨j, -, rfl⟩ := hprojs x hx
+      exact (Frame.proj (s := T) (i := j) ⟨by simpa [Expr.WScoped] using hfb.1,
+        by simpa [Expr.looseBVarsBounded] using hfb.2.1,
+        fun l hl => hfb.2.2 l (by simpa [Expr.fvarLeaves] using hl)⟩).1 |> fun _ =>
+        ⟨by simpa [Expr.WScoped] using hfb.1, by simpa [Expr.looseBVarsBounded] using hfb.2.1,
+          fun l hl => hfb.2.2 l (by simpa [Expr.fvarLeaves] using hl)⟩)
+    σ (fun x hx => hσa.of_subset (hspineA x (List.mem_of_mem_drop hx)).2)
+    (fun x hx => by
+      obtain ⟨j, -, rfl⟩ := hprojs x hx
+      exact hσb.of_subset fun l hl => by simpa [Expr.fvarLeaves] using hl)
+    (fun x hx => hwaargs x (List.mem_of_mem_drop hx))
+    (fun x hx => by
+      obtain ⟨j, hj, rfl⟩ := hprojs x hx
+      rw [WD_proj]
+      refine ⟨hwb, ?_⟩
+      obtain ⟨-, -, -, ⟨cvTj, capsTj, hfTj, hlpsTj⟩, cvCj, iTj, -, -, hlawj⟩ :=
+        (m.laws.tower_ok φ).entry T j (tbl.entry j) (ConLeche.Env.findProj?_of_table htbl hj)
+      rw [hind] at hfTj
+      obtain ⟨hcvTj, -⟩ := ConstantInfo.indInfo.inj (Option.some.inj hfTj)
+      rw [← hcvTj] at hlpsTj
+      obtain ⟨hA, -⟩ := hlawj us' (by rw [← hlpsTj]; exact hlv)
+      exact (hA tvs _ (by rw [hlenT]; rfl) hspW (hevW ▸ hneW) hmemFam (Or.inr hneB)).1)
+  have hprojv : (ConLeche.etaProjs T b tbl.numFields).map (eval m.M φ σ ρ₀) =
+      (List.range tbl.numFields).map fun j =>
+        ConLeche.SetTheory.Tower.projS (j + 1) (eval m.M φ σ ρ₀ b) := by
+    simp only [ConLeche.etaProjs, List.map_map]
+    refine List.map_congr_left fun j _ => ?_
+    simp only [Function.comp_apply, eval_proj, field_eq_projS]
+  have htkLen : ((a.getAppArgs.take tbl.numParams).map (eval m.M φ σ ρ₀)).length = tvs.length := by
+    rw [List.length_map, hparams.1, htvs, List.length_map]
+  have hspine : avs = etaSpine tbl.numFields tvs (eval m.M φ σ ρ₀ b) := by
+    refine FitsS.eq_of_cond (teleTy_of_WD _ hstrip hwTC.1) hfitA hfitC' fun p hp => ?_
+    rw [havs, ← List.take_append_drop tbl.numParams a.getAppArgs, List.map_append, etaSpine,
+      ← hprojv, List.zip_append htkLen] at hp
     rcases List.mem_append.mp hp with hp' | hp'
     · exact htk p hp'
     · exact hdr p hp'
-  have hfold : ∀ (l : List Term) (x : V),
-      l.foldl (fun r y => SetTheory.app r (interp V ρ y)) x
-        = (l.map (interp V ρ)).foldl SetTheory.app x := by
-    intro l x; rw [List.foldl_map]
-  rw [hb, interp_mkAppN, hfold, hspine, hψc, ← hetaCtor]
+  rw [hevA, hψ, hspine, ← hetaCtor]
+  exact hb.symm
 
 end ConLeche.Model.Rules

@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecLawS
+public import ConLeche.Model.Inductives.GenRecLaw
 public import ConLeche.Model.Inductives.TargetClassS
 public import ConLeche.Semantics.EvalClose
 public import ConLeche.Verify.Inductives.GenRecRun
@@ -11,21 +11,21 @@ public section
 /-!
 # The generated recursor family of a run, on values (task NOTERM, wave B, L5 Gen bulk)
 
-The generated stage's family as ONE `GenFamS` (`GenFamS.lean`), read off the generator `g`
+The generated stage's family as ONE `GenFam` (`GenFam.lean`), read off the generator `g`
 (`GenRecRun.g`) and the class data `C` (`tgtClsOf`, `TargetClassS.lean`) at the
 constructors' model `Mc` — the value-level home of the old equation components
 (`genIhdAV`, `genIhsAV`, `genRbAV`, `genCallT`) and of `GenRecCtx`:
 
 * `genClsOf`, `genCtorAt`, `genMinorSlot`, `genRecIdx`, `genMotPos` — the generator's
   positions (model-free, unchanged);
-* `genIhdS` — the `ih` data of recursor `c`'s `j`-th rule at a prefix spine `xs` and fields
+* `genIhd` — the `ih` data of recursor `c`'s `j`-th rule at a prefix spine `xs` and fields
   `fs`: per recursive field, the callee recursor, the `ih` telescope opened at the rule frame
   (`openTele` of `ClassGen.ihParts`' binders), the index arguments and the applied field read at
   the frame's values (`setFs`);
 * `genFamOf` — the family: recursor `c`'s telescope is its STORED type's value telescope, its
   motive the prefix's motive slot applied, its minor the prefix's minor slot, its `ih` data
-  `genIhdS`;
-* `genClsS` — the class data of a run: `tgtClsOf` at the recursor's classes.
+  `genIhd`;
+* `genCls` — the class data of a run: `tgtClsOf` at the recursor's classes.
 
 Nothing here reads a run; `GenRecFinal.lean` states the rows a run gives of this family.
 -/
@@ -72,8 +72,8 @@ prefix spine `xs` and the fields `fs`: per recursive field `(i, t, tele)` of the
 of the field's walked type, opened at the rule frame `rP + nF`) as a value telescope at the
 frame's values, and the index arguments and the applied field read there.  The pieces are those
 `classGenRule` builds the rule's `ih` λ from. -/
-@[expose] noncomputable def genIhdS (M : Name → List Nat → V) (ψ : Name → Nat) (g : ClassGen)
-    (rd : ClassRead) (xs : List V) (c j : Nat) (fs : List V) : List (GenIhS V) :=
+@[expose] noncomputable def genIhd (M : Name → List Nat → V) (ψ : Name → Nat) (g : ClassGen)
+    (rd : ClassRead) (xs : List V) (c j : Nat) (fs : List V) : List (GenIh V) :=
   let x := genCtorAt g rd c j
   let D := g.pre.length + x.nF
   let fvs := ((ConLeche.openPisAtFvars x.nF x.tyD g.pre.length).map (·.1)).getD []
@@ -97,14 +97,14 @@ frame's values, and the index arguments and the applied field read there.  The p
 @[expose] def genNT (g : ClassGen) (rd : ClassRead) (c : Nat) : Nat :=
   g.pre.length + genNIdx g rd c
 
-/-- **The generated family of a run** (`GenFamS`), at the level assignment `ψ`: the classes
+/-- **The generated family of a run** (`GenFam`), at the level assignment `ψ`: the classes
 `C` (clauses of `Mc`), the motive universe the generator's elimination level, the prefix the
 generator's, recursor `c`'s telescope its stored type `tys c`'s value telescope, its motive the
 prefix's motive slot of its class applied to the indices and the major, its minors the
-prefix's minor slots, its `ih` data `genIhdS`. -/
+prefix's minor slots, its `ih` data `genIhd`. -/
 @[expose] noncomputable def genFamOf (Mc : Name → List Nat → V) (g : ClassGen) (rd : ClassRead)
-    (K : Nat) (tys : Nat → Expr) (ψ : Name → Nat) (C : TgtClsS V) (hC : C.Ok Mc K) :
-    GenFamS V Mc K (genNT g rd) where
+    (K : Nat) (tys : Nat → Expr) (ψ : Name → Nat) (C : TgtCls V) (hC : C.Ok Mc K) :
+    GenFam V Mc K (genNT g rd) where
   C := C
   ok := hC
   ℓ := Level.eval ψ g.elim
@@ -113,7 +113,7 @@ prefix's minor slots, its `ih` data `genIhdS`. -/
   T := fun c => evalTele Mc ψ σ₀ (genNT g rd c + 1) ρ₀ (tys c)
   mot := fun xs c is x => appList (xs.getD (genMotPos g (genClsOf rd c)) empty) (is ++ [x])
   mn := fun xs c j => xs.getD (g.nP + genMinorSlot g rd c j) empty
-  ihd := genIhdS Mc ψ g rd
+  ihd := genIhd Mc ψ g rd
 
 /-! ## 4. The class data of a run -/
 
@@ -121,9 +121,9 @@ prefix's minor slots, its `ih` data `genIhdS`. -/
 the generator's class `genClsOf rd c` — a member at the block's datum `DB`, the level
 assignment `ψ` and the prefix's first `nP` values, an outside class at its record (`Dc`, `mc`,
 `cvc`); the classes' guard is trivial (the family's `Good` guards them). -/
-@[expose] noncomputable def genClsS (M : Name → List Nat → V) (ψ : Name → Nat) (g : ClassGen)
-    (rd : ClassRead) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
-    (cvc : Nat → ConstantVal) : TgtClsS V :=
+@[expose] noncomputable def genCls (M : Name → List Nat → V) (ψ : Name → Nat) (g : ClassGen)
+    (rd : ClassRead) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) : TgtCls V :=
   tgtClsOf M ψ DB g.nP (fun c => ((g.cls.getD (genClsOf rd c) default).member).getD 0)
     (fun c => g.cls.getD (genClsOf rd c) default) Dc mc cvc (fun _ _ => True)
 

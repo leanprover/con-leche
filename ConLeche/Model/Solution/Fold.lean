@@ -112,9 +112,9 @@ theorem stream_ctors {L : List Declaration} {d : Name} {cv : ConstantVal} {caps 
 /-! ## The fold -/
 
 /-- **The input's fold, with the solution** (see the module docstring). -/
-theorem sideFold (hind : IndTierS V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
-    (mS : EnvModelS V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
-    (hPLS : ProofLeavesS (renEnv Ef envS) mS.M)
+theorem sideFold (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
+    (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
+    (hPLS : ProofLeaves (renEnv Ef envS) mS.M)
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps)) :
     ∀ {ds : List Declaration} {p q : Nat × FEnv},
@@ -122,9 +122,9 @@ theorem sideFold (hind : IndTierS V) {JS : Solution} {envS Ef : Env} (hJ : JS.id
       (∀ pd ∈ ds, ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
         b'.name ∈ JS.mates.getD b.name #[]) →
       ∀ {L : List Declaration} {E : Env}, E = streamEnv L → p.2 = mkFEnv E → NodupNames E →
-      Scoped E → ∀ mp : EnvModelS V E, LfpCover mp [] → NatFacts E →
+      Scoped E → ∀ mp : EnvModel V E, LfpCover mp [] → NatFacts E →
       (∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.M x = mS.M x) →
-      ∃ mq : EnvModelS V Ef, LfpCover mq [] := by
+      ∃ mq : EnvModel V Ef, LfpCover mq [] := by
   intro ds p q hrun
   induction hrun with
   | nil p =>

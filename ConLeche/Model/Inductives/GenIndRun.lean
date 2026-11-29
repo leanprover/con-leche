@@ -2,8 +2,8 @@ module
 
 public import ConLeche.Model.Inductives.GenDeclRun
 public import ConLeche.Model.Inductives.GenCallCrestRun
-public import ConLeche.Model.Inductives.GenClassNodes
-public import ConLeche.Model.Inductives.GenRuleDecS
+import ConLeche.Model.Inductives.GenClassNodes
+import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.Inductives.GenRunFacts
 import ConLeche.Verify.Inductives.GenRecCons
 import ConLeche.Verify.EnvWF
@@ -13,18 +13,18 @@ public section
 /-!
 # The declared constructors resolve, and the class induction at a run (Gen bulk phase 3, H3)
 
-* `genRun_declRnf` — `GenStageInputsS.declRnf`: the generator's declared constructor types
+* `genRun_declRnf` — `GenStageInputs.declRnf`: the generator's declared constructor types
   `x.tyD = instPisWith ds (targetCtorAt M ctor)` (`GenRecRun.ctor_decl`) resolve in `envC`, the
-  annotations forgotten (`RNF`): the constructor is stored (a member's by `GenMemCtorsS`, an
-  outside class's by its record `TgtOutClsS.ctor_at`), so its type resolves (`EnvWF`), and so
+  annotations forgotten (`RNF`): the constructor is stored (a member's by `GenMemCtors`, an
+  outside class's by its record `TgtOutCls.ctor_at`), so its type resolves (`EnvWF`), and so
   does its level instantiation; the parameters `ds` are the canonical parameters at a member
   class (free variables) and arguments of the stored recursor type's major domain at an outside
   one (`classConstOk`, `RNF.closeTelescope`, `RNF.mkAppN`); `RNF.instPisWith` closes.
-* `genRun_ind` — the class induction `GenClassIndS` (`GenStageInputsS.pres`' consumer) at
+* `genRun_ind` — the class induction `GenClassInd` (`GenStageInputs.pres`' consumer) at
   every block: at a block whose classes are all members by `genClsS_classInd_walk` (the
-  positivity walk's reading of the declared fields, `GenWalkDomBlkS`), at a block with an outside
+  positivity walk's reading of the declared fields, `GenWalkDomBlk`), at a block with an outside
   class by `genClassIndS_of_list`/`genNodeListS_of_calls` (the node lists,
-  `GenNodeListBlkS`, which carries the walk's fields' landing `GenNodeFieldLandS`; the
+  `GenNodeListBlk`, which carries the walk's fields' landing `GenNodeFieldLand`; the
   generated calls land by `genNodeCallsS_of_fields`).
 -/
 
@@ -98,14 +98,14 @@ theorem genRun_ds_rnf
   rw [genCi, hcl] at hd
   exact ((RNF.mkAppN _ _).mp hRm).2 d (List.mem_append_left _ hd)
 
-/-- **`GenStageInputsS.declRnf`**: the generator's declared constructor types resolve in the
+/-- **`GenStageInputs.declRnf`**: the generator's declared constructor types resolve in the
 constructors' environment, the annotations forgotten. -/
 theorem genRun_declRnf
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
-    (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (O : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc) :
+    (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc) :
     ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
       RNF envC (genCtorAt R.g R.rd c j).tyD := by
   intro c hc j hj
@@ -140,13 +140,13 @@ theorem genRun_declRnf
 /-- **A member class's declared field counts are its datum's.** -/
 theorem genRun_nF_member
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal} (L : GenBlockLinkS mC R.g R.rd out.length DB)
-    (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (O : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc) (ψ : Name → Nat) {c : Nat}
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} (L : GenBlockLink mC R.g R.rd out.length DB)
+    (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc) (ψ : Name → Nat) {c : Nat}
     (hc : c < out.length) (hms : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true)
-    {j : Nat} (hj : j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c) :
-    (genCtorAt R.g R.rd c j).nF = DB.nF ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c) j := by
+    {j : Nat} (hj : j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c) :
+    (genCtorAt R.g R.rd c j).nF = DB.nF ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) j := by
   have hjg := genRun_nCtS R mC hM O ψ c hc j hj
   have hx : (R.g.ctors.getD (genClsOf R.rd c) [])[j]? = some (genCtorAt R.g R.rd c j) := by
     rw [genCtorAt, List.getD_eq_getElem?_getD (l := R.g.ctors.getD (genClsOf R.rd c) []),
@@ -156,9 +156,9 @@ theorem genRun_nF_member
   obtain ⟨t, hm⟩ : ∃ t, (genCi R.g R.rd c).member = some t := Option.isSome_iff_exists.mp hms
   obtain ⟨h1, -, h3, -⟩ := genClsS_member (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
     (mc := mc) (cvc := cvc) hms
-  have hmt : (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c = t := by
+  have hmt : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c = t := by
     rw [h3]; simp only [genCi] at hm; rw [hm]; rfl
-  simp only [TgtClsS.nCt] at hj
+  simp only [TgtCls.nCt] at hj
   obtain ⟨ht, -⟩ := L.mem c hc t hm
   have hjD : j < DB.nctors t := by rw [h1, hmt] at hj; exact hj
   obtain ⟨cv, iT, hf, -⟩ := lfp_ctor_stored L.hD ht hjD
@@ -173,15 +173,15 @@ theorem genRun_nF_member
 
 /-- **The positivity walk reads the declared fields as the clause's field domains** at a block
 whose classes are all members (the block install: the walk's soundness at the datum entry, the
-walked normal form `x.tyN` of each declared field against the canonical crest; `GenWalkDomS` at
+walked normal form `x.tyN` of each declared field against the canonical crest; `GenWalkDom` at
 every level assignment and every fitting prefix). -/
-@[expose] def GenWalkDomBlkS (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
-    (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
+@[expose] def GenWalkDomBlk (mC : EnvModel V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
+    (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
     Prop :=
   (∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true) →
   ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
-    GenWalkDomS (genClsS mC.M ψ g rd DB Dc mc cvc) K DB ψ (fun xs => xs.take g.nP) g rd
-      (genIhdS mC.M ψ g rd) xs
+    GenWalkDom (genCls mC.M ψ g rd DB Dc mc cvc) K DB ψ (fun xs => xs.take g.nP) g rd
+      (genIhd mC.M ψ g rd) xs
 
 /-- **The positivity walk's node lists** at a block with an outside class (the block install:
 `checkBlockPositivity_derivM`'s derivation, `BlockPosRun`): at every level assignment and
@@ -190,47 +190,47 @@ node list with its node facts, the frame tie, the coverage of the live outside c
 (`nodeListFactsS_of`, `nodeFrameTieS_of`, `nodeListCoverS_of_reached` reduce these to the walk's
 records), an owner map `own` (one designated owner per hole: the node list's parent pointers),
 the derived nodes' monotonicity below their true valuations at the holes' arities and at the
-valuations placing their keys (`NodeMonoTyS`: the accessibility of the nodes' frame derivations),
+valuations placing their keys (`NodeMonoTy`: the accessibility of the nodes' frame derivations),
 the true valuation placing the live derived nodes' keys and the landing of the walk's fields at the
-admissible frames of `own` (`GenNodeFieldLandS`: the walk's soundness at its recorded normal
+admissible frames of `own` (`GenNodeFieldLand`: the walk's soundness at its recorded normal
 forms). -/
-@[expose] def GenNodeListBlkS (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
-    (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
+@[expose] def GenNodeListBlk (mC : EnvModel V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
+    (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
     Prop :=
   ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
     ∃ (ctx : ConLeche.NestCtx) (p : BlockShape) (formerTys : List Expr)
       (ns : List ConLeche.PosTree) (own : Nat → Nat → Nat × Nat),
-      NodeListFactsS mC ctx ns ∧
-      NodeFrameTieS envC mC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+      NodeListFacts mC ctx ns ∧
+      NodeFrameTie envC mC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K ∧
-      NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+      NodeListCover envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs K ∧
-      (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
-        NodeMonoTyS mC ctx DB g.nP ns ψ xs b) ∧
-      (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
-        NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default) (nlValS mC ctx ns ψ xs b)) ∧
-      GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs
+      (∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB g.nP ns ψ xs b →
+        NodeMonoTy mC ctx DB g.nP ns ψ xs b) ∧
+      (∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB g.nP ns ψ xs b →
+        NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC ctx ns ψ xs b)) ∧
+      GenNodeFieldLand mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs
 
 /-! ## 5. The class induction at a run -/
 
-/-- **THE CLASS INDUCTION AT A RUN** (`GenClassIndS`, the `pres` field's consumer): at a block
+/-- **THE CLASS INDUCTION AT A RUN** (`GenClassInd`, the `pres` field's consumer): at a block
 whose classes are all members from the walk's field reading (`genClsS_classInd_walk`), at a
 block with an outside class from the walk's node lists and their calls' landing
 (`genClassIndS_of_list`). -/
 theorem genRun_ind
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
-    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
-    (hg : ConLeche.ClassGenScoped R.g) (L : GenBlockLinkS mC R.g R.rd out.length DB)
-    (O : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
-    (hM : GenMemCtorsS envC R.g R.rd out.length DB) (hmaj : GenMajNamesS R.g)
+    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hg : ConLeche.ClassGenScoped R.g) (L : GenBlockLink mC R.g R.rd out.length DB)
+    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
+    (hM : GenMemCtors envC R.g R.rd out.length DB) (hmaj : GenMajNames R.g)
     {ex : List Name} (hcov : LfpCover mC ex)
     (hsel : ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →
       Dc c = lfpSel mC DB (R.g.cls.getD (genClsOf R.rd c) default).ind)
-    (hW : GenWalkDomBlkS mC R.g R.rd out.length DB Dc mc cvc)
-    (hN : GenNodeListBlkS mC R.g R.rd out.length DB Dc mc cvc) :
-    GenClassIndS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC := by
+    (hW : GenWalkDomBlk mC R.g R.rd out.length DB Dc mc cvc)
+    (hN : GenNodeListBlk mC R.g R.rd out.length DB Dc mc cvc) :
+    GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC := by
   have hnd := genCtorNamesS_of R hmaj
   by_cases hall : ∀ c, c < out.length →
       (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true

@@ -1,10 +1,10 @@
 module
 
-public import ConLeche.Model.Inductives.BlockCtorsS
-public import ConLeche.Model.Inductives.NodeTrueValS
+public import ConLeche.Model.Inductives.BlockCtors
+public import ConLeche.Model.Inductives.NodeTrueVal
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Semantics.EvalClose
-import ConLeche.Model.Inductives.BlockFormersS
+import ConLeche.Model.Inductives.BlockFormers
 import ConLeche.Model.Inductives.BlockHoleRead
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.BlockInv
@@ -22,8 +22,8 @@ The canonical parameters and the member holes of the walk's context (member `0`'
 telescope and `nestHoles`) are placed at every hole frame of the block (`blockFrame` at a tuple
 `X` of the block's tuple space: the parameters a fitting spine, each member hole its hole value
 at `X`) — `basePlaced_holeFrame`, the leaf placement inside `fvarsOk_holeFrame`
-(`BlockCtorsS.lean`), stated on its own.  The empty stack's TRUE valuation is the hole frame at
-the carrier (`nodeValS_member_holeVal`), so the base of `StackPlacedS` holds there
+(`BlockCtors.lean`), stated on its own.  The empty stack's TRUE valuation is the hole frame at
+the carrier (`nodeValS_member_holeVal`), so the base of `StackPlaced` holds there
 (`stackBasePlacedS_of`).
 -/
 
@@ -39,7 +39,7 @@ variable {V : Type w} [SetTheory V]
 
 section Base
 
-variable {env env₁ : Env} (m : EnvModelS V env) (m₁ : EnvModelS V env₁)
+variable {env env₁ : Env} (m : EnvModel V env) (m₁ : EnvModel V env₁)
   {p : BlockShape} (isorts : List (List Level))
 
 /-- **The walk context's parameters and member holes are placed at every hole frame** (see the
@@ -50,17 +50,17 @@ theorem basePlaced_holeFrame (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M 
       (blkMem p t).cvT.type.stripPis (p.nP + (blkMem p t).nIdx) = some (bs, .sort s) ∧
       ∀ ψ : Name → Nat, s.eval ψ = p.resSort.eval ψ)
     (hparsFit : ∀ t, t < p.k → ∀ (ψ : Name → Nat) (ps : List V),
-      FitsS ((BlockDataS.ofRun m.M p isorts).pars t ψ) ps ↔
-        FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps)
+      FitsS ((BlockData.ofRun m.M p isorts).pars t ψ) ps ↔
+        FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps)
     (hk0 : 0 < p.k) {find? : Name → Option ConstantInfo} {fvsP holes : List Expr} {rest : Expr}
     (hop0 : openPisAtFvars p.nP (blkMem p 0).cvT.type 0 = some (fvsP, rest))
     (hholes : ConLeche.nestHoles (p.nestCtx fvsP find?) = some holes)
     (ψ : Name → Nat) {ps : List V}
-    (hps : FitsS ((BlockDataS.ofRun m.M p isorts).params ψ) ps) {X : Nat → V}
-    (hX : InTupleSpace ((BlockDataS.ofRun m.M p isorts).w ψ) (BlockDataS.ofRun m.M p isorts).k
-      ((BlockDataS.ofRun m.M p isorts).toLfp.idx ψ ps) X) :
+    (hps : FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps) {X : Nat → V}
+    (hX : InTupleSpace ((BlockData.ofRun m.M p isorts).w ψ) (BlockData.ofRun m.M p isorts).k
+      ((BlockData.ofRun m.M p isorts).toLfp.idx ψ ps) X) :
     ∀ x ∈ fvsP ++ holes, FvarsOk m₁.M ψ (blockFrame p.nP p.k ps
-      ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) []) x := by
+      ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X) []) x := by
   have hcv0 : p.formers.head? = some (blkMem p 0).cvT := by
     rw [List.head?_eq_getElem?]
     simp only [BlockShape.formers, List.getElem?_map, blkMem_getElem? hk0, Option.map_some]
@@ -90,7 +90,7 @@ theorem basePlaced_holeFrame (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M 
     exact (stripPis_add_isSome _ _ this).1
   have hfit0 : FitsS (evalTele m₁.M ψ σ₀ p.nP ρ₀ ms0.cvT.type) ps := by
     rw [← evalTele_congr_M hag₁ _ _ hr0]
-    have : (BlockDataS.ofRun m.M p isorts).params ψ =
+    have : (BlockData.ofRun m.M p isorts).params ψ =
         evalTele m.M ψ σ₀ p.nP ρ₀ ms0.cvT.type := by
       show teleS m.M ψ p.nP (blkMem p 0).cvT.type = _
       rw [hb0]
@@ -98,11 +98,11 @@ theorem basePlaced_holeFrame (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M 
   have hwd0₁ : WellDenoted m₁.M ψ σ₀ ρ₀ ms0.cvT.type := (WD_congr_M hag₁ _ hr0).mp hwd0.1
   -- the frames
   have hσp : ∀ l, l < p.nP → blockFrame p.nP p.k ps
-      ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) [] l = ps.getD l empty := by
+      ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X) [] l = ps.getD l empty := by
     intro l hl; unfold blockFrame; simp [hl]
   obtain ⟨hPar, -⟩ := open_at_fit hop0 hf0 hbb0 hs0 hwd0₁ hfit0 hσp
   have hplace : ∀ x ∈ fvsP ++ holes, FvarsOk m₁.M ψ (blockFrame p.nP p.k ps
-      ((BlockDataS.ofRun m.M p isorts).toLfp.holes ψ ps X) []) x := by
+      ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X) []) x := by
     intro x hx
     rcases List.mem_append.mp hx with hx | hx
     · exact hPar x hx
@@ -123,7 +123,7 @@ theorem basePlaced_holeFrame (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M 
     have hfitt : FitsS (evalTele m₁.M ψ σ₀ p.nP ρ₀ ms.cvT.type) ps := by
       rw [← evalTele_congr_M hag₁ _ _ hrt]
       have h := (hparsFit i hi ψ ps).mpr hps
-      have : (BlockDataS.ofRun m.M p isorts).pars i ψ =
+      have : (BlockData.ofRun m.M p isorts).pars i ψ =
           evalTele m.M ψ σ₀ p.nP ρ₀ ms.cvT.type := by
         show teleS m.M ψ p.nP (blkMem p i).cvT.type = _
         rw [hbi]
@@ -135,8 +135,8 @@ theorem basePlaced_holeFrame (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M 
     refine fvarsOk_hole hop0 hf0 hbb0 hs0 hwd0₁ hfit0 hσp hft hbt hst hwdt₁ hfitt hty ?_ ⟨?_, ?_⟩
     · rw [show (p.nestCtx fvsP find?).nP = p.nP from rfl, hTy,
         blockFrame_hole (by omega) (by omega), Nat.add_sub_cancel_left,
-        LfpDatumS.holes_getD hi]
-      exact LfpDatumS.holeVal_mem (Nat.le_refl _) hX.toU hi
+        LfpDatum.holes_getD hi]
+      exact LfpDatum.holeVal_mem (Nat.le_refl _) hX.toU hi
     · exact WD_piBody_of_fit p.nP hst hwdt₁ hfitt
     · rw [hTy]; exact IsTy_piTele _ fun _ _ => IsTy_univ _
   exact hplace
@@ -150,22 +150,22 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
   {nfs : List (List Expr)} {pos : ConLeche.NestState} {nb : Bool}
   {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)} {envC : Env}
 
-/-- **The base of the frame stacks at the run's true valuation** (`StackBasePlacedS` at the
+/-- **The base of the frame stacks at the run's true valuation** (`StackBasePlaced` at the
 walk's context and the list's model `mC`): at every fit of the generator's prefix, the empty
 stack's true valuation is the hole frame at the carrier (the parameters the prefix's first
 values, each member hole its former applied to them, `nodeValS_member_holeVal`), where the
 parameters and the member holes are placed (`basePlaced_holeFrame`). -/
-theorem stackBasePlacedS_run (m : EnvModelS V env) (hoff : OffBase env m.M)
+theorem stackBasePlacedS_run (m : EnvModel V env) (hoff : OffBase env m.M)
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
     (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
     (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) (isorts : List (List Level))
-    (mC : EnvModelS V envC) (hagC : AgreeOn env m.M mC.M)
-    (hDB : (BlockDataS.ofRun m.M p₁ isorts).toLfp ∈ mC.lfpBlocks)
+    (mC : EnvModel V envC) (hagC : AgreeOn env m.M mC.M)
+    (hDB : (BlockData.ofRun m.M p₁ isorts).toLfp ∈ mC.lfpBlocks)
     (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) p₁ nb
       pos block out)
     (hg : ConLeche.ClassGenScoped R.g) (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) :
-    StackBasePlacedS mC.M mC.M ψ R.ctx xs := by
+    StackBasePlaced mC.M mC.M ψ R.ctx xs := by
   have h0 : 0 < p₁.k := R.hk
   have hF0 := blockFormer_facts hInd hAt hlps h0
   have hps := genParamsLive_member R hg m.M mC.M hagC hF0.1 hF0.2.1 isorts ψ xs hfit
@@ -201,28 +201,28 @@ theorem stackBasePlacedS_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     rw [List.head?_eq_getElem?]
     simp only [BlockShape.formers, List.getElem?_map, blkMem_getElem? h0, Option.map_some]
   obtain ⟨hlenH, hvar, hbnd, hlf⟩ := walkCtx_syntax hcl hcvh hop hhs
-  have hkN : (BlockDataS.ofRun m.M p₁ isorts).toLfp.k ≤ (BlockDataS.ofRun m.M p₁ isorts).toLfp.N :=
+  have hkN : (BlockData.ofRun m.M p₁ isorts).toLfp.k ≤ (BlockData.ofRun m.M p₁ isorts).toLfp.N :=
     (mC.lfp_ok _ hDB).1.kN
-  have hX : InTupleSpace ((BlockDataS.ofRun m.M p₁ isorts).w ψ) (BlockDataS.ofRun m.M p₁ isorts).k
-      ((BlockDataS.ofRun m.M p₁ isorts).toLfp.idx ψ (xs.take R.g.nP))
-      ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP)) :=
+  have hX : InTupleSpace ((BlockData.ofRun m.M p₁ isorts).w ψ) (BlockData.ofRun m.M p₁ isorts).k
+      ((BlockData.ofRun m.M p₁ isorts).toLfp.idx ψ (xs.take R.g.nP))
+      ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP)) :=
     fun i hi => lfpTuple_mem _ _ _ _ i (Nat.lt_of_lt_of_le hi hkN)
   have hplace := basePlaced_holeFrame m mC isorts hoff hagC hchk hbody hparsFit h0 hop hhs ψ hps
     hX x hx
   have hxs : p₁.nP ≤ xs.length := by
     have := hps.length_eq; simp only [List.length_take] at this
-    have h2 : (BlockDataS.ofRun m.M p₁ isorts).toLfp.nP = p₁.nP := rfl
+    have h2 : (BlockData.ofRun m.M p₁ isorts).toLfp.nP = p₁.nP := rfl
     have h3 : R.g.nP = p₁.nP := rfl
     omega
   have hag : ∀ l, l < p₁.nP + p₁.k → blockFrame p₁.nP p₁.k (xs.take R.g.nP)
-      ((BlockDataS.ofRun m.M p₁ isorts).toLfp.holes ψ (xs.take R.g.nP)
-        ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP))) [] l =
-      nodeValS mC.M ψ (p₁.nestCtx (R.ctx.params) env₁.find?) [] xs l := by
+      ((BlockData.ofRun m.M p₁ isorts).toLfp.holes ψ (xs.take R.g.nP)
+        ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP))) [] l =
+      nodeVal mC.M ψ (p₁.nestCtx (R.ctx.params) env₁.find?) [] xs l := by
     intro l hl
     have hnP : R.g.nP = p₁.nP := rfl
     by_cases hlp : l < p₁.nP
-    · have h1 : nodeValS mC.M ψ (p₁.nestCtx (R.ctx.params) env₁.find?) [] xs l = xs.getD l empty := by
-        unfold nodeValS replVal
+    · have h1 : nodeVal mC.M ψ (p₁.nestCtx (R.ctx.params) env₁.find?) [] xs l = xs.getD l empty := by
+        unfold nodeVal replVal
         rw [nestHoleImg_none_of_lt (ctx := p₁.nestCtx (R.ctx.params) env₁.find?) hlp []]
         rfl
       rw [h1]
@@ -231,13 +231,13 @@ theorem stackBasePlacedS_run (m : EnvModelS V env) (hoff : OffBase env m.M)
     · obtain ⟨i, rfl⟩ : ∃ i, l = p₁.nP + i := ⟨l - p₁.nP, by omega⟩
       have hi : i < p₁.k := by omega
       have hb : blockFrame p₁.nP p₁.k (xs.take R.g.nP)
-          ((BlockDataS.ofRun m.M p₁ isorts).toLfp.holes ψ (xs.take R.g.nP)
-            ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP))) [] (p₁.nP + i) =
-          (BlockDataS.ofRun m.M p₁ isorts).toLfp.holeVal ψ (xs.take R.g.nP)
-            ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP)) i := by
+          ((BlockData.ofRun m.M p₁ isorts).toLfp.holes ψ (xs.take R.g.nP)
+            ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP))) [] (p₁.nP + i) =
+          (BlockData.ofRun m.M p₁ isorts).toLfp.holeVal ψ (xs.take R.g.nP)
+            ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP)) i := by
         unfold blockFrame
         rw [ite_eq_right (by omega), ite_eq_left (by omega), Nat.add_sub_cancel_left]
-        exact LfpDatumS.holes_getD hi _
+        exact LfpDatum.holes_getD hi _
       rw [hb]
       exact (nodeValS_member_holeVal mC hDB ψ _ [] xs hparR hplen hxs
         (by simpa [BlockShape.nestCtx, BlockShape.memberNames, BlockShape.k] using hi) hi rfl rfl
@@ -245,7 +245,7 @@ theorem stackBasePlacedS_run (m : EnvModelS V env) (hoff : OffBase env m.M)
   have hhi : (p₁.nestCtx R.ctx.params env₁.find?).hiAt 0 = p₁.nP + p₁.k := by
     simp [NestCtx.hiAt, BlockShape.nestCtx, BlockShape.memberNames, BlockShape.k]
   refine ⟨hhi ▸ (hvar x hx).1, fun l hl => by simpa [Expr.fvarTypeD] using hbnd _ (hlf x hx l hl),
-    FvarsOk.congr_σS hag (hvar x hx).1 hplace⟩
+    FvarsOk.congr_σ hag (hvar x hx).1 hplace⟩
 
 end Run
 

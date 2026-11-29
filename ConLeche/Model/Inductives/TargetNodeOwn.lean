@@ -8,20 +8,20 @@ public section
 /-!
 # The designated owners of a node list's holes, along parent pointers (task NOTERM, Gen bulk W11)
 
-The admissible frames (`nodeAdmS`, `TargetNodeList.lean`) read an OWNER MAP: per node and hole
+The admissible frames (`nodeAdm`, `TargetNodeList.lean`) read an OWNER MAP: per node and hole
 level, the one node (and its component) whose true carrier the hole's elements are visited at.
 This module builds it from PARENT POINTERS of the node list (the old `ParentPtrs`/`holeOwner`,
 `TargetNodeSem`/`TargetNodeAdm`): every entry occurring at a frame has an earlier parent entry
-having it as a kid, every kid of an entry has an entry pointing at it (`ParentPtrsS`; the
+having it as a kid, every kid of an entry has an entry pointing at it (`ParentPtrs`; the
 forest's preorder flattening `PosTree.annF` gives them).
 
-* `nlOwnS` — the owner map: a member hole at node `0` and its member's component; a frame hole at
-  the ancestor entry whose group introduced it (`holeOwnerS`, along the pointers), at the
+* `nlOwn` — the owner map: a member hole at node `0` and its member's component; a frame hole at
+  the ancestor entry whose group introduced it (`holeOwner`, along the pointers), at the
   component of the hole's container;
 * `nlOwnS_member` — a member hole's owner;
 * `nlOwnS_kid_anc`, `nlOwnS_kid_grp` — a kid's owners: its parent's on the parent's holes, the
   parent itself on the parent's group holes;
-* `nlOwnS_lt`, `nlOwnS_dp` — the owner is listed and shallower (`HoleOwnS`'s structural
+* `nlOwnS_lt`, `nlOwnS_dp` — the owner is listed and shallower (`HoleOwn`'s structural
   clauses), at a node list whose entries derive their frames at their occurrence stack or at the
   empty one (`PosNodeOk`'s last clause).
 -/
@@ -39,7 +39,7 @@ variable {V : Type w} [SetTheory V]
 /-- **Parent pointers of a node list** (the old `ParentPtrs`): every entry occurring at a frame
 has an earlier parent entry having it as a kid, and every kid of an entry has an entry whose
 parent pointer is it — each OCCURRENCE of a node knows its parent occurrence. -/
-@[expose] def ParentPtrsS (ns : List PosTree) (par : Nat → Nat) : Prop :=
+@[expose] def ParentPtrs (ns : List PosTree) (par : Nat → Nat) : Prop :=
   (∀ b, 0 < b → b ≤ ns.length → (ns.getD (b - 1) default).occ ≠ [] →
     0 < par b ∧ par b < b ∧ ns.getD (b - 1) default ∈ (ns.getD (par b - 1) default).kids) ∧
   (∀ b, 0 < b → b ≤ ns.length → ∀ k ∈ (ns.getD (b - 1) default).kids,
@@ -55,17 +55,17 @@ goes to an earlier entry). -/
     else par b
 
 /-- The owner, at enough fuel. -/
-@[expose] def holeOwnerS (ns : List PosTree) (par : Nat → Nat) (b i : Nat) : Nat :=
+@[expose] def holeOwner (ns : List PosTree) (par : Nat → Nat) (b i : Nat) : Nat :=
   holeOwnerF ns par (b + 1) b i
 
 /-- **THE OWNER MAP of a node list with parent pointers**: a member hole (below `ctx.hiAt 0`) at
 node `0` and its member's component; the frame hole at index `i` of entry `b`'s stack at its
-owner entry (`holeOwnerS`) and the component of the hole's container in the owner's block. -/
-@[expose] noncomputable def nlOwnS {envC : Env} (mC : EnvModelS V envC) (DB : LfpDatumS V)
+owner entry (`holeOwner`) and the component of the hole's container in the owner's block. -/
+@[expose] noncomputable def nlOwn {envC : Env} (mC : EnvModel V envC) (DB : LfpDatum V)
     (ctx : NestCtx) (ns : List PosTree) (par : Nat → Nat) (b l : Nat) : Nat × Nat :=
   if l < ctx.hiAt 0 then (0, l - ctx.nP)
-  else (holeOwnerS ns par b (l - ctx.hiAt 0),
-    (nlDbS mC DB ns (holeOwnerS ns par b (l - ctx.hiAt 0))).names.idxOf
+  else (holeOwner ns par b (l - ctx.hiAt 0),
+    (nlDb mC DB ns (holeOwner ns par b (l - ctx.hiAt 0))).names.idxOf
       ((ns.getD (b - 1) default).occ.reverse.getD (l - ctx.hiAt 0) default).key.cname)
 
 /-! ## The owners -/
@@ -85,9 +85,9 @@ theorem holeOwnerF_fuel {ns : List PosTree} {par : Nat → Nat} :
 the others. -/
 theorem holeOwnerS_kid {ns : List PosTree} {par : Nat → Nat} {b b' i : Nat} (hp : par b' = b)
     (hlt : b < b') :
-    holeOwnerS ns par b' i =
-      if i < (ns.getD (b - 1) default).anc.length then holeOwnerS ns par b i else b := by
-  unfold holeOwnerS
+    holeOwner ns par b' i =
+      if i < (ns.getD (b - 1) default).anc.length then holeOwner ns par b i else b := by
+  unfold holeOwner
   rw [holeOwnerF.eq_2]
   subst hp
   by_cases hi : i < (ns.getD (par b' - 1) default).anc.length
@@ -97,13 +97,13 @@ theorem holeOwnerS_kid {ns : List PosTree} {par : Nat → Nat} {b b' i : Nat} (h
 
 section Own
 
-variable {envC : Env} {mC : EnvModelS V envC} {DB : LfpDatumS V} {ctx : NestCtx}
+variable {envC : Env} {mC : EnvModel V envC} {DB : LfpDatum V} {ctx : NestCtx}
   {ns : List PosTree} {par : Nat → Nat}
 
 /-- **A member hole's owner** is node `0` at the member's component. -/
 theorem nlOwnS_member {b l : Nat} (hl : l < ctx.hiAt 0) :
-    nlOwnS mC DB ctx ns par b l = (0, l - ctx.nP) := by
-  simp [nlOwnS, hl]
+    nlOwn mC DB ctx ns par b l = (0, l - ctx.nP) := by
+  simp [nlOwn, hl]
 
 /-- A kid's stack read from the bottom: its parent's derivation stack, then the parent's group
 holes. -/
@@ -121,20 +121,20 @@ theorem nlOwnS_kid_anc {b b' i : Nat} (hp : par b' = b) (hlt : b < b')
         ++ (ns.getD (b - 1) default).anc)
     (hanc : (ns.getD (b - 1) default).anc = (ns.getD (b - 1) default).occ)
     (hi : i < (ns.getD (b - 1) default).anc.length) :
-    nlOwnS mC DB ctx ns par b' (ctx.hiAt 0 + i) = nlOwnS mC DB ctx ns par b (ctx.hiAt 0 + i) := by
+    nlOwn mC DB ctx ns par b' (ctx.hiAt 0 + i) = nlOwn mC DB ctx ns par b (ctx.hiAt 0 + i) := by
   have hn : ¬ ctx.hiAt 0 + i < ctx.hiAt 0 := by omega
-  simp only [nlOwnS, hn, ite_false, Nat.add_sub_cancel_left]
+  simp only [nlOwn, hn, ite_false, Nat.add_sub_cancel_left]
   rw [holeOwnerS_kid hp hlt, ite_eq_left hi, hocc, kid_occ_reverse_getD hi, hanc]
 
 /-- **A kid's owner on its parent's group holes is the parent**, at the group member's
 component. -/
 theorem nlOwnS_kid_grp {b b' i : Nat} (hp : par b' = b) (hlt : b < b')
     (hi : ¬ i < (ns.getD (b - 1) default).anc.length) :
-    nlOwnS mC DB ctx ns par b' (ctx.hiAt 0 + i) =
-      (b, (nlDbS mC DB ns b).names.idxOf
+    nlOwn mC DB ctx ns par b' (ctx.hiAt 0 + i) =
+      (b, (nlDb mC DB ns b).names.idxOf
         ((ns.getD (b' - 1) default).occ.reverse.getD i default).key.cname) := by
   have hn : ¬ ctx.hiAt 0 + i < ctx.hiAt 0 := by omega
-  simp only [nlOwnS, hn, ite_false, Nat.add_sub_cancel_left]
+  simp only [nlOwn, hn, ite_false, Nat.add_sub_cancel_left]
   rw [holeOwnerS_kid hp hlt, ite_eq_right hi]
 
 /-! ## The owner is listed and shallower -/
@@ -161,11 +161,11 @@ theorem nlDp_par_lt {b b' : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) (h0' : 0 < 
 
 /-- **A frame hole's owner entry is listed, and shallower** — at a node list with parent
 pointers whose entries derive their frames at their occurrence stack or at the empty one. -/
-theorem holeOwnerS_lt (hPP : ParentPtrsS ns par)
+theorem holeOwnerS_lt (hPP : ParentPtrs ns par)
     (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = []) :
     ∀ (b : Nat), 0 < b → b ≤ ns.length → ∀ i, i < (ns.getD (b - 1) default).occ.length →
-      0 < holeOwnerS ns par b i ∧ holeOwnerS ns par b i ≤ ns.length ∧
-        nlDp ns (holeOwnerS ns par b i) < nlDp ns b := by
+      0 < holeOwner ns par b i ∧ holeOwner ns par b i ≤ ns.length ∧
+        nlDp ns (holeOwner ns par b i) < nlDp ns b := by
   intro b
   induction b using Nat.strongRecOn with
   | ind b ih =>
@@ -174,7 +174,7 @@ theorem holeOwnerS_lt (hPP : ParentPtrsS ns par)
       intro h; rw [h] at hi; exact Nat.not_lt_zero _ hi
     obtain ⟨hp0, hpb, hk⟩ := hPP.1 b h0 hb hne
     have hdp := nlDp_par_lt hp0 (by omega) h0 hb hk
-    unfold holeOwnerS
+    unfold holeOwner
     rw [holeOwnerF.eq_2]
     split
     · rename_i hc
@@ -184,16 +184,16 @@ theorem holeOwnerS_lt (hPP : ParentPtrsS ns par)
         · rw [← he]; exact hc.1
         · rw [he] at hc; exact absurd hc.1 (Nat.not_lt_zero _)
       have h := ih (par b) hpb hp0 (by omega) i hi'
-      unfold holeOwnerS at h
+      unfold holeOwner at h
       rw [holeOwnerF_fuel b (par b + 1) (par b) i (by omega) (by omega)]
       exact ⟨h.1, h.2.1, Nat.lt_trans h.2.2 hdp⟩
     · exact ⟨hp0, by omega, hdp⟩
 
-/-- **The owner of a hole of a listed entry is listed** (`HoleOwnS`'s first clause). -/
-theorem nlOwnS_lt (hPP : ParentPtrsS ns par) (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
+/-- **The owner of a hole of a listed entry is listed** (`HoleOwn`'s first clause). -/
+theorem nlOwnS_lt (hPP : ParentPtrs ns par) (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
     {b l : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) (hl : nlHole ctx ns b l) :
-    (nlOwnS mC DB ctx ns par b l).1 < ns.length + 1 := by
-  unfold nlOwnS
+    (nlOwn mC DB ctx ns par b l).1 < ns.length + 1 := by
+  unfold nlOwn
   split
   · exact Nat.succ_pos _
   · rename_i hm
@@ -202,11 +202,11 @@ theorem nlOwnS_lt (hPP : ParentPtrsS ns par) (hanc : ∀ t ∈ ns, t.anc = t.occ
     have := (holeOwnerS_lt hPP hanc b h0 hb _ hi).2.1
     exact Nat.lt_succ_of_le this
 
-/-- **The owner of a hole of a listed entry is shallower** (`HoleOwnS`'s second clause). -/
-theorem nlOwnS_dp (hPP : ParentPtrsS ns par) (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
+/-- **The owner of a hole of a listed entry is shallower** (`HoleOwn`'s second clause). -/
+theorem nlOwnS_dp (hPP : ParentPtrs ns par) (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
     {b l : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) (hl : nlHole ctx ns b l) :
-    nlDp ns (nlOwnS mC DB ctx ns par b l).1 < nlDp ns b := by
-  unfold nlOwnS
+    nlDp ns (nlOwn mC DB ctx ns par b l).1 < nlDp ns b := by
+  unfold nlOwn
   split
   · exact nlDp_zero_lt h0 hb
   · rename_i hm

@@ -9,7 +9,7 @@ public import ConLeche.SetModel.PiTele
 # The `Eq` and `Quot` basis constants' type spaces and values (task NOTERM, L4; RECIPE §5.2 (h))
 
 The set-level TYPES of the pinned `Eq` and `Quot` constants, beside their values: each type
-space is the value its pinned stored type evaluates to (`Semantics/BasisTypesEqS.lean`), and
+space is the value its pinned stored type evaluates to (`Semantics/BasisTypesEq.lean`), and
 each pinned value inhabits its space.  They replace the `Term` spellings of `Model/BasisEq`
 (`eqTy`, `eqReflTy`, `eqRecTy`, …), `Model/BasisQuot` (`quotIndTy`, `quotLiftTy`,
 `quotSoundTy`, …), `Semantics/EqTower` (`eqValT`, `eqReflValT`, `eqRecValT`) and the quotient
@@ -20,9 +20,9 @@ The spaces are fixed-arity iterated function spaces, written as nested `piV` (th
 
 | constant | value | type space |
 |---|---|---|
-| `Eq.{u}` | `eqValS u` (`λ A a b, eqv a b`) | `eqTyV u` |
+| `Eq.{u}` | `eqVal u` (`λ A a b, eqv a b`) | `eqTyV u` |
 | `Eq.refl.{u}` | `pt` | `eqReflTyV u` |
-| `Eq.rec.{w,u}` | `eqRecValS w u` (the minor premise) | `eqRecTyV w u` |
+| `Eq.rec.{w,u}` | `eqRecVal w u` (the minor premise) | `eqRecTyV w u` |
 | `Quot.{u}` | `quotV u` | `quotTyV u` |
 | `Quot.mk.{u}` | `quotMkV u` | `quotMkTyV u` |
 | `Quot.lift.{u,v}` | `quotLiftV u v` | `quotLiftTyV u v` |
@@ -46,7 +46,7 @@ theorem pt_mem_piV_of_ty {A : V} {B : V → V} (h : ∀ x, x ∈ˢ A → (pt : V
 /-! ## `Eq` -/
 
 /-- `Eq.{u}`'s value: the former, eta-expanded over the equation's truth value. -/
-noncomputable def eqValS (u : Nat) : V :=
+noncomputable def eqVal (u : Nat) : V :=
   lamV (univ u) fun A => lamV A fun a => lamV A fun b => eqv a b
 
 /-- `Eq.{u}`'s type: `∀ (α : Sort u), α → α → Prop`. -/
@@ -54,17 +54,17 @@ noncomputable def eqTyV (u : Nat) : V :=
   piV (univ u) fun A => piV A fun _ => piV A fun _ => univ 0
 
 theorem eqValS_app₃ {u : Nat} {A a b : V} (hA : A ∈ˢ (univ u : V)) (ha : a ∈ˢ A)
-    (hb : b ∈ˢ A) : app (app (app (eqValS V u) A) a) b = eqv a b := by
-  rw [eqValS, app_lamV hA, app_lamV ha, app_lamV hb]
+    (hb : b ∈ˢ A) : app (app (app (eqVal V u) A) a) b = eqv a b := by
+  rw [eqVal, app_lamV hA, app_lamV ha, app_lamV hb]
 
-theorem eqValS_mem (u : Nat) : eqValS V u ∈ˢ eqTyV V u :=
+theorem eqValS_mem (u : Nat) : eqVal V u ∈ˢ eqTyV V u :=
   lamV_mem (fun _ _ => lamV_mem (fun _ _ => lamV_mem
     (fun _ _ => by rw [univ_zero]; exact eqv_mem_univZero _ _)
     (fun _ _ => IsTy_univ _)) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV
 
 /-- The `Eq` spine's application clauses over its domains. -/
 theorem eqValS_spineOk {u : Nat} {A a b : V} (hA : A ∈ˢ (univ u : V)) (ha : a ∈ˢ A)
-    (hb : b ∈ˢ A) : SpineOk (eqValS V u) [A, a, b] := by
+    (hb : b ∈ˢ A) : SpineOk (eqVal V u) [A, a, b] := by
   have h0 := eqValS_mem V u
   have h1 := app_mem_piV h0 hA
   have h2 := app_mem_piV h1 ha
@@ -90,7 +90,7 @@ noncomputable def eqRecTyV (w u : Nat) : V :=
     piV (app (app mot a) pt) fun _ => piV A fun b => piV (eqv a b) fun t => app (app mot b) t
 
 /-- `Eq.rec.{w,u}`'s value: the minor premise, returned (transport is the identity). -/
-noncomputable def eqRecValS (w u : Nat) : V :=
+noncomputable def eqRecVal (w u : Nat) : V :=
   lamV (univ u) fun A => lamV A fun a => lamV (eqRecMotiveSpace V w A a) fun mot =>
     lamV (app (app mot a) pt) fun r => lamV A fun b => lamV (eqv a b) fun _ => r
 
@@ -105,7 +105,7 @@ theorem IsTy_eqRecMotive {w : Nat} {A a mot b t : V} (hm : mot ∈ˢ eqRecMotive
   have h1 := app_mem_piV hm hb
   exact IsTy_of_mem_univ (app_mem_piV h1 ht)
 
-theorem eqRecValS_mem (w u : Nat) : eqRecValS V w u ∈ˢ eqRecTyV V w u := by
+theorem eqRecValS_mem (w u : Nat) : eqRecVal V w u ∈ˢ eqRecTyV V w u := by
   refine lamV_mem (fun A _ => lamV_mem (fun a ha => lamV_mem (fun mot hm => ?_)
     fun _ _ => IsTy_piV) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV
   refine lamV_mem (fun r hr => lamV_mem (fun b hb => lamV_mem (fun t ht => ?_)
@@ -117,29 +117,29 @@ theorem eqRecValS_mem (w u : Nat) : eqRecValS V w u ∈ˢ eqRecTyV V w u := by
 theorem eqRecValS_app₆ {w u : Nat} {A a mot r b t : V} (hA : A ∈ˢ (univ u : V)) (ha : a ∈ˢ A)
     (hm : mot ∈ˢ eqRecMotiveSpace V w A a) (hr : r ∈ˢ app (app mot a) pt) (hb : b ∈ˢ A)
     (ht : t ∈ˢ eqv a b) :
-    app (app (app (app (app (app (eqRecValS V w u) A) a) mot) r) b) t = r := by
-  rw [eqRecValS, app_lamV hA, app_lamV ha, app_lamV hm, app_lamV hr, app_lamV hb,
+    app (app (app (app (app (app (eqRecVal V w u) A) a) mot) r) b) t = r := by
+  rw [eqRecVal, app_lamV hA, app_lamV ha, app_lamV hm, app_lamV hr, app_lamV hb,
     app_lamV ht]
 
 /-- `Eq.rec`'s stored rule's right-hand side, `λ α a motive refl, refl`, as a set. -/
-noncomputable def eqRecRhsS (w u : Nat) : V :=
+noncomputable def eqRecRhs (w u : Nat) : V :=
   lamV (univ u) fun A => lamV A fun a => lamV (eqRecMotiveSpace V w A a) fun mot =>
     lamV (app (app mot a) pt) fun r => r
 
 theorem eqRecRhsS_app₄ {w u : Nat} {A a mot r : V} (hA : A ∈ˢ (univ u : V)) (ha : a ∈ˢ A)
     (hm : mot ∈ˢ eqRecMotiveSpace V w A a) (hr : r ∈ˢ app (app mot a) pt) :
-    app (app (app (app (eqRecRhsS V w u) A) a) mot) r = r := by
-  rw [eqRecRhsS, app_lamV hA, app_lamV ha, app_lamV hm, app_lamV hr]
+    app (app (app (app (eqRecRhs V w u) A) a) mot) r = r := by
+  rw [eqRecRhs, app_lamV hA, app_lamV ha, app_lamV hm, app_lamV hr]
 
 theorem eqRecRhsS_spineOk {w u : Nat} {A a mot r : V} (hA : A ∈ˢ (univ u : V)) (ha : a ∈ˢ A)
     (hm : mot ∈ˢ eqRecMotiveSpace V w A a) (hr : r ∈ˢ app (app mot a) pt) :
-    SpineOk (eqRecRhsS V w u) [A, a, mot, r] := by
+    SpineOk (eqRecRhs V w u) [A, a, mot, r] := by
   have hmt : IsTy (app (app mot a) pt) := by
     have hm' := hm
     unfold eqRecMotiveSpace at hm'
     have h1 := app_mem_piV hm' ha
     exact IsTy_of_mem_univ (app_mem_piV h1 (pt_mem_eqv_self a))
-  have h0 : eqRecRhsS V w u ∈ˢ piV (univ u) fun A => piV A fun a =>
+  have h0 : eqRecRhs V w u ∈ˢ piV (univ u) fun A => piV A fun a =>
       piV (eqRecMotiveSpace V w A a) fun mot => piV (app (app mot a) pt) fun _ =>
         app (app mot a) pt :=
     lamV_mem (fun _ _ => lamV_mem (fun _ _ => lamV_mem (fun _ _ => lamV_mem (fun _ h => h)

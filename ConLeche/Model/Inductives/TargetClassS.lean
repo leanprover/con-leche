@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Model.Env.EnvModelS
-public import ConLeche.Model.Inductives.TargetClassesS
+public import ConLeche.Model.Env.EnvModel
+public import ConLeche.Model.Inductives.TargetClasses
 public import ConLeche.Kernel.Inductives.RecCheck
 
 public section
@@ -13,13 +13,13 @@ public section
 The value-level home of `TargetClass.lean`'s `TgtOutCls` and of `TargetClasses.lean`'s
 definitions of the class data at a target check (`tgtClsD`/`tgtClsψ`/`tgtClsM`/`tgtClsFr`):
 
-* `TgtOutClsS` — an outside class's record: the recorded block `D` (a block of the model's
+* `TgtOutCls` — an outside class's record: the recorded block `D` (a block of the model's
   `lfpBlocks`), the member `mm` that is the major's inductive, its constructors the major's,
-  one for one; `TgtOutClsS.ctor_at` — a major's constructor read off the clause (stored at the
+  one for one; `TgtOutCls.ctor_at` — a major's constructor read off the clause (stored at the
   clause's parameter count and field count, at the clause's level parameters);
 * `prefixVal` — the free-variable valuation of a prefix spine (the prefix's openers are the
   free variables `0 ..< rP`);
-* `tgtClsOf` — the `TgtClsS` of a target check's majors: a member major at the block's datum,
+* `tgtClsOf` — the `TgtCls` of a target check's majors: a member major at the block's datum,
   the recursor's level assignment, the prefix's first `nP` values and the member; an outside
   major `I.{lvls} ds` at its recorded block, the positional assignment of the levels' values,
   the parameter expressions read at the prefix (`ds.map (eval M ψ (prefixVal xs) ρ₀)`: the old
@@ -41,7 +41,7 @@ variable {V : Type w} [SetTheory V]
 /-- **An outside class's record** (`TgtOutCls`): the recursor's major `Mj` is member `mm` of the
 recorded block `D`, the inductive stored as `cvI`; `D`'s member `mm` has the major's
 constructors, one for one, at the major's parameter count. -/
-structure TgtOutClsS {env : Env} (m : EnvModelS V env) (Mj : TargetMajor) (D : LfpDatumS V)
+structure TgtOutCls {env : Env} (m : EnvModel V env) (Mj : TargetMajor) (D : LfpDatum V)
     (mm : Nat) (cvI : ConstantVal) : Prop where
   hD : D ∈ m.lfpBlocks
   hmm : mm < D.k
@@ -58,8 +58,8 @@ structure TgtOutClsS {env : Env} (m : EnvModelS V env) (Mj : TargetMajor) (D : L
 /-- **An outside class's constructor, read off the clause** (`TgtOutCls.ctor_at`): below the
 clause's constructor count, stored at the major's parameter count — the clause's — and at the
 clause's field count, at the clause's level parameters, which are the inductive's. -/
-theorem TgtOutClsS.ctor_at {env : Env} {m : EnvModelS V env} {Mj : TargetMajor}
-    {D : LfpDatumS V} {mm : Nat} {cvI : ConstantVal} (hcl : TgtOutClsS m Mj D mm cvI) {i : Nat}
+theorem TgtOutCls.ctor_at {env : Env} {m : EnvModel V env} {Mj : TargetMajor}
+    {D : LfpDatum V} {mm : Nat} {cvI : ConstantVal} (hcl : TgtOutCls m Mj D mm cvI) {i : Nat}
     {ctor : ConstantVal × Nat} (hctor : Mj.ctors[i]? = some ctor) :
     i < D.nctors mm ∧
       (∃ iT, env.find? (D.ctorName mm i) = some (.ctorInfo ctor.1 Mj.nPc ctor.2 iT)) ∧
@@ -81,22 +81,10 @@ theorem TgtOutClsS.ctor_at {env : Env} {m : EnvModelS V env} {Mj : TargetMajor}
   injection hfm with h; injection h with h1 _
   rw [h1, hlm]
 
-omit [SetTheory V] in
-/-- **The positional assignment reads its own parameters back** (distinct parameters). -/
-theorem map_assign_self : ∀ {ps : List Name} {vals : List Nat}, ps.Nodup →
-    vals.length = ps.length → ps.map (Level.assign ps vals) = vals
-  | [], [], _, _ => rfl
-  | p :: ps, v :: vs, hnd, hl => by
-    have hnd' := List.nodup_cons.mp hnd
-    simp only [List.map_cons, Level.assign, ↓reduceIte, List.cons.injEq, true_and]
-    refine Eq.trans (List.map_congr_left fun q hq => ?_) (map_assign_self hnd'.2 (by simpa using hl))
-    have : p ≠ q := fun h => hnd'.1 (h ▸ hq)
-    simp [this]
-
 /-- **An outside class's former is the major's head** at the major's level values: the
 recorded member at the class's levels is the inductive at `lvls.map (Level.eval ψ)`. -/
-theorem TgtOutClsS.former_eq {env : Env} {m : EnvModelS V env} {Mj : TargetMajor}
-    {D : LfpDatumS V} {mm : Nat} {cvI : ConstantVal} (hcl : TgtOutClsS m Mj D mm cvI)
+theorem TgtOutCls.former_eq {env : Env} {m : EnvModel V env} {Mj : TargetMajor}
+    {D : LfpDatum V} {mm : Nat} {cvI : ConstantVal} (hcl : TgtOutCls m Mj D mm cvI)
     (hlps : cvI.levelParams = D.lps) (ψ : Name → Nat)
     (hl : Mj.lvls.length = cvI.levelParams.length) (M : Name → List Nat → V) :
     M (D.member mm) (D.lps.map (Level.assign cvI.levelParams (Mj.lvls.map (Level.eval ψ))))
@@ -115,9 +103,9 @@ container `I.{lvls} ds` (the recorded block `Dc c`, its member `mc c`, the induc
 parameters `(cvc c).levelParams`); `M`, `ψ` the model and level assignment the parameter
 expressions are read at, `nP` the block's parameter count, `G` the classes' guard. -/
 @[expose] noncomputable def tgtClsOf (M : Name → List Nat → V) (ψ : Name → Nat)
-    (DB : LfpDatumS V) (nP : Nat) (memTgt : Nat → Nat) (Mj : Nat → TargetMajor)
-    (Dc : Nat → LfpDatumS V) (mc : Nat → Nat) (cvc : Nat → ConstantVal)
-    (G : Nat → List V → Prop) : TgtClsS V where
+    (DB : LfpDatum V) (nP : Nat) (memTgt : Nat → Nat) (Mj : Nat → TargetMajor)
+    (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal)
+    (G : Nat → List V → Prop) : TgtCls V where
   D := fun c => if (Mj c).member.isSome then DB else Dc c
   ψ := fun c => if (Mj c).member.isSome then ψ
     else Level.assign (cvc c).levelParams ((Mj c).lvls.map (Level.eval ψ))
@@ -128,8 +116,8 @@ expressions are read at, `nP` the block's parameter count, `G` the classes' guar
 
 section Of
 
-variable {M : Name → List Nat → V} {ψ : Name → Nat} {DB : LfpDatumS V} {nP : Nat}
-  {memTgt : Nat → Nat} {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+variable {M : Name → List Nat → V} {ψ : Name → Nat} {DB : LfpDatum V} {nP : Nat}
+  {memTgt : Nat → Nat} {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
   {cvc : Nat → ConstantVal} {G : Nat → List V → Prop} {c : Nat}
 
 /-- A member class is the block's datum at the recursor's levels and the prefix's parameters. -/
@@ -152,9 +140,9 @@ theorem tgtClsOf_out (hm : (Mj c).member = none) :
 
 /-- **The classes are clauses**: the block's own clause at its members, the recorded clauses
 at the outside majors. -/
-theorem tgtClsOf_ok {M' : Name → List Nat → V} {K : Nat} (hB : LfpClauseS M' DB)
+theorem tgtClsOf_ok {M' : Name → List Nat → V} {K : Nat} (hB : LfpClause M' DB)
     (hmB : ∀ c, c < K → (Mj c).member.isSome = true → memTgt c < DB.k)
-    (hO : ∀ c, c < K → (Mj c).member = none → LfpClauseS M' (Dc c) ∧ mc c < (Dc c).k) :
+    (hO : ∀ c, c < K → (Mj c).member = none → LfpClause M' (Dc c) ∧ mc c < (Dc c).k) :
     (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).Ok M' K := by
   refine ⟨fun c hc => ?_, fun c hc => ?_⟩
   · cases hm : (Mj c).member with

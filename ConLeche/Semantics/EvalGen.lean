@@ -15,7 +15,7 @@ reading is independent of the depth a term is built at.
 
 * `FitsS_of_heq`, `piTele_of_heq`, `lamTele_of_heq`, `heq_cons` — telescopes of different
   spellings (an `openTele` over a list, an `evalTele` at a count) compared heterogeneously;
-* `evalTele_congr_σ`, `evalTele_open`, `fvarsBelow_piBodyE`, `stripPis_isSome_le`,
+* `evalTele_open`, `fvarsBelow_piBodyE`, `stripPis_isSome_le`,
   `stripPis_isSome_of_inst_fvar`, `stripPis_isSome_of_openPisAtFvars`, `stripPis_piBody`,
   `piBody_instantiate1` — the telescope kit;
 * `openTele_openPisAtFvars` — an opened telescope's binders are the term's value telescope,
@@ -65,23 +65,6 @@ theorem heq_cons {n m : Nat} (h : n = m) (A : V) {T : V → TeleS V n} {T' : V �
   subst this; rfl
 
 /-! ## 2. `evalTele` along the free-variable valuation -/
-
-/-- `evalTele` reads the free-variable valuation only below the term's free variables. -/
-theorem evalTele_congr_σ {d : Nat} {σ σ' : Nat → V} (hσ : ∀ l, l < d → σ l = σ' l) :
-    ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, Expr.fvarsBelow d e →
-      evalTele M φ σ n ρ e = evalTele M φ σ' n ρ e
-  | 0, _, _, _ => rfl
-  | n + 1, ρ, .forallE A B, h => by
-    simp only [evalTele]
-    rw [eval_congr_σ hσ ρ h.1]
-    congr 1; funext a
-    exact evalTele_congr_σ hσ n _ h.2
-  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
-  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
-  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
-    simp only [evalTele]
-    congr 1; funext _
-    exact evalTele_congr_σ hσ n ρ (e := .bvar 0) trivial
 
 /-- The body of a telescope keeps its free variables below. -/
 theorem fvarsBelow_piBodyE {d : Nat} : ∀ (n : Nat) {e : Expr}, Expr.fvarsBelow d e →

@@ -5,8 +5,8 @@ public import ConLeche.Verify.Shift
 import ConLeche.Verify.Subst
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.LooseBVar
-import ConLeche.Verify.Denote.TeleOpen
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.TeleOpen
+import ConLeche.Verify.IndFrame
 
 public section
 

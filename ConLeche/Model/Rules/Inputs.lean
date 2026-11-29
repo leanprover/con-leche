@@ -1,136 +1,78 @@
 module
 
 public import ConLeche.Model.Rules.Motive
+import ConLeche.Verify.EnvGuards
 
 public section
 
 /-!
-# The environment-level inputs of the soundness (task #305)
+# The environment-level inputs of the soundness, on values (task NOTERM, wave B)
 
-What the soundness of a derivation reads about the ENVIRONMENT — the
-stored data's readings, gradings and laws — and nothing about the
-implementation.  One structure, `RulesInputs`, sorted by the tier that
-discharges each field.
+`Model/Rules/Inputs.lean`'s `RulesInputs`, over `EnvModel`.  Every law the old structure
+copied out of `EnvModelM` (`ConstType`, `NatHeads`, `AcvalDefnInst`, `TowerOk`, `RecRules`) is
+now a field of the model itself (`EnvModel.const_ty`, `defn`, `laws`), read where it is used;
+what stays an input is what the model does not carry:
 
-Five fields are the laws `EnvModelM` already carries: `ConstType`,
-`NatHeads`, `AcvalDefnInst`, `TowerOk`, `RecRules`,
-all of them `Model/Env/Laws.lean`'s (re-exported by
-`Model/Env/EnvModelM.lean`).  `RulesInputs.ofEnvModelM` below reads
-each of them off the fold's invariant.
+* `nat_kinds` — the basis's literal kinds (model-free; the old `m.basis_pinned.natKinds`,
+  `EnvModel` has no basis pin yet, RECIPE deviation 3);
+* `nat_op`, `nat_op_head` — the binary acceleration's row and head, proved from `NatOps`/
+  `DivMod` by the literal tier (`Model/NatStep.lean`, L4).
 
-Three fields are NEW SHAPES:
+The successor row (`NatSuccRow`) is gone: `natLitVal M (n + 1)` is `app (M succ []) (natLitVal
+M n)` by definition, so the step is `eval`'s own clause.
 
-* `NatSuccRow` / `NatOpRow` — the literal accelerations' semantic
-  content, stated at the shapes `reduceNat` fires on with the
-  arguments already at literal readings (`rawNatLit?`), and with the
-  subject's reading a premise;
-* `NatOpHead` — a fired operation's head is a function over the `Nat`
-  leaf (its pinned type), whence its arguments' domain.
-
-The three are proved in `Model/NatStep.lean` from
-`EnvModelM.nat_ops`/`div_mod`, which is where the content lives; they stay
-ARGUMENTS of `ofEnvModelM` because that file sits above this one
-(`Model/Capstone.lean`'s `RulesInputs.ofSem` supplies them).
-
-The row for the `Red.natLit` step (`lit n ↦ natLitToConstructor n`)
-needs no input: the reading is invisible to the step
-(`denote_natLitToConstructor`); the string expansion likewise
-(`denote_strLitToConstructor`).
+**The two literal rows have no storedness premise.**  The old ones read "the head reads, so
+its name is stored" off `denote`; `eval` is total, so a rule firing on an unstored operation
+name must still be sound.  The rows are therefore stated where the redex (resp. the head) is
+not the point; their producer either has the name stored (the old content) or reads an
+unstored name as the point (the fold's model at the names it has not installed).
 -/
-namespace ConLeche.Model.Rules
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
 
-open ConLeche (CheckMode Env Expr Name)
+namespace ConLeche.Model.Rules
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ρ₀)
 open ConLeche.Rules
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-- **The successor packing's semantic row**: `Nat.succ w` at a literal
-reading of `w` interprets as the packed literal, which reads and is
-graded. -/
-@[expose] def NatSuccRow {env : Env} (m : EnvModel V env) (φ : Name → Nat) :
-    Prop :=
-  ∀ {d : Nat} {w : Expr} {n : Nat} {ea : Term},
-    ConLeche.natLitSupported env = true →
-    ConLeche.rawNatLit? w = some n →
-    denote m.acval env φ d (.app (.const natSuccName []) w) = some ea →
-    ∃ ra, denote m.acval env φ d (.lit (.natVal (n + 1))) = some ra ∧
-      ∀ ρ : Nat → V, WellDenoted V ρ ea →
-        WellDenoted V ρ ra ∧ interp V ρ ea = interp V ρ ra
-
-/-- **The binary acceleration's semantic row**: a stored operation on
-two literal readings interprets as `natOpResult`, which reads and is
-graded. -/
-@[expose] def NatOpRow {env : Env} (m : EnvModel V env) (φ : Name → Nat) :
-    Prop :=
-  ∀ {d : Nat} {c : Name} {wa wb r : Expr} {n₁ n₂ : Nat} {ea : Term},
-    c ∈ natBinOpNames → (env.find? c).isSome = true →
+/-- **The binary acceleration's semantic row**: an operation applied to two literal readings,
+graded and not the point, is `natOpResult`, which is graded. -/
+@[expose] def NatOpRow (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {c : Name} {wa wb r : Expr} {n₁ n₂ : Nat},
+    c ∈ natBinOpNames →
     ConLeche.rawNatLit? wa = some n₁ → ConLeche.rawNatLit? wb = some n₂ →
     ConLeche.natOpResult c n₁ n₂ = some r →
-    denote m.acval env φ d (.app (.app (.const c []) wa) wb) = some ea →
-    ∃ ra, denote m.acval env φ d r = some ra ∧
-      ∀ ρ : Nat → V, WellDenoted V ρ ea →
-        WellDenoted V ρ ra ∧ interp V ρ ea = interp V ρ ra
+    ∀ σ : Nat → V, WellDenoted M φ σ ρ₀ (.app (.app (.const c []) wa) wb) →
+      eval M φ σ ρ₀ (.app (.app (.const c []) wa) wb) ≠ pt →
+      WellDenoted M φ σ ρ₀ r ∧ eval M φ σ ρ₀ (.app (.app (.const c []) wa) wb) = eval M φ σ ρ₀ r
 
-/-- **The binary acceleration's head**: a stored operation the rule fires
-on is read over the `Nat` leaf, a function on `Nat` of a function on `Nat`
-(its stored type is pinned at its check, `natOpTyPinned`), and the literal
-basis is stored.  `Red.natOp_sound` reads the domains off it: the redex is
-not the point, so neither is the head, whose application clause puts
-the argument in the graph's domain (`AppliesTo.mem`, task #342 L12). -/
-@[expose] def NatOpHead {env : Env} (m : EnvModel V env) (φ : Name → Nat) :
-    Prop :=
-  ∀ {c : Name}, c ∈ natBinOpNames → (env.find? c).isSome = true →
+/-- **The binary acceleration's head**: an operation's value, where it is not the point, is
+a function on `Nat` of a function on `Nat`, and the literal basis is supported. -/
+@[expose] def NatOpHead (env : Env) (M : Name → List Nat → V) : Prop :=
+  ∀ {c : Name}, c ∈ natBinOpNames → M c [] ≠ pt →
     ConLeche.natLitSupported env = true ∧
-    ∀ {d : Nat} {ca : Term},
-      denote m.acval env φ d (.const c []) = some ca →
-      ∀ ρ : Nat → V, ∃ (b₁ b₂ : Nat) (X : V),
-        interp V ρ ca ∈ˢ piR b₁ (interp V ρ (m.acval natName (Level.substFn φ [] [])))
-          (fun _ => piR b₂ (interp V ρ (m.acval natName (Level.substFn φ [] [])))
-            (fun _ => X))
+    ∃ (b₁ b₂ : Nat) (X : V),
+      M c [] ∈ˢ piR b₁ (M ConLeche.natName []) (fun _ => piR b₂ (M ConLeche.natName []) fun _ => X)
 
-/-- **The environment-level inputs of the rules soundness**, at one
-`(env, m, φ)`, sorted by discharging tier. -/
-structure RulesInputs (V : Type w) [SetTheory V] {env : Env}
-    (m : EnvModel V env) (φ : Name → Nat) : Prop where
-  /-- install tier: a stored constant's type row -/
-  const_ty : ConstType m φ
-  /-- install tier: the numeral heads -/
-  nat_heads : NatHeads m φ
-  /-- install tier: a stored definition's value reads to its leaf -/
-  defn : AcvalDefnInst m
-  /-- install tier: the projection tables' laws -/
-  tower_ok : TowerOk m φ
-  /-- iota tier: the stored recursors' fired contracts -/
-  rec_rules : RecRules m φ
-  /-- literal tier: successor packing -/
-  nat_succ : NatSuccRow m φ
+/-- **The environment-level inputs of the rules soundness**, at one `(env, m, φ)`. -/
+structure RulesInputs {env : Env} (m : EnvModel V env) (φ : Name → Nat) : Prop where
+  /-- the basis's literal kinds (model-free) -/
+  nat_kinds : ConLeche.NatKinds env
   /-- literal tier: the binary operations -/
-  nat_op : NatOpRow m φ
+  nat_op : NatOpRow m.M φ
   /-- literal tier: the binary operations' heads, over `Nat` -/
-  nat_op_head : NatOpHead m φ
+  nat_op_head : NatOpHead env m.M
 
-/-- **The env-tier inputs, from the fold's invariant**: every field but
-the three literal rows is an `EnvModelM` projection; the rows stay
-arguments because `natSuccRow_of`/`natOpRow_of`/`natOpHead_of` (`Model/NatStep.lean`)
-sit above this file — `Model/Capstone.lean`'s `RulesInputs.ofSem`
-supplies them. -/
-theorem RulesInputs.ofEnvModelM {env : Env} {φ : Name → Nat}
-    (mp : EnvModelM V env)
-    (hsucc : NatSuccRow mp.base2 φ) (hop : NatOpRow mp.base2 φ)
-    (hhead : NatOpHead mp.base2 φ) :
-    RulesInputs V mp.base2 φ where
-  const_ty := mp.constType
-  nat_heads := mp.nat_heads φ
-  defn := mp.defn_reads
-  tower_ok := mp.tower_ok φ
-  rec_rules := mp.rec_rules φ
-  nat_succ := hsucc
-  nat_op := hop
-  nat_op_head := hhead
+theorem RulesInputs.natLitSupported {env : Env} {m : EnvModel V env} {φ : Name → Nat}
+    (hin : RulesInputs m φ) (h : ConLeche.natLitStored env = true) :
+    ConLeche.natLitSupported env = true :=
+  ConLeche.natLitSupported_of_stored m.wf hin.nat_kinds h
+
+theorem RulesInputs.strLitSupported {env : Env} {m : EnvModel V env} {φ : Name → Nat}
+    (hin : RulesInputs m φ) (h : ConLeche.strLitStored env = true) :
+    ConLeche.strLitSupported env = true :=
+  ConLeche.strLitSupported_of_stored m.wf hin.nat_kinds h
 
 end ConLeche.Model.Rules

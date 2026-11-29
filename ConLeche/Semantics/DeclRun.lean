@@ -40,7 +40,7 @@ takes the inductive kind's payload as a **`Prop`-valued parameter**
 
 namespace ConLeche.Semantics
 
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 /-! ## Shared syntactic plumbing
 

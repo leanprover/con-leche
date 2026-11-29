@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.IndTier
 public import ConLeche.Model.Solution.Fold
 import ConLeche.IsModel
@@ -20,13 +19,10 @@ public section
 
 The solution's accepted fold carries a covered model with every proof the point
 (`declsRun_proofs`); renamed to the input's level-parameter names (`renEnv`), the same values are a
-model of the renamed solution (`EnvModelS.copyStmt`, `ProofLeavesS.copies`).  The input's fold with
+model of the renamed solution (`EnvModel.copyStmt`, `ProofLeaves.copies`).  The input's fold with
 the solution then carries a model (`sideFold`), and the records the fold checked have a model
-(`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).
-
-**Task NOTERM (temporary)**: the step of an inductive block is the inductive tier's contract
-(`IndTierS`, `Model/Fold.lean`), here `indTier hnodes` (`Model/IndTier.lean`) from the Gen
-lane's open premise until they are proved.
+(`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).  The step of an inductive block is the inductive tier's contract
+(`IndTier`, `Model/Fold.lean`), here `indTier` (`Model/IndTier.lean`).
 -/
 
 namespace ConLeche.Model.Solution
@@ -41,21 +37,21 @@ variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {maxNatSize : Nat}
 /-- **An accepting run of the fold with a solution carries a model**: over any records `rs`,
 read with the solution's environment and `rs`'s record mates (`solutionOf`). -/
 theorem solution_envModel_run
-    (hnodes : GenNodeListOpenS V) {dsS rs : Array Declaration} {envS : Env}
+    {dsS rs : Array Declaration} {envS : Env}
     {n : Nat} {fe : FEnv}
     (hS : checkDecls .verified pins maxNatSize dsS = .ok envS)
     (run : DeclsRun .verified pins maxNatSize (solutionOf (some envS) rs) rs.toList
       (0, mkFEnv Env.empty) (n, fe)) :
-    Nonempty (EnvModelS V fe.env) := by
+    Nonempty (EnvModel V fe.env) := by
   -- the solution's model
   obtain ⟨nS, feS, runS, hfeS⟩ := checkDecls_run .verified hS
   have runS' : DeclsRun .verified pins maxNatSize none (sideRecords none dsS).toList
       (0, mkFEnv Env.empty) (nS, feS) := runS
-  let m₀ : EnvModelS V Env.empty := EnvModelS.base
-  have hcov₀ : LfpCover m₀ [] := lfpCover_empty EnvModelS.base_lfpBlocks
+  let m₀ : EnvModel V Env.empty := EnvModel.base
+  have hcov₀ : LfpCover m₀ [] := lfpCover_empty EnvModel.base_lfpBlocks
   have hN₀ : NatFacts Env.empty := ⟨fun h => by rcases h with h | h | h <;> exact nomatch h⟩
-  obtain ⟨mS₀, -, hcovS₀, hNS₀, hPLS₀⟩ := declsRun_proofs (ConLeche.Model.indTier hnodes) runS' rfl m₀ hcov₀ hN₀
-    (ProofLeavesS.empty _)
+  obtain ⟨mS₀, -, hcovS₀, hNS₀, hPLS₀⟩ := declsRun_proofs (ConLeche.Model.indTier) runS' rfl m₀ hcov₀ hN₀
+    (ProofLeaves.empty _)
   subst hfeS
   have hchS := declsRun_chain .verified runS (PushChain.refl Env.empty)
   have hndS : NodupNames feS.env := hchS.2.2.1 List.nodup_nil
@@ -69,12 +65,12 @@ theorem solution_envModel_run
   have run' : DeclsRun .verified pins maxNatSize (some JS) rs.toList (0, mkFEnv Env.empty) (n, fe) :=
     run
   -- the renamed solution's model
-  obtain ⟨mS, hac, hcovS⟩ := EnvModelS.copyStmt mS₀ hcovS₀ (renEnv_copies (Ef := fe.env) hndS)
+  obtain ⟨mS, hac, hcovS⟩ := EnvModel.copyStmt mS₀ hcovS₀ (renEnv_copies (Ef := fe.env) hndS)
     (renEnv_stmt fe.env feS.env)
   have hNS : NatFacts (renEnv fe.env feS.env) := NatFacts.copies (renEnv_copies hndS) hNS₀
-  have hPLS : ProofLeavesS (renEnv fe.env feS.env) mS.M := by
-    rw [hac]; exact ProofLeavesS.copies mS₀.wf (renEnv_copies hndS) hPLS₀
-  obtain ⟨mq, -⟩ := sideFold (ConLeche.Model.indTier hnodes) (JS := JS) (envS := feS.env) (Ef := fe.env) rfl mS hcovS hNS
+  have hPLS : ProofLeaves (renEnv fe.env feS.env) mS.M := by
+    rw [hac]; exact ProofLeaves.copies mS₀.wf (renEnv_copies hndS) hPLS₀
+  obtain ⟨mq, -⟩ := sideFold (ConLeche.Model.indTier) (JS := JS) (envS := feS.env) (Ef := fe.env) rfl mS hcovS hNS
     hPLS htS run' rfl (fun pd hpd block nP he b hb b' hb' => by
       subst he; exact recordMates_spec hpd hb hb') (L := []) rfl rfl List.nodup_nil Scoped.empty
     m₀ hcov₀ hN₀ (fun x hx => nomatch hx)
@@ -82,26 +78,26 @@ theorem solution_envModel_run
 
 /-- **The input's environment, checked with a solution, carries a model.** -/
 theorem solution_envModel
-    (hnodes : GenNodeListOpenS V) {dsS ds : Array Declaration} {envS env : Env}
+    {dsS ds : Array Declaration} {envS env : Env}
     (hS : checkDecls .verified pins maxNatSize dsS = .ok envS)
     (hC : checkDeclsWith .verified pins maxNatSize ds (some envS) = .ok env) :
-    Nonempty (EnvModelS V env) := by
+    Nonempty (EnvModel V env) := by
   obtain ⟨n, fe, run, hfe⟩ := checkDecls_run .verified hC
-  exact hfe ▸ solution_envModel_run hnodes hS run
+  exact hfe ▸ solution_envModel_run hS run
 
 /-- **A stream checked with a solution has a model.** -/
 theorem solution_isModel
-    (hnodes : GenNodeListOpenS V) {dsS ds : Array Declaration} {envS env : Env}
+    {dsS ds : Array Declaration} {envS env : Env}
     (hS : checkDecls .verified pins maxNatSize dsS = .ok envS)
     (hC : checkDeclsWith .verified pins maxNatSize ds (some envS) = .ok env) :
     ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
-  obtain ⟨m⟩ := solution_envModel hnodes hS hC
+  obtain ⟨m⟩ := solution_envModel (V := V) hS hC
   obtain ⟨model, hm⟩ := isModel_of_envModelS' m (checkDecls_recordsStored hC)
   exact ⟨model, (isModel_sideRecords _ (some envS) ds).mp hm⟩
 
 /-- **A challenge checked with an accepted solution has a model** (`checkChallenge`). -/
 theorem challenge_isModel
-    (hnodes : GenNodeListOpenS V) {dsS ds : Array Declaration}
+    {dsS ds : Array Declaration}
     (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
     (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
     ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
@@ -113,7 +109,7 @@ theorem challenge_isModel
     | ok env =>
       have henv : envS = streamEnv dsS.toList := checkDecls_env hS
       subst henv
-      exact solution_isModel hnodes hS hC
+      exact solution_isModel hS hC
 
 end ConLeche.Model.Solution
 
@@ -123,13 +119,12 @@ open SetTheory
 open ConLeche.Cached (checkDecls checkChallenge)
 
 /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
-a model in every set theory** (task NOTERM: `hnodes` explicit, temporary). -/
+a model in every set theory**. -/
 theorem solution_model_exists (V : Type w) [SetTheory V]
-    (hnodes : Model.GenNodeListOpenS V)
     (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
     (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
     (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
     ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
-  Model.Solution.challenge_isModel hnodes solution challenge
+  Model.Solution.challenge_isModel solution challenge
 
 end ConLeche

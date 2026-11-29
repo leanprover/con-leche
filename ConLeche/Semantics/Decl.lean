@@ -1,8 +1,8 @@
 module
 
 import ConLeche.Verify.Leaves
-public import ConLeche.Verify.Denote.Install
-import ConLeche.Kernel.Checker
+public import ConLeche.Verify.InstallGuards
+public import ConLeche.Kernel.Checker
 
 @[expose] public section
 
@@ -20,7 +20,7 @@ mentions no relation and no valuation.
 
 namespace ConLeche.Semantics
 
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 /-- The structural-`Nat` recurrences' **checker runs** (task #161 P4
 H1, extended to the literal tier): `certifyNatEqs`'s verdict is the

@@ -1,12 +1,12 @@
 module
 
-public import ConLeche.Verify.Inductives.ClassGenReadFacts
+import ConLeche.Verify.Inductives.ClassGenReadFacts
 public import ConLeche.Verify.Inductives.ClassGenSyntax
 public import ConLeche.Kernel.Inductives.IotaEq
 import ConLeche.Verify.Inductives.DirectGen
-import ConLeche.Verify.Denote.TeleOpen
+import ConLeche.Verify.TeleOpen
 import ConLeche.Verify.Subst
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Rules.InferBridge
 

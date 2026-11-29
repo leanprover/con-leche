@@ -11,7 +11,7 @@ public section
 # The generated recursors' cons, model-free (task NOTERM, wave B, L5 Gen bulk)
 
 The facts of the generated stage's cons (`consBlockRecsT pp 0 out envC`) that the stage's rows
-(`GenRowsS`, `Model/Inductives/GenRecFinal.lean`) read off the run alone:
+(`GenRows`, `Model/Inductives/GenRecFinal.lean`) read off the run alone:
 
 * `GenCons.tables_consBlockRecsT`, `GenCons.find?_consBlockRecsT_keep`,
   `GenCons.find?_consBlockRecsT_new` — the cons keeps the tables, keeps every lookup at a name

@@ -9,19 +9,19 @@ public section
 # The class induction at a plain block, and the class reading at the run's classes
 (task NOTERM, wave B, L5 Gen bulk)
 
-* `TgtClsS.classInd_one` — `classInd_single` for classes that are ONE clause at ONE frame on the
-  family's recursors (`c < K`) only: the run's classes `genClsS` at a block without outside
+* `TgtCls.classInd_one` — `classInd_single` for classes that are ONE clause at ONE frame on the
+  family's recursors (`c < K`) only: the run's classes `genCls` at a block without outside
   class are the block's datum at the recursor's levels and the prefix's parameters there, and
   junk past `K`;
-* `GenCallCrestS` — the landing of the generated calls at a hole frame, the one row the class
+* `GenCallCrest` — the landing of the generated calls at a hole frame, the one row the class
   induction asks of the generated rules: every `ih` of a decoding whose fields hole-fit at a
   tuple `Y` calls a live class, its index arguments fit the callee's index telescope, and its
   applied field is a field applied along the `ih` telescope, lying in the callee's hole at `Y`
   (the crest's field domain at `Y`: `∀ a⃗, hole_t e⃗`);
 * `genClsS_classInd` — **the class induction at the generated calls**, for a block whose
-  recursors' classes are all members (`hind` of `GenFamS.good_of`), from `GenCallCrestS`;
+  recursors' classes are all members (`hind` of `GenFam.good_of`), from `GenCallCrest`;
 * `genClsS_member` / `genClsS_out` — the run's classes, member and outside, as the class data the
-  decoding reads (`TgtClsS.dec_of_declared` with `declared_reads`): `genCls_declared_member`,
+  decoding reads (`TgtCls.dec_of_declared` with `declared_reads`): `genCls_declared_member`,
   `genCls_declared_out`.
 -/
 
@@ -39,14 +39,14 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## 1. The class induction at classes of one clause on the family -/
 
-namespace TgtClsS
+namespace TgtCls
 
 /-- **The class induction at classes of one clause at one frame on the family** (`c < K`; the
 classes past `K` are not read): lfp induction at the clause, where every call of a decoding
 whose fields hole-fit at a tuple `Y` below the carrier lands, tagged at a live class, in `Y`'s
 component of its class. -/
-theorem classInd_one {C : TgtClsS V} {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K)
-    {D : LfpDatumS V} {ψ : Name → Nat} {ps : List V → List V}
+theorem classInd_one {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K)
+    {D : LfpDatum V} {ψ : Name → Nat} {ps : List V → List V}
     (hone : ∀ c, c < K → C.D c = D ∧ C.ψ c = ψ ∧ C.ps c = ps)
     {call : Nat → Nat → List V → V → Prop} {xs : List V}
     (hland : ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ (ps xs)) Y →
@@ -63,7 +63,7 @@ theorem classInd_one {C : TgtClsS V} {M : Name → List Nat → V} {K : Nat} (h 
   have hl0 := live_of_mem_Is hi0
   have hp : FitsS (D.params ψ) (ps xs) := by
     have := hl0.2; rw [hD0, hψ0, hp0] at this; exact this
-  have hcl : LfpClauseS M D := hD0 ▸ h.cl c0 hc0
+  have hcl : LfpClause M D := hD0 ▸ h.cl c0 hc0
   let Pm : Nat → V → V → Prop := fun n t y =>
     ∀ c, c < K → C.m c = n → C.Live xs c → P (tagged c t y)
   have hind := hcl.induction hp Pm fun Y hY hle hYP n _ t ht j fs hf => by
@@ -91,7 +91,7 @@ theorem classInd_one {C : TgtClsS V} {M : Name → List Nat → V} {K : Nat} (h 
     have := hx0; simp only [Cr] at this; rw [hD0, hψ0, hp0] at this; exact this
   exact hind (C.m c0) hNc0 i0 hi0' x0 hx0' c0 hc0 rfl hl0
 
-end TgtClsS
+end TgtCls
 
 /-! ## 2. The generated calls land, at a plain block -/
 
@@ -102,8 +102,8 @@ the space below the carrier, at a decoding `(c, j, fs)` of a live class whose fi
 fit the callee's index telescope, and its applied field is field `i` applied along the `ih`
 telescope, which lies in the callee's hole at `Y` over the `ih` telescope (the field's crest
 domain at the holes of `Y`). -/
-@[expose] def GenCallCrestS (C : TgtClsS V) (K : Nat) (D : LfpDatumS V) (ψ : Name → Nat)
-    (ps : List V → List V) (ihd : List V → Nat → Nat → List V → List (GenIhS V))
+@[expose] def GenCallCrest (C : TgtCls V) (K : Nat) (D : LfpDatum V) (ψ : Name → Nat)
+    (ps : List V → List V) (ihd : List V → Nat → Nat → List V → List (GenIh V))
     (xs : List V) : Prop :=
   ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ (ps xs)) Y →
     TupleLe D.N (D.idx ψ (ps xs)) Y (D.carrier ψ (ps xs)) →
@@ -116,26 +116,26 @@ domain at the holes of `Y`). -/
         piTele q.tele fun bs => appList ((D.holes ψ (ps xs) Y).getD (C.m q.t) empty) (q.is bs)
 
 /-- **The class induction at the generated calls, at a plain block** (`hind` of
-`GenFamS.good_of`): every recursor's class one clause at one frame, the calls landing
-(`GenCallCrestS`). -/
-theorem classInd_genCall {C : TgtClsS V} {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K)
-    {D : LfpDatumS V} {ψ : Name → Nat} {ps : List V → List V}
+`GenFam.good_of`): every recursor's class one clause at one frame, the calls landing
+(`GenCallCrest`). -/
+theorem classInd_genCall {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K)
+    {D : LfpDatum V} {ψ : Name → Nat} {ps : List V → List V}
     (hone : ∀ c, c < K → C.D c = D ∧ C.ψ c = ψ ∧ C.ps c = ps)
-    {ihd : List V → Nat → Nat → List V → List (GenIhS V)} {xs : List V}
-    (hcr : GenCallCrestS C K D ψ ps ihd xs) :
-    C.ClassInd K (genCallS (ihd xs) C.tupOf) xs := by
-  refine TgtClsS.classInd_one h hone fun Y hY hle c hc hl t ht j fs hf v hv => ?_
+    {ihd : List V → Nat → Nat → List V → List (GenIh V)} {xs : List V}
+    (hcr : GenCallCrest C K D ψ ps ihd xs) :
+    C.ClassInd K (genCall (ihd xs) C.tupOf) xs := by
+  refine TgtCls.classInd_one h hone fun Y hY hle c hc hl t ht j fs hf v hv => ?_
   obtain ⟨-, q, hq, bs, hbs, rfl⟩ := mem_famPred.mp hv
   obtain ⟨hqt, hlq, hmk, i, hrow, hfi⟩ := hcr Y hY hle c hc hl t ht j fs hf q hq
   obtain ⟨his, hx⟩ := hrow bs hbs
   obtain ⟨hDq, hψq, hpq⟩ := hone q.t hqt
   have hmem := appList_mem _ hfi hbs
   have hhole : (D.holes ψ (ps xs) Y).getD (C.m q.t) empty = D.holeVal ψ (ps xs) Y (C.m q.t) := by
-    rw [LfpDatumS.holes, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hmk,
+    rw [LfpDatum.holes, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hmk,
       Option.map_some, Option.getD_some]
-  rw [hhole, LfpDatumS.holeVal_app his, ← hx] at hmem
+  rw [hhole, LfpDatum.holeVal_app his, ← hx] at hmem
   have htup : C.tupOf q.t (q.is bs) = ptAt (D.u (C.m q.t) ψ) (mkTower (q.is bs)) := by
-    rw [TgtClsS.tupOf, TgtClsS.u, hDq, hψq]
+    rw [TgtCls.tupOf, TgtCls.u, hDq, hψq]
   refine ⟨q.t, _, q.x bs, hqt, hlq, ptAt_mkTower_mem his, hmem, ?_⟩
   rw [htup]
 
@@ -144,16 +144,16 @@ theorem classInd_genCall {C : TgtClsS V} {M : Name → List Nat → V} {K : Nat}
 section Run
 
 variable {M : Name → List Nat → V} {ψ : Name → Nat} {g : ClassGen} {rd : ClassRead}
-  {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+  {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
   {c : Nat}
 
 /-- A member class of the run is the block's datum at the recursor's levels and the prefix's
 parameters. -/
 theorem genClsS_member (hm : (g.cls.getD (genClsOf rd c) default).member.isSome = true) :
-    (genClsS M ψ g rd DB Dc mc cvc).D c = DB ∧ (genClsS M ψ g rd DB Dc mc cvc).ψ c = ψ ∧
-      (genClsS M ψ g rd DB Dc mc cvc).m c
+    (genCls M ψ g rd DB Dc mc cvc).D c = DB ∧ (genCls M ψ g rd DB Dc mc cvc).ψ c = ψ ∧
+      (genCls M ψ g rd DB Dc mc cvc).m c
         = ((g.cls.getD (genClsOf rd c) default).member).getD 0 ∧
-      (genClsS M ψ g rd DB Dc mc cvc).ps c = fun xs => xs.take g.nP := by
+      (genCls M ψ g rd DB Dc mc cvc).ps c = fun xs => xs.take g.nP := by
   obtain ⟨h1, h2, h3, h4⟩ := tgtClsOf_mem (M := M) (ψ := ψ) (DB := DB) (nP := g.nP)
     (memTgt := fun c => ((g.cls.getD (genClsOf rd c) default).member).getD 0)
     (Mj := fun c => g.cls.getD (genClsOf rd c) default) (Dc := Dc) (mc := mc) (cvc := cvc)
@@ -162,11 +162,11 @@ theorem genClsS_member (hm : (g.cls.getD (genClsOf rd c) default).member.isSome 
 
 /-- An outside class of the run is its record at the major's levels and parameters. -/
 theorem genClsS_out (hm : (g.cls.getD (genClsOf rd c) default).member = none) :
-    (genClsS M ψ g rd DB Dc mc cvc).D c = Dc c ∧
-      (genClsS M ψ g rd DB Dc mc cvc).ψ c = Level.assign (cvc c).levelParams
+    (genCls M ψ g rd DB Dc mc cvc).D c = Dc c ∧
+      (genCls M ψ g rd DB Dc mc cvc).ψ c = Level.assign (cvc c).levelParams
         ((g.cls.getD (genClsOf rd c) default).lvls.map (Level.eval ψ)) ∧
-      (genClsS M ψ g rd DB Dc mc cvc).m c = mc c ∧
-      (genClsS M ψ g rd DB Dc mc cvc).ps c = fun xs =>
+      (genCls M ψ g rd DB Dc mc cvc).m c = mc c ∧
+      (genCls M ψ g rd DB Dc mc cvc).ps c = fun xs =>
         (g.cls.getD (genClsOf rd c) default).ds.map (eval M ψ (prefixVal xs) ρ₀) := by
   obtain ⟨h1, h2, h3, h4⟩ := tgtClsOf_out (M := M) (ψ := ψ) (DB := DB) (nP := g.nP)
     (memTgt := fun c => ((g.cls.getD (genClsOf rd c) default).member).getD 0)
@@ -177,22 +177,22 @@ theorem genClsS_out (hm : (g.cls.getD (genClsOf rd c) default).member = none) :
 /-- **A plain block's run classes are one clause at one frame on the family.** -/
 theorem genClsS_one {K : Nat}
     (hmem : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true) :
-    ∀ c, c < K → (genClsS M ψ g rd DB Dc mc cvc).D c = DB ∧
-      (genClsS M ψ g rd DB Dc mc cvc).ψ c = ψ ∧
-      (genClsS M ψ g rd DB Dc mc cvc).ps c = fun xs => xs.take g.nP := fun c hc => by
+    ∀ c, c < K → (genCls M ψ g rd DB Dc mc cvc).D c = DB ∧
+      (genCls M ψ g rd DB Dc mc cvc).ψ c = ψ ∧
+      (genCls M ψ g rd DB Dc mc cvc).ps c = fun xs => xs.take g.nP := fun c hc => by
   obtain ⟨h1, h2, -, h4⟩ := genClsS_member (M := M) (ψ := ψ) (DB := DB) (Dc := Dc) (mc := mc)
     (cvc := cvc) (hmem c hc)
   exact ⟨h1, h2, h4⟩
 
 /-- **The class induction at the generated family's calls, at a plain block** — `hind` of
-`GenFamS.good_of` at `genFamOf … (genClsS …)`. -/
-theorem genClsS_classInd {K : Nat} (hC : (genClsS M ψ g rd DB Dc mc cvc).Ok M K)
+`GenFam.good_of` at `genFamOf … (genCls …)`. -/
+theorem genClsS_classInd {K : Nat} (hC : (genCls M ψ g rd DB Dc mc cvc).Ok M K)
     (hmem : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true)
     {xs : List V}
-    (hcr : GenCallCrestS (genClsS M ψ g rd DB Dc mc cvc) K DB ψ (fun xs => xs.take g.nP)
-      (genIhdS M ψ g rd) xs) :
-    (genClsS M ψ g rd DB Dc mc cvc).ClassInd K
-      (genCallS (genIhdS M ψ g rd xs) (genClsS M ψ g rd DB Dc mc cvc).tupOf) xs :=
+    (hcr : GenCallCrest (genCls M ψ g rd DB Dc mc cvc) K DB ψ (fun xs => xs.take g.nP)
+      (genIhd M ψ g rd) xs) :
+    (genCls M ψ g rd DB Dc mc cvc).ClassInd K
+      (genCall (genIhd M ψ g rd xs) (genCls M ψ g rd DB Dc mc cvc).tupOf) xs :=
   classInd_genCall hC (genClsS_one hmem) hcr
 
 end Run
@@ -202,7 +202,7 @@ end Run
 /-- **A member class's declared constructor, read** (`declared_reads` at the recursor's
 levels): the generator's `tyD = instPisWith ds cv.type` (`ClassCtorRun.hD` at a member,
 `targetCtorAt` the stored type), `ds` reading as the prefix's first `nP` values. -/
-theorem genCls_declared_member {env : Env} (m : EnvModelS V env) {C : TgtClsS V} {c j : Nat}
+theorem genCls_declared_member {env : Env} (m : EnvModel V env) {C : TgtCls V} {c j : Nat}
     (hD : C.D c ∈ m.lfpBlocks) (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
     {cv : ConstantVal} {iT : Name}
     (hf : env.find? ((C.D c).ctorName (C.m c) j) =
@@ -229,7 +229,7 @@ theorem genCls_declared_member {env : Env} (m : EnvModelS V env) {C : TgtClsS V}
 /-- **An outside class's declared constructor, read** (`declared_reads` at the major's levels):
 the generator's `tyD = instPisWith ds (cv.type.instantiateLevelParams cv.levelParams lvls)`,
 the class's levels the major's (`C.ψ c` the positional assignment of their values). -/
-theorem genCls_declared_out {env : Env} (m : EnvModelS V env) {C : TgtClsS V} {c j : Nat}
+theorem genCls_declared_out {env : Env} (m : EnvModel V env) {C : TgtCls V} {c j : Nat}
     (hD : C.D c ∈ m.lfpBlocks) (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
     {cv : ConstantVal} {iT : Name}
     (hf : env.find? ((C.D c).ctorName (C.m c) j) =

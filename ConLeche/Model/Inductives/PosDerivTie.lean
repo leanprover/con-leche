@@ -6,7 +6,7 @@ import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.Inductives.ClassMatchRun
 public import ConLeche.Model.Inductives.TargetNodeRb
 public import ConLeche.Model.Cover
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.BridgeWfImp
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.RecCheckRun

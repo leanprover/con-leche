@@ -2,9 +2,9 @@ module
 
 public import ConLeche.Model.Inductives.GenFitWire
 import ConLeche.Model.Capstone
-import ConLeche.Model.RulesS.Sound
+import ConLeche.Model.Rules.Sound
 import ConLeche.Verify.Inductives.ClassGenReadFacts
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Rules.Bridge
 import ConLeche.Model.Inductives.NestPosOut
@@ -12,8 +12,8 @@ import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Deep
 import ConLeche.Verify.Rules.InferBridge
-import ConLeche.Model.Inductives.BlockReadS
-import ConLeche.Model.Env.CanonCrestS
+import ConLeche.Model.Inductives.BlockRead
+import ConLeche.Model.Env.CanonCrest
 
 public section
 
@@ -21,7 +21,7 @@ public section
 # An outside class's rule parameters fit its constructor, by inference (task NOTERM, L5 Gen
 bulk, FamParsDef lane)
 
-`genRun_fit1_out` — `GenFit1S` (the rule's parameters fit the constructor's parameter binders)
+`genRun_fit1_out` — `GenFit1` (the rule's parameters fit the constructor's parameter binders)
 at a rule whose class is outside the block: the old `GenRecFit1.genFit1_core` on values.  The
 minor premise of the rule's constructor concludes in the motive applied to the constructor at
 the class's parameters and the fields; the stored recursor type's inference (`classConstOk`)
@@ -61,7 +61,7 @@ leaves: where the head's inferred type has a Π-prefix as long as the spine, the
 values fit its value telescope — each argument lies in its inferred type, which the
 application rule's comparison identifies with the binder's domain (the old
 `teleFitPA_of_inferSpine`). -/
-theorem fitsS_of_inferSpine {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
+theorem fitsS_of_inferSpine {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
     (φ : Name → Nat) {d : Nat} :
     ∀ (as : List Expr) {f tf t : Expr},
       inferTypeCore .verified false env d (Expr.mkAppN f as) = .ok t →
@@ -84,25 +84,25 @@ theorem fitsS_of_inferSpine {env : Env} (m : EnvModelS V env) (hoff : OffBase en
     have hfrA : Frame d (.app f a) := (frame_mkAppN_arg as (f := .app f a) hfr).1
     have hσA : FvarsOk m.M φ σ (.app f a) :=
       hσ.of_subset fun l hl => (leaves_mkAppN_arg as (f := .app f a)).1 l hl
-    obtain ⟨hff, hfa⟩ := RulesS.Frame.app hfrA
+    obtain ⟨hff, hfa⟩ := Rules.Frame.app hfrA
     -- the claims at the head and at the argument
     have hin := rulesInputsS_of m hoff φ
     have hI : InferClaim env m.M φ := (checkSound m hoff φ).2.2.2.1
-    obtain ⟨-, hgtf, -⟩ := hI htf hff σ (hσA.of_subset RulesS.LeavesSub.app_fn)
-    obtain ⟨hga, hgta, hma⟩ := hI hta hfa σ (hσA.of_subset RulesS.LeavesSub.app_arg)
-    have hIf := RulesS.infer_sound m hin (ConLeche.Rules.inferTypeCore_bridge htf) hff
-    have hIa := RulesS.infer_sound m hin (ConLeche.Rules.inferTypeCore_bridge hta) hfa
+    obtain ⟨-, hgtf, -⟩ := hI htf hff σ (hσA.of_subset Rules.LeavesSub.app_fn)
+    obtain ⟨hga, hgta, hma⟩ := hI hta hfa σ (hσA.of_subset Rules.LeavesSub.app_arg)
+    have hIf := Rules.infer_sound m hin (ConLeche.Rules.inferTypeCore_bridge htf) hff
+    have hIa := Rules.infer_sound m hin (ConLeche.Rules.inferTypeCore_bridge hta) hfa
     obtain ⟨hpif, hpisub, -⟩ := hIf
     obtain ⟨htaf, htasub, -⟩ := hIa
-    obtain ⟨hfty, hwb, hbb, hLb, hsty, -⟩ := RulesS.Frame.binder (Or.inr rfl) hpif
+    obtain ⟨hfty, hwb, hbb, hLb, hsty, -⟩ := Rules.Frame.binder (Or.inr rfl) hpif
     obtain ⟨hgty, hTty, -, -⟩ := (WD_forallE m.M φ σ ρ₀ dom bd) ▸ hgtf.1
     -- the comparison
     have hD : ConLeche.Rules.DefEq env d ta dom := (ConLeche.Rules.bridgeAt env _).2.2.1 hde
     have hdom : eval m.M φ σ ρ₀ ta = eval m.M φ σ ρ₀ dom :=
-      RulesS.defeq_sound m hin hD htaf hfty σ
-        (hσA.of_subset (RulesS.LeavesSub.trans htasub RulesS.LeavesSub.app_arg))
-        (hσA.of_subset (RulesS.LeavesSub.trans hsty
-          (RulesS.LeavesSub.trans hpisub RulesS.LeavesSub.app_fn)))
+      Rules.defeq_sound m hin hD htaf hfty σ
+        (hσA.of_subset (Rules.LeavesSub.trans htasub Rules.LeavesSub.app_arg))
+        (hσA.of_subset (Rules.LeavesSub.trans hsty
+          (Rules.LeavesSub.trans hpisub Rules.LeavesSub.app_fn)))
         hgta.1 hgty hgta.2.ne_pt hTty.ne_pt
     -- the rest of the spine, at the instantiated body
     have hsp0 : (bd.stripPis as.length).isSome = true := by
@@ -134,7 +134,7 @@ constructor's parameter spine is a subterm, inferred at the same depth; its leav
 prefix's parameter openers (the class's parameters name only the block's parameters), placed by
 the prefix fit and graded by the stored type's grading.  The spine fits its head's inferred
 type, the constructor's stored type at the class's levels (`fitsS_of_inferSpine`). -/
-theorem genMinor_ctorFit {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
+theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
     (φ : Name → Nat) {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T S : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
@@ -293,12 +293,12 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModelS V env) (hoff : OffBase env m
     rcases hleafR l hl with ⟨j, hj, rfl⟩ | ⟨k, -, -, hk⟩
     · exact (hScO j (by omega)).2
     · exact hk.2
-  have hFa := (RulesS.Frame.app hFR).2
+  have hFa := (Rules.Frame.app hFR).2
   have hFhd := (frame_mkAppN_arg bs' hFa).1
   have hsubHd : ∀ l ∈ (Expr.mkAppN (.const x.cv.name (g.cls.getD cls default).lvls) ds').fvarLeaves,
       l ∈ (Expr.app r1 (Expr.mkAppN (Expr.mkAppN (.const x.cv.name
         (g.cls.getD cls default).lvls) ds') bs')).fvarLeaves :=
-    fun l hl => RulesS.LeavesSub.app_arg l ((leaves_mkAppN_arg bs').1 l hl)
+    fun l hl => Rules.LeavesSub.app_arg l ((leaves_mkAppN_arg bs').1 l hl)
   -- the spine's leaves: the prefix's parameter openers
   have hdsS : ScB g.nP (Expr.mkAppN (.const x.cv.name (g.cls.getD cls default).lvls)
       (g.cls.getD cls default).ds) :=
@@ -373,43 +373,43 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 
 set_option maxHeartbeats 1600000 in
 -- the run at one rule unfolded, the minor premise's inference read, the levels moved
-/-- **`GenRuleInS.fit1` at a rule of an outside class, from the stored type's inference**
+/-- **`GenRuleIn.fit1` at a rule of an outside class, from the stored type's inference**
 (the old `genFit1_core`): the rule's parameters are the class's at the prefix
-(`GenParsReadS`), the class's parameter expressions read at the prefix's values, and the
+(`GenParsRead`), the class's parameter expressions read at the prefix's values, and the
 constructor's parameter spine in the minor premise fits the constructor's type there
 (`genMinor_ctorFit`), at the class's levels, which are the constructor's comparand levels
-(`GenLvAtS`). -/
+(`GenLvAt`). -/
 theorem genRun_fit1_out
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) (hoff : OffBase envC mC.M) {DB : LfpDatumS V}
-    {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
-    (hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split)
+    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) {DB : LfpDatum V}
+    {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split)
     (hg : ConLeche.ClassGenScoped R.g)
-    (hL : GenBlockLinkS mC R.g R.rd out.length DB) (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
-    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c))
-    (hsub : GenLpsSubS pp DB) (hnames : GenCtorNamesS R.g)
+    (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
+    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c))
+    (hsub : GenLpsSub pp DB) (hnames : GenCtorNames R.g)
     (φ : Name → Nat)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules)
     (hmo : (genCi R.g R.rd ((out.map (·.1.name)).idxOf n)).member = none) :
-    GenFit1S (consBlockRecsT pp 0 out envC)
-      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+    GenFit1 (consBlockRecsT pp 0 out envC)
+      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
       φ cv rP rl := by
   intro us hus cvj cnP cnF iT hfj usj husj hsub' xs ps hxl hxs hpr
   have hc : (out.map (·.1.name)).idxOf n < out.length := (genRun_new_rows R hf hn).2.1
   have hag : AgreeOn envC mC.M
-      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
+      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
     agreeOn_recConsM (genRun_names_fresh R)
   have hext := envExtS_genRec R mC.wf
   generalize hψ : Level.assign cv.levelParams (lv φ us) = ψ
   -- the rule's constructor, the class's datum
   have hRd := genClsReadS_run (ψ := ψ) hg hL hO hc
-  have hGC : (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).C =
-      genClsS mC.M ψ R.g R.rd DB Dc mc cvc := rfl
+  have hGC : (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).C =
+      genCls mC.M ψ R.g R.rd DB Dc mc cvc := rfl
   obtain ⟨j, hj, hname, -, -, hm⟩ := genRun_ctorId R mC hC hL hM hO hn hf hrl ψ
   rw [hGC] at hj hname hm
   obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ hRd.hD
@@ -427,7 +427,7 @@ theorem genRun_fit1_out
   have hpsE := genRun_parsRead R mC hC (hS := hS) hg hL hO φ hn hf hrl us hus _ xs ps rfl hxl
     hxs hpr
   rw [hψ] at hpsE
-  have hxs' := genRun_prefixFitS R mC hC (hS := hS) hg φ hn hf hus hxs
+  have hxs' := genRun_prefixFit R mC hC (hS := hS) hg φ hn hf hus hxs
   rw [hψ] at hxs'
   have hxlP : xs.length = R.g.pre.length := FitsS.length_eq hxs'
   have hpsV := hRd.ps_eq xs hxlP
@@ -488,7 +488,7 @@ theorem genRun_fit1_out
   rw [← hname, ← hrcx] at hfC
   rw [hidx] at hmo hRd
   have hdsl : (R.g.cls.getD (R.rd.recCls.getD c 0) default).ds.length =
-      ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP := hRd.hlen
+      ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP := hRd.hlen
   obtain ⟨ci, hci', hcil, hfitC⟩ := genMinor_ctorFit mC hoff ψ hg hgty hmot0 hinf hTf hWT
     hslot hxmem rfl hfx hgen (fun ci h => by
       rw [hfC] at h; obtain rfl := Option.some.inj h
@@ -521,28 +521,28 @@ theorem genRun_fit1_out
   rw [evalTele_instLevels_assign hcil _ ρ₀ hdef, evalTele_fvar_irrel _ σ₀ _ _ hcf] at hF
   exact hF
 
-/-- **`GenRuleInS.fit1` at the run**: at a member class by the class's liveness
-(`genRun_fit1`, `GenParamsLiveS`), at an outside class by the stored type's inference
+/-- **`GenRuleIn.fit1` at the run**: at a member class by the class's liveness
+(`genRun_fit1`, `GenParamsLive`), at an outside class by the stored type's inference
 (`genRun_fit1_out`). -/
 theorem genRun_fit1_all
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) (hoff : OffBase envC mC.M) {DB : LfpDatumS V}
-    {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
-    (hS : ∀ ψ, (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split)
+    (mC : EnvModel V envC) (hoff : OffBase envC mC.M) {DB : LfpDatum V}
+    {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split)
     (hg : ConLeche.ClassGenScoped R.g)
-    (hL : GenBlockLinkS mC R.g R.rd out.length DB) (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
-    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c))
-    (hsub : GenLpsSubS pp DB) (hnames : GenCtorNamesS R.g)
-    (hlive : GenParamsLiveS mC R.g R.rd out.length DB Dc mc cvc)
+    (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
+    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c))
+    (hsub : GenLpsSub pp DB) (hnames : GenCtorNames R.g)
+    (hlive : GenParamsLive mC R.g R.rd out.length DB Dc mc cvc)
     (φ : Name → Nat)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules) :
-    GenFit1S (consBlockRecsT pp 0 out envC)
-      (genRecMS mC.M (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+    GenFit1 (consBlockRecsT pp 0 out envC)
+      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
       φ cv rP rl := by
   cases hm : (genCi R.g R.rd ((out.map (·.1.name)).idxOf n)).member with
   | none => exact genRun_fit1_out R mC hoff hC hS hg hL hM hO hown hsub hnames φ hn hf hrl hm

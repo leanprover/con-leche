@@ -159,12 +159,12 @@ renamed solution (`false`). -/
   | false => S
 
 /-- The sources' models. -/
-noncomputable def srcModel {E S : Env} (mp : EnvModelS V E) (mS : EnvModelS V S) :
-    (b : Bool) → EnvModelS V (srcEnv E S b)
+noncomputable def srcModel {E S : Env} (mp : EnvModel V E) (mS : EnvModel V S) :
+    (b : Bool) → EnvModel V (srcEnv E S b)
   | true => mp
   | false => mS
 
-theorem srcModel_M {E S : Env} (mp : EnvModelS V E) (mS : EnvModelS V S) (b : Bool) :
+theorem srcModel_M {E S : Env} (mp : EnvModel V E) (mS : EnvModel V S) (b : Bool) :
     (srcModel mp mS b).M = if b then mp.M else mS.M := by
   cases b <;> rfl
 
@@ -201,7 +201,7 @@ theorem sharedPart_find_of {Sh : Name → Prop} {C S : Env} {d : Name} (hs : Sh 
   rw [sharedPart_find_eq]
   simp only [hq, ↓reduceIte]
 
-theorem srcModel_cover {E S : Env} {mp : EnvModelS V E} {mS : EnvModelS V S}
+theorem srcModel_cover {E S : Env} {mp : EnvModel V E} {mS : EnvModel V S}
     (h1 : LfpCover mp []) (h2 : LfpCover mS []) : ∀ b, LfpCover (srcModel mp mS b) []
   | true => h1
   | false => h2
@@ -212,8 +212,8 @@ theorem srcEnv_nat {E S : Env} (h1 : NatFacts E) (h2 : NatFacts S) : ∀ b, NatF
 
 /-- **A shared record's step** (see the module docstring). -/
 theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv envS)
-    (mp : EnvModelS V E) (hcov : LfpCover mp []) (hN : NatFacts E)
-    (mS : EnvModelS V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
+    (mp : EnvModel V E) (hcov : LfpCover mp []) (hN : NatFacts E)
+    (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
     (hagree : ∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.M x = mS.M x)
     (hEC : ∀ x ci, E.find? x = some ci → C.find? x = some ci)
     (hECt : ∀ x, (E.find? x).isSome = true → C.findTable? x = E.findTable? x)
@@ -235,7 +235,7 @@ theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv env
       ∃ cv caps, E.find? t.structName = some (.indInfo cv caps))
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps)) :
-    ∃ mp' : EnvModelS V C, LfpCover mp' [] ∧ NatFacts C ∧
+    ∃ mp' : EnvModel V C, LfpCover mp' [] ∧ NatFacts C ∧
       (∀ x, (E.find? x).isSome = true → mp'.M x = mp.M x) ∧
       (∀ x, (C.find? x).isSome = true → (E.find? x).isSome = false → mp'.M x = mS.M x) := by
   classical

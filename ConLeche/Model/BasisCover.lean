@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Fold
-import ConLeche.Model.BasisQuotRowsS
+import ConLeche.Model.BasisQuotRows
 import ConLeche.Verify.InstLevels
 
 public section
@@ -9,10 +9,10 @@ public section
 /-!
 # Coverage across the pinned blocks and the quotient records (task NOTERM, L6 assembly)
 
-The inductive tier's contract (`IndTierS`, `Model/Fold.lean`) asks for coverage (`LfpCover`)
+The inductive tier's contract (`IndTier`, `Model/Fold.lean`) asks for coverage (`LfpCover`)
 across the two steps that store an inductive but are not the uniform install: a pinned block
-(`basisCoverS`, at the datum `BasisDatum` L4's `basisS_at_*K` record) and a quotient record
-(`quotCoverS`).  Both read only the environment and the recorded list: the old `CoverTo` chains
+(`basisCover`, at the datum `BasisDatum` L4's `basisS_at_*K` record) and a quotient record
+(`quotCover`).  Both read only the environment and the recorded list: the old `CoverTo` chains
 of `Model/Basis{Blocks,Empty,False,Eq,Quot}.lean` and `Model/BasisAtBlock.lean` went through
 the renaming from the pins' names to the record's; on values coverage is model-free, so it is
 read at the record's names directly.
@@ -79,8 +79,8 @@ theorem runFind : ∀ {E : Env} {L : List ConstantInfo} {env₂ : Env},
 /-- **Coverage across a pinned block's install**, given the new block's own record: the new
 inductives are its members, the new constructors conclude in new names, and its names, `all`
 lists, ownership and width are as `LfpCover` asks. -/
-theorem LfpCover.basisRun {E env₂ : Env} {L : List ConstantInfo} {m : EnvModelS V E}
-    {m' : EnvModelS V env₂} {D : LfpDatumS V} (h : LfpCover m []) (hrun : BasisInstallRun E L env₂)
+theorem LfpCover.basisRun {E env₂ : Env} {L : List ConstantInfo} {m : EnvModel V E}
+    {m' : EnvModel V env₂} {D : LfpDatum V} (h : LfpCover m []) (hrun : BasisInstallRun E L env₂)
     (hL : m'.lfpBlocks = D :: m.lfpBlocks)
     (hind : ∀ c ∈ L, ∀ cv caps, c = .indInfo cv caps → ∃ mm, mm < D.k ∧ D.member mm = c.name)
     (hhead : ∀ c ∈ L, ∀ C, (ctorEntry C c).isSome = true → ∃ c' ∈ L, c'.name = C)
@@ -187,10 +187,10 @@ theorem ctorEntry_isSome_atLps {C T : Name} {ci : ConstantInfo} {ps : List Name}
 
 /-! ## A quotient record -/
 
-/-- **Coverage across a quotient record** (`IndTierS.quot_cover`): a fresh cons; `Quot` is
+/-- **Coverage across a quotient record** (`IndTier.quot_cover`): a fresh cons; `Quot` is
 exempt, `Quot.mk` concludes in the stored `Quot`, whose `all` is empty. -/
-theorem quotCoverS {E env₂ : Env} {k : ConLeche.QuotKind} {cv : ConstantVal}
-    (m : EnvModelS V E) (m' : EnvModelS V env₂) (h : LfpCover m []) (hq : DeclQuotRun E k cv env₂)
+theorem quotCover {E env₂ : Env} {k : ConLeche.QuotKind} {cv : ConstantVal}
+    (m : EnvModel V E) (m' : EnvModel V env₂) (h : LfpCover m []) (hq : DeclQuotRun E k cv env₂)
     (hL : m'.lfpBlocks = m.lfpBlocks) : LfpCover m' [] := by
   obtain ⟨-, hp, hfr, rfl⟩ := hq
   refine h.cons (Option.isNone_iff_eq_none.mp hfr) hL (fun _ h => h) ?_ (fun _ h => .inl h) ?_
@@ -212,15 +212,15 @@ theorem quotCoverS {E env₂ : Env} {k : ConLeche.QuotKind} {cv : ConstantVal}
           · next he => exact (beq_iff_eq.mp he).symm
           · exact nomatch h) hC
       subst hCq
-      obtain ⟨q, hfq⟩ := quotStoredS m.laws.basis_pinned (by simpa [ConLeche.quotPredsOk] using hp)
+      obtain ⟨q, hfq⟩ := quotStored m.laws.basis_pinned (by simpa [ConLeche.quotPredsOk] using hp)
       exact ⟨_, _, hfq, rfl⟩
     all_goals exact nomatch he
 
 /-! ## A pinned block -/
 
 /-- `LfpCover.basisRun` at a one-member block: its former `F` is its one member. -/
-theorem LfpCover.basisOne {E env₂ : Env} {L : List ConstantInfo} {m : EnvModelS V E}
-    {m' : EnvModelS V env₂} {D : LfpDatumS V} {F : ConstantInfo} {cvF : ConstantVal}
+theorem LfpCover.basisOne {E env₂ : Env} {L : List ConstantInfo} {m : EnvModel V E}
+    {m' : EnvModel V env₂} {D : LfpDatum V} {F : ConstantInfo} {cvF : ConstantVal}
     {capsF : ConLeche.IndCaps}
     (h : LfpCover m []) (hrun : BasisInstallRun E L env₂) (hL : m'.lfpBlocks = D :: m.lfpBlocks)
     (hk : D.k = 1) (hN : D.N = 1) (hnames : D.names = [F.name])
@@ -230,7 +230,7 @@ theorem LfpCover.basisOne {E env₂ : Env} {L : List ConstantInfo} {m : EnvModel
     (hown : env₂.find? F.name = some F → LfpOwn env₂ D) : LfpCover m' [] := by
   have R := runFind hrun
   have hfF := R.self F hFL
-  have hmem : D.member 0 = F.name := by simp [LfpDatumS.member, hnames]
+  have hmem : D.member 0 = F.name := by simp [LfpDatum.member, hnames]
   refine h.basisRun hrun hL (fun c hc cv caps he => ⟨0, by omega, hmem.trans
       (hind c hc cv caps he).symm⟩)
     (fun c hc C hC => ⟨F, hFL, (hhead c hc C hC).symm⟩) (by rw [hnames]; simp)
@@ -266,11 +266,11 @@ theorem storedAt_natK {block : List ConstantInfo}
   rw [l0, l1, l2]
 
 /-- **Coverage across `Nat`'s block.** -/
-theorem basisCover_natK {E env₂ : Env} {block : List ConstantInfo} {m : EnvModelS V E}
-    {m' : EnvModelS V env₂} (h : LfpCover m [])
+theorem basisCover_natK {E env₂ : Env} {block : List ConstantInfo} {m : EnvModel V E}
+    {m' : EnvModel V env₂} (h : LfpCover m [])
     (hok : ConLeche.listBeqBy ConLeche.pinCopyOk block ConLeche.BasisKind.natK.decls = true)
     (hrun : BasisInstallRun E (ConLeche.BasisKind.natK.storedAt block) env₂)
-    (hL : m'.lfpBlocks = natLfpS (V := V) ConLeche.natName ConLeche.natZeroName
+    (hL : m'.lfpBlocks = natLfp (V := V) ConLeche.natName ConLeche.natZeroName
       ConLeche.natSuccName :: m.lfpBlocks) : LfpCover m' [] := by
   obtain ⟨p, hst⟩ := storedAt_natK hok
   rw [hst] at hrun
@@ -310,7 +310,7 @@ theorem basisCover_natK {E env₂ : Env} {block : List ConstantInfo} {m : EnvMod
       have hZ' : env₂.find? ConLeche.natZeroName = some (ConLeche.natZeroA.atLps []) := hZ
       have hS' : env₂.find? ConLeche.natSuccName = some (ConLeche.natSuccA.atLps []) := hS
       simp only [List.filterMap, ctorLook]
-      rw [show (natLfpS (V := V) ConLeche.natName ConLeche.natZeroName ConLeche.natSuccName).member 0
+      rw [show (natLfp (V := V) ConLeche.natName ConLeche.natZeroName ConLeche.natSuccName).member 0
         = ConLeche.natName from rfl, hZ', hS']
       rfl
     · match j, hj with
@@ -333,10 +333,10 @@ theorem basisCover_natK {E env₂ : Env} {block : List ConstantInfo} {m : EnvMod
 
 /-- **Coverage across a block without constructors** (`Empty`, `False`): the former at no
 level parameter, then its recursor. -/
-theorem basisCover_noCtor {E env₂ : Env} {m : EnvModelS V E} {m' : EnvModelS V env₂}
+theorem basisCover_noCtor {E env₂ : Env} {m : EnvModel V E} {m' : EnvModel V env₂}
     {F Rc : ConstantInfo} {cvF : ConstantVal} {capsF : ConLeche.IndCaps} {w : Nat}
     (h : LfpCover m []) (hrun : BasisInstallRun E [F, Rc] env₂)
-    (hL : m'.lfpBlocks = emptyLfpS (V := V) F.name w :: m.lfpBlocks)
+    (hL : m'.lfpBlocks = emptyLfp (V := V) F.name w :: m.lfpBlocks)
     (hF : F = .indInfo cvF capsF) (hall : capsF.all = [F.name]) (hctors : capsF.ctors = [])
     (hnP : capsF.nparams = 0) (hlps : cvF.levelParams = [])
     (hR : ∃ cv mI rP isK rules, Rc = .recInfo cv mI rP isK rules) : LfpCover m' [] := by
@@ -398,11 +398,11 @@ theorem storedAt_eqK {block : List ConstantInfo}
   | [p0], [p1], _, _ => exact ⟨p0, p1, _, rfl⟩
 
 /-- **Coverage across `Eq`'s block**, at any record of its datum. -/
-theorem basisCover_eqK {E env₂ : Env} {block : List ConstantInfo} {m : EnvModelS V E}
-    {m' : EnvModelS V env₂} {p : Name} (h : LfpCover m [])
+theorem basisCover_eqK {E env₂ : Env} {block : List ConstantInfo} {m : EnvModel V E}
+    {m' : EnvModel V env₂} {p : Name} (h : LfpCover m [])
     (hok : ConLeche.listBeqBy ConLeche.pinCopyOk block ConLeche.BasisKind.eqK.decls = true)
     (hrun : BasisInstallRun E (ConLeche.BasisKind.eqK.storedAt block) env₂)
-    (hL : m'.lfpBlocks = eqDatumAtS V p :: m.lfpBlocks) : LfpCover m' [] := by
+    (hL : m'.lfpBlocks = eqDatumAt V p :: m.lfpBlocks) : LfpCover m' [] := by
   obtain ⟨p0, p1, q, hst⟩ := storedAt_eqK hok
   rw [hst] at hrun
   have R := runFind hrun
@@ -431,7 +431,7 @@ theorem basisCover_eqK {E env₂ : Env} {block : List ConstantInfo} {m : EnvMode
       hfF ?_ ⟨2, _, rfl, rfl, fun j hj => ?_⟩ (fun _ h => nomatch h) ?_ ?_ ?_
     · show [ConLeche.eqReflName].filterMap _ = _
       simp only [List.filterMap, ctorLook]
-      rw [show (eqDatumAtS V p).member 0 = ConLeche.eqName from rfl, hR']
+      rw [show (eqDatumAt V p).member 0 = ConLeche.eqName from rfl, hR']
       rfl
     · match j, hj with
       | 0, _ => exact ⟨_, hR'⟩
@@ -442,13 +442,13 @@ theorem basisCover_eqK {E env₂ : Env} {block : List ConstantInfo} {m : EnvMode
       match j, hj with
       | 0, _ => exact ⟨_, [.bvar 1, .bvar 0, .bvar 0], rfl, rfl⟩
     · intro j j' hj hj' _
-      have : j = 0 := by simp [eqDatumAtS, eqLfpS] at hj; omega
-      have : j' = 0 := by simp [eqDatumAtS, eqLfpS] at hj'; omega
+      have : j = 0 := by simp [eqDatumAt, eqLfp] at hj; omega
+      have : j' = 0 := by simp [eqDatumAt, eqLfp] at hj'; omega
       omega
 
-/-- **Coverage across a pinned block** (`IndTierS.basis_cover`). -/
-theorem basisCoverS {E env₂ : Env} {kind : ConLeche.BasisKind} {block : List ConstantInfo}
-    (m : EnvModelS V E) (m' : EnvModelS V env₂) (D : LfpDatumS V)
+/-- **Coverage across a pinned block** (`IndTier.basis_cover`). -/
+theorem basisCover {E env₂ : Env} {kind : ConLeche.BasisKind} {block : List ConstantInfo}
+    (m : EnvModel V E) (m' : EnvModel V env₂) (D : LfpDatum V)
     (h : LfpCover m []) (hq : kind ≠ .quotK) (hok : ConLeche.pinListOk block kind.decls = true)
     (hrun : BasisInstallRun E (kind.storedAt block) env₂)
     (hL : m'.lfpBlocks = D :: m.lfpBlocks) (hD : BasisDatum V kind D) : LfpCover m' [] := by

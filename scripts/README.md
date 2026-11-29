@@ -60,7 +60,7 @@ built worktree:
 
     lake shake --keep-implied \
       ConLeche.MainTheorem ConLeche.Verify.Cached ConLeche.Model \
-      ConLeche.Semantics ConLeche.SetModel ConLeche.Term ConLeche \
+      ConLeche.Semantics ConLeche.SetModel ConLeche \
       ConLeche.PinGen.Certs Main
 
 `PinDump.lean` and `tests/ProofDeps.lean` are still classic, so they

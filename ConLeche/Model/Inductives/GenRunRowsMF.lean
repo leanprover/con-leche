@@ -1,12 +1,12 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecFinal
+import ConLeche.Model.Inductives.GenRecFinal
 public import ConLeche.Model.Inductives.GenSplitRun
 public import ConLeche.Model.Inductives.GenExtraRowsTU
-public import ConLeche.Model.Inductives.GenRunRows
+import ConLeche.Model.Inductives.GenRunRows
 import ConLeche.Model.Inductives.GenRecPreRun
 public import ConLeche.Verify.Inductives.GenRunFacts
-import ConLeche.Model.Env.CanonCrestS
+import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Inductives.GenRecStage
 import ConLeche.Verify.Level
 
@@ -15,21 +15,21 @@ public section
 /-!
 # The model-free rows of the generated stage, at a run (Gen bulk phase 2, sub-lane G1)
 
-The rows of `GenStageInputsS`/`GenRuleInS` (`GenRecStageRun.lean`) that read only the run and
+The rows of `GenStageInputs`/`GenRuleIn` (`GenRecStageRun.lean`) that read only the run and
 the class records, each stated with the field's own type:
 
-* `genCtorNamesS_of` — `GenStageInputsS.names` from the class majors' constructor names being
-  distinct (`GenMajNamesS`);
-* `genRun_nCtS` — `GenStageInputsS.nCt`, from the member constructors' link (`GenMemCtorsS`)
-  and the outside records (`GenOutLinkS`);
-* `genRun_levels` — `GenRuleInS.levels`, from the outside records;
-* `genRun_ctorId` — `GenRuleInS.ctorId`, from the member constructors' link and the outside
+* `genCtorNamesS_of` — `GenStageInputs.names` from the class majors' constructor names being
+  distinct (`GenMajNames`);
+* `genRun_nCtS` — `GenStageInputs.nCt`, from the member constructors' link (`GenMemCtors`)
+  and the outside records (`GenOutLink`);
+* `genRun_levels` — `GenRuleIn.levels`, from the outside records;
+* `genRun_ctorId` — `GenRuleIn.ctorId`, from the member constructors' link and the outside
   records;
-* `genRun_motLev` — `GenRuleInS.motLev`, from the stored type's own inference (its conclusion
+* `genRun_motLev` — `GenRuleIn.motLev`, from the stored type's own inference (its conclusion
   infers to `Sort elim`, `classGenRecTy_conclSort_plain`, and to the `motiveLevel?` sort,
   `storedMotive_sort`).
 
-`GenMajNamesS` and `GenMemCtorsS` are the block install's (the member constructors are the
+`GenMajNames` and `GenMemCtors` are the block install's (the member constructors are the
 block's, stored by `consBlockCtors`; an outside major's are its inductive's).
 -/
 
@@ -48,38 +48,38 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 /-- **The class majors' constructor names are distinct** (model-free; the block install: a
 member's constructors are the block's, declared at distinct names; an outside major's are its
 inductive's). -/
-@[expose] def GenMajNamesS (g : ClassGen) : Prop :=
+@[expose] def GenMajNames (g : ClassGen) : Prop :=
   ∀ cls, ((g.cls.getD cls default).ctors.map (·.1.name)).Nodup
 
 /-- **A member class's constructors are the block datum's** (the block install): below the
 class's constructor count, the datum's `i`-th constructor name is the major's `i`-th, stored at
 its field count; the datum has the major's constructor count. -/
-@[expose] def GenMemCtorsS (envC : Env) (g : ClassGen) (rd : ClassRead) (K : Nat)
-    (DB : LfpDatumS V) : Prop :=
+@[expose] def GenMemCtors (envC : Env) (g : ClassGen) (rd : ClassRead) (K : Nat)
+    (DB : LfpDatum V) : Prop :=
   ∀ c, c < K → ∀ t, (genCi g rd c).member = some t →
     DB.nctors t = (genCi g rd c).ctors.length ∧
     ∀ i ctor, (genCi g rd c).ctors[i]? = some ctor →
       DB.ctorName t i = ctor.1.name ∧
       ∃ nP iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 nP ctor.2 iT)
 
-/-- **`GenStageInputsS.names`** from the majors' distinct constructor names. -/
+/-- **`GenStageInputs.names`** from the majors' distinct constructor names. -/
 theorem genCtorNamesS_of
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (h : GenMajNamesS R.g) : GenCtorNamesS R.g :=
+    (h : GenMajNames R.g) : GenCtorNames R.g :=
   fun cls => R.ctor_names_nodup (h cls)
 
-/-- **`GenStageInputsS.nCt`**: a class's constructor count (its datum's) is the generator's. -/
+/-- **`GenStageInputs.nCt`**: a class's constructor count (its datum's) is the generator's. -/
 theorem genRun_nCtS
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal} (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc) :
-    ∀ ψ c, c < out.length → ∀ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc) :
+    ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
       j < (R.g.ctors.getD (genClsOf R.rd c) []).length := by
   intro ψ c hc j hj
   rw [R.ctors_length]
   change j < (genCi R.g R.rd c).ctors.length
-  simp only [TgtClsS.nCt] at hj
+  simp only [TgtCls.nCt] at hj
   cases hm : (genCi R.g R.rd c).member with
   | some t =>
     have hs : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
@@ -119,8 +119,8 @@ theorem genRun_rule_mem
 constructor is stored there as the record's, at the record's level parameters. -/
 theorem genRun_out_ctor
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal} (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     {c : Nat} (hc : c < out.length) (hm : (genCi R.g R.rd c).member = none)
     {i : Nat} {ctor : ConstantVal × Nat} (hctor : (genCi R.g R.rd c).ctors[i]? = some ctor) :
     i < (Dc c).nctors (mc c) ∧ (Dc c).ctorName (mc c) i = ctor.1.name ∧
@@ -137,16 +137,16 @@ theorem genRun_out_ctor
   rw [← hname]
   exact (envExtS_genRec R mC.wf).find _ _ hfC
 
-/-- **`GenRuleInS.levels`**: a new rule's constructor takes the rule's levels (plain at a member
+/-- **`GenRuleIn.levels`**: a new rule's constructor takes the rule's levels (plain at a member
 major, the major's levels at an outside one). -/
 theorem genRun_levels
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal} (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal} (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
-    {rl : RecRule} (hrl : rl ∈ rules) : RecRuleLevelsS (consBlockRecsT pp 0 out envC) rl := by
+    {rl : RecRule} (hrl : rl ∈ rules) : RecRuleLevels (consBlockRecsT pp 0 out envC) rl := by
   obtain ⟨t, hc, ht, hrl', hmaj⟩ := genRun_rule_mem R hn hf hrl
   intro cvj cnP cnF iT hfj
   refine ConLeche.recFireLevelCount_generated hrl' fun hm => ?_
@@ -158,40 +158,40 @@ theorem genRun_levels
     injection hfj with h; injection h
   rw [hul, hlp]
 
-/-- **`GenRuleInS.ctorId`**: the rule's constructor is its class's `j`-th, its field count the
+/-- **`GenRuleIn.ctorId`**: the rule's constructor is its class's `j`-th, its field count the
 stored one, the class's datum's capability records at the post-recursor environment. -/
 theorem genRun_ctorId
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
-    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
-    (hL : GenBlockLinkS mC R.g R.rd out.length DB) (hM : GenMemCtorsS envC R.g R.rd out.length DB)
-    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
+    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules) :
-    GenCtorIdS (consBlockRecsT pp 0 out envC)
-      (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) rl
+    GenCtorId (consBlockRecsT pp 0 out envC)
+      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) rl
       ((out.map (·.1.name)).idxOf n) := by
   obtain ⟨t, hc, ht, hrl', hmaj⟩ := genRun_rule_mem R hn hf hrl
   obtain ⟨i, ctor, -, -, hctor, -, -, -, -, hrc, hrn, -⟩ := R.rule_at ht hrl'
   rw [hmaj] at hctor
   generalize (out.map (·.1.name)).idxOf n = c at hc ht hrl' hmaj hctor ⊢
   have hext := envExtS_genRec R mC.wf
-  have hcaps : ∀ D, D ∈ mC.lfpBlocks → LfpCapsS (consBlockRecsT pp 0 out envC) D := fun D hD =>
-    (LfpOkS.transport mC.wf (M' := mC.M) (fun _ _ => rfl)
+  have hcaps : ∀ D, D ∈ mC.lfpBlocks → LfpCaps (consBlockRecsT pp 0 out envC) D := fun D hD =>
+    (LfpOk.transport mC.wf (M' := mC.M) (fun _ _ => rfl)
       (fun n ci hf _ => hext.find n ci hf) (mC.lfp_ok D hD)).2.2.2.2.1
   intro ψ
-  change ∃ j, j < (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).nCt c ∧
-    RecRule.ctor rl = ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).ctorName
-      ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c) j ∧
+  change ∃ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c ∧
+    RecRule.ctor rl = ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).ctorName
+      ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) j ∧
     (∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
       (consBlockRecsT pp 0 out envC).find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
         RecRule.nfields rl = cnF) ∧
-    LfpCapsS (consBlockRecsT pp 0 out envC) ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c) ∧
-    (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c < ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).k
-  simp only [TgtClsS.nCt]
+    LfpCaps (consBlockRecsT pp 0 out envC) ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c) ∧
+    (genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c < ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).k
+  simp only [TgtCls.nCt]
   cases hm : (genCi R.g R.rd c).member with
   | some tm =>
     have hs : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
@@ -221,17 +221,17 @@ theorem genRun_ctorId
     injection hfj with h; injection h with _ _ h3
     rw [hrn, h3]
 
-/-- **`GenRuleInS.motLev`**: the stored type's motive level, at any use, evaluates to the
+/-- **`GenRuleIn.motLev`**: the stored type's motive level, at any use, evaluates to the
 family's motive universe (the generator's elimination level at the recursor's assignment). -/
 theorem genRun_motLev
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (hg : ConLeche.ClassGenScoped R.g) (mC : EnvModelS V envC) {DB : LfpDatumS V}
-    {Dc : Nat → LfpDatumS V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) (φ : Name → Nat)
+    (hg : ConLeche.ClassGenScoped R.g) (mC : EnvModel V envC) {DB : LfpDatum V}
+    {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) (φ : Name → Nat)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules)) :
-    GenMotLevS (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv mI rP := by
+    GenMotLev (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv mI rP := by
   intro us hus pre idx rest body u h1 h2 h3
   obtain ⟨c, t, gty, hc, ht, -, -, hci, hlps, -, hgty, hty, hok⟩ := R.new_find hf hn
   injection hci with hcv hmI' hrP'

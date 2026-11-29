@@ -11,7 +11,7 @@ The positivity derivation's output at a recursive or reflexive field (`PosD.hole
 `PosD.pi`s), as syntax: a `∀`-telescope of hole-free domains, each body closed back over its
 opened variable (`abstract1`), ending in a member hole (`fvar (nP + t)`) applied to its full
 arity of hole-free indices (`WalkRecShape`, `posD_recShape`).  This is the syntactic half of the
-walk's field reading the generated recursors' class induction reads (`GenWalkDomS`): the
+walk's field reading the generated recursors' class induction reads (`GenWalkDom`): the
 generator's `ih` pieces (`ClassGen.ihParts` of the walked field) are this telescope and these
 indices, read back.
 -/

@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Model.Inductives.GenRuleValS
-public import ConLeche.Verify.Inductives.GenDepth
+public import ConLeche.Model.Inductives.GenRuleVal
+import ConLeche.Verify.Inductives.GenDepth
 
 public section
 
@@ -12,16 +12,16 @@ The minor premise of recursor `c`'s `j`-th constructor `x` sits in the shared pr
 slot `nP + s`, its type the generator's `ClassGen.minorTy` built at `nP + s`.  That term does
 not depend on the depth it is built at (`ClassGen.minorTy_depth`, `ClassGen.ihTy_depth`), so it
 IS the one built at the rule prefix `rP` — whose pieces are the rule frame's, the ones
-`genIhdS` and the stored rule (`classGenRule`) are built from:
+`genIhd` and the stored rule (`classGenRule`) are built from:
 
 * `genIh_close` — an `ih` binder's type at the rule frame `rP + nF` is scoped there and closes
   as `eval_closeTelescope` asks;
 * `genMinor_syn` — the prefix entry of the minor premise, spelled out at the rule prefix: the
-  declared fields opened at `rP`, one `ih` binder type per recursive field over `genIhdS`'s
+  declared fields opened at `rP`, one `ih` binder type per recursive field over `genIhd`'s
   `ihParts` at `rP + nF`, the conclusion over the declared result, with its `CloseOk`;
-* `genMinor_mem` — **the minor premise's typing on values** (`GenFamS.good_of`'s `hminor`, the
+* `genMinor_mem` — **the minor premise's typing on values** (`GenFam.good_of`'s `hminor`, the
   old `GenPreSem.minor`): a minor in its prefix domain, applied to fields fitting the declared
-  field telescope and to values of `genIhdS`'s `ih` binder types (`piTele q.tele` of the
+  field telescope and to values of `genIhd`'s `ih` binder types (`piTele q.tele` of the
   callee class's motive at the call), lies in the class's motive at the declared result
   indices and the constructor application.
 
@@ -272,7 +272,7 @@ theorem genMinor_syn {g : ClassGen} (hg : ClassGenScoped g) {s cls : Nat} {C : N
   · obtain ⟨l, hl, rfl⟩ := List.getElem_of_mem hb
     exact (hihS l _ (List.getElem?_eq_getElem hl)).1.fvarsBelow
 
-/-- **`genIhdS` at one recursive field**, its pieces named. -/
+/-- **`genIhd` at one recursive field**, its pieces named. -/
 theorem genIhdS_getElem {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen}
     {rd : ClassRead} {xs : List V} {c j : Nat} {fs : List V} {l : Nat} {q : Nat × Nat × Nat}
     {x : ClassCtor} (hxe : genCtorAt g rd c j = x)
@@ -281,7 +281,7 @@ theorem genIhdS_getElem {M : Name → List Nat → V} {φ : Name → Nat} {g : C
     (hop : ConLeche.openPisAtFvars x.nF x.tyD g.pre.length = some (fvs, res))
     (hws : ConLeche.targetPiDomsWith fvs x.tyN = some ws)
     (hparts : g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) (g.pre.length + x.nF) = some (bs, idx)) :
-    (genIhdS M φ g rd xs c j fs)[l]? = some
+    (genIhd M φ g rd xs c j fs)[l]? = some
       { t := genRecIdx rd q.2.1, n := (bs.map g.binder).length
         tele := openTele M φ ρ₀ (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) (bs.map g.binder)
         is := fun as => idx.map (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs))
@@ -289,7 +289,7 @@ theorem genIhdS_getElem {M : Name → List Nat → V} {φ : Name → Nat} {g : C
         x := fun as => eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀
           (Expr.mkAppN (fvs.getD q.1 default) bs) } := by
   subst hxe
-  unfold genIhdS
+  unfold genIhd
   rw [List.getElem?_map, hq, Option.map_some]
   generalize hO : ConLeche.openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD
     g.pre.length = O
@@ -305,10 +305,10 @@ theorem genIhdS_getElem {M : Name → List Nat → V} {φ : Name → Nat} {g : C
 
 set_option maxHeartbeats 800000 in
 -- one reading of the minor premise's whole telescope
-/-- **The minor premise's typing, on values** (`GenFamS.good_of`'s `hminor`): at a prefix spine
+/-- **The minor premise's typing, on values** (`GenFam.good_of`'s `hminor`): at a prefix spine
 `xs`, a minor `xs[nP + s]` in its prefix domain, applied to fields `fs` fitting the declared
 field telescope and to values `hs` of the `ih` binders' types — `piTele q.tele` of the callee
-class's motive at the call, for `q` the `genIhdS` data — lies in the class's motive at the
+class's motive at the call, for `q` the `genIhd` data — lies in the class's motive at the
 declared result indices and the constructor applied to the class's parameters and the fields.
 `hrt`: each recursive field's callee recursor is at the field's class. -/
 theorem genMinor_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen}
@@ -326,8 +326,8 @@ theorem genMinor_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : Clas
     (hm : xs.getD (g.nP + s) empty ∈ˢ
       eval M φ (setFs σ₀ 0 xs) ρ₀ (g.pre.getD (g.nP + s) default))
     (hfs : FitsS (evalTele M φ (setFs σ₀ 0 xs) x.nF ρ₀ x.tyD) fs)
-    (hhl : hv.length = (genIhdS M φ g rd xs c j fs).length)
-    (hhs : ∀ (l : Nat) (q : GenIhS V) (h : V), (genIhdS M φ g rd xs c j fs)[l]? = some q →
+    (hhl : hv.length = (genIhd M φ g rd xs c j fs).length)
+    (hhs : ∀ (l : Nat) (q : GenIh V) (h : V), (genIhd M φ g rd xs c j fs)[l]? = some q →
       hv[l]? = some h →
       h ∈ˢ piTele q.tele fun bs =>
         appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs])) :
@@ -356,8 +356,8 @@ theorem genMinor_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : Clas
   -- the `ih` values' fit
   have hτ : setFs (setFs σ₀ 0 xs) g.pre.length fs = setFs σ₀ 0 (xs ++ fs) := by
     rw [setFs_append, Nat.zero_add, hxl]
-  have hgl : (genIhdS M φ g rd xs c j fs).length = ihs.length := by
-    simp [genIhdS, hxe, hihl]
+  have hgl : (genIhd M φ g rd xs c j fs).length = ihs.length := by
+    simp [genIhd, hxe, hihl]
   have hhv : FitsS (openTele M φ ρ₀ (setFs (setFs σ₀ 0 xs) g.pre.length fs)
       (g.pre.length + (fvs.map g.binder).length) ihs) hv := by
     rw [List.length_map, hfl]

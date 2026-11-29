@@ -8,11 +8,11 @@ public section
 /-!
 # The rule's level row, once (task NOTERM, wave B, L5 Gen bulk)
 
-`GenLvS` (the fired constructor's levels are the class's) and `GenCmpLvS` (the comparand levels
+`GenLv` (the fired constructor's levels are the class's) and `GenCmpLv` (the comparand levels
 are the class's on the datum's level parameters) are one fact: at every use, the rule's
 constructor has the class datum's level parameters (distinct), and the comparand levels'
-values are the class's level assignment on them (`GenLvAtS`).  `genLv_of` derives both, with
-the rule's level count (`RecRuleLevelsS`).
+values are the class's level assignment on them (`GenLvAt`).  `genLv_of` derives both, with
+the rule's level count (`RecRuleLevels`).
 -/
 
 namespace ConLeche.Model
@@ -46,7 +46,7 @@ variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
 /-- **The rule's level row**: at every use `us`, the rule's constructor `cvj` has the class
 datum's level parameters, those are distinct, and the comparand levels' values are the class's
 level assignment on them. -/
-@[expose] def GenLvAtS (env : Env) (Gm : (Name → Nat) → GenFamS V Mc K nT) (φ : Name → Nat)
+@[expose] def GenLvAt (env : Env) (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat)
     (cv : ConstantVal) (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
   ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
@@ -57,11 +57,11 @@ level assignment on them. -/
       ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps.map
         ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
 
-/-- **Both level rows from one** (`GenLvS`, `GenCmpLvS`). -/
-theorem genLv_of {env : Env} {Gm : (Name → Nat) → GenFamS V Mc K nT} {φ : Name → Nat}
-    {cv : ConstantVal} {rP : Nat} {rl : RecRule} {c : Nat} (hlev : RecRuleLevelsS env rl)
-    (h : GenLvAtS env Gm φ cv rP rl c) :
-    GenLvS env Gm φ cv rP rl c ∧ GenCmpLvS env Gm φ cv rP rl c := by
+/-- **Both level rows from one** (`GenLv`, `GenCmpLv`). -/
+theorem genLv_of {env : Env} {Gm : (Name → Nat) → GenFam V Mc K nT} {φ : Name → Nat}
+    {cv : ConstantVal} {rP : Nat} {rl : RecRule} {c : Nat} (hlev : RecRuleLevels env rl)
+    (h : GenLvAt env Gm φ cv rP rl c) :
+    GenLv env Gm φ cv rP rl c ∧ GenCmpLv env Gm φ cv rP rl c := by
   have hcl : ∀ us cvj cnP, (cmpLevels rl cnP cv cvj rP us).length =
       ConLeche.recFireLevelCount rl cvj.levelParams := fun us cvj cnP =>
     ConLeche.recFireComparands_fst_length _ _ _ _ _ _ _

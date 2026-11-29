@@ -8,7 +8,7 @@ import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Model.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Rules.InferBridge
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.Knot
 import ConLeche.Verify.CheckerF

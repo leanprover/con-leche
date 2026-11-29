@@ -127,12 +127,12 @@ arm or induction case). No custom tactic, macro or elab.
 
 * Implementation — `ConLeche/Kernel/*`, `ConLeche/Cached/*`,
   `ConLeche/Frontend/*` — never imports
-  `ConLeche/{Term,SetTheory,SetModel,Semantics,Model,Verify,Complete}/*`.
+  `ConLeche/{SetTheory,SetModel,Semantics,Model,Verify,Complete}/*`.
 * The proof-carrying IO driver — `ConLeche/Driver/*`, `Main.lean` — may
   import `ConLeche/Verify/*` (the theorems about kernel functions that
   need no model, task #329's maintainer ruling), and nothing else of
   the theory: still never `Model/*`, `SetTheory/*`, `SetModel/*`,
-  `Semantics/*`, `Term/*`, `Complete/*`. `Main.lean` holds
+  `Semantics/*`, `Complete/*`. `Main.lean` holds
   `main`: the plumbing around `runArgs`, followed by the exit;
   `ConLeche/Driver/Cli.lean` is the CLI: the argument parse and the
   generic `runArgs`; the rest of
@@ -152,7 +152,7 @@ arm or induction case). No custom tactic, macro or elab.
   doors the script lists; that list may only shrink.
 * Where proofs go: about kernel functions, needing no model →
   `Verify/*`; pure set constructions (no `Expr`) → `SetModel/*`; the
-  `Expr`-facing denotation and claims → `Semantics/*`; the graded model
+  `Expr`-facing evaluation (the laws of `Expr.eval`) → `Semantics/*`; the graded model
   and the consistency proofs → `Model/*`. Inductive installation has an
   `Inductives/` subdirectory in `Kernel/`, `Verify/`, `Semantics/` and
   `Model/`.
@@ -169,7 +169,7 @@ arm or induction case). No custom tactic, macro or elab.
   `tests/e2e/src/` are outside the build and stay classic.
 * Checker code is exposed, because it is the subject of the proofs:
   `Kernel/*`, `Cached/*`, `Frontend/*`, `Driver/*` and `Main.lean` open
-  one `@[expose] public section`, as do `Term/*`, `SetTheory/*`,
+  one `@[expose] public section`, as do `SetTheory/*`,
   `SetModel/*`, `Semantics/*` and `Rules/*` (the tiers above unfold
   them). A `private` helper there must be public if any *definition*
   mentions it (a `theorem` proof may still use it). The few deliberate

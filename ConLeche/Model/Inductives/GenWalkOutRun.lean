@@ -5,29 +5,23 @@ import ConLeche.Model.Inductives.GenWalkSynRun
 import ConLeche.Model.Inductives.TargetCallTie
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.GenNodeCalls
-import ConLeche.Model.Inductives.GenRuleSyn
-import ConLeche.Model.Inductives.GenRuleDecS
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.ClassMatchRun
 import ConLeche.Verify.EnvExt
 import ConLeche.Verify.InferLeaves
-import ConLeche.Verify.Cached.Erase
-import ConLeche.Model.Inductives.BlockRecsS
-import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Inductives.HoleImg
-import ConLeche.Semantics.Inductives.BlockConsFind
 
 public section
 
 /-!
 # The root walk's container fields at an outside callee, model-free (task NOTERM, Gen bulk X3)
 
-`GenWalkSynS`'s (`GenWalkBlkRun.lean`) counterpart at a generated `ih` whose callee class is an
+`GenWalkSyn`'s (`GenWalkBlkRun.lean`) counterpart at a generated `ih` whose callee class is an
 OUTSIDE class (a container field of a member constructor):
 
-* `GenWalkSynOutS` — at every root telescope derivation of the member constructor's crest, the
+* `GenWalkSynOut` — at every root telescope derivation of the member constructor's crest, the
   walk's kind of the field is `nested`; and at every reading of its walked normal form as a
   closed telescope `closeTelescope bs (nP + k + i) w` over a leaf headed by a constant `n.{us}`
   whose first `nPc` arguments (the callee class's parameter count) are scoped below the member
@@ -85,7 +79,7 @@ theorem erasedEqs_mapF {f g : Expr → Expr} :
 
 /-- **The model-free reading of the container fields at an outside callee** (see the module
 docstring). -/
-@[expose] def GenWalkSynOutS {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+@[expose] def GenWalkSynOut {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (env₁ : Env) (p : BlockShape) (kinds : List (List (List NestFieldKind))) : Prop :=
@@ -133,19 +127,19 @@ section Syn
 
 open ConLeche (NestCtx NestCtorNf ClassMajorRun ClassCtorRun ClassCtor)
 
-/-- **The model-free reading of the container fields at an outside callee** (`GenWalkSynOutS`),
+/-- **The model-free reading of the container fields at an outside callee** (`GenWalkSynOut`),
 from the run, at the premises of `genWalkSynS_of`. -/
 theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
-    (hSF : ConLeche.Verify.StoredFacts env₁) (hrun : RootRunS env₁ p kinds nfs pos)
+    (hSF : ConLeche.Verify.StoredFacts env₁) (hrun : RootRun env₁ p kinds nfs pos)
     (hTres : ∀ ms ∈ p.members, ms.cvT.type.constsResolve env₁ = true)
     (hCres : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
       (blkCtor p c j).1.type.constsResolve env₁ = true)
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g)
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB p.nP e.ty) :
-    GenWalkSynOutS R env₁ p kinds := by
+    GenWalkSynOut R env₁ p kinds := by
   intro c hc tc htc j l r hr hout ts nds cur htele
   have hwf := hrun.wf
   -- the walk's whnf keeps bvar-closedness, scoping and resolution

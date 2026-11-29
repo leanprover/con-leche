@@ -1,10 +1,10 @@
 module
 
-public import ConLeche.Model.BasisStepS
-public import ConLeche.Model.RecRulesConsS
-public import ConLeche.Model.NatEqsS
-import ConLeche.Model.DivModS
-public import ConLeche.Model.Env.CanonCrestS
+public import ConLeche.Model.BasisStep
+public import ConLeche.Model.RecRulesCons
+public import ConLeche.Model.NatEqs
+import ConLeche.Model.DivMod
+public import ConLeche.Model.Env.CanonCrest
 
 public section
 
@@ -13,19 +13,19 @@ public section
 
 The old file extended `EnvModelM` by one fresh constant through `denote` crossings
 (`ModelExt`, `denote_cons_mono`, `ConsHead`, `coreCons`).  On values an extension is
-`EnvModelS.consS`/`basisCons` (`Model/BasisConsS.lean`, `Model/BasisStepS.lean`) and the old
+`EnvModel.consS`/`basisCons` (`Model/BasisCons.lean`, `Model/BasisStep.lean`) and the old
 laws cross by `eval_congr_M`; what the fold needs beyond that is here:
 
-* **the transports the cons steps take as one bundle** (`consTransportS : ConsTransportS V`):
+* **the transports the cons steps take as one bundle** (`consTransport : ConsTransport V`):
   L4's `natOpsS_cons_fresh`/`divModS_cons_fresh`, L3's `recRuleLawS_ext`/`towerOkS_ext` and
-  the block records' `LfpOkS.transport`, at the extension by one fresh constant
+  the block records' `LfpOk.transport`, at the extension by one fresh constant
   (`EnvExtS.consC`);
-* **the laws along an agreement at the same environment** (`EnvLawsS.agree`): a model's value
+* **the laws along an agreement at the same environment** (`EnvLaws.agree`): a model's value
   off the stored names is free;
 * **the base valuation off the stored names** (`baseM`): `Eq` is equality (`eqRel`), every
-  other name is the point.  The rules tier's literal rows (`RulesS.NatOpRowS`) have no
+  other name is the point.  The rules tier's literal rows (`Rules.NatOpRow`) have no
   storedness premise, so they need an unstored operation to read as the point, and the ι
-  statement of `ConLeche/IsModel.lean` reads an unstored `Eq` as equality.  `EnvModelS.normalize`
+  statement of `ConLeche/IsModel.lean` reads an unstored `Eq` as equality.  `EnvModel.normalize`
   re-values a model there (`OffBase`), keeping everything else.
 -/
 
@@ -65,8 +65,8 @@ theorem EnvExtS.refl (env : Env) : EnvExtS env env := ⟨fun _ _ h => h, fun _ =
 
 /-! ## The transports of the cons bundle -/
 
-/-- **The fresh-cons transports** (`ConsTransportS`), from their owners' lemmas. -/
-theorem consTransportS : ConsTransportS V where
+/-- **The fresh-cons transports** (`ConsTransport`), from their owners' lemmas. -/
+theorem consTransport : ConsTransport V where
   nat_ops := fun m _ _ hfresh _ hag hn => natOpsS_cons_fresh m.laws.nat_ops hfresh hag hn
   div_mod := fun m _ _ hfresh _ hag hn => divModS_cons_fresh m.laws.div_mod hfresh hag hn
   rec_rows := fun m _ _ hfresh _ hag _ _ _ _ _ _ _ hf _ hrl =>
@@ -75,15 +75,15 @@ theorem consTransportS : ConsTransportS V where
   tower_ok := fun m _ _ hfresh _ hag φ =>
     towerOkS_ext (EnvExtS.consC m.wf hfresh) m.wf m.laws.proj_ok hag (m.laws.tower_ok φ)
   lfp := fun m _ _ hfresh _ hag D hD =>
-    LfpOkS.transport m.wf hag (fun _ _ hf _ => ConLeche.Env.find?_cons_of_fresh hfresh hf)
+    LfpOk.transport m.wf hag (fun _ _ hf _ => ConLeche.Env.find?_cons_of_fresh hfresh hf)
       (m.lfp_ok D hD)
 
 /-! ## The laws along an agreement at one environment -/
 
 /-- **The laws read the model only at stored names**: they hold in every model agreeing with
 this one there. -/
-theorem EnvLawsS.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → List Nat → V}
-    (h : EnvLawsS V env M) (hM : AgreeOn env M M') : EnvLawsS V env M' where
+theorem EnvLaws.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → List Nat → V}
+    (h : EnvLaws V env M) (hM : AgreeOn env M M') : EnvLaws V env M' where
   proj_ok := h.proj_ok
   rec_ctors := h.rec_ctors
   nat_heads hs := by
@@ -170,36 +170,36 @@ theorem offBase_normM (env : Env) (M : Name → List Nat → V) : OffBase env (n
 
 /-- **The model re-valued off the stored names** (`OffBase`): its laws, its records and its
 values at the stored names are the model's. -/
-@[expose] noncomputable def EnvModelS.normalize {env : Env} (m : EnvModelS V env) :
-    EnvModelS V env :=
+@[expose] noncomputable def EnvModel.normalize {env : Env} (m : EnvModel V env) :
+    EnvModel V env :=
   m.agree (agreeOn_normM env m.M) (m.laws.agree m.wf (agreeOn_normM env m.M))
-    fun D hD => LfpOkS.transport m.wf (agreeOn_normM env m.M) (fun _ _ hf _ => hf)
+    fun D hD => LfpOk.transport m.wf (agreeOn_normM env m.M) (fun _ _ hf _ => hf)
       (m.lfp_ok D hD)
 
-theorem EnvModelS.normalize_M {env : Env} (m : EnvModelS V env) :
+theorem EnvModel.normalize_M {env : Env} (m : EnvModel V env) :
     m.normalize.M = normM env m.M := rfl
 
-theorem EnvModelS.normalize_lfpBlocks {env : Env} (m : EnvModelS V env) :
+theorem EnvModel.normalize_lfpBlocks {env : Env} (m : EnvModel V env) :
     m.normalize.lfpBlocks = m.lfpBlocks := rfl
 
-theorem EnvModelS.normalize_offBase {env : Env} (m : EnvModelS V env) :
+theorem EnvModel.normalize_offBase {env : Env} (m : EnvModel V env) :
     OffBase env m.normalize.M := offBase_normM env m.M
 
-theorem EnvModelS.normalize_agree {env : Env} (m : EnvModelS V env) :
+theorem EnvModel.normalize_agree {env : Env} (m : EnvModel V env) :
     AgreeOn env m.M m.normalize.M := agreeOn_normM env m.M
 
 /-- **The base model of the empty environment**: every name at the base valuation. -/
-@[expose] noncomputable def EnvModelS.base : EnvModelS V Env.empty :=
-  (EnvModelS.empty (V := V)).agree (M' := baseM) (fun n hn => by
+@[expose] noncomputable def EnvModel.base : EnvModel V Env.empty :=
+  (EnvModel.empty (V := V)).agree (M' := baseM) (fun n hn => by
       rw [show Env.empty.find? n = none from rfl] at hn; exact nomatch hn)
-    ((EnvModelS.empty (V := V)).laws.agree (EnvModelS.empty (V := V)).wf fun n hn => by
+    ((EnvModel.empty (V := V)).laws.agree (EnvModel.empty (V := V)).wf fun n hn => by
       rw [show Env.empty.find? n = none from rfl] at hn; exact nomatch hn)
-    fun D hD => LfpOkS.transport (EnvModelS.empty (V := V)).wf (fun n hn => by
+    fun D hD => LfpOk.transport (EnvModel.empty (V := V)).wf (fun n hn => by
       rw [show Env.empty.find? n = none from rfl] at hn; exact nomatch hn) (fun _ _ hf _ => hf)
-      ((EnvModelS.empty (V := V)).lfp_ok D hD)
+      ((EnvModel.empty (V := V)).lfp_ok D hD)
 
-theorem EnvModelS.base_M : (EnvModelS.base (V := V)).M = baseM := rfl
+theorem EnvModel.base_M : (EnvModel.base (V := V)).M = baseM := rfl
 
-theorem EnvModelS.base_lfpBlocks : (EnvModelS.base (V := V)).lfpBlocks = [] := rfl
+theorem EnvModel.base_lfpBlocks : (EnvModel.base (V := V)).lfpBlocks = [] := rfl
 
 end ConLeche.Model

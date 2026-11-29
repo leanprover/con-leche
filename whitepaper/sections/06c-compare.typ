@@ -260,11 +260,11 @@ environment with $t$ has no model at all.
   The proof takes a shared inductive block whole: every constant of
   the block gets the solution model's set, and the block's laws read
   only shared constants. It renames
-  #src("ConLeche/Model/Solution.lean", 16, 24)[the solution's model to the challenge's level-parameter names]
+  #src("ConLeche/Model/Solution.lean", 17, 26)[the solution's model to the challenge's level-parameter names]
   and follows the challenge's check:
-  #src("ConLeche/Model/Solution/Fold.lean", 17, 25)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
+  #src("ConLeche/Model/Solution/Fold.lean", 18, 26)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
   The capstone
-  #src("ConLeche/Model/PureChecker.lean", 41, 47)[states] @thm:cmp-model
+  #src("ConLeche/Model/Solution.lean", 121, 127)[states] @thm:cmp-model
   for the checker's functions: if `checkDecls` accepts the solution's
   records and `checkChallenge` accepts the challenge's with them, the
   challenge's own constants have a model.

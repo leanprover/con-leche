@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecAssembly
-public import ConLeche.Semantics.EvalClose
+import ConLeche.Semantics.EvalClose
 import ConLeche.Model.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.ClassGenMinorSyn
 import ConLeche.Verify.Inductives.ClassGenScope
@@ -32,7 +32,7 @@ The λ-twin of the Π lemma the type side uses
 (`open_of_erasedEq_closeTelescope`) is proved here
 (`open_of_erasedEq_closeLams`).  The opening `openLamsM` and its reading are
 `Semantics/EvalClose.lean`'s (`eval_openLamsM`); the rule's value is
-`GenRuleValS.lean`'s.
+`GenRuleVal.lean`'s.
 -/
 
 namespace ConLeche.Model

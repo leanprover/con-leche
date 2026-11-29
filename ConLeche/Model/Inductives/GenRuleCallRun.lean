@@ -1,15 +1,15 @@
 module
 
-public import ConLeche.Model.Inductives.GenSplitRun
+import ConLeche.Model.Inductives.GenSplitRun
 public import ConLeche.Model.Inductives.GenRunRows
-public import ConLeche.Model.Inductives.GenRecRules
+import ConLeche.Model.Inductives.GenRecRules
 
 public section
 
 /-!
 # The generated calls fit their callees, on values (task NOTERM, wave B, L5 Gen bulk)
 
-The `ih` call row of a generated rule (`GenRuleCallS`, `GenRecRules.lean`) from the split's
+The `ih` call row of a generated rule (`GenRuleCall`, `GenRecRules.lean`) from the split's
 premises (`GenSplitHyps`):
 
 * `genFam_back` — the converse of the split at the family itself: a fitting prefix, a live class,
@@ -29,8 +29,8 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 
-variable {env : Env} {m : EnvModelS V env} {g : ClassGen} {rd : ClassRead} {K : Nat}
-  {tys : Nat → Expr} {ψ : Name → Nat} {C : TgtClsS V} {hC : C.Ok m.M K}
+variable {env : Env} {m : EnvModel V env} {g : ClassGen} {rd : ClassRead} {K : Nat}
+  {tys : Nat → Expr} {ψ : Name → Nat} {C : TgtCls V} {hC : C.Ok m.M K}
 
 /-- **The converse of the split at the family**: a fitting prefix, class `c` live, indices
 fitting its index telescope and a major in its former fit the family's telescope. -/

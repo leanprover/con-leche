@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Semantics.Inductives.HoleAccS
+public import ConLeche.Semantics.Inductives.HoleAcc
 
 @[expose] public section
 
@@ -16,11 +16,11 @@ walk's accessibility and the block datum's (`BlockAccRun.teleAccP_of_piAccThen`)
 * `blockFrame nP k ps hs pre`: a constructor's frame — the parameters at `0 ..< nP`, the holes
   at `nP ..< nP + k`, the earlier fields from `nP + k` (the old crest frame `crestVal`, extended
   by the fields; `setF` at the next level appends a field, `blockFrame_snoc`);
-* `liftRel`: a relation on hole lists (`SetModel/TeleAccS.lean`'s `HoleRel`) seen on the frames
+* `liftRel`: a relation on hole lists (`SetModel/TeleAcc.lean`'s `HoleRel`) seen on the frames
   of fixed parameters and earlier fields;
 * **the bridge** `teleAccS_of_teleAccF`: accessibility over frames along the lifted relation is
-  `TeleAccS` over hole lists, items at a hole level `nP + t` becoming items of member `t`;
-* the side conditions of `LfpDatumS.fitAcc_holes` from the readings: a bound or an ordinary
+  `TeleAcc` over hole lists, items at a hole level `nP + t` becoming items of member `t`;
+* the side conditions of `LfpDatum.fitAcc_holes` from the readings: a bound or an ordinary
   domain reading only the parameters and the ordinary earlier fields (`TMent`, `InvOnF`) reads
   alike at frames agreeing there (`invOnF_tagr`), and a result index constant along the
   relation under the fields reads alike at two hole lists both fits reach (`underTeleF_fit`).
@@ -40,16 +40,16 @@ variable {V : Type u} [SetTheory V]
 /-- **Every field accessible under the earlier ones**, field `l` at level `base + l`, with its own
 bound `Af l` of the level, its domain small. -/
 def TeleAccF (w : Nat) (Af : Nat → (Nat → V) → V) (Q : Nat → Nat → Prop)
-    (Dom : Nat → (Nat → V) → V) (base : Nat) : Nat → Nat → FrameRelS V → Prop
+    (Dom : Nat → (Nat → V) → V) (base : Nat) : Nat → Nat → FrameRel V → Prop
   | _, 0, _ => True
   | l, n + 1, R => AccOnF w Q R (Af l) (Dom l) ∧ SizeOnF w R (Af l) ∧
-      (∀ σ σ₀, R σ σ₀ → SmallAtS w (Dom l σ)) ∧
+      (∀ σ σ₀, R σ σ₀ → SmallAt w (Dom l σ)) ∧
       TeleAccF w Af Q Dom base (l + 1) n (R.underBoth (base + l) (Dom l))
 
 /-- `TeleAccF` is antitone in the relation. -/
 theorem TeleAccF.anti {w : Nat} {Af : Nat → (Nat → V) → V} {Q : Nat → Nat → Prop}
     {Dom : Nat → (Nat → V) → V} {base : Nat} :
-    ∀ (l n : Nat) {R R' : FrameRelS V}, TeleAccF w Af Q Dom base l n R → R'.Sub R →
+    ∀ (l n : Nat) {R R' : FrameRel V}, TeleAccF w Af Q Dom base l n R → R'.Sub R →
       TeleAccF w Af Q Dom base l n R'
   | _, 0, _, _, _, _ => trivial
   | l, n + 1, _, _, ⟨h1, h2, h3, h4⟩, hs =>
@@ -59,7 +59,7 @@ theorem TeleAccF.anti {w : Nat} {Af : Nat → (Nat → V) → V} {Q : Nat → Na
 /-- `TeleAccF` reads the bounds from field `l` on only. -/
 theorem TeleAccF.congrAf {w : Nat} {Af Af' : Nat → (Nat → V) → V} {Q : Nat → Nat → Prop}
     {Dom : Nat → (Nat → V) → V} {base : Nat} :
-    ∀ (l n : Nat) {R : FrameRelS V}, (∀ l', l ≤ l' → Af l' = Af' l') →
+    ∀ (l n : Nat) {R : FrameRel V}, (∀ l', l ≤ l' → Af l' = Af' l') →
       TeleAccF w Af Q Dom base l n R → TeleAccF w Af' Q Dom base l n R
   | _, 0, _, _, _ => trivial
   | l, n + 1, _, h, ⟨h1, h2, h3, h4⟩ => by
@@ -67,7 +67,7 @@ theorem TeleAccF.congrAf {w : Nat} {Af Af' : Nat → (Nat → V) → V} {Q : Nat
     exact ⟨h1, h2, h3, TeleAccF.congrAf (l + 1) n (fun l' hl' => h l' (by omega)) h4⟩
 
 /-- The relation under `n` fields from field `l`. -/
-def underTeleF (Dom : Nat → (Nat → V) → V) (base : Nat) : Nat → Nat → FrameRelS V → FrameRelS V
+def underTeleF (Dom : Nat → (Nat → V) → V) (base : Nat) : Nat → Nat → FrameRel V → FrameRel V
   | _, 0, R => R
   | l, n + 1, R => underTeleF Dom base (l + 1) n (R.underBoth (base + l) (Dom l))
 
@@ -110,7 +110,7 @@ theorem blockFrame_hole {nP k : Nat} {ps hs pre : List V} {i : Nat} (h1 : nP ≤
 
 /-- **A relation on hole lists, on the frames** of the parameters `ps` and the earlier fields
 `pre`. -/
-def liftRel (nP k : Nat) (ps pre : List V) (R : HoleRel V) : FrameRelS V :=
+def liftRel (nP k : Nat) (ps pre : List V) (R : HoleRel V) : FrameRel V :=
   fun σ σ' => ∃ hs hs', R hs hs' ∧ σ = blockFrame nP k ps hs pre ∧ σ' = blockFrame nP k ps hs' pre
 
 /-! ## The bridge onto hole lists -/
@@ -122,11 +122,11 @@ theorem teleAccS_of_teleAccF {w nP k : Nat} {ps : List V} {Af : Nat → (Nat →
     (hQ : ∀ i n, Q i n → nP ≤ i ∧ i < nP + k ∧ Q' (i - nP) n) :
     ∀ (l n : Nat) (pre : List V) (R : HoleRel V), pre.length = l →
       TeleAccF w Af Q Dom (nP + k) l n (liftRel nP k ps pre R) →
-      TeleAccS w (fun l pre hs => Af l (blockFrame nP k ps hs pre)) Q'
+      TeleAcc w (fun l pre hs => Af l (blockFrame nP k ps hs pre)) Q'
         (fun l pre hs => Dom l (blockFrame nP k ps hs pre)) l n pre R
   | _, 0, _, _, _, _ => trivial
   | l, n + 1, pre, R, hl, ⟨hacc, hsz, hdom, hrest⟩ => by
-    have hholds : ∀ (hs : List V) (o : OccS V), Q o.1 o.2.1.length →
+    have hholds : ∀ (hs : List V) (o : Occ V), Q o.1 o.2.1.length →
         (HoldsF (blockFrame nP k ps hs pre) o ↔ HoldsS hs (o.1 - nP, o.2)) := by
       intro hs o hq
       obtain ⟨h1, h2, -⟩ := hQ _ _ hq
@@ -158,7 +158,7 @@ def TMent (nP k : Nat) (ord : Nat → Bool) (l i : Nat) : Prop :=
 and two field lists agreeing at the ordinary slots (`fitAcc_holes`'s `hAf`/`hF`). -/
 theorem invOnF_tagr {nP k : Nat} {ord : Nat → Bool} {l : Nat} {a : (Nat → V) → V}
     (h : InvOnF (TMent nP k ord l) a) (ps : List V) :
-    ∀ pre pre' hs hs', pre.length = l → TAgrS ord pre pre' →
+    ∀ pre pre' hs hs', pre.length = l → TAgr ord pre pre' →
       a (blockFrame nP k ps hs pre) = a (blockFrame nP k ps hs' pre') := by
   intro pre pre' hs hs' hl hag
   refine h _ _ fun i hi => ?_
@@ -173,7 +173,7 @@ theorem invOnF_tagr {nP k : Nat} {ord : Nat → Bool} {l : Nat} {a : (Nat → V)
 /-- **The frames two fitting field lists reach are related under the fields**: the lifted
 relation, under `n` fields of the flat telescope read at the frames. -/
 theorem underTeleF_fit {nP k : Nat} {ps : List V} {Dom : Nat → (Nat → V) → V}
-    {R : FrameRelS V} :
+    {R : FrameRel V} :
     ∀ (l n : Nat) (pre fs : List V) (hs hs' : List V), pre.length = l →
       R (blockFrame nP k ps hs pre) (blockFrame nP k ps hs' pre) →
       FitsS (teleOfDom (fun l pre hs => Dom l (blockFrame nP k ps hs pre)) hs l n pre) fs →

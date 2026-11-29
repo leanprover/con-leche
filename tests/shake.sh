@@ -83,7 +83,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 ROOTS="ConLeche.MainTheorem ConLeche.Verify.Cached ConLeche.Model ConLeche.Semantics ConLeche.Complete
-       ConLeche.SetModel ConLeche.Term ConLeche ConLeche.PinGen.Certs Main"
+       ConLeche.SetModel ConLeche ConLeche.PinGen.Certs Main"
 
 # `lake build` leaves out the pin generator's modules, which both halves
 # read (`ConLeche.PinGen.Certs` is a shake root; the census imports every

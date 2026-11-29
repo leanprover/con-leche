@@ -13,12 +13,12 @@ public section
 The step of the modular theorem (`ConLeche/Modular.lean`): a module's own records, accepted from
 its context one after another by the pure fold's step (`PureRun`), carry a covered model of the
 context to one of the module's own environment that keeps every context value and every proof the
-point (`ProofLeavesS`, `pureRun_proofs`; along the cached fold's run, `declsRun_proofs`, which is
+point (`ProofLeaves`, `pureRun_proofs`; along the cached fold's run, `declsRun_proofs`, which is
 a pure one by `DeclsRun.pureRun`).  Each record is the fold's step (`declStepS`): it keeps the
 prefix's values, and every new proof is the point.
 
-**Task NOTERM (temporary)**: the step of an inductive block is the inductive tier's contract
-(`hind : IndTierS V`, `Model/Fold.lean`), a hypothesis here until it is discharged.
+The step of an inductive block is the inductive tier's contract
+(`hind : IndTier V`, `Model/Fold.lean`; `Model.indTier`).
 -/
 
 namespace ConLeche.Model.Modular
@@ -43,11 +43,11 @@ theorem find?_pushDelta_isSome {E : Env} {L : List ConstantInfo} {Q : List ProjT
 /-- **A module's own records, installed on its context's model** (see the module docstring): a
 covered model of the context, with the `Nat` facts and every proof the point, carries along a run
 of the pure fold to one at its end that keeps every context value. -/
-theorem pureRun_proofs (hind : IndTierS V) :
+theorem pureRun_proofs (hind : IndTier V) :
     ∀ {ds : List Declaration} {E E' : Env}, PureRun pins ds E E' →
-    ∀ m : EnvModelS V E, LfpCover m [] → NatFacts E → ProofLeavesS E m.M →
-    ∃ m' : EnvModelS V E', AgreeOn E m.M m'.M ∧ LfpCover m' [] ∧ NatFacts E' ∧
-      ProofLeavesS E' m'.M := by
+    ∀ m : EnvModel V E, LfpCover m [] → NatFacts E → ProofLeaves E m.M →
+    ∃ m' : EnvModel V E', AgreeOn E m.M m'.M ∧ LfpCover m' [] ∧ NatFacts E' ∧
+      ProofLeaves E' m'.M := by
   intro ds E E' hrun
   induction hrun with
   | nil E =>
@@ -72,11 +72,11 @@ theorem pureRun_proofs (hind : IndTierS V) :
 
 /-- **The same, along an accepting run of the cached fold** from a canonical index: the run is a
 run of the pure fold (`DeclsRun.pureRun`). -/
-theorem declsRun_proofs (hind : IndTierS V) {ds : List Declaration} {p q : Nat × FEnv}
+theorem declsRun_proofs (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
     (hrun : DeclsRun .verified pins maxNatSize none ds p q) {E : Env} (hp : p.2 = mkFEnv E)
-    (m : EnvModelS V E) (hcov : LfpCover m []) (hN : NatFacts E) (hPL : ProofLeavesS E m.M) :
-    ∃ m' : EnvModelS V q.2.env, AgreeOn E m.M m'.M ∧ LfpCover m' [] ∧ NatFacts q.2.env ∧
-      ProofLeavesS q.2.env m'.M := by
+    (m : EnvModel V E) (hcov : LfpCover m []) (hN : NatFacts E) (hPL : ProofLeaves E m.M) :
+    ∃ m' : EnvModel V q.2.env, AgreeOn E m.M m'.M ∧ LfpCover m' [] ∧ NatFacts q.2.env ∧
+      ProofLeaves q.2.env m'.M := by
   have hE : p.2.env = E := by rw [hp]; rfl
   obtain ⟨hpure, -⟩ := DeclsRun.pureRun hrun (by rw [hE]; exact hp) (by rw [hE]; exact m.wf)
   rw [hE] at hpure

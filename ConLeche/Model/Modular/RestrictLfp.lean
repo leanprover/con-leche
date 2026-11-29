@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Modular.RestrictBase
-import ConLeche.Model.Env.CanonCrestS
+import ConLeche.Model.Env.CanonCrest
 
 public section
 
@@ -101,11 +101,11 @@ include S
 /-! ## The recorded blocks -/
 
 /-- **The context's recorded blocks**: each stored type former's source's blocks that list it. -/
-noncomputable def lfpList : List (LfpDatumS V) :=
+noncomputable def lfpList : List (LfpDatum V) :=
   C.consts.flatMap fun c =>
     (S.m c.name).lfpBlocks.filter fun D => c.isFormer && D.names.contains c.name
 
-theorem mem_lfpList {D : LfpDatumS V} (h : D ∈ S.lfpList) :
+theorem mem_lfpList {D : LfpDatum V} (h : D ∈ S.lfpList) :
     ∃ n cv caps, C.find? n = some (.indInfo cv caps) ∧ D ∈ (S.m n).lfpBlocks ∧ n ∈ D.names := by
   obtain ⟨c, hc, hD⟩ := List.mem_flatMap.mp h
   obtain ⟨hD, hn⟩ := List.mem_filter.mp hD
@@ -116,7 +116,7 @@ theorem mem_lfpList {D : LfpDatumS V} (h : D ∈ S.lfpList) :
   | indInfo cv caps => exact ⟨_, cv, caps, hf, hD, List.contains_iff_mem.mp hn.2⟩
   | _ => simp [ConstantInfo.isFormer] at hk
 
-theorem lfpList_of {D : LfpDatumS V} {n : Name} {cv : ConstantVal} {caps : IndCaps}
+theorem lfpList_of {D : LfpDatum V} {n : Name} {cv : ConstantVal} {caps : IndCaps}
     (hn : C.find? n = some (.indInfo cv caps)) (hD : D ∈ (S.m n).lfpBlocks)
     (hmem : n ∈ D.names) : D ∈ S.lfpList := by
   have hname : (ConstantInfo.indInfo cv caps).name = n := Env.find?_name hn
@@ -126,16 +126,16 @@ theorem lfpList_of {D : LfpDatumS V} {n : Name} {cv : ConstantVal} {caps : IndCa
     exact ⟨rfl, by rw [hname]; exact List.contains_iff_mem.mpr hmem⟩
 
 
-theorem member_getD {D : LfpDatumS V} {n : Name} (hD : D ∈ (S.m n).lfpBlocks) {mm : Nat}
+theorem member_getD {D : LfpDatum V} {n : Name} (hD : D ∈ (S.m n).lfpBlocks) {mm : Nat}
     (hmm : mm < D.k) : D.member mm ∈ D.names := by
   have hl : mm < D.names.length := by rw [(S.cover n).len D hD]; exact hmm
-  simp only [LfpDatumS.member, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl,
+  simp only [LfpDatum.member, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl,
     Option.getD_some]
   exact List.getElem_mem _
 
 /-- **A recorded block's members and constructors are block names.** -/
 theorem blockNames {n : Name} {cvn : ConstantVal} {capsn : IndCaps}
-    (hfn : C.find? n = some (.indInfo cvn capsn)) {D : LfpDatumS V}
+    (hfn : C.find? n = some (.indInfo cvn capsn)) {D : LfpDatum V}
     (hD : D ∈ (S.m n).lfpBlocks) (hmem : n ∈ D.names) :
     (∀ mm, mm < D.k → BlockName C E R n (D.member mm)) ∧
       ∀ c, c < D.k → ∀ j, j < D.nctors c → BlockName C E R n (D.ctorName c j) := by
@@ -145,7 +145,7 @@ theorem blockNames {n : Name} {cvn : ConstantVal} {capsn : IndCaps}
   obtain ⟨mm₀, hmm₀, hn₀⟩ := List.getElem_of_mem hmem
   have hk : mm₀ < D.k := by rw [← hcov.len D hD]; exact hmm₀
   have hmem₀ : D.member mm₀ = n := by
-    simp [LfpDatumS.member, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmm₀, hn₀]
+    simp [LfpDatum.member, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmm₀, hn₀]
   have hall := hcov.all D hD mm₀ hk cvn capsn (by rw [hmem₀]; exact hEn)
   have hallR := ((S.scopeR hfn).2.2.2.1 cvn capsn rfl).1
   have hmR : ∀ mm, mm < D.k → ((R n).find? (D.member mm)).isSome = true := fun mm hmm =>
@@ -177,24 +177,23 @@ theorem btypeR {n d : Name} (hn : (C.find? n).isSome = true) (h : BlockName C E 
     ci.toConstantVal.type.constsResolve (R n) = true :=
   S.deepType hn h.1 (bfwd h hf) hk
 
-/-- **A recorded block's clauses hold at the context** (`LfpOkS.transport`'s restriction twin):
+/-- **A recorded block's clauses hold at the context** (`LfpOk.transport`'s restriction twin):
 the clause reads the model at the block's names, read alike; the records read the stored
 inductives, stored identically, and their types, read alike. -/
-theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOkS C MC D := by
+theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOk C MC D := by
   intro D hDl
   obtain ⟨n, cvn, capsn, hfn, hD, hmem⟩ := S.mem_lfpList hDl
   have hn := isSome_of hfn
   obtain ⟨hbm, hbc⟩ := S.blockNames hfn hD hmem
   have hwid := (S.cover n).wid D hD
-  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩, hfp⟩ := (S.m n).lfp_ok D hD
+  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := (S.m n).lfp_ok D hD
   have hck : ∀ c, c < D.N → c < D.k := fun c hc => hwid ▸ hc
   have hM := S.agree hn
   refine ⟨hL.congr (fun mm hmm => S.leaf n hn _ (hbm mm hmm).1)
       (fun c hc j hj => S.leaf n hn _ (hbc c (hck c hc) j hj).1),
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_, ⟨hnk, fun c hc j hj => ?_⟩,
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩,
-    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩,
-    fun mm hmm cv caps hf' hdh ψ ps hp => ?_⟩
+    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩⟩
   · obtain ⟨cv, caps, hf⟩ := hst mm hmm
     exact ⟨cv, caps, bfwd (hbm mm hmm) hf⟩
   · obtain ⟨cv, a, b, iT, hf⟩ := hstC c hc j hj
@@ -241,16 +240,9 @@ theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOkS C MC D := by
     refine List.map_congr_left fun a ha => (eval_congr_M hM _ ?_).symm
     exact constsResolve_getAppArgs _ (piBody_constsResolve _ (piBody_constsResolve _
       (S.btypeR hn (hbc c hc j hj) hf rfl))) a (List.mem_of_mem_drop ha)
-  · have hf : (E n).find? (D.member mm) = some (.indInfo cv caps) := by
-      rw [← (hbm mm hmm).2]; exact hf'
-    refine hfp mm hmm cv caps hf hdh ψ ps ?_
-    show FitsS (evalTele (S.m n).M ψ σ₀ D.nP ρ₀ cv.type) ps
-    rw [evalTele_congr_M hM _ _
-      (show cv.type.constsResolve (R n) = true from S.btypeR hn (hbm mm hmm) hf rfl)]
-    exact hp
 
 /-- **The context owns its recorded blocks' constructors**, as the source does. -/
-theorem lfpOwn {D : LfpDatumS V} (hDl : D ∈ S.lfpList) : LfpOwn C D := by
+theorem lfpOwn {D : LfpDatum V} (hDl : D ∈ S.lfpList) : LfpOwn C D := by
   obtain ⟨n, cvn, capsn, hfn, hD, hmem⟩ := S.mem_lfpList hDl
   have hn := isSome_of hfn
   obtain ⟨hbm, hbc⟩ := S.blockNames hfn hD hmem

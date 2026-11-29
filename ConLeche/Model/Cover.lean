@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Env.EnvModelS
+public import ConLeche.Model.Env.EnvModel
 
 public section
 
@@ -10,7 +10,7 @@ public section
 Charter item 2 ("the model needs only this least-fixed-point clause from each inductive").
 `LfpCover m ex`: every stored inductive but `Quot` and the names in `ex` (a block being
 installed: its formers are stored before its clause is recorded) is a member of a recorded
-block (`EnvModelS.lfpBlocks`), and every recorded block's names are distinct, as many as its
+block (`EnvModel.lfpBlocks`), and every recorded block's names are distinct, as many as its
 members, its members' stored `all` lists them, and it owns its members' constructors
 (`LfpOwn`).  The fold carries it beside the model (`Model/Fold.lean`); the uniform block
 install consumes it (a nested block's outside containers are recorded blocks).
@@ -18,7 +18,7 @@ install consumes it (a nested block's outside containers are recorded blocks).
 Coverage is model-free but for the recorded list: it reads the environment and
 `m.lfpBlocks` only (`LfpCover.ofLfpBlocks`).  The old step shapes (`CoverRel`, `CoverTo`,
 `CoverStep`, `CoverStepLeaf`, the funnel's `keepLfp`) are gone: on values a step's model is
-any `EnvModelS` at its result, and the fold re-reads coverage at it (`LfpCover.ext`,
+any `EnvModel` at its result, and the fold re-reads coverage at it (`LfpCover.ext`,
 `LfpCover.cons`, `LfpCover.addLfp`).
 
 `NatFacts` (moved here from `Model/Inductives/RunEnv.lean`) is the other model-free fact the
@@ -151,7 +151,7 @@ theorem nestContainer_cons {env : Env} {c₀ : ConstantInfo} {C : Name}
 
 /-- **A recorded block's constructor ownership** (`ContBlockOk.ctors`/
 `noCtors`, at the environment's own context). -/
-structure LfpOwn (env : Env) (D : LfpDatumS V) : Prop where
+structure LfpOwn (env : Env) (D : LfpDatum V) : Prop where
   ctors : ∀ c, c < D.k → ∃ nP' L, ConLeche.nestContainer (envCtx env) (D.member c)
       = some (nP', L) ∧
     L.length = D.nctors c ∧ ∀ j (hj : j < L.length),
@@ -187,7 +187,7 @@ structure LfpOwn (env : Env) (D : LfpDatumS V) : Prop where
 omit [SetTheory V] in
 /-- Ownership across a change of environment that keeps its members' and
 constructors' lookups, and every member's constructor list. -/
-theorem LfpOwn.monoOn {env env' : Env} {D : LfpDatumS V} (h : LfpOwn env D)
+theorem LfpOwn.monoOn {env env' : Env} {D : LfpDatum V} (h : LfpOwn env D)
     (hm : ∀ c, c < D.k → env'.find? (D.member c) = env.find? (D.member c))
     (hC : ∀ c, c < D.k → ∀ j, j < D.nctors c → env'.find? (D.ctorName c j) = env.find? (D.ctorName c j))
     (hnc : ∀ c, c < D.k → ConLeche.nestContainer (envCtx env') (D.member c)
@@ -212,7 +212,7 @@ theorem LfpOwn.monoOn {env env' : Env} {D : LfpDatumS V} (h : LfpOwn env D)
 omit [SetTheory V] in
 /-- Ownership across an extension that keeps every lookup and every
 recorded member's constructor list. -/
-theorem LfpOwn.mono {env env' : Env} {D : LfpDatumS V} (h : LfpOwn env D)
+theorem LfpOwn.mono {env env' : Env} {D : LfpDatum V} (h : LfpOwn env D)
     (hfwd : ∀ n ci, env.find? n = some ci → env'.find? n = some ci)
     (hnc : ∀ c, c < D.k → ConLeche.nestContainer (envCtx env') (D.member c)
       = ConLeche.nestContainer (envCtx env) (D.member c)) : LfpOwn env' D where
@@ -272,7 +272,7 @@ theorem hhead_ctor {env : Env} {ex : List Name} {c₀ : ConstantInfo} {cv : Cons
 omit [SetTheory V] in
 /-- **Ownership at a one-member block**, from its former, its stored
 constructor entries and their lookups. -/
-theorem lfpOwn_one {env : Env} {D : LfpDatumS V} {T : Name} {cv : ConstantVal}
+theorem lfpOwn_one {env : Env} {D : LfpDatum V} {T : Name} {cv : ConstantVal}
     {caps : ConLeche.IndCaps} {cs : List (ConstantVal × Nat × Nat)}
     (hk : D.k = 1) (hm : D.member 0 = T) (hf : env.find? T = some (.indInfo cv caps))
     (hcs : caps.ctors.filterMap (ctorLook env.find? T) = cs)
@@ -323,7 +323,7 @@ omit [SetTheory V] in
 right after its former's cons. -/
 theorem lfpOwn_former0 {env : Env} {c₀ : ConstantInfo}
     {cv : ConstantVal} {caps : ConLeche.IndCaps} (hc : c₀ = .indInfo cv caps)
-    (hcn : caps.ctors = []) {D : LfpDatumS V} (hk : D.k = 1)
+    (hcn : caps.ctors = []) {D : LfpDatum V} (hk : D.k = 1)
     (hm : D.member 0 = c₀.name) (hn : D.nctors 0 = 0) (hnd : cv.levelParams.Nodup)
     (hp : D.nP = caps.nparams) : LfpOwn ⟨c₀ :: env.consts, env.tables⟩ D := by
   subst hc
@@ -341,7 +341,7 @@ theorem lfpOwn_former0 {env : Env} {c₀ : ConstantInfo}
   rw [hcn]; rfl
 
 /-- **Coverage**, except at the names `ex`; with constructor ownership. -/
-structure LfpCover {env : Env} (mp : EnvModelS V env) (ex : List Name) : Prop where
+structure LfpCover {env : Env} (mp : EnvModel V env) (ex : List Name) : Prop where
   cover : ∀ n cv caps, env.find? n = some (.indInfo cv caps) → n ∉ ex →
     n ≠ ConLeche.quotName → ∃ D ∈ mp.lfpBlocks, ∃ mm, mm < D.k ∧ D.member mm = n
   nodup : ∀ D ∈ mp.lfpBlocks, D.names.Nodup
@@ -359,7 +359,7 @@ structure LfpCover {env : Env} (mp : EnvModelS V env) (ex : List Name) : Prop wh
   wid : ∀ D ∈ mp.lfpBlocks, D.N = D.k
 
 /-- **Coverage reads the model only through its recorded list.** -/
-theorem LfpCover.ofLfpBlocks {env : Env} {m m' : EnvModelS V env} {ex : List Name}
+theorem LfpCover.ofLfpBlocks {env : Env} {m m' : EnvModel V env} {ex : List Name}
     (h : LfpCover m ex) (hL : m'.lfpBlocks = m.lfpBlocks) : LfpCover m' ex where
   cover n cv caps hf hn hq := by rw [hL]; exact h.cover n cv caps hf hn hq
   nodup D hD := h.nodup D (hL ▸ hD)
@@ -370,7 +370,7 @@ theorem LfpCover.ofLfpBlocks {env : Env} {m m' : EnvModelS V env} {ex : List Nam
   wid D hD := h.wid D (hL ▸ hD)
 
 /-- The empty environment is covered, at any model recording no block. -/
-theorem lfpCover_empty {m : EnvModelS V Env.empty} (hL : m.lfpBlocks = []) : LfpCover m [] where
+theorem lfpCover_empty {m : EnvModel V Env.empty} (hL : m.lfpBlocks = []) : LfpCover m [] where
   cover := fun _ _ _ h => by
     rw [show Env.empty.find? _ = none from rfl] at h; exact nomatch h
   nodup := fun _ hD => by rw [hL] at hD; exact nomatch hD
@@ -381,14 +381,14 @@ theorem lfpCover_empty {m : EnvModelS V Env.empty} (hL : m.lfpBlocks = []) : Lfp
   wid := fun _ hD => by rw [hL] at hD; exact nomatch hD
 
 /-- A recorded member is stored as an inductive former. -/
-theorem LfpCover.member_find {env : Env} {mp : EnvModelS V env} {D : LfpDatumS V}
+theorem LfpCover.member_find {env : Env} {mp : EnvModel V env} {D : LfpDatum V}
     (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k) :
     ∃ cv caps, env.find? (D.member mm) = some (.indInfo cv caps) :=
   (mp.lfp_ok D hD).2.1.1 mm hmm
 
 /-- A recorded member's former lists a non-empty block. -/
-theorem LfpCover.all_ne {env : Env} {mp : EnvModelS V env} {ex : List Name}
-    (h : LfpCover mp ex) {D : LfpDatumS V} (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k)
+theorem LfpCover.all_ne {env : Env} {mp : EnvModel V env} {ex : List Name}
+    (h : LfpCover mp ex) {D : LfpDatum V} (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k)
     {cv : ConstantVal} {caps : ConLeche.IndCaps}
     (hf : env.find? (D.member mm) = some (.indInfo cv caps)) : caps.all ≠ [] := by
   rw [h.all D hD mm hmm cv caps hf]
@@ -402,8 +402,8 @@ theorem LfpCover.all_ne {env : Env} {mp : EnvModelS V env} {ex : List Name}
 kept, the recorded list kept, the new inductives exempt, the exemption
 list growing only by names fresh below, and every stored name's
 constructor list kept. -/
-theorem LfpCover.ext {env env' : Env} {mp : EnvModelS V env}
-    {mp' : EnvModelS V env'} {ex ex' : List Name} (h : LfpCover mp ex)
+theorem LfpCover.ext {env env' : Env} {mp : EnvModel V env}
+    {mp' : EnvModel V env'} {ex ex' : List Name} (h : LfpCover mp ex)
     (hL : mp'.lfpBlocks = mp.lfpBlocks)
     (hfwd : ∀ n ci, env.find? n = some ci → env'.find? n = some ci)
     (hback : ∀ n cv caps, env'.find? n = some (.indInfo cv caps) → n ∉ ex' →
@@ -444,8 +444,8 @@ theorem LfpCover.ext {env env' : Env} {mp : EnvModelS V env}
 grow by the new name, the new constant, if an inductive, is `Quot` or
 exempt, and, if a constructor, its head is pending or a former with an
 empty `all` (`Quot.mk`'s `Quot`). -/
-theorem LfpCover.cons {env : Env} {mp : EnvModelS V env} {c₀ : ConstantInfo}
-    {mp' : EnvModelS V ⟨c₀ :: env.consts, env.tables⟩} {ex ex' : List Name} (h : LfpCover mp ex)
+theorem LfpCover.cons {env : Env} {mp : EnvModel V env} {c₀ : ConstantInfo}
+    {mp' : EnvModel V ⟨c₀ :: env.consts, env.tables⟩} {ex ex' : List Name} (h : LfpCover mp ex)
     (hfresh : env.find? c₀.name = none) (hL : mp'.lfpBlocks = mp.lfpBlocks)
     (hex : ∀ n ∈ ex, n ∈ ex')
     (hni : ∀ cv caps, c₀ = .indInfo cv caps → c₀.name = ConLeche.quotName ∨ c₀.name ∈ ex')
@@ -480,12 +480,12 @@ theorem LfpCover.cons {env : Env} {mp : EnvModelS V env} {c₀ : ConstantInfo}
       · exact absurd h' hCex
       · exact absurd hnil (hall cv caps hf)
 
-/-- **The block's record** (`EnvModelS.addLfp`, `declBlock`'s step at
+/-- **The block's record** (`EnvModel.addLfp`, `declBlock`'s step at
 its constructors' environment): the block's members leave the
 exemption list, given its names distinct, one per member, listed as
 their formers' `all`, and its constructors owned. -/
-theorem LfpCover.addLfp {env : Env} {mp : EnvModelS V env} {ex : List Name}
-    (h : LfpCover mp ex) (D : LfpDatumS V) (hok : LfpOkS env mp.M D)
+theorem LfpCover.addLfp {env : Env} {mp : EnvModel V env} {ex : List Name}
+    (h : LfpCover mp ex) (D : LfpDatum V) (hok : LfpOk env mp.M D)
     (hnd : D.names.Nodup) (hlen : D.names.length = D.k)
     (hall : ∀ mm, mm < D.k → ∀ cv caps,
       env.find? (D.member mm) = some (.indInfo cv caps) → caps.all = D.names)
@@ -495,7 +495,7 @@ theorem LfpCover.addLfp {env : Env} {mp : EnvModelS V env} {ex : List Name}
     by_cases hD : n ∈ D.names
     · obtain ⟨mm, hmm, rfl⟩ := List.getElem_of_mem hD
       refine ⟨D, List.mem_cons_self, mm, hlen ▸ hmm, ?_⟩
-      simp [LfpDatumS.member, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmm]
+      simp [LfpDatum.member, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hmm]
     · have hn0 : n ∉ ex := fun h' => hn (List.mem_filter.mpr ⟨h', by simpa using hD⟩)
       obtain ⟨D', hD', rest⟩ := h.cover n cv caps hf hn0 hq
       exact ⟨D', List.mem_cons_of_mem _ hD', rest⟩
@@ -514,7 +514,7 @@ theorem LfpCover.addLfp {env : Env} {mp : EnvModelS V env} {ex : List Name}
   fresh := fun D' hD' mm hmm hin => by
     rcases List.mem_cons.mp hD' with rfl | h'
     · have hmem : D'.member mm ∈ D'.names := by
-        simp only [LfpDatumS.member, List.getD_eq_getElem?_getD,
+        simp only [LfpDatum.member, List.getD_eq_getElem?_getD,
           List.getElem?_eq_getElem (hlen ▸ hmm : mm < D'.names.length), Option.getD_some]
         exact List.getElem_mem _
       exact (List.mem_filter.mp hin).2 |> fun h2 => by simp [hmem] at h2
@@ -529,8 +529,8 @@ theorem LfpCover.addLfp {env : Env} {mp : EnvModelS V env} {ex : List Name}
     · exact h.wid D' h'
 
 /-- `LfpCover.addLfp` at a named result list. -/
-theorem LfpCover.addLfp_to {env : Env} {mp : EnvModelS V env} {ex ex'' : List Name}
-    (h : LfpCover mp ex) (D : LfpDatumS V) (hok : LfpOkS env mp.M D)
+theorem LfpCover.addLfp_to {env : Env} {mp : EnvModel V env} {ex ex'' : List Name}
+    (h : LfpCover mp ex) (D : LfpDatum V) (hok : LfpOk env mp.M D)
     (hnd : D.names.Nodup) (hlen : D.names.length = D.k)
     (hall : ∀ mm, mm < D.k → ∀ cv caps,
       env.find? (D.member mm) = some (.indInfo cv caps) → caps.all = D.names)
@@ -550,7 +550,7 @@ theorem nodup_one (n : Name) : [n].Nodup := by simp
 omit [SetTheory V] in
 /-- `LfpCover.addLfp`'s `all` premise at a one-member block: its former's
 stored `all`. -/
-theorem lfpAll_one {env' : Env} {D : LfpDatumS V} {n : Name} {c : ConstantInfo} (hk : D.k = 1)
+theorem lfpAll_one {env' : Env} {D : LfpDatum V} {n : Name} {c : ConstantInfo} (hk : D.k = 1)
     (hm : D.member 0 = n) (hf0 : env'.find? n = some c)
     (hc : ∀ cv caps, c = .indInfo cv caps → caps.all = D.names) :
     ∀ mm, mm < D.k → ∀ cv caps,

@@ -1,26 +1,26 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecAssembly
-public import ConLeche.Model.RecRulesConsS
-import ConLeche.Model.Env.CanonCrestS
+public import ConLeche.Model.RecRulesCons
+import ConLeche.Model.Env.CanonCrest
 
 public section
 
 /-!
 # The generated recursor stage, assembled on values (task NOTERM, wave B, L5 Gen bulk)
 
-`genRecStageS` — the recursors' stage's obligation `BlockRecStagedS` (`GenRecS.lean`) at the
+`genRecStage` — the recursors' stage's obligation `BlockRecStaged` (`GenRec.lean`) at the
 cons of the generated family (`consBlockRecsT`), from the family `Gm ψ` (`genFamOf` at the
-run's class data, `GenRecAssembly.lean`) and the rows a run gives of it (`GenRowsS`):
+run's class data, `GenRecAssembly.lean`) and the rows a run gives of it (`GenRows`):
 
-* `GenRowsS` — the rows, one field per obligation of `genRecStagedS`: the environment facts
+* `GenRows` — the rows, one field per obligation of `genRecStaged`: the environment facts
   (well formed, an extension, the recursors' names fresh), the new recursors' type rows (its
   stored type's value telescope and body are the family's, a graded type), the laws other than
   the fired ι contract at the recursors' model (`laws`: the cons transports), and per new
-  rule its rows (`GenRuleRowsS`), its grading, its `RecRuleExtraS` and `RecRuleFitS`;
-* `genRecStageS` — the stage from the rows: the old rules cross by `recRulesS_ext`, the new
+  rule its rows (`GenRuleRows`), its grading, its `RecRuleExtra` and `RecRuleFit`;
+* `genRecStage` — the stage from the rows: the old rules cross by `recRulesS_ext`, the new
   ones are `recRuleLawS_of` at `genRuleIota_of`, the recorded blocks cross by
-  `LfpOkS.transport`.
+  `LfpOk.transport`.
 
 The rows are discharged from the run in the files named at each field.
 -/
@@ -38,8 +38,8 @@ variable {V : Type w} [SetTheory V]
 `Gm` (per level assignment, its classes read in `mC`), the recursors' names `names`, their
 level parameters `lps` and their family positions `idx`; `M'` below is the recursors' model
 `genRecM mC.M names lps idx (fun ψ => (Gm ψ).fam (hS ψ))`. -/
-structure GenRowsS (envC env₃ : Env) (mC : EnvModelS V envC) {K : Nat} {nT : Nat → Nat}
-    (Gm : (Name → Nat) → GenFamS V mC.M K nT) (hS : ∀ ψ, (Gm ψ).Split)
+structure GenRows (envC env₃ : Env) (mC : EnvModel V envC) {K : Nat} {nT : Nat → Nat}
+    (Gm : (Name → Nat) → GenFam V mC.M K nT) (hS : ∀ ψ, (Gm ψ).Split)
     (names lps : List Name) (idx : Name → Nat) : Prop where
   /-- the post-recursor environment is well formed -/
   wf : ConLeche.EnvWF env₃
@@ -65,14 +65,14 @@ structure GenRowsS (envC env₃ : Env) (mC : EnvModelS V envC) {K : Nat} {nT : N
       WellDenotedTy (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ))
         (Level.assign lps vals) σ₀ ρ₀ ci.toConstantVal.type)
   /-- the laws but the fired ι contract cross to the recursors' model (the cons transports) -/
-  laws : RecRulesS env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) →
-    EnvLawsS V env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ))
+  laws : RecRules env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) →
+    EnvLaws V env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ))
   /-- every new rule: its family recursor, its rows, its grading, its extra facts, its fit -/
   rules : ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
     (rules : List RecRule), envC.find? n = none →
     env₃.find? n = some (.recInfo cv mI rP isK rules) → ∀ rl ∈ rules,
     idx n < K ∧ rP ≤ mI ∧
-    GenRuleRowsS env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) mC.M φ n cv mI
+    GenRuleRows env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) mC.M φ n cv mI
       rP rl Gm hS (idx n) ∧
     (∀ us : List Level, us.length = cv.levelParams.length →
       WellDenoted (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) φ σ₀ ρ₀
@@ -83,23 +83,23 @@ structure GenRowsS (envC env₃ : Env) (mC : EnvModelS V envC) {K : Nat} {nT : N
             (cv.type.instantiateLevelParams cv.levelParams us)) zs →
           WellDenoted (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) φ σ₀
             (pushList zs ρ₀) ((pins.getD i default).instantiateLevelParams cv.levelParams us))) ∧
-    RecRuleExtraS env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) φ n cv mI rP
+    RecRuleExtra env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) φ n cv mI rP
       isK rl ∧
-    RecRuleFitS env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) φ cv mI rP rl
+    RecRuleFit env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) φ cv mI rP rl
 
 /-- **THE GENERATED RECURSORS' STAGE, on values**: from the rows of the family. -/
-theorem genRecStageS {envC env₃ : Env} (mC : EnvModelS V envC) {K : Nat} {nT : Nat → Nat}
-    {Gm : (Name → Nat) → GenFamS V mC.M K nT} {hS : ∀ ψ, (Gm ψ).Split}
+theorem genRecStage {envC env₃ : Env} (mC : EnvModel V envC) {K : Nat} {nT : Nat → Nat}
+    {Gm : (Name → Nat) → GenFam V mC.M K nT} {hS : ∀ ψ, (Gm ψ).Split}
     {names lps : List Name} {idx : Name → Nat}
-    (h : GenRowsS envC env₃ mC Gm hS names lps idx) : BlockRecStagedS envC env₃ mC := by
+    (h : GenRows envC env₃ mC Gm hS names lps idx) : BlockRecStaged envC env₃ mC := by
   have hag : AgreeOn envC mC.M (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) :=
     agreeOn_recConsM h.fresh
-  have hrr : RecRulesS env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) :=
+  have hrr : RecRules env₃ (genRecM mC.M names lps idx fun ψ => (Gm ψ).fam (hS ψ)) :=
     recRulesS_ext h.ext mC.wf mC.laws.rec_ctors hag mC.laws.rec_rules
       fun φ n cv mI rP isK rules hf hn rl hrl => by
         obtain ⟨hc, hrP, hrows, hwd, hext, hfit⟩ := h.rules φ n cv mI rP isK rules hn hf rl hrl
         exact recRuleLawS_of hrP hwd (genRuleIota_of hc hrP hrows) hext hfit
-  exact genRecStagedS mC h.wf h.ext.find h.fresh h.types (h.laws hrr) fun D hD =>
-    LfpOkS.transport mC.wf hag (fun n ci hf _ => h.ext.find n ci hf) (mC.lfp_ok D hD)
+  exact genRecStaged mC h.wf h.ext.find h.fresh h.types (h.laws hrr) fun D hD =>
+    LfpOk.transport mC.wf hag (fun n ci hf _ => h.ext.find n ci hf) (mC.lfp_ok D hD)
 
 end ConLeche.Model

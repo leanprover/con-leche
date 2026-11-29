@@ -11,7 +11,7 @@ public section
 The two environments a pinned block's two installs reach — at the pins' own level-parameter
 names and at the record's (`RenRel`, `renRel_chain`) — and what a record's agreement with its
 pins says (`pinPairs_of_ok`, `pinAgrees_cv`, `pinRulesLF`).  Model-free; moved out of
-`Model/BasisAtBlock.lean` so that its value form (`Model/BasisAtBlockS.lean`) shares it (task
+`Model/BasisAtBlock.lean` so that its value form (`Model/BasisAtBlock.lean`) shares it (task
 NOTERM, L4).
 -/
 

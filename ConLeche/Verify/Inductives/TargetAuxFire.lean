@@ -3,7 +3,7 @@ module
 public import ConLeche.Verify.Inductives.NestedRead
 public import ConLeche.Kernel.Inductives.RecCheck
 public import ConLeche.Verify.Subst
-import ConLeche.Verify.Denote.TeleOpen
+import ConLeche.Verify.TeleOpen
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.DirectGen
 import ConLeche.Verify.AbstractRange

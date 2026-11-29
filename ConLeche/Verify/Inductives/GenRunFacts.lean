@@ -3,8 +3,8 @@ module
 public import ConLeche.Verify.Inductives.GenRecCons
 public import ConLeche.Kernel.Inductives.IotaEq
 public import ConLeche.Verify.Inductives.ClassGenReadFacts
-import ConLeche.Verify.Denote.TeleOpen
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.TeleOpen
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Subst
 import ConLeche.Verify.Inductives.DirectGen
 import ConLeche.Verify.Rules.InferBridge
