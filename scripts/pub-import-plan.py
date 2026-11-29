@@ -61,6 +61,9 @@ FALLBACK = {
 
 
 
+    # lane #8 preservation: ConLeche.Model.Modular.Sees -> ConLeche.Model.Modular.IsModel:
+    # Unknown identifier `EnvModel` (`:57`), `OffBase`, `EqReads` (re-exports consumed through it)
+    ('ConLeche.Model.Modular.Sees', 'ConLeche.Model.Modular.IsModel'),
     # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Verify.Inductives.StreamRecsInv: Unknown identifier `ConLeche.streamRecs` (`:618`)
     ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Verify.Inductives.StreamRecsInv'),
     # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Verify.Inductives.PosKeyLeaves: Unknown identifier `ConLeche.NodeLeafOk` (`:81`)

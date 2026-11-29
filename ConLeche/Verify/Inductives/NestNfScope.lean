@@ -6,7 +6,6 @@ public import ConLeche.Verify.Inductives.NestScope
 public import ConLeche.Verify.EnvWF
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Abstract
-import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Inductives.NestContInv

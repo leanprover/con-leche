@@ -5,7 +5,6 @@ public import ConLeche.Verify.Inductives.NestContInv
 public import ConLeche.Verify.EnvWF
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.InferLeaves
-import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.ReplaceApps
 
 public section

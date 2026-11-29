@@ -9,7 +9,6 @@ import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.InferLeaves
-import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Cached.Erase
 
 public section
