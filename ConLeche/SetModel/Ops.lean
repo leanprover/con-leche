@@ -236,10 +236,11 @@ theorem AppliesTo.mem {A f a : V} {B : V → V} (h : AppliesTo f a) (hf : f ∈�
 
 /-! ## The value-read regimes (task #342, L14a)
 
-The binder clauses of the reading `Expr.eval` (`ConLeche/IsModel.lean`).  The regime is not a datum but a
-property of the values: a function space is a truth value exactly when
-every fibre over the domain is one (`propN`), an abstraction is the
-point exactly when every body value over the domain is (`ptN`).  Over a
+The binder clauses of the reading `Expr.eval` (`ConLeche/IsModel.lean`).
+The regime is not a datum but a property of the values: a function
+space is a truth value exactly when every fibre over the domain is one
+(`propN`), an abstraction is the point exactly when every body value
+over the domain is (`ptN`).  Over a
 nonempty domain this is the regime the binder's codomain sort gives;
 over an empty domain both read "proposition": the function space is
 `{pt}`, the abstraction the point. -/
