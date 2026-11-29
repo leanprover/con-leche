@@ -26,15 +26,15 @@
 
 >>> whitepaper/sections/01-introduction.typ
 
-== ConLeche/Model/PureChecker.lean#L31-L34
-    31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L32-L35
+    32  theorem model_exists (V : Type w) [SetTheory V]
+    33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
+    34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/IsModel.lean#L212-L213
-   212  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   213      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L217-L218
+   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   218      (C : ConstantInfo → Prop) : Prop :=
 
 == ConLeche/MainTheorem.lean#L109-L120
    109  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
@@ -131,7 +131,7 @@
     43    /-- `let x : ty := v; b`.  Kept as Lean stores it: the
     44    checker substitutes the value (`Red.zeta`, `Infer.letE`), and the
     45    interpretation reads the body at the value's value, ignoring the type
-    46    (`Interp.lean`), as con-leche's `Denotes` `let` rule does. -/
+    46    (`Interp.lean`), as con-leche's `Expr.eval` `letE` clause does. -/
     47    | letE (ty v b : Expr)
     48    deriving DecidableEq
 
@@ -1870,9 +1870,9 @@
   2281  
   2282  end
 
-== ConLeche/Model/Rules/Sound.lean#L77-L78
-    77  theorem red_sound (hin : RulesInputs V m φ) :
-    78      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m φ d e e'
+== ConLeche/Model/Rules/Sound.lean#L42-L43
+    42  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
+    43      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
 == whitepaper/Fragment/Sound.lean#L111-L125
    111  theorem beta_sound {Γ : List Expr} {A b a : Expr} :
@@ -2846,31 +2846,27 @@
    318        WellDenoted M φ ρ (v.instL ci.lparams ls) ∧
    319        interp M φ ρ (v.instL ci.lparams ls) = M c (ls.map (Level.eval φ))
 
-== ConLeche/Model/Env/EnvModelM.lean#L229-L252
-   229  structure EnvModelM (env : Env) where
-   230    /-- the environment carrier, contained -/
-   231    base2 : EnvModel V env
-   232    /-- every stored type reads, at every ground assignment -/
-   233    type_reads : ∀ c ∈ env.consts, ∀ ψ : Name → Nat,
-   234      ∃ ta : Term,
-   235        denote base2.acval env ψ 0 c.toConstantVal.type = some ta
-   236    /-- the stored types' readings are graded types -/
-   237    type_wellDenotedTy : ∀ c ∈ env.consts, ∀ (ψ : Name → Nat) (ta : Term),
-   238      denote base2.acval env ψ 0 c.toConstantVal.type = some ta →
-   239      ∀ ρ : Nat → V, WellDenotedTy V ρ ta
-   240    /-- stored constants inhabit their types' readings (a projection
-   241    table's constant type is the closed dummy `Sort 1` and its leaf is
-   242    `Sort 0`, so the row holds of tables too; that a table is not a term
-   243    is `inferTypeCore`'s own rejection of a `.const` naming one) -/
-   244    mem_type : ∀ c ∈ env.consts,
-   245      ∀ (ψ : Name → Nat) (ta : Term),
-   246      denote base2.acval env ψ 0 c.toConstantVal.type = some ta →
-   247      ∀ ρ : Nat → V,
-   248        interp V ρ (base2.acval c.name ψ) ∈ˢ interp V ρ ta
-   249    /-- stored definition and theorem values read, to the constant's own
-   250    leaf (existence) -/
-   251    defn_reads : AcvalDefnInst base2
-   252    /-- the two `Nat`-literal head facts, at every assignment -/
+== ConLeche/Model/Env/EnvModel.lean#L68-L87
+    68  structure EnvModel (env : Env) where
+    69    /-- the shared, model-free environment well-formedness -/
+    70    wf : EnvWF env
+    71    /-- the model: a set per constant per list of level values -/
+    72    M : Name → List Nat → V
+    73    /-- every stored constant's type is a graded type holding it, at every level values -/
+    74    const_ty : ∀ n ci, env.find? n = some ci →
+    75      ∀ vals : List Nat, vals.length = ci.toConstantVal.levelParams.length →
+    76        WellDenotedTy M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
+    77            ci.toConstantVal.type ∧
+    78          M n vals ∈ˢ eval M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
+    79            ci.toConstantVal.type
+    80    /-- every stored definition is its graded value, at every level values — of any length
+    81    (`Level.assign` reads a missing value as `0`): a use at the wrong level count, which `eval`
+    82    reads as junk, reads the value too, so a δ-step the checker takes without an arity check
+    83    (`unwrapIdDefs`) is sound -/
+    84    defn : ∀ n cv value hint, env.find? n = some (.defnInfo cv value hint) →
+    85      ∀ vals : List Nat,
+    86        M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
+    87          WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
 
 == whitepaper/Fragment/EnvModel.lean#L366-L375
    366  /-- The empty environment has a model: any assignment, vacuous laws. -/
@@ -2900,19 +2896,19 @@
    142    obtain ⟨hw, he⟩ := m.unfold c ci v hfind hv φ ρ ls hls
    143    exact ⟨hw, by rw [interp_const, he]⟩
 
-== ConLeche/Model/Rules/RedSound.lean#L252-L253
-   252  theorem Red.delta_soundU (hin : RulesInputs V m φ) {d : Nat} {e e' : Expr}
-   253      (h : ConLeche.unfoldDefinition env e = some e') : RedSemU m φ d e e' := by
+== ConLeche/Model/Rules/RedSound.lean#L168-L169
+   168  theorem Red.delta_soundU {env : Env} (m : EnvModel V env) {d : Nat} {e e' : Expr}
+   169      (h : ConLeche.unfoldDefinition env e = some e') : RedSemU m.M φ d e e' := by
 
 == whitepaper/Fragment/Sound.lean#L170-L172
    170  theorem const_sound [LevelOracle] {Γ : List Expr} {c : Name} {ls ls' : List Level}
    171      (h : Level.eqList ls ls' = true) : DefEqSem m φ Γ (.const c ls) (.const c ls') :=
    172    fun _ _ _ _ _ _ => by simp [(Level.eqList_iff ls ls').mp h φ]
 
-== ConLeche/Model/Rules/DefEqSound.lean#L70-L72
-    70  theorem DefEq.const_soundU {d : Nat} {n : Name} {us us' : List Level}
-    71      (h : Level.isEquivList us us' = some true) :
-    72      DefEqSemU m φ d (.const n us) (.const n us') := by
+== ConLeche/Model/Rules/DefEqSound.lean#L46-L48
+    46  theorem DefEq.const_soundU {d : Nat} {n : Name} {us us' : List Level}
+    47      (h : Level.isEquivList us us' = some true) :
+    48      DefEqSemU M φ d (.const n us) (.const n us') := fun _ _ _ _ _ _ _ => by
 
 == whitepaper/Fragment/Sound.lean#L267-L272
    267  theorem const_sound {Γ : List Expr} {c : Name} {ls : List Level} {ci : ConstInfo}
@@ -2922,13 +2918,12 @@
    271    obtain ⟨hw, hT, hmem⟩ := m.type_ok c ci hfind φ ρ ls hls
    272    exact ⟨trivial, hw, hT, hmem⟩
 
-== ConLeche/Model/Rules/InferSound.lean#L210-L215
-   210  theorem Infer.const_sound (hin : RulesInputs V m φ) {g : Grade} {d : Nat}
-   211      {n : Name} {us : List Level} {ci : ConLeche.ConstantInfo}
-   212      (hf : env.find? n = some ci)
-   213      (hus : us.length = ci.toConstantVal.levelParams.length) :
-   214      InferSem m φ g d (.const n us)
-   215        (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us) := by
+== ConLeche/Model/Rules/InferSound.lean#L69-L73
+    69  theorem Infer.const_sound {env : Env} (m : EnvModel V env) {d : Nat} {n : Name}
+    70      {us : List Level} {ci : ConLeche.ConstantInfo} (hf : env.find? n = some ci)
+    71      (hus : us.length = ci.toConstantVal.levelParams.length) :
+    72      InferSemFull m.M φ d (.const n us)
+    73        (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us) := by
 
 == whitepaper/Fragment/InstallDef.lean#L351-L356
    351  /-- **Installing a definition preserves having a model.**  The new
@@ -2938,10 +2933,12 @@
    355      (m : EnvModel V env) (hok : DefOk env c ci) :
    356      ∃ m' : EnvModel V (env.add c ci), (∀ n, (env.find? n).isSome → ∀ ls, m'.M n ls = m.M n ls) ∧
 
-== ConLeche/Model/Install.lean#L353-L355
-   353  theorem declStep_preserves_of_cons (mp : EnvModelM V env)
-   354      {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-   355      (hfresh : env.find? c₀.name = none)
+== ConLeche/Model/Fold.lean#L440-L444
+   440  theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+   441      {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {env₂ : Env}
+   442      (hR : DeclDefnRun env cv value hint env₂) (hwf₂ : EnvWF env₂)
+   443      (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
+   444      StepS V env m.M env₂ := by
 
 == whitepaper/Fragment/InstallDef.lean#L267-L270
    267  
@@ -3980,61 +3977,52 @@
    173  `ConLeche/SetModel/Access.lean`. -/
    174  theorem closedFam_zero {Φ : (ι → V) → ι → V} (hmaps : MapsFam 0 Φ) : ∃ L, IsClosedFam 0 Φ L := by
 
-== ConLeche/Model/Env/LfpHoleOp.lean#L104-L106
-   104  /-- **The hole operator**: the block operator at the hole chains. -/
-   105  @[expose] noncomputable def holeOp (ψ : Name → Nat) (ρp : Nat → V) : (Nat → V) → Nat → V :=
-   106    blockPhiG D.N (D.w ψ) ρp (fun c => D.u c ψ) (fun c => D.ids c ψ) (D.holeChains ψ)
+== ConLeche/Model/Env/LfpHoleOp.lean#L123-L125
+   123  /-- **The hole operator**: component `c` is the family of its fibres over its index-tuple set. -/
+   124  @[expose] noncomputable def holeOp (ψ : Name → Nat) (ps : List V) (X : Nat → V) (c : Nat) : V :=
+   125    famOf (D.holeFib ψ ps X c) (D.idx ψ ps c)
 
-== ConLeche/Semantics/Inductives/HoleMono.lean#L71-L73
-    71  /-- **Hole-free**: the reading is the same at related frames. -/
-    72  def ConstOn (R : FrameRel V) (a : Term) : Prop :=
-    73    ∀ ρ ρ', R ρ ρ' → interp V ρ a = interp V ρ' a
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L127-L128
+   127  /-- **Hole-free**: the reading is the same at related frames. -/
+   128  def ConstOnF (R : FrameRel V) (a : (Nat → V) → V) : Prop := ∀ σ σ', R σ σ' → a σ = a σ'
 
-== ConLeche/Semantics/Inductives/HoleMono.lean#L130-L139
-   130  /-- **`pi`**: a Π-type with a hole-free domain and a positive codomain
-   131  is positive, as soon as its fibres are types at both frames (the
-   132  grading of the walked field: "not pt" source (1)) — `piV` is monotone in
-   133  fibres that are types (`piV_subset_mono`: a truth value included in a
-   134  type is a truth value, and a type with a fibre that is not one is
-   135  strict there). -/
-   136  theorem MonoOn.pi {R : FrameRel V} {A B : Term} (hA : ConstOn R A)
-   137      (hB : MonoOn (R.under A) B)
-   138      (hT : ∀ ρ ρ', R ρ ρ' → (∀ x, x ∈ˢ interp V ρ A → IsTy (interp V (cons x ρ) B)) ∧
-   139        (∀ x, x ∈ˢ interp V ρ' A → IsTy (interp V (cons x ρ') B))) :
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L172-L177
+   172  /-- **`pi`**: a Π with a hole-free domain and a positive codomain is positive, its fibres types
+   173  at both frames. -/
+   174  theorem MonoOnF.pi {R : FrameRel V} {d : Nat} {D B : (Nat → V) → V} (hD : ConstOnF R D)
+   175      (hB : MonoOnF (R.under d D) B)
+   176      (hT : ∀ σ σ', R σ σ' → (∀ x, x ∈ˢ D σ → IsTy (B (setF σ d x))) ∧
+   177        (∀ x, x ∈ˢ D σ' → IsTy (B (setF σ' d x)))) :
 
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L233-L243
-   233  /-- **Π over a hole-free domain**: the support of a member over a small
-   234  domain is the glued supports of its values, the body's items one binder
-   235  down (the bound variable is no admissible position); a member over a
-   236  domain that is not small (`w ≠ 0`) is the point, whose membership needs
-   237  no item (`PtOn`).  At the target frame the member lies in the Π by
-   238  `mem_piV_of_app`, the fibres at both frames being types (`hT`, the
-   239  grading: "not pt" source (1)). -/
-   240  theorem AccOn.pi {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {D B : Term}
-   241      (hD : ConstOn R D)
-   242      {Bb : (Nat → V) → V} (hB : AccOn w (shiftQ Q) (R.underBoth D) Bb B)
-   243      (hT : FibTyOn R D B) (hP : w ≠ 0 → PtOn (R.underBoth D) B) :
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L343-L350
+   343  /-- **Π over a hole-free domain** (the old `AccOn.pi`): the support of a member over a small
+   344  domain is the glued supports of its values (no admissible item names the bound level, `hQd`);
+   345  a member over a domain that is not small is the point, whose membership needs no item. -/
+   346  theorem AccOnF.pi {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {d : Nat}
+   347      (hQd : ∀ i n, Q i n → i ≠ d) {D B : (Nat → V) → V} (hD : ConstOnF R D)
+   348      {Bb : (Nat → V) → V} (hB : AccOnF w Q (R.underBoth d D) Bb B)
+   349      (hT : FibTyOnF R d D B) (hP : w ≠ 0 → PtOnF (R.underBoth d D) B) :
+   350      AccOnF w Q R (piBoundF w d D Bb) (piF d D B) := by
 
-== ConLeche/Semantics/Inductives/HoleMono.lean#L158-L162
-   158  /-- **`holeApp`**: a hole applied to hole-free arguments, at its full
-   159  arity, is positive. -/
-   160  theorem MonoOn.holeApp {R : FrameRel V} {h : Nat} {es : List Term}
-   161      (hh : HoleOn R h es.length) (hes : ∀ e ∈ es, ConstOn R e) :
-   162      MonoOn R (Term.mkAppN (.bvar h) es) := by
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L192-L195
+   192  /-- **`holeApp`**: a hole applied to hole-free arguments, at its full arity, is positive. -/
+   193  theorem MonoOnF.holeApp {R : FrameRel V} {h : Nat} {es : List ((Nat → V) → V)}
+   194      (hh : HoleOnF R h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
+   195      MonoOnF R (holeAppF h es) := by
 
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L321-L324
-   321  /-- **A member hole at its full arity, at hole-free arguments.** -/
-   322  theorem AccOn.holeApp {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {h : Nat}
-   323      {es : List Term} (hQ : Q h es.length) (hes : ∀ e ∈ es, ConstOn R e) :
-   324      AccOn w Q R (fun _ => unitSet) (Term.mkAppN (.bvar h) es) := by
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L416-L419
+   416  /-- **A member hole at its full arity, at hole-free arguments.** -/
+   417  theorem AccOnF.holeApp {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {h : Nat}
+   418      {es : List ((Nat → V) → V)} (hQ : Q h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
+   419      AccOnF w Q R (fun _ => unitSet) (holeAppF h es) := by
 
-== ConLeche/Model/Inductives/BlockAccRunCont.lean#L311-L316
-   311  frame**, with a bound that is a set of the level at a `Type`-valued one
-   312  — whence the operator's accessibility, (W) and monotonicity: the block theorem with the
-   313  container rules read at the walk's carrier (coverage) and the walk
-   314  context's sort (the block's level). -/
-   315  theorem blockAcc_of_run
-   316      {env : Env} (mp : EnvModelM V env) {d : BlockData V} {lps : List Name} {p₁ : BlockShape} {isRec : Bool} {p : BlockShape}
+== ConLeche/Model/Inductives/BlockAcc.lean#L439-L444
+   439  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
+   440  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
+   441  every member constructor read along the datum's accessibility relation at a model `m₁` of the
+   442  formers' environment (its container rules by a kit `K`, read at a non-flat field only), and the
+   443  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
+   444  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
 
 == ConLeche/SetModel/Access.lean#L56-L63
     56  /-- **`A`-accessibility** of an operator from `kI`-tuples over `IsI` to
@@ -4046,21 +4034,17 @@
     62        ∀ X', InTupleSpace w kI IsI X' → (∀ a, a ∈ˢ B → InTup kI IsI X' (g a)) →
     63          x ∈ˢ app (Φ X' m) i
 
-== ConLeche/Model/Env/BlockLfp.lean#L527-L531
-   527  /-- **The operator is monotone**, from its accessibility (`AccW.mono`). -/
-   528  theorem mono (h : LfpClause acval D) {ψ : Name → Nat} {ρp : Nat → V}
-   529      (hsat : Sat V (D.params ψ).reverse ρp) :
-   530      MonoTuple (D.w ψ) D.N (D.idx ψ ρp) (D.Φ ψ ρp) :=
-   531    (h.acc ψ ρp hsat).mono
+== ConLeche/Model/Env/Lfp.lean#L260-L263
+   260  /-- **The operator is monotone.** -/
+   261  theorem mono (h : LfpClause M D) {ψ : Name → Nat} {ps : List V} (hp : FitsS (D.params ψ) ps) :
+   262      MonoTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) :=
+   263    (h.acc ψ ps hp).mono
 
-== ConLeche/Model/Env/BlockLfp.lean#L466-L472
-   466    /-- **the constructors' fields are small** at a `Type`-valued block, at
-   467    every hole frame of the tuple space (the frame walk of a container reads its constructors' fields along the
-   468    accessibility relation, which supports small elements only — the
-   469    install's own `FieldsOkB`, recorded) -/
-   470    fieldsOk : ∀ (ψ : Name → Nat) (ρp : Nat → V), Sat V (D.params ψ).reverse ρp → D.w ψ ≠ 0 →
-   471      ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ρp) X → ∀ c, c < D.N → ∀ j, j < D.nctors c →
-   472        FieldsOkB (D.w ψ) (D.frame ψ ρp X) (D.fields ψ c j)
+== ConLeche/Model/Env/Lfp.lean#L212-L215
+   212    /-- the constructors' fields are small at a `Type`-valued block, at every tuple of the space -/
+   213    fieldsOk : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps → D.w ψ ≠ 0 →
+   214      ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X → ∀ c, c < D.N → ∀ j, j < D.nctors c →
+   215        TeleIn (D.w ψ) (D.fields ψ c j ps (D.holes ψ ps X))
 
 == whitepaper/Fragment/LfpSet.lean#L64-L67
     64  /-- A **closed family** of `Φ`: in the universe, and a pre-fixed point.
@@ -4328,15 +4312,13 @@
     86          (fun x => ∀ X, IsClosedTuple w k Is Φ X → x ∈ˢ app (X m) i))) (Is m)
     87      else famOf (fun _ => empty) (Is m)
 
-== ConLeche/Model/Env/BlockLfp.lean#L404-L411
-   404    /-- **`Φ` maps the tuple space into itself** -/
-   405    maps : ∀ (ψ : Name → Nat) (ρp : Nat → V), Sat V (D.params ψ).reverse ρp →
-   406      MapsTuple (D.w ψ) D.N (D.idx ψ ρp) (D.Φ ψ ρp)
-   407    /-- **the hole fit is accessible**, with a bound of the level at a
-   408    `Type`-valued block (task #327): the operator's accessibility, (W) and
-   409    monotonicity, and the fit's growth follow at every level -/
-   410    fitAcc : ∀ (ψ : Name → Nat) (ρp : Nat → V), Sat V (D.params ψ).reverse ρp →
-   411      ∃ A, (D.w ψ ≠ 0 → A ∈ˢ (tg (D.w ψ) : V)) ∧ D.FitAcc ψ ρp A
+== ConLeche/Model/Env/Lfp.lean#L170-L175
+   170    /-- `Φ` maps the tuple space into itself -/
+   171    maps : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps →
+   172      MapsTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps)
+   173    /-- the hole fit is accessible, with a bound of the level at a `Type`-valued block -/
+   174    fitAcc : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps →
+   175      ∃ A, (D.w ψ ≠ 0 → A ∈ˢ (tg (D.w ψ) : V)) ∧ D.FitAcc ψ ps A
 
 == ConLeche/SetModel/Access.lean#L298-L303
    298  theorem AccW.closed {w k : Nat} {Is : Nat → V} {Φ : (Nat → V) → Nat → V}
@@ -4346,31 +4328,29 @@
    302    · obtain ⟨A, hA, hacc⟩ := h
    303      exact closed_of_acc hw (hA hw) hmaps hacc
 
-== ConLeche/Model/Env/BlockLfp.lean#L527-L531
-   527  /-- **The operator is monotone**, from its accessibility (`AccW.mono`). -/
-   528  theorem mono (h : LfpClause acval D) {ψ : Name → Nat} {ρp : Nat → V}
-   529      (hsat : Sat V (D.params ψ).reverse ρp) :
-   530      MonoTuple (D.w ψ) D.N (D.idx ψ ρp) (D.Φ ψ ρp) :=
-   531    (h.acc ψ ρp hsat).mono
+== ConLeche/Model/Env/Lfp.lean#L260-L263
+   260  /-- **The operator is monotone.** -/
+   261  theorem mono (h : LfpClause M D) {ψ : Name → Nat} {ps : List V} (hp : FitsS (D.params ψ) ps) :
+   262      MonoTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) :=
+   263    (h.acc ψ ps hp).mono
 
-== ConLeche/Model/Env/BlockLfp.lean#L412-L417
-   412    /-- **what `Φ` is**: component `c`'s fibre at `(X, t)` is the set of
-   413    injections of the spines fitting one of `c`'s constructors -/
-   414    fibre : ∀ (ψ : Name → Nat) (ρp : Nat → V), Sat V (D.params ψ).reverse ρp →
-   415      ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ρp) X → ∀ c, c < D.N →
-   416      ∀ t, t ∈ˢ D.idx ψ ρp c → ∀ x,
-   417        x ∈ˢ app (D.Φ ψ ρp X c) t ↔ ∃ j fs, D.HFits ψ ρp X t c j fs ∧ x = D.inj ψ c j fs
+== ConLeche/Model/Env/Lfp.lean#L176-L180
+   176    /-- what `Φ` is: component `c`'s fibre at `(X, t)` is the injections of the hole fits -/
+   177    fibre : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps →
+   178      ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X → ∀ c, c < D.N →
+   179      ∀ t, t ∈ˢ D.idx ψ ps c → ∀ x,
+   180        x ∈ˢ SetTheory.app (D.Φ ψ ps X c) t ↔ ∃ j fs, D.HFits ψ ps X t c j fs ∧ x = D.inj ψ c j fs
 
-== ConLeche/Model/Env/BlockLfp.lean#L188-L190
-   188  /-- **The carrier**: the least pre-fixed tuple of the operator. -/
-   189  @[expose] noncomputable def carrier (ψ : Name → Nat) (ρp : Nat → V) : Nat → V :=
-   190    lfpTuple (D.w ψ) D.N (D.idx ψ ρp) (D.Φ ψ ρp)
+== ConLeche/Model/Env/Lfp.lean#L101-L103
+   101  /-- **The carrier**: the least pre-fixed tuple of the operator. -/
+   102  @[expose] noncomputable def carrier (ψ : Name → Nat) (ps : List V) : Nat → V :=
+   103    lfpTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps)
 
-== ConLeche/Model/Env/BlockLfp.lean#L533-L536
-   533  /-- **The carrier is a fixed point**, componentwise. -/
-   534  theorem carrier_eq (h : LfpClause acval D) {ψ : Name → Nat} {ρp : Nat → V}
-   535      (hsat : Sat V (D.params ψ).reverse ρp) {c : Nat} (hc : c < D.N) :
-   536      D.Φ ψ ρp (D.carrier ψ ρp) c = D.carrier ψ ρp c :=
+== ConLeche/Model/Env/Lfp.lean#L265-L268
+   265  /-- **The carrier is a fixed point**, componentwise. -/
+   266  theorem carrier_eq (h : LfpClause M D) {ψ : Name → Nat} {ps : List V}
+   267      (hp : FitsS (D.params ψ) ps) {c : Nat} (hc : c < D.N) :
+   268      D.Φ ψ ps (D.carrier ψ ps) c = D.carrier ψ ps c :=
 
 == ConLeche/SetModel/TaggedSum.lean#L65
     65  noncomputable def inj (i : Nat) (a : V) : V := spair (vnat i) a
@@ -4528,17 +4508,15 @@
    191    huniq : ∀ u, u ∈ˢ U → ∀ d d', Dec u d → Dec u d' →
    192      d = d' ∨ ∀ v v', v ∈ˢ B u → v' ∈ˢ B u → v = v'
 
-== ConLeche/Model/Inductives/ClassGenUniq.lean#L13-L19
-    13  * **`huniq`** (`genUniq`): two decodings of a major are equal, or the
-    14    motive's value at it is a subsingleton.  At `ℓ = 0` the bound is a truth
-    15    value (from `hconclTy`); at a nonzero width the class's recorded clause
-    16    injection is injective (`LfpClause.mkInj`), given the class's fit is the
-    17    clause's hole fit at its carrier and its injection the clause's; at a
-    18    `Prop`-valued class under a large eliminator a per-major PREMISE (fits at
-    19    one index tuple coincide — the elimination guard's criterion).
+== ConLeche/Model/Inductives/TargetClasses.lean#L259-L263
+   259  /-- **`famKit`'s `huniq` at the classes** (`genUniq`): two decodings of a major are equal, or
+   260  the motive's value there is a subsingleton.  At `ℓ = 0` the motive is a truth value (`hF`); at
+   261  a class of nonzero width the clause's injection is injective (`mkInj`); at a `Prop`-valued class
+   262  under a large eliminator the premise `hlic` (fits at one index tuple coincide: the elimination
+   263  guard's criterion). -/
 
-== ConLeche/Model/Inductives/ClassGenUniq.lean#L57
-    57  theorem genUniq (D : Nat → LfpDatum V) (ψ : Nat → Name → Nat) (fr : Nat → Nat → V)
+== ConLeche/Model/Inductives/TargetClasses.lean#L264
+   264  theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {ℓ : Nat}
 
 == whitepaper/Fragment/Rules.lean#L95-L174
     95    /-- **ι** (`Red.iota`, `Rel.lean:200`): a stored recursor applied to
@@ -4694,40 +4672,46 @@
    241        Red env d e
    242          (rl.iotaReduct cv.levelParams us rP (e.getAppArgs.take rP ++ major.getAppArgs.drop cnP))
 
-== ConLeche/Model/Env/Laws.lean#L516-L548
-   516  /-- **The ι case split's environment facts, one rule**.
-   517  `RecRuleLaw`'s main clause takes the levels, parameters and index
-   518  comparisons as equations; under the conditional claims the ι step has
-   519  them only where neither side is the point, and at a K rule or a family
-   520  that is never `Prop` at the comparand levels it runs no check of the
-   521  constructor application at all.  What the step consumes instead, at the
-   522  recursor's levels:
-   523  
-   524  * **K** (the recursor's K flag): the rule's law at the recursor's own
-   525    parameters, for any major value in the major's domain (the
-   526    fragment's `RecRuleLawK`: inversion of the family's least
-   527    fixed point) — the reduct, the minor, does not mention the major;
-   528  * **the constructor's arity**: its stored type binds the spine
-   529    syntactically, so a graded application of it that is not the point
-   530    fits its telescope;
-   531  * **(S) case 2**: where the family is never `Prop` at the comparand
-   532    levels (`FamNZ`, what the checker's test establishes), the recursor's
-   533    major domain holds no point;
-   534  * **(T) case 2, the constructor's levels**: there a fired application
-   535    that is not the point, at the constructor's own levels and spine, is
-   536    also an application of the constructor at the comparand levels, to a
-   537    graded spine with the same fields that fits its telescope there —
-   538    the major's membership in the family at the comparands ties the
-   539    injection's fields (the same argument as for the parameters), so the
-   540    main law applies at the comparand levels;
-   541  * **(P) the slot at the point**: where the major domain holds the
-   542    point, every fitting constructor application is the point (the
-   543    family is `Prop` there; the fragment's slot law);
-   544  * **(U) coherence**: at a fired spine where the constructor application
-   545    is the point (case 3, where the step compares the levels and
-   546    parameters with the rule's comparands and the indices), the
-   547    conditional index comparison is an equation (read off the
-   548    parameters' conditional comparison).
+== ConLeche/Model/Env/Laws.lean#L249-L287
+   249  /-- **The ι case split's environment facts, one rule** (`RecRuleExtra`; see its docstring in
+   250  `Laws.lean` for the K/(S)/(T)/(P)/(U) clauses), on values. -/
+   251  @[expose] def RecRuleExtra (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
+   252      (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rl : RecRule) : Prop :=
+   253    ∀ us : List Level, us.length = cv.levelParams.length →
+   254      let TV := cv.type.instantiateLevelParams cv.levelParams us
+   255      let rhs := (RecRule.rhs rl).instantiateLevelParams cv.levelParams us
+   256      -- K
+   257      (isK = true → RecRule.nfields rl = 0 ∧
+   258        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
+   259          appList (M n (lv φ us)) (xs ++ [a]) = appList (evalS M φ rhs) (xs.take rP) ∧
+   260          SpineOk (evalS M φ rhs) (xs.take rP)) ∧
+   261      ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+   262        env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+   263      let cmp := cmpLevels rl cnP cv cvj rP us
+   264      -- the constructor's arity
+   265      (cvj.type.stripPis (cnP + RecRule.nfields rl)).isSome = true ∧
+   266      (isK = false →
+   267      -- (S)
+   268      (FamNZ env M φ cvj cmp →
+   269        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
+   270          a ≠ pt) ∧
+   271      -- (T)
+   272      (FamNZ env M φ cvj cmp →
+   273        ∀ usj : List Level, usj.length = cvj.levelParams.length →
+   274        let TVj := cvj.type.instantiateLevelParams cvj.levelParams usj
+   275        ∀ (xs ys : List V), xs.length = mI → ys.length = cnP + RecRule.nfields rl →
+   276          FitsS (teleS M φ (mI + 1) TV) (xs ++ [ctorApp M φ rl usj ys]) →
+   277          FitsS (teleS M φ ys.length TVj) ys →
+   278          SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
+   279          ctorApp M φ rl usj ys ≠ pt →
+   280          ∃ (usj' : List Level) (ys' : List V),
+   281            usj'.length = cvj.levelParams.length ∧
+   282            Level.substFn φ cvj.levelParams usj' = Level.substFn φ cvj.levelParams cmp ∧
+   283            ys'.length = ys.length ∧ ys'.drop cnP = ys.drop cnP ∧
+   284            FitsS (teleS M φ ys'.length (cvj.type.instantiateLevelParams cvj.levelParams usj'))
+   285              ys' ∧
+   286            SpineOk (M (RecRule.ctor rl) (lv φ usj')) ys' ∧
+   287            ctorApp M φ rl usj' ys' = ctorApp M φ rl usj ys) ∧
 
 == whitepaper/Fragment/EnvModel.lean#L121-L188
    121  /-- **The ι law of one recursor rule** (con-leche's `RecRuleLaw`,
@@ -4812,8 +4796,8 @@
   1037  certificate (`major_eq`). -/
   1038  theorem iota_core_sem {Γ : List Expr} {c : Name} {us : List Level} {ci : ConstInfo}
 
-== ConLeche/Model/Rules/IotaSound.lean#L646
-   646  theorem Red.iota_sound (hin : RulesInputs V m φ) {d : Nat} {e : Expr} {c : Name}
+== ConLeche/Model/Rules/IotaSound.lean#L948
+   948  theorem Red.iota_sound {env : Env} (m : EnvModel V env) {d : Nat} {e : Expr} {c : Name}
 
 == whitepaper/Fragment/InstallIota.lean#L827-L833
    827  /-- **The ι law of a generated rule** (`RecRuleLaw`, `EnvModel.lean`)
@@ -4837,14 +4821,11 @@
    289        = appList (S.minorAt mins j)
    290            (fs.reverse ++ c.recFields.map (S.ihSem M ls ps m mins fs)) :=
 
-== ConLeche/Model/Inductives/BlockRecLaw.lean#L940-L946
-   940  /-- **A new block recursor's rule law, at either firing**.  `hpins` is
-   941  `RecRuleLaw`'s outer `.nested` conjunct — the pins'
-   942  open readings and their context-guarded grading — vacuous at a `.plain`
-   943  rule; `hrhs` receives no parameter comparison at either firing: the
-   944  major's membership in the family at the comparands identifies the fired
-   945  spine with the rule's own (`BlockRuleDataAt`'s `mk` conjunct). -/
-   946  theorem blockRecRuleLaw_gen {env : Env} {m₃ : EnvModel V env} {φ : Name → Nat}
+== ConLeche/Model/Inductives/GenRecLaw.lean#L170-L173
+   170  /-- **The ι equation of one rule from its rows** (both routes): at the decoding row the kit's
+   171  step (`iota_dec`, `iota_step`, `recLeaf_iota_rule`); at the `Prop` row both sides lie in one
+   172  truth value. -/
+   173  theorem genRuleIota_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name → Nat} {n : Name}
 
 == whitepaper/Fragment/Ctx.lean#L161-L167
    161  /-- **Fitting values compared where neither is the point are equal**:
@@ -5250,11 +5231,11 @@
     46  theorem model_exists {ds : List Decl} (h : Checks Env.empty ds) :
     47      ∃ M : Name → List Nat → V, IsModel V M (constantsOf ds) := by
 
-== ConLeche/Model/PureChecker.lean#L31-L34
-    31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L32-L35
+    32  theorem model_exists (V : Type w) [SetTheory V]
+    33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
+    34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == whitepaper/Fragment/Holds.lean#L247-L250
    247  theorem install_ind_holds {env : Env} {S : IndSpec} (hs : Env.Scoped env) (m : BlockModel V env)
@@ -5268,12 +5249,10 @@
    256      RuleHolds (S.M₃ m.M) (valOf S.recLparams vals) (S.M₃ m.M S.recName vals) S.recType
    257        (S.nP + 1 + S.n) i rl := by
 
-== ConLeche/Model/Inductives/DeclBlockStep.lean#L72-L76
-    72  `BlockCtorsCore` → (at the recursors) `BlockTablesCore`. -/
-    73  theorem declBlockAt {env env₂ : Env}
-    74      {block : List ConstantInfo} {p₀ : BlockShape}
-    75      (mp : EnvModelM V env)
-    76      (hlps₀ : ∀ ms ∈ p₀.members, ms.cvT.levelParams = p₀.lps)
+== ConLeche/Model/Inductives/BlockStep.lean#L347-L349
+   347  /-- **THE UNIFORM BLOCK INSTALL ON VALUES** (`IndTier.install`, see the module docstring), from
+   348  the Gen lane's open rows (`hgen`). -/
+   349  theorem blockInstall (hgen : GenOpen V) :
 
 == whitepaper/Fragment/Main.lean#L76-L79
     76  theorem no_false_constant {ds : List Decl} (h : Checks Env.empty ds) {name recName elim : Name}
@@ -5296,10 +5275,13 @@
     90      (hrec : (applyAll ds Env.empty).find? recName = some (IndSpec.falseSpec name recName elim).recInfo)
     91      (e : Expr) : ¬ Infer (applyAll ds Env.empty) [] e (.const name []) := by
 
-== ConLeche/Model/Fold.lean#L491-L493
-   491  /-- **The P fold**: the declaration fold's recursion at the P invariant. -/
-   492  theorem foldPM :
-   493      ∀ (ds : List Declaration) (env : Env) {env' : Env},
+== ConLeche/Model/Fold.lean#L803-L808
+   803  /-- **The fold**: the declaration fold's recursion at the invariant. -/
+   804  theorem foldS (hind : IndTier V) :
+   805      ∀ (ds : List Declaration) (env : Env) {env' : Env},
+   806        FoldInv V env →
+   807        ds.foldlM (checkDecl .verified (pureOps .verified) pins) env = .ok env' →
+   808        FoldInv V env'
 
 >>> whitepaper/sections/05-nested.typ
 
@@ -5848,49 +5830,64 @@
    265        throw (.invalid s!"generated recursor: field {i} of {ctor} does not land at its inductive \
    266          hypothesis's class at every node of the positivity check (official: invalid recursor)")
 
-== ConLeche/Model/Env/BlockLfp.lean#L33-L44
-    33  **The clause** (`LfpClause`), at every level assignment `ψ` and every
-    34  parameter frame `ρp` satisfying the parameter telescope (exactly the
-    35  quantification `BlockModelAt` has, which is what the install proves):
-    36  
-    37  * `maps` — `Φ` maps the tuple space into itself;
-    38  * `fitAcc` — the hole fit is ACCESSIBLE (`LfpDatum.FitAcc`), with a
-    39    bound of the level at a `Type`-valued block;
-    40  * `fibre` — component `c`'s fibre at `(X, t)` is the set of injections
-    41    of the spines fitting one of `c`'s constructors at `(X, t)`;
-    42  * `leaf` — a member's former, at fitting parameters and its own
-    43    indices, is the least pre-fixed tuple's component at the index
-    44    tuple.
+== ConLeche/Model/Env/Lfp.lean#L163-L186
+   163  /-- **The lfp clause** of the block `D` in the model `M` (`LfpClause`), on values. -/
+   164  structure LfpClause (M : Name → List Nat → V) (D : LfpDatum V) : Prop where
+   165    /-- the members come first among the components -/
+   166    kN : D.k ≤ D.N
+   167    /-- every component's index telescope lies in its index sort, at fitting parameters -/
+   168    idxOk : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps →
+   169      ∀ c, c < D.N → TeleIn (D.u c ψ) (D.ids c ψ ps)
+   170    /-- `Φ` maps the tuple space into itself -/
+   171    maps : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps →
+   172      MapsTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps)
+   173    /-- the hole fit is accessible, with a bound of the level at a `Type`-valued block -/
+   174    fitAcc : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps →
+   175      ∃ A, (D.w ψ ≠ 0 → A ∈ˢ (tg (D.w ψ) : V)) ∧ D.FitAcc ψ ps A
+   176    /-- what `Φ` is: component `c`'s fibre at `(X, t)` is the injections of the hole fits -/
+   177    fibre : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps →
+   178      ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X → ∀ c, c < D.N →
+   179      ∀ t, t ∈ˢ D.idx ψ ps c → ∀ x,
+   180        x ∈ˢ SetTheory.app (D.Φ ψ ps X c) t ↔ ∃ j fs, D.HFits ψ ps X t c j fs ∧ x = D.inj ψ c j fs
+   181    /-- the leaf: a member's former at fitting parameters and its own indices is the carrier's
+   182    component at the index tuple -/
+   183    leaf : ∀ mm, mm < D.k → ∀ (ψ : Name → Nat) (ps is : List V),
+   184      FitsS (D.params ψ) ps → FitsS (D.ids mm ψ ps) is →
+   185      appList (M (D.member mm) (D.lps.map ψ)) (ps ++ is)
+   186        = SetTheory.app (D.carrier ψ ps mm) (ptAt (D.u mm ψ) (mkTower is))
 
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L50-L55
-    50  | case | accessibility | bound | the point |
-    51  |---|---|---|---|
-    52  | a hole-free reading | `ConstOn.accOn` | `∅` | `ConstOn.ptOn` |
-    53  | the `whnf` step | `AccOn.of_eqOn` | the reduct's | `PtOn.of_eqOn` |
-    54  | Π, hole-free domain | `AccOn.pi` | `piBound` | `PtOn.pi` |
-    55  | a hole at hole-free arguments | `AccOn.holeApp` | `{pt}` | `PtOn.holeApp` |
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L28-L33
+    28  | case | monotone | accessible | bound | the point |
+    29  |---|---|---|---|---|
+    30  | a hole-free reading | `ConstOnF.monoOnF` | `ConstOnF.accOnF` | `∅` | `ConstOnF.ptOnF` |
+    31  | the `whnf` step | `MonoOnF.of_eqOn` | `AccOnF.of_eqOn` | the reduct's | `PtOnF.of_eqOn` |
+    32  | Π, hole-free domain | `MonoOnF.pi` | `AccOnF.pi` | `piBoundF` | `PtOnF.pi` |
+    33  | a hole at hole-free arguments | `MonoOnF.holeApp` | `AccOnF.holeApp` | `{pt}` | `PtOnF.holeApp` |
 
-== ConLeche/Model/Inductives/ContAcc.lean#L14-L33
+== ConLeche/Model/Inductives/ContAcc.lean#L14-L36
     14  /-!
-    15  # A container instance is accessible
+    15  # The concrete container kit, on values (task NOTERM, L5 Cont)
     16  
-    17  The container pieces of the accessibility induction on the positivity
-    18  derivation (`posD_acc`, `PosDerivAcc.lean`):
-    19  
-    20  * the leaf (`accConcl_of_frameAccOut`, over `keyLeaf`): a frame's
-    21    accessibility at the key frames makes the container instance
-    22    accessible along the enclosing relation;
-    23  * a frame's accessibility at EMPTY enclosing frames, read back at the
-    24    frameless relation (`frameAccOut_unextend`, with
-    25    `HoleRelA.extendEmpty`);
-    26  * a key accessible at the block's own depth (`KeyAcc`) makes a cache
-    27    hit's instance accessible (`contHit_acc`, at the enclosing relation
-    28    seen at that depth, `HoleRelA.dropBase`).
-    29  
-    30  The TYPE REGIME of a container instance: the container lives at the
-    31  block's level at every pair fitting it (`grp_sort`, the kernel's N3), so a truth-valued fibre of a
-    32  container is empty (`LfpClause.injNePt`).
-    33  -/
+    17  The value form of the container half of `PosDerivAcc.lean` (`ContOk`, `FrameAccJ`, the `ctors`
+    18  judgment's `CtorWalkedA`, `contNew_accD`, `keyAcc_of_frameD`/`contHit_acc`) and of `ContSem.lean`'s
+    19  coverage (`ContCover`, `ContBlockOk`): a `ContAccKit m.M φ w ctx env` for nested blocks, over
+    20  `EnvModel`'s recorded blocks (`LfpDatum`).
+    21  
+    22  * **the kit's `ok`** (`ContOk`): coverage (`ContCover`: the walk's context reads the
+    23    environment, every stored inductive but `Quot` off the block is a member of a recorded block,
+    24    every recorded block read as `ContBlockOk` says) and the walk context's sort at the level;
+    25  * **a frame's judgment** (`FrameJ`): at every recorded block holding the frame's head, along
+    26    every hole relation of the walk's context at whose frames the key's parameters are placed and
+    27    graded, the block at the level at the fitting pairs and the group's carriers accessible at
+    28    the key's values (`FrameAccOut`, `ContFrameAcc.lean`).  No depth: the key's parameters are
+    29    read at the enclosing frame itself (`keyVals`), so `FrameRel.drop`/`dropBase`/`unlift` go;
+    30  * **the `ctors` judgment** (`CtorsJ`): every constructor of the list, at the frames of a hole
+    31    relation where its crest is a placed, graded type, walked (`CtorWalkedA`: its telescope's
+    32    `PiAccThen` and `OutTele`, the `ctors` rule's facts);
+    33  * **the container rules** (`contNewS`, `contHitS`): the leaf (`accConclS_of_frameAccOut`) at
+    34    the frame's conclusion; a cache hit reads its frame's conclusion at the empty frame stack
+    35    through the TRUNCATION of the frame holes (`truncS`, `FrameAccOut.comap`) — the old
+    36    `HoleRelA.extendEmpty`/`frameAccOut_unextend`/`KeyAcc` triple is one frame map;
 
 == ConLeche/SetModel/Access.lean#L530-L540
    530  /-- **THE NESTED CASE: the least tuple is accessible in its parameter.**
@@ -5905,14 +5902,13 @@
    539      (hacc : AccTuple w (kX + kY) (catT kX IsX IsY) kY IsY Θ A) :
    540      AccTuple w kX IsX kY IsY (lfpP w kX kY IsY Θ) (accPaths A) := by
 
-== ConLeche/Semantics/Inductives/HoleMono.lean#L17-L23
-    17  | `nestPos` case | lemma |
-    18  |---|---|
-    19  | the `whnf` step before every case | `MonoOn.of_eqOn` (the reading of the reduct is the reading of the term — `WhnfClaim`'s conclusion shape) |
-    20  | `const`: the reduct mentions no hole | `ConstOn.of_noBVar`, `ConstOn.monoOn` |
-    21  | `pi`: hole-free domain, positive codomain, fibres types | `MonoOn.pi` |
-    22  | `holeApp`: a hole applied to hole-free arguments | `MonoOn.holeApp` |
-    23  | `contApp`: a container instance | `Model/Env/BlockLfpMono.lean`'s container case, through the container's lfp clause |
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L28-L33
+    28  | case | monotone | accessible | bound | the point |
+    29  |---|---|---|---|---|
+    30  | a hole-free reading | `ConstOnF.monoOnF` | `ConstOnF.accOnF` | `∅` | `ConstOnF.ptOnF` |
+    31  | the `whnf` step | `MonoOnF.of_eqOn` | `AccOnF.of_eqOn` | the reduct's | `PtOnF.of_eqOn` |
+    32  | Π, hole-free domain | `MonoOnF.pi` | `AccOnF.pi` | `piBoundF` | `PtOnF.pi` |
+    33  | a hole at hole-free arguments | `MonoOnF.holeApp` | `AccOnF.holeApp` | `{pt}` | `PtOnF.holeApp` |
 
 == ConLeche/SetModel/HoleClose.lean#L17-L20
     17  * `lfpTuple_le_on` — the least tuple lies below `B` on a group `G` of
@@ -5987,14 +5983,11 @@
     28  for every related recursor `c`; the kit's predecessors must contain every
     29  related recursor's call targets (`hpredR`).
 
-== ConLeche/Model/Inductives/BlockRecLaw.lean#L940-L946
-   940  /-- **A new block recursor's rule law, at either firing**.  `hpins` is
-   941  `RecRuleLaw`'s outer `.nested` conjunct — the pins'
-   942  open readings and their context-guarded grading — vacuous at a `.plain`
-   943  rule; `hrhs` receives no parameter comparison at either firing: the
-   944  major's membership in the family at the comparands identifies the fired
-   945  spine with the rule's own (`BlockRuleDataAt`'s `mk` conjunct). -/
-   946  theorem blockRecRuleLaw_gen {env : Env} {m₃ : EnvModel V env} {φ : Name → Nat}
+== ConLeche/Model/Inductives/GenRecLaw.lean#L170-L173
+   170  /-- **The ι equation of one rule from its rows** (both routes): at the decoding row the kit's
+   171  step (`iota_dec`, `iota_step`, `recLeaf_iota_rule`); at the `Prop` row both sides lie in one
+   172  truth value. -/
+   173  theorem genRuleIota_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name → Nat} {n : Name}
 
 >>> whitepaper/sections/06-extensionality.typ
 
@@ -6078,24 +6071,18 @@
    146  theorem mem_truthVal {p : Prop} {z : V} : z ∈ˢ truthVal p ↔ z = pt ∧ p := by
    147    unfold truthVal; rw [mem_sep, mem_one]
 
-== ConLeche/Model/Rules/DefEqSound.lean#L265-L267
-   265  theorem DefEq.proofIrrel_sound {d : Nat} {a ta b : Expr}
-   266      (hta : InferSemIO m φ d a ta) (hpt : PropPt m φ d ta) :
-   267      DefEqSem m φ d a b := by
+== ConLeche/Model/Rules/DefEqSound.lean#L247-L248
+   247  theorem DefEq.proofIrrel_sound {d : Nat} {a ta b : Expr}
+   248      (hta : InferSemIO M φ d a ta) (hpt : PropPt M φ d ta) : DefEqSem M φ d a b := by
 
 == whitepaper/Fragment/Lib.lean#L172-L173
    172  theorem truthVal_congr {p q : Prop} (h : p ↔ q) : (truthVal p : V) = truthVal q :=
    173    ext fun z => by rw [mem_truthVal, mem_truthVal, h]
 
-== ConLeche/Model/AxiomMem.lean#L261-L268
-   261  /-- **`propext` inhabits its stored type's reading.** -/
-   262  theorem propext_mem (mp : EnvModelM V env)
-   263      {cv : ConstantVal} (hok : ConLeche.stdAxiomOk env cv = true)
-   264      (hn : cv.name = propextName)
-   265      (ψ : Name → Nat) (ta : Term)
-   266      (hta : denote mp.base2.acval env ψ 0 cv.type = some ta)
-   267      (ρ : Nat → V) :
-   268      interp V ρ (.const .propext []) ∈ˢ interp V ρ ta := by
+== ConLeche/Model/AxiomMem.lean#L152-L154
+   152  theorem propext_memV (m : EnvModel V env) {cv : ConstantVal}
+   153      (hok : ConLeche.stdAxiomOk env cv = true) (hn : cv.name = propextName)
+   154      (φ : Name → Nat) : (pt : V) ∈ˢ eval m.M φ σ₀ ρ₀ cv.type := by
 
 == whitepaper/Fragment/EtaIota.lean#L242-L260
    242  /-- **ι through the projections, the semantic core**: given
@@ -6173,10 +6160,10 @@
    459        {cvT : ConstantVal} {caps : IndCaps} {tbl : ProjTable} :
    460        Infer env .io d b tb → Red env d tb wtb →
 
-== ConLeche/Model/Rules/DefEqSound.lean#L554-L556
-   554  theorem DefEq.structEta_sound (hin : RulesInputs V m φ) {d : Nat}
-   555      {a b tb wtb : Expr} {c : Name} {us : List Level} {cvc : ConstantVal}
-   556      {cnP cnF : Nat} {cT T : Name} {us' : List Level} {cvT : ConstantVal}
+== ConLeche/Model/Rules/DefEqSound.lean#L430-L432
+   430  theorem DefEq.structEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
+   431      {a b tb wtb : Expr} {c : Name} {us : List Level} {cvc : ConstantVal}
+   432      {cnP cnF : Nat} {cT T : Name} {us' : List Level} {cvT : ConstantVal}
 
 == ConLeche/Rules/Rel.lean#L272-L281
    272    /-- **The structure-η rescue** (`majorToCtor`'s η branch,
@@ -6190,9 +6177,9 @@
    280    family's projection table's, which the η law is keyed on. -/
    281    | rescueEta {d : Nat} {major tm tmaj fab : Expr} {recName : Name}
 
-== ConLeche/Model/Rules/IotaSound.lean#L763-L764
-   763  theorem Red.rescueEta_sound (hin : RulesInputs V m φ) {d : Nat}
-   764      {major tm tmaj fab : Expr} {recName : Name} {cv : ConstantVal}
+== ConLeche/Model/Rules/IotaSound.lean#L330-L331
+   330  theorem Red.rescueEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
+   331      {major tm tmaj fab : Expr} {recName : Name} {cv : ConstantVal}
 
 == ConLeche/Kernel/Inductives/BlockInstall.lean#L71-L77
     71  def blockCapsAt (p : BlockShape) (mi : Nat) (isRec : Bool) : IndCaps :=
@@ -6203,23 +6190,29 @@
     76        nparams := p.nP
     77        nIdx := nIdx
 
-== ConLeche/Model/Inductives/FixKit.lean#L671-L672
-   671    (`sumMkAV_fold`: the application folds to the tagged tuple);
-   672  * **(C) the η law** (`fixEntryEtaCore`): a member is the constructor at
+== ConLeche/Model/Inductives/StructTower.lean#L229-L230
+   229  /-- **(C) the η law** (`fixEntryEtaCore`): a member is the constructor at the parameters and
+   230  its own projections below the tag. -/
 
-== ConLeche/Model/Inductives/BlockStageTables.lean#L10-L12
-    10  `stageBlockTables`: the loop `checkBlockTables` runs — a table at
-    11  every member with ONE constructor and no index, nothing at any other
-    12  member — with `stageFixTable` at each table (abstract in the former's
+== ConLeche/Model/Inductives/BlockTables.lean#L201-L207
+   201  /-- **The block's projection tables extend the tower projection law** (see the module
+   202  docstring), at every model `M` of an environment `E` extending the constructors' environment
+   203  whose block names are the leaves.  Premises from other lanes: the datum's level locality
+   204  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
+   205  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
+   206  constructor check's field sorts `FieldSorts`, below the block's sort). -/
+   207  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
 
 == ConLeche/Rules/Rel.lean#L485
    485        UnitLike env d wta →
 
-== ConLeche/Model/Rules/UnitSound.lean#L487
-   487  theorem DefEq.unitLike_sound {d : Nat} {a ta wta b tb wtb : Expr}
+== ConLeche/Model/Rules/UnitSound.lean#L402
+   402  theorem DefEq.unitLike_sound {env : Env} {d : Nat} {a ta wta b tb wtb : Expr}
 
-== ConLeche/Model/Inductives/FixKit.lean#L1329
-  1329    · -- the table's η law, at every field count
+== ConLeche/Model/Inductives/StructTower.lean#L333-L335
+   333  /-- **One stored table's law** (`TowerTableLaw`) of a structure-like family: the η law, and at
+   334  an η structure the η constructor's coherence (`EtaCoherent`). -/
+   335  theorem towerTableLawS_of {env : Env} {M : Name → List Nat → V} {φ : Name → Nat} {T : Name}
 
 >>> whitepaper/sections/06b-modular.typ
 
@@ -7091,36 +7084,37 @@
    161    | none => x.2
    162  
 
-== ConLeche/Model/Solution.lean#L16-L24
-    16  /-!
-    17  # A stream checked with a solution has a model
-    18  
-    19  The solution's accepted fold carries a covered model with the canonical proofs' leaves
-    20  (`declsRun_proofs`); renamed to the input's level-parameter names (`renEnv`), it is a model of the
-    21  renamed solution (`EnvModelM.copyStmt`).  The input's fold with the solution then carries a model
-    22  (`sideFold`), and the records the fold checked have a model (`isModel_of_envModelM`), which is a
-    23  model of the input (`isModel_sideRecords`).
-    24  -/
+== ConLeche/Model/Solution.lean#L18-L27
+    18  /-!
+    19  # A stream checked with a solution has a model
+    20  
+    21  The solution's accepted fold carries a covered model with every proof the point
+    22  (`declsRun_proofs`); renamed to the input's level-parameter names (`renEnv`), the same values are a
+    23  model of the renamed solution (`EnvModel.copyStmt`, `ProofLeaves.copies`).  The input's fold with
+    24  the solution then carries a model (`sideFold`), and the records the fold checked have a model
+    25  (`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).  The step of an inductive block is the inductive tier's contract
+    26  (`IndTier`, `Model/Fold.lean`), here `indTier` (`Model/IndTier.lean`).
+    27  -/
 
-== ConLeche/Model/Solution/Fold.lean#L17-L25
-    17  /-!
-    18  # The input's fold, with a solution
-    19  
-    20  The input's accepted fold with the solution `JS` carries a covered model whose leaves on every
-    21  shared name (`Shared`) are the renamed solution model's: a record whose names are shared takes
-    22  the solution's leaves (`sharedStep`), a justified axiom the solution's value (`justStep`), any other
-    23  record its own step (`declStep_agrees`).  A record has all its names shared or none: its names
-    24  are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
-    25  -/
+== ConLeche/Model/Solution/Fold.lean#L18-L26
+    18  /-!
+    19  # The input's fold, with a solution
+    20  
+    21  The input's accepted fold with the solution `JS` carries a covered model whose values on every
+    22  shared name (`Shared`) are the renamed solution model's: a record whose names are shared takes
+    23  the solution's values (`sharedStep`), a justified axiom the solution's value (`justStep`), any other
+    24  record its own step (`declStepS`).  A record has all its names shared or none: its names
+    25  are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
+    26  -/
 
-== ConLeche/Model/PureChecker.lean#L41-L47
-    41  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
-    42  a model in every set theory.** -/
-    43  theorem solution_model_exists (V : Type w) [SetTheory V]
-    44      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
-    45      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
-    46      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
-    47      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L122-L128
+   122  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
+   123  a model in every set theory**. -/
+   124  theorem solution_model_exists (V : Type w) [SetTheory V]
+   125      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
+   126      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
+   127      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
+   128      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/MainTheorem.lean#L61-L66
     61  /-- **An accepted comparison's challenge file has a model**: an exit 0 of `--compare -- <c> <s>`
@@ -7346,18 +7340,24 @@
    683        Red env d e (.forallE dom b) →
    684        FormerSort env (d + 1) n (b.instantiate1 (.fvar d dom)) s →
 
-== ConLeche/Model/Inductives/BlockStageTables.lean#L10-L12
-    10  `stageBlockTables`: the loop `checkBlockTables` runs — a table at
-    11  every member with ONE constructor and no index, nothing at any other
-    12  member — with `stageFixTable` at each table (abstract in the former's
+== ConLeche/Model/Inductives/BlockTables.lean#L201-L207
+   201  /-- **The block's projection tables extend the tower projection law** (see the module
+   202  docstring), at every model `M` of an environment `E` extending the constructors' environment
+   203  whose block names are the leaves.  Premises from other lanes: the datum's level locality
+   204  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
+   205  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
+   206  constructor check's field sorts `FieldSorts`, below the block's sort). -/
+   207  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
 
-== ConLeche/Model/Inductives/FixKit.lean#L665-L670
-   665  
-   666  * **(A) the typing law** (`fixEntryTypingCore`): a member projects at
-   667    `i + 1` into the body's residual — the graph regime by the tower's
-   668    projection membership below the tag, the squash regime by the point;
-   669  * **(B) the iota law** (`fixEntryIotaCore`/`fixEntryIotaZeroPt`): the
-   670    projection of a graded constructor application is the selected field
+== ConLeche/Model/Inductives/StructTower.lean#L183-L186
+   183  /-- **(A) the typing law** (`fixEntryTypingCore`): a member `x` of the family at parameters `vs`
+   184  projects at `i + 1` into the entry body `body` read under `vs ++ [x]`, graded.  `hpos`: the body
+   185  at the tagged tuple of a field fit is a graded type holding the field; `hzero`: at `Prop`, under
+   186  the use's guard `G`, a graded type holding the point. -/
+
+== ConLeche/Model/Inductives/StructTower.lean#L213-L214
+   213  /-- **(B) the ι law** (`fixEntryIotaCore`, `fixEntryIotaZeroPt`): the projection of the
+   214  constructor at a fitting spine, where not the point, is the selected field. -/
 
 == ConLeche/SetTheory/Derive/LfpTuple.lean#L8-L12
      8  
@@ -7406,11 +7406,11 @@
     20  definitionally equal to the stream's stored types and value, and whose
     21  certificates check enables the operation's fast path.  The hand-pinned certificate *statements* the proofs are checked against
 
-== ConLeche/Model/NatEqs.lean#L1045-L1048
-  1045  theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat} (hde : DefEqClaim mp.base2 φ)
-  1046      (hprev : NatOps mp.base2 φ)
-  1047      {c : Name} {lps : List Name} {type' value' : Expr}
-  1048      {hint : ReducibilityHint}
+== ConLeche/Model/NatEqs.lean#L533-L536
+   533  theorem natOpsS_install {M M' : Name → List Nat → V}
+   534      {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
+   535      (hde : ∀ φ, DefEqClaimV env M φ)
+   536      (hprev : NatOps env M) (hdm : DivMod env M) (hnh : NatHeads env M)
 
 == ConLeche/Kernel/Basis/Quot.lean#L8-L14
      8  # The pinned `Quot` basis block
@@ -7426,14 +7426,11 @@
     66  noncomputable def quotSet (u : Nat) (A R : V) : V :=
     67    if u = 0 then image (fun _ => pt) A else image (fun a => kpair empty (qclass A R a)) A
 
-== ConLeche/Model/BasisQuot.lean#L2772-L2778
-  2772  theorem extendQuotLift (mp : EnvModelM V env)
-  2773      (hQ : env.find? quotName = some (quotA.atLps [q]))
-  2774      (hM : env.find? quotMkName = some (quotMkA.atLps [x]))
-  2775      (hE : EqStored env)
-  2776      (hfresh : env.find? quotLiftA.name = none)
-  2777      (hwf : EnvWF ⟨quotLiftA :: env.consts, env.tables⟩) {ex : List Name} :
-  2778      CoverTo mp ex ⟨quotLiftA :: env.consts, env.tables⟩ ex := by
+== ConLeche/Model/BasisQuot.lean#L162-L165
+   162  theorem extendQuotLift (K : ConsTransport V) (m : EnvModel V env) (hfresh : env.find? quotLiftName = none)
+   163      (hEs : (env.find? eqName).isSome = true) (hQs : (env.find? quotName).isSome = true)
+   164      {cvM : ConstantVal} {nPM nFM : Nat} {iTM : Name}
+   165      (hMk : env.find? quotMkName = some (.ctorInfo cvM nPM nFM iTM))
 
 == ConLeche/Kernel/Basis/False.lean#L37-L39
     37  /-- `False : Prop`. -/
@@ -7472,14 +7469,10 @@
     14  recursor) — so the checker accepts exactly these two axioms, after
     15  pinning their types and the *shapes of the inductives they quantify
 
-== ConLeche/Model/AxiomMem.lean#L600-L606
-   600  theorem choice_mem (mp : EnvModelM V env)
-   601      {cv : ConstantVal} (hok : ConLeche.stdAxiomOk env cv = true)
-   602      (hn : cv.name = choiceName)
-   603      (ψ : Name → Nat) (ta : Term)
-   604      (hta : denote mp.base2.acval env ψ 0 cv.type = some ta)
-   605      (ρ : Nat → V) :
-   606      interp V ρ (.const .choice [ψ uN]) ∈ˢ interp V ρ ta := by
+== ConLeche/Model/AxiomMem.lean#L280-L282
+   280  theorem choice_memV (m : EnvModel V env) {cv : ConstantVal}
+   281      (hok : ConLeche.stdAxiomOk env cv = true) (hn : cv.name = choiceName)
+   282      (φ : Name → Nat) : choiceV V (φ uN) ∈ˢ eval m.M φ σ₀ ρ₀ cv.type := by
 
 == ConLeche/Rules/Rel.lean#L143-L146
    143    `lazyDeltaStep`): one definition unfolded
@@ -7546,57 +7539,27 @@
    370    | fvar {d i : Nat} {ty₁ ty₂ : Expr} :
    371        DefEq env d (.fvar i ty₁) (.fvar i ty₂)
 
-== ConLeche/Term/Syntax.lean#L188-L219
-   188  inductive Term where
-   189    /-- de Bruijn index -/
-   190    | bvar (i : Nat)
-   191    /-- `Sort u` at a concrete level -/
-   192    | sort (u : Nat)
-   193    /-- a built-in constant at a concrete level instantiation -/
-   194    | const (c : BConst) (us : List Nat)
-   195    /-- application -/
-   196    | app (f a : Term)
-   197    /-- `fun (_ : ty) => body` -/
-   198    | lam (ty body : Term)
-   199    /-- `(_ : ty) → body` -/
-   200    | pi (ty body : Term)
-   201    /-- `let _ := val; body`, **without the type**: the body is under one
-   202    binder, read at the value -/
-   203    | letE (val body : Term)
-   204    /-- `@Eq _ lhs rhs`, **without the type**: the interpretation is
-   205    `⟦eqE a b⟧ = eqv ⟦a⟧ ⟦b⟧`, so soundness never constrains the type,
-   206    and no definition and no theorem in any tier reads the type, so
-   207    the constructor does not carry it; a producer that knows the type
-   208    simply drops it. -/
-   209    | eqE (lhs rhs : Term)
-   210    /-- First field of a pair.  Carries **only** the subject: the pair's
-   211    type arguments come from the typing premise `Γ ⊢ p : Σ A B`,
-   212    not from the term — see the module docstring.  Interpreted by
-   213    `sfst`, i.e. literally `interp`'s clause. -/
-   214    | fst (e : Term)
-   215    /-- Second field of a pair; the `fst` twin, interpreted by `ssnd`. -/
-   216    | snd (e : Term)
-   217    /-- the canonical (irrelevant) proof of a derivable equation -/
-   218    | prf
-   219    deriving Repr, Inhabited
+== ConLeche/Semantics/Eval.lean#L19-L20
+    19  * `σ : Nat → V` gives every free variable a set, **by its level** (the checker's `fvar idx`
+    20    is the binder opened at depth `idx`), so no free variable is ever shifted;
 
-== ConLeche/Verify/Denote.lean#L153-L154
-   153  @[expose] def denote (cval : Name → (Name → Nat) → Term) (env : Env)
-   154      (φ : Name → Nat) : (d : Nat) → Expr → Option Term
+== ConLeche/Semantics/EvalWD.lean#L95-L97
+    95  /-- **The semantic invariant on checker terms** (see the module docstring). -/
+    96  def WellDenoted (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+    97      (BVarIdx → V) → Expr → Prop
 
-== ConLeche/Semantics/Interp.lean#L134-L145
-   134  noncomputable def interp : (Nat → V) → Term → V
-   135    | ρ, .bvar i => ρ i
-   136    | _, .sort u => univ u
-   137    | _, .const c us => bval V c us
-   138    | ρ, .app f a => SetTheory.app (interp ρ f) (interp ρ a)
-   139    | ρ, .lam A b => lamV (interp ρ A) fun x => interp (cons x ρ) b
-   140    | ρ, .pi A B => piV (interp ρ A) fun x => interp (cons x ρ) B
-   141    | ρ, .letE v b => interp (cons (interp ρ v) ρ) b
-   142    | ρ, .eqE a b => eqv (interp ρ a) (interp ρ b)
-   143    | ρ, .fst e => sfst (interp ρ e)
-   144    | ρ, .snd e => ssnd (interp ρ e)
-   145    | _, .prf => pt
+== ConLeche/Semantics/EvalWD.lean#L547-L550
+   547  /-- **The free variables are well-placed at `σ`**: every leaf's value lies in what its
+   548  annotation denotes, and the annotation is a graded type (see the module docstring). -/
+   549  def FvarsOk (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) (e : Expr) : Prop :=
+   550    ∀ l ∈ e.fvarLeaves, σ l.1 ∈ˢ eval M φ σ ρ₀ l.2 ∧ WellDenotedTy M φ σ ρ₀ l.2
+
+== ConLeche/Model/Claims.lean#L53-L57
+    53  /-- Inference, establishment: the subject's grading is a conclusion. -/
+    54  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    55    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
+    56      ∀ σ : Nat → V, FvarsOk M φ σ e →
+    57        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
 == ConLeche/Rules/Rel.lean#L754-L763
    754  /-- **The full-grade telescope certificate** (`iotaCertsFull`,
@@ -7668,37 +7631,55 @@
     36            InferBridge env (inferTypeCore .verified eager env) ∧
     37              InferIOBridge env (inferTypeIO .verified eager env) := by
 
-== ConLeche/Model/Rules/Sound.lean#L77-L78
-    77  theorem red_sound (hin : RulesInputs V m φ) :
-    78      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m φ d e e'
+== ConLeche/Model/Rules/Sound.lean#L42-L43
+    42  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
+    43      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
-== ConLeche/Model/Rules/Recompose.lean#L50-L53
-    50      {m : EnvModel V env} (h : RulesInputs V m φ) :
-    51      WhnfCoreClaim m φ ∧ WhnfClaim m φ ∧ DefEqClaim m φ ∧ InferClaim m φ ∧
-    52        InferClaimIO m φ := by
-    53    have hin : RulesInputs V m φ := h
+== ConLeche/Model/Rules/Recompose.lean#L46-L49
+    46  /-- The four sealed claims. -/
+    47  theorem checkSoundAt (m : EnvModel V env) (h : RulesInputs m φ) :
+    48      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
+    49        InferClaim env m.M φ :=
 
-== ConLeche/IsModel.lean#L212-L213
-   212  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   213      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L217-L218
+   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   218      (C : ConstantInfo → Prop) : Prop :=
 
-== ConLeche/IsModel.lean#L128-L129
-   128  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) :
-   129      (BVarIdx → V) → Expr → V
+== ConLeche/IsModel.lean#L130-L131
+   130  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+   131      (BVarIdx → V) → Expr → V
 
 == ConLeche/Kernel/Inductives/IotaEq.lean#L119
    119  def iotaEqOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option Expr := do
 
-== ConLeche/Model/IsModelBridge.lean#L116-L118
-   116  theorem eval_of_Denotes {cval : Name → (LevelParam → Nat) → V} {env : Env}
-   117      (hloc : CvalLocal cval env) {model : Name → List Nat → V} (hag : AgreesOn model cval env)
-   118      {φ : LevelParam → Nat} {ρ : BVarIdx → V} {e : Expr} {v : V}
+== ConLeche/Model/Env/EnvModel.lean#L68-L87
+    68  structure EnvModel (env : Env) where
+    69    /-- the shared, model-free environment well-formedness -/
+    70    wf : EnvWF env
+    71    /-- the model: a set per constant per list of level values -/
+    72    M : Name → List Nat → V
+    73    /-- every stored constant's type is a graded type holding it, at every level values -/
+    74    const_ty : ∀ n ci, env.find? n = some ci →
+    75      ∀ vals : List Nat, vals.length = ci.toConstantVal.levelParams.length →
+    76        WellDenotedTy M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
+    77            ci.toConstantVal.type ∧
+    78          M n vals ∈ˢ eval M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
+    79            ci.toConstantVal.type
+    80    /-- every stored definition is its graded value, at every level values — of any length
+    81    (`Level.assign` reads a missing value as `0`): a use at the wrong level count, which `eval`
+    82    reads as junk, reads the value too, so a δ-step the checker takes without an arity check
+    83    (`unwrapIdDefs`) is sound -/
+    84    defn : ∀ n cv value hint, env.find? n = some (.defnInfo cv value hint) →
+    85      ∀ vals : List Nat,
+    86        M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
+    87          WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
 
-== ConLeche/Model/IsModelBridge.lean#L665-L668
-   665  theorem isModel_of_agree {R : ConstantInfo → Prop} {env : Env} (m : Model.EnvModelM V env)
-   666      (hrec : RecordsStored R env) {model : Name → List Nat → V}
-   667      (hag : AgreesOn model (Model.cvalOf m.base2.acval) env) (heq : EqReads model) :
-   668      IsModel V model R := by
+== ConLeche/Model/IsModelBridge.lean#L345-L349
+   345  /-- **The bridge**: at an environment model valued as the base off the stored names, every
+   346  stored record holds (`RecordsStored`): the input has a model. -/
+   347  theorem isModel_of_envModel {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
+   348      (hoff : OffBase env m.M) (hrec : RecordsStored R env) : IsModel V m.M R :=
+   349    isModel_of_envModelS_eqReads m (eqReads_of_offBase m hoff) hrec
 
 == ConLeche/Cached/CoreC.lean#L8-L11
      8  # The cached checker core
@@ -7714,11 +7695,11 @@
     14  cached and pure sides are *the same terms*, so the value relation is
     15  equality.
 
-== ConLeche/Verify/Cached/MainC.lean#L32-L35
-    32  
-    33  /-- **Acceptance**: what the fold accepts carries the model. -/
-    34  theorem checkDecls_sound
-    35      {ds : Array Declaration} {env' : Env}
+== ConLeche/Verify/Cached/MainC.lean#L43-L46
+    43  /-- **Acceptance**: what the fold accepts carries the model. -/
+    44  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
+    45      (h : checkDecls .verified pins maxNatSize ds = .ok env') :
+    46      Nonempty (EnvModel V env') :=
 
 == ConLeche/Modular.lean#L213-L231
    213  structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
@@ -7745,14 +7726,14 @@
    278  theorem modular : ∀ k, (∀ i < k, dev.Valid i) →
    279      ∃ m : (i : Nat) → i < k → S.Mod (dev.own i), dev.Compatible k m
 
-== ConLeche/Model/Modular/IsModel.lean#L55-L61
-    55  theorem modular_isModel (V : Type w) [SetTheory V]
-    56      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    57      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    58      ∃ model : Nat → Name → List Nat → V,
-    59        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    60        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    61          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L67-L73
+    67  theorem modular_isModel (V : Type w) [SetTheory V]
+    68      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    69      (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    70      ∃ model : Nat → Name → List Nat → V,
+    71        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    72        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    73          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
 == ConLeche/Verify/Driver/Routes.lean#L346-L347
    346  theorem localOk (j : Nat) : LocalOk pins R.dev j :=

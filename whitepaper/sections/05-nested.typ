@@ -333,7 +333,7 @@ instantiation, with $W$ in place of the type being defined: for
 `Tree`, the field `List (Tree α)` of $TreeNode$ ranges over the lists
 whose entries all lie in $W$.
 That family is known, because every installed block leaves
-#src("ConLeche/Model/Env/BlockLfp.lean", 33, 44)[a clause in the model]:
+#src("ConLeche/Model/Env/Lfp.lean", 163, 186)[a clause in the model]:
 its type former denotes, at all parameter values, the least fixed
 point of its operator. So the container's least fixed point is
 reused, at each approximant, and nothing new is constructed for it. At
@@ -351,8 +351,8 @@ root's hole read as $W$ and the frame's own hole as its argument, the
 container's own family; the field ranges over its least fixed point
 $op("lfp")(H_W)$. Read as an operator of the two arguments, the
 container's operator is accessible by
-#src("ConLeche/Semantics/Inductives/HoleAcc.lean", 50, 55)[the same case-by-case argument as §4's],
-#src("ConLeche/Model/Inductives/ContAcc.lean", 14, 33)[run on the frame]\;
+#src("ConLeche/Semantics/Inductives/HoleAcc.lean", 28, 33)[the same case-by-case argument as §4's],
+#src("ConLeche/Model/Inductives/ContAcc.lean", 14, 36)[run on the frame]\;
 and
 #src("ConLeche/SetModel/Access.lean", 530, 540)[the least fixed point of such an operator is accessible in its first argument]:
 the supports of an element's sub-values are collected along paths into
@@ -363,7 +363,7 @@ instantiation is what makes the argument go through.
 
 #real[
   For the recursor, con-leche also proves the walk's readings
-  #src("ConLeche/Semantics/Inductives/HoleMono.lean", 17, 23)[monotone case by case]\;
+  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 28, 33)[monotone case by case]\;
   at a container that compares the container's least fixed points at
   two instantiations, #src("ConLeche/SetModel/HoleClose.lean", 17, 20)[by leastness].
 ]
@@ -410,7 +410,7 @@ $TreeRec1$ the major is an application of a constructor of `List`.
 The recursor's fit puts its value in the class at the recursor's
 parameters, and `List`'s fixed-point equation at that instantiation
 identifies its constructor and fields with the rule's
-(#src("ConLeche/Model/Inductives/BlockRecLaw.lean", 940, 946)[the graph's equation, lifted to the law]).
+(#src("ConLeche/Model/Inductives/GenRecLaw.lean", 170, 173)[the graph's equation, lifted to the law]).
 
 The family, the recursors and their $iota$ laws are what the
 installation argument of @sec:ind-model reads, so a nested block
