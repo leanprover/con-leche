@@ -189,8 +189,9 @@ fitting prefix, a positivity context, the block shape and formers the class matc
 node list with its node facts, the frame tie, the coverage of the live outside classes
 (`nodeListFactsS_of`, `nodeFrameTieS_of`, `nodeListCoverS_of_reached` reduce these to the walk's
 records), an owner map `own` (one designated owner per hole: the node list's parent pointers),
-the derived nodes' monotonicity below their true valuations at the holes' arities (`NodeMonoAS`:
-the accessibility of the nodes' frame derivations) and the landing of the walk's fields at the
+the derived nodes' monotonicity below their true valuations at the holes' arities and at the
+valuations placing their keys (`NodeMonoTyS`: the accessibility of the nodes' frame derivations),
+the true valuation placing the live derived nodes' keys and the landing of the walk's fields at the
 admissible frames of `own` (`GenNodeFieldLandS`: the walk's soundness at its recorded normal
 forms). -/
 @[expose] def GenNodeListBlkS (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
@@ -205,7 +206,9 @@ forms). -/
       NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs K ∧
       (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
-        NodeMonoAS mC ctx DB g.nP ns ψ xs b) ∧
+        NodeMonoTyS mC ctx DB g.nP ns ψ xs b) ∧
+      (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
+        NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default) (nlValS mC ctx ns ψ xs b)) ∧
       GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs
 
 /-! ## 5. The class induction at a run -/
@@ -239,7 +242,8 @@ theorem genRun_ind
       hxs.length_eq (hW hall ψ xs hxs)
   · refine genClassIndS_of_list hcov L.hD (fun c hc hm => (O c hc hm).1) hsel
       (genNodeListS_of_calls L.hD fun ψ xs hxs => ?_)
-    obtain ⟨ctx, p, formerTys, ns, own, hF, hfrT, hcover, hmono, hland⟩ := hN ψ xs hxs
-    exact ⟨ctx, p, formerTys, ns, own, hF, hmono, genNodeCallsS_of_fields hland, hfrT, hcover⟩
+    obtain ⟨ctx, p, formerTys, ns, own, hF, hfrT, hcover, hmono, htv, hland⟩ := hN ψ xs hxs
+    exact ⟨ctx, p, formerTys, ns, own, hF, hmono, htv, genNodeCallsS_of_fields hland, hfrT,
+      hcover⟩
 
 end ConLeche.Model

@@ -228,7 +228,9 @@ there at the callee's index tuple. -/
       nlLiveS mC ctx DB g.nP ns ψ xs b' ∧
       ∀ Y, InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take g.nP)) Y →
         DB.HFits ψ (xs.take g.nP) Y t ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
-        FitsS ((nlDbS mC DB ns b').params (nlψS envC ns ψ b'))
+        NodeKeyPlacedS mC.M ψ (ns.getD (b' - 1) default)
+            (rootValS ctx DB ψ (xs.take g.nP) Y (nlValS mC ctx ns ψ xs b')) ∧
+          FitsS ((nlDbS mC DB ns b').params (nlψS envC ns ψ b'))
             (nlKeyS mC ns ψ b' (rootValS ctx DB ψ (xs.take g.nP) Y (nlValS mC ctx ns ψ xs b'))) ∧
           (∀ c', c' < (nlDbS mC DB ns b').N →
             (nlDbS mC DB ns b').idx (nlψS envC ns ψ b')
@@ -262,7 +264,9 @@ theorem admValS_root {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {DB : 
     (hkN : ctx.names.length ≤ DB.N)
     (hl0 : nlLiveS mC ctx DB nP ns ψ xs 0)
     {G : Nat → Nat → V → V → Prop} {Y : Nat → V}
-    (hY : InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take nP)) Y) :
+    (hY : InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take nP)) Y)
+    (hty : NodeKeyPlacedS mC.M ψ (ns.getD (b' - 1) default)
+      (rootValS ctx DB ψ (xs.take nP) Y (nlValS mC ctx ns ψ xs b'))) :
     AdmValS mC ctx DB nP ns ψ xs own b'
       (addOwn G 0 DB.N (DB.idx ψ (xs.take nP)) Y)
       (rootValS ctx DB ψ (xs.take nP) Y (nlValS mC ctx ns ψ xs b')) where
@@ -271,6 +275,7 @@ theorem admValS_root {envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {DB : 
     rw [ite_eq_right]
     intro h
     exact hl ⟨h.1, by rw [hocc]; exact h.2⟩
+  ty := hty
   hole l hl is hlen y hy := by
     have hl' : ctx.nP ≤ l ∧ l < ctx.hiAt 0 := by
       have := hl.2; rw [hocc] at this; exact ⟨hl.1, this⟩
@@ -344,12 +349,12 @@ theorem genNodeLandRootOutS_of {envC : Env} {mC : EnvModelS V envC} {g : ClassGe
   refine ⟨b', ⟨hlq, Or.inr ⟨h0, hb, hNM⟩⟩, fun G ρ hA Y hYs hfY => Or.inr (Or.inr ?_)⟩
   rw [hA.2.1 rfl] at hfY
   rw [nlDbS_zero, nlψS_zero, nlFrS_zero] at hYs hfY
-  obtain ⟨hfit, hidx, hx⟩ := hY Y hYs hfY
+  obtain ⟨hty, hfit, hidx, hx⟩ := hY Y hYs hfY
   refine ⟨nlDp_zero_lt h0 hb, by omega,
     nlKeyS mC ns ψ b' (rootValS ctx DB ψ (xs.take g.nP) Y (nlValS mC ctx ns ψ xs b')),
     ⟨hlive, fun h => absurd h (Nat.pos_iff_ne_zero.mp h0), fun _ => ⟨_, ?_, rfl, hfit, hidx⟩⟩, hx⟩
   rw [nlDbS_zero, nlψS_zero, nlFrS_zero]
-  exact admValS_root h0 hb hocc hown htrue hnI hkN hA.1 hYs
+  exact admValS_root h0 hb hocc hown htrue hnI hkN hA.1 hYs hty
 
 /-- **The derived-node arm**: every call of a decoding at a derived node `b > 0` (an outside
 class's) lands at a node related to the callee class — the own group (`b' = b`), an enclosing
