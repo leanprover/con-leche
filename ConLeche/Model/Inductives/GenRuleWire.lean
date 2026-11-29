@@ -57,15 +57,18 @@ first `nP` binders fits the block's parameter telescope. -/
 
 /-- **At a `Prop`-valued block a constructor's fields are determined by its result indices**
 (the old `BlockCtorFacts.srcProp`, the block's large-elimination criterion, on values): two
-field spines, at any two parameter frames and hole tuples, with equal result indices, are equal.
+field spines, at any two parameter frames and the carrier's holes there, with equal result
+indices, are equal.  (At the carrier: a recursive field's type is then a truth value; at an
+arbitrary hole tuple it is not.)
 -/
 @[expose] def LfpPropFieldsS (D : LfpDatumS V) : Prop :=
   ∀ (ψ : Name → Nat), D.w ψ = 0 → ∀ m, m < D.N → ∀ j, j < D.nctors m →
-  ∀ (ps ps' : List V) (X X' : Nat → V) (fs fs' : List V),
+  ∀ (ps ps' : List V) (fs fs' : List V),
     FitsS (D.params ψ) ps → FitsS (D.params ψ) ps' →
-    FitsS (D.fields ψ m j ps (D.holes ψ ps X)) fs →
-    FitsS (D.fields ψ m j ps' (D.holes ψ ps' X')) fs' →
-    D.resIdx ψ m j ps (D.holes ψ ps X) fs = D.resIdx ψ m j ps' (D.holes ψ ps' X') fs' →
+    FitsS (D.fields ψ m j ps (D.holes ψ ps (D.carrier ψ ps))) fs →
+    FitsS (D.fields ψ m j ps' (D.holes ψ ps' (D.carrier ψ ps'))) fs' →
+    D.resIdx ψ m j ps (D.holes ψ ps (D.carrier ψ ps)) fs =
+      D.resIdx ψ m j ps' (D.holes ψ ps' (D.carrier ψ ps')) fs' →
     fs = fs'
 
 /-! ## 2. The decoding row at every width -/
@@ -83,10 +86,11 @@ right-hand side in the recursor's body). -/
   RuleSpineS env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
     (Gm (Level.assign cv.levelParams (lv φ us))).ℓ ≠ 0 ∨
       ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
-        appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+        (ParamsAgreeS M' φ cv us rl usj xs ys cnP mI rP →
+          appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
             (xs.take rP ++ ys.drop cnP) ∈ˢ
           (Gm (Level.assign cv.levelParams (lv φ us))).B c
-            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys]))
+            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys])))
 
 /-- **The `Prop` class under a large eliminator** (the old counting guard `genCount` and index
 pin `hpinW`): at class width `0` and `ℓ ≠ 0` the class has at most one constructor, and the
@@ -114,7 +118,8 @@ theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : Class
     (htele : GenDeclTeleS M' g rd Gm rP c)
     (hw : GenWidthLS M' env₃ Gm φ cv mI rP rl c)
     (hprop : GenPropCaseS M' env₃ g rd Gm φ cv mI rP rl c)
-    (hpf : ∀ ψ, LfpPropFieldsS ((Gm ψ).C.D c)) :
+    (hpf : ∀ (ψ : Name → Nat) (xs : List V) (i : V), (Gm ψ).ℓ ≠ 0 → i ∈ˢ (Gm ψ).C.Is xs c →
+      ((Gm ψ).C.D c).w ((Gm ψ).C.ψ c) = 0 → LfpPropFieldsS ((Gm ψ).C.D c)) :
     GenRuleDecS M' Mc env₃ g rd Gm φ cv mI rP rl c := by
   intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
   rcases hw us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj with
@@ -164,7 +169,7 @@ theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : Class
                 ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP)))) fs'
           = xs.drop rP :=
         TgtClsS.eq_of_projS_tupOf hok hc hl his hri' fun l hl' => hf'.2.2.2 l hl'
-      have hfe := hpf _ _ hw0 _ (hok.lt_N hc) j' hf'.1 _ _ _ _ _ _ hpC hl.2 hfsC hf'.2.1
+      have hfe := hpf _ _ _ hℓ hti hw0 _ hw0 _ (hok.lt_N hc) j' hf'.1 _ _ _ _ hpC hl.2 hfsC hf'.2.1
         (hres.trans hre.symm)
       rw [hfe]
       exact hf'

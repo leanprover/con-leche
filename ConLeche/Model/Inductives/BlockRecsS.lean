@@ -404,24 +404,25 @@ theorem blockGenRecords (m : EnvModelS V env) {isorts : List (List Level)}
     (hwf : ConLeche.EnvWF (ConLeche.consBlockRecsT p₁ 0 out
       (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)))
     (hwOut : ∀ (ψ : Name → Nat) (xs : List V) (c : Nat), c < out.length →
-      (genCi R.g R.rd c).member = none →
-      (genClsS mC.M ψ R.g R.rd (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc).Live xs c →
+      (genCi R.g R.rd c).member = none → ∀ i : V,
+      i ∈ˢ (genClsS mC.M ψ R.g R.rd (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc).Is xs c →
       (Dc c).w ((genClsS mC.M ψ R.g R.rd (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc).ψ c)
         = Level.eval ψ p₁.resSort)
     (hfields : p₁.large = true → ∀ (ψ : Name → Nat),
-      (BlockDataS.ofRun m.M p₁ isorts).toLfp.w ψ = 0 → ∀ (ps : List V) (X : Nat → V)
-      (t : V) (m' j : Nat) (fs fs' : List V),
-      (BlockDataS.ofRun m.M p₁ isorts).toLfp.HFits ψ ps X t m' j fs →
-      (BlockDataS.ofRun m.M p₁ isorts).toLfp.HFits ψ ps X t m' j fs' → fs = fs')
-    (hprop : ∀ ψ c, c < out.length →
-      LfpPropFieldsS ((genClsS mC.M ψ R.g R.rd (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc
-        cvc).D c)) :
+      (BlockDataS.ofRun m.M p₁ isorts).toLfp.w ψ = 0 → ∀ (ps : List V),
+      FitsS ((BlockDataS.ofRun m.M p₁ isorts).toLfp.params ψ) ps → ∀ (t : V) (m' j : Nat)
+      (fs fs' : List V),
+      (BlockDataS.ofRun m.M p₁ isorts).toLfp.HFits ψ ps
+        ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ ps) t m' j fs →
+      (BlockDataS.ofRun m.M p₁ isorts).toLfp.HFits ψ ps
+        ((BlockDataS.ofRun m.M p₁ isorts).toLfp.carrier ψ ps) t m' j fs' → fs = fs')
+    (hprop : p₁.large = true → LfpPropFieldsS (BlockDataS.ofRun m.M p₁ isorts).toLfp) :
     GenBlockRecordsS R mC (BlockDataS.ofRun m.M p₁ isorts).toLfp Dc mc cvc := by
   obtain ⟨hm, -, -, -, -, -⟩ := blockInds_keeps hInd
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
   have hmemb := genRun_memberMajor R hg
   refine ⟨blockGenLink m hInd hAt hlps mC hag hLC R hg, fun c hc t hmt => ?_,
-    fun D hD => (mC.lfp_ok D hD).2.2.2.2.2.2, ⟨fun ψ => rfl, hwOut, fun t ht => ?_, hfields⟩, hwf,
+    fun D hD => (mC.lfp_ok D hD).2.2.2.2.2.1.2, ⟨fun ψ => rfl, hwOut, fun t ht => ?_, hfields⟩, hwf,
     fun ψ c hc => ?_, hprop⟩
   · obtain ⟨ms, hms, heq, -⟩ := hmemb _ t hmt
     have ht : t < p₁.k := (List.getElem?_eq_some_iff.mp hms).1

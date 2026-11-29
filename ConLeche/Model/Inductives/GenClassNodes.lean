@@ -37,8 +37,8 @@ it for the lfp clauses only):
   back at the prefix (`nodeRb`); the class → node relation (member classes at node `0`, an
   outside class at a node whose key its major matches, `NodeMajor`); the class tie (`tgtNodeTie`)
   and the frame tie (`NodeFrameTie`: the class match's defeq soundness);
-* the DYNAMIC part (old `TargetNodeDynOf`): the admissible frames `nodeAdm` with `hAdm`, `top`,
-  `trans` (the frames' monotonicity at the node's derivation);
+* the DYNAMIC part (old `TargetNodeDynOf`): the admissible frames `nodeAdmS` with `hAdm`, `top`
+  by construction and `trans` from the derived nodes' monotonicity (`NodeMonoTyS`);
 * the CALLS (old `GenNodeCalls.genNodeCalls`, `TargetNodeCalls`): every generated call lands
   (`NodeLands`) at a node related to its callee's class — K.53′ node agreement at the node's
   own table entry, the walk side's `callWalkSyn`/`fieldCall_core`.
@@ -104,17 +104,15 @@ calls (`TgtNodeDynS`: admissible frames, `hAdm`/`top`/`trans`, the calls landing
       NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
         (fun c => g.cls.getD (genClsOf rd c) default) ns xs K
 
-/-- **The generated calls' landing at a node list** (`TgtNodeDynS.hcall` at the canonical
-admissible frames `canonAdmS`): every generated call of a decoding at a related (class, node)
-pair lands (`NodeLands`) at a node related to the callee's class.  This is the whole content of the
-old dynamic route (`TargetNodeDynOf`, `TargetNodeCalls`, `GenNodeCalls`, `TargetCall*`): at the
-canonical frames `hAdm`/`top`/`trans` are by construction (`tgtNodeDynS_of_calls`), so the frames
-a call's deeper-node arm exhibits must carry the frame monotonicity (accessibility). -/
+/-- **The generated calls' landing at a node list** (`TgtNodeDynS.hcall` at the admissible
+frames `nodeAdmS` of an owner map `own`): every generated call of a decoding at a related (class, node) pair lands
+(`NodeLands`) at a node related to the callee's class (the old `TargetNodeCalls`, `GenNodeCalls`,
+`TargetCall*`). -/
 @[expose] def GenNodeCallsS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen) (rd : ClassRead)
     (K : Nat) (tys : Nat → Expr) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K)
     (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree)
-    (ψ : Name → Nat) (xs : List V) : Prop :=
+    (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
   ∀ c b, c < K → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
       (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
@@ -129,27 +127,32 @@ a call's deeper-node arm exhibits must carry the frame monotonicity (accessibili
       ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs c' b' ∧
         NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
-          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (canonAdmS mC ctx DB g.nP ns ψ xs) b
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs own) b
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
           ((genClsS mC.M ψ g rd DB Dc mc cvc).m c') t' y
 
-/-- **The node lists from the calls' landing**: `GenNodeListS` with its dynamic part at the
-canonical admissible frames (`tgtNodeDynS_of_calls`). -/
+/-- **The node lists from the calls' landing and the nodes' monotonicity**: `GenNodeListS` with
+its dynamic part at the admissible frames `nodeAdmS` (`tgtNodeDynS_of_calls`). -/
 theorem genNodeListS_of_calls {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
     {rd : ClassRead} {K : Nat} {tys : Nat → Expr} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V}
     {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K} (hDB : DB ∈ mC.lfpBlocks)
     (h : ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
-      ∃ (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree),
+      ∃ (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr) (ns : List PosTree)
+        (own : Nat → Nat → Nat × Nat),
         NodeListFactsS mC ctx ns ∧
-        GenNodeCallsS mC g rd K tys DB Dc mc cvc hC ctx p formerTys ns ψ xs ∧
+        (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
+          NodeMonoTyS mC ctx DB g.nP ns ψ xs b) ∧
+        (∀ b, 0 < b → b < ns.length + 1 → nlLiveS mC ctx DB g.nP ns ψ xs b →
+          NodeKeyPlacedS mC.M ψ (ns.getD (b - 1) default) (nlValS mC ctx ns ψ xs b)) ∧
+        GenNodeCallsS mC g rd K tys DB Dc mc cvc hC ctx p formerTys ns own ψ xs ∧
         NodeFrameTieS envC mC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K ∧
         NodeListCoverS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs K) :
     GenNodeListS mC g rd K tys DB Dc mc cvc hC := fun ψ xs hxs => by
-  obtain ⟨ctx, p, formerTys, ns, hF, hcall, hfrT, hcover⟩ := h ψ xs hxs
-  exact ⟨ctx, p, formerTys, ns, hF, ⟨tgtNodeDynS_of_calls hDB hcall⟩, hfrT, hcover⟩
+  obtain ⟨ctx, p, formerTys, ns, own, hF, hmono, htv, hcall, hfrT, hcover⟩ := h ψ xs hxs
+  exact ⟨ctx, p, formerTys, ns, hF, ⟨tgtNodeDynS_of_calls own hDB hmono htv hcall⟩, hfrT, hcover⟩
 
 /-- **The node presentations from the node lists** (`tgtNodePres_of_list` at the generated
 stage): the static part (`tgtNodePresS_of_list`: the block at node `0`, the listed nodes at their
@@ -182,5 +185,66 @@ theorem genClassIndS_of_list {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
     (hL : GenNodeListS mC g rd K tys DB Dc mc cvc hC) :
     GenClassIndS mC.M g rd K tys DB Dc mc cvc hC :=
   genClassIndS_of_pres (genNodePresS_of_list hcov hDB hcls hsel hL)
+
+/-! ## The landing at the walk's fields -/
+
+/-- **The walk's fields land** (the positivity walk's soundness at a node list, the block
+install's: `checkBlockPositivity_derivM`'s recorded normal forms read at the admissible frames):
+at a related (class, node) pair and a decoding at the true carrier, every generated `ih` of the
+decoding — its applied field `q.x bs` along a fit of its telescope, at the tuple of its index
+arguments — lands (`NodeLands`) at SOME node related to the `ih`'s callee class.  It is the old
+`nestedNodeCalls`' walk half (`TargetNodeCalls`, `TargetCall*`, `TargetNodeDynOf`'s landings)
+with the generated call unwrapped (`genCallS`, `tagged_inj`). -/
+@[expose] def GenNodeFieldLandS {envC : Env} (mC : EnvModelS V envC) (g : ClassGen)
+    (rd : ClassRead) (K : Nat) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) (ctx : NestCtx) (p : BlockShape) (formerTys : List Expr)
+    (ns : List PosTree) (own : Nat → Nat → Nat × Nat) (ψ : Name → Nat) (xs : List V) : Prop :=
+  ∀ c b, c < K → nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+      (fun c => g.cls.getD (genClsOf rd c) default) ns xs c b → ∀ t j fs,
+    t ∈ˢ (nlDbS mC DB ns b).idx (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) →
+    (nlDbS mC DB ns b).HFits (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)
+      ((nlDbS mC DB ns b).carrier (nlψS envC ns ψ b) (nlFrS mC ctx g.nP ns ψ xs b)) t
+      ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) j fs →
+    ∀ q ∈ genIhdS mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+      (genClsS mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
+      ∃ b', nlRelS envC ctx p formerTys (genClsS mC.M ψ g rd DB Dc mc cvc)
+          (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
+        NodeLands (ns.length + 1) (nlDbS mC DB ns) (nlψS envC ns ψ)
+          (nlFrS mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdmS mC ctx DB g.nP ns ψ xs own) b
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).m q.t)
+          ((genClsS mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
+
+/-- **Every live class is related to a node** of a covering list: a member class to node `0`, a
+live outside class to the node whose key its major matches. -/
+theorem nlRelS_exists {envC : Env} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
+    {C : TgtClsS V} {Mj : Nat → TargetMajor} {ns : List PosTree} {xs : List V} {K : Nat}
+    (hcover : NodeListCoverS envC ctx p formerTys C Mj ns xs K) {c : Nat} (hc : c < K)
+    (hl : C.Live xs c) : ∃ b, nlRelS envC ctx p formerTys C Mj ns xs c b := by
+  cases hm : (Mj c).member with
+  | some _ => exact ⟨0, hl, Or.inl ⟨by rw [hm]; rfl, rfl⟩⟩
+  | none =>
+    obtain ⟨t, ht, hNM⟩ := hcover c hc hm hl
+    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp ht
+    have hil : i < ns.length := (List.getElem?_eq_some_iff.mp hi).1
+    refine ⟨i + 1, hl, Or.inr ⟨Nat.succ_pos _, hil, ?_⟩⟩
+    rw [Nat.add_sub_cancel, List.getD_eq_getElem?_getD, hi, Option.getD_some]
+    exact hNM
+
+/-- **The generated calls' landing from the walk's fields** (`GenNodeCallsS`): a generated call
+is an `ih`'s applied field at its index tuple (`genCallS`, `tagged_inj`); its callee class is
+live (the target is a major of it), where the walk's fields land. -/
+theorem genNodeCallsS_of_fields {envC : Env} {mC : EnvModelS V envC} {g : ClassGen}
+    {rd : ClassRead} {K : Nat} {tys : Nat → Expr} {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V}
+    {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genClsS mC.M ψ g rd DB Dc mc cvc).Ok mC.M K} {ctx : NestCtx} {p : BlockShape}
+    {formerTys : List Expr} {ns : List PosTree} {own : Nat → Nat → Nat × Nat} {ψ : Name → Nat}
+    {xs : List V} (hF : GenNodeFieldLandS mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
+    GenNodeCallsS mC g rd K tys DB Dc mc cvc hC ctx p formerTys ns own ψ xs := by
+  intro c b hc hR t j fs ht hf c' t' y hc' ht' _ hcall
+  obtain ⟨q, hq, bs, hbs, hv⟩ := hcall
+  obtain ⟨rfl, rfl, rfl⟩ := ConLeche.SetTheory.tagged_inj hv
+  exact hF c b hc hR t j fs ht hf q hq bs hbs (TgtClsS.live_of_mem_Is ht')
 
 end ConLeche.Model

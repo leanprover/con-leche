@@ -242,12 +242,12 @@ abbrev GenResIdxS {env : Env} (m : EnvModelS V env) (D : LfpDatumS V) : Prop :=
 record). -/
 theorem EnvModelS.genResIdxS {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
     (hD : D ∈ m.lfpBlocks) : GenResIdxS m D :=
-  (m.lfp_ok D hD).2.2.2.2.2.2
+  (m.lfp_ok D hD).2.2.2.2.2.1.2
 
 /-- **Every recorded block's constructors' parameter binders fit only where its parameters do**
 (`LfpOkS`'s last record, `LfpCtorParsS`). -/
 theorem EnvModelS.ctorParsBack {env : Env} (m : EnvModelS V env) {D : LfpDatumS V}
     (hD : D ∈ m.lfpBlocks) : LfpCtorParsS env m.M D :=
-  (m.lfp_ok D hD).2.2.2.2.2.1
+  (m.lfp_ok D hD).2.2.2.2.2.1.1
 
 end ConLeche.Model

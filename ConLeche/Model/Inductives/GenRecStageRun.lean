@@ -159,6 +159,37 @@ structure GenRuleInS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
   /-- a fitting constructor application is a major of the live class (the decoding) -/
   fit2 : GenFit2DecLS env₃ (genRecMS Mc Gm hS out pp) Gm φ cv mI rP rl c
 
+/-- **The `Prop` fields' criterion at the classes**, from the block datum's (under a large
+eliminator a `Prop` class holding an index is the block's own, `genLic_member`). -/
+theorem genPropFields_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (H : GenLicInS R mC DB Dc mc cvc) (hpf : pp.large = true → LfpPropFieldsS DB)
+    {c : Nat} (hc : c < out.length) :
+    ∀ (ψ : Name → Nat) (xs : List V) (i : V),
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).ℓ ≠ 0 →
+      i ∈ˢ (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).C.Is xs c →
+      ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).C.D c).w
+        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).C.ψ c) = 0 →
+      LfpPropFieldsS ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).C.D c) := by
+  intro ψ xs i hℓ hi hw
+  have hms := genLic_member R mC hC H ψ xs hℓ hc hw hi
+  obtain ⟨h1, -, -, -⟩ := genClsS_member (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
+    (mc := mc) (cvc := cvc) (g := R.g) (rd := R.rd) (c := c) hms
+  have hL : pp.large = true := by
+    cases hl : pp.large with
+    | true => rfl
+    | false =>
+      exfalso; apply hℓ
+      show Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) = 0
+      simp [ConLeche.structElimLevel, hl, Level.eval]
+  show LfpPropFieldsS ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
+  rw [h1]; exact hpf hL
+
+
 /-- **The block install's records the generated stage reads** (one bundle, each field the
 block install's or its coverage's): the block's datum against its member classes, a member
 class's constructors, the result indices, the large-elimination inputs, the class data's
@@ -181,15 +212,15 @@ structure GenBlockRecordsS
   /-- the class data are owned records at the constructors' environment (`LfpOwn`: the
   install's coverage `LfpCover`) -/
   own : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
-  /-- at a `Prop`-valued class datum the fields are fixed by the result indices (the block's
-  large-elimination criterion, `LfpPropFieldsS`: the block install) -/
-  propFields : ∀ ψ c, c < out.length →
-    LfpPropFieldsS ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
+  /-- at a large `Prop` block the block datum's fields are fixed by the result indices (the
+  block's large-elimination criterion, `LfpPropFieldsS`: the block install); a `Prop` class
+  under a large eliminator is the block's own (`genLic_member`) -/
+  propFields : pp.large = true → LfpPropFieldsS DB
 
 /-- **The Gen lane's open rows of the generated recursors' stage** (`GenStageInputsS` but what
 the block step proves: the constructors' model off the basis, the generator's scoping, the laws'
 transport and the block install's records): the outside classes' records, the majors' names, the
-node presentation, the declared types' resolution and every new rule's rows. -/
+class induction, the declared types' resolution and every new rule's rows. -/
 structure GenOpenRowsS
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModelS V envC) (DB : LfpDatumS V) (Dc : Nat → LfpDatumS V) (mc : Nat → Nat)
@@ -199,9 +230,9 @@ structure GenOpenRowsS
   outLink : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc
   /-- the classes' majors list distinct constructors (`genCtorNamesS_of`) -/
   majNames : GenMajNamesS R.g
-  /-- a node presentation of the classes at every fitting prefix (the node route;
-  `genClassIndS_of_pres`) -/
-  pres : GenNodePresS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+  /-- the class induction at every fitting prefix (`genRun_ind_plain` at a block whose classes
+  are all members, `genRun_ind` otherwise) -/
+  pres : GenClassIndS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
   /-- the generator's declared constructor types resolve in the constructors' environment
   (model-free: `ClassCtorRun.hD`, the stored constructor type resolving) -/
   declRnf : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
@@ -252,7 +283,7 @@ theorem genRecStage_run
   have HH := genSplitHyps_run R mC H.hoff hC H.hg H.blk.link H.outLink hnames
     (genRun_nCtS R mC H.blk.memCtors H.outLink) (genRun_idxLen R mC.wf H.hg hnames)
     (genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx (fun c _ => R.cls_nPc (genClsOf R.rd c))) (genLic_run R mC hC H.blk.licIn)
-    (genClassIndS_of_pres H.pres)
+    H.pres
   have hS : ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).Split :=
     fun ψ => genFamOf_split (HH ψ)
   have hag : AgreeOn envC mC.M
@@ -319,7 +350,7 @@ theorem genRecStage_run
           exact genDeclTele_of_decl hag (fun ψ j hj => genRun_decl_lfp R mC H.hg H.blk.link H.outLink H.blk.memCtors H.blk.resIdx (fun c _ => R.cls_nPc (genClsOf R.rd c)) ψ _ hc j hj)
             (H.declRnf _ hc))
         I.width I.propCase
-        fun ψ => H.blk.propFields _ _ hc)
+        (genPropFields_run R mC hC H.blk.licIn H.blk.propFields hc))
       (genRuleIhdS_of R H.hg hnames φ hc) hcall
       (genRuleOk_run R mC H.hoff H.hg hnames HH (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ
         hn hf hrl I.fields)

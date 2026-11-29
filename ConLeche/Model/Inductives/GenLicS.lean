@@ -47,15 +47,17 @@ structure GenLicInS {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestS
     (cvc : Nat → ConstantVal) : Prop where
   /-- the block's datum has the block's result sort as its width -/
   wB : ∀ ψ : Name → Nat, DB.w ψ = Level.eval ψ pp.resSort
-  /-- a live outside class has the block's result sort as its width (`genRun_outW`) -/
+  /-- an outside class holding an index has the block's result sort as its width (`genRun_outW`:
+  along a fit of its member's telescope) -/
   wOut : ∀ (ψ : Name → Nat) (xs : List V) (c : Nat), c < out.length →
-    (genCi R.g R.rd c).member = none → (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Live xs c →
+    (genCi R.g R.rd c).member = none → ∀ i : V, i ∈ˢ (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Is xs c →
     (Dc c).w ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = Level.eval ψ pp.resSort
   /-- the block's members have at most the block's constructor count -/
   nctors : ∀ t, t < DB.k → DB.nctors t ≤ pp.numCtors
   /-- at a large `Prop` block a hole fit's fields are a function of the index tuple -/
-  fields : pp.large = true → ∀ (ψ : Name → Nat), DB.w ψ = 0 → ∀ (ps : List V) (X : Nat → V)
-    (t : V) (m j : Nat) (fs fs' : List V), DB.HFits ψ ps X t m j fs → DB.HFits ψ ps X t m j fs' →
+  fields : pp.large = true → ∀ (ψ : Name → Nat), DB.w ψ = 0 → ∀ (ps : List V),
+    FitsS (DB.params ψ) ps → ∀ (t : V) (m j : Nat) (fs fs' : List V),
+    DB.HFits ψ ps (DB.carrier ψ ps) t m j fs → DB.HFits ψ ps (DB.carrier ψ ps) t m j fs' →
     fs = fs'
 
 /-- **The elimination guard's uniqueness from the run** (`GenStageInputsS.lic`). -/
@@ -94,7 +96,7 @@ theorem genLic_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestSt
     exfalso
     obtain ⟨h1, -, -, -⟩ := genClsS_out (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc) (mc := mc)
       (cvc := cvc) (g := R.g) (rd := R.rd) (c := c) hmb
-    rw [h1, H.wOut ψ xs c hc hmb hlive] at hw
+    rw [h1, H.wOut ψ xs c hc hmb i hi] at hw
     obtain ⟨-, -, hnest, -⟩ := blockLargeElim_counting hallow hw
     have hlt := genRun_cls_lt R hcT
     obtain ⟨key, M₀, nfs, hMs, hMs₀, -⟩ := genRun_class R hlt
@@ -128,6 +130,55 @@ theorem genLic_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestSt
     have hj : j = 0 := by have := hfD.1; omega
     have hj' : j' = 0 := by have := hfD'.1; omega
     subst hj hj'
-    exact ⟨rfl, H.fields hL ψ hw _ _ _ _ _ _ _ hfD hfD'⟩
+    have hpf := hlive.2
+    rw [h1, h2] at hpf
+    exact ⟨rfl, H.fields hL ψ hw _ hpf _ _ _ _ _ hfD hfD'⟩
+
+/-- **Under a large eliminator a `Prop` class holding an index is a member of the block**: an
+outside class has the block's result sort as its width (`wOut`), never zero under the guard
+(`blockLargeElim_counting`: an outside class sets the container bit). -/
+theorem genLic_member {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (H : GenLicInS R mC DB Dc mc cvc) (ψ : Name → Nat) (xs : List V)
+    (hℓ : (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).ℓ ≠ 0)
+    {c : Nat} (hc : c < out.length)
+    (hw : ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).w
+      ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = 0)
+    {i : V} (hi : i ∈ˢ (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Is xs c) :
+    (genCi R.g R.rd c).member.isSome = true := by
+  have hL : pp.large = true := by
+    cases hl : pp.large with
+    | true => rfl
+    | false =>
+      exfalso; apply hℓ
+      show Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) = 0
+      simp [ConLeche.structElimLevel, hl, Level.eval]
+  have hallow : ConLeche.blockLargeElimAllowed pp (nb || R.Ms₀.any (·.member.isNone)) = true := by
+    have he := R.helim
+    rw [hL] at he
+    simpa using he
+  have hcT : c < (ConLeche.tgtRs out).length := by simpa [ConLeche.tgtRs] using hc
+  cases hmb : (genCi R.g R.rd c).member with
+  | some _ => rfl
+  | none =>
+    exfalso
+    obtain ⟨h1, -, -, -⟩ := genClsS_out (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc) (mc := mc)
+      (cvc := cvc) (g := R.g) (rd := R.rd) (c := c) hmb
+    rw [h1, H.wOut ψ xs c hc hmb i hi] at hw
+    obtain ⟨-, -, hnest, -⟩ := blockLargeElim_counting hallow hw
+    have hlt := genRun_cls_lt R hcT
+    obtain ⟨key, M₀, nfs, hMs, hMs₀, -⟩ := genRun_class R hlt
+    have hci : genCi R.g R.rd c = { M₀ with nfs := nfs } := by
+      show R.Ms.getD (genClsOf R.rd c) default = _
+      rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
+    have hM0 : M₀.member = none := by rw [hci] at hmb; exact hmb
+    have hany : R.Ms₀.any (·.member.isNone) = true :=
+      List.any_eq_true.mpr ⟨M₀, List.mem_of_getElem? hMs₀, by simp [hM0]⟩
+    rw [hany] at hnest
+    simp at hnest
 
 end ConLeche.Model

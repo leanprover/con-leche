@@ -60,12 +60,13 @@ structure GenBlockOpenS {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : C
     (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop where
   rows : GenOpenRowsS R mC DB Dc mc cvc hC
   wOut : ∀ (ψ : Name → Nat) (xs : List V) (c : Nat), c < out.length →
-    (genCi R.g R.rd c).member = none → (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Live xs c →
+    (genCi R.g R.rd c).member = none → ∀ i : V, i ∈ˢ (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Is xs c →
     (Dc c).w ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = Level.eval ψ pp.resSort
-  fields : pp.large = true → ∀ (ψ : Name → Nat), DB.w ψ = 0 → ∀ (ps : List V) (X : Nat → V)
-    (t : V) (m j : Nat) (fs fs' : List V), DB.HFits ψ ps X t m j fs → DB.HFits ψ ps X t m j fs' →
+  fields : pp.large = true → ∀ (ψ : Name → Nat), DB.w ψ = 0 → ∀ (ps : List V),
+    FitsS (DB.params ψ) ps → ∀ (t : V) (m j : Nat) (fs fs' : List V),
+    DB.HFits ψ ps (DB.carrier ψ ps) t m j fs → DB.HFits ψ ps (DB.carrier ψ ps) t m j fs' →
     fs = fs'
-  propFields : ∀ ψ c, c < out.length → LfpPropFieldsS ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c)
+  propFields : pp.large = true → LfpPropFieldsS DB
 
 /-- **The Gen lane's open rows at a uniform block** (`GenBlockOpenS`: the rows of
 `GenStageInputsS` the block step does not prove): at the block's situation at its
