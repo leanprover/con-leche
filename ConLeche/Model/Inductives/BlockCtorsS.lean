@@ -954,19 +954,6 @@ theorem piBody_erasedEq : ∀ (n : Nat) {a b : Expr}, Expr.ErasedEq a b →
       | exact h
       | simp [piBody, Expr.ErasedEq] at h ⊢ <;> exact h
 
-omit [SetTheory V] in
-theorem constsResolve_getAppArgs {env : Env} :
-    ∀ (e : Expr), e.constsResolve env = true → ∀ x ∈ e.getAppArgs, x.constsResolve env = true
-  | .app f a, h, x, hx => by
-    simp only [Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Expr.getAppArgs, List.mem_append, List.mem_singleton] at hx
-    rcases hx with hx | rfl
-    · exact constsResolve_getAppArgs f h.1 x hx
-    · exact h.2
-  | .bvar _, _, _, hx | .fvar _ _, _, _, hx | .sort _, _, _, hx | .const _ _, _, _, hx
-  | .lam _ _, _, _, hx | .forallE _ _, _, _, hx | .letE _ _ _, _, _, hx | .lit _, _, _, hx
-  | .proj _ _ _, _, _, hx => by simp [Expr.getAppArgs] at hx
-
 /-- Erasure-equal spines have arguments of equal values. -/
 theorem args_eval_erasedEq {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
     {ρ : Nat → V} {a b : Expr} (h : Expr.ErasedEq a b) :
