@@ -25,7 +25,7 @@ admissible items never hold the point where the true valuation's do not (`hptT`)
 leaves are graded at its frames by the key's `familyKeyCheck` certificates
 (`FrameAtS.keyArgsWD`).  Three reductions make the walk's premises the node's own:
 
-* **typed valuations** (`NodeMonoTyS`): the monotonicity at the valuations PLACING THE KEY'S
+* **typed valuations** (`NodeMonoTyS`, `NodeMonoAS` at the holes' arities): the monotonicity at the valuations PLACING THE KEY'S
   LEAVES (an admissible valuation's hole values lie in their hole types — the old `AdmVal.sat`);
   the walk reads the key at its frames, so it cannot reach an untyped one;
 * **the patch** (`nodeMonoOnS_patch`): a valuation agreeing with the true one above the frames
@@ -48,17 +48,6 @@ variable {V : Type w} [SetTheory V]
 variable {env₁ envC : Env} {mC : EnvModelS V envC} {ctx : NestCtx} {DB : LfpDatumS V} {nP : Nat}
   {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
 
-/-- An admissible item of a node's own frame stack is a hole level of the node. -/
-theorem holeQS_nlHole {b : Nat}
-    (hok : PosNodeOk (pureOps .verified) env₁ ctx (ns.getD (b - 1) default))
-    {i n : Nat} (h : HoleQS ctx (ns.getD (b - 1) default).anc i n) : nlHole ctx ns b i := by
-  have := holeQS_lt h
-  refine ⟨this.1, Nat.lt_of_lt_of_le this.2 ?_⟩
-  simp only [NestCtx.hiAt]
-  rcases hok.2.2.2.2.2 with ⟨he, -⟩ | ⟨he, -⟩
-  · rw [he]; exact Nat.le_refl _
-  · rw [he]; simp
-
 /-! ## The monotonicity at a class of valuations -/
 
 section On
@@ -68,7 +57,7 @@ variable (mC ctx DB nP ns ψ xs)
 /-- **`NodeMonoS` at the valuations satisfying `H`.** -/
 @[expose] def NodeMonoOnS (H : (Nat → V) → Prop) (b : Nat) : Prop :=
   ∀ σ : Nat → V, H σ → (∀ l, ¬ nlHole ctx ns b l → σ l = nlValS mC ctx ns ψ xs b l) →
-    (∀ l, nlHole ctx ns b l → ∀ is : List V,
+    (∀ l, nlHole ctx ns b l → ∀ is : List V, is.length = nlArity ctx ns b l →
       appList (σ l) is ⊆ˢ appList (nlValS mC ctx ns ψ xs b l) is) →
     FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) (nlKeyS mC ns ψ b σ) →
     (∀ c, c < (nlDbS mC DB ns b).N →
@@ -97,9 +86,9 @@ key's leaves** (`NodeMonoS` with the typing an admissible valuation carries, the
 
 end On
 
-/-- `NodeMonoS` is the monotonicity at every valuation. -/
-theorem nodeMonoS_of_on {b : Nat} (h : NodeMonoOnS mC ctx DB nP ns ψ xs (fun _ => True) b) :
-    NodeMonoS mC ctx DB nP ns ψ xs b :=
+/-- `NodeMonoAS` is the monotonicity at every valuation. -/
+theorem nodeMonoAS_of_on {b : Nat} (h : NodeMonoOnS mC ctx DB nP ns ψ xs (fun _ => True) b) :
+    NodeMonoAS mC ctx DB nP ns ψ xs b :=
   fun σ => h σ trivial
 
 /-- **A derived node's monotonicity from its constructors' accessibility, at a class of
@@ -107,10 +96,10 @@ valuations** (`nodeMonoS_of_ctorAcc` with the relation asked only at the valuati
 theorem nodeMonoOnS_of_ctorAcc {M : Name → List Nat → V} {b : Nat} (hb : b ≠ 0)
     (hcl : LfpClauseS M (nlDbS mC DB ns b)) {w' : Nat} {Q : Nat → Nat → Prop}
     {R₀ : FrameRelS V} {Gc : Nat → Prop} {H : (Nat → V) → Prop}
-    (hQ : ∀ i n, Q i n → nlHole ctx ns b i)
+    (hQ : ∀ i n, Q i n → nlHole ctx ns b i ∧ n = nlArity ctx ns b i)
     (hGc : ∀ c, c < (nlDbS mC DB ns b).N → Gc c)
     (hR : ∀ σ : Nat → V, H σ → (∀ l, ¬ nlHole ctx ns b l → σ l = nlValS mC ctx ns ψ xs b l) →
-      (∀ l, nlHole ctx ns b l → ∀ is : List V,
+      (∀ l, nlHole ctx ns b l → ∀ is : List V, is.length = nlArity ctx ns b l →
         appList (σ l) is ⊆ˢ appList (nlValS mC ctx ns ψ xs b l) is) →
       FitsS ((nlDbS mC DB ns b).params (nlψS envC ns ψ b)) (nlKeyS mC ns ψ b σ) →
       (∀ c, c < (nlDbS mC DB ns b).N →
@@ -146,7 +135,9 @@ theorem nodeMonoOnS_of_ctorAcc {M : Name → List Nat → V} {b : Nat} (hb : b �
   have hf' := hcl.fitsMono _ _ hfit Y _ hY' hX hle' c hc t j fs hf
   have h := hwalk_of_frameCtorAccTS (hR σ hH hag hbelow hfit hidx)
     (fun g hg _ => by rw [hidx g hg, hval])
-    (fun o hQo hHo => hbelow o.1 (hQ o.1 _ hQo) o.2.1 _ hHo) (hacc c j hc hf.1) hf'
+    (fun o hQo hHo => by
+      obtain ⟨hl, hn⟩ := hQ o.1 _ hQo
+      exact hbelow o.1 hl o.2.1 hn _ hHo) (hacc c j hc hf.1) hf'
   rwa [hval] at h
 
 /-- Weakening the class of valuations. -/
@@ -184,8 +175,9 @@ theorem nodeMonoOnS_patch {b h : Nat} {H H' : (Nat → V) → Prop}
   · by_cases hlh : l < h
     · rw [patchS_lt hlh]; exact hag l hl
     · rw [patchS_ge (by omega)]
-  · by_cases hlh : l < h
-    · rw [patchS_lt hlh]; exact hbelow l hl is
+  · intro hn
+    by_cases hlh : l < h
+    · rw [patchS_lt hlh]; exact hbelow l hl is hn
     · rw [patchS_ge (by omega)]; exact Subset.refl _
 
 /-! ## The flat hole relation -/
@@ -194,28 +186,31 @@ section Flat
 
 /-- **The frames below a valuation `τ` on the holes `[lo, hi)`**: agreeing with `τ` off them,
 below it on them, and passing the test `T`. -/
-@[expose] def belowDomS (τ : Nat → V) (lo hi : Nat) (T : (Nat → V) → Prop) (σ : Nat → V) : Prop :=
+@[expose] def belowDomS (τ : Nat → V) (lo hi : Nat) (ar : Nat → Nat) (T : (Nat → V) → Prop)
+    (σ : Nat → V) : Prop :=
   (∀ l, ¬ (lo ≤ l ∧ l < hi) → σ l = τ l) ∧
-    (∀ l, lo ≤ l → l < hi → ∀ is : List V, appList (σ l) is ⊆ˢ appList (τ l) is) ∧ T σ
+    (∀ l, lo ≤ l → l < hi → ∀ is : List V, is.length = ar l →
+      appList (σ l) is ⊆ˢ appList (τ l) is) ∧ T σ
 
 /-- **The flat relation**: any two frames below `τ`. -/
-@[expose] def belowRelS (τ : Nat → V) (lo hi : Nat) (T : (Nat → V) → Prop) : FrameRelS V :=
-  fun σ σ' => belowDomS τ lo hi T σ ∧ belowDomS τ lo hi T σ'
+@[expose] def belowRelS (τ : Nat → V) (lo hi : Nat) (ar : Nat → Nat) (T : (Nat → V) → Prop) :
+    FrameRelS V :=
+  fun σ σ' => belowDomS τ lo hi ar T σ ∧ belowDomS τ lo hi ar T σ'
 
 /-- **The flat relation is a hole relation** of the stack `prog`, where `τ`'s admissible items
 never hold the point (above `Prop`). -/
-theorem belowRelS_holeRel {w : Nat} {prog : List NestHole} {τ : Nat → V}
-    {T : (Nat → V) → Prop}
+theorem belowRelS_holeRel {w : Nat} {prog : List NestHole} {τ : Nat → V} {ar : Nat → Nat}
+    {T : (Nat → V) → Prop} (har : ∀ i n, HoleQS ctx prog i n → n = ar i)
     (hpt : w ≠ 0 → ∀ (i : Nat) (vs : List V), HoleQS ctx prog i vs.length →
       ¬ (pt : V) ∈ˢ appList (τ i) vs) :
-    HoleRelAS w ctx prog (belowDomS τ ctx.nP (ctx.hiAt prog.length) T)
-      (belowRelS τ ctx.nP (ctx.hiAt prog.length) T) where
+    HoleRelAS w ctx prog (belowDomS τ ctx.nP (ctx.hiAt prog.length) ar T)
+      (belowRelS τ ctx.nP (ctx.hiAt prog.length) ar T) where
   dom _ _ h := h
   agree σ σ' h l hl := (h.1.1 l hl).trans (h.2.1 l hl).symm
   symm _ _ h := ⟨h.2, h.1⟩
   ptFree hw σ σ' h i vs hq hp := by
     obtain ⟨h1, h2⟩ := holeQS_lt hq
-    exact hpt hw i vs hq (h.1.2.1 i h1 h2 vs _ hp)
+    exact hpt hw i vs hq (h.1.2.1 i h1 h2 vs (har i _ hq) _ hp)
   lrefl _ _ h := ⟨h.1, h.1⟩
 
 end Flat
@@ -289,8 +284,14 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModelS V env₁) (hoff₁ : OffBase env�
     (hlive : nlLiveS mC ctx DB nP ns ψ xs b) :
     NodeMonoTyS mC ctx DB nP ns ψ xs b := by
   classical
-  have hQ : ∀ i n, HoleQS ctx (ns.getD (b - 1) default).anc i n → nlHole ctx ns b i :=
-    fun i n h => holeQS_nlHole hok h
+  have hanc : (ns.getD (b - 1) default).anc = (ns.getD (b - 1) default).occ ∨
+      (ns.getD (b - 1) default).anc = [] := by
+    rcases hok.2.2.2.2.2 with ⟨he, -⟩ | ⟨he, -⟩
+    · exact Or.inl he
+    · exact Or.inr he
+  have hQ : ∀ i n, HoleQS ctx (ns.getD (b - 1) default).anc i n →
+      nlHole ctx ns b i ∧ n = nlArity ctx ns b i :=
+    fun i n h => holeQS_nlArity hanc h
   have hval := nlKeyS_val mC ctx nP ns ψ xs hb
   unfold nlLiveS at hlive
   rw [← hval] at hlive
@@ -312,12 +313,13 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModelS V env₁) (hoff₁ : OffBase env�
   have hkp' : keyValsS m₁.M ψ t.key.ds = nlKeyS mC ns ψ b := funext hkp
   -- the flat relation at the stack the node's frame is derived under
   let T : (Nat → V) → Prop := fun σ => ∀ x ∈ t.key.ds, FvarsOk m₁.M ψ σ x
-  let P₀ := belowDomS τ ctx.nP (ctx.hiAt t.anc.length) T
-  let R₀ := belowRelS τ ctx.nP (ctx.hiAt t.anc.length) T
-  have hR₀ : HoleRelAS w ctx t.anc P₀ R₀ := belowRelS_holeRel (fun hw0 => hptT hw0)
+  let P₀ := belowDomS τ ctx.nP (ctx.hiAt t.anc.length) (nlArity ctx ns b) T
+  let R₀ := belowRelS τ ctx.nP (ctx.hiAt t.anc.length) (nlArity ctx ns b) T
+  have hR₀ : HoleRelAS w ctx t.anc P₀ R₀ :=
+    belowRelS_holeRel (fun i n h => (hQ i n h).2) (fun hw0 => hptT hw0)
   have hgr : ∀ σ, P₀ σ → ∀ x ∈ t.key.ds, FvarsOk m₁.M ψ σ x ∧ WellDenoted m₁.M ψ σ ρ₀ x :=
     fun σ hσ x hx => ⟨hσ.2.2 x hx, F.keyArgsWD hoff₁ hne' hσ.2.2 x hx⟩
-  have hP₀τ : P₀ τ := ⟨fun _ _ => rfl, fun _ _ _ _ => Subset.refl _, hgrT⟩
+  have hP₀τ : P₀ τ := ⟨fun _ _ => rfl, fun _ _ _ _ _ => Subset.refl _, hgrT⟩
   -- N3 at the true valuation
   have hN3 : ∀ c, InGrpS D t.grp c → ∀ is,
       FitsS (D.ids c (keyLvS D ψ t.key.lvls) (keyValsS m₁.M ψ t.key.ds τ)) is →
@@ -386,9 +388,9 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModelS V env₁) (hoff₁ : OffBase env�
       (R₀ := fitRelS (nlDbS mC DB ns b) (nlψS envC ns ψ b) (nlKeyS mC ns ψ b) R₀)
       (Gc := InGrpS (nlDbS mC DB ns b) t.grp) hQ hall ?_ hacc
     intro σ ⟨hTσ, habove⟩ hag hbelow hfit _
-    refine ⟨⟨⟨fun l hl => ?_, fun l hl1 hl2 is => hbelow l ⟨hl1, by
+    refine ⟨⟨⟨fun l hl => ?_, fun l hl1 hl2 is hn => hbelow l ⟨hl1, by
         show l < ctx.hiAt (ns.getD (b - 1) default).occ.length
-        rw [ht]; exact Nat.lt_of_lt_of_le hl2 hocc⟩ is,
+        rw [ht]; exact Nat.lt_of_lt_of_le hl2 hocc⟩ is hn,
       hann σ hTσ⟩, hP₀τ⟩, hfit, hlive⟩
     by_cases hlh : ctx.hiAt t.anc.length ≤ l
     · exact habove l hlh
