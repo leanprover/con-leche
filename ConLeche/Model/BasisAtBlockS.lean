@@ -52,12 +52,14 @@ theorem lfpOkS_find_congr {env env' : Env} {M : Name → List Nat → V} {D : Lf
     (hC : ∀ c, c < D.N → ∀ j, j < D.nctors c →
       env'.find? (D.ctorName c j) = env.find? (D.ctorName c j))
     (h : LfpOkS env M D) : LfpOkS env' M D := by
-  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩⟩ := h
+  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := h
   have hC' : ∀ c, c < D.k → ∀ j, j < D.nctors c →
       env'.find? (D.ctorName c j) = env.find? (D.ctorName c j) :=
     fun c hc => hC c (Nat.lt_of_lt_of_le hc hL.kN)
   refine ⟨hL, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_,
-    ⟨hnk, fun c hc j hj => ?_⟩, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩⟩
+    ⟨hnk, fun c hc j hj => ?_⟩, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩,
+    ⟨fun c hc j hj cv iT hf => hbk c hc j hj cv iT (by rw [← hC' c hc j hj]; exact hf),
+      fun c hc j hj cv iT hf => hri c hc j hj cv iT (by rw [← hC' c hc j hj]; exact hf)⟩⟩
   · rw [hm mm hmm]; exact hst mm hmm
   · rw [hC c hc j hj]; exact hstC c hc j hj
   · rw [hm mm hmm]; exact hrd mm hmm
@@ -318,7 +320,8 @@ theorem lfpOkS_eqCopy {env' : Env} {M : Name → List Nat → V} (p : Name)
     unfold ConLeche.nestCanonCrest
     rw [hI]
     simp [Expr.replaceApps, Expr.appHole?, Expr.phApp?, ConLeche.nestCanonSub]
-  refine ⟨eqLfpS_clause (fun ψ A a b hA ha hb => ?_) (fun ψ => hRv _), ?_, ?_, ?_, ?_⟩
+  refine ⟨eqLfpS_clause (fun ψ A a b hA ha hb => ?_) (fun ψ => hRv _), ?_, ?_, ?_, ?_,
+    eqLfpS_ctorRes fun cv iT hf => by rw [hR] at hf; cases hf; exact ⟨_, hrefty⟩⟩
   · show appList (M eqName [ψ p]) [A, a, b] = eqv a b
     rw [hEv]; exact eqValS_app₃ V hA ha hb
   · refine ⟨fun mm hmm => ?_, fun _ _ _ _ => ⟨_, _, _, _, hR⟩⟩

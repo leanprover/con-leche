@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.IsModelBridge
-import ConLeche.Model.OfEnvModelM
 import ConLeche.Denotes
 
 public section
