@@ -13,6 +13,7 @@ import ConLeche.Verify.CheckerF
 import ConLeche.Verify.Cached.Erase
 public import ConLeche.Model.Inductives.PosDerivTie
 import ConLeche.Model.Inductives.TargetClass
+public import ConLeche.Model.Inductives.TargetNodeList
 
 public section
 
@@ -24,9 +25,12 @@ public section
   (`classesNfs`); the class seeds (`mem_classSeeds'`, `classSeeds_mem'`); a class run's member
   and outside shapes.
 
-The node list over the table (`genRecCtx_nodes`) and the reached-node fact
-(`genOutsideClass_reachedNode`) served the node route's class induction at OUTSIDE classes,
-not ported (task NOTERM): that induction is a premise of the stage (`GenClassNodes.lean`).
+* `genOutsideClass_reachedNode` (model-free): every stored recursor's outside class is a seed
+  of the positivity walk, so a reached node of its seed's derivation, matching it
+  (`NodeMajor`); `nodeListCoverS_of_reached` — `NodeListCoverS` at a node list holding those
+  nodes.
+
+The node list over the table (`genRecCtx_nodes`) is the dynamic node route's, not ported.
 -/
 
 namespace ConLeche.Model
@@ -400,6 +404,16 @@ theorem genOutsideClass_reachedNode {envC envI : Env} (hwf : ConLeche.EnvWF envI
     (seed_readback h3 (fun i hi => by rw [← hctxE]; exact hparIdx i (hnP ▸ hi))
       hlenP hds)
 
+
+/-- **`NodeListCoverS` from the reached nodes** (`genOutsideClass_reachedNode` gives, per
+outside class, a reached node of its seed's derivation matching it): a node list holding every
+such node covers every live outside class. -/
+theorem nodeListCoverS_of_reached {V : Type _} [SetTheory V] {envC : Env} {ctx : NestCtx}
+    {p : BlockShape} {formerTys : List Expr} {C : TgtClsS V} {Mj : Nat → TargetMajor}
+    {ns : List ConLeche.PosTree} {xs : List V} {K : Nat}
+    (h : ∀ c, c < K → (Mj c).member = none → ∃ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t) :
+    NodeListCoverS envC ctx p formerTys C Mj ns xs K :=
+  fun c hc hm _ => h c hc hm
 
 /-! ## The node list -/
 
