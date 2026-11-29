@@ -3,6 +3,16 @@ module
 public import ConLeche.Model.Inductives.GenRecAssembly
 public import ConLeche.Model.Inductives.GenRecStage
 import ConLeche.Verify.Inductives.NestScope
+import ConLeche.Verify.Inductives.PositivityInv
+import ConLeche.Verify.Inductives.PosDerivInv
+import ConLeche.Verify.Inductives.NestNfScope
+import ConLeche.Verify.Inductives.PosNodes
+import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.CheckerF
+import ConLeche.Verify.Cached.Erase
+public import ConLeche.Model.Inductives.PosDerivTie
+import ConLeche.Model.Inductives.TargetClass
 
 public section
 
@@ -211,6 +221,185 @@ theorem genMs_pfvs_len
     exact Nat.le_of_eq hg.params_len
 
 end Run
+
+/-! ## Every outside class is a reached node -/
+
+open ConLeche (NestKey quotName targetCtorsOf nestSeedOf NestCtxOk SeedOk TreeRec
+  MemberCtorD nestCrest nestHoles openPisAtFvars PosTree PosD) in
+/-- **`outsideClass_reachedNode` at the generated stage** (model-free): the seeds are
+the outside classes (`classSeeds`), walked from the positivity run's state;
+every stored recursor's OUTSIDE class is a seed, so its node is reached,
+and it matches the seed's key read back (`NodeMajor`). -/
+theorem genOutsideClass_reachedNode {envC envI : Env} (hwf : ConLeche.EnvWF envI)
+    {pp : BlockShape}
+    {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)} {pos : NestState}
+    {nested : Bool} {block : List ConstantInfo}
+    {out : List (ConstantVal × TargetMajor × List Expr)}
+    (hpos : ConLeche.PositivityRun (pureOps .verified) envI
+      envI.find? pp kinds nfs pos)
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nested pos
+      block out)
+    (henvC : envC = ConLeche.consBlockCtors pp.nP pp.ctorGroups envI)
+    (hheads : ∀ g ∈ pp.ctorGroups, ∀ c ∈ g.2, envI.find? c.1.name = none ∧
+      ∀ C, (ctorEntry C (.ctorInfo c.1 pp.nP c.2 g.1)).isSome = true →
+        C ∈ pp.memberNames)
+    (hread : pp.members.map (·.cvT) = pp.formers) (hT : ∀ cv ∈ pp.formers, cv.type.hasFvar = false)
+    (hcl : ∀ (c : Nat) (cs : List (ConstantVal × Nat)), pp.memberCtors[c]? = some cs →
+      ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor → ctor.1.type.hasFvar = false)
+    (hlpsC : ∀ (c : Nat) (cs : List (ConstantVal × Nat)), pp.memberCtors[c]? = some cs →
+      ∀ ctor ∈ cs, ctor.1.levelParams = pp.lps) :
+    ∃ cvTa0 fvsP rest holes, pp.formers.head? = some cvTa0 ∧
+      openPisAtFvars pp.nP cvTa0.type 0 = some (fvsP, rest) ∧
+      nestHoles (pp.nestCtx fvsP envI.find?) = some holes ∧
+      R.ctx = pp.nestCtx fvsP envI.find? ∧
+      (∀ e ∈ pos.ctorNfs.toList, e ∈ R.st.ctorNfs.toList) ∧
+      ∀ c, c < out.length → (out.getD c default).2.1.member = none →
+        ∃ ts : List PosTree,
+          ((∃ (m : Nat) (cs : List (ConstantVal × Nat)) (j : Nat) (ctor : ConstantVal × Nat)
+            (crest : Expr) (ks : List NestFieldKind),
+            pp.memberCtors[m]? = some cs ∧ cs[j]? = some ctor ∧
+            nestCrest (pp.nestCtx fvsP envI.find?).names (pp.lps.map .param) fvsP holes
+              ctor.1.type = some crest ∧
+            MemberCtorD (pureOps .verified) envI (pp.nestCtx fvsP envI.find?)
+              ctor.2 crest ks ((nfs.getD m []).getD j default) ts) ∨
+           ∃ key, PosD (pureOps .verified) envI (pp.nestCtx fvsP envI.find?)
+             (.seed key) ts) ∧
+          TreeRec (pureOps .verified) envI (pp.nestCtx fvsP envI.find?)
+            R.st.ctorNfs.toList ts ∧
+          ∃ t, PosTree.Reached ts t ∧
+            ConLeche.PosNodeOk (pureOps .verified) envI (pp.nestCtx fvsP envI.find?) t ∧
+            NodeMajor envC pp (pp.formers.map (·.type))
+              (pp.nestCtx fvsP envI.find?) (out.getD c default).2.1 t := by
+  have hwsc : ∀ dep e w, (pureOps .verified).whnf envI dep e = .ok w → Expr.WScoped dep e →
+      Expr.WScoped dep w := fun dep e w hw hws => ConLeche.whnf_WScoped hwf hw hws
+  obtain ⟨cvTa0, fvsP, rest, holes, h1, h2, h3, hder⟩ :=
+    ConLeche.checkBlockPositivity_deriv hwsc hpos
+  have hctx : NestCtxOk (pp.nestCtx fvsP envI.find?) :=
+    (ConLeche.nestCtx_ok_of_envWF hwf pp fvsP (fun ms hms => hT _ (by
+      rw [← hread]; exact List.mem_map_of_mem hms))).1
+  have hparIdx : ∀ i, i < pp.nP → ∃ ty, fvsP[i]? = some (.fvar i ty) := by
+    intro i hi
+    have hl := ConLeche.Verify.openPisAtFvars_length _ h2
+    obtain ⟨ty, hty⟩ := ConLeche.openPisAtFvars_index _ _ _ h2 i _
+      (List.getElem?_eq_getElem (by omega))
+    exact ⟨ty, by rw [List.getElem?_eq_getElem (by omega), hty]; simp⟩
+  have hparN : ∀ x ∈ fvsP, Expr.WScoped pp.nP x := by
+    intro x hx
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem hx
+    have hw := (ConLeche.openPisAtFvars_WScoped pp.nP cvTa0.type 0 h2
+      (Expr.WScoped.of_not_hasFvar (hT _ (List.mem_of_getElem?
+        (List.head?_eq_getElem?.symm.trans h1))))).1 x hx
+    obtain ⟨ty, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ h2 i _ hi
+    have hilt : i < pp.nP := by
+      rw [← ConLeche.Verify.openPisAtFvars_length _ h2]; exact (List.getElem?_eq_some_iff.mp hi).1
+    simp only [Expr.WScoped] at hw ⊢
+    exact ⟨by omega, hw.2⟩
+  have hpar : ∀ x ∈ fvsP, Expr.WScoped ((pp.nestCtx fvsP envI.find?).hiAt 0) x :=
+    fun x hx => Expr.WScoped.mono (by simp only [ConLeche.NestCtx.hiAt, BlockShape.nestCtx]; omega)
+      (hparN x hx)
+  have hIpos := (hder hctx hpar hcl hlpsC).2.2
+  -- the run's context is the positivity run's
+  obtain ⟨cvTa0', fvsP', rest', hcv', hop', hctxR, hholesR⟩ := ConLeche.blockNestCtx_inv R.hctx
+  rw [show (mkFEnv envI).find? = envI.find? from funext (ConLeche.mkFEnv_find? envI)] at hctxR
+  rw [h1] at hcv'
+  obtain rfl := Option.some.inj hcv'
+  rw [h2] at hop'
+  obtain ⟨rfl, rfl⟩ : fvsP = fvsP' ∧ rest = rest' := by simpa using hop'
+  have hctxEq : pp.nestCtx fvsP envI.find?
+      = pp.nestCtx fvsP envI.find? := rfl
+  rw [hctxEq] at hctxR
+  rw [hctxR, h3] at hholesR
+  obtain rfl := Option.some.inj hholesR
+  have hst := R.hst
+  rw [hctxR] at hst
+  refine ⟨cvTa0, fvsP, rest, R.holes, h1, h2, h3, hctxR, ?_⟩
+  generalize hctxE : pp.nestCtx fvsP envI.find? = ctx at *
+  have hholes := ConLeche.nestHoles_ok hctx
+    (fun x hx => by rw [← hctxE] at hx ⊢; exact hparN x hx) h3
+  have hlenP : ctx.params.length = ctx.nP := by
+    rw [← hctxE]; exact ConLeche.Verify.openPisAtFvars_length _ h2
+  have hnP : ctx.nP = pp.nP := by rw [← hctxE]; rfl
+  have hnames : ctx.names = pp.memberNames := by rw [← hctxE]; rfl
+  have hparams : ctx.params = fvsP := by rw [← hctxE]; rfl
+  -- the classes as majors
+  obtain ⟨hlenM₀, hallM₀⟩ := R.majors
+  have hMR : ∀ M ∈ R.Ms₀, ∃ key, Nonempty (ClassMajorRun .verified (mkFEnv envC)
+      pp R.ctx.params key M) := by
+    intro M hM
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem hM
+    have hil : i < R.keys.length := by
+      rw [← hlenM₀]; exact (List.getElem?_eq_some_iff.mp hi).1
+    obtain ⟨M', hM', hC⟩ := hallM₀ i _ (List.getElem?_eq_getElem hil)
+    rw [hi] at hM'
+    obtain rfl := Option.some.inj hM'
+    exact ⟨_, hC⟩
+  -- every seed is well formed
+  have hok : ∀ s ∈ ConLeche.classSeeds ctx R.holes R.Ms₀, SeedOk ctx s := by
+    intro s hs
+    obtain ⟨M, hM, hMo, rfl⟩ := mem_classSeeds' hs
+    obtain ⟨key, ⟨C⟩⟩ := hMR M hM
+    obtain ⟨sI, hfi, hnq, hct, hdsLen, hsc, hinst, -⟩ := C.outside_of hMo
+    have hnm : M.ind ∉ pp.memberNames := by
+      intro hmem
+      have := List.findIdx?_eq_none_iff.mp hfi _ hmem
+      simp at this
+    obtain ⟨cvI, capsI, hfI⟩ := ConLeche.Model.targetOutsideInst_find hinst
+    rw [ConLeche.mkFEnv_find?] at hfI
+    rw [targetCtorsOf_mkFEnv, henvC, nestContainer_consBlockCtors hheads hnm (by rw [← henvC]; exact hfI),
+      ← nestContainer_ctx (ctx := ctx) (fun n => by rw [← hctxE]; rfl)]
+      at hct
+    have hds : ∀ x ∈ M.ds, x.fvarsBelow ctx.nP := fun x hx => by
+      rw [hnP]; exact ConLeche.Expr.fvarB_le (hsc x hx).2
+    have hw := ConLeche.nestSeedOf_ds (I := M.ind) (us := M.lvls) (nPc := M.nPc)
+      h3 hlenP hds
+    have hW : ∀ x ∈ (nestSeedOf ctx R.holes M.ind M.lvls M.ds M.nPc).1.ds,
+        Expr.WScoped (ctx.hiAt 0) x := fun x hx => (hw x hx).2 (fun y hy => (hholes y hy).1)
+          (fun y hy => hpar y (by rw [← hctxE] at hy; exact hy))
+    have hB := ConLeche.nestSeedOf_closed (I := M.ind) (us := M.lvls) (nPc := M.nPc)
+      h3 (fun a ha => by
+        rw [← hctxE] at ha
+        obtain ⟨i, hi⟩ := List.getElem?_of_mem ha
+        obtain ⟨ty, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ h2 i _ hi
+        exact ⟨_, ty, rfl⟩)
+      (fun x hx => ConLeche.Expr.bvarB_le (Nat.le_of_eq (hsc x hx).1))
+    refine ⟨by simp only [nestSeedOf]; rw [hnames]; simpa using hnm, hnq, ⟨_, hct⟩,
+      by simp [nestSeedOf, hdsLen],
+      fun x hx => ⟨fun hs' hh' l hl => ?_, hW x hx⟩, fun x hx => ⟨?_, ?_⟩⟩
+    · rw [h3] at hh'
+      obtain rfl := Option.some.inj hh'
+      exact (hw x hx).1 l hl
+    · have := ConLeche.Expr.looseBVarsBounded_iff.mp (hB x hx)
+      rw [ConLeche.Expr.bvarB_eq]; omega
+    · rw [ConLeche.Expr.fvarB_eq]
+      exact ConLeche.Expr.fvarsBelow_iff.mp (ConLeche.Expr.WScoped.fvarsBelow (hW x hx))
+  obtain ⟨-, hall, ⟨l, hl⟩⟩ := ConLeche.nestSeeds_deriv hctx
+    (ConLeche.nestRootOk_of_open (ctx := ctx) (by rw [← hctxE]; exact h2)) hwsc _ _ _ hst hok hIpos
+  refine ⟨fun e he => by rw [hl]; exact List.mem_append_left _ he, fun c hc hM => ?_⟩
+  -- the class's checked major, and its seed
+  obtain ⟨-, cls, cvG, rhss, M₀, nfs', -, -, hlt, hM₀, -, ho, -, ⟨C⟩, -⟩ := genOut_cls R hc
+  have hMeq : (out.getD c default).2.1 = { M₀ with nfs := nfs' } := by
+    simp [List.getD_eq_getElem?_getD, ho]
+  have hM₀o : M₀.member = none := by rw [hMeq] at hM; exact hM
+  obtain ⟨grp, tsF, hD, hgrp, htr⟩ := hall _ (classSeeds_mem' (List.mem_of_getElem? hM₀) hM₀o)
+  obtain ⟨-, -, -, -, -, hsc, -, hpfv⟩ := C.outside_of hM₀o
+  have hpl : M₀.pfvs.length = pp.nP := by
+    rw [hpfv, hctxR, hparams]; exact ConLeche.Verify.openPisAtFvars_length _ h2
+  have hds : ∀ x ∈ M₀.ds, x.fvarsBelow ctx.nP := fun x hx => by
+    rw [hnP]; exact ConLeche.Expr.fvarB_le (hsc x hx).2
+  have hroot : PosTree.node [] [] (nestSeedOf ctx R.holes M₀.ind M₀.lvls M₀.ds
+      M₀.nPc).1 grp tsF ∈ PosTree.forest [PosTree.node [] [] (nestSeedOf ctx R.holes M₀.ind
+        M₀.lvls M₀.ds M₀.nPc).1 grp tsF] :=
+    PosTree.mem_forest_iff.mpr ⟨_, List.mem_cons_self, PosTree.mem_nodes.mpr (Or.inl rfl)⟩
+  refine ⟨_, Or.inr ⟨_, hD⟩, htr, _, .root List.mem_cons_self,
+    ConLeche.posD_nodes hD _ hroot, ?_⟩
+  rw [hMeq]
+  refine ⟨hM₀o, hgrp, ?_⟩
+  unfold ClassMatches
+  exact ConLeche.targetClassMatch_self
+    (fun a ha => ⟨(hsc a ha).1, by rw [hpl]; exact (hsc a ha).2⟩)
+    (seed_readback h3 (fun i hi => by rw [← hctxE]; exact hparIdx i (hnP ▸ hi))
+      hlenP hds)
+
 
 /-! ## The node list -/
 
