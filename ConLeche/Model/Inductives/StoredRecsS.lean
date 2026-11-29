@@ -375,4 +375,82 @@ theorem storedMotive_univS {envG : Env} (m : EnvModelS V envG) (hoff : OffBase e
 
 end Types
 
+/-! ## The ι contract, carried to the stored recursor -/
+
+section Rules
+
+variable {envG envS : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+
+/-- **The ι contract at the stored type and right-hand side** from the generated one's, at one
+model: the constructors' lookups and the families' nonzero tests read alike (`hctor`, `hfam`),
+fits of at most `mI + 1` arguments are the same at the two types (`hfits`), the stored conclusion
+is a type of the stored motive's universe (`hmot`), the stored right-hand side is graded and of
+the generated one's value (`hrhs`). -/
+theorem recRuleLawS_stored {n : Name} {cvG : ConstantVal} {T e : Expr} {mI rP : Nat} {isK : Bool}
+    {rlG : RecRule}
+    (hctor : ∀ c cvj cnP cnF iT, envS.find? c = some (.ctorInfo cvj cnP cnF iT) →
+      envG.find? c = some (.ctorInfo cvj cnP cnF iT))
+    (hfam : ∀ cvj us, FamNZS envS M φ cvj us → FamNZS envG M φ cvj us)
+    (hfits : ∀ us : List Level, us.length = cvG.levelParams.length → ∀ k, k ≤ mI + 1 →
+      ∀ xs : List V, FitsS (teleS M φ k (T.instantiateLevelParams cvG.levelParams us)) xs ↔
+        FitsS (teleS M φ k (cvG.type.instantiateLevelParams cvG.levelParams us)) xs)
+    (hmot : ∀ us : List Level, us.length = cvG.levelParams.length →
+      ∀ (pre idx : List Expr) (rest body : Expr) (u : Level),
+        (T.instantiateLevelParams cvG.levelParams us).stripPis rP = some (pre, rest) →
+        rest.stripPis (mI - rP + 1) = some (idx, body) →
+        ConLeche.motiveLevel? pre (mI - rP) body = some u → ∀ zs : List V,
+        FitsS (teleS M φ (mI + 1) (T.instantiateLevelParams cvG.levelParams us)) zs →
+        bodyS M φ (mI + 1) (T.instantiateLevelParams cvG.levelParams us) zs ∈ˢ
+          (univ (Level.eval φ u) : V))
+    (hrhs : ∀ us : List Level, us.length = cvG.levelParams.length →
+      WellDenoted M φ σ₀ ρ₀ (e.instantiateLevelParams cvG.levelParams us) ∧
+        evalS M φ (e.instantiateLevelParams cvG.levelParams us) =
+          evalS M φ ((RecRule.rhs rlG).instantiateLevelParams cvG.levelParams us))
+    (h : RecRuleLawS envG M φ n cvG mI rP isK rlG) :
+    RecRuleLawS envS M φ n { cvG with type := T } mI rP isK { rlG with rhs := e } := by
+  obtain ⟨hrP, hmain, hextra, hlev, hfit⟩ := h
+  have hN : ∀ us : List Level, us.length = cvG.levelParams.length → ∀ xs : List V,
+      FitsS (teleS M φ (mI + 1) (T.instantiateLevelParams cvG.levelParams us)) xs ↔
+        FitsS (teleS M φ (mI + 1) (cvG.type.instantiateLevelParams cvG.levelParams us)) xs :=
+    fun us hus => hfits us hus (mI + 1) (Nat.le_refl _)
+  refine ⟨hrP, fun us hus => ?_, fun us hus => ?_, fun cvj cnP cnF iT hf => hlev cvj cnP cnF iT
+    (hctor _ _ _ _ _ hf), fun us hus => ?_⟩
+  · -- the ι equation
+    obtain ⟨-, hpins, hiota⟩ := hmain us hus
+    obtain ⟨hwd, hev⟩ := hrhs us hus
+    refine ⟨hwd, fun lvls pins hfr i hi zs hzl hzf => hpins lvls pins hfr i hi zs hzl
+      ((hfits us hus rP (by omega) zs).mp hzf), fun cvj cnP cnF iT hf usj xs ys hxl hyl hul hsub
+        hsp hpin hft hftj hag => ?_⟩
+    obtain ⟨h1, h2⟩ := hiota cvj cnP cnF iT (hctor _ _ _ _ _ hf) usj xs ys hxl hyl hul hsub hsp hpin
+      ((hN us hus _).mp hft) hftj hag
+    exact ⟨by rw [hev]; exact h1, by rw [hev]; exact h2⟩
+  · -- the extra rows
+    obtain ⟨hK, hrest⟩ := hextra us hus
+    obtain ⟨-, hev⟩ := hrhs us hus
+    refine ⟨fun hk => ?_, fun cvj cnP cnF iT hf => ?_⟩
+    · obtain ⟨hnf, hKl⟩ := hK hk
+      refine ⟨hnf, fun xs a hxl hft => ?_⟩
+      obtain ⟨h1, h2⟩ := hKl xs a hxl ((hN us hus _).mp hft)
+      exact ⟨by rw [hev]; exact h1, by rw [hev]; exact h2⟩
+    obtain ⟨har, hnk⟩ := hrest cvj cnP cnF iT (hctor _ _ _ _ _ hf)
+    refine ⟨har, fun hk => ?_⟩
+    obtain ⟨hS, hT, hPU⟩ := hnk hk
+    refine ⟨fun hnz xs a hxl hft => hS (hfam _ _ hnz) xs a hxl ((hN us hus _).mp hft),
+      fun hnz usj husj xs ys hxl hyl hft hftj hsp hne => hT (hfam _ _ hnz) usj husj xs ys hxl hyl
+        ((hN us hus _).mp hft) hftj hsp hne, fun usj husj hsub => ?_⟩
+    obtain ⟨hP, hU⟩ := hPU usj husj hsub
+    exact ⟨fun xs a hxl hft => hP xs a hxl ((hN us hus _).mp hft),
+      fun xs ys hxl hyl hft => hU xs ys hxl hyl ((hN us hus _).mp hft)⟩
+  · -- the forward typing
+    dsimp only
+    intro cvj cnP cnF iT hf usj husj hsub xs ps hxl hxf hps
+    obtain ⟨h1, h2⟩ := hfit us hus cvj cnP cnF iT (hctor _ _ _ _ _ hf) usj husj hsub xs ps hxl
+      ((hfits us hus rP (by omega) xs).mp hxf) hps
+    refine ⟨h1, fun fs is hfl hil hfj hpin => ?_⟩
+    obtain ⟨h3, -⟩ := h2 fs is hfl hil hfj hpin
+    have h3' := (hN us hus _).mpr h3
+    exact ⟨h3', fun pre idx rest body u hp hi hm => hmot us hus pre idx rest body u hp hi hm _ h3'⟩
+
+end Rules
+
 end ConLeche.Model
