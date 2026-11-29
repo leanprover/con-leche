@@ -543,10 +543,11 @@ the two telescopes are `TeleEq`). -/
     ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
         ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ≠ 0 ∨
       ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
-        appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+        (ParamsAgreeS M' φ cv us rl usj xs ys cnP mI rP →
+          appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
             (xs.take rP ++ ys.drop cnP) ∈ˢ
           (Gm (Level.assign cv.levelParams (lv φ us))).B c
-            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys]))
+            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys])))
 
 /-- **`GenRuleDecS` from the injection row, the declared telescope and the width**: at a class
 of nonzero width the fired major lies in the class's carrier at the recursor's index tuple

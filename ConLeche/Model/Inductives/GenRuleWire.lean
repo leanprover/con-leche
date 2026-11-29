@@ -83,10 +83,11 @@ right-hand side in the recursor's body). -/
   RuleSpineS env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
     (Gm (Level.assign cv.levelParams (lv φ us))).ℓ ≠ 0 ∨
       ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
-        appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+        (ParamsAgreeS M' φ cv us rl usj xs ys cnP mI rP →
+          appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
             (xs.take rP ++ ys.drop cnP) ∈ˢ
           (Gm (Level.assign cv.levelParams (lv φ us))).B c
-            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys]))
+            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys])))
 
 /-- **The `Prop` class under a large eliminator** (the old counting guard `genCount` and index
 pin `hpinW`): at class width `0` and `ℓ ≠ 0` the class has at most one constructor, and the
