@@ -4,6 +4,9 @@ public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.Inductives.PositivityInv
+public import ConLeche.Verify.Inductives.PosNodes
+public import ConLeche.Verify.Inductives.NestNfScope
+import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.Denote.IndFrame
 
 public section
@@ -18,7 +21,11 @@ public section
   `GenDeclRun.genRun_decl_lfp`): a member's are the canonical parameters, an outside
   major's the major type's first `nPc` arguments;
 * `GenRecRun.ctx_params_scb` — the canonical parameters are scoped below the block's parameter
-  count (`NodeListFactsS.par`).
+  count (`NodeListFactsS.par`);
+* `PosTree.forest_progScB` — every node of a derivation forest whose roots' stacks are scoped
+  (at the walk's roots, empty) has a scoped stack (`NodeListFactsS.sc`): a kid's stack is its
+  parent's ancestors' with the parent's group pushed, at the parent's key — scoped at the
+  ancestors' depth by `PosNodeOk` (the ancestors being the parent's own stack or empty).
 -/
 
 namespace ConLeche
@@ -87,5 +94,60 @@ theorem GenRecRun.ctx_params_scb (R : GenRecRun mode fe₁ env₁ fe p nb pos bl
   refine ScB.fvar ?_ hty
   have : i < R.g.params.length := hi
   omega
+
+/-- A forest's nodes are its trees' nodes. -/
+theorem PosTree.mem_forest_iff {u : PosTree} :
+    ∀ {ts : List PosTree}, u ∈ PosTree.forest ts ↔ ∃ t ∈ ts, u ∈ t.nodes
+  | [] => by simp [PosTree.forest]
+  | t :: ts => by
+    rw [PosTree.mem_forest_cons, PosTree.mem_forest_iff]
+    simp
+
+/-- **A node's kids' stacks are scoped where its own is.** -/
+theorem PosNodeOk.kid_progScB {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
+    {t : PosTree} (hok : PosNodeOk ops env ctx t) (ht : ProgScB ctx t.occ) :
+    ∀ k ∈ t.kids, ProgScB ctx k.occ := by
+  obtain ⟨-, -, hkid, -, hds, hcase⟩ := hok
+  have hanc : ProgScB ctx t.anc ∧ ∀ x ∈ t.key.ds, ScB (ctx.hiAt t.anc.length) x := by
+    rcases hcase with ⟨heq, -⟩ | ⟨h0, h2⟩
+    · rw [heq]
+      exact ⟨ht, fun x hx => ⟨(hds x hx).1, Expr.bvarB_le (by rw [(hds x hx).2]; exact Nat.zero_le _)⟩⟩
+    · rw [h0]
+      exact ⟨trivial, fun x hx =>
+        ⟨(h2 x hx).2, Expr.bvarB_le (by rw [(hds x hx).2]; exact Nat.zero_le _)⟩⟩
+  intro k hk
+  rw [hkid k hk]
+  refine ProgScB.push hanc.1 hanc.2 _ fun h hh => ?_
+  rw [List.mem_reverse] at hh
+  simp only [grpNews, List.mem_map] at hh
+  obtain ⟨p, -, rfl⟩ := hh
+  rfl
+
+/-- **Every node of a forest has a scoped stack** where its roots do. -/
+theorem PosTree.forest_progScB {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx} :
+    ∀ (n : Nat) (t : PosTree), t.height ≤ n → ProgScB ctx t.occ →
+      (∀ u ∈ t.nodes, PosNodeOk ops env ctx u) → ∀ u ∈ t.nodes, ProgScB ctx u.occ
+  | 0, t, hn, _, _, _, _ => by
+    cases t with
+    | node => simp [PosTree.height] at hn
+  | n + 1, t, hn, ht, hok, u, hu => by
+    rcases PosTree.mem_nodes.mp hu with rfl | hu
+    · exact ht
+    obtain ⟨k, hk, hu⟩ := PosTree.mem_forest_iff.mp hu
+    have hokt := hok t (PosTree.mem_nodes.mpr (Or.inl rfl))
+    refine PosTree.forest_progScB n k (by have := PosTree.height_kid hk; omega)
+      (hokt.kid_progScB ht k hk) (fun v hv => hok v ?_) u hu
+    exact PosTree.mem_nodes.mpr (Or.inr (PosTree.mem_forest_iff.mpr ⟨k, hk, hv⟩))
+
+/-- **Every node of a walk's forest has a scoped stack** (`NodeListFactsS.sc`): the roots occur
+at the empty stack. -/
+theorem PosTree.forest_progScB_roots {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
+    {ts : List PosTree} (hroot : ∀ r ∈ ts, r.occ = [])
+    (hok : ∀ u ∈ PosTree.forest ts, PosNodeOk ops env ctx u) :
+    ∀ u ∈ PosTree.forest ts, ProgScB ctx u.occ := by
+  intro u hu
+  obtain ⟨t, ht, hu⟩ := PosTree.mem_forest_iff.mp hu
+  refine PosTree.forest_progScB _ t (Nat.le_refl _) (by rw [hroot t ht]; trivial)
+    (fun v hv => hok v (PosTree.mem_forest_iff.mpr ⟨t, ht, hv⟩)) u hu
 
 end ConLeche
