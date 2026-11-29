@@ -44,14 +44,17 @@ parameters (`familyKeyCheck` at the formers' environment, `targetMajorPins_key`)
 
 **The gap**: the recorded block's laws read its former as a VALUE (`LfpReadsS`: the stored
 type's value is `piTele (pars mm) …`).  Two telescope function spaces over universes agree on
-their fits only along a full fit (`piTele_univ_fitsS_of_eq`); where the key's parameters extend
-to no index fit (every index telescope empty), the family's type is the point and nothing ties
-its binders to the datum's parameter telescope.  The record closes it with `LfpOkS`'s last clause
-`LfpFamParsS` (`Model/Env/LfpS.lean`, the formers' twin of `LfpCtorParsS`) wherever the family
-telescope is the stored type.  A family stored at a definition-headed type reads its telescope
-as its reduct, which depends on the environment's definitions; no transport of the records keeps
-that, so this case stays the one premise (`LfpFamParsDefS`; `FamParsDefLawS`: at every recorded
-block of every model).
+their fits stage by stage only through full fits (`piTele_univ_cons_eq`); a stage none of whose
+values extends to an index fit is a function space into truth values, the unit whatever its
+domain.  The record closes it with `LfpOkS`'s last clause `LfpFamParsS` (`Model/Env/LfpS.lean`,
+the formers' twin of `LfpCtorParsS`) wherever the family telescope is the stored type.  A family
+stored at a definition-headed type reads its telescope as its reduct; where every proper prefix
+of the key's parameter values extends to a full fit of the reduct, the value decides
+(`piTele_univ_fitsS_of_prefix`).  Where one does not, only the reduct's syntax ties its binders
+to the datum's, and the reduct is a run at the environment, which no transport of the records
+keeps (a refinement's run need not be the refined environment's,
+`tests/ConLecheTests/RefineTests.lean`); that case stays the one premise (`LfpFamParsDefS`;
+`FamParsDefLawS`: at every recorded block of every model).
 -/
 
 namespace ConLeche.Model
@@ -67,16 +70,51 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## 1. The law -/
 
-/-- **A definition-headed recorded family's reduct fits only at the block's parameters** (the
-case `LfpFamParsS` leaves out): a spine fitting the first `nP` binders of member `mm`'s family
-telescope (`familyTelescope`: at a definition-headed stored type, its reduct), instantiated at
-levels `us`, fits the block's parameter telescope at the key's level values. -/
+/-- **Two equal telescopes over universes agree on a prefix fit whose proper prefixes extend**:
+where every proper prefix of `ps` extends to a full fit of the first side, a fit of the first
+side's prefix telescope is one of the second's (`piTele_univ_cons_eq`, stage by stage: each
+stage's domain is read off a full fit through the earlier values).  Off such extensions the
+stage is a function space into truth values, the unit whatever its domain. -/
+theorem piTele_univ_fitsS_of_prefix {m : Nat} : ∀ {n : Nat} {T T' : TeleS V n}
+    {F F' : List V → TeleS V m} {w w' : Nat} {ps : List V},
+    (piTele (T.append F) fun _ => (univ w : V)) = (piTele (T'.append F') fun _ => (univ w' : V)) →
+    FitsS T ps → (∀ k, k < n → ∃ as, FitsS (T.append F) (ps.take k ++ as)) → FitsS T' ps
+  | _, .nil, .nil, _, _, _, _, [], _, _, _ => trivial
+  | _, .nil, .nil, _, _, _, _, _ :: _, _, hfit, _ => hfit.elim
+  | _, .cons A T, .cons A' T', F, F', w, w', p :: ps, h, hfit, hext => by
+    rw [TeleS.append_cons, TeleS.append_cons] at h
+    obtain ⟨as, has⟩ := hext 0 (Nat.succ_pos _)
+    rw [TeleS.append_cons] at has
+    obtain ⟨rfl, hT⟩ := piTele_univ_cons_eq h (vs := as) (by simpa using has)
+    refine ⟨hfit.1, piTele_univ_fitsS_of_prefix (hT p hfit.1) hfit.2 fun k hk => ?_⟩
+    obtain ⟨as, has⟩ := hext (k + 1) (by omega)
+    rw [List.take_succ_cons, List.cons_append, TeleS.append_cons] at has
+    exact ⟨as, has.2⟩
+  | _, .cons _ _, .cons _ _, _, _, _, _, [], _, hfit, _ => hfit.elim
+
+/-- **A definition-headed recorded family's reduct fits only at the block's parameters, off its
+index fits** (the case neither `LfpFamParsS` nor the values decide): a spine fitting the first
+`nP` binders of member `mm`'s family telescope (`familyTelescope`: at a definition-headed stored
+type, its reduct), instantiated at levels `us`, some proper prefix of which extends to no fit
+of the whole telescope, fits the block's parameter telescope at the key's level values.
+
+Where every proper prefix extends, the reduct's value (the stored type's, `familyInstS`) decides
+(`piTele_univ_fitsS_of_prefix`).  Off that the reduct's stage is a function space into truth
+values, the unit whatever its domain, so only the reduct's syntax ties its binders to the
+datum's, and that is a run at the environment: a refinement's run need not be the refined
+environment's (`tests/ConLecheTests/RefineTests.lean`), so no transport of the records keeps
+it. -/
 @[expose] def LfpFamParsDefS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
   ∀ mm, mm < D.k → ∀ (cv : ConstantVal) (caps : IndCaps) (tyC : Expr),
     env.find? (D.member mm) = some (.indInfo cv caps) → ConLeche.formerDefHeaded cv = true →
     ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC →
     ∀ (us : List Level), us.length = D.lps.length → ∀ (φ : Name → Nat) (ps : List V),
       FitsS (teleS M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)) ps →
+      (∃ k, k < D.nP ∧ ∀ as : List V, ¬ FitsS
+        ((teleS M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)).append fun bs =>
+          evalTele M φ σ₀ (D.nIdx mm) (pushList bs ρ₀)
+            (piBody D.nP (tyC.instantiateLevelParams cv.levelParams us)))
+        (ps.take k ++ as)) →
       FitsS (D.params (keyLvS D φ us)) ps
 
 /-- **`LfpFamParsDefS` at every recorded block of every model** (the premise). -/
@@ -84,9 +122,11 @@ levels `us`, fits the block's parameter telescope at the key's level values. -/
   ∀ {env : Env} (m : EnvModelS V env), ∀ D ∈ m.lfpBlocks, LfpFamParsDefS env m.M D
 
 /-- **A recorded family's telescope fits only at the block's parameters**, at a key's levels:
-the record's `LfpFamParsS` where the family telescope is the stored type, the premise
-`LfpFamParsDefS` where it is the reduct. -/
-theorem famPars_at {env : Env} (m : EnvModelS V env) (hdef : FamParsDefLawS V) {D : LfpDatumS V}
+the record's `LfpFamParsS` where the family telescope is the stored type; where it is the
+reduct, the reduct's value where every proper prefix of the spine extends to a full fit, the
+premise `LfpFamParsDefS` where one does not. -/
+theorem famPars_at {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
+    (hdef : FamParsDefLawS V) {D : LfpDatumS V}
     (hD : D ∈ m.lfpBlocks) {mm : Nat} (hmm : mm < D.k) {cv : ConstantVal} {caps : IndCaps}
     {tyC : Expr} (hf : env.find? (D.member mm) = some (.indInfo cv caps))
     (hfam : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC)
@@ -105,7 +145,29 @@ theorem famPars_at {env : Env} (m : EnvModelS V env) (hdef : FamParsDefLawS V) {
     rw [evalTele_instLevels_assign hul' D.nP ρ₀ hlpd] at hp
     have h := (m.lfp_ok D hD).2.2.2.2.2.2 mm hmm cv caps hf hdh _ ps hp
     unfold keyLvS; rwa [← hlps]
-  · exact hdef m D hD mm hmm cv caps tyC hf hdh hfam us hul φ ps hp
+  · by_cases hx : ∃ k, k < D.nP ∧ ∀ as : List V, ¬ FitsS
+        ((teleS m.M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)).append fun bs =>
+          evalTele m.M φ σ₀ (D.nIdx mm) (pushList bs ρ₀)
+            (piBody D.nP (tyC.instantiateLevelParams cv.levelParams us)))
+        (ps.take k ++ as)
+    · exact hdef m D hD mm hmm cv caps tyC hf hdh hfam us hul φ ps hp hx
+    · have hext : ∀ k, k < D.nP → ∃ as : List V, FitsS
+          ((teleS m.M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)).append fun bs =>
+            evalTele m.M φ σ₀ (D.nIdx mm) (pushList bs ρ₀)
+              (piBody D.nP (tyC.instantiateLevelParams cv.levelParams us)))
+          (ps.take k ++ as) := fun k hk =>
+        Classical.byContradiction fun hne => hx ⟨k, hk, fun as has => hne ⟨as, has⟩⟩
+      obtain ⟨-, -, -, hST, hsem⟩ := familyInstS m hoff hD hmm hf hfam hul φ
+      obtain ⟨s, hs⟩ := SortTele.sort _ _ hST
+      have hE := eval_sortTele_split (M := m.M) (φ := φ) (σ := σ₀) hST hs ρ₀
+      rw [(hsem σ₀ ρ₀).2, show (piTele (D.pars mm (keyLvS D φ us)) fun ps =>
+          piTele (D.ids mm (keyLvS D φ us) ps) fun _ => (univ (D.w (keyLvS D φ us)) : V)) =
+          piTele ((D.pars mm (keyLvS D φ us)).append (D.ids mm (keyLvS D φ us)))
+            fun _ => (univ (D.w (keyLvS D φ us)) : V) from
+          (piTele_append (D.pars mm (keyLvS D φ us)) (D.ids mm (keyLvS D φ us))
+            fun _ => (univ (D.w (keyLvS D φ us)) : V)).symm] at hE
+      exact ((m.lfp_ok D hD).1.parsFit mm hmm _ ps).mp
+        (piTele_univ_fitsS_of_prefix hE.symm hp hext)
 
 /-! ## 2. Resolution at the formers' environment (model-free) -/
 
@@ -590,7 +652,7 @@ theorem genOutParamsLiveOpenS (hdef : FamParsDefLawS V) : GenOutParamsLiveOpenS 
   have hfitT := RulesS.fitsS_of_peelFit Mj.ds (fun a ha => (hdsS a ha).2) hstrip hpeel
   rw [RulesS.evalTele_fvar_irrel (setFs σ₀ 0 xs) σ₀ _ ρ₀ hcl, hdl] at hfitT
   -- the law
-  have hF := famPars_at mC hdef hrec.hD hrec.hmm hfCm hfamC hul ψ hfitT
+  have hF := famPars_at mC hoffC hdef hrec.hD hrec.hmm hfCm hfamC hul ψ hfitT
   have hψ : Level.assign cv.levelParams (Mj.lvls.map (Level.eval ψ)) = keyLvS D ψ Mj.lvls := by
     unfold keyLvS; rw [hlpsD]
   rw [hψ]
