@@ -11,7 +11,6 @@ public import ConLeche.Model.Inductives.BlockModel
 public import ConLeche.Model.Inductives.BlockModelRecords
 public import ConLeche.Model.Inductives.BlockHoleRead
 public import ConLeche.Model.Inductives.DeclaredShapes
-public import ConLeche.Model.Inductives.BlockStageTables
 public import ConLeche.Model.Inductives.BlockDatum
 public import ConLeche.Model.Inductives.TargetRecRead
 public import ConLeche.Model.Inductives.TargetNodeRead
