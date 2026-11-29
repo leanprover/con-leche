@@ -161,10 +161,11 @@ lies in the recursor's body at the spine (`GenRuleRowsS`'s `Prop` route). -/
         FitsS (evalTele M' (Level.assign cv.levelParams (lv φ us)) (setFs σ₀ 0 (xs.take rP))
           (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) (ys.drop cnP)) ∨
       ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
-        appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+        (ParamsAgreeS M' φ cv us rl usj xs ys cnP mI rP →
+          appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
             (xs.take rP ++ ys.drop cnP) ∈ˢ
           (Gm (Level.assign cv.levelParams (lv φ us))).B c
-            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys]))
+            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys])))
 
 /-- **The `ih` data reads alike** at the recursors' model and the constructors' (the `ih`
 pieces name no recursor, `GenRuleFree`). -/
