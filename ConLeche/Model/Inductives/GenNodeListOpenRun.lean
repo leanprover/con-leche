@@ -205,8 +205,9 @@ theorem genRun_memberTrue (m : EnvModelS V env)
     (by rw [hnames]; rfl) (by rw [hctx]; rfl) (by rw [hnP, ← hgnP]; exact hps), hnP, ← hgnP]
 
 /-- **The derived nodes' walked fields at the run** (`GenWalkDerS` at every fit of the
-generator's prefix and every node list of walk nodes with parent pointers, at the block
-situation of `GenNodeListOpenS`): the one premise of `genNodeListOpenS_of`. -/
+generator's prefix and every node list of walk nodes with parent pointers whose frames are
+recorded in the run's table (`FrameRec`, K.53′'s entries), at the block situation of
+`GenNodeListOpenS`): the one premise of `genNodeListOpenS_of`. -/
 @[expose] def GenWalkDerRunS (V : Type w) [SetTheory V] : Prop :=
   ∀ {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {isRec : Bool}
     {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
@@ -241,6 +242,8 @@ situation of `GenNodeListOpenS`): the one premise of `genNodeListOpenS_of`. -/
       (∀ t ∈ ns, ConLeche.NodeLeafOk (pureOps .verified) env₁ R.ctx t) →
       NodeListFactsS mC R.ctx ns → ParentPtrsS ns par →
       (∀ t ∈ ns, t.anc = t.occ ∨ t.anc = []) →
+      (∀ t ∈ ns, ConLeche.FrameRec (pureOps .verified) env₁ R.ctx R.st.ctorNfs.toList t.anc
+        t.key.lvls t.key.ds t.grp) →
       GenWalkDerS mC R.g R.rd out.length (BlockDataS.ofRun m.M p₁ isorts).toLfp
         (genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
         (genOutMc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
@@ -284,7 +287,7 @@ theorem genNodeListOpenS_of (hW : GenWalkDerRunS V) : GenNodeListOpenS V := by
         (genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c) :=
     fun c hc hm => (O c hc hm).1
   -- the node list
-  obtain ⟨ns, par, hok, hleaf, hF, hPP, hanc, hforest, hcoverR⟩ :=
+  obtain ⟨ns, par, hok, hleaf, hF, hPP, hanc, hforest, hcoverR, hrec⟩ :=
     genNodeList_forest m₁.wf hInd hAt hlps hClps hCtors hPos mC hcovC R hg
   have hctx := (genRun_rootCtx R).1
   have hplace := genRun_nodePlaced_fit m hoff hcov hN hInd hAt hlps hresM hnd hCtors hPos isorts
@@ -335,7 +338,7 @@ theorem genNodeListOpenS_of (hW : GenWalkDerRunS V) : GenNodeListOpenS V := by
     (fun b h0 hb => nodeGrpHolesS_of hoff₁ hcovS hDB hF hok hanc h0 hb (hbr b h0 hb)
       (htv b h0 (by omega)) _)
     (hW m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC hformC
-      hctorC hLC hoffC hcovC R ⟨c0, hc0, hm0⟩ ψ xs hxs ns par hok hleaf hF hPP hanc)
+      hctorC hLC hoffC hcovC R ⟨c0, hc0, hm0⟩ ψ xs hxs ns par hok hleaf hF hPP hanc hrec)
   exact genNodeFieldLandS_run m hoff hcov hN hInd hAt hlps hClps hresM hnd hCtors hPos mC hagC R hC
     hg L O B.memCtors hmaj hxs (genNodeFieldLandRestS_of hroot hder)
 
