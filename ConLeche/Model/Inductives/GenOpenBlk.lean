@@ -37,7 +37,7 @@ variable {V : Type w} [SetTheory V]
 /-- **The converse parameter clause** of a recorded block, in the form the generated rows read. -/
 theorem lfpCtorParsBackS_ofOk {env : Env} {M : Name → List Nat → V} {D : LfpDatumS V}
     (h : LfpOkS env M D) : LfpCtorParsBackS env M D :=
-  fun c hc j hj cv iT hf ψ ps _ hfit => h.2.2.2.2.2.1.1 c hc j hj cv iT hf ψ ps hfit
+  fun c hc j hj cv iT hf ψ ps _ hfit => h.2.2.2.2.2.1 c hc j hj cv iT hf ψ ps hfit
 
 /-- The converse parameter clause at every recorded block of a model. -/
 theorem lfpCtorParsBackS_blocks {env : Env} (m : EnvModelS V env) :

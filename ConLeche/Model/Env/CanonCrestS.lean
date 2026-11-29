@@ -140,7 +140,7 @@ theorem LfpOkS.transport {env env' : Env} (hwf : ConLeche.EnvWF env)
     (hfind : ∀ n ci, env.find? n = some ci → (∀ cv mI rP isK rules, ci ≠ .recInfo cv mI rP isK rules) →
       env'.find? n = some ci)
     (h : LfpOkS env M D) : LfpOkS env' M' D := by
-  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩, hfp⟩ := h
+  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := h
   have hres : ∀ {n ci}, env.find? n = some ci → ci.toConstantVal.type.constsResolve env = true :=
     fun hf => (hwf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
   have hsome : ∀ {n ci}, env.find? n = some ci → (env.find? n).isSome = true :=
@@ -156,8 +156,7 @@ theorem LfpOkS.transport {env env' : Env} (hwf : ConLeche.EnvWF env)
   refine ⟨hL.congr (fun mm hmm => ?_) (fun c hc j hj => ?_),
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_, ⟨hnk, fun c hc j hj => ?_⟩,
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩,
-    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩,
-    fun mm hmm cv caps hf' hdh ψ ps hp => ?_⟩
+    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩⟩
   · obtain ⟨cv, caps, hf⟩ := hst mm hmm
     exact (hM _ (hsome hf)).symm
   · obtain ⟨cv, a, b, iT, hf⟩ := hstC c hc j hj
@@ -204,12 +203,6 @@ theorem LfpOkS.transport {env env' : Env} (hwf : ConLeche.EnvWF env)
     refine List.map_congr_left fun a ha => (eval_congr_M hM _ ?_).symm
     exact constsResolve_getAppArgs _ (piBody_constsResolve _ (piBody_constsResolve _
       (show cv.type.constsResolve env = true from hres hf))) a (List.mem_of_mem_drop ha)
-  · obtain ⟨cv₀, caps₀, hf⟩ := hst mm hmm
-    rw [hfind _ _ hf fun _ _ _ _ _ h => ConstantInfo.noConfusion h] at hf'
-    obtain ⟨rfl, rfl⟩ : cv₀ = cv ∧ caps₀ = caps := by simpa using hf'
-    refine hfp mm hmm cv₀ caps₀ hf hdh ψ ps ?_
-    show FitsS (evalTele M ψ σ₀ D.nP ρ₀ cv₀.type) ps
-    rw [evalTele_congr_M hM _ _ (show cv₀.type.constsResolve env = true from hres hf)]; exact hp
 
 /-! ## The formers' telescope -/
 

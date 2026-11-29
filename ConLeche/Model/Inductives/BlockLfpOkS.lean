@@ -16,8 +16,8 @@ conjunction over the Term datum.
 The hypotheses are exactly what only the block's check shows: the clause's obligations
 (`lfpClause`'s), the members' and constructors' stored shapes, the crests' resolution (in the formers' environment `env₀`, read off the members at a model agreeing with `M₀` there, `AgreeOff`) and their
 bodies (the hole applied to the result indices), the constructors' parameter telescopes, and
-the record `LfpCtorResS` (the converse parameter clause `hparsC`, the result indices `hresIdx`),
-and, for `LfpFamParsS`, the formers' parameter telescopes read alike at `M` and `M₀` (`hformT`).
+and the record `LfpCtorResS` (the converse parameter clause `hparsC`, the result indices
+`hresIdx`).
 -/
 
 namespace ConLeche.Model
@@ -69,15 +69,11 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
     (hparsC : LfpCtorParsS env M (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx
       formerTy u nctors ctorName nF crest idxArgs).toLfp)
     (hresIdx : LfpResIdxS env M (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx
-      formerTy u nctors ctorName nF crest idxArgs).toLfp)
-    -- the formers' parameter telescopes read alike at both models (`LfpFamParsS`)
-    (hformT : ∀ mm, mm < k → ∀ (ψ : Name → Nat) (ps : List V),
-      FitsS (teleS M ψ nP (formerTy mm)) ps → FitsS (teleS M₀ ψ nP (formerTy mm)) ps) :
+      formerTy u nctors ctorName nF crest idxArgs).toLfp) :
     LfpOkS env M (BlockDataS.ofStored (V := V) M₀ names lps k nP resSort nIdx formerTy u nctors
       ctorName nF crest idxArgs).toLfp := by
   refine ⟨hclause, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_,
-    ⟨hlen, fun c hc j hj => ?_⟩, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, ⟨hparsC, hresIdx⟩,
-    fun mm hmm cv caps hf hdh ψ ps hp => ?_⟩
+    ⟨hlen, fun c hc j hj => ?_⟩, ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, ⟨hparsC, hresIdx⟩⟩
   · obtain ⟨cv, caps, hf, -⟩ := hmem mm hmm
     exact ⟨cv, caps, hf⟩
   · obtain ⟨cv, iT, -, hf, -⟩ := hctor c hc j hj
@@ -104,11 +100,5 @@ theorem BlockDataS.ofStored_lfpOk {env env₀ : Env} {M : Name → List Nat → 
     exact ⟨cv, caps, hf, hz, hn⟩
   · obtain ⟨cv, iT, ty, hf, -, -, -, -, -, -, -, -, -, hsh⟩ := hctor c hc j hj
     exact ⟨cv, nP, nF c j, iT, hf, hsh⟩
-  · obtain ⟨cv', caps', hf', hsy, -⟩ := hmem mm hmm
-    have hf'' : env.find? (names.getD mm .anonymous) = some (.indInfo cv caps) := hf
-    rw [hf'] at hf''
-    obtain ⟨rfl, rfl⟩ : cv' = cv ∧ caps' = caps := by simpa using hf''
-    rw [hsy hdh] at hp
-    exact (hclause.parsFit mm hmm ψ ps).mp (hformT mm hmm ψ ps hp)
 
 end ConLeche.Model
