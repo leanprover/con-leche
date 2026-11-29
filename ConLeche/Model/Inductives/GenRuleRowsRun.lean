@@ -1,0 +1,143 @@
+module
+
+public import ConLeche.Model.Inductives.GenRunRowsMF
+public import ConLeche.Model.Inductives.GenLevelRow
+public import ConLeche.Model.Inductives.GenRuleWire
+import ConLeche.Model.Env.CanonCrestS
+import ConLeche.Verify.Level
+import ConLeche.Verify.Inductives.TargetAuxFire
+
+public section
+
+/-!
+# The per-rule rows of the generated stage, from the run (task NOTERM, wave B, L5 Gen bulk
+phase 3, H1)
+
+The `GenRuleInS` fields (`GenRecStageRun.lean`) the decoding side asks, each as a theorem
+`genRun_<field>` whose conclusion is exactly the field's type at the run, its premises the run,
+the stage's inputs and the block install's records:
+
+* `GenLpsSubS` — the block install's link fact: the block datum's level parameters are among
+  the recursors' (`recLps`);
+* `genRun_lvAt` — the rule's level row (`GenLvAtS`): at a member class the plain firing's
+  comparand levels are the substituted parameters, at an outside class the major's levels at
+  the recursor's (`auxRuleFire`, `NestedRead`'s `allParamsDefined`).
+-/
+
+namespace ConLeche.Model
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory.Tower (FitsS)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor BlockShape
+  ClassGen ClassCtor ClassRead GenRecRun NestState consBlockRecsT recLps mkFEnv generatedRules)
+
+universe w
+
+variable {V : Type w} [SetTheory V]
+variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+
+/-- **The block datum's level parameters are the recursors'** (the block install's link fact,
+for `GenBlockLinkS`): every level parameter of the block's datum is a level parameter of the
+generated recursors (`recLps`: the block's, and the elimination universe at a large
+eliminator). -/
+@[expose] def GenLpsSubS (pp : BlockShape) (DB : LfpDatumS V) : Prop :=
+  ∀ p ∈ DB.lps, p ∈ recLps pp
+
+omit [SetTheory V] in
+/-- Evaluating a substitution at the recursor's parameters is evaluating at their positional
+assignment, for a level naming only those parameters. -/
+theorem eval_subst_assign (φ : Name → Nat) {ks : List Name} {us : List Level}
+    (hl : us.length = ks.length) {l : Level} (hd : l.allParamsDefined ks = true) :
+    Level.eval φ (Level.subst ks us l) = Level.eval (Level.assign ks (lv φ us)) l := by
+  rw [Level.eval_subst]
+  exact Level.eval_ext hd fun p hp => (assign_map_eval φ ks us hl p hp).symm
+
+/-- **`GenRuleInS.lvAt`**: the rule's constructor has its class datum's (distinct) level
+parameters, and the comparand levels read as the class's level assignment there — at a member
+class the plain firing's comparands are the recursor's parameters substituted (the datum's level
+parameters among the recursors', `GenLpsSubS`), at an outside class the major's levels at the
+recursor's use (`auxRuleFire`; the levels name only the recursor's parameters, `NestedRead`). -/
+theorem genRun_lvAt
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModelS V envC) {DB : LfpDatumS V} {Dc : Nat → LfpDatumS V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal}
+    (hC : ∀ ψ, (genClsS mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hL : GenBlockLinkS mC R.g R.rd out.length DB) (hM : GenMemCtorsS envC R.g R.rd out.length DB)
+    (hO : GenOutLinkS mC R.g R.rd out.length DB Dc mc cvc)
+    (hown : ∀ ψ c, c < out.length → LfpOwn envC ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c))
+    (hsub : GenLpsSubS pp DB) (φ : Name → Nat)
+    {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hn : envC.find? n = none)
+    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {rl : RecRule} (hrl : rl ∈ rules) :
+    GenLvAtS (consBlockRecsT pp 0 out envC)
+      (genGmS mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv rP rl
+      ((out.map (·.1.name)).idxOf n) := by
+  obtain ⟨c, t, gty, hc, ht, hidx, -, hci, hlpsT, hM0, -⟩ := R.new_find hf hn
+  obtain ⟨rfl, -, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
+      recKExpected pp t.2.1 = isK ∧ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
+    injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
+  rw [hidx]
+  have hmaj : t.2.1 = genCi R.g R.rd c := hM0
+  obtain ⟨i, ctor, -, -, hctor, -, -, -, -, hrc, -, -, hfire, -⟩ := R.rule_at ht hrl
+  rw [hmaj] at hctor hfire
+  have hext := envExtS_genRec R mC.wf
+  intro us hus cvj cnP cnF iT hfj
+  change cvj.levelParams = ((genClsS mC.M _ R.g R.rd DB Dc mc cvc).D c).lps ∧
+    cvj.levelParams.Nodup ∧
+    lv φ (cmpLevels rl cnP t.1 cvj (pp.rulePrefixAt c) us) =
+      ((genClsS mC.M _ R.g R.rd DB Dc mc cvc).D c).lps.map
+        ((genClsS mC.M _ R.g R.rd DB Dc mc cvc).ψ c)
+  cases hm : (genCi R.g R.rd c).member with
+  | some tm =>
+    have hs : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
+      simp only [genCi] at hm; rw [hm]; rfl
+    obtain ⟨h1, h2, h3, -⟩ := genClsS_member (M := mC.M)
+      (ψ := Level.assign t.1.levelParams (lv φ us)) (DB := DB) (Dc := Dc) (mc := mc) (cvc := cvc) hs
+    have ht' : ((R.g.cls.getD (genClsOf R.rd c) default).member).getD 0 = tm := by
+      simp only [genCi] at hm; rw [hm]; rfl
+    rw [h1, h2]
+    -- the constructor is the datum's `tm`-th member's `i`-th, at the datum's level parameters
+    obtain ⟨hnct, hall⟩ := hM c hc tm hm
+    obtain ⟨hname, nP0, iT0, hfC⟩ := hall i ctor hctor
+    have htm : tm < DB.k := (hL.mem c hc tm hm).1
+    have hi : i < DB.nctors tm := by rw [hnct]; exact (List.getElem?_eq_some_iff.mp hctor).1
+    rw [hrc, hext.find _ _ hfC] at hfj
+    obtain rfl : ctor.1 = cvj := by injection hfj with h; injection h
+    obtain ⟨-, hrdC⟩ := (mC.lfp_ok DB hL.hD).2.2.2.1
+    obtain ⟨cv', iT', hf', -, hlp', -⟩ := hrdC tm htm i hi
+    rw [hname, hfC] at hf'
+    obtain rfl : ctor.1 = cv' := by injection hf' with h; injection h
+    have hown' := hown (Level.assign t.1.levelParams (lv φ us)) c hc
+    rw [h1] at hown'
+    refine ⟨hlp', hlp' ▸ lfpOwn_lps_nodup hL.hD hown' htm, ?_⟩
+    have hpl : RecRule.fire rl = .plain := by rw [hfire, hm]
+    simp only [cmpLevels, ConLeche.recFireComparands, hpl, lv, List.map_map, hlp']
+    refine List.map_congr_left fun p hp => ?_
+    simp only [Function.comp]
+    rw [Level.eval_subst]
+    show Level.substFn φ t.1.levelParams us p = _
+    have hpk : p ∈ t.1.levelParams := by rw [hlpsT]; exact hsub p hp
+    exact (assign_map_eval φ _ us hus p hpk).symm
+  | none =>
+    obtain ⟨h1, h2, -, -⟩ := genClsS_out (M := mC.M) (ψ := Level.assign t.1.levelParams (lv φ us))
+      (DB := DB) (Dc := Dc) (mc := mc) (cvc := cvc) (g := R.g) (rd := R.rd) (c := c) hm
+    rw [h1, h2]
+    obtain ⟨-, -, ⟨iT3, hf3⟩, hlpc, hul⟩ := genRun_out_ctor R mC hO hc hm hctor
+    rw [hrc, hf3] at hfj
+    obtain rfl : ctor.1 = cvj := by injection hfj with h; injection h
+    obtain ⟨hrec, -⟩ := hO c hc hm
+    obtain ⟨-, -, -, -, hlpC, hlpI⟩ := hrec.ctor_at hctor
+    refine ⟨hlpC, hlpC ▸ hlpI ▸ hrec.hnd, ?_⟩
+    have hnst : RecRule.fire rl = auxRuleFire (genCi R.g R.rd c) (pp.rulePrefixAt c) := by
+      rw [hfire, hm]
+    have hmt : t.2.1.member = none := by rw [hmaj]; exact hm
+    obtain ⟨-, hlvd, -⟩ := R.nestedRead ht hmt
+    rw [hmaj] at hlvd
+    simp only [cmpLevels, ConLeche.recFireComparands, hnst, ConLeche.auxRuleFire, lv,
+      List.map_map]
+    rw [← hlpI, map_assign_self hrec.hnd (by rw [List.length_map]; exact hul)]
+    refine List.map_congr_left fun l hl => ?_
+    exact eval_subst_assign φ hus (hlvd l hl)
+
+end ConLeche.Model
