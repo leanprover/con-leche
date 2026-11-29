@@ -1,69 +1,26 @@
 module
 
-public import ConLeche.Model.Modular.RestrictAgree
-import ConLeche.Model.Harvest
+public import ConLeche.Model.Modular.Read
+import ConLeche.Model.ProofLeaves
 public import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.PinRen
 
 public section
 
 /-!
-# Every model gives a proof the canonical proof
+# Model-free facts behind agreement by proof
 
-The invariant behind agreement by proof irrelevance (`ConLeche.Modular.Agree.proof`,
-`Agree.thm`): in every model of the modular instance, a stored theorem's type reads as a truth
-value under the model (`SemPropType`), and a stored theorem's, definition's or axiom's whose type
-reads so has the canonical proof `.prf` as its leaf, at every name (`ProofLeaves`).  It is a
-property of the model, not of the checker: the step chooses those leaves (`DeclProofLeaf`) and
-checks a theorem's type a proposition, and a context's model reads both off its sources'.
-Because the condition is the type's reading, it carries between two models that read the type
-alike (`SemPropType.of_denote`): that is how an importer's inference over a part of its context
-reaches a source's model, and how a theorem's type reaches a copy of its statement.
+The invariant behind agreement by proof irrelevance is `Model.ProofLeaves`
+(`Model/ProofLeaves.lean`): every model stores a theorem's type as a truth value and every proof
+as the point.  This file holds what the modular tier reads of the records and the lookups around
+it: which records install a definition, theorem or axiom (`stmt_of_record`, `thm_of_record`), a
+step's lookups of the earlier names (`pushChain_find_old`), and names read by a term
+(`Expr.constsResolve_of_readNames`).
 -/
 
 namespace ConLeche.Model.Modular
 
 open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Cached
-open ConLeche.Term (Term)
-
-universe w
-
-variable {V : Type w} [SetTheory V]
-
-variable (V) in
-/-- **Every proof's leaf is the canonical proof** (see the module docstring). -/
-@[expose] def ProofLeaves (E : Env) (a : Name → (Name → Nat) → Term) : Prop :=
-  ∀ n ci, E.find? n = some ci → ci.isStmtKind = true →
-    ((∃ cv, ci = .thmInfo cv) → SemPropType V a E ci.toConstantVal.type) ∧
-    (SemPropType V a E ci.toConstantVal.type → a n = fun _ => .prf)
-
-theorem ProofLeaves.empty (a : Name → (Name → Nat) → Term) : ProofLeaves V Env.empty a :=
-  fun _ _ h => nomatch h
-
-/-- **`Quot.sound`'s leaf is the canonical proof**, in every model storing it: its pin's. -/
-theorem quotSound_leaf {E : Env} (mp : EnvModelM V E) {ci : ConstantInfo}
-    (hf : E.find? quotSoundName = some ci) : mp.base2.acval quotSoundName = fun _ => .prf :=
-  funext fun _ => mp.base2.acval_pinned_free hf (by decide)
-    (fun _ => by simp (decide := true) [ConLeche.Verify.pinnedStructT])
-
-/-- **A truth value read alike is a truth value.** -/
-theorem SemPropType.of_denote {a₁ a₂ : Name → (Name → Nat) → Term} {E₁ E₂ : Env} {ty : Expr}
-    (h : ∀ ψ, denote a₁ E₁ ψ 0 ty = denote a₂ E₂ ψ 0 ty) (hs : SemPropType V a₂ E₂ ty) :
-    SemPropType V a₁ E₁ ty :=
-  fun ψ Ta hT ρ => hs ψ Ta ((h ψ).symm.trans hT) ρ
-
-/-- **`ProofLeaves` carries between two leaf assignments of one environment that read every
-stored type alike and agree on its leaves.** -/
-theorem ProofLeaves.of_alike {E : Env} {a a' : Name → (Name → Nat) → Term}
-    (h : ProofLeaves V E a)
-    (hden : ∀ n ci, E.find? n = some ci → ∀ ψ,
-      denote a' E ψ 0 ci.toConstantVal.type = denote a E ψ 0 ci.toConstantVal.type)
-    (hleaf : ∀ n, (E.find? n).isSome = true → a' n = a n) : ProofLeaves V E a' :=
-  fun n ci hf hk => by
-    obtain ⟨h1, h2⟩ := h n ci hf hk
-    refine ⟨fun ht => SemPropType.of_denote (hden n ci hf) (h1 ht), fun hs => ?_⟩
-    rw [hleaf n (by rw [hf]; rfl)]
-    exact h2 (SemPropType.of_denote (fun ψ => (hden n ci hf ψ).symm) hs)
 
 /-! ## Lookups in a filtered environment, resolution by names -/
 
@@ -143,17 +100,6 @@ theorem pushChain_table_old {env : Env} {fe : FEnv} (h : PushChain env fe) {x : 
     rw [this] at hx
     exact nomatch hx
   rw [this]; rfl
-
-/-- **A step reads the earlier names as before**: a term resolving in `env` reads the same at an
-extension's carrier that keeps `env`'s leaves. -/
-theorem pushChain_denote_old {env : Env} {fe : FEnv} (h : PushChain env fe)
-    {a a' : Name → (Name → Nat) → Term} (hleaf : ∀ n, (env.find? n).isSome = true → a' n = a n)
-    {e : Expr} (he : e.constsResolve env = true) (ψ : Name → Nat) :
-    denote a' fe.env ψ 0 e = denote a env ψ 0 e :=
-  denote_alike (R := env) (fun {x} hx => by
-      obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hx
-      exact ⟨c, c, by rw [pushChain_find_old h hx, hc], hc, .inl rfl⟩)
-    hleaf (fun hx => pushChain_table_old h hx) ψ 0 e he
 
 theorem atLps_stmtKind (ci : ConstantInfo) (ps : List Name) :
     (ci.atLps ps).isStmtKind = ci.isStmtKind := by

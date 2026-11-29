@@ -4,7 +4,7 @@ import ConLeche.Verify.Inductives.NestCallSyn
 public import ConLeche.Cached.CheckerC
 public import ConLeche.Kernel.CheckerBase
 public import ConLeche.Verify.Cached.Grind
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Cached.SimCS
 import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.InstLevels

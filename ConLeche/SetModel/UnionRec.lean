@@ -29,6 +29,11 @@ variable {V : Type u} [SetTheory V]
 /-- A value of the union: class `c`, index tuple `i`, value `x`. -/
 noncomputable def tagged (c : Nat) (i x : V) : V := kpair (vnat c) (kpair i x)
 
+/-- **The union's value is a tagged-sum injection** of the index paired with the value: the
+two encodings are one (`Tower.inj`). -/
+theorem tagged_eq_inj (c : Nat) (i x : V) : tagged c i x = Tower.inj c (spair i x) := by
+  unfold tagged Tower.inj; rw [spair_eq_kpair, spair_eq_kpair]
+
 theorem tagged_inj {c c' : Nat} {i x i' x' : V} (h : tagged c i x = tagged c' i' x') :
     c = c' ∧ i = i' ∧ x = x' := by
   unfold tagged at h

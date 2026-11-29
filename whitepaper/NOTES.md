@@ -14,7 +14,7 @@ occurrence".
 Typst and tooling traps are not here: they are the "Typst notes"
 comment block at the top of `lib.typ`.
 
-1. **One denotation instead of three.** The real proof reads a
+1. **One denotation instead of three — done upstream.** The real proof read a
    checker term into a `Term` (`denote`, partial),
    interprets that (`interp`), and states the main theorem over a
    third notion, the relation `Denotes` on checker terms, plus the
@@ -133,7 +133,7 @@ comment block at the top of `lib.typ`.
     would document what the soundness of the rules needs and what
     only the constructions need. (§2b lane.)
 
-11. **The ι law on values.** Stated on values (`appList`, `TeleFitV`,
+11. **The ι law on values — done upstream.** Stated on values (`appList`, `TeleFitV`,
     `piBodyV`, `SpineOk` in `Fragment/EnvModel.lean`) the law mentions
     the model only at the stored terms and survives an extension of
     the environment by congruence, where con-leche's term-indexed
@@ -643,3 +643,14 @@ the slot law, K). The stored recursor's type still has to be checked against its
 (the stream supplies it), but the two syntactic readings of the equation (`iotaEqAt`,
 `iotaEqOf`) would meet once, in that law, instead of in the bridge; for a generated recursor
 the reading off its type is a computation on the generated syntax.
+
+**(2026-11-29) One evaluation on the checker's terms, upstream.** Items 1 and 11 are done in
+con-leche: the `Term` layer, `denote`, `interp`, `Denotes` and the `Term`-valued constant model
+are gone. Every term is read by the public `Expr.eval` (`ConLeche/IsModel.lean`), with one more
+valuation than the fragment's `interp`: the free variables, by the depth at which each was
+opened, so opening a binder only sets that valuation at one depth and nothing is shifted. The
+invariant `Sem.WellDenoted` is stated once, on `Expr`; the claims replace the satisfied context
+by `FvarsOk`, each free variable's value in what its own type annotation denotes; and the
+environment model `EnvModel` has the shape of the input's models, so its laws, the ι law among
+them, are stated on values and the bridge to `IsModel` reads the clauses off them directly. The
+fragment's `interp` now matches `Expr.eval` clause by clause on the fragment's terms.

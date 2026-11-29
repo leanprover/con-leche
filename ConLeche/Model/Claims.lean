@@ -1,126 +1,71 @@
 module
 
-public import ConLeche.Verify.InferLeaves
-public import ConLeche.Semantics.Skeleton
-import ConLeche.Semantics.Tower.TowerKit
-import ConLeche.Verify.Denote
-import ConLeche.Model.Env.EnvModel
-public import ConLeche.Model.Currency
+public import ConLeche.Model.Rules.IORel
 
 public section
 
 /-!
-# The P-generation claims: the ladder over `denote` (task #161, P3.3)
+# The checker's soundness claims over `eval` (task NOTERM, wave B)
 
-The soundness ladder over **`denote`**, the reading of stored terms
-(no fuel: there is no run to pay for):
+`Model/Claims.lean` and `Model/ClaimsIO.lean` in the one semantics (RECIPE §1.5): a run of the
+`.verified` core checker on a framed subject says something at every free-variable valuation
+`σ` that places the subject's leaves (`FvarsOk`).  No context list, no reading premise and no
+reading of the result: `eval` is total.
 
-* the truthfulness currency is the semantic invariant `WellDenoted`;
-* the context discipline is `CtxOk`, with leaf truthfulness
-  `WellDenoted`.
-
-The **dual-success** shape: every `denote` sits in a premise, never
-a conclusion.  Level instantiation is `denotePInstLevels`; the environment
-crossing is `denote_envExtend` (`FindPreserved`/`LitGuardsAgree`).
+* `WhnfCoreClaim`/`WhnfClaim` — the reduct is graded and has the subject's value, where the
+  subject is graded and not the point;
+* `DefEqClaim` — two graded sides that are not the point are equal (between two types or two
+  members of one type, `IsTy.eq_of_ne_pt` removes the condition);
+* `InferClaim` — establishment: the subject is graded, its type a graded type holding it;
+* `InferClaimIO` — the io lane, premise form: the subject's grading is a premise, the claim the
+  hereditary `IORel` at the io-inferred type.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name whnf whnfCore inferTypeCore)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name ρ₀ whnf whnfCore inferTypeCore inferTypeIO)
+open ConLeche.Model.Rules (IORel)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-- Two types are equal when they are equal away from the point:
-neither is the point.  The consumers of a `DefEqClaim` between two
-types route through it (task #342 L8): the claim is conditional on the
-point (L9); between two members of one type, `IsTy.eq_of_ne_pt` plays
-the same part. -/
+/-- Head normalisation, conditional on the point. -/
+@[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+      WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+
+/-- The reduction loop, conditional on the point. -/
+@[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+      WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+
+/-- Definitional equality, conditional on the point. -/
+@[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
+    Frame d a → Frame d b →
+    ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
+      WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
+      eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
+
+/-- Inference, establishment: the subject's grading is a conclusion. -/
+@[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
+    ∀ σ : Nat → V, FvarsOk M φ σ e →
+      WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+
+/-- **The io inference family, premise form**: the io lane consumes the subject's grading
+instead of establishing it. -/
+@[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
+    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+      IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
+
+/-- Two types are equal when they are equal away from the point. -/
 theorem eq_of_IsTy_of_ne_pt {x y : V} (hx : IsTy x) (hy : IsTy y)
     (h : x ≠ pt → y ≠ pt → x = y) : x = y :=
   h hx.ne_pt hy.ne_pt
-
-/-- Head normalisation, dual success, P currency, conditional on the
-point (task #342, L9): the reduct is graded and equal where the subject
-is not the point. -/
-@[expose] def WhnfCoreClaim {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
-    whnfCore .verified false env d e = .ok e' →
-    Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-    Expr.LeavesBounded e →
-    ∀ {ea ea' : Term},
-      CtxOk m φ d Δa e →
-      denote m.acval env φ d e = some ea →
-      denote m.acval env φ d e' = some ea' →
-      (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) →
-      (∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-          WellDenoted V ρ ea') ∧
-        ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-          interp V ρ ea = interp V ρ ea'
-
-/-- The reduction loop, dual success, P currency, conditional on the
-point (task #342, L9). -/
-@[expose] def WhnfClaim {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
-    whnf .verified false env d e = .ok e' →
-    Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-    Expr.LeavesBounded e →
-    ∀ {ea ea' : Term},
-      CtxOk m φ d Δa e →
-      denote m.acval env φ d e = some ea →
-      denote m.acval env φ d e' = some ea' →
-      (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) →
-      (∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-          WellDenoted V ρ ea') ∧
-        ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-          interp V ρ ea = interp V ρ ea'
-
-/-- Definitional equality, P currency, conditional on the point (task
-#342, L9): two sides that are not the point are equal.  A consumer
-comparing two types or two members of one type closes with
-`eq_of_IsTy_of_ne_pt` / `IsTy.eq_of_ne_pt`. -/
-@[expose] def DefEqClaim {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {a b : Expr} {Δa : List Term},
-    ConLeche.isDefEqCore .verified false env d a b = .ok true →
-    Expr.WScoped d a → a.looseBVarsBounded 0 = true →
-    Expr.LeavesBounded a →
-    Expr.WScoped d b → b.looseBVarsBounded 0 = true →
-    Expr.LeavesBounded b →
-    ∀ {aa ba : Term},
-      CtxOk m φ d Δa a →
-      CtxOk m φ d Δa b →
-      denote m.acval env φ d a = some aa →
-      denote m.acval env φ d b = some ba →
-      (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ aa) →
-      (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ba) →
-      ∀ ρ : Nat → V, Sat V Δa ρ →
-        interp V ρ aa ≠ pt → interp V ρ ba ≠ pt →
-        interp V ρ aa = interp V ρ ba
-
-/-- Inference, dual success, P currency: the subject's and the
-type's truthfulness are *conclusions*, and
-the type denotes a type. -/
-@[expose] def InferClaim {env : Env} (m : EnvModel V env)
-    (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {e t : Expr} {Δa : List Term},
-    inferTypeCore .verified false env d e = .ok t →
-    Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-    Expr.LeavesBounded e →
-    ∀ {ea ta : Term},
-      CtxOk m φ d Δa e →
-      denote m.acval env φ d e = some ea →
-      denote m.acval env φ d t = some ta →
-      (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) ∧
-        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenotedTy V ρ ta) ∧
-        ∀ ρ : Nat → V, Sat V Δa ρ →
-          interp V ρ ea ∈ˢ interp V ρ ta
 
 end ConLeche.Model

@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.Denote.SubstConst
+public import ConLeche.Verify.InstallGuards
 
 public section
 
@@ -15,11 +15,7 @@ Every statement below mentions only `Env`, `Expr` and the kernel's own
 `natOp*` data.
 -/
 
--- the namespace follows `Verify/Denote/*`'s (`ConLeche.Verify`), so
--- nothing downstream re-qualifies
 namespace ConLeche.Verify
-
-open ConLeche.Term
 
 variable {env : Env}
 
@@ -40,21 +36,6 @@ statements of the same shape that mention `Eq.{1}` fit too. -/
        | none => false)
   | .app f a => natFragOk env c f && natFragOk env c a
   | _ => false
-
-/-- A fragment expression is shallow, so `substConst0` is faithful on
-it. -/
-theorem shallowE_of_natFragOk {env : Env} {c : Name} :
-    ∀ {e : Expr}, natFragOk env c e = true → shallowE e = true
-  | .sort _, _ => rfl
-  | .fvar _ _, _ => rfl
-  | .const _ _, _ => rfl
-  | .app f a, h => by
-    simp only [natFragOk, Bool.and_eq_true] at h
-    simp only [shallowE, Bool.and_eq_true]
-    exact ⟨shallowE_of_natFragOk h.1, shallowE_of_natFragOk h.2⟩
-  | .bvar _, h | .lam _ _, h | .forallE _ _, h
-  | .letE _ _ _, h | .proj _ _ _, h | .lit _, h => by
-    simp [natFragOk] at h
 
 /-! ## The equations are in the fragment
 

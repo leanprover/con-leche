@@ -21,7 +21,6 @@ definition.
 
 namespace ConLeche.Verify
 
-open ConLeche.Term
 
 variable {env : Env}
 

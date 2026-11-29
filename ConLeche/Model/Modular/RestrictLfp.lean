@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Modular.RestrictBase
-import ConLeche.Verify.Inductives.ReplaceApps
+import ConLeche.Model.Env.CanonCrest
 
 public section
 
@@ -18,93 +18,10 @@ constructor ownership (`CtxSrc.lfpOwn`).
 
 namespace ConLeche.Model.Modular
 
-open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Semantics
-open ConLeche.Term SetTheory
+open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Sem SetTheory
+open ConLeche.SetTheory.Tower (FitsS)
 
 universe w
-
-/-! ## Resolution through the canonical crest -/
-
-theorem constsResolve_instantiate1_any {E : Env} {a : Expr} (ha : a.constsResolve E = true) :
-    ∀ (e : Expr) (k : Nat), e.constsResolve E = true →
-      (e.instantiate1 a k).constsResolve E = true := by
-  intro e
-  induction e <;> intro k h <;> simp_all [Expr.instantiate1, Expr.constsResolve]
-  case bvar i =>
-    split
-    · exact ha
-    · split <;> simp [Expr.constsResolve]
-
-theorem constsResolve_instPisWith {E : Env} :
-    ∀ {as : List Expr} {e r : Expr}, (∀ a ∈ as, a.constsResolve E = true) →
-      e.constsResolve E = true → instPisWith as e = some r → r.constsResolve E = true
-  | [], e, r, _, he, h => by
-    simp only [instPisWith, Option.some.injEq] at h; subst h; exact he
-  | a :: as, e, r, has, he, h => by
-    match e, h with
-    | .forallE t b, h =>
-      have h' : instPisWith as (b.instantiate1 a) = some r := h
-      simp only [Expr.constsResolve, Bool.and_eq_true] at he
-      exact constsResolve_instPisWith (fun x hx => has x (List.mem_cons_of_mem _ hx))
-        (constsResolve_instantiate1_any (has a List.mem_cons_self) b 0 he.2) h'
-
-theorem constsResolve_replaceApps {E : Env} {f : Name → List Level → Option Expr} {b n : Nat}
-    (hf : ∀ c us e, f c us = some e → e.constsResolve E = true) :
-    ∀ (e : Expr), e.constsResolve E = true → (e.replaceApps f b n).constsResolve E = true := by
-  intro e
-  induction e with
-  | bvar i => intro _; simp [Expr.replaceApps, Expr.constsResolve]
-  | fvar i ty ih => intro h; simpa [Expr.replaceApps, Expr.constsResolve] using h
-  | sort u => intro _; simp [Expr.replaceApps, Expr.constsResolve]
-  | const c us =>
-    intro h
-    rw [Expr.replaceApps_const]
-    split
-    · rename_i r hr
-      obtain ⟨c', us', hc⟩ := Expr.appHole?_some hr
-      exact hf _ _ _ hc
-    · exact h
-  | lit l => intro h; simpa [Expr.replaceApps] using h
-  | app a x iha ihx =>
-    intro h
-    rw [Expr.replaceApps_app]
-    split
-    · rename_i r hr
-      obtain ⟨c', us', hc⟩ := Expr.appHole?_some hr
-      exact hf _ _ _ hc
-    · simp only [Expr.constsResolve, Bool.and_eq_true] at h ⊢
-      exact ⟨iha h.1, ihx h.2⟩
-  | lam ty b iht ihb =>
-    intro h
-    simp only [Expr.replaceApps, Expr.constsResolve, Bool.and_eq_true] at h ⊢
-    exact ⟨iht h.1, ihb h.2⟩
-  | forallE ty b iht ihb =>
-    intro h
-    simp only [Expr.replaceApps, Expr.constsResolve, Bool.and_eq_true] at h ⊢
-    exact ⟨iht h.1, ihb h.2⟩
-  | letE ty v b iht ihv ihb =>
-    intro h
-    simp only [Expr.replaceApps, Expr.constsResolve, Bool.and_eq_true] at h ⊢
-    exact ⟨⟨iht h.1.1, ihv h.1.2⟩, ihb h.2⟩
-  | proj s i e ih =>
-    intro h
-    simp only [Expr.replaceApps, Expr.constsResolve, Bool.and_eq_true] at h ⊢
-    exact ⟨h.1, ih h.2⟩
-
-theorem canonParams_constsResolve {E : Env} (n : Nat) :
-    ∀ x ∈ canonParams n, x.constsResolve E = true := fun x hx => by
-  obtain ⟨i, -, rfl⟩ := mem_canonParams hx
-  simp [Expr.constsResolve]
-
-theorem canonOf_constsResolve {E : Env} {ty A : Expr} (he : ty.constsResolve E = true)
-    (hA : CanonOf ty A) : A.constsResolve E = true := by
-  obtain ⟨names, us, n, hA⟩ := hA
-  unfold nestCanonCrest at hA
-  obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.mp hA
-  refine constsResolve_replaceApps (fun c us' r hr => ?_) _
-    (constsResolve_instPisWith (canonParams_constsResolve _) he ht)
-  obtain ⟨m, -, -, -, rfl⟩ := nestCanonSub_some hr
-  simp [Expr.constsResolve]
 
 /-! ## A container's constructors -/
 
@@ -178,7 +95,7 @@ theorem ctorLook_alike {f g : Option ConstantInfo} (h : LookAlike f g) (T : Name
 namespace CtxSrc
 
 variable {V : Type w} [SetTheory V] {C : Env} {E R : Name → Env}
-  {aC : Name → (Name → Nat) → Term} (S : CtxSrc V C E R aC)
+  {MC : Name → List Nat → V} (S : CtxSrc V C E R MC)
 include S
 
 /-! ## The recorded blocks -/
@@ -260,47 +177,69 @@ theorem btypeR {n d : Name} (hn : (C.find? n).isSome = true) (h : BlockName C E 
     ci.toConstantVal.type.constsResolve (R n) = true :=
   S.deepType hn h.1 (bfwd h hf) hk
 
-/-- **A recorded block's clauses hold at the context.** -/
-theorem lfp_ok : ∀ D ∈ S.lfpList, LfpClause aC D ∧ LfpStored C D ∧ LfpReads aC C D ∧
-    LfpCtorReads aC C D ∧ LfpCaps C D := by
+/-- **A recorded block's clauses hold at the context** (`LfpOk.transport`'s restriction twin):
+the clause reads the model at the block's names, read alike; the records read the stored
+inductives, stored identically, and their types, read alike. -/
+theorem lfp_ok : ∀ D ∈ S.lfpList, LfpOk C MC D := by
   intro D hDl
   obtain ⟨n, cvn, capsn, hfn, hD, hmem⟩ := S.mem_lfpList hDl
   have hn := isSome_of hfn
   obtain ⟨hbm, hbc⟩ := S.blockNames hfn hD hmem
   have hwid := (S.cover n).wid D hD
-  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩⟩ := (S.m n).lfp_ok D hD
+  obtain ⟨hL, ⟨hst, hstC⟩, hrd, ⟨hnk, hrdC⟩, ⟨hcK, hcC⟩, ⟨hbk, hri⟩⟩ := (S.m n).lfp_ok D hD
   have hck : ∀ c, c < D.N → c < D.k := fun c hc => hwid ▸ hc
+  have hM := S.agree hn
   refine ⟨hL.congr (fun mm hmm => S.leaf n hn _ (hbm mm hmm).1)
       (fun c hc j hj => S.leaf n hn _ (hbc c (hck c hc) j hj).1),
     ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩, fun mm hmm => ?_, ⟨hnk, fun c hc j hj => ?_⟩,
-    ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩⟩
+    ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩,
+    ⟨fun c hc j hj cv iT hf' ψ ps hp => ?_, fun c hc j hj cv iT hf' ψ ps fs hp hfs => ?_⟩⟩
   · obtain ⟨cv, caps, hf⟩ := hst mm hmm
     exact ⟨cv, caps, bfwd (hbm mm hmm) hf⟩
   · obtain ⟨cv, a, b, iT, hf⟩ := hstC c hc j hj
     exact ⟨cv, a, b, iT, bfwd (hbc c (hck c hc) j hj) hf⟩
-  · obtain ⟨cv, caps, hf, hfl, hval, hw⟩ := hrd mm hmm
+  · obtain ⟨cv, caps, hf, hlps, hnI, hfl, hval, hw⟩ := hrd mm hmm
     have hty : cv.type.constsResolve (R n) = true := S.btypeR hn (hbm mm hmm) hf rfl
-    refine ⟨cv, caps, bfwd (hbm mm hmm) hf, fun hflat ψ => ?_, fun ψ => ?_, hw⟩
-    · obtain ⟨ab, u, hta, hl⟩ := hfl hflat ψ
-      exact ⟨ab, u, (S.denote_eq hn ψ 0 _ hty).trans hta, hl⟩
-    · obtain ⟨ta, hta, hv⟩ := hval ψ
-      exact ⟨ta, (S.denote_eq hn ψ 0 _ hty).trans hta, hv⟩
-  · obtain ⟨cv, nPc, nF, iT, hf, hcf, hlps, hpars, A, hA, hocc, hrdA⟩ := hrdC c hc j hj
+    refine ⟨cv, caps, bfwd (hbm mm hmm) hf, hlps, hnI, hfl, fun ψ => ?_, hw⟩
+    rw [← hval ψ]
+    exact S.eval_eq hn hty ψ σ₀ ρ₀
+  · obtain ⟨cv, iT, hf, hcf, hlps, hpars, A, hA, hocc, hsA, ⟨ty, args, hbody, hres'⟩, hrdA⟩ :=
+      hrdC c hc j hj
     have hbcj := hbc c hc j hj
     have hty : cv.type.constsResolve (R n) = true := S.btypeR hn hbcj hf rfl
-    have hAR := canonOf_constsResolve hty ⟨_, _, _, hA⟩
-    refine ⟨cv, nPc, nF, iT, bfwd hbcj hf, hcf, fun mm hmm => ?_,
-      fun ψ dsC bodyC hrd' hle => ?_, A, hA, hocc, fun ψ => ?_⟩
-    · obtain ⟨cvm, caps, hfm, hl⟩ := hlps mm hmm
-      exact ⟨cvm, caps, bfwd (hbm mm hmm) hfm, hl⟩
-    · rw [S.denote_eq hn ψ 0 _ hty] at hrd'
-      exact hpars ψ dsC bodyC hrd' hle
-    · obtain ⟨h1, h2, ab, hta, hlab, hab⟩ := hrdA ψ
-      exact ⟨h1, h2, ab, (S.denote_eq hn ψ _ _ hAR).trans hta, hlab, hab⟩
+    have hAr := nestCanonCrest_constsResolve hty hA
+    have hargs : ∀ a ∈ args, a.constsResolve (R n) = true := by
+      have := piBody_constsResolve (D.nF c j) hAr
+      rw [hbody] at this
+      exact (constsResolve_mkAppN args this).2
+    refine ⟨cv, iT, bfwd hbcj hf, hcf, hlps, fun ψ ps hp hs => ?_, A, hA, hocc, hsA,
+      ⟨ty, args, hbody, fun ψ ps hs fs hp => by
+        rw [hres' ψ ps hs fs hp]
+        exact List.map_congr_left fun a ha => eval_congr_M hM _ (hargs a ha)⟩,
+      fun ψ ps hs hp hl hmem' => ?_⟩
+    · show FitsS (evalTele MC ψ σ₀ D.nP ρ₀ cv.type) ps
+      rw [← evalTele_congr_M hM _ _ hty]; exact hpars ψ ps hp hs
+    · obtain ⟨hT, hb⟩ := hrdA ψ ps hs hp hl hmem'
+      refine ⟨by rw [← evalTele_congr_M hM _ _ hAr]; exact hT, fun fs hfs => ?_⟩
+      rw [← eval_congr_M hM _ (piBody_constsResolve _ hAr)]
+      exact hb fs hfs
   · obtain ⟨cv, caps, hf, hz⟩ := hcK mm hmm
     exact ⟨cv, caps, bfwd (hbm mm hmm) hf, hz⟩
   · obtain ⟨cv, nPc, nF, iT, hf, hsh⟩ := hcC c hc j hj
     exact ⟨cv, nPc, nF, iT, bfwd (hbc c hc j hj) hf, hsh⟩
+  · have hf : (E n).find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) := by
+      rw [← (hbc c hc j hj).2]; exact hf'
+    refine hbk c hc j hj cv iT hf ψ ps ?_
+    show FitsS (evalTele (S.m n).M ψ σ₀ D.nP ρ₀ cv.type) ps
+    rw [evalTele_congr_M hM _ _
+      (show cv.type.constsResolve (R n) = true from S.btypeR hn (hbc c hc j hj) hf rfl)]
+    exact hp
+  · have hf : (E n).find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) := by
+      rw [← (hbc c hc j hj).2]; exact hf'
+    rw [← hri c hc j hj cv iT hf ψ ps fs hp hfs]
+    refine List.map_congr_left fun a ha => (eval_congr_M hM _ ?_).symm
+    exact constsResolve_getAppArgs _ (piBody_constsResolve _ (piBody_constsResolve _
+      (S.btypeR hn (hbc c hc j hj) hf rfl))) a (List.mem_of_mem_drop ha)
 
 /-- **The context owns its recorded blocks' constructors**, as the source does. -/
 theorem lfpOwn {D : LfpDatum V} (hDl : D ∈ S.lfpList) : LfpOwn C D := by

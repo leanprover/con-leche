@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRuleSyn
-import ConLeche.Verify.Denote.ConstsBound
+public import ConLeche.Verify.ConstsBound
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Inductives.NestScope
@@ -28,7 +28,7 @@ it.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 open ConLeche (Env Expr Name Level ConstantVal ClassGen ClassCtor)
 
 /-! ## Forgetting the free variables -/

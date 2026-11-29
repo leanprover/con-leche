@@ -1,5 +1,6 @@
 module
 
+import ConLeche.Model.Inductives.GenOutLive
 public import ConLeche.Model.Modular.Sees
 public import ConLeche.Driver.Cli
 import ConLeche.Verify.Driver.Main
@@ -35,7 +36,8 @@ theorem inClosure_hdr {sp : Roots} {fs : FS} {roots : Array Name} {m : Name}
 
 /-- **The family at an accepted closure** (`Run.sees_isModel`), over the specification's closure
 of a module of it. -/
-theorem closure_sees_isModel (V : Type w) [SetTheory V] {sp : Roots} {fs : FS}
+theorem closure_sees_isModel (V : Type w) [SetTheory V]
+    {sp : Roots} {fs : FS}
     (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
@@ -61,7 +63,8 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V] {sp : Roots} {fs : FS}
 
 /-- **The modular theorem over what each module sees, run by run** (`--check-graph` and a worker
 for every module of the headers' closure). -/
-theorem modular_sees_graph (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+theorem modular_sees_graph (V : Type w) [SetTheory V]
+    {dirs root : String} {r : Name} {fs : FS}
     (hr : parseModName root = some r)
     (h : ModelIO.CanGive (runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root]) fs 0)
     (hwork : ∀ m', Frontend.Olean.HdrClosure (searchPathOf dirs) fs [r] m' → ∃ root',
@@ -86,7 +89,8 @@ theorem modular_sees_graph (V : Type w) [SetTheory V] {dirs root : String} {r : 
   exact ⟨jobs', hacc⟩
 
 /-- **The modular theorem over what each module sees, in one process** (`--olean --modular`). -/
-theorem modular_sees_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+theorem modular_sees_one (V : Type w) [SetTheory V]
+    {dirs root : String} {r : Name} {fs : FS}
     (hr : parseModName root = some r)
     (h : ModelIO.CanGive
       (runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :

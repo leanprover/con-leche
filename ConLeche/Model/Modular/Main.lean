@@ -25,20 +25,19 @@ the compatible family of models (`modularModels`).
 namespace ConLeche.Model.Modular
 
 open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Cached
-open ConLeche.Term (Term)
 
 universe w
 
-variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet}
+variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {hind : IndTier V}
 
 /-- The view module `i` reads of module `b`: `b`'s own environment, exposing what `i` reads alike
 from it. -/
 @[expose] def viewOf (dev : Nat → Module) (i b : Nat) : XEnv :=
   ((dev b).own, fun n => ((dev i).context.find? n).isSome = true ∧ Agree dev i b n)
 
-variable (V pins) in
+variable (V pins hind) in
 /-- **A development of modules over the instance.** -/
-@[expose] noncomputable def toDev (dev : Nat → Module) : Development (conlecheSemantics V pins) where
+@[expose] noncomputable def toDev (dev : Nat → Module) : Development (conlecheSemantics V pins hind) where
   ctx j := ((dev j).context, fun _ => True)
   decls j := (dev j).decls
   own j := ((dev j).own, fun _ => True)
@@ -66,14 +65,14 @@ theorem assembled_reads {dev : Nat → Module} {i : Nat} (hK : ImportOk pins dev
     (hR : ∀ n d, ((dev i).context.find? n).isSome = true → ((R n).find? d).isSome = true →
       ((srcReads dev i n).find? d).isSome = true)
     (hread : CtxRead C (srcOwn dev i) R) :
-    AssembledX (C, fun _ => True) (fun x : (toDev V pins dev).Src i => x.1.2) := by
+    AssembledX (C, fun _ => True) (fun x : (toDev V pins hind dev).Src i => x.1.2) := by
   classical
-  let srcOf : Name → Option ((toDev V pins dev).Src i) := fun n =>
+  let srcOf : Name → Option ((toDev V pins hind dev).Src i) := fun n =>
     if h : ((dev i).context.find? n).isSome = true then
       some ⟨((dev i).src n, viewOf dev i ((dev i).src n)),
         List.mem_map.mpr ⟨(dev i).src n, List.mem_range.mpr (hK.src_lt n h), rfl⟩⟩
     else none
-  have hsE : srcEnv (fun x : (toDev V pins dev).Src i => x.1.2) srcOf = srcOwn dev i := by
+  have hsE : srcEnv (fun x : (toDev V pins hind dev).Src i => x.1.2) srcOf = srcOwn dev i := by
     funext n
     by_cases h : ((dev i).context.find? n).isSome = true
     · simp [srcEnv, srcOf, srcOwn, h, viewOf]
@@ -97,16 +96,16 @@ theorem assembled_reads {dev : Nat → Module} {i : Nat} (hK : ImportOk pins dev
 
 /-- **A module passing the local checks is valid.** -/
 theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    (toDev V pins dev).Valid i := by
+    (toDev V pins hind dev).Valid i := by
   classical
   have hK := (hok i (Nat.le_refl i)).importOk
   have hnd : NodupNames (streamEnv (dev i).ctx) := hK.nodup
   obtain ⟨q, hq⟩ := hK.accepted
   -- the sources
-  have hsrcs : ∀ x ∈ (toDev V pins dev).sources i, ∃ b < i, x = (b, viewOf dev i b) := fun x hx => by
+  have hsrcs : ∀ x ∈ (toDev V pins hind dev).sources i, ∃ b < i, x = (b, viewOf dev i b) := fun x hx => by
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
     exact ⟨b, List.mem_range.mp hb, rfl⟩
-  have hmem : ∀ {j b}, b < j → (b, viewOf dev j b) ∈ (toDev V pins dev).sources j := fun h =>
+  have hmem : ∀ {j b}, b < j → (b, viewOf dev j b) ∈ (toDev V pins hind dev).sources j := fun h =>
     List.mem_map.mpr ⟨_, List.mem_range.mpr h, rfl⟩
   -- an agreeing copy is stored
   have hstored : ∀ {j b x}, Agree dev j b x → j ≤ i → b ≤ i →
@@ -197,12 +196,12 @@ theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk
         obtain rfl := Option.some.inj hC
         obtain ⟨ciO, hO, hkO, hcvO, hnO⟩ := hsrcCopy hk
         have hw := hmem (j := i) ht
-        refine .inr (.inr ⟨.inr ⟨_, hw, ci', cv, hB, hk', hthm, by rw [hcvt, hcv],
+        refine .inr (.inr ⟨.inr ⟨_, hw, ci', cv, hB, hk', hthm, hcvt.trans hcv.symm,
           by rw [hcv]; exact reads b hb hres hnames, by rw [hcv]; exact reads t ht hres htn⟩,
           fun y hy hy1 hys => ?_⟩)
         obtain ⟨b', hb', rfl⟩ := hsrcs y hy
         obtain rfl : b' = (dev i).src n := hy1
-        exact .inr ⟨_, hw, ciO, cv, hO, hkO, hthm, by rw [hcvt, hcvO],
+        exact .inr ⟨_, hw, ciO, cv, hO, hkO, hthm, hcvt.trans hcvO.symm,
           by rw [hcvO]; exact reads _ hsn hres hnO, by rw [hcvO]; exact reads t ht hres htn⟩
 
 /-- A context name is stored in the module's own environment. -/
@@ -213,11 +212,11 @@ theorem own_stored_of_context {dev : Nat → Module} {i j : Nat}
   rw [own_find?_of_context (ImportOk.chain (hok j hj).importOk).1 hc]; rfl
 
 /-- **The compatible family of models**, over the instance. -/
-theorem modularModels {dev : Nat → Module} {i : Nat}
+theorem modularModels (hind : IndTier V) {dev : Nat → Module} {i : Nat}
     (hok : ∀ j ≤ i, LocalOk pins dev j) :
     ∃ m : (j : Nat) → j < i + 1 → MMod V ((dev j).own, fun _ => True),
-      (toDev V pins dev).Compatible (i + 1) m :=
-  (toDev V pins dev).modular (i + 1) fun j hj =>
+      (toDev V pins hind dev).Compatible (i + 1) m :=
+  (toDev V pins hind dev).modular (i + 1) fun j hj =>
     toDev_valid fun k hk => hok k (by omega)
 
 end ConLeche.Model.Modular

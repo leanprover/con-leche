@@ -1,8 +1,7 @@
 module
 
-public import ConLeche.Model.BasisRename
-import ConLeche.Model.Levels
-import ConLeche.Verify.InstLevels
+public import ConLeche.Model.Env.EnvModel
+public import ConLeche.Verify.PinRen
 
 public section
 
@@ -11,16 +10,17 @@ public section
 
 `CopiesEnv env env'` says `env'` holds `env`'s constants, position by position, each the same or
 `env`'s at other level-parameter names (`ConstantInfo.atLps`, as many names, distinct), with the
-same tables (the renamed solution of a JSON or merged comparison, `Model/CopyStmt.lean`).  A
-constant of `env'` is valued as `env`'s at the assignment that gives `env`'s `i`-th parameter the
-copy's `i`-th parameter's value (`renAcval`), so every term reads alike on both sides
-(`denote_ren` over `CopyEnv`), and every type of `env'` reads as `env`'s at that assignment
-(`denote_copy`, `denote_instLevels`).
+same tables (the renamed solution of a JSON or merged comparison, `Model/CopyStmt.lean`).  The
+model is positional (`M : Name → List Nat → V`), so a copy reads its level values at the same
+positions as its original: a copied type or value at the copy's assignment is the original's at
+the original's assignment of the same values (`ConstCopy.eval_type`, `ConstCopy.eval_value`,
+through `eval_instLevels_assign` at the renaming, `assign_rename`).  The task-NOTERM port drops
+the renamed leaf valuation (`renAcval`, `denote_copy`).
 -/
 
 namespace ConLeche.Model
 
-open ConLeche.Semantics ConLeche.Term ConLeche.Verify SetTheory
+open ConLeche.Sem ConLeche.Verify SetTheory
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal)
 
 universe w
@@ -279,57 +279,105 @@ theorem CopiesEnv.copy {env env' : Env} (hwf : EnvWF env) (h : CopiesEnv env env
       · rw [h1, h2]; rfl
     simp only [Env.findProj?, Env.findTable?, hs, h.tables]
 
-/-! ## What the model's equations read -/
+/-! ## A copy reads as its original, positionally -/
 
-/-- **A copied definition's value reads as the original's**, at the assignment the copy's leaf
-reads. -/
-theorem denote_copy_value {env env' : Env} (m : EnvModelM V env) (h : CopiesEnv env env')
-    {cv' : ConstantVal} {v' : Expr} {hint : ReducibilityHint}
-    (hmem : ConstantInfo.defnInfo cv' v' hint ∈ env'.consts) (φ : Name → Nat) :
-    ∃ cv v, ConstantInfo.defnInfo cv v hint ∈ env.consts ∧ cv.name = cv'.name ∧
-      denote (renAcval m.base2.acval env env') env' φ 0 v'
-        = denote m.base2.acval env (renTr env env' cv'.name φ) 0 v ∧
-      v'.hasFvar = false ∧ v'.looseBVarsBounded 0 = true := by
-  obtain ⟨c, hc, hf, hf', hr⟩ := mem_copies h.consts h.nodup _ hmem
-  have hf1 : env.find? cv'.name = some c := hf
-  have hf1' : env'.find? cv'.name = some (.defnInfo cv' v' hint) := hf'
-  rw [denote_ren (h.copy m.base2.wf) m.base2.acval_params φ 0]
-  unfold renTr
-  rw [hf1, hf1']
-  dsimp only
-  rcases hr with he | ⟨ps, he, -, -, -⟩
-  · subst he
-    obtain ⟨-, -, -, -, hv, -⟩ := m.base2.wf.consts _ hc
-    obtain ⟨hnf, -, -, hlb⟩ := hv cv' v' hint rfl
-    exact ⟨cv', v', hc, rfl, by rw [Level.substFn_param_self], hnf, hlb⟩
+theorem assign_zeros : ∀ (qs : List Name) (l : List Nat), (∀ x ∈ l, x = 0) → ∀ q : Name,
+    Level.assign qs l q = 0
+  | q₀ :: qs, x :: l, h, q => by
+    simp only [Level.assign]
+    split
+    · exact h x List.mem_cons_self
+    · exact assign_zeros qs l (fun y hy => h y (List.mem_cons_of_mem _ hy)) q
+  | [], _, _, _ => rfl
+  | _ :: _, [], _, _ => rfl
+
+/-- **The positional assignment across a renaming**: at the names `ps` (distinct), the renaming of
+`qs` (as many) by `ps`'s parameters reads `qs` as `qs`'s own assignment of the same values — at
+every name and for value lists of every length (`Level.assign` reads a missing value as `0`). -/
+theorem assign_rename : ∀ {ps qs : List Name} {vals : List Nat}, ps.Nodup →
+    qs.length = ps.length → ∀ q : Name,
+      Level.assign qs ((ps.map Level.param).map (Level.eval (Level.assign ps vals))) q
+        = Level.assign qs vals q
+  | [], [], _, _, _, q => by simp [Level.assign]
+  | _ :: _, [], _, _, hl, _ => nomatch hl
+  | [], _ :: _, _, _, hl, _ => nomatch hl
+  | p :: ps, q₀ :: qs, [], _, _, q => by
+    refine (assign_zeros _ _ (fun x hx => ?_) q).trans (assign_zeros _ [] (by simp) q).symm
+    rw [List.map_map] at hx
+    obtain ⟨p', -, rfl⟩ := List.mem_map.mp hx
+    show Level.assign (p :: ps) [] p' = 0
+    rfl
+  | p :: ps, q₀ :: qs, v :: vs, hnd, hl, q => by
+    obtain ⟨hp, hnd'⟩ := List.nodup_cons.mp hnd
+    have ih := assign_rename (vals := vs) hnd' (Nat.succ.inj hl) q
+    have htail : (ps.map Level.param).map (Level.eval (Level.assign (p :: ps) (v :: vs)))
+        = (ps.map Level.param).map (Level.eval (Level.assign ps vs)) := by
+      simp only [List.map_map]
+      refine List.map_congr_left fun p' hp' => ?_
+      show Level.assign (p :: ps) (v :: vs) p' = Level.assign ps vs p'
+      simp only [Level.assign]
+      split
+      · next he => subst he; exact absurd hp' hp
+      · rfl
+    simp only [List.map_cons, htail]
+    show (if q₀ = q then Level.assign (p :: ps) (v :: vs) p else _) = _
+    simp only [Level.assign, ite_true, ih]
+
+/-- **A term renamed, at the new names' assignment**, reads as the term at the old names'
+assignment of the same values. -/
+theorem eval_instLevels_rename {M : Name → List Nat → V} {σ : Nat → V} {ps qs : List Name}
+    (hnd : ps.Nodup) (hl : qs.length = ps.length) {e : Expr}
+    (hdef : e.allLevelParamsDefined qs = true) (vals : List Nat) (ρ : Nat → V) :
+    eval M (Level.assign ps vals) σ ρ (e.instantiateLevelParams qs (ps.map Level.param))
+      = eval M (Level.assign qs vals) σ ρ e := by
+  rw [eval_instLevels_assign (by rw [List.length_map]; exact hl.symm) hdef,
+    funext (assign_rename hnd hl)]
+
+theorem WD_instLevels_rename {M : Name → List Nat → V} {σ : Nat → V} {ps qs : List Name}
+    (hnd : ps.Nodup) (hl : qs.length = ps.length) {e : Expr}
+    (hdef : e.allLevelParamsDefined qs = true) (vals : List Nat) (ρ : Nat → V) :
+    WellDenoted M (Level.assign ps vals) σ ρ (e.instantiateLevelParams qs (ps.map Level.param))
+      ↔ WellDenoted M (Level.assign qs vals) σ ρ e := by
+  rw [WD_instLevels_assign (by rw [List.length_map]; exact hl.symm) hdef,
+    funext (assign_rename hnd hl)]
+
+/-- **A copied constant's type reads as its original's** at the same level values (of any
+length), with its grading. -/
+theorem ConstCopy.eval_type {env : Env} (hwf : EnvWF env) {n : Name} {c c' : ConstantInfo}
+    (hf : env.find? n = some c) (hr : ConstCopy c c') (M : Name → List Nat → V)
+    (vals : List Nat) (σ : Nat → V) (ρ : Nat → V) :
+    eval M (Level.assign c'.toConstantVal.levelParams vals) σ ρ c'.toConstantVal.type
+        = eval M (Level.assign c.toConstantVal.levelParams vals) σ ρ c.toConstantVal.type ∧
+      (WellDenoted M (Level.assign c'.toConstantVal.levelParams vals) σ ρ c'.toConstantVal.type
+        ↔ WellDenoted M (Level.assign c.toConstantVal.levelParams vals) σ ρ
+            c.toConstantVal.type) := by
+  rcases hr with rfl | ⟨ps, rfl, hnd, hl, -⟩
+  · exact ⟨rfl, Iff.rfl⟩
+  · have hdef := (hwf.consts _ (ConLeche.Env.find?_mem hf)).2.1
+    rw [atLps_cv]
+    exact ⟨eval_instLevels_rename hnd hl hdef vals ρ, WD_instLevels_rename hnd hl hdef vals ρ⟩
+
+/-- **A copied definition's value reads as its original's** at the same level values. -/
+theorem ConstCopy.eval_value {env : Env} (hwf : EnvWF env) {n : Name} {c : ConstantInfo}
+    {cv' : ConstantVal} {v' : Expr} {hint : ConLeche.ReducibilityHint}
+    (hf : env.find? n = some c) (hr : ConstCopy c (.defnInfo cv' v' hint))
+    (M : Name → List Nat → V) (vals : List Nat) (σ : Nat → V) (ρ : Nat → V) :
+    ∃ cv v, c = .defnInfo cv v hint ∧
+      eval M (Level.assign cv'.levelParams vals) σ ρ v'
+        = eval M (Level.assign cv.levelParams vals) σ ρ v ∧
+      (WellDenoted M (Level.assign cv'.levelParams vals) σ ρ v'
+        ↔ WellDenoted M (Level.assign cv.levelParams vals) σ ρ v) := by
+  rcases hr with he | ⟨ps, he, hnd, hl, -⟩
+  · exact ⟨cv', v', he.symm, rfl, Iff.rfl⟩
   · cases c with
     | defnInfo cv v hint₀ =>
       simp only [ConstantInfo.atLps, ConstantInfo.defnInfo.injEq] at he
       obtain ⟨rfl, rfl, rfl⟩ := he
-      obtain ⟨-, -, -, -, hv, -⟩ := m.base2.wf.consts _ hc
-      obtain ⟨hnf, -, -, hlb⟩ := hv cv v hint rfl
-      refine ⟨cv, v, hc, rfl, ?_, ?_, ?_⟩
-      · simp only [ConstantInfo.toConstantVal, ConstantVal.atLps]
-        exact denote_instLevels m.base2.acval_params φ 0 _
-      · simpa [Expr.hasFvar_instantiateLevelParams] using hnf
-      · simpa [Expr.looseBVarsBounded_instantiateLevelParams] using hlb
+      obtain ⟨-, -, -, -, hd, -⟩ := hwf.consts _ (ConLeche.Env.find?_mem hf)
+      obtain ⟨-, hdef, -, -⟩ := hd cv v _ rfl
+      refine ⟨cv, v, rfl, ?_, ?_⟩
+      · exact eval_instLevels_rename hnd hl hdef vals ρ
+      · exact WD_instLevels_rename hnd hl hdef vals ρ
     | _ => simp [ConstantInfo.atLps] at he
-
-/-! ## The model -/
-
-/-- **A copy's type reads as the constant's**, at the assignment the copy's leaf reads. -/
-theorem denote_copy {env env' : Env} (m : EnvModelM V env) (h : CopiesEnv env env')
-    {n : Name} {c c' : ConstantInfo} (hf : env.find? n = some c) (hf' : env'.find? n = some c')
-    (hr : ConstCopy c c') (φ : Name → Nat) :
-    denote (renAcval m.base2.acval env env') env' φ 0 c'.toConstantVal.type
-      = denote m.base2.acval env (renTr env env' n φ) 0 c.toConstantVal.type := by
-  rw [denote_ren (h.copy m.base2.wf) m.base2.acval_params φ 0]
-  unfold renTr
-  rw [hf, hf']
-  dsimp only
-  rcases hr with rfl | ⟨ps, rfl, -, -⟩
-  · rw [Level.substFn_param_self]
-  · rw [atLps_cv]
-    exact denote_instLevels m.base2.acval_params φ 0 _
 
 end ConLeche.Model

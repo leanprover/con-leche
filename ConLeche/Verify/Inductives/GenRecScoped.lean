@@ -14,7 +14,7 @@ import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Inductives.ReplaceApps
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 
 public section
 

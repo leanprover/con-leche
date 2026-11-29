@@ -2,24 +2,24 @@ module
 
 public import ConLeche.Model.Modular.RestrictAgree
 import ConLeche.Model.StreamConsts
+import ConLeche.Model.BasisBlocks
 
 public section
 
 /-!
-# A context's carrier and its constant-level laws, read from its sources
+# A context's constant-level laws, read from their sources
 
-The second part of `ctxModel` (`Model/Modular/Restrict.lean`): the context's `EnvModel` at the
-leaves `aC` (`CtxSrc.base`), and the laws keyed on one stored constant — its type's reading and
-membership, a definition's value, the `Nat` heads, `Eq`, the compiler-trust opaques, the
-structure capabilities and the η families' closure.  Each is read off the law of its source, at
-the constant's own source `E n`: what the law reads is read alike there (`CtxRead.scope`,
-`CtxRead.deep`), so it reads alike (`CtxSrc.denote_eq`).
+The second part of `ctxModel` (`Model/Modular/Restrict.lean`): the context's well-formedness, and
+the laws keyed on one stored constant — its type, a definition's value, a constructor's arity, the
+basis pins, the `Nat` heads, `Eq`, the compiler-trust opaques, the structure tables and the rules'
+constructors.  Each is read off the law of its source, at the constant's own source `E n`: what
+the law reads is read alike there (`CtxRead.scope`, `CtxRead.deep`), so it has one value
+(`CtxSrc.eval_eq`).
 -/
 
 namespace ConLeche.Model.Modular
 
-open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Semantics
-open ConLeche.Term SetTheory
+open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Sem SetTheory
 
 universe w
 
@@ -62,10 +62,20 @@ theorem NestedRead.mono {p q : Expr → Bool} {lps : List Name} {tyA : Expr} {mI
   obtain ⟨h1, h2, h3, h4⟩ := h
   exact ⟨h1, h2, fun pin hp => ⟨(h3 pin hp).1, (h3 pin hp).2.1, hq pin hp, (h3 pin hp).2.2.2⟩, h4⟩
 
+/-- **Two pinned level-free leaves have one value**: both are their pin's. -/
+theorem BasisPinned.val_nil_eq {V : Type w} [SetTheory V] {env env' : Env}
+    {M M' : Name → List Nat → V} (h : BasisPinned env M) (h' : BasisPinned env' M') {k : Name}
+    {ci ci' : ConstantInfo} (hf : env.find? k = some ci) (hf' : env'.find? k = some ci')
+    (hres : reservedBasisNames.contains k = true)
+    (hl : (pinnedInfo k).toConstantVal.levelParams = []) {x : V}
+    (hp : pinnedVal k [] = some x) : M k [] = M' k [] := by
+  rw [h.val hf hres (by rw [(h k ci hf hres).1.2.2, hl]; rfl) hp,
+    h'.val hf' hres (by rw [(h' k ci' hf' hres).1.2.2, hl]; rfl) hp]
+
 namespace CtxSrc
 
 variable {V : Type w} [SetTheory V] {C : Env} {E R : Name → Env}
-  {aC : Name → (Name → Nat) → Term} (S : CtxSrc V C E R aC)
+  {MC : Name → List Nat → V} (S : CtxSrc V C E R MC)
 include S
 
 /-! ## Reading off the part read alike -/
@@ -82,13 +92,10 @@ theorem resC {n : Name} {e : Expr} (h : e.constsResolve (R n) = true) :
     e.constsResolve C = true :=
   Expr.constsResolve_of_find (fun _ hd => S.storedC hd) h
 
-/-- A term read alike, at an instantiation of its levels, reads alike. -/
-theorem denote_inst {n : Name} (hn : (C.find? n).isSome = true) {e : Expr}
-    (h : e.constsResolve (R n) = true) (ψ : Name → Nat) (d : Nat) (ks : List Name)
-    (us : List Level) :
-    denote aC C ψ d (e.instantiateLevelParams ks us)
-      = denote (S.m n).base2.acval (E n) ψ d (e.instantiateLevelParams ks us) :=
-  S.denote_eq hn ψ d _ (by rw [Expr.constsResolve_instantiateLevelParams]; exact h)
+omit [SetTheory V] S in
+theorem resInst {n : Name} {e : Expr} (h : e.constsResolve (R n) = true) (ks : List Name)
+    (us : List Level) : (e.instantiateLevelParams ks us).constsResolve (R n) = true := by
+  rw [Expr.constsResolve_instantiateLevelParams]; exact h
 
 /-- An inductive kind read alike: its type is read alike. -/
 theorem deepType {n d : Name} (hn : (C.find? n).isSome = true) (hd : ((R n).find? d).isSome = true)
@@ -100,30 +107,18 @@ theorem deepType {n d : Name} (hn : (C.find? n).isSome = true) (hd : ((R n).find
 theorem srcWF {n : Name} {ci : ConstantInfo} (hf : C.find? n = some ci) :
     ∃ ci', (E n).find? n = some ci' ∧ Refines ci ci' ∧ ConstWF (E n) ci' := by
   obtain ⟨ci', hf', hr⟩ := S.src hf
-  exact ⟨ci', hf', hr, (S.m n).base2.wf.consts _ (Env.find?_mem hf')⟩
-
-/-- A stored constant's type reads as its source's. -/
-theorem type_eq {n : Name} {ci ci' : ConstantInfo} (hf : C.find? n = some ci)
-    (hr : Refines ci ci') (ψ : Name → Nat) (d : Nat) :
-    denote aC C ψ d ci.toConstantVal.type
-      = denote (S.m n).base2.acval (E n) ψ d ci'.toConstantVal.type := by
-  rw [← hr.cv]
-  exact S.denote_eq (isSome_of hf) ψ d _ (resR (S.scopeR hf).1)
-
-/-- A stored constant's leaf is its source's. -/
-theorem leafSelf {n : Name} {ci : ConstantInfo} (hf : C.find? n = some ci) :
-    aC n = (S.m n).base2.acval n := S.leaf n (isSome_of hf) n (S.selfR hf)
+  exact ⟨ci', hf', hr, (S.m n).wf.consts _ (Env.find?_mem hf')⟩
 
 /-- A stored reserved name is its source's constant. -/
 theorem src_reserved {n : Name} {ci : ConstantInfo} (hf : C.find? n = some ci)
     (hres : reservedBasisNames.contains n = true) : (E n).find? n = some ci := by
   obtain ⟨ci', hf', hr⟩ := S.src hf
-  have hpin := ((S.m n).base2.basis_pinned n ci' hf' hres).1.1
+  have hpin := ((S.m n).laws.basis_pinned n ci' hf' hres).1.1
   have hk : ci'.isDT = false := by
     rw [hpin, atLps_isDT]; exact pinnedInfo_isDT n (List.contains_iff_mem.mp hres)
   rw [hf', hr.eq_of_isDT hk]
 
-/-! ## The carrier -/
+/-! ## Well-formedness -/
 
 theorem nodup : NodupNames C := S.read.nodup
 
@@ -154,12 +149,12 @@ theorem wf : EnvWF C := by
         NestedRead.mono (e lvls pins hn) fun pin hp => S.resC (resR (hpins lvls pins hn pin hp))⟩
   · have hf := S.find_of_mem hc
     obtain ⟨ci', hf', hr⟩ := S.src hf
-    exact litShapeOk_refines hr ((S.m c.name).base2.wf.shapes _ (Env.find?_mem hf'))
+    exact litShapeOk_refines hr ((S.m c.name).wf.shapes _ (Env.find?_mem hf'))
   · obtain ⟨hft, cv, caps, hfT⟩ := S.read.tables_mem t ht
     have hT := isSome_of hfT
     have htE : (E t.structName).findTable? t.structName = some t := by
       rw [← S.table_eq hT (S.selfR hfT)]; exact hft
-    obtain ⟨-, hsize, hbodies⟩ := (S.m t.structName).base2.wf.table htE
+    obtain ⟨-, hsize, hbodies⟩ := (S.m t.structName).wf.table htE
     refine ⟨hT, hsize, fun i b hb => ?_⟩
     obtain ⟨a, b', -, d⟩ := hbodies i b hb
     obtain ⟨-, -, -, hind, -⟩ := S.scopeR hfT
@@ -167,28 +162,52 @@ theorem wf : EnvWF C := by
       (Array.mem_toList_iff.mpr (Array.mem_of_getElem? hb)))), d⟩
   · intro cv caps he
     subst he
-    exact (S.m _).base2.wf.inds _
+    exact (S.m _).wf.inds _
       (Env.find?_mem (S.src_eq (S.find_of_mem hc) fun _ h => nomatch h)) cv caps rfl
   · intro cv nP nF T he
     subst he
-    exact (S.m _).base2.wf.ctors _
+    exact (S.m _).wf.ctors _
       (Env.find?_mem (S.src_eq (S.find_of_mem hc) fun _ h => nomatch h)) cv nP nF T rfl
   · intro cv mI rP isK rules he
     subst he
-    exact (S.m _).base2.wf.rules _
+    exact (S.m _).wf.rules _
       (Env.find?_mem (S.src_eq (S.find_of_mem hc) fun _ h => nomatch h)) cv mI rP isK rules rfl
 
-/-- **The basis pins hold in the context.** -/
-theorem basis_pinned : BasisPinnedTT C aC := by
-  intro n ci hf hres
-  have hE := S.src_reserved hf hres
-  obtain ⟨h1, h2, h3⟩ := (S.m n).base2.basis_pinned n ci hE hres
-  refine ⟨h1, fun cv mI rP isK rules hci rl hrl hp cvj cnP cnF T hfc us hus => ?_,
-    fun t ψ hp => ?_⟩
-  · have hcR := ((S.scopeR hf).2.2.1 cv mI rP isK rules hci rl hrl).2.1
-    exact h2 cv mI rP isK rules hci rl hrl hp cvj cnP cnF T
-      (S.findE (isSome_of hf) hcR hfc rfl) us hus
-  · rw [S.leafSelf hf]; exact h3 t ψ hp
+/-! ## The types, the definitions, the constructors' arity -/
+
+theorem const_ty : ∀ n ci, C.find? n = some ci →
+    ∀ vals : List Nat, vals.length = ci.toConstantVal.levelParams.length →
+      WellDenotedTy MC (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
+          ci.toConstantVal.type ∧
+        MC n vals ∈ˢ eval MC (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
+          ci.toConstantVal.type := by
+  intro n ci hf vals hl
+  obtain ⟨ci', hf', hr⟩ := S.src hf
+  have hn := isSome_of hf
+  have hres := resR (S.scopeR hf).1
+  rw [hr.cv] at hl hres ⊢
+  obtain ⟨⟨hwd, hty⟩, hmem⟩ := (S.m n).const_ty n ci' hf' vals hl
+  refine ⟨⟨(S.WD_eq hn hres _ _ _).mpr hwd, by rw [S.eval_eq hn hres]; exact hty⟩, ?_⟩
+  rw [S.eval_eq hn hres, S.leafSelf hf]; exact hmem
+
+theorem defn : ∀ n cv value hint, C.find? n = some (.defnInfo cv value hint) →
+    ∀ vals : List Nat,
+      MC n vals = eval MC (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
+        WellDenoted MC (Level.assign cv.levelParams vals) σ₀ ρ₀ value := by
+  intro n cv value hint hf vals
+  have hE := S.src_eq hf fun _ h => nomatch h
+  have hn := isSome_of hf
+  have hres := resR ((S.scopeR hf).2.1 cv value hint rfl)
+  obtain ⟨heq, hwd⟩ := (S.m n).defn n cv value hint hE vals
+  exact ⟨by rw [S.leafSelf hf, heq, S.eval_eq hn hres], (S.WD_eq hn hres _ _ _).mpr hwd⟩
+
+theorem ctor_arity : ∀ n cv nP nF T, C.find? n = some (.ctorInfo cv nP nF T) →
+    ∀ vals : List Nat, vals.length ≠ cv.levelParams.length → MC n vals = pt := by
+  intro n cv nP nF T hf vals hl
+  rw [S.leafSelf hf]
+  exact (S.m n).ctor_arity n cv nP nF T (S.src_eq hf fun _ h => nomatch h) vals hl
+
+/-! ## The model-free laws -/
 
 /-- **The context's tables are its sources'**, entry by entry. -/
 theorem proj_ok : ProjOkT C := by
@@ -197,7 +216,7 @@ theorem proj_ok : ProjOkT C := by
   have hR := S.read.self T hT
   have htE : (E T).findTable? T = some tbl := by rw [← S.table_eq hT hR]; exact ht
   obtain ⟨r1, r2, r3, ⟨cvT, capsT, hfT, hlpT⟩, ⟨cvC, iT, hfC, hlpC, hstrip⟩⟩ :=
-    (S.m T).base2.proj_ok T tbl htE
+    (S.m T).laws.proj_ok T tbl htE
   rw [hsn] at hfT
   have hfTC := S.findC hT hR hfT rfl
   obtain ⟨-, -, -, hind, -⟩ := S.scopeR hfTC
@@ -209,138 +228,60 @@ theorem proj_ok : ProjOkT C := by
 theorem rec_ctors : RecCtorsStored C := by
   intro n cv mI rP isK rules hf r hr
   have hE := S.src_ind hf rfl
-  obtain ⟨cvj, cnP, cnF, T, hfc⟩ := (S.m n).base2.rec_ctors n cv mI rP isK rules hE r hr
+  obtain ⟨cvj, cnP, cnF, T, hfc⟩ := (S.m n).laws.rec_ctors n cv mI rP isK rules hE r hr
   have hcR := ((S.scopeR hf).2.2.1 cv mI rP isK rules rfl r hr).2.1
   exact ⟨cvj, cnP, cnF, T, S.findC (isSome_of hf) hcR hfc rfl⟩
 
-theorem acval_params : ∀ (n : Name) (ci : ConstantInfo), C.find? n = some ci →
-    ∀ ψ₁ ψ₂ : Name → Nat, (∀ p ∈ ci.toConstantVal.levelParams, ψ₁ p = ψ₂ p) →
-      aC n ψ₁ = aC n ψ₂ := by
-  intro n ci hf ψ₁ ψ₂ hp
-  obtain ⟨ci', hf', hr⟩ := S.src hf
-  rw [S.leafSelf hf]
-  exact (S.m n).base2.acval_params n ci' hf' ψ₁ ψ₂ (by rw [← hr.cv]; exact hp)
+/-- **The basis pins hold in the context**, valued as the source. -/
+theorem basis_pinned : BasisPinned C MC := by
+  intro n ci hf hres
+  have hE := S.src_reserved hf hres
+  obtain ⟨h1, h2, h3⟩ := (S.m n).laws.basis_pinned n ci hE hres
+  refine ⟨h1, fun cv mI rP isK rules hci rl hrl hp cvj cnP cnF T hfc us hus => ?_,
+    fun vals x hl hp => ?_⟩
+  · have hcR := ((S.scopeR hf).2.2.1 cv mI rP isK rules hci rl hrl).2.1
+    exact h2 cv mI rP isK rules hci rl hrl hp cvj cnP cnF T
+      (S.findE (isSome_of hf) hcR hfc rfl) us hus
+  · rw [S.leafSelf hf]; exact h3 vals x hl hp
 
-/-- **The context's carrier.** -/
-@[expose] def base : EnvModel V C where
-  wf := S.wf
-  acval := aC
-  cval_closed := S.closed
-  basis_pinned := S.basis_pinned
-  proj_ok := S.proj_ok
-  rec_ctors := S.rec_ctors
-  acval_params := S.acval_params
-  acval_wellDenoted := S.wd
+/-! ## The value laws keyed on one constant -/
 
-theorem base_acval : S.base.acval = aC := rfl
-
-/-! ## The constant-level laws -/
-
-theorem type_reads : ∀ c ∈ C.consts, ∀ ψ : Name → Nat,
-    ∃ ta : Term, denote S.base.acval C ψ 0 c.toConstantVal.type = some ta := by
-  intro c hc ψ
-  have hf := S.find_of_mem hc
-  obtain ⟨ci', hf', hr⟩ := S.src hf
-  rw [base_acval, S.type_eq hf hr ψ 0]
-  exact (S.m c.name).type_reads ci' (Env.find?_mem hf') ψ
-
-theorem type_wellDenotedTy : ∀ c ∈ C.consts, ∀ (ψ : Name → Nat) (ta : Term),
-    denote S.base.acval C ψ 0 c.toConstantVal.type = some ta →
-    ∀ ρ : Nat → V, WellDenotedTy V ρ ta := by
-  intro c hc ψ ta hta
-  have hf := S.find_of_mem hc
-  obtain ⟨ci', hf', hr⟩ := S.src hf
-  rw [base_acval, S.type_eq hf hr ψ 0] at hta
-  exact (S.m c.name).type_wellDenotedTy ci' (Env.find?_mem hf') ψ ta hta
-
-theorem mem_type : ∀ c ∈ C.consts, ∀ (ψ : Name → Nat) (ta : Term),
-    denote S.base.acval C ψ 0 c.toConstantVal.type = some ta →
-    ∀ ρ : Nat → V, interp V ρ (S.base.acval c.name ψ) ∈ˢ interp V ρ ta := by
-  intro c hc ψ ta hta ρ
-  have hf := S.find_of_mem hc
-  obtain ⟨ci', hf', hr⟩ := S.src hf
-  rw [base_acval, S.type_eq hf hr ψ 0] at hta
-  rw [base_acval, S.leafSelf hf]
-  have := (S.m c.name).mem_type ci' (Env.find?_mem hf') ψ ta hta ρ
-  rwa [Env.find?_name hf'] at this
-
-theorem defn_reads : AcvalDefnInst S.base := by
-  intro ψ cv value ⟨hint, hmem⟩
-  have hf := S.find_of_mem hmem
-  have hE := S.src_eq hf fun _ h => nomatch h
-  have hname : (ConstantInfo.defnInfo cv value hint).name = cv.name := rfl
-  rw [hname] at hf hE
-  obtain ⟨t, ht, hlr⟩ := (S.m cv.name).defn_reads ψ cv value ⟨hint, Env.find?_mem hE⟩
-  refine ⟨t, ?_, ?_⟩
-  · rw [base_acval, S.denote_eq (isSome_of hf) ψ 0 _
-      (resR ((S.scopeR hf).2.1 cv value hint rfl))]
-    exact ht
-  · rw [base_acval, S.leafSelf hf]
-    exact hlr
-
-omit [SetTheory V] S in
-theorem pin_nat (ψ : Name → Nat) : pinnedStructT natName ψ = some (.const .nat []) := by
-  simp [pinnedStructT]
-
-omit [SetTheory V] S in
-theorem pin_natZero (ψ : Name → Nat) :
-    pinnedStructT natZeroName ψ = some (.const .natZero []) := by
-  simp (decide := true) [pinnedStructT]
-
-omit [SetTheory V] S in
-theorem pin_natSucc (ψ : Name → Nat) :
-    pinnedStructT natSuccName ψ = some (.const .natSucc []) := by
-  simp (decide := true) [pinnedStructT]
-
-theorem nat_heads (φ : Name → Nat) : NatHeads S.base φ := by
-  intro hs ρ
+theorem nat_heads : NatHeads C MC := by
+  intro hs
   obtain ⟨cvN, capsN, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, -⟩ := natLitSupported_inv hs
-  -- the source of `Nat` stores the trio, at their shapes
+  -- the source of `Nat` stores the trio
   have hEN := S.src_reserved hfN (by decide)
   have htrio := (S.nat natName).trio (.inl (by rw [hEN]; rfl))
+  have hbE := (S.m natName).laws.basis_pinned
   have hsE : natLitSupported (E natName) = true :=
     natLitSupported_of_shapes
-      (fun _ c hc => (S.m natName).base2.wf.shapes _ (Env.find?_mem hc))
-      (S.m natName).base2.basis_pinned.natKinds
+      (fun _ c hc => (S.m natName).wf.shapes _ (Env.find?_mem hc)) hbE.natKinds
       (by simp only [natLitStored, Bool.and_eq_true]; exact ⟨⟨htrio.1, htrio.2.1⟩, htrio.2.2⟩)
-  have h := (S.m natName).nat_heads φ hsE ρ
   obtain ⟨ciZ, hEZ⟩ := Option.isSome_iff_exists.mp htrio.2.1
   obtain ⟨ciS, hES⟩ := Option.isSome_iff_exists.mp htrio.2.2
-  have e1 : S.base.acval natName (Level.substFn φ [] []) = .const .nat [] :=
-    S.base.acval_pinned_free hfN (by decide) (pin_nat)
-  have e2 : S.base.acval natZeroName (Level.substFn φ [] []) = .const .natZero [] :=
-    S.base.acval_pinned_free hfZ (by decide) (pin_natZero)
-  have e3 : S.base.acval natSuccName (Level.substFn φ [] []) = .const .natSucc [] :=
-    S.base.acval_pinned_free hfS (by decide) (pin_natSucc)
-  have f1 : (S.m natName).base2.acval natName (Level.substFn φ [] []) = .const .nat [] :=
-    (S.m natName).base2.acval_pinned_free hEN (by decide) (pin_nat)
-  have f2 : (S.m natName).base2.acval natZeroName (Level.substFn φ [] []) = .const .natZero [] :=
-    (S.m natName).base2.acval_pinned_free hEZ (by decide) (pin_natZero)
-  have f3 : (S.m natName).base2.acval natSuccName (Level.substFn φ [] []) = .const .natSucc [] :=
-    (S.m natName).base2.acval_pinned_free hES (by decide) (pin_natSucc)
-  rw [f1, f2, f3] at h
-  rw [e1, e2, e3]
-  exact h
+  have hb := S.basis_pinned
+  rw [BasisPinned.val_nil_eq hb hbE hfN hEN (by decide) rfl (pinnedValS_nat (V := V) []),
+    BasisPinned.val_nil_eq hb hbE hfZ hEZ (by decide) rfl (pinnedValS_natZero (V := V) []),
+    BasisPinned.val_nil_eq hb hbE hfS hES (by decide) rfl (pinnedValS_natSucc (V := V) [])]
+  exact (S.m natName).laws.nat_heads hsE
 
-theorem eq_law : EqLaw S.base := by
-  intro ci p hf hl ψ
-  have hE := S.src_reserved hf (by decide)
-  have h := (S.m eqName).eq_law ci p hE hl ψ
-  rw [base_acval, S.leafSelf hf]
-  exact h
+theorem eq_law : EqLaw C MC := by
+  intro ci p hf hl u A a b hA ha hb
+  rw [S.leafSelf hf]
+  exact (S.m eqName).laws.eq_law ci p (S.src_reserved hf (by decide)) hl u A a b hA ha hb
 
-theorem reduce_ops : ReduceOps S.base := by
+theorem reduce_ops : ReduceOps C MC := by
   intro c hc cv hf hpin
   have hE := S.read.reduce c _ hf hc
-  obtain ⟨hel, hlaw⟩ := (S.m c).reduce_ops c hc cv hE hpin
+  obtain ⟨-, hlaw⟩ := (S.m c).laws.reduce_ops c hc cv hE hpin
   have helR : ((R c).find? (reduceElemName c)).isSome = true :=
     (S.scopeR hf).2.2.2.2 _ (by
       simp only [reduceOpNames, List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl <;> decide)
-  refine ⟨S.storedC helR, fun ψ ρ x hx => ?_⟩
-  rw [base_acval, S.leaf c (isSome_of hf) _ helR] at hx
-  rw [base_acval, S.leafSelf hf]
-  exact hlaw ψ ρ x hx
+  refine ⟨S.storedC helR, fun x hx => ?_⟩
+  rw [S.leaf c (isSome_of hf) _ helR] at hx
+  rw [S.leafSelf hf]
+  exact hlaw x hx
 
 omit [SetTheory V] S in
 theorem pinnedInfo_nat : pinnedInfo natName = natI := by simp (decide := true)

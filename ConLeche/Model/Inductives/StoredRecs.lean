@@ -1,0 +1,809 @@
+module
+
+public import ConLeche.Model.Inductives.GenRec
+import ConLeche.Model.Install
+import ConLeche.Model.BasisCons
+import ConLeche.Model.NatEqs
+import ConLeche.Model.DivMod
+import ConLeche.Model.RecRulesCons
+import ConLeche.Model.Cover
+import ConLeche.Verify.Extend.Sibs
+import ConLeche.Verify.InstallGuards
+public import ConLeche.Model.Inductives.BlockCtors
+import ConLeche.Model.Inductives.BlockInstall
+import ConLeche.Verify.Inductives.StoredMotive
+import ConLeche.Model.Rules.OpenKit
+import ConLeche.Semantics.BasisTypesEq
+import ConLeche.Verify.InstLevels
+import ConLeche.Verify.Level
+public import ConLeche.Verify.Inductives.StreamRecsInv
+
+public section
+
+/-!
+# The stored recursors on values (task NOTERM, L5 Block install, sub-lane S)
+
+A block generates its recursors and installs the stream's (the records' types and right-hand
+sides) once they agree with the generated ones (`streamRecsCheck`).  The old
+`Model/Inductives/StreamRecs{Sem,Swap}.lean` on values:
+
+* **the laws across fresh recursors** (`envLawsS_recsCons`): every law but the fired ι contract
+  crosses a list of fresh, unreserved recursors whose rules' constructors are stored — the
+  single-cons transports iterated, the table laws along the extension (`EnvExtS`);
+* **the stored type** (`storedTy_sem`): graded, its first `mI + 1` binders equal to the generated
+  type's along the fits (`TeleEq`, the domains' definitional equalities read by the claim), its
+  body there the generated one's, so one value; its conclusion a type of the stored motive's
+  universe (`storedMotive_univ`, the inference of `storedMotive_sort`);
+* **a stored right-hand side** (`storedRhs_sem`): graded and of the generated one's value;
+* **the ι contract carried over** (`recRuleLawS_stored`), and **the stage** (`storedRecs_staged`,
+  `blockRecStagedS_of` at the stored install).
+-/
+
+namespace ConLeche.Model
+open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq TeleEq_cons)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule σ₀ ρ₀)
+
+universe w
+
+variable {V : Type w} [SetTheory V]
+
+/-! ## The laws across fresh recursors -/
+
+section Laws
+
+variable {envC : Env} {M : Name → List Nat → V}
+
+/-- The new constants a recursors' extension may cons: fresh distinct recursors, unreserved,
+their rules' constructors stored below. -/
+@[expose] def FreshRecs (envC : Env) (new : List ConstantInfo) : Prop :=
+  (∀ c ∈ new, envC.find? c.name = none) ∧ (new.map (·.name)).Nodup ∧
+  (∀ c ∈ new, ∃ cv mI rP isK rules, c = .recInfo cv mI rP isK rules ∧
+    ∀ r ∈ rules, ∃ cvj cnP cnF T, envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T)) ∧
+  (∀ c ∈ new, ConLeche.reservedRecName c.name = false ∧
+    ConLeche.reservedBasisNames.contains c.name = false)
+
+omit [SetTheory V] in
+theorem find?_append_of_fresh' {new : List ConstantInfo} {n : Name} {ci : ConstantInfo}
+    (hf : envC.find? n = some ci) (hfr : ∀ c ∈ new, envC.find? c.name = none) :
+    (⟨new ++ envC.consts, envC.tables⟩ : Env).find? n = some ci := by
+  show List.find? _ (_ ++ _) = _
+  rw [List.find?_append]
+  rw [List.find?_eq_none.mpr fun c hc he => by
+    have : c.name = n := by simpa using he
+    have h0 := hfr c hc
+    rw [this, hf] at h0
+    exact nomatch h0]
+  exact hf
+
+omit [SetTheory V] in
+/-- **A recursors' extension is an extension** (lookups kept, no table added). -/
+theorem envExtS_recsCons (hwfC : ConLeche.EnvWF envC) {new : List ConstantInfo}
+    (hfr : ∀ c ∈ new, envC.find? c.name = none) :
+    EnvExtS envC ⟨new ++ envC.consts, envC.tables⟩ where
+  find _ _ hf := find?_append_of_fresh' hf hfr
+  table T := by
+    unfold Env.findTable?
+    cases hT : envC.find? T with
+    | some ci => rw [find?_append_of_fresh' hT hfr]
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+      split
+      · refine List.find?_eq_none.mpr fun t ht he => ?_
+        have hs := (hwfC.tables t ht).1
+        rw [show t.structName = T from by simpa using he, hT] at hs
+        exact nomatch hs
+      · rfl
+
+/-- The laws but the table laws and the fired ι contract, iterated along the conses. -/
+theorem lawsS_consList (h : EnvLaws V envC M) :
+    ∀ (new : List ConstantInfo), FreshRecs envC new →
+      let E : Env := ⟨new ++ envC.consts, envC.tables⟩
+      NatHeads E M ∧ NatOps E M ∧ DivMod E M ∧ EqLaw E M ∧ ReduceOps E M ∧
+        BasisPinned E M ∧ ConLeche.RecCtorsStored E
+  | [], _ => ⟨h.nat_heads, h.nat_ops, h.div_mod, h.eq_law, h.reduce_ops, h.basis_pinned,
+      h.rec_ctors⟩
+  | c :: rest, ⟨hfr, hnd, hrec, hres⟩ => by
+    have hfr' : ∀ c' ∈ rest, envC.find? c'.name = none :=
+      fun c' h' => hfr c' (List.mem_cons_of_mem _ h')
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := lawsS_consList h rest
+      ⟨hfr', (List.nodup_cons.mp hnd).2, fun c' h' => hrec c' (List.mem_cons_of_mem _ h'),
+        fun c' h' => hres c' (List.mem_cons_of_mem _ h')⟩
+    -- the head is fresh above the rest
+    have hfresh : (⟨rest ++ envC.consts, envC.tables⟩ : Env).find? c.name = none := by
+      show List.find? _ (_ ++ _) = none
+      rw [List.find?_append, List.find?_eq_none.mpr fun c' hc' he => by
+        have : c'.name = c.name := by simpa using he
+        exact (List.nodup_cons.mp hnd).1
+          (by show c.name ∈ _; rw [← this]; exact List.mem_map_of_mem hc')]
+      exact hfr c List.mem_cons_self
+    have hag : AgreeOn (⟨rest ++ envC.consts, envC.tables⟩ : Env) M M := fun _ _ => rfl
+    obtain ⟨hrr, hrb⟩ := hres c List.mem_cons_self
+    obtain ⟨cv, mI, rP, isK, rules, hc, hctors⟩ := hrec c List.mem_cons_self
+    have hnN := nat_names_of_unreserved hrb
+    have hop : c.name ∉ ConLeche.natOpNames ∧ c.name ∉ ConLeche.natDivModNames := by
+      simp only [ConLeche.reservedRecName, Bool.or_eq_false_iff] at hrr
+      exact ⟨fun h => by simp [h] at hrr, fun h => by simp [h] at hrr⟩
+    have hctors' : ∀ cvR mI rP isK rules', c = .recInfo cvR mI rP isK rules' →
+        ∀ r ∈ rules', ∃ cvj cnP cnF T, (⟨rest ++ envC.consts, envC.tables⟩ : Env).find?
+          (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
+      intro cvR mI' rP' isK' rules' hc' r hr
+      rw [hc] at hc'
+      cases hc'
+      obtain ⟨cvj, cnP, cnF, T, hf⟩ := hctors r hr
+      exact ⟨cvj, cnP, cnF, T, find?_append_of_fresh' hf hfr'⟩
+    exact ⟨natHeadsS_cons_offNat h1 hag hnN.1 hnN.2.1 hnN.2.2,
+      natOpsS_cons_fresh h2 hfresh hag hop.1, divModS_cons_fresh h3 hfresh hag hop.2,
+      eqLawS_cons_fresh h4 hag (fun he => by rw [he] at hrb; revert hrb; decide),
+      reduceOpsS_cons_fresh h5 hfresh hag (Or.inl fun cv' he => by rw [hc] at he; cases he),
+      basisPinnedS_cons_fresh h6 h7 hfresh hag (fun hr => by rw [hrb] at hr; exact nomatch hr),
+      ConLeche.RecCtorsStored.cons h7 hfresh hctors'⟩
+
+/-- **The laws across fresh recursors** (see the module docstring), given the fired ι contract. -/
+theorem envLawsS_recsCons (hwfC : ConLeche.EnvWF envC) (h : EnvLaws V envC M)
+    {new : List ConstantInfo} (hnew : FreshRecs envC new)
+    (hrec : RecRules ⟨new ++ envC.consts, envC.tables⟩ M) :
+    EnvLaws V ⟨new ++ envC.consts, envC.tables⟩ M := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := lawsS_consList h new hnew
+  have hx := envExtS_recsCons hwfC hnew.1
+  exact { proj_ok := fun T tbl hf => ConLeche.TableHead.mono
+            (fun _ _ _ hf' => hx.find _ _ hf') (h.proj_ok T tbl (by rw [← hx.table]; exact hf))
+          rec_ctors := h7
+          nat_heads := h1
+          nat_ops := h2
+          div_mod := h3
+          eq_law := h4
+          rec_rules := hrec
+          reduce_ops := h5
+          tower_ok := fun φ => towerOkS_ext hx hwfC h.proj_ok (fun _ _ => rfl) (h.tower_ok φ)
+          basis_pinned := h6 }
+
+end Laws
+
+/-! ## The stored type against the generated one -/
+
+section Types
+
+open ConLeche.Model.Rules (setFList openPisAtFvars_dom openPisAtFvars_sem WD_piDom_of_fit)
+
+variable {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+
+/-- **An opened domain at a fit** reads as the telescope's domain there (the domain of the
+`k`-th binder, opened at the fit's values). -/
+theorem openDom_fit {n : Nat} {X : Expr} {fvsX : List Expr} {rX : Expr}
+    (hf : X.hasFvar = false) (hb : X.looseBVarsBounded 0 = true) (hs : (X.stripPis n).isSome = true)
+    (hw : WellDenoted M φ σ₀ ρ₀ X) (hopX : ConLeche.openPisAtFvars n X 0 = some (fvsX, rX)) :
+    ∀ k, k < n → ∀ zs : List V, zs.length = k → FitsS (evalTele M φ σ₀ k ρ₀ X) zs →
+      ∃ D, fvsX[k]? = some (.fvar (0 + k) D) ∧ Frame k D ∧
+        FvarsOk M φ (setFList σ₀ 0 zs) D ∧
+        WellDenotedTy M φ (setFList σ₀ 0 zs) ρ₀ D ∧
+        eval M φ (setFList σ₀ 0 zs) ρ₀ D = eval M φ σ₀ (pushList zs ρ₀) (piDom k X) := by
+  intro k hk zs hl hfit
+  obtain ⟨fvsk, D, B, hopk, hfvk⟩ := openPisAtFvars_dom n hopX k hk
+  have hs1 : (X.stripPis (k + 1)).isSome = true := Rules.stripPis_mono hs (by omega)
+  obtain ⟨hfr, hσr, -, -, -, hdomk⟩ := openPisAtFvars_sem k zs σ₀ hopk
+    (frame0_of_closed hf hb) (Rules.stripPis_mono hs (by omega)) hl
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hf)) hw hfit
+  obtain ⟨hev, hwd⟩ := hdomk hs1 D B rfl
+  rw [Nat.zero_add] at hfr
+  obtain ⟨hfD, -, -, -, hsD, -⟩ := Rules.Frame.binder (Or.inr rfl) hfr
+  have hT := WD_piDom_of_fit k hs1 hw hfit
+  refine ⟨D, hfvk, hfD, hσr.of_subset hsD, ⟨(hwd ρ₀).mpr hT.1, ?_⟩, hev ρ₀⟩
+  rw [hev ρ₀]; exact hT.2
+
+/-- **Two telescopes with equal domains along the fits are equal along the fits** (`TeleEq`). -/
+theorem teleEq_of_doms {σ : Nat → V} :
+    ∀ (n : Nat) (ρ : ConLeche.BVarIdx → V) (S G : Expr), (S.stripPis n).isSome = true →
+      (G.stripPis n).isSome = true →
+      (∀ k, k < n → ∀ zs : List V, zs.length = k → FitsS (evalTele M φ σ k ρ S) zs →
+        eval M φ σ (pushList zs ρ) (piDom k S) = eval M φ σ (pushList zs ρ) (piDom k G)) →
+      TeleEq (evalTele M φ σ n ρ S) (evalTele M φ σ n ρ G)
+  | 0, _, _, _, _, _, _ => trivial
+  | n + 1, ρ, .forallE A B, .forallE A' B', hS, hG, h => by
+    simp only [ConLeche.Expr.stripPis, Option.isSome_map] at hS hG
+    refine ⟨h 0 (by omega) [] rfl trivial, fun a ha => ?_⟩
+    refine teleEq_of_doms n (push a ρ) B B' hS hG fun k hk zs hl hfit => ?_
+    exact h (k + 1) (by omega) (a :: zs) (by simp [hl]) (FitsS_cons.mpr ⟨ha, hfit⟩)
+  | n + 1, _, .forallE _ _, .bvar _, _, hG, _ | n + 1, _, .forallE _ _, .fvar _ _, _, hG, _
+  | n + 1, _, .forallE _ _, .sort _, _, hG, _ | n + 1, _, .forallE _ _, .const _ _, _, hG, _
+  | n + 1, _, .forallE _ _, .app _ _, _, hG, _ | n + 1, _, .forallE _ _, .lam _ _, _, hG, _
+  | n + 1, _, .forallE _ _, .letE _ _ _, _, hG, _ | n + 1, _, .forallE _ _, .lit _, _, hG, _
+  | n + 1, _, .forallE _ _, .proj _ _ _, _, hG, _ => by simp [ConLeche.Expr.stripPis] at hG
+  | n + 1, _, .bvar _, _, hS, _, _ | n + 1, _, .fvar _ _, _, hS, _, _
+  | n + 1, _, .sort _, _, hS, _, _ | n + 1, _, .const _ _, _, hS, _, _
+  | n + 1, _, .app _ _, _, hS, _, _ | n + 1, _, .lam _ _, _, hS, _, _
+  | n + 1, _, .letE _ _ _, _, hS, _, _ | n + 1, _, .lit _, _, hS, _, _
+  | n + 1, _, .proj _ _ _, _, hS, _, _ => by simp [ConLeche.Expr.stripPis] at hS
+
+/-- **A telescope equal along the fits is equal along the fits at fewer binders.** -/
+theorem teleEq_evalTele_le {σ : Nat → V} :
+    ∀ (n k : Nat), k ≤ n → ∀ (ρ : ConLeche.BVarIdx → V) (S G : Expr),
+      (S.stripPis n).isSome = true → (G.stripPis n).isSome = true →
+      TeleEq (evalTele M φ σ n ρ S) (evalTele M φ σ n ρ G) →
+      TeleEq (evalTele M φ σ k ρ S) (evalTele M φ σ k ρ G)
+  | _, 0, _, _, _, _, _, _, _ => trivial
+  | n + 1, k + 1, hk, ρ, .forallE A B, .forallE A' B', hS, hG, h => by
+    simp only [ConLeche.Expr.stripPis, Option.isSome_map] at hS hG
+    obtain ⟨hA, hT⟩ := TeleEq_cons.mp h
+    exact ⟨hA, fun a ha => teleEq_evalTele_le n k (by omega) (push a ρ) B B' hS hG (hT a ha)⟩
+  | 0, _ + 1, hk, _, _, _, _, _, _ => absurd hk (by omega)
+  | n + 1, k + 1, _, _, .forallE _ _, .bvar _, _, hG, _
+  | n + 1, k + 1, _, _, .forallE _ _, .fvar _ _, _, hG, _
+  | n + 1, k + 1, _, _, .forallE _ _, .sort _, _, hG, _
+  | n + 1, k + 1, _, _, .forallE _ _, .const _ _, _, hG, _
+  | n + 1, k + 1, _, _, .forallE _ _, .app _ _, _, hG, _
+  | n + 1, k + 1, _, _, .forallE _ _, .lam _ _, _, hG, _
+  | n + 1, k + 1, _, _, .forallE _ _, .letE _ _ _, _, hG, _
+  | n + 1, k + 1, _, _, .forallE _ _, .lit _, _, hG, _
+  | n + 1, k + 1, _, _, .forallE _ _, .proj _ _ _, _, hG, _ => by
+    simp [ConLeche.Expr.stripPis] at hG
+  | n + 1, k + 1, _, _, .bvar _, _, hS, _, _ | n + 1, k + 1, _, _, .fvar _ _, _, hS, _, _
+  | n + 1, k + 1, _, _, .sort _, _, hS, _, _ | n + 1, k + 1, _, _, .const _ _, _, hS, _, _
+  | n + 1, k + 1, _, _, .app _ _, _, hS, _, _ | n + 1, k + 1, _, _, .lam _ _, _, hS, _, _
+  | n + 1, k + 1, _, _, .letE _ _ _, _, hS, _, _ | n + 1, k + 1, _, _, .lit _, _, hS, _, _
+  | n + 1, k + 1, _, _, .proj _ _ _, _, hS, _, _ => by simp [ConLeche.Expr.stripPis] at hS
+
+/-- **The stored type, in the model** (`recTyCheck` at the generated install, at a model valued as
+the base off its names, so the claims hold): at every level assignment the stored type is a graded
+type, its first `n` binders agree with the generated type's along the fits, its body after them
+reads as the generated one's there, and so the two types have one value. -/
+theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+    {rec : Name} {lps : List Name} {n : Nat} {S G : Expr}
+    (hck : ConLeche.recTyCheck (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec lps n
+      S G = .ok ())
+    (hGb : G.looseBVarsBounded 0 = true) (hGw : ∀ φ : Name → Nat, WellDenotedTy m.M φ σ₀ ρ₀ G)
+    (φ : Name → Nat) :
+    WellDenotedTy m.M φ σ₀ ρ₀ S ∧ (S.stripPis n).isSome = true ∧ (G.stripPis n).isSome = true ∧
+      TeleEq (evalTele m.M φ σ₀ n ρ₀ S) (evalTele m.M φ σ₀ n ρ₀ G) ∧
+      (∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
+        eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) = eval m.M φ σ₀ (pushList zs ρ₀) (piBody n G)) ∧
+      eval m.M φ σ₀ ρ₀ S = eval m.M φ σ₀ ρ₀ G := by
+  have hcl := harvestClaims m hoff φ
+  obtain ⟨hSb, hSf, hGf, -, -, ⟨st, u, hinf, hens⟩, sfvs, srest, gfvs, grest, hopS, hopG, hdoms,
+    hres⟩ := ConLeche.recTyCheck_inv hck
+  change ConLeche.inferTypeCore .verified false envG 0 S = .ok st at hinf
+  change ConLeche.ensureSortCore .verified false envG 0 st = .ok u at hens
+  change ConLeche.isDefEqCore .verified false envG n srest grest = .ok true at hres
+  have hfS := frame0_of_closed hSf hSb
+  have hfG := frame0_of_closed hGf hGb
+  obtain ⟨hwS, hmS⟩ := sortRowAtF hcl m.wf hinf hens hfS σ₀
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf))
+  have hWS : WellDenotedTy m.M φ σ₀ ρ₀ S := ⟨hwS, IsTy_of_mem_univ hmS⟩
+  have hsS := stripPis_of_openPisAtFvars n hopS
+  have hsG := stripPis_of_openPisAtFvars n hopG
+  have hpin : ∀ i, i < n → ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
+      ConLeche.isDefEqCore .verified false envG i a.fvarTypeD b.fvarTypeD = .ok true :=
+    fun i hi => ConLeche.recDomsAt_inv hdoms i (Nat.zero_le _) (by omega)
+  have hiff := fitsS_evalTele_iff_of_defeq hcl hSf hSb hsS hwS hGf hGb hsG (hGw φ).1 hopS hopG hpin
+  -- the domains agree along the fits
+  have hdom : ∀ k, k < n → ∀ zs : List V, zs.length = k →
+      FitsS (evalTele m.M φ σ₀ k ρ₀ S) zs →
+      eval m.M φ σ₀ (pushList zs ρ₀) (piDom k S) = eval m.M φ σ₀ (pushList zs ρ₀) (piDom k G) := by
+    intro k hk zs hl hfit
+    obtain ⟨D, hD, hfD, hσD, hwD, hevD⟩ := openDom_fit hSf hSb hsS hwS hopS k hk zs hl hfit
+    obtain ⟨D0, hD0, hfD0, hσD0, hwD0, hevD0⟩ := openDom_fit hGf hGb hsG (hGw φ).1 hopG k hk zs hl
+      ((hiff k (by omega) zs).mp hfit)
+    obtain ⟨a, b, ha, hb, hd⟩ := hpin k hk
+    rw [hD] at ha; rw [hD0] at hb
+    obtain rfl := Option.some.inj ha
+    obtain rfl := Option.some.inj hb
+    rw [← hevD, ← hevD0]
+    exact hcl.defeq hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
+  have hTE := teleEq_of_doms n ρ₀ S G hsS hsG hdom
+  -- the bodies agree along the fits
+  have hbody : ∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
+      eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) =
+        eval m.M φ σ₀ (pushList zs ρ₀) (piBody n G) := by
+    intro zs hfit
+    have hfitG := hTE.fitsS_iff.mp hfit
+    have hl := hfit.length_eq
+    obtain ⟨hfr, hσr, -, hev, hwd, -⟩ := openPisAtFvars_sem n zs σ₀ hopS hfS hsS hl
+      (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf)) hwS hfit
+    obtain ⟨hfr0, hσr0, -, hev0, hwd0, -⟩ := openPisAtFvars_sem n zs σ₀ hopG hfG hsG hl
+      (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hGf)) (hGw φ).1 hfitG
+    rw [Nat.zero_add] at hfr hfr0
+    have hTS := WDTy_piBody_of_fitC n hsS hWS hfit
+    have hTG := WDTy_piBody_of_fitC n hsG (hGw φ) hfitG
+    rw [← hev ρ₀, ← hev0 ρ₀]
+    exact hcl.defeq hres hfr hfr0 _ hσr hσr0 ((hwd ρ₀).mpr hTS.1) ((hwd0 ρ₀).mpr hTG.1)
+      (by rw [hev ρ₀]; exact hTS.2.ne_pt) (by rw [hev0 ρ₀]; exact hTG.2.ne_pt)
+  refine ⟨hWS, hsS, hsG, hTE, hbody, ?_⟩
+  rw [eval_piTele n ρ₀ hsS, eval_piTele n ρ₀ hsG]
+  exact piTele_congr_tele hTE hbody
+
+/-- **A stored right-hand side, in the model** (`ruleAgree` at the generated install): graded, and
+of the generated one's value (both inferred, their types definitionally equal, so both members of
+one type, and definitionally equal). -/
+theorem storedRhs_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+    {rec ctor : Name} {lps : List Name} {s g : Expr}
+    (hck : ConLeche.ruleAgree (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec ctor lps
+      s g = .ok ()) (hgb : g.looseBVarsBounded 0 = true) (φ : Name → Nat) :
+    WellDenoted m.M φ σ₀ ρ₀ s ∧ eval m.M φ σ₀ ρ₀ s = eval m.M φ σ₀ ρ₀ g := by
+  have hcl := harvestClaims m hoff φ
+  obtain ⟨hsb, hsf, hgf, -, -, ts, tg, hts, htg, hdT, hdS⟩ := ConLeche.ruleAgree_inv hck
+  change ConLeche.inferTypeCore .verified false envG 0 s = .ok ts at hts
+  change ConLeche.inferTypeCore .verified false envG 0 g = .ok tg at htg
+  change ConLeche.isDefEqCore .verified false envG 0 ts tg = .ok true at hdT
+  change ConLeche.isDefEqCore .verified false envG 0 s g = .ok true at hdS
+  have hfs := frame0_of_closed hsf hsb
+  have hfg := frame0_of_closed hgf hgb
+  have hσs : FvarsOk m.M φ σ₀ s := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hsf)
+  have hσg : FvarsOk m.M φ σ₀ g := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hgf)
+  obtain ⟨hws, hwts, hms⟩ := hcl.infer hts hfs σ₀ hσs
+  obtain ⟨hwg, hwtg, hmg⟩ := hcl.infer htg hfg σ₀ hσg
+  obtain ⟨hfts, hlts⟩ := infer_closed m.wf hts hsf hsb
+  obtain ⟨hftg, hltg⟩ := infer_closed m.wf htg hgf hgb
+  have hT : eval m.M φ σ₀ ρ₀ ts = eval m.M φ σ₀ ρ₀ tg :=
+    hcl.defeq hdT hfts hftg σ₀ (fvarsOk_of_nil hlts) (fvarsOk_of_nil hltg) hwts.1 hwtg.1
+      hwts.2.ne_pt hwtg.2.ne_pt
+  refine ⟨hws, IsTy.eq_of_ne_pt hwtg.2 (hT ▸ hms) hmg fun h1 h2 => ?_⟩
+  exact hcl.defeq hdS hfs hfg σ₀ hσs hσg hws hwg h1 h2
+
+/-- **The stored conclusion after the major is a type of the stored motive's universe** at
+every fit of the stored type's first `mI + 1` binders, at any level instantiation: its opened
+conclusion infers to the motive's sort (`storedMotive_sort`), which the inference claim reads. -/
+theorem storedMotive_univ {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+    {rec : Name} {lps : List Name} {mI rP : Nat} {S G : Expr}
+    (hck : ConLeche.recTyCheck (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec lps (mI + 1)
+      S G = .ok ())
+    (hGb : G.looseBVarsBounded 0 = true) (hGw : ∀ φ : Name → Nat, WellDenotedTy m.M φ σ₀ ρ₀ G)
+    (hrP : rP ≤ mI) (φ : Name → Nat) (us : List Level) {pre idx : List Expr} {rest body : Expr}
+    {u : Level} (h1 : (S.instantiateLevelParams lps us).stripPis rP = some (pre, rest))
+    (h2 : rest.stripPis (mI - rP + 1) = some (idx, body))
+    (h3 : ConLeche.motiveLevel? pre (mI - rP) body = some u) (zs : List V)
+    (hfit : FitsS (teleS m.M φ (mI + 1) (S.instantiateLevelParams lps us)) zs) :
+    bodyS m.M φ (mI + 1) (S.instantiateLevelParams lps us) zs ∈ˢ (univ (Level.eval φ u) : V) := by
+  obtain ⟨hSb, hSf, -, -, -, ⟨st, u', hinf, -⟩, sfvs, srest, gfvs, grest, hopS, -, -, -⟩ :=
+    ConLeche.recTyCheck_inv hck
+  change ConLeche.inferTypeCore .verified false envG 0 S = .ok st at hinf
+  -- the uninstantiated telescope
+  rw [ConLeche.Expr.stripPis_instantiateLevelParams] at h1
+  obtain ⟨⟨pre₀, rest₀⟩, hpre₀, he⟩ := Option.map_eq_some_iff.mp h1
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, rfl⟩ := he
+  rw [ConLeche.Expr.stripPis_instantiateLevelParams] at h2
+  obtain ⟨⟨idx₀, body₀⟩, hidx₀, he'⟩ := Option.map_eq_some_iff.mp h2
+  simp only [Prod.mk.injEq] at he'
+  obtain ⟨rfl, rfl⟩ := he'
+  obtain ⟨u₀, hml₀, rfl⟩ := ConLeche.Verify.motiveLevel?_instantiateLevelParams lps us h3
+  obtain ⟨hsort, -⟩ := ConLeche.Verify.storedMotive_sort hinf hopS hrP hpre₀ hidx₀ hml₀
+  -- at the substituted assignment
+  have hfit' : FitsS (evalTele m.M (Level.substFn φ lps us) σ₀ (mI + 1) ρ₀ S) zs := by
+    have := hfit
+    simp only [teleS] at this
+    rwa [evalTele_instLevels] at this
+  obtain ⟨hWS, hsS, -⟩ := storedTy_sem m hoff hck hGb hGw (Level.substFn φ lps us)
+  obtain ⟨hfr, hσr, -, hev, -, -⟩ := openPisAtFvars_sem (mI + 1) zs σ₀ hopS
+    (frame0_of_closed hSf hSb) hsS hfit'.length_eq
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf)) hWS.1 hfit'
+  rw [Nat.zero_add] at hfr
+  obtain ⟨-, -, hmem⟩ := (harvestClaims m hoff (Level.substFn φ lps us)).infer hsort hfr _ hσr
+  rw [hev ρ₀] at hmem
+  show eval m.M φ σ₀ (pushList zs ρ₀) (piBody (mI + 1) (S.instantiateLevelParams lps us)) ∈ˢ _
+  rw [ConLeche.Sem.piBody_instLevels, eval_instLevels, ConLeche.Level.eval_subst]
+  simpa using hmem
+
+end Types
+
+/-! ## The ι contract, carried to the stored recursor -/
+
+section Rules
+
+variable {envG envS : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+
+/-- **The ι contract at the stored type and right-hand side** from the generated one's, at one
+model: the constructors' lookups and the families' nonzero tests read alike (`hctor`, `hfam`),
+fits of at most `mI + 1` arguments are the same at the two types (`hfits`), the stored conclusion
+is a type of the stored motive's universe (`hmot`), the stored right-hand side is graded and of
+the generated one's value (`hrhs`). -/
+theorem recRuleLawS_stored {n : Name} {cvG : ConstantVal} {T e : Expr} {mI rP : Nat} {isK : Bool}
+    {rlG : RecRule}
+    (hctor : ∀ c cvj cnP cnF iT, envS.find? c = some (.ctorInfo cvj cnP cnF iT) →
+      envG.find? c = some (.ctorInfo cvj cnP cnF iT))
+    (hfam : ∀ cvj us, FamNZ envS M φ cvj us → FamNZ envG M φ cvj us)
+    (hfits : ∀ us : List Level, us.length = cvG.levelParams.length → ∀ k, k ≤ mI + 1 →
+      ∀ xs : List V, FitsS (teleS M φ k (T.instantiateLevelParams cvG.levelParams us)) xs ↔
+        FitsS (teleS M φ k (cvG.type.instantiateLevelParams cvG.levelParams us)) xs)
+    (hmot : T = cvG.type ∨ ∀ us : List Level, us.length = cvG.levelParams.length →
+      ∀ (pre idx : List Expr) (rest body : Expr) (u : Level),
+        (T.instantiateLevelParams cvG.levelParams us).stripPis rP = some (pre, rest) →
+        rest.stripPis (mI - rP + 1) = some (idx, body) →
+        ConLeche.motiveLevel? pre (mI - rP) body = some u → ∀ zs : List V,
+        FitsS (teleS M φ (mI + 1) (T.instantiateLevelParams cvG.levelParams us)) zs →
+        bodyS M φ (mI + 1) (T.instantiateLevelParams cvG.levelParams us) zs ∈ˢ
+          (univ (Level.eval φ u) : V))
+    (hrhs : ∀ us : List Level, us.length = cvG.levelParams.length →
+      WellDenoted M φ σ₀ ρ₀ (e.instantiateLevelParams cvG.levelParams us) ∧
+        evalS M φ (e.instantiateLevelParams cvG.levelParams us) =
+          evalS M φ ((RecRule.rhs rlG).instantiateLevelParams cvG.levelParams us))
+    (h : RecRuleLaw envG M φ n cvG mI rP isK rlG) :
+    RecRuleLaw envS M φ n { cvG with type := T } mI rP isK { rlG with rhs := e } := by
+  obtain ⟨hrP, hmain, hextra, hlev, hfit⟩ := h
+  have hN : ∀ us : List Level, us.length = cvG.levelParams.length → ∀ xs : List V,
+      FitsS (teleS M φ (mI + 1) (T.instantiateLevelParams cvG.levelParams us)) xs ↔
+        FitsS (teleS M φ (mI + 1) (cvG.type.instantiateLevelParams cvG.levelParams us)) xs :=
+    fun us hus => hfits us hus (mI + 1) (Nat.le_refl _)
+  refine ⟨hrP, fun us hus => ?_, fun us hus => ?_, fun cvj cnP cnF iT hf => hlev cvj cnP cnF iT
+    (hctor _ _ _ _ _ hf), fun us hus => ?_⟩
+  · -- the ι equation
+    obtain ⟨-, hpins, hiota⟩ := hmain us hus
+    obtain ⟨hwd, hev⟩ := hrhs us hus
+    refine ⟨hwd, fun lvls pins hfr i hi zs hzl hzf => hpins lvls pins hfr i hi zs hzl
+      ((hfits us hus rP (by omega) zs).mp hzf), fun cvj cnP cnF iT hf usj xs ys hxl hyl hul hsub
+        hsp hpin hft hftj hag => ?_⟩
+    obtain ⟨h1, h2⟩ := hiota cvj cnP cnF iT (hctor _ _ _ _ _ hf) usj xs ys hxl hyl hul hsub hsp hpin
+      ((hN us hus _).mp hft) hftj hag
+    exact ⟨by rw [hev]; exact h1, by rw [hev]; exact h2⟩
+  · -- the extra rows
+    obtain ⟨hK, hrest⟩ := hextra us hus
+    obtain ⟨-, hev⟩ := hrhs us hus
+    refine ⟨fun hk => ?_, fun cvj cnP cnF iT hf => ?_⟩
+    · obtain ⟨hnf, hKl⟩ := hK hk
+      refine ⟨hnf, fun xs a hxl hft => ?_⟩
+      obtain ⟨h1, h2⟩ := hKl xs a hxl ((hN us hus _).mp hft)
+      exact ⟨by rw [hev]; exact h1, by rw [hev]; exact h2⟩
+    obtain ⟨har, hnk⟩ := hrest cvj cnP cnF iT (hctor _ _ _ _ _ hf)
+    refine ⟨har, fun hk => ?_⟩
+    obtain ⟨hS, hT, hPU⟩ := hnk hk
+    refine ⟨fun hnz xs a hxl hft => hS (hfam _ _ hnz) xs a hxl ((hN us hus _).mp hft),
+      fun hnz usj husj xs ys hxl hyl hft hftj hsp hne => hT (hfam _ _ hnz) usj husj xs ys hxl hyl
+        ((hN us hus _).mp hft) hftj hsp hne, fun usj husj hsub => ?_⟩
+    obtain ⟨hP, hU⟩ := hPU usj husj hsub
+    exact ⟨fun xs a hxl hft => hP xs a hxl ((hN us hus _).mp hft),
+      fun xs ys hxl hyl hft => hU xs ys hxl hyl ((hN us hus _).mp hft)⟩
+  · -- the forward typing
+    dsimp only
+    intro cvj cnP cnF iT hf usj husj hsub xs ps hxl hxf hps
+    obtain ⟨h1, h2⟩ := hfit us hus cvj cnP cnF iT (hctor _ _ _ _ _ hf) usj husj hsub xs ps hxl
+      ((hfits us hus rP (by omega) xs).mp hxf) hps
+    refine ⟨h1, fun fs is hfl hil hfj hpin => ?_⟩
+    obtain ⟨h3, h4⟩ := h2 fs is hfl hil hfj hpin
+    have h3' := (hN us hus _).mpr h3
+    rcases hmot with rfl | hmot
+    · exact ⟨h3, h4⟩
+    · exact ⟨h3', fun pre idx rest body u hp hi hm =>
+        hmot us hus pre idx rest body u hp hi hm _ h3'⟩
+
+end Rules
+
+/-! ## The recursors' conses, positionally -/
+
+section Conses
+
+/-- The recursor entry the install conses at block position `m` (`consBlockRecsT`'s head). -/
+@[expose] def recEntryAt (q : BlockShape) (m : Nat) (t : ConstantVal × TargetMajor × List Expr) :
+    ConstantInfo :=
+  .recInfo t.1 (q.majorIdxAt m) (q.rulePrefixAt m) (ConLeche.recKExpected q t.2.1)
+    (ConLeche.generatedRules (q.rulePrefixAt m) t.2.1 t.2.2)
+
+/-- The entries `consBlockRecsT` conses, in order. -/
+@[expose] def recEntries (q : BlockShape) : Nat → List (ConstantVal × TargetMajor × List Expr) →
+    List ConstantInfo
+  | _, [] => []
+  | m, t :: rest => recEntryAt q m t :: recEntries q (m + 1) rest
+
+omit [SetTheory V] in
+theorem consBlockRecsT_eq_list (q : BlockShape) :
+    ∀ (m : Nat) (L : List (ConstantVal × TargetMajor × List Expr)) (env : Env),
+      ConLeche.consBlockRecsT q m L env = ⟨(recEntries q m L).reverse ++ env.consts, env.tables⟩
+  | _, [], env => by cases env; rfl
+  | m, (cv, M, rhss) :: rest, env => by
+    simp only [ConLeche.consBlockRecsT, recEntries, List.reverse_cons, List.append_assoc]
+    rw [consBlockRecsT_eq_list q (m + 1) rest]
+    rfl
+
+omit [SetTheory V] in
+theorem recEntries_mem {q : BlockShape} :
+    ∀ {m : Nat} {L : List (ConstantVal × TargetMajor × List Expr)} {c : ConstantInfo},
+      c ∈ recEntries q m L → ∃ j t, L[j]? = some t ∧ c = recEntryAt q (m + j) t
+  | _, [], _, h => nomatch h
+  | m, t :: rest, c, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact ⟨0, t, rfl, rfl⟩
+    · obtain ⟨j, t', hj, rfl⟩ := recEntries_mem h
+      exact ⟨j + 1, t', by simpa using hj, by rw [Nat.add_assoc, Nat.add_comm 1 j]⟩
+
+omit [SetTheory V] in
+theorem recEntries_names {q : BlockShape} :
+    ∀ (m : Nat) (L : List (ConstantVal × TargetMajor × List Expr)),
+      (recEntries q m L).map (·.name) = L.map (·.1.name)
+  | _, [] => rfl
+  | m, t :: rest => by
+    simp only [recEntries, List.map_cons, recEntries_names (m + 1) rest]
+    rfl
+
+omit [SetTheory V] in
+/-- **A lookup above the recursors' conses**: the one below, or the entry at a position. -/
+theorem find?_consBlockRecsT_pos {q : BlockShape} {m : Nat}
+    {L : List (ConstantVal × TargetMajor × List Expr)} {env : Env} {n : Name} {ci : ConstantInfo}
+    (h : (ConLeche.consBlockRecsT q m L env).find? n = some ci) :
+    env.find? n = some ci ∨ ∃ j t, L[j]? = some t ∧ t.1.name = n ∧ ci = recEntryAt q (m + j) t := by
+  rw [consBlockRecsT_eq_list] at h
+  have h' : List.find? (·.name == n) ((recEntries q m L).reverse ++ env.consts) = some ci := h
+  rw [List.find?_append] at h'
+  cases hx : (recEntries q m L).reverse.find? (·.name == n) with
+  | none => rw [hx] at h'; exact Or.inl h'
+  | some x =>
+    rw [hx] at h'
+    obtain rfl := Option.some.inj h'
+    obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp (List.mem_of_find?_eq_some hx))
+    have := List.find?_some hx
+    simp only [beq_iff_eq] at this
+    exact Or.inr ⟨j, t, hj, this, rfl⟩
+
+omit [SetTheory V] in
+/-- **The entry at a position** is found at its name, the names distinct and fresh below. -/
+theorem find?_consBlockRecsT_at {q : BlockShape} {m : Nat}
+    {L : List (ConstantVal × TargetMajor × List Expr)} {env : Env}
+    (hnd : (L.map (·.1.name)).Nodup) {j : Nat} {t : ConstantVal × TargetMajor × List Expr}
+    (hj : L[j]? = some t) :
+    (ConLeche.consBlockRecsT q m L env).find? t.1.name = some (recEntryAt q (m + j) t) := by
+  rw [consBlockRecsT_eq_list]
+  have hmem : recEntryAt q (m + j) t ∈ (recEntries q m L).reverse := by
+    refine List.mem_reverse.mpr ?_
+    clear hnd
+    induction L generalizing m j with
+    | nil => exact nomatch hj
+    | cons t' rest ih =>
+      cases j with
+      | zero => obtain rfl := Option.some.inj hj; exact List.mem_cons_self
+      | succ j =>
+        have := ih (m := m + 1) (j := j) (by simpa using hj)
+        rw [show m + 1 + j = m + (j + 1) by omega] at this
+        exact List.mem_cons_of_mem _ this
+  have hnd' : ((recEntries q m L).reverse.map (·.name)).Nodup := by
+    rw [List.map_reverse, (List.reverse_perm _).nodup_iff, recEntries_names]; exact hnd
+  exact find?_append_nodup hnd' hmem env
+
+end Conses
+
+/-! ## The stored recursors' stage -/
+
+section Stage
+
+omit [SetTheory V] in
+theorem assign_map_self_at : ∀ (ps : List Name) (φ : Name → Nat) (p : Name), p ∈ ps →
+    Level.assign ps (ps.map φ) p = φ p
+  | [], _, _, h => nomatch h
+  | q :: ps, φ, p, h => by
+    simp only [List.map_cons, Level.assign]
+    by_cases hq : q = p
+    · simp [hq]
+    · simp only [hq, ↓reduceIte]
+      exact assign_map_self_at ps φ p
+        (by rcases List.mem_cons.mp h with h' | h'; exact absurd h'.symm hq; exact h')
+
+/-- A stored constant's type is graded at every level assignment (its type law at the assignment's
+values, read on its own parameters). -/
+theorem EnvModel.type_wdTy {env : Env} (m : EnvModel V env) {n : Name} {ci : ConstantInfo}
+    (hf : env.find? n = some ci) (φ : Name → Nat) :
+    WellDenotedTy m.M φ σ₀ ρ₀ ci.toConstantVal.type := by
+  have hlp := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
+  have hφ : ∀ p ∈ ci.toConstantVal.levelParams,
+      Level.assign ci.toConstantVal.levelParams (ci.toConstantVal.levelParams.map φ) p = φ p :=
+    fun p hp => assign_map_self_at _ φ p hp
+  obtain ⟨⟨hwd, hty⟩, -⟩ := m.const_ty n ci hf (ci.toConstantVal.levelParams.map φ) (by simp)
+  exact ⟨(WD_congr_φ hφ ρ₀ hlp).mp hwd, by rw [← eval_congr_φ hφ ρ₀ hlp]; exact hty⟩
+
+omit [SetTheory V] in
+theorem ctorTypeFamilyS_mono {f g : Name → Option ConstantInfo}
+    (h : ∀ T cv caps, f T = some (.indInfo cv caps) → g T = some (.indInfo cv caps))
+    {cvj : ConstantVal} {x : ConstantVal × ConLeche.IndCaps} (hx : ctorTypeFamily f cvj = some x) :
+    ctorTypeFamily g cvj = some x := by
+  unfold ctorTypeFamily at hx ⊢
+  split at hx
+  · rename_i T us hT
+    unfold ConLeche.ctorFamily at hx ⊢
+    split at hx
+    · rename_i cvT caps hfT
+      rw [h T cvT caps hfT]; exact hx
+    · exact nomatch hx
+  · exact nomatch hx
+
+/-- **THE STORED RECURSORS' STAGE ON VALUES** (the old `blockRecStagedAt_stored`): from a model
+of the generated recursors' environment, valued as the base off its names, agreeing with the
+constructors' model and keeping its records, the stage's obligation at the environment holding
+the stream's recursors. -/
+theorem storedRecs_staged {envC : Env} {q : BlockShape}
+    {out : List (ConstantVal × TargetMajor × List Expr)} (mC : EnvModel V envC)
+    (mG : EnvModel V (ConLeche.consBlockRecsT q 0 out envC))
+    (hoffG : OffBase (ConLeche.consBlockRecsT q 0 out envC) mG.M)
+    (hagG : AgreeOn envC mC.M mG.M)
+    (hlen : out.length = q.recs.length) (hfr : ∀ g ∈ out, envC.find? g.1.name = none)
+    (hnd : (out.map (·.1.name)).Nodup)
+    (hnres : ∀ g ∈ out, ConLeche.reservedRecName g.1.name = false)
+    (hresB : ∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false)
+    (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) (ConLeche.pureOps .verified)
+      (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) q.recs out = .ok ())
+    (hwfS : ConLeche.EnvWF (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)) :
+    BlockRecStaged envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
+      mC := by
+  have hLn : (ConLeche.streamRecs q.recs out).map (·.1.name) = out.map (·.1.name) :=
+    ConLeche.streamRecs_map_name hlen
+  have hndL : ((ConLeche.streamRecs q.recs out).map (·.1.name)).Nodup := by rw [hLn]; exact hnd
+  have hfrL : ∀ t ∈ ConLeche.streamRecs q.recs out, envC.find? t.1.name = none := by
+    intro t ht
+    obtain ⟨g, hg, hgn, -⟩ := ConLeche.mem_streamRecs ht
+    rw [hgn]; exact hfr g hg
+  -- the lookups below survive the conses
+  have hextL : ∀ (L : List (ConstantVal × TargetMajor × List Expr)),
+      (∀ t ∈ L, envC.find? t.1.name = none) →
+      ∀ n ci, envC.find? n = some ci → (ConLeche.consBlockRecsT q 0 L envC).find? n = some ci := by
+    intro L hL n ci hf
+    rw [consBlockRecsT_eq_list]
+    refine find?_append_of_fresh' hf fun c hc => ?_
+    obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+    exact hL t (List.mem_of_getElem? hj)
+  have hextS := hextL _ hfrL
+  have hextG := hextL out hfr
+  -- the check, position by position
+  obtain ⟨-, hall⟩ := ConLeche.streamRecsCheck_inv hS
+  have hpos : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
+      q.recs[j]? = some rc → out[j]? = some g →
+      q.majorIdxAt j = rc.mI ∧ q.rulePrefixAt j = rc.rP ∧
+      (rc.cvR.type = g.1.type ∨ ConLeche.recTyCheck (ConLeche.pureOps .verified)
+        (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) g.1.name g.1.levelParams
+        (rc.mI + 1) rc.cvR.type g.1.type = .ok ()) ∧
+      ConLeche.streamRulesCheck (ConLeche.pureOps .verified)
+        (ConLeche.mkFEnv (ConLeche.consBlockRecsT q 0 out envC)) g.1.name g.1.levelParams rc.rP
+        rc.rules g.2.2 = .ok () := by
+    intro j rc g hr hg
+    obtain ⟨-, -, hcmp⟩ := ConLeche.streamRecCheck_inv (hall j rc g hr hg)
+    obtain ⟨h1, h2⟩ := ConLeche.streamRecCompare_inv hcmp
+    refine ⟨?_, ?_, h1, h2⟩ <;> simp [BlockShape.majorIdxAt, BlockShape.rulePrefixAt,
+      List.getD_eq_getElem?_getD, hr]
+  -- a stored lookup is the one below or a stored recursor's
+  have hcases : ∀ n ci, (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? n
+      = some ci → envC.find? n = some ci ∨ ∃ j rc g, q.recs[j]? = some rc ∧ out[j]? = some g ∧
+        g.1.name = n ∧
+        ci = recEntryAt q j ({ g.1 with type := rc.cvR.type }, g.2.1, rc.rules.map (·.rhs)) := by
+    intro n ci hf
+    rcases find?_consBlockRecsT_pos hf with h | ⟨j, t, hj, hn, rfl⟩
+    · exact Or.inl h
+    · obtain ⟨rc, g, hr, hg, rfl⟩ := ConLeche.streamRecs_getElem? hj
+      exact Or.inr ⟨j, rc, g, hr, hg, hn, by rw [Nat.zero_add]⟩
+  have hfindG : ∀ (j : Nat) (g : ConstantVal × TargetMajor × List Expr), out[j]? = some g →
+      (ConLeche.consBlockRecsT q 0 out envC).find? g.1.name = some (recEntryAt q j g) := by
+    intro j g hg
+    have := find?_consBlockRecsT_at (q := q) (m := 0) (env := envC) hnd hg
+    rwa [Nat.zero_add] at this
+  -- the stored entries' constructor lookups and families read as the generated ones'
+  have hctorSG : ∀ c cvj cnP cnF iT,
+      (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? c =
+        some (.ctorInfo cvj cnP cnF iT) →
+      (ConLeche.consBlockRecsT q 0 out envC).find? c = some (.ctorInfo cvj cnP cnF iT) := by
+    intro c cvj cnP cnF iT hf
+    rcases hcases _ _ hf with h | ⟨j, rc, g, -, -, -, he⟩
+    · exact hextG _ _ h
+    · exact nomatch he
+  have hindSG : ∀ T cv caps,
+      (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? T =
+        some (.indInfo cv caps) →
+      (ConLeche.consBlockRecsT q 0 out envC).find? T = some (.indInfo cv caps) := by
+    intro T cv caps hf
+    rcases hcases _ _ hf with h | ⟨j, rc, g, -, -, -, he⟩
+    · exact hextG _ _ h
+    · exact nomatch he
+  have hfamSG : ∀ φ cvj us,
+      FamNZ (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) mG.M φ cvj us →
+      FamNZ (ConLeche.consBlockRecsT q 0 out envC) mG.M φ cvj us := by
+    intro φ cvj us ⟨cvT, caps, hfam, hrest⟩
+    exact ⟨cvT, caps, ctorTypeFamilyS_mono hindSG hfam, hrest⟩
+  -- the stored type, position by position
+  have hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
+      q.recs[j]? = some rc → out[j]? = some g → ∀ φ : Name → Nat,
+      WellDenotedTy mG.M φ σ₀ ρ₀ rc.cvR.type ∧
+        eval mG.M φ σ₀ ρ₀ rc.cvR.type = eval mG.M φ σ₀ ρ₀ g.1.type := by
+    intro j rc g hr hg φ
+    have hGw := fun φ => mG.type_wdTy (hfindG j g hg) φ
+    rcases (hpos j rc g hr hg).2.2.1 with heq | hck
+    · rw [heq]; exact ⟨hGw φ, rfl⟩
+    · have hGb := (mG.wf.consts _ (ConLeche.Env.find?_mem (hfindG j g hg))).2.2.2.1
+      obtain ⟨hW, -, -, -, -, hev⟩ := storedTy_sem mG hoffG hck hGb hGw φ
+      exact ⟨hW, hev⟩
+  have hrc : ∀ (c : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule),
+      (ConLeche.consBlockRecsT q 0 out envC).find? c = some (.recInfo cv mI rP isK rules) →
+      ∀ r ∈ rules, ∃ cvj cnP cnF T,
+        envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
+    intro c cv mI rP isK rules hf r hr
+    obtain ⟨cvj, cnP, cnF, T, hc⟩ := mG.laws.rec_ctors c cv mI rP isK rules hf r hr
+    rcases find?_consBlockRecsT_pos hc with h | ⟨j, t, -, -, he⟩
+    · exact ⟨cvj, cnP, cnF, T, h⟩
+    · exact nomatch he
+  -- the laws at the stored install
+  have hfresh : FreshRecs envC (recEntries q 0 (ConLeche.streamRecs q.recs out)).reverse := by
+    refine ⟨fun c hc => ?_, ?_, fun c hc => ?_, fun c hc => ?_⟩
+    · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+      exact hfrL t (List.mem_of_getElem? hj)
+    · rw [List.map_reverse, (List.reverse_perm _).nodup_iff, recEntries_names]; exact hndL
+    · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+      obtain ⟨rc, g, hr, hg, rfl⟩ := ConLeche.streamRecs_getElem? (by simpa using hj)
+      refine ⟨_, _, _, _, _, rfl, fun r hr' => ?_⟩
+      obtain ⟨hlr, -⟩ := ConLeche.streamRulesCheck_inv (hpos _ rc g hr hg).2.2.2
+      obtain ⟨-, rG, hrG, -, -, hrlE⟩ := ConLeche.streamRule_corr
+        (rhssS := rc.rules.map (·.rhs)) (rhssG := g.2.2) (by rw [List.length_map]; exact hlr) hr'
+      rw [hrlE]
+      rw [Nat.zero_add] at hrG
+      exact hrc _ _ _ _ _ _ (hfindG _ g hg) rG hrG
+    · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
+      obtain ⟨g, hg, hgn, -⟩ := ConLeche.mem_streamRecs (List.mem_of_getElem? hj)
+      show ConLeche.reservedRecName t.1.name = false ∧
+        ConLeche.reservedBasisNames.contains t.1.name = false
+      rw [hgn]; exact ⟨hnres g hg, hresB g hg⟩
+  have hxS : EnvExtS envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC) := by
+    rw [consBlockRecsT_eq_list]; exact envExtS_recsCons mC.wf hfresh.1
+  -- the ι contract at the stored install
+  have hrec : RecRules (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
+      mG.M := by
+    intro φ n cv mI rP isK rules hf rl hrl
+    rcases hcases _ _ hf with hC | ⟨j, rc, g, hr, hg, rfl, he⟩
+    · exact recRuleLawS_ext hxS mC.wf mC.laws.rec_ctors hagG hC hrl
+        (mC.laws.rec_rules φ n cv mI rP isK rules hC rl hrl)
+    obtain ⟨hmI, hrP, htyc, hrules⟩ := hpos j rc g hr hg
+    simp only [recEntryAt, ConstantInfo.recInfo.injEq] at he
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := he
+    obtain ⟨hlr, hallr⟩ := ConLeche.streamRulesCheck_inv hrules
+    obtain ⟨i, rG, hrG, hiS, hiG, hrlE⟩ := ConLeche.streamRule_corr
+      (rhssS := rc.rules.map (·.rhs)) (rhssG := g.2.2) (by rw [List.length_map]; exact hlr) hrl
+    have hG := mG.laws.rec_rules φ g.1.name g.1 (q.majorIdxAt j) (q.rulePrefixAt j)
+      (ConLeche.recKExpected q g.2.1) _ (hfindG j g hg) rG hrG
+    have hrPmI : q.rulePrefixAt j ≤ q.majorIdxAt j := hG.1
+    have hGw := fun φ => mG.type_wdTy (hfindG j g hg) φ
+    have hGb := (mG.wf.consts _ (ConLeche.Env.find?_mem (hfindG j g hg))).2.2.2.1
+    have hwfG := (mG.wf.consts _ (ConLeche.Env.find?_mem (hfindG j g hg))).2.2.2.2.2
+      _ _ _ _ _ rfl rG hrG
+    rw [hrlE]
+    refine recRuleLawS_stored (hctorSG) (hfamSG φ) ?_ ?_ ?_ hG
+    · -- fits of at most `mI + 1` arguments
+      intro us hus k hk xs
+      rcases htyc with heq | hck
+      · show FitsS (teleS mG.M φ k (rc.cvR.type.instantiateLevelParams _ us)) xs ↔ _
+        rw [heq]
+      · obtain ⟨-, hsS, hsG, hTE, -, -⟩ := storedTy_sem mG hoffG hck hGb hGw
+          (Level.substFn φ g.1.levelParams us)
+        rw [hmI] at hk
+        have hTE' := teleEq_evalTele_le (rc.mI + 1) k hk ρ₀ _ _ hsS hsG hTE
+        simp only [teleS]
+        rw [evalTele_instLevels, evalTele_instLevels]
+        exact hTE'.fitsS_iff
+    · -- the stored motive
+      rcases htyc with heq | hck
+      · exact Or.inl heq
+      · refine Or.inr fun us hus pre idx rest body u h1 h2 h3 zs hfit => ?_
+        rw [hmI] at h2 h3 hfit ⊢
+        rw [hmI, hrP] at hrPmI
+        rw [hrP] at h1 h2 h3
+        exact storedMotive_univ mG hoffG hck hGb hGw hrPmI φ us h1 h2 h3 zs hfit
+    · -- the stored right-hand side
+      intro us hus
+      obtain ⟨r, hri, hrr⟩ : ∃ r, rc.rules[i]? = some r ∧ r.rhs = rl.rhs := by
+        rw [List.getElem?_map] at hiS
+        obtain ⟨r, hr', hrr⟩ := Option.map_eq_some_iff.mp hiS
+        exact ⟨r, hr', hrr⟩
+      rcases (hallr i r rG.rhs hri hiG).2 with heq | hag
+      · rw [← hrr, heq]
+        exact ⟨(hG.2.1 us hus).1, rfl⟩
+      · have hgb := (hwfG).2.2.2.1
+        obtain ⟨hwd, hev⟩ := storedRhs_sem mG hoffG hag hgb (Level.substFn φ g.1.levelParams us)
+        rw [← hrr]
+        exact ⟨(WD_instLevels _ _ _ _).mpr hwd, by
+          simp only [evalS]; rw [eval_instLevels, eval_instLevels]; exact hev⟩
+  have hlaws : EnvLaws V (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
+      mG.M := by
+    rw [consBlockRecsT_eq_list] at hrec ⊢
+    exact envLawsS_recsCons mC.wf (mC.laws.agree mC.wf hagG) hfresh hrec
+  refine blockRecStagedS_of mC hwfS hextS hagG (fun n ci hf hn => ?_) hlaws
+    fun D hD => LfpOk.transport mC.wf hagG (fun n ci hf _ => hextS n ci hf) (mC.lfp_ok D hD)
+  rcases hcases _ _ hf with hC | ⟨j, rc, g, hr, hg, rfl, rfl⟩
+  · rw [hn] at hC; exact nomatch hC
+  refine ⟨⟨_, _, _, _, _, rfl⟩, fun vals hvl => ?_⟩
+  obtain ⟨⟨-, -⟩, hmem⟩ := mG.const_ty g.1.name _ (hfindG j g hg) vals hvl
+  obtain ⟨hW, hev⟩ := hty j rc g hr hg (Level.assign g.1.levelParams vals)
+  show WellDenotedTy mG.M (Level.assign g.1.levelParams vals) σ₀ ρ₀ rc.cvR.type ∧
+    mG.M g.1.name vals ∈ˢ eval mG.M (Level.assign g.1.levelParams vals) σ₀ ρ₀ rc.cvR.type
+  rw [hev]
+  exact ⟨hW, hmem⟩
+
+end Stage
+
+end ConLeche.Model

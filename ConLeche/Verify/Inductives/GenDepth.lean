@@ -1,6 +1,6 @@
 module
 
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 public import ConLeche.Kernel.Inductives.GenRec
 public import ConLeche.Verify.Shift
 public import ConLeche.Verify.Inductives.ClassGenScope

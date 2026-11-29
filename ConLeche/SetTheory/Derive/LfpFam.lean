@@ -272,6 +272,82 @@ theorem app_lfpFamIn_eq (hD : DropClosed C) (hE : (empty : V) ∈ˢ C)
   Subset.antisymm (lfpFamIn_closed hD hE h hmono hmaps i hi)
     (lfpFamIn_fixed hD hE h hmono hmaps i hi)
 
+/-! ### Congruence, induction, monotonicity in the functor (task NOTERM, L1) -/
+
+/-- Two functors agreeing on the family space have the same closed families. -/
+theorem isClosedFamIn_congr {F' : V} (hF : ∀ X, X ∈ˢ famSpaceIn C I → app F X = app F' X)
+    {X : V} : IsClosedFamIn C I F X ↔ IsClosedFamIn C I F' X :=
+  ⟨fun ⟨hX, hle⟩ => ⟨hX, hF X hX ▸ hle⟩, fun ⟨hX, hle⟩ => ⟨hX, (hF X hX).symm ▸ hle⟩⟩
+
+/-- **The least family reads its functor on the family space only.** -/
+theorem lfpFamIn_congr {F' : V} (hF : ∀ X, X ∈ˢ famSpaceIn C I → app F X = app F' X) :
+    lfpFamIn C I F = lfpFamIn C I F' := by
+  have hcl : (∃ L, IsClosedFamIn C I F L) ↔ ∃ L, IsClosedFamIn C I F' L :=
+    ⟨fun ⟨L, hL⟩ => ⟨L, (isClosedFamIn_congr hF).mp hL⟩,
+      fun ⟨L, hL⟩ => ⟨L, (isClosedFamIn_congr hF).mpr hL⟩⟩
+  unfold lfpFamIn
+  by_cases h : ∃ L, IsClosedFamIn C I F L
+  · have h' := hcl.mp h
+    rw [dite_eq_left h, dite_eq_left h']
+    refine famOf_congr fun i hi => ?_
+    congr 1
+    apply SetTheory.ext
+    intro x
+    rw [mem_sep, mem_sep]
+    constructor
+    · rintro ⟨-, hx⟩
+      have hx' : ∀ X, IsClosedFamIn C I F' X → x ∈ˢ app X i :=
+        fun X hX => hx X ((isClosedFamIn_congr hF).mpr hX)
+      exact ⟨hx' _ (Classical.choose_spec h'), hx'⟩
+    · rintro ⟨-, hx⟩
+      have hx' : ∀ X, IsClosedFamIn C I F X → x ∈ˢ app X i :=
+        fun X hX => hx X ((isClosedFamIn_congr hF).mp hX)
+      exact ⟨hx' _ (Classical.choose_spec h), hx'⟩
+  · rw [dite_eq_right h, dite_eq_right (fun h' => h (hcl.mpr h'))]
+
+/-- **Monotonicity in the functor**: a pointwise smaller functor has a smaller least family,
+where the larger one has a closed family. -/
+theorem lfpFamIn_mono_op {G : V} (hD : DropClosed C) (hE : (empty : V) ∈ˢ C)
+    (hG : ∃ L, IsClosedFamIn C I G L)
+    (h : ∀ X, X ∈ˢ famSpaceIn C I → FamLe I (app F X) (app G X)) :
+    FamLe I (lfpFamIn C I F) (lfpFamIn C I G) := fun i hi =>
+  subset_app_lfpFamIn hD hG hi (famSpaceIn_app (lfpFamIn_mem hE I F) hi) fun X hX =>
+    lfpFamIn_le ⟨hX.1, fun j hj => Subset.trans (h X hX.1 j hj) (hX.2 j hj)⟩ i hi
+
+/-- The family of separations of the least family by a property, a fibre that left `C`
+dropped to `∅`. -/
+noncomputable def sepFamIn (C I F : V) (P : V → V → Prop) : V :=
+  famOf (fun i => dropTo C (sep (app (lfpFamIn C I F) i) (P i))) I
+
+theorem mem_app_sepFamIn_imp {P : V → V → Prop} {i y : V} (hi : i ∈ˢ I)
+    (hy : y ∈ˢ app (sepFamIn C I F P) i) : y ∈ˢ app (lfpFamIn C I F) i ∧ P i y := by
+  unfold sepFamIn at hy
+  rw [app_famOf hi] at hy
+  exact mem_sep.mp (mem_of_mem_dropTo hy)
+
+/-- **Structural induction over the least family**: a property closed under the functor on
+the least family holds on all of it. -/
+theorem lfpFamIn_induction (hD : DropClosed C) (hE : (empty : V) ∈ˢ C)
+    (h : ∃ L, IsClosedFamIn C I F L) (hmono : MonoFamIn C I F) (hmaps : MapsFamIn C I F)
+    (P : V → V → Prop)
+    (hP : ∀ i, i ∈ˢ I → ∀ x, x ∈ˢ app (app F (sepFamIn C I F P)) i → P i x) :
+    ∀ i, i ∈ˢ I → ∀ x, x ∈ˢ app (lfpFamIn C I F) i → P i x := by
+  intro i hi x hx
+  have hL := lfpFamIn_mem hE I F
+  have hSmem : sepFamIn C I F P ∈ˢ famSpaceIn C I :=
+    famOf_mem_famSpaceIn fun _ _ => dropTo_mem hE _
+  have hSle : FamLe I (sepFamIn C I F P) (lfpFamIn C I F) :=
+    fun _ hj _ hy => (mem_app_sepFamIn_imp hj hy).1
+  have hS : IsClosedFamIn C I F (sepFamIn C I F P) := by
+    refine ⟨hSmem, fun j hj => ?_⟩
+    show _ ⊆ˢ app (famOf (fun i => dropTo C (sep (app (lfpFamIn C I F) i) (P i))) I) j
+    rw [app_famOf hj]
+    refine subset_dropTo hD (famSpaceIn_app hL hj) sep_subset
+      (famSpaceIn_app (hmaps _ hSmem) hj) fun y hy => ?_
+    exact mem_sep.mpr ⟨lfpFamIn_closed hD hE h hmono hmaps j hj y
+      (hmono _ _ hSmem hL hSle j hj y hy), hP j hj y hy⟩
+  exact (mem_app_sepFamIn_imp hi (lfpFamIn_le hS i hi x hx)).2
+
 end In
 
 /-! ## The levels

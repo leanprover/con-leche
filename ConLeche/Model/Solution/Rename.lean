@@ -1,8 +1,9 @@
 module
 
 public import ConLeche.Model.CopyStmt
+import ConLeche.Model.ProofLeaves
 public import ConLeche.Verify.Cached.Cone
-import ConLeche.Model.Modular.Read
+public import ConLeche.Model.Modular.Read
 import ConLeche.Verify.Cached.DeclNames
 
 public section
@@ -13,7 +14,8 @@ public section
 A justified input reads a solution statement at its own level-parameter names (`copyB`'s second
 branch).  `renEnv Ef envS` is the solution's environment with each such statement renamed to the
 input's names (read off the input's final environment `Ef`); `Model/CopyStmt.lean` carries the
-solution's model across.  Every name the input shares with the solution (`Shared`, the union of the
+solution's model across, unchanged (the model is positional), with every proof the point
+(`ProofLeaves.copies`).  Every name the input shares with the solution (`Shared`, the union of the
 justifications' cones read in `Ef`) then has its input copy refine the renamed solution's
 (`Refines`, exactly as the context reading of `Model/Modular` asks).
 -/
@@ -98,6 +100,45 @@ theorem renEnv_stmt (Ef envS : Env) : StmtCopies envS (renEnv Ef envS) := by
   have hn : c.name = n := Env.find?_name hf
   rw [← hn]
   exact (renS_copy Ef c).2 hne
+
+/-! ## Every proof is the point, in a copy -/
+
+universe w in
+/-- **Every proof is the point, in a copy**: a copy keeps the values, and a copied constant's type
+reads as its original's at the same level values (`ConstCopy.eval_type`). -/
+theorem ProofLeaves.copies {V : Type w} [SetTheory V] {env env' : Env}
+    {M : Name → List Nat → V} (hwf : EnvWF env) (h : CopiesEnv env env')
+    (hpl : ProofLeaves env M) : ProofLeaves env' M := by
+  have hsp : ∀ {n c c'}, env.find? n = some c → ConstCopy c c' →
+      (SemPropType M c'.toConstantVal.levelParams c'.toConstantVal.type ↔
+        SemPropType M c.toConstantVal.levelParams c.toConstantVal.type) := by
+    intro n c c' hf hr
+    have hl : c'.toConstantVal.levelParams.length = c.toConstantVal.levelParams.length := by
+      rcases hr with rfl | ⟨ps, rfl, -, hl, -⟩
+      · rfl
+      · rw [atLps_cv]; exact hl.symm
+    unfold SemPropType
+    rw [hl]
+    exact forall_congr' fun vals => by rw [(hr.eval_type hwf hf M vals σ₀ ρ₀).1]
+  refine ⟨fun n cv' _ hf' => ?_, fun n ci' _ hf' hk hs => ?_⟩
+  · rcases h.find n with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩
+    · rw [h2] at hf'; exact nomatch hf'
+    rw [h2] at hf'
+    obtain rfl := Option.some.inj hf'
+    have hthm : ∃ cv, c = .thmInfo cv := by
+      rcases hr with rfl | ⟨ps, he, -⟩
+      · exact ⟨cv', rfl⟩
+      · cases c with
+        | thmInfo cv₀ => exact ⟨cv₀, rfl⟩
+        | _ => simp [ConstantInfo.atLps] at he
+    obtain ⟨cv, rfl⟩ := hthm
+    exact (hsp h1 hr).mpr (hpl.thm n cv trivial h1)
+  · rcases h.find n with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩
+    · rw [h2] at hf'; exact nomatch hf'
+    rw [h2] at hf'
+    obtain rfl := Option.some.inj hf'
+    rw [hr.isStmtKind] at hk
+    exact hpl.prf n c trivial h1 hk ((hsp h1 hr).mp hs)
 
 /-! ## The shared names -/
 

@@ -18,10 +18,10 @@ real checker #src("ConLeche/Rules/Rel.lean", 174, 189)[reduces a projection of a
 constructor application to that field] and #src("ConLeche/Rules/Rel.lean", 676, 684)[infers its type from
 the table]\; in the model a structure value is the tagged tuple of
 @sec:ext-eta and a projection reads a component, which
-#src("ConLeche/Model/Inductives/BlockStageTables.lean", 10, 12)[the
+#src("ConLeche/Model/Inductives/BlockTables.lean", 201, 207)[the
 install of the table] establishes
-(#src("ConLeche/Model/Inductives/FixKit.lean", 665, 670)[its typing
-and ι laws]).]
+(#src("ConLeche/Model/Inductives/StructTower.lean", 183, 186)[its typing law]
+and #src("ConLeche/Model/Inductives/StructTower.lean", 213, 214)[its ι law]).]
 
 #left-out[Mutual inductive types][Several types declared together,
 each constructor free to mention any of them. The real checker
@@ -39,12 +39,12 @@ constructor form when reduction needs it
 binary `Nat` operations] on literals with machine arithmetic. The folding is sound only for
 the operations as the toolchain defines them, so the checker compares
 each stream's definition against #src("ConLeche/Kernel/NatOpPins.lean", 8, 21)[a pinned copy] and the model
-#src("ConLeche/Model/NatEqs.lean", 1045, 1048)[establishes the operations' recurrences] from that comparison.]
+#src("ConLeche/Model/NatEqs.lean", 533, 536)[establishes the operations' recurrences] from that comparison.]
 
 #left-out[Quotients][`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and the
 axiom `Quot.sound` have #src("ConLeche/Kernel/Basis/Quot.lean", 8, 14)[a built-in pin] and are modelled by #src("ConLeche/SetTheory/Derive/Quot.lean", 65, 67)[the
 set-theoretic quotient of a set by a relation], for which the pinned
-constants are #src("ConLeche/Model/BasisQuot.lean", 2772, 2778)[shown to be members of their types].]
+constants are #src("ConLeche/Model/BasisQuot.lean", 162, 165)[shown to be members of their types].]
 
 #left-out[Pinned blocks][In the fragment `False` is whatever empty
 proposition the stream declares. The real checker has hand-written
@@ -67,7 +67,7 @@ names.]
 #left-out[Axioms][The fragment has none outside the holes of
 @sec:compare, which a solution fills. Checked on its own, the real
 checker accepts exactly Lean's three standard axioms: `propext` and `Classical.choice`,
-each #src("ConLeche/Kernel/StdAxioms.lean", 8, 15)[pinned to the toolchain's statement] and each #src("ConLeche/Model/AxiomMem.lean", 600, 606)[true in the
+each #src("ConLeche/Kernel/StdAxioms.lean", 8, 15)[pinned to the toolchain's statement] and each #src("ConLeche/Model/AxiomMem.lean", 280, 282)[true in the
 model] (`propext` by the extensionality of truth values, `choice` by
 choice in the meta-logic), and `Quot.sound` as
 part of the pinned `Quot` block above. Any other axiom record declines
@@ -119,22 +119,24 @@ substitutes a free variable that carries its own type,
 #src("ConLeche/Kernel/Expr.lean", 435, 437)[`fvar idx type`], identified by the depth at which it was opened\; so a variable is never
 looked up, the relations are indexed by the opening depth in place of a
 context, and two free variables are #src("ConLeche/Rules/Rel.lean", 370, 371)[compared by depth alone]. Stored types are closed
-terms, and `Expr.eval`, the reading the main theorem is stated over
-(below), reads them with de Bruijn indices under binders, with no
-opening at all.
+terms.
 
-*An intermediate term language.* The real proof does not interpret the
-checker's terms directly. It first reads a term into a smaller language,
-#src("ConLeche/Term/Syntax.lean", 188, 219)[`Term`]: de Bruijn
-indices, sorts at concrete numbers (the level valuation already
-applied), and built-in constants at concrete levels. That reading,
-#src("ConLeche/Verify/Denote.lean", 153, 154)[`denote`], is partial only for
-syntactic reasons: an unknown constant, a wrong number of levels, or a
-projection with no table. The interpretation
-#src("ConLeche/Semantics/Interp.lean", 134, 145)[`interp`] then maps
-the term to a set, interpreting each Π-type and lambda-expression from
-the values, as @sec:interp does. The paper folds the two steps into one
-denotation on the terms themselves.
+*One evaluation, on the checker's terms.* The real proof interprets the
+checker's own terms.
+`Expr.eval`, the function the main theorem is stated over (below), is
+the paper's interpretation on the full syntax: on the fragment's terms
+the two agree clause by clause. Beside the
+model and the level valuation it takes two valuations of variables:
+one of the de Bruijn indices under binders, as in the paper, and one
+of the free variables, #src("ConLeche/Semantics/Eval.lean", 19, 20)[by the depth at which each was opened].
+So opening a binder at a value only sets that valuation at one depth,
+and no variable is ever shifted; a stored term, having no free
+variable, reads alike at every valuation. The
+#src("ConLeche/Semantics/EvalWD.lean", 95, 97)[semantic invariant] is
+the paper's on the same terms, with clauses for projections and
+literals. In place of a satisfied context, the claims ask that
+#src("ConLeche/Semantics/EvalWD.lean", 547, 550)[every free variable's value lies in what its own type annotation denotes]
+(#src("ConLeche/Model/Claims.lean", 53, 57)[the inference claim], for instance).
 
 *Six relations, and a mode index.* Beside reduction,
 definitional equality and inference the real description has three
@@ -152,18 +154,18 @@ states as a relation of its own.
 program, its proof has three parts where the paper has one. #src("ConLeche/Verify/Rules/Bridge.lean", 32, 37)[The bridge] turns an accepting
 run into a derivation. The core's mutually recursive functions are a
 least fixed point, and the bridge is one fixpoint induction over them in
-which each step of the checker lands on one rule. #src("ConLeche/Model/Rules/Sound.lean", 77, 78)[The soundness] is the paper's
+which each step of the checker lands on one rule. #src("ConLeche/Model/Rules/Sound.lean", 42, 43)[The soundness] is the paper's
 induction: one structural induction over the six relations, each case a
-lemma about one rule, never mentioning the implementation. #src("ConLeche/Model/Rules/Recompose.lean", 50, 53)[The
+lemma about one rule, never mentioning the implementation. #src("ConLeche/Model/Rules/Recompose.lean", 46, 49)[The
 recomposition] puts them together, claim by claim. It bridges the run,
 applies the soundness, and hands the result to the declaration fold.
 
 *The statement over `Expr.eval`.* The main theorem is stated over
-#src("ConLeche/IsModel.lean", 212, 213)[`IsModel`], a notion of model of the
+#src("ConLeche/IsModel.lean", 217, 218)[`IsModel`], a notion of model of the
 input stream itself: a model gives every constant a set at
 the values of its universe levels, and every constant of every declaration holds in it, each
 on its own. Its
-terms are read by #src("ConLeche/IsModel.lean", 128, 129)[`Expr.eval`], a total
+terms are read by #src("ConLeche/IsModel.lean", 130, 131)[`Expr.eval`], a total
 function on the checker's own terms with one equation per syntax form. A constant is a
 member of what its type denotes, a definition is what its value denotes, and every recursor
 rule's ι equation holds.
@@ -180,11 +182,12 @@ still means what its declaration says. Nothing is fixed by name: `False` is empt
 is equality because of their declarations' own clauses, and the checker accepts a stream
 declaring them only as the prelude does, which the corollaries use.
 
-The proofs' own model is of the environment the checker builds,
-read by a relation `Denotes`\; #src("ConLeche/Model/IsModelBridge.lean", 116, 118)[a theorem]
-says that `Expr.eval` agrees with it wherever it reads, and
-#src("ConLeche/Model/IsModelBridge.lean", 665, 668)[the bridge] carries that model to one of
-the input, and to every model agreeing with it on the stored names. The paper's theorem
+The proofs' own model is of the environment the checker builds:
+#src("ConLeche/Model/Env/EnvModel.lean", 68, 87)[an assignment of the same shape], read by the same
+`Expr.eval`, with laws about the stored constants. Since the checker stores every record
+as the stream carries it,
+#src("ConLeche/Model/IsModelBridge.lean", 345, 349)[the bridge] reads the input's clauses off
+those laws, a recursor's rules through the stored rules they agree with. The paper's theorem
 has the same shape over the fragment's terms (@def:input-model), with the rules of the
 fragment's generated recursors read off their types; its proofs' model is of the environment
 too (§3), and the step from one to the other is the proof of @thm:accepted-model.
@@ -196,7 +199,7 @@ equality and inference. #src("ConLeche/Verify/Cached/SimC.lean", 10, 15)[A simul
 that every successful run of the cached core is a successful run of the
 pure core, with the memo tables' invariant
 preserved\; the main
-theorem #src("ConLeche/Verify/Cached/MainC.lean", 32, 35)[composes it with the fold's soundness].
+theorem #src("ConLeche/Verify/Cached/MainC.lean", 43, 46)[composes it with the fold's soundness].
 
 *Modular checking.* In the fragment, a module's context, its imported
 views, and the module each context name is read from are given, and
@@ -207,7 +210,7 @@ records. A context there is a list of the records its imports present,
 in an order in which every record reads only itself and earlier
 records. con-leche proves #src("ConLeche/Modular/Generic.lean", 278, 279)[the theorem]
 over the interface of @sec:mod-iface, and its instance for con-leche's
-models gives #src("ConLeche/Model/Modular/IsModel.lean", 55, 61)[the modular
+models gives #src("ConLeche/Model/Modular/IsModel.lean", 67, 73)[the modular
 theorem]. The executable computes a module's context from the `.olean`
 files and checks the module's own records against it, one module per
 run, and

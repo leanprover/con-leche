@@ -1,380 +1,169 @@
 module
 
+public import ConLeche.Model.BasisCons
+public import ConLeche.Semantics.DeclRun
 import ConLeche.Verify.OfReducePin
-import ConLeche.Semantics.DeclRun
-public import ConLeche.Model.NatEqs
-import ConLeche.Model.Capstone
-import ConLeche.Model.DivMod
+
 public section
 
 /-!
-# The compiler-trust identity law, established at `interp` from the
-recorded certificate run (task #161)
+# The compiler-trust identity law on values (task NOTERM, L4; port of `Model/ReduceOps.lean`)
 
-`DeclAxiomRun`'s `ofReduce*` branch needs the innermost membership
-obligation `op a = a`: the `EnvModelM` field `ReduceOps`
-(`Env/Laws.lean`), which is not derivable (an erasure factoring of
-`interp` is refuted at the very λ-nodes the operation's leaf is made
-of).  This file is its supplier.
+`checkReducePin` runs the identity certificate and the install records the run
+(`ReducePinRun`):
 
-## The route: the run-certificate move
-
-`checkReducePin` runs the identity certificate and the install
-**records the run** (`checkReducePin_inv`):
-
-> `isDefEqCore .verified false env 1 (.app valA (reduceCertVar c)) (reduceCertVar c)
+> `isDefEqCore .verified false env 1 (.app value (reduceCertVar c)) (reduceCertVar c)
 > = .ok true`
 
-— `isDefEq` at depth `1`, applied side first, over the canonical
-one-entry element context `reduceCertVar c = .fvar 0 (reduceElemTy c)`.
-`DefEqClaim` at the **pre-insertion** environment turns that run
-into an `interp` equality of the two sides' readings, and the two
-readings are `.app (A ψ) (.bvar 0)` and `.bvar 0`: the law falls out
-by `interp_app` and leaf closedness.
+over the one free variable `reduceCertVar c = .fvar 0 (reduceElemTy c)`.  The definitional
+equality claim at the pre-insertion environment (RECIPE §1.5's `DefEqClaim`, taken here as the
+hypothesis `hdefeq` until L3's `Model/Claims` lands: the claim's statement at `M := m.M`,
+verbatim) turns it, at the valuation `fun _ => x` of a member `x` of the element type, into
+`app (value's value) x = x`: both sides are members of the element type, a type, so the point
+does not separate them (`IsTy.eq_of_ne_pt`).
 
-This is `Model/NatEqs.lean`'s species at a one-variable context instead of
-two, and the element type is a stored *level-free constant*
-(`reduceElemTy c`, whose `reduceElemOk` guard stores it), so the
-context kit collapses to `elemA`/`sat_elemCtx` below.
-
-## What the conversion costs: the gradings
-
-`DefEqClaim` compares **graded** readings.  The certificate
-variable's side is free (`WellDenoted` of a `.bvar` is `True`); the
-applied side's `WellDenoted` app clause needs `AppliesTo (interp ρ (A ψ)) x`,
-and every part of it is already established at the install:
-
-* the pin fixes the stored type to `.forallE (.const E []) (.const E [])`
-  **on the nose** — both erasures fix a `.const` (the `trustCompiler`
-  branch's lesson, reused) — so the type's reading is `.pi (acval E ψ) (acval E ψ)`
-  and `interp` of it is a `piV` over the element set;
-* the `piV` membership is the constant's own `mem_type` obligation
-  (`hmemA`, which `harvestOpaque` proves anyway);
-* the application clause is `appliesTo_of_mem_piV` at that membership.
-
-The preservation half is `reduceOps_cons_fresh` (`DivMod.lean`,
-beside its `eq_law` sibling — the law mentions two stored leaves, so
-it crosses every cons that is neither of them).
+**The leaf** is the value's value at every level values: the operation is level-free and
+`ReduceOps` reads it at its arity `[]` (task NOTERM, L6c), so where the type is a truth value
+the leaf is the point at every level values, as every proof's is.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ρ₀ σ₀ reduceElemName reduceElemTy
+  reduceCertVar reduceOpNames)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 variable {env : Env}
 
-/-! ## The one-entry element context -/
-
-/-- The element type's leaf at an assignment (the reduce operations'
-element inductives — `Nat`, `Bool` — are stored level-free, so the
-spelling is the plain assignment). -/
-def elemA {env : Env} (m : EnvModel V env) (c : Name)
-    (ψ : Name → Nat) : Term :=
-  m.acval (ConLeche.reduceElemName c) ψ
-
-/-- The certificate's context: one slot, the element type. -/
-def elemCtx {env : Env} (m : EnvModel V env) (c : Name)
-    (ψ : Name → Nat) : List Term :=
-  [elemA m c ψ]
-
-/-- One element member satisfies the one-variable context (the leaf
-reading collapses by closedness). -/
-theorem sat_elemCtx (m : EnvModel V env) {c : Name} {ψ : Name → Nat}
-    {ρ : Nat → V} {x : V} (hx : x ∈ˢ interp V ρ (elemA m c ψ)) :
-    Sat V (elemCtx m c ψ) (cons x ρ) := by
-  intro i Aa hi
-  match i with
-  | 0 =>
-    obtain rfl : elemA m c ψ = Aa := by simpa [elemCtx] using hi
-    show x ∈ˢ interp V _ (m.acval (ConLeche.reduceElemName c) ψ)
-    rw [acval_interp_closed m _ ψ _ ρ]
-    exact hx
-
-/-! ## The pinned operation type, inverted -/
-
-/-- The element type expression is the element inductive's bare
-constant, at the *operation*'s index. -/
-theorem reduceElemTy_constS (c : Name) :
-    ConLeche.reduceElemTy c = .const (ConLeche.reduceElemName c) [] := by
-  unfold ConLeche.reduceElemTy ConLeche.reduceElemName
+/-- The element type expression is the element inductive's bare constant. -/
+theorem reduceElemTy_eq_const (c : Name) :
+    reduceElemTy c = .const (reduceElemName c) [] := by
+  unfold reduceElemTy reduceElemName
   split <;> simp [ConLeche.natName, ConLeche.boolName]
 
-/-- **The reduce operation's pinned type**: the domain and the codomain
-are the *same* bare constant (the pin comparison is plain
-equality). -/
-theorem reduceOp_shapeS {c : Name} {type' : Expr}
-    (hc : c ∈ ConLeche.reduceOpNames)
-    (h : type'
-      = (ConLeche.reduceOpCvA c).type) :
-    type' = .forallE (ConLeche.reduceElemTy c)
-      (ConLeche.reduceElemTy c) := by
+/-- **The reduce operation's pinned type**: `E → E` for the element constant `E`. -/
+theorem reduceOp_type_eq {c : Name} {type' : Expr} (hc : c ∈ reduceOpNames)
+    (h : type' = (ConLeche.reduceOpCvA c).type) :
+    type' = .forallE (reduceElemTy c) (reduceElemTy c) := by
   have hcases : c = ConLeche.reduceNatName ∨ c = ConLeche.reduceBoolName := by
-    simpa [ConLeche.reduceOpNames] using hc
-  have hshape : (ConLeche.reduceOpCvA c).type
-      = .forallE
-          (ConLeche.reduceElemTy c) (ConLeche.reduceElemTy c) := by
-    rcases hcases with rfl | rfl <;> rfl
-  rw [hshape] at h
-  exact h
+    simpa [reduceOpNames] using hc
+  rw [h]
+  rcases hcases with rfl | rfl <;> rfl
 
--- (`reduceElem_sort` in `Verify/OfReducePin.lean` already says the
--- element inductive is stored level-free at `Sort 1`; the earlier
--- draft of this file restated its first two conjuncts and the
--- duplicate was deleted before landing.)
-
-/-! ## The certificate variable's syntactic package -/
-
-/-- The certificate variable's leaf list: one leaf at index `0`, whose
-annotation is the element type (a bare constant, so the hereditary
-recursion stops there). -/
+/-- The certificate variable's one leaf. -/
 theorem reduceCertVar_fvarLeaves (c : Name) :
-    (ConLeche.reduceCertVar c).fvarLeaves
-      = [(0, ConLeche.reduceElemTy c)] := by
-  have hE := reduceElemTy_constS c
-  simp [ConLeche.reduceCertVar, hE, Expr.fvarLeaves]
+    (reduceCertVar c).fvarLeaves = [(0, reduceElemTy c)] := by
+  simp [reduceCertVar, reduceElemTy_eq_const c, Expr.fvarLeaves]
 
-/-! ## The establishment -/
+/-- **`ReduceOps` at a compiler-trust opaque's own install**, from the recorded identity
+certificate; every other stored reduce operation keeps the prefix's law.
 
-/-- **`ReduceOps` at a compiler-trust opaque's own install.**  The
-recorded identity-certificate run, converted through `DefEqClaim` at
-the pre-insertion environment over the one-entry element context; every
-other stored reduce operation crosses by `reduceOps_entry_cons`.  See
-the module docstring for the route. -/
-theorem reduceOps_install
-    (mp : EnvModelM V env)
-    {cv : ConstantVal} {value type' value' : Expr}
-    {A Ta : (Name → Nat) → Term}
+The hypotheses: `hdefeq` is the definitional-equality claim at the prefix (RECIPE §1.5) at the
+level assignment `φ`; `hWDv`/`hmemv` are the value's grading and its membership in the stored
+type (the harvest's facts, from the inference claim); the leaf's value is `a`, the value's
+value at `φ`. -/
+theorem reduceOpsS_install (m : EnvModel V env) {cv : ConstantVal} {value' type' : Expr}
     (hfresh : env.find? cv.name = none)
-    (hvf' : value'.hasFvar = false)
-    (hbv' : value'.looseBVarsBounded 0 = true)
-    (hannv : value' = value)
-    (hA : ∀ ψ : Name → Nat,
-      denote mp.base2.acval env ψ 0 value' = some (A ψ))
-    (hAclosed : ∀ (ψ : Name → Nat) (k : Nat), (A ψ).liftN 1 k = A ψ)
-    (hAok : ∀ (ψ : Name → Nat) (ρ : Nat → V), WellDenoted V ρ (A ψ))
-    (hTa : ∀ ψ : Name → Nat,
-      denote mp.base2.acval env ψ 0 type' = some (Ta ψ))
-    (hTaOk : ∀ (ψ : Name → Nat) (ρ : Nat → V), WellDenoted V ρ (Ta ψ))
-    (hmemA : ∀ (ψ : Name → Nat) (ρ : Nat → V),
-      interp V ρ (A ψ) ∈ˢ interp V ρ (Ta ψ))
-    (hred : ConLeche.reduceOpNames.contains cv.name = true →
-      ReducePinRun env
-        ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩
-        cv.name value)
-    (m₂ : EnvModel V
-      ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩)
-    (hac : m₂.acval = acvalWith mp.base2.acval cv.name A) :
-    ReduceOps m₂ := by
+    (hvf : value'.hasFvar = false) (hvb : value'.looseBVarsBounded 0 = true)
+    (φ : Name → Nat)
+    (hdefeq : ∀ {d : Nat} {a b : Expr},
+      ConLeche.isDefEqCore .verified false env d a b = .ok true → Frame d a → Frame d b →
+      ∀ σ : Nat → V, FvarsOk m.M φ σ a → FvarsOk m.M φ σ b →
+        WellDenoted m.M φ σ ρ₀ a → WellDenoted m.M φ σ ρ₀ b →
+        eval m.M φ σ ρ₀ a ≠ pt → eval m.M φ σ ρ₀ b ≠ pt →
+        eval m.M φ σ ρ₀ a = eval m.M φ σ ρ₀ b)
+    (hWDv : WellDenoted m.M φ σ₀ ρ₀ value')
+    (hmemv : eval m.M φ σ₀ ρ₀ value' ∈ˢ eval m.M φ σ₀ ρ₀ type')
+    (hred : reduceOpNames.contains cv.name = true →
+      ConLeche.Semantics.ReducePinRun env
+        (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩)) cv.name value') :
+    ReduceOps (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩))
+      (MWith m.M cv.name fun _ => eval m.M φ σ₀ ρ₀ value') := by
+  have hag := agreeOn_MWith (M := m.M) (fun _ => eval m.M φ σ₀ ρ₀ value') hfresh
   intro c hcN cvR hf₂ hpin
-  by_cases hne : c = cv.name
+  by_cases hne : (ConstantInfo.axiomInfo ⟨cv.name, cv.levelParams, type'⟩).name = c
   case neg =>
-    exact reduceOps_entry_cons mp.reduce_ops
-      (c₀ := .axiomInfo ⟨cv.name, cv.levelParams, type'⟩) (A := A)
-      hfresh m₂ hac hcN hne hf₂ hpin
-  subst hne
-  -- the recorded certificate, and its subject
-  obtain ⟨-, helemOk, -, hrun⟩ := hred (List.contains_iff_mem.mpr hcN)
-  subst hannv
-  -- the element inductive is stored, level-free, and is not the cons
-  obtain ⟨ciE, hfE, hlpE, -⟩ := ConLeche.Verify.reduceElem_sort helemOk
-  have hneE : ConLeche.reduceElemName cv.name ≠ cv.name := by
-    intro h; rw [h, hfresh] at hfE; exact nomatch hfE
-  have hEty := reduceElemTy_constS cv.name
-  have hdenE : ∀ (ψ : Name → Nat) (d : Nat),
-      denote mp.base2.acval env ψ d (ConLeche.reduceElemTy cv.name)
-        = some (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ) := by
-    intro ψ d
-    rw [hEty]
-    exact denote_levelless_const hfE hlpE
-  -- the two leaf moves
-  have hmoveE : m₂.acval (ConLeche.reduceElemName cv.name)
-      = mp.base2.acval (ConLeche.reduceElemName cv.name) := by
-    rw [hac]; exact acvalWith_ne hneE
-  have hmoveC : m₂.acval cv.name = A := by
-    rw [hac]; exact acvalWith_self
-  -- `A` is a leaf, hence environment-blind
-  have hclA : ∀ ρ₁ ρ₂ : Nat → V, ∀ ψ : Name → Nat,
-      interp V ρ₁ (A ψ) = interp V ρ₂ (A ψ) := by
-    intro ρ₁ ρ₂ ψ
-    have h := acval_interp_closed m₂ cv.name ψ ρ₁ ρ₂
-    rwa [hmoveC] at h
-  -- the stored entry is the pinned type, and the pin fixes its shape
-  rw [ConLeche.Env.find?_cons, ite_eq_left (show (ConstantInfo.axiomInfo
-    ⟨cv.name, cv.levelParams, type'⟩).name = cv.name from rfl)] at hf₂
+    rw [find?_consC_ne hne] at hf₂
+    obtain ⟨hel, hid⟩ := m.laws.reduce_ops c hcN cvR hf₂ hpin
+    have hsome : (env.find? c).isSome = true := by rw [hf₂]; rfl
+    refine ⟨?_, fun x hx => ?_⟩
+    · rw [ConLeche.Env.find?_cons_of_isSome hfresh hel]; exact hel
+    · rw [← hag _ hsome, ← hag _ hel] at *
+      exact hid x hx
+  -- the installing operation
+  have hcn : c = cv.name := hne.symm
+  subst hcn
+  simp only [ConLeche.Env.find?_cons, ConstantInfo.name, ConstantInfo.toConstantVal, ite_true]
+    at hf₂
   obtain rfl : cvR = ⟨cv.name, cv.levelParams, type'⟩ :=
     (ConstantInfo.axiomInfo.inj (Option.some.inj hf₂)).symm
-  simp only [ConstantVal.matchesPin, Bool.and_eq_true, decide_eq_true_eq,
-    beq_iff_eq] at hpin
-  have htyShape := reduceOp_shapeS hcN hpin.2
-  subst htyShape
-  -- the type's reading: a one-step `.pi` over the element leaf
-  have hinst : (ConLeche.reduceElemTy cv.name).instantiate1
-        (.fvar 0 (ConLeche.reduceElemTy cv.name))
-      = ConLeche.reduceElemTy cv.name :=
-    Expr.instantiate1_eq_self (by rw [hEty]; rfl)
-  have hTaShape : ∀ ψ : Name → Nat,
-      Ta ψ = .pi (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ)
-        (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ) := by
-    intro ψ
-    have h := hTa ψ
-    rw [show denote mp.base2.acval env ψ 0
-          (Expr.forallE (ConLeche.reduceElemTy cv.name)
-            (ConLeche.reduceElemTy cv.name))
-        = some (.pi (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ)
-            (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ)) from by
-      rw [denote_forallE, hdenE ψ 0, hinst, hdenE ψ 1]; rfl] at h
-    exact (Option.some.inj h).symm
-  -- the element type is a type: the operation type's domain
-  have helemTy : ∀ (ψ : Name → Nat) (ρ' : Nat → V),
-      IsTy (interp V ρ' (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ)) := by
-    intro ψ ρ'
-    have h := hTaOk ψ ρ'
-    rw [hTaShape ψ, WellDenoted_pi] at h
-    exact h.2.1
-  -- the certificate variable's syntactic and context packages
-  have hvLeaves : value'.fvarLeaves = [] :=
-    Expr.fvarLeaves_eq_nil_of_not_hasFvar hvf'
+  simp only [ConstantVal.matchesPin, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hpin
+  have hty := reduceOp_type_eq hcN hpin.2
+  subst hty
+  obtain ⟨-, helemOk, -, hrun⟩ := hred (List.contains_iff_mem.mpr hcN)
+  obtain ⟨ciE, hfE, hlpE, htyE⟩ := ConLeche.Verify.reduceElem_sort helemOk
+  have hsE : (env.find? (reduceElemName cv.name)).isSome = true := by rw [hfE]; rfl
+  refine ⟨by rw [ConLeche.Env.find?_cons_of_isSome hfresh hsE]; exact hsE, ?_⟩
+  intro x hx
+  rw [← hag _ hsE] at hx
+  simp only [MWith_self]
+  -- the element type is a type
+  have hEmem : m.M (reduceElemName cv.name) [] ∈ˢ (univ 1 : V) := by
+    have h := (m.const_ty _ _ hfE [] (by rw [hlpE]; rfl)).2
+    rw [htyE] at h
+    simpa [Level.eval] using h
+  have hET : IsTy (m.M (reduceElemName cv.name) []) := IsTy_of_mem_univ hEmem
+  have hEty := reduceElemTy_eq_const cv.name
+  have hmemv' : eval m.M φ σ₀ ρ₀ value' ∈ˢ
+      piV (m.M (reduceElemName cv.name) []) fun _ => m.M (reduceElemName cv.name) [] := by
+    simpa [hEty] using hmemv
+  -- the syntactic frames
+  have hvLeaves : value'.fvarLeaves = [] := Expr.fvarLeaves_eq_nil_of_not_hasFvar hvf
   have hcertLeaves := reduceCertVar_fvarLeaves cv.name
-  have hwsV : ∀ d : Nat, Expr.WScoped d value' :=
-    fun d => Expr.WScoped.of_not_hasFvar hvf'
-  have hwsCert : Expr.WScoped 1 (ConLeche.reduceCertVar cv.name) := by
-    rw [ConLeche.reduceCertVar, hEty]
-    simp [Expr.WScoped]
-  have hbCert : (ConLeche.reduceCertVar cv.name).looseBVarsBounded 0 = true := by
-    rw [ConLeche.reduceCertVar]; rfl
-  have hLCert : Expr.LeavesBounded (ConLeche.reduceCertVar cv.name) := by
+  have hwsCert : Expr.WScoped 1 (reduceCertVar cv.name) := by
+    rw [reduceCertVar, hEty]; simp [Expr.WScoped]
+  have hbCert : (reduceCertVar cv.name).looseBVarsBounded 0 = true := by rw [reduceCertVar]; rfl
+  have hLCert : Expr.LeavesBounded (reduceCertVar cv.name) := by
     intro l hl
     rw [hcertLeaves] at hl
-    obtain rfl : l = (0, ConLeche.reduceElemTy cv.name) := by simpa using hl
+    obtain rfl : l = (0, reduceElemTy cv.name) := by simpa using hl
     rw [hEty]; rfl
-  have hwsApp : Expr.WScoped 1
-      (Expr.app value' (ConLeche.reduceCertVar cv.name)) := by
-    rw [Expr.WScoped]
-    exact ⟨hwsV 1, hwsCert⟩
-  have hbApp : Expr.looseBVarsBounded 0
-      (Expr.app value' (ConLeche.reduceCertVar cv.name)) = true := by
-    rw [show Expr.looseBVarsBounded 0
-        (Expr.app value' (ConLeche.reduceCertVar cv.name))
-      = (Expr.looseBVarsBounded 0 value' &&
-          Expr.looseBVarsBounded 0 (ConLeche.reduceCertVar cv.name))
-      from rfl, hbv', hbCert]
-    rfl
-  have hLApp : Expr.LeavesBounded
-      (Expr.app value' (ConLeche.reduceCertVar cv.name)) := by
+  have hleavesApp : (Expr.app value' (reduceCertVar cv.name)).fvarLeaves = [(0, reduceElemTy cv.name)] := by
+    rw [Expr.fvarLeaves, hvLeaves, List.nil_append, hcertLeaves]
+  have hfApp : Frame 1 (Expr.app value' (reduceCertVar cv.name)) := by
+    refine ⟨?_, ?_, ?_⟩
+    · rw [Expr.WScoped]; exact ⟨Expr.WScoped.of_not_hasFvar hvf, hwsCert⟩
+    · rw [show Expr.looseBVarsBounded 0 (Expr.app value' (reduceCertVar cv.name))
+          = (Expr.looseBVarsBounded 0 value' &&
+              Expr.looseBVarsBounded 0 (reduceCertVar cv.name)) from rfl, hvb, hbCert]; rfl
+    · intro l hl; rw [hleavesApp, ← hcertLeaves] at hl; exact hLCert l hl
+  -- the valuation and its discipline
+  let σ : Nat → V := fun _ => x
+  have hσCert : FvarsOk m.M φ σ (reduceCertVar cv.name) := by
     intro l hl
-    rw [show (Expr.app value' (ConLeche.reduceCertVar cv.name)).fvarLeaves
-        = value'.fvarLeaves ++ (ConLeche.reduceCertVar cv.name).fvarLeaves
-        from by rw [Expr.fvarLeaves], hvLeaves, List.nil_append] at hl
-    exact hLCert l hl
-  have hctxCert : ∀ ψ : Name → Nat,
-      CtxOk mp.base2 ψ 1 (elemCtx mp.base2 cv.name ψ)
-        (ConLeche.reduceCertVar cv.name) := by
-    intro ψ
-    refine ⟨rfl, fun l hl => ?_⟩
     rw [hcertLeaves] at hl
-    obtain rfl : l = (0, ConLeche.reduceElemTy cv.name) := by simpa using hl
-    refine ⟨Nat.zero_lt_one, by rw [hEty]; trivial,
-      mp.base2.acval (ConLeche.reduceElemName cv.name) ψ,
-      elemA mp.base2 cv.name ψ, hdenE ψ 1, rfl, fun ρ' _ => ?_,
-      fun ρ' _ => ⟨mp.base2.acval_wellDenoted _ ψ ρ', helemTy ψ ρ'⟩⟩
-    exact acval_interp_closed mp.base2 _ ψ _ _
-  have hctxApp : ∀ ψ : Name → Nat,
-      CtxOk mp.base2 ψ 1 (elemCtx mp.base2 cv.name ψ)
-        (Expr.app value' (ConLeche.reduceCertVar cv.name)) := by
-    intro ψ
-    refine ⟨rfl, fun l hl => ?_⟩
-    rw [show (Expr.app value' (ConLeche.reduceCertVar cv.name)).fvarLeaves
-        = value'.fvarLeaves ++ (ConLeche.reduceCertVar cv.name).fvarLeaves
-        from by rw [Expr.fvarLeaves], hvLeaves, List.nil_append] at hl
-    exact (hctxCert ψ).2 l hl
-  -- the two sides' readings at the certificate's depth
-  have hdenCert : ∀ ψ : Name → Nat,
-      denote mp.base2.acval env ψ 1 (ConLeche.reduceCertVar cv.name)
-        = some (.bvar 0) := by
-    intro ψ
-    rw [ConLeche.reduceCertVar, denote_fvar]
-  have hdenV1 : ∀ ψ : Name → Nat,
-      denote mp.base2.acval env ψ 1 value' = some (A ψ) := fun ψ =>
-    denote_depth_of_closed mp.base2.acval_closed hvf'
-      (fun k => hAclosed ψ k) (hA ψ) 1
-  have hdenApp : ∀ ψ : Name → Nat,
-      denote mp.base2.acval env ψ 1
-          (Expr.app value' (ConLeche.reduceCertVar cv.name))
-        = some (.app (A ψ) (.bvar 0)) := by
-    intro ψ
-    rw [denote_app, hdenV1 ψ, hdenCert ψ]
-    rfl
-  -- the claims at the prefix environment
-  have hclaims := fun ψ =>
-    checkSoundAt (V := V) (Rules.RulesInputs.ofSem mp ψ)
-  refine ⟨?_, fun ψ ρ x hx => ?_⟩
-  · rw [ConLeche.Env.find?_cons, ite_eq_right (fun h => hneE h.symm), hfE]; rfl
-  obtain ⟨-, -, ihd, -⟩ := hclaims ψ
-  rw [hmoveE] at hx
-  rw [hmoveC]
-  -- the certificate variable's slot membership, at any satisfying `ρ'`
-  have hslot : ∀ ρ' : Nat → V, Sat V (elemCtx mp.base2 cv.name ψ) ρ' →
-      ρ' 0 ∈ˢ interp V ρ' (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ) := by
-    intro ρ' hsat
-    have h : ρ' 0 ∈ˢ interp V (fun j => ρ' (j + 0 + 1))
-        (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ) :=
-      hsat 0 (elemA mp.base2 cv.name ψ) rfl
-    rwa [acval_interp_closed mp.base2 _ ψ _ ρ'] at h
-  -- the gradings: the bare variable is free, the applied side is the
-  -- constant's own `mem_type`/`type_wellDenotedTy` content
-  have hgradeCert : ∀ ρ' : Nat → V, Sat V (elemCtx mp.base2 cv.name ψ) ρ' →
-      WellDenoted V ρ' (.bvar 0) := by
-    intro ρ' _
-    simp
-  have hgradeApp : ∀ ρ' : Nat → V, Sat V (elemCtx mp.base2 cv.name ψ) ρ' →
-      WellDenoted V ρ' (.app (A ψ) (.bvar 0)) := by
-    intro ρ' hsat
-    have hfib : (fun y => interp V (cons y ρ')
-          (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ))
-        = fun _ : V => interp V ρ'
-            (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ) :=
-      funext fun y => acval_interp_closed mp.base2 _ ψ _ ρ'
-    have hm := hmemA ψ ρ'
-    rw [hTaShape ψ, interp_pi, hfib] at hm
-    rw [WellDenoted_app]
-    exact ⟨hAok ψ ρ', by simp, appliesTo_of_mem_piV hm (helemTy ψ ρ') (hslot ρ' hsat)⟩
-  -- both sides are members of the element type
-  have hmemApp : ∀ ρ' : Nat → V, Sat V (elemCtx mp.base2 cv.name ψ) ρ' →
-      interp V ρ' (.app (A ψ) (.bvar 0))
-        ∈ˢ interp V ρ' (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ) := by
-    intro ρ' hsat
-    have hfib : (fun y => interp V (cons y ρ')
-          (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ))
-        = fun _ : V => interp V ρ'
-            (mp.base2.acval (ConLeche.reduceElemName cv.name) ψ) :=
-      funext fun y => acval_interp_closed mp.base2 _ ψ _ ρ'
-    have hm := hmemA ψ ρ'
-    rw [hTaShape ψ, interp_pi, hfib] at hm
-    rw [interp_app, interp_bvar]
-    exact app_mem_piV hm (hslot ρ' hsat)
-  -- the run, converted: two members of one type, so the point does not
-  -- separate them
-  have hsatx := sat_elemCtx mp.base2 hx
-  have heq : interp V (cons x ρ) (.app (A ψ) (.bvar 0))
-      = interp V (cons x ρ) (.bvar 0) :=
-    (helemTy ψ (cons x ρ)).eq_of_ne_pt (hmemApp _ hsatx)
-      (by rw [interp_bvar]; exact hslot _ hsatx)
-    (ihd (d := 1)
-      (a := Expr.app value' (ConLeche.reduceCertVar cv.name))
-      (b := ConLeche.reduceCertVar cv.name) (Δa := elemCtx mp.base2 cv.name ψ)
-      hrun hwsApp hbApp hLApp hwsCert hbCert hLCert
-      (hctxApp ψ) (hctxCert ψ) (hdenApp ψ) (hdenCert ψ)
-      hgradeApp hgradeCert (cons x ρ) hsatx)
-  rw [interp_app, interp_bvar] at heq
-  show SetTheory.app (interp V ρ (A ψ)) x = x
-  rw [hclA ρ (cons x ρ) ψ]
-  exact heq
+    obtain rfl : l = (0, reduceElemTy cv.name) := by simpa using hl
+    rw [hEty]
+    exact ⟨hx, by simp, hET⟩
+  have hσApp : FvarsOk m.M φ σ (Expr.app value' (reduceCertVar cv.name)) := by
+    intro l hl; rw [hleavesApp, ← hcertLeaves] at hl; exact hσCert l hl
+  have hvσ : eval m.M φ σ ρ₀ value' = eval m.M φ σ₀ ρ₀ value' := eval_fvar_irrel hvf σ σ₀ ρ₀
+  have hcertV : eval m.M φ σ ρ₀ (reduceCertVar cv.name) = x := by rw [reduceCertVar]; rfl
+  have hWDApp : WellDenoted m.M φ σ ρ₀ (Expr.app value' (reduceCertVar cv.name)) := by
+    rw [WD_app, hvσ, hcertV]
+    refine ⟨(WD_fvar_irrel hvf σ σ₀ ρ₀).mpr hWDv, by rw [reduceCertVar]; simp, ?_⟩
+    exact appliesTo_of_mem_piV hmemv' hET hx
+  have hWDCert : WellDenoted m.M φ σ ρ₀ (reduceCertVar cv.name) := by rw [reduceCertVar]; simp
+  have happ : eval m.M φ σ ρ₀ (Expr.app value' (reduceCertVar cv.name)) =
+      app (eval m.M φ σ₀ ρ₀ value') x := by rw [eval_app, hvσ, hcertV]
+  have hmemApp : app (eval m.M φ σ₀ ρ₀ value') x ∈ˢ m.M (reduceElemName cv.name) [] :=
+    app_mem_piV hmemv' hx
+  refine hET.eq_of_ne_pt hmemApp hx fun h1 h2 => ?_
+  have h := hdefeq hrun hfApp ⟨hwsCert, hbCert, hLCert⟩ σ hσApp hσCert hWDApp hWDCert
+    (by rw [happ]; exact h1) (by rw [hcertV]; exact h2)
+  rw [happ, hcertV] at h
+  exact h
 
 end ConLeche.Model

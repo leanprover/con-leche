@@ -1,1081 +1,231 @@
 module
 
-public import ConLeche.Model.NatEqs
-import ConLeche.Semantics.LitStep
+public import ConLeche.Model.Env.EnvModel
 
 public section
 
 /-!
-# The numeral transports at `interp` (task #161, literal tier)
+# The numeral transports on values (task NOTERM, L4; port of `Model/NatSem.lean`)
 
-The literal meta-inductions at the `denote` currency: the
-stored structural operations' closed forms on `denote`'s own
-numeral spine, standing on the `EnvModelM.nat_ops` recurrence law (the
-run-certificate product of `Model/NatEqs.lean`).
+The stored structural `Nat` operations' closed forms on numerals: from the recurrence law
+`NatOps` (`Model/Env/Laws.lean`, the run-certificate product of `Model/NatEqs.lean`), the
+value of a stored operation applied to the numerals `natLitVal M a`, `natLitVal M b` is the
+numeral of the result.
 
-Every head leaf is closed, so the two-slot extension collapses through
-`acval_interp_closed`, and the numeral spine is `denote`'s literal
-clause verbatim (`natLit` below **is** `denote_natLit`'s output).
-
-Worked example: `natOpV_add`.  The other
-six structural operations follow the same recipe: read the two
-recurrence clauses at values (`natEq_value` at computed `denote`
-readings), close by the literal meta-induction
-(`natOpV_bin_of_clauses` for the binary `(op x 0, op x (succ y))`
-shape).
+The old file read each recurrence through `denote` at the two-slot context, then collapsed the
+readings by `acval_interp_closed`.  On values a recurrence is already a value equation: an
+equation side is evaluated at `natVars x y` (the two `Nat` variables), and `simp` over the
+operation's `natOpEquations` row gives the clauses as equations between applications of the
+model's constants (`natClauses`).  The meta-inductions are the old ones.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
-  ReducibilityHint natOpGuard natLitSupported)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo natLitVal ρ₀ σ₀ natName natZeroName
+  natSuccName boolTrueName boolFalseName)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
-variable {env : Env} {φ : Name → Nat}
+variable {env : Env} {M : Name → List Nat → V}
 
-/-! ## The numeral spine, and its facts -/
+/-! ## The numerals -/
 
-/-- The numeral spine at an environment's `Nat` heads — exactly
-`denote`'s `.lit (.natVal n)` clause. -/
-@[expose] def natLit {env : Env} (m : EnvModel V env) (φ : Name → Nat)
-    (n : Nat) : Term :=
-  natLitT (m.acval ConLeche.natZeroName φ)
-    (m.acval ConLeche.natSuccName φ) n
+theorem natLitVal_succ (M : Name → List Nat → V) (n : Nat) :
+    natLitVal M (n + 1) = app (M natSuccName []) (natLitVal M n) := rfl
 
-/-- The literal clause reads to the spine. -/
-theorem denote_natLit_spine (m : EnvModel V env)
-    (hs : natLitSupported env = true) (d n : Nat) :
-    denote m.acval env φ d (.lit (.natVal n))
-      = some (natLit m φ n) := by
-  rw [denote_natLit hs, substFn_nil]
-  rfl
+theorem natLitVal_zero (M : Name → List Nat → V) : natLitVal M 0 = M natZeroName [] := rfl
 
-/-- The successor unfolding is syntactic. -/
-theorem natLit_succ (m : EnvModel V env) (n : Nat) :
-    natLit m φ (n + 1)
-      = .app (m.acval ConLeche.natSuccName φ) (natLit m φ n) := by rfl
+/-- **Numerals are graded members of the stored `Nat`** (the `Nat`-literal heads, through the
+eval kit's `natLit_facts`). -/
+theorem natLitS_facts (hnh : NatHeads env M) (hs : ConLeche.natLitSupported env = true)
+    (n : Nat) : NatLitOk M n ∧ natLitVal M n ∈ˢ M natName [] :=
+  let ⟨hz, hsc, hN⟩ := hnh hs
+  natLit_facts hz hsc hN n
 
-/-- The zero numeral is the zero leaf (definitional). -/
-theorem natLit_zero (m : EnvModel V env) :
-    natLit m φ 0 = m.acval ConLeche.natZeroName φ := by rfl
+theorem natLitS_mem (hnh : NatHeads env M) (hs : ConLeche.natLitSupported env = true)
+    (n : Nat) : natLitVal M n ∈ˢ M natName [] :=
+  (natLitS_facts hnh hs n).2
 
-/-- Numerals inhabit the stored `Nat` and are graded
-(`natLit_factsAV` at the environment's heads). -/
-theorem natLit_facts (m : EnvModel V env) (hnh : NatHeads m φ)
-    (hs : natLitSupported env = true)
-    (ρ : Nat → V) (n : Nat) :
-    WellDenoted V ρ (natLit m φ n) ∧
-      interp V ρ (natLit m φ n)
-        ∈ˢ interp V ρ (m.acval ConLeche.natName φ) := by
-  obtain ⟨hz, hsucc, hNty⟩ := hnh hs ρ
-  rw [substFn_nil] at hz hsucc hNty
-  have h := natLit_factsAV (V := V)
-    (za := m.acval ConLeche.natZeroName φ)
-    (sa := m.acval ConLeche.natSuccName φ)
-    (natA := m.acval ConLeche.natName φ)
-    (m.acval_wellDenoted _ _ ρ) (m.acval_wellDenoted _ _ ρ) hz hsucc hNty n
-  exact ⟨h.1, h.2⟩
+/-! ## The clauses at values -/
 
-/-- Numeral membership alone (the induction's staple). -/
-theorem natLit_mem (m : EnvModel V env) (hnh : NatHeads m φ)
-    (hs : natLitSupported env = true)
-    (ρ : Nat → V) (n : Nat) :
-    interp V ρ (natLit m φ n)
-      ∈ˢ interp V ρ (m.acval ConLeche.natName φ) :=
-  (natLit_facts m hnh hs ρ n).2
+/-- **A certified operation's recurrences at two `Nat` values** (`natEq_value`). -/
+theorem natClauses (hops : NatOps env M) {c : Name} (hc : c ∈ ConLeche.natOpNames)
+    {ci : ConstantInfo} (hf : env.find? c = some ci) {x y : V}
+    (hx : x ∈ˢ M natName []) (hy : y ∈ˢ M natName []) :
+    ∀ eq ∈ ConLeche.natOpEquations 0 c,
+      eval M (fun _ => 0) (natVars x y) ρ₀ eq.1 = eval M (fun _ => 0) (natVars x y) ρ₀ eq.2 :=
+  fun eq heq => (hops c hc ci hf).2.2 eq heq _ x y hx hy
 
-/-! ## Reading one recurrence at values -/
+/-- A stored operation's guard gives the literal guard. -/
+theorem natLitSupported_of_ops (hops : NatOps env M) {c : Name} (hc : c ∈ ConLeche.natOpNames)
+    {ci : ConstantInfo} (hf : env.find? c = some ci) : ConLeche.natLitSupported env = true :=
+  (ConLeche.natOpGuard_inv (hops c hc ci hf).1).1
 
-/-- One certified recurrence equation, read at value slots. -/
-theorem natEq_value (m : EnvModel V env) (hops : NatOps m φ)
-    {c : Name} (hc : c ∈ ConLeche.natOpNames) {ci : ConstantInfo}
-    (hf : env.find? c = some ci)
-    {eq : Expr × Expr} (heq : eq ∈ ConLeche.natOpEquations 0 c)
-    {L R : Term}
-    (hdL : denote m.acval env φ 2 eq.1 = some L)
-    (hdR : denote m.acval env φ 2 eq.2 = some R)
-    {ρ : Nat → V} {x y : V}
-    (hx : x ∈ˢ interp V ρ (m.acval ConLeche.natName φ))
-    (hy : y ∈ˢ interp V ρ (m.acval ConLeche.natName φ)) :
-    interp V (cons y (cons x ρ)) L
-      = interp V (cons y (cons x ρ)) R := by
-  obtain ⟨L', R', hdL', hdR', hval⟩ :=
-    (hops c hc ci hf).2.2 eq heq
-  obtain rfl : L' = L := Option.some.inj (hdL'.symm.trans hdL)
-  obtain rfl : R' = R := Option.some.inj (hdR'.symm.trans hdR)
-  exact hval ρ x y hx hy
+/-- A stored operation's dependency is stored. -/
+theorem natDep_of_ops (hops : NatOps env M) {c : Name} (hc : c ∈ ConLeche.natOpNames)
+    {ci : ConstantInfo} (hf : env.find? c = some ci) {n : Name}
+    (hn : n ∈ ConLeche.natOpDeps c) : ∃ ci', env.find? n = some ci' :=
+  let ⟨ci', h, _⟩ := ConLeche.natOpDepsOk_inv (hops c hc ci hf).2.1 n hn
+  ⟨ci', h⟩
 
-/-! ## The binary meta-induction -/
+/-! ## The structural operations on numerals -/
 
-/-- The common shape of the binary structural recurrences: a base
-clause at `y = 0` and a successor clause, assembled by induction on
-the second literal. -/
-theorem natOpV_bin_of_clauses (m : EnvModel V env)
-    {opv : V} {ρ : Nat → V} (res : Nat → Nat → Nat)
-    (h0 : ∀ a : Nat,
-      SetTheory.app (SetTheory.app opv
-          (interp V ρ (natLit m φ a)))
-        (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = interp V ρ (natLit m φ (res a 0)))
-    (hSb : ∀ (a b : Nat),
-      SetTheory.app (SetTheory.app opv
-          (interp V ρ (natLit m φ a)))
-          (interp V ρ (natLit m φ b))
-        = interp V ρ (natLit m φ (res a b)) →
-      SetTheory.app (SetTheory.app opv
-          (interp V ρ (natLit m φ a)))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ))
-          (interp V ρ (natLit m φ b)))
-      = interp V ρ (natLit m φ (res a (b + 1)))) :
-    ∀ a b : Nat,
-      SetTheory.app (SetTheory.app opv
-          (interp V ρ (natLit m φ a)))
-        (interp V ρ (natLit m φ b))
-      = interp V ρ (natLit m φ (res a b)) := by
-  intro a b
-  induction b with
-  | zero => exact h0 a
-  | succ b ih =>
-    rw [natLit_succ, interp_app]
-    exact hSb a b ih
-
-/-! ## `Nat.add`, the worked example -/
-
-/-- `Nat.add` on literal values. -/
-theorem natOpV_add (m : EnvModel V env) (hops : NatOps m φ)
-    (hnh : NatHeads m φ)
-    {ci : ConstantInfo}
-    (hf : env.find? ConLeche.natAddName = some ci)
-    (ρ : Nat → V) :
-    ∀ a b : Nat,
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natAddName φ))
-          (interp V ρ (natLit m φ a)))
-        (interp V ρ (natLit m φ b))
-      = interp V ρ (natLit m φ (a + b)) := by
-  obtain ⟨hg, hpins, -⟩ := hops ConLeche.natAddName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfc, hlpc⟩ := hdeps ConLeche.natAddName
-    (by decide)
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hs
-  have hKc : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natAddName [])
-      = some (m.acval ConLeche.natAddName φ) :=
-    fun d => denote_levelless_const hfc
-      hlpc
-  have hKz : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natZeroName [])
-      = some (m.acval ConLeche.natZeroName φ) :=
-    fun d => denote_levelless_const hfZ
-      (show (ConstantInfo.ctorInfo cv0 i0 j0 T0).toConstantVal.levelParams
-        = [] from hlpZ)
-  have hKs : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natSuccName [])
-      = some (m.acval ConLeche.natSuccName φ) :=
-    fun d => denote_levelless_const hfS
-      (show (ConstantInfo.ctorInfo cv1 i1 j1 T1).toConstantVal.levelParams
-        = [] from hlpS)
-  have hzm := natLit_mem m hnh hs ρ 0
-  -- base clause, read at values
-  have h0 : ∀ x : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natAddName φ)) x)
-        (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = x := by
-    intro x hx
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natAddName [])
-          (.fvar 0
-            (.const ConLeche.natName [])))
-        (.const ConLeche.natZeroName []),
-        .fvar 0 (.const ConLeche.natName [])))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natAddName φ) (.bvar 1))
-        (m.acval ConLeche.natZeroName φ))
-      (R := .bvar 1)
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar, hKz 2]
-          rfl)
-      (by rw [denote_fvar])
-      hx hzm
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natAddName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ] at h
-    exact h
-  -- successor clause, read at values
-  have hS : ∀ x y : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      y ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natAddName φ)) x)
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) y)
-      = SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ))
-          (SetTheory.app (SetTheory.app
-            (interp V ρ (m.acval ConLeche.natAddName φ)) x) y) := by
-    intro x y hx hy
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natAddName [])
-          (.fvar 0
-            (.const ConLeche.natName [])))
-        (.app (.const ConLeche.natSuccName [])
-          (.fvar 1
-            (.const ConLeche.natName []))),
-        .app (.const ConLeche.natSuccName [])
-          (.app (.app (.const ConLeche.natAddName [])
-            (.fvar 0
-              (.const ConLeche.natName [])))
-            (.fvar 1
-              (.const ConLeche.natName [])))))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natAddName φ) (.bvar 1))
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 0)))
-      (R := .app (m.acval ConLeche.natSuccName φ)
-        (.app (.app (m.acval ConLeche.natAddName φ) (.bvar 1))
-          (.bvar 0)))
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar,
-            denote_app, hKs 2, denote_fvar]
-          rfl)
-      (by rw [denote_app, hKs 2, denote_app, denote_app, hKc 2,
-            denote_fvar, denote_fvar]
-          rfl)
-      hx hy
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natAddName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ] at h
-    exact h
-  refine natOpV_bin_of_clauses m (fun a b => a + b) (fun a => ?_)
-    (fun a b ih => ?_)
-  · exact h0 (interp V ρ (natLit m φ a))
-      (natLit_mem m hnh hs ρ a)
-  · rw [hS (interp V ρ (natLit m φ a))
-        (interp V ρ (natLit m φ b))
-        (natLit_mem m hnh hs ρ a)
-        (natLit_mem m hnh hs ρ b), ih]
-    rw [Nat.add_succ, natLit_succ, interp_app]
-
-/-! ## The remaining structural operations
-
-The same recipe as `natOpV_add`.  `sub` reads `pred`'s closed
-form, `mul` reads `add`'s, `pow` reads `mul`'s — each dependency's
-`find?` comes from the law's pins (`natOpDepsOk_inv`). -/
-
-/-- `Nat.pred` on literal values. -/
-theorem natOpV_pred (m : EnvModel V env) (hops : NatOps m φ)
-    (hnh : NatHeads m φ)
-    {ci : ConstantInfo}
-    (hf : env.find? ConLeche.natPredName = some ci)
-    (ρ : Nat → V) :
-    ∀ a : Nat,
-      SetTheory.app (interp V ρ (m.acval ConLeche.natPredName φ))
-        (interp V ρ (natLit m φ a))
-      = interp V ρ (natLit m φ (a - 1)) := by
-  obtain ⟨hg, hpins, -⟩ := hops ConLeche.natPredName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfp, hlpp⟩ := hdeps ConLeche.natPredName (by decide)
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hs
-  have hKp : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natPredName [])
-      = some (m.acval ConLeche.natPredName φ) :=
-    fun d => denote_levelless_const hfp
-      hlpp
-  have hKz : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natZeroName [])
-      = some (m.acval ConLeche.natZeroName φ) :=
-    fun d => denote_levelless_const hfZ
-      (show (ConstantInfo.ctorInfo cv0 i0 j0 T0).toConstantVal.levelParams
-        = [] from hlpZ)
-  have hKs : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natSuccName [])
-      = some (m.acval ConLeche.natSuccName φ) :=
-    fun d => denote_levelless_const hfS
-      (show (ConstantInfo.ctorInfo cv1 i1 j1 T1).toConstantVal.levelParams
-        = [] from hlpS)
-  have hzm := natLit_mem m hnh hs ρ 0
-  -- base clause, read at values
-  have h0 : SetTheory.app
-      (interp V ρ (m.acval ConLeche.natPredName φ))
-      (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = interp V ρ (m.acval ConLeche.natZeroName φ) := by
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.const ConLeche.natPredName [])
-          (.const ConLeche.natZeroName []),
-        .const ConLeche.natZeroName []))
-      (by decide)
-      (L := .app (m.acval ConLeche.natPredName φ)
-        (m.acval ConLeche.natZeroName φ))
-      (R := m.acval ConLeche.natZeroName φ)
-      (by rw [denote_app, hKp 2, hKz 2]; rfl) (hKz 2) hzm hzm
-    simp only [interp_app,
-      acval_interp_closed m ConLeche.natPredName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ] at h
-    exact h
-  -- successor clause, read at values
-  have hS : ∀ x : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (interp V ρ (m.acval ConLeche.natPredName φ))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) x)
-      = x := by
-    intro x hx
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.const ConLeche.natPredName [])
-          (.app (.const ConLeche.natSuccName [])
-            (.fvar 0
-              (.const ConLeche.natName []))),
-        .fvar 0 (.const ConLeche.natName [])))
-      (by decide)
-      (L := .app (m.acval ConLeche.natPredName φ)
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 1)))
-      (R := .bvar 1)
-      (by rw [denote_app, hKp 2, denote_app, hKs 2, denote_fvar]
-          rfl)
-      (by rw [denote_fvar])
-      hx hzm
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natPredName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ] at h
-    exact h
-  intro a
+/-- `Nat.pred` on numerals. -/
+theorem natOpS_pred (hops : NatOps env M) (hnh : NatHeads env M) {ci : ConstantInfo}
+    (hf : env.find? ConLeche.natPredName = some ci) (a : Nat) :
+    app (M ConLeche.natPredName []) (natLitVal M a) = natLitVal M (a - 1) := by
+  have hs := natLitSupported_of_ops hops (by decide) hf
+  have hN := natLitS_mem hnh hs
+  have hcl : ∀ x, x ∈ˢ M natName [] →
+      app (M ConLeche.natPredName []) (M natZeroName []) = M natZeroName [] ∧
+      app (M ConLeche.natPredName []) (app (M natSuccName []) x) = x := fun x hx => by
+    have h := natClauses hops (by decide) hf hx hx
+    simpa +decide [ConLeche.natOpEquations, natVars, setF] using h
   match a with
-  | 0 => exact h0
-  | a + 1 =>
-    rw [natLit_succ, interp_app,
-      hS _ (natLit_mem m hnh hs ρ a)]
+  | 0 => exact (hcl _ (hN 0)).1
+  | a + 1 => rw [natLitVal_succ, (hcl _ (hN a)).2]; rfl
+
+/-- `Nat.add` on numerals. -/
+theorem natOpS_add (hops : NatOps env M) (hnh : NatHeads env M) {ci : ConstantInfo}
+    (hf : env.find? ConLeche.natAddName = some ci) (a b : Nat) :
+    app (app (M ConLeche.natAddName []) (natLitVal M a)) (natLitVal M b) =
+      natLitVal M (a + b) := by
+  have hs := natLitSupported_of_ops hops (by decide) hf
+  have hN := natLitS_mem hnh hs
+  have hcl : ∀ x y, x ∈ˢ M natName [] → y ∈ˢ M natName [] →
+      app (app (M ConLeche.natAddName []) x) (M natZeroName []) = x ∧
+      app (app (M ConLeche.natAddName []) x) (app (M natSuccName []) y) =
+        app (M natSuccName []) (app (app (M ConLeche.natAddName []) x) y) :=
+    fun x y hx hy => by
+      have h := natClauses hops (by decide) hf hx hy
+      simpa +decide [ConLeche.natOpEquations, natVars, setF] using h
+  induction b with
+  | zero => exact (hcl _ _ (hN a) (hN 0)).1
+  | succ b ih => rw [natLitVal_succ, (hcl _ _ (hN a) (hN b)).2, ih]; rfl
+
+/-- `Nat.sub` on numerals (its successor clause reads `pred`'s closed form). -/
+theorem natOpS_sub (hops : NatOps env M) (hnh : NatHeads env M) {ci : ConstantInfo}
+    (hf : env.find? ConLeche.natSubName = some ci) (a b : Nat) :
+    app (app (M ConLeche.natSubName []) (natLitVal M a)) (natLitVal M b) =
+      natLitVal M (a - b) := by
+  have hs := natLitSupported_of_ops hops (by decide) hf
+  have hN := natLitS_mem hnh hs
+  obtain ⟨cip, hfp⟩ := natDep_of_ops hops (by decide) hf (n := ConLeche.natPredName) (by decide)
+  have hcl : ∀ x y, x ∈ˢ M natName [] → y ∈ˢ M natName [] →
+      app (app (M ConLeche.natSubName []) x) (M natZeroName []) = x ∧
+      app (app (M ConLeche.natSubName []) x) (app (M natSuccName []) y) =
+        app (M ConLeche.natPredName []) (app (app (M ConLeche.natSubName []) x) y) :=
+    fun x y hx hy => by
+      have h := natClauses hops (by decide) hf hx hy
+      simpa +decide [ConLeche.natOpEquations, natVars, setF] using h
+  induction b with
+  | zero => exact (hcl _ _ (hN a) (hN 0)).1
+  | succ b ih =>
+    rw [natLitVal_succ, (hcl _ _ (hN a) (hN b)).2, ih, natOpS_pred hops hnh hfp]
     rfl
 
-/-- `Nat.sub` on literal values. -/
-theorem natOpV_sub (m : EnvModel V env) (hops : NatOps m φ)
-    (hnh : NatHeads m φ)
-    {ci : ConstantInfo}
-    (hf : env.find? ConLeche.natSubName = some ci)
-    (ρ : Nat → V) :
-    ∀ a b : Nat,
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSubName φ))
-          (interp V ρ (natLit m φ a)))
-        (interp V ρ (natLit m φ b))
-      = interp V ρ (natLit m φ (a - b)) := by
-  obtain ⟨hg, hpins, -⟩ := hops ConLeche.natSubName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfc, hlpc⟩ := hdeps ConLeche.natSubName
-    (by decide)
-  obtain ⟨_, hfp, hlpp⟩ := hdeps ConLeche.natPredName
-    (by decide)
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hs
-  have hKc : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natSubName [])
-      = some (m.acval ConLeche.natSubName φ) :=
-    fun d => denote_levelless_const hfc
-      hlpc
-  have hKp : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natPredName [])
-      = some (m.acval ConLeche.natPredName φ) :=
-    fun d => denote_levelless_const hfp
-      hlpp
-  have hKz : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natZeroName [])
-      = some (m.acval ConLeche.natZeroName φ) :=
-    fun d => denote_levelless_const hfZ
-      (show (ConstantInfo.ctorInfo cv0 i0 j0 T0).toConstantVal.levelParams
-        = [] from hlpZ)
-  have hKs : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natSuccName [])
-      = some (m.acval ConLeche.natSuccName φ) :=
-    fun d => denote_levelless_const hfS
-      (show (ConstantInfo.ctorInfo cv1 i1 j1 T1).toConstantVal.levelParams
-        = [] from hlpS)
-  have hzm := natLit_mem m hnh hs ρ 0
-  have h0 : ∀ x : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSubName φ)) x)
-        (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = x := by
-    intro x hx
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natSubName [])
-          (.fvar 0
-            (.const ConLeche.natName [])))
-        (.const ConLeche.natZeroName []),
-        .fvar 0 (.const ConLeche.natName [])))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natSubName φ) (.bvar 1))
-        (m.acval ConLeche.natZeroName φ))
-      (R := .bvar 1)
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar, hKz 2]
-          rfl)
-      (by rw [denote_fvar])
-      hx hzm
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natSubName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ] at h
-    exact h
-  have hS : ∀ x y : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      y ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSubName φ)) x)
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) y)
-      = SetTheory.app
-          (interp V ρ (m.acval ConLeche.natPredName φ))
-          (SetTheory.app (SetTheory.app
-            (interp V ρ (m.acval ConLeche.natSubName φ)) x) y) := by
-    intro x y hx hy
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natSubName [])
-          (.fvar 0
-            (.const ConLeche.natName [])))
-        (.app (.const ConLeche.natSuccName [])
-          (.fvar 1
-            (.const ConLeche.natName []))),
-        .app (.const ConLeche.natPredName [])
-          (.app (.app (.const ConLeche.natSubName [])
-            (.fvar 0
-              (.const ConLeche.natName [])))
-            (.fvar 1
-              (.const ConLeche.natName [])))))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natSubName φ) (.bvar 1))
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 0)))
-      (R := .app (m.acval ConLeche.natPredName φ)
-        (.app (.app (m.acval ConLeche.natSubName φ) (.bvar 1))
-          (.bvar 0)))
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar,
-            denote_app, hKs 2, denote_fvar]
-          rfl)
-      (by rw [denote_app, hKp 2, denote_app, denote_app, hKc 2,
-            denote_fvar, denote_fvar]
-          rfl)
-      hx hy
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natSubName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ,
-      acval_interp_closed m ConLeche.natPredName φ _ ρ] at h
-    exact h
-  refine natOpV_bin_of_clauses m (fun a b => a - b) (fun a => ?_)
-    (fun a b ih => ?_)
-  · exact h0 _ (natLit_mem m hnh hs ρ a)
-  · rw [hS _ _ (natLit_mem m hnh hs ρ a)
-        (natLit_mem m hnh hs ρ b), ih,
-      natOpV_pred m hops hnh hfp ρ (a - b)]
-    rfl
+/-- `Nat.mul` on numerals (its successor clause reads `add`'s closed form). -/
+theorem natOpS_mul (hops : NatOps env M) (hnh : NatHeads env M) {ci : ConstantInfo}
+    (hf : env.find? ConLeche.natMulName = some ci) (a b : Nat) :
+    app (app (M ConLeche.natMulName []) (natLitVal M a)) (natLitVal M b) =
+      natLitVal M (a * b) := by
+  have hs := natLitSupported_of_ops hops (by decide) hf
+  have hN := natLitS_mem hnh hs
+  obtain ⟨cia, hfa⟩ := natDep_of_ops hops (by decide) hf (n := ConLeche.natAddName) (by decide)
+  have hcl : ∀ x y, x ∈ˢ M natName [] → y ∈ˢ M natName [] →
+      app (app (M ConLeche.natMulName []) x) (M natZeroName []) = M natZeroName [] ∧
+      app (app (M ConLeche.natMulName []) x) (app (M natSuccName []) y) =
+        app (app (M ConLeche.natAddName []) (app (app (M ConLeche.natMulName []) x) y)) x :=
+    fun x y hx hy => by
+      have h := natClauses hops (by decide) hf hx hy
+      simpa +decide [ConLeche.natOpEquations, natVars, setF] using h
+  induction b with
+  | zero => exact (hcl _ _ (hN a) (hN 0)).1
+  | succ b ih =>
+    rw [natLitVal_succ, (hcl _ _ (hN a) (hN b)).2, ih, natOpS_add hops hnh hfa, Nat.mul_succ]
 
-/-- `Nat.mul` on literal values. -/
-theorem natOpV_mul (m : EnvModel V env) (hops : NatOps m φ)
-    (hnh : NatHeads m φ)
-    {ci : ConstantInfo}
-    (hf : env.find? ConLeche.natMulName = some ci)
-    (ρ : Nat → V) :
-    ∀ a b : Nat,
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natMulName φ))
-          (interp V ρ (natLit m φ a)))
-        (interp V ρ (natLit m φ b))
-      = interp V ρ (natLit m φ (a * b)) := by
-  obtain ⟨hg, hpins, -⟩ := hops ConLeche.natMulName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfc, hlpc⟩ := hdeps ConLeche.natMulName
-    (by decide)
-  obtain ⟨_, hfa, hlpa⟩ := hdeps ConLeche.natAddName
-    (by decide)
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hs
-  have hKc : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natMulName [])
-      = some (m.acval ConLeche.natMulName φ) :=
-    fun d => denote_levelless_const hfc
-      hlpc
-  have hKa : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natAddName [])
-      = some (m.acval ConLeche.natAddName φ) :=
-    fun d => denote_levelless_const hfa
-      hlpa
-  have hKz : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natZeroName [])
-      = some (m.acval ConLeche.natZeroName φ) :=
-    fun d => denote_levelless_const hfZ
-      (show (ConstantInfo.ctorInfo cv0 i0 j0 T0).toConstantVal.levelParams
-        = [] from hlpZ)
-  have hKs : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natSuccName [])
-      = some (m.acval ConLeche.natSuccName φ) :=
-    fun d => denote_levelless_const hfS
-      (show (ConstantInfo.ctorInfo cv1 i1 j1 T1).toConstantVal.levelParams
-        = [] from hlpS)
-  have hzm := natLit_mem m hnh hs ρ 0
-  have h0 : ∀ x : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natMulName φ)) x)
-        (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = interp V ρ (m.acval ConLeche.natZeroName φ) := by
-    intro x hx
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natMulName [])
-          (.fvar 0
-            (.const ConLeche.natName [])))
-        (.const ConLeche.natZeroName []),
-        .const ConLeche.natZeroName []))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natMulName φ) (.bvar 1))
-        (m.acval ConLeche.natZeroName φ))
-      (R := m.acval ConLeche.natZeroName φ)
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar, hKz 2]
-          rfl)
-      (hKz 2)
-      hx hzm
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natMulName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ] at h
-    exact h
-  have hS : ∀ x y : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      y ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natMulName φ)) x)
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) y)
-      = SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natAddName φ))
-          (SetTheory.app (SetTheory.app
-            (interp V ρ (m.acval ConLeche.natMulName φ)) x) y)) x := by
-    intro x y hx hy
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natMulName [])
-          (.fvar 0
-            (.const ConLeche.natName [])))
-        (.app (.const ConLeche.natSuccName [])
-          (.fvar 1
-            (.const ConLeche.natName []))),
-        .app (.app (.const ConLeche.natAddName [])
-          (.app (.app (.const ConLeche.natMulName [])
-            (.fvar 0
-              (.const ConLeche.natName [])))
-            (.fvar 1
-              (.const ConLeche.natName []))))
-          (.fvar 0
-            (.const ConLeche.natName []))))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natMulName φ) (.bvar 1))
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 0)))
-      (R := .app (.app (m.acval ConLeche.natAddName φ)
-        (.app (.app (m.acval ConLeche.natMulName φ) (.bvar 1))
-          (.bvar 0))) (.bvar 1))
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar,
-            denote_app, hKs 2, denote_fvar]
-          rfl)
-      (by simp only [denote_app, hKa 2, hKc 2, denote_fvar]; rfl)
-      hx hy
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natMulName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ,
-      acval_interp_closed m ConLeche.natAddName φ _ ρ] at h
-    exact h
-  refine natOpV_bin_of_clauses m (fun a b => a * b) (fun a => ?_)
-    (fun a b ih => ?_)
-  · exact h0 _ (natLit_mem m hnh hs ρ a)
-  · rw [hS _ _ (natLit_mem m hnh hs ρ a)
-        (natLit_mem m hnh hs ρ b), ih,
-      natOpV_add m hops hnh hfa ρ (a * b) a]
-    rfl
+/-- `Nat.pow` on numerals (its successor clause reads `mul`'s closed form). -/
+theorem natOpS_pow (hops : NatOps env M) (hnh : NatHeads env M) {ci : ConstantInfo}
+    (hf : env.find? ConLeche.natPowName = some ci) (a b : Nat) :
+    app (app (M ConLeche.natPowName []) (natLitVal M a)) (natLitVal M b) =
+      natLitVal M (a ^ b) := by
+  have hs := natLitSupported_of_ops hops (by decide) hf
+  have hN := natLitS_mem hnh hs
+  obtain ⟨cim, hfm⟩ := natDep_of_ops hops (by decide) hf (n := ConLeche.natMulName) (by decide)
+  have hcl : ∀ x y, x ∈ˢ M natName [] → y ∈ˢ M natName [] →
+      app (app (M ConLeche.natPowName []) x) (M natZeroName []) =
+        app (M natSuccName []) (M natZeroName []) ∧
+      app (app (M ConLeche.natPowName []) x) (app (M natSuccName []) y) =
+        app (app (M ConLeche.natMulName []) (app (app (M ConLeche.natPowName []) x) y)) x :=
+    fun x y hx hy => by
+      have h := natClauses hops (by decide) hf hx hy
+      simpa +decide [ConLeche.natOpEquations, natVars, setF] using h
+  induction b with
+  | zero => exact (hcl _ _ (hN a) (hN 0)).1
+  | succ b ih =>
+    rw [natLitVal_succ, (hcl _ _ (hN a) (hN b)).2, ih, natOpS_mul hops hnh hfm, Nat.pow_succ]
 
-/-- `Nat.pow` on literal values. -/
-theorem natOpV_pow (m : EnvModel V env) (hops : NatOps m φ)
-    (hnh : NatHeads m φ)
-    {ci : ConstantInfo}
-    (hf : env.find? ConLeche.natPowName = some ci)
-    (ρ : Nat → V) :
-    ∀ a b : Nat,
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natPowName φ))
-          (interp V ρ (natLit m φ a)))
-        (interp V ρ (natLit m φ b))
-      = interp V ρ (natLit m φ (a ^ b)) := by
-  obtain ⟨hg, hpins, -⟩ := hops ConLeche.natPowName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfc, hlpc⟩ := hdeps ConLeche.natPowName
-    (by decide)
-  obtain ⟨_, hfm, hlpm⟩ := hdeps ConLeche.natMulName
-    (by decide)
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hs
-  have hKc : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natPowName [])
-      = some (m.acval ConLeche.natPowName φ) :=
-    fun d => denote_levelless_const hfc
-      hlpc
-  have hKm : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natMulName [])
-      = some (m.acval ConLeche.natMulName φ) :=
-    fun d => denote_levelless_const hfm
-      hlpm
-  have hKz : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natZeroName [])
-      = some (m.acval ConLeche.natZeroName φ) :=
-    fun d => denote_levelless_const hfZ
-      (show (ConstantInfo.ctorInfo cv0 i0 j0 T0).toConstantVal.levelParams
-        = [] from hlpZ)
-  have hKs : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natSuccName [])
-      = some (m.acval ConLeche.natSuccName φ) :=
-    fun d => denote_levelless_const hfS
-      (show (ConstantInfo.ctorInfo cv1 i1 j1 T1).toConstantVal.levelParams
-        = [] from hlpS)
-  have hzm := natLit_mem m hnh hs ρ 0
-  have h0 : ∀ x : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natPowName φ)) x)
-        (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ))
-          (interp V ρ (m.acval ConLeche.natZeroName φ)) := by
-    intro x hx
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natPowName [])
-          (.fvar 0
-            (.const ConLeche.natName [])))
-        (.const ConLeche.natZeroName []),
-        .app (.const ConLeche.natSuccName [])
-          (.const ConLeche.natZeroName [])))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natPowName φ) (.bvar 1))
-        (m.acval ConLeche.natZeroName φ))
-      (R := .app (m.acval ConLeche.natSuccName φ)
-        (m.acval ConLeche.natZeroName φ))
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar, hKz 2]
-          rfl)
-      (by rw [denote_app, hKs 2, hKz 2]; rfl)
-      hx hzm
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natPowName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ] at h
-    exact h
-  have hS : ∀ x y : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      y ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natPowName φ)) x)
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) y)
-      = SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natMulName φ))
-          (SetTheory.app (SetTheory.app
-            (interp V ρ (m.acval ConLeche.natPowName φ)) x) y)) x := by
-    intro x y hx hy
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natPowName [])
-          (.fvar 0
-            (.const ConLeche.natName [])))
-        (.app (.const ConLeche.natSuccName [])
-          (.fvar 1
-            (.const ConLeche.natName []))),
-        .app (.app (.const ConLeche.natMulName [])
-          (.app (.app (.const ConLeche.natPowName [])
-            (.fvar 0
-              (.const ConLeche.natName [])))
-            (.fvar 1
-              (.const ConLeche.natName []))))
-          (.fvar 0
-            (.const ConLeche.natName []))))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natPowName φ) (.bvar 1))
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 0)))
-      (R := .app (.app (m.acval ConLeche.natMulName φ)
-        (.app (.app (m.acval ConLeche.natPowName φ) (.bvar 1))
-          (.bvar 0))) (.bvar 1))
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar,
-            denote_app, hKs 2, denote_fvar]
-          rfl)
-      (by simp only [denote_app, hKm 2, hKc 2, denote_fvar]; rfl)
-      hx hy
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natPowName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ,
-      acval_interp_closed m ConLeche.natMulName φ _ ρ] at h
-    exact h
-  refine natOpV_bin_of_clauses m (fun a b => a ^ b) (fun a => ?_)
-    (fun a b ih => ?_)
-  · exact h0 _ (natLit_mem m hnh hs ρ a)
-  · rw [hS _ _ (natLit_mem m hnh hs ρ a)
-        (natLit_mem m hnh hs ρ b), ih,
-      natOpV_mul m hops hnh hfm ρ (a ^ b) a]
-    rfl
-
-/-- `Nat.beq` on literal values. -/
-theorem natOpV_beq (m : EnvModel V env) (hops : NatOps m φ)
-    (hnh : NatHeads m φ)
-    {ci : ConstantInfo}
-    (hf : env.find? ConLeche.natBeqName = some ci)
-    (ρ : Nat → V) :
-    ∀ a b : Nat,
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natBeqName φ))
-          (interp V ρ (natLit m φ a)))
-        (interp V ρ (natLit m φ b))
-      = interp V ρ (m.acval
-          (if a = b then ConLeche.boolTrueName else ConLeche.boolFalseName)
-          φ) := by
-  obtain ⟨hg, hpins, -⟩ := hops ConLeche.natBeqName (by decide) ci hf
-  obtain ⟨hs, -, hbool⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨⟨ciT, hfT, hlpT⟩, ⟨ciF, hfF, hlpF⟩⟩ := hbool (Or.inl rfl)
-  obtain ⟨_, hfc, hlpc⟩ := hdeps ConLeche.natBeqName
-    (by decide)
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hs
-  have hKc : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natBeqName [])
-      = some (m.acval ConLeche.natBeqName φ) :=
-    fun d => denote_levelless_const hfc
-      hlpc
-  have hKz : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natZeroName [])
-      = some (m.acval ConLeche.natZeroName φ) :=
-    fun d => denote_levelless_const hfZ
-      (show (ConstantInfo.ctorInfo cv0 i0 j0 T0).toConstantVal.levelParams
-        = [] from hlpZ)
-  have hKs : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natSuccName [])
-      = some (m.acval ConLeche.natSuccName φ) :=
-    fun d => denote_levelless_const hfS
-      (show (ConstantInfo.ctorInfo cv1 i1 j1 T1).toConstantVal.levelParams
-        = [] from hlpS)
-  have hKT : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.boolTrueName [])
-      = some (m.acval ConLeche.boolTrueName φ) :=
-    fun d => denote_levelless_const hfT hlpT
-  have hKF : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.boolFalseName [])
-      = some (m.acval ConLeche.boolFalseName φ) :=
-    fun d => denote_levelless_const hfF hlpF
-  have hzm := natLit_mem m hnh hs ρ 0
-  -- the four clauses at values
-  have h00 : SetTheory.app (SetTheory.app
-      (interp V ρ (m.acval ConLeche.natBeqName φ))
-      (interp V ρ (m.acval ConLeche.natZeroName φ)))
-      (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = interp V ρ (m.acval ConLeche.boolTrueName φ) := by
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natBeqName [])
-          (.const ConLeche.natZeroName []))
-        (.const ConLeche.natZeroName []),
-        .const ConLeche.boolTrueName []))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natBeqName φ)
-        (m.acval ConLeche.natZeroName φ))
-        (m.acval ConLeche.natZeroName φ))
-      (R := m.acval ConLeche.boolTrueName φ)
-      (by rw [denote_app, denote_app, hKc 2, hKz 2]; rfl)
-      (hKT 2) hzm hzm
-    simp only [interp_app,
-      acval_interp_closed m ConLeche.natBeqName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ,
-      acval_interp_closed m ConLeche.boolTrueName φ _ ρ] at h
-    exact h
-  have h0S : ∀ y : V,
-      y ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-        (interp V ρ (m.acval ConLeche.natBeqName φ))
-        (interp V ρ (m.acval ConLeche.natZeroName φ)))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) y)
-      = interp V ρ (m.acval ConLeche.boolFalseName φ) := by
-    intro y hy
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natBeqName [])
-          (.const ConLeche.natZeroName []))
-        (.app (.const ConLeche.natSuccName [])
-          (.fvar 1 (.const ConLeche.natName []))),
-        .const ConLeche.boolFalseName []))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natBeqName φ)
-        (m.acval ConLeche.natZeroName φ))
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 0)))
-      (R := m.acval ConLeche.boolFalseName φ)
-      (by rw [denote_app, denote_app, hKc 2, hKz 2, denote_app,
-            hKs 2, denote_fvar]
-          rfl)
-      (hKF 2) hzm hy
-    simp only [interp_app, interp_bvar, cons_zero,
-      acval_interp_closed m ConLeche.natBeqName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ,
-      acval_interp_closed m ConLeche.boolFalseName φ _ ρ] at h
-    exact h
-  have hS0 : ∀ x : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-        (interp V ρ (m.acval ConLeche.natBeqName φ))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) x))
-        (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = interp V ρ (m.acval ConLeche.boolFalseName φ) := by
-    intro x hx
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natBeqName [])
-          (.app (.const ConLeche.natSuccName [])
-            (.fvar 0
-              (.const ConLeche.natName []))))
-        (.const ConLeche.natZeroName []),
-        .const ConLeche.boolFalseName []))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natBeqName φ)
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 1)))
-        (m.acval ConLeche.natZeroName φ))
-      (R := m.acval ConLeche.boolFalseName φ)
-      (by rw [denote_app, denote_app, hKc 2, denote_app, hKs 2,
-            denote_fvar, hKz 2]
-          rfl)
-      (hKF 2) hx hzm
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natBeqName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ,
-      acval_interp_closed m ConLeche.boolFalseName φ _ ρ] at h
-    exact h
-  have hSS : ∀ x y : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      y ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-        (interp V ρ (m.acval ConLeche.natBeqName φ))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) x))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) y)
-      = SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natBeqName φ)) x) y := by
-    intro x y hx hy
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natBeqName [])
-          (.app (.const ConLeche.natSuccName [])
-            (.fvar 0
-              (.const ConLeche.natName []))))
-        (.app (.const ConLeche.natSuccName [])
-          (.fvar 1 (.const ConLeche.natName []))),
-        .app (.app (.const ConLeche.natBeqName [])
-          (.fvar 0 (.const ConLeche.natName [])))
-          (.fvar 1 (.const ConLeche.natName []))))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natBeqName φ)
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 1)))
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 0)))
-      (R := .app (.app (m.acval ConLeche.natBeqName φ) (.bvar 1))
-        (.bvar 0))
-      (by rw [denote_app, denote_app, hKc 2, denote_app, hKs 2,
-            denote_fvar, denote_app, hKs 2, denote_fvar]
-          rfl)
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar,
-            denote_fvar]
-          rfl)
-      hx hy
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natBeqName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ] at h
-    exact h
-  intro a
-  induction a with
+/-- `Nat.beq` on numerals: the stored `Bool` constructor of the comparison. -/
+theorem natOpS_beq (hops : NatOps env M) (hnh : NatHeads env M) {ci : ConstantInfo}
+    (hf : env.find? ConLeche.natBeqName = some ci) (a b : Nat) :
+    app (app (M ConLeche.natBeqName []) (natLitVal M a)) (natLitVal M b) =
+      M (if a = b then boolTrueName else boolFalseName) [] := by
+  have hs := natLitSupported_of_ops hops (by decide) hf
+  have hN := natLitS_mem hnh hs
+  have hcl : ∀ x y, x ∈ˢ M natName [] → y ∈ˢ M natName [] →
+      app (app (M ConLeche.natBeqName []) (M natZeroName [])) (M natZeroName []) =
+        M boolTrueName [] ∧
+      app (app (M ConLeche.natBeqName []) (M natZeroName [])) (app (M natSuccName []) y) =
+        M boolFalseName [] ∧
+      app (app (M ConLeche.natBeqName []) (app (M natSuccName []) x)) (M natZeroName []) =
+        M boolFalseName [] ∧
+      app (app (M ConLeche.natBeqName []) (app (M natSuccName []) x))
+          (app (M natSuccName []) y) =
+        app (app (M ConLeche.natBeqName []) x) y :=
+    fun x y hx hy => by
+      have h := natClauses hops (by decide) hf hx hy
+      simpa +decide [ConLeche.natOpEquations, natVars, setF] using h
+  induction a generalizing b with
   | zero =>
-    intro b
     match b with
-    | 0 => rw [natLit_zero]; exact h00
+    | 0 => exact (hcl _ _ (hN 0) (hN 0)).1
     | b + 1 =>
-      rw [natLit_zero, natLit_succ, interp_app,
-        h0S _ (natLit_mem m hnh hs ρ b), ite_eq_right (by omega)]
+      rw [natLitVal_succ, natLitVal_zero, (hcl _ _ (hN 0) (hN b)).2.1, ite_eq_right (by omega)]
   | succ a ih =>
-    intro b
     match b with
     | 0 =>
-      rw [natLit_zero, natLit_succ, interp_app,
-        hS0 _ (natLit_mem m hnh hs ρ a), ite_eq_right (by omega)]
+      rw [natLitVal_succ, natLitVal_zero, (hcl _ _ (hN a) (hN 0)).2.2.1, ite_eq_right (by omega)]
     | b + 1 =>
-      rw [natLit_succ, natLit_succ, interp_app, interp_app,
-        hSS _ _ (natLit_mem m hnh hs ρ a)
-          (natLit_mem m hnh hs ρ b), ih b]
-      by_cases hab : a = b
-      · rw [ite_eq_left hab, ite_eq_left (by omega)]
-      · rw [ite_eq_right hab, ite_eq_right (by omega)]
+      rw [natLitVal_succ, natLitVal_succ, (hcl _ _ (hN a) (hN b)).2.2.2, ih b]
+      simp only [Nat.add_right_cancel_iff]
 
-/-- `Nat.ble` on literal values. -/
-theorem natOpV_ble (m : EnvModel V env) (hops : NatOps m φ)
-    (hnh : NatHeads m φ)
-    {ci : ConstantInfo}
-    (hf : env.find? ConLeche.natBleName = some ci)
-    (ρ : Nat → V) :
-    ∀ a b : Nat,
-      SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natBleName φ))
-          (interp V ρ (natLit m φ a)))
-        (interp V ρ (natLit m φ b))
-      = interp V ρ (m.acval
-          (if a ≤ b then ConLeche.boolTrueName else ConLeche.boolFalseName)
-          φ) := by
-  obtain ⟨hg, hpins, -⟩ := hops ConLeche.natBleName (by decide) ci hf
-  obtain ⟨hs, -, hbool⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨⟨ciT, hfT, hlpT⟩, ⟨ciF, hfF, hlpF⟩⟩ :=
-    hbool (Or.inr (Or.inl rfl))
-  obtain ⟨_, hfc, hlpc⟩ := hdeps ConLeche.natBleName
-    (by decide)
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hs
-  have hKc : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natBleName [])
-      = some (m.acval ConLeche.natBleName φ) :=
-    fun d => denote_levelless_const hfc
-      hlpc
-  have hKz : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natZeroName [])
-      = some (m.acval ConLeche.natZeroName φ) :=
-    fun d => denote_levelless_const hfZ
-      (show (ConstantInfo.ctorInfo cv0 i0 j0 T0).toConstantVal.levelParams
-        = [] from hlpZ)
-  have hKs : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.natSuccName [])
-      = some (m.acval ConLeche.natSuccName φ) :=
-    fun d => denote_levelless_const hfS
-      (show (ConstantInfo.ctorInfo cv1 i1 j1 T1).toConstantVal.levelParams
-        = [] from hlpS)
-  have hKT : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.boolTrueName [])
-      = some (m.acval ConLeche.boolTrueName φ) :=
-    fun d => denote_levelless_const hfT hlpT
-  have hKF : ∀ d : Nat, denote m.acval env φ d
-      (.const ConLeche.boolFalseName [])
-      = some (m.acval ConLeche.boolFalseName φ) :=
-    fun d => denote_levelless_const hfF hlpF
-  have hzm := natLit_mem m hnh hs ρ 0
-  have h0y : ∀ y : V,
-      y ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-        (interp V ρ (m.acval ConLeche.natBleName φ))
-        (interp V ρ (m.acval ConLeche.natZeroName φ))) y
-      = interp V ρ (m.acval ConLeche.boolTrueName φ) := by
-    intro y hy
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natBleName [])
-          (.const ConLeche.natZeroName []))
-        (.fvar 1 (.const ConLeche.natName [])),
-        .const ConLeche.boolTrueName []))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natBleName φ)
-        (m.acval ConLeche.natZeroName φ)) (.bvar 0))
-      (R := m.acval ConLeche.boolTrueName φ)
-      (by rw [denote_app, denote_app, hKc 2, hKz 2, denote_fvar]
-          rfl)
-      (hKT 2) hzm hy
-    simp only [interp_app, interp_bvar, cons_zero,
-      acval_interp_closed m ConLeche.natBleName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ,
-      acval_interp_closed m ConLeche.boolTrueName φ _ ρ] at h
-    exact h
-  have hS0 : ∀ x : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-        (interp V ρ (m.acval ConLeche.natBleName φ))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) x))
-        (interp V ρ (m.acval ConLeche.natZeroName φ))
-      = interp V ρ (m.acval ConLeche.boolFalseName φ) := by
-    intro x hx
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natBleName [])
-          (.app (.const ConLeche.natSuccName [])
-            (.fvar 0
-              (.const ConLeche.natName []))))
-        (.const ConLeche.natZeroName []),
-        .const ConLeche.boolFalseName []))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natBleName φ)
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 1)))
-        (m.acval ConLeche.natZeroName φ))
-      (R := m.acval ConLeche.boolFalseName φ)
-      (by rw [denote_app, denote_app, hKc 2, denote_app, hKs 2,
-            denote_fvar, hKz 2]
-          rfl)
-      (hKF 2) hx hzm
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natBleName φ _ ρ,
-      acval_interp_closed m ConLeche.natZeroName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ,
-      acval_interp_closed m ConLeche.boolFalseName φ _ ρ] at h
-    exact h
-  have hSS : ∀ x y : V,
-      x ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      y ∈ˢ interp V ρ (m.acval ConLeche.natName φ) →
-      SetTheory.app (SetTheory.app
-        (interp V ρ (m.acval ConLeche.natBleName φ))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) x))
-        (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natSuccName φ)) y)
-      = SetTheory.app (SetTheory.app
-          (interp V ρ (m.acval ConLeche.natBleName φ)) x) y := by
-    intro x y hx hy
-    have h := natEq_value m hops (by decide) hf
-      (eq := (.app (.app (.const ConLeche.natBleName [])
-          (.app (.const ConLeche.natSuccName [])
-            (.fvar 0
-              (.const ConLeche.natName []))))
-        (.app (.const ConLeche.natSuccName [])
-          (.fvar 1 (.const ConLeche.natName []))),
-        .app (.app (.const ConLeche.natBleName [])
-          (.fvar 0 (.const ConLeche.natName [])))
-          (.fvar 1 (.const ConLeche.natName []))))
-      (by decide)
-      (L := .app (.app (m.acval ConLeche.natBleName φ)
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 1)))
-        (.app (m.acval ConLeche.natSuccName φ) (.bvar 0)))
-      (R := .app (.app (m.acval ConLeche.natBleName φ) (.bvar 1))
-        (.bvar 0))
-      (by rw [denote_app, denote_app, hKc 2, denote_app, hKs 2,
-            denote_fvar, denote_app, hKs 2, denote_fvar]
-          rfl)
-      (by rw [denote_app, denote_app, hKc 2, denote_fvar,
-            denote_fvar]
-          rfl)
-      hx hy
-    simp only [interp_app, interp_bvar, cons_succ, cons_zero,
-      acval_interp_closed m ConLeche.natBleName φ _ ρ,
-      acval_interp_closed m ConLeche.natSuccName φ _ ρ] at h
-    exact h
-  intro a
-  induction a with
+/-- `Nat.ble` on numerals. -/
+theorem natOpS_ble (hops : NatOps env M) (hnh : NatHeads env M) {ci : ConstantInfo}
+    (hf : env.find? ConLeche.natBleName = some ci) (a b : Nat) :
+    app (app (M ConLeche.natBleName []) (natLitVal M a)) (natLitVal M b) =
+      M (if a ≤ b then boolTrueName else boolFalseName) [] := by
+  have hs := natLitSupported_of_ops hops (by decide) hf
+  have hN := natLitS_mem hnh hs
+  have hcl : ∀ x y, x ∈ˢ M natName [] → y ∈ˢ M natName [] →
+      app (app (M ConLeche.natBleName []) (M natZeroName [])) y = M boolTrueName [] ∧
+      app (app (M ConLeche.natBleName []) (app (M natSuccName []) x)) (M natZeroName []) =
+        M boolFalseName [] ∧
+      app (app (M ConLeche.natBleName []) (app (M natSuccName []) x))
+          (app (M natSuccName []) y) =
+        app (app (M ConLeche.natBleName []) x) y :=
+    fun x y hx hy => by
+      have h := natClauses hops (by decide) hf hx hy
+      simpa +decide [ConLeche.natOpEquations, natVars, setF] using h
+  induction a generalizing b with
   | zero =>
-    intro b
-    rw [natLit_zero, h0y _ (natLit_mem m hnh hs ρ b),
-      ite_eq_left (Nat.zero_le b)]
+    rw [natLitVal_zero, (hcl _ _ (hN 0) (hN b)).1, ite_eq_left (Nat.zero_le b)]
   | succ a ih =>
-    intro b
     match b with
     | 0 =>
-      rw [natLit_zero, natLit_succ, interp_app,
-        hS0 _ (natLit_mem m hnh hs ρ a), ite_eq_right (by omega)]
+      rw [natLitVal_succ, natLitVal_zero, (hcl _ _ (hN a) (hN 0)).2.1, ite_eq_right (by omega)]
     | b + 1 =>
-      rw [natLit_succ, natLit_succ, interp_app, interp_app,
-        hSS _ _ (natLit_mem m hnh hs ρ a)
-          (natLit_mem m hnh hs ρ b), ih b]
-      by_cases hab : a ≤ b
-      · rw [ite_eq_left hab, ite_eq_left (by omega)]
-      · rw [ite_eq_right hab, ite_eq_right (by omega)]
+      rw [natLitVal_succ, natLitVal_succ, (hcl _ _ (hN a) (hN b)).2.2, ih b]
+      simp only [Nat.add_le_add_iff_right]
 
 end ConLeche.Model

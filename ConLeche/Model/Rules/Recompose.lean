@@ -1,97 +1,53 @@
 module
 
 public import ConLeche.Model.Rules.Inputs
-public import ConLeche.Model.ClaimsIO
+public import ConLeche.Model.Claims
 import ConLeche.Model.Rules.Sound
-import ConLeche.Model.CtxOkKit
 import ConLeche.Verify.Rules.Bridge
 
 public section
 
 /-!
-# The recomposition: `checkSoundAtP5` through the rules tier (task #305)
+# The recomposition over `eval`: the five claims through the rules tier (task NOTERM, wave B)
 
-The five claims of `Model/Claims*.lean` about the knot, assembled from
-the bridge (`Verify/Rules/Bridge.lean`: run ⇒ derivation) and the
-soundness (`Model/Rules/Sound.lean`: derivation ⇒ P currency).  Each
-claim is a few lines: bridge the run, apply the soundness at the
-claim's premises, identify the claim's reading with the existence
-form's by `Option.some.inj`.
-
-The recomposition — bridge ∘ soundness — IS the theorem the
-declaration fold consumes, under the landed names, with the rules
-tier's environment inputs (`RulesInputs`, `Model/Rules/Inputs.lean`)
-as its hypothesis; `Model/Tiers.lean` above adds the run-stated
-readability facts the fold's consumers read.
-
-**The two literal rows** (`RulesInputs.nat_succ`, `.nat_op`) are
-fields like the other seven, proved in `Model/NatStep.lean` from
-`EnvModelM.nat_ops`/`div_mod`, which is where the content lives.
+`Model/Rules/Recompose.lean` on the new claims: bridge the run to a derivation
+(`Verify/Rules/Bridge.lean`), apply the derivation's soundness (`Model/Rules/Sound.lean`) at
+the claim's premises.  There is no reading to identify: each claim is the motive's
+conclusion at its valuation.
 -/
 
 namespace ConLeche.Model.Rules
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name ρ₀)
+open ConLeche.Model (WhnfCoreClaim WhnfClaim DefEqClaim InferClaim InferClaimIO)
 open ConLeche.Rules
 
 universe w
 
-variable {V : Type w} [SetTheory V] {env : Env}
-  {φ : Name → Nat}
+variable {V : Type w} [SetTheory V] {env : Env} {φ : Name → Nat}
 
-/-- **The P soundness at one environment — the five claims.**
-Recomposed from the bridge and the rules soundness; the
-statement is the one the declaration fold and the install rows have
-always consumed. -/
-theorem checkSoundAtP5
-    {m : EnvModel V env} (h : RulesInputs V m φ) :
-    WhnfCoreClaim m φ ∧ WhnfClaim m φ ∧ DefEqClaim m φ ∧ InferClaim m φ ∧
-      InferClaimIO m φ := by
-  have hin : RulesInputs V m φ := h
+/-- **The soundness at one environment — the five claims**, recomposed from the bridge and the
+rules soundness. -/
+theorem checkSoundAtP5 (m : EnvModel V env) (h : RulesInputs m φ) :
+    WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
+      InferClaim env m.M φ ∧ InferClaimIO env m.M φ := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro d e e' Δa hrun hws hb hLb ea ea' hC hea hea' hok
-    obtain ⟨-, -, ea'', hea'', hs⟩ :=
-      red_sound hin (whnfCore_bridge hrun) ⟨hws, hb, hLb⟩ hC.toS hea
-    rw [hea''] at hea'
-    cases hea'
-    exact ⟨fun ρ hρ hne => (hs ρ hρ (hC.leavesGr hρ) (hok ρ hρ) hne).1,
-      fun ρ hρ hne => (hs ρ hρ (hC.leavesGr hρ) (hok ρ hρ) hne).2⟩
-  · intro d e e' Δa hrun hws hb hLb ea ea' hC hea hea' hok
-    obtain ⟨-, -, ea'', hea'', hs⟩ :=
-      red_sound hin (whnf_bridge hrun) ⟨hws, hb, hLb⟩ hC.toS hea
-    rw [hea''] at hea'
-    cases hea'
-    exact ⟨fun ρ hρ hne => (hs ρ hρ (hC.leavesGr hρ) (hok ρ hρ) hne).1,
-      fun ρ hρ hne => (hs ρ hρ (hC.leavesGr hρ) (hok ρ hρ) hne).2⟩
-  · intro d a b Δa hrun hwa hba hLa hwb hbb hLb aa ba hCa hCb haa hba' hga hgb ρ hρ
-    exact defeq_sound hin (isDefEqCore_bridge hrun) ⟨hwa, hba, hLa⟩
-      ⟨hwb, hbb, hLb⟩ hCa.toS hCb.toS haa hba' ρ hρ (hCa.leavesGr hρ)
-      (hCb.leavesGr hρ) (hga ρ hρ) (hgb ρ hρ)
-  · intro d e t Δa hrun hws hb hLb ea ta hC hea hta
-    obtain ⟨-, -, ta', hta', hs⟩ :=
-      infer_sound hin (inferTypeCore_bridge hrun) ⟨hws, hb, hLb⟩ hC.toS hea
-    rw [hta'] at hta
-    cases hta
-    exact ⟨fun ρ hρ => (hs ρ hρ (hC.leavesGr hρ)).1,
-      fun ρ hρ => (hs ρ hρ (hC.leavesGr hρ)).2.1,
-      fun ρ hρ => (hs ρ hρ (hC.leavesGr hρ)).2.2⟩
-  · intro d e t Δa hrun hws hb hLb ea ta hC hea hta hok
-    obtain ⟨-, -, ta', hta', hs⟩ :=
-      infer_sound hin (inferTypeIO_bridge hrun) ⟨hws, hb, hLb⟩ hC.toS hea
-    rw [hta'] at hta
-    cases hta
-    exact fun ρ hρ => (hs ρ hρ (hC.leavesGr hρ) (hok ρ hρ)).1
+  · intro d e e' hrun hf σ hσ hg hne
+    exact (red_sound m h (whnfCore_bridge hrun) hf).2.2 σ hσ hg hne
+  · intro d e e' hrun hf σ hσ hg hne
+    exact (red_sound m h (whnf_bridge hrun) hf).2.2 σ hσ hg hne
+  · intro d a b hrun hfa hfb σ hσa hσb hga hgb hna hnb
+    exact defeq_sound m h (isDefEqCore_bridge hrun) hfa hfb σ hσa hσb hga hgb hna hnb
+  · intro d e t hrun hf σ hσ
+    exact (infer_sound m h (inferTypeCore_bridge hrun) hf).2.2 σ hσ
+  · intro d e t hrun hf σ hσ hg
+    exact ((infer_sound m h (inferTypeIO_bridge hrun) hf).2.2 σ hσ hg).1
 
-/-- The four sealed claims — the joint recomposition's
-first four conjuncts, kept under the landed name so every consumer
-stands verbatim. -/
-theorem checkSoundAt
-    {m : EnvModel V env} (h : RulesInputs V m φ) :
-    WhnfCoreClaim m φ ∧ WhnfClaim m φ ∧ DefEqClaim m φ ∧ InferClaim m φ :=
-  ⟨(checkSoundAtP5 h).1, (checkSoundAtP5 h).2.1, (checkSoundAtP5 h).2.2.1,
-    (checkSoundAtP5 h).2.2.2.1⟩
+/-- The four sealed claims. -/
+theorem checkSoundAt (m : EnvModel V env) (h : RulesInputs m φ) :
+    WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
+      InferClaim env m.M φ :=
+  ⟨(checkSoundAtP5 m h).1, (checkSoundAtP5 m h).2.1, (checkSoundAtP5 m h).2.2.1,
+    (checkSoundAtP5 m h).2.2.2.1⟩
 
 end ConLeche.Model.Rules

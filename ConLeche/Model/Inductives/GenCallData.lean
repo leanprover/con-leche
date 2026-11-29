@@ -6,29 +6,20 @@ public import ConLeche.Model.Inductives.GenNodeList
 public section
 
 /-!
-# A generated call, decoded (lane GENREC-B2)
+# A generated rule's constructor at its run (lane GENREC-B2; model-free remainder)
 
-`genCall_data` — a generated call of recursor `c`'s `j`-th rule
-(`genCallT` at `genIhdAV`) is, by construction, a recursive field `i` of
-the class's constructor `x` (its run `ClassCtorRun`): the declared fields
-opened at the rule's prefix, the datum's walked telescope instantiated at
-them, the field's `ih` telescope opened, the callee the family's recursor
-at the `ih`'s class; the target is the `ih`'s index readings and the field
-applied.
+`genCtor_at` — recursor `c`'s `j`-th constructor at the run: its class, the class's checked
+major and table entries, the generator's constructor `x` (`genCtorAt`) with its run
+(`ClassCtorRun`) and its generated rule.  The call's decoding (`genCall_data`) was a
+reading; on values a call is `genIhd` (`GenRecAssembly.lean`).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
+open ConLeche.Verify
 
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape BlockShape TargetMajor
   ClassGen ClassCtor ClassRead GenRecRun ClassMajorRun ClassCtorRun openPisAtFvars
   targetPiDomsWith pureOps mkFEnv NestState)
-
-universe w
-
-variable {V : Type w} [SetTheory V]
 
 section Decode
 
@@ -42,10 +33,10 @@ for it. -/
 theorem genCtor_at
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {c : Nat} (hc : c < (ConLeche.tgtRs out).length) {j : Nat}
-    (hj : j < (tgtMajor out c).ctors.length) :
+    (hj : j < ((out.getD c default).2.1).ctors.length) :
     ∃ cls M₀ nfs ctor x gen, R.rd.recCls[c]? = some cls ∧ cls < R.Ms.length ∧
       R.Ms₀[cls]? = some M₀ ∧ R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
-      tgtMajor out c = { M₀ with nfs := nfs } ∧
+      (out.getD c default).2.1 = { M₀ with nfs := nfs } ∧
       Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
         (R.keys.getD cls default) M₀) ∧
       ConLeche.targetMajorNfs (pureOps .verified) envC p (p.formers.map (·.type))
@@ -58,8 +49,8 @@ theorem genCtor_at
   have hi' : c < out.length := by simpa [ConLeche.tgtRs] using hc
   obtain ⟨rc, cls, cvG, rhss, M₀, nfs, hrc, hcl, hlt, hM₀, hMs, ho, -, hMR, hnfs⟩ :=
     genOut_cls R hi'
-  have hMeq : tgtMajor out c = { M₀ with nfs := nfs } := by
-    simp [tgtMajor, List.getD_eq_getElem?_getD, ho]
+  have hMeq : (out.getD c default).2.1 = { M₀ with nfs := nfs } := by
+    simp [List.getD_eq_getElem?_getD, ho]
   rw [hMeq] at hj
   obtain ⟨c', cvG', rhss', hc', -, -, ho', hr, -⟩ := genRecRun_at R hrc
   rw [hcl] at hc'
@@ -85,77 +76,6 @@ theorem genCtor_at
   show (R.ctors.getD (R.rd.recCls.getD c 0) []).getD j default = x
   rw [List.getD_eq_getElem?_getD (l := R.rd.recCls), hcl, Option.getD_some,
     List.getD_eq_getElem?_getD (l := R.ctors.getD cls []), hx, Option.getD_some]
-
-
-/-- **A generated call, decoded** (see the module docstring). -/
-theorem genCall_data
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
-      block out) {c : Nat} (hc : c < (ConLeche.tgtRs out).length) {j : Nat}
-    (hj : j < (tgtMajor out c).ctors.length)
-    (acval : Name → (Name → Nat) → Term) (ψ : Name → Nat)
-    (tup : Nat → List V → V) (ρ : Nat → V) {xs fs : List V} {v : V}
-    (hcall : genCallT tup ρ (fun c j => genIhdAV acval envC R.g R.rd ψ c j) xs c j fs v) :
-    ∃ (cls : Nat) (M₀ : TargetMajor) (nfs : List ConLeche.NestCtorNf) (ctor : ConstantVal × Nat)
-      (x : ClassCtor) (i tt tele : Nat) (fvsR : List Expr) (oR : Expr) (ws xsO : List Expr)
-      (leafO : Expr) (bs : List V),
-      R.rd.recCls[c]? = some cls ∧ cls < R.Ms.length ∧
-      R.Ms₀[cls]? = some M₀ ∧ R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
-      tgtMajor out c = { M₀ with nfs := nfs } ∧
-      Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
-        (R.keys.getD cls default) M₀) ∧
-      ConLeche.targetMajorNfs (pureOps .verified) envC p (p.formers.map (·.type))
-        M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs ∧
-      M₀.ctors[j]? = some ctor ∧ (R.ctors.getD cls [])[j]? = some x ∧
-      Nonempty (ClassCtorRun .verified envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) ∧
-      i < x.nF ∧ x.kinds.getD i .ordinary = .recursive tt tele ∧
-      openPisAtFvars x.nF x.tyD R.pre.length = some (fvsR, oR) ∧
-      targetPiDomsWith fvsR x.tyN = some ws ∧
-      openPisAtFvars tele (ws.getD i default) (R.pre.length + x.nF) = some (xsO, leafO) ∧
-      R.rd.recCls[genRecIdx R.rd tt]? = some tt ∧
-      genRecIdx R.rd tt < (ConLeche.tgtRs out).length ∧
-      SpineFit (consList (xs ++ fs) ρ) (readOpenedDoms acval envC ψ (R.pre.length + x.nF) xsO) bs ∧
-      v = tagged (genRecIdx R.rd tt) (tup (genRecIdx R.rd tt)
-          ((leafO.getAppArgs.drop (R.Ms.getD tt default).nPc).map fun e =>
-            interp V (consList bs (consList (xs ++ fs) ρ))
-              ((denote acval envC ψ (R.pre.length + x.nF + xsO.length) e).getD default)))
-        (interp V (consList bs (consList (xs ++ fs) ρ))
-          ((denote acval envC ψ (R.pre.length + x.nF + xsO.length)
-            (Expr.mkAppN (fvsR.getD i default) xsO)).getD default)) := by
-  obtain ⟨cls, M₀, nfs, ctor, x, gen, hcl, hlt, hM₀, hMs, hMeq, hMR, hnfs, hctor, hxj, hgx, hRc, hgen⟩ :=
-    genCtor_at R hc hj
-  obtain ⟨q, hq, bs, hbs, hv⟩ := hcall
-  simp only [genIhdAV, hgx] at hq
-  obtain ⟨⟨i, tt, tele⟩, hrec, rfl⟩ := List.mem_map.mp hq
-  obtain ⟨hi, hk⟩ := ConLeche.ClassGen.recs_mem (x := x) hrec
-  obtain ⟨fvsR, oR, ws, xsO₀, idx, rn, hop, hws, hih, hrn⟩ := ConLeche.classGenRule_ih hgen hi hk
-  have hpre : R.g.pre = R.pre := rfl
-  rw [hpre] at hop hih
-  have hih' := hih
-  unfold ConLeche.ClassGen.ihParts at hih'
-  obtain ⟨⟨xsO, leafO⟩, hopO, hih'⟩ := Option.bind_eq_some_iff.mp hih'
-  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at hih'
-  obtain ⟨rfl, rfl⟩ := hih'
-  -- the callee
-  have hlenG := (ConLeche.classRecTysOk_run R.hcvGs).1
-  have hlenO := (ConLeche.classRecsRulesOk_run R.hrules).1
-  have hle : R.cvGs.length ≤ R.rd.recCls.length := by
-    obtain ⟨hlG, hallG⟩ := ConLeche.classRecTysOk_run R.hcvGs
-    rw [hlG]
-    rcases Nat.eq_zero_or_pos p.recs.length with h0 | hpos
-    · omega
-    · obtain ⟨c0, -, hc0, -⟩ := hallG (p.recs.length - 1) _
-        (List.getElem?_eq_getElem (show p.recs.length - 1 < p.recs.length
-          by omega))
-      have := (List.getElem?_eq_some_iff.mp hc0).1
-      omega
-  obtain ⟨hrr, hrl⟩ := genRecIdx_spec hrn hle
-  refine ⟨cls, M₀, nfs, ctor, x, i, tt, tele, fvsR, oR, ws, xsO, leafO, bs, hcl, hlt, hM₀, hMs, hMeq,
-    hMR, hnfs, hctor, hxj, hRc, hi, hk, hop, hws, hopO, hrr, ?_, ?_, ?_⟩
-  · simp only [ConLeche.tgtRs, List.length_map]; omega
-  · simp only [hop, hws, hpre, Option.map_some, Option.getD_some, hih] at hbs
-    simpa [List.map_map, Function.comp_def] using hbs
-  · simp only [hop, hws, hpre, Option.map_some, Option.getD_some, hih] at hv
-    rw [hv, List.map_map]; rfl
 
 end Decode
 

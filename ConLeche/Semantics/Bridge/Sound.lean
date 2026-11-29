@@ -18,7 +18,7 @@ takes.
 -/
 
 namespace ConLeche.Semantics
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 variable {pins : List NatOpPinSet}
 

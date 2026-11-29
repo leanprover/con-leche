@@ -1,59 +1,36 @@
 module
 
-import ConLeche.Model.Inductives.TargetClasses
 import ConLeche.SetModel.NestRecCls
 public import ConLeche.Model.Inductives.TargetNestKit
-public import ConLeche.Model.Inductives.TargetClassRows
+public import ConLeche.Model.Inductives.TargetClasses
 
 public section
 
 /-!
-# The class induction from a NODE PRESENTATION
+# The class induction from a NODE PRESENTATION, on values (task NOTERM, wave B, L5 Target)
 
-The class induction (`TgtClassIndG`) is the node kit's induction over
-node majors (`NestNodeInd.ind_recNodesOn`) along a class→node relation
-at which the recursor classes' data are the nodes' and the recursor's
-calls land at related nodes.  The kit's classes are the positivity
-derivation's NODES — one instantiation may be visited at several nodes,
-and the visits' nesting orders the induction.  This module builds it
-from a PRESENTATION of
-the nodes as recorded lfp clauses (`TgtNodePres`), whose fields are the
-facts about the nodes one by one — the recursor-side plumbing (the
-predecessor set, the kit, the transport of the class data) is done here,
-once:
+`TargetNodePres.lean` over the value classes (`TgtCls`, `TargetClasses.lean`) and the value
+clauses (`lfpNestKit`, `TargetNestKit.lean`): the class induction `TgtCls.ClassInd` (famKit's
+`hind`) is the node kit's induction over node majors (`NestNodeInd.ind_recNodesOn`) along a
+class→node relation at which the classes' data are the nodes' and the calls land at related
+nodes.  A presentation's nodes are `nC` recorded clauses `Db b` at level assignments `ψb b`,
+TRUE parameter lists `frb b`, depths `dp b` and admissible frames `Adm` (with `hcl`, `hAdm`,
+`trans`, `top`); the class tie (`hDb`/`hψb`/`hfr`/`hmc`/`hG`) is the classes' `TgtCls` data at
+a related pair; the calls (`hcall`) land (`NodeLands`) at a node related to the callee's class.
 
-* the nodes: `nC` recorded clauses `Db b` at level assignments `ψb b`,
-  TRUE frames `frb b`, depths `dp b`, admissible frames `Adm`
-  (`lfpNestKit`'s data and its `hcl`/`hAdm`/`trans`/`top`: `trans` is
-  positivity at the instantiation, `KeyPos` at a derived node, the
-  clause's `fitsMono` at the block's own);
-* the class tie, SEMANTIC: at a related pair `Rel c b` the class's
-  clause, level assignment, frame and component are the node's
-  (`tgtClsD`/`tgtClsψ`/`tgtClsFr`/`tgtClsM`), and the class's guard holds;
-* the calls, at a related pair and a TRUE decoding, one callee node per
-  call target (`hcall`): a node `b'` related to the callee's class at
-  which the target lands, at EVERY admissible visit of the caller —
-  its own group (`b' = b`, the target in the visit's hole tuple), an
-  enclosing node (`G`), or a deeper node at an admissible frame
-  (`NodeLands`, the kit's `calls` disjunction).
+* `TgtNodePres`, `TgtNodePres.kit`, `TgtNodePres.empty`;
+* `TgtNodeHex` — every live class is related to a node;
+* `classInd_of_pres` — `ClassInd` from a presentation and its tie.
 
-The predecessors of a node decoding are then DEFINED as the related
-classes' call targets, each at its chosen callee node (`TgtNodePres.pred`),
-and the kit is `lfpNestKit`.
-
-`tgtClassInd_of_pres` — `TgtClassIndG` from presentations whose relation covers every GUARDED class (an
-unguarded class has no major: its index set is empty).
+What produces a presentation (the node list of the positivity walk, its admissible frames, the
+calls' landing: `TargetNode{List,Adm,Dyn,DynOf,Cover,Sem,Tie,Calls}`, `TargetCall*`) is the node
+route; it is not ported here.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open SetTheory
-open ConLeche.Term ConLeche.Verify
-open ConLeche.SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level ConstantVal ConstantInfo FEnv BlockShape BlockShape
-  TargetMajor)
+open ConLeche.SetModel SetTheory ConLeche.SetTheory
+open ConLeche.SetTheory.Tower (FitsS)
+open ConLeche (Name)
 
 universe w
 
@@ -66,8 +43,8 @@ is in `Y` (`b' = b`, the own group), satisfies `G` (an enclosing node),
 or lies in a deeper node's class at an admissible frame of it, the
 caller's tuple added to the hypotheses. -/
 @[expose] def NodeLands (nC : Nat) (Db : Nat → LfpDatum V) (ψb : Nat → Name → Nat)
-    (frb : Nat → Nat → V) (dp : Nat → Nat)
-    (Adm : Nat → (Nat → Nat → V → V → Prop) → (Nat → V) → Prop)
+    (frb : Nat → List V) (dp : Nat → Nat)
+    (Adm : Nat → (Nat → Nat → V → V → Prop) → List V → Prop)
     (b m : Nat) (t : V) (j : Nat) (fs : List V) (b' m' : Nat) (t' y : V) : Prop :=
   ∀ G ρ, Adm b G ρ → ∀ Y,
     InTupleSpace ((Db b).w (ψb b)) (Db b).N ((Db b).idx (ψb b) (frb b)) Y →
@@ -79,12 +56,8 @@ caller's tuple added to the hypotheses. -/
 
 section Pres
 
-variable (envC : Env)
-  (acval : Name → (Name → Nat) → Term) (p : BlockShape)
-  (out : List (ConstantVal × TargetMajor × List Expr)) (d : BlockData V)
-  (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal)
-  (ψ : Name → Nat) (ρ : Nat → V) (xs : List V)
-  (call : List V → Nat → Nat → List V → V → Prop)
+variable (C : TgtCls V) (M : Name → List Nat → V) (K : Nat) (xs : List V)
+  (call : Nat → Nat → List V → V → Prop)
 
 /-- **A presentation of the recursor classes' nodes** at the prefix spine
 `xs` (see the module docstring). -/
@@ -92,17 +65,17 @@ structure TgtNodePres where
   nC : Nat
   Db : Nat → LfpDatum V
   ψb : Nat → Name → Nat
-  frb : Nat → Nat → V
+  frb : Nat → List V
   /-- the live nodes: their index sets are their clause's at the true frame
   (`pinIdx`), the others' empty -/
   live : Nat → Prop
   dp : Nat → Nat
   Dd : Nat
   hD : ∀ b, b < nC → dp b < Dd
-  Adm : Nat → (Nat → Nat → V → V → Prop) → (Nat → V) → Prop
-  hcl : ∀ b, b < nC → LfpClause acval (Db b)
+  Adm : Nat → (Nat → Nat → V → V → Prop) → List V → Prop
+  hcl : ∀ b, b < nC → LfpClause M (Db b)
   hAdm : ∀ b, b < nC → ∀ G ρ, Adm b G ρ → live b ∧
-    Sat V ((Db b).params (ψb b)).reverse ρ ∧
+    FitsS ((Db b).params (ψb b)) ρ ∧
       ∀ c, c < (Db b).N → (Db b).idx (ψb b) ρ c = (Db b).idx (ψb b) (frb b) c
   top : ∀ b, b < nC → live b → ∀ G, (∀ b' c t y, b' < nC → dp b' < dp b → c < (Db b').N →
       live b' → t ∈ˢ (Db b').idx (ψb b') (frb b') c →
@@ -123,63 +96,65 @@ structure TgtNodePres where
   /-- the class → node relation -/
   Rel : Nat → Nat → Prop
   mOf : Nat → Nat → Nat
-  hb : ∀ c b, c < (tgtRs out).length → Rel c b → b < nC
-  hm : ∀ c b, c < (tgtRs out).length → Rel c b → mOf c b < (Db b).N
+  hb : ∀ c b, c < K → Rel c b → b < nC
+  hm : ∀ c b, c < K → Rel c b → mOf c b < (Db b).N
   /-- the class tie: at a related pair the class's data are the node's -/
-  hDb : ∀ c b, c < (tgtRs out).length → Rel c b → tgtClsD d Dc out c = Db b
-  hψb : ∀ c b, c < (tgtRs out).length → Rel c b → tgtClsψ cvc out ψ c = ψb b
-  hfr : ∀ c b, c < (tgtRs out).length → Rel c b →
-    tgtClsFr d acval envC p out ψ ρ xs c = frb b
-  hmc : ∀ c b, c < (tgtRs out).length → Rel c b → tgtClsM mc p out c = mOf c b
-  hG : ∀ c b, c < (tgtRs out).length → Rel c b →
-    tgtClsG d acval envC p out ψ ρ xs c ∧ tgtClsLive d Dc cvc acval envC p out ψ ρ xs c
-  hlive : ∀ c b, c < (tgtRs out).length → Rel c b → live b
-  hnCt : ∀ c b, c < (tgtRs out).length → Rel c b → ∀ t j fs,
+  hDb : ∀ c b, c < K → Rel c b → C.D c = Db b
+  hψb : ∀ c b, c < K → Rel c b → C.ψ c = ψb b
+  hfr : ∀ c b, c < K → Rel c b →
+    C.ps c xs = frb b
+  hmc : ∀ c b, c < K → Rel c b → C.m c = mOf c b
+  hG : ∀ c b, c < K → Rel c b →
+    C.Live xs c
+  hlive : ∀ c b, c < K → Rel c b → live b
+  hnCt : ∀ c b, c < K → Rel c b → ∀ t j fs,
     (Db b).HFits (ψb b) (frb b) ((Db b).carrier (ψb b) (frb b)) t (mOf c b) j fs →
-      j < blockRecNCt (tgtRs out) c
+      j < C.nCt c
   /-- **the calls**: at a related pair and a true decoding, every call
   target that is a major lands at a node related to its class -/
-  hcall : ∀ c b, c < (tgtRs out).length → Rel c b → ∀ t j fs,
+  hcall : ∀ c b, c < K → Rel c b → ∀ t j fs,
     t ∈ˢ (Db b).idx (ψb b) (frb b) (mOf c b) →
     (Db b).HFits (ψb b) (frb b) ((Db b).carrier (ψb b) (frb b)) t (mOf c b) j fs →
-    ∀ c' t' y, c' < (tgtRs out).length →
-      t' ∈ˢ tgtClsIs d Dc mc cvc acval envC p out ψ ρ xs c' →
-      y ∈ˢ app (tgtClsCr d Dc mc cvc acval envC p out ψ ρ xs c') t' →
-      call xs c j fs (tagged c' t' y) →
+    ∀ c' t' y, c' < K →
+      t' ∈ˢ C.Is xs c' →
+      y ∈ˢ app (C.Cr xs c') t' →
+      call c j fs (tagged c' t' y) →
       ∃ b', Rel c' b' ∧
         NodeLands nC Db ψb frb dp Adm b (mOf c b) t j fs b' (mOf c' b') t' y
 
 end Pres
 
+/-- **THE TIE** (`hex`): every live recursor class at the prefix spine `xs` — outside majors
+included — is related to a node of the presentation. -/
+@[expose] def TgtNodeHex {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} {xs : List V}
+    {call : Nat → Nat → List V → V → Prop} (P : TgtNodePres C M K xs call) : Prop :=
+  ∀ c, c < K → C.Live xs c → ∃ b, P.Rel c b
+
 section Build
 
-variable {envC : Env}
-  {acval : Name → (Name → Nat) → Term} {p : BlockShape}
-  {out : List (ConstantVal × TargetMajor × List Expr)} {d : BlockData V}
-  {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-  {ψ : Name → Nat} {ρ : Nat → V} {xs : List V}
-  {call : List V → Nat → Nat → List V → V → Prop}
+variable {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} {xs : List V}
+  {call : Nat → Nat → List V → V → Prop}
 
 namespace TgtNodePres
 
-variable (P : TgtNodePres envC acval p out d Dc mc cvc ψ ρ xs call)
+variable (P : TgtNodePres C M K xs call)
 
 /-- The presentation's clause at node `b`. -/
-@[expose] noncomputable def cl (b : Nat) : SClause V (Nat → V) :=
+@[expose] noncomputable def cl (b : Nat) : SClause V (List V) :=
   lfpSClause (P.Db b) (P.ψb b) (pinIdx (P.Db b) (P.ψb b) (P.frb b) (P.live b))
 
 theorem cl_carrier {b : Nat} (hl : P.live b) :
     (P.cl b).carrier (P.frb b) = (P.Db b).carrier (P.ψb b) (P.frb b) := by
-  unfold cl; rw [pinIdx_of hl]; exact lfpSClause_carrier rfl
+  unfold cl; rw [pinIdxS_of hl]; exact lfpSClauseS_carrier rfl
 
 /-- The class tie, read at the class data. -/
-theorem cls_eq {c b : Nat} (hc : c < (tgtRs out).length) (hR : P.Rel c b) :
-    tgtClsIs d Dc mc cvc acval envC p out ψ ρ xs c
+theorem cls_eq {c b : Nat} (hc : c < K) (hR : P.Rel c b) :
+    C.Is xs c
         = (P.Db b).idx (P.ψb b) (P.frb b) (P.mOf c b) ∧
-      tgtClsCr d Dc mc cvc acval envC p out ψ ρ xs c
+      C.Cr xs c
         = (P.Db b).carrier (P.ψb b) (P.frb b) (P.mOf c b) ∧
-      tgtClsInj d Dc mc cvc p out ψ c = (P.Db b).inj (P.ψb b) (P.mOf c b) ∧
-      (∀ t j fs, tgtClsFit d Dc mc cvc acval envC p out ψ ρ xs c t j fs ↔
+      C.injX c = (P.Db b).inj (P.ψb b) (P.mOf c b) ∧
+      (∀ t j fs, C.fit xs c t j fs ↔
         (P.Db b).HFits (P.ψb b) (P.frb b) ((P.Db b).carrier (P.ψb b) (P.frb b)) t
           (P.mOf c b) j fs) := by
   classical
@@ -189,35 +164,35 @@ theorem cls_eq {c b : Nat} (hc : c < (tgtRs out).length) (hR : P.Rel c b) :
   have hm := P.hmc c b hc hR
   have hg := P.hG c b hc hR
   refine ⟨?_, ?_, ?_, fun t j fs => ?_⟩
-  · rw [tgtClsIs_of hg.1 hg.2, hD, hψ, hf, hm]
-  · simp only [tgtClsCr, hD, hψ, hf, hm]
-  · simp only [tgtClsInj, hD, hψ, hm]
-  · simp only [tgtClsFit, hD, hψ, hf, hm]
+  · rw [TgtCls.Is_of hg, hD, hψ, hf, hm]
+  · simp only [TgtCls.Cr, hD, hψ, hf, hm]
+  · funext j fs; simp only [TgtCls.injX, hD, hψ, hm]
+  · simp only [TgtCls.fit, hD, hψ, hf, hm]
 
 /-- A preliminary kit (no predecessors): its majors `U` depend only on
 the nodes. -/
-@[expose] noncomputable def kit0 : NestKit V (Nat → V) :=
-  lfpNestKit (acval := acval) P.nC P.Db P.ψb P.frb P.live P.dp P.Dd P.hD P.Adm (fun _ => empty)
+@[expose] noncomputable def kit0 : NestKit V (List V) :=
+  lfpNestKit (M := M) P.nC P.Db P.ψb P.frb P.live P.dp P.Dd P.hD P.Adm (fun _ => empty)
     P.hcl P.hAdm P.trans (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ u hu => absurd hu (not_mem_empty u))
     P.top
 
 /-- **The predecessors of a node decoding**: the call targets of the
 related classes' true decodings, each at its callee node. -/
 @[expose] noncomputable def pred (e : NDec V) : V :=
-  sep P.kit0.U fun u => ∃ c, c < (tgtRs out).length ∧ P.Rel c e.cls ∧ P.mOf c e.cls = e.c ∧
+  sep P.kit0.U fun u => ∃ c, c < K ∧ P.Rel c e.cls ∧ P.mOf c e.cls = e.c ∧
     e.t ∈ˢ (P.Db e.cls).idx (P.ψb e.cls) (P.frb e.cls) e.c ∧
     (P.Db e.cls).HFits (P.ψb e.cls) (P.frb e.cls) ((P.Db e.cls).carrier (P.ψb e.cls)
       (P.frb e.cls)) e.t e.c e.j e.fs ∧
-    ∃ c' t' y b', c' < (tgtRs out).length ∧ P.Rel c' b' ∧
-      t' ∈ˢ tgtClsIs d Dc mc cvc acval envC p out ψ ρ xs c' ∧
-      y ∈ˢ app (tgtClsCr d Dc mc cvc acval envC p out ψ ρ xs c') t' ∧
-      call xs c e.j e.fs (tagged c' t' y) ∧
+    ∃ c' t' y b', c' < K ∧ P.Rel c' b' ∧
+      t' ∈ˢ C.Is xs c' ∧
+      y ∈ˢ app (C.Cr xs c') t' ∧
+      call c e.j e.fs (tagged c' t' y) ∧
       NodeLands P.nC P.Db P.ψb P.frb P.dp P.Adm e.cls e.c e.t e.j e.fs b' (P.mOf c' b') t' y ∧
       u = nenc b' (P.mOf c' b') t' y
 
 /-- **The node kit**, its predecessors `pred`. -/
-@[expose] noncomputable def kit : NestKit V (Nat → V) :=
-  lfpNestKit (acval := acval) P.nC P.Db P.ψb P.frb P.live P.dp P.Dd P.hD P.Adm P.pred P.hcl P.hAdm
+@[expose] noncomputable def kit : NestKit V (List V) :=
+  lfpNestKit (M := M) P.nC P.Db P.ψb P.frb P.live P.dp P.Dd P.hD P.Adm P.pred P.hcl P.hAdm
     P.trans (fun b _ G ρ' hρ Y hY c t j fs _ _ hf u hu => by
       obtain ⟨-, c0, -, -, hm0, -, -, c', t', y, b', hc', hR', ht', hy', -, hL, rfl⟩ :=
         mem_sep.mp hu
@@ -236,11 +211,11 @@ end TgtNodePres
 /-- **The empty presentation**: no node, no related class (for a prefix
 spine at which no class is guarded). -/
 @[expose] def TgtNodePres.empty :
-    TgtNodePres envC acval p out d Dc mc cvc ψ ρ xs call where
+    TgtNodePres C M K xs call where
   nC := 0
-  Db := Dc
-  ψb := fun _ => ψ
-  frb := fun _ => ρ
+  Db := C.D
+  ψb := C.ψ
+  frb := fun _ => []
   live := fun _ => False
   dp := fun _ => 0
   Dd := 0
@@ -263,38 +238,21 @@ spine at which no class is guarded). -/
   hnCt := fun _ _ _ h => h.elim
   hcall := fun _ _ _ h => h.elim
 
-/-- **An unguarded or dead class has no major.** -/
-theorem tgtClsIs_unguarded {c : Nat}
-    (hg : ¬ (tgtClsG d acval envC p out ψ ρ xs c ∧ tgtClsLive d Dc cvc acval envC p out ψ ρ xs c)) :
-    tgtClsIs d Dc mc cvc acval envC p out ψ ρ xs c = empty := by
+/-- **The class induction from a node presentation** whose relation covers every live class
+at the prefix spine (`tgtClassInd_of_pres`; an unlive class has no major). -/
+theorem classInd_of_pres (P : TgtNodePres C M K xs call) (hex : TgtNodeHex P) :
+    C.ClassInd K call xs := by
   classical
-  simp only [tgtClsIs, ite_eq_right hg]
-
-/-- **`TgtClassInd` from node presentations** whose relation covers every
-GUARDED class at its prefix spine. -/
-theorem tgtClassInd_of_pres {call : List V → Nat → Nat → List V → V → Prop}
-    (hP : ∀ xs : List V, ∃ P : TgtNodePres envC acval p out d Dc mc cvc ψ ρ xs call,
-      ∀ c, c < (tgtRs out).length → tgtClsG d acval envC p out ψ ρ xs c →
-        tgtClsLive d Dc cvc acval envC p out ψ ρ xs c → ∃ b, P.Rel c b) :
-    TgtClassIndG envC acval p out d Dc mc cvc ψ ρ call := by
-  classical
-  intro xs Q hstep u hu
+  intro Q hstep u hu
   obtain ⟨c, hc, t, ht, x, hx, rfl⟩ := mem_unionSet.mp hu
-  by_cases hg : tgtClsG d acval envC p out ψ ρ xs c ∧ tgtClsLive d Dc cvc acval envC p out ψ ρ xs c
-  · obtain ⟨P, hex⟩ := hP xs
-    exact P.kit.toNodeInd.ind_recNodesOn (tgtRs out).length
-      (fun c => tgtClsG d acval envC p out ψ ρ xs c ∧ tgtClsLive d Dc cvc acval envC p out ψ ρ xs c)
-      P.Rel P.mOf
-      (blockRecNCt (tgtRs out)) (tgtClsIs d Dc mc cvc acval envC p out ψ ρ xs)
-      (tgtClsCr d Dc mc cvc acval envC p out ψ ρ xs) (tgtClsInj d Dc mc cvc p out ψ)
-      (tgtClsFit d Dc mc cvc acval envC p out ψ ρ xs)
-      (graphPredG (tgtClsIs d Dc mc cvc acval envC p out ψ ρ)
-        (tgtClsCr d Dc mc cvc acval envC p out ψ ρ) (tgtRs out).length call xs)
-      (fun c hc hg => hex c hc hg.1 hg.2) P.hb P.hm
+  have hg : C.Live xs c := TgtCls.live_of_mem_Is ht
+  exact P.kit.toNodeInd.ind_recNodesOn K (fun c => C.Live xs c) P.Rel P.mOf
+      C.nCt (C.Is xs) (C.Cr xs) C.injX (C.fit xs) (famPred (K := K) (C.Is xs) (C.Cr xs) call)
+      (fun c hc hg => hex c hc hg) P.hb P.hm
       (fun c b hc hR => by
         rw [(P.cls_eq hc hR).1]
         show _ = pinIdx (P.Db b) (P.ψb b) (P.frb b) (P.live b) (P.mOf c b)
-        rw [pinIdx_of (P.hlive c b hc hR)])
+        rw [pinIdxS_of (P.hlive c b hc hR)])
       (fun c b hc hR => by
         rw [(P.cls_eq hc hR).2.1]
         exact (P.cl_carrier (P.hlive c b hc hR)).symm ▸ rfl)
@@ -310,7 +268,7 @@ theorem tgtClassInd_of_pres {call : List V → Nat → Nat → List V → V → 
           at this
         rwa [P.cl_carrier (P.hlive c b hc hR)] at this))
       (fun c b hc hR t j fs ht hf v hv => by
-        obtain ⟨hvU, hcall⟩ := mem_graphPredG.mp hv
+        obtain ⟨hvU, hcall⟩ := mem_famPred.mp hv
         obtain ⟨c', hc', t', ht', y, hy, rfl⟩ := mem_unionSet.mp hvU
         have hf' : (P.Db b).HFits (P.ψb b) (P.frb b) ((P.Db b).carrier (P.ψb b) (P.frb b)) t
             (P.mOf c b) j fs := by
@@ -321,35 +279,18 @@ theorem tgtClassInd_of_pres {call : List V → Nat → Nat → List V → V → 
         have ht0 : t ∈ˢ (P.Db b).idx (P.ψb b) (P.frb b) (P.mOf c b) := by
           have := ht
           change t ∈ˢ pinIdx (P.Db b) (P.ψb b) (P.frb b) (P.live b) (P.mOf c b) at this
-          rwa [pinIdx_of (P.hlive c b hc hR)] at this
+          rwa [pinIdxS_of (P.hlive c b hc hR)] at this
         obtain ⟨b', hR', hL⟩ := P.hcall c b hc hR t j fs ht0 hf' c' t' y hc' ht' hy hcall
         refine ⟨c', t', y, hc', rfl, b', hR', mem_sep.mpr ⟨?_, c, hc, hR, rfl, ht0, hf',
           c', t', y, b', hc', hR', ht', hy, hcall, hL, rfl⟩⟩
         obtain ⟨hIs', hCr', -⟩ := P.cls_eq hc' hR'
         refine P.kit0.nenc_mem_U (P.hb c' b' hc' hR') (P.hm c' b' hc' hR') ?_ ?_
         · show t' ∈ˢ pinIdx (P.Db b') (P.ψb b') (P.frb b') (P.live b') (P.mOf c' b')
-          rw [pinIdx_of (P.hlive c' b' hc' hR'), ← hIs']; exact ht'
+          rw [pinIdxS_of (P.hlive c' b' hc' hR'), ← hIs']; exact ht'
         · show y ∈ˢ app ((P.cl b').carrier (P.frb b') (P.mOf c' b')) t'
           rw [P.cl_carrier (P.hlive c' b' hc' hR'), ← hCr']; exact hy)
       Q hstep c hc hg t ht x hx
-  · rw [tgtClsIs_unguarded hg] at ht
-    exact absurd ht (not_mem_empty t)
 
 end Build
-
-/-! ## The tie -/
-
-/-- **THE TIE** (`hex`): every GUARDED recursor class at the
-prefix spine `xs` — outside majors included — is related to a node of
-the presentation. -/
-@[expose] def TgtNodeHex {envC : Env}
-    {acval : Name → (Name → Nat) → Term} {p : BlockShape}
-    {out : List (ConstantVal × TargetMajor × List Expr)} {d : BlockData V}
-    {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    {ψ : Name → Nat} {ρ : Nat → V} {xs : List V}
-    {call : List V → Nat → Nat → List V → V → Prop}
-    (P : TgtNodePres envC acval p out d Dc mc cvc ψ ρ xs call) : Prop :=
-  ∀ c, c < (tgtRs out).length → tgtClsG d acval envC p out ψ ρ xs c →
-    tgtClsLive d Dc cvc acval envC p out ψ ρ xs c → ∃ b, P.Rel c b
 
 end ConLeche.Model

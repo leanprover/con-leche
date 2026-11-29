@@ -8,8 +8,9 @@ project:
   description: >-
     A checker for Lean's declaration export format, written and verified
     in Lean.  The main theorem: if the checker in its default `--verified`
-    mode accepts a stream of declarations, the resulting environment
-    contains no constant of type `False`.
+    mode accepts its input, the input's declarations have a model in
+    every set theory; in particular no accepted file declares a theorem
+    of type `False`.
   authors:
     - "Joachim Breitner"
   license: "Apache-2.0"
@@ -47,37 +48,74 @@ related_formalizations:
 
 status:
   scope: >-
-    Covered: `ConLeche.model_exists` is stated about
-    `ConLeche.Cached.checkDecls .verified`, the function
-    the `con-leche` binary runs on the parsed export: every environment
-    it accepts has a model (`ConLeche.Model`, over the term reading
-    `ConLeche.Denotes`, both in `ConLeche/Denotes.lean`) — one set per
-    constant under which every stored constant is a member of its type
-    and `False` is empty.  `ConLeche.no_False_declaration` is its
-    main corollary, stated about the CHUNKS the binary reads: chunks
-    whose bytes declare a theorem of type `False` — four lines of the
-    export format, with any bytes before, between and after them
-    (`ConLeche.hasProofOfFalse`) — never make the binary's accept
-    chain (the built-in prelude parses, the chunks parse, `checkDecls`
-    accepts the prepared list) return an environment.  The parser is
-    covered by that corollary (the byte reader is proved equal to a
-    naive reference, the chunk boundaries are proved invisible, and
-    the parse is proved to read the template's lines into the record);
-    not covered: the `--trusted` mode.  The proof is parametric in a
-    type satisfying the `SetTheory` interface (ZF without infinity and
-    choice plus an omega-chain of Grothendieck universes); the
-    corollary's hypothesis is syntactic (the bytes match the template,
-    whose type line is literally the pinned `False`).
+    Covered: runs of the `con-leche` binary in its default `--verified`
+    mode, stated about `ConLeche.Driver.runArgs` (all of the binary's
+    `main` but its plumbing) in the file-system model `ModelIO`.  For
+    each way of running it (a lean4export file, a challenge/solution
+    comparison, a module closure read from `.olean` files, and the
+    modular checks), an exit code 0 means the input's declarations have
+    a model in every set theory (`ConLeche.IsModel`, in
+    `ConLeche/IsModel.lean`): one set per constant and list of universe
+    levels, given by one evaluation of Lean expressions into sets, under
+    which every constant is a member of its type, every definition is
+    its value, and every recursor computes by its rules.  For a
+    lean4export file the chunks are the bytes the binary reads, and
+    `ConLeche.main_no_False` is the corollary: no accepted file declares
+    a theorem of type `False` in the shape `ConLeche.jsonWithTheoremFalse`
+    (four lines of the export format, with any bytes before, between and
+    after them); `ConLeche.main_modular_compare_no_False` says the same
+    of a modular comparison's challenge module.  The parser and the
+    `.olean` reader are covered (the statements speak of the files, not
+    of parsed declarations).  The statements, with every name in them
+    explained, are in `ConLeche/Challenge.lean`; the same for the
+    checking function on parsed declarations is `ConLeche.model_exists`
+    (`ConLeche/Model/PureChecker.lean`).  Not covered: the `--trusted`
+    mode, and what `ConLeche/Frontend/CheckerIO.lean` assumes of the
+    real files.  The proof is parametric in a type satisfying the
+    `SetTheory` interface (ZF without infinity and choice plus an
+    omega-chain of Grothendieck universes).
   # The only `sorry` in the repository is the deliberate hole in the
   # Comparator challenge module `ConLeche/Challenge.lean`.
   sorry_count: 0
   axioms: ["propext", "Classical.choice", "Quot.sound"]
   main_results:
-    - declaration: "ConLeche.model_exists"
+    - declaration: "ConLeche.main_json_model"
       file: "ConLeche/MainTheorem.lean"
       axioms: ["propext", "Classical.choice", "Quot.sound"]
       comparator_config: "comparator.json"
-    - declaration: "ConLeche.no_False_declaration"
+    - declaration: "ConLeche.main_no_False"
+      file: "ConLeche/MainTheorem.lean"
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: "comparator.json"
+    - declaration: "ConLeche.main_compare_json_model"
+      file: "ConLeche/MainTheorem.lean"
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: "comparator.json"
+    - declaration: "ConLeche.main_oleans"
+      file: "ConLeche/MainTheorem.lean"
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: "comparator.json"
+    - declaration: "ConLeche.main_compare_model"
+      file: "ConLeche/MainTheorem.lean"
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: "comparator.json"
+    - declaration: "ConLeche.main_modular"
+      file: "ConLeche/MainTheorem.lean"
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: "comparator.json"
+    - declaration: "ConLeche.main_modular_one"
+      file: "ConLeche/MainTheorem.lean"
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: "comparator.json"
+    - declaration: "ConLeche.main_modular_compare"
+      file: "ConLeche/MainTheorem.lean"
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: "comparator.json"
+    - declaration: "ConLeche.main_modular_compare_one"
+      file: "ConLeche/MainTheorem.lean"
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+      comparator_config: "comparator.json"
+    - declaration: "ConLeche.main_modular_compare_no_False"
       file: "ConLeche/MainTheorem.lean"
       axioms: ["propext", "Classical.choice", "Quot.sound"]
       comparator_config: "comparator.json"

@@ -102,4 +102,26 @@ theorem empty_mem_univ (n : Nat) : (empty : V) ∈ˢ univ n :=
 theorem unitSet_mem_univ (n : Nat) : (unitSet : V) ∈ˢ univ n :=
   mem_univ_of_mem_univZero (mem_univZero.mpr (Subset.refl _))
 
+
+/-- **The universes are distinct.** -/
+theorem univ_injective {n m : Nat} (h : (univ n : V) = univ m) : n = m := by
+  have key : ∀ {a b : Nat}, a < b → (univ a : V) ≠ univ b := by
+    intro a b hab he
+    have hm : (univ a : V) ∈ˢ univ b := univ_mono (V := V) hab _ (univ_mem_univ a)
+    rw [← he] at hm
+    exact not_mem_self _ hm
+  rcases Nat.lt_trichotomy n m with hl | rfl | hl
+  · exact absurd h (key hl)
+  · rfl
+  · exact absurd h.symm (key hl)
+
+/-- **A truth value is in every universe.** -/
+theorem truthVal_mem_univ_all (p : Prop) (w : Nat) : (truthVal p : V) ∈ˢ univ w :=
+  univ_mono (Nat.zero_le w) _ (univ_zero (V := V) ▸ truthVal_mem_univZero p)
+
+/-- `ω` is in every universe above `0`. -/
+theorem omega_mem_univ_of_ne_zero {w : Nat} (hw : w ≠ 0) : (omega : V) ∈ˢ univ w := by
+  obtain ⟨w', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw
+  exact omega_mem_univ_succ w'
+
 end ConLeche.SetTheory

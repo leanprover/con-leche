@@ -30,7 +30,7 @@ This module is model-free by construction: no `V`, no `SetTheory`, nothing of `M
 
 namespace ConLeche.Semantics
 
-open ConLeche.Term ConLeche.Verify ConLeche.Cached
+open ConLeche.Verify ConLeche.Cached
 
 /-! ## The constants a value kind stores -/
 
