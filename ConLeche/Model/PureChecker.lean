@@ -19,8 +19,8 @@ stored in it as it says (`Cached.checkDecls_recordsStored`), and the bridge carr
 the records (`isModel_of_envModelS'`); with a solution, `solution_model_exists`
 (`Model/Solution.lean`).
 
-**Task NOTERM (temporary)**: the theorems here carry the Gen lane's two open premises
-(`hdef hnodes`, from which `Model.indTier`, `Model/IndTier.lean`, gives the inductive tier's
+**Task NOTERM (temporary)**: the theorems here carry the Gen lane's open premise
+(`hnodes`, from which `Model.indTier`, `Model/IndTier.lean`, gives the inductive tier's
 contract) as explicit hypotheses until they are proved; the public theorems (`ConLeche/MainTheorem.lean`) do not.
 The theorems about the runs are in `ConLeche/MainTheorem.lean`.
 -/
@@ -33,7 +33,7 @@ open ConLeche.Cached (checkDecls checkChallenge)
 universe w
 
 /-- **Every stream the checker accepts has a model in every set theory.** -/
-theorem model_exists (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+theorem model_exists (V : Type w) [SetTheory V]
     (hnodes : Model.GenNodeListOpenS V)
     (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
     (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
@@ -41,7 +41,7 @@ theorem model_exists (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
   cases h : checkDecls .verified pins maxNatSize ds with
   | error e => rw [h] at accepted; cases accepted
   | ok env =>
-    obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) hdef hnodes h
+    obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) hnodes h
     exact isModel_of_envModelS' m (Cached.checkDecls_recordsStored h)
 
 end ConLeche

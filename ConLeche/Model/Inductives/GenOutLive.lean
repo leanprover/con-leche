@@ -23,38 +23,23 @@ import ConLeche.Verify.Inductives.NestContInv
 public section
 
 /-!
-# The outside classes live at every fitting prefix (task NOTERM, wave B, L5 Gen bulk, W5)
+# The outside keys' resolution kit (task NOTERM, wave B, L5 Gen bulk, W5)
 
-`genOutParamsLiveOpenS` — `GenOutParamsLiveOpenS` (`GenOpenRun.lean`): at every prefix fitting
-the generator's prefix telescope, an outside class's parameters `ds`, read at the prefix's
-values, fit its recorded block's parameter telescope.  The route is the old `GenOutKeyFit`'s on
-values: the class check typed the key against its family's telescope at the block's canonical
-parameters (`familyKeyCheck` at the formers' environment, `targetMajorPins_key`).
+Model-free facts about the class check's typing of an outside class's key against its family
+(`familyKeyCheck` at the formers' environment, `targetMajorPins_key`), consumed by the node
+route (`GenNodeTieRun`):
 
 * the key check moves to the constructors' environment (`checkSpineAt_ext`: the knot at an
   extension, `knot_ext`), its subjects resolving at the formers' environment — the family
   telescope (`familyTelescope_res`: the stored type or its reduct) and the key's parameters
-  (`Infer.rnf`: an inferred term's constants resolve, annotations forgotten; the annotations
-  are the canonical parameters', which open the first former's type);
-* it is a certificate run (`checkSpineAt_certsS`) sound at the constructors' model
-  (`RulesS.certsF_sound`) at the prefix's values: each parameter of the key reads only the
-  canonical parameters, whose binders the prefix fit places and the stored recursor type's
-  grading grades (`genRun_preWD`); so the key's values fit the family telescope's first `nP`
-  binders (`RulesS.fitsS_of_peelFit`).
+  (`Infer.rnf`: an inferred term's constants resolve, annotations forgotten);
+* `genRun_out_key` — the key was checked; `genRun_preWD` — the prefix's domains are graded at
+  every fit of the prefix.
 
-**The gap**: the recorded block's laws read its former as a VALUE (`LfpReadsS`: the stored
-type's value is `piTele (pars mm) …`).  Two telescope function spaces over universes agree on
-their fits stage by stage only through full fits (`piTele_univ_cons_eq`); a stage none of whose
-values extends to an index fit is a function space into truth values, the unit whatever its
-domain.  The record closes it with `LfpOkS`'s last clause `LfpFamParsS` (`Model/Env/LfpS.lean`,
-the formers' twin of `LfpCtorParsS`) wherever the family telescope is the stored type.  A family
-stored at a definition-headed type reads its telescope as its reduct; where every proper prefix
-of the key's parameter values extends to a full fit of the reduct, the value decides
-(`piTele_univ_fitsS_of_prefix`).  Where one does not, only the reduct's syntax ties its binders
-to the datum's, and the reduct is a run at the environment, which no transport of the records
-keeps (a refinement's run need not be the refined environment's,
-`tests/ConLecheTests/RefineTests.lean`); that case stays the one premise (`LfpFamParsDefS`;
-`FamParsDefLawS`: at every recorded block of every model).
+An outside class's rule parameters do not go through the key: they fit the constructor's
+parameter binders by the stored recursor type's inference (`genRun_fit1_out`,
+`GenOutFit1.lean`), so no comparison of the recorded family's parameter telescope with its
+reduct's is needed (at a definition-headed family the value does not decide it stage by stage).
 -/
 
 namespace ConLeche.Model
@@ -68,108 +53,7 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-! ## 1. The law -/
-
-/-- **Two equal telescopes over universes agree on a prefix fit whose proper prefixes extend**:
-where every proper prefix of `ps` extends to a full fit of the first side, a fit of the first
-side's prefix telescope is one of the second's (`piTele_univ_cons_eq`, stage by stage: each
-stage's domain is read off a full fit through the earlier values).  Off such extensions the
-stage is a function space into truth values, the unit whatever its domain. -/
-theorem piTele_univ_fitsS_of_prefix {m : Nat} : ∀ {n : Nat} {T T' : TeleS V n}
-    {F F' : List V → TeleS V m} {w w' : Nat} {ps : List V},
-    (piTele (T.append F) fun _ => (univ w : V)) = (piTele (T'.append F') fun _ => (univ w' : V)) →
-    FitsS T ps → (∀ k, k < n → ∃ as, FitsS (T.append F) (ps.take k ++ as)) → FitsS T' ps
-  | _, .nil, .nil, _, _, _, _, [], _, _, _ => trivial
-  | _, .nil, .nil, _, _, _, _, _ :: _, _, hfit, _ => hfit.elim
-  | _, .cons A T, .cons A' T', F, F', w, w', p :: ps, h, hfit, hext => by
-    rw [TeleS.append_cons, TeleS.append_cons] at h
-    obtain ⟨as, has⟩ := hext 0 (Nat.succ_pos _)
-    rw [TeleS.append_cons] at has
-    obtain ⟨rfl, hT⟩ := piTele_univ_cons_eq h (vs := as) (by simpa using has)
-    refine ⟨hfit.1, piTele_univ_fitsS_of_prefix (hT p hfit.1) hfit.2 fun k hk => ?_⟩
-    obtain ⟨as, has⟩ := hext (k + 1) (by omega)
-    rw [List.take_succ_cons, List.cons_append, TeleS.append_cons] at has
-    exact ⟨as, has.2⟩
-  | _, .cons _ _, .cons _ _, _, _, _, _, [], _, hfit, _ => hfit.elim
-
-/-- **A definition-headed recorded family's reduct fits only at the block's parameters, off its
-index fits** (the case neither `LfpFamParsS` nor the values decide): a spine fitting the first
-`nP` binders of member `mm`'s family telescope (`familyTelescope`: at a definition-headed stored
-type, its reduct), instantiated at levels `us`, some proper prefix of which extends to no fit
-of the whole telescope, fits the block's parameter telescope at the key's level values.
-
-Where every proper prefix extends, the reduct's value (the stored type's, `familyInstS`) decides
-(`piTele_univ_fitsS_of_prefix`).  Off that the reduct's stage is a function space into truth
-values, the unit whatever its domain, so only the reduct's syntax ties its binders to the
-datum's, and that is a run at the environment: a refinement's run need not be the refined
-environment's (`tests/ConLecheTests/RefineTests.lean`), so no transport of the records keeps
-it. -/
-@[expose] def LfpFamParsDefS (env : Env) (M : Name → List Nat → V) (D : LfpDatumS V) : Prop :=
-  ∀ mm, mm < D.k → ∀ (cv : ConstantVal) (caps : IndCaps) (tyC : Expr),
-    env.find? (D.member mm) = some (.indInfo cv caps) → ConLeche.formerDefHeaded cv = true →
-    ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC →
-    ∀ (us : List Level), us.length = D.lps.length → ∀ (φ : Name → Nat) (ps : List V),
-      FitsS (teleS M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)) ps →
-      (∃ k, k < D.nP ∧ ∀ as : List V, ¬ FitsS
-        ((teleS M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)).append fun bs =>
-          evalTele M φ σ₀ (D.nIdx mm) (pushList bs ρ₀)
-            (piBody D.nP (tyC.instantiateLevelParams cv.levelParams us)))
-        (ps.take k ++ as)) →
-      FitsS (D.params (keyLvS D φ us)) ps
-
-/-- **`LfpFamParsDefS` at every recorded block of every model** (the premise). -/
-@[expose] def FamParsDefLawS (V : Type w) [SetTheory V] : Prop :=
-  ∀ {env : Env} (m : EnvModelS V env), ∀ D ∈ m.lfpBlocks, LfpFamParsDefS env m.M D
-
-/-- **A recorded family's telescope fits only at the block's parameters**, at a key's levels:
-the record's `LfpFamParsS` where the family telescope is the stored type; where it is the
-reduct, the reduct's value where every proper prefix of the spine extends to a full fit, the
-premise `LfpFamParsDefS` where one does not. -/
-theorem famPars_at {env : Env} (m : EnvModelS V env) (hoff : OffBase env m.M)
-    (hdef : FamParsDefLawS V) {D : LfpDatumS V}
-    (hD : D ∈ m.lfpBlocks) {mm : Nat} (hmm : mm < D.k) {cv : ConstantVal} {caps : IndCaps}
-    {tyC : Expr} (hf : env.find? (D.member mm) = some (.indInfo cv caps))
-    (hfam : ConLeche.familyTelescope (pureOps .verified) env cv caps = .ok tyC)
-    {us : List Level} (hul : us.length = D.lps.length) (φ : Name → Nat) {ps : List V}
-    (hp : FitsS (teleS m.M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)) ps) :
-    FitsS (D.params (keyLvS D φ us)) ps := by
-  rcases ConLeche.familyTelescope_cases hfam with ⟨hdh, rfl⟩ | ⟨hdh, -⟩
-  · obtain ⟨cv', caps', hf', hlps, -⟩ := (m.lfp_ok D hD).2.2.1 mm hmm
-    rw [hf] at hf'
-    obtain ⟨rfl, rfl⟩ : cv = cv' ∧ caps = caps' := by simpa using hf'
-    have hlpd : cv.type.allLevelParamsDefined cv.levelParams = true :=
-      (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
-    have hul' : us.length = cv.levelParams.length := by rw [hlps]; exact hul
-    change FitsS (evalTele m.M φ σ₀ D.nP ρ₀ (cv.type.instantiateLevelParams cv.levelParams us))
-      ps at hp
-    rw [evalTele_instLevels_assign hul' D.nP ρ₀ hlpd] at hp
-    have h := (m.lfp_ok D hD).2.2.2.2.2.2 mm hmm cv caps hf hdh _ ps hp
-    unfold keyLvS; rwa [← hlps]
-  · by_cases hx : ∃ k, k < D.nP ∧ ∀ as : List V, ¬ FitsS
-        ((teleS m.M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)).append fun bs =>
-          evalTele m.M φ σ₀ (D.nIdx mm) (pushList bs ρ₀)
-            (piBody D.nP (tyC.instantiateLevelParams cv.levelParams us)))
-        (ps.take k ++ as)
-    · exact hdef m D hD mm hmm cv caps tyC hf hdh hfam us hul φ ps hp hx
-    · have hext : ∀ k, k < D.nP → ∃ as : List V, FitsS
-          ((teleS m.M φ D.nP (tyC.instantiateLevelParams cv.levelParams us)).append fun bs =>
-            evalTele m.M φ σ₀ (D.nIdx mm) (pushList bs ρ₀)
-              (piBody D.nP (tyC.instantiateLevelParams cv.levelParams us)))
-          (ps.take k ++ as) := fun k hk =>
-        Classical.byContradiction fun hne => hx ⟨k, hk, fun as has => hne ⟨as, has⟩⟩
-      obtain ⟨-, -, -, hST, hsem⟩ := familyInstS m hoff hD hmm hf hfam hul φ
-      obtain ⟨s, hs⟩ := SortTele.sort _ _ hST
-      have hE := eval_sortTele_split (M := m.M) (φ := φ) (σ := σ₀) hST hs ρ₀
-      rw [(hsem σ₀ ρ₀).2, show (piTele (D.pars mm (keyLvS D φ us)) fun ps =>
-          piTele (D.ids mm (keyLvS D φ us) ps) fun _ => (univ (D.w (keyLvS D φ us)) : V)) =
-          piTele ((D.pars mm (keyLvS D φ us)).append (D.ids mm (keyLvS D φ us)))
-            fun _ => (univ (D.w (keyLvS D φ us)) : V) from
-          (piTele_append (D.pars mm (keyLvS D φ us)) (D.ids mm (keyLvS D φ us))
-            fun _ => (univ (D.w (keyLvS D φ us)) : V)).symm] at hE
-      exact ((m.lfp_ok D hD).1.parsFit mm hmm _ ps).mp
-        (piTele_univ_fitsS_of_prefix hE.symm hp hext)
-
-/-! ## 2. Resolution at the formers' environment (model-free) -/
+/-! ## 1. Resolution at the formers' environment (model-free) -/
 
 section Res
 
@@ -428,7 +312,7 @@ theorem CertsF.infer {env : Env} :
 
 end Res
 
-/-! ## 3. The run's outside keys -/
+/-! ## 2. The run's outside keys -/
 
 section Run
 
@@ -502,187 +386,5 @@ theorem genRun_preWD
     by rw [← eval_congr_σ hag' ρ₀ hsj.1.fvarsBelow]; exact h.2⟩
 
 end Run
-
-/-! ## 4. The open statement -/
-
-/-- **THE OUTSIDE CLASSES LIVE AT EVERY FITTING PREFIX** (`GenOutParamsLiveOpenS`, see the module
-docstring), under the premise `FamParsDefLawS` (definition-headed families). -/
-theorem genOutParamsLiveOpenS (hdef : FamParsDefLawS V) : GenOutParamsLiveOpenS V := by
-  intro env env₁ block p p₁ isRec sortsss kinds nfs pos isorts nb out m hoff hcov hN hInd hAt
-    hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
-  intro ψ xs hfit c hc hm
-  -- the formers' environment and its extension
-  obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
-  have hS₁ : ConLeche.Verify.StoredFacts env₁ :=
-    EnvModelS.storedFacts m₁ (natFacts_formers hN hInd hAt hresM)
-  have hx : EnvExt env₁ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) :=
-    envExt_blockCtors hS₁ hCtors
-  have hx₁ : EnvExt env₁ env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS₁⟩
-  have hfindI : ∀ n cv caps,
-      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some (.indInfo cv caps) →
-      env₁.find? n = some (.indInfo cv caps) :=
-    fun _ _ _ h => ConLeche.Semantics.consBlockCtors_find?_indInfo h
-  -- the class's record
-  obtain ⟨hrec, hlv, hdl, -, -⟩ :=
-    genRun_outLink R mC hoffC hcovC (BlockDataS.ofRun m.M p₁ isorts).toLfp hfindI c hc hm
-  obtain ⟨h1, h2, -, h4⟩ := genClsS_out (M := mC.M) (ψ := ψ)
-    (DB := (BlockDataS.ofRun m.M p₁ isorts).toLfp)
-    (Dc := genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
-    (mc := genOutMc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
-    (cvc := genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd)
-    (g := R.g) (rd := R.rd) (c := c) hm
-  rw [h1, h2, h4]
-  change FitsS ((genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c).params
-    (Level.assign (genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c).levelParams
-      ((genCi R.g R.rd c).lvls.map (Level.eval ψ))))
-    ((genCi R.g R.rd c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀))
-  generalize genOutDc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c = D at hrec hdl ⊢
-  generalize genOutMc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c = mm at hrec
-  generalize genOutCvc mC (BlockDataS.ofRun m.M p₁ isorts).toLfp R.g R.rd c = cv at hrec hlv ⊢
-  obtain ⟨hRun, hkey⟩ := genRun_out_key R hc hm
-  generalize hMj : genCi R.g R.rd c = Mj at hrec hlv hdl hRun hkey hm ⊢
-  obtain ⟨caps, hfC⟩ := hrec.hfind
-  have hfCm : (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? (D.member mm) =
-      some (.indInfo cv caps) := by rw [hrec.hmem]; exact hfC
-  obtain ⟨-, -, hRd, -, -⟩ := mC.lfp_ok _ hrec.hD
-  obtain ⟨cv', caps', hf', hlpsD, -⟩ := hRd _ hrec.hmm
-  rw [hfCm] at hf'
-  obtain ⟨hcv, -⟩ : cv = cv' ∧ caps = caps' := by simpa using hf'
-  subst hcv
-  have hul : Mj.lvls.length = D.lps.length := by rw [hlv, hlpsD]
-  -- the key, at the formers' environment
-  have hfI₁ := hfindI _ _ _ hfC
-  obtain ⟨tyC, hfam₁, hsp₁⟩ := familyKeyCheck_invS hfI₁ hkey
-  have hr : Res env₁ cv.type := (hS₁.wf.consts _ (ConLeche.Env.find?_mem hfI₁)).2.2.1
-  have hfamC : ConLeche.familyTelescope (pureOps .verified)
-      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) cv caps = .ok tyC :=
-    (familyTelescope_ext hx caps hr).trans hfam₁
-  have hRT : Res env₁ (tyC.instantiateLevelParams cv.levelParams Mj.lvls) :=
-    res_inst _ _ (familyTelescope_res hx₁ hr hfam₁)
-  have certs₁ := checkSpineAt_certsS hsp₁
-  -- the key's parameters: over the canonical parameters, resolving at the formers' environment
-  have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
-    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
-    obtain ⟨c', hc', rfl⟩ := List.getElem_of_mem hms
-    have hb : blkMem p₁ c' = p₁.members[c'] :=
-      Option.some.inj ((blkMem_getElem? hc').symm.trans (List.getElem?_eq_getElem hc'))
-    rw [← hb]
-    exact ConLeche.ScB.of_closed (blockFormer_facts hInd hAt hlps hc').2.1
-      (blockFormer_facts hInd hAt hlps hc').2.2.1 0
-  have hleaves := ConLeche.genRun_out_leaves R hT hRun hm
-  obtain ⟨cv0, rest, h0, hop, -, -⟩ := ConLeche.genRun_ctx R
-  have hcv0 : cv0 = (blkMem p₁ 0).cvT := by
-    simp only [ConLeche.BlockShape.formers, List.head?_map, Option.map_eq_some_iff] at h0
-    obtain ⟨ms, hms, rfl⟩ := h0
-    simp only [blkMem]
-    cases hmb : p₁.members with
-    | nil => rw [hmb] at hms; exact nomatch hms
-    | cons a as => rw [hmb] at hms; simp at hms; subst hms; rfl
-  have hR0 : Res env₁ cv0.type := by
-    rw [hcv0]
-    refine Expr.constsResolve_of_find (fun n hn => ?_) (blockFormer_facts hInd hAt hlps R.hk).1
-    cases hc' : p₁.memberNames.contains n with
-    | true =>
-      obtain ⟨c', -, hf, -⟩ := blockInds_find_member hInd hAt
-        (by obtain ⟨-, -, -, hnm, -, -⟩ := blockInds_keeps hInd; rw [hnm]; exact hnd) hc'
-      rw [hf]; rfl
-    | false => rw [blockInds_find_off hInd hAt hc']; exact hn
-  have hparR : ∀ x ∈ R.ctx.params, Res env₁ x := res_openPisAtFvars_fvs _ 0 hR0 hop
-  have hdsR : ∀ a ∈ Mj.ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer certs₁ a ha
-    refine res_of_rnf (Infer.rnf hta rfl) fun l hl => ?_
-    have := hparR _ (hleaves a ha l hl)
-    simpa [Res, Expr.constsResolve] using this
-  -- the key, at the constructors' environment
-  have hspC : ConLeche.checkSpineAt (pureOps .verified)
-      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁.nP
-      (tyC.instantiateLevelParams cv.levelParams Mj.lvls) Mj.ds = .ok () :=
-    (checkSpineAt_ext hx _ _ hRT hdsR).trans hsp₁
-  have certsC := checkSpineAt_certsS hspC
-  obtain ⟨-, hcl, hbcl, hST, hsem⟩ := familyInstS mC hoffC hrec.hD hrec.hmm hfCm hfamC hul ψ
-  -- the leaves of the key's parameters: the prefix's first binders
-  obtain ⟨slotBs, hpreEq⟩ := ClassGen.pre_params hg
-  obtain ⟨hplen, hpreS⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
-  have hxl : xs.length = R.g.pre.length := by simpa using hfit.length_eq
-  have hpl : R.g.params.length = p₁.nP := hg.params_len
-  have hnP : R.g.nP = p₁.nP := rfl
-  have hleaf : ∀ a ∈ Mj.ds, ∀ l ∈ a.fvarLeaves, l.1 < p₁.nP ∧
-      R.g.pre.getD l.1 default = l.2 ∧ ConLeche.ScB l.1 l.2 := by
-    intro a ha l hl
-    obtain ⟨i, hi⟩ := List.getElem?_of_mem (hleaves a ha l hl)
-    replace hi : R.g.params[i]? = some (Expr.fvar l.1 l.2) := hi
-    obtain ⟨ty, he, hty⟩ := hg.params i _ hi
-    obtain ⟨rfl, rfl⟩ : l.1 = i ∧ l.2 = ty := by injection he with e1 e2; exact ⟨e1, e2⟩
-    have hil : l.1 < R.g.params.length := (List.getElem?_eq_some_iff.mp hi).1
-    refine ⟨by omega, ?_, hty⟩
-    rw [hpreEq, List.getD_eq_getElem?_getD, List.getElem?_append_left (by simpa using hil),
-      List.getElem?_map, hi]
-    rfl
-  have hFv : ∀ a ∈ Mj.ds, FvarsOk mC.M ψ (setFs σ₀ 0 xs) a := fun a ha l hl => by
-    obtain ⟨hi, hget, -⟩ := hleaf a ha l hl
-    have hip : l.1 < R.g.pre.length := by omega
-    refine ⟨?_, ?_⟩
-    · have hmem := FitsS_openTele_mem ρ₀ R.g.pre (fun k b hb => by
-          have := (hpreS k b hb).1.fvarsBelow; simpa using this) hfit l.1
-        (xs.getD l.1 empty) (R.g.pre.getD l.1 default)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hip]; rfl)
-      have hv : setFs σ₀ 0 xs l.1 = xs.getD l.1 empty := by
-        have := setFs_at xs (σ := σ₀) (i := 0) (k := l.1) (by omega)
-        rwa [Nat.zero_add] at this
-      rw [hv, ← hget]; exact hmem
-    · rw [← hget]; exact genRun_preWD R mC hoffC hg hc ψ hfit hip
-  have hdsS : ∀ a ∈ Mj.ds, ConLeche.ScB p₁.nP a := fun a ha => by
-    have := hg.ds (genClsOf R.rd c) a (by rw [← hMj] at ha; exact ha)
-    exact this
-  have hnl : (tyC.instantiateLevelParams cv.levelParams Mj.lvls).fvarLeaves = [] :=
-    Expr.fvarLeaves_eq_nil_of_not_hasFvar hcl
-  have hfrT : Frame p₁.nP (tyC.instantiateLevelParams cv.levelParams Mj.lvls) :=
-    ⟨ConLeche.Expr.WScoped.of_not_hasFvar hcl, hbcl, fun l hl => by
-      rw [hnl] at hl; exact absurd hl List.not_mem_nil⟩
-  -- the certificates on values, at the prefix
-  obtain ⟨-, hpeel⟩ := RulesS.certsF_sound mC (rulesInputsS_of mC hoffC ψ) certsC hfrT
-    (fun a ha => ⟨(hdsS a ha).1, (hdsS a ha).2, fun l hl => (hleaf a ha l hl).2.2.2⟩)
-    (setFs σ₀ 0 xs) (fun l hl => by rw [hnl] at hl; exact absurd hl List.not_mem_nil) hFv
-    (hsem (setFs σ₀ 0 xs) ρ₀).1.1
-  have hstrip : ((tyC.instantiateLevelParams cv.levelParams Mj.lvls).stripPis
-      Mj.ds.length).isSome = true :=
-    RulesS.stripPis_mono (SortTele.stripPis _ _ hST) (by omega)
-  have hfitT := RulesS.fitsS_of_peelFit Mj.ds (fun a ha => (hdsS a ha).2) hstrip hpeel
-  rw [RulesS.evalTele_fvar_irrel (setFs σ₀ 0 xs) σ₀ _ ρ₀ hcl, hdl] at hfitT
-  -- the law
-  have hF := famPars_at mC hoffC hdef hrec.hD hrec.hmm hfCm hfamC hul ψ hfitT
-  have hψ : Level.assign cv.levelParams (Mj.lvls.map (Level.eval ψ)) = keyLvS D ψ Mj.lvls := by
-    unfold keyLvS; rw [hlpsD]
-  rw [hψ]
-  have hvals : Mj.ds.map (eval mC.M ψ (prefixVal xs) ρ₀) =
-      Mj.ds.map (eval mC.M ψ (setFs σ₀ 0 xs) ρ₀) := by
-    refine List.map_congr_left fun a ha => eval_congr_σ (d := p₁.nP) (fun l hl => ?_) ρ₀
-      (hdsS a ha).1.fvarsBelow
-    have := setFs_at xs (σ := σ₀) (i := 0) (k := l) (by omega)
-    rw [Nat.zero_add] at this
-    rw [this]; rfl
-  rw [hvals]
-  exact hF
-
-/-! ## 5. The block step from the node lists -/
-
-/-- **The Gen lane's open rows** (`GenOpenS`) from the node lists, the outside classes' liveness
-discharged by `genOutParamsLiveOpenS` (under `FamParsDefLawS`). -/
-theorem genOpenS_of_nodes (hdef : FamParsDefLawS V) (hnodes : GenNodeListOpenS V) :
-    GenOpenS V :=
-  genOpenS_of (genOutParamsLiveOpenS hdef) hnodes
-
-/-- **The uniform block install on values** (`blockInstallS_of`) from the node lists. -/
-theorem blockInstallS_of_nodes (hdef : FamParsDefLawS V) (hnodes : GenNodeListOpenS V) :
-    ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
-    {p₀ : ConLeche.BlockShape} (m : EnvModelS V env),
-    OffBase env m.M → LfpCover m [] → NatFacts env →
-    ConLeche.readBlock nPd block = .ok p₀ →
-    (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-    ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
-    ∃ m' : EnvModelS V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ :=
-  blockInstallS_of (genOutParamsLiveOpenS hdef) hnodes
 
 end ConLeche.Model

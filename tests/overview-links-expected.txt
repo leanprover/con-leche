@@ -101,14 +101,14 @@
     90  
 
 == ConLeche/MainTheorem.lean#L63-L66
-    63    json_isModel V hdef hnodes h hb
+    63    json_isModel V hnodes h hb
     64  
     65  open Frontend in
     66  /-- **No accepted file declares a theorem of type `False`**: no exit 0 of `-- <file>` reads a
 
 == ConLeche/Model/PureChecker.lean#L43-L47
     43    | ok env =>
-    44      obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) hdef hnodes h
+    44      obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) hnodes h
     45      exact isModel_of_envModelS' m (Cached.checkDecls_recordsStored h)
     46  
     47  end ConLeche
@@ -125,7 +125,7 @@
     91  open Frontend in
     92  /-- **An accepted module's closure has a model**: every exit 0 of `--olean --search-path=<dirs>
     93  -- <root>` has a model of the constants of the modules `root` imports, itself included. -/
-    94  theorem main_oleans_ind (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+    94  theorem main_oleans_ind (V : Type w) [SetTheory V]
 
 == ConLeche/MainTheorem.lean#L109-L120
    109      {T D c s : String} {C S : Name} {fs : FS}
@@ -135,7 +135,7 @@
    113      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
    114        ∃ model, IsModel V model (Olean.closureConstants
    115          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
-   116    compare_isModel V hdef hnodes hc hs h
+   116    compare_isModel V hnodes hc hs h
    117  
    118  /-! ## `.olean` files, module by module
    119  
@@ -146,7 +146,7 @@
    127  --search-path=<dirs> -- <root>` exits 0 and every module of the headers' closure of `root` has
    128  an exit 0 of `--olean --module`, every module of the closure has a model of its constants, and
    129  the models agree on what the modules see of each other. -/
-   130  theorem main_modular_ind (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+   130  theorem main_modular_ind (V : Type w) [SetTheory V]
    131      (hnodes : Model.GenNodeListOpenS V)
    132      {dirs root : String} {r : Name} {fs : FS}
    133      (hr : Olean.parseModName root = some r)
@@ -154,12 +154,12 @@
 
 == ConLeche/MainTheorem.lean#L143-L160
    143          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
-   144    Driver.Compose.modular_sees_graph V hdef hnodes hr h hwork
+   144    Driver.Compose.modular_sees_graph V hnodes hr h hwork
    145  
    146  open Frontend in
    147  /-- **The same, in one process**: every exit 0 of `--olean --modular --search-path=<dirs>
    148  -- <root>` has the family of models of `main_modular`. -/
-   149  theorem main_modular_one_ind (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+   149  theorem main_modular_one_ind (V : Type w) [SetTheory V]
    150      (hnodes : Model.GenNodeListOpenS V)
    151      {dirs root : String} {r : Name} {fs : FS}
    152      (hr : Olean.parseModName root = some r)
@@ -170,7 +170,7 @@
    157          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
    158        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
    159          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
-   160    Driver.Compose.modular_sees_one V hdef hnodes hr h
+   160    Driver.Compose.modular_sees_one V hnodes hr h
 
 == ConLeche/MainTheorem.lean#L183-L198
    183      ∀ fs', FS.AgreeUnder sp fs fs' →
@@ -178,12 +178,12 @@
    185          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
    186          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
    187            model m n = model m' n) :=
-   188    Driver.Compose.modular_compare_graph V hdef hnodes hc hs hgraph hwork hcmp
+   188    Driver.Compose.modular_compare_graph V hnodes hc hs hgraph hwork hcmp
    189  
    190  open Frontend in
    191  /-- **The same, in one process**: every exit 0 of `--olean --modular --compare` has the family
    192  of `main_modular_compare`. -/
-   193  theorem main_modular_compare_one_ind (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+   193  theorem main_modular_compare_one_ind (V : Type w) [SetTheory V]
    194      (hnodes : Model.GenNodeListOpenS V)
    195      {T D c s : String} {C S : Name}
    196      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
@@ -1118,7 +1118,7 @@
    127  --search-path=<dirs> -- <root>` exits 0 and every module of the headers' closure of `root` has
    128  an exit 0 of `--olean --module`, every module of the closure has a model of its constants, and
    129  the models agree on what the modules see of each other. -/
-   130  theorem main_modular_ind (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+   130  theorem main_modular_ind (V : Type w) [SetTheory V]
    131      (hnodes : Model.GenNodeListOpenS V)
    132      {dirs root : String} {r : Name} {fs : FS}
    133      (hr : Olean.parseModName root = some r)
@@ -1162,7 +1162,7 @@
    113      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
    114        ∃ model, IsModel V model (Olean.closureConstants
    115          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
-   116    compare_isModel V hdef hnodes hc hs h
+   116    compare_isModel V hnodes hc hs h
    117  
    118  /-! ## `.olean` files, module by module
    119  
@@ -1178,7 +1178,7 @@
    187  def justifyWhy (J : Solution) (fe : FEnv) (cv : ConstantVal) : Option String :=
 
 == ConLeche/MainTheorem.lean#L63-L66
-    63    json_isModel V hdef hnodes h hb
+    63    json_isModel V hnodes h hb
     64  
     65  open Frontend in
     66  /-- **No accepted file declares a theorem of type `False`**: no exit 0 of `-- <file>` reads a
@@ -1193,16 +1193,16 @@
     91  open Frontend in
     92  /-- **An accepted module's closure has a model**: every exit 0 of `--olean --search-path=<dirs>
     93  -- <root>` has a model of the constants of the modules `root` imports, itself included. -/
-    94  theorem main_oleans_ind (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+    94  theorem main_oleans_ind (V : Type w) [SetTheory V]
 
 == ConLeche/MainTheorem.lean#L143-L155
    143          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
-   144    Driver.Compose.modular_sees_graph V hdef hnodes hr h hwork
+   144    Driver.Compose.modular_sees_graph V hnodes hr h hwork
    145  
    146  open Frontend in
    147  /-- **The same, in one process**: every exit 0 of `--olean --modular --search-path=<dirs>
    148  -- <root>` has the family of models of `main_modular`. -/
-   149  theorem main_modular_one_ind (V : Type w) [SetTheory V] (hdef : Model.FamParsDefLawS V)
+   149  theorem main_modular_one_ind (V : Type w) [SetTheory V]
    150      (hnodes : Model.GenNodeListOpenS V)
    151      {dirs root : String} {r : Name} {fs : FS}
    152      (hr : Olean.parseModName root = some r)
