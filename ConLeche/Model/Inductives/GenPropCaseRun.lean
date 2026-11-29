@@ -221,7 +221,7 @@ theorem genRun_propCase
     · have hca : cargs = args.map (·.instantiateLevelParams ctor.1.levelParams usj) :=
         mkAppN_const_args hbody' (by rw [hcl, List.length_map, hargl, ← hxdl, hidsL])
       -- the clause's result indices are the conclusion's arguments past the parameters
-      have hR := hres ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c) hD ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c) hmk j hjD ctor.1 iT0 (by rw [hname]; exact hfC) ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) (ys.take ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP) (ys.drop ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP) hpar hfld σ₀
+      have hR := hres ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c) hD ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c) hmk j hjD ctor.1 iT0 (by rw [hname]; exact hfC) ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) (ys.take ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP) (ys.drop ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP) hpar hfld
       rw [← piBody_add, hpb, ConLeche.Expr.getAppArgs_mkAppN] at hR
       simp only [show (Expr.const (((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).D c).member ((genClsS mC.M ψ R.g R.rd DB Dc mc cvc).m c)) (ctor.1.levelParams.map Level.param)).getAppArgs
         = [] from rfl, List.nil_append] at hR
