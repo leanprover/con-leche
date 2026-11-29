@@ -4,7 +4,7 @@ public import ConLeche.Semantics.EvalKit
 public import ConLeche.Semantics.DivModEval
 public import ConLeche.Verify.ProjTele
 public import ConLeche.Verify.EnvGuards
-public import ConLeche.Verify.EnvWF
+import ConLeche.Verify.EnvWF
 public import ConLeche.SetModel.Tower
 
 public section

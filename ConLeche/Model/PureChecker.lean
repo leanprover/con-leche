@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.IsModel
-public import ConLeche.Cached.Decls
+import ConLeche.IsModel
+import ConLeche.Cached.Decls
 public import ConLeche.Model.Fold
 import ConLeche.Model.IsModelBridge
 import ConLeche.Verify.Cached.MainC

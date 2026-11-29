@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.IotaReadSem
+import ConLeche.Model.IotaReadSem
 public import ConLeche.Model.Install
 public import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Inductives.IotaRead

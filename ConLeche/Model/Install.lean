@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.BasisStepS
 public import ConLeche.Model.RecRulesConsS
 public import ConLeche.Model.NatEqsS
-public import ConLeche.Model.DivModS
+import ConLeche.Model.DivModS
 public import ConLeche.Model.Env.CanonCrestS
 
 public section

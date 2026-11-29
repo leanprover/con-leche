@@ -2,7 +2,7 @@ module
 
 public import ConLeche.IsModel
 public import ConLeche.Verify.Level
-public import ConLeche.Verify.Shift
+import ConLeche.Verify.Shift
 public import ConLeche.Verify.Abstract
 
 @[expose] public section

@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Env.LfpS
 public import ConLeche.Model.Env.BasisPinnedS
-public import ConLeche.Verify.EnvPreds
+import ConLeche.Verify.EnvPreds
 
 public section
 

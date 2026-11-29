@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Modular.Read
-public import ConLeche.Model.ProofLeavesS
+import ConLeche.Model.ProofLeavesS
 public import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.PinRen
 

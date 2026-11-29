@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Modular.RestrictBase
-public import ConLeche.Model.RecRulesConsS
+import ConLeche.Model.RecRulesConsS
 
 public section
 
