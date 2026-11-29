@@ -4,7 +4,7 @@ public import ConLeche.MainTheorem
 public import ConLeche.Model.PureChecker
 public import ConLeche.Model.Solution
 public import ConLeche.Model.Modular.IsModel
-public import ConLecheTests.CompareAttack
+public import ConLecheTests.IsModelTests
 public import ConLeche.Verify.Frontend.Olean.Files
 public import ConLeche.Verify.Frontend.Olean.Local
 public import ConLeche.Verify.Frontend.Olean.View
@@ -69,7 +69,6 @@ equation the compiled equality rests on.
 | `ConLeche.main_json_model` | an exit 0 of `-- <file>` parsed the file, and its records have such a model |
 | `ConLeche.main_compare_json_model` | an exit 0 of `--compare -- <c> <s>` parsed `c`, and the challenge's records prepared with the prelude have such a model |
 | `ConLeche.main_compare_model` | an exit 0 of `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`: on every snapshot that agrees under `T`, the constants of the closure of `C` through `T` have such a model |
-| `ConLeche.Denotes_functional` | a term has at most one denotation under `Denotes` (`ConLeche/Denotes.lean`, with the relation) |
 | `ConLeche.Model.Modular.modular_isModel` | the step `main_modular` rests on: a development every module of which passes the local checks has a compatible family of models of the modules' own records |
 | `ConLeche.main_modular` | **THE MODULAR THEOREM, OVER THE FILES**: where `--check-graph -- <root>` and `--olean --module` at every module of the headers' closure exit 0 (`main_modular_one`: `--olean --modular -- <root>`), every module of the closure of `root` has a model of its constants, and a name it sees as another module's has that module's value |
 | `ConLeche.main_no_False` | **THE MAIN COROLLARY, LIFTED TO THE DRIVER**, from `model_exists`: no exit 0 of `runArgs` at `-- <file>` reads a `jsonWithTheoremFalse` file |
@@ -95,15 +94,13 @@ without it.
 
 namespace ConLecheTests.Axioms
 
-/-! ## The main theorems (`ConLeche/MainTheorem.lean`),
-and the relation the proofs' model is stated over (`ConLeche/Denotes.lean`)
+/-! ## The main theorems (`ConLeche/MainTheorem.lean`)
 
 The statements the project exists to make: every input a run of the binary accepts has a model
 (`main_json_model`, `main_oleans`, `main_modular`, … over `IsModel` and the total reading
 `Expr.eval`), and hence no exit 0 at `-- <file>` reads a file declaring a theorem of type `False`
-(`main_no_False`), the main corollary.  `Denotes_functional`, which says the relation is a
-partial function, is proved with the relation itself (task #284) and is pinned here too.
-Everything below them is what they are corollaries of. -/
+(`main_no_False`), the main corollary.  Everything below them is what they are corollaries
+of. -/
 
 /--
 info: 'ConLeche.main_compare_json_model_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -116,12 +113,6 @@ info: 'ConLeche.main_compare_model_ind' depends on axioms: [propext, Classical.c
 -/
 #guard_msgs in
 #print axioms ConLeche.main_compare_model_ind
-
-/--
-info: 'ConLeche.Denotes_functional' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs in
-#print axioms ConLeche.Denotes_functional
 
 /--
 info: 'ConLeche.main_json_model_ind' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -598,9 +589,9 @@ info: 'ConLeche.Expr.decEq_eq_decEqPtr' depends on axioms: [propext, Classical.c
 #print axioms ConLeche.Expr.decEq_eq_decEqPtr
 
 /--
-info: 'ConLeche.CompareAttackTest.no_model' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.IsModelTest.no_model' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.CompareAttackTest.no_model
+#print axioms ConLeche.IsModelTest.no_model
 
 end ConLecheTests.Axioms

@@ -5,7 +5,9 @@ public import ConLeche.Semantics.DivModEval
 public import ConLeche.Verify.ProjTele
 public import ConLeche.Verify.Denote.OpenVars
 public import ConLeche.Verify.EnvGuards
-public import ConLeche.Denotes
+public import ConLeche.IsModel
+public import ConLeche.Verify.Level
+public import ConLeche.Verify.RuleEqs
 
 public section
 

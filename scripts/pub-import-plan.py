@@ -706,7 +706,6 @@ FALLBACK = {
     # and reaches only through this re-export.
     ('ConLeche.Model.Inductives.FixKit',
      'ConLeche.Model.Inductives.FixWitness'),
-    ('ConLeche.Model.Install',        'ConLeche.Verify.Denote.EnvExtend'),
     ('ConLeche.Model.Install',        'ConLeche.Verify.Denote.ConstsBound'),
     ('ConLeche.Model.Install',        'ConLeche.Verify.Extend.Sibs'),
     ('ConLeche.Semantics.IndRecsCore','ConLeche.Verify.Denote.EnvExt'),
