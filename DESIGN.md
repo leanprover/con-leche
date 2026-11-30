@@ -125034,7 +125034,6 @@ in the worker, and a model of it agreeing with the challenge's context on the sh
     This is the larger proof (the old `Model/Modular/Compare{,Run}` scale or more).
 Recommendation: (a) for now (the statement is the same either way), (b) later if solutions over
 large closures are common.
-||||||| 9cfb6cb31
 
 
 ## TASK #621 — the public parts of a module read on their own; the modular `False` corollaries from `main_modular` (2026-11-20, agent/621-public-selfcontained; base `compare`)
@@ -125284,7 +125283,6 @@ constructor's.  Our checker rejects such a stream (the defeq comparison fails). 
 
 *State.*  No code change; the lane's only commit is this record.  The spike and the script are
 not kept (they are described above).  Not landed.
-||||||| 9cfb6cb31
 
 **#622 cont. (2026-11-20) — option (B) ruled and done.**
 
@@ -127264,7 +127262,6 @@ re-exports only `Kernel.TypeChecker`; the shake allowlist's `InferIOLeaves` line
 to `InferLeaves` (Deep, NfMemberFree; compensated) or deleted; `Model/Modular/Sees`'s
 `public import …IsModel` is a recorded `FALLBACK` (the census called it demotable; the build
 asked it back: `EnvModel`, `OffBase`, `EqReads`).
-||||||| ac7b9899d
 
 
 ## NODESPIKE — the node route against one joint lfp tuple (2026-11-29, spike, branch agent/lev-nodespike)
@@ -127556,7 +127553,6 @@ constructor's `cidx` and `induct` (`Emit.tyStep`/`recStep`, one more `names'` st
 `ind_mutual_sort_defeq` and `ind_redundant_fields`): 1.  `ind_rec_all_missing` (the key
 deleted): 3.  Every accepting fixture carries `all`,
 so the battery covers the passing side, nested blocks included.
-||||||| 8a61078c3
 ## Merge of master into renovation: fuel-free tier, NOTERM, #639, #640 (2026-11-30, agent/renov-merge; base renovation 80a103bc4, master b39985264)
 
 **What came in.**  Everything master gained since 4d3983423: the fuel-free pure tier (the knot as
