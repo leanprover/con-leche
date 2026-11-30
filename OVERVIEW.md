@@ -264,12 +264,12 @@ describes the scheduler and the format of the log.
 
 The exit code is the verdict. The codes follow the convention of the
 Lean kernel arena
-([the exit-code mapping in `ConLeche/Driver/CheckMain.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L37)).
+([the exit-code mapping in `ConLeche/Driver/CheckMain.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L39)).
 
 | exit | verdict | meaning |
 |---|---|---|
 | 0 | accepted | Every declaration checked. |
-| 1 | rejected | A declaration is invalid: for example a type error, a bad inductive type, or a proof of the wrong statement. |
+| 1 | rejected | A declaration is invalid: for example a type error, a bad inductive type, or a proof of the wrong statement. Or a string in the export is not Unicode text (§14). |
 | 2 | declined | The checker found a feature that it does not support, and says which. It claims nothing about the input. |
 | 3 | error | Bad usage, malformed or missing input, or an internal failure. |
 
@@ -665,7 +665,7 @@ The stream parser produces declaration records for the checker. Its
 parallel path processes windows of lines and falls back to serial parsing
 when necessary; the result of each window carries evidence that it
 advances the serial parse. Thus
-[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L414-L419)
+[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L416-L421)
 relates an accepted stream run to parsing the file as a whole and
 accepting its records.
 
@@ -1440,6 +1440,15 @@ its treatment of input records:
   instantiations, without an auxiliary mutual block (§5).
 * The stream's recursors are installed after comparison with the generated
   recursors; the official kernel installs its own (§5).
+
+### Reading the export
+
+A string in the export, whether a string literal or a name component,
+must denote a sequence of Unicode scalar values. Bytes that are not
+UTF-8, and a `\u` escape of a surrogate that is not one half of a pair,
+make the export invalid, and the checker rejects it. The official
+kernel's reader replaces either with U+FFFD, so it can take two different
+literals to be equal.
 
 ### Modular checking
 

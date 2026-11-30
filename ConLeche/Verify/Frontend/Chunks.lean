@@ -75,7 +75,7 @@ theorem feedChunk_prefix (st : StateD) (b : ByteArray) (i : USize) (lineNo : Nat
         simp only [posAt]
         have := hr'.length_le
         congr 4
-        simp only [List.length_append, List.length_cons, ScanErr.mk.injEq, and_true]
+        simp only [List.length_append, List.length_cons]
         omega
     · rw [hs] at he; simp at he
     · rw [hs] at he; simp at he

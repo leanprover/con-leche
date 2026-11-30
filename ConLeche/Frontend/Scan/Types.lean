@@ -70,10 +70,14 @@ inductive ErrTag where
   | expectedString
   /-- `true` or `false` was expected -/
   | expectedBool
-  /-- a string escape the dialect does not have -/
+  /-- a string escape JSON does not have: an unknown `\c`, or `\u`
+  without four hexadecimal digits -/
   | badEscape
   /-- a string whose bytes are not UTF-8 -/
   | badUtf8
+  /-- a `\u` escape of a surrogate that is not the first half of a pair
+  followed by its second: it denotes no character -/
+  | badSurrogate
   /-- a `binderInfo` spelling that is not one of the four -/
   | badBinderInfo
   /-- a `hints` field that is neither a spelling nor `{"regular":n}` -/
@@ -110,6 +114,7 @@ def ErrTag.describe : ErrTag → String
   | .expectedBool => "expected true or false"
   | .badEscape => "unknown string escape"
   | .badUtf8 => "string is not valid UTF-8"
+  | .badSurrogate => "string escapes a surrogate without its pair"
   | .badBinderInfo => "unknown binderInfo"
   | .badHints => "malformed hints field"
   | .badNatVal => "malformed natVal literal"

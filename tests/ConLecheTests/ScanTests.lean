@@ -52,12 +52,14 @@ def scan1 (s : String) : Option LineRec :=
   | .ok r _ => some r
   | .err _ => none
 
-/-- The tag a line fails with, for the negative guards. -/
-def scanErr (s : String) : Option ErrTag :=
-  let b := s.toUTF8
+/-- The tag a line of bytes fails with. -/
+def scanErrB (b : ByteArray) : Option ErrTag :=
   match scanLineFwd b 0 with
   | .ok _ _ => none
   | .err e => some e.what
+
+/-- The tag a line fails with, for the negative guards. -/
+def scanErr (s : String) : Option ErrTag := scanErrB s.toUTF8
 
 def isApp (f a i : Nat) : LineRec → Bool
   | .expr j (.app f' a') => j == i && f' == f && a' == a
@@ -88,6 +90,34 @@ def isApp (f a i : Nat) : LineRec → Bool
 #guard (scan1 "{\"ie\":9,\"strVal\":\"a\\\"b\\\\c\"}").any fun
   | .expr 9 (.strVal s) => s == "a\"b\\c"
   | _ => false
+-- a surrogate pair is one code point; a surrogate on its own denotes no
+-- `Char`, so the string is no `String` (no U+FFFD substitution: it
+-- would equate `"\ud800"` with `"\ud801"`)
+#guard (scan1 "{\"ie\":9,\"strVal\":\"\\ud83d\\ude00\"}").any fun
+  | .expr 9 (.strVal s) => s == String.singleton (Char.ofNat 0x1F600)
+  | _ => false
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800\"}" == some .badSurrogate
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800x\"}" == some .badSurrogate
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800\\u0041\"}" == some .badSurrogate
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800\\ud801\"}" == some .badSurrogate
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ude00\"}" == some .badSurrogate
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ude00\\ud83d\"}" == some .badSurrogate
+#guard scanErr "{\"in\":3,\"str\":{\"pre\":0,\"str\":\"\\ud800\"}}" == some .badSurrogate
+-- a high surrogate followed by an escape that is not one: that escape's tag
+#guard scanErr "{\"ie\":9,\"strVal\":\"\\ud800\\u00\"}" == some .badEscape
+-- the first failure from the left decides
+#guard scanErrB ((String.toUTF8 "{\"ie\":9,\"strVal\":\"").push 0xFF
+  ++ String.toUTF8 "\\ud800\"}") == some .badUtf8
+#guard scanErrB ((String.toUTF8 "{\"ie\":9,\"strVal\":\"\\ud800").push 0xFF
+  ++ String.toUTF8 "\"}") == some .badSurrogate
+#guard scanErrB ((String.toUTF8 "{\"ie\":9,\"strVal\":\"\\x").push 0xFF
+  ++ String.toUTF8 "\"}") == some .badEscape
+-- a string that is no `String` is a reject (`invalid`, exit 1);
+-- malformed JSON is an error (`internal`, exit 3)
+#guard (match ScanErr.toError ⟨0, .badUtf8⟩ with | .invalid _ => true | _ => false)
+#guard (match ScanErr.toError ⟨0, .badSurrogate⟩ with | .invalid _ => true | _ => false)
+#guard (match ScanErr.toError ⟨0, .badEscape⟩ with | .internal _ => true | _ => false)
+#guard (match ScanErr.toError ⟨0, .expectedString⟩ with | .internal _ => true | _ => false)
 
 -- a binder: `binderInfo` and `name` are validated and dropped
 #guard (scan1 "{\"ie\":5,\"lam\":{\"binderInfo\":\"instImplicit\",\"body\":4,\"name\":1,\"type\":0}}").any fun
