@@ -1263,11 +1263,12 @@ theorem naiveIndRec_rest_suffix (l : List UInt8) : (naiveIndRec l).rest <:+ l :=
   exact naiveObject_rest_suffix _ _ indRecFields_read_suffix _ _ l
 
 theorem scanIndRecLoop_eq (b : ByteArray) (i : USize) (wantMember : Bool) (seen : UInt32)
-    (isUns kf : Bool) (lps : List Nat) (nm nIdx nMin nMot nP : Nat) (rules : List RuleRec) (ty : Nat) :
-    scanIndRecLoop b i wantMember seen isUns kf lps nm nIdx nMin nMot nP rules ty =
-      liftRes b i ((naiveObjLoop indRecFields 2046 (tailAt b i) wantMember seen ⟨⟨nm, lps, ty⟩, isUns, kf, nIdx, nMin, nMot, nP, rules⟩).map
+    (isUns kf : Bool) (lps : List Nat) (nm nIdx nMin nMot nP : Nat) (rules : List RuleRec) (ty : Nat)
+    (al : List Nat) :
+    scanIndRecLoop b i wantMember seen isUns kf lps nm nIdx nMin nMot nP rules ty al =
+      liftRes b i ((naiveObjLoop indRecFields 2047 (tailAt b i) wantMember seen ⟨⟨nm, lps, ty⟩, isUns, kf, nIdx, nMin, nMot, nP, rules, al⟩).map
         (id)) := by
-  fun_induction scanIndRecLoop b i wantMember seen isUns kf lps nm nIdx nMin nMot nP rules ty
+  fun_induction scanIndRecLoop b i wantMember seen isUns kf lps nm nIdx nMin nMot nP rules ty al
   obj_head indRecFields_read_suffix
   obj_sub indRecFields_read_suffix case10 case11 case12 case13
   obj_sub indRecFields_read_suffix case14 case15 case16 case17
@@ -1287,7 +1288,7 @@ theorem scanIndRecLoop_eq (b : ByteArray) (i : USize) (wantMember : Bool) (seen 
 theorem scanIndRec_eq (b : ByteArray) (i : USize) :
     scanIndRec b i = liftRes b i (naiveIndRec (tailAt b i)) := by
   unfold scanIndRec naiveIndRec
-  exact objWrap indRecFields_read_suffix (scanIndRecLoop_eq b (i + 1) true 0 false false [] 0 0 0 0 0 [] 0)
+  exact objWrap indRecFields_read_suffix (scanIndRecLoop_eq b (i + 1) true 0 false false [] 0 0 0 0 0 [] 0 [])
 
 theorem naiveIndRecs_rest_suffix (l : List UInt8) : (naiveIndRecs l).rest <:+ l := by
   exact naiveList_rest_suffix _ _ naiveIndRec_rest_suffix l
@@ -1322,11 +1323,12 @@ theorem naiveIndType_rest_suffix (l : List UInt8) : (naiveIndType l).rest <:+ l 
   exact naiveObject_rest_suffix _ _ indTypeFields_read_suffix _ _ l
 
 theorem scanIndTypeLoop_eq (b : ByteArray) (i : USize) (wantMember : Bool) (seen : UInt32)
-    (ctors : List Nat) (isRec isRefl isUns : Bool) (lps : List Nat) (nm nIdx nNest nP ty : Nat) :
-    scanIndTypeLoop b i wantMember seen ctors isRec isRefl isUns lps nm nIdx nNest nP ty =
-      liftRes b i ((naiveObjLoop indTypeFields 2046 (tailAt b i) wantMember seen ⟨⟨nm, lps, ty⟩, ctors, isRec, isRefl, isUns, nIdx, nNest, nP⟩).map
+    (ctors : List Nat) (isRec isRefl isUns : Bool) (lps : List Nat) (nm nIdx nNest nP ty : Nat)
+    (al : List Nat) :
+    scanIndTypeLoop b i wantMember seen ctors isRec isRefl isUns lps nm nIdx nNest nP ty al =
+      liftRes b i ((naiveObjLoop indTypeFields 2047 (tailAt b i) wantMember seen ⟨⟨nm, lps, ty⟩, ctors, isRec, isRefl, isUns, nIdx, nNest, nP, al⟩).map
         (id)) := by
-  fun_induction scanIndTypeLoop b i wantMember seen ctors isRec isRefl isUns lps nm nIdx nNest nP ty
+  fun_induction scanIndTypeLoop b i wantMember seen ctors isRec isRefl isUns lps nm nIdx nNest nP ty al
   obj_head indTypeFields_read_suffix
   obj_sub indTypeFields_read_suffix case10 case11 case12 case13
   obj_sub indTypeFields_read_suffix case14 case15 case16 case17
@@ -1346,7 +1348,7 @@ theorem scanIndTypeLoop_eq (b : ByteArray) (i : USize) (wantMember : Bool) (seen
 theorem scanIndType_eq (b : ByteArray) (i : USize) :
     scanIndType b i = liftRes b i (naiveIndType (tailAt b i)) := by
   unfold scanIndType naiveIndType
-  exact objWrap indTypeFields_read_suffix (scanIndTypeLoop_eq b (i + 1) true 0 [] false false false [] 0 0 0 0 0)
+  exact objWrap indTypeFields_read_suffix (scanIndTypeLoop_eq b (i + 1) true 0 [] false false false [] 0 0 0 0 0 [])
 
 theorem naiveIndTypes_rest_suffix (l : List UInt8) : (naiveIndTypes l).rest <:+ l := by
   exact naiveList_rest_suffix _ _ naiveIndType_rest_suffix l

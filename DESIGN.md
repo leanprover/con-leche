@@ -127140,3 +127140,39 @@ exit-code table and §14 "Reading the export".
 Strings read from `.olean` files do not pass this decoder: the olean
 reader validates them with `String.fromUTF8?` (`Frontend/Olean/Region.lean`;
 an olean string has no escapes), and its error kind is unchanged here.
+
+## TASK #640 — the block's `all` lists are validated (2026-11-30, issue #27; branch agent/issue27-all, base master 8a61078c3, merged with ac08fb47e)
+
+**The issue.**  Issue #27 (an external report): an NDJSON block whose recursor record's `all`
+drops a type, or whose type record's `all` names a constructor, was accepted; leanchecker,
+`--paranoid`, lean4lean and nanoda reject both.  Official's replay gathers the block from a type's
+`all` ("not a stored inductive type") and compares each stored recursor, `all` included, with the
+generated one ("Invalid recursor").  Task #271's record left the recursor half open ("Left open":
+the recogniser did not decode `all`); its claim that official never reads a type record's `all`
+was wrong.  No effect inside the checker: the block is built from the type records, so this only
+removes a disagreement between kernels on one file.
+
+**The change.**  `IndTypeRec` and `IndRecRec` gain `all : List Nat`, read by the fast recogniser
+and the naive reference and carried through the equivalence proof (`scanIndRecLoop_eq`,
+`scanIndTypeLoop_eq`; the `kAll` slot goes from `.drop` to `.of`, the proof script unchanged).
+The key is now REQUIRED on both (mask 2046 → 2047): lean4export's `format_ndjson.md` lists it
+without an optional marker, every record in the fixtures and the arena carries it, and it was
+optional before only because nothing read it (maintainer's ruling); a record without it is a
+malformed line, exit 3, as for any missing key.  `allMismatchF` (`ConLeche/Frontend/ExportC.lean`)
+rejects (`.invalid`, exit 1) a type or recursor record whose `all`, resolved, is not the block's
+type names in the block's order; `validateIndF` calls it right after resolving the type names, and
+`validateIndF_inr` (`Verify/Frontend/Olean/GroupSame.lean`) gains one bind step.  Exact order, not
+set equality: every record a real export writes has the declaration order, and the generated
+recursor's `all` is that list.  The check applies at nested blocks too (the auxiliary `T.rec_1`
+carries the declared types), unlike task #271's recursor counts.  The olean reader already
+enforced both (`blockStep`: a type is in its own `all` and all members agree; a recursor's `all`
+is its first member's); its emitter now fills `all` from the stored constant, as it fills a
+constructor's `cidx` and `induct` (`Emit.tyStep`/`recStep`, one more `names'` step in
+`Verify/Frontend/Olean/{Emit,Group,GroupSame}.lean`), so `validateIndF` checks olean blocks too.
+`declOfF_ind_same` needs nothing new: it reads accepted blocks only, and the check only rejects.
+
+**Fixtures.**  `ind_rec_all_bad`, `ind_type_all_bad` (the issue's two edits, applied to
+`ind_mutual_sort_defeq` and `ind_redundant_fields`): 1.  `ind_rec_all_missing` (the key
+deleted): 3.  Every accepting fixture carries `all`,
+so the battery covers the passing side, nested blocks included.
+||||||| 8a61078c3

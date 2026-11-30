@@ -183,7 +183,9 @@ structure RuleRec where
   nfields : Nat
   rhs : Nat
 
-/-- One member of an inductive block's `types`. -/
+/-- One member of an inductive block's `types`.  `all` is the format's
+redundant list of the block's type names (issue #27), a required key:
+validated against the block at `ConLeche/Frontend/ExportC.lean`. -/
 structure IndTypeRec where
   cv : CVRec
   ctors : List Nat
@@ -193,6 +195,8 @@ structure IndTypeRec where
   numIndices : Nat
   numNested : Nat
   numParams : Nat
+  /-- the claimed names of the block's inductive types, as name indices -/
+  all : List Nat
 
 /-- One member of an inductive block's `ctors`.  `cidx` and `induct`
 are the format's REDUNDANT fields (task #271, issues #5 and #7): the
@@ -209,7 +213,8 @@ structure IndCtorRec where
   /-- the claimed owning inductive type, as a name index -/
   induct : Option Nat := none
 
-/-- One member of an inductive block's `recs`. -/
+/-- One member of an inductive block's `recs`.  `all` as at
+`IndTypeRec`. -/
 structure IndRecRec where
   cv : CVRec
   isUnsafe : Bool
@@ -219,6 +224,8 @@ structure IndRecRec where
   numMotives : Nat
   numParams : Nat
   rules : List RuleRec
+  /-- the claimed names of the block's inductive types, as name indices -/
+  all : List Nat
 
 /-- A declaration record.  `safety` and `kind` keep their spelling:
 both are reported back to the user verbatim (an unsupported safety is
