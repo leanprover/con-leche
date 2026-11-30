@@ -308,6 +308,10 @@ theorem validateIndF_inr {nm : Nat → M Name} {lv : Nat → M Level} {ex : Nat 
   · simp only [hp, Bool.false_eq_true, ite_false, pure, Except.pure] at h; cases h
   simp only [hp, ite_true] at h
   obtain ⟨tyNames, h1, h⟩ := bind_ok_inv h
+  obtain ⟨bad, -, h⟩ := bind_ok_inv h
+  cases bad
+  rotate_left
+  · cases h
   obtain ⟨tyTypes, h2, h⟩ := bind_ok_inv h
   obtain ⟨listed, h3, h⟩ := bind_ok_inv h
   obtain ⟨ctorNames, h4, h⟩ := bind_ok_inv h
@@ -703,10 +707,11 @@ theorem Emit.block_res (st : Emit) (tys ctors recs : List CEntry) :
     cases hk : c.kind with
     | induct np ni all cs nn ir iu irf =>
       obtain ⟨h1, h2, -, h4⟩ := Emit.cv_spec st c
-      obtain ⟨g1, -, g4⟩ := Emit.names'_spec (st.cv c).1 cs
-      refine ⟨h1.trans g1, g4.trans h4, ?_⟩
+      obtain ⟨f1, -, f4⟩ := Emit.names'_spec (st.cv c).1 all
+      obtain ⟨g1, -, g4⟩ := Emit.names'_spec ((st.cv c).1.names' all).1 cs
+      refine ⟨(h1.trans f1).trans g1, g4.trans (f4.trans h4), ?_⟩
       simp only [CKindF.tag, beq_self_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, h2.mono g1, ni, all, cs, nn, ir, irf, hk, Emit.names'_map _ _⟩
+      exact ⟨_, rfl, h2.mono (f1.trans g1), ni, all, cs, nn, ir, irf, hk, Emit.names'_map _ _⟩
     | _ => exact ⟨Emit.Sub.refl _, rfl, by simp [CKindF.tag]⟩) tys st #[] [] .nil
   generalize hX1 : tys.foldl Emit.tyStep (st, #[]) = X1 at F1
   obtain ⟨a1, a2, a3⟩ := F1
@@ -729,10 +734,11 @@ theorem Emit.block_res (st : Emit) (tys ctors recs : List CEntry) :
     cases hk : c.kind with
     | recur all np ni nmo nmi rules k iu =>
       obtain ⟨h1, h2, -, h4⟩ := Emit.cv_spec st c
-      obtain ⟨g1, g4, g5⟩ := ruleStep_rel rules (st.cv c).1
-      refine ⟨h1.trans g1, g4.trans h4, ?_⟩
+      obtain ⟨f1, -, f4⟩ := Emit.names'_spec (st.cv c).1 all
+      obtain ⟨g1, g4, g5⟩ := ruleStep_rel rules ((st.cv c).1.names' all).1
+      refine ⟨(h1.trans f1).trans g1, g4.trans (f4.trans h4), ?_⟩
       simp only [CKindF.tag, beq_self_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, h2.mono g1, all, rules, hk, g5⟩
+      exact ⟨_, rfl, h2.mono (f1.trans g1), all, rules, hk, g5⟩
     | _ => exact ⟨Emit.Sub.refl _, rfl, by simp [CKindF.tag]⟩) recs X2.1 #[] [] .nil
   generalize hX3 : recs.foldl Emit.recStep (X2.1, #[]) = X3 at F3
   obtain ⟨c1, c2, c3⟩ := F3

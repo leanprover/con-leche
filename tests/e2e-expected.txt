@@ -1483,6 +1483,19 @@
 # (K is a `Prop` block with one constructor taking only the
 # parameters).  Official: "Invalid recursor".
 1 ind_rec_k_bad.ndjson
+# The block's `all` lists (task #640, issue #27).  ind_rec_all_bad:
+# `ind_mutual_sort_defeq`'s mutual block with its first recursor's `all`
+# cut to the first type (`[MC, MD]` -> `[MC]`); official "Invalid
+# recursor".  ind_type_all_bad: `ind_redundant_fields`' `TwoBool` with
+# the constructor `TwoBool.mk` appended to the type's `all`; official
+# "'TwoBool.mk', listed in the `all` field of 'TwoBool', is not a stored
+# inductive type".  Both accepted before (the scanner dropped `all`).
+# ind_rec_all_missing: the first recursor's `all` key deleted.  The
+# format requires it on types and recursors: a malformed line, 3
+# ("missing key"); accepted before.
+1 ind_rec_all_bad.ndjson
+1 ind_type_all_bad.ndjson
+3 ind_rec_all_missing.ndjson
 # ind_rule_binder_bad: the tutorial's `PredWithTypeField` (arena
 # 056_predWithTypeField, the accepting control) with ONE binder type
 # inside the recursor rule's λ prefix retargeted — the field binder

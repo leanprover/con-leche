@@ -478,9 +478,10 @@ def naiveRule : List UInt8 → NRes RuleRec :=
 
 def naiveRules : List UInt8 → NRes (List RuleRec) := naiveList (· == 123) naiveRule
 
-/-- A recursor: `all` validated and dropped. -/
+/-- A recursor.  `all` is a required key, validated against the block at
+`ConLeche/Frontend/ExportC.lean` (issue #27). -/
 def indRecFields : Key → Option (Slot IndRecRec)
-  | .kAll => some (.drop 1 naiveNatList)
+  | .kAll => some (.of 1 naiveNatList fun a r => { r with all := a })
   | .kIsUnsafe => some (.of 2 naiveBool fun u r => { r with isUnsafe := u })
   | .kK => some (.of 4 naiveBool fun k r => { r with k := k })
   | .kLevelParams => some (.of 8 naiveNatList fun ls r => { r with cv.levelParams := ls })
@@ -494,13 +495,13 @@ def indRecFields : Key → Option (Slot IndRecRec)
   | _ => none
 
 def naiveIndRec : List UInt8 → NRes IndRecRec :=
-  naiveObject indRecFields 2046 ⟨⟨0, [], 0⟩, false, false, 0, 0, 0, 0, []⟩ id
+  naiveObject indRecFields 2047 ⟨⟨0, [], 0⟩, false, false, 0, 0, 0, 0, [], []⟩ id
 
 def naiveIndRecs : List UInt8 → NRes (List IndRecRec) := naiveList (· == 123) naiveIndRec
 
-/-- An inductive type: `all` validated and dropped. -/
+/-- An inductive type.  `all` as at `indRecFields`. -/
 def indTypeFields : Key → Option (Slot IndTypeRec)
-  | .kAll => some (.drop 1 naiveNatList)
+  | .kAll => some (.of 1 naiveNatList fun a r => { r with all := a })
   | .kCtors => some (.of 2 naiveNatList fun cs r => { r with ctors := cs })
   | .kIsRec => some (.of 4 naiveBool fun b r => { r with isRec := b })
   | .kIsReflexive => some (.of 8 naiveBool fun b r => { r with isReflexive := b })
@@ -514,7 +515,7 @@ def indTypeFields : Key → Option (Slot IndTypeRec)
   | _ => none
 
 def naiveIndType : List UInt8 → NRes IndTypeRec :=
-  naiveObject indTypeFields 2046 ⟨⟨0, [], 0⟩, [], false, false, false, 0, 0, 0⟩ id
+  naiveObject indTypeFields 2047 ⟨⟨0, [], 0⟩, [], false, false, false, 0, 0, 0, []⟩ id
 
 def naiveIndTypes : List UInt8 → NRes (List IndTypeRec) := naiveList (· == 123) naiveIndType
 

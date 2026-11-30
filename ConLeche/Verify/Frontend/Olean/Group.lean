@@ -62,7 +62,7 @@ private theorem recStep_out (st : Emit) (acc : Array IndRecRec) (c : CEntry) :
   rename_i heq
   simp only [Prod.mk.injEq] at heq
   obtain ⟨rfl, rfl⟩ := heq
-  split <;> simp [cv_out, rules_out]
+  split <;> simp [cv_out, names'_out, rules_out]
 
 /-- A block's emission pushes one `inductive` record. -/
 theorem Emit.block_out (st : Emit) (tys ctors recs : List CEntry) :
