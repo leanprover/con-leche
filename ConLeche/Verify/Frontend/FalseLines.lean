@@ -128,7 +128,7 @@ theorem naiveStr_False (r : List UInt8) :
   unfold naiveStr
   simp only [naiveStrBody_False]
   have : String.fromUTF8? (⟨⟨[70, 97, 108, 115, 101]⟩⟩ : ByteArray) = some "False" := by decide
-  simp [this]
+  rw [naiveUnescape_of_not_contains (by decide), this]
 
 theorem naiveNat_zero (r : List UInt8) : naiveNat (48 :: 44 :: r) = .ok 0 (44 :: r) := by
   simp [naiveNat, naiveNum, digitsVal, isDigit]

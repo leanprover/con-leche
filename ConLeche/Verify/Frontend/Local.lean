@@ -224,26 +224,15 @@ theorem naiveStr_local : LineLocal naiveStr := by
       rcases naiveStrBody_local l'.length l' (Nat.le_refl _) hl' with h | ⟨body, r, hr, h⟩
       · exact ⟨34 :: l', List.suffix_rfl, .inr ⟨.expectedString, fun x => by
           rw [naiveStr_cons _ _ (List.cons_append ..), h x]⟩⟩
-      · by_cases hcon : body.contains 92 = true
-        · cases hu : unescape (⟨⟨body⟩⟩ : ByteArray) 0 (⟨⟨body⟩⟩ : ByteArray).usize
-            ByteArray.empty with
-          | none =>
-            exact ⟨34 :: l', List.suffix_rfl, .inr ⟨.badEscape, fun x => by
-              rw [naiveStr_cons _ _ (List.cons_append ..), h x]
-              simp only [hcon, ↓reduceIte, hu]⟩⟩
-          | some s =>
-            exact ⟨r, hr.trans (List.suffix_cons _ _), .inl ⟨s, fun x => by
-              rw [naiveStr_cons _ _ (List.cons_append ..), h x]
-              simp only [hcon, ↓reduceIte, hu]⟩⟩
-        · cases hf : String.fromUTF8? (⟨⟨body⟩⟩ : ByteArray) with
-          | none =>
-            exact ⟨34 :: l', List.suffix_rfl, .inr ⟨.badUtf8, fun x => by
-              rw [naiveStr_cons _ _ (List.cons_append ..), h x]
-              simp only [hcon, Bool.false_eq_true, ↓reduceIte, hf]⟩⟩
-          | some s =>
-            exact ⟨r, hr.trans (List.suffix_cons _ _), .inl ⟨s, fun x => by
-              rw [naiveStr_cons _ _ (List.cons_append ..), h x]
-              simp only [hcon, Bool.false_eq_true, ↓reduceIte, hf]⟩⟩
+      · cases hu : naiveUnescape body with
+        | error t =>
+          exact ⟨34 :: l', List.suffix_rfl, .inr ⟨t, fun x => by
+            rw [naiveStr_cons _ _ (List.cons_append ..), h x]
+            simp only [hu]⟩⟩
+        | ok s =>
+          exact ⟨r, hr.trans (List.suffix_cons _ _), .inl ⟨s, fun x => by
+            rw [naiveStr_cons _ _ (List.cons_append ..), h x]
+            simp only [hu]⟩⟩
     · exact ⟨c :: l', List.suffix_rfl, .inr ⟨.expectedString, fun x => by
         rw [naiveStr_err (by simpa using h34)]⟩⟩
 

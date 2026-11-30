@@ -459,7 +459,263 @@ theorem usize_step_of_lt {p : USize} (h : p.toNat + 1 < USize.size) :
     (p + 1).toNat = p.toNat + 1 := by
   simp [USize.toNat_add, Nat.mod_eq_of_lt h]
 
-/-- The naive body is the input up to (and excluding) its closing quote. -/
+/-! ### The escape decoder -/
+
+theorem hexVal_zero : hexVal 0 = none := by decide
+theorem escChar_zero : escChar 0 = none := by decide
+
+/-- A byte that is not `0` is inside the array: the tail steps there. -/
+theorem step_of_byteAt {b : ByteArray} {p : USize} (h : byteAt b p ≠ 0) :
+    tailAt b p = byteAt b p :: tailAt b (p + 1) ∧ (p + 1).toNat = p.toNat + 1 := by
+  have hp := lt_usize_of_byteAt_ne_zero h
+  exact ⟨by rw [tailAt_of_lt hp, uget_eq_byteAt hp], usizeStep b p hp⟩
+
+theorem byteAt_ne_zero_of_hexVal {b : ByteArray} {p : USize} {a : Nat}
+    (h : hexVal (byteAt b p) = some a) : byteAt b p ≠ 0 := by
+  intro h0; rw [h0, hexVal_zero] at h; cases h
+
+theorem naiveHex4_eq (l : List UInt8) : naiveHex4 l =
+    (do
+      let a ← hexVal (l.headD 0)
+      let c ← hexVal ((l.drop 1).headD 0)
+      let d ← hexVal ((l.drop 2).headD 0)
+      let e ← hexVal ((l.drop 3).headD 0)
+      some (((a * 16 + c) * 16 + d) * 16 + e)) := by
+  rcases l with _ | ⟨a, _ | ⟨c, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩
+  all_goals simp only [naiveHex4, List.headD_nil, List.headD_cons, List.drop_nil,
+    List.drop_succ_cons, List.drop_zero, hexVal_zero, Option.bind_eq_bind, Option.bind_none]
+  all_goals first
+    | rfl
+    | (cases hexVal a <;> simp only [Option.bind_none, Option.bind_some] <;>
+        cases hexVal c <;> simp only [Option.bind_none, Option.bind_some] <;>
+        cases hexVal d <;> simp only [Option.bind_none, Option.bind_some] <;>
+        try (cases hexVal e <;> rfl))
+
+/-- `hex4` at `p` is the naive four digits on the tail there; when they
+are digits, the tail four bytes on is the naive rest. -/
+theorem hex4_eq (b : ByteArray) (p : USize) :
+    hex4 b p = naiveHex4 (tailAt b p) ∧
+    ∀ u, hex4 b p = some u →
+      tailAt b (p + 1 + 1 + 1 + 1) = (tailAt b p).drop 4 ∧
+        (p + 1 + 1 + 1 + 1).toNat = p.toNat + 4 := by
+  rw [naiveHex4_eq]
+  unfold hex4
+  rw [← byteAt_eq]
+  cases ha : hexVal (byteAt b p) with
+  | none => simp
+  | some a =>
+    obtain ⟨h1, s1⟩ := step_of_byteAt (byteAt_ne_zero_of_hexVal ha)
+    rw [h1]
+    simp only [List.drop_succ_cons, List.drop_zero]
+    rw [← byteAt_eq]
+    cases hc : hexVal (byteAt b (p + 1)) with
+    | none => simp
+    | some c =>
+      obtain ⟨h2, s2⟩ := step_of_byteAt (byteAt_ne_zero_of_hexVal hc)
+      rw [h2]
+      simp only [List.drop_succ_cons, List.drop_zero]
+      rw [← byteAt_eq]
+      cases hd : hexVal (byteAt b (p + 1 + 1)) with
+      | none => simp
+      | some d =>
+        obtain ⟨h3, s3⟩ := step_of_byteAt (byteAt_ne_zero_of_hexVal hd)
+        rw [h3]
+        simp only [List.drop_succ_cons, List.drop_zero]
+        rw [← byteAt_eq]
+        cases he : hexVal (byteAt b (p + 1 + 1 + 1)) with
+        | none => simp
+        | some e =>
+          obtain ⟨h4, s4⟩ := step_of_byteAt (byteAt_ne_zero_of_hexVal he)
+          rw [h4]
+          simp only [Option.bind_eq_bind, Option.bind_some, List.drop_succ_cons, List.drop_zero,
+            true_and]
+          intro _ _
+          first | exact ⟨rfl, by omega⟩ | omega
+
+/-- The fast test for a second escape at `p` is the naive one on the
+tail, and when it holds the tail two bytes on is the naive rest. -/
+theorem uEsc_eq (b : ByteArray) (p : USize) :
+    (byteAt b p == 92 && byteAt b (p + 1) == 117) = ((tailAt b p).take 2 == [92, 117]) ∧
+    ((byteAt b p == 92 && byteAt b (p + 1) == 117) = true →
+      tailAt b (p + 1 + 1) = (tailAt b p).drop 2 ∧ (p + 1 + 1).toNat = p.toNat + 2) := by
+  by_cases h1 : byteAt b p = 92
+  · obtain ⟨t1, s1⟩ := step_of_byteAt (by rw [h1]; decide)
+    rw [t1, h1]
+    by_cases h2 : byteAt b (p + 1) = 117
+    · obtain ⟨t2, s2⟩ := step_of_byteAt (by rw [h2]; decide)
+      rw [t2, h2]
+      simp only [List.take_succ_cons, List.take_zero, List.drop_succ_cons, List.drop_zero]
+      exact ⟨by decide, fun _ => ⟨trivial, by omega⟩⟩
+    · have hf : (byteAt b (p + 1) == 117) = false := by simpa using h2
+      simp only [beq_self_eq_true, hf, Bool.and_false, Bool.false_eq_true, false_implies,
+        and_true]
+      rw [byteAt_eq] at h2
+      rcases ht : tailAt b (p + 1) with _ | ⟨x, t⟩
+      · decide
+      · rw [ht] at h2
+        simp only [List.headD_cons] at h2
+        simp [h2]
+  · have hf : (byteAt b p == 92) = false := by simpa using h1
+    simp only [hf, Bool.false_and, Bool.false_eq_true, false_implies, and_true]
+    rw [byteAt_eq] at h1
+    rcases ht : tailAt b p with _ | ⟨x, t⟩
+    · decide
+    · rw [ht] at h1
+      simp only [List.headD_cons] at h1
+      simp [h1]
+
+/-- The end of the raw run at `j`: the naive `takeWhile`/`dropWhile`
+split of the tail. -/
+theorem runEnd_eq (b : ByteArray) (j : USize) :
+    tailAt b (runEnd b j) = (tailAt b j).dropWhile (· != 92) ∧
+    (runEnd b j).toNat = j.toNat + ((tailAt b j).takeWhile (· != 92)).length := by
+  fun_induction runEnd b j with
+  | case1 j h hc =>
+    have hc' : b.uget j (usizeInBounds b j h) = 92 := by simpa using hc
+    rw [tailAt_of_lt h, hc']
+    simp
+  | case2 j h hc ih =>
+    have hc' : (b.uget j (usizeInBounds b j h) != 92) = true := by simpa using hc
+    have hstep := usizeStep b j h
+    rw [tailAt_of_lt h]
+    simp only [List.dropWhile_cons, List.takeWhile_cons, hc', ↓reduceIte, List.length_cons]
+    exact ⟨ih.1, by rw [ih.2]; omega⟩
+  | case3 j h =>
+    rw [tailAt_of_not_lt h]
+    simp
+
+theorem take_length_takeWhile (p : UInt8 → Bool) (l : List UInt8) :
+    l.take (l.takeWhile p).length = l.takeWhile p := by
+  have h := List.takeWhile_append_dropWhile (p := p) (l := l)
+  calc l.take (l.takeWhile p).length
+      = (l.takeWhile p ++ l.dropWhile p).take (l.takeWhile p).length := by rw [h]
+    _ = l.takeWhile p := List.take_left
+
+theorem map_append_map (acc s : String) (x : Except ErrTag String) :
+    (acc ++ ·) <$> ((s ++ ·) <$> x) = ((acc ++ s) ++ ·) <$> x := by
+  cases x <;> simp [Functor.map, Except.map, String.append_assoc]
+
+theorem map_push (acc : String) (c : Char) (x : Except ErrTag String) :
+    (acc ++ ·) <$> ((String.singleton c ++ ·) <$> x) = (acc.push c ++ ·) <$> x := by
+  rw [map_append_map, String.push_eq_append]
+
+/-- **The escape decoder is its specification**: from any position,
+`unescapeGo` appends to `acc` what `naiveUnescape` reads from the tail. -/
+theorem unescapeGo_eq (b : ByteArray) (j : USize) (acc : String) :
+    unescapeGo b j acc = (acc ++ ·) <$> naiveUnescape (tailAt b j) := by
+  generalize hn : b.size - j.toNat = n
+  induction n using Nat.strongRecOn generalizing j acc with
+  | _ n ih =>
+  -- a step to `j' > j` is a smaller measure
+  have step : ∀ (j' : USize) (acc' : String), j.toNat < j'.toNat → j.toNat < b.size →
+      unescapeGo b j' acc' = (acc' ++ ·) <$> naiveUnescape (tailAt b j') :=
+    fun j' acc' hj hjb => ih (b.size - j'.toNat) (by omega) j' acc' rfl
+  rw [unescapeGo]
+  by_cases h : j < b.usize
+  case neg =>
+    simp only [h, ↓reduceDIte]
+    rw [tailAt_of_not_lt h, naiveUnescape.eq_def]
+    simp [Functor.map, Except.map]
+  simp only [h, ↓reduceDIte]
+  have hT := tailAt_of_lt h
+  have hjb := usizeInBounds b j h
+  have hstep := usizeStep b j h
+  by_cases hc : b.uget j (usizeInBounds b j h) = 92
+  · -- an escape
+    rw [hT, naiveUnescape.eq_def]
+    simp only [hc, beq_self_eq_true, ↓reduceIte]
+    by_cases hd0 : byteAt b (j + 1) = 0
+    · rw [hd0]
+      have h0 := hd0
+      rw [byteAt_eq] at h0
+      rcases ht : tailAt b (j + 1) with _ | ⟨d, t⟩
+      · simp [escChar_zero]; rfl
+      · rw [ht] at h0
+        simp only [List.headD_cons] at h0
+        subst h0
+        simp [escChar_zero]; rfl
+    obtain ⟨t1, s1⟩ := step_of_byteAt hd0
+    rw [t1]
+    simp only
+    by_cases hu : byteAt b (j + 1) = 117
+    · rw [hu]
+      simp only [beq_self_eq_true, ↓reduceIte]
+      obtain ⟨hx, hr⟩ := hex4_eq b (j + 1 + 1)
+      rw [hx]
+      cases hn4 : naiveHex4 (tailAt b (j + 1 + 1)) with
+      | none => rfl
+      | some u =>
+        obtain ⟨r6, s6⟩ := hr u (hx.trans hn4)
+        simp only
+        by_cases hok : (decide (u < 55296) || decide (57344 ≤ u)) = true
+        · rw [ite_eq_left hok, ite_eq_left hok,
+            dite_eq_left (show j < j + 1 + 1 + 1 + 1 + 1 + 1 from
+              USize.lt_iff_toNat_lt.mpr (by omega)),
+            step _ _ (by omega) (by omega), r6, map_push]
+        · rw [ite_eq_right hok, ite_eq_right hok]
+          by_cases hhi : 56320 ≤ u
+          · rw [ite_eq_left hhi, ite_eq_left hhi]; rfl
+          rw [ite_eq_right hhi, ite_eq_right hhi]
+          obtain ⟨ht, hr2⟩ := uEsc_eq b (j + 1 + 1 + 1 + 1 + 1 + 1)
+          rw [ht, r6]
+          by_cases hp : (List.take 2 ((tailAt b (j + 1 + 1)).drop 4) == [92, 117]) = true
+          · obtain ⟨r8, s8⟩ := hr2 (ht.trans (by rw [r6]; exact hp))
+            rw [ite_eq_left hp, ite_eq_left hp]
+            obtain ⟨hx2, hr3⟩ := hex4_eq b (j + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
+            have e8 : tailAt b (j + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) =
+                (tailAt b (j + 1 + 1)).drop 6 := by
+              rw [r8, r6, List.drop_drop]
+            rw [hx2, e8]
+            cases hn5 : naiveHex4 ((tailAt b (j + 1 + 1)).drop 6) with
+            | none => rfl
+            | some u2 =>
+              obtain ⟨r12, s12⟩ := hr3 u2 (hx2.trans (by rw [e8]; exact hn5))
+              simp only
+              by_cases hlo : (decide (56320 ≤ u2) && decide (u2 < 57344)) = true
+              · rw [ite_eq_left hlo, ite_eq_left hlo,
+                  dite_eq_left (show j < j + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 from
+                    USize.lt_iff_toNat_lt.mpr (by omega)),
+                  step _ _ (by omega) (by omega), r12, e8, List.drop_drop, map_push]
+              · rw [ite_eq_right hlo, ite_eq_right hlo]; rfl
+          · rw [ite_eq_right hp, ite_eq_right hp]; rfl
+    · have hu' : (byteAt b (j + 1) == 117) = false := by simpa using hu
+      rw [hu']
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      cases he : escChar (byteAt b (j + 1)) with
+      | none => rfl
+      | some v =>
+        simp only
+        rw [dite_eq_left (show j < j + 1 + 1 from USize.lt_iff_toNat_lt.mpr (by omega)),
+          step _ _ (by omega) (by omega), map_push]
+  · -- a raw run
+    rw [hT, naiveUnescape.eq_def]
+    have hc' : (b.uget j (usizeInBounds b j h) == 92) = false := by simpa using hc
+    simp only [hc', Bool.false_eq_true, ↓reduceIte]
+    have hcne : (b.uget j (usizeInBounds b j h) != 92) = true := by simpa using hc
+    obtain ⟨rd, rn⟩ := runEnd_eq b (j + 1)
+    have hle : ((tailAt b (j + 1)).takeWhile (· != 92)).length ≤ (tailAt b (j + 1)).length :=
+      (List.takeWhile_prefix (p := (· != 92)) (l := tailAt b (j + 1))).length_le
+    have hlen := length_tailAt b (j + 1)
+    have hbl := toNat_usize_le b
+    have hub := USize.lt_iff_toNat_lt.mp h
+    have hk : (runEnd b (j + 1)).toNat ≤ (bytes b).length := by
+      simp only [length_bytes]; omega
+    rw [extract_eq b j _ (by omega) hk]
+    have htw : (tailAt b j).take ((runEnd b (j + 1)).toNat - j.toNat) =
+        b.uget j (usizeInBounds b j h) :: (tailAt b (j + 1)).takeWhile (· != 92) := by
+      rw [hT, rn, show (j + 1).toNat + ((tailAt b (j + 1)).takeWhile (· != 92)).length - j.toNat
+          = ((tailAt b (j + 1)).takeWhile (· != 92)).length + 1 by omega,
+        List.take_succ_cons, take_length_takeWhile]
+    rw [htw]
+    simp only [List.takeWhile_cons, List.dropWhile_cons, hcne, ↓reduceIte]
+    cases hf : String.fromUTF8?
+        ⟨⟨b.uget j (usizeInBounds b j h) :: (tailAt b (j + 1)).takeWhile (· != 92)⟩⟩ with
+    | none => rfl
+    | some s =>
+      simp only
+      rw [dite_eq_left (show j < runEnd b (j + 1) from USize.lt_iff_toNat_lt.mpr (by omega)),
+        step _ _ (by omega) (by omega), rd, map_append_map]
+
 theorem naiveStrBody_append {l body r : List UInt8} (h : naiveStrBody l = some (body, r)) :
     l = body ++ 34 :: r := by
   induction l using naiveStrBody.induct generalizing body r with
@@ -501,14 +757,9 @@ theorem naiveStr_cons (l l' : List UInt8) (h : l = 34 :: l') :
       (match naiveStrBody l' with
         | none => .err .expectedString l
         | some (body, rest) =>
-          if body.contains 92 then
-            match unescape ⟨⟨body⟩⟩ 0 (⟨⟨body⟩⟩ : ByteArray).usize .empty with
-            | some s => .ok s rest
-            | none => .err .badEscape l
-          else
-            match String.fromUTF8? ⟨⟨body⟩⟩ with
-            | some s => .ok s rest
-            | none => .err .badUtf8 l) := by
+          match naiveUnescape body with
+          | .ok s => .ok s rest
+          | .error t => .err t l) := by
   subst h; rfl
 
 theorem naiveStr_err {l : List UInt8} (h : ¬ l.headD 0 = 34) :
@@ -581,11 +832,18 @@ theorem scanString_eq (b : ByteArray) (i : USize) :
         simp only [hEne0, Bool.false_eq_true, ↓reduceIte, hesc, hex]
         by_cases hcon : body.contains 92 = true
         · simp only [hcon, ↓reduceIte]
-          cases hu : unescape (⟨⟨body⟩⟩ : ByteArray) 0 (⟨⟨body⟩⟩ : ByteArray).usize
-              ByteArray.empty with
-          | none => exact (liftRes_err_self b i .badEscape).symm
-          | some s => simp only [liftRes, hpos]
+          have hsz : (⟨⟨body⟩⟩ : ByteArray).size < USize.size := by
+            show body.length < USize.size
+            omega
+          rw [unescapeGo_eq, tailAt_zero_of_size_lt hsz]
+          show (match ("" ++ ·) <$> naiveUnescape body with
+              | .ok s => ScanRes.ok s (strClose b (i + 1) + 1)
+              | .error t => .err ⟨i.toNat, t⟩) = _
+          cases hu : naiveUnescape body with
+          | error t => exact (liftRes_err_self b i t).symm
+          | ok s => simp [Functor.map, Except.map, liftRes, hpos]
         · simp only [hcon, Bool.false_eq_true, ↓reduceIte]
+          rw [naiveUnescape_of_not_contains hcon]
           cases hf : String.fromUTF8? (⟨⟨body⟩⟩ : ByteArray) with
           | none => exact (liftRes_err_self b i .badUtf8).symm
           | some s => simp only [liftRes, hpos]

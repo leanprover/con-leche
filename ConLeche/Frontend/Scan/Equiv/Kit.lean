@@ -288,8 +288,8 @@ theorem naiveStr_rest_suffix (l : List UInt8) : (naiveStr l).rest <:+ l := by
     · next body rest h =>
       have hr := (naiveStrBody_rest_suffix h).trans (List.suffix_cons (34 : UInt8) l')
       split
-      · split <;> first | exact hr | exact List.suffix_rfl
-      · split <;> first | exact hr | exact List.suffix_rfl
+      · exact hr
+      · exact List.suffix_rfl
   · exact List.suffix_rfl
 
 theorem naiveQuotedNat_rest_suffix (l : List UInt8) : (naiveQuotedNat l).rest <:+ l := by

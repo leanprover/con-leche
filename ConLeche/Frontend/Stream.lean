@@ -45,8 +45,8 @@ open ConLeche
 inductive ScanStop where
   /-- at a line start: the incomplete tail begins here (or the chunk ended) -/
   | tail (i : USize)
-  /-- a malformed line, with a newline after it: the rendered message -/
-  | err (msg : String)
+  /-- a malformed line, with a newline after it: its error -/
+  | err (e : CheckError)
   /-- the recogniser made no progress (never, by its own law) -/
   | noProgress
 
@@ -63,7 +63,7 @@ def scanChunkGo (b : @& ByteArray) (i : USize) (acc : Array LineRec) : ScannedCh
   if _h : i < b.usize then
     match scanLineSpec b i with
     | .err e =>
-      if newlineFrom b i then ⟨acc, .err (ScanErr.render ⟨e.offset - i.toNat, e.what⟩)⟩
+      if newlineFrom b i then ⟨acc, .err (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩)⟩
       else ⟨acc, .tail i⟩
     | .ok r j =>
       if j == 0 then ⟨acc, .tail i⟩
@@ -105,7 +105,7 @@ def applyScanned (st : StateD) (sc : @& ScannedChunk) (lineNo : Nat) :
   | .ok (st, n) =>
     match sc.stop with
     | .tail i => .ok (st, n, i)
-    | .err msg => .error (.internal msg, n + 1)
+    | .err e => .error (e, n + 1)
     | .noProgress => .error (.internal "the line scanner made no progress", n)
 
 /-! ## Map, then fold, is the fused fold -/

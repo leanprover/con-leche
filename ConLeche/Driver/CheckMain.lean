@@ -30,9 +30,11 @@ check phase with its thread pool (`checkDeclsIO`,
 @[expose] public section
 
 /-- Exit codes follow the lean kernel arena convention: 0 all
-declarations accepted, 1 a declaration was rejected as invalid, 2 the
+declarations accepted, 1 a declaration was rejected as invalid or the
+export holds a string that is no `String` (`ScanErr.toError`), 2 the
 checker declined (positively detected an unsupported feature), 3 bad
-usage, malformed input, or an internal failure of unclear cause. -/
+usage, other malformed input, or an internal failure of unclear
+cause. -/
 def ConLeche.CheckError.exitCode : CheckError → UInt8
   | .notImplemented _ => 2
   | .invalid _ => 1
@@ -315,8 +317,8 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (mode : Check
     -- contradicts its own declarations in a REDUNDANT field is
     -- rejected at the parse, as official's replay rejects a recursor
     -- or constructor record that is not the generated one.
-    | .error (.invalid what, _) =>
-      diagLine s!"con-leche: invalid: {what} ({modeTag})"
+    | .error (.invalid what, line) =>
+      diagLine s!"con-leche: invalid: {input.label}:{line}: {what} ({modeTag})"
       return 1
     | .error (.internal msg, line) =>
       diagLine s!"con-leche: {input.label}:{line}: {msg}"

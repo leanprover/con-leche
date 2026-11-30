@@ -192,24 +192,31 @@
 # and the literal-literal defeq fast path, over the stream-installed
 # String/Char/List support declarations.
 0 str_lit.ndjson
-# Surrogate escapes (the arena's invalid-utf8 tests, lean4#16877):
-# str_lit.ndjson with its literal "ab" replaced as the arena's gen.py
-# does (strA := rhs, strAeq : strA = lhs := rfl lhs), generated and
-# gzipped.  A `String` is a sequence of Unicode scalar values, so a
-# lone high surrogate (\ud800; \ud800 vs \ud801), a lone low one
-# (\ude00 vs \ude01) or a reversed pair (\ude00\ud83d vs \ude01\ud83d)
-# is a malformed escape, a scan error like invalid UTF-8 bytes (exit 3;
-# the toolchain's reader substitutes U+FFFD and accepts the unequal
-# pairs).  A proper pair, 😀 vs the UTF-8 of U+1F600, is one
-# code point: accept.  The name twins: a hand-written axiom named
-# \ud800 (exit 3), a def named 😀 (accept).  Target verdict
-# = today's.
-3 str_lone_surrogate.ndjson
-3 str_lone_surrogates.ndjson
-3 str_lone_low_surrogates.ndjson
-3 str_reversed_surrogate_pair.ndjson
+# Strings that are no `String` (the arena's invalid-utf8 tests,
+# lean4#16877): str_lit.ndjson with its literal "ab" replaced as the
+# arena's gen.py does (strA := rhs, strAeq : strA = lhs := rfl lhs),
+# generated and gzipped.  A `String` is a sequence of Unicode scalar
+# values, so a lone high surrogate escape (\ud800; \ud800 vs
+# \ud801), a lone low one (\ude00 vs \ude01), a reversed pair
+# (\ude00\ud83d vs \ude01\ud83d), and raw bytes that are not
+# UTF-8 (FF vs FE; the overlong C1 81 vs "A"; CESU-8 ED A0 BD ED B8 80
+# vs the UTF-8 of U+1F600; the UTF-8 shape of U+D800 vs U+D801) make
+# the export a reject (exit 1).  The toolchain's reader substitutes
+# U+FFFD and accepts the unequal pairs.  A proper pair, \ud83d\ude00
+# vs the UTF-8 of U+1F600, is one code point: accept.  The name twins
+# are hand-written: an axiom named \ud800 or the byte FF (exit 1), a
+# def named \ud83d\ude00 (accept).  Target verdict = today's.
+1 str_lone_surrogate.ndjson
+1 str_lone_surrogates.ndjson
+1 str_lone_low_surrogates.ndjson
+1 str_reversed_surrogate_pair.ndjson
+1 str_invalid_bytes.ndjson
+1 str_overlong.ndjson
+1 str_cesu8_surrogate_pair.ndjson
+1 str_utf8_surrogates.ndjson
 0 str_escape_surrogate_pair.ndjson
-3 name_lone_surrogate.ndjson
+1 name_lone_surrogate.ndjson
+1 name_invalid_byte.ndjson
 0 name_surrogate_pair.ndjson
 # str_lit_declined.ndjson: hand-patched (opaque_decl + a def whose value
 # is the literal "a" before any String support declaration exists) —
@@ -3192,8 +3199,9 @@
 # (unknown key, the same recogniser error as any other key outside the
 # dialect) -- exit 3 (bad usage, malformed input, or an internal
 # failure of unclear cause; `ConLeche.CheckError.exitCode`,
-# `ConLeche/Driver/Run.lean`), not a REJECT (exit 1 is reserved for a
-# well-formed stream whose declaration is invalid).
+# `ConLeche/Driver/CheckMain.lean`), not a REJECT (exit 1 is reserved
+# for a well-formed stream whose declaration is invalid, and for a
+# string that is no `String`, `ScanErr.toError`).
 3 binder_pw_field.ndjson
 # natop_typepin_foreign (task #364): a pin variant whose certificates
 # would be ill-typed against the stream.  The stream is the v4.35.0
