@@ -552,13 +552,25 @@ theorem StateD.markLinear_eq (st : StateD) : st.markLinear = st := rfl
 def ParseResultD.ofState (st : StateD) : ParseResultD :=
   ⟨st.decls⟩
 
+/-- A syntactic failure as the checker's error.  A string that is not
+Unicode text — bytes that are not UTF-8, or an escaped surrogate
+without its pair — denotes no `String` (a sequence of Unicode scalar
+values), so the export is rejected (exit 1), as a declaration that
+does not check is: a decoder that read such a string leniently would
+take two different literals for one.  Every other syntactic failure is
+malformed input (exit 3). -/
+def ScanErr.toError (e : ScanErr) : CheckError :=
+  match e.what with
+  | .badUtf8 | .badSurrogate => .invalid (ScanErr.render e)
+  | _ => .internal (ScanErr.render e)
+
 /-- Scan and apply the LAST line of a stream — the one no newline
 ends — after `lineNo` lines.  A syntactic failure is reported at its
 offset in the line. -/
 def applyFinalLine (st : StateD) (b : @& ByteArray) (i : USize)
     (lineNo : Nat) : Except (CheckError × Nat) StateD :=
   match scanLineSpec b i with
-  | .err e => .error (.internal (ScanErr.render ⟨e.offset - i.toNat, e.what⟩), lineNo + 1)
+  | .err e => .error (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩, lineNo + 1)
   | .ok r _ =>
     match applyLine st r lineNo with
     | .error msg => .error (.internal msg, lineNo + 1)
@@ -581,7 +593,7 @@ def feedChunk (st : StateD) (b : @& ByteArray) (i : USize) (lineNo : Nat) :
     match scanLineSpec b i with
     | .err e =>
       if newlineFrom b i then
-        .error (.internal (ScanErr.render ⟨e.offset - i.toNat, e.what⟩), lineNo + 1)
+        .error (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩, lineNo + 1)
       else .ok (st, lineNo, i)
     | .ok r j =>
       -- `0` is the recogniser's "the buffer ended before a newline

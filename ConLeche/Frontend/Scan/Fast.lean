@@ -530,100 +530,100 @@ termination_by b.size - j.toNat
 decreasing_by
   have := usizeInBounds b j h; have := usizeStep b j h; omega
 
-/-- The value of a hexadecimal digit. -/
-def hexVal (c : UInt8) : Option UInt32 :=
-  if 48 ≤ c && c ≤ 57 then some (c.toUInt32 - 48)
-  else if 97 ≤ c && c ≤ 102 then some (c.toUInt32 - 87)
-  else if 65 ≤ c && c ≤ 70 then some (c.toUInt32 - 55)
+/-- The value of a hexadecimal digit (shared with the specification:
+a character class, like `isDigit`). -/
+def hexVal (c : UInt8) : Option Nat :=
+  if 48 ≤ c && c ≤ 57 then some (c.toNat - 48)
+  else if 97 ≤ c && c ≤ 102 then some (c.toNat - 87)
+  else if 65 ≤ c && c ≤ 70 then some (c.toNat - 55)
+  else none
+
+/-- The code point a short escape `\c` stands for (RFC 8259 §7), shared
+with the specification as `hexVal` is. -/
+def escChar (c : UInt8) : Option Nat :=
+  if c == 34 then some 34
+  else if c == 92 then some 92
+  else if c == 47 then some 47
+  else if c == 98 then some 8
+  else if c == 102 then some 12
+  else if c == 110 then some 10
+  else if c == 114 then some 13
+  else if c == 116 then some 9
   else none
 
 /-- The value of the four hexadecimal digits at `j`. -/
-def hex4 (b : @& ByteArray) (j : USize) : Option UInt32 := do
+def hex4 (b : @& ByteArray) (j : USize) : Option Nat := do
   let a ← hexVal (byteAt b j)
   let c ← hexVal (byteAt b (j + 1))
   let d ← hexVal (byteAt b (j + 1 + 1))
   let e ← hexVal (byteAt b (j + 1 + 1 + 1))
-  some ((a <<< 12) ||| (c <<< 8) ||| (d <<< 4) ||| e)
+  some (((a * 16 + c) * 16 + d) * 16 + e)
 
-/-- The value of the three hexadecimal digits at `j` (a surrogate
-continuation `\uDxxx`, whose leading `d` the caller has matched). -/
-def hex3 (b : @& ByteArray) (j : USize) : Option UInt32 := do
-  let a ← hexVal (byteAt b j)
-  let c ← hexVal (byteAt b (j + 1))
-  let d ← hexVal (byteAt b (j + 1 + 1))
-  some ((a <<< 8) ||| (c <<< 4) ||| d)
-
-/-- The UTF-8 bytes of a code point. -/
-def utf8Of (v : UInt32) : ByteArray := (String.singleton (Char.ofNat v.toNat)).toUTF8
-
-/-- The Unicode replacement character, which is what a lone surrogate
-decodes to (the toolchain's own `Lean.Json` reader does the same). -/
-def replacementChar : UInt32 := 0xFFFD
-
-/-- Decode the string body `[j, e)`, resolving escapes into `acc`.
-The no-escape case never comes here (`scanString` slices instead), so
-this is the rare path: 38 lines of `init-full` reach it. -/
-def unescape (b : @& ByteArray) (j e : USize) (acc : ByteArray) : Option String :=
+/-- Where the run of raw bytes at `j` ends: the next backslash, or the
+end of the array. -/
+def runEnd (b : @& ByteArray) (j : USize) : USize :=
   if h : j < b.usize then
-    if j < e then
-      let c := b.uget j (usizeInBounds b j h)
-      if c != 92 then
-        (if _hj : j < j + 1 then unescape b (j + 1) e (acc.push c) else none)
-      else
-        let d := byteAt b (j + 1)
-        let simple : Option UInt32 :=
-          if d == 34 then some 34
-          else if d == 92 then some 92
-          else if d == 47 then some 47
-          else if d == 98 then some 8
-          else if d == 102 then some 12
-          else if d == 110 then some 10
-          else if d == 114 then some 13
-          else if d == 116 then some 9
-          else none
-        match simple with
-        | some v =>
-          let j' := j + 1 + 1
-          if _hj : j < j' then unescape b j' e (acc ++ utf8Of v) else none
-        | none =>
-          if d != 117 then none
-          else
-            match hex4 b (j + 1 + 1) with
-            | none => none
-            | some v =>
-              let j6 := j + 1 + 1 + 1 + 1 + 1 + 1
-              if v < 0xD800 || 0xE000 ≤ v then
-                (if _hj : j < j6 then unescape b j6 e (acc ++ utf8Of v) else none)
-              else if 0xDC00 ≤ v then
-                (if _hj : j < j6 then
-                    unescape b j6 e (acc ++ utf8Of replacementChar) else none)
-              else
-                -- a high surrogate: the toolchain's reader looks for a
-                -- `\uDxxx` continuation and falls back to U+FFFD
-                let cont :=
-                  byteAt b j6 == 92 && byteAt b (j6 + 1) == 117 &&
-                    (byteAt b (j6 + 1 + 1) == 100 || byteAt b (j6 + 1 + 1) == 68)
-                match (if cont then hex3 b (j6 + 1 + 1 + 1) else none) with
-                | some v2 =>
-                  if v2 < 0xC00 then
-                    (if _hj : j < j6 then
-                        unescape b j6 e (acc ++ utf8Of replacementChar) else none)
-                  else
-                    let j12 := j6 + 1 + 1 + 1 + 1 + 1 + 1
-                    let cv := (((v &&& 0x3FF) <<< 10) ||| (v2 &&& 0x3FF)) + 0x10000
-                    if _hj : j < j12 then unescape b j12 e (acc ++ utf8Of cv) else none
-                | none =>
-                  if _hj : j < j6 then
-                    unescape b j6 e (acc ++ utf8Of replacementChar) else none
-    else String.fromUTF8? acc
-  else String.fromUTF8? acc
+    if b.uget j (usizeInBounds b j h) == 92 then j else runEnd b (j + 1)
+  else j
 termination_by b.size - j.toNat
 decreasing_by
-  all_goals exact Nat.sub_lt_sub_left (usizeInBounds b j h) (USize.lt_iff_toNat_lt.mp _hj)
+  have := usizeInBounds b j h; have := usizeStep b j h; omega
+
+/-- Decode the string body `b` from `j` onto `acc`, the specification
+`naiveUnescape` (`ConLeche/Frontend/Scan/Naive.lean`) on the array: a
+raw run is validated as UTF-8 when the walk reaches it, an escape adds
+its character, and a surrogate escape must be the first half of a pair
+whose second half follows.  The no-escape body never comes here
+(`scanString` slices it instead), so this is the rare path: 38 lines
+of `init-full` reach it. -/
+def unescapeGo (b : @& ByteArray) (j : USize) (acc : String) : Except ErrTag String :=
+  if h : j < b.usize then
+    if b.uget j (usizeInBounds b j h) == 92 then
+      let d := byteAt b (j + 1)
+      if d == 117 then
+        match hex4 b (j + 1 + 1) with
+        | none => .error .badEscape
+        | some u =>
+          let j6 := j + 1 + 1 + 1 + 1 + 1 + 1
+          if u < 0xD800 || 0xE000 ≤ u then
+            if _hj : j < j6 then unescapeGo b j6 (acc.push (Char.ofNat u))
+            else .error .noProgress
+          else if 0xDC00 ≤ u then .error .badSurrogate
+          else if byteAt b j6 == 92 && byteAt b (j6 + 1) == 117 then
+            match hex4 b (j6 + 1 + 1) with
+            | none => .error .badEscape
+            | some u2 =>
+              if 0xDC00 ≤ u2 && u2 < 0xE000 then
+                let j12 := j6 + 1 + 1 + 1 + 1 + 1 + 1
+                if _hj : j < j12 then
+                  unescapeGo b j12
+                    (acc.push (Char.ofNat (0x10000 + (u - 0xD800) * 0x400 + (u2 - 0xDC00))))
+                else .error .noProgress
+              else .error .badSurrogate
+          else .error .badSurrogate
+      else
+        match escChar d with
+        | some v =>
+          if _hj : j < j + 1 + 1 then unescapeGo b (j + 1 + 1) (acc.push (Char.ofNat v))
+          else .error .noProgress
+        | none => .error .badEscape
+    else
+      let k := runEnd b (j + 1)
+      match String.fromUTF8? (b.extract j.toNat k.toNat) with
+      | none => .error .badUtf8
+      | some s =>
+        if _hj : j < k then unescapeGo b k (acc ++ s) else .error .noProgress
+  else .ok acc
+termination_by b.size - j.toNat
+decreasing_by
+  all_goals
+    have := usizeInBounds b j h
+    first
+    | exact Nat.sub_lt_sub_left (by omega) (USize.lt_iff_toNat_lt.mp _hj)
 
 /-- A JSON string at `i`: the no-escape body is sliced out of the
 chunk and validated by `String.fromUTF8?`; a backslash diverts to
-`unescape`. -/
+`unescapeGo`. -/
 def scanString (b : @& ByteArray) (i : USize) : ScanRes String :=
   if byteAt b i != 34 then .err ⟨i.toNat, .expectedString⟩
   else
@@ -633,11 +633,11 @@ def scanString (b : @& ByteArray) (i : USize) : ScanRes String :=
       -- the decoder is handed the BODY, sliced out (task #290): its
       -- `\u` lookahead then reads nothing outside the string, so the
       -- verdict on a line is the line's alone, whatever follows it —
-      -- and the naive side decodes the very same array
+      -- and the naive side decodes the very same bytes
       let body := b.extract (i + 1).toNat e.toNat
-      match unescape body 0 body.usize ByteArray.empty with
-      | some s => .ok s (e + 1)
-      | none => .err ⟨i.toNat, .badEscape⟩
+      match unescapeGo body 0 "" with
+      | .ok s => .ok s (e + 1)
+      | .error t => .err ⟨i.toNat, t⟩
     else
       match String.fromUTF8? (b.extract (i + 1).toNat e.toNat) with
       | some s => .ok s (e + 1)

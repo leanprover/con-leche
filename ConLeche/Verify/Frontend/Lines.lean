@@ -40,7 +40,7 @@ syntactic failure, the byte offset into the line.  Exposed:
     Except (CheckError × Nat) StateD :=
   match naiveLine l with
   | .err e rest =>
-    .error (.internal (ScanErr.render ⟨l.length - rest.length, e⟩), lineNo + 1)
+    .error (ScanErr.toError ⟨l.length - rest.length, e⟩, lineNo + 1)
   | .ok (r, none) _ =>
     if l.isEmpty then .ok st
     else

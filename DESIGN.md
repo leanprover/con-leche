@@ -127082,6 +127082,65 @@ unmerged branch `agent/noderoute` as the record of the experiment. Anyone reopen
 start from the missing `LfpReads` clause above: a `TeleEq` of `D.pars` with the family
 telescope.
 
+## TASK #639 — a string that is no `String` is a reject; the string decoder gets a specification (2026-11-29/30, agent/639-surrogates; base master 8a61078c3)
+
+The kernel arena's `invalid-utf8` tests (lean4#16877) equate two string
+literals that only a lenient decoder takes to be one. The escape decoder
+`unescape` (`Frontend/Scan/Fast.lean`) decoded a lone surrogate escape
+to U+FFFD, copying `Lean.Json`, so `"\ud800" = "\ud801"`,
+`"\ude00" = "\ude01"` and `"\ude00\ud83d" = "\ude01\ud83d"` were accepted
+by `rfl` (as by the official checker), and so was a name `\ud800`. Raw
+bytes that are not UTF-8 were already refused, as a scan error (exit 3,
+which the arena shows as a crash).
+
+**Specification and fast decoder (maintainer ruling 2026-11-30).**
+`unescape` was shared by the naive and the fast recogniser, so the
+decoder had no specification. It now has one, `naiveUnescape` in
+`Frontend/Scan/Naive.lean`, written from RFC 8259 §7 over `List UInt8`:
+a raw run up to the next backslash is `String.fromUTF8?`, a short escape
+is its `escChar`, `\uXXXX` is a UTF-16 code unit, a high surrogate must
+be followed by `\u` and a low one and the pair is one character, any
+other surrogate fails (`badSurrogate`). It covers bodies with and
+without escapes. The runtime decoder is `unescapeGo` (USize walk,
+`runEnd` for the runs, a `String` accumulator; a run is validated when
+the walk reaches it, so both sides report the same leftmost failure),
+and `unescapeGo_eq` (`Frontend/Scan/Equiv/Scalars.lean`) proves it equal
+to the specification, by strong induction on the remaining bytes;
+`scanString_eq` uses it and `naiveUnescape_of_not_contains` (the
+no-escape fast path is `fromUTF8?`). Shared with the specification are
+only the tables `hexVal` (now `Nat`-valued) and `escChar`. The pair's
+code point is computed as `0x10000 + (u - 0xD800) * 0x400 + (u2 - 0xDC00)`
+on both sides, so no bit-level lemma is needed.
+
+**Exit 1 (maintainer ruling 2026-11-30: reject what is clearly outside
+the spec).** `ScanErr.toError` (`Frontend/ExportC.lean`) maps the tags
+`badUtf8` and `badSurrogate` to `.invalid` (exit 1) and every other
+syntactic failure, `badEscape` included, to `.internal` (exit 3). All
+four scan-error sites use it (`applyFinalLine`, `feedChunk`,
+`scanChunkGo` — `ScanStop.err` now carries the `CheckError` — and the
+proof-side `parseLines`). A parse-time `.invalid` is printed with its
+file and line (`CheckMain`, `Compare.readFailed`).
+
+Verdicts on the arena's 17 string tests, from local copies (the `str-*`
+streams rebuilt on `str_lit.ndjson` in gen.py's shape, the `name-*`
+streams the arena's files): all as expected — the 14 rejects exit 1
+(`str-nul` by the type check, the other 13 at the scan), the 3 valid
+spellings accept.
+
+Tests: `ScanTests.lean` guards (the pair accepted; six lone-surrogate
+shapes and a name give `badSurrogate`; a high surrogate before a broken
+escape gives `badEscape`; leftmost failure decides; the tag-to-exit
+mapping); e2e fixtures `str_lone_surrogate`, `str_lone_surrogates`,
+`str_lone_low_surrogates`, `str_reversed_surrogate_pair`,
+`str_invalid_bytes`, `str_overlong`, `str_cesu8_surrogate_pair`,
+`str_utf8_surrogates`, `name_lone_surrogate`, `name_invalid_byte` (1),
+`str_escape_surrogate_pair`, `name_surrogate_pair` (0). OVERVIEW: the
+exit-code table and §14 "Reading the export".
+
+Strings read from `.olean` files do not pass this decoder: the olean
+reader validates them with `String.fromUTF8?` (`Frontend/Olean/Region.lean`;
+an olean string has no escapes), and its error kind is unchanged here.
+
 ## TASK #640 — the block's `all` lists are validated (2026-11-30, issue #27; branch agent/issue27-all, base master 8a61078c3, merged with ac08fb47e)
 
 **The issue.**  Issue #27 (an external report): an NDJSON block whose recursor record's `all`
@@ -127116,3 +127175,4 @@ constructor's `cidx` and `induct` (`Emit.tyStep`/`recStep`, one more `names'` st
 `ind_mutual_sort_defeq` and `ind_redundant_fields`): 1.  `ind_rec_all_missing` (the key
 deleted): 3.  Every accepting fixture carries `all`,
 so the battery covers the passing side, nested blocks included.
+||||||| 8a61078c3
