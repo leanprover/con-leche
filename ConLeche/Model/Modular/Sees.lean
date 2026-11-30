@@ -1,9 +1,10 @@
 module
 
+import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Model.IndTier
 public import ConLeche.Model.Modular.IsModel
 public import ConLeche.Verify.Driver.SeesCtx
 import ConLeche.Verify.Driver.SeesOwn
-import ConLeche.Model.OfEnvModelM
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.Driver.Reach
 
@@ -39,79 +40,55 @@ any other name as the member at `M`'s rank.
 
 namespace ConLeche.Model.Modular
 
-open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean SetTheory
+open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean SetTheory ConLeche.Model
 
 universe w
 
 variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet}
 
-/-- **The compatible family, read positionally**: for every module up to `i`, a model of its own
-environment, read through the stored constants' level parameters (`posModel`); a context name has
-the value of the module it is read from, and of every earlier module that agrees on it and stores
-it. -/
+/-- **The compatible family, valued as the base off the stored names**: for every module up to
+`i`, an environment model of its own environment valued as the base off its stored names
+(`MMod.envModel`); a context name has the value of the module it is read from, and of every
+earlier module that agrees on it and stores it. -/
 theorem modular_posModels (V : Type w) [SetTheory V]
     (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
     (hok : ∀ j ≤ i, LocalOk pins dev j) :
     ∃ base : Nat → Name → List Nat → V,
-      (∀ j ≤ i, ∃ mp : EnvModelM V (dev j).own, base j = posModel (cvalOf mp.base2.acval) (dev j).own) ∧
+      (∀ j ≤ i, ∃ mp : EnvModel V (dev j).own, mp.M = base j ∧ OffBase (dev j).own mp.M) ∧
       (∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
         (dev j).src n ≤ i ∧ base j n = base ((dev j).src n) n) ∧
       (∀ j ≤ i, ∀ b < j, ∀ n, ((dev j).context.find? n).isSome = true → Agree dev j b n →
         ((dev b).own.find? n).isSome = true → base j n = base b n) := by
   classical
-  obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) hok
-  have hex : ∀ j (hj : j ≤ i), ∃ mp : EnvModelM V (dev j).own,
-      ∀ n, ((dev j).own.find? n).isSome = true → mp.base2.acval n = (mm j (by omega)).1 n :=
-    fun j hj => (mm j (by omega)).2.2.2.2.elim fun mp h => ⟨mp, h.2.2⟩
-  let mp : ∀ j, j ≤ i → EnvModelM V (dev j).own := fun j hj => Classical.choose (hex j hj)
+  obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) (ConLeche.Model.indTier) hok
   let base : Nat → Name → List Nat → V := fun j =>
-    if hj : j ≤ i then posModel (cvalOf (mp j hj).base2.acval) (dev j).own else fun _ _ => empty
-  have hbase : ∀ j (hj : j ≤ i),
-      base j = posModel (cvalOf (mp j hj).base2.acval) (dev j).own := by
+    if hj : j ≤ i then normM (dev j).own (mm j (by omega)).1 else fun _ _ => empty
+  have hbase : ∀ j (hj : j ≤ i), base j = normM (dev j).own (mm j (by omega)).1 := by
     intro j hj; simp only [base, hj, ↓reduceDIte]
-  -- two stored copies of one name, with one statement and one value in the family, read alike
-  have hsame : ∀ j (hj : j ≤ i) b (hb : b ≤ i) n {cj cb : ConstantInfo},
-      (dev j).own.find? n = some cj → (dev b).own.find? n = some cb →
-      cj.toConstantVal = cb.toConstantVal → (mm j (by omega)).1 n = (mm b (by omega)).1 n →
-      base j n = base b n := by
-    intro j hj b hb n cj cb hJ hB hcv he
-    have hcval : cvalOf (V := V) (mp j hj).base2.acval n = cvalOf (mp b hb).base2.acval n := by
-      apply cvalOf_congr
-      rw [Classical.choose_spec (hex j hj) n (by rw [hJ]; rfl),
-        Classical.choose_spec (hex b hb) n (by rw [hB]; rfl)]
-      exact he
+  -- two stored copies of one name, with one value in the family, read alike
+  have hsame : ∀ j (hj : j ≤ i) b (hb : b ≤ i) n,
+      ((dev j).own.find? n).isSome = true → ((dev b).own.find? n).isSome = true →
+      (mm j (by omega)).1 n = (mm b (by omega)).1 n → base j n = base b n := by
+    intro j hj b hb n hJ hB he
     rw [hbase j hj, hbase b hb]
-    funext vals
-    rw [posModel_of_find hJ, posModel_of_find hB, hcv, hcval]
-  refine ⟨base, fun j hj => ⟨mp j hj, hbase j hj⟩, fun j hj n hn => ?_,
-    fun j hj b hbj n hn hag hbn => ?_⟩
+    simp only [normM, hJ, hB, ↓reduceIte]
+    exact he
+  refine ⟨base, fun j hj => ?_, fun j hj n hn => ?_, fun j hj b hbj n hn hag hbn => ?_⟩
+  · obtain ⟨mp, hmp, hoff⟩ := (mm j (by omega)).envModel
+    exact ⟨mp, by rw [hmp, hbase j hj], hoff⟩
   · obtain ⟨hs, he, -⟩ := hc j (by omega) n ⟨hn, trivial⟩
     have hs' : (dev j).src n < i + 1 := hs
     have hsi : (dev j).src n ≤ i := by omega
     refine ⟨hsi, ?_⟩
     obtain ⟨ciC, hC⟩ := Option.isSome_iff_exists.mp hn
-    obtain ⟨ciB, hB, hal, -⟩ := agree_alike hok (Agree.same rfl) hj hsi hC
-    have hJ : (dev j).own.find? n = some ciC :=
-      own_find?_of_context (ImportOk.chain (hok j hj).importOk).1 hC
-    have hcv : ciC.toConstantVal = ciB.toConstantVal := by
-      rcases hal with rfl | ⟨h, -⟩
-      · rfl
-      · exact h
-    exact hsame j hj _ hsi n hJ hB hcv he
+    obtain ⟨ciB, hB, -, -⟩ := agree_alike hok (Agree.same rfl) hj hsi hC
+    exact hsame j hj _ hsi n (own_stored_of_context hok hj hn) (by rw [hB]; rfl) he
   · have hbi : b ≤ i := by omega
     obtain ⟨hs, he, hsrcs⟩ := hc j (by omega) n ⟨hn, trivial⟩
-    have hy : (b, viewOf dev j b) ∈ (toDev V pins dev).sources j :=
+    have hy : (b, viewOf dev j b) ∈ (toDev V pins (ConLeche.Model.indTier) dev).sources j :=
       List.mem_map.2 ⟨b, List.mem_range.2 hbj, rfl⟩
     have hb' := hsrcs _ hy (by omega) ⟨hbn, hn, hag⟩
-    obtain ⟨ciC, hC⟩ := Option.isSome_iff_exists.mp hn
-    obtain ⟨ciB, hB, hal, -⟩ := agree_alike hok hag hj hbi hC
-    have hJ : (dev j).own.find? n = some ciC :=
-      own_find?_of_context (ImportOk.chain (hok j hj).importOk).1 hC
-    have hcv : ciC.toConstantVal = ciB.toConstantVal := by
-      rcases hal with rfl | ⟨h, -⟩
-      · rfl
-      · exact h
-    exact hsame j hj b hbi n hJ hB hcv (he.trans hb'.symm)
+    exact hsame j hj b hbi n (own_stored_of_context hok hj hn) hbn (he.trans hb'.symm)
 
 /-- `EqReads` asks only `Eq`'s value. -/
 theorem EqReads.congr {model model' : Name → List Nat → V} (h : model eqName = model' eqName)
@@ -138,7 +115,8 @@ variable {pins : List NatOpPinSet} {V : Type w} [SetTheory V] {sp : Roots} {fs :
 lookup (see the module docstring), with imports added at some modules (a compared challenge's
 solution, task #619): what a module sees with them (`SeesX`) is valued as its seen module values
 it. -/
-theorem sees_isModel (V : Type w) [SetTheory V] (R : Run pins sp fs)
+theorem sees_isModel (V : Type w) [SetTheory V]
+    (R : Run pins sp fs)
     (hl : ∀ M, R.look M = sp) :
     ∃ model : Name → (Name → List Nat → V),
       (∀ M ∈ R.names, IsModel V (model M) (moduleConstants sp fs M)) ∧
@@ -164,7 +142,7 @@ theorem sees_isModel (V : Type w) [SetTheory V] (R : Run pins sp fs)
   have hmodel_own : ∀ {M n}, ((own M).find? n).isSome = true → model M n = base (R.rk M) n := by
     intro M n h; simp only [model, h, ↓reduceIte]
   refine ⟨model, fun M hM => ?_, fun M hM n m' hs => ?_⟩
-  · obtain ⟨mp, hmpe⟩ := hmp (R.rk M) (hle M hM)
+  · obtain ⟨mp, hmpe, hoff⟩ := hmp (R.rk M) (hle M hM)
     have hnd := (ImportOk.chain (hok _ (hle M hM)).importOk).1
     -- every constant of the module is stored, as itself or renamed
     have hcov : ∀ c, moduleConstants sp fs M c → ∃ ci, (own M).find? c.name = some ci ∧
@@ -192,8 +170,8 @@ theorem sees_isModel (V : Type w) [SetTheory V] (R : Run pins sp fs)
           obtain ⟨hm, rfl⟩ := hf n c' h
           exact Driver.find?_of_nodup hnd (hctx c' hm)
         · exact .inr hren
-    have hag : AgreesOn (model M) (cvalOf mp.base2.acval) (own M) := fun n ci hf => by
-      rw [hmodel_own (by rw [hf]; rfl), hmpe]
+    have hag : Sem.AgreeOn (own M) mp.M (model M) := fun n hn => by
+      rw [hmodel_own hn, hmpe]
     let Rs : ConstantInfo → Prop := fun c => moduleConstants sp fs M c ∧
       ∃ ci, (own M).find? c.name = some ci ∧ StoredAs ci c ∧
         ∀ cv mI rP isK rules, c = .recInfo cv mI rP isK rules →
@@ -202,16 +180,16 @@ theorem sees_isModel (V : Type w) [SetTheory V] (R : Run pins sp fs)
     have heq : EqReads (model M) := by
       -- `Eq`'s value is a member's that stores it, or `M`'s own
       by_cases h1 : ((own M).find? eqName).isSome = true
-      · exact EqReads.congr (by rw [hmodel_own h1, hmpe]) (eqReads_envModelM mp)
+      · exact EqReads.congr (by rw [hmodel_own h1, ← hmpe]) (eqReads_of_offBase mp hoff)
       · by_cases h2 : ∃ m', SeesX sp fs (R.x M) M eqName m'
         · have hm₀ := (R.sees_rank hl hM h2.choose_spec).1
-          obtain ⟨mp₀, hmp₀⟩ := hmp (R.rk h2.choose) (hle _ hm₀)
+          obtain ⟨mp₀, hmp₀, hoff₀⟩ := hmp (R.rk h2.choose) (hle _ hm₀)
           refine EqReads.congr (model' := base (R.rk h2.choose)) ?_ (by
-            rw [hmp₀]; exact eqReads_envModelM mp₀)
+            rw [← hmp₀]; exact eqReads_of_offBase mp₀ hoff₀)
           funext vals
           simp only [model, h1, h2, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
         · refine EqReads.congr (model' := base (R.rk M)) ?_ (by
-            rw [hmpe]; exact eqReads_envModelM mp)
+            rw [← hmpe]; exact eqReads_of_offBase mp hoff)
           funext vals
           simp only [model, h1, h2, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
     have hRsM := isModel_of_agree mp hRs hag heq

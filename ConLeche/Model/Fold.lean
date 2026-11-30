@@ -1,146 +1,153 @@
 module
 
-import ConLeche.Model.AxiomReduce
-public import ConLeche.Model.Harvest
-import ConLeche.Model.Inductives.StructEntryKit
-public import ConLeche.Semantics.Bridge.Sound
-import ConLeche.Verify.BasisBlock
-import ConLeche.Verify.Inductives.BlockShapeInv
-import ConLeche.Model.Cover
-public import ConLeche.Model.Inductives.BlockRunFacts
-import ConLeche.Kernel.Checker
-import ConLeche.Kernel.CheckerBase
-import ConLeche.Model.Reading.Levels
-import ConLeche.Verify.Denote.ErasedEq
 import ConLeche.Model.Capstone
-import ConLeche.Model.IndCons
-import ConLeche.Model.BasisAtBlock
-import ConLeche.Model.Swap
-import ConLeche.Semantics.DeclRun
-import ConLeche.Semantics.EnvFacts
-import ConLeche.Semantics.DeclWF
-import ConLeche.Verify.Abstract
-import ConLeche.Verify.Denote.EnvExt
-import ConLeche.Verify.Denote
-import ConLeche.Verify.EnvWF
-import ConLeche.Verify.Extend.Inversions
-import ConLeche.Verify.Inductives.NestedRead
-import ConLeche.Verify.Shift
+public import ConLeche.Model.ProofLeaves
+public import ConLeche.Model.Cover
+public import ConLeche.Model.BasisAtBlock
+public import ConLeche.Model.AxiomPin
+import ConLeche.Model.ReduceOps
+import ConLeche.Model.DivModCert
+public import ConLeche.Semantics.Bridge.Sound
+public import ConLeche.Semantics.DeclWF
+import ConLeche.Verify.Cached.PureRun
+import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.Inductives.BlockShapeInv
+import ConLeche.Verify.BasisBlock
+
 public section
 
 /-!
-# The P declaration fold, and the capstone (task #161, P4)
+# The declaration fold on values, and the capstone (task NOTERM, L6a)
 
-`foldPM` carries `EnvModelOk` — the P invariant — through an accepted
-stream, and `no_proof_of_Empty_pure` is the capstone, with input-level
-hypotheses only.
+`foldS` carries `FoldInv` — an environment model (`EnvModel`) with coverage (`LfpCover`),
+`Nat`'s block stored at once (`NatFacts`) and distinct stored names — through an accepted
+stream; `FoldInv.no_Empty`/`FoldInv.no_False` are the capstones at the invariant.
 
-Every tier step is discharged
-(`axiomStepPB_of`, `declBasisPB_at`, `declQuotPB_at`, `declBlock`); the fold carries no
-hypothesis about the mode: the model tier is at `.verified`.
+**One step** (`declStepS`): the input model is first re-valued off the stored names
+(`EnvModel.normalize`, `Model/Install.lean`), so that the claims hold at it (`checkSound`,
+`Model/Capstone.lean`).  Then by the declaration's kind:
+
+* `def`/`theorem`/`opaque`/`axiom`: L4's harvest (`harvestDefn`, `harvestThm`,
+  `harvestOpaque`, `harvestAxiom`) with the laws other tiers own at the extension
+  (`OwnedLaws`): the literal operations' installs (`natOpsS_install`, `divModS_install`,
+  L4) at their own names, the fresh-cons transports (`consTransport`) elsewhere.  A
+  compiler-trust opaque is valued by `reduceLeafS` (`reduceOpsS_install`), not the harvest's
+  `valueLeaf` (they differ off the operation's arity), so it is consed here
+  (`opaqueReduceStep`).  Coverage crosses by `LfpCover.cons` (no inductive, no constructor);
+* a quotient record, a pinned block: L4's `basisS_at_quot`, `basisS_at_*K`;
+* an unpinned block: **the uniform install, a hypothesis** (`IndTier.install`).
+
+**The inductive tier's contract** (`IndTier`) is everything the fold takes from the inductive
+lanes: the install of a checked block, and coverage across the steps that store an inductive
+(the pinned blocks, the quotient records).  The fold's steps carry it as their one
+hypothesis (`hind`); `Model/IndTier.lean` builds it (`indTier`) and states the pure checker's capstones (`no_proof_of_Empty_pure`,
+`no_proof_of_False_pure`), which cannot live here: the block install imports this module.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-open ConLeche.Semantics ConLeche.SetModel
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
-  Declaration checkDecl checkDeclsPure fueledOps)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.Semantics (DeclRun DeclIndRunDispatchK DeclDefnRun DeclThmRun DeclOpaqueRun
+  DeclAxiomRun DeclQuotRun BasisInstallRun BlockRun)
+open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint
+  Declaration checkDecl checkDeclsPure pureOps ρ₀ σ₀)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 variable {pins : List ConLeche.NatOpPinSet}
 
-/-- The axiom kind's whole step, discharged by `axiomStepPB_of` below: the leaf of a stored axiom
-whose type is a proposition is the canonical proof, and so is `Quot.sound`'s.  (`sorryAx`'s
-record stores nothing, `declConstants`.) -/
-def AxiomStepPB (V : Type w) [SetTheory V] : Prop :=
-  -- the relation premise is the run projection (`DeclAxiomRun`), which
-  -- names no valuation; the carrier is the invariant the branches consume
-  ∀ {F : Nat} {env : Env} (mp : EnvModelM V env)
-    {cv : ConstantVal} {env₂ : Env},
-    DeclAxiomRun F env cv env₂ → ConLeche.basisNamesOk (.axiomDecl cv) = true →
-    ConLeche.EnvWF env₂ → CoverStepLeaf mp env₂ cv.name (cv.name = quotSoundName ∨
-      cv.name ≠ ConLeche.sorryAxName ∧ SemPropType V mp.base2.acval env cv.type)
+/-! ## The inductive tier's contract -/
 
-/-- **`AxiomStepPB`, discharged.**  All four `DeclAxiomRun` branches:
-the two standard axioms (`axiomStd`), `Lean.trustCompiler`
-(`axiomTrustCompiler`), `ofReduceNat`/`ofReduceBool` (`axiomOfReduce`,
-on the `ReduceOps` field), and the tolerated skip (`axiomSkip`, which
-stores nothing).  `Quot.sound`'s leaf is its pin's, the canonical proof. -/
-theorem axiomStepPB_of : AxiomStepPB V := by
-  intro _F _env mp cv _env₂ hR _hb hwf
-  have weak : ∀ {env₂ : Env} {P Q : Prop}, (Q → P) → CoverStepLeaf mp env₂ cv.name P →
-      CoverStepLeaf mp env₂ cv.name Q :=
-    fun hQP h => h.elim fun mp' h' => ⟨mp', h'.1, h'.2.1 ∘ hQP, h'.2.2⟩
-  -- the `Quot.sound` arm is a quotient record
-  rcases hR with ⟨hn, hq⟩ | ⟨hnq, hR⟩
-  · obtain ⟨mp', hrel, hcov⟩ := declQuotPB_at mp hq hwf
-    obtain ⟨-, -, -, -, rfl⟩ := hq
-    refine ⟨mp', hrel, fun _ => funext fun ψ => ?_, hcov⟩
-    have hname : (ConLeche.quotAt .sound cv).name = cv.name := by
-      rw [ConLeche.quotAt_name, hn]; rfl
-    have hf : (⟨ConLeche.quotAt .sound cv :: _env.consts, _env.tables⟩ : Env).find? cv.name =
-        some (ConLeche.quotAt .sound cv) := by
-      simp only [ConLeche.Env.find?_cons, hname, ↓reduceIte]
-    exact mp'.base2.acval_pinned_free hf (by rw [hn]; decide)
-      (fun _ => by rw [hn]; simp (decide := true) [ConLeche.Verify.pinnedStructT, ConLeche.Verify.pinnedStructTAt])
-      (by rw [hn]; decide)
-  obtain ⟨type', hopn, hcv, hbranch⟩ := hR
-  rcases hbranch with ⟨hok, rfl⟩ | ⟨hname, hok, rfl⟩ |
-    ⟨hor, hok, rfl⟩ | ⟨-, -, -, -, -, -, hsorry, rfl⟩
-  · exact weak (fun h => (h.resolve_left hnq).2) (axiomStd mp hopn hcv hwf hok)
-  · exact weak (fun h => (h.resolve_left hnq).2) (axiomTrustCompiler mp hopn hcv hwf hname hok)
-  · exact weak (fun h => (h.resolve_left hnq).2) (axiomOfReduce mp hopn hcv hwf hor hok)
-  · exact (axiomSkip mp).elim fun mp' h' =>
-      ⟨mp', h'.1, fun h => absurd hsorry (h.resolve_left hnq).1, h'.2⟩
+/-- **Which datum a pinned block records** (`basisS_at_natK`, `basisS_at_emptyK`,
+`basisS_at_falseK`, `basisS_at_eqK`). -/
+@[expose] def BasisDatum (V : Type w) [SetTheory V] : ConLeche.BasisKind → LfpDatum V → Prop
+  | .natK, D => D = natLfp (V := V) ConLeche.natName ConLeche.natZeroName ConLeche.natSuccName
+  | .emptyK, D => D = emptyLfp (V := V) ConLeche.emptyName 1
+  | .falseK, D => D = emptyLfp (V := V) ConLeche.falseName 0
+  | .eqK, D => ∃ p, D = eqDatumAt V p
+  | .quotK, _ => False
 
-/-! ## Coverage through the fold
+/-- **The inductive tier's contract** (`indTier`,
+`Model/IndTier.lean`, builds it).
 
-Every step concludes `CoverStep` (`Model/Cover.lean`): a carrier at its
-result to which coverage (`LfpCover mp []`) carries.  The inductive
-step is the uniform install (`declBlock`, every recognised block, nested
-ones included); a block `readBlock` cannot read never installs
-(its error is the check's), so there is no other inductive
-step and coverage is unconditional. -/
+* `install` — **the uniform block install**: at a recognised block taking no reserved name,
+  from a model valued as the base off the stored names (`OffBase`, so the claims hold at it:
+  `checkSound`) with coverage and `NatFacts`, the checked block's run gives a model at the
+  installed environment agreeing with the input on the prefix, with coverage and `NatFacts`.
+  It is the old `declBlock` (`Model/Inductives/BlockRunFacts.lean`) on values: the new
+  constants' type laws, the constructors' arity laws, the recursors' rules (`RecRules`), the
+  tables' tower laws (`TowerOk`), the block's lfp record (`EnvModel.addLfp`) and the
+  transports of the prefix's laws are all inside the produced `EnvModel`.
+* `basis_cover`, `quot_cover` — **coverage across the steps that store an inductive but are
+  not the uniform install**: a pinned block (whose model is L4's `basisS_at_*K`, recording the
+  datum `BasisDatum`) and a quotient record (`basisS_at_quot`, storing `Quot` and `Quot.mk`).
+  Proved by `basisCover` and `quotCover` (`Model/BasisCover.lean`). -/
+structure IndTier (V : Type w) [SetTheory V] : Prop where
+  install : ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+    {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
+    OffBase env m.M → LfpCover m [] → NatFacts env →
+    ConLeche.readBlock nPd block = .ok p₀ →
+    (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
+    BlockRun env block p₀ env₂ → EnvWF env₂ →
+    ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂
+  basis_cover : ∀ {E env₂ : Env} {kind : ConLeche.BasisKind} {block : List ConstantInfo}
+    (m : EnvModel V E) (m' : EnvModel V env₂) (D : LfpDatum V),
+    LfpCover m [] → kind ≠ .quotK → ConLeche.pinListOk block kind.decls = true →
+    BasisInstallRun E (kind.storedAt block) env₂ → EnvWF env₂ →
+    AgreeOn E m.M m'.M → m'.lfpBlocks = D :: m.lfpBlocks → BasisDatum V kind D →
+    LfpCover m' []
+  quot_cover : ∀ {E env₂ : Env} {k : ConLeche.QuotKind} {cv : ConstantVal}
+    (m : EnvModel V E) (m' : EnvModel V env₂),
+    LfpCover m [] → DeclQuotRun E k cv env₂ → EnvWF env₂ →
+    AgreeOn E m.M m'.M → m'.lfpBlocks = m.lfpBlocks → LfpCover m' []
 
-/-- **A step's carrier against the input's**: covered, keeping the leaf of every name the input
-stores; `P` is what the step says of the leaves it adds. -/
-@[expose] def CoveredRel {env : Env} (mp : EnvModelM V env) (env' : Env)
-    (P : (Name → (Name → Nat) → Term) → Prop) : Prop :=
-  ∃ mp' : EnvModelM V env',
-    (∀ n, (env.find? n).isSome = true → mp'.base2.acval n = mp.base2.acval n) ∧
-    LfpCover mp' [] ∧ P mp'.base2.acval
+/-! ## The fold invariant -/
 
-/-- A step's carrier, covered, from a covered input. -/
-theorem CoverTo.covered {env env' : Env} {mp : EnvModelM V env}
-    (h : CoverStep mp env') (hcov : LfpCover mp []) :
-    CoveredRel mp env' fun _ => True :=
-  h.elim fun mp' h' => ⟨mp', h'.1.leaf, h'.2 hcov, trivial⟩
-
-/-- A value-kind step's carrier, covered, with its new leaf. -/
-theorem CoverStepLeaf.covered {env env' : Env} {mp : EnvModelM V env} {n : Name} {P : Prop}
-    (h : CoverStepLeaf mp env' n P) (hcov : LfpCover mp []) :
-    CoveredRel mp env' fun acval => P → acval n = fun _ => .prf :=
-  h.elim fun mp' h' => ⟨mp', h'.1.leaf, h'.2.2 hcov, h'.2.1⟩
-
-/-- **The P fold invariant**: a covered P carrier, and the `Nat` facts. -/
-@[expose] def EnvModelOk (V : Type w) [SetTheory V] (env : Env) :
-    Prop :=
-  (∃ mp : EnvModelM V env, LfpCover mp []) ∧ NatFacts env
-
-/-- The invariant's carrier. -/
-theorem EnvModelOk.nonempty {env : Env} (h : EnvModelOk V env) :
-    Nonempty (EnvModelM V env) :=
-  h.1.elim fun mp _ => ⟨mp⟩
+/-- **The fold invariant**: a covered environment model, `Nat`'s block stored at once, and the
+stored names distinct (so that every stored constant is the one its name finds). -/
+structure FoldInv (V : Type w) [SetTheory V] (env : Env) : Prop where
+  model : ∃ m : EnvModel V env, LfpCover m []
+  nat : NatFacts env
+  names : (env.consts.map (·.name)).Nodup
 
 /-- The invariant at the empty environment. -/
-theorem EnvModelOk.empty : EnvModelOk V Env.empty :=
-  ⟨⟨EnvModelM.empty V, lfpCover_empty⟩,
-    ⟨fun h => by rcases h with h | h | h <;> exact nomatch h⟩⟩
+theorem FoldInv.empty : FoldInv V Env.empty :=
+  ⟨⟨EnvModel.base, lfpCover_empty EnvModel.base_lfpBlocks⟩,
+    ⟨fun h => by rcases h with h | h | h <;> exact nomatch h⟩, List.nodup_nil⟩
+
+/-- The invariant's model. -/
+theorem FoldInv.nonempty {env : Env} (h : FoldInv V env) : Nonempty (EnvModel V env) :=
+  h.model.elim fun m _ => ⟨m⟩
+
+/-- With distinct names, a stored constant is the one its name finds. -/
+theorem find?_self_of_nodup {env : Env} (hnd : (env.consts.map (·.name)).Nodup)
+    {c : ConstantInfo} (hc : c ∈ env.consts) : env.find? c.name = some c := by
+  show env.consts.find? (·.name == c.name) = some c
+  generalize env.consts = l at hnd hc
+  induction l with
+  | nil => exact nomatch hc
+  | cons a l ih =>
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    rcases List.mem_cons.mp hc with rfl | hc
+    · simp
+    · have hne : a.name ≠ c.name := fun he => hnd.1 (he ▸ List.mem_map_of_mem hc)
+      rw [List.find?_cons_of_neg (by simpa using hne)]
+      exact ih hnd.2 hc
+
+/-- An accepted step keeps the stored names distinct. -/
+theorem names_nodup_step {env env₂ : Env} {d : Declaration}
+    (h : checkDecl .verified (pureOps .verified) pins env d = .ok env₂)
+    (hnd : (env.consts.map (·.name)).Nodup) : (env₂.consts.map (·.name)).Nodup := by
+  obtain ⟨hnew, hfr⟩ := ConLeche.Cached.checkDecl_fresh h
+  rw [ConLeche.Cached.checkDecl_pushes h]
+  show (((declConstants d).reverse ++ env.consts).map (·.name)).Nodup
+  rw [List.map_append, List.nodup_append, List.map_reverse]
+  refine ⟨(List.reverse_perm _).nodup_iff.mpr hnew, hnd, fun a ha b hb hab => ?_⟩
+  subst hab
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp ha)
+  exact ConLeche.Cached.not_mem_names_of_find_none (hfr c hc) hb
+
+/-! ## Model-free step facts (from the old fold) -/
 
 /-- A step that adds constants, none of `Nat`'s block's, and no table. -/
 @[expose] def PlainStep (env env₂ : Env) : Prop :=
@@ -148,25 +155,15 @@ theorem EnvModelOk.empty : EnvModelOk V Env.empty :=
     ∀ c ∈ new, c.name ≠ ConLeche.natName ∧ c.name ≠ ConLeche.natZeroName ∧
       c.name ≠ ConLeche.natSuccName
 
-/-- A plain step keeps the two fold-level facts. -/
-theorem PlainStep.close {env env₂ : Env} {mp : EnvModelM V env} (h : PlainStep env env₂)
-    (hstep : CoverStep mp env₂) (hcov : LfpCover mp []) (hN : NatFacts env) :
-    CoveredRel mp env₂ (fun _ => True) ∧ NatFacts env₂ := by
+theorem PlainStep.nat {env env₂ : Env} (h : PlainStep env env₂) (hN : NatFacts env) :
+    NatFacts env₂ := by
   obtain ⟨new, hnew, -, hres⟩ := h
-  exact ⟨hstep.covered hcov, hN.append hnew hres⟩
-
-/-- A plain value-kind step keeps the two fold-level facts, with its new leaf. -/
-theorem PlainStep.closeLeaf {env env₂ : Env} {mp : EnvModelM V env} {n : Name} {P : Prop}
-    (h : PlainStep env env₂) (hstep : CoverStepLeaf mp env₂ n P) (hcov : LfpCover mp [])
-    (hN : NatFacts env) :
-    CoveredRel mp env₂ (fun acval => P → acval n = fun _ => .prf) ∧ NatFacts env₂ := by
-  obtain ⟨new, hnew, -, hres⟩ := h
-  exact ⟨hstep.covered hcov, hN.append hnew hres⟩
+  exact hN.append hnew hres
 
 /-- A declaration's constant, stored under an unreserved name. -/
 theorem PlainStep.cons {env : Env} {c : ConstantInfo}
     (h : ConLeche.reservedBasisNames.contains c.name = false) :
-    PlainStep env ⟨c :: env.consts, env.tables⟩ :=
+    PlainStep env (env.consC c) :=
   ⟨[c], rfl, rfl, fun _ hc => by
     rw [List.mem_singleton.mp hc]; exact nat_names_of_unreserved h⟩
 
@@ -177,21 +174,6 @@ theorem plainStep_quot {env env₂ : Env} {k : ConLeche.QuotKind} {cv : Constant
   refine ⟨[_], rfl, rfl, fun _ hc => ?_⟩
   rw [List.mem_singleton.mp hc, ConLeche.quotAt_name]
   cases k <;> decide
-
-/-- An axiom record is a plain step. -/
-theorem plainStep_axiom {F : Nat} {env env₂ : Env} {cv : ConstantVal}
-    (h : DeclAxiomRun F env cv env₂) (hb : ConLeche.basisNamesOk (.axiomDecl cv) = true) :
-    PlainStep env env₂ := by
-  rcases h with ⟨-, hq⟩ | ⟨hqs, type', -, hcv, hbranch⟩
-  · exact plainStep_quot hq
-  · -- off `Quot.sound`, the reserved names' check leaves an unreserved name
-    have hres : ConLeche.reservedBasisNames.contains cv.name = false := by
-      simpa [ConLeche.basisNamesOk, hqs] using hb
-    rcases hbranch with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, -, -, -, -, -, rfl⟩
-    · exact PlainStep.cons hres
-    · exact PlainStep.cons hres
-    · exact PlainStep.cons hres
-    · exact ⟨[], rfl, rfl, fun _ hc => nomatch hc⟩
 
 /-- **Constants pushed under distinct fresh names** are pushed one by one, each fresh. -/
 theorem basisInstallRun_of_push :
@@ -232,11 +214,12 @@ theorem storedAt_names :
   | _ :: _, [], h => nomatch h
   | p :: ps, b :: bs, h => by
     simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-    simp only [List.zipWith_cons_cons, List.map_cons, atLps_name]
+    simp only [List.zipWith_cons_cons, List.map_cons, ConLeche.Verify.atLps_name]
     rw [storedAt_names ps bs h]
 
 /-- **A pinned block keeps `Nat`'s block whole.** -/
-private theorem natFacts_basis {env env₂ : Env} {kind : ConLeche.BasisKind} {block : List ConstantInfo}
+theorem natFacts_basis {env env₂ : Env} {kind : ConLeche.BasisKind}
+    {block : List ConstantInfo}
     (hN : NatFacts env) (hk : ConLeche.basisNameHit block = some kind)
     (h : BasisInstallRun env (kind.storedAt block) env₂) : NatFacts env₂ := by
   obtain ⟨hc, -⟩ := basisInstallRun_consts h
@@ -262,7 +245,8 @@ private theorem natFacts_basis {env env₂ : Env} {kind : ConLeche.BasisKind} {b
     rw [List.find?_isSome]
     exact ⟨c, by rw [hc]; exact List.mem_append_left _ (List.mem_reverse.mpr hcm), by simp⟩
   have hnew : ∀ c ∈ (kind.storedAt block).reverse, kind ≠ .natK →
-      c.name ≠ ConLeche.natName ∧ c.name ≠ ConLeche.natZeroName ∧ c.name ≠ ConLeche.natSuccName := by
+      c.name ≠ ConLeche.natName ∧ c.name ≠ ConLeche.natZeroName ∧
+        c.name ≠ ConLeche.natSuccName := by
     intro c hc' hne
     have hm := hmem c hc'
     cases kind with
@@ -277,18 +261,18 @@ private theorem natFacts_basis {env env₂ : Env} {kind : ConLeche.BasisKind} {b
     exact ⟨fun _ => ⟨hfound _ (by decide), hfound _ (by decide), hfound _ (by decide)⟩⟩
   · exact hN.append hc fun c hc' => hnew c hc' hnat
 
-/-- **A pinned block's install, as the model reads it**: the installed pins at the record's names,
-each under a fresh name, and no table (`blockInstall_pinned`). -/
-private theorem basisInstallRun_of_block {F : Nat} {env env₂ : Env} {block : List ConstantInfo}
+/-- **A pinned block's install, as the model reads it**: the installed pins at the record's
+names, each under a fresh name, and no table (`blockInstall_pinned`). -/
+theorem basisInstallRun_of_block {env env₂ : Env} {block : List ConstantInfo}
     {nP : Nat} {kind : ConLeche.BasisKind} {p : ConLeche.BlockShape}
     (hk : ConLeche.basisNameHit block = some kind)
     (hok : ConLeche.pinListOk block kind.decls = true)
-    (hdf : ConLeche.readBlock nP block = .ok p) (hrun : BlockRun F env block p env₂) :
+    (hdf : ConLeche.readBlock nP block = .ok p) (hrun : BlockRun env block p env₂)
+    (hfr : ∀ n ∈ (ConLeche.blockConstants p).map (·.name), env.find? n = none) :
     BasisInstallRun env (kind.storedAt block) env₂ := by
   have hd := ConLeche.readBlock_declared hdf
   obtain ⟨hC, hT⟩ := ConLeche.blockInstall_pinned hk hok hdf
-  have henv := blockRun_env hd hrun
-  have hfr := blockRun_fresh hd hrun
+  have henv := ConLeche.Semantics.blockRun_env hd hrun
   rw [hC, hT] at henv
   rw [hC] at hfr
   subst henv
@@ -309,7 +293,8 @@ private theorem basisInstallRun_of_block {F : Nat} {env env₂ : Env} {block : L
     simp at hm
   cases kind <;> first | exact absurd rfl hq | decide
 
-/-- **The reserved names' check at a block no pinned one's**: its records' names are unreserved. -/
+/-- **The reserved names' check at a block no pinned one's**: its records' names are
+unreserved. -/
 theorem unreserved_of_basisNamesOk {block : List ConstantInfo} {nP : Nat}
     (hb : ConLeche.basisNamesOk (.indDecl block nP) = true)
     (hk : ConLeche.basisNameHit block = none) :
@@ -318,14 +303,98 @@ theorem unreserved_of_basisNamesOk {block : List ConstantInfo} {nP : Nat}
     Bool.not_true] at hb
   exact hb
 
-/-- **What a step says of its proofs' leaves**: every constant the record installs that is a
-theorem, or a definition, opaque constant or axiom whose type reads as a truth value, has the
-canonical proof as its leaf. -/
-@[expose] def DeclProofLeaf (V : Type w) [SetTheory V] (acval₀ : Name → (Name → Nat) → Term)
-    (env : Env) (d : Declaration) (acval : Name → (Name → Nat) → Term) : Prop :=
-  ∀ ci ∈ declConstants d, ci.isStmtKind = true →
-    ((∃ cv, ci = .thmInfo cv) ∨ SemPropType V acval₀ env ci.toConstantVal.type) →
-    acval ci.toConstantVal.name = fun _ => .prf
+/-- **The `Nat` guard reflects across a value-kind cons** (moved from the old
+`Model/Harvest.lean`). -/
+theorem natLitSupported_consC_back {env : Env} {c₀ : ConstantInfo}
+    (hknd : (∀ cv mI, c₀ ≠ .indInfo cv mI) ∧ ∀ cv a b iT, c₀ ≠ .ctorInfo cv a b iT)
+    (hg : ConLeche.natLitSupported (env.consC c₀) = true) :
+    ConLeche.natLitSupported env = true := by
+  have hfind : ∀ p : Name, (env.consC c₀).find? p
+      = if c₀.name = p then some c₀ else env.find? p := fun p => ConLeche.Env.find?_cons
+  simp only [ConLeche.natLitSupported, Bool.and_eq_true] at hg ⊢
+  obtain ⟨⟨h1, h2⟩, h3⟩ := hg
+  rw [hfind] at h1 h2 h3
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · revert h1
+    split
+    · cases c₀ with
+      | indInfo cv mI => exact absurd rfl (hknd.1 cv mI)
+      | _ => intro h; simp [ConLeche.natIndOk] at h
+    · exact id
+  · revert h2
+    split
+    · cases c₀ with
+      | ctorInfo cv a b T => exact absurd rfl (hknd.2 cv a b T)
+      | _ => intro h; simp [ConLeche.natZeroOk] at h
+    · exact id
+  · revert h3
+    split
+    · cases c₀ with
+      | ctorInfo cv a b T => exact absurd rfl (hknd.2 cv a b T)
+      | _ => intro h; simp [ConLeche.natSuccOk] at h
+    · exact id
+
+/-! ## The value-kind steps -/
+
+section ValueKinds
+
+variable {env : Env}
+
+/-- **A value-kind cons keeps coverage**: no inductive and no constructor is stored. -/
+theorem LfpCover.consValue {m : EnvModel V env} {c₀ : ConstantInfo}
+    {m' : EnvModel V (env.consC c₀)} (h : LfpCover m []) (hfresh : env.find? c₀.name = none)
+    (hL : m'.lfpBlocks = m.lfpBlocks) (hni : ∀ cv caps, c₀ ≠ .indInfo cv caps)
+    (hnc : ∀ cv a b T, c₀ ≠ .ctorInfo cv a b T) : LfpCover m' [] :=
+  h.cons hfresh hL (fun _ h => h) (fun cv caps he => absurd he (hni cv caps))
+    (fun _ h => Or.inl h) (fun cv a b T he => absurd he (hnc cv a b T))
+
+/-- **The laws other tiers own, at a fresh cons that is no literal operation and no
+recursor**: the transports. -/
+theorem ownedLawsS_fresh (m : EnvModel V env) {c₀ : ConstantInfo} {L : List Nat → V}
+    (hfresh : env.find? c₀.name = none) (hwf₂ : EnvWF (env.consC c₀))
+    (hop : c₀.name ∉ ConLeche.natOpNames) (hdm : c₀.name ∉ ConLeche.natDivModNames)
+    (hnrec : ∀ cv mI rP isK rules, c₀ ≠ .recInfo cv mI rP isK rules) :
+    OwnedLaws (env.consC c₀) (MWith m.M c₀.name L) :=
+  have hag := agreeOn_MWith (M := m.M) L hfresh
+  ⟨consTransport.nat_ops m hfresh hwf₂ hag hop, consTransport.div_mod m hfresh hwf₂ hag hdm,
+    recRulesS_cons_fresh consTransport m hfresh hwf₂ hag
+      fun cv mI rP isK rules he => absurd he (hnrec cv mI rP isK rules),
+    consTransport.tower_ok m hfresh hwf₂ hag⟩
+
+/-- A step's conclusion: a covered model at the result, agreeing with the input `M` on the
+prefix, every new proof the point (`ProofLeavesOn`, task NOTERM L6c: the modular tier's
+invariant). -/
+abbrev StepS (V : Type w) [SetTheory V] (env : Env) (M : Name → List Nat → V) (env₂ : Env) :
+    Prop :=
+  ∃ m : EnvModel V env₂, AgreeOn env M m.M ∧ LfpCover m [] ∧
+    ProofLeavesOn (fun n => env.find? n = none) env₂ m.M
+
+/-- **The new proofs of a fresh cons**, from the new constant's. -/
+theorem newProofs_consC {c₀ : ConstantInfo} {M' : Name → List Nat → V}
+    (hfresh : env.find? c₀.name = none)
+    (hthm : ∀ cv, c₀ = .thmInfo cv → SemPropType M' cv.levelParams cv.type)
+    (hprf : c₀.isStmtKind = true →
+      SemPropType M' c₀.toConstantVal.levelParams c₀.toConstantVal.type →
+      M' c₀.name = fun _ => pt) :
+    ProofLeavesOn (fun n => env.find? n = none) (env.consC c₀) M' := by
+  have key : ∀ {n ci}, env.find? n = none → (env.consC c₀).find? n = some ci →
+      ci = c₀ ∧ c₀.name = n := by
+    intro n ci hn hf
+    rw [ConLeche.Env.consC, ConLeche.Env.find?_cons] at hf
+    split at hf
+    · next h => exact ⟨(Option.some.inj hf).symm, h⟩
+    · have hn' : Env.find? ⟨env.consts, env.tables⟩ n = none := hn
+      rw [hn'] at hf; exact nomatch hf
+  refine ⟨fun n cv hn hf => ?_, fun n ci hn hf hk hs => ?_⟩
+  · obtain ⟨h1, -⟩ := key hn hf; exact hthm cv h1.symm
+  · obtain ⟨rfl, rfl⟩ := key hn hf; exact hprf hk hs
+
+/-- **No new proofs**, where no new constant is a definition, theorem or axiom. -/
+theorem newProofs_noStmt {env₂ : Env} {M' : Name → List Nat → V}
+    (hk : ∀ n ci, env₂.find? n = some ci → env.find? n = none → ci.isStmtKind = false) :
+    ProofLeavesOn (fun n => env.find? n = none) env₂ M' where
+  thm n _ hn hf := nomatch hk n _ hf hn
+  prf n ci hn hf hs := by rw [hk n ci hf hn] at hs; exact nomatch hs
 
 /-- An inductive block installs no definition, theorem or axiom. -/
 theorem stmtKind_of_ind {block : List ConstantInfo} {nP : Nat} {ci : ConstantInfo}
@@ -333,12 +402,12 @@ theorem stmtKind_of_ind {block : List ConstantInfo} {nP : Nat} {ci : ConstantInf
   simp only [declConstants] at hci
   split at hci
   · next p _ =>
-    unfold blockConstants blockFormers blockCtors at hci
+    unfold ConLeche.blockConstants ConLeche.blockFormers ConLeche.blockCtors at hci
     simp only [List.mem_append, List.mem_map, List.mem_flatMap] at hci
     rcases hci with (⟨_, -, rfl⟩ | ⟨_, -, _, -, rfl⟩) | hr
     · rfl
     · rfl
-    · have : ∀ rs, ∀ c ∈ blockRecs p rs, c.isStmtKind = false := by
+    · have : ∀ rs, ∀ c ∈ ConLeche.blockRecs p rs, c.isStmtKind = false := by
         intro rs
         induction rs with
         | nil => exact fun _ h => nomatch h
@@ -350,227 +419,424 @@ theorem stmtKind_of_ind {block : List ConstantInfo} {nP : Nat} {ci : ConstantInf
       exact this _ _ hr
   · exact absurd hci List.not_mem_nil
 
-/-- **The per-declaration P step, by dispatch, against the input's carrier.**  The premise is the
-RUN record (`DeclRun`, valuation-free; the `ind` kind arrives through its `Ind` parameter), so
-this step consumes exactly what it reads.  The result's carrier keeps every stored name at its
-leaf (`CoverRel`), and its leaf at a proof the declaration adds is the canonical proof
-(`DeclProofLeaf`). -/
-theorem declStep_agrees
-    {F : Nat} {env env₂ : Env} {d : Declaration}
-    (mp : EnvModelM V env) (hcov : LfpCover mp []) (hN : NatFacts env)
-    (hrun : DeclRun F (ConLeche.Semantics.DeclIndRunDispatchK F env)
-      env d env₂) :
-    CoveredRel mp env₂ (DeclProofLeaf V mp.base2.acval env d) ∧ NatFacts env₂ := by
-  -- the post-step environment is well formed: the model-free step (`declRun_envWF`), handed
-  -- down to every arm
-  have hwf₂ : ConLeche.EnvWF env₂ := ConLeche.Semantics.declRun_envWF mp.base2.wf hrun
+/-- **A quotient record's new proof**: only `Quot.sound` is an axiom, and its leaf is the
+point. -/
+theorem newProofs_quot {k : ConLeche.QuotKind} {cv : ConstantVal} {env₂ : Env}
+    (h : DeclQuotRun env k cv env₂) {M' : Name → List Nat → V} {lf : Bool}
+    (hleaf : M' (ConLeche.quotPin k).name = quotLeafK V lf k) :
+    ProofLeavesOn (fun n => env.find? n = none) env₂ M' := by
+  obtain ⟨-, -, -, hfr, rfl⟩ := h
+  have hname : (ConLeche.quotAt k cv).name = (ConLeche.quotPin k).name :=
+    ConLeche.quotAt_name _ _
+  refine newProofs_consC (Option.isNone_iff_eq_none.mp hfr) (fun cv' he => ?_) fun hk _ => ?_
+  · unfold ConLeche.quotAt at he
+    generalize ConLeche.quotLifted _ cv = b at he
+    cases k <;> cases b <;> exact nomatch he
+  · rw [hname, hleaf]
+    cases k with
+    | sound => rfl
+    | _ =>
+      unfold ConLeche.quotAt at hk
+      generalize ConLeche.quotLifted _ cv = b at hk
+      cases b <;> exact nomatch hk
+
+/-- **The `def` step.** -/
+theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {env₂ : Env}
+    (hR : DeclDefnRun env cv value hint env₂) (hwf₂ : EnvWF env₂)
+    (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
+    StepS V env m.M env₂ := by
+  have hR₀ := hR
+  obtain ⟨type', value', hcv, hvfr, rfl, hnatc, hdmc⟩ := hR
+  obtain ⟨hfind, -, hlbt, hitf, hann, -, htr, ⟨stype, u, hst, hens⟩, -⟩ := hcv
+  obtain ⟨hvlb, hvhf, hannv, hvp, -, ⟨vtype, hvrun, hvde⟩⟩ := hvfr
+  subst hann; subst value'
+  have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
+  have hcl := harvestClaims m hoff
+  -- the value's rows at every level assignment
+  have hrow : ∀ φ : Name → Nat, WellDenoted m.M φ σ₀ ρ₀ value ∧
+      eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type := by
+    intro φ
+    have hT := sortRow (hcl φ) m.wf hst hens hitf hlbt
+    exact valueRow (hcl φ) m.wf hvrun hvde hvhf hvlb hitf hlbt ⟨hT.1, IsTy_of_mem_univ hT.2⟩
+  let L := valueLeaf m.M cv.levelParams value
+  have hag := agreeOn_MWith (M := m.M) L hfresh
+  -- a literal operation is level-free, so its leaf is its value at every assignment
+  have hval : ConLeche.natOpStoredOk (env.consC (defnC cv value hint)) cv.name = true →
+      ∀ φ, MWith m.M cv.name L cv.name [] = eval m.M φ σ₀ ρ₀ value := by
+    intro hself φ
+    obtain ⟨cv', v', hh', hf', hlp, -⟩ := ConLeche.natOpStoredOk_inv hself
+    simp only [ConLeche.Env.find?_cons, ConstantInfo.name, ConstantInfo.toConstantVal,
+      ↓reduceIte] at hf'
+    have hcv' : cv' = ⟨cv.name, cv.levelParams, cv.type⟩ := by
+      injection hf' with h; injection h with h1; exact h1.symm
+    subst hcv'
+    have hlp0 : cv.levelParams = [] := hlp
+    rw [MWith_self]
+    show eval m.M (Level.assign cv.levelParams []) σ₀ ρ₀ value = _
+    rw [hlp0] at hvp ⊢
+    exact eval_congr_φ (ps := []) (fun _ h => nomatch h) ρ₀ hvp
+  have hnk : (∀ cv₁ mI, defnC cv value hint ≠ .indInfo cv₁ mI) ∧
+      ∀ cv₁ a b iT, defnC cv value hint ≠ .ctorInfo cv₁ a b iT :=
+    ⟨fun _ _ h => (nomatch h), fun _ _ _ _ h => nomatch h⟩
+  have hown : OwnedLaws (env.consC (defnC cv value hint)) (MWith m.M cv.name L) := by
+    refine ⟨?_, ?_, recRulesS_cons_fresh consTransport m hfresh hwf₂ hag
+        fun _ _ _ _ _ h => (nomatch h),
+      consTransport.tower_ok m (c₀ := defnC cv value hint) hfresh hwf₂ hag⟩
+    · by_cases hop : cv.name ∈ ConLeche.natOpNames
+      · obtain ⟨hg2, hself, hruns⟩ := hnatc (List.contains_iff_mem.mpr hop)
+        have hs : ConLeche.natLitSupported env = true :=
+          natLitSupported_consC_back hnk (ConLeche.natOpGuard_inv hg2).1
+        exact natOpsS_install (fun φ => defEqClaimV m hoff φ) m.laws.nat_ops m.laws.div_mod
+          m.laws.nat_heads (fun _ _ hf => m.constTyS hf) hop hfresh hs hg2 hself hruns hvhf hvlb
+          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag (hval hself)
+      · exact consTransport.nat_ops m hfresh hwf₂ hag hop
+    · by_cases hdm : cv.name ∈ ConLeche.natDivModNames
+      · obtain ⟨hgenv, ps, -, -, hcerts⟩ := hdmc (List.contains_iff_mem.mpr hdm)
+        exact divModS_install m.wf (fun φ => inferClaimV m hoff φ) (fun φ => defEqClaimV m hoff φ)
+          m.laws.div_mod m.laws.nat_ops m.laws.eq_law m.laws.basis_pinned
+          (fun _ _ hf => m.constTyS hf) hdm hfresh hgenv hcerts hvhf hvlb
+          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag
+          (hval (ConLeche.divModEnvGuard_inv hgenv).2.1)
+      · exact consTransport.div_mod m hfresh hwf₂ hag hdm
+  obtain ⟨-, m', hM', hL, hpt⟩ := harvestDefn m hR₀ hwf₂ hnres hcl hown
+    (consTransport.lfp m hfresh hwf₂ hag)
+  have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact hag
+  refine ⟨m', hag', hcov.consValue hfresh hL (fun _ _ h => nomatch h)
+    (fun _ _ _ _ h => nomatch h), newProofs_consC hfresh (fun _ h => nomatch h) fun _ hs => ?_⟩
+  have hs' := (semPropTypeS_congr hag' htr _).mpr hs
+  rw [hM']; show MWith m.M cv.name _ cv.name = _; rw [MWith_self]
+  exact valueLeafS_pt_all hvp fun vals hl => by
+    have := hpt hs' vals hl; rwa [hM', MWith_self] at this
+
+/-- **The `theorem` step.** -/
+theorem thmStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    {cv : ConstantVal} {value : Expr} {env₂ : Env}
+    (hR : DeclThmRun env cv value env₂) (hwf₂ : EnvWF env₂)
+    (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
+    StepS V env m.M env₂ := by
+  have hR₀ := hR
+  obtain ⟨hop, type', value', hcv, hprop, -, rfl⟩ := hR
+  obtain ⟨hfind, -, hlbt, hitf, hann, -, htr, -⟩ := hcv
+  subst hann
+  have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
+  obtain ⟨hop1, hop2⟩ := ConLeche.not_mem_natOpNames_of hop
+  obtain ⟨-, m', hM', hL⟩ := harvestThm m hR₀ hwf₂ hnres (harvestClaims m hoff)
+    (ownedLawsS_fresh m (c₀ := thmC cv) hfresh hwf₂ hop1 hop2 fun _ _ _ _ _ h => nomatch h)
+    (consTransport.lfp m hfresh hwf₂ (agreeOn_MWith _ hfresh))
+  have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact agreeOn_MWith _ hfresh
+  refine ⟨m', hag', hcov.consValue hfresh hL (fun _ _ h => nomatch h)
+    (fun _ _ _ _ h => nomatch h), newProofs_consC hfresh (fun cv' he => ?_) fun _ _ => ?_⟩
+  · cases he
+    exact (semPropTypeS_congr hag' htr _).mp (semPropTypeS_of_prop m hoff hitf hlbt hprop _)
+  · rw [hM']; show MWith m.M cv.name _ cv.name = _; rw [MWith_self]
+
+/-- **A compiler-trust opaque's step**: its leaf is `reduceLeafS` (`reduceOpsS_install`),
+consed through `harvestCons`. -/
+theorem opaqueReduceStep (m : EnvModel V env) (hoff : OffBase env m.M)
+    (hcov : LfpCover m []) {cv : ConstantVal} {value : Expr} {env₂ : Env}
+    (hR : DeclOpaqueRun env cv value env₂) (hwf₂ : EnvWF env₂)
+    (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
+    (hred : ConLeche.reduceOpNames.contains cv.name = true) :
+    StepS V env m.M env₂ := by
+  obtain ⟨hop, type', value', hcv, hvfr, rfl, hredRun⟩ := hR
+  obtain ⟨hfind, -, hlbt, hitf, hann, htp, htr, ⟨stype, u, hst, hens⟩, -⟩ := hcv
+  obtain ⟨hvlb, hvhf, hannv, -, -, ⟨vtype, hvrun, hvde⟩⟩ := hvfr
+  subst hann; subst value'
+  have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
+  have hcl := harvestClaims m hoff
+  let φ₀ : Name → Nat := fun _ => 0
+  have hT := sortRow (hcl φ₀) m.wf hst hens hitf hlbt
+  have hrow := valueRow (hcl φ₀) m.wf hvrun hvde hvhf hvlb hitf hlbt
+    ⟨hT.1, IsTy_of_mem_univ hT.2⟩
+  have hR' := reduceOpsS_install m hfresh hvhf hvlb φ₀ (defEqClaimV m hoff φ₀) hrow.1 hrow.2
+    hredRun
+  -- the operation is level-free (its pin)
+  obtain ⟨hstored, -, -, -⟩ := hredRun hred
+  have hlp : cv.levelParams = [] := by
+    unfold ConLeche.reduceStoredOk at hstored
+    simp only [ConLeche.Env.find?_cons, ConstantInfo.name, ConstantInfo.toConstantVal,
+      ↓reduceIte] at hstored
+    rw [(ConLeche.Verify.matchesPin_invT hstored).2]
+    have hc : cv.name = ConLeche.reduceNatName ∨ cv.name = ConLeche.reduceBoolName := by
+      simpa [ConLeche.reduceOpNames] using hred
+    rcases hc with h | h <;> rw [h] <;> rfl
+  let L : List Nat → V := fun _ => eval m.M φ₀ σ₀ ρ₀ value
+  have hag := agreeOn_MWith (M := m.M) L hfresh
+  obtain ⟨hop1, hop2⟩ := ConLeche.not_mem_natOpNames_of hop
+  have hty : ConstTy (MWith m.M cv.name L) (opaqueC cv) := by
+    refine constTyS_of_rows m (c₀ := opaqueC cv) hfresh htr fun vals hl => ?_
+    have hl' : vals = [] := by
+      have : vals.length = 0 := by rw [hl]; show cv.levelParams.length = 0; rw [hlp]; rfl
+      exact List.eq_nil_of_length_eq_zero this
+    subst hl'
+    show WellDenotedTy m.M (Level.assign cv.levelParams []) σ₀ ρ₀ cv.type ∧
+      eval m.M φ₀ σ₀ ρ₀ value ∈ˢ eval m.M (Level.assign cv.levelParams []) σ₀ ρ₀ cv.type
+    have hvpt : cv.type.allLevelParamsDefined [] = true := by rw [← hlp]; exact htp
+    rw [hlp]
+    have he := eval_congr_φ (M := m.M) (φ := Level.assign [] []) (ps := []) (φ' := φ₀)
+      (σ := σ₀) (fun _ h => nomatch h) ρ₀ hvpt
+    have hw := WD_congr_φ (M := m.M) (φ := Level.assign [] []) (ps := []) (φ' := φ₀)
+      (σ := σ₀) (fun _ h => nomatch h) ρ₀ hvpt
+    exact ⟨⟨hw.mpr hT.1, by rw [he]; exact IsTy_of_mem_univ hT.2⟩, by rw [he]; exact hrow.2⟩
+  obtain ⟨m', hM', hL⟩ := harvestCons m (c₀ := opaqueC cv) L hfresh hwf₂ hnres
+    (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ _ h => nomatch h) hty
+    (Defn.of_not_defn fun _ _ _ h => nomatch h) hR'
+    (ownedLawsS_fresh m hfresh hwf₂ hop1 hop2 fun _ _ _ _ _ h => nomatch h)
+    (consTransport.lfp m hfresh hwf₂ hag)
+  have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact hag
+  refine ⟨m', hag', hcov.consValue hfresh hL (fun _ _ h => nomatch h)
+    (fun _ _ _ _ h => nomatch h), newProofs_consC hfresh (fun _ h => nomatch h) fun _ hs => ?_⟩
+  -- where the type is a truth value, the value is the point (at the arity `[]`)
+  have h1 := (semPropTypeS_congr hag' htr _).mpr hs [] (by show 0 = cv.levelParams.length; rw [hlp]; rfl)
+  have hvpt : cv.type.allLevelParamsDefined [] = true := by rw [← hlp]; exact htp
+  have he := eval_congr_φ (M := m.M) (φ := Level.assign cv.levelParams []) (ps := [])
+    (φ' := φ₀) (σ := σ₀) (fun _ h => nomatch h) ρ₀ hvpt
+  simp only [ConstantInfo.toConstantVal] at h1
+  rw [he] at h1
+  rw [hM']; show MWith m.M cv.name _ cv.name = _; rw [MWith_self]
+  funext _
+  exact eq_pt_of_mem_univZero h1 hrow.2
+
+/-- **The `opaque` step.** -/
+theorem opaqueStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    {cv : ConstantVal} {value : Expr} {env₂ : Env}
+    (hR : DeclOpaqueRun env cv value env₂) (hwf₂ : EnvWF env₂)
+    (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
+    StepS V env m.M env₂ := by
+  by_cases hred : ConLeche.reduceOpNames.contains cv.name = true
+  · exact opaqueReduceStep m hoff hcov hR hwf₂ hnres hred
+  have hR₀ := hR
+  obtain ⟨hop, type', value', hcv, hvfr, rfl, -⟩ := hR
+  obtain ⟨hfind, -, -, -, hann, -, htr, -⟩ := hcv
+  obtain ⟨-, -, hannv, hvp, -⟩ := hvfr
+  subst hann; subst value'
+  have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
+  obtain ⟨hop1, hop2⟩ := ConLeche.not_mem_natOpNames_of hop
+  obtain ⟨-, m', hM', hL, hpt⟩ := harvestOpaque m hR₀ hwf₂ hnres (harvestClaims m hoff)
+    (fun h => absurd h hred)
+    (ownedLawsS_fresh m (c₀ := opaqueC cv) hfresh hwf₂ hop1 hop2 fun _ _ _ _ _ h => nomatch h)
+    (consTransport.lfp m hfresh hwf₂ (agreeOn_MWith _ hfresh))
+  have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact agreeOn_MWith _ hfresh
+  refine ⟨m', hag', hcov.consValue hfresh hL (fun _ _ h => nomatch h)
+    (fun _ _ _ _ h => nomatch h), newProofs_consC hfresh (fun _ h => nomatch h) fun _ hs => ?_⟩
+  have hs' := (semPropTypeS_congr hag' htr _).mpr hs
+  rw [hM']; show MWith m.M cv.name _ cv.name = _; rw [MWith_self]
+  exact valueLeafS_pt_all hvp fun vals hl => by
+    have := hpt hs' vals hl; rwa [hM', MWith_self] at this
+
+/-- **An axiom branch's cons**, from its leaf's membership. -/
+theorem axiomCons (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    {cv : ConstantVal} {type' : Expr} {A : List Nat → V}
+    (hcv : ConLeche.Semantics.ConstantValRun env cv type')
+    (hwf₂ : EnvWF (env.consC (axiomC cv type')))
+    (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
+    (hop : ConLeche.natOpName cv.name = false)
+    (hmemA : LeafMem m.M ⟨cv.name, cv.levelParams, type'⟩ A)
+    (hnotreduce : cv.name ∉ ConLeche.reduceOpNames) :
+    StepS V env m.M (env.consC (axiomC cv type')) := by
+  have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hcv.1
+  obtain ⟨hop1, hop2⟩ := ConLeche.not_mem_natOpNames_of hop
+  obtain ⟨m', hM', hL, hpt, -⟩ := harvestAxiom m hcv hwf₂ hnres (harvestClaims m hoff) hmemA
+    hnotreduce
+    (ownedLawsS_fresh m (c₀ := axiomC cv type') hfresh hwf₂ hop1 hop2
+      fun _ _ _ _ _ h => nomatch h)
+    (consTransport.lfp m hfresh hwf₂ (agreeOn_MWith _ hfresh))
+  have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact agreeOn_MWith _ hfresh
+  refine ⟨m', hag', hcov.consValue hfresh hL (fun _ _ h => nomatch h)
+    (fun _ _ _ _ h => nomatch h), newProofs_consC hfresh (fun _ h => nomatch h) fun _ hs => ?_⟩
+  funext vals
+  exact hpt ((semPropTypeS_congr hag' hcv.2.2.2.2.2.2.1 _).mpr hs) vals
+
+/-- **The `axiom` step**: the four branches of `DeclAxiomRun` (`Quot.sound` is a quotient
+record). -/
+theorem axiomStep (hind : IndTier V) (m : EnvModel V env) (hoff : OffBase env m.M)
+    (hcov : LfpCover m []) {cv : ConstantVal} {env₂ : Env}
+    (hR : DeclAxiomRun env cv env₂) (hb : ConLeche.basisNamesOk (.axiomDecl cv) = true)
+    (hwf₂ : EnvWF env₂) : StepS V env m.M env₂ := by
+  rcases hR with ⟨-, hq⟩ | ⟨hqs, type', hop, hcv, hbranch⟩
+  · obtain ⟨m', hag, hL, _, hleaf⟩ := basisS_at_quot consTransport m hq hwf₂
+    exact ⟨m', hag, hind.quot_cover m m' hcov hq hwf₂ hag hL, newProofs_quot hq hleaf⟩
+  have hnres : ConLeche.reservedBasisNames.contains cv.name = false := by
+    simpa [ConLeche.basisNamesOk, hqs] using hb
+  rcases hbranch with ⟨hok, rfl⟩ | ⟨hname, hok, rfl⟩ | ⟨hor, hok, rfl⟩ |
+    ⟨-, -, -, -, -, -, -, rfl⟩
+  · refine axiomCons m hoff hcov hcv hwf₂ hnres hop (stdAxiom_leafMem m hok) ?_
+    unfold ConLeche.stdAxiomOk at hok
+    by_cases h1 : cv.name = ConLeche.propextName
+    · rw [h1]; decide
+    · by_cases h2 : cv.name = ConLeche.choiceName
+      · rw [h2]; decide
+      · rw [ite_eq_right h1, ite_eq_right h2] at hok; exact nomatch hok
+  · exact axiomCons m hoff hcov hcv hwf₂ hnres hop (trustCompiler_leafMem m hok)
+      (by rw [hname]; decide)
+  · exact axiomCons m hoff hcov hcv hwf₂ hnres hop (ofReduce_leafMem m hok hor)
+      (by rcases hor with h | h <;> (rw [h]; decide))
+  · exact ⟨m, fun _ _ => rfl, hcov, newProofs_noStmt fun n ci hf hn => by
+      rw [hn] at hf; exact nomatch hf⟩
+
+end ValueKinds
+
+/-! ## The step -/
+
+/-- **The per-declaration step on values.** -/
+theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
+    (m : EnvModel V env) (hcov : LfpCover m []) (hN : NatFacts env)
+    (hrun : DeclRun (DeclIndRunDispatchK env) env d env₂)
+    (hfr : ∀ c ∈ declConstants d, env.find? c.name = none)
+    (hnew : ∀ n ci, env₂.find? n = some ci → env.find? n = none → ci ∈ declConstants d) :
+    StepS V env m.M env₂ ∧ NatFacts env₂ := by
+  have hwf₂ : EnvWF env₂ := ConLeche.Semantics.declRun_envWF m.wf hrun
+  -- the claims hold at the model re-valued off the stored names
+  have hcov₀ : LfpCover m.normalize [] := hcov.ofLfpBlocks m.normalize_lfpBlocks
+  have hoff := m.normalize_offBase
+  have hag0 : AgreeOn env m.M m.normalize.M := m.normalize_agree
+  generalize m.normalize = m₀ at hcov₀ hoff hag0
+  suffices h : StepS V env m₀.M env₂ ∧ NatFacts env₂ by
+    obtain ⟨⟨m', h1, h2, h3⟩, hN'⟩ := h
+    exact ⟨⟨m', fun n hn => (hag0 n hn).trans (h1 n hn), h2, h3⟩, hN'⟩
   obtain ⟨hnames, hrun⟩ := hrun
-  have triv : ∀ {P : (Name → (Name → Nat) → Term) → Prop}, (∀ a, P a) →
-      CoveredRel mp env₂ (fun _ => True) ∧ NatFacts env₂ → CoveredRel mp env₂ P ∧ NatFacts env₂ :=
-    fun hP h => ⟨h.1.elim fun mp' h' => ⟨mp', h'.1, h'.2.1, hP _⟩, h.2⟩
-  have leaf : ∀ {n : Name} {P : Prop} {Q : (Name → (Name → Nat) → Term) → Prop},
-      (∀ a, (P → a n = fun _ => .prf) → Q a) →
-      CoveredRel mp env₂ (fun a => P → a n = fun _ => .prf) ∧ NatFacts env₂ →
-      CoveredRel mp env₂ Q ∧ NatFacts env₂ :=
-    fun hPQ h => ⟨h.1.elim fun mp' h' => ⟨mp', h'.1, h'.2.1, hPQ _ h'.2.2⟩, h.2⟩
   cases d with
   | defnDecl cv value hint =>
     have hnres : ConLeche.reservedBasisNames.contains cv.name = false := by
       simpa [ConLeche.basisNamesOk] using hnames
-    have hsh := hrun
-    obtain ⟨type', value', hcv, -, henv2, -, -⟩ := hsh
-    subst henv2
-    exact leaf (fun _ h ci hci _ hc => by
-        obtain rfl := List.mem_singleton.mp hci
-        rcases hc with ⟨_, h'⟩ | hs
-        · exact nomatch h'
-        · exact h hs)
-      (PlainStep.closeLeaf (PlainStep.cons hnres) (harvestDefn mp hrun hwf₂ hnres) hcov hN)
+    have hR := hrun
+    obtain ⟨type', value', -, -, rfl, -, -⟩ := hR
+    exact ⟨defnStep m₀ hoff hcov₀ hrun hwf₂ hnres,
+      (PlainStep.cons (c := .defnInfo ⟨cv.name, cv.levelParams, type'⟩ value' hint) hnres).nat hN⟩
   | thmDecl cv value =>
     have hnres : ConLeche.reservedBasisNames.contains cv.name = false := by
       simpa [ConLeche.basisNamesOk] using hnames
-    have hsh := hrun
-    -- the run record has no is-a-proposition derivation row
-    obtain ⟨-, type', value', hcv, -, -, henv2⟩ := hsh
-    subst henv2
-    exact leaf (fun _ h ci hci _ _ => by
-        obtain rfl := List.mem_singleton.mp hci
-        exact h trivial)
-      (PlainStep.closeLeaf (PlainStep.cons hnres) (harvestThm mp hrun hwf₂ hnres) hcov hN)
+    have hR := hrun
+    obtain ⟨-, type', value', -, -, -, rfl⟩ := hR
+    exact ⟨thmStep m₀ hoff hcov₀ hrun hwf₂ hnres,
+      (PlainStep.cons (c := .thmInfo ⟨cv.name, cv.levelParams, type'⟩) hnres).nat hN⟩
   | opaqueDecl cv value =>
     have hnres : ConLeche.reservedBasisNames.contains cv.name = false := by
       simpa [ConLeche.basisNamesOk] using hnames
-    have hsh := hrun
-    obtain ⟨-, type', value', hcv, -, henv2, -⟩ := hsh
-    subst henv2
-    exact leaf (fun _ h ci hci _ hc => by
-        obtain rfl := List.mem_singleton.mp hci
-        rcases hc with ⟨_, h'⟩ | hs
-        · exact nomatch h'
-        · exact h hs)
-      (PlainStep.closeLeaf (PlainStep.cons hnres) (harvestOpaque mp hrun hwf₂ hnres) hcov hN)
+    have hR := hrun
+    obtain ⟨-, type', value', -, -, rfl, -⟩ := hR
+    exact ⟨opaqueStep m₀ hoff hcov₀ hrun hwf₂ hnres,
+      (PlainStep.cons (c := .axiomInfo ⟨cv.name, cv.levelParams, type'⟩) hnres).nat hN⟩
   | axiomDecl cv =>
-    obtain ⟨new, hnew, -, hres⟩ := plainStep_axiom hrun hnames
-    refine leaf (fun _ h ci hci _ hc => ?_) ⟨(axiomStepPB_of mp hrun hnames hwf₂).covered hcov,
-      hN.append hnew hres⟩
-    simp only [declConstants] at hci
-    by_cases hq : cv.name = quotSoundName
-    · rw [ite_eq_left hq, List.mem_singleton] at hci
-      subst hci
-      rw [show (ConLeche.quotAt .sound cv).toConstantVal.name = cv.name from by
-        rw [hq]; exact ConLeche.quotAt_name _ _]
-      exact h (.inl hq)
-    · rw [ite_eq_right hq] at hci
-      by_cases hy : cv.name = ConLeche.sorryAxName
-      · rw [ite_eq_left hy] at hci; exact absurd hci List.not_mem_nil
-      · rw [ite_eq_right hy, List.mem_singleton] at hci
-        subst hci
-        rcases hc with ⟨_, h'⟩ | hs
-        · exact nomatch h'
-        · exact h (.inr ⟨hy, hs⟩)
+    refine ⟨axiomStep hind m₀ hoff hcov₀ hrun hnames hwf₂, ?_⟩
+    rcases hrun with ⟨-, hq⟩ | ⟨hqs, type', -, -, hbranch⟩
+    · exact (plainStep_quot hq).nat hN
+    · have hres : ConLeche.reservedBasisNames.contains cv.name = false := by
+        simpa [ConLeche.basisNamesOk, hqs] using hnames
+      rcases hbranch with ⟨-, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩ | ⟨-, -, -, -, -, -, -, rfl⟩
+      · exact (PlainStep.cons (c := .axiomInfo ⟨cv.name, cv.levelParams, type'⟩) hres).nat hN
+      · exact (PlainStep.cons (c := .axiomInfo ⟨cv.name, cv.levelParams, type'⟩) hres).nat hN
+      · exact (PlainStep.cons (c := .axiomInfo ⟨cv.name, cv.levelParams, type'⟩) hres).nat hN
+      · exact hN
   | quotDecl k cv =>
-    -- a quotient record's one statement-kind constant is `Quot.sound`, whose leaf is its pin's
-    obtain ⟨⟨mp', h1, h2, -⟩, hN'⟩ :=
-      (plainStep_quot hrun).close (declQuotPB_at mp hrun hwf₂) hcov hN
-    refine ⟨⟨mp', h1, h2, fun ci hci hk _ => ?_⟩, hN'⟩
-    simp only [declConstants, List.mem_singleton] at hci
-    subst hci
-    have hq := hrun
-    obtain ⟨-, -, -, -, rfl⟩ := hq
-    cases k with
-    | sound =>
-      have hname : (ConLeche.quotAt .sound cv).name = quotSoundName :=
-        ConLeche.quotAt_name _ _
-      rw [show (ConLeche.quotAt .sound cv).toConstantVal.name = quotSoundName from hname]
-      have hf : (⟨ConLeche.quotAt .sound cv :: env.consts, env.tables⟩ : Env).find?
-          quotSoundName = some (ConLeche.quotAt .sound cv) := by
-        simp only [ConLeche.Env.find?_cons, hname, ↓reduceIte]
-      exact funext fun ψ => mp'.base2.acval_pinned_free hf (by decide)
-        (fun _ => by simp (decide := true) [ConLeche.Verify.pinnedStructT, ConLeche.Verify.pinnedStructTAt])
-    | _ =>
-      have hat : ∀ (c : ConstantInfo) (ps : List Name), (c.atLps ps).isStmtKind = c.isStmtKind :=
-        fun c _ => by cases c <;> rfl
-      unfold ConLeche.quotAt at hk
-      rw [hat] at hk
-      generalize ConLeche.quotLifted _ cv = b at hk
-      cases b <;> exact absurd hk (by decide)
+    obtain ⟨m', hag, hL, _, hleaf⟩ := basisS_at_quot consTransport m₀ hrun hwf₂
+    exact ⟨⟨m', hag, hind.quot_cover m₀ m' hcov₀ hrun hwf₂ hag hL, newProofs_quot hrun hleaf⟩,
+      (plainStep_quot hrun).nat hN⟩
   | indDecl block nP =>
-    refine triv (fun _ ci hci hk _ => absurd hk (by rw [stmtKind_of_ind hci]; decide)) ?_
-    have hrun' : ConLeche.Semantics.DeclIndRunDispatchK F env block nP env₂ := hrun
-    unfold ConLeche.Semantics.DeclIndRunDispatchK at hrun'
+    have hrun' : DeclIndRunDispatchK env block nP env₂ := hrun
+    have hnoS : ∀ {M' : Name → List Nat → V},
+        ProofLeavesOn (fun n => env.find? n = none) env₂ M' :=
+      newProofs_noStmt fun n ci hf hn => stmtKind_of_ind (hnew n ci hf hn)
+    unfold DeclIndRunDispatchK at hrun'
     cases hdf : ConLeche.readBlock nP block with
-    | error _ =>
-      -- a block `readBlock` cannot read never installs
-      rw [hdf] at hrun'
-      exact hrun'.elim
+    | error _ => rw [hdf] at hrun'; exact hrun'.elim
     | ok p =>
       rw [hdf] at hrun'
       cases hk : ConLeche.basisNameHit block with
       | some kind =>
-        -- a pinned block: its install is the installed pins at the record's names
+        -- a pinned block: L4's install at the record's names
         have hok : ConLeche.pinListOk block kind.decls = true := by
           simpa [ConLeche.basisNamesOk, hk] using hnames
         have hnq : kind ≠ .quotK := by
           rintro rfl
           have hm := List.mem_of_find?_eq_some hk
           simp at hm
-        have hinst := basisInstallRun_of_block hk hok hdf hrun'
-        exact ⟨(declBasisPB_at mp hnq hok hinst hwf₂).covered hcov, natFacts_basis hN hk hinst⟩
+        have hinst := basisInstallRun_of_block hk hok hdf hrun' fun n hn => by
+          obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hn
+          exact hfr c (by simp only [declConstants, hdf]; exact hc)
+        have hN₂ := natFacts_basis hN hk hinst
+        have hlist := hok
+        simp only [ConLeche.pinListOk, Bool.and_eq_true] at hlist
+        obtain ⟨hlist, hlinks⟩ := hlist
+        refine ⟨?_, hN₂⟩
+        cases kind with
+        | quotK => exact absurd rfl hnq
+        | natK =>
+          obtain ⟨m', hag, hL⟩ := basisS_at_natK consTransport m₀ hlist hinst hwf₂
+          exact ⟨m', hag, hind.basis_cover m₀ m' _ hcov₀ hnq hok hinst hwf₂ hag hL rfl, hnoS⟩
+        | emptyK =>
+          obtain ⟨m', hag, hL⟩ := basisS_at_emptyK consTransport m₀ hlist hinst hwf₂
+          exact ⟨m', hag, hind.basis_cover m₀ m' _ hcov₀ hnq hok hinst hwf₂ hag hL rfl, hnoS⟩
+        | falseK =>
+          obtain ⟨m', hag, hL⟩ := basisS_at_falseK consTransport m₀ hlist hinst hwf₂
+          exact ⟨m', hag, hind.basis_cover m₀ m' _ hcov₀ hnq hok hinst hwf₂ hag hL rfl, hnoS⟩
+        | eqK =>
+          obtain ⟨m', hag, p, hL⟩ := basisS_at_eqK consTransport m₀ hlist hlinks hinst hwf₂
+          exact ⟨m', hag, hind.basis_cover m₀ m' _ hcov₀ hnq hok hinst hwf₂ hag hL ⟨p, rfl⟩, hnoS⟩
       | none =>
-        -- the uniform install, at any number of members, nested blocks included
-        obtain ⟨⟨mp', hcov', hleaf⟩, hN'⟩ :=
-          declBlock mp hdf (unreserved_of_basisNamesOk hnames hk) hrun' hcov hN
-        exact ⟨⟨mp', hleaf, hcov', trivial⟩, hN'⟩
+        -- the uniform install: the inductive tier's contract
+        obtain ⟨m', hag', hcov', hN'⟩ := hind.install m₀ hoff hcov₀ hN hdf
+          (unreserved_of_basisNamesOk hnames hk) hrun' hwf₂
+        exact ⟨⟨m', hag', hcov', hnoS⟩, hN'⟩
 
-/-- **The per-declaration P step**: `declStep_agrees`, forgetting the input's carrier. -/
-theorem declStep_preserves
-    {F : Nat} {env env₂ : Env} {d : Declaration}
-    (mp : EnvModelM V env) (hcov : LfpCover mp []) (hN : NatFacts env)
-    (hrun : DeclRun F (ConLeche.Semantics.DeclIndRunDispatchK F env)
-      env d env₂) :
-    EnvModelOk V env₂ := by
-  obtain ⟨⟨mp', -, hcov', -⟩, hN'⟩ := declStep_agrees mp hcov hN hrun
-  exact ⟨⟨mp', hcov'⟩, hN'⟩
+/-- **A checked declaration's new constants are its record's.** -/
+theorem checkDecl_new {env env₂ : Env} {d : Declaration}
+    (hd : checkDecl .verified (pureOps .verified) pins env d = .ok env₂) :
+    ∀ n ci, env₂.find? n = some ci → env.find? n = none → ci ∈ declConstants d := by
+  intro n ci hf hn
+  rw [ConLeche.Cached.checkDecl_pushes hd] at hf
+  have hm := ConLeche.Env.find?_mem hf
+  simp only [ConLeche.Env.pushDelta, List.mem_append, List.mem_reverse] at hm
+  rcases hm with hm | hm
+  · exact hm
+  · have : (env.find? ci.name).isSome = true := by
+      unfold Env.find?; rw [List.find?_isSome]; exact ⟨ci, hm, by simp⟩
+    rw [ConLeche.Env.find?_name hf, hn] at this; exact nomatch this
 
-/-- **The P fold**: the declaration fold's recursion at the P invariant. -/
-theorem foldPM {F : Nat} :
+/-- **The per-declaration step, from the check.** -/
+theorem declStepS_check (hind : IndTier V) {env env₂ : Env} {d : Declaration}
+    (h : FoldInv V env) (hd : checkDecl .verified (pureOps .verified) pins env d = .ok env₂) :
+    FoldInv V env₂ := by
+  obtain ⟨⟨m, hcov⟩, hN, hnd⟩ := h
+  obtain ⟨⟨m', -, hcov', -⟩, hN'⟩ := declStepS hind m hcov hN
+    (ConLeche.Semantics.checkDeclRun_ofEnvFactsK hd) (ConLeche.Cached.checkDecl_fresh hd).2
+    (checkDecl_new hd)
+  exact ⟨⟨m', hcov'⟩, hN', names_nodup_step hd hnd⟩
+
+/-- **The fold**: the declaration fold's recursion at the invariant. -/
+theorem foldS (hind : IndTier V) :
     ∀ (ds : List Declaration) (env : Env) {env' : Env},
-      EnvModelOk V env →
-      ds.foldlM (checkDecl .verified (fueledOps .verified F) pins) env = .ok env' →
-      EnvModelOk V env'
+      FoldInv V env →
+      ds.foldlM (checkDecl .verified (pureOps .verified) pins) env = .ok env' →
+      FoldInv V env'
   | [], _, _, hm, h => by
     simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
     exact h ▸ hm
   | d :: ds, env, _, hm, h => by
     simp only [List.foldlM, Bind.bind, Except.bind] at h
-    cases hd : checkDecl .verified (fueledOps .verified F) pins env d with
+    cases hd : checkDecl .verified (pureOps .verified) pins env d with
     | error e => rw [hd] at h; exact nomatch h
     | ok env1 =>
       rw [hd] at h
-      obtain ⟨⟨mp, hcov⟩, hN⟩ := hm
-      exact foldPM ds env1
-        (declStep_preserves mp hcov hN
-          -- **the RUN bridge, from the P carrier's own `EnvFacts`**
-          -- (`checkDeclRun_ofEnvFactsK`; the `ind` kind through
-          -- `DeclIndRunDispatchK`)
-          (ConLeche.Semantics.checkDeclRun_ofEnvFactsK hd)) h
+      exact foldS hind ds env1 (declStepS_check hind hm hd) h
 
-/-- **The acceptance theorem, P route.** -/
-theorem checkDeclsPure_sound_of
-    {F : Nat} {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env') :
-    Nonempty (EnvModelM V env') :=
-  (foldPM ds Env.empty EnvModelOk.empty h).nonempty
+/-- **The acceptance theorem**: what the pure fold accepts carries the invariant. -/
+theorem checkDeclsPure_inv (hind : IndTier V) {ds : List Declaration} {env' : Env}
+    (h : checkDeclsPure .verified (pureOps .verified) pins ds = .ok env') :
+    FoldInv V env' :=
+  foldS hind ds Env.empty FoldInv.empty h
 
-/-- **The capstone, carrier form**: no proof of `Empty` is ever
-accepted. -/
-theorem no_proof_of_Empty_pure_of (V : Type w) [SetTheory V]
-    {F : Nat}
-    {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env')
-    (c : ConstantInfo) (hc : c ∈ env'.consts)
-    (hty : c.toConstantVal.type = .const emptyName []) : False := by
-  obtain ⟨mp⟩ := checkDeclsPure_sound_of (V := V) h
-  exact no_constant_of_Empty mp c hc hty
+/-- **The capstone, at the fold's invariant**: no stored constant has type `Empty`. -/
+theorem FoldInv.no_Empty {env : Env} (h : FoldInv V env) :
+    ∀ c ∈ env.consts, c.toConstantVal.type = .const ConLeche.emptyName [] → False := by
+  obtain ⟨⟨m, -⟩, -, hnd⟩ := h
+  exact fun c hc hty => no_constant_of_Empty m (find?_self_of_nodup hnd hc) hty
 
-/-- **THE CAPSTONE** (`Model/Capstone.lean`'s docstring): *the checker,
-running in a validating mode, never accepts a declaration stream in
-which some stored constant has type `Empty`.*
-
-Hypotheses are **input-level only** — the accepted run, the stored
-constant, its type, plus the validating mode, which is part of the
-goal's letter (the checker the model covers *is* the verified mode;
-`--trusted` omits the certification-only work by design).  No
-residue: every tier step is discharged (`axiomStepPB_of`, `declBasisPB_at`, `declQuotPB_at`,
-`declBlock`).
-
-`SetTheory V` is the standing parametricity of the consistency
-argument (project rule: consistency proofs stay parametric in the
-`SetTheory` interface), not a hypothesis about the input. -/
-theorem no_proof_of_Empty_pure (V : Type w) [SetTheory V]
-    {F : Nat}
-    {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env') :
-    ∀ c ∈ env'.consts,
-      c.toConstantVal.type = .const emptyName [] → False :=
-  fun c hc hty => no_proof_of_Empty_pure_of V h c hc hty
-
-/-- **THE CAPSTONE ABOUT `False`** (task #181): *the checker, running
-in a validating mode, never accepts a declaration stream in which some
-stored constant has type `False`.*  The same letter as
-`no_proof_of_Empty_pure`, at the pinned `False` block
-(`ConLeche/Kernel/Basis/False.lean`): `False` is a reserved basis name
-whose stored declaration and leaf are fixed by the pin, so — exactly as
-for `Empty` — the statement carries no hypothesis about how the stream
-declared `False`.  Hypotheses are input-level only: the validating
-mode, the accepted run, the stored constant, its type. -/
-theorem no_proof_of_False_pure (V : Type w) [SetTheory V]
-    {F : Nat}
-    {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (fueledOps .verified F) pins ds = .ok env') :
-    ∀ c ∈ env'.consts,
-      c.toConstantVal.type = .const falseName [] → False := by
-  obtain ⟨mp⟩ := checkDeclsPure_sound_of (V := V) h
-  exact fun c hc hty => no_constant_of_False mp c hc hty
+/-- **The capstone about `False`, at the fold's invariant.** -/
+theorem FoldInv.no_False {env : Env} (h : FoldInv V env) :
+    ∀ c ∈ env.consts, c.toConstantVal.type = .const ConLeche.falseName [] → False := by
+  obtain ⟨⟨m, -⟩, -, hnd⟩ := h
+  exact fun c hc hty => no_constant_of_False m (find?_self_of_nodup hnd hc) hty
 
 end ConLeche.Model

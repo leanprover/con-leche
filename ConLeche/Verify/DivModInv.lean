@@ -1,7 +1,6 @@
 module
 
 import ConLeche.Kernel.Checker
-public import ConLeche.Verify.Fueled
 import ConLeche.Verify.Leaves
 public import ConLeche.Verify.Extend.Inversions
 
@@ -35,34 +34,34 @@ inductive CertRuns (P : (List Expr × Expr) → Expr → Prop) :
       CertRuns P (st :: srest) (proof :: prest)
 
 /-- The per-certificate content of a successful run. -/
-@[expose] def CertRunFacts (mode : CheckMode) (env : Env) (F : Nat) (c : Name) (annVal : Expr)
+@[expose] def CertRunFacts (mode : CheckMode) (env : Env) (c : Name) (annVal : Expr)
     (st : List Expr × Expr) (proof : Expr) : Prop :=
   divModCertGuard env c annVal st.1 st.2 proof = true ∧
   ∃ tp,
-    inferTypeCore mode false env F 4 (divModCertApplied
+    inferTypeCore mode false env 4 (divModCertApplied
       (Expr.substConstAll c annVal proof)
       (st.1.map (Expr.substConst0 c annVal))) = .ok tp ∧
-    isDefEqCore mode false env F 4 tp (Expr.substConst0 c annVal st.2) = .ok true
+    isDefEqCore mode false env 4 tp (Expr.substConst0 c annVal st.2) = .ok true
 
 /-- Unpack a successful `checkDivModCerts` run, per certificate. -/
-theorem checkDivModCerts_inv {env : Env} {F : Nat} {c : Name}
+theorem checkDivModCerts_inv {env : Env} {c : Name}
     {annVal : Expr} :
     ∀ {stmts : List (List Expr × Expr)} {proofs : List Expr},
-      checkDivModCerts (fueledOps mode F) env c annVal stmts proofs = .ok true →
-      CertRuns (CertRunFacts mode env F c annVal) stmts proofs
+      checkDivModCerts (pureOps mode) env c annVal stmts proofs = .ok true →
+      CertRuns (CertRunFacts mode env c annVal) stmts proofs
   | [], [], _ => CertRuns.nil
   | [], _ :: _, h => by
     simp [checkDivModCerts, pure, Except.pure] at h
   | _ :: _, [], h => by
     simp [checkDivModCerts, pure, Except.pure] at h
   | (hyps, eqE) :: srest, proof :: prest, h => by
-    simp only [checkDivModCerts, fueledOps_inferType,
-      fueledOps_isDefEq, Bind.bind, Except.bind] at h
+    simp only [checkDivModCerts, pureOps_inferType,
+      pureOps_isDefEq, Bind.bind, Except.bind] at h
     revert h
     split
     case isFalse => intro h; simp [pure, Except.pure] at h
     case isTrue hg =>
-        cases hinf : inferTypeCore mode false env F 4 (divModCertApplied
+        cases hinf : inferTypeCore mode false env 4 (divModCertApplied
           (Expr.substConstAll c annVal proof)
           (hyps.map (Expr.substConst0 c annVal))) with
         | error e => intro h; exact nomatch h
@@ -70,7 +69,7 @@ theorem checkDivModCerts_inv {env : Env} {F : Nat} {c : Name}
           intro h
           dsimp only at h
           revert h
-          cases hde : isDefEqCore mode false env F 4 tp
+          cases hde : isDefEqCore mode false env 4 tp
               (Expr.substConst0 c annVal eqE) with
           | error e => intro h; exact nomatch h
           | ok b =>
@@ -85,24 +84,24 @@ theorem checkDivModCerts_inv {env : Env} {F : Nat} {c : Name}
 /-- One variant's successful attempt, unpacked: the variant's pin
 definitionally equal to the stored value, and the variant's
 certificates checked (task #273). -/
-theorem checkDivModPinAt_inv {env : Env} {F : Nat} {c : Name}
+theorem checkDivModPinAt_inv {env : Env} {c : Name}
     {value' : Expr} {ps : NatOpPinSet}
-    (h : checkDivModPinAt (fueledOps mode F) env c value' ps = .ok true) :
-    isDefEqCore mode false env F 0 value' (divModDeclPin ps c) = .ok true ∧
-    checkDivModCerts (fueledOps mode F) env c value'
+    (h : checkDivModPinAt (pureOps mode) env c value' ps = .ok true) :
+    isDefEqCore mode false env 0 value' (divModDeclPin ps c) = .ok true ∧
+    checkDivModCerts (pureOps mode) env c value'
       (divModCertStmts c) (divModCertProofs ps c) = .ok true := by
   unfold checkDivModPinAt at h
-  simp only [fueledOps_isDefEq, Bind.bind,
+  simp only [pureOps_isDefEq, Bind.bind,
     Except.bind] at h
   revert h
-  cases htp : checkTypePins (fueledOps mode F) env (divModTypePins ps c) with
+  cases htp : checkTypePins (pureOps mode) env (divModTypePins ps c) with
   | error e => intro h; exact nomatch h
   | ok t =>
     cases t with
     | false => intro h; simp [pure, Except.pure] at h
     | true =>
       simp only [↓reduceIte]
-      cases hde : isDefEqCore mode false env F 0 value' (divModDeclPin ps c) with
+      cases hde : isDefEqCore mode false env 0 value' (divModDeclPin ps c) with
       | error e => intro h; exact nomatch h
       | ok b =>
         cases b with
@@ -114,13 +113,13 @@ theorem checkDivModPinAt_inv {env : Env} {F : Nat} {c : Name}
 
 /-- The variant loop's success: some listed variant passed its guards
 and its attempt. -/
-theorem checkDivModPinLoop_inv {env : Env} {F : Nat} {c : Name}
+theorem checkDivModPinLoop_inv {env : Env} {c : Name}
     {value' : Expr} {u : Unit} :
     ∀ {pss : List NatOpPinSet} {tried : List String},
-      checkDivModPinLoop (fueledOps mode F) env c value' pss tried = .ok u →
+      checkDivModPinLoop (pureOps mode) env c value' pss tried = .ok u →
       ∃ ps ∈ pss,
         (divModPinGuard ps env c && divModCertsGuard ps env c value') = true ∧
-        checkDivModPinAt (fueledOps mode F) env c value' ps = .ok true
+        checkDivModPinAt (pureOps mode) env c value' ps = .ok true
   | [], _, h => nomatch h
   | ps :: rest, tried, h => by
     unfold checkDivModPinLoop at h
@@ -128,7 +127,7 @@ theorem checkDivModPinLoop_inv {env : Env} {F : Nat} {c : Name}
     split
     case isTrue hg =>
       simp only [Bind.bind, Except.bind]
-      cases hx : checkDivModPinAt (fueledOps mode F) env c value' ps with
+      cases hx : checkDivModPinAt (pureOps mode) env c value' ps with
       | ok b =>
         cases b with
         | true => intro _; exact ⟨ps, List.mem_cons_self .., hg, hx⟩
@@ -146,15 +145,15 @@ theorem checkDivModPinLoop_inv {env : Env} {F : Nat} {c : Name}
 the stored definition, and the pin variant that matched — its guards,
 its pin definitionally equal to the stored value, its certificates
 checked. -/
-theorem checkDivModPin_inv {env env2 : Env} {F : Nat} {c : Name} {u : Unit}
-    (h : checkDivModPin (fueledOps mode F) pins env env2 c = .ok u) :
+theorem checkDivModPin_inv {env env2 : Env} {c : Name} {u : Unit}
+    (h : checkDivModPin (pureOps mode) pins env env2 c = .ok u) :
     divModEnvGuard env2 c = true ∧
     ∃ cv' value' hint',
       env2.find? c = some (.defnInfo cv' value' hint') ∧
       ∃ ps ∈ pins,
         (divModPinGuard ps env c && divModCertsGuard ps env c value') = true ∧
-        isDefEqCore mode false env F 0 value' (divModDeclPin ps c) = .ok true ∧
-        checkDivModCerts (fueledOps mode F) env c value'
+        isDefEqCore mode false env 0 value' (divModDeclPin ps c) = .ok true ∧
+        checkDivModCerts (pureOps mode) env c value'
           (divModCertStmts c) (divModCertProofs ps c) = .ok true := by
   unfold checkDivModPin at h
   revert h

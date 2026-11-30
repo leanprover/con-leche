@@ -15,7 +15,7 @@ namespace ConLeche.Verify
 
 open ConLeche
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
+variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns}
 
 /-- What an optional result carries. -/
 abbrev ResO (env : Env) (o : Option Expr) : Prop := ∀ x, o = some x → Res env x
@@ -91,29 +91,6 @@ theorem andRescueSlots_ext (hx : EnvExt env₁ env₂) (hA : (env₁.find? andNa
     (ctor : Name) (nP : Nat) : andRescueSlots env₂ ctor nP = andRescueSlots env₁ ctor nP := by
   unfold andRescueSlots andRescueSlotsOf
   simp only [hx.findProj hA]
-
-theorem res_openPisAtFvars : ∀ (n : Nat) {e : Expr} (i : Nat) {fvs : List Expr} {b : Expr},
-    Res env₁ e → openPisAtFvars n e i = some (fvs, b) → ∀ x ∈ fvs, Res env₁ x
-  | 0, _, _, _, _, _, h => by
-    simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at h
-    intro x hx
-    rw [← h.1] at hx
-    exact nomatch hx
-  | n + 1, e, i, fvs, b, he, h => by
-    cases e with
-    | forallE dom body =>
-      obtain ⟨hd, hb⟩ := res_forall.mp he
-      simp only [openPisAtFvars] at h
-      split at h
-      · rename_i fvs' e' heq
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        intro x hx
-        rcases List.mem_cons.mp hx with rfl | hx
-        · exact res_fvar.mpr hd
-        · exact res_openPisAtFvars n (i + 1) (res_open hd hb) heq x hx
-      · exact nomatch h
-    | _ => simp [openPisAtFvars] at h
 
 theorem projGuardRows_ext (hx : EnvExt env₁ env₂) {entry : ProjEntry}
     (hc : (env₁.find? entry.ctor).isSome = true) (us : List Level) :
@@ -321,7 +298,7 @@ theorem litMajorToCtor_rel {e : Expr} (he : Res env₁ e) :
     simp only [litMajorToCtor]
     rw [strLit_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
-  · have h₁ : ∀ env r, litMajorToCtor (m := CheckM) r env d e = .ok (litToCtorIfNat env e) := by
+  · have h₁ : ∀ env r, litMajorToCtor r env d e = .ok (litToCtorIfNat env e) := by
       intro env r
       cases e with
       | lit l =>
@@ -339,7 +316,7 @@ theorem projLitToCtor_rel {e : Expr} (he : Res env₁ e) :
     simp only [projLitToCtor]
     rw [strLit_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
-  · have h₁ : ∀ env r, projLitToCtor (m := CheckM) r env d e = .ok e := by
+  · have h₁ : ∀ env r, projLitToCtor r env d e = .ok e := by
       intro env r
       cases e with
       | lit l =>

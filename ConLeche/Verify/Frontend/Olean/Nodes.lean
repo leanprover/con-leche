@@ -59,42 +59,6 @@ theorem exprIn_none {r : Region} {g : Nat} {v : UInt64} {sub : (c : Nat) → c <
   · rename_i heq; rw [h2] at heq; cases heq
   · rfl
 
-theorem nameIn_kid {r : Region} {g : Nat} {v : UInt64} {sub : (c : Nat) → c < g → Option Name}
-    {x : Name} {c : Nat} (h : r.nameIn g v sub = some x) (hv : ¬ v = 1)
-    (hc : r.down g v = some c) : ∃ h, sub c h = some x := by
-  unfold Region.nameIn at h
-  simp only [hv, beq_iff_eq, ite_false] at h
-  split at h
-  · rename_i c' heq; rw [hc] at heq; cases heq; exact ⟨_, h⟩
-  · cases h
-
-theorem levelIn_kid {r : Region} {g : Nat} {v : UInt64} {sub : (c : Nat) → c < g → Option Level}
-    {x : Level} {c : Nat} (h : r.levelIn g v sub = some x) (hv : ¬ v = 1)
-    (hc : r.down g v = some c) : ∃ h, sub c h = some x := by
-  unfold Region.levelIn at h
-  simp only [hv, beq_iff_eq, ite_false] at h
-  split at h
-  · rename_i c' heq; rw [hc] at heq; cases heq; exact ⟨_, h⟩
-  · cases h
-
-theorem levelsIn_kid {r : Region} {g : Nat} {v : UInt64}
-    {sub : (c : Nat) → c < g → Option (List Level)}
-    {x : List Level} {c : Nat} (h : r.levelsIn g v sub = some x) (hv : ¬ v = 1)
-    (hc : r.down g v = some c) : ∃ h, sub c h = some x := by
-  unfold Region.levelsIn at h
-  simp only [hv, beq_iff_eq, ite_false] at h
-  split at h
-  · rename_i c' heq; rw [hc] at heq; cases heq; exact ⟨_, h⟩
-  · cases h
-
-theorem exprIn_kid {r : Region} {g : Nat} {v : UInt64} {sub : (c : Nat) → c < g → Option Expr}
-    {x : Expr} {c : Nat} (h : r.exprIn g v sub = some x)
-    (hc : r.down g v = some c) : ∃ h, sub c h = some x := by
-  unfold Region.exprIn at h
-  split at h
-  · rename_i c' heq; rw [hc] at heq; cases heq; exact ⟨_, h⟩
-  · cases h
-
 theorem nameIn_congr {r : Region} {g : Nat} {v : UInt64} {f f' : (c : Nat) → c < g → Option Name}
     (h : ∀ c hc, ¬ v = 1 → r.down g v = some c → f c hc = f' c hc) :
     r.nameIn g v f = r.nameIn g v f' := by

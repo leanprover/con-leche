@@ -1,5 +1,6 @@
 module
 
+import ConLeche.Model.Inductives.GenOutLive
 public import ConLeche.Model.Modular.Sees
 public import ConLeche.Driver.Cli
 import ConLeche.Verify.Driver.Main
@@ -33,38 +34,10 @@ theorem inClosure_hdr {sp : Roots} {fs : FS} {roots : Array Name} {m : Name}
     obtain ⟨_, _, hrv⟩ := readView_of_viewOf hv
     exact .step ih (moduleImports_of_view hrv).canGive hi
 
-/-- **What a module of a closure loads is in the closure.** -/
-theorem loadsAt_inClosure {sp : Roots} {fs : FS} {roots : Array Name} {M : Name} {d : ModDecoded}
-    (hM : InClosure sp fs roots M) (hv : ViewOf sp fs M d) {g : Bool} {m : Name} {b : Bool}
-    (h : LoadsAt sp fs g d.imports m b) : InClosure sp fs roots m := by
-  induction h with
-  | root hi => exact .step hM hv hi
-  | step _ hva hi _ ih => exact .step ih hva hi
-
-/-- **What a module of a closure sees is in the closure.** -/
-theorem sees_inClosure {sp : Roots} {fs : FS} {roots : Array Name} {M n m' : Name}
-    (hM : InClosure sp fs roots M) (h : Sees sp fs M n m') : InClosure sp fs roots m' := by
-  obtain ⟨p, -, ⟨d, hv, hl⟩, -, -⟩ := h
-  cases p with
-  | «private» => exact loadsAt_inClosure hM hv hl
-  | exported => exact loadsAt_inClosure hM hv hl.1
-  | server => exact hl.elim
-
-/-- **A theorem of a module's private view is a constant of the module.** -/
-theorem moduleConstants_thm {sp : Roots} {fs : FS} {m : Name} {d : ModDecoded}
-    {c : CEntryF Name Expr} {v : Expr} {all : List Name} (hv : ViewOf sp fs m d)
-    (hmem : c ∈ d.constants) (hk : c.kind = .thm v all) :
-    moduleConstants sp fs m (.thmInfo c.cv) := by
-  obtain ⟨f, hf, hd⟩ := hv
-  refine ⟨f, d, c, hf, hd, hmem, ?_⟩
-  rcases c with ⟨n, l, t, k⟩
-  simp only at hk
-  subst hk
-  simp [entryConstants, declOfEntry, Declaration.constants]
-
 /-- **The family at an accepted closure** (`Run.sees_isModel`), over the specification's closure
 of a module of it. -/
-theorem closure_sees_isModel (V : Type w) [SetTheory V] {sp : Roots} {fs : FS}
+theorem closure_sees_isModel (V : Type w) [SetTheory V]
+    {sp : Roots} {fs : FS}
     (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
@@ -90,7 +63,8 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V] {sp : Roots} {fs : FS}
 
 /-- **The modular theorem over what each module sees, run by run** (`--check-graph` and a worker
 for every module of the headers' closure). -/
-theorem modular_sees_graph (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+theorem modular_sees_graph (V : Type w) [SetTheory V]
+    {dirs root : String} {r : Name} {fs : FS}
     (hr : parseModName root = some r)
     (h : ModelIO.CanGive (runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root]) fs 0)
     (hwork : ∀ m', Frontend.Olean.HdrClosure (searchPathOf dirs) fs [r] m' → ∃ root',
@@ -115,7 +89,8 @@ theorem modular_sees_graph (V : Type w) [SetTheory V] {dirs root : String} {r : 
   exact ⟨jobs', hacc⟩
 
 /-- **The modular theorem over what each module sees, in one process** (`--olean --modular`). -/
-theorem modular_sees_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+theorem modular_sees_one (V : Type w) [SetTheory V]
+    {dirs root : String} {r : Name} {fs : FS}
     (hr : parseModName root = some r)
     (h : ModelIO.CanGive
       (runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :

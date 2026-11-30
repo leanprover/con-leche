@@ -4,7 +4,6 @@ public import ConLeche.Verify.Cached.BridgeC
 public import ConLeche.Semantics.DeclRun
 public import ConLeche.Cached.Justify
 import ConLeche.Verify.Cached.BridgeCS4
-import ConLeche.Verify.BridgeDecl
 import ConLeche.Verify.CheckerF
 import ConLeche.Semantics.Bridge.DeclRun
 
@@ -32,7 +31,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution}
     (h : checkRecordC .verified pins (some J) (mkFEnv env) pd s₀ = .ok (fe', s')) :
     CSOKF s' ∧ fe' = mkFEnv ⟨.axiomInfo cv :: env.consts, env.tables⟩ ∧
       justifyWhy J (mkFEnv env) cv = none ∧ basisNamesOk pd = true ∧
-      ∃ F, ConstantValRun F env cv cv.type := by
+      ConstantValRun env cv cv.type := by
   unfold checkRecordC at h
   simp only [hj] at h
   obtain ⟨u, s₁, hflush, h⟩ := bindC_ok h
@@ -48,8 +47,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution}
   | none =>
     rw [hw] at h
     obtain ⟨u₂, s₂, hcv, h⟩ := bindC_ok h
-    obtain ⟨hs₂, ⟨F, hF⟩, -⟩ := triple_iff_run.mp (checkConstantValC_spec henv hcsok) u₂ s₂ hcv
-    rw [checkConstantVal_datF] at hF
+    obtain ⟨hs₂, hF, -⟩ := triple_iff_run.mp (checkConstantValC_spec henv hcsok) u₂ s₂ hcv
     obtain ⟨-, -, hrun⟩ := constantValRun_of hF
     have hb : basisNamesOk pd = true := by
       by_cases hb : basisNamesOk pd = true
@@ -59,7 +57,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution}
     simp only [hb, ↓reduceIte] at h
     obtain ⟨hfe, hst⟩ := pureC_ok h
     subst hst
-    refine ⟨hs₂.residue, ?_, rfl, hb, F, hrun⟩
+    refine ⟨hs₂.residue, ?_, rfl, hb, hrun⟩
     rw [← hfe, push_mkFEnv]
 
 end ConLeche.Cached

@@ -1,2122 +1,340 @@
 module
 
-import ConLeche.Verify.Denote.IndFrame
-public import ConLeche.Model.Inductives.GenRecAssembly
-import ConLeche.Model.Inductives.BlockRecData
-import ConLeche.Model.Inductives.BlockRecAssembly
-public import ConLeche.Model.Inductives.BlockDeclRun
-import ConLeche.Model.Inductives.StructFrameKit
-import ConLeche.Verify.Abstract
-import ConLeche.Verify.Extend.Inversions
-import ConLeche.Semantics.DeclRun
-import ConLeche.Model.Inductives.TargetResidue
-public import ConLeche.Model.Inductives.GenRuleSyn
-public import ConLeche.Model.Inductives.GenRuleFree
-import ConLeche.Model.Inductives.NestedRecRest
-import ConLeche.Verify.CheckerF
-import ConLeche.Model.Inductives.BlockRecPreHpre
-import ConLeche.Model.Levels
-import ConLeche.Verify.Level
-import ConLeche.Verify.Subst
-import ConLeche.Verify.Denote.ErasedEq
-import ConLeche.Model.Inductives.BlockRuleParams
-import ConLeche.Model.Inductives.NestPosOut
-import ConLeche.Verify.Inductives.NestCallSyn
-import ConLeche.Model.Inductives.BlockRecPreRun
+public import ConLeche.Model.Inductives.GenRecTyping
+public import ConLeche.Model.Inductives.GenTypeRows
+import ConLeche.Model.Inductives.GenRuleVal
+public import ConLeche.Model.Inductives.GenRecPreRun
+import ConLeche.Model.Inductives.GenCallKit
+import ConLeche.Model.Inductives.CtorCrest
 
 public section
 
 /-!
-# The generated recursors' RULES (lane GENREC-C)
+# The generated recursors' RULES on values (task NOTERM, wave B, L5 Gen bulk)
 
-The rule side of the generated recursor stage (`genRecStage`,
-`GenRecAssembly.lean`).  A stored rule is the generated rule itself
-(`ClassRuleRun.hout`): a λ-telescope over the shared prefix and the
-constructor's declared fields whose body is the minor premise applied to
-the fields and one `ih` λ per recursive field.  Everything here is read
-off that run record:
+The rule side of the generated recursor stage: `GenRuleRows` (`GenRecLaw.lean`) at every
+stored rule of a new recursor, the `rules` row of `GenRows` (`GenRecFinal.lean`).  The old file
+read the stored rule as a λ-tower (`denote_openLamsM`, `genRuleTower`); here a stored rule is the
+generated one (`GenRecRun.rule_at`), and its value at a fitting spine is the minor premise's slot
+applied to the fields and the `ih` λs at the recursor leaves (`appList_classGenRule`, F1).
 
-* `genRuleAt`: the run at one stored `(recursor, constructor)` pair;
-* `openLamsM`'s reading (`denote_openLamsM`): an opened λ-telescope
-  reads as `mkLamsAV` of its binders' domains;
-* **`htower`** (`genRuleTower`): every stored rule reads as a λ-tower of
-  length `rP + nF` — the run strips exactly that many λs;
-* **`hRaZ`** is not here: at `ℓ = 0` a stored rule reads as the point
-  because its minor premise does (`genRuleRaZ`, `GenClsFrame.lean`, over
-  the minor premise's reading `genMinor_pt`).
+* `RuleSpine` — the binders and fit premises of `RecRuleLaw`'s ι conjunct (a use of the
+  recursor, a use of the rule's constructor, the two spines fitting), with a conclusion `P`;
+* `genRecMS`, `genGm` — the recursors' model and the family of a run (the backbone's
+  `genRecM`/`genFamOf` at the run's names, positions and level parameters);
+* `classRecOf_name`, `classRecOf_idx` — the generated rule calls, at class `t`, the recursor at
+  family position `genRecIdx rd t` (model-free);
+* `genRuleRowsS_of` — `GenRuleRows` from the run and four named rows:
+  - `GenRuleDec` — the decoding at the rule frame (the constructor application is the class's
+    injection of constructor `j`, the fields a decoding fit at the recursor's indices and a fit
+    of the declared field telescope), or at motive universe `0` the right-hand side in the
+    recursor's body: the old `genRows3_mem`/`genRows3_out`, `genRuleRaZ` (`GenRuleDec.lean`);
+  - `GenRuleIhd` — the `ih` data reads alike at the recursors' and the constructors' model (the
+    `ih` pieces name no recursor: `GenRuleFree`; lane: this file's successor);
+  - `GenRuleCall` — every `ih` call fits its callee's telescope (`GenRuleRows`'s `hih`; lane F7,
+    `hcall`);
+  - `GenRuleOk` — the stored right-hand side's application clauses at `pre ++ fs` (lane F6, the
+    rule's grading).
+  The leaf equation, the shared prefix, the recursor spine's fit of the family's telescope and the
+  right-hand-side row are proved here.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape BlockShape TargetMajor
-  ClassGen ClassCtor ClassRead FEnv GenRecRun ClassRuleRun ClassCtorRun ClassRecTyRun RecShape
-  CheckMode)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule TargetMajor BlockShape
+  ClassGen ClassCtor ClassRead FEnv GenRecRun ClassGenScoped NestState ρ₀ σ₀ consBlockRecsT
+  recLps mkFEnv)
 
 universe w
 
-/-! ## 1. An opened λ-telescope, read -/
+variable {V : Type w} [SetTheory V]
 
-section Open
+/-! ## 1. The spine binders of a rule's ι conjunct -/
 
-variable {acv : Name → (Name → Nat) → Term} {env : Env} {ψ : Name → Nat}
+/-- **The binders and fit premises of `RecRuleLaw`'s ι conjunct** at the recursor `cv` (rule
+prefix `rP`, major position `mI`) and its rule `rl`, with conclusion `P us usj xs ys cnP`. -/
+@[expose] def RuleSpine (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
+    (cv : ConstantVal) (mI rP : Nat) (rl : RecRule)
+    (P : List Level → List Level → List V → List V → Nat → Prop) : Prop :=
+  ∀ us : List Level, us.length = cv.levelParams.length →
+  ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+    env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+  ∀ (usj : List Level) (xs ys : List V),
+    xs.length = mI → ys.length = cnP + RecRule.nfields rl →
+    usj.length = cvj.levelParams.length →
+    Level.substFn φ cvj.levelParams usj = Level.substFn φ cvj.levelParams
+      (cmpLevels rl cnP cv cvj rP us) →
+    SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
+    (ctorApp M φ rl usj ys = pt →
+      IotaIndexPin M φ (cvj.type.instantiateLevelParams cvj.levelParams usj) ys.length ys cnP
+        mI rP xs) →
+    FitsS (teleS M φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
+      (xs ++ [ctorApp M φ rl usj ys]) →
+    FitsS (teleS M φ ys.length (cvj.type.instantiateLevelParams cvj.levelParams usj)) ys →
+    P us usj xs ys cnP
 
-/-- `readLamBs` keeps one entry per binder. -/
-theorem readLamBs_length :
-    ∀ (j : Nat) (bs : List Expr),
-      (readLamBs acv env ψ j bs).length = bs.length
-  | _, [] => rfl
-  | j, _ :: bs => by simp [readLamBs, readLamBs_length (j + 1) bs]
-
-/-- **An opened λ-telescope, read**: the reading of the term is the
-λ-tower over the binders' domains (each read at its depth)
-over the body's reading. -/
-theorem denote_openLamsM :
-    ∀ (n : Nat) {e : Expr} {j : Nat} {bs : List Expr} {r : Expr}
-      {L : Term},
-      openLamsM n e j = some (bs, r) → denote acv env ψ j e = some L →
-      ∃ C, denote acv env ψ (j + n) r = some C ∧
-        L = mkLamsAV (readLamBs acv env ψ j bs) C ∧
-        ∀ (k : Nat) (b : Expr), bs[k]? = some b →
-          ∃ a, denote acv env ψ (j + k) b = some a
-  | 0, e, j, bs, r, L, h, hL => by
-    simp only [openLamsM, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨L, by simpa using hL, rfl, fun k b hb => nomatch hb⟩
-  | n + 1, .lam dom body, j, bs, r, L, h, hL => by
-    simp only [openLamsM] at h
-    cases hi : openLamsM n (body.instantiate1 (.fvar j dom)) (j + 1) with
-    | none => rw [hi] at h; exact nomatch h
-    | some o =>
-      rw [hi] at h
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨ta, ba, hta, hba, rfl⟩ := denote_lam_inv hL
-      obtain ⟨C, hC, hbaE, hbs⟩ := denote_openLamsM n (bs := o.1) (r := o.2) (by rw [hi]) hba
-      refine ⟨C, by rw [show j + (n + 1) = j + 1 + n by omega]; exact hC, ?_, ?_⟩
-      · rw [hbaE]
-        simp [readLamBs, mkLamsAV, hta]
-      · intro k b hb
-        cases k with
-        | zero =>
-          simp only [List.getElem?_cons_zero, Option.some.injEq] at hb
-          subst hb
-          exact ⟨ta, by simpa using hta⟩
-        | succ k =>
-          obtain ⟨a, ha⟩ := hbs k b (by simpa using hb)
-          exact ⟨a, by rw [show j + (k + 1) = j + 1 + k by omega]; exact ha⟩
-  | _ + 1, .bvar _, _, _, _, _, h, _ | _ + 1, .fvar _ _, _, _, _, _, h, _
-  | _ + 1, .sort _, _, _, _, _, h, _ | _ + 1, .const _ _, _, _, _, _, h, _
-  | _ + 1, .app _ _, _, _, _, _, h, _ | _ + 1, .forallE _ _, _, _, _, _, h, _
-  | _ + 1, .letE _ _ _, _, _, _, _, h, _ | _ + 1, .lit _, _, _, _, _, h, _
-  | _ + 1, .proj _ _ _, _, _, _, _, h, _ => nomatch h
-
-/-- A term whose `n` leading binders are λs opens them. -/
-theorem openLamsM_of_stripLams :
-    ∀ (n : Nat) {e : Expr} (j : Nat) {bs : List Expr} {b : Expr},
-      e.stripLams n = some (bs, b) →
-      ∃ bs' r, openLamsM n e j = some (bs', r)
-  | 0, e, j, bs, b, h => by
-    simp only [Expr.stripLams, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨[], e, rfl⟩
-  | n + 1, .lam dom body, j, bs, b, h => by
-    simp only [Expr.stripLams] at h
-    cases hs : body.stripLams n with
-    | none => rw [hs] at h; exact nomatch h
-    | some q =>
-      have hsome := Expr.stripLams_instantiate1_isSome (v := .fvar j dom) n 0
-        (e := body) (by rw [hs]; rfl)
-      obtain ⟨q', hq'⟩ := Option.isSome_iff_exists.mp hsome
-      obtain ⟨bs', r, ho⟩ := openLamsM_of_stripLams n (j + 1) (e := body.instantiate1
-        (.fvar j dom)) (bs := q'.1) (b := q'.2) (by rw [show body.instantiate1 (.fvar j dom)
-          = body.instantiate1 (.fvar j dom) 0 from rfl, hq'])
-      exact ⟨dom :: bs', r, by simp [openLamsM, ho]⟩
-  | _ + 1, .bvar _, _, _, _, h | _ + 1, .fvar _ _, _, _, _, h | _ + 1, .sort _, _, _, _, h
-  | _ + 1, .const _ _, _, _, _, h | _ + 1, .app _ _, _, _, _, h
-  | _ + 1, .forallE _ _, _, _, _, h | _ + 1, .letE _ _ _, _, _, _, h
-  | _ + 1, .lit _, _, _, _, h | _ + 1, .proj _ _ _, _, _, _, h => nomatch h
-
-end Open
-
-/-! ## 2. The run at one stored rule -/
+/-! ## 2. The family and the recursors' model of a run -/
 
 section Run
 
-variable {mode : CheckMode} {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
-  {nb : Bool} {pos : ConLeche.NestState} {formers : List ConstantVal} {block : List ConstantInfo}
-  {memberCtors : List (List (ConstantVal × Nat))} {out : List (ConstantVal × TargetMajor × List Expr)}
+variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+
+/-- **The family of a run** (`genFamOf` at the run's class data). -/
+@[expose] noncomputable def genGm (Mc : Name → List Nat → V) (g : ClassGen) (rd : ClassRead)
+    (K : Nat) (tys : Nat → Expr) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) (hC : ∀ ψ, (genCls Mc ψ g rd DB Dc mc cvc).Ok Mc K)
+    (ψ : Name → Nat) : GenFam V Mc K (genNT g rd) :=
+  genFamOf Mc g rd K tys ψ (genCls Mc ψ g rd DB Dc mc cvc) (hC ψ)
+
+/-- **The recursors' model of a run** (`genRecM` at the run's names, positions and level
+parameters). -/
+@[expose] noncomputable def genRecMS (Mc : Name → List Nat → V) {K : Nat} {nT : Nat → Nat}
+    (Gm : (Name → Nat) → GenFam V Mc K nT) (hS : ∀ ψ, (Gm ψ).Split)
+    (out : List (ConstantVal × TargetMajor × List Expr)) (pp : BlockShape) :
+    Name → List Nat → V :=
+  genRecM Mc (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
+    fun ψ => (Gm ψ).fam (hS ψ)
+
+/-! ### The callees of the generated rules (model-free) -/
+
+omit [SetTheory V] in
+/-- At equal lengths, the recursor a generated rule calls at class `t` is the generated constant
+at `genRecIdx rd t`. -/
+theorem classRecOf_name {rd : ClassRead} {cvGs : List ConstantVal} {t : Nat} {r : Name}
+    (hlen : cvGs.length = rd.recCls.length) (h : ConLeche.classRecOf rd.recCls cvGs t = some r) :
+    r = (cvGs.getD (genRecIdx rd t) default).name := by
+  unfold ConLeche.classRecOf at h
+  obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.mp h
+  rw [hlen] at hk
+  simp only [genRecIdx, hk, Option.getD_some]
+
+omit [SetTheory V] in
+/-- **The callee's family position**: a generated rule's callee at class `t` is recursor
+`genRecIdx rd t` of the stored family. -/
+theorem classRecOf_idx (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    {t : Nat} {r : Name} (h : ConLeche.classRecOf R.rd.recCls R.cvGs t = some r) :
+    r ∈ out.map (·.1.name) ∧ (out.map (·.1.name)).idxOf r = genRecIdx R.rd t := by
+  have hrc := genRun_recCls_length R
+  have hlo := R.out_length
+  have hlG : R.cvGs.length = R.rd.recCls.length := by
+    rw [hrc, (genRun_lengths R).2]
+  obtain ⟨-, hlt⟩ := genRecIdx_spec h (by omega)
+  have hre := classRecOf_name hlG h
+  have hc : genRecIdx R.rd t < out.length := by omega
+  obtain ⟨rc, cls, gty, rhss, -, -, hG, ho, -⟩ := R.out_at hc
+  have hget : (out.map (·.1.name))[genRecIdx R.rd t]? = some r := by
+    rw [List.getElem?_map, ho, hre]
+    simp [List.getD_eq_getElem?_getD, hG]
+  obtain ⟨hcl', hgc⟩ := List.getElem?_eq_some_iff.mp hget
+  refine ⟨hgc ▸ List.getElem_mem hcl', ?_⟩
+  rw [← hgc]
+  exact List.Nodup.idxOf_getElem R.names_nodup _ hcl'
 
 end Run
 
-/-! ## 3. `htower` -/
-
-section Tower
-
-variable {V : Type w} [SetTheory V]
-variable {mode : CheckMode} {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
-  {nb : Bool} {pos : ConLeche.NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-/-- The prefix is never empty: the rule's own minor premise is a slot. -/
-theorem genRule_slots_pos {g : ClassGen} {recOf : Nat → Option Name} {rlvls : List Level}
-    {c : Nat} {x : ClassCtor} {gen : Expr} (h : ConLeche.classGenRule g recOf rlvls c x = some gen) :
-    0 < g.slots.length := by
-  refine Nat.pos_of_ne_zero fun h0 => ?_
-  have hnil : g.slots = [] := List.eq_nil_of_length_eq_zero h0
-  simp [ConLeche.classGenRule, hnil] at h
-
-/-- **`htower`, at any reading**: a stored rule reads as a λ-tower of
-length `rP + nF` — the run strips exactly that many λs
-(`ClassRuleRun.hstrip`). -/
-theorem genRuleTower (R : GenRecRun mode F fe₁ env₁ fe p nb pos block out)
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
-    (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs)
-    {acv : Name → (Name → Nat) → Term} {env₃ : Env} {ψ : Name → Nat} {Ra : Term}
-    (hRa : denote acv env₃ ψ 0 rhs = some Ra) :
-    ∃ (lds : List Term) (A : Term), Ra = mkLamsAV lds A ∧
-      lds.length = p.rulePrefixAt j + ctor.2 := by
-  obtain ⟨rc, c, x, gen, hrc, -, -, -, -, -, -, -, ⟨TR⟩, hnF, -, -, ⟨RR⟩⟩ :=
-    genRuleAt R hr hctor hrhs
-  obtain ⟨bs, b, ho⟩ := openLamsM_of_stripLams _ 0 RR.hstrip
-  obtain ⟨C, -, hL, -⟩ := denote_openLamsM _ ho hRa
-  refine ⟨_, C, hL, ?_⟩
-  rw [readLamBs_length, openLamsM_length _ ho, BlockShape.rulePrefixAt,
-    List.getD_eq_getElem?_getD, hrc, Option.getD_some, TR.hrP, hnF]
-
-end Tower
-
-/-! ## 4. `heqB`: the equations are bound
-
-Every component of the generated family's equations is a reading of a
-SCOPED term at its depth, or the default (`bvar 0`, below any positive
-depth): the prefix is the recursor type's, the field domains, index
-expressions and fired spine are readings of the constructor's declared
-type at the class's parameters (`ClassGenScoped`), the `ih` data are
-readings of pieces of the stored rule (closed), the residue is variables
-only. -/
-
-section Below
-
-variable {V : Type w} [SetTheory V] {env : Env}
-
-open ConLeche (ScB)
-
-/-- An opened λ-telescope of a scoped term: its binders' domains are
-scoped at their depths, its body at the extended depth. -/
-theorem openLamsM_scoped :
-    ∀ (n : Nat) {e : Expr} {j : Nat} {bs : List Expr} {r : Expr},
-      openLamsM n e j = some (bs, r) → ScB j e →
-      (∀ (k : Nat) (b : Expr), bs[k]? = some b → ScB (j + k) b) ∧
-        ScB (j + n) r
-  | 0, e, j, bs, r, h, he => by
-    simp only [openLamsM, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨(fun k b hb => nomatch hb), by simpa using he⟩
-  | n + 1, .lam dom body, j, bs, r, h, he => by
-    simp only [openLamsM] at h
-    cases hi : openLamsM n (body.instantiate1 (.fvar j dom)) (j + 1) with
-    | none => rw [hi] at h; exact nomatch h
-    | some o =>
-      rw [hi] at h
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨hw, hb⟩ := he
-      simp only [Expr.WScoped] at hw
-      simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hb
-      have hinst : ScB (j + 1) (body.instantiate1 (.fvar j dom)) :=
-        ⟨Expr.WScoped.instantiate1 hw.1 0 hw.2, ConLeche.looseBVarsBounded_instantiate1 body 0 hb.2⟩
-      obtain ⟨hbs, hr⟩ := openLamsM_scoped n (bs := o.1) (r := o.2) (by rw [hi]) hinst
-      refine ⟨fun k b hk => ?_, by rw [show j + (n + 1) = j + 1 + n by omega]; exact hr⟩
-      cases k with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hk
-        subst hk; exact ⟨by simpa using hw.1, hb.1⟩
-      | succ k =>
-        have := hbs k b (by simpa using hk)
-        rwa [show j + (k + 1) = j + 1 + k by omega]
-  | _ + 1, .bvar _, _, _, _, h, _ | _ + 1, .fvar _ _, _, _, _, h, _
-  | _ + 1, .sort _, _, _, _, h, _ | _ + 1, .const _ _, _, _, _, h, _
-  | _ + 1, .app _ _, _, _, _, h, _ | _ + 1, .forallE _ _, _, _, _, h, _
-  | _ + 1, .letE _ _ _, _, _, _, h, _ | _ + 1, .lit _, _, _, _, h, _
-  | _ + 1, .proj _ _ _, _, _, _, h, _ => nomatch h
-
-/-- A reading of a scoped term, or the default, is below any positive
-depth it is read at. -/
-theorem readD_below' (m : EnvModel V env) {φ : Name → Nat} {D : Nat} {e : Expr}
-    (he : ScB D e ∨ e = default) (hD : 0 < D) :
-    Term.bvarsBelow D ((denote m.acval env φ D e).getD default) := by
-  rcases he with he | rfl
-  · cases h : denote m.acval env φ D e with
-    | none => exact hD
-    | some a => exact bvarsBelow_of_reading (m := m) he.1 he.2 h
-  · have : denote m.acval env φ D (default : Expr) = none := by
-      show denote m.acval env φ D (.bvar 0) = none
-      rw [denote] <;> simp
-    rw [this]; exact hD
-
-theorem readLamBs_below (m : EnvModel V env) {φ : Name → Nat} :
-    ∀ (j : Nat) (bs : List Expr),
-      (∀ (k : Nat) (b : Expr), bs[k]? = some b → ScB (j + k) b) →
-      0 < j → DomsBelow j (readLamBs m.acval env φ j bs)
-  | _, [], _, _ => trivial
-  | j, b :: bs, h, hj => by
-    refine ⟨readD_below' m (Or.inl (by simpa using h 0 b rfl)) hj,
-      readLamBs_below m (j + 1) bs (fun k b' hk => ?_) (by omega)⟩
-    have := h (k + 1) b' (by simpa using hk)
-    rwa [show j + (k + 1) = j + 1 + k by omega] at this
-
-theorem DomsBelow.mono : ∀ {ds : List Term} {k k' : Nat}, k ≤ k' →
-    DomsBelow k ds → DomsBelow k' ds
-  | [], _, _, _, _ => trivial
-  | _ :: _, _, _, hk, h => ⟨Term.bvarsBelow.mono hk h.1, DomsBelow.mono (by omega) h.2⟩
-
-/-- **A generated `ih` term is below the chain and the frame**, when its
-datum's telescope and arguments are below the frame. -/
-theorem genIhAV_below {K rP D : Nat} {q : IhDatum} (hK : 0 < K) (hrP : rP ≤ D)
-    (hT : DomsBelow D q.2.1)
-    (hA : ∀ e ∈ q.2.2.1 ++ [q.2.2.2], Term.bvarsBelow (D + q.2.1.length) e) :
-    Term.bvarsBelow (K + D) (genIhAV K rP D q) := by
-  unfold genIhAV
-  refine mkLamsAV_below (DomsBelow.mono (by omega) hT) ?_
-  refine VExprAux.bvarsBelow_mkAppN (by show _ < _; omega) fun b hb => ?_
-  rcases List.mem_append.mp hb with hb | hb
-  · obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hb
-    rw [List.mem_range] at hl
-    show _ < _
-    omega
-  · exact Term.bvarsBelow.mono (by omega) (hA b hb)
-
-/-- **The `ih` data read off a closed stored rule are below the frame.** -/
-theorem genIhdAV_below (m : EnvModel V env) {out : List (ConstantVal × TargetMajor × List Expr)}
-    {g : ClassGen} {rd : ClassRead} {φ : Name → Nat} {c j : Nat}
-    (hcl : ScB 0 (tgtRhsOf out c j)) (hD : 0 < g.pre.length + (genCtorAt g rd c j).nF) :
-    ∀ q ∈ genIhdR m.acval env out g rd φ c j,
-      DomsBelow (g.pre.length + (genCtorAt g rd c j).nF) q.2.1 ∧
-      ∀ e ∈ q.2.2.1 ++ [q.2.2.2],
-        Term.bvarsBelow (g.pre.length + (genCtorAt g rd c j).nF + q.2.1.length) e := by
-  intro q hq
-  simp only [genIhdR, List.mem_map, List.mem_range] at hq
-  obtain ⟨l, -, rfl⟩ := hq
-  -- the stored rule's body arguments: scoped at the frame, or absent
-  have hargs : ∀ k, ScB (g.pre.length + (genCtorAt g rd c j).nF)
-      ((genRuleArgs out (g.pre.length + (genCtorAt g rd c j).nF) c j).getD k default) ∨
-      (genRuleArgs out (g.pre.length + (genCtorAt g rd c j).nF) c j).getD k default = default := by
-    intro k
-    unfold genRuleArgs
-    cases ho : openLamsM (g.pre.length + (genCtorAt g rd c j).nF) (tgtRhsOf out c j) 0 with
-    | none =>
-      right
-      show (Expr.getAppArgs (default : Expr)).getD k default = default
-      rfl
-    | some o =>
-      obtain ⟨-, hr⟩ := openLamsM_scoped _ (bs := o.1) (r := o.2) (by rw [ho]) hcl
-      rw [Nat.zero_add] at hr
-      simp only [Option.map_some, Option.getD_some]
-      rw [List.getD_eq_getElem?_getD]
-      cases hk : o.2.getAppArgs[k]? with
-      | none => right; rfl
-      | some a => left; exact ConLeche.ScB.getAppArgs hr a (List.mem_of_getElem? hk)
-  -- the `ih` λ, opened
-  generalize hA : (genRuleArgs out (g.pre.length + (genCtorAt g rd c j).nF) c j).getD
-    ((genCtorAt g rd c j).nF + l) default = A at *
-  have hAs := hargs ((genCtorAt g rd c j).nF + l)
-  rw [hA] at hAs
-  generalize hD' : g.pre.length + (genCtorAt g rd c j).nF = D at *
-  generalize ((genCtorAt g rd c j).recs.getD l default).2.2 = tele
-  -- the opened pieces: scoped at their depths, or absent
-  have hopen : ∃ (bs : List Expr) (call : Expr),
-      (openLamsM tele A D).getD ([], default) = (bs, call) ∧
-      (∀ (k : Nat) (b : Expr), bs[k]? = some b → ScB (D + k) b) ∧
-      (ScB (D + bs.length) call ∨ call = default) := by
-    cases ho : openLamsM tele A D with
-    | none => exact ⟨[], default, rfl, (fun k b hb => nomatch hb), Or.inr rfl⟩
-    | some o =>
-      rcases hAs with hAs | rfl
-      · obtain ⟨hbs, hr⟩ := openLamsM_scoped tele (bs := o.1) (r := o.2) (by rw [ho]) hAs
-        refine ⟨o.1, o.2, rfl, hbs, Or.inl ?_⟩
-        rw [openLamsM_length tele (bs := o.1) (r := o.2) (by rw [ho])]; exact hr
-      · -- the default opens nothing
-        cases tele with
-        | zero =>
-          simp only [openLamsM, Option.some.injEq] at ho
-          subst ho
-          exact ⟨[], default, rfl, (fun k b hb => nomatch hb), Or.inr rfl⟩
-        | succ t =>
-          exact absurd ho (by show openLamsM (t + 1) (.bvar 0) D ≠ some o; simp [openLamsM])
-  obtain ⟨bs, call, hbc, hbs, hcall⟩ := hopen
-  simp only [hbc]
-  have hcargs : ∀ e ∈ call.getAppArgs.drop g.pre.length, ScB (D + bs.length) e := by
-    intro e he
-    rcases hcall with hcall | rfl
-    · exact ConLeche.ScB.getAppArgs hcall e (List.mem_of_mem_drop he)
-    · have h0 : (default : Expr).getAppArgs = [] := rfl
-      rw [h0] at he
-      simp at he
-  refine ⟨readLamBs_below m D bs hbs (by omega), fun e he => ?_⟩
-  rw [readLamBs_length]
-  rcases List.mem_append.mp he with he | he
-  · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp he
-    exact readD_below' m (Or.inl (hcargs a ((List.dropLast_sublist _).subset ha))) (by omega)
-  · simp only [List.mem_singleton] at he
-    subst he
-    refine readD_below' m ?_ (by omega)
-    cases hl : (call.getAppArgs.drop g.pre.length).getLast? with
-    | none =>
-      right
-      rw [List.getLastD_eq_getLast?, hl]; rfl
-    | some a =>
-      left
-      rw [List.getLastD_eq_getLast?, hl]
-      exact hcargs a (List.mem_of_getLast? hl)
-
-end Below
-
-/-! ## 5. The generated rule's frame is the target frame -/
-
-section Frame
-
-variable {mode : CheckMode} {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
-  {nb : Bool} {pos : ConLeche.NestState} {formers : List ConstantVal} {block : List ConstantInfo}
-  {memberCtors : List (List (ConstantVal × Nat))} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-open ConLeche (ScB ClassGenScoped)
-
-/-- The generated rule opens the constructor's declared fields at the
-prefix. -/
-theorem classGenRule_open {g : ClassGen} {recOf : Nat → Option Name} {rlvls : List Level}
-    {c : Nat} {x : ClassCtor} {gen : Expr} (h : ConLeche.classGenRule g recOf rlvls c x = some gen) :
-    ∃ fvs res, ConLeche.openPisAtFvars x.nF x.tyD g.pre.length = some (fvs, res) := by
-  unfold ConLeche.classGenRule at h
-  obtain ⟨⟨s, sl⟩, -, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨⟨fvs, res⟩, hop, -⟩ := Option.bind_eq_some_iff.mp h
-  exact ⟨fvs, res, hop⟩
-
-/-- **The generated rule's frame IS the target frame** (`tgtCrest`,
-`tgtFieldFvs`, `tgtCbody` — official's `mk_rec_rules` binds the
-declared fields at the class's instantiation), and the prefix is the
-generator's. -/
-theorem genFrameAt (R : GenRecRun mode F fe₁ env₁ fe p nb pos block out)
-    (hg : ClassGenScoped R.g)
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
-    (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :
-    ∃ (cls : Nat) (x : ClassCtor) (fvs : List Expr) (res : Expr),
-      R.rd.recCls[j]? = some cls ∧
-      p.rulePrefixAt j = R.g.pre.length ∧ tgtRP p j = R.g.pre.length ∧
-      tgtMajor out j = R.g.cls.getD cls default ∧ tgtCtorOf out j i = ctor ∧
-      tgtCrest out j i = x.tyD ∧
-      ConLeche.openPisAtFvars ctor.2 x.tyD R.g.pre.length = some (fvs, res) ∧
-      tgtFieldFvs p out j i = fvs ∧ tgtCbody p out j i = res ∧
-      tgtB p out j i = R.g.pre.length + ctor.2 ∧
-      genCtorAt R.g R.rd j i = x ∧ x.nF = ctor.2 ∧ x ∈ R.g.ctors.getD cls [] ∧
-      tgtRhsOf out j i = rhs ∧ ScB 0 rhs ∧
-      ScB R.g.pre.length x.tyD ∧
-      (∀ e ∈ (R.g.cls.getD cls default).ds, ScB R.g.pre.length e) ∧
-      0 < R.g.slots.length := by
-  obtain ⟨rc, cls, x, gen, hrc, hc, -, ho, hctors, -, hx, ⟨CR⟩, ⟨TR⟩, hnF, -, hgen, ⟨RR⟩⟩ :=
-    genRuleAt R hr hctor hrhs
-  obtain ⟨hpl, -⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
-  have hrP : p.rulePrefixAt j = R.g.pre.length := by
-    rw [BlockShape.rulePrefixAt, List.getD_eq_getElem?_getD, hrc, Option.getD_some, TR.hrP, hpl]
-  have hMaj : tgtMajor out j = R.g.cls.getD cls default := by
-    rw [tgtMajor, List.getD_eq_getElem?_getD, ho]; rfl
-  have hCt : tgtCtorOf out j i = ctor := tgtCtorOf_at hr hctor
-  have hxmem : x ∈ R.g.ctors.getD cls [] := List.mem_of_getElem? hx
-  have hCrest : tgtCrest out j i = x.tyD := by
-    rw [tgtCrest, hMaj, hCt]
-    have hD := CR.hD
-    rw [show (R.g.cls.getD cls default) = R.Ms.getD cls default from rfl, hD]; rfl
-  obtain ⟨fvs, res, hop⟩ := classGenRule_open hgen
-  rw [hnF] at hop
-  have hRP : tgtRP p j = R.g.pre.length := hrP
-  have hB : tgtB p out j i = R.g.pre.length + ctor.2 := by rw [tgtB_at hr hctor, hrP]
-  have hcx : genCtorAt R.g R.rd j i = x := by
-    have h1 : genClsOf R.rd j = cls := by simp [genClsOf, List.getD_eq_getElem?_getD, hc]
-    rw [genCtorAt, h1, List.getD_eq_getElem?_getD, hx]; rfl
-  have hrhsE : tgtRhsOf out j i = rhs := by
-    simp only [tgtRhsOf, List.getD_eq_getElem?_getD, ho, Option.getD_some, hrhs]
-  have hcl : ScB 0 rhs := by
-    rw [RR.hout]
-    exact ⟨Expr.WScoped.of_not_hasFvar RR.hfv, RR.hbv⟩
-  have hsl := genRule_slots_pos hgen
-  refine ⟨cls, x, fvs, res, hc, hrP, hRP, hMaj, hCt, hCrest, hop, ?_, ?_, hB, hcx, hnF, hxmem,
-    hrhsE, hcl, (hg.tyD cls x hxmem).mono (by omega),
-    fun e he => (hg.ds cls e he).mono (by omega), hsl⟩
-  · rw [tgtFieldFvs, hCt, hCrest, hRP, hop]; rfl
-  · rw [tgtCbody, hCt, hCrest, hRP, hop]; rfl
-
-end Frame
-
-/-! ## 6. `heqB`, assembled -/
-
-section EqsB
-
-variable {V : Type w} [SetTheory V] {env : Env}
-variable {mode : CheckMode} {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
-  {nb : Bool} {pos : ConLeche.NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-open ConLeche (ScB ClassGenScoped)
-
-/-- Opened variables' domains, read, are below their depths. -/
-theorem readOpenedDoms_below' (m : EnvModel V env) {φ : Name → Nat} :
-    ∀ (d : Nat) (fvs : List Expr),
-      (∀ (k : Nat) (x : Expr), fvs[k]? = some x → ∃ ty, x = .fvar (d + k) ty ∧ ScB (d + k) ty) →
-      0 < d → DomsBelow d (readOpenedDoms m.acval env φ d fvs)
-  | _, [], _, _ => trivial
-  | d, x :: fvs, h, hd => by
-    obtain ⟨ty, rfl, hty⟩ := h 0 x rfl
-    refine ⟨readD_below' m (Or.inl (by simpa [Expr.fvarTypeD] using hty)) hd,
-      readOpenedDoms_below' m (d + 1) fvs (fun k x' hk => ?_) (by omega)⟩
-    obtain ⟨ty', hx', hty'⟩ := h (k + 1) x' (by simpa using hk)
-    exact ⟨ty', by rw [hx']; congr 1; omega, by rwa [show d + (k + 1) = d + 1 + k by omega] at hty'⟩
-
-/-- The generated residue is variables only: below the frame and the
-`ih`s as soon as the prefix is not empty. -/
-theorem genRb0_below {nPre minPos nF nIh : Nat} (hn : 0 < nPre) :
-    Term.bvarsBelow (nPre + nF + nIh) (genRb0 nPre minPos nF nIh) := by
-  unfold genRb0
-  refine VExprAux.bvarsBelow_mkAppN (by show _ < _; omega) fun b hb => ?_
-  rcases List.mem_append.mp hb with hb | hb <;>
-  · obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hb
-    rw [List.mem_range] at hl
-    show _ < _
-    omega
-
-omit [SetTheory V] in
-theorem genIhdAV_length {acval : Name → (Name → Nat) → Term} {g : ClassGen} {rd : ClassRead}
-    {φ : Name → Nat} {c j : Nat} :
-    (genIhdR acval env out g rd φ c j).length = (genCtorAt g rd c j).recs.length := by
-  simp [genIhdR]
-
-/-- **`heqB`'s rows at the generated family**: the field domains, index
-expressions and fired spine (the target frame, `genFrameAt`: the
-constructor's declared type at the class's parameters, scoped), the
-`ih` terms (read off the closed stored rule) and the residue are bound
-by their frames. -/
-theorem genRowB (m : EnvModel V env)
-    (R : GenRecRun mode F fe₁ env₁ fe p nb pos block out)
-    (hg : ClassGenScoped R.g) :
-    ∀ (ψ : Name → Nat) (c : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[c]? = some r → ∀ (j : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),
-      r.2.2.2[j]? = some ctor → r.2.1[j]? = some rhs →
-        DomsBelow (p.rulePrefixAt c) (tgtFdomsAV p out m.acval env ψ c j) ∧
-        (∀ e ∈ tgtEsAV p out m.acval env ψ c j, Term.bvarsBelow
-          (p.rulePrefixAt c + (tgtFdomsAV p out m.acval env ψ c j).length) e) ∧
-        Term.bvarsBelow (p.rulePrefixAt c + (tgtFdomsAV p out m.acval env ψ c j).length)
-          (tgtMkAV p out m.acval env ψ c j) ∧
-        (∀ v ∈ genIhsR m.acval env (tgtRs out).length out R.g R.rd ψ c j, Term.bvarsBelow
-          ((tgtRs out).length + p.rulePrefixAt c
-            + (tgtFdomsAV p out m.acval env ψ c j).length) v) ∧
-        Term.bvarsBelow (p.rulePrefixAt c + (tgtFdomsAV p out m.acval env ψ c j).length
-            + (genIhsR m.acval env (tgtRs out).length out R.g R.rd ψ c j).length)
-          (genRbAV R.g R.rd c j) := by
-  intro ψ c r hr j ctor rhs hctor hrhs
-  obtain ⟨cls, x, fvs, res, -, hrP, hRP, hMaj, hCt, -, hop, hFld, hCb, hB, hcx, hnF, -, hrhsE,
-    hcl, hsx, hds, hsl⟩ := genFrameAt R hg hr hctor hrhs
-  obtain ⟨hpl, -⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
-  have hpos : 0 < R.g.pre.length := by omega
-  obtain ⟨hfl, hfvs, hres⟩ := ConLeche.ScB.openPis hop hsx
-  have hFlen : (tgtFdomsAV p out m.acval env ψ c j).length = ctor.2 := by
-    rw [tgtFdomsAV, readOpenedDoms_length_eq, hFld, hfl]
-  have hK : 0 < (tgtRs out).length := by
-    have := (List.getElem?_eq_some_iff.mp hr).1; omega
-  rw [hFlen, hrP]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · rw [tgtFdomsAV, hRP, hFld]
-    exact readOpenedDoms_below' m _ fvs hfvs hpos
-  · intro e he
-    rw [tgtEsAV, hCb, hB] at he
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp he
-    exact readD_below' m (Or.inl (ConLeche.ScB.getAppArgs hres a (List.mem_of_mem_drop ha)))
-      (by omega)
-  · rw [tgtMkAV, hB, hMaj, hCt, hFld]
-    refine readD_below' m (Or.inl (ConLeche.ScB.mkAppN (ConLeche.ScB.const _ _ _) fun a ha => ?_))
-      (by omega)
-    rcases List.mem_append.mp ha with ha | ha
-    · exact (hds a ha).mono (by omega)
-    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
-      obtain ⟨ty, hxe, hty⟩ := hfvs k _ (List.getElem?_eq_getElem hk)
-      rw [hxe]
-      exact ConLeche.ScB.fvar (by rw [hfl] at hk; omega) hty
-  · intro v hv
-    rw [genIhsR, hcx, List.mem_map] at hv
-    obtain ⟨q, hq, rfl⟩ := hv
-    rw [← hrhsE] at hcl
-    have hq' := genIhdAV_below m (g := R.g) (rd := R.rd) (φ := ψ) (c := c) (j := j) hcl
-      (by rw [hcx]; omega) q hq
-    rw [hcx, hnF] at hq'
-    have := genIhAV_below (K := (tgtRs out).length) (rP := R.g.pre.length) hK (by omega) hq'.1
-      hq'.2
-    rw [hnF]
-    simpa [Nat.add_assoc] using this
-  · rw [genIhsR, List.length_map, genIhdAV_length, genRbAV, hcx, hnF]
-    exact genRb0_below hpos
-
-end EqsB
-
-/-! ## 8. `heqP`: the `ih` data are level-parametric
-
-The `ih` data are readings of pieces of the stored rule, whose level
-footprint is the recursor's (`ClassRuleRun.hlp`); a reading depends on
-the valuation only there. -/
-
-section Params
-
-variable {V : Type w} [SetTheory V] {env : Env}
-
-theorem lpDefF_getAppArgs {ps : List Name} {e : Expr} (h : lpDefF ps e = true) :
-    ∀ a ∈ e.getAppArgs, lpDefF ps a = true :=
-  (lpDefF_mkAppN_args e.getAppArgs (f := e.getAppFn) (by rw [Expr.mkAppN_getApp]; exact h)).2
-
-/-- An opened λ-telescope keeps the footprint: in its domains, its binders'
-data and its body. -/
-theorem openLamsM_lp {ps : List Name} :
-    ∀ (n : Nat) {e : Expr} {j : Nat} {bs : List Expr} {r : Expr},
-      openLamsM n e j = some (bs, r) → lpDefF ps e = true →
-      (∀ b ∈ bs, lpDefF ps b = true) ∧ lpDefF ps r = true
-  | 0, e, j, bs, r, h, he => by
-    simp only [openLamsM, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨(fun b hb => nomatch hb), he⟩
-  | n + 1, .lam dom body, j, bs, r, h, he => by
-    simp only [openLamsM] at h
-    cases hi : openLamsM n (body.instantiate1 (.fvar j dom)) (j + 1) with
-    | none => rw [hi] at h; exact nomatch h
-    | some o =>
-      rw [hi] at h
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      simp only [lpDefF, Bool.and_eq_true] at he
-      obtain ⟨hbs, hr⟩ := openLamsM_lp n (bs := o.1) (r := o.2) (by rw [hi])
-        (lpDefF_instantiate1 rfl _ 0 he.2)
-      refine ⟨fun b hb => ?_, hr⟩
-      rcases List.mem_cons.mp hb with rfl | hb
-      · exact he.1
-      · exact hbs b hb
-  | _ + 1, .bvar _, _, _, _, h, _ | _ + 1, .fvar _ _, _, _, _, h, _
-  | _ + 1, .sort _, _, _, _, h, _ | _ + 1, .const _ _, _, _, _, h, _
-  | _ + 1, .app _ _, _, _, _, h, _ | _ + 1, .forallE _ _, _, _, _, h, _
-  | _ + 1, .letE _ _ _, _, _, _, h, _ | _ + 1, .lit _, _, _, _, h, _
-  | _ + 1, .proj _ _ _, _, _, _, h, _ => nomatch h
-
-theorem readLamBs_params (m : EnvModel V env) {ps : List Name} {ψ₁ ψ₂ : Name → Nat}
-    (hq : ∀ q ∈ ps, ψ₁ q = ψ₂ q) :
-    ∀ (j : Nat) (bs : List Expr),
-      (∀ b ∈ bs, lpDefF ps b = true) →
-      readLamBs m.acval env ψ₁ j bs = readLamBs m.acval env ψ₂ j bs
-  | _, [], _ => rfl
-  | j, b :: bs, h => by
-    have h1 := h b List.mem_cons_self
-    simp only [readLamBs]
-    rw [denote_params_extF m hq _ _ h1,
-      readLamBs_params m hq (j + 1) bs (fun b' hb' => h b' (List.mem_cons_of_mem _ hb'))]
-
-/-- **The `ih` terms are level-parametric** at the stored rule's
-footprint. -/
-theorem genIhsAV_params (m : EnvModel V env) {out : List (ConstantVal × TargetMajor × List Expr)}
-    {g : ClassGen} {rd : ClassRead} {K c j : Nat} {ps : List Name} {ψ₁ ψ₂ : Name → Nat}
-    (hq : ∀ q ∈ ps, ψ₁ q = ψ₂ q) (hlp : lpDefF ps (tgtRhsOf out c j) = true) :
-    genIhsR m.acval env K out g rd ψ₁ c j = genIhsR m.acval env K out g rd ψ₂ c j := by
-  unfold genIhsR genIhdR
-  simp only [List.map_map]
-  refine List.map_congr_left fun l _ => ?_
-  simp only [Function.comp_apply]
-  -- the pieces carry the footprint
-  have hargs : ∀ k, lpDefF ps ((genRuleArgs out (g.pre.length + (genCtorAt g rd c j).nF) c j).getD
-      k default) = true := by
-    intro k
-    unfold genRuleArgs
-    cases ho : openLamsM (g.pre.length + (genCtorAt g rd c j).nF) (tgtRhsOf out c j) 0 with
-    | none => rfl
-    | some o =>
-      obtain ⟨-, hr⟩ := openLamsM_lp _ (bs := o.1) (r := o.2) (by rw [ho]) hlp
-      simp only [Option.map_some, Option.getD_some]
-      rw [List.getD_eq_getElem?_getD]
-      cases hk : o.2.getAppArgs[k]? with
-      | none => rfl
-      | some a => exact lpDefF_getAppArgs hr a (List.mem_of_getElem? hk)
-  have hA := hargs ((genCtorAt g rd c j).nF + l)
-  generalize (genRuleArgs out (g.pre.length + (genCtorAt g rd c j).nF) c j).getD
-    ((genCtorAt g rd c j).nF + l) default = A at hA ⊢
-  generalize ((genCtorAt g rd c j).recs.getD l default).2.2 = tele
-  obtain ⟨bs, call, hbc, hbs, hcall⟩ : ∃ (bs : List Expr) (call : Expr),
-      (openLamsM tele A (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], default)
-        = (bs, call) ∧
-      (∀ b ∈ bs, lpDefF ps b = true) ∧
-      lpDefF ps call = true := by
-    cases ho : openLamsM tele A (g.pre.length + (genCtorAt g rd c j).nF) with
-    | none => exact ⟨[], default, rfl, (fun b hb => nomatch hb), rfl⟩
-    | some o =>
-      obtain ⟨h1, h2⟩ := openLamsM_lp tele (bs := o.1) (r := o.2) (by rw [ho]) hA
-      exact ⟨o.1, o.2, rfl, h1, h2⟩
-  have hcargs : ∀ a ∈ call.getAppArgs.drop g.pre.length, lpDefF ps a = true :=
-    fun a ha => lpDefF_getAppArgs hcall a (List.mem_of_mem_drop ha)
-  simp only [hbc]
-  rw [readLamBs_params m hq _ bs hbs]
-  congr 3
-  congr 1
-  · refine List.map_congr_left fun a ha => ?_
-    rw [denote_params_extF m hq _ _ (hcargs a ((List.dropLast_sublist _).subset ha))]
-  · refine congrArg (·.getD default) (denote_params_extF m hq _ _ ?_)
-    cases hl : (call.getAppArgs.drop g.pre.length).getLast? with
-    | none => rw [List.getLastD_eq_getLast?, hl]; rfl
-    | some a =>
-      rw [List.getLastD_eq_getLast?, hl]
-      exact hcargs a (List.mem_of_getLast? hl)
-
-end Params
-
-/-! ## 9. The residue: the stored rule's body at the `ih` values
-
-At a frame of prefix and field values, the stored rule's body reads as
-the minor premise applied to the fields and to its `ih` λs, and each
-`ih` λ — its callee's recursor constant read as the callee's leaf — reads
-as the generated `ih` term `genIhAV` at the chain frame whose components
-are the leaves: the same telescope and arguments, the head a variable
-of the same value. -/
-
-section Residue
-
-variable {V : Type w} [SetTheory V]
-
-theorem denoteSpine_map {acval : Name → (Name → Nat) → Term} {env : Env}
-    {φ : Name → Nat} {d : Nat} :
-    ∀ {as : List Expr} {vs : List Term}, DenoteSpine acval env φ d as vs →
-      vs = as.map (fun a => (denote acval env φ d a).getD default)
-  | _, _, .nil => rfl
-  | _, _, .cons ha hs => by rw [denoteSpine_map hs, List.map_cons, ha]; rfl
-
-/-- **Two λ-towers over the same telescope and arguments**, their heads
-of the same value along every spine of the telescope's length, read
-alike at frames agreeing below the telescope's base. -/
-theorem interp_lamsApp_congr {h1 h2 : Term} {args : List Term} :
-    ∀ (tele : List Term) {D : Nat} {σ σ' : Nat → V},
-      DomsBelow D tele → (∀ e ∈ args, Term.bvarsBelow (D + tele.length) e) →
-      (∀ i, i < D → σ i = σ' i) →
-      (∀ bs : List V, bs.length = tele.length →
-        interp V (consList bs σ) h1 = interp V (consList bs σ') h2) →
-      interp V σ (mkLamsAV tele (Term.mkAppN h1 args))
-        = interp V σ' (mkLamsAV tele (Term.mkAppN h2 args))
-  | [], D, σ, σ', _, hargs, hag, hh => by
-    simp only [mkLamsAV, interp_mkAppN]
-    have h0 := hh [] rfl
-    simp only [consList_nil] at h0
-    rw [h0]
-    have hmap : args.map (interp V σ) = args.map (interp V σ') :=
-      List.map_congr_left fun e he =>
-        interp_congr_below V e D σ σ' (by simpa using hargs e he) hag
-    rw [← List.foldl_map, ← List.foldl_map (f := interp V σ'), hmap]
-  | A :: tele, D, σ, σ', hT, hargs, hag, hh => by
-    show lamV (interp V σ A) (fun x => interp V (cons x σ) _)
-      = lamV (interp V σ' A) (fun x => interp V (cons x σ') _)
-    rw [← interp_congr_below V A D σ σ' hT.1 hag]
-    refine lamV_congr fun x _ => ?_
-    refine interp_lamsApp_congr tele (D := D + 1) hT.2 (fun e he => ?_) (fun i hi => ?_)
-      (fun bs hbs => ?_)
-    · have := hargs e he
-      simpa [Nat.add_assoc, Nat.add_comm 1 tele.length] using this
-    · cases i with
-      | zero => rfl
-      | succ i => exact hag i (by omega)
-    · have := hh (x :: bs) (by simp [hbs])
-      simpa [consList_cons] using this
-
-theorem map_dropLast_getLastD {α β : Type} (f : α → β) (d : α) (l : List α) (hne : l ≠ []) :
-    l.dropLast.map f ++ [f (l.getLastD d)] = l.map f := by
-  have h1 := List.dropLast_concat_getLast hne
-  rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast hne, Option.getD_some]
-  conv => rhs; rw [← h1]
-  simp
-
-theorem denote_const_depth {acval : Name → (Name → Nat) → Term} {env : Env}
-    {φ : Name → Nat} (d : Nat) (n : Name) (us : List Level) :
-    denote acval env φ d (.const n us) = denote acval env φ 0 (.const n us) := by
-  simp only [denote]
-
-theorem readLamBs_cross {env₁ env₂ : Env} {acv₁ acv₂ : Name → (Name → Nat) → Term}
-    {ψ : Name → Nat} {P : Expr → Prop}
-    (hcross : ∀ (d : Nat) (e : Expr), P e →
-      denote acv₁ env₁ ψ d e = denote acv₂ env₂ ψ d e) :
-    ∀ (j : Nat) (bs : List Expr), (∀ b ∈ bs, P b) →
-      readLamBs acv₁ env₁ ψ j bs = readLamBs acv₂ env₂ ψ j bs
-  | _, [], _ => rfl
-  | j, b :: bs, h => by
-    simp only [readLamBs]
-    rw [hcross j b (h b List.mem_cons_self),
-      readLamBs_cross hcross (j + 1) bs (fun b' hb' => h b' (List.mem_cons_of_mem _ hb'))]
-
-open ConLeche (ScB) in
-/-- **One `ih` λ of the stored rule, valued**: read with its callee's
-recursor constant as a closed term of value `a t'`, it has the value of
-the generated `ih` term `genIhAV` at a chain frame agreeing below the
-rule's frame and holding `a t'` at the callee's chain position. -/
-theorem genIh_value {envC : Env} (m : EnvModel V envC) {acv : Name → (Name → Nat) → Term}
-    {env₃ : Env} {ψ : Name → Nat}
-    (hcross : ∀ (d : Nat) (e : Expr), CBNF envC e →
-      denote m.acval envC ψ d e = denote acv env₃ ψ d e)
-    {D rP tele K t' : Nat} {a : Nat → V} {argE : Expr}
-    {bl : List Expr} {call : Expr}
-    (hop : openLamsM tele argE D = some (bl, call)) (hsc : ScB D argE)
-    (hfreeL : (∀ b ∈ bl, CBNF envC b) ∧
-      ∀ e ∈ call.getAppArgs.drop rP, CBNF envC e)
-    {rn : Name} {rlvls : List Level} (hfn : call.getAppFn = .const rn rlvls)
-    (hlenc : rP < call.getAppArgs.length)
-    (hpv : ∀ k, k < rP → ∃ T, call.getAppArgs[k]? = some (.fvar k T)) (hrPD : rP ≤ D)
-    (hD : 0 < D) {L0 : Term} (hL0 : denote acv env₃ ψ 0 (.const rn rlvls) = some L0)
-    (hL0v : ∀ ρ' : Nat → V, interp V ρ' L0 = a t')
-    {L : Term} (hL : denote acv env₃ ψ D argE = some L)
-    {σ σc : Nat → V} (hag : ∀ i, i < D → σ i = σc i) (hσc : σc (D + (K - 1 - t')) = a t') :
-    interp V σ L = interp V σc (genIhAV K rP D (t', readLamBs m.acval envC ψ D bl,
-      (call.getAppArgs.drop rP).dropLast.map
-        (fun e => (denote m.acval envC ψ (D + bl.length) e).getD default),
-      (denote m.acval envC ψ (D + bl.length) ((call.getAppArgs.drop rP).getLastD default)).getD
-        default)) := by
-  obtain ⟨C, hC, rfl, -⟩ := denote_openLamsM tele hop hL
-  obtain ⟨hbsS, hcallS⟩ := openLamsM_scoped tele hop hsc
-  have hbl := openLamsM_length tele hop
-  rw [← hbl] at hcallS
-  rw [readLamBs_cross hcross D bl hfreeL.1]
-  -- the call, read
-  have hcallE : call = Expr.mkAppN (.const rn rlvls) call.getAppArgs := by
-    rw [← hfn]; exact (Expr.mkAppN_getApp call).symm
-  rw [hcallE] at hC
-  obtain ⟨fa, vs, hfa, hvs, rfl⟩ := denote_mkAppN_inv hC
-  rw [denote_const_depth, hL0] at hfa
-  obtain rfl := Option.some.inj hfa.symm
-  have hvsE := denoteSpine_map hvs
-  -- the arguments: the prefix variables, then the rest
-  have hsplit : call.getAppArgs = call.getAppArgs.take rP ++ call.getAppArgs.drop rP := (List.take_append_drop rP call.getAppArgs).symm
-  have hpref : (call.getAppArgs.take rP).map
-      (fun e => (denote acv env₃ ψ (D + tele) e).getD default)
-      = prefVarsAV rP (D - rP + (readLamBs acv env₃ ψ D bl).length) := by
-    rw [readLamBs_length, hbl]
-    refine List.ext_getElem (by simp [prefVarsAV]; omega) fun k hk hk' => ?_
-    simp only [List.length_map, List.length_take] at hk
-    obtain ⟨T, hT⟩ := hpv k (by omega)
-    simp only [List.getElem_map, List.getElem_take, prefVarsAV, List.getElem_range]
-    have : call.getAppArgs[k] = .fvar k T := by
-      rw [List.getElem?_eq_some_iff] at hT; exact hT.2
-    rw [this]
-    simp only [denote, Option.getD_some, Term.bvar.injEq]
-    omega
-  have hrest : (call.getAppArgs.drop rP).map
-      (fun e => (denote acv env₃ ψ (D + tele) e).getD default)
-      = (call.getAppArgs.drop rP).map
-      (fun e => (denote m.acval envC ψ (D + bl.length) e).getD default) := by
-    rw [hbl]
-    exact List.map_congr_left fun e he => by rw [hcross _ e (hfreeL.2 e he)]
-  have hne : call.getAppArgs.drop rP ≠ [] := by
-    intro h0; have := congrArg List.length h0; simp at this; omega
-  have hargsE : vs = prefVarsAV rP (D - rP + (readLamBs acv env₃ ψ D bl).length) ++
-      ((call.getAppArgs.drop rP).dropLast.map
-        (fun e => (denote m.acval envC ψ (D + bl.length) e).getD default) ++
-      [(denote m.acval envC ψ (D + bl.length) ((call.getAppArgs.drop rP).getLastD default)).getD
-        default]) := by
-    rw [hvsE, hsplit, List.map_append, hpref, hrest, List.take_append_drop,
-      map_dropLast_getLastD _ _ _ hne]
-  rw [hargsE]
-  simp only [genIhAV]
-  refine interp_lamsApp_congr _ (D := D) ?_ ?_ hag ?_
-  · rw [← readLamBs_cross hcross D bl hfreeL.1]
-    exact readLamBs_below m D bl hbsS hD
-  · intro e he
-    simp only [readLamBs_length] at he ⊢
-    rcases List.mem_append.mp he with he | he
-    · obtain ⟨l, hl, rfl⟩ := List.mem_map.mp he
-      rw [List.mem_range] at hl
-      show _ < _
-      omega
-    · rcases List.mem_append.mp he with he | he
-      · obtain ⟨b, hb, rfl⟩ := List.mem_map.mp he
-        exact readD_below' m (Or.inl (ConLeche.ScB.getAppArgs hcallS b
-          (List.mem_of_mem_drop ((List.dropLast_sublist _).subset hb)))) (by omega)
-      · simp only [List.mem_singleton] at he
-        subst he
-        refine readD_below' m ?_ (by omega)
-        cases hl : (call.getAppArgs.drop rP).getLast? with
-        | none => right; rw [List.getLastD_eq_getLast?, hl]; rfl
-        | some b =>
-          left
-          rw [List.getLastD_eq_getLast?, hl]
-          exact ConLeche.ScB.getAppArgs hcallS b (List.mem_of_mem_drop (List.mem_of_getLast? hl))
-  · intro bs hbs
-    simp only [readLamBs_length] at hbs ⊢
-    rw [hL0v, interp_bvar,
-      show D + bl.length + (K - 1 - t') = (D + (K - 1 - t')) + bs.length by omega,
-      consList_apply_add, hσc]
-
-theorem denoteSpine_some {acval : Name → (Name → Nat) → Term} {env : Env}
-    {φ : Name → Nat} {d : Nat} :
-    ∀ {as : List Expr} {vs : List Term}, DenoteSpine acval env φ d as vs →
-      ∀ a ∈ as, ∃ v, denote acval env φ d a = some v
-  | _, _, .nil => fun a ha => nomatch ha
-  | _, _, .cons ha hs => fun a' ha' => by
-    rcases List.mem_cons.mp ha' with rfl | ha'
-    · exact ⟨_, ha⟩
-    · exact denoteSpine_some hs a' ha'
-
-/-- **The stored rule's `ih` pieces name no recursor**: the telescope
-domains and the call's arguments past the prefix of every `ih` λ of the
-stored rule resolve at the constructors' environment. -/
-@[expose] def GenIhFree (env : Env) (out : List (ConstantVal × TargetMajor × List Expr))
-    (g : ClassGen) (rd : ClassRead) (c j : Nat) : Prop :=
-  ∀ l, l < (genCtorAt g rd c j).recs.length →
-    ∀ (bl : List Expr) (call : Expr),
-      openLamsM ((genCtorAt g rd c j).recs.getD l default).2.2
-          ((genRuleArgs out (g.pre.length + (genCtorAt g rd c j).nF) c j).getD
-            ((genCtorAt g rd c j).nF + l) default)
-          (g.pre.length + (genCtorAt g rd c j).nF) = some (bl, call) →
-        (∀ b ∈ bl, CBNF env b) ∧
-          ∀ e ∈ call.getAppArgs.drop g.pre.length, CBNF env e
-
-end Residue
-
-section ResidueRun
-
-variable {V : Type w} [SetTheory V]
-variable {mode : CheckMode} {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
-  {nb : Bool} {pos : ConLeche.NestState} {formers : List ConstantVal} {block : List ConstantInfo}
-  {memberCtors : List (List (ConstantVal × Nat))} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-open ConLeche (ScB ClassGenScoped)
-
-set_option maxHeartbeats 2000000 in
-/-- **The residue at the generated rule**: at a frame of prefix and field
-values, the body of the stored rule's reading is the generated residue
-`genRbAV` at the generated `ih` terms' values at the chain frame whose
-components are the callees' values — given that every callee's recursor
-constant reads as a closed term of its chain component's value
-(`hcallee`), the readings of the constructors' environment cross to the
-reading's (`hcross`) and the `ih` pieces name no recursor (`hfree`). -/
-theorem genRule_residue {envC : Env} (m : EnvModel V envC)
-    (R : GenRecRun mode F fe₁ env₁ fe p nb pos block out)
-    (hg : ClassGenScoped R.g)
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
-    (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs)
-    {acv : Name → (Name → Nat) → Term} {env₃ : Env} {ψ : Name → Nat}
-    (hcross : ∀ (d : Nat) (e : Expr), CBNF envC e →
-      denote m.acval envC ψ d e = denote acv env₃ ψ d e)
-    (hfree : GenIhFree envC out R.g R.rd j i)
-    {K : Nat} {a : Nat → V}
-    (hcallee : ∀ (t : Nat) (rn : Name), ConLeche.classRecOf R.rd.recCls R.cvGs t = some rn →
-      genRecIdx R.rd t < K ∧ ∃ L0, denote acv env₃ ψ 0 (.const rn (r.1.levelParams.map .param))
-        = some L0 ∧ ∀ ρ' : Nat → V, interp V ρ' L0 = a (genRecIdx R.rd t))
-    {Ra : Term} (hRa : denote acv env₃ ψ 0 rhs = some Ra)
-    {lds : List Term} {A : Term} (hlam : Ra = mkLamsAV lds A)
-    (hlen : lds.length = p.rulePrefixAt j + ctor.2)
-    {ρ : Nat → V} {pref fields : List V} (hpl : pref.length = p.rulePrefixAt j)
-    (hfl : fields.length = ctor.2) :
-    interp V (consList (pref ++ fields) ρ) A
-      = interp V (consList ((genIhsR m.acval envC K out R.g R.rd ψ j i).map
-          (interp V (consList (pref ++ fields) (chainFrame K a ρ))))
-          (consList (pref ++ fields) ρ)) (genRbAV R.g R.rd j i) := by
-  obtain ⟨cls, x, -, -, hc, hrP, -, -, -, -, -, -, -, -, hcx, hnF, hxmem, hrhsE, hcl, -, -,
-    hsl0⟩ := genFrameAt R hg hr hctor hrhs
-  obtain ⟨-, cls2, x2, gen, -, hc2, -, -, -, -, hx2, -, -, -, -, hgen, ⟨RR⟩⟩ :=
-    genRuleAt R hr hctor hrhs
-  have hcc : cls2 = cls := Option.some.inj (hc2.symm.trans hc)
-  subst cls2
-  have hgc : genClsOf R.rd j = cls := by simp [genClsOf, List.getD_eq_getElem?_getD, hc]
-  have hxx : x2 = x := by
-    rw [← hcx, genCtorAt, hgc, List.getD_eq_getElem?_getD, hx2]; rfl
-  subst x2
-  obtain ⟨hpl0, -⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
-  obtain ⟨_fvs, _res, _ws, s, bs, body, -, -, hslot, hsl, hop, -, ⟨T, hfn⟩, hlenB, hfields, hihs⟩ :=
-    genRule_shapeD hg hxmem hgen RR.hout
-  -- the frame's depth
-  have hD : R.g.pre.length + x.nF = p.rulePrefixAt j + ctor.2 := by rw [hrP, hnF]
-  have hDpos : 0 < R.g.pre.length := by omega
-  obtain ⟨C, hC, hRaE, -⟩ := denote_openLamsM _ hop hRa
-  obtain ⟨-, rfl⟩ := mkLamsAV_length_inj (by rw [hlen, readLamBs_length, openLamsM_length _ hop, hD])
-      (hlam ▸ hRaE)
-  rw [Nat.zero_add] at hC
-  have hbE : body = Expr.mkAppN (.fvar (R.g.nP + s) T) body.getAppArgs := by
-    rw [← hfn]; exact (Expr.mkAppN_getApp body).symm
-  rw [hbE] at hC
-  obtain ⟨fa, vs, hfa, hvs, rfl⟩ := denote_mkAppN_inv hC
-  simp only [denote, Option.some.injEq] at hfa
-  subst hfa
-  have hvsE := denoteSpine_map hvs
-  have hvsS := denoteSpine_some hvs
-  -- the body scoped (the stored rule is closed)
-  obtain ⟨-, hbodyS⟩ := openLamsM_scoped _ hop hcl
-  rw [Nat.zero_add] at hbodyS
-  -- the frames
-  have hspl : (pref ++ fields).length = R.g.pre.length + x.nF := by
-    rw [List.length_append, hpl, hfl, hrP, hnF]
-  have hag : ∀ k, k < R.g.pre.length + x.nF →
-      consList (pref ++ fields) ρ k = consList (pref ++ fields) (chainFrame K a ρ) k := by
-    intro k hk
-    rw [consList_getD_of_lt _ _ _ (by omega), consList_getD_of_lt _ _ _ (by omega)]
-  -- the minor's position
-  have hms : genMinorSlot R.g R.rd j i = s := by
-    have h1 : genMinorSlot R.g R.rd j i = (genSlotOf R.g cls x.cv.name).getD 0 := by
-      unfold genMinorSlot genSlotOf
-      rw [hgc, hcx]
-      congr 1
-    rw [h1, hslot]; rfl
-  have hRb : genRbAV R.g R.rd j i = genRb0 pref.length (R.g.nP + s) fields.length
-      ((genIhsR m.acval envC K out R.g R.rd ψ j i).map
-        (interp V (consList (pref ++ fields) (chainFrame K a ρ)))).length := by
-    rw [genRbAV, hms, hcx, List.length_map, genIhsR, List.length_map, genIhdAV_length, hcx,
-      hpl, hfl, hrP, hnF]
-  rw [hRb, interp_genRb0 (by rw [hpl, hrP]; omega)]
-  rw [interp_mkAppN, ← List.foldl_map]
-  -- the head: the minor
-  have hhead : interp V (consList (pref ++ fields) ρ)
-      (.bvar (R.g.pre.length + x.nF - 1 - (R.g.nP + s))) = pref.getD (R.g.nP + s) pt := by
-    rw [interp_bvar, consList_getD_of_lt _ _ _ (by rw [hspl]; omega), hspl,
-      show R.g.pre.length + x.nF - 1 - (R.g.pre.length + x.nF - 1 - (R.g.nP + s)) = R.g.nP + s
-        by omega, List.getD_eq_getElem?_getD, List.getElem?_append_left (by rw [hpl, hrP]; omega),
-      ← List.getD_eq_getElem?_getD]
-  rw [hhead]
-  congr 1
-  -- the arguments: the fields, then the `ih` values
-  rw [hvsE, List.map_map]
-  refine List.ext_getElem (by simp [hlenB, hfl, genIhsR, genIhdAV_length, hcx, hnF])
-    fun k hk hk' => ?_
-  simp only [List.length_map] at hk
-  rw [hlenB] at hk
-  simp only [List.getElem_map, Function.comp_apply]
-  rcases Nat.lt_or_ge k x.nF with hkF | hkF
-  · -- a field
-    obtain ⟨T', hT'⟩ := hfields k hkF
-    have hbk : body.getAppArgs[k] = .fvar (R.g.pre.length + k) T' :=
-      (List.getElem?_eq_some_iff.mp hT').2
-    rw [hbk, List.getElem_append_left (by rw [hfl, ← hnF]; exact hkF)]
-    simp only [denote, Option.getD_some, interp_bvar]
-    rw [consList_getD_of_lt _ _ _ (by rw [hspl]; omega), hspl,
-      show R.g.pre.length + x.nF - 1 - (R.g.pre.length + x.nF - 1 - (R.g.pre.length + k))
-        = pref.length + k by rw [hpl, hrP]; omega,
-      List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
-      Nat.add_sub_cancel_left, List.getElem?_eq_getElem (by rw [hfl, ← hnF]; exact hkF)]
-    rfl
-  · -- an `ih`
-    obtain ⟨l, rfl⟩ : ∃ l, k = x.nF + l := ⟨k - x.nF, by omega⟩
-    have hl : l < x.recs.length := by have := hlenB; omega
-    obtain ⟨q, hq⟩ : ∃ q, x.recs[l]? = some q := ⟨_, List.getElem?_eq_getElem hl⟩
-    obtain ⟨rn, -, -, bl, call, hrn, -, hop2, hfn2, hlenc, hpv, -⟩ := hihs l q hq
-    have hargE : body.getAppArgs.getD (x.nF + l) default = body.getAppArgs[x.nF + l] := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem]; rfl
-    rw [hargE] at hop2
-    obtain ⟨L, hL⟩ := hvsS _ (List.getElem_mem (by rw [hlenB]; omega))
-    rw [hL, Option.getD_some]
-    -- the generated rule's arguments are the stored rule's
-    have hgra : genRuleArgs out (R.g.pre.length + x.nF) j i = body.getAppArgs := by
-      rw [genRuleArgs, hrhsE, hop]; rfl
-    have hqd : x.recs.getD l default = q := by
-      rw [List.getD_eq_getElem?_getD, hq]; rfl
-    obtain ⟨hK, L0, hL0, hL0v⟩ := hcallee q.2.1 rn hrn
-    have hfreeL := hfree l (by rw [hcx]; exact hl) bl call (by
-      rw [hcx, hgra, hqd, hargE]; exact hop2)
-    have hsc : ScB (R.g.pre.length + x.nF) body.getAppArgs[x.nF + l] :=
-      ConLeche.ScB.getAppArgs hbodyS _ (List.getElem_mem _)
-    have hv := genIh_value m hcross (K := K) (t' := genRecIdx R.rd q.2.1) (a := a) hop2 hsc
-      hfreeL hfn2 hlenc hpv (by omega) (by omega) hL0 hL0v hL hag (by
-        rw [show R.g.pre.length + x.nF + (K - 1 - genRecIdx R.rd q.2.1)
-          = (K - 1 - genRecIdx R.rd q.2.1) + (pref ++ fields).length by rw [hspl]; omega,
-          consList_apply_add, chainFrame_apply hK])
-    rw [hv, List.getElem_append_right (by rw [hfl, ← hnF]; omega)]
-    simp only [genIhsR, List.getElem_map, genIhdR, List.getElem_range, hcx, hfl, ← hnF,
-      Nat.add_sub_cancel_left, hgra, hqd, hargE, hop2, Option.getD_some]
-end ResidueRun
-
-/-! ## 10. `hdataS`: the rule contract at every fired pair -/
-
-section DataS
-
-variable {V : Type w} [SetTheory V]
-
-theorem stripLams_length' :
-    ∀ (n : Nat) {e : Expr} {bs : List Expr} {b : Expr},
-      e.stripLams n = some (bs, b) → bs.length = n
-  | 0, e, bs, b, h => by
-    simp only [Expr.stripLams, Option.some.injEq, Prod.mk.injEq] at h
-    rw [← h.1]; rfl
-  | n + 1, .lam dom body, bs, b, h => by
-    simp only [Expr.stripLams] at h
-    cases hs : body.stripLams n with
-    | none => rw [hs] at h; exact nomatch h
-    | some q =>
-      rw [hs] at h
-      simp only [Option.map_some, Option.some.injEq] at h
-      rw [← (Prod.mk.inj h).1, List.length_cons, stripLams_length' n (bs := q.1) (b := q.2)
-        (by rw [hs])]
-  | _ + 1, .bvar _, _, _, h | _ + 1, .fvar _ _, _, _, h | _ + 1, .sort _, _, _, h
-  | _ + 1, .const _ _, _, _, h | _ + 1, .app _ _, _, _, h | _ + 1, .forallE _ _, _, _, h
-  | _ + 1, .letE _ _ _, _, _, h | _ + 1, .lit _, _, _, h | _ + 1, .proj _ _ _, _, _, h => by
-    simp [Expr.stripLams] at h
-
-/-- The opened domains of a λ-telescope whose stripped domains name only
-constants of `env` name only constants of `env`. -/
-theorem openLamsM_constsBound {env : Env} :
-    ∀ (n : Nat) {e : Expr} {j : Nat} {rbs bs : List Expr} {b r : Expr},
-      e.stripLams n = some (rbs, b) → (∀ q ∈ rbs, ConstsBound env q) →
-      openLamsM n e j = some (bs, r) → ∀ q ∈ bs, ConstsBound env q
-  | 0, e, j, rbs, bs, b, r, _, _, ho, q, hq => by
-    simp only [openLamsM, Option.some.injEq, Prod.mk.injEq] at ho
-    rw [← ho.1] at hq; exact nomatch hq
-  | n + 1, .lam dom body, j, rbs, bs, b, r, hs, hrbs, ho, q, hq => by
-    simp only [Expr.stripLams] at hs
-    cases hs' : body.stripLams n with
-    | none => rw [hs'] at hs; exact nomatch hs
-    | some p =>
-      rw [hs'] at hs
-      simp only [Option.map_some, Option.some.injEq] at hs
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs
-      simp only [openLamsM] at ho
-      cases hi : openLamsM n (body.instantiate1 (.fvar j dom)) (j + 1) with
-      | none => rw [hi] at ho; exact nomatch ho
-      | some o =>
-        rw [hi] at ho
-        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at ho
-        rw [← ho.1] at hq
-        have hdom : ConstsBound env dom := hrbs dom List.mem_cons_self
-        rcases List.mem_cons.mp hq with rfl | hq
-        · exact hdom
-        · have hsome := Expr.stripLams_instantiate1_isSome (v := .fvar j dom) n 0 (e := body)
-            (by rw [hs']; rfl)
-          obtain ⟨p', hp'⟩ := Option.isSome_iff_exists.mp hsome
-          have heq := Expr.stripLams_instantiate1_eq n 0 hs' hp'
-          refine openLamsM_constsBound n (e := body.instantiate1 (.fvar j dom))
-            (rbs := p'.1) (b := p'.2) hp' (fun q' hq' => ?_) (by rw [hi]) q hq
-          obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hq'
-          obtain ⟨b0, hb0⟩ : ∃ b0, p.1[k]? = some b0 := ⟨_, List.getElem?_eq_getElem (by
-            have h1 := stripLams_length' _ hs'
-            have h2 := stripLams_length' _ hp'
-            omega)⟩
-          rw [heq.2 k b0 p'.1[k] hb0 (List.getElem?_eq_getElem hk)]
-          exact ConstsBound.instantiate1 (by simpa using hdom) _ _
-            (hrbs b0 (List.mem_cons_of_mem _ (List.mem_of_getElem? hb0)))
-  | _ + 1, .bvar _, _, _, _, _, _, h, _, _, _, _ | _ + 1, .fvar _ _, _, _, _, _, _, h, _, _, _, _
-  | _ + 1, .sort _, _, _, _, _, _, h, _, _, _, _ | _ + 1, .const _ _, _, _, _, _, _, h, _, _, _, _
-  | _ + 1, .app _ _, _, _, _, _, _, h, _, _, _, _
-  | _ + 1, .forallE _ _, _, _, _, _, _, h, _, _, _, _
-  | _ + 1, .letE _ _ _, _, _, _, _, _, h, _, _, _, _ | _ + 1, .lit _, _, _, _, _, _, h, _, _, _, _
-  | _ + 1, .proj _ _ _, _, _, _, _, _, h, _, _, _, _ => by simp [Expr.stripLams] at h
-
-theorem find?_range_extend {q : Nat → Bool} {n m r0 : Nat} (hnm : n ≤ m)
-    (h : (List.range n).find? q = some r0) : (List.range m).find? q = some r0 := by
-  obtain ⟨k, rfl⟩ : ∃ k, m = n + k := ⟨m - n, by omega⟩
-  rw [List.range_add, List.find?_append, h]; rfl
-
-section Callee
-
-variable {F : Nat} {fe₁ : FEnv} {env₁ : Env} {envC : Env} {pp : BlockShape}
-  {nb : Bool} {pos : ConLeche.NestState} {formers : List ConstantVal} {block : List ConstantInfo}
-  {memberCtors : List (List (ConstantVal × Nat))} {out : List (ConstantVal × TargetMajor × List Expr)}
-  {mpC : EnvModelM V envC}
-
-/-- **The callees' recursor constants read as their leaves**: the
-constant a generated rule calls at class `t` (`classRecOf`) is the
-family's recursor at position `genRecIdx rd t`, stored at the cons, read
-by the family's valuation as that position's leaf. -/
-theorem genHcallee
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block
-      out)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
-    (hnd : ((tgtRs out).map (·.1.name)).Nodup)
-    {s : (Name → Nat) → Nat} {eqs : (Name → Nat) → List Term}
-    {Rr : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → Bool × List ConLeche.RecRule}
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r)
-    (hleafCl : ∀ (ψ : Name → Nat) (q : Nat),
-      Term.Closed ((blockRecLeafAV mpC.base2.acval envC (tgtRs out) s eqs ψ q)))
-    {ψ : Name → Nat} {ρ : Nat → V} {a : Nat → V}
-    (hleaf : ∀ c', c' < (tgtRs out).length →
-      interp V ρ (blockRecLeafAV mpC.base2.acval envC (tgtRs out) s eqs ψ c') = a c') :
-    ∀ (t : Nat) (rn : Name), ConLeche.classRecOf R.rd.recCls R.cvGs t = some rn →
-      genRecIdx R.rd t < (tgtRs out).length ∧
-        ∃ L0, denote (blockRecAcv mpC.base2.acval envC (tgtRs out) s eqs)
-            (ConLeche.consBlockRecsR Rr pp 0 (tgtRs out) envC) ψ 0
-            (.const rn (r.1.levelParams.map .param)) = some L0 ∧
-          ∀ ρ' : Nat → V, interp V ρ' L0 = a (genRecIdx R.rd t) := by
-  intro t rn hrn
-  unfold ConLeche.classRecOf at hrn
-  obtain ⟨r0, hf, rfl⟩ := Option.map_eq_some_iff.mp hrn
-  have hr0 : r0 < R.cvGs.length := List.mem_range.mp (List.mem_of_find?_eq_some hf)
-  obtain ⟨hlenO, hallO⟩ := ConLeche.classRecsRulesOk_run R.hrules
-  obtain ⟨hlenG, hallG⟩ := ConLeche.classRecTysOk_run R.hcvGs
-  have hRC : R.cvGs.length ≤ R.rd.recCls.length := by
-    refine Nat.le_of_not_lt fun hlt => ?_
-    obtain ⟨c, -, hc, -, -⟩ := hallG R.rd.recCls.length _
-      (List.getElem?_eq_getElem (by omega))
-    have := (List.getElem?_eq_some_iff.mp hc).1
-    omega
-  have hK : (tgtRs out).length = R.cvGs.length := by
-    simp only [tgtRs, List.length_map, hlenO]; omega
-  have hidx : genRecIdx R.rd t = r0 := by
-    unfold genRecIdx
-    rw [find?_range_extend hRC hf]; rfl
-  rw [hidx]
-  refine ⟨by omega, ?_⟩
-  -- the stored recursor at `r0`
-  obtain ⟨c, hc⟩ : ∃ c, R.rd.recCls[r0]? = some c :=
-    ⟨_, List.getElem?_eq_getElem (by omega)⟩
-  obtain ⟨rhss, ho, -⟩ := hallO r0 R.cvGs[r0] c (List.getElem?_eq_getElem hr0) hc
-  have hr' : (tgtRs out)[r0]? = some (R.cvGs[r0], rhss, (R.g.cls.getD c default).nIdx,
-      (R.g.cls.getD c default).ctors) := by
-    simp only [tgtRs, List.getElem?_map, ho]; rfl
-  have hcv := ConLeche.recStage_cvFacts h
-  have hfind := find?_consBlockRecsR_at (R := Rr) (q := pp) (m := 0) hnd
-    (fun r₀ hr₀ => hcv r₀ hr₀) hr'
-  have hlps : R.cvGs[r0].levelParams = r.1.levelParams := recStage_lps h hr' hr
-  have hname : (R.cvGs.getD r0 default).name = R.cvGs[r0].name := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr0]; rfl
-  rw [hname]
-  have hread : denote (blockRecAcv mpC.base2.acval envC (tgtRs out) s eqs)
-      (ConLeche.consBlockRecsR Rr pp 0 (tgtRs out) envC) ψ 0
-      (.const R.cvGs[r0].name (r.1.levelParams.map .param))
-      = some (blockRecLeafAV mpC.base2.acval envC (tgtRs out) s eqs ψ r0) := by
-    simp only [denote, hfind, ConstantInfo.toConstantVal, List.length_map, hlps, ite_true,
-      Level.substFn_param_self, blockRecAcv]
-    rw [blockRecAcvOf_at hnd (by rw [List.getElem?_map, hr']; rfl)]
-  refine ⟨_, hread, fun ρ' => ?_⟩
-  rw [interp_closed (V := V) (hleafCl _ r0) _ ρ]
-  exact hleaf r0 (by omega)
-
-end Callee
-
-/-! ### The named premises of `hdataS` -/
-
-/-- **Bridge, prefix half**: at every stored rule and valuation, the
-stored rule's first `rP` λ-domains (opened) read as the recursor type's
-prefix domains (`blockRulePdomsAV`) — the rule and the type carry the
-same generated prefix. -/
-@[expose] def GenRulePrefRead (acval : Name → (Name → Nat) → Term) (envC : Env)
-    (p : BlockShape) (out : List (ConstantVal × TargetMajor × List Expr)) : Prop :=
-  ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-    (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),
-    r.2.2.2[i]? = some ctor → r.2.1[i]? = some rhs →
-    ∀ (ψ : Name → Nat) (bs : List Expr) (body : Expr),
-      openLamsM (p.rulePrefixAt j + ctor.2) rhs 0 = some (bs, body) →
-      (readLamBs acval envC ψ 0 bs).take (p.rulePrefixAt j)
-        = blockRulePdomsAV acval envC p (tgtRs out) ψ j
-
-/-- **Bridge, field half**: at every stored rule and valuation, the
-stored rule's field λ-domains (opened at the rule frame) read as the
-target frame's field domains `tgtFdomsAV` — the rule binds the declared
-fields at the class's instantiation, as generated. -/
-@[expose] def GenRuleFieldRead (acval : Name → (Name → Nat) → Term) (envC : Env)
-    (p : BlockShape) (out : List (ConstantVal × TargetMajor × List Expr)) : Prop :=
-  ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-    (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),
-    r.2.2.2[i]? = some ctor → r.2.1[i]? = some rhs →
-    ∀ (ψ : Name → Nat) (bs : List Expr) (body : Expr),
-      openLamsM (p.rulePrefixAt j + ctor.2) rhs 0 = some (bs, body) →
-      (readLamBs acval envC ψ 0 bs).drop (p.rulePrefixAt j)
-        = tgtFdomsAV p out acval envC ψ j i
-
-/-- **`BlockRuleDataB`'s three DATA conjuncts** (the class side's rows:
-the frame's fit, the index readings, the fired spine) at one pair, under
-the contract's premises. -/
-@[expose] def BlockRuleRows3 {envC : Env} (mpC : EnvModelM V envC)
-    (p : BlockShape) (nP : Nat)
-    (rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat)))
-    (pdoms0 : (Name → Nat) → Nat → List Term)
-    (fdoms0 es0 : (Name → Nat) → Nat → Nat → List Term)
-    (mk0 : (Name → Nat) → Nat → Nat → Term)
-    (ctorTy : (Name → Nat) → Term) (φ : Name → Nat) (j i : Nat)
-    (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat))
-    (ctor : ConstantVal × Nat) (rl : ConLeche.RecRule) : Prop :=
-  ∀ us : List Level, us.length = r.1.levelParams.length →
-      Level.eval (Level.substFn φ r.1.levelParams us)
-        (ConLeche.structElimLevel p.elim p.large) ≠ 0 →
-      ∀ (usj : List Level) (ρ : Nat → V) (xs ys : List Term) (restR restC : Term),
-        xs.length = p.majorIdxAt j →
-        ys.length = nP + ctor.2 →
-        usj.length = ctor.1.levelParams.length →
-        Level.substFn φ ctor.1.levelParams usj
-          = Level.substFn φ ctor.1.levelParams
-              (ConLeche.recFireComparands rl nP r.1.levelParams us ctor.1.levelParams []
-                (p.rulePrefixAt j)).1 →
-        (∀ y ∈ ys, WellDenoted V ρ y) →
-        (interp V ρ (Term.mkAppN
-            (mpC.base2.acval ctor.1.name (Level.substFn φ ctor.1.levelParams usj)) ys) = pt →
-          IotaIndexPin (V := V) ρ restC nP
-            (p.majorIdxAt j) (p.rulePrefixAt j) xs) →
-        TeleFitPA V ρ
-          (blockRecTyAV mpC.base2.acval envC rs (Level.substFn φ r.1.levelParams us) j)
-          (xs ++ [Term.mkAppN
-            (mpC.base2.acval ctor.1.name (Level.substFn φ ctor.1.levelParams usj)) ys]) restR →
-        TeleFitPA V ρ (ctorTy (Level.substFn φ ctor.1.levelParams usj)) ys restC →
-    SpineFit ρ (pdoms0 (Level.substFn φ r.1.levelParams us) j
-          ++ fdoms0 (Level.substFn φ r.1.levelParams us) j i)
-        ((xs.take (p.rulePrefixAt j)).map (interp V ρ)
-          ++ (ys.drop nP).map (interp V ρ)) ∧
-      (es0 (Level.substFn φ r.1.levelParams us) j i).map
-          (interp V (consList ((xs.take (p.rulePrefixAt j)).map (interp V ρ)
-            ++ (ys.drop nP).map (interp V ρ)) ρ))
-        = (xs.drop (p.rulePrefixAt j)).map (interp V ρ) ∧
-      interp V (consList ((xs.take (p.rulePrefixAt j)).map (interp V ρ)
-          ++ (ys.drop nP).map (interp V ρ)) ρ)
-          (mk0 (Level.substFn φ r.1.levelParams us) j i)
-        = interp V ρ (Term.mkAppN
-            (mpC.base2.acval ctor.1.name (Level.substFn φ ctor.1.levelParams usj)) ys)
-
-end DataS
-
-/-! ## 12. The skeleton's `ih` data ARE the stored rule's (kernel D1) -/
-
-section IhEq
-
-variable {mode : CheckMode} {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
-  {nb : Bool} {pos : ConLeche.NestState} {formers : List ConstantVal} {block : List ConstantInfo}
-  {memberCtors : List (List (ConstantVal × Nat))} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-open ConLeche (ScB ClassGenScoped)
-
-theorem readLamBs_eq_readOpened {acval : Name → (Name → Nat) → Term} {env : Env}
-    {ψ : Name → Nat} :
-    ∀ (j : Nat) (bl : List Expr) (xs : List Expr),
-      bl.length = xs.length →
-      (∀ (k : Nat) (b : Expr) (y : Expr), bl[k]? = some b → xs[k]? = some y →
-        Expr.ErasedEq b y.fvarTypeD) →
-      readLamBs acval env ψ j bl = readOpenedDoms acval env ψ j xs
-  | _, [], [], _, _ => rfl
-  | j, b :: bl, y :: xs, hl, h => by
-    have h1 := h 0 b y rfl rfl
-    simp only [readLamBs, readOpenedDoms, denote_erasedEq h1]
-    rw [readLamBs_eq_readOpened (j + 1) bl xs (by simpa using hl) (fun k b' y' hb hy =>
-      h (k + 1) b' y' (by simpa using hb) (by simpa using hy))]
-  | _, [], _ :: _, hl, _ => nomatch hl
-  | _, _ :: _, [], hl, _ => nomatch hl
-
-/-- **The skeleton's `ih` data (read off the generator's pieces) are the
-stored rule's** (`genIhdR`): the rule is stored as generated (kernel
-D1), and its `ih` λs open to the generator's pieces up to the
-annotations of free variables. -/
-theorem genIhdAV_eq_R (R : GenRecRun mode F fe₁ env₁ fe p nb pos block out)
-    (hg : ClassGenScoped R.g)
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
-    (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs)
-    (acval : Name → (Name → Nat) → Term) (env : Env) (ψ : Name → Nat) :
-    genIhdAV acval env R.g R.rd ψ j i
-      = genIhdR acval env out R.g R.rd ψ j i := by
-  obtain ⟨cls, x, -, -, hc, -, -, -, -, -, -, -, -, -, hcx, hnF, hxmem, hrhsE, -, -, -, -⟩ :=
-    genFrameAt R hg hr hctor hrhs
-  obtain ⟨_rc2, cls2, x2, gen, -, hc2, -, -, -, -, hx2, -, -, -, -, hgen, ⟨RR⟩⟩ :=
-    genRuleAt R hr hctor hrhs
-  have hcc : cls2 = cls := Option.some.inj (hc2.symm.trans hc)
-  subst cls2
-  have hgc : genClsOf R.rd j = cls := by simp [genClsOf, List.getD_eq_getElem?_getD, hc]
-  have hxx : x2 = x := by
-    rw [← hcx, genCtorAt, hgc, List.getD_eq_getElem?_getD, hx2]; rfl
-  subst x2
-  obtain ⟨fvs, res, ws, s, bs, body, hop0, hws, -, -, hop, -, -, hlenB, -, hihs⟩ :=
-    genRule_shapeD hg hxmem hgen RR.hout
-  have hgra : genRuleArgs out (R.g.pre.length + x.nF) j i = body.getAppArgs := by
-    rw [genRuleArgs, hrhsE, hop]; rfl
-  unfold genIhdAV genIhdR
-  simp only [hcx, hgra, hop0, hws, Option.map_some, Option.getD_some]
-  refine List.ext_getElem (by simp) fun l hl hl' => ?_
-  simp only [List.length_map, List.length_range] at hl hl'
-  obtain ⟨q, hq⟩ : ∃ q, x.recs[l]? = some q := ⟨_, List.getElem?_eq_getElem hl⟩
-  have hqE : x.recs[l] = q := (List.getElem?_eq_some_iff.mp hq).2
-  have hqd : x.recs.getD l default = q := by rw [List.getD_eq_getElem?_getD, hq]; rfl
-  obtain ⟨rn, xs, idx, bl, call, -, hparts, hop2, -, -, -, hbll, hbl, hdl, hpt⟩ := hihs l q hq
-  simp only [List.getElem_map, List.getElem_range, hqE, hqd, hparts, hop2, Option.getD_some]
-  rw [← readLamBs_eq_readOpened _ bl xs hbll (fun k b y hb hy => hbl k b y hb hy), hbll]
-  refine Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_))
-  · -- the index arguments
-    refine List.ext_getElem (by rw [List.length_map, List.length_map, List.length_dropLast, hdl]; rfl)
-      fun k hk hk' => ?_
-    simp only [List.length_map] at hk
-    simp only [List.getElem_map, List.getElem_dropLast]
-    have hz := hpt k _ idx[k] (List.getElem?_eq_getElem (by rw [hdl]; omega))
-      (by rw [List.getElem?_append_left hk]; exact List.getElem?_eq_getElem hk)
-    rw [denote_erasedEq hz]
-  · -- the applied field
-    obtain ⟨z, hz0⟩ : ∃ z, (call.getAppArgs.drop R.g.pre.length)[idx.length]? = some z :=
-      ⟨_, List.getElem?_eq_getElem (by rw [hdl]; omega)⟩
-    have hlast : (call.getAppArgs.drop R.g.pre.length).getLastD default = z := by
-      rw [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?, hdl,
-        show idx.length + 1 - 1 = idx.length by omega, hz0]; rfl
-    have hz := hpt idx.length z (Expr.mkAppN (fvs.getD q.1 default) xs) hz0
-      (by rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]; rfl)
-    rw [hlast, denote_erasedEq hz]
-
-theorem genIhsAV_eq_R (R : GenRecRun mode F fe₁ env₁ fe p nb pos block out)
-    (hg : ClassGenScoped R.g)
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
-    (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs)
-    (acval : Name → (Name → Nat) → Term) (env : Env) (K : Nat) (ψ : Name → Nat) :
-    genIhsAV acval env K R.g R.rd ψ j i
-      = genIhsR acval env K out R.g R.rd ψ j i := by
-  unfold genIhsAV genIhsR
-  rw [genIhdAV_eq_R R hg hr hctor hrhs]
-
-end IhEq
-
-/-! ## 13. The bridges, under D1 -/
-
-section Bridges
-
-variable {V : Type w} [SetTheory V]
-variable {F : Nat} {fe₁ : FEnv} {env₁ : Env} {envC : Env} {pp : BlockShape} {nb : Bool}
-  {pos : ConLeche.NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-open ConLeche (ScB ClassGenScoped)
-
-theorem closeTelescope_append' :
-    ∀ (A B : List Expr) (i : Nat) (body : Expr),
-      ConLeche.closeTelescope (A ++ B) i body
-        = ConLeche.closeTelescope A i (ConLeche.closeTelescope B (i + A.length) body)
-  | [], B, i, body => by simp [ConLeche.closeTelescope]
-  | d :: A, B, i, body => by
-    simp only [List.cons_append, ConLeche.closeTelescope]
-    rw [closeTelescope_append' A B (i + 1) body,
-      show i + 1 + A.length = i + (A.length + 1) by omega]
+/-! ## 3. The rows of one rule -/
+
+section Rows
+
+variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
+  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+
+/-- **The decoding at the rule frame** (the old `genRows3_mem`/`genRows3_out`): at a use of the
+rule with fitting spines and its constructor the class's `j`-th, either the constructor
+application is the class's injection of constructor `j` (below the class's constructor count)
+at the fields, the fields are a decoding fit at the recursor's index tuple and fit the declared
+field telescope (`x.tyD`) at the prefix; or the motive universe is `0` and the right-hand side
+lies in the recursor's body at the spine (`GenRuleRows`'s `Prop` route). -/
+@[expose] def GenRuleDec (M' Mc : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
+    (rd : ClassRead) {K : Nat} {nT : Nat → Nat} (Gm : (Name → Nat) → GenFam V Mc K nT)
+    (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
+  RuleSpine env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
+    ∀ j, (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
+      RecRule.ctor rl = (genCtorAt g rd c j).cv.name →
+      (j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c ∧
+        ctorApp M' φ rl usj ys =
+          (Gm (Level.assign cv.levelParams (lv φ us))).C.injX c j (ys.drop cnP) ∧
+        (Gm (Level.assign cv.levelParams (lv φ us))).C.fit (xs.take rP) c
+          ((Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP)) j (ys.drop cnP) ∧
+        FitsS (evalTele M' (Level.assign cv.levelParams (lv φ us)) (setFs σ₀ 0 (xs.take rP))
+          (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) (ys.drop cnP)) ∨
+      ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
+        (ParamsAgree M' φ cv us rl usj xs ys cnP mI rP →
+          appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+            (xs.take rP ++ ys.drop cnP) ∈ˢ
+          (Gm (Level.assign cv.levelParams (lv φ us))).B c
+            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys])))
+
+/-- **The `ih` data reads alike** at the recursors' model and the constructors' (the `ih`
+pieces name no recursor, `GenRuleFree`). -/
+@[expose] def GenRuleIhd (M' Mc : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
+    (rd : ClassRead) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) :
+    Prop :=
+  RuleSpine env₃ M' φ cv mI rP rl fun us _ xs ys cnP => ∀ j,
+    genIhd M' (Level.assign cv.levelParams (lv φ us)) g rd (xs.take rP) c j (ys.drop cnP) =
+      genIhd Mc (Level.assign cv.levelParams (lv φ us)) g rd (xs.take rP) c j (ys.drop cnP)
+
+/-- **Every `ih` call of the decoding fits its callee's telescope** (`GenRuleRows`'s `hih`):
+at the constructor `j` decoding the major at the recursor's indices. -/
+@[expose] def GenRuleCall (M' Mc : Name → List Nat → V) (env₃ : Env) {K : Nat} {nT : Nat → Nat}
+    (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
+    (rl : RecRule) (c : Nat) : Prop :=
+  RuleSpine env₃ M' φ cv mI rP rl fun us _ xs ys cnP => ∀ j,
+    j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c →
+    (Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP) ∈ˢ
+      (Gm (Level.assign cv.levelParams (lv φ us))).C.Is (xs.take rP) c →
+    (Gm (Level.assign cv.levelParams (lv φ us))).C.fit (xs.take rP) c
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP)) j (ys.drop cnP) →
+    ∀ q ∈ (Gm (Level.assign cv.levelParams (lv φ us))).ihd (xs.take rP) c j (ys.drop cnP),
+      q.t < K ∧ ∀ bs, FitsS q.tele bs →
+        FitsS ((Gm (Level.assign cv.levelParams (lv φ us))).T q.t)
+          (xs.take rP ++ q.is bs ++ [q.x bs])
+
+/-- **The stored right-hand side's application clauses** at the prefix and the fields. -/
+@[expose] def GenRuleOk (M' : Name → List Nat → V) (env₃ : Env) (φ : Name → Nat)
+    (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) : Prop :=
+  RuleSpine env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
+    ParamsAgree M' φ cv us rl usj xs ys cnP mI rP →
+    SpineOk (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
+      (xs.take rP ++ ys.drop cnP)
+
+/-- **`GenRuleRows` at a new rule, from the run and the four named rows** (see the module
+docstring): the leaf equation (`genRecM_leaf`), the shared prefix (`GenRecRun.prefix_eq`), the
+recursor spine's fit of the family's telescope (`genTypeRows`), the constructor's value in the
+recursors' model (it is stored before the cons), and the right-hand-side row
+(`appList_classGenRule` at the recursor leaves, `classRecOf_idx`). -/
+theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (hg : ClassGenScoped R.g) {tys : Nat → Expr}
+    (htys : ∀ c, c < out.length → tys c = (out.getD c default).1.type)
+    {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+    {hC : ∀ ψ, (genCls Mc ψ R.g R.rd DB Dc mc cvc).Ok Mc out.length}
+    {hS : ∀ ψ, (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).Split}
+    (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
+    {rules : List RecRule} (hn : envC.find? n = none)
+    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
+    {rl : RecRule} (hrl : rl ∈ rules)
+    (hdec : GenRuleDec (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+      Mc (consBlockRecsT pp 0 out envC) R.g R.rd (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+      φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
+    (hihd : GenRuleIhd (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+      Mc (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
+    (hih : GenRuleCall (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+      Mc (consBlockRecsT pp 0 out envC) (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+      φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
+    (hok : GenRuleOk (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+      (consBlockRecsT pp 0 out envC) φ cv mI rP rl) :
+    GenRuleRows (consBlockRecsT pp 0 out envC)
+      (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) Mc φ n cv mI
+      rP rl (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
+      ((out.map (·.1.name)).idxOf n) := by
+  -- the run at the recursor
+  obtain ⟨c, t, gty, hc, ht, hidx, htn, hci, hlps, -, hgty, hty, hok0⟩ := R.new_find hf hn
+  obtain ⟨rfl, rfl, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
+      recKExpected pp t.2.1 = isK ∧ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
+    injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
+  rw [hidx] at hdec hihd hih ⊢
+  obtain ⟨i, ctor, x, gen, -, -, hxi, hxcv, hxnF, hrc, -, hrr, -, hgen, -, ⟨RR⟩⟩ :=
+    R.rule_at ht hrl
+  obtain ⟨hrP, hmI⟩ := R.prefix_eq hg hc
+  obtain ⟨-, hnodup, -, -, hlpd, hres, -⟩ := ConLeche.classConstOk_inv hok0
+  have hxe : genCtorAt R.g R.rd c i = x := by
+    show (R.g.ctors.getD (R.rd.recCls.getD c 0) []).getD i default = x
+    rw [List.getD_eq_getElem?_getD, hxi]; rfl
+  have hnd : t.1.levelParams.Nodup := ConLeche.nodup_of_nameNodup hnodup
+  have hmem : n ∈ out.map (·.1.name) := List.mem_map.mpr ⟨t, List.mem_of_getElem? ht, htn⟩
+  have hfresh := genRun_names_fresh R
+  have hag : AgreeOn envC Mc (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
+      out pp) := agreeOn_recConsM hfresh
+  have htc : tys c = t.1.type := by rw [htys c hc, List.getD_eq_getElem?_getD, ht]; rfl
+  have hgty' : ConLeche.classGenRecTy R.g (genClsOf R.rd c) = some (tys c) := by
+    rw [htc, hty]; exact hgty
+  obtain ⟨s, hs, hsl⟩ := genRun_motive R (c := c) (by simpa [ConLeche.tgtRs] using hc)
+  have hpl := genRun_pre_length R hg
+  have hmot : genMotPos R.g (genClsOf R.rd c) < R.g.pre.length := by
+    show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0 < R.pre.length
+    rw [hs, hpl]; exact Nat.add_lt_add_left hsl _
+  have hresT : (tys c).constsResolve envC = true := by rw [htc]; exact hres
+  obtain ⟨-, hTE, -⟩ := genTypeRows (hS := hS) hag hg hgty' hmot hresT
+  intro us hus ψ TV rhs G
+  refine ⟨?_, hrP, ?_⟩
+  · show genRecM Mc (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
+      (fun ψ => (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).fam (hS ψ)) n (lv φ us) = _
+    rw [genRecM_leaf hmem, hidx, ← hlps]
+  intro cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub TVj hsp hpin hfit hfitj pre fs
+  have hxi' : (R.g.ctors.getD (genClsOf R.rd c) [])[i]? = some (genCtorAt R.g R.rd c i) := by
+    rw [hxe]; exact hxi
+  have hnm : RecRule.ctor rl = (genCtorAt R.g R.rd c i).cv.name := by rw [hxe, hxcv, hrc]
+  have hdec' :=
+    hdec us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i hxi' hnm
+  have hihd' := hihd us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
+  have hok' := hok us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
+  -- the recursor spine at the stored type, at the level assignment
+  have hfit' : FitsS (evalTele (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+      hS out pp) ψ σ₀ (genNT R.g R.rd c + 1) ρ₀ (tys c)) (xs ++ [ctorApp (genRecMS Mc
+      (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
+    have h := hfit
+    simp only [teleS] at h
+    rw [evalTele_instLevels_assign hus _ ρ₀ hlpd, hmI] at h
+    rw [htc]; exact h
+  have hpre : xs.take (pp.rulePrefixAt c) ++ xs.drop (pp.rulePrefixAt c) = xs :=
+    List.take_append_drop _ _
+  have hpreL : (xs.take (pp.rulePrefixAt c)).length = R.g.pre.length := by
+    rw [List.length_take, hxl, hmI, hrP]; omega
+  have hfitT : FitsS (G.T c) (pre ++ xs.drop (pp.rulePrefixAt c) ++ [ctorApp
+      (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
+    show FitsS ((G.fam (hS ψ)).T c) _
+    rw [hpre]
+    exact ((hTE ψ).fitsS_iff).mpr hfit'
+  refine ⟨hfitT, ?_, hok'⟩
+  rcases hdec' with ⟨hj, hci, hfitD, hfF⟩ | hprop
+  case inr => exact Or.inr hprop
+  have hIs : G.C.tupOf c (xs.drop (pp.rulePrefixAt c)) ∈ˢ G.C.Is pre c := by
+    obtain ⟨-, hl, hids, -⟩ := hS ψ c hc _ _ hfitT
+    have hrPG : G.rP = pre.length := hpreL.symm
+    rw [hrPG, List.take_left' rfl] at hl
+    rw [hrPG, List.take_left' rfl, List.drop_left' rfl] at hids
+    exact TgtCls.tupOf_mem_Is hl hids
+  have hih' := hih us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
+    hj hIs hfitD
+  refine Or.inl ⟨i, hj, hci, hfitD, hih', ?_⟩
+  · -- the right-hand side row
+    have hrhs : evalS (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+        φ rhs = eval (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+          ψ σ₀ ρ₀ gen := by
+      show eval _ φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us) = _
+      rw [hrr]
+      exact eval_instLevels_assign hus RR.hlp ρ₀
+    -- the prefix fits the shared prefix
+    obtain ⟨ifs, maj, -, hifl, -, hheq, -⟩ := evalTele_classGenRecTy
+      (M := genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) (φ := ψ)
+      hg hgty' hmot σ₀ ρ₀
+    have hfo := (FitsS_of_heq (by simp [hifl]; omega) hheq _).mp hfit'
+    rw [List.append_assoc, ← hpre, List.append_assoc] at hfo
+    have hxs := ((FitsS_openTele_append ρ₀ R.g.pre _ σ₀ 0 hpreL).mp hfo).1
+    have hxm : genCtorAt R.g R.rd c i ∈ R.g.ctors.getD (genClsOf R.rd c) [] :=
+      List.mem_of_getElem? hxi'
+    have hgen : ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.cvGs)
+        (t.1.levelParams.map .param) (genClsOf R.rd c) (genCtorAt R.g R.rd c i) = some gen := by
+      rw [hxe]; exact hgen
+    have hN : ∀ t' r, ConLeche.classRecOf R.rd.recCls R.cvGs t' = some r →
+        genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp r
+            ((t.1.levelParams.map Level.param).map (Level.eval ψ)) =
+          (G.fam (hS ψ)).leaf (genRecIdx R.rd t') := by
+      intro t' r hr
+      obtain ⟨hrm, hri⟩ := classRecOf_idx R hr
+      show genRecM Mc (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
+        (fun ψ => (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).fam (hS ψ)) r _ = _
+      rw [genRecM_leaf hrm, hri, ← hlps, List.map_map]
+      have hv : (t.1.levelParams.map (Level.eval ψ ∘ Level.param)) = lv φ us := by
+        show t.1.levelParams.map (fun p => ψ p) = _
+        exact map_assign_self hnd (by simpa [lv] using hus)
+      rw [hv]
+    rw [hrhs, appList_classGenRule hg hxm hgen _ hN hxs hfF, hihd']
     rfl
 
-theorem readLamBs_getElem {acval : Name → (Name → Nat) → Term} {env : Env}
-    {ψ : Name → Nat} :
-    ∀ (j : Nat) (bs : List Expr) (k : Nat) (hk : k < bs.length),
-      (readLamBs acval env ψ j bs)[k]'(by simp [readLamBs_length]; exact hk)
-        = (denote acval env ψ (j + k) bs[k]).getD default
-  | _, [], _, hk => absurd hk (Nat.not_lt_zero _)
-  | j, b :: bs, 0, _ => by simp [readLamBs]
-  | j, b :: bs, k + 1, hk => by
-    have := readLamBs_getElem (acval := acval) (env := env) (ψ := ψ) (j + 1) bs k
-      (by simpa using hk)
-    simp only [readLamBs, List.getElem_cons_succ, List.getElem_cons_succ] at this ⊢
-    rw [this, show j + 1 + k = j + (k + 1) by omega]
-
-theorem readOpenedDoms_getElem {acval : Name → (Name → Nat) → Term} {env : Env}
-    {ψ : Name → Nat} :
-    ∀ (j : Nat) (xs : List Expr) (k : Nat) (hk : k < xs.length),
-      (readOpenedDoms acval env ψ j xs)[k]'(by simp; exact hk)
-        = (denote acval env ψ (j + k) xs[k].fvarTypeD).getD default
-  | _, [], _, hk => absurd hk (Nat.not_lt_zero _)
-  | j, x :: xs, 0, _ => by simp [readOpenedDoms]
-  | j, x :: xs, k + 1, hk => by
-    have := readOpenedDoms_getElem (acval := acval) (env := env) (ψ := ψ) (j + 1) xs k
-      (by simpa using hk)
-    simp only [readOpenedDoms, List.getElem_cons_succ] at this ⊢
-    rw [this, show j + 1 + k = j + (k + 1) by omega]
-
-/-- **The field bridge, under D1**: the stored rule's field λ-domains
-read as the target frame's field domains. -/
-theorem genRuleFieldRead
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g) (acval : Name → (Name → Nat) → Term) :
-    GenRuleFieldRead acval envC pp out := by
-  intro j r hr i ctor rhs hctor hrhs ψ bs body hop
-  obtain ⟨cls, x, fvs0, res0, hc, hrP, hRP, -, -, -, hop0, hFld, -, -, hcx, hnF, hxmem, -, -, -,
-    -, -⟩ := genFrameAt R hg hr hctor hrhs
-  obtain ⟨_rc2, cls2, x2, gen, -, hc2, -, -, -, -, hx2, -, -, -, -, hgen, ⟨RR⟩⟩ :=
-    genRuleAt R hr hctor hrhs
-  have hcc : cls2 = cls := Option.some.inj (hc2.symm.trans hc)
-  subst cls2
-  have hgc : genClsOf R.rd j = cls := by simp [genClsOf, List.getD_eq_getElem?_getD, hc]
-  have hxx : x2 = x := by
-    rw [← hcx, genCtorAt, hgc, List.getD_eq_getElem?_getD, hx2]; rfl
-  subst x2
-  obtain ⟨fvs, res, ws, s, bs', body', hopF, -, -, -, hop', hbs, -⟩ :=
-    genRule_shapeD hg hxmem hgen RR.hout
-  rw [hnF] at hopF
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hop0.symm.trans hopF))
-  rw [hrP, ← hnF] at hop
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hop.symm.trans hop'))
-  have hfl : fvs0.length = ctor.2 := ConLeche.Verify.openPisAtFvars_length _ hop0
-  have hbl : bs.length = R.g.pre.length + ctor.2 := by rw [openLamsM_length _ hop', hnF]
-  rw [tgtFdomsAV, hRP, hFld, hrP]
-  refine List.ext_getElem (by simp [readLamBs_length, hbl, hfl]) fun k hk hk' => ?_
-  rw [List.getElem_drop, readLamBs_getElem 0 bs _ (by simp [readLamBs_length] at hk; omega),
-    readOpenedDoms_getElem]
-  obtain ⟨nd, hnd⟩ : ∃ nd, (R.g.pre ++ fvs0.map R.g.binder)[R.g.pre.length + k]? = some nd :=
-    ⟨_, by rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
-      List.getElem?_map, List.getElem?_eq_getElem (by simpa using hk')]; rfl⟩
-  have hkb : R.g.pre.length + k < bs.length := by simp [readLamBs_length] at hk; omega
-  have hE := hbs (R.g.pre.length + k) bs[R.g.pre.length + k] nd
-    (List.getElem?_eq_getElem hkb) hnd
-  rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, List.getElem?_map,
-    List.getElem?_eq_getElem (by simpa using hk')] at hnd
-  obtain rfl := (Option.some.inj hnd).symm
-  rw [Nat.zero_add, denote_erasedEq hE]
-  rfl
-
-/-- **The prefix bridge, under D1**: the stored rule's prefix λ-domains
-read as the stored recursor type's prefix domains — both are the
-generated prefix `g.pre`, stored as generated. -/
-theorem genRulePrefRead (mpC : EnvModelM V envC)
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) :
-    GenRulePrefRead mpC.base2.acval envC pp out := by
-  intro j r hr i ctor rhs hctor hrhs ψ bs body hop
-  obtain ⟨cls, x, fvs0, res0, hc, hrP, -, -, -, -, hop0, -, -, -, hcx, hnF, hxmem, -, -, -,
-    -, -⟩ := genFrameAt R hg hr hctor hrhs
-  obtain ⟨rc, cls2, x2, gen, hrc, hc2, -, -, -, -, hx2, -, ⟨TR⟩, -, -, hgen, ⟨RR⟩⟩ :=
-    genRuleAt R hr hctor hrhs
-  have hcc : cls2 = cls := Option.some.inj (hc2.symm.trans hc)
-  subst cls2
-  have hgc : genClsOf R.rd j = cls := by simp [genClsOf, List.getD_eq_getElem?_getD, hc]
-  have hxx : x2 = x := by
-    rw [← hcx, genCtorAt, hgc, List.getD_eq_getElem?_getD, hx2]; rfl
-  subst x2
-  obtain ⟨fvs, res, ws, s, bs', body', -, -, -, -, hop', hbs, -⟩ :=
-    genRule_shapeD hg hxmem hgen RR.hout
-  rw [hrP, ← hnF] at hop
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hop.symm.trans hop'))
-  -- the stored recursor type is the generated one
-  have hty : r.1.type = TR.gty := TR.type_eq
-  obtain ⟨ifs, maj, -, -, hgty, hbnd, hbody⟩ := ConLeche.classGenRecTy_spec hg TR.hgty
-  have hpreB : ∀ q ∈ R.g.pre, q.looseBVarsBounded 0 = true := fun q hq =>
-    hbnd q (List.mem_append_left _ (List.mem_append_left _ hq))
-  have hrestB : ∀ q ∈ ifs.map R.g.binder ++ [maj], q.looseBVarsBounded 0 = true :=
-    fun q hq => hbnd q (by rw [List.append_assoc]; exact List.mem_append_right _ hq)
-  rw [List.append_assoc, closeTelescope_append'] at hgty
-  have hEq0 : Expr.ErasedEq r.1.type (ConLeche.closeTelescope R.g.pre 0
-      (ConLeche.closeTelescope (ifs.map R.g.binder ++ [maj]) (0 + R.g.pre.length)
-        (Expr.mkAppN (R.g.motVar cls) (ifs ++ [.fvar (R.g.pre.length + ifs.length) maj])))) := by
-    rw [hty, hgty]
-    exact Expr.ErasedEq.rfl _
-  obtain ⟨xsT, restT, hopT, -, hdomsT⟩ := open_of_erasedEq_closeTelescope R.g.pre 0 _ r.1.type
-    hpreB (ConLeche.closeTelescope_bounded _ _ _ hrestB hbody) hEq0
-  have hrP' : pp.rulePrefixAt j = R.g.pre.length := hrP
-  have hreads := blockRulePdomsAV_reads mpC h hr ψ (by rw [hrP']; exact hopT)
-  have hxT : xsT.length = R.g.pre.length := ConLeche.Verify.openPisAtFvars_length _ hopT
-  have hbl : bs.length = R.g.pre.length + x.nF := openLamsM_length _ hop'
-  rw [hrP']
-  refine List.ext_getElem (by
-    rw [List.length_take, readLamBs_length, blockRulePdomsAV_length mpC h hr,
-      hrP', hbl]; omega) fun k hk hk' => ?_
-  have hkP : k < R.g.pre.length := by simp at hk; omega
-  rw [List.getElem_take, readLamBs_getElem 0 bs k (by omega), Nat.zero_add]
-  obtain ⟨nd, hnd⟩ : ∃ nd, (R.g.pre ++ fvs.map R.g.binder)[k]? = some nd :=
-    ⟨_, by rw [List.getElem?_append_left hkP]; exact List.getElem?_eq_getElem hkP⟩
-  have hE := hbs k bs[k] nd (List.getElem?_eq_getElem (by omega)) hnd
-  rw [List.getElem?_append_left hkP] at hnd
-  have hT := hdomsT k xsT[k] nd (List.getElem?_eq_getElem (by omega)) (by rw [hnd])
-  have hr' := hreads k xsT[k] (List.getElem?_eq_getElem (by omega))
-  rw [denote_erasedEq hE, ← denote_erasedEq hT, hr', Option.getD_some,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk']
-  rfl
-
-end Bridges
-
-/-! ## 14. `GenIhFree`, from the stored recursor TYPE -/
-
-section Free
-
-variable {mode : CheckMode} {F : Nat} {fe₁ : FEnv} {env₁ : Env} {envC : Env} {p : BlockShape}
-  {nb : Bool} {pos : ConLeche.NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-open ConLeche (ScB ClassGenScoped)
-
-/-- Every constructor the generator read at a checked class has its run. -/
-theorem genClassCtorAt (R : GenRecRun mode F fe₁ env₁ (ConLeche.mkFEnv envC) p nb pos block out) {cls : Nat} (hcls : cls < R.Ms.length) {i : Nat} {x : ClassCtor}
-    (hx : (R.g.ctors.getD cls [])[i]? = some x) :
-    ∃ ctor, (R.Ms.getD cls default).ctors[i]? = some ctor ∧
-      Nonempty (ClassCtorRun mode F envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) := by
-  obtain ⟨-, hallC⟩ := ConLeche.classesCtors_run R.hctors
-  obtain ⟨xs, hxs, hcs⟩ := hallC cls R.Ms[cls] (List.getElem?_eq_getElem hcls)
-  rw [Nat.zero_add] at hcs
-  obtain ⟨hlenX, hallX⟩ := ConLeche.classCtorsOf_run hcs
-  have hgx : R.g.ctors.getD cls [] = xs := by
-    show R.ctors.getD cls [] = xs
-    rw [List.getD_eq_getElem?_getD, hxs]; rfl
-  rw [hgx] at hx
-  have hi : i < R.Ms[cls].ctors.length := by
-    have := (List.getElem?_eq_some_iff.mp hx).1; omega
-  obtain ⟨x', hx', ⟨CR⟩⟩ := hallX i _ (List.getElem?_eq_getElem hi)
-  obtain rfl : x' = x := Option.some.inj (hx'.symm.trans hx)
-  refine ⟨_, ?_, ⟨CR⟩⟩
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hcls, Option.getD_some,
-    List.getElem?_eq_getElem hi]
-
-set_option maxHeartbeats 4000000 in
-/-- **`GenIhFree`, from the stored recursor TYPE** (kernel D1): the rule's
-`ih` pieces are, up to their free variables, the pieces of the minor
-premise's inductive hypothesis inside the stored generated type, whose
-constants resolve at the constructors' environment (`classConstOk`).
-`hfind`: the class's constructors are stored under their names (lane E's
-`genRecCtor_find`), which pins the minor premise's constructor. -/
-theorem genIhFree_run
-    (R : GenRecRun mode F fe₁ env₁ (ConLeche.mkFEnv envC) p nb pos block out)
-    (hg : ClassGenScoped R.g)
-    (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
-        ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT))
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
-    (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :
-    GenIhFree envC out R.g R.rd j i := by
-  obtain ⟨cls, x, -, -, hc, hrP, -, -, -, -, -, -, -, -, hcx, hnF, hxmem, hrhsE, -, -, -,
-    -⟩ := genFrameAt R hg hr hctor hrhs
-  obtain ⟨rc, cls2, x2, gen, -, hc2, -, -, hctors, hclsM, hx2, ⟨CR⟩, ⟨TR⟩, -, hxcv, hgen, ⟨RR⟩⟩ :=
-    genRuleAt R hr hctor hrhs
-  have hcc : cls2 = cls := Option.some.inj (hc2.symm.trans hc)
-  subst cls2
-  have hgc : genClsOf R.rd j = cls := by simp [genClsOf, List.getD_eq_getElem?_getD, hc]
-  have hxx : x2 = x := by
-    rw [← hcx, genCtorAt, hgc, List.getD_eq_getElem?_getD, hx2]; rfl
-  subst x2
-  intro l hl bl call hopI
-  rw [hcx] at hl hopI
-  obtain ⟨fvs, res, ws, s, bs, body, hopF, hws, hslot, hsl, hop, -, -, -, -, hihs⟩ :=
-    genRule_shapeD hg hxmem hgen RR.hout
-  have hgra : genRuleArgs out (R.g.pre.length + x.nF) j i = body.getAppArgs := by
-    rw [genRuleArgs, hrhsE, hop]; rfl
-  obtain ⟨q, hq⟩ : ∃ q, x.recs[l]? = some q := ⟨_, List.getElem?_eq_getElem hl⟩
-  have hqd : x.recs.getD l default = q := by rw [List.getD_eq_getElem?_getD, hq]; rfl
-  rw [hgra, hqd] at hopI
-  obtain ⟨rn, xs, idx, bl', call', -, hparts, hop2, -, -, -, hbll, hblE, hdl, hpt⟩ :=
-    hihs l q hq
-  rw [hopI] at hop2
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hop2)
-  -- the stored type: its constants resolve at the constructors' environment
-  obtain ⟨-, -, -, -, -, hres, -, -, -, -⟩ := ConLeche.classConstOk_inv TR.hcv
-  rw [TR.type_eq] at hres
-  have hgtyC : CBNF envC TR.gty :=
-    constsBound_eraseFVars _ (constsBound_of_constsResolve _ hres)
-  obtain ⟨ifs, maj, -, -, hgty, -, -⟩ := ConLeche.classGenRecTy_spec hg TR.hgty
-  rw [hgty] at hgtyC
-  obtain ⟨hpreC, -⟩ := CBNF_closeTelescope _ _ _ hgtyC
-  -- the minor premise's slot, and its constructor
-  have hsS : R.g.slots[s]? = some (.minor cls x.cv.name
-      (match R.g.slots.getD s default with | .minor _ _ ihs0 => ihs0 | _ => [])) := by
-    unfold genSlotOf at hslot
-    have hpr := List.find?_some hslot
-    rw [List.getElem?_eq_getElem hsl]
-    have hgd : R.g.slots.getD s default = R.g.slots[s] := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hsl]; rfl
-    rw [hgd] at hpr ⊢
-    revert hpr
-    cases R.g.slots[s] with
-    | minor c' C' ihs0 =>
-      intro hpr
-      simp only [Bool.and_eq_true, beq_iff_eq] at hpr
-      obtain ⟨rfl, rfl⟩ := hpr
-      rfl
-    | motive _ => intro hpr; exact nomatch hpr
-  obtain ⟨x', T, hfx, hmin, hpreT⟩ := ConLeche.ClassGen.prefixBinders_minor hg hsS
-  -- the constructor found by name is `x`
-  have hx'x : x' = x := by
-    have hmem := List.mem_of_find?_eq_some hfx
-    have hname : x'.cv.name = x.cv.name := by simpa using List.find?_some hfx
-    obtain ⟨i', hi', rfl⟩ := List.getElem_of_mem hmem
-    obtain ⟨ctor', hctor', ⟨CR'⟩⟩ := genClassCtorAt R hclsM (List.getElem?_eq_getElem hi')
-    have hctor'r : r.2.2.2[i']? = some ctor' := by
-      rw [hctors]; exact hctor'
-    obtain ⟨_, hf1⟩ := hfind j r hr i' ctor' hctor'r
-    obtain ⟨_, hf2⟩ := hfind j r hr i ctor hctor
-    have hn1 : ctor'.1.name = ctor.1.name := by
-      have h1 := congrArg (fun y => y.cv.name) CR'.hx
-      simp only at h1
-      rw [← h1, hname, hxcv]
-    rw [hn1, hf2] at hf1
-    have hinj := Option.some.inj hf1
-    injection hinj with h1 h2 h3 h4
-    have hcAeq : ctor' = ctor := Prod.ext h1.symm h3.symm
-    subst hcAeq
-    exact classCtorRun_unique CR' CR
-  rw [hx'x] at hmin
-  have hTC : CBNF envC T := hpreC _ (List.mem_append_left _ (List.mem_append_left _
-    (List.mem_of_getElem? hpreT)))
-  obtain ⟨fvs', res', ws', ihs', concl, hop', hws', hT, -, hih'⟩ := minorTy_spec' hmin
-  rw [hT] at hTC
-  obtain ⟨hTn, -⟩ := CBNF_closeTelescope _ _ _ hTC
-  obtain ⟨xs', idx', hparts', hihl⟩ := hih' l q hq
-  have hihC := hTn _ (List.mem_append_right _ (List.mem_of_getElem? hihl))
-  obtain ⟨hxsC, hcallC⟩ := CBNF_closeTelescope _ _ _ hihC
-  rw [CBNF_mkAppN] at hcallC
-  -- the two openings agree after erasure
-  have hF := (openPis_erase x.nF (e := x.tyD) rfl hopF hop').2
-  have hfvsV : ∀ y ∈ fvs, ∃ i T, y = Expr.fvar i T := fun y hy => by
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hy
-    exact ⟨_, ConLeche.openPisAtFvars_index _ _ _ hopF k _ (List.getElem?_eq_getElem hk)⟩
-  have hfvsV' : ∀ y ∈ fvs', ∃ i T, y = Expr.fvar i T := fun y hy => by
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hy
-    exact ⟨_, ConLeche.openPisAtFvars_index _ _ _ hop' k _ (List.getElem?_eq_getElem hk)⟩
-  have hfl : fvs.length = fvs'.length := by
-    rw [ConLeche.Verify.openPisAtFvars_length _ hopF, ConLeche.Verify.openPisAtFvars_length _ hop']
-  have hW := targetPiDomsWith_erase fvs fvs' hfvsV hfvsV' hfl rfl hws hws'
-  have hwq : eraseFVars (ws.getD q.1 default) = eraseFVars (ws'.getD q.1 default) := by
-    have h1 := congrArg (fun L => L[q.1]?) hW
-    simp only [List.getElem?_map] at h1
-    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
-    cases hw1 : ws[q.1]? <;> cases hw2 : ws'[q.1]? <;> simp_all
-  obtain ⟨hxs, hidx⟩ := ihParts_erase hwq hparts hparts'
-  refine ⟨fun b hb => ?_, fun e he => ?_⟩
-  · -- a telescope domain
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hb
-    have hkx : k < xs.length := by rw [← hbll]; exact hk
-    have hE := hblE k bl[k] xs[k] (List.getElem?_eq_getElem hk)
-      (List.getElem?_eq_getElem hkx)
-    rw [CBNF_of_erasedEq hE]
-    have hk' : k < xs'.length := by
-      have := congrArg List.length hxs; simp at this; omega
-    have hy := hxsC _ (List.mem_of_getElem? (show (xs'.map R.g.binder)[k]? = some
-      (R.g.binder xs'[k]) by rw [List.getElem?_map, List.getElem?_eq_getElem hk']; rfl))
-    have hmap := congrArg (fun L => L[k]?) hxs
-    simp only [List.getElem?_map, List.getElem?_eq_getElem hkx, List.getElem?_eq_getElem hk',
-      Option.map_some, Option.some.injEq] at hmap
-    unfold CBNF; rw [hmap]
-    exact hy
-  · -- a call argument past the prefix
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem he
-    have hk2 : k < idx.length + 1 := by rw [← hdl]; exact hk
-    obtain ⟨a, ha⟩ : ∃ a, (idx ++ [Expr.mkAppN (fvs.getD q.1 default) xs])[k]? = some a :=
-      ⟨_, List.getElem?_eq_getElem (by simp; omega)⟩
-    have hE := hpt k _ a (List.getElem?_eq_getElem hk) ha
-    rw [CBNF_of_erasedEq hE]
-    have hil : idx.length = idx'.length := by
-      have := congrArg List.length hidx; simpa using this
-    rcases Nat.lt_or_ge k idx.length with hki | hki
-    · rw [List.getElem?_append_left hki] at ha
-      obtain rfl := (Option.some.inj ((List.getElem?_eq_getElem hki).symm.trans ha))
-      have hc' := hcallC.2 idx'[k] (List.mem_append_left _ (List.getElem_mem (by omega)))
-      have hmap := congrArg (fun L => L[k]?) hidx
-      simp only [List.getElem?_map, List.getElem?_eq_getElem hki,
-        List.getElem?_eq_getElem (show k < idx'.length by omega), Option.map_some,
-        Option.some.injEq] at hmap
-      unfold CBNF; rw [hmap]; exact hc'
-    · have hk0 : k = idx.length := by omega
-      subst hk0
-      rw [List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at ha
-      obtain rfl := (Option.some.inj ha).symm
-      have hc' := hcallC.2 _ (List.mem_append_right _ (List.mem_singleton.mpr rfl))
-      have hxl : xs.length = xs'.length := by
-        have := congrArg List.length hxs; simpa using this
-      have hvars : ∀ {w : Expr} {d : Nat} {ys id : List Expr},
-          R.g.ihParts q.2.1 q.2.2 w d = some (ys, id) → ys.map eraseFVars = ys.map fun _ => F0 := by
-        intro w d ys id hp
-        unfold ConLeche.ClassGen.ihParts at hp
-        obtain ⟨⟨ys', leaf⟩, hop0, hp⟩ := Option.bind_eq_some_iff.mp hp
-        simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at hp
-        obtain ⟨rfl, -⟩ := hp
-        refine List.map_congr_left fun y hy => ?_
-        obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hy
-        obtain ⟨T, hT⟩ := ConLeche.openPisAtFvars_index _ _ _ hop0 k _ (List.getElem?_eq_getElem hk)
-        rw [hT]; rfl
-      have hq1 : q.1 < x.nF := (ConLeche.ClassGen.recs_mem (List.mem_of_getElem? hq)).1
-      have hfv1 : eraseFVars (fvs.getD q.1 default) = F0 := by
-        rw [List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by rw [ConLeche.Verify.openPisAtFvars_length _ hopF]; exact hq1)]
-        obtain ⟨T, hT⟩ := ConLeche.openPisAtFvars_index _ _ _ hopF q.1 _
-          (List.getElem?_eq_getElem (by rw [ConLeche.Verify.openPisAtFvars_length _ hopF]; exact hq1))
-        simp only [Option.getD_some]; rw [hT]; rfl
-      have hfv2 : eraseFVars (fvs'.getD q.1 default) = F0 := by
-        rw [List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by rw [ConLeche.Verify.openPisAtFvars_length _ hop']; exact hq1)]
-        obtain ⟨T, hT⟩ := ConLeche.openPisAtFvars_index _ _ _ hop' q.1 _
-          (List.getElem?_eq_getElem (by rw [ConLeche.Verify.openPisAtFvars_length _ hop']; exact hq1))
-        simp only [Option.getD_some]; rw [hT]; rfl
-      unfold CBNF at hc' ⊢
-      rw [eraseFVars_mkAppN, hfv1, hvars hparts]
-      rw [eraseFVars_mkAppN, hfv2, hvars hparts'] at hc'
-      have hrep : (xs.map fun _ => F0) = xs'.map fun _ => F0 := by
-        rw [List.map_const', List.map_const', hxl]
-      rw [hrep]; exact hc'
-
-end Free
-
-/-! ## 7. The skeleton's obligations, in its spelling -/
-
-section Obligations
-
-variable {V : Type w} [SetTheory V]
-variable {F : Nat} {fe₁ : FEnv} {env₁ : Env} {envC : Env} {pp : BlockShape} {nb : Bool}
-  {pos : ConLeche.NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-  {mpC : EnvModelM V envC}
-
-open ConLeche (ScB ClassGenScoped)
-
-/-- **`heqB`** (the skeleton's goal): every equation of the generated
-family is bound below the family. -/
-theorem genRecHeqB_R
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) :
-    ∀ (ψ : Name → Nat) (e : Term),
-      e ∈ blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsR mpC.base2.acval envC (tgtRs out).length out R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd) ψ →
-        Term.bvarsBelow (tgtRs out).length e :=
-  fun ψ e he => blockRecEqs_below_rows h (genRowB mpC.base2 R hg) ψ e he
-
-/-- **`htower`** (the skeleton's goal, at any environment's reading). -/
-theorem genRecHtower
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out) {env₃ : Env} :
-    ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[j]? = some r →
-        ∀ (i : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),
-          r.2.2.2[i]? = some ctor → r.2.1[i]? = some rhs →
-              ∀ (acv : Name → (Name → Nat) → Term) (ψ : Name → Nat) (Ra : Term),
-                denote acv env₃ ψ 0 rhs = some Ra →
-                  ∃ lds A, Ra = mkLamsAV lds A ∧ lds.length = pp.rulePrefixAt j + ctor.2 :=
-  fun _ _ hr _ _ _ hctor hrhs _ _ _ hRa => genRuleTower R hr hctor hrhs hRa
-
-/-- **`heqP`** (the skeleton's goal), given the family level's
-parametricity (`blockRecLevel_run`'s `hsP`) and the CLASS SIDE's
-parametricity rows — the field domains, index expressions and fired
-spine at the target frame (`tgtRow_params`'s conclusion, at the
-generated run: the constructor's declared type at the class's
-instantiation names only the recursor's level parameters).  The `ih`
-terms are parametric at the stored rule's footprint
-(`genIhsAV_params`, `ClassRuleRun.hlp`), the residue is ψ-free. -/
-theorem genRecHeqP_R
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
-    {s : (Name → Nat) → Nat}
-    (hsP : ∀ (i : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[i]? = some r → ∀ (ψ₁ ψ₂ : Name → Nat),
-        (∀ (q : Name), q ∈ r.1.levelParams → ψ₁ q = ψ₂ q) → s ψ₁ = s ψ₂)
-    (hrowP : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),
-      r.2.2.2[i]? = some ctor → r.2.1[i]? = some rhs → ∀ (ψ₁ ψ₂ : Name → Nat),
-      (∀ q ∈ r.1.levelParams, ψ₁ q = ψ₂ q) →
-        tgtFdomsAV pp out mpC.base2.acval envC ψ₁ j i
-            = tgtFdomsAV pp out mpC.base2.acval envC ψ₂ j i ∧
-          tgtEsAV pp out mpC.base2.acval envC ψ₁ j i
-            = tgtEsAV pp out mpC.base2.acval envC ψ₂ j i ∧
-          tgtMkAV pp out mpC.base2.acval envC ψ₁ j i
-            = tgtMkAV pp out mpC.base2.acval envC ψ₂ j i) :
-    ∀ (i : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[i]? = some r →
-        ∀ (ψ₁ ψ₂ : Name → Nat), (∀ (q : Name), q ∈ r.1.levelParams → ψ₁ q = ψ₂ q) →
-          s ψ₁ = s ψ₂ ∧
-            blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-                (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-                (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-                (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-                (fun ψ => genIhsR mpC.base2.acval envC (tgtRs out).length out R.g R.rd ψ)
-                (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-                (fun _ => genRbAV R.g R.rd) ψ₁ =
-              blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-                (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-                (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-                (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-                (fun ψ => genIhsR mpC.base2.acval envC (tgtRs out).length out R.g R.rd ψ)
-                (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-                (fun _ => genRbAV R.g R.rd) ψ₂ := by
-  intro i₀ r₀ hr₀ ψ₁₀ ψ₂₀ hq₀
-  refine ⟨hsP i₀ r₀ hr₀ ψ₁₀ ψ₂₀ hq₀, blockRecEqs_params_rows h ?_ i₀ r₀ hr₀ ψ₁₀ ψ₂₀ hq₀⟩
-  intro c r hr j ctor rhs hctor hrhs ψ₁ ψ₂ hq
-  obtain ⟨e1, e2, e3⟩ := hrowP c r hr j ctor rhs hctor hrhs ψ₁ ψ₂ hq
-  obtain ⟨_rc, _cls, _x, _gen, -, -, -, -, -, -, -, -, -, -, -, -, ⟨RR⟩⟩ :=
-    genRuleAt R hr hctor hrhs
-  have hRlp := RR.hlp
-  have hrhsE : tgtRhsOf out c j = rhs := by
-    obtain ⟨t, ho, rfl⟩ : ∃ t, out[c]? = some t ∧ r = (t.1, t.2.2, t.2.1.nIdx, t.2.1.ctors) := by
-      simp only [tgtRs, List.getElem?_map] at hr
-      cases ho : out[c]? with
-      | none => rw [ho] at hr; exact nomatch hr
-      | some t => rw [ho] at hr; exact ⟨t, rfl, (Option.some.inj hr).symm⟩
-    simp only at hrhs
-    simp only [tgtRhsOf, List.getD_eq_getElem?_getD, ho, Option.getD_some, hrhs]
-  have hlp : lpDefF r.1.levelParams (tgtRhsOf out c j) = true := by
-    rw [hrhsE]; exact lpDefF_of_allLevelParamsDefined _ hRlp
-  exact ⟨e1, e2, genIhsAV_params mpC.base2 hq hlp, e3, rfl⟩
-
-
-/-- **The environment crossing at `CBNF`**: a term whose constants
-(free variables forgotten) are the constructors' environment's reads
-alike there and at the recursors' cons. -/
-theorem blockRecDenote_cross_CBNF {envC : Env} {pp : BlockShape} {F : Nat}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-    {mpC : EnvModelM V envC} {s : (Name → Nat) → Nat} {eqs : (Name → Nat) → List Term}
-    {R : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → Bool × List ConLeche.RecRule}
-    (h : ConLeche.RecStageG .verified F envC pp rs)
-    (ψ : Name → Nat) (d : Nat) (e : Expr) (hcb : CBNF envC e) :
-    denote mpC.base2.acval envC ψ d e
-      = denote (blockRecAcv mpC.base2.acval envC rs s eqs)
-          (ConLeche.consBlockRecsR R pp 0 rs envC) ψ d e := by
-  rw [denote_erasedEq (erasedEq_eraseFVarTys e), denote_erasedEq (erasedEq_eraseFVarTys e)]
-  exact blockRecDenote_cross_eq h ψ d _ (constsBound_eraseFVarTys_of_CBNF e hcb)
-
-set_option maxHeartbeats 4000000 in
-/-- **`hdataS`** (the skeleton's goal): the rule contract at every fired
-pair of the generated family.  Its conjuncts: the three DATA rows (the
-class side, `hrow3`); the λ-tower's fit — the stored rule's λ-domains
-read as the recursor's prefix and the target frame's field domains
-(`hpref`, `hfield`), so the first conjunct's fit is theirs; the residue —
-BY CONSTRUCTION (`genRule_residue`): the stored rule's body at the frame
-is the minor premise applied to the fields and to its `ih` λs, each of
-which, its callee's recursor constant read as the callee's leaf
-(`genHcallee`), is the generated `ih` term at the chain frame of the
-leaves' values; `hfind`: the stored constructors are installed (the `ih` pieces then name no recursor, `genIhFree_run`).  The family's
-leaf facts come from the equations' `heqB`/`heqP` and the family
-premise `hpre` (as at the target check, `tgtRecDataB`). -/
-theorem genRecHdataS
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
-    -- the reserved names' check (`basisNamesOk`), at the block's recursors
-    (hresR : ∀ rc ∈ pp.recs, ConLeche.reservedBasisNames.contains rc.cvR.name = false)
-    (hndM : pp.memberNames.Nodup)
-    {s : (Name → Nat) → Nat}
-    (heqB : ∀ (ψ : Name → Nat), ∀ e ∈ (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ, Term.bvarsBelow (tgtRs out).length e)
-    (heqP : ∀ (i : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[i]? = some r → ∀ ψ₁ ψ₂ : Name → Nat,
-        (∀ q ∈ r.1.levelParams, ψ₁ q = ψ₂ q) → s ψ₁ = s ψ₂ ∧ (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ₁ = (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ₂)
-    (hpre : ∀ (ψ : Name → Nat) (ρ : Nat → V),
-      ConLeche.Semantics.BlockRecPre V (s ψ) (tgtRs out).length
-        (blockRecTyAV mpC.base2.acval envC (tgtRs out) ψ) ((blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ) ρ)
-    (hfind : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat), r.2.2.2[i]? = some ctor →
-        ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 (ConLeche.tgtMajorsOf out j).nPc ctor.2 iT))
-    (hpref : GenRulePrefRead mpC.base2.acval envC pp out)
-    (hfield : GenRuleFieldRead mpC.base2.acval envC pp out)
-    (hrow3 : ∀ (φ : Name → Nat) (j : Nat)
-      (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),
-      r.2.2.2[i]? = some ctor → r.2.1[i]? = some rhs →
-      BlockRuleRows3 (V := V) mpC pp (ConLeche.tgtMajorsOf out j).nPc (tgtRs out)
-        (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-        (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-        (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-        (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-        (fun ψ => blockRecCtorTy mpC.base2.acval envC (tgtRs out) j i ψ) φ j i r ctor
-        ({ ctor := ctor.1.name, nfields := ctor.2, fire := ConLeche.tgtFireOf pp
-              (ConLeche.tgtMajorsOf out) j r, rhs := rhs })) :
-    AtStreamRules mpC (ConLeche.tgtRulesR         pp (ConLeche.tgtMajorsOf out)) pp (tgtRs out) s (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd))
-      (ConLeche.tgtFireOf pp
-        (ConLeche.tgtMajorsOf out))
-      fun _ φ j r i ctor rhs rl =>
-          BlockRuleDataB mpC pp (ConLeche.tgtMajorsOf out j).nPc
-            (ConLeche.consBlockRecsR (ConLeche.tgtRulesR pp (ConLeche.tgtMajorsOf out))
-              pp 0 (tgtRs out) envC)
-            (tgtRs out) s (blockRecNCt (tgtRs out))
-            (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-            (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-            (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-            (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-            (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-            (fun _ => genRbAV R.g R.rd)
-            (fun ψ => blockRecCtorTy mpC.base2.acval envC (tgtRs out) j i ψ) φ j i r ctor rl rhs := by
-  intro m₃ hac φ j r hr i ctor rhs hctor hrhs
-  have hnd := ConLeche.recStageG_nodup h hndM
-  have hleaf := blockRecLeafOk_of mpC h heqB heqP hpre
-  obtain ⟨hreadR, hokR⟩ := blockRuleRhs_read_run mpC h hresR hnd hleaf m₃ hac r
-    (List.mem_of_getElem? hr) rhs (List.mem_of_getElem? hrhs)
-  intro us hus hℓ usj ρ xs ys restR restC hxl hyl husjl hψ hyWD hidx hfitR hfitC
-  obtain ⟨h1, h2, h3⟩ := hrow3 φ j r hr i ctor rhs hctor hrhs us hus hℓ usj ρ xs ys restR restC
-    hxl hyl husjl hψ hyWD hidx hfitR hfitC
-  -- the rule's reading at the family's valuation
-  have hread' : denote (blockRecAcv mpC.base2.acval envC (tgtRs out) s (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)))
-      (ConLeche.consBlockRecsR (ConLeche.tgtRulesR         pp (ConLeche.tgtMajorsOf out)) pp 0 (tgtRs out) envC)
-      (Level.substFn φ r.1.levelParams us) 0 rhs
-      = some (blockRuleRaOf (blockRecAcv mpC.base2.acval envC (tgtRs out) s (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)))
-        (ConLeche.consBlockRecsR (ConLeche.tgtRulesR pp (ConLeche.tgtMajorsOf out))
-          pp 0 (tgtRs out) envC) rhs (Level.substFn φ r.1.levelParams us)) := by
-    rw [← hac, ← denote_instLevels m₃.acval_params (ks := r.1.levelParams)
-      (us := us) φ]
-    exact hreadR φ us
-  have hok : ∀ ρ' : Nat → V, WellDenoted V ρ' (blockRuleRaOf
-      (blockRecAcv mpC.base2.acval envC (tgtRs out) s (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)))
-      (ConLeche.consBlockRecsR (ConLeche.tgtRulesR pp (ConLeche.tgtMajorsOf out))
-        pp 0 (tgtRs out) envC) rhs (Level.substFn φ r.1.levelParams us)) := by
-    intro ρ'; rw [← hac]; exact hokR _ ρ'
-  -- lengths
-  have hj : j < (tgtRs out).length := (List.getElem?_eq_some_iff.mp hr).1
-  have hle := blockRecHrPle (p := pp) h hj
-  have hpl : ((xs.take (pp.rulePrefixAt j)).map (interp V ρ)).length
-      = pp.rulePrefixAt j := by simp [hxl]; omega
-  have hfl : ((ys.drop (ConLeche.tgtMajorsOf out j).nPc).map (interp V ρ)).length = ctor.2 := by
-    simp [hyl]
-  -- the λ-tower's fit (the bridges)
-  have hfit5 : ∀ (lds : List Term) (A : Term),
-      blockRuleRaOf (blockRecAcv mpC.base2.acval envC (tgtRs out) s (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)))
-          (ConLeche.consBlockRecsR (ConLeche.tgtRulesR pp (ConLeche.tgtMajorsOf out))
-            pp 0 (tgtRs out) envC) rhs (Level.substFn φ r.1.levelParams us)
-        = mkLamsAV lds A →
-      lds.length = pp.rulePrefixAt j + ctor.2 →
-      SpineFit ρ lds
-        ((xs.take (pp.rulePrefixAt j)).map (interp V ρ)
-          ++ (ys.drop (ConLeche.tgtMajorsOf out j).nPc).map (interp V ρ)) := by
-    intro lds A hlam hlen
-    obtain ⟨cls, x, -, -, -, hrP, -, -, -, -, -, -, -, -, -, hnF, -, -, -, -, -, -⟩ :=
-      genFrameAt R hg hr hctor hrhs
-    obtain ⟨_rc2, _cls2, x2, _gen2, -, -, -, -, -, -, -, -, -, hnF2, -, -, ⟨RR⟩⟩ :=
-      genRuleAt R hr hctor hrhs
-    obtain ⟨hpl0, -⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
-    have hn : R.g.nP + R.g.slots.length + x2.nF = pp.rulePrefixAt j + ctor.2 := by
-      rw [hrP, hnF2, hpl0]
-    have hstrip : rhs.stripLams (pp.rulePrefixAt j + ctor.2) = some (RR.rbs, RR.body) := by
-      rw [← hn]; exact RR.hstrip
-    obtain ⟨bs, body, hop⟩ := openLamsM_of_stripLams _ 0 hstrip
-    obtain ⟨C, -, hRaE, -⟩ := denote_openLamsM _ hop hread'
-    obtain ⟨hldm, -⟩ := mkLamsAV_length_inj
-      (by rw [readLamBs_length, openLamsM_length _ hop]; exact hlen) (hlam.symm.trans hRaE)
-    rw [hldm]
-    have hcb : ∀ q ∈ bs, ConstsBound envC q :=
-      openLamsM_constsBound _ hstrip (fun q hq => by
-        have hres := RR.hdoms q hq
-        rw [ConLeche.constsResolveF_eq] at hres
-        exact constsBound_of_constsResolve _ hres) hop
-    rw [← readLamBs_cross (fun d e hcbe => blockRecDenote_cross_eq h _ d e hcbe) 0 bs hcb,
-      ← List.take_append_drop (pp.rulePrefixAt j)
-        (readLamBs mpC.base2.acval envC (Level.substFn φ r.1.levelParams us) 0 bs),
-      hpref j r hr i ctor rhs hctor hrhs _ bs body hop, hfield j r hr i ctor rhs hctor hrhs _ bs body hop]
-    exact h1
-  refine ⟨h1, h2, h3, fun a hleafA => ?_, hfit5⟩
-  obtain ⟨lds, A, hlam, hlen⟩ := genRuleTower R hr hctor hrhs hread'
-  have hlam' : blockRuleRaOf (blockRecAcv mpC.base2.acval envC (tgtRs out) s (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)))
-      (ConLeche.consBlockRecsR (ConLeche.tgtRulesR pp (ConLeche.tgtMajorsOf out))
-        pp 0 (tgtRs out) envC) rhs (Level.substFn φ r.1.levelParams us)
-      = mkLamsAV lds A := hlam
-  refine blockRuleHRa_val hlam' (hok ρ) (hfit5 lds A hlam' hlen) ?_
-  dsimp only
-  rw [genIhsAV_eq_R R hg hr hctor hrhs]
-  exact genRule_residue mpC.base2 R hg hr hctor hrhs
-    (fun d e hcbe => blockRecDenote_cross_CBNF h _ d e hcbe)
-    (genIhFree_run R hg hfind hr hctor hrhs)
-    (genHcallee R h hnd hr hleaf.closed hleafA) hread' hlam' hlen hpl hfl
-
-/-- The equations at the skeleton's `ih` terms ARE the equations at the
-stored rule's (`genIhsAV_eq_R` at every stored pair). -/
-theorem genEqs_eq_R
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
-    (ψ : Name → Nat) :
-    (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ = (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsR mpC.base2.acval envC (tgtRs out).length out R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ := by
-  show blockIotaEqsAV _ _ _ _ _ _ _ _ = blockIotaEqsAV _ _ _ _ _ _ _ _
-  refine blockIotaEqsAV_congr (fun c hc => rfl) fun c hc j hj => ?_
-  obtain ⟨ctor, rhs, hctor, hrhs⟩ := tgtRule_exists h hc hj
-  exact ⟨rfl, rfl, genIhsAV_eq_R R hg (List.getElem?_eq_getElem hc) hctor hrhs _ _ _ ψ, rfl, rfl⟩
-
-/-- **`heqB`** (the skeleton's goal, at its `ih` terms). -/
-theorem genRecHeqB
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out)) :
-    ∀ (ψ : Name → Nat) (e : Term), e ∈ (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ →
-        Term.bvarsBelow (tgtRs out).length e := fun ψ e he =>
-  genRecHeqB_R (mpC := mpC) R hg h ψ e (by rw [← genEqs_eq_R (mpC := mpC) R hg h ψ]; exact he)
-
-/-- **`heqP`** (the skeleton's goal, at its `ih` terms). -/
-theorem genRecHeqP
-    (R : GenRecRun .verified F fe₁ env₁ (ConLeche.mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
-    {s : (Name → Nat) → Nat}
-    (hsP : ∀ (i : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[i]? = some r → ∀ (ψ₁ ψ₂ : Name → Nat),
-        (∀ (q : Name), q ∈ r.1.levelParams → ψ₁ q = ψ₂ q) → s ψ₁ = s ψ₂)
-    (hrowP : ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[j]? = some r → ∀ (i : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),
-      r.2.2.2[i]? = some ctor → r.2.1[i]? = some rhs → ∀ (ψ₁ ψ₂ : Name → Nat),
-      (∀ q ∈ r.1.levelParams, ψ₁ q = ψ₂ q) →
-        tgtFdomsAV pp out mpC.base2.acval envC ψ₁ j i
-            = tgtFdomsAV pp out mpC.base2.acval envC ψ₂ j i ∧
-          tgtEsAV pp out mpC.base2.acval envC ψ₁ j i
-            = tgtEsAV pp out mpC.base2.acval envC ψ₂ j i ∧
-          tgtMkAV pp out mpC.base2.acval envC ψ₁ j i
-            = tgtMkAV pp out mpC.base2.acval envC ψ₂ j i) :
-    ∀ (i : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)),
-      (tgtRs out)[i]? = some r →
-        ∀ (ψ₁ ψ₂ : Name → Nat), (∀ (q : Name), q ∈ r.1.levelParams → ψ₁ q = ψ₂ q) →
-          s ψ₁ = s ψ₂ ∧ (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ₁ = (blockRecEqs (blockRecNCt (tgtRs out)) (tgtRs out)
-          (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-          (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-          (fun ψ => genIhsAV mpC.base2.acval envC (tgtRs out).length R.g R.rd ψ)
-          (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-          (fun _ => genRbAV R.g R.rd)) ψ₂ := by
-  intro i r hr ψ₁ ψ₂ hq
-  obtain ⟨h1, h2⟩ := genRecHeqP_R (mpC := mpC) R h hsP hrowP i r hr ψ₁ ψ₂ hq
-  refine ⟨h1, ?_⟩
-  rw [genEqs_eq_R (mpC := mpC) R hg h ψ₁, genEqs_eq_R (mpC := mpC) R hg h ψ₂]
-  exact h2
-
-end Obligations
+end Rows
 
 end ConLeche.Model

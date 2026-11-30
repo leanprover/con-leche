@@ -67,14 +67,6 @@ theorem of_same {α : Type} {a b : ModelIO α} (h : Within fs₁ fs₁ a b) (hb 
 theorem pure {α : Type} (v : α) : Within fs₁ fs₂ (Pure.pure v) (Pure.pure v) :=
   of_same (of_noHandles (ModelIO.noHandles_pure v)) rfl
 
-theorem liftIO {α : Type} (a : IO α) : Within fs₁ fs₂ (CheckerIO.liftIO a) (CheckerIO.liftIO a) :=
-  of_same (of_noHandles (ModelIO.noHandles_liftIO a)) rfl
-
-theorem trans {α : Type} {a b c : ModelIO α} (h₁ : Within fs₁ fs₂ a b) (h₂ : Within fs₂ fs₃ b c) :
-    Within fs₁ fs₃ a c := fun hs o hs' h hs₀ =>
-  let ⟨hs₁, hb⟩ := h₁ hs o hs' h hs₀
-  h₂ hs₀ o hs₁ hb hs₀
-
 theorem bind {α β : Type} {a b : ModelIO α} {f g : α → ModelIO β} (ha : Within fs₁ fs₂ a b)
     (hf : ∀ x, Within fs₁ fs₂ (f x) (g x)) : Within fs₁ fs₂ (a >>= f) (b >>= g) := by
   intro hs o hs' h hs₀
@@ -101,10 +93,6 @@ theorem canGive {α : Type} {a b : ModelIO α} (h : Within fs₁ fs₂ a b) {v :
   let ⟨_, _, hv⟩ := hv
   let ⟨hs₁, hb⟩ := h.ok_of hv #[]
   ⟨#[], hs₁, hb⟩
-
-theorem throw {α : Type} (e : IO.Error) :
-    Within fs₁ fs₂ (throwThe IO.Error e : ModelIO α) (throwThe IO.Error e) :=
-  fun _ _ _ h hs₀ => ⟨hs₀, ⟨h.1, rfl⟩⟩
 
 theorem map {α β : Type} {a b : ModelIO α} (g : α → β) (h : Within fs₁ fs₂ a b) :
     Within fs₁ fs₂ (g <$> a) (g <$> b) := by

@@ -141,24 +141,6 @@ theorem mapM_res {ε α γ δ : Type} {F : α → Except ε δ} {G : γ → δ} 
   | x :: xs, c :: L, .cons h t => by
     simp [List.mapM_cons, hR x c h, mapM_res hR t, bind, Except.bind, pure, Except.pure]
 
-theorem mapM_ok_length {ε α β : Type} {f : α → Except ε β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = .ok ys → ys.length = xs.length
-  | [], ys, h => by simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h; subst h; rfl
-  | x :: xs, ys, h => by
-    simp only [List.mapM_cons, bind, Except.bind] at h
-    cases hx : f x with
-    | error e => rw [hx] at h; cases h
-    | ok y =>
-      rw [hx] at h
-      simp only at h
-      cases hxs : xs.mapM f with
-      | error e => rw [hxs] at h; cases h
-      | ok zs =>
-        rw [hxs] at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        subst h
-        simp [mapM_ok_length hxs]
-
 theorem mapM_some_forall₂ {α β : Type} {f : α → Option β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → Forall₂ (fun x y => f x = some y) xs ys
   | [], ys, h => by simp only [List.mapM_nil, pure, Option.some.injEq] at h; subst h; exact .nil
@@ -330,6 +312,10 @@ theorem validateIndF_inr {nm : Nat → M Name} {lv : Nat → M Level} {ex : Nat 
   · simp only [hp, Bool.false_eq_true, ite_false, pure, Except.pure] at h; cases h
   simp only [hp, ite_true] at h
   obtain ⟨tyNames, h1, h⟩ := bind_ok_inv h
+  obtain ⟨bad, -, h⟩ := bind_ok_inv h
+  cases bad
+  rotate_left
+  · cases h
   obtain ⟨tyTypes, h2, h⟩ := bind_ok_inv h
   obtain ⟨listed, h3, h⟩ := bind_ok_inv h
   obtain ⟨ctorNames, h4, h⟩ := bind_ok_inv h
@@ -737,10 +723,11 @@ theorem Emit.block_res (st : Emit) (tys ctors recs : List CEntry) :
     cases hk : c.kind with
     | induct np ni all cs nn ir iu irf =>
       obtain ⟨h1, h2, -, h4⟩ := Emit.cv_spec st c
-      obtain ⟨g1, -, g4⟩ := Emit.names'_spec (st.cv c).1 cs
-      refine ⟨h1.trans g1, g4.trans h4, ?_⟩
+      obtain ⟨f1, -, f4⟩ := Emit.names'_spec (st.cv c).1 all
+      obtain ⟨g1, -, g4⟩ := Emit.names'_spec ((st.cv c).1.names' all).1 cs
+      refine ⟨(h1.trans f1).trans g1, g4.trans (f4.trans h4), ?_⟩
       simp only [CKindF.tag, beq_self_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, h2.mono g1, ni, all, cs, nn, ir, irf, hk, Emit.names'_map _ _, rfl⟩
+      exact ⟨_, rfl, h2.mono (f1.trans g1), ni, all, cs, nn, ir, irf, hk, Emit.names'_map _ _, rfl⟩
     | _ => exact ⟨Emit.Sub.refl _, rfl, by simp [CKindF.tag]⟩) tys st #[] [] .nil
   generalize hX1 : tys.foldl Emit.tyStep (st, #[]) = X1 at F1
   obtain ⟨a1, a2, a3⟩ := F1
@@ -763,10 +750,11 @@ theorem Emit.block_res (st : Emit) (tys ctors recs : List CEntry) :
     cases hk : c.kind with
     | recur all np ni nmo nmi rules k iu =>
       obtain ⟨h1, h2, -, h4⟩ := Emit.cv_spec st c
-      obtain ⟨g1, g4, g5⟩ := ruleStep_rel rules (st.cv c).1
-      refine ⟨h1.trans g1, g4.trans h4, ?_⟩
+      obtain ⟨f1, -, f4⟩ := Emit.names'_spec (st.cv c).1 all
+      obtain ⟨g1, g4, g5⟩ := ruleStep_rel rules ((st.cv c).1.names' all).1
+      refine ⟨(h1.trans f1).trans g1, g4.trans (f4.trans h4), ?_⟩
       simp only [CKindF.tag, beq_self_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, h2.mono g1, all, rules, hk, g5⟩
+      exact ⟨_, rfl, h2.mono (f1.trans g1), all, rules, hk, g5⟩
     | _ => exact ⟨Emit.Sub.refl _, rfl, by simp [CKindF.tag]⟩) recs X2.1 #[] [] .nil
   generalize hX3 : recs.foldl Emit.recStep (X2.1, #[]) = X3 at F3
   obtain ⟨c1, c2, c3⟩ := F3

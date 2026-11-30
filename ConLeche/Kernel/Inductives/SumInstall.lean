@@ -6,7 +6,7 @@ public import ConLeche.Kernel.Inductives.StructParts
 @[expose] public section
 
 /-!
-# The shared install stages (pure fueled checker)
+# The shared install stages (pure checker)
 
 The former, constructor and rule-shape stages the block install runs
 (`checkBlock`, `ConLeche/Kernel/Inductives/BlockTail.lean`): the

@@ -1,14 +1,15 @@
 module
 
 public import ConLeche.Model.Solution.Justified
-import ConLeche.Model.DeclsRun
 public import ConLeche.Model.Modular.Scoped
 import ConLeche.Verify.Cached.JustifyBridge
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.Cached.BridgeC
 import ConLeche.Model.Modular.Valid
-import ConLeche.Model.Inductives.BlockRunFacts
+import ConLeche.Model.Modular.Proofs
+import ConLeche.Verify.Cached.PureRun
+import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Semantics.DeclWF
 import ConLeche.Semantics.Bridge.DeclRun
 
@@ -17,10 +18,10 @@ public section
 /-!
 # The input's fold, with a solution
 
-The input's accepted fold with the solution `JS` carries a covered model whose leaves on every
+The input's accepted fold with the solution `JS` carries a covered model whose values on every
 shared name (`Shared`) are the renamed solution model's: a record whose names are shared takes
-the solution's leaves (`sharedStep`), a justified axiom the solution's value (`justStep`), any other
-record its own step (`declStep_agrees`).  A record has all its names shared or none: its names
+the solution's values (`sharedStep`), a justified axiom the solution's value (`justStep`), any other
+record its own step (`declStepS`).  A record has all its names shared or none: its names
 are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
 -/
 
@@ -51,6 +52,22 @@ theorem declConstants_single {pd : Declaration} (hk : ∀ block nP, pd ≠ .indD
     simp only [declConstants, List.mem_singleton] at hc hc'
     rw [hc, hc']
 
+/-- A block's constants are under its records' names. -/
+private theorem blockNames_mem {nPd : Nat} {block : List ConstantInfo} {p₀ : BlockShape}
+    (hdp : ConLeche.readBlock nPd block = .ok p₀) :
+    ∀ n ∈ (ConLeche.blockConstants p₀).map (·.name), ∃ b ∈ block, b.name = n := by
+  intro n hn
+  rw [ConLeche.Cached.blockConstants_names] at hn
+  obtain ⟨hM, hC, hR⟩ := ConLeche.readBlock_names hdp
+  rcases List.mem_append.mp hn with hn | hn
+  · rcases List.mem_append.mp hn with hn | hn
+    · obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hn
+      exact hM ms hms
+    · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hn
+      exact hC c hc
+  · obtain ⟨rc, hrc, rfl⟩ := List.mem_map.mp hn
+    exact hR rc hrc
+
 /-- **A record's names are each other's mates**, where the solution's mates hold its blocks. -/
 theorem record_mates {JS : Solution} {pd : Declaration}
     (hmat : ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
@@ -64,8 +81,8 @@ theorem record_mates {JS : Solution} {pd : Declaration}
     split at hc
     · next p hp =>
       rw [hp] at hc'
-      obtain ⟨b, hb, hbn⟩ := blockConstants_names_mem hp c.name (List.mem_map_of_mem hc)
-      obtain ⟨b', hb', hbn'⟩ := blockConstants_names_mem hp c'.name (List.mem_map_of_mem hc')
+      obtain ⟨b, hb, hbn⟩ := blockNames_mem hp c.name (List.mem_map_of_mem hc)
+      obtain ⟨b', hb', hbn'⟩ := blockNames_mem hp c'.name (List.mem_map_of_mem hc')
       rw [← hbn, ← hbn']
       exact hmat block nP rfl b hb b' hb'
     · exact absurd hc List.not_mem_nil
@@ -95,9 +112,9 @@ theorem stream_ctors {L : List Declaration} {d : Name} {cv : ConstantVal} {caps 
 /-! ## The fold -/
 
 /-- **The input's fold, with the solution** (see the module docstring). -/
-theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
-    (mS : EnvModelM V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
-    (hPLS : ProofLeaves V (renEnv Ef envS) mS.base2.acval)
+theorem sideFold (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
+    (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
+    (hPLS : ProofLeaves (renEnv Ef envS) mS.M)
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps)) :
     ∀ {ds : List Declaration} {p q : Nat × FEnv},
@@ -105,9 +122,9 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
       (∀ pd ∈ ds, ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
         b'.name ∈ JS.mates.getD b.name #[]) →
       ∀ {L : List Declaration} {E : Env}, E = streamEnv L → p.2 = mkFEnv E → NodupNames E →
-      Scoped E → ∀ mp : EnvModelM V E, LfpCover mp [] → NatFacts E →
-      (∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.base2.acval x = mS.base2.acval x) →
-      ∃ mq : EnvModelM V Ef, LfpCover mq [] := by
+      Scoped E → ∀ mp : EnvModel V E, LfpCover mp [] → NatFacts E →
+      (∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.M x = mS.M x) →
+      ∃ mq : EnvModel V Ef, LfpCover mq [] := by
   intro ds p q hrun
   induction hrun with
   | nil p =>
@@ -120,7 +137,7 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
     obtain ⟨fe₁, s₁, rfl, hC⟩ := declStep_ok hstep
     have hpE : p.2.env = E := by rw [hp]; rfl
     have hscE₁ : Scoped fe₁.env :=
-      declsRun_scoped (.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.base2.wf) (hpE ▸ hscE)
+      declsRun_scoped (.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf) (hpE ▸ hscE)
     rw [hp] at hC
     have hch1 : PushChain E fe₁ :=
       checkRecordC_push .verified (some JS) (PushChain.refl E) pd _ fe₁ s₁ hC
@@ -132,7 +149,7 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
       rfl
     have hnd₁ : NodupNames fe₁.env := hch1.2.2.1 hnd
     have hwf₁ : EnvWF fe₁.env :=
-      declsRun_envWF (DeclsRun.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.base2.wf)
+      declsRun_envWF (DeclsRun.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf)
     have hEF : ∀ x ci, fe₁.env.find? x = some ci → Ef.find? x = some ci := by
       intro x ci h
       rw [← hq, pushChain_find_old hchR (by rw [h]; rfl), h]
@@ -168,8 +185,8 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
       exact hEF _ _ this
     cases hj : justifiable pd with
     | some cv =>
-      obtain ⟨-, hfe, hwhy, hb, F, hrunV⟩ :=
-        checkRecordC_justified_run (pins := pins) mp.base2.wf hj (CSOKF.fresh _) hC
+      obtain ⟨-, hfe, hwhy, hb, hrunV⟩ :=
+        checkRecordC_justified_run (pins := pins) mp.wf hj (CSOKF.fresh _) hC
       have hwf₂ : EnvWF ⟨.axiomInfo cv :: E.consts, E.tables⟩ := by
         have := hwf₁; rwa [hfe] at this
       have hEf : Ef.find? cv.name = some (.axiomInfo cv) := by
@@ -187,7 +204,7 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
       refine ih hq hmatR (L := L ++ [pd]) (hE₁ ▸ hfe₁) hfe (hE₁ ▸ hnd₁)
         (hE₁ ▸ hscE₁) mp' hcov' hN' fun x hx hsx => ?_
       by_cases hxo : (E.find? x).isSome = true
-      · rw [hrel.leaf x hxo]; exact hagree x hxo hsx
+      · rw [← hrel x hxo]; exact hagree x hxo hsx
       · have hx' : (fe₁.env.find? x).isSome = true := hE₁ ▸ hx
         obtain ⟨c, hc, hcn⟩ := hnew x hx' (by simpa using hxo)
         rw [(justifiable_constants hj).1, List.mem_singleton] at hc
@@ -197,9 +214,9 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
         exact hleaf hsx
     | none =>
       rw [checkRecordC_own .verified (some JS) (mkFEnv E) hj] at hC
-      obtain ⟨-, hcanon, F, hF⟩ := checkDeclStepC_run mp.base2.wf (CSOKF.fresh _) hC
-      have hrunD := checkDeclRun_ofEnvFactsK hF
-      obtain ⟨⟨mReg, hleafReg, hcovReg, -⟩, hNReg⟩ := declStep_agrees mp hcov hN hrunD
+      obtain ⟨-, hcanon, hF⟩ := checkDeclStepC_run mp.wf (CSOKF.fresh _) hC
+      obtain ⟨⟨mReg, hleafReg, hcovReg, -⟩, hNReg⟩ := declStepS hind mp hcov hN
+        (checkDeclRun_ofEnvFactsK hF) (checkDecl_fresh hF).2 (checkDecl_new hF)
       have hrec : (fe₁.env.find? = (streamEnv (L ++ [pd])).find?) := by rw [hfe₁]
       by_cases hsh : ∃ c ∈ declConstants pd, Shared JS Ef c.name
       · obtain ⟨c, hc, hsc⟩ := hsh
@@ -227,7 +244,7 @@ theorem sideFold {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
       · refine ih hq hmatR (L := L ++ [pd]) hfe₁ hcanon hnd₁ hscE₁ mReg hcovReg hNReg
           fun x hx hsx => ?_
         by_cases hxo : (E.find? x).isSome = true
-        · rw [hleafReg x hxo]; exact hagree x hxo hsx
+        · rw [← hleafReg x hxo]; exact hagree x hxo hsx
         · obtain ⟨c, hc, rfl⟩ := hnew x hx (by simpa using hxo)
           exact absurd ⟨c, hc, hsx⟩ hsh
 

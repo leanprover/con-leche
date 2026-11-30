@@ -3,7 +3,7 @@ module
 public import ConLeche.Verify.Inductives.NestedRead
 public import ConLeche.Kernel.Inductives.RecCheck
 public import ConLeche.Verify.Subst
-import ConLeche.Verify.Denote.TeleOpen
+import ConLeche.Verify.TeleOpen
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.DirectGen
 import ConLeche.Verify.AbstractRange
@@ -512,8 +512,8 @@ parameters closed over the rule prefix (`auxRuleFire`), and the pins
 pass `EnvWF`'s guards (their levels and constants are the type's). -/
 theorem genStage_nestedRead {env : Env} {p : BlockShape} {nestedBit : Bool}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
-    {out : List (ConstantVal × TargetMajor × List Expr)} {F : Nat}
-    (S : GenStageRun mode F (mkFEnv env) p nestedBit params tbl rd Ms₀ block out)
+    {out : List (ConstantVal × TargetMajor × List Expr)}
+    (S : GenStageRun mode (mkFEnv env) p nestedBit params tbl rd Ms₀ block out)
     (hpl : params.length = p.nP) (hMs₀ : ∀ M ∈ Ms₀, ClassOutParams p.nP M)
     {j : Nat} {t : ConstantVal × TargetMajor × List Expr} (ht : out[j]? = some t)
     (hm : t.2.1.member = none) :
@@ -667,10 +667,10 @@ theorem genStage_nestedRead {env : Env} {p : BlockShape} {nestedBit : Bool}
 
 /-- The stage of a run with the pass's classes (`GenRecRun` carries
 every bind of `GenStageRun`). -/
-def GenRecRun.stage {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
+def GenRecRun.stage {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode F fe₁ env₁ fe p nestedBit pos block out) :
-    GenStageRun mode F fe p nestedBit R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀ block
+    (R : GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) :
+    GenStageRun mode fe p nestedBit R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀ block
       out where
   cvRis := R.cvRis
   Ms := R.Ms
@@ -693,9 +693,9 @@ def GenRecRun.stage {F : Nat} {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : Blo
 /-- **The `.nested` datum reads off the stored type, at a run**: the
 run's canonical parameters are the block's, and every outside class's
 parameters pass `targetMajorOf`'s check (`TargetMajorRun.outside_facts`). -/
-theorem GenRecRun.nestedRead {F : Nat} {fe₁ : FEnv} {env₁ : Env} {env : Env} {p : BlockShape}
+theorem GenRecRun.nestedRead {fe₁ : FEnv} {env₁ : Env} {env : Env} {p : BlockShape}
     {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode F fe₁ env₁ (mkFEnv env) p nestedBit pos block out)
+    (R : GenRecRun mode fe₁ env₁ (mkFEnv env) p nestedBit pos block out)
     {j : Nat} {t : ConstantVal × TargetMajor × List Expr} (ht : out[j]? = some t)
     (hm : t.2.1.member = none) :
     NestedRead (·.constsResolve env) t.1.levelParams t.1.type (p.majorIdxAt j)
@@ -719,11 +719,11 @@ theorem GenRecRun.nestedRead {F : Nat} {fe₁ : FEnv} {env₁ : Env} {env : Env}
 
 /-- **A stored `.nested` firing reads off the stored type**, at a run
 (`GenRecRun.nestedRead` at the firing's datum, `tgtFireOf_nested_eq`). -/
-theorem GenRecRun.fire_nestedRead {F : Nat} {fe₁ : FEnv} {env₁ : Env} {env : Env}
+theorem GenRecRun.fire_nestedRead {fe₁ : FEnv} {env₁ : Env} {env : Env}
     {p : BlockShape} {nestedBit : Bool} {pos : NestState}
     {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode F fe₁ env₁ (mkFEnv env) p nestedBit pos block out)
+    (R : GenRecRun mode fe₁ env₁ (mkFEnv env) p nestedBit pos block out)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
     (hr : (tgtRs out)[j]? = some r) {lvls : List Level} {pins : List Expr}
     (hf : tgtFireOf p (tgtMajorsOf out) j r = .nested lvls pins) :

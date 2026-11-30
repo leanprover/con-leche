@@ -1,8 +1,9 @@
 module
 
-public import ConLeche.Verify.BridgeDecl
+public import ConLeche.Kernel.Checker
 import ConLeche.Verify.Inductives.NestedRead
 import ConLeche.Verify.Extend.Inversions
+import ConLeche.Verify.Shift
 
 public section
 
@@ -124,7 +125,7 @@ macro "throwM_elim" h:ident : tactic =>
 level parameters, constant resolution, closedness and fvar-freedom are
 all checked outright (the stored type is the declared one). -/
 theorem checkConstantVal_typeWF {env : Env} {cv : ConstantVal}
-    {F : Nat} (h : checkConstantVal (fueledOps mode F) env cv = .ok ()) :
+    (h : checkConstantVal (pureOps mode) env cv = .ok ()) :
     cv.type.hasFvar = false ∧
     cv.type.allLevelParamsDefined cv.levelParams = true ∧
     cv.type.constsResolve env = true ∧

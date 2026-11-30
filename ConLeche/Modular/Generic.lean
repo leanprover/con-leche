@@ -371,12 +371,6 @@ theorem modular : ∀ k, (∀ i < k, dev.Valid i) →
         rw [extendFam_lt m mk hyk hyj, extendFam_lt m mk _ (hsrc n hn), ← (hfam ⟨y, hy⟩ n hys).2]
         exact hread _ n hn rfl ⟨y, hy⟩ hys
 
-/-- **Every valid module's own environment has a model.** -/
-theorem own_model (k : Nat) (hv : ∀ i < k, dev.Valid i) :
-    ∀ i < k, Nonempty (S.Mod (dev.own i)) := by
-  obtain ⟨m, -⟩ := dev.modular k hv
-  exact fun i hi => ⟨m i hi⟩
-
 end Development
 
 end ConLeche.Modular

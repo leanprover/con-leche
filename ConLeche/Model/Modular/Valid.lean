@@ -339,20 +339,6 @@ theorem own_findTable?_of_context {j : Nat} (hnd : NodupNames (dev j).own)
   rw [Module.context_eq, streamEnv_findTable? hnd (List.mem_append_left _ he) hxe,
     streamEnv_findTable? hndC he hxe]
 
-theorem Refines.stmtKind {ci ci' : ConstantInfo} (h : Refines ci ci') (h' : ci'.isStmtKind = true) :
-    ci.isStmtKind = true := by
-  rcases h with rfl | ⟨rfl, -⟩
-  · exact h'
-  · rfl
-
-theorem refines_alike {ci ci' ciO : ConstantInfo} (h : Refines ci ciO) (h' : Refines ci' ciO) :
-    Alike ci ci' := by
-  rcases h with rfl | ⟨rfl, hk⟩
-  · exact (h'.alike).symm
-  · rcases h' with rfl | ⟨rfl, -⟩
-    · exact .inr ⟨rfl, rfl, hk⟩
-    · exact .inl rfl
-
 /-! ## What a record's constants say of its names -/
 
 theorem atLps_indInfo {pin : ConstantInfo} {ps : List Name} {cv : ConstantVal} {caps : IndCaps}
@@ -695,9 +681,6 @@ theorem reading_reduce {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n : Na
   rw [h1, h7 hr]
 
 /-! ## An inductive copy arrives with its record -/
-
-theorem not_ind_of_stmt {ci : ConstantInfo} (h : ci.isStmtKind = true) : ci.isIndKind = false := by
-  cases ci <;> simp_all [ConstantInfo.isStmtKind, ConstantInfo.isIndKind]
 
 /-- **The record of an inductive copy**: a module's copy of an inductive kind is installed by a
 record equal (in constants and tables) to its owner's own record, every constant of which it

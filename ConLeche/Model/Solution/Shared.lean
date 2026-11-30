@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Solution.Rename
 import ConLeche.Model.Modular.Restrict
+import ConLeche.Model.Modular.Proofs
 import ConLeche.Verify.Driver.Reach
 import ConLeche.Model.Modular.Valid
 
@@ -158,13 +159,13 @@ renamed solution (`false`). -/
   | false => S
 
 /-- The sources' models. -/
-noncomputable def srcModel {E S : Env} (mp : EnvModelM V E) (mS : EnvModelM V S) :
-    (b : Bool) → EnvModelM V (srcEnv E S b)
+noncomputable def srcModel {E S : Env} (mp : EnvModel V E) (mS : EnvModel V S) :
+    (b : Bool) → EnvModel V (srcEnv E S b)
   | true => mp
   | false => mS
 
-theorem srcModel_acval {E S : Env} (mp : EnvModelM V E) (mS : EnvModelM V S) (b : Bool) :
-    (srcModel mp mS b).base2.acval = if b then mp.base2.acval else mS.base2.acval := by
+theorem srcModel_M {E S : Env} (mp : EnvModel V E) (mS : EnvModel V S) (b : Bool) :
+    (srcModel mp mS b).M = if b then mp.M else mS.M := by
   cases b <;> rfl
 
 open Classical in
@@ -200,7 +201,7 @@ theorem sharedPart_find_of {Sh : Name → Prop} {C S : Env} {d : Name} (hs : Sh 
   rw [sharedPart_find_eq]
   simp only [hq, ↓reduceIte]
 
-theorem srcModel_cover {E S : Env} {mp : EnvModelM V E} {mS : EnvModelM V S}
+theorem srcModel_cover {E S : Env} {mp : EnvModel V E} {mS : EnvModel V S}
     (h1 : LfpCover mp []) (h2 : LfpCover mS []) : ∀ b, LfpCover (srcModel mp mS b) []
   | true => h1
   | false => h2
@@ -211,10 +212,9 @@ theorem srcEnv_nat {E S : Env} (h1 : NatFacts E) (h2 : NatFacts S) : ∀ b, NatF
 
 /-- **A shared record's step** (see the module docstring). -/
 theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv envS)
-    (mp : EnvModelM V E) (hcov : LfpCover mp []) (hN : NatFacts E)
-    (mS : EnvModelM V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
-    (hagree : ∀ x, (E.find? x).isSome = true → Shared JS Ef x →
-      mp.base2.acval x = mS.base2.acval x)
+    (mp : EnvModel V E) (hcov : LfpCover mp []) (hN : NatFacts E)
+    (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
+    (hagree : ∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.M x = mS.M x)
     (hEC : ∀ x ci, E.find? x = some ci → C.find? x = some ci)
     (hECt : ∀ x, (E.find? x).isSome = true → C.findTable? x = E.findTable? x)
     (hCF : ∀ x ci, C.find? x = some ci → Ef.find? x = some ci)
@@ -235,10 +235,9 @@ theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv env
       ∃ cv caps, E.find? t.structName = some (.indInfo cv caps))
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps)) :
-    ∃ mp' : EnvModelM V C, LfpCover mp' [] ∧ NatFacts C ∧
-      (∀ x, (E.find? x).isSome = true → mp'.base2.acval x = mp.base2.acval x) ∧
-      (∀ x, (C.find? x).isSome = true → (E.find? x).isSome = false →
-        mp'.base2.acval x = mS.base2.acval x) := by
+    ∃ mp' : EnvModel V C, LfpCover mp' [] ∧ NatFacts C ∧
+      (∀ x, (E.find? x).isSome = true → mp'.M x = mp.M x) ∧
+      (∀ x, (C.find? x).isSome = true → (E.find? x).isSome = false → mp'.M x = mS.M x) := by
   classical
   -- the pieces
   let Sh := Shared JS Ef
@@ -247,8 +246,7 @@ theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv env
   let old : Name → Bool := fun n => (E.find? n).isSome
   let E' : Name → Env := fun n => srcEnv E S' (old n)
   let R : Name → Env := fun n => srcEnv E RS (old n)
-  let aC : Name → (Name → Nat) → Term.Term := fun d =>
-    if old d then mp.base2.acval d else mS.base2.acval d
+  let MC : Name → List Nat → V := fun d => if old d then mp.M d else mS.M d
   have hEold : ∀ {n}, old n = true → E' n = E ∧ R n = E := fun h => by
     simp [E', R, h, srcEnv]
   have hEnew : ∀ {n}, old n = false → E' n = S' ∧ R n = RS := fun h => by
@@ -388,36 +386,26 @@ theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv env
           rw [renEnv_find, h2]
           simp only [Option.map_some]
           rw [renS_of_not_stmt Ef rfl] }
-  have hm : ∀ n, (srcModel mp mS (old n)).base2.acval =
-      if old n then mp.base2.acval else mS.base2.acval := fun n => srcModel_acval mp mS _
-  obtain ⟨mp', hcov', hN', hleaf'⟩ := ctxModel (aC := aC) hread (fun n => srcModel mp mS (old n))
+  obtain ⟨mp', hcov', hN', hleaf'⟩ := ctxModel (MC := MC) hread (fun n => srcModel mp mS (old n))
     (fun n => srcModel_cover hcov hcovS (old n)) (fun n => srcEnv_nat hN hNS (old n))
     (by
       intro n hn d hd
-      rw [hm n]
+      rw [srcModel_M]
       rcases hold n with ho | ho
       · rw [(hEold ho).2] at hd
         have hdo : old d = true := hd
-        simp only [aC, ho, hdo, ↓reduceIte]
+        simp only [MC, ho, hdo, ↓reduceIte]
       · rw [(hEnew ho).2] at hd
         obtain ⟨hsh, -⟩ := (hRS d).mp hd
-        simp only [aC, ho]
+        simp only [MC, ho]
         by_cases hdo : old d = true
         · simp only [hdo, ↓reduceIte, Bool.false_eq_true]; exact hagree d hdo hsh
         · simp only [hdo, ↓reduceIte, Bool.false_eq_true])
-    (fun n ψ => by
-      simp only [aC]; split
-      · exact mp.base2.cval_closed n ψ
-      · exact mS.base2.cval_closed n ψ)
-    (fun n ψ ρ => by
-      simp only [aC]; split
-      · exact mp.base2.acval_wellDenoted n ψ ρ
-      · exact mS.base2.acval_wellDenoted n ψ ρ)
   refine ⟨mp', hcov', hN', fun x hx => ?_, fun x hx hxo => ?_⟩
   · obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hx
     rw [hleaf' x (hCsome (hEC x c hc))]
-    simp only [aC, old, hx, ↓reduceIte]
+    simp only [MC, old, hx, ↓reduceIte]
   · rw [hleaf' x hx]
-    simp only [aC, old, hxo, Bool.false_eq_true, ↓reduceIte]
+    simp only [MC, old, hxo, Bool.false_eq_true, ↓reduceIte]
 
 end ConLeche.Model.Solution

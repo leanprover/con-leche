@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Cached.StateC
 public import ConLeche.Verify.Cached.OpsC
-public import ConLeche.Verify.Fueled
+public import ConLeche.Verify.Deep
 
 public section
 
@@ -10,7 +10,7 @@ public section
 # The cached-core faithfulness kit (task #163, batch 5)
 
 The relation and combinators for proving that the cached clone core
-(`ConLeche/Cached/CoreC.lean`) simulates the pure fueled families.  The
+(`ConLeche/Cached/CoreC.lean`) simulates the pure knot (`pureFns`).  The
 cached and pure sides are *the same terms*, so the value relation is
 equality.
 
@@ -24,13 +24,13 @@ run-level combinators they use (`SimC.pure`, `SimC.throw`, `SimC.wp`,
 * `CSOK mode eager env s` — the cached-state invariant: the lazy
   stored-constant caches hold `RelC`-related conversions of the
   level-instantiated stored data and every entry-point memo entry is
-  backed by a pure run at some fuel, valid at every depth at which the
+  backed by a pure run, valid at every depth at which the
   key is well scoped.
 * `SimC mode eager env s₀ P c p` — a successful cached run of `c` from `s₀`
   preserves `CSOK` and produces a value `P`-related to a successful run
-  of the fueled computation `p` at some fuel.
+  of the pure computation `p`.
 * `CEff mode eager env s₀ Q c` — a twin-only effect (conversion, cache fill):
-  no fueled counterpart, just invariant preservation plus a value fact.
+  no pure counterpart, just invariant preservation plus a value fact.
 
 The value relation is **state-free**.  Memo clauses assert facts that
 are a **function of the key** — a `beq` collision pins the stored key
@@ -211,23 +211,23 @@ states of the state's own six fields, for the eager tower's stored set
 (`CSOK.eager`, at `eager := true`). -/
 structure ModeMemosOK (mode : CheckMode) (eager : Bool) (env : Env) (mm : ModeMemos) : Prop where
   whnfCoreC : ∀ k v, mm.whnfCoreC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      whnfCore mode eager env F d k = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      whnfCore mode eager env d k = .ok v
   whnfCoreCheapC : ∀ k v, mm.whnfCoreCheapC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      whnfCore mode eager env F d k true = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      whnfCore mode eager env d k true = .ok v
   whnfC : ∀ k v, mm.whnfC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      whnf mode eager env F d k = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      whnf mode eager env d k = .ok v
   inferC : ∀ k v, mm.inferC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      inferTypeCore mode eager env F d k = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      inferTypeCore mode eager env d k = .ok v
   inferIOC : ∀ k v, mm.inferIOC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      inferTypeIO mode eager env F d k = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      inferTypeIO mode eager env d k = .ok v
   defeqC : ∀ a b r, mm.defeqC[(a, b)]? = some r →
-    ∃ F, ∀ d, (Expr.wscopedB d a) = true → (Expr.wscopedB d b) = true →
-      isDefEqCore mode eager env F d a b = .ok r
+    ∀ d, (Expr.wscopedB d a) = true → (Expr.wscopedB d b) = true →
+      isDefEqCore mode eager env d a b = .ok r
 
 /-- The empty set is backed everywhere. -/
 theorem ModeMemosOK.empty : ModeMemosOK mode eager env {} := by
@@ -252,19 +252,19 @@ structure CSOK (mode : CheckMode) (eager : Bool) (env : Env) (s : CState) : Prop
     rules.find? (fun r' => r'.ctor == j) = some rl ∧
     RelC i ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us)
   whnfCoreC : ∀ k v, s.whnfCoreC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      whnfCore mode eager env F d k = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      whnfCore mode eager env d k = .ok v
   /-- The cheap-projection head normalization's memo (`whnfCore` at
   `cheap_proj`, lane CHEAPPROJ). -/
   whnfCoreCheapC : ∀ k v, s.whnfCoreCheapC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      whnfCore mode eager env F d k true = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      whnfCore mode eager env d k true = .ok v
   whnfC : ∀ k v, s.whnfC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      whnf mode eager env F d k = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      whnf mode eager env d k = .ok v
   inferC : ∀ k v, s.inferC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      inferTypeCore mode eager env F d k = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      inferTypeCore mode eager env d k = .ok v
   /-- The io memo's clause (task #172 B4, the task-#170 memo ruling):
   an entry is backed by an io-*slot* run — the WEAKER invariant, since
   the io slot witnesses fewer checks than `inferC`'s
@@ -272,11 +272,11 @@ structure CSOK (mode : CheckMode) (eager : Bool) (env : Env) (s : CState) : Prop
   maps are separate), which is exactly what lets this clause be
   weaker. -/
   inferIOC : ∀ k v, s.inferIOC[k]? = some v →
-    ∃ F, ∀ d, (Expr.wscopedB d k) = true →
-      inferTypeIO mode eager env F d k = .ok v
+    ∀ d, (Expr.wscopedB d k) = true →
+      inferTypeIO mode eager env d k = .ok v
   defeqC : ∀ a b r, s.defeqC[(a, b)]? = some r →
-    ∃ F, ∀ d, (Expr.wscopedB d a) = true → (Expr.wscopedB d b) = true →
-      isDefEqCore mode eager env F d a b = .ok r
+    ∀ d, (Expr.wscopedB d a) = true → (Expr.wscopedB d b) = true →
+      isDefEqCore mode eager env d a b = .ok r
   lsimp : ∀ u v, s.lsimpC[u]? = some v → v = Level.simplify u
   lnz : ∀ u b, s.lnzC[u]? = some b → b = Level.isNonZero u
   eqv : ∀ l r b, s.eqvC[(l, r)]? = some b → Level.isEquiv l r = some b
@@ -326,14 +326,14 @@ theorem CSOKF.flushed {s : CState} (hs : CSOKF s) : CSOKF s.flushed :=
 /-! ## The simulation and effect relations -/
 
 /-- A successful cached run from `s₀` preserves the invariant and its
-value is `P`-related to the value of a successful fueled run. -/
+value is `P`-related to the value of a successful pure run. -/
 @[expose] def SimC (mode : CheckMode) (eager : Bool) (env : Env) (s₀ : CState) {β α : Type}
-    (P : β → α → Prop) (c : CheckCM β) (p : FueledM α) : Prop :=
+    (P : β → α → Prop) (c : CheckCM β) (p : CheckM α) : Prop :=
   ∀ v' s', c s₀ = .ok (v', s') →
-    CSOK mode eager env s' ∧ ∃ v, P v' v ∧ ∃ F, p.val F = .ok v
+    CSOK mode eager env s' ∧ ∃ v, P v' v ∧ p = .ok v
 
 /-- A twin-only effect: invariant preservation and a value fact — no
-fueled counterpart. -/
+pure counterpart. -/
 @[expose] def CEff (mode : CheckMode) (eager : Bool) (env : Env) (s₀ : CState) {β : Type}
     (Q : β → Prop) (c : CheckCM β) : Prop :=
   ∀ v' s', c s₀ = .ok (v', s') → CSOK mode eager env s' ∧ Q v'
@@ -379,7 +379,7 @@ theorem CSOK.leaveEager {s₀ s₂ : CState} (hs₀ : CSOK mode eager env s₀)
 /-- **A run on the eager tower's memos** simulates what the run
 simulates at `eager := true`, from the caller's invariant at `eager`. -/
 theorem SimC.eagerMemos {s₀ : CState} {β α : Type}
-    {P : β → α → Prop} {x : CheckCM β} {p : FueledM α}
+    {P : β → α → Prop} {x : CheckCM β} {p : CheckM α}
     (hs : CSOK mode eager env s₀)
     (hx : ∀ {s₁ : CState}, CSOK mode true env s₁ → SimC mode true env s₁ P x p) :
     SimC mode eager env s₀ P (withEagerMemos eager x) p := by
@@ -399,20 +399,12 @@ theorem SimC.eagerMemos {s₀ : CState} {β α : Type}
     rw [hx₁] at hr
     simp only [Except.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl⟩ := hr
-    obtain ⟨hs₂, w, hP, F, hF⟩ := hx hs.enterEager v s₂ hx₁
-    exact ⟨hs.leaveEager hs₂, w, hP, F, hF⟩
+    obtain ⟨hs₂, w, hP, hF⟩ := hx hs.enterEager v s₂ hx₁
+    exact ⟨hs.leaveEager hs₂, w, hP, hF⟩
 
-/-- A simulation only reads its fueled side's runs: two fueled
-computations with the same runs are interchangeable. -/
-theorem SimC.congr_fueled {s₀ : CState} {β α : Type} {P : β → α → Prop}
-    {c : CheckCM β} {p q : FueledM α} (hpq : ∀ F, q.val F = p.val F)
-    (h : SimC mode eager env s₀ P c p) : SimC mode eager env s₀ P c q := by
-  intro v' s' hr
-  obtain ⟨hs', v, hP, F, hF⟩ := h v' s' hr
-  exact ⟨hs', v, hP, F, by rw [hpq]; exact hF⟩
 
 /-- The result relation for expression-valued entry points: the cached
-term is related to the fueled value, well scoped at the ambient
+term is related to the pure value, well scoped at the ambient
 depth. -/
 @[expose] def RelEC (d : Nat) (v' : Expr) (v : Expr) : Prop :=
   RelC v' v ∧ Expr.WScoped d v
@@ -430,35 +422,34 @@ protected theorem pure {β α : Type} {P : β → α → Prop}
   intro v' s' hr
   simp only [pure, StateT.pure, Except.pure, Except.ok.injEq] at hr
   obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hr
-  exact ⟨hs, a, h, 0, rfl⟩
+  exact ⟨hs, a, h, rfl⟩
 
 protected theorem throw {β α : Type} {P : β → α → Prop}
-    {e : CheckError} {p : FueledM α} :
+    {e : CheckError} {p : CheckM α} :
     SimC mode eager env s₀ P (throw e) p := by
   intro v' s' hr
   exact nomatch hr
 
-/-- Strengthen the value relation using the fueled run's success. -/
+/-- Strengthen the value relation using the pure run's success. -/
 protected theorem wp {β α : Type} {P Q : β → α → Prop}
-    {c : CheckCM β} {p : FueledM α}
+    {c : CheckCM β} {p : CheckM α}
     (h : SimC mode eager env s₀ P c p)
-    (himp : ∀ v' v, P v' v → (∃ F, p.val F = .ok v) → Q v' v) :
+    (himp : ∀ v' v, P v' v → p = .ok v → Q v' v) :
     SimC mode eager env s₀ Q c p := by
   intro v' s' hr
-  obtain ⟨hs', v, hP, F, hp⟩ := h v' s' hr
-  exact ⟨hs', v, himp v' v hP ⟨F, hp⟩, F, hp⟩
+  obtain ⟨hs', v, hP, hp⟩ := h v' s' hr
+  exact ⟨hs', v, himp v' v hP hp, hp⟩
 
-/-- Weaken the fueled side: any computation whose successful values
-subsume `p`'s (at some fuel) can replace it. -/
+/-- Weaken the pure side: any computation whose successful values
+subsume `p`'s can replace it. -/
 protected theorem wr {β α : Type} {P : β → α → Prop}
-    {c : CheckCM β} {p q : FueledM α}
+    {c : CheckCM β} {p q : CheckM α}
     (h : SimC mode eager env s₀ P c p)
-    (himp : ∀ (v : α) (F : Nat), p.val F = .ok v → ∃ F', q.val F' = .ok v) :
+    (himp : ∀ v : α, p = .ok v → q = .ok v) :
     SimC mode eager env s₀ P c q := by
   intro v' s' hr
-  obtain ⟨hs', v, hP, F, hp⟩ := h v' s' hr
-  obtain ⟨F', hq⟩ := himp v F hp
-  exact ⟨hs', v, hP, F', hq⟩
+  obtain ⟨hs', v, hP, hp⟩ := h v' s' hr
+  exact ⟨hs', v, hP, himp v hp⟩
 
 protected theorem liftFueled {α : Type} (what : String) (o : Option α)
     (hs : CSOK mode eager env s₀) :

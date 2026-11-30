@@ -4,17 +4,20 @@ public import ConLeche.Verify.Rules.Defs
 import ConLeche.Verify.Rules.RedBridge
 import ConLeche.Verify.Rules.DefEqBridge
 import ConLeche.Verify.Rules.InferBridge
+import ConLeche.Verify.KnotInduct
 
 public section
 
 /-!
 # The bridge, closed (task #305)
 
-The five bridges at every fuel: one mutual fuel induction, the shape
-of `checkSoundAtP5`'s (`Model/Rules/Recompose.lean`), with the zero cases
-from `Defs` and the step from the three lane files.  The step's
-λ-congruence and η arms wait for the checker's body-type runs (task #342
-S4, L-ck; the S4 ledger).
+The five bridges at the pure knot: one knot induction
+(`knot_induct_sat`, `Verify/KnotInduct.lean`) whose claims are the
+bridges' (a success is a derivation) and whose steps are the body
+bridges of the three lane files (`whnfCoreBody_bridge`, `whnfBody_bridge`,
+`inferBody_bridge`, `inferBodyIO_bridge`, `defeqBody_bridge`), each over
+a record whose slots are bridged.  The step's λ-congruence and η arms
+wait for the checker's body-type runs (task #342 S4, L-ck; the S4 ledger).
 -/
 
 namespace ConLeche.Rules
@@ -23,53 +26,63 @@ variable {env : Env}
 
 /-- **The bridge**: an accepting run of any of the five entry points
 of a pure knot that runs the verified checks, on or off the eager
-tower (task #353), at any fuel, yields a derivation.  The induction is
-over both flags at once: the full-grade application rule compares an
-`eagerReduce _ _` argument at `eager := true`. -/
-theorem bridgeAt (env : Env) :
-    ∀ (fuel : Nat) (eager : Bool),
-      WhnfCoreBridge .verified eager env fuel ∧ WhnfBridge .verified eager env fuel ∧
-        DefEqBridge .verified eager env fuel ∧ InferBridge .verified eager env fuel ∧
-          InferIOBridge .verified eager env fuel := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro _
-    exact ⟨whnfCore_bridge_zero, whnf_bridge_zero, defeq_bridge_zero,
-      infer_bridge_zero, inferIO_bridge_zero⟩
-  | succ fuel ih =>
-    intro eager
-    obtain ⟨hwc, hw, hd, hi, hio⟩ := ih eager
-    have hdE : DefEqBridge .verified true env fuel := (ih true).2.2.1
-    exact ⟨whnfCore_bridge_succ hwc hw hd hi hio, whnf_bridge_succ hwc hw,
-      defeq_bridge_succ hwc hw hd hi hio, infer_bridge_succ hw hd hdE hi hio,
-      inferIO_bridge_succ hw hio⟩
+tower (task #353), yields a derivation.  The induction is over both
+flags at once: the full-grade application rule compares an
+`eagerReduce _ _` argument at `eager := true` (the record's eager slot). -/
+theorem bridgeAt (env : Env) (eager : Bool) :
+    WhnfCoreBridge env (fun c d e => whnfCore .verified eager env d e c) ∧
+      WhnfBridge env (whnf .verified eager env) ∧
+        DefEqBridge env (isDefEqCore .verified eager env) ∧
+          InferBridge env (inferTypeCore .verified eager env) ∧
+            InferIOBridge env (inferTypeIO .verified eager env) := by
+  have h := knot_induct_sat (fun _ d e _ v => Red env d e v) (fun _ d e v => Red env d e v)
+    (fun _ d e t => Infer env .full d e t) (fun _ d e t => Infer env .io d e t)
+    (fun _ d a b v => v = true → DefEq env d a b) .verified env
+    (fun _ _ ⟨⟨hwc, hwh, hdq, _, hio⟩, hinf⟩ _ _ _ _ h =>
+      whnfCoreBody_bridge (fun h => hwc _ _ _ _ h) (fun h => hwh _ _ _ h)
+        (fun h => hdq _ _ _ _ h rfl) (fun h => hinf _ _ _ h) (fun h => hio _ _ _ h) h)
+    (fun _ _ ⟨⟨hwc, hwh, _, _, _⟩, _⟩ _ _ _ h =>
+      whnfBody_bridge (fun h => hwc _ _ _ _ h) (fun h => hwh _ _ _ h) h)
+    (fun _ _ ⟨⟨_, hwh, hdq, hdqE, hio⟩, hinf⟩ _ _ _ h =>
+      inferBody_bridge (fun h => hwh _ _ _ h) (fun h => hdq _ _ _ _ h rfl)
+        (fun h => hdqE _ _ _ _ h rfl) (fun h => hinf _ _ _ h) (fun h => hio _ _ _ h) h)
+    (fun _ _ ⟨_, hwh, _, _, hio⟩ _ _ _ h =>
+      inferBodyIO_bridge (fun h => hwh _ _ _ h) (fun h => hio _ _ _ h) h)
+    (fun _ _ ⟨⟨hwc, hwh, hdq, _, hio⟩, hinf⟩ _ _ _ v h hv => by
+      subst hv
+      exact defeqBody_bridge (fun h => hwc _ _ _ _ h) (fun h => hwh _ _ _ h)
+        (fun h => hdq _ _ _ _ h rfl) (fun h => hinf _ _ _ h) (fun h => hio _ _ _ h) h)
+  obtain ⟨⟨hwc, hwh, hdq, -, hio⟩, hinf⟩ := h eager
+  exact ⟨fun h => hwc _ _ _ _ h, fun h => hwh _ _ _ h, fun h => hdq _ _ _ _ h rfl,
+    fun h => hinf _ _ _ h, fun h => hio _ _ _ h⟩
 
 /-- The bridge at the `--verified` mode. -/
-theorem bridge (env : Env) (fuel : Nat) :
-    WhnfCoreBridge .verified false env fuel ∧ WhnfBridge .verified false env fuel ∧
-      DefEqBridge .verified false env fuel ∧ InferBridge .verified false env fuel ∧
-        InferIOBridge .verified false env fuel :=
-  bridgeAt env fuel false
+theorem bridge (env : Env) :
+    WhnfCoreBridge env (fun c d e => whnfCore .verified false env d e c) ∧
+      WhnfBridge env (whnf .verified false env) ∧
+        DefEqBridge env (isDefEqCore .verified false env) ∧
+          InferBridge env (inferTypeCore .verified false env) ∧
+            InferIOBridge env (inferTypeIO .verified false env) :=
+  bridgeAt env false
 
-theorem whnfCore_bridge {fuel d : Nat} {e e' : Expr}
-    (h : whnfCore .verified false env fuel d e = .ok e') : Red env d e e' :=
-  (bridge env fuel).1 h
+theorem whnfCore_bridge {d : Nat} {e e' : Expr}
+    (h : whnfCore .verified false env d e = .ok e') : Red env d e e' :=
+  (bridge env).1 h
 
-theorem whnf_bridge {fuel d : Nat} {e e' : Expr}
-    (h : whnf .verified false env fuel d e = .ok e') : Red env d e e' :=
-  (bridge env fuel).2.1 h
+theorem whnf_bridge {d : Nat} {e e' : Expr}
+    (h : whnf .verified false env d e = .ok e') : Red env d e e' :=
+  (bridge env).2.1 h
 
-theorem isDefEqCore_bridge {fuel d : Nat} {a b : Expr}
-    (h : isDefEqCore .verified false env fuel d a b = .ok true) : DefEq env d a b :=
-  (bridge env fuel).2.2.1 h
+theorem isDefEqCore_bridge {d : Nat} {a b : Expr}
+    (h : isDefEqCore .verified false env d a b = .ok true) : DefEq env d a b :=
+  (bridge env).2.2.1 h
 
-theorem inferTypeCore_bridge {fuel d : Nat} {e t : Expr}
-    (h : inferTypeCore .verified false env fuel d e = .ok t) : Infer env .full d e t :=
-  (bridge env fuel).2.2.2.1 h
+theorem inferTypeCore_bridge {d : Nat} {e t : Expr}
+    (h : inferTypeCore .verified false env d e = .ok t) : Infer env .full d e t :=
+  (bridge env).2.2.2.1 h
 
-theorem inferTypeCoreIO_bridge {fuel d : Nat} {e t : Expr}
-    (h : inferTypeCoreIO .verified false env fuel d e = .ok t) : Infer env .io d e t :=
-  (bridge env fuel).2.2.2.2 h
+theorem inferTypeIO_bridge {d : Nat} {e t : Expr}
+    (h : inferTypeIO .verified false env d e = .ok t) : Infer env .io d e t :=
+  (bridge env).2.2.2.2 h
 
 end ConLeche.Rules

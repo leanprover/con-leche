@@ -115,37 +115,36 @@ official kernel's `cheap_proj` flag (`whnfCoreBody`); `whnf` is the full reducti
 loop; `infer` is type inference;
 `defeq` is definitional equality; `inferIO` is inference at the
 infer-only grade. -/
-structure CoreFns (m : Type → Type u) where
-  whnfCore : Bool → Nat → Expr → m Expr
-  whnf : Nat → Expr → m Expr
-  infer : Nat → Expr → m Expr
-  defeq : Nat → Expr → Expr → m Bool
+structure CoreFns where
+  whnfCore : Bool → Nat → Expr → CheckM Expr
+  whnf : Nat → Expr → CheckM Expr
+  infer : Nat → Expr → CheckM Expr
+  defeq : Nat → Expr → Expr → CheckM Bool
   /-- Definitional equality in the **eager tower** (task #353): the
   official kernel's `is_def_eq` with `m_eager_reduce` set, which
   `infer_app` sets for the comparison of an `eagerReduce _ _`
   argument's type with its domain (`defeqArg`).  The knot ties it to
-  the bodies at `eager := true` one level down, so the flag holds for
+  the bodies at `eager := true`, so the flag holds for
   the whole comparison and everything it calls, as official's
   `flet` scope does. -/
-  defeqE : Nat → Expr → Expr → m Bool
+  defeqE : Nat → Expr → Expr → CheckM Bool
   /-- Type inference at the **infer-only grade** (task #170): the
   official kernel's `infer_type_core(e, infer_only = true)`, the entry
   every *internal* inference call site uses: the io body
   (`inferBodyIO`), which checks no application argument and no λ
   domain (task #346: its claim is hereditary on the type's syntax). -/
-  inferIO : Nat → Expr → m Expr
+  inferIO : Nat → Expr → CheckM Expr
 
 /-- The **io-grade view** of a core record: the record whose full-grade
 `infer` slot is the io slot, so that a body written against `r.infer`
 recurses at the io grade when handed `r.ioView`.  This is how the io
 inference body propagates its own grade (official: `infer_type_core`
 passes `infer_only` down) without a textual twin. -/
-def CoreFns.ioView {m : Type → Type u} (r : CoreFns m) : CoreFns m :=
+def CoreFns.ioView (r : CoreFns) : CoreFns :=
   { r with infer := r.inferIO }
 
 section Bodies
 
-variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 
 /- The mode setting (`CheckMode`, `ConLeche/Kernel/Env.lean`):
 definitions below that mention `mode` take it as their first explicit
@@ -161,7 +160,8 @@ comparison cannot read as "not equivalent".  (A comparison against
 `zero` cannot misread: `simplify` sends every always-zero level to
 `zero`, and `isEquiv` answers `true` on that fast path, so its `none`
 only ever stands for a true "no".) -/
-def liftFueled (what : String) : Option α → m α
+def liftFueled {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {α : Type}
+    (what : String) : Option α → m α
   | some a => pure a
   | none => throw (.notImplemented s!"resource limit: fuel exhausted: {what}")
 
@@ -170,8 +170,8 @@ def liftFueled (what : String) : Option α → m α
 literal back into a literal.  Binary operations on literal arguments
 are added with the verified fast-path capabilities (see DESIGN.md);
 until then only the constructor packing reduces. -/
-def reduceNat (r : CoreFns m) (env : Env) (depth : Nat) (e : Expr) :
-    m (Option Expr) := do
+def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
+    CheckM (Option Expr) := do
   match e with
   | .app (.const c []) a =>
     if c = natSuccName ∧ natLitStored env then
@@ -216,8 +216,8 @@ skipped.  The constructor spine of a case-3 redex is not a subterm of
 the redex: at a valuation where the family is `Prop` the reduced major
 is the point, its reduction says nothing, and only this run grades
 its fields and puts them in their domains. -/
-def iotaCertsFull (r : CoreFns m) (env : Env) (depth : Nat) :
-    Expr → List Expr → m Bool
+def iotaCertsFull (r : CoreFns) (env : Env) (depth : Nat) :
+    Expr → List Expr → CheckM Bool
   | _, [] => pure true
   | .forallE ty body, arg :: rest => do
     let ta ← r.infer depth arg
@@ -228,8 +228,8 @@ def iotaCertsFull (r : CoreFns m) (env : Env) (depth : Nat) :
 
 /-- Pairwise definitional equality of two spines (used to check a
 major's constructor parameters against the recursor's). -/
-def defEqList (r : CoreFns m) (env : Env) (depth : Nat) :
-    List Expr → List Expr → m Bool
+def defEqList (r : CoreFns) (env : Env) (depth : Nat) :
+    List Expr → List Expr → CheckM Bool
   | [], [] => pure true
   | a :: as, b :: bs => do
     if ← r.defeq depth a b then
@@ -245,8 +245,8 @@ arguments `idx` — the model's iota equation only speaks about the
 canonical indices.  At `mI = rP` there is nothing to compare (the law's
 `IotaIndexPin` is discharged by `Or.inl rfl`) and the block is
 skipped. -/
-def iotaIndexOk (r : CoreFns m) (env : Env) (depth : Nat) (mI rP cnP : Nat)
-    (tyCtor : Expr) (margs idx : List Expr) : m Bool :=
+def iotaIndexOk (r : CoreFns) (env : Env) (depth : Nat) (mI rP cnP : Nat)
+    (tyCtor : Expr) (margs idx : List Expr) : CheckM Bool :=
   if mI = rP then pure true
   else
     match piResidual tyCtor margs with
@@ -261,8 +261,8 @@ checked before definitional equality compares it; congruence compares
 argument pairs only after the earlier arguments matched) makes a
 heterogeneous comparison unreachable, so the official kernel's check is
 implied (see DESIGN.md, design-review triage). -/
-def proofIrrel (r : CoreFns m) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def proofIrrel (r : CoreFns) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   -- task #172 B4: every inference here is at the io grade (official's
   -- is_def_eq_proof_irrel runs infer_type — always infer_only)
   let ta ← r.inferIO depth a
@@ -298,8 +298,8 @@ justified by the squash regime, stage 3 of the same design
 (`prf_of_isProofFast`, `ConLeche/Model/Rules/ProofFastSound.lean`), which the
 verified mode's `DefEq.proofFast` rule consumes; the trusted mode is unverified and
 inherits the arm without a row, as it inherits every other body. -/
-def propIrrel (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def propIrrel (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   if notProofFast env.find? env.findTable? a || notProofFast env.find? env.findTable? b then
     pure false
   else if isProofFast env.find? env.findTable? a && isProofFast env.find? env.findTable? b then
@@ -323,8 +323,8 @@ def propIrrel (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
 
 /-- The structure-eta certificate against the weak-head-normal type
 `wtb` of the stuck side `b` (`structEtaCert` below reduces it). -/
-def structEtaCertWith (r : CoreFns m) (env : Env) (depth : Nat)
-    (a b wtb : Expr) : m Bool := do
+def structEtaCertWith (r : CoreFns) (env : Env) (depth : Nat)
+    (a b wtb : Expr) : CheckM Bool := do
   match a.getAppFn with
   | .const c us =>
     match env.find? c with
@@ -372,8 +372,8 @@ constructor and the parameter and field counts the certificate works at
 are the family's projection table's, which is what the stored law speaks; the
 constructor's own counts gate the redex's shape and nothing else
 (`etaCtorShape`). -/
-def structEtaFull (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def structEtaFull (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   -- The constructor-shape test FIRST (the divergence audit's D13):
   -- official `try_eta_struct_core` (`type_checker.cpp:824-829`) reads
   -- `s`'s head and arity syntactically and infers nothing unless they
@@ -392,8 +392,8 @@ variables along the constructor side's type `ta`, one binder per missing
 argument, read syntactically (official: the type of a constructor
 application is the rest of the constructor's telescope, so it needs no
 head normalization); at the full application, `structEtaFull`. -/
-def structEtaExpand (r : CoreFns m) (env : Env) :
-    Nat → Nat → Expr → Expr → Expr → m Bool
+def structEtaExpand (r : CoreFns) (env : Env) :
+    Nat → Nat → Expr → Expr → Expr → CheckM Bool
   | 0, depth, a, b, _ => structEtaFull r env depth a b
   | k + 1, depth, a, b, .forallE dom body =>
     structEtaExpand r env k (depth + 1) (.app a (.fvar depth dom))
@@ -408,8 +408,8 @@ two sides' io-inferred types are compared (official's
 application (`structEtaExpand`).  The other side is then neutral (its
 head no λ, no `let`): a λ meets the constructor through `etaCert` first,
 and its io claim is not a membership. -/
-def structEtaCert (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def structEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   if etaCtorShape env a then structEtaFull r env depth a b else
   match etaCtorPartial env a with
   | some k =>
@@ -422,7 +422,7 @@ def structEtaCert (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
 
 /-- **Is a proposition** (official's `is_prop`): `T`'s io-inferred type
 head-normalises to a sort equivalent to `Prop`. -/
-def isPropType (r : CoreFns m) (depth : Nat) (T : Expr) : m Bool := do
+def isPropType (r : CoreFns) (depth : Nat) (T : Expr) : CheckM Bool := do
   match ← r.whnf depth (← r.inferIO depth T) with
   | .sort u => liftFueled "level comparison" (Level.isEquiv u .zero)
   | _ => pure false
@@ -433,8 +433,8 @@ a unit-like type (`ul`, official's recursive `is_unit_like`), the field
 opened at a fresh variable before the next.  The telescope is the
 constructor's, so its binders are syntactic (official head-normalises
 each rest, which leaves a `∀` unchanged). -/
-def unitLikeFields (r : CoreFns m) (ul : Nat → Expr → m Bool) :
-    Nat → Nat → Expr → m Bool
+def unitLikeFields (r : CoreFns) (ul : Nat → Expr → CheckM Bool) :
+    Nat → Nat → Expr → CheckM Bool
   | 0, _, _ => pure true
   | n + 1, depth, .forallE dom body => do
     if ← isPropType r depth dom then
@@ -455,8 +455,8 @@ field of whose constructor, at the instance's parameters, has a
 proposition or a unit-like type (`unitLikeFields`, with `ul` official's
 recursive `is_unit_like`; a fieldless family has none to check); the
 shape is read off the stored records (`unitLikeShape`). -/
-def unitLikeStruct (r : CoreFns m) (ul : Nat → Expr → m Bool) (env : Env)
-    (depth : Nat) (w : Expr) : m Bool :=
+def unitLikeStruct (r : CoreFns) (ul : Nat → Expr → CheckM Bool) (env : Env)
+    (depth : Nat) (w : Expr) : CheckM Bool :=
   match unitLikeShape env w with
   | some (tele, n) => unitLikeFields r ul n depth tele
   | none => pure false
@@ -466,7 +466,7 @@ head normal form is a ∀ whose codomain, opened at a fresh variable, is
 unit-like, or an instance of a stored η family every field of whose
 constructor is a proposition or unit-like (`unitLikeStruct`).  All
 inhabitants of such a type are definitionally equal. -/
-def unitLikeLoop (r : CoreFns m) (env : Env) : Nat → Nat → Expr → m Bool
+def unitLikeLoop (r : CoreFns) (env : Env) : Nat → Nat → Expr → CheckM Bool
   | 0, _, _ => pure false
   | fuel + 1, depth, T => do
     let w ← r.whnf depth T
@@ -481,8 +481,8 @@ io-inferred type, head-normalised, is unit-like (`unitLikeLoop`), and
 side whose type is a ∀ must be neutral (its head no λ, no `let`): only
 then is its io claim a membership (task #342 L18; a λ meets the other
 side through `etaCert` first). -/
-def structUnitCert (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def structUnitCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   -- task #172 B4: io grade
   let ta ← r.inferIO depth a
   let wta ← r.whnf depth ta
@@ -498,9 +498,9 @@ def structUnitCert (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
 type whnfs to a `∀` whose domain is defeq to the λ's, and the λ's body
 is pointwise the application of `b`.  The λ is then `b`'s eta-expansion
 (soundness: `SetTheory.lam_eta`). -/
-def etaCert (mode : CheckMode) (r : CoreFns m) (_env : Env) (depth : Nat)
+def etaCert (mode : CheckMode) (r : CoreFns) (_env : Env) (depth : Nat)
     (ty₁ body₁ : Expr) (b : Expr) :
-    m Bool := do
+    CheckM Bool := do
   -- `b`'s head is no λ and no `let` (task #342 L18: its io claim is then
   -- a membership; `b` is in weak-head normal form and not a λ here)
   if !b.ioNeutral then pure false else
@@ -525,7 +525,7 @@ def etaCert (mode : CheckMode) (r : CoreFns m) (_env : Env) (depth : Nat)
 /-- **Official's walk to a family's sort** (the loop of `check_inductive_types`
 at the use): `n` binders down, each reached by head normalization, then a sort.
 `none` where the type does not get there at this environment. -/
-def formerSortLoop (wh : Nat → Expr → m Expr) : Nat → Nat → Expr → m (Option Level)
+def formerSortLoop (wh : Nat → Expr → CheckM Expr) : Nat → Nat → Expr → CheckM (Option Level)
   | d, 0, e => do
     match ← wh d e with
     | .sort s => pure (some s)
@@ -540,8 +540,8 @@ def formerSortLoop (wh : Nat → Expr → m Expr) : Nat → Nat → Expr → m (
 stored type that ends in a sort needs no reduction and no opening; any other is
 walked by `formerSortLoop` at the use's levels.  Where the walk does not reach
 a sort the answer is the conservative one. -/
-def formerNeverZeroAt (wh : Nat → Expr → m Expr) (cvT : ConstantVal) (caps : IndCaps)
-    (us : List Level) : m Bool :=
+def formerNeverZeroAt (wh : Nat → Expr → CheckM Expr) (cvT : ConstantVal) (caps : IndCaps)
+    (us : List Level) : CheckM Bool :=
   match formerResSort cvT.type with
   | some _ => pure (formerNeverZero cvT us)
   | none => do
@@ -563,8 +563,8 @@ the constructor application, being the major's value and not the point, is an
 injection of fields that fit the family's constructor there.  The ι step asks
 at the rule's comparand levels (`recFireComparands`), not at the constructor's,
 which it does not compare there. -/
-def iotaCase3At (wh : Nat → Expr → m Expr) (find? : Name → Option ConstantInfo) (isK : Bool)
-    (induct : Name) (us : List Level) : m Bool :=
+def iotaCase3At (wh : Nat → Expr → CheckM Expr) (find? : Name → Option ConstantInfo) (isK : Bool)
+    (induct : Name) (us : List Level) : CheckM Bool :=
   if isK then pure false else
   match ctorFamily find? induct with
   | some (cvT, caps) =>
@@ -578,15 +578,15 @@ rule, and a rule whose constructor's family records a sort that is never
 zero (`IndCaps.neverZero`) at the comparand levels' count, need no
 certificate (`iotaNoCert`), and nothing is substituted or walked for them;
 any other rule is decided at the use (`iotaCase3At`). -/
-def iotaCaseAt (wh : Nat → Expr → m Expr) (find? : Name → Option ConstantInfo) (isK : Bool)
-    (induct : Name) (us : List Level) : m Bool :=
+def iotaCaseAt (wh : Nat → Expr → CheckM Expr) (find? : Name → Option ConstantInfo) (isK : Bool)
+    (induct : Name) (us : List Level) : CheckM Bool :=
   if iotaNoCert find? isK induct us.length then pure false else iotaCase3At wh find? isK induct us
 
 /-- **Is a family's sort never zero at the levels `us`**, at its recorded
 fact first (`IndCaps.neverZero`), else where it is asked
 (`formerNeverZeroAt`). -/
-def familyNeverZeroAt (wh : Nat → Expr → m Expr) (cvT : ConstantVal) (caps : IndCaps)
-    (us : List Level) : m Bool :=
+def familyNeverZeroAt (wh : Nat → Expr → CheckM Expr) (cvT : ConstantVal) (caps : IndCaps)
+    (us : List Level) : CheckM Bool :=
   if caps.neverZero then pure true else formerNeverZeroAt wh cvT caps us
 
 /-- Stuck-major rescue (`to_cnstr_when_K` and `to_cnstr_when_structure`
@@ -608,8 +608,8 @@ fabricated and checked as in the K branch (the `And` branch below),
 proof irrelevance likewise off at the trusted mode.  A
 major that fails a check stays put — sound, the reduction simply stays
 stuck. -/
-def majorToCtor (r : CoreFns m) (env : Env) (depth : Nat)
-    (_recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) : m Expr := do
+def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
+    (_recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) : CheckM Expr := do
   -- cheap syntactic gates before any inference: a rescue needs a
   -- single-rule recursor, K-flagged (the record's `isK`) or at an η family
   -- (`etaRescueTable?`)
@@ -754,8 +754,8 @@ literal one layer (`litToCtorIfNat`); a `String` literal to its
 `str_lit_to_ctor_reducing`) since `String.ofList` is a definition, not
 a constructor.  An unsupported literal passes through (stuck; sound,
 and unreachable for input inference accepted, which declines it). -/
-def litMajorToCtor (r : CoreFns m) (env : Env) (depth : Nat) :
-    Expr → m Expr
+def litMajorToCtor (r : CoreFns) (env : Env) (depth : Nat) :
+    Expr → CheckM Expr
   | .lit (.strVal s) =>
     if strLitStored env then r.whnf depth (strLitToConstructor s)
     else pure (.lit (.strVal s))
@@ -770,8 +770,8 @@ to the real `String.ofByteArray` constructor form.  Only `String`
 literals — no reference touches other scrutinees here.  An unsupported
 literal passes through (stuck; sound, and unreachable for input
 inference accepted, which declines it). -/
-def projLitToCtor (r : CoreFns m) (env : Env) (depth : Nat) :
-    Expr → m Expr
+def projLitToCtor (r : CoreFns) (env : Env) (depth : Nat) :
+    Expr → CheckM Expr
   | .lit (.strVal s) =>
     if strLitStored env then r.whnf depth (strLitToConstructor s)
     else pure (.lit (.strVal s))
@@ -846,8 +846,8 @@ theorem application — `Eq.ndrec … (Int.decEq._proof_1 a b h)` with
 `604800` literal: one knot level per `succ`, fuel exhaustion.  The
 official order fabricates `Eq.refl` from the type (`a ≡ b` by the
 `Nat` literal fast paths) and never opens either proof. -/
-def prepareMajor (r : CoreFns m) (env : Env) (depth : Nat)
-    (recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) : m Expr := do
+def prepareMajor (r : CoreFns) (env : Env) (depth : Nat)
+    (recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) : CheckM Expr := do
   if isK then
     let majorK ← majorToCtor mode r env depth recName isK rules major
     if isCtorApp env majorK then
@@ -882,8 +882,8 @@ telescope at the full grade (`iotaCertsFull`) and compares the indices
 `rP + nfields` λs (`lamBody`; the install checks that it has them, `RuleWF`), at the
 recursor's levels, with the non-index prefix and the constructor's fields substituted
 (`RecRule.iotaReduct`: lean4 PR #10565's peel, so no β-redex is built).  Over-application is handled by the outer app recursion. -/
-def iotaRec (r : CoreFns m) (env : Env) (depth : Nat) (e : Expr) :
-    m (Option Expr) := do
+def iotaRec (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
+    CheckM (Option Expr) := do
   match e.getAppFn with
   | .const c us =>
     match env.find? c with
@@ -977,7 +977,7 @@ codomain at the variables (the typing certificate, task #632): a
 reduction claims nothing of a redex that is the point, so without it the
 reduct's value is unknown where `f x⃗` is a proof.  Official compares no
 type here. -/
-def recEtaTele (r : CoreFns m) (env : Env) : Nat → Nat → Expr → Expr → m (Option Expr)
+def recEtaTele (r : CoreFns) (env : Env) : Nat → Nat → Expr → Expr → CheckM (Option Expr)
   | 0, depth, f, T => do
     match ← iotaRec mode r env depth f with
     | some e =>
@@ -1003,8 +1003,8 @@ whose major ranges over an η family (`recEtaPartial`), expanded and
 neither side is a λ (a λ side takes the function η, `etaCert`); the sides
 are in weak-head normal form, so `a`'s head is a λ exactly where it is
 not neutral. -/
-def recEtaCert (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   if !a.ioNeutral then pure false else
   match recEtaPartial env b with
   | some k =>
@@ -1018,8 +1018,8 @@ def recEtaCert (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
 either direction (official's `try_eta_expansion`, whose function-η half
 is `etaCert`), structural eta in either direction, unit-likeness, else
 proof irrelevance. -/
-def stuckIrrel (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def stuckIrrel (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   if ← recEtaCert mode r env depth a b then pure true
   else if ← recEtaCert mode r env depth b a then pure true
   else if ← structEtaCert r env depth a b then pure true
@@ -1060,8 +1060,8 @@ certified (`projCertAt`: the constructor spine against the
 constructor's stored type, task #175 W6; official certifies nothing).
 `none` when the rule does not fire.  Callers: `whnfCoreBody`'s `.proj`
 clause and `lazyDeltaProjReduction`. -/
-def reduceProjCore (r : CoreFns m) (env : Env) (depth : Nat) (sn : Name)
-    (i : Nat) (c : Expr) : m (Option Expr) := do
+def reduceProjCore (r : CoreFns) (env : Env) (depth : Nat) (sn : Name)
+    (i : Nat) (c : Expr) : CheckM (Option Expr) := do
   let c ← projLitToCtor r env depth c
   match env.findProj? sn i with
   | some entry =>
@@ -1093,7 +1093,7 @@ every recursive head normalization.  `whnf` runs the full mode;
 definitional equality runs the cheap mode on its entry and after every
 lazy-delta unfolding, so that `a.i =?= b.i` compares `a =?= b` before
 reducing either scrutinee (`tests/e2e/src/proj_cheap_struct.lean`). -/
-def whnfCoreBody (r : CoreFns m) (env : Env) : Bool → Nat → Expr → m Expr :=
+def whnfCoreBody (r : CoreFns) (env : Env) : Bool → Nat → Expr → CheckM Expr :=
   fun cheap depth e =>
     match e with
     | .sort u => pure (.sort u)
@@ -1136,7 +1136,7 @@ Beta, iota and projection steps are *iteration*: the interned
 `whnfCoreLoopI` runs them on this budget instead of charging each step
 to the shared recursion-depth budget (and to the native stack).  The
 `Expr`-level specification below stays chained — the refinement bridge
-reproduces a loop run by the chained recursion *at some knot fuel*
+reproduces a loop run by the chained recursion of the pure knot
 (`ConLeche/Verify/BetaSpine.lean`), so the specification and everything
 above it are unchanged.
 
@@ -1190,8 +1190,8 @@ module, the body never calls itself: the continuation is abstracted
 exactly like the record `r`, so every lemma about the body is proven
 once, with a hypothesis about `k`, and the loop lemma is one induction
 on the budget. -/
-def whnfStep (r : CoreFns m) (env : Env) (depth : Nat)
-    (k : Expr → m Expr) (e : Expr) : m Expr := do
+def whnfStep (r : CoreFns) (env : Env) (depth : Nat)
+    (k : Expr → CheckM Expr) (e : Expr) : CheckM Expr := do
   let e₁ ← r.whnfCore false depth e
   match ← reduceNat r env depth e₁ with
   | some e₂ => if e₂.isLit then pure e₂ else k e₂
@@ -1202,19 +1202,19 @@ def whnfStep (r : CoreFns m) (env : Env) (depth : Nat)
 
 /-- The reduction loop: iterate `whnfStep` on its own step budget, so
 the whole chain costs one knot level however many steps it takes. -/
-def whnfLoop (r : CoreFns m) (env : Env) (depth : Nat) :
-    Nat → Expr → m Expr
+def whnfLoop (r : CoreFns) (env : Env) (depth : Nat) :
+    Nat → Expr → CheckM Expr
   | 0, _ => throw (.internal "fuel exhausted: whnf loop")
   | n + 1, e => whnfStep r env depth (whnfLoop r env depth n) e
 
 /-- The reduction loop's body: run `whnfLoop` at its own step budget. -/
-def whnfBody (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
+def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
   fun depth e => whnfLoop r env depth whnfLoopFuel e
 
 /-- Ensure `e` (the type of some expression) is a sort, returning its
 level. -/
-def ensureSort (r : CoreFns m) (_env : Env) (depth : Nat) (e : Expr) :
-    m Level := do
+def ensureSort (r : CoreFns) (_env : Env) (depth : Nat) (e : Expr) :
+    CheckM Level := do
   match ← r.whnf depth e with
   | .sort u => pure u
   | _ => throw (.invalid "expected a sort")
@@ -1224,8 +1224,8 @@ def ensureSort (r : CoreFns m) (_env : Env) (depth : Nat) (e : Expr) :
 wherever `guardSort` is, so a proposition wherever the structure is one.
 `inf` is the io slot, as official's `infer_type` inside `is_prop`, in
 every body. -/
-def checkGuardRows (inf wh : Nat → Expr → m Expr) (guardSort : Level) :
-    List (Nat × Expr) → m Unit
+def checkGuardRows (inf wh : Nat → Expr → CheckM Expr) (guardSort : Level) :
+    List (Nat × Expr) → CheckM Unit
   | [] => pure ()
   | (d, dom) :: rest => do
     match ← wh d (← inf d dom) with
@@ -1243,8 +1243,8 @@ at once: `Prop` asks for propositions, any other sort nothing, as official's
 asks that each row be a proposition wherever the structure is one.  Where no sort
 is reached the use is rejected, as official's `infer_type` of the structure's
 type would throw. -/
-def projGuardSort (wh : Nat → Expr → m Expr) (cvT : ConstantVal) (caps : IndCaps)
-    (us : List Level) : m (Option Level) :=
+def projGuardSort (wh : Nat → Expr → CheckM Expr) (cvT : ConstantVal) (caps : IndCaps)
+    (us : List Level) : CheckM (Option Level) :=
   match formerResSort cvT.type with
   | some s => pure (if s.isAlwaysZero then some .zero else none)
   | none => do
@@ -1256,8 +1256,8 @@ def projGuardSort (wh : Nat → Expr → m Expr) (cvT : ConstantVal) (caps : Ind
 /-- **The official `infer_proj` restriction** at this use (task #480):
 computed here, at the environment of the use, from the stored constructor
 type; nothing about it is stored. -/
-def checkProjGuard (inf wh : Nat → Expr → m Expr) (env : Env) (entry : ProjEntry)
-    (us : List Level) : m Unit :=
+def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+    (us : List Level) : CheckM Unit :=
   match env.find? entry.structName with
   | some (.indInfo cvT caps) => do
     match ← projGuardSort wh cvT caps us with
@@ -1273,7 +1273,7 @@ official `infer_app`): the type of an `eagerReduce _ _` argument
 (`Expr.isEagerReduce`) is compared with the domain in the eager tower
 (`CoreFns.defeqE`: the official kernel sets `m_eager_reduce` for this
 one comparison), every other argument's in the knot's own. -/
-def defeqArg (r : CoreFns m) (depth : Nat) (a ta ty : Expr) : m Bool :=
+def defeqArg (r : CoreFns) (depth : Nat) (a ta ty : Expr) : CheckM Bool :=
   if a.isEagerReduce then r.defeqE depth ta ty else r.defeq depth ta ty
 
 /-- The inference body at the full grade — official's
@@ -1281,7 +1281,7 @@ def defeqArg (r : CoreFns m) (depth : Nat) (a ta ty : Expr) : m Bool :=
 checked to be a type, every application argument against its domain,
 and a `let`'s value against its type.  Speculative inference inside
 reduction runs at the io grade instead (`inferBodyIO`). -/
-def inferBody (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
+def inferBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
   fun depth e => do
     match e with
     | .sort u => pure (.sort (.succ u))
@@ -1385,14 +1385,14 @@ checked against the domain, a λ's domain is not checked to be a type,
 and a `let`'s type and value are not checked (the body is inferred at
 the value).  The computed types and the "function expected" rejection
 are `inferBody`'s.  Recursion is through `r.infer`: the io knot ties
-this body to an io-grade record (`CoreFns.ioView` at the knot's io
-slot, or `coreKnotIO`'s leaf lane), which is how the grade propagates
+this body to an io-grade record (`CoreFns.ioView`, at the knot's io
+slot `inferTypeIO`), which is how the grade propagates
 — official's `infer_type_core(e, infer_only)` passing `infer_only` to
 every recursive call.
 
-Moved here from `ConLeche/Kernel/CoreIO.lean` (task #172 B4) so the knot
+Here rather than in a module of its own (task #172 B4) so the knot
 can tie the io slot. -/
-def inferBodyIO (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
+def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
   fun depth e => do
     match e with
     | .sort u => pure (.sort (.succ u))
@@ -1482,8 +1482,8 @@ walk decides `M+1 =?= M` by unary successor descent first
 (`tests/e2e/src/spine_arg_order.lean`).  The stuck spine congruence
 (`defeqStuck`, official `is_def_eq_app`) stays first to last, as
 official's does. -/
-def defeqSpine (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def defeqSpine (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   match a.getAppFn with
   | .const n us =>
     match b.getAppFn with
@@ -1504,7 +1504,7 @@ innermost one, which is always sound. -/
 
 /-- The innermost level of `defeqBinders`: the opened bodies, and for
 two λ-telescopes at the verified mode their FULL-grade types. -/
-def defeqBindersInner (r : CoreFns m) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : m Bool := do
+def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
   unless ← r.defeq (depth + 1) b₁ b₂ do return false
   if lam && mode.verifiedChecks then
     unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
@@ -1514,7 +1514,7 @@ def defeqBindersInner (r : CoreFns m) (lam : Bool) (depth : Nat) (b₁ b₂ : Ex
 /-- One level's domains in `defeqBinders`: syntactically equal raw
 domains are equal; otherwise the left one, opened over the variables so
 far, against the opened right one `dom₂`. -/
-def defeqDomain (r : CoreFns m) (depth : Nat) (fvs : List Expr) (ty₁ ty₂ dom₂ : Expr) : m Bool :=
+def defeqDomain (r : CoreFns) (depth : Nat) (fvs : List Expr) (ty₁ ty₂ dom₂ : Expr) : CheckM Bool :=
   if ty₁ == ty₂ then pure true else r.defeq depth (ty₁.instantiateList fvs) dom₂
 
 /-- **Binder-telescope congruence** (the official kernel's
@@ -1529,8 +1529,8 @@ bulk pass — and, for λs at the verified mode, so are their FULL-grade
 types (the λ check).  No intermediate body is opened or compared: a
 recursive `defeq` call could answer two λs by proof irrelevance or the
 memo, which skips the type comparison that the outer levels rely on. -/
-def defeqBinders (r : CoreFns m) (lam : Bool) :
-    Nat → Nat → List Expr → Expr → Expr → Expr → Expr → m Bool
+def defeqBinders (r : CoreFns) (lam : Bool) :
+    Nat → Nat → List Expr → Expr → Expr → Expr → Expr → CheckM Bool
   | fuel, depth, fvs, ty₁, body₁, ty₂, body₂ => do
     let dom₂ := ty₂.instantiateList fvs
     unless ← defeqDomain r depth fvs ty₁ ty₂ dom₂ do return false
@@ -1551,7 +1551,7 @@ pair and again after the cheap head normalization, and
 `lazyDeltaStep` after every unfolding.  (The
 positive `is_def_eq` cache of official's version is the cached core's
 `defeq` memo.) -/
-def quickDefEq (r : CoreFns m) (depth : Nat) (a b : Expr) : m (Option Bool) :=
+def quickDefEq (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM (Option Bool) :=
   if a == b then pure (some true) else
   match a, b with
   | .sort u, .sort v => do
@@ -1584,7 +1584,7 @@ check of each lazy-delta iteration): two zeros are equal, two
 successor forms compare their predecessors.  Two literals never reach
 it (`quickDefEq` decides them first), and are left out so that the
 predecessor comparison only ever pairs a literal with a `Nat.succ`. -/
-def defeqOffset (r : CoreFns m) (depth : Nat) (a b : Expr) : m (Option Bool) :=
+def defeqOffset (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM (Option Bool) :=
   if a.isNatZero && b.isNatZero then pure (some true) else
   if a.isLit && b.isLit then pure none else
   match a.natPred?, b.natPred? with
@@ -1603,7 +1603,7 @@ def Expr.headIsProj (e : Expr) : Bool :=
 is put through the FULL `whnfCore` (the scrutinee reduced with
 `whnf`); `some` whenever that changed it — also when only the
 scrutinee moved and the projection did not fire. -/
-def tryUnfoldProjApp (r : CoreFns m) (depth : Nat) (e : Expr) : m (Option Expr) :=
+def tryUnfoldProjApp (r : CoreFns) (depth : Nat) (e : Expr) : CheckM (Option Expr) :=
   if e.headIsProj then do
     let e' ← r.whnfCore false depth e
     if e' == e then pure none else pure (some e')
@@ -1619,7 +1619,7 @@ inductive DeltaStep where
   | unknown
 
 /-- The end of a lazy-delta step: `quick_is_def_eq` on the new pair. -/
-def deltaQuick (r : CoreFns m) (depth : Nat) (a b : Expr) : m DeltaStep := do
+def deltaQuick (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM DeltaStep := do
   match ← quickDefEq mode r depth a b with
   | some true => pure .eq
   | some false => pure .diff
@@ -1641,8 +1641,8 @@ attempt on abbrev-headed applications risks reduction bombs).  Do not
 generalize it.  The `.unknown` exits under a successful
 `unfoldableHead` are unreachable (`unfoldableHead env e` is
 `(unfoldDefinition env e).isSome`). -/
-def lazyDeltaStep (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m DeltaStep := do
+def lazyDeltaStep (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM DeltaStep := do
   match unfoldableHead env a, unfoldableHead env b with
   | false, false => pure .unknown
   | true, false =>
@@ -1715,8 +1715,8 @@ reduct restarts the comparison (`defeq`, official `is_def_eq_core`),
 then one `lazyDeltaStep`.  Each unfolding is one iteration of this
 loop on its own step budget (task #106: not one unit of the knot's
 recursion depth). -/
-def lazyDeltaReduction (eager : Bool) (r : CoreFns m) (env : Env) (depth : Nat) :
-    Nat → Expr → Expr → m LazyRes
+def lazyDeltaReduction (eager : Bool) (r : CoreFns) (env : Env) (depth : Nat) :
+    Nat → Expr → Expr → CheckM LazyRes
   | 0, _, _ => throw (.internal "fuel exhausted: defeq loop")
   | n + 1, a, b => do
     match ← defeqOffset r depth a b with
@@ -1745,8 +1745,8 @@ def lazyDeltaReduction (eager : Bool) (r : CoreFns m) (env : Env) (depth : Nat) 
 when neither unfolds any more (or the step found them different), the
 projection is tried on both (`reduceProjCore`) and only the projected
 fields are compared; failing that, the scrutinees themselves. -/
-def lazyDeltaProjReduction (r : CoreFns m) (env : Env) (depth : Nat)
-    (sn : Name) (i : Nat) : Nat → Expr → Expr → m Bool
+def lazyDeltaProjReduction (r : CoreFns) (env : Env) (depth : Nat)
+    (sn : Name) (i : Nat) : Nat → Expr → Expr → CheckM Bool
   | 0, _, _ => throw (.internal "fuel exhausted: lazy delta projection loop")
   | n + 1, a, b => do
     match ← lazyDeltaStep mode r env depth a b with
@@ -1762,8 +1762,8 @@ def lazyDeltaProjReduction (r : CoreFns m) (env : Env) (depth : Nat)
 
 /-- The proj/proj check of `is_def_eq_core`: two projections at the
 same slot go through `lazyDeltaProjReduction` on their scrutinees. -/
-def defeqProjPair (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool :=
+def defeqProjPair (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool :=
   match a, b with
   | .proj s₁ i₁ e₁, .proj s₂ i₂ e₂ =>
     if s₁ == s₂ && i₁ == i₂ then
@@ -1781,8 +1781,8 @@ free variable, a string literal against `String.ofList`
 constants or two free variables are inert under `whnfCore`, so checking
 them here, after the restart, instead of before it is the same
 verdict. -/
-def defeqStuck (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool :=
+def defeqStuck (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool :=
   match a, b with
   -- a string literal against a unary `String.ofList` application:
   -- expand the literal to its constructor form and compare — the
@@ -1866,8 +1866,8 @@ calls, so every entry runs the body's prefix (proof irrelevance
 included) exactly once (the divergence audit's D3 holds by
 construction); the long chains — the unfoldings — are iterations of the
 lazy loops. -/
-def defeqLazy (eager : Bool) (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
-    m Bool := do
+def defeqLazy (eager : Bool) (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+    CheckM Bool := do
   match ← quickDefEq mode r depth a b with
   | some v => pure v
   | none =>
@@ -1917,7 +1917,7 @@ proposition), structure and unit-like η (it has no η law), λ-η (`C bs`
 is fully applied, so not a function) and the `Nat` literal and offset
 forms (it is not `Nat`).  One memoised `whnf` replaces the lazy loop's
 unfoldings, one step at a time. -/
-def defeqBody (eager : Bool) (r : CoreFns m) (env : Env) : Nat → Expr → Expr → m Bool :=
+def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
   fun depth a b => do
     if a == b then pure true else
     match ctorTargetFor env eager a b with
@@ -1939,48 +1939,11 @@ def defeqBody (eager : Bool) (r : CoreFns m) (env : Env) : Nat → Expr → Expr
 
 end Bodies
 
-/-- Tie the bodies together at a monad: the record whose entry points
-are the bodies applied to the record one fuel level down.  Fuel is
-*only* here — exhaustion is an internal error, never a verdict.  The
-next level is constructed lazily, inside each entry point's closure
-(constant work per call; an eager tower would cost `fuel` allocations
-per instantiation). -/
-def coreKnot {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
-    (mode : CheckMode) (eager : Bool) (env : Env)
-    (wrap : CoreFns m → CoreFns m) : Nat → CoreFns m
-  | 0 =>
-    { whnfCore := fun _ _ _ => throw (.internal "fuel exhausted: whnfCore")
-      whnf := fun _ _ => throw (.internal "fuel exhausted: whnf")
-      infer := fun _ _ => throw (.internal "fuel exhausted: infer")
-      defeq := fun _ _ _ => throw (.internal "fuel exhausted: defeq")
-      defeqE := fun _ _ _ => throw (.internal "fuel exhausted: defeq")
-      inferIO := fun _ _ => throw (.internal "fuel exhausted: infer") }
-  | fuel + 1 =>
-    wrap
-      { whnfCore := fun c d e =>
-          whnfCoreBody mode (coreKnot mode eager env wrap fuel) env c d e
-        whnf := fun d e => whnfBody (coreKnot mode eager env wrap fuel) env d e
-        infer := fun d e =>
-          inferBody (coreKnot mode eager env wrap fuel) env d e
-        defeq := fun d a b =>
-          defeqBody mode eager (coreKnot mode eager env wrap fuel) env d a b
-        -- **The eager slot** (task #353): the eager tower, the knot at
-        -- `eager := true` one level down (the flag propagates to
-        -- everything the comparison calls, as official's does)
-        defeqE := fun d a b =>
-          defeqBody mode true (coreKnot mode true env wrap fuel) env d a b
-        -- **The io slot** (task #170 / #172 B4, task #346): official's
-        -- `infer_only`, tied to the io-grade view of the knot one level
-        -- down (the grade propagates, as official's does)
-        inferIO := fun d e =>
-          inferBodyIO
-            (CoreFns.ioView (coreKnot mode eager env wrap fuel)) env d e }
+/-- The cached checker core's fuel (`ConLeche/Cached/CoreC.lean`): bounds the
+recursion depth of reduction, inference and definitional equality.  Exhaustion
+is an internal error, never a verdict.
 
-/-- The shared fuel for the checker core: bounds the recursion depth of
-reduction, inference and definitional equality.  Exhaustion is an
-internal error, never a verdict.
-
-**Effectively unbounded** (task #354).  The fuel exists so that the
+**Effectively unbounded** (task #354).  The fuel exists so that the cached
 knot is a structural recursion the proofs can induct over; as a limit
 it is not needed: running out of it is an internal error (exit 3),
 never an accept, so raising it cannot weaken the check.  It is `2^62`,

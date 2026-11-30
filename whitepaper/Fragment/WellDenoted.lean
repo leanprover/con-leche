@@ -40,12 +40,12 @@ A **context** `Γ` is satisfied by an environment `ρ` (`Sat`) when each
 `Γ[i]` is well-denoted and a type under the rest of `ρ`, and `ρ i` a
 member of it — the semantic reading of `Γ ⊢`.
 
-Con-leche's `ConLeche/Semantics/WellDenoted.lean` is the same recursive
-definition on its terms `Term`, with the same type clauses and
-further ones for their projections, equalities and proof term; it
-states the application clause through a function space holding the
-head, whose domain is a type holding the argument, which implies
-`AppliesTo` (`appliesTo_of_mem_piR`).
+Con-leche's `Sem.WellDenoted` (`ConLeche/Semantics/EvalWD.lean`) is the
+same recursive definition on its own `Expr`, beside `Expr.eval`, with
+the same type clauses and further ones for projections and literals,
+and the same application clause `AppliesTo`.  (A function space
+holding the head, whose domain is a type holding the argument, implies
+it: `appliesTo_of_mem_piR`.)
 -/
 
 namespace Fragment

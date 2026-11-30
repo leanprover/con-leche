@@ -78,7 +78,7 @@ head rule of @sec:rules, an applied definition unfolds at its head.
 *What a definition must satisfy.* Before the checker stores a
 definition $c$ with parameters $arrow(p)$, type $T$ and value $v$, it
 #src("whitepaper/Fragment/Decl.lean", 592, 606)[checks four things]
-(in con-leche: #src("ConLeche/Kernel/CheckerBase.lean", 106, 130)[the common checks]
+(in con-leche: #src("ConLeche/Kernel/CheckerBase.lean", 103, 127)[the common checks]
 and #src("ConLeche/Kernel/Checker.lean", 34, 47)[the value check]):
 
 - the name $c$ is fresh;
@@ -159,7 +159,7 @@ environment gives one (@thm:accepted-model).
 
 #real[
   The real proof's model carries the same two laws among others
-  (#src("ConLeche/Model/Env/EnvModelM.lean", 229, 252)[the carrier's invariant]).
+  (#src("ConLeche/Model/Env/EnvModel.lean", 68, 87)[the environment model]).
 ]
 
 The empty environment #src("whitepaper/Fragment/EnvModel.lean", 366, 375)[has a model]:
@@ -179,7 +179,7 @@ gains three cases, one per rule.
   $|arrow(ell)| = |arrow(p)|$ levels: \
   Law 2 says the instantiated
   value is well-denoted and denotes $M(c, phi(arrow(ell)))$, which is
-  #src("ConLeche/Model/Rules/RedSound.lean", 252, 253)[what the constant denotes].
+  #src("ConLeche/Model/Rules/RedSound.lean", 168, 169)[what the constant denotes].
   The redex's semantic invariant is not used.
   @thm:install-def shows the law holds when a definition is added.
 
@@ -188,13 +188,13 @@ gains three cases, one per rule.
   $arrow(ell) eq.dot arrow(ell)'$ pointwise: \
   The oracle answers yes
   only if the levels agree at every valuation (@sec:levels), so the
-  two constants #src("ConLeche/Model/Rules/DefEqSound.lean", 70, 72)[read the same entry of $M$].
+  two constants #src("ConLeche/Model/Rules/DefEqSound.lean", 46, 48)[read the same entry of $M$].
 
   *#src("whitepaper/Fragment/Sound.lean", 267, 272)[Rule const, inference]*,
   $c.\{arrow(ell)\} => T[arrow(p) := arrow(ell)]$: \
   The constant is
   well-denoted, and law 1 says its instantiated type is well-denoted,
-  a type, and #src("ConLeche/Model/Rules/InferSound.lean", 210, 215)[contains the constant's set].
+  a type, and #src("ConLeche/Model/Rules/InferSound.lean", 69, 73)[contains the constant's set].
 ]
 
 #theorem(name: "Installing a definition")[
@@ -202,7 +202,7 @@ gains three cases, one per rule.
   parameters $arrow(p)$, type $T$ and value $v$ pass the four checks
   above. Then the environment
   #src("whitepaper/Fragment/InstallDef.lean", 351, 356)[extended with $c$ has a model]
-  $M'$ (#src("ConLeche/Model/Install.lean", 413, 415)[as in con-leche])
+  $M'$ (#src("ConLeche/Model/Fold.lean", 444, 448)[as in con-leche])
   that agrees with $M$ on every constant of $E$ and gives $c$ its
   value's set: for every list $arrow(n)$ of natural numbers of the
   length of $arrow(p)$, every valuation $phi$ and every variable

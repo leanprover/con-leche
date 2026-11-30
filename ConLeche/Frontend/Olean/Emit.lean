@@ -87,10 +87,11 @@ def Emit.one (st : Emit) (c : CEntry) : Emit :=
 def Emit.tyStep (x : Emit × Array IndTypeRec) (c : CEntry) : Emit × Array IndTypeRec :=
   let (st, acc) := x
   match c.kind with
-  | .induct np ni _ cs nn ir iu _ =>
+  | .induct np ni all cs nn ir iu _ =>
     let (st, cv) := st.cv c
+    let (st, al) := st.names' all
     let (st, cs) := st.names' cs
-    (st, acc.push { cv, ctors := cs, isRec := ir, isUnsafe := iu,
+    (st, acc.push { cv, all := al, ctors := cs, isRec := ir, isUnsafe := iu,
                     numIndices := ni, numNested := nn, numParams := np : IndTypeRec })
   | _ => (st, acc)
 
@@ -117,10 +118,11 @@ def Emit.ruleStep (x : Emit × Array RuleRec) (r : Name × Nat × Expr) : Emit �
 def Emit.recStep (x : Emit × Array IndRecRec) (c : CEntry) : Emit × Array IndRecRec :=
   let (st, acc) := x
   match c.kind with
-  | .recur _ np ni nmo nmi rules k iu =>
+  | .recur all np ni nmo nmi rules k iu =>
     let (st, cv) := st.cv c
+    let (st, al) := st.names' all
     let (st, rr) := rules.foldl Emit.ruleStep (st, #[])
-    (st, acc.push { cv, isUnsafe := iu, k, numIndices := ni, numMinors := nmi,
+    (st, acc.push { cv, all := al, isUnsafe := iu, k, numIndices := ni, numMinors := nmi,
                     numMotives := nmo, numParams := np, rules := rr.toList : IndRecRec })
   | _ => (st, acc)
 
@@ -174,7 +176,7 @@ theorem Emit.block_visited (st : Emit) (tys ctors recs : List CEntry) :
   · intro s c; unfold Emit.ctorStep; split; split <;> simp [Emit.cv_visited, Emit.name_visited]
   · intro s c; unfold Emit.recStep; split; split
     · simp only
-      rw [Emit.foldl_visited, Emit.cv_visited]
+      rw [Emit.foldl_visited, Emit.names'_visited, Emit.cv_visited]
       intro s r; simp [Emit.ruleStep, Emit.expr_visited, Emit.name_visited]
     · rfl
 

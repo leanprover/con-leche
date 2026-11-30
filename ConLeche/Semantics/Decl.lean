@@ -1,8 +1,8 @@
 module
 
 import ConLeche.Verify.Leaves
-public import ConLeche.Verify.Denote.Install
-import ConLeche.Kernel.Checker
+public import ConLeche.Verify.InstallGuards
+public import ConLeche.Kernel.Checker
 
 @[expose] public section
 
@@ -15,24 +15,22 @@ block's install reads as.  Every one is a
 statement about the CHECKER — `isDefEqCore … = .ok true` — and
 mentions no relation and no valuation.
 
-**Statement conventions**: the fuel is carried as `F`; the
-mode is `.verified`.
+**Statement conventions**: the mode is `.verified`.
 -/
 
 namespace ConLeche.Semantics
 
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 /-- The structural-`Nat` recurrences' **checker runs** (task #161 P4
 H1, extended to the literal tier): `certifyNatEqs`'s verdict is the
 conjunction of one `isDefEqCore` run per equation
-(`ops.isDefEq env 2 eq.1 eq.2` under `fueledOps .verified F`, i.e.
-`isDefEqCore` at fuel `F`, depth `2`), so the recorded form is the
+(`ops.isDefEq env 2 eq.1 eq.2` under `pureOps .verified`, i.e.
+`isDefEqCore` at depth `2`), so the recorded form is the
 checker's literal output, one run per equation.  The model's
 establishment route consumes these runs through `DefEqClaim`. -/
-def NatEqsRun (F : Nat) (env : Env)
-    (eqs : List (Expr × Expr)) : Prop :=
-  ∀ eq ∈ eqs, isDefEqCore .verified false env F 2 eq.1 eq.2 = .ok true
+def NatEqsRun (env : Env) (eqs : List (Expr × Expr)) : Prop :=
+  ∀ eq ∈ eqs, isDefEqCore .verified false env 2 eq.1 eq.2 = .ok true
 
 /-- **Constants pushed one by one, each under a fresh name**: what a pinned basis block's install
 is, read off its block run (`Model/Fold.lean`). -/

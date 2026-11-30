@@ -100,14 +100,14 @@ def checkOpaqueVal (ops : CheckerOps m) (env : Env) (cv : ConstantVal)
   unless ← ops.isDefEq env 0 vtype cv.type do
     throw (.invalid s!"type mismatch in opaque {cv.name}")
   pure ⟨.axiomInfo cv :: env.consts, env.tables⟩
-/-- Certify a list of recurrence equations by definitional equality
-(at depth 2: the equations' variables are `fvar 0`/`fvar 1`). -/
-def certifyNatEqs (ops : CheckerOps m) (env : Env) :
+/-- Certify a list of recurrence equations by the definitional-equality check
+`defeq` (at depth 2: the equations' variables are `fvar 0`/`fvar 1`). -/
+def certifyNatEqs (defeq : Nat → Expr → Expr → m Bool) :
     List (Expr × Expr) → m Bool
   | [] => pure true
   | eq :: rest => do
-    if ← ops.isDefEq env 2 eq.1 eq.2 then
-      certifyNatEqs ops env rest
+    if ← defeq 2 eq.1 eq.2 then
+      certifyNatEqs defeq rest
     else pure false
 
 /-- The pinned defining expression of a pin-certified WF-recursive op

@@ -1,5 +1,6 @@
 module
 
+import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.IsModelBridge
 public import ConLeche.Verify.OleanInput
 public import ConLeche.Verify.Driver.Main
@@ -15,7 +16,7 @@ prepared with the built-in prelude, with the theorems' values in place
 (`Driver.runArgs_olean_accept`).  The fold's accept gives the proofs' model of the environment it
 built (`Cached.checkDecls_sound`), every record of the closure's views is stored in it
 (`Frontend.Olean.checkDecls_inputStored`), and the bridge carries the model to one of those
-records (`isModel_of_envModelM`).
+records (`isModel_of_envModelS'`).
 -/
 
 namespace ConLeche
@@ -28,7 +29,8 @@ universe w
 `--olean --search-path=<dirs> -- <root>` has a model of every record of every constant of the
 private views of the closure of `root`'s module (`closureConstants`).  The prelude declarations the
 preparation adds are checked with them, and the model is one of the closure's records alone. -/
-theorem oleans_isModel (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+theorem oleans_isModel (V : Type w) [SetTheory V]
+    {dirs root : String} {r : Name} {fs : FS}
     (hr : Olean.parseModName root = some r)
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--search-path=" ++ dirs, "--", root]) fs 0) :
     ∃ model, IsModel V model (Olean.closureConstants (Driver.searchPathOf dirs) fs #[r]) := by
@@ -38,6 +40,6 @@ theorem oleans_isModel (V : Type w) [SetTheory V] {dirs root : String} {r : Name
   rw [hroots] at hrd
   obtain ⟨_, _, hrd⟩ := hrd
   obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) hchk
-  exact ⟨_, isModel_of_envModelM m (Olean.checkDecls_inputStored rfl hrd hchk)⟩
+  exact isModel_of_envModelS' m (Olean.checkDecls_inputStored rfl hrd hchk)
 
 end ConLeche

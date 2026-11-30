@@ -1,44 +1,46 @@
 module
 
-import ConLeche.Model.Inductives.DeclBlock
-import ConLeche.Model.Inductives.ClassRecKit
-public import ConLeche.Model.Inductives.ClassGenStep
+public import ConLeche.Model.Inductives.GenRecLaw
+public import ConLeche.Model.Inductives.TargetClassS
+public import ConLeche.Semantics.EvalClose
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.ClassGenMinorSyn
-import ConLeche.Model.Inductives.NestedRecRest
-import ConLeche.Model.Inductives.BlockRecPreHpre
-import ConLeche.Model.Inductives.BlockDeclRun
-import ConLeche.Model.Inductives.BlockRecAssembly
-import ConLeche.Model.Inductives.GenRecClasses
-import ConLeche.Model.Inductives.GenRecPins
-public import ConLeche.Model.Inductives.TargetClassRows
 
 public section
 
 /-!
-# The generated recursor stage: its equation components and context
+# The generated recursor family of a run, on values (task NOTERM, wave B, L5 Gen bulk)
 
-`genRecStage` — the recursors' stage's obligation (`BlockRecStagedT`)
-from the GENERATED stage's run, through the generic stage
-(`blockRecStaged_dataR`) at the generated family's equation components.
-The stage itself is `genRecStage` (`GenRecFinal.lean`).
+The generated stage's family as ONE `GenFam` (`GenFam.lean`), read off the generator `g`
+(`GenRecRun.g`) and the class data `C` (`tgtClsOf`, `TargetClassS.lean`) at the
+constructors' model `Mc` — the value-level home of the old equation components
+(`genIhdAV`, `genIhsAV`, `genRbAV`, `genCallT`) and of `GenRecCtx`:
+
+* `genClsOf`, `genCtorAt`, `genMinorSlot`, `genRecIdx`, `genMotPos` — the generator's
+  positions (model-free, unchanged);
+* `genIhd` — the `ih` data of recursor `c`'s `j`-th rule at a prefix spine `xs` and fields
+  `fs`: per recursive field, the callee recursor, the `ih` telescope opened at the rule frame
+  (`openTele` of `ClassGen.ihParts`' binders), the index arguments and the applied field read at
+  the frame's values (`setFs`);
+* `genFamOf` — the family: recursor `c`'s telescope is its STORED type's value telescope, its
+  motive the prefix's motive slot applied, its minor the prefix's minor slot, its `ih` data
+  `genIhd`;
+* `genCls` — the class data of a run: `tgtClsOf` at the recursor's classes.
+
+Nothing here reads a run; `GenRecFinal.lean` states the rows a run gives of this family.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape BlockShape TargetMajor
-  ClassGen ClassCtor ClassRead FEnv GenRecRun)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory.Tower (TeleS FitsS)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal TargetMajor ClassGen ClassCtor
+  ClassRead ρ₀ σ₀)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-! ## 1. The generated family's equation components -/
-
-section Components
+/-! ## 1. The generator's positions (model-free) -/
 
 /-- Recursor `c`'s class (the pre-pass's reading). -/
 @[expose] def genClsOf (rd : ClassRead) (c : Nat) : Nat := rd.recCls.getD c 0
@@ -47,113 +49,82 @@ section Components
 @[expose] def genCtorAt (g : ClassGen) (rd : ClassRead) (c j : Nat) : ClassCtor :=
   (g.ctors.getD (genClsOf rd c) []).getD j default
 
-/-- The prefix slot of the minor premise of recursor `c`'s `j`-th
-constructor. -/
+/-- The prefix slot of the minor premise of recursor `c`'s `j`-th constructor. -/
 @[expose] def genMinorSlot (g : ClassGen) (rd : ClassRead) (c j : Nat) : Nat :=
   ((List.range g.slots.length).find? fun s => match g.slots.getD s default with
     | .minor c' C _ => c' == genClsOf rd c && C == (genCtorAt g rd c j).cv.name
     | _ => false).getD 0
 
-/-- The recursor the generated rules call at class `t`: the family's
-first recursor at that class (the kernel's `classRecOf`, as a position). -/
+/-- The recursor the generated rules call at class `t`: the family's first recursor at that
+class (the kernel's `classRecOf`, as a position). -/
 @[expose] def genRecIdx (rd : ClassRead) (t : Nat) : Nat :=
   ((List.range rd.recCls.length).find? fun r => rd.recCls.getD r 0 == t).getD 0
 
-/-- **The `ih` data of the generated rule**, read at the rule's frame
-(depth `rP + nF`): per recursive field `(i, t, tele)` (`ClassCtor.recs`),
-the callee RECURSOR (`genRecIdx rd t`, the graph's class index), the
-walked field's telescope (read), its index arguments and the applied
-field. -/
-@[expose] noncomputable def genIhdAV (acval : Name → (Name → Nat) → Term) (env : Env)
-    (g : ClassGen) (rd : ClassRead) (ψ : Name → Nat) (c j : Nat) :
-    List IhDatum :=
+/-- The prefix position of class `t`'s motive (`classMotPos`). -/
+@[expose] def genMotPos (g : ClassGen) (t : Nat) : Nat :=
+  g.nP + (ClassRead.motiveSlot ⟨g.slots, []⟩ t).getD 0
+
+/-! ## 2. The `ih` data on values -/
+
+/-- **The `ih` data of recursor `c`'s `j`-th generated rule** (`genIhdAV` on values), at the
+prefix spine `xs` and the fields `fs`: per recursive field `(i, t, tele)` of the constructor
+(`ClassCtor.recs`), the callee recursor `genRecIdx rd t`, the `ih` binders (`ClassGen.ihParts`
+of the field's walked type, opened at the rule frame `rP + nF`) as a value telescope at the
+frame's values, and the index arguments and the applied field read there.  The pieces are those
+`classGenRule` builds the rule's `ih` λ from. -/
+@[expose] noncomputable def genIhd (M : Name → List Nat → V) (ψ : Name → Nat) (g : ClassGen)
+    (rd : ClassRead) (xs : List V) (c j : Nat) (fs : List V) : List (GenIh V) :=
   let x := genCtorAt g rd c j
-  let rP := g.pre.length
-  let D := rP + x.nF
-  let fvs := ((ConLeche.openPisAtFvars x.nF x.tyD rP).map (·.1)).getD []
+  let D := g.pre.length + x.nF
+  let fvs := ((ConLeche.openPisAtFvars x.nF x.tyD g.pre.length).map (·.1)).getD []
   let ws := (ConLeche.targetPiDomsWith fvs x.tyN).getD []
+  let σ := setFs σ₀ 0 (xs ++ fs)
   x.recs.map fun q =>
-    let (xs, idx) := (g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) D).getD ([], [])
-    (genRecIdx rd q.2.1,
-     readOpenedDoms acval env ψ D xs,
-     idx.map fun e => (denote acval env ψ (D + xs.length) e).getD default,
-     (denote acval env ψ (D + xs.length)
-        (Expr.mkAppN (fvs.getD q.1 default) xs)).getD default)
+    let bi := (g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) D).getD ([], [])
+    { t := genRecIdx rd q.2.1
+      n := (bi.1.map g.binder).length
+      tele := openTele M ψ ρ₀ σ D (bi.1.map g.binder)
+      is := fun as => bi.2.map (eval M ψ (setFs σ D as) ρ₀)
+      x := fun as => eval M ψ (setFs σ D as) ρ₀ (Expr.mkAppN (fvs.getD q.1 default) bi.1) }
 
-/-- **The `ih` terms** of the generated rule, in chain form (`genIhAV`:
-the callee its chain variable below the frame). -/
-@[expose] noncomputable def genIhsAV (acval : Name → (Name → Nat) → Term) (env : Env)
-    (K : Nat) (g : ClassGen) (rd : ClassRead) (ψ : Name → Nat) (c j : Nat) :
-    List Term :=
-  (genIhdAV acval env g rd ψ c j).map
-    (genIhAV K g.pre.length (g.pre.length + (genCtorAt g rd c j).nF))
+/-! ## 3. The family -/
 
-/-- **The residue** of the generated rule: its minor premise applied to
-the fields and the `ih` values (`genRb0`). -/
-@[expose] def genRbAV (g : ClassGen) (rd : ClassRead) (c j : Nat) : Term :=
-  genRb0 g.pre.length (g.nP + genMinorSlot g rd c j) (genCtorAt g rd c j).nF
-    (genCtorAt g rd c j).recs.length
+/-- Recursor `c`'s index count: its class's. -/
+@[expose] def genNIdx (g : ClassGen) (rd : ClassRead) (c : Nat) : Nat :=
+  (g.cls.getD (genClsOf rd c) default).nIdx
 
-/-- **The generated calls** at class data `tup` (the graph kit's call
-relation): at the `j`-th rule of recursor `c`, the prefix spine `xs` and
-the fields `fs`, every `ih` names, at every spine `bs` of its telescope,
-its callee's tagged element at the index readings and the applied
-field. -/
-@[expose] def genCallT (tup : Nat → List V → V) (ρ : Nat → V)
-    (ihd : Nat → Nat → List IhDatum) (xs : List V) (c j : Nat) (fs : List V) (v : V) : Prop :=
-  ∃ q ∈ ihd c j, ∃ bs : List V,
-    SpineFit (consList (xs ++ fs) ρ) q.2.1 bs ∧
-    v = tagged q.1 (tup q.1 (q.2.2.1.map (interp V (consList bs (consList (xs ++ fs) ρ)))))
-      (interp V (consList bs (consList (xs ++ fs) ρ)) q.2.2.2)
+/-- Recursor `c`'s major position: the prefix and the indices. -/
+@[expose] def genNT (g : ClassGen) (rd : ClassRead) (c : Nat) : Nat :=
+  g.pre.length + genNIdx g rd c
 
-end Components
+/-- **The generated family of a run** (`GenFam`), at the level assignment `ψ`: the classes
+`C` (clauses of `Mc`), the motive universe the generator's elimination level, the prefix the
+generator's, recursor `c`'s telescope its stored type `tys c`'s value telescope, its motive the
+prefix's motive slot of its class applied to the indices and the major, its minors the
+prefix's minor slots, its `ih` data `genIhd`. -/
+@[expose] noncomputable def genFamOf (Mc : Name → List Nat → V) (g : ClassGen) (rd : ClassRead)
+    (K : Nat) (tys : Nat → Expr) (ψ : Name → Nat) (C : TgtCls V) (hC : C.Ok Mc K) :
+    GenFam V Mc K (genNT g rd) where
+  C := C
+  ok := hC
+  ℓ := Level.eval ψ g.elim
+  rP := g.pre.length
+  hrP := fun _ _ => Nat.le_add_right _ _
+  T := fun c => evalTele Mc ψ σ₀ (genNT g rd c + 1) ρ₀ (tys c)
+  mot := fun xs c is x => appList (xs.getD (genMotPos g (genClsOf rd c)) empty) (is ++ [x])
+  mn := fun xs c j => xs.getD (g.nP + genMinorSlot g rd c j) empty
+  ihd := genIhd Mc ψ g rd
 
-/-! ## 2. The context -/
+/-! ## 4. The class data of a run -/
 
-/-- **The recursors' stage's context at the GENERATED stage**:
-`NestedRecCtx` with the generated stage's run in place of the target
-check's. -/
-@[expose] def GenRecCtx (V : Type w) [SetTheory V] (F : Nat)
-    (block : List ConstantInfo) (envC envI : Env) (pp : BlockShape)
-    (out : List (ConstantVal × ConLeche.TargetMajor × List Expr))
-    (mpC : EnvModelM V envC) (dR : BlockData V) (isRecR : Bool)
-    (A : Nat → (Name → Nat) → Term)
-    (kindsR : List (List (List ConLeche.NestFieldKind))) (nfsR : List (List Expr))
-    (posR : ConLeche.NestState) : Prop :=
-  ConLeche.PositivityRun (ConLeche.fueledOps .verified F) envI
-      envI.find? pp kindsR nfsR posR ∧
-  envC = ConLeche.consBlockCtors pp.nP pp.ctorGroups envI ∧
-  pp.memberCtors.map (·.map (fun ctor => (ctor.1.name, ctor.2)))
-    = pp.members.map (fun ms => ms.ctors.map (fun c => (c.1.name, c.2))) ∧
-  pp.memberNames.Nodup ∧
-  BlockNamesOk (V := V) dR pp.formers ∧
-  BlockCtorsStage (V := V) F dR pp.lps pp.formers pp isRecR A envI ∧
-  BlockCtorsCore mpC.base2 dR pp.lps pp.formers pp isRecR A dR.k ∧
-  (∀ c, c < pp.memberCtors.length → pp.memberCtors[c]? = some (dR.ctorsM c)) ∧
-  (∃ (pk : Nat → BlockMemberPick) (uOfD : Nat → (Name → Nat) → Nat)
-      (ppsOf : Nat → (Name → Nat) → List Term),
-    dR = blockDataOf V pp pk uOfD ppsOf) ∧
-  dR.toLfp ∈ mpC.lfpBlocks ∧
-  LfpCover mpC [] ∧
-  FormersModelAt (V := V) envI pp.memberNames mpC dR pp.lps pp.formers
-    pp isRecR ∧
-  BlockOverEnv envC pp.memberNames ∧
-  -- the generated stage's run: its seeds walked at `envI`, continuing the
-  -- positivity run's state
-  Nonempty (GenRecRun .verified F (ConLeche.mkFEnv envI) envI (ConLeche.mkFEnv envC) pp
-    (ConLeche.blockNestedBit pp kindsR) posR block out) ∧
-  -- the block's constructors conclude in its members
-  (∀ g ∈ pp.ctorGroups, ∀ c ∈ g.2, envI.find? c.1.name = none ∧
-    ∀ C, (ctorEntry C (.ctorInfo c.1 pp.nP c.2 g.1)).isSome = true →
-      C ∈ pp.memberNames)
-
-/-- **The induction over the classes' majors, at the GENERATED calls**
-(`TgtClassInd` with `genCallT` in place of the target check's calls):
-the interface between the family premise and the node route. -/
-@[expose] def GenClassInd (acval : Name → (Name → Nat) → Term) (envC : Env)
-    (p : BlockShape) (out : List (ConstantVal × TargetMajor × List Expr)) (d : BlockData V)
-    (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal)
-    (ihd : Nat → Nat → List IhDatum) (ψ : Name → Nat) (ρ : Nat → V) : Prop :=
-  TgtClassIndG envC acval p out d Dc mc cvc ψ ρ (genCallT (tgtClsTup d Dc mc cvc p out ψ) ρ ihd)
+/-- **The class data of a run** (`tgtClsOf` at the recursors' classes): recursor `c`'s class is
+the generator's class `genClsOf rd c` — a member at the block's datum `DB`, the level
+assignment `ψ` and the prefix's first `nP` values, an outside class at its record (`Dc`, `mc`,
+`cvc`); the classes' guard is trivial (the family's `Good` guards them). -/
+@[expose] noncomputable def genCls (M : Name → List Nat → V) (ψ : Name → Nat) (g : ClassGen)
+    (rd : ClassRead) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
+    (cvc : Nat → ConstantVal) : TgtCls V :=
+  tgtClsOf M ψ DB g.nP (fun c => ((g.cls.getD (genClsOf rd c) default).member).getD 0)
+    (fun c => g.cls.getD (genClsOf rd c) default) Dc mc cvc (fun _ _ => True)
 
 end ConLeche.Model

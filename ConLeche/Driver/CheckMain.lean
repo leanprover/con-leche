@@ -22,7 +22,7 @@ check phase with its thread pool (`checkDeclsIO`,
 * `checkMainG_ndjson_accept`: an exit 0 on a stream means the file's
   bytes in the snapshot, as one chunk, parse to records that
   `checkDecls` accepts once prepared with the built-in prelude — the
-  hypothesis of the main corollary (`ConLeche.no_False_declaration`)
+  hypothesis of the main corollary (`ConLeche.main_no_False`)
   about the file itself, under the assumptions stated in
   `ConLeche/Frontend/CheckerIO.lean`.
 -/
@@ -30,9 +30,11 @@ check phase with its thread pool (`checkDeclsIO`,
 @[expose] public section
 
 /-- Exit codes follow the lean kernel arena convention: 0 all
-declarations accepted, 1 a declaration was rejected as invalid, 2 the
+declarations accepted, 1 a declaration was rejected as invalid or the
+export holds a string that is no `String` (`ScanErr.toError`), 2 the
 checker declined (positively detected an unsupported feature), 3 bad
-usage, malformed input, or an internal failure of unclear cause. -/
+usage, other malformed input, or an internal failure of unclear
+cause. -/
 def ConLeche.CheckError.exitCode : CheckError → UInt8
   | .notImplemented _ => 2
   | .invalid _ => 1
@@ -246,7 +248,7 @@ fold the main theorem `ConLeche.model_exists`
 unverified by design.
 
 **The main corollary's chain is what the three phases below compute**
-(`ConLeche.no_False_declaration`, `ConLeche/MainTheorem.lean`: the
+(`ConLeche.main_no_False`, `ConLeche/MainTheorem.lean`: the
 built-in prelude parses, the chunks parse, `checkDecls .verified`
 accepts the parsed records prepared with the prelude).  The prelude
 step is the same function, `Frontend.builtinPreludeE`.  The parse
@@ -315,8 +317,8 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (mode : Check
     -- contradicts its own declarations in a REDUNDANT field is
     -- rejected at the parse, as official's replay rejects a recursor
     -- or constructor record that is not the generated one.
-    | .error (.invalid what, _) =>
-      diagLine s!"con-leche: invalid: {what} ({modeTag})"
+    | .error (.invalid what, line) =>
+      diagLine s!"con-leche: invalid: {input.label}:{line}: {what} ({modeTag})"
       return 1
     | .error (.internal msg, line) =>
       diagLine s!"con-leche: {input.label}:{line}: {msg}"
@@ -406,7 +408,7 @@ outcome of the driver's run on a lean4export stream `file` over a
 snapshot `fs` that is an exit 0 means the built-in prelude parses, the
 file has bytes `b` in the snapshot, they parse as one chunk to records
 `r`, and `checkDecls` accepts those prepared with the prelude — the
-hypothesis of the main corollary (`ConLeche.no_False_declaration`, at
+hypothesis of the main corollary (`ConLeche.main_no_False`, at
 the chunks `[b]`) about the file's own bytes, at any `--jobs`, whatever
 the `liftIO` actions answered.  Under the assumptions of
 `ConLeche/Frontend/CheckerIO.lean` the binary's run is one of these

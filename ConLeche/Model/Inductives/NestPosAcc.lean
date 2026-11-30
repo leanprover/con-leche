@@ -1,398 +1,341 @@
 module
 
-public import ConLeche.Model.Inductives.NestPosMono
-public import ConLeche.Semantics.Inductives.HoleAcc
-import ConLeche.Kernel.Inductives.Positivity
-import ConLeche.Verify.Denote.Shift
-import ConLeche.Model.Inductives.NestPosOut
+public import ConLeche.Semantics.Inductives.OpenTele
+public import ConLeche.Model.Env.LfpAcc
 
 public section
 
 /-!
-# Accessibility in the holes: the vocabulary
+# Accessibility in the holes from the positivity walk, on values (task NOTERM, L5 Nest)
 
-The counterpart of `NestPosMono.lean`'s vocabulary for the closure
-witness (W): joint accessibility at the instantiation is a block
-lemma derived from the positivity walk, like monotonicity, proved by
-induction on the positivity DERIVATION (`posD_acc`, `PosDerivAcc.lean`),
-never on the run; this file holds what that induction states:
+The value form of `NestPosAcc.lean`'s vocabulary (what the positivity derivation's induction,
+`PosDerivAcc.posD_acc`, states) and of the producer side of (W) (`BlockAccRun`,
+`LfpAcc.fitAcc_holeOp`), over level-indexed frames (`Semantics/Inductives/HoleAcc.lean`):
 
-* **the relation** (`HoleRelA`) relates COMPARABLE frames: they satisfy
-  the context and agree off the hole positions; no growth condition
-  (supports carry the elements).  Under a field the relation is
-  `underBoth`;
-* **a field's conclusion** (`AccConcl`): the point's stability, and
-  accessibility with a bound reading only the non-hole positions the
-  walk's OUTPUT mentions (`InvOn`, `MentNH`) — so a later field's bound
-  does not read an earlier recursive, reflexive or nested field (U4 on
-  the normal-form telescope), what makes a constructor's bound UNIFORM
-  across the tuples of the space; and the output's facts (`OutOk`);
-* **a telescope's** (`PiAccThen`, `OutTele`).
+* **the readings** are `evalF M φ e = fun σ => eval M φ σ ρ₀ e`; the walk opens a binder at
+  level `d` with `instantiate1 (.fvar d A)`, so a Π's reading is `piF d` of its domain's and its
+  opened body's (`evalF_forallE`);
+* **the admissible items** (`HoleQ`) are LEVELS: member `t`'s hole at `nP + t` at its index
+  count, frame `j`'s hole at `hiAt 0 + j` at its arity — no depth, no shift;
+* **the positions a bound may read** (`MentP`): a level the walk's output mentions that is no
+  hole, or a parameter;
+* **the relation** (`HoleRelA`): frames of a domain `P`, agreeing off the hole levels,
+  symmetric, left-reflexive, point-free at a `Type`-valued block; `HoleRelA.underBoth` one
+  binder down;
+* **a field's conclusion** (`AccConcl`) and **a telescope's** (`PiAccThen`, over the opened
+  domains `openDomE`, `Semantics/Inductives/OpenTele.lean`); `teleAccF_of_piAccThen` turns the telescope's into `TeleAccF`;
+* **the top**: `holeRelAS_top` — the datum's accessibility relation (`LfpDatum.accRel`) on the
+  crest frames (`liftRel … []`) is a hole relation of the walk's root context;
+* **the producer** `fitAcc_of_teleAccF`: per constructor a `TeleAccF` along that relation, with
+  uniform bounds and ordinary domains (`TMent`), gives `LfpClause.fitAcc`'s obligation
+  (`BlockData.lfpClause`'s `hfitAcc`) through `LfpDatum.fitAcc_holes`.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-open ConLeche.Model.Rules
-
-open ConLeche (Env Expr Name Level NestCtx NestKey NestHole)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq)
+open ConLeche.SetTheory (InTupleSpace)
+open ConLeche (Env Expr Name NestCtx NestHole ρ₀)
 
 universe w
 
-variable {V : Type w} [SetTheory V] {env : Env} {m : EnvModel V env} {φ : Name → Nat}
+variable {V : Type w} [SetTheory V]
 
-/-! ## The positions an output mentions -/
+/-! ## Readings -/
 
-/-- **The non-hole positions an output mentions** at depth `d`: position
-`i` is the variable `d - 1 - i`, mentioned by `nf`, and not a hole. -/
-@[expose] def MentNH (lo hi d : Nat) (nf : Expr) : Nat → Prop :=
-  fun i => i < d ∧ nf.nestOcc [] (d - 1 - i) (d - i) = true ∧ ¬ holeP d lo hi i
+/-- **The reading of a walked term** at a frame. -/
+@[expose] noncomputable def evalF (M : Name → List Nat → V) (φ : Name → Nat) (e : Expr) :
+    (Nat → V) → V :=
+  fun σ => eval M φ σ ρ₀ e
 
-omit [SetTheory V] in
-theorem noBVar_exists' {α : Type} :
-    ∀ {e : Term} {P : α → Nat → Prop}, (∀ a, NoBVar (P a) e) →
-      NoBVar (fun i => ∃ a, P a i) e := by
-  intro e
-  induction e with
-  | bvar i => intro P h; exact fun ⟨a, ha⟩ => h a ha
-  | sort u => intros; trivial
-  | const c us => intros; trivial
-  | prf => intros; trivial
-  | app f a ihf iha => intro P h; exact ⟨ihf fun a => (h a).1, iha fun a => (h a).2⟩
-  | eqE a b iha ihb => intro P h; exact ⟨iha fun a => (h a).1, ihb fun a => (h a).2⟩
-  | fst e ihe => intro P h; exact ihe fun a => h a
-  | snd e ihe => intro P h; exact ihe fun a => h a
-  | lam A b ihA ihb =>
-    intro P h
-    refine ⟨ihA fun a => (h a).1, NoBVar.mono (fun i hi => ?_)
-      (ihb (P := fun a => shiftP (P a)) fun a => (h a).2)⟩
-    cases i with
-    | zero => exact hi.elim
-    | succ i => exact hi
-  | pi A B ihA ihB =>
-    intro P h
-    refine ⟨ihA fun a => (h a).1, NoBVar.mono (fun i hi => ?_)
-      (ihB (P := fun a => shiftP (P a)) fun a => (h a).2)⟩
-    cases i with
-    | zero => exact hi.elim
-    | succ i => exact hi
-  | letE v b ihv ihb =>
-    intro P h
-    refine ⟨ihv fun a => (h a).1, NoBVar.mono (fun i hi => ?_)
-      (ihb (P := fun a => shiftP (P a)) fun a => (h a).2)⟩
-    cases i with
-    | zero => exact hi.elim
-    | succ i => exact hi
+/-- **A Π opened at level `d`** reads as `piF d` of its domain and its opened body. -/
+theorem evalF_forallE {M : Name → List Nat → V} {φ : Name → Nat} {A B : Expr} {d : Nat}
+    (hB : Expr.fvarsBelow d B) :
+    evalF M φ (.forallE A B) = piF d (evalF M φ A) (evalF M φ (B.instantiate1 (.fvar d A))) := by
+  funext σ
+  simp only [evalF, piF, eval_forallE]
+  congr 1
+  funext x
+  rw [eval_open hB]
 
-/-- **A hole-free domain inside the output reads only mentioned non-hole
-positions.** -/
-theorem noBVar_not_mentNH {lo hi d : Nat} {a nf : Expr} {ta : Term}
-    (hws : Expr.WScoped d a) (hb : a.looseBVarsBounded 0 = true)
-    (hholes : NoBVar (holeP d lo hi) ta)
-    (hsub : ∀ s, s < d → nf.nestOcc [] s (s + 1) = false → a.nestOcc [] s (s + 1) = false)
-    (hta : denote m.acval env φ d a = some ta) :
-    NoBVar (fun i => ¬ MentNH lo hi d nf i) ta := by
-  have hbb := denote_bvarsBelow m.cval_closed d a hws hb hta
-  have hbelow : NoBVar (fun i => d ≤ i) ta := NoBVar_of_bvarsBelow hbb fun _ h => h
-  have hnone : NoBVar (fun _ => False) ta := NoBVar_of_bvarsBelow hbb fun _ h => h.elim
-  have hun : NoBVar (fun i => ∃ s, s < d ∧ nf.nestOcc [] s (s + 1) = false ∧ holeP d s (s + 1) i)
-      ta := by
-    refine noBVar_exists' (P := fun s i => s < d ∧ nf.nestOcc [] s (s + 1) = false ∧
-      holeP d s (s + 1) i) fun s => ?_
-    by_cases hs : s < d ∧ nf.nestOcc [] s (s + 1) = false
-    · exact NoBVar.mono (fun i hn => hn.2.2)
-        (denote_noBVar_of_nestOcc (m := m) (names := []) (lo := s) (hi := s + 1) d a hws
-          (by omega) (hsub s hs.1 hs.2) hta)
-    · exact NoBVar.mono (fun i hn => absurd ⟨hn.1, hn.2.1⟩ hs) hnone
-  have hall := noBVar_exists' (α := Fin 3) (P := fun k i => match k with
-    | 0 => d ≤ i
-    | 1 => ∃ s, s < d ∧ nf.nestOcc [] s (s + 1) = false ∧ holeP d s (s + 1) i
-    | 2 => holeP d lo hi i) (e := ta) fun k => by
-      match k with
-      | 0 => exact hbelow
-      | 1 => exact hun
-      | 2 => exact hholes
-  refine NoBVar.mono (fun i hn => ?_) hall
-  by_cases hid : i < d
-  · by_cases hh : holeP d lo hi i
-    · exact ⟨2, hh⟩
-    · refine ⟨1, d - 1 - i, by omega, ?_, ⟨hid, by omega, by omega⟩⟩
-      cases hm : nf.nestOcc [] (d - 1 - i) (d - 1 - i + 1)
-      · rfl
-      · exact absurd ⟨hid, by rw [show d - i = d - 1 - i + 1 by omega]; exact hm, hh⟩ hn
-  · exact ⟨0, by omega⟩
+/-- **The crest frame is the constructor frame before the fields** (`LfpCtorReads`'s
+`crestVal`, at parameter and hole lists of their lengths). -/
+theorem crestVal_eq_blockFrame {nP k : Nat} {ps hs : List V} (hp : ps.length = nP)
+    (hh : hs.length = k) : crestVal ps hs = blockFrame nP k ps hs [] := by
+  funext l
+  unfold crestVal blockFrame
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+    List.getD_eq_getElem?_getD]
+  by_cases h1 : l < nP
+  · simp only [h1, ↓reduceIte]
+    rw [List.getElem?_append_left (by omega)]
+  · by_cases h2 : l < nP + k
+    · simp only [h1, h2, ↓reduceIte]
+      rw [List.getElem?_append_right (by omega), hp]
+    · simp only [h1, h2, ↓reduceIte]
+      rw [List.getElem?_eq_none (by simp; omega)]
+      simp
 
-/-- The body's output, one binder down, mentions no more than the Π's. -/
-theorem mentNH_body {lo hi dep : Nat} {a nb : Expr} :
-    ∀ i, MentNH lo hi (dep + 1) nb i → liftM (MentNH lo hi dep (.forallE a (nb.abstract1 dep 0))) i
-  | 0, _ => trivial
-  | i + 1, ⟨hlt, hm, hh⟩ => by
-    refine ⟨by omega, ?_, fun h => hh (holeP_succ (i + 1) h)⟩
-    simp only [ConLeche.Expr.nestOcc, Bool.or_eq_true]
-    refine Or.inr ?_
-    rw [nestOcc_abstract1 (by omega) nb 0]
-    rw [show dep + 1 - 1 - (i + 1) = dep - 1 - i by omega,
-      show dep + 1 - (i + 1) = dep - i by omega] at hm
-    exact hm
+/-! ## Items and positions -/
 
-/-- No leaf at `q`: no occurrence in `[q, q + 1)`. -/
-theorem nestOcc_nil_of_leaves {q : Nat} :
-    ∀ (e : Expr), (∀ z ∈ e.fvarLeaves, z.1 ≠ q) → e.nestOcc [] q (q + 1) = false := by
-  intro e
-  induction e with
-  | bvar _ => intro _; rfl
-  | sort _ => intro _; rfl
-  | lit _ => intro _; rfl
-  | const n _ => intro _; simp [Expr.nestOcc]
-  | fvar i ty _ =>
-    intro h
-    have := h (i, ty) (by simp [Expr.fvarLeaves])
-    simp only [Expr.nestOcc, decide_eq_false_iff_not]
-    omega
-  | app f a ihf iha =>
-    intro h
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨ihf fun z hz => h z (by simp [Expr.fvarLeaves, hz]),
-      iha fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩
-  | lam ty b iht ihb =>
-    intro h
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨iht fun z hz => h z (by simp [Expr.fvarLeaves, hz]),
-      ihb fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩
-  | forallE ty b iht ihb =>
-    intro h
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨iht fun z hz => h z (by simp [Expr.fvarLeaves, hz]),
-      ihb fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩
-  | letE t v b iht ihv ihb =>
-    intro h
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨⟨iht fun z hz => h z (by simp [Expr.fvarLeaves, hz]),
-      ihv fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩,
-      ihb fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩
-  | proj _ _ e ihe =>
-    intro h
-    simp only [Expr.nestOcc]
-    exact ihe fun z hz => h z (by simp [Expr.fvarLeaves, hz])
-
-/-- An occurrence in `[q, q + 1)` is a leaf at `q`. -/
-theorem leaf_of_nestOcc {q : Nat} {e : Expr} (h : e.nestOcc [] q (q + 1) = true) :
-    ∃ l ∈ e.fvarLeaves, l.1 = q := by
-  refine Classical.byContradiction fun hn => ?_
-  rw [nestOcc_nil_of_leaves e fun z hz hq => hn ⟨z, hz, hq⟩] at h
-  exact Bool.false_ne_true h
-
-/-- **The positions a bound may read**: the non-hole positions the output
-mentions, or a PARAMETER position (a container's
-bound reads the enclosing parameters through its key's parameters, which
-may be mentioned only inside an annotation). -/
-@[expose] def MentP (lo hi d : Nat) (nf : Expr) : Nat → Prop :=
-  fun i => MentNH lo hi d nf i ∨ (i < d ∧ d - 1 - i < lo)
-
-theorem mentP_body {lo hi dep : Nat} {a nb : Expr} :
-    ∀ i, MentP lo hi (dep + 1) nb i → liftM (MentP lo hi dep (.forallE a (nb.abstract1 dep 0))) i
-  | 0, _ => trivial
-  | i + 1, Or.inl h => Or.inl (mentNH_body (i + 1) h)
-  | i + 1, Or.inr ⟨hlt, hp⟩ => Or.inr ⟨by omega, by omega⟩
-
-/-- **The output mentions only the input's leaves** (below the depth). -/
-@[expose] def OutMent (dep : Nat) (e nf : Expr) : Prop :=
-  ∀ q, q < dep → nf.nestOcc [] q (q + 1) = true → ∃ l ∈ e.fvarLeaves, l.1 = q
-
-theorem outMent_self (dep : Nat) (e : Expr) : OutMent dep e e :=
-  fun _ _ h => leaf_of_nestOcc h
-
-theorem OutMent.trans {dep : Nat} {e w nf : Expr} (h : OutMent dep w nf)
-    (hsub : ∀ l ∈ w.fvarLeaves, l ∈ e.fvarLeaves) : OutMent dep e nf := by
-  intro q hq ho
-  obtain ⟨l, hl, rfl⟩ := h q hq ho
-  exact ⟨l, hsub l hl, rfl⟩
-
-omit [SetTheory V] in
-theorem InvOn.mono {M M' : Nat → Prop} {A : (Nat → V) → V} (h : InvOn M A) (hM : ∀ i, M i → M' i) :
-    InvOn M' A :=
-  fun ρ ρ' hag => h ρ ρ' fun i hi => hag i (hM i hi)
-
-/-! ## The admissible items and the relation the run is proved along -/
-
-/-- **The admissible items at depth `d`**: a member hole at its full
-arity (its indices — a hole stands for the member's whole application to
-the parameters), or a frame's hole at its container member's full arity
-past the key's parameters (`nestArity`, the frame-hole check). -/
-@[expose] def HoleQ (ctx : NestCtx) (prog : List NestHole) (d : Nat) : Nat → Nat → Prop :=
+/-- **The admissible items**, by level: a member hole at its index count, or a frame's hole at
+its arity. -/
+@[expose] def HoleQ (ctx : NestCtx) (prog : List NestHole) : Nat → Nat → Prop :=
   fun i n =>
-    (∃ t, t < ctx.names.length ∧ ctx.nP + t < d ∧ i = d - 1 - (ctx.nP + t) ∧
-      n = ctx.nIdxs.getD t 0) ∨
-    (∃ (j : Nat) (hk : NestHole), prog.reverse[j]? = some hk ∧ ctx.hiAt 0 + j < d ∧
-      i = d - 1 - (ctx.hiAt 0 + j) ∧ n = hk.nIdx)
+    (∃ t, t < ctx.names.length ∧ i = ctx.nP + t ∧ n = ctx.nIdxs.getD t 0) ∨
+    (∃ (j : Nat) (hk : NestHole), prog.reverse[j]? = some hk ∧ i = ctx.hiAt 0 + j ∧
+      n = hk.nIdx)
 
-/-- One binder down, the admissible items are the same holes. -/
-theorem shiftQ_holeQ {ctx : NestCtx} {prog : List NestHole} {d : Nat}
-    (hd : ctx.hiAt prog.length ≤ d) (i n : Nat) :
-    shiftQ (HoleQ ctx prog d) i n ↔ HoleQ ctx prog (d + 1) i n := by
-  cases i with
-  | zero =>
-    simp only [shiftQ, false_iff]
-    rintro (⟨t, ht, -, hi, -⟩ | ⟨j, hk, hj, -, hi, -⟩)
-    · simp only [NestCtx.hiAt] at hd; omega
-    · have := (List.getElem?_eq_some_iff.mp hj).1
-      simp only [List.length_reverse] at this
-      simp only [NestCtx.hiAt] at hd hi ⊢; omega
-  | succ i =>
-    simp only [shiftQ]
-    constructor
-    · rintro (⟨t, ht, hlt, hi, hn⟩ | ⟨j, hk, hj, hlt, hi, hn⟩)
-      · exact Or.inl ⟨t, ht, by omega, by omega, hn⟩
-      · exact Or.inr ⟨j, hk, hj, by omega, by omega, hn⟩
-    · rintro (⟨t, ht, hlt, hi, hn⟩ | ⟨j, hk, hj, hlt, hi, hn⟩)
-      · refine Or.inl ⟨t, ht, ?_, by omega, hn⟩
-        simp only [NestCtx.hiAt] at hd; omega
-      · have := (List.getElem?_eq_some_iff.mp hj).1
-        simp only [List.length_reverse] at this
-        refine Or.inr ⟨j, hk, hj, ?_, by omega, hn⟩
-        simp only [NestCtx.hiAt] at hd hi ⊢; omega
+/-- Every admissible item is a hole level. -/
+theorem holeQS_lt {ctx : NestCtx} {prog : List NestHole} {i n : Nat} (h : HoleQ ctx prog i n) :
+    ctx.nP ≤ i ∧ i < ctx.hiAt prog.length := by
+  rcases h with ⟨t, ht, rfl, -⟩ | ⟨j, hk, hj, rfl, -⟩
+  · simp only [NestCtx.hiAt]; omega
+  · have := (List.getElem?_eq_some_iff.mp hj).1
+    simp only [List.length_reverse] at this
+    simp only [NestCtx.hiAt]; omega
 
-theorem PtFreeOn.congrQ {Q Q' : Nat → Nat → Prop} (hQ : ∀ i n, Q i n ↔ Q' i n) {R : FrameRel V}
-    (h : PtFreeOn Q R) : PtFreeOn Q' R :=
-  fun ρ ρ₀ hR i vs hq => h ρ ρ₀ hR i vs ((hQ _ _).mpr hq)
+/-- **The levels a bound may read**: a level the output `nf` mentions that is no hole of
+`[lo, hi)`, or a parameter (below `lo`). -/
+@[expose] def MentP (lo hi : Nat) (nf : Expr) : Nat → Prop :=
+  fun l => (nf.nestOcc [] l (l + 1) = true ∧ ¬ (lo ≤ l ∧ l < hi)) ∨ l < lo
 
-theorem AccOn.congrQ {w : Nat} {Q Q' : Nat → Nat → Prop} (hQ : ∀ i n, Q i n ↔ Q' i n)
-    {R : FrameRel V} {A : (Nat → V) → V} {a : Term} (h : AccOn w Q R A a) :
-    AccOn w Q' R A a := by
-  intro ρ ρ₀ hR x hxw hx
-  obtain ⟨B, g, hB, hg, hs⟩ := h ρ ρ₀ hR x hxw hx
-  exact ⟨B, g, hB, fun b hb => ⟨(hQ _ _).mp (hg b hb).1, (hg b hb).2⟩, hs⟩
+/-! ## The relation -/
 
-/-- **The hole relation for accessibility** at depth `d` under the frames
-`prog`: related frames satisfy the context and agree off the hole
-positions; the relation is symmetric and left-reflexive, and at a
-`Type`-valued block its holes at their full arity never hold the point
-(`PtFreeOn`: a hole stands for a whole application, it takes no
-parameters, and its values are strict sets or `∅`). -/
-structure HoleRelA (m : EnvModel V env) (φ : Name → Nat) (w : Nat) (ctx : NestCtx)
-    (prog : List NestHole)
-    (d : Nat) (Δa : List Term) (R : FrameRel V) : Prop where
-  dom : ∀ ρ ρ', R ρ ρ' → Sat V Δa ρ ∧ Sat V Δa ρ'
-  agree : R.AgreesOff (holeP d ctx.nP (ctx.hiAt prog.length))
-  dsScoped : ∀ (i : Nat) (hk : NestHole), prog.reverse[i]? = some hk → ∀ x ∈ hk.key.ds,
-    Expr.WScoped (ctx.hiAt prog.length) x
+/-- **The hole relation for accessibility** under the frames `prog`, its frames in `P`. -/
+structure HoleRelA (w : Nat) (ctx : NestCtx) (prog : List NestHole) (P : (Nat → V) → Prop)
+    (R : FrameRel V) : Prop where
+  dom : ∀ σ σ', R σ σ' → P σ ∧ P σ'
+  agree : R.AgreesOff (fun l => ctx.nP ≤ l ∧ l < ctx.hiAt prog.length)
   symm : R.Symm
-  ptFree : w ≠ 0 → PtFreeOn (HoleQ ctx prog d) R
+  ptFree : w ≠ 0 → PtFreeOnF (HoleQ ctx prog) R
   /-- left-reflexive -/
-  lrefl : ∀ ρ ρ₀, R ρ ρ₀ → R ρ ρ
+  lrefl : ∀ σ σ₀, R σ σ₀ → R σ σ
 
-/-- **A hole relation restricted to the pairs whose frames both pass a test** is one: every
-field is a statement about each related pair, and the test is on each frame alone. -/
-theorem HoleRelA.restrict {w : Nat} {ctx : NestCtx} {prog : List NestHole} {d : Nat}
-    {Δa : List Term} {R : FrameRel V} (h : HoleRelA m φ w ctx prog d Δa R)
-    (P : (Nat → V) → Prop) :
-    HoleRelA m φ w ctx prog d Δa (fun ρ ρ' => R ρ ρ' ∧ P ρ ∧ P ρ') where
-  dom ρ ρ' hr := h.dom ρ ρ' hr.1
-  agree ρ ρ' hr := h.agree ρ ρ' hr.1
-  dsScoped := h.dsScoped
-  symm ρ ρ' hr := ⟨h.symm ρ ρ' hr.1, hr.2.2, hr.2.1⟩
-  ptFree hw ρ ρ₀ hr := h.ptFree hw ρ ρ₀ hr.1
-  lrefl ρ ρ₀ hr := ⟨h.lrefl ρ ρ₀ hr.1, hr.2.1, hr.2.1⟩
+/-- The frames under a binder at level `d` of domain `A`, from frames in `P`. -/
+@[expose] def underDom (P : (Nat → V) → Prop) (d : Nat) (A : (Nat → V) → V) :
+    (Nat → V) → Prop :=
+  fun τ => ∃ σ x, τ = setF σ d x ∧ P σ ∧ x ∈ˢ A σ
 
-/-- **Under a binder** (a hole-free domain, or an earlier field): the
-relation one level deeper, the bound value in the domain at both
-frames. -/
-theorem HoleRelA.underBoth {w : Nat} {ctx : NestCtx} {prog : List NestHole} {d : Nat} {Δa : List Term}
-    {R : FrameRel V} (h : HoleRelA m φ w ctx prog d Δa R) (hd : ctx.hiAt prog.length ≤ d)
-    (ta : Term) :
-    HoleRelA m φ w ctx prog (d + 1) (ta :: Δa) (R.underBoth ta) where
+/-- **Under a binder** past the holes: the relation one level deeper. -/
+theorem HoleRelA.underBoth {w : Nat} {ctx : NestCtx} {prog : List NestHole}
+    {P : (Nat → V) → Prop} {R : FrameRel V} (h : HoleRelA w ctx prog P R) {d : Nat}
+    (hd : ctx.hiAt prog.length ≤ d) (A : (Nat → V) → V) :
+    HoleRelA w ctx prog (underDom P d A) (R.underBoth d A) where
   dom := by
-    rintro _ _ ⟨x, ρ, ρ', rfl, rfl, hR, hx, hx'⟩
-    obtain ⟨h1, h2⟩ := h.dom ρ ρ' hR
-    exact ⟨Sat_cons V h1 hx, Sat_cons V h2 hx'⟩
-  agree := by
-    intro σ σ' hr i hi
-    exact (h.agree.underBoth ta) σ σ' hr i fun hs => hi (holeP_succ i hs)
-  dsScoped := h.dsScoped
-  symm := h.symm.underBoth ta
-  ptFree hw := PtFreeOn.congrQ (shiftQ_holeQ hd) ((h.ptFree hw).underBoth ta)
+    rintro _ _ ⟨x, σ, σ', rfl, rfl, hR, hx, hx'⟩
+    exact ⟨⟨σ, x, rfl, (h.dom σ σ' hR).1, hx⟩, ⟨σ', x, rfl, (h.dom σ σ' hR).2, hx'⟩⟩
+  agree := h.agree.underBoth d A
+  symm := h.symm.underBoth d A
+  ptFree hw := (h.ptFree hw).underBoth (fun i n hq => by have := holeQS_lt hq; omega) A
   lrefl := by
-    rintro _ _ ⟨x, ρ, ρ', rfl, rfl, hR, hx, -⟩
-    exact ⟨x, ρ, ρ, rfl, rfl, h.lrefl ρ ρ' hR, hx, hx⟩
+    rintro _ _ ⟨x, σ, σ', rfl, rfl, hR, hx, -⟩
+    exact ⟨x, σ, σ, rfl, rfl, h.lrefl σ σ' hR, hx, hx⟩
 
-/-! ## What a field proves -/
+/-- **A hole relation restricted to the pairs whose frames both pass a test.** -/
+theorem HoleRelA.restrict {w : Nat} {ctx : NestCtx} {prog : List NestHole}
+    {P : (Nat → V) → Prop} {R : FrameRel V} (h : HoleRelA w ctx prog P R)
+    (T : (Nat → V) → Prop) :
+    HoleRelA w ctx prog P (fun σ σ' => R σ σ' ∧ T σ ∧ T σ') where
+  dom σ σ' hr := h.dom σ σ' hr.1
+  agree σ σ' hr := h.agree σ σ' hr.1
+  symm σ σ' hr := ⟨h.symm σ σ' hr.1, hr.2.2, hr.2.1⟩
+  ptFree hw σ σ₀ hr := h.ptFree hw σ σ₀ hr.1
+  lrefl σ σ₀ hr := ⟨h.lrefl σ σ₀ hr.1, hr.2.1, hr.2.1⟩
 
-/-- **What a field proves of its reading** along an accessibility hole
-relation: the point's stability (at a `Type`-valued block), and
-accessibility with a bound of the level reading only the non-hole
-positions the output mentions. -/
-@[expose] def AccConcl (w : Nat) (ctx : NestCtx) (prog : List NestHole) (dep : Nat) (e nf : Expr)
-    (R : FrameRel V) (ea : Term) : Prop :=
-  (w ≠ 0 → PtOn R ea) ∧ (∃ A, AccOn w (HoleQ ctx prog dep) R A ea ∧ SizeOn w R A ∧
-    InvOn (MentP ctx.nP (ctx.hiAt prog.length) dep nf) A) ∧ OutMent dep e nf
+/-! ## What a field and a telescope prove -/
 
-/-- **What a field proves of its OUTPUT**:
-the output is scoped and bvar-closed, hole-free at an ordinary kind, and
-it READS as the input at every satisfying frame — the facts a container
-frame needs to run its per-constructor telescope over the walk's normal
-form (the input may mention a non-ordinary field or a hole inside a
-redex whnf drops, `corner_nestw_u4frame_beta`). -/
-@[expose] def OutOk (m : EnvModel V env) (φ : Name → Nat) (ctx : NestCtx) (prog : List NestHole)
-    (dep : Nat) (Δa : List Term) (k : ConLeche.NestFieldKind) (nf : Expr) (ea : Term) : Prop :=
-  nf.looseBVarsBounded 0 = true ∧ Expr.WScoped dep nf ∧
-  (k = .ordinary → nf.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) ∧
-  ∃ na, denote m.acval env φ dep nf = some na ∧
-    ∀ ρ, Sat V Δa ρ → interp V ρ na = interp V ρ ea
+/-- **What a field proves of its reading** `a` (the walk's input `e`, its output `nf`): the
+point's stability, and accessibility with a bound of the level reading only the levels `MentP`
+of the output. -/
+@[expose] def AccConcl (w : Nat) (ctx : NestCtx) (prog : List NestHole) (nf : Expr)
+    (R : FrameRel V) (a : (Nat → V) → V) : Prop :=
+  (w ≠ 0 → PtOnF R a) ∧ ∃ A, AccOnF w (HoleQ ctx prog) R A a ∧ SizeOnF w R A ∧
+    InvOnF (MentP ctx.nP (ctx.hiAt prog.length) nf) A
 
-theorem OutOk.congr_read {m : EnvModel V env} {ctx : NestCtx} {prog : List NestHole} {dep : Nat}
-    {Δa : List Term} {k : ConLeche.NestFieldKind} {nf : Expr} {ea ea' : Term}
-    (h : OutOk m φ ctx prog dep Δa k nf ea)
-    (heq : ∀ ρ, Sat V Δa ρ → interp V ρ ea = interp V ρ ea') :
-    OutOk m φ ctx prog dep Δa k nf ea' := by
-  obtain ⟨h1, h2, h3, na, hna, hr⟩ := h
-  exact ⟨h1, h2, h3, na, hna, fun ρ hρ => (hr ρ hρ).trans (heq ρ hρ)⟩
-
-/-- A Π reads alike when its bodies read alike over its domain. -/
-theorem interp_pi_congr_body {A B B' : Term} {ρ : Nat → V}
-    (h : ∀ x, x ∈ˢ interp V ρ A → interp V (cons x ρ) B = interp V (cons x ρ) B') :
-    interp V ρ (.pi A B) = interp V ρ (.pi A B') := by
-  rw [interp_pi, interp_pi]
-  exact piV_congr h
-
-/-! ## A constructor's field telescope -/
-
-/-- **The first `n` Π-domains of a reading accessible**, each under the
-earlier ones (`underBoth`), with a bound of the level reading only the
-non-hole positions of its walk's output (`nds`, one per field, at their
-depths from `d`), and `Q` of the relation and the reading below them. -/
-@[expose] def PiAccThen (w : Nat) (ctx : NestCtx) (prog : List NestHole)
-    (Q : FrameRel V → Term → Prop) :
-    Nat → Nat → List Expr → FrameRel V → Term → Prop
-  | 0, _, _, R, r => Q R r
-  | n + 1, d, nd :: nds, R, .pi A B =>
-    (∃ Af, AccOn w (HoleQ ctx prog d) R Af A ∧ SizeOn w R Af ∧
-      InvOn (MentP ctx.nP (ctx.hiAt prog.length) d nd) Af) ∧
-      PiAccThen w ctx prog Q n (d + 1) nds (R.underBoth A) B
+/-- **The first `n` domains of a telescope accessible**, each under the earlier ones (opened at
+levels `d, d + 1, …`), with a bound reading only the levels its walk output (`nds`) mentions,
+and `Qf` of the relation and the opened rest below them. -/
+@[expose] def PiAccThen (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat) (ctx : NestCtx)
+    (prog : List NestHole) (Qf : FrameRel V → Expr → Prop) :
+    Nat → Nat → List Expr → FrameRel V → Expr → Prop
+  | 0, _, _, R, r => Qf R r
+  | n + 1, d, nd :: nds, R, .forallE A B =>
+    (∃ Af, AccOnF w (HoleQ ctx prog) R Af (evalF M φ A) ∧ SizeOnF w R Af ∧
+      InvOnF (MentP ctx.nP (ctx.hiAt prog.length) nd) Af) ∧
+      PiAccThen M φ w ctx prog Qf n (d + 1) nds (R.underBoth d (evalF M φ A))
+        (B.instantiate1 (.fvar d A))
   | _ + 1, _, _, _, _ => False
 
-/-- **The walked fields' outputs, field by field**: each output, at its depth and under the earlier INPUT domains, is
-`OutOk` of its field's reading at its kind. -/
-@[expose] def OutTele (m : EnvModel V env) (φ : Name → Nat) (ctx : NestCtx)
-    (prog : List NestHole) :
-    List ConLeche.NestFieldKind → List Expr → Nat → List Term → Term → Prop
-  | [], [], _, _, _ => True
-  | k :: ks, nd :: nds, d, Δ, .pi A B =>
-    OutOk m φ ctx prog d Δ k nd A ∧ OutTele m φ ctx prog ks nds (d + 1) (A :: Δ) B
-  | _, _, _, _, _ => False
+/-- The opened rest after `n` fields. -/
+@[expose] def openRestE : Expr → Nat → Nat → Expr
+  | e, _, 0 => e
+  | .forallE A B, d, n + 1 => openRestE (B.instantiate1 (.fvar d A)) (d + 1) n
+  | e, _, _ + 1 => e
 
-theorem PiAccThen.mono {w : Nat} {ctx : NestCtx} {prog : List NestHole}
-    {Q Q' : FrameRel V → Term → Prop}
-    (hQ : ∀ R r, Q R r → Q' R r) :
-    ∀ (n d : Nat) (nds : List Expr) (R : FrameRel V) (r : Term),
-      PiAccThen w ctx prog Q n d nds R r → PiAccThen w ctx prog Q' n d nds R r
-  | 0, _, _, R, r, h => hQ R r h
-  | n + 1, d, _ :: nds, _, .pi _ B, h => ⟨h.1, PiAccThen.mono hQ n (d + 1) nds _ B h.2⟩
-  | _ + 1, _, [], _, _, h => h.elim
-  | _ + 1, _, _ :: _, _, .bvar _, h | _ + 1, _, _ :: _, _, .sort _, h
-  | _ + 1, _, _ :: _, _, .const _ _, h | _ + 1, _, _ :: _, _, .app _ _, h
-  | _ + 1, _, _ :: _, _, .lam _ _, h | _ + 1, _, _ :: _, _, .eqE _ _, h
-  | _ + 1, _, _ :: _, _, .fst _, h | _ + 1, _, _ :: _, _, .snd _, h
-  | _ + 1, _, _ :: _, _, .prf, h => h.elim
+/-- **The walked telescope's accessibility is `TeleAccF`** (the old `teleAccP_of_piAccThen`,
+without the move onto other fields: the walked crest's opened domains ARE the fields), its
+domains small where the walk says so (`hsm`, the fields' sizes); one bound per field, reading
+only its output's mentioned levels; `Qf` below the fields. -/
+theorem teleAccF_of_piAccThen {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat}
+    {ctx : NestCtx} {prog : List NestHole} {Qf : FrameRel V → Expr → Prop} (e₀ : Expr)
+    (base : Nat) :
+    ∀ (n l : Nat) (e : Expr) (nds : List Expr) (R : FrameRel V),
+      (∀ m, openDomE e (base + l) m = openDomE e₀ base (l + m)) →
+      (∀ m, m < n → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE e₀ base l)) base l m R
+        σ σ₀ → SmallAt w (evalF M φ (openDomE e₀ base (l + m)) σ)) →
+      PiAccThen M φ w ctx prog Qf n (base + l) nds R e →
+      ∃ Af : Nat → (Nat → V) → V,
+        TeleAccF w Af (HoleQ ctx prog) (fun l => evalF M φ (openDomE e₀ base l)) base l n R ∧
+        (∀ (i : Nat) (nd : Expr), i < n → nds[i]? = some nd →
+          InvOnF (MentP ctx.nP (ctx.hiAt prog.length) nd) (Af (l + i))) ∧
+        Qf (underTeleF (fun l => evalF M φ (openDomE e₀ base l)) base l n R)
+          (openRestE e (base + l) n)
+  | 0, l, e, nds, R, _, _, hP => ⟨fun _ _ => empty, trivial, fun _ _ h => absurd h (by omega),
+      by exact hP⟩
+  | n + 1, l, .forallE A B, nd :: nds, R, he, hsm, ⟨⟨Af0, hacc, hsz, hinv⟩, hP⟩ => by
+    have hA : openDomE e₀ base l = A := by
+      have := he 0; simp only [openDomE, Nat.add_zero] at this; exact this.symm
+    have he' : ∀ m, openDomE (B.instantiate1 (.fvar (base + l) A)) (base + (l + 1)) m =
+        openDomE e₀ base (l + 1 + m) := by
+      intro m
+      have := he (m + 1)
+      simp only [openDomE] at this
+      rw [show base + (l + 1) = base + l + 1 by omega, this,
+        show l + (m + 1) = l + 1 + m by omega]
+    have hsm' : ∀ m, m < n → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE e₀ base l)) base
+        (l + 1) m (R.underBoth (base + l) (evalF M φ A)) σ σ₀ →
+        SmallAt w (evalF M φ (openDomE e₀ base (l + 1 + m)) σ) := by
+      intro m hm σ σ₀ hr
+      have := hsm (m + 1) (by omega) σ σ₀ (by simpa [underTeleF, hA] using hr)
+      rwa [show l + (m + 1) = l + 1 + m by omega] at this
+    rw [show base + l + 1 = base + (l + 1) by omega] at hP
+    obtain ⟨Af', htele, hinv', hQf⟩ := teleAccF_of_piAccThen e₀ base n (l + 1) _ nds _ he' hsm' hP
+    classical
+    refine ⟨fun l' => if l' = l then Af0 else Af' l', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+    · simp only [ite_true, hA]; exact hacc
+    · simp only [ite_true]; exact hsz
+    · intro σ σ₀ hr
+      have := hsm 0 (by omega) σ σ₀ (by simpa [underTeleF] using hr)
+      simpa using this
+    · show TeleAccF w _ (HoleQ ctx prog) _ base (l + 1) n
+        (R.underBoth (base + l) (evalF M φ (openDomE e₀ base l)))
+      rw [hA]
+      exact TeleAccF.congrAf (l + 1) n
+        (fun l' hl' => by simp only [show l' ≠ l by omega, ite_false]) htele
+    · intro i nd' hi hnd
+      cases i with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at hnd
+        subst hnd; simpa using hinv
+      | succ i =>
+        simp only [List.getElem?_cons_succ] at hnd
+        simp only [show l + (i + 1) ≠ l by omega, ite_false]
+        have := hinv' i nd' (by omega) hnd
+        rwa [show l + 1 + i = l + (i + 1) by omega] at this
+    · simpa [underTeleF, openRestE, hA, show base + l + 1 = base + (l + 1) by omega] using hQf
+  | _ + 1, _, .forallE _ _, [], _, _, _, hP => hP.elim
+  | _ + 1, _, .bvar _, _, _, _, _, hP | _ + 1, _, .fvar _ _, _, _, _, _, hP
+  | _ + 1, _, .sort _, _, _, _, _, hP | _ + 1, _, .const _ _, _, _, _, _, hP
+  | _ + 1, _, .app _ _, _, _, _, _, hP | _ + 1, _, .lam _ _, _, _, _, _, hP
+  | _ + 1, _, .letE _ _ _, _, _, _, _, hP | _ + 1, _, .lit _, _, _, _, _, hP
+  | _ + 1, _, .proj _ _ _, _, _, _, _, hP => by cases ‹List Expr› <;> exact hP.elim
+
+/-! ## The top of the walk: the datum's accessibility relation -/
+
+namespace LfpDatum
+
+variable {D : LfpDatum V}
+
+omit [SetTheory V] in
+/-- **The admissible items at the walk's root are the datum's member holes.** -/
+theorem holeQS_root {ctx : NestCtx} (hcP : ctx.nP = D.nP) (hcN : ctx.names.length = D.k)
+    (har : ∀ t, t < D.k → ctx.nIdxs.getD t 0 = D.nIdx t) {i n : Nat}
+    (h : HoleQ ctx [] i n) : D.nP ≤ i ∧ i < D.nP + D.k ∧ D.MemberQ (i - D.nP) n := by
+  rcases h with ⟨t, ht, rfl, rfl⟩ | ⟨j, hk, hj, -⟩
+  · rw [hcN] at ht
+    refine ⟨by omega, by omega, ?_, ?_⟩
+    · rw [hcP]; omega
+    · rw [hcP, show D.nP + t - D.nP = t by omega]; exact har t ht
+  · simp at hj
+
+/-- **The datum's accessibility relation on the crest frames is a hole relation of the walk's
+root context** (the old `holeRelA_accRel`): its frames are the hole frames of the tuples of the
+space, they agree off the member holes, and at a `Type`-valued block the holes never hold the
+point at full arity. -/
+theorem holeRelAS_accRel {ψ : Name → Nat} {ps : List V} {ctx : NestCtx} (hkN : D.k ≤ D.N)
+    (hcP : ctx.nP = D.nP) (hcN : ctx.names.length = D.k)
+    (har : ∀ t, t < D.k → ctx.nIdxs.getD t 0 = D.nIdx t) :
+    HoleRelA (D.w ψ) ctx []
+      (fun σ => ∃ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X ∧
+        σ = blockFrame D.nP D.k ps (D.holes ψ ps X) [])
+      (liftRel D.nP D.k ps [] (D.accRel ψ ps)) where
+  dom := by
+    rintro _ _ ⟨_, _, ⟨X, Y, hX, hY, rfl, rfl⟩, rfl, rfl⟩
+    exact ⟨⟨X, hX, rfl⟩, ⟨Y, hY, rfl⟩⟩
+  agree := by
+    rintro _ _ ⟨hs, hs', -, rfl, rfl⟩ l hl
+    have : ¬ (D.nP ≤ l ∧ l < D.nP + D.k) := by
+      simpa [NestCtx.hiAt, hcP, hcN] using hl
+    unfold blockFrame
+    by_cases h1 : l < D.nP
+    · simp only [h1, ↓reduceIte]
+    · have h2 : ¬ l < D.nP + D.k := by omega
+      simp only [h1, h2, ↓reduceIte]
+  symm := by
+    rintro _ _ ⟨hs, hs', hR, rfl, rfl⟩
+    exact ⟨hs', hs, accRel_symm hR, rfl, rfl⟩
+  ptFree hw := by
+    rintro _ _ ⟨hs, hs', hR, rfl, rfl⟩ i vs hq
+    obtain ⟨h1, h2, hm⟩ := holeQS_root hcP hcN har hq
+    rw [blockFrame_hole h1 h2]
+    exact accRel_ptFree hkN hw hs hs' hR (i - D.nP) vs hm
+  lrefl := by
+    rintro _ _ ⟨hs, hs', ⟨X, Y, hX, -, rfl, -⟩, rfl, -⟩
+    exact ⟨_, _, accRel_refl hX, rfl, rfl⟩
+
+/-! ## The producer: the hole fit's accessibility from the fields' -/
+
+/-- **The hole fit is accessible with ONE bound** (`LfpClause.fitAcc`, the obligation
+`hfitAcc` of `BlockData.lfpClause`), from accessibility over the crest frames: every
+constructor's fields with holes are, at the holes of every tuple of the space, the flat
+telescope of the frame readings `Dom c j` (`hT`; `teleEq_domOf` makes any telescope family
+flat); every field accessible along the datum's accessibility relation lifted to the crest
+frames, at levels admitting only member holes (`hQ`, e.g. `holeQS_root` at the walk's
+`HoleQ ctx []`), its bound and — at an ordinary field — its domain reading only the parameters
+and the ordinary earlier fields (`hAf`, `hF`); and the result indices reading alike at two
+tuples' holes under a list fitting both (`hres`; `underTeleF_fit` reduces it to a reading
+constant along the relation under the fields). -/
+theorem fitAcc_of_teleAccF {ψ : Name → Nat} {ps : List V} (hkN : D.k ≤ D.N)
+    (Dom : Nat → Nat → Nat → (Nat → V) → V)
+    (hT : ∀ c, c < D.N → ∀ j, j < D.nctors c → ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X →
+      TeleEq (D.fields ψ c j ps (D.holes ψ ps X))
+        (teleOfDom (fun l pre hs => Dom c j l (blockFrame D.nP D.k ps hs pre))
+          (D.holes ψ ps X) 0 (D.nF c j) []))
+    (ord : Nat → Nat → Nat → Bool) (Af : Nat → Nat → Nat → (Nat → V) → V)
+    (hAf : ∀ c, c < D.N → ∀ j, j < D.nctors c → ∀ l,
+      InvOnF (TMent D.nP D.k (ord c j) l) (Af c j l))
+    (hF : ∀ c, c < D.N → ∀ j, j < D.nctors c → ∀ l, ord c j l = true →
+      InvOnF (TMent D.nP D.k (ord c j) l) (Dom c j l))
+    {Q : Nat → Nat → Prop} (hQ : ∀ i n, Q i n → D.nP ≤ i ∧ i < D.nP + D.k ∧ D.MemberQ (i - D.nP) n)
+    (htele : ∀ c, c < D.N → ∀ j, j < D.nctors c →
+      TeleAccF (D.w ψ) (Af c j) Q (Dom c j) (D.nP + D.k) 0 (D.nF c j)
+        (liftRel D.nP D.k ps [] (D.accRel ψ ps)))
+    (hres : ∀ c, c < D.N → ∀ j, j < D.nctors c → ∀ X X',
+      InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X → InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X' →
+      ∀ fs, FitsS (D.fields ψ c j ps (D.holes ψ ps X)) fs →
+        FitsS (D.fields ψ c j ps (D.holes ψ ps X')) fs →
+        D.resIdx ψ c j ps (D.holes ψ ps X) fs = D.resIdx ψ c j ps (D.holes ψ ps X') fs) :
+    ∃ A, SmallAt (D.w ψ) A ∧ D.FitAcc ψ ps A :=
+  D.fitAcc_holes hkN (fun c j l pre hs => Dom c j l (blockFrame D.nP D.k ps hs pre)) hT ord
+    (fun c j l pre hs => Af c j l (blockFrame D.nP D.k ps hs pre))
+    (fun c hc j hj l pre pre' hs hs' hl hag =>
+      invOnF_tagr (hAf c hc j hj l) ps pre pre' hs hs' hl hag)
+    (fun c hc j hj l ho pre pre' hs hs' hl hag =>
+      invOnF_tagr (hF c hc j hj l ho) ps pre pre' hs hs' hl hag)
+    (fun c hc j hj => teleAccS_of_teleAccF hQ 0 (D.nF c j) [] _ rfl (htele c hc j hj))
+    hres
+
+end LfpDatum
 
 end ConLeche.Model

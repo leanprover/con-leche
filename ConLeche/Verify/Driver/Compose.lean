@@ -110,17 +110,6 @@ theorem ofAccepted_names (C : List Graph.Node) (rk : Name → Nat)
   classical
   rfl
 
-/-- The run of an accepted closure adds no import. -/
-theorem ofAccepted_x (C : List Graph.Node) (rk : Name → Nat)
-    (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
-    (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
-    (inj : (C.map fun e => rk e.1).Nodup)
-    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted pins sp fs M jobs)
-    (dflt : WorkerRead) (m : Name) :
-    (Run.ofAccepted C rk good edges inj acc dflt).x m = #[] := by
-  classical
-  rfl
-
 /-- The run of an accepted closure reads every module through one lookup. -/
 theorem ofAccepted_look (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))

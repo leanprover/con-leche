@@ -3,7 +3,7 @@ module
 public import ConLeche.Kernel.Inductives.GenRec
 public import ConLeche.Verify.Shift
 import ConLeche.Verify.Abstract
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Inductives.NestScope

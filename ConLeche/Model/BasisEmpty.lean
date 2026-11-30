@@ -1,233 +1,195 @@
 module
 
 public import ConLeche.Model.BasisStep
+public import ConLeche.Model.BasisLfp
+public import ConLeche.Semantics.BasisTypes
+public import ConLeche.Semantics.Decl
 
-import ConLeche.Model.BasisLfp
-public import ConLeche.Model.Cover
 public section
 
 /-!
-# The `Empty` block, P tier: the type-reading recipe, executed once
-(task #161, ENDGAME F)
+# The `Empty` block on values (task NOTERM, L4)
 
-The recipe for a basis constant's type, in three moves:
-
-1. `show` the pinned `ConstantInfo`'s type as a literal `Expr` tree
-   (`show … from rfl`) — the `denote` clauses are `match`es and will
-   not reduce until the scrutinee is a constructor application;
-2. walk it with `denote_forallE`/`denote_sort`/`denote_app`/
-   `denote_fvar` and `Expr.instantiate1_eq_self` at every closed
-   binder body, with the constant leaves supplied by
-   `EnvModel.acval_pinned` (`Model/BasisCons.lean`);
-3. the reading is `BConst.typeAV` on the nose, so `WellDenotedTy_bconst_type` grades it and
-   `bval_mem_type` inhabits it.
+`Model/BasisEmpty.lean` on `EnvModel`.  `Empty` is valued `∅`, `Empty.rec.{u}` is valued
+`emptyRecV u`; their type laws are `eval_emptyA_type`/`eval_emptyRecA_type` and the set-level
+memberships (`SetModel/BasisTypes.lean`), so nothing is spelled and nothing is read.  The block
+records its lfp clause (`emptyLfp`) once both constants are stored.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
-  emptyI emptyA emptyRecA emptyName uN)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀ emptyI emptyRecA
+  emptyName)
 
 universe w
 
-variable {V : Type w} [SetTheory V]
-variable {env : Env}
+variable {V : Type w} [SetTheory V] {env : Env}
 
-/-! ## `Empty` -/
+/-! ## The type laws -/
 
-/-- The `Empty` former's type reading: `Sort 1`, which is
-`BConst.typeAV .empty [1]` on the nose. -/
-theorem denote_emptyA_type
-    {acval : Name → (Name → Nat) → Term} (ψ : Name → Nat) :
-    denote acval ⟨emptyI :: env.consts, env.tables⟩ ψ 0 emptyI.toConstantVal.type
-      = some (BConst.typeAV .empty [1]) := by
-  rw [show emptyI.toConstantVal.type = Expr.sort (.succ .zero) from rfl,
-    denote_sort]
-  rfl
+/-- **`Empty`'s type law**: `∅ : Sort 1`. -/
+theorem constTy_emptyI {M : Name → List Nat → V} (hE : M emptyName [] = empty) :
+    ConstTy M emptyI := by
+  intro vals hl
+  obtain rfl : vals = [] := List.eq_nil_of_length_eq_zero hl
+  refine ⟨⟨by show WellDenoted M _ σ₀ ρ₀ (.sort _); simp,
+    (IsTy_univ 1 : IsTy (univ 1 : V))⟩, ?_⟩
+  show M emptyName [] ∈ˢ (univ 1 : V)
+  rw [hE]; exact empty_mem_univ 1
 
-/-- **`Empty`, installed at the P tier.** -/
-theorem extendEmpty (mp : EnvModelM V env)
-    (hfresh : env.find? emptyName = none)
-    (hwf : EnvWF ⟨emptyI :: env.consts, env.tables⟩) :
-    CoverStep mp ⟨emptyI :: env.consts, env.tables⟩ := by
-  -- the pinned block's lfp clause is recorded at its former
-  refine coverTo_addLfp (D := emptyLfp emptyName 1)
-    (hL := emptyLfp_clause 1 (fun _ _ => by unfold acvalWith; split; rfl; exact absurd rfl ‹_›)) (hst := lfp0_stored)
-    (hrd := lfp0_reads (by rw [ConLeche.Env.find?_cons]; exact ite_eq_left rfl) rfl
-      (fun _ _ _ => rfl)
-      (fun ψ => by show denote _ _ _ 0 (.sort _) = _; rw [denote_sort]; rfl))
-    (hrdC := lfp0_ctorReads fun j hj => absurd hj (Nat.not_lt_zero j))
-    (hcaps := lfp0_caps (by rw [ConLeche.Env.find?_cons]; exact ite_eq_left rfl)
-      (fun _ h => absurd h Nat.one_ne_zero)
-      rfl
-      (fun j hj => absurd hj (Nat.not_lt_zero j)))
-    (hnd := nodup_one _) (hlen := rfl)
-    (hall := lfpAll_one (n := emptyName) (c := emptyI) rfl rfl
-      (by rw [ConLeche.Env.find?_cons]; exact ite_eq_left rfl)
-      (fun _ _ h => by injection h with _ h; subst h; rfl))
-    (hown := lfpOwn_former0 (c₀ := emptyI) rfl rfl rfl rfl rfl (by decide) fun _ => rfl)
-    (hex := filter_not_mem_self _)
-    (coverA_pend hfresh <| declStep_preserves_of_basis_cons mp
-    (A := fun _ => Term.const .empty [1]) hfresh (by decide)
-    (fun _ _ _ h => nomatch h)
-    (by decide) (by decide) (by decide) (by decide)
-    (fun _ _ _ _ _ h => nomatch h)
-    (Or.inl (fun _ h => nomatch h))
-    (ConsHead.ofBasis hwf (fun _ => trivial) rfl
-      (fun ψ t hp => by
-        rw [show ConLeche.Verify.pinnedStructT emptyI.name ψ
-          = some (Term.const .empty [1]) from rfl] at hp
-        rw [← Option.some.inj hp]) (fun _ _ _ _ _ h => nomatch h))
-    (fun _ _ _ => rfl)
-    (fun _ _ => trivial)
-    (fun ψ => ⟨_, denote_emptyA_type ψ⟩) ?_ ?_)
-  · intro ψ ta h ρ
-    rw [denote_emptyA_type ψ] at h
-    obtain rfl := (Option.some.inj h).symm
-    exact WellDenotedTy_bconst_type V .empty [1] ρ
-  · intro ψ ta h ρ
-    rw [denote_emptyA_type ψ] at h
-    obtain rfl := (Option.some.inj h).symm
-    exact bval_mem_type V .empty [1] ρ
+/-- A one-parameter constant's level value, positionally. -/
+theorem assign_one {p : Name} {vals : List Nat} (hl : vals.length = [p].length) :
+    Level.assign [p] vals p = vals.getD 0 0 := by
+  match vals, hl with
+  | [u], _ => simp [Level.assign]
 
-/-! ## `Empty.rec` -/
+/-- **`Empty.rec`'s type law**: `emptyRecV u` inhabits `emptyRecTyV u`. -/
+theorem constTy_emptyRecA {M : Name → List Nat → V} (hE : M emptyName [] = empty)
+    (hR : ∀ vals : List Nat, M (emptyName.str "rec") vals = emptyRecV V (vals.getD 0 0)) :
+    ConstTy M emptyRecA := by
+  intro vals hl
+  refine ⟨⟨WD_emptyRecA_type hE, by rw [eval_emptyRecA_type hE]; exact IsTy_piV⟩, ?_⟩
+  rw [eval_emptyRecA_type hE]
+  show M (emptyName.str "rec") vals ∈ˢ _
+  have hl' : vals.length = [ConLeche.BasisDSL.uN].length := hl
+  rw [hR, show emptyRecA.toConstantVal.levelParams = [ConLeche.BasisDSL.uN] from rfl, assign_one hl']
+  exact emptyRecV_mem_ty V _
 
-/-- **`Empty.rec`'s type reading.**  The four moves of the module
-docstring; the leaves are `EnvModel.acval_pinned` at `Empty`. -/
-theorem denote_emptyRecA_type {m : EnvModel V env}
-    {A : (Name → Nat) → Term} (ψ : Name → Nat)
-    (hE : env.find? emptyName = some emptyI) :
-    denote (acvalWith m.acval emptyRecA.name A)
-        ⟨emptyRecA :: env.consts, env.tables⟩ ψ 0 emptyRecA.toConstantVal.type
-      = some (.pi (.pi (.const .empty [1]) (.sort (ψ uN)))
-          (.pi (.const .empty [1])
-            (.app (.bvar 1) (.bvar 0)))) := by
-  have hpd : ConLeche.Verify.pinnedStructT emptyName ψ
-      = some (Term.const .empty [1]) := by
-    simp +decide [ConLeche.Verify.pinnedStructT, ConLeche.Verify.pinnedStructTAt]
-  have hleaf : acvalWith m.acval emptyRecA.name A emptyName ψ
-      = Term.const .empty [1] := by
-    rw [acvalWith_ne (by decide)]
-    exact EnvModel.acval_pinned _ hE (by decide) hpd
-  have hEc : ∀ d : Nat,
-      denote (acvalWith m.acval emptyRecA.name A)
-          ⟨emptyRecA :: env.consts, env.tables⟩ ψ d (.const emptyName [])
-        = some (Term.const .empty [1]) := by
-    intro d
-    have hf : (⟨emptyRecA :: env.consts, env.tables⟩ : Env).find? emptyName
-        = some emptyI := by
-      rw [ConLeche.Env.find?_cons, ite_eq_right (by decide)]; exact hE
-    rw [denote_levelless_const hf (by rfl), hleaf]
-  rw [show emptyRecA.toConstantVal.type
-      = Expr.forallE
-          (Expr.forallE (.const emptyName [])
-            (.sort (.param uN)))
-          (Expr.forallE (.const emptyName [])
-            (.app (.bvar 1) (.bvar 0))) from rfl]
-  simp [denote_forallE, denote_sort, denote_app, denote_fvar,
-    Expr.instantiate1, hEc, Level.eval]
+/-! ## The block -/
 
-/-- **The reading is `BConst.typeAV`.** -/
-theorem emptyRecA_reading_eq (ψ : Name → Nat) :
-    (Term.pi (.pi (.const .empty [1]) (.sort (ψ uN)))
-        (.pi (.const .empty [1])
-          (.app (.bvar 1) (.bvar 0))))
-      = BConst.typeAV .emptyRec [1, ψ uN] := rfl
+/-- The `Empty` former's cons is well formed. -/
+theorem envWF_emptyI (hwf : EnvWF env) : EnvWF (env.consC emptyI) :=
+  EnvWF.cons (by decide) hwf ⟨rfl, rfl, rfl, rfl,
+    (fun _ _ _ heq => nomatch heq), (fun _ _ _ _ _ heq => nomatch heq)⟩
+    (by intro _ _ h _; cases h; decide)
 
-/-- **`Empty.rec`, installed at the P tier.** -/
-theorem extendEmptyRec (mp : EnvModelM V env)
-    (hE : env.find? emptyName = some emptyI)
-    (hfresh : env.find? emptyRecA.name = none)
-    (hwf : EnvWF ⟨emptyRecA :: env.consts, env.tables⟩) {ex : List Name} :
-    CoverTo mp ex ⟨emptyRecA :: env.consts, env.tables⟩ ex := by
-  have hty := fun ψ =>
-    denote_emptyRecA_type (m := mp.base2)
-      (A := fun ψ => Term.const .emptyRec [1, ψ uN]) ψ hE
-  refine coverTo_cons hfresh (fun _ _ h => nomatch h) (declStep_preserves_of_basis_cons mp
-    (A := fun ψ => Term.const .emptyRec [1, ψ uN]) hfresh (by decide)
-    (fun _ _ _ h => nomatch h)
-    (by decide) (by decide) (by decide) (by decide)
-    (fun _ _ _ _ _ h => by injection h with _ _ _ _ h4; exact h4 ▸ rfl)
-    (Or.inl (fun _ h => nomatch h))
-    (ConsHead.ofBasis hwf (fun _ => trivial) rfl
-      (fun ψ t hp => by
-        rw [show ConLeche.Verify.pinnedStructT emptyRecA.name ψ
-          = some (Term.const .emptyRec [1, ψ uN]) from rfl] at hp
-        rw [← Option.some.inj hp])
-      (fun _ _ _ _ _ h => by
-        injection h with _ _ _ _ h4
-        intro r hr; rw [← h4] at hr; exact nomatch hr))
-    ?_
-    (fun _ _ => trivial)
-    (fun ψ => ⟨_, hty ψ⟩) ?_ ?_)
-  · intro ψ₁ ψ₂ hp
-    rw [hp uN (by show uN ∈ [uN]; exact List.mem_cons_self)]
-  · intro ψ ta h ρ
-    rw [hty ψ] at h
-    obtain rfl := (Option.some.inj h).symm
-    rw [emptyRecA_reading_eq]
-    exact WellDenotedTy_bconst_type V .emptyRec [1, ψ uN] ρ
-  · intro ψ ta h ρ
-    rw [hty ψ] at h
-    obtain rfl := (Option.some.inj h).symm
-    rw [emptyRecA_reading_eq]
-    exact bval_mem_type V .emptyRec [1, ψ uN] ρ
+/-- The `Empty.rec` cons is well formed, `Empty` stored. -/
+theorem envWF_emptyRecA {env : Env} (hwf : EnvWF env)
+    (hE : env.find? emptyName = some emptyI) : EnvWF (env.consC emptyRecA) := by
+  refine EnvWF.cons (by decide) hwf ⟨rfl, rfl, ?_, rfl,
+    (fun _ _ _ heq => nomatch heq),
+    (fun _ _ _ _ _ heq => by
+      injection heq with _ _ _ _ h4
+      subst h4
+      intro r hr; exact nomatch hr)⟩
+    (hr := fun _ _ _ _ _ heq => by
+      injection heq with _ _ _ _ h4
+      subst h4
+      intro r hr; exact nomatch hr)
+  show Expr.constsResolve _ emptyRecA.toConstantVal.type = true
+  simp only [show emptyRecA.toConstantVal.type
+      = Expr.forallE (Expr.forallE (.const emptyName []) (.sort (.param ConLeche.BasisDSL.uN)))
+          (Expr.forallE (.const emptyName []) (.app (.bvar 1) (.bvar 0))) from rfl,
+    Expr.constsResolve, Bool.and_eq_true, Option.isSome_iff_exists]
+  rw [find?_consC_ne (by decide), hE]
+  simp
 
-/-! ## The block
+theorem pinnedValS_empty (vals : List Nat) :
+    pinnedVal (V := V) emptyName vals = some SetTheory.empty := by
+  unfold pinnedVal pinnedValAt
+  rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
 
-`BasisInstallRun` is a right-nested `∧` chain, so the walk is an
-`obtain` and two steps — there is no fold to invert. -/
+theorem pinnedValS_emptyRec (vals : List Nat) :
+    pinnedVal (V := V) (emptyName.str "rec") vals = some (emptyRecV V (vals.getD 0 0)) := by
+  unfold pinnedVal pinnedValAt
+  rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
+    ite_eq_right (by decide), ite_eq_left rfl]
 
-/-- **The `Empty` block, installed at the P tier**, at the pin's own names
-(`declBasisPB_at` carries it to the record's). -/
-theorem declBasisPB_emptyK {env₂ : Env} (mp : EnvModelM V env)
+/-- The `Empty` leaf. -/
+@[expose] noncomputable def emptyVal : List Nat → V := fun _ => SetTheory.empty
+
+/-- The `Empty.rec` leaf. -/
+@[expose] noncomputable def emptyRecVal : List Nat → V := fun vals => emptyRecV V (vals.getD 0 0)
+
+/-- **`Empty`, installed.** -/
+@[expose] noncomputable def EnvModel.consEmpty (K : ConsTransport V) (m : EnvModel V env)
+    (hfresh : env.find? emptyName = none) : EnvModel V (env.consC emptyI) :=
+  m.basisCons K emptyVal hfresh (envWF_emptyI m.wf) (by decide) (fun _ _ _ h => nomatch h)
+    (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [emptyI] at h,
+      fun vals x _ hp => by
+        rw [show emptyI.name = emptyName from rfl, pinnedValS_empty] at hp
+        exact Option.some.inj hp⟩)
+    (constTy_emptyI (by rw [show emptyName = emptyI.name from rfl, MWith_self]; rfl))
+    (CtorArity.of_not_ctor fun _ _ _ _ h => nomatch h)
+    (natHeadsS_cons_offNat m.laws.nat_heads (agreeOn_MWith _ hfresh) (by decide) (by decide)
+      (by decide))
+    (eqLawS_cons_fresh m.laws.eq_law (agreeOn_MWith _ hfresh) (by decide))
+    (recRulesS_cons_fresh K m hfresh (envWF_emptyI m.wf) (agreeOn_MWith _ hfresh)
+      fun _ _ _ _ _ h => nomatch h)
+
+/-- **`Empty.rec`, installed** (`Empty` stored, valued `∅`). -/
+@[expose] noncomputable def EnvModel.consEmptyRec (K : ConsTransport V) (m : EnvModel V env)
+    (hE : env.find? emptyName = some emptyI) (hEv : m.M emptyName [] = SetTheory.empty)
+    (hfresh : env.find? (emptyName.str "rec") = none) : EnvModel V (env.consC emptyRecA) :=
+  have hag : AgreeOn env m.M (MWith m.M emptyRecA.name emptyRecVal) :=
+    agreeOn_MWith (M := m.M) (emptyRecVal (V := V)) hfresh
+  have hsome : (env.find? emptyName).isSome = true := by rw [hE]; rfl
+  m.basisCons K emptyRecVal hfresh (envWF_emptyRecA m.wf hE) (by decide)
+    (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h)
+    (fun _ _ _ _ _ h => by injection h with _ _ _ _ h; subst h; intro r hr; exact nomatch hr)
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩,
+      fun _ _ _ _ _ h => by injection h with _ _ _ _ h; subst h; intro r hr; exact (nomatch hr),
+      fun vals x _ hp => by
+        rw [show emptyRecA.name = emptyName.str "rec" from rfl, pinnedValS_emptyRec] at hp
+        exact Option.some.inj hp⟩)
+    (constTy_emptyRecA (by rw [← hag _ hsome]; exact hEv)
+      (fun vals => by
+        rw [show emptyName.str "rec" = emptyRecA.name from rfl, MWith_self]; rfl))
+    (CtorArity.of_not_ctor fun _ _ _ _ h => nomatch h)
+    (natHeadsS_cons_offNat m.laws.nat_heads hag (by decide) (by decide) (by decide))
+    (eqLawS_cons_fresh m.laws.eq_law hag (by decide))
+    (recRulesS_cons_fresh K m hfresh (envWF_emptyRecA m.wf hE) hag
+      fun _ _ _ _ _ h => by injection h with _ _ _ _ h; exact h.symm)
+
+/-- **`Empty`'s lfp records** at an environment storing `Empty` and valuing it `∅`. -/
+theorem lfpOkS_empty {M : Name → List Nat → V} (hE : env.find? emptyName = some emptyI)
+    (hEv : M emptyName [] = empty) : LfpOk env M (emptyLfp (V := V) emptyName 1) :=
+  ⟨emptyLfpS_clause 1 hEv,
+    lfp0S_stored ⟨_, _, hE⟩ (fun j hj => absurd hj (Nat.not_lt_zero j)),
+    lfp0S_reads (s := .succ .zero) hE rfl rfl rfl (fun _ => rfl) (fun _ _ => rfl),
+    lfp0S_ctorReads (fun j hj => absurd hj (Nat.not_lt_zero j)),
+    lfp0S_caps hE (fun _ h => absurd h Nat.one_ne_zero) rfl
+      (fun j hj => absurd hj (Nat.not_lt_zero j)),
+    lfp0S_ctorRes (fun j hj => absurd hj (Nat.not_lt_zero j))⟩
+
+/-- **The `Empty` block, installed** (`BasisInstallRun` at `emptyK`): a model of the installed
+environment agreeing with the prefix's, recording `Empty`'s clause. -/
+theorem basisS_emptyK (K : ConsTransport V) (m : EnvModel V env) {env₂ : Env}
     (h : ConLeche.Semantics.BasisInstallRun env ConLeche.BasisKind.emptyK.installed env₂) :
-    CoverStep mp env₂ := by
-  rw [show ConLeche.BasisKind.emptyK.installed = [emptyI, emptyRecA] from rfl]
-    at h
+    ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧
+      m'.lfpBlocks = emptyLfp (V := V) emptyName 1 :: m.lfpBlocks := by
+  rw [show ConLeche.BasisKind.emptyK.installed = [emptyI, emptyRecA] from rfl] at h
   obtain ⟨h1, h2, hnil⟩ := h
   subst hnil
-  have hf1 : env.find? emptyI.name = none :=
-    Option.isNone_iff_eq_none.mp h1
-  have hwf1 : EnvWF ⟨emptyI :: env.consts, env.tables⟩ :=
-    EnvWF.cons (by decide) mp.base2.wf ⟨rfl, rfl, rfl, rfl,
-      (fun _ _ _ heq => nomatch heq), (fun _ _ _ _ _ heq => nomatch heq)⟩
-      (by intro _ _ h _; cases h; decide)
-  refine (extendEmpty mp hf1 hwf1).trans fun mp1 => ?_
-  have hE : (⟨emptyI :: env.consts, env.tables⟩ : Env).find? emptyName
-      = some emptyI := by
-    rw [ConLeche.Env.find?_cons]; exact ite_eq_left rfl
-  have hf2 : (⟨emptyI :: env.consts, env.tables⟩ : Env).find? emptyRecA.name
-      = none := Option.isNone_iff_eq_none.mp h2
-  have hwf2 : EnvWF ⟨emptyRecA :: emptyI :: env.consts, env.tables⟩ := by
-    refine EnvWF.cons (by decide) hwf1 ⟨rfl, rfl, ?_, rfl,
-      (fun _ _ _ heq => nomatch heq),
-      (fun _ _ _ _ _ heq => by
-        injection heq with _ _ _ _ h4
-        subst h4
-        intro r hr; exact nomatch hr)⟩
-      (hr := fun _ _ _ _ _ heq => by
-        injection heq with _ _ _ _ h4
-        subst h4
-        intro r hr; exact nomatch hr)
-    show Expr.constsResolve _ emptyRecA.toConstantVal.type = true
-    simp only [show emptyRecA.toConstantVal.type
-        = Expr.forallE
-            (Expr.forallE (.const emptyName [])
-              (.sort (.param uN)))
-            (Expr.forallE (.const emptyName [])
-              (.app (.bvar 1) (.bvar 0))) from rfl,
-      Expr.constsResolve, Bool.and_eq_true, Option.isSome_iff_exists]
-    have hf : (⟨emptyRecA :: emptyI :: env.consts, env.tables⟩ : Env).find?
-        emptyName = some emptyI := by
-      rw [ConLeche.Env.find?_cons, ite_eq_right (by decide)]
-      exact hE
-    rw [hf]
-    simp
-  exact extendEmptyRec mp1 hE hf2 hwf2
+  have hf1 : env.find? emptyName = none := Option.isNone_iff_eq_none.mp h1
+  let m1 := m.consEmpty K hf1
+  have hE : (env.consC emptyI).find? emptyName = some emptyI :=
+    ConLeche.Env.find?_cons_self emptyI env
+  have hEv : m1.M emptyName [] = empty := by
+    show MWith m.M emptyI.name emptyVal emptyName [] = empty
+    rw [show emptyName = emptyI.name from rfl, MWith_self]; rfl
+  have hf2 : (env.consC emptyI).find? (emptyName.str "rec") = none :=
+    Option.isNone_iff_eq_none.mp h2
+  let m2 := m1.consEmptyRec K hE hEv hf2
+  have hag1 : AgreeOn env m.M m1.M := by
+    rw [show m1.M = MWith m.M emptyI.name emptyVal from rfl]
+    exact agreeOn_MWith _ hf1
+  have hag2 : AgreeOn (env.consC emptyI) m1.M m2.M := by
+    rw [show m2.M = MWith m1.M emptyRecA.name emptyRecVal from rfl]
+    exact agreeOn_MWith _ hf2
+  have hE2 : ((env.consC emptyI).consC emptyRecA).find? emptyName = some emptyI := by
+    rw [find?_consC_ne (by decide)]; exact hE
+  have hEv2 : m2.M emptyName [] = empty := by
+    rw [← hag2 _ (by rw [hE]; rfl)]; exact hEv
+  refine ⟨{ m2 with
+      lfpBlocks := emptyLfp emptyName 1 :: m2.lfpBlocks
+      lfp_ok := fun D hD => by
+        rcases List.mem_cons.mp hD with rfl | h'
+        · exact lfpOkS_empty hE2 hEv2
+        · exact m2.lfp_ok D h' }, fun n hn => ?_, rfl⟩
+  have hn1 : ((env.consC emptyI).find? n).isSome = true := by
+    rw [ConLeche.Env.find?_cons_of_isSome hf1 hn]; exact hn
+  exact (hag1 n hn).trans (hag2 n hn1)
 
 end ConLeche.Model

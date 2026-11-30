@@ -18,7 +18,7 @@ takes.
 -/
 
 namespace ConLeche.Semantics
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 variable {pins : List NatOpPinSet}
 
@@ -28,21 +28,20 @@ as the k-ary run `DeclBlockRun` (`Semantics/Inductives/DeclBlock.lean`)
 at any number of members, nested blocks included.  A block `readBlock`
 cannot read never installs (its error is the check's), so its arm is
 `False`. -/
-def DeclIndRunDispatchK (F : Nat) (env : Env)
+def DeclIndRunDispatchK (env : Env)
     (block : List ConstantInfo) (nP : Nat) (env₂ : Env) : Prop :=
   match ConLeche.readBlock nP block with
-  | .ok p => BlockRun F env block p env₂
+  | .ok p => BlockRun env block p env₂
   | .error _ => False
 
 /-- **The RUN bridge**: `checkDecl` → `DeclRun`, with the
 uniform arm recorded as `BlockRun` (`blockRun_of`).  The run
 relation records the recursor stage as one opaque conjunct
 (`checkBlockRec … = .ok rs`). -/
-theorem checkDeclRun_ofEnvFactsK
-    {F : Nat} {env env₂ : Env}
+theorem checkDeclRun_ofEnvFactsK {env env₂ : Env}
     {d : Declaration}
-    (h : checkDecl .verified (fueledOps .verified F) pins env d = .ok env₂) :
-    DeclRun F (DeclIndRunDispatchK F env) env d env₂ :=
+    (h : checkDecl .verified (pureOps .verified) pins env d = .ok env₂) :
+    DeclRun (DeclIndRunDispatchK env) env d env₂ :=
   checkDeclRun_of
     (fun {block nP} hh => by
       simp only [checkDeclKind] at hh
@@ -56,7 +55,7 @@ theorem checkDeclRun_ofEnvFactsK
         | ok p =>
           intro hh
           -- the ι reading rule (`blockReadsOk`) runs after the block's install and returns it
-          cases hcb : checkBlock (fueledOps .verified F) env block p with
+          cases hcb : checkBlock (pureOps .verified) env block p with
           | error e =>
             simp only [hcb, bind, Except.bind] at hh
             exact nomatch hh

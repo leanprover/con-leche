@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Verify.Rules.Defs
-public import ConLeche.Verify.Knot
 import ConLeche.Rules.Derived
 import ConLeche.Verify.InferLemmas
 
@@ -13,10 +12,9 @@ public section
 The helpers of `Core.lean` that several bodies call — the telescope
 certificate, the list walk, the two proof-irrelevance tests, the three
 structure certificates, η, the stuck cascade, the same-head
-short-circuit, the `Bool.true` shortcut — each bridged at `fuel` from
-the entry-point bridges at `fuel` (the helpers run the record
-`pureFns .verified eager env fuel`, whose fields ARE the entry points at
-`fuel`: `whnf_def`, `defeq_def`, `inferTypeIO_def`).
+short-circuit, the `Bool.true` shortcut — each bridged over any record
+`r` whose slots are bridged (inside the knot induction's step, `r` is
+the approximation record; at the knot, `pureFns .verified eager env`).
 
 Each theorem's proof is the site's `Verify` inversion lemma
 (`iotaCertsFull_step_inv`, `defEqList_step_inv`, `proofIrrel_inv`,
@@ -28,14 +26,13 @@ and is inverted by hand) followed by the one rule.
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {fuel : Nat}
+variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- `iotaCertsFull` ⇒ `CertsF` (`iotaCertsFull_step_inv`; every slot
 through `hi` and `hd`; task #342 L10). -/
-theorem iotaCertsFull_bridge (hd : DefEqBridge μ eager env fuel) (hi : InferBridge μ eager env
-    fuel) :
+theorem iotaCertsFull_bridge (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) :
     ∀ {d : Nat} {ty : Expr} {args : List Expr},
-      iotaCertsFullFueled μ eager env fuel d ty args = .ok true →
+      iotaCertsFull r env d ty args = .ok true →
       CertsF env d ty args := by
   intro d ty args
   induction args generalizing ty with
@@ -49,12 +46,12 @@ theorem iotaCertsFull_bridge (hd : DefEqBridge μ eager env fuel) (hi : InferBri
     | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _ | .lam _ _
     | .letE _ _ _ | .lit _ | .proj _ _ _ =>
       intro h
-      simp [iotaCertsFullFueled, iotaCertsFull, pure, Except.pure] at h
+      simp [iotaCertsFull, pure, Except.pure] at h
 
 /-- `defEqList` ⇒ `DefEqList` (`defEqList_step_inv`). -/
-theorem defEqList_bridge (hd : DefEqBridge μ eager env fuel) :
+theorem defEqList_bridge (hd : DefEqBridge env r.defeq) :
     ∀ {d : Nat} {as bs : List Expr},
-      defEqListFueled μ eager env fuel d as bs = .ok true →
+      defEqList r env d as bs = .ok true →
       DefEqList env d as bs := by
   intro d as
   induction as with
@@ -63,110 +60,110 @@ theorem defEqList_bridge (hd : DefEqBridge μ eager env fuel) :
     match bs with
     | [] => exact .nil
     | _ :: _ =>
-      simp [defEqListFueled, defEqList, pure, Except.pure] at h
+      simp [defEqList, pure, Except.pure] at h
   | cons a as ih =>
     intro bs h
     match bs with
     | [] =>
-      simp [defEqListFueled, defEqList, pure, Except.pure] at h
+      simp [defEqList, pure, Except.pure] at h
     | b :: bs =>
       obtain ⟨hab, hrest⟩ := defEqList_step_inv h
       exact .cons (hd hab) (ih hrest)
 
 /-- `proofIrrel` ⇒ `DefEq.proofIrrel` (`proofIrrel_inv`). -/
-theorem proofIrrel_bridge (hw : WhnfBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
+theorem proofIrrel_bridge (hw : WhnfBridge env r.whnf) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {a b : Expr}
-    (h : proofIrrelFueled μ eager env fuel d a b = .ok true) :
+    (h : proofIrrel r d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨ta, sta, uT, tb, stb, vT, hta, hsta, hwsta, huT, htb, hstb, hwstb, hvT⟩ :=
     proofIrrel_inv h
-  exact .proofIrrel (inferTypeIO_bridge hio hta)
-    (inferTypeIO_bridge hio hsta) (hw hwsta) huT
-    (inferTypeIO_bridge hio htb) (inferTypeIO_bridge hio hstb)
+  exact .proofIrrel (hio hta)
+    (hio hsta) (hw hwsta) huT
+    (hio htb) (hio hstb)
     (hw hwstb) hvT
 
 /-- `propIrrel` ⇒ `DefEq.proofFast` or `DefEq.proofIrrel`
 (`propIrrel_inv`). -/
-theorem propIrrel_bridge (hw : WhnfBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
+theorem propIrrel_bridge (hw : WhnfBridge env r.whnf) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {a b : Expr}
-    (h : propIrrelFueled μ eager env fuel d a b = .ok true) :
+    (h : propIrrel r env d a b = .ok true) :
     DefEq env d a b := by
   rcases propIrrel_inv h with ⟨hfa, hfb⟩ |
     ⟨ta, sta, uT, tb, stb, vT, hta, hsta, hwsta, huT, htb, hstb, hwstb, hvT⟩
   · exact .proofFast hfa hfb
-  · exact .proofIrrel (inferTypeIO_bridge hio hta)
-      (inferTypeIO_bridge hio hsta) (hw hwsta) huT
-      (inferTypeIO_bridge hio htb) (inferTypeIO_bridge hio hstb)
+  · exact .proofIrrel (hio hta)
+      (hio hsta) (hw hwsta) huT
+      (hio htb) (hio hstb)
       (hw hwstb) hvT
 
 /-- `structEtaCertWith` at a given head-normal type ⇒ `DefEq.structEta`
 (`structEtaCertWith_inv`).  The two runs that produced `wtb` are
 `structEtaCert`'s, so they are hypotheses here. -/
-theorem structEtaCertWith_bridge (hw : WhnfBridge μ eager env fuel)
-    (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
+theorem structEtaCertWith_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {a b tb wtb : Expr}
-    (htb : inferTypeIO μ eager env fuel d b = .ok tb)
-    (hwtb : whnf μ eager env fuel d tb = .ok wtb)
-    (h : structEtaCertWithFueled μ eager env fuel d a b wtb = .ok true) :
+    (htb : r.inferIO d b = .ok tb)
+    (hwtb : r.whnf d tb = .ok wtb)
+    (h : structEtaCertWith r env d a b wtb = .ok true) :
     DefEq env d a b := by
   obtain ⟨c, us, cvc, cnP, cnF, cT, T, us', cvT, caps, tbl,
     hfn, hfc, hlen, hwfn, hfT, htbl, heta, hctor, hplen, hulen,
     hlps, hus, hpar, hfields⟩ :=
     structEtaCertWith_inv h
-  exact .structEta (inferTypeIO_bridge hio htb) (hw hwtb) hfn hfc hlen hwfn hfT
+  exact .structEta (hio htb) (hw hwtb) hfn hfc hlen hwfn hfT
     htbl heta hctor hplen hulen hlps hus
     (defEqList_bridge hd hpar) (defEqList_bridge hd hfields)
 
 /-- `structEtaFull` ⇒ `DefEq.structEta` (`structEtaFull_inv`, then
 `structEtaCertWith_bridge`). -/
-theorem structEtaFull_bridge (hw : WhnfBridge μ eager env fuel)
-    (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
+theorem structEtaFull_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {a b : Expr}
-    (h : structEtaFullFueled μ eager env fuel d a b = .ok true) :
+    (h : structEtaFull r env d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨tb, wtb, htb, hwtb, h'⟩ := structEtaFull_inv h
   exact structEtaCertWith_bridge hw hd hio htb hwtb h'
 
 /-- `structEtaExpand` ⇒ `DefEqExpand`: one `step` per binder, `done`
 by `structEtaFull_bridge`. -/
-theorem structEtaExpand_bridge (hw : WhnfBridge μ eager env fuel)
-    (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel) :
+theorem structEtaExpand_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hio : InferIOBridge env r.inferIO) :
     ∀ (k d : Nat) {a b t : Expr},
-      structEtaExpandFueled μ eager env fuel k d a b t = .ok true →
+      structEtaExpand r env k d a b t = .ok true →
       DefEqExpand env d a b t
   | 0, d, a, b, t, h => .done (structEtaFull_bridge hw hd hio (by
-      dsimp only [structEtaExpandFueled] at h; rw [structEtaExpand] at h; exact h))
+      rw [structEtaExpand] at h; exact h))
   | k + 1, d, a, b, t, h => by
     obtain ⟨dom, body, rfl, h'⟩ := structEtaExpand_succ_inv h
     exact .step (structEtaExpand_bridge hw hd hio k (d + 1) h')
 
 /-- `structEtaCert` ⇒ `DefEq.structEta` (fully applied) or
 `DefEq.etaExpand` (partially applied) (`structEtaCert_inv`). -/
-theorem structEtaCert_bridge (hw : WhnfBridge μ eager env fuel)
-    (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
+theorem structEtaCert_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {a b : Expr}
-    (h : structEtaCertFueled μ eager env fuel d a b = .ok true) :
+    (h : structEtaCert r env d a b = .ok true) :
     DefEq env d a b := by
   rcases structEtaCert_inv h with h' | ⟨k, ta, tb, hna, hnb, hta, htb, hde, hex⟩
   · exact structEtaFull_bridge hw hd hio h'
-  · exact .etaExpand hna hnb (inferTypeIO_bridge hio hta) (inferTypeIO_bridge hio htb)
+  · exact .etaExpand hna hnb (hio hta) (hio htb)
       (hd hde) (structEtaExpand_bridge hw hd hio k d hex)
 
 /-- `isPropType` ⇒ the proposition premises (`isPropType_inv`). -/
-theorem isPropType_bridge (hw : WhnfBridge μ eager env fuel)
-    (hio : InferIOBridge μ eager env fuel) {d : Nat} {T : Expr}
-    (h : isPropTypeFueled μ eager env fuel d T = .ok true) :
+theorem isPropType_bridge (hw : WhnfBridge env r.whnf)
+    (hio : InferIOBridge env r.inferIO) {d : Nat} {T : Expr}
+    (h : isPropType r d T = .ok true) :
     ∃ tt u, Infer env .io d T tt ∧ Red env d tt (.sort u) ∧
       Level.isEquiv u .zero = some true := by
   obtain ⟨tt, u, htt, hwt, hu⟩ := isPropType_inv h
-  exact ⟨tt, u, inferTypeIO_bridge hio htt, hw hwt, hu⟩
+  exact ⟨tt, u, hio htt, hw hwt, hu⟩
 
 /-- `unitLikeFields` ⇒ `UnitFields`, given the field test's bridge. -/
-theorem unitLikeFields_bridge (hw : WhnfBridge μ eager env fuel)
-    (hio : InferIOBridge μ eager env fuel) {ul : Nat → Expr → CheckM Bool}
+theorem unitLikeFields_bridge (hw : WhnfBridge env r.whnf)
+    (hio : InferIOBridge env r.inferIO) {ul : Nat → Expr → CheckM Bool}
     (hul : ∀ {d : Nat} {e : Expr}, ul d e = .ok true → UnitLike env d e) :
     ∀ (n d : Nat) {t : Expr},
-      unitLikeFields (pureFns μ eager env fuel) ul n d t = .ok true →
+      unitLikeFields r ul n d t = .ok true →
       UnitFields env d t n
   | 0, _, _, _ => .nil
   | n + 1, d, t, h => by
@@ -179,23 +176,23 @@ theorem unitLikeFields_bridge (hw : WhnfBridge μ eager env fuel)
 
 /-- `unitLikeStruct` ⇒ the `struct` rule (`unitLikeStruct_inv`),
 given the reduction to `w`. -/
-theorem unitLikeStruct_bridge (hw : WhnfBridge μ eager env fuel)
-    (hio : InferIOBridge μ eager env fuel) {ul : Nat → Expr → CheckM Bool}
+theorem unitLikeStruct_bridge (hw : WhnfBridge env r.whnf)
+    (hio : InferIOBridge env r.inferIO) {ul : Nat → Expr → CheckM Bool}
     (hul : ∀ {d : Nat} {e : Expr}, ul d e = .ok true → UnitLike env d e)
     {d : Nat} {T w : Expr} (hr : Red env d T w)
-    (h : unitLikeStruct (pureFns μ eager env fuel) ul env d w = .ok true) :
+    (h : unitLikeStruct r ul env d w = .ok true) :
     UnitLike env d T := by
   obtain ⟨tele, n, hsh, hf⟩ := unitLikeStruct_inv h
   exact .struct hr hsh (unitLikeFields_bridge hw hio hul n d hf)
 
 /-- `unitLikeLoop` ⇒ `UnitLike` (`unitLikeLoop_succ_inv`, by induction on
 the budget). -/
-theorem unitLikeLoop_bridge (hw : WhnfBridge μ eager env fuel)
-    (hio : InferIOBridge μ eager env fuel) :
+theorem unitLikeLoop_bridge (hw : WhnfBridge env r.whnf)
+    (hio : InferIOBridge env r.inferIO) :
     ∀ (f : Nat) {d : Nat} {T : Expr},
-      unitLikeLoopFueled μ eager env fuel f d T = .ok true → UnitLike env d T
+      unitLikeLoop r env f d T = .ok true → UnitLike env d T
   | 0, d, T, h => by
-    simp [unitLikeLoopFueled, unitLikeLoop, pure, Except.pure] at h
+    simp [unitLikeLoop, pure, Except.pure] at h
   | f + 1, d, T, h => by
     obtain ⟨w, hwh, hpi | hs⟩ := unitLikeLoop_succ_inv h
     · obtain ⟨dom, body, rfl, h'⟩ := hpi
@@ -203,33 +200,32 @@ theorem unitLikeLoop_bridge (hw : WhnfBridge μ eager env fuel)
     · exact unitLikeStruct_bridge hw hio (fun h => unitLikeLoop_bridge hw hio f h) (hw hwh) hs
 
 /-- `structUnitCert` ⇒ `DefEq.unitLike` (`structUnitCert_inv`). -/
-theorem structUnitCert_bridge (hw : WhnfBridge μ eager env fuel)
-    (hd : DefEqBridge μ eager env fuel) (hio : InferIOBridge μ eager env fuel)
+theorem structUnitCert_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {a b : Expr}
-    (h : structUnitCertFueled μ eager env fuel d a b = .ok true) :
+    (h : structUnitCert r env d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨ta, wta, tb, wtb, hta, hwta, hnA, hul, htb, hwtb, hnB, hde⟩ :=
     structUnitCert_inv h
-  exact .unitLike (inferTypeIO_bridge hio hta) (hw hwta) hnA
-    (unitLikeLoop_bridge hw hio _ hul) (inferTypeIO_bridge hio htb) (hw hwtb) hnB (hd hde)
+  exact .unitLike (hio hta) (hw hwta) hnA
+    (unitLikeLoop_bridge hw hio _ hul) (hio htb) (hw hwtb) hnB (hd hde)
 
 /-- `etaCert` ⇒ `DefEq.eta` (`etaCert_inv`): the λ's opened body's
 full-grade type against the ∀'s body is the checker's η check. -/
-theorem etaCert_bridge (hw : WhnfBridge .verified eager env fuel)
-    (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel) (hio : InferIOBridge .verified
-        eager env fuel)
+theorem etaCert_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {ty body b : Expr}
-    (h : etaCertFueled .verified eager env fuel d ty body b = .ok true) :
+    (h : etaCert .verified r env d ty body b = .ok true) :
     DefEq env d (.lam ty body) b := by
   obtain ⟨hneu, tb, ty₂, fb, htb, hwtb, hdty, hdbody, hT2⟩ := etaCert_inv h
   obtain ⟨t₁, ht₁, hdt⟩ := hT2 rfl
-  exact .eta hneu (inferTypeIO_bridge hio htb) (hw hwtb) (hd hdty) (hd hdbody)
+  exact .eta hneu (hio htb) (hw hwtb) (hd hdty) (hd hdbody)
     (hi ht₁) (hd hdt)
 
 /-- `defeqSpine` ⇒ `DefEq.constSpine` (`defeqSpine_inv`). -/
-theorem defeqSpine_bridge (hd : DefEqBridge μ eager env fuel)
+theorem defeqSpine_bridge (hd : DefEqBridge env r.defeq)
     {d : Nat} {a b : Expr}
-    (h : defeqSpineFueled μ eager env fuel d a b = .ok true) :
+    (h : defeqSpine r env d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨n, us, us', ha, hb, -, hus, hl⟩ := defeqSpine_inv h
   have hr := (defEqList_bridge hd hl).reverse

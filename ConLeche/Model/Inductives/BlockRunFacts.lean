@@ -1,10 +1,9 @@
 module
 
-import ConLeche.Model.Inductives.DeclBlockStep
 import ConLeche.Verify.Inductives.BlockShapeInv
-public import ConLeche.Model.Inductives.RunEnv
+public import ConLeche.Model.Cover
 public import ConLeche.Semantics.Inductives.DeclBlock
-import ConLeche.Model.Inductives.BlockCover
+import ConLeche.Model.Inductives.BlockInstall
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.BlockPushes
@@ -17,12 +16,13 @@ public section
 
 Read off the run alone: the constants it adds lie under its records' names, all of them fresh, and
 its tables under its members' names. The fold's two environment facts (`NatFacts`, the tables on
-old names) cross the install by these.
+old names) cross the install by these.  (The model part, the old `declBlock`, is `blockInstall`
+(`BlockStep.lean`).)
 -/
 
 namespace ConLeche.Model
 
-open ConLeche ConLeche.Semantics ConLeche.SetModel ConLeche.Term ConLeche.Verify SetTheory
+open ConLeche ConLeche.Semantics ConLeche.SetModel ConLeche.Verify SetTheory
 
 universe w
 variable {V : Type w} [SetTheory V]
@@ -59,9 +59,9 @@ theorem find?_none_of_append {env env' : Env} {new : List ConstantInfo}
 omit [SetTheory V] in
 /-- **A block's install pushes fresh names**: no name of `blockConstants` is bound before the
 block (the formers' and the constructors' constant checks, the recursor stage's freshness). -/
-theorem blockRun_fresh {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem blockRun_fresh {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (hd : ∀ m ∈ p₀.members, m.declared = m.cvT)
-    (hrun : ConLeche.Semantics.BlockRun F env block p₀ env₂) :
+    (hrun : ConLeche.Semantics.BlockRun env block p₀ env₂) :
     ∀ n ∈ (ConLeche.blockConstants p₀).map (·.name), env.find? n = none := by
   obtain ⟨ms, hms, -, -, hR⟩ := hrun
   obtain ⟨-, -, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds,
@@ -75,7 +75,7 @@ theorem blockRun_fresh {F : Nat} {env env₂ : Env} {block : List ConstantInfo} 
   have hext₂ : ∀ n, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = none →
       env₁.find? n = none := fun n hn =>
     find?_none_of_append (consBlockCtors_consts p₁.nP p₁.ctorGroups env₁) hn
-  have hRec' : ConLeche.genRecCheck (ConLeche.fueledOps .verified F)
+  have hRec' : ConLeche.genRecCheck (ConLeche.pureOps .verified)
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
       (ConLeche.blockNestedBit p₁ kinds) ctx.params st.ctorNfs.toList
       rd Ms block = .ok outR := hRec
@@ -113,79 +113,14 @@ theorem blockRun_fresh {F : Nat} {env env₂ : Env} {block : List ConstantInfo} 
 
 omit [SetTheory V] in
 /-- **`Nat`'s block is stored at once across an unreserved block's install.** -/
-theorem natFacts_block {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+theorem natFacts_block {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
     {p₀ : BlockShape} (hN : NatFacts env) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (hres : ∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false)
-    (hrun : ConLeche.Semantics.BlockRun F env block p₀ env₂) : NatFacts env₂ := by
+    (hrun : ConLeche.Semantics.BlockRun env block p₀ env₂) : NatFacts env₂ := by
   have henv := ConLeche.Semantics.blockRun_env (ConLeche.readBlock_declared hdp) hrun
   refine hN.append (new := (ConLeche.blockConstants p₀).reverse) (by rw [henv]; rfl) fun c hc => ?_
   obtain ⟨b, hb, hn⟩ :=
     blockConstants_names_mem hdp c.name (List.mem_map_of_mem (List.mem_reverse.mp hc))
   exact nat_names_of_unreserved (hn ▸ hres b hb)
-
-/-- **The uniform block step, at a recognised block whose records take no reserved name.** -/
-theorem declBlock {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat} {p₀ : BlockShape}
-    (mp : EnvModelM V env)
-    (hdp : ConLeche.readBlock nPd block = .ok p₀)
-    -- the reserved names' check (`basisNamesOk`), at a block no pinned one's
-    (hres : ∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false)
-    (hrun : ConLeche.Semantics.BlockRun F env block p₀ env₂) (hcov : LfpCover mp [])
-    (hNat : NatFacts env) :
-    (∃ mp' : EnvModelM V env₂, LfpCover mp' [] ∧
-      ∀ n, (env.find? n).isSome = true → mp'.base2.acval n = mp.base2.acval n) ∧
-      NatFacts env₂ := by
-  have hrun₀ := hrun
-  obtain ⟨ms, hms, hAt, -, hR⟩ := hrun
-  obtain ⟨-, -, -, hmembersOk, hClps₀, -, -, -⟩ :=
-    ConLeche.readBlock_inv hdp
-  have hd := ConLeche.readBlock_declared hdp
-  obtain ⟨hM, hC, hRc⟩ := ConLeche.readBlock_names hdp
-  obtain ⟨-, hdc, hnm, -, hct⟩ := ConLeche.reduceMembers_inv hd hms
-  have hlps : ∀ m ∈ ms, m.cvT.levelParams = p₀.lps := by
-    intro m hm
-    have hm' : m.declared ∈ p₀.members.map (·.declared) := by
-      rw [← hdc]; exact List.mem_map_of_mem hm
-    obtain ⟨m₀, hm₀, he⟩ := List.mem_map.mp hm'
-    rw [(hAt m hm).lps, ← he, hd m₀ hm₀]
-    exact hmembersOk m₀ hm₀
-  have hlpsEq : ({ p₀ with members := ms } : BlockShape).lps = p₀.lps := by
-    show (ms.head?.map (·.cvT.levelParams)).getD [] = _
-    cases hh : ms with
-    | nil =>
-      have hl : p₀.members = [] := by
-        have := congrArg List.length hdc
-        rw [hh] at this
-        simpa using this.symm
-      show _ = (p₀.members.head?.map (·.cvT.levelParams)).getD []
-      rw [hl]
-    | cons m rest =>
-      show m.cvT.levelParams = _
-      exact hlps m (by rw [hh]; exact List.mem_cons_self)
-  have hctors : ∀ c, c ∈ ({ p₀ with members := ms } : BlockShape).allCtors → c ∈ p₀.allCtors := by
-    intro c hc
-    have he : ({ p₀ with members := ms } : BlockShape).allCtors = p₀.allCtors := by
-      show (ms.map (·.ctors)).flatten = (p₀.members.map (·.ctors)).flatten
-      rw [hct]
-    rwa [he] at hc
-  -- the reserved names' check, at the members, the constructors and the recursors
-  have hresC : ∀ c ∈ p₀.allCtors, ConLeche.reservedBasisNames.contains c.1.name = false :=
-    fun c hc => by obtain ⟨b, hb, hn⟩ := hC c hc; exact hn ▸ hres b hb
-  have hresM : ∀ m ∈ ({ p₀ with members := ms } : BlockShape).members,
-      ConLeche.reservedBasisNames.contains m.cvT.name = false := by
-    intro m hm
-    have hmn : m.cvT.name ∈ p₀.members.map (·.cvT.name) := by
-      rw [← hnm]; exact List.mem_map_of_mem hm
-    obtain ⟨m₀, hm₀, he⟩ := List.mem_map.mp hmn
-    obtain ⟨b, hb, hn⟩ := hM m₀ hm₀
-    rw [← he, ← hd m₀ hm₀, ← hn]
-    exact hres b hb
-  have hresR : ∀ rc ∈ ({ p₀ with members := ms } : BlockShape).recs,
-      ConLeche.reservedBasisNames.contains rc.cvR.name = false :=
-    fun rc hrc => by obtain ⟨b, hb, hn⟩ := hRc rc hrc; exact hn ▸ hres b hb
-  refine ⟨declBlockAt (p₀ := { p₀ with members := ms }) mp
-    (fun m hm => (hlps m hm).trans hlpsEq.symm) hAt
-    (fun c hc => by rw [hlpsEq]; exact ⟨hClps₀ c (hctors c hc), hresC c (hctors c hc)⟩)
-    hresM hresR hR hcov hNat,
-    natFacts_block hNat hdp hres hrun₀⟩
 
 end ConLeche.Model

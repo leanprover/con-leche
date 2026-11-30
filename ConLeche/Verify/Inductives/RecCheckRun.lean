@@ -3,7 +3,7 @@ module
 import ConLeche.Verify.ExceptBind
 public import ConLeche.Kernel.Inductives.BlockTail
 import ConLeche.Verify.Inductives.BlockWF
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 
 public section
 
@@ -16,7 +16,7 @@ that the generated recursor stage (`genRecCheck`,
 (`TargetMajorRun` / `targetMajorOf_run`, one constructor per arm of
 `targetMajorOf`: `member`, and `outside` — a nested block's container),
 an outside class's parameters typed (`targetMajorPins_run`), node
-agreement (`targetK53_true`).  The records are stated at the fueled pure
+agreement (`targetK53_true`).  The records are stated at the pure
 instantiation.
 -/
 
@@ -208,7 +208,7 @@ theorem targetK53_true {ops : CheckerOps CheckM} {env : Env} {p : BlockShape}
 
 section RunFacts
 
-variable {F : Nat} {fe : FEnv} {p : BlockShape} {nested : Bool}
+variable {fe : FEnv} {p : BlockShape} {nested : Bool}
   {block : List ConstantInfo}
   {formers : List ConstantVal} {memberCtors : List (List (ConstantVal × Nat))}
   {out : List (ConstantVal × TargetMajor × List Expr)}

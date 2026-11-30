@@ -70,10 +70,14 @@ inductive ErrTag where
   | expectedString
   /-- `true` or `false` was expected -/
   | expectedBool
-  /-- a string escape the dialect does not have -/
+  /-- a string escape JSON does not have: an unknown `\c`, or `\u`
+  without four hexadecimal digits -/
   | badEscape
   /-- a string whose bytes are not UTF-8 -/
   | badUtf8
+  /-- a `\u` escape of a surrogate that is not the first half of a pair
+  followed by its second: it denotes no character -/
+  | badSurrogate
   /-- a `binderInfo` spelling that is not one of the four -/
   | badBinderInfo
   /-- a `hints` field that is neither a spelling nor `{"regular":n}` -/
@@ -110,6 +114,7 @@ def ErrTag.describe : ErrTag → String
   | .expectedBool => "expected true or false"
   | .badEscape => "unknown string escape"
   | .badUtf8 => "string is not valid UTF-8"
+  | .badSurrogate => "string escapes a surrogate without its pair"
   | .badBinderInfo => "unknown binderInfo"
   | .badHints => "malformed hints field"
   | .badNatVal => "malformed natVal literal"
@@ -178,7 +183,9 @@ structure RuleRec where
   nfields : Nat
   rhs : Nat
 
-/-- One member of an inductive block's `types`. -/
+/-- One member of an inductive block's `types`.  `all` is the format's
+redundant list of the block's type names (issue #27), a required key:
+validated against the block at `ConLeche/Frontend/ExportC.lean`. -/
 structure IndTypeRec where
   cv : CVRec
   ctors : List Nat
@@ -187,6 +194,8 @@ structure IndTypeRec where
   numIndices : Nat
   numNested : Nat
   numParams : Nat
+  /-- the claimed names of the block's inductive types, as name indices -/
+  all : List Nat
   /-- The feature flags of lean4export 3.2.0 (lean4 PR #16595), each `none` where the
   record omits its key; `IndTypeRec.flags` (`ConLeche/Frontend/ExportC.lean`) takes all five or none. -/
   isImpredicative : Option Bool := none
@@ -210,7 +219,8 @@ structure IndCtorRec where
   /-- the claimed owning inductive type, as a name index -/
   induct : Option Nat := none
 
-/-- One member of an inductive block's `recs`. -/
+/-- One member of an inductive block's `recs`.  `all` as at
+`IndTypeRec`. -/
 structure IndRecRec where
   cv : CVRec
   isUnsafe : Bool
@@ -220,6 +230,8 @@ structure IndRecRec where
   numMotives : Nat
   numParams : Nat
   rules : List RuleRec
+  /-- the claimed names of the block's inductive types, as name indices -/
+  all : List Nat
 
 /-- A declaration record.  `safety` and `kind` keep their spelling:
 both are reported back to the user verbatim (an unsupported safety is

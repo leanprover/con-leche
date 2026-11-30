@@ -237,7 +237,7 @@ ending at the own environment.  At the mode `.verified` this is `WorkerAccepted`
 
 /-- **What an accepted worker at `m` establishes**: what it read and checked, and its own records,
 with their theorems' values in place (`fillOf` over the home's frontier), accepted one after
-another by the pure fold (`PureRun`: `checkDecl` at the fueled operations) from the context's
+another by the pure fold (`PureRun`: `checkDecl` at the pure operations) from the context's
 environment, ending at the own environment (`ImportOk.accepted`). -/
 @[expose] def WorkerAccepted (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (m : Name) (jobs : Nat)
     (x : Array ImportRec := #[]) : Prop :=

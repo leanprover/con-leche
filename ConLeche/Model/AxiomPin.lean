@@ -1,208 +1,139 @@
 module
 
-import ConLeche.Semantics.DeclRun
-public import ConLeche.Model.Harvest
 public import ConLeche.Model.AxiomMem
+import ConLeche.Model.AxiomReduce
+public import ConLeche.Model.BasisCons
 
 public section
 
 /-!
-# The pin tier (task #161)
+# The pin tier on values (task NOTERM, L4; port of `Model/AxiomPin.lean`)
 
-`DeclAxiomRun`'s branches at the P invariant: the tolerated skip,
-`Lean.trustCompiler` and the two standard axioms land here;
-`ofReduceNat`/`ofReduceBool` are `Model/AxiomReduce.lean`'s, and
-`axiomStepPB_of` (`Model/Fold.lean`) assembles them.
+`DeclAxiomRun`'s pinned branches: what each owes the cons step is a **leaf** `A : List Nat → V`
+(the axiom's value at its level values) and its **membership** in the stored type's value
+(`LeafMem`).  The stored type's grading is the type run's (the inference claim, which the
+harvest holds); `constTyS_of_leafMem` combines the two into the new constant's type law at the
+grown model `MWith M c₀.name A`, which `EnvModel.consS` consumes.  The tolerated skip stores
+nothing and owes nothing.
 
-## What a branch owes
+| branch | leaf | membership |
+|---|---|---|
+| `Lean.trustCompiler` | the stored `True.intro`'s value | `True.intro`'s own type law |
+| `propext` | `pt` | `propext_memV` |
+| `Classical.choice` | `choiceV u` | `choice_memV` |
+| `ofReduceNat`/`ofReduceBool` | `pt` | `ofReduce_memV` |
 
-`harvestAxiom` (`Model/Harvest.lean`) is the wrapper: the *type*
-side is harvested from `ConstantValRun`'s own run, and what the branch
-must supply is the leaf `A` with
-
-* `hAvclosed`/`hAparams` — syntactic, from the branch key and
-  the `EnvModel` fields;
-* `hAok` — free at a `BConst` or `acval` leaf (`WellDenoted`'s
-  `.const`/`.prf` clauses are `True`, and an `acval` leaf carries it as
-  an invariant field);
-* `hmemA` — **the semantic content**: `interp` of the leaf inhabits
-  `interp` of the *stored* type's `denote` reading.
-
-The installed leaf is the branch's where the type is not a proposition,
-the canonical proof where it is (`harvestAxiom`'s `CoverStepLeaf`).
-
-## The stored type's reading is the pin's
-
-`matchesPin` is plain equality, so the pin fixes the stored type on
-the nose, and its reading is the pin's.
-The memberships are `Model/AxiomMem.lean`'s.
-
-`Lean.trustCompiler`'s type is a **bare constant**, so the pin fixes
-`type' = .const trueName []` and
-the leaf is the stored `True.intro`'s valuation.
+Where the harvest installs the canonical proof instead (a type the checker finds to be a
+proposition), `pt` inhabits the type because the leaf does (`mem_univ_zero`).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ρ₀ σ₀ uN choiceA)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
-variable {env : Env} {F : Nat}
+variable {env : Env}
 
-/-! ## The tolerated skip -/
+/-- **A leaf inhabits a stored type** at every level values of its arity. -/
+@[expose] def LeafMem (M : Name → List Nat → V) (cv : ConstantVal) (A : List Nat → V) :
+    Prop :=
+  ∀ vals : List Nat, vals.length = cv.levelParams.length →
+    A vals ∈ˢ eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ cv.type
 
-/-- **The tolerated-axiom skip.**  `DeclAxiomRun`'s fourth branch stores
-nothing (`env₂ = env`), so there is no leaf, no extension and no
-crossing: the P invariant at the successor environment *is* the one
-held at the prefix. -/
-theorem axiomSkip (mp : EnvModelM V env) :
-    CoverStep mp env := CoverTo.refl mp []
+/-- **The new constant's type law**, from its leaf's membership and its type's grading at the
+prefix model (the type resolves in the prefix, so it reads alike in the grown model). -/
+theorem constTyS_of_leafMem {M : Name → List Nat → V} {c₀ : ConstantInfo}
+    (hfresh : env.find? c₀.name = none) {A : List Nat → V}
+    (hcr : c₀.toConstantVal.type.constsResolve env = true)
+    (hwd : ∀ vals : List Nat, vals.length = c₀.toConstantVal.levelParams.length →
+      WellDenotedTy M (Level.assign c₀.toConstantVal.levelParams vals) σ₀ ρ₀
+        c₀.toConstantVal.type)
+    (hmem : LeafMem M c₀.toConstantVal A) : ConstTy (MWith M c₀.name A) c₀ := by
+  have hag := agreeOn_MWith (M := M) A hfresh
+  intro vals hl
+  obtain ⟨hw, hty⟩ := hwd vals hl
+  refine ⟨⟨(WD_congr_M hag ρ₀ hcr).mp hw, ?_⟩, ?_⟩
+  · rw [← eval_congr_M hag ρ₀ hcr]; exact hty
+  · rw [← eval_congr_M hag ρ₀ hcr, MWith_self]; exact hmem vals hl
 
-/-! ## `Lean.trustCompiler` -/
+/-! ## The branches' memberships -/
 
-/-- **The `trustCompiler` branch, discharged.**
-
-The pin fixes the axiom's type to the stored `True` *on the nose* —
-`ConstantVal.matchesPin` is plain equality — so this is the one pinned axiom
-whose `denote` reading is computable from the pin alone (see the
-module docstring).  The leaf is the stored `True.intro`'s
-leaf valuation, and the membership is that constant's own
-`mem_type`, whose type reads to the same `acval trueName ψ` the
-axiom's does. -/
-theorem axiomTrustCompiler
-    (mp : EnvModelM V env) {cv : ConstantVal} {type' : Expr}
-    (hopn : natOpName cv.name = false)
-    (hcv : ConstantValRun F env cv type')
-    (hwf₂ : ConLeche.EnvWF ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩)
-    (hname : cv.name = ConLeche.trustCompilerName)
-    (hok : ConLeche.trustCompilerOk env ⟨cv.name, cv.levelParams, type'⟩
-      = true) :
-    CoverStepLeaf mp
-      ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩ cv.name
-      (SemPropType V mp.base2.acval env cv.type) := by
-  have hcv' := hcv
-  obtain ⟨hfind, hnd, hlbt, hitf, hann, htp, htr,
-    -⟩ := hcv'
-  obtain ⟨htf', hbt'⟩ := stored_syntax hann hitf hlbt
-  have hfresh : env.find? cv.name = none :=
-    Option.isNone_iff_eq_none.mp hfind
-  -- the guard's two pin hits, unpacked
+/-- **`Lean.trustCompiler`**: the pin fixes the type to the stored `True`, so the stored
+`True.intro`'s value inhabits it (its own type law). -/
+theorem trustCompiler_leafMem (m : EnvModel V env) {cv : ConstantVal}
+    (hok : ConLeche.trustCompilerOk env cv = true) :
+    LeafMem m.M cv (fun _ => m.M ConLeche.trueIntroName []) := by
   have hokc := hok
   simp only [ConLeche.trustCompilerOk, Bool.and_eq_true] at hokc
-  obtain ⟨⟨hT, hTi⟩, hA⟩ := hokc
-  cases hfT : env.find? ConLeche.trueName with
-  | none => rw [hfT] at hT; exact nomatch hT
-  | some ciT =>
+  obtain ⟨⟨-, hTi⟩, hA⟩ := hokc
   cases hfTi : env.find? ConLeche.trueIntroName with
   | none => rw [hfTi] at hTi; exact nomatch hTi
   | some ciTi =>
-  rw [hfT] at hT
   rw [hfTi] at hTi
-  have hlpT : ciT.toConstantVal.levelParams = [] := by
-    cases ciT with
-    | indInfo cvT caps =>
-      simp only [ConstantVal.matchesPin, Bool.and_eq_true,
-        decide_eq_true_eq] at hT
-      exact hT.1.2
-    | _ => exact nomatch hT
   obtain ⟨hlpTi, htyTi⟩ : ciTi.toConstantVal.levelParams = [] ∧
       ciTi.toConstantVal.type = .const ConLeche.trueName [] := by
     cases ciTi with
     | ctorInfo cvTi nP nF =>
       match nP, nF, hTi with
       | 0, 0, hTi =>
-        simp only [ConstantVal.matchesPin, Bool.and_eq_true,
-          decide_eq_true_eq, beq_iff_eq] at hTi
+        simp only [ConstantVal.matchesPin, Bool.and_eq_true, decide_eq_true_eq,
+          beq_iff_eq] at hTi
         exact ⟨hTi.1.2, hTi.2⟩
     | _ => exact nomatch hTi
-  -- **the pin bites on the nose**
-  have htyA : type' = .const ConLeche.trueName [] := by
-    simp only [ConstantVal.matchesPin, Bool.and_eq_true,
-      decide_eq_true_eq, beq_iff_eq] at hA
+  have htyA : cv.type = .const ConLeche.trueName [] := by
+    simp only [ConstantVal.matchesPin, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hA
     exact hA.2
-  have hnameTi : ciTi.name = ConLeche.trueIntroName := Env.find?_name hfTi
-  -- the leaf: the stored `True.intro`'s leaf valuation
-  refine harvestAxiom (V := V) (hwf₂ := hwf₂) mp hopn hcv (by rw [hname]; decide)
-    (A := fun ψ => mp.base2.acval ConLeche.trueIntroName ψ)
-    (fun ψ => mp.base2.cval_closed _ ψ) ?_ ?_ ?_
-    -- `trustCompiler` is not a compiler-trust *operation*: the pin
-    -- fixes the name, and the two operations are installed as opaques
-    (by rw [hname]; decide)
-  · -- `hAparams`: `True.intro` is level-monomorphic, so the premise is
-    -- vacuous
-    intro ψ₁ ψ₂ _
-    exact mp.base2.acval_params _ ciTi hfTi ψ₁ ψ₂ (by
-      rw [hlpTi]; intro p hp; exact nomatch hp)
-  · exact fun ψ ρ => mp.base2.acval_wellDenoted _ ψ ρ
-  · -- `hmemA`: the axiom's type and `True.intro`'s stored type are the
-    -- *same* bare constant, so they have the same reading, and the
-    -- membership is that constant's own `mem_type`
-    intro ψ ta hta ρ
-    rw [htyA, denote_levelless_const hfT hlpT] at hta
-    obtain rfl : ta = mp.base2.acval ConLeche.trueName ψ :=
-      (Option.some.inj hta).symm
-    have hmem := mp.mem_type ciTi (Env.find?_mem hfTi) ψ
-      (mp.base2.acval ConLeche.trueName ψ)
-      (by rw [htyTi]; exact denote_levelless_const hfT hlpT) ρ
-    rwa [hnameTi] at hmem
+  intro vals _
+  have h := (m.const_ty _ _ hfTi [] (by rw [hlpTi]; rfl)).2
+  rw [htyTi] at h
+  rw [htyA]
+  exact h
 
-/-! ## The two standard axioms
+/-- **`propext`**: the canonical proof. -/
+theorem propext_leafMem (m : EnvModel V env) {cv : ConstantVal}
+    (hok : ConLeche.stdAxiomOk env cv = true) (hn : cv.name = ConLeche.propextName) :
+    LeafMem m.M cv (fun _ => pt) :=
+  fun _ _ => propext_memV m hok hn _
 
-`DeclAxiomRun`'s first branch, both halves; the memberships are
-`Model/AxiomMem.lean`'s. -/
+/-- **`Classical.choice`**: the layer's choice function at the one level value. -/
+theorem choice_leafMem (m : EnvModel V env) {cv : ConstantVal}
+    (hok : ConLeche.stdAxiomOk env cv = true) (hn : cv.name = ConLeche.choiceName) :
+    LeafMem m.M cv (fun vals => choiceV V (vals.getD 0 0)) := by
+  obtain ⟨-, -, -, hApin⟩ := ConLeche.Verify.nonempty_shapes hok hn
+  have hlp : cv.levelParams = [uN] := by
+    rw [(ConLeche.Verify.matchesPin_invT hApin).2]; rfl
+  intro vals hl
+  rw [hlp] at hl
+  match vals, hl with
+  | [u], _ =>
+    have h := choice_memV m hok hn (Level.assign cv.levelParams [u])
+    rw [hlp, assign_uN] at h
+    rw [hlp]
+    exact h
 
-/-- **The standard-axiom branch, discharged.**  The leaf is the layer's
-own constant in both halves, so every syntactic obligation is `rfl` or
-a `const` clause, and the whole content is the membership. -/
-theorem axiomStd
-    (mp : EnvModelM V env) {cv : ConstantVal} {type' : Expr}
-    (hopn : natOpName cv.name = false)
-    (hcv : ConstantValRun F env cv type')
-    (hwf₂ : ConLeche.EnvWF ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩)
-    (hok : ConLeche.stdAxiomOk env ⟨cv.name, cv.levelParams, type'⟩
-      = true) :
-    CoverStepLeaf mp
-      ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩ cv.name
-      (SemPropType V mp.base2.acval env cv.type) := by
-  by_cases hn : cv.name = propextName
-  · refine harvestAxiom (V := V) (hwf₂ := hwf₂) mp hopn hcv (by rw [hn]; decide)
-      (A := fun _ => .const .propext []) (fun _ => trivial)
-      (fun _ _ _ => rfl) (fun _ _ => by simp)
-      ?_ (by rw [hn]; decide)
-    intro ψ ta hta ρ
-    exact propext_mem mp hok hn ψ ta hta ρ
-  · by_cases hn2 : cv.name = choiceName
-    · -- the pin fixes the axiom's one level parameter, so the leaf
-      -- reads only `ψ uN`
-      have huN : ∀ ψ₁ ψ₂ : Name → Nat,
-          (∀ p ∈ cv.levelParams, ψ₁ p = ψ₂ p) → ψ₁ uN = ψ₂ uN := by
-        intro ψ₁ ψ₂ hp
-        obtain ⟨-, -, -, hApin⟩ := nonempty_shapes hok hn2
-        have hlpA : cv.levelParams = choiceA.levelParams :=
-          (matchesPin_invT hApin).2
-        refine hp uN ?_
-        rw [hlpA, show choiceA.levelParams = [uN] from rfl]
-        exact List.Mem.head _
-      refine harvestAxiom (V := V) (hwf₂ := hwf₂) mp hopn hcv (by rw [hn2]; decide)
-        (A := fun ψ => .const .choice [ψ uN])
-        (fun _ => trivial)
-        (fun ψ₁ ψ₂ hp => by
-          show Term.const .choice [ψ₁ uN] = Term.const .choice [ψ₂ uN]
-          rw [huN ψ₁ ψ₂ hp])
-        (fun _ _ => by simp) ?_
-        (by rw [hn2]; decide)
-      intro ψ ta hta ρ
-      exact choice_mem mp hok hn2 ψ ta hta ρ
+/-- **`ofReduceNat`/`ofReduceBool`**: the canonical proof. -/
+theorem ofReduce_leafMem (m : EnvModel V env) {cv : ConstantVal}
+    (hok : ConLeche.ofReduceAxOk env cv = true)
+    (hor : cv.name = ConLeche.ofReduceNatName ∨ cv.name = ConLeche.ofReduceBoolName) :
+    LeafMem m.M cv (fun _ => pt) :=
+  fun _ _ => ofReduce_memV m hok hor _
+
+/-- **The standard-axiom branch's leaf**: `pt` at `propext`, `choiceV` at `choice`. -/
+@[expose] noncomputable def stdAxiomLeaf (n : Name) : List Nat → V :=
+  if n = ConLeche.propextName then fun _ => pt else fun vals => choiceV V (vals.getD 0 0)
+
+/-- **The standard-axiom branch's membership.** -/
+theorem stdAxiom_leafMem (m : EnvModel V env) {cv : ConstantVal}
+    (hok : ConLeche.stdAxiomOk env cv = true) :
+    LeafMem m.M cv (stdAxiomLeaf cv.name) := by
+  by_cases hn : cv.name = ConLeche.propextName
+  · rw [stdAxiomLeaf, ite_eq_left hn]; exact propext_leafMem m hok hn
+  · by_cases hn2 : cv.name = ConLeche.choiceName
+    · rw [stdAxiomLeaf, ite_eq_right hn]; exact choice_leafMem m hok hn2
     · exfalso
       unfold ConLeche.stdAxiomOk at hok
-      rw [show (⟨cv.name, cv.levelParams, type'⟩ : ConstantVal).name
-        = cv.name from rfl] at hok
       rw [ite_eq_right hn, ite_eq_right hn2] at hok
       exact nomatch hok
 

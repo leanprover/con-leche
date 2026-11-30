@@ -1,268 +1,201 @@
 module
 
-public import ConLeche.Model.Env.BlockLfp
-public import ConLeche.Semantics.Tower.BlockTower
+public import ConLeche.Model.Env.BlockLfpTup
+import ConLeche.SetModel.Truth
+import ConLeche.SetModel.TaggedSum
 
 public section
 
 /-!
-# The HOLE OPERATOR of an lfp datum
+# The hole operator of a value datum (task NOTERM, L5 Block)
 
-Charter item 2: a block's right-hand-side operator IS the interpretation
-of its constructors' fields with holes.  `LfpDatum` records those fields
-(`fields`, `resIdx`) and reads them at the hole frame (`frame`,
-`HFits`).  This module spells the operator as a TERM — the block
-operator of `BlockTower.lean` at its hole chains (`LfpDatum.holeOp`) — and proves that it is what
-the clause says it is:
+`Model/Env/LfpHoleOp.lean` without the spelling.  The old module spelled a block's operator as
+a `Term` (`BlockTower`'s `blockPhiG` at the hole chains `holeChs`, with the hole terms
+`holeTmAV`) and proved that its reading is what the clause says.  On the value datum the
+operator IS a set construction of the library:
 
-* **its fibre is the hole fit** (`LfpDatum.holeOp_fibre`): component
-  `c`'s fibre at `(X, t)` is the injections of the spines `HFits`-fitting
-  one of `c`'s constructors — with no field classification: the hole
-  terms' frame IS the model's hole frame (`LfpDatum.holeTmFrame_frame`);
-* **its chains are graded** at every tuple of the tuple space when the
-  fields are graded at the hole frame (`LfpDatum.holeChains_ok`).
+* component `c`'s fibre at the index tuple `t` is the tagged sum over its constructors
+  (`sumSet`) of the tuple towers over their fields with holes (`towerSetQ` at the datum's
+  `fields … (holes X)`), each ended by the one-field tower of the index equations' truth value
+  (`LfpDatum.ctorFib`);
+* the operator is the family of the fibres over the index-tuple set (`famOf`,
+  `LfpDatum.holeOp`);
+* the injection is `blockInj w j fs = ptAt w (inj j (mkTower (fs ++ [pt])))`, the old
+  `BlockData.withPhi` injection.
+
+Its laws: **the fibre is the hole fit** (`LfpDatum.holeOp_fibre`, the old `holeOp_fibre`, now
+with no hole-term frame to identify), and **it maps the tuple space** where the fields with
+holes are small (`LfpDatum.holeOp_maps`, the old `holeChains_ok` + `blockPhi_maps_of`).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Term (Term)
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.SetTheory
-open SetTheory
-open ConLeche.SetTheory.Tower (projS)
-
-open ConLeche (Name Level)
+open ConLeche.SetModel ConLeche.SetTheory
+open ConLeche.SetTheory.Tower
+open ConLeche (Name)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-! ## λ-towers of graphs, as terms and under lifts -/
+/-! ## Two tower facts -/
 
-/-- A spelled λ-tower term reads as the λ-tower of its body's
-readings (both value-read). -/
-theorem interp_mkLamsAV_holeFam {b : Term} :
-    ∀ (Ts : List Term) (ρ : Nat → V),
-      interp V ρ (mkLamsAV Ts b) = holeFam ρ Ts fun vs => interp V (consList vs ρ) b
+/-- The tupler with a tuple as terminal value is the tuple of the concatenation. -/
+theorem mkTowerQ_mkTower : ∀ (as bs : List V), mkTowerQ as (mkTower bs) = mkTower (as ++ bs)
   | [], _ => rfl
-  | T :: Ts, ρ => by
-    show lamV _ _ = lamV _ _
-    congr 1
-    funext a
-    exact interp_mkLamsAV_holeFam Ts (cons a ρ)
+  | a :: as, bs => by
+    rw [mkTowerQ_cons, mkTowerQ_mkTower as bs]; rfl
 
-theorem holeFam_liftFields (n : Nat) :
-    ∀ (Ts : List Term) (k : Nat) (σ : Nat → V) (g : List V → V),
-      holeFam σ (liftFields n k Ts) g = holeFam (shiftE n k σ) Ts g
-  | [], _, _, _ => rfl
-  | T :: Ts, k, σ, g => by
-    simp only [liftFields_cons, holeFam, interp_liftN]
-    congr 1
-    funext a
-    rw [holeFam_liftFields n Ts (k + 1) (cons a σ), cons_shiftE]
+/-- **The one-field tower of a truth value**: its member is the tupled point at the level,
+exactly where the proposition holds. -/
+theorem mem_towerSet_truth {w : Nat} {p : Prop} {x : V} :
+    x ∈ˢ towerSet w (.cons (truthVal p) fun _ => .nil) ↔ p ∧ x = ptAt w (mkTower [pt]) := by
+  constructor
+  · intro hx
+    by_cases hw : w = 0
+    · subst hw
+      obtain ⟨rfl, as, has⟩ := towerSet_zero_elim _ hx
+      cases as with
+      | nil => exact has.elim
+      | cons a as => exact ⟨(mem_truthVal.mp has.1).1, rfl⟩
+    · obtain ⟨hf, hx⟩ := towerSet_elim hw _ hx
+      obtain ⟨hp, hpt⟩ := mem_truthVal.mp hf.1
+      refine ⟨hp, ?_⟩
+      rw [ptAt_pos hw, hx]
+      show mkTower [projS 0 x] = mkTower [pt]
+      rw [show projS 0 x = sfst x from rfl, ← hpt]
+  · rintro ⟨hp, rfl⟩
+    exact ptAt_mkTower_mem (T := .cons (truthVal p) fun _ => .nil)
+      ⟨pt_mem_truthVal_iff.mpr hp, trivial⟩
 
-theorem holeFam_congr :
-    ∀ {ρ : Nat → V} {Ts : List Term} {g g' : List V → V},
-      (∀ vs, SpineFit ρ Ts vs → g vs = g' vs) → holeFam ρ Ts g = holeFam ρ Ts g'
-  | _, [], _, _, h => h [] trivial
-  | ρ, T :: Ts, g, g', h => by
-    show lamV _ _ = lamV _ _
-    exact lamV_congr fun a ha => holeFam_congr fun vs hvs => h (a :: vs) ⟨ha, hvs⟩
+/-! ## The injection -/
 
-/-- A λ-tower of graphs applied to a fitting prefix is the λ-tower of the
-rest at the extended frame. -/
-theorem holeFam_foldl_prefix :
-    ∀ {ρ : Nat → V} {A : List Term} {ps : List V} (B : List Term) (g : List V → V),
-      SpineFit ρ A ps →
-      ps.foldl app (holeFam ρ (A ++ B) g) = holeFam (consList ps ρ) B fun bs => g (ps ++ bs)
-  | _, [], [], _, _, _ => rfl
-  | _, [], _ :: _, _, _, h => h.elim
-  | _, _ :: _, [], _, _, h => h.elim
-  | ρ, T :: A, p :: ps, B, g, h => by
-    show ps.foldl app (app (lamV (interp V ρ T) _) p) = _
-    rw [app_lamV h.1]
-    exact holeFam_foldl_prefix B (fun vs => g (p :: vs)) h.2
+/-- **A uniform block's injection**: the tagged tuple of the fields and the index equations'
+proof, the point at a `Prop`-valued block. -/
+@[expose] noncomputable def blockInj (w j : Nat) (fs : List V) : V :=
+  ptAt w (inj j (mkTower (fs ++ [pt])))
 
-/-! ## The hole operator of an lfp datum -/
+theorem blockInj_zero (j : Nat) (fs : List V) : blockInj 0 j fs = (pt : V) := rfl
+
+theorem blockInj_ne_pt {w : Nat} (hw : w ≠ 0) (j : Nat) (fs : List V) :
+    blockInj w j fs ≠ (pt : V) := by
+  unfold blockInj; rw [ptAt_pos hw]; exact inj_ne_pt _ _
+
+theorem blockInj_frame {w w' : Nat} (hw : w ≠ 0) (hw' : w' ≠ 0) (j : Nat) (fs : List V) :
+    blockInj w j fs = (blockInj w' j fs : V) := by
+  unfold blockInj; rw [ptAt_pos hw, ptAt_pos hw']
+
+/-- Above `Prop` the injection is injective (at field lists of one length). -/
+theorem blockInj_inj {w : Nat} (hw : w ≠ 0) {j j' : Nat} {fs fs' : List V}
+    (hl : fs.length = fs'.length) (h : blockInj w j fs = (blockInj w j' fs' : V)) :
+    j = j' ∧ fs = fs' := by
+  unfold blockInj at h
+  rw [ptAt_pos hw, ptAt_pos hw] at h
+  obtain ⟨rfl, h2⟩ := inj_inj h
+  refine ⟨rfl, ?_⟩
+  have := mkTower_inj (by simp [hl]) h2
+  exact List.append_cancel_right this
+
+/-! ## The operator -/
 
 namespace LfpDatum
 
 variable (D : LfpDatum V)
 
-/-- **Member `m`'s hole term** (`holeTmAV` at the member's index
-telescope). -/
-@[expose] def holeTm (ψ : Name → Nat) (m : Nat) : Term :=
-  holeTmAV (D.u m ψ) m (D.ids m ψ)
+/-- **The index equations** of component `c`'s constructor `j` at the holes `hs` and the fields
+`fs`: the result index values are the index tuple `t`'s components. -/
+@[expose] def ResAt (ψ : Name → Nat) (ps hs : List V) (c j : Nat) (t : V) (fs : List V) :
+    Prop :=
+  (D.resIdx ψ c j ps hs fs).length = D.nIdx c ∧
+    ∀ l, l < D.nIdx c → (D.resIdx ψ c j ps hs fs).getD l empty = projS l t
 
-/-- **The hole chains**: every constructor's fields with holes and result
-index readings, substituted by the hole terms. -/
-@[expose] def holeChains (ψ : Name → Nat) : Nat → List (List Term) :=
-  holeChs D.k (D.holeTm ψ) (fun c => (D.ids c ψ).length)
-    (fun c => (List.range (D.nctors c)).map (D.fields ψ c))
-    (fun c => (List.range (D.nctors c)).map (D.resIdx ψ c))
+/-- **Constructor `j`'s part of component `c`'s fibre** at `(X, t)`: the tuple tower over its
+fields with holes, ended by the index equations' truth value. -/
+@[expose] noncomputable def ctorFib (ψ : Name → Nat) (ps : List V) (X : Nat → V) (c j : Nat)
+    (t : V) : V :=
+  towerSetQ (D.w ψ) (D.fields ψ c j ps (D.holes ψ ps X)) fun fs =>
+    towerSet (D.w ψ) (.cons (truthVal (D.ResAt ψ ps (D.holes ψ ps X) c j t fs)) fun _ => .nil)
 
-/-- **The hole operator**: the block operator at the hole chains. -/
-@[expose] noncomputable def holeOp (ψ : Name → Nat) (ρp : Nat → V) : (Nat → V) → Nat → V :=
-  blockPhiG D.N (D.w ψ) ρp (fun c => D.u c ψ) (fun c => D.ids c ψ) (D.holeChains ψ)
+/-- **Component `c`'s fibre** at `(X, t)`: the tagged sum of its constructors' parts. -/
+@[expose] noncomputable def holeFib (ψ : Name → Nat) (ps : List V) (X : Nat → V) (c : Nat)
+    (t : V) : V :=
+  sumSet (D.w ψ) fun j => if j < D.nctors c then D.ctorFib ψ ps X c j t else empty
 
-/-- The frame the hole chains are read at: the parameter frame below the
-hole terms' values at `(t, Y)`. -/
-@[expose] noncomputable def holeTmFrame (ψ : Name → Nat) (ρp : Nat → V) (t Y : V) : Nat → V :=
-  substE V (holeTau D.k (D.holeTm ψ)) 0 (cons t (cons Y ρp))
+/-- **The hole operator**: component `c` is the family of its fibres over its index-tuple set. -/
+@[expose] noncomputable def holeOp (ψ : Name → Nat) (ps : List V) (X : Nat → V) (c : Nat) : V :=
+  famOf (D.holeFib ψ ps X c) (D.idx ψ ps c)
 
 variable {D}
 
-/-- **The hole term's value** is the model's hole value at `Y`'s
-components: the λ-tower over the member's index telescope of `Y`'s
-component at the index tuple. -/
-theorem interp_holeTm {ψ : Name → Nat} {ρp : Nat → V} {m : Nat}
-    (hbd : D.u m ψ ≠ 0 → FieldsBound (D.u m ψ) ρp (D.ids m ψ)) (t Y : V) :
-    interp V (cons t (cons Y ρp)) (D.holeTm ψ m)
-      = holeFam ρp (D.ids m ψ) fun is => app (projS m Y) (tupW (D.u m ψ) is) := by
-  have hsh : shiftE 2 0 (cons t (cons Y ρp)) = ρp := by
-    rw [show (2 : Nat) = 1 + 1 by rfl, shiftE_succ_cons, shiftE_succ_cons, shiftE_zero_zero]
-  unfold holeTm holeTmAV
-  rw [interp_mkLamsAV_holeFam, holeFam_liftFields, hsh]
-  refine holeFam_congr fun is his => ?_
-  have hlenI : is.length = (D.ids m ψ).length := his.length_eq
-  have hY' : consList is (cons t (cons Y ρp)) ((D.ids m ψ).length + 1) = Y := by
-    have := Xframe_X ρp is t Y
-    rwa [hlenI] at this
-  have his' : SpineFit (cons t (cons Y ρp)) (liftFields 2 0 (D.ids m ψ)) is := by
-    rw [spineFit_liftFields, hsh]; exact his
-  have hbd' : D.u m ψ ≠ 0 → FieldsBound (D.u m ψ) (cons t (cons Y ρp))
-      (liftFields 2 0 (D.ids m ψ)) := fun hu => by
-    rw [fieldsBound_liftFields, hsh]; exact hbd hu
-  have htv := mkTowerGo_interp hbd' his'
-  rw [interp_app, projNV_interp, interp_bvar, hY', htv]
-  rfl
-
-/-- The hole terms' frame is the parameter frame below the hole terms'
-values. -/
-theorem holeTmFrame_eq {ψ : Name → Nat} {ρp : Nat → V} (t Y : V) :
-    D.holeTmFrame ψ ρp t Y
-      = consList ((List.range D.k).map fun m => interp V (cons t (cons Y ρp)) (D.holeTm ψ m)) ρp :=
-  substE_holeTau fun _ _ => rfl
-
-/-- **The hole terms' frame IS the model's hole frame** at the tuple of
-`Y`'s components. -/
-theorem holeTmFrame_frame {ψ : Name → Nat} {ρp : Nat → V} {X : Nat → V} {t Y : V}
-    (hXY : ∀ m, m < D.k → X m = projS m Y)
-    (hbd : ∀ m, m < D.k → D.u m ψ ≠ 0 → FieldsBound (D.u m ψ) ρp (D.ids m ψ)) :
-    D.holeTmFrame ψ ρp t Y = D.frame ψ ρp X := by
-  rw [holeTmFrame_eq]
-  unfold frame
-  congr 1
-  refine List.map_congr_left fun m hm => ?_
-  have hm' := List.mem_range.mp hm
-  show interp V (cons t (cons Y ρp)) (D.holeTm ψ m) = D.holeVal ψ ρp X m
-  rw [interp_holeTm (hbd m hm')]
-  unfold holeVal
-  rw [hXY m hm']
-
-/-- The per-member facts the hole terms need at a parameter frame: each
-member's index telescope is bounded. -/
-@[expose] def HoleTmOk (D : LfpDatum V) (ψ : Name → Nat) (ρp : Nat → V) : Prop :=
-  ∀ m, m < D.k → D.u m ψ ≠ 0 → FieldsBound (D.u m ψ) ρp (D.ids m ψ)
-
-/-- **The hole operator's fibre is the hole fit** (see the module
-docstring): at an index tuple of the component, the injections of the
-spines fitting a constructor's fields with holes at the model's hole
-frame, whose result index readings there are the index tuple's
-components.  The tuple `X` is arbitrary. -/
-theorem holeOp_fibre {ψ : Name → Nat} {ρp : Nat → V} (hok : D.HoleTmOk ψ ρp) (hkN : D.k ≤ D.N)
-    (X : Nat → V) {c : Nat}
-    (hres : ∀ j, j < D.nctors c → (D.resIdx ψ c j).length = (D.ids c ψ).length)
-    {t : V} (ht : t ∈ˢ D.idx ψ ρp c) (x : V) :
-    x ∈ˢ app (D.holeOp ψ ρp X c) t ↔
-      ∃ j fs, D.HFits ψ ρp X t c j fs ∧
-        x = (if D.w ψ = 0 then (pt : V) else ConLeche.SetTheory.Tower.inj j (ConLeche.SetTheory.Tower.mkTower (fs ++ [pt]))) := by
-  have hag : substE V (holeTau D.k (D.holeTm ψ)) 0 (cons t (cons (ndMkTowerSet X 0 D.N) ρp))
-      = D.frame ψ ρp X :=
-    holeTmFrame_frame (fun m hm => (projS_ndMkTowerSet_zero (by omega)).symm) hok
+/-- **The hole operator's fibre is the hole fit**, at any tuple. -/
+theorem holeOp_fibre {ψ : Name → Nat} {ps : List V} (X : Nat → V) {c : Nat} {t : V}
+    (ht : t ∈ˢ D.idx ψ ps c) (x : V) :
+    x ∈ˢ SetTheory.app (D.holeOp ψ ps X c) t ↔
+      ∃ j fs, D.HFits ψ ps X t c j fs ∧ x = blockInj (D.w ψ) j fs := by
   unfold holeOp
-  rw [app_blockPhi (uf := fun c => D.u c ψ) (Idss := fun c => D.ids c ψ) ht]
-  unfold holeChains
-  rw [blockStepG_holeChs_mem_iff]
-  simp only [List.length_map, List.length_range]
-  have hgF : ∀ j, j < D.nctors c →
-      ((List.range (D.nctors c)).map (D.fields ψ c)).getD j [] = D.fields ψ c j := by
-    intro j hj
-    rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj]; rfl
-  have hgE : ∀ j, j < D.nctors c →
-      ((List.range (D.nctors c)).map (D.resIdx ψ c)).getD j [] = D.resIdx ψ c j := by
-    intro j hj
-    rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj]; rfl
-  refine exists_congr fun j => exists_congr fun fs => ?_
+  rw [app_famOf ht]
+  unfold holeFib
+  rw [mem_sumSet_iff]
+  -- a constructor's part
+  have hQ0 : D.w ψ = 0 → ∀ (j : Nat) fs, (towerSet (D.w ψ) (.cons (truthVal
+      (D.ResAt ψ ps (D.holes ψ ps X) c j t fs)) fun _ => .nil) : V) ∈ˢ (univZero : V) :=
+    fun hw j fs => by rw [hw]; exact towerSet_zero_mem_univZero _
+  have hpart : ∀ j a, a ∈ˢ (if j < D.nctors c then D.ctorFib ψ ps X c j t else empty) ↔
+      ∃ fs, D.HFits ψ ps X t c j fs ∧
+        ((D.w ψ = 0 ∧ a = pt) ∨ (D.w ψ ≠ 0 ∧ a = mkTower (fs ++ [pt]))) := by
+    intro j a
+    by_cases hj : j < D.nctors c
+    · rw [ite_eq_left hj]
+      unfold ctorFib
+      rw [mem_towerSetQ_iff fun hw fs _ => hQ0 hw j fs]
+      constructor
+      · rintro (⟨hw, rfl, fs, q, hfs, hq⟩ | ⟨hw, fs, q, hfs, hq, rfl⟩)
+        · exact ⟨fs, ⟨hj, hfs, (mem_towerSet_truth.mp hq).1⟩, Or.inl ⟨hw, rfl⟩⟩
+        · obtain ⟨hr, rfl⟩ := mem_towerSet_truth.mp hq
+          refine ⟨fs, ⟨hj, hfs, hr⟩, Or.inr ⟨hw, ?_⟩⟩
+          rw [ptAt_pos hw, mkTowerQ_mkTower]
+      · rintro ⟨fs, ⟨-, hfs, hr⟩, ⟨hw, rfl⟩ | ⟨hw, rfl⟩⟩
+        · exact Or.inl ⟨hw, rfl, fs, _, hfs, mem_towerSet_truth.mpr ⟨hr, rfl⟩⟩
+        · refine Or.inr ⟨hw, fs, _, hfs, mem_towerSet_truth.mpr ⟨hr, rfl⟩, ?_⟩
+          rw [ptAt_pos hw, mkTowerQ_mkTower]
+    · rw [ite_eq_right hj]
+      exact ⟨fun h => absurd h (not_mem_empty _), fun ⟨_, hf, _⟩ => absurd hf.1 hj⟩
   constructor
-  · rintro ⟨hj, hsp, hidx, rfl⟩
-    rw [hgF j hj, hag] at hsp
-    rw [hgE j hj, hag] at hidx
-    refine ⟨⟨hj, hsp, fun l hl => ?_⟩, rfl⟩
-    have hl' : l < (D.resIdx ψ c j).length := by rw [hres j hj]; exact hl
-    refine ⟨(D.resIdx ψ c j)[l], List.getElem?_eq_getElem hl', ?_⟩
-    have := hidx l hl
-    rwa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl', Option.getD_some] at this
-  · rintro ⟨⟨hj, hsp, hidx⟩, rfl⟩
-    refine ⟨hj, ?_, fun l hl => ?_, rfl⟩
-    · rw [hgF j hj, hag]; exact hsp
-    · rw [hgE j hj, hag]
-      obtain ⟨e, he, hev⟩ := hidx l hl
-      rw [List.getD_eq_getElem?_getD, he, Option.getD_some]
-      exact hev
+  · rintro (⟨hw, rfl, j, a, ha⟩ | ⟨hw, j, a, ha, rfl⟩)
+    · obtain ⟨fs, hf, -⟩ := (hpart j a).mp ha
+      exact ⟨j, fs, hf, by unfold blockInj; rw [hw]; rfl⟩
+    · obtain ⟨fs, hf, ⟨hw', -⟩ | ⟨-, rfl⟩⟩ := (hpart j a).mp ha
+      · exact absurd hw' hw
+      · exact ⟨j, fs, hf, by unfold blockInj; rw [ptAt_pos hw]⟩
+  · rintro ⟨j, fs, hf, rfl⟩
+    by_cases hw : D.w ψ = 0
+    · refine Or.inl ⟨hw, by unfold blockInj; rw [hw]; rfl, j, pt, (hpart j pt).mpr
+        ⟨fs, hf, Or.inl ⟨hw, rfl⟩⟩⟩
+    · refine Or.inr ⟨hw, j, _, (hpart j _).mpr ⟨fs, hf, Or.inr ⟨hw, rfl⟩⟩, ?_⟩
+      unfold blockInj; rw [ptAt_pos hw]
 
-/-- **The hole chains are graded** at every tuple of the family space
-(`BlockChainsOkG`), when the fields with holes and the result index
-readings are graded at the model's hole frame of every tuple of the
-tuple space. -/
-theorem holeChains_ok {ψ : Name → Nat} {ρp : Nat → V} (hok : D.HoleTmOk ψ ρp) (hkN : D.k ≤ D.N)
-    (hIall : BlockIdxOk (V := V) D.N (fun c => D.u c ψ) ρp (fun c => D.ids c ψ))
-    (hres : ∀ c, c < D.N → ∀ j, j < D.nctors c → (D.resIdx ψ c j).length = (D.ids c ψ).length)
-    (hF : ∀ X, InTupleSpaceU (D.w ψ) D.N (D.idx ψ ρp) X → ∀ c, c < D.N → ∀ j, j < D.nctors c →
-      FieldsOkB (D.w ψ) (D.frame ψ ρp X) (D.fields ψ c j) ∧
-      ∀ fs, SpineFit (D.frame ψ ρp X) (D.fields ψ c j) fs →
-        ∀ e ∈ D.resIdx ψ c j, WellDenoted V (consList fs (D.frame ψ ρp X)) e) :
-    BlockChainsOkG D.N (D.w ψ) ρp (fun c => D.u c ψ) (fun c => D.ids c ψ) (D.holeChains ψ) := by
-  intro Y hY m hm t ht Fs hFs
-  have hX : InTupleSpaceU (D.w ψ) D.N (D.idx ψ ρp) (fun c => projS c Y) := fun c hc => by
-    rw [← lfpFamSpace_eq]; exact projS_mem_famsSpaceB hc hY
-  have hag : substE V (holeTau D.k (D.holeTm ψ)) 0 (cons t (cons Y ρp))
-      = D.frame ψ ρp fun c => projS c Y :=
-    holeTmFrame_frame (fun _ _ => rfl) hok
-  have hH : ∀ m', m' < D.k → WellDenoted V (cons t (cons Y ρp)) (D.holeTm ψ m') := fun m' hm' =>
-    holeTmAV_wellDenoted hIall (by omega) hY t
-  unfold holeChains holeChs at hFs
-  obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hFs
-  simp only [List.length_map, List.length_range] at hj
-  have hj' : j < D.nctors m := List.mem_range.mp hj
-  have hgF : (((List.range (D.nctors m)).map (D.fields ψ m)).map
-      (holeEntsAV D.k (D.holeTm ψ) 0)).getD j [] = holeEntsAV D.k (D.holeTm ψ) 0 (D.fields ψ m j) := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_map, List.getElem?_range hj']
-    rfl
-  have hgE : ((List.range ((List.range (D.nctors m)).map (D.fields ψ m)).length).map fun j =>
-      holeEqsAV D.k (D.holeTm ψ) (D.ids m ψ).length
-        (((List.range (D.nctors m)).map (D.fields ψ m)).getD j []).length
-        (((List.range (D.nctors m)).map (D.resIdx ψ m)).getD j [])).getD j []
-      = holeEqsAV D.k (D.holeTm ψ) (D.ids m ψ).length (D.fields ψ m j).length (D.resIdx ψ m j) := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by simpa using hj')]
-    simp only [Option.map_some, Option.getD_some]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj',
-      List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hj']
-    rfl
-  rw [hgF, hgE]
-  obtain ⟨hFok, hEok⟩ := hF _ hX m hm j hj'
-  refine FieldsOkB_append_idxEq ?_ fun bs hbs => ?_
-  · have := (FieldsOkB_holeEntsAV (w := D.w ψ) hH (D.fields ψ m j) []).mpr
-      (by simp only [consList_nil]; rw [hag]; exact hFok)
-    simpa using this
-  · have hbs' : SpineFit (substE V (holeTau D.k (D.holeTm ψ)) 0 (cons t (cons Y ρp)))
-        (D.fields ψ m j) bs := by
-      have := (spineFit_holeEntsAV D.k (D.holeTm ψ) (D.fields ψ m j) [] _ bs).mp (by simpa using hbs)
-      exact this
-    rw [hag] at hbs'
-    have hlen : bs.length = (D.fields ψ m j).length := hbs'.length_eq
-    exact holeEqsAV_ok (hIall m hm) ht hH hlen
-      (fun e he => by rw [hag]; exact hEok bs hbs' e he) (hres m hm j hj')
+/-- **The hole operator maps the tuple space into itself**, where (at a `Type`-valued block)
+the constructors' fields with holes lie in the block's universe at every tuple of the space —
+the clause's `fieldsOk`. -/
+theorem holeOp_maps {ψ : Name → Nat} {ps : List V}
+    (hF : D.w ψ ≠ 0 → ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X → ∀ c, c < D.N →
+      ∀ j, j < D.nctors c → TeleIn (D.w ψ) (D.fields ψ c j ps (D.holes ψ ps X))) :
+    MapsTuple (D.w ψ) D.N (D.idx ψ ps) (D.holeOp ψ ps) := by
+  intro X hX c hc
+  refine famOf_mem_famSpace fun t _ => ?_
+  by_cases hw : D.w ψ = 0
+  · unfold holeFib; rw [hw, strictU_zero]; exact sumSet_zero_mem_univZero _
+  · refine mem_strictU_of_univ (sumSet_mem_univ hw fun j => ?_) fun _ => strict_sumSet hw _
+    by_cases hj : j < D.nctors c
+    · rw [ite_eq_left hj]
+      exact towerSetQ_mem_univ _ (hF hw X hX c hc j hj).boundS fun _ _ =>
+        towerSet_mem_univ _ ⟨truthVal_mem_univ_all _ _, fun _ _ => trivial⟩
+    · rw [ite_eq_right hj]; exact empty_mem_univ _
+
+/-- The hole operator reads the tuple only through the member components. -/
+theorem holeOp_congr {ψ : Name → Nat} {ps : List V} {X Y : Nat → V}
+    (h : ∀ m, m < D.k → X m = Y m) (c : Nat) : D.holeOp ψ ps X c = D.holeOp ψ ps Y c := by
+  unfold holeOp holeFib ctorFib
+  rw [holes_congr h]
 
 end LfpDatum
 

@@ -1,94 +1,66 @@
 module
 
-public import ConLeche.Model.Env.BlockLfp
+public import ConLeche.Model.Env.Lfp
 
 public section
 
 /-!
-# The hole frame's values
+# The holes' values (task NOTERM, L5 Block)
 
-What the walks need of the hole frame, at the level of sets:
-
-* it reads the member holes and the parameters (`frame_hole`,
-  `frame_param`);
-* a hole value inhabits its member's type (`holeFam_mem_mkPisAV`,
-  `LfpDatum.holeVal_mem`): a λ-tower lies in the Π-tower over the same
-  domains when its leaves do — the typing the frame's context needs.
+`Model/Env/BlockLfpTup.lean` on the value datum (`LfpDatum`, `Model/Env/Lfp.lean`).  The
+holes are a list of values (`LfpDatum.holes`), so the old hole-frame arithmetic
+(`frame_hole`, `frame_param`) becomes list indexing (`holes_getD`, `holes_length`), and a hole
+value inhabits its member's hole type — the function space over the member's indices into the
+block's universe (`LfpDatum.holeVal_mem`).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Term (Term)
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.SetTheory
-open SetTheory
-open ConLeche.SetTheory.Tower (projS)
-
-
-open ConLeche (Name Level)
+open ConLeche.SetModel ConLeche.SetTheory
+open ConLeche.SetTheory.Tower (TeleS FitsS towerSet mkTower ptAt ptAt_mkTower_mem)
+open ConLeche (Name)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-! ## λ-towers -/
-
-/-- **A λ-tower inhabits the Π-tower over its domains** when its leaves
-inhabit the codomain at every fitting spine and the codomain is a type
-there (`lamV_mem`: the fibres are types — inner Π-types, or the
-codomain). -/
-theorem holeFam_mem_mkPisAV :
-    ∀ {ab : List Term} {ρ : Nat → V} {B : Term} {g : List V → V},
-      (∀ vs, SpineFit ρ ab vs → g vs ∈ˢ interp V (consList vs ρ) B) →
-      (∀ vs, SpineFit ρ ab vs → IsTy (interp V (consList vs ρ) B)) →
-      holeFam ρ ab g ∈ˢ interp V ρ (mkPisAV ab B)
-  | [], _, _, _, h, _ => h [] trivial
-  | d :: ab, ρ, B, g, h, hT => by
-    show lamV _ _ ∈ˢ interp V ρ (.pi d (mkPisAV ab B))
-    rw [interp_pi]
-    refine lamV_mem (fun x hx => holeFam_mem_mkPisAV (fun vs hvs => h (x :: vs) ⟨hx, hvs⟩)
-      (fun vs hvs => hT (x :: vs) ⟨hx, hvs⟩)) fun x hx => ?_
-    cases ab with
-    | nil => exact hT [x] ⟨hx, trivial⟩
-    | cons d' ab => show IsTy (interp V (cons x ρ) (.pi d' (mkPisAV ab B))); rw [interp_pi]; exact IsTy_piV
-
 namespace LfpDatum
 
-variable (D : LfpDatum V)
+variable {D : LfpDatum V}
 
-variable {D}
+/-- The holes are one per member. -/
+@[simp] theorem holes_length (ψ : Name → Nat) (ps : List V) (X : Nat → V) :
+    (D.holes ψ ps X).length = D.k := by
+  simp [holes]
 
-/-- Member `t`'s hole value sits at the variable `nP + t` of the hole
-frame (index `k - 1 - t`). -/
-theorem frame_hole {ψ : Name → Nat} {ρp X : Nat → V} {t : Nat} (ht : t < D.k) :
-    D.frame ψ ρp X (D.k - 1 - t) = D.holeVal ψ ρp X t := by
-  unfold frame
-  rw [consList_getD_of_lt _ _ _ (by simp; omega)]
-  simp only [List.length_map, List.length_range, List.getD_eq_getElem?_getD,
-    List.getElem?_map, List.getElem?_range (show D.k - 1 - (D.k - 1 - t) < D.k by omega)]
-  rw [show D.k - 1 - (D.k - 1 - t) = t by omega]
-  rfl
+/-- **Member `t`'s hole** is its hole value. -/
+theorem holes_getD {ψ : Name → Nat} {ps : List V} {X : Nat → V} {t : Nat} (ht : t < D.k)
+    (d : V) : (D.holes ψ ps X).getD t d = D.holeVal ψ ps X t := by
+  simp [holes, List.getD_eq_getElem?_getD, ht]
 
-/-- Above the holes the hole frame is the parameter frame. -/
-theorem frame_param {ψ : Name → Nat} {ρp X : Nat → V} (i : Nat) :
-    D.frame ψ ρp X (i + D.k) = ρp i := by
-  unfold frame
-  have := consList_apply_add ((List.range D.k).map (D.holeVal ψ ρp X)) ρp i
-  simpa using this
+/-- **The hole type** of member `t` at the parameters: the function space over its indices into
+the block's universe. -/
+@[expose] noncomputable def holeTy (ψ : Name → Nat) (ps : List V) (t : Nat) : V :=
+  piTele (D.ids t ψ ps) fun _ => (univ (D.w ψ) : V)
 
-/-- **A hole value inhabits its member's hole type**, read at the
-parameter frame as the Π-tower over the member's indices ending in the
-block's sort. -/
-theorem holeVal_mem (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ρp X : Nat → V}
-    (hX : InTupleSpaceU (D.w ψ) D.N (D.idx ψ ρp) X) {t : Nat} (ht : t < D.k)
-    {ab : List Term} (hab : ab = D.ids t ψ) :
-    D.holeVal ψ ρp X t ∈ˢ interp V ρp (mkPisAV ab (.sort (D.w ψ))) := by
-  have htN : t < D.N := Nat.lt_of_lt_of_le ht hkN
-  unfold holeVal
-  rw [← hab]
-  refine holeFam_mem_mkPisAV (fun vs hvs => ?_) fun vs _ => by rw [interp_sort]; exact IsTy_univ _
-  rw [interp_sort]
-  exact famSpaceIn_app (hX t htN) (tupW_mem (hab ▸ hvs))
+/-- **A hole value inhabits its member's hole type** at a tuple of families of types. -/
+theorem holeVal_mem (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X : Nat → V}
+    (hX : InTupleSpaceU (D.w ψ) D.N (D.idx ψ ps) X) {t : Nat} (ht : t < D.k) :
+    D.holeVal ψ ps X t ∈ˢ D.holeTy ψ ps t :=
+  lamTele_mem _ (fun _ his => famSpaceIn_app (hX t (by omega)) (ptAt_mkTower_mem (w := D.u t ψ) his))
+    fun _ _ => IsTy_univ _
+
+/-- **Every hole inhabits its hole type** (the premise of `LfpCtorReads`). -/
+theorem holes_mem (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X : Nat → V}
+    (hX : InTupleSpaceU (D.w ψ) D.N (D.idx ψ ps) X) :
+    ∀ m, m < D.k → (D.holes ψ ps X).getD m empty ∈ˢ D.holeTy ψ ps m := fun m hm => by
+  rw [holes_getD hm]; exact holeVal_mem hkN hX hm
+
+/-- The holes depend on the tuple only through its member components. -/
+theorem holes_congr {ψ : Name → Nat} {ps : List V} {X Y : Nat → V}
+    (h : ∀ m, m < D.k → X m = Y m) : D.holes ψ ps X = D.holes ψ ps Y := by
+  unfold holes holeVal
+  refine List.map_congr_left fun m hm => ?_
+  rw [h m (List.mem_range.mp hm)]
 
 end LfpDatum
 

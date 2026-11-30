@@ -1,318 +1,200 @@
 module
 
 public import ConLeche.Model.NatWf
-import ConLeche.Model.Rules.Inputs
+import ConLeche.Model.NatEqs
+public import ConLeche.Rules.Rel
 
 public section
 
 /-!
-# The literal tier's two semantic rows (task #161, #305)
+# The literal tier's semantic rows on values (task NOTERM, L4; port of `Model/NatStep.lean`)
 
-`Rules.NatSuccRow` and `Rules.NatOpRow` (`Model/Rules/Inputs.lean`),
-discharged: the `Nat`-literal reduction's branch analysis at the
-`denote` currency, standing on `EnvModelM.nat_ops` and
-`EnvModelM.div_mod` (the recurrence laws, from the run certificates)
-and the sixteen numeral transports (`Model/NatSem.lean`,
-`Model/NatWf.lean`).  `Model/Capstone.lean`'s `Rules.RulesInputs.ofSem`
-reads the two theorems below into the bundle.
+`Model/Rules/Inputs.lean`'s `NatSuccRow`, `NatOpRow` and `NatOpHead`, restated without a
+reading: the subject's grading is a premise on `Sem.WellDenoted`, and the conclusion is the
+reduct's grading and the equality of the two values, at every free-variable and bound-variable
+valuation.  The rules tier (`Model/Rules`, L3) reads them in `Red.natSucc_sound`/
+`Red.natOp_sound`; the three theorems below prove them for every `EnvModel`.
+
+What went: `denote_rawNatLit`, `denote_head` and the `denote_app_inv` inversions — `eval` is
+total and reads a literal argument as its numeral directly (`eval_rawNatLit`).  What stays: the
+fourteen-way case split, and each operation's closed form (`Model/NatSem.lean`,
+`Model/NatWf.lean`).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
-  ReducibilityHint natOpGuard natLitSupported natOpResult reduceNatFueled)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo natLitVal natName natZeroName natSuccName
+  boolTrueName boolFalseName natLitSupported natOpResult)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
-variable {env : Env} {φ : Name → Nat}
+variable {env : Env}
+
+/-! ## The rows -/
+
+/-- **The successor acceleration's semantic row**: at a literal argument, `Nat.succ` applied to
+it is the next literal, graded. -/
+@[expose] def NatSuccRow (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {σ : Nat → V} {ρ : Nat → V} {w : Expr} {n : Nat},
+    natLitSupported env = true → ConLeche.rawNatLit? w = some n →
+    WellDenoted M φ σ ρ (.app (.const natSuccName []) w) →
+    WellDenoted M φ σ ρ (.lit (.natVal (n + 1))) ∧
+      eval M φ σ ρ (.app (.const natSuccName []) w) = eval M φ σ ρ (.lit (.natVal (n + 1)))
+
+/-- **The binary acceleration's semantic row**: a stored operation on two literal arguments is
+its `natOpResult`, graded. -/
+@[expose] def NatOpRow (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {σ : Nat → V} {ρ : Nat → V} {c : Name} {wa wb r : Expr} {n₁ n₂ : Nat},
+    c ∈ ConLeche.Rules.natBinOpNames → (env.find? c).isSome = true →
+    ConLeche.rawNatLit? wa = some n₁ → ConLeche.rawNatLit? wb = some n₂ →
+    natOpResult c n₁ n₂ = some r →
+    WellDenoted M φ σ ρ (.app (.app (.const c []) wa) wb) →
+    WellDenoted M φ σ ρ r ∧ eval M φ σ ρ (.app (.app (.const c []) wa) wb) = eval M φ σ ρ r
+
+/-- **The binary acceleration's head**: a stored operation the rule fires on is a member of a
+function space over the stored `Nat` of a function space over it, and the literal basis is
+stored.  `Red.natOp_sound` reads the domains off it. -/
+@[expose] def NatOpHead (env : Env) (M : Name → List Nat → V) : Prop :=
+  ∀ {c : Name}, c ∈ ConLeche.Rules.natBinOpNames → (env.find? c).isSome = true →
+    natLitSupported env = true ∧
+    ∃ (b₁ b₂ : Nat) (X : V),
+      M c [] ∈ˢ piR b₁ (M natName []) (fun _ => piR b₂ (M natName []) (fun _ => X))
 
 /-! ## The pieces the rows read -/
 
-/-- Whatever `rawNatLit?` accepts reads to the numeral spine it
-reports — its two shapes are the literal itself and the `Nat.zero`
-constant, and `natLit … 0` *is* the `Nat.zero` leaf. -/
-theorem denote_rawNatLit (m : EnvModel V env)
-    (hs : natLitSupported env = true) {a0 : Expr} {n : Nat}
-    (h : ConLeche.rawNatLit? a0 = some n) (d : Nat) :
-    denote m.acval env φ d a0 = some (natLit m φ n) := by
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hs
-  match a0, h with
+/-- Whatever `rawNatLit?` accepts reads as the numeral it reports. -/
+theorem eval_rawNatLit (M : Name → List Nat → V) (φ : Name → Nat) (σ ρ : Nat → V) {a : Expr}
+    {n : Nat} (h : ConLeche.rawNatLit? a = some n) : eval M φ σ ρ a = natLitVal M n := by
+  match a, h with
   | .lit (.natVal k), h =>
     obtain rfl : k = n := Option.some.inj h
-    exact denote_natLit_spine m hs d k
+    rfl
   | .const c [], h =>
     simp only [ConLeche.rawNatLit?] at h
     split at h
     · next hc =>
       subst hc
       obtain rfl : (0 : Nat) = n := Option.some.inj h
-      rw [natLit_zero]
-      exact denote_levelless_const hfZ
-        (show (ConstantInfo.ctorInfo cv0 i0 j0 T0).toConstantVal.levelParams
-          = [] from hlpZ)
+      rfl
     · exact nomatch h
 
-/-- A stored level-monomorphic head's reading, inverted. -/
-theorem denote_head {m : EnvModel V env} {d : Nat} {c : Name}
-    {ci : ConstantInfo} {fa : Term}
-    (hf : env.find? c = some ci)
-    (hlp : ci.toConstantVal.levelParams = [])
-    (h : denote m.acval env φ d (.const c []) = some fa) :
-    fa = m.acval c φ :=
-  (Option.some.inj ((denote_levelless_const hf hlp).symm.trans h)).symm
-
-/-! ## The two semantic rows
-
-The literal accelerations' semantic content, at the shapes
-`reduceNat` fires on and with the arguments already at literal
-readings: `Rules.NatSuccRow` and `Rules.NatOpRow`
-(`Model/Rules/Inputs.lean`).  The run inversion that puts a
-`reduceNat` run into these shapes — the `whnf`/`rawNatLit?` case
-analysis and the whnf IH at the two arguments — is the bridge's
-`reduceNat_bridge` (`Verify/Rules/RedBridge.lean`), whose `Red.natSucc`/
-`Red.natOp` derivations `Red.natSucc_sound`/`Red.natOp_sound` read
-through these rows; the old run rows went with `Model/Steps/*` at the
-task #305 closing. -/
-
-/-- **`NatSuccRow`, proved.**  At a literal reading of the argument
-the `Nat.succ` application *is* the packed numeral: the head reads to
-the `Nat.succ` leaf, the argument to the numeral spine, and
-`natLit_succ` is the packing. -/
-theorem natSuccRow_of (mp : EnvModelM V env) (φ : Name → Nat) :
-    Rules.NatSuccRow mp.base2 φ := by
-  intro d w n ea hnat hraw hea
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, hfZ, hfS, hlpN,
-    hlpZ, hlpS, -⟩ := ConLeche.natLitSupported_inv hnat
-  obtain ⟨fa, wa, hfa, hwa, rfl⟩ := denote_app_inv hea
-  obtain rfl : fa = mp.base2.acval ConLeche.natSuccName φ :=
-    denote_head hfS
-      (show (ConstantInfo.ctorInfo cv1 i1 j1 T1).toConstantVal.levelParams
-        = [] from hlpS) hfa
-  obtain rfl : wa = natLit mp.base2 φ n :=
-    Option.some.inj
-      (hwa.symm.trans (denote_rawNatLit mp.base2 hnat hraw d))
-  refine ⟨natLit mp.base2 φ (n + 1),
-    denote_natLit_spine mp.base2 hnat d (n + 1), fun ρ hg => ⟨?_, ?_⟩⟩
-  · rw [natLit_succ]
-    exact hg
-  · rw [natLit_succ]
-
-set_option maxHeartbeats 1600000 in
-/-- **`NatOpRow`, proved.**  The fourteen certified binary operations
-at two literal readings: the head reads to the stored operation's
-leaf, the arguments to the numeral spines, and the operation's own
-recurrence law (`EnvModelM.nat_ops` / `EnvModelM.div_mod`, through the
-`natOpV_*` transports) computes the interpretation of `natOpResult`. -/
-theorem natOpRow_of (mp : EnvModelM V env) (φ : Name → Nat) :
-    Rules.NatOpRow mp.base2 φ := by
-  intro d c wa wb r n₁ n₂ ea hc hstored hrawa hrawb hres hea
-  have h14 : c = ConLeche.natAddName ∨ c = ConLeche.natSubName ∨
+/-- The fourteen operations the binary row fires on. -/
+theorem natBinOp_cases {c : Name} (hc : c ∈ ConLeche.Rules.natBinOpNames) :
+    c = ConLeche.natAddName ∨ c = ConLeche.natSubName ∨
       c = ConLeche.natMulName ∨ c = ConLeche.natPowName ∨
       c = ConLeche.natBeqName ∨ c = ConLeche.natBleName ∨
       c = ConLeche.natDivName ∨ c = ConLeche.natModName ∨
       c = ConLeche.natGcdName ∨ c = ConLeche.natLandName ∨
       c = ConLeche.natLorName ∨ c = ConLeche.natXorName ∨
       c = ConLeche.natShiftLeftName ∨ c = ConLeche.natShiftRightName := by
-    simpa [_root_.ConLeche.Rules.natBinOpNames, ConLeche.natDivModNames]
-      using hc
-  have hmemN : c ∈ ConLeche.natOpNames ∨ c ∈ ConLeche.natDivModNames := by
-    rcases h14 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl <;>
-      first
-      | exact Or.inl (by decide)
-      | exact Or.inr (by decide)
-  obtain ⟨hguard, hpins⟩ := natOpGuardLaw_of mp _ hmemN hstored
-  obtain ⟨hnat, -, hbool⟩ := ConLeche.natOpGuard_inv hguard
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  have hself : c ∈ ConLeche.natOpDeps c := by
-    rcases h14 with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|
-      rfl|rfl <;> decide
-  obtain ⟨_, hfc, hlpc⟩ := hdeps c hself
-  obtain ⟨fab, ba, hfab, hba', rfl⟩ := denote_app_inv hea
-  obtain ⟨fa, aa, hfa, haa, rfl⟩ := denote_app_inv hfab
-  obtain rfl : fa = mp.base2.acval c φ :=
-    denote_head hfc hlpc hfa
-  obtain rfl : aa = natLit mp.base2 φ n₁ :=
-    Option.some.inj
-      (haa.symm.trans (denote_rawNatLit mp.base2 hnat hrawa d))
-  obtain rfl : ba = natLit mp.base2 φ n₂ :=
-    Option.some.inj
-      (hba'.symm.trans (denote_rawNatLit mp.base2 hnat hrawb d))
-  -- the two reduct shapes `natOpResult` can take
-  have close : ∀ K : Nat, r = .lit (.natVal K) →
-      (∀ ρ : Nat → V, SetTheory.app (SetTheory.app
-        (interp V ρ (mp.base2.acval c φ))
-        (interp V ρ (natLit mp.base2 φ n₁)))
-        (interp V ρ (natLit mp.base2 φ n₂))
-        = interp V ρ (natLit mp.base2 φ K)) →
-      ∃ ra, denote mp.base2.acval env φ d r = some ra ∧
-        ∀ ρ : Nat → V, WellDenoted V ρ ((.app (.app (mp.base2.acval c φ)
-              (natLit mp.base2 φ n₁)) (natLit mp.base2 φ n₂) : Term)) →
-          WellDenoted V ρ ra ∧
-          interp V ρ ((.app (.app (mp.base2.acval c φ)
-              (natLit mp.base2 φ n₁)) (natLit mp.base2 φ n₂) : Term))
-            = interp V ρ ra := by
-    intro K hr hop
-    subst hr
-    refine ⟨natLit mp.base2 φ K,
-      denote_natLit_spine mp.base2 hnat d K, fun ρ _ => ⟨?_, ?_⟩⟩
-    · exact (natLit_facts mp.base2 (mp.nat_heads φ) hnat
-        ρ K).1
-    · rw [interp_app, interp_app]
-      exact hop ρ
-  have closeB : (c = ConLeche.natBeqName ∨ c = ConLeche.natBleName) →
-      ∀ bn : Name,
-      (bn = ConLeche.boolTrueName ∨ bn = ConLeche.boolFalseName) →
-      r = .const bn [] →
-      (∀ ρ : Nat → V, SetTheory.app (SetTheory.app
-        (interp V ρ (mp.base2.acval c φ))
-        (interp V ρ (natLit mp.base2 φ n₁)))
-        (interp V ρ (natLit mp.base2 φ n₂))
-        = interp V ρ (mp.base2.acval bn φ)) →
-      ∃ ra, denote mp.base2.acval env φ d r = some ra ∧
-        ∀ ρ : Nat → V, WellDenoted V ρ ((.app (.app (mp.base2.acval c φ)
-              (natLit mp.base2 φ n₁)) (natLit mp.base2 φ n₂) : Term)) →
-          WellDenoted V ρ ra ∧
-          interp V ρ ((.app (.app (mp.base2.acval c φ)
-              (natLit mp.base2 φ n₁)) (natLit mp.base2 φ n₂) : Term))
-            = interp V ρ ra := by
-    intro hcb bn hbn hr hop
-    subst hr
-    obtain ⟨⟨ciT, hfT, hlpT⟩, ⟨ciF, hfF, hlpF⟩⟩ := hbool
-      (by rcases hcb with rfl | rfl
-          · exact Or.inl rfl
-          · exact Or.inr (Or.inl rfl))
-    have hread : denote mp.base2.acval env φ d (.const bn [])
-        = some (mp.base2.acval bn φ) := by
-      rcases hbn with rfl | rfl
-      · exact denote_levelless_const hfT hlpT
-      · exact denote_levelless_const hfF hlpF
-    refine ⟨mp.base2.acval bn φ, hread, fun ρ _ => ⟨?_, ?_⟩⟩
-    · exact mp.base2.acval_wellDenoted _ _ ρ
-    · rw [interp_app, interp_app]
-      exact hop ρ
-  rcases h14 with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|
-    rfl|rfl|rfl
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_add mp.base2 (mp.nat_ops φ) (mp.nat_heads φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_sub mp.base2 (mp.nat_ops φ) (mp.nat_heads φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_mul mp.base2 (mp.nat_ops φ) (mp.nat_heads φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_pow mp.base2 (mp.nat_ops φ) (mp.nat_heads φ) hfc ρ n₁ n₂)
-  · refine closeB (Or.inl rfl)
-      (if n₁ = n₂ then ConLeche.boolTrueName else ConLeche.boolFalseName)
-      (by by_cases hh : n₁ = n₂ <;> simp [hh])
-      (by simpa +decide [natOpResult] using hres.symm) ?_
-    exact fun ρ => natOpV_beq mp.base2 (mp.nat_ops φ) (mp.nat_heads φ) hfc ρ n₁ n₂
-  · refine closeB (Or.inr rfl)
-      (if n₁ ≤ n₂ then ConLeche.boolTrueName else ConLeche.boolFalseName)
-      (by by_cases hh : n₁ ≤ n₂ <;> simp [hh])
-      (by simpa +decide [natOpResult] using hres.symm) ?_
-    exact fun ρ => natOpV_ble mp.base2 (mp.nat_ops φ) (mp.nat_heads φ) hfc ρ n₁ n₂
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_div (mp.nat_ops φ) (mp.nat_heads φ)
-        (mp.div_mod φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_mod (mp.nat_ops φ) (mp.nat_heads φ)
-        (mp.div_mod φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_gcd (mp.nat_ops φ) (mp.nat_heads φ)
-        (mp.div_mod φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_land (mp.nat_ops φ) (mp.nat_heads φ)
-        (mp.div_mod φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_lor (mp.nat_ops φ) (mp.nat_heads φ)
-        (mp.div_mod φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_xor (mp.nat_ops φ) (mp.nat_heads φ)
-        (mp.div_mod φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_shiftLeft (mp.nat_ops φ) (mp.nat_heads φ) (mp.div_mod φ) hfc ρ n₁ n₂)
-  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
-      (fun ρ => natOpV_shiftRight (mp.nat_ops φ) (mp.nat_heads φ) (mp.div_mod φ) hfc ρ n₁ n₂)
+  simpa [ConLeche.Rules.natBinOpNames, ConLeche.natDivModNames] using hc
 
-/-- **`NatOpHead`, proved.**  A stored operation the rule fires on keeps
-its pinned type `Nat → Nat → cod` in its `EnvModelM.nat_ops`/`div_mod`
-entry; its leaf inhabits that type's reading (`mem_type`), a two-step
-function space over the `Nat` leaf, its regimes read off the values. -/
-theorem natOpHead_of (mp : EnvModelM V env) (φ : Name → Nat) :
-    Rules.NatOpHead mp.base2 φ := by
-  intro c hc hst
-  have h14 : c = ConLeche.natAddName ∨ c = ConLeche.natSubName ∨
-      c = ConLeche.natMulName ∨ c = ConLeche.natPowName ∨
-      c = ConLeche.natBeqName ∨ c = ConLeche.natBleName ∨
-      c = ConLeche.natDivName ∨ c = ConLeche.natModName ∨
-      c = ConLeche.natGcdName ∨ c = ConLeche.natLandName ∨
-      c = ConLeche.natLorName ∨ c = ConLeche.natXorName ∨
-      c = ConLeche.natShiftLeftName ∨ c = ConLeche.natShiftRightName := by
-    simpa [_root_.ConLeche.Rules.natBinOpNames, ConLeche.natDivModNames]
-      using hc
-  have hmemN : c ∈ ConLeche.natOpNames ∨ c ∈ ConLeche.natDivModNames := by
-    rcases h14 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl <;>
-      first
-      | exact Or.inl (by decide)
-      | exact Or.inr (by decide)
-  have hnp : ¬(c = ConLeche.natPredName) := by
-    rcases h14 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+theorem natBinOp_mem {c : Name} (hc : c ∈ ConLeche.Rules.natBinOpNames) :
+    c ∈ ConLeche.natOpNames ∨ c ∈ ConLeche.natDivModNames := by
+  rcases natBinOp_cases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl <;>
+    first
+    | exact Or.inl (by decide)
+    | exact Or.inr (by decide)
+
+/-- A stored certified operation's guard and pins (`natOpGuardLaw_of`), off `nat_ops`/
+`div_mod`. -/
+theorem natOpGuardS (m : EnvModel V env) {c : Name}
+    (hc : c ∈ ConLeche.natOpNames ∨ c ∈ ConLeche.natDivModNames) {ci : ConstantInfo}
+    (hf : env.find? c = some ci) :
+    ConLeche.natOpGuard env c = true ∧
+      (ConLeche.natOpDeps c).all (ConLeche.natOpPinnedOk env) = true := by
+  rcases hc with hm | hm
+  · exact ⟨(m.laws.nat_ops c hm ci hf).1, (m.laws.nat_ops c hm ci hf).2.1⟩
+  · exact ⟨(m.laws.div_mod c hm ci hf).1, (m.laws.div_mod c hm ci hf).2.1⟩
+
+/-! ## The rows, proved -/
+
+/-- **`NatSuccRow`, proved**: the application reads as the packed numeral; the numeral's
+grading is the literal heads'. -/
+theorem natSuccRowS_of (m : EnvModel V env) (φ : Name → Nat) : NatSuccRow env m.M φ := by
+  intro σ ρ w n hnat hraw _
+  refine ⟨(natLitS_facts m.laws.nat_heads hnat (n + 1)).1, ?_⟩
+  rw [eval_app, eval_rawNatLit m.M φ σ ρ hraw]
+  rfl
+
+/-- **`NatOpRow`, proved**: the operation's closed form on numerals (`natOpS_*`) computes the
+value of `natOpResult`; a literal reduct is graded by the literal heads, a `Bool` constructor
+trivially. -/
+theorem natOpRowS_of (m : EnvModel V env) (φ : Name → Nat) : NatOpRow env m.M φ := by
+  intro σ ρ c wa wb r n₁ n₂ hc hst hrawa hrawb hres _
   obtain ⟨ci, hf⟩ := Option.isSome_iff_exists.mp hst
-  obtain ⟨hguard, hpins⟩ := natOpGuardLaw_of mp _ hmemN hst
-  have hpin := ConLeche.natOpTyPinned_of_deps hmemN hpins hf
-  obtain ⟨hnat, -, -⟩ := ConLeche.natOpGuard_inv hguard
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  refine ⟨hnat, fun {d ca} hca ρ => ?_⟩
-  obtain ⟨cvN, caps, cv0, i0, j0, T0, cv1, i1, j1, T1, hfN, -, -, hlpN, -⟩ :=
-    ConLeche.natLitSupported_inv hnat
-  obtain ⟨cod, hty, hcodB, hcodN⟩ := natOpTyPinned_shape_bin hnp hpin
-  -- the head reads to the operation's leaf
-  obtain ⟨_, hfc, hlpc⟩ := hdeps c (ConLeche.mem_natOpDeps_self hmemN)
+  have hnat := (ConLeche.natOpGuard_inv (natOpGuardS m (natBinOp_mem hc) hf).1).1
+  have hops := m.laws.nat_ops
+  have hnh := m.laws.nat_heads
+  have hdm := m.laws.div_mod
+  have hval : eval m.M φ σ ρ (.app (.app (.const c []) wa) wb) =
+      app (app (m.M c []) (natLitVal m.M n₁)) (natLitVal m.M n₂) := by
+    rw [eval_app, eval_app, eval_rawNatLit m.M φ σ ρ hrawa, eval_rawNatLit m.M φ σ ρ hrawb]
+    rfl
+  rw [hval]
+  have close : ∀ K : Nat, r = .lit (.natVal K) →
+      app (app (m.M c []) (natLitVal m.M n₁)) (natLitVal m.M n₂) = natLitVal m.M K →
+      WellDenoted m.M φ σ ρ r ∧
+        app (app (m.M c []) (natLitVal m.M n₁)) (natLitVal m.M n₂) = eval m.M φ σ ρ r := by
+    rintro K rfl hop
+    exact ⟨(natLitS_facts hnh hnat K).1, hop⟩
+  have closeB : ∀ bn : Name, r = .const bn [] →
+      app (app (m.M c []) (natLitVal m.M n₁)) (natLitVal m.M n₂) = m.M bn [] →
+      WellDenoted m.M φ σ ρ r ∧
+        app (app (m.M c []) (natLitVal m.M n₁)) (natLitVal m.M n₂) = eval m.M φ σ ρ r := by
+    rintro bn rfl hop
+    exact ⟨trivial, hop⟩
+  rcases natBinOp_cases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm) (natOpS_add hops hnh hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm) (natOpS_sub hops hnh hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm) (natOpS_mul hops hnh hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm) (natOpS_pow hops hnh hf n₁ n₂)
+  · exact closeB _ (by simpa +decide [natOpResult] using hres.symm) (natOpS_beq hops hnh hf n₁ n₂)
+  · exact closeB _ (by simpa +decide [natOpResult] using hres.symm) (natOpS_ble hops hnh hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
+      (natOpS_div hops hnh hdm hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
+      (natOpS_mod hops hnh hdm hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
+      (natOpS_gcd hops hnh hdm hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
+      (natOpS_land hops hnh hdm hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
+      (natOpS_lor hops hnh hdm hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
+      (natOpS_xor hops hnh hdm hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
+      (natOpS_shiftLeft hops hnh hdm hf n₁ n₂)
+  · exact close _ (by simpa +decide [natOpResult] using hres.symm)
+      (natOpS_shiftRight hops hnh hdm hf n₁ n₂)
+
+/-- **`NatOpHead`, proved**: the operation's pinned type is `Nat → Nat → cod` with `cod` a
+level-free constant, and its value inhabits that type's value (`const_ty`), a two-step function
+space over the stored `Nat`. -/
+theorem natOpHeadS_of (m : EnvModel V env) : NatOpHead env m.M := by
+  intro c hc hst
+  obtain ⟨ci, hf⟩ := Option.isSome_iff_exists.mp hst
+  have hmemN := natBinOp_mem hc
+  obtain ⟨hguard, hpins⟩ := natOpGuardS m hmemN hf
+  have hnp : ¬(c = ConLeche.natPredName) := by
+    rcases natBinOp_cases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  obtain ⟨cod, hty, hb, hn⟩ :=
+    natOpTyPinned_shape_bin hnp (ConLeche.natOpTyPinned_of_deps hmemN hpins hf)
+  obtain ⟨codN, rfl⟩ : ∃ codN, cod = .const codN [] := by
+    by_cases h : c = ConLeche.natBeqName ∨ c = ConLeche.natBleName
+    · exact ⟨_, (hb h).1⟩
+    · exact ⟨_, hn h⟩
+  obtain ⟨_, hfc, hlpc⟩ := ConLeche.natOpDepsOk_inv hpins c (ConLeche.mem_natOpDeps_self hmemN)
   rw [hf] at hfc
   obtain rfl := Option.some.inj hfc
-  obtain rfl : ca = mp.base2.acval c φ := denote_head hf hlpc hca
-  -- the codomain is a stored level-free constant
-  obtain ⟨codN, codCi, rfl, hcodF, hcodLp⟩ : ∃ codN codCi,
-      cod = .const codN [] ∧ env.find? codN = some codCi ∧
-        codCi.toConstantVal.levelParams = [] := by
-    by_cases hb : c = ConLeche.natBeqName ∨ c = ConLeche.natBleName
-    · obtain ⟨rfl, ciB, hfB, hlpB⟩ := hcodB hb
-      exact ⟨_, ciB, rfl, hfB, hlpB⟩
-    · rw [hcodN hb]
-      exact ⟨_, _, rfl, hfN,
-        show (ConstantInfo.indInfo cvN caps).toConstantVal.levelParams = [] from hlpN⟩
-  -- the leaf inhabits the pinned type's reading
-  have hta : denote mp.base2.acval env φ 0 ci.toConstantVal.type
-      = some (.pi (mp.base2.acval ConLeche.natName φ)
-          (.pi (mp.base2.acval ConLeche.natName φ)
-            (mp.base2.acval codN φ))) := by
-    rw [hty]
-    exact denote_pinnedBinTy mp.base2 φ hfN
-      (show (ConstantInfo.indInfo cvN caps).toConstantVal.levelParams = [] from hlpN)
-      hcodF hcodLp
-  have hmem := mp.mem_type _ (ConLeche.Env.find?_mem hf) φ _ hta ρ
-  rw [ConLeche.Env.find?_name hf, interp_pi] at hmem
-  rw [substFn_nil]
-  have hfib : (fun x => interp V (cons x ρ)
-        ((.pi (mp.base2.acval ConLeche.natName φ)
-          (mp.base2.acval codN φ)) : Term))
-      = fun _ => piV (interp V ρ (mp.base2.acval ConLeche.natName φ))
-          (fun _ => interp V ρ (mp.base2.acval codN φ)) := by
-    funext x
-    rw [interp_pi]
-    congr 1
-    · exact acval_interp_closed mp.base2 _ φ _ ρ
-    · funext y
-      exact acval_interp_closed mp.base2 _ φ _ ρ
-  rw [hfib] at hmem
+  refine ⟨(ConLeche.natOpGuard_inv hguard).1, ?_⟩
+  have hmem := (m.const_ty c ci hf [] (by rw [hlpc]; rfl)).2
+  rw [hty] at hmem
+  simp only [eval_forallE, eval_const, List.map_nil] at hmem
   unfold piV at hmem
   exact ⟨_, _, _, hmem⟩
 

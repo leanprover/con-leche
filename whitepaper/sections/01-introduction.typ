@@ -11,8 +11,8 @@ stream, checking what the official kernel checks (on a few features
 it declines instead; @sec:left-out). It comes with a proof, written in
 Lean itself, of what an acceptance means: every stream the
 checker accepts
-#src("ConLeche/Model/PureChecker.lean", 31, 34)[has a model in set theory].
-#src("ConLeche/IsModel.lean", 212, 213)[Each constant is assigned a set], each type denotes a set, and every
+#src("ConLeche/Model/PureChecker.lean", 32, 35)[has a model in set theory].
+#src("ConLeche/IsModel.lean", 217, 218)[Each constant is assigned a set], each type denotes a set, and every
 constant of the stream holds in the model on its own: it is a member
 of the set its type denotes, a definition denotes what its value
 denotes, and a recursor computes by its rules, read off its own type.
@@ -118,7 +118,7 @@ solution that fills it, @sec:compare), nests inductive types only one
 container deep and not under a binder (@sec:nested describes the full check, without proof),
 reads `False`, `Eq` and `Nat` from the input alone (the real checker
 also compares them with pinned copies), and has none of the checker's
-performance devices (memo tables, fuel, the parallel check phase).
+executable devices (memo tables, recursion budgets, the parallel check phase).
 @sec:left-out lists every omission, with a short account of what the
 real proof does about it. The fragment is verified in Lean in a small
 development of its own, `whitepaper/Fragment/`, which imports nothing

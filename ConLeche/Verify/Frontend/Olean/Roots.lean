@@ -257,19 +257,10 @@ theorem lookAt_ok {path fallback : SearchPath} {r : Name} {fs : FS} {hs hs' : HS
 @[expose] def Roots.Ok (fs : FS) (R : Roots) : Prop :=
   ∀ r a, R.map[r]? = some a → ModelIO.CanGive (lookAt R.path R.fallback r) fs a
 
-/-- A search path with no root resolved. -/
-theorem Roots.ok_coe (fs : FS) (sp : SearchPath) : Roots.Ok fs (sp : Roots) := by
-  intro r a h
-  simp at h
-
 /-- A lookup with no root resolved. -/
 theorem Roots.ok_bare (fs : FS) (R : Roots) : Roots.Ok fs R.bare := by
   intro r a h
   simp [Roots.bare] at h
-
-theorem Roots.bare_bare (R : Roots) : R.bare.bare = R.bare := rfl
-
-theorem Roots.bare_coe (sp : SearchPath) : (sp : Roots).bare = (sp : Roots) := rfl
 
 theorem Roots.rootOf_bare (R : Roots) (r : Name) :
     (R.bare.rootOf r : ModelIO RootAt) = lookAt R.path R.fallback r := by
@@ -387,11 +378,6 @@ theorem readFiles_sub {fs : FS} {R : Roots} (hR : R.Ok fs) (m : Name) (level : O
     ModelIO.Sub fs (readFiles R m level) (readFiles R.bare m level) := by
   simp only [readFiles]
   exact (findModule_sub hR m).bind fun _ => ModelIO.Sub.refl _
-
-theorem readView_sub {fs : FS} {R : Roots} (hR : R.Ok fs) (m : Name) (level : OLeanLevel) :
-    ModelIO.Sub fs (readView R m level) (readView R.bare m level) := by
-  simp only [readView]
-  exact (readFiles_sub hR m level).bind fun _ => ModelIO.Sub.refl _
 
 theorem readPartNames_sub {fs : FS} {R : Roots} (hR : R.Ok fs) (x : Name × OLeanLevel) :
     ModelIO.Sub fs (readPartNames R x) (readPartNames R.bare x) := by
@@ -538,12 +524,6 @@ theorem readPartNames_trims {a L : Roots} (h : a.Trims L) {x : Name × OLeanLeve
   let ⟨hs, hs', hx⟩ := hx
   ⟨hs, hs', atModule_trims (k := fun loc => readPartNamesAt loc x) h hx⟩
 
-theorem findModule_trims' {a L : Roots} (h : a.Trims L) {m : Name} {fs : FS} {loc : Located}
-    (hx : ModelIO.CanGive (findModule a m) fs (.ok loc)) :
-    ModelIO.CanGive (findModule L m) fs (.ok loc) :=
-  let ⟨hs, hs', hx⟩ := hx
-  ⟨hs, hs', findModule_trims h hx⟩
-
 /-- **A module two such lookups find, they find at one place**: a value outcome through one is
 an outcome through the other wherever that one finds the module, from the same handles. -/
 theorem findModule_move {a b L : Roots} (ha : a.Trims L) (hb : b.Trims L) {m : Name} {fs : FS}
@@ -577,13 +557,6 @@ theorem atModule_move {α : Type} {a b L : Roots} (ha : a.Trims L) (hb : b.Trims
   rcases x with e | loc
   · simp at hk
   exact ⟨_, hs₁, findModule_move ha hb hfb hx, hk⟩
-
-theorem moduleImports_move {a b L : Roots} (ha : a.Trims L) (hb : b.Trims L) {m : Name}
-    {lb : Located} {fs : FS} (hfb : ModelIO.CanGive (findModule b m) fs (.ok lb))
-    {v : Array ImportRec} (hx : ModelIO.CanGive (moduleImports a m) fs (.ok v)) :
-    ModelIO.CanGive (moduleImports b m) fs (.ok v) :=
-  let ⟨hs, hs', hx⟩ := hx
-  ⟨hs, hs', atModule_move (k := fun loc => readImportsAt loc m) ha hb hfb hx⟩
 
 theorem readFiles_move {a b L : Roots} (ha : a.Trims L) (hb : b.Trims L) {m : Name}
     {lb : Located} {fs : FS} (hfb : ModelIO.CanGive (findModule b m) fs (.ok lb))

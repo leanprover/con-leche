@@ -16,8 +16,7 @@ public section
 /-!
 # Cached shared-state checker: run-level toolkit
 
-Dissection lemmas for successful `CheckCM` runs and the fueled-run
-upgrade `FueledM.up`, used by the per-declaration composition over the
+Dissection lemmas for successful `CheckCM` runs, used by the per-declaration composition over the
 phase drivers of `ConLeche/Cached/CheckerC.lean`.  Each phase starts
 with `flushC`, which re-establishes `CSOK` for the phase's environment
 (`flushC_csok`); the state fact threaded across a transition is the
@@ -51,11 +50,6 @@ theorem pureC_ok {α : Type} {a : α} {s₀ : CState} {v : α} {s' : CState}
   simp only [pure, StateT.pure, Except.pure, Except.ok.injEq,
     Prod.mk.injEq] at h
   exact h
-
-/-- Upgrade a fueled run (subject inferred from the hypothesis). -/
-theorem FueledM.up {α : Type} {x : FueledM α} {F F' : Nat} {v : α}
-    (hle : F ≤ F') (h : x.val F = .ok v) : x.val F' = .ok v :=
-  x.property hle h
 
 /-! ## The recursor group -/
 

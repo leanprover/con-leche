@@ -5,10 +5,10 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.PropRead
 import ConLeche.Verify.EnvWF
 import ConLeche.Verify.InstLevels
-public import ConLeche.Verify.InferIOLeaves
+public import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Knot
+import ConLeche.Verify.KnotInduct
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.InstSpine
 import ConLeche.Verify.IotaReduct
@@ -27,11 +27,12 @@ The proof is a bisimulation: a run at depth `d` on `e` is matched
 against the run at depth `d + 1` on `shiftFrom p e` (all `fvar`s at
 indices `≥ p` bumped by one, `p ≤ d` the shift point); the two runs
 step in lock-step, results relating by the shift.  One claim per core
-entry point (`ShiftClaims`), one helper lemma per record-parameterized
-body helper (at the same fuel, against `pureFns mode eager env fuel`), one fuel
-induction at the knot.  Setting `p := d` and shrinking with
-`shiftFrom_eq_self` turns the bisimulation into
-`whnfCore mode eager env fuel (d+1) e = whnfCore mode eager env fuel d e` for `e` scoped at
+entry point, over an arbitrary record (`ShiftClaims r`), one helper lemma
+per record-parameterized body helper (against that record), one fixpoint
+induction at the knot (`shiftClaims`, `knot_induct_le` with two-point
+admissibility).  Setting `p := d` and shrinking with `shiftFrom_eq_self`
+turns the bisimulation into
+`whnfCore mode eager env (d+1) e = whnfCore mode eager env d e` for `e` scoped at
 `d`, and chaining walks any two well-scoped depths
 (`whnfCore_depth_inv` and friends).
 -/
@@ -40,7 +41,7 @@ namespace ConLeche
 
 variable {mode : CheckMode} {eager : Bool}
 
-open Expr
+open Expr Lean.Order
 
 /-! ## `Except` bind relators -/
 
@@ -303,53 +304,60 @@ private theorem piResidual_shiftFrom {p : Nat} :
       rw [← shiftFrom_instantiate1_gen]
       exact piResidual_shiftFrom as _
 
-/-! ## The bisimulation claims -/
+/-! ## The bisimulation claims
 
-/-- `whnfCore` commutes with the fvar shift. -/
-def WhnfCoreShift (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Prop :=
+Stated over an arbitrary record `r` of the core's entry points: the
+claims are tied at the knot by fixpoint induction (`shiftClaims`), whose
+steps see an approximation of the knot.  The approximation lies below the
+knot, so its scoping (`CoreFns.Scoped`, which the walks read) is the knot's,
+not a claim of the induction. -/
+
+/-- A slot of shape depth → term (`whnf`, `infer`, `inferIO`) commutes
+with the fvar shift. -/
+@[expose] def ExprShift (f : Nat → Expr → CheckM Expr) : Prop :=
+  ∀ {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
+    f (d + 1) (shiftFrom p e) = (f d e).map (shiftFrom p)
+
+/-- `whnfCore`'s slot (cheap flag first) commutes with the fvar shift. -/
+@[expose] def WhnfCoreShift (f : Bool → Nat → Expr → CheckM Expr) : Prop :=
   ∀ {c : Bool} {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
-    whnfCore mode eager env fuel (d + 1) (shiftFrom p e) c =
-      (whnfCore mode eager env fuel d e c).map (shiftFrom p)
+    f c (d + 1) (shiftFrom p e) = (f c d e).map (shiftFrom p)
 
-/-- The `whnf` reduction loop commutes with the fvar shift. -/
-def WhnfShift (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Prop :=
-  ∀ {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
-    whnf mode eager env fuel (d + 1) (shiftFrom p e) =
-      (whnf mode eager env fuel d e).map (shiftFrom p)
-
-/-- `inferTypeCore` commutes with the fvar shift. -/
-def InferShift (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Prop :=
-  ∀ {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
-    inferTypeCore mode eager env fuel (d + 1) (shiftFrom p e) =
-      (inferTypeCore mode eager env fuel d e).map (shiftFrom p)
-
-/-- `isDefEqCore` is invariant under the fvar shift. -/
-def DefEqShift (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Prop :=
+/-- A definitional-equality slot is invariant under the fvar shift. -/
+@[expose] def DefEqShift (f : Nat → Expr → Expr → CheckM Bool) : Prop :=
   ∀ {p d : Nat}, p ≤ d → ∀ {a b : Expr}, WScoped d a → WScoped d b →
-    isDefEqCore mode eager env fuel (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      isDefEqCore mode eager env fuel d a b
+    f (d + 1) (shiftFrom p a) (shiftFrom p b) = f d a b
 
-/-- The knot's io slot commutes with the fvar shift (task #172 B4): the
-io lane's own walk (`inferIOCore_step` below). -/
-def InferIOShift (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Prop :=
-  ∀ {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
-    inferTypeIO mode eager env fuel (d + 1) (shiftFrom p e) =
-      (inferTypeIO mode eager env fuel d e).map (shiftFrom p)
+/-- A slot of shape depth → term preserves well-scopedness. -/
+@[expose] def ExprScoped (f : Nat → Expr → CheckM Expr) : Prop :=
+  ∀ {d : Nat} {e e' : Expr}, f d e = .ok e' → WScoped d e → WScoped d e'
 
-/-- All entry-point bisimulation claims at one fuel. -/
-structure ShiftClaims (mode : CheckMode) (eager : Bool) (env : Env) (fuel : Nat) : Prop where
-  whnfCore : WhnfCoreShift mode eager env fuel
-  whnf : WhnfShift mode eager env fuel
-  infer : InferShift mode eager env fuel
-  defeq : DefEqShift mode eager env fuel
+/-- `whnfCore`'s slot preserves well-scopedness. -/
+@[expose] def WhnfCoreScoped (f : Bool → Nat → Expr → CheckM Expr) : Prop :=
+  ∀ {c : Bool} {d : Nat} {e e' : Expr}, f c d e = .ok e' → WScoped d e → WScoped d e'
+
+/-- The record's term-valued slots preserve well-scopedness (the walks
+below read the scoping of every intermediate result). -/
+structure CoreFns.Scoped (r : CoreFns) : Prop where
+  wsCore : WhnfCoreScoped r.whnfCore
+  wsWhnf : ExprScoped r.whnf
+  wsInfer : ExprScoped r.infer
+  wsIO : ExprScoped r.inferIO
+
+/-- All entry-point bisimulation claims of a record, with its scoping. -/
+structure ShiftClaims (r : CoreFns) : Prop extends CoreFns.Scoped r where
+  whnfCore : WhnfCoreShift r.whnfCore
+  whnf : ExprShift r.whnf
+  infer : ExprShift r.infer
+  defeq : DefEqShift r.defeq
   /-- the eager slot (task #353): the eager tower's `defeq` -/
-  defeqE : DefEqShift mode true env fuel
-  inferIO : InferIOShift mode eager env fuel
+  defeqE : DefEqShift r.defeqE
+  inferIO : ExprShift r.inferIO
 
-/-! ## Helper bodies at the same fuel
+/-! ## Helper bodies
 
 Every record-parameterized helper commutes with the shift, given the
-entry-point claims at the same fuel (the helpers only call the record's
+entry-point claims of its record (the helpers only call the record's
 entry points; the list helpers recurse structurally). -/
 
 /-- An `eagerReduce _ _` application stays one under the shift (its
@@ -371,13 +379,13 @@ theorem isEagerReduce_shiftFrom {p : Nat} {e : Expr} :
 
 section Helpers
 
-variable {env : Env} {fuel : Nat}
+variable {env : Env} {r : CoreFns}
 
 private theorem ensureSort_shift (_henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {e : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
     (hw : WScoped d e) :
-    ensureSort (pureFns mode eager env fuel) env (d + 1) (shiftFrom p e) =
-      ensureSort (pureFns mode eager env fuel) env d e := by
+    ensureSort r env (d + 1) (shiftFrom p e) =
+      ensureSort r env d e := by
   simp only [ensureSort]
   refine bind_congr _ (ih.whnf hpd hw) ?_
   intro w _
@@ -385,10 +393,10 @@ private theorem ensureSort_shift (_henv : EnvWF env)
   case fvar => rw [shiftFrom_fvar]
 
 private theorem reduceNat_shift (_henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {e : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
     (hw : WScoped d e) :
-    reduceNat (pureFns mode eager env fuel) env (d + 1) (shiftFrom p e) =
-      (reduceNat (pureFns mode eager env fuel) env d e).map
+    reduceNat r env (d + 1) (shiftFrom p e) =
+      (reduceNat r env d e).map
         (Option.map (shiftFrom p)) := by
   match e with
   | .bvar _ | .fvar _ _ | .sort _ | .lam _ _ | .forallE _ _
@@ -455,11 +463,11 @@ private theorem reduceNat_shift (_henv : EnvWF env)
 /-- `reduceNat_shift` under the defeq-side fvar guard: the pruned
 branch is `pure none` on both sides. -/
 private theorem reduceNatIf_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {e : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
     (hw : WScoped d e) (g : Bool) :
-    (if g then reduceNat (pureFns mode eager env fuel) env (d + 1) (shiftFrom p e)
+    (if g then reduceNat r env (d + 1) (shiftFrom p e)
       else pure none) =
-      (if g then reduceNat (pureFns mode eager env fuel) env d e
+      (if g then reduceNat r env d e
         else (pure none : CheckM (Option Expr))).map
         (Option.map (shiftFrom p)) := by
   cases g
@@ -491,13 +499,13 @@ private theorem isForallE_shiftFrom (p : Nat) (e : Expr) :
   cases e <;> try rfl
   case fvar idx ty => simp only [shiftFrom]; split <;> rfl
 
-private theorem iotaCertsFull_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) :
+private theorem iotaCertsFull_shift (_henv : EnvWF env)
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) :
     ∀ {args : List Expr} {ty : Expr}, WScoped d ty →
       (∀ x ∈ args, WScoped d x) →
-      iotaCertsFull (pureFns mode eager env fuel) env (d + 1) (shiftFrom p ty)
+      iotaCertsFull r env (d + 1) (shiftFrom p ty)
           (args.map (shiftFrom p)) =
-        iotaCertsFull (pureFns mode eager env fuel) env d ty args := by
+        iotaCertsFull r env d ty args := by
   intro args
   induction args with
   | nil => intro ty _ _; rfl
@@ -511,23 +519,23 @@ private theorem iotaCertsFull_shift (henv : EnvWF env)
       have hwty' : WScoped d ty' ∧ WScoped d body := by
         simpa only [WScoped] using hwty
       show (do
-          let ta ← (pureFns mode eager env fuel).infer (d + 1) (shiftFrom p arg)
-          if ← (pureFns mode eager env fuel).defeq (d + 1) ta (shiftFrom p ty') then
-            iotaCertsFull (pureFns mode eager env fuel) env (d + 1)
+          let ta ← r.infer (d + 1) (shiftFrom p arg)
+          if ← r.defeq (d + 1) ta (shiftFrom p ty') then
+            iotaCertsFull r env (d + 1)
               ((shiftFrom p body).instantiate1 (shiftFrom p arg))
               (rest.map (shiftFrom p))
           else pure false : CheckM Bool) =
         (do
-          let ta ← (pureFns mode eager env fuel).infer d arg
-          if ← (pureFns mode eager env fuel).defeq d ta ty' then
-            iotaCertsFull (pureFns mode eager env fuel) env d (body.instantiate1 arg) rest
+          let ta ← r.infer d arg
+          if ← r.defeq d ta ty' then
+            iotaCertsFull r env d (body.instantiate1 arg) rest
           else pure false : CheckM Bool)
       have hrest := ihrest (WScoped.instantiate1_gen hwarg 0 hwty'.2) hwrest
       rw [shiftFrom_instantiate1_gen] at hrest
       refine bind_congr _ (ih.infer hpd hwarg) ?_
       intro ta hta
       refine bind_congr_eq
-        (ih.defeq hpd (inferTypeCore_WScoped henv fuel hta hwarg)
+        (ih.defeq hpd (ih.wsInfer hta hwarg)
           hwty'.1) ?_
       intro bb _
       refine ite_congr' (fun _ => ?_) (fun _ => rfl)
@@ -559,12 +567,12 @@ private theorem etaFabArgsE_shift (p : Nat) (T : Name)
   rw [List.map_append, etaProjs_shift]
 
 private theorem defEqList_shift (_henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) :
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) :
     ∀ {as bs : List Expr}, (∀ x ∈ as, WScoped d x) →
       (∀ x ∈ bs, WScoped d x) →
-      defEqList (pureFns mode eager env fuel) env (d + 1) (as.map (shiftFrom p))
+      defEqList r env (d + 1) (as.map (shiftFrom p))
           (bs.map (shiftFrom p)) =
-        defEqList (pureFns mode eager env fuel) env d as bs := by
+        defEqList r env d as bs := by
   intro as
   induction as with
   | nil =>
@@ -578,9 +586,9 @@ private theorem defEqList_shift (_henv : EnvWF env)
       have hwa : WScoped d a := hwas a (List.mem_cons_self ..)
       have hwb : WScoped d b := hwbs b (List.mem_cons_self ..)
       show ((do
-          if ← (pureFns mode eager env fuel).defeq (d + 1) (shiftFrom p a)
+          if ← r.defeq (d + 1) (shiftFrom p a)
               (shiftFrom p b) then
-            defEqList (pureFns mode eager env fuel) env (d + 1)
+            defEqList r env (d + 1)
               (as.map (shiftFrom p)) (bs.map (shiftFrom p))
           else pure false : CheckM Bool)) = _
       refine bind_congr_eq (ih.defeq hpd hwa hwb) ?_
@@ -594,10 +602,10 @@ shift: the head constants and levels are shift-fixed, the spine
 lengths are preserved, and the argument comparisons commute
 (`defEqList_shift`). -/
 private theorem defeqSpine_shift (_henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    defeqSpine (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
-      (shiftFrom p b) = defeqSpine (pureFns mode eager env fuel) env d a b := by
+    defeqSpine r env (d + 1) (shiftFrom p a)
+      (shiftFrom p b) = defeqSpine r env d a b := by
   unfold defeqSpine
   rw [getAppFn_shiftFrom]
   cases hfa : a.getAppFn <;> try rfl
@@ -623,19 +631,19 @@ private theorem defeqSpine_shift (_henv : EnvWF env)
         (fun x hx => hwb.getAppArgs x (List.mem_reverse.mp hx))
     | false => rfl
 
-private theorem proofIrrel_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+private theorem proofIrrel_shift (_henv : EnvWF env)
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    proofIrrel (pureFns mode eager env fuel) (d + 1) (shiftFrom p a)
+    proofIrrel r (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      proofIrrel (pureFns mode eager env fuel) d a b := by
+      proofIrrel r d a b := by
   simp only [proofIrrel]
   refine bind_congr _ (ih.inferIO hpd hwa) ?_
   intro ta hta
-  have hwta : WScoped d ta := inferTypeIO_WScoped henv fuel hta hwa
+  have hwta : WScoped d ta := ih.wsIO hta hwa
   refine bind_congr _ (ih.inferIO hpd hwta) ?_
   intro tta htta
-  have hwtta : WScoped d tta := inferTypeIO_WScoped henv fuel htta hwta
+  have hwtta : WScoped d tta := ih.wsIO htta hwta
   refine bind_congr _ (ih.whnf hpd hwtta) ?_
   intro w _
   cases w <;> try rfl
@@ -645,21 +653,21 @@ private theorem proofIrrel_shift (henv : EnvWF env)
   intro okA _
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
-  have hwtb : WScoped d tb := inferTypeIO_WScoped henv fuel htb hwb
+  have hwtb : WScoped d tb := ih.wsIO htb hwb
   refine bind_congr _ (ih.inferIO hpd hwtb) ?_
   intro ttb httb
-  have hwttb : WScoped d ttb := inferTypeIO_WScoped henv fuel httb hwtb
+  have hwttb : WScoped d ttb := ih.wsIO httb hwtb
   refine bind_congr _ (ih.whnf hpd hwttb) ?_
   intro w' _
   cases w' <;> try rfl
   case fvar => rw [shiftFrom_fvar]
 
 private theorem structEtaCertWith_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b wtb : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b wtb : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) (hwwtb : WScoped d wtb) :
-    structEtaCertWith (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
+    structEtaCertWith r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) (shiftFrom p wtb) =
-      structEtaCertWith (pureFns mode eager env fuel) env d a b wtb := by
+      structEtaCertWith r env d a b wtb := by
   simp only [structEtaCertWith]
   rw [getAppFn_shiftFrom]
   cases hfa : a.getAppFn <;> try rfl
@@ -735,28 +743,28 @@ private theorem etaCtorPartial_shiftFrom {env : Env} (p : Nat) (e : Expr) :
   case fvar => rw [shiftFrom_fvar]
 
 private theorem structEtaFull_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    structEtaFull (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
+    structEtaFull r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      structEtaFull (pureFns mode eager env fuel) env d a b := by
+      structEtaFull r env d a b := by
   simp only [structEtaFull]
   rw [etaCtorShape_shiftFrom]
   refine ite_congr' (fun _ => ?_) (fun _ => rfl)
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
-  have hwtb : WScoped d tb := inferTypeIO_WScoped henv fuel htb hwb
+  have hwtb : WScoped d tb := ih.wsIO htb hwb
   refine bind_congr _ (ih.whnf hpd hwtb) ?_
   intro wtb hwtb'
   exact structEtaCertWith_shift henv ih hpd hwa hwb
-    (whnf_WScoped henv fuel hwtb' hwtb)
+    (ih.wsWhnf hwtb' hwtb)
 
 private theorem structEtaExpand_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p : Nat} :
+    (ih : ShiftClaims r) {p : Nat} :
     ∀ (k d : Nat) {a b t : Expr}, p ≤ d → WScoped d a → WScoped d b → WScoped d t →
-      structEtaExpand (pureFns mode eager env fuel) env k (d + 1) (shiftFrom p a)
+      structEtaExpand r env k (d + 1) (shiftFrom p a)
           (shiftFrom p b) (shiftFrom p t) =
-        structEtaExpand (pureFns mode eager env fuel) env k d a b t
+        structEtaExpand r env k d a b t
   | 0, d, a, b, t, hpd, hwa, hwb, _ => by
     simp only [structEtaExpand]
     exact structEtaFull_shift henv ih hpd hwa hwb
@@ -780,11 +788,11 @@ private theorem structEtaExpand_shift (henv : EnvWF env)
     | _ => simp [shiftFrom, structEtaExpand]
 
 private theorem structEtaCert_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    structEtaCert (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
+    structEtaCert r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      structEtaCert (pureFns mode eager env fuel) env d a b := by
+      structEtaCert r env d a b := by
   simp only [structEtaCert]
   rw [etaCtorShape_shiftFrom, etaCtorPartial_shiftFrom]
   refine ite_congr' (fun _ => structEtaFull_shift henv ih hpd hwa hwb) (fun _ => ?_)
@@ -796,36 +804,36 @@ private theorem structEtaCert_shift (henv : EnvWF env)
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
   refine bind_congr _ (ih.inferIO hpd hwa) ?_
   intro ta hta
-  have hwta : WScoped d ta := inferTypeIO_WScoped henv fuel hta hwa
+  have hwta : WScoped d ta := ih.wsIO hta hwa
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
-  have hwtb : WScoped d tb := inferTypeIO_WScoped henv fuel htb hwb
+  have hwtb : WScoped d tb := ih.wsIO htb hwb
   refine bind_congr_eq (ih.defeq hpd hwtb hwta) ?_
   intro ok _
   exact ite_congr' (fun _ => structEtaExpand_shift henv ih k d hpd hwa hwb hwta)
     (fun _ => rfl)
 
 private theorem isPropType_shift (_henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {T : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {T : Expr}
     (hwT : WScoped d T) :
-    isPropType (pureFns mode eager env fuel) (d + 1) (shiftFrom p T) =
-      isPropType (pureFns mode eager env fuel) d T := by
+    isPropType r (d + 1) (shiftFrom p T) =
+      isPropType r d T := by
   simp only [isPropType]
   refine bind_congr _ (ih.inferIO hpd hwT) ?_
   intro tt htt
-  have hwtt : WScoped d tt := inferTypeIO_WScoped _henv fuel htt hwT
+  have hwtt : WScoped d tt := ih.wsIO htt hwT
   refine bind_congr _ (ih.whnf hpd hwtt) ?_
   intro w _
   cases w <;> try rfl
   case fvar => rw [shiftFrom_fvar]
 
 private theorem unitLikeFields_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p : Nat} {ul : Nat → Expr → CheckM Bool}
+    (ih : ShiftClaims r) {p : Nat} {ul : Nat → Expr → CheckM Bool}
     (hul : ∀ (d : Nat) (e : Expr), p ≤ d → WScoped d e →
       ul (d + 1) (shiftFrom p e) = ul d e) :
     ∀ (n d : Nat) {t : Expr}, p ≤ d → WScoped d t →
-      unitLikeFields (pureFns mode eager env fuel) ul n (d + 1) (shiftFrom p t) =
-        unitLikeFields (pureFns mode eager env fuel) ul n d t
+      unitLikeFields r ul n (d + 1) (shiftFrom p t) =
+        unitLikeFields r ul n d t
   | 0, d, t, _, _ => by simp only [unitLikeFields]
   | n + 1, d, t, hpd, hwt => by
     cases t with
@@ -898,12 +906,12 @@ theorem unitLikeShape_WScoped (henv : EnvWF env) {d : Nat} {w tele : Expr} {n : 
   exact unitFieldTele_WScoped hc (fun x hx => WScoped.getAppArgs hw x hx) ht
 
 private theorem unitLikeStruct_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p : Nat} {ul : Nat → Expr → CheckM Bool}
+    (ih : ShiftClaims r) {p : Nat} {ul : Nat → Expr → CheckM Bool}
     (hul : ∀ (d : Nat) (e : Expr), p ≤ d → WScoped d e →
       ul (d + 1) (shiftFrom p e) = ul d e)
     {d : Nat} {w : Expr} (hpd : p ≤ d) (hww : WScoped d w) :
-    unitLikeStruct (pureFns mode eager env fuel) ul env (d + 1) (shiftFrom p w) =
-      unitLikeStruct (pureFns mode eager env fuel) ul env d w := by
+    unitLikeStruct r ul env (d + 1) (shiftFrom p w) =
+      unitLikeStruct r ul env d w := by
   unfold unitLikeStruct
   rw [unitLikeShape_shiftFrom henv]
   cases hsh : unitLikeShape env w with
@@ -913,16 +921,16 @@ private theorem unitLikeStruct_shift (henv : EnvWF env)
     exact unitLikeFields_shift henv ih hul n d hpd (unitLikeShape_WScoped henv hww hsh)
 
 private theorem unitLikeLoop_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p : Nat} :
+    (ih : ShiftClaims r) {p : Nat} :
     ∀ (f d : Nat) {T : Expr}, p ≤ d → WScoped d T →
-      unitLikeLoop (pureFns mode eager env fuel) env f (d + 1) (shiftFrom p T) =
-        unitLikeLoop (pureFns mode eager env fuel) env f d T
+      unitLikeLoop r env f (d + 1) (shiftFrom p T) =
+        unitLikeLoop r env f d T
   | 0, d, T, _, _ => by simp only [unitLikeLoop]
   | f + 1, d, T, hpd, hwT => by
     simp only [unitLikeLoop]
     refine bind_congr _ (ih.whnf hpd hwT) ?_
     intro w hw
-    have hww : WScoped d w := whnf_WScoped henv fuel hw hwT
+    have hww : WScoped d w := ih.wsWhnf hw hwT
     have hS := unitLikeStruct_shift henv ih
       (fun d' e hpd' hwe => unitLikeLoop_shift henv ih f d' hpd' hwe) hpd hww
     cases w with
@@ -939,18 +947,18 @@ private theorem unitLikeLoop_shift (henv : EnvWF env)
     | _ => exact hS
 
 private theorem structUnitCert_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    structUnitCert (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
+    structUnitCert r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      structUnitCert (pureFns mode eager env fuel) env d a b := by
+      structUnitCert r env d a b := by
   simp only [structUnitCert]
   refine bind_congr _ (ih.inferIO hpd hwa) ?_
   intro ta hta
-  have hwta : WScoped d ta := inferTypeIO_WScoped henv fuel hta hwa
+  have hwta : WScoped d ta := ih.wsIO hta hwa
   refine bind_congr _ (ih.whnf hpd hwta) ?_
   intro wta hwta'
-  have hwwta : WScoped d wta := whnf_WScoped henv fuel hwta' hwta
+  have hwwta : WScoped d wta := ih.wsWhnf hwta' hwta
   rw [isForallE_shiftFrom, ioNeutral_shiftFrom]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
   refine bind_congr_eq (unitLikeLoop_shift henv ih unitLikeFuel d hpd hwwta) ?_
@@ -958,33 +966,33 @@ private theorem structUnitCert_shift (henv : EnvWF env)
   refine ite_congr' (fun _ => ?_) (fun _ => rfl)
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
-  have hwtb : WScoped d tb := inferTypeIO_WScoped henv fuel htb hwb
+  have hwtb : WScoped d tb := ih.wsIO htb hwb
   refine bind_congr _ (ih.whnf hpd hwtb) ?_
   intro wtb hwtb'
   rw [isForallE_shiftFrom, ioNeutral_shiftFrom]
   exact ite_congr' (fun _ => rfl)
-    (fun _ => ih.defeq hpd hwwta (whnf_WScoped henv fuel hwtb' hwtb))
-private theorem etaCert_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d)
+    (fun _ => ih.defeq hpd hwwta (ih.wsWhnf hwtb' hwtb))
+private theorem etaCert_shift (_henv : EnvWF env)
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d)
     {ty₁ body₁ : Expr} {b : Expr}
     (hwty₁ : WScoped d ty₁) (hwbody₁ : WScoped d body₁)
     (hwb : WScoped d b) :
-    etaCert mode (pureFns mode eager env fuel) env (d + 1) (shiftFrom p ty₁)
+    etaCert mode r env (d + 1) (shiftFrom p ty₁)
         (shiftFrom p body₁) (shiftFrom p b) =
-      etaCert mode (pureFns mode eager env fuel) env d ty₁ body₁ b := by
+      etaCert mode r env d ty₁ body₁ b := by
   simp only [etaCert]
   rw [ioNeutral_shiftFrom]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
-  have hwtb : WScoped d tb := inferTypeIO_WScoped henv fuel htb hwb
+  have hwtb : WScoped d tb := ih.wsIO htb hwb
   refine bind_congr _ (ih.whnf hpd hwtb) ?_
   intro wtb hwtb'
   cases wtb <;> try rfl
   case fvar => rw [shiftFrom_fvar]
   case forallE ty₂ body₂ =>
     have hwPi : WScoped d (Expr.forallE ty₂ body₂) :=
-      whnf_WScoped henv fuel hwtb' hwtb
+      ih.wsWhnf hwtb' hwtb
     simp only [WScoped] at hwPi
     simp only [shiftFrom]
     refine bind_congr_eq (ih.defeq hpd hwPi.1 hwty₁) ?_
@@ -1008,7 +1016,7 @@ private theorem etaCert_shift (henv : EnvWF env)
     rw [shiftFrom_instantiate1 hpd] at hi
     refine bind_congr _ hi ?_
     intro t₁ ht₁
-    have hwt₁ : WScoped (d + 1) t₁ := inferTypeCore_WScoped henv fuel ht₁ hwb₁
+    have hwt₁ : WScoped (d + 1) t₁ := ih.wsInfer ht₁ hwb₁
     have hcod : WScoped (d + 1) (body₂.instantiate1 (.fvar d ty₁)) :=
       WScoped.instantiate1 hwty₁ 0 hwPi.2
     have hde := ih.defeq (p := p) (d := d + 1) (by omega) hwt₁ hcod
@@ -1020,21 +1028,21 @@ private theorem etaCert_shift (henv : EnvWF env)
 /-- The hoisted `Prop`-branch test (task #168): the fast arm reads
 head symbols only, which the shift preserves (`notProofFast_shiftFrom`);
 the slow branch is `proofIrrel_shift`'s `Prop` branch. -/
-private theorem propIrrel_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+private theorem propIrrel_shift (_henv : EnvWF env)
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    propIrrel (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
+    propIrrel r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      propIrrel (pureFns mode eager env fuel) env d a b := by
+      propIrrel r env d a b := by
   simp only [propIrrel, notProofFast_shiftFrom, isProofFast_shiftFrom]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
   refine bind_congr _ (ih.inferIO hpd hwa) ?_
   intro ta hta
-  have hwta : WScoped d ta := inferTypeIO_WScoped henv fuel hta hwa
+  have hwta : WScoped d ta := ih.wsIO hta hwa
   refine bind_congr _ (ih.inferIO hpd hwta) ?_
   intro tta htta
-  have hwtta : WScoped d tta := inferTypeIO_WScoped henv fuel htta hwta
+  have hwtta : WScoped d tta := ih.wsIO htta hwta
   refine bind_congr _ (ih.whnf hpd hwtta) ?_
   intro w _
   cases w <;> try rfl
@@ -1044,10 +1052,10 @@ private theorem propIrrel_shift (henv : EnvWF env)
   intro okA _
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
-  have hwtb : WScoped d tb := inferTypeIO_WScoped henv fuel htb hwb
+  have hwtb : WScoped d tb := ih.wsIO htb hwb
   refine bind_congr _ (ih.inferIO hpd hwtb) ?_
   intro ttb httb
-  have hwttb : WScoped d ttb := inferTypeIO_WScoped henv fuel httb hwtb
+  have hwttb : WScoped d ttb := ih.wsIO httb hwtb
   refine bind_congr _ (ih.whnf hpd hwttb) ?_
   intro w' _
   cases w' <;> try rfl
@@ -1059,11 +1067,11 @@ private theorem projCertAt_shift {p : Nat} (v : Bool) (c : Name) (args : List Ex
   simp only [projCertAt, projCert, teleArityOk, List.length_map]
 
 private theorem majorToCtor_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) (recName : Name) (isK : Bool)
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) (recName : Name) (isK : Bool)
     (rules : List RecRule) {major : Expr} (hwmaj : WScoped d major) :
-    majorToCtor mode (pureFns mode eager env fuel) env (d + 1) recName isK rules
+    majorToCtor mode r env (d + 1) recName isK rules
         (shiftFrom p major) =
-      (majorToCtor mode (pureFns mode eager env fuel) env d recName isK rules major).map
+      (majorToCtor mode r env d recName isK rules major).map
         (shiftFrom p) := by
   simp only [majorToCtor]
   rw [isCtorApp_shiftFrom]
@@ -1092,11 +1100,11 @@ private theorem majorToCtor_shift (henv : EnvWF env)
             refine bind_rel _ _ (ih.inferIO hpd hwmaj) ?_
             intro tmaj₀ htmaj₀
             have hwtmaj₀ : WScoped d tmaj₀ :=
-              inferTypeIO_WScoped henv fuel htmaj₀ hwmaj
+              ih.wsIO htmaj₀ hwmaj
             refine bind_rel _ _ (ih.whnf hpd hwtmaj₀) ?_
             intro tmaj htmaj
             have hwtmaj : WScoped d tmaj :=
-              whnf_WScoped henv fuel htmaj hwtmaj₀
+              ih.wsWhnf htmaj hwtmaj₀
             rw [getAppFn_shiftFrom]
             cases hfn : tmaj.getAppFn <;> try rfl
             case fvar => rw [shiftFrom_fvar]; rfl
@@ -1123,7 +1131,7 @@ private theorem majorToCtor_shift (henv : EnvWF env)
             refine bind_rel _ _ (ih.inferIO hpd hwfab) ?_
             intro tfab htfab
             have hwtfab : WScoped d tfab :=
-              inferTypeIO_WScoped henv fuel htfab hwfab
+              ih.wsIO htfab hwfab
             refine bind_rel_eq _ (ih.defeq hpd hwtmaj hwtfab) ?_
             intro bde _
             refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
@@ -1145,11 +1153,11 @@ private theorem majorToCtor_shift (henv : EnvWF env)
               refine bind_rel _ _ (ih.inferIO hpd hwmaj) ?_
               intro tmaj₀ htmaj₀
               have hwtmaj₀ : WScoped d tmaj₀ :=
-                inferTypeIO_WScoped henv fuel htmaj₀ hwmaj
+                ih.wsIO htmaj₀ hwmaj
               refine bind_rel _ _ (ih.whnf hpd hwtmaj₀) ?_
               intro tmaj htmaj
               have hwtmaj : WScoped d tmaj :=
-                whnf_WScoped henv fuel htmaj hwtmaj₀
+                ih.wsWhnf htmaj hwtmaj₀
               rw [getAppFn_shiftFrom]
               cases hfn : tmaj.getAppFn <;> try rfl
               case fvar => rw [shiftFrom_fvar]; rfl
@@ -1193,11 +1201,11 @@ private theorem majorToCtor_shift (henv : EnvWF env)
               refine bind_rel _ _ (ih.inferIO hpd hwmaj) ?_
               intro tmaj₀ htmaj₀
               have hwtmaj₀ : WScoped d tmaj₀ :=
-                inferTypeIO_WScoped henv fuel htmaj₀ hwmaj
+                ih.wsIO htmaj₀ hwmaj
               refine bind_rel _ _ (ih.whnf hpd hwtmaj₀) ?_
               intro tmaj htmaj
               have hwtmaj : WScoped d tmaj :=
-                whnf_WScoped henv fuel htmaj hwtmaj₀
+                ih.wsWhnf htmaj hwtmaj₀
               rw [getAppFn_shiftFrom]
               cases hfn : tmaj.getAppFn <;> try rfl
               case fvar => rw [shiftFrom_fvar]; rfl
@@ -1241,7 +1249,7 @@ private theorem majorToCtor_shift (henv : EnvWF env)
               refine bind_rel _ _ (ih.inferIO hpd hwfab) ?_
               intro tfab htfab
               have hwtfab : WScoped d tfab :=
-                inferTypeIO_WScoped henv fuel htfab hwfab
+                ih.wsIO htfab hwfab
               refine bind_rel_eq _ (ih.defeq hpd hwtmaj hwtfab) ?_
               intro bde _
               refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
@@ -1255,22 +1263,22 @@ private theorem majorToCtor_shift (henv : EnvWF env)
 
 /-- The scoping of an iota reduct (the `iotaRec` slice of the
 `whnfPres_WScoped` proof, factored for the bisimulation). -/
-theorem iotaRec_WScoped (henv : EnvWF env)
+theorem iotaRec_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
     {d : Nat} {e e'' : Expr}
-    (h : iotaRec mode (pureFns mode eager env fuel) env d e = .ok (some e''))
+    (h : iotaRec mode r env d e = .ok (some e''))
     (hw : WScoped d e) : WScoped d e'' := by
   obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj,
-    cvj, cnP, cnF, induct, r, hfn, hfc, hlen, -, hprep,
+    cvj, cnP, cnF, induct, rl, hfn, hfc, hlen, -, hprep,
     hmfn, hfj,
     hrule,
     hml, hlev, hpeq, hmcerts, -, rfl⟩ :=
     iotaRec_inv h
   have hargs : ∀ x, x ∈ e.getAppArgs → WScoped d x :=
     fun x hx => hw.getAppArgs x hx
-  have hrf : r.rhs.hasFvar = false := by
+  have hrf : rl.rhs.hasFvar = false := by
     obtain ⟨-, -, -, -, -, hrules⟩ := henv.consts _ (Env.find?_mem hfc)
-    exact (hrules cv mI rP isK rules rfl r (List.mem_of_find?_eq_some hrule)).1
-  have hmajw : WScoped d major := prepareMajorFueled_WScoped henv hprep
+    exact (hrules cv mI rP isK rules rfl rl (List.mem_of_find?_eq_some hrule)).1
+  have hmajw : WScoped d major := prepareMajor_WScoped hs.wsWhnf hprep
     (hargs _ (getD_mem (by omega)))
   refine RecRule.iotaReduct_WScoped hrf ?_
   intro x hx
@@ -1281,12 +1289,12 @@ theorem iotaRec_WScoped (henv : EnvWF env)
 /-- Shifting commutes with the literal-major conversion (the string
 branch reduces a closed term, invariant under shifting). -/
 private theorem litMajorToCtor_shift (_henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) :
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) :
     ∀ {e : Expr}, WScoped d e →
-    litMajorToCtor (pureFns mode eager env fuel) env (d + 1) (shiftFrom p e) =
-      (litMajorToCtor (pureFns mode eager env fuel) env d e).map (shiftFrom p)
+    litMajorToCtor r env (d + 1) (shiftFrom p e) =
+      (litMajorToCtor r env d e).map (shiftFrom p)
   | .lit (.strVal s), _ => by
-    show litMajorToCtor (pureFns mode eager env fuel) env (d + 1) (.lit (.strVal s)) = _
+    show litMajorToCtor r env (d + 1) (.lit (.strVal s)) = _
     simp only [litMajorToCtor]
     split
     · have hres := ih.whnf (p := p) hpd (strLitToConstructor_WScoped s d)
@@ -1314,7 +1322,7 @@ private theorem litMajorToCtor_shift (_henv : EnvWF env)
     show pure (litToCtorIfNat env (.fvar (shiftIdx p idx) (shiftTy p idx ty))) = _
     rw [show (litToCtorIfNat env (.fvar (shiftIdx p idx) (shiftTy p idx ty))) =
       .fvar (shiftIdx p idx) (shiftTy p idx ty) from rfl]
-    rw [show (litMajorToCtor (pureFns mode eager env fuel) env d (.fvar idx ty)) =
+    rw [show (litMajorToCtor r env d (.fvar idx ty)) =
       pure (.fvar idx ty) from rfl]
     rw [show (Except.map (shiftFrom p) (pure (Expr.fvar idx ty)) :
         CheckM Expr) = pure (shiftFrom p (.fvar idx ty)) from rfl]
@@ -1343,12 +1351,12 @@ private theorem litMajorToCtor_shift (_henv : EnvWF env)
 /-- Shifting commutes with the projection-scrutinee literal conversion
 (the string branch reduces a closed term, invariant under shifting). -/
 private theorem projLitToCtor_shift (_henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) :
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) :
     ∀ {e : Expr}, WScoped d e →
-    projLitToCtor (pureFns mode eager env fuel) env (d + 1) (shiftFrom p e) =
-      (projLitToCtor (pureFns mode eager env fuel) env d e).map (shiftFrom p)
+    projLitToCtor r env (d + 1) (shiftFrom p e) =
+      (projLitToCtor r env d e).map (shiftFrom p)
   | .lit (.strVal s), _ => by
-    show projLitToCtor (pureFns mode eager env fuel) env (d + 1) (.lit (.strVal s)) = _
+    show projLitToCtor r env (d + 1) (.lit (.strVal s)) = _
     simp only [projLitToCtor]
     split
     · have hres := ih.whnf (p := p) hpd (strLitToConstructor_WScoped s d)
@@ -1362,7 +1370,7 @@ private theorem projLitToCtor_shift (_henv : EnvWF env)
   | .fvar idx ty, _ => by
     rw [shiftFrom_fvar]
     show pure (Expr.fvar (shiftIdx p idx) (shiftTy p idx ty)) = _
-    rw [show (projLitToCtor (pureFns mode eager env fuel) env d (.fvar idx ty)) =
+    rw [show (projLitToCtor r env d (.fvar idx ty)) =
       pure (.fvar idx ty) from rfl]
     rw [show (Except.map (shiftFrom p) (pure (Expr.fvar idx ty)) :
         CheckM Expr) = pure (shiftFrom p (.fvar idx ty)) from rfl]
@@ -1375,18 +1383,18 @@ private theorem projLitToCtor_shift (_henv : EnvWF env)
 
 /-- The projection rule commutes with the shift. -/
 private theorem reduceProjCore_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {sn : Name} {i : Nat}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {sn : Name} {i : Nat}
     {c : Expr} (hw : WScoped d c) :
-    reduceProjCore mode (pureFns mode eager env fuel) env (d + 1) sn i (shiftFrom p c) =
-      (reduceProjCore mode (pureFns mode eager env fuel) env d sn i c).map
+    reduceProjCore mode r env (d + 1) sn i (shiftFrom p c) =
+      (reduceProjCore mode r env d sn i c).map
         (Option.map (shiftFrom p)) := by
   unfold reduceProjCore
   refine bind_rel _ _ (projLitToCtor_shift henv ih hpd hw) ?_
   intro e₃ he₃
   have hwe₃ : WScoped d e₃ := by
-    rcases projLitToCtorFueled_inv he₃ with rfl | ⟨s, -, -, hred⟩
+    rcases projLitToCtor_inv he₃ with rfl | ⟨s, -, -, hred⟩
     · exact hw
-    · exact whnf_WScoped henv fuel hred (strLitToConstructor_WScoped s d)
+    · exact ih.wsWhnf hred (strLitToConstructor_WScoped s d)
   cases hfp : env.findProj? sn i with
   | none => rfl
   | some entry =>
@@ -1403,13 +1411,13 @@ private theorem reduceProjCore_shift (henv : EnvWF env)
     simp only [pure, Except.pure, map_ok, Option.map_some]
     rw [getD_map_shiftFrom]
 private theorem iotaIndexOk_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d)
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d)
     {mI rP cnP : Nat} {tyCtor : Expr} (htel : tyCtor.hasFvar = false)
     {margs idx : List Expr} (hwm : ∀ x ∈ margs, WScoped d x)
     (hwi : ∀ x ∈ idx, WScoped d x) :
-    iotaIndexOk (pureFns mode eager env fuel) env (d + 1) mI rP cnP tyCtor
+    iotaIndexOk r env (d + 1) mI rP cnP tyCtor
         (margs.map (shiftFrom p)) (idx.map (shiftFrom p)) =
-      iotaIndexOk (pureFns mode eager env fuel) env d mI rP cnP tyCtor margs idx := by
+      iotaIndexOk r env d mI rP cnP tyCtor margs idx := by
   by_cases hmr : mI = rP
   · simp only [iotaIndexOk, ite_eq_left hmr]
   · simp only [iotaIndexOk, ite_eq_right hmr]
@@ -1435,11 +1443,11 @@ private theorem isStrLit_shiftFrom {p : Nat} {e : Expr} :
 
 /-- The major chain commutes with the shift, in either order. -/
 private theorem prepareMajor_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) (recName : Name) (isK : Bool)
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) (recName : Name) (isK : Bool)
     (rules : List RecRule) {major : Expr} (hwmaj : WScoped d major) :
-    prepareMajor mode (pureFns mode eager env fuel) env (d + 1) recName isK rules
+    prepareMajor mode r env (d + 1) recName isK rules
         (shiftFrom p major) =
-      (prepareMajor mode (pureFns mode eager env fuel) env d recName isK rules major).map
+      (prepareMajor mode r env d recName isK rules major).map
         (shiftFrom p) := by
   simp only [prepareMajor]
   by_cases hk : isK = true
@@ -1459,27 +1467,27 @@ private theorem prepareMajor_shift (henv : EnvWF env)
         (if (isCtorApp env (shiftFrom p mE) && !(shiftFrom p mE).isNatSuccApp) = true then
             pure (shiftFrom p mE)
           else do
-            let major₀ ← (pureFns mode eager env fuel).whnf (d + 1) (shiftFrom p mE)
-            let major₁ ← litMajorToCtor (pureFns mode eager env fuel) env (d + 1) major₀
-            majorToCtor mode (pureFns mode eager env fuel) env (d + 1) recName isK rules major₁) =
+            let major₀ ← r.whnf (d + 1) (shiftFrom p mE)
+            let major₁ ← litMajorToCtor r env (d + 1) major₀
+            majorToCtor mode r env (d + 1) recName isK rules major₁) =
           (if (isCtorApp env mE && !mE.isNatSuccApp) = true then pure mE
             else do
-              let major₀ ← (pureFns mode eager env fuel).whnf d mE
-              let major₁ ← litMajorToCtor (pureFns mode eager env fuel) env d major₀
-              majorToCtor mode (pureFns mode eager env fuel) env d recName isK rules major₁).map
+              let major₀ ← r.whnf d mE
+              let major₁ ← litMajorToCtor r env d major₀
+              majorToCtor mode r env d recName isK rules major₁).map
             (shiftFrom p) := by
       intro mE hwE
       rw [isCtorApp_shiftFrom, isNatSuccApp_shiftFrom]
       refine ite_rel _ (fun _ => rfl) (fun _ => ?_)
       refine bind_rel _ _ (ih.whnf hpd hwE) ?_
       intro m₀ hm₀
-      have hw₀ : WScoped d m₀ := whnf_WScoped henv fuel hm₀ hwE
+      have hw₀ : WScoped d m₀ := ih.wsWhnf hm₀ hwE
       refine bind_rel _ _ (litMajorToCtor_shift henv ih hpd hw₀) ?_
       intro m₁ hm₁
       have hw₁ : WScoped d m₁ := by
-        rcases litMajorToCtorFueled_inv hm₁ with rfl | ⟨s, -, -, hred⟩
+        rcases litMajorToCtor_inv hm₁ with rfl | ⟨s, -, -, hred⟩
         · exact litToCtorIfNat_WScoped hw₀
-        · exact whnf_WScoped henv fuel hred (strLitToConstructor_WScoped s d)
+        · exact ih.wsWhnf hred (strLitToConstructor_WScoped s d)
       exact majorToCtor_shift henv ih hpd recName isK rules hw₁
     by_cases hs : major.isStrLit = true
     · rw [ite_eq_left hs, ite_eq_left hs]
@@ -1494,10 +1502,10 @@ private theorem prepareMajor_shift (henv : EnvWF env)
       exact tail hw₁
 
 private theorem iotaRec_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {e : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
     (hwe : WScoped d e) :
-    iotaRec mode (pureFns mode eager env fuel) env (d + 1) (shiftFrom p e) =
-      (iotaRec mode (pureFns mode eager env fuel) env d e).map
+    iotaRec mode r env (d + 1) (shiftFrom p e) =
+      (iotaRec mode r env d e).map
         (Option.map (shiftFrom p)) := by
   simp only [iotaRec]
   rw [getAppFn_shiftFrom]
@@ -1518,7 +1526,7 @@ private theorem iotaRec_shift (henv : EnvWF env)
       wscoped_getD (fun x hx => hwe.getAppArgs x hx) _
     refine bind_rel _ _ (prepareMajor_shift henv ih hpd c isK rules hwgd) ?_
     intro major hmaj
-    have hwmaj : WScoped d major := prepareMajorFueled_WScoped henv hmaj hwgd
+    have hwmaj : WScoped d major := prepareMajor_WScoped ih.wsWhnf hmaj hwgd
     rw [getAppFn_shiftFrom]
     cases hmfn : major.getAppFn <;> try rfl
     case fvar => rw [shiftFrom_fvar]; rfl
@@ -1626,9 +1634,8 @@ private theorem iotaRec_shift (henv : EnvWF env)
 /-! ## The body step lemmas -/
 
 private theorem whnfCore_step (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) : WhnfCoreShift mode eager env (fuel + 1) := by
+    (ih : ShiftClaims r) : WhnfCoreShift (whnfCoreBody mode r env) := by
   intro c p d hpd e hw
-  rw [whnfCore_succ, whnfCore_succ]
   match e with
   | .bvar i => rfl
   | .sort u => rfl
@@ -1642,14 +1649,13 @@ private theorem whnfCore_step (henv : EnvWF env)
   | .letE ty v body =>
     -- ζ: the body at the value
     simp only [WScoped] at hw
-    show whnfCoreBody mode (pureFns mode eager env fuel) env c (d + 1)
+    show whnfCoreBody mode r env c (d + 1)
         (.letE (shiftFrom p ty) (shiftFrom p v) (shiftFrom p body)) =
-      (whnfCoreBody mode (pureFns mode eager env fuel) env c d (.letE ty v body)).map
+      (whnfCoreBody mode r env c d (.letE ty v body)).map
         (shiftFrom p)
     simp only [whnfCoreBody]
     have h := ih.whnfCore (c := c) hpd (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
     rw [shiftFrom_instantiate1_gen] at h
-    simp only [whnfCore_def]
     exact h
   | .app f a =>
     simp only [WScoped] at hw
@@ -1657,16 +1663,16 @@ private theorem whnfCore_step (henv : EnvWF env)
     simp only [whnfCoreBody]
     refine bind_rel _ _ (ih.whnfCore hpd hw.1) ?_
     intro f' hf'
-    have hwf' : WScoped d f' := whnfCore_WScoped henv fuel hf' hw.1
+    have hwf' : WScoped d f' := ih.wsCore hf' hw.1
     have hiota : ∀ (f'' : Expr), WScoped d f'' →
-        (iotaRec mode (pureFns mode eager env fuel) env (d + 1)
+        (iotaRec mode r env (d + 1)
             (.app (shiftFrom p f'') (shiftFrom p a)) >>= fun o =>
           match o with
-          | some e'' => (pureFns mode eager env fuel).whnfCore c (d + 1) e''
+          | some e'' => r.whnfCore c (d + 1) e''
           | none => pure (.app (shiftFrom p f'') (shiftFrom p a))) =
-        ((iotaRec mode (pureFns mode eager env fuel) env d (.app f'' a) >>= fun o =>
+        ((iotaRec mode r env d (.app f'' a) >>= fun o =>
           match o with
-          | some e'' => (pureFns mode eager env fuel).whnfCore c d e''
+          | some e'' => r.whnfCore c d e''
           | none => pure (.app f'' a)).map (shiftFrom p)) := by
       intro f'' hwf''
       have hwapp : WScoped d (Expr.app f'' a) := by
@@ -1676,7 +1682,7 @@ private theorem whnfCore_step (henv : EnvWF env)
       cases o with
       | none => rfl
       | some e'' =>
-        exact ih.whnfCore hpd (iotaRec_WScoped henv ho hwapp)
+        exact ih.whnfCore hpd (iotaRec_WScoped henv ih.toScoped ho hwapp)
     cases f' with
     | lam ty₁ body₁ =>
       simp only [WScoped] at hwf'
@@ -1685,7 +1691,6 @@ private theorem whnfCore_step (henv : EnvWF env)
       have h := ih.whnfCore (c := c) hpd
         (WScoped.instantiate1_gen hw.2 0 hwf'.2)
       rw [shiftFrom_instantiate1_gen] at h
-      simp only [whnfCore_def]
       exact h
     | bvar i => exact hiota _ hwf'
     | fvar idx ty =>
@@ -1701,15 +1706,15 @@ private theorem whnfCore_step (henv : EnvWF env)
     | app f'' a'' => exact hiota _ hwf'
   | .proj sn i pe =>
     simp only [WScoped] at hw
-    show whnfCoreBody mode (pureFns mode eager env fuel) env c (d + 1)
+    show whnfCoreBody mode r env c (d + 1)
         (.proj sn i (shiftFrom p pe)) =
-      (whnfCoreBody mode (pureFns mode eager env fuel) env c d (.proj sn i pe)).map
+      (whnfCoreBody mode r env c d (.proj sn i pe)).map
         (shiftFrom p)
     cases c
     · simp only [whnfCoreBody, Bool.false_eq_true, ↓reduceIte]
       refine bind_rel (shiftFrom p) _ (ih.whnf hpd hw) ?_
       intro e₂ he₂
-      have hwe₂ : WScoped d e₂ := whnf_WScoped henv fuel he₂ hw
+      have hwe₂ : WScoped d e₂ := ih.wsWhnf he₂ hw
       refine bind_rel _ _ (reduceProjCore_shift henv ih hpd hwe₂) ?_
       intro o ho
       cases o with
@@ -1717,12 +1722,12 @@ private theorem whnfCore_step (henv : EnvWF env)
       | some m =>
         simp only [Option.map_some]
         exact ih.whnfCore hpd (reduceProjCore_pres (WScoped d)
-          (fun hx => hx.getAppArgs) (fun h hx => whnf_WScoped henv fuel h hx)
+          (fun hx => hx.getAppArgs) (fun h hx => ih.wsWhnf h hx)
           (fun s _ => strLitToConstructor_WScoped s d) ho hwe₂)
     · simp only [whnfCoreBody, ↓reduceIte]
       refine bind_rel (shiftFrom p) _ (ih.whnfCore hpd hw) ?_
       intro e₂ he₂
-      have hwe₂ : WScoped d e₂ := whnfCore_WScoped henv fuel he₂ hw
+      have hwe₂ : WScoped d e₂ := ih.wsCore he₂ hw
       refine bind_rel _ _ (reduceProjCore_shift henv ih hpd hwe₂) ?_
       intro o ho
       cases o with
@@ -1730,7 +1735,7 @@ private theorem whnfCore_step (henv : EnvWF env)
       | some m =>
         simp only [Option.map_some]
         exact ih.whnfCore hpd (reduceProjCore_pres (WScoped d)
-          (fun hx => hx.getAppArgs) (fun h hx => whnf_WScoped henv fuel h hx)
+          (fun hx => hx.getAppArgs) (fun h hx => ih.wsWhnf h hx)
           (fun s _ => strLitToConstructor_WScoped s d) ho hwe₂)
 
 
@@ -1745,28 +1750,26 @@ private theorem recEtaPartial_shiftFrom {env : Env} (p : Nat) (e : Expr) :
   case fvar => rw [shiftFrom_fvar]
 
 /-- The scoping of the reduced η-expansion (task #632). -/
-theorem recEtaTele_WScoped (henv : EnvWF env) :
+theorem recEtaTele_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r) :
     ∀ (k d : Nat) {f T e : Expr},
-      recEtaTeleFueled mode eager env fuel k d f T = .ok (some e) →
+      recEtaTele mode r env k d f T = .ok (some e) →
       WScoped d f → WScoped d T → WScoped d e
-  | 0, _, _, _, _, h, hwf, _ => iotaRec_WScoped henv (recEtaTele_zero_inv h).1 hwf
+  | 0, _, _, _, _, h, hwf, _ => iotaRec_WScoped henv hs (recEtaTele_zero_inv h).1 hwf
   | k + 1, d, f, T, _, h, hwf, hwT => by
     obtain ⟨dom, body, e', hw, hr, rfl⟩ := recEtaTele_succ_inv h
-    have hwW := whnf_WScoped henv fuel hw hwT
+    have hwW := hs.wsWhnf hw hwT
     simp only [WScoped] at hwW
-    have h' := recEtaTele_WScoped henv k (d + 1) hr
+    have h' := recEtaTele_WScoped henv hs k (d + 1) hr
       (by simp only [WScoped]; exact ⟨hwf.mono (Nat.le_succ d), Nat.lt_succ_self d, hwW.1⟩)
       (WScoped.instantiate1 hwW.1 0 hwW.2)
     simp only [WScoped]
     exact ⟨hwW.1, WScoped.abstract1 0 h'⟩
 
 private theorem recEtaTele_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p : Nat} :
+    (ih : ShiftClaims r) {p : Nat} :
     ∀ (k d : Nat) {f T : Expr}, p ≤ d → WScoped d f → WScoped d T →
-      recEtaTele mode (pureFns mode eager env fuel) env k (d + 1) (shiftFrom p f)
-          (shiftFrom p T) =
-        (recEtaTele mode (pureFns mode eager env fuel) env k d f T).map
-          (Option.map (shiftFrom p))
+      recEtaTele mode r env k (d + 1) (shiftFrom p f) (shiftFrom p T) =
+        (recEtaTele mode r env k d f T).map (Option.map (shiftFrom p))
   | 0, d, f, T, hpd, hwf, hwT => by
     simp only [recEtaTele]
     refine bind_rel _ _ (iotaRec_shift henv ih hpd hwf) ?_
@@ -1774,13 +1777,13 @@ private theorem recEtaTele_shift (henv : EnvWF env)
     cases o with
     | none => rfl
     | some e =>
-      have hwe : WScoped d e := iotaRec_WScoped henv ho hwf
+      have hwe : WScoped d e := iotaRec_WScoped henv ih.toScoped ho hwf
       dsimp only [Option.map]
       by_cases hv : mode.verifiedChecks = true
       · simp only [hv, ↓reduceIte]
         refine bind_rel _ _ (ih.infer hpd hwe) ?_
         intro te hte
-        have hwte : WScoped d te := inferTypeCore_WScoped henv fuel hte hwe
+        have hwte : WScoped d te := ih.wsInfer hte hwe
         refine bind_rel_eq _ (ih.defeq hpd hwte hwT) ?_
         intro v _
         cases v <;> rfl
@@ -1790,7 +1793,7 @@ private theorem recEtaTele_shift (henv : EnvWF env)
     simp only [recEtaTele]
     refine bind_rel _ _ (ih.whnf hpd hwT) ?_
     intro w hw
-    have hwW := whnf_WScoped henv fuel hw hwT
+    have hwW := ih.wsWhnf hw hwT
     cases w with
     | forallE dom body =>
       simp only [WScoped] at hwW
@@ -1813,11 +1816,10 @@ private theorem recEtaTele_shift (henv : EnvWF env)
     | _ => rfl
 
 private theorem recEtaCert_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    recEtaCert mode (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
-        (shiftFrom p b) =
-      recEtaCert mode (pureFns mode eager env fuel) env d a b := by
+    recEtaCert mode r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      recEtaCert mode r env d a b := by
   simp only [recEtaCert]
   rw [ioNeutral_shiftFrom, recEtaPartial_shiftFrom]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
@@ -1827,19 +1829,18 @@ private theorem recEtaCert_shift (henv : EnvWF env)
   dsimp only
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
-  have hwtb : WScoped d tb := inferTypeIO_WScoped henv fuel htb hwb
+  have hwtb : WScoped d tb := ih.wsIO htb hwb
   refine bind_congr _ (recEtaTele_shift henv ih k d hpd hwb hwtb) ?_
   intro o ho
   cases o with
   | none => rfl
-  | some lam => exact ih.defeq hpd hwa (recEtaTele_WScoped henv k d ho hwb hwtb)
+  | some lam => exact ih.defeq hpd hwa (recEtaTele_WScoped henv ih.toScoped k d ho hwb hwtb)
 
 private theorem stuckIrrel_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    stuckIrrel mode (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
-        (shiftFrom p b) =
-      stuckIrrel mode (pureFns mode eager env fuel) env d a b := by
+    stuckIrrel mode r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      stuckIrrel mode r env d a b := by
   simp only [stuckIrrel]
   refine bind_congr_eq (recEtaCert_shift henv ih hpd hwa hwb) ?_
   intro b₁ _
@@ -1860,12 +1861,12 @@ private theorem stuckIrrel_shift (henv : EnvWF env)
 
 /-- The reduction *loop* commutes with the shift, by induction on its
 own step budget (task #106); the per-step head normalization comes
-from the knot hypothesis `ih`. -/
+from the record's claims `ih`. -/
 theorem whnfLoop_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) :
+    (ih : ShiftClaims r) :
     ∀ (n : Nat) {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
-      whnfLoop (pureFns mode eager env fuel) env (d + 1) n (shiftFrom p e) =
-        (whnfLoop (pureFns mode eager env fuel) env d n e).map (shiftFrom p) := by
+      whnfLoop r env (d + 1) n (shiftFrom p e) =
+        (whnfLoop r env d n e).map (shiftFrom p) := by
   intro n
   induction n with
   | zero => intro p d hpd e hw; rfl
@@ -1874,7 +1875,7 @@ theorem whnfLoop_shift (henv : EnvWF env)
   simp only [whnfLoop, whnfStep]
   refine bind_rel _ _ (ih.whnfCore hpd hw) ?_
   intro e₁ he₁
-  have hwe₁ : WScoped d e₁ := whnfCore_WScoped henv fuel he₁ hw
+  have hwe₁ : WScoped d e₁ := ih.wsCore he₁ hw
   refine bind_rel _ _ (reduceNat_shift henv ih hpd hwe₁) ?_
   intro o ho
   cases o with
@@ -1896,34 +1897,32 @@ theorem whnfLoop_shift (henv : EnvWF env)
       exact ihN hpd (unfoldDefinition_WScoped henv hu hwe₁)
 
 private theorem whnf_step (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) : WhnfShift mode eager env (fuel + 1) := by
+    (ih : ShiftClaims r) : ExprShift (whnfBody r env) := by
   intro p d hpd e hw
-  rw [whnf_succ, whnf_succ]
   exact whnfLoop_shift henv ih whnfLoopFuel hpd hw
 
 private theorem infer_step (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) : InferShift mode eager env (fuel + 1) := by
+    (ih : ShiftClaims r) : ExprShift (inferBody r env) := by
   intro p d hpd e hw
-  rw [inferTypeCore_succ, inferTypeCore_succ]
   match e with
   | .bvar i => rfl
   | .letE ty v body =>
     -- official `infer_let`: the type's sort, the value against the
     -- type, the body at the value
     simp only [WScoped] at hw
-    show inferBody (pureFns mode eager env fuel) env (d + 1)
+    show inferBody r env (d + 1)
         (.letE (shiftFrom p ty) (shiftFrom p v) (shiftFrom p body)) =
-      (inferBody (pureFns mode eager env fuel) env d (.letE ty v body)).map
+      (inferBody r env d (.letE ty v body)).map
         (shiftFrom p)
     simp only [inferBody]
     refine bind_rel (shiftFrom p) _ (ih.infer hpd hw.1) ?_
     intro tty htty
-    have hwtty : WScoped d tty := inferTypeCore_WScoped henv fuel htty hw.1
+    have hwtty : WScoped d tty := ih.wsInfer htty hw.1
     refine bind_rel_eq _ (ensureSort_shift henv ih hpd hwtty) ?_
     intro u _
     refine bind_rel (shiftFrom p) _ (ih.infer hpd hw.2.1) ?_
     intro tv htv
-    have hwtv : WScoped d tv := inferTypeCore_WScoped henv fuel htv hw.2.1
+    have hwtv : WScoped d tv := ih.wsInfer htv hw.2.1
     refine bind_rel_eq _ (ih.defeq hpd hwtv hw.1) ?_
     intro bb _
     refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
@@ -1932,14 +1931,14 @@ private theorem infer_step (henv : EnvWF env)
     exact h
   | .sort u => rfl
   | .lit (.natVal n) =>
-    show inferBody (pureFns mode eager env fuel) env (d + 1) (.lit (.natVal n)) =
-      (inferBody (pureFns mode eager env fuel) env d (.lit (.natVal n))).map
+    show inferBody r env (d + 1) (.lit (.natVal n)) =
+      (inferBody r env d (.lit (.natVal n))).map
         (shiftFrom p)
     simp only [inferBody]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
   | .lit (.strVal str) =>
-    show inferBody (pureFns mode eager env fuel) env (d + 1) (.lit (.strVal str)) =
-      (inferBody (pureFns mode eager env fuel) env d (.lit (.strVal str))).map
+    show inferBody r env (d + 1) (.lit (.strVal str)) =
+      (inferBody r env d (.lit (.strVal str))).map
         (shiftFrom p)
     simp only [inferBody]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
@@ -1955,8 +1954,8 @@ private theorem infer_step (henv : EnvWF env)
     · simp only [shiftTy, ite_eq_right hp, pure, Except.pure, map_ok]
       rw [shiftFrom_eq_self (fvarsBelow_mono (by omega) hw.2.fvarsBelow)]
   | .const n us =>
-    show inferBody (pureFns mode eager env fuel) env (d + 1) (.const n us) =
-      (inferBody (pureFns mode eager env fuel) env d (.const n us)).map (shiftFrom p)
+    show inferBody r env (d + 1) (.const n us) =
+      (inferBody r env d (.const n us)).map (shiftFrom p)
     simp only [inferBody]
     cases hf : env.find? n with
     | none => rfl
@@ -1971,15 +1970,15 @@ private theorem infer_step (henv : EnvWF env)
         shiftFrom_eq_self_of_not_hasFvar hty]
   | .forallE ty body =>
     simp only [WScoped] at hw
-    show inferBody (pureFns mode eager env fuel) env (d + 1)
+    show inferBody r env (d + 1)
         (.forallE (shiftFrom p ty) (shiftFrom p body)) =
-      (inferBody (pureFns mode eager env fuel) env d (.forallE ty body)).map
+      (inferBody r env d (.forallE ty body)).map
         (shiftFrom p)
     simp only [inferBody]
     refine bind_rel _ _ (ih.infer hpd hw.1) ?_
     intro tty htty
     refine bind_rel _ _
-      (ih.whnf hpd (inferTypeCore_WScoped henv fuel htty hw.1)) ?_
+      (ih.whnf hpd (ih.wsInfer htty hw.1)) ?_
     intro w _
     cases w <;> try rfl
     case fvar => rw [shiftFrom_fvar]; rfl
@@ -1991,22 +1990,22 @@ private theorem infer_step (henv : EnvWF env)
     refine bind_rel _ _ hbody ?_
     intro bt hbt
     have hwbt : WScoped (d + 1) bt :=
-      inferTypeCore_WScoped henv fuel hbt hwo
+      ih.wsInfer hbt hwo
     refine bind_rel_eq _ (ensureSort_shift henv ih (p := p)
       (d := d + 1) (by omega) hwbt) ?_
     intro v _
     rfl
   | .lam ty body =>
     simp only [WScoped] at hw
-    show inferBody (pureFns mode eager env fuel) env (d + 1)
+    show inferBody r env (d + 1)
         (.lam (shiftFrom p ty) (shiftFrom p body)) =
-      (inferBody (pureFns mode eager env fuel) env d (.lam ty body)).map
+      (inferBody r env d (.lam ty body)).map
         (shiftFrom p)
     simp only [inferBody]
     refine bind_rel _ _ (ih.infer hpd hw.1) ?_
     intro tty htty
     refine bind_rel _ _
-      (ih.whnf hpd (inferTypeCore_WScoped henv fuel htty hw.1)) ?_
+      (ih.whnf hpd (ih.wsInfer htty hw.1)) ?_
     intro w _
     cases w <;> try rfl
     case fvar => rw [shiftFrom_fvar]; rfl
@@ -2018,7 +2017,7 @@ private theorem infer_step (henv : EnvWF env)
     refine bind_rel _ _ hbody ?_
     intro bt hbt
     have hwbt : WScoped (d + 1) bt :=
-      inferTypeCore_WScoped henv fuel hbt hwo
+      ih.wsInfer hbt hwo
     show pure _ = Except.map _ (pure _)
     rw [← shiftFrom_abstract1 hpd]; rfl
   | .app f a =>
@@ -2028,27 +2027,26 @@ private theorem infer_step (henv : EnvWF env)
     refine bind_rel _ _ (ih.infer hpd hw.1) ?_
     intro tf htf
     refine bind_rel _ _
-      (ih.whnf hpd (inferTypeCore_WScoped henv fuel htf hw.1)) ?_
+      (ih.whnf hpd (ih.wsInfer htf hw.1)) ?_
     intro w hww
     cases w <;> try rfl
     case fvar => rw [shiftFrom_fvar]; rfl
     case forallE ty' body' =>
     have hwPi : WScoped d (Expr.forallE ty' body') :=
-      whnf_WScoped henv fuel hww (inferTypeCore_WScoped henv fuel htf hw.1)
+      ih.wsWhnf hww (ih.wsInfer htf hw.1)
     simp only [WScoped] at hwPi
     refine bind_rel _ _ (ih.infer hpd hw.2) ?_
     intro ta hta
     -- the argument check at the argument's mode (task #353): the
     -- shift keeps an `eagerReduce _ _` argument one
-    have hdeq : defeqArg (pureFns mode eager env fuel) (d + 1) (shiftFrom p a)
+    have hdeq : defeqArg r (d + 1) (shiftFrom p a)
         (shiftFrom p ta) (shiftFrom p ty') =
-        defeqArg (pureFns mode eager env fuel) d a ta ty' := by
-      rw [defeqArg_def, defeqArg_def]
-      unfold argEager
+        defeqArg r d a ta ty' := by
+      unfold defeqArg
       rw [isEagerReduce_shiftFrom]
       split
-      · exact ih.defeqE hpd (inferTypeCore_WScoped henv fuel hta hw.2) hwPi.1
-      · exact ih.defeq hpd (inferTypeCore_WScoped henv fuel hta hw.2) hwPi.1
+      · exact ih.defeqE hpd (ih.wsInfer hta hw.2) hwPi.1
+      · exact ih.defeq hpd (ih.wsInfer hta hw.2) hwPi.1
     refine bind_rel_eq _ hdeq ?_
     intro bb _
     refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
@@ -2056,15 +2054,15 @@ private theorem infer_step (henv : EnvWF env)
     rfl
   | .proj sn i pe =>
     simp only [WScoped] at hw
-    show inferBody (pureFns mode eager env fuel) env (d + 1)
+    show inferBody r env (d + 1)
         (.proj sn i (shiftFrom p pe)) =
-      (inferBody (pureFns mode eager env fuel) env d (.proj sn i pe)).map
+      (inferBody r env d (.proj sn i pe)).map
         (shiftFrom p)
     simp only [inferBody]
     refine bind_rel _ _ (ih.infer hpd hw) ?_
     intro te hte
     refine bind_rel _ _
-      (ih.whnf hpd (inferTypeCore_WScoped henv fuel hte hw)) ?_
+      (ih.whnf hpd (ih.wsInfer hte hw)) ?_
     intro w hww
     rw [getAppFn_shiftFrom]
     cases hfn : w.getAppFn <;> try rfl
@@ -2084,49 +2082,42 @@ private theorem infer_step (henv : EnvWF env)
       have hsh := ProjEntry.typeAt_shiftFrom (p := p) henv hfp us₂ hlen pe
       -- the guard reads the entry and the levels, not the subject or
       -- the depth: one run on both sides, then the residual
-      generalize checkProjGuard (pureFns mode eager env fuel).inferIO (pureFns mode eager env fuel).whnf env entry us₂ = g
+      generalize checkProjGuard r.inferIO r.whnf env entry us₂ = g
       cases g with
       | error _ => rfl
       | ok _ =>
         rw [← hsh]
         rfl
 
-/-- The io *lane* (the leaf knot, `inferTypeCoreIO`) commutes with the
-shift (task #172 B4): `infer_step`'s walk with the io folds and the io
-scoping lemmas. -/
-private theorem inferIOCore_step (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel)
-    (ihio : ∀ {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
-      inferTypeCoreIO mode eager env fuel (d + 1) (shiftFrom p e) =
-        (inferTypeCoreIO mode eager env fuel d e).map (shiftFrom p)) :
-    ∀ {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
-      inferTypeCoreIO mode eager env (fuel + 1) (d + 1) (shiftFrom p e) =
-        (inferTypeCoreIO mode eager env (fuel + 1) d e).map (shiftFrom p) := by
+/-- The io body commutes with the shift (task #172 B4): `infer_step`'s
+walk at the io grade.  Its record is the one the io body recurses over
+(the knot's io view), whose `infer` slot is the io slot. -/
+private theorem inferIO_step (henv : EnvWF env)
+    (ih : ShiftClaims r) : ExprShift (inferBodyIO r env) := by
   intro p d hpd e hw
-  rw [inferTypeCoreIO_succ, inferTypeCoreIO_succ]
   match e with
   | .bvar i => rfl
   | .letE ty v body =>
     -- official `infer_let` at `infer_only`: the body at the value
     simp only [WScoped] at hw
-    show inferBodyIO (pureFnsIO mode eager env fuel) env (d + 1)
+    show inferBodyIO r env (d + 1)
         (.letE (shiftFrom p ty) (shiftFrom p v) (shiftFrom p body)) =
-      (inferBodyIO (pureFnsIO mode eager env fuel) env d (.letE ty v body)).map
+      (inferBodyIO r env d (.letE ty v body)).map
         (shiftFrom p)
-    simp only [inferBodyIO, inferIO_def]
-    have h := ihio hpd (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
+    simp only [inferBodyIO]
+    have h := ih.infer hpd (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
     rw [shiftFrom_instantiate1_gen] at h
     exact h
   | .sort u => rfl
   | .lit (.natVal n) =>
-    show inferBodyIO (pureFnsIO mode eager env fuel) env (d + 1) (.lit (.natVal n)) =
-      (inferBodyIO (pureFnsIO mode eager env fuel) env d (.lit (.natVal n))).map
+    show inferBodyIO r env (d + 1) (.lit (.natVal n)) =
+      (inferBodyIO r env d (.lit (.natVal n))).map
         (shiftFrom p)
     simp only [inferBodyIO]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
   | .lit (.strVal str) =>
-    show inferBodyIO (pureFnsIO mode eager env fuel) env (d + 1) (.lit (.strVal str)) =
-      (inferBodyIO (pureFnsIO mode eager env fuel) env d (.lit (.strVal str))).map
+    show inferBodyIO r env (d + 1) (.lit (.strVal str)) =
+      (inferBodyIO r env d (.lit (.strVal str))).map
         (shiftFrom p)
     simp only [inferBodyIO]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
@@ -2142,8 +2133,8 @@ private theorem inferIOCore_step (henv : EnvWF env)
     · simp only [shiftTy, ite_eq_right hp, pure, Except.pure, map_ok]
       rw [shiftFrom_eq_self (fvarsBelow_mono (by omega) hw.2.fvarsBelow)]
   | .const n us =>
-    show inferBodyIO (pureFnsIO mode eager env fuel) env (d + 1) (.const n us) =
-      (inferBodyIO (pureFnsIO mode eager env fuel) env d (.const n us)).map (shiftFrom p)
+    show inferBodyIO r env (d + 1) (.const n us) =
+      (inferBodyIO r env d (.const n us)).map (shiftFrom p)
     simp only [inferBodyIO]
     cases hf : env.find? n with
     | none => rfl
@@ -2158,65 +2149,63 @@ private theorem inferIOCore_step (henv : EnvWF env)
         shiftFrom_eq_self_of_not_hasFvar hty]
   | .forallE ty body =>
     simp only [WScoped] at hw
-    show inferBodyIO (pureFnsIO mode eager env fuel) env (d + 1)
+    show inferBodyIO r env (d + 1)
         (.forallE (shiftFrom p ty) (shiftFrom p body)) =
-      (inferBodyIO (pureFnsIO mode eager env fuel) env d (.forallE ty body)).map
+      (inferBodyIO r env d (.forallE ty body)).map
         (shiftFrom p)
-    simp only [inferBodyIO, inferIO_def,
-      pureFnsIO_whnf, ensureSortIO_def]
-    refine bind_rel _ _ (ihio hpd hw.1) ?_
+    simp only [inferBodyIO]
+    refine bind_rel _ _ (ih.infer hpd hw.1) ?_
     intro tty htty
     refine bind_rel _ _
-      (ih.whnf hpd (inferTypeCoreIO_WScoped henv fuel htty hw.1)) ?_
+      (ih.whnf hpd (ih.wsInfer htty hw.1)) ?_
     intro w _
     cases w <;> try rfl
     case fvar => rw [shiftFrom_fvar]; rfl
     case sort u =>
     have hwo : WScoped (d + 1) (body.instantiate1 (.fvar d ty)) :=
       WScoped.instantiate1 hw.1 0 hw.2
-    have hbody := ihio (p := p) (d := d + 1) (by omega) hwo
+    have hbody := ih.infer (p := p) (d := d + 1) (by omega) hwo
     rw [shiftFrom_instantiate1 hpd] at hbody
     refine bind_rel _ _ hbody ?_
     intro bt hbt
     have hwbt : WScoped (d + 1) bt :=
-      inferTypeCoreIO_WScoped henv fuel hbt hwo
+      ih.wsInfer hbt hwo
     refine bind_rel_eq _ (ensureSort_shift henv ih (p := p)
       (d := d + 1) (by omega) hwbt) ?_
     intro v _
     rfl
   | .lam ty body =>
     simp only [WScoped] at hw
-    show inferBodyIO (pureFnsIO mode eager env fuel) env (d + 1)
+    show inferBodyIO r env (d + 1)
         (.lam (shiftFrom p ty) (shiftFrom p body)) =
-      (inferBodyIO (pureFnsIO mode eager env fuel) env d (.lam ty body)).map
+      (inferBodyIO r env d (.lam ty body)).map
         (shiftFrom p)
-    simp only [inferBodyIO, inferIO_def]
+    simp only [inferBodyIO]
     -- task #168 stage 2: no domain-sort run at the io λ clause
     have hwo : WScoped (d + 1) (body.instantiate1 (.fvar d ty)) :=
       WScoped.instantiate1 hw.1 0 hw.2
-    have hbody := ihio (p := p) (d := d + 1) (by omega) hwo
+    have hbody := ih.infer (p := p) (d := d + 1) (by omega) hwo
     rw [shiftFrom_instantiate1 hpd] at hbody
     refine bind_rel _ _ hbody ?_
     intro bt hbt
     have hwbt : WScoped (d + 1) bt :=
-      inferTypeCoreIO_WScoped henv fuel hbt hwo
+      ih.wsInfer hbt hwo
     show pure _ = Except.map _ (pure _)
     rw [← shiftFrom_abstract1 hpd]; rfl
   | .app f a =>
     simp only [WScoped] at hw
     rw [shiftFrom_app]
-    simp only [inferBodyIO, inferIO_def,
-      pureFnsIO_whnf]
-    refine bind_rel _ _ (ihio hpd hw.1) ?_
+    simp only [inferBodyIO]
+    refine bind_rel _ _ (ih.infer hpd hw.1) ?_
     intro tf htf
     refine bind_rel _ _
-      (ih.whnf hpd (inferTypeCoreIO_WScoped henv fuel htf hw.1)) ?_
+      (ih.whnf hpd (ih.wsInfer htf hw.1)) ?_
     intro w hww
     cases w <;> try rfl
     case fvar => rw [shiftFrom_fvar]; rfl
     case forallE ty' body' =>
     have hwPi : WScoped d (Expr.forallE ty' body') :=
-      whnf_WScoped henv fuel hww (inferTypeCoreIO_WScoped henv fuel htf hw.1)
+      ih.wsWhnf hww (ih.wsInfer htf hw.1)
     simp only [WScoped] at hwPi
     dsimp only [shiftFrom]
     -- the io application checks no argument (task #346)
@@ -2224,16 +2213,15 @@ private theorem inferIOCore_step (henv : EnvWF env)
     rw [← shiftFrom_instantiate1_gen]
   | .proj sn i pe =>
     simp only [WScoped] at hw
-    show inferBodyIO (pureFnsIO mode eager env fuel) env (d + 1)
+    show inferBodyIO r env (d + 1)
         (.proj sn i (shiftFrom p pe)) =
-      (inferBodyIO (pureFnsIO mode eager env fuel) env d (.proj sn i pe)).map
+      (inferBodyIO r env d (.proj sn i pe)).map
         (shiftFrom p)
-    simp only [inferBodyIO, inferIO_def,
-      pureFnsIO_whnf]
-    refine bind_rel _ _ (ihio hpd hw) ?_
+    simp only [inferBodyIO]
+    refine bind_rel _ _ (ih.infer hpd hw) ?_
     intro te hte
     refine bind_rel _ _
-      (ih.whnf hpd (inferTypeCoreIO_WScoped henv fuel hte hw)) ?_
+      (ih.whnf hpd (ih.wsInfer hte hw)) ?_
     intro w hww
     rw [getAppFn_shiftFrom]
     cases hfn : w.getAppFn <;> try rfl
@@ -2253,23 +2241,12 @@ private theorem inferIOCore_step (henv : EnvWF env)
       have hsh := ProjEntry.typeAt_shiftFrom (p := p) henv hfp us₂ hlen pe
       -- the guard reads the entry and the levels, not the subject or
       -- the depth: one run on both sides, then the residual
-      generalize checkProjGuard (pureFnsIO mode eager env fuel).infer (pureFnsIO mode eager env fuel).whnf env entry us₂ = g
+      generalize checkProjGuard r.infer r.whnf env entry us₂ = g
       cases g with
       | error _ => rfl
       | ok _ =>
         rw [← hsh]
         rfl
-
-/-- The knot's io *slot* commutes with the shift, at `fuel + 1`
-(task #172 B4): it is the io lane's walk through `inferTypeIO_on`. -/
-private theorem inferIOSlot_step (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) : InferIOShift mode eager env (fuel + 1) := by
-  intro p d hpd e hw
-  rw [inferTypeIO_on, inferTypeIO_on]
-  refine inferIOCore_step henv ih ?_ hpd hw
-  intro p' d' hpd' e' hw'
-  rw [← inferTypeIO_on, ← inferTypeIO_on]
-  exact ih.inferIO hpd' hw'
 
 /-- The constructor shortcut's target is read off a closed term, which
 the shift fixes. -/
@@ -2342,12 +2319,12 @@ private theorem natPred?_shiftFrom {p : Nat} {e : Expr} :
     split <;> rfl
 
 /-- The innermost level of `defeqBinders` is shift-invariant. -/
-private theorem defeqBindersInner_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) (lam : Bool) {p d : Nat} (hpd : p ≤ d) {b₁ b₂ : Expr}
+private theorem defeqBindersInner_shift (_henv : EnvWF env)
+    (ih : ShiftClaims r) (lam : Bool) {p d : Nat} (hpd : p ≤ d) {b₁ b₂ : Expr}
     (hw₁ : WScoped (d + 1) b₁) (hw₂ : WScoped (d + 1) b₂) :
-    defeqBindersInner mode (pureFns mode eager env fuel) lam (d + 1) (shiftFrom p b₁)
+    defeqBindersInner mode r lam (d + 1) (shiftFrom p b₁)
         (shiftFrom p b₂) =
-      defeqBindersInner mode (pureFns mode eager env fuel) lam d b₁ b₂ := by
+      defeqBindersInner mode r lam d b₁ b₂ := by
   simp only [defeqBindersInner]
   refine bind_congr_eq (ih.defeq (p := p) (d := d + 1) (by omega) hw₁ hw₂) ?_
   intro bb _
@@ -2358,7 +2335,7 @@ private theorem defeqBindersInner_shift (henv : EnvWF env)
   refine bind_congr _ (ih.infer (p := p) (d := d + 1) (by omega) hw₂) ?_
   intro t₂ ht₂
   refine bind_congr_eq (ih.defeq (p := p) (d := d + 1) (by omega)
-    (inferTypeCore_WScoped henv fuel ht₁ hw₁) (inferTypeCore_WScoped henv fuel ht₂ hw₂)) ?_
+    (ih.wsInfer ht₁ hw₁) (ih.wsInfer ht₂ hw₂)) ?_
   intro _ _
   rfl
 
@@ -2375,12 +2352,12 @@ private theorem WScoped_binderOf {d : Nat} {lam : Bool} {t b : Expr}
   cases lam <;> simpa [Expr.binderOf, WScoped] using h
 
 /-- One level's domain comparison is shift-invariant. -/
-private theorem defeqDomain_shift (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d)
+private theorem defeqDomain_shift (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d)
     {fvs : List Expr} {ty₁ ty₂ dom₂ : Expr} (hfv : ∀ v ∈ fvs, WScoped d v)
     (hwt₁ : WScoped d ty₁) (hwd : WScoped d dom₂) :
-    defeqDomain (pureFns mode eager env fuel) (d + 1) (fvs.map (shiftFrom p)) (shiftFrom p ty₁)
+    defeqDomain r (d + 1) (fvs.map (shiftFrom p)) (shiftFrom p ty₁)
         (shiftFrom p ty₂) (shiftFrom p dom₂) =
-      defeqDomain (pureFns mode eager env fuel) d fvs ty₁ ty₂ dom₂ := by
+      defeqDomain r d fvs ty₁ ty₂ dom₂ := by
   unfold defeqDomain
   rw [shiftFrom_beq]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
@@ -2390,13 +2367,13 @@ private theorem defeqDomain_shift (ih : ShiftClaims mode eager env fuel) {p d : 
 /-- The binder-telescope comparison is shift-invariant (by induction on
 its descent budget). -/
 private theorem defeqBinders_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) (lam : Bool) :
+    (ih : ShiftClaims r) (lam : Bool) :
     ∀ (k : Nat) {p d : Nat}, p ≤ d → ∀ {fvs : List Expr} {ty₁ body₁ ty₂ body₂ : Expr},
       (∀ v ∈ fvs, WScoped d v) →
       WScoped d ty₁ → WScoped d body₁ → WScoped d ty₂ → WScoped d body₂ →
-      defeqBinders mode (pureFns mode eager env fuel) lam k (d + 1) (fvs.map (shiftFrom p))
+      defeqBinders mode r lam k (d + 1) (fvs.map (shiftFrom p))
           (shiftFrom p ty₁) (shiftFrom p body₁) (shiftFrom p ty₂) (shiftFrom p body₂) =
-        defeqBinders mode (pureFns mode eager env fuel) lam k d fvs ty₁ body₁ ty₂ body₂
+        defeqBinders mode r lam k d fvs ty₁ body₁ ty₂ body₂
   | k, p, d, hpd, fvs, ty₁, body₁, ty₂, body₂, hfv, hwt₁, hwb₁, hwt₂, hwb₂ => by
     rw [defeqBinders.eq_def, defeqBinders.eq_def]
     dsimp only
@@ -2439,10 +2416,10 @@ private theorem defeqBinders_shift (henv : EnvWF env)
 
 /-- The easy cases are shift-invariant. -/
 private theorem quickDefEq_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    quickDefEq mode (pureFns mode eager env fuel) (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      quickDefEq mode (pureFns mode eager env fuel) d a b := by
+    quickDefEq mode r (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      quickDefEq mode r d a b := by
   unfold quickDefEq
   rw [shiftFrom_beq]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
@@ -2455,24 +2432,24 @@ private theorem quickDefEq_shift (henv : EnvWF env)
   case forallE.forallE ty₁ body₁ ty₂ body₂ =>
     simp only [WScoped] at hwa hwb
     simp only [shiftFrom]
-    have h := defeqBinders_shift henv ih false bindersFuel hpd (fvs := []) (by simp)
+    have h := defeqBinders_shift (mode := mode) henv ih false bindersFuel hpd (fvs := []) (by simp)
       hwa.1 hwa.2 hwb.1 hwb.2
     simp only [List.map_nil] at h
     rw [h]
   case lam.lam ty₁ body₁ ty₂ body₂ =>
     simp only [WScoped] at hwa hwb
     simp only [shiftFrom]
-    have h := defeqBinders_shift henv ih true bindersFuel hpd (fvs := []) (by simp)
+    have h := defeqBinders_shift (mode := mode) henv ih true bindersFuel hpd (fvs := []) (by simp)
       hwa.1 hwa.2 hwb.1 hwb.2
     simp only [List.map_nil] at h
     rw [h]
 
 /-- Offsets are shift-invariant. -/
 private theorem defeqOffset_shift
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    defeqOffset (pureFns mode eager env fuel) (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      defeqOffset (pureFns mode eager env fuel) d a b := by
+    defeqOffset r (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      defeqOffset r d a b := by
   unfold defeqOffset
   rw [isNatZero_shiftFrom, isNatZero_shiftFrom, isLit_shiftFrom, isLit_shiftFrom,
     natPred?_shiftFrom, natPred?_shiftFrom]
@@ -2488,10 +2465,10 @@ private theorem defeqOffset_shift
 
 /-- `try_unfold_proj_app` commutes with the shift. -/
 private theorem tryUnfoldProjApp_shift
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {e : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
     (hw : WScoped d e) :
-    tryUnfoldProjApp (pureFns mode eager env fuel) (d + 1) (shiftFrom p e) =
-      (tryUnfoldProjApp (pureFns mode eager env fuel) d e).map (Option.map (shiftFrom p)) := by
+    tryUnfoldProjApp r (d + 1) (shiftFrom p e) =
+      (tryUnfoldProjApp r d e).map (Option.map (shiftFrom p)) := by
   unfold tryUnfoldProjApp
   rw [headIsProj_shiftFrom]
   refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
@@ -2502,10 +2479,10 @@ private theorem tryUnfoldProjApp_shift
 
 /-- The end of a step commutes with the shift. -/
 private theorem deltaQuick_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    deltaQuick mode (pureFns mode eager env fuel) (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      (deltaQuick mode (pureFns mode eager env fuel) d a b).map (DeltaStep.mapE (shiftFrom p)) := by
+    deltaQuick mode r (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      (deltaQuick mode r d a b).map (DeltaStep.mapE (shiftFrom p)) := by
   unfold deltaQuick
   refine bind_rel_eq _ (quickDefEq_shift henv ih hpd hwa hwb) ?_
   intro o _
@@ -2515,34 +2492,36 @@ private theorem deltaQuick_shift (henv : EnvWF env)
   | some false => rfl
 
 /-- The scoping of the step's and the loop's pairs. -/
-private theorem lazyDeltaStep_WScoped (henv : EnvWF env) {d : Nat} {a b a' b' : Expr}
-    (h : lazyDeltaStep mode (pureFns mode eager env fuel) env d a b = .ok (.cont a' b'))
+private theorem lazyDeltaStep_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
+    {d : Nat} {a b a' b' : Expr}
+    (h : lazyDeltaStep mode r env d a b = .ok (.cont a' b'))
     (hwa : WScoped d a) (hwb : WScoped d b) : WScoped d a' ∧ WScoped d b' :=
   lazyDeltaStep_pres (WScoped d) (fun hu hx => unfoldDefinition_WScoped henv hu hx)
-    (fun hc hx => whnfCore_WScoped henv fuel hc hx) h hwa hwb
+    hs.wsCore h hwa hwb
 
-private theorem lazyDeltaReduction_WScoped (henv : EnvWF env) {d n : Nat}
+private theorem lazyDeltaReduction_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
+    {d n : Nat}
     {a b a₁ b₁ : Expr}
-    (h : lazyDeltaReduction mode eager (pureFns mode eager env fuel) env d n a b =
+    (h : lazyDeltaReduction mode eager r env d n a b =
       .ok (.unknown a₁ b₁))
     (hwa : WScoped d a) (hwb : WScoped d b) : WScoped d a₁ ∧ WScoped d b₁ :=
   lazyDeltaReduction_pres (WScoped d) (fun hu hx => unfoldDefinition_WScoped henv hu hx)
-    (fun hc hx => whnfCore_WScoped henv fuel hc hx) n h hwa hwb
+    hs.wsCore n h hwa hwb
 
 /-- One unfolding put through the cheap `whnfCore`, then the step's end,
 commutes with the shift. -/
 private theorem unfoldQuickL_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
     (match unfoldDefinition env (shiftFrom p a) with
       | some a₂ => do
-        let a₃ ← (pureFns mode eager env fuel).whnfCore true (d + 1) a₂
-        deltaQuick mode (pureFns mode eager env fuel) (d + 1) a₃ (shiftFrom p b)
+        let a₃ ← r.whnfCore true (d + 1) a₂
+        deltaQuick mode r (d + 1) a₃ (shiftFrom p b)
       | none => pure .unknown) =
     (match unfoldDefinition env a with
       | some a₂ => do
-        let a₃ ← (pureFns mode eager env fuel).whnfCore true d a₂
-        deltaQuick mode (pureFns mode eager env fuel) d a₃ b
+        let a₃ ← r.whnfCore true d a₂
+        deltaQuick mode r d a₃ b
       | none => pure .unknown).map (DeltaStep.mapE (shiftFrom p)) := by
   rw [unfoldDefinition_shiftFrom henv]
   cases hu : unfoldDefinition env a with
@@ -2552,20 +2531,20 @@ private theorem unfoldQuickL_shift (henv : EnvWF env)
     have hwa₂ := unfoldDefinition_WScoped henv hu hwa
     refine bind_rel (shiftFrom p) _ (ih.whnfCore hpd hwa₂) ?_
     intro a₃ ha₃
-    exact deltaQuick_shift henv ih hpd (whnfCore_WScoped henv fuel ha₃ hwa₂) hwb
+    exact deltaQuick_shift henv ih hpd (ih.wsCore ha₃ hwa₂) hwb
 
 private theorem unfoldQuickR_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
     (match unfoldDefinition env (shiftFrom p b) with
       | some b₂ => do
-        let b₃ ← (pureFns mode eager env fuel).whnfCore true (d + 1) b₂
-        deltaQuick mode (pureFns mode eager env fuel) (d + 1) (shiftFrom p a) b₃
+        let b₃ ← r.whnfCore true (d + 1) b₂
+        deltaQuick mode r (d + 1) (shiftFrom p a) b₃
       | none => pure .unknown) =
     (match unfoldDefinition env b with
       | some b₂ => do
-        let b₃ ← (pureFns mode eager env fuel).whnfCore true d b₂
-        deltaQuick mode (pureFns mode eager env fuel) d a b₃
+        let b₃ ← r.whnfCore true d b₂
+        deltaQuick mode r d a b₃
       | none => pure .unknown).map (DeltaStep.mapE (shiftFrom p)) := by
   rw [unfoldDefinition_shiftFrom henv]
   cases hu : unfoldDefinition env b with
@@ -2575,14 +2554,14 @@ private theorem unfoldQuickR_shift (henv : EnvWF env)
     have hwb₂ := unfoldDefinition_WScoped henv hu hwb
     refine bind_rel (shiftFrom p) _ (ih.whnfCore hpd hwb₂) ?_
     intro b₃ hb₃
-    exact deltaQuick_shift henv ih hpd hwa (whnfCore_WScoped henv fuel hb₃ hwb₂)
+    exact deltaQuick_shift henv ih hpd hwa (ih.wsCore hb₃ hwb₂)
 
 /-- One lazy-delta step commutes with the shift. -/
 private theorem lazyDeltaStep_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    lazyDeltaStep mode (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      (lazyDeltaStep mode (pureFns mode eager env fuel) env d a b).map
+    lazyDeltaStep mode r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      (lazyDeltaStep mode r env d a b).map
         (DeltaStep.mapE (shiftFrom p)) := by
   unfold lazyDeltaStep
   rw [unfoldableHead_shiftFrom, unfoldableHead_shiftFrom]
@@ -2596,7 +2575,7 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
       have hwa₂ : WScoped d a₂ := by
         simp only [tryUnfoldProjApp, Bind.bind, Except.bind] at ho
         split at ho
-        · cases hw : (pureFns mode eager env fuel).whnfCore false d a with
+        · cases hw : r.whnfCore false d a with
           | error err => rw [hw] at ho; exact nomatch ho
           | ok x =>
           rw [hw] at ho
@@ -2605,7 +2584,7 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
           · simp [pure, Except.pure] at ho
           · simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at ho
             subst ho
-            exact whnfCore_WScoped henv fuel hw hwa
+            exact ih.wsCore hw hwa
         · simp [pure, Except.pure] at ho
       exact deltaQuick_shift henv ih hpd hwa₂ hwb
     | none => exact unfoldQuickR_shift henv ih hpd hwa hwb
@@ -2617,7 +2596,7 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
       have hwb₂ : WScoped d b₂ := by
         simp only [tryUnfoldProjApp, Bind.bind, Except.bind] at ho
         split at ho
-        · cases hw : (pureFns mode eager env fuel).whnfCore false d b with
+        · cases hw : r.whnfCore false d b with
           | error err => rw [hw] at ho; exact nomatch ho
           | ok x =>
           rw [hw] at ho
@@ -2626,7 +2605,7 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
           · simp [pure, Except.pure] at ho
           · simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at ho
             subst ho
-            exact whnfCore_WScoped henv fuel hw hwb
+            exact ih.wsCore hw hwb
         · simp [pure, Except.pure] at ho
       exact deltaQuick_shift henv ih hpd hwa hwb₂
     | none => exact unfoldQuickL_shift henv ih hpd hwa hwb
@@ -2635,9 +2614,9 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
     refine ite_rel _ (fun _ => unfoldQuickR_shift henv ih hpd hwa hwb) (fun _ => ?_)
     rw [sameConstHeads_shiftFrom]
     have hsp : ∀ g : Bool,
-        (if g then defeqSpine (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
+        (if g then defeqSpine r env (d + 1) (shiftFrom p a)
           (shiftFrom p b) else pure false) =
-        (if g then defeqSpine (pureFns mode eager env fuel) env d a b else pure false) := by
+        (if g then defeqSpine r env d a b else pure false) := by
       intro g
       cases g
       · rfl
@@ -2655,17 +2634,17 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
     intro a₃ ha₃
     refine bind_rel (shiftFrom p) _ (ih.whnfCore hpd hwb₂) ?_
     intro b₃ hb₃
-    exact deltaQuick_shift henv ih hpd (whnfCore_WScoped henv fuel ha₃ hwa₂)
-      (whnfCore_WScoped henv fuel hb₃ hwb₂)
+    exact deltaQuick_shift henv ih hpd (ih.wsCore ha₃ hwa₂)
+      (ih.wsCore hb₃ hwb₂)
 
 /-- The lazy-delta loop commutes with the shift, by induction on its
 own step budget. -/
 private theorem lazyDeltaReduction_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) :
+    (ih : ShiftClaims r) :
     ∀ (n : Nat) {p d : Nat}, p ≤ d → ∀ {a b : Expr}, WScoped d a → WScoped d b →
-      lazyDeltaReduction mode eager (pureFns mode eager env fuel) env (d + 1) n (shiftFrom p a)
+      lazyDeltaReduction mode eager r env (d + 1) n (shiftFrom p a)
           (shiftFrom p b) =
-        (lazyDeltaReduction mode eager (pureFns mode eager env fuel) env d n a b).map
+        (lazyDeltaReduction mode eager r env d n a b).map
           (LazyRes.mapE (shiftFrom p)) := by
   intro n
   induction n with
@@ -2689,12 +2668,8 @@ private theorem lazyDeltaReduction_shift (henv : EnvWF env)
       rcases reduceNat_inv (reduceNatIf_some hoa) with ⟨k, rfl⟩ | ⟨bn, rfl⟩ <;>
         simp [WScoped]
     refine bind_rel id _ ?_ (fun v _ => rfl)
-    rw [show ((pureFns mode eager env fuel).defeq (d + 1) (shiftFrom p a₂) (shiftFrom p b)) =
-      isDefEqCore mode eager env fuel (d + 1) (shiftFrom p a₂) (shiftFrom p b) from rfl,
-      ih.defeq hpd hwa₂ hwb,
-      show (pureFns mode eager env fuel).defeq d a₂ b = isDefEqCore mode eager env fuel d a₂ b from
-          rfl]
-    cases isDefEqCore mode eager env fuel d a₂ b <;> rfl
+    rw [ih.defeq hpd hwa₂ hwb]
+    cases r.defeq d a₂ b <;> rfl
   | none =>
   dsimp only
   refine bind_rel (Option.map (shiftFrom p)) _ (reduceNatIf_shift henv ih hpd hwb _) ?_
@@ -2706,12 +2681,8 @@ private theorem lazyDeltaReduction_shift (henv : EnvWF env)
       rcases reduceNat_inv (reduceNatIf_some hob) with ⟨k, rfl⟩ | ⟨bn, rfl⟩ <;>
         simp [WScoped]
     refine bind_rel id _ ?_ (fun v _ => rfl)
-    rw [show ((pureFns mode eager env fuel).defeq (d + 1) (shiftFrom p a) (shiftFrom p b₂)) =
-      isDefEqCore mode eager env fuel (d + 1) (shiftFrom p a) (shiftFrom p b₂) from rfl,
-      ih.defeq hpd hwa hwb₂,
-      show (pureFns mode eager env fuel).defeq d a b₂ = isDefEqCore mode eager env fuel d a b₂ from
-          rfl]
-    cases isDefEqCore mode eager env fuel d a b₂ <;> rfl
+    rw [ih.defeq hpd hwa hwb₂]
+    cases r.defeq d a b₂ <;> rfl
   | none =>
   dsimp only
   refine bind_rel (DeltaStep.mapE (shiftFrom p)) _
@@ -2719,7 +2690,7 @@ private theorem lazyDeltaReduction_shift (henv : EnvWF env)
   intro st hst
   cases st with
   | cont a' b' =>
-    obtain ⟨hwa', hwb'⟩ := lazyDeltaStep_WScoped henv hst hwa hwb
+    obtain ⟨hwa', hwb'⟩ := lazyDeltaStep_WScoped henv ih.toScoped hst hwa hwb
     exact ihN hpd hwa' hwb'
   | eq => rfl
   | diff => rfl
@@ -2727,11 +2698,11 @@ private theorem lazyDeltaReduction_shift (henv : EnvWF env)
 
 /-- `lazy_delta_proj_reduction` is shift-invariant. -/
 private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {sn : Name} {i : Nat} :
+    (ih : ShiftClaims r) {sn : Name} {i : Nat} :
     ∀ (n : Nat) {p d : Nat}, p ≤ d → ∀ {a b : Expr}, WScoped d a → WScoped d b →
-      lazyDeltaProjReduction mode (pureFns mode eager env fuel) env (d + 1) sn i n
+      lazyDeltaProjReduction mode r env (d + 1) sn i n
           (shiftFrom p a) (shiftFrom p b) =
-        lazyDeltaProjReduction mode (pureFns mode eager env fuel) env d sn i n a b := by
+        lazyDeltaProjReduction mode r env d sn i n a b := by
   intro n
   induction n with
   | zero => intro p d _ a b _ _; rfl
@@ -2742,16 +2713,16 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
     (lazyDeltaStep_shift henv ih hpd hwa hwb) ?_
   intro st hst
   have hpc : ∀ {x : Expr}, WScoped d x → ∀ {o : Option Expr},
-      reduceProjCore mode (pureFns mode eager env fuel) env d sn i x = .ok o →
+      reduceProjCore mode r env d sn i x = .ok o →
       ∀ {m : Expr}, o = some m → WScoped d m := by
     intro x hx o ho m hm
     subst hm
     exact reduceProjCore_pres (WScoped d) (fun hx => hx.getAppArgs)
-      (fun h hx => whnf_WScoped henv fuel h hx)
+      (fun h hx => ih.wsWhnf h hx)
       (fun s _ => strLitToConstructor_WScoped s d) ho hx
   cases st
   case cont a' b' =>
-    obtain ⟨hwa', hwb'⟩ := lazyDeltaStep_WScoped henv hst hwa hwb
+    obtain ⟨hwa', hwb'⟩ := lazyDeltaStep_WScoped henv ih.toScoped hst hwa hwb
     exact ihN hpd hwa' hwb'
   case eq => rfl
   all_goals
@@ -2770,11 +2741,11 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
 
 /-- The proj/proj check is shift-invariant. -/
 private theorem defeqProjPair_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    defeqProjPair mode (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
+    defeqProjPair mode r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      defeqProjPair mode (pureFns mode eager env fuel) env d a b := by
+      defeqProjPair mode r env d a b := by
   unfold defeqProjPair
   cases a with
   | proj s₁ i₁ e₁ =>
@@ -2790,14 +2761,14 @@ private theorem defeqProjPair_shift (henv : EnvWF env)
 
 /-- The stuck comparison is shift-invariant. -/
 private theorem defeqStuck_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {wa wb : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {wa wb : Expr}
     (hwwa : WScoped d wa) (hwwb : WScoped d wb) :
-    defeqStuck mode (pureFns mode eager env fuel) env (d + 1) (shiftFrom p wa)
+    defeqStuck mode r env (d + 1) (shiftFrom p wa)
         (shiftFrom p wb) =
-      defeqStuck mode (pureFns mode eager env fuel) env d wa wb := by
+      defeqStuck mode r env d wa wb := by
   unfold defeqStuck
-  have hstuck : stuckIrrel mode (pureFns mode eager env fuel) env (d + 1) (shiftFrom p wa)
-      (shiftFrom p wb) = stuckIrrel mode (pureFns mode eager env fuel) env d wa wb :=
+  have hstuck : stuckIrrel mode r env (d + 1) (shiftFrom p wa)
+      (shiftFrom p wb) = stuckIrrel mode r env d wa wb :=
     stuckIrrel_shift henv ih hpd hwwa hwwb
   cases wa <;> cases wb <;>
     try (first
@@ -2889,7 +2860,7 @@ private theorem defeqStuck_shift (henv : EnvWF env)
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.fvar ty1 body1 ix tt =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     try simp only [shiftFrom_fvar] at hstuck
     try simp only [shiftFrom_fvar]
@@ -2898,49 +2869,49 @@ private theorem defeqStuck_shift (henv : EnvWF env)
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.sort ty1 body1 u =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.const ty1 body1 cn cus =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.app ty1 body1 ff aa =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.forallE ty1 body1 fty fbody =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.lit ty1 body1 ll =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.proj ty1 body1 ps pi2 pe2 =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case fvar.lam ix tt ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     try simp only [shiftFrom_fvar] at hstuck
     try simp only [shiftFrom_fvar]
@@ -2949,42 +2920,42 @@ private theorem defeqStuck_shift (henv : EnvWF env)
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case sort.lam u ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case const.lam cn cus ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case app.lam ff aa ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case forallE.lam fty fbody ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lit.lam ll ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case proj.lam ps pi2 pe2 ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
@@ -2992,11 +2963,11 @@ private theorem defeqStuck_shift (henv : EnvWF env)
 
 /-- The lazy comparison commutes with the shift. -/
 private theorem defeqLazy_shift (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    defeqLazy mode eager (pureFns mode eager env fuel) env (d + 1) (shiftFrom p a)
+    defeqLazy mode eager r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      defeqLazy mode eager (pureFns mode eager env fuel) env d a b := by
+      defeqLazy mode eager r env d a b := by
   unfold defeqLazy
   refine bind_congr_eq (quickDefEq_shift henv ih hpd hwa hwb) ?_
   intro o₀ _
@@ -3011,8 +2982,8 @@ private theorem defeqLazy_shift (henv : EnvWF env)
   intro wa hwa'
   refine bind_congr _ (ih.whnfCore hpd hwb) ?_
   intro wb hwb'
-  have hwwa : WScoped d wa := whnfCore_WScoped henv fuel hwa' hwa
-  have hwwb : WScoped d wb := whnfCore_WScoped henv fuel hwb' hwb
+  have hwwa : WScoped d wa := ih.wsCore hwa' hwa
+  have hwwb : WScoped d wb := ih.wsCore hwb' hwb
   refine bind_congr_eq (quickDefEq_shift henv ih hpd hwwa hwwb) ?_
   intro o _
   cases o with
@@ -3025,7 +2996,7 @@ private theorem defeqLazy_shift (henv : EnvWF env)
   cases lr with
   | verdict v => rfl
   | unknown a₁ b₁ =>
-  obtain ⟨hwa₁, hwb₁⟩ := lazyDeltaReduction_WScoped henv hlr hwwa hwwb
+  obtain ⟨hwa₁, hwb₁⟩ := lazyDeltaReduction_WScoped henv ih.toScoped hlr hwwa hwwb
   simp only [LazyRes.mapE]
   refine bind_congr_eq (defeqProjPair_shift henv ih hpd hwa₁ hwb₁) ?_
   rintro rp -
@@ -3038,13 +3009,12 @@ private theorem defeqLazy_shift (henv : EnvWF env)
   intro b₂ hb₂
   rw [shiftFrom_beq, shiftFrom_beq]
   exact ite_congr' (fun _ => defeqStuck_shift henv ih hpd hwa₁ hwb₁)
-    (fun _ => ih.defeq hpd (whnfCore_WScoped henv fuel ha₂ hwa₁)
-      (whnfCore_WScoped henv fuel hb₂ hwb₁))
+    (fun _ => ih.defeq hpd (ih.wsCore ha₂ hwa₁)
+      (ih.wsCore hb₂ hwb₁))
 
 private theorem defeq_step (henv : EnvWF env)
-    (ih : ShiftClaims mode eager env fuel) : DefEqShift mode eager env (fuel + 1) := by
+    (ih : ShiftClaims r) : DefEqShift (defeqBody mode eager r env) := by
   intro p d hpd a b hwa hwb
-  rw [isDefEqCore_succ, isDefEqCore_succ]
   simp only [defeqBody]
   rw [shiftFrom_beq]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
@@ -3054,7 +3024,7 @@ private theorem defeq_step (henv : EnvWF env)
   split
   · refine bind_congr (shiftFrom p) (ih.whnf hpd hwa) ?_
     intro w hw
-    have hww : WScoped d w := whnf_WScoped henv fuel hw hwa
+    have hww : WScoped d w := ih.wsWhnf hw hwa
     rw [ctorHeadAgainst_shiftFrom]
     split
     · exact defeqLazy_shift henv ih hpd hww hwb
@@ -3063,7 +3033,7 @@ private theorem defeq_step (henv : EnvWF env)
   · split
     · refine bind_congr (shiftFrom p) (ih.whnf hpd hwb) ?_
       intro w hw
-      have hww : WScoped d w := whnf_WScoped henv fuel hw hwb
+      have hww : WScoped d w := ih.wsWhnf hw hwb
       rw [ctorHeadAgainst_shiftFrom]
       split
       · exact defeqLazy_shift henv ih hpd hwa hww
@@ -3073,21 +3043,90 @@ private theorem defeq_step (henv : EnvWF env)
 
 end Helpers
 
-/-- The bisimulation: every core entry point commutes with the fvar
-shift, at every fuel. -/
-theorem shiftClaims {env : Env} (henv : EnvWF env) :
-    ∀ (fuel : Nat), ShiftClaims mode eager env fuel := by
-  intro fuel
-  -- over both flags at once: the eager slot is the knot at
-  -- `eager := true` (task #353)
-  induction fuel generalizing eager with
-  | zero =>
-    exact ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
-      fun _ _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ => rfl⟩
-  | succ fuel ih =>
-    exact ⟨whnfCore_step henv ih, whnf_step henv ih, infer_step henv ih,
-      defeq_step henv ih, defeq_step henv (ih (eager := true)),
-      inferIOSlot_step henv ih⟩
+/-! ## The knot
+
+Fixpoint induction with the knot in view (`knot_induct_le`), one claim per
+slot: the shift equation.  The equations relate two runs of the same slot
+(`admissible_apply2_eq`/`3_eq`, the two-point admissibility of `KnotInduct`).
+The scoping the walks read is not a claim of the induction: the approximation
+lies below the knot, so its successes are the knot's, whose scoping is proved
+already (`whnfCore_WScoped`, `whnf_WScoped`, `inferTypeCore_WScoped`,
+`inferTypeIO_WScoped`). -/
+
+/-- The claim at a term-valued slot of shape depth → term. -/
+private theorem admissible_exprSlot :
+    admissible (fun f : Nat → Expr → CheckM Expr => ExprShift f) :=
+  admissible_pi _ fun p => admissible_pi _ fun d => admissible_pi _ fun _ =>
+    admissible_pi _ fun e => admissible_pi _ fun _ =>
+      admissible_apply2_eq (d + 1) d (shiftFrom p e) e _ (CheckM.map_bot (shiftFrom p))
+
+/-- The claim at `whnfCore`'s slot (argument order of the knot:
+depth, term, cheap flag). -/
+private theorem admissible_whnfCoreSlot :
+    admissible (fun wc : Nat → Expr → Bool → CheckM Expr =>
+      WhnfCoreShift (fun c d e => wc d e c)) :=
+  admissible_pi _ fun c => admissible_pi _ fun p => admissible_pi _ fun d =>
+    admissible_pi _ fun _ => admissible_pi _ fun e => admissible_pi _ fun _ =>
+      admissible_apply3_eq (d + 1) d (shiftFrom p e) e c c _ (CheckM.map_bot (shiftFrom p))
+
+/-- The claim at a definitional-equality slot. -/
+private theorem admissible_defeqSlot :
+    admissible (fun f : Nat → Expr → Expr → CheckM Bool => DefEqShift f) :=
+  admissible_pi _ fun p => admissible_pi _ fun d => admissible_pi _ fun _ =>
+    admissible_pi _ fun a => admissible_pi _ fun b => admissible_pi _ fun _ =>
+      admissible_pi _ fun _ =>
+        admissible_apply3_eq (d + 1) d (shiftFrom p a) a (shiftFrom p b) b id rfl
+
+/-- Below the knot, a record's slots preserve scoping: the knot's do. -/
+private theorem CoreFns.Scoped.of_le {env : Env} (henv : EnvWF env) {r : CoreFns}
+    (h : r ⊑ pureFns mode eager env) : CoreFns.Scoped r :=
+  { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
+    wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)
+    wsInfer := fun hx => inferTypeCore_WScoped henv (CheckM.ok_of_le (h.2.2.1 _ _) hx)
+    wsIO := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.2.2.2 _ _) hx) }
+
+/-- The io view below the knot's io view: its `infer` slot is the io slot. -/
+private theorem CoreFns.Scoped.of_le_io {env : Env} (henv : EnvWF env) {r : CoreFns}
+    (h : r.ioView ⊑ (pureFns mode eager env).ioView) : CoreFns.Scoped r.ioView :=
+  { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
+    wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)
+    wsInfer := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.1 _ _) hx)
+    wsIO := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.2.2.2 _ _) hx) }
+
+/-- The approximation record satisfies the claims when its slots do (its
+scoping from lying below the knot). -/
+private theorem knotRec_claims {wc : Bool → Nat → Expr → Bool → CheckM Expr}
+    {io inf wh : Bool → Nat → Expr → CheckM Expr} {dq : Bool → Nat → Expr → Expr → CheckM Bool}
+    (hwc : ∀ eager, WhnfCoreShift (fun c d e => wc eager d e c))
+    (hio : ∀ eager, ExprShift (io eager)) (hdq : ∀ eager, DefEqShift (dq eager))
+    (hinf : ∀ eager, ExprShift (inf eager)) (hwh : ∀ eager, ExprShift (wh eager))
+    (hs : CoreFns.Scoped (knotRec wc io dq inf wh eager)) :
+    ShiftClaims (knotRec wc io dq inf wh eager) :=
+  { toScoped := hs, whnfCore := hwc eager, whnf := hwh eager, infer := hinf eager,
+    defeq := hdq eager, defeqE := hdq true, inferIO := hio eager }
+
+/-- **The bisimulation**: every entry point of the knot commutes with
+the fvar shift. -/
+theorem shiftClaims {env : Env} (henv : EnvWF env) (eager : Bool) :
+    ShiftClaims (pureFns mode eager env) := by
+  have h := knot_induct_le mode env
+    (fun _ wc => WhnfCoreShift (fun c d e => wc d e c)) (fun _ f => ExprShift f)
+    (fun _ f => ExprShift f) (fun _ f => ExprShift f) (fun _ dq => DefEqShift dq)
+    (fun _ => admissible_whnfCoreSlot) (fun _ => admissible_exprSlot)
+    (fun _ => admissible_exprSlot) (fun _ => admissible_exprSlot) (fun _ => admissible_defeqSlot)
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager => whnfCore_step henv
+      (knotRec_claims hwc hio hdq hinf hwh (.of_le henv (hle eager))))
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager => whnf_step henv
+      (knotRec_claims hwc hio hdq hinf hwh (.of_le henv (hle eager))))
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager => infer_step henv
+      (knotRec_claims hwc hio hdq hinf hwh (.of_le henv (hle eager))))
+    (fun _ _ _ _ hwc hio hdq hwh hle eager => inferIO_step henv
+      { toScoped := .of_le_io henv (hle eager), whnfCore := hwc eager, whnf := hwh eager,
+        infer := hio eager, defeq := hdq eager, defeqE := hdq true, inferIO := hio eager })
+    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager => defeq_step henv
+      (knotRec_claims hwc hio hdq hinf hwh (.of_le henv (hle eager))))
+  exact knotRec_claims (fun e => (h e).1) (fun e => (h e).2.2.2.2) (fun e => (h e).2.2.2.1)
+    (fun e => (h e).2.2.1) (fun e => (h e).2.1) (.of_le henv PartialOrder.rel_refl)
 
 /-! ## Depth invariance -/
 
@@ -3095,167 +3134,174 @@ section DepthInv
 
 variable {env : Env}
 
-private theorem whnfCore_depth_succ (henv : EnvWF env) (fuel : Nat)
+private theorem whnfCore_depth_succ (henv : EnvWF env)
     {d : Nat} {e : Expr} {c : Bool} (hw : WScoped d e) :
-    whnfCore mode eager env fuel (d + 1) e c = whnfCore mode eager env fuel d e c := by
-  have h := (shiftClaims (mode := mode) (eager := eager) henv fuel).whnfCore (c := c) (Nat.le_refl
-      d) hw
+    whnfCore mode eager env (d + 1) e c = whnfCore mode eager env d e c := by
+  have h : whnfCore mode eager env (d + 1) (shiftFrom d e) c =
+      (whnfCore mode eager env d e c).map (shiftFrom d) :=
+    (shiftClaims henv eager).whnfCore (Nat.le_refl d) hw
   rw [shiftFrom_eq_self hw.fvarsBelow] at h
   rw [h]
-  cases hres : whnfCore mode eager env fuel d e c with
+  cases hres : whnfCore mode eager env d e c with
   | error err => rfl
   | ok r =>
-    simp [shiftFrom_eq_self (whnfCore_WScoped henv fuel hres hw).fvarsBelow]
+    simp [shiftFrom_eq_self (whnfCore_WScoped henv hres hw).fvarsBelow]
 
-private theorem whnf_depth_succ (henv : EnvWF env) (fuel : Nat)
+private theorem whnf_depth_succ (henv : EnvWF env)
     {d : Nat} {e : Expr} (hw : WScoped d e) :
-    whnf mode eager env fuel (d + 1) e = whnf mode eager env fuel d e := by
-  have h := (shiftClaims (mode := mode) (eager := eager) henv fuel).whnf (Nat.le_refl d) hw
+    whnf mode eager env (d + 1) e = whnf mode eager env d e := by
+  have h : whnf mode eager env (d + 1) (shiftFrom d e) =
+      (whnf mode eager env d e).map (shiftFrom d) :=
+    (shiftClaims henv eager).whnf (Nat.le_refl d) hw
   rw [shiftFrom_eq_self hw.fvarsBelow] at h
   rw [h]
-  cases hres : whnf mode eager env fuel d e with
+  cases hres : whnf mode eager env d e with
   | error err => rfl
   | ok r =>
-    simp [shiftFrom_eq_self (whnf_WScoped henv fuel hres hw).fvarsBelow]
+    simp [shiftFrom_eq_self (whnf_WScoped henv hres hw).fvarsBelow]
 
-private theorem inferTypeCore_depth_succ (henv : EnvWF env) (fuel : Nat)
+private theorem inferTypeCore_depth_succ (henv : EnvWF env)
     {d : Nat} {e : Expr} (hw : WScoped d e) :
-    inferTypeCore mode eager env fuel (d + 1) e = inferTypeCore mode eager env fuel d e := by
-  have h := (shiftClaims (mode := mode) (eager := eager) henv fuel).infer (Nat.le_refl d) hw
+    inferTypeCore mode eager env (d + 1) e = inferTypeCore mode eager env d e := by
+  have h : inferTypeCore mode eager env (d + 1) (shiftFrom d e) =
+      (inferTypeCore mode eager env d e).map (shiftFrom d) :=
+    (shiftClaims henv eager).infer (Nat.le_refl d) hw
   rw [shiftFrom_eq_self hw.fvarsBelow] at h
   rw [h]
-  cases hres : inferTypeCore mode eager env fuel d e with
+  cases hres : inferTypeCore mode eager env d e with
   | error err => rfl
   | ok r =>
     simp [shiftFrom_eq_self
-      (inferTypeCore_WScoped henv fuel hres hw).fvarsBelow]
+      (inferTypeCore_WScoped henv hres hw).fvarsBelow]
 
-private theorem isDefEqCore_depth_succ (henv : EnvWF env) (fuel : Nat)
+private theorem isDefEqCore_depth_succ (henv : EnvWF env)
     {d : Nat} {a b : Expr} (hwa : WScoped d a) (hwb : WScoped d b) :
-    isDefEqCore mode eager env fuel (d + 1) a b = isDefEqCore mode eager env fuel d a b := by
-  have h := (shiftClaims (mode := mode) (eager := eager) henv fuel).defeq (Nat.le_refl d) hwa hwb
+    isDefEqCore mode eager env (d + 1) a b = isDefEqCore mode eager env d a b := by
+  have h := (shiftClaims (mode := mode) henv eager).defeq (Nat.le_refl d) hwa hwb
   rwa [shiftFrom_eq_self hwa.fvarsBelow, shiftFrom_eq_self hwb.fvarsBelow]
     at h
 
-private theorem whnfCore_depth_le (henv : EnvWF env) (fuel : Nat)
+private theorem whnfCore_depth_le (henv : EnvWF env)
     {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {e : Expr} {c : Bool} (hw : WScoped d₁ e) :
-    whnfCore mode eager env fuel d₂ e c = whnfCore mode eager env fuel d₁ e c := by
+    whnfCore mode eager env d₂ e c = whnfCore mode eager env d₁ e c := by
   obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
   clear hle
   induction k with
   | zero => rfl
   | succ k ih =>
     rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      whnfCore_depth_succ henv fuel (hw.mono (by omega)), ih]
+      whnfCore_depth_succ henv (hw.mono (by omega)), ih]
 
-private theorem whnf_depth_le (henv : EnvWF env) (fuel : Nat)
+private theorem whnf_depth_le (henv : EnvWF env)
     {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {e : Expr} (hw : WScoped d₁ e) :
-    whnf mode eager env fuel d₂ e = whnf mode eager env fuel d₁ e := by
+    whnf mode eager env d₂ e = whnf mode eager env d₁ e := by
   obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
   clear hle
   induction k with
   | zero => rfl
   | succ k ih =>
     rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      whnf_depth_succ henv fuel (hw.mono (by omega)), ih]
+      whnf_depth_succ henv (hw.mono (by omega)), ih]
 
-private theorem inferTypeCore_depth_le (henv : EnvWF env) (fuel : Nat)
+private theorem inferTypeCore_depth_le (henv : EnvWF env)
     {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {e : Expr} (hw : WScoped d₁ e) :
-    inferTypeCore mode eager env fuel d₂ e = inferTypeCore mode eager env fuel d₁ e := by
+    inferTypeCore mode eager env d₂ e = inferTypeCore mode eager env d₁ e := by
   obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
   clear hle
   induction k with
   | zero => rfl
   | succ k ih =>
     rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      inferTypeCore_depth_succ henv fuel (hw.mono (by omega)), ih]
+      inferTypeCore_depth_succ henv (hw.mono (by omega)), ih]
 
-private theorem isDefEqCore_depth_le (henv : EnvWF env) (fuel : Nat)
+private theorem isDefEqCore_depth_le (henv : EnvWF env)
     {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {a b : Expr} (hwa : WScoped d₁ a)
     (hwb : WScoped d₁ b) :
-    isDefEqCore mode eager env fuel d₂ a b = isDefEqCore mode eager env fuel d₁ a b := by
+    isDefEqCore mode eager env d₂ a b = isDefEqCore mode eager env d₁ a b := by
   obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
   clear hle
   induction k with
   | zero => rfl
   | succ k ih =>
     rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      isDefEqCore_depth_succ henv fuel (hwa.mono (by omega))
+      isDefEqCore_depth_succ henv (hwa.mono (by omega))
         (hwb.mono (by omega)), ih]
 
-private theorem inferTypeIO_depth_succ (henv : EnvWF env) (fuel : Nat)
+private theorem inferTypeIO_depth_succ (henv : EnvWF env)
     {d : Nat} {e : Expr} (hw : WScoped d e) :
-    inferTypeIO mode eager env fuel (d + 1) e = inferTypeIO mode eager env fuel d e := by
-  have h := (shiftClaims (mode := mode) (eager := eager) henv fuel).inferIO (Nat.le_refl d) hw
+    inferTypeIO mode eager env (d + 1) e = inferTypeIO mode eager env d e := by
+  have h : inferTypeIO mode eager env (d + 1) (shiftFrom d e) =
+      (inferTypeIO mode eager env d e).map (shiftFrom d) :=
+    (shiftClaims henv eager).inferIO (Nat.le_refl d) hw
   rw [shiftFrom_eq_self hw.fvarsBelow] at h
   rw [h]
-  cases hres : inferTypeIO mode eager env fuel d e with
+  cases hres : inferTypeIO mode eager env d e with
   | error err => rfl
   | ok r =>
     simp [shiftFrom_eq_self
-      (inferTypeIO_WScoped henv fuel hres hw).fvarsBelow]
+      (inferTypeIO_WScoped henv hres hw).fvarsBelow]
 
-private theorem inferTypeIO_depth_le (henv : EnvWF env) (fuel : Nat)
+private theorem inferTypeIO_depth_le (henv : EnvWF env)
     {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {e : Expr} (hw : WScoped d₁ e) :
-    inferTypeIO mode eager env fuel d₂ e = inferTypeIO mode eager env fuel d₁ e := by
+    inferTypeIO mode eager env d₂ e = inferTypeIO mode eager env d₁ e := by
   obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
   clear hle
   induction k with
   | zero => rfl
   | succ k ih =>
     rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      inferTypeIO_depth_succ henv fuel (hw.mono (by omega)), ih]
+      inferTypeIO_depth_succ henv (hw.mono (by omega)), ih]
 
 /-- **Depth invariance of head normalization**: `whnfCore`'s result
 does not depend on the ambient binder depth, for inputs well-scoped at
 both depths. -/
-theorem whnfCore_depth_inv (henv : EnvWF env) (fuel : Nat)
+theorem whnfCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} {c : Bool} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
-    whnfCore mode eager env fuel d₁ e c = whnfCore mode eager env fuel d₂ e c := by
+    whnfCore mode eager env d₁ e c = whnfCore mode eager env d₂ e c := by
   rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (whnfCore_depth_le henv fuel hle (WScoped.of_wscopedB h₁)).symm
-  · exact whnfCore_depth_le henv fuel hle (WScoped.of_wscopedB h₂)
+  · exact (whnfCore_depth_le henv hle (WScoped.of_wscopedB h₁)).symm
+  · exact whnfCore_depth_le henv hle (WScoped.of_wscopedB h₂)
 
 /-- **Depth invariance of the reduction loop**. -/
-theorem whnf_depth_inv (henv : EnvWF env) (fuel : Nat)
+theorem whnf_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
-    whnf mode eager env fuel d₁ e = whnf mode eager env fuel d₂ e := by
+    whnf mode eager env d₁ e = whnf mode eager env d₂ e := by
   rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (whnf_depth_le henv fuel hle (WScoped.of_wscopedB h₁)).symm
-  · exact whnf_depth_le henv fuel hle (WScoped.of_wscopedB h₂)
+  · exact (whnf_depth_le henv hle (WScoped.of_wscopedB h₁)).symm
+  · exact whnf_depth_le henv hle (WScoped.of_wscopedB h₂)
 
 /-- **Depth invariance of inference**. -/
-theorem inferTypeCore_depth_inv (henv : EnvWF env) (fuel : Nat)
+theorem inferTypeCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
-    inferTypeCore mode eager env fuel d₁ e = inferTypeCore mode eager env fuel d₂ e := by
+    inferTypeCore mode eager env d₁ e = inferTypeCore mode eager env d₂ e := by
   rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (inferTypeCore_depth_le henv fuel hle
+  · exact (inferTypeCore_depth_le henv hle
       (WScoped.of_wscopedB h₁)).symm
-  · exact inferTypeCore_depth_le henv fuel hle (WScoped.of_wscopedB h₂)
+  · exact inferTypeCore_depth_le henv hle (WScoped.of_wscopedB h₂)
 
 /-- **Depth invariance of the io inference slot** (task #172 B4). -/
-theorem inferTypeIO_depth_inv (henv : EnvWF env) (fuel : Nat)
+theorem inferTypeIO_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
-    inferTypeIO mode eager env fuel d₁ e = inferTypeIO mode eager env fuel d₂ e := by
+    inferTypeIO mode eager env d₁ e = inferTypeIO mode eager env d₂ e := by
   rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (inferTypeIO_depth_le henv fuel hle
+  · exact (inferTypeIO_depth_le henv hle
       (WScoped.of_wscopedB h₁)).symm
-  · exact inferTypeIO_depth_le henv fuel hle (WScoped.of_wscopedB h₂)
+  · exact inferTypeIO_depth_le henv hle (WScoped.of_wscopedB h₂)
 
 /-- **Depth invariance of definitional equality**. -/
-theorem isDefEqCore_depth_inv (henv : EnvWF env) (fuel : Nat)
+theorem isDefEqCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {a b : Expr} (ha₁ : a.wscopedB d₁ = true)
     (hb₁ : b.wscopedB d₁ = true) (ha₂ : a.wscopedB d₂ = true)
     (hb₂ : b.wscopedB d₂ = true) :
-    isDefEqCore mode eager env fuel d₁ a b = isDefEqCore mode eager env fuel d₂ a b := by
+    isDefEqCore mode eager env d₁ a b = isDefEqCore mode eager env d₂ a b := by
   rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (isDefEqCore_depth_le henv fuel hle (WScoped.of_wscopedB ha₁)
+  · exact (isDefEqCore_depth_le henv hle (WScoped.of_wscopedB ha₁)
       (WScoped.of_wscopedB hb₁)).symm
-  · exact isDefEqCore_depth_le henv fuel hle (WScoped.of_wscopedB ha₂)
+  · exact isDefEqCore_depth_le henv hle (WScoped.of_wscopedB ha₂)
       (WScoped.of_wscopedB hb₂)
 
 end DepthInv

@@ -9,7 +9,7 @@ public import ConLeche.Modular.Generic
 /-!
 # Modular checking: modules, agreement, the local checks
 
-The statement half of modular checking, in the style of `ConLeche/Denotes.lean`: definitions only,
+The statement half of modular checking, in the style of `ConLeche/IsModel.lean`: definitions only,
 importing the checker and nothing of the proof tiers.  The abstract argument is
 `ConLeche/Modular/Generic.lean` (the whitepaper fragment's `ModularSemantics.lean`); what this file
 adds is what a module is for con-leche and what its checks are.
@@ -42,7 +42,7 @@ adds is what a module is for con-leche and what its checks are.
    record's constants read is stored in the context and agrees with that module's copy
    (`RecordScoped` over `readsAlike`); every context record reads only itself and earlier records
    (`ordered`); and the own records are accepted from the context, one after another, each by the
-   pure fold's step (`PureRun`: `checkDecl` at the fueled operations).  The cached fold the
+   pure fold's step (`PureRun`: `checkDecl` at the pure operations).  The cached fold the
    binary runs gives such a run (`Cached.DeclsRun.pureRun`), so a checker whose steps are proved
    to be the pure step's meets the same checks.
 
@@ -122,10 +122,10 @@ def RecordScoped (R : Env) (d : Declaration) : Prop :=
 /-! ## Proofs -/
 
 /-- **A type the kernel infers to be a proposition** at `E`: the theorem record's check of its type
-(its type's type reduces to a sort of level zero), at some fuel. -/
+(its type's type reduces to a sort of level zero). -/
 def TypeIsProp (mode : CheckMode) (E : Env) (ty : Expr) : Prop :=
-  ∃ F stype u, inferTypeCore mode false E F 0 ty = .ok stype ∧
-    ensureSortCore mode false E F 0 stype = .ok u ∧ Level.isEquiv u .zero = some true
+  ∃ stype u, inferTypeCore mode false E 0 ty = .ok stype ∧
+    ensureSortCore mode false E 0 stype = .ok u ∧ Level.isEquiv u .zero = some true
 
 /-- **The names an expression reads**: its constants, a literal's support names and a
 projection's structure (the names `Expr.constsResolve` asks stored). -/

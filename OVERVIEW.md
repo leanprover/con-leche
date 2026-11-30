@@ -264,12 +264,12 @@ describes the scheduler and the format of the log.
 
 The exit code is the verdict. The codes follow the convention of the
 Lean kernel arena
-([the exit-code mapping in `ConLeche/Driver/CheckMain.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L37)).
+([the exit-code mapping in `ConLeche/Driver/CheckMain.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L39)).
 
 | exit | verdict | meaning |
 |---|---|---|
 | 0 | accepted | Every declaration checked. |
-| 1 | rejected | A declaration is invalid: for example a type error, a bad inductive type, or a proof of the wrong statement. |
+| 1 | rejected | A declaration is invalid: for example a type error, a bad inductive type, or a proof of the wrong statement. Or a string in the export is not Unicode text (§14). |
 | 2 | declined | The checker found a feature that it does not support, and says which. It claims nothing about the input. |
 | 3 | error | Bad usage, malformed or missing input, or an internal failure. |
 
@@ -318,10 +318,10 @@ the checker builds.
 
 A model is a function `model : Name → List Nat → V`. It gives the set
 that a constant denotes at the values of its universe level parameters.
-[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L212-L213)
+[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L216-L217)
 says that `model` satisfies every constant in the set `C`. It satisfies
 a constant `c`
-([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L201-L202))
+([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L205-L206))
 if, at every list of level values, one per level parameter of `c`:
 
 * `model c.name vals` is a member of what the type of `c` denotes;
@@ -339,7 +339,7 @@ conditions.
 
 For a list of declarations `ds`, the set `C` is
 `(· ∈ constantsOf ds)`. Each declaration contributes these constants
-([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L160-L168)):
+([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L164-L172)):
 
 | Declaration | Constants |
 |---|---|
@@ -357,7 +357,7 @@ names its parts.
 #### Recursor rules
 
 A recursor's rule holds
-([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L189-L191))
+([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L193-L195))
 if its ι equation denotes an inhabited set. The ι equation
 (`iotaEqOf`) is a closed term: an `@Eq`, under the binders it needs,
 between the recursor applied to a constructor and the rule's
@@ -369,15 +369,17 @@ construction agrees with the one obtained through its constructor (§14).
 
 ### How a term denotes a set
 
-[`Expr.eval model φ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L128-L129)
+[`Expr.eval model φ σ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L129-L130)
 is the set that the term `e` denotes, where `φ` gives a natural number
-to every universe parameter and `ρ` a set to every bound variable. It
+to every universe parameter, `σ` a set to every free variable (by its
+level) and `ρ` a set to every bound variable. It
 is a total function on the checker's own terms, with one equation per
 syntax form:
 
 | Term | Denotation |
 |---|---|
 | Bound variable | Its value in `ρ`. |
+| Free variable | Its value in `σ`. |
 | `Sort u` | The types at level `u` of the universe chain. Level 0 is the set of truth values. |
 | Constant `c.{us}` | `model c` at the values of `us`. |
 | Application | The value of the function's graph at the argument. |
@@ -391,9 +393,12 @@ Propositions denote subsets of a one-element set, whose element is the
 proof point. This interpretation incorporates proof irrelevance and
 impredicativity; it does not consult typing information.
 
-Some terms denote junk; for example, a free variable denotes the empty
-set. The theorems concern only closed terms in the input, so these junk
-values do not affect their conclusions.
+The model's clauses read the input's terms at `σ₀`, where every free
+variable is the empty set; the input's terms have no free variables.
+Some terms denote junk; for example, a projection out of something that
+is not a structure value. The theorems concern only well-formed closed
+terms in the input, so these junk values do not affect their
+conclusions.
 
 ### `False` and `Eq` get their meaning from their declarations
 
@@ -519,7 +524,7 @@ For two lean4export files,
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
-[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L43-L47):
+[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L123-L127):
 if `checkDecls` accepts the solution's records, and
 [`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L114-L116)
 accepts the challenge's records with them, the challenge's records
@@ -660,7 +665,7 @@ The stream parser produces declaration records for the checker. Its
 parallel path processes windows of lines and falls back to serial parsing
 when necessary; the result of each window carries evidence that it
 advances the serial parse. Thus
-[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L414-L419)
+[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L416-L421)
 relates an accepted stream run to parsing the file as a whole and
 accepting its records.
 
@@ -677,16 +682,16 @@ The proof connects the executable checker to the model in stages:
 * An acceptance of `checkDecls` gives a chain of accepting declaration
   steps, [`DeclsRun`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L61-L62).
 * The cached checker uses memoization. Its verified accepting steps
-  correspond to steps of the fueled, memo-free checker in
+  correspond to steps of the memo-free checker in
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
   ([`declsRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DeclsRun.lean#L46-L48)).
   In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L34-L37)
   gives a model for an environment accepted in verified mode.
-* `ConLeche/Semantics/` defines term denotations over the set-theory
-  interface; `ConLeche/SetModel/` supplies set constructions for
-  inductive types. The invariant yields the model of the input stated
-  in §1.
+* `ConLeche/Semantics/` proves the laws of the evaluation over the
+  set-theory interface; `ConLeche/SetModel/` supplies the set
+  constructions for inductive types. The invariant's model of the
+  environment is a model of the input as stated in §1.
 
 The [layering gate](https://github.com/leanprover/con-leche/blob/master/tests/layering.sh#L1-L3)
 checks the import boundaries between implementation and proof modules.
@@ -814,14 +819,21 @@ opened lambda bodies when comparing lambda expressions and during η
 comparison, and the type of the reduct with the expected type when it
 η-expands a partially applied recursor.
 
-### Fuel and caching
+### Recursion and caching
 
-The pure checker uses fuel to bound recursion; exhausting it is an error,
-not a rejection of the input. Reduction loops have separate fuel budgets.
-The cached checker uses memoization, and
-[`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L289)
+The pure checker's mutually recursive entry points are a least fixed
+point ([`partial_fixpoint`](./ConLeche/Kernel/TypeChecker.lean)): a run
+either answers or does not terminate. Proofs reason about its answers with
+the unfolding equations and by fixpoint induction
+([`knot_induct_sat`](./ConLeche/Verify/KnotInduct.lean)), whose
+monotonicity side conditions are derived per body by the
+`@[record_monotone]` attribute. Reduction loops have their own step
+budgets; exhausting one is an error, not a rejection of the input.
+
+The cached checker uses memoization and a recursion budget; exhausting the
+budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L293)
 relates a successful verified cached declaration check to a successful pure
-check with sufficient fuel.
+check.
 
 ## 4. The proof idea
 
@@ -829,52 +841,55 @@ The proof connects successful checker runs to the set model of §1.
 It establishes semantic guarantees directly, without a syntactic typing
 judgement or an accepted-implies-derivable theorem.
 
-### Terms and interpretation
+### One evaluation
 
-The proof interprets an intermediate term language before relating it
-to the statement of the main theorem. A checker expression is read at
-concrete universe levels as a
-[`Term`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Term/Syntax.lean#L188-L219),
-with de Bruijn indices and built-in constants.
+The proof reads the checker's own expressions with the function of the
+statement, [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L129-L130) (§1). There is
+no second term language and no partial reading: every expression,
+well typed or not, has a value.
 
-[`interp`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/Interp.lean#L134-L145)
-maps every such term to a set, without requiring it to be well typed.
-As in §1, propositions are subsets of a one-element set; its element
-is the proof point. The interpretation chooses the treatment of a
-Π-type or lambda-expression from the values of its body.
-
-The model that the proofs build for an environment instead uses
-`Denotes`, a relation on checker expressions; the main theorem's
-`IsModel` (§1) is obtained from that model. [`Denotes_of_denote`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Denotes.lean#L194-L200)
-connects the two: under its scoping and closedness assumptions, the
-interpretation of a successful reading is a `Denotes`-denotation of
-the expression after closing its free variables.
+An open expression is evaluated at a valuation `σ` of its free variables,
+indexed by de Bruijn level. Opening a binder at a fresh free variable and
+evaluating at a valuation that gives that variable the value `x` is the
+same as evaluating the body with `x` pushed onto the bound variables
+([`eval_open`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/Eval.lean#L346-L348)). The other laws
+of `Expr.eval` that the proof uses, for substitution, universe
+instantiation and environment growth, are in the same module.
 
 ### The semantic invariant
 
-[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/WellDenoted.lean#L49-L72)
-records the conditions the interpretation needs, recursively through a
-term. For example, a binder's domain must denote a type, and an
-application must apply either the proof point or a function graph to a
-member of its domain. The environment model
-[`EnvModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Env/EnvModel.lean#L35-L63)
-records the invariant and closedness for constant readings, together
-with facts about the stored environment and pinned basis constants.
+[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L96-L114)
+records the conditions the evaluation needs, recursively through an
+expression. For example, a binder's domain must evaluate to a type, and
+an application must apply either the proof point or a function graph to
+a member of its domain.
+[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L549-L550)
+asks of a valuation that each free variable's value lies in the value of
+each of its type annotations; it is how the claims speak about a local
+context.
+
+The environment model
+[`EnvModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Env/EnvModel.lean#L68-L97)
+gives a set to each constant and list of universe level values, as an
+`IsModel` model does. It records that each stored constant belongs to the
+value of its type, that each definition equals the value of its body, the
+laws of the pinned basis declarations and of recursor reduction, and the
+least-fixed-point records of the installed inductive blocks.
 
 ### Claims about the checker
 
 The proof states semantic claims for successful reduction, equality
-checking and inference, subject to their scoping, environment and
-reading assumptions. The
-[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L49-L125)
+checking and inference, at every valuation of the free variables that
+satisfies `FvarsOk`, subject to scoping assumptions. The
+[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L33-L65)
 give the precise conditions:
 
-* Reduction preserves the denotation and `WellDenoted` when the original
-  term does not denote the proof point.
-* If definitional equality succeeds, the denotations are equal wherever
+* Reduction preserves the value and `WellDenoted` when the original
+  expression does not evaluate to the proof point.
+* If definitional equality succeeds, the values are equal wherever
   neither is the proof point.
-* Full type inference returns a type whose denotation contains the
-  term's denotation.
+* Full type inference returns a type whose value contains the
+  expression's value.
 
 The point condition still gives equality when comparing types, since a
 type is not the proof point. It also gives equality between two members
@@ -882,8 +897,8 @@ of the same type: either both are the point or neither is.
 
 Infer-only mode has a weaker, recursive guarantee,
 [`IORel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/IORel.lean#L53-L79).
-The term denotes the point, belongs to its inferred type, or, when that
-type is syntactically a Π-type, denotes a graph whose applications
+The expression's value is the point, belongs to its inferred type, or, when that
+type is syntactically a Π-type, is a graph whose applications
 satisfy the same guarantee at the Π-type's body. This weaker claim
 accommodates checks that infer-only mode omits.
 
@@ -894,32 +909,31 @@ of its operations. The
 [relations](https://github.com/leanprover/con-leche/blob/master/ConLeche/Rules/Rel.lean#L18-L47)
 describe reduction, definitional equality, inference and auxiliary
 checks on the checker's expressions. Their rules capture the checks
-needed for soundness while leaving fuel and dispatch details out.
+needed for soundness while leaving dispatch details out.
 
 The argument has three steps:
 
-1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L29-L32)
+1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
    turns a successful checker run into a derivation of the corresponding
    relation.
-2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L76-L79)
+2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L43-L44)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
-3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L49-L54)
-   combines the bridge and soundness to establish the checker claims at
-   every fuel value.
+3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L29-L33)
+   combines the bridge and soundness to establish the checker claims.
 
 The proof does not need Π-injectivity. For an application, inference
-reduces the function's type to a syntactic Π-type; the interpretation
+reduces the function's type to a syntactic Π-type; the value
 of that type supplies the function-space property needed for the
 application. The argument uses accepted definitional equality to prove
-equality of denotations, not the converse.
+equality of values, not the converse.
 
 ### From claims to declarations
 
 The declaration checker uses these claims to extend the environment
 model. For a definition or theorem, it checks the value against the
 stated type; inference and definitional equality justify membership in
-the type's denotation. The declaration step also covers inductive
+the type's value. The declaration step also covers inductive
 installs (§5) and the Nat operations (§6).
 
 ## 5. Inductive types
@@ -1040,7 +1054,11 @@ The matching block uses the ordinary installer. If the stream does not declare
 
 ### The model of a block
 
-The model interprets an inductive block using a least fixed point of families
+The model gives an installed block's type formers, constructors and
+recursors sets built from the set constructions of `ConLeche/SetModel/`
+at the values of the stored types: a constructor is a tagged tuple of its
+fields, abstracted over its telescope. The model interprets an inductive
+block using a least fixed point of families
 indexed by the types' indices. For mutual blocks it uses a least fixed tuple of
 families; nested fields use the container's own fixed point. The positivity
 check supports the accessibility argument that places the fixed point in the
@@ -1052,7 +1070,7 @@ block's induction principle shows that this relation gives a unique value at
 each major premise
 ([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L36-L40)).
 The model construction for an installed block is proved by
-[`declBlock` in `ConLeche/Model/Inductives/BlockRunFacts.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockRunFacts.lean#L127-L136).
+[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L353-L360).
 
 ## 6. The Nat operations
 
@@ -1074,7 +1092,7 @@ It performs the equation checks before storing the operation, so the operation's
 own fast path cannot justify them. A definition that fails these checks is
 declined. The model proof derives the literal results
 from the certified equations
-([`natOps_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L1046)).
+([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L533)).
 
 ### Well-founded operations
 
@@ -1087,7 +1105,7 @@ To accept a definition, the checker must match it by definitional equality to
 a pinned definition, match the relevant pinned types, and check the associated
 certificate proofs. The certificates characterize the operation using
 `Nat.ble`; the model proof uses their checked statements to justify literal
-reduction ([`divMod_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L1968)).
+reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L844)).
 The soundness theorem is parameterized by the list of pins.
 
 ### Bool and declaration order
@@ -1253,16 +1271,14 @@ well-formedness conditions.
 | `I` | A variant that also handles an inductive family's index arguments | [`checkStructFieldSortsI`](./ConLeche/Kernel/Inductives/SumInstall.lean) |
 | `F` | A definition over `FEnv`, an environment with a lookup index | [`natLitSupportedF`](./ConLeche/Kernel/FEnv.lean) |
 | `D` | The direct parser or a function over its output | [`parseExportD`](./ConLeche/Frontend/ExportC.lean) |
-| `AV` | A `Term` used by the semantic and model tiers | [`sumTyAV`](./ConLeche/Semantics/Tower/SumTower.lean) |
 | `WF` | Well-formedness | `EnvWF`, `BlockWF` |
-| `_pure`, `_cached` | Theorems about the pure fueled fold and the cached fold, respectively | [`no_proof_of_False_pure`](./ConLeche/Model/Fold.lean), [`no_proof_of_False_cached`](./ConLeche/Verify/Cached/MainC.lean) |
-| `Fueled` | A helper applied to the pure functions at a given fuel | [`iotaRecFueled`](./ConLeche/Verify/Knot.lean) |
+| `_pure`, `_cached` | Theorems about the pure fold and the cached fold, respectively | [`no_proof_of_False_pure`](./ConLeche/Model/Fold.lean), [`no_proof_of_False_cached`](./ConLeche/Verify/Cached/MainC.lean) |
 
 ### Module visibility
 
 The module headers distinguish exposed implementation bodies from proof
 interfaces. Checker files use `@[expose] public section` so the proofs can
-unfold their definitions. The term language, set-theory interface, set
+unfold their definitions. The set-theory interface, set
 constructions, and semantics likewise expose their bodies. Model and
 verification files use `public section`, exposing statements while keeping
 proof bodies private.
@@ -1290,9 +1306,9 @@ These modules define the model and connect it to accepted checker runs.
 
 | Location | Contents |
 |---|---|
-| [ConLeche/Term/](./ConLeche/Term/), [ConLeche/SetTheory/](./ConLeche/SetTheory/), [ConLeche/SetModel/](./ConLeche/SetModel/) | The term language, set-theory interface, and set constructions used in the model. |
-| [ConLeche/IsModel.lean](./ConLeche/IsModel.lean), [ConLeche/Denotes.lean](./ConLeche/Denotes.lean) | The semantics of declaration streams and the environment model built by the proofs. |
-| [ConLeche/Semantics/](./ConLeche/Semantics/) | Interpretation, the semantic invariant, and facts about models of declarations. |
+| [ConLeche/SetTheory/](./ConLeche/SetTheory/), [ConLeche/SetModel/](./ConLeche/SetModel/) | The set-theory interface and the set constructions used in the model: telescope functions, tuple towers, tagged sums, least fixed points, recursors. |
+| [ConLeche/IsModel.lean](./ConLeche/IsModel.lean) | The semantics of declaration streams. |
+| [ConLeche/Semantics/](./ConLeche/Semantics/) | The laws of `Expr.eval`, the semantic invariant, and facts about models of declarations. |
 | [ConLeche/Rules/](./ConLeche/Rules/), [ConLeche/Verify/Rules/](./ConLeche/Verify/Rules/) | Relational rules for the core checker and proofs connecting checker runs to those rules. |
 | [ConLeche/Verify/](./ConLeche/Verify/) | Proofs about checker functions, the cached implementation, input parsing, and driver runs. |
 | [ConLeche/Model/](./ConLeche/Model/) | Soundness of the rules and declaration checking, construction of models, and proofs for modular checks and comparisons. |
@@ -1495,6 +1511,15 @@ its treatment of input records:
   instantiations, without an auxiliary mutual block (§5).
 * The stream's recursors are installed after comparison with the generated
   recursors; the official kernel installs its own (§5).
+
+### Reading the export
+
+A string in the export, whether a string literal or a name component,
+must denote a sequence of Unicode scalar values. Bytes that are not
+UTF-8, and a `\u` escape of a surrogate that is not one half of a pair,
+make the export invalid, and the checker rejects it. The official
+kernel's reader replaces either with U+FFFD, so it can take two different
+literals to be equal.
 
 ### Modular checking
 

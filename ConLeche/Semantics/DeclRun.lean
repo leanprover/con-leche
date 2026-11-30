@@ -34,13 +34,13 @@ inductive kind's like any other block's.
 **The inductive kind is a parameter.**  `DeclKindRun`
 takes the inductive kind's payload as a **`Prop`-valued parameter**
 `Ind`.  The caller instantiates
-`Ind := DeclIndRunDispatchK F env` (`Semantics/Bridge/Sound.lean`:
+`Ind := DeclIndRunDispatchK env` (`Semantics/Bridge/Sound.lean`:
 `DeclBlockRun` at a recognised block).
 -/
 
 namespace ConLeche.Semantics
 
-open ConLeche.Term ConLeche.Verify
+open ConLeche.Verify
 
 /-! ## Shared syntactic plumbing
 
@@ -57,7 +57,7 @@ theorem stored_syntax {e e' : Expr} (hst : e' = e)
 /-! ## The shared front doors, run half -/
 
 /-- The shared front door's guards and runs: the stored type's checks. -/
-def ConstantValRun (F : Nat) (env : Env)
+def ConstantValRun (env : Env)
     (cv : ConstantVal) (type' : Expr) : Prop :=
   (env.find? cv.name).isNone = true ∧
   Name.nodup cv.levelParams = true ∧
@@ -66,20 +66,20 @@ def ConstantValRun (F : Nat) (env : Env)
   type' = cv.type ∧
   type'.allLevelParamsDefined cv.levelParams = true ∧
   type'.constsResolve env = true ∧
-  (∃ stype u, inferTypeCore .verified false env F 0 type' = .ok stype ∧
-    ensureSortCore .verified false env F 0 stype = .ok u) ∧
+  (∃ stype u, inferTypeCore .verified false env 0 type' = .ok stype ∧
+    ensureSortCore .verified false env 0 stype = .ok u) ∧
   LitShapeAt cv
 
 /-- The value front door's guards and runs. -/
-def ValueFrontRun (F : Nat) (env : Env)
+def ValueFrontRun (env : Env)
     (cv : ConstantVal) (value : Expr) (type' value' : Expr) : Prop :=
   value.looseBVarsBounded 0 = true ∧
   value.hasFvar = false ∧
   value' = value ∧
   value'.allLevelParamsDefined cv.levelParams = true ∧
   value'.constsResolve env = true ∧
-  (∃ vtype, inferTypeCore .verified false env F 0 value' = .ok vtype ∧
-    isDefEqCore .verified false env F 0 vtype type' = .ok true)
+  (∃ vtype, inferTypeCore .verified false env 0 value' = .ok vtype ∧
+    isDefEqCore .verified false env 0 vtype type' = .ok true)
 
 /-! ## The conditional pin packs, run half -/
 
@@ -95,7 +95,7 @@ the membership — the model's conversion (`divMod_install`,
 verdict *in this environment* and not where the variant came from.  So
 the pack says only that SOME variant's guards passed and certificates
 checked, which is what an install at any pin list establishes. -/
-def DivModPinRun (F : Nat) (env env₂ : Env)
+def DivModPinRun (env env₂ : Env)
     (c : Name) (value' : Expr) : Prop :=
   divModEnvGuard env₂ c = true ∧
   -- the pin variant that matched (task #273): its guards, its
@@ -103,78 +103,77 @@ def DivModPinRun (F : Nat) (env env₂ : Env)
   ∃ ps : NatOpPinSet,
     divModPinGuard ps env c = true ∧
     divModCertsGuard ps env c value' = true ∧
-      checkDivModCerts (m := CheckM) (fueledOps .verified F) env c value'
+      checkDivModCerts (m := CheckM) (pureOps .verified) env c value'
         (divModCertStmts c) (divModCertProofs ps c) = .ok true
 
 /-- The reduce pin pack: the storage guards and the recorded
 identity-certificate run. -/
-def ReducePinRun (F : Nat) (env env₂ : Env)
+def ReducePinRun (env env₂ : Env)
     (c : Name) (value : Expr) : Prop :=
   reduceStoredOk env₂ c = true ∧
   reduceElemOk env c = true ∧
   reducePinGuard env c = true ∧
-    isDefEqCore .verified false env F 1 (.app value (reduceCertVar c))
+    isDefEqCore .verified false env 1 (.app value (reduceCertVar c))
       (reduceCertVar c) = .ok true
 
 /-! ## The value kinds, run half -/
 
 /-- A `defnDecl`'s guards and runs. -/
-def DeclDefnRun (F : Nat) (env : Env)
+def DeclDefnRun (env : Env)
     (cv : ConstantVal) (value : Expr) (hint : ReducibilityHint)
     (env₂ : Env) : Prop :=
   ∃ type' value',
-    ConstantValRun F env cv type' ∧
-    ValueFrontRun F env cv value type' value' ∧
+    ConstantValRun env cv type' ∧
+    ValueFrontRun env cv value type' value' ∧
     env₂ = ⟨.defnInfo ⟨cv.name, cv.levelParams, type'⟩ value' hint ::
       env.consts, env.tables⟩ ∧
     (natOpNames.contains cv.name = true →
       natOpGuard env₂ cv.name = true ∧
       natOpStoredOk env₂ cv.name = true ∧
-      NatEqsRun F env
+      NatEqsRun env
         ((natOpEquations 0 cv.name).map fun eq =>
           (Expr.substConst0 cv.name value' eq.1,
            Expr.substConst0 cv.name value' eq.2))) ∧
     (natDivModNames.contains cv.name = true →
-      DivModPinRun F env env₂ cv.name value')
+      DivModPinRun env env₂ cv.name value')
 
 /-- A `thmDecl`'s guards and runs. -/
-def DeclThmRun (F : Nat) (env : Env)
+def DeclThmRun (env : Env)
     (cv : ConstantVal) (value : Expr) (env₂ : Env) : Prop :=
   natOpName cv.name = false ∧
   ∃ type' value',
-    ConstantValRun F env cv type' ∧
-    (∃ stype u, inferTypeCore .verified false env F 0 type' = .ok stype ∧
-      ensureSortCore .verified false env F 0 stype = .ok u ∧
+    ConstantValRun env cv type' ∧
+    (∃ stype u, inferTypeCore .verified false env 0 type' = .ok stype ∧
+      ensureSortCore .verified false env 0 stype = .ok u ∧
       Level.isEquiv u .zero = some true) ∧
-    ValueFrontRun F env cv value type' value' ∧
+    ValueFrontRun env cv value type' value' ∧
     -- stored by statement only: the constant carries no value (the
     -- checked `value'` is the realizability witness, not stored)
     env₂ = ⟨.thmInfo ⟨cv.name, cv.levelParams, type'⟩ ::
       env.consts, env.tables⟩
 
 /-- **A type the checker finds to be a proposition**: its inferred type
-reduces to a sort whose level is zero (the prop row of `DeclThmRun`), at
-some fuel.  A definition or opaque constant whose type passes it gets the
+reduces to a sort whose level is zero (the prop row of `DeclThmRun`).  A definition or opaque constant whose type passes it gets the
 canonical proof as its leaf (`Model/Harvest.lean`), so that every proof
 of one statement has one leaf. -/
 def PropTypeRun (env : Env) (ty : Expr) : Prop :=
-  ∃ F stype u, inferTypeCore .verified false env F 0 ty = .ok stype ∧
-    ensureSortCore .verified false env F 0 stype = .ok u ∧ Level.isEquiv u .zero = some true
+  ∃ stype u, inferTypeCore .verified false env 0 ty = .ok stype ∧
+    ensureSortCore .verified false env 0 stype = .ok u ∧ Level.isEquiv u .zero = some true
 
 /-- An `opaqueDecl`'s guards and runs. -/
-def DeclOpaqueRun (F : Nat) (env : Env)
+def DeclOpaqueRun (env : Env)
     (cv : ConstantVal) (value : Expr) (env₂ : Env) : Prop :=
   natOpName cv.name = false ∧
   ∃ type' value',
-    ConstantValRun F env cv type' ∧
-    ValueFrontRun F env cv value type' value' ∧
+    ConstantValRun env cv type' ∧
+    ValueFrontRun env cv value type' value' ∧
     env₂ = ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩ ∧
     (reduceOpNames.contains cv.name = true →
-      ReducePinRun F env env₂ cv.name value)
+      ReducePinRun env env₂ cv.name value)
 
 /-- An `axiomDecl`'s guards and runs: the branch disjunction is pure
 stored-data guards and is carried verbatim. -/
-def DeclAxiomRun (F : Nat) (env : Env)
+def DeclAxiomRun (env : Env)
     (cv : ConstantVal) (env₂ : Env) : Prop :=
   -- **`Quot.sound`**: the pinned quotient package's own record, compared
   -- with the pin BEFORE the common checks (its name is a reserved basis
@@ -182,7 +181,7 @@ def DeclAxiomRun (F : Nat) (env : Env)
   (cv.name = quotSoundName ∧ DeclQuotRun env .sound cv env₂) ∨
   cv.name ≠ quotSoundName ∧ ∃ type',
     natOpName cv.name = false ∧
-    ConstantValRun F env cv type' ∧
+    ConstantValRun env cv type' ∧
     (let cv : ConstantVal := ⟨cv.name, cv.levelParams, type'⟩
      (stdAxiomOk env cv = true ∧
         env₂ = ⟨.axiomInfo cv :: env.consts, env.tables⟩) ∨
@@ -202,21 +201,21 @@ def DeclAxiomRun (F : Nat) (env : Env)
 
 /-- **A declaration's own checks' run relation**: the kind dispatch, with the inductive kind's
 payload taken as a parameter (see the module docstring). -/
-def DeclKindRun (F : Nat)
+def DeclKindRun 
     (Ind : List ConstantInfo → Nat → Env → Prop) (env : Env) :
     Declaration → Env → Prop
-  | .defnDecl cv value hint, env₂ => DeclDefnRun F env cv value hint env₂
-  | .thmDecl cv value, env₂ => DeclThmRun F env cv value env₂
-  | .opaqueDecl cv value, env₂ => DeclOpaqueRun F env cv value env₂
-  | .axiomDecl cv, env₂ => DeclAxiomRun F env cv env₂
+  | .defnDecl cv value hint, env₂ => DeclDefnRun env cv value hint env₂
+  | .thmDecl cv value, env₂ => DeclThmRun env cv value env₂
+  | .opaqueDecl cv value, env₂ => DeclOpaqueRun env cv value env₂
+  | .axiomDecl cv, env₂ => DeclAxiomRun env cv env₂
   | .indDecl block nP, env₂ => Ind block nP env₂
   | .quotDecl k cv, env₂ => DeclQuotRun env k cv env₂
 
 /-- **The per-declaration run relation**: the declaration's own checks, then the reserved names'
 (`basisNamesOk`). -/
-def DeclRun (F : Nat)
+def DeclRun 
     (Ind : List ConstantInfo → Nat → Env → Prop) (env : Env) (d : Declaration) (env₂ : Env) :
     Prop :=
-  basisNamesOk d = true ∧ DeclKindRun F Ind env d env₂
+  basisNamesOk d = true ∧ DeclKindRun Ind env d env₂
 
 end ConLeche.Semantics

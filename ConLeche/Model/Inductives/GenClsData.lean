@@ -1,759 +1,259 @@
 module
 
-import ConLeche.Model.OpenedCtx
-import ConLeche.Verify.Denote.IndFrame
-public import ConLeche.Model.Inductives.GenClsRhs
-import ConLeche.Model.Inductives.GenRecRules
-import ConLeche.Model.Inductives.GenClsSem
-import ConLeche.Model.Inductives.GenClsMinor
-import ConLeche.Model.Inductives.GenClsFrame
-import ConLeche.Model.Inductives.GenClsCall
-import ConLeche.Model.Inductives.GenRecPreRun
-import ConLeche.Model.Inductives.GenRecPins
-import ConLeche.Model.Inductives.GenRecClasses
-import ConLeche.Model.Inductives.BlockRecData
-import ConLeche.Model.Inductives.BlockRecLaw
-import ConLeche.Model.Inductives.BlockRuleFit
-import ConLeche.Model.Inductives.BlockRuleGrading
-import ConLeche.Model.Inductives.BlockRecPreRun
-import ConLeche.Model.Inductives.BlockRecPreHpre
-import ConLeche.Model.Inductives.BlockDeclRun
-import ConLeche.Model.Inductives.BlockData
-import ConLeche.Model.Inductives.StructFrameKit
-import ConLeche.Model.Inductives.StructRecKit
-import ConLeche.Model.Inductives.StructEntryKit
-import ConLeche.Model.Inductives.ContInst
-import ConLeche.Model.Inductives.ContInstRule
-import ConLeche.Model.Inductives.TargetOutRows
-import ConLeche.Model.Inductives.TargetClasses
-import ConLeche.Model.Inductives.TargetGraph
-import ConLeche.Model.Inductives.NestedRecPins
-import ConLeche.Model.Env.BlockLfp
-import ConLeche.Verify.Denote.Closed
-import ConLeche.Verify.Denote.Lemmas
-import ConLeche.Verify.Denote.Inst
-import ConLeche.Verify.Denote.ErasedEq
-import ConLeche.Model.Levels
-import ConLeche.Model.NatEqs
-import ConLeche.Model.IndOpenRev
-import ConLeche.Model.IndPinGrade
-import ConLeche.Verify.InstSpine
-import ConLeche.Model.WellDenotedTransport
-import ConLeche.Model.Rules.InferSoundKit
-public import ConLeche.Model.Rules.RedSoundKit
-import ConLeche.Verify.Inductives.TargetAuxFire
-import ConLeche.Semantics.Tower.TowerKit
+public import ConLeche.Model.Inductives.GenClsSem
+public import ConLeche.Model.Inductives.GenRecAssembly
 
 public section
 
 /-!
-# The generated rules' data rows (lane GENREC-C's `hrow3`)
+# The class induction at a plain block, and the class reading at the run's classes
+(task NOTERM, wave B, L5 Gen bulk)
 
-`BlockRuleRows3` at every fired pair of the generated family: the ι
-firing's spine fits the rule frame, the declared index expressions read
-as the recursor's index arguments, and the fired spine reads as the
-constructor application.
-
-The class side does the work (`GenClsSplit`, `GenClsDec`,
-`GenClsDecInv`): once the fired constructor's fields are known to
-hole-fit at the RECURSOR's parameter frame and the major to be their
-injection, the decoding's inverse gives the fields' fit and the tuple's
-spelling, and the decoding the fired spine.  That fact is the major
-premise's content — the ι rule compares no parameters:
-
-* at an OUTSIDE class the rule fires `.nested`: the constructor's
-  parameters ARE the class's parameters at the prefix (the pins), so the
-  constructor's own fit, peeled at them, fits the rule frame's fields;
-  the major lies in the class's carrier at the recursor's index tuple
-  and, the class never `Prop` at a non-zero elimination level, the
-  carrier's decomposition is unique;
-* at a MEMBER class (`.plain`) the block's own route: the carrier at the
-  recursor's parameters decomposes the major, uniquely at a `Type`-valued
-  block (`blockRuleDeclaredFit_run`), by the subsingleton criterion at a
-  `Prop`-valued one (`blockRuleDeclaredFit_sq`).
+* `TgtCls.classInd_one` — `classInd_single` for classes that are ONE clause at ONE frame on the
+  family's recursors (`c < K`) only: the run's classes `genCls` at a block without outside
+  class are the block's datum at the recursor's levels and the prefix's parameters there, and
+  junk past `K`;
+* `GenCallCrest` — the landing of the generated calls at a hole frame, the one row the class
+  induction asks of the generated rules: every `ih` of a decoding whose fields hole-fit at a
+  tuple `Y` calls a live class, its index arguments fit the callee's index telescope, and its
+  applied field is a field applied along the `ih` telescope, lying in the callee's hole at `Y`
+  (the crest's field domain at `Y`: `∀ a⃗, hole_t e⃗`);
+* `genClsS_classInd` — **the class induction at the generated calls**, for a block whose
+  recursors' classes are all members (`hind` of `GenFam.good_of`), from `GenCallCrest`;
+* `genClsS_member` / `genClsS_out` — the run's classes, member and outside, as the class data the
+  decoding reads (`TgtCls.dec_of_declared` with `declared_reads`): `genCls_declared_member`,
+  `genCls_declared_out`.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape BlockShape TargetMajor
-  ClassGen ClassCtor ClassRead FEnv GenRecRun ClassGenScoped RecShape NestState
-  closeTelescope)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet tagged_inj
+  InTupleSpace TupleLe lfpTuple_mem)
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq mkTower ptAt ptAt_mkTower_mem)
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal TargetMajor ClassGen ClassRead
+  instPisWith ρ₀ σ₀)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-! ## Value-level fits along a peel -/
+/-! ## 1. The class induction at classes of one clause on the family -/
 
-section Fits
+namespace TgtCls
 
-open ConLeche.Model.Rules (PiChain piChain_succ_inv PiChain.inst teleFit_inst0_of)
+/-- **The class induction at classes of one clause at one frame on the family** (`c < K`; the
+classes past `K` are not read): lfp induction at the clause, where every call of a decoding
+whose fields hole-fit at a tuple `Y` below the carrier lands, tagged at a live class, in `Y`'s
+component of its class. -/
+theorem classInd_one {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K)
+    {D : LfpDatum V} {ψ : Name → Nat} {ps : List V → List V}
+    (hone : ∀ c, c < K → C.D c = D ∧ C.ψ c = ψ ∧ C.ps c = ps)
+    {call : Nat → Nat → List V → V → Prop} {xs : List V}
+    (hland : ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ (ps xs)) Y →
+      TupleLe D.N (D.idx ψ (ps xs)) Y (D.carrier ψ (ps xs)) →
+      ∀ c, c < K → C.Live xs c → ∀ t, t ∈ˢ D.idx ψ (ps xs) (C.m c) →
+      ∀ j fs, D.HFits ψ (ps xs) Y t (C.m c) j fs →
+      ∀ v, v ∈ˢ famPred (K := K) (C.Is xs) (C.Cr xs) call (c, j, fs) →
+        ∃ c' t' y, c' < K ∧ C.Live xs c' ∧ t' ∈ˢ D.idx ψ (ps xs) (C.m c') ∧
+          y ∈ˢ app (Y (C.m c')) t' ∧ v = tagged c' t' y) :
+    C.ClassInd K call xs := by
+  intro P hstep v hv
+  obtain ⟨c0, hc0, i0, hi0, x0, hx0, rfl⟩ := mem_unionSet.mp hv
+  obtain ⟨hD0, hψ0, hp0⟩ := hone c0 hc0
+  have hl0 := live_of_mem_Is hi0
+  have hp : FitsS (D.params ψ) (ps xs) := by
+    have := hl0.2; rw [hD0, hψ0, hp0] at this; exact this
+  have hcl : LfpClause M D := hD0 ▸ h.cl c0 hc0
+  let Pm : Nat → V → V → Prop := fun n t y =>
+    ∀ c, c < K → C.m c = n → C.Live xs c → P (tagged c t y)
+  have hind := hcl.induction hp Pm fun Y hY hle hYP n _ t ht j fs hf => by
+    intro c hc hmc hl
+    subst hmc
+    obtain ⟨hDc, hψc, hpc⟩ := hone c hc
+    have hNc : C.m c < D.N := hDc ▸ h.lt_N hc
+    have hfC : C.fit xs c t j fs := by
+      have := hcl.fitsMono ψ (ps xs) hp Y _ hY (lfpTuple_mem _ _ _ _) hle _ hNc t j fs hf
+      simp only [fit]; rw [hDc, hψc, hpc]; exact this
+    have hti : t ∈ˢ C.Is xs c := by
+      rw [Is_of hl, hDc, hψc, hpc]; exact ht
+    obtain ⟨hdec, hmem⟩ := dec_of_fit h hc hti hfC
+    have hinj : C.injX c j fs = D.inj ψ (C.m c) j fs := by
+      simp only [injX]; rw [hDc, hψc]
+    rw [hinj] at hdec hmem
+    refine hstep _ hmem ⟨_, hdec, fun y hy => ?_⟩
+    obtain ⟨c', t', y', hc', hl', ht', hy', rfl⟩ := hland Y hY hle c hc hl t ht j fs hf y hy
+    have hNc' : C.m c' < D.N := (hone c' hc').1 ▸ h.lt_N hc'
+    exact hYP (C.m c') hNc' t' ht' y' hy' c' hc' rfl hl'
+  have hNc0 : C.m c0 < D.N := hD0 ▸ h.lt_N hc0
+  have hi0' : i0 ∈ˢ D.idx ψ (ps xs) (C.m c0) := by
+    have := idx_of_mem_Is hi0; rw [hD0, hψ0, hp0] at this; exact this
+  have hx0' : x0 ∈ˢ app (D.carrier ψ (ps xs) (C.m c0)) i0 := by
+    have := hx0; simp only [Cr] at this; rw [hD0, hψ0, hp0] at this; exact this
+  exact hind (C.m c0) hNc0 i0 hi0' x0 hx0' c0 hc0 rfl hl0
 
-/-- **A fit continues past a peel**: fitting a ∀-chain at a spine's
-values followed by more values, the peel's residual fits the rest. -/
-theorem teleFit_peel' :
-    ∀ (ws : List Term) {T C : Term} {σ : Nat → V} {fs : List V} {X : V},
-      Term.peelPis T ws = some C →
-      PiChain (ws.length + fs.length) T →
-      TeleFit V σ T (ws.map (interp V σ) ++ fs) X → TeleFit V σ C fs X
-  | [], T, C, σ, fs, X, hp, _, h => by
-    obtain rfl : T = C := Option.some.inj hp
-    simpa using h
-  | w :: ws, T, C, σ, fs, X, hp, hpc, h => by
-    have hpc' : PiChain ((ws.length + fs.length) + 1) T := by
-      simpa [Nat.add_right_comm] using hpc
-    obtain ⟨A, B, rfl, hB⟩ := piChain_succ_inv hpc'
-    simp only [Term.peelPis] at hp
-    rw [List.map_cons, List.cons_append] at h
-    cases h with
-    | cons _ hfit =>
-      exact teleFit_peel' ws hp (PiChain.inst w 0 hB)
-        (teleFit_inst0_of (by simpa using hB) hfit)
+end TgtCls
 
-/-- **A fit moves between frames agreeing below the term's bound.** -/
-theorem teleFit_congr_frame' :
-    ∀ (vals : List V) {T : Term} {n : Nat} {ρ ρ' : Nat → V} {X : V},
-      Term.bvarsBelow n T → (∀ k, k < n → ρ k = ρ' k) →
-      TeleFit V ρ T vals X → ∃ X', TeleFit V ρ' T vals X'
-  | [], T, _, _, ρ', _, _, _, _ => ⟨_, .nil⟩
-  | a :: as, _, n, ρ, ρ', X, hb, hag, h => by
-    cases h with
-    | cons hmem hfit =>
-      obtain ⟨hA, hB⟩ := hb
-      obtain ⟨X', hX'⟩ := teleFit_congr_frame' as (n := n + 1) (ρ := cons a ρ)
-        (ρ' := cons a ρ') hB (fun k hk => by
-          cases k with
-          | zero => rfl
-          | succ k => exact hag k (by omega)) hfit
-      exact ⟨X', .cons (by rw [← interp_congr_below V _ n ρ ρ' hA hag]; exact hmem) hX'⟩
+/-! ## 2. The generated calls land, at a plain block -/
 
-end Fits
+/-- **The landing of the generated calls at a hole frame** (the class induction's row of the
+generated rules), at classes of one clause `D` at one frame (`ψ`, `ps`): at every tuple `Y` of
+the space below the carrier, at a decoding `(c, j, fs)` of a live class whose fields hole-fit at
+`Y`, every `ih` `q` of the family's `ih` data calls a live class `q.t < K`, its index arguments
+fit the callee's index telescope, and its applied field is field `i` applied along the `ih`
+telescope, which lies in the callee's hole at `Y` over the `ih` telescope (the field's crest
+domain at the holes of `Y`). -/
+@[expose] def GenCallCrest (C : TgtCls V) (K : Nat) (D : LfpDatum V) (ψ : Name → Nat)
+    (ps : List V → List V) (ihd : List V → Nat → Nat → List V → List (GenIh V))
+    (xs : List V) : Prop :=
+  ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ (ps xs)) Y →
+    TupleLe D.N (D.idx ψ (ps xs)) Y (D.carrier ψ (ps xs)) →
+    ∀ c, c < K → C.Live xs c → ∀ t, t ∈ˢ D.idx ψ (ps xs) (C.m c) →
+    ∀ j fs, D.HFits ψ (ps xs) Y t (C.m c) j fs →
+    ∀ q ∈ ihd xs c j fs, q.t < K ∧ C.Live xs q.t ∧ C.m q.t < D.k ∧ ∃ i,
+      (∀ bs, FitsS q.tele bs → FitsS (D.ids (C.m q.t) ψ (ps xs)) (q.is bs) ∧
+        q.x bs = appList (fs.getD i empty) bs) ∧
+      fs.getD i empty ∈ˢ
+        piTele q.tele fun bs => appList ((D.holes ψ (ps xs) Y).getD (C.m q.t) empty) (q.is bs)
 
-/-! ## An outside class's constructor, fitted at the class's parameters -/
+/-- **The class induction at the generated calls, at a plain block** (`hind` of
+`GenFam.good_of`): every recursor's class one clause at one frame, the calls landing
+(`GenCallCrest`). -/
+theorem classInd_genCall {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K)
+    {D : LfpDatum V} {ψ : Name → Nat} {ps : List V → List V}
+    (hone : ∀ c, c < K → C.D c = D ∧ C.ψ c = ψ ∧ C.ps c = ps)
+    {ihd : List V → Nat → Nat → List V → List (GenIh V)} {xs : List V}
+    (hcr : GenCallCrest C K D ψ ps ihd xs) :
+    C.ClassInd K (genCall (ihd xs) C.tupOf) xs := by
+  refine TgtCls.classInd_one h hone fun Y hY hle c hc hl t ht j fs hf v hv => ?_
+  obtain ⟨-, q, hq, bs, hbs, rfl⟩ := mem_famPred.mp hv
+  obtain ⟨hqt, hlq, hmk, i, hrow, hfi⟩ := hcr Y hY hle c hc hl t ht j fs hf q hq
+  obtain ⟨his, hx⟩ := hrow bs hbs
+  obtain ⟨hDq, hψq, hpq⟩ := hone q.t hqt
+  have hmem := appList_mem _ hfi hbs
+  have hhole : (D.holes ψ (ps xs) Y).getD (C.m q.t) empty = D.holeVal ψ (ps xs) Y (C.m q.t) := by
+    rw [LfpDatum.holes, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hmk,
+      Option.map_some, Option.getD_some]
+  rw [hhole, LfpDatum.holeVal_app his, ← hx] at hmem
+  have htup : C.tupOf q.t (q.is bs) = ptAt (D.u (C.m q.t) ψ) (mkTower (q.is bs)) := by
+    rw [TgtCls.tupOf, TgtCls.u, hDq, hψq]
+  refine ⟨q.t, _, q.x bs, hqt, hlq, ptAt_mkTower_mem his, hmem, ?_⟩
+  rw [htup]
 
-section OutFit
+/-! ## 3. The run's classes -/
 
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
-  {formers : List ConstantVal} {block : List ConstantInfo}
-  {memberCtors : List (List (ConstantVal × Nat))}
-  {out : List (ConstantVal × TargetMajor × List Expr)}
-  {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
-  {cvc : Nat → ConstantVal}
+section Run
 
-set_option maxHeartbeats 4000000 in
-/-- **The instantiated constructor, as a fit of the stored type** at an
-outside class: the constructor's stored type reads, at the class's
-levels, as a closed graded Π-tower whose outer binders are the class's
-parameter count, and at a prefix spine whose key frame satisfies the
-class's parameters the parameters' readings fit it, the residual being the
-rule frame's constructor (`tgtCrest`) as read at the prefix. -/
-theorem genOutCtorFit
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
-      block out) (hg : ClassGenScoped R.g) (hcov : LfpCover mpC [])
-    {c j : Nat} (hc : c < (tgtRs out).length) (hj : j < blockRecNCt (tgtRs out) c)
-    {cvI : ConstantVal} (Rd : GenClsRd mpC d Dc mc cvc pp out c cvI)
-    (hMo : (tgtMajor out c).member = none) (hnP : pp.nP ≤ pp.rulePrefixAt c)
-    (ψ : Name → Nat) (ρ : Nat → V) {xs : List V}
-    (hsat : Sat V ((tgtClsD d Dc out c).params (tgtClsψ cvc out ψ c)).reverse
-      (keyFrame (tgtOutDsa mpC.base2.acval envC pp out ψ c) (tgtRP pp c) (consList xs ρ)))
-    {ctor : ConstantVal × Nat} (hctor : (tgtMajor out c).ctors[j]? = some ctor) :
-    ∃ (T0 : Term) (pps : List Term) (b0 : Term) (iT : Name),
-      ConstantInfo.ctorInfo ctor.1 (tgtMajor out c).ds.length ctor.2 iT ∈ envC.consts ∧
-      ctor.1.levelParams = cvI.levelParams ∧
-      denote mpC.base2.acval envC (Level.substFn ψ cvI.levelParams (tgtMajor out c).lvls) 0
-        ctor.1.type = some T0 ∧
-      T0 = mkPisAV pps b0 ∧ pps.length = (tgtMajor out c).ds.length ∧
-      (∀ σ : Nat → V, WellDenoted V σ T0) ∧ Term.bvarsBelow 0 T0 ∧
-      Rules.PiChain ((tgtMajor out c).ds.length + ctor.2) T0 ∧
-      ∀ C : Term,
-        denote mpC.base2.acval envC ψ (tgtRP pp c) (tgtCrest out c j) = some C →
-        TeleFitPA V (consList xs ρ) T0 (tgtOutDsa mpC.base2.acval envC pp out ψ c)
-          C := by
-  have hacl := mpC.base2.acval_closed
-  have hDe : tgtClsD d Dc out c = Dc c := by simp [tgtClsD, hMo]
-  have hMe : tgtClsM mc pp out c = mc c := by simp [tgtClsM, hMo]
-  have hsatK := hsat
-  rw [Rd.hψ] at hsatK
-  obtain ⟨hjD, ⟨_, hfc0⟩, hlpC, -⟩ := Rd.hctor j ctor hctor
-  obtain ⟨-, -, -, hcrd, -⟩ := mpC.lfp_ok _ Rd.hD
-  obtain ⟨cv', nPc', nF', iT', hf', -, -, hpars, -⟩ := hcrd.2 _ Rd.hmm j hjD
-  rw [hfc0] at hf'
-  obtain ⟨rfl, rfl, rfl⟩ : ctor.1 = cv' ∧ (tgtMajor out c).ds.length = nPc' ∧ ctor.2 = nF' := by
-    injection hf' with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3⟩
-  have hcons := List.mem_of_find?_eq_some hfc0
-  have hwfC := mpC.base2.wf.consts _ hcons
-  have hCf : ctor.1.type.hasFvar = false := hwfC.1
-  have hCb : ctor.1.type.looseBVarsBounded 0 = true := hwfC.2.2.2.1
-  -- the stored type's reading at the class's levels, graded
-  obtain ⟨T0, hT0⟩ := mpC.type_reads _ hcons
-    (Level.substFn ψ cvI.levelParams (tgtMajor out c).lvls)
-  change denote mpC.base2.acval envC (Level.substFn ψ cvI.levelParams (tgtMajor out c).lvls)
-    0 ctor.1.type = some T0 at hT0
-  have hT0wd := fun ρ => (mpC.type_wellDenotedTy _ hcons _ T0 hT0 ρ).1
-  have hT0cl : Term.bvarsBelow 0 T0 :=
-    bvarsBelow_of_reading (m := mpC.base2) (Expr.WScoped.of_not_hasFvar hCf) hCb hT0
-  -- its outer parameter binders
-  obtain ⟨cv8, nPc8, nF8, iT8, hf8, bs, args, hstrip, -⟩ :=
-    (hcov.own _ Rd.hD).ctorConcl _ Rd.hmm j hjD
-  rw [hfc0] at hf8
-  obtain ⟨rfl, rfl, rfl⟩ : ctor.1 = cv8 ∧ (tgtMajor out c).ds.length = nPc8 ∧ ctor.2 = nF8 := by
-    injection hf8 with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3⟩
-  have hpcT : Rules.PiChain ((tgtMajor out c).ds.length + ctor.2) T0 :=
-    Rules.piChain_of_stripPis _ (by rw [hstrip]; rfl) hT0
-  obtain ⟨fvsA, oA, hopA⟩ := openPisAtFvars_of_stripPis_isSome
-    ((tgtMajor out c).ds.length + ctor.2) (e := ctor.1.type) 0 (by rw [hstrip]; rfl)
-  obtain ⟨oP, hopP⟩ := ConLeche.openPisAtFvars_prefix (tgtMajor out c).ds.length
-    ((tgtMajor out c).ds.length + ctor.2) _ 0 (Nat.le_add_right _ _) hopA
-  obtain ⟨pps, b0, hst, -, hplen, -⟩ := denote_openPis (tgtMajor out c).ds.length hopP hT0
-  obtain ⟨hT0E, -⟩ := stripPisAV_eq_mkPis hst
-  -- the parameters' readings fit the constructor's parameter binders
-  have hsatC := hpars _ pps b0 (by rw [← hT0E]; exact hT0) (Nat.le_of_eq hplen.symm) _ hsatK
-  rw [List.take_of_length_le (Nat.le_of_eq hplen)] at hsatC
-  have hdsa := Rd.hdsa ψ
-  have hdl : (tgtOutDsa mpC.base2.acval envC pp out ψ c).length
-      = (tgtMajor out c).ds.length := (DenoteSpine.length_eq hdsa).symm
-  have hspK := spineFit_of_sat_consList (Ds := pps)
-    (as := (tgtOutDsa mpC.base2.acval envC pp out ψ c).map (interp V (consList xs ρ)))
-    (by rw [List.length_map, hdl, hplen])
-    (by simpa only [keyFrame] using hsatC)
-  rw [hT0E] at hT0cl
-  have hbnd : ∀ l, l < pps.length →
-      Term.bvarsBelow l (pps.getD l default) := by
-    intro l hl
-    have := (bvarsBelow_mkPisAV_inv hT0cl).1.getD_below l hl
-    rwa [Nat.zero_add] at this
-  have hsp := spineFit_frame_of_bounded (σ' := consList xs ρ) hbnd hspK
-  obtain ⟨rest, hTF⟩ := teleFitPA_mkPisAV_of_spineFit (pds := pps) (b := b0)
-    (ws := tgtOutDsa mpC.base2.acval envC pp out ψ c)
-    (by rw [hdl, hplen]) hsp
-  -- the rule frame's constructor IS the instantiation
-  obtain ⟨cls, ctor', fvs, cb, -, hMcls, hctor', -, ⟨CR⟩, -, hcrest, -, -, -, -, -, -⟩ :=
-    genRun_frame R hg hc hj
-  have hcc : ctor = ctor' := Option.some.inj (hctor.symm.trans hctor')
-  subst hcc
-  have hcr : ConLeche.instPisWith (tgtMajor out c).ds
-      (ctor.1.type.instantiateLevelParams ctor.1.levelParams (tgtMajor out c).lvls)
-        = some (tgtCrest out c j) := by
-    have h0 := CR.hD
-    rw [← hMcls, Rd.hctorAt ctor.1 hlpC] at h0
-    rw [hcrest]; exact h0
-  rw [ConLeche.instPisWith_eq_instPisAt] at hcr
-  obtain ⟨⟨doms, crest'⟩, hinst, hcr'⟩ := Option.map_eq_some_iff.mp hcr
-  obtain rfl : crest' = tgtCrest out c j := hcr'
-  have hTy : denote mpC.base2.acval envC ψ (tgtRP pp c)
-      (ctor.1.type.instantiateLevelParams ctor.1.levelParams (tgtMajor out c).lvls) = some T0 := by
-    rw [denote_instLevels mpC.base2.acval_params ψ, hlpC]
-    exact denote_depth_of_closed hacl hCf
-      (fun k => denote_liftN_eq_self mpC.base2.cval_closed hCf hCb hT0 1 k)
-      hT0 _
-  have hds' : ∀ x ∈ (tgtMajor out c).ds, Expr.WScoped (tgtRP pp c) x ∧
-      x.looseBVarsBounded 0 = true := by
-    intro x hx
-    exact ⟨(Rd.hds x hx).1.mono (by rw [tgtRP]; exact hnP), (Rd.hds x hx).2⟩
-  obtain ⟨restA, hrest, hpeel⟩ := Rules.denote_instPisAt_peel hacl (acval_inst_self mpC.base2)
-    _ hinst (Expr.WScoped.of_not_hasFvar (by rw [Expr.hasFvar_instantiateLevelParams]; exact hCf))
-    hds' hTy hdsa
-  have hpe := hTF.peelPis
-  rw [← hT0E, hpeel] at hpe
-  obtain rfl := Option.some.inj hpe
-  refine ⟨T0, pps, b0, _, hcons, hlpC, hT0, hT0E, hplen, hT0wd, ?_, hpcT,
-    fun C hC => ?_⟩
-  · rw [hT0E]; exact hT0cl
-  · rw [hrest] at hC
-    obtain rfl := Option.some.inj hC
-    rw [hT0E]; exact hTF
+variable {M : Name → List Nat → V} {ψ : Name → Nat} {g : ClassGen} {rd : ClassRead}
+  {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
+  {c : Nat}
 
-/-- **A `.nested` firing's pins, valued** (at an outside class): the
-levels are the class's, and the `q`-th pin, instantiated at the rule's
-level arguments and opened at the prefix, reads, and its chain at any
-prefix spine is the `q`-th parameter's reading at that spine's frame —
-the pin is the class's `q`-th parameter closed over the prefix
-(`tgtFireOf_nested_eq`), so opened at the stored type's prefix openers
-it is that parameter up to erasure (`instSeq_abstractRange_open`). -/
-theorem genOutPinVal
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
-      block out)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
-    {c : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[c]? = some r)
-    {cvI : ConstantVal} (Rd : GenClsRd mpC d Dc mc cvc pp out c cvI)
-    {lvls : List Level} {pins : List Expr}
-    (hf : ConLeche.tgtFireOf pp (ConLeche.tgtMajorsOf out) c r
-      = .nested lvls pins)
-    (φ : Name → Nat) (us : List Level) :
-    lvls = (tgtMajor out c).lvls ∧
-    ∀ q, q < (tgtMajor out c).nPc → ∃ vpa : Term,
-      denote mpC.base2.acval envC φ (pp.rulePrefixAt c)
-          (openRev 0 (pp.rulePrefixAt c)
-            ((pins.getD q default).instantiateLevelParams r.1.levelParams us)) = some vpa ∧
-      ∀ (ρ : Nat → V) (zs : List Term), zs.length = pp.rulePrefixAt c →
-        interp V ρ (Term.instRevChain zs vpa)
-          = interp V (consList (zs.map (interp V ρ)) ρ)
-              ((tgtOutDsa mpC.base2.acval envC pp out
-                (Level.substFn φ r.1.levelParams us) c).getD q default) := by
-  have hsyn := R.fire_nestedRead hr hf
-  obtain ⟨-, -, hpinsWf, -⟩ := id hsyn
-  obtain ⟨-, rfl, hpinsE⟩ := ConLeche.tgtFireOf_nested_eq hf
-  refine ⟨rfl, fun q hq => ?_⟩
-  -- the stored type's openers
-  obtain ⟨_, _, -, ⟨TE⟩⟩ := ConLeche.recStageG_tyGen h hr
-  have hopen := TE.hopen
-  obtain ⟨rP, hRP⟩ : ∃ n, pp.rulePrefixAt c = n := ⟨_, rfl⟩
-  obtain ⟨mI, hMI⟩ : ∃ n, pp.majorIdxAt c = n := ⟨_, rfl⟩
-  have hle0 : rP ≤ mI := by have := TE.hmI'; omega
-  rw [hRP] at hpinsE ⊢
-  rw [hMI] at hopen
-  -- the `q`-th pin is the `q`-th parameter, closed
-  have hqds : q < (tgtMajor out c).ds.length := by have := Rd.hnpc; omega
-  obtain ⟨y, hydef⟩ : ∃ y, y = (tgtMajor out c).ds[q] := ⟨_, rfl⟩
-  have hpinsL : pins.length = (tgtMajor out c).ds.length := by
-    rw [hpinsE, List.length_map]; rfl
-  have hpinq : pins.getD q default = y.abstractRange 0 rP := by
-    have : pins[q]'(by omega) = Expr.abstractPrefix rP 0 y := by
-      simp only [hpinsE, List.getElem_map, hydef]; rfl
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some, this,
-      ConLeche.abstractPrefix_eq]
-  have hpinMem : pins.getD q default ∈ pins := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]
-    exact List.getElem_mem _
-  obtain ⟨hpF, -, -, hpB⟩ := hpinsWf _ hpinMem
-  rw [hRP] at hpB
-  -- the prefix openers
-  obtain ⟨hw0, hb0⟩ := recStage_tyClosed h hr
-  obtain ⟨oP, hopP⟩ := ConLeche.openPisAtFvars_prefix rP (mI + 1) r.1.type 0
-    (by omega) hopen
-  have hoslen : (TE.fvs.take rP).length = rP := ConLeche.Verify.openPisAtFvars_length _ hopP
-  have hshape : ∀ (k : Nat) (y : Expr), (TE.fvs.take rP)[k]? = some y →
-      ∃ ty, y = Expr.fvar k ty := by
-    intro k y hy
-    simpa using ConLeche.openPisAtFvars_index _ _ _ hopP k y hy
-  have hpre : ∀ k (hk : k < (TE.fvs.take rP).length), ∃ ty,
-      (TE.fvs.take rP)[k] = .fvar k ty := by
-    intro k hk
-    obtain ⟨ty, hty⟩ := hshape k _ (List.getElem?_eq_getElem hk)
-    exact ⟨ty, hty⟩
-  have hwsOs : ∀ y ∈ TE.fvs.take rP, Expr.WScoped (rP + 0) y := by
-    intro y hy
-    have := (openPisAtFvars_WScoped _ _ 0 hopP hw0).1 y hy
-    simpa using this
-  have hbOs : ∀ y ∈ TE.fvs.take rP, y.looseBVarsBounded 0 = true := by
-    intro y hy
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hy
-    obtain ⟨ty, hty⟩ := hpre k hk
-    rw [hty]; rfl
-  -- the round trip: the pin opened at the prefix openers is the parameter, up to erasure
-  have hyds := Rd.hds y (by rw [hydef]; exact List.getElem_mem hqds)
-  have hylt : ∀ l ∈ y.fvarLeaves, l.1 < rP := fun l hl =>
-    ConLeche.Expr.fvarLeaves_lt_of_wscoped
-      (ConLeche.WScoped.of_abstractRange_noFvar hyds.1 (by rw [← hpinq]; exact hpF)) l hl
-  have hround : Expr.ErasedEq (Expr.instSpine (TE.fvs.take rP) (rP - 1) (pins.getD q default))
-      y := by
-    rw [hpinq, Expr.instSpine_eq_instSeq]
-    have := ConLeche.instSeq_abstractRange_open hpre y 0 hyds.2 (by rw [hoslen]; exact hylt)
-    rw [hoslen, Nat.zero_add] at this
-    exact this
-  -- the parameter's reading is the class's parameter's
-  obtain ⟨ψ, hψ⟩ : ∃ ψ, ψ = Level.substFn φ r.1.levelParams us := ⟨_, rfl⟩
-  have hdq := DenoteSpine.getD (Rd.hdsa ψ) default q hqds
-  have hTRP : tgtRP pp c = rP := by rw [tgtRP]; exact hRP
-  rw [hTRP, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hqds, Option.getD_some,
-    ← hydef] at hdq
-  have hacl := mpC.base2.acval_closed
-  have hainst : ∀ (n : Name) (ψ' : Name → Nat) (y : Term) (k : Nat),
-      (mpC.base2.acval n ψ').inst y k = mpC.base2.acval n ψ' :=
-    fun n ψ' y k => AVExprSubst.inst_eq_self_of_closed (mpC.base2.acval_closed n ψ') y k
-  have hw' : denote mpC.base2.acval envC ψ (rP + 0)
-      (Expr.instSpine (TE.fvs.take rP) (rP - 1) (pins.getD q default))
-        = some ((tgtOutDsa mpC.base2.acval envC pp out ψ c).getD q default) := by
-    rw [denote_erasedEq hround, Nat.add_zero]; exact hdq
-  obtain ⟨vpa, hvpden⟩ := pinOpenRevReads (acval := mpC.base2.acval)
-    (env := envC) (φ := ψ) hacl hainst mpC.base2.cval_closed hoslen hshape
-    hwsOs hbOs hpF hpB hw'
-  refine ⟨vpa, ?_, fun ρ zs hzs => ?_⟩
-  · rw [ConLeche.openRev_instantiateLevelParams,
-      denote_instLevels mpC.base2.acval_params φ, ← hψ]
-    exact hvpden
-  · obtain ⟨w0, hw0', hcross⟩ := pinCross (acval := mpC.base2.acval)
-      (env := envC) (φ := ψ) (cnF := 0) hacl hainst mpC.base2.cval_closed
-      padA hoslen hshape hwsOs hbOs hpF hpB hvpden hzs (vals := zs) (n := rP) hzs
-      (Nat.le_refl _) (by omega) (List.take_of_length_le (Nat.le_of_eq hzs))
-    obtain rfl := Option.some.inj (hw0'.symm.trans hw')
-    rw [← hψ, ← hcross, show rP + 0 - rP = 0 from by omega, List.replicate_zero,
-      List.append_nil, show rP + 0 - 1 = zs.length - 1 from by omega, interp_instSeq,
-      chain_eq_consList]
+/-- A member class of the run is the block's datum at the recursor's levels and the prefix's
+parameters. -/
+theorem genClsS_member (hm : (g.cls.getD (genClsOf rd c) default).member.isSome = true) :
+    (genCls M ψ g rd DB Dc mc cvc).D c = DB ∧ (genCls M ψ g rd DB Dc mc cvc).ψ c = ψ ∧
+      (genCls M ψ g rd DB Dc mc cvc).m c
+        = ((g.cls.getD (genClsOf rd c) default).member).getD 0 ∧
+      (genCls M ψ g rd DB Dc mc cvc).ps c = fun xs => xs.take g.nP := by
+  obtain ⟨h1, h2, h3, h4⟩ := tgtClsOf_mem (M := M) (ψ := ψ) (DB := DB) (nP := g.nP)
+    (memTgt := fun c => ((g.cls.getD (genClsOf rd c) default).member).getD 0)
+    (Mj := fun c => g.cls.getD (genClsOf rd c) default) (Dc := Dc) (mc := mc) (cvc := cvc)
+    (G := fun _ _ => True) (c := c) hm
+  exact ⟨h1, h2, h3, funext h4⟩
 
-end OutFit
+/-- An outside class of the run is its record at the major's levels and parameters. -/
+theorem genClsS_out (hm : (g.cls.getD (genClsOf rd c) default).member = none) :
+    (genCls M ψ g rd DB Dc mc cvc).D c = Dc c ∧
+      (genCls M ψ g rd DB Dc mc cvc).ψ c = Level.assign (cvc c).levelParams
+        ((g.cls.getD (genClsOf rd c) default).lvls.map (Level.eval ψ)) ∧
+      (genCls M ψ g rd DB Dc mc cvc).m c = mc c ∧
+      (genCls M ψ g rd DB Dc mc cvc).ps c = fun xs =>
+        (g.cls.getD (genClsOf rd c) default).ds.map (eval M ψ (prefixVal xs) ρ₀) := by
+  obtain ⟨h1, h2, h3, h4⟩ := tgtClsOf_out (M := M) (ψ := ψ) (DB := DB) (nP := g.nP)
+    (memTgt := fun c => ((g.cls.getD (genClsOf rd c) default).member).getD 0)
+    (Mj := fun c => g.cls.getD (genClsOf rd c) default) (Dc := Dc) (mc := mc) (cvc := cvc)
+    (G := fun _ _ => True) (c := c) hm
+  exact ⟨h1, h2, h3, funext h4⟩
 
+/-- **A plain block's run classes are one clause at one frame on the family.** -/
+theorem genClsS_one {K : Nat}
+    (hmem : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true) :
+    ∀ c, c < K → (genCls M ψ g rd DB Dc mc cvc).D c = DB ∧
+      (genCls M ψ g rd DB Dc mc cvc).ψ c = ψ ∧
+      (genCls M ψ g rd DB Dc mc cvc).ps c = fun xs => xs.take g.nP := fun c hc => by
+  obtain ⟨h1, h2, -, h4⟩ := genClsS_member (M := M) (ψ := ψ) (DB := DB) (Dc := Dc) (mc := mc)
+    (cvc := cvc) (hmem c hc)
+  exact ⟨h1, h2, h4⟩
 
-/-! ## The elimination guard and an outside class's sort -/
+/-- **The class induction at the generated family's calls, at a plain block** — `hind` of
+`GenFam.good_of` at `genFamOf … (genCls …)`. -/
+theorem genClsS_classInd {K : Nat} (hC : (genCls M ψ g rd DB Dc mc cvc).Ok M K)
+    (hmem : ∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true)
+    {xs : List V}
+    (hcr : GenCallCrest (genCls M ψ g rd DB Dc mc cvc) K DB ψ (fun xs => xs.take g.nP)
+      (genIhd M ψ g rd) xs) :
+    (genCls M ψ g rd DB Dc mc cvc).ClassInd K
+      (genCall (genIhd M ψ g rd xs) (genCls M ψ g rd DB Dc mc cvc).tupOf) xs :=
+  classInd_genCall hC (genClsS_one hmem) hcr
 
-section Guard
+end Run
 
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo}
-  {out : List (ConstantVal × TargetMajor × List Expr)}
-  {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
-  {cvc : Nat → ConstantVal}
+/-! ## 4. The declared constructor type at the run's classes -/
 
-/-- A non-zero elimination level is a large eliminator. -/
-theorem genLarge_of_ne {ψ : Name → Nat}
-    (hℓ : Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) ≠ 0) :
-    pp.large = true := by
-  cases hl : pp.large with
-  | true => rfl
-  | false =>
-    refine absurd ?_ hℓ
-    simp [ConLeche.structElimLevel, hl, ConLeche.Level.eval]
+/-- **A member class's declared constructor, read** (`declared_reads` at the recursor's
+levels): the generator's `tyD = instPisWith ds cv.type` (`ClassCtorRun.hD` at a member,
+`targetCtorAt` the stored type), `ds` reading as the prefix's first `nP` values. -/
+theorem genCls_declared_member {env : Env} (m : EnvModel V env) {C : TgtCls V} {c j : Nat}
+    (hD : C.D c ∈ m.lfpBlocks) (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
+    {cv : ConstantVal} {iT : Name}
+    (hf : env.find? ((C.D c).ctorName (C.m c) j) =
+      some (.ctorInfo cv (C.D c).nP ((C.D c).nF (C.m c) j) iT))
+    (hs : (cv.type.stripPis ((C.D c).nP + (C.D c).nF (C.m c) j)).isSome = true)
+    {ψ : Name → Nat} (hψ : C.ψ c = ψ)
+    {ds : List Expr} (hdc : ∀ a ∈ ds, a.looseBVarsBounded 0 = true) (hdl : ds.length = (C.D c).nP)
+    {tyD : Expr} (hD0 : instPisWith ds cv.type = some tyD) {σ : Nat → V} {xs : List V}
+    (hds : ds.map (eval m.M ψ σ ρ₀) = C.ps c xs) (hl : C.Live xs c) :
+    TeleEq (evalTele m.M ψ σ ((C.D c).nF (C.m c) j) ρ₀ tyD)
+        ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
+          ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) ∧
+      ∀ fs, FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
+          ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs →
+        eval m.M ψ σ (pushList fs ρ₀) (piBody ((C.D c).nF (C.m c) j) tyD) =
+          appList (m.M ((C.D c).member (C.m c)) ((C.D c).lps.map (C.ψ c)))
+            (C.ps c xs ++ (C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
+              ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs) := by
+  have hp := hl.2
+  rw [hψ] at hp ⊢
+  exact declared_reads m hD hmk hj hf hs (declared_lev_member m.M ψ _ cv.type) hs hdc hdl hD0
+    hds hp
 
-/-- **Never `Prop` at an outside class**: the generated stage's guard
-runs at the container bit or'ed with its outside classes (`helim`), so at
-a non-zero elimination level with an outside class the block's sort is
-never `Prop`. -/
-theorem genOutNZ
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
-      block out)
-    {c : Nat} (hc : c < (tgtRs out).length) (hMo : (tgtMajor out c).member = none)
-    {ψ : Name → Nat}
-    (hℓ : Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) ≠ 0) :
-    pp.resSort.isNeverZero = true := by
-  obtain ⟨-, cls, -, -, -, -, -, -, -, hM, hgc⟩ := genRun_at R hc
-  have hi : cls < R.Ms.length := by rw [← hgc]; exact genRun_cls_lt R hc
-  obtain ⟨key, M₀, nfs, hMs, hM₀, -⟩ := genRun_class R hi
-  have hget : R.Ms.getD cls default = { M₀ with nfs := nfs } := by
-    rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
-  rw [hget] at hM
-  have hMo₀ : M₀.member = none := by rw [hM] at hMo; exact hMo
-  have hany : R.Ms₀.any (·.member.isNone) = true :=
-    List.any_eq_true.mpr ⟨M₀, List.mem_of_getElem? hM₀, by simp [hMo₀]⟩
-  have hel := R.helim
-  rw [genLarge_of_ne hℓ, hany, Bool.or_true, Bool.true_and] at hel
-  simpa [ConLeche.blockLargeElimAllowed] using hel
-
-/-- **The counting guard**: at a non-zero elimination level and a
-`Prop`-valued block, the eliminator is large and there is at most one
-constructor. -/
-theorem genCount
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
-      block out)
-    {ψ : Name → Nat}
-    (hℓ : Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) ≠ 0)
-    (hw : Level.eval ψ pp.resSort = 0) :
-    pp.large = true ∧ pp.numCtors ≤ 1 := by
-  have hel := R.helim
-  rw [genLarge_of_ne hℓ, Bool.true_and, Bool.not_eq_false'] at hel
-  obtain ⟨hl, -, -, hcn⟩ := blockLargeElim_counting hel hw
-  exact ⟨hl, hcn⟩
-
-end Guard
-
-/-! ## The rule frame's constructor, read -/
-
-section Crest
-
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo}
-  {out : List (ConstantVal × TargetMajor × List Expr)}
-  {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
-  {cvc : Nat → ConstantVal}
-
-set_option maxHeartbeats 4000000 in
-/-- **The rule frame's constructor reads as a Π-tower over the field
-domains** (`genCls_open`'s field half, with the tower itself). -/
-theorem genCls_openCrest
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
-      block out) (hg : ClassGenScoped R.g)
-    {c j : Nat} (hc : c < (tgtRs out).length) (hj : j < blockRecNCt (tgtRs out) c)
-    {cvI : ConstantVal} (Rd : GenClsRd mpC d Dc mc cvc pp out c cvI)
-    (hnP : pp.nP ≤ pp.rulePrefixAt c) (ψ : Name → Nat)
-    {ctor : ConstantVal × Nat} (hcA0 : (tgtMajor out c).ctors[j]? = some ctor) :
-    ∃ (ab : List Term) (body : Term),
-      ab.length = ctor.2 ∧
-      tgtFdomsAV pp out mpC.base2.acval envC ψ c j
-        = Term.substTele (instTau mpC ψ (tgtClsD d Dc out c) (tgtMajor out c).lvls
-            (tgtRP pp c) (tgtMajor out c).ds) 0 ab ∧
-      denote mpC.base2.acval envC ψ (tgtRP pp c) (tgtCrest out c j)
-        = some (mkPisAV (Term.substTele (instTau mpC ψ (tgtClsD d Dc out c)
-            (tgtMajor out c).lvls (tgtRP pp c) (tgtMajor out c).ds) 0 ab) body) := by
-  obtain ⟨cls, ctor', fvs, cb, hgc, hM, hctor, hctO, ⟨CR⟩, hnF, hcrest, htRP, hop, hFF, hCB, -, -⟩ :=
-    genRun_frame R hg hc hj
-  have hcc : ctor' = ctor := Option.some.inj (hctor.symm.trans hcA0)
-  subst hcc
-  obtain ⟨hjD, ⟨_, hfc⟩, hlpC, hlpsR⟩ := Rd.hctor j ctor' hctor
-  have hcrD := CR.hD
-  rw [← hM, Rd.hctorAt ctor'.1 hlpC] at hcrD
-  rw [← hcrest] at hcrD hop
-  have hRP : tgtRP pp c = R.pre.length := htRP
-  have hds' : ∀ x ∈ (tgtMajor out c).ds, Expr.WScoped (tgtRP pp c) x ∧
-      x.looseBVarsBounded 0 = true :=
-    fun x hx => ⟨(Rd.hds x hx).1.mono hnP, (Rd.hds x hx).2⟩
-  have hlenP' := Rd.hlenP ψ
-  rw [Rd.hψ] at hlenP'
-  rw [← hRP] at hop
-  obtain ⟨-, ab, -, hlab, hrdF, -, -, hcr⟩ :=
-    instCtor_open mpC Rd.hD hlpsR Rd.hnd Rd.hul hds' (Rd.hdsa ψ) hlenP' Rd.hmm hjD
-      hfc hcrD hop
-  exact ⟨ab, _, hlab, by rw [tgtFdomsAV, hFF, hrdF], hcr⟩
-
-end Crest
-
-/-! ## The three data rows at a class, from the major's decomposition -/
-
-section Core
-
-variable {envC : Env} {pp : BlockShape} {out : List (ConstantVal × TargetMajor × List Expr)}
-  {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
-  {cvc : Nat → ConstantVal}
-
-/-- **The rows from the decomposition**: once the major is the injection
-of fields that hole-fit constructor `i` of class `c` at the recursor's
-index tuple, the class facts give the frame's fit, the index readings
-and the fired spine. -/
-theorem genRow3_core {ψ : Name → Nat} {ρ : Nat → V}
-    (hS : GenClsSplit pp out mpC d Dc mc cvc ψ ρ) (hD : GenClsDec pp out mpC d Dc mc cvc ψ ρ)
-    (hDI : GenClsDecInv pp out mpC d Dc mc cvc ψ ρ)
-    {c i : Nat} (hc : c < (tgtRs out).length) (hi : i < blockRecNCt (tgtRs out) c)
-    {xs is fs : List V} {x : V}
-    (hxl : xs.length = pp.rulePrefixAt c) (hil : is.length = (tgtMajor out c).nIdx)
-    (hws : SpineFit ρ (blockRecRdsAV mpC.base2.acval envC pp (tgtRs out) ψ c)
-      (xs ++ (is ++ [x])))
-    (hpref : SpineFit ρ (blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ c) xs)
-    (hfit : tgtClsFit d Dc mc cvc mpC.base2.acval envC pp out ψ ρ xs c
-      (tgtClsTup d Dc mc cvc pp out ψ c is) i fs)
-    (hx : x = tgtClsInj d Dc mc cvc pp out ψ c i fs) :
-    SpineFit ρ (blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ c
-      ++ tgtFdomsAV pp out mpC.base2.acval envC ψ c i) (xs ++ fs) ∧
-    (tgtEsAV pp out mpC.base2.acval envC ψ c i).map
-        (interp V (consList (xs ++ fs) ρ)) = is ∧
-    interp V (consList (xs ++ fs) ρ) (tgtMkAV pp out mpC.base2.acval envC ψ c i)
-      = x := by
-  obtain ⟨hT, -, hisT⟩ := hS c hc xs is x hxl hil hws
-  obtain ⟨hfd, hTe⟩ := hDI c hc i hi xs _ fs hT hfit
-  have h1 := SpineFit.append hpref hfd
-  obtain ⟨-, -, hisO, hmk, -⟩ := hD c hc i hi xs fs hpref.length_eq h1 (tgtClsIs_guard hT).2
-  refine ⟨h1, ?_, by rw [hmk, hx]⟩
-  rw [← hTe] at hisO
-  rw [← hisO, hisT]
-
-end Core
-
-
-/-! ## The two arms -/
-
-section Arms
-
-variable {F : Nat} {env₁ envC : Env} {pp : BlockShape} {nestedBit : Bool} {pos : NestState}
-  {formers : List ConstantVal} {block : List ConstantInfo}
-  {memberCtors : List (List (ConstantVal × Nat))}
-  {out : List (ConstantVal × TargetMajor × List Expr)}
-  {mpC : EnvModelM V envC} {d : BlockData V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
-  {cvc : Nat → ConstantVal}
-
-/-- **The recursor fit's values**, split at the rule prefix: the prefix
-fits the rule's prefix domains, the whole spine the stored binders. -/
-theorem genRow3_frame
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) (ψ : Name → Nat) {ρ : Nat → V} {xs : List Term}
-    {maj restR : Term} (hxl : xs.length = pp.majorIdxAt j)
-    (hfitR : TeleFitPA V ρ (blockRecTyAV mpC.base2.acval envC (tgtRs out) ψ j)
-      (xs ++ [maj]) restR) :
-    SpineFit ρ (blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ j)
-      ((xs.take (pp.rulePrefixAt j)).map (interp V ρ)) ∧
-    SpineFit ρ (blockRecRdsAV mpC.base2.acval envC pp (tgtRs out) ψ j)
-      ((xs.take (pp.rulePrefixAt j)).map (interp V ρ)
-        ++ ((xs.drop (pp.rulePrefixAt j)).map (interp V ρ) ++ [interp V ρ maj])) ∧
-    ((xs.take (pp.rulePrefixAt j)).map (interp V ρ)).length
-      = pp.rulePrefixAt j ∧
-    ((xs.drop (pp.rulePrefixAt j)).map (interp V ρ)).length
-      = (tgtMajor out j).nIdx := by
-  have hj : j < (tgtRs out).length := (List.getElem?_eq_some_iff.mp hr).1
-  have hrPle := blockRecHrPle (p := pp) h hj
-  have hmI := genRec_mI h hr
-  obtain ⟨t, -, hrt, hMt⟩ := tgtRs_getElem? hr
-  have hnI : r.2.2.1 = (tgtMajor out j).nIdx := by
-    rw [hrt]; show t.2.1.nIdx = (ConLeche.tgtMajorsOf out j).nIdx; rw [hMt]
-  obtain ⟨-, -, -, hreadT, -⟩ := recStage_tyPis mpC h hr ψ
-  have hws := spineFit_blockRecTy mpC h hr ψ hreadT
-    (by rw [List.length_append, hxl]; rfl) hfitR
-  refine ⟨blockRuleHspPref_run mpC h hr ψ hxl hfitR, ?_, ?_, ?_⟩
-  · have e : (xs ++ [maj]).map (interp V ρ)
-        = (xs.take (pp.rulePrefixAt j)).map (interp V ρ)
-          ++ ((xs.drop (pp.rulePrefixAt j)).map (interp V ρ) ++ [interp V ρ maj]) := by
-      rw [← List.append_assoc, ← List.map_append, List.take_append_drop, List.map_append]; rfl
-    rw [← e]; exact hws
-  · rw [List.length_map, List.length_take]; omega
-  · rw [List.length_map, List.length_drop]; omega
-
-set_option maxHeartbeats 8000000 in
-/-- **The rows at a MEMBER class** (the rule fires `.plain`): the block's
-route — the constructor's own fit splits at the block's parameters
-(`blockRuleCtorFit_run`), the major lies in the carrier at the
-recursor's parameters and index tuple, so its fields hole-fit there
-(`blockRuleDeclaredFit_any`: by injectivity at a `Type`-valued block, by
-the subsingleton criterion under the counting guard at a `Prop`-valued
-one) — `genRow3_core` does the rest. -/
-theorem genRows3_mem
-    (R : GenRecRun .verified F (mkFEnv env₁) env₁ (mkFEnv envC) pp nestedBit pos
-      block out)
-    (h : ConLeche.RecStageG .verified F envC pp (tgtRs out))
-    {pk : Nat → BlockMemberPick} {uOfD : Nat → (Name → Nat) → Nat}
-    {ppsOf : Nat → (Name → Nat) → List Term}
-    {isRec : Bool} {A : Nat → (Name → Nat) → Term} {envI' : Env}
-    (hdR : d = blockDataOf V pp pk uOfD ppsOf)
-    (hN : BlockNamesOk (V := V) d pp.formers)
-    (hSt : BlockCtorsStage (V := V) F d pp.lps pp.formers pp isRec A envI'
-     )
-    (hcore : BlockCtorsCore mpC.base2 d pp.lps pp.formers pp isRec A d.k)
-    (hlfp : d.toLfp ∈ mpC.lfpBlocks)
-    (hnames : pp.memberCtors.map (·.map (fun ctor => (ctor.1.name, ctor.2)))
-      = pp.members.map (fun ms => ms.ctors.map (fun c => (c.1.name, c.2))))
-    (hS : ∀ ψ ρ, GenClsSplit pp out mpC d Dc mc cvc ψ ρ)
-    (hD : ∀ ψ ρ, GenClsDec pp out mpC d Dc mc cvc ψ ρ)
-    (hDI : ∀ ψ ρ, GenClsDecInv pp out mpC d Dc mc cvc ψ ρ)
-    {φ : Name → Nat} {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) {t : Nat} (hm : (tgtMajor out j).member = some t)
-    {i : Nat} {ctor : ConstantVal × Nat} (hctor : r.2.2.2[i]? = some ctor)
-    {rl : ConLeche.RecRule} (hplain : ConLeche.RecRule.fire rl = .plain) :
-    BlockRuleRows3 (V := V) mpC pp (ConLeche.tgtMajorsOf out j).nPc (tgtRs out)
-      (fun ψ => blockRulePdomsAV mpC.base2.acval envC pp (tgtRs out) ψ)
-      (fun ψ => tgtFdomsAV pp out mpC.base2.acval envC ψ)
-      (fun ψ => tgtEsAV pp out mpC.base2.acval envC ψ)
-      (fun ψ => tgtMkAV pp out mpC.base2.acval envC ψ)
-      (fun ψ => blockRecCtorTy mpC.base2.acval envC (tgtRs out) j i ψ) φ j i r ctor rl := by
-  intro us hus hℓ usj ρ xs ys restR restC hxl hyl husjl hψ _ hpinC hfitR hfitC
-  have hj : j < (tgtRs out).length := (List.getElem?_eq_some_iff.mp hr).1
-  have hi : i < blockRecNCt (tgtRs out) j :=
-    Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp hctor).1 (blockRecNCt_ge hr)
-  have hmS : (tgtMajor out j).member.isSome = true := by rw [hm]; rfl
-  have hrt : pp.recTgtAt j = t := genRun_recTgt R hj hm
-  -- the class's check as a major: the member's constructors, the block's parameter count
-  obtain ⟨-, cls, -, -, -, -, -, -, -, hMj, hgc⟩ := genRun_at R hj
-  have hi' : cls < R.Ms.length := by rw [← hgc]; exact genRun_cls_lt R hj
-  obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi'
-  have hget : R.Ms.getD cls default = { M₀ with nfs := nfs } := by
-    rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
-  obtain ⟨ms, hms, -, htk⟩ := genRun_member R
-    (show (R.Ms.getD cls default).member = some t by rw [← hMj]; exact hm)
-  rw [hget] at hMj
-  have hm0 : M₀.member = some t := by rw [hMj] at hm; exact hm
-  obtain ⟨hctors, hnPc⟩ := CR.major.member_facts hm0
-  have hnPc' : (ConLeche.tgtMajorsOf out j).nPc = pp.nP := by
-    show (tgtMajor out j).nPc = _; rw [hMj]; exact hnPc
-  rw [hnPc'] at hyl hpinC ⊢
-  have hcAM : (tgtMajor out j).ctors[i]? = some ctor := by rw [← tgtRs_ctors hr]; exact hctor
-  -- the block datum's facts
-  have hctM : d.ctorsM t = M₀.ctors := by
-    subst hdR; show pp.memberCtors.getD t [] = M₀.ctors
-    rw [List.getD_eq_getElem?_getD, hctors]; rfl
-  have hcj : (d.ctorsM t)[i]? = some ctor := by
-    rw [hctM]; rw [hMj] at hcAM; exact hcAM
-  have htd : t < d.k := by subst hdR; exact htk
-  have hdnP : d.nP = pp.nP := by subst hdR; rfl
-  have hwd : ∀ ψ, d.w ψ = Level.eval ψ pp.resSort := by subst hdR; intro ψ; rfl
-  have hdl : d.large = pp.large := by subst hdR; rfl
-  have hk0 : 0 < d.k := by omega
-  have hmN : t < d.N := Nat.lt_of_lt_of_le htd (Nat.le_add_right _ _)
-  have hjl : i < (d.ctorsM t).length := (List.getElem?_eq_some_iff.mp hcj).1
-  have hM : BlockModelAt mpC.base2 d.memberNames d := by
-    subst hdR; exact blockModelAt_seam h hN hSt hcore
-  obtain ⟨hfindC, hlpsC, -⟩ := hcore.2.2 _ htd i ctor hcj
-  obtain ⟨-, -, hcd, -⟩ := hcore.2.1 _ i ctor hcj
-  have hcf : BlockCtorFacts mpC.base2 d pp.lps t i ctor := ⟨hfindC, hlpsC, hcd⟩
-  have hlv := blockRuleLevelAgree hplain hψ
-  have hctorRead : ∀ ψ' : Name → Nat, denote mpC.base2.acval envC ψ' 0 ctor.1.type
-      = some (blockRecCtorTy mpC.base2.acval envC (tgtRs out) j i ψ') := by
-    intro ψ'
-    have hrd : (tgtRs out).getD j default = r := by rw [List.getD_eq_getElem?_getD, hr]; rfl
-    have hsel : (((tgtRs out).getD j default).2.2.2.getD i default) = ctor := by
-      rw [hrd, List.getD_eq_getElem?_getD, hctor]; rfl
-    rw [blockRecCtorTy, hsel, hcd.read ψ']
-    rfl
-  generalize hψe : Level.substFn φ r.1.levelParams us = ψ at hℓ hfitR hlv ⊢
-  have hparamsC : ∀ σ : Nat → V, Sat V (d.params ψ).reverse σ
-      ↔ Sat V ((d.dsF t i ψ).take d.nP).reverse σ := fun σ =>
-    ⟨fun hσ => ((hSt.frames _ htd i ctor hcj).1 _ σ).mp (hSt.paramsOf 0 hk0 _ σ hσ _ htd),
-      fun hσ => hSt.paramsOf _ htd _ σ (((hSt.frames _ htd i ctor hcj).1 _ σ).mpr hσ) 0 hk0⟩
-  have hlenP : (d.params ψ).length = d.nP := by
-    have hl := hSt.lenPps 0 ψ hk0
-    show ((d.ppsM 0 ψ).take d.nP).length = d.nP
-    rw [List.length_take]
-    exact Nat.min_eq_left (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_of_eq hl.symm))
-  obtain ⟨hqs, hfq⟩ := blockRuleCtorFit_run hcj hcf hlv hlenP hparamsC (by rw [hyl, hdnP])
-    (hctorRead _) hfitC
-  obtain ⟨hpref, hws, hxvl, hisl⟩ := genRow3_frame h hr ψ hxl hfitR
-  -- the major's class facts
-  obtain ⟨hTin, hmajIn, hisT⟩ := hS ψ ρ j hj _ _ _ hxvl hisl hws
-  rw [tgtClsIs_mem hmS] at hTin
-  obtain ⟨hpar, -⟩ := blockRecIs_fits hTin
-  rw [blockRecIs_pos hpar hpref, tgtClsTup_mem hmS] at hTin
-  rw [tgtClsU_mem hmS, tgtClsNIdx_mem hmS, tgtClsTup_mem hmS, hrt] at hisT
-  have hTin' := hTin
-  rw [hrt] at hTin'
-  obtain ⟨is', hsp', hTe⟩ := mem_idxSet_elim hTin'
-  have hIok := hM.idxOk ψ _ (d.satOfSpine hpar) t hmN
-  rw [hTe, ← hSt.lenIds t htd ψ, isOfW_tupW hIok hsp'] at hisT
-  rw [hisT] at hsp' hTe
-  -- the major, in the member's former
-  have hmaj : interp V ρ (Term.mkAppN
-      (mpC.base2.acval ctor.1.name (Level.substFn φ ctor.1.levelParams usj)) ys)
-      ∈ˢ ((((xs.take (pp.rulePrefixAt j)).map (interp V ρ)).take d.nP)
-        ++ ((xs.drop (pp.rulePrefixAt j)).map (interp V ρ))).foldl app (interp V ρ (mpC.base2.acval (d.memberName t) ψ)) := by
-    rw [hM.leaf t htd ψ ρ _ ((xs.drop (pp.rulePrefixAt j)).map (interp V ρ)) hpar hsp']
-    rw [tgtClsCr_mem hmS, tgtClsTup_mem hmS] at hmajIn
-    unfold blockRecCr at hmajIn
-    rw [hrt] at hmajIn
-    exact hmajIn
-  -- the index pin, for the `Prop` arm
-  have hpinW : d.w ψ = 0 →
-      ((d.Ess t ψ).getD i []).map
-        (interp V (consList ((ys.drop d.nP).map (interp V ρ))
-          (consList ((ys.take d.nP).map (interp V ρ)) ρ))) = ((xs.drop (pp.rulePrefixAt j)).map (interp V ρ)) := fun hw0 => by
-    have hguard : interp V ρ (Term.mkAppN
-        (mpC.base2.acval ctor.1.name (Level.substFn φ ctor.1.levelParams usj)) ys) = pt := by
-      rw [blockCtorMajor_value hM hcj hfindC hmN hlv hqs hfq]
-      exact hM.mkZero ψ hw0 _ _ _
-    have hrPle := blockRecHrPle (p := pp) h hj
-    have hEssD : (d.Ess t ψ).getD i [] = d.esF t i ψ := essOfR_fixCtorDataList_getD hcj
-    have hnI : (d.esF t i ψ).length
-        = pp.majorIdxAt j - pp.rulePrefixAt j := by
-      have hq := (hM.resIdxFit ψ _ (d.satOfSpine hqs) t hmN i hjl _ hfq).length_eq
-      rw [List.length_map, hEssD] at hq
-      rw [hq, ← hsp'.length_eq, List.length_map, List.length_drop, hxl]
-    exact blockRuleIdxPin_run hcj hcf hlv (by rw [hyl, hdnP]) hxl hrPle hnI (hctorRead _) hfitC
-      (by rw [hdnP]; exact hpinC hguard)
-  -- the counting guard, for the `Prop` arm
-  have hct1 : d.w ψ = 0 → (d.ctorsM t).length ≤ 1 := fun hw0 => by
-    rw [hwd] at hw0
-    obtain ⟨-, hnc⟩ := genCount R hℓ hw0
-    have hc0 := congrArg (fun L => (L[t]?).map List.length) hnames
-    simp only [List.getElem?_map, hms, hctors, Option.map_some, List.length_map,
-      Option.some.injEq] at hc0
-    have hle := numCtorsOf_ge_of_mem (List.mem_of_getElem? hms)
-    rw [hctM, hc0]
-    exact Nat.le_trans hle hnc
-  have hlarge : d.w ψ = 0 → d.large = true := fun hw0 => by
-    rw [hwd] at hw0
-    rw [hdl]; exact (genCount R hℓ hw0).1
-  have hsf := blockRuleDeclaredFit_any hM hcj hcf htd hlv hlarge hct1 hparamsC hpar hsp' hqs hfq
-    hpinW hmaj
-  -- the decomposition, at the class
-  have hfitT : tgtClsFit d Dc mc cvc mpC.base2.acval envC pp out ψ ρ
-      ((xs.take (pp.rulePrefixAt j)).map (interp V ρ)) j
-      (tgtClsTup d Dc mc cvc pp out ψ j ((xs.drop (pp.rulePrefixAt j)).map (interp V ρ))) i
-      ((ys.drop pp.nP).map (interp V ρ)) := by
-    rw [tgtClsTup_mem hmS, tgtClsFit_mem hmS,
-      blockHoleFitRel_iff hM hpar (by rw [hrt]; exact hmN) hTin]
-    unfold blockDeclaredFitRel
-    rw [hrt, ← hdnP]
-    exact hsf
-  have hx : interp V ρ (Term.mkAppN
-      (mpC.base2.acval ctor.1.name (Level.substFn φ ctor.1.levelParams usj)) ys)
-      = tgtClsInj d Dc mc cvc pp out ψ j i ((ys.drop pp.nP).map (interp V ρ)) := by
-    rw [tgtClsInj_mem hmS, hrt, ← hdnP]
-    exact blockCtorMajor_value hM hcj hfindC hmN hlv hqs hfq
-  exact genRow3_core (hS ψ ρ) (hD ψ ρ) (hDI ψ ρ) hj hi hxvl hisl hws hpref hfitT hx
-
-end Arms
+/-- **An outside class's declared constructor, read** (`declared_reads` at the major's levels):
+the generator's `tyD = instPisWith ds (cv.type.instantiateLevelParams cv.levelParams lvls)`,
+the class's levels the major's (`C.ψ c` the positional assignment of their values). -/
+theorem genCls_declared_out {env : Env} (m : EnvModel V env) {C : TgtCls V} {c j : Nat}
+    (hD : C.D c ∈ m.lfpBlocks) (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
+    {cv : ConstantVal} {iT : Name}
+    (hf : env.find? ((C.D c).ctorName (C.m c) j) =
+      some (.ctorInfo cv (C.D c).nP ((C.D c).nF (C.m c) j) iT))
+    (hs : (cv.type.stripPis ((C.D c).nP + (C.D c).nF (C.m c) j)).isSome = true)
+    (hdef : cv.type.allLevelParamsDefined cv.levelParams = true)
+    {ψ : Name → Nat} {lvls : List Level} (hlen : lvls.length = cv.levelParams.length)
+    (hψ : C.ψ c = Level.assign cv.levelParams (lvls.map (Level.eval ψ)))
+    {ds : List Expr} (hdc : ∀ a ∈ ds, a.looseBVarsBounded 0 = true) (hdl : ds.length = (C.D c).nP)
+    {tyD : Expr} (hD0 : instPisWith ds (cv.type.instantiateLevelParams cv.levelParams lvls) = some tyD)
+    {σ : Nat → V} {xs : List V}
+    (hds : ds.map (eval m.M ψ σ ρ₀) = C.ps c xs) (hl : C.Live xs c) :
+    TeleEq (evalTele m.M ψ σ ((C.D c).nF (C.m c) j) ρ₀ tyD)
+        ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
+          ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) ∧
+      ∀ fs, FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
+          ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs →
+        eval m.M ψ σ (pushList fs ρ₀) (piBody ((C.D c).nF (C.m c) j) tyD) =
+          appList (m.M ((C.D c).member (C.m c)) ((C.D c).lps.map (C.ψ c)))
+            (C.ps c xs ++ (C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
+              ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs) := by
+  have hp := hl.2
+  rw [hψ] at hp ⊢
+  exact declared_reads m hD hmk hj hf hs (declared_lev_out m.M ψ _ hlen hdef)
+    (stripPis_instLevels _ _ _ hs) hdc hdl hD0 hds hp
 
 end ConLeche.Model

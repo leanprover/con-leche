@@ -13,7 +13,7 @@ import ConLecheTests.RecCheckTests
 import ConLecheTests.AccessTests
 import ConLecheTests.LfpTypes
 import ConLecheTests.CondCompare
-import ConLecheTests.LetDenotes
+import ConLecheTests.LetEval
 import ConLecheTests.StreamTests
 import ConLecheTests.RoundsTests
 import ConLecheTests.CheckerIOTests
@@ -25,7 +25,6 @@ import ConLecheTests.RefineTests
 import ConLecheTests.LitHashTests
 import ConLecheTests.ExprHashTests
 import ConLecheTests.IotaEqTests
-import ConLecheTests.CompareAttack
 import ConLecheTests.IsModelTests
 /- The suite's `#guard`s are EVALUATED, so every constant they name must be
 reachable from meta code too; a module needed at both levels is imported
@@ -354,12 +353,12 @@ inference, not of reduction. -/
 private def betaRedex : Expr :=
   .app (.lam (.sort .zero) (.bvar 0)) (.sort .zero)
 
-#guard (whnfCore .verified false Env.empty 100 0 betaRedex).toOption
+#guard (whnfCore .verified false Env.empty 0 betaRedex).toOption
   == some (.sort .zero)
-#guard (whnfCore .trusted false Env.empty 100 0 betaRedex).toOption
+#guard (whnfCore .trusted false Env.empty 0 betaRedex).toOption
   == some (.sort .zero)
 
-/-! ## The io grade is official's `infer_only` (`ConLeche/Kernel/CoreIO.lean`)
+/-! ## The io grade is official's `infer_only` (`ConLeche/Kernel/TypeChecker.lean`)
 
 The subject applies a ∀-typed head to `.bvar 0`, whose inference
 THROWS (out of fragment) — so any lane that checks the argument fails,
@@ -369,13 +368,13 @@ private def ioRedex : Expr :=
   .app (.fvar 0 (.forallE (.sort .zero) (.sort .zero))) (.bvar 0)
 
 -- (a) The io grade skips the argument, in both modes.
-#guard (inferTypeCoreIO .verified false Env.empty 6 1 ioRedex).toOption
+#guard (inferTypeIO .verified false Env.empty 1 ioRedex).toOption
   == some (.sort .zero)
-#guard (inferTypeCoreIO .trusted false Env.empty 6 1 ioRedex).toOption
+#guard (inferTypeIO .trusted false Env.empty 1 ioRedex).toOption
   == some (.sort .zero)
 
 -- (b) The full grade checks it.
-#guard (inferTypeCore .verified false Env.empty 6 1 ioRedex).toOption
+#guard (inferTypeCore .verified false Env.empty 1 ioRedex).toOption
   == none
 
 /-! ## Zero-motive recursors

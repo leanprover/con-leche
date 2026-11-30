@@ -17,8 +17,8 @@ straight from the direct parse (`ConLeche/Frontend/ExportC.lean`, task
 (`ConLeche/Driver/*`) runs it as a job at a view of the stream's index and returns the fold's
 environment together with the proof that `checkDecls` returns it.  It runs at `.verified` and at
 `.trusted` alike (the trusted mode is the same fold at the other mode, and nothing else):
-acceptance at `.verified` is covered by the main theorem `model_exists` and its corollary
-`no_False_declaration` (`ConLeche/MainTheorem.lean`), and two modes that both accept end in the same
+acceptance at `.verified` is covered by `model_exists` (`ConLeche/Model/PureChecker.lean`) and
+the main theorems about the binary (`ConLeche/MainTheorem.lean`), and two modes that both accept end in the same
 environment (`checkDecls_agree`, `ConLeche/Verify/Cached/DeclPushes.lean`).
 
 The driver's parameter is the `CheckMode` itself (task #185): the knot it
@@ -271,7 +271,7 @@ def checkDeclKindC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
           s!"nonstandard structural Nat operation environment ({cv.name})")
       match fe2.find? cv.name with
       | some (.defnInfo _ value' _) =>
-        let ok ← certifyNatEqs (sharedOpsC mode fe) fe.env
+        let ok ← certifyNatEqs ((sharedOpsC mode fe).isDefEq fe.env)
           ((natOpEquations 0 cv.name).map fun eq =>
             (Expr.substConst0 cv.name value' eq.1,
              Expr.substConst0 cv.name value' eq.2))

@@ -25,20 +25,18 @@ open Expr
 
 /-! Projection equations for the pure checker operations: the
 declaration-checker inversions unfold through these (never through
-`fueledOps` itself, so record spellings in hypotheses keep matching). -/
+`pureOps` itself, so record spellings in hypotheses keep matching). -/
 
-theorem fueledOps_inferType (F : Nat) (env : Env) (d : Nat) (e : Expr) :
-    (fueledOps mode F).inferType env d e = inferTypeCore mode false env F d e := rfl
-theorem fueledOps_isDefEq (F : Nat) (env : Env) (d : Nat) (a b : Expr) :
-    (fueledOps mode F).isDefEq env d a b = isDefEqCore mode false env F d a b := rfl
-theorem fueledOps_ensureSort (F : Nat) (env : Env) (d : Nat) (e : Expr) :
-    (fueledOps mode F).ensureSort env d e = ensureSortCore mode false env F d e := rfl
-theorem fueledOps_whnf (F : Nat) (env : Env) (d : Nat) (e : Expr) :
-    (fueledOps mode F).whnf env d e = ConLeche.whnf mode false env F d e := rfl
+theorem pureOps_inferType (env : Env) (d : Nat) (e : Expr) :
+    (pureOps mode).inferType env d e = inferTypeCore mode false env d e := rfl
+theorem pureOps_isDefEq (env : Env) (d : Nat) (a b : Expr) :
+    (pureOps mode).isDefEq env d a b = isDefEqCore mode false env d a b := rfl
+theorem pureOps_ensureSort (env : Env) (d : Nat) (e : Expr) :
+    (pureOps mode).ensureSort env d e = ensureSortCore mode false env d e := rfl
 
 /-- Inversion for `checkConstantVal`. -/
 theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (fueledOps mode F) env cv a b c = .ok ()) :
+    (h : checkConstantVal (pureOps mode) env cv a b c = .ok ()) :
     env.find? cv.name = none ∧
     Name.nodup cv.levelParams = true ∧
     cv.type.looseBVarsBounded 0 = true ∧
@@ -46,10 +44,10 @@ theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
     ∃ stype u,
       cv.type.allLevelParamsDefined cv.levelParams = true ∧
       cv.type.constsResolve env = true ∧
-      inferTypeCore mode false env F 0 cv.type = .ok stype ∧
-      ensureSortCore mode false env F 0 stype = .ok u := by
-  simp only [checkConstantVal, fueledOps_inferType, fueledOps_isDefEq,
-    fueledOps_ensureSort, fueledOps_whnf, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
+      inferTypeCore mode false env 0 cv.type = .ok stype ∧
+      ensureSortCore mode false env 0 stype = .ok u := by
+  simp only [checkConstantVal, pureOps_inferType, pureOps_isDefEq,
+    pureOps_ensureSort, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
   by_cases hfind : (env.find? cv.name).isSome = true
   case pos => simp [hfind] at h
   simp only [hfind] at h
@@ -86,12 +84,12 @@ theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
   by_cases htr : cv.type.constsResolve env = true
   case neg => simp [htr] at h
   simp only [htr] at h
-  cases hst : inferTypeCore mode false env F 0 cv.type with
+  cases hst : inferTypeCore mode false env 0 cv.type with
   | error e => rw [hst] at h; exact nomatch h
   | ok stype =>
   rw [hst] at h
   try dsimp only at h
-  cases hsort : ensureSortCore mode false env F 0 stype with
+  cases hsort : ensureSortCore mode false env 0 stype with
   | error e => rw [hsort] at h; exact nomatch h
   | ok u =>
   rw [hsort] at h
@@ -104,7 +102,7 @@ theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
 
 /-- A constant's check says its shape at a literal's name. -/
 theorem checkConstantVal_shape {env : Env} {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (fueledOps mode F) env cv a b c = .ok ()) :
+    (h : checkConstantVal (pureOps mode) env cv a b c = .ok ()) :
     litShapeOk (.axiomInfo cv) = true := by
   by_cases hs : litShapeOk (.axiomInfo cv) = true
   · exact hs
@@ -128,12 +126,12 @@ theorem checkConstantVal_shape {env : Env} {cv : ConstantVal} {a b c : Bool}
   simp [hs] at h
 
 theorem checkConstantVal_litShapeAt {env : Env} {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (fueledOps mode F) env cv a b c = .ok ()) : LitShapeAt cv :=
+    (h : checkConstantVal (pureOps mode) env cv a b c = .ok ()) : LitShapeAt cv :=
   litShapeAt_of_check (checkConstantVal_shape h)
 
 /-- Only a definition takes a certified operation's name. -/
 theorem checkConstantVal_opName {env : Env} {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (fueledOps mode F) env cv a b c = .ok ())
+    (h : checkConstantVal (pureOps mode) env cv a b c = .ok ())
     (hn : natOpName cv.name = true) : a = true := by
   cases a with
   | true => rfl
@@ -148,7 +146,7 @@ theorem checkConstantVal_opName {env : Env} {cv : ConstantVal} {a b c : Bool}
 
 /-- Only a definition takes a certified operation's name, at `allowOp`'s default. -/
 theorem checkConstantVal_opName_false {env : Env} {cv : ConstantVal} {b c : Bool}
-    (h : checkConstantVal (fueledOps mode F) env cv false b c = .ok ()) :
+    (h : checkConstantVal (pureOps mode) env cv false b c = .ok ()) :
     natOpName cv.name = false := by
   cases hn : natOpName cv.name with
   | false => rfl

@@ -1,36 +1,29 @@
 module
 
 public import ConLeche.Model.Cover
+public import ConLeche.Model.Inductives.TargetClassS
 public import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.EnvBound
 
 public section
 
 /-!
-# The recursor's classes at a nested block
+# The recursor's outside classes on values: the canonical block, the records from a run
 
-At a nested block every recursor's major is a CLASS of the recursor
-model (`graphRecPre_core`): a member of the block (the block's own
-record), or an outside container at an instantiation.  An outside
-class is presented by ONE recorded clause — charter item 5, "the model
-uses nothing from an inductive but its lfp clause" — the recorded block
-holding the major's inductive as a member, found by the carrier's
-coverage (`LfpCover.cover`), whose constructors are the major's
-(`LfpCover.own`: the environment's constructor entries of a recorded
-member are the ones `targetCtorsOf` read).
+The value-level port of `TargetClass.lean` (the record `TgtOutCls` itself lives in
+`TargetClassS.lean`):
 
-* `targetCtorsOf_mkFEnv` — the target check's constructor reading is
-  coverage's (`nestContainer` at `envCtx`);
-* `targetOutsideInst_find` — an outside major's inductive is stored;
-* `TgtOutCls` — an outside class's record: the recorded block `D`, the
-  member `mm` that is the major's inductive (its level parameters
-  distinct), its constructors the major's, one for one;
-* `tgtOutCls_of` — the record, from the entry's `TargetMajorRun.outside`
-  and coverage.
+* `targetCtorsOf_mkFEnv` — the target check's constructor reading is coverage's
+  (`nestContainer` at `envCtx`, model-free);
+* `targetOutsideInst_find` — an outside major's inductive is stored (model-free);
+* `lfpSel` — the recorded block holding a name, canonically (one block per members' list), and
+  `lfpSel_spec`/`lfpSel_eq_of_mem`/`lfpSel_mem_blocks`: two members of one recorded block
+  select the same block (`LfpCover.all`);
+* `tgtOutCls_atR`/`tgtOutCls_ofR`/`tgtOutCls_selR` — an outside class's record `TgtOutCls`,
+  from the entry's `TargetMajorRun.outside` and coverage (`LfpCover` over `EnvModel`).
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
 open ConLeche.Verify
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal FEnv BlockShape TargetMajor RecShape
   CheckMode)
@@ -56,64 +49,9 @@ theorem targetOutsideInst_find {ops : ConLeche.CheckerOps ConLeche.CheckM} {fe :
   · next cvI caps hf => exact ⟨cvI, caps, hf⟩
   · exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw])
 
-/-- **An outside class's record**: the recursor's
-major `M` is member `mm` of the recorded block `D`, the inductive stored
-as `cvI`; `D`'s member `mm` has the major's constructors, one for one,
-at the major's parameter count. -/
-structure TgtOutCls {env : Env} (mp : EnvModelM V env) (M : TargetMajor) (D : LfpDatum V)
-    (mm : Nat) (cvI : ConstantVal) : Prop where
-  hD : D ∈ mp.lfpBlocks
-  hmm : mm < D.k
-  hmem : D.member mm = M.ind
-  hfind : ∃ caps, env.find? M.ind = some (.indInfo cvI caps)
-  /-- the inductive's level parameters are distinct (`LfpOwn.lvlNodup`) -/
-  hnd : cvI.levelParams.Nodup
-  hnN : D.names.Nodup
-  hkN : D.names.length = D.k
-  hlen : M.ctors.length = D.nctors mm
-  hctor : ∀ j (hj : j < M.ctors.length),
-    ∃ iT, env.find? (D.ctorName mm j) = some (.ctorInfo M.ctors[j].1 M.nPc M.ctors[j].2 iT)
-
-
-/-- An outside class's `i`-th constructor, read off the lfp clause: below
-`D`'s constructor count, stored at the major's parameter count, at the
-class's level parameters (every member's). -/
-theorem TgtOutCls.ctor_at {env : Env} {mp : EnvModelM V env} {M : TargetMajor}
-    {D : LfpDatum V} {mm : Nat} {cvI : ConstantVal} (hcl : TgtOutCls mp M D mm cvI) {i : Nat}
-    {ctor : ConstantVal × Nat} (hctor : M.ctors[i]? = some ctor) :
-    i < D.nctors mm ∧ (∃ iT, env.find? (D.ctorName mm i) = some (.ctorInfo ctor.1 M.nPc ctor.2 iT)) ∧
-    cvI.levelParams = ctor.1.levelParams ∧
-    ∀ mm', mm' < D.k → ∃ cv caps, env.find? (D.member mm') = some (.indInfo cv caps) ∧
-      cv.levelParams = ctor.1.levelParams := by
-  obtain ⟨hiL, hcAi⟩ := List.getElem?_eq_some_iff.mp hctor
-  have hiD : i < D.nctors mm := by rw [← hcl.hlen]; exact hiL
-  obtain ⟨iT, hfc0⟩ := hcl.hctor i hiL
-  rw [hcAi] at hfc0
-  obtain ⟨-, -, -, hcrd, -⟩ := mp.lfp_ok D hcl.hD
-  obtain ⟨cv', nPc', nF', iT', hf', -, hlpsC, -⟩ := hcrd.2 mm hcl.hmm i hiD
-  rw [hfc0] at hf'
-  obtain ⟨rfl, rfl, rfl, -⟩ : ctor.1 = cv' ∧ M.nPc = nPc' ∧ ctor.2 = nF' ∧ iT = iT' := by
-    injection hf' with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
-  refine ⟨hiD, ⟨iT, hfc0⟩, ?_, hlpsC⟩
-  obtain ⟨caps, hfI⟩ := hcl.hfind
-  obtain ⟨cvm, capsm, hfm, hlm⟩ := hlpsC mm hcl.hmm
-  rw [hcl.hmem, hfI] at hfm
-  injection hfm with h; injection h with h1 _
-  rw [h1, hlm]
-
-/-! ## The recorded block holding a name, canonically
-
-Coverage records every stored inductive in SOME block, and nothing
-makes the recorded blocks unique.  The class → node tie compares data,
-so an outside class and the positivity walk's node for it must read the
-SAME recorded block: `lfpSel` picks one block per MEMBERS' LIST, and
-the list of a covered inductive is its stored `IndCaps.all`
-(`LfpCover.all`) — so two members of one block select the same one
-(`lfpSel_eq_of_mem`). -/
-
 section Sel
 
-variable {env : Env} (mp : EnvModelM V env)
+variable {env : Env} (mp : EnvModel V env)
 
 /-- The members' list of a recorded block holding `n` (`[]` if none). -/
 @[expose] noncomputable def lfpNamesOf (n : Name) : List Name :=
@@ -202,17 +140,26 @@ theorem lfpSel_eq_of_mem {ex : List Name} (hcov : LfpCover mp ex) (D0 : LfpDatum
   unfold lfpSel
   rw [h1, h2]
 
+/-- The selected block is recorded, if `D0` is. -/
+theorem lfpSel_mem_blocks {D0 : LfpDatum V} (hD0 : D0 ∈ mp.lfpBlocks) (n : Name) :
+    lfpSel mp D0 n ∈ mp.lfpBlocks := by
+  classical
+  unfold lfpSel
+  split
+  · rename_i h; exact (Classical.choose_spec h).1
+  · exact hD0
+
 end Sel
 
 /-- **The outside class at a given recorded block**, from the major's
 run (`TargetMajorRun.outside`) and coverage: the major's inductive is
 stored and not the block's, and the block owns its constructors — the
 ones `targetMajorOf` read. -/
-theorem tgtOutCls_atR {env : Env} {mp : EnvModelM V env} (hcov : LfpCover mp [])
-    {mode : CheckMode} {F : Nat}
+theorem tgtOutCls_atR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
+    {mode : CheckMode}
     {p : BlockShape} {pfvs fvs : List Expr}
     {mty : Expr} {M : TargetMajor}
-    (Rm : ConLeche.TargetMajorRun (ConLeche.fueledOps mode F) (mkFEnv env) p pfvs fvs mty M)
+    (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
     (hM : M.member = none) {D : LfpDatum V} (hD : D ∈ mp.lfpBlocks) {mm : Nat} (hmm : mm < D.k)
     (hmem : D.member mm = M.ind) :
     ∃ cvI, TgtOutCls mp M D mm cvI := by
@@ -230,11 +177,11 @@ theorem tgtOutCls_atR {env : Env} {mp : EnvModelM V env} (hcov : LfpCover mp [])
 /-- **The outside class, from the major's run and coverage**: the
 carrier's coverage records the major's (stored, not the block's)
 inductive as a member of some block, which owns its constructors. -/
-theorem tgtOutCls_ofR {env : Env} {mp : EnvModelM V env} (hcov : LfpCover mp [])
-    {mode : CheckMode} {F : Nat}
+theorem tgtOutCls_ofR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
+    {mode : CheckMode}
     {p : BlockShape} {pfvs fvs : List Expr}
     {mty : Expr} {M : TargetMajor}
-    (Rm : ConLeche.TargetMajorRun (ConLeche.fueledOps mode F) (mkFEnv env) p pfvs fvs mty M)
+    (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
     (hM : M.member = none) :
     ∃ D mm cvI, TgtOutCls mp M D mm cvI := by
   obtain ⟨sI, -, -, hnq, -, -, -, -, hinst, -⟩ := Rm.outside_facts hM
@@ -246,10 +193,10 @@ theorem tgtOutCls_ofR {env : Env} {mp : EnvModelM V env} (hcov : LfpCover mp [])
 
 /-- **The outside class at the SELECTED block** (`lfpSel`), from the
 major's run. -/
-theorem tgtOutCls_selR {env : Env} {mp : EnvModelM V env} (hcov : LfpCover mp [])
-    {mode : CheckMode} {F : Nat} (D0 : LfpDatum V) {p : BlockShape}
+theorem tgtOutCls_selR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
+    {mode : CheckMode} (D0 : LfpDatum V) {p : BlockShape}
     {pfvs fvs : List Expr} {mty : Expr} {M : TargetMajor}
-    (Rm : ConLeche.TargetMajorRun (ConLeche.fueledOps mode F) (mkFEnv env) p pfvs fvs mty M)
+    (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
     (hM : M.member = none) :
     ∃ mm cvI, TgtOutCls mp M (lfpSel mp D0 M.ind) mm cvI := by
   obtain ⟨sI, -, -, hnq, -, -, -, -, hinst, -⟩ := Rm.outside_facts hM

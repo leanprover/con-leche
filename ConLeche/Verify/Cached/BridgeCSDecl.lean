@@ -29,10 +29,6 @@ variable {pins : List NatOpPinSet}
 
 /-! ## `CheckCM` peels -/
 
-theorem bindC_congr {α β : Type} {x : CheckCM α} {f g : α → CheckCM β}
-    (h : ∀ a, f a = g a) : x >>= f = x >>= g := by
-  rw [funext h]
-
 theorem ite_bindC {α β : Type} (c : Prop) [Decidable c]
     (a b : CheckCM α) (f : α → CheckCM β) :
     ((if c then a else b) >>= f)

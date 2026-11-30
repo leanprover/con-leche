@@ -344,11 +344,13 @@ theorem Emit.block_spec (mg : Merged) (st : Emit) (tys ctors recs : List CEntry)
       cases hk : c.kind with
       | induct np ni all cs nn ir iu irf =>
         obtain ⟨h1, h2, h3, h4⟩ := Emit.cv_spec st c
-        obtain ⟨g1, g3, g4⟩ := Emit.names'_spec (st.cv c).1 cs
-        refine ⟨h1.trans g1, g3.trans h3, g4.trans h4, fun x hx => ?_⟩
+        obtain ⟨f1, f3, f4⟩ := Emit.names'_spec (st.cv c).1 all
+        obtain ⟨g1, g3, g4⟩ := Emit.names'_spec ((st.cv c).1.names' all).1 cs
+        refine ⟨(h1.trans f1).trans g1, g3.trans (f3.trans h3), g4.trans (f4.trans h4),
+          fun x hx => ?_⟩
         rcases Array.mem_push.mp hx with hx | rfl
         · exact .inl hx
-        · exact .inr ⟨c, ht c hm, h2.mono g1, by simp [hk, CKindF.tag]⟩
+        · exact .inr ⟨c, ht c hm, h2.mono (f1.trans g1), by simp [hk, CKindF.tag]⟩
       | ax _ => exact ⟨Emit.Sub.refl _, rfl, rfl, fun x hx => .inl hx⟩
       | defn _ _ _ => exact ⟨Emit.Sub.refl _, rfl, rfl, fun x hx => .inl hx⟩
       | thm _ _ => exact ⟨Emit.Sub.refl _, rfl, rfl, fun x hx => .inl hx⟩
@@ -390,11 +392,13 @@ theorem Emit.block_spec (mg : Merged) (st : Emit) (tys ctors recs : List CEntry)
       cases hk : c.kind with
       | recur all np ni nmo nmi rules k iu =>
         obtain ⟨h1, h2, h3, h4⟩ := Emit.cv_spec st c
-        obtain ⟨g1, g3, g4⟩ := ruleStep_fold rules (st.cv c).1 #[]
-        refine ⟨h1.trans g1, g3.trans h3, g4.trans h4, fun x hx => ?_⟩
+        obtain ⟨f1, f3, f4⟩ := Emit.names'_spec (st.cv c).1 all
+        obtain ⟨g1, g3, g4⟩ := ruleStep_fold rules ((st.cv c).1.names' all).1 #[]
+        refine ⟨(h1.trans f1).trans g1, g3.trans (f3.trans h3), g4.trans (f4.trans h4),
+          fun x hx => ?_⟩
         rcases Array.mem_push.mp hx with hx | rfl
         · exact .inl hx
-        · exact .inr ⟨c, hr c hm, h2.mono g1, by simp [hk, CKindF.tag]⟩
+        · exact .inr ⟨c, hr c hm, h2.mono (f1.trans g1), by simp [hk, CKindF.tag]⟩
       | ax _ => exact ⟨Emit.Sub.refl _, rfl, rfl, fun x hx => .inl hx⟩
       | defn _ _ _ => exact ⟨Emit.Sub.refl _, rfl, rfl, fun x hx => .inl hx⟩
       | thm _ _ => exact ⟨Emit.Sub.refl _, rfl, rfl, fun x hx => .inl hx⟩
@@ -452,9 +456,10 @@ theorem Emit.tyStep_has (st : Emit) (acc : Array IndTypeRec) (c : CEntry) :
   cases hk : c.kind with
   | induct np ni all cs nn ir iu irf =>
     obtain ⟨h1, h2, -, -⟩ := Emit.cv_spec st c
-    obtain ⟨g1, -, -⟩ := Emit.names'_spec (st.cv c).1 cs
-    exact ⟨h1.trans g1, fun x hx => Array.mem_push.mpr (.inl hx),
-      fun _ => ⟨_, Array.mem_push.mpr (.inr rfl), g1.names _ _ h2.1⟩⟩
+    obtain ⟨f1, -, -⟩ := Emit.names'_spec (st.cv c).1 all
+    obtain ⟨g1, -, -⟩ := Emit.names'_spec ((st.cv c).1.names' all).1 cs
+    exact ⟨(h1.trans f1).trans g1, fun x hx => Array.mem_push.mpr (.inl hx),
+      fun _ => ⟨_, Array.mem_push.mpr (.inr rfl), g1.names _ _ (f1.names _ _ h2.1)⟩⟩
   | _ => exact ⟨Emit.Sub.refl _, fun _ h => h, by simp [CKindF.tag]⟩
 
 theorem Emit.ctorStep_has (st : Emit) (acc : Array IndCtorRec) (c : CEntry) :
@@ -478,9 +483,10 @@ theorem Emit.recStep_has (st : Emit) (acc : Array IndRecRec) (c : CEntry) :
   cases hk : c.kind with
   | recur all np ni nmo nmi rules k iu =>
     obtain ⟨h1, h2, -, -⟩ := Emit.cv_spec st c
-    obtain ⟨g1, -, -⟩ := ruleStep_fold rules (st.cv c).1 #[]
-    exact ⟨h1.trans g1, fun x hx => Array.mem_push.mpr (.inl hx),
-      fun _ => ⟨_, Array.mem_push.mpr (.inr rfl), g1.names _ _ h2.1⟩⟩
+    obtain ⟨f1, -, -⟩ := Emit.names'_spec (st.cv c).1 all
+    obtain ⟨g1, -, -⟩ := ruleStep_fold rules ((st.cv c).1.names' all).1 #[]
+    exact ⟨(h1.trans f1).trans g1, fun x hx => Array.mem_push.mpr (.inl hx),
+      fun _ => ⟨_, Array.mem_push.mpr (.inr rfl), g1.names _ _ (f1.names _ _ h2.1)⟩⟩
   | _ => exact ⟨Emit.Sub.refl _, fun _ h => h, by simp [CKindF.tag]⟩
 
 theorem Emit.block_sub (st : Emit) (tys ctors recs : List CEntry) :
@@ -616,8 +622,6 @@ theorem visits_ok {mg : Merged} {cs : List CEntry} {w : Work}
   obtain ⟨c, -, h⟩ := List.mem_flatMap.mp h
   obtain ⟨_, -, rfl⟩ := List.mem_map.mp h
   trivial
-
-theorem Emit.ones_eq (st : Emit) (cs : List CEntry) : st.ones cs = cs.foldl Emit.one st := rfl
 
 theorem emitLoop_spec (mg : Merged) (recMap : Std.HashMap Name (Array Name))
     (hN : ∀ (n : Name) (c : CEntry), mg.map[n]? = some c → c.name = n) (stack : List Work) (st : Emit) :
@@ -1061,12 +1065,6 @@ structure CoverInv (mg : Merged) (st : Emit) (stack : List Work) : Prop where
   vis : ∀ n c, st.visited.contains n = true → mg.map[n]? = some c → c.skipped = false →
     Done st stack n ∨ ∃ m, BlockPart mg n m ∧ (st.visited.contains m = true ∨ Work.visit m ∈ stack)
   parts : ∀ m, st.visited.contains m = true → ∀ n, BlockPart mg n m → Done st stack n
-
-theorem Done.mono {st st' : Emit} {stack stack' : List Work} {n : Name} (hS : Emit.Sub st st')
-    (hs : ∀ w ∈ stack, w ∈ stack') (h : Done st stack n) : Done st' stack' n := by
-  rcases h with h | ⟨w, hw, h⟩
-  · exact .inl (h.mono hS)
-  · exact .inr ⟨w, hs w hw, h⟩
 
 /-- A stack item that is no `visit` ran. -/
 theorem CoverInv.pop {mg : Merged} {st st' : Emit} {w : Work} {rest : List Work}

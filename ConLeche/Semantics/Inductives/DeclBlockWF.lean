@@ -4,7 +4,7 @@ public import ConLeche.Semantics.Inductives.DeclBlock
 public import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.GenRecRun
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.TargetRecC
 
@@ -31,24 +31,24 @@ environment the stage before it left:
 namespace ConLeche.Semantics
 
 open ConLeche (Env Expr Name Level ConstantVal ConstantInfo ProjTable BlockShape MemberShape
-  TargetMajor NestCtx ClassRead EnvWF TableWF fueledOps mkFEnv consBlockCtors consBlockRecsT
+  TargetMajor NestCtx ClassRead EnvWF TableWF pureOps mkFEnv consBlockCtors consBlockRecsT
   blockTables checkBlockTables checkBlockRec streamRecsCheck blockNestCtx checkBlockClasses
   checkStructProjTable structProjBodies)
 
 /-- **The recursors' stage keeps well-formedness**: the stream's recursors, checked against the
 generated ones at the constructors' environment `envC`. -/
-theorem declBlockRun_recsWF {F : Nat} {env₁ envC : Env} (henvC : EnvWF envC) {p₁ : BlockShape}
+theorem declBlockRun_recsWF {env₁ envC : Env} (henvC : EnvWF envC) {p₁ : BlockShape}
     {block : List ConstantInfo} {nestedBit : Bool} {ctx : NestCtx} {holes : List Expr}
     {rd : ClassRead} {Ms : List TargetMajor} {tbl : List ConLeche.NestCtorNf}
     {out : List (ConstantVal × TargetMajor × List Expr)}
     (hctx : blockNestCtx (m := ConLeche.CheckM) p₁ env₁.find? = .ok (ctx, holes))
-    (hcls : checkBlockClasses (fueledOps .verified F) (mkFEnv env₁) p₁ ctx.params = .ok (rd, Ms))
-    (hRec : checkBlockRec (m := ConLeche.CheckM) (fueledOps .verified F) envC p₁ nestedBit
+    (hcls : checkBlockClasses (pureOps .verified) (mkFEnv env₁) p₁ ctx.params = .ok (rd, Ms))
+    (hRec : checkBlockRec (m := ConLeche.CheckM) (pureOps .verified) envC p₁ nestedBit
       ctx.params tbl rd Ms block = .ok out)
-    (hS : streamRecsCheck (m := ConLeche.CheckM) (fueledOps .verified F)
+    (hS : streamRecsCheck (m := ConLeche.CheckM) (pureOps .verified)
       (mkFEnv (consBlockRecsT p₁ 0 out envC)) p₁.recs (p₁.ruleOut out) = .ok ()) :
     EnvWF (consBlockRecsT p₁ 0 (ConLeche.streamRecs p₁.recs out) envC) := by
-  have hRec' : ConLeche.genRecCheck (fueledOps .verified F) (mkFEnv envC) p₁
+  have hRec' : ConLeche.genRecCheck (pureOps .verified) (mkFEnv envC) p₁
       nestedBit ctx.params tbl rd Ms block = .ok out := hRec
   -- one parameter variable per parameter
   have hpl : ctx.params.length = p₁.nP := by
@@ -72,10 +72,10 @@ theorem declBlockRun_recsWF {F : Nat} {env₁ envC : Env} (henvC : EnvWF envC) {
 
 /-- **The uniform install's stages keep well-formedness.**  `hdecl` is what each member's
 reduction (`MemberAt`) establishes. -/
-theorem declBlockRun_envWF {F : Nat} {env env₂ : Env} {block : List ConstantInfo}
+theorem declBlockRun_envWF {env env₂ : Env} {block : List ConstantInfo}
     {p₀ : BlockShape} (henv : EnvWF env)
     (hdecl : ∀ ms ∈ p₀.members, ConLeche.MemberDeclaredWF env ms)
-    (h : DeclBlockRun F env block p₀ env₂) : EnvWF env₂ := by
+    (h : DeclBlockRun env block p₀ env₂) : EnvWF env₂ := by
   obtain ⟨-, -, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds, nfs, pos, st, isorts, out,
     Q, hInd, hCtors, hctx, hcls, -, -, -, -, hRec, -, hS, -, hTbl, rfl⟩ := h
   have henv₁ := (ConLeche.direct_block_inds_wf henv hdecl hInd).1
@@ -89,8 +89,8 @@ theorem declBlockRun_envWF {F : Nat} {env env₂ : Env} {block : List ConstantIn
       (ConLeche.checkBlockTables_inv hTbl t (List.mem_reverse.mp ht)))
 
 /-- **A block's run keeps well-formedness.** -/
-theorem blockRun_envWF {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (henv : EnvWF env) (h : BlockRun F env block p₀ env₂) : EnvWF env₂ := by
+theorem blockRun_envWF {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    (henv : EnvWF env) (h : BlockRun env block p₀ env₂) : EnvWF env₂ := by
   obtain ⟨ms, -, hall, -, hR⟩ := h
   exact declBlockRun_envWF henv (fun m hm => (hall m hm).declaredWF) hR
 

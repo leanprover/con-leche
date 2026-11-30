@@ -8,7 +8,6 @@ public import ConLeche.Kernel.Level
 public import ConLeche.Kernel.Env
 public import ConLeche.Kernel.PropRead
 public import ConLeche.Kernel.TypeChecker
-public import ConLeche.Kernel.CoreIO
 public import ConLeche.Kernel.Checker
 public import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.Level
@@ -17,15 +16,13 @@ public import ConLeche.Verify.InstLevels
 public import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.InferLemmas
 public import ConLeche.Verify.InferIOLemmas
-public import ConLeche.Verify.InferIOLeaves
+public import ConLeche.Verify.KnotPres
 public import ConLeche.SetTheory.Basic
 public import ConLeche.SetTheory.Core
-public import ConLeche.Verify.Mono
 public import ConLeche.Verify.Deep
-public import ConLeche.Verify.BridgeDecl
+public import ConLeche.Verify.CheckDeclInv
 public import ConLeche.Verify.OfReducePin
 public import ConLeche.Verify.Rules.Bridge
-public import ConLeche.Verify.Rules.Refine
 public import ConLeche.Verify.Inductives.ClassGenMinorSyn
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.GenRecScoped
@@ -35,13 +32,5 @@ public import ConLeche.Verify.Frontend.ModelIO
 public import ConLeche.Verify.Frontend.Olean.Files
 public import ConLeche.Verify.Driver.Groups
 public import ConLeche.Verify.Driver.Routes
-public import ConLeche.Verify.Denote.Lemmas
-public import ConLeche.Verify.Denote.Depth
-public import ConLeche.Verify.Denote.Inst
-public import ConLeche.Verify.Denote.Closed
-public import ConLeche.Verify.Denote.AcvalCongr
-public import ConLeche.Verify.Denote.EnvExtend
-public import ConLeche.Verify.Denote.ErasedEq
-public import ConLeche.Verify.Denote.ConstsBound
 
 @[expose] public section

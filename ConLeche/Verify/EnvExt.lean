@@ -2,12 +2,13 @@ module
 
 public import ConLeche.Verify.EnvExt.Whnf
 public import ConLeche.Kernel.Inductives.BlockTail
+import ConLeche.Verify.KnotInduct
 
 /-!
 # A run does not see an extension of the environment (task #480)
 
-**The knot theorem**: `env₂` extends `env₁`, `e` resolves in `env₁`, and the fuelled knot at the
-two environments is one run on `e`, at every entry point and every fuel, and what it returns
+**The knot theorem**: `env₂` extends `env₁`, `e` resolves in `env₁`, and the knot at the
+two environments is one run on `e`, at every entry point, and what it returns
 resolves in `env₁` (`knot_ext`).  What the knot reads past the term in hand is `StoredFacts`:
 every read is of a constant of a resolved term, of a stored term, or of a name such a constant's
 record gives.  `reducedFormer_ext` is the consequence for a former: its reduct at an extension is the reduct
@@ -20,7 +21,7 @@ namespace ConLeche.Verify
 
 open ConLeche
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
+variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns}
 
 /-- What a lazy-delta step hands on resolves. -/
 def DeltaRes (env : Env) : DeltaStep → Prop
@@ -473,68 +474,130 @@ theorem defeqBody_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res 
 
 end Bodies
 
-/-! ## The knot -/
+/-! ## The knot
 
-/-- **The knot theorem.**  At every fuel and at either flag, the knot at an extension is the knot
-at `env₁` on terms resolving in `env₁`. -/
-theorem knot_ext (mode : CheckMode) (hx : EnvExt env₁ env₂) :
-    ∀ (fuel : Nat) (eager : Bool),
-      KR env₁ (pureFns mode eager env₂ fuel) (pureFns mode eager env₁ fuel)
-  | 0, _ =>
-    { whnfCore := fun _ _ _ _ => Rel.err _
-      whnf := fun _ _ _ => Rel.err _
-      infer := fun _ _ _ => Rel.err _
-      inferIO := fun _ _ _ => Rel.err _
-      defeq := fun _ _ _ _ _ => Rel.err _
-      defeqE := fun _ _ _ _ _ => Rel.err _ }
-  | fuel + 1, eager =>
-    have K := knot_ext mode hx fuel eager
-    have KE := knot_ext mode hx fuel true
-    { whnfCore := fun c d _ he => whnfCoreBody_rel K d hx mode c he
-      whnf := fun d _ he => whnfLoop_rel K d hx _ he
-      infer := fun d _ he => inferBody_rel K hx d he
-      inferIO := fun d _ he => inferBodyIO_rel K hx d he
-      defeq := fun d _ _ ha hb => defeqBody_rel K d mode hx eager ha hb
-      defeqE := fun d _ _ ha hb => defeqBody_rel KE d mode hx true ha hb }
+The knots at the two environments are two least fixed points, related by one fixpoint
+induction over both (`knot_induct₂`): at every slot, on resolved terms, the two approximations
+are the same run, and the one at `env₁` returns resolved terms (`KR`).  Each step is the body
+lemma above. -/
 
--- The kernel's check of this structural recursion unfolds the knot's head
--- normalization, whose ι case split reads the stored facts first (`iotaCaseAt`,
--- task #573) and so is one level deeper: the default limit no longer covers it.
-set_option maxHeartbeats 1000000 in
+section Knot
+open Lean.Order
+
+/-- Two slots of two arguments are the same run at a point, the second's successes satisfying
+`P`: admissible for the pair of slots. -/
+theorem Rel.admissible_pair2 {α : Type} (P : α → Prop) (d : Nat) (e : Expr) :
+    admissible (fun p : (Nat → Expr → CheckM α) ×' (Nat → Expr → CheckM α) =>
+      Rel P (p.1 d e) (p.2 d e)) :=
+  admissible_and _ _
+    (admissible_pair_eq (fun f : Nat → Expr → CheckM α => f d e) ((attained_apply e).comp_apply d)
+      (monotone_apply e _ (monotone_apply d _ monotone_id)))
+    (admissible_pprod_snd (fun g : Nat → Expr → CheckM α => ∀ y, g d e = .ok y → P y)
+      (admissible_pi _ fun y =>
+        admissible_apply (fun _ (g : Expr → CheckM α) => g e = .ok y → P y) d
+          (admissible_apply (fun _ (x : CheckM α) => x = .ok y → P y) e
+            (CheckM.admissible_eq_ok (P y) y))))
+
+/-- Two slots of three arguments are the same run at a point, the second's successes
+satisfying `P`: admissible for the pair of slots. -/
+theorem Rel.admissible_pair3 {α C : Type} (P : α → Prop) (d : Nat) (e : Expr) (c : C) :
+    admissible (fun p : (Nat → Expr → C → CheckM α) ×' (Nat → Expr → C → CheckM α) =>
+      Rel P (p.1 d e c) (p.2 d e c)) :=
+  admissible_and _ _
+    (admissible_pair_eq (fun f : Nat → Expr → C → CheckM α => f d e c)
+      (((attained_apply c).comp_apply e).comp_apply d)
+      (monotone_apply c _ (monotone_apply e _ (monotone_apply d _ monotone_id))))
+    (admissible_pprod_snd (fun g : Nat → Expr → C → CheckM α => ∀ y, g d e c = .ok y → P y)
+      (admissible_pi _ fun y =>
+        admissible_apply (fun _ (g : Expr → C → CheckM α) => g e c = .ok y → P y) d
+          (admissible_apply (fun _ (g : C → CheckM α) => g c = .ok y → P y) e
+            (admissible_apply (fun _ (x : CheckM α) => x = .ok y → P y) c
+              (CheckM.admissible_eq_ok (P y) y)))))
+
+/-- An admissible predicate under a hypothesis is admissible. -/
+theorem admissible_imp {α : Sort u} [CCPO α] {p : Prop} {Q : p → α → Prop}
+    (h : ∀ hp, admissible (Q hp)) : admissible (fun x => ∀ hp : p, Q hp x) :=
+  admissible_pi (fun x hp => Q hp x) h
+
+/-- `KR`, slot by slot: the relations `knot_induct₂` ties. -/
+abbrev KRwc (env₁ : Env) (_ : Bool) (f₂ f₁ : Nat → Expr → Bool → CheckM Expr) : Prop :=
+  ∀ d e c, Res env₁ e → Rel (Res env₁) (f₂ d e c) (f₁ d e c)
+
+/-- `KR` at a term-valued slot. -/
+abbrev KRex (env₁ : Env) (_ : Bool) (f₂ f₁ : Nat → Expr → CheckM Expr) : Prop :=
+  ∀ d e, Res env₁ e → Rel (Res env₁) (f₂ d e) (f₁ d e)
+
+/-- `KR` at a definitional-equality slot. -/
+abbrev KRdq (env₁ : Env) (_ : Bool) (f₂ f₁ : Nat → Expr → Expr → CheckM Bool) : Prop :=
+  ∀ d a b, Res env₁ a → Res env₁ b → Rel TT (f₂ d a b) (f₁ d a b)
+
+/-- Records related slot by slot are related by `KR`. -/
+private theorem KR.of_rel₂ {env₁ : Env} {r₂ r₁ : CoreFns} {eager : Bool}
+    (h : CoreFns.Rel₂ (KRwc env₁) (KRex env₁) (KRex env₁) (KRex env₁) (KRdq env₁) r₂ r₁ eager) :
+    KR env₁ r₂ r₁ :=
+  ⟨fun c d _ he => h.1.1 d _ c he, fun d _ he => h.1.2.1 d _ he, fun d _ he => h.2 d _ he,
+    fun d _ he => h.1.2.2.2.2 d _ he, fun d _ _ ha hb => h.1.2.2.1 d _ _ ha hb,
+    fun d _ _ ha hb => h.1.2.2.2.1 d _ _ ha hb⟩
+
+/-- The io views of records related at the io body's slots are related by `KR`. -/
+private theorem KR.of_rel₂IO {env₁ : Env} {r₂ r₁ : CoreFns} {eager : Bool}
+    (h : CoreFns.Rel₂IO (KRwc env₁) (KRex env₁) (KRex env₁) (KRdq env₁) r₂ r₁ eager) :
+    KR env₁ r₂.ioView r₁.ioView :=
+  ⟨fun c d _ he => h.1 d _ c he, fun d _ he => h.2.1 d _ he, fun d _ he => h.2.2.2.2 d _ he,
+    fun d _ he => h.2.2.2.2 d _ he, fun d _ _ ha hb => h.2.2.1 d _ _ ha hb,
+    fun d _ _ ha hb => h.2.2.2.1 d _ _ ha hb⟩
+
+variable (mode : CheckMode) (hx : EnvExt env₁ env₂)
+include hx
+
+/-- **The knot theorem.**  At either flag, the knot at an extension is the knot at `env₁` on
+terms resolving in `env₁`, and what it returns there resolves in `env₁`. -/
+theorem knot_ext (eager : Bool) :
+    KR env₁ (pureFns mode eager env₂) (pureFns mode eager env₁) :=
+  KR.of_rel₂ (knot_induct₂ (KRwc env₁) (KRex env₁) (KRex env₁) (KRex env₁) (KRdq env₁) mode env₂ env₁
+    (fun _ => admissible_pi _ fun d => admissible_pi _ fun _ => admissible_pi _ fun c =>
+      admissible_imp fun _ => Rel.admissible_pair3 _ d _ c)
+    (fun _ => admissible_pi _ fun d => admissible_pi _ fun _ =>
+      admissible_imp fun _ => Rel.admissible_pair2 _ d _)
+    (fun _ => admissible_pi _ fun d => admissible_pi _ fun _ =>
+      admissible_imp fun _ => Rel.admissible_pair2 _ d _)
+    (fun _ => admissible_pi _ fun d => admissible_pi _ fun _ =>
+      admissible_imp fun _ => Rel.admissible_pair2 _ d _)
+    (fun _ => admissible_pi _ fun d => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+      admissible_imp fun _ => admissible_imp fun _ => Rel.admissible_pair3 _ d _ _)
+    (fun _ _ _ h d _ c he => whnfCoreBody_rel (KR.of_rel₂ h) d hx mode c he)
+    (fun _ _ _ h d _ he => whnfLoop_rel (KR.of_rel₂ h) d hx _ he)
+    (fun _ _ _ h d _ he => inferBody_rel (KR.of_rel₂ h) hx d he)
+    (fun _ _ _ h d _ he => inferBodyIO_rel (KR.of_rel₂IO h) hx d he)
+    (fun _ _ eager h d _ _ ha hb => defeqBody_rel (KR.of_rel₂ h) d mode hx eager ha hb) eager)
+
+end Knot
+
 /-- The telescope walk of a former, at an extension. -/
-theorem whnfTelescope_ext (hx : EnvExt env₁ env₂) (F : Nat) :
+theorem whnfTelescope_ext (hx : EnvExt env₁ env₂) :
     ∀ (n i : Nat) {e : Expr}, Res env₁ e →
-      whnfTelescope (fueledOps .verified F) env₂ i n e =
-        whnfTelescope (fueledOps .verified F) env₁ i n e
+      whnfTelescope (pureOps .verified) env₂ i n e =
+        whnfTelescope (pureOps .verified) env₁ i n e
   | 0, i, e, he => by
     unfold whnfTelescope
-    obtain ⟨hw, -⟩ := (knot_ext .verified hx F false).whnf i he
-    have hw' : (fueledOps .verified F).whnf env₂ i e = (fueledOps .verified F).whnf env₁ i e := hw
+    obtain ⟨hw, -⟩ := (knot_ext .verified hx false).whnf i he
+    have hw' : (pureOps .verified).whnf env₂ i e = (pureOps .verified).whnf env₁ i e := hw
     rw [hw']
   | n + 1, i, e, he => by
     unfold whnfTelescope
-    obtain ⟨hw, hP⟩ := (knot_ext .verified hx F false).whnf i he
-    have hw' : (fueledOps .verified F).whnf env₂ i e = (fueledOps .verified F).whnf env₁ i e := hw
+    obtain ⟨hw, hP⟩ := (knot_ext .verified hx false).whnf i he
+    have hw' : (pureOps .verified).whnf env₂ i e = (pureOps .verified).whnf env₁ i e := hw
     rw [hw']
-    cases hr : (fueledOps .verified F).whnf env₁ i e with
+    cases hr : (pureOps .verified).whnf env₁ i e with
     | error _ => rfl
     | ok w =>
       have hres : Res env₁ w := hP w hr
       cases w with
       | forallE dom body =>
         obtain ⟨hd, hb⟩ := res_forall.mp hres
-        have := whnfTelescope_ext hx F n (i + 1) (res_open (d := i) hd hb)
+        have := whnfTelescope_ext hx n (i + 1) (res_open (d := i) hd hb)
         simp only [bind, Except.bind]
         rw [this]
       | _ => rfl
-
-/-- **A former's reduct at an extension is the one at the prefix.** -/
-theorem reducedFormer_ext {envB env : Env} (hx : EnvExt envB env)
-    {cv : ConstantVal} {n F : Nat} {f : ConstantVal} (hr : cv.type.constsResolve envB = true)
-    (h : reducedFormer (fueledOps .verified F) envB cv n = .ok f) :
-    reducedFormer (fueledOps .verified F) env cv n = .ok f := by
-  unfold reducedFormer at h ⊢
-  rw [whnfTelescope_ext hx F n 0 hr]
-  exact h
 
 end ConLeche.Verify

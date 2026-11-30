@@ -255,6 +255,28 @@ def blockFlagsErr (tys : List IndTypeRec) : Option String :=
 @[specialize] def ruleOfF (nm : Nat → M Name) (_lv : Nat → M Level) (ex : Nat → M Expr) (ru : RuleRec) : M RecRule := do
   pure (RecRule.mk (← nm ru.ctor) ru.nfields .plain (← ex ru.rhs))
 
+/-- **The block's `all` lists** (issue #27): the first type or recursor
+record whose `all` is not the block's type names in the block's order,
+as the message; `none` when every record agrees.  Official's replay gathers the block from a type's `all` ("not
+a stored inductive type") and compares each stored recursor, `all`
+included, with the generated one ("Invalid recursor"); the auxiliary
+recursors of a nested block (`T.rec_1`) carry the declared types too.
+Nothing reads the list beyond this check: the block is the type
+records. -/
+@[specialize] def allMismatchF (nm : Nat → M Name) (tyNames : List Name)
+    (tys : List IndTypeRec) (rcs : List IndRecRec) : M (Option String) := do
+  for t in tys do
+    let an ← t.all.mapM nm
+    unless an == tyNames do
+      return some s!"inductive type {← nm t.cv.name} lists {an} in its all \
+        field; the block's types are {tyNames}"
+  for r in rcs do
+    let an ← r.all.mapM nm
+    unless an == tyNames do
+      return some s!"recursor {← nm r.cv.name} lists {an} in its all field; \
+        the block's types are {tyNames}"
+  return none
+
 /-- **An inductive record, validated** (tasks #217, #228, #271): the
 half of the record's processing that reads the state and changes
 nothing — the verdict, or the block's constructors in the block's own
@@ -300,16 +322,21 @@ state need not look here at all. -/
   -- mismatch is "Invalid constructor" / "Invalid recursor", a
   -- REJECT.  An exported INDUCTIVE record is never compared with the
   -- generated `InductiveVal`, so its `numIndices`, `numNested`,
-  -- `isRec`, `isReflexive` and `all` are not input official reads and
-  -- are not checked here either (the `numParams` half official DOES
-  -- read is task #228's, just above).  What is read of a type record
-  -- is its `ctors` list: it groups the constructor records into the
+  -- `isRec` and `isReflexive` are not input official reads and are
+  -- not checked here either (the `numParams` half official DOES read
+  -- is task #228's, just above).  What is read of a type record is
+  -- its `ctors` list: it groups the constructor records into the
   -- block, and it IS the block's constructor order (issue #5 — the
-  -- `cidx` field is the redundant copy, not the other way round).
+  -- `cidx` field is the redundant copy, not the other way round) —
+  -- and its `all`, below.
   -- These are consistency checks between the stream's own fields, so
   -- they live here, in the parse, and their verdict is `.invalid`:
   -- the fold never sees such a block.
   let tyNames ← tys.mapM fun t => nm t.cv.name
+  -- `all` (issue #27), on the type and recursor records:
+  -- `allMismatchF` above
+  if let some e ← allMismatchF nm tyNames tys rcs then
+    return .inl (.invalid e)
   let tyTypes ← tys.mapM fun t => ex t.cv.type
   let listed ← tys.mapM fun t => t.ctors.mapM nm
   let ctorNames ← cts.mapM fun c => nm c.cv.name
@@ -552,13 +579,25 @@ theorem StateD.markLinear_eq (st : StateD) : st.markLinear = st := rfl
 def ParseResultD.ofState (st : StateD) : ParseResultD :=
   ⟨st.decls⟩
 
+/-- A syntactic failure as the checker's error.  A string that is not
+Unicode text — bytes that are not UTF-8, or an escaped surrogate
+without its pair — denotes no `String` (a sequence of Unicode scalar
+values), so the export is rejected (exit 1), as a declaration that
+does not check is: a decoder that read such a string leniently would
+take two different literals for one.  Every other syntactic failure is
+malformed input (exit 3). -/
+def ScanErr.toError (e : ScanErr) : CheckError :=
+  match e.what with
+  | .badUtf8 | .badSurrogate => .invalid (ScanErr.render e)
+  | _ => .internal (ScanErr.render e)
+
 /-- Scan and apply the LAST line of a stream — the one no newline
 ends — after `lineNo` lines.  A syntactic failure is reported at its
 offset in the line. -/
 def applyFinalLine (st : StateD) (b : @& ByteArray) (i : USize)
     (lineNo : Nat) : Except (CheckError × Nat) StateD :=
   match scanLineSpec b i with
-  | .err e => .error (.internal (ScanErr.render ⟨e.offset - i.toNat, e.what⟩), lineNo + 1)
+  | .err e => .error (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩, lineNo + 1)
   | .ok r _ =>
     match applyLine st r lineNo with
     | .error msg => .error (.internal msg, lineNo + 1)
@@ -581,7 +620,7 @@ def feedChunk (st : StateD) (b : @& ByteArray) (i : USize) (lineNo : Nat) :
     match scanLineSpec b i with
     | .err e =>
       if newlineFrom b i then
-        .error (.internal (ScanErr.render ⟨e.offset - i.toNat, e.what⟩), lineNo + 1)
+        .error (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩, lineNo + 1)
       else .ok (st, lineNo, i)
     | .ok r j =>
       -- `0` is the recogniser's "the buffer ended before a newline

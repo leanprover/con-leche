@@ -3,7 +3,6 @@ module
 import ConLeche.Modular
 public import ConLeche.Driver.Reach
 import ConLeche.Verify.Cached.BridgeC
-import ConLeche.Verify.Cached.StreamIndex
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Driver.Reach
 public import ConLeche.Verify.EnvWF
@@ -51,14 +50,14 @@ theorem typeIsPropC_sound {E : Env} (henv : EnvWF E) {cv : ConstantVal}
   obtain ⟨jsty, s₁⟩ := r
   rw [hi] at h
   simp only [Except.bind] at h
-  obtain ⟨hs₁, ⟨F₁, hF₁⟩, hw₁⟩ := triple_iff_run.mp (inferK_spec henv hs hw) jsty s₁ hi
+  obtain ⟨hs₁, hF₁, hw₁⟩ := triple_iff_run.mp (inferK_spec henv hs hw) jsty s₁ hi
   cases ho : opSIxC .verified (mkFEnv E) 0 jsty s₁ with
   | error e => rw [ho] at h; exact nomatch h
   | ok r =>
   obtain ⟨u, s₂⟩ := r
   rw [ho] at h
   simp only at h
-  obtain ⟨-, ⟨F₂, hF₂⟩⟩ := triple_iff_run.mp (opSIxC_spec henv hs₁ hw₁) u s₂ ho
+  obtain ⟨-, hF₂⟩ := triple_iff_run.mp (opSIxC_spec henv hs₁ hw₁) u s₂ ho
   have hq : Level.isEquiv u .zero = some true := by
     cases hq : Level.isEquiv u .zero with
     | none => rw [hq] at h; exact nomatch h
@@ -66,9 +65,7 @@ theorem typeIsPropC_sound {E : Env} (henv : EnvWF E) {cv : ConstantVal}
       rw [hq] at h
       cases h
       rfl
-  refine ⟨max F₁ F₂, jsty, u, ?_, ?_, hq⟩
-  · exact ((fueledOpsM .verified).inferType E 0 cv.type).property (Nat.le_max_left F₁ F₂) hF₁
-  · exact ((fueledOpsM .verified).ensureSort E 0 jsty).property (Nat.le_max_right F₁ F₂) hF₂
+  exact ⟨jsty, u, hF₁, hF₂, hq⟩
 
 /-- The head of the inferred flags: an accept there is the statement's clauses and its
 inference over the part below its name. -/
@@ -151,24 +148,9 @@ theorem eq_of_map_nodup {α β : Type} {f : α → β} :
     · exact absurd (List.mem_map.2 ⟨x, hx', he⟩) h.1
     · exact eq_of_map_nodup h.2 hx' hy' he
 
-/-- Where names are distinct, a stored constant is what its name finds. -/
-theorem find_of_mem_nodup {E : Env} (hnd : (E.consts.map (·.name)).Nodup) {ci : ConstantInfo}
-    (h : ci ∈ E.consts) : E.find? ci.name = some ci := by
-  have hs : (E.find? ci.name).isSome = true := by
-    simp only [Env.find?, List.find?_isSome]
-    exact ⟨ci, h, by simp⟩
-  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hs
-  rw [hc, eq_of_map_nodup (f := fun x : ConstantInfo => x.name) hnd (Env.find?_mem hc) h
-    (Env.find?_name hc)]
-
 section Prefix
 
 variable {ctx : List Declaration}
-
-/-- The context's names, distinct, as the context's environment says. -/
-theorem nodupNames_of_ctx (hnd : (ctx.flatMap declNames).Nodup) :
-    ((streamEnv ctx).consts.map (·.name)).Nodup :=
-  nodupNames_streamEnv hnd
 
 /-- A constant of a prefix is one of the context's. -/
 theorem mem_prefix_consts {r : Nat} {ci : ConstantInfo}
@@ -197,14 +179,6 @@ theorem resolve_prefix_mono {j r : Nat} (hjr : j ≤ r) {e : Expr}
     (h : e.constsResolve (streamEnv (ctx.take j)) = true) :
     e.constsResolve (streamEnv (ctx.take r)) = true :=
   Expr.constsResolve_of_find (fun _ => isSome_prefix_mono hjr) h
-
-/-- **A prefix's lookup is the context's**, the names being distinct. -/
-theorem find_prefix (hnd : (ctx.flatMap declNames).Nodup) {r : Nat} {n : Name}
-    {ci : ConstantInfo} (h : (streamEnv (ctx.take r)).find? n = some ci) :
-    (streamEnv ctx).find? n = some ci := by
-  have hm := mem_prefix_consts (Env.find?_mem h)
-  rw [← Env.find?_name h]
-  exact find_of_mem_nodup (nodupNames_of_ctx hnd) hm
 
 /-- A constant of a prefix comes from a record before the prefix's end. -/
 theorem prefix_record {r : Nat} {ci : ConstantInfo}
@@ -256,31 +230,6 @@ section PrefixFacts
 variable {ctx : List Declaration} {r : Nat}
   (hnd : (ctx.flatMap declNames).Nodup)
   (hord : ∀ k (hk : k < ctx.length), RecordScoped (streamEnv (ctx.take (k + 1))) ctx[k])
-
-include hnd in
-/-- **A prefix's tables are the context's** at the structures the prefix stores: a table is at a
-name of its record, and no later record stores that name. -/
-theorem findTable_prefix {T : Name} (hT : ((streamEnv (ctx.take r)).find? T).isSome = true) :
-    (streamEnv ctx).findTable? T = (streamEnv (ctx.take r)).findTable? T := by
-  have hTC : ((streamEnv ctx).find? T).isSome = true := by
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hT
-    rw [find_prefix hnd hci]; rfl
-  obtain ⟨d', hd', hTd'⟩ := streamEnv_find_mem hT
-  unfold Env.findTable?
-  simp only [hTC, hT, ↓reduceIte]
-  rw [streamEnv_tables, streamEnv_tables]
-  conv => lhs; rw [← List.take_append_drop r ctx]
-  rw [List.flatMap_append, List.reverse_append, List.append_assoc, List.find?_append]
-  have hnone : ((ctx.drop r).flatMap declTables).reverse.find? (fun t => t.structName == T) =
-      none := by
-    refine List.find?_eq_none.mpr fun t ht he => ?_
-    rw [List.mem_reverse, List.mem_flatMap] at ht
-    obtain ⟨d, hd, htd⟩ := ht
-    have hn := declTables_names htd
-    rw [beq_iff_eq.mp he] at hn
-    rw [← List.take_append_drop r ctx, List.flatMap_append, List.nodup_append] at hnd
-    exact hnd.2.2 T (List.mem_flatMap.2 ⟨d', hd', hTd'⟩) T (List.mem_flatMap.2 ⟨d, hd, hn⟩) rfl
-  rw [hnone, Option.none_or]
 
 include hord in
 /-- **A prefix is well formed**: each record is scoped in the prefix ending with it, and its

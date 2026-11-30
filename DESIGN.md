@@ -55,11 +55,10 @@ nothing else — the `Empty` statement lives with the letters, and the
 |---|---|---|
 | `ConLeche.no_proof_of_False` | `ConLeche/MainTheorem.lean` | **THE MAIN THEOREM** — if the checker in its default `--verified` mode accepts a stream, the resulting environment holds no constant of type `False` (task #181: `False` is a pinned basis block, `ConLeche/Kernel/Basis/False.lean`, so the statement needs no hypothesis about how the stream declares it — a stream declaring the name any other way is rejected) |
 | `ConLeche.Cached.no_proof_of_{False,Empty}_cached` | `ConLeche/Verify/Cached/MainC.lean` | the shipped driver's letters, stated at `.verified`, the mode the model covers |
-| `ConLeche.Model.no_proof_of_{False,Empty}_pure` | `ConLeche/Model/Fold.lean` | **the pure letters** — the same conclusions for the pure fueled checker `checkDeclsPure .verified (fueledOps .verified F)`, at every fuel |
-| `ConLeche.Model.no_proof_of_Empty_pure_of` | `ConLeche/Model/Fold.lean` | its install-tier-conditional form, the shape the harvest closes |
-| `ConLeche.Cached.checkDecls_sound` | `ConLeche/Verify/Cached/MainC.lean` | the acceptance corollary under the driver's letter: an accepted cached run yields the model invariant `EnvModelM` at the final environment |
-| `ConLeche.Cached.fold_preserves` | `ConLeche/Verify/Cached/MainC.lean` | the fold that threads that invariant step by step (an assembly lemma: fold-state hypotheses) |
-| `ConLeche.Model.no_constant_of_{False,Empty}` | `ConLeche/Model/Capstone.lean` | the business end: an environment carrying the model invariant stores no constant of type `False` / `Empty` (the invariant is its hypothesis; the harvest is what discharges it); both are instances of `no_constant_of_emptyPin`, the argument at any reserved name pinned to `emptyT u` |
+| `ConLeche.Model.no_proof_of_{False,Empty}_pure` | `ConLeche/Model/IndTier.lean` | **the pure letters** — the same conclusions for the pure checker `checkDeclsPure .verified (pureOps .verified)` |
+| `ConLeche.Cached.checkDecls_sound` | `ConLeche/Verify/Cached/MainC.lean` | the acceptance corollary under the driver's letter: an accepted cached run yields the model invariant `EnvModel` (a set per constant and list of level values, `ConLeche/Model/Env/EnvModel.lean`) at the final environment |
+| `ConLeche.Model.declsRun_model` | `ConLeche/Model/DeclsRun.lean` | the fold that threads that invariant step by step (an assembly lemma: fold-state hypotheses; the inductive step is `Model.indTier`, `ConLeche/Model/IndTier.lean`) |
+| `ConLeche.Model.no_constant_of_{False,Empty}` | `ConLeche/Model/Capstone.lean` | the business end: an environment carrying the model invariant stores no constant of type `False` / `Empty` (the invariant is its hypothesis; the harvest is what discharges it); both are instances of `no_constant_of_emptyPin`, the argument at any reserved name whose pinned value is the empty set |
 
 The axiom footprint is **pinned in the tree, not only claimed**:
 `tests/ConLecheTests/Axioms.lean` (built by `lake test`, reported by `tests/arena.sh`
@@ -71,8 +70,9 @@ term can REACH is exactly its module's import closure along `public
 import` edges, which `tests/layering.sh` now computes from source for
 the rules tier, so the pin retired — see the task #305 closing record.)
 
-**Where the claims are proved** (task #305): the four claims of
-`Model/Claims.lean` are proved through the RULES TIER — a relational
+**Where the claims are proved** (task #305): the five claims of
+`Model/Claims.lean` (over the one evaluation `Expr.eval`, see "The
+evaluation" below) are proved through the RULES TIER — a relational
 description of the core checker (`ConLeche/Rules/Rel.lean`), the
 bridge from an accepting run to a derivation
 (`ConLeche/Verify/Rules/Bridge.lean`), the soundness of a derivation
@@ -80,7 +80,7 @@ by structural induction (`ConLeche/Model/Rules/Sound.lean`), and the
 recomposition `checkSoundAtP5` (`ConLeche/Model/Rules/Recompose.lean`,
 under `RulesInputs`, the environment-level inputs of
 `Model/Rules/Inputs.lean`); the declaration fold consumes it through
-`Model/Tiers.lean`.
+`Model/Capstone.lean`.
 
 **THE PROGRESS LANE IS A SECOND, UNVERIFIED FOLD** (user ruling,
 2026-09-07).  A default run calls `checkDecls` — the function
@@ -112,17 +112,12 @@ zero acceptance delta between the two verified configurations. The P
 theorems above replace all three, claim for claim. Prose references to
 those paths elsewhere in this document are **historical citations**;
 the opening of this section is the one place kept current.
-**Nothing of the declarative lane is left** (task #209).  What the
-tower consumes is the **syntax**, not the declarative semantics —
-`VExpr`/`BConst`/`mkAppN`, `liftN`/`inst`/`arrow` with their laws, and
-the basis constants — so at #209 those three modules moved out from
-under the retired theory's name to `ConLeche/Term/{Syntax,Subst,Const}`
-(`namespace ConLeche.Term`, `ConLeche/VExpr/*` until task #222), and
-`ConLeche/TT/*` is gone.  They are read by
-`Semantics/BasisType`, `SetModel/Value` and — `emptyT`, which the
-`Empty` letter is stated at — `Model/Capstone`; the model tier's
-`interp`/`bval` are its **own**, in `ConLeche/Semantics/*`, and never
-were the lane's.  `ConLeche/TT/Semantics/*` (the lane's model and its
+**Nothing of the declarative lane is left** (task #209).  Its syntax
+outlived it as `ConLeche/Term/*`, the intermediate term language the
+graded tier read expressions into; that layer went too, with the task
+NOTERM record at the end of this document: the proof reads the checker's
+own `Expr` with the statement's `Expr.eval` (see "The evaluation"
+below).  `ConLeche/TT/Semantics/*` (the lane's model and its
 soundness theorem) went at task #190 unread; `TT/Judgment`'s `HasType`
 relation lost its last reader with it and went at #209, together with
 the two premise-type formers it carried and the `ConLeche.TTVerify`
@@ -130,6 +125,21 @@ namespace, which now labels nothing (renamed to `ConLeche.Verify`, its
 modules' own).  Both lane records — `ConLeche/TT/DESIGN.md` and
 `ConLeche/TTVerify/DESIGN.md` — were deleted with their subject; what of
 them is still live is the **House practices** section below.
+
+**The evaluation** (current, task NOTERM).  There is one semantics of
+terms: `Expr.eval M φ σ ρ` (`ConLeche/IsModel.lean`, the trusted
+statement surface), total on the checker's `Expr`, with `σ` valuing free
+variables by level and `ρ` bound variables; the statement reads stored
+terms at `σ₀` (every free variable `∅`).  `Semantics/Eval.lean` proves
+its laws (opening a binder is pushing a value, `eval_open`; substitution,
+level instantiation, environment growth along `AgreeOn`).  The invariant
+is `Sem.WellDenoted M φ σ ρ : Expr → Prop` (`Semantics/EvalWD.lean`), the
+context discipline `FvarsOk` (every free variable's value lies in each of
+its annotations).  The environment invariant `EnvModel V env`
+(`Model/Env/EnvModel.lean`) holds the model `M : Name → List Nat → V`,
+positional in the level values like `IsModel`'s, with its laws on values
+(`Model/Env/{Laws,Lfp}.lean`); inductive blocks' carriers, constructors
+and recursors are sets of the library `ConLeche/SetModel/*`.
 
 **Project goal** (set 2026-08-19): the lean kernel arena *tutorial* tests
 (except those involving custom axioms) are accepted by the checker, and the
@@ -355,9 +365,9 @@ Since the exporter's hygienic binder names are unstable across
 preprocessor runs, pin matching compares types up to binder names
 (`Expr.eraseNames`); the pins themselves carry only `.default` binder
 annotations, matching the frontend's parse-time strip (task #142
-below).  The interpretation never reads what is erased
-(`Expr.ErasedEq.of_eraseNames` + `interp_erasedEq` transport the model
-facts from the pin to the stored type).  Models: `propext` is the
+below).  The evaluation never reads what is erased (binder names and
+annotations), so the model facts transport from the pin to the stored
+type.  Models: `propext` is the
 proof point `pt`, true by propositional extensionality of the set
 model (`SetTheory.prop_ext`) via the stored `Iff.rec`'s member fact;
 `Classical.choice` is a function tower ending in a global choice
@@ -394,8 +404,8 @@ three stay declined by design under the axiom ceiling.
 
 * **Strict layering**: implementation code (`ConLeche/Kernel/*`,
   `ConLeche/Cached/*`, `ConLeche/Frontend/*`, `Main.lean`) must not depend on
-  any module from the theory/verification part (`ConLeche/Term/*`,
-  `ConLeche/SetTheory/*`, `ConLeche/SetModel/*`, `ConLeche/Semantics/*`,
+  any module from the theory/verification part (`ConLeche/SetTheory/*`,
+  `ConLeche/SetModel/*`, `ConLeche/Semantics/*`,
   `ConLeche/Model/*`, `ConLeche/Verify/*`, `ConLeche/Complete/*`). The verification imports the implementation, never
   the other way around. `tests/layering.sh` is the fence (Lake's lib
   split is only the layout); `tests/trust-surface.sh` is its companion
@@ -450,8 +460,9 @@ three stay declined by design under the axiom ceiling.
    the lean kernel arena tutorial tests as a guide; when the next tutorial
    step is too big, write intermediate test cases. Maintain a regression test
    suite (`tests/`, run via `lake test`).
-3. Termination of checker functions: use fuel, `partial_fixpoint`, or the
-   lean4lean approach — whatever keeps verification simple.
+3. Termination of checker functions: the pure knot is a `partial_fixpoint`
+   (no fuel; facts by unfolding and fixpoint induction, `Verify/KnotInduct.lean`);
+   local loops run on step budgets; the cached knot keeps its own fuel.
 4. Proof style: aim for high `grind` automation. Most proofs should be
    induction / `fun_induction` followed by `grind`; invest in good grind
    annotations.
@@ -126897,3 +126908,712 @@ nightly-2026-11-16 pinner, whose Init has its own `mixHash32`, builds
 unchanged (`ConLeche.mixHash32` shadows it inside the namespace).  The
 whitepaper's citations of `Kernel/Expr.lean` moved by one and seven lines.
 OVERVIEW §14 lists the combine beside the literal hash.
+
+## The fuel-free pure tier (2026-11-28, agent/fuelfree; base master 4d3983423)
+
+**What.**  The pure knot (`Kernel/TypeChecker.lean`) is a mutual
+`partial_fixpoint` of the five entry points over the core bodies, in a flat
+order on `CheckM` whose bottom is an internal "nontermination" error that no
+body produces (`Kernel/CoreOrder.lean`).  Entry points take no fuel;
+`fueledOps F` is `pureOps`; every pure-side `∃ F` is gone.  The io leaf lane is
+the knot's io slot (`inferTypeIO`) over the io view of the record (the
+`pureFnsIO`/`inferTypeCoreIO` aliases and `Kernel/CoreIO.lean` are gone).  The
+core bodies and `CoreFns` are monomorphic at `CheckM` (their polymorphism
+served only the `FueledM`/`PairM` instantiations; con-ron/con-agua have their
+own `CoreFnsA`).  The cached knot (`Cached/*`, `checkFuel`) and the local loop
+budgets (`whnfLoopFuel`, …) are unchanged; the shipped binary does not run the
+pure tier, and every e2e/arena verdict is unchanged.  The declaration checker
+stays polymorphic over `CheckerOps m`: the cached simulation proofs instantiate
+it at the cached `sharedOpsC`/`sharedOpsRuleR` (~230 proof lines), though the
+binary runs none of it — `certifyNatEqs`, the one Kernel function it shared,
+now takes the definitional-equality check itself.
+
+**How.**
+* Monotonicity: `@[record_monotone]` (`Kernel/RecordMono.lean`, elaboration-time)
+  states and proves, per body, monotonicity in its record and callbacks, by
+  unfolding (under induction on the structural recursion argument) and the
+  `monotonicity` loop, and registers it `@[partial_fixpoint_monotone]`; one
+  `attribute` line covers the 54 bodies, and the knot's own monotonicity is then
+  automatic.
+* Facts: `*_unfold` (the `partial_fixpoint` equations, `Verify/Knot.lean`)
+  replace `*_succ`/`*_zero`; `*_def` stay `rfl`.  Knot-wide families are proved
+  by fixpoint induction (`Verify/KnotInduct.lean`):
+  - `knot_induct` (per-slot predicates) and `knot_induct_le` (the same, every
+    step also seeing that the approximation record lies below the knot, so its
+    defined results are the knot's and knot-level lemmas apply inside a step);
+  - `knot_induct_sat` (success claims; steps over a record satisfying them) and
+    `knot_induct_sat_le` (its `⊑ knot` form, via `CoreFns.SuccLe`);
+  - `knot_induct₂` (two knots — `knot_ext`'s two environments — by one
+    simultaneous induction; `fix_induct_pair`);
+  - admissibility: `CheckM.admissible_runs1/2/3` (one-point, in CoreOrder),
+    `admissible_two_point`/`admissible_apply{2,3}_eq` (equations between two
+    runs; a flat supremum is attained by a chain element), `admissible_le`.
+* Families by fixpoint induction: the rules bridge (`bridgeAt`), the depth-shift
+  bisimulation (`shiftClaims`, scoping read off the knot through `⊑`), the
+  scope/leaf/bvar preservation families (InferLemmas, InferLeaves,
+  InferIOLeaves), `NfMemberFree`'s occurrence family, `Model/Tiers`'
+  `acceptedReads`, `knot_ext`.  Inversions used inside a step are stated over a
+  record (`inferBody_*_inv`, `whnfCoreBody_*_inv`, …); the knot-level forms that
+  have users are one-line corollaries (`… := X_body_inv (by rwa [X_unfold] at h)`).
+* Deleted: `Verify/Mono` (fuel monotonicity), `Verify/Fueled` (`FueledM`, the
+  `atF` battery), `Verify/PairM`, `Verify/BridgeDecl` (`datF`; `checkDecl_inv`
+  moved to `Verify/CheckDeclInv`), BetaSpine's `atF`/`KSound` sections,
+  BinderLoop's `atF` section; the `…Fueled` helper spellings and their folds.  The
+  cached tier's pure-side answer is the equation `p = .ok v` (`Cached.Runs` and
+  its fuel-merging lemmas are three `rfl` grind lemmas, `CheckM.ok_bind` …);
+  CSOK clauses are `∀ d, wscopedB d k → … = .ok v`.
+
+**Numbers** (master → branch): `ConLeche/` 311 015 → 306 937 lines (−4 078;
+the four deleted modules alone were 3 774); Verify 112 854 → 108 675,
+Verify/Cached 21 395 → 21 157, Model 121 023 → 120 912, Semantics −7, Kernel
++219 (order, attribute, knot); theorems 10 052 → 9 735; `maxHeartbeats`
+options 140 → 129, `maxRecDepth` 9 → 5; one new `finish (ematch := 6)`
+(`checkThmValCI_spec`), two `synthInstance.maxSize 256` (`knot_induct₂`'s
+five-fold product of slot pairs).  Largest single cuts: BetaSpine 1 765 → 1 238,
+BinderLoop 659 → 530, EnvExt's `knot_ext` section 212 → 97.
+
+**Assessment.**  Gone everywhere: fuel bookkeeping (`*_mono` lifts, `max F₁ F₂`,
+zero cases, `F = F₀+1` peeling), the `atF`/`datF`/`PairM` batteries a new
+checker function had to extend, the fuel-offset io leaf lane.  Costs: a
+fixpoint-induction tie is longer than a three-line fuel induction (five
+admissibility side conditions, five steps); inversions used inside steps are
+stated over a record, with knot-level corollaries where needed; a few facts that
+held by `rfl` at a fuel need an unfolding `rw`; in the cached tier an equation
+cannot head a grind pattern the way `Runs X v` could, so a few answer lemmas bind
+their variables through extra pattern terms (DiscC4).  A step sees an
+approximation, not the knot — exactly as a fuel step saw the knot one fuel down;
+with `⊑ knot` in the step (`_le` forms) knot-level lemmas apply there, as
+"at every fuel" lemmas applied at fuel `F`.  The restricted-knot form
+("bodies over the knot cut to the claims", call-precise like functional
+induction) was tried on NfMemberFree and reverted: it needs the same
+record-generic inversions and adds adapters.  For direct-style
+`partial_fixpoint` definitions a FunInd-style principle (cases along the body,
+each recursive call as the real call plus its IH) is derivable from
+`fixpoint_induct` with the `⊑` strengthening — an upstream candidate, as are
+exposing `FlatOrder.mk`/`flat_csup` (two `import all Init.Internal.Order.Basic`
+here) and `partial_correctness` for flat-order monads beyond `Option`.
+
+**Kept, deliberately.**  `PureRun` (= `foldlM` success from an environment, but
+its consumers induct on it); `liftFueled` (it lifts `Kernel/Level`'s own fuel);
+the declaration checker's `CheckerOps` polymorphism (above).
+
+## Dead code after the fuel-free merge (2026-11-28, agent/deadcode; base master 5971f6e66)
+
+**Census.**  `scripts/dead-census.py` (repaired: task #480 had removed the
+`#stored_basis` seeding and two capstones the seed list still named) proposed
+256 dead owners (612 constants).  A candidate was kept if its full name, a
+qualified suffix or a bare last component longer than six characters occurs in
+con-ron's `proof/ConRon/**` (af66f49d), con-agua's `ConAgua/**`,
+`vendor/con-ron/**` or `vendor/patches/**` (921d424d0), the tests, README,
+OVERVIEW, the whitepaper, this file's standing sections or `OleanCompare.lean`
+(an executable root the census does not seed); the build (with the
+`olean-compare` and `natop-pins-export` executables) and `lake test` then
+demanded back what `rw`/`simp`/dot-notation and `#print axioms` pins use (each
+restore recorded in the lane's `audit.md`).
+
+**Deleted.**  132 owners (≈1 400 lines, 67 files), mostly in
+`Verify/Frontend/Olean`, `Verify/Driver`, `Verify/Cached` and
+`Model/Inductives`; `Semantics/Univ` (empty after the cut) with its imports;
+five imports the deletions left unused.  None of the deleted names occurs in
+con-ron or con-agua.
+
+**Kept.**  28 owners named downstream or in the documents (some by short-name
+coincidence only, kept to be safe); 92 the build, the tests or `OleanCompare`
+needed; 3 with no
+unique source declaration; `CoreFns.monotone_ioView` (a
+`@[partial_fixpoint_monotone]` lemma: registered automation, no named use);
+`Kernel/RecordMono` (reads dead to the census, which does not see an
+`initialize registerBuiltinAttribute` as registration).  The `Rules/Refine`
+and `Verify/Rules/Refine` family (`EnvRefines`, `FindRefines`, the `*_refine`
+lemmas) looks dead as a whole — nothing downstream names it — but was restored
+as a unit after a half-deletion broke it; a module-level deletion is a
+separate step.
+
+## NOTERM wave A: one evaluation function (2026-11-28, maintainer decision D1 revised)
+
+**Decision.**  The statement's `Expr.eval` (`ConLeche/IsModel.lean`) is the one evaluation
+function: it takes the free-variable valuation `σ` (`fvar l` reads `σ l`), and the clauses
+read the stored terms at `σ₀` (every free variable `∅`).  The proof's `Sem.eval` is no second
+definition but an alias (`export ConLeche.Expr (eval)` in `Semantics/Eval.lean`), and the
+link `Expr.eval_eq_eval` is gone.  The challenge's import closure is unchanged.
+
+**Wave A** (branch `agent/noterm`, integration per D3) also adds the `eval` kit
+(`Semantics/EvalKit`), `IORel` on values (`Model/RulesS/IORel`), the set library's
+telescope, tower, sum, lfp, truth-value and recursor constructions (`SetModel/*`), and every
+`EnvModelM` law restated on values in `EnvModelS` (`Model/Env/{LawsS, LfpS, EnvModelS}`).
+The porting contract and the wave B module split are in the NOTERM recipe
+(`_tmp/noterm/RECIPE.md`, "Wave A result"); this record is completed at L7.
+
+## Removing the Term layer (2026-11-29, task NOTERM; branch agent/noterm, base master a82fa858f)
+
+**What changed.**  The proof no longer reads a checker expression as a second term language.
+`Term` (`ConLeche/Term/*`), its reading `denote` (`Verify/Denote*`), its interpretation `interp`
+(`Semantics/Interp`), the invariant on readings (`Semantics/WellDenoted`), the context
+discipline (`CtxOk`, `Sat`, `LeavesGr`) and the Term-valued constant model (the old `EnvModel`,
+`EnvModelM`, `acval`, `cvalOf`, `posModel`) are gone, and with them every Term spelling of a
+set (`mkPisAV`, `blockTyG`, `mkTowerGo*`, `sumBodyAV`, `natRecAV`, `quotIndTy`, …) and its
+`_wellDenoted`/`_below`/`_liftN`/`_inst` obligations.  What replaces them:
+
+* **One evaluation.**  The statement's `Expr.eval M φ σ ρ` (`ConLeche/IsModel.lean`) takes a
+  free-variable valuation `σ` (`fvar l` reads `σ l`); the public clauses read stored terms at
+  `σ₀` (every free variable `∅`).  `Semantics/Eval.lean` proves its laws (`eval_open`,
+  `eval_abstract1`, `eval_instantiate1`, `eval_instLevels_assign`, `eval_congr_M`, …); there is
+  no second definition.
+* **One invariant**, `Sem.WellDenoted M φ σ ρ : Expr → Prop` (`Semantics/EvalWD.lean`), with
+  `proj`/`lit` clauses on values, and **one context discipline**, `FvarsOk M φ σ e` (every free
+  variable's value lies in each of its annotations).  Claims carry no reading premise and no
+  existence conclusion: `eval` is total.
+* **Set-valued constant models**: `EnvModel V env` (`Model/Env/EnvModel.lean`) holds
+  `M : Name → List Nat → V`, positional in the level values — the public `IsModel`'s shape —
+  with the laws `EnvLaws` and the lfp records `LfpOk` (`Model/Env/{Laws,Lfp}.lean`) on values.
+  Environment growth is `eval_congr_M` along `AgreeOn` (stored terms resolve).
+* **A shared set library** (`SetModel/{PiTele,PiTeleSort,TupleTower,TaggedSum,LfpFam,RecTele,
+  Truth}`): telescope functions `piTele`/`lamTele` with one fit currency `FitsS`, tuple towers,
+  tagged sums, lfp families, recursors over a telescope, truth-value chains.  An inductive
+  block's carrier, constructors and recursor are these sets, built from the stored types'
+  values.
+* The capstones are unchanged: `MainTheorem.lean` is master's text (the statements of
+  `Challenge.lean`), and every pin in `tests/ConLecheTests/Axioms.lean` shows
+  `[propext, Classical.choice, Quot.sound]`.  `ConLeche/Denotes.lean` and its relation are
+  deleted (D2); `Denotes_functional` and `no_proof_of_Empty_pure_of` left the pins with them.
+
+**The maintainer's decisions** (2026-11-28; the porting contract was `_tmp/noterm/RECIPE.md`):
+
+* **D1, revised: one evaluation function.**  The general evaluation with `σ` is THE definition,
+  in the trusted `IsModel.lean`; the statement uses it at `σ₀`.  The trusted text gained only
+  the `fvar` clause and the argument; the challenge's import closure did not change (55
+  modules).  Reason: two recursive definitions joined by a lemma are two things to trust.
+* **D2: `ConLeche/Denotes.lean` is deleted.**  con-agua's `Twin.lean` is restated over
+  `IsModel` at its next bump.  Reason: one notion of model.
+* **D3: one integration branch, no temporary bridge** (no `EnvModelS.ofEnvModelM`, no old model
+  kept alive).  Lanes ported bottom-up in their own worktrees and merged back; the capstones
+  built again only at assembly.  Reason: CLAUDE.md forbids keeping an old body alive as a
+  reference.
+* **D4: Term removal only.**  The inductive tier was ported to set-valued carriers keeping its
+  structure; the inductive redesign is a separate project.
+
+**The coordinator's overnight decisions** (2026-11-28/29, for the maintainer's review):
+
+* **`posD_mono` is dropped, not ported**: block monotonicity follows from accessibility
+  (`TeleAcc.fits_of_holds`, `AccOnF.mem_of_holds`) plus "holes grow with the tuple"; the separate
+  monotone induction is redundant on values.
+* **L4's claim names** were adapted to L3's by one-line adapters at merge.
+* **`ReduceOps` is read at arity `[]`**: `∀ x ∈ M elem [], app (M c []) x = x`.  The old
+  all-level-lists form forced a compiler-trust opaque's off-arity value to be the identity, not
+  `pt`, which broke "two proofs of one statement have one value" in the modular family.
+* **MainTheorem's theorems were `main_*_ind (hnodes)`** while `GenNodeListOpenS` was open; it is
+  proved (`genNodeListOpenS`, now `genNodeListOpen`, `Model/Inductives/GenWalkDerRun.lean`), `indTier` takes no premise,
+  and the names and statements are master's again.
+* **The width-0 large eliminator** (a `Prop` class under ℓ ≠ 0) uses the old subsingleton
+  criterion (`genRuleDecS_all`, `Model/Inductives/GenRuleWire.lean`, with the block-install fact
+  `LfpPropFields` and the per-rule row `GenPropCase`), not a change to `RecRuleLaw`.
+* **`FamParsDefLaw` is made unnecessary, not proved**: an outside class's rule parameters fit by
+  the stored recursor type's inference (`genRun_fit1_out`, `Model/Inductives/GenOutFit1.lean`,
+  the old `teleFitPA_of_inferSpine` on values), as the old proof did.
+
+**Statement changes to the laws** (internal; the public statement is unchanged):
+
+* **`EnvModel.defn` holds at level-value lists of any length.**  The identity-wrapper unfolding
+  (`unwrapIdDefs`) checks no level count, so its step is read on values at whatever list the use
+  carries.
+* **`EnvModel.ctor_arity`** (new): a stored constructor at a wrong level count is the point.  The
+  ι step does not compare a fired constructor's level count, and `eval` reads such a use as junk.
+* **`ReduceOps` at `[]`** (above).
+* **`ParamsAgree` in `RecRuleLaw`**: the ι equation takes as a premise that the fired
+  constructor's parameters agree with the recursor's where the constructor application is the
+  point (the case-3 comparison the ι step runs).  At a `Prop` class the constructor's own
+  parameters are otherwise unrelated to the recursor's.
+* **The lfp records** (`LfpOk`, `Model/Env/Lfp.lean`) are six: the clause, stored, reads,
+  constructor reads, caps, and the constructors' read-back `LfpCtorRes` (constructor parameters
+  fit only where the block's do; result indices).  `LfpFamPars` (the formers' converse parameter
+  clause) lost its consumer to `genRun_fit1_out` and is removed with its producers.
+
+**L7 (this lane).**
+
+* Discharged `hnodes`: `indTier` passes `genNodeListOpen`; 14 capstone files lose the binder.
+* Deleted the old tier (114 modules): `Term/*` (and its lakefile root), the `Verify/Denote`
+  reading core, `Verify/{Resolves,Close}`, the Term-reading `Semantics/*` (`Interp`,
+  `WellDenoted`, `Sat`, `SubstAV`, `Kit`, `BasisOk`, `BasisType`, `NoBVar`, `EnvFacts`, `Hoist`,
+  `Skeleton`, `LitStep`, `DefEqStep`, `DefEqList`, `EqTower`, `LitParams`, `IndBlockFacts`,
+  `Inductives/{FieldsEqOn,HoleMono,HoleAcc,TeleAcc}`, `Tower/*`), the old `Model/Env/*`,
+  `Model/Rules/*` and `Model/{Currency,CtxOkKit,OpenedCtx,WellDenotedTransport}`, and every
+  module off the capstones' import closure — among them the consumer-less model-free
+  `Rules/Refine`, `Verify/Rules/Refine`, `Verify/Extend/RecsTy`.  `SetModel/Value` lost `bval`
+  and the value towers of the lfp-tuple Term spelling.
+* Moved the model-free kit out of `Denote/`: `Verify/{IndFrame,ConstsBound,TeleOpen,OpenVars,
+  InstallGuards}` (`InstallGuards` was `Denote/Install`, without `acvalWith`).
+* Retired the layering gate's value-tier fence with the core it named.
+* Merged duplicate lemmas, one each: `evalTele_congr_σ`, `evalTele_instLevels`,
+  `evalTele_fvar_irrel` (`Semantics/EvalTele`), `map_assign_self` (`Semantics/Eval`),
+  `getD_of_lt` (`Semantics/EvalKit`), `Expr.fvarsBelow_getAppArgs` (`Verify/Shift`),
+  `Expr.instantiateList_mkAppN` (`Verify/InstList`); `lfpClauseS_induction` gave way to
+  `LfpClause.induction` (`Model/Env/Lfp`).  Not done: `genWalkSynOutS_of` repeats about 240
+  lines of `genWalkSynS_of`'s prefix, but the two split after 75 lines (outside versus member
+  class) and the shared part produces some 25 facts both endings use; a shared lemma would be a
+  restructuring.
+* Re-decided the import gates (`tests/shake.sh`): 32 imports deleted by the task #223 criterion
+  (`--only` at the noise floor), 249 compensated proposals recorded in the allowlist with their
+  compensating additions, the stale lines gone; 100 `public import`s demoted in rounds of one
+  per module to the gate's fixpoint, and the ones the build asked back for recorded in
+  `scripts/pub-import-plan.py`'s `FALLBACK` with the failure each produced (the census sees no
+  `variable` binder's class, no dot-notation field, no re-export consumed two imports down).
+* Renamed the `…S` twins to the plain names in one mechanical commit: 95 modules `FooS.lean`,
+  the directory `Model/RulesS` (namespace `ConLeche.Model.Rules` again), 381 declarations.  Kept,
+  because the plain name is taken or the result reads wrong: the modules `TargetClassS`
+  (`TargetClass` exists) and `Verify/Cached/SimCS` (not a twin); the declarations `AdmS`,
+  `FrameReadS`, `FrameStepS`, `KeyFitS`, `EnvExtS`, `HoldsS`, `StepS`, `bodyS`, `boundS`, `chainS`,
+  `consS`, `constTyS`, `contHitS`, `contNewS`, `ctorsConsS`, `ctorsNilS`, `declStepS`, `evalS`,
+  `foldS`, `genRecMS`, `genRun_nCtS`, `keyInstS`, `leaves_mkAppN_argS`, `natFS`, `natOpGuardS`,
+  `truncS`, `whnf_stepS`, `checkBlockPositivity_derivS`, `genExtra_S`; lemma names that contain
+  a twin as a component (`envModelS_…`, `lfp0S_…`) are unchanged.
+
+Over the whole branch, against master: 212 modules deleted, 145 added.
+
+**Size** (code lines, comments and blank lines stripped, `_tmp/study/loc.py`; modules in
+parentheses):
+
+| tier | master | after | change |
+|---|---:|---:|---:|
+| `Term/*` | 149 (4) | 0 (0) | -149 (-100 %) |
+| `Semantics/*` | 8,887 (42) | 5,336 (28) | -3,551 (-40 %) |
+| `SetModel/*` | 2,251 (13) | 3,745 (22) | +1,494 (+66 %) |
+| `Model/Env/*` | 2,284 (11) | 1,342 (10) | -942 (-41 %) |
+| `Model/Rules/*` | 6,718 (19) | 4,536 (19) | -2,182 (-32 %) |
+| `Model/Inductives/*` | 55,167 (166) | 40,408 (140) | -14,759 (-27 %) |
+| `Model/*`, other | 26,423 (67) | 12,603 (47) | -13,820 (-52 %) |
+| `Verify/*` | 87,496 (238) | 87,209 (231) | -287 (-0 %) |
+| `Model/{Modular,Solution}/*` | 4,821 (22) | 4,410 (22) | -411 (-9 %) |
+| `tests/ConLecheTests*` | 2,610 (25) | 2,325 (24) | -285 (-11 %) |
+| **total** | 196,806 (607) | 161,914 (543) | -34,892 (-18 %) |
+| total without `Verify/*` | 109,310 | 74,705 | -34,605 (-32 %) |
+
+`Verify/*` holds the model-free tier and the cached simulation, which the port barely
+touched; the semantic tiers lost a third of their code.  `SetModel/*` grew by the shared set
+library that replaced the Term spellings.
+
+## One preservation theorem for the knot (2026-11-29, lane #8 "preservation"; branch agent/lev-preserve, base master ac7b9899d)
+
+**Problem.** The syntactic invariants of the pure checker core were proved knot-wide once per
+predicate, each family re-doing the same case analysis of `whnfCoreBody`, `whnfBody`
+(budget induction), `inferBody` and `inferBodyIO` and then one `knot_induct_sat`: scoping
+(`whnfCoreBody_WScoped`, `whnfBody_WScoped` in `InferLemmas`, `inferBody_WScoped`,
+`inferBodyIO_WScoped` in `InferLeaves`/`InferIOLeaves`), the leaf closure
+(`whnfCoreBody_fvarLeaves`, `whnfBody_fvarLeaves`, `inferBody_fvarLeaves`), the bvar bound
+(`…_looseBVars`) and "names no member" (`whnfCoreBody_occDeep`, `whnfBody_occDeep`,
+`inferBody_occDeep`, `inferBodyIO_occDeep` in `NfMemberFree`).
+
+**Census** (every knot-level fixpoint induction in the tree; `Model/*` only consumes):
+
+| family | shape | outcome |
+|---|---|---|
+| `WScoped` (4 slots) | unary, depth-indexed | converted |
+| leaf closure `fvarLeaves` (whnf; infer under `WScoped`) | relational ⊆, made unary by indexing over the leaf set | converted |
+| bvar bound (whnf; infer under `WScoped ∧ LeavesBounded`) | unary | converted |
+| `occDeep` (4 slots) | unary | converted |
+| depth shift (`Deep.shiftClaims`) | two runs related (bisimulation, defeq slot non-trivial), two-point admissibility | left: not a predicate on one run |
+| environment extension (`EnvExt`, `knot_induct₂`) | two knots, `Res` preservation interleaved with run equality | left: two knots; the `Res` half could be split off with `knot_keeps`, but `knot_induct₂` has no knot-in-view variant to consume it |
+| rules bridge (`Rules/Bridge`) | every slot's success is a `Red`/rules derivation, defeq included | left: a relation to the rules tier, not a closure predicate |
+
+**Design.** `ConLeche/Verify/KnotPres.lean`.  A predicate is a family `P i d e` (term `e` at
+depth `d`, index `i`).  `Keeps P f`: every success of `f` at a `P`-term is a `P`-term at the same
+index and depth.  The closure obligations are three: `ReduceOps env P` (ζ, the application
+spine, β, the spine's arguments, ι at a stored rule, the literal forms, the projection's subject,
+the literal-acceleration reducts, δ), `InferOps env P` (the leaf types, the stored constant
+type, `λ` — at *any* index, since the leaf closure grows its set by the opened variable —, the
+∀ at the argument, the projection's type), `MajorKeeps mode env P r` (the stuck-major rescue
+over a record).  The body analyses are done once (`whnfCoreBody_keeps`, `whnfBody_keeps`,
+`inferBody_keeps`, `inferBodyIO_keeps`, the io leaves delegated to the full body), and
+
+```lean
+theorem knot_keeps (ops : ReduceOps env P) (iops : InferOps env P)
+    (hmaj : ∀ r, Keeps P r.whnf → Keeps P r.inferIO → MajorKeeps mode env P r) :
+    (∀ c, Keeps P (fun d e => whnfCore mode eager env d e c)) ∧ Keeps P (whnf mode eager env) ∧
+      Keeps P (inferTypeCore mode eager env) ∧ Keeps P (inferTypeIO mode eager env)
+```
+
+is one `knot_induct_sat`; `knot_keeps_whnf` (reduction slots only, from `ReduceOps` and a
+rescue obligation over the `whnf` slot) serves the predicates that are not closed under
+inference on their own (the leaf closure without scoping, the bvar bound without leaf bounds).
+`ReduceOps.and`/`MajorKeeps.and` combine families; `InferOps` has no conjunction (its `λ`
+premise is over the conjunction).
+
+Instances: `ScopedIn S d e := WScoped d e ∧ leaves ⊆ S` (one instance gives scoping, at
+`S := ⊤`, and the infer leaf closure, at `S := leaves of the input`); `BVarClosed` (bvar bound
+and bounded leaves) for `inferTypeCore_looseBVars`, whose `WScoped` premise is now unused (kept:
+statements unchanged); `leaves_reduceOps`/`looseBVars_reduceOps` for the whnf-only claims;
+`occDeep_reduceOps`/`occDeep_inferOps` with the rescue's existing `majorToCtor_occDeep`.
+Side-effects: `unfoldDefinition_inv` replaces four copies of the δ match
+(`unfoldDefinition_{WScoped,fvarLeaves,looseBVars,occDeep}` are now a few lines each);
+`reduceNat_inv_bool` (with `natOpResult_const`) moved from `NfMemberFree` to `InferLemmas` and
+`reduceNat_inv` is its corollary; `InferIOLeaves.lean` folded into `InferLeaves.lean`; the
+`WScoped` knot theorems (`whnfPres_WScoped`, `whnfCore_WScoped`, `whnf_WScoped`) moved from
+`InferLemmas` to `InferLeaves` (which imports `KnotPres`, which imports `InferIOLemmas`).
+
+Every consumer-facing statement is unchanged (`whnf{Pres,Core,}_WScoped`,
+`inferType{Core,IO}_WScoped`, `whnf_fvarLeaves`, `inferTypeCore_fvarLeaves`, `whnf_looseBVars`,
+`inferTypeCore_looseBVars`, `whnfPres_occDeep`, `whnf_occDeep`, the four `unfoldDefinition_*`).
+The internal glue `whnfPres_fvarLeaves`/`whnfPres_looseBVars` (no consumer) is gone.
+
+**Size** (code lines, `_tmp/study/loc.py`): the knot-wide families 1,260 → 318 (scope, leaf,
+bvar 939 → 258; `occDeep` 321 → 60) plus the generic module 226, so 1,260 → 544; with the δ
+and `reduceNat` deduplication the touched modules go 7,870 → 6,982 (−888).
+
+Imports: seven `import ConLeche.Verify.InferLemmas` lines that only served `whnf_WScoped`, and
+the `KnotInduct`/`IotaReduct` imports the deleted analyses used, are gone; `KnotPres`
+re-exports only `Kernel.TypeChecker`; the shake allowlist's `InferIOLeaves` lines are retargeted
+to `InferLeaves` (Deep, NfMemberFree; compensated) or deleted; `Model/Modular/Sees`'s
+`public import …IsModel` is a recorded `FALLBACK` (the census called it demotable; the build
+asked it back: `EnvModel`, `OffBase`, `EqReads`).
+||||||| ac7b9899d
+
+
+## NODESPIKE — the node route against one joint lfp tuple (2026-11-29, spike, branch agent/lev-nodespike)
+
+Question: is the recursor-class machinery for nested blocks (the node route) necessary in its
+shape, or can the classes be components of one joint lfp tuple so that the class induction is
+tuple induction?  Spike only; nothing ported or deleted.
+
+**Map (code lines of declarations).**  Cut point: `GenNodeListOpen` (`GenOpenRun.lean`), the
+one premise `blockInstallS_of` takes; `indTier` passes `genNodeListOpen`.  PRODUCERS (import
+closure of `GenWalkDerRun` minus that of `GenOpenRun`/`Fold`/`BasisCover`): 31 modules, 9.3k —
+the walk readers at derived nodes (`GenWalkDer{Run,Syn,Kit,Res,Own}` 2.5k, `GenWalkDomOutRun`,
+`GenWalkOutRun`, `GenWalkNest`, `GenWalkProg`), the landings (`GenNodeLand{Root,Der}`), the node
+list with parent pointers (`GenNodeForest`, `GenNodeListRun`, `TargetNodeOwn`), the frame tie
+and key read-back (`GenNodeTieRun`, `TargetDefeqTie`, `GenNodeFamFit`, `GenOutLive`), the
+nodes' monotonicity (`NodeMono{Run,TyRun}`, `TargetNodeMono`), placement of the stacks
+(`NodePlacedRun`, `StackBaseRun`, `StackHolePt`, `NodeTrueVal`, `ContHoleTy`,
+V:`PosKeyLeaves`).  INTERFACE/CONSUMERS ≈ 2.6k: `TgtNodePres`/`classInd_of_pres`
+(`TargetNodePres`), `lfpNestKit` (`TargetNestKit`), `NestKit`/`NestNodeInd.ind_recNodesOn`
+(`SetModel/NestRec*`), `nodeAdm`/`TgtNodeDyn` (`TargetNodeList`), `GenClassInd`,
+`GenNodeFieldLand` (`GenClassNodes`), `GenNodeList`, `GenNodeCalls`, `genRun_ind` (`GenIndRun`).
+Of the ~12k, the DYNAMIC layer — admissible frames, the owner map, `NodeLands`' three-way
+landing, `NestKit`'s strengthened predicate, the nodes' carrier monotonicity, `top` — is
+≈ 3.3k; the rest reads the walk's syntax at the nodes.
+
+**The alternative, proved on a real case** (`Model/Inductives/JointClassSpike.lean`, 236
+lines, standard axioms, outside the build roots):
+* `JointOk.bekic` — an auxiliary component whose fit is a container's at the parameter read
+  from ANOTHER component's hole is that container's own carrier there.  Two `lfpTuple_le`
+  arguments; no induction over the nesting depth, no carrier monotonicity in the parameter
+  (only the joint fit's own monotonicity), no `Prop` case.
+* `classInd_joint` — `TgtCls.ClassInd` along `genCall` when every class is a component of one
+  joint datum and the landing is a PROJECTION (`IhProj`: a generated `ih`'s field at a joint
+  fit at `Y` lies in `Y` at its callee's component).  `classInd_single` with a class → component
+  map.
+* `depth2Cls_classInd` — `T ::= … (D (D T)) …`: the member and the two outside classes, the
+  latter in TODAY's shape (`D`'s own recorded datum at `[⟦T p⃗⟧]`, `[⟦D (T p⃗)⟧]`); class
+  induction at every level, `Prop` included, plus the two carrier equalities.
+Scaffold (statements only): `GroupBekic` (mutual containers), `SiteJoint` (one component per
+SITE — member or walk node, study #10's "class carries its site"), `MemberAgree`.
+
+**NODESIMP's objections.**  (1) "Node agreement at every related node": stays, as the
+class ↔ site agreement (the class's key/params are the site's); it is a clause per site, not a
+landing argument.  (2) "Prop classes need a depth-wise induction": does not hold for the joint
+tuple — the depth recursion is replaced by per-component Bekič at a FIXED parameter, and the
+induction moves the same spine (fit level), so `Prop` is not special.  ∈-rank (PRIMREC) was the
+route that needed it.
+
+**What does not go.**  The landing becomes a projection only once the joint fit's recursive
+positions are holes of the tuple; proving the install's/the reading's side of that (`hfit` per
+auxiliary site, `IhProj`, the member fields against the model) still reads the walk's syntax at
+each node: key read-back, owners of frame holes, the class match tie, placement.  Those readers
+are most of the 9.3k; they lose the quantification over admissible valuations (one valuation:
+the joint tuple), not their content.
+
+**Verdict.**  GO, staged, for the proof-only variant (the joint tuple built in the proof from
+the recorded data; model and install unchanged): delete the dynamic layer (≈ 3.3k) and
+simplify the readers to one valuation (−0.5…−1k); add the joint datum and its laws, group
+Bekič, and the ih typing at the joint tuple (+1…1.8k).  Net −2…−3.5k (central −2.5k), low–medium
+confidence; with sites (study #10) designed in, a further −0.5…−1.5k of table matching.
+6–9 sessions.  Stage 0 (1–2 sessions, gate): `GroupBekic` proved and `GenClassInd` at outside
+classes from `SiteJoint` + `IhProj` at the run's classes in ≤ 0.7k.  Risks: building the joint
+operator for a member site whose nested fields are read through the model (strictness of the
+separated fibre at `w ≠ 0`, the `dropTo` corner); index sets of a key independent of the
+parameter (today's N2, needed as `hidx`); containers at another universe level than the block
+(the joint tuple has one `w`; today's nodes each have their own).  The radical variant (the
+joint datum as the block's recorded datum, outside classes as its components) would also unify
+member/outside classes but rewrites the install (LfpDatum holes over `N`, `LfpCtorReads` for
+auxiliary sites, accessibility): NO-GO now, 10+ sessions, savings not demonstrated.
+
+## NODESPIKE stage 0 — group Bekič, sites, `GenClassInd` from a site joint (2026-11-29, gate, branch agent/lev-nodespike)
+
+`Model/Inductives/JointClassStage0.lean` (outside the build roots, sorry-free, axioms
+propext/Classical.choice/Quot.sound; builds warning-free).  **GO** against the gate: (b) is
+357 code lines (§3–§7; with the spike's reused `JointOk`/`classInd_joint` ≈ 0.48k), ≤ 0.7k;
+no risk is a blocker.
+
+**(a) `JointOk.groupBekic`** (≈ 65 lines): components `b ..< b + G.N` of a joint datum whose
+fit is the joint datum `G`'s at parameters read outside the group are `G`'s carrier there.
+`JointOk.memberBekic` (≈ 40): the members of a joint datum are the recorded block's carrier,
+given a coherent completion `ext` and the member fit agreeing at coherent tuples.
+
+**Finding: the group's datum must be the container's JOINT FORM, not its recorded datum.**
+With `G` the recorded container the Bekič step fails exactly at a self-nested container
+(`Tree α ::= node (List (Tree α))` used as `Tree T`): the inner site `List (Tree T)` reads its
+parameter from the group, so replacing the group breaks the inner site's coherence (the
+classic need for monotonicity in the parameter).  The fix needs no monotonicity: every recorded
+block carries a `JointForm` (joint datum + per component the class it carries: datum, levels,
+member, parameters, with index set/carrier/injection/fit agreeing); a non-nested block is its
+own (`JointForm.ofClause`); `SiteJoint.form` is the inductive step (a nested block's form from
+its sites and its containers' forms).  The sites are then ordered so a key's parameters read
+only EARLIER components (`gpar`), which makes `ext` a strong recursion and the coherence of the
+carrier a strong induction (`SiteJoint.coh`).
+
+**(b)** `SiteJoint` (one component per site; per site its group, container form, key
+parameters `gpar X`) → `SiteJoint.form` → `classInd_form` → `genClassInd_of_sites`: today's
+`GenClassInd` (`genCls`, `genFamOf … |>.call`) at every level assignment and fitting prefix,
+from a site joint at `xs.take nP`, the containers' forms at the true key parameters (`Forms`),
+the class ↔ site agreement (member class at its member; outside class: `Dc c`, the major's
+levels, `mc c`, the major's `ds` read at the prefix = the site's form data), and `IhProj`.
+Run-reading premises, as stated: `red` (member fit = recorded fit at coherent tuples),
+`gfit`, `gidx`, `gw`, `gok`, the group layout, the agreement, `IhProj`.
+
+**(c) Risks.**
+* Strictness / `dropTo` at `w ≠ 0`: not a blocker.  Build `J.Φ := J.holeOp` — `holeOp_maps`
+  (fibres strict by `strict_sumSet`) needs only the fields small at every tuple, and a joint
+  datum's nested positions read `app (X s) t` (small by the space), simpler than the recorded
+  datum's model reads.  `dropTo` lives inside `lfpTuple`; the Bekič proofs use only
+  `lfpTuple_le`/`lfpTuple_mem`/`famSpace_ext`.
+* N2 (`hidx`): not a blocker.  Today's `FrameAt.n2_idx` is exactly the needed equation at two
+  valuations agreeing off the holes, PROVIDED the key's parameters fit at both.  Stage 0 uses
+  `gidx`/`gok` at `J`'s carrier, at `ext` of the recorded carrier and at tuples patched from
+  those; today the fit is carried by admissibility (`nodeAdm`), so stage 1 must prove the
+  key's parameters fit at any hole valuation in the space (evaluation soundness at a typed
+  non-true valuation) — the one new reader obligation found.
+* Universe level: not a blocker.  The checker requires every key's sort `isEquiv` the block's
+  (`Kernel/Inductives/Positivity.lean`, `Cached/IndPositivity.lean`; official rejects mixed
+  sorts, fixtures `corner_nestpos_sort{,prop}_bad`), which gives `gw`; inner sites of a
+  container are inside its own form.
+
+**Remaining stages.**  (1) The joint datum from the walk (`holeOp`, fields with the nested
+occurrences abstracted to site holes): `JointOk` (FitAcc new), `gfit`, `red`, `gidx` (+ the
+parameter fit), `gw`, layout in post-order, ≈ +0.6…0.9k.  (2) `JointForm` as an invariant of
+every recorded block (the `EnvModel` or recomputed per install), ≈ +0.2…0.3k.  (3) The
+agreement (key read-back) and `IhProj` (generated `ih` fields vs the joint fields),
+≈ +0.3…0.4k.  (4) Delete the dynamic layer (≈ −3.3k) and the readers' quantification over
+admissible valuations (−0.5…−1k).  Refined: net −2.3…−3.2k (central −2.7k), 6–8 sessions;
+medium confidence (stage 1's FitAcc and parameter fit are the unknowns).
+
+## NODEROUTE stage 1 — GATE: STOP (2026-11-29, branch agent/noderoute, base master 59e98d884)
+
+Stage 1 of the joint-carrier route (records "NODESPIKE" and "NODESPIKE stage 0" above).  The
+gate was: stage 1 lands within ≈ +1.2k code lines AND the parameter-fit fact is proved.
+**Neither holds; the lane stops before stage 2.**  Nothing in the build changed; master's
+`lake build`/`lake test`/`tests/arena.sh` are not affected (the four `JointClass*` files are
+outside the build roots).
+
+**Done: tree Bekič** (`Model/Inductives/JointClassTree.lean`, 220 code lines, sorry-free,
+axioms propext/Classical.choice/Quot.sound).  A design change against stage 0: the joint datum
+`J` has one GROUP of components per NODE of the positivity walk (the root's group the members,
+each node's group its container's recorded block at the node's key, pre-order, each subtree
+contiguous), and its fits read the kids as holes.  `NodeTree.Ok.form` builds `J`'s `JointForm`
+from `J` and the containers' RECORDED blocks alone (`nred`: at a tuple whose kids are coherent,
+a node's joint fit is its recorded block's fit at the key read off the tuple).  The containers'
+own joint forms, and so stage 2 (a `JointForm` invariant of every recorded block), are not
+needed.  The proof is a strong induction on the subtree size over "least on a range" tuples
+(`SubLeast`); no container is monotone in its parameter.
+
+**The parameter fit is not provable from today's invariants.**  `NodeTree.Ok` (like stage 0's
+`SiteJoint`) needs `gok`/`gidx` at EVERY tuple `X` of `J`'s space: the node's key, read at the
+valuation `X` gives the holes, must fit its recorded block's parameter telescope `D.params`.
+Soundness gives less: at any valuation placing the key's leaves, `familyKeyCheck`'s certificates
+(`certsF_sound`, as in `frameHole_mem_of`/`keyInstS`) give a fit of the FAMILY TELESCOPE's
+parameter binders (the stored former type, or its reduct).  `EnvModel` relates that telescope
+to `D.pars` only through the evaluated former type (`LfpReads`: `evalS M ψ cv.type = piTele
+(D.pars mm ψ) (… univ)`), and that equation does not determine the parameter telescope: over an
+empty index domain both sides are the truth value `{pt}`.  `LfpCtorReads`/`LfpCtorPars` relate
+`D.params` to the CONSTRUCTORS' parameter binders, not the former's.  Today nothing proves a key
+fit at any valuation: at the true valuation it is the class's liveness (`nlLive` from the class
+tie), at the admissible ones a clause of `nodeAdm`.  `contLeaf` (fit from a graded
+`C.{us} (ds ++ is)`) does not reach it either: under a binder over an empty domain (a reflexive
+nested field) the occurrence is never graded.
+The fix: a new `LfpReads` clause `TeleEq (D.pars mm ψ) (teleS M ψ nP T)` for `T` the family
+telescope (`familyTelescope … = .ok T`; preserved along extensions by `familyTelescope_ext`),
+proved at the install from `blockFormers_hmem` (`cv.type = cvT.type` when not def-headed, the
+reduct otherwise) and by hand at the basis blocks; then the fit at a placed valuation (≈ 50
+lines from `keyInstS`'s `hfitT`) and the placement of `X`'s valuation along the frame stack
+(`StackPlaced` at a non-true valuation: `basePlaced_holeFrame` for the base,
+`FrameAt.holeVal_mem` per frame, inductively).  Estimate ≈ 0.4–0.5k.
+
+**Stage 1 re-estimated: ≈ +2.0…2.9k, not +0.6…0.9k.**  Beyond tree Bekič (0.22k, done) and
+the parameter fit (0.4–0.5k): the walk's telescopes with every node occurrence abstracted to its
+group's hole, at the root and in every frame (new syntax over `PosD`/`PosTree`, 0.3–0.5k); `J`'s
+`maps` (the fields' sizes at a frame) and its accessibility (`posD_acc` today reads the
+container occurrences through the container kit; the abstracted telescopes need their own
+accessibility, or the kit re-pointed at the holes, 0.3–0.6k); `nred` at the root and at every
+frame (the abstracted walked field at the valuation of `X` against the recorded fields, through
+`frameCrest_eq`/`LfpCtorReads`/the whnf soundness, 0.3–0.5k); `gw`, `gidx`, the layout, glue
+(≈ 0.15k).  Stage 2 drops (−0.2…0.3k against the plan); stage 3 (≈ 0.3–0.4k) and the deletions
+of stage 4 (≈ −3.3k dynamic layer, −0.5…1k readers) are unchanged.  Net ≈ −0.5…−2k (central
+−1.2k), against the approved −2.3…−3.2k, over ≈ 6–9 more sessions.  Medium-low confidence: the
+accessibility and `nred` items are the least known.
+
+**For a decision.**  (a) Continue with the larger stage 1 (net ≈ −1.2k); (b) keep the fit as a
+liveness guard in `J` (a node's fit includes its key's fit; the guard makes `gidx` hold
+vacuously off the fit but breaks `nred` there, so the Bekič induction needs the fit anyway — not
+recommended); (c) stop here, keep the node route as it is, and park the `JointClass*` files
+(922 code lines, outside the build) or delete them.  The `LfpReads` clause above is useful on
+its own if a later lane wants key fits off the true valuation.
+
+**Outcome (maintainer, 2026-11-29): stopped.** The revised net (about −1.2k code lines over
+6–9 sessions, medium-low confidence) does not justify the route change. The node route stays
+as it is. The prototype files (`JointClassSpike`, `JointClassSpikeScaffold`,
+`JointClassStage0`, `JointClassTree`; 922 code lines, outside the build) are kept on the
+unmerged branch `agent/noderoute` as the record of the experiment. Anyone reopening this should
+start from the missing `LfpReads` clause above: a `TeleEq` of `D.pars` with the family
+telescope.
+
+## TASK #639 — a string that is no `String` is a reject; the string decoder gets a specification (2026-11-29/30, agent/639-surrogates; base master 8a61078c3)
+
+The kernel arena's `invalid-utf8` tests (lean4#16877) equate two string
+literals that only a lenient decoder takes to be one. The escape decoder
+`unescape` (`Frontend/Scan/Fast.lean`) decoded a lone surrogate escape
+to U+FFFD, copying `Lean.Json`, so `"\ud800" = "\ud801"`,
+`"\ude00" = "\ude01"` and `"\ude00\ud83d" = "\ude01\ud83d"` were accepted
+by `rfl` (as by the official checker), and so was a name `\ud800`. Raw
+bytes that are not UTF-8 were already refused, as a scan error (exit 3,
+which the arena shows as a crash).
+
+**Specification and fast decoder (maintainer ruling 2026-11-30).**
+`unescape` was shared by the naive and the fast recogniser, so the
+decoder had no specification. It now has one, `naiveUnescape` in
+`Frontend/Scan/Naive.lean`, written from RFC 8259 §7 over `List UInt8`:
+a raw run up to the next backslash is `String.fromUTF8?`, a short escape
+is its `escChar`, `\uXXXX` is a UTF-16 code unit, a high surrogate must
+be followed by `\u` and a low one and the pair is one character, any
+other surrogate fails (`badSurrogate`). It covers bodies with and
+without escapes. The runtime decoder is `unescapeGo` (USize walk,
+`runEnd` for the runs, a `String` accumulator; a run is validated when
+the walk reaches it, so both sides report the same leftmost failure),
+and `unescapeGo_eq` (`Frontend/Scan/Equiv/Scalars.lean`) proves it equal
+to the specification, by strong induction on the remaining bytes;
+`scanString_eq` uses it and `naiveUnescape_of_not_contains` (the
+no-escape fast path is `fromUTF8?`). Shared with the specification are
+only the tables `hexVal` (now `Nat`-valued) and `escChar`. The pair's
+code point is computed as `0x10000 + (u - 0xD800) * 0x400 + (u2 - 0xDC00)`
+on both sides, so no bit-level lemma is needed.
+
+**Exit 1 (maintainer ruling 2026-11-30: reject what is clearly outside
+the spec).** `ScanErr.toError` (`Frontend/ExportC.lean`) maps the tags
+`badUtf8` and `badSurrogate` to `.invalid` (exit 1) and every other
+syntactic failure, `badEscape` included, to `.internal` (exit 3). All
+four scan-error sites use it (`applyFinalLine`, `feedChunk`,
+`scanChunkGo` — `ScanStop.err` now carries the `CheckError` — and the
+proof-side `parseLines`). A parse-time `.invalid` is printed with its
+file and line (`CheckMain`, `Compare.readFailed`).
+
+Verdicts on the arena's 17 string tests, from local copies (the `str-*`
+streams rebuilt on `str_lit.ndjson` in gen.py's shape, the `name-*`
+streams the arena's files): all as expected — the 14 rejects exit 1
+(`str-nul` by the type check, the other 13 at the scan), the 3 valid
+spellings accept.
+
+Tests: `ScanTests.lean` guards (the pair accepted; six lone-surrogate
+shapes and a name give `badSurrogate`; a high surrogate before a broken
+escape gives `badEscape`; leftmost failure decides; the tag-to-exit
+mapping); e2e fixtures `str_lone_surrogate`, `str_lone_surrogates`,
+`str_lone_low_surrogates`, `str_reversed_surrogate_pair`,
+`str_invalid_bytes`, `str_overlong`, `str_cesu8_surrogate_pair`,
+`str_utf8_surrogates`, `name_lone_surrogate`, `name_invalid_byte` (1),
+`str_escape_surrogate_pair`, `name_surrogate_pair` (0). OVERVIEW: the
+exit-code table and §14 "Reading the export".
+
+Strings read from `.olean` files do not pass this decoder: the olean
+reader validates them with `String.fromUTF8?` (`Frontend/Olean/Region.lean`;
+an olean string has no escapes), and its error kind is unchanged here.
+
+## TASK #640 — the block's `all` lists are validated (2026-11-30, issue #27; branch agent/issue27-all, base master 8a61078c3, merged with ac08fb47e)
+
+**The issue.**  Issue #27 (an external report): an NDJSON block whose recursor record's `all`
+drops a type, or whose type record's `all` names a constructor, was accepted; leanchecker,
+`--paranoid`, lean4lean and nanoda reject both.  Official's replay gathers the block from a type's
+`all` ("not a stored inductive type") and compares each stored recursor, `all` included, with the
+generated one ("Invalid recursor").  Task #271's record left the recursor half open ("Left open":
+the recogniser did not decode `all`); its claim that official never reads a type record's `all`
+was wrong.  No effect inside the checker: the block is built from the type records, so this only
+removes a disagreement between kernels on one file.
+
+**The change.**  `IndTypeRec` and `IndRecRec` gain `all : List Nat`, read by the fast recogniser
+and the naive reference and carried through the equivalence proof (`scanIndRecLoop_eq`,
+`scanIndTypeLoop_eq`; the `kAll` slot goes from `.drop` to `.of`, the proof script unchanged).
+The key is now REQUIRED on both (mask 2046 → 2047): lean4export's `format_ndjson.md` lists it
+without an optional marker, every record in the fixtures and the arena carries it, and it was
+optional before only because nothing read it (maintainer's ruling); a record without it is a
+malformed line, exit 3, as for any missing key.  `allMismatchF` (`ConLeche/Frontend/ExportC.lean`)
+rejects (`.invalid`, exit 1) a type or recursor record whose `all`, resolved, is not the block's
+type names in the block's order; `validateIndF` calls it right after resolving the type names, and
+`validateIndF_inr` (`Verify/Frontend/Olean/GroupSame.lean`) gains one bind step.  Exact order, not
+set equality: every record a real export writes has the declaration order, and the generated
+recursor's `all` is that list.  The check applies at nested blocks too (the auxiliary `T.rec_1`
+carries the declared types), unlike task #271's recursor counts.  The olean reader already
+enforced both (`blockStep`: a type is in its own `all` and all members agree; a recursor's `all`
+is its first member's); its emitter now fills `all` from the stored constant, as it fills a
+constructor's `cidx` and `induct` (`Emit.tyStep`/`recStep`, one more `names'` step in
+`Verify/Frontend/Olean/{Emit,Group,GroupSame}.lean`), so `validateIndF` checks olean blocks too.
+`declOfF_ind_same` needs nothing new: it reads accepted blocks only, and the check only rejects.
+
+**Fixtures.**  `ind_rec_all_bad`, `ind_type_all_bad` (the issue's two edits, applied to
+`ind_mutual_sort_defeq` and `ind_redundant_fields`): 1.  `ind_rec_all_missing` (the key
+deleted): 3.  Every accepting fixture carries `all`,
+so the battery covers the passing side, nested blocks included.
+||||||| 8a61078c3
+## Merge of master into renovation: fuel-free tier, NOTERM, #639, #640 (2026-11-30, agent/renov-merge; base renovation 80a103bc4, master b39985264)
+
+**What came in.**  Everything master gained since 4d3983423: the fuel-free pure tier (the knot as
+a `partial_fixpoint`, facts by fixpoint induction), the dead-code cut, NOTERM (one `Expr.eval`,
+set-valued `EnvModel`, the Term layer and the old model tier deleted), `knot_keeps`, #639
+(string decoder specification, `ScanErr.toError`) and #640 (`all` required and validated).  64
+files conflicted, 21 of them modify/delete.  Master's architecture is kept throughout; every
+renovation feature (#630's flags, the lifted `Quot`, the prelude without a quotient record,
+#632's recursor η) is restated on it.  No deleted file came back.
+
+**The input layer.**  `IndTypeRec` carries `all` (required, #640) and the five optional flag
+keys; `isReflexive` stays optional and dropped, so the type record's required mask is 2039 (2047
+without `isReflexive`'s bit).  The scanner equivalence proof's case script is unchanged.  The
+`.olean` emitter fills `all` and emits no flags.
+
+**The kernel.**  `recEtaTele`, `recEtaCert` and `stuckIrrel` are monomorphic at `CheckM` like
+master's bodies and join the `@[record_monotone]` list after `iotaRec` (the attribute proves a
+body's monotonicity from those registered before it).
+
+**The pure tier, fuel-free.**  Renovation's fuel-indexed rec-η facts are restated over a record,
+as master's inversions are: `recEtaTele_zero_inv`, `recEtaTele_succ_inv`, `recEtaCert_inv` over
+`r : CoreFns`; `recEtaTele_WScoped` over `CoreFns.Scoped r`; the shift lemmas over
+`ShiftClaims r`; the rules bridges over `WhnfBridge env r.whnf` etc.  Their `atF`/`datF`/`PairM`
+lemmas went with the modules master deleted (`Verify/Fueled`, `PairM`, `BridgeDecl`).  The
+cached specs answer `= .ok v` instead of `Runs`; `checkBlockBound`'s step needs no fuel maximum.
+
+**The lifted `Quot` on values.**  The Term spelling (a lift slot in the constant's level list)
+has no place in NOTERM's model; the value form is a construction level `qcl lf u` (`u`, or
+`max 1 u` in the lifted form, `SetModel/Value.lean`) that `quotV`, `quotMkV`, `quotLiftV` and the
+type spaces (`SetModel/BasisTypesEq.lean`) take as an argument.  `pinnedValAt b` is master's
+`pinnedVal` at a form; `BasisPinned` reads `∃ b, PinCopy ci (pinnedInfoAt b n) ∧ QuotForm env n b
+∧ …`, as renovation's `BasisPinnedTT` did; a basis cons supplies a `BasisHead`
+(`Model/BasisCons.lean`; `BasisHead.of_pin` at the released form).  The model-free half
+(`pinFormOf`, `PinCopy.form_unique`, `QuotForm`) moved from the deleted `Verify/Denote/Pinned`
+into `Verify/PinCopy`.  `Semantics/BasisTypesEq`, `Model/BasisQuotRows` and `Model/BasisQuot`
+are parametric in the stored `Quot`'s form (`quotStored` returns it, `quotLeaf_of` and
+`quotMkLeaf_of` read the values in it); the rule laws need `qcl lf u = 0 → u = 0` and
+`qcl true u ≠ 0` where they read `u = 0`.  `declQuot` takes the record's form and returns the
+leaf's; `basisS_at_quot` ports renovation's `declQuotPB_at` (`quotStoredLifted_of`,
+`quotFormOk`).  `BasisRename`, `BasisAtBlock(Kit)`, `CopyStmt`, `Install` and
+`Modular/RestrictBase` carry the form clause across renamings, copies and restrictions
+(`RenEnv.pinCopy`, `quotName_read`).
+
+**Recursor η on values.**  `RecEtaTeleSem` is stated over `eval` and `FvarsOk`
+(`Model/Rules/Motive.lean`); `Model/Rules/RecEtaSound.lean` is the same argument as before
+(`IsTy.eq_of_ne_pt` at the reduct, `lamV_eta` along a binder through `setF`/`eval_open`), and
+`Sound.lean` gains the `recEta` and `RecEtaTele` cases.
+
+**The flags in master's block model.**  `storedRecs_staged` reads the stream check against
+`ruleOut` (a record with rules was compared with the generated recursor; at a rule-less block a
+record carries none); the tables' laws walk `projMembers` (`blockTables_at`,
+`blockTables_towerOk`: a member without projections adds no table); `NestCtx` literals take
+`bound := false`.
+
+**Gates.**  `lake build` and `lake test` warning-free; `tests/arena.sh` (numbers in the merge
+commit); the link and quote gates re-pointed (OVERVIEW keeps master's fuel-free paragraph and
+renovation's flags, `Quot` and recursor-η text).  No e2e or arena verdict changed: renovation's
+fixtures already carry `all`, master's #639/#640 fixtures need no flag.  Master's `DESIGN.md`
+has four stray `|||||||` lines from earlier merges (records NOTERM, preservation, #640); left as
+they are.

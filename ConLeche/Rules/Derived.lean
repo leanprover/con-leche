@@ -20,7 +20,7 @@ namespace ConLeche.Rules
 variable {env : Env}
 
 /-! ## Spine algebra (local copies: the `Verify` tier's twins sit above
-the fueled entry points, which this module does not import) -/
+the knot's entry points, which this module does not import) -/
 
 theorem Expr.mkAppN_append_one' (f : Expr) (l : List Expr) (a : Expr) :
     Expr.mkAppN f (l ++ [a]) = .app (Expr.mkAppN f l) a := by
@@ -64,11 +64,6 @@ theorem Red.litToCtorIfNat {d : Nat} (e : Expr) :
     exact .refl
 
 /-! ## `DefEq` derived rules -/
-
-/-- A reduction is an equation (`refl` after the reduction). -/
-theorem DefEq.ofRed {d : Nat} {a b : Expr} (h : Red env d a b) :
-    DefEq env d a b :=
-  .redL h .refl
 
 /-- Reduce the right side, then continue (`whnfCore b`, `Core.lean:1467`;
 the right-side literal and δ continuations). -/

@@ -74,8 +74,6 @@ theorem Seg.hit_lt {s : Seg} {a : UInt64} (h : s.hit a) : a.toNat < s.base.toNat
   have : s.base.toNat ≤ a.toNat := h1
   omega
 
-theorem Seg.hit_ge {s : Seg} {a : UInt64} (h : s.hit a) : s.base.toNat ≤ a.toNat := h.1
-
 /-- The search in the files up to `k` ignores the rest of the region. -/
 theorem locGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (a : UInt64) :
     ∀ k, k ≤ S.size → Region.locGo ⟨B', S.push x⟩ a k = Region.locGo ⟨B, S⟩ a k

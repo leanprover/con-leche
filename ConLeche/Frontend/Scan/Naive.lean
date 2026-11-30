@@ -26,10 +26,9 @@ the input the rest is short by — and the lift to the fast recogniser's
 `ScanRes` (`liftRes`, in `Equiv.lean`) computes it; the naive scanner
 itself never counts.
 
-**What is shared, not specified here.**  The character classes `isWs`
-and `isDigit`; the escape decoder `unescape`, which both sides run on
-the same bytes (an escape is the rare path, and its reads never leave
-the string body); `String.fromUTF8?`, the runtime's validator; and the
+**What is shared, not specified here.**  The character classes `isWs`,
+`isDigit` and `hexVal`, and the table of short string escapes
+`escChar`; `String.fromUTF8?`, the runtime's validator; and the
 payload type `LinePayload`.
 
 **The objects.**  Every JSON object of the dialect is read by ONE
@@ -125,25 +124,111 @@ def naiveStrBody : List UInt8 → Option (List UInt8 × List UInt8)
     else if c < 32 then none
     else (naiveStrBody l).map fun (body, r) => (c :: body, r)
 
-/-- A JSON string.  A body without a backslash is the UTF-8 of the
-value; one with a backslash goes through the shared escape decoder on
-the body alone — the same array the fast side slices out, so the
-value is a function of the body and of nothing after the string
-(task #290). -/
+/-- The value of the four hexadecimal digits a list starts with. -/
+def naiveHex4 : List UInt8 → Option Nat
+  | a :: c :: d :: e :: _ =>
+    match hexVal a, hexVal c, hexVal d, hexVal e with
+    | some a, some c, some d, some e => some (((a * 16 + c) * 16 + d) * 16 + e)
+    | _, _, _, _ => none
+  | _ => none
+
+/-- The text of a string body (RFC 8259 §7), read left to right:
+
+* a run of raw bytes, up to the next backslash, is UTF-8 text;
+* `\c` is the short escape's character (`escChar`);
+* `\uXXXX` is one UTF-16 code unit: a code point that is no surrogate
+  is its character; a high surrogate (`D800`–`DBFF`) must be followed
+  by `\u` and a low surrogate (`DC00`–`DFFF`), and the pair is the one
+  character it encodes; any other surrogate is no character at all.
+
+A `String` is a sequence of Unicode scalar values, so the last case,
+like a run that is not UTF-8, makes the string ill-formed. -/
+def naiveUnescape (l : List UInt8) : Except ErrTag String :=
+  match l with
+  | [] => .ok ""
+  | c :: l' =>
+    if c == 92 then
+      match l' with
+      | [] => .error .badEscape
+      | d :: l'' =>
+        if d == 117 then
+          match naiveHex4 l'' with
+          | none => .error .badEscape
+          | some u =>
+            if u < 0xD800 || 0xE000 ≤ u then
+              (String.singleton (Char.ofNat u) ++ ·) <$> naiveUnescape (l''.drop 4)
+            else if 0xDC00 ≤ u then .error .badSurrogate
+            else if (l''.drop 4).take 2 == [92, 117] then
+              match naiveHex4 (l''.drop 6) with
+              | none => .error .badEscape
+              | some u2 =>
+                if 0xDC00 ≤ u2 && u2 < 0xE000 then
+                  (String.singleton
+                    (Char.ofNat (0x10000 + (u - 0xD800) * 0x400 + (u2 - 0xDC00))) ++ ·) <$>
+                    naiveUnescape (l''.drop 10)
+                else .error .badSurrogate
+            else .error .badSurrogate
+        else
+          match escChar d with
+          | some v => (String.singleton (Char.ofNat v) ++ ·) <$> naiveUnescape l''
+          | none => .error .badEscape
+    else
+      match String.fromUTF8? ⟨⟨(c :: l').takeWhile (· != 92)⟩⟩ with
+      | none => .error .badUtf8
+      | some s => (s ++ ·) <$> naiveUnescape ((c :: l').dropWhile (· != 92))
+termination_by l.length
+decreasing_by
+  all_goals simp only [List.length_cons, List.length_drop]
+  all_goals try omega
+  have hc : (c != 92) = true := by simpa using ‹¬ (c == 92) = true›
+  simp only [List.dropWhile_cons, hc, ↓reduceIte]
+  have := (List.dropWhile_suffix (l := l') (p := (· != 92))).length_le
+  omega
+
+theorem takeWhile_all {p : UInt8 → Bool} :
+    ∀ {l : List UInt8}, (∀ x ∈ l, p x = true) → l.takeWhile p = l ∧ l.dropWhile p = []
+  | [], _ => ⟨rfl, rfl⟩
+  | x :: t, h => by
+    have ih := takeWhile_all (l := t) (fun y hy => h y (List.mem_cons_of_mem _ hy))
+    simp [h x List.mem_cons_self, ih.1, ih.2]
+
+/-- On a body without a backslash the specification is the runtime's
+UTF-8 validation, which is what the fast path slices out. -/
+theorem naiveUnescape_of_not_contains {body : List UInt8} (h : ¬ body.contains 92 = true) :
+    naiveUnescape body =
+      (match String.fromUTF8? ⟨⟨body⟩⟩ with
+        | some s => .ok s
+        | none => .error .badUtf8) := by
+  cases body with
+  | nil => rw [naiveUnescape.eq_def]; rfl
+  | cons c l =>
+    have hall : ∀ x ∈ c :: l, (x != 92) = true := by
+      intro x hx
+      have : x ≠ 92 := fun hx92 => h (by subst hx92; exact List.elem_eq_true_of_mem hx)
+      simpa using this
+    have hc : (c == 92) = false := by simpa using hall c List.mem_cons_self
+    obtain ⟨htw, hdw⟩ := takeWhile_all hall
+    rw [naiveUnescape.eq_def]
+    simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    rw [htw, hdw]
+    cases String.fromUTF8? ⟨⟨c :: l⟩⟩ with
+    | none => rfl
+    | some s =>
+      rw [naiveUnescape.eq_def]
+      simp [Functor.map, Except.map]
+
+/-- A JSON string: the text of its body, which is the bytes up to the
+closing quote and nothing after it, so the value is a function of the
+body alone (task #290). -/
 def naiveStr (l : List UInt8) : NRes String :=
   match l with
   | 34 :: l' =>
     match naiveStrBody l' with
     | none => .err .expectedString l
     | some (body, rest) =>
-      if body.contains 92 then
-        match unescape ⟨⟨body⟩⟩ 0 (⟨⟨body⟩⟩ : ByteArray).usize .empty with
-        | some s => .ok s rest
-        | none => .err .badEscape l
-      else
-        match String.fromUTF8? ⟨⟨body⟩⟩ with
-        | some s => .ok s rest
-        | none => .err .badUtf8 l
+      match naiveUnescape body with
+      | .ok s => .ok s rest
+      | .error t => .err t l
   | _ => .err .expectedString l
 
 /-- A quoted decimal, `"natVal":"12"`. -/
@@ -479,9 +564,10 @@ def naiveRule : List UInt8 → NRes RuleRec :=
 
 def naiveRules : List UInt8 → NRes (List RuleRec) := naiveList (· == 123) naiveRule
 
-/-- A recursor: `all` validated and dropped. -/
+/-- A recursor.  `all` is a required key, validated against the block at
+`ConLeche/Frontend/ExportC.lean` (issue #27). -/
 def indRecFields : Key → Option (Slot IndRecRec)
-  | .kAll => some (.drop 1 naiveNatList)
+  | .kAll => some (.of 1 naiveNatList fun a r => { r with all := a })
   | .kIsUnsafe => some (.of 2 naiveBool fun u r => { r with isUnsafe := u })
   | .kK => some (.of 4 naiveBool fun k r => { r with k := k })
   | .kLevelParams => some (.of 8 naiveNatList fun ls r => { r with cv.levelParams := ls })
@@ -495,14 +581,14 @@ def indRecFields : Key → Option (Slot IndRecRec)
   | _ => none
 
 def naiveIndRec : List UInt8 → NRes IndRecRec :=
-  naiveObject indRecFields 2046 ⟨⟨0, [], 0⟩, false, false, 0, 0, 0, 0, []⟩ id
+  naiveObject indRecFields 2047 ⟨⟨0, [], 0⟩, false, false, 0, 0, 0, 0, [], []⟩ id
 
 def naiveIndRecs : List UInt8 → NRes (List IndRecRec) := naiveList (· == 123) naiveIndRec
 
-/-- An inductive type: `all` validated and dropped, and `isReflexive` too, which is optional
+/-- An inductive type.  `all` as at `indRecFields`; `isReflexive` is optional and dropped
 (lean4 dropped it from `InductiveVal`; the check never read it). -/
 def indTypeFields : Key → Option (Slot IndTypeRec)
-  | .kAll => some (.drop 1 naiveNatList)
+  | .kAll => some (.of 1 naiveNatList fun a r => { r with all := a })
   | .kCtors => some (.of 2 naiveNatList fun cs r => { r with ctors := cs })
   | .kIsRec => some (.of 4 naiveBool fun b r => { r with isRec := b })
   | .kIsReflexive => some (.drop 8 naiveBool)
@@ -523,8 +609,8 @@ def indTypeFields : Key → Option (Slot IndTypeRec)
 /-- The five feature flags are optional slots (not in the required mask): a record of
 format 3.1.0 has none of them. -/
 def naiveIndType : List UInt8 → NRes IndTypeRec :=
-  naiveObject indTypeFields 2038
-    ⟨⟨0, [], 0⟩, [], false, false, 0, 0, 0, none, none, none, none, none⟩ id
+  naiveObject indTypeFields 2039
+    ⟨⟨0, [], 0⟩, [], false, false, 0, 0, 0, [], none, none, none, none, none⟩ id
 
 def naiveIndTypes : List UInt8 → NRes (List IndTypeRec) := naiveList (· == 123) naiveIndType
 

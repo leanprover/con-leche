@@ -1,288 +1,172 @@
 module
 
-public import ConLeche.Model.EqTower
-public import ConLeche.Model.DivMod
-import ConLeche.Model.NatEqs
-public import ConLeche.Model.BasisTypeOk
+public import ConLeche.Model.BasisCons
 
 public section
 
 /-!
-# The basis cons, P tier: the seven rows discharged once (task #161)
+# A basis cons on values: the collapsed rows (task NOTERM, L4)
 
-`declStep_preserves_of_cons` (`Model/Install.lean`) takes a premise per row;
-at a *basis* cons seven of them are the same proof every time.  This file collapses the seven into one lemma, so that a
-basis block's per-constant obligation is exactly what it should be:
+The value form of `Model/BasisStep.lean`.  At a basis cons the new constant is pinned (no
+definition, no literal operation, never a tower entry), so of the extension's laws only
+`nat_heads` (bespoke at the `Nat` block), `eq_law` (bespoke at the `Eq` block), `rec_rules` (a
+recursor's own rows) and `basis_pinned` (its pin) involve the head; the others move along the
+agreement with the prefix.
 
-> the tower (`hAparams`/`hAok`) and the
-> **type reading** (`htyReads`/`htyOk`/`hmemNew`), and nothing else.
-
-The rows, and where each comes from:
-
-| row | at a basis cons |
-| --- | --- |
-| `hvalReads` | vacuous — a basis cons is never a `defnInfo`/`thmInfo` |
-| `nat_heads` | `natHeads_cons_offNat` (the `Nat` block supplies its own) |
-| `nat_ops` | `natOps_cons_fresh`: not a certified name (`hop`) |
-| `div_mod` | `divMod_cons_fresh`, the same |
-| `eq_law` | `eqLaw_cons_fresh` (the `Eq` block supplies its own — `eqLaw_of_tower`) |
-| `rec_rules` | `recRules_cons_fresh`, on `EnvModel.rec_ctors` |
-| `reduce_ops` | `reduceOps_cons_fresh`, `Or.inl` except at `Quot.sound`, where the name decides |
-
-One of them varies across the twenty-two conses and is therefore a
-**disjunctive premise** rather than a fixed proof — `reduce_ops`'s
-(not-an-axiom vs. `Quot.sound`'s name).  The two genuinely bespoke rows
-— `nat_heads` at the `Nat` block, where the literal guard *becomes*
-true, and `eq_law` at the `Eq` block, where `eqLaw_cons_fresh` is
-structurally unavailable — are excluded by this lemma's side conditions
-and go through `declStep_preserves_of_cons` directly.
+The transports of the laws other tiers own are taken as one bundle, `ConsTransport`: the
+literal tier's (`nat_ops`, `div_mod`: `Model/NatEqs`, `Model/DivMod`), the rules tier's
+(`rec_rows`, `tower_ok`: L3's `RecRulesCons` on values) and the block records' (`lfp`: L5's).
+Each is stated at the whole prefix model and the grown model agreeing with it, so that any of
+their proofs fits.  The basis blocks (`Model/Basis{Empty,False,Blocks}S.lean`, the `Eq`/`Quot`
+blocks) are proved over the bundle; the assembly (L6) supplies it.
 -/
 
 namespace ConLeche.Model
-open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
-  ReducibilityHint)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀)
 
 universe w
 
-variable {V : Type w} [SetTheory V]
-variable {env : Env}
+variable (V : Type w) [SetTheory V]
 
-/-- **The P step at a basis cons.**  Seven of `declStep_preserves_of_cons`'s
-premises are discharged here; what remains is the tower and its
-type's reading. -/
-theorem declStep_preserves_of_basis_cons (mp : EnvModelM V env)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hfresh : env.find? c₀.name = none)
-    (hop : natOpName c₀.name = false)
-    -- a basis cons is never a value kind
+/-- **The fresh-cons transports of the laws other tiers own** (see the module docstring). -/
+structure ConsTransport : Prop where
+  /-- the structural-`Nat` recurrences, off a certified name -/
+  nat_ops : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → c₀.name ∉ ConLeche.natOpNames → NatOps (env.consC c₀) M'
+  /-- the WF operations' clauses, off a certified name -/
+  div_mod : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → c₀.name ∉ ConLeche.natDivModNames → DivMod (env.consC c₀) M'
+  /-- a prefix recursor's rows -/
+  rec_rows : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' →
+    ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
+      (rules : List RecRule), env.find? n = some (.recInfo cv mI rP isK rules) →
+      ∀ rl ∈ rules, RecRuleLaw (env.consC c₀) M' φ n cv mI rP isK rl
+  /-- the tower projection law (a constant's cons adds no table) -/
+  tower_ok : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → ∀ φ : Name → Nat, TowerOk (env.consC c₀) M' φ
+  /-- the recorded blocks' clauses -/
+  lfp : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → ∀ D ∈ m.lfpBlocks, LfpOk (env.consC c₀) M' D
+
+variable {V} {env : Env}
+
+/-- **The fired ι contract at a cons**: the prefix's rows transport, the head's own rows (a
+recursor's) are given. -/
+theorem recRulesS_cons (K : ConsTransport V) (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V} (hfresh : env.find? c₀.name = none)
+    (hwf : EnvWF (env.consC c₀)) (hag : AgreeOn env m.M M')
+    (hnew : ∀ φ cv mI rP isK rules, c₀ = .recInfo cv mI rP isK rules →
+      ∀ rl ∈ rules, RecRuleLaw (env.consC c₀) M' φ c₀.name cv mI rP isK rl) :
+    RecRules (env.consC c₀) M' := by
+  intro φ n cv mI rP isK rules hf rl hrl
+  by_cases hn : c₀.name = n
+  · subst hn
+    rw [ConLeche.Env.find?_cons_self] at hf
+    exact hnew φ cv mI rP isK rules (Option.some.inj hf) rl hrl
+  · rw [find?_consC_ne hn] at hf
+    exact K.rec_rows m hfresh hwf hag φ n cv mI rP isK rules hf rl hrl
+
+/-- **The fired ι contract at a cons that is no recursor with rules**. -/
+theorem recRulesS_cons_fresh (K : ConsTransport V) (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V} (hfresh : env.find? c₀.name = none)
+    (hwf : EnvWF (env.consC c₀)) (hag : AgreeOn env m.M M')
+    (hnotrec : ∀ cv mI rP isK rules, c₀ = .recInfo cv mI rP isK rules → rules = []) :
+    RecRules (env.consC c₀) M' :=
+  recRulesS_cons K m hfresh hwf hag fun _ cv mI rP isK rules hc rl hrl => by
+    rw [hnotrec cv mI rP isK rules hc] at hrl; exact nomatch hrl
+
+/-- **The laws at a basis cons, on values.**  The head `c₀` is valued `A`; the collapsed rows
+are discharged here, the four that can involve the head (`nat_heads`, `eq_law`, `rec_rules`, the
+head's pin) are premises — at a cons off `Nat`/`Eq`/recursors with rules they are
+`natHeadsS_cons_offNat`, `eqLawS_cons_fresh`, `recRulesS_cons_fresh`. -/
+theorem basisLaws (K : ConsTransport V) (m : EnvModel V env)
+    {c₀ : ConstantInfo} (A : List Nat → V)
+    (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
+    (hop : ConLeche.natOpName c₀.name = false)
+    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨ c₀.name ∉ ConLeche.reduceOpNames)
+    (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
+      ∀ r ∈ rules, ∃ cvj cnP cnF iT,
+        env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF iT))
+    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true → BasisHead env A c₀)
+    (hnh : NatHeads (env.consC c₀) (MWith m.M c₀.name A))
+    (heq : EqLaw (env.consC c₀) (MWith m.M c₀.name A))
+    (hrec : RecRules (env.consC c₀) (MWith m.M c₀.name A)) :
+    EnvLaws V (env.consC c₀) (MWith m.M c₀.name A) :=
+  have hag := agreeOn_MWith (M := m.M) A hfresh
+  { proj_ok := ConLeche.Verify.ProjOkT.cons m.laws.proj_ok m.wf hfresh
+    rec_ctors := ConLeche.RecCtorsStored.cons m.laws.rec_ctors hfresh hctors
+    nat_heads := hnh
+    nat_ops := K.nat_ops m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).1
+    div_mod := K.div_mod m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).2
+    eq_law := heq
+    rec_rules := hrec
+    reduce_ops := reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag hred
+    tower_ok := K.tower_ok m hfresh hwf hag
+    basis_pinned := basisPinnedS_cons_fresh m.laws.basis_pinned m.laws.rec_ctors hfresh hag
+      fun hres => by rw [MWith_self]; exact hpin hres }
+
+/-- **The P step at a basis cons, on values**: `basisLaws` with the head's type law
+(`hty`) and constructor-arity law (`hctor`: a basis constructor's installer values it as the
+point at a wrong level count; vacuous off a constructor, `CtorArity.of_not_ctor`), the
+recorded blocks' clauses from the bundle. -/
+@[expose] noncomputable def EnvModel.basisCons (K : ConsTransport V) (m : EnvModel V env)
+    {c₀ : ConstantInfo} (A : List Nat → V)
+    (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
+    (hop : ConLeche.natOpName c₀.name = false)
     (hnotdefn : ∀ cv v hint, c₀ ≠ .defnInfo cv v hint)
-    -- the two blocks that supply their row bespoke are excluded
-    (hnN : c₀.name ≠ natName) (hnZ : c₀.name ≠ natZeroName)
-    (hnS : c₀.name ≠ natSuccName) (hnEq : eqName ≠ c₀.name)
-    -- a basis *recursor* cons with rules establishes `rec_rules`
-    -- bespoke; one with none transports
-    (hnotrec : ∀ cv mI rP isK rules, c₀ = .recInfo cv mI rP isK rules →
-      rules = [])
-    -- `reduce_ops`: not an axiom, or not a trusted operation's name
-    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨
-      c₀.name ∉ ConLeche.reduceOpNames)
-    -- the head's own obligations (task #161 S7)
-    (hh : ConsHead env c₀ A)
-    (hAparams : ∀ ψ₁ ψ₂ : Name → Nat,
-      (∀ p ∈ c₀.toConstantVal.levelParams, ψ₁ p = ψ₂ p) →
-      A ψ₁ = A ψ₂)
-    (hAok : ∀ (ψ : Name → Nat) (ρ : Nat → V), WellDenoted V ρ (A ψ))
-    -- the type's reading, its grading, and the tower's membership
-    (htyReads : ∀ ψ : Name → Nat,
-      ∃ ta : Term,
-        denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta)
-    (htyOk : ∀ (ψ : Name → Nat) (ta : Term),
-      denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta →
-      ∀ ρ : Nat → V, WellDenotedTy V ρ ta)
-    (hmemNew : ∀ (ψ : Name → Nat) (ta : Term),
-      denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta →
-      ∀ ρ : Nat → V, interp V ρ (A ψ) ∈ˢ interp V ρ ta) :
-    ∃ mp' : EnvModelM V ⟨c₀ :: env.consts, env.tables⟩,
-      mp'.base2.acval = acvalWith mp.base2.acval c₀.name A := by
-  refine declStep_preserves_of_cons mp (c₀ := c₀) (A := A) hfresh
-    hh hAparams hAok htyReads htyOk hmemNew
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · -- `hvalReads`: a basis cons is never a definition
-    intro _ψ cv2 value2 hmem
-    obtain ⟨hint2, hdt⟩ := hmem
-    exact absurd hdt.symm (hnotdefn cv2 value2 hint2)
-  · -- `nat_heads`: the guard reads three names, and this is none
-    exact fun φ => natHeads_cons_offNat mp hnN hnZ hnS _ rfl φ
-  · -- `nat_ops`
-    exact fun φ => natOps_cons_fresh mp (mp.nat_ops φ) hfresh
-      (ConLeche.not_mem_natOpNames_of hop).1 _ rfl
-  · -- `div_mod`
-    exact fun φ => divMod_cons_fresh (mp.div_mod φ) hfresh
-      (ConLeche.not_mem_natOpNames_of hop).2 _ rfl
-  · -- `eq_law`: `Eq` is stored in the prefix, one `acvalWith_ne`
-    exact eqLaw_cons_fresh mp.eq_law hnEq _ rfl
-  · -- `rec_rules`: `EnvModel.rec_ctors` supplies the constructor
-    -- disequality, so freshness is enough
-    exact fun φ => recRules_cons_fresh mp hfresh hnotrec _ rfl φ
-  · -- `reduce_ops`
-    exact reduceOps_cons_fresh mp.reduce_ops hfresh hred _ rfl
-  · -- `tower_ok` (task #175 wiring W5): no tower entry is a basis cons
-    exact fun φ => towerOk_cons_fresh mp hfresh _ rfl φ
+    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨ c₀.name ∉ ConLeche.reduceOpNames)
+    (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
+      ∀ r ∈ rules, ∃ cvj cnP cnF iT,
+        env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF iT))
+    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true → BasisHead env A c₀)
+    (hty : ConstTy (MWith m.M c₀.name A) c₀)
+    (hctor : CtorArity (MWith m.M c₀.name A) c₀)
+    (hnh : NatHeads (env.consC c₀) (MWith m.M c₀.name A))
+    (heq : EqLaw (env.consC c₀) (MWith m.M c₀.name A))
+    (hrec : RecRules (env.consC c₀) (MWith m.M c₀.name A)) :
+    EnvModel V (env.consC c₀) :=
+  m.consS hwf (agreeOn_MWith (M := m.M) A hfresh) hty (Defn.of_not_defn hnotdefn) hctor
+    (basisLaws K m A hfresh hwf hop hred hctors hpin hnh heq hrec)
+    (K.lfp m hfresh hwf (agreeOn_MWith (M := m.M) A hfresh))
 
-/-- **The P step at a basis *recursor* cons** — `declStep_preserves_of_basis_cons`
-with its `hnotrec` premise traded for the row itself.  Six of the seven
-collapsed rows still collapse; only `rec_rules` becomes bespoke, which
-holds for all six basis recursors (`Empty.rec` alone has no rules
-and so goes through the `hnotrec` route).
-
-The row is taken in `natHeads_cons_offNat`'s shape — quantified over
-any carrier whose base and `acval` are the extension's — so a caller
-never has to spell `declStep_preserves_of_cons`'s anonymous-constructor
-carrier. -/
-theorem declStep_preserves_of_basis_rec_cons (mp : EnvModelM V env)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hfresh : env.find? c₀.name = none)
-    (hop : natOpName c₀.name = false)
+/-- A basis cons as the step's conclusion shape: the grown model and the prefix's records. -/
+theorem EnvModel.basisCons_exists (K : ConsTransport V) (m : EnvModel V env)
+    {c₀ : ConstantInfo} (A : List Nat → V)
+    (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
+    (hop : ConLeche.natOpName c₀.name = false)
     (hnotdefn : ∀ cv v hint, c₀ ≠ .defnInfo cv v hint)
-    (hnN : c₀.name ≠ natName) (hnZ : c₀.name ≠ natZeroName)
-    (hnS : c₀.name ≠ natSuccName) (hnEq : eqName ≠ c₀.name)
-    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨
-      c₀.name ∉ ConLeche.reduceOpNames)
-    (hh : ConsHead env c₀ A)
-    (hAparams : ∀ ψ₁ ψ₂ : Name → Nat,
-      (∀ p ∈ c₀.toConstantVal.levelParams, ψ₁ p = ψ₂ p) →
-      A ψ₁ = A ψ₂)
-    (hAok : ∀ (ψ : Name → Nat) (ρ : Nat → V), WellDenoted V ρ (A ψ))
-    (htyReads : ∀ ψ : Name → Nat,
-      ∃ ta : Term,
-        denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta)
-    (htyOk : ∀ (ψ : Name → Nat) (ta : Term),
-      denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta →
-      ∀ ρ : Nat → V, WellDenotedTy V ρ ta)
-    (hmemNew : ∀ (ψ : Name → Nat) (ta : Term),
-      denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta →
-      ∀ ρ : Nat → V, interp V ρ (A ψ) ∈ˢ interp V ρ ta)
-    (hrec : ∀ m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩,
-      m₂.acval = acvalWith mp.base2.acval c₀.name A →
-      ∀ φ : Name → Nat, RecRules m₂ φ) :
-    ∃ mp' : EnvModelM V ⟨c₀ :: env.consts, env.tables⟩,
-      mp'.base2.acval = acvalWith mp.base2.acval c₀.name A := by
-  refine declStep_preserves_of_cons mp (c₀ := c₀) (A := A) hfresh
-    hh hAparams hAok htyReads htyOk hmemNew
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · intro _ψ cv2 value2 hmem
-    obtain ⟨hint2, hdt⟩ := hmem
-    exact absurd hdt.symm (hnotdefn cv2 value2 hint2)
-  · exact fun φ => natHeads_cons_offNat mp hnN hnZ hnS _ rfl φ
-  · exact fun φ => natOps_cons_fresh mp (mp.nat_ops φ) hfresh
-      (ConLeche.not_mem_natOpNames_of hop).1 _ rfl
-  · exact fun φ => divMod_cons_fresh (mp.div_mod φ) hfresh
-      (ConLeche.not_mem_natOpNames_of hop).2 _ rfl
-  · exact eqLaw_cons_fresh mp.eq_law hnEq _ rfl
-  · exact fun φ => hrec _ rfl φ
-  · exact reduceOps_cons_fresh mp.reduce_ops hfresh hred _ rfl
-  · -- `tower_ok` (task #175 wiring W5): no tower entry is a basis cons
-    exact fun φ => towerOk_cons_fresh mp hfresh _ rfl φ
+    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨ c₀.name ∉ ConLeche.reduceOpNames)
+    (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
+      ∀ r ∈ rules, ∃ cvj cnP cnF iT,
+        env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF iT))
+    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true → BasisHead env A c₀)
+    (hty : ConstTy (MWith m.M c₀.name A) c₀)
+    (hctor : CtorArity (MWith m.M c₀.name A) c₀)
+    (hnh : NatHeads (env.consC c₀) (MWith m.M c₀.name A))
+    (heq : EqLaw (env.consC c₀) (MWith m.M c₀.name A))
+    (hrec : RecRules (env.consC c₀) (MWith m.M c₀.name A)) :
+    ∃ m' : EnvModel V (env.consC c₀), m'.M = MWith m.M c₀.name A ∧
+      m'.lfpBlocks = m.lfpBlocks :=
+  ⟨EnvModel.basisCons K m A hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh heq hrec,
+    rfl, rfl⟩
 
-/-- **The P step at the `Eq` cons** — `declStep_preserves_of_basis_cons` with
-its `eq_law` row traded for the row itself.  `eqLaw_cons_fresh`'s
-side condition is `eqName ≠ c₀.name`, and at this cons the constant
-*is* `Eq`, so the row is structurally unavailable and the block
-supplies it from its own tower (`eqLaw_of_tower`).  Seven of the
-eight rows still collapse. -/
-theorem declStep_preserves_of_basis_cons_eqrow (mp : EnvModelM V env)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hfresh : env.find? c₀.name = none)
-    (hop : natOpName c₀.name = false)
-    (hnotdefn : ∀ cv v hint, c₀ ≠ .defnInfo cv v hint)
-    (hnN : c₀.name ≠ natName) (hnZ : c₀.name ≠ natZeroName)
-    (hnS : c₀.name ≠ natSuccName)
-    (hnotrec : ∀ cv mI rP isK rules, c₀ = .recInfo cv mI rP isK rules →
-      rules = [])
-    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨
-      c₀.name ∉ ConLeche.reduceOpNames)
-    (hh : ConsHead env c₀ A)
-    (hAparams : ∀ ψ₁ ψ₂ : Name → Nat,
-      (∀ p ∈ c₀.toConstantVal.levelParams, ψ₁ p = ψ₂ p) →
-      A ψ₁ = A ψ₂)
-    (hAok : ∀ (ψ : Name → Nat) (ρ : Nat → V), WellDenoted V ρ (A ψ))
-    (htyReads : ∀ ψ : Name → Nat,
-      ∃ ta : Term,
-        denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta)
-    (htyOk : ∀ (ψ : Name → Nat) (ta : Term),
-      denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta →
-      ∀ ρ : Nat → V, WellDenotedTy V ρ ta)
-    (hmemNew : ∀ (ψ : Name → Nat) (ta : Term),
-      denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta →
-      ∀ ρ : Nat → V, interp V ρ (A ψ) ∈ˢ interp V ρ ta)
-    (heq : ∀ m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩,
-      m₂.acval = acvalWith mp.base2.acval c₀.name A → EqLaw m₂) :
-    ∃ mp' : EnvModelM V ⟨c₀ :: env.consts, env.tables⟩,
-      mp'.base2.acval = acvalWith mp.base2.acval c₀.name A := by
-  refine declStep_preserves_of_cons mp (c₀ := c₀) (A := A) hfresh
-    hh hAparams hAok htyReads htyOk hmemNew
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · intro _ψ cv2 value2 hmem
-    obtain ⟨hint2, hdt⟩ := hmem
-    exact absurd hdt.symm (hnotdefn cv2 value2 hint2)
-  · exact fun φ => natHeads_cons_offNat mp hnN hnZ hnS _ rfl φ
-  · exact fun φ => natOps_cons_fresh mp (mp.nat_ops φ) hfresh
-      (ConLeche.not_mem_natOpNames_of hop).1 _ rfl
-  · exact fun φ => divMod_cons_fresh (mp.div_mod φ) hfresh
-      (ConLeche.not_mem_natOpNames_of hop).2 _ rfl
-  · exact heq _ rfl
-  · exact fun φ => recRules_cons_fresh mp hfresh hnotrec _ rfl φ
-  · exact reduceOps_cons_fresh mp.reduce_ops hfresh hred _ rfl
-  · -- `tower_ok` (task #175 wiring W5): no tower entry is a basis cons
-    exact fun φ => towerOk_cons_fresh mp hfresh _ rfl φ
+theorem EnvModel.basisCons_M (K : ConsTransport V) (m : EnvModel V env)
+    {c₀ : ConstantInfo} (A : List Nat → V) (hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh
+      heq hrec) :
+    (EnvModel.basisCons K m (c₀ := c₀) A hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh
+      heq hrec).M = MWith m.M c₀.name A := rfl
 
-/-- **The P step at a basis cons, both varying rows open.**  The `Nat`
-block needs this: its first three conses *are* the three names
-`nat_heads`'s guard reads, so `natHeads_cons_offNat` is unavailable at
-every one of them, and `Nat.rec` owes a `rec_rules` row besides.  Five
-rows still collapse. -/
-theorem declStep_preserves_of_basis_cons_gen (mp : EnvModelM V env)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hfresh : env.find? c₀.name = none)
-    (hop : natOpName c₀.name = false)
-    (hnotdefn : ∀ cv v hint, c₀ ≠ .defnInfo cv v hint)
-    (hnEq : eqName ≠ c₀.name)
-    (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨
-      c₀.name ∉ ConLeche.reduceOpNames)
-    (hh : ConsHead env c₀ A)
-    (hAparams : ∀ ψ₁ ψ₂ : Name → Nat,
-      (∀ p ∈ c₀.toConstantVal.levelParams, ψ₁ p = ψ₂ p) →
-      A ψ₁ = A ψ₂)
-    (hAok : ∀ (ψ : Name → Nat) (ρ : Nat → V), WellDenoted V ρ (A ψ))
-    (htyReads : ∀ ψ : Name → Nat,
-      ∃ ta : Term,
-        denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta)
-    (htyOk : ∀ (ψ : Name → Nat) (ta : Term),
-      denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta →
-      ∀ ρ : Nat → V, WellDenotedTy V ρ ta)
-    (hmemNew : ∀ (ψ : Name → Nat) (ta : Term),
-      denote (acvalWith mp.base2.acval c₀.name A)
-          ⟨c₀ :: env.consts, env.tables⟩ ψ 0 c₀.toConstantVal.type = some ta →
-      ∀ ρ : Nat → V, interp V ρ (A ψ) ∈ˢ interp V ρ ta)
-    (hnh : ∀ m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩,
-      m₂.acval = acvalWith mp.base2.acval c₀.name A →
-      ∀ φ : Name → Nat, NatHeads m₂ φ)
-    (hrec : ∀ m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩,
-      m₂.acval = acvalWith mp.base2.acval c₀.name A →
-      ∀ φ : Name → Nat, RecRules m₂ φ) :
-    ∃ mp' : EnvModelM V ⟨c₀ :: env.consts, env.tables⟩,
-      mp'.base2.acval = acvalWith mp.base2.acval c₀.name A := by
-  refine declStep_preserves_of_cons mp (c₀ := c₀) (A := A) hfresh
-    hh hAparams hAok htyReads htyOk hmemNew
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · intro _ψ cv2 value2 hmem
-    obtain ⟨hint2, hdt⟩ := hmem
-    exact absurd hdt.symm (hnotdefn cv2 value2 hint2)
-  · exact fun φ => hnh _ rfl φ
-  · exact fun φ => natOps_cons_fresh mp (mp.nat_ops φ) hfresh
-      (ConLeche.not_mem_natOpNames_of hop).1 _ rfl
-  · exact fun φ => divMod_cons_fresh (mp.div_mod φ) hfresh
-      (ConLeche.not_mem_natOpNames_of hop).2 _ rfl
-  · exact eqLaw_cons_fresh mp.eq_law hnEq _ rfl
-  · exact fun φ => hrec _ rfl φ
-  · exact reduceOps_cons_fresh mp.reduce_ops hfresh hred _ rfl
-  · -- `tower_ok` (task #175 wiring W5): no tower entry is a basis cons
-    exact fun φ => towerOk_cons_fresh mp hfresh _ rfl φ
+theorem EnvModel.basisCons_lfpBlocks (K : ConsTransport V) (m : EnvModel V env)
+    {c₀ : ConstantInfo} (A : List Nat → V) (hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh
+      heq hrec) :
+    (EnvModel.basisCons K m (c₀ := c₀) A hfresh hwf hop hnotdefn hred hctors hpin hty hctor hnh
+      heq hrec).lfpBlocks = m.lfpBlocks := rfl
 
 end ConLeche.Model

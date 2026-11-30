@@ -122,8 +122,8 @@ def readFailed {μ : Type → Type} [CheckerIO μ] (modeTag label : String) :
   | (.notImplemented what, _) => do
     diagLine s!"con-leche: declined: {what} ({modeTag})"
     return 2
-  | (.invalid what, _) => do
-    diagLine s!"con-leche: invalid: {what} ({modeTag})"
+  | (.invalid what, line) => do
+    diagLine s!"con-leche: invalid: {label}:{line}: {what} ({modeTag})"
     return 1
   | (.internal msg, line) => do
     diagLine s!"con-leche: {label}:{line}: {msg}"

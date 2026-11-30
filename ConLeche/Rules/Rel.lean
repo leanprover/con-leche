@@ -80,7 +80,7 @@ The bridge `run ⇒ derivation` is `ConLeche/Verify/Rules/*`; the
 soundness `derivation ⇒ P currency` is `ConLeche/Model/Rules/*`.  This
 module and its siblings under `ConLeche/Rules/` import the checker's
 *definitions* (`Kernel/CoreDefs`: the fuel-free, monad-free helpers
-the rules name) and never the bodies, the fueled entry points or the
+the rules name) and never the bodies, the knot's entry points or the
 knot — `tests/layering.sh`'s rules clause is the fence.
 -/
 

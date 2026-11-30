@@ -1,13 +1,12 @@
 module
 
-public import ConLeche.Verify.InferIOLeaves
+public import ConLeche.Verify.InferLeaves
 public import ConLeche.Verify.Inductives.PosDeriv
 import ConLeche.Verify.Inductives.UniformOcc
 import ConLeche.Verify.EnvGuards
-import ConLeche.Verify.Knot
 public import ConLeche.Kernel.Inductives.BlockTail
 
-public import ConLeche.Verify.IotaReduct
+import ConLeche.Verify.IotaReduct
 public section
 
 /-!
@@ -29,7 +28,7 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {mode : CheckMode} {eager : Bool}
 
 open Expr
 
@@ -266,190 +265,16 @@ theorem litToCtorIfNat_occDeep {env : Env} {names : List Name}
   | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => exact he
 
-/-- The fast-path reducts: a literal, or a `Bool` constructor from
-`Nat.beq`/`Nat.ble`. -/
-theorem natOpResult_const {c : Name} {a b : Nat} {bn : Name}
-    (h : natOpResult c a b = some (.const bn [])) :
-    (c = natBeqName ∨ c = natBleName) ∧ (bn = boolTrueName ∨ bn = boolFalseName) := by
-  unfold natOpResult at h
-  by_cases h0 : c = natPredName
-  · rw [ite_eq_left h0] at h; simp at h
-  rw [ite_eq_right h0] at h
-  by_cases h1 : c = natAddName
-  · rw [ite_eq_left h1] at h; simp at h
-  rw [ite_eq_right h1] at h
-  by_cases h2 : c = natSubName
-  · rw [ite_eq_left h2] at h; simp at h
-  rw [ite_eq_right h2] at h
-  by_cases h3 : c = natMulName
-  · rw [ite_eq_left h3] at h; simp at h
-  rw [ite_eq_right h3] at h
-  by_cases h4 : c = natPowName
-  · rw [ite_eq_left h4] at h; simp at h
-  rw [ite_eq_right h4] at h
-  by_cases h5 : c = natDivName
-  · rw [ite_eq_left h5] at h; simp at h
-  rw [ite_eq_right h5] at h
-  by_cases h6 : c = natModName
-  · rw [ite_eq_left h6] at h; simp at h
-  rw [ite_eq_right h6] at h
-  by_cases h7 : c = natGcdName
-  · rw [ite_eq_left h7] at h; simp at h
-  rw [ite_eq_right h7] at h
-  by_cases h8 : c = natLandName
-  · rw [ite_eq_left h8] at h; simp at h
-  rw [ite_eq_right h8] at h
-  by_cases h9 : c = natLorName
-  · rw [ite_eq_left h9] at h; simp at h
-  rw [ite_eq_right h9] at h
-  by_cases h10 : c = natXorName
-  · rw [ite_eq_left h10] at h; simp at h
-  rw [ite_eq_right h10] at h
-  by_cases h11 : c = natShiftLeftName
-  · rw [ite_eq_left h11] at h; simp at h
-  rw [ite_eq_right h11] at h
-  by_cases h12 : c = natShiftRightName
-  · rw [ite_eq_left h12] at h; simp at h
-  rw [ite_eq_right h12] at h
-  by_cases hb : c = natBeqName
-  · rw [ite_eq_left hb] at h
-    simp only [Option.some.injEq, Expr.const.injEq] at h
-    refine ⟨Or.inl hb, ?_⟩
-    split at h <;> simp_all
-  rw [ite_eq_right hb] at h
-  by_cases hl : c = natBleName
-  · rw [ite_eq_left hl] at h
-    simp only [Option.some.injEq, Expr.const.injEq] at h
-    refine ⟨Or.inr hl, ?_⟩
-    split at h <;> simp_all
-  rw [ite_eq_right hl] at h
-  exact nomatch h
-
-/-- Literal acceleration's reducts, precisely: a literal, or a `Bool`
-constructor. -/
-theorem reduceNat_inv_bool {env : Env} {fuel d : Nat} {e e₂ : Expr}
-    (h : reduceNatFueled mode false env fuel d e = .ok (some e₂)) :
-    (∃ n, e₂ = .lit (.natVal n)) ∨
-    (∃ bn, e₂ = .const bn [] ∧ (bn = boolTrueName ∨ bn = boolFalseName)) := by
-  dsimp only [reduceNatFueled] at h
-  revert h
-  match e with
-  | .app (.const c []) a => ?_
-  | .app (.app (.const c []) a) b => ?_
-  | .bvar _ | .fvar _ _ | .sort _ | .lam _ _ | .forallE _ _
-  | .letE _ _ _ | .lit _ | .proj _ _ _ | .const _ _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  | .app (.bvar _) _ | .app (.fvar _ _) _ | .app (.sort _) _
-  | .app (.lam _ _) _ | .app (.forallE _ _) _
-  | .app (.letE _ _ _) _ | .app (.lit _) _ | .app (.proj _ _ _) _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  | .app (.const c (_ :: _)) _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  | .app (.app (.bvar _) _) _ | .app (.app (.fvar _ _) _) _
-  | .app (.app (.sort _) _) _ | .app (.app (.app _ _) _) _
-  | .app (.app (.lam _ _) _) _ | .app (.app (.forallE _ _) _) _
-  | .app (.app (.letE _ _ _) _) _ | .app (.app (.lit _) _) _
-  | .app (.app (.proj _ _ _) _) _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  | .app (.app (.const c (_ :: _)) _) _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  · intro h
-    simp only [reduceNat, Bind.bind, Except.bind, whnf_def] at h
-    revert h
-    split
-    · intro h
-      revert h
-      cases hw0 : whnf mode false env fuel d a with
-      | error err => intro h; exact nomatch h
-      | ok a0 =>
-      intro h
-      dsimp only at h
-      revert h
-      match rawNatLit? a0 with
-      | some n =>
-        intro h
-        simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
-        exact Or.inl ⟨n + 1, h.symm⟩
-      | none => intro h; simp [pure, Except.pure] at h
-    · intro h; simp [pure, Except.pure] at h
-  · intro h
-    simp only [reduceNat, Bind.bind, Except.bind, whnf_def] at h
-    revert h
-    split
-    · rename_i hcond
-      intro h
-      revert h
-      cases hw1 : whnf mode false env fuel d a with
-      | error err => intro h; exact nomatch h
-      | ok a' =>
-      intro h
-      dsimp only at h
-      revert h
-      match rawNatLit? a' with
-      | none => intro h; simp [pure, Except.pure] at h
-      | some n₁ =>
-        intro h
-        revert h
-        cases hw2 : whnf mode false env fuel d b with
-        | error err => intro h; exact nomatch h
-        | ok b' =>
-        intro h
-        dsimp only at h
-        revert h
-        match rawNatLit? b' with
-        | some n₂ =>
-          intro h
-          dsimp only at h
-          cases hres : natOpResult c n₁ n₂ with
-          | none => rw [hres] at h; simp [pure, Except.pure] at h
-          | some r =>
-            rw [hres] at h
-            simp only [pure, Except.pure, Except.ok.injEq,
-              Option.some.injEq] at h
-            subst h
-            rcases natOpResult_shape hres with hl | ⟨bn, rfl⟩
-            · exact Or.inl hl
-            · obtain ⟨-, hb⟩ := natOpResult_const hres
-              exact Or.inr ⟨bn, rfl, hb⟩
-        | none => intro h; simp [pure, Except.pure] at h
-    · intro h; simp [pure, Except.pure] at h
-
 /-! ## The reduction steps -/
 
 /-- Unfolding a (non-member) definition at the head. -/
 theorem unfoldDefinition_occDeep {env : Env} {names : List Name}
     (hN : WhnfNamesFree env names) {e e₂ : Expr} (h : unfoldDefinition env e = some e₂)
     (he : e.occDeep names = false) : e₂.occDeep names = false := by
-  unfold unfoldDefinition at h
-  revert h
-  match hfn : e.getAppFn with
-  | .const n us => ?_
-  | .bvar _ | .fvar _ _ | .sort _ | .app _ _ | .lam _ _
-  | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ =>
-    intro h; exact nomatch h
-  intro h
-  dsimp only at h
-  revert h
-  match hf : env.find? n with
-  | none => intro h; exact nomatch h
-  | some (.axiomInfo _) => intro h; exact nomatch h
-  | some (.thmInfo _) => intro h; exact nomatch h
-  | some (.indInfo _ _) => intro h; exact nomatch h
-  | some (.ctorInfo _ _ _ _) => intro h; exact nomatch h
-  | some (.recInfo _ _ _ _ _) => intro h; exact nomatch h
-  | some (.defnInfo cv value hint) => ?_
-  intro h
-  dsimp only at h
-  revert h
-  split
-  · intro h
-    simp only [Option.some.injEq] at h
-    subst h
-    have hn := Expr.not_mem_of_getAppFn he hfn
-    refine Expr.occDeep_mkAppN ?_ (Expr.occDeep_getAppArgs he)
-    rw [Expr.occDeep_instantiateLevelParams]
-    exact hN.2.1 n cv value hint hf hn
-  · intro h; exact nomatch h
+  obtain ⟨n, us, cv, v, hint, hfn, hf, rfl⟩ := unfoldDefinition_inv h
+  refine Expr.occDeep_mkAppN ?_ (Expr.occDeep_getAppArgs he)
+  rw [Expr.occDeep_instantiateLevelParams]
+  exact hN.2.1 n cv v hint hf (Expr.not_mem_of_getAppFn he hfn)
 
 /-- The η-rescue's fabricated fields. -/
 theorem etaFabArgsE_occDeep {names : List Name} {T : Name}
@@ -471,15 +296,15 @@ applications: the heads are stored constructors or a non-member
 structure's η family, the arguments come from the major and its
 (member-free) inferred type. -/
 theorem majorToCtor_occDeep {env : Env} {names : List Name}
-    (hN : WhnfNamesFree env names) {fuel d : Nat}
-    (hW : ∀ {e w : Expr}, whnf mode false env fuel d e = .ok w →
+    (hN : WhnfNamesFree env names) {r : CoreFns} {d : Nat}
+    (hW : ∀ {e w : Expr}, r.whnf d e = .ok w →
       e.occDeep names = false → w.occDeep names = false)
-    (hI : ∀ {e t : Expr}, inferTypeIO mode false env fuel d e = .ok t →
+    (hI : ∀ {e t : Expr}, r.inferIO d e = .ok t →
       e.occDeep names = false → t.occDeep names = false)
     {recName : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (_hrec : env.find? recName = some (.recInfo cv mI rP isK rules)) (_hrn : recName ∉ names)
     {major major' : Expr}
-    (h : majorToCtorFueled mode false env fuel d recName isK rules major = .ok major')
+    (h : majorToCtor mode r env d recName isK rules major = .ok major')
     (hm : major.occDeep names = false) : major'.occDeep names = false := by
   rcases majorToCtor_inv h with rfl | ⟨-, -, -, rl, cvj, cnP, cnF, tmaj₀, tmaj, T, ust,
       cvT, caps, hrules, hfc, hfT, hinf, hwt, -, hcase⟩
@@ -518,333 +343,79 @@ theorem projEntry_typeAt_occDeep {env : Env} {names : List Name}
     · rcases List.mem_singleton.mp ha with rfl
       exact hpe
 
-/-- The io slot inherits preservation from the io lane. -/
-theorem inferTypeIO_occDeep_of {env : Env} {names : List Name} {fuel : Nat}
-    (hIO : ∀ {d : Nat} {e t : Expr}, inferTypeCoreIO mode false env fuel d e = .ok t →
-      e.occDeep names = false → t.occDeep names = false)
-    {d : Nat} {e t : Expr} (h : inferTypeIO mode false env fuel d e = .ok t)
-    (he : e.occDeep names = false) : t.occDeep names = false := by
-  rw [inferTypeIO_on] at h; exact hIO h he
+/-- "Names no member" is closed under the reduction operations. -/
+theorem occDeep_reduceOps {env : Env} {names : List Name} (hN : WhnfNamesFree env names) :
+    ReduceOps env (fun (_ : Unit) _ e => e.occDeep names = false) where
+  zeta h := by
+    simp only [Expr.occDeep, Bool.or_eq_false_iff] at h
+    exact Expr.occDeep_instantiate1 h.1.2 _ 0 h.2
+  appFn h := by simp only [Expr.occDeep, Bool.or_eq_false_iff] at h; exact h.1
+  appCongr h hf := by
+    simp only [Expr.occDeep, Bool.or_eq_false_iff] at h ⊢; exact ⟨hf, h.2⟩
+  beta h := by
+    simp only [Expr.occDeep, Bool.or_eq_false_iff] at h
+    exact Expr.occDeep_instantiate1 h.2 _ 0 h.1.2
+  args h := Expr.occDeep_getAppArgs h
+  iota h hfn hfc hrl _ _ hv := by
+    rw [RecRule.iotaReduct_eq_instSpine]
+    refine Expr.occDeep_instSpine _ ?_ hv
+    rw [Expr.occDeep_instantiateLevelParams]
+    exact Expr.occDeep_lamBody _
+      (hN.2.2.1 _ _ _ _ _ _ hfc (Expr.not_mem_of_getAppFn h hfn) _ hrl)
+  litCtor h := litToCtorIfNat_occDeep hN h
+  strCtor s hs := strLitToConstructor_occDeep hN hs s
+  projSub h := by simpa [Expr.occDeep] using h
+  natLit _ := rfl
+  boolLit _ hbn := by
+    rcases hbn with rfl | rfl
+    · exact Expr.occDeep_const hN.2.2.2.2.2.2.2.1
+    · exact Expr.occDeep_const hN.2.2.2.2.2.2.2.2
+  delta hu h := unfoldDefinition_occDeep hN hu h
 
-set_option maxRecDepth 2048 in
-set_option maxHeartbeats 1600000 in
+/-- "Names no member" is closed under the type rules. -/
+theorem occDeep_inferOps {env : Env} {names : List Name} (hN : WhnfNamesFree env names) :
+    InferOps env (fun (_ : Unit) _ e => e.occDeep names = false) where
+  sort _ := rfl
+  fvar h _ := by simpa [Expr.occDeep] using h
+  const h hf := by
+    rw [Expr.occDeep_instantiateLevelParams]
+    exact hN.1 _ _ hf (by simpa [Expr.occDeep] using h)
+  natType hs := Expr.occDeep_const (hN.2.2.2.2.2.1 hs).1
+  strType hs := Expr.occDeep_const (hN.2.2.2.2.2.2.1 hs).1
+  lam {_ d ty body bt} h ih := by
+    simp only [Expr.occDeep, Bool.or_eq_false_iff] at h ⊢
+    exact ⟨h.1, Expr.occDeep_abstract1 d bt 0 (ih () (Expr.occDeep_instantiate1 (v := .fvar d ty)
+      (by simpa [Expr.occDeep] using h.1) body 0 h.2))⟩
+  piInst h hpi := by
+    simp only [Expr.occDeep, Bool.or_eq_false_iff] at h hpi
+    exact Expr.occDeep_instantiate1 h.2 _ 0 hpi.2
+  projType h hfp hlen hargs :=
+    projEntry_typeAt_occDeep hN hfp _ hlen hargs (by simpa [Expr.occDeep] using h)
+
 /-- **Reduction and inference introduce no member constant** (annotations
-included): the joint fuel induction over `whnfCore`, `whnf`,
-`inferTypeCore` and the io lane `inferTypeCoreIO`. -/
+included): `knot_keeps` at "names no member". -/
 theorem whnfPres_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names) :
-    ∀ (fuel : Nat),
-      (∀ {c : Bool} {d : Nat} {e e' : Expr}, whnfCore mode false env fuel d e c = .ok e' →
-        e.occDeep names = false → e'.occDeep names = false) ∧
-      (∀ {d : Nat} {e e' : Expr}, whnf mode false env fuel d e = .ok e' →
-        e.occDeep names = false → e'.occDeep names = false) ∧
-      (∀ {d : Nat} {e t : Expr}, inferTypeCore mode false env fuel d e = .ok t →
-        e.occDeep names = false → t.occDeep names = false) ∧
-      (∀ {d : Nat} {e t : Expr}, inferTypeCoreIO mode false env fuel d e = .ok t →
-        e.occDeep names = false → t.occDeep names = false)
-  | 0 => ⟨(fun {_ _ _ _} h _ => nomatch h), (fun {_ _ _} h _ => nomatch h),
-      (fun {_ _ _} h _ => nomatch h), (fun {_ _ _} h _ => nomatch h)⟩
-  | fuel + 1 => by
-    obtain ⟨ihCore, ihLoop, ihInf, ihIO⟩ := whnfPres_occDeep hN fuel
-    have ihI : ∀ {d : Nat} {e t : Expr}, inferTypeIO mode false env fuel d e = .ok t →
-        e.occDeep names = false → t.occDeep names = false :=
-      fun h he => inferTypeIO_occDeep_of ihIO h he
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · -- whnfCore
-      intro c d e e' h he
-      cases e with
-      | sort u =>
-        rw [whnfCore_succ] at h
-        simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-        exact h ▸ he
-      | fvar idx ty =>
-        rw [whnfCore_succ] at h
-        simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-        exact h ▸ he
-      | forallE ty body =>
-        rw [whnfCore_succ] at h
-        simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-        exact h ▸ he
-      | lam ty body =>
-        rw [whnfCore_succ] at h
-        simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-        exact h ▸ he
-      | const n ws =>
-        rw [whnfCore_succ] at h
-        simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-        exact h ▸ he
-      | lit l0 =>
-        rw [whnfCore_succ] at h
-        simp only [whnfCoreBody, pure, Except.pure, Except.ok.injEq] at h
-        exact h ▸ he
-      | bvar i =>
-        rw [whnfCore_succ] at h
-        simp [whnfCoreBody, throw, throwThe, MonadExceptOf.throw] at h
-      | letE tt vv bb =>
-        simp only [Expr.occDeep, Bool.or_eq_false_iff] at he
-        exact ihCore (whnfCore_letE_inv h) (Expr.occDeep_instantiate1 he.1.2 bb 0 he.2)
-      | app f a =>
-        simp only [Expr.occDeep, Bool.or_eq_false_iff] at he
-        obtain ⟨f', hwf, hcase⟩ := whnf_app_inv h
-        have hf' := ihCore hwf he.1
-        have happ : (Expr.app f' a).occDeep names = false := by
-          simp [Expr.occDeep, hf', he.2]
-        rcases hcase with ⟨ty, body, rfl, hbeta⟩ | ⟨e'', hio, hwe''⟩ | rfl
-        · simp only [Expr.occDeep, Bool.or_eq_false_iff] at hf'
-          exact ihCore hbeta (Expr.occDeep_instantiate1 he.2 body 0 hf'.2)
-        · obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj,
-            cvj, cnP, cnF, induct, r, hfn, hfc, hlen, -, hprep,
-            hmfn, hfj, hrule, hml, hlev, hpeq, hmcerts, -, rfl⟩ :=
-            iotaRec_inv hio
-          have hc : c ∉ names := Expr.not_mem_of_getAppFn happ hfn
-          have hmaj : major.occDeep names = false :=
-            prepareMajorFueled_ind hprep (fun x => x.occDeep names = false)
-              (fun hw' hx => ihLoop hw' hx)
-              (fun hl hx => by
-                rcases litMajorToCtorFueled_inv hl with rfl | ⟨s, -, hs, hred⟩
-                · exact litToCtorIfNat_occDeep hN hx
-                · exact ihLoop hred (strLitToConstructor_occDeep hN hs s))
-              (fun hs hx => majorToCtor_occDeep hN (fun hw hx' => ihLoop hw hx')
-                (fun hi hx' => ihI hi hx') hfc hc hs hx)
-              (Expr.occDeep_getAppArgs happ _ (getD_mem (by omega)))
-          rw [RecRule.iotaReduct_eq_instSpine] at hwe''
-          refine ihCore hwe'' (Expr.occDeep_instSpine _ ?_ ?_)
-          · rw [Expr.occDeep_instantiateLevelParams]
-            exact Expr.occDeep_lamBody _
-              (hN.2.2.1 _ _ _ _ _ _ hfc hc r (List.mem_of_find?_eq_some hrule))
-          · intro x hx
-            rcases List.mem_append.mp hx with hx | hx
-            · exact Expr.occDeep_getAppArgs happ _ (List.mem_of_mem_take hx)
-            · exact Expr.occDeep_getAppArgs hmaj _ (List.mem_of_mem_drop hx)
-        · exact happ
-      | proj sn i pe =>
-        simp only [Expr.occDeep] at he
-        obtain ⟨e₂, hst, hcase⟩ := whnf_proj_inv h
-        have h2 : e₂.occDeep names = false := by
-          rcases hst with ⟨-, hpe⟩ | ⟨-, hpe⟩
-          · exact ihCore hpe he
-          · exact ihLoop hpe he
-        rcases hcase with rfl | ⟨m, hr, hm⟩
-        · simpa [Expr.occDeep] using he
-        · exact ihCore hm (reduceProjCore_pres (fun x => x.occDeep names = false)
-            Expr.occDeep_getAppArgs ihLoop
-            (fun s hs => strLitToConstructor_occDeep hN hs s) hr h2)
-    · -- whnf: the loop's own step budget
-      have hloop : ∀ (n : Nat) {d : Nat} {e e' : Expr},
-          whnfLoop (pureFns mode false env fuel) env d n e = .ok e' →
-          e.occDeep names = false → e'.occDeep names = false := by
-        intro n
-        induction n with
-        | zero => intro _ _ _ h _; exact nomatch h
-        | succ n ihN =>
-          intro d e e' h he
-          obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
-          have h1 := ihCore hwc he
-          rcases hcase with ⟨e₂, hrn, hfin⟩ | ⟨-, e₂, hu, hcont⟩ | ⟨-, -, rfl⟩
-          · have h₂ : e₂.occDeep names = false := by
-              rcases reduceNat_inv_bool hrn with ⟨k, rfl⟩ | ⟨bn, rfl, hbn⟩
-              · rfl
-              · obtain ⟨ht, hf⟩ := hN.2.2.2.2.2.2.2
-                rcases hbn with rfl | rfl
-                · exact Expr.occDeep_const ht
-                · exact Expr.occDeep_const hf
-            rcases hfin with ⟨-, rfl⟩ | hcont
-            · exact h₂
-            · exact ihN hcont h₂
-          · exact ihN hcont (unfoldDefinition_occDeep hN hu h1)
-          · exact h1
-      intro d e e' h he
-      exact hloop whnfLoopFuel h he
-    · -- inferTypeCore
-      intro d e t h he
-      cases e with
-    | sort u =>
-      rw [inferTypeCore_succ] at h
-      simp only [inferBody, Bind.bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-      subst h; rfl
-    | fvar idx ty =>
-      rw [inferTypeCore_succ] at h
-      simp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      split
-      · intro h
-        simp only [Except.ok.injEq] at h
-        subst h
-        simpa [Expr.occDeep] using he
-      · intro h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
-    | const n ws =>
-      rw [inferTypeCore_succ] at h
-      simp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      cases hf : env.find? n with
-      | none => intro h; exact nomatch h
-      | some ci =>
-        intro h
-        dsimp only at h
-        revert h
-        split
-        · intro h
-          simp only [Except.ok.injEq] at h
-          subst h
-          rw [Expr.occDeep_instantiateLevelParams]
-          exact hN.1 n ci hf (by simpa [Expr.occDeep] using he)
-        · intro h; exact nomatch h
-    | lit l0 =>
-      rw [inferTypeCore_succ] at h
-      match l0, h with
-      | .natVal n, h => ?natCase
-      | .strVal s, h => ?strCase
-      case strCase =>
-        dsimp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-        revert h
-        split
-        case isFalse =>
-          intro h
-          simp [throw, throwThe, MonadExceptOf.throw] at h
-        case isTrue hs =>
-          intro h
-          simp only [Except.ok.injEq] at h
-          subst h
-          exact Expr.occDeep_const (hN.2.2.2.2.2.2.1 hs).1
-      case natCase =>
-        dsimp only [inferBody, Bind.bind, Except.bind, pure, Except.pure] at h
-        revert h
-        split
-        case isFalse =>
-          intro h
-          simp [throw, throwThe, MonadExceptOf.throw] at h
-        case isTrue hs =>
-          intro h
-          simp only [Except.ok.injEq] at h
-          subst h
-          exact Expr.occDeep_const (hN.2.2.2.2.2.1 hs).1
-    | forallE ty body =>
-      obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, -, rfl⟩ := inferTypeCore_forall_inv h
-      rfl
-    | lam ty body =>
-      obtain ⟨tty, u, bt, -, -, hbt, -, -, rfl⟩ := inferTypeCore_lam_inv h
-      simp only [Expr.occDeep, Bool.or_eq_false_iff] at he ⊢
-      have hbo := Expr.occDeep_instantiate1 (v := .fvar d ty) (by simpa [Expr.occDeep] using he.1)
-        body 0 he.2
-      exact ⟨he.1, Expr.occDeep_abstract1 d bt 0 (ihInf hbt hbo)⟩
-    | app f a =>
-      obtain ⟨tf, ty', body', htf, hwh, rfl, -⟩ := inferTypeCore_app_inv h
-      simp only [Expr.occDeep, Bool.or_eq_false_iff] at he
-      have hPi := ihLoop hwh (ihInf htf he.1)
-      simp only [Expr.occDeep, Bool.or_eq_false_iff] at hPi
-      exact Expr.occDeep_instantiate1 he.2 body' 0 hPi.2
-    | proj sn i pe =>
-      obtain ⟨tpe, te, T, us, entry, hte, hwt, hfn, hfp, hlen,
-        hus, -, rfl, -⟩ := inferTypeCore_proj_inv h
-      simp only [Expr.occDeep] at he
-      have hte' := ihLoop hwt (ihInf hte he)
-      exact projEntry_typeAt_occDeep hN hfp us hlen (Expr.occDeep_getAppArgs hte') he
-    | bvar i =>
-      rw [inferTypeCore_succ] at h
-      simp [inferBody, throw, throwThe, MonadExceptOf.throw] at h
-    | letE t' v' b' =>
-      obtain ⟨-, -, -, -, -, -, -, hb⟩ := inferTypeCore_letE_inv h
-      simp only [Expr.occDeep, Bool.or_eq_false_iff] at he
-      exact ihInf hb (Expr.occDeep_instantiate1 he.1.2 b' 0 he.2)
-    · -- inferTypeCoreIO
-      intro d e t h he
-      cases e with
-    | sort u =>
-      rw [inferTypeCoreIO_succ] at h
-      simp only [inferBodyIO, Bind.bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-      subst h; rfl
-    | fvar idx ty =>
-      rw [inferTypeCoreIO_succ] at h
-      simp only [inferBodyIO, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      split
-      · intro h
-        simp only [Except.ok.injEq] at h
-        subst h
-        simpa [Expr.occDeep] using he
-      · intro h
-        simp [throw, throwThe, MonadExceptOf.throw] at h
-    | const n ws =>
-      rw [inferTypeCoreIO_succ] at h
-      simp only [inferBodyIO, Bind.bind, Except.bind, pure, Except.pure] at h
-      revert h
-      cases hf : env.find? n with
-      | none => intro h; exact nomatch h
-      | some ci =>
-        intro h
-        dsimp only at h
-        revert h
-        split
-        · intro h
-          simp only [Except.ok.injEq] at h
-          subst h
-          rw [Expr.occDeep_instantiateLevelParams]
-          exact hN.1 n ci hf (by simpa [Expr.occDeep] using he)
-        · intro h; exact nomatch h
-    | lit l0 =>
-      rw [inferTypeCoreIO_succ] at h
-      match l0, h with
-      | .natVal n, h => ?natCase
-      | .strVal s, h => ?strCase
-      case strCase =>
-        dsimp only [inferBodyIO, Bind.bind, Except.bind, pure, Except.pure] at h
-        revert h
-        split
-        case isFalse =>
-          intro h
-          simp [throw, throwThe, MonadExceptOf.throw] at h
-        case isTrue hs =>
-          intro h
-          simp only [Except.ok.injEq] at h
-          subst h
-          exact Expr.occDeep_const (hN.2.2.2.2.2.2.1 hs).1
-      case natCase =>
-        dsimp only [inferBodyIO, Bind.bind, Except.bind, pure, Except.pure] at h
-        revert h
-        split
-        case isFalse =>
-          intro h
-          simp [throw, throwThe, MonadExceptOf.throw] at h
-        case isTrue hs =>
-          intro h
-          simp only [Except.ok.injEq] at h
-          subst h
-          exact Expr.occDeep_const (hN.2.2.2.2.2.1 hs).1
-    | forallE ty body =>
-      obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, -, rfl⟩ := inferTypeCoreIO_forall_inv h
-      rfl
-    | lam ty body =>
-      obtain ⟨bt, hbt, -, -, rfl⟩ := inferTypeCoreIO_lam_inv h
-      simp only [Expr.occDeep, Bool.or_eq_false_iff] at he ⊢
-      have hbo := Expr.occDeep_instantiate1 (v := .fvar d ty) (by simpa [Expr.occDeep] using he.1)
-        body 0 he.2
-      exact ⟨he.1, Expr.occDeep_abstract1 d bt 0 (ihIO hbt hbo)⟩
-    | app f a =>
-      obtain ⟨tf, ty', body', htf, hwh, rfl, -⟩ := inferTypeCoreIO_app_inv h
-      simp only [Expr.occDeep, Bool.or_eq_false_iff] at he
-      have hPi := ihLoop hwh (ihIO htf he.1)
-      simp only [Expr.occDeep, Bool.or_eq_false_iff] at hPi
-      exact Expr.occDeep_instantiate1 he.2 body' 0 hPi.2
-    | proj sn i pe =>
-      obtain ⟨tpe, te, T, us, entry, hte, hwt, hfn, hfp, hlen,
-        hus, -, rfl, -⟩ := inferTypeCoreIO_proj_inv h
-      simp only [Expr.occDeep] at he
-      have hte' := ihLoop hwt (ihIO hte he)
-      exact projEntry_typeAt_occDeep hN hfp us hlen (Expr.occDeep_getAppArgs hte') he
-    | bvar i =>
-      rw [inferTypeCoreIO_succ] at h
-      simp [inferBodyIO, Bind.bind, Except.bind, pure,
-        Except.pure, throw, throwThe, MonadExceptOf.throw] at h
-    | letE t' v' b' =>
-      simp only [Expr.occDeep, Bool.or_eq_false_iff] at he
-      exact ihIO (inferTypeCoreIO_letE_inv h) (Expr.occDeep_instantiate1 he.1.2 b' 0 he.2)
+    (∀ {c : Bool} {d : Nat} {e e' : Expr}, whnfCore mode eager env d e c = .ok e' →
+      e.occDeep names = false → e'.occDeep names = false) ∧
+    (∀ {d : Nat} {e e' : Expr}, whnf mode eager env d e = .ok e' →
+      e.occDeep names = false → e'.occDeep names = false) ∧
+    (∀ {d : Nat} {e t : Expr}, inferTypeCore mode eager env d e = .ok t →
+      e.occDeep names = false → t.occDeep names = false) ∧
+    (∀ {d : Nat} {e t : Expr}, inferTypeIO mode eager env d e = .ok t →
+      e.occDeep names = false → t.occDeep names = false) := by
+  have h := knot_keeps (mode := mode) (eager := eager) (occDeep_reduceOps hN) (occDeep_inferOps hN)
+    fun _ hW hI _ _ _ _ _ _ _ _ _ _ _ _ he hfn hfc hs hm =>
+      majorToCtor_occDeep hN (fun h hx => hW h (i := ()) hx) (fun h hx => hI h (i := ()) hx) hfc
+        (Expr.not_mem_of_getAppFn he hfn) hs hm
+  exact ⟨fun hx => h.1 _ hx (i := ()), fun hx => h.2.1 hx (i := ()),
+    fun hx => h.2.2.1 hx (i := ()), fun hx => h.2.2.2 hx (i := ())⟩
 
 /-- **Part 1: `whnf` introduces no member constant** (annotations
 included). -/
 theorem whnf_occDeep {env : Env} {names : List Name} (hN : WhnfNamesFree env names)
-    (fuel : Nat) {d : Nat} {e w : Expr} (h : whnf mode false env fuel d e = .ok w)
+    {d : Nat} {e w : Expr} (h : whnf mode eager env d e = .ok w)
     (he : e.occDeep names = false) : w.occDeep names = false :=
-  (whnfPres_occDeep hN fuel).2.1 h he
+  (whnfPres_occDeep hN).2.1 h he
 
 /-! ## Part 2: the walk's normal form -/
 
@@ -860,25 +431,25 @@ frame, constructor-list and seed judgments contribute no output. -/
 
 /-- **Every judgment of the positivity derivation keeps member constants
 out of its normal form.** -/
-theorem posD_nfFree {env : Env} {ctx : NestCtx} {F : Nat}
+theorem posD_nfFree {env : Env} {ctx : NestCtx}
     (hN : WhnfNamesFree env ctx.names) {j : PosJ} {ts : List PosTree}
-    (hd : PosD (fueledOps mode F) env ctx j ts) : j.NfFree ctx.names := by
+    (hd : PosD (pureOps mode) env ctx j ts) : j.NfFree ctx.names := by
   induction hd with
   | const hw _ =>
     intro he
     split
-    · exact whnf_occDeep hN F hw he
+    · exact whnf_occDeep hN hw he
     · exact he
   | pi hw _ _ _ ihb =>
     intro he
-    have hw' := whnf_occDeep hN F hw he
+    have hw' := whnf_occDeep hN hw he
     simp only [Expr.occDeep, Bool.or_eq_false_iff] at hw' ⊢
     refine ⟨hw'.1, Expr.occDeep_abstract1 _ _ 0 (ihb ?_)⟩
     exact Expr.occDeep_instantiate1 (by simpa [Expr.occDeep] using hw'.1) _ 0 hw'.2
-  | hole hw => intro he; exact whnf_occDeep hN F hw he
-  | frameHole hw => intro he; exact whnf_occDeep hN F hw he
-  | contNew hw => intro he; exact whnf_occDeep hN F hw he
-  | contHit hw => intro he; exact whnf_occDeep hN F hw he
+  | hole hw => intro he; exact whnf_occDeep hN hw he
+  | frameHole hw => intro he; exact whnf_occDeep hN hw he
+  | contNew hw => intro he; exact whnf_occDeep hN hw he
+  | contHit hw => intro he; exact whnf_occDeep hN hw he
   | frame => trivial
   | ctorsNil => trivial
   | ctorsCons => trivial
@@ -908,10 +479,10 @@ theorem closeTelescope_occDeep {names : List Name} :
 
 /-- **Part 2: a member constructor's walked normal form names no member
 constant** (annotations included), when its crest names none. -/
-theorem memberCtorD_occDeep {env : Env} {ctx : NestCtx} {F nF : Nat} {crest : Expr}
+theorem memberCtorD_occDeep {env : Env} {ctx : NestCtx} {nF : Nat} {crest : Expr}
     {ks : List NestFieldKind} {tyN : Expr} {ts : List PosTree}
     (hN : WhnfNamesFree env ctx.names)
-    (hd : MemberCtorD (fueledOps mode F) env ctx nF crest ks tyN ts)
+    (hd : MemberCtorD (pureOps mode) env ctx nF crest ks tyN ts)
     (hcrest : crest.occDeep ctx.names = false) :
     tyN.occDeep ctx.names = false := by
   obtain ⟨nds, cur, ht, rfl, -⟩ := hd
@@ -919,10 +490,10 @@ theorem memberCtorD_occDeep {env : Env} {ctx : NestCtx} {F nF : Nat} {crest : Ex
   exact closeTelescope_occDeep nds _ hnds hcur
 
 /-- Part 2, at the positivity walk's own occurrence test. -/
-theorem memberCtorD_nestOcc_zero {env : Env} {ctx : NestCtx} {F nF : Nat} {crest : Expr}
+theorem memberCtorD_nestOcc_zero {env : Env} {ctx : NestCtx} {nF : Nat} {crest : Expr}
     {ks : List NestFieldKind} {tyN : Expr} {ts : List PosTree}
     (hN : WhnfNamesFree env ctx.names)
-    (hd : MemberCtorD (fueledOps mode F) env ctx nF crest ks tyN ts)
+    (hd : MemberCtorD (pureOps mode) env ctx nF crest ks tyN ts)
     (hcrest : crest.occDeep ctx.names = false) :
     tyN.nestOcc ctx.names 0 0 = false :=
   Expr.nestOcc_zero_of_occDeep _ (memberCtorD_occDeep hN hd hcrest)

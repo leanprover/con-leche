@@ -10,36 +10,36 @@
 == ConLeche/Driver/Cli.lean#L131
    131  def helpText : String := String.intercalate "\n" [
 
-== ConLeche/Driver/CheckMain.lean#L37
-    37    | .notImplemented _ => 2
+== ConLeche/Driver/CheckMain.lean#L39
+    39    | .notImplemented _ => 2
 
-== ConLeche/IsModel.lean#L212-L213
-   212  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   213      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L216-L217
+   216  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
+   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
 
-== ConLeche/IsModel.lean#L201-L202
-   201  def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
-   202    ∀ vals : List Nat, vals.length = c.toConstantVal.levelParams.length →
+== ConLeche/IsModel.lean#L205-L206
+   205  It reads `c` alone. -/
+   206  def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
 
-== ConLeche/IsModel.lean#L160-L168
-   160  def Declaration.constants : Declaration → List ConstantInfo
-   161    | .axiomDecl cv =>
-   162      if cv.name = quotSoundName then [quotAt .sound cv]
-   163      else if cv.name = sorryAxName then []
-   164      else [.axiomInfo cv]
-   165    | .defnDecl cv v hint => if usesSorry v then [.axiomInfo cv] else [.defnInfo cv v hint]
-   166    | .thmDecl cv _ => [.thmInfo cv]
-   167    | .opaqueDecl cv _ => [.axiomInfo cv]
-   168    | .quotDecl k cv => [quotAt k cv]
+== ConLeche/IsModel.lean#L164-L172
+   164    there. -/
+   165  def Declaration.constants : Declaration → List ConstantInfo
+   166    | .axiomDecl cv =>
+   167      if cv.name = quotSoundName then [quotAt .sound cv]
+   168      else if cv.name = sorryAxName then []
+   169      else [.axiomInfo cv]
+   170    | .defnDecl cv v hint => if usesSorry v then [.axiomInfo cv] else [.defnInfo cv v hint]
+   171    | .thmDecl cv _ => [.thmInfo cv]
+   172    | .opaqueDecl cv _ => [.axiomInfo cv]
 
-== ConLeche/IsModel.lean#L189-L191
-   189  def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   190      (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
-   191    ∀ e, iotaEqOf cv mI rP i rl = some e → ∃ x, x ∈ˢ Expr.eval model φ ρ₀ e
+== ConLeche/IsModel.lean#L193-L195
+   193  is read: no constructor constant, no firing mode. -/
+   194  def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   195      (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
 
-== ConLeche/IsModel.lean#L128-L129
-   128  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) :
-   129      (BVarIdx → V) → Expr → V
+== ConLeche/IsModel.lean#L129-L130
+   129  /-- **The set a term denotes**: see the module docstring. -/
+   130  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
 
 == ConLeche/Semantics/IsModelBasis.lean#L44
     44  theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
@@ -78,27 +78,27 @@
    108    checkDeclsWith mode pins maxNatSize ds none
 
 == ConLeche/Model/PureChecker.lean#L31-L34
-    31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+    31  /-- **Every stream the checker accepts has a model in every set theory.** -/
+    32  theorem model_exists (V : Type w) [SetTheory V]
+    33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
+    34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
 
 == ConLeche/Model/StreamConsts.lean#L215-L220
-   215  theorem checkDecls_consts (V : Type w) [SetTheory V]
-   216      {ds : Array Declaration} {env : Env} (accepted : checkDecls .verified pins maxNatSize ds = .ok env)
-   217      {pd : Declaration} (hmem : pd ∈ ds) {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :
-   218      ∃ c, env.find? cv.name = some c ∧
-   219        c.toConstantVal.levelParams = cv.levelParams ∧
-   220        c.toConstantVal.type = cv.type := by
+   215        c.toConstantVal.levelParams = cv.levelParams ∧
+   216        c.toConstantVal.type = cv.type := by
+   217    obtain ⟨n, fe, run, rfl⟩ := checkDecls_run _ accepted
+   218    have hnd : NodupNames fe.env :=
+   219      (declsRun_chain _ run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
+   220    obtain ⟨c, hc, h1, h2, h3⟩ :=
 
 == ConLeche/Model/StreamConsts.lean#L84-L90
-    84  @[expose] def Declaration.Declares : Declaration → ConstantVal → Prop
-    85    | .defnDecl cv _ _, cv' => cv' = cv
-    86    | .thmDecl cv _, cv' => cv' = cv
-    87    | .opaqueDecl cv _, cv' => cv' = cv
-    88    | .axiomDecl cv, cv' => cv' = cv ∧ cv.name ≠ sorryAxName ∧ cv.name ≠ quotSoundName
-    89    | .indDecl _ _, _ => False
-    90    | .quotDecl _ _, _ => False
+    84    | .defnDecl cv _ _, cv' => cv' = cv
+    85    | .thmDecl cv _, cv' => cv' = cv
+    86    | .opaqueDecl cv _, cv' => cv' = cv
+    87    | .axiomDecl cv, cv' => cv' = cv ∧ cv.name ≠ sorryAxName ∧ cv.name ≠ quotSoundName
+    88    | .indDecl _ _, _ => False
+    89    | .quotDecl _ _, _ => False
+    90  
 
 == ConLeche/MainTheorem.lean#L63-L66
     63  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
@@ -106,12 +106,12 @@
     65      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     66        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Model/PureChecker.lean#L43-L47
-    43  theorem solution_model_exists (V : Type w) [SetTheory V]
-    44      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
-    45      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
-    46      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
-    47      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L123-L127
+   123  theorem solution_model_exists (V : Type w) [SetTheory V]
+   124      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
+   125      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
+   126      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
+   127      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/Cached/Decls.lean#L114-L116
    114  def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
@@ -191,20 +191,20 @@
    198      (hty : ci.type = .const falseName []) : False :=
 
 == ConLeche/Model/Modular/IsModel.lean#L55-L61
-    55  theorem modular_isModel (V : Type w) [SetTheory V]
-    56      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    57      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    58      ∃ model : Nat → Name → List Nat → V,
-    59        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    60        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    61          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+    55  /-- **A model of the instance, valued as the base off the stored names, is an environment
+    56  model**: its own environment model, carried to its values (`EnvModel.agree`) and re-valued off
+    57  the stored names (`EnvModel.normalize`). -/
+    58  theorem MMod.envModel {V : Type w} [SetTheory V] {E : XEnv} (m : MMod V E) :
+    59      ∃ mp : EnvModel V E.1, mp.M = Model.normM E.1 m.1 ∧ Model.OffBase E.1 mp.M := by
+    60    obtain ⟨-, mp, -, -, hag⟩ := m.2
+    61    have hM : Sem.AgreeOn E.1 mp.M m.1 := hag
 
 == tests/ConLecheTests/Axioms.lean#L126-L130
-   126  /--
-   127  info: 'ConLeche.main_json_model' depends on axioms: [propext, Classical.choice, Quot.sound]
-   128  -/
-   129  #guard_msgs in
-   130  #print axioms ConLeche.main_json_model
+   126  -/
+   127  #guard_msgs in
+   128  #print axioms ConLeche.main_no_False
+   129  
+   130  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
 
 == ConLeche/Frontend/CheckerIO.lean#L141
    141  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -219,13 +219,13 @@
    326        parseChunks [b] = .ok r ∧
    327        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
 
-== ConLeche/Driver/CheckMain.lean#L414-L419
-   414  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
-   415      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
-   416      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
-   417      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   418        Frontend.parseChunks [b] = .ok r ∧
-   419        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Driver/CheckMain.lean#L416-L421
+   416  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
+   417      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
+   418      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+   419      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   420        Frontend.parseChunks [b] = .ok r ∧
+   421        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Verify/Cached/StreamIndex.lean#L529-L533
    529  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
@@ -239,15 +239,15 @@
     62      List Declaration → Nat × FEnv → Nat × FEnv → Prop where
 
 == ConLeche/Model/DeclsRun.lean#L46-L48
-    46  theorem declsRun_model {ds : List Declaration} {p q : Nat × FEnv}
-    47      (hrun : DeclsRun .verified pins maxNatSize none ds p q) :
-    48      p.2 = mkFEnv p.2.env → EnvModelOk V p.2.env → EnvModelOk V q.2.env := by
+    46  
+    47  /-- **The model along the run.** -/
+    48  theorem declsRun_model (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
 
 == ConLeche/Verify/Cached/MainC.lean#L34-L37
-    34  theorem checkDecls_sound
-    35      {ds : Array Declaration} {env' : Env}
-    36      (h : checkDecls .verified pins maxNatSize ds = .ok env') :
-    37      Nonempty (EnvModelM V env') := by
+    34  variable {pins : List NatOpPinSet}
+    35  
+    36  /-- **Acceptance**: what the fold accepts carries the model. -/
+    37  theorem checkDecls_inv {ds : Array Declaration} {env' : Env}
 
 == tests/layering.sh#L1-L3
      1  #!/usr/bin/env bash
@@ -262,10 +262,10 @@
     55  inductive CheckMode where
 
 == ConLeche/Kernel/Core.lean#L1211
-  1211  def whnfBody (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
+  1211  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
 == ConLeche/Kernel/Core.lean#L1920-L1938
-  1920  def defeqBody (eager : Bool) (r : CoreFns m) (env : Env) : Nat → Expr → Expr → m Bool :=
+  1920  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
   1921    fun depth a b => do
   1922      if a == b then pure true else
   1923      match ctorTargetFor env eager a b with
@@ -286,235 +286,143 @@
   1938      | none => defeqLazy mode eager r env depth a b
 
 == ConLeche/Kernel/Core.lean#L1006
-  1006  def recEtaCert (r : CoreFns m) (env : Env) (depth : Nat) (a b : Expr) :
+  1006  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 
 == ConLeche/Kernel/Core.lean#L1395
-  1395  def inferBodyIO (r : CoreFns m) (env : Env) : Nat → Expr → m Expr :=
+  1395  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Verify/Cached/BridgeC.lean#L289
-   289  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
+== ConLeche/Verify/Cached/BridgeC.lean#L293
+   293  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
 
-== ConLeche/Term/Syntax.lean#L188-L219
-   188  inductive Term where
-   189    /-- de Bruijn index -/
-   190    | bvar (i : Nat)
-   191    /-- `Sort u` at a concrete level -/
-   192    | sort (u : Nat)
-   193    /-- a built-in constant at a concrete level instantiation -/
-   194    | const (c : BConst) (us : List Nat)
-   195    /-- application -/
-   196    | app (f a : Term)
-   197    /-- `fun (_ : ty) => body` -/
-   198    | lam (ty body : Term)
-   199    /-- `(_ : ty) → body` -/
-   200    | pi (ty body : Term)
-   201    /-- `let _ := val; body`, **without the type**: the body is under one
-   202    binder, read at the value -/
-   203    | letE (val body : Term)
-   204    /-- `@Eq _ lhs rhs`, **without the type**: the interpretation is
-   205    `⟦eqE a b⟧ = eqv ⟦a⟧ ⟦b⟧`, so soundness never constrains the type,
-   206    and no definition and no theorem in any tier reads the type, so
-   207    the constructor does not carry it; a producer that knows the type
-   208    simply drops it. -/
-   209    | eqE (lhs rhs : Term)
-   210    /-- First field of a pair.  Carries **only** the subject: the pair's
-   211    type arguments come from the typing premise `Γ ⊢ p : Σ A B`,
-   212    not from the term — see the module docstring.  Interpreted by
-   213    `sfst`, i.e. literally `interp`'s clause. -/
-   214    | fst (e : Term)
-   215    /-- Second field of a pair; the `fst` twin, interpreted by `ssnd`. -/
-   216    | snd (e : Term)
-   217    /-- the canonical (irrelevant) proof of a derivable equation -/
-   218    | prf
-   219    deriving Repr, Inhabited
+== ConLeche/IsModel.lean#L129-L130
+   129  /-- **The set a term denotes**: see the module docstring. -/
+   130  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
 
-== ConLeche/Semantics/Interp.lean#L134-L145
-   134  noncomputable def interp : (Nat → V) → Term → V
-   135    | ρ, .bvar i => ρ i
-   136    | _, .sort u => univ u
-   137    | _, .const c us => bval V c us
-   138    | ρ, .app f a => SetTheory.app (interp ρ f) (interp ρ a)
-   139    | ρ, .lam A b => lamV (interp ρ A) fun x => interp (cons x ρ) b
-   140    | ρ, .pi A B => piV (interp ρ A) fun x => interp (cons x ρ) B
-   141    | ρ, .letE v b => interp (cons (interp ρ v) ρ) b
-   142    | ρ, .eqE a b => eqv (interp ρ a) (interp ρ b)
-   143    | ρ, .fst e => sfst (interp ρ e)
-   144    | ρ, .snd e => ssnd (interp ρ e)
-   145    | _, .prf => pt
+== ConLeche/Semantics/Eval.lean#L346-L348
+   346  theorem eval_open {d : Nat} {ty e : Expr} (he : Expr.fvarsBelow d e) (x : V)
+   347      (ρ : BVarIdx → V) :
+   348      eval M φ (setF σ d x) ρ (e.instantiate1 (.fvar d ty)) = eval M φ σ (push x ρ) e := by
 
-== ConLeche/Model/Denotes.lean#L194-L200
-   194  theorem Denotes_of_denote {acval : Name → (Name → Nat) → Term}
-   195      (hcl : ∀ n ψ, Term.Closed (acval n ψ)) {env : Env} {φ : Name → Nat} :
-   196      ∀ (d : Nat) (e : Expr) {ta : Term},
-   197        denote acval env φ d e = some ta →
-   198        Expr.fvarsBelow d e → e.looseBVarsBounded 0 = true →
-   199        ∀ ρ : Nat → V,
-   200          Denotes (cvalOf (V := V) acval) env φ ρ (closeN d e) (interp V ρ ta) := by
+== ConLeche/Semantics/EvalWD.lean#L96-L114
+    96  def WellDenoted (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+    97      (BVarIdx → V) → Expr → Prop
+    98    | ρ, .forallE A B =>
+    99      WellDenoted M φ σ ρ A ∧ IsTy (eval M φ σ ρ A) ∧
+   100      (∀ x, x ∈ˢ eval M φ σ ρ A → WellDenoted M φ σ (push x ρ) B) ∧
+   101      (∀ x, x ∈ˢ eval M φ σ ρ A → IsTy (eval M φ σ (push x ρ) B))
+   102    | ρ, .lam A b =>
+   103      WellDenoted M φ σ ρ A ∧ IsTy (eval M φ σ ρ A) ∧
+   104      (∀ x, x ∈ˢ eval M φ σ ρ A → WellDenoted M φ σ (push x ρ) b)
+   105    | ρ, .app f a =>
+   106      WellDenoted M φ σ ρ f ∧ WellDenoted M φ σ ρ a ∧ AppliesTo (eval M φ σ ρ f) (eval M φ σ ρ a)
+   107    | ρ, .letE _ v b => WellDenoted M φ σ ρ v ∧ WellDenoted M φ σ (push (eval M φ σ ρ v) ρ) b
+   108    | ρ, .proj _ i e => WellDenoted M φ σ ρ e ∧ FieldOk (i + 1) (eval M φ σ ρ e)
+   109    | _, .lit (.natVal n) => NatLitOk M n
+   110    | _, .lit (.strVal s) => StrLitOk M s
+   111    | _, .bvar _ => True
+   112    | _, .fvar _ _ => True
+   113    | _, .sort _ => True
+   114    | _, .const _ _ => True
 
-== ConLeche/Semantics/WellDenoted.lean#L49-L72
-    49  def WellDenoted : (Nat → V) → Term → Prop
-    50    | ρ, .pi A B =>
-    51      WellDenoted ρ A ∧ IsTy (interp V ρ A) ∧
-    52      (∀ x, x ∈ˢ interp V ρ A → WellDenoted (cons x ρ) B) ∧
-    53      (∀ x, x ∈ˢ interp V ρ A → IsTy (interp V (cons x ρ) B))
-    54    | ρ, .lam A b =>
-    55      WellDenoted ρ A ∧ IsTy (interp V ρ A) ∧
-    56      (∀ x, x ∈ˢ interp V ρ A → WellDenoted (cons x ρ) b)
-    57    | ρ, .app f a =>
-    58      WellDenoted ρ f ∧ WellDenoted ρ a ∧ AppliesTo (interp V ρ f) (interp V ρ a)
-    59    | ρ, .fst e =>
-    60      WellDenoted ρ e ∧
-    61      ∃ u v A Bf, interp V ρ e ∈ˢ sigmaSet (Nat.max u v) A Bf ∧
-    62        A ∈ˢ univ u ∧ ∀ x, x ∈ˢ A → Bf x ∈ˢ univ v
-    63    | ρ, .snd e =>
-    64      WellDenoted ρ e ∧
-    65      ∃ u v A Bf, interp V ρ e ∈ˢ sigmaSet (Nat.max u v) A Bf ∧
-    66        A ∈ˢ univ u ∧ ∀ x, x ∈ˢ A → Bf x ∈ˢ univ v
-    67    | ρ, .eqE a b => WellDenoted ρ a ∧ WellDenoted ρ b
-    68    | ρ, .letE v b => WellDenoted ρ v ∧ WellDenoted (cons (interp V ρ v) ρ) b
-    69    | _, .bvar _ => True
-    70    | _, .sort _ => True
-    71    | _, .const _ _ => True
-    72    | _, .prf => True
+== ConLeche/Semantics/EvalWD.lean#L549-L550
+   549  def FvarsOk (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) (e : Expr) : Prop :=
+   550    ∀ l ∈ e.fvarLeaves, σ l.1 ∈ˢ eval M φ σ ρ₀ l.2 ∧ WellDenotedTy M φ σ ρ₀ l.2
 
-== ConLeche/Model/Env/EnvModel.lean#L35-L63
-    35  structure EnvModel (env : Env) where
-    36    /-- the shared, model-free environment well-formedness -/
-    37    wf : EnvWF env
-    38    /-- the leaf valuation: each constant's reading at a level assignment -/
-    39    acval : Name → (Name → Nat) → Term
-    40    /-- every leaf is closed -/
-    41    cval_closed : ∀ (n : Name) (ψ : Name → Nat),
-    42      Term.Closed (acval n ψ)
-    43    /-- the reserved basis constants are the pinned declarations, valued
-    44    by their direct pins (V-free) -/
-    45    basis_pinned : BasisPinnedTT env acval
-    46    /-- every stored native projection-table entry is a pinned pair
-    47    entry with its block stored (V-free, shared) -/
-    48    proj_ok : ProjOkT env
-    49    /-- every stored recursor rule's constructor is stored (V-free,
-    50    shared) -/
-    51    rec_ctors : RecCtorsStored env
-    52    /-- a leaf reads only its own level parameters -/
-    53    acval_params : ∀ (n : Name) (ci : ConstantInfo),
-    54      env.find? n = some ci →
-    55      ∀ ψ₁ ψ₂ : Name → Nat,
-    56        (∀ p ∈ ci.toConstantVal.levelParams, ψ₁ p = ψ₂ p) →
-    57        acval n ψ₁ = acval n ψ₂
-    58    /-- every leaf is truthful -/
-    59    acval_wellDenoted : ∀ (n : Name) (ψ : Name → Nat) (ρ : Nat → V),
-    60      WellDenoted V ρ (acval n ψ)
-    61  
-    62  variable {V}
-    63  
+== ConLeche/Model/Env/EnvModel.lean#L68-L97
+    68  structure EnvModel (env : Env) where
+    69    /-- the shared, model-free environment well-formedness -/
+    70    wf : EnvWF env
+    71    /-- the model: a set per constant per list of level values -/
+    72    M : Name → List Nat → V
+    73    /-- every stored constant's type is a graded type holding it, at every level values -/
+    74    const_ty : ∀ n ci, env.find? n = some ci →
+    75      ∀ vals : List Nat, vals.length = ci.toConstantVal.levelParams.length →
+    76        WellDenotedTy M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
+    77            ci.toConstantVal.type ∧
+    78          M n vals ∈ˢ eval M (Level.assign ci.toConstantVal.levelParams vals) σ₀ ρ₀
+    79            ci.toConstantVal.type
+    80    /-- every stored definition is its graded value, at every level values — of any length
+    81    (`Level.assign` reads a missing value as `0`): a use at the wrong level count, which `eval`
+    82    reads as junk, reads the value too, so a δ-step the checker takes without an arity check
+    83    (`unwrapIdDefs`) is sound -/
+    84    defn : ∀ n cv value hint, env.find? n = some (.defnInfo cv value hint) →
+    85      ∀ vals : List Nat,
+    86        M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
+    87          WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
+    88    /-- **a stored constructor at a wrong level count is the point** (`eval` reads such a use as
+    89    junk; ι does not compare a fired constructor's level count at case 2, task NOTERM L3) -/
+    90    ctor_arity : ∀ n cv nP nF T, env.find? n = some (.ctorInfo cv nP nF T) →
+    91      ∀ vals : List Nat, vals.length ≠ cv.levelParams.length → M n vals = pt
+    92    /-- the laws on values -/
+    93    laws : EnvLaws V env M
+    94    /-- **the recorded blocks** (a ghost list, filled by the uniform block install) -/
+    95    lfpBlocks : List (LfpDatum V)
+    96    /-- every recorded block's lfp clause and records -/
+    97    lfp_ok : ∀ D ∈ lfpBlocks, LfpOk env M D
 
-== ConLeche/Model/Claims.lean#L49-L125
-    49  /-- Head normalisation, dual success, P currency, conditional on the
-    50  point (task #342, L9): the reduct is graded and equal where the subject
-    51  is not the point. -/
-    52  @[expose] def WhnfCoreClaim {env : Env} (m : EnvModel V env)
-    53      (φ : Name → Nat) (fuel : Nat) : Prop :=
-    54    ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
-    55      whnfCore .verified false env fuel d e = .ok e' →
-    56      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-    57      Expr.LeavesBounded e →
-    58      ∀ {ea ea' : Term},
-    59        CtxOk m φ d Δa e →
-    60        denote m.acval env φ d e = some ea →
-    61        denote m.acval env φ d e' = some ea' →
-    62        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) →
-    63        (∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-    64            WellDenoted V ρ ea') ∧
-    65          ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-    66            interp V ρ ea = interp V ρ ea'
-    67  
-    68  /-- The reduction loop, dual success, P currency, conditional on the
-    69  point (task #342, L9). -/
-    70  @[expose] def WhnfClaim {env : Env} (m : EnvModel V env)
-    71      (φ : Name → Nat) (fuel : Nat) : Prop :=
-    72    ∀ {d : Nat} {e e' : Expr} {Δa : List Term},
-    73      whnf .verified false env fuel d e = .ok e' →
-    74      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-    75      Expr.LeavesBounded e →
-    76      ∀ {ea ea' : Term},
-    77        CtxOk m φ d Δa e →
-    78        denote m.acval env φ d e = some ea →
-    79        denote m.acval env φ d e' = some ea' →
-    80        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) →
-    81        (∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-    82            WellDenoted V ρ ea') ∧
-    83          ∀ ρ : Nat → V, Sat V Δa ρ → interp V ρ ea ≠ pt →
-    84            interp V ρ ea = interp V ρ ea'
-    85  
-    86  /-- Definitional equality, P currency, conditional on the point (task
-    87  #342, L9): two sides that are not the point are equal.  A consumer
-    88  comparing two types or two members of one type closes with
-    89  `eq_of_IsTy_of_ne_pt` / `IsTy.eq_of_ne_pt`. -/
-    90  @[expose] def DefEqClaim {env : Env} (m : EnvModel V env)
-    91      (φ : Name → Nat) (fuel : Nat) : Prop :=
-    92    ∀ {d : Nat} {a b : Expr} {Δa : List Term},
-    93      ConLeche.isDefEqCore .verified false env fuel d a b = .ok true →
-    94      Expr.WScoped d a → a.looseBVarsBounded 0 = true →
-    95      Expr.LeavesBounded a →
-    96      Expr.WScoped d b → b.looseBVarsBounded 0 = true →
-    97      Expr.LeavesBounded b →
-    98      ∀ {aa ba : Term},
-    99        CtxOk m φ d Δa a →
-   100        CtxOk m φ d Δa b →
-   101        denote m.acval env φ d a = some aa →
-   102        denote m.acval env φ d b = some ba →
-   103        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ aa) →
-   104        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ba) →
-   105        ∀ ρ : Nat → V, Sat V Δa ρ →
-   106          interp V ρ aa ≠ pt → interp V ρ ba ≠ pt →
-   107          interp V ρ aa = interp V ρ ba
-   108  
-   109  /-- Inference, dual success, P currency: the subject's and the
-   110  type's truthfulness are *conclusions*, and
-   111  the type denotes a type. -/
-   112  @[expose] def InferClaim {env : Env} (m : EnvModel V env)
-   113      (φ : Name → Nat) (fuel : Nat) : Prop :=
-   114    ∀ {d : Nat} {e t : Expr} {Δa : List Term},
-   115      inferTypeCore .verified false env fuel d e = .ok t →
-   116      Expr.WScoped d e → e.looseBVarsBounded 0 = true →
-   117      Expr.LeavesBounded e →
-   118      ∀ {ea ta : Term},
-   119        CtxOk m φ d Δa e →
-   120        denote m.acval env φ d e = some ea →
-   121        denote m.acval env φ d t = some ta →
-   122        (∀ ρ : Nat → V, Sat V Δa ρ → WellDenoted V ρ ea) ∧
-   123          (∀ ρ : Nat → V, Sat V Δa ρ → WellDenotedTy V ρ ta) ∧
-   124          ∀ ρ : Nat → V, Sat V Δa ρ →
-   125            interp V ρ ea ∈ˢ interp V ρ ta
+== ConLeche/Model/Claims.lean#L33-L65
+    33  /-- Head normalisation, conditional on the point. -/
+    34  @[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    35    ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
+    36      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+    37        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+    38  
+    39  /-- The reduction loop, conditional on the point. -/
+    40  @[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    41    ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
+    42      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+    43        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+    44  
+    45  /-- Definitional equality, conditional on the point. -/
+    46  @[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    47    ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
+    48      Frame d a → Frame d b →
+    49      ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
+    50        WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
+    51        eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
+    52  
+    53  /-- Inference, establishment: the subject's grading is a conclusion. -/
+    54  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    55    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
+    56      ∀ σ : Nat → V, FvarsOk M φ σ e →
+    57        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+    58  
+    59  /-- **The io inference family, premise form**: the io lane consumes the subject's grading
+    60  instead of establishing it. -/
+    61  @[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    62    ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
+    63      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+    64        IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
+    65  
 
 == ConLeche/Model/Rules/IORel.lean#L53-L79
     53  
-    54  /-- **The hereditary half**, by recursion on the type's syntax: at a
-    55  ∀, a graph over its domain (a graded type) that is not everywhere the
-    56  point, whose every application is the point, a member of, or
-    57  hereditarily in the ∀'s body opened at the domain.  Nothing at any
-    58  other type. -/
-    59  @[expose] def IOHered (m : EnvModel V env) (φ : Name → Nat) :
-    60      Nat → Expr → (Nat → V) → V → Prop
-    61    | d, .forallE ty body, ρ, v =>
-    62      ∃ tya, denote m.acval env φ d ty = some tya ∧ WellDenotedTy V ρ tya ∧
-    63        (∃ F : V → V, v = graph F (interp V ρ tya)) ∧
-    64        (∃ x, x ∈ˢ interp V ρ tya ∧ SetTheory.app v x ≠ pt) ∧
-    65        ∀ x, x ∈ˢ interp V ρ tya →
-    66          SetTheory.app v x = pt ∨
-    67            IOMem m φ (d + 1) (body.instantiate1 (.fvar d ty)) (cons x ρ)
-    68              (SetTheory.app v x) ∨
-    69            IOHered m φ (d + 1) (body.instantiate1 (.fvar d ty)) (cons x ρ)
-    70              (SetTheory.app v x)
-    71    | _, _, _, _ => False
-    72  termination_by _ e => e.sizeB
-    73  decreasing_by
-    74    rw [ConLeche.Expr.sizeB_instantiate1 _ rfl]; simp [ConLeche.Expr.sizeB]; omega
-    75  
-    76  /-- **The io claim**: the point, a member, or hereditarily a member. -/
-    77  @[expose] def IORel (m : EnvModel V env) (φ : Name → Nat) (d : Nat) (T : Expr)
-    78      (ρ : Nat → V) (v : V) : Prop :=
-    79    v = pt ∨ IOMem m φ d T ρ v ∨ IOHered m φ d T ρ v
+    54  /-- **The io claim**: the point, a member, or hereditarily a member. -/
+    55  @[expose] def IORel (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V)
+    56      (ρ : BVarIdx → V) (T : Expr) (v : V) : Prop :=
+    57    v = pt ∨ IOMem M φ σ ρ T v ∨ IOHered M φ σ ρ T v
+    58  
+    59  /-- **The io claim with its neutral clause**: at a subject whose spine head is no λ and no
+    60  `let` (`Expr.ioNeutral`), not hereditary. -/
+    61  @[expose] def IORelN (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V)
+    62      (ρ : BVarIdx → V) (e T : Expr) (v : V) : Prop :=
+    63    IORel M φ σ ρ T v ∧ (e.ioNeutral = true → v = pt ∨ IOMem M φ σ ρ T v)
+    64  
+    65  variable {σ : Nat → V}
+    66  
+    67  theorem IOHered_forallE {ρ : BVarIdx → V} {ty body : Expr} {v : V} :
+    68      IOHered M φ σ ρ (.forallE ty body) v ↔
+    69        WellDenotedTy M φ σ ρ ty ∧
+    70          (∃ F : V → V, v = graph F (eval M φ σ ρ ty)) ∧
+    71          (∃ x, x ∈ˢ eval M φ σ ρ ty ∧ SetTheory.app v x ≠ pt) ∧
+    72          ∀ x, x ∈ˢ eval M φ σ ρ ty → IORel M φ σ (push x ρ) body (SetTheory.app v x) := by
+    73    rw [IOHered]; rfl
+    74  
+    75  /-- The hereditary half lives at a `∀` only. -/
+    76  theorem IOHered.forallE {ρ : BVarIdx → V} {T : Expr} {v : V} (h : IOHered M φ σ ρ T v) :
+    77      ∃ ty body, T = .forallE ty body := by
+    78    cases T with
+    79    | forallE ty body => exact ⟨ty, body, rfl⟩
 
 == ConLeche/Rules/Rel.lean#L18-L47
     18    rule, literal acceleration, δ, the two literal expansions, and the
@@ -548,25 +456,24 @@
     46    no check of the value (the `g = .full →` premises).  Its claim is the
     47    hereditary `IORel`, keyed on the type's syntax, not membership.
 
-== ConLeche/Verify/Rules/Bridge.lean#L29-L32
-    29  theorem bridgeAt (env : Env) :
-    30      ∀ (fuel : Nat) (eager : Bool),
-    31        WhnfCoreBridge .verified eager env fuel ∧ WhnfBridge .verified eager env fuel ∧
-    32          DefEqBridge .verified eager env fuel ∧ InferBridge .verified eager env fuel ∧
+== ConLeche/Verify/Rules/Bridge.lean#L32-L37
+    32  theorem bridgeAt (env : Env) (eager : Bool) :
+    33      WhnfCoreBridge env (fun c d e => whnfCore .verified eager env d e c) ∧
+    34        WhnfBridge env (whnf .verified eager env) ∧
+    35          DefEqBridge env (isDefEqCore .verified eager env) ∧
+    36            InferBridge env (inferTypeCore .verified eager env) ∧
+    37              InferIOBridge env (inferTypeIO .verified eager env) := by
 
-== ConLeche/Model/Rules/Sound.lean#L76-L79
-    76  mutual
-    77  
-    78  theorem red_sound (hin : RulesInputs V m φ) :
-    79      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m φ d e e'
+== ConLeche/Model/Rules/Sound.lean#L43-L44
+    43  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
+    44      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
-== ConLeche/Model/Rules/Recompose.lean#L49-L54
-    49  theorem checkSoundAtP5
-    50      {m : EnvModel V env} (h : RulesInputs V m φ) :
-    51      ∀ fuel : Nat,
-    52        WhnfCoreClaim m φ fuel ∧ WhnfClaim m φ fuel ∧
-    53          DefEqClaim m φ fuel ∧ InferClaim m φ fuel ∧
-    54            InferClaimIO m φ fuel := by
+== ConLeche/Model/Rules/Recompose.lean#L29-L33
+    29  /-- **The soundness at one environment — the five claims**, recomposed from the bridge and the
+    30  rules soundness. -/
+    31  theorem checkSoundAtP5 (m : EnvModel V env) (h : RulesInputs m φ) :
+    32      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
+    33        InferClaim env m.M φ ∧ InferClaimIO env m.M φ := by
 
 == ConLeche/Kernel/Inductives/BlockTail.lean#L161
    161  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
@@ -630,17 +537,15 @@
     39  predicate "the graph's fibre is a singleton".  Existence needs the
     40  step's typing (`hst`); uniqueness needs ONE sort-dependent fact,
 
-== ConLeche/Model/Inductives/BlockRunFacts.lean#L127-L136
-   127  theorem declBlock {F : Nat} {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat} {p₀ : BlockShape}
-   128      (mp : EnvModelM V env)
-   129      (hdp : ConLeche.readBlock nPd block = .ok p₀)
-   130      -- the reserved names' check (`basisNamesOk`), at a block no pinned one's
-   131      (hres : ∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false)
-   132      (hrun : ConLeche.Semantics.BlockRun F env block p₀ env₂) (hcov : LfpCover mp [])
-   133      (hNat : NatFacts env) :
-   134      (∃ mp' : EnvModelM V env₂, LfpCover mp' [] ∧
-   135        ∀ n, (env.find? n).isSome = true → mp'.base2.acval n = mp.base2.acval n) ∧
-   136        NatFacts env₂ := by
+== ConLeche/Model/Inductives/BlockStep.lean#L353-L360
+   353  theorem blockInstall (hgen : GenOpen V) :
+   354      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+   355      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
+   356      OffBase env m.M → LfpCover m [] → NatFacts env →
+   357      ConLeche.readBlock nPd block = .ok p₀ →
+   358      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
+   359      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
+   360      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == ConLeche/Kernel/CoreDefs.lean#L458-L466
    458  /-- The certified structural-`Nat` operations.  Six of them
@@ -653,8 +558,8 @@
    465    [natPredName, natAddName, natSubName, natMulName, natPowName,
    466     natBeqName, natBleName]
 
-== ConLeche/Model/NatEqs.lean#L1046
-  1046  theorem natOps_install (mp : EnvModelM V env) {φ : Name → Nat}
+== ConLeche/Model/NatEqs.lean#L533
+   533  theorem natOpsS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/NatOpPins.lean#L1-L16
      1  module
@@ -674,8 +579,8 @@
     15  variants are listed in `natOpPinSets` in the order below.  That list is
     16  what the shipped binary hands the fold as its PIN-LIST PARAMETER (task
 
-== ConLeche/Model/DivModCert.lean#L1968
-  1968  theorem divMod_install {F : Nat} (mp : EnvModelM V env)
+== ConLeche/Model/DivModCert.lean#L844
+   844  theorem divModS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/CoreDefs.lean#L611-L638
    611  /-- Stored-constant guards for op `c`: the `Nat` basis, every
@@ -994,8 +899,8 @@
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
 
 == ConLeche/Kernel/Core.lean#L1259-L1269
-  1259  def checkProjGuard (inf wh : Nat → Expr → m Expr) (env : Env) (entry : ProjEntry)
-  1260      (us : List Level) : m Unit :=
+  1259  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+  1260      (us : List Level) : CheckM Unit :=
   1261    match env.find? entry.structName with
   1262    | some (.indInfo cvT caps) => do
   1263      match ← projGuardSort wh cvT caps us with
@@ -1079,13 +984,13 @@
     48      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
     49      ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
 
-== ConLeche/IsModel.lean#L212-L213
-   212  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   213      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L216-L217
+   216  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
+   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
 
-== ConLeche/IsModel.lean#L128-L129
-   128  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) :
-   129      (BVarIdx → V) → Expr → V
+== ConLeche/IsModel.lean#L129-L130
+   129  /-- **The set a term denotes**: see the module docstring. -/
+   130  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
 
 == ConLeche/Driver/Cli.lean#L324
    324  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
@@ -1119,10 +1024,10 @@
     28  def enableAbortOnNonlinear : IO Unit := do
 
 == ConLeche/Model/PureChecker.lean#L31-L34
-    31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+    31  /-- **Every stream the checker accepts has a model in every set theory.** -/
+    32  theorem model_exists (V : Type w) [SetTheory V]
+    33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
+    34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:

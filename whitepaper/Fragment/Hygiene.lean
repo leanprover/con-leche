@@ -30,7 +30,7 @@ instantiation and spine formation (the closure lemmas), which is what
 the environment section needs to move them from a stored declaration
 to its uses.
 
-Mirrors the scoping side of `ConLeche/Semantics/*` on the fragment's
+Mirrors the scoping laws of `ConLeche/Semantics/Eval.lean` on the fragment's
 syntax.
 -/
 

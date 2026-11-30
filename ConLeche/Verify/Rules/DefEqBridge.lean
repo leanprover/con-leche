@@ -12,8 +12,8 @@ public section
 /-!
 # The definitional-equality bridge (task #305; lane CHEAPPROJ)
 
-`isDefEqCore` at `fuel + 1` from the five bridges at `fuel`, one
-lemma per piece of the body (`Kernel/Core.lean`), each landing on the
+The definitional-equality body over a record whose slots are bridged,
+one lemma per piece of the body (`Kernel/Core.lean`), each landing on the
 rules:
 
 | piece | rule |
@@ -34,7 +34,7 @@ rules:
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {fuel : Nat}
+variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- What a binder-telescope comparison establishes: `DefEq` for two
 ∀-telescopes, `DefEqLams` for two λ-telescopes. -/
@@ -58,10 +58,10 @@ the bodies' comparison, or `DefEqLams.inner` (the bodies and their
 full-grade types); an outer level is `DefEq.forallE` /
 `DefEqLams.outer` over the next level's run.  Syntactically equal raw
 domains are equal opened. -/
-theorem defeqBinders_bridge (hd : DefEqBridge .verified eager env fuel) (hi :
-    InferBridge .verified eager env fuel) (lam : Bool) :
+theorem defeqBinders_bridge (hd : DefEqBridge env r.defeq) (hi :
+    InferBridge env r.infer) (lam : Bool) :
     ∀ (k : Nat) {d : Nat} {fvs : List Expr} {ty₁ bd₁ ty₂ bd₂ : Expr},
-      defeqBindersFueled .verified eager env fuel lam k d fvs ty₁ bd₁ ty₂ bd₂ = .ok true →
+      defeqBinders .verified r lam k d fvs ty₁ bd₁ ty₂ bd₂ = .ok true →
       BindersRel env lam d ((Expr.binderOf lam ty₁ bd₁).instantiateList fvs)
         ((Expr.binderOf lam ty₂ bd₂).instantiateList fvs)
   | k, d, fvs, ty₁, bd₁, ty₂, bd₂, h => by
@@ -101,9 +101,9 @@ theorem defeqBinders_bridge (hd : DefEqBridge .verified eager env fuel) (hi :
         · exact hi ht₂
 
 /-- The easy cases' exits are equations. -/
-theorem quickExit_bridge (hd : DefEqBridge .verified eager env fuel) (hi :
-    InferBridge .verified eager env fuel) {d : Nat} {a b : Expr}
-    (h : QuickExit .verified eager env fuel d a b) : DefEq env d a b := by
+theorem quickExit_bridge (hd : DefEqBridge env r.defeq) (hi :
+    InferBridge env r.infer) {d : Nat} {a b : Expr}
+    (h : QuickExit .verified r d a b) : DefEq env d a b := by
   cases h with
   | refl => exact .refl
   | sort hle => exact .sort hle
@@ -115,9 +115,9 @@ theorem quickExit_bridge (hd : DefEqBridge .verified eager env fuel) (hi :
     have h' := defeqBinders_bridge hd hi true _ hl
     exact .lams (by simpa [BindersRel, Expr.binderOf, Expr.instantiateList_nil] using h')
 
-theorem quickDefEq_bridge (hd : DefEqBridge .verified eager env fuel) (hi :
-    InferBridge .verified eager env fuel) {d : Nat} {a b : Expr}
-    (h : quickDefEqFueled .verified eager env fuel d a b = .ok (some true)) :
+theorem quickDefEq_bridge (hd : DefEqBridge env r.defeq) (hi :
+    InferBridge env r.infer) {d : Nat} {a b : Expr}
+    (h : quickDefEq .verified r d a b = .ok (some true)) :
     DefEq env d a b :=
   quickExit_bridge hd hi (quickDefEq_inv h)
 
@@ -149,10 +149,10 @@ private theorem isNatZero_inv {e : Expr} (h : e.isNatZero = true) :
 
 /-- **Offsets** (`defeqOffset`): two zeros, or a literal successor / a
 `Nat.succ` against another, predecessors compared. -/
-theorem defeqOffset_bridge (hd : DefEqBridge μ eager env fuel) {d : Nat} {a b : Expr}
-    (h : defeqOffsetFueled μ eager env fuel d a b = .ok (some true)) :
+theorem defeqOffset_bridge (hd : DefEqBridge env r.defeq) {d : Nat} {a b : Expr}
+    (h : defeqOffset r d a b = .ok (some true)) :
     DefEq env d a b := by
-  simp only [defeqOffsetFueled, defeqOffset, defeq_def] at h
+  simp only [defeqOffset] at h
   split at h
   · next hz =>
     simp only [Bool.and_eq_true] at hz
@@ -168,7 +168,7 @@ theorem defeqOffset_bridge (hd : DefEqBridge μ eager env fuel) {d : Nat} {a b :
     split at h
     · rename_i x y hx hy
       simp only [Bind.bind, Except.bind] at h
-      cases hde : isDefEqCore μ eager env fuel d x y with
+      cases hde : r.defeq d x y with
       | error err => rw [hde] at h; exact nomatch h
       | ok v =>
       rw [hde] at h
@@ -184,14 +184,13 @@ theorem defeqOffset_bridge (hd : DefEqBridge μ eager env fuel) {d : Nat} {a b :
     · simp [pure, Except.pure] at h
 
 /-- `tryUnfoldProjApp` is the full `whnfCore`. -/
-theorem tryUnfoldProjApp_bridge (hwc : WhnfCoreBridge μ eager env fuel) {d : Nat}
+theorem tryUnfoldProjApp_bridge (hwc : WhnfCoreBridge env r.whnfCore) {d : Nat}
     {e e' : Expr}
-    (h : tryUnfoldProjAppFueled μ eager env fuel d e = .ok (some e')) :
+    (h : tryUnfoldProjApp r d e = .ok (some e')) :
     Red env d e e' := by
-  simp only [tryUnfoldProjAppFueled, tryUnfoldProjApp, Bind.bind, Except.bind,
-    whnfCore_def] at h
+  simp only [tryUnfoldProjApp, Bind.bind, Except.bind] at h
   split at h
-  · cases hw : whnfCore μ eager env fuel d e with
+  · cases hw : r.whnfCore false d e with
     | error err => rw [hw] at h; exact nomatch h
     | ok e₁ =>
     rw [hw] at h
@@ -212,14 +211,12 @@ from: `eq` is an equation, `cont` a pair of reductions. -/
   | .unknown => True
 
 /-- The end of a step (`deltaQuick`) on reducts of the pair. -/
-private theorem deltaQuick_bridge (hd : DefEqBridge .verified eager env
-    fuel) (hi : InferBridge .verified eager env fuel) {d : Nat}
-    {a b x y : Expr} {r : DeltaStep}
-    (h : deltaQuickFueled .verified eager env fuel d x y = .ok r)
-    (hx : Red env d a x) (hy : Red env d b y) : StepSound env d a b r := by
-  simp only [deltaQuickFueled, deltaQuick, Bind.bind, Except.bind,
-    quickDefEq_fold] at h
-  cases hq : quickDefEqFueled .verified eager env fuel d x y with
+private theorem deltaQuick_bridge (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) {d : Nat}
+    {a b x y : Expr} {st : DeltaStep}
+    (h : deltaQuick .verified r d x y = .ok st)
+    (hx : Red env d a x) (hy : Red env d b y) : StepSound env d a b st := by
+  simp only [deltaQuick, Bind.bind, Except.bind] at h
+  cases hq : quickDefEq .verified r d x y with
   | error err => rw [hq] at h; exact nomatch h
   | ok o =>
   rw [hq] at h
@@ -239,32 +236,31 @@ private theorem deltaQuick_bridge (hd : DefEqBridge .verified eager env
     exact .redBoth hx hy (quickDefEq_bridge hd hi hq)
 
 /-- An unfolding put through the cheap `whnfCore`. -/
-private theorem unfold_bridge (hwc : WhnfCoreBridge μ eager env fuel) {d : Nat}
+private theorem unfold_bridge (hwc : WhnfCoreBridge env r.whnfCore) {d : Nat}
     {a a₂ a₃ : Expr} (hu : unfoldDefinition env a = some a₂)
-    (h : whnfCore μ eager env fuel d a₂ true = .ok a₃) : Red env d a a₃ :=
+    (h : r.whnfCore true d a₂ = .ok a₃) : Red env d a a₃ :=
   .trans (.delta hu) (hwc h)
 
 /-- **One lazy-delta step** is sound. -/
-theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
-    (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel)
-    {d : Nat} {a b : Expr} {r : DeltaStep}
-    (h : lazyDeltaStepFueled .verified eager env fuel d a b = .ok r) :
-    StepSound env d a b r := by
-  simp only [lazyDeltaStepFueled, lazyDeltaStep, Bind.bind, Except.bind,
-    whnfCore_def, tryUnfoldProjApp_fold, deltaQuick_fold, defeqSpine_fold] at h
+theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge env r.whnfCore)
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    {d : Nat} {a b : Expr} {st : DeltaStep}
+    (h : lazyDeltaStep .verified r env d a b = .ok st) :
+    StepSound env d a b st := by
+  simp only [lazyDeltaStep, Bind.bind, Except.bind] at h
   -- one unfolded side, put through the cheap `whnfCore`, then `deltaQuick`
   have hL : ∀ {a₂ a₃ : Expr}, unfoldDefinition env a = some a₂ →
-      whnfCore .verified eager env fuel d a₂ true = .ok a₃ →
-      deltaQuickFueled .verified eager env fuel d a₃ b = .ok r →
-      StepSound env d a b r :=
+      r.whnfCore true d a₂ = .ok a₃ →
+      deltaQuick .verified r d a₃ b = .ok st →
+      StepSound env d a b st :=
     fun hu hw h => deltaQuick_bridge hd hi h (unfold_bridge hwc hu hw) .refl
   have hR : ∀ {b₂ b₃ : Expr}, unfoldDefinition env b = some b₂ →
-      whnfCore .verified eager env fuel d b₂ true = .ok b₃ →
-      deltaQuickFueled .verified eager env fuel d a b₃ = .ok r →
-      StepSound env d a b r :=
+      r.whnfCore true d b₂ = .ok b₃ →
+      deltaQuick .verified r d a b₃ = .ok st →
+      StepSound env d a b st :=
     fun hu hw h => deltaQuick_bridge hd hi h .refl (unfold_bridge hwc hu hw)
-  have hU : (pure DeltaStep.unknown : CheckM DeltaStep) = .ok r →
-      StepSound env d a b r := by
+  have hU : (pure DeltaStep.unknown : CheckM DeltaStep) = .ok st →
+      StepSound env d a b st := by
     intro h
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -273,7 +269,7 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
     rw [hda, hdb] at h <;> dsimp only at h
   · exact hU h
   · -- only `b` unfolds: `a`'s projection application first
-    cases ht : tryUnfoldProjAppFueled .verified eager env fuel d a with
+    cases ht : tryUnfoldProjApp r d a with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -286,11 +282,11 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
       | none => rw [hu] at h; exact hU h
       | some b₂ =>
         rw [hu] at h; dsimp only at h
-        cases hw : whnfCore .verified eager env fuel d b₂ true with
+        cases hw : r.whnfCore true d b₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok x => rw [hw] at h; exact hR hu hw h
   · -- only `a` unfolds: `b`'s projection application first
-    cases ht : tryUnfoldProjAppFueled .verified eager env fuel d b with
+    cases ht : tryUnfoldProjApp r d b with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -303,7 +299,7 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
       | none => rw [hu] at h; exact hU h
       | some a₂ =>
         rw [hu] at h; dsimp only at h
-        cases hw : whnfCore .verified eager env fuel d a₂ true with
+        cases hw : r.whnfCore true d a₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok x => rw [hw] at h; exact hL hu hw h
   · -- both unfold: the hints decide
@@ -312,7 +308,7 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
       | none => rw [hu] at h; exact hU h
       | some a₂ =>
         rw [hu] at h; dsimp only at h
-        cases hw : whnfCore .verified eager env fuel d a₂ true with
+        cases hw : r.whnfCore true d a₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok x => rw [hw] at h; exact hL hu hw h
     split at h
@@ -320,11 +316,11 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
       | none => rw [hu] at h; exact hU h
       | some b₂ =>
         rw [hu] at h; dsimp only at h
-        cases hw : whnfCore .verified eager env fuel d b₂ true with
+        cases hw : r.whnfCore true d b₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok x => rw [hw] at h; exact hR hu hw h
     cases hsp : (if ReducibilityHint.sameRegular (headHint env a) (headHint env b) &&
-        sameConstHeads a b then defeqSpineFueled .verified eager env fuel d a b
+        sameConstHeads a b then defeqSpine r env d a b
         else pure false) with
     | error err => rw [hsp] at h; exact nomatch h
     | ok sp =>
@@ -347,12 +343,12 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
     | some b₂ =>
     rw [hua, hub] at h
     dsimp only at h
-    cases hwa : whnfCore .verified eager env fuel d a₂ true with
+    cases hwa : r.whnfCore true d a₂ with
     | error err => rw [hwa] at h; exact nomatch h
     | ok a₃ =>
     rw [hwa] at h
     dsimp only at h
-    cases hwb : whnfCore .verified eager env fuel d b₂ true with
+    cases hwb : r.whnfCore true d b₂ with
     | error err => rw [hwb] at h; exact nomatch h
     | ok b₃ =>
     rw [hwb] at h
@@ -366,20 +362,16 @@ reductions. -/
   | .unknown a₁ b₁ => Red env d a a₁ ∧ Red env d b b₁
 
 /-- **The lazy-delta loop** is sound, at every budget. -/
-theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge .verified eager env
-    fuel)
-    (hw : WhnfBridge .verified eager env fuel) (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified
-        eager env fuel) {d : Nat} :
-    ∀ (n : Nat) {a b : Expr} {r : LazyRes},
-      lazyDeltaReductionFueled .verified eager env fuel d n a b = .ok r →
-      LazySound env d a b r
+theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
+    (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) {d : Nat} :
+    ∀ (n : Nat) {a b : Expr} {st : LazyRes},
+      lazyDeltaReduction .verified eager r env d n a b = .ok st →
+      LazySound env d a b st
   | 0, _, _, _, h => by
-    simp [lazyDeltaReductionFueled, lazyDeltaReduction, throw, throwThe,
-      MonadExceptOf.throw] at h
-  | n + 1, a, b, r, h => by
-    simp only [lazyDeltaReductionFueled, lazyDeltaReduction, Bind.bind, Except.bind,
-      defeqOffset_fold, reduceNat_fold, lazyDeltaStep_fold, defeq_def] at h
-    cases ho : defeqOffsetFueled .verified eager env fuel d a b with
+    simp [lazyDeltaReduction, throw, throwThe, MonadExceptOf.throw] at h
+  | n + 1, a, b, st, h => by
+    simp only [lazyDeltaReduction, Bind.bind, Except.bind] at h
+    cases ho : defeqOffset r d a b with
     | error err => rw [ho] at h; exact nomatch h
     | ok o =>
     rw [ho] at h
@@ -394,13 +386,13 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge .verified eager env
     | none =>
     dsimp only at h
     cases hna : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNatFueled .verified eager env fuel d a else pure none) with
+        reduceNat r env d a else pure none) with
     | error err => rw [hna] at h; exact nomatch h
     | ok o₁ =>
     rw [hna] at h
     dsimp only at h
     have hred : ∀ {x : Expr} {o : Option Expr} {g : Bool},
-        (if g then reduceNatFueled .verified eager env fuel d x else pure none) = .ok o →
+        (if g then reduceNat r env d x else pure none) = .ok o →
         ∀ {x₂ : Expr}, o = some x₂ → Red env d x x₂ := by
       intro x o g hx x₂ ho
       subst ho
@@ -410,7 +402,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge .verified eager env
     match o₁, hna, h with
     | some a₂, hna, h =>
       dsimp only at h
-      cases hde : isDefEqCore .verified eager env fuel d a₂ b with
+      cases hde : r.defeq d a₂ b with
       | error err => rw [hde] at h; exact nomatch h
       | ok v =>
       rw [hde] at h
@@ -422,7 +414,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge .verified eager env
     | none, _, h =>
     dsimp only at h
     cases hnb : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNatFueled .verified eager env fuel d b else pure none) with
+        reduceNat r env d b else pure none) with
     | error err => rw [hnb] at h; exact nomatch h
     | ok o₂ =>
     rw [hnb] at h
@@ -430,7 +422,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge .verified eager env
     match o₂, hnb, h with
     | some b₂, hnb, h =>
       dsimp only at h
-      cases hde : isDefEqCore .verified eager env fuel d a b₂ with
+      cases hde : r.defeq d a b₂ with
       | error err => rw [hde] at h; exact nomatch h
       | ok v =>
       rw [hde] at h
@@ -441,7 +433,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge .verified eager env
       exact .redR (hred hnb rfl) (hd hde)
     | none, _, h =>
     dsimp only at h
-    cases hs : lazyDeltaStepFueled .verified eager env fuel d a b with
+    cases hs : lazyDeltaStep .verified r env d a b with
     | error err => rw [hs] at h; exact nomatch h
     | ok st =>
     rw [hs] at h
@@ -451,7 +443,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge .verified eager env
     | cont a' b' =>
       obtain ⟨ha, hb⟩ := hss
       have ih := lazyDeltaReduction_bridge hwc hw hd hi n h
-      cases r with
+      cases st with
       | verdict v => exact fun hv => .redBoth ha hb (ih hv)
       | unknown a₁ b₁ => exact ⟨.trans ha ih.1, .trans hb ih.2⟩
     | eq =>
@@ -470,21 +462,17 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge .verified eager env
 
 /-- **`a.i =?= b.i` by the scrutinees** (`lazyDeltaProjReduction`) is
 sound, at every budget. -/
-theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge .verified eager
-    env fuel)
-    (hw : WhnfBridge .verified eager env fuel) (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified
-        eager env fuel)
-    (hio : InferIOBridge .verified eager env fuel) {d : Nat} {sn : Name} {i : Nat} :
+theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
+    (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    (hio : InferIOBridge env r.inferIO) {d : Nat} {sn : Name} {i : Nat} :
     ∀ (n : Nat) {a b : Expr},
-      lazyDeltaProjReductionFueled .verified eager env fuel d sn i n a b = .ok true →
+      lazyDeltaProjReduction .verified r env d sn i n a b = .ok true →
       DefEq env d (.proj sn i a) (.proj sn i b)
   | 0, _, _, h => by
-    simp [lazyDeltaProjReductionFueled, lazyDeltaProjReduction, throw, throwThe,
-      MonadExceptOf.throw] at h
+    simp [lazyDeltaProjReduction, throw, throwThe, MonadExceptOf.throw] at h
   | n + 1, a, b, h => by
-    simp only [lazyDeltaProjReductionFueled, lazyDeltaProjReduction, Bind.bind,
-      Except.bind, lazyDeltaStep_fold, reduceProjCore_fold, defeq_def] at h
-    cases hs : lazyDeltaStepFueled .verified eager env fuel d a b with
+    simp only [lazyDeltaProjReduction, Bind.bind, Except.bind] at h
+    cases hs : lazyDeltaStep .verified r env d a b with
     | error err => rw [hs] at h; exact nomatch h
     | ok st =>
     rw [hs] at h
@@ -498,7 +486,7 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge .verified eager
     case eq => exact .proj hss
     all_goals
       dsimp only at h
-      cases hra : reduceProjCoreFueled .verified eager env fuel d sn i a with
+      cases hra : reduceProjCore .verified r env d sn i a with
       | error err => rw [hra] at h; exact nomatch h
       | ok oa =>
       rw [hra] at h
@@ -507,7 +495,7 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge .verified eager
       | none => exact .proj (hd h)
       | some x =>
       dsimp only at h
-      cases hrb : reduceProjCoreFueled .verified eager env fuel d sn i b with
+      cases hrb : reduceProjCore .verified r env d sn i b with
       | error err => rw [hrb] at h; exact nomatch h
       | ok ob =>
       rw [hrb] at h
@@ -519,13 +507,12 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge .verified eager
           (reduceProjCore_bridge hw hrb) (hd h)
 
 /-- The proj/proj check. -/
-theorem defeqProjPair_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
-    (hw : WhnfBridge .verified eager env fuel) (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified
-        eager env fuel)
-    (hio : InferIOBridge .verified eager env fuel) {d : Nat} {a b : Expr}
-    (h : defeqProjPairFueled .verified eager env fuel d a b = .ok true) :
+theorem defeqProjPair_bridge (hwc : WhnfCoreBridge env r.whnfCore)
+    (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    (hio : InferIOBridge env r.inferIO) {d : Nat} {a b : Expr}
+    (h : defeqProjPair .verified r env d a b = .ok true) :
     DefEq env d a b := by
-  simp only [defeqProjPairFueled, defeqProjPair, lazyDeltaProjReduction_fold] at h
+  simp only [defeqProjPair] at h
   split at h
   · split at h
     · next hii =>
@@ -538,11 +525,11 @@ theorem defeqProjPair_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
 /-- `recEtaTele` ⇒ `RecEtaTele`: one `step` per binder (`recEtaTele_succ_inv`),
 `done` by `iotaRec_bridge` and the typing certificate
 (`recEtaTele_zero_inv`). -/
-theorem recEtaTele_bridge (hw : WhnfBridge .verified eager env fuel)
-    (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel)
-    (hio : InferIOBridge .verified eager env fuel) :
+theorem recEtaTele_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    (hio : InferIOBridge env r.inferIO) :
     ∀ (k d : Nat) {f T e : Expr},
-      recEtaTeleFueled .verified eager env fuel k d f T = .ok (some e) →
+      recEtaTele .verified r env k d f T = .ok (some e) →
       RecEtaTele env d f T e
   | 0, _, _, _, _, h => by
     obtain ⟨hiota, htax⟩ := recEtaTele_zero_inv h
@@ -553,28 +540,26 @@ theorem recEtaTele_bridge (hw : WhnfBridge .verified eager env fuel)
     exact .step (hw hwh) (recEtaTele_bridge hw hd hi hio k (d + 1) hr)
 
 /-- `recEtaCert` ⇒ `DefEq.recEta` (`recEtaCert_inv`). -/
-theorem recEtaCert_bridge (hw : WhnfBridge .verified eager env fuel)
-    (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel)
-    (hio : InferIOBridge .verified eager env fuel) {d : Nat} {a b : Expr}
-    (h : recEtaCertFueled .verified eager env fuel d a b = .ok true) :
+theorem recEtaCert_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    (hio : InferIOBridge env r.inferIO) {d : Nat} {a b : Expr}
+    (h : recEtaCert .verified r env d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨k, tb, lam, hp, htb, hr, hde⟩ := recEtaCert_inv h
-  exact .recEta (ioNeutral_of_recEtaPartial hp) (inferTypeIO_bridge hio htb)
+  exact .recEta (ioNeutral_of_recEtaPartial hp) (hio htb)
     (recEtaTele_bridge hw hd hi hio k d hr) (hd hde)
 
 /-- `stuckIrrel` ⇒ one of its six arms (`recEtaCert_bridge` and
 `structEtaCert_bridge` twice each — the second of each through `symm`
 —, `structUnitCert_bridge`, `proofIrrel_bridge`). -/
-theorem stuckIrrel_bridge (hw : WhnfBridge .verified eager env fuel)
-    (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel)
-    (hio : InferIOBridge .verified eager env fuel)
+theorem stuckIrrel_bridge (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    (hio : InferIOBridge env r.inferIO)
     {d : Nat} {a b : Expr}
-    (h : stuckIrrelFueled .verified eager env fuel d a b = .ok true) :
+    (h : stuckIrrel .verified r env d a b = .ok true) :
     DefEq env d a b := by
-  dsimp only [stuckIrrelFueled] at h
-  simp only [stuckIrrel, Bind.bind, Except.bind, recEtaCert_fold, structEtaCert_fold,
-    structUnitCert_fold, proofIrrel_fold] at h
-  cases h1 : recEtaCertFueled .verified eager env fuel d a b with
+  simp only [stuckIrrel, Bind.bind, Except.bind] at h
+  cases h1 : recEtaCert .verified r env d a b with
   | error err => rw [h1] at h; exact nomatch h
   | ok r1 =>
   rw [h1] at h
@@ -582,7 +567,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge .verified eager env fuel)
   cases r1 with
   | true => exact recEtaCert_bridge hw hd hi hio h1
   | false =>
-  cases h2 : recEtaCertFueled .verified eager env fuel d b a with
+  cases h2 : recEtaCert .verified r env d b a with
   | error err => rw [h2] at h; exact nomatch h
   | ok r2 =>
   rw [h2] at h
@@ -590,7 +575,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge .verified eager env fuel)
   cases r2 with
   | true => exact (recEtaCert_bridge hw hd hi hio h2).symm
   | false =>
-  cases h3 : structEtaCertFueled .verified eager env fuel d a b with
+  cases h3 : structEtaCert r env d a b with
   | error err => rw [h3] at h; exact nomatch h
   | ok r3 =>
   rw [h3] at h
@@ -598,7 +583,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge .verified eager env fuel)
   cases r3 with
   | true => exact structEtaCert_bridge hw hd hio h3
   | false =>
-  cases h4 : structEtaCertFueled .verified eager env fuel d b a with
+  cases h4 : structEtaCert r env d b a with
   | error err => rw [h4] at h; exact nomatch h
   | ok r4 =>
   rw [h4] at h
@@ -606,7 +591,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge .verified eager env fuel)
   cases r4 with
   | true => exact .structEtaR (structEtaCert_bridge hw hd hio h4)
   | false =>
-  cases h5 : structUnitCertFueled .verified eager env fuel d a b with
+  cases h5 : structUnitCert r env d a b with
   | error err => rw [h5] at h; exact nomatch h
   | ok r5 =>
   rw [h5] at h
@@ -616,10 +601,10 @@ theorem stuckIrrel_bridge (hw : WhnfBridge .verified eager env fuel)
   | false => exact proofIrrel_bridge hw hio h
 
 /-- The stuck comparison: one rule per exit. -/
-theorem defeqStuck_bridge (hw : WhnfBridge .verified eager env fuel) (hd :
-    DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel)
-    (hio : InferIOBridge .verified eager env fuel) {d : Nat} {a b : Expr}
-    (h : defeqStuckFueled .verified eager env fuel d a b = .ok true) :
+theorem defeqStuck_bridge (hw : WhnfBridge env r.whnf) (hd :
+    DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    (hio : InferIOBridge env r.inferIO) {d : Nat} {a b : Expr}
+    (h : defeqStuck .verified r env d a b = .ok true) :
     DefEq env d a b := by
   cases defeqStuck_inv h with
   | fallback hs => exact stuckIrrel_bridge hw hd hi hio hs
@@ -632,11 +617,11 @@ theorem defeqStuck_bridge (hw : WhnfBridge .verified eager env fuel) (hd :
   | etaR he => exact (etaCert_bridge hw hd hi hio he).symm
 
 /-- **The lazy comparison**, piece by piece. -/
-theorem defeqLazy_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
-    (hw : WhnfBridge .verified eager env fuel)
-    (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel)
-    (hio : InferIOBridge .verified eager env fuel) {d : Nat} {a b : Expr}
-    (h : defeqLazyFueled .verified eager env fuel d a b = .ok true) :
+theorem defeqLazy_bridge (hwc : WhnfCoreBridge env r.whnfCore)
+    (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    (hio : InferIOBridge env r.inferIO) {d : Nat} {a b : Expr}
+    (h : defeqLazy .verified eager r env d a b = .ok true) :
     DefEq env d a b := by
   rcases defeqLazy_inv h with hq₀ | hpi | ⟨a', b', hwa, hwb, hrest⟩
   · exact quickDefEq_bridge hd hi hq₀
@@ -652,16 +637,15 @@ theorem defeqLazy_bridge (hwc : WhnfCoreBridge .verified eager env fuel)
   · obtain ⟨ha, hb⟩ := lazyDeltaReduction_bridge hwc hw hd hi _ hl
     exact .redBoth ha hb (.redBoth (hwc hwa₂) (hwc hwb₂) (hd hre))
 
-/-- **`isDefEqCore` at `fuel + 1`**: the syntactic fast path, the
-constructor shortcut (a side's head normal form is its reduct) and the
-lazy comparison. -/
-theorem defeq_bridge_succ (hwc : WhnfCoreBridge .verified eager env fuel)
-    (hw : WhnfBridge .verified eager env fuel)
-    (hd : DefEqBridge .verified eager env fuel) (hi : InferBridge .verified eager env fuel) (hio : InferIOBridge .verified
-        eager env fuel) :
-    DefEqBridge .verified eager env (fuel + 1) := by
+/-- **The definitional-equality body is bridged**: the syntactic fast
+path, the constructor shortcut (a side's head normal form is its reduct)
+and the lazy comparison. -/
+theorem defeqBody_bridge (hwc : WhnfCoreBridge env r.whnfCore)
+    (hw : WhnfBridge env r.whnf)
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    (hio : InferIOBridge env r.inferIO) :
+    DefEqBridge env (defeqBody .verified eager r env) := by
   intro d a b h
-  rw [isDefEqCore_succ] at h
   rcases defeqBody_inv h with rfl | ⟨w, hwh, hl⟩ | ⟨w, hwh, hl⟩ | hl
   · exact .refl
   · exact .redL (hw hwh) (defeqLazy_bridge hwc hw hd hi hio hl)

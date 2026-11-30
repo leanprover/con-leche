@@ -5,8 +5,8 @@ public import ConLeche.Verify.Shift
 import ConLeche.Verify.Subst
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.LooseBVar
-import ConLeche.Verify.Denote.TeleOpen
-import ConLeche.Verify.Denote.IndFrame
+import ConLeche.Verify.TeleOpen
+import ConLeche.Verify.IndFrame
 
 public section
 
@@ -28,8 +28,6 @@ open Expr
 /-- A row list whose terms are scoped at their own depths. -/
 @[expose] def GuardRowsWS (rows : List (Nat × Expr)) : Prop :=
   ∀ p ∈ rows, Expr.WScoped p.1 p.2
-
-theorem GuardRowsWS.nil : GuardRowsWS [] := fun _ h => nomatch h
 
 theorem GuardRowsWS.head {d : Nat} {dom : Expr} {rest : List (Nat × Expr)}
     (h : GuardRowsWS ((d, dom) :: rest)) : Expr.WScoped d dom :=

@@ -1,22 +1,24 @@
 module
 
 public import ConLeche.Verify.EnvExt.Reads
+public import ConLeche.Kernel.CoreOrder
 
 /-!
 # A run does not see an extension of the environment: the reduction bodies (task #480)
 
-`Rel P x₂ x₁`: two runs are the same run, and what it returns has `P`.  `KR` is that relation at
-every slot of two knot records, on resolved terms.  Each body of `Kernel/Core.lean` used by
-reduction, at two environments, is related here, given `KR` one level down.
+`Rel P x₂ x₁`: two runs are the same run, and what the second returns has `P`.  `KR` is that
+relation at every slot of two knot records, on resolved terms.  Each body of `Kernel/Core.lean`
+used by reduction, at two environments, is related here, given `KR` at the records it calls:
+the step of the simultaneous fixpoint induction over the two knots (`knot_ext`).
 -/
 
 @[expose] public section
 
 namespace ConLeche.Verify
 
-open ConLeche
+open ConLeche Lean.Order
 
-/-- Two runs are the same run, and what it returns has `P`. -/
+/-- Two runs are the same run, and what the second returns has `P`. -/
 def Rel {α : Type} (P : α → Prop) (x₂ x₁ : CheckM α) : Prop :=
   x₂ = x₁ ∧ ∀ y, x₁ = .ok y → P y
 
@@ -39,12 +41,11 @@ theorem triv {x : CheckM α} : Rel TT x x := ⟨rfl, fun _ _ => trivial⟩
 
 theorem bind {x₂ x₁ : CheckM β} {k₂ k₁ : β → CheckM α} (h : Rel Q x₂ x₁)
     (hk : ∀ y, Q y → Rel P (k₂ y) (k₁ y)) : Rel P (x₂ >>= k₂) (x₁ >>= k₁) := by
-  obtain ⟨rfl, hQ⟩ := h
+  obtain ⟨h, hQ⟩ := h
+  subst h
   cases hx : x₂ with
-  | error e => exact err e
-  | ok y =>
-    obtain ⟨he, hp⟩ := hk y (hQ y hx)
-    exact ⟨he, hp⟩
+  | error e => exact ⟨rfl, fun _ hz => nomatch hz⟩
+  | ok y => exact hk y (hQ y hx)
 
 theorem ite {c : Prop} [Decidable c] {a₂ a₁ b₂ b₁ : CheckM α}
     (h₁ : c → Rel P a₂ a₁) (h₂ : ¬c → Rel P b₂ b₁) :
@@ -64,7 +65,7 @@ theorem iteB (b : Bool) {a₂ a₁ b₂ b₁ : CheckM α}
 end Rel
 
 /-- **The relation at every slot of two records**, on resolved terms. -/
-structure KR (env₁ : Env) (r₂ r₁ : CoreFns CheckM) : Prop where
+structure KR (env₁ : Env) (r₂ r₁ : CoreFns) : Prop where
   whnfCore : ∀ c d {e}, Res env₁ e → Rel (Res env₁) (r₂.whnfCore c d e) (r₁.whnfCore c d e)
   whnf : ∀ d {e}, Res env₁ e → Rel (Res env₁) (r₂.whnf d e) (r₁.whnf d e)
   infer : ∀ d {e}, Res env₁ e → Rel (Res env₁) (r₂.infer d e) (r₁.infer d e)
@@ -73,7 +74,7 @@ structure KR (env₁ : Env) (r₂ r₁ : CoreFns CheckM) : Prop where
   defeqE : ∀ d {a b}, Res env₁ a → Res env₁ b → Rel TT (r₂.defeqE d a b) (r₁.defeqE d a b)
 
 /-- The io view of two related records. -/
-theorem KR.ioView {env₁ : Env} {r₂ r₁ : CoreFns CheckM} (K : KR env₁ r₂ r₁) :
+theorem KR.ioView {env₁ : Env} {r₂ r₁ : CoreFns} (K : KR env₁ r₂ r₁) :
     KR env₁ r₂.ioView r₁.ioView where
   whnfCore := K.whnfCore
   whnf := K.whnf
@@ -82,7 +83,7 @@ theorem KR.ioView {env₁ : Env} {r₂ r₁ : CoreFns CheckM} (K : KR env₁ r�
   defeq := K.defeq
   defeqE := K.defeqE
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns CheckM}
+variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns}
 
 theorem res_take {l : List Expr} (h : ∀ a ∈ l, Res env₁ a) (n : Nat) :
     ∀ a ∈ l.take n, Res env₁ a :=

@@ -35,15 +35,6 @@ variable {mode : CheckMode} {eager : Bool} {fe₁ fe₂ : FEnv}
 A table push touches the table map alone, a constant push the
 constant index alone: what the congruences below read off a push. -/
 
-/-- A table push leaves the constant lookups alone. -/
-theorem FEnv.find?_pushTable (fe : FEnv) (t : ProjTable) :
-    (fe.pushTable t).find? = fe.find? := rfl
-
-theorem FEnv.find?_pushTables :
-    ∀ (Q : List ProjTable) (fe : FEnv), (FEnv.pushTables Q fe).find? = fe.find?
-  | [], _ => rfl
-  | t :: Q, fe => (FEnv.find?_pushTables Q (fe.pushTable t)).trans (FEnv.find?_pushTable fe t)
-
 /-- A table install answers its structure's name in the raw table
 lookup, and leaves every other raw lookup alone. -/
 theorem FEnv.rawTable?_pushTable (fe : FEnv) (t : ProjTable) (T : Name) :

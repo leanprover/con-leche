@@ -18,7 +18,7 @@
 # exists is not a loosening).  What survives is the part of the fence
 # that was never about the R/P split:
 #   * any base→lane edge         (BASE PURITY — `ConLeche/{Kernel,Verify,
-#     SetTheory,Term,SetModel,Semantics}/*` stand BELOW the model lane and may not
+#     SetTheory,SetModel,Semantics}/*` stand BELOW the model lane and may not
 #     import `ConLeche/Model/*`), AND
 #   * any implementation→theory edge   (the CLAUDE.md rule:
 #     `ConLeche/{Kernel,Cached,Frontend}/*` and `Main.lean` may never
@@ -92,7 +92,7 @@ for name, rel in mods.items():
 IMPL_DIRS   = ('ConLeche/Kernel/', 'ConLeche/Cached/', 'ConLeche/Frontend/')
 THEORY_PFX  = ('ConLeche.Verify.', 'ConLeche.SetTheory.',
                'ConLeche.Model.', 'ConLeche.SetModel.', 'ConLeche.Semantics.',
-               'ConLeche.Term.', 'ConLeche.Complete.')
+               'ConLeche.Complete.')
 # THE DRIVER DOOR (task #329, maintainer ruling 2026-10-08): the
 # proof-carrying IO driver (`ConLeche/Driver/*`, `Main.lean`) carries
 # the serial fold's accepting run and needs the theorems about kernel
@@ -105,7 +105,7 @@ DRIVER_DIRS = ('ConLeche/Driver/',)
 DRIVER_ROOTS = ('Main',)
 DRIVER_FORBIDDEN_PFX = ('ConLeche.SetTheory.', 'ConLeche.Model.',
                         'ConLeche.SetModel.', 'ConLeche.Semantics.',
-                        'ConLeche.Term.', 'ConLeche.Complete.')
+                        'ConLeche.Complete.')
 CAPS        = {'ConLeche.Verify.Cached.MainC', 'ConLeche.Verify.Cached',
                'ConLeche.MainTheorem'}
 UMBRELLAS   = {'ConLeche'}                  # `ConLeche.Model` is gated as the model lane
@@ -126,8 +126,9 @@ LANE = {m: lane(m) for m in mods}
 # clause did, from the SetR removal to 2026-09-26).
 LANE_NAMES = ('base', 'model', 'caps', 'umbrella', 'parked')
 NAMED_MODS = (CAPS | UMBRELLAS |
-              {'ConLeche.Model.Rules.Recompose', 'ConLeche.Kernel.Core',
-               'ConLeche.Kernel.TypeChecker', 'ConLeche.Kernel.CoreIO',
+              {'ConLeche.Model.Rules.Recompose',
+               'ConLeche.Kernel.Core',
+               'ConLeche.Kernel.TypeChecker',
                'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Checker',
                'ConLeche.Kernel.CheckerBase', 'ConLeche.Kernel.CoreDefs',
                'Main', 'ConLeche.Challenge', 'ConLeche.Driver.CmpReq',
@@ -171,11 +172,11 @@ parkv = sorted((a, b) for a in mods for b in edges[a]
 
 # THE RULES FENCE (task #305).  The rules tier — the relational
 # description of the core checker (`ConLeche/Rules/*`) and the soundness
-# of its derivations (`ConLeche/Model/Rules/*`) — is stated over the
+# of its derivations on values (`ConLeche/Model/Rules/*`) — is stated over the
 # checker's Expr syntax and its fuel-free helpers (`Kernel/CoreDefs`)
 # and must not import the pure implementation: the bodies and the knot
-# (`Kernel/Core`), the fueled entry points (`Kernel/TypeChecker`,
-# `Kernel/CoreIO`), the declaration checker (`Kernel/Checker*`,
+# (`Kernel/Core`), the knot's entry points (`Kernel/TypeChecker`),
+# the declaration checker (`Kernel/Checker*`,
 # `Kernel/DeclCheck`) or the cached tier (`Cached/*`).  The bridge
 # (`ConLeche/Verify/Rules/*`) and the recomposition
 # (`ConLeche/Model/Rules/Recompose.lean`) are the two places that see
@@ -185,7 +186,7 @@ RULES_DIRS  = ('ConLeche/Rules/', 'ConLeche/Model/Rules/')
 RULES_EXEMPT = {'ConLeche.Model.Rules.Recompose'}
 def impl_mod(b):
     return (b in ('ConLeche.Kernel.Core', 'ConLeche.Kernel.TypeChecker',
-                  'ConLeche.Kernel.CoreIO', 'ConLeche.Kernel.DeclCheck')
+                  'ConLeche.Kernel.DeclCheck')
             or b.startswith('ConLeche.Kernel.Checker')
             or b.startswith('ConLeche.Cached.'))
 rulesv = sorted((a, b) for a in mods for b in edges[a]
@@ -201,15 +202,16 @@ rulesv = sorted((a, b) for a in mods for b in edges[a]
 # proofs can reach, computed from source.  The clause: for every module
 # under `ConLeche/Rules/` and `ConLeche/Model/Rules/` (the recomposition
 # exempt as above) that closure contains no `Kernel/Core`,
-# `Kernel/TypeChecker`, `Kernel/CoreIO`, `Kernel/Checker*`,
+# `Kernel/TypeChecker`, `Kernel/Checker*`,
 # `Kernel/DeclCheck`, `Cached/*` — EXCEPT the doors listed in
 # RULES_CLOSURE_DOORS, which are the impl modules the base tiers' own
-# public re-exports still carry into every model module (measured at the
-# closing: `Model/Env/EnvModel` → `Verify/EnvWF` →(public) `Kernel/Core`,
-# `Verify/Denote` →(public) `Kernel/Checker`, `EnvModelM` → `Verify/ProjTele`
-# → `ProjSlots` → `Abstract` → `Knot` →(public) `Kernel/CoreIO`, …; the
-# DESIGN record of task #305's closing holds the full chain list and the
-# repointing campaign that removes them).  The residue is EXACT in both
+# public re-exports still carry into every model module (today:
+# `Semantics/EvalKit` → `Verify/SubstFvars` → `Kernel/Inductives/Positivity`
+# →(public) `Kernel/CheckerBase` → `Kernel/TypeChecker` → `Kernel/Core`, and
+# `Model/Env/Laws` → `Semantics/DivModEval` → `Verify/DivModInv` →
+# `Verify/Extend/Inversions` → `Kernel/Checker`; `--list` prints them; the
+# DESIGN record of task #305's closing holds the repointing campaign that
+# removes them).  The residue is EXACT in both
 # directions: a door not listed is a regression and fails; a listed door
 # no longer reached is progress that must be recorded by deleting its
 # line, and also fails.  `--list` prints each rules module's closure with
@@ -243,7 +245,6 @@ def chain_to(parent, m, t):
 RULES_CLOSURE_DOORS = {
     'ConLeche.Kernel.Core',
     'ConLeche.Kernel.TypeChecker',
-    'ConLeche.Kernel.CoreIO',
     'ConLeche.Kernel.Checker',
     'ConLeche.Kernel.CheckerBase',
 }
@@ -307,15 +308,15 @@ oleanpv = [(a, b) for a in sorted(edges) if a.startswith(OLEAN_V_PFX) for b in e
 # of the modules that define a hole (Lean would refuse the duplicate anyway).
 CHALLENGE = 'ConLeche.Challenge'
 CHALLENGE_FORBIDDEN_PFX = ('ConLeche.Verify.', 'ConLeche.Model.', 'ConLeche.Semantics.',
-                           'ConLeche.Term.', 'ConLeche.Complete.', 'ConLeche.Rules.',
+                           'ConLeche.Complete.', 'ConLeche.Rules.',
                            'ConLeche.Cached.', 'ConLeche.Driver.', 'ConLeche.Kernel.Checker',
                            'ConLeche.PinGen.')
 CHALLENGE_TYPES = {'ConLeche.Driver.CmpReq'}
 CHALLENGE_FORBIDDEN = {'ConLeche.MainTheorem', 'ConLeche.Kernel.Core',
-                       'ConLeche.Kernel.TypeChecker', 'ConLeche.Kernel.CoreIO',
+                       'ConLeche.Kernel.TypeChecker',
                        'ConLeche.Kernel.DeclCheck', 'ConLeche.Kernel.Install',
                        'ConLeche.Frontend.ExportC', 'ConLeche.Frontend.Olean.Records',
-                       'ConLeche.Modular', 'ConLeche.Denotes'}
+                       'ConLeche.Modular'}
 def full_closure(m):
     seen, todo = set(), list(edges[m])
     while todo:
@@ -354,7 +355,7 @@ report('the challenge reaching beyond the specification', challv,
        'ConLeche/Challenge.lean imports specification and data types only; move the '
        'definition a statement needs out of the module that also holds checker code.')
 report('base module importing the model lane', basev,
-       'ConLeche/{Kernel,Verify,SetTheory,Term,SetModel,Semantics}/* stand BELOW the '
+       'ConLeche/{Kernel,Verify,SetTheory,SetModel,Semantics}/* stand BELOW the '
        'lane; nothing there may import ConLeche/Model/*.')
 report('implementation importing theory', implv,
        'CLAUDE.md: ConLeche/{Kernel,Cached,Frontend}/* must never import '
@@ -362,14 +363,14 @@ report('implementation importing theory', implv,
 report('driver importing the model lane or another theory prefix', driverv,
        'CLAUDE.md: ConLeche/Driver/* and Main.lean may import ConLeche/Verify/* '
        '(the theorems about kernel functions that need no model) and nothing '
-       'else of ConLeche/{SetTheory,SetModel,Semantics,Model,Term,Complete}/*.')
+       'else of ConLeche/{SetTheory,SetModel,Semantics,Model,Complete}/*.')
 report('module importing the parked completeness work', parkv,
        'lane PARKFIX: nothing outside ConLeche/Complete/* may import it; '
        'a result that gains a consumer moves out of the directory.')
 report('rules tier importing the pure implementation', rulesv,
        'task #305: ConLeche/Rules/* and ConLeche/Model/Rules/* are stated '
        'over Kernel/CoreDefs and may not import Kernel/{Core,TypeChecker,'
-       'CoreIO,Checker*,DeclCheck} or Cached/*.')
+       'Checker*,DeclCheck} or Cached/*.')
 report('rules tier CLOSURE reaching an unlisted implementation module',
        [(doors_seen[t][0], t) for t in new_doors] +
        [('  via', doors_seen[t][1]) for t in new_doors],
@@ -387,7 +388,8 @@ if not fail:
           f'umbrella {n["umbrella"]} / parked {n["parked"]} modules; '
           f'{len(basev)} base->lane edges, {len(implv)} impl->theory, '
           f'{len(driverv)} driver->non-Verify theory, '
-          f'{len(rulesv)} rules->impl; rules closure: {len(rules_mods)} modules, '
+          f'{len(rulesv)} rules->impl, '
+          f'rules closure: {len(rules_mods)} modules, '
           f'{len(doors_seen)} doors as listed; challenge closure: {len(chal_closure)} '
           f'modules, specification only')
 sys.exit(fail)

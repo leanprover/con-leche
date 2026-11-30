@@ -84,7 +84,7 @@ are recorded here so every lane works from the same spec. Task #324.
 * **Dropped, with one sentence each in a "what we left out" list**:
   projections, mutual/nested blocks, Nat/String literals and the Nat fast
   path, Quot, pinned blocks, axioms/trust, structure η,
-  unit-likeness, the And rescue, fuel/caches/the executable checker and its
+  unit-likeness, the And rescue, budgets/caches/the executable checker and its
   bridge theorem, the two-phase parallel fold, the `Term` intermediate
   layer (the paper has ONE denotation, directly on the terms).
 * **A later section**: K-like reduction, η for structures, unit-likeness

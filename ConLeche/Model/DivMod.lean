@@ -1,36 +1,29 @@
 module
 
-public import ConLeche.Model.NatSem
+public import ConLeche.Model.BasisCons
 
 public section
 
 /-!
-# The WF-recursive `Nat` operations' guarded clauses at `interp`
-(task #161, literal tier — the divmod leg, part 1)
+# The WF-recursive `Nat` operations' guarded clauses on values (task NOTERM, L4)
 
-`DivMod` (`Env/Laws.lean`) states `DivModClausesV`, stated over a
-bare valuation `Name → V`, at `fun n => interp V ρ (m.acval n φ)`.
+The value form of `Model/DivMod.lean`.  `DivMod` (`Model/Env/Laws.lean`) states
+`DivModClausesV` at the model's level-free constants `fun n => M n []`, so the law is a pure
+value fact over finitely many stored names:
 
-This file carries the two currency-independent halves of the field:
+* `divModClausesV_congr` — the clauses read the valuation only at `dmValNames c` (model-free;
+  moved here from `Model/DivMod.lean`, which imports this file);
+* `divModS_cons_fresh` — preservation across a fresh cons that is no WF operation: every name
+  the clauses read is stored (`dmValNames_stored`), so the agreement moves none of them;
+* `eqLawS_cons_valueKind` — the `Eq` law at a value-kind cons, with no freshness premise
+  (the `eq_law`/`reduce_ops` transports at a fresh cons are `Model/BasisCons`'s).
 
-* `divModClausesV_congr` — the clauses depend on the valuation only at
-  the finitely many names the operation's own branch mentions
-  (`dmValNames`), so agreement there transports them;
-* `divMod_cons_fresh` — preservation across every fresh cons.  Unlike
-  `natOps_cons_fresh` there is no `denote` crossing to make: a clause
-  is a *pure value fact* over closed leaves, so the whole transport is
-  `acvalWith_ne` at each mentioned head, and each head is `≠` the fresh
-  name because the guard says it is stored.
-
-The establishment at the operation's own install is
-`Model/DivModCert.lean`.
+The establishment at the operation's own install is `Model/DivModCert.lean`.
 -/
 
 namespace ConLeche.Model
 open ConLeche.Semantics
-open ConLeche.SetModel
-
-open ConLeche.Term ConLeche.Verify SetTheory
+open ConLeche.Sem ConLeche.SetModel SetTheory
 
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
   ReducibilityHint natOpGuard natLitSupported)
@@ -154,197 +147,51 @@ theorem dmValNames_stored {c : Name} (hc : c ∈ ConLeche.natDivModNames)
 
 /-! ## Preservation across a fresh cons -/
 
-/-- **The per-operation crossing at a fresh cons.**  A WF-recursive
-operation stored in the prefix keeps its `DivMod` entry at the
-extension: the guard by `natOpGuard_cons`, the clauses by
-`divModClausesV_congr` at the heads the fresh valuation does not
-move. -/
-theorem divMod_entry_cons {m : EnvModel V env} {φ : Name → Nat}
-    (hprev : DivMod m φ)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hfresh : env.find? c₀.name = none)
-    (m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩)
-    (hac : m₂.acval = acvalWith m.acval c₀.name A)
-    {c : Name} (hcN : c ∈ ConLeche.natDivModNames) (hne : c ≠ c₀.name)
-    {ci : ConstantInfo}
-    (hf₂ : (⟨c₀ :: env.consts, env.tables⟩ : Env).find? c = some ci) :
-    natOpGuard (⟨c₀ :: env.consts, env.tables⟩ : Env) c = true ∧
-    (ConLeche.natOpDeps c).all
-      (ConLeche.natOpPinnedOk (⟨c₀ :: env.consts, env.tables⟩ : Env)) = true ∧
-    ∀ (ρ : Nat → V) (x y : V),
-      x ∈ˢ interp V ρ (m₂.acval ConLeche.natName φ) →
-      y ∈ˢ interp V ρ (m₂.acval ConLeche.natName φ) →
-      DivModClausesV V (fun n => interp V ρ (m₂.acval n φ)) c x y := by
-  have hfE : env.find? c = some ci := by
-    rw [ConLeche.Env.find?_cons] at hf₂
-    split at hf₂
-    · next heq => exact absurd heq.symm hne
-    · exact hf₂
-  obtain ⟨hg, hpin, hclauses⟩ := hprev c hcN ci hfE
-  -- every head the clauses read is stored, hence not the fresh name
-  have hstored := dmValNames_stored hcN hg (by simp [hfE])
-  have hmove : ∀ n ∈ dmValNames c, m₂.acval n φ = m.acval n φ := by
-    intro n hn
-    have hnn : n ≠ c₀.name := by
-      intro hh
-      have hs := hstored n hn
-      rw [hh, hfresh] at hs
-      exact nomatch hs
-    rw [hac, show acvalWith m.acval c₀.name A n = m.acval n from
-      acvalWith_ne hnn]
-  have hnat : m₂.acval ConLeche.natName φ = m.acval ConLeche.natName φ :=
-    hmove _ (by simp [dmValNames])
+/-- **One WF operation's entry at a fresh cons** that is not it: the guard and pins by
+`natOpGuard_cons`/`natOpDepsOk_cons`, the clauses by `divModClausesV_congr` at the stored
+heads, which the agreement does not move. -/
+theorem divModS_entry_cons {M M' : Name → List Nat → V} {c₀ : ConstantInfo}
+    (h : DivMod env M) (hfresh : env.find? c₀.name = none) (hag : AgreeOn env M M')
+    {c : Name} (hcN : c ∈ ConLeche.natDivModNames) (hne : c₀.name ≠ c) {ci : ConstantInfo}
+    (hf₂ : (env.consC c₀).find? c = some ci) :
+    natOpGuard (env.consC c₀) c = true ∧
+    (ConLeche.natOpDeps c).all (ConLeche.natOpPinnedOk (env.consC c₀)) = true ∧
+    ∀ x y : V, x ∈ˢ M' ConLeche.natName [] → y ∈ˢ M' ConLeche.natName [] →
+      DivModClausesV V (fun n => M' n []) c x y := by
+  rw [find?_consC_ne hne] at hf₂
+  obtain ⟨hg, hpin, hclauses⟩ := h c hcN ci hf₂
+  have hstored := dmValNames_stored hcN hg (by simp [hf₂])
+  have hmove : ∀ n ∈ dmValNames c, M n = M' n := fun n hn => hag n (hstored n hn)
+  have hnat : M ConLeche.natName = M' ConLeche.natName := hmove _ (by simp [dmValNames])
   refine ⟨ConLeche.Verify.natOpGuard_cons hfresh hg,
-    ConLeche.Verify.natOpDepsOk_cons hfresh hpin, fun ρ x y hx hy => ?_⟩
-  rw [hnat] at hx hy
-  exact (divModClausesV_congr hcN
-    (fun n hn => by rw [hmove n hn])).mp (hclauses ρ x y hx hy)
+    ConLeche.Verify.natOpDepsOk_cons hfresh hpin, fun x y hx hy => ?_⟩
+  rw [← hnat] at hx hy
+  exact (divModClausesV_congr hcN (fun n hn => by rw [hmove n hn])).mp (hclauses x y hx hy)
 
-/-- **`DivMod` at a fresh non-operation cons** — every step except a
-WF operation's own install discharges its obligation here: the cons's
-name is not a WF operation's (as in `natOps_cons_fresh`). -/
-theorem divMod_cons_fresh {m : EnvModel V env} {φ : Name → Nat}
-    (hprev : DivMod m φ)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hfresh : env.find? c₀.name = none)
-    (hnothead : c₀.name ∉ ConLeche.natDivModNames)
-    (m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩)
-    (hac : m₂.acval = acvalWith m.acval c₀.name A) :
-    DivMod m₂ φ := by
-  intro c hcN ci hf₂
-  by_cases hne : c = c₀.name
-  · subst hne; exact absurd hcN hnothead
-  · exact divMod_entry_cons hprev hfresh m₂ hac hcN hne hf₂
+/-- **`DivMod` at a fresh cons that is no WF operation.** -/
+theorem divModS_cons_fresh {M M' : Name → List Nat → V} {c₀ : ConstantInfo}
+    (h : DivMod env M) (hfresh : env.find? c₀.name = none) (hag : AgreeOn env M M')
+    (hnothead : c₀.name ∉ ConLeche.natDivModNames) :
+    DivMod (env.consC c₀) M' := fun c hcN _ hf₂ =>
+  divModS_entry_cons h hfresh hag hcN (by rintro rfl; exact hnothead hcN) hf₂
 
-/-! ## The `Eq` law at a fresh cons
-
-`EqLaw` mentions one leaf, and `Eq` is stored wherever the law's own
-premise holds, so the transport is one `acvalWith_ne`. -/
-
-/-- **`EqLaw` crosses every fresh cons.**  (The law's premise pins
-`Eq` in the *extended* environment; `Eq` is therefore stored in the
-prefix as well, since the cons is fresh and `Eq` is not it — unless
-the cons *is* `Eq`, which is the basis install's own case and is
-excluded by the premise's shape there.) -/
-theorem eqLaw_cons_fresh {m : EnvModel V env}
-    (hprev : EqLaw m)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hne : eqName ≠ c₀.name)
-    (m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩)
-    (hac : m₂.acval = acvalWith m.acval c₀.name A) :
-    EqLaw m₂ := by
-  intro ci p hfind hp ψ
-  have hfE : env.find? eqName = some ci := by
-    rw [ConLeche.Env.find?_cons] at hfind
-    split at hfind
-    · next heq => exact absurd heq.symm hne
-    · exact hfind
-  have hmove : m₂.acval eqName = m.acval eqName := by
-    rw [hac]; exact acvalWith_ne hne
-  rw [hmove]
-  exact hprev ci p hfE hp ψ
-
-/-- **`EqLaw` at a value-kind cons.**  No freshness side condition is
-needed: `Eq`'s pin is an `indInfo`, so a `defn`/`thm`/`axiom`/`opaque`
-cons named `Eq` makes the law's own premise false. -/
-theorem eqLaw_cons_valueKind {m : EnvModel V env}
-    (hprev : EqLaw m)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hnotind : ∀ cv caps, c₀ ≠ .indInfo cv caps)
-    (m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩)
-    (hac : m₂.acval = acvalWith m.acval c₀.name A) :
-    EqLaw m₂ := by
-  by_cases hn : eqName = c₀.name
-  · intro ci _ hfind hp ψ
+/-- **`EqLaw` at a value-kind cons**, with no freshness premise: `Eq`'s pin is an `indInfo`,
+so a non-inductive cons named `Eq` makes the law's premise false (`basis_pinned` at the
+extension). -/
+theorem eqLawS_cons_valueKind {M M' : Name → List Nat → V} {c₀ : ConstantInfo}
+    (h : EqLaw env M) (hag : AgreeOn env M M')
+    (hbp : BasisPinned (env.consC c₀) M')
+    (hnotind : ∀ cv caps, c₀ ≠ .indInfo cv caps) :
+    EqLaw (env.consC c₀) M' := by
+  by_cases hn : c₀.name = ConLeche.eqName
+  · intro ci _ hfind _
     exfalso
-    rw [ConLeche.Env.find?_cons, ite_eq_left hn.symm] at hfind
-    obtain rfl := Option.some.inj hfind
-    obtain ⟨hc, -, -⟩ := m₂.basis_pinned.copy (n := eqName) (ci := c₀)
-      (by rw [ConLeche.Env.find?_cons, ite_eq_left hn.symm]) (by decide) (by decide) (by decide)
-    generalize hcp : c₀.toConstantVal.levelParams = ps at hc
+    have hf' := hfind
+    rw [ConLeche.Env.find?_cons, ite_eq_left hn] at hf'
+    obtain rfl := Option.some.inj hf'
+    obtain ⟨hc, -, -⟩ := hbp.copy (n := ConLeche.eqName) hfind (by decide) (by decide) (by decide)
+    generalize c₀.toConstantVal.levelParams = ps at hc
     exact hnotind _ _ hc
-  · exact eqLaw_cons_fresh hprev hn m₂ hac
-
-/-! ## The compiler-trust identity law at a fresh cons
-
-`ReduceOps` mentions exactly two stored leaves — the operation and
-its element type — and both are stored in the *prefix* whenever the
-law's own premise fires there, so the transport is two `acvalWith_ne`s
-and a monotone `find?`.  The one case the transport cannot cover is
-the operation's **own** install, which is the establishment
-(`Interp/ReduceOps.lean`); it is excluded here by the disjunctive
-premise, exactly as `divMod_cons_fresh` excludes a WF operation's
-own install. -/
-
-/-- **`ReduceOps` crosses every fresh cons that is not a reduce
-operation's own opaque install.**  The head disjunct is what a
-`defn`/`thm` cons supplies (its kind is not `axiomInfo`); the name
-disjunct is what an axiom cons supplies (its pinned name is one of the
-standard/`trustCompiler`/`ofReduce*` family, none of which is a reduce
-operation). -/
-theorem reduceOps_entry_cons {m : EnvModel V env}
-    (hprev : ReduceOps m)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hfresh : env.find? c₀.name = none)
-    (m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩)
-    (hac : m₂.acval = acvalWith m.acval c₀.name A)
-    {c : Name} (hcN : c ∈ ConLeche.reduceOpNames) (hne : c ≠ c₀.name)
-    {cv : ConstantVal}
-    (hf₂ : (⟨c₀ :: env.consts, env.tables⟩ : Env).find? c = some (.axiomInfo cv))
-    (hpin : ConstantVal.matchesPin cv (ConLeche.reduceOpCvA c) = true) :
-    ((⟨c₀ :: env.consts, env.tables⟩ : Env).find?
-        (ConLeche.reduceElemName c)).isSome = true ∧
-      ∀ (ψ : Name → Nat) (ρ : Nat → V) (x : V),
-        x ∈ˢ interp V ρ (m₂.acval (ConLeche.reduceElemName c) ψ) →
-        SetTheory.app (interp V ρ (m₂.acval c ψ)) x = x := by
-  have hf : env.find? c = some (.axiomInfo cv) := by
-    rw [ConLeche.Env.find?_cons, ite_eq_right (fun h => hne h.symm)] at hf₂
-    exact hf₂
-  obtain ⟨helem, hid⟩ := hprev c hcN cv hf hpin
-  -- the element type is stored in the prefix, hence is not the fresh
-  -- cons either
-  have hneE : ConLeche.reduceElemName c ≠ c₀.name := by
-    intro heq
-    rw [heq, hfresh] at helem
-    exact nomatch helem
-  have hmoveC : m₂.acval c = m.acval c := by
-    rw [hac]; exact acvalWith_ne hne
-  have hmoveE : m₂.acval (ConLeche.reduceElemName c)
-      = m.acval (ConLeche.reduceElemName c) := by
-    rw [hac]; exact acvalWith_ne hneE
-  refine ⟨?_, fun ψ ρ x hx => ?_⟩
-  · cases hfe : env.find? (ConLeche.reduceElemName c) with
-    | none => rw [hfe] at helem; exact nomatch helem
-    | some ci =>
-      rw [ConLeche.Env.find?_cons, ite_eq_right (fun h => hneE h.symm), hfe]
-      rfl
-  · rw [hmoveC]
-    rw [hmoveE] at hx
-    exact hid ψ ρ x hx
-
-/-- **`ReduceOps` crosses every fresh cons that is not a reduce
-operation's own opaque install.**  The head disjunct is what a
-`defn`/`thm` cons supplies (its kind is not `axiomInfo`); the name
-disjunct is what an axiom cons supplies (its pinned name is one of the
-standard/`trustCompiler`/`ofReduce*` family, none of which is a reduce
-operation). -/
-theorem reduceOps_cons_fresh {m : EnvModel V env}
-    (hprev : ReduceOps m)
-    {c₀ : ConstantInfo} {A : (Name → Nat) → Term}
-    (hfresh : env.find? c₀.name = none)
-    (hnothead : (∀ cv, c₀ ≠ .axiomInfo cv) ∨
-      c₀.name ∉ ConLeche.reduceOpNames)
-    (m₂ : EnvModel V ⟨c₀ :: env.consts, env.tables⟩)
-    (hac : m₂.acval = acvalWith m.acval c₀.name A) :
-    ReduceOps m₂ := by
-  intro c hcN cv hf₂ hpin
-  have hne : c ≠ c₀.name := by
-    intro heq
-    subst heq
-    rw [ConLeche.Env.find?_cons_self] at hf₂
-    rcases hnothead with hnd | hnn
-    · exact absurd (Option.some.inj hf₂) (hnd cv)
-    · exact absurd hcN hnn
-  exact reduceOps_entry_cons hprev hfresh m₂ hac hcN hne hf₂ hpin
+  · exact eqLawS_cons_fresh h hag hn
 
 end ConLeche.Model

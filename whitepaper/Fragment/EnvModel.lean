@@ -14,10 +14,10 @@ constants:
 
 * **`type_ok`** — every stored constant's declared type, at every
   level instantiation, is well-denoted, and the constant's set is a
-  member of it (con-leche's `mem_type`/`type_wellDenotedTy`,
-  `ConLeche/Model/Env/EnvModelM.lean`);
+  member of it (con-leche's `const_ty`,
+  `ConLeche/Model/Env/EnvModel.lean`);
 * **`unfold`** — a definition's value denotes the constant's set, and
-  is well-denoted (con-leche's `AcvalDefnInst`);
+  is well-denoted (con-leche's `defn`, there too);
 * **`rec_rules`** — every recursor rule's ι equation holds in the
   model, on values, and its right-hand side is well-denoted with a
   well-formed application chain (con-leche's `RecRuleLaw`,

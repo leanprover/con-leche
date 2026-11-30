@@ -1,61 +1,40 @@
 module
 
-public import ConLeche.Model.Rules.Inputs
-import ConLeche.Model.Rules.DefEqSoundKit
-import ConLeche.Model.Rules.IotaSoundKit
-import ConLeche.Model.Rules.RedSoundKit
-import ConLeche.Model.CtxOkKit
-import ConLeche.Verify.Denote.Depth
-import ConLeche.Verify.Denote.Inst
+public import ConLeche.Model.Rules.Kit
+import ConLeche.Model.Rules.OpenKit
+import ConLeche.Model.Rules.CertsSound
 import ConLeche.Verify.InstSpine
-import ConLeche.Verify.Leaves
-import ConLeche.Verify.Shift
+import ConLeche.Verify.EnvWF
 
 public section
 
 /-!
-# The soundness of the wider unit-like η and of the partial-constructor η (task #515)
+# Unit-likeness and the η-expansion over `eval` (task NOTERM, wave B)
 
-The rules of official's `is_unit_like` (lean4#15372) and of the η-expansion of a
-partially applied constructor (lean4#15373), at the conditional motive.
-
-* **Two members of a function space are equal where all their applications
-  are** (`piV_ext`): a member is the abstraction of its applications
-  (`lamV_eta`).  The ∀ arm of `UnitLike` and the expansion step of
-  `DefEqExpand` both open the ∀ at a fresh variable and read the claim at
-  every value of it.
-* **An instance of an η family** is the constructor at the parameters and
-  its own projections (its table's η law, at every field count), and that
-  spine fits the constructor's telescope (the coherence law).  Two members fit it at the
-  same parameters, so their projections fit the field telescope the checker
-  walks (`unitFieldTele`, the parameters substituted; `unitTele_fit`), whose
-  fields are propositions (every proof is the point) or unit-like: the
-  projections coincide field by field, and so do the members (at a fieldless
-  family there is nothing to compare: both members are the constructor at the
-  parameters).
+`Model/Rules/UnitSound.lean` on values.  The η-expansion and a unit-like ∀ open the ∀ at a
+value of its domain and compare the applications (`piV_ext`).  An instance of an η family is
+the constructor at the parameters and its own projections (the table's η law), and that spine
+fits the constructor's telescope (the coherence law); past the parameters it fits the field
+telescope the checker walks (`unitTele_fit`), whose fields are propositions or unit-like, so
+two members' projections coincide.
 -/
 
 namespace ConLeche.Model.Rules
-open ConLeche.Semantics
-open ConLeche.SetModel
-open ConLeche.Term ConLeche.Verify SetTheory
-
-open ConLeche (Env Expr Name)
+open ConLeche.Sem ConLeche.SetModel SetTheory
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ProjTable IndCaps BVarIdx push ρ₀ σ₀)
+open ConLeche.SetTheory.Tower (TeleS FitsS)
 open ConLeche.Rules
 
 universe w
 
-variable {V : Type w} [SetTheory V] {env : Env} {m : EnvModel V env}
-  {φ : Name → Nat}
+variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {φ : Name → Nat}
 
-/-- **Two members of a function space whose fibres are types are equal where
-all their applications are.** -/
+/-- **Two members of a function space whose fibres are types are equal where all their
+applications are.** -/
 theorem piV_ext {A f g : V} {B : V → V} (hf : f ∈ˢ piV A B) (hg : g ∈ˢ piV A B)
     (hB : ∀ x, x ∈ˢ A → IsTy (B x)) (h : ∀ x, x ∈ˢ A → app f x = app g x) : f = g := by
   rw [← lamV_eta hf hB, ← lamV_eta hg hB]
   exact lamV_congr h
-
-/-! ## Opening a ∀ at a fresh variable -/
 
 /-- The frame of a side applied to the opened variable. -/
 theorem Frame.app_fvar {d : Nat} {a dom : Expr} (ha : Frame d a) (hdom : Frame d dom) :
@@ -73,193 +52,163 @@ theorem Frame.app_fvar {d : Nat} {a dom : Expr} (ha : Frame d a) (hdom : Frame d
       · exact hbd
       · exact hLd l h3
 
-/-- **The opened application**: a side `a` applied to the fresh variable of a
-graded domain `dom` — its context, reading and leaves at the extended valuation,
-its value the application of `a`'s, graded where `a` is a member of the
-function space. -/
-theorem open_app {d : Nat} {Δa : List Term} {a dom : Expr} {aa doma : Term}
-    {ρ : Nat → V} (hfa : Frame d a) (hCa : CtxOkS m φ d Δa a) (hCd : CtxOkS m φ d Δa dom)
-    (hda : denote m.acval env φ d a = some aa) (hdd : denote m.acval env φ d dom = some doma)
-    (hLa : LeavesGr m φ d a ρ) (hLd : LeavesGr m φ d dom ρ) (hokd : WellDenotedTy V ρ doma) :
-    CtxOkS m φ (d + 1) (doma :: Δa) (.app a (.fvar d dom)) ∧
-      denote m.acval env φ (d + 1) (.app a (.fvar d dom)) = some (.app aa.lift (.bvar 0)) ∧
-      (∀ z : V, LeavesGr m φ (d + 1) (.app a (.fvar d dom)) (cons z ρ)) ∧
-      (∀ z : V, interp V (cons z ρ) (.app aa.lift (.bvar 0)) = SetTheory.app (interp V ρ aa) z) ∧
-      (∀ (B : V → V) (z : V), WellDenoted V ρ aa → interp V ρ aa ∈ˢ piV (interp V ρ doma) B →
-        z ∈ˢ interp V ρ doma → WellDenoted V (cons z ρ) (.app aa.lift (.bvar 0))) := by
-  have hdaUp : denote m.acval env φ (d + 1) a = some aa.lift := by
-    rw [denote_weaken_top m.acval_closed hfa.1, hda]; rfl
-  have hCfvar : CtxOkS m φ (d + 1) (doma :: Δa) (.fvar d dom) := by
-    have := CtxOkS.openS (body := Expr.bvar 0) hCd
-      (CtxOkS.of_fvarLeaves_nil hCa.length (by simp [Expr.fvarLeaves])) hdd
-    simpa [Expr.instantiate1] using this
-  have hLfvar : ∀ z : V, LeavesGr m φ (d + 1) (.fvar d dom) (cons z ρ) := by
-    intro z
-    have := LeavesGr.open (body := Expr.bvar 0) (x := z) hCd
-      (CtxOkS.of_fvarLeaves_nil hCa.length (by simp [Expr.fvarLeaves]))
-      hLd (LeavesGr.of_fvarLeaves_nil (by simp [Expr.fvarLeaves])) hdd hokd
-    simpa [Expr.instantiate1] using this
-  refine ⟨CtxOkS.app (CtxOkS.weakenTop hCa) hCfvar, ?_,
-    fun z => LeavesGr.app (LeavesGr.weakenTop (ρ := cons z ρ) hCa hLa) (hLfvar z),
-    fun z => by rw [interp_app, interp_lift_cons, interp_bvar]; rfl,
-    fun B z hok hmem hz => ?_⟩
-  · rw [denote, hdaUp, denote_fvar]
-    simp
-  · have hok0 : WellDenoted V (cons z ρ) aa.lift :=
-      (WellDenoted_liftN V 1 aa 0 (cons z ρ)).mpr (by rw [shiftE_zero]; exact hok)
-    rw [WellDenoted_app]
-    refine ⟨hok0, by simp, appliesTo_of_mem_piV (B := B) ?_ hokd.2 hz⟩
-    rw [interp_lift_cons]; exact hmem
+/-- **The opened application**: a side applied to the variable of a graded domain, at a value
+`z` of it placed at level `d`: placed, its value the application, graded where the side is a
+member of the function space. -/
+theorem open_app {d : Nat} {a dom : Expr} {σ : Nat → V} (hfa : Frame d a) (hfd : Frame d dom)
+    (hσa : FvarsOk M φ σ a) (hσd : FvarsOk M φ σ dom) (hokd : WellDenotedTy M φ σ ρ₀ dom)
+    {z : V} (hz : z ∈ˢ eval M φ σ ρ₀ dom) :
+    FvarsOk M φ (setF σ d z) (.app a (.fvar d dom)) ∧
+      eval M φ (setF σ d z) ρ₀ (.app a (.fvar d dom)) = SetTheory.app (eval M φ σ ρ₀ a) z ∧
+      (∀ B : V → V, WellDenoted M φ σ ρ₀ a → eval M φ σ ρ₀ a ∈ˢ piV (eval M φ σ ρ₀ dom) B →
+        WellDenoted M φ (setF σ d z) ρ₀ (.app a (.fvar d dom))) := by
+  have hag : ∀ l, l < d → setF σ d z l = σ l := fun l hl => setF_lt z hl
+  have hfba : Expr.fvarsBelow d a := hfa.1.fvarsBelow
+  refine ⟨fun l hl => ?_, by rw [eval_app, eval_fvar, setF_same, eval_congr_σ hag _ hfba],
+    fun B hwa hmem => ?_⟩
+  · rw [ConLeche.Expr.fvarLeaves] at hl
+    rcases List.mem_append.mp hl with h2 | h2
+    · exact FvarsOk.congr_below hag hfa.1 hσa l h2
+    · rw [ConLeche.Expr.fvarLeaves] at h2
+      rcases List.mem_cons.mp h2 with rfl | h3
+      · refine ⟨?_, ?_, ?_⟩
+        · show setF σ d z d ∈ˢ _
+          rw [setF_same, eval_congr_σ hag _ hfd.1.fvarsBelow]; exact hz
+        · exact (WD_congr_σ hag _ hfd.1.fvarsBelow).mpr hokd.1
+        · rw [eval_congr_σ hag _ hfd.1.fvarsBelow]; exact hokd.2
+      · exact FvarsOk.congr_below hag hfd.1 hσd l h3
+  · rw [WD_app]
+    refine ⟨(WD_congr_σ hag _ hfba).mpr hwa, by simp, ?_⟩
+    rw [eval_fvar, setF_same, eval_congr_σ hag _ hfba]
+    exact appliesTo_of_mem_piV hmem hokd.2 hz
 
-/-! ## The η-expansion (`DefEqExpand`) -/
+/-! ## The η-expansion -/
 
-/-- The full applications, compared: two members of one type, both the
-point or neither (`IsTy.eq_of_ne_pt`). -/
-theorem DefEqExpand.done_sound {d : Nat} {a b T : Expr} (h : DefEqSem m φ d a b) :
-    DefEqExpandSem m φ d a b T := by
-  intro hfa hfb _ Δa aa ba Ta hCa hCb _ hda hdb _ ρ hρ hLa hLb _ hwa hwb hokT hma hmb
-  exact IsTy.eq_of_ne_pt hokT.2 hma hmb fun hna hnb =>
-    h hfa hfb hCa hCb hda hdb ρ hρ hLa hLb hwa hwb hna hnb
+theorem DefEqExpand.done_sound {d : Nat} {a b T : Expr} (h : DefEqSem M φ d a b) :
+    DefEqExpandSem M φ d a b T := by
+  intro hfa hfb _ σ hσa hσb _ hwa hwb hokT hma hmb
+  exact IsTy.eq_of_ne_pt hokT.2 hma hmb fun hna hnb => h hfa hfb σ hσa hσb hwa hwb hna hnb
 
-/-- One binder: both sides applied to the fresh variable of the ∀'s domain
-are members of its fibre, equal at every value of it (`piV_ext`). -/
+/-- One binder: both sides applied to the variable of the ∀'s domain are members of its
+fibre, equal at every value of it (`piV_ext`). -/
 theorem DefEqExpand.step_sound {d : Nat} {a b dom body : Expr}
-    (ih : DefEqExpandSem m φ (d + 1) (.app a (.fvar d dom)) (.app b (.fvar d dom))
+    (ih : DefEqExpandSem M φ (d + 1) (.app a (.fvar d dom)) (.app b (.fvar d dom))
       (body.instantiate1 (.fvar d dom))) :
-    DefEqExpandSem m φ d a b (.forallE dom body) := by
-  intro hfa hfb hfT Δa aa ba Ta hCa hCb hCT hda hdb hdT ρ hρ hLa hLb hLT hwa hwb hokT hma hmb
-  obtain ⟨doma, bda, hdoma, hbda, rfl⟩ := denote_forallE_inv hdT
+    DefEqExpandSem M φ d a b (.forallE dom body) := by
+  intro hfa hfb hfT σ hσa hσb hσT hwa hwb hokT hma hmb
+  obtain ⟨hfd, hwbd, hbbd, hLbd, hsd, hsb⟩ := Frame.binder (Or.inr rfl) hfT
   have hpi := hokT.1
-  rw [WellDenoted_pi] at hpi
+  rw [WD_forallE] at hpi
   obtain ⟨hwd, htyd, hwB, htyB⟩ := hpi
-  have hokd : WellDenotedTy V ρ doma := ⟨hwd, htyd⟩
-  rw [interp_pi] at hma hmb
-  have hfd : Frame d dom := hfT.forallE_ty
-  have hCd : CtxOkS m φ d Δa dom := hCT.forallE_ty
-  have hLd : LeavesGr m φ d dom ρ := hLT.forallE_ty
-  obtain ⟨hCA, hdA, hLA, hiA, hwA⟩ := open_app hfa hCa hCd hda hdoma hLa hLd hokd
-  obtain ⟨hCB, hdB, hLB, hiB, hwB'⟩ := open_app hfb hCb hCd hdb hdoma hLb hLd hokd
+  have hokd : WellDenotedTy M φ σ ρ₀ dom := ⟨hwd, htyd⟩
+  rw [eval_forallE] at hma hmb
   refine piV_ext hma hmb htyB fun z hz => ?_
-  have h := ih (Frame.app_fvar hfa hfd) (Frame.app_fvar hfb hfd) (hfT.forallE_open hfd)
-    hCA hCB (CtxOkS.openS hCd hCT.forallE_body hdoma) hdA hdB hbda (cons z ρ)
-    (Sat_cons V hρ hz) (hLA z) (hLB z)
-    (LeavesGr.open hCd hCT.forallE_body hLd hLT.forallE_body hdoma hokd)
-    (hwA _ z hwa hma hz) (hwB' _ z hwb hmb hz) ⟨hwB z hz, htyB z hz⟩
-    (by rw [hiA]; exact app_mem_piV hma hz) (by rw [hiB]; exact app_mem_piV hmb hz)
+  obtain ⟨hσA, hiA, hwA⟩ := open_app hfa hfd hσa (hσT.of_subset hsd) hokd hz
+  obtain ⟨hσB, hiB, hwB'⟩ := open_app hfb hfd hσb (hσT.of_subset hsd) hokd hz
+  have h := ih (Frame.app_fvar hfa hfd) (Frame.app_fvar hfb hfd) (Frame.open hfd hwbd hbbd hLbd)
+    (setF σ d z) hσA hσB (FvarsOk.open (hσT.of_subset hsd) (hσT.of_subset hsb) hfd.1 hwbd hz hokd)
+    (hwA _ hwa hma) (hwB' _ hwb hmb)
+    ⟨(WD_open hwbd.fvarsBelow z ρ₀).mpr (hwB z hz),
+      by rw [eval_open hwbd.fvarsBelow]; exact htyB z hz⟩
+    (by rw [hiA, eval_open hwbd.fvarsBelow]; exact app_mem_piV hma hz)
+    (by rw [hiB, eval_open hwbd.fvarsBelow]; exact app_mem_piV hmb hz)
   rwa [hiA, hiB] at h
 
-/-- **η of a partially applied constructor**: two neutral sides that are not
-the point are members of their io-inferred types, which the comparison makes
-one; the expansion then equates them. -/
+/-- **η of a partially applied constructor**: two neutral sides that are not the point are
+members of their io-inferred types, which the comparison makes one. -/
 theorem DefEq.etaExpand_sound {d : Nat} {a ta b tb : Expr}
     (hna : a.ioNeutral = true) (hnb : b.ioNeutral = true)
-    (hta : InferSemIO m φ d a ta) (htb : InferSemIO m φ d b tb)
-    (hd : DefEqSem m φ d tb ta) (hex : DefEqExpandSem m φ d a b ta) :
-    DefEqSem m φ d a b := by
-  intro hfa hfb Δa aa ba hCa hCb hda hdb ρ hρ hLa hLb hwa hwb hna' hnb'
-  obtain ⟨hfta, hsuba, taa, htaa, hXA⟩ := hta hfa hCa hda
-  obtain ⟨hftb, hsubb, tba, htba, hXB⟩ := htb hfb hCb hdb
-  have hmA : WellDenotedTy V ρ taa ∧ interp V ρ aa ∈ˢ interp V ρ taa := by
-    rcases (hXA ρ hρ hLa hwa).2 hna with h | h
+    (hta : InferSemIO M φ d a ta) (htb : InferSemIO M φ d b tb)
+    (hd : DefEqSem M φ d tb ta) (hex : DefEqExpandSem M φ d a b ta) :
+    DefEqSem M φ d a b := by
+  intro hfa hfb σ hσa hσb hwa hwb hna' hnb'
+  obtain ⟨hfta, hsuba, hXA⟩ := hta hfa
+  obtain ⟨hftb, hsubb, hXB⟩ := htb hfb
+  have hmA : IOMem M φ σ ρ₀ ta (eval M φ σ ρ₀ a) := by
+    rcases (hXA σ hσa hwa).2 hna with h | h
     · exact absurd h hna'
-    · exact h.of_reading htaa
-  have hmB : WellDenotedTy V ρ tba ∧ interp V ρ ba ∈ˢ interp V ρ tba := by
-    rcases (hXB ρ hρ hLb hwb).2 hnb with h | h
+    · exact h
+  have hmB : IOMem M φ σ ρ₀ tb (eval M φ σ ρ₀ b) := by
+    rcases (hXB σ hσb hwb).2 hnb with h | h
     · exact absurd h hnb'
-    · exact h.of_reading htba
-  have hCta : CtxOkS m φ d Δa ta := hCa.of_subset hsuba
-  have hCtb : CtxOkS m φ d Δa tb := hCb.of_subset hsubb
-  have heq : interp V ρ tba = interp V ρ taa :=
-    hd hftb hfta hCtb hCta htba htaa ρ hρ (hLb.of_subset hsubb) (hLa.of_subset hsuba)
-      hmB.1.1 hmA.1.1 hmB.1.2.ne_pt hmA.1.2.ne_pt
-  exact hex hfa hfb hfta hCa hCb hCta hda hdb htaa ρ hρ hLa hLb (hLa.of_subset hsuba)
-    hwa hwb hmA.1 hmA.2 (heq ▸ hmB.2)
+    · exact h
+  have heq := hd hftb hfta σ (hσb.of_subset hsubb) (hσa.of_subset hsuba) hmB.1.1 hmA.1.1
+    hmB.1.2.ne_pt hmA.1.2.ne_pt
+  exact hex hfa hfb hfta σ hσa hσb (hσa.of_subset hsuba) hwa hwb hmA.1 hmA.2 (heq ▸ hmB.2)
 
-/-! ## A unit-like ∀ -/
+/-! ## A unit-like ∀, the field telescope -/
 
-/-- **A ∀ whose opened codomain is unit-like**: two members agree at every
-value of the variable. -/
 theorem UnitLike.pi_sound {d : Nat} {T dom body : Expr}
-    (hr : RedSem m φ d T (.forallE dom body))
-    (ih : UnitLikeSem m φ (d + 1) (body.instantiate1 (.fvar d dom))) :
-    UnitLikeSem m φ d T := by
-  intro hfT Δa Ta hCT hdT ρ hρ hLT hokT x y hx hy
-  obtain ⟨hfW, hsubW, wa, hwa, hY⟩ := hr hfT hCT hdT
-  obtain ⟨hokW, heqW⟩ := hY ρ hρ hLT hokT.1 hokT.2.ne_pt
-  have hCW : CtxOkS m φ d Δa (.forallE dom body) := hCT.of_subset hsubW
-  have hLW : LeavesGr m φ d (.forallE dom body) ρ := hLT.of_subset hsubW
-  obtain ⟨doma, bda, hdoma, hbda, rfl⟩ := denote_forallE_inv hwa
-  have hpi := hokW
-  rw [WellDenoted_pi] at hpi
-  obtain ⟨hwd, htyd, hwB, htyB⟩ := hpi
-  have hokd : WellDenotedTy V ρ doma := ⟨hwd, htyd⟩
-  rw [heqW, interp_pi] at hx hy
-  have hfd : Frame d dom := hfW.forallE_ty
-  have hCd : CtxOkS m φ d Δa dom := hCW.forallE_ty
-  have hLd : LeavesGr m φ d dom ρ := hLW.forallE_ty
+    (hr : RedSem M φ d T (.forallE dom body))
+    (ih : UnitLikeSem M φ (d + 1) (body.instantiate1 (.fvar d dom))) :
+    UnitLikeSem M φ d T := by
+  intro hfT σ hσT hokT x y hx hy
+  obtain ⟨hfW, hsubW, hY⟩ := hr hfT
+  obtain ⟨hokW, heqW⟩ := hY σ hσT hokT.1 hokT.2.ne_pt
+  have hσW := hσT.of_subset hsubW
+  obtain ⟨hfd, hwbd, hbbd, hLbd, hsd, hsb⟩ := Frame.binder (Or.inr rfl) hfW
+  rw [WD_forallE] at hokW
+  obtain ⟨hwd, htyd, hwB, htyB⟩ := hokW
+  rw [heqW, eval_forallE] at hx hy
   refine piV_ext hx hy htyB fun z hz => ?_
-  exact ih (hfW.forallE_open hfd) (CtxOkS.openS hCd hCW.forallE_body hdoma) hbda (cons z ρ)
-    (Sat_cons V hρ hz) (LeavesGr.open hCd hCW.forallE_body hLd hLW.forallE_body hdoma hokd)
-    ⟨hwB z hz, htyB z hz⟩ _ _ (app_mem_piV hx hz) (app_mem_piV hy hz)
+  have h := ih (Frame.open hfd hwbd hbbd hLbd) (setF σ d z)
+    (FvarsOk.open (hσW.of_subset hsd) (hσW.of_subset hsb) hfd.1 hwbd hz ⟨hwd, htyd⟩)
+    ⟨(WD_open hwbd.fvarsBelow z ρ₀).mpr (hwB z hz),
+      by rw [eval_open hwbd.fvarsBelow]; exact htyB z hz⟩
+    (SetTheory.app x z) (SetTheory.app y z)
+  rw [eval_open hwbd.fvarsBelow] at h
+  exact h (app_mem_piV hx hz) (app_mem_piV hy hz)
 
-/-! ## The field telescope -/
+theorem UnitFields.nil_sound {d : Nat} {tele : Expr} : UnitFieldsSem M φ d tele 0 := by
+  intro _ _ _ _ xs ys hx hy
+  rw [List.length_eq_zero_iff.mp hx.length_eq, List.length_eq_zero_iff.mp hy.length_eq]
 
-/-- No field: the empty spines. -/
-theorem UnitFields.nil_sound {d : Nat} {tele : Expr} : UnitFieldsSem m φ d tele 0 := by
-  intro _ _ _ _ _ _ _ _ _ xs ys _ _ hx hy _ _
-  rw [List.length_eq_zero_iff.mp hx, List.length_eq_zero_iff.mp hy]
-
-/-- **A field and the rest**: the field's values are equal by `hfield` (a
-proposition's members are the point; a unit-like type's are equal), and the
-rest fits the body opened at that value. -/
+/-- **A field and the rest**: the field's values are equal by `hfield`, and the rest fits the
+body opened at that value. -/
 theorem UnitFields.cons_sound {d n : Nat} {dom body : Expr}
-    (hfield : ∀ {Δa : List Term} {doma : Term}, Frame d dom → CtxOkS m φ d Δa dom →
-      denote m.acval env φ d dom = some doma →
-      ∀ ρ : Nat → V, Sat V Δa ρ → LeavesGr m φ d dom ρ → WellDenotedTy V ρ doma →
-        ∀ x y : V, x ∈ˢ interp V ρ doma → y ∈ˢ interp V ρ doma → x = y)
-    (ih : UnitFieldsSem m φ (d + 1) (body.instantiate1 (.fvar d dom)) n) :
-    UnitFieldsSem m φ d (.forallE dom body) (n + 1) := by
-  intro hfT Δa telea hCT hdT ρ hρ hLT hokT xs ys rx ry hlx hly hfx hfy
-  obtain ⟨doma, bda, hdoma, hbda, rfl⟩ := denote_forallE_inv hdT
-  have hpi := hokT
-  rw [WellDenoted_pi] at hpi
-  obtain ⟨hwd, htyd, hwB, -⟩ := hpi
-  have hokd : WellDenotedTy V ρ doma := ⟨hwd, htyd⟩
-  have hfd : Frame d dom := hfT.forallE_ty
-  have hCd : CtxOkS m φ d Δa dom := hCT.forallE_ty
-  have hLd : LeavesGr m φ d dom ρ := hLT.forallE_ty
-  cases hfx with
-  | nil => simp at hlx
-  | @cons _ _ _ x xs' _ hx hfx' =>
-    cases hfy with
-    | nil => simp at hly
-    | @cons _ _ _ y ys' _ hy hfy' =>
-      obtain rfl : x = y := hfield hfd hCd hdoma ρ hρ hLd hokd x y hx hy
-      have hrest := ih (hfT.forallE_open hfd) (CtxOkS.openS hCd hCT.forallE_body hdoma) hbda
-        (cons x ρ) (Sat_cons V hρ hx)
-        (LeavesGr.open hCd hCT.forallE_body hLd hLT.forallE_body hdoma hokd)
-        (hwB x hx) xs' ys' _ _ (by simpa using hlx) (by simpa using hly) hfx' hfy'
-      rw [hrest]
+    (hfield : Frame d dom → ∀ σ : Nat → V, FvarsOk M φ σ dom → WellDenotedTy M φ σ ρ₀ dom →
+      ∀ x y : V, x ∈ˢ eval M φ σ ρ₀ dom → y ∈ˢ eval M φ σ ρ₀ dom → x = y)
+    (ih : UnitFieldsSem M φ (d + 1) (body.instantiate1 (.fvar d dom)) n) :
+    UnitFieldsSem M φ d (.forallE dom body) (n + 1) := by
+  intro hfT σ hσT hokT xs ys hfx hfy
+  obtain ⟨hfd, hwbd, hbbd, hLbd, hsd, hsb⟩ := Frame.binder (Or.inr rfl) hfT
+  rw [WD_forallE] at hokT
+  obtain ⟨hwd, htyd, hwB, -⟩ := hokT
+  cases xs with
+  | nil => exact nomatch hfx
+  | cons x xs' =>
+    cases ys with
+    | nil => exact nomatch hfy
+    | cons y ys' =>
+      simp only [evalTele, FitsS_cons] at hfx hfy
+      obtain rfl : x = y := hfield hfd σ (hσT.of_subset hsd) ⟨hwd, htyd⟩ x y hfx.1 hfy.1
+      have hrest := ih (Frame.open hfd hwbd hbbd hLbd) (setF σ d x)
+        (FvarsOk.open (hσT.of_subset hsd) (hσT.of_subset hsb) hfd.1 hwbd hfx.1 ⟨hwd, htyd⟩)
+        ((WD_open hwbd.fvarsBelow x ρ₀).mpr (hwB x hfx.1)) xs' ys'
+      obtain ⟨-, htele, -⟩ := evalTele_instantiate1 (M := M) (φ := φ) (σ := setF σ d x)
+        (a := .fvar d dom) (by simp [Expr.looseBVarsBounded]) n body 0 ρ₀
+        (stripPis_of_fits n _ hfx.2)
+      rw [htele, eval_fvar, setF_same, instE_zero,
+        evalTele_congr_σ (fun l hl => setF_lt x hl) n _ hwbd.fvarsBelow] at hrest
+      rw [hrest hfx.2 hfy.2]
 
 /-- A proposition's field: its io claim is the point. -/
-theorem UnitFields.prop_sound {d n : Nat} {dom body : Expr} (hpt : PropPt m φ d dom)
-    (ih : UnitFieldsSem m φ (d + 1) (body.instantiate1 (.fvar d dom)) n) :
-    UnitFieldsSem m φ d (.forallE dom body) (n + 1) :=
-  UnitFields.cons_sound (fun hfd hCd hdoma ρ hρ hLd hokd x y hx hy => by
-    rw [hpt hfd hCd hdoma ρ x hρ hLd (Or.inr (Or.inl ⟨_, hdoma, hokd, hx⟩)),
-      hpt hfd hCd hdoma ρ y hρ hLd (Or.inr (Or.inl ⟨_, hdoma, hokd, hy⟩))]) ih
+theorem UnitFields.prop_sound {d n : Nat} {dom body : Expr} (hpt : PropPt M φ d dom)
+    (ih : UnitFieldsSem M φ (d + 1) (body.instantiate1 (.fvar d dom)) n) :
+    UnitFieldsSem M φ d (.forallE dom body) (n + 1) :=
+  UnitFields.cons_sound (fun hfd σ hσd hokd x y hx hy => by
+    rw [hpt hfd σ x hσd (Or.inr (Or.inl ⟨hokd, hx⟩)),
+      hpt hfd σ y hσd (Or.inr (Or.inl ⟨hokd, hy⟩))]) ih
 
 /-- A unit-like field. -/
-theorem UnitFields.unit_sound {d n : Nat} {dom body : Expr} (hu : UnitLikeSem m φ d dom)
-    (ih : UnitFieldsSem m φ (d + 1) (body.instantiate1 (.fvar d dom)) n) :
-    UnitFieldsSem m φ d (.forallE dom body) (n + 1) :=
-  UnitFields.cons_sound (fun hfd hCd hdoma ρ hρ hLd hokd x y hx hy =>
-    hu hfd hCd hdoma ρ hρ hLd hokd x y hx hy) ih
+theorem UnitFields.unit_sound {d n : Nat} {dom body : Expr} (hu : UnitLikeSem M φ d dom)
+    (ih : UnitFieldsSem M φ (d + 1) (body.instantiate1 (.fvar d dom)) n) :
+    UnitFieldsSem M φ d (.forallE dom body) (n + 1) :=
+  UnitFields.cons_sound (fun hfd σ hσd hokd x y hx hy => hu hfd σ hσd hokd x y hx hy) ih
 
-/-! ## The field telescope of an instance, syntactically -/
+/-! ## The field telescope of an instance -/
 
-/-- Instantiation commutes with a peel, at the cursor moved past the peeled
-binders. -/
+/-- Instantiation commutes with a peel, at the cursor moved past the peeled binders. -/
 theorem peelPis_instantiate1 {a : Expr} :
     ∀ (k : Nat) {B F : Expr} (c : Nat), Expr.peelPis k B = some F →
       Expr.peelPis k (B.instantiate1 a c) = some (F.instantiate1 a (c + k))
@@ -275,9 +224,9 @@ theorem peelPis_instantiate1 {a : Expr} :
 
 /-- One parameter substituted: the field telescope of the rest. -/
 theorem unitFieldTele_cons {A B tele a : Expr} {as : List Expr} :
-    unitFieldTele (.forallE A B) (as.length + 1) (a :: as) = some tele →
-      unitFieldTele (B.instantiate1 a 0) as.length as = some tele := by
-  rw [unitFieldTele_eq, unitFieldTele_eq]
+    ConLeche.unitFieldTele (.forallE A B) (as.length + 1) (a :: as) = some tele →
+      ConLeche.unitFieldTele (B.instantiate1 a 0) as.length as = some tele := by
+  rw [ConLeche.unitFieldTele_eq, ConLeche.unitFieldTele_eq]
   intro h
   cases hb : Expr.peelPis as.length B with
   | none => simp [Expr.peelPis, hb] at h
@@ -289,14 +238,12 @@ theorem unitFieldTele_cons {A B tele a : Expr} {as : List Expr} :
     rw [← h]
     rfl
 
-/-- No parameter: the constructor type itself. -/
-theorem unitFieldTele_nil {cty tele : Expr} (h : unitFieldTele cty 0 [] = some tele) :
+theorem unitFieldTele_nil {cty tele : Expr} (h : ConLeche.unitFieldTele cty 0 [] = some tele) :
     tele = cty := by
-  rw [unitFieldTele_eq] at h
+  rw [ConLeche.unitFieldTele_eq] at h
   simp only [Expr.peelPis, Option.map_some, Option.some.injEq] at h
   rw [← h]; rfl
 
-/-- A peel of a telescope bounded at `j` is bounded at `j + k`. -/
 theorem looseBVarsBounded_peelPis :
     ∀ (k : Nat) {e r : Expr} {j : Nat}, e.looseBVarsBounded j = true →
       Expr.peelPis k e = some r → r.looseBVarsBounded (j + k) = true
@@ -311,15 +258,15 @@ theorem looseBVarsBounded_peelPis :
   | _ + 1, .letE _ _ _, _, _, _, h | _ + 1, .lit _, _, _, _, h
   | _ + 1, .proj _ _ _, _, _, _, h => nomatch h
 
-/-- **The field telescope's frame**: a closed constructor type at closed
-arguments gives a closed telescope whose leaves are the arguments'. -/
+/-- **The field telescope's frame**: a closed constructor type at closed arguments gives a
+closed telescope whose leaves are the arguments'. -/
 theorem unitFieldTele_frame {cty tele : Expr} {args : List Expr}
     (hc : cty.hasFvar = false) (hb : cty.looseBVarsBounded 0 = true)
     (hargs : ∀ a ∈ args, a.looseBVarsBounded 0 = true)
-    (h : unitFieldTele cty args.length args = some tele) :
+    (h : ConLeche.unitFieldTele cty args.length args = some tele) :
     tele.looseBVarsBounded 0 = true ∧
       ∀ l ∈ tele.fvarLeaves, ∃ a ∈ args, l ∈ a.fvarLeaves := by
-  rw [unitFieldTele_eq] at h
+  rw [ConLeche.unitFieldTele_eq] at h
   cases hp : Expr.peelPis args.length cty with
   | none => rw [hp] at h; exact nomatch h
   | some body =>
@@ -328,201 +275,163 @@ theorem unitFieldTele_frame {cty tele : Expr} {args : List Expr}
     have hbb : body.looseBVarsBounded args.length = true := by
       simpa using looseBVarsBounded_peelPis args.length hb hp
     refine ⟨ConLeche.instSpine_closed hargs hbb, fun l hl => ?_⟩
-    rcases fvarLeaves_instSpine _ hl with hl' | hl'
-    · rw [ConLeche.Expr.fvarLeaves_eq_nil_of_not_hasFvar (hasFvar_peelPis hc hp)] at hl'
+    rcases ConLeche.fvarLeaves_instSpine _ hl with hl' | hl'
+    · rw [ConLeche.Expr.fvarLeaves_eq_nil_of_not_hasFvar (ConLeche.hasFvar_peelPis hc hp)] at hl'
       exact absurd hl' List.not_mem_nil
     · exact hl'
 
-/-! ## The field telescope of an instance, read -/
-
-/-- **The fit through the parameters**: a spine fitting the constructor's
-telescope at the instance's parameter values fits, past them, the field
-telescope with the parameters substituted. -/
-theorem unitTele_fit {d : Nat} :
-    ∀ (targs : List Expr) {cty : Expr} {Ca : Term} {tsa : List Term} {tele : Expr},
-      unitFieldTele cty targs.length targs = some tele →
-      denote m.acval env φ d cty = some Ca → Expr.fvarsBelow d cty →
-      (∀ a ∈ targs, Expr.WScoped d a ∧ a.looseBVarsBounded 0 = true) →
-      DenoteSpine m.acval env φ d targs tsa →
-      ∃ telea : Term, denote m.acval env φ d tele = some telea ∧
-        ∀ (ρ : Nat → V) (L : List V) (r : V), WellDenoted V ρ Ca →
-          (∀ x ∈ tsa, WellDenoted V ρ x) →
-          TeleFit V ρ Ca (tsa.map (interp V ρ) ++ L) r →
-          WellDenoted V ρ telea ∧ TeleFit V ρ telea L r
-  | [], cty, Ca, tsa, tele, h, hd, _, _, hsp => by
-    cases hsp
+/-- **The fit through the parameters**: a spine fitting the constructor's telescope at the
+instance's parameter values fits, past them, the field telescope with the parameters
+substituted, which is graded. -/
+theorem unitTele_fit {σ : Nat → V} :
+    ∀ (targs : List Expr) {cty tele : Expr} (L : List V),
+      ConLeche.unitFieldTele cty targs.length targs = some tele →
+      (∀ a ∈ targs, a.looseBVarsBounded 0 = true ∧ WellDenoted M φ σ ρ₀ a) →
+      WellDenoted M φ σ ρ₀ cty →
+      FitsS (evalTele M φ σ (targs.length + L.length) ρ₀ cty)
+        (targs.map (eval M φ σ ρ₀) ++ L) →
+      WellDenoted M φ σ ρ₀ tele ∧ FitsS (evalTele M φ σ L.length ρ₀ tele) L
+  | [], cty, tele, L, h, _, hw, hf => by
     obtain rfl := unitFieldTele_nil h
-    exact ⟨Ca, hd, fun _ _ _ hw _ hf => ⟨hw, by simpa using hf⟩⟩
-  | a :: as, cty, Ca, tsa, tele, h, hd, hfb, hargs, hsp => by
-    cases hsp with
-    | @cons _ xa _ xs ha hsp' =>
+    rw [List.length_nil, Nat.zero_add] at hf
+    exact ⟨hw, by simpa using hf⟩
+  | a :: as, cty, tele, L, h, hargs, hw, hf => by
     cases cty with
     | forallE A B =>
       have h' := unitFieldTele_cons (by simpa using h)
-      obtain ⟨Aa, Ba, hAa, hBa, rfl⟩ := denote_forallE_inv hd
-      obtain ⟨hwa, hba⟩ := hargs a List.mem_cons_self
-      have hfB : Expr.fvarsBelow d B := hfb.2
-      have hdB : denote m.acval env φ d (B.instantiate1 a 0) = some (Ba.inst xa 0) := by
-        rw [denote_beta (ty := A) m.acval_closed (acval_inst_self m) hfB hwa hba ha 0, hBa]
-        rfl
-      obtain ⟨telea, hdt, hfit⟩ := unitTele_fit as h' hdB
-        (Expr.fvarsBelow_instantiate1_gen hwa.fvarsBelow 0 hfB)
-        (fun x hx => hargs x (List.mem_cons_of_mem _ hx)) hsp'
-      refine ⟨telea, hdt, fun ρ L r hw hwts hf => ?_⟩
-      have hwx : WellDenoted V ρ xa := hwts xa List.mem_cons_self
-      rw [List.map_cons, List.cons_append] at hf
-      cases hf with
-      | cons hmem hf' =>
-        rw [WellDenoted_pi] at hw
-        have hwB : WellDenoted V (cons (interp V ρ xa) ρ) Ba := hw.2.2.1 _ hmem
-        have hfit' := teleFit_inst0_of (piChain_of_teleFit hf') hf'
-        have hwBi : WellDenoted V ρ (Ba.inst xa 0) := by
-          refine (WellDenoted_inst V Ba xa 0 ρ (by rw [shiftE_zero_zero]; exact hwx)).mpr ?_
-          rwa [shiftE_zero_zero, instE_zero]
-        exact hfit ρ L r hwBi (fun x hx => hwts x (List.mem_cons_of_mem _ hx)) hfit'
-    | _ => simp [unitFieldTele_eq, Expr.peelPis] at h
+      obtain ⟨hba, hwa⟩ := hargs a List.mem_cons_self
+      rw [List.length_cons, Nat.add_right_comm] at hf
+      simp only [List.map_cons, List.cons_append, evalTele, FitsS_cons] at hf
+      rw [WD_forallE] at hw
+      obtain ⟨-, -, hwB, -⟩ := hw
+      obtain ⟨hmem, hf'⟩ := hf
+      have hs := stripPis_of_fits _ _ hf'
+      obtain ⟨-, htele, -⟩ := evalTele_instantiate1 (M := M) (φ := φ) (σ := σ) hba _ B 0 ρ₀ hs
+      rw [instE_zero] at htele
+      exact unitTele_fit as L h' (fun x hx => hargs x (List.mem_cons_of_mem _ hx))
+        ((WD_inst0 hba B hwa).mpr (hwB _ hmem)) (by rw [htele]; exact hf')
+    | _ => simp [ConLeche.unitFieldTele_eq, Expr.peelPis] at h
 
 /-! ## A unit-like family instance -/
 
-/-- A reduction of a type, at a valuation where the type is graded: the
-reduct reads, is graded, and has the same value ("not pt" source (1)). -/
-theorem red_ty_at {d : Nat} {T w : Expr} (hr : RedSem m φ d T w) {Δa : List Term} {Ta : Term}
-    (hfT : Frame d T) (hCT : CtxOkS m φ d Δa T) (hdT : denote m.acval env φ d T = some Ta)
-    {ρ : Nat → V} (hρ : Sat V Δa ρ) (hLT : LeavesGr m φ d T ρ) (hokT : WellDenotedTy V ρ Ta) :
-    Frame d w ∧ CtxOkS m φ d Δa w ∧ LeavesGr m φ d w ρ ∧
-      ∃ wa, denote m.acval env φ d w = some wa ∧ WellDenoted V ρ wa ∧
-        interp V ρ Ta = interp V ρ wa := by
-  obtain ⟨hfW, hsubW, wa, hwa, hY⟩ := hr hfT hCT hdT
-  obtain ⟨hokW, heqW⟩ := hY ρ hρ hLT hokT.1 hokT.2.ne_pt
-  exact ⟨hfW, hCT.of_subset hsubW, hLT.of_subset hsubW, wa, hwa, hokW, heqW⟩
-
-/-- **An η family**: two members that are not the point are the
-constructor at the parameters and their projections (none at a fieldless
-family), which fit the field telescope (`unitTele_fit`) and so coincide
-(`UnitFieldsSem`). -/
-theorem UnitLike.struct_sound (hin : RulesInputs V m φ) {d n : Nat} {T w tele : Expr}
-    (hr : RedSem m φ d T w) (hsh : unitLikeShape env w = some (tele, n))
-    (hf : UnitFieldsSem m φ d tele n) :
-    UnitLikeSem m φ d T := by
-  intro hfT Δa Ta hCT hdT ρ hρ hLT hokT x y hx hy
-  obtain ⟨hfW, hCW, hLW, wa, hwa, hokW, heqW⟩ := red_ty_at hr hfT hCT hdT hρ hLT hokT
-  obtain ⟨S, us, cvS, caps, tbl, cvC, nPc, nFc, _, hfn, hfS, heta, hus, hT, hlen, hfC, rfl,
+/-- **An η family**: two members that are not the point are the constructor at the parameters
+and their projections, which fit the field telescope and so coincide. -/
+theorem UnitLike.struct_sound {env : Env} (m : EnvModel V env) {d n : Nat} {T w tele : Expr}
+    (hr : RedSem m.M φ d T w) (hsh : ConLeche.unitLikeShape env w = some (tele, n))
+    (hf : UnitFieldsSem m.M φ d tele n) :
+    UnitLikeSem m.M φ d T := by
+  intro hfT σ hσT hokT x y hx hy
+  obtain ⟨hfW, hsubW, hY⟩ := hr hfT
+  obtain ⟨hokW, heqW⟩ := hY σ hσT hokT.1 hokT.2.ne_pt
+  have hσW := hσT.of_subset hsubW
+  obtain ⟨S, us, cvS, caps, tbl, cvC, nPc, nFc, Tc, hfn, hfS, heta, hus, hTb, hlen, hfC, rfl,
     htele⟩ := ConLeche.unitLikeShape_some hsh
-  -- the table's laws, at every field count
-  obtain ⟨⟨cvT', capsT', hfT', hlpsT'⟩, hetaL⟩ := hin.tower_ok.table S tbl hT
+  obtain ⟨⟨cvT', capsT', hfT', hlpsT'⟩, hetaL⟩ := (m.laws.tower_ok φ).table S tbl hTb
   obtain ⟨rfl, rfl⟩ : cvS = cvT' ∧ caps = capsT' := by
     rw [hfS] at hfT'
     exact ConstantInfo.indInfo.inj (Option.some.inj hfT')
   obtain ⟨hlaw, hcoh⟩ := hetaL cvS caps hfS us (by rw [← hlpsT']; exact hus)
-  obtain ⟨TCa, hTCa, hfitC⟩ := hcoh heta cvC nPc nFc _ hfC
-  -- the table's constructor is stored at the table's levels
-  obtain ⟨-, -, -, -, cvC', _, hfC', hlpsC, -⟩ := m.proj_ok S tbl hT
+  have hwe : w = Expr.mkAppN (.const S us) w.getAppArgs := by
+    rw [← hfn]; exact (ConLeche.Expr.mkAppN_getApp w).symm
+  have hevW : eval m.M φ σ ρ₀ w =
+      appList (m.M S (lv φ us)) (w.getAppArgs.map (eval m.M φ σ ρ₀)) := by
+    have h := eval_mkAppN_appList (M := m.M) (φ := φ) (σ := σ) ρ₀ (.const S us) w.getAppArgs
+    rw [← hwe, eval_const] at h; exact h
+  have hokW' := hokW
+  rw [hwe, WD_mkAppN_iff] at hokW'
+  obtain ⟨-, hwargs, hspW⟩ := hokW'
+  rw [eval_const] at hspW
+  have hTy : IsTy (eval m.M φ σ ρ₀ w) := heqW ▸ hokT.2
+  rw [heqW] at hx hy
+  refine IsTy.eq_of_ne_pt hTy hx hy fun hnx hny => ?_
+  rw [hevW] at hx hy
+  have hfam : FamFit (m.M S (lv φ us)) (w.getAppArgs.map (eval m.M φ σ ρ₀)) :=
+    ⟨hspW, hevW ▸ hTy.ne_pt⟩
+  have hlenP : (w.getAppArgs.map (eval m.M φ σ ρ₀)).length = tbl.numParams := by
+    rw [List.length_map, hlen]
+  have hfx := hcoh heta cvC nPc nFc _ hfC _ x hlenP hfam hx hnx
+  have hfy := hcoh heta cvC nPc nFc _ hfC _ y hlenP hfam hy hny
+  obtain ⟨hnfC, hbdC⟩ := storedType_closed m.wf hfC us
+  simp only [ConstantInfo.toConstantVal] at hnfC hbdC
+  have hargs : ∀ a ∈ w.getAppArgs, a.looseBVarsBounded 0 = true ∧
+      WellDenoted m.M φ σ ρ₀ a :=
+    fun a ha => ⟨ConLeche.looseBVarsBounded_getAppArgs hfW.2.1 a ha, hwargs a ha⟩
+  have htele' : ConLeche.unitFieldTele (cvC.type.instantiateLevelParams cvC.levelParams us)
+      w.getAppArgs.length w.getAppArgs = some tele := by rw [hlen]; exact htele
+  -- the constructor's type, graded
+  obtain ⟨-, -, -, -, cvC', _, hfC', hlpsC, -⟩ := m.laws.proj_ok S tbl hTb
   obtain rfl : cvC = cvC' := by
     rw [hfC] at hfC'
     exact (ConstantInfo.ctorInfo.inj (Option.some.inj hfC')).1
-  -- the constructor type's reading, at every depth
-  obtain ⟨tc, htc, hoktc, -, -, -⟩ :=
-    constTy_pkg hin.const_ty hfC (show us.length = _ by
-      show us.length = cvC.levelParams.length; rw [hlpsC, ← hlpsT']; exact hus)
-  dsimp only [ConLeche.ConstantInfo.toConstantVal] at htc hoktc
-  obtain rfl : TCa = tc := Option.some.inj (hTCa.symm.trans (htc 0))
-  -- the instance: the family at its parameters
-  rw [show w = Expr.mkAppN w.getAppFn w.getAppArgs from
-    (ConLeche.Expr.mkAppN_getApp w).symm, hfn] at hwa
-  obtain ⟨vT, tsa, hvT, hspt, rfl⟩ := denote_mkAppN_inv hwa
-  rw [denote, hfS] at hvT
-  dsimp only at hvT
-  split at hvT
-  case isFalse => exact nomatch hvT
-  case isTrue =>
-  obtain rfl : vT = m.acval S (Level.substFn φ cvS.levelParams us) :=
-    (Option.some.inj hvT).symm
-  have hfold : ∀ (l : List Term) (z : V),
-      l.foldl (fun r y => SetTheory.app r (interp V ρ y)) z
-        = (l.map (interp V ρ)).foldl SetTheory.app z := by
-    intro l z; rw [List.foldl_map]
-  have hTy : IsTy (interp V ρ (Term.mkAppN (m.acval S (Level.substFn φ cvS.levelParams us)) tsa)) :=
-    heqW ▸ hokT.2
-  rw [heqW] at hx hy
-  refine IsTy.eq_of_ne_pt hTy hx hy fun hnx hny => ?_
-  rw [interp_mkAppN, hfold] at hx hy
-  rw [hlpsT'] at hx hy
-  have hfit : FamFit V ρ (m.acval S (Level.substFn φ tbl.levelParams us)) (tsa.map (interp V ρ)) :=
-    ⟨tsa, rfl, by rw [← hlpsT']; exact hokW, by rw [← hlpsT', ← heqW]; exact hokT.2.ne_pt⟩
-  have hlenP : (tsa.map (interp V ρ)).length = tbl.numParams := by
-    rw [List.length_map, ← hspt.length, hlen]
-  -- each member: the constructor at the parameters and its projections, fitting
-  obtain ⟨rx, hfx⟩ := hfitC ρ _ x hlenP hfit hx hnx
-  obtain ⟨ry, hfy⟩ := hfitC ρ _ y hlenP hfit hy hny
-  -- the field telescope the checker walks
-  have hargs : ∀ a ∈ w.getAppArgs, Expr.WScoped d a ∧ a.looseBVarsBounded 0 = true :=
-    fun a ha => ⟨hfW.1.getAppArgs a ha, ConLeche.looseBVarsBounded_getAppArgs hfW.2.1 a ha⟩
-  have hwfC := m.wf.consts _ (Env.find?_mem hfC)
-  have hcl : (cvC.type.instantiateLevelParams cvC.levelParams us).hasFvar = false := by
-    rw [ConLeche.Expr.hasFvar_instantiateLevelParams]; exact hwfC.1
-  have htele' : unitFieldTele (cvC.type.instantiateLevelParams cvC.levelParams us)
-      w.getAppArgs.length w.getAppArgs = some tele := by rw [hlen]; exact htele
-  obtain ⟨telea, hdt, hpeel⟩ := unitTele_fit w.getAppArgs htele' (htc d)
-    (Expr.WScoped.of_not_hasFvar (d := d) hcl).fvarsBelow hargs hspt
-  obtain ⟨hwt, hfx'⟩ := hpeel ρ _ rx (hoktc ρ) (hoist_spineV tsa hokW).2 hfx
-  obtain ⟨-, hfy'⟩ := hpeel ρ _ ry (hoktc ρ) (hoist_spineV tsa hokW).2 hfy
-  obtain ⟨hbt, hlt⟩ := unitFieldTele_frame hcl
-    (by rw [ConLeche.Expr.looseBVarsBounded_instantiateLevelParams]; exact hwfC.2.2.2.1)
-    (fun a ha => (hargs a ha).2) htele'
-  have hsubt : ∀ l ∈ tele.fvarLeaves, l ∈ w.fvarLeaves := fun l hl => by
+  have hlenC : us.length =
+      (ConstantInfo.ctorInfo cvC nPc nFc Tc).toConstantVal.levelParams.length := by
+    show us.length = cvC.levelParams.length
+    rw [hlpsC, ← hlpsT']; exact hus
+  have hwC := (m.const_at hfC hlenC φ σ ρ₀).1.1
+  simp only [ConstantInfo.toConstantVal] at hwC
+  have hfit : ∀ z, FitsS (teleS m.M φ (etaSpine tbl.numFields
+      (w.getAppArgs.map (eval m.M φ σ ρ₀)) z).length
+      (cvC.type.instantiateLevelParams cvC.levelParams us))
+      (etaSpine tbl.numFields (w.getAppArgs.map (eval m.M φ σ ρ₀)) z) →
+      WellDenoted m.M φ σ ρ₀ tele ∧
+      FitsS (evalTele m.M φ σ tbl.numFields ρ₀ tele)
+        ((List.range tbl.numFields).map fun j => ConLeche.SetTheory.Tower.projS (j + 1) z) := by
+    intro z hz
+    unfold teleS at hz
+    rw [evalTele_fvar_irrel σ₀ σ _ _ hnfC] at hz
+    have h := unitTele_fit (M := m.M) (φ := φ) (σ := σ) w.getAppArgs
+      ((List.range tbl.numFields).map fun j => ConLeche.SetTheory.Tower.projS (j + 1) z)
+      htele' hargs hwC (fitsS_evalTele_congr (by simp [etaSpine]) hz)
+    exact ⟨h.1, fitsS_evalTele_congr (by simp) h.2⟩
+  obtain ⟨hwt, hfx'⟩ := hfit x hfx
+  obtain ⟨-, hfy'⟩ := hfit y hfy
+  obtain ⟨hbt, hlt⟩ := unitFieldTele_frame hnfC hbdC (fun a ha => (hargs a ha).1) htele'
+  have hsubt : LeavesSub tele w := fun l hl => by
     obtain ⟨a, ha, hla⟩ := hlt l hl
     exact ConLeche.fvarLeaves_getAppArgs ha l hla
   have hfte : Frame d tele :=
-    ⟨unitFieldTele_WScoped hcl (fun a ha => (hargs a ha).1) htele', hbt,
+    ⟨ConLeche.unitFieldTele_WScoped hnfC (fun a ha => hfW.1.getAppArgs a ha) htele', hbt,
       fun l hl => hfW.2.2 l (hsubt l hl)⟩
-  have hproj := hf hfte (hCW.of_subset hsubt) hdt ρ hρ (hLW.of_subset hsubt) hwt _ _ _ _
-    (by simp) (by simp) hfx' hfy'
-  rw [hlaw ρ _ x hlenP hfit hx, hlaw ρ _ y hlenP hfit hy, hproj]
+  have hproj := hf hfte σ (hσW.of_subset hsubt) hwt _ _ hfx' hfy'
+  rw [hlaw _ x hlenP hfam hx, hlaw _ y hlenP hfam hy, etaSpine, etaSpine, hproj]
 
 /-! ## Unit-likeness -/
 
-/-- **Unit-likeness**: each side, not the point, is a member of its reduced
-type (a family's application, or a ∀ at a neutral side, task #342 L18); the
-two types are one, and unit-like. -/
-theorem DefEq.unitLike_sound {d : Nat} {a ta wta b tb wtb : Expr}
-    (hta : InferSemIO m φ d a ta) (hwta : RedSem m φ d ta wta) (hwtar : Red env d ta wta)
-    (hnA : wta.isForallE = true → a.ioNeutral = true) (hu : UnitLikeSem m φ d wta)
-    (htb : InferSemIO m φ d b tb) (hwtb : RedSem m φ d tb wtb) (hwtbr : Red env d tb wtb)
-    (hnB : wtb.isForallE = true → b.ioNeutral = true) (hd : DefEqSem m φ d wta wtb) :
-    DefEqSem m φ d a b := by
-  intro hfa hfb Δa aa ba hCa hCb hda hdb ρ hρ hLa hLb hwa hwb hna hnb
-  -- a side that is not the point is a member of its io-inferred type
-  have hmem : ∀ {e te wte : Expr} {ea : Term}, InferSemIO m φ d e te → Red env d te wte →
-      (wte.isForallE = true → e.ioNeutral = true) → Frame d e → CtxOkS m φ d Δa e →
-      denote m.acval env φ d e = some ea → LeavesGr m φ d e ρ → WellDenoted V ρ ea →
-      interp V ρ ea ≠ pt →
-      Frame d te ∧ LeavesSub te e ∧ ∃ tea, denote m.acval env φ d te = some tea ∧
-        WellDenotedTy V ρ tea ∧ interp V ρ ea ∈ˢ interp V ρ tea := by
-    intro e te wte ea hte hr hn hfe hCe hde hLe hwe hne
-    obtain ⟨hft, hsub, tea, htea, hX⟩ := hte hfe hCe hde
-    refine ⟨hft, hsub, tea, htea, ?_⟩
+/-- **Unit-likeness**: each side, not the point, is a member of its reduced type; the two
+types are one, and unit-like. -/
+theorem DefEq.unitLike_sound {env : Env} {d : Nat} {a ta wta b tb wtb : Expr}
+    (hta : InferSemIO M φ d a ta) (hwta : RedSem M φ d ta wta) (hwtar : Red env d ta wta)
+    (hnA : wta.isForallE = true → a.ioNeutral = true) (hu : UnitLikeSem M φ d wta)
+    (htb : InferSemIO M φ d b tb) (hwtb : RedSem M φ d tb wtb) (hwtbr : Red env d tb wtb)
+    (hnB : wtb.isForallE = true → b.ioNeutral = true) (hd : DefEqSem M φ d wta wtb) :
+    DefEqSem M φ d a b := by
+  intro hfa hfb σ hσa hσb hwa hwb hna hnb
+  have hmem : ∀ {e te wte : Expr}, InferSemIO M φ d e te → Red env d te wte →
+      (wte.isForallE = true → e.ioNeutral = true) → Frame d e → FvarsOk M φ σ e →
+      WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+      Frame d te ∧ LeavesSub te e ∧ IOMem M φ σ ρ₀ te (eval M φ σ ρ₀ e) := by
+    intro e te wte hte hr hn hfe hσe hwe hne
+    obtain ⟨hft, hsub, hX⟩ := hte hfe
+    refine ⟨hft, hsub, ?_⟩
     cases hF : wte.isForallE with
     | true =>
-      rcases (hX ρ hρ hLe hwe).2 (hn hF) with h | h
+      rcases (hX σ hσe hwe).2 (hn hF) with h | h
       · exact absurd h hne
-      · exact h.of_reading htea
+      · exact h
     | false =>
-      exact (IORel.mem_of_red (hX ρ hρ hLe hwe).1 hne hr
-        (fun ty body h => by rw [h] at hF; exact nomatch hF)).of_reading htea
-  obtain ⟨hfta, hsuba, taa, htaa, hokTa, hmA⟩ := hmem hta hwtar hnA hfa hCa hda hLa hwa hna
-  obtain ⟨hftb, hsubb, tba, htba, hokTb, hmB⟩ := hmem htb hwtbr hnB hfb hCb hdb hLb hwb hnb
-  have hCta : CtxOkS m φ d Δa ta := hCa.of_subset hsuba
-  have hCtb : CtxOkS m φ d Δa tb := hCb.of_subset hsubb
-  obtain ⟨hfWA, hCWA, hLWA, wtaa, hwtaa, hokWA, heqA⟩ :=
-    red_ty_at hwta hfta hCta htaa hρ (hLa.of_subset hsuba) hokTa
-  obtain ⟨hfWB, hCWB, hLWB, wtba, hwtba, hokWB, heqB⟩ :=
-    red_ty_at hwtb hftb hCtb htba hρ (hLb.of_subset hsubb) hokTb
-  have hEq : interp V ρ wtaa = interp V ρ wtba :=
-    hd hfWA hfWB hCWA hCWB hwtaa hwtba ρ hρ hLWA hLWB hokWA hokWB
-      (heqA ▸ hokTa.2.ne_pt) (heqB ▸ hokTb.2.ne_pt)
-  exact hu hfWA hCWA hwtaa ρ hρ hLWA ⟨hokWA, heqA ▸ hokTa.2⟩ _ _ (heqA ▸ hmA)
+      exact IORel.mem_of_red (hX σ hσe hwe).1 hne hr
+        (fun ty body h => by rw [h] at hF; exact nomatch hF)
+  obtain ⟨hfta, hsuba, hokTa, hmA⟩ := hmem hta hwtar hnA hfa hσa hwa hna
+  obtain ⟨hftb, hsubb, hokTb, hmB⟩ := hmem htb hwtbr hnB hfb hσb hwb hnb
+  obtain ⟨hfWA, hsubWA, hYA⟩ := hwta hfta
+  obtain ⟨hfWB, hsubWB, hYB⟩ := hwtb hftb
+  have hσta := hσa.of_subset hsuba
+  have hσtb := hσb.of_subset hsubb
+  obtain ⟨hokWA, heqA⟩ := hYA σ hσta hokTa.1 hokTa.2.ne_pt
+  obtain ⟨hokWB, heqB⟩ := hYB σ hσtb hokTb.1 hokTb.2.ne_pt
+  have hEq := hd hfWA hfWB σ (hσta.of_subset hsubWA) (hσtb.of_subset hsubWB) hokWA hokWB
+    (heqA ▸ hokTa.2.ne_pt) (heqB ▸ hokTb.2.ne_pt)
+  exact hu hfWA σ (hσta.of_subset hsubWA) ⟨hokWA, heqA ▸ hokTa.2⟩ _ _ (heqA ▸ hmA)
     (by rw [hEq, ← heqB]; exact hmB)
 
 end ConLeche.Model.Rules
-
-
