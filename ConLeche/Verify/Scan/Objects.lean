@@ -604,6 +604,354 @@ theorem scanBinderInfo_agrees' (b : ByteArray) (v : USize) :
     Agrees b v (scanBinderInfo b v) (valueSpec Json.binderInfo? (lineRest b v)) :=
   scanBinderInfo_agrees b v
 
+/-! ## The list loops -/
+
+/-- The rest of an array's elements, read from where a list loop
+stands: after its `[` (`w`, nothing read), after a comma (`w`), or
+after an element. -/
+def arrFrom (w empty : Bool) (l : List UInt8) : Option (List Json × List UInt8) :=
+  if !w then Json.parseAfterElement l
+  else if empty then Json.parseArrayRest l
+  else Json.parseElements (Json.skipWs l)
+
+/-- The specification of a list loop with the items `acc` read (newest
+first), standing at the line `l`. -/
+def arrSpec (D : Json → Option β) (w : Bool) (acc : List β) (l : List UInt8) :
+    Option (List β × List UInt8) :=
+  (arrFrom w acc.isEmpty l).bind fun (xs, r) => (xs.mapM D).map fun ys => (acc.reverse ++ ys, r)
+
+theorem parseAfterElement_eq (l : List UInt8) :
+    Json.parseAfterElement l = match Json.skipWs l with
+      | 0x2C :: r => Json.parseElements (Json.skipWs r)
+      | 0x5D :: r => some ([], r)
+      | _ => none := by
+  rw [Json.parseAfterElement.eq_def]
+  split <;> simp_all
+
+theorem parseArrayRest_eq (l : List UInt8) :
+    Json.parseArrayRest l = match Json.skipWs l with
+      | 0x5D :: r => some ([], r)
+      | l' => Json.parseElements l' := by
+  rw [Json.parseArrayRest.eq_def]
+  split <;> simp_all
+
+theorem arrFrom_cons_ws {c : UInt8} (hc : isWs c = true) (w e : Bool) (l : List UInt8) :
+    arrFrom w e (c :: l) = arrFrom w e l := by
+  unfold arrFrom
+  rw [parseAfterElement_eq, parseAfterElement_eq, parseArrayRest_eq, parseArrayRest_eq,
+    skipWs_cons_ws hc]
+
+theorem parseElements_nil : Json.parseElements [] = none := by
+  rw [Json.parseElements_eq]; rw [Json.parseValue.eq_def]
+
+theorem parseValue_closing {c : UInt8} (hc : c = 0x5D ∨ c = 0x2C) (t : List UInt8) :
+    Json.parseValue (c :: t) = none := by
+  rw [Json.parseValue.eq_def]
+  rcases hc with rfl | rfl <;>
+    simp [Json.parseNumber, Json.parseInt, Json.isDigit]
+
+theorem parseElements_closing {c : UInt8} (hc : c = 0x5D ∨ c = 0x2C) (t : List UInt8) :
+    Json.parseElements (c :: t) = none := by
+  rw [Json.parseElements_eq, parseValue_closing hc]
+
+/-- Reading an element: the item's value, then the rest after it. -/
+theorem parseElements_item (l : List UInt8) :
+    Json.parseElements l = (Json.parseValue l).bind fun (v, r) =>
+      (Json.parseAfterElement r).map fun (vs, r) => (v :: vs, r) := by
+  rw [Json.parseElements_eq]
+  cases h : Json.parseValue l with
+  | none => rfl
+  | some p =>
+    obtain ⟨v, r⟩ := p
+    simp only [Option.bind_some, parseValue_length h, ↓reduceIte]
+
+/-- A value's first byte: a number starts with a digit or `-`, an object with `{`. -/
+theorem parseValue_head {l r : List UInt8} {v : Json} (h : Json.parseValue l = some (v, r)) :
+    (∀ n, v = .num n → ∃ c t, l = c :: t ∧ (c = 0x2D ∨ isDigit c = true)) ∧
+    (∀ kvs, v = .obj kvs → ∃ t, l = 0x7B :: t) := by
+  obtain ⟨s, rfl, hv⟩ := Json.parseValue_sound h
+  refine ⟨fun n hn => ?_, fun kvs hk => ?_⟩
+  · subst hn
+    cases hv with
+    | num hn =>
+      obtain ⟨c, t, rfl, hc⟩ := hn.head
+      refine ⟨c, t ++ r, rfl, ?_⟩
+      rcases hc with h | h
+      · exact .inl h
+      · exact .inr ((isDigit_json ▸ (Json.isDigit_iff c).mpr h))
+  · subst hk
+    cases hv with
+    | emptyObj _ => exact ⟨_, rfl⟩
+    | @obj w₁ s' w₂ kvs' _ _ _ => exact ⟨w₁ ++ s' ++ w₂ ++ 0x7D :: r, by simp⟩
+
+theorem nat_other {b : ByteArray} {i : USize} (hi : i < b.usize)
+    (hd : ¬ (isDigit (b.uget i (usizeInBounds b i hi)) || b.uget i (usizeInBounds b i hi) == 45) = true) :
+    ∀ v r, Json.parseValue (lineRest b i) = some (v, r) → Json.nat? v = none := by
+  intro v r hv
+  cases v with
+  | num n =>
+    obtain ⟨c, t, hl, hc⟩ := (parseValue_head hv).1 n rfl
+    exfalso; apply hd
+    by_cases h10 : b.uget i (usizeInBounds b i hi) = 10
+    · rw [lineRest_nl hi h10] at hl; cases hl
+    · rw [lineRest_of_lt hi h10] at hl
+      simp only [List.cons.injEq] at hl
+      rw [hl.1]; rcases hc with h | h <;> simp [h]
+  | _ => rfl
+
+theorem obj_other_head {b : ByteArray} {i : USize} (hi : i < b.usize)
+    (hd : ¬ (b.uget i (usizeInBounds b i hi) == 123) = true)
+    (f : Json → Except DecodeErr α) (hf : ∀ j, (∀ kvs, j ≠ .obj kvs) → (f j).toOption = none) :
+    ∀ v r, Json.parseValue (lineRest b i) = some (v, r) → (f v).toOption = none := by
+  intro v r hv
+  apply hf
+  intro kvs hk
+  obtain ⟨t, hl⟩ := (parseValue_head hv).2 kvs hk
+  apply hd
+  by_cases h10 : b.uget i (usizeInBounds b i hi) = 10
+  · rw [lineRest_nl hi h10] at hl; cases hl
+  · rw [lineRest_of_lt hi h10] at hl
+    simp only [List.cons.injEq] at hl
+    rw [hl.1]; rfl
+
+section ListCases
+variable {β : Type} {D : Json → Option β} {b : ByteArray} {i : USize} {w : Bool} {acc : List β}
+
+theorem arr_ws (hi : i < b.usize) (hws : isWs (b.uget i (usizeInBounds b i hi)) = true)
+    {res : ScanRes (List β)} (ih : Agrees b (i + 1) res (arrSpec D w acc (lineRest b (i + 1)))) :
+    Agrees b i res (arrSpec D w acc (lineRest b i)) := by
+  have hc : b.uget i (usizeInBounds b i hi) ≠ 10 := by intro h; rw [h] at hws; simp [isWs] at hws
+  rw [lineRest_of_lt hi hc]
+  unfold arrSpec; rw [arrFrom_cons_ws hws]
+  exact ih.step hi hc
+
+theorem arr_close (hi : i < b.usize) (h93 : (b.uget i (usizeInBounds b i hi) == 93) = true)
+    (hw : ¬ (w && !acc.isEmpty) = true) :
+    Agrees b i (.ok acc.reverse (i + 1)) (arrSpec D w acc (lineRest b i)) := by
+  have hc : b.uget i (usizeInBounds b i hi) = 0x5D := by simpa using h93
+  have hc10 : b.uget i (usizeInBounds b i hi) ≠ 10 := by rw [hc]; decide
+  obtain ⟨hs, hp⟩ := lineRest_step hi hc10
+  have hn : Json.skipWs (0x5D :: lineRest b (i + 1)) = 0x5D :: lineRest b (i + 1) :=
+    skipWs_cons_not (by decide) _
+  have : arrSpec D w acc (lineRest b i) = some (acc.reverse, lineRest b (i + 1)) := by
+    rw [lineRest_of_lt hi hc10, hc]
+    unfold arrSpec arrFrom
+    cases w with
+    | false => simp [parseAfterElement_eq, hn]
+    | true =>
+      cases acc with
+      | nil => simp [parseArrayRest_eq, hn]
+      | cons _ _ => simp at hw
+  rw [this]
+  exact ⟨rfl, hs, hp⟩
+
+theorem arr_close_err (hi : i < b.usize) (h93 : (b.uget i (usizeInBounds b i hi) == 93) = true)
+    (hw : (w && !acc.isEmpty) = true) {e : ScanErr} :
+    Agrees b i (.err e) (arrSpec D w acc (lineRest b i)) := by
+  have hc : b.uget i (usizeInBounds b i hi) = 0x5D := by simpa using h93
+  have hn : Json.skipWs (0x5D :: lineRest b (i + 1)) = 0x5D :: lineRest b (i + 1) :=
+    skipWs_cons_not (by decide) _
+  apply agrees_none
+  rw [lineRest_of_lt hi (by rw [hc]; decide), hc]
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hw
+  obtain ⟨rfl, hne⟩ := hw
+  unfold arrSpec arrFrom
+  simp [hne, hn, parseElements_closing (.inl rfl)]
+
+theorem arr_comma_err (hi : i < b.usize) (h44 : (b.uget i (usizeInBounds b i hi) == 44) = true)
+    (hw : w = true) {e : ScanErr} :
+    Agrees b i (.err e) (arrSpec D w acc (lineRest b i)) := by
+  have hc : b.uget i (usizeInBounds b i hi) = 0x2C := by simpa using h44
+  have hn : Json.skipWs (0x2C :: lineRest b (i + 1)) = 0x2C :: lineRest b (i + 1) :=
+    skipWs_cons_not (by decide) _
+  apply agrees_none
+  rw [lineRest_of_lt hi (by rw [hc]; decide), hc]
+  subst hw
+  unfold arrSpec arrFrom
+  cases acc <;> simp [parseArrayRest_eq, hn, parseElements_closing (.inr rfl)]
+
+theorem arr_comma (hi : i < b.usize) (h44 : (b.uget i (usizeInBounds b i hi) == 44) = true)
+    (hw : ¬ w = true) (hacc : w = false → acc ≠ []) {res : ScanRes (List β)}
+    (ih : Agrees b (i + 1) res (arrSpec D true acc (lineRest b (i + 1)))) :
+    Agrees b i res (arrSpec D w acc (lineRest b i)) := by
+  have hc : b.uget i (usizeInBounds b i hi) = 0x2C := by simpa using h44
+  have hc10 : b.uget i (usizeInBounds b i hi) ≠ 10 := by rw [hc]; decide
+  have hn : Json.skipWs (0x2C :: lineRest b (i + 1)) = 0x2C :: lineRest b (i + 1) :=
+    skipWs_cons_not (by decide) _
+  have hw' : w = false := by simpa using hw
+  subst hw'
+  have hne := hacc rfl
+  rw [lineRest_of_lt hi hc10, hc]
+  have : arrSpec D false acc (0x2C :: lineRest b (i + 1)) = arrSpec D true acc (lineRest b (i + 1)) := by
+    unfold arrSpec arrFrom
+    have : acc.isEmpty = false := by cases acc <;> simp_all
+    simp [parseAfterElement_eq, hn, this]
+  rw [this]
+  exact ih.step hi hc10
+
+/-- An item where none may stand. -/
+theorem arr_item_notwant (hi : i < b.usize) (hws : ¬ isWs (b.uget i (usizeInBounds b i hi)) = true)
+    (h93 : ¬ (b.uget i (usizeInBounds b i hi) == 93) = true)
+    (h44 : ¬ (b.uget i (usizeInBounds b i hi) == 44) = true) (hw : (!w) = true) {e : ScanErr} :
+    Agrees b i (.err e) (arrSpec D w acc (lineRest b i)) := by
+  have hw' : w = false := by simpa using hw
+  subst hw'
+  apply agrees_none
+  by_cases h10 : b.uget i (usizeInBounds b i hi) = 10
+  · rw [lineRest_nl hi h10]; simp [arrSpec, arrFrom, parseAfterElement_eq, Json.skipWs]
+  · rw [lineRest_of_lt hi h10]
+    have hn := skipWs_cons_not (isWs_json_false (by simpa using hws) h10) (lineRest b (i + 1))
+    simp only [arrSpec, arrFrom, Bool.not_false, ↓reduceIte, parseAfterElement_eq, hn]
+    have h1 : b.uget i (usizeInBounds b i hi) ≠ 0x2C := by simpa using h44
+    have h2 : b.uget i (usizeInBounds b i hi) ≠ 0x5D := by simpa using h93
+    split
+    · rename_i r h; simp at h; exact absurd h.1 h1
+    · rename_i r h; simp at h; exact absurd h.1 h2
+    · rfl
+
+/-- An item, read by a reader `R` that agrees with `D`. -/
+theorem arr_item (hi : i < b.usize) (hws : ¬ isWs (b.uget i (usizeInBounds b i hi)) = true)
+    (h93 : ¬ (b.uget i (usizeInBounds b i hi) == 93) = true) (hw : ¬ (!w) = true)
+    {R : ScanRes β} (hR : Agrees b i R (valueSpec D (lineRest b i))) :
+    arrSpec D w acc (lineRest b i) = match R with
+      | .ok x e => arrSpec D false (x :: acc) (lineRest b e)
+      | .err _ => none := by
+  have hw' : w = true := by simpa using hw
+  subst hw'
+  have hsk : Json.skipWs (lineRest b i) = lineRest b i := by
+    by_cases h10 : b.uget i (usizeInBounds b i hi) = 10
+    · rw [lineRest_nl hi h10]; rfl
+    · rw [lineRest_of_lt hi h10]
+      exact skipWs_cons_not (isWs_json_false (by simpa using hws) h10) _
+  have hfrom : arrFrom true acc.isEmpty (lineRest b i) = Json.parseElements (lineRest b i) := by
+    unfold arrFrom
+    cases acc.isEmpty
+    · simp [hsk]
+    · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, parseArrayRest_eq, hsk]
+      split
+      · rename_i r h
+        exfalso; apply h93
+        by_cases h10 : b.uget i (usizeInBounds b i hi) = 10
+        · rw [lineRest_nl hi h10] at h; cases h
+        · rw [lineRest_of_lt hi h10] at h; simp at h; simp [h.1]
+      · rfl
+  have key : arrSpec D true acc (lineRest b i) =
+      (valueSpec D (lineRest b i)).bind (fun p => arrSpec D false (p.1 :: acc) p.2) := by
+    unfold arrSpec valueSpec
+    rw [hfrom, parseElements_item]
+    cases Json.parseValue (lineRest b i) with
+    | none => rfl
+    | some p =>
+      obtain ⟨v, r⟩ := p
+      simp only [Option.bind_some]
+      cases hd : D v with
+      | none =>
+        simp only [Option.map_none, Option.bind_none]
+        cases Json.parseAfterElement r with
+        | none => rfl
+        | some q => obtain ⟨vs, r'⟩ := q; simp [List.mapM_cons, hd]
+      | some x =>
+        simp only [Option.map_some, Option.bind_some, arrFrom, Bool.not_false, ↓reduceIte]
+        cases Json.parseAfterElement r with
+        | none => rfl
+        | some q =>
+          obtain ⟨vs, r'⟩ := q
+          simp only [Option.map_some, Option.bind_some, List.mapM_cons, hd]
+          cases List.mapM D vs <;> simp
+  rw [key]
+  cases R with
+  | err e => have h := hR.err_inv; simp only [h, Option.bind_none]
+  | ok x e =>
+    obtain ⟨r, hspec, hrs, hep⟩ := hR.ok_inv
+    have hre : lineRest b e = r := by rw [hep, lineRest_posOf hrs]
+    simp only [hspec, Option.bind_some, hre]
+
+theorem arr_item_err (hi : i < b.usize) (hws : ¬ isWs (b.uget i (usizeInBounds b i hi)) = true)
+    (h93 : ¬ (b.uget i (usizeInBounds b i hi) == 93) = true) (hw : ¬ (!w) = true)
+    {R : ScanRes β} (hR : Agrees b i R (valueSpec D (lineRest b i))) {e' : ScanErr}
+    (hres : R = .err e') {e : ScanErr} :
+    Agrees b i (.err e) (arrSpec D w acc (lineRest b i)) := by
+  subst hres
+  apply agrees_none
+  exact arr_item hi hws h93 hw hR
+
+theorem arr_item_ok (hi : i < b.usize) (hws : ¬ isWs (b.uget i (usizeInBounds b i hi)) = true)
+    (h93 : ¬ (b.uget i (usizeInBounds b i hi) == 93) = true) (hw : ¬ (!w) = true)
+    {R : ScanRes β} (hR : Agrees b i R (valueSpec D (lineRest b i))) {x : β} {e : USize}
+    (hres : R = .ok x e) {res : ScanRes (List β)}
+    (ih : Agrees b e res (arrSpec D false (x :: acc) (lineRest b e))) :
+    Agrees b i res (arrSpec D w acc (lineRest b i)) := by
+  subst hres
+  rw [arr_item hi hws h93 hw hR]
+  obtain ⟨r, -, hrs, hep⟩ := hR.ok_inv
+  have hre : lineRest b e = r := by rw [hep, lineRest_posOf hrs]
+  exact ih.shift (hre ▸ hrs) (by rw [hre]; exact hep)
+
+theorem arr_item_progress {R : ScanRes β} (hR : Agrees b i R (valueSpec D (lineRest b i)))
+    {x : β} {e : USize} (hres : R = .ok x e) : i < e := by
+  subst hres
+  obtain ⟨r, hspec, hrs, hep⟩ := hR.ok_inv
+  unfold valueSpec at hspec
+  cases hp : Json.parseValue (lineRest b i) with
+  | none => rw [hp] at hspec; cases hspec
+  | some p =>
+    obtain ⟨v, r'⟩ := p
+    rw [hp] at hspec
+    simp only [Option.bind_some] at hspec
+    cases hd : D v with
+    | none => rw [hd] at hspec; simp at hspec
+    | some y =>
+      rw [hd] at hspec
+      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hspec
+      obtain ⟨-, rfl⟩ := hspec
+      rw [hep]; exact lt_posOf hrs (parseValue_length hp)
+
+theorem arr_other (hi : i < b.usize) (hws : ¬ isWs (b.uget i (usizeInBounds b i hi)) = true)
+    (h93 : ¬ (b.uget i (usizeInBounds b i hi) == 93) = true)
+    (h44 : ¬ (b.uget i (usizeInBounds b i hi) == 44) = true)
+    (hD : ∀ v r, Json.parseValue (lineRest b i) = some (v, r) → D v = none) {e : ScanErr} :
+    Agrees b i (.err e) (arrSpec D w acc (lineRest b i)) := by
+  apply agrees_none
+  cases w with
+  | false => exact (arr_item_notwant hi hws h93 h44 rfl (acc := acc) (D := D) (e := e)).err_inv
+  | true =>
+    have hR : Agrees b i (.err e : ScanRes β) (valueSpec D (lineRest b i)) := by
+      apply agrees_none
+      unfold valueSpec
+      cases h : Json.parseValue (lineRest b i) with
+      | none => rfl
+      | some p => obtain ⟨v, r⟩ := p; simp [hD v r h]
+    rw [arr_item hi hws h93 (by decide) hR]
+
+theorem arr_end (hi : ¬ i < b.usize) {e : ScanErr} :
+    Agrees b i (.err e) (arrSpec D w acc (lineRest b i)) := by
+  apply agrees_none
+  rw [lineRest_of_not_lt hi]
+  cases w <;> cases acc <;>
+    simp [arrSpec, arrFrom, parseAfterElement_eq, parseArrayRest_eq, Json.skipWs, parseElements_nil]
+
+end ListCases
+
+theorem scanNatListLoop_agrees (b : ByteArray) (i : USize) (acc : List Nat) (w : Bool)
+    (hacc : w = false → acc ≠ []) :
+    Agrees b i (scanNatListLoop b i acc w) (arrSpec Json.nat? w acc (lineRest b i)) := by
+  fun_induction scanNatListLoop b i acc w
+  case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
+  case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
+  case case3 i acc w h c hws h93 hok => exact arr_close h h93 hok
+  case case4 i acc h c hws h93 h44 => exact arr_comma_err h h44 rfl
+  case case5 i acc w h c hws h93 h44 hw ih =>
+    exact arr_comma h h44 hw hacc (ih (fun h => absurd h (by decide)))
+  case case6 i acc w h c hws h93 h44 hd hnw => exact arr_item_notwant h hws h93 h44 hnw
+  case case7 i acc w h c hws h93 h44 hd hnw e he =>
+    exact arr_item_err h hws h93 hnw (natRes_agrees b i) (natRes_err he)
+  case case8 i acc w h c hws h93 h44 hd hnw e he hj ih =>
+    exact arr_item_ok h hws h93 hnw (natRes_agrees b i) (natRes_ok he) (ih (fun _ => by simp))
+  case case9 i acc w h c hws h93 h44 hd hnw e he hj =>
+    exact absurd (arr_item_progress (natRes_agrees b i) (natRes_ok he)) hj
+  case case10 i acc w h c hws h93 h44 hd => exact arr_other h hws h93 h44 (nat_other h hd)
+  case case11 i acc w h => exact arr_end h
+
 theorem scanNatList_agrees' (b : ByteArray) (v : USize) :
     Agrees b v (scanNatList b v) (valueSpec Json.natList? (lineRest b v)) := by
   sorry
