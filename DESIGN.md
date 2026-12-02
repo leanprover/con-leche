@@ -127377,4 +127377,16 @@ e2e verdict moved.
 literal (its constructor form), not a leftover; the quotient constants carry their ι rule as
 recursors; nothing else reads a meaning through a model-interpreted constant.
 
-**Gates.**  See the lane's final report (arena battery at the end).
+**Imports.**  `GenRunFacts` imports one module instead of nine; `StoredRecs`,
+`BasisNatRec`, `GenRecFit`, `GenRunRowsMF` lose the imports only the deleted proofs used.  The
+shake allowlist records four compensated proposals (`GenRecFit → GenClsSem`,
+`GenRunRowsMF → GenExtraRowsTU`, `IsModelBridge → Install`, `IsModelRename → IsModelBridge`);
+the import plan's fallback list three re-exports the census misses (`GenExtraRowsTU →
+GenExtraRows`, `ClassGenReadFacts → ClassGenScope/ClassGenSyntax`); plain-reach loses
+`motiveLevel?`.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0: e2e 656/656 (one
+new), arena tutorial 90/92 as before, olean gate 563/563, trusted and `--jobs` sweeps clean,
+axioms pinned (75 theorems at the standard three), shake, plain-reach, binary-link, layering,
+overview and whitepaper link gates, quote gate, fragment gate, challenge all OK.  No
+measurement: the checker lost one O(prefix) `piResult` read per rule and nothing else.
