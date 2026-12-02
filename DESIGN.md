@@ -93389,7 +93389,14 @@ warning-free, no sorry, no new axiom, full `tests/arena.sh` green.
   Complete +41 −31): the proof side GREW by ~750 lines — the hook-generic
   inversions and the determinism/tie plumbing outweigh the deleted table
   bookkeeping.
-* **Performance** (instructions:u, before → after): `complete_c05b_nest30_pi1000`
+* **Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
+
+**Performance** (instructions:u, before → after): `complete_c05b_nest30_pi1000`
   71.6 G → 76.2 G (+6.4 %), `f13_listrose` 37.3 M → 39.9 M (+7 %),
   `d_mutual` ≈ 0; init-full (smoke) accepts, 420.44 G → 420.47 G (+0.006 %).  Cause: the hook's two flushes per
   walked constructor (the driver's flush-at-environment-transition
@@ -106016,6 +106023,13 @@ elaborator deciding `T`, under `debug.skipKernelTC`):
 | spine_arg_order | 0.187 | 16.1 (exit 3) | 0.036 |
 | natmul_deep_major | 24.4 | 17.0 (exit 3) | 38.2 |
 | stack_fuel_offset | 305 | 15.0 (exit 3) | 74.9 (exit 3) |
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
 
 **Performance** (instructions:u, `--verified --jobs=1`, one run each,
 ×10⁹): init-full 400.53 → 405.10 (+1.14 %); mathlib-prefix 547.87 →
@@ -127201,3 +127215,93 @@ option: Lean has no spelling for it, so it would be a con-leche-only syntax.  co
 **Tests.**  `tests/olean.sh`: TinyUse's import renamed to `A».«B`, Tiny copied there and to the
 decoy `A/B`: `--modular` accepts (2 modules), `--schedule` and `--schedule-commands` decline (2,
 the message naming the module).
+
+
+## TASK #641 — the line format is standard JSON, then a schema (2026-12-02, agent/641-json; base master ac26ce1b1)
+
+**Rulings (maintainer, 2026-12-02).**  The specification of a lean4export line reads as
+"a JSON text, then the format schema", in code meant to be lifted into Lean core: (1) a JSON
+value type with objects as key/value LISTS (duplicates kept; policy is the schema's) and
+integer-only numbers (`num : Int`; fractions and exponents are no part of the grammar);
+a declarative relation `JsonText : ByteArray → Json → Prop` written as RFC 8259's grammar by
+concatenation (unescaped characters by their UTF-8 encoding, `\uXXXX` denoting the character
+with that code point so a lone surrogate is no string, the surrogate-pair rule); its
+unambiguity `jsonText_det`; a plain parser proved sound and complete.  (2) A readable decoder
+`decodeLine : Json → Except DecodeErr LineRec`, the schema: duplicate, unknown and missing
+keys and mixed kinds are errors, a negative number is no index; the records keep the fields
+the format has and the checker drops (binder name and binder info, `letE`'s name and
+`nondep`); the header must be valid JSON.  (3) `applyLine` drops the binder fields as before.
+(4) The fast scanner stays the one-pass schema-directed byte scanner; its theorem says it
+accepts exactly the lines with a JSON value the schema decodes, with that record; error tags
+and positions are its own.  (5) `Scan/Naive.lean` and the twin proofs `Scan/Equiv*` go.
+Added the same day: the parser implementation imports nothing but `Init`/`Std`, everything
+specifying or verifying it imports it (no `@[csimp]` install: the driver calls `scanLineFwd`
+directly); the header needs no runtime JSON parser — a validate-and-skip suffices.
+
+**Layout and import graph.**
+* Implementation (Init/Std only, enforced by the new parser fence of `tests/layering.sh`):
+  `Frontend/Scan/Records.lean` (the records, `Key` and its spelling table `keyTable`/
+  `Key.ofString`, `ScanRes`), `Frontend/Scan/Scanner.lean` (the scanner, the header's
+  `skipValue` family).  `Frontend/IdTable.lean` (the parse state's tables, formerly in the
+  records module) is no part of the parser.  `Frontend/ExportC.lean` and `Stream.lean` call
+  `scanLineFwd`.
+* JSON specification and proof device (imports only itself): `Json/Value.lean` (`Json`),
+  `Json/Text.lean` (`JsonText` and the grammar), `Json/Parse.lean` (`parseJson`, a recursive
+  descent over byte lists, split at the states a byte scanner passes through: after `[`/`{`,
+  at an element/member, after one), `Json/ParseCorrect.lean` (soundness, completeness,
+  `parseJson_eq_some_iff`, `jsonText_det`).
+* Format specification and proofs (import both): `Verify/Scan/Schema.lean` (`decodeLine`:
+  per object kind a field table — key ↦ seen-bit and value reader — folded by one generic
+  `decodeMembers`; the tables are the scanner's slot loops' tables), `Verify/Scan/Kit.lean`
+  (`lineRest b i`, the line's bytes from `i` to its newline; `posOf`; `Agrees`, the shape of
+  every bridge lemma: scanner and specification both fail, or give the same value with the
+  scanner's position where the parser's rest stands), `Scalars.lean`, `Keys.lean`,
+  `Objects.lean` (the generic slot-loop and list-loop case lemmas; every loop's agreement by its
+  functional induction, one `case` per induction case — the loop proofs are generated text,
+  uniform per case shape), `KeyTable.lean` (the in-place key classification `keyAt` against
+  the spelling table), `LineLoop.lean` (the line as one more object kind: index keys share
+  one seen-bit, payload keys another, `closeLine` at the brace; the header's `skipValue`
+  family against the parser, by strong induction since the mutual block has no functional
+  induction principle), `Line.lean` (`scanLineFwd_spec`, `scanLineFwd_ok_iff`,
+  `scanLineFwd_err_iff`, `lineRecord`).
+* Consumers: `Verify/Frontend/Lines.lean` now folds `lineRecord` over the lines (a line is the
+  bytes up to the first newline, so line locality is by definition: `Local.lean` is gone);
+  only success is compared with the implementation (`(parseBytes b).toOption`,
+  `(parseChunks cs).toOption`), since error messages are the scanner's; the capstones'
+  statements are unchanged.  `FalseLines.lean` derives the template lines' records from JSON
+  derivations (`TextBytes`) and `decodeLine`.
+
+**Choices made in the lane.**
+* `parseLines` returns `Option StateD` (a failure's message is not specified), and
+  `parseChunks_eq_parseBytes` became `parseChunks_toOption_parseBytes`.
+* `LineRec.blank` is gone: a whitespace line is no JSON text, so the scanner refuses it (exit
+  3 as before, through the scanner instead of `applyLine`'s placement check).
+* Header schema: `{"meta": v}` with `v` any JSON object, nothing read; no index key with it.
+* The header's value is checked by `skipValue`, which follows the JSON grammar production by
+  production and builds nothing except that a string in it is decoded by `scanString` (and
+  dropped) — the strict string rules are then one code path.
+* A key written with escapes is classified by decoding it (`keyOfMember`: `keyAt` in place,
+  then, only when that says `kUnknown`, `unescapeGo` and `Key.ofString`); `binderInfo`,
+  `hints` and `natVal` spellings likewise fall back to `scanString` when the in-place compare
+  fails.  `numEnd` accepts `-0` (`readNatAt` gives it 0).  Index lists dispatch an item on a
+  digit or `-`.
+
+**Accepted inputs that changed.**  A header that is not a JSON object is refused
+(`meta_line_not_json`, and `meta_line_free`'s fraction `2.5`: exit 0 → 3; `meta_line_free_int`
+keeps the other-contents case at 0).  Newly accepted, as the grammar forces: a key written
+with escapes (`json_escaped_key`), a spelling written with escapes (`json_escaped_spelling`),
+`-0` as an index (`json_neg_zero`), an escaped `natVal` digit string.  Nothing else: a
+differential run of the scanner against parser-then-schema on 57 000 lines (the first 3 000 of
+`init-full` and six mutations of each) found no disagreement before the proofs.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
+
+**Performance** (instructions:u, one run each): parse-only stream (`init-full` without its
+declaration lines, `--jobs=1`) 14.15 G → 14.40 G (+1.8 %: the `-0` check in `readNatAt`, the
+`kUnknown` test of `keyOfMember`, the binder-info `ScanRes`, the wider binder records);
+`init-full --jobs=8` 259.64 G → 259.95 G (+0.12 %).

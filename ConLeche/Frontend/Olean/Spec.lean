@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Frontend.Olean.Region
-public import ConLeche.Frontend.Scan.Types
+public import ConLeche.Frontend.Scan.Records
 public import ConLeche.Kernel.Env
 public import Std.Data.HashSet.Basic
 

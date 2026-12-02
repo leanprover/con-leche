@@ -1,20 +1,20 @@
 module
 
 public import ConLeche.Frontend.Prelude
-public import ConLeche.Frontend.Scan.Naive
-public import ConLeche.Frontend.Scan.Equiv
+public import ConLeche.Verify.Scan.Line
+public import ConLeche.Json.ParseCorrect
 /- The `#guard`s below are EVALUATED, so the constants they name have to be
 reachable from meta code too; a plain import is not.  A module needed at
 both levels is imported twice. -/
 meta import ConLeche.Frontend.Prelude
-meta import ConLeche.Frontend.Scan.Naive
+meta import ConLeche.Verify.Scan.Line
 
 public section
 
 /-!
-# The lean4export recogniser (task #256)
+# The lean4export line scanner (tasks #256, #641)
 
-`ConLeche/Frontend/Scan/Fast.lean` reads the stream's bytes directly.
+`ConLeche/Frontend/Scan/Scanner.lean` reads the stream's bytes directly.
 These guards pin the properties the recogniser's shape is chosen for,
 which no end-to-end fixture would isolate:
 
@@ -30,12 +30,12 @@ which no end-to-end fixture would isolate:
   three-byte pieces through `feedChunk`, carrying the incomplete tail
   exactly as the streaming driver does, yields the parse the
   whole-buffer reader yields.
-* **the naive reference agrees** (task #261): on every line above and a
-  line of each declaration kind, the naive recogniser
-  (`ConLeche/Frontend/Scan/Naive.lean`) EVALUATES to the fast one's
-  result — the same record, or the same tag at the same byte.  The
-  theorem `scanLineSpec_eq_scanLineFwd` says so for every input; these
-  guards are what catches a slip in the spec's fidelity to the format
+* **the specification agrees** (task #641): on every line above, a
+  line of each declaration kind and the corners of the JSON grammar,
+  the specification — the JSON parser, then the format schema
+  (`lineRecord`) — EVALUATES to the scanner's record, or both refuse.
+  The theorem `scanLineFwd_ok_iff` says so for every input; these
+  guards are what catches a slip in the schema's fidelity to the format
   that the theorem, being about two Lean functions, cannot.
 -/
 
@@ -119,15 +119,15 @@ def isApp (f a i : Nat) : LineRec → Bool
 #guard (match ScanErr.toError ⟨0, .badEscape⟩ with | .internal _ => true | _ => false)
 #guard (match ScanErr.toError ⟨0, .expectedString⟩ with | .internal _ => true | _ => false)
 
--- a binder: `binderInfo` and `name` are validated and dropped
+-- a binder keeps its `name` and `binderInfo`
 #guard (scan1 "{\"ie\":5,\"lam\":{\"binderInfo\":\"instImplicit\",\"body\":4,\"name\":1,\"type\":0}}").any fun
-  | .expr 5 (.lam 0 4) => true
+  | .expr 5 (.lam 1 .instImplicit 0 4) => true
   | _ => false
 
--- the header record is validated loosely and skipped; a blank line is blank
+-- the header's value is any JSON object; a blank line is no record
 #guard (scan1 "{\"meta\":{\"exporter\":{\"name\":\"lean4export\",\"version\":\"3.1.0\"}}}").any fun
   | .header => true | _ => false
-#guard (scan1 "   ").any fun | .blank => true | _ => false
+#guard (scan1 "   ").isNone
 
 /-! ## What the recogniser refuses -/
 
@@ -175,27 +175,18 @@ def chunkFixture : String :=
       (r.decls.zip s.decls).all (fun p => p.1 == p.2)
   | _, _ => false
 
-/-! ## The naive reference agrees, by evaluation
+/-! ## The specification agrees, by evaluation
 
-`specLine` spells the lift of `naiveLine` out rather than calling
-`scanLineSpec`: the compiler replaces `scanLineSpec` by `scanLineFwd` on
-the strength of the very equality under test (`@[csimp]`), so a `#guard`
-on `scanLineSpec` would compare the fast recogniser with itself.
-`naiveLine` is a different constant and is compiled as written. -/
+`specLine` is the specification's record of the line: its bytes (up to
+a newline) parsed as a JSON text, the value decoded by the schema. -/
 
-deriving instance DecidableEq for NameRec, LevelRec, ExprRec, CVRec, HintsRec, RuleRec,
-  IndTypeRec, IndCtorRec, IndRecRec, DeclRec, LineRec, ScanErr, ScanRes
+deriving instance DecidableEq for BinderInfoRec, NameRec, LevelRec, ExprRec, CVRec, HintsRec, RuleRec,
+  IndTypeRec, IndCtorRec, IndRecRec, DeclRec, LineRec
 
-/-- The naive recogniser's reading of a whole line, as a `ScanRes`: a
-rest becomes a position by how much the input is short. -/
-def specLine (s : String) : ScanRes LineRec :=
-  let l := s.toUTF8.data.toList
-  match naiveLine l with
-  | .ok (r, some _) rest => .ok r (l.length - rest.length).toUSize
-  | .ok (r, none) _ => .ok r 0
-  | .err t rest => .err ⟨l.length - rest.length, t⟩
+def specLine (s : String) : Option LineRec :=
+  lineRecord (s.toUTF8.data.toList.takeWhile (· != 10))
 
-def fastLine (s : String) : ScanRes LineRec := scanLineFwd s.toUTF8 0
+def fastLine (s : String) : Option LineRec := scan1 s
 
 /-- Every line the guards above read, a line of each declaration kind
 from the fixtures, the escapes, and the corners the spec exposed
@@ -260,16 +251,40 @@ def probes : List String :=
    "{\"ie\":8,\"app\":{\"arg\":1,\"fn\":7}",
    "{\"meta\":{\"unbalanced\":[}}",
    "{\"meta\":[1,2]}",
-   "{\"il\":2,\"max\":[1,0,3]}"]
+   "{\"il\":2,\"max\":[1,0,3]}",
+   -- the JSON grammar's corners (task #641)
+   "{\"ie\":5,\"sort\":-0}",
+   "{\"ie\":5,\"sort\":-1}",
+   "{\"ie\":5,\"sort\":-01}",
+   "{\"ie\":5,\"sort\":1.0}",
+   "{\"ie\":5,\"sort\":1e3}",
+   "{\"i\\u0065\":5,\"sort\":0}",
+   "{\"ie\":5,\"natVal\":\"\\u0031\"}",
+   "{\"ie\":5,\"natVal\":\"007\"}",
+   "{\"ie\":5,\"natVal\":\"\"}",
+   "{\"ie\":3,\"lam\":{\"binderInfo\":\"\\u0064efault\",\"body\":1,\"name\":2,\"type\":0}}",
+   "{\"def\":{\"all\":[28],\"hints\":\"\\u0061bbrev\",\"levelParams\":[],\"name\":28,\"safety\":\"safe\",\"type\":96,\"value\":99}}",
+   "{\"ie\":3,\"const\":{\"name\":1,\"us\":[-0, 1]}}",
+   "{\"meta\":{\"a\":[1,-2,{\"b\":null},true,\"x\\n\"]}}",
+   "{\"meta\":{\"a\":[1,2.5]}}",
+   "{\"meta\":{\"a\" \"b\"}}",
+   "{\"meta\":{\"a\":\"\\ud800\"}}",
+   "{\"ie\":5,\"sort\":0}\r",
+   "\t{\"ie\":5,\"sort\":0} "]
 
 #guard probes.all fun s => specLine s == fastLine s
 
--- The equality's footprint: the standard three, nothing else (the
--- companion of the pin in `Axioms.lean`, for the frontend's theorem).
+-- The theorems' footprint: the standard three, nothing else.
 /--
-info: 'ConLeche.Frontend.scanLineSpec_eq_scanLineFwd' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.Frontend.scanLineFwd_ok_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms scanLineSpec_eq_scanLineFwd
+#print axioms scanLineFwd_ok_iff
+
+/--
+info: 'ConLeche.Json.jsonText_det' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Json.jsonText_det
 
 end ConLecheTests

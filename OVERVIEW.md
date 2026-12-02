@@ -672,6 +672,27 @@ advances the serial parse. Thus
 relates an accepted stream run to parsing the file as a whole and
 accepting its records.
 
+Each line of the stream is read by the line scanner
+[`scanLineFwd`](ConLeche/Frontend/Scan/Scanner.lean), which decodes the
+line's bytes into a record in one pass. Its specification has two
+stages: the line is a JSON text by the grammar of
+[`JsonText`](ConLeche/Json/Text.lean) (RFC 8259 with integer numbers
+only), and the format schema [`decodeLine`](ConLeche/Verify/Scan/Schema.lean)
+turns the text's value into a record. The grammar is unambiguous
+([`jsonText_det`](ConLeche/Json/ParseCorrect.lean)), and
+[`scanLineFwd_ok_iff`](ConLeche/Verify/Scan/Line.lean) states that the
+scanner returns a record exactly when the line meets both stages, and
+returns that record:
+
+```lean
+theorem scanLineFwd_ok_iff (b : ByteArray) (i : USize) (r : LineRec) (j : USize) :
+    scanLineFwd b i = .ok r j ↔
+      (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = .ok r) ∧ j = nextLine b i
+```
+
+The scanner and its record types import nothing but `Init` and `Std`;
+the grammar, the schema and the proofs import them.
+
 The driver can check records in parallel. It first builds an index of the
 records, then checks each record against a view that exposes only earlier
 declarations. Results are collected in record order. If all jobs pass,
@@ -1169,8 +1190,11 @@ runs in §1.
 
 ### Input interpretation
 
-For lean4export input, the theorem describes the parsed declaration records;
-it does not prove that the decoder preserves the meaning of the export file.
+For lean4export input, the theorem describes the parsed declaration records.
+Which record a line yields is specified by the JSON grammar and the format
+schema (§2); the proofs do not show that the schema gives each field the
+meaning lean4export intends, or that the decoder preserves the meaning of
+the export file.
 [`preparePrelude_perm`](ConLeche/Verify/Frontend/Prepare.lean) shows that
 preparation retains every parsed record unchanged and adds only prelude
 records; the fold checks the resulting declarations (§5 and §6).
@@ -1239,7 +1263,7 @@ These modules turn input files into declarations and check them.
 | Location | Contents |
 |---|---|
 | [Main.lean](./Main.lean), [ConLeche/Driver/](./ConLeche/Driver/) | The binary entry point, command-line interface, IO driver, modular checking, scheduling, and comparison. |
-| [ConLeche/Frontend/](./ConLeche/Frontend/) | The lean4export parser, `.olean` reader, input preparation, and IO interface. |
+| [ConLeche/Frontend/](./ConLeche/Frontend/) | The lean4export line scanner and the parse state, `.olean` reader, input preparation, and IO interface. |
 | [ConLeche/Kernel/](./ConLeche/Kernel/) | The pure checker specification, including expression checking, declaration installation, inductive types, and pinned declarations. |
 | [ConLeche/Cached/](./ConLeche/Cached/) | The cached checker used by the binary, including declaration checking and stream indexing. |
 | [ConLeche/PinGen/](./ConLeche/PinGen/), [pins/](./pins/) | Generation of the Nat operation pins and certificates, and their committed output. |
@@ -1255,7 +1279,8 @@ These modules define the model and connect it to accepted checker runs.
 | [ConLeche/IsModel.lean](./ConLeche/IsModel.lean) | The semantics of declaration streams. |
 | [ConLeche/Semantics/](./ConLeche/Semantics/) | The laws of `Expr.eval`, the semantic invariant, and facts about models of declarations. |
 | [ConLeche/Rules/](./ConLeche/Rules/), [ConLeche/Verify/Rules/](./ConLeche/Verify/Rules/) | Relational rules for the core checker and proofs connecting checker runs to those rules. |
-| [ConLeche/Verify/](./ConLeche/Verify/) | Proofs about checker functions, the cached implementation, input parsing, and driver runs. |
+| [ConLeche/Json/](./ConLeche/Json/) | The JSON grammar as a relation, a parser proved to read exactly it, and the grammar's unambiguity. |
+| [ConLeche/Verify/](./ConLeche/Verify/) | Proofs about checker functions, the cached implementation, input parsing (the lean4export format schema and the line scanner's proof are in `Verify/Scan/`), and driver runs. |
 | [ConLeche/Model/](./ConLeche/Model/) | Soundness of the rules and declaration checking, construction of models, and proofs for modular checks and comparisons. |
 | [ConLeche/Modular.lean](./ConLeche/Modular.lean), [ConLeche/Modular/](./ConLeche/Modular/) | The modular checking conditions and the theorem over an abstract interface of models. |
 | [ConLeche/Accepts.lean](./ConLeche/Accepts.lean), [ConLeche/MainTheorem.lean](./ConLeche/MainTheorem.lean) | The file-level statement used for `False` and the main theorems about accepted runs. |
@@ -1282,7 +1307,8 @@ checker behavior. CI runs `lake test` and the standard battery,
 These gates check what the checker and its proofs depend on:
 
 - `tests/layering.sh` enforces import boundaries between the implementation,
-  theory, driver, and `.olean` reader.
+  theory, driver, and `.olean` reader, and keeps the line scanner free of
+  its specification and proofs.
 - `tests/trust-surface.sh` scans for compiler escapes and checks restrictions
   on runtime IO. It also pins the build file and native sources by content.
 - `tests/plain-reach.sh` checks the specification-tier declarations reachable

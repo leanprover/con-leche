@@ -4,11 +4,8 @@ public import ConLeche.Kernel.Env
 public import ConLeche.Frontend.ParseResult
 public import ConLeche.Frontend.Export
 public import ConLeche.Cached.ExprNodes
-/- The line reader the driver calls is the SPECIFICATION, `scanLineSpec`
-(the naive recogniser); the compiler substitutes `scanLineFwd` on the
-strength of `scanLineSpec_eq_scanLineFwd` (`@[csimp]`).  `Scan.Fast`
-comes with it. -/
-public import ConLeche.Frontend.Scan.Equiv
+public import ConLeche.Frontend.Scan.Scanner
+public import ConLeche.Frontend.IdTable
 
 @[expose] public section
 
@@ -27,8 +24,8 @@ the capstone consumes (`ConLeche/Verify/Cached/ParseC.lean`).
 
 **The stream is read as bytes** (task #256): the driver asks the
 handle for 4 MiB at a time, carries the incomplete tail into the next
-chunk, and hands every complete line to the byte recogniser of
-`ConLeche/Frontend/Scan/Fast.lean`, which decodes it into a syntax
+chunk, and hands every complete line to the line scanner of
+`ConLeche/Frontend/Scan/Scanner.lean`, which decodes it into a syntax
 record (`LineRec`) still in stream indices.  `applyLine` below is the
 semantic half: it resolves the indices against the tables, builds the
 nodes through the smart constructors, and builds the declaration records.  There is one grammar in the tree and no
@@ -145,11 +142,11 @@ resolved. -/
     let ls ← us.mapM lv
     pure (Expr.mkConst nm ls)
   | .app f a => do pure (Expr.mkApp (← ex f) (← ex a))
-  | .lam ty bd => do
+  | .lam _ _ ty bd => do
     pure (Expr.mkLam (← ex ty) (← ex bd))
-  | .forallE ty bd => do
+  | .forallE _ _ ty bd => do
     pure (Expr.mkForallE (← ex ty) (← ex bd))
-  | .letE ty vl bd => do
+  | .letE _ ty vl bd _ => do
     pure (Expr.mkLetE (← ex ty) (← ex vl) (← ex bd))
   | .proj tn ix s => do
     pure (Expr.mkProj (← nm tn) ix (← ex s))
@@ -494,9 +491,9 @@ def applyDeclD (st : StateD) (d : @& DeclRec) : M (StateD ⊕ RecordVerdict) :=
   processLineCoreD st d
 
 /-- **One record applied** to the parse state, reading the fields of the
-syntax record the byte recogniser produced
-(`ConLeche/Frontend/Scan/Fast.lean`, task #256); the header and a blank
-line change nothing (where they may stand is `applyLine`'s). -/
+syntax record the line scanner produced
+(`ConLeche/Frontend/Scan/Scanner.lean`, task #256); the header changes
+nothing (where it may stand is `applyLine`'s). -/
 @[inline] def applyRecord (st : StateD) (r : @& LineRec) : M (StateD ⊕ RecordVerdict) :=
   match r with
   | .expr i e => do pure (.inl (← parseExprEntryD st i e))
@@ -504,22 +501,19 @@ line change nothing (where they may stand is `applyLine`'s). -/
   | .level i l => do pure (.inl (← parseLevelEntryD st i l))
   | .decl d => applyDeclD st d
   | .header => pure (.inl st)
-  | .blank => pure (.inl st)
 
 /-- **Where a line may stand** (task #488, issue #15): the format's
 first line is its `meta` header (`first`), as lean4export writes it and
 Lean's reader skips it, and every later line is a record — the header
-only first, every other record never first, a blank line nowhere.  What
-is in the header is read loosely (the recogniser's balanced object). -/
+only first, every other record never first.  What is in the header is
+not read (any JSON object). -/
 @[inline] def LineRec.placed (first : Bool) : LineRec → Bool
   | .header => first
-  | .blank => false
   | _ => !first
 
 /-- What a line that stands where it may not is told. -/
 def LineRec.misplaced : LineRec → String
   | .header => "a meta line after the first line"
-  | .blank => "a blank line"
   | _ => "the first line is not the meta header"
 
 /-- **The semantic layer**: one scanned line, after `lineNo` lines,
@@ -569,7 +563,7 @@ ends — after `lineNo` lines.  A syntactic failure is reported at its
 offset in the line. -/
 def applyFinalLine (st : StateD) (b : @& ByteArray) (i : USize)
     (lineNo : Nat) : Except (CheckError × Nat) StateD :=
-  match scanLineSpec b i with
+  match scanLineFwd b i with
   | .err e => .error (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩, lineNo + 1)
   | .ok r _ =>
     match applyLine st r lineNo with
@@ -584,13 +578,13 @@ is told from a malformed one by whether the rest of the chunk holds a
 newline at all — which is why a scan failure is not immediately an
 error.  The loop's advance is the line, and the line reader never
 returns a position at or before its own start, so the remaining byte
-count is the termination measure.  The reader is `scanLineSpec`, the
-naive reference; what runs is `scanLineFwd`, by the kernel-checked
-equality the compiler substitutes (`ConLeche/Frontend/Scan/Equiv.lean`). -/
+count is the termination measure.  The reader is the
+line scanner `scanLineFwd`; what it reads is stated by
+`scanLineFwd_ok_iff` (`ConLeche/Verify/Scan/Line.lean`). -/
 def feedChunk (st : StateD) (b : @& ByteArray) (i : USize) (lineNo : Nat) :
     Except (CheckError × Nat) (StateD × Nat × USize) :=
   if _h : i < b.usize then
-    match scanLineSpec b i with
+    match scanLineFwd b i with
     | .err e =>
       if newlineFrom b i then
         .error (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩, lineNo + 1)
