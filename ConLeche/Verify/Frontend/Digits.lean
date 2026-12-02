@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Verify.Scan.Scalars
 /- `import all`: the file-level statement (`ConLeche/Accepts.lean`)
 interpolates its indices with `toString`, which on `Nat` is `Nat.repr`,
 and `Init/Data/Repr.lean` is a module that does not expose `Nat.repr`,
@@ -10,6 +9,9 @@ the private view is needed at this one site of the proof tier (the
 other is the test that decides the template on a fixture,
 `tests/ConLecheTests/FileTests.lean`). -/
 import all Init.Data.Repr
+import ConLeche.Verify.Scan.Scalars
+public import ConLeche.Verify.Scan.Kit
+public import ConLeche.Json.Text
 
 public section
 

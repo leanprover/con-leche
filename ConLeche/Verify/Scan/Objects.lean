@@ -1,6 +1,8 @@
 module
 
-public import ConLeche.Verify.Scan.Keys
+import ConLeche.Verify.Scan.Keys
+public import ConLeche.Verify.Scan.Scalars
+import ConLeche.Json.ParseCorrect
 
 public section
 

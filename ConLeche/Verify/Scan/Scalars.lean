@@ -1,6 +1,9 @@
 module
 
 public import ConLeche.Verify.Scan.Kit
+import ConLeche.Json.ParseCorrect
+public import ConLeche.Json.Parse
+public import ConLeche.Verify.Scan.Schema
 
 public section
 

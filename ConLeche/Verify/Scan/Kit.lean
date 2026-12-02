@@ -1,7 +1,6 @@
 module
 
-public import ConLeche.Verify.Scan.Schema
-public import ConLeche.Json.ParseCorrect
+public import ConLeche.Frontend.Scan.Scanner
 
 @[expose] public section
 
@@ -28,8 +27,6 @@ scanner's error tags and positions are not compared.
 
 namespace ConLeche.Frontend
 
-open ConLeche (Json)
-open ConLeche.Json (parseValue skipWs)
 
 /-! ## The bytes a `USize` position reaches -/
 

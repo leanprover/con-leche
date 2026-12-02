@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Verify.Frontend.Digits
 public import ConLeche.Verify.Scan.Line
+public import ConLeche.Json.ParseCorrect
 
 public section
 

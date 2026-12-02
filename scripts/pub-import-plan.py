@@ -865,6 +865,11 @@ FALLBACK = {
     # `NodupNames` (EnvBound); the model reads statements, not exposed
     # bodies, and the compiler wants the re-export.
     ('ConLeche.Verify.Cached.PushChain','ConLeche.Verify.EnvBound'),
+    # task #641: `CompareJson`'s exposed definitions name `Cached.sideRecords_idem`
+    # by a namespace-relative identifier the census does not attribute; the model
+    # calls the edge demotable, and demoting it fails the build with
+    # `Unknown identifier Cached.sideRecords_idem` (measured).
+    ('ConLeche.Driver.CompareJson','ConLeche.Verify.Cached.Justify'),
     # task #305 closing: `FixRecRead`'s public signatures resolve
     # `SetTheory`, `ITerm`, `denoteMeta`, `EnvModel` and `openFvars`
     # only through `FixRecReadDefs`'s re-export; the model calls the edge

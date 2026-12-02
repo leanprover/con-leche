@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.Scan.Objects
+import ConLeche.Json.ParseCorrect
 
 public section
 

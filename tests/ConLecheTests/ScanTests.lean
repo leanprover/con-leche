@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Frontend.Prelude
 public import ConLeche.Verify.Scan.Line
+public import ConLeche.Json.ParseCorrect
 /- The `#guard`s below are EVALUATED, so the constants they name have to be
 reachable from meta code too; a plain import is not.  A module needed at
 both levels is imported twice. -/
