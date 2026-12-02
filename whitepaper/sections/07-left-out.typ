@@ -161,7 +161,7 @@ recomposition] puts them together, claim by claim. It bridges the run,
 applies the soundness, and hands the result to the declaration fold.
 
 *The statement over `Expr.eval`.* The main theorem is stated over
-#src("ConLeche/IsModel.lean", 217, 218)[`IsModel`], a notion of model of the
+#src("ConLeche/IsModel.lean", 227, 228)[`IsModel`], a notion of model of the
 input stream itself: a model gives every constant a set at
 the values of its universe levels, and every constant of every declaration holds in it, each
 on its own. Its
@@ -170,9 +170,10 @@ function on the checker's own terms with one equation per syntax form. A constan
 member of what its type denotes, a definition is what its value denotes, and every recursor
 rule's ι equation holds.
 
-#src("ConLeche/Kernel/Inductives/IotaEq.lean", 119, 119)[The ι equation]
-is read off the recursor's own type, as a closed `Eq` between the recursor applied to a
-constructor and the rule's right-hand side, and what it denotes is inhabited. The rule's minor
+#src("ConLeche/Kernel/Inductives/IotaEq.lean", 108, 108)[The ι equation]
+is read off the recursor's own type, as an equation under binders between the recursor applied
+to a constructor and the rule's right-hand side, and its two sides denote the same set at all
+values of the binders. The rule's minor
 premise gives the fields and the indices, its major premise's type the constructor's levels and
 parameters\; no constructor is looked up. The checker accepts a recursor only where this
 reading is the one through its constructors, up to equivalent levels and the type annotations
@@ -186,7 +187,7 @@ The proofs' own model is of the environment the checker builds:
 #src("ConLeche/Model/Env/EnvModel.lean", 68, 87)[an assignment of the same shape], read by the same
 `Expr.eval`, with laws about the stored constants. Since the checker stores every record
 as the stream carries it,
-#src("ConLeche/Model/IsModelBridge.lean", 345, 349)[the bridge] reads the input's clauses off
+#src("ConLeche/Model/IsModelBridge.lean", 255, 256)[the bridge] reads the input's clauses off
 those laws, a recursor's rules through the stored rules they agree with. The paper's theorem
 has the same shape over the fragment's terms (@def:input-model), with the rules of the
 fragment's generated recursors read off their types; its proofs' model is of the environment
@@ -210,7 +211,7 @@ records. A context there is a list of the records its imports present,
 in an order in which every record reads only itself and earlier
 records. con-leche proves #src("ConLeche/Modular/Generic.lean", 278, 279)[the theorem]
 over the interface of @sec:mod-iface, and its instance for con-leche's
-models gives #src("ConLeche/Model/Modular/IsModel.lean", 67, 73)[the modular
+models gives #src("ConLeche/Model/Modular/IsModel.lean", 65, 71)[the modular
 theorem]. The executable computes a module's context from the `.olean`
 files and checks the module's own records against it, one module per
 run, and

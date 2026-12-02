@@ -13,13 +13,13 @@
 == ConLeche/Driver/CheckMain.lean#L39
     39    | .notImplemented _ => 2
 
-== ConLeche/IsModel.lean#L216-L217
-   216  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
-   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+== ConLeche/IsModel.lean#L226-L227
+   226  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
+   227  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
 
-== ConLeche/IsModel.lean#L205-L206
-   205  It reads `c` alone. -/
-   206  def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
+== ConLeche/IsModel.lean#L215-L216
+   215  It reads `c` alone. -/
+   216  def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
 
 == ConLeche/IsModel.lean#L164-L172
    164    there. -/
@@ -32,10 +32,19 @@
    171    | .thmDecl cv _ => [.thmInfo cv]
    172    | .opaqueDecl cv _ => [.axiomInfo cv]
 
-== ConLeche/IsModel.lean#L193-L195
-   193  is read: no constructor constant, no firing mode. -/
-   194  def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   195      (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
+== ConLeche/IsModel.lean#L202-L206
+   202  def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   203      (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
+   204    ∀ eqn, iotaEqOf cv mI rP i rl = some eqn →
+   205      ForallBinders V model φ eqn.binders ρ₀ fun ρ =>
+   206        Expr.eval model φ σ₀ ρ eqn.lhs = Expr.eval model φ σ₀ ρ eqn.rhs
+
+== ConLeche/IsModel.lean#L184-L188
+   184  def ForallBinders (V : Type w) [SetTheory V] (model : Name → List Nat → V) (φ : LevelParam → Nat) :
+   185      List Expr → (BVarIdx → V) → ((BVarIdx → V) → Prop) → Prop
+   186    | [], ρ, P => P ρ
+   187    | d :: ds, ρ, P =>
+   188      ∀ x, x ∈ˢ Expr.eval model φ σ₀ ρ d → ForallBinders V model φ ds (push x ρ) P
 
 == ConLeche/IsModel.lean#L129-L130
    129  /-- **The set a term denotes**: see the module docstring. -/
@@ -190,14 +199,14 @@
    197        fs C .private ci)
    198      (hty : ci.type = .const falseName []) : False :=
 
-== ConLeche/Model/Modular/IsModel.lean#L55-L61
-    55  /-- **A model of the instance, valued as the base off the stored names, is an environment
-    56  model**: its own environment model, carried to its values (`EnvModel.agree`) and re-valued off
-    57  the stored names (`EnvModel.normalize`). -/
-    58  theorem MMod.envModel {V : Type w} [SetTheory V] {E : XEnv} (m : MMod V E) :
-    59      ∃ mp : EnvModel V E.1, mp.M = Model.normM E.1 m.1 ∧ Model.OffBase E.1 mp.M := by
-    60    obtain ⟨-, mp, -, -, hag⟩ := m.2
-    61    have hM : Sem.AgreeOn E.1 mp.M m.1 := hag
+== ConLeche/Model/Modular/IsModel.lean#L65-L71
+    65  theorem modular_isModel (V : Type w) [SetTheory V]
+    66      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    67      (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    68      ∃ model : Nat → Name → List Nat → V,
+    69        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    70        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    71          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
 == tests/ConLecheTests/Axioms.lean#L126-L130
    126  -/
@@ -482,8 +491,8 @@
 == ConLeche/Kernel/Inductives/StreamRecs.lean#L187
    187  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
 
-== ConLeche/Kernel/Inductives/IotaRead.lean#L211
-   211  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :
+== ConLeche/Kernel/Inductives/IotaRead.lean#L212
+   212  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :
 
 == ConLeche/Kernel/Inductives/Positivity.lean#L99
     99  def familyTelescope (ops : CheckerOps m) (env : Env) (cv : ConstantVal) (caps : IndCaps) : m Expr :=
@@ -969,9 +978,9 @@
     48      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
     49      ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
 
-== ConLeche/IsModel.lean#L216-L217
-   216  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
-   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+== ConLeche/IsModel.lean#L226-L227
+   226  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
+   227  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
 
 == ConLeche/IsModel.lean#L129-L130
    129  /-- **The set a term denotes**: see the module docstring. -/
