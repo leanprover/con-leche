@@ -331,6 +331,618 @@ theorem pairRes_bad {b : ByteArray} {v e : USize} {xs : List Nat} (h : scanNatLi
   | [a, d], hx => exact absurd rfl (hx a d)
   | _ :: _ :: _ :: _, _ => rfl
 
+/-! ## The JSON value skipper
+
+The `meta` header's value is skipped (`skipValue` and its mutual
+helpers), each skipper following one reader of the parser.  A
+skipper's result `e` is read as `skipRes e` (`0` is its failure), the
+parser's as `unitOf`: its rest only.  All seven agree at every
+position (`skip_all`), by induction on the distance to the end of the
+array, the skippers at one position in the order they call each other
+there. -/
+
+/-- A skipper's result. -/
+def skipRes (e : USize) : ScanRes Unit := if e == 0 then .err ⟨0, .expectedObject⟩ else .ok () e
+
+/-- A reader's result, its value dropped. -/
+def unitOf (S : Option (α × List UInt8)) : Option (Unit × List UInt8) := S.map fun p => ((), p.2)
+
+theorem ne_zero_of_lt {i e : USize} (h : i < e) : e ≠ 0 := by
+  intro h0; subst h0; exact absurd (USize.lt_iff_toNat_lt.mp h) (by simp)
+
+theorem skipRes_zero : skipRes 0 = .err ⟨0, .expectedObject⟩ := by rfl
+
+theorem skipRes_ne {e : USize} (h : e ≠ 0) : skipRes e = .ok () e := by
+  unfold skipRes; simp [h]
+
+theorem skip_none {b : ByteArray} {i : USize} {S : Option (α × List UInt8)} (h : S = none) :
+    Agrees b i (skipRes 0) (unitOf S) := by
+  subst h; rw [skipRes_zero]; trivial
+
+theorem unitOf_some {S : Option (α × List UInt8)} {r : List UInt8} (h : unitOf S = some ((), r)) :
+    ∃ x, S = some (x, r) := by
+  cases S with
+  | none => cases h
+  | some p => obtain ⟨x, r'⟩ := p; simp only [unitOf, Option.map_some, Option.some.injEq,
+      Prod.mk.injEq, true_and] at h; exact ⟨x, by rw [h]⟩
+
+theorem unitOf_map {S : Option (α × List UInt8)} {f : α × List UInt8 → β × List UInt8}
+    (hf : ∀ p, (f p).2 = p.2) : unitOf (S.map f) = unitOf S := by
+  cases S <;> simp [unitOf, hf]
+
+/-- A skipper's success, read off. -/
+theorem skip_inv {b : ByteArray} {i e : USize} {S : Option (Unit × List UInt8)}
+    (h : Agrees b i (skipRes e) S) (hne : e ≠ 0) :
+    S = some ((), lineRest b e) ∧ lineRest b e <:+ lineRest b i ∧ e = posOf b i (lineRest b e) := by
+  rw [skipRes_ne hne] at h
+  obtain ⟨r, hs, hr, he⟩ := h.ok_inv
+  have hre : lineRest b e = r := by rw [he, lineRest_posOf hr]
+  rw [hre]; exact ⟨hs, hr, he⟩
+
+/-- The skipper's success at a position past the reader's start. -/
+theorem skip_ok {b : ByteArray} {i e : USize} {S : Option (Unit × List UInt8)}
+    (hS : S = some ((), lineRest b e)) (hr : lineRest b e <:+ lineRest b i)
+    (he : e = posOf b i (lineRest b e)) (hlt : (lineRest b e).length < (lineRest b i).length) :
+    Agrees b i (skipRes e) S := by
+  have hne := ne_zero_of_lt (show i < e by rw [he]; exact lt_posOf hr hlt)
+  rw [skipRes_ne hne, hS]
+  exact ⟨rfl, hr, he⟩
+
+/-- Whitespace skipped, as a position on the line. -/
+theorem ws_facts (b : ByteArray) (i : USize) :
+    lineRest b (skipWs b i) = Json.skipWs (lineRest b i) ∧
+    lineRest b (skipWs b i) <:+ lineRest b i ∧
+    skipWs b i = posOf b i (lineRest b (skipWs b i)) ∧ i.toNat ≤ (skipWs b i).toNat := by
+  have h1 := lineRest_skipWs b i
+  have h2 : lineRest b (skipWs b i) <:+ lineRest b i := h1 ▸ skipWs_suffix b i
+  have h3 : skipWs b i = posOf b i (lineRest b (skipWs b i)) := by rw [h1]; exact skipWs_eq b i
+  refine ⟨h1, h2, h3, ?_⟩
+  rw [h3, toNat_posOf h2]; omega
+
+/-- The byte at a position of the line, and the step past it. -/
+theorem head_facts {b : ByteArray} {j : USize} {c : UInt8} (h : byteAt b j = c) (hc0 : c ≠ 0)
+    (hc : c ≠ 10) :
+    j < b.usize ∧ lineRest b j = c :: lineRest b (j + 1) ∧ lineRest b (j + 1) <:+ lineRest b j ∧
+    j + 1 = posOf b j (lineRest b (j + 1)) ∧ (j + 1).toNat = j.toNat + 1 := by
+  obtain ⟨hj, hu⟩ := byteAt_eq_some h hc0
+  have hu10 : b.uget j (usizeInBounds b j hj) ≠ 10 := by rw [hu]; exact hc
+  obtain ⟨hs, hp⟩ := lineRest_step hj hu10
+  refine ⟨hj, ?_, hs, hp, usizeStep b j hj⟩
+  rw [lineRest_of_lt hj hu10, hu]
+
+theorem lineRest_ne_head {b : ByteArray} {j : USize} {c : UInt8} (h : byteAt b j ≠ c) :
+    ∀ t, lineRest b j ≠ c :: t := by
+  intro t ht; exact h (byteAt_of_lineRest ht)
+
+theorem byteAt_not_lt {b : ByteArray} {j : USize} (h : ¬ j < b.usize) : byteAt b j = 0 := by
+  unfold byteAt; simp only [h, ↓reduceDIte]
+
+theorem skipWs_not_lt {b : ByteArray} {j : USize} (h : ¬ j < b.usize) : skipWs b j = j := by
+  rw [skipWs]; simp only [h, ↓reduceDIte]
+
+/-! ### Numbers and literals -/
+
+theorem parseNumber_minus (t : List UInt8) :
+    Json.parseNumber (0x2D :: t) = (Json.parseInt t).map fun (n, r) => (-(n : Int), r) := rfl
+
+theorem parseNumber_other {l : List UInt8} (h : ∀ t, l ≠ 0x2D :: t) :
+    Json.parseNumber l = (Json.parseInt l).map fun (n, r) => ((n : Int), r) := by
+  unfold Json.parseNumber
+  split
+  · rename_i r; exact absurd rfl (h r)
+  · rfl
+
+theorem numberEnd_spec (b : ByteArray) (i : USize) :
+    match Json.parseNumber (lineRest b i) with
+    | none => numberEnd b i = i
+    | some (_, r) => r <:+ lineRest b i ∧ numberEnd b i = posOf b i r ∧
+        r.length < (lineRest b i).length := by
+  unfold numberEnd
+  by_cases h45 : byteAt b i = 45
+  · simp only [h45, BEq.rfl, ↓reduceIte]
+    obtain ⟨hi, hL, hs, hp, -⟩ := head_facts h45 (by decide) (by decide)
+    have hI := intEnd_spec b (i + 1)
+    rw [hL, parseNumber_minus]
+    cases hpi : Json.parseInt (lineRest b (i + 1)) with
+    | none =>
+      rw [hpi] at hI
+      simp only [Option.map_none]
+      simp [hI]
+    | some p =>
+      obtain ⟨n, r⟩ := p
+      rw [hpi] at hI
+      obtain ⟨hrs, hie, hlen, -⟩ := hI
+      have hlt : i + 1 < intEnd b (i + 1) := by rw [hie]; exact lt_posOf hrs hlen
+      have hne : (intEnd b (i + 1) == i + 1) = false := by
+        simp only [beq_eq_false_iff_ne, ne_eq]; intro h; rw [h] at hlt; exact USize.lt_irrefl _ hlt
+      simp only [Option.map_some, hne, Bool.false_eq_true, ↓reduceIte]
+      rw [← hL]
+      refine ⟨hrs.trans hs, ?_, ?_⟩
+      · rw [hie]; conv => lhs; rw [hp]
+        exact posOf_shift hs hrs
+      · rw [hL]; simp only [List.length_cons]; omega
+  · have h45' : (byteAt b i == 45) = false := by simpa using h45
+    simp only [h45', Bool.false_eq_true, ↓reduceIte]
+    rw [parseNumber_other (lineRest_ne_head h45)]
+    have hI := intEnd_spec b i
+    cases hpi : Json.parseInt (lineRest b i) with
+    | none => rw [hpi] at hI; exact hI
+    | some p =>
+      obtain ⟨n, r⟩ := p
+      rw [hpi] at hI
+      exact ⟨hI.1, hI.2.1, hI.2.2.1⟩
+
+theorem matchLit_of_prefix {b : ByteArray} {i : USize} {lit : ByteArray} {k : USize}
+    (h : tailAt lit k <+: tailAt b i) : matchLit b i lit k = true := by
+  fun_induction matchLit b i lit k with
+  | case1 i k hk hi ih =>
+    rw [tailAt_of_lt hk, tailAt_of_lt hi] at h
+    obtain ⟨h1, h2⟩ := List.cons_prefix_cons.mp h
+    simp [h1, ih h2]
+  | case2 i k hk hi =>
+    rw [tailAt_of_lt hk, tailAt_of_not_lt hi] at h
+    exact absurd h (by simp)
+  | case3 i k hk => rfl
+
+theorem lineRest_prefix_tailAt (b : ByteArray) (i : USize) : lineRest b i <+: tailAt b i :=
+  List.takeWhile_prefix _
+
+/-- A literal after its first byte. -/
+theorem skip_lit {b : ByteArray} {i : USize} {lit : ByteArray} {P : List UInt8} {J : Json}
+    (hi : i < b.usize) (hc : b.uget i (usizeInBounds b i hi) ≠ 10) (hP : tailAt lit 0 = P)
+    (h10 : ∀ x ∈ P, x ≠ 10) {m : USize} (hm : i + (P.length + 1).toUSize = m) :
+    Agrees b i (skipRes (if matchLit b (i + 1) lit 0 then m else 0))
+      (unitOf ((Json.literal P (lineRest b (i + 1))).map (J, ·))) := by
+  have hL := lineRest_of_lt hi hc
+  subst hm
+  by_cases hm : matchLit b (i + 1) lit 0 = true
+  · simp only [hm, ↓reduceIte]
+    obtain ⟨T, hT⟩ := matchLit_prefix hm
+    rw [hP] at hT
+    have hX : lineRest b (i + 1) = P ++ T.takeWhile (· != 10) := by
+      unfold lineRest
+      rw [← hT, List.takeWhile_append_of_pos (fun x hx => by simpa using h10 x hx)]
+    have hA := agrees_prefix (x := ()) (show lineRest b i = (b.uget i (usizeInBounds b i hi) :: P) ++
+      T.takeWhile (· != 10) by rw [hL, hX]; rfl)
+    have hlit : (Json.literal P (lineRest b (i + 1))).map (J, ·) = some (J, T.takeWhile (· != 10)) := by
+      rw [hX, Json.literal_append]; rfl
+    rw [hlit]
+    obtain ⟨-, hr, he⟩ := hA
+    have hlt : (T.takeWhile (· != 10)).length < (lineRest b i).length := by
+      rw [hL, hX]; simp; omega
+    have he' : i + (P.length + 1).toUSize = posOf b i (T.takeWhile (· != 10)) := he
+    have hne := ne_zero_of_lt (show i < i + (P.length + 1).toUSize by
+      rw [he']; exact lt_posOf hr hlt)
+    rw [skipRes_ne hne]
+    exact ⟨rfl, hr, he'⟩
+  · simp only [hm, Bool.false_eq_true, ↓reduceIte]
+    apply skip_none
+    cases hl : Json.literal P (lineRest b (i + 1)) with
+    | none => rfl
+    | some r =>
+      exfalso; apply hm
+      apply matchLit_of_prefix
+      rw [hP]
+      have := Json.literal_eq_some hl
+      exact (show P <+: lineRest b (i + 1) from ⟨r, this.symm⟩).trans (lineRest_prefix_tailAt b _)
+
+/-! ### The seven skippers -/
+
+/-- All seven skippers agree at the position `i`. -/
+def SkipAll (b : ByteArray) (i : USize) : Prop :=
+  Agrees b i (skipRes (skipValue b i)) (unitOf (Json.parseValue (lineRest b i))) ∧
+  Agrees b i (skipRes (skipElements b i)) (unitOf (Json.parseElements (lineRest b i))) ∧
+  Agrees b i (skipRes (skipAfterElement b i)) (unitOf (Json.parseAfterElement (lineRest b i))) ∧
+  Agrees b i (skipRes (skipArrayRest b i)) (unitOf (Json.parseArrayRest (lineRest b i))) ∧
+  Agrees b i (skipRes (skipMembers b i)) (unitOf (Json.parseMembers (lineRest b i))) ∧
+  Agrees b i (skipRes (skipAfterMember b i)) (unitOf (Json.parseAfterMember (lineRest b i))) ∧
+  Agrees b i (skipRes (skipObjectRest b i)) (unitOf (Json.parseObjectRest (lineRest b i)))
+
+theorem parseValue_null (t : List UInt8) :
+    Json.parseValue (0x6E :: t) = (Json.literal [0x75, 0x6C, 0x6C] t).map (.null, ·) := by
+  rw [Json.parseValue.eq_def]; simp
+
+theorem parseValue_true (t : List UInt8) :
+    Json.parseValue (0x74 :: t) = (Json.literal [0x72, 0x75, 0x65] t).map (.bool true, ·) := by
+  rw [Json.parseValue.eq_def]; simp
+
+theorem parseValue_false (t : List UInt8) :
+    Json.parseValue (0x66 :: t) = (Json.literal [0x61, 0x6C, 0x73, 0x65] t).map (.bool false, ·) := by
+  rw [Json.parseValue.eq_def]; simp
+
+theorem parseValue_num {c : UInt8} (h1 : c ≠ 0x22) (h2 : c ≠ 0x5B) (h3 : c ≠ 0x7B) (h4 : c ≠ 0x6E)
+    (h5 : c ≠ 0x74) (h6 : c ≠ 0x66) (t : List UInt8) :
+    Json.parseValue (c :: t) = (Json.parseNumber (c :: t)).map fun (n, r) => (.num n, r) := by
+  rw [Json.parseValue.eq_def]; simp [h1, h2, h3, h4, h5, h6]
+
+theorem tail_lit (s : String) (P : List UInt8) (hP : s.toByteArray.data.toList = P)
+    (h : P.length < 2 ^ 32) : tailAt s.toUTF8 0 = P := by
+  have := USize.le_size
+  have hn : s.toByteArray.size = P.length := by
+    rw [← hP, Array.length_toList]; rfl
+  rw [tailAt_zero_of_size_lt (by rw [String.toUTF8_eq_toByteArray, hn]; omega),
+    String.toUTF8_eq_toByteArray, hP]
+
+theorem skipValue_step {b : ByteArray} {i : USize} (hi : i < b.usize)
+    (IH : ∀ j, i < j → SkipAll b j) :
+    Agrees b i (skipRes (skipValue b i)) (unitOf (Json.parseValue (lineRest b i))) := by
+  rw [skipValue]
+  simp only [hi, ↓reduceDIte]
+  have hstep := usizeStep b i hi
+  have hlt1 : i < i + 1 := by rw [USize.lt_iff_toNat_lt, hstep]; omega
+  by_cases h10 : b.uget i (usizeInBounds b i hi) = 10
+  · have hL := lineRest_nl hi h10
+    have hN := numberEnd_spec b i
+    rw [hL] at hN
+    simp only [show Json.parseNumber [] = none from rfl] at hN
+    simp (config := { decide := true }) only [h10, hL, hN, BEq.rfl, ↓reduceIte]
+    apply skip_none
+    rw [Json.parseValue.eq_def]
+  have hL := lineRest_of_lt hi h10
+  obtain ⟨hs1, hp1⟩ := lineRest_step hi h10
+  rw [hL]
+  generalize hc : b.uget i (usizeInBounds b i hi) = c at hL h10 ⊢
+  by_cases h34 : c = 0x22
+  · subst h34
+    simp only [BEq.rfl, ↓reduceIte]
+    rw [parseValue_open_str]
+    have hS := scanString_agrees b i
+    rw [hL] at hS
+    cases hr : scanString b i with
+    | err e =>
+      rw [hr] at hS
+      apply skip_none
+      have := hS.err_inv
+      simp only [strSpec] at this
+      rw [this]; rfl
+    | ok x e =>
+      rw [hr] at hS
+      obtain ⟨r, hsp, hrs, hep⟩ := hS.ok_inv
+      simp only [strSpec] at hsp
+      have hre : lineRest b e = r := by rw [hep, lineRest_posOf hrs]
+      simp only
+      refine skip_ok (by rw [hsp, hre]; rfl) (hre ▸ hrs) (hre ▸ hep) ?_
+      rw [hre, hL]
+      have := Json.parseStringRest_length hsp
+      simp only [List.length_cons]; omega
+  by_cases h91 : c = 0x5B
+  · subst h91
+    simp only [show ((0x5B : UInt8) == 34) = false by decide, BEq.rfl, Bool.false_eq_true, ↓reduceIte]
+    rw [parseValue_open_arr, unitOf_map (fun ⟨_, _⟩ => rfl)]
+    exact ((IH (i + 1) hlt1).2.2.2.1).shift hs1 hp1
+  by_cases h123 : c = 0x7B
+  · subst h123
+    simp only [show ((0x7B : UInt8) == 34) = false by decide,
+      show ((0x7B : UInt8) == 91) = false by decide, BEq.rfl, Bool.false_eq_true, ↓reduceIte]
+    rw [parseValue_open_obj, unitOf_map (fun ⟨_, _⟩ => rfl)]
+    exact ((IH (i + 1) hlt1).2.2.2.2.2.2).shift hs1 hp1
+  have hc10 : b.uget i (usizeInBounds b i hi) ≠ 10 := hc ▸ h10
+  by_cases h110 : c = 0x6E
+  · subst h110
+    simp only [show ((0x6E : UInt8) == 34) = false by decide,
+      show ((0x6E : UInt8) == 91) = false by decide, show ((0x6E : UInt8) == 123) = false by decide,
+      BEq.rfl, Bool.false_eq_true, ↓reduceIte]
+    rw [parseValue_null]
+    exact skip_lit (J := .null) hi hc10 (tail_lit "ull" [117, 108, 108] rfl (by decide)) (by decide)
+      (by rfl)
+  by_cases h116 : c = 0x74
+  · subst h116
+    simp only [show ((0x74 : UInt8) == 34) = false by decide,
+      show ((0x74 : UInt8) == 91) = false by decide, show ((0x74 : UInt8) == 123) = false by decide,
+      show ((0x74 : UInt8) == 110) = false by decide, BEq.rfl, Bool.false_eq_true, ↓reduceIte]
+    rw [parseValue_true]
+    exact skip_lit (J := .bool true) hi hc10 (tail_lit "rue" [114, 117, 101] rfl (by decide)) (by decide)
+      (by rfl)
+  by_cases h102 : c = 0x66
+  · subst h102
+    simp only [show ((0x66 : UInt8) == 34) = false by decide,
+      show ((0x66 : UInt8) == 91) = false by decide, show ((0x66 : UInt8) == 123) = false by decide,
+      show ((0x66 : UInt8) == 110) = false by decide, show ((0x66 : UInt8) == 116) = false by decide,
+      BEq.rfl, Bool.false_eq_true, ↓reduceIte]
+    rw [parseValue_false]
+    exact skip_lit (J := .bool false) hi hc10 (tail_lit "alse" [97, 108, 115, 101] rfl (by decide))
+      (by decide) (by rfl)
+  have hb : ∀ d : UInt8, c ≠ d → (c == d) = false := fun d h => by simpa using h
+  simp only [hb _ h34, hb _ h91, hb _ h123, hb _ h110, hb _ h116, hb _ h102, Bool.false_eq_true,
+    ↓reduceIte]
+  rw [parseValue_num h34 h91 h123 h110 h116 h102, unitOf_map (fun ⟨_, _⟩ => rfl), ← hL]
+  have hN := numberEnd_spec b i
+  cases hpn : Json.parseNumber (lineRest b i) with
+  | none =>
+    rw [hpn] at hN
+    simp only [hN, BEq.rfl, ↓reduceIte]
+    exact skip_none rfl
+  | some p =>
+    obtain ⟨n, r⟩ := p
+    rw [hpn] at hN
+    obtain ⟨hrs, hne, hlen⟩ := hN
+    have hlt : i < numberEnd b i := by rw [hne]; exact lt_posOf hrs hlen
+    have hne' : (numberEnd b i == i) = false := by
+      simp only [beq_eq_false_iff_ne, ne_eq]; intro h; rw [h] at hlt; exact USize.lt_irrefl _ hlt
+    simp only [hne', Bool.false_eq_true, ↓reduceIte]
+    have hre : lineRest b (numberEnd b i) = r := by rw [hne, lineRest_posOf hrs]
+    exact skip_ok (by rw [hre]; rfl) (hre ▸ hrs) (hre ▸ hne) (by rw [hre]; exact hlen)
+
+theorem parseAfterElement_none {l : List UInt8} (h1 : ∀ r, Json.skipWs l ≠ 0x2C :: r)
+    (h2 : ∀ r, Json.skipWs l ≠ 0x5D :: r) : Json.parseAfterElement l = none := by
+  rw [Json.parseAfterElement.eq_def]; split
+  · rename_i r h; exact absurd h (h1 r)
+  · rename_i r h; exact absurd h (h2 r)
+  · rfl
+
+theorem parseAfterMember_none {l : List UInt8} (h1 : ∀ r, Json.skipWs l ≠ 0x2C :: r)
+    (h2 : ∀ r, Json.skipWs l ≠ 0x7D :: r) : Json.parseAfterMember l = none := by
+  rw [Json.parseAfterMember.eq_def]; split
+  · rename_i r h; exact absurd h (h1 r)
+  · rename_i r h; exact absurd h (h2 r)
+  · rfl
+
+theorem lt_of_le_lt_step {i j k : USize} (hij : i.toNat ≤ j.toNat) (hj : (j + 1).toNat = j.toNat + 1)
+    (hk : (j + 1).toNat ≤ k.toNat) : i < k := by
+  rw [USize.lt_iff_toNat_lt]; omega
+
+theorem lineRest_ne_nil_lt {b : ByteArray} {i : USize} {x : Json} {r : List UInt8}
+    (h : Json.parseValue (lineRest b i) = some (x, r)) : i < b.usize := by
+  by_cases hi : i < b.usize
+  · exact hi
+  · rw [lineRest_of_not_lt hi, Json.parseValue.eq_def] at h
+    cases h
+
+/-- The closing bracket after whitespace. -/
+theorem skip_close {b : ByteArray} {i j : USize} {c : UInt8} (hc0 : c ≠ 0) (hc10 : c ≠ 10)
+    (hj : byteAt b j = c) (hws : lineRest b j <:+ lineRest b i) (hwp : j = posOf b i (lineRest b j))
+    {S : Option (α × List UInt8)} (hS : S = some (x, lineRest b (j + 1))) :
+    Agrees b i (skipRes (j + 1)) (unitOf S) := by
+  obtain ⟨hju, -, hs1, hp1, hst⟩ := head_facts hj hc0 hc10
+  have hne : j + 1 ≠ 0 := ne_zero_of_lt (show j < j + 1 by rw [USize.lt_iff_toNat_lt, hst]; omega)
+  rw [skipRes_ne hne, hS]
+  exact (show Agrees b j (.ok () (j + 1)) (some ((), lineRest b (j + 1))) from
+    ⟨rfl, hs1, hp1⟩).shift hws hwp
+
+theorem skipElements_step {b : ByteArray} {i : USize}
+    (hV : Agrees b i (skipRes (skipValue b i)) (unitOf (Json.parseValue (lineRest b i))))
+    (IH : ∀ j, i < j → SkipAll b j) :
+    Agrees b i (skipRes (skipElements b i)) (unitOf (Json.parseElements (lineRest b i))) := by
+  rw [skipElements, parseElements_item]
+  by_cases h0 : skipValue b i = 0
+  · simp only [h0, BEq.rfl, ↓reduceIte]
+    rw [h0, skipRes_zero] at hV
+    apply skip_none
+    cases hp : Json.parseValue (lineRest b i) with
+    | none => rfl
+    | some p => rw [hp] at hV; exact absurd hV.err_inv (by simp [unitOf])
+  · obtain ⟨hS, hs, hp⟩ := skip_inv hV h0
+    obtain ⟨v, hpv⟩ := unitOf_some hS
+    have hlt : i < skipValue b i := by rw [hp]; exact lt_posOf hs (parseValue_length hpv)
+    have hiu := lineRest_ne_nil_lt hpv
+    have h0' : (skipValue b i == 0) = false := by simpa using h0
+    simp only [h0', Bool.false_eq_true, ↓reduceIte, hlt, hiu, and_self, ↓reduceDIte]
+    rw [hpv, Option.bind_some, unitOf_map (fun ⟨_, _⟩ => rfl)]
+    exact ((IH _ hlt).2.2.1).shift hs hp
+
+theorem skipAfterElement_step {b : ByteArray} {i : USize} (hi : i < b.usize)
+    (IH : ∀ j, i < j → SkipAll b j) :
+    Agrees b i (skipRes (skipAfterElement b i)) (unitOf (Json.parseAfterElement (lineRest b i))) := by
+  rw [skipAfterElement]
+  obtain ⟨hw1, hws, hwp, hwle⟩ := ws_facts b i
+  generalize skipWs b i = j at hw1 hws hwp hwle ⊢
+  by_cases h44 : byteAt b j = 44
+  · obtain ⟨hju, hL, hs1, hp1, hst⟩ := head_facts h44 (by decide) (by decide)
+    simp only [h44, BEq.rfl, ↓reduceIte]
+    rw [Json.parseAfterElement_comma (by rw [← hw1, hL])]
+    obtain ⟨hk1, hks, hkp, hkle⟩ := ws_facts b (j + 1)
+    rw [← hk1]
+    have hik := lt_of_le_lt_step hwle hst hkle
+    simp only [hik, hi, and_self, ↓reduceDIte]
+    exact ((((IH _ hik).2.1).shift hks hkp).shift hs1 hp1).shift hws hwp
+  · have h44' : (byteAt b j == 44) = false := by simpa using h44
+    simp only [h44', Bool.false_eq_true, ↓reduceIte]
+    by_cases h93 : byteAt b j = 93
+    · obtain ⟨hju, hL, -, -, -⟩ := head_facts h93 (by decide) (by decide)
+      simp only [h93, BEq.rfl, ↓reduceIte]
+      exact skip_close (x := ([] : List Json)) (by decide) (by decide) h93 hws hwp
+        (Json.parseAfterElement_close (by rw [← hw1, hL]))
+    · have h93' : (byteAt b j == 93) = false := by simpa using h93
+      simp only [h93', Bool.false_eq_true, ↓reduceIte]
+      exact skip_none (parseAfterElement_none (hw1 ▸ lineRest_ne_head h44) (hw1 ▸ lineRest_ne_head h93))
+
+theorem skipArrayRest_step {b : ByteArray} {i : USize}
+    (hEL : Agrees b i (skipRes (skipElements b i)) (unitOf (Json.parseElements (lineRest b i))))
+    (IH : ∀ j, i < j → SkipAll b j) :
+    Agrees b i (skipRes (skipArrayRest b i)) (unitOf (Json.parseArrayRest (lineRest b i))) := by
+  rw [skipArrayRest]
+  obtain ⟨hw1, hws, hwp, hwle⟩ := ws_facts b i
+  generalize skipWs b i = j at hw1 hws hwp hwle ⊢
+  by_cases h93 : byteAt b j = 93
+  · obtain ⟨hju, hL, -, -, -⟩ := head_facts h93 (by decide) (by decide)
+    simp only [h93, BEq.rfl, ↓reduceIte]
+    exact skip_close (x := ([] : List Json)) (by decide) (by decide) h93 hws hwp
+      (Json.parseArrayRest_close (by rw [← hw1, hL]))
+  · have h93' : (byteAt b j == 93) = false := by simpa using h93
+    have hij : i ≤ j := USize.le_iff_toNat_le.mpr hwle
+    simp only [h93', Bool.false_eq_true, ↓reduceIte, hij, ↓reduceDIte]
+    rw [Json.parseArrayRest_open (hw1 ▸ lineRest_ne_head h93), ← hw1]
+    by_cases hji : j = i
+    · subst hji; exact hEL
+    · have hlt : i < j := by
+        rw [USize.lt_iff_toNat_lt]
+        have : j.toNat ≠ i.toNat := fun h => hji (USize.toNat_inj.mp h)
+        omega
+      exact ((IH _ hlt).2.1).shift hws hwp
+
+theorem skipAfterMember_step {b : ByteArray} {i : USize} (hi : i < b.usize)
+    (IH : ∀ j, i < j → SkipAll b j) :
+    Agrees b i (skipRes (skipAfterMember b i)) (unitOf (Json.parseAfterMember (lineRest b i))) := by
+  rw [skipAfterMember]
+  obtain ⟨hw1, hws, hwp, hwle⟩ := ws_facts b i
+  generalize skipWs b i = j at hw1 hws hwp hwle ⊢
+  by_cases h44 : byteAt b j = 44
+  · obtain ⟨hju, hL, hs1, hp1, hst⟩ := head_facts h44 (by decide) (by decide)
+    simp only [h44, BEq.rfl, ↓reduceIte]
+    rw [Json.parseAfterMember_comma (by rw [← hw1, hL])]
+    obtain ⟨hk1, hks, hkp, hkle⟩ := ws_facts b (j + 1)
+    rw [← hk1]
+    have hik := lt_of_le_lt_step hwle hst hkle
+    simp only [hik, hi, and_self, ↓reduceDIte]
+    exact ((((IH _ hik).2.2.2.2.1).shift hks hkp).shift hs1 hp1).shift hws hwp
+  · have h44' : (byteAt b j == 44) = false := by simpa using h44
+    simp only [h44', Bool.false_eq_true, ↓reduceIte]
+    by_cases h125 : byteAt b j = 125
+    · obtain ⟨hju, hL, -, -, -⟩ := head_facts h125 (by decide) (by decide)
+      simp only [h125, BEq.rfl, ↓reduceIte]
+      exact skip_close (x := ([] : List (String × Json))) (by decide) (by decide) h125 hws hwp
+        (Json.parseAfterMember_close (by rw [← hw1, hL]))
+    · have h125' : (byteAt b j == 125) = false := by simpa using h125
+      simp only [h125', Bool.false_eq_true, ↓reduceIte]
+      exact skip_none (parseAfterMember_none (hw1 ▸ lineRest_ne_head h44) (hw1 ▸ lineRest_ne_head h125))
+
+theorem skipObjectRest_step {b : ByteArray} {i : USize}
+    (hMB : Agrees b i (skipRes (skipMembers b i)) (unitOf (Json.parseMembers (lineRest b i))))
+    (IH : ∀ j, i < j → SkipAll b j) :
+    Agrees b i (skipRes (skipObjectRest b i)) (unitOf (Json.parseObjectRest (lineRest b i))) := by
+  rw [skipObjectRest]
+  obtain ⟨hw1, hws, hwp, hwle⟩ := ws_facts b i
+  generalize skipWs b i = j at hw1 hws hwp hwle ⊢
+  by_cases h125 : byteAt b j = 125
+  · obtain ⟨hju, hL, -, -, -⟩ := head_facts h125 (by decide) (by decide)
+    simp only [h125, BEq.rfl, ↓reduceIte]
+    exact skip_close (x := ([] : List (String × Json))) (by decide) (by decide) h125 hws hwp
+      (Json.parseObjectRest_close (by rw [← hw1, hL]))
+  · have h125' : (byteAt b j == 125) = false := by simpa using h125
+    have hij : i ≤ j := USize.le_iff_toNat_le.mpr hwle
+    simp only [h125', Bool.false_eq_true, ↓reduceIte, hij, ↓reduceDIte]
+    rw [Json.parseObjectRest_open (hw1 ▸ lineRest_ne_head h125), ← hw1]
+    by_cases hji : j = i
+    · subst hji; exact hMB
+    · have hlt : i < j := by
+        rw [USize.lt_iff_toNat_lt]
+        have : j.toNat ≠ i.toNat := fun h => hji (USize.toNat_inj.mp h)
+        omega
+      exact ((IH _ hlt).2.2.2.2.1).shift hws hwp
+
+theorem skipMembers_step {b : ByteArray} {i : USize} (hi : i < b.usize)
+    (IH : ∀ j, i < j → SkipAll b j) :
+    Agrees b i (skipRes (skipMembers b i)) (unitOf (Json.parseMembers (lineRest b i))) := by
+  rw [skipMembers]
+  by_cases h34 : byteAt b i = 34
+  · obtain ⟨-, hL, -, -, -⟩ := head_facts h34 (by decide) (by decide)
+    simp only [h34, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    rw [hL, Json.parseMembers_eq]
+    have hS := scanString_agrees b i
+    rw [hL] at hS
+    simp only [strSpec] at hS
+    cases hr : scanString b i with
+    | err e =>
+      rw [hr] at hS
+      simp only
+      rw [hS.err_inv]
+      exact skip_none rfl
+    | ok x e =>
+      rw [hr] at hS
+      obtain ⟨r₁, hsp, hrs, hep⟩ := hS.ok_inv
+      have hre : lineRest b e = r₁ := by rw [hep, lineRest_posOf hrs]
+      have hlen1 := Json.parseStringRest_length hsp
+      have hie : i < e := by
+        rw [hep]; refine lt_posOf hrs ?_; rw [hL]; simp only [List.length_cons]; omega
+      simp only
+      rw [hsp]
+      simp only
+      rw [← hre]
+      obtain ⟨hj1, hjs, hjp, hjle⟩ := ws_facts b e
+      rw [← hj1]
+      generalize skipWs b e = j at hj1 hjs hjp hjle ⊢
+      by_cases h58 : byteAt b j = 58
+      · obtain ⟨hju, hL2, hs2, hp2, hst2⟩ := head_facts h58 (by decide) (by decide)
+        simp only [h58, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+        rw [hL2]
+        simp only
+        obtain ⟨hk1, hks, hkp, hkle⟩ := ws_facts b (j + 1)
+        rw [← hk1]
+        have hej := lt_of_le_lt_step hjle hst2 hkle
+        have hik : i < skipWs b (j + 1) := USize.lt_trans hie hej
+        simp only [hik, hi, and_self, ↓reduceDIte]
+        generalize skipWs b (j + 1) = k at hk1 hks hkp hkle hej hik ⊢
+        have hV := (IH k hik).1
+        by_cases h0 : skipValue b k = 0
+        · simp only [h0, BEq.rfl, ↓reduceIte]
+          rw [h0, skipRes_zero] at hV
+          apply skip_none
+          cases hp : Json.parseValue (lineRest b k) with
+          | none => rfl
+          | some p => rw [hp] at hV; exact absurd hV.err_inv (by simp [unitOf])
+        · obtain ⟨hS3, hs3, hp3⟩ := skip_inv hV h0
+          obtain ⟨v, hpv⟩ := unitOf_some hS3
+          have hke : k < skipValue b k := by rw [hp3]; exact lt_posOf hs3 (parseValue_length hpv)
+          have hie₂ : i < skipValue b k := USize.lt_trans hik hke
+          have h0' : (skipValue b k == 0) = false := by simpa using h0
+          simp only [h0', Bool.false_eq_true, ↓reduceIte, hie₂, and_self, ↓reduceDIte]
+          rw [hpv]
+          simp only
+          have hguard : (lineRest b (skipValue b k)).length < (lineRest b (i + 1)).length := by
+            have a1 := parseValue_length hpv
+            have a2 := hks.length_le
+            have a3 := hjs.length_le
+            have a4 := hrs.length_le
+            have a5 : (lineRest b (j + 1)).length < (lineRest b j).length := by
+              rw [hL2]; simp
+            rw [hre] at a3
+            omega
+          simp only [hguard, ↓reduceDIte]
+          rw [unitOf_map (fun ⟨_, _⟩ => rfl)]
+          exact ((((((IH _ hie₂).2.2.2.2.2.1).shift hs3 hp3).shift hks hkp).shift hs2 hp2).shift
+            hjs hjp).shift (hre ▸ hrs) (hre ▸ hep)
+      · have h58' : (byteAt b j != 58) = true := by simpa using h58
+        simp only [h58', ↓reduceIte]
+        apply skip_none
+        split
+        · rename_i r₂ h; exact absurd (byteAt_of_lineRest h) h58
+        · rfl
+  · have h34' : (byteAt b i != 34) = true := by simpa using h34
+    simp only [h34', ↓reduceIte]
+    exact skip_none (parseMembers_ne_quote (lineRest_ne_head h34))
+
+theorem skip_base {b : ByteArray} {i : USize} (hi : ¬ i < b.usize) : SkipAll b i := by
+  have hL := lineRest_of_not_lt hi
+  have hb := byteAt_not_lt hi
+  have hw := skipWs_not_lt hi
+  have hv0 : skipValue b i = 0 := by rw [skipValue]; simp only [hi, ↓reduceDIte]
+  have he0 : skipElements b i = 0 := by rw [skipElements]; simp [hv0]
+  have hm0 : skipMembers b i = 0 := by rw [skipMembers]; simp [hb]
+  have hpe : Json.parseElements [] = none := parseElements_nil
+  have hpm : Json.parseMembers [] = none := parseMembers_ne_quote (by simp)
+  have hsw : Json.skipWs [] = [] := rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [hL]
+  · rw [hv0]; exact skip_none (by rw [Json.parseValue.eq_def])
+  · rw [he0]; exact skip_none hpe
+  · rw [skipAfterElement]; simp only [hw, hb]
+    exact skip_none (parseAfterElement_none (by simp [hsw]) (by simp [hsw]))
+  · rw [skipArrayRest]; simp only [hw, hb, USize.le_refl, ↓reduceDIte, he0]
+    exact skip_none (by rw [parseArrayRest_eq, hsw]; exact hpe)
+  · rw [hm0]; exact skip_none hpm
+  · rw [skipAfterMember]; simp only [hw, hb]
+    exact skip_none (parseAfterMember_none (by simp [hsw]) (by simp [hsw]))
+  · rw [skipObjectRest]; simp only [hw, hb, USize.le_refl, ↓reduceDIte, hm0]
+    exact skip_none (by rw [parseObjectRest_eq, hsw]; exact hpm)
+
+/-- **The skippers agree with the parser's readers** at every position. -/
+theorem skip_all (b : ByteArray) (i : USize) : SkipAll b i := by
+  suffices h : ∀ d, ∀ i : USize, b.size - i.toNat = d → SkipAll b i from h _ i rfl
+  intro d
+  induction d using Nat.strongRecOn with
+  | ind d ih =>
+    intro i hd
+    by_cases hi : i < b.usize
+    · have IH : ∀ j, i < j → SkipAll b j := fun j hj => by
+        have h1 := usizeInBounds b i hi
+        have h2 := USize.lt_iff_toNat_lt.mp hj
+        exact ih (b.size - j.toNat) (by omega) j rfl
+      have hV := skipValue_step hi IH
+      have hEL := skipElements_step hV IH
+      have hMB := skipMembers_step hi IH
+      exact ⟨hV, hEL, skipAfterElement_step hi IH, skipArrayRest_step hEL IH, hMB,
+        skipAfterMember_step hi IH, skipObjectRest_step hMB IH⟩
+    · exact skip_base hi
+
 /-- The `meta` header's value, skipped. -/
 @[expose] def metaRes (b : ByteArray) (v : USize) : ScanRes Unit :=
   if byteAt b v != 123 then .err ⟨v.toNat, .expectedObject⟩
@@ -339,7 +951,40 @@ theorem pairRes_bad {b : ByteArray} {v e : USize} {xs : List Nat} (h : scanNatLi
 
 theorem metaRes_agrees (b : ByteArray) (v : USize) :
     Agrees b v (metaRes b v) (valueSpec Json.metaVal? (lineRest b v)) := by
-  sorry
+  unfold metaRes
+  by_cases h123 : byteAt b v = 123
+  · obtain ⟨-, hL, -, -, -⟩ := head_facts h123 (by decide) (by decide)
+    have hb : (byteAt b v != 123) = false := by simp [h123]
+    simp only [hb, Bool.false_eq_true, ↓reduceIte]
+    have hV := (skip_all b v).1
+    have hs : valueSpec Json.metaVal? (lineRest b v) = unitOf (Json.parseValue (lineRest b v)) := by
+      unfold valueSpec unitOf
+      rw [hL, parseValue_open_obj]
+      cases Json.parseObjectRest (lineRest b (v + 1)) with
+      | none => rfl
+      | some p => rfl
+    rw [hs]
+    by_cases h0 : skipValue b v = 0
+    · simp only [h0, BEq.rfl, ↓reduceIte]
+      rw [h0, skipRes_zero] at hV
+      rw [hV.err_inv]; trivial
+    · have h0' : (skipValue b v == 0) = false := by simpa using h0
+      simp only [h0', Bool.false_eq_true, ↓reduceIte]
+      rw [skipRes_ne h0] at hV
+      exact hV
+  · have hb : (byteAt b v != 123) = true := by simpa using h123
+    simp only [hb, ↓reduceIte]
+    apply agrees_none
+    unfold valueSpec
+    cases hp : Json.parseValue (lineRest b v) with
+    | none => rfl
+    | some p =>
+      obtain ⟨j, r⟩ := p
+      cases j with
+      | obj kvs =>
+        obtain ⟨t, ht⟩ := (parseValue_head hp).2 kvs rfl
+        exact absurd (byteAt_of_lineRest ht) h123
+      | _ => rfl
 
 theorem metaRes_err1 {b : ByteArray} {v : USize} (hb : (byteAt b v != 123) = true) :
     metaRes b v = .err ⟨v.toNat, .expectedObject⟩ := by
