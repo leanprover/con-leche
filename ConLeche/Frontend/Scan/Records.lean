@@ -1,41 +1,38 @@
 module
 
-public import Std.Data.HashMap.Basic
-/- The laws of `IdTable` below are proved here, beside the structure (the
-Std.HashMap pattern: the representation carries its own verification). -/
-import Std.Data.HashMap.Lemmas
-
 @[expose] public section
 
 /-!
 # The lean4export dialect: its syntax records and its key alphabet (task #256)
 
 The stream the checker reads is NDJSON in one fixed dialect —
-lean4export 3.x.  This module is
-the dialect's *syntax*: one record per line shape, in **stream
-indices**, with nothing resolved and no representation in sight.  The
-byte recogniser (`ConLeche/Frontend/Scan/Fast.lean`) produces these;
-the semantic layer (`applyLine` in `ConLeche/Frontend/ExportC.lean`)
-consumes them and does what it always did — resolve the indices,
-build the `Expr`/`Name`/`Level` nodes through the smart
-constructors, and push the declaration records.
+lean4export 3.x.  This module is the dialect's *syntax*: one record
+per line shape, in **stream indices**, with nothing resolved and no
+representation in sight.  The line scanner
+(`ConLeche/Frontend/Scan/Scanner.lean`) produces these; the semantic
+layer (`applyLine` in `ConLeche/Frontend/ExportC.lean`) consumes them
+— resolves the indices, builds the `Expr`/`Name`/`Level` nodes
+through the smart constructors, and pushes the declaration records.
+A record keeps every field of its line, including those the checker
+does not read (a binder's name and binder info, a `letE`'s
+`nondep`): what a line MEANS is the format schema's
+(`ConLeche/Verify/Scan/Schema.lean`), what the checker does with it is
+`applyLine`'s.
 
-Three things live here besides the records:
+Two things live here besides the records:
 
 * `Key`, the dialect's whole key alphabet as a no-argument
   enumeration (Lean compiles such a type to a scalar, so classifying a
-  key allocates nothing) — the recogniser is order-insensitive, so
-  every object is read by a slot loop that classifies a key, fills its
-  slot and marks a seen-bit;
+  key allocates nothing), with its spelling table `keyTable` —
+  the scanner is order-insensitive, so every object is read by a slot
+  loop that classifies a key, fills its slot and marks a seen-bit;
 * `ScanErr` and `ScanRes`: a failure is a position and a static tag,
-  so the recogniser never formats a message, and a success is ONE
-  object carrying the value and the position after it;
-* `IdTable`, the stream-index-keyed table the parse state uses for
-  names, levels and expressions.  lean4export emits ids densely and in
-  order, and a dense `Array` serves them without hashing; the sparse
-  overflow map keeps the hand-written arena fixtures with gaps and
-  out-of-order ids working (`_tmp/arena-tests/good/sparse-name-index`,
-  `level-index-out-of-order`).
+  so the scanner never formats a message, and a success is ONE object
+  carrying the value and the position after it.
+
+This module and the scanner import nothing but `Init`: they are the
+implementation, and everything that specifies or verifies them imports
+them, never the other way round.
 -/
 
 namespace ConLeche.Frontend
@@ -149,18 +146,26 @@ inductive LevelRec where
   | imax (u v : Nat)
   | param (n : Nat)
 
-/-- An expression-table entry.  The binder `name` index is required to
-be present and well-formed and is then DROPPED (task #203: parsed
-binders are anonymous), as is `binderInfo` (task #142) and `letE`'s
-`nondep`. -/
+/-- A binder's annotation, by its four spellings. -/
+inductive BinderInfoRec where
+  | «default»
+  | implicit
+  | strictImplicit
+  | instImplicit
+
+/-- An expression-table entry.  A binder keeps its `name` index and its
+`binderInfo`, and a `letE` its `name` and `nondep`, as the line has
+them; the semantic layer does not read them (parsed binders are
+anonymous, task #203, and kernel typing ignores binder annotations,
+task #142). -/
 inductive ExprRec where
   | bvar (k : Nat)
   | sort (u : Nat)
   | const (name : Nat) (us : List Nat)
   | app (fn arg : Nat)
-  | lam (type body : Nat)
-  | forallE (type body : Nat)
-  | letE (type value body : Nat)
+  | lam (name : Nat) (binderInfo : BinderInfoRec) (type body : Nat)
+  | forallE (name : Nat) (binderInfo : BinderInfoRec) (type body : Nat)
+  | letE (name : Nat) (type value body : Nat) (nondep : Bool)
   | proj (typeName idx struct : Nat)
   | natVal (n : Nat)
   | strVal (s : String)
@@ -245,11 +250,10 @@ inductive LineRec where
   | level (i : Nat) (r : LevelRec)
   | expr (i : Nat) (r : ExprRec)
   | decl (d : DeclRec)
-  /-- the header record, validated loosely; skipped as the first line,
-  which it must be, malformed on any other (`applyLine`) -/
+  /-- the `meta` header: its value is a JSON object, and nothing in it
+  is read; the first line, which it must be, and malformed on any
+  other (`applyLine`) -/
   | header
-  /-- whitespace only: malformed (`applyLine`) -/
-  | blank
 
 /-! ## The key alphabet -/
 
@@ -328,120 +332,32 @@ inductive Key where
   | kValue
   deriving DecidableEq
 
-/-! ## The stream-index tables
+/-- The dialect's keys, by spelling. -/
+def keyTable : List (String × Key) :=
+  [("all", .kAll), ("app", .kApp), ("arg", .kArg), ("axiom", .kAxiom),
+   ("binderInfo", .kBinderInfo), ("body", .kBody), ("bvar", .kBvar),
+   ("cidx", .kCidx), ("const", .kConst), ("ctor", .kCtor), ("ctors", .kCtors),
+   ("def", .kDef), ("fn", .kFn), ("forallE", .kForallE), ("hints", .kHints),
+   ("i", .kI), ("idx", .kIdx), ("ie", .kIe), ("il", .kIl), ("imax", .kImax),
+   ("in", .kIn), ("induct", .kInduct), ("inductive", .kInductive),
+   ("isRec", .kIsRec), ("isReflexive", .kIsReflexive), ("isUnsafe", .kIsUnsafe),
+   ("k", .kK), ("kind", .kKind), ("lam", .kLam), ("letE", .kLetE),
+   ("levelParams", .kLevelParams), ("max", .kMax), ("meta", .kMeta),
+   ("name", .kName), ("natVal", .kNatVal), ("nfields", .kNfields),
+   ("nondep", .kNondep), ("num", .kNum), ("numFields", .kNumFields),
+   ("numIndices", .kNumIndices), ("numMinors", .kNumMinors),
+   ("numMotives", .kNumMotives), ("numNested", .kNumNested),
+   ("numParams", .kNumParams), ("opaque", .kOpaque), ("param", .kParam),
+   ("pre", .kPre), ("proj", .kProj), ("quot", .kQuot),
+   ("recs", .kRecs), ("regular", .kRegular), ("rhs", .kRhs), ("rules", .kRules),
+   ("safety", .kSafety), ("sort", .kSort), ("str", .kStr), ("strVal", .kStrVal),
+   ("struct", .kStruct), ("succ", .kSucc), ("thm", .kThm), ("type", .kType),
+   ("typeName", .kTypeName), ("types", .kTypes), ("us", .kUs), ("value", .kValue)]
 
-`IdTable` is the partial map from stream indices the parse state keeps
-for names, levels and expressions.  lean4export emits ids densely and
-in increasing order, so the common insert is a push onto the dense
-array — O(1), no hashing, and in place while the table is unshared
-(which the state discipline of `ExportC.lean` keeps it).  A gap or an
-out-of-order id goes to the sparse overflow map, which is what keeps
-the hand-written arena fixtures working; the map is otherwise never
-touched. -/
-
-/-- A stream-index-keyed partial map: dense prefix, sparse overflow. -/
-structure IdTable (α : Type) where
-  dense : Array α := #[]
-  sparse : Std.HashMap Nat α := {}
-
-/-- The value at a stream index, dense array first. -/
-@[inline] def IdTable.get? (t : @& IdTable α) (i : Nat) : Option α :=
-  if h : i < t.dense.size then some t.dense[i] else t.sparse[i]?
-
-/-- Bind a stream index.  The dense case is a push; a rebinding below
-the frontier overwrites; anything beyond the frontier goes sparse.
-`t` is mentioned once per expression so the array stays unshared and
-the push is in place. -/
-def IdTable.insert (t : IdTable α) (i : Nat) (x : α) : IdTable α :=
-  if i == t.dense.size then { t with dense := t.dense.push x }
-  else if h : i < t.dense.size then { t with dense := t.dense.set i x h }
-  else { t with sparse := t.sparse.insert i x }
-
-/-- A table with index 0 bound (the implicit `Name.anonymous` /
-`Level.zero` of the format). -/
-def IdTable.singleton (x : α) : IdTable α := { dense := #[x] }
-
-/-- Is the index bound?  The parse asks before every insert (task #290:
-lean4export writes every index once, and a stream that rebinds one is
-malformed — a bound entry never changes, which is what lets a theorem
-about the file read an entry off the line that bound it).  The common
-case — the index is the dense frontier and nothing is sparse — costs
-the two comparisons and no hashing. -/
-def IdTable.bound (t : @& IdTable α) (i : Nat) : Bool :=
-  if i < t.dense.size then true
-  else if t.sparse.isEmpty then false
-  else t.sparse.contains i
-
-/-- **Mark the table linear** (task #331): the identity
-(`IdTable.markLinear_eq`), which at run time sets the runtime's
-linearity bit on both arrays, so that a copy of either — a push while a
-second reference to the table is alive — panics instead of silently
-copying.  To be
-applied where a table is created at run time, never on a closed term
-(the rounds parse marks its own arrays: `round0`, `roundR`). -/
-@[never_extract, noinline]
-def IdTable.markLinear (t : IdTable α) : IdTable α :=
-  { dense := t.dense.markLinear, sparse := t.sparse.markLinear }
-
-/-! ### The table is its naive map
-
-`get?` is the abstraction of the dense-plus-sparse table to the partial
-map it represents, and these three laws say the operations are the
-naive map's — a function from stream indices, rebound one index at a
-time.  Nothing about the dense frontier or the overflow map is visible
-through `get?`, and these are the only facts the semantic layer uses
-about the table (task #261). -/
-
-theorem IdTable.get?_singleton (x : α) (i : Nat) :
-    (IdTable.singleton x).get? i = if i = 0 then some x else none := by
-  simp [IdTable.get?, IdTable.singleton]
-
-theorem IdTable.get?_insert (t : IdTable α) (i : Nat) (x : α) (j : Nat) :
-    (t.insert i x).get? j = if j = i then some x else t.get? j := by
-  unfold IdTable.insert
-  by_cases hi : i = t.dense.size
-  · subst hi
-    simp only [BEq.rfl, ↓reduceIte, IdTable.get?, Array.size_push]
-    by_cases hj : j < t.dense.size + 1
-    · rw [dite_eq_left hj, Array.getElem_push]
-      by_cases hj' : j < t.dense.size
-      · simp [hj', Nat.ne_of_lt hj']
-      · have : j = t.dense.size := by omega
-        simp [this]
-    · have h1 : j ≠ t.dense.size := by omega
-      have h2 : ¬ j < t.dense.size := by omega
-      simp [hj, h1, h2]
-  · have hne : (i == t.dense.size) = false := by simp [hi]
-    simp only [hne, Bool.false_eq_true, ↓reduceIte]
-    by_cases hlt : i < t.dense.size
-    · simp only [hlt, ↓reduceDIte, IdTable.get?, Array.size_set]
-      by_cases hj : j < t.dense.size
-      · simp only [hj, ↓reduceDIte, Array.getElem_set]
-        by_cases hji : j = i
-        · subst hji; simp
-        · simp [hji, Ne.symm hji]
-      · have : j ≠ i := by omega
-        simp [hj, this]
-    · simp only [hlt, ↓reduceDIte, IdTable.get?]
-      by_cases hj : j < t.dense.size
-      · have : j ≠ i := by omega
-        simp [hj, this]
-      · rw [dite_eq_right hj, dite_eq_right hj, Std.HashMap.getElem?_insert]
-        by_cases hji : j = i
-        · subst hji; simp
-        · simp [hji, Ne.symm hji]
-
-/-- `bound` is `get?` answering: the sparse map's emptiness test is
-only a shortcut. -/
-theorem IdTable.bound_eq (t : IdTable α) (i : Nat) : t.bound i = (t.get? i).isSome := by
-  unfold IdTable.bound IdTable.get?
-  by_cases hi : i < t.dense.size
-  · simp [hi]
-  · simp only [hi, ↓reduceIte, ↓reduceDIte]
-    by_cases he : t.sparse.isEmpty
-    · simp only [he, ↓reduceIte]
-      simp [Std.HashMap.getElem?_of_isEmpty he]
-    · simp only [he, Bool.false_eq_true, ↓reduceIte]
-      exact Std.HashMap.contains_eq_isSome_getElem?
+/-- The key with this spelling; `kUnknown` outside the dialect. -/
+def Key.ofString (s : String) : Key :=
+  match keyTable.find? (·.1 == s) with
+  | some (_, k) => k
+  | none => .kUnknown
 
 end ConLeche.Frontend

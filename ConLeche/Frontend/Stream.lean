@@ -10,7 +10,7 @@ public import ConLeche.Frontend.CheckerIO
 
 `feedChunk` (`ConLeche/Frontend/ExportC.lean`) reads a line and applies
 it, then the next.  The two halves are not alike: the READ — the byte
-recogniser, `scanLineSpec`, run as `scanLineFwd` — looks at the line's
+scanner, `scanLineFwd` — looks at the line's
 bytes and nothing else, while the APPLY reads and extends the tables
 every earlier line built.  The rounds parse
 (`ConLeche/Driver/OwnerParse.lean`) scans a chunk once and works over
@@ -61,7 +61,7 @@ scanned and kept; no state.  Its branches are `feedChunk`'s, line for
 line, with the apply taken out. -/
 def scanChunkGo (b : @& ByteArray) (i : USize) (acc : Array LineRec) : ScannedChunk :=
   if _h : i < b.usize then
-    match scanLineSpec b i with
+    match scanLineFwd b i with
     | .err e =>
       if newlineFrom b i then ⟨acc, .err (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩)⟩
       else ⟨acc, .tail i⟩
