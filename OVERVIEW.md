@@ -211,7 +211,10 @@ exits 0.
   `MODULE`'s import closure. The run does the graph check, then starts
   one `--module` process per module. This is the usual way to check a
   whole development module by module. No theorem is about the scheduler
-  itself: it only starts the runs and reports their exit codes.
+  itself: it only starts the runs and reports their exit codes. It
+  declines a closure with a module whose name has no command-line
+  spelling (a name component that is empty, a number or holds `»`);
+  check such a closure with `--modular`.
 * `--olean --modular --search-path=DIRS MODULE`: check every module of
   `MODULE`'s import closure as `--module` does, in one process. It does
   much more work than the default `--olean` run and has no process
