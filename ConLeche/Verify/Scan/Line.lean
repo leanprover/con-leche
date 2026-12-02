@@ -26,18 +26,18 @@ open ConLeche (Json)
 open ConLeche.Json (JsonText TextBytes)
 
 /-- The bytes of the line at `i`: up to its newline, or to the end. -/
-def lineAt (b : ByteArray) (i : USize) : ByteArray := ⟨⟨lineRest b i⟩⟩
+@[expose] def lineAt (b : ByteArray) (i : USize) : ByteArray := ⟨⟨lineRest b i⟩⟩
 
 /-- Where the line after the one at `i` begins: past the newline that
 ends it, or `0` when no newline does. -/
-def nextLine (b : ByteArray) (i : USize) : USize :=
+@[expose] def nextLine (b : ByteArray) (i : USize) : USize :=
   if (lineRest b i).length < (tailAt b i).length then
     (i.toNat + (lineRest b i).length + 1).toUSize
   else 0
 
 /-- The record of a line by the specification: its bytes are a JSON
 text, and the schema decodes the text's value. -/
-def lineRecord (line : List UInt8) : Option LineRec :=
+@[expose] def lineRecord (line : List UInt8) : Option LineRec :=
   (Json.parseText line).bind fun v => (decodeLine v).toOption
 
 theorem lineRecord_eq_some_iff (line : List UInt8) (r : LineRec) :

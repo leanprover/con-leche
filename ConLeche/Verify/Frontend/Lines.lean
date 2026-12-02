@@ -32,7 +32,7 @@ invariant across the arbitrary parts of the file.
 namespace ConLeche.Frontend
 
 /-- One line's record applied: the next state, or nothing. -/
-def applyOk (st : StateD) (r : LineRec) (lineNo : Nat) : Option StateD :=
+@[expose] def applyOk (st : StateD) (r : LineRec) (lineNo : Nat) : Option StateD :=
   match applyLine st r lineNo with
   | .ok (.inl st) => some st
   | _ => none
@@ -68,21 +68,66 @@ theorem tailAt_split (b : ByteArray) (i : USize) :
 
 /-- The newline that ends the line at `i`, and where the next line
 begins. -/
+theorem length_lineRest_lt {b : ByteArray} {i : USize} (h : (lineRest b i).length < (tailAt b i).length) :
+    ∃ d, (tailAt b i).dropWhile (· != 10) = 10 :: d := by
+  have hs := tailAt_split b i
+  have hl := congrArg List.length hs
+  simp only [List.length_append] at hl
+  cases hd : (tailAt b i).dropWhile (· != 10) with
+  | nil => rw [hd, List.length_nil, Nat.add_zero] at hl; omega
+  | cons c d =>
+    have := List.head_dropWhile_not (p := (· != (10 : UInt8))) (l := tailAt b i) (by rw [hd]; simp)
+    simp only [hd, List.head_cons, bne_eq_false_iff_eq] at this
+    rw [this]; exact ⟨d, rfl⟩
+
+theorem toNat_nextLine {b : ByteArray} {i : USize} (h : (lineRest b i).length < (tailAt b i).length) :
+    (nextLine b i).toNat = i.toNat + (lineRest b i).length + 1 := by
+  unfold nextLine
+  simp only [h, ↓reduceIte]
+  have h1 := length_tailAt b i
+  have h2 := USize.toNat_lt_size b.usize
+  have h3 : (i.toNat + (lineRest b i).length + 1) < USize.size := by omega
+  simp only [Nat.toUSize, USize.toNat_ofNat', Nat.mod_eq_of_lt h3]
+
+theorem nextLine_ne_zero_iff {b : ByteArray} {i : USize} :
+    nextLine b i ≠ 0 ↔ (lineRest b i).length < (tailAt b i).length := by
+  constructor
+  · intro h; unfold nextLine at h; split at h
+    · assumption
+    · exact absurd rfl h
+  · intro h hz
+    have := toNat_nextLine h
+    rw [hz] at this; simp at this
+
+/-- The newline that ends the line at `i`, and where the next line
+begins. -/
 theorem dropWhile_nextLine {b : ByteArray} {i : USize} (h : nextLine b i ≠ 0) :
     (tailAt b i).dropWhile (· != 10) = 10 :: tailAt b (nextLine b i) := by
-  sorry
+  have hl := nextLine_ne_zero_iff.mp h
+  obtain ⟨d, hd⟩ := length_lineRest_lt hl
+  rw [hd]
+  congr 1
+  have hs := tailAt_split b i
+  rw [hd] at hs
+  have : tailAt b (nextLine b i) = (tailAt b i).drop ((lineRest b i).length + 1) := by
+    unfold tailAt; rw [toNat_nextLine hl, List.drop_drop]; congr 1
+  rw [this, hs]
+  simp
 
 theorem dropWhile_nextLine_zero {b : ByteArray} {i : USize} (h : nextLine b i = 0) :
     (tailAt b i).dropWhile (· != 10) = [] := by
-  sorry
+  have hl : ¬ (lineRest b i).length < (tailAt b i).length := fun hl => nextLine_ne_zero_iff.mpr hl h
+  have hs := congrArg List.length (tailAt_split b i)
+  simp only [List.length_append] at hs
+  exact List.eq_nil_of_length_eq_zero (by omega)
 
 theorem lt_nextLine {b : ByteArray} {i : USize} (h : nextLine b i ≠ 0) : i < nextLine b i := by
-  sorry
+  rw [USize.lt_iff_toNat_lt, toNat_nextLine (nextLine_ne_zero_iff.mp h)]; omega
 
 /-! ## `feedChunk` and `applyFinalLine` compute `parseLines` -/
 
 /-- What `parseBytes` does with a `feedChunk` result. -/
-def finishChunk (b : ByteArray) : Except (CheckError × Nat) (StateD × Nat × USize) →
+@[expose] def finishChunk (b : ByteArray) : Except (CheckError × Nat) (StateD × Nat × USize) →
     Except (CheckError × Nat) StateD
   | .error e => .error e
   | .ok (st, lineNo, tail) =>
@@ -112,9 +157,82 @@ theorem parseLines_line {st : StateD} {l : List UInt8} {r : LineRec} {n : Nat}
     simp only [Option.bind_some]
     split <;> simp_all
 
+theorem parseLines_at (st : StateD) (b : ByteArray) (i : USize) (n : Nat) (h : i < b.usize) :
+    parseLines st (tailAt b i) n =
+      (lineRecord (lineRest b i)).bind fun r => (applyOk st r n).bind fun st =>
+        if nextLine b i = 0 then some st else parseLines st (tailAt b (nextLine b i)) (n + 1) := by
+  rw [parseLines]
+  have hne : (tailAt b i).isEmpty = false := by rw [tailAt_of_lt h]; rfl
+  simp only [hne, Bool.false_eq_true, ↓reduceIte]
+  show (match lineRecord (lineRest b i) with | none => none | some r => _) = _
+  cases lineRecord (lineRest b i) with
+  | none => rfl
+  | some r =>
+    simp only [Option.bind_some]
+    cases applyOk st r n with
+    | none => rfl
+    | some st' =>
+      simp only [Option.bind_some]
+      by_cases hz : nextLine b i = 0
+      · simp only [hz, ↓reduceIte]
+        split
+        · rfl
+        · rename_i heq; rw [dropWhile_nextLine_zero hz] at heq; simp at heq
+      · simp only [hz, ↓reduceIte]
+        split
+        · rename_i heq; rw [dropWhile_nextLine hz] at heq; simp at heq
+        · rename_i heq; rw [dropWhile_nextLine hz] at heq
+          simp only [List.cons.injEq] at heq; rw [heq.2]
+
 theorem feedChunk_spec (st : StateD) (b : ByteArray) (i : USize) (lineNo : Nat) :
     (finishChunk b (feedChunk st b i lineNo)).toOption = parseLines st (tailAt b i) lineNo := by
-  sorry
+  fun_induction feedChunk st b i lineNo with
+  | case1 st i lineNo h e he hnl =>
+    have hs := scanLineFwd_spec b i
+    rw [he] at hs
+    rw [parseLines_at st b i lineNo h, hs]; rfl
+  | case2 st i lineNo h e he hnl =>
+    have hs := scanLineFwd_spec b i
+    rw [he] at hs
+    rw [parseLines_at st b i lineNo h, hs]
+    simp only [finishChunk, h, ↓reduceIte, applyFinalLine, he]; rfl
+  | case3 st i lineNo h r j hj hj0 =>
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    obtain ⟨hr, hjn⟩ := hs
+    have hz : nextLine b i = 0 := by rw [← hjn]; simpa using hj0
+    rw [parseLines_at st b i lineNo h, hr]
+    simp only [finishChunk, h, ↓reduceIte, applyFinalLine, hj, Option.bind_some, hz]
+    unfold applyOk
+    cases applyLine st r lineNo with
+    | error => rfl
+    | ok x => cases x <;> rfl
+  | case4 st i lineNo h r j hj hj0 msg happ =>
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    rw [parseLines_at st b i lineNo h, hs.1]
+    simp [applyOk, happ, finishChunk, Except.toOption]
+  | case5 st i lineNo h r j hj hj0 v happ =>
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    rw [parseLines_at st b i lineNo h, hs.1]
+    simp [applyOk, happ, finishChunk, Except.toOption]
+  | case6 st i lineNo h r j hj hj0 st' happ hij ih =>
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    obtain ⟨hr, hjn⟩ := hs
+    have hz : nextLine b i ≠ 0 := by rw [← hjn]; simpa using hj0
+    rw [parseLines_at st b i lineNo h, hr, ih, hjn]
+    simp [applyOk, happ, hz]
+  | case7 st i lineNo h r j hj hj0 st' happ hij =>
+    exfalso
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    have hz : nextLine b i ≠ 0 := by rw [← hs.2]; simpa using hj0
+    exact hij (hs.2 ▸ lt_nextLine hz)
+  | case8 st i lineNo h =>
+    simp only [finishChunk, h, ↓reduceIte, tailAt_of_not_lt h]
+    rw [parseLines]; rfl
 
 /-- **The wholesale parse is the line fold**, whenever the input fits
 in the address space — which, by the guard, every parse that returns a

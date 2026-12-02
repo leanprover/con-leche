@@ -57,12 +57,78 @@ theorem feedChunk_prefix (st : StateD) (b : ByteArray) (i : USize) (lineNo : Nat
       match feedChunk st b i lineNo with
       | .error _ => none
       | .ok (st', lineNo', tail) => parseLines st' (tailAt b tail ++ m) lineNo' := by
-  sorry
+  fun_induction feedChunk st b i lineNo with
+  | case1 st i lineNo h e he hnl =>
+    -- a scan error, with a newline in the tail: the line has no record
+    have hs := scanLineFwd_spec b i
+    rw [he] at hs
+    have hm := (newlineFrom_iff b i).mp hnl
+    have hz : nextLine b i ≠ 0 := by
+      intro hz
+      have := dropWhile_nextLine_zero hz
+      have hs2 := tailAt_split b i
+      rw [this, List.append_nil] at hs2
+      rw [hs2] at hm; exact not_nl_lineRest b i hm
+    rw [tailAt_split b i, dropWhile_nextLine hz, List.append_assoc, List.cons_append]
+    rw [parseLines]
+    simp [takeWhile_nl_append (not_nl_lineRest b i), hs]
+  | case2 st i lineNo h e he hnl => rfl
+  | case3 st i lineNo h r j hj hj0 => rfl
+  | case4 st i lineNo h r j hj hj0 msg happ =>
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    have hz : nextLine b i ≠ 0 := by rw [← hs.2]; simpa using hj0
+    rw [tailAt_split b i, dropWhile_nextLine hz, List.append_assoc, List.cons_append,
+      parseLines_nl (not_nl_lineRest b i) hs.1]
+    simp [applyOk, happ]
+  | case5 st i lineNo h r j hj hj0 v happ =>
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    have hz : nextLine b i ≠ 0 := by rw [← hs.2]; simpa using hj0
+    rw [tailAt_split b i, dropWhile_nextLine hz, List.append_assoc, List.cons_append,
+      parseLines_nl (not_nl_lineRest b i) hs.1]
+    simp [applyOk, happ]
+  | case6 st i lineNo h r j hj hj0 st' happ hij ih =>
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    obtain ⟨hr, hjn⟩ := hs
+    have hz : nextLine b i ≠ 0 := by rw [← hjn]; simpa using hj0
+    have ha : applyOk st r lineNo = some st' := by simp [applyOk, happ]
+    rw [tailAt_split b i, dropWhile_nextLine hz, List.append_assoc, List.cons_append,
+      parseLines_nl (not_nl_lineRest b i) hr, ha, Option.bind_some, ← hjn, ih]
+  | case7 st i lineNo h r j hj hj0 st' happ hij =>
+    exfalso
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    have hz : nextLine b i ≠ 0 := by rw [← hs.2]; simpa using hj0
+    exact hij (hs.2 ▸ lt_nextLine hz)
+  | case8 st i lineNo h => rfl
 
 /-- The carried tail holds no newline. -/
 theorem feedChunk_tail_nonl {st st' : StateD} {b : ByteArray} {i tail : USize} {lineNo lineNo' : Nat}
     (h : feedChunk st b i lineNo = .ok (st', lineNo', tail)) : 10 ∉ tailAt b tail := by
-  sorry
+  fun_induction feedChunk st b i lineNo with
+  | case1 st i lineNo hi e he hnl => simp at h
+  | case2 st i lineNo hi e he hnl =>
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, _, rfl⟩ := h
+    exact fun hm => hnl ((newlineFrom_iff b i).mpr hm)
+  | case3 st i lineNo hi r j hj hj0 =>
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, _, rfl⟩ := h
+    have hs := scanLineFwd_spec b i
+    rw [hj] at hs
+    have hz : nextLine b i = 0 := by rw [← hs.2]; simpa using hj0
+    rw [tailAt_split b i, dropWhile_nextLine_zero hz, List.append_nil]
+    exact not_nl_lineRest b i
+  | case4 st i lineNo hi r j hj hj0 msg happ => simp at h
+  | case5 st i lineNo hi r j hj hj0 v happ => simp at h
+  | case6 st i lineNo hi r j hj hj0 st' happ hij ih => exact ih h
+  | case7 st i lineNo hi r j hj hj0 st' happ hij => simp at h
+  | case8 st i lineNo hi =>
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨_, _, rfl⟩ := h
+    rw [tailAt_of_not_lt hi]; exact List.not_mem_nil
 
 /-! ## Bytes of buffers -/
 
@@ -113,7 +179,79 @@ theorem parseChunks_go :
     total + (concatBytes cs).size < USize.size →
     (parseChunks.go st carry lineNo total cs).toOption =
       (parseLines st (bytes carry ++ bytes (concatBytes cs)) lineNo).map ParseResultD.ofState := by
-  sorry
+  intro cs
+  induction cs with
+  | nil =>
+    intro st carry lineNo total hnl hct hsz
+    simp only [parseChunks.go, chunkFinish, concatBytes, bytes_empty, List.append_nil]
+    split
+    · rename_i he
+      rw [bytes_of_isEmpty he, parseLines]
+      rfl
+    · rename_i hce
+      have hcs : carry.size < USize.size := by
+        simp only [concatBytes, ByteArray.size_empty] at hsz; omega
+      have h0 : (0 : USize) < carry.usize := by
+        rw [USize.lt_iff_toNat_lt, toNat_usize, Nat.mod_eq_of_lt hcs]
+        have : carry.size ≠ 0 := by
+          intro h0; apply hce; simp [ByteArray.isEmpty, h0]
+        simp; omega
+      -- the carry holds no newline, so its feed stops at once
+      have hfeed : feedChunk st carry 0 lineNo = .ok (st, lineNo, 0) := by
+        rw [feedChunk]
+        simp only [h0, ↓reduceDIte]
+        have hs := scanLineFwd_spec carry 0
+        have hnl0 : nextLine carry 0 = 0 := by
+          refine Classical.byContradiction fun hz => ?_
+          have := dropWhile_nextLine hz
+          rw [tailAt_zero] at this
+          exact hnl (List.dropWhile_suffix (p := (· != (10 : UInt8))) |>.subset (by rw [this]; exact List.mem_cons_self ..))
+        cases hsc : scanLineFwd carry 0 with
+        | err e =>
+          have : newlineFrom carry 0 = false := by
+            cases hn : newlineFrom carry 0
+            · rfl
+            · exact absurd ((newlineFrom_iff carry 0).mp hn) (by rw [tailAt_zero]; exact hnl)
+          simp [this]
+        | ok r j =>
+          rw [hsc] at hs
+          simp [hs.2, hnl0]
+      have := feedChunk_spec st carry 0 lineNo
+      rw [hfeed, tailAt_zero] at this
+      simp only [finishChunk, h0, ↓reduceIte] at this
+      rw [← this]
+      cases applyFinalLine st carry 0 lineNo <;> rfl
+  | cons c cs ih =>
+    intro st carry lineNo total hnl hct hsz
+    simp only [parseChunks.go, chunkStep]
+    -- the guard passes: the count stays below the word
+    have hguard : ¬ (total + c.size ≥ USize.size) := by
+      simp only [ByteArray.size_append, concatBytes] at hsz; omega
+    rw [ite_eq_right hguard]
+    -- the buffer is `carry ++ c` either way
+    have hbuf : (if carry.isEmpty = true then c else carry ++ c) = carry ++ c := by
+      split
+      · rename_i he; rw [eq_empty_of_isEmpty he, ByteArray.empty_append]
+      · rfl
+    rw [hbuf]
+    have hsz' : (carry ++ c).size < USize.size := by
+      simp only [ByteArray.size_append, concatBytes] at hsz ⊢; omega
+    have hbytes : bytes carry ++ bytes (concatBytes (c :: cs)) =
+        tailAt (carry ++ c) 0 ++ bytes (concatBytes cs) := by
+      rw [tailAt_zero, bytes_append hsz', concatBytes, bytes_append (by
+        simp only [ByteArray.size_append, concatBytes] at hsz ⊢; omega), List.append_assoc]
+    rw [hbytes, feedChunk_prefix st (carry ++ c) 0 lineNo (bytes (concatBytes cs))]
+    cases hf : feedChunk st (carry ++ c) 0 lineNo with
+    | error e => rfl
+    | ok p =>
+      obtain ⟨st', lineNo', tail⟩ := p
+      simp only
+      have hex := ByteArray.size_extract (a := carry ++ c) (b := tail.toNat) (e := (carry ++ c).size)
+      rw [ih st' (( carry ++ c).extract tail.toNat (carry ++ c).size) lineNo' (total + c.size)
+        (by rw [bytes_extract_tail tail hsz']; exact feedChunk_tail_nonl hf)
+        (by simp only [ByteArray.size_append] at hex ⊢; omega)
+        (by simp only [ByteArray.size_append, concatBytes] at hsz ⊢; omega),
+        bytes_extract_tail tail hsz']
 
 /-- **The chunk boundary is invisible.**  The streaming parse of any
 chunking of a byte string that fits in the address space is the line
