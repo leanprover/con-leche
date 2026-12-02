@@ -35,7 +35,7 @@ def iotaPartsAtC (cvj : ConstantVal) (cnP : Nat) (mI rP : Nat) (rl : RecRule) :
 def iotaPartsOfC (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option IotaParts := do
   let nF := rl.nfields
   let nIdx := mI - rP
-  let (pre, doms, body, _) ← iotaFrame cv mI rP
+  let (pre, doms, body) ← iotaFrame cv mI rP
   let .bvar k := body.getAppFn | none
   let q ← (minorsOf pre (rP + nIdx - k))[i]?
   let (fd, inner) ← (pre.getD q default).stripPis nF

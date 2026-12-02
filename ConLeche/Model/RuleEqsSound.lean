@@ -13,13 +13,11 @@ public section
 # The recursor rules' equations hold in an environment model (task NOTERM, L6b)
 
 Every stored recursor rule's ι equation (`ConLeche.iotaEq`, read through the rule's constructor:
-`∀ prefix fields, @Eq (motive indices major) (rec prefix indices major) (rhs prefix fields)`) has,
-at every fit of its telescope, a type of the motive's universe for its `Eq` type, the left-hand
-side a member of it and the right-hand side equal to it (`ruleEq_sides`).  This is what the
-equation holds by, whatever `Eq` denotes; the bridge (`Model/IsModelBridge.lean`) reads it
-through `Eq`'s law.  It comes from the model's two rule laws on values (`RecRuleLaw`, the
-fired equation at a fit of the recursor's telescope, and `RecRuleFit`, that fit from a fit of
-the prefix and the fields), read at the recursor's own level parameters.
+`∀ prefix fields, rec prefix indices major = rhs prefix fields`) has, at every fit of its
+binders, its two sides one value (`ruleEq_sides`).  It comes from the model's two rule laws on
+values (`RecRuleLaw`, the fired equation at a fit of the recursor's telescope, and
+`RecRuleFit`, that fit from a fit of the prefix and the fields), read at the recursor's own level
+parameters.
 
 * §1 the syntax of telescopes and of the equation (model-free);
 * §2 telescopes on values: a fit splits at an append, a fit of an instantiated telescope is a fit
@@ -174,43 +172,36 @@ theorem getAppArgs_instantiateLift (vs : List Expr) (d : Nat) : ∀ (e : Expr),
 
 /-- **An ι equation, taken apart**: the records it was built from and its pieces. -/
 theorem iotaEq_inv {find? : Name → Option ConstantInfo} {cv : ConstantVal} {mI rP : Nat}
-    {rl : RecRule} {e : Expr} (h : ConLeche.iotaEq find? cv mI rP rl = some e) :
+    {rl : RecRule} {e : ConLeche.IotaEqn} (h : ConLeche.iotaEq find? cv mI rP rl = some e) :
     ∃ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name) (pre idx pd fd : List Expr)
-      (rest body ctorBody concl : Expr) (u : Level),
+      (rest body ctorBody concl : Expr),
       find? rl.ctor = some (.ctorInfo cvj cnP cnF iT) ∧
       cv.type.stripPis rP = some (pre, rest) ∧
       rest.stripPis (mI - rP + 1) = some (idx, body) ∧
-      ConLeche.motiveLevel? pre (mI - rP) body = some u ∧
       (cvj.type.instantiateLevelParams cvj.levelParams
         (rl.ctorLevels cvj.levelParams)).stripPis cnP = some (pd, ctorBody) ∧
       (ctorBody.instantiateLift (rl.iotaParams rP cnP).reverse).stripPis rl.nfields
         = some (fd, concl) ∧
       (rl.iotaParams rP cnP).length = cnP ∧ rP ≤ mI ∧
       (concl.getAppArgs.drop cnP).length = mI - rP ∧
-      e = (pre ++ fd).foldr .forallE
-        (.app (.app (.app (.const ConLeche.eqName [u])
-          ((body.liftLooseBVars rl.nfields (mI - rP + 1)).instantiateLift
-            (Expr.mkAppN (.const rl.ctor (rl.ctorLevels cvj.levelParams))
+      e = ⟨pre ++ fd,
+        Expr.mkAppN (.const cv.name (cv.levelParams.map .param))
+          ((List.range rP).map (fun i => Expr.bvar (rP + rl.nfields - 1 - i)) ++
+            concl.getAppArgs.drop cnP ++
+            [Expr.mkAppN (.const rl.ctor (rl.ctorLevels cvj.levelParams))
               ((rl.iotaParams rP cnP).map (·.liftLooseBVars rl.nfields 0) ++
-                (List.range rl.nfields).map fun j => Expr.bvar (rl.nfields - 1 - j))
-              :: (concl.getAppArgs.drop cnP).reverse)))
-          (Expr.mkAppN (.const cv.name (cv.levelParams.map .param))
-            ((List.range rP).map (fun i => Expr.bvar (rP + rl.nfields - 1 - i)) ++
-              concl.getAppArgs.drop cnP ++
-              [Expr.mkAppN (.const rl.ctor (rl.ctorLevels cvj.levelParams))
-                ((rl.iotaParams rP cnP).map (·.liftLooseBVars rl.nfields 0) ++
-                  (List.range rl.nfields).map fun j => Expr.bvar (rl.nfields - 1 - j))])))
-          (Expr.mkAppN rl.rhs ((List.range rP).map (fun i => Expr.bvar (rP + rl.nfields - 1 - i)) ++
-            (List.range rl.nfields).map fun j => Expr.bvar (rl.nfields - 1 - j)))) := by
+                (List.range rl.nfields).map fun j => Expr.bvar (rl.nfields - 1 - j))]),
+        Expr.mkAppN rl.rhs ((List.range rP).map (fun i => Expr.bvar (rP + rl.nfields - 1 - i)) ++
+          (List.range rl.nfields).map fun j => Expr.bvar (rl.nfields - 1 - j))⟩ := by
   unfold ConLeche.iotaEq at h
   simp only [bind, Option.bind_eq_some_iff] at h
   obtain ⟨ci, hc, h⟩ := h
   · cases ci with
     | ctorInfo cvj cnP cnF iT =>
-      obtain ⟨pre, idx, pd, fd, rest, body, ctorBody, concl, u, hpre, hbody, hu, hcb, hfd, h1, h2,
+      obtain ⟨pre, idx, pd, fd, rest, body, ctorBody, concl, hpre, hbody, hcb, hfd, h1, h2,
         h3, rfl⟩ := ConLeche.iotaEqAt_inv h
-      exact ⟨cvj, cnP, cnF, iT, pre, idx, pd, fd, rest, body, ctorBody, concl, u, hc, hpre, hbody,
-        hu, hcb, hfd, h1, h2, h3, rfl⟩
+      exact ⟨cvj, cnP, cnF, iT, pre, idx, pd, fd, rest, body, ctorBody, concl, hc, hpre, hbody,
+        hcb, hfd, h1, h2, h3, rfl⟩
     | _ => exact nomatch h
 
 /-- A telescope's peel past its binders is its body's. -/
@@ -339,35 +330,16 @@ theorem map_eval_bvars {n : Nat} (g : Nat → Nat) (ρ : BVarIdx → V) (L : Lis
   simp only [List.getElem_map, List.getElem_range, eval_bvar]
   exact h i (by simpa using h1)
 
-/-- **A telescope over true propositions is one**: where its body is the point's truth value at
-every fit. -/
-theorem pt_mem_eval_foldr (ds : List Expr) {b : Expr} {ρ : BVarIdx → V}
-    (h : ∀ vs, FitsS (evalTele M φ σ ds.length ρ (ds.foldr .forallE b)) vs →
-      IsTy (eval M φ σ (pushList vs ρ) b) ∧ (pt : V) ∈ˢ eval M φ σ (pushList vs ρ) b) :
-    (pt : V) ∈ˢ eval M φ σ ρ (ds.foldr .forallE b) := by
-  have hs : ((ds.foldr .forallE b).stripPis ds.length).isSome = true := by
-    rw [stripPis_foldr]; rfl
-  rw [eval_piTele _ ρ hs, pt_mem_piTele_iff]
-  · intro vs hvs; rw [piBody_foldr]; exact (h vs hvs).2
-  · intro vs hvs; rw [piBody_foldr]; exact (h vs hvs).1
-
 end Tele
 
 /-! ## 3. The equations' sides -/
 
-/-- **The two sides of every stored ι equation**, at every fit of its telescope: an equation is a
-telescope over `@Eq.{u} ty lhs rhs`, and at every fit `ty` is a type of the universe `u`, `lhs` a
-member of it and `rhs` equal to `lhs`.  This is what an equation holds by, whatever `Eq` denotes;
-it needs no `Eq` stored. -/
-theorem ruleEq_sides {env : Env} (m : EnvModel V env) {e : Expr}
-    (he : e ∈ ConLeche.ruleEqs env) :
-    ∃ (ds : List Expr) (u : Level) (ty lhs rhs : Expr),
-      e = ds.foldr .forallE (ConLeche.eqApp u ty lhs rhs) ∧
-      ∀ (φ : Name → Nat) (vs : List V),
-        FitsS (evalTele m.M φ σ₀ ds.length ρ₀ e) vs →
-        eval m.M φ σ₀ (pushList vs ρ₀) ty ∈ˢ (univ (Level.eval φ u) : V) ∧
-        eval m.M φ σ₀ (pushList vs ρ₀) lhs ∈ˢ eval m.M φ σ₀ (pushList vs ρ₀) ty ∧
-        eval m.M φ σ₀ (pushList vs ρ₀) rhs = eval m.M φ σ₀ (pushList vs ρ₀) lhs := by
+/-- **The two sides of every stored ι equation are one**, at every fit of its binders (read as
+the domains of a telescope over any body `B`). -/
+theorem ruleEq_sides {env : Env} (m : EnvModel V env) {e : ConLeche.IotaEqn}
+    (he : e ∈ ConLeche.ruleEqs env) (φ : Name → Nat) (B : Expr) (vs : List V)
+    (hvf : FitsS (evalTele m.M φ σ₀ e.binders.length ρ₀ (e.binders.foldr .forallE B)) vs) :
+    eval m.M φ σ₀ (pushList vs ρ₀) e.lhs = eval m.M φ σ₀ (pushList vs ρ₀) e.rhs := by
   -- the recursor and the rule the equation was built from
   simp only [ConLeche.ruleEqs, List.mem_flatMap] at he
   obtain ⟨c, hcmem, he⟩ := he
@@ -376,8 +348,8 @@ theorem ruleEq_sides {env : Env} (m : EnvModel V env) {e : Expr}
   · exact absurd he List.not_mem_nil
   rename_i cv mI rP isK rules hf
   obtain ⟨rl, hrl, hiota⟩ := List.mem_filterMap.mp he
-  obtain ⟨cvj, cnP, cnF, iT, pre, idx, pd, fd, rest, body, ctorBody, concl, u, hc, hpre, hbody,
-    hu, hcb, hfd, hplen, hrPmI, hidx, rfl⟩ := iotaEq_inv hiota
+  obtain ⟨cvj, cnP, cnF, iT, pre, idx, pd, fd, rest, body, ctorBody, concl, hc, hpre, hbody,
+    hcb, hfd, hplen, hrPmI, hidx, rfl⟩ := iotaEq_inv hiota
   clear he
   have hnm : cv.name = c.name := by
     have := ConLeche.Env.find?_name hf
@@ -406,7 +378,6 @@ theorem ruleEq_sides {env : Env} (m : EnvModel V env) {e : Expr}
   generalize hTVj : cvj.type.instantiateLevelParams cvj.levelParams usj = TVj at hcb hcbEq
   have hlbC : TVj.looseBVarsBounded 0 = true := by
     rw [← hTVj, Expr.looseBVarsBounded_instantiateLevelParams]; exact hlbC0
-  refine ⟨pre ++ fd, u, _, _, _, rfl, fun φ vs hvf => ?_⟩
   -- the laws at `φ`
   obtain ⟨-, hmain, hextra, hlev, hfitL⟩ := m.laws.rec_rules φ c.name cv mI rP isK rules hf rl hrl
   have hlenj : usj.length = cvj.levelParams.length := by
@@ -558,10 +529,9 @@ theorem ruleEq_sides {env : Env} (m : EnvModel V env) {e : Expr}
       rw [pushList_ge _ _ _ (by omega), hfl, pushList_lt _ _ _ (by omega)]
       rw [getD_of_lt _ (by simp [hPl]; omega)]
       simp [Ps]
-  -- the whole telescope fits, the motive's body in its universe
-  obtain ⟨hfitRec, huniv⟩ := hF2 fs Is hfl hIl hPFfit hpin
-  rw [hTV] at hfitRec huniv
-  have hTu := huniv pre idx rest body u hpre hbody hu
+  -- the whole telescope fits
+  have hfitRec := hF2 fs Is hfl hIl hPFfit hpin
+  rw [hTV] at hfitRec
   -- the major
   have hfsB : ((List.range rl.nfields).map fun j => Expr.bvar (rl.nfields - 1 - j)).map
       (eval m.M φ σ₀ ρ') = fs := by
@@ -581,18 +551,6 @@ theorem ruleEq_sides {env : Env} (m : EnvModel V env) {e : Expr}
     rw [eval_mkAppN_appList, List.map_append, hfsB, List.map_map]
     simp only [Function.comp_def, eval_liftLooseBVars, liftV_zero, hlift, eval_const]
     rfl
-  -- the recursor's value along the fit lands in the motive's body
-  have hsR : (cv.type.stripPis (mI + 1)).isSome = true := by
-    rw [hpreEq, hrestEq, ← List.foldr_append,
-      show mI + 1 = (pre ++ idx).length by simp [hprel, hidxl]; omega, stripPis_foldr]; rfl
-  have hpbR : piBody (mI + 1) cv.type = body := by
-    rw [hpreEq, hrestEq, ← List.foldr_append,
-      show mI + 1 = (pre ++ idx).length by simp [hprel, hidxl]; omega, piBody_foldr]
-  obtain ⟨-, hmemR⟩ := m.const_at hfR hus φ σ₀ ρ₀
-  simp only [ConstantInfo.toConstantVal] at hmemR
-  rw [hTV, eval_piTele _ ρ₀ hsR] at hmemR
-  have hLmem := appList_mem _ hmemR hfitRec
-  rw [hpbR] at hLmem
   -- the fired equation
   have hspine : SpineOk (m.M rl.ctor (lv φ usj)) (Ps ++ fs) := by
     obtain ⟨hwdC, hmemC⟩ := m.const_at hc hlenj φ σ₀ ρ₀
@@ -625,47 +583,9 @@ theorem ruleEq_sides {env : Env} (m : EnvModel V env) {e : Expr}
         rw [hgP i (by omega), h, List.take_left' hxl])
   obtain ⟨hEq, -⟩ := hlaw
   rw [hrhs, List.take_left' hxl, List.drop_left' hPl, ← hnm] at hEq
-  -- the motive's body, read at the equation's valuation
-  have hbB : body.looseBVarsBounded (mI + 1) = true := by
-    have h := hlbR
-    rw [hpreEq, hrestEq, ← List.foldr_append] at h
-    have := looseBVarsBounded_foldr_body (pre ++ idx) h
-    rwa [List.length_append, hprel, hidxl, Nat.zero_add,
-      show rP + (mI - rP + 1) = mI + 1 by omega] at this
-  have hT : ∀ majE : Expr, eval m.M φ σ₀ ρ' majE = ctorApp m.M φ rl usj (Ps ++ fs) →
-      eval m.M φ σ₀ ρ' ((body.liftLooseBVars rl.nfields (mI - rP + 1)).instantiateLift
-        (majE :: ind.reverse)) =
-      eval m.M φ σ₀ (pushList (xs ++ Is ++ [ctorApp m.M φ rl usj (Ps ++ fs)]) ρ₀) body := by
-    intro majE hmE
-    have hil := hidx
-    rw [eval_instantiateLift, eval_liftLooseBVars]
-    refine eval_congr_ρ hbB fun (j : Nat) hj => ?_
-    rw [pushList_append, pushList_append, ← hρx]
-    rcases j with _ | j
-    · simp [liftV, ilV, pushList, push, hmE]
-    · by_cases hj1 : j < mI - rP
-      · simp [liftV, ilV, pushList, push, hj1]
-        split
-        · rw [pushList_lt _ _ _ (by simp [Is]; omega), getD_of_lt _ (by simp [Is]; omega)]
-          simp [Is, List.getElem_reverse]
-        · omega
-      · simp [liftV, ilV, pushList, push, hj1]
-        have hn : ¬ (j + 1 + rl.nfields < ind.length + 1) := by omega
-        simp only [hn, ↓reduceDIte]
-        have hIs : Is.length = ind.length := by simp [Is]
-        have key : ∀ (j a b : Nat), b ≤ j → j + 1 + a - (b + 1) - a = j - b := by
-          intro j a b h; omega
-        rw [hρ', pushList_ge fs ρx (j + 1 + rl.nfields - (ind.length + 1)) (by omega),
-          pushList_ge Is ρx j (by omega), hfl, hIs, key j _ _ (by omega)]
-  simp only [bodyS, hpbR] at hTu
-  -- the three sides
-  refine ⟨?_, ?_, ?_⟩
-  · rw [hT _ hMaj]; exact hTu
-  · rw [hT _ hMaj, eval_mkAppN_appList, List.map_append, List.map_append, hxsB, List.map_singleton,
-      hMaj]
-    exact hLmem
-  · rw [eval_mkAppN_appList, List.map_append, hxsB, hfsB, eval_closed hlbRhs ρ' ρ₀,
-      eval_mkAppN_appList, List.map_append, List.map_append, hxsB, List.map_singleton, hMaj]
-    exact hEq.symm
+  -- the two sides
+  rw [eval_mkAppN_appList, List.map_append, List.map_append, hxsB, List.map_singleton, hMaj,
+    eval_mkAppN_appList, List.map_append, hxsB, hfsB, eval_closed hlbRhs ρ' ρ₀]
+  exact hEq
 
 end ConLeche.Model

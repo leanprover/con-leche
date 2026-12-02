@@ -14,7 +14,7 @@ This module is the *statement* half of the main theorem: what it means for a set
 `model` to be a model of the declarations `ds` the checker reads.  It reads the INPUT: every
 clause below is about one constant of `ds`, as the stream carries it, and nothing here looks at
 the environment the checker builds.  It is written to be read top to bottom in one sitting —
-the reading `Expr.eval` of a term as a set, the recursors' rules as propositions read off their
+the reading `Expr.eval` of a term as a set, the recursors' rules as equations read off their
 own types (`RuleHolds`), one clause per constant (`ModelOf`), and the definition `IsModel` — and
 it imports nothing from the proof tiers.  The main theorems are stated in `ConLeche/Challenge.lean`
 (with `sorry`) and proved in `ConLeche/MainTheorem.lean`.
@@ -178,22 +178,32 @@ def Declaration.constants : Declaration → List ConstantInfo
 /-- **The constants of the declarations `ds`**: every constant of every one of them, in order. -/
 def constantsOf (ds : List Declaration) : List ConstantInfo := ds.flatMap Declaration.constants
 
-/-- **A recursor's rule `i` holds** at the level assignment `φ`: its ι equation, read off the
-recursor's own type (`iotaEqOf`, `ConLeche/Kernel/Inductives/IotaEq.lean`), denotes an
-inhabited set (a true proposition).  The rule `i` reads the `i`-th minor premise of the motive the
-recursor's type applies:
+/-- **For all values of the binders `ds`**, read at `ρ`: `P` holds at every variable environment
+that pushes one value per binder, each a member of what its binder's type denotes at the values
+before it. -/
+def ForallBinders (V : Type w) [SetTheory V] (model : Name → List Nat → V) (φ : LevelParam → Nat) :
+    List Expr → (BVarIdx → V) → ((BVarIdx → V) → Prop) → Prop
+  | [], ρ, P => P ρ
+  | d :: ds, ρ, P =>
+    ∀ x, x ∈ˢ Expr.eval model φ σ₀ ρ d → ForallBinders V model φ ds (push x ρ) P
 
-    ∀ (prefix) (fields), @Eq.{u} (motive idx (C.{us} params fields))
-      (rec prefix idx (C.{us} params fields)) (rhs prefix fields)
+/-- **A recursor's rule `i` holds** at the level assignment `φ`: the two sides of its ι equation,
+read off the recursor's own type (`iotaEqOf`, `ConLeche/Kernel/Inductives/IotaEq.lean`), denote
+the same set at all values of its binders.  The rule `i` reads the `i`-th minor premise of the
+motive the recursor's type applies:
+
+    ∀ (prefix) (fields), rec prefix idx (C.{us} params fields) = rhs prefix fields
 
 where `prefix` are the recursor's first `rP` binders, `fields` the minor premise's first
 `nfields` binders (its induction hypotheses are not quantified), `idx` its conclusion's index
 arguments, `C` the rule's constructor at the levels `us` and the parameters `params` of the major
-premise's type, `rhs` the rule's right-hand side and `u` the motive's sort level.  Nothing else
-is read: no constructor constant, no firing mode. -/
+premise's type, and `rhs` the rule's right-hand side.  Nothing else is read: no constructor
+constant, no firing mode. -/
 def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
     (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
-  ∀ e, iotaEqOf cv mI rP i rl = some e → ∃ x, x ∈ˢ Expr.eval model φ σ₀ ρ₀ e
+  ∀ eqn, iotaEqOf cv mI rP i rl = some eqn →
+    ForallBinders V model φ eqn.binders ρ₀ fun ρ =>
+      Expr.eval model φ σ₀ ρ eqn.lhs = Expr.eval model φ σ₀ ρ eqn.rhs
 
 /-- **The constant `c` holds in `model`**: at every list of level values `vals`, one per level
 parameter, read through `φ := Level.assign ps vals`,

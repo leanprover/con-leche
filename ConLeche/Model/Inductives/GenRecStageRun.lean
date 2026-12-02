@@ -37,8 +37,7 @@ producer:
   (`GenCtorInj`, `GenDeclTele`, `GenWidth`), the reduct's
   application clauses (`GenRuleOk`), the right-hand side's grading, the class parameters' grading
   (`GenPinDs`), `RecRuleExtra`'s class rows (K witness, `GenCtorId`, `GenNZ`, (T), (P), (U))
-  and `RecRuleFit`'s (`RecRuleLevels`, `GenFit1`, `GenFit2DecL`, `GenBackL`,
-  `GenMotLev`).
+  and `RecRuleFit`'s (`RecRuleLevels`, `GenFit1`, `GenFit2DecL`, `GenBackL`).
 
 The per-rule rows have reductions in the lane (`genNZS_of`, `genExtraPS_of`, `genExtraTS_of`,
 `genCtorInj_of`, `genDeclTele_of`, `genBackLS_of`, `WD_classGenRule`, `genIhTy_graded`,
@@ -63,9 +62,10 @@ section Fit
 
 variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
 
-/-- **`GenFit2Dec` with the class live**: a fitting constructor application at the rule's
-parameters, indices pinned, is at a live class (its parameters fit), its indices fit the class's
-index telescope and it lies in the class's former. -/
+/-- **A fitting constructor application lands in a live class's former** (the converse of the
+decoding, `TgtCls.dec_of_declared` at the declared fields): at the rule's parameters, its result
+indices pinned to the recursor's, it is at a live class (its parameters fit), its indices fit
+the class's index telescope and it lies in the class's former. -/
 @[expose] def GenFit2DecL (env : Env) (M' : Name → List Nat → V)
     (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
     (rl : RecRule) (c : Nat) : Prop :=
@@ -92,24 +92,19 @@ index telescope and it lies in the class's former. -/
             ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)))
           ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c xs ++ is)
 
-/-- **`RecRuleFit` at a live class** (`genRecRuleFit` with the split's converse at a live
-class, `GenBackL`). -/
+/-- **`RecRuleFit` at a live class**: the recursor fit by the split's converse (`GenBackL`) at
+the decoding (`GenFit2DecL`). -/
 theorem genRecRuleFitL {Gm : (Name → Nat) → GenFam V Mc K nT} {M' : Name → List Nat → V}
-    (hS : ∀ ψ, (Gm ψ).Split) {env : Env} {φ : Name → Nat} {cv : ConstantVal}
-    {mI rP c : Nat} {rl : RecRule} (hc : c < K) (hsp : GenSpine M' Gm φ cv mI rP c)
+    {env : Env} {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule}
     (hlev : RecRuleLevels env rl) (h1 : GenFit1 env M' φ cv rP rl)
-    (hdec : GenFit2DecL env M' Gm φ cv mI rP rl c) (hback : GenBackL M' Gm φ cv mI rP c)
-    (hmot : GenMotLev Gm φ cv mI rP) :
+    (hdec : GenFit2DecL env M' Gm φ cv mI rP rl c) (hback : GenBackL M' Gm φ cv mI rP c) :
     RecRuleFit env M' φ cv mI rP rl := by
   refine ⟨hlev, fun us hus cvj cnP cnF iT hfj usj husj hsub xs ps hxl hxs hps => ⟨fun _ _ _ =>
     h1 us hus cvj cnP cnF iT hfj usj husj hsub xs ps hxl hxs hps, fun fs is hfl hil hfit hpin =>
     ?_⟩⟩
   obtain ⟨hlive, his, hx⟩ := hdec us hus cvj cnP cnF iT hfj usj husj hsub xs ps hxl hxs hps fs is
     hfl hil hfit hpin
-  have hR := hback us hus xs is _ hxl hxs hlive his hx
-  refine ⟨hR, fun pre idx rest body u h1' h2' h3' => ?_⟩
-  rw [hmot us hus pre idx rest body u h1' h2' h3']
-  exact genFit_univ hS hc hsp hus hxl hR
+  exact hback us hus xs is _ hxl hxs hlive his hx
 
 end Fit
 
@@ -335,7 +330,7 @@ theorem genRecStage_run
         ((out.map (·.1.name)).idxOf n) := by
       intro us hus _ _ _ _ _ usj xs ys hxl _ _ _ _ _ hfit _ j hj hIs hfD
       have hsu := hsp.2 us hus
-      have hF := (hsu.2.1 _).mp hfit
+      have hF := (hsu.2 _).mp hfit
       have hrPe : rP = R.g.pre.length := hsu.1
       have hpl : (xs.take rP).length = R.g.pre.length := by
         rw [List.length_take, hxl, hsp.1, ← hrPe]
@@ -390,8 +385,7 @@ theorem genRecStage_run
         (genRun_cls_lt R (c := (out.map (·.1.name)).idxOf n) (by simpa [ConLeche.tgtRs] using hc))
         hT (genMot_of H.hg hs').1 hres hlpd
         (fun us _ => genClsReadS_run H.hg H.blk.link H.outLink _ hc)
-      exact genRecRuleFitL hS hc hsp (genRun_levels R mC H.outLink hn hf hrl) I.fit1 I.fit2
-        hback (genRun_motLev R H.hg mC hC φ hn hf)
+      exact genRecRuleFitL (genRun_levels R mC H.outLink hn hf hrl) I.fit1 I.fit2 hback
 
 end Run
 

@@ -35,11 +35,6 @@ variable {env : Env}
 
 /-! ## The rules tier's inputs -/
 
-/-- An operation the binary row fires on is not `Eq`. -/
-theorem natBinOp_ne_eq {c : Name} (hc : c ∈ ConLeche.Rules.natBinOpNames) :
-    c ≠ ConLeche.eqName := by
-  rintro rfl; revert hc; decide
-
 /-- **The rules tier's environment inputs**, at a model valued as the base off the stored
 names: the binary row and head of the literal tier at a stored operation (L4), and the point at
 an unstored one. -/
@@ -51,16 +46,14 @@ theorem rulesInputsS_of (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name
     cases hs : (env.find? c).isSome with
     | true => exact natOpRowS_of m φ hc hs h₁ h₂ hr hg
     | false =>
-      have hpt := hoff.pt (Option.not_isSome_iff_eq_none.mp (by simp [hs]))
-        (natBinOp_ne_eq hc) []
+      have hpt := hoff.pt (n := c) (Option.not_isSome_iff_eq_none.mp (by simp [hs])) []
       exact absurd (by simp only [eval_app, eval_const, List.map_nil, hpt, app_pt]) hne
   nat_op_head := by
     intro c hc hne
     cases hs : (env.find? c).isSome with
     | true => exact natOpHeadS_of m hc hs
     | false =>
-      exact absurd (hoff.pt (Option.not_isSome_iff_eq_none.mp (by simp [hs]))
-        (natBinOp_ne_eq hc) []) hne
+      exact absurd (hoff.pt (n := c) (Option.not_isSome_iff_eq_none.mp (by simp [hs])) []) hne
 
 /-! ## The claims -/
 

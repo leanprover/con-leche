@@ -9,11 +9,10 @@ public import ConLeche.Kernel.ExprOps
 
 A recursor's rule says how the recursor computes on a constructor: applied to its rule prefix
 (parameters, motives, minor premises), the indices and the constructor applied to its parameters
-and fields, it is the rule's right-hand side applied to the prefix and the fields.  As a
-proposition:
+and fields, it is the rule's right-hand side applied to the prefix and the fields.  As an
+equation under binders:
 
-    ∀ (prefix) (fields), @Eq.{u} (motive idx (C.{us} params fields))
-      (rec prefix idx (C.{us} params fields)) (rhs prefix fields)
+    ∀ (prefix) (fields), rec prefix idx (C.{us} params fields) = rhs prefix fields
 
 This module reads that equation off the recursor's own type (`iotaEqOf`), as `IsModel`
 (`ConLeche/IsModel.lean`) states it.  The rule `i` of the recursor's rules reads the `i`-th
@@ -29,28 +28,13 @@ this reading agrees with the constructor's (`recReadsOk`) is in
 
 namespace ConLeche
 
-/-- The sort level of a recursor's motive: the motive application `body`
-(under the rule prefix `pre`, the `nIdx` indices and the major) has a
-prefix variable as its head, and that binder's domain ends in `Sort u`. -/
-def motiveLevel? (pre : List Expr) (nIdx : Nat) (body : Expr) : Option Level :=
-  match body.getAppFn with
-  | .bvar k =>
-    if nIdx + 1 ≤ k ∧ k < nIdx + 1 + pre.length then
-      match (pre.getD (pre.length - 1 - (k - (nIdx + 1))) default).piResult with
-      | .sort u => some u
-      | _ => none
-    else none
-  | _ => none
-
 /-- **A recursor's frame**: its rule prefix (the first `rP` binders of its type), the domains of
-the `mI - rP` index binders and the major's, the body after them, and the sort level of the
-motive the body applies. -/
-def iotaFrame (cv : ConstantVal) (mI rP : Nat) :
-    Option (List Expr × List Expr × Expr × Level) := do
+the `mI - rP` index binders and the major's, and the body after them (the motive applied to the
+indices and the major). -/
+def iotaFrame (cv : ConstantVal) (mI rP : Nat) : Option (List Expr × List Expr × Expr) := do
   let (pre, rest) ← cv.type.stripPis rP
   let (doms, body) ← rest.stripPis (mI - rP + 1)
-  let u ← motiveLevel? pre (mI - rP) body
-  pure (pre, doms, body, u)
+  pure (pre, doms, body)
 
 /-- **The parts a rule's ι equation is built from**: the fields' domains (in the context of the
 rule prefix and the earlier fields), the indices (in the context of the prefix and the fields),
@@ -61,22 +45,27 @@ structure IotaParts where
   us : List Level
   params : List Expr
 
-/-- **A rule's ι equation from its parts**, under the recursor's rule prefix `pre` and its
-body `body` (the motive at the indices and the major, `u` the motive's sort level):
+/-- **A rule's ι equation**: under the `binders` (the rule prefix, then the fields, each binder's
+type in the context of the earlier ones), the left-hand side equals the right-hand side. -/
+structure IotaEqn where
+  binders : List Expr
+  lhs : Expr
+  rhs : Expr
 
-    ∀ (pre) (fields : fieldDoms), @Eq.{u} (body[idx, major]) (rec pre idx major) (rhs pre fields)
+/-- **A rule's ι equation from its parts**, under the recursor's rule prefix `pre`:
+
+    ∀ (pre) (fields : fieldDoms), rec pre idx major = rhs pre fields
 
 with `major := C.{us} params fields`. -/
-def iotaEqMk (cv : ConstantVal) (rP nIdx : Nat) (pre : List Expr) (body : Expr) (u : Level)
-    (rl : RecRule) (pt : IotaParts) : Expr :=
+def iotaEqMk (cv : ConstantVal) (rP : Nat) (pre : List Expr) (rl : RecRule) (pt : IotaParts) :
+    IotaEqn :=
   let nF := rl.nfields
   let xs := (List.range rP).map fun i => Expr.bvar (rP + nF - 1 - i)
   let fs := (List.range nF).map fun j => Expr.bvar (nF - 1 - j)
   let major := Expr.mkAppN (.const rl.ctor pt.us) (pt.params.map (·.liftLooseBVars nF 0) ++ fs)
-  let lhs := Expr.mkAppN (.const cv.name (cv.levelParams.map .param)) (xs ++ pt.idx ++ [major])
-  let rhs := Expr.mkAppN rl.rhs (xs ++ fs)
-  let ty := (body.liftLooseBVars nF (nIdx + 1)).instantiateLift (major :: pt.idx.reverse)
-  (pre ++ pt.fieldDoms).foldr .forallE (.app (.app (.app (.const eqName [u]) ty) lhs) rhs)
+  ⟨pre ++ pt.fieldDoms,
+    Expr.mkAppN (.const cv.name (cv.levelParams.map .param)) (xs ++ pt.idx ++ [major]),
+    Expr.mkAppN rl.rhs (xs ++ fs)⟩
 
 /-! ## The rule's parts, off the recursor's own type -/
 
@@ -103,7 +92,7 @@ the parameters do not mention). -/
 def iotaPartsOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option IotaParts := do
   let nF := rl.nfields
   let nIdx := mI - rP
-  let (pre, doms, body, _) ← iotaFrame cv mI rP
+  let (pre, doms, body) ← iotaFrame cv mI rP
   let .bvar k := body.getAppFn | none
   let q ← (minorsOf pre (rP + nIdx - k))[i]?
   let (fd, inner) ← (pre.getD q default).stripPis nF
@@ -116,9 +105,9 @@ def iotaPartsOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option IotaP
 
 /-- **A recursor's rule `i`'s ι equation, read off the recursor's own type** (see the module
 docstring). -/
-def iotaEqOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option Expr := do
-  let (pre, _, body, u) ← iotaFrame cv mI rP
+def iotaEqOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option IotaEqn := do
+  let (pre, _, _) ← iotaFrame cv mI rP
   let pt ← iotaPartsOf cv mI rP i rl
-  pure (iotaEqMk cv rP (mI - rP) pre body u rl pt)
+  pure (iotaEqMk cv rP pre rl pt)
 
 end ConLeche

@@ -323,13 +323,7 @@ application clauses fail. -/
     ∀ (fs is : List V), fs.length = RecRule.nfields rl → is.length = mI - rP →
       FitsS (teleS M φ (ps ++ fs).length TVj) (ps ++ fs) →
       IotaIndexPin M φ TVj (ps ++ fs).length (ps ++ fs) cnP mI rP (xs ++ is) →
-      FitsS (teleS M φ (mI + 1) TV) (xs ++ is ++ [ctorApp M φ rl usj (ps ++ fs)]) ∧
-        ∀ (pre idx : List Expr) (rest body : Expr) (u : Level),
-          TV.stripPis rP = some (pre, rest) →
-          rest.stripPis (mI - rP + 1) = some (idx, body) →
-          ConLeche.motiveLevel? pre (mI - rP) body = some u →
-          bodyS M φ (mI + 1) TV (xs ++ is ++ [ctorApp M φ rl usj (ps ++ fs)]) ∈ˢ
-            (univ (Level.eval φ u) : V)
+      FitsS (teleS M φ (mI + 1) TV) (xs ++ is ++ [ctorApp M φ rl usj (ps ++ fs)])
 
 /-- **One rule's fired ι contract** (`RecRuleLaw`), on values: the right-hand side graded, the
 nested pins graded under every fitting prefix, and the ι equation with the reduct's
