@@ -273,4 +273,17 @@ def probes : List String :=
 
 #guard probes.all fun s => specLine s == fastLine s
 
+-- The theorems' footprint: the standard three, nothing else.
+/--
+info: 'ConLeche.Frontend.scanLineFwd_ok_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms scanLineFwd_ok_iff
+
+/--
+info: 'ConLeche.Json.jsonText_det' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Json.jsonText_det
+
 end ConLecheTests
