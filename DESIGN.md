@@ -93389,7 +93389,14 @@ warning-free, no sorry, no new axiom, full `tests/arena.sh` green.
   Complete +41 −31): the proof side GREW by ~750 lines — the hook-generic
   inversions and the determinism/tie plumbing outweigh the deleted table
   bookkeeping.
-* **Performance** (instructions:u, before → after): `complete_c05b_nest30_pi1000`
+* **Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
+
+**Performance** (instructions:u, before → after): `complete_c05b_nest30_pi1000`
   71.6 G → 76.2 G (+6.4 %), `f13_listrose` 37.3 M → 39.9 M (+7 %),
   `d_mutual` ≈ 0; init-full (smoke) accepts, 420.44 G → 420.47 G (+0.006 %).  Cause: the hook's two flushes per
   walked constructor (the driver's flush-at-environment-transition
@@ -106016,6 +106023,13 @@ elaborator deciding `T`, under `debug.skipKernelTC`):
 | spine_arg_order | 0.187 | 16.1 (exit 3) | 0.036 |
 | natmul_deep_major | 24.4 | 17.0 (exit 3) | 38.2 |
 | stack_fuel_offset | 305 | 15.0 (exit 3) | 74.9 (exit 3) |
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
 
 **Performance** (instructions:u, `--verified --jobs=1`, one run each,
 ×10⁹): init-full 400.53 → 405.10 (+1.14 %); mathlib-prefix 547.87 →
@@ -127214,7 +127228,11 @@ directly); the header needs no runtime JSON parser — a validate-and-skip suffi
   scanner's position where the parser's rest stands), `Scalars.lean`, `Keys.lean`,
   `Objects.lean` (the generic slot-loop and list-loop case lemmas; every loop's agreement by its
   functional induction, one `case` per induction case — the loop proofs are generated text,
-  uniform per case shape), `Line.lean` (`scanLineFwd_spec`, `scanLineFwd_ok_iff`,
+  uniform per case shape), `KeyTable.lean` (the in-place key classification `keyAt` against
+  the spelling table), `LineLoop.lean` (the line as one more object kind: index keys share
+  one seen-bit, payload keys another, `closeLine` at the brace; the header's `skipValue`
+  family against the parser, by strong induction since the mutual block has no functional
+  induction principle), `Line.lean` (`scanLineFwd_spec`, `scanLineFwd_ok_iff`,
   `scanLineFwd_err_iff`, `lineRecord`).
 * Consumers: `Verify/Frontend/Lines.lean` now folds `lineRecord` over the lines (a line is the
   bytes up to the first newline, so line locality is by definition: `Local.lean` is gone);
@@ -127245,6 +127263,13 @@ with escapes (`json_escaped_key`), a spelling written with escapes (`json_escape
 `-0` as an index (`json_neg_zero`), an escaped `natVal` digit string.  Nothing else: a
 differential run of the scanner against parser-then-schema on 57 000 lines (the first 3 000 of
 `init-full` and six mutations of each) found no disagreement before the proofs.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
 
 **Performance** (instructions:u, one run each): parse-only stream (`init-full` without its
 declaration lines, `--jobs=1`) 14.15 G → 14.40 G (+1.8 %: the `-0` check in `readNatAt`, the
