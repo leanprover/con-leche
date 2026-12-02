@@ -127306,7 +127306,7 @@ declaration lines, `--jobs=1`) 14.15 G → 14.40 G (+1.8 %: the `-0` check in `r
 `kUnknown` test of `keyOfMember`, the binder-info `ScanRes`, the wider binder records);
 `init-full --jobs=8` 259.64 G → 259.95 G (+0.12 %).
 
-## TASK #643 — uniqueness of an accepted block's interpretation: stopped on two counterexamples (2026-12-02, agent/643-unique; base master f619b3939)
+## TASK #643 — uniqueness of an accepted block's interpretation: stopped on three counterexamples (2026-12-02, agent/643-unique; base master f619b3939)
 
 **Goal (as briefed).**  If the checker accepts `ds` with `.indDecl block _ ∈ ds`, and `m`, `m'`
 are both models of `constantsOf ds` that agree at every name outside the block, then `m` and
@@ -127348,4 +127348,40 @@ membership characterisation, not as `lamV` terms, since `lamV` collapses to `pt`
 carrier is `pt` and `pt` need not be a graph over the domain); constructors are not in scope
 in the block's own field types, so non-recursive field domains are the same sets in `m` and
 `m'`; nested auxiliary carriers use the outside container's constants, on which `m = m'`.
-Lane stopped awaiting the ruling on (1) and (2).
+**Ruling (coordinator, 2026-12-02).**  (1): the block-local lemma takes the rules as SET
+equalities; the capstone adds `DeclaresEq (· ∈ constantsOf ds)` and derives them from
+`RuleHolds` and `IsModel.eq_eqv` in one bridge lemma.  (2): the iso only at fibres in `Prop` or
+with a large recursor; no checker change (`corner_small_elim_type` stays 0, moot on the
+renovation branch).
+
+**Stopped again: a third counterexample survives both repairs.**  The stream's recursor type is
+compared with the generated one by `isDefEq` (`classRecTyCheck`); only the pre-pass
+(`classRead`) and the minor-versus-constructor field check read it syntactically, and they read
+heads.  So a PROJECTION redex can sit inside it, and `Expr.eval` reads `.proj` as a pair-chain
+field whatever the model's structures are.  Fixture `corner_rec_proj_param` (exit 0): `Eq`,
+`structure TBox where val : Type`, `inductive Opt (α : Type) | none | some (a : α)` (large
+recursor), the `some` minor stated as `∀ a, motive (@Opt.some (TBox.mk α).1 a)`.  Model `m`:
+everything canonical except `⟦TBox.mk⟧ A := ⟨A, ⟨univ 1, ∅⟩⟩` (injective; `TBox.rec` by its
+inverse; its clauses hold).  Then `.proj` reads `univ 1 ∉ univ 1`, `⟦Opt.some⟧` (a graph over
+`univ 1`) gives `∅` there, `app M ∅ = ∅` for every motive (`∅` is no `Opt` value), the `some`
+minor's domain is `piV α (fun _ => ∅) = ∅` for nonempty `α`, the recursor's type at `α` is
+`{pt}` and both rules quantify over the empty minor: `Opt.rec` is `pt` there and every clause
+holds.  `m'` equal to `m` but `⟦Opt α⟧' = {none'}` (`some' α a = none'`) at nonempty `α` is a
+model by the same computation, it agrees with `m` outside the block, and `1 + α ≇ 1`.
+`Eq` is declared, the block is in `Type` with a large recursor.
+
+What it means for the proof, not just the statement: the brief's step 2 (read a model's
+recursor clause as an eliminator) needs `⟦stream recursor type⟧ = ⟦generated type⟧` in an
+ARBITRARY model, i.e. definitional-equality soundness for every model of the input; the
+development has it only for an `EnvModel` (`defeq_sound`, `Model/Rules/Sound.lean`), whose
+fields (graded types, `ctor_arity`, `lfpBlocks`/`LfpOk`) an arbitrary `IsModel` model does not
+have, and `.proj` makes it false outright.  A recursive field can hide behind a projection in
+the constructor's own type as well (scratch stream: `L.cons : (TBox.mk L).1 → L` with the same
+minor field, exit 0), so the field shapes cannot be read off the constructor types either.
+Options for the maintainer, none taken: (a) the checker compares the stream's recursor family
+with the generated one up to binder names, and recursive field types syntactically (official's
+own exports satisfy both; a checker change); (b) the specification reads `.proj` through the
+model, or `ModelOf` pins a structure constructor's value to its pair chain (the constructed
+model satisfies it), which removes this counterexample but still leaves defeq soundness in an
+arbitrary model to prove; (c) restrict the theorem to inputs whose block constants are free of
+`.proj` and of δ-paths to it — not readable.  Lane stopped.

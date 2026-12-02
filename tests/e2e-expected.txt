@@ -1511,11 +1511,22 @@
 # that eliminates into `Prop` only (no motive level parameter, `large`
 # false), the block at `Type` and, in the second, at `Sort u` with level
 # parameter `u` (`inductive Foo : Sort u | a | b`, which the elaborator
-# refuses and the official kernel admits with small elimination).  Today
-# both ACCEPT; the induction principle alone does not determine the
-# block, so a model collapsing `a` and `b` is a model too.  Target: the
-# `Sort u` one stays 0 (official's own recursor); the `Type` one is open
-# (official generates a large recursor for a block never in `Prop`).
+# refuses and the official kernel admits with small elimination).  Both
+# ACCEPT, and stay so: the induction principle alone does not determine
+# the block, so the uniqueness theorem speaks only of fibres in `Prop` or
+# with a large recursor.  The `Type` one becomes moot on the renovation
+# branch, where large elimination is requested explicitly.
+#
+# corner_rec_proj_param (task #643): `Eq`, `structure TBox where val :
+# Type` and `inductive Opt (α : Type) | none | some (a : α)`, with the
+# stream's `Opt.rec` type stating the `some` minor's conclusion as
+# `motive (@Opt.some (TBox.mk α).1 a)` instead of `motive (@Opt.some α a)`.
+# Definitionally the generated type (a projection redex): it ACCEPTS
+# (0).  In a model whose `TBox.mk` does not build pair chains,
+# `.proj` reads a non-type there, the `some` minor denotes the empty set,
+# and the recursor's clause and rules hold vacuously at every nonempty
+# `α`: the counterexample to uniqueness for an arbitrary model.
+0 corner_rec_proj_param.ndjson
 0 corner_small_elim_type.ndjson
 0 corner_small_elim_sort_u.ndjson
 # ind_redundant_fields: the tutorial's `TwoBool`, unedited — the
