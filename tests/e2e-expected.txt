@@ -1505,6 +1505,19 @@
 # is the same block and must ACCEPT (issue #5; the official kernel,
 # nanoda and nanobruijn accept it).
 0 ind_ctor_order.ndjson
+#
+# corner_small_elim_type / corner_small_elim_sort_u (task #643, the
+# uniqueness theorem's corner): the tutorial's `Color` with a recursor
+# that eliminates into `Prop` only (no motive level parameter, `large`
+# false), the block at `Type` and, in the second, at `Sort u` with level
+# parameter `u` (`inductive Foo : Sort u | a | b`, which the elaborator
+# refuses and the official kernel admits with small elimination).  Today
+# both ACCEPT; the induction principle alone does not determine the
+# block, so a model collapsing `a` and `b` is a model too.  Target: the
+# `Sort u` one stays 0 (official's own recursor); the `Type` one is open
+# (official generates a large recursor for a block never in `Prop`).
+0 corner_small_elim_type.ndjson
+0 corner_small_elim_sort_u.ndjson
 # ind_redundant_fields: the tutorial's `TwoBool`, unedited — the
 # positive control the five `TwoBool` rows below are one-field edits of.
 0 ind_redundant_fields.ndjson

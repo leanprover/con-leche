@@ -127305,3 +127305,47 @@ name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
 declaration lines, `--jobs=1`) 14.15 G → 14.40 G (+1.8 %: the `-0` check in `readNatAt`, the
 `kUnknown` test of `keyOfMember`, the binder-info `ScanRes`, the wider binder records);
 `init-full --jobs=8` 259.64 G → 259.95 G (+0.12 %).
+
+## TASK #643 — uniqueness of an accepted block's interpretation: stopped on two counterexamples (2026-12-02, agent/643-unique; base master f619b3939)
+
+**Goal (as briefed).**  If the checker accepts `ds` with `.indDecl block _ ∈ ds`, and `m`, `m'`
+are both models of `constantsOf ds` that agree at every name outside the block, then `m` and
+`m'` are isomorphic on the block (a least constructor-respecting relation `BlockRel`, a
+bijection on every fibre).  Proof idea: elimination gives initiality (recursor at motive
+`λ_. ⟦T⟧'`, back and forth, the composite is the identity by the recursor at a `Prop` motive
+and the ι equations).
+
+**Stopped before any proof: the statement is false as briefed, twice.**  Both rely on the
+argument's two inputs being absent from what acceptance guarantees.
+
+1. *The ι equations need `Eq` to mean equality.*  `RuleHolds` reads `@Eq.{u} …` through the
+   MODEL's `Eq`; only a stream declaring the prelude's `Eq` (`DeclaresEq`) forces
+   `⟦Eq A a b⟧ = eqv a b`.  `tests/e2e/ind_ctor_order.ndjson` (accepted, pinned 0) declares
+   `Color | r | b` with its large recursor and no `Eq`.  Take `m` canonical (`⟦Color⟧` two
+   elements) and `m'` equal to `m` except `⟦Color⟧' = {∅}`, `r' = b' = ∅`, `Color.rec'` any
+   member of its type (inhabited: the constant section at the first minor); both with
+   `⟦Eq⟧ := pt`, so `app (app (app pt A) a) b = pt` and every `RuleHolds` holds.  Both are
+   models of `constantsOf ds`, they agree outside the block, and no bijection exists.
+   Repair: a hypothesis `DeclaresEq (· ∈ constantsOf ds)` (statement-level vocabulary
+   already), needed only at fibres where the block is not in `Prop`.
+2. *The recursor may eliminate into `Prop` only.*  `BlockShape.large` is read off the stream's
+   recursor; with `large = false` the generated recursor eliminates at `Sort 0`, and
+   `genRecCheck` rejects only `large && !blockLargeElimAllowed`.  New fixtures, both exit 0:
+   `corner_small_elim_sort_u` (`inductive Foo : Sort u | a | b`, the official kernel's own
+   small recursor — the elaborator refuses the declaration, the kernel does not) and
+   `corner_small_elim_type` (`Color : Type` with a `Prop`-only `Color.rec`).  At a fibre where
+   the block is in `Type`, the recursor gives only induction, the ι equations are at `Eq.{0}`
+   between proofs, and the collapsing `m'` of (1) is again a model, now even with `Eq`
+   declared.  Repair: the conclusion only at fibres where the block's sort is `0` or the
+   recursor carries the elimination level parameter.  Separate question for the maintainer:
+   whether `corner_small_elim_type` should be rejected (official regenerates the recursor and
+   produces a large one for a block never in `Prop`; `blockLargeElimAllowed`'s docstring says
+   "nothing official emits is lost", not that nothing official refuses is accepted).
+
+Everything else the brief anticipated checks out on paper: the value-driven `Prop` regime does
+not break the argument (choose the motive and the minors as members of `piV` by its
+membership characterisation, not as `lamV` terms, since `lamV` collapses to `pt` when the
+carrier is `pt` and `pt` need not be a graph over the domain); constructors are not in scope
+in the block's own field types, so non-recursive field domains are the same sets in `m` and
+`m'`; nested auxiliary carriers use the outside container's constants, on which `m = m'`.
+Lane stopped awaiting the ruling on (1) and (2).
