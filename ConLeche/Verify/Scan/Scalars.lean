@@ -226,9 +226,10 @@ theorem readNatAt_digits (b : ByteArray) (i : USize) (h45 : byteAt b i ≠ 45) :
     readNatAt b i (skipDigits b i) = Json.digitsValue ((tailAt b i).takeWhile isDigit) := by
   unfold readNatAt
   rw [digitsValue_eq]
-  simp only [h45, beq_iff_eq, ↓reduceIte]
   split
   · rename_i hle
+    have h45' : (byteAt b i == 45) = false := by simpa using h45
+    simp only [h45', Bool.and_false, Bool.false_eq_true, ↓reduceIte]
     have hi := le_skipDigits b i
     have hsd := skipDigits_toNat b i
     have h1 : (skipDigits b i - i).toNat = (skipDigits b i).toNat - i.toNat :=

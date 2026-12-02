@@ -302,10 +302,10 @@ theorem utf8EncodeChar_bytes (c : Char) :
 /-! ## Unescaped bytes and characters -/
 
 /-- A byte that may stand unescaped in a string. -/
-def IsPlain (b : UInt8) : Prop := 0x20 ≤ b ∧ b ≠ 0x22 ∧ b ≠ 0x5C
+@[expose] def IsPlain (b : UInt8) : Prop := 0x20 ≤ b ∧ b ≠ 0x22 ∧ b ≠ 0x5C
 
 /-- A character that may stand unescaped in a string. -/
-def PlainChar (c : Char) : Prop := 0x20 ≤ c.val ∧ c ≠ '"' ∧ c ≠ '\\'
+@[expose] def PlainChar (c : Char) : Prop := 0x20 ≤ c.val ∧ c ≠ '"' ∧ c ≠ '\\'
 
 theorem plainChar_iff (c : Char) :
     PlainChar c ↔ ∀ b ∈ String.utf8EncodeChar c, IsPlain b := by

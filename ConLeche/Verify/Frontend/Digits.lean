@@ -29,7 +29,7 @@ else about `Nat.repr` is used anywhere.
 namespace ConLeche.Frontend
 
 /-- The digit fold `toDigitsCore`'s runs are valued by. -/
-def digitsVal (ds : List UInt8) : Nat :=
+@[expose] def digitsVal (ds : List UInt8) : Nat :=
   ds.foldl (fun acc d => acc * 10 + (d.toNat - 48)) 0
 
 /-- A byte list is the decimal rendering of `n`. -/
