@@ -246,3 +246,85 @@ theorem readNatAt_digits (b : ByteArray) (i : USize) (h45 : byteAt b i ≠ 45) :
       rw [h0, Nat.zero_mul]; omega
     rw [readNat64_eq b i (skipDigits b i) 0 rfl hbound, h0]
   · exact readNat_eq b i 0
+
+/-! ## Agreement, generically -/
+
+/-- The specification of a reader: a JSON value, decoded. -/
+@[expose] def valueSpec (D : Json → Option α) (l : List UInt8) : Option (α × List UInt8) :=
+  (Json.parseValue l).bind fun (j, r) => (D j).map (·, r)
+
+theorem lt_posOf {b : ByteArray} {i : USize} {r : List UInt8} (hr : r <:+ lineRest b i)
+    (hlt : r.length < (lineRest b i).length) : i < posOf b i r := by
+  rw [USize.lt_iff_toNat_lt, toNat_posOf hr]; omega
+
+/-- An agreement at a later position `j` of the line at `i` is one at `i`. -/
+theorem Agrees.shift {b : ByteArray} {i j : USize} {res : ScanRes α} {spec : Option (α × List UInt8)}
+    (h : Agrees b j res spec) (hj : lineRest b j <:+ lineRest b i)
+    (hpos : j = posOf b i (lineRest b j)) : Agrees b i res spec := by
+  cases res with
+  | err e => cases spec <;> exact h
+  | ok x e =>
+    cases spec with
+    | none => simp [Agrees] at h
+    | some p =>
+      obtain ⟨y, r⟩ := p
+      obtain ⟨rfl, hr, rfl⟩ := h
+      refine ⟨rfl, hr.trans hj, ?_⟩
+      conv => lhs; rw [hpos]
+      exact posOf_shift hj hr
+
+theorem parseValue_suffix {l r : List UInt8} {v : Json} (h : Json.parseValue l = some (v, r)) :
+    r <:+ l := by
+  obtain ⟨s, rfl, _⟩ := Json.parseValue_sound h
+  exact List.suffix_append _ _
+
+theorem parseValue_length {l r : List UInt8} {v : Json} (h : Json.parseValue l = some (v, r)) :
+    r.length < l.length := by
+  obtain ⟨s, rfl, hv⟩ := Json.parseValue_sound h
+  have := hv.length_pos
+  simp; omega
+
+/-! ## Numbers -/
+
+theorem intEnd_spec (b : ByteArray) (v : USize) :
+    match Json.parseInt (lineRest b v) with
+    | none => intEnd b v = v
+    | some (n, r) => r <:+ lineRest b v ∧ intEnd b v = posOf b v r ∧
+        r.length < (lineRest b v).length ∧ (byteAt b v ≠ 45 → readNatAt b v (intEnd b v) = n) := by
+  sorry
+
+/-- The `Nat` reader the slot loops inline: `numEnd`, then `readNatAt`. -/
+@[expose] def natRes (b : ByteArray) (v : USize) : ScanRes Nat :=
+  let e := numEnd b v
+  if e == v then .err ⟨v.toNat, .expectedNat⟩ else .ok (readNatAt b v e) e
+
+theorem natRes_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (natRes b v) (valueSpec Json.nat? (lineRest b v)) := by
+  sorry
+
+theorem scanBool_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanBool b v) (valueSpec Json.bool? (lineRest b v)) := by
+  sorry
+
+/-! ## Strings -/
+
+/-- A string's text, read from its opening quote. -/
+@[expose] def strSpec (l : List UInt8) : Option (String × List UInt8) :=
+  match l with
+  | 0x22 :: t => Json.parseStringRest t
+  | _ => none
+
+theorem scanString_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanString b v) (strSpec (lineRest b v)) := by
+  sorry
+
+theorem valueSpec_str (l : List UInt8) : valueSpec Json.str? l = strSpec l := by
+  sorry
+
+theorem scanQuotedNat_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanQuotedNat b v) (valueSpec Json.natVal? (lineRest b v)) := by
+  sorry
+
+theorem scanBinderInfo_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanBinderInfo b v) (valueSpec Json.binderInfo? (lineRest b v)) := by
+  sorry
