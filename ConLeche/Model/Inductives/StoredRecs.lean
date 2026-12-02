@@ -12,8 +12,6 @@ import ConLeche.Verify.InstallGuards
 public import ConLeche.Model.Inductives.BlockCtors
 import ConLeche.Model.Inductives.BlockInstall
 import ConLeche.Model.Rules.OpenKit
-import ConLeche.Semantics.BasisTypesEq
-import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Level
 public import ConLeche.Verify.Inductives.StreamRecsInv
 

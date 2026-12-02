@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.BasisStep
 public import ConLeche.Semantics.BasisTypes
 public import ConLeche.Semantics.BasisRules
-import ConLeche.Semantics.BasisTypesEq
 
 public section
 

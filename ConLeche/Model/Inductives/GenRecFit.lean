@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecExtra
-import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Model.Inductives.GenClsSem
 
 public section

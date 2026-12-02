@@ -1,14 +1,6 @@
 module
 
-public import ConLeche.Verify.Inductives.GenRecCons
-public import ConLeche.Kernel.Inductives.IotaEq
-public import ConLeche.Verify.Inductives.ClassGenReadFacts
-import ConLeche.Verify.TeleOpen
-import ConLeche.Verify.IndFrame
-import ConLeche.Verify.Subst
-import ConLeche.Verify.Inductives.DirectGen
-import ConLeche.Verify.Rules.InferBridge
-import ConLeche.Verify.InferLemmas
+public import ConLeche.Verify.Inductives.GenRecRun
 
 public section
 
