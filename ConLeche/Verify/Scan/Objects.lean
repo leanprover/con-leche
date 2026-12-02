@@ -24,21 +24,21 @@ open ConLeche (Json)
 /-- The rest of an object's members, read from where a slot loop
 stands: after its `{` (`w`, nothing seen), after a comma (`w`), or
 after a member. -/
-def objFrom (w : Bool) (seen : UInt32) (l : List UInt8) :
+@[expose] def objFrom (w : Bool) (seen : UInt32) (l : List UInt8) :
     Option (List (String × Json) × List UInt8) :=
   if !w then Json.parseAfterMember l
   else if seen == 0 then Json.parseObjectRest l
   else Json.parseMembers (Json.skipWs l)
 
 /-- The rest of an object's members, decoded from a state on. -/
-def decodeRest (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
+@[expose] def decodeRest (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
     (kvs : List (String × Json)) (seen : UInt32) (st : σ) : Option α :=
   match decodeMembers fields kvs seen st with
   | .ok (seen', st') => if (seen' &&& req) != req then none else some (fin st')
   | .error _ => none
 
 /-- The specification of a slot loop standing at the line `l`. -/
-def objSpec (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
+@[expose] def objSpec (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
     (w : Bool) (seen : UInt32) (st : σ) (l : List UInt8) : Option (α × List UInt8) :=
   (objFrom w seen l).bind fun (kvs, r) => (decodeRest fields req fin kvs seen st).map (·, r)
 
