@@ -127187,6 +127187,36 @@ constructor's `cidx` and `induct` (`Emit.tyStep`/`recStep`, one more `names'` st
 deleted): 3.  Every accepting fixture carries `all`,
 so the battery covers the passing side, nested blocks included.
 
+## TASK #642 — the scheduler declines a module it cannot name (2026-12-02, issue #28; branch agent/642-spell, base master ac26ce1b1)
+
+**The issue.**  Issue #28 (an external report): `spell` (`ConLeche/Driver/Schedule/Worker.lean`),
+the word that names a worker's module on its command line, put every component in `«»` without
+looking inside.  An import closure with the one-component module `A».«B` (stored at
+`A».«B.olean`; Lean's own loader takes any `Name`) got a worker at `«A».«B»`, which
+`parseModName` reads as the two-component `A.B` (`A/B.olean`).  `A».«B` itself was never
+checked: with a decoy at `A/B`, a theorem of `False` in it was accepted by `--schedule`,
+`--schedule --compare` and the commands `--schedule-commands` prints.  The theorems were never
+wrong: `hwork` of `main_modular`/`main_modular_compare` asks for a `root'` with
+`parseModName root' = some m'`, and `A».«B` has none.  The scheduler, which no theorem covers,
+took `spell m` for that `root'`.  A number component (`«5»` reads as the string `"5"`) was a
+second case; an empty one (`«»`) does not parse, so its worker only failed.
+
+**The change.**  `spellable m`: a name of string components only, none empty and none holding
+`»`.  `scheduleG` declines (exit 2) a closure with a module that is not, before it starts or
+prints anything: `--modular` checks such a closure, so this is the scheduler's missing feature,
+not a fault of the input (the maintainer's ruling: decline, not reject; official loads such
+files, and no Lean source can write such an import).  `spell` is restated by recursion on the
+name, so `parseModName_spell` (`Verify/Driver/Spell.lean`: `spellable m → parseModName (spell m)
+= some m`, the standard axioms only) is a short induction through `scanName`.  So every worker
+the scheduler starts is the worker `hwork` asks for at that module.  Escaping `»` was not an
+option: Lean has no spelling for it, so it would be a con-leche-only syntax.  con-ron has the same
+`spell` (`crates/con-ron/src/modular.rs`); that is con-ron's fix.
+
+**Tests.**  `tests/olean.sh`: TinyUse's import renamed to `A».«B`, Tiny copied there and to the
+decoy `A/B`: `--modular` accepts (2 modules), `--schedule` and `--schedule-commands` decline (2,
+the message naming the module).
+
+
 ## TASK #641 — the line format is standard JSON, then a schema (2026-12-02, agent/641-json; base master ac26ce1b1)
 
 **Rulings (maintainer, 2026-12-02).**  The specification of a lean4export line reads as

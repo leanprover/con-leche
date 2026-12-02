@@ -36,13 +36,27 @@ namespace ConLeche.Driver.Schedule
 
 open ConLeche
 
-/-- A module's name as the command line spells it, each component escaped. -/
-def spell (m : Name) : String :=
-  let rec comps : Name → List String
-    | .anonymous => []
-    | .str p s => comps p ++ [s]
-    | .num p n => comps p ++ [toString n]
-  ".".intercalate ((comps m).map fun c => "«" ++ c ++ "»")
+/-- A component in `«»`. -/
+def spellComp (c : String) : String := "«" ++ c ++ "»"
+
+/-- A module's name as the command line spells it, each component escaped.  It reads back as
+the module only where the module is `spellable` (`parseModName_spell`,
+`ConLeche/Verify/Driver/Spell.lean`). -/
+def spell : Name → String
+  | .anonymous => ""
+  | .str .anonymous s => spellComp s
+  | .str p s => spell p ++ "." ++ spellComp s
+  | .num .anonymous n => spellComp (toString n)
+  | .num p n => spell p ++ "." ++ spellComp (toString n)
+
+/-- **Whether a module has a spelling on the command line** (`parseModName`'s): a name of string
+components only, none empty and none holding a `»`.  A module whose name is not (task #642,
+issue #28: `A».«B`, which `spell` writes as the spelling of `A.B`) has no worker the scheduler
+can start, so the scheduler declines its closure. -/
+def spellable : Name → Bool
+  | .str .anonymous s => !s.isEmpty && !s.contains '»'
+  | .str p s => spellable p && !s.isEmpty && !s.contains '»'
+  | _ => false
 
 /-- The check mode's flag, as the workers get it and the summary names it. -/
 def modeTag : CheckMode → String

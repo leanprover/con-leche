@@ -32,5 +32,6 @@ public import ConLeche.Verify.Frontend.ModelIO
 public import ConLeche.Verify.Frontend.Olean.Files
 public import ConLeche.Verify.Driver.Groups
 public import ConLeche.Verify.Driver.Routes
+public import ConLeche.Verify.Driver.Spell
 
 @[expose] public section
