@@ -90,7 +90,7 @@ for name, rel in mods.items():
 # (The old `neutral` class — a module under `ConLeche/SetR/` that no R
 # capstone reached — retired with that directory.)
 IMPL_DIRS   = ('ConLeche/Kernel/', 'ConLeche/Cached/', 'ConLeche/Frontend/')
-THEORY_PFX  = ('ConLeche.Verify.', 'ConLeche.SetTheory.',
+THEORY_PFX  = ('ConLeche.Verify.', 'ConLeche.Json.', 'ConLeche.SetTheory.',
                'ConLeche.Model.', 'ConLeche.SetModel.', 'ConLeche.Semantics.',
                'ConLeche.Complete.')
 # THE DRIVER DOOR (task #329, maintainer ruling 2026-10-08): the
@@ -163,6 +163,20 @@ implv = sorted((a, b) for a in mods for b in edges[a]
 driverv = sorted((a, b) for a in mods for b in edges[a]
                if (mods[a].startswith(DRIVER_DIRS) or a in DRIVER_ROOTS)
                and b.startswith(DRIVER_FORBIDDEN_PFX))
+# THE PARSER FENCE (task #641, maintainer ruling 2026-12-02).  The
+# lean4export line parser is implementation meant to be lifted into
+# Lean core as it stands: its two modules (the records and the scanner)
+# import nothing but Init/Std and each other.  Its specification and
+# proofs — the JSON grammar and parser (`ConLeche/Json/*`, which imports
+# nothing of ConLeche but itself) and the schema and the scanner proofs
+# (`ConLeche/Verify/Scan/*`) — import the implementation, never the
+# other way round (the implementation fence above already keeps
+# `Frontend/*` from `ConLeche.Json.*` and `ConLeche.Verify.*`).
+PARSER_IMPL = ('ConLeche.Frontend.Scan.Records', 'ConLeche.Frontend.Scan.Scanner')
+parserv = sorted((a, b) for a in mods for b in edges[a]
+                 if (a in PARSER_IMPL and b not in PARSER_IMPL)
+                 or (mods[a].startswith('ConLeche/Json/') and not b.startswith('ConLeche.Json.')))
+
 # THE PARKED FENCE (lane PARKFIX).  `ConLeche/Complete{,/*}` (lib
 # `ConLecheComplete`) holds the parked completeness work: results that
 # nothing consumes.  It may import anything; nothing outside it may
@@ -360,6 +374,9 @@ report('base module importing the model lane', basev,
 report('implementation importing theory', implv,
        'CLAUDE.md: ConLeche/{Kernel,Cached,Frontend}/* must never import '
        'ConLeche/{SetTheory,SetModel,Semantics,Model,Verify}/*.')
+report('the line parser or the JSON specification importing outside its fence', parserv,
+       'task #641: ConLeche/Frontend/Scan/{Records,Scanner} import only Init/Std and each '
+       'other; ConLeche/Json/* imports only itself.')
 report('driver importing the model lane or another theory prefix', driverv,
        'CLAUDE.md: ConLeche/Driver/* and Main.lean may import ConLeche/Verify/* '
        '(the theorems about kernel functions that need no model) and nothing '
@@ -388,7 +405,7 @@ if not fail:
           f'umbrella {n["umbrella"]} / parked {n["parked"]} modules; '
           f'{len(basev)} base->lane edges, {len(implv)} impl->theory, '
           f'{len(driverv)} driver->non-Verify theory, '
-          f'{len(rulesv)} rules->impl, '
+          f'{len(rulesv)} rules->impl, {len(parserv)} parser fence, '
           f'rules closure: {len(rules_mods)} modules, '
           f'{len(doors_seen)} doors as listed; challenge closure: {len(chal_closure)} '
           f'modules, specification only')
