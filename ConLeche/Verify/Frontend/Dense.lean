@@ -90,7 +90,6 @@ declaration line's builder yields a record. -/
       ∃ v, T.e i = some v ∧ exprOf (cutLk T c) r = .ok v
   | .decl d => ∃ x, declOf (cutLk T c) d = .ok (.inl x)
   | .header => True
-  | .blank => True
 
 /-- The record a declaration line yields at its counters. -/
 @[expose] def lineDecl (T : Tabs) (c : Ctr) : LineRec → Option Declaration
@@ -135,7 +134,6 @@ theorem applyRecord_of_lineOK {T : Tabs} {c : Ctr} {r : LineRec} {st : StateD}
         Except.pure]
     · simp only [lineDecl, hx, pushDecl]
   | header => exact ⟨st, rfl, hst, rfl⟩
-  | blank => exact ⟨st, rfl, hst, rfl⟩
 
 /-! ## The characterisation -/
 

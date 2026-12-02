@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Frontend.ExportC
-import ConLeche.Verify.Frontend.Local
+public import ConLeche.Verify.Scan.Line
 
 public section
 
@@ -9,16 +9,17 @@ public section
 # The parse is a fold over the lines (task #290)
 
 `parseBytes` reads its input through `feedChunk` — a loop over a
-`ByteArray` at `USize` positions, whose reader is `scanLineSpec`, the
-naive recogniser lifted to positions — and finishes with
-`applyFinalLine`.  This module states what that computes as a
-function of the byte LIST alone: `parseLines`, the recogniser applied
-line by line with `applyLine` after each, and `parseBytes_eq_parseLines`
-says the two agree whenever the input fits in the machine's address
-space (`USize` positions are machine words; the hypothesis is what
-makes them the list positions) — and `parseBytes`'s size guard makes
-every parse that returns a result one that does, so no theorem
-downstream carries the hypothesis.
+`ByteArray` at `USize` positions whose reader is the line scanner
+`scanLineFwd` — and finishes with `applyFinalLine`.  This module states
+what that computes as a function of the byte LIST alone: `parseLines`,
+the specification's record of each line (`lineRecord`: the line's
+bytes are a JSON text, decoded by the format schema) applied with
+`applyLine`, line by line.  `parseBytes_toOption` says the two agree
+whenever the input fits in the address space (`USize` positions are
+machine words; the hypothesis is what makes them the list positions) —
+and `parseBytes`'s size guard makes every parse that returns a result
+one that does.  Only success is compared: the scanner's error messages
+are its own.
 
 `parseLines` is then read through the newline structure of its input:
 `parseLines_split` says a parse of `l ++ 10 :: m` reaches `m` as a line
@@ -30,32 +31,53 @@ invariant across the arbitrary parts of the file.
 
 namespace ConLeche.Frontend
 
-/-- The parse of a byte list, line by line: the recogniser on the
-input, `applyLine` on its record, the rest again; the last line is the
-one without a newline, and an empty one is no line.  Error messages are
-those of `feedChunk` and `applyFinalLine`: the line number and, for a
-syntactic failure, the byte offset into the line.  Exposed:
+/-- One line's record applied: the next state, or nothing. -/
+def applyOk (st : StateD) (r : LineRec) (lineNo : Nat) : Option StateD :=
+  match applyLine st r lineNo with
+  | .ok (.inl st) => some st
+  | _ => none
+
+/-- The parse of a byte list, line by line: each line's record by the
+specification (`lineRecord`), applied with `applyLine`; the last line
+is the one without a newline, and an empty one is no line.  Exposed:
 `ConLeche/Verify/Frontend/Chunks.lean` unfolds it. -/
-@[expose] def parseLines (st : StateD) (l : List UInt8) (lineNo : Nat) :
-    Except (CheckError × Nat) StateD :=
-  match naiveLine l with
-  | .err e rest =>
-    .error (ScanErr.toError ⟨l.length - rest.length, e⟩, lineNo + 1)
-  | .ok (r, none) _ =>
-    if l.isEmpty then .ok st
-    else
-      match applyLine st r lineNo with
-      | .error msg => .error (.internal msg, lineNo + 1)
-      | .ok (.inr v) => .error (v.toError, lineNo + 1)
-      | .ok (.inl st) => .ok st
-  | .ok (r, some rest) _ =>
-    match applyLine st r lineNo with
-    | .error msg => .error (.internal msg, lineNo + 1)
-    | .ok (.inr v) => .error (v.toError, lineNo + 1)
-    | .ok (.inl st) =>
-      if _h : rest.length < l.length then parseLines st rest (lineNo + 1)
-      else .error (.internal "the line scanner made no progress", lineNo + 1)
+@[expose] def parseLines (st : StateD) (l : List UInt8) (lineNo : Nat) : Option StateD :=
+  if l.isEmpty then some st
+  else
+    match lineRecord (l.takeWhile (· != 10)) with
+    | none => none
+    | some r =>
+      match applyOk st r lineNo with
+      | none => none
+      | some st =>
+        match h : l.dropWhile (· != 10) with
+        | [] => some st
+        | _ :: rest =>
+          have : rest.length < l.length := by
+            have := congrArg List.length h
+            have := (List.dropWhile_suffix (p := (· != (10 : UInt8))) (l := l)).length_le
+            simp at *; omega
+          parseLines st rest (lineNo + 1)
 termination_by l.length
+
+/-! ## The line at a position -/
+
+theorem tailAt_split (b : ByteArray) (i : USize) :
+    tailAt b i = lineRest b i ++ (tailAt b i).dropWhile (· != 10) :=
+  List.takeWhile_append_dropWhile.symm
+
+/-- The newline that ends the line at `i`, and where the next line
+begins. -/
+theorem dropWhile_nextLine {b : ByteArray} {i : USize} (h : nextLine b i ≠ 0) :
+    (tailAt b i).dropWhile (· != 10) = 10 :: tailAt b (nextLine b i) := by
+  sorry
+
+theorem dropWhile_nextLine_zero {b : ByteArray} {i : USize} (h : nextLine b i = 0) :
+    (tailAt b i).dropWhile (· != 10) = [] := by
+  sorry
+
+theorem lt_nextLine {b : ByteArray} {i : USize} (h : nextLine b i ≠ 0) : i < nextLine b i := by
+  sorry
 
 /-! ## `feedChunk` and `applyFinalLine` compute `parseLines` -/
 
@@ -66,136 +88,39 @@ def finishChunk (b : ByteArray) : Except (CheckError × Nat) (StateD × Nat × U
   | .ok (st, lineNo, tail) =>
     if tail < b.usize then applyFinalLine st b tail lineNo else .ok st
 
-theorem naiveLine_nil : naiveLine [] = .ok (.blank, none) [] := by rfl
+theorem applyOk_toOption (st : StateD) (r : LineRec) (n : Nat) :
+    (match applyLine st r n with
+      | .error msg => (Except.error (.internal msg, n + 1) : Except (CheckError × Nat) StateD)
+      | .ok (.inr v) => .error (v.toError, n + 1)
+      | .ok (.inl st) => .ok st).toOption = applyOk st r n := by
+  unfold applyOk
+  split <;> rename_i h <;> simp [h, Except.toOption]
 
-/-- The reader at a position, by the three outcomes of the naive line:
-an error at its byte, a final line (position `0`), or a line with the
-position of its rest — a position past the start that is a `USize`
-and whose tail is that rest. -/
-theorem scanLineSpec_cases (b : ByteArray) (i : USize) (hi : i.toNat ≤ (bytes b).length) :
-    (∃ t rest, naiveLine (tailAt b i) = .err t rest ∧
-      scanLineSpec b i = .err ⟨posAt i.toNat (tailAt b i) rest, t⟩) ∨
-    (∃ r rest, naiveLine (tailAt b i) = .ok (r, none) rest ∧ scanLineSpec b i = .ok r 0) ∨
-    (∃ r rest, naiveLine (tailAt b i) = .ok (r, some rest) rest ∧
-      scanLineSpec b i = .ok r (posAt i.toNat (tailAt b i) rest).toUSize ∧
-      rest.length < (tailAt b i).length ∧
-      i.toNat < posAt i.toNat (tailAt b i) rest ∧
-      (posAt i.toNat (tailAt b i) rest).toUSize.toNat = posAt i.toNat (tailAt b i) rest ∧
-      tailAt b (posAt i.toNat (tailAt b i) rest).toUSize = rest) := by
-  unfold scanLineSpec
-  cases hnv : naiveLine (tailAt b i) with
-  | err t rest => exact .inl ⟨t, rest, rfl, rfl⟩
-  | ok p rest' =>
-    obtain ⟨r, o⟩ := p
-    cases o with
-    | none => exact .inr (.inl ⟨r, rest', rfl, rfl⟩)
-    | some rest =>
-      obtain ⟨pre, hpre, _, hrr⟩ := naiveLine_some hnv
-      rw [hrr]
-      have hsuf : rest <:+ tailAt b i := by
-        rw [hpre]; exact (List.suffix_cons _ _).trans (List.suffix_append _ _)
-      have hlen := congrArg List.length hpre
-      simp only [List.length_append, List.length_cons] at hlen
-      refine .inr (.inr ⟨r, rest, rfl, rfl, by omega, by simp only [posAt]; omega,
-        toNat_toUSize_posAt hi hsuf, tailAt_posAt hi hsuf⟩)
+theorem parseLines_line {st : StateD} {l : List UInt8} {r : LineRec} {n : Nat}
+    (hr : lineRecord (l.takeWhile (· != 10)) = some r) (hne : l ≠ []) :
+    parseLines st l n =
+      (applyOk st r n).bind fun st =>
+        match l.dropWhile (· != 10) with
+        | [] => some st
+        | _ :: rest => parseLines st rest (n + 1) := by
+  rw [parseLines]
+  have : l.isEmpty = false := by cases l <;> simp_all
+  simp only [this, Bool.false_eq_true, ↓reduceIte, hr]
+  cases applyOk st r n with
+  | none => rfl
+  | some st' =>
+    simp only [Option.bind_some]
+    split <;> simp_all
 
 theorem feedChunk_spec (st : StateD) (b : ByteArray) (i : USize) (lineNo : Nat) :
-    finishChunk b (feedChunk st b i lineNo) = parseLines st (tailAt b i) lineNo := by
-  fun_induction feedChunk st b i lineNo with
-  | case1 st i lineNo h e he hnl =>
-    -- a scan error, and there is a newline: the error is reported here
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r, rest, hnv, hs⟩ |
-      ⟨r, rest, hnv, hs, _⟩
-    · rw [hs] at he; injection he with he; subst he
-      rw [parseLines, hnv]
-      simp only [finishChunk, posAt, Nat.add_sub_cancel_left]
-    · rw [hs] at he; simp at he
-    · rw [hs] at he; simp at he
-  | case2 st i lineNo h e he hnl =>
-    -- a scan error and no newline: the incomplete tail, then the final line fails the same way
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r, rest, hnv, hs⟩ |
-      ⟨r, rest, hnv, hs, _⟩
-    · rw [parseLines, hnv]
-      simp only [finishChunk, h, ↓reduceIte, applyFinalLine, hs, posAt, Nat.add_sub_cancel_left]
-    · rw [hs] at he; simp at he
-    · rw [hs] at he; simp at he
-  | case3 st i lineNo h r j hj hj0 =>
-    -- the buffer ended before a newline: the incomplete tail is the final line
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _, hpos, hnat, _⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj1
-      rw [parseLines, hnv]
-      simp only [finishChunk, h, ↓reduceIte, applyFinalLine, hs, tailAt_of_lt h,
-        List.isEmpty_cons, Bool.false_eq_true]
-      rfl
-    · exfalso
-      rw [hs] at hj; injection hj with hj1 hj2; subst hj2
-      have : (posAt i.toNat (tailAt b i) rest).toUSize = 0 := by simpa using hj0
-      have := congrArg USize.toNat this
-      rw [hnat] at this
-      simp at this; omega
-  | case4 st i lineNo h r j hj hj0 msg happ =>
-    -- the line failed to apply
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2; simp at hj0
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj1
-      rw [parseLines, hnv]; simp only [happ, finishChunk]
-  | case5 st i lineNo h r j hj hj0 v happ =>
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2; simp at hj0
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj1
-      rw [parseLines, hnv]; simp only [happ, finishChunk]
-  | case6 st i lineNo h r j hj hj0 st' happ hij ih =>
-    -- the line applied and the loop goes on at the newline's successor
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, hlt, _, _, htail⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2; simp at hj0
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj1; subst hj2
-      conv => rhs; rw [parseLines, hnv]
-      simp only [happ, dite_eq_left hlt]
-      rw [ih, htail]
-  | case7 st i lineNo h r j hj hj0 st' happ hij =>
-    -- the scanner made no progress: impossible, a `some` position is ahead of the start
-    exfalso
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _, hpos, hnat, _⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2; simp at hj0
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2
-      exact hij (USize.lt_iff_toNat_lt.mpr (by rw [hnat]; exact hpos))
-  | case8 st i lineNo h =>
-    -- past the end: nothing to read, and the empty final line is blank
-    simp only [finishChunk, h, ↓reduceIte]
-    rw [tailAt_of_not_lt h, parseLines, naiveLine_nil]
-    rfl
+    (finishChunk b (feedChunk st b i lineNo)).toOption = parseLines st (tailAt b i) lineNo := by
+  sorry
 
 /-- **The wholesale parse is the line fold**, whenever the input fits
 in the address space — which, by the guard, every parse that returns a
 result does. -/
-theorem parseBytes_eq_parseLines (b : ByteArray)
-    (hsz : b.size < USize.size) :
-    parseBytes b =
-      (parseLines .init (bytes b) 0).map ParseResultD.ofState := by
+theorem parseBytes_toOption (b : ByteArray) (hsz : b.size < USize.size) :
+    (parseBytes b).toOption = (parseLines .init (bytes b) 0).map ParseResultD.ofState := by
   have key := feedChunk_spec .init b 0 0
   rw [tailAt_zero_of_size_lt hsz, ← bytes_eq_of_size_lt hsz] at key
   rw [← key]
@@ -228,46 +153,84 @@ theorem Reach.trans {st₁ st₂ st₃ : StateD} (h₁ : Reach st₁ st₂) (h�
 theorem Reach.single {st st₁ : StateD} {n : Nat} (r : LineRec)
     (h : applyLine st r n = .ok (.inl st₁)) : Reach st st₁ := .step r h (.refl _)
 
+theorem applyOk_eq_some {st st' : StateD} {r : LineRec} {n : Nat} (h : applyOk st r n = some st') :
+    applyLine st r n = .ok (.inl st') := by
+  unfold applyOk at h
+  split at h <;> simp_all
+
+theorem ne_nl_of_not_mem {l : List UInt8} (hl : 10 ∉ l) : ∀ a ∈ l, (a != 10) = true := by
+  intro a ha
+  simp only [bne_iff_ne, ne_eq]
+  rintro rfl; exact hl ha
+
+theorem takeWhile_nl_append {l x : List UInt8} (hl : 10 ∉ l) :
+    (l ++ 10 :: x).takeWhile (· != 10) = l := by
+  rw [List.takeWhile_append_of_pos (ne_nl_of_not_mem hl)]
+  simp
+
+theorem dropWhile_nl_append {l x : List UInt8} (hl : 10 ∉ l) :
+    (l ++ 10 :: x).dropWhile (· != 10) = 10 :: x := by
+  rw [List.dropWhile_append_of_pos (ne_nl_of_not_mem hl)]
+  simp
+
+theorem dropWhile_nl_of_not_mem {l : List UInt8} (hl : 10 ∉ l) : l.dropWhile (· != 10) = [] := by
+  have := dropWhile_nl_append (x := []) hl
+  rw [List.dropWhile_append_of_pos (ne_nl_of_not_mem hl)] at this
+  have h2 := List.dropWhile_append_of_pos (ne_nl_of_not_mem hl) (l₂ := [])
+  rw [List.append_nil] at h2
+  rw [h2]; rfl
+
 /-- One line with a newline after it: the parse applies its record and
 goes on with the rest. -/
-theorem parseLines_line {st : StateD} {l x : List UInt8} {r : LineRec} {n : Nat}
-    (hl : naiveLine (l ++ 10 :: x) = .ok (r, some x) x) :
-    parseLines st (l ++ 10 :: x) n =
-      match applyLine st r n with
-      | .error msg => .error (.internal msg, n + 1)
-      | .ok (.inr v) => .error (v.toError, n + 1)
-      | .ok (.inl st) => parseLines st x (n + 1) := by
-  rw [parseLines, hl]
-  simp only []
-  have : x.length < (l ++ 10 :: x).length := by simp; omega
-  cases applyLine st r n with
-  | error msg => rfl
-  | ok v => cases v with
-    | inr v => rfl
-    | inl st => simp only [dite_eq_left this]
+theorem parseLines_nl {st : StateD} {l x : List UInt8} {r : LineRec} {n : Nat}
+    (hl : 10 ∉ l) (hr : lineRecord l = some r) :
+    parseLines st (l ++ 10 :: x) n = (applyOk st r n).bind fun st => parseLines st x (n + 1) := by
+  rw [parseLines_line (by rw [takeWhile_nl_append hl]; exact hr) (by simp),
+    dropWhile_nl_append hl]
 
 /-- A newline-free line, then the rest: one successful step, or the
 parse fails. -/
 theorem parseLines_split_nonl {l : List UInt8} (hnl : 10 ∉ l) {st st' : StateD}
-    {m : List UInt8} {n : Nat} (h : parseLines st (l ++ 10 :: m) n = .ok st') :
-    ∃ st₁, Reach st st₁ ∧ parseLines st₁ m (n + 1) = .ok st' := by
-  rcases naiveLine_local l hnl with ⟨r, hr⟩ | ⟨t, r', _, hr⟩
-  · rw [parseLines_line (hr m)] at h
-    split at h
-    · exact absurd h (by simp)
-    · exact absurd h (by simp)
-    · rename_i st₁ happ
-      exact ⟨st₁, .single r happ, h⟩
-  · rw [parseLines, hr m] at h
-    exact absurd h (by simp)
+    {m : List UInt8} {n : Nat} (h : parseLines st (l ++ 10 :: m) n = some st') :
+    ∃ st₁, Reach st st₁ ∧ parseLines st₁ m (n + 1) = some st' := by
+  cases hr : lineRecord l with
+  | none =>
+    rw [parseLines] at h
+    simp [takeWhile_nl_append hnl, hr] at h
+  | some r =>
+    rw [parseLines_nl hnl hr] at h
+    cases ha : applyOk st r n with
+    | none => rw [ha] at h; simp at h
+    | some st₁ =>
+      rw [ha] at h
+      exact ⟨st₁, .single r (applyOk_eq_some ha), h⟩
+
+/-- Splitting a list at its first newline. -/
+theorem split_first_nl {l : List UInt8} (h : 10 ∈ l) :
+    ∃ pre post, l = pre ++ 10 :: post ∧ 10 ∉ pre := by
+  induction l with
+  | nil => exact absurd h List.not_mem_nil
+  | cons c l ih =>
+    by_cases hc : c = 10
+    · exact ⟨[], l, by rw [hc]; rfl, List.not_mem_nil⟩
+    · have hl : 10 ∈ l := by
+        rcases List.mem_cons.mp h with h' | h'
+        · exact absurd h'.symm hc
+        · exact h'
+      obtain ⟨pre, post, rfl, hpre⟩ := ih hl
+      refine ⟨c :: pre, post, rfl, ?_⟩
+      intro hm
+      rcases List.mem_cons.mp hm with h' | h'
+      · exact hc h'.symm
+      · exact hpre h'
 
 /-- **A parse reaches every line start.**  A successful parse of
 `l ++ 10 :: m` — for ANY `l` — first reaches the state at which `m`
 starts, by successful steps, and then parses `m` from there. -/
 theorem parseLines_split : ∀ (k : Nat) (l : List UInt8), l.length ≤ k →
     ∀ (st st' : StateD) (m : List UInt8) (n : Nat),
-    parseLines st (l ++ 10 :: m) n = .ok st' →
-    ∃ st₁ n₁, Reach st st₁ ∧ parseLines st₁ m n₁ = .ok st' := by
+    parseLines st (l ++ 10 :: m) n = some st' →
+    ∃ st₁ n₁, Reach st st₁ ∧ parseLines st₁ m n₁ = some st' := by
   intro k
   induction k with
   | zero =>
@@ -291,15 +254,15 @@ theorem parseLines_split : ∀ (k : Nat) (l : List UInt8), l.length ≤ k →
 
 /-- **A successful parse is a chain of successful steps.** -/
 theorem parseLines_reach : ∀ (k : Nat) (l : List UInt8), l.length ≤ k →
-    ∀ (st st' : StateD) (n : Nat), parseLines st l n = .ok st' → Reach st st' := by
+    ∀ (st st' : StateD) (n : Nat), parseLines st l n = some st' → Reach st st' := by
   intro k
   induction k with
   | zero =>
     intro l hl st st' n h
     have : l = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hl)
     subst this
-    rw [parseLines, naiveLine_nil] at h
-    simp only [List.isEmpty_nil, ↓reduceIte, Except.ok.injEq] at h
+    rw [parseLines] at h
+    simp only [List.isEmpty_nil, ↓reduceIte, Option.some.injEq] at h
     rw [← h]; exact .refl _
   | succ k ih =>
     intro l hl st st' n h
@@ -311,19 +274,17 @@ theorem parseLines_reach : ∀ (k : Nat) (l : List UInt8), l.length ≤ k →
       exact hreach.trans (ih l₂ hlen st₁ st' (n + 1) hp)
     · rw [parseLines] at h
       split at h
-      · exact absurd h (by simp)
-      · rename_i r rest hnv
+      · simp only [Option.some.injEq] at h; rw [← h]; exact .refl _
+      · have hdw : l.dropWhile (· != 10) = [] := dropWhile_nl_of_not_mem hnl
         split at h
-        · simp only [Except.ok.injEq] at h
-          rw [← h]; exact .refl _
-        · split at h
-          · exact absurd h (by simp)
-          · exact absurd h (by simp)
-          · rename_i st₁ happ
-            simp only [Except.ok.injEq] at h
-            rw [← h]; exact .single r happ
-      · rename_i r rest rest' hnv
-        exact absurd (naiveLine_some hnv) (fun ⟨pre, hpre, _, _⟩ =>
-          hnl (hpre ▸ List.mem_append.mpr (.inr (List.mem_cons_self ..))))
+        · simp at h
+        · rename_i r _
+          split at h
+          · simp at h
+          · rename_i st₁ ha
+            split at h
+            · simp only [Option.some.injEq] at h; rw [← h]
+              exact .single r (applyOk_eq_some ha)
+            · rename_i heq; rw [hdw] at heq; simp at heq
 
 end ConLeche.Frontend

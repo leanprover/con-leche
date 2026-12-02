@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Frontend.Scan.Naive
+public import ConLeche.Verify.Scan.Scalars
 /- `import all`: the file-level statement (`ConLeche/Accepts.lean`)
 interpolates its indices with `toString`, which on `Nat` is `Nat.repr`,
 and `Init/Data/Repr.lean` is a module that does not expose `Nat.repr`,
@@ -16,18 +16,21 @@ public section
 /-!
 # The decimal rendering of a stream index
 
-`s!"…{i}…"` writes `i : Nat` as `toString i = Nat.repr i`.  The naive
-recogniser reads a number back with `naiveNum` — a digit run, `0`
-standing alone, no other run starting with `0`, valued by `digitsVal`.
-`IsDec d n` is the contract between the two: `d` is a non-empty run of
-digit bytes without a leading zero (unless it is `0`) whose value is
-`n`; `repr_isDec` says the rendering satisfies it, and `naiveNum_isDec`
-says the recogniser reads such a run followed by a non-digit as `n`
-and stops at the non-digit.  Nothing else about `Nat.repr` is used
-anywhere.
+`s!"…{i}…"` writes `i : Nat` as `toString i = Nat.repr i`.  JSON reads
+a number back as an `int` (`ConLeche/Json/Text.lean`) — a digit run,
+`0` standing alone, no other run starting with `0`, valued by
+`digitsValue`.  `IsDec d n` is the contract between the two: `d` is a
+non-empty run of digit bytes without a leading zero (unless it is `0`)
+whose value is `n`; `repr_isDec` says the rendering satisfies it, and
+`IsDec.intText` that such a run is the JSON `int` of `n`.  Nothing
+else about `Nat.repr` is used anywhere.
 -/
 
 namespace ConLeche.Frontend
+
+/-- The digit fold `toDigitsCore`'s runs are valued by. -/
+def digitsVal (ds : List UInt8) : Nat :=
+  ds.foldl (fun acc d => acc * 10 + (d.toNat - 48)) 0
 
 /-- A byte list is the decimal rendering of `n`. -/
 structure IsDec (d : List UInt8) (n : Nat) : Prop where
@@ -164,33 +167,26 @@ theorem repr_isDec (n : Nat) : IsDec (lit (toString n)) n := by
 
 /-! ## The reading -/
 
-/-- A decimal followed by a non-digit is read as its value, and the
-rest is the non-digit on. -/
-theorem naiveNum_isDec {d : List UInt8} {n : Nat} (hd : IsDec d n) {c : UInt8}
-    (hc : isDigit c = false) (r : List UInt8) :
-    naiveNum (d ++ c :: r) = some (n, c :: r) := by
-  have htake : (d ++ c :: r).takeWhile isDigit = d := by
-    rw [List.takeWhile_append_of_pos hd.digits]
-    simp [hc]
-  have hdrop : (d ++ c :: r).dropWhile isDigit = c :: r := by
-    rw [List.dropWhile_append_of_pos hd.digits]
-    simp [hc]
-  unfold naiveNum
-  rw [htake, hdrop]
-  have hne : d.isEmpty = false := by
-    cases d with
-    | nil => exact absurd rfl hd.ne_nil
-    | cons _ _ => rfl
-  have hlead : (d.head? == some 48 && d.length != 1) = false := by
-    by_cases h48 : d.head? = some 48
-    · rw [hd.no_leading_zero h48]; decide
-    · simp [h48]
-  simp only [hne, hlead, Bool.or_self, Bool.false_eq_true, ↓reduceIte, hd.val]
-
-theorem naiveNat_isDec {d : List UInt8} {n : Nat} (hd : IsDec d n) {c : UInt8}
-    (hc : isDigit c = false) (r : List UInt8) :
-    naiveNat (d ++ c :: r) = .ok n (c :: r) := by
-  unfold naiveNat
-  rw [naiveNum_isDec hd hc r]
+/-- **A decimal is a JSON `int`.** -/
+theorem IsDec.intText {d : List UInt8} {n : Nat} (hd : IsDec d n) : ConLeche.Json.IntText d n := by
+  have hv : ConLeche.Json.digitsValue d = n := by rw [digitsValue_eq]; exact hd.val
+  cases d with
+  | nil => exact absurd rfl hd.ne_nil
+  | cons c d' =>
+    have hc := hd.digits c (List.mem_cons_self ..)
+    simp only [isDigit, Bool.and_eq_true, decide_eq_true_eq] at hc
+    by_cases h0 : c = 48
+    · have := hd.no_leading_zero (by simp [h0])
+      simp only [List.cons.injEq] at this
+      obtain ⟨rfl, rfl⟩ := this
+      rw [← hv]
+      exact .zero
+    · rw [← hv]
+      refine .digits (by
+        simp only [UInt8.le_iff_toNat_le, ← UInt8.toNat_inj] at hc h0 ⊢
+        simp at hc h0 ⊢; omega) hc.2 ?_
+      intro x hx
+      have := hd.digits x (List.mem_cons_of_mem _ hx)
+      simpa [isDigit, ConLeche.Json.IsDigit] using this
 
 end ConLeche.Frontend

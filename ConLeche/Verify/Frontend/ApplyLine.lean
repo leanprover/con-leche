@@ -166,9 +166,6 @@ theorem applyRecord_keeps {st st' : StateD} {r : LineRec} (h : applyRecord st r 
   | header =>
     simp only [applyRecord, pure, Except.pure, Except.ok.injEq, Sum.inl.injEq] at h; subst h
     exact Keeps.refl _
-  | blank =>
-    simp only [applyRecord, pure, Except.pure, Except.ok.injEq, Sum.inl.injEq] at h; subst h
-    exact Keeps.refl _
   | name i r =>
     simp only [applyRecord] at h
     obtain ⟨st₁, hn, h⟩ := exceptBind_ok h

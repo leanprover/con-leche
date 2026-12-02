@@ -737,6 +737,5 @@ theorem allOK_of_good {Γ : WCtx} {T : Tabs} {n : Nat} (hT : GoodTabs Γ T)
   | expr i r => exact hr ▸ htab .e i (by rw [hr]; rfl)
   | decl d => exact hD p hp d hr
   | header => trivial
-  | blank => trivial
 
 end ConLeche.Frontend

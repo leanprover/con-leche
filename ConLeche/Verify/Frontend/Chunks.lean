@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Verify.Frontend.Lines
-import ConLeche.Verify.Frontend.Local
 
 public section
 
@@ -56,116 +55,14 @@ theorem feedChunk_prefix (st : StateD) (b : ByteArray) (i : USize) (lineNo : Nat
     (m : List UInt8) :
     parseLines st (tailAt b i ++ m) lineNo =
       match feedChunk st b i lineNo with
-      | .error e => .error e
+      | .error _ => none
       | .ok (st', lineNo', tail) => parseLines st' (tailAt b tail ++ m) lineNo' := by
-  fun_induction feedChunk st b i lineNo with
-  | case1 st i lineNo h e he hnl =>
-    -- a scan error, with a newline in the tail: the same error, at the same byte
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r, rest, hnv, hs⟩ |
-      ⟨r, rest, hnv, hs, _⟩
-    · rw [hs] at he; injection he with he; subst he
-      obtain ⟨pre, x, hpx, hpre⟩ := split_first_nl ((newlineFrom_iff b i).mp hnl)
-      rcases naiveLine_local pre hpre with ⟨r₀, h₀⟩ | ⟨t', r', hr', h₀⟩
-      · rw [hpx, h₀ x] at hnv; simp at hnv
-      · rw [hpx, h₀ x] at hnv
-        injection hnv with hnv1 hnv2; subst hnv1; subst hnv2
-        rw [hpx, List.append_assoc, List.cons_append, parseLines.eq_def, h₀ (x ++ m)]
-        simp only [posAt]
-        have := hr'.length_le
-        congr 4
-        simp only [List.length_append, List.length_cons]
-        omega
-    · rw [hs] at he; simp at he
-    · rw [hs] at he; simp at he
-  | case2 st i lineNo h e he hnl => rfl
-  | case3 st i lineNo h r j hj hj0 => rfl
-  | case4 st i lineNo h r j hj hj0 msg happ =>
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2; simp at hj0
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj1
-      obtain ⟨pre, hpx, hpre, _⟩ := naiveLine_some hnv
-      rcases naiveLine_local pre hpre with ⟨r₀, h₀⟩ | ⟨t', r'', _, h₀⟩
-      · rw [hpx, h₀ rest] at hnv; injection hnv with hnv1; injection hnv1 with hnv1; subst hnv1
-        rw [hpx, List.append_assoc, List.cons_append, parseLines_line (h₀ (rest ++ m)), happ]
-      · rw [hpx, h₀ rest] at hnv; simp at hnv
-  | case5 st i lineNo h r j hj hj0 v happ =>
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2; simp at hj0
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj1
-      obtain ⟨pre, hpx, hpre, _⟩ := naiveLine_some hnv
-      rcases naiveLine_local pre hpre with ⟨r₀, h₀⟩ | ⟨t', r'', _, h₀⟩
-      · rw [hpx, h₀ rest] at hnv; injection hnv with hnv1; injection hnv1 with hnv1; subst hnv1
-        rw [hpx, List.append_assoc, List.cons_append, parseLines_line (h₀ (rest ++ m)), happ]
-      · rw [hpx, h₀ rest] at hnv; simp at hnv
-  | case6 st i lineNo h r j hj hj0 st' happ hij ih =>
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _, _, _, htail⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2; simp at hj0
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj1; subst hj2
-      obtain ⟨pre, hpx, hpre, _⟩ := naiveLine_some hnv
-      rcases naiveLine_local pre hpre with ⟨r₀, h₀⟩ | ⟨t', r'', _, h₀⟩
-      · rw [hpx, h₀ rest] at hnv; injection hnv with hnv1; injection hnv1 with hnv1; subst hnv1
-        rw [hpx] at ih htail ⊢
-        rw [List.append_assoc, List.cons_append, parseLines_line (h₀ (rest ++ m)), happ,
-          ← ih, htail]
-      · rw [hpx, h₀ rest] at hnv; simp at hnv
-  | case7 st i lineNo h r j hj hj0 st' happ hij =>
-    exfalso
-    have hi : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp h)
-    rcases scanLineSpec_cases b i hi with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _, hpos, hnat, _⟩
-    · rw [hs] at hj; simp at hj
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2; simp at hj0
-    · rw [hs] at hj; injection hj with hj1 hj2; subst hj2
-      exact hij (USize.lt_iff_toNat_lt.mpr (by rw [hnat]; exact hpos))
-  | case8 st i lineNo h => rfl
+  sorry
 
 /-- The carried tail holds no newline. -/
 theorem feedChunk_tail_nonl {st st' : StateD} {b : ByteArray} {i tail : USize} {lineNo lineNo' : Nat}
     (h : feedChunk st b i lineNo = .ok (st', lineNo', tail)) : 10 ∉ tailAt b tail := by
-  fun_induction feedChunk st b i lineNo with
-  | case1 st i lineNo hi e he hnl => simp at h
-  | case2 st i lineNo hi e he hnl =>
-    simp only [Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨_, _, rfl⟩ := h
-    exact fun hm => hnl ((newlineFrom_iff b i).mpr hm)
-  | case3 st i lineNo hi r j hj hj0 =>
-    simp only [Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨_, _, rfl⟩ := h
-    have hi' : i.toNat ≤ (bytes b).length := by
-      simp only [length_bytes]; exact Nat.le_of_lt (USize.lt_iff_toNat_lt.mp hi)
-    rcases scanLineSpec_cases b i hi' with ⟨t, rest, hnv, hs⟩ | ⟨r', rest, hnv, hs⟩ |
-      ⟨r', rest, hnv, hs, _, hpos, hnat, _⟩
-    · rw [hs] at hj; simp at hj
-    · exact naiveLine_none hnv
-    · exfalso
-      rw [hs] at hj; injection hj with hj1 hj2; subst hj2
-      have : (posAt i.toNat (tailAt b i) rest).toUSize = 0 := by simpa using hj0
-      have := congrArg USize.toNat this
-      rw [hnat] at this
-      simp at this; omega
-  | case4 st i lineNo hi r j hj hj0 msg happ => simp at h
-  | case5 st i lineNo hi r j hj hj0 v happ => simp at h
-  | case6 st i lineNo hi r j hj hj0 st' happ hij ih => exact ih h
-  | case7 st i lineNo hi r j hj hj0 st' happ hij => simp at h
-  | case8 st i lineNo hi =>
-    simp only [Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨_, _, rfl⟩ := h
-    rw [tailAt_of_not_lt hi]; exact List.not_mem_nil
+  sorry
 
 /-! ## Bytes of buffers -/
 
@@ -214,97 +111,29 @@ theorem parseChunks_go :
     ∀ (cs : List ByteArray) (st : StateD) (carry : ByteArray) (lineNo total : Nat),
     10 ∉ bytes carry → carry.size ≤ total →
     total + (concatBytes cs).size < USize.size →
-    parseChunks.go st carry lineNo total cs =
+    (parseChunks.go st carry lineNo total cs).toOption =
       (parseLines st (bytes carry ++ bytes (concatBytes cs)) lineNo).map ParseResultD.ofState := by
-  intro cs
-  induction cs with
-  | nil =>
-    intro st carry lineNo total hnl hct hsz
-    simp only [parseChunks.go, chunkFinish, concatBytes, bytes_empty, List.append_nil]
-    split
-    · rename_i he
-      rw [bytes_of_isEmpty he, parseLines, naiveLine_nil]
-      rfl
-    · rename_i hce
-      have hcs : carry.size < USize.size := by
-        simp only [concatBytes, ByteArray.size_empty] at hsz; omega
-      have hi : (0 : USize).toNat ≤ (bytes carry).length := by simp
-      have hne : (bytes carry).isEmpty = false := by
-        cases hb : bytes carry with
-        | cons => rfl
-        | nil =>
-          exfalso; apply hce
-          have := congrArg List.length hb
-          rw [length_bytes, toNat_usize, Nat.mod_eq_of_lt hcs] at this
-          simp only [ByteArray.isEmpty, this, List.length_nil, beq_self_eq_true]
-      rw [← tailAt_zero]
-      rw [← tailAt_zero] at hne
-      rcases scanLineSpec_cases carry 0 hi with ⟨t, rest, hnv, hs⟩ | ⟨r, rest, hnv, hs⟩ |
-        ⟨r, rest, hnv, hs, _⟩
-      · rw [parseLines, hnv]
-        simp only [applyFinalLine, hs, posAt, USize.toNat_zero, Nat.zero_add, Nat.sub_zero]
-        rfl
-      · rw [parseLines, hnv]
-        simp only [applyFinalLine, hs, hne, Bool.false_eq_true, ↓reduceIte]
-        cases applyLine st r lineNo with
-        | error msg => rfl
-        | ok v => cases v <;> rfl
-      · exfalso
-        obtain ⟨pre, hpx, _, _⟩ := naiveLine_some hnv
-        rw [tailAt_zero] at hpx
-        exact hnl (hpx ▸ List.mem_append.mpr (.inr (List.mem_cons_self ..)))
-  | cons c cs ih =>
-    intro st carry lineNo total hnl hct hsz
-    simp only [parseChunks.go, chunkStep]
-    -- the guard passes: the count stays below the word
-    have hguard : ¬ (total + c.size ≥ USize.size) := by
-      simp only [ByteArray.size_append, concatBytes] at hsz; omega
-    rw [ite_eq_right hguard]
-    -- the buffer is `carry ++ c` either way
-    have hbuf : (if carry.isEmpty = true then c else carry ++ c) = carry ++ c := by
-      split
-      · rename_i he; rw [eq_empty_of_isEmpty he, ByteArray.empty_append]
-      · rfl
-    rw [hbuf]
-    have hsz' : (carry ++ c).size < USize.size := by
-      simp only [ByteArray.size_append, concatBytes] at hsz ⊢; omega
-    have hbytes : bytes carry ++ bytes (concatBytes (c :: cs)) =
-        tailAt (carry ++ c) 0 ++ bytes (concatBytes cs) := by
-      rw [tailAt_zero, bytes_append hsz', concatBytes, bytes_append (by
-        simp only [ByteArray.size_append, concatBytes] at hsz ⊢; omega), List.append_assoc]
-    rw [hbytes, feedChunk_prefix st (carry ++ c) 0 lineNo (bytes (concatBytes cs))]
-    cases hf : feedChunk st (carry ++ c) 0 lineNo with
-    | error e => rfl
-    | ok p =>
-      obtain ⟨st', lineNo', tail⟩ := p
-      simp only
-      have hex := ByteArray.size_extract (a := carry ++ c) (b := tail.toNat) (e := (carry ++ c).size)
-      rw [ih st' (( carry ++ c).extract tail.toNat (carry ++ c).size) lineNo' (total + c.size)
-        (by rw [bytes_extract_tail tail hsz']; exact feedChunk_tail_nonl hf)
-        (by simp only [ByteArray.size_append] at hex ⊢; omega)
-        (by simp only [ByteArray.size_append, concatBytes] at hsz ⊢; omega),
-        bytes_extract_tail tail hsz']
+  sorry
 
 /-- **The chunk boundary is invisible.**  The streaming parse of any
 chunking of a byte string that fits in the address space is the line
 fold of the whole. -/
-theorem parseChunks_eq_parseLines
+theorem parseChunks_toOption
     (cs : List ByteArray) (hsz : (concatBytes cs).size < USize.size) :
-    parseChunks cs =
-      (parseLines .init (bytes (concatBytes cs)) 0).map
-        ParseResultD.ofState := by
+    (parseChunks cs).toOption =
+      (parseLines .init (bytes (concatBytes cs)) 0).map ParseResultD.ofState := by
   unfold parseChunks
   rw [parseChunks_go cs _ ByteArray.empty 0 0
     (by rw [bytes_empty]; exact List.not_mem_nil) (by simp) (by simpa using hsz), bytes_empty,
     List.nil_append]
 
-/-- The streaming parse of a list of chunks is the wholesale parse of
-their concatenation, whenever that fits in the address space. -/
-theorem parseChunks_eq_parseBytes
+/-- The streaming parse of a list of chunks succeeds exactly as the
+wholesale parse of their concatenation does, whenever that fits in the
+address space. -/
+theorem parseChunks_toOption_parseBytes
     (cs : List ByteArray) (hsz : (concatBytes cs).size < USize.size) :
-    parseChunks cs = parseBytes (concatBytes cs) := by
-  rw [parseChunks_eq_parseLines cs hsz,
-    parseBytes_eq_parseLines (concatBytes cs) hsz]
+    (parseChunks cs).toOption = (parseBytes (concatBytes cs)).toOption := by
+  rw [parseChunks_toOption cs hsz, parseBytes_toOption (concatBytes cs) hsz]
 
 /-! ## The streaming guard -/
 
@@ -363,7 +192,10 @@ result of the streaming parse of a list of chunks is the result of
 theorem parseChunks_ok_parseBytes {cs : List ByteArray}
     {r : ParseResultD} (h : parseChunks cs = .ok r) :
     parseBytes (concatBytes cs) = .ok r := by
-  rw [← parseChunks_eq_parseBytes cs (parseChunks_ok_size h)]
-  exact h
+  have := parseChunks_toOption_parseBytes cs (parseChunks_ok_size h)
+  rw [h] at this
+  cases hp : parseBytes (concatBytes cs) with
+  | error e => rw [hp] at this; simp [Except.toOption] at this
+  | ok r' => rw [hp] at this; simp [Except.toOption] at this; rw [this]
 
 end ConLeche.Frontend

@@ -940,7 +940,6 @@ theorem round0Go_spec (P : Prior) (c0 : Ctr) (c : Nat) (recs : Array LineRec) :
         | expr i x => exact absurd hr (heq3 i x)
         | decl r => cases t <;> rfl
         | header => cases t <;> rfl
-        | blank => cases t <;> rfl
       have hb' := hb
       cases hr : recs[p] with
       | name i x => exact absurd hr (heq1 i x)
@@ -951,10 +950,6 @@ theorem round0Go_spec (P : Prior) (c0 : Ctr) (c : Nat) (recs : Array LineRec) :
         exact ih (p + 1) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by omega) (by omega)
           ⟨hI.n.skip hp (key _), hI.l.skip hp (key _), hI.e.skip hp (key _), hI.pend.succ⟩ hb'
       | header =>
-        simp only [hr] at hb'
-        exact ih (p + 1) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by omega) (by omega)
-          ⟨hI.n.skip hp (key _), hI.l.skip hp (key _), hI.e.skip hp (key _), hI.pend.succ⟩ hb'
-      | blank =>
         simp only [hr] at hb'
         exact ih (p + 1) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (by omega) (by omega)
           ⟨hI.n.skip hp (key _), hI.l.skip hp (key _), hI.e.skip hp (key _), hI.pend.succ⟩ hb'

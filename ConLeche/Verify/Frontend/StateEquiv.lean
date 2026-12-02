@@ -93,7 +93,6 @@ theorem applyRecord_equiv {a b : StateD} (h : a.Equiv b) (r : LineRec) :
         exact ⟨h.names, h.levels, h.exprs, by simp [pushDecl, h.decls]⟩
       | inr v => simp [bind, Except.bind, pure, Except.pure, ResRel]
   | header => exact h
-  | blank => exact h
 
 theorem applyLine_equiv {a b : StateD} (h : a.Equiv b) (r : LineRec) (n : Nat) :
     ResRel (applyLine a r n) (applyLine b r n) := by
@@ -161,7 +160,7 @@ theorem applyFinalLine_equiv {a b : StateD} (h : a.Equiv b) (buf : ByteArray) (i
     | .ok s, .ok s' => s.Equiv s'
     | _, _ => False := by
   simp only [applyFinalLine]
-  cases scanLineSpec buf i with
+  cases scanLineFwd buf i with
   | err e => rfl
   | ok r j =>
     have := applyLine_equiv h r n

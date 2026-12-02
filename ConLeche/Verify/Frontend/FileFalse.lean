@@ -6,7 +6,6 @@ import ConLeche.Verify.Frontend.Chunks
 public import ConLeche.Verify.Frontend.ApplyLine
 import ConLeche.Verify.Frontend.ThmLine
 import ConLeche.Verify.Frontend.FalseLines
-import ConLeche.Frontend.Scan.Equiv.Kit
 
 public section
 
@@ -29,7 +28,7 @@ for the theorem's own name is not read at all: it is absorbed into the
 part before the theorem line, which may be anything.
 `parseChunks_jsonWithTheoremFalse` then puts the chunks' bytes into
 that shape: the streaming parse is the line fold of the concatenation
-(`parseChunks_eq_parseLines`), and `template_split` cuts the one
+(`parseChunks_toOption`), and `template_split` cuts the one
 interpolated string of the predicate — whose literal chunks fuse each
 newline to the line beside it — back into the five parts and the four
 line templates the line lemmas are stated with.
@@ -118,7 +117,7 @@ theorem parseLines_template {st st' : StateD} {n : Nat}
       (lit s!"\{\"in\":{k},\"str\":\{\"pre\":0,\"str\":\"{name}\"}}" ++ 10 ::
       (b₃ ++ 10 ::
       (lit s!"\{\"thm\":\{\"all\":[{k}],\"levelParams\":[],\"name\":{k},\"type\":{j},\"value\":{v}}}"
-        ++ 10 :: after)))))))) n = .ok st')
+        ++ 10 :: after)))))))) n = some st')
     (h0 : st.names.get? 0 = some .anonymous) :
     ∃ cv vl, cv.type = .const falseName [] ∧ Declaration.thmDecl cv vl ∈ st'.decls := by
   -- the part before
@@ -126,11 +125,9 @@ theorem parseLines_template {st st' : StateD} {n : Nat}
     (Nat.le_refl _) st st' _ n hp
   have K₁ := r₁.keeps
   -- the name entry for `False`
-  rw [parseLines_line (naiveLine_nameFalse i _)] at hp
-  split at hp
-  · exact absurd hp (by simp)
-  · exact absurd hp (by simp)
-  rename_i st₂ h₂
+  rw [parseLines_nl (nl_nameFalse i) (lineRecord_nameFalse i)] at hp
+  obtain ⟨st₂, h₂, hp⟩ := Option.bind_eq_some_iff.mp hp
+  replace h₂ := applyOk_eq_some h₂
   have hi : st₂.names.get? i = some falseName :=
     applyRecord_nameFalse (applyLine_ok h₂) (K₁.names 0 _ h0)
   -- the part between
@@ -138,11 +135,9 @@ theorem parseLines_template {st st' : StateD} {n : Nat}
     (Nat.le_refl _) st₂ st' _ _ hp
   have K₃ := r₃.keeps
   -- the expression entry for the constant `False`
-  rw [parseLines_line (naiveLine_constFalse j i _)] at hp
-  split at hp
-  · exact absurd hp (by simp)
-  · exact absurd hp (by simp)
-  rename_i st₄ h₄
+  rw [parseLines_nl (nl_constFalse j i) (lineRecord_constFalse j i)] at hp
+  obtain ⟨st₄, h₄, hp⟩ := Option.bind_eq_some_iff.mp hp
+  replace h₄ := applyOk_eq_some h₄
   have hj : st₄.exprs.get? j = some (Expr.mkConst falseName []) :=
     applyRecord_constFalse (applyLine_ok h₄) (K₃.names i _ hi)
   -- the two parts and the theorem's name entry between, as one part
@@ -159,11 +154,9 @@ theorem parseLines_template {st st' : StateD} {n : Nat}
   obtain ⟨st₅, n₅, r₅, hp⟩ := parseLines_split _ _ (Nat.le_refl _) st₄ st' _ _ hp
   have K₅ := r₅.keeps
   -- the theorem record
-  rw [parseLines_line (naiveLine_thm k j v _)] at hp
-  split at hp
-  · exact absurd hp (by simp)
-  · exact absurd hp (by simp)
-  rename_i st₆ h₆
+  rw [parseLines_nl (nl_thm k j v) (lineRecord_thm k j v)] at hp
+  obtain ⟨st₆, h₆, hp⟩ := Option.bind_eq_some_iff.mp hp
+  replace h₆ := applyOk_eq_some h₆
   obtain ⟨cv, vl, hty, hmem⟩ := applyRecord_thmFalse (applyLine_ok h₆) (K₅.exprs j _ hj)
   -- the part after
   have K₇ := (parseLines_reach _ _ (Nat.le_refl _) _ _ _ hp).keeps
@@ -177,7 +170,8 @@ theorem parseChunks_jsonWithTheoremFalse {chunks : List ByteArray}
     (hp : parseChunks chunks = .ok r) :
     ∃ cv vl, cv.type = .const falseName [] ∧ Declaration.thmDecl cv vl ∈ r.decls := by
   have hsz := parseChunks_ok_size hp
-  rw [parseChunks_eq_parseLines chunks hsz] at hp
+  have hp' := parseChunks_toOption chunks hsz
+  rw [hp] at hp'
   obtain ⟨before, b₁, b₂, b₃, after, name, i, j, k, v, heq⟩ := h
   -- the bytes: the parts and the four lines, each ended by its newline
   have hb : bytes (concatBytes chunks) = lit before ++ 10 ::
@@ -193,13 +187,13 @@ theorem parseChunks_jsonWithTheoremFalse {chunks : List ByteArray}
     simp only [String.toUTF8_eq_toByteArray, String.toByteArray_append, ByteArray.data_append,
       Array.toList_append, ← lit_eq_toByteArray, lit_append, lit_nl, List.append_assoc,
       List.cons_append, List.nil_append]
-  rw [hb] at hp
+  rw [hb] at hp'
   cases hpl : parseLines .init _ 0 with
-  | error e => rw [hpl] at hp; simp [Except.map] at hp
-  | ok st' =>
-    rw [hpl] at hp
-    simp only [Except.map, Except.ok.injEq] at hp
-    subst hp
+  | none => rw [hpl] at hp'; simp [Except.toOption] at hp'
+  | some st' =>
+    rw [hpl] at hp'
+    simp only [Except.toOption, Option.map_some, Option.some.injEq] at hp'
+    subst hp'
     have h0 : StateD.init.names.get? 0 = some .anonymous := by
       rw [init_names, IdTable.get?_singleton]; rfl
     obtain ⟨cv, vl, hty, hmem⟩ := parseLines_template _ _ _ _ _ i j k v name hpl h0

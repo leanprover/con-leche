@@ -539,18 +539,19 @@ number, or `i` when there is none: a number with no minus, or `-0`.  A
 `natVal` literal is a quoted decimal STRING and not a JSON number, so
 it does not come through here. -/
 def numEnd (b : @& ByteArray) (i : USize) : USize :=
-  let e := numberEnd b i
   if byteAt b i == 45 then
-    if byteAt b (i + 1) == 48 && e == i + 2 then e else i
-  else e
+    if byteAt b (i + 1) == 48 && !isDigit (byteAt b (i + 2)) then i + 2 else i
+  else intEnd b i
 
 /-- The value of the number `[i, e)` that `numEnd` delimited: `0` for
 `-0`, otherwise the digit run's, in a machine word while the run is
 short enough for one, by `Nat` accumulation (which overflows into GMP
 by itself) for a long literal. -/
 def readNatAt (b : @& ByteArray) (i e : USize) : Nat :=
-  if byteAt b i == 45 then 0
-  else if e - i ≤ 18 then (readNat64 b i e 0).toNat else readNat b i 0
+  if e - i ≤ 18 then
+    -- `-0` is the one number of two bytes that is not a digit run
+    if e - i == 2 && byteAt b i == 45 then 0 else (readNat64 b i e 0).toNat
+  else readNat b i 0
 
 /-- Does the string body `[j, e)` contain a backslash? -/
 def hasEscape (b : @& ByteArray) (j e : USize) : Bool :=
@@ -725,7 +726,7 @@ def scanBinderInfo (b : @& ByteArray) (i : USize) : ScanRes BinderInfoRec :=
 closing quote at `ke`: classified in place (`keyAt`), or — when that
 does not know it, which a key written with escapes never is — decoded
 and looked up by its spelling. -/
-def keyOfMember (b : @& ByteArray) (i ke : USize) : Key :=
+@[inline] def keyOfMember (b : @& ByteArray) (i ke : USize) : Key :=
   let k := keyAt b i (ke - (i + 1))
   if k != .kUnknown then k
   else
