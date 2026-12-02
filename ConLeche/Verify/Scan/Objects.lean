@@ -203,11 +203,11 @@ theorem objSpec_member (hfu : fields .kUnknown = none) {b : ByteArray} {i : USiz
   unfold objSpec
   rw [objFrom_true_quote, Json.parseMembers_eq]
   by_cases hk0 : keyEnd b (i + 1) = 0
-  · simp [hk0, keyEnd_zero hk0]
+  · simp [hk0, keyEnd_zero hi hk0]
   have hk0' : (keyEnd b (i + 1) == 0) = false := by simpa using hk0
   simp only [hk0', Bool.false_eq_true, ↓reduceIte]
   obtain ⟨body, hbody, hkm, hsuf, hpos, hke⟩ := member_key rfl hk0
-  obtain ⟨hvi, hvn⟩ := valueAt_spec b i (keyEnd b (i + 1)) hke hpos hsuf
+  obtain ⟨hvi, hvn⟩ := valueAt_spec b i (keyEnd b (i + 1)) hi hke hpos hsuf
   have hps : Json.parseStringRest (lineRest b (i + 1)) =
       (Json.unescape body).map (·, lineRest b (keyEnd b (i + 1) + 1)) := by
     unfold Json.parseStringRest; rw [hbody]
@@ -278,7 +278,7 @@ theorem member_pos {b : ByteArray} {i : USize} (hi : i < b.usize)
     valueAt b i (keyEnd b (i + 1)) = posOf b i (lineRest b (valueAt b i (keyEnd b (i + 1)))) := by
   have hL := lineRest_of_lt hi (by rw [hc]; decide)
   obtain ⟨body, hbody, _, hsuf, hpos, hke⟩ := member_key rfl h0
-  obtain ⟨-, hvn⟩ := valueAt_spec b i (keyEnd b (i + 1)) hke hpos hsuf
+  obtain ⟨-, hvn⟩ := valueAt_spec b i (keyEnd b (i + 1)) hi hke hpos hsuf
   obtain ⟨r₂, -, -, hvs, hvp⟩ := hvn hv
   have h1 : lineRest b (i + 1) <:+ lineRest b i := by rw [hL]; exact List.suffix_cons _ _
   have h2 : i + 1 = posOf b i (lineRest b (i + 1)) := by

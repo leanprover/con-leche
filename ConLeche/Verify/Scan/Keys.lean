@@ -50,7 +50,7 @@ theorem keyEnd_of_strBody {b : ByteArray} {j : USize} {body rest : List UInt8}
   rw [keyEnd_eq_strClose, strClose_eq, hb]
   exact toNat_toUSize (by omega)
 
-theorem keyEnd_zero_of_lt {b : ByteArray} {i : USize} (hi : i < b.usize)
+theorem keyEnd_zero {b : ByteArray} {i : USize} (hi : i < b.usize)
     (h : keyEnd b (i + 1) = 0) :
     Json.parseStringRest (lineRest b (i + 1)) = none := by
   have hstep := usizeStep b i hi
@@ -66,13 +66,6 @@ theorem keyEnd_zero_of_lt {b : ByteArray} {i : USize} (hi : i < b.usize)
     have h00 : (0 : USize).toNat = 0 := by simp
     rw [h, h00, hstep] at hke
     omega
-
-theorem keyEnd_zero {b : ByteArray} {i : USize} (h : keyEnd b (i + 1) = 0) :
-    Json.parseStringRest (lineRest b (i + 1)) = none := by
-  -- FALSE as stated: at `i = -1` the key starts at position `0`, and an
-  -- array `"` there makes `keyEnd b 0 = 0` although the string `""`
-  -- parses.  `keyEnd_zero_of_lt` is the statement under `i < b.usize`.
-  sorry
 
 theorem member_key {b : ByteArray} {i ke : USize} (hke : keyEnd b (i + 1) = ke) (h0 : ke ≠ 0) :
     ∃ body, Json.strBody (lineRest b (i + 1)) = some (body, lineRest b (ke + 1)) ∧
@@ -152,7 +145,7 @@ theorem skipWs_pos (b : ByteArray) (i : USize) :
     skipWs b i = posOf b i (lineRest b (skipWs b i)) := by
   rw [lineRest_skipWs]; exact skipWs_eq b i
 
-theorem valueAt_spec_of_lt (b : ByteArray) (i ke : USize) (hi : i < b.usize)
+theorem valueAt_spec (b : ByteArray) (i ke : USize) (hi : i < b.usize)
     (_hke : (i + 1).toNat ≤ ke.toNat)
     (hk : ke + 1 = posOf b (i + 1) (lineRest b (ke + 1)))
     (hks : lineRest b (ke + 1) <:+ lineRest b (i + 1)) :
@@ -206,20 +199,5 @@ theorem valueAt_spec_of_lt (b : ByteArray) (i ke : USize) (hi : i < b.usize)
     rw [← hLp] at hr
     obtain ⟨_, hc, _⟩ := lineRest_cons hr
     exact h58 hc
-
-theorem valueAt_spec (b : ByteArray) (i ke : USize) (hke : (i + 1).toNat ≤ ke.toNat)
-    (hk : ke + 1 = posOf b (i + 1) (lineRest b (ke + 1)))
-    (hks : lineRest b (ke + 1) <:+ lineRest b (i + 1)) :
-    (valueAt b i ke = i → ∀ r₂, Json.skipWs (lineRest b (ke + 1)) ≠ 0x3A :: r₂) ∧
-    (valueAt b i ke ≠ i → ∃ r₂, Json.skipWs (lineRest b (ke + 1)) = 0x3A :: r₂ ∧
-      Json.skipWs r₂ = lineRest b (valueAt b i ke) ∧
-      lineRest b (valueAt b i ke) <:+ lineRest b (ke + 1) ∧
-      valueAt b i ke = posOf b (ke + 1) (lineRest b (valueAt b i ke))) := by
-  -- FALSE as stated: at `i = -1` (so `i + 1 = 0`) on an array of
-  -- `USize.size - 1` bytes whose key's colon is followed by whitespace to
-  -- the end, `valueAt` is the end of the array, which is `i`, although
-  -- the colon is there.  `valueAt_spec_of_lt` is the statement under
-  -- `i < b.usize`.
-  sorry
 
 end ConLeche.Frontend
