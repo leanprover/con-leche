@@ -24,21 +24,21 @@ open ConLeche (Json)
 /-- The rest of an object's members, read from where a slot loop
 stands: after its `{` (`w`, nothing seen), after a comma (`w`), or
 after a member. -/
-def objFrom (w : Bool) (seen : UInt32) (l : List UInt8) :
+@[expose] def objFrom (w : Bool) (seen : UInt32) (l : List UInt8) :
     Option (List (String × Json) × List UInt8) :=
   if !w then Json.parseAfterMember l
   else if seen == 0 then Json.parseObjectRest l
   else Json.parseMembers (Json.skipWs l)
 
 /-- The rest of an object's members, decoded from a state on. -/
-def decodeRest (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
+@[expose] def decodeRest (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
     (kvs : List (String × Json)) (seen : UInt32) (st : σ) : Option α :=
   match decodeMembers fields kvs seen st with
   | .ok (seen', st') => if (seen' &&& req) != req then none else some (fin st')
   | .error _ => none
 
 /-- The specification of a slot loop standing at the line `l`. -/
-def objSpec (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
+@[expose] def objSpec (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
     (w : Bool) (seen : UInt32) (st : σ) (l : List UInt8) : Option (α × List UInt8) :=
   (objFrom w seen l).bind fun (kvs, r) => (decodeRest fields req fin kvs seen st).map (·, r)
 
@@ -932,6 +932,172 @@ theorem arr_end (hi : ¬ i < b.usize) {e : ScanErr} :
 
 end ListCases
 
+/-! ## Wrappers -/
+
+theorem byteAt_of_lineRest {b : ByteArray} {v : USize} {c : UInt8} {t : List UInt8}
+    (h : lineRest b v = c :: t) : byteAt b v = c := by
+  by_cases hv : v < b.usize
+  · by_cases h10 : b.uget v (usizeInBounds b v hv) = 10
+    · rw [lineRest_nl hv h10] at h; cases h
+    · rw [lineRest_of_lt hv h10] at h
+      simp only [List.cons.injEq] at h
+      unfold byteAt; simp only [hv, ↓reduceDIte, h.1]
+  · rw [lineRest_of_not_lt hv] at h; cases h
+
+theorem byteAt_eq_some {b : ByteArray} {v : USize} {c : UInt8} (h : byteAt b v = c) (hc : c ≠ 0) :
+    ∃ hv : v < b.usize, b.uget v (usizeInBounds b v hv) = c := by
+  unfold byteAt at h
+  split at h
+  · rename_i hv; exact ⟨hv, h⟩
+  · exact absurd h.symm hc
+
+/-- A value's first byte, for a string and an array. -/
+theorem parseValue_head' {l r : List UInt8} {v : Json} (h : Json.parseValue l = some (v, r)) :
+    (∀ s, v = .str s → ∃ t, l = 0x22 :: t) ∧ (∀ xs, v = .arr xs → ∃ t, l = 0x5B :: t) := by
+  obtain ⟨s, rfl, hv⟩ := Json.parseValue_sound h
+  refine ⟨fun str hs => ?_, fun xs hx => ?_⟩
+  · subst hs
+    cases hv with
+    | str hs => cases hs with | mk _ => exact ⟨_, rfl⟩
+  · subst hx
+    cases hv with
+    | emptyArr _ => exact ⟨_, rfl⟩
+    | @arr w₁ s' w₂ xs' _ _ _ => exact ⟨w₁ ++ s' ++ w₂ ++ 0x5D :: r, by simp⟩
+
+theorem parseValue_open_obj (t : List UInt8) :
+    Json.parseValue (0x7B :: t) = (Json.parseObjectRest t).map fun (kvs, r) => (.obj kvs, r) := by
+  rw [Json.parseValue.eq_def]; simp
+
+theorem parseValue_open_arr (t : List UInt8) :
+    Json.parseValue (0x5B :: t) = (Json.parseArrayRest t).map fun (xs, r) => (.arr xs, r) := by
+  rw [Json.parseValue.eq_def]; simp
+
+theorem parseValue_open_str (t : List UInt8) :
+    Json.parseValue (0x22 :: t) = (Json.parseStringRest t).map fun (s, r) => (.str s, r) := by
+  rw [Json.parseValue.eq_def]; simp
+
+theorem decodeObject_toOption_obj (fields : Key → Option (Field σ)) (req : UInt32) (init : σ)
+    (fin : σ → α) (kvs : List (String × Json)) :
+    (decodeObject fields req init fin (.obj kvs)).toOption = decodeRest fields req fin kvs 0 init := by
+  unfold decodeObject decodeRest
+  cases hd : decodeMembers fields kvs 0 init with
+  | error e => simp only [bind, Except.bind, hd]; rfl
+  | ok p =>
+    obtain ⟨seen, st⟩ := p
+    simp only [bind, Except.bind, hd]
+    by_cases h : ((seen &&& req) != req) = true
+    · simp only [h, ↓reduceIte]; rfl
+    · simp only [h, Bool.false_eq_true, ↓reduceIte]; rfl
+
+theorem decodeObject_toOption_nonobj (fields : Key → Option (Field σ)) (req : UInt32) (init : σ)
+    (fin : σ → α) (j : Json) (hj : ∀ kvs, j ≠ .obj kvs) :
+    (decodeObject fields req init fin j).toOption = none := by
+  cases j with
+  | obj kvs => exact absurd rfl (hj kvs)
+  | _ => rfl
+
+theorem objSpec_open (fields : Key → Option (Field σ)) (req : UInt32) (init : σ) (fin : σ → α)
+    (t : List UInt8) :
+    objSpec fields req fin true 0 init t =
+      valueSpec (fun j => (decodeObject fields req init fin j).toOption) (0x7B :: t) := by
+  unfold objSpec valueSpec objFrom
+  rw [parseValue_open_obj]
+  cases Json.parseObjectRest t with
+  | none => rfl
+  | some p =>
+    obtain ⟨kvs, r⟩ := p
+    simp [decodeObject_toOption_obj]
+
+/-- An object reader: `{`, then its slot loop. -/
+theorem objWrap_agrees {fields : Key → Option (Field σ)} {req : UInt32} {init : σ} {fin : σ → α}
+    {b : ByteArray} {v : USize} {L : ScanRes α}
+    (hL : Agrees b (v + 1) L (objSpec fields req fin true 0 init (lineRest b (v + 1)))) (e : ScanErr) :
+    Agrees b v (if byteAt b v == 123 then L else .err e)
+      (valueSpec (fun j => (decodeObject fields req init fin j).toOption) (lineRest b v)) := by
+  by_cases h : byteAt b v = 123
+  · obtain ⟨hv, hc⟩ := byteAt_eq_some h (by decide)
+    have hc10 : b.uget v (usizeInBounds b v hv) ≠ 10 := by rw [hc]; decide
+    simp only [h, BEq.rfl, ↓reduceIte]
+    rw [lineRest_of_lt hv hc10, hc, ← objSpec_open]
+    exact hL.step hv hc10
+  · have h' : (byteAt b v == 123) = false := by simpa using h
+    simp only [h', Bool.false_eq_true, ↓reduceIte]
+    apply agrees_none
+    unfold valueSpec
+    cases hp : Json.parseValue (lineRest b v) with
+    | none => rfl
+    | some p =>
+      obtain ⟨j, r⟩ := p
+      simp only [Option.bind_some]
+      rw [decodeObject_toOption_nonobj]
+      · rfl
+      · intro kvs hk
+        obtain ⟨t, ht⟩ := (parseValue_head hp).2 kvs hk
+        exact h (byteAt_of_lineRest ht)
+
+/-! ## List wrappers -/
+
+/-- A list of items, each read by `D`. -/
+def listD (D : Json → Option β) : Json → Option (List β)
+  | .arr xs => xs.mapM D
+  | _ => none
+
+theorem natList_eq_listD : Json.natList? = listD Json.nat? := by
+  funext j; cases j <;> rfl
+
+theorem mapM_toOption (item : Json → Except DecodeErr α) (xs : List Json) :
+    (xs.mapM item).toOption = xs.mapM (fun j => (item j).toOption) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.mapM_cons]
+    cases hx : item x with
+    | error e => rfl
+    | ok y =>
+      simp only [Except.toOption, bind, Except.bind] at ih ⊢
+      cases hm : xs.mapM item with
+      | error e => rw [hm] at ih; simp only at ih; rw [← ih]; rfl
+      | ok ys => rw [hm] at ih; simp only at ih; rw [← ih]; rfl
+
+theorem decodeList_eq_listD (item : Json → Except DecodeErr α) :
+    decodeList item = listD (fun j => (item j).toOption) := by
+  funext j; cases j <;> simp [decodeList, listD, mapM_toOption]
+
+theorem arrSpec_open (D : Json → Option β) (t : List UInt8) :
+    arrSpec D true [] t = valueSpec (listD D) (0x5B :: t) := by
+  unfold arrSpec valueSpec arrFrom
+  rw [parseValue_open_arr]
+  cases Json.parseArrayRest t with
+  | none => rfl
+  | some p =>
+    obtain ⟨xs, r⟩ := p
+    simp [listD]
+
+theorem listWrap_agrees {D : Json → Option β} {b : ByteArray} {v : USize} {L : ScanRes (List β)}
+    (hL : Agrees b (v + 1) L (arrSpec D true [] (lineRest b (v + 1)))) (e : ScanErr) :
+    Agrees b v (if byteAt b v == 91 then L else .err e) (valueSpec (listD D) (lineRest b v)) := by
+  by_cases h : byteAt b v = 91
+  · obtain ⟨hv, hc⟩ := byteAt_eq_some h (by decide)
+    have hc10 : b.uget v (usizeInBounds b v hv) ≠ 10 := by rw [hc]; decide
+    simp only [h, BEq.rfl, ↓reduceIte]
+    rw [lineRest_of_lt hv hc10, hc, ← arrSpec_open]
+    exact hL.step hv hc10
+  · have h' : (byteAt b v == 91) = false := by simpa using h
+    simp only [h', Bool.false_eq_true, ↓reduceIte]
+    apply agrees_none
+    unfold valueSpec
+    cases hp : Json.parseValue (lineRest b v) with
+    | none => rfl
+    | some p =>
+      obtain ⟨j, r⟩ := p
+      simp only [Option.bind_some]
+      cases j with
+      | arr xs =>
+        obtain ⟨t, ht⟩ := (parseValue_head' hp).2 xs rfl
+        exact absurd (byteAt_of_lineRest ht) h
+      | _ => rfl
+
+
 theorem scanNatListLoop_agrees (b : ByteArray) (i : USize) (acc : List Nat) (w : Bool)
     (hacc : w = false → acc ≠ []) :
     Agrees b i (scanNatListLoop b i acc w) (arrSpec Json.nat? w acc (lineRest b i)) := by
@@ -954,11 +1120,343 @@ theorem scanNatListLoop_agrees (b : ByteArray) (i : USize) (acc : List Nat) (w :
 
 theorem scanNatList_agrees' (b : ByteArray) (v : USize) :
     Agrees b v (scanNatList b v) (valueSpec Json.natList? (lineRest b v)) := by
-  sorry
+  rw [natList_eq_listD]
+  exact listWrap_agrees (scanNatListLoop_agrees b (v + 1) [] true (fun h => absurd h (by decide))) _
+
+/-! ## `hints` -/
+
+theorem matchLit_prefix {b : ByteArray} {i : USize} {lit : ByteArray} {k : USize}
+    (h : matchLit b i lit k = true) : tailAt lit k <+: tailAt b i := by
+  fun_induction matchLit b i lit k with
+  | case1 i k hk hi ih =>
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    rw [tailAt_of_lt hk, tailAt_of_lt hi, h.1]
+    exact List.prefix_cons_inj _ |>.mpr (ih h.2)
+  | case2 i k hk hi => cases h
+  | case3 i k hk => rw [tailAt_of_not_lt hk]; exact List.nil_prefix
+
+theorem lineRest_quoted_lit {b : ByteArray} {v : USize} {lit : ByteArray} {P : List UInt8}
+    (h34 : byteAt b v = 34) (hm : matchLit b (v + 1) lit 0 = true) (hP : tailAt lit 0 = P)
+    (h10 : ∀ x ∈ P, x ≠ 10) : ∃ X, lineRest b v = (34 :: P) ++ X := by
+  obtain ⟨hv, hc⟩ := byteAt_eq_some h34 (by decide)
+  obtain ⟨T, hT⟩ := matchLit_prefix hm
+  rw [hP] at hT
+  refine ⟨T.takeWhile (· != 10), ?_⟩
+  unfold lineRest
+  rw [tailAt_of_lt hv, hc, ← hT, List.cons_append, List.takeWhile_cons_of_pos (by decide),
+    List.takeWhile_append_of_pos (fun x hx => by simpa using h10 x hx)]
+
+theorem toUSize_add (v : USize) (n : Nat) : (v.toNat + n).toUSize = v + n.toUSize := by
+  apply USize.toNat_inj.mp
+  simp [Nat.toUSize, USize.toNat_add, USize.toNat_ofNat']
+
+theorem agrees_prefix {b : ByteArray} {v : USize} {P X : List UInt8} (hL : lineRest b v = P ++ X)
+    {x : β} : Agrees b v (.ok x (v + P.length.toUSize)) (some (x, X)) := by
+  refine ⟨rfl, ⟨P, hL.symm⟩, ?_⟩
+  unfold posOf
+  rw [hL, List.length_append, Nat.add_sub_cancel, toUSize_add]
+
+theorem parseStringRest_lit {P : List UInt8} {s : String} (hP : Json.strBody (P ++ [34]) = some (P, []))
+    (hu : Json.unescape P = some s) (X : List UInt8) :
+    Json.parseStringRest (P ++ 34 :: X) = some (s, X) := by
+  obtain ⟨-, hok⟩ := Json.strBody_sound hP
+  unfold Json.parseStringRest
+  rw [Json.strBody_complete hok X]; simp only [hu]; rfl
+
+
+/-- `{"regular": n}`, as an object kind of one required key. -/
+def hintFields : Key → Option (Field (Option Nat))
+  | .kRegular => some (.of 1 Json.nat? fun n _ => some n)
+  | _ => none
+
+def hintFin (o : Option Nat) : HintsRec := .regular (o.getD 0)
+
+theorem hintFields_ne {K : Key} (h : K ≠ .kRegular) : hintFields K = none := by
+  unfold hintFields; split
+  · exact absurd rfl h
+  · rfl
+
+theorem hints_obj (kvs : List (String × Json)) :
+    Json.hints? (.obj kvs) = decodeRest hintFields 1 hintFin kvs 0 none := by
+  have h0 : ((0 : UInt32) &&& 1 != 0) = false := by decide
+  have h1 : ((0 : UInt32) ||| 1) = 1 := by decide
+  have h2 : ((1 : UInt32) &&& 1 != 0) = true := by decide
+  match kvs with
+  | [] => rfl
+  | [(k, v)] =>
+    rw [decodeRest_cons]
+    unfold Json.hints?
+    by_cases hk : Key.ofString k = .kRegular
+    · simp only [hk, BEq.rfl, ↓reduceIte, hintFields, Field.of, h0, Bool.false_eq_true, h1]
+      cases v.nat? with
+      | none => rfl
+      | some n => simp [decodeRest, decodeMembers, hintFin]
+    · have : (Key.ofString k == .kRegular) = false := by simpa using hk
+      simp only [this, Bool.false_eq_true, ↓reduceIte, hintFields_ne hk]
+  | (k, v) :: (k₂, v₂) :: rest =>
+    rw [decodeRest_cons]
+    by_cases hk : Key.ofString k = .kRegular
+    · simp only [hk, hintFields, Field.of, h0, Bool.false_eq_true, ↓reduceIte, h1]
+      cases v.nat? with
+      | none => rfl
+      | some n =>
+        simp only [Option.map_some, Option.bind_some]
+        rw [decodeRest_cons]
+        by_cases hk₂ : Key.ofString k₂ = .kRegular
+        · simp only [hk₂, hintFields, Field.of, h2, ↓reduceIte]; rfl
+        · simp only [hintFields_ne hk₂]; rfl
+    · simp only [hintFields_ne hk]; rfl
+
+theorem skipWs_skipWs (l : List UInt8) : Json.skipWs (Json.skipWs l) = Json.skipWs l :=
+  Json.skipWs_of_noWsHead (Json.noWsHead_skipWs l)
+
+theorem objSpec_skipWs (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α) (w : Bool)
+    (seen : UInt32) (st : σ) (l : List UInt8) :
+    objSpec fields req fin w seen st (Json.skipWs l) = objSpec fields req fin w seen st l := by
+  unfold objSpec objFrom
+  rw [parseAfterMember_eq, parseAfterMember_eq, parseObjectRest_eq, parseObjectRest_eq,
+    skipWs_skipWs]
+
+theorem parseMembers_ne_nil {l r : List UInt8} {kvs : List (String × Json)}
+    (h : Json.parseMembers l = some (kvs, r)) : ∃ k v kvs', kvs = (k, v) :: kvs' := by
+  rw [Json.parseMembers.eq_def] at h
+  split at h
+  · split at h
+    · cases h
+    · split at h
+      · split at h
+        · cases h
+        · split at h
+          · simp only [Option.map_eq_some_iff] at h
+            obtain ⟨⟨kvs', r'⟩, -, he⟩ := h
+            cases he
+            exact ⟨_, _, _, rfl⟩
+          · cases h
+      · cases h
+  · cases h
+
+/-- After a member, another member of `hints` is a duplicate or unknown. -/
+theorem objSpec_hint_full (st : Option Nat) (l : List UInt8) :
+    objSpec hintFields 1 hintFin true 1 st l = none := by
+  unfold objSpec objFrom
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  have : ((1 : UInt32) == 0) = false := by decide
+  simp only [this, Bool.false_eq_true, ↓reduceIte]
+  cases hp : Json.parseMembers (Json.skipWs l) with
+  | none => rfl
+  | some p =>
+    obtain ⟨kvs, r⟩ := p
+    obtain ⟨k, v, kvs', rfl⟩ := parseMembers_ne_nil hp
+    simp only [Option.bind_some]
+    rw [decodeRest_cons]
+    by_cases hk : Key.ofString k = .kRegular
+    · simp only [hk, hintFields]; rfl
+    · simp only [hintFields_ne hk]; rfl
+
+theorem agrees_skipWs {b : ByteArray} {i : USize} {res : ScanRes α} {S : List UInt8 → Option (α × List UInt8)}
+    (hS : S (lineRest b i) = S (Json.skipWs (lineRest b i)))
+    (h : Agrees b (skipWs b i) res (S (lineRest b (skipWs b i)))) :
+    Agrees b i res (S (lineRest b i)) := by
+  rw [hS, ← lineRest_skipWs]
+  refine h.shift (by rw [lineRest_skipWs]; exact skipWs_suffix b i) ?_
+  rw [lineRest_skipWs]; exact skipWs_eq b i
+
+theorem not_isWs_skipWs {b : ByteArray} {q : USize} (hq : q < b.usize)
+    (hs : lineRest b q = Json.skipWs l) : ¬ isWs (b.uget q (usizeInBounds b q hq)) = true := by
+  intro hws
+  have h10 : b.uget q (usizeInBounds b q hq) ≠ 10 := by
+    intro h; rw [h] at hws; simp [isWs] at hws
+  have := skipWs_skipWs l
+  rw [← hs, lineRest_of_lt hq h10, skipWs_cons_ws hws] at this
+  have h1 := congrArg List.length this
+  have h2 := Json.skipWs_length (lineRest b (q + 1))
+  simp only [List.length_cons] at h1
+  omega
+
+/-- The tail of `{"regular": n}`: the closing brace. -/
+theorem hint_tail (b : ByteArray) (e : USize) (n : Nat) :
+    Agrees b e (if byteAt b (skipWs b e) == 125 then .ok (HintsRec.regular n) (skipWs b e + 1)
+        else .err ⟨(skipWs b e).toNat, .expectedComma⟩)
+      (objSpec hintFields 1 hintFin false (0 ||| 1) (some n) (lineRest b e)) := by
+  refine agrees_skipWs (S := objSpec hintFields 1 hintFin false (0 ||| 1) (some n))
+    (objSpec_skipWs _ _ _ _ _ _ _).symm ?_
+  generalize hq : skipWs b e = q
+  have hs : lineRest b q = Json.skipWs (lineRest b e) := by rw [← hq, lineRest_skipWs]
+  by_cases hqi : q < b.usize
+  · have hws := not_isWs_skipWs hqi hs
+    by_cases h125 : (b.uget q (usizeInBounds b q hqi) == 125) = true
+    · have hb : byteAt b q = 125 := by unfold byteAt; simp only [hqi, ↓reduceDIte]; simpa using h125
+      simp only [hb, BEq.rfl, ↓reduceIte]
+      exact obj_close_ok hqi h125 (by decide) (by decide) rfl
+    · have hb : (byteAt b q == 125) = false := by
+        unfold byteAt; simp only [hqi, ↓reduceDIte]; simpa using h125
+      simp only [hb, Bool.false_eq_true, ↓reduceIte]
+      by_cases h44 : (b.uget q (usizeInBounds b q hqi) == 44) = true
+      · exact obj_comma hqi h44 (by decide) (fun _ => by decide)
+          (agrees_none (objSpec_hint_full _ _))
+      · by_cases h34 : (b.uget q (usizeInBounds b q hqi) == 34) = true
+        · exact obj_quote_notwant hqi h34 rfl
+        · exact obj_other hqi hws h125 h44 h34
+  · have hb : byteAt b q = 0 := by unfold byteAt; simp only [hqi, ↓reduceDIte]
+    simp only [hb]
+    exact obj_end hqi
+
+
+theorem hints_lit {b : ByteArray} {v : USize} {lit : ByteArray} {P : List UInt8} {s : String}
+    {h : HintsRec} (h34 : byteAt b v = 34) (hm : matchLit b (v + 1) lit 0 = true)
+    (hP : tailAt lit 0 = P ++ [34]) (h10 : ∀ x ∈ P ++ [34], x ≠ 10)
+    (hb : Json.strBody (P ++ [34]) = some (P, [])) (hu : Json.unescape P = some s)
+    (hh : HintsRec.ofString? s = some h) :
+    Agrees b v (.ok h (v + ((P ++ [34]).length + 1).toUSize))
+      ((strSpec (lineRest b v)).bind fun (s, r) => (HintsRec.ofString? s).map (·, r)) := by
+  obtain ⟨X, hX⟩ := lineRest_quoted_lit h34 hm hP h10
+  have hs : strSpec (lineRest b v) = some (s, X) := by
+    rw [hX]
+    show Json.parseStringRest ((P ++ [34]) ++ X) = _
+    rw [List.append_assoc, List.singleton_append]
+    exact parseStringRest_lit hb hu X
+  rw [hs]
+  simp only [Option.bind_some, hh, Option.map_some]
+  exact agrees_prefix hX
+
+theorem tail_abbrev : tailAt "abbrev\"".toUTF8 0 = [97, 98, 98, 114, 101, 118] ++ [34] := by
+  have h7 : "abbrev\"".toByteArray.size = 7 := rfl
+  have := USize.le_size
+  rw [tailAt_zero_of_size_lt (by rw [String.toUTF8_eq_toByteArray, h7]; omega),
+    String.toUTF8_eq_toByteArray]
+  rfl
+
+theorem tail_opaque : tailAt "opaque\"".toUTF8 0 = [111, 112, 97, 113, 117, 101] ++ [34] := by
+  have h7 : "opaque\"".toByteArray.size = 7 := rfl
+  have := USize.le_size
+  rw [tailAt_zero_of_size_lt (by rw [String.toUTF8_eq_toByteArray, h7]; omega),
+    String.toUTF8_eq_toByteArray]
+  rfl
+
+theorem unescape_plain {P : List UInt8} (hp : P ≠ []) (hp5 : ∀ b ∈ P, b ≠ 0x5C) {s : String}
+    (hs : String.fromUTF8? ⟨⟨P⟩⟩ = some s) : Json.unescape P = some s := by
+  rw [show P = P ++ [] from (List.append_nil P).symm, Json.unescape_run hp hp5 (by simp), hs]
+  rw [Json.unescape.eq_def]
+  simp
 
 theorem scanHints_agrees' (b : ByteArray) (v : USize) :
     Agrees b v (scanHints b v) (valueSpec Json.hints? (lineRest b v)) := by
-  sorry
+  unfold scanHints
+  by_cases h34 : byteAt b v = 34
+  · simp only [h34, BEq.rfl, ↓reduceIte]
+    obtain ⟨hv, hc⟩ := byteAt_eq_some h34 (by decide)
+    have hL := lineRest_of_lt hv (by rw [hc]; decide)
+    rw [hc] at hL
+    have hspec : valueSpec Json.hints? (lineRest b v) =
+        (strSpec (lineRest b v)).bind fun (s, r) => (HintsRec.ofString? s).map (·, r) := by
+      rw [hL]; unfold valueSpec strSpec; rw [parseValue_open_str]
+      simp only
+      cases Json.parseStringRest (lineRest b (v + 1)) with
+      | none => rfl
+      | some p => obtain ⟨s, r⟩ := p; rfl
+    rw [hspec]
+    by_cases ha : matchLit b (v + 1) "abbrev\"".toUTF8 0 = true
+    · simp only [ha, ↓reduceIte]
+      exact hints_lit h34 ha tail_abbrev (by decide) (by simp [Json.strBody])
+        (unescape_plain (by simp) (by decide) rfl) rfl
+    · simp only [ha, Bool.false_eq_true, ↓reduceIte]
+      by_cases ho : matchLit b (v + 1) "opaque\"".toUTF8 0 = true
+      · simp only [ho, ↓reduceIte]
+        exact hints_lit h34 ho tail_opaque (by decide) (by simp [Json.strBody])
+          (unescape_plain (by simp) (by decide) rfl) rfl
+      · simp only [ho, Bool.false_eq_true, ↓reduceIte]
+        have hS := scanString_agrees b v
+        split
+        · rename_i err hr
+          rw [hr] at hS
+          apply agrees_none
+          rw [hS.err_inv]; rfl
+        · rename_i x e hr
+          rw [hr] at hS
+          obtain ⟨r, hs, hrs, hep⟩ := hS.ok_inv
+          rw [hs]
+          simp only [Option.bind_some]
+          split
+          · rename_i y hy
+            simp only [hy, Option.map_some]
+            exact ⟨rfl, hrs, hep⟩
+          · rename_i hy
+            simp only [hy, Option.map_none]
+            trivial
+  · have h34' : (byteAt b v == 34) = false := by simpa using h34
+    simp only [h34', Bool.false_eq_true, ↓reduceIte]
+    by_cases h123 : byteAt b v = 123
+    · simp only [h123, BEq.rfl, ↓reduceIte]
+      obtain ⟨hv, hc⟩ := byteAt_eq_some h123 (by decide)
+      have hc10 : b.uget v (usizeInBounds b v hv) ≠ 10 := by rw [hc]; decide
+      have hfu : hintFields .kUnknown = none := rfl
+      have hspec : valueSpec Json.hints? (lineRest b v) =
+          objSpec hintFields 1 hintFin true 0 none (lineRest b (v + 1)) := by
+        rw [lineRest_of_lt hv hc10, hc]; unfold valueSpec objSpec objFrom; rw [parseValue_open_obj]
+        cases Json.parseObjectRest (lineRest b (v + 1)) with
+        | none => rfl
+        | some p => obtain ⟨kvs, r⟩ := p; simp [hints_obj]
+      rw [hspec]
+      refine Agrees.step hv hc10 ?_
+      refine agrees_skipWs (S := objSpec hintFields 1 hintFin true 0 none)
+        (objSpec_skipWs _ _ _ _ _ _ _).symm ?_
+      generalize hp : skipWs b (v + 1) = p
+      have hs : lineRest b p = Json.skipWs (lineRest b (v + 1)) := by rw [← hp, lineRest_skipWs]
+      by_cases hpi : p < b.usize
+      · have hws := not_isWs_skipWs hpi hs
+        by_cases hb34 : (b.uget p (usizeInBounds b p hpi) == 34) = true
+        · have hb : byteAt b p = 34 := by
+            unfold byteAt; simp only [hpi, ↓reduceDIte]; simpa using hb34
+          simp only [hb, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+          by_cases hke : (keyEnd b (p + 1) == 0) = true
+          · simp only [hke, ↓reduceIte]
+            exact obj_nokey hfu hpi hb34 (by decide) (.inl hke)
+          · simp only [hke, Bool.false_eq_true, ↓reduceIte]
+            by_cases hk : keyOfMember b p (keyEnd b (p + 1)) = .kRegular
+            · simp only [hk]
+              by_cases hvv : (valueAt b p (keyEnd b (p + 1)) == p) = true
+              · simp only [hvv, ↓reduceIte]
+                exact obj_nokey hfu hpi hb34 (by decide) (.inr hvv)
+              · simp only [hvv, Bool.false_eq_true, ↓reduceIte]
+                by_cases he : (numEnd b (valueAt b p (keyEnd b (p + 1))) ==
+                    valueAt b p (keyEnd b (p + 1))) = true
+                · simp only [he, ↓reduceIte]
+                  exact obj_read_err hfu hpi hb34 (by decide) hke hvv hk rfl (natRes_agrees b _)
+                    (natRes_err he)
+                · simp only [he, Bool.false_eq_true, ↓reduceIte]
+                  exact obj_read_ok hfu hpi hb34 (by decide) hke hvv hk rfl (by decide)
+                    (natRes_agrees b _) (natRes_ok he) (hint_tail b _ _) rfl
+            · split
+              · rename_i hk'; exact absurd hk' hk
+              · exact obj_unknown hfu hpi hb34 (by decide) (hintFields_ne hk)
+        · have hb : (byteAt b p != 34) = true := by
+            unfold byteAt; simp only [hpi, ↓reduceDIte]; simpa using hb34
+          simp only [hb, ↓reduceIte]
+          by_cases h125 : (b.uget p (usizeInBounds b p hpi) == 125) = true
+          · exact obj_close_err hpi h125 hws (.inr (by decide))
+          · by_cases h44 : (b.uget p (usizeInBounds b p hpi) == 44) = true
+            · exact obj_comma_err hpi h44 rfl
+            · exact obj_other hpi hws h125 h44 hb34
+      · have hb : byteAt b p = 0 := by unfold byteAt; simp only [hpi, ↓reduceDIte]
+        simp only [hb]
+        exact obj_end hpi
+    · have h123' : (byteAt b v == 123) = false := by simpa using h123
+      simp only [h123', Bool.false_eq_true, ↓reduceIte]
+      apply agrees_none
+      unfold valueSpec
+      cases hp : Json.parseValue (lineRest b v) with
+      | none => rfl
+      | some p =>
+        obtain ⟨j, r⟩ := p
+        simp only [Option.bind_some]
+        cases j with
+        | str s =>
+          obtain ⟨t, ht⟩ := (parseValue_head' hp).1 s rfl
+          exact absurd (byteAt_of_lineRest ht) h34
+        | obj kvs =>
+          obtain ⟨t, ht⟩ := (parseValue_head hp).2 kvs rfl
+          exact absurd (byteAt_of_lineRest ht) h123
+        | _ => rfl
 
 theorem scanStrNameLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (pre : Nat) (s : String) (hw : w = false → seen ≠ 0) :
@@ -1410,9 +1908,38 @@ theorem scanRuleLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt3
   case case23 i w seen ct nf rhs h c hws h125 h44 h34 => exact obj_other h hws h125 h44 h34
   case case24 i w seen ct nf rhs h => exact obj_end h
 
+theorem scanRule_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanRule b v) (valueSpec (fun j => (decodeRule j).toOption) (lineRest b v)) :=
+  objWrap_agrees (scanRuleLoop_agrees b (v + 1) true 0 0 0 0 (fun h => absurd h (by decide))) _
+
+theorem scanRuleListLoop_agrees (b : ByteArray) (i : USize) (acc : List RuleRec) (w : Bool)
+    (hacc : w = false → acc ≠ []) :
+    Agrees b i (scanRuleListLoop b i acc w)
+      (arrSpec (fun j => (decodeRule j).toOption) w acc (lineRest b i)) := by
+  fun_induction scanRuleListLoop b i acc w
+  case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
+  case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
+  case case3 i acc w h c hws h93 hok => exact arr_close h h93 hok
+  case case4 i acc h c hws h93 h44 => exact arr_comma_err h h44 rfl
+  case case5 i acc w h c hws h93 h44 hw ih =>
+    exact arr_comma h h44 hw hacc (ih (fun h => absurd h (by decide)))
+  case case6 i acc w h c hws h93 h44 hd hnw => exact arr_item_notwant h hws h93 h44 hnw
+  case case7 i acc w h c hws h93 h44 hd hnw err hres =>
+    exact arr_item_err h hws h93 hnw (scanRule_agrees b i) hres
+  case case8 i acc w h c hws h93 h44 hd hnw x e hres hj ih =>
+    exact arr_item_ok h hws h93 hnw (scanRule_agrees b i) hres (ih (fun _ => by simp))
+  case case9 i acc w h c hws h93 h44 hd hnw x e hres hj =>
+    exact absurd (arr_item_progress (scanRule_agrees b i) hres) hj
+  case case10 i acc w h c hws h93 h44 hd =>
+    exact arr_other h hws h93 h44
+      (obj_other_head h hd decodeRule (decodeObject_toOption_nonobj _ _ _ _))
+  case case11 i acc w h => exact arr_end h
+
 theorem scanRules_agrees' (b : ByteArray) (v : USize) :
     Agrees b v (scanRules b v) (valueSpec (decodeList decodeRule) (lineRest b v)) := by
-  sorry
+  rw [decodeList_eq_listD]
+  exact listWrap_agrees (scanRuleListLoop_agrees b (v + 1) [] true (fun h => absurd h (by decide))) _
+
 
 theorem scanIndRecLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (isUns : Bool) (kf : Bool) (lps : List Nat) (nm : Nat) (nIdx : Nat) (nMin : Nat) (nMot : Nat) (nP : Nat) (rules : List RuleRec) (ty : Nat) (al : List Nat) (hw : w = false → seen ≠ 0) :
@@ -1753,17 +2280,104 @@ theorem scanIndCtorLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
   case case43 i w seen isUns lps nm nF nP ty ci ind h c hws h125 h44 h34 => exact obj_other h hws h125 h44 h34
   case case44 i w seen isUns lps nm nF nP ty ci ind h => exact obj_end h
 
+theorem scanIndRec_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanIndRec b v) (valueSpec (fun j => (decodeIndRec j).toOption) (lineRest b v)) :=
+  objWrap_agrees (scanIndRecLoop_agrees b (v + 1) true 0 false false [] 0 0 0 0 0 [] 0 [] (fun h => absurd h (by decide))) _
+
+theorem scanIndRecListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndRecRec) (w : Bool)
+    (hacc : w = false → acc ≠ []) :
+    Agrees b i (scanIndRecListLoop b i acc w)
+      (arrSpec (fun j => (decodeIndRec j).toOption) w acc (lineRest b i)) := by
+  fun_induction scanIndRecListLoop b i acc w
+  case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
+  case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
+  case case3 i acc w h c hws h93 hok => exact arr_close h h93 hok
+  case case4 i acc h c hws h93 h44 => exact arr_comma_err h h44 rfl
+  case case5 i acc w h c hws h93 h44 hw ih =>
+    exact arr_comma h h44 hw hacc (ih (fun h => absurd h (by decide)))
+  case case6 i acc w h c hws h93 h44 hd hnw => exact arr_item_notwant h hws h93 h44 hnw
+  case case7 i acc w h c hws h93 h44 hd hnw err hres =>
+    exact arr_item_err h hws h93 hnw (scanIndRec_agrees b i) hres
+  case case8 i acc w h c hws h93 h44 hd hnw x e hres hj ih =>
+    exact arr_item_ok h hws h93 hnw (scanIndRec_agrees b i) hres (ih (fun _ => by simp))
+  case case9 i acc w h c hws h93 h44 hd hnw x e hres hj =>
+    exact absurd (arr_item_progress (scanIndRec_agrees b i) hres) hj
+  case case10 i acc w h c hws h93 h44 hd =>
+    exact arr_other h hws h93 h44
+      (obj_other_head h hd decodeIndRec (decodeObject_toOption_nonobj _ _ _ _))
+  case case11 i acc w h => exact arr_end h
+
 theorem scanIndRecs_agrees' (b : ByteArray) (v : USize) :
     Agrees b v (scanIndRecs b v) (valueSpec (decodeList decodeIndRec) (lineRest b v)) := by
-  sorry
+  rw [decodeList_eq_listD]
+  exact listWrap_agrees (scanIndRecListLoop_agrees b (v + 1) [] true (fun h => absurd h (by decide))) _
+
+
+theorem scanIndType_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanIndType b v) (valueSpec (fun j => (decodeIndType j).toOption) (lineRest b v)) :=
+  objWrap_agrees (scanIndTypeLoop_agrees b (v + 1) true 0 [] false false false [] 0 0 0 0 0 [] (fun h => absurd h (by decide))) _
+
+theorem scanIndTypeListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndTypeRec) (w : Bool)
+    (hacc : w = false → acc ≠ []) :
+    Agrees b i (scanIndTypeListLoop b i acc w)
+      (arrSpec (fun j => (decodeIndType j).toOption) w acc (lineRest b i)) := by
+  fun_induction scanIndTypeListLoop b i acc w
+  case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
+  case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
+  case case3 i acc w h c hws h93 hok => exact arr_close h h93 hok
+  case case4 i acc h c hws h93 h44 => exact arr_comma_err h h44 rfl
+  case case5 i acc w h c hws h93 h44 hw ih =>
+    exact arr_comma h h44 hw hacc (ih (fun h => absurd h (by decide)))
+  case case6 i acc w h c hws h93 h44 hd hnw => exact arr_item_notwant h hws h93 h44 hnw
+  case case7 i acc w h c hws h93 h44 hd hnw err hres =>
+    exact arr_item_err h hws h93 hnw (scanIndType_agrees b i) hres
+  case case8 i acc w h c hws h93 h44 hd hnw x e hres hj ih =>
+    exact arr_item_ok h hws h93 hnw (scanIndType_agrees b i) hres (ih (fun _ => by simp))
+  case case9 i acc w h c hws h93 h44 hd hnw x e hres hj =>
+    exact absurd (arr_item_progress (scanIndType_agrees b i) hres) hj
+  case case10 i acc w h c hws h93 h44 hd =>
+    exact arr_other h hws h93 h44
+      (obj_other_head h hd decodeIndType (decodeObject_toOption_nonobj _ _ _ _))
+  case case11 i acc w h => exact arr_end h
 
 theorem scanIndTypes_agrees' (b : ByteArray) (v : USize) :
     Agrees b v (scanIndTypes b v) (valueSpec (decodeList decodeIndType) (lineRest b v)) := by
-  sorry
+  rw [decodeList_eq_listD]
+  exact listWrap_agrees (scanIndTypeListLoop_agrees b (v + 1) [] true (fun h => absurd h (by decide))) _
+
+
+theorem scanIndCtor_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanIndCtor b v) (valueSpec (fun j => (decodeIndCtor j).toOption) (lineRest b v)) :=
+  objWrap_agrees (scanIndCtorLoop_agrees b (v + 1) true 0 false [] 0 0 0 0 none none (fun h => absurd h (by decide))) _
+
+theorem scanIndCtorListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndCtorRec) (w : Bool)
+    (hacc : w = false → acc ≠ []) :
+    Agrees b i (scanIndCtorListLoop b i acc w)
+      (arrSpec (fun j => (decodeIndCtor j).toOption) w acc (lineRest b i)) := by
+  fun_induction scanIndCtorListLoop b i acc w
+  case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
+  case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
+  case case3 i acc w h c hws h93 hok => exact arr_close h h93 hok
+  case case4 i acc h c hws h93 h44 => exact arr_comma_err h h44 rfl
+  case case5 i acc w h c hws h93 h44 hw ih =>
+    exact arr_comma h h44 hw hacc (ih (fun h => absurd h (by decide)))
+  case case6 i acc w h c hws h93 h44 hd hnw => exact arr_item_notwant h hws h93 h44 hnw
+  case case7 i acc w h c hws h93 h44 hd hnw err hres =>
+    exact arr_item_err h hws h93 hnw (scanIndCtor_agrees b i) hres
+  case case8 i acc w h c hws h93 h44 hd hnw x e hres hj ih =>
+    exact arr_item_ok h hws h93 hnw (scanIndCtor_agrees b i) hres (ih (fun _ => by simp))
+  case case9 i acc w h c hws h93 h44 hd hnw x e hres hj =>
+    exact absurd (arr_item_progress (scanIndCtor_agrees b i) hres) hj
+  case case10 i acc w h c hws h93 h44 hd =>
+    exact arr_other h hws h93 h44
+      (obj_other_head h hd decodeIndCtor (decodeObject_toOption_nonobj _ _ _ _))
+  case case11 i acc w h => exact arr_end h
 
 theorem scanIndCtors_agrees' (b : ByteArray) (v : USize) :
     Agrees b v (scanIndCtors b v) (valueSpec (decodeList decodeIndCtor) (lineRest b v)) := by
-  sorry
+  rw [decodeList_eq_listD]
+  exact listWrap_agrees (scanIndCtorListLoop_agrees b (v + 1) [] true (fun h => absurd h (by decide))) _
+
 
 theorem scanAxiomDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (isUns : Bool) (lps : List Nat) (nm : Nat) (ty : Nat) (hw : w = false → seen ≠ 0) :
