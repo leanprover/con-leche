@@ -1032,18 +1032,18 @@ theorem complete_step (n : Nat)
         · decide
         · unfold IsDigit at hc; refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> u8omega
       rw [List.cons_append, parseValue.eq_def]
-      simp only [hne, beq_iff_eq, ↓reduceIte, Bool.false_eq_true]
+      simp only [hne, beq_iff_eq, ↓reduceIte]
       rw [← List.cons_append, parseNumber_complete hn hr]
       rfl
     | str hst =>
       cases hst with
       | mk hcs =>
         rw [parseValue.eq_def]
-        simp only [List.cons_append, List.append_assoc, List.singleton_append, BEq.rfl, ↓reduceIte]
+        simp only [List.cons_append, List.append_assoc, BEq.rfl, ↓reduceIte]
         rw [parseStringRest_complete hcs]; rfl
     | emptyArr hw =>
       rw [parseValue.eq_def]
-      simp only [List.cons_append, List.append_assoc, List.singleton_append, List.nil_append]
+      simp only [List.cons_append, List.append_assoc, List.nil_append]
       simp only [show ((0x5B : UInt8) == 0x22) = false from rfl, Bool.false_eq_true, ↓reduceIte, BEq.rfl]
       rw [parseArrayRest_close (skipWs_ws_append_of hw (noWsHead_cons (by unfold IsWs; decide)))]
       rfl
@@ -1051,7 +1051,7 @@ theorem complete_step (n : Nat)
       obtain ⟨c, t, hct, hc⟩ := hes.head
       have hlen : s'.length < n := by simp at hs; omega
       rw [parseValue.eq_def]
-      simp only [List.cons_append, List.append_assoc, List.singleton_append, List.nil_append]
+      simp only [List.cons_append, List.append_assoc, List.nil_append]
       simp only [show ((0x5B : UInt8) == 0x22) = false from rfl, Bool.false_eq_true, ↓reduceIte, BEq.rfl]
       have hsk : skipWs (w₁ ++ (s' ++ (w₂ ++ 0x5D :: r))) = s' ++ (w₂ ++ 0x5D :: r) := by
         apply skipWs_ws_append_of hw₁; rw [hct]; exact noWsHead_cons hc.1
@@ -1060,7 +1060,7 @@ theorem complete_step (n : Nat)
       rfl
     | emptyObj hw =>
       rw [parseValue.eq_def]
-      simp only [List.cons_append, List.append_assoc, List.singleton_append, List.nil_append]
+      simp only [List.cons_append, List.append_assoc, List.nil_append]
       simp only [show ((0x7B : UInt8) == 0x22) = false from rfl,
         show ((0x7B : UInt8) == 0x5B) = false from rfl, Bool.false_eq_true, ↓reduceIte, BEq.rfl]
       rw [parseObjectRest_close (skipWs_ws_append_of hw (noWsHead_cons (by unfold IsWs; decide)))]
@@ -1069,7 +1069,7 @@ theorem complete_step (n : Nat)
       obtain ⟨t, hct⟩ := hms.head
       have hlen : s'.length < n := by simp at hs; omega
       rw [parseValue.eq_def]
-      simp only [List.cons_append, List.append_assoc, List.singleton_append, List.nil_append]
+      simp only [List.cons_append, List.append_assoc, List.nil_append]
       simp only [show ((0x7B : UInt8) == 0x22) = false from rfl,
         show ((0x7B : UInt8) == 0x5B) = false from rfl, Bool.false_eq_true, ↓reduceIte, BEq.rfl]
       have hsk : skipWs (w₁ ++ (s' ++ (w₂ ++ 0x7D :: r))) = s' ++ (w₂ ++ 0x7D :: r) := by
@@ -1084,7 +1084,7 @@ theorem complete_step (n : Nat)
       rw [parseElements_eq, List.append_assoc, hV _ _ hv (noDigitHead_ws hw not_isDigit_close.1 r)]
       have := hv.length_pos
       simp only [List.length_append, List.length_cons]
-      rw [if_pos (by omega), parseAfterElement_close
+      rw [ite_eq_left (by omega), parseAfterElement_close
         (skipWs_ws_append_of hw (noWsHead_cons (by unfold IsWs; decide)))]
       rfl
     | @cons s₁ w₁ w₂ t v vs hv hw₁ hw₂ ht =>
@@ -1097,7 +1097,7 @@ theorem complete_step (n : Nat)
         (ih s₁ hl₁).1 v _ hv (noDigitHead_ws hw₁ not_isDigit_close.2.2 _)]
       have := hv.length_pos
       simp only [List.length_append, List.length_cons]
-      rw [if_pos (by omega), parseAfterElement_comma
+      rw [ite_eq_left (by omega), parseAfterElement_comma
         (skipWs_ws_append_of hw₁ (noWsHead_cons (by unfold IsWs; decide))),
         skipWs_ws_append_of hw₂ (by rw [htc]; exact noWsHead_cons hc.1),
         (ih t hlt).2.1 vs w r ht hw]
@@ -1160,5 +1160,328 @@ theorem parse_complete (s : List UInt8) :
 
 theorem parseValue_complete {s r : List UInt8} {v : Json} (h : ValueText s v) (hr : NoDigitHead r) :
     parseValue (s ++ r) = some (v, r) := (parse_complete s).1 v r h hr
+
+/-! ## Soundness -/
+
+/-- What each reader's success says, by the grammar. -/
+structure Sound (l : List UInt8) : Prop where
+  value : ∀ v r, parseValue l = some (v, r) → ∃ s, l = s ++ r ∧ ValueText s v
+  arrayRest : ∀ xs r, parseArrayRest l = some (xs, r) →
+    ∃ s, l = s ++ r ∧ ValueText (0x5B :: s) (.arr xs)
+  elements : ∀ xs r, parseElements l = some (xs, r) →
+    ∃ s w, l = s ++ w ++ 0x5D :: r ∧ ElementsText s xs ∧ Ws w
+  afterElement : ∀ xs r, parseAfterElement l = some (xs, r) →
+    (xs = [] ∧ ∃ w, Ws w ∧ l = w ++ 0x5D :: r) ∨
+    (∃ w₁ w₂ s w, l = w₁ ++ 0x2C :: w₂ ++ s ++ w ++ 0x5D :: r ∧ Ws w₁ ∧ Ws w₂ ∧
+      ElementsText s xs ∧ Ws w)
+  objectRest : ∀ kvs r, parseObjectRest l = some (kvs, r) →
+    ∃ s, l = s ++ r ∧ ValueText (0x7B :: s) (.obj kvs)
+  members : ∀ kvs r, parseMembers l = some (kvs, r) →
+    ∃ s w, l = s ++ w ++ 0x7D :: r ∧ MembersText s kvs ∧ Ws w
+  afterMember : ∀ kvs r, parseAfterMember l = some (kvs, r) →
+    (kvs = [] ∧ ∃ w, Ws w ∧ l = w ++ 0x7D :: r) ∨
+    (∃ w₁ w₂ s w, l = w₁ ++ 0x2C :: w₂ ++ s ++ w ++ 0x7D :: r ∧ Ws w₁ ∧ Ws w₂ ∧
+      MembersText s kvs ∧ Ws w)
+
+theorem skipWs_eq_cons {l r : List UInt8} {c : UInt8} (h : skipWs l = c :: r) :
+    ∃ w, Ws w ∧ l = w ++ c :: r := by
+  obtain ⟨w, hw, hl⟩ := skipWs_split l
+  exact ⟨w, hw, by rw [hl, h]⟩
+
+theorem skipWs_length (l : List UInt8) : (skipWs l).length ≤ l.length :=
+  (List.dropWhile_suffix _).length_le
+
+theorem sound_step (n : Nat) (ih : ∀ l : List UInt8, l.length < n → Sound l) :
+    ∀ l : List UInt8, l.length < n + 1 → Sound l := by
+  have hV : ∀ l : List UInt8, l.length < n + 1 →
+      ∀ v r, parseValue l = some (v, r) → ∃ s, l = s ++ r ∧ ValueText s v := by
+    intro l hl v r h
+    match l with
+    | [] => rw [parseValue.eq_def] at h; simp at h
+    | c :: t =>
+      have hlt : t.length < n := by simp at hl; omega
+      rw [parseValue.eq_def] at h
+      simp only at h
+      split at h
+      · rename_i hc; simp only [beq_iff_eq] at hc; subst hc
+        cases hs : parseStringRest t with
+        | none => rw [hs] at h; simp at h
+        | some p =>
+          obtain ⟨str, r'⟩ := p
+          rw [hs] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨s, rfl, hst⟩ := parseStringRest_sound hs
+          exact ⟨0x22 :: s, rfl, .str hst⟩
+      split at h
+      · rename_i hc; simp only [beq_iff_eq] at hc; subst hc
+        cases hs : parseArrayRest t with
+        | none => rw [hs] at h; simp at h
+        | some p =>
+          obtain ⟨xs, r'⟩ := p
+          rw [hs] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨s, rfl, hst⟩ := (ih t hlt).arrayRest xs r' hs
+          exact ⟨0x5B :: s, rfl, hst⟩
+      split at h
+      · rename_i hc; simp only [beq_iff_eq] at hc; subst hc
+        cases hs : parseObjectRest t with
+        | none => rw [hs] at h; simp at h
+        | some p =>
+          obtain ⟨kvs, r'⟩ := p
+          rw [hs] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨s, rfl, hst⟩ := (ih t hlt).objectRest kvs r' hs
+          exact ⟨0x7B :: s, rfl, hst⟩
+      split at h
+      · rename_i hc; simp only [beq_iff_eq] at hc; subst hc
+        cases hs : literal [0x75, 0x6C, 0x6C] t with
+        | none => rw [hs] at h; simp at h
+        | some r' =>
+          rw [hs] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          rw [literal_eq_some hs]
+          exact ⟨_, rfl, .null⟩
+      split at h
+      · rename_i hc; simp only [beq_iff_eq] at hc; subst hc
+        cases hs : literal [0x72, 0x75, 0x65] t with
+        | none => rw [hs] at h; simp at h
+        | some r' =>
+          rw [hs] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          rw [literal_eq_some hs]
+          exact ⟨_, rfl, .true⟩
+      split at h
+      · rename_i hc; simp only [beq_iff_eq] at hc; subst hc
+        cases hs : literal [0x61, 0x6C, 0x73, 0x65] t with
+        | none => rw [hs] at h; simp at h
+        | some r' =>
+          rw [hs] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          rw [literal_eq_some hs]
+          exact ⟨_, rfl, .false⟩
+      · cases hs : parseNumber (c :: t) with
+        | none => rw [hs] at h; simp at h
+        | some p =>
+          obtain ⟨m, r'⟩ := p
+          rw [hs] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨s, hst, hn, _⟩ := parseNumber_sound hs
+          exact ⟨s, hst, .num hn⟩
+  have hE : ∀ l : List UInt8, l.length < n + 1 → ∀ xs r, parseElements l = some (xs, r) →
+      ∃ s w, l = s ++ w ++ 0x5D :: r ∧ ElementsText s xs ∧ Ws w := by
+    intro l hl xs r h
+    rw [parseElements_eq] at h
+    cases hv : parseValue l with
+    | none => rw [hv] at h; simp at h
+    | some p =>
+      obtain ⟨v, r₁⟩ := p
+      rw [hv] at h
+      simp only at h
+      split at h
+      · rename_i hlt
+        cases ha : parseAfterElement r₁ with
+        | none => rw [ha] at h; simp at h
+        | some q =>
+          obtain ⟨vs, r₂⟩ := q
+          rw [ha] at h
+          simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨s₁, rfl, hs₁⟩ := hV l hl v r₁ hv
+          rcases (ih r₁ (by simp at hl hlt; omega)).afterElement vs r₂ ha with
+            ⟨rfl, w, hw, rfl⟩ | ⟨w₁, w₂, s, w, rfl, hw₁, hw₂, hes, hw⟩
+          · exact ⟨s₁, w, by simp, .one hs₁, hw⟩
+          · exact ⟨s₁ ++ w₁ ++ 0x2C :: w₂ ++ s, w, by simp, .cons hs₁ hw₁ hw₂ hes, hw⟩
+      · simp at h
+  have hM : ∀ l : List UInt8, l.length < n + 1 → ∀ kvs r, parseMembers l = some (kvs, r) →
+      ∃ s w, l = s ++ w ++ 0x7D :: r ∧ MembersText s kvs ∧ Ws w := by
+    intro l hl kvs r h
+    match l with
+    | [] => rw [parseMembers.eq_def] at h; simp at h
+    | c :: l₁ =>
+      by_cases hc : c = 0x22
+      · subst hc
+        rw [parseMembers_eq] at h
+        cases hk : parseStringRest l₁ with
+        | none => rw [hk] at h; simp at h
+        | some p =>
+          obtain ⟨k, r₁⟩ := p
+          rw [hk] at h
+          simp only at h
+          split at h
+          · rename_i r₂ hcol
+            cases hv : parseValue (skipWs r₂) with
+            | none => rw [hv] at h; simp at h
+            | some q =>
+              obtain ⟨v, r₃⟩ := q
+              rw [hv] at h
+              simp only at h
+              split at h
+              · rename_i hlt
+                cases ha : parseAfterMember r₃ with
+                | none => rw [ha] at h; simp at h
+                | some q' =>
+                  obtain ⟨kvs', r₄⟩ := q'
+                  rw [ha] at h
+                  simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+                  obtain ⟨rfl, rfl⟩ := h
+                  obtain ⟨sk, rfl, hsk⟩ := parseStringRest_sound hk
+                  obtain ⟨w₁, hw₁, hr₁⟩ := skipWs_eq_cons hcol
+                  obtain ⟨w₂, hw₂, hr₂⟩ := skipWs_split r₂
+                  have hl₃ : (skipWs r₂).length < n := by
+                    have e1 : r₂.length < r₁.length := by rw [hr₁]; simp; omega
+                    have := skipWs_length r₂
+                    simp only [List.length_cons, List.length_append] at hl
+                    omega
+                  obtain ⟨sv, hsv, hvt⟩ := (ih _ hl₃).value v r₃ hv
+                  have hmem : MemberText (0x22 :: sk ++ w₁ ++ 0x3A :: w₂ ++ sv) (k, v) :=
+                    .mk hsk hw₁ hw₂ hvt
+                  have hr₂' : r₂ = w₂ ++ sv ++ r₃ := by rw [hr₂, hsv, List.append_assoc]
+                  rcases (ih r₃ (by
+                      simp only [List.length_cons, List.length_append] at hl hlt; omega)).afterMember
+                      kvs' r₄ ha with
+                    ⟨rfl, w, hw, rfl⟩ | ⟨w₃, w₄, s, w, rfl, hw₃, hw₄, hms, hw⟩
+                  · refine ⟨_, w, ?_, .one hmem, hw⟩
+                    rw [hr₁, hr₂']; simp
+                  · refine ⟨_, w, ?_, .cons hmem hw₃ hw₄ hms, hw⟩
+                    rw [hr₁, hr₂']; simp
+              · simp at h
+          · simp at h
+      · rw [parseMembers.eq_def] at h
+        split at h
+        · rename_i heq; simp only [List.cons.injEq] at heq; exact absurd heq.1 hc
+        · simp at h
+  intro l hl
+  refine ⟨hV l hl, ?_, hE l hl, ?_, ?_, hM l hl, ?_⟩
+  · intro xs r h
+    by_cases hc : ∃ r', skipWs l = 0x5D :: r'
+    · obtain ⟨r', hr'⟩ := hc
+      rw [parseArrayRest_close hr'] at h
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨w, hw, rfl⟩ := skipWs_eq_cons hr'
+      exact ⟨w ++ [0x5D], by simp, by simpa using ValueText.emptyArr hw⟩
+    · rw [parseArrayRest_open (fun r' h' => hc ⟨r', h'⟩)] at h
+      obtain ⟨s, w, hs, hes, hw⟩ := hE (skipWs l) (Nat.lt_of_le_of_lt (skipWs_length l) hl) xs r h
+      obtain ⟨w₁, hw₁, hl'⟩ := skipWs_split l
+      refine ⟨w₁ ++ s ++ w ++ [0x5D], ?_, ?_⟩
+      · rw [hl', hs]; simp
+      · simpa using ValueText.arr hw₁ hes hw
+  · intro xs r h
+    by_cases hc : ∃ r', skipWs l = 0x2C :: r'
+    · obtain ⟨r', hr'⟩ := hc
+      rw [parseAfterElement_comma hr'] at h
+      obtain ⟨w₁, hw₁, rfl⟩ := skipWs_eq_cons hr'
+      have hlt : (skipWs r').length < n := by
+        have := skipWs_length r'; simp at hl; omega
+      obtain ⟨s, w, hs, hes, hw⟩ := (ih _ hlt).elements xs r h
+      obtain ⟨w₂, hw₂, hr''⟩ := skipWs_split r'
+      right
+      exact ⟨w₁, w₂, s, w, by rw [hr'', hs]; simp, hw₁, hw₂, hes, hw⟩
+    · by_cases hd : ∃ r', skipWs l = 0x5D :: r'
+      · obtain ⟨r', hr'⟩ := hd
+        rw [parseAfterElement_close hr'] at h
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨w, hw, rfl⟩ := skipWs_eq_cons hr'
+        exact .inl ⟨rfl, w, hw, rfl⟩
+      · rw [parseAfterElement.eq_def] at h
+        split at h
+        · rename_i r' h'; exact absurd ⟨r', h'⟩ hc
+        · rename_i r' h'; exact absurd ⟨r', h'⟩ hd
+        · simp at h
+  · intro kvs r h
+    by_cases hc : ∃ r', skipWs l = 0x7D :: r'
+    · obtain ⟨r', hr'⟩ := hc
+      rw [parseObjectRest_close hr'] at h
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      obtain ⟨w, hw, rfl⟩ := skipWs_eq_cons hr'
+      exact ⟨w ++ [0x7D], by simp, by simpa using ValueText.emptyObj hw⟩
+    · rw [parseObjectRest_open (fun r' h' => hc ⟨r', h'⟩)] at h
+      obtain ⟨s, w, hs, hms, hw⟩ := hM (skipWs l) (Nat.lt_of_le_of_lt (skipWs_length l) hl) kvs r h
+      obtain ⟨w₁, hw₁, hl'⟩ := skipWs_split l
+      refine ⟨w₁ ++ s ++ w ++ [0x7D], ?_, ?_⟩
+      · rw [hl', hs]; simp
+      · simpa using ValueText.obj hw₁ hms hw
+  · intro kvs r h
+    by_cases hc : ∃ r', skipWs l = 0x2C :: r'
+    · obtain ⟨r', hr'⟩ := hc
+      rw [parseAfterMember_comma hr'] at h
+      obtain ⟨w₁, hw₁, rfl⟩ := skipWs_eq_cons hr'
+      have hlt : (skipWs r').length < n := by
+        have := skipWs_length r'; simp at hl; omega
+      obtain ⟨s, w, hs, hms, hw⟩ := (ih _ hlt).members kvs r h
+      obtain ⟨w₂, hw₂, hr''⟩ := skipWs_split r'
+      right
+      exact ⟨w₁, w₂, s, w, by rw [hr'', hs]; simp, hw₁, hw₂, hms, hw⟩
+    · by_cases hd : ∃ r', skipWs l = 0x7D :: r'
+      · obtain ⟨r', hr'⟩ := hd
+        rw [parseAfterMember_close hr'] at h
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨w, hw, rfl⟩ := skipWs_eq_cons hr'
+        exact .inl ⟨rfl, w, hw, rfl⟩
+      · rw [parseAfterMember.eq_def] at h
+        split at h
+        · rename_i r' h'; exact absurd ⟨r', h'⟩ hc
+        · rename_i r' h'; exact absurd ⟨r', h'⟩ hd
+        · simp at h
+
+theorem parse_sound (l : List UInt8) : Sound l := by
+  suffices ∀ n (l : List UInt8), l.length < n → Sound l from this (l.length + 1) l (Nat.lt_succ_self _)
+  intro n
+  induction n with
+  | zero => intro l h; omega
+  | succ n ih => exact sound_step n ih
+
+theorem parseValue_sound {l r : List UInt8} {v : Json} (h : parseValue l = some (v, r)) :
+    ∃ s, l = s ++ r ∧ ValueText s v := (parse_sound l).value v r h
+
+/-! ## Texts -/
+
+theorem parseText_sound {l : List UInt8} {v : Json} (h : parseText l = some v) : TextBytes l v := by
+  unfold parseText at h
+  split at h
+  · simp at h
+  · rename_i v' r hv
+    split at h
+    · rename_i hr
+      simp only [Option.some.injEq] at h; subst h
+      obtain ⟨s, hs, hvt⟩ := parseValue_sound hv
+      obtain ⟨w₁, hw₁, hl⟩ := skipWs_split l
+      have hw₂ := (skipWs_eq_nil_iff r).mp hr
+      rw [hl, hs, ← List.append_assoc]
+      exact .mk hw₁ hvt hw₂
+    · simp at h
+
+theorem ws_noDigitHead {w : List UInt8} (hw : Ws w) : NoDigitHead w := by
+  intro c hc
+  cases w with
+  | nil => simp at hc
+  | cons e w =>
+    simp at hc; subst hc
+    have := hw _ List.mem_cons_self
+    unfold IsWs at this; unfold IsDigit
+    rcases this with rfl | rfl | rfl | rfl <;> decide
+
+theorem parseText_complete {l : List UInt8} {v : Json} (h : TextBytes l v) : parseText l = some v := by
+  cases h with
+  | mk hw₁ hv hw₂ =>
+    obtain ⟨c, t, hct, hc⟩ := hv.head
+    unfold parseText
+    rw [List.append_assoc, skipWs_ws_append_of hw₁ (by rw [hct]; exact noWsHead_cons hc.1),
+      parseValue_complete hv (ws_noDigitHead hw₂)]
+    simp [(skipWs_eq_nil_iff _).mpr hw₂]
+
+/-- **The parser reads exactly the grammar.** -/
+theorem parseJson_eq_some_iff (b : ByteArray) (v : Json) : parseJson b = some v ↔ JsonText b v :=
+  ⟨parseText_sound, parseText_complete⟩
+
+/-- **The grammar is unambiguous**: a JSON text denotes one value. -/
+theorem jsonText_det {b : ByteArray} {v₁ v₂ : Json} (h₁ : JsonText b v₁) (h₂ : JsonText b v₂) :
+    v₁ = v₂ := by
+  have := (parseJson_eq_some_iff b v₁).mpr h₁
+  rw [(parseJson_eq_some_iff b v₂).mpr h₂] at this
+  exact Option.some.inj this |>.symm
 
 end ConLeche.Json
