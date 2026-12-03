@@ -128022,3 +128022,71 @@ Lines so far: 2794 (Core 264, Extend 210, RecTy 198, Bare 201, View 132, Run 216
 Pres 341, Avoid 202, Read 273, ReadPres 570).  Gates at this milestone: `lake build` 0 and
 `lake test` 0, both warning-free; `tests/layering.sh` 0; `tests/shake.sh` 0 (`Avoid`'s import of
 `Kernel/Inductives/GenRec` demoted).  `tests/arena.sh` not run (no checker code changed).
+
+**Milestone 6 (2026-12-03): handover item 4, the run-independent half.**  Sorry-free, no
+existing module edited (only the planner's two measured rows for `Unique/Iota`).
+
+* `Run.lean` (287) — `bareModel` (the prologue of `streamRhs_agree`, split off: the comparison
+  environment's model `mB`, `OffBase`, `AgreeOn envB mB.M M'`, `AgreeOn envC mC.M mB.M`);
+  `streamTy_tele` (4a): at every `k ≤ rc.mI + 1`,
+  `TeleEq (evalTele M' φ σ₀ k ρ₀ rc.cvR.type) (evalTele M' φ σ₀ k ρ₀ g.1.type)` — equal types,
+  or `recTyCheck` → `storedTy_sem mB` → `teleEq_evalTele_le`, moved to `M'` through `mB`/`mC`.
+  `RunView.reads` returns it as a third conjunct.
+* `Iota.lean` (215) — `forallBinders_apply` (converse of `forallBinders_of_fits`);
+  `ctorFields_tele`: the fields read through the constructor (`iotaPartsAt`'s `fieldDoms`, plain
+  parameters `bvar (rP-1-i)`) at `pushList xs ρ₀` have the value telescope of
+  `instPisWith ds cvj.type` (the generator's `tyD`) where `ds`' values are `xs.take cnP` (any two
+  `σ`: the constructor type is fvar-free); `iotaEqMk_eval` (both sides of `iotaEqMk` on values);
+  `fitsS_lvlEq_rev`; and the assembly
+
+      theorem ruleHolds_ctor (σ) (hp : iotaPartsAt cvj cnP mI rP rl = some p) (hplain : rl.fire = .plain)
+          (hidx hus hps) (hfd : listRel Expr.lvlEq p'.fieldDoms p.fieldDoms = true)
+          (hH : ForallBinders V M φ (pre ++ p'.fieldDoms) ρ₀ fun ρ => …(iotaEqMk cv rP pre rl p').lhs = ….rhs)
+          … (hx : FitsS (evalTele M φ σ₀ pre.length ρ₀ (pre.foldr .forallE B)) xs)
+          (hdv : ds.map (eval M φ σ ρ₀) = xs.take cnP) (hfs : FitsS (evalTele M φ σ rl.nfields ρ₀ tyD) fs) :
+          appList (M cv.name (lps ↦ φ)) (xs ++ p.idx-values ++ [appList (M rl.ctor us) (xs.take cnP ++ fs)])
+            = appList (eval M φ σ₀ ρ₀ rl.rhs) (xs ++ fs)
+
+**Handover map, updated (next, in order).**
+
+4. *Discharge `readElim`'s `hι`, `hR`, `hN`, `Layout` from the run* (new module after `Iota`,
+   e.g. `Unique/IotaRun.lean`), plain block, plain rules:
+   c'. `hH` from `RunView.inputs`' `RuleHolds` with `iotaEqOf_inv` (`he'`: `iotaEqOf = some
+      (iotaEqMk cv rP pre rl p')`, as in `iotaEqOf_holds`, `IsModelBridge.lean:133`); `p'`, `p`
+      and the relations from `ruleReadsB_inv` of `blockReadsOk` (NOT in `RunView`: the fold walk
+      must carry it, or take it as a hypothesis of the block theorem for now).
+   d'. `hx`: the prefix spine `xs` fits `openTele M' φ ρ₀ σ₀ 0 g.pre` (`prefixOf_fits`); the
+      generated type's first `rP` binders are that telescope (`evalTele_classGenRecTy`, HEq),
+      `RunView.reads`' third conjunct at `k = rP` (`rP ≤ mI + 1`) moves it to the stream type,
+      `stripPis_eq_foldr` of `iotaFrame`'s `stripPis rP` gives `pre.foldr`.
+   e'. `hds`/`hdv`/`hdl`: for a MEMBER class the class's `tyD = instPisWith M.ds c.type`
+      (`classCtorOf`, `GenRec.lean:307`; `targetCtorAt` is `c.type` for members) and
+      `M.ds = fvs.take p.nP` (`TargetMajorRun.member`, `RecCheckRun.lean:47`): fvars at `0..nP`,
+      so `ds.map (eval (setFs σ₀ 0 xs) ρ₀) = xs.take nP` — needs a lemma that the opened
+      parameter fvars are `.fvar i _` (`openPisAtFvars` at depth 0).  `cnP = nP` for members.
+   f'. The index values: `p.idx = concl.getAppArgs.drop cnP` vs `readPres.resv` =
+      `ctorRes …getAppArgs.drop nPc` at `setFs σ₀ 0 (xs ++ fs)` — `getAppArgs_instPisWith`
+      (`GenDeclRun.lean:239`) plus an `openPisAtFvars`-vs-`pushList` reading of the result
+      (`instPisWith_of_openPisAtFvars`, `BlockCtors.lean:153`); for a non-indexed block both
+      lists are empty.
+   g'. levels: `cv.levelParams.map (Level.eval φ ∘ param)` = `vals` at
+      `φ = Level.assign lps vals` (nodup lps); `p.us = cvj.levelParams.map param` and the class's
+      `lvls = p.lps.map param` (member) — the same names, so `Level.eval φ` agrees; then
+      `hN` with `Rv t := M' rc.cvR.name vals`.
+   h'. the rule ↔ constructor order (`rc.rules[i]` is constructor `i` of the class: 
+      `streamRulesShape`, `streamRecCheck_inv`'s first conjunct) and `RunView.reads`' rhs
+      equality to the generated rule (`out[j].2.2[i]` = `classGenRule …`, `classRecsRulesOk_run`).
+   i'. the ANNOTATED arm of `ruleReadsB_inv` (`annEq` field domains, plain rules) needs the
+      converse of `annEq_mem` (`IotaReadSem.lean:187`): from a member of the annotated domain
+      to one of the bare domain; `ann2_app`'s proof uses an inhabitant of `A` only to show the
+      inner λ is no point — for the converse take the inhabitant from `AppliesTo` (`D` is `A`
+      itself, so the default value is one) or from the witness type.  At `M'` read through the
+      pre-block `EnvModel` `m` (the annotation constants are outside the block, `AgreeOn env`).
+5. Typing lemma ⟹ `Pres.Faithful`; 6. `Core.iso` with `readElim` at `m.M` and at `M'`; then the
+   rest of the order (indexed, mutual, nested, `Prop` fibres, fold walk carrying
+   `blockReadsOk`, statement, capstone, docs, gates).
+
+Lines so far: 3157 (Core 264, Extend 210, RecTy 198, Bare 201, View 132, Run 287, Input 187,
+Pres 341, Avoid 202, Read 273, ReadPres 570, Iota 215; umbrella not counted).  Gates at this
+milestone: `lake build` 0 and `lake test` 0, both warning-free; `tests/layering.sh` 0;
+`tests/shake.sh` 0.  `tests/arena.sh` not run (no checker code changed).

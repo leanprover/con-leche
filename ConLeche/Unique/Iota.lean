@@ -1,8 +1,11 @@
 module
 
-public import ConLeche.IsModel
-public import ConLeche.Model.RuleEqsSound
-import ConLeche.Semantics.EvalGen
+import ConLeche.IsModel
+import ConLeche.Model.RuleEqsSound
+public import ConLeche.Semantics.EvalGen
+import ConLeche.Model.IotaReadSem
+public import ConLeche.Verify.Inductives.IotaRead
+import ConLeche.Verify.InstLevels
 
 public section
 
@@ -41,14 +44,19 @@ theorem forallBinders_apply {P : (BVarIdx → V) → Prop} (B : Expr) :
     exact forallBinders_apply B ds (push x ρ) (h x hf.1) vs hf.2
   | _ :: _, _, _, [], hf => by simp only [List.length_cons, List.foldr_cons, evalTele] at hf; exact hf.elim
 
+/-- A term without free variables reads none. -/
+theorem fvarsBelow_zero_of_noFvar : ∀ {e : Expr}, e.hasFvar = false → Expr.fvarsBelow 0 e := by
+  intro e
+  induction e <;> simp_all [Expr.fvarsBelow, Expr.hasFvar]
+
 /-- **The fields read through the constructor are the class's constructor telescope** (plain
 rule): the constructor type `T` past its `cnP` parameters, instantiated at the prefix's first
 `cnP` variables (`iotaPartsAt`'s `fieldDoms` over its conclusion), read at a prefix spine `xs`,
 has the value telescope of `T` instantiated at closed parameters `ds` (`instPisWith`, the
 generator's `tyD`) whose values are `xs.take cnP`. -/
-theorem ctorFields_tele (σ : Nat → V) {T body concl tyD : Expr} {ds : List Expr}
+theorem ctorFields_tele (σ σ' : Nat → V) {T body concl tyD : Expr} {ds : List Expr}
     {cnP nF rP : Nat} {xs : List V}
-    (hT0 : T.looseBVarsBounded 0 = true) (hs : (T.stripPis (cnP + nF)).isSome = true)
+    (hT0 : T.looseBVarsBounded 0 = true) (hTf : T.hasFvar = false) (hs : (T.stripPis (cnP + nF)).isSome = true)
     {pds : List Expr} (hb : T.stripPis cnP = some (pds, body)) (hcr : cnP ≤ rP)
     (hxl : xs.length = rP)
     {fds : List Expr}
@@ -57,7 +65,7 @@ theorem ctorFields_tele (σ : Nat → V) {T body concl tyD : Expr} {ds : List Ex
     (hds : ConLeche.instPisWith ds T = some tyD) (hdl : ds.length = cnP)
     (hdb : ∀ a ∈ ds, a.looseBVarsBounded 0 = true)
     (hdv : ds.map (eval M φ σ ρ₀) = xs.take cnP) :
-    evalTele M φ σ nF (pushList xs ρ₀) (fds.foldr .forallE concl) =
+    evalTele M φ σ' nF (pushList xs ρ₀) (fds.foldr .forallE concl) =
       evalTele M φ σ nF ρ₀ tyD := by
   obtain ⟨hTeq, hpl⟩ := stripPis_eq_foldr cnP hb
   obtain ⟨hfeq, -⟩ := stripPis_eq_foldr nF hfd
@@ -66,7 +74,9 @@ theorem ctorFields_tele (σ : Nat → V) {T body concl tyD : Expr} {ds : List Ex
     simpa using hs
   have hbB : body.looseBVarsBounded cnP = true := by
     have := looseBVarsBounded_foldr_body pds (hTeq ▸ hT0); simpa [hpl] using this
-  rw [← hfeq, evalTele_instantiateLift _ nF body 0 _ hbs]
+  have hbf : Expr.fvarsBelow 0 body := fvarsBelow_zero_of_noFvar (hasFvar_foldr_body pds (hTeq ▸ hTf))
+  rw [← hfeq, evalTele_instantiateLift _ nF body 0 _ hbs,
+    evalTele_congr_σ (d := 0) (σ' := σ) (fun _ h => absurd h (Nat.not_lt_zero _)) nF _ hbf]
   rw [(evalTele_instPisWith σ ds ρ₀ nF hds hdb (by rw [hdl]; exact hs)).1, hdv, hdl,
     show piBody cnP T = body by rw [hTeq, ← hpl, piBody_foldr]]
   refine evalTele_congr_ρ nF hbs hbB fun j hj => ?_
@@ -127,5 +137,79 @@ theorem iotaEqMk_eval (σ : Nat → V) (cv : ConLeche.ConstantVal) (rP : Nat) (p
   · simp only [ConLeche.iotaEqMk]
     rw [eval_mkAppN_appList, List.map_append, hxs, hfs,
       eval_congr_ρ (k := 0) hrb fun i hi => absurd hi (Nat.not_lt_zero _)]
+
+/-- **A fit of the constructor's field domains is a fit of the stream's**, where they are equal
+up to equivalent levels (`fitsS_lvlEq`'s converse: the values are one). -/
+theorem fitsS_lvlEq_rev {σ : Nat → V} : ∀ (ds' ds : List Expr) (b' b : Expr) {ρ : BVarIdx → V}
+    {vs : List V}, ConLeche.listRel Expr.lvlEq ds' ds = true →
+    FitsS (evalTele M φ σ ds.length ρ (ds.foldr .forallE b)) vs →
+    FitsS (evalTele M φ σ ds'.length ρ (ds'.foldr .forallE b')) vs
+  | [], [], _, _, _, [], _, _ => trivial
+  | [], [], _, _, _, _ :: _, _, h => nomatch h
+  | _ :: _, _ :: _, _, _, _, [], _, h => nomatch h
+  | d' :: ds', d :: ds, b', b, ρ, x :: vs, hr, h => by
+    simp only [ConLeche.listRel, Bool.and_eq_true] at hr
+    simp only [List.length_cons, List.foldr_cons, evalTele, FitsS_cons] at h ⊢
+    rw [eval_lvlEq _ _ ρ hr.1]
+    exact ⟨h.1, fitsS_lvlEq_rev ds' ds b' b hr.2 h.2⟩
+  | [], _ :: _, _, _, _, _, hr, _ | _ :: _, [], _, _, _, _, hr, _ => by
+    simp [ConLeche.listRel] at hr
+
+/-- **A plain rule's ι equation, read through its constructor, at a prefix spine and the class's
+fields** (fields' domains equal up to levels): `RuleHolds`' binders over the stream's parts `p'`,
+whose indices, levels and parameters are the constructor's (`p`, `ruleReadsB_inv`), are fitted by
+a prefix spine `xs` and fields `fs` of the class's constructor telescope `tyD` (the constructor
+type instantiated at closed parameters `ds` whose values are `xs.take cnP`); the equation then
+reads on values. -/
+theorem ruleHolds_ctor (σ : Nat → V) {cv cvj : ConLeche.ConstantVal} {cnP mI rP : Nat}
+    {rl : ConLeche.RecRule} {pre : List Expr} {p' p : ConLeche.IotaParts}
+    (hp : ConLeche.iotaPartsAt cvj cnP mI rP rl = some p) (hplain : rl.fire = .plain)
+    (hidx : p'.idx = p.idx) (hus : p'.us = p.us) (hps : p'.params = p.params)
+    (hfd : ConLeche.listRel Expr.lvlEq p'.fieldDoms p.fieldDoms = true)
+    (hH : ForallBinders V M φ (pre ++ p'.fieldDoms) ρ₀ fun ρ =>
+      eval M φ σ₀ ρ (ConLeche.iotaEqMk cv rP pre rl p').lhs =
+        eval M φ σ₀ ρ (ConLeche.iotaEqMk cv rP pre rl p').rhs)
+    (hT0 : cvj.type.looseBVarsBounded 0 = true) (hTf : cvj.type.hasFvar = false)
+    (hs : (cvj.type.stripPis (cnP + rl.nfields)).isSome = true)
+    {tyD : Expr} {ds : List Expr} (hds : ConLeche.instPisWith ds cvj.type = some tyD)
+    (hdb : ∀ a ∈ ds, a.looseBVarsBounded 0 = true) (hrb : rl.rhs.looseBVarsBounded 0 = true)
+    {xs fs : List V} (hxl : xs.length = rP) (B : Expr)
+    (hx : FitsS (evalTele M φ σ₀ pre.length ρ₀ (pre.foldr .forallE B)) xs)
+    (hdv : ds.map (eval M φ σ ρ₀) = xs.take cnP) (hdl : ds.length = cnP)
+    (hfs : FitsS (evalTele M φ σ rl.nfields ρ₀ tyD) fs) :
+    appList (M cv.name (cv.levelParams.map fun n => Level.eval φ (.param n)))
+        (xs ++ p.idx.map (eval M φ σ₀ (pushList (xs ++ fs) ρ₀)) ++
+          [appList (M rl.ctor (p.us.map (Level.eval φ))) (xs.take cnP ++ fs)]) =
+      appList (eval M φ σ₀ ρ₀ rl.rhs) (xs ++ fs) := by
+  obtain ⟨pd, ctorBody, concl, hcb, hfdS, hplen, -, hpp⟩ := ConLeche.iotaPartsAt_inv hp
+  have hlv : rl.ctorLevels cvj.levelParams = cvj.levelParams.map .param := by
+    unfold ConLeche.RecRule.ctorLevels; rw [hplain]
+  rw [hlv, Expr.instantiateLevelParams_self] at hcb
+  have hip : rl.iotaParams rP cnP = (List.range (min cnP rP)).map fun i => .bvar (rP - 1 - i) := by
+    unfold ConLeche.RecRule.iotaParams; rw [hplain]
+  have hcr : cnP ≤ rP := by
+    have := hplen; rw [hip, List.length_map, List.length_range] at this; omega
+  rw [hip, Nat.min_eq_left hcr] at hfdS
+  have hfl : fs.length = rl.nfields := hfs.length_eq
+  have htele := ctorFields_tele σ σ₀ hT0 hTf hs hcb hcr hxl hfdS hds hdl hdb hdv
+  rw [← htele] at hfs
+  obtain ⟨lhs, rhs, he', he⟩ := ConLeche.iotaEqMk_sides cv rP pre rl hidx hus hps
+  rw [he'] at hH
+  have hvf : FitsS (evalTele M φ σ₀ (pre ++ p'.fieldDoms).length ρ₀
+      ((pre ++ p'.fieldDoms).foldr .forallE B)) (xs ++ fs) := by
+    refine (fitsS_foldr_append pre _ B ρ₀ xs fs ?_).mpr ⟨?_, ?_⟩
+    · have := hx.length_eq; simpa using this
+    · rw [evalTele_foldr_body pre _ B]; exact hx
+    · obtain ⟨-, hl⟩ := stripPis_eq_foldr _ hfdS
+      exact fitsS_lvlEq_rev _ _ B concl hfd (fitsS_len hl.symm hfs)
+  have hP := forallBinders_apply B _ ρ₀ hH (xs ++ fs) hvf
+  have hE := iotaEqMk_eval σ₀ cv rP pre rl p hxl (by omega) hrb (M := M) (φ := φ)
+  rw [he] at hE
+  have hpv : p.params.map (eval M φ σ₀ (pushList xs ρ₀)) = xs.take cnP := by
+    rw [hpp, hip, Nat.min_eq_left hcr]
+    refine map_eval_bvars _ _ _ (by simp; omega) fun i hi => ?_
+    rw [pushList_rev xs ρ₀ hxl i (by omega), List.getElem_take]
+  rw [hpv] at hE
+  rw [← hE.1, ← hE.2, hP]
 
 end ConLeche.Unique
