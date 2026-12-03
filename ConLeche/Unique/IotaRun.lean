@@ -3,7 +3,8 @@ module
 import ConLeche.Unique.Iota
 public import ConLeche.Unique.ReadPres
 import ConLeche.Model.RuleEqsSound
-public import ConLeche.Unique.View
+import ConLeche.Verify.Inductives.BlockRunView
+public import ConLeche.Model.Inductives.BlockStep
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Inductives.StreamRecsInv
 import ConLeche.Verify.Inductives.GenRecRun
@@ -131,7 +132,7 @@ theorem streamRulesShape_inv {rec : Name} :
 one** (the run's bookkeeping): recursor `r` of the stream at class `t` carries, for the class's
 `j`-th generator constructor `x`, a rule naming `x` with `x`'s field count, and the family stores
 at that position the generated rule at the recursor's own levels. -/
-theorem RunView.ruleAt {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.ruleAt {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -212,7 +213,7 @@ rules call at `t` (`classRecOf`), read in `M'`. -/
 
 /-- **The recursor the generated rules call at a class** (`classRecOf`): a stream recursor `r`
 at that class, with its generated row. -/
-theorem RunView.recCall {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.recCall {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -260,7 +261,7 @@ theorem RunView.recCall {env env₂ : Env} {block : List ConstantInfo} {p₀ : B
 /-- **The recursor values are `readElim`'s `Rv`** (its `hR` and `hN`): at a class the generated
 rules can call (`classRecOf` finds a recursor, `hcov`), the value lies in the generated type,
 and a rule's call at the family's shared level parameters `lpsR` is that value. -/
-theorem RunView.recVals {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.recVals {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -373,7 +374,7 @@ theorem evalTele_classGenRecTy_pre {g : ClassGen} (hg : ConLeche.ClassGenScoped 
 /-! ## The member classes -/
 
 /-- **The canonical parameters are the first `nP` free variables.** -/
-theorem RunView.params_fvars {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.params_fvars {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂) :
     v.ctx.params.length = v.p₁.nP ∧
       ∀ i x, v.ctx.params[i]? = some x → ∃ ty, x = Expr.fvar i ty := by
@@ -384,7 +385,7 @@ theorem RunView.params_fvars {env env₂ : Env} {block : List ConstantInfo} {p�
   exact ⟨hl, fun i x hx => by simpa using hv i x hx⟩
 
 /-- **The canonical parameters' values at a spine** are its first `nP` entries. -/
-theorem RunView.params_eval {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.params_eval {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂) {xs : List V} (hxl : v.p₁.nP ≤ xs.length) (ρ : ConLeche.BVarIdx → V) :
     (v.ctx.params.take v.p₁.nP).map (eval M φ (setFs σ₀ 0 xs) ρ) = xs.take v.p₁.nP := by
   obtain ⟨hl, hv⟩ := v.params_fvars
@@ -400,7 +401,7 @@ theorem RunView.params_eval {env env₂ : Env} {block : List ConstantInfo} {p₀
 
 /-- **A member class, as the stage holds it**: the class of a member at the block's levels,
 the canonical parameters and the member's constructors. -/
-theorem RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁

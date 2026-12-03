@@ -71,6 +71,9 @@ FALLBACK = {
     # identifier `Expr` (`:28`), `Expr.ErasedEq`, `Level` (re-exported by these two)
     ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenScope'),
     ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenSyntax'),
+    # task #646: ConLeche.Verify.Inductives.BlockSpec's `SpecWF.genScoped` field: Unknown
+    # identifier `ClassGenScoped` (`:106`)
+    ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.ClassGenScope'),
     # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Verify.Inductives.StreamRecsInv: Unknown identifier `ConLeche.streamRecs` (`:618`)
     ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Verify.Inductives.StreamRecsInv'),
     # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Verify.Inductives.PosKeyLeaves: Unknown identifier `ConLeche.NodeLeafOk` (`:81`)
@@ -534,24 +537,22 @@ FALLBACK = {
     # MEASURED by demoting each (unknown identifier, `RecTy.lean:45` and `:125`).
     ('ConLeche.Unique.RecTy', 'ConLeche.Verify.Inductives.GenRecRun'),
     ('ConLeche.Unique.RecTy', 'ConLeche.Model.Install'),
-    # task #643: `Unique/Run`'s public statements name `SetTheory`/`RunView`
-    # (View) and `ClassOutParams` (TargetAuxFire); MEASURED by demoting each
-    # (unknown identifier, `Run.lean:33` and `:135`).
-    ('ConLeche.Unique.Run', 'ConLeche.Unique.View'),
+    # task #643: `Unique/Run`'s public statements name `SetTheory` (BlockStep, task #646:
+    # once through `Unique/View`) and `ClassOutParams` (TargetAuxFire); MEASURED by demoting
+    # each (unknown identifier, `Run.lean:34` and `:135`).
+    ('ConLeche.Unique.Run', 'ConLeche.Model.Inductives.BlockStep'),
     ('ConLeche.Unique.Run', 'ConLeche.Verify.Inductives.TargetAuxFire'),
     # task #643: `Unique/Iota`'s public statements name `SetTheory` (EvalGen)
     # and `listRel` (IotaRead); MEASURED by demoting each (unknown identifier,
     # `Iota.lean:35` and `:144`).
     ('ConLeche.Unique.Iota', 'ConLeche.Semantics.EvalGen'),
     ('ConLeche.Unique.Iota', 'ConLeche.Verify.Inductives.IotaRead'),
-    # task #643: `Unique/IotaRun`'s public statements name `idRd` (ReadPres)
-    # and `RunView` (View); MEASURED by demoting each (unknown identifier,
-    # `IotaRun.lean:227` and `:135`).
+    # task #643: `Unique/IotaRun`'s public statements name `idRd` (ReadPres);
+    # MEASURED by demoting it (unknown identifier, `IotaRun.lean:227`).
     ('ConLeche.Unique.IotaRun', 'ConLeche.Unique.ReadPres'),
-    ('ConLeche.Unique.IotaRun', 'ConLeche.Unique.View'),
-    # task #643: `Unique/Walked`'s public statements name `PosView` and `ftOf`/`FitsP`
-    # (RunSig); demoted, unknown identifiers `PosView` (`ftOf_teleEq`), `ftOf`, `FitsP`
-    ('ConLeche.Unique.Walked', 'ConLeche.Unique.PosView'),
+    # task #643: `Unique/Walked`'s public statements name `SetTheory` (BlockStep, task #646:
+    # once through `Unique/PosView`) and `ftOf`/`FitsP` (RunSig); demoted, unknown identifiers
+    ('ConLeche.Unique.Walked', 'ConLeche.Model.Inductives.BlockStep'),
     ('ConLeche.Unique.Walked', 'ConLeche.Unique.RunSig'),
     # task #643: `Unique/WalkedN`'s public statements name `SetTheory`, `PosView`, `ftOf`
     # (through Walked); demoted, unknown identifier `SetTheory` (`WalkedN.lean:36`)

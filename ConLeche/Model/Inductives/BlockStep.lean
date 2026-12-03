@@ -4,13 +4,13 @@ public import ConLeche.Model.Inductives.BlockPush
 public import ConLeche.Model.Inductives.StoredRecs
 public import ConLeche.Model.Fold
 import ConLeche.Model.Inductives.BlockRunFacts
-import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.Inductives.StreamRecsInv
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.TargetRecC
 import ConLeche.Verify.Cached.Scoped
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Inductives.DirectInv
+import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Semantics.Inductives.DeclBlockWF
 import ConLeche.Semantics.Inductives.BlockConsFind
 
@@ -355,62 +355,10 @@ theorem blockInstall (hgen : GenOpen V) :
     ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
   intro env env₂ block nPd p₀ m hoff hcov hN hdp hres hrun hwf₂
-  have hrun₀ := hrun
-  -- the recogniser's facts, at the members at their telescopes
-  obtain ⟨ms, hms, hAt, -, hR⟩ := hrun
-  obtain ⟨-, -, -, hmembersOk, hClps₀, -, -, -⟩ := ConLeche.readBlock_inv hdp
-  have hd := ConLeche.readBlock_declared hdp
-  obtain ⟨hM, hCn, hRc⟩ := ConLeche.readBlock_names hdp
-  obtain ⟨-, hdc, hnm, -, hct⟩ := ConLeche.reduceMembers_inv hd hms
-  have hlps' : ∀ m ∈ ms, m.cvT.levelParams = p₀.lps := by
-    intro m hm
-    have hm' : m.declared ∈ p₀.members.map (·.declared) := by
-      rw [← hdc]; exact List.mem_map_of_mem hm
-    obtain ⟨m₀, hm₀, he⟩ := List.mem_map.mp hm'
-    rw [(hAt m hm).lps, ← he, hd m₀ hm₀]
-    exact hmembersOk m₀ hm₀
-  have hlpsEq : ({ p₀ with members := ms } : BlockShape).lps = p₀.lps := by
-    show (ms.head?.map (·.cvT.levelParams)).getD [] = _
-    cases hh : ms with
-    | nil =>
-      have hl : p₀.members = [] := by
-        have := congrArg List.length hdc
-        rw [hh] at this
-        simpa using this.symm
-      show _ = (p₀.members.head?.map (·.cvT.levelParams)).getD []
-      rw [hl]
-    | cons m rest =>
-      show m.cvT.levelParams = _
-      exact hlps' m (by rw [hh]; exact List.mem_cons_self)
-  have hallC₀ : ({ p₀ with members := ms } : BlockShape).allCtors = p₀.allCtors := by
-    show (ms.map (·.ctors)).flatten = (p₀.members.map (·.ctors)).flatten
-    rw [hct]
-  generalize hp : ({ p₀ with members := ms } : BlockShape) = p at hR hlpsEq hallC₀
-  have hpm : p.members = ms := by rw [← hp]
-  have hpnP : p.nP = p₀.nP := by rw [← hp]
-  rw [← hpm] at hAt hlps'
-  rw [← hpnP] at hAt
-  have hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps :=
-    fun m hm => (hlps' m hm).trans hlpsEq.symm
-  have hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps := fun c hc => by
-    rw [hlpsEq]; exact hClps₀ c (hallC₀ ▸ hc)
-  have hresC : ∀ c ∈ p.allCtors, ConLeche.reservedBasisNames.contains c.1.name = false :=
-    fun c hc => by obtain ⟨b, hb, hn⟩ := hCn c (hallC₀ ▸ hc); exact hn ▸ hres b hb
-  have hresM : ∀ m ∈ p.members, ConLeche.reservedBasisNames.contains m.cvT.name = false := by
-    intro m hm
-    have hmn : m.cvT.name ∈ p₀.members.map (·.cvT.name) := by
-      rw [← hnm, ← hpm]; exact List.mem_map_of_mem hm
-    obtain ⟨m₀, hm₀, he⟩ := List.mem_map.mp hmn
-    obtain ⟨b, hb, hn⟩ := hM m₀ hm₀
-    rw [← he, ← hd m₀ hm₀, ← hn]
-    exact hres b hb
-  have hrecs : p.recs = p₀.recs := by rw [← hp]
-  have hresR : ∀ rc ∈ p.recs, ConLeche.reservedBasisNames.contains rc.cvR.name = false :=
-    fun rc hrc => by obtain ⟨b, hb, hn⟩ := hRc rc (hrecs ▸ hrc); exact hn ▸ hres b hb
-  -- the run's stages
-  obtain ⟨hndC, hnd, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds, nfs, pos, st,
-    isorts, out, Q, hInd, hCtors, hctx, hcls, hPos, hst, -, hsorts, hRec, -, hS, hQ, -,
-    hfin⟩ := hR
+  -- the run's stages, at the members at their telescopes
+  obtain ⟨⟨p, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds, nfs, pos, st, isorts, out, Q,
+    -, -, -, -, hAt, hlps, hClps, hresM, hresC, hresR, hnd, hndC, hInd, hCtors, hctx, hcls, hPos,
+    hst, hsorts, -, hRec, -, hS, hQ, -, hfin⟩⟩ := blockRun_view hdp hres hrun
   obtain ⟨hm₁, -, -, hnm₁, -, -⟩ := blockInds_keeps hInd
   have hnd₁ : p₁.memberNames.Nodup := by rw [hnm₁]; exact hnd
   -- the constructors' stage
@@ -418,18 +366,16 @@ theorem blockInstall (hgen : GenOpen V) :
     blockCtorsStage m hoff hcov hInd hAt hlps hClps hresM hresC hnd hndC hCtors hPos hsorts
   -- the generated recursors' stage
   obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hSF := m₁.storedFacts (natFacts_formers hN hInd hAt hresM)
+  have hSF := storedFacts_formers (m.storedFacts hN) hInd hAt hresM
   obtain ⟨R⟩ := blockGenRecRun hSF hCtors hctx hcls hst hRec
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have hg := blockGenScoped hSF.wf (ConLeche.direct_block_ctors_wf hSF.wf hCtors) hInd hAt hlps
+    hCtors hPos R
   obtain ⟨Dc, mc, cvc, hC, H⟩ := hgen m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC
     hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
   -- the stored recursors
   have hRec' : ConLeche.genRecCheck (pureOps .verified)
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
       (ConLeche.blockNestedBit p₁ kinds) ctx.params st.ctorNfs.toList rd Ms block = .ok out := hRec
-  have hrecs₁ : p₁.recs = p.recs := by
-    obtain ⟨_, _, _, _, _, -, hq, -⟩ := ConLeche.checkBlockInds_shape hInd
-    rw [hq]; rfl
   have hfr := ConLeche.genRecCheck_out_fresh hRec'
   have hresB : ∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false := by
     intro g hg'
@@ -438,7 +384,7 @@ theorem blockInstall (hgen : GenOpen V) :
     have hil : i < p₁.recs.length := by
       have := (List.getElem?_eq_some_iff.mp hi).1; omega
     rw [hcvO i _ g (List.getElem?_eq_getElem hil) hi]
-    exact hresR _ (hrecs₁ ▸ List.getElem_mem hil)
+    exact hresR _ (List.getElem_mem hil)
   have hndO : (out.map (·.1.name)).Nodup := by
     obtain ⟨RR⟩ := ConLeche.genRecCheck_run hRec'
     rw [ConLeche.Cached.genRecCheck_out_names hRec']
@@ -481,7 +427,7 @@ theorem blockInstall (hgen : GenOpen V) :
     (blockTables_heads hInd hAt hlps hClps hresM hresC hnd hndC hCtors hextS hQ)
     (fun φ => blockTables_towerOk_at m hoff hInd hAt hlps hClps hnd hndC hCtors isorts hloc
       hcrest hfieldsZ mC hagC hformC hctorC hteC hLC hOff hextS hagS hQ φ (mS.laws.tower_ok φ))
-  refine ⟨m', fun n hn => ?_, ?_, natFacts_block hN hdp hres hrun₀⟩
+  refine ⟨m', fun n hn => ?_, ?_, natFacts_block hN hdp hres hrun⟩
   · -- the pre-block names keep their values, stage by stage
     obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
     have hC : (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci := by

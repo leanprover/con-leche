@@ -36,7 +36,7 @@ variable {V : Type u} [SetTheory V]
 variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 
 /-- **A plain block's class**: at the block's level parameters and the canonical parameters. -/
-theorem RunView.plainCls (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.plainCls (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -60,7 +60,7 @@ theorem RunView.plainCls (v : RunView env block p₀ env₂)
 
 /-- **A plain block's class, with its former**: member `i` of the block, its index count and its
 former type the member's. -/
-theorem RunView.plainFormer (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.plainFormer (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -115,7 +115,7 @@ theorem lps_eval {lps : List Name} {φ φ' : Name → Nat} (h : ∀ n ∈ lps, �
   exact List.map_congr_left fun n hn => by simp [Level.eval, h n hn]
 
 /-- **The carriers read the level values only at the block's level parameters.** -/
-theorem RunView.rX_elim (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.rX_elim (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -136,7 +136,7 @@ theorem RunView.rX_elim (v : RunView env block p₀ env₂)
     unfold rX; rw [this]; rfl
 
 /-- **The constructor values read the level values only at the block's level parameters.** -/
-theorem RunView.cvOf_elim (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.cvOf_elim (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -180,7 +180,7 @@ theorem instPisWith_isSome_of : ∀ (ds : List Expr) {F : Expr} (n : Nat),
 
 /-- **A plain class's index telescope at the parameters** is its member's former telescope past
 the parameters, read at the parameters' values. -/
-theorem RunView.clsTy_eval (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.clsTy_eval (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -215,7 +215,7 @@ theorem RunView.clsTy_eval (v : RunView env block p₀ env₂)
 /-- **A plain class's index telescope at the parameters** is read alike in two models agreeing
 on the pre-block environment, at two level-value assignments agreeing on the block's level
 parameters. -/
-theorem RunView.clsTy_tele (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.clsTy_tele (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -233,7 +233,7 @@ theorem RunView.clsTy_tele (v : RunView env block p₀ env₂)
 /-- **The parameters fit the generated prefix in a model** when they fit the block's parameter
 telescope (the first former's, the run's datum's `params`) in a model agreeing on the pre-block
 environment, at level values agreeing on the block's level parameters. -/
-theorem RunView.params_side (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.params_side (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -345,7 +345,7 @@ theorem ihX_of_layout {g : ClassGen} {ps : List V} {M₀ : Name → List Nat →
 
 /-- **`RunSide` from the run**: the carriers and constructor values at elimination level `0`
 serve every level; the index telescopes and the parameters' fit are the pre-block model's. -/
-theorem RunView.runSide (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.runSide (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block

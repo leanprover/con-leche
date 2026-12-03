@@ -1,13 +1,13 @@
 module
 
+import ConLeche.Verify.Inductives.BlockIx
 import ConLeche.Verify.Inductives.BlockShapeInv
-public import ConLeche.Model.Cover
 public import ConLeche.Semantics.Inductives.DeclBlock
-import ConLeche.Model.Inductives.BlockInstall
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Semantics.Inductives.BlockConsFind
+public import ConLeche.Model.Cover
 
 public section
 

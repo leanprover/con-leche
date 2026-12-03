@@ -3,15 +3,12 @@ module
 public import ConLeche.Model.Inductives.BlockCtorsStage
 public import ConLeche.Model.Inductives.GenRecStageRun
 public import ConLeche.Semantics.Inductives.DeclBlock
-public import ConLeche.Verify.EnvExt.Reads
-import ConLeche.Verify.EnvExt
+import ConLeche.Verify.EnvExt.Reads
 import ConLeche.Verify.EnvBound
 import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.Cached.GenRecC
-import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Inductives.GenRecScoped
-import ConLeche.Verify.InferLemmas
 import ConLeche.Semantics.Inductives.BlockConsFind
 
 public section
@@ -23,12 +20,11 @@ install, sub-lane S)
 What the block step gives the generated recursors' stage (`genRecStage_run`,
 `GenRecStageRun.lean`) beyond the Gen lane's open rows (`GenOpenRows`):
 
-* **the stage's run record** (`blockGenRecRun`): `genRecRun_of`, the classes' check moving from
-  the formers' to the constructors' environment (`blockClassEnvAgree`: the block's constructors
-  conclude in its members, so an outside inductive's lookup, constructors and family telescope
-  read alike);
-* **the generator's scoping** (`genScoped_of_run` at the run's closed formers and constructors);
-* **the post-recursor environment's well-formedness** (`genRecCheck_recsWF`).
+* **the post-recursor environment's well-formedness** (`genRecCheck_recsWF`);
+* **a member class, read off its major's run** (`genRun_memberMajor`).
+
+The stage's run record (`blockGenRecRun`) and its generator's scoping (`blockGenScoped`) are
+syntactic: `Verify/Inductives/BlockRunView`.
 -/
 
 namespace ConLeche.Model
@@ -68,188 +64,12 @@ theorem EnvModel.storedFacts {env : Env} (m : EnvModel V env) (hN : NatFacts env
     · exact hg _ (by simp [ConLeche.natOpNames]) (Or.inl rfl) h
     · exact hg _ (by simp [ConLeche.natOpNames]) (Or.inr rfl) h
 
-section Recs
-
-variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
-  {sortsss : List (List (List Level))}
-
-omit [SetTheory V] in
-/-- A constructor list of the block is a member's, and its constructors are `blkCtor`s. -/
-theorem memberCtors_blkCtor {ctorList : List (ConstantVal × Nat)} (h : ctorList ∈ p₁.memberCtors)
-    {ct : ConstantVal × Nat} (hct : ct ∈ ctorList) :
-    ∃ c j, c < p₁.k ∧ j < (blkMem p₁ c).ctors.length ∧ blkCtor p₁ c j = ct := by
-  obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp h
-  obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
-  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hct
-  have hbc : blkMem p₁ c = p₁.members[c] :=
-    Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))
-  refine ⟨c, j, hc, by rw [hbc]; exact hj, ?_⟩
-  unfold blkCtor
-  rw [hbc, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]; rfl
-
-omit [SetTheory V] in
-/-- **An outside inductive reads alike at the formers' and the constructors' environments**: no
-new constructor concludes in it (each concludes in its member) and none is named as it. -/
-theorem nestContainer_blockCtors
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    {I : Name} (hI : I ∉ p₁.memberNames) (hIs : (env₁.find? I).isSome = true) :
-    ConLeche.nestContainer (envCtx (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) I
-      = ConLeche.nestContainer (envCtx env₁) I := by
-  have hext := blockCtors_ext hCtors
-  have hlook : ∀ n, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n
-      = (((ctorIx p₁).map (ctorCI p₁)).reverse.find? (·.name == n)).or (env₁.find? n) := by
-    intro n
-    rw [consBlockCtors_eq_list]
-    show List.find? _ (_ ++ _) = _
-    rw [List.find?_append]; rfl
-  obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hIs
-  refine nestContainer_congr (by rw [hext _ _ hci, hci]) fun n => ?_
-  simp only [ctorLook]
-  rw [hlook]
-  cases hn : ((ctorIx p₁).map (ctorCI p₁)).reverse.find? (·.name == n) with
-  | none => rfl
-  | some x =>
-    obtain ⟨⟨c, j⟩, hx, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp (List.mem_of_find?_eq_some hn))
-    obtain ⟨hc, hj⟩ := mem_ctorIx.mp hx
-    have hname : (blkCtor p₁ c j).1.name = n := by
-      have := List.find?_some hn
-      simp only [beq_iff_eq] at this
-      exact this
-    have hfr : env₁.find? n = none := by
-      rw [← hname]
-      exact ConLeche.checkBlockCtors_fresh hCtors _
-        (List.mem_map_of_mem (blkMem_mem hc)) _ (blkCtor_mem hj)
-    rw [hfr]
-    simp only [Option.some_or, Option.bind_some, Option.bind_none]
-    obtain ⟨-, ⟨bs, es, hst⟩, -⟩ := ctorRun_at hCtors hc hj
-    cases hent : ctorEntry I (ctorCI p₁ (c, j)) with
-    | none => rfl
-    | some _ =>
-      have := ctorEntry_head (c₀ := ctorCI p₁ (c, j)) rfl hst (ConLeche.Expr.getAppFn_mkAppN _ _)
-        (by rw [hent]; rfl)
-      refine absurd ?_ hI
-      rw [this]
-      exact ConLeche.getD_mem (by rw [BlockShape.memberNames, List.length_map]; exact hc)
-
-omit [SetTheory V] in
-/-- **`Nat`'s block is stored at once at the formers' environment** (the formers take no
-reserved name). -/
-theorem natFacts_formers (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false) :
-    NatFacts env₁ := by
-  obtain ⟨-, -, -, -, -, he⟩ := blockInds_keeps hInd
-  have hc' : env₁.consts = (((p.members.map (·.declared)).zipIdx 0).map fun x =>
-      ConstantInfo.indInfo x.1 (ConLeche.blockCapsAt p₁ x.2 isRec)).reverse ++ env.consts := by
-    rw [he, ConLeche.consBlockInds_consts']
-  refine hN.append hc' fun c hc => ?_
-  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hc)
-  obtain ⟨ms, hms, hx1⟩ := List.mem_map.mp (List.fst_mem_of_mem_zipIdx hx)
-  show x.1.name ≠ _ ∧ x.1.name ≠ _ ∧ x.1.name ≠ _
-  rw [← hx1, ← (hAt ms hms).name]
-  exact nat_names_of_unreserved (hresM ms hms)
-
-omit [SetTheory V] in
-/-- **The constructors' environment extends the formers'** (`EnvExt`: lookups kept, no table
-added). -/
-theorem envExt_blockCtors (hS : ConLeche.Verify.StoredFacts env₁)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss) :
-    ConLeche.Verify.EnvExt env₁ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) where
-  find := blockCtors_ext hCtors
-  table T hT := by
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hT
-    unfold Env.findTable?
-    rw [blockCtors_ext hCtors _ _ hci, hci, consBlockCtors_tables]
-  facts := hS
-
-omit [SetTheory V] in
-/-- **The classes' check moves from the formers' to the constructors' environment**
-(`ClassEnvAgree`): an outside inductive's lookup, constructors and family telescope read alike. -/
-theorem blockClassEnvAgree (hS : ConLeche.Verify.StoredFacts env₁)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss) :
-    ConLeche.ClassEnvAgree (pureOps .verified) p₁ (mkFEnv env₁)
-      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) := by
-  intro I cv caps hI hf
-  rw [ConLeche.mkFEnv_find?] at hf
-  have hx := envExt_blockCtors hS hCtors
-  have hfC := hx.find _ _ hf
-  refine ⟨by rw [ConLeche.mkFEnv_find?, ConLeche.mkFEnv_find?, hfC, hf], ?_, ?_⟩
-  · have e : ∀ E : Env, ConLeche.targetCtorsOf (mkFEnv E) I = ConLeche.nestContainer (envCtx E) I :=
-      fun E => by
-        have hfE : (mkFEnv E).find? = E.find? := funext (ConLeche.mkFEnv_find? E)
-        simp only [ConLeche.targetCtorsOf, envCtx, hfE]
-    rw [e, e]
-    exact nestContainer_blockCtors hCtors hI (by rw [hf]; rfl)
-  · rw [ConLeche.mkFEnv_env, ConLeche.mkFEnv_env]
-    unfold ConLeche.familyTelescope ConLeche.reducedFormer
-    have hr : cv.type.constsResolve env₁ = true :=
-      (hS.wf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
-    rw [ConLeche.Verify.whnfTelescope_ext hx _ 0 hr]
-
-end Recs
-
-
 section Stage
 
 variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool} {block : List ConstantInfo}
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
   {nfs : List (List Expr)} {pos st : ConLeche.NestState} {ctx : NestCtx} {holes : List Expr}
   {rd : ClassRead} {Ms : List TargetMajor} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-omit [SetTheory V] in
-/-- **The stage's run record** (`genRecRun_of` at the block's run). -/
-theorem blockGenRecRun (hS : ConLeche.Verify.StoredFacts env₁)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hctx : ConLeche.blockNestCtx (m := ConLeche.CheckM) p₁ env₁.find? = .ok (ctx, holes))
-    (hcls : ConLeche.checkBlockClasses (pureOps .verified) (mkFEnv env₁) p₁ ctx.params
-      = .ok (rd, Ms))
-    (hst : ConLeche.nestSeeds (pureOps .verified) env₁ ctx
-      (ConLeche.classSeeds ctx holes Ms) pos = .ok st)
-    (hRec : ConLeche.checkBlockRec (m := ConLeche.CheckM) (pureOps .verified)
-      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁ (ConLeche.blockNestedBit p₁ kinds)
-      ctx.params st.ctorNfs.toList rd Ms block = .ok out) :
-    Nonempty (GenRecRun .verified (mkFEnv env₁) env₁
-      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
-      (ConLeche.blockNestedBit p₁ kinds) pos block out) :=
-  ConLeche.genRecRun_of (blockClassEnvAgree hS hCtors)
-    (by rw [show (mkFEnv env₁).find? = env₁.find? from funext (ConLeche.mkFEnv_find? env₁)]
-        exact hctx) hcls hst hRec
-
-omit [SetTheory V] in
-/-- **The generator's inputs are scoped** (`genScoped_of_run` at the run's closed formers and
-constructors). -/
-theorem blockGenScoped (hwf₁ : ConLeche.EnvWF env₁)
-    (hwfC : ConLeche.EnvWF (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    {nb : Bool}
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
-      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out) :
-    ConLeche.ClassGenScoped R.g := by
-  have hmem : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
-    intro ms hms
-    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
-    exact ⟨c, hc, Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))⟩
-  have hMc : ∀ ms ∈ p₁.members, ms.cvT.type.hasFvar = false := fun ms hms => by
-    obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact (blockFormer_facts hInd hAt hlps hc).2.1
-  have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
-    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
-    obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact ConLeche.ScB.of_closed (blockFormer_facts hInd hAt hlps hc).2.1
-      (blockFormer_facts hInd hAt hlps hc).2.2.1 0
-  have hct : ∀ ctorList ∈ p₁.memberCtors, ∀ c ∈ ctorList, ConLeche.ScB 0 c.1.type :=
-    fun ctorList hL ct hct => by
-      obtain ⟨c, j, hc, hj, rfl⟩ := memberCtors_blkCtor hL hct
-      have h := ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1
-      exact ConLeche.ScB.of_closed h.1 h.2.2.2 0
-  exact ConLeche.genScoped_of_run R hwf₁ hwfC hMc hT
-    (by simp [BlockShape.memberNames, BlockShape.formers]) hct
-    (ConLeche.checkBlockPositivity_nfScoped hwf₁ hMc hT hct hPos)
 
 omit [SetTheory V] in
 /-- **The generated recursors' environment is well formed** (`genRecCheck_recsWF`). -/

@@ -4,7 +4,6 @@ public import ConLeche.Unique.Core
 public import ConLeche.Unique.Extend
 public import ConLeche.Unique.RecTy
 public import ConLeche.Unique.Bare
-public import ConLeche.Unique.View
 public import ConLeche.Unique.Run
 public import ConLeche.Unique.Input
 public import ConLeche.Unique.Pres
@@ -22,12 +21,10 @@ public import ConLeche.Unique.RunSide
 public import ConLeche.Unique.Ctor
 public import ConLeche.Unique.PlainRun
 public import ConLeche.Unique.Split
-public import ConLeche.Unique.PosView
 public import ConLeche.Unique.Walked
 public import ConLeche.Unique.Head
 public import ConLeche.Unique.RootTyN
 public import ConLeche.Unique.WalkedN
-public import ConLeche.Unique.Accept
 
 /-!
 # The uniqueness tier (task #643)

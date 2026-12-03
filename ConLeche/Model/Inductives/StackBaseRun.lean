@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.BlockCtors
 public import ConLeche.Model.Inductives.NodeTrueVal
-public import ConLeche.Verify.Inductives.GenRecRun
+import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Semantics.EvalClose
 import ConLeche.Model.Inductives.BlockFormers
 import ConLeche.Model.Inductives.BlockHoleRead

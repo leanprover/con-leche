@@ -1,6 +1,8 @@
 module
 
 public import ConLeche.Model.Env.EnvModel
+public import ConLeche.Verify.Inductives.CtorEntry
+public import ConLeche.Verify.NatFacts
 
 public section
 
@@ -21,8 +23,7 @@ Coverage is model-free but for the recorded list: it reads the environment and
 any `EnvModel` at its result, and the fold re-reads coverage at it (`LfpCover.ext`,
 `LfpCover.cons`, `LfpCover.addLfp`).
 
-`NatFacts` (moved here from `Model/Inductives/RunEnv.lean`) is the other model-free fact the
-fold carries.
+`NatFacts` (`Verify/NatFacts`) is the other model-free fact the fold carries.
 -/
 
 namespace ConLeche.Model
@@ -44,110 +45,8 @@ block's own list: every stored constructor whose head is a recorded
 member is one of that member's recorded constructors, in order, and a
 member without constructors reads its recorded parameter count.  It is
 stated at the environment's own context (`envCtx`), which the walk's
-context reads (`nestContainer_ctx`). -/
-
-/-- The entry `nestContainer` collects for a stored constant at the
-container name `C` (its `filterMap` function, verbatim). -/
-@[expose] def ctorEntry (C : Name) : ConstantInfo → Option (ConstantVal × Nat × Nat)
-  | .ctorInfo cv nPc nF _ =>
-    match cv.type.stripPis (nPc + nF) with
-    | some (_, body) =>
-      match body.getAppFn with
-      | .const n _ => if n == C then some (cv, nPc, nF) else none
-      | _ => none
-    | none => none
-  | _ => none
-
-/-- The environment as a walk context: `nestContainer` reads only its
-`find?`. -/
-@[expose] def envCtx (env : Env) : ConLeche.NestCtx where
-  names := []
-  lps := []
-  nP := 0
-  nIdxs := []
-  params := []
-  sort := .zero
-  find? := env.find?
-  formers := []
-
-/-- `nestContainer`'s result from its constructor entries (in the
-recorded order). -/
-@[expose] def nestPick (caps : ConLeche.IndCaps) :
-    List (ConstantVal × Nat × Nat) → Option (Nat × List (ConstantVal × Nat))
-  | [] => some (caps.nparams, [])
-  | cs@((_, nPc, _) :: _) => some (nPc, cs.map fun c => (c.1, c.2.2))
-
-/-- The recorded constructor `n` of `C`, looked up at `find?`. -/
-@[expose] def ctorLook (find? : Name → Option ConstantInfo) (C n : Name) :
-    Option (ConstantVal × Nat × Nat) :=
-  (find? n).bind (ctorEntry C)
-
-theorem filterMap_ext' {α β : Type} {f g : α → Option β} (h : ∀ a, f a = g a)
-    (l : List α) : l.filterMap f = l.filterMap g := by
-  rw [funext h]
-
-theorem nestContainer_eq (ctx : ConLeche.NestCtx) (C : Name) :
-    ConLeche.nestContainer ctx C = match ctx.find? C with
-      | some (.indInfo _ caps) => nestPick caps (caps.ctors.filterMap (ctorLook ctx.find? C))
-      | _ => none := by
-  unfold ConLeche.nestContainer
-  split
-  · rename_i hfind
-    rw [hfind]
-    dsimp only
-    rw [filterMap_ext' (g := ctorLook ctx.find? C)]
-    · unfold nestPick
-      generalize List.filterMap (ctorLook ctx.find? C) _ = cs
-      cases cs <;> rfl
-    · intro n
-      simp only [ctorLook]
-      congr 1
-  · next hne =>
-    split
-    · next h => exact absurd h (hne _ _)
-    · rfl
-
-/-- `nestContainer` depends on the context only through its lookup. -/
-theorem nestContainer_find_congr {ctx ctx' : ConLeche.NestCtx}
-    (hfind : ∀ n, ctx.find? n = ctx'.find? n) (C : Name) :
-    ConLeche.nestContainer ctx C = ConLeche.nestContainer ctx' C := by
-  have : ctx.find? = ctx'.find? := funext hfind
-  rw [nestContainer_eq, nestContainer_eq, this]
-
-/-- The walk's context reads `nestContainer` as the environment does. -/
-theorem nestContainer_ctx {env : Env} {ctx : ConLeche.NestCtx}
-    (hfind : ∀ n, ctx.find? n = env.find? n) (C : Name) :
-    ConLeche.nestContainer ctx C = ConLeche.nestContainer (envCtx env) C :=
-  nestContainer_find_congr hfind C
-
-/-- Two environments that agree at `C` and at every recorded
-constructor's entry read `C`'s container alike. -/
-theorem nestContainer_congr {env env' : Env} {C : Name}
-    (hC : env'.find? C = env.find? C)
-    (hn : ∀ n, ctorLook env'.find? C n = ctorLook env.find? C n) :
-    ConLeche.nestContainer (envCtx env') C = ConLeche.nestContainer (envCtx env) C := by
-  rw [nestContainer_eq, nestContainer_eq]
-  show (match env'.find? C with
-      | some (.indInfo _ caps) => nestPick caps (caps.ctors.filterMap (ctorLook env'.find? C))
-      | _ => none) = (match env.find? C with
-      | some (.indInfo _ caps) => nestPick caps (caps.ctors.filterMap (ctorLook env.find? C))
-      | _ => none)
-  have : ctorLook env'.find? C = ctorLook env.find? C := funext hn
-  rw [hC, this]
-
-/-- A cons whose head is no constructor of `C`, at a stored `C`, keeps
-`C`'s constructor list. -/
-theorem nestContainer_cons {env : Env} {c₀ : ConstantInfo} {C : Name}
-    (hfresh : env.find? c₀.name = none) (hC : (env.find? C).isSome = true)
-    (hent : ctorEntry C c₀ = none) :
-    ConLeche.nestContainer (envCtx ⟨c₀ :: env.consts, env.tables⟩) C
-      = ConLeche.nestContainer (envCtx env) C := by
-  refine nestContainer_congr (ConLeche.Env.find?_cons_of_isSome hfresh hC) fun n => ?_
-  simp only [ctorLook]
-  rw [ConLeche.Env.find?_cons]
-  split
-  · next heq => subst heq; rw [hfresh]; simp [hent]
-  · rfl
+context reads (`nestContainer_ctx`); the readings are syntactic
+(`Verify/Inductives/CtorEntry`). -/
 
 /-- **A recorded block's constructor ownership** (`ContBlockOk.ctors`/
 `noCtors`, at the environment's own context). -/
@@ -234,27 +133,6 @@ theorem LfpOwn.mono {env env' : Env} {D : LfpDatum V} (h : LfpOwn env D)
   ctorNames := h.ctorNames
 
 /-! ### Constructor entries, computed -/
-
-/-- A constructor's entry at its own head. -/
-theorem ctorEntry_self {c₀ : ConstantInfo} {cv : ConstantVal} {nPc nF : Nat}
-    {bs : List Expr} {body : Expr} {T iT : Name} {us : List Level}
-    (hc : c₀ = .ctorInfo cv nPc nF iT) (hs : cv.type.stripPis (nPc + nF) = some (bs, body))
-    (hg : body.getAppFn = .const T us) : ctorEntry T c₀ = some (cv, nPc, nF) := by
-  subst hc
-  simp only [ctorEntry, hs, hg, beq_self_eq_true, ite_true]
-
-/-- A constructor has an entry only at its own head. -/
-theorem ctorEntry_head {c₀ : ConstantInfo} {cv : ConstantVal} {nPc nF : Nat}
-    {bs : List Expr} {body : Expr} {T iT : Name} {us : List Level}
-    (hc : c₀ = .ctorInfo cv nPc nF iT) (hs : cv.type.stripPis (nPc + nF) = some (bs, body))
-    (hg : body.getAppFn = .const T us) {C : Name} (h : (ctorEntry C c₀).isSome = true) :
-    C = T := by
-  subst hc
-  simp only [ctorEntry, hs, hg] at h
-  by_cases hne : T = C
-  · exact hne.symm
-  · rw [ite_eq_right (by simpa using hne)] at h
-    exact nomatch h
 
 /-- The cons premise `hhead` at a constructor whose head is `T`. -/
 theorem hhead_ctor {env : Env} {ex : List Name} {c₀ : ConstantInfo} {cv : ConstantVal}
@@ -559,42 +437,5 @@ theorem lfpAll_one {env' : Env} {D : LfpDatum V} {n : Name} {c : ConstantInfo} (
   obtain rfl : mm = 0 := by omega
   rw [hm, hf0] at hf
   exact hc cv caps (Option.some.inj hf)
-
-/-! ## `Nat`'s block, stored at once -/
-
-/-- **What a run needs of an environment to be read at its extensions** (moved from
-`Model/Inductives/RunEnv.lean`): `Nat`'s three names are stored together or not at all. -/
-structure NatFacts (env : Env) : Prop where
-  trio : (env.find? ConLeche.natName).isSome = true ∨
-      (env.find? ConLeche.natZeroName).isSome = true ∨
-      (env.find? ConLeche.natSuccName).isSome = true →
-    (env.find? ConLeche.natName).isSome = true ∧
-      (env.find? ConLeche.natZeroName).isSome = true ∧
-      (env.find? ConLeche.natSuccName).isSome = true
-
-omit [SetTheory V] in
-/-- An unreserved name is none of `Nat`'s block's three. -/
-theorem nat_names_of_unreserved {n : Name} (h : ConLeche.reservedBasisNames.contains n = false) :
-    n ≠ ConLeche.natName ∧ n ≠ ConLeche.natZeroName ∧ n ≠ ConLeche.natSuccName := by
-  refine ⟨?_, ?_, ?_⟩ <;> (rintro rfl; revert h; decide)
-
-omit [SetTheory V] in
-/-- New constants named none of `Nat`'s block's names. -/
-theorem NatFacts.append {env env₂ : Env} {new : List ConstantInfo} (hN : NatFacts env)
-    (hnew : env₂.consts = new ++ env.consts)
-    (hres : ∀ c ∈ new, c.name ≠ ConLeche.natName ∧ c.name ≠ ConLeche.natZeroName ∧
-      c.name ≠ ConLeche.natSuccName) : NatFacts env₂ := by
-  have hf : ∀ n, (∀ c ∈ new, c.name ≠ n) → env₂.find? n = env.find? n := by
-    intro n hn
-    show env₂.consts.find? (·.name == n) = _
-    rw [hnew, List.find?_append]
-    rw [List.find?_eq_none.mpr (fun c hc => by
-      intro he
-      exact hn c hc (by simpa using he))]
-    rfl
-  have h₁ := hf ConLeche.natName fun c hc => (hres c hc).1
-  have h₂ := hf ConLeche.natZeroName fun c hc => (hres c hc).2.1
-  have h₃ := hf ConLeche.natSuccName fun c hc => (hres c hc).2.2
-  exact ⟨by rw [h₁, h₂, h₃]; exact hN.trio⟩
 
 end ConLeche.Model

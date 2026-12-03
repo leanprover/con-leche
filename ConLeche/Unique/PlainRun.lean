@@ -64,7 +64,7 @@ theorem SigTyping.wf {g : ClassGen} {ps : List V} {M₀ : Name → List Nat → 
 
 /-- **A plain class's carrier lies in the block's universe** at indices fitting its index
 telescope: the former's value at the parameters and the indices, by its clause. -/
-theorem RunView.carrier_mem (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.carrier_mem (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -114,7 +114,7 @@ theorem RunView.carrier_mem (v : RunView env block p₀ env₂)
 
 /-- **`RunRest` from the run**: the constructors' membership (`RunView.ctorMem`) in a model of
 the block, at every elimination level. -/
-theorem RunView.runRest {nPd : Nat} (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.runRest {nPd : Nat} (v : RunView env block p₀ env₂)
     (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -144,7 +144,7 @@ theorem RunView.runRest {nPd : Nat} (v : RunView env block p₀ env₂)
 /-- **The plain block's uniqueness theorem, carriers and constructor values the models' own**: the
 signature is `runTSig` read in the pre-block model at the block's level values `φ₀` (elimination
 level `0`), each model's algebra its carriers `rX` and constructor values `cvOf` at `φ₀`. -/
-theorem RunView.plain_iso_run {nPd : Nat} (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.plain_iso_run {nPd : Nat} (v : RunView env block p₀ env₂)
     (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁

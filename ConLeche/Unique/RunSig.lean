@@ -340,7 +340,7 @@ theorem sigSide_of_read {lpsR : List Name} {Vs : List Nat → Prop}
 is `runTSig` read in the pre-block model, the algebras are `runAlg` of each model's carriers and
 constructor values, and each model is read by the signature (`TypingSide`, `RunSide`) at every
 elimination level. -/
-theorem RunView.plain_iso_read {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.plain_iso_read {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     {nPd : Nat} (v : RunView env block p₀ env₂) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁

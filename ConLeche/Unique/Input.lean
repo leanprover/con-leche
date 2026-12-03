@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Unique.View
+import ConLeche.Verify.Inductives.BlockRunView
+public import ConLeche.Model.Inductives.BlockStep
 import ConLeche.IsModel
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Model.Inductives.BlockInstall
@@ -142,7 +143,7 @@ variable {V : Type w} [SetTheory V]
 /-- **The block's input clauses at the run's shapes** (see the module docstring): the formers
 in their declared types, the constructors and the stream recursors in their types, and the
 stream recursors' rules. -/
-theorem RunView.inputs {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.inputs {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     {nPd : Nat} (v : RunView env block p₀ env₂) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (M' : Name → List Nat → V) (hM : ∀ c ∈ block, ModelOf M' c) :
     (∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →

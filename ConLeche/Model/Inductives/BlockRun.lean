@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.BlockRead
 public import ConLeche.Model.Inductives.FixTele
+public import ConLeche.Verify.Inductives.BlockIx
 
 public section
 
@@ -31,13 +32,6 @@ open ConLeche (Env Expr Name Level ConstantVal BlockShape MemberShape)
 universe w
 
 variable {V : Type w} [SetTheory V]
-
-/-- Member `c` of a block shape. -/
-@[expose] def blkMem (p : BlockShape) (c : Nat) : MemberShape := p.members.getD c default
-
-/-- Constructor `j` of member `c`: its constant and its field count. -/
-@[expose] def blkCtor (p : BlockShape) (c j : Nat) : ConstantVal × Nat :=
-  (blkMem p c).ctors.getD j default
 
 /-- A level assignment read at the given parameters only (every other name at `0`). -/
 @[expose] def restrictLv (lps : List Name) (ψ : Name → Nat) : Name → Nat :=

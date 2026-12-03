@@ -8,7 +8,6 @@ import ConLeche.Model.Inductives.RunEnv
 import ConLeche.Model.Inductives.BlockRecs
 import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.BlockFormers
-import ConLeche.Model.Inductives.BlockTables
 import ConLeche.Model.Inductives.TargetClass
 import ConLeche.Model.Capstone
 import ConLeche.Model.Rules.Sound

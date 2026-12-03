@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.Inductives.GenRecRun
-import ConLeche.Verify.EnvWF
+public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.StreamRecsInv
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.CheckerF
@@ -101,6 +101,9 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   /-- the stream's recursor records are checked at the constructors' environment -/
   recChecked : ∀ rc ∈ s.p.recs,
     ∃ a b c, checkConstantVal (pureOps .verified) (s.envC env) rc.cvR a b c = .ok ()
+  /-- the generator's inputs are scoped (parameters, class data, walked and declared telescopes,
+  the shared prefix) -/
+  genScoped : ClassGenScoped s.g
 
 /-! ## The recursor stage's comparisons, kept (moved from `Unique/RecTy`, task #643) -/
 

@@ -141,121 +141,7 @@ theorem consCtors
 
 end Loop
 
-/-! ## The kernel's cons functions, as lists (model-free; from the old `BlockCover`) -/
-
-omit [SetTheory V] in
-theorem consSumCtors_consts (nP : Nat) (T : Name) :
-    ∀ (cs : List (ConstantVal × Nat)) (env : Env),
-      (ConLeche.consSumCtors nP T cs env).consts
-        = (cs.map fun c => ConstantInfo.ctorInfo c.1 nP c.2 T).reverse ++ env.consts
-  | [], _ => rfl
-  | c :: cs, env => by
-    rw [show ConLeche.consSumCtors nP T (c :: cs) env
-      = ConLeche.consSumCtors nP T cs ⟨.ctorInfo c.1 nP c.2 T :: env.consts, env.tables⟩ from rfl,
-      consSumCtors_consts nP T cs]
-    simp
-
-omit [SetTheory V] in
-theorem consSumCtors_tables (nP : Nat) (T : Name) :
-    ∀ (L : List (ConstantVal × Nat)) (env : Env),
-      (ConLeche.consSumCtors nP T L env).tables = env.tables
-  | [], _ => rfl
-  | _ :: rest, _ => consSumCtors_tables nP T rest _
-
-omit [SetTheory V] in
-theorem consBlockCtors_tables (nP : Nat) :
-    ∀ (L : List (Name × List (ConstantVal × Nat))) (env : Env),
-      (ConLeche.consBlockCtors nP L env).tables = env.tables
-  | [], _ => rfl
-  | (T, l) :: L, env => by
-    rw [show ConLeche.consBlockCtors nP ((T, l) :: L) env
-      = ConLeche.consBlockCtors nP L (ConLeche.consSumCtors nP T l env) from rfl,
-      consBlockCtors_tables nP L, consSumCtors_tables]
-
-omit [SetTheory V] in
-theorem consBlockCtors_consts (nP : Nat) :
-    ∀ (L : List (Name × List (ConstantVal × Nat))) (env : Env),
-      (ConLeche.consBlockCtors nP L env).consts
-        = (L.flatMap fun g => g.2.map fun c => ConstantInfo.ctorInfo c.1 nP c.2 g.1).reverse ++
-          env.consts
-  | [], _ => rfl
-  | (T, l) :: L, env => by
-    rw [show ConLeche.consBlockCtors nP ((T, l) :: L) env
-      = ConLeche.consBlockCtors nP L (ConLeche.consSumCtors nP T l env) from rfl,
-      consBlockCtors_consts nP L, consSumCtors_consts]
-    simp
-
 /-! ## The block's constructors, indexed -/
-
-/-- The block's constructors as (member, constructor) pairs, in install order. -/
-@[expose] def ctorIx (p : BlockShape) : List (Nat × Nat) :=
-  (List.range p.k).flatMap fun c => (List.range (blkMem p c).ctors.length).map fun j => (c, j)
-
-/-- The stored constructor at a pair. -/
-@[expose] def ctorCI (p : BlockShape) (x : Nat × Nat) : ConstantInfo :=
-  .ctorInfo (blkCtor p x.1 x.2).1 p.nP (blkCtor p x.1 x.2).2 (blkMem p x.1).cvT.name
-
-omit [SetTheory V] in
-theorem mem_ctorIx {p : BlockShape} {x : Nat × Nat} :
-    x ∈ ctorIx p ↔ x.1 < p.k ∧ x.2 < (blkMem p x.1).ctors.length := by
-  obtain ⟨c, j⟩ := x
-  simp only [ctorIx, List.mem_flatMap, List.mem_range, List.mem_map, Prod.mk.injEq]
-  constructor
-  · rintro ⟨c', hc', j', hj', rfl, rfl⟩; exact ⟨hc', hj'⟩
-  · rintro ⟨hc, hj⟩; exact ⟨c, hc, j, hj, rfl, rfl⟩
-
-omit [SetTheory V] in
-theorem map_eq_range_getD {α β : Type} [Inhabited α] (f : α → β) (l : List α) :
-    l.map f = (List.range l.length).map fun j => f (l.getD j default) := by
-  apply List.ext_getElem (by simp)
-  intro i h1 h2
-  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < l.length by simpa using h1)]
-
-omit [SetTheory V] in
-theorem members_eq_range (p : BlockShape) : p.members = (List.range p.k).map (blkMem p) := by
-  have := map_eq_range_getD id p.members
-  rw [List.map_id] at this
-  exact this
-
-omit [SetTheory V] in
-/-- The constructors the install conses, as the indexed list. -/
-theorem ctorGroups_flat (p : BlockShape) :
-    (p.ctorGroups.flatMap fun g => g.2.map fun c => ConstantInfo.ctorInfo c.1 p.nP c.2 g.1) =
-      (ctorIx p).map (ctorCI p) := by
-  unfold BlockShape.ctorGroups ctorIx
-  rw [members_eq_range, List.map_map, List.flatMap_map, List.map_flatMap]
-  congr 1; funext c
-  simp only [Function.comp_apply]
-  rw [map_eq_range_getD, List.map_map]
-  rfl
-
-omit [SetTheory V] in
-/-- **The constructors' environment, as a list.** -/
-theorem consBlockCtors_eq_list (p : BlockShape) (env : Env) :
-    ConLeche.consBlockCtors p.nP p.ctorGroups env =
-      ⟨((ctorIx p).map (ctorCI p)).reverse ++ env.consts, env.tables⟩ := by
-  rw [← ctorGroups_flat, ← consBlockCtors_consts, ← consBlockCtors_tables p.nP p.ctorGroups env]
-
-omit [SetTheory V] in
-theorem ctorIx_names (p : BlockShape) :
-    (ctorIx p).map (fun x => (ctorCI p x).name) = p.allCtors.map (·.1.name) := by
-  have h := congrArg (List.map ConstantInfo.name) (ctorGroups_flat p)
-  rw [List.map_map] at h
-  rw [show (fun x => (ctorCI p x).name) = ConstantInfo.name ∘ ctorCI p from rfl, ← h]
-  unfold BlockShape.ctorGroups BlockShape.allCtors
-  rw [List.flatMap_map, List.map_flatMap, List.flatten_eq_flatMap, List.map_flatMap, List.flatMap_map]
-  congr 1; funext ms
-  simp only [Function.comp_def, List.map_map]
-  rfl
-
-omit [SetTheory V] in
-theorem blkCtor_mem_allCtors {p : BlockShape} {c j : Nat} (hc : c < p.k)
-    (hj : j < (blkMem p c).ctors.length) : blkCtor p c j ∈ p.allCtors := by
-  unfold BlockShape.allCtors
-  refine List.mem_flatten.mpr ⟨(blkMem p c).ctors, List.mem_map_of_mem (blkMem_mem hc), ?_⟩
-  unfold blkCtor
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
-  exact List.getElem_mem hj
 
 omit [SetTheory V] in
 /-- A constant of a consed list with distinct names is found at its name. -/
@@ -414,13 +300,6 @@ theorem blockCtor_run
     unfold blkCtor; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]; rfl
   obtain ⟨-, sorts, -, hrun⟩ := hS.2.2 j _ _ hgj hgj
   exact ⟨sorts, hrun⟩
-
-omit [SetTheory V] in
-theorem blkCtor_mem {p : BlockShape} {c j : Nat} (hj : j < (blkMem p c).ctors.length) :
-    blkCtor p c j ∈ (blkMem p c).ctors := by
-  unfold blkCtor
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
-  exact List.getElem_mem hj
 
 /-- **A constructor's parameter telescope is the block's** along its fits, at every model of the
 formers' environment valued as the base off the stored names: official's domain agreement

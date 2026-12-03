@@ -42,7 +42,7 @@ variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 /-- **A class's generator constructor is its table's**: constructor `j` of class `t` is the
 class's `j`-th constructor, its field telescope that constructor's type at the class's
 parameters. -/
-theorem RunView.ctorOf (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.ctorOf (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -88,7 +88,7 @@ theorem RunView.ctorOf (v : RunView env block p₀ env₂)
     exact hD
 
 /-- **A plain class is a member**, with its member's data (`RunView.memberCls` at the class). -/
-theorem RunView.memberAt (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.memberAt (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -156,7 +156,7 @@ theorem stripPis_instPisWith : ∀ (ds : List Expr) {F r : Expr} (n : Nat),
 formers and constructors (`hF`, `hC`, `RunView.inputs`) agreeing with the pre-block model,
 constructor `(t, j)` at parameters fitting the block's parameter telescope and fields fitting its
 field telescope lies in class `t`'s carrier at the indices the generator reads. -/
-theorem RunView.ctorMem (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block

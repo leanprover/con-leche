@@ -98,7 +98,7 @@ theorem iotaPartsAt_us {cvj : ConLeche.ConstantVal} {cnP mI rP : Nat} {rl : ConL
 in a model `M'` of the block's stream recursors (`hty`, `hrhsE`, `htele`: `RunView.reads`;
 `hRH`: `RunView.inputs`' rules) at the family's level parameters `lpsR`, every class's
 constructor rule holds on values. -/
-theorem RunView.iotaRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -278,7 +278,7 @@ theorem RunView.iotaRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : B
 /-- **The plain block's generated recursors present an eliminator in `M'`** (`readElim` from the
 run): the stream recursors' values (`recVal`) at the family's level values `vals`, with the
 run's facts as in `RunView.iotaRun` and the recursors in their types (`hRm`). -/
-theorem RunView.readElimRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.readElimRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁

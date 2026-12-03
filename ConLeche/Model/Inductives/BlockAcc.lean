@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.BlockAccSyn
+public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Model.Inductives.ContAcc
 public import ConLeche.Model.Capstone
 import ConLeche.Model.Inductives.PosDerivShape

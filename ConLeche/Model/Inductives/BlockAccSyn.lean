@@ -1,14 +1,14 @@
 module
 
-public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.PosDerivInv
 public import ConLeche.Verify.Inductives.DirectInv
+public import ConLeche.Verify.Inductives.BlockIx
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.ReplaceApps
 public import ConLeche.Verify.IndFrame
-import ConLeche.Verify.InferLeaves
+public import ConLeche.Verify.InferLeaves
 
 public section
 
@@ -326,17 +326,6 @@ theorem memberCtors_getElem? {p : BlockShape} {c : Nat} {cs : List (ConstantVal 
   have hc := (List.getElem?_eq_some_iff.mp hms).1
   refine ⟨hc, ?_⟩
   simp only [blkMem, List.getD_eq_getElem?_getD, hms, Option.getD_some]
-
-theorem memberCtors_blk {p : BlockShape} {c : Nat} (hc : c < p.k) :
-    p.memberCtors[c]? = some (blkMem p c).ctors := by
-  simp only [BlockShape.memberCtors, List.getElem?_map, blkMem, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_eq_getElem hc]
-  rfl
-
-theorem blkCtor_getElem? {p : BlockShape} {c j : Nat} (hj : j < (blkMem p c).ctors.length) :
-    (blkMem p c).ctors[j]? = some (blkCtor p c j) := by
-  rw [List.getElem?_eq_getElem hj]
-  simp [blkCtor, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
 
 /-! ## The run, derived -/
 

@@ -14,7 +14,6 @@ import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.GenNodeFacts
 import ConLeche.Model.Inductives.GenParamsLive
-import ConLeche.Model.Inductives.BlockFormers
 
 public section
 

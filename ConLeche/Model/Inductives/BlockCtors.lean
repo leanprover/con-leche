@@ -351,11 +351,6 @@ section Crest
 variable {env env₁ : Env} (m : EnvModel V env) (m₁ : EnvModel V env₁)
   {p : BlockShape} (isorts : List (List Level))
 
-omit [SetTheory V] in
-theorem blkMem_of_getElem? {p : BlockShape} {t : Nat} {ms : MemberShape}
-    (h : p.members[t]? = some ms) : blkMem p t = ms := by
-  simp [blkMem, List.getD_eq_getElem?_getD, h]
-
 /-- **Member `t`'s hole type, read** at the model `m₁`: its former's body under the parameter
 values is the function space over its indices into the block's universe. -/
 theorem holeTy_eval (hag₁ : AgreeOn env m.M m₁.M)
@@ -1054,40 +1049,6 @@ theorem resIdxFit_at (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {c j : 
 end ResIdx
 
 /-! ## The constructors' run, positionally -/
-
-omit [SetTheory V] in
-/-- **Constructor `j` of member `c`, as checked** (`BlockCtorsRun`): its constant check at the
-formers' environment, its result shape, and its concrete opening (parameters at `0 ..< nP`,
-fields at `nP ..< nP + nF`) ending in member `c` at the parameter variables and its result
-indices; its parameter domains definitionally member `c`'s. -/
-theorem ctorRun_at {env₁ : Env} {p : BlockShape} {sortsss : List (List (List Level))}
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) :
-    ConLeche.checkConstantVal (pureOps .verified) env₁ (blkCtor p c j).1 = .ok () ∧
-    (∃ bs es, (blkCtor p c j).1.type.stripPis (p.nP + (blkCtor p c j).2)
-      = some (bs, Expr.mkAppN (.const (p.memberNames.getD c .anonymous) (p.lps.map .param))
-          (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ es))) ∧
-    ∃ (fvsP : List Expr) (crest₀ : Expr) (tfvs : List Expr) (trest : Expr) (xFvs idxArgs : List Expr),
-      openPisAtFvars p.nP (blkCtor p c j).1.type 0 = some (fvsP, crest₀) ∧
-      openPisAtFvars p.nP (blkMem p c).cvT.type 0 = some (tfvs, trest) ∧
-      (∀ i, i < p.nP → ∃ a b, fvsP[i]? = some a ∧ tfvs[i]? = some b ∧
-        ConLeche.isDefEqCore .verified false env₁ i a.fvarTypeD b.fvarTypeD = .ok true) ∧
-      openPisAtFvars (blkCtor p c j).2 crest₀ p.nP = some (xFvs, Expr.mkAppN
-        (.const (p.memberNames.getD c .anonymous) (p.lps.map .param)) (fvsP ++ idxArgs)) ∧
-      idxArgs.length = (blkMem p c).nIdx := by
-  obtain ⟨-, hall⟩ := hctors
-  obtain ⟨sortss, -, hS⟩ := hall c (blkMem p c) (blkMem_getElem? hc)
-  obtain ⟨-, -, hS⟩ := hS
-  obtain ⟨-, sorts, -, ⟨⟨-, hcc⟩, ⟨bs, es, hst, -⟩, fvsP, crest₀, tfvs, trest, xFvs, idxArgs,
-    hop, hopT, hdoms, hopF, hlen, -⟩⟩ := hS j _ _ (blkCtor_getElem? hj) (blkCtor_getElem? hj)
-  have hT : (blkMem p c).cvT.name = p.memberNames.getD c .anonymous := (memberNames_getD hc).symm
-  rw [hT] at hst hopF
-  refine ⟨hcc, ⟨bs, es, hst⟩, fvsP, crest₀, tfvs, trest, xFvs, idxArgs, hop, hopT, fun i hi => ?_,
-    hopF, hlen⟩
-  obtain ⟨a, b, ha, hb, hd⟩ := ConLeche.checkStructDomsAt_inv hdoms i hi
-  rw [List.getElem?_map] at hb
-  obtain ⟨b', hb', rfl⟩ := Option.map_eq_some_iff.mp hb
-  exact ⟨a, b', ha, hb', by rw [Nat.zero_add] at hd; exact hd⟩
 
 omit [SetTheory V] in
 theorem allLevelParamsDefined_replaceApps {ps : List Name} {f : Name → List Level → Option Expr}

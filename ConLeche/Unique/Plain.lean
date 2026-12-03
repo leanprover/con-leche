@@ -64,7 +64,7 @@ structure SigSide (g : ConLeche.ClassGen) {G : Sig V} (A : Alg G) (M' : Name →
 
 /-- **The plain block's generated recursors are an eliminator of any model of its clauses**,
 at the elimination level of every admissible level-value list. -/
-theorem RunView.elimAt {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.elimAt {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     {nPd : Nat} (v : RunView env block p₀ env₂) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -101,7 +101,7 @@ accepted plain block's clauses next to the pre-block model, each with a signatur
 signature `G`, admissible level values at elimination levels `0` and `w`, and carriers in
 `univ w`: on every fibre the least constructor-respecting relation is a bijection.  A `Prop`
 fibre is `w = 0`. -/
-theorem RunView.plain_iso {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.plain_iso {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     {nPd : Nat} (v : RunView env block p₀ env₂) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -168,7 +168,7 @@ theorem GenStageRun.recs_lps {fe : ConLeche.FEnv} {p : BlockShape} {nb : Bool} {
 /-- **The plain block's uniqueness theorem at the block's level values** `lvals`: the
 eliminators at `0` and at `w` are the recursors at `elimVals`; a block eliminating only into
 `Prop` has `w = 0`. -/
-theorem RunView.plain_iso_at {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.plain_iso_at {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     {nPd : Nat} (v : RunView env block p₀ env₂) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁

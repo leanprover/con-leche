@@ -2,7 +2,8 @@ module
 
 import ConLeche.Unique.Bare
 import ConLeche.Unique.RecTy
-public import ConLeche.Unique.View
+import ConLeche.Verify.Inductives.BlockRunView
+public import ConLeche.Model.Inductives.BlockStep
 import ConLeche.Unique.Extend
 public import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Model.Capstone
@@ -187,13 +188,13 @@ theorem streamTy_tele {envC : Env} (mC : EnvModel V envC) (hoffC : OffBase envC 
     evalTele_congr_M hag k ρ₀ hGr] at h
 
 /-- The walk's parameters are the block's (`blockRecsWF`'s first step). -/
-theorem RunView.hpl {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.hpl {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂) : v.ctx.params.length = v.p₁.nP := by
   obtain ⟨cvTa0, fvsP, rest, -, hop, h, -⟩ := ConLeche.blockNestCtx_inv v.hctx
   rw [h]; exact ConLeche.Verify.openPisAtFvars_length _ hop
 
 /-- An outside class's parameters are the block's (`blockRecsWF`'s second step). -/
-theorem RunView.hMs {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.hMs {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂) : ∀ M ∈ v.Ms, ConLeche.ClassOutParams v.p₁.nP M := by
   intro M hM
   obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
@@ -213,7 +214,7 @@ theorem RunView.hMs {env env₂ : Env} {block : List ConstantInfo} {p₀ : Block
 (the point off their level count) and the stream's recursors in their types.  Then each
 generated recursor carries its stream recursor's name and level parameters, the two types have
 one value in `M'`, and so do a stream rule's right-hand side and the generated rule's. -/
-theorem RunView.reads {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.reads {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁

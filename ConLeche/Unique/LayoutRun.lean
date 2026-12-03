@@ -33,7 +33,7 @@ variable {V : Type u} [SetTheory V]
 
 /-- **A class's generator constructors are its table's**, position by position: the same
 constant and field count, with the class's one minor slot. -/
-theorem RunView.classCtors {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.classCtors {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -175,7 +175,7 @@ theorem slots_covered {n K : Nat} {nc : Nat → Nat} {f : Nat → Nat → Nat} {
     omega
 
 /-- **A class of the stage's generator, as the stage holds it.** -/
-theorem RunView.stageCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.stageCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -187,7 +187,7 @@ theorem RunView.stageCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : 
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht]; rfl
 
 /-- **A plain block's class has its constructors at distinct names.** -/
-theorem RunView.ctorNames_nodup {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
@@ -232,7 +232,7 @@ theorem ctorAt_getElem? {g : ClassGen} {t j : Nat} (hts : t < g.slots.length)
 
 /-- **The generator's layout, from the run** (plain block): `readElim`'s `Layout` at a
 signature with the generator's class and constructor counts. -/
-theorem RunView.layout {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁

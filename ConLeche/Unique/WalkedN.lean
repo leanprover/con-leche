@@ -129,7 +129,7 @@ variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 /-- **The member holes read back at `M'`**: at the parameters' valuation, member hole `nP + c`
 (replaced by its member's application to the parameters) reads as `M'`'s former at the
 parameters, and the parameter variables as the parameters; past them nothing changes. -/
-theorem RunView.replVal_holes (v : RunView env block p₀ env₂) (M' : Name → List Nat → V)
+theorem _root_.ConLeche.RunView.replVal_holes (v : RunView env block p₀ env₂) (M' : Name → List Nat → V)
     (φ : Name → Nat) {ps : List V} (hps : ps.length = v.p₁.nP) (as : List V) :
     ∀ l, l < v.p₁.nP + v.p₁.k + as.length →
       setFs (replVal M' φ (ConLeche.nestHoleImg v.ctx []) (setFs σ₀ 0 ps)) (v.p₁.nP + v.p₁.k) as l =
@@ -178,7 +178,7 @@ theorem RunView.replVal_holes (v : RunView env block p₀ env₂) (M' : Name →
 /-- **Declared = walked at a plain block, field by field** (5′(e′)): at a prefix fit of the
 declared telescope `ftOf M'`, its next field set is the walked telescope's (`fnOf M'`).  `mF` a
 model of the formers' environment agreeing with `M'` there (`blockFormers_ofM`). -/
-theorem RunView.ftOf_fnOf (v : RunView env block p₀ env₂) (P : PosView v)
+theorem _root_.ConLeche.RunView.ftOf_fnOf (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -189,19 +189,19 @@ theorem RunView.ftOf_fnOf (v : RunView env block p₀ env₂) (P : PosView v)
     (mF : EnvModel V v.env₁) (hagF : AgreeOn env m.M mF.M) (hoffF : OffBase v.env₁ mF.M)
     (hcovF : LfpCover mF v.p₁.memberNames) (hagF₁ : AgreeOn v.env₁ mF.M M')
     {φ : Name → Nat} {ps : List V} (hps : ps.length = R.g.nP)
-    (hpf : FitsS ((BlockData.ofRun m.M v.p₁ P.isorts).params φ) ps)
+    (hpf : FitsS ((BlockData.ofRun m.M v.p₁ v.isorts).params φ) ps)
     (hH : ∀ i, i < v.p₁.k → (hsOf M' φ v.p₁ ps).getD i empty ∈ˢ
-      (BlockData.ofRun m.M v.p₁ P.isorts).toLfp.holeTy φ ps i)
+      (BlockData.ofRun m.M v.p₁ v.isorts).toLfp.holeTy φ ps i)
     {t j : Nat} (ht : t < R.g.cls.length) (hts : t < R.g.slots.length)
     (hj : j < (R.g.ctors.getD t []).length) (as : List V)
     (hfa : FitsP (ftOf M' φ R.g ps t j) as) (hlt : as.length < (ctorAt R.g t j).nF) :
     teleNth (ftOf M' φ R.g ps t j) as.length as = teleNth (fnOf M' φ R.g ps t j) as.length as := by
   obtain ⟨i, -, hmi, -, hnF, nds, cur, he, hlen, hcur, hfr, -, hnds, hO⟩ :=
-    v.ftOf_walked P R hplainB m hoff hN hag mF hagF hoffF hcovF hps hpf hH ht hts hj
+    v.ftOf_walked R hplainB m hoff hN hag mF hagF hoffF hcovF hps hpf hH ht hts hj
   obtain ⟨nd, hnd⟩ : ∃ nd, nds[as.length]? = some nd :=
     ⟨_, List.getElem?_eq_getElem (by rw [hlen, ← hnF]; exact hlt)⟩
   rw [hO as hfa nd hnd]
-  have htyN := v.tyN_root P R hplainB ht hts hj hmi
+  have htyN := v.tyN_root R hplainB ht hts hj hmi
   rw [he] at htyN
   have hps₁ : ps.length = v.p₁.nP := hps
   obtain ⟨hndB, hndW, hndR⟩ := hnds _ nd hnd
@@ -236,23 +236,23 @@ theorem RunView.ftOf_fnOf (v : RunView env block p₀ env₂) (P : PosView v)
 
 /-- **`M'`'s formers at the parameters lie in their hole types** (`ftOf_walked`'s `hH`), by the
 formers' clauses `hF`, at parameters fitting the block's. -/
-theorem RunView.hsOf_mem (v : RunView env block p₀ env₂) (P : PosView v)
+theorem _root_.ConLeche.RunView.hsOf_mem (v : RunView env block p₀ env₂)
     (m : EnvModel V env) (hoff : OffBase env m.M) {M' : Name → List Nat → V}
     (hag : AgreeOn env m.M M')
     (hF : ∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →
       M' (blkMem v.p₁ c).cvT.name vals ∈ˢ
         eval M' (Level.assign v.p₁.lps vals) σ₀ ρ₀ (blkMem v.p₁ c).declared.type)
     {φ : Name → Nat} {ps : List V}
-    (hpf : FitsS ((BlockData.ofRun m.M v.p₁ P.isorts).params φ) ps) :
+    (hpf : FitsS ((BlockData.ofRun m.M v.p₁ v.isorts).params φ) ps) :
     ∀ i, i < v.p₁.k → (hsOf M' φ v.p₁ ps).getD i empty ∈ˢ
-      (BlockData.ofRun m.M v.p₁ P.isorts).toLfp.holeTy φ ps i := by
+      (BlockData.ofRun m.M v.p₁ v.isorts).toLfp.holeTy φ ps i := by
   intro i hik
   have hbody : ∀ t, t < v.p₁.k → ∃ (s : Level) (bs : List Expr),
       (blkMem v.p₁ t).cvT.type.stripPis (v.p₁.nP + (blkMem v.p₁ t).nIdx) = some (bs, .sort s) ∧
       ∀ ψ : Name → Nat, s.eval ψ = v.p₁.resSort.eval ψ := fun t ht => by
     obtain ⟨s, -, ⟨bs, hst⟩, hs⟩ := blockFormer_run v.hInd ht
     exact ⟨s, bs, hst, hs⟩
-  rw [← holeTy_eval m m P.isorts (fun _ _ => rfl) hbody
+  rw [← holeTy_eval m m v.isorts (fun _ _ => rfl) hbody
     (fun t ht => (blockFormer_facts v.hInd v.hAt v.hlps ht).1) hik φ ps]
   simp only [hsOf, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hik,
     Option.map_some, Option.getD_some]
@@ -271,13 +271,13 @@ theorem RunView.hsOf_mem (v : RunView env block p₀ env₂) (P : PosView v)
   have hsP := (stripPis_add_isSome v.p₁.nP _ (e := (blkMem v.p₁ i).cvT.type)
     (by rw [hst]; rfl)).1
   rw [eval_piTele v.p₁.nP ρ₀ hsP] at hFm
-  have hpar := (blockFormers_parsFit m hoff v.hInd v.hAt P.isorts i hik φ ps).mpr hpf
+  have hpar := (blockFormers_parsFit m hoff v.hInd v.hAt v.isorts i hik φ ps).mpr hpf
   exact appList_mem _ hFm hpar
 
 /-- **Declared = walked at a plain block, at the run** (`RunView.ftOf_fnOf` with its model-side
 hypotheses discharged): `M'` satisfying the formers' clauses `hF`, agreeing with `m` on `env`,
 at parameters fitting the block's. -/
-theorem RunView.ftOf_fnOf_run (v : RunView env block p₀ env₂) (P : PosView v)
+theorem _root_.ConLeche.RunView.ftOf_fnOf_run (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -296,8 +296,8 @@ theorem RunView.ftOf_fnOf_run (v : RunView env block p₀ env₂) (P : PosView v
     teleNth (ftOf M' φ R.g ps t j) as.length as = teleNth (fnOf M' φ R.g ps t j) as.length as := by
   obtain ⟨mF, hagF, hoffF, hcovF, -, hagF₁⟩ :=
     blockFormers_ofM m hoff hcov v.hInd v.hAt v.hlps v.hresM v.hnd M' hag hF
-  have hpf' : FitsS ((BlockData.ofRun m.M v.p₁ P.isorts).params φ) ps := hpf
-  exact v.ftOf_fnOf P R hplainB m hoff hN hag mF hagF hoffF hcovF hagF₁ hps hpf'
-    (v.hsOf_mem P m hoff hag hF hpf') ht hts hj as hfa hlt
+  have hpf' : FitsS ((BlockData.ofRun m.M v.p₁ v.isorts).params φ) ps := hpf
+  exact v.ftOf_fnOf R hplainB m hoff hN hag mF hagF hoffF hcovF hagF₁ hps hpf'
+    (v.hsOf_mem m hoff hag hF hpf') ht hts hj as hfa hlt
 
 end ConLeche.Unique

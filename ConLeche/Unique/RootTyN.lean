@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Unique.PosView
+import ConLeche.Verify.Inductives.BlockRunView
+public import ConLeche.Model.Inductives.BlockStep
 public import ConLeche.Unique.ReadPres
 import ConLeche.Unique.Head
 import ConLeche.Unique.Ctor
@@ -18,7 +19,7 @@ public section
 `classCtorOf` reads constructor `(t, j)`'s walked telescope `tyN` off the first entry of the
 class's table under the constructor's name.  The constructors' names are fresh in `env₁`, so no
 container frame records one (`Head.lean`), and the entry is the root frame's: the root walk's
-normal form `P.nfs[i][j]` of the class's member `i`, read back (`RunView.tyN_root`).
+normal form `v.nfs[i][j]` of the class's member `i`, read back (`RunView.tyN_root`).
 -/
 
 namespace ConLeche.Unique
@@ -82,7 +83,7 @@ variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 
 /-- **Constructor `(t, j)`'s walked telescope is an entry of the final table** under the
 constructor's name (`classCtorOf`'s datum). -/
-theorem RunView.tyN_entry (v : RunView env block p₀ env₂)
+theorem _root_.ConLeche.RunView.tyN_entry (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -131,10 +132,10 @@ theorem RunView.tyN_entry (v : RunView env block p₀ env₂)
 
 /-- **The walk's final table at a block constructor's name is the root frame's entry**: member
 `i`'s constructor `j`, at the root walk's normal form, read back. -/
-theorem RunView.entry_root (v : RunView env block p₀ env₂) (P : PosView v) {e : NestCtorNf}
+theorem _root_.ConLeche.RunView.entry_root (v : RunView env block p₀ env₂) {e : NestCtorNf}
     (he : e ∈ v.st.ctorNfs.toList) (hA : e.ctor ∈ v.p₁.allCtors.map (·.1.name)) :
     ∃ i j x, (v.p₁.memberCtors.getD i [])[j]? = some x ∧ e.ctor = x.1.name ∧
-      e.ty = ((P.nfs.getD i []).getD j default).replaceFVars (ConLeche.nestHoleImg v.ctx []) := by
+      e.ty = ((v.nfs.getD i []).getD j default).replaceFVars (ConLeche.nestHoleImg v.ctx []) := by
   obtain ⟨hkm, -, -, -, -, -⟩ := blockInds_keeps v.hInd
   have hS : NoStoredCtor v.ctx (· ∈ v.p₁.allCtors.map (·.1.name)) := by
     intro n cv nPc nF T hf hA
@@ -151,7 +152,7 @@ theorem RunView.entry_root (v : RunView env block p₀ env₂) (P : PosView v) {
     have hfr := ConLeche.checkBlockCtors_fresh v.hCtors l (by rw [hkm]; exact hl) c hcl
     rw [hcn, hn, hf] at hfr
     exact nomatch hfr
-  obtain ⟨outs, hrun, -, hn⟩ := P.hPos
+  obtain ⟨outs, hrun, -, hn⟩ := v.hPos
   unfold ConLeche.checkBlockPositivity at hrun
   rw [v.hctx] at hrun
   simp only [bind, Except.bind] at hrun
@@ -165,7 +166,7 @@ theorem RunView.entry_root (v : RunView env block p₀ env₂) (P : PosView v) {
   · simp at hrun
   simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hrun
   obtain ⟨rfl, rfl⟩ := hrun
-  rcases nestSeeds_grow hS _ _ _ P.hst e he with he | hn'
+  rcases nestSeeds_grow hS _ _ _ v.hst e he with he | hn'
   · rcases nestRoot_new hS _ _ _ _ hr e he hA with he | ⟨i, j, x, hx, hc, ht⟩
     · simp at he
     · refine ⟨i, j, x, hx, hc, ?_⟩
@@ -177,7 +178,7 @@ theorem RunView.entry_root (v : RunView env block p₀ env₂) (P : PosView v) {
 /-- **A plain class's walked telescope is the root walk's output** (see the module docstring):
 constructor `(t, j)` of the class of member `i` reads, as `tyN`, member `i`'s constructor `j`'s
 root normal form, read back. -/
-theorem RunView.tyN_root (v : RunView env block p₀ env₂) (P : PosView v)
+theorem _root_.ConLeche.RunView.tyN_root (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -187,7 +188,7 @@ theorem RunView.tyN_root (v : RunView env block p₀ env₂) (P : PosView v)
     (hj : j < (R.g.ctors.getD t []).length) {i : Nat}
     (hmi : (R.g.cls.getD t default).member = some i) :
     (ctorAt R.g t j).tyN =
-      ((P.nfs.getD i []).getD j default).replaceFVars (ConLeche.nestHoleImg v.ctx []) := by
+      ((v.nfs.getD i []).getD j default).replaceFVars (ConLeche.nestHoleImg v.ctx []) := by
   obtain ⟨ctor, e0, hctor, he0, hn, hty⟩ := v.tyN_entry R hts hj
   obtain ⟨ms, -, -, -, -, hcctors, i', hmi', hmsi, -, -⟩ := v.memberAt R hplainB ht
   obtain rfl : i = i' := Option.some.inj (hmi.symm.trans hmi')
@@ -200,7 +201,7 @@ theorem RunView.tyN_root (v : RunView env block p₀ env₂) (P : PosView v)
     rw [hn]
     refine List.mem_map_of_mem (List.mem_flatten.mpr ⟨ms.ctors, ?_, List.mem_of_getElem? (hcctors ▸ hctor)⟩)
     exact List.mem_map_of_mem (List.mem_of_getElem? hmsi)
-  obtain ⟨i₂, j₂, x, hx, hn₂, hty₂⟩ := v.entry_root P he0 hA
+  obtain ⟨i₂, j₂, x, hx, hn₂, hty₂⟩ := v.entry_root he0 hA
   have hnd : (v.p₁.memberCtors.flatten.map (·.1.name)).Nodup := by
     have := v.hndC
     unfold BlockShape.allCtors at this

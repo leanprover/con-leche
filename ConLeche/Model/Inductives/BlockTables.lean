@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.Inductives.BlockInstall
 public import ConLeche.Model.Inductives.GenClsSem
 import ConLeche.Model.Inductives.BlockEvalKit
 public import ConLeche.Model.Inductives.StructBody
@@ -14,6 +13,7 @@ import ConLeche.Verify.LooseBVar
 import ConLeche.SetModel.IdxTuple
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Semantics.Inductives.BlockConsFind
+public import ConLeche.Model.Inductives.BlockInstall
 
 public section
 
@@ -175,21 +175,6 @@ theorem blockCtors_find (hndC : (p₁.allCtors.map (·.1.name)).Nodup) {c j : Na
   rw [List.map_reverse, (List.reverse_perm _).nodup_iff, List.map_map,
     show (ConstantInfo.name ∘ ctorCI p₁) = fun x => (ctorCI p₁ x).name from rfl, ctorIx_names]
   exact hndC
-
-omit [SetTheory V] in
-/-- The formers' environment's lookups survive the constructors' conses. -/
-theorem blockCtors_ext
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss) :
-    ∀ n ci, env₁.find? n = some ci →
-      (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci := by
-  intro n ci hf
-  rw [ConLeche.Semantics.consBlockCtors_find?_of_ne]
-  · exact hf
-  intro g hg hn
-  obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hg
-  obtain ⟨ct, hct, rfl⟩ := List.mem_map.mp hn
-  have := ConLeche.checkBlockCtors_fresh hCtors ms.ctors (List.mem_map_of_mem hms) ct hct
-  rw [hf] at this; exact nomatch this
 
 omit [SetTheory V] in
 theorem blockInds_isProp

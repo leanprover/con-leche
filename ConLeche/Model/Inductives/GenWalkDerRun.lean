@@ -9,7 +9,6 @@ import ConLeche.Verify.EnvBound
 import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.NestNfScope
-import ConLeche.Model.Inductives.BlockFormers
 import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.ContCover
 import ConLeche.Model.Inductives.NodePlacedRun

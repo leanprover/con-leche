@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Model.Capstone
 public import ConLeche.Model.Cover
-public import ConLeche.Verify.Inductives.BlockInv
+import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.BridgeWfImp
 import ConLeche.Semantics.Inductives.BlockConsFind
@@ -13,6 +13,7 @@ import ConLeche.Model.Inductives.StructBody
 import ConLeche.Verify.PropWhen
 import ConLeche.Verify.Inductives.NfMemberFree
 import ConLeche.Model.Inductives.BlockEvalKit
+public import ConLeche.Verify.Inductives.BlockRunView
 
 public section
 
@@ -54,102 +55,6 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal IndCaps BlockShape M
 universe w
 
 variable {V : Type w} [SetTheory V]
-
-/-! ## The run, member by member -/
-
-section Run
-
-variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
-
-omit [SetTheory V] in
-theorem blkMem_getElem? {q : BlockShape} {c : Nat} (hc : c < q.k) :
-    q.members[c]? = some (blkMem q c) := by
-  unfold blkMem
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc]; rfl
-
-omit [SetTheory V] in
-theorem blkMem_mem {q : BlockShape} {c : Nat} (hc : c < q.k) : blkMem q c ∈ q.members :=
-  List.mem_of_getElem? (blkMem_getElem? hc)
-
-omit [SetTheory V] in
-theorem memberNames_getD {q : BlockShape} {c : Nat} (hc : c < q.k) :
-    q.memberNames.getD c .anonymous = (blkMem q c).cvT.name := by
-  show (q.members.map (·.cvT.name)).getD c .anonymous = _
-  rw [List.getD_eq_getElem?_getD, List.getElem?_map, blkMem_getElem? hc]; rfl
-
-omit [SetTheory V] in
-/-- **Member `c`'s former, as checked**: the constant check at the pre-block environment, and its
-telescope stripped at its own result sort, whose value is the block's (official's
-`Level.isEquiv` agreement). -/
-theorem blockFormer_run
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    {c : Nat} (hc : c < p₁.k) :
-    ∃ s : Level,
-      ConLeche.checkConstantVal (pureOps .verified) env (blkMem p₁ c).cvT = .ok () ∧
-      (∃ bs, (blkMem p₁ c).cvT.type.stripPis (p₁.nP + (blkMem p₁ c).nIdx) = some (bs, .sort s)) ∧
-      ∀ ψ : Name → Nat, s.eval ψ = p₁.resSort.eval ψ := by
-  obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, hq, -, h0, hcvs, hag⟩ :=
-    ConLeche.checkBlockInds_shape hInd
-  have hteles := ConLeche.checkBlockInds_teles hm h0 hcvs
-  obtain ⟨-, hall⟩ := ConLeche.checkBlockTeles_inv hcvs
-  subst hq
-  have hone : ∀ {ms : MemberShape} {cv : ConstantVal} {s : Level},
-      ConLeche.checkBlockTele (pureOps .verified) env p.nP ms = .ok (cv, s) →
-      ConLeche.checkConstantVal (pureOps .verified) env cv = .ok () ∧
-        ∃ bs, cv.type.stripPis (p.nP + ms.nIdx) = some (bs, .sort s) := by
-    intro ms cv s h
-    obtain ⟨cvT, -, -, rfl, hccv, bs, hst⟩ := ConLeche.checkBlockTele_shape h
-    exact ⟨hccv, bs, hst⟩
-  have hfor : p.formers = ms0.cvT :: rest.map (·.cvT) := by
-    show p.members.map (·.cvT) = _
-    rw [hm]; rfl
-  rw [hfor] at hteles
-  obtain ⟨rfl, htl⟩ := List.cons.inj hteles
-  have hbm : blkMem (p.withSort s0) c = (ms0 :: rest).getD c default := by
-    show p.members.getD c default = _; rw [hm]
-  rcases c with _ | j
-  · rw [hbm]
-    obtain ⟨hccv, hst⟩ := hone h0
-    exact ⟨s0, hccv, hst, fun _ => rfl⟩
-  · have hj : j < rest.length := by
-      have : j + 1 < p.members.length := hc
-      rw [hm] at this; simpa using this
-    obtain ⟨q, hq, hrun⟩ := hall j rest[j] (List.getElem?_eq_getElem hj)
-    have hq1 : q.1 = rest[j].cvT := by
-      have := congrArg (·[j]?) htl
-      simp only [List.getElem?_map, hq, List.getElem?_eq_getElem hj, Option.map_some,
-        Option.some.injEq] at this
-      exact this
-    have hbj : blkMem (p.withSort s0) (j + 1) = rest[j] := by
-      rw [hbm]; simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
-    rw [hbj]
-    obtain ⟨cv, s⟩ := q
-    simp only at hq1
-    subst hq1
-    obtain ⟨hccv, hst⟩ := hone hrun
-    obtain ⟨hiso, -⟩ := ConLeche.checkBlockAgree_inv hag (rest[j].cvT, s) (List.mem_of_getElem? hq)
-    exact ⟨s, hccv, hst, ConLeche.Level.isEquiv_sound (beq_iff_eq.mp hiso)⟩
-
-omit [SetTheory V] in
-/-- The checked shape keeps the members, the parameter count and the level parameters. -/
-theorem blockInds_keeps
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁)) :
-    p₁.members = p.members ∧ p₁.nP = p.nP ∧ p₁.lps = p.lps ∧ p₁.memberNames = p.memberNames ∧
-      p₁.k = p.k ∧ env₁ = ConLeche.consBlockInds p₁ isRec (p.members.map (·.declared)) 0 env := by
-  obtain ⟨-, -, -, s0, -, -, hq, he, -, -, -⟩ := ConLeche.checkBlockInds_shape hInd
-  subst hq
-  exact ⟨rfl, rfl, rfl, rfl, rfl, he⟩
-
-omit [SetTheory V] in
-/-- Member `c` is checked against its declaration (`MemberAt`, at the shape the check completed). -/
-theorem blockMemberAt
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) {c : Nat} (hc : c < p₁.k) :
-    ConLeche.MemberAt env p₁.nP (blkMem p₁ c) := by
-  obtain ⟨hm, hn, -⟩ := blockInds_keeps hInd
-  rw [hn]; exact hAt _ (hm ▸ blkMem_mem hc)
-
-end Run
 
 /-! ## The formers' types on values -/
 
@@ -505,15 +410,6 @@ theorem blockCapsAt_tele (q : BlockShape) (c : Nat) (isRec : Bool) :
   unfold ConLeche.blockCapsAt blkMem
   split <;> exact ⟨rfl, rfl⟩
 
-omit [SetTheory V] in
-/-- The block's level parameters are every member's. -/
-theorem blockFormer_lps
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) {c : Nat} (hc : c < p₁.k) :
-    (blkMem p₁ c).cvT.levelParams = p₁.lps := by
-  obtain ⟨hm, -, hl, -⟩ := blockInds_keeps hInd
-  rw [hl]; exact hlps _ (hm ▸ blkMem_mem hc)
-
 /-- **The stored formers' premises of `BlockData.ofStored_lfpOk`** (`hmem`), for the run's datum
 `BlockData.ofRun m.M p₁ isorts`, at every environment extending `env₁` and every model agreeing
 with `m` on the pre-block environment. -/
@@ -580,22 +476,6 @@ theorem blockFormers_hres
   rw [← stripPis_snd_eq_piBody _ hst] at hb
   rw [← hs, ← hs]
   exact ConLeche.Level.eval_ext hb hag
-
-/-- **The former types read only the block's level parameters** (`ofStored_lvLocal`'s `hT`). -/
-theorem blockFormers_hT
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) :
-    ∀ c, (blkMem p₁ c).cvT.type.allLevelParamsDefined p₁.lps = true := by
-  intro c
-  by_cases hc : c < p₁.k
-  · obtain ⟨-, hccv, -⟩ := blockFormer_run hInd hc
-    obtain ⟨-, hlpd, -⟩ := ConLeche.checkConstantVal_typeWF hccv
-    rw [blockFormer_lps hInd hlps hc] at hlpd; exact hlpd
-  · have : blkMem p₁ c = default := by
-      unfold blkMem
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by
-        show p₁.members.length ≤ c; exact Nat.le_of_not_lt hc)]; rfl
-    rw [this]; rfl
 
 /-- **The run's datum is level-local**, given the crests' and result indices' locality (lane C's
 `hC`, `hI`). -/
@@ -959,34 +839,6 @@ end IdxOk
 section Facts
 
 variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
-
-omit [SetTheory V] in
-/-- **Member `c`'s former type, syntactically**: resolving at the pre-block environment, closed,
-reading only the block's level parameters, and stripping at its parameters and indices to a sort
-of the block sort's value; its declared type likewise resolving and closed. -/
-theorem blockFormer_facts
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) {c : Nat} (hc : c < p₁.k) :
-    (blkMem p₁ c).cvT.type.constsResolve env = true ∧
-      (blkMem p₁ c).cvT.type.hasFvar = false ∧
-      (blkMem p₁ c).cvT.type.looseBVarsBounded 0 = true ∧
-      (blkMem p₁ c).cvT.type.allLevelParamsDefined p₁.lps = true ∧
-      (∃ (s : Level) (bs : List Expr),
-        (blkMem p₁ c).cvT.type.stripPis (p₁.nP + (blkMem p₁ c).nIdx) = some (bs, .sort s) ∧
-        ∀ ψ : Name → Nat, s.eval ψ = p₁.resSort.eval ψ) ∧
-      (blkMem p₁ c).declared.type.constsResolve env = true ∧
-      (blkMem p₁ c).declared.type.hasFvar = false ∧
-      (blkMem p₁ c).declared.type.looseBVarsBounded 0 = true := by
-  obtain ⟨s, hccv, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd hc
-  obtain ⟨g1, -, g3, g4⟩ := ConLeche.checkConstantVal_typeWF hccv
-  have hdecl : ∀ ms ∈ p.members, ConLeche.MemberDeclaredWF env ms :=
-    fun ms hms => (hAt ms hms).declaredWF
-  have hj : (p.members.map (·.declared))[c]? = some (blkMem p₁ c).declared := by
-    rw [List.getElem?_map, ← (blockInds_keeps hInd).1, blkMem_getElem? hc]; rfl
-  obtain ⟨d1, -, d3, d4, -⟩ :=
-    (ConLeche.checkBlockInds_declaredFacts hdecl hInd).1 _ (List.mem_of_getElem? hj)
-  exact ⟨g3, g1, g4, blockFormers_hT hInd hlps c, ⟨s, bs, hst, hs⟩, d3, d1, d4⟩
 
 /-- **Member `c`'s former type reads as the run datum's telescope**: its parameters, then its
 indices, into the block's universe; and the telescope's domains are types along the fits. -/
