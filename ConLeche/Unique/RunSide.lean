@@ -178,6 +178,40 @@ theorem instPisWith_isSome_of : ∀ (ds : List Expr) {F : Expr} (n : Nat),
     rw [List.length_cons, Nat.add_right_comm] at h
     simp [Expr.stripPis] at h
 
+/-- **A plain class's index telescope at the parameters** is its member's former telescope past
+the parameters, read at the parameters' values. -/
+theorem RunView.clsTy_eval (v : RunView env block p₀ env₂)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out)
+    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    {ps : List V} (hps : ps.length = R.g.nP) {t : Nat} (ht : t < R.g.cls.length) :
+    ∃ i, i < v.p₁.k ∧ (R.g.cls.getD t default).member = some i ∧
+      (R.g.cls.getD t default).nIdx = (blkMem v.p₁ i).nIdx ∧
+      ∀ (M : Name → List Nat → V) (φ : Name → Nat),
+        (evalTele M φ (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t) : TeleS V _) =
+          evalTele M φ σ₀ _ (pushList ps ρ₀) (piBody v.p₁.nP (blkMem v.p₁ i).cvT.type) := by
+  obtain ⟨-, hds⟩ := v.plainCls R hplainB ht
+  obtain ⟨i, hik, hmi, hnI, hF⟩ := v.plainFormer R hplainB ht
+  obtain ⟨-, hfv, -, -, ⟨s, bs, hst, -⟩, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps hik
+  obtain ⟨hpl, hpv⟩ := v.params_fvars
+  have hdl : (v.ctx.params.take v.p₁.nP).length = v.p₁.nP := by simp [hpl]
+  have hdb : ∀ a ∈ v.ctx.params.take v.p₁.nP, a.looseBVarsBounded 0 = true := fun a ha => by
+    obtain ⟨k, hk⟩ := List.getElem?_of_mem (List.mem_of_mem_take ha)
+    obtain ⟨ty, rfl⟩ := hpv k a hk
+    rfl
+  have hstr : ((blkMem v.p₁ i).cvT.type.stripPis
+      ((v.ctx.params.take v.p₁.nP).length + (R.g.cls.getD t default).nIdx)).isSome = true := by
+    rw [hdl, hnI, hst]; rfl
+  obtain ⟨r, hr⟩ := instPisWith_isSome_of _ _ hstr
+  have hc : clsTy R.g t = r := by unfold clsTy; rw [hds, hF, hr]; rfl
+  have hpl' : v.p₁.nP ≤ ps.length := by rw [hps]; exact Nat.le_refl _
+  refine ⟨i, hik, hmi, hnI, fun M φ => ?_⟩
+  rw [hc, (ConLeche.Sem.evalTele_instPisWith (setFs σ₀ 0 ps) _ ρ₀ _ hr hdb hstr).1,
+    v.params_eval hpl', List.take_of_length_le (by rw [hps]; exact Nat.le_refl _), hdl,
+    evalTele_fvar_irrel _ σ₀ _ _ (hasFvar_piBody _ hfv)]
+
 /-- **A plain class's index telescope at the parameters** is read alike in two models agreeing
 on the pre-block environment, at two level-value assignments agreeing on the block's level
 parameters. -/
@@ -191,29 +225,9 @@ theorem RunView.clsTy_tele (v : RunView env block p₀ env₂)
     {ps : List V} (hps : ps.length = R.g.nP) {t : Nat} (ht : t < R.g.cls.length) :
     (evalTele M φ (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t) : TeleS V _) =
       evalTele M' φ' (setFs σ₀ 0 ps) _ ρ₀ (clsTy R.g t) := by
-  obtain ⟨-, hds⟩ := v.plainCls R hplainB ht
-  obtain ⟨i, hik, -, hnI, hF⟩ := v.plainFormer R hplainB ht
-  obtain ⟨hres, hfv, -, hlpd, ⟨s, bs, hst, -⟩, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps hik
-  obtain ⟨hpl, hpv⟩ := v.params_fvars
-  have hdl : (v.ctx.params.take v.p₁.nP).length = v.p₁.nP := by simp [hpl]
-  have hdb : ∀ a ∈ v.ctx.params.take v.p₁.nP, a.looseBVarsBounded 0 = true := fun a ha => by
-    obtain ⟨k, hk⟩ := List.getElem?_of_mem (List.mem_of_mem_take ha)
-    obtain ⟨ty, rfl⟩ := hpv k a hk
-    rfl
-  have hstr : ((blkMem v.p₁ i).cvT.type.stripPis
-      ((v.ctx.params.take v.p₁.nP).length + (R.g.cls.getD t default).nIdx)).isSome = true := by
-    rw [hdl, hnI, hst]; rfl
-  obtain ⟨r, hr⟩ := instPisWith_isSome_of _ _ hstr
-  have hc : clsTy R.g t = r := by unfold clsTy; rw [hds, hF, hr]; rfl
-  have hpl' : v.p₁.nP ≤ ps.length := by rw [hps]; exact Nat.le_refl _
-  have key : ∀ (M : Name → List Nat → V) (φ : Name → Nat),
-      (evalTele M φ (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ r : TeleS V _) =
-        evalTele M φ σ₀ _ (pushList ps ρ₀) (piBody v.p₁.nP (blkMem v.p₁ i).cvT.type) := by
-    intro M φ
-    rw [(ConLeche.Sem.evalTele_instPisWith (setFs σ₀ 0 ps) _ ρ₀ _ hr hdb hstr).1,
-      v.params_eval hpl', List.take_of_length_le (by rw [hps]; exact Nat.le_refl _), hdl,
-      evalTele_fvar_irrel _ σ₀ _ _ (hasFvar_piBody _ hfv)]
-  rw [hc, key, key, evalTele_congr_M hag _ _ (piBody_constsResolve _ hres),
+  obtain ⟨i, hik, -, -, key⟩ := v.clsTy_eval R hplainB hps ht
+  obtain ⟨hres, -, -, hlpd, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps hik
+  rw [key, key, evalTele_congr_M hag _ _ (piBody_constsResolve _ hres),
     evalTele_congr_φ hφ _ _ (piBody_allLevelParamsDefined _ hlpd)]
 
 /-- **The parameters fit the generated prefix in a model** when they fit the block's parameter
