@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Model.Capstone
+public import ConLeche.Model.Install
+import ConLeche.Model.Capstone
 public import ConLeche.Verify.Inductives.GenRecRun
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Extend.Inversions

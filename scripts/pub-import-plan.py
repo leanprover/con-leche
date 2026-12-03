@@ -529,6 +529,11 @@ FALLBACK = {
     # demoting each (unknown identifier, `TargetNodeDynOf.lean:75` and `:926`).
     ('ConLeche.Model.Inductives.TargetNodeDynOf', 'ConLeche.Model.Inductives.TargetNodeAdm'),
     ('ConLeche.Model.Inductives.TargetNodeDynOf', 'ConLeche.Model.Inductives.TargetNodeSem'),
+    # task #643: `Unique/RecTy`'s public statements name `FEnv`/`ClassGen`/
+    # `classRecTyOk` (GenRecRun) and `SetTheory`/`EnvModel`/`OffBase` (Install);
+    # MEASURED by demoting each (unknown identifier, `RecTy.lean:45` and `:125`).
+    ('ConLeche.Unique.RecTy', 'ConLeche.Verify.Inductives.GenRecRun'),
+    ('ConLeche.Unique.RecTy', 'ConLeche.Model.Install'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
     # identifier, `Complete/PosDerivComplete.lean:57`).
@@ -1101,7 +1106,7 @@ mod=lambda f: f[:-5].replace('/','.')
 fileof={mod(f):f for f in files}
 UMBRELLA={'ConLeche.lean','ConLeche/Frontend/Olean.lean','ConLeche/SetModel.lean','ConLeche/Semantics.lean',
           'ConLeche/Model.lean','ConLeche/Verify/Cached.lean',
-          'ConLeche/Kernel/Basis.lean','ConLeche/Complete.lean'}
+          'ConLeche/Kernel/Basis.lean','ConLeche/Complete.lean','ConLeche/Unique.lean'}
 # frozen: the umbrellas exist to re-export, the classic roots have no `public`
 # keyword, `tests/*` and the PinGen generator are outside the census roots.
 CLASSIC={'tests/ProofDeps.lean','PinDump.lean','OleanCompare.lean'}
