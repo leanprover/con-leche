@@ -128423,3 +128423,169 @@ Gates at 06d9545eb: `lake build ConLeche.Unique` 0, warning-free; `tests/layerin
 
 Remaining estimate: (e)+(g₀) 0.5–0.9 k, (g)+(h) 1–2 k, nested 1–2 k, fold walk 0.5–1.5 k,
 capstone/corollary/docs 0.5–1 k: ≈ 3.5–7.4 k more, total ≈ 11.2–15.1 k (budget ≈ 10–14.5 k).
+
+## TASK #646 — a declarative spec of an accepted inductive block (2026-12-03, agent/646-spec; base agent/643-unique cef17466c)
+
+**Goal (maintainer's ruling).**  One relation that holds the syntactic results of what the
+checker checks about an accepted block, proved once against the checker (the ACCEPTANCE
+THEOREM), with the consistency proof's block install and #643's uniqueness proof reading it
+instead of re-extracting facts from the stage runs.  Better structure is the aim, not fewer
+lines.  The stream recursor stays (installed; compared with the generated one).
+
+**Survey: how the facts are got today.**
+1. `blockInstall` (`Model/Inductives/BlockStep.lean:349`) opens with ≈ 50 lines that are
+   `blockRun_view`'s (`Unique/View.lean`) word for word: two destructurings of `BlockRun`.
+2. The generated-recursor stage has TWO inversions of the same `genRecCheck` run:
+   `GenRecRun` (install; `blockGenRecRun`, with `ctx`/`keys`/`majC`/`hone`/`hst`, needs
+   `StoredFacts env₁`, which the install takes from a model, `m₁.storedFacts`) and
+   `GenStageRun` (#643; `genRecCheck_run`), each with its own `g`; no lemma says the two `g`s
+   are equal.  `ClassGenScoped` is proved for `GenRecRun.g` only (`genScoped_of_run`).
+3. The run's SYNTACTIC facts sit in `Model/Inductives` as `omit [SetTheory V]` lemmas: 166 of
+   them in 39 files, among them the definitions `blkMem`/`blkCtor` (`BlockRun.lean`),
+   `blockInds_keeps`, `blockFormer_facts`, `ctorRun_at`, `memberCtors_blkCtor`,
+   `blockGenScoped`, `blockGenRecRun`.  So no `Verify` module can state or prove the
+   acceptance theorem with them today.
+4. The stage environments' well-formedness has a syntactic proof (`direct_block_inds_wf`,
+   `direct_block_ctors_wf`, `Verify/Inductives/BlockWF.lean`), but the install takes it from
+   its models (`m₁.wf`, `mC.wf`).
+5. #643's `BlockSide` (`Unique/ElimRun.lean`) is never constructed: `reads`, `cov`,
+   `ctorFind`, `ctorClosed`, `rhsClosed`, `genScoped` are open hypotheses; `AnnFit`,
+   `SigTyping`, `TypingSide` likewise (typing facts).
+6. #643's extraction modules split into: syntactic (`View`, `PosView`, `Head`, the first half
+   of `RecTy`, the run halves of `IotaRun`/`LayoutRun`/`RootTyN`/`RunSide`) — acceptance-theorem
+   material; and model-generic READINGS (`Walked`, `WalkedN`, `Ctor`, `PlainRun`, the second
+   half of `RecTy`, `Extend`, `Input`) — these stay, but read spec facts instead of run records.
+
+**The spec is the generator's own data (no parallel copy).**  The checker already has the
+declarative core: `ClassGen` (classes, slots, per class the constructors with declared `tyD`,
+walked `tyN`, field kinds) and the generator `classGenRecTy`/`classGenRule`/`genIhd` over it,
+and `BlockShape` for the records.  `BlockSpec` bundles them with the two things the generator
+is run at (the recursor-to-class map and the generated constants/rules); the environments are
+functions of it.  `ConLeche/Verify/Inductives/BlockSpec.lean`:
+
+```
+structure BlockSpec where
+  p : BlockShape            -- the block at its telescopes (formers', constructors', stream recursors' records)
+  isRec : Bool
+  g : ClassGen              -- the classes in walked form
+  recCls : List Nat         -- per stream recursor, its class
+  cvGs : List ConstantVal   -- the generated recursor constants
+  out : List (ConstantVal × TargetMajor × List Expr)   -- the generated family (rules)
+
+def BlockSpec.env₁ (s) (env) := consBlockInds s.p s.isRec (s.p.members.map (·.declared)) 0 env
+def BlockSpec.envC (s) (env) := consBlockCtors s.p.nP s.p.ctorGroups (s.env₁ env)
+def BlockSpec.installed (s) (env) (Q) :=
+  (consBlockRecsT s.p 0 (streamRecs s.p.recs s.out) (s.envC env)).pushDelta [] Q
+
+structure SpecWF (env : Env) (s : BlockSpec) : Prop where
+  lps     : ∀ ms ∈ s.p.members, ms.cvT.levelParams = s.p.lps
+  ctorLps : ∀ c ∈ s.p.allCtors, c.1.levelParams = s.p.lps
+  nodup   : s.p.memberNames.Nodup
+  nodupC  : (s.p.allCtors.map (·.1.name)).Nodup
+  unresM / unresC / unresR : no reserved basis name among members / constructors / recursors
+  wf₁     : EnvWF (s.env₁ env)
+  wfC     : EnvWF (s.envC env)
+  ctor    : ∀ c j ms ct, s.p.members[c]? = some ms → ms.ctors[j]? = some ct →
+    checkConstantVal (pureOps .verified) (s.env₁ env) ct.1 = .ok () ∧
+    ct.1.type.looseBVarsBounded 0 = true ∧ ct.1.type.hasFvar = false ∧
+    ∃ bs es, ct.1.type.stripPis (s.p.nP + ct.2)
+      = some (bs, mkAppN (.const ms.cvT.name (s.p.lps.map .param)) (structPsAt ct.2 s.p.nP ++ es))
+  gnP     : s.g.nP = s.p.nP
+  recsLen : s.cvGs.length = s.p.recs.length
+  recTy   : ∀ i rc, s.p.recs[i]? = some rc → ∃ c cvG, s.recCls[i]? = some c ∧ s.cvGs[i]? = some cvG ∧
+    Nonempty (ClassRecTyRun .verified (mkFEnv (s.envC env)) s.g s.p.k rc c cvG) ∧
+    isDefEqCore .verified false (s.envC env) 0 rc.cvR.type cvG.type = .ok true
+  recChecked : ∀ rc ∈ s.p.recs, ∃ a b c, checkConstantVal (pureOps .verified) (s.envC env) rc.cvR a b c = .ok ()
+```
+
+**The acceptance theorem (slice, `ConLeche/Unique/Accept.lean`).**
+
+```
+def RunView.spec (v) (R : GenStageRun … v.out) : BlockSpec := ⟨v.p₁, v.isRec, R.g, v.rd.recCls, R.cvGs, v.out⟩
+theorem RunView.installed (v) (R) : env₂ = (v.spec R).installed env v.Q
+theorem RunView.specWF (v) (R) (hwf : EnvWF env) : SpecWF env (v.spec R)
+theorem accept (hdp : readBlock nPd block = .ok p₀) (hres : ∀ c ∈ block, unreserved)
+    (hrun : BlockRun env block p₀ env₂) (hwf : EnvWF env) :
+    ∃ s : BlockSpec, SpecWF env s ∧ s.p.nP = p₀.nP ∧ s.p.recs = p₀.recs ∧
+      s.p.allCtors = p₀.allCtors ∧ ∃ Q, env₂ = s.installed env Q
+```
+`RunView.spec` is kept next to the `∃` form because the consumers need `s.g = R.g` for the run
+they already hold.  At any block, not only plain ones: no field of the slice needs plainness.
+`classRecTyOk_defeq`, `classRecTysOk_defeq`, `classStreamRecs_checked` moved from `Unique/RecTy`
+to `BlockSpec.lean` (syntactic; `RecTy` keeps the model readings).  `EnvWF env` is the fold's
+invariant (`checkDecls_envWF`, #521).
+
+**Placement, and why.**  The definitions and the moved lemmas: `Verify/Inductives/BlockSpec`
+(they mention kernel functions and syntax only: "about kernel functions, needing no model →
+`Verify/*`").  The acceptance theorem belongs there too, but its proof reads (3)'s lemmas,
+which `Verify` cannot import (base purity); so the slice proves it in the uniqueness tier
+(imports allowed there) and phase 2 moves those lemmas, `RunView`/`PosView` and the theorem to
+`Verify/Inductives`.  The model-generic readings of spec facts (`⟦declared⟧ = ⟦walked⟧` field-wise,
+`⟦stream recursor type⟧ = ⟦generated⟧`, `streamRhs_eval`) need `EnvModel`/`eval`: they are
+`Model/Inductives` lemmas (statements about `EnvModel`), not `Semantics` (which has no
+`EnvModel`).
+
+**SpecWF fields still to come (named obligations), by source.**
+* *Run, syntactic, cheap*: `scoped : ClassGenScoped s.g` (needs (2): one inversion, or `g`
+  equality — `GenRecRun` adds only fields to `GenStageRun`'s, so `GenRecRun` should CONTAIN a
+  `GenStageRun`); the elimination guard (`helim`, `hk`) and `s.g.elim = structElimLevel …`;
+  the layout (`hminors`, every minor slot a constructor's: `slots_covered`); class data (per
+  class `member`, `ds`, `lvls`, `nIdx`; member classes at the canonical parameters —
+  `RunView.plainCls`); `ctorFind` in `s.installed env Q`; `rhsClosed`; level scoping of the class
+  data; resolution (`StoredFacts`, from `NatFacts env`).
+* *Run, needs the decl step*: `reads : blockReadsOk (s.installed env Q).find? p₀` — `CheckDecl`
+  runs it after `checkBlock`, so the acceptance theorem's top form takes the decl step, not
+  `BlockRun`.
+* *Coverage*: member classes reached by `classRecOf` (`htgt` + `hone`); auxiliary classes by
+  reachability (nested phase).
+* *Walked form*: per constructor, `tyN`'s field shapes match `kinds` (recursive: a telescope
+  over the member/aux head at the index arguments; ordinary: no member, no hole) — today
+  `Head`/`RootTyN` + `OutOk` via `P.nfs`; stated on `g` it drops `PosView` from every consumer.
+  Declared ≡ walked: today semantic (`OutOk`, `ftOf_fnOf_run`); syntactic form = the walk's
+  whnf steps as `Rules.Red`/`DefEq` derivations (`inferTypeCore_bridge` exists for the
+  inference side) — decide in phase 3 whether worth it; otherwise it is the Model reading.
+* *Rules*: the stream rules agree with `classGenRule` at the rule-less recursors (#645) — today
+  `streamRecsCheck … = .ok ()`; state it as `∀ i j, isDefEqCore … rhs gen = .ok true`.
+* *Typing (open, the typing lemma)*: ordinary field domains and result/callee indices do not
+  mention recursive fields; `AnnFit`'s domain well-denotedness.  Separate structure
+  `SpecTyping env s`, proved over the rules tier.
+
+**Consumers.**
+(a) Install: `blockInstall`'s prologue → `accept`'s `v`/`R`; `blockGenScoped`, `m₁.wf`/`mC.wf`
+→ `SpecWF.scoped`/`wf₁`/`wfC`; `GenOpen`'s and `blockCtorsStage`'s hypothesis lists
+(`hInd hAt hlps hClps hresM hresC hnd hndC hCtors hPos hsorts`, ≈ 12 per call) → `S : SpecWF`.
+Modules touched: `BlockStep`, `BlockCtorsStage`, `GenRecStageRun`, `GenOpenRun`, `BlockRecs`,
+`BlockFormers` (only the moved lemmas), and the `GenOpen` row producers' signatures.  What goes:
+the duplicated prologue, the model-sourced `EnvWF`/`StoredFacts`, one of the two stage
+inversions.
+(b) #643: `BlockSide` dissolves into `SpecWF` (+ the decl step for `reads`); `View`/`PosView`/
+`Head`/`RecTy`'s first half/the run halves of `IotaRun`, `LayoutRun`, `RootTyN`, `RunSide` move
+into the acceptance proof; `Walked`/`WalkedN`/`Ctor`/`PlainRun` take `S : SpecWF` instead of
+`v`/`P`/`R` and read spec facts; Core/Pres/Split/Read/ReadPres unchanged.
+
+**Risks.**  Moving (3)'s lemmas is churn across ≈ 40 Model files (import lines; names and
+namespaces kept, so proofs do not change).  Unifying `GenRecRun`/`GenStageRun` touches the Gen
+lane's records.  Spec fields phrased with kernel functions (`isDefEqCore`, `checkConstantVal`)
+are honest but not yet declarative; replacing them by rules-tier judgements is optional and
+priced separately.  Nested blocks: `g` already has the auxiliary classes, so the spec covers
+them, but coverage and the walked-form facts there come with #643's nested phase.
+
+**Plan.**
+1. (this slice, done) definitions, acceptance theorem for the slice fields, 3 lemmas moved.
+   ≈ 0.3 k.
+2. Move the run-fact layer down: `blkMem`/`blkCtor` and the `omit [SetTheory V]` lemmas the
+   acceptance proof needs (≈ 20 of the 166; the rest later or never), `RunView`/`PosView` →
+   `Verify/Inductives/BlockRunView`, `Accept` → `Verify/Inductives/BlockAccept`; `GenRecRun`
+   contains `GenStageRun`.  0.5–1 k moved, ≈ 0.2 k new.
+3. Complete `SpecWF`'s run fields (scoped, guard, layout, class data, ctorFind, rhsClosed,
+   resolution, member coverage, walked-form shapes from `Head`/`RootTyN`), the decl-step form
+   with `reads`.  1–2 k, mostly moved from `Unique`.
+4. Install consumes the spec (a).  ± 0.5 k net, ≈ 2–3 k touched.
+5. #643 on top (b): `BlockSide` gone; `SpecTyping` (the typing lemma, 1–2 k, already in #643's
+   budget).
+Recommended order: 2, 3, then 5 before 4 (5 is where the new structure pays; 4 is cleanup that
+can follow once the spec is complete).
+
+Gates at the slice's commit: `lake build ConLeche.Unique` 0, warning-free; `tests/layering.sh`
+0; `tests/shake.sh` 0 (one FALLBACK: `BlockSpec` → `StreamRecsInv`, the exposed `installed`
+body names `streamRecs`).

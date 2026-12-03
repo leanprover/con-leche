@@ -559,6 +559,9 @@ FALLBACK = {
     # task #643: `Unique/Head`'s public statements name `NestCtx`, `Name` and the walk
     # (Positivity); demoted, unknown identifiers `NestCtx`, `Name` (`Head.lean:28`)
     ('ConLeche.Unique.Head', 'ConLeche.Kernel.Inductives.Positivity'),
+    # task #646: `BlockSpec.installed`'s exposed body names `streamRecs` (StreamRecsInv);
+    # demoted, unknown identifier `streamRecs` (`BlockSpec.lean:62`)
+    ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.StreamRecsInv'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
     # identifier, `Complete/PosDerivComplete.lean:57`).

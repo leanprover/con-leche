@@ -27,6 +27,7 @@ public import ConLeche.Unique.Walked
 public import ConLeche.Unique.Head
 public import ConLeche.Unique.RootTyN
 public import ConLeche.Unique.WalkedN
+public import ConLeche.Unique.Accept
 
 /-!
 # The uniqueness tier (task #643)
