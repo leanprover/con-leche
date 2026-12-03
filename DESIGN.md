@@ -127530,3 +127530,67 @@ extension and the two readings ≈ 1.5–2.5 k lines; the abstract back-and-fort
 general case (indexed, mutual, nested auxiliary classes, `Prop` fibres, basis blocks) by
 redoing the Gen lane's semantic class reading for an arbitrary carrier ≈ 8–15 k more.
 ||||||| f619b3939
+
+**Analysis (2026-12-03): a carrier-generic reading of the generated recursor (option (a))?**
+#645 landed (stream rules compared at the rule-less generated recursors), which removes the
+circle of the spike's point 3.  Question: would making the install's semantic reading generic
+in the carrier make the consistency proof better?
+
+*Where the lfp carrier is read (`Model/Inductives`, 50.2 k lines, grouped by what they use):*
+
+* **A, syntax → values, already generic in the model `M`** (≈ 13.5 k; zero `LfpDatum`
+  mentions): `GenClsMinor` (`genMinor_syn`, `genMinor_mem` at any `M`), `GenClsRhs`,
+  `GenRuleVal` (`appList_classGenRule`), `GenRuleSyn`, `GenRuleFree`, `GenFrame`,
+  `GenRecTyping`, `GenRecPins`, `GenWalk{Syn,Rec,Nest,Prog,Field,Val,Run,OutRun}`,
+  `BlockAccSyn`, `BlockRead`, `PosDeriv{Tie,Shape}`, ….  `genIhd` (`GenRecAssembly.lean:75`)
+  is a function of `M` and syntax only.
+* **B, the family over the class data** (≈ 15 k): `TargetClasses` (`TgtCls.D : LfpDatum`,
+  `Ok := LfpClause`), `GenFam`, `GenSplit*`, `GenFit*`, `GenRule*Run`, `GenExtra*`,
+  `GenRecLaw`, `CtorCrest`, ….  What they USE of the clause is an algebra: `leaf` (the former
+  is the carrier), `ctor` (a constructor application is the injection), `carrier_case`
+  (every major decodes), `mkInj`/`mkZero`/`injFrame`/`injNePt` (`huniq`), `resIdxFit`,
+  `idxOk`, and the induction as the abstract predicate `TgtCls.ClassInd`
+  (`TargetClasses.lean:294`).  The construction fields (`maps`, `fitAcc`, `fibre`, `Φ`,
+  `lfpTuple`) appear in B only in `TargetNestKit` (nested classes built as clauses),
+  `classInd_single` (`TargetClasses.lean:311`, lfp induction through `fitsMono`) and
+  `GenClsData.lean:31,75`.
+* **C, the nested class induction** (≈ 14 k): `TargetNode*`, `Node*`, `Stack*`, `GenNode*`,
+  `GenWalkDer*`/`GenWalkDom*`/`GenWalkBlkRun`, `Cont*`, `PosDerivAcc`, `NestPosAcc`.  This
+  proves `ClassInd` for a flattened nested family from the CONTAINER's recorded lfp being
+  monotone and accessible in its parameter tuple (`lfpTuple` 27 hits, `Φ`, `maps`,
+  `fitAcc`); it is why `lfpBlocks`/`lfp_ok` are read by later installs.
+* **D, constructing the clause** (≈ 7 k of `Block*` past the syntactic files): accessibility
+  of the hole fit (`BlockAcc`), the override law and the constructors read at the hole frames
+  (`BlockOverride`, `BlockCtors`), the representation (`BlockRep`, `BlockLfpOk`).
+* Already abstract below all of it: `SetModel/GraphRec.lean:174` (`GraphRecKit`: `Dec`, `pred`,
+  `huniq`, `ind` — the recursor from induction alone), `SetModel/RecFam.lean:53`
+  (`RecFam`, `leaf_mem`, `leaf_iota`).
+
+*The principled factoring.*  (i) An algebra interface = `LfpDatum`'s telescopes plus carrier,
+injection, index set, with the clause's algebra fields (`leaf`, `ctor`, cases, `ClassInd`,
+injectivity/`mkZero`, `resIdxFit`, `idxOk`, `parsFit`, `fieldsOk`); (ii) the soundness theorem
+"the generated recursor is satisfied over any such algebra" — that is B on top of `RecFam`,
+unchanged in substance; its converse is not B at all (below); (iii) the lfp clause as the one
+instance (`maps`/`fitAcc`/`fibre` ⟹ cases and induction, as `Lfp.lean:273,293` already do).
+
+*Verdict: not worth it for the consistency proof.*  B already uses the clause only through
+algebra facts and an abstract induction predicate; the lfp-specific weight is C and D, and
+every instance must carry it (C's nested induction is container monotonicity, which an
+arbitrary algebra does not have; later installs still need `lfpBlocks`).  A full re-typing of
+B over a new interface is ~15 k lines of churn for a net delta of about −0.3…+0.7 k.  The cheap,
+principled part: split `LfpClause` (`Lfp.lean:164`) into its algebra fields and its construction
+fields (`maps`, `fitAcc`, `fibre`), the latter deriving the former's cases and induction — a
+few hundred lines in `Model/Env/Lfp.lean` and the clause's producers (`BlockLfpOk`,
+`TargetNestKit`, `BasisLfp`), making the boundary explicit without moving B.
+
+*#643 after #645, independent of (a).*  The converse reading (membership of `m'`'s recursor in
+the generated type gives an eliminator over `m'`'s carriers) needs none of B, C, D: motive and
+minor domains are A's model-generic readings (`genMinor_syn` + `eval_closeTelescope`,
+`GenClsMinor.lean:122`), the rules A's `appList_classGenRule`, the stream rule's value via the
+generic `storedRhs_sem` at the rule-less environment, the induction for nested auxiliary
+classes from the recursor itself at `Prop` motives.  Revised estimate: the extension
+(`blockFormers_leaves`, `consCtors`, the rule-less recursors at `m'`) 1–1.5 k; the converse
+reading, general case 1.5–3 k; the rules 0.5–1 k; the abstract back-and-forth (relational
+`BlockRel`/`BlockIso` over a flattened, indexed, mutual family) 1.5–2.5 k; statement, capstone,
+fibre restrictions, basis blocks (excluded by `hresM`/`hresC`; separate argument) 0.5–1 k.
+Total ≈ 5–9 k, down from the spike's 10–17 k, because A is already generic.
