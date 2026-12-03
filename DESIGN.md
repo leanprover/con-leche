@@ -128365,36 +128365,61 @@ side and walk side.**  Sorry-free, no new axioms, only `Unique/*` added (plus a 
 Gates at 991614f89: `lake build ConLeche.Unique` 0, warning-free; `tests/layering.sh` 0;
 `tests/shake.sh` 0.  Total `Unique/*` + umbrella: 6811 lines.
 
+**Milestone 15 (2026-12-03, 8c788f8a1, 06d9545eb): 5′(e′) closed — declared = walked, at the run.**
+Sorry-free, no new axioms, only `Unique/*` added or changed (plus two gate fallbacks).
+
+* The stated risk is resolved, positively: at ANY block (not only plain), every entry of the walk's
+  final table under a block constructor's name is the root frame's entry of that constructor.
+  `Head.lean` (306): a container frame records only constructors of stored inductives
+  (`nestGroupCtors` → `nestContainer` → `ctx.find?`), and the block's constructor names are fresh in
+  `env₁` (`checkBlockCtors_fresh`), so a walk invariant (`Grow`, through `nestFields`, `nestCtors`,
+  `nestFrame`, `nestContKey`, `nestPos` by fuel, `nestSeeds`; `nestRoot_new` for the root) shows
+  `classCtorOf`'s datum `e0` IS the root entry (duplicates, if any, are equal).
+* `RootTyN.lean` (212): `RunView.tyN_entry`, `RunView.entry_root`, and
+  `RunView.tyN_root : (ctorAt R.g t j).tyN = ((P.nfs.getD i []).getD j default).replaceFVars
+  (nestHoleImg v.ctx [])` for the class's member `i` (`(R.g.cls.getD t default).member = some i`).
+* `Walked.lean`: `rootOut_at` now inlines `rootOutS_of_run` to keep the tele derivation and returns
+  the outputs' facts `∀ l nd, nds[l]? = some nd → bvar-closed ∧ WScoped (nP+k+l) nd ∧ resolves in
+  env₁` (`posD_teleOut`; new hypotheses `hresM`, `hN : NatFacts env` for `StoredFacts env₁`);
+  `ftOf_teleEq`/`ftOf_walked` also return `(R.g.cls.getD t default).member = some i`.
+* `WalkedN.lean` (303): `evalTele_replaceFVars`, `teleNth_evalTele_closeTelescope`,
+  `closeOk_of_fvarsBelow`, `RunView.replVal_holes` (the read-back holes at `M'` are `hsOf M'`),
+  `RunView.ftOf_fnOf` (with `mF`), `RunView.hsOf_mem` (`hH` from `hF`), and
+
+  ```
+  theorem RunView.ftOf_fnOf_run (v) (P : PosView v) (R) (hplainB) (m) (hoff) (hcov : LfpCover m [])
+      (hN : NatFacts env) (hag : AgreeOn env m.M M') (hF) (hps : ps.length = R.g.nP)
+      (hpf : FitsS (evalTele m.M φ σ₀ v.p₁.nP ρ₀ (blkMem v.p₁ 0).cvT.type) ps) (ht hts hj) (as)
+      (hfa : FitsP (ftOf M' φ R.g ps t j) as) (hlt : as.length < (ctorAt R.g t j).nF) :
+      teleNth (ftOf M' φ R.g ps t j) as.length as = teleNth (fnOf M' φ R.g ps t j) as.length as
+  ```
+* New hypothesis of the eventual theorem: `NatFacts env` (an env-fold invariant, as `EnvModel`).
+* Gates: `scripts/pub-import-plan.py` FALLBACK gained WalkedN → Walked, Head →
+  Kernel.Inductives.Positivity (checker calls them demotable; demoted: unknown identifiers).
+* Size: (e′-E) estimated 0.3–0.6 k, took ≈ 0.9 k (the table invariant, 0.3 k, was not in the
+  estimate) — at the 1.5× line.
+
+Gates at 06d9545eb: `lake build ConLeche.Unique` 0, warning-free; `tests/layering.sh` 0;
+`tests/shake.sh` 0.  Total `Unique/*` + umbrella: 7699 lines.
+
 **Handover map (next, in order).**
-5′(e′-E) THE WALKED SIDE: `evalF mF.M φ nd (blockFrame nP k ps (hsOf M' …) as) = teleNth (fnOf M' φ
-   R.g ps t j) as.length as`.  Syntax: `(ctorAt R.g t j).tyN` is `e0.ty`, `e0` the HEAD of
-   `(Ms[t]).nfs.filter (·.ctor == name)` (`classCtorOf`, `GenRec.lean:291`); `Ms[t].nfs` from
-   `st.ctorNfs` by `targetMajorNfs` (`R.hMs`, `classesNfs_run`); the root entry is
-   `nestCtorNf (rootCtx) [] (nP+k) us ds cv nds cur`, `ty = (closeTelescope nds (nP+k)
-   cur).replaceFVars (nestHoleImg ctx [])` (`Positivity.lean:667`); `pos.ctorNfs ⊆ st.ctorNfs`
-   (`genRun_pos_sub`, `GenWalkSynRun.lean:405`); root entries recorded (`rootEntry_mem`,
-   `CtorsRecRoot`, `PosDerivInv.lean:1025`).  CHECK FIRST that at a plain block the head entry
-   is the root one (no container frames without an outside class; a second entry for the same
-   constructor matching the class would need K.53′-style agreement at ordinary fields, which
-   `classFieldsAgree` does not run — if so, STOP: contradiction to the analysis).  Values:
-   `eval_replaceFVars` (`TargetNodeRb.lean:98`) with the hole images `const T_i lps params`
-   evaluating in `M'` to `hsOf M'` (via `AgreeOn env₁ mF.M M'`), the closeTelescope opened at
-   `as` (`open_of_erasedEq_closeTelescope`, used in `fieldsTeleIn_of_walk`,
-   `BlockCtors.lean:1353`).  Then (e′) itself: `teleNth ftOf = teleNth fnOf` at prefix fits,
-   with `hpf`/`hH` discharged: `hH` from the formers' clause `hF` (as `ctorMem`'s `hCm`: level
-   assignment `assign_map_self`, `appList_mem` at the parameter fit, `evalTele_congr_M` to
-   `m.M`, then `holeTy_eval`, `BlockCtors.lean:361`); `hpf` is `RunSide`'s `hpf` (`params` of
-   `ofRun` is `teleS m.M φ nP (blkMem 0).cvT.type`, as `crest_frameDom` unfolds).  Est. 0.3–0.6 k.
-5′(e) `recDom`'s run half: (e′) at a recursive position, then the walked domain `Π B⃗, T is` is
-   `piTele` of the `ih` binders into `rX M'` (`ihB` reads the same `tyN`).  Est. 0.2–0.4 k.
+5′(e) `recDom`, run half: at a recursive position `r` (`(kindsB (ctorAt g t j))[as.length] = true`),
+   `teleNth (fnOf M' φ g ps t j) as.length as = piTele (openTele M' φ ρ₀ (setFs σ₀ 0 (xs0 g ps ++
+   as)) (g.pre.length + nF) ((ihB g t j r').1.map g.binder)) (fun a => rX M' φ g ps tg (ihB …).2 read
+   at a)` — the walked recursive domain is `closeTelescope bs dep w` with `w` headed by the member
+   hole (`FieldOut`'s recursive clause; extend `rootOut_at`'s output by it), read back to
+   `T_i ps is`; `ihB` reads the same `tyN` (`targetPiDomsWith fvs x.tyN`, `g.ihParts`).  Then
+   `TypingSide.recDom` = `ftOf_fnOf_run` + this + the typing half (g).  Est. 0.3–0.5 k.
 5′(g₀) `TypingSide`/`SigTyping` at `resSort.eval φ₀ = 0` (Finding 4): no typing lemma.
    Est. 0.2–0.4 k.
-5′(g) THE TYPING LEMMA, `Type` case (unchanged from milestone 13's map: induction on `Infer`
-   in the hole world; the `app f r` case by `defeq_sound` at two hole valuations).  Est. 1–2 k.
+5′(g) THE TYPING LEMMA, `Type` case: `fnOf M' φ_ℓ` at fields `as` vs `runTSig m.M φ₀` at the fill
+   (`od`, `pt`, `ix`, `res`): induction on `Infer` in the hole world; the `app f r` case by
+   `defeq_sound` at two hole valuations.  Est. 1–2 k.
 5′(h) `AnnFit` from (e′).
-6′. Still hypotheses after that: `hnd`, `BlockSide` (fold walk), `hplainB`, `hpf` (stays).
-7.  Unchanged: nested (drop `hplainB`), fold walk, statement module, capstone (from
-    `blockRun_viewP`), corollary (`Alg.rec_unique`), axiom pin, docs, gates.
+6′. Still hypotheses after that: `hnd`, `BlockSide` (fold walk), `hplainB`, `hpf` (stays), `hN`.
+7.  Unchanged: nested (drop `hplainB`; `Head.lean` already holds at nested blocks), fold walk,
+    statement module, capstone (from `blockRun_viewP`), corollary (`Alg.rec_unique`), axiom pin,
+    docs, gates.
 
-Remaining estimate: (e′-E)+(e)+(g₀) 0.7–1.4 k, (g)+(h) 1–2 k, nested 1–2 k, fold walk 0.5–1.5 k,
-capstone/corollary/docs 0.5–1 k: ≈ 3.7–7.9 k more, total ≈ 10.5–14.7 k.
+Remaining estimate: (e)+(g₀) 0.5–0.9 k, (g)+(h) 1–2 k, nested 1–2 k, fold walk 0.5–1.5 k,
+capstone/corollary/docs 0.5–1 k: ≈ 3.5–7.4 k more, total ≈ 11.2–15.1 k (budget ≈ 10–14.5 k).
