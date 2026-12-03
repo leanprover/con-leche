@@ -3,6 +3,7 @@ module
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.StreamRecsInv
+public import ConLeche.Rules.Rel
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.CheckerF
 
@@ -62,7 +63,77 @@ projection tables `Q`. -/
 @[expose] def installed (s : BlockSpec) (env : Env) (Q : List ProjTable) : Env :=
   (consBlockRecsT s.p 0 (streamRecs s.p.recs s.out) (s.envC env)).pushDelta [] Q
 
+/-- The environment of the rule comparisons: the constructors and the generated recursors
+without their rules (`consBlockRecsBare`). -/
+@[expose] def envR (s : BlockSpec) (env : Env) : Env :=
+  consBlockRecsBare s.p 0 (s.out.map fun t => (t.1, t.2.1.nIdx)) (s.envC env)
+
 end BlockSpec
+
+/-! ## The checks, in the rules tier
+
+The declarative readings of the kernel's checks the block's run passes, over the rules tier's
+relations (`ConLeche/Rules/*`: `Infer`, `Red`, `DefEq`); the bridges
+(`Verify/Rules/Bridge.lean`) prove them of the runs (`Verify/Inductives/BlockAccept`). -/
+
+/-- **A type**: its inferred type reduces to a sort (`inferType`, then `ensureSort`). -/
+@[expose] def IsType (env : Env) (d : Nat) (e : Expr) : Prop :=
+  ∃ S u, Rules.Infer env .full d e S ∧ Rules.Red env d S (.sort u)
+
+/-- **A constant's record, checked** (`checkConstantVal`, `classConstOk`): fresh, with distinct
+level parameters, its type closed, at its level parameters, resolving, and a type. -/
+structure ConstOk (env : Env) (cv : ConstantVal) : Prop where
+  fresh : env.find? cv.name = none
+  lpsNodup : Name.nodup cv.levelParams = true
+  closed : cv.type.looseBVarsBounded 0 = true
+  noFvar : cv.type.hasFvar = false
+  lpsDef : cv.type.allLevelParamsDefined cv.levelParams = true
+  resolves : cv.type.constsResolve env = true
+  isType : IsType env 0 cv.type
+
+/-- **A stream recursor's type against the generated one** (`recTyCheck`): the generated one, or
+closed, at the record's level parameters `lps`, resolving, a type, and, both opened `n` binders
+deep, domain by domain and in the residue definitionally equal to it. -/
+@[expose] def RecTyOk (env : Env) (lps : List Name) (n : Nat) (s g : Expr) : Prop :=
+  s = g ∨ (s.looseBVarsBounded 0 = true ∧ s.hasFvar = false ∧ g.hasFvar = false ∧
+    s.allLevelParamsDefined lps = true ∧ s.constsResolve env = true ∧ IsType env 0 s ∧
+    ∃ sfvs srest gfvs grest, openPisAtFvars n s 0 = some (sfvs, srest) ∧
+      openPisAtFvars n g 0 = some (gfvs, grest) ∧
+      (∀ i < n, ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
+        Rules.DefEq env i a.fvarTypeD b.fvarTypeD) ∧
+      Rules.DefEq env n srest grest)
+
+/-- **A stream rule's right-hand side against the generated one** (`ruleAgree`): the generated
+one, or closed, at the record's level parameters `lps`, resolving, both typed at definitionally
+equal types, and definitionally equal to it. -/
+@[expose] def RuleOk (env : Env) (lps : List Name) (s g : Expr) : Prop :=
+  s = g ∨ (s.looseBVarsBounded 0 = true ∧ s.hasFvar = false ∧ g.hasFvar = false ∧
+    s.allLevelParamsDefined lps = true ∧ s.constsResolve env = true ∧
+    (∃ ts tg, Rules.Infer env .full 0 s ts ∧ Rules.Infer env .full 0 g tg ∧
+      Rules.DefEq env 0 ts tg) ∧
+    Rules.DefEq env 0 s g)
+
+/-- Either way the rule's right-hand side is definitionally equal to the generated one. -/
+theorem RuleOk.defEq {env : Env} {lps : List Name} {s g : Expr} (h : RuleOk env lps s g) :
+    Rules.DefEq env 0 s g := by
+  rcases h with rfl | ⟨-, -, -, -, -, -, h⟩
+  · exact .refl
+  · exact h
+
+/-- **A stream recursor against the generated one** `o` (`streamRecCheck`): its type fires where
+the generated one does, its type is the generated one's (`RecTyOk`), one rule per generated
+constructor, in order, each naming it with its field count, binding the rule prefix and the
+fields, and agreeing with the generated right-hand side (`RuleOk`). -/
+structure StreamRecOk (env : Env) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr) :
+    Prop where
+  nested : streamNestedOk rc.cvR.type rc.mI rc.rP (generatedFire o.2.1 rc.rP) = true
+  ty : RecTyOk env o.1.levelParams (rc.mI + 1) rc.cvR.type o.1.type
+  nCtors : rc.rules.length = o.2.1.ctors.length
+  nRules : rc.rules.length = o.2.2.length
+  rule : ∀ (j : Nat) (r : RecRule) (c : ConstantVal × Nat) (gr : Expr),
+    rc.rules[j]? = some r → o.2.1.ctors[j]? = some c → o.2.2[j]? = some gr →
+    r.ctor = c.1.name ∧ r.nfields = c.2 ∧ (r.rhs.stripLams (rc.rP + r.nfields)).isSome = true ∧
+    RuleOk env o.1.levelParams r.rhs gr
 
 /-- **What the run establishes about an accepted block**, stated once (see the module
 docstring; DESIGN task #646 lists the fields still to come). -/
@@ -79,29 +150,31 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   /-- the stage environments are well formed -/
   wf₁ : EnvWF (s.env₁ env)
   wfC : EnvWF (s.envC env)
-  /-- constructor `j` of member `c`: checked at the formers' environment, closed, and past its
+  /-- constructor `j` of member `c`: checked at the formers' environment, and past its
   parameters and fields an application of its member at the block's levels and the parameter
   variables -/
   ctor : ∀ (c j : Nat) (ms : MemberShape) (ct : ConstantVal × Nat),
     s.p.members[c]? = some ms → ms.ctors[j]? = some ct →
-    checkConstantVal (pureOps .verified) (s.env₁ env) ct.1 = .ok () ∧
-    ct.1.type.looseBVarsBounded 0 = true ∧ ct.1.type.hasFvar = false ∧
+    ConstOk (s.env₁ env) ct.1 ∧
     ∃ bs es, ct.1.type.stripPis (s.p.nP + ct.2)
       = some (bs, Expr.mkAppN (.const ms.cvT.name (s.p.lps.map .param))
           (structPsAt ct.2 s.p.nP ++ es))
   /-- the generator reads the block's parameter count -/
   gnP : s.g.nP = s.p.nP
-  /-- every stream recursor: its class, its generated constant (the record's name and levels
-  over `classGenRecTy`, checked at the constructors' environment), and the stream's type
-  definitionally equal to the generated one -/
+  /-- every stream recursor: its class `c`, its generated constant (the record's name and levels
+  at the class's generated type, checked at the constructors' environment), the record's target,
+  rule prefix and major index the class's, and the stream's type definitionally equal to the
+  generated one -/
   recsLen : s.cvGs.length = s.p.recs.length
   recTy : ∀ (i : Nat) (rc : RecShape), s.p.recs[i]? = some rc →
-    ∃ c cvG, s.recCls[i]? = some c ∧ s.cvGs[i]? = some cvG ∧
-      Nonempty (ClassRecTyRun .verified (mkFEnv (s.envC env)) s.g s.p.k rc c cvG) ∧
-      isDefEqCore .verified false (s.envC env) 0 rc.cvR.type cvG.type = .ok true
+    ∃ c gty, s.recCls[i]? = some c ∧ classGenRecTy s.g c = some gty ∧
+      s.cvGs[i]? = some { rc.cvR with type := gty } ∧
+      rc.tgt = (s.g.cls.getD c default).member.getD s.p.k ∧
+      rc.rP = s.g.nP + s.g.slots.length ∧ rc.mI = rc.rP + (s.g.cls.getD c default).nIdx ∧
+      ConstOk (s.envC env) { rc.cvR with type := gty } ∧
+      Rules.DefEq (s.envC env) 0 rc.cvR.type gty
   /-- the stream's recursor records are checked at the constructors' environment -/
-  recChecked : ∀ rc ∈ s.p.recs,
-    ∃ a b c, checkConstantVal (pureOps .verified) (s.envC env) rc.cvR a b c = .ok ()
+  recChecked : ∀ rc ∈ s.p.recs, ConstOk (s.envC env) rc.cvR
   /-- the generator's inputs are scoped (parameters, class data, walked and declared telescopes,
   the shared prefix) -/
   genScoped : ClassGenScoped s.g
@@ -120,13 +193,14 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   elim : s.g.elim = structElimLevel s.p.elim s.p.large
   /-- the layout: no minor premise beyond the classes' constructors -/
   minors : (s.g.slots.filter ClassSlot.isMinor).length = (s.g.ctors.map List.length).sum
-  /-- the stream's recursors carry the generated ones' K flags, and their rules agree with the
-  generated ones at the rule-less generated recursors (KERNEL-PHRASED: `streamRecsCheck`; the
-  per-rule declarative form is open, DESIGN task #646) -/
-  kFlags : streamKCheck (m := CheckM) s.p s.p.recs s.out = .ok ()
-  rules : streamRecsCheck (m := CheckM) (pureOps .verified)
-    (mkFEnv (consBlockRecsBare s.p 0 (s.out.map fun t => (t.1, t.2.1.nIdx)) (s.envC env)))
-    s.p.recs s.out = .ok ()
+  /-- one generated recursor per stream recursor; each stream recursor carries the generated
+  one's K flag (a flag comparison: `recKExpected` reads the block and the class), and agrees
+  with it at the rule-less generated recursors (`StreamRecOk`) -/
+  outLen : s.out.length = s.p.recs.length
+  kFlags : ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
+    s.p.recs[i]? = some rc → s.out[i]? = some o → rc.isK = recKExpected s.p o.2.1
+  recs : ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
+    s.p.recs[i]? = some rc → s.out[i]? = some o → StreamRecOk (s.envR env) rc o
 
 /-! ## The recursor stage's comparisons, kept (moved from `Unique/RecTy`, task #643) -/
 

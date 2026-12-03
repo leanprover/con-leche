@@ -3,7 +3,10 @@ module
 public import ConLeche.Verify.Inductives.BlockRunView
 public import ConLeche.Verify.Inductives.BlockSpec
 import ConLeche.Verify.Inductives.BlockWF
-import ConLeche.Verify.BridgeWfImp
+import ConLeche.Verify.Rules.Bridge
+import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.CheckerF
+import ConLeche.Verify.Extend.Inversions
 
 public section
 
@@ -21,6 +24,63 @@ of an environment past the term in hand), the fold's invariant; the formers' env
 -/
 
 namespace ConLeche
+
+/-! ## The checks' runs, in the rules tier (the bridges) -/
+
+/-- An inferred type that `ensureSort` accepts: a type. -/
+theorem isType_of_run {env : Env} {d : Nat} {e S : Expr} {u : Level}
+    (hi : inferTypeCore .verified false env d e = .ok S)
+    (hs : ensureSortCore .verified false env d S = .ok u) : IsType env d e :=
+  ⟨S, u, Rules.inferTypeCore_bridge hi, Rules.whnf_bridge (ensureSortCore_inv hs)⟩
+
+/-- A checked constant (`checkConstantVal`) is `ConstOk`. -/
+theorem ConstOk.of_check {env : Env} {cv : ConstantVal} {a b c : Bool}
+    (h : checkConstantVal (pureOps .verified) env cv a b c = .ok ()) : ConstOk env cv := by
+  obtain ⟨hf, hn, hl, hv, S, u, hd, hr, hi, hs⟩ := checkConstantVal_inv h
+  exact ⟨hf, hn, hl, hv, hd, hr, isType_of_run hi hs⟩
+
+/-- A checked generated constant (`classConstOk`) is `ConstOk`. -/
+theorem ConstOk.of_classConstOk {env : Env} {cv : ConstantVal}
+    (h : classConstOk (pureOps .verified) (mkFEnv env) cv = .ok ()) : ConstOk env cv := by
+  obtain ⟨hf, hn, hl, hv, hd, hr, S, u, hi, hs⟩ := classConstOk_inv h
+  exact ⟨hf, hn, hl, hv, hd, hr, isType_of_run hi hs⟩
+
+/-- A stream recursor's type check (or its syntactic shortcut) is `RecTyOk`. -/
+theorem RecTyOk.of_run {env : Env} {rec : Name} {lps : List Name} {n : Nat} {s g : Expr}
+    (h : s = g ∨ recTyCheck (pureOps .verified) (mkFEnv env) rec lps n s g = .ok ()) :
+    RecTyOk env lps n s g := by
+  rcases h with h | h
+  · exact .inl h
+  obtain ⟨h1, h2, h3, h4, h5, ⟨st, u, hst, hu⟩, sfvs, srest, gfvs, grest, hos, hog, hd, hb⟩ :=
+    recTyCheck_inv h
+  refine .inr ⟨h1, h2, h3, h4, by rwa [constsResolveF_eq] at h5, isType_of_run hst hu,
+    sfvs, srest, gfvs, grest, hos, hog, fun i hi => ?_, Rules.isDefEqCore_bridge hb⟩
+  obtain ⟨a, b, ha, hb', hab⟩ := recDomsAt_inv hd i (Nat.zero_le _) (by omega)
+  exact ⟨a, b, ha, hb', Rules.isDefEqCore_bridge hab⟩
+
+/-- A stream rule's check (or its syntactic shortcut) is `RuleOk`. -/
+theorem RuleOk.of_run {env : Env} {rec ctor : Name} {lps : List Name} {s g : Expr}
+    (h : s = g ∨ ruleAgree (pureOps .verified) (mkFEnv env) rec ctor lps s g = .ok ()) :
+    RuleOk env lps s g := by
+  rcases h with h | h
+  · exact .inl h
+  obtain ⟨h1, h2, h3, h4, h5, ts, tg, hts, htg, hd, hb⟩ := ruleAgree_inv h
+  exact .inr ⟨h1, h2, h3, h4, by rwa [constsResolveF_eq] at h5,
+    ⟨ts, tg, Rules.inferTypeCore_bridge hts, Rules.inferTypeCore_bridge htg,
+      Rules.isDefEqCore_bridge hd⟩, Rules.isDefEqCore_bridge hb⟩
+
+/-- A stream recursor's comparison with the generated one is `StreamRecOk`. -/
+theorem StreamRecOk.of_run {env : Env} {rc : RecShape} {o : ConstantVal × TargetMajor × List Expr}
+    (h : streamRecCheck (pureOps .verified) (mkFEnv env) rc o = .ok ()) :
+    StreamRecOk env rc o := by
+  obtain ⟨hsh, hn, hc⟩ := streamRecCheck_inv h
+  obtain ⟨hty, hr⟩ := streamRecCompare_inv hc
+  obtain ⟨hl1, hsh⟩ := streamRulesShape_inv hsh
+  obtain ⟨hl2, hall⟩ := streamRulesCheck_inv hr
+  refine ⟨hn, RecTyOk.of_run hty, hl1, hl2, fun j r c gr hr hc hg => ?_⟩
+  obtain ⟨h1, h2⟩ := hsh j r c hr hc
+  obtain ⟨h3, h4⟩ := hall j r gr hr hg
+  exact ⟨h1, h2, h3, RuleOk.of_run h4⟩
 
 variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 
@@ -55,6 +115,12 @@ theorem RunView.spec_envC (v : RunView env block p₀ env₂) (R : v.GenRun) :
     (v.spec R).envC env = consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁ := by
   rw [BlockSpec.envC, v.spec_env₁ R]; rfl
 
+/-- The spec's rule-comparison environment is the run's. -/
+theorem RunView.spec_envR (v : RunView env block p₀ env₂) (R : v.GenRun) :
+    (v.spec R).envR env = consBlockRecsBare v.p₁ 0 (v.out.map fun t => (t.1, t.2.1.nIdx))
+      (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁) := by
+  rw [BlockSpec.envR, v.spec_envC R]; rfl
+
 /-- **The installed environment is the spec's.** -/
 theorem RunView.installed (v : RunView env block p₀ env₂) (R : v.GenRun) :
     env₂ = (v.spec R).installed env v.Q := by
@@ -76,6 +142,7 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
   obtain ⟨hcvR, hchk⟩ := classStreamRecs_checked R.stage.hcvRis
   have hg := blockGenScoped wf₁ wfC v.hInd v.hAt v.hlps v.hCtors v.hPos R
   have hlenG := (classRecTysOk_run R.stage.hcvGs).1
+  obtain ⟨hlenO, hallO⟩ := streamRecsCheck_inv v.hS
   refine
     { lps := fun ms hms => by
         show _ = v.p₁.lps
@@ -100,10 +167,10 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       hk := R.stage.hk
       elim := rfl
       minors := R.stage.hminors
-      kFlags := v.hK
-      rules := by
-        show streamRecsCheck _ (mkFEnv (consBlockRecsBare _ 0 _ ((v.spec R).envC env))) _ _ = _
-        rw [hC]; exact v.hS }
+      outLen := hlenO.symm
+      kFlags := streamKCheck_inv v.hK
+      recs := fun i rc o hi ho => by
+        rw [v.spec_envR R]; exact StreamRecOk.of_run (hallO i rc o hi ho) }
   · intro c j ms ct hms hct
     change v.p₁.members[c]? = some ms at hms
     have hc : c < v.p₁.k := (List.getElem?_eq_some_iff.mp hms).1
@@ -115,29 +182,27 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       unfold blkCtor
       rw [hb, List.getD_eq_getElem?_getD, hct]; rfl
     obtain ⟨hchkC, ⟨bs, es, hst⟩, -⟩ := ctorRun_at v.hCtors hc hj
-    have hwfT := checkConstantVal_typeWF hchkC
     have hname : v.p₁.memberNames.getD c .anonymous = ms.cvT.name := by
       simp only [BlockShape.memberNames, List.getD_eq_getElem?_getD, List.getElem?_map, hms]
       rfl
     rw [hbc, hname] at hst
-    rw [hbc] at hchkC hwfT
-    show checkConstantVal _ ((v.spec R).env₁ env) _ = _ ∧ _
+    rw [hbc] at hchkC
+    show ConstOk ((v.spec R).env₁ env) _ ∧ _
     rw [hE]
-    exact ⟨hchkC, hwfT.2.2.2, hwfT.1, bs, es, hst⟩
+    exact ⟨ConstOk.of_check hchkC, bs, es, hst⟩
   · intro i rc hi
     change v.p₁.recs[i]? = some rc at hi
     have hcv : (v.p₁.recs.map (·.cvR))[i]? = some rc.cvR := by
       rw [List.getElem?_map, hi]; rfl
     rw [← hcvR] at hcv
-    obtain ⟨c, cvG, hc, hg, hrun, hdq⟩ := classRecTysOk_defeq R.stage.hcvGs i rc rc.cvR hi hcv
-    refine ⟨c, cvG, hc, hg, ?_, ?_⟩
-    · show Nonempty (ClassRecTyRun .verified (mkFEnv ((v.spec R).envC env)) _ _ _ _ _)
-      rw [hC]; exact hrun
-    · show isDefEqCore .verified false ((v.spec R).envC env) 0 _ _ = _
-      rw [hC]; exact hdq
+    obtain ⟨c, cvG, hc, hg, ⟨T⟩, hdq⟩ := classRecTysOk_defeq R.stage.hcvGs i rc rc.cvR hi hcv
+    obtain ⟨gty, htgt, hrP, hmI, hgty, rfl, hcv⟩ := T
+    refine ⟨c, gty, hc, hgty, hg, htgt, hrP, hmI, ?_, ?_⟩
+    · rw [hC]; exact ConstOk.of_classConstOk hcv
+    · rw [hC]; exact Rules.isDefEqCore_bridge hdq
   · intro rc hrc
     obtain ⟨a, b, c, h⟩ := hchk rc hrc
-    exact ⟨a, b, c, by show checkConstantVal _ ((v.spec R).envC env) _ _ _ _ = _; rw [hC]; exact h⟩
+    rw [hC]; exact ConstOk.of_check h
 
 /-- **The acceptance theorem, without the run**: an accepted block (recognised as `p₀`,
 unreserved, its run `BlockRun`, over an environment with the fold's stored facts) has a

@@ -1385,7 +1385,7 @@ theorem streamRecs_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShap
     obtain ⟨hshape, -, hcmp⟩ := streamRecCheck_inv (hallS i rc g hrc hg)
     obtain ⟨-, hrules⟩ := streamRecCompare_inv hcmp
     obtain ⟨hlenR, hallR⟩ := streamRulesCheck_inv hrules
-    have hnf := streamRulesShape_inv hshape j r ctor hr hctor
+    have hnf := ((streamRulesShape_inv hshape).2 j r ctor hr hctor).2
     obtain ⟨gk, hgk⟩ : ∃ gk, g.2.2[j]? = some gk := by
       have := (List.getElem?_eq_some_iff.mp hr).1
       exact ⟨_, List.getElem?_eq_getElem (by omega)⟩

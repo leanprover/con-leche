@@ -154,27 +154,6 @@ theorem blockRecs_eq_infos (p : BlockShape) :
 
 /-! ## The stage's runs -/
 
-theorem streamKCheck_inv {p : BlockShape} :
-    ∀ {recs : List RecShape} {out : List (ConstantVal × TargetMajor × List Expr)},
-      streamKCheck (m := CheckM) p recs out = .ok () →
-      ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
-        recs[i]? = some rc → out[i]? = some o → rc.isK = recKExpected p o.2.1
-  | [], _, _, i, rc, o, h, _ => by simp at h
-  | _ :: _, [], _, i, rc, o, _, h => by simp at h
-  | rc :: rcs, g :: gs, h, i, rc', o, h₁, h₂ => by
-    unfold streamKCheck at h
-    dsimp only at h
-    by_cases hc : (rc.isK == recKExpected p g.2.1) = true
-    · rw [ite_eq_left hc] at h
-      cases i with
-      | zero =>
-        obtain rfl : rc = rc' := by simpa using h₁
-        obtain rfl : g = o := by simpa using h₂
-        exact beq_iff_eq.mp hc
-      | succ i => exact streamKCheck_inv h i rc' o (by simpa using h₁) (by simpa using h₂)
-    · rw [ite_eq_right hc] at h
-      exact nomatch h
-
 /-- The generated stage ties each output to its record: the record's target is the class's member,
 and a class's member is a member of the block. -/
 theorem genRecCheck_outMajor {fe₁ fe : FEnv} {p : BlockShape} {nestedBit : Bool}

@@ -130,26 +130,28 @@ section Inv
 
 variable {ops : CheckerOps CheckM} {fe : FEnv}
 
-/-- **`streamRulesShape`, inverted**: each rule's field count is its constructor's. -/
+/-- **`streamRulesShape`, inverted**: one rule per constructor, in order, each naming it with
+its field count. -/
 theorem streamRulesShape_inv {rec : Name} :
     ∀ {rs : List RecRule} {cs : List (ConstantVal × Nat)},
       streamRulesShape (m := CheckM) rec rs cs = .ok () →
-      ∀ (j : Nat) (r : RecRule) (c : ConstantVal × Nat), rs[j]? = some r → cs[j]? = some c →
-        r.nfields = c.2
-  | [], _, _, j, r, c, hr, _ => by simp at hr
-  | _ :: _, [], _, j, r, c, _, hc => by simp at hc
-  | r0 :: rs, c0 :: cs, h, j, r, c, hr, hc => by
+      rs.length = cs.length ∧ ∀ (j : Nat) (r : RecRule) (c : ConstantVal × Nat),
+        rs[j]? = some r → cs[j]? = some c → r.ctor = c.1.name ∧ r.nfields = c.2
+  | [], [], _ => ⟨rfl, fun j r c h => by simp at h⟩
+  | [], _ :: _, h => by simp [streamRulesShape, throw, throwThe, MonadExceptOf.throw] at h
+  | _ :: _, [], h => by simp [streamRulesShape, throw, throwThe, MonadExceptOf.throw] at h
+  | r :: rs, c :: cs, h => by
     unfold streamRulesShape at h
-    by_cases hb : (r0.ctor == c0.1.name && r0.nfields == c0.2) = true
-    · have h' : streamRulesShape (m := CheckM) rec rs cs = .ok () := by
-        simpa [hb, pure, Except.pure, bind, Except.bind] using h
+    by_cases hb : (r.ctor == c.1.name && r.nfields == c.2) = true
+    · simp only [hb, ↓reduceIte] at h
+      obtain ⟨hl, hall⟩ := streamRulesShape_inv h
+      simp only [Bool.and_eq_true, beq_iff_eq] at hb
+      refine ⟨by simp [hl], fun j r' c' hr hc => ?_⟩
       cases j with
       | zero =>
         simp only [List.getElem?_cons_zero, Option.some.injEq] at hr hc
-        subst hr hc
-        simp only [Bool.and_eq_true, beq_iff_eq] at hb
-        exact hb.2
-      | succ j => exact streamRulesShape_inv h' j r c (by simpa using hr) (by simpa using hc)
+        subst hr hc; exact hb
+      | succ j => exact hall j r' c' (by simpa using hr) (by simpa using hc)
     · simp [hb, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
 
 /-- **`ruleBinds`, inverted**: the rule has its λs. -/
@@ -330,6 +332,28 @@ theorem ruleAgree_inv {rec ctor : Name} {lps : List Name} {s g : Expr}
       · simp [h3, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
     · simp [h2, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
   · simp [h1, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+
+/-- **`streamKCheck`, inverted**: each record's K flag is the generated recursor's. -/
+theorem streamKCheck_inv {p : BlockShape} :
+    ∀ {recs : List RecShape} {out : List (ConstantVal × TargetMajor × List Expr)},
+      streamKCheck (m := CheckM) p recs out = .ok () →
+      ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
+        recs[i]? = some rc → out[i]? = some o → rc.isK = recKExpected p o.2.1
+  | [], _, _, i, rc, o, h, _ => by simp at h
+  | _ :: _, [], _, i, rc, o, _, h => by simp at h
+  | rc :: rcs, g :: gs, h, i, rc', o, h₁, h₂ => by
+    unfold streamKCheck at h
+    dsimp only at h
+    by_cases hc : (rc.isK == recKExpected p g.2.1) = true
+    · rw [ite_eq_left hc] at h
+      cases i with
+      | zero =>
+        obtain rfl : rc = rc' := by simpa using h₁
+        obtain rfl : g = o := by simpa using h₂
+        exact beq_iff_eq.mp hc
+      | succ i => exact streamKCheck_inv h i rc' o (by simpa using h₁) (by simpa using h₂)
+    · rw [ite_eq_right hc] at h
+      exact nomatch h
 
 end Inv
 /-! ## The stream's recursors against the generated ones, entry by entry -/

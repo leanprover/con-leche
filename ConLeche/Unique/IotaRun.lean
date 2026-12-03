@@ -104,30 +104,6 @@ theorem iota_of_ruleHolds {cv cvj : ConLeche.ConstantVal} {cnP mI rP i : Nat}
 
 /-! ## The rules against the constructors -/
 
-/-- **`streamRulesShape`, inverted**: one rule per constructor, in order, each naming it with
-its field count. -/
-theorem streamRulesShape_inv {rec : Name} :
-    ∀ {rs : List ConLeche.RecRule} {cs : List (ConLeche.ConstantVal × Nat)},
-      ConLeche.streamRulesShape (m := ConLeche.CheckM) rec rs cs = .ok () →
-      rs.length = cs.length ∧ ∀ (j : Nat) (r : ConLeche.RecRule) (c : ConLeche.ConstantVal × Nat),
-        rs[j]? = some r → cs[j]? = some c → r.ctor = c.1.name ∧ r.nfields = c.2
-  | [], [], _ => ⟨rfl, fun j r c h => by simp at h⟩
-  | [], _ :: _, h => by simp [ConLeche.streamRulesShape, throw, throwThe, MonadExceptOf.throw] at h
-  | _ :: _, [], h => by simp [ConLeche.streamRulesShape, throw, throwThe, MonadExceptOf.throw] at h
-  | r :: rs, c :: cs, h => by
-    unfold ConLeche.streamRulesShape at h
-    by_cases hb : (r.ctor == c.1.name && r.nfields == c.2) = true
-    · simp only [hb, ↓reduceIte] at h
-      obtain ⟨hl, hall⟩ := streamRulesShape_inv h
-      simp only [Bool.and_eq_true, beq_iff_eq] at hb
-      refine ⟨by simp [hl], fun j r' c' hr hc => ?_⟩
-      cases j with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hr hc
-        subst hr hc; exact hb
-      | succ j => exact hall j r' c' (by simpa using hr) (by simpa using hc)
-    · simp [hb, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-
 /-- **A recursor's rule `j` is its class's constructor `j`, and the stored rule is the generated
 one** (the run's bookkeeping): recursor `r` of the stream at class `t` carries, for the class's
 `j`-th generator constructor `x`, a rule naming `x` with `x`'s field count, and the family stores

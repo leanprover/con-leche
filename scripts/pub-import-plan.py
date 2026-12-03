@@ -563,6 +563,9 @@ FALLBACK = {
     # task #646: `BlockSpec.installed`'s exposed body names `streamRecs` (StreamRecsInv);
     # demoted, unknown identifier `streamRecs` (`BlockSpec.lean:62`)
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.StreamRecsInv'),
+    # task #646: `IsType`/`RecTyOk`/`RuleOk`'s exposed bodies name the rules tier's relations;
+    # demoted, unknown identifier `Rules.Infer` (`BlockSpec.lean:81`)
+    ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Rules.Rel'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
     # identifier, `Complete/PosDerivComplete.lean:57`).

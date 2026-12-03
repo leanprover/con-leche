@@ -534,8 +534,9 @@ for f, t in stale:
 # Pinned by content: path -> (sha256, reason).  See the header.
 import hashlib
 NATIVE = {
-    'lakefile.lean': ('0c873ad7bf6aed24ca5a9fd56da3865890af2c550ef24946a1264b5d27f8fa20',
-        'the build: the targets, and the C compile and link of native/'),
+    'lakefile.lean': ('c25ba69f43bda8fc3caa99b9e9b6edeac05090af9532328218792cc136b6c58b',
+        'the build: the targets (re-pinned for the added `lean_lib ConLecheUnique` target, '
+        'task #643), and the C compile and link of native/'),
     'native/nat_hash.c': ('82c433e24141511e997a50a488ddf267408a7b45188ee8829536c74fad2f851b',
         'natBigHash, the hash of a big Nat literal (vendored from lean4#16146)'),
 }
