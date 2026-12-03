@@ -131,7 +131,7 @@ theorem _root_.ConLeche.RunView.rX_elim (v : RunView env block p₀ env₂)
   by_cases ht : t < R.g.cls.length
   · obtain ⟨hlv, hds⟩ := v.plainCls hSF R hplainB ht
     unfold rX
-    rw [hlv, hds, v.params_eval (by rw [hps]; exact Nat.le_refl _), v.params_eval (by rw [hps]; exact Nat.le_refl _),
+    rw [hlv, hds, v.params_eval hSF R (by rw [hps]; exact Nat.le_refl _), v.params_eval hSF R (by rw [hps]; exact Nat.le_refl _),
       lps_eval (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ' lvals))
         fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm]
   · have : R.g.cls.getD t default = default := by
@@ -153,7 +153,7 @@ theorem _root_.ConLeche.RunView.cvOf_elim (v : RunView env block p₀ env₂)
   by_cases ht : t < R.g.cls.length
   · obtain ⟨hlv, hds⟩ := v.plainCls hSF R hplainB ht
     unfold cvOf
-    rw [hlv, hds, v.params_eval (by rw [hps]; exact Nat.le_refl _), v.params_eval (by rw [hps]; exact Nat.le_refl _),
+    rw [hlv, hds, v.params_eval hSF R (by rw [hps]; exact Nat.le_refl _), v.params_eval hSF R (by rw [hps]; exact Nat.le_refl _),
       lps_eval (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ' lvals))
         fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm]
   · have : R.g.cls.getD t default = default := by
@@ -200,7 +200,7 @@ theorem _root_.ConLeche.RunView.clsTy_eval (v : RunView env block p₀ env₂)
   obtain ⟨-, hds⟩ := v.plainCls hSF R hplainB ht
   obtain ⟨i, hik, hmi, hnI, hF⟩ := v.plainFormer hSF R hplainB ht
   obtain ⟨-, hfv, -, -, ⟨s, bs, hst, -⟩, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps hik
-  obtain ⟨hpl, hpv⟩ := v.params_fvars
+  obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
   have hdl : (v.ctx.params.take v.p₁.nP).length = v.p₁.nP := by simp [hpl]
   have hdb : ∀ a ∈ v.ctx.params.take v.p₁.nP, a.looseBVarsBounded 0 = true := fun a ha => by
     obtain ⟨k, hk⟩ := List.getElem?_of_mem (List.mem_of_mem_take ha)
@@ -214,7 +214,7 @@ theorem _root_.ConLeche.RunView.clsTy_eval (v : RunView env block p₀ env₂)
   have hpl' : v.p₁.nP ≤ ps.length := by rw [hps]; exact Nat.le_refl _
   refine ⟨i, hik, hmi, hnI, fun M φ => ?_⟩
   rw [hc, (ConLeche.Sem.evalTele_instPisWith (setFs σ₀ 0 ps) _ ρ₀ _ hr hdb hstr).1,
-    v.params_eval hpl', List.take_of_length_le (by rw [hps]; exact Nat.le_refl _), hdl,
+    v.params_eval hSF R hpl', List.take_of_length_le (by rw [hps]; exact Nat.le_refl _), hdl,
     evalTele_fvar_irrel _ σ₀ _ _ (hasFvar_piBody _ hfv)]
 
 /-- **A plain class's index telescope at the parameters** is read alike in two models agreeing

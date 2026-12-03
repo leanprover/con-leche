@@ -209,22 +209,30 @@ theorem evalTele_classGenRecTy_pre {g : ClassGen} (hg : ConLeche.ClassGenScoped 
 
 /-! ## The member classes -/
 
-/-- **The canonical parameters are the first `nP` free variables.** -/
+/-- **The canonical parameters are the first `nP` free variables** (the generator's scoping,
+`SpecWF.genScoped`). -/
 theorem _root_.ConLeche.RunView.params_fvars {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) :
+    (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out) :
     v.ctx.params.length = v.p₁.nP ∧
       ∀ i x, v.ctx.params[i]? = some x → ∃ ty, x = Expr.fvar i ty := by
-  obtain ⟨cvTa0, fvsP, rest, -, hop, hctx, -⟩ := ConLeche.blockNestCtx_inv v.hctx
-  obtain ⟨hl, hv⟩ := openPisAtFvars_vars _ hop
-  have hp : v.ctx.params = fvsP := by rw [hctx]; rfl
-  rw [hp]
-  exact ⟨hl, fun i x hx => by simpa using hv i x hx⟩
+  have W := v.specWF (v.genRunAt hSF R) hSF
+  refine ⟨W.genScoped.params_len.trans W.gnP, fun i x hx => ?_⟩
+  obtain ⟨ty, h, -⟩ := W.genScoped.params i x hx
+  exact ⟨ty, h⟩
 
 /-- **The canonical parameters' values at a spine** are its first `nP` entries. -/
 theorem _root_.ConLeche.RunView.params_eval {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) {xs : List V} (hxl : v.p₁.nP ≤ xs.length) (ρ : ConLeche.BVarIdx → V) :
+    (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out) {xs : List V} (hxl : v.p₁.nP ≤ xs.length) (ρ : ConLeche.BVarIdx → V) :
     (v.ctx.params.take v.p₁.nP).map (eval M φ (setFs σ₀ 0 xs) ρ) = xs.take v.p₁.nP := by
-  obtain ⟨hl, hv⟩ := v.params_fvars
+  obtain ⟨hl, hv⟩ := v.params_fvars hSF R
   rw [List.take_of_length_le (by omega)]
   refine List.ext_getElem (by simp; omega) fun i h1 h2 => ?_
   simp only [List.length_map] at h1

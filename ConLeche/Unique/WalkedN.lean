@@ -129,13 +129,18 @@ variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 /-- **The member holes read back at `M'`**: at the parameters' valuation, member hole `nP + c`
 (replaced by its member's application to the parameters) reads as `M'`'s former at the
 parameters, and the parameter variables as the parameters; past them nothing changes. -/
-theorem _root_.ConLeche.RunView.replVal_holes (v : RunView env block p₀ env₂) (M' : Name → List Nat → V)
+theorem _root_.ConLeche.RunView.replVal_holes (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out) (M' : Name → List Nat → V)
     (φ : Name → Nat) {ps : List V} (hps : ps.length = v.p₁.nP) (as : List V) :
     ∀ l, l < v.p₁.nP + v.p₁.k + as.length →
       setFs (replVal M' φ (ConLeche.nestHoleImg v.ctx []) (setFs σ₀ 0 ps)) (v.p₁.nP + v.p₁.k) as l =
         blockFrame v.p₁.nP v.p₁.k ps (hsOf M' φ v.p₁ ps) as l := by
   obtain ⟨cvTa0, fvsP, rest, -, -, hctx, -⟩ := ConLeche.blockNestCtx_inv v.hctx
-  obtain ⟨hpl, hpv⟩ := v.params_fvars
+  obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
   have hnP : v.ctx.nP = v.p₁.nP := by rw [hctx]; rfl
   have hk : v.ctx.hiAt 0 = v.p₁.nP + v.p₁.k := by
     rw [hctx]; simp [ConLeche.NestCtx.hiAt, BlockShape.nestCtx, BlockShape.memberNames, BlockShape.k]
@@ -209,7 +214,7 @@ theorem _root_.ConLeche.RunView.ftOf_fnOf (v : RunView env block p₀ env₂)
   have hps₁ : ps.length = v.p₁.nP := hps
   obtain ⟨hndB, hndW, hndR⟩ := hnds _ nd hnd
   -- the hole images are closed
-  obtain ⟨-, hpv⟩ := v.params_fvars
+  obtain ⟨-, hpv⟩ := v.params_fvars hSF R
   have himg : ∀ l x, ConLeche.nestHoleImg v.ctx [] l = some x → x.looseBVarsBounded 0 = true := by
     intro l x h
     simp only [ConLeche.nestHoleImg] at h
@@ -234,7 +239,7 @@ theorem _root_.ConLeche.RunView.ftOf_fnOf (v : RunView env block p₀ env₂)
     teleNth_evalTele_closeTelescope ρ₀ (by rw [hlen, hnF]) hok as nd hnd]
   unfold evalF
   rw [eval_congr_M hagF₁ ρ₀ hndR]
-  exact (eval_congr_σ (d := v.p₁.nP + v.p₁.k + as.length) (v.replVal_holes M' φ hps₁ as)
+  exact (eval_congr_σ (d := v.p₁.nP + v.p₁.k + as.length) (v.replVal_holes hSF R M' φ hps₁ as)
     ρ₀ (Expr.WScoped.fvarsBelow hndW)).symm
 
 /-- **`M'`'s formers at the parameters lie in their hole types** (`ftOf_walked`'s `hH`), by the

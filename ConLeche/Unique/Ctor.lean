@@ -202,7 +202,7 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
     have := blkCtor_mem_allCtors hik hj'
     unfold BlockShape.allCtors at this ⊢; rw [← hkm]; exact this
   -- the parameters and their values
-  obtain ⟨hpl, hpv⟩ := v.params_fvars
+  obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
   have hdb : ∀ a ∈ (R.g.cls.getD t default).ds, a.looseBVarsBounded 0 = true := by
     intro a ha
     rw [hcds] at ha
@@ -215,7 +215,7 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
   have hdv : ∀ xs : List V, xs.take v.p₁.nP = ps → v.p₁.nP ≤ xs.length →
       (R.g.cls.getD t default).ds.map (eval M' φ (setFs σ₀ 0 xs) ρ₀) = ps := by
     intro xs hx hl
-    rw [hcds, v.params_eval hl, hx]
+    rw [hcds, v.params_eval hSF R hl, hx]
   have hdv0 := hdv ps (List.take_of_length_le (by rw [hps]; exact Nat.le_refl _)) hnP
   -- the constructor's value at the parameters
   have hcv : cvOf M' φ R.g ps t j = appList (M' (blkCtor v.p₁ i j).1.name

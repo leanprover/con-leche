@@ -280,7 +280,7 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
     have : ConLeche.targetCtorAt cls ctor.1 = ctor.1.type := by
       unfold ConLeche.targetCtorAt; rw [hmi]
     rwa [this] at hD
-  obtain ⟨hpl, hpv⟩ := v.params_fvars
+  obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
   have hdb : ∀ a ∈ cls.ds, a.looseBVarsBounded 0 = true := by
     intro a ha
     rw [hcds] at ha
@@ -318,7 +318,7 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
     exact hxs
   have hdv : cls.ds.map (eval M' (Level.assign lpsR vals) (setFs σ₀ 0 xs) ρ₀) =
       xs.take v.p₁.nP := by
-    rw [hcds]; exact v.params_eval (by rw [hxl, hrP]; exact Nat.le_add_right _ _) ρ₀
+    rw [hcds]; exact v.params_eval hSF R (by rw [hxl, hrP]; exact Nat.le_add_right _ _) ρ₀
   have hfit : ∀ (b b' : Expr) (vs : List V),
       FitsS (evalTele M' (Level.assign lpsR vals) σ₀ p.fieldDoms.length (pushList xs ρ₀)
         (p.fieldDoms.foldr .forallE b)) vs →

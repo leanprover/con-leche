@@ -435,7 +435,7 @@ theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List Con
   obtain ⟨hcc, ⟨bs, es, hst⟩, -⟩ := ctorRun_at v.hCtors hik hj'
   obtain ⟨-, -, -, hfC, -, -, -, hrC, -⟩ := ConLeche.checkConstantVal_inv hcc
   -- the parameters
-  obtain ⟨hpl, hpv⟩ := v.params_fvars
+  obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
   have hdb : ∀ a ∈ (R.g.cls.getD t default).ds, a.looseBVarsBounded 0 = true := by
     intro a ha
     rw [hcds] at ha
@@ -446,7 +446,7 @@ theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List Con
     rw [hcds, List.length_take, hpl]; omega
   have hnP : v.p₁.nP ≤ ps.length := by rw [hps]; exact Nat.le_refl _
   have hdv0 : (R.g.cls.getD t default).ds.map (eval M' φ (setFs σ₀ 0 ps) ρ₀) = ps := by
-    rw [hcds, v.params_eval hnP, List.take_of_length_le (by rw [hps]; exact Nat.le_refl _)]
+    rw [hcds, v.params_eval hSF R hnP, List.take_of_length_le (by rw [hps]; exact Nat.le_refl _)]
   have hsτ0 : ((blkCtor v.p₁ i j).1.type.stripPis (v.p₁.nP + (blkCtor v.p₁ i j).2)).isSome
       = true := by
     rw [hst]; rfl

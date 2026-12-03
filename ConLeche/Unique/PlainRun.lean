@@ -88,7 +88,7 @@ theorem _root_.ConLeche.RunView.carrier_mem (v : RunView env block p₀ env₂)
   have hrX : rX M' φ R.g ps t is = appList (M' (blkMem v.p₁ i').cvT.name
       ((v.p₁.lps.map Level.param).map (Level.eval φ))) (ps ++ is) := by
     unfold rX
-    rw [hclv, hcds, v.params_eval hnP, List.take_of_length_le (by rw [hps]; exact Nat.le_refl _), hind, memberNames_getD hik]
+    rw [hclv, hcds, v.params_eval hSF R hnP, List.take_of_length_le (by rw [hps]; exact Nat.le_refl _), hind, memberNames_getD hik]
   rw [hrX]
   obtain ⟨-, -, -, hlpd, ⟨s, bs, hst, -⟩, hresD, -, -⟩ :=
     blockFormer_facts v.hInd v.hAt v.hlps hik
