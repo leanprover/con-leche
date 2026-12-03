@@ -127699,3 +127699,50 @@ walk of the fold with a stronger invariant, in the new tier, over the public ste
 (`declStepS`, `IndTier.install`): ≈ 0.5–1.5 k lines if they are reusable as stated.
 
 Revised total: 7–13 k lines (the analysis said 5–9 k), with one ruling needed first.
+
+**Ruling (2026-12-03): the typing lemma, no checker change; the fold walk accepted; budget
+7–13 k.**
+
+**Milestone 1 (51c1b46d2): the tier and the abstract core.**  `ConLeche/Unique/Core.lean`
+(264 lines, sorry-free, no `Expr`): `Sig` (classes with index sets, constructors with shape
+sets of ordinary-field tuples, result indices, recursive fields over position sets landing at
+a class and index), `Alg` (carriers, constructor maps over recursive-field functions),
+`Alg.ElimAt ℓ` (every motive into `univ ℓ` and every typed, position-reading family of minors
+has a recursor with its ι equations), `Rel` (the least constructor-respecting relation),
+`IsBij`; theorems `Alg.ind` and `Alg.cases` (from `ElimAt 0`), `Alg.rec_unique` (the
+recursor corollary's core), `iso` (eliminators at `0` and `w` on both sides, carriers in
+`univ w` ⟹ `Rel` a bijection on every fibre; a `Prop` fibre is `w = 0`).  The shapes are
+shared between the two algebras: that is where the ordinary-field independence (the typing
+lemma) enters.  New lib `ConLecheUnique` (default target), umbrella `ConLeche/Unique.lean`,
+layering lane `unique` with its fence (nothing outside imports it).
+
+**Handover map for the bridge (what to reuse, by reading; nothing of it compiled yet).**
+The EnvModel-level theorem's hypotheses are `blockInstall`'s (`Model/Inductives/BlockStep.lean:349`):
+`m : EnvModel V env`, `OffBase env m.M`, `LfpCover m []`, `NatFacts env`,
+`readBlock nPd block = .ok p₀`, no reserved name in the block, `Semantics.BlockRun env block
+p₀ env₂`, `EnvWF env₂` — so the capstone's fold walk only has to expose them per block.
+
+1. Extension by `m'`: `blockFormers_leaves` (`BlockFormers.lean:385`, any former leaves in
+   their declared types) then `consCtors` (`BlockInstall.lean:62`, any constructor leaves,
+   their rows' grading by `checkedType_sortRow` (`BlockFormers.lean:161`) at the formers'
+   model, `pt` off the level count), as `blockCtors_model` (`BlockInstall.lean:524`) does with
+   the lfp leaves.
+2. The stream recursor's type at the constructors' environment: `classRecTyCheck`
+   (`Kernel/Inductives/GenRec.lean:386`) inside `genRecCheck`; the claims' defeq reading as in
+   `storedTy_sem` (`StoredRecs.lean:246`, generic in the environment model); the generated
+   type graded at any model of that environment (`classConstOk_wdTy_agree`, `GenRecTyping`).
+3. The rules at the rule-less recursors (#645): `storedRhs_sem` (`StoredRecs.lean:313`,
+   generic) at the extension with the recursors consed rule-less and valued by `m'`
+   (`const_ty` from 2), then `appList_classGenRule` (`GenRuleVal.lean:96`): the generated
+   rule at a fitting spine is the minor applied to the fields and the `ih` λs, at any `M`.
+4. The converse reading of the prefix: `genMinor_syn` (`GenClsMinor.lean:122`) with
+   `eval_closeTelescope` gives a minor slot's value as a `piTele` over the declared fields
+   and the `ih` telescopes; `ClassGen.motiveTy`/`major` likewise; a Lean-function motive or
+   minor is made a member by `lamTele` (regime-aware: `lamV` collapses to `pt` exactly where
+   `piV` is a truth value).
+5. The typing lemma (ordinary fields name no recursive-field variable): over
+   `Rules.Infer`/`DefEq`/`Red` (`ConLeche/Rules/Rel.lean`), in the new tier.
+
+**Stopped here (session capacity), not on a surprise.**  Remaining, per the estimate: the
+bridge for a plain `Type` block (1–5 above, ≈ 3–5 k), then indexed, mutual, nested auxiliary
+classes and `Prop` fibres, the fold walk, the statement module, the capstone, docs and gates.
