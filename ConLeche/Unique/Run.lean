@@ -152,7 +152,12 @@ theorem RunView.hMs {env env₂ : Env} {block : List ConstantInfo} {p₀ : Block
 generated recursor carries its stream recursor's name and level parameters, the two types have
 one value in `M'`, and so do a stream rule's right-hand side and the generated rule's. -/
 theorem RunView.reads {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) (m : EnvModel V env) (hoff : OffBase env m.M)
+    (v : RunView env block p₀ env₂)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out)
+    (m : EnvModel V env) (hoff : OffBase env m.M)
     (hcov : LfpCover m []) (M' : Name → List Nat → V) (hag : AgreeOn env m.M M')
     (hF : ∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →
       M' (blkMem v.p₁ c).cvT.name vals ∈ˢ
@@ -168,7 +173,11 @@ theorem RunView.reads {env env₂ : Env} {block : List ConstantInfo} {p₀ : Blo
     (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
       v.p₁.recs[j]? = some rc → v.out[j]? = some g →
         g.1.name = rc.cvR.name ∧ g.1.levelParams = rc.cvR.levelParams ∧
-        ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
+        (∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
+        ∃ c, v.rd.recCls[j]? = some c ∧
+          Nonempty (ConLeche.ClassRecTyRun .verified
+            (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) R.g v.p₁.k rc c
+            g.1)) ∧
     (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
       v.p₁.recs[j]? = some rc → v.out[j]? = some g →
       ∀ (i : Nat) (r : ConLeche.RecRule) (gi : Expr), rc.rules[i]? = some r →
@@ -177,19 +186,22 @@ theorem RunView.reads {env env₂ : Env} {block : List ConstantInfo} {p₀ : Blo
   obtain ⟨mC, -, -, -, hoffC, hagF⟩ := blockCtors_leaves m hoff hcov v.hInd v.hAt v.hlps v.hClps
     v.hresM v.hresC v.hnd v.hndC v.hCtors M' hag hF hC
   have hagC := hagF hCoff
-  obtain ⟨R⟩ := ConLeche.genRecCheck_run v.hRec
   obtain ⟨-, hallO⟩ := ConLeche.classRecsRulesOk_run R.hrules
   have hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
       v.p₁.recs[j]? = some rc → v.out[j]? = some g →
         g.1.name = rc.cvR.name ∧ g.1.levelParams = rc.cvR.levelParams ∧
-        ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type := by
+        (∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
+        ∃ c, v.rd.recCls[j]? = some c ∧
+          Nonempty (ConLeche.ClassRecTyRun .verified
+            (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) R.g v.p₁.k rc c
+            g.1) := by
     intro j rc g hr hg
-    obtain ⟨c, cvG, hc, hG, -, -, hn, hl, -⟩ := genStage_recTy_eval mC hoffC R hr
+    obtain ⟨c, cvG, hc, hG, hT, -, hn, hl, -⟩ := genStage_recTy_eval mC hoffC R hr
     obtain ⟨cvG', hG', -, -, -, hev⟩ := genStage_recTy_agree mC hoffC hagC R hr
     obtain rfl : cvG' = cvG := Option.some.inj (hG'.symm.trans hG)
     obtain ⟨rhss, hoi, -⟩ := hallO j cvG' c hG' hc
     obtain rfl : g = _ := Option.some.inj (hg.symm.trans hoi)
-    exact ⟨hn, hl, hev⟩
+    exact ⟨hn, hl, hev, c, hc, hT⟩
   refine ⟨hty, fun j rc g hr hg i r gi hri hgi φ => ?_⟩
   refine streamRhs_agree mC hoffC hagC v.hRec v.hpl v.hMs v.hresR v.hS (fun g hg vals hvl => ?_)
     hr hg hri hgi φ
@@ -197,7 +209,7 @@ theorem RunView.reads {env env₂ : Env} {block : List ConstantInfo} {p₀ : Blo
   have hlen := (ConLeche.Cached.genRecCheck_outCv v.hRec).1
   have hjl : j' < v.p₁.recs.length := by
     have := (List.getElem?_eq_some_iff.mp hj').1; omega
-  obtain ⟨hn, hl, hev⟩ := hty j' _ g (List.getElem?_eq_getElem hjl) hj'
+  obtain ⟨hn, hl, hev, -⟩ := hty j' _ g (List.getElem?_eq_getElem hjl) hj'
   rw [hn, ← hev, hl]
   exact hR _ (List.getElem_mem hjl) vals (hl ▸ hvl)
 

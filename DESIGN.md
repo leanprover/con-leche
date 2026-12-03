@@ -127834,3 +127834,56 @@ Gates at 782f3d2f1: `lake build` exit 0, warning-free; `tests/layering.sh` 0; `t
 after adding `ConLeche/Unique.lean` to the planner's umbrellas (no census rows) and recording
 `RecTy`'s two measured public imports.  `lake test` and the full `tests/arena.sh` not yet run on
 this lane (end-of-task gates).
+
+**Milestone 3 (2026-12-03, 414c6f314..161bf1e5c): the run composed, the input clauses at the
+run's shapes.**  Handover items 1 and 2 done; sorry-free, no existing module edited (only
+`@[expose]` on the tier's own `withRecs`, and the planner's measured rows for `Unique/Run`).
+
+* `View.lean` (132) — `RunView env block p₀ env₂`: `blockInstall`'s prologue as a record (the
+  members at their telescopes `p`, the formers' stage `p₁`, the class read, `hRec`, `hS`, the
+  level-parameter, distinctness and basis-name facts, `hpdecl`/`hpall`/`hprecs` back to `p₀`);
+  `blockRun_view : readBlock nPd block = .ok p₀ → (unreserved) → BlockRun env block p₀ env₂ →
+  Nonempty (RunView …)`.
+* `Run.lean` (211) — `streamRhs_agree` (stage level) and `RunView.reads`: given the run's
+  `R : GenStageRun` (`genRecCheck_run v.hRec`), from `m`, `OffBase`,
+  `LfpCover m []`, `M'` with `AgreeOn env m.M M'`, the formers/constructors/stream recursors in
+  their types in `M'` and `M'` the point at a constructor off its level count (the ruling's
+  agreement hypothesis supplies this), for every `p₁.recs[j]? = some rc`, `out[j]? = some g`:
+  `g.1.name = rc.cvR.name`, same level parameters, `⟦rc.cvR.type⟧_{M'} = ⟦g.1.type⟧_{M'}` at
+  every `φ`, and for every rule `⟦r.rhs⟧_{M'} = ⟦gi⟧_{M'}` with `g.2.2[i]? = some gi`.
+  `RunView.hpl`/`RunView.hMs` are `blockRecsWF`'s two side facts.
+* `Input.lean` (187) — `blockSplit_mem` (records, not just names), `readBlock_records`, and
+  `RunView.inputs`: `∀ c ∈ block, ModelOf M' c` gives exactly `RunView.reads`' `hF`/`hC`/`hR`
+  and, per stream recursor, `RuleHolds` of every rule at `Level.assign rc.cvR.levelParams vals`.
+
+So for an accepted block and any `M'` that is a model of the block's records, agrees with the
+pre-block model on its environment and is the point at constructors off their count, the
+stream recursor's type and rules may be replaced by the generated ones, in `M'`.
+
+**Handover map, updated (next, in order).**
+
+3. *Reading the generated type into `Alg.ElimAt`*, plain block (`k = 1`, no indices, not
+   nested) first, in a new `Unique/Read.lean`.  Tools: `R : GenStageRun` from
+   `genRecCheck_run v.hRec` (`R.g := genRecGen …`, `R.cvGs`, `R.hrules`); the generated type
+   is `classGenRecTy R.g c` (`classGenRecTy_spec`, `Verify/Inductives/ClassGenScope.lean:546`:
+   `closeTelescope (g.pre ++ ifs.map g.binder ++ [maj]) 0 (motVar c ifs maj)`), its value
+   telescope `evalTele_classGenRecTy` (`Semantics/EvalGen.lean:286`); a minor slot's prefix
+   entry `genMinor_syn` (`Model/Inductives/GenClsMinor.lean:122`).  `RunView.reads` takes
+   `R` and returns, per recursor, the class `c` (`v.rd.recCls[j]? = some c`) and a
+   `ClassRecTyRun … R.g v.p₁.k rc c g.1` (`hgty : classGenRecTy R.g c = some gty`, `hcvG`,
+   `hrP`, `hmI`, `htgt`).  Then membership of `M' rc.cvR.name`
+   in the evaluated telescope gives, for any motive/minor family turned into members by
+   `lamTele_mem` (`SetModel/PiTele.lean`), a recursor value; `appList_lamTele` reads them back.
+4. *The ι equations*: `RuleHolds` (from `RunView.inputs`) is stated over the STREAM type's
+   binders (`iotaEqOf rc.cvR …`); turn its `ForallBinders` into the generated type's with
+   `RunView.reads`' type equality (telescope membership is preserved:
+   `forallBinders_of_fits`, `IsModelBridge.lean:121`), the rhs by `RunView.reads`' rule
+   equality, then `appList_classGenRule` (`GenRuleVal.lean:96`).
+5. The typing lemma (ruling (1), unchanged), 6. `Sig`/`Alg` and `Core.iso`, then the order as
+   before (indexed, mutual, nested, `Prop` fibres, fold walk, statement, capstone, docs, gates).
+
+Lines so far: 1403 (Core 264, Extend 210, RecTy 198, Bare 201, View 132, Run 211, Input 187).
+
+Gates at the milestone-3 head: `lake build` 0 and `lake test` 0, both warning-free;
+`tests/layering.sh` 0; `tests/shake.sh` 0.  `tests/arena.sh` not run (no checker code changed
+on the lane; end-of-task gate).

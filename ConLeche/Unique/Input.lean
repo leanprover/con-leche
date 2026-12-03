@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Unique.View
-public import ConLeche.IsModel
+import ConLeche.IsModel
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Model.Inductives.BlockInstall
 
