@@ -553,6 +553,12 @@ FALLBACK = {
     # (RunSig); demoted, unknown identifiers `PosView` (`ftOf_teleEq`), `ftOf`, `FitsP`
     ('ConLeche.Unique.Walked', 'ConLeche.Unique.PosView'),
     ('ConLeche.Unique.Walked', 'ConLeche.Unique.RunSig'),
+    # task #643: `Unique/WalkedN`'s public statements name `SetTheory`, `PosView`, `ftOf`
+    # (through Walked); demoted, unknown identifier `SetTheory` (`WalkedN.lean:36`)
+    ('ConLeche.Unique.WalkedN', 'ConLeche.Unique.Walked'),
+    # task #643: `Unique/Head`'s public statements name `NestCtx`, `Name` and the walk
+    # (Positivity); demoted, unknown identifiers `NestCtx`, `Name` (`Head.lean:28`)
+    ('ConLeche.Unique.Head', 'ConLeche.Kernel.Inductives.Positivity'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
     # identifier, `Complete/PosDerivComplete.lean:57`).

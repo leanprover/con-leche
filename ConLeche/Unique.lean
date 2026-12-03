@@ -24,6 +24,9 @@ public import ConLeche.Unique.PlainRun
 public import ConLeche.Unique.Split
 public import ConLeche.Unique.PosView
 public import ConLeche.Unique.Walked
+public import ConLeche.Unique.Head
+public import ConLeche.Unique.RootTyN
+public import ConLeche.Unique.WalkedN
 
 /-!
 # The uniqueness tier (task #643)
