@@ -128877,3 +128877,70 @@ fields: `RunView.recCall`/`ruleAt` (`IotaRun`: the stream recursor at a class an
 through `Rules` soundness in `M'`), and `R : GenStageRun …` itself as the parameter (→ `s :
 BlockSpec` with `SpecWF`; needs the walked-form facts — `RootTyN` — restated on `s`).  Then
 `SpecTyping`.  Phase 3's walked-field item stays: a declarative `tyN` relation (phase 4).
+
+### Task #646, round 6 (2026-12-03): each member's recursor by name; phase 5 continued
+
+**Checker fix (coordinator ruling: where official rejects, reject).**  Round 5 left the swap
+`A.rec` ↔ `B.rec` (each eliminating the other member) accepted; official compares `T.rec` with
+member `T`'s generated recursor and rejects; it was not a recorded departure.
+`blockRecOwnError?` (`Kernel/Inductives/BlockShape.lean`) replaces BOTH the name-set check
+`blockRecNameSetOk` and round 5's distinct-majors check (both subsumed, so both go): the
+recursors whose major is a member are `k`, and every member `T` has one named `T.rec` whose
+major is `T`.  Messages: "the recursor ZA.rec eliminates ZB, not ZA", "the block has no
+recursor T.rec", "the block's recursors eliminate its k inductive types n times; each needs
+exactly one recursor".  The auxiliary recursors' names stay a set (`T_0.rec_1 … rec_n`):
+which auxiliary class carries which `rec_i` is still unchecked (not in scope; official
+generates them in its own order — a candidate for the same treatment).  Fixture
+`rec_record_swap_bad` (`scripts/mk_rec_record_fixtures.py`, from `ind_mutual_zero_ctor`):
+0 → 1; `rec_record_dup_target_bad` stays 1 (same message).  No other verdict moved: e2e
+664/664, olean gate 563/563, `--olean Init` accepted (64045), selfcheck and compare OK.
+Proofs: `targetRecPins_cover` reads coverage straight off the check
+(`blockRecOwnError?_none`, no pigeonhole); `SpecWF.recOwn` now also says the recursor is
+named `T.rec`; `RecPinsF.nameSet` → `own`; the unused `blockRecNameSetOk_nodup` and
+`nodup_of_covering` deleted.  OVERVIEW §5/§14 never described the name-set check: nothing
+to change.
+
+**Phase 5 (#643 on the spec), this round.**
+* `SpecWF.recCall` (the stream recursor `classRecOf` names at a class: its index, record,
+  generated type, generated constant and family row), `SpecWF.ruleAt` (a recursor's rule `j`
+  is its class's constructor `j`, the stored rule the generated one), new fields `ctorsLen`
+  and `classCtors` (a class's generator constructors are its constructors: constant, field
+  count, declared type at the class's parameters, own minor slot; proved for any stage run,
+  `GenStageRun.classCtors`, `Verify/Inductives/GenRecRun.lean`, where `classMinorSlot_at`
+  moved from `Unique/LayoutRun`).  `RunView.recCall`, `RunView.ruleAt`,
+  `RunView.classCtors` deleted.
+* `RunView.reads`' `hty` is now only the evaluation equality of the stream type and the
+  generated one (names, levels and `ClassRecTyRun` were spec facts).  `iotaRun` no longer
+  takes it; `layout` takes neither it nor `M'`, so `PlainRun` builds ONE `Layout`.
+  `recVals` reads `SpecWF.recCall` (takes `hSF`).
+* `params_fvars`/`params_eval` read `SpecWF.genScoped` (+ `gnP`), not `blockNestCtx_inv`;
+  they and `replVal_holes` take `hSF R`.
+* `RunView.plainMember` replaces five inline copies of "a plain block's class is a member
+  class" (`classesNfs_run` + `hplainB`).  `RunView.stageCls` moved to `IotaRun`.
+* Spec projections at a stage run normalise by `simp only [RunView.specAt_g, spec_p, …]`
+  (`BlockAccept.lean`, all `rfl`) — needed because `SpecWF` facts come out stated over
+  `(v.spec (v.genRunAt hSF R)).g`, which `rw`/`generalize` do not match against `R.g`.
+
+**Commits.** 07f77caf3 (check, fixture, proofs, `SpecWF.recCall`), ac0e120ff (whitepaper
+anchors), 8a2020e39 (recCall/ruleAt/classCtors on the spec), 9058af2f1 (parameters),
+0984c0df9 (`plainMember`), and this record.  Gates at 0984c0df9: `lake build`/`lake test`
+warning-free; layering, shake, plain-reach, binary-link 0; full `tests/arena.sh` at this
+record: exit 0 (e2e 664/664, olean gate 563/563, axioms pinned).
+
+**Handover (phase 5 continues).**  Run-specific reads still in `Unique/*` (count by
+`grep -on 'R\.h[A-Za-z]*\|v\.h[A-Za-z₀₁]*\|[A-Za-z]*_run\b\|[A-Za-z]*_inv\b'`):
+* `RunView.reads` (`Run.lean`): `genStage_recTy_eval/agree`, `streamRhs_agree`,
+  `streamTy_tele` over the run — to restate from `recTy`'s `Rules.DefEq` and
+  `StreamRecOk.rule`'s `RuleOk` through Rules soundness in `M'` (`Model/Rules/*`); then
+  `hty`/`hrhsE`/`htele` disappear from `iotaRun`/`readElimRun`/`recVals`.
+* `LayoutRun.layout`: `checkBlockClasses_run` (`C.hrd`: motive slot of each class,
+  `classRead_recCls_motive`), `classMajors_run`, `R.hminors` — the spec has `minors`; the
+  motive-slot coverage needs a spec field (every class with a recursor has a motive slot).
+  `IotaRun.recVals`' second half reads the same `C.hrd`.
+* `Ctor.lean`, `RunSide.lean` (`R.hformer`, `R.hx/hD` via `classesCtors_run`), `RecTy.lean`
+  (`R.hcvGs`, `R.hcvRis`), `PlainRun` (`R.hk`, `v.hInd`, `v.hAt`), `Input.lean`,
+  `ElimRun` (`v.hpdecl`, `v.hprecs`, `v.hrecs₁`, `v.hClps` — the stream records against
+  `p₀`; `accept` already exposes `s.p.recs = p₀.recs`, `s.p.allCtors = p₀.allCtors`).
+* `plainMember` (`hplainB` over `v.Ms`): restate the plain hypothesis on `s.g.cls`.
+* Then replace `R : GenStageRun …` by `s : BlockSpec` + `SpecWF` (RootTyN restated on `s`);
+  then `SpecTyping`.
