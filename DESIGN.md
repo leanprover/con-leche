@@ -128275,24 +128275,78 @@ carrier.
 Gates at f11c5a43c: `lake build ConLecheUnique` 0, warning-free; `tests/layering.sh` 0;
 `tests/shake.sh` 0.  Total `Unique/*`: 6156 lines.
 
-**Handover map (next, in order).**  Continue in `PlainRun.lean` (or a new module after it).
+**Milestone 13 (2026-12-03): the signature's readings corrected; the typing lemma's inputs
+located.**  Only `RunSig.lean` changed (definitions; nothing unfolded them).
 
-5′(e) `TypingSide.recDom`'s run half: at a recursive position, `teleNth (ftOf M' φ g ps t j)
-   as.length as` (declared `tyD`'s domain in `M'`) equals `piTele` of the `ih` binders read in
-   `M'` at the ACTUAL `as` into `rX M'` at the ih indices read in `M'`.  The ih binders/indices
-   come from the WALKED type (`ihB`: `targetPiDomsWith fvs x.tyN`), the declared domain only
-   defeq to it, so: defeq soundness in `mC` (`blockCtors_leaves`, which agrees with `M'` given
-   `ctorOff`) between `tyD`'s and `tyN`'s domains, then the walked domain's shape.  Tools seen,
-   not yet used: `genCallTy_fit`/`genCallTy_of` (`Model/Inductives/GenFrame.lean:666/727`, the
-   consistency proof's ih typing at a frame fit), `genIhd_x`/`genIhdS_x`, `GenSplit*`.  The
-   typing half (M'-at-`as` = `T`'s m.M-at-fill) stays in (g).  Est. 0.3–0.6 k.
-5′(g) THE TYPING LEMMA: `TypingSide` (`ordDom`, `ihTele`, `ihIs`, `res`, `recDom`'s typing
-   half) per model and `SigTyping` (`res_mem`, `ix_mem`) for `runTSig m.M φ₀`.
-5′(h) `AnnFit` (in `BlockModel`), via the typing lemma (see milestone 8).
-6′. Still hypotheses: `hnd`, `BlockSide` (fold walk), `hplainB`, `hpf` (quantifier domain;
-   stays).
+**Finding 3 (contradicts milestone 10's `runTSig.od`; fixed).**  `od` read the DECLARED field
+domain (`ftOf`, `tyD`) at the fill, `empty` at the recursive fields.  The declared domain of an
+ordinary field may mention a recursive field inside a β-redex: `inductive T : Type | z | c (r :
+T) (n : (fun _ : T => Prop) r)` is accepted (`nestPos` whnfs the domain to `Prop`, the uniform
+occurrence check sees `T` literally, official whnfs too).  In the constructed model `⟦T⟧` holds
+only injections `spair (vnat i) a`, so `∅ ∉ ⟦T⟧` and `od` at the fill was `app (lamV ⟦T⟧ _) ∅
+= ∅`, while the domain at the real field `⟦z⟧` is `⟦Prop⟧`: `TypingSide.ordDom` was FALSE for
+the constructed model.  Fix: `od` reads the WALKED telescope `tyN` (`fnOf`); its ordinary
+domains are hole- and member-free (`nestPos` `.ordinary`, `OutOk`'s third conjunct).  No
+fixture yet (target: `corner_ctor_beta_recfield`, verdict 0; to add).
+
+**Finding 4 (the `Prop` case needs no typing lemma).**  The DESIGN's proof idea for the typing
+lemma ("a hole-headed type is not defeq to a hole-free one, by `defeq_sound` at two valuations
+of the hole") enlarges a carrier at the hole; at a `Prop`-valued family a carrier is `∅` or
+`{pt}` and the recursive field's own value pins it to `{pt}`: the idea fails there.  It is not
+needed there: in a `Prop` block every recursive field's value is the point, so `fillW` now puts
+`pt` (not `empty`) at the recursive fields, and at `resSort.eval φ₀ = 0` every `TypingSide`
+field follows from "declared = walked in `M'` at the fit" + the clean readings agreeing between
+`M'` and `m.M` (no block constant), with the fill equal to the real tuple.  In a `Type` block
+the fill value is irrelevant once the readings name no recursive field.
+
+**The typing lemma's inputs, located (none used yet).**
+* Hole world, walked annotations: `checkAbsCtorSorts` → `FieldSorts .verified env₁ false false s
+  (nP+k) xq.1 [] nF sorts` (`Verify/Inductives/DirectInv.lean:265`, used at
+  `BlockCtors.lean:1609` via `checkBlockPositivity_derivS hrun.wf hrun.run …`): every walked
+  domain `fvarTypeD fv` has `inferTypeCore .verified … = .ok ty`, hence `Infer env₁ .full`
+  (`Rules.inferTypeCore_bridge`, `Verify/Rules/Bridge.lean:80`); the field fvars there carry the
+  WALKED domains (ordinary: clean; recursive: `Π B⃗, h is` with clean `B⃗`, `is`).  Only at
+  `isEquiv resSort 0 ≠ some true`, exactly the `Type` case.
+* Declared ⇔ walked, semantically, at every frame: `OutTele`/`OutOk`
+  (`Model/Inductives/PosDerivAcc.lean:70–84`): `∀ σ, P σ → evalF nf σ = evalF e σ` (P = the
+  frame domain, holes free); flat form `outTele_flat`; the datum's fields as the crest's opened
+  domains `fields_teleEq_openDom` (`BlockCtors.lean:767`), `fieldsTeleIn_of_walk` (:1355).
+* Declared result indices: block-free by `checkSumCtor`'s index check (`SumInstall.lean:105`);
+  typed only inside the crest's inference (`crest_frameDom`'s `hinf`), at DECLARED annotations —
+  the two-valuation argument there needs `OutOk` to move each annotation to its walked form.
+* `FvarsOk` reads only a term's leaves (`Semantics/EvalWD.lean:549`), `InferSemFull` gives
+  `LeavesSub t e`, `red_sound_ty` gives `LeavesSub e' e`: the inferred type's and the Π-domain's
+  leaves stay inside the head's, which is what keeps the hole out of them.
+* `RunView` keeps neither the positivity run nor `st.ctorNfs ↔ ClassCtor.tyN`; both are needed
+  (extend `RunView` + `blockRun_view`, or put them in `BlockSide`).
+
+Gates at this milestone: `lake build ConLecheUnique` 0, warning-free; `tests/layering.sh` 0;
+`tests/shake.sh` 0.  Total `Unique/*`: 6168 lines.
+
+**Handover map (next, in order).**
+5′(e′) "declared = walked in `M'` at a fit" — ONE lemma serving `recDom`, `ordDom` (both
+   sorts) and `AnnFit`: for `as` fitting `ftOf M' φ g ps t j`, `teleNth (ftOf M' …) as.length as =
+   teleNth (fnOf M' …) as.length as`.  Route: `ftOf M'` = the crest in `m.M` at holes := the
+   carriers of `M'` (`crestVal`, `evalTele_congr_off`, `blockFormers_ofM`), = the walk's `nds`
+   at that frame (`OutTele`/`outTele_flat`), = `tyN` read in `M'` (needs `ctorNfs ↔ tyN` and the
+   read-back's holes→constants).  Needs the positivity run in `RunView` first.  Est. 0.5–0.9 k.
+5′(e) `recDom`'s run half: (e′) at a recursive position, then the walked domain `Π B⃗, T is` is
+   `piTele` of the `ih` binders into `rX M'` (`ihB` reads the same `tyN`).  Est. 0.2–0.4 k.
+5′(g₀) `TypingSide`/`SigTyping` at `resSort.eval φ₀ = 0` (Finding 4): no typing lemma.
+   Est. 0.2–0.4 k.
+5′(g) THE TYPING LEMMA, `Type` case, in the hole world: `Infer env₁ .full d e T`, `e` clean
+   (`nestOcc` false), context = params, holes, walked fields ⇒ `e` has no recursive-field leaf
+   unless it is one.  Induction on `Infer`; the one hard case is `app f r` with `r` a
+   recursive leaf: the Π-domain `A` of `f`'s type has leaves ⊆ `f`'s (`LeavesSub`), so no hole
+   leaf; `DefEq A (h is)` contradicts `defeq_sound` at σ₁ (holes := the real carriers) vs σ₂
+   (one hole enlarged by `X ∪ {X}`, still in the universe; every walked annotation clean, so σ₂
+   fits by induction on the field order).  Then `SigTyping.res_mem`/`ix_mem` and the `Type`
+   halves of `ordDom`/`ihTele`/`ihIs`/`res` by `eval` congruence (fill irrelevant).  Result
+   indices: typed only at declared annotations (see above).  Est. 1–2 k.
+5′(h) `AnnFit` from (e′) (the `optParam` default's type is the walked domain's).
+6′. Still hypotheses after that: `hnd`, `BlockSide` (fold walk), `hplainB`, `hpf` (stays).
 7.  Unchanged: nested (drop `hplainB`), fold walk, statement module, capstone, corollary
-   (`Alg.rec_unique`), axiom pin, docs, gates.
+   (`Alg.rec_unique`), axiom pin, docs, gates, the `corner_ctor_beta_recfield` fixture.
 
-Remaining estimate: (e) 0.3–0.6 k, (g)+(h)+`SigTyping` 1–2.7 k, nested 1–2 k, fold walk
-0.5–1.5 k, capstone/corollary/docs 0.5–1 k: ≈ 3.3–7.8 k more, total ≈ 9.5–14 k.
+Remaining estimate: (e′)+(e)+(g₀) 0.9–1.7 k, (g)+(h) 1–2 k, nested 1–2 k, fold walk 0.5–1.5 k,
+capstone/corollary/docs 0.5–1 k: ≈ 3.9–8.2 k more, total ≈ 10–14.5 k.

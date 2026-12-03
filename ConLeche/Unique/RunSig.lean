@@ -11,10 +11,10 @@ public section
 
 Step 5′'s set-level assembly.  `runTSig M₀ φ₀ g ps` is the telescope signature of the run's
 classes read in one model `M₀` (the pre-block model: what it reads names no block constant):
-the index telescopes, the field kinds (`kindsB`), the ordinary domains, the position
-telescopes, callee classes and indices of the recursive fields, and the result indices, each
-read at the **fill** `wenc ks so []` of an ordinary prefix `so` (the point `empty` at every
-recursive field).  `runAlg T X cv` is the algebra of a model: carriers `X`, constructor
+the index telescopes, the field kinds (`kindsB`), the ordinary domains (of the walked
+telescope `tyN`, `fnOf`), the position telescopes, callee classes and indices of the recursive
+fields, and the declared result indices, each read at the **fill** `fillW ks so` of an ordinary
+prefix `so` (the point at every recursive field).  `runAlg T X cv` is the algebra of a model: carriers `X`, constructor
 `(c, j)` the constructor value `cv c j` applied to the encoding `TSig.enc`.
 
 A model `M'` at level values `φ` is **read** by `T` (`ReadSide`) when its presentation
@@ -116,13 +116,25 @@ theorem recs_length (x : ClassCtor) : x.recs.length = (kindsB x).count true := b
   | false :: ks, k + 1 => posO ks k + 1
   | true :: ks, k => posO ks k + 1
 
-/-- The fill of an ordinary prefix: `empty` at every recursive field and past `so`. -/
-@[expose] noncomputable def fillW (ks : List Bool) (so : List V) : List V := wenc ks so []
+/-- The fill of an ordinary prefix: the point at every recursive field (`empty` past `so`).
+The point, not `empty`: in a `Prop` block every recursive field's value IS the point (a proof),
+so there the fill is the actual tuple and no typing argument is needed; in a `Type` block the
+readings at the fill name no recursive field (the typing lemma), so any value serves. -/
+@[expose] noncomputable def fillW (ks : List Bool) (so : List V) : List V :=
+  wenc ks so (List.replicate ks.length pt)
 
 /-- Constructor `(t, j)`'s field telescope, read in `M` at `φ` and the parameters `ps`. -/
 @[expose] noncomputable def ftOf (M : Name → List Nat → V) (φ : Name → Nat) (g : ClassGen)
     (ps : List V) (t j : Nat) : TeleS V (ctorAt g t j).nF :=
   evalTele M φ (setFs σ₀ 0 ps) _ ρ₀ (ctorAt g t j).tyD
+
+/-- Constructor `(t, j)`'s WALKED field telescope (the positivity normal form `tyN`), read in
+`M` at `φ` and the parameters `ps`.  An ordinary field's walked domain names no block constant
+(`nestPos`'s `.ordinary` arm), its declared one may (a β-redex over a recursive field,
+`(fun _ : T => Prop) r`, is accepted): the signature reads the walked one. -/
+@[expose] noncomputable def fnOf (M : Name → List Nat → V) (φ : Name → Nat) (g : ClassGen)
+    (ps : List V) (t j : Nat) : TeleS V (ctorAt g t j).nF :=
+  evalTele M φ (setFs σ₀ 0 ps) _ ρ₀ (ctorAt g t j).tyN
 
 /-- Constructor `(t, j)`'s result indices at the fields `fs` (`readPres`'s `resv`). -/
 @[expose] noncomputable def resOf (M : Name → List Nat → V) (φ : Name → Nat) (g : ClassGen)
@@ -153,7 +165,7 @@ theorem recs_length (x : ClassCtor) : x.recs.length = (kindsB x).count true := b
   IT t := evalTele M₀ φ₀ (setFs σ₀ 0 ps) _ ρ₀ (clsTy g t)
   nC t := (g.ctors.getD t []).length
   ks t j := kindsB (ctorAt g t j)
-  od t j so := teleNth (ftOf M₀ φ₀ g ps t j) (posO (kindsB (ctorAt g t j)) so.length)
+  od t j so := teleNth (fnOf M₀ φ₀ g ps t j) (posO (kindsB (ctorAt g t j)) so.length)
     (fillW (kindsB (ctorAt g t j)) so)
   pn t j r := ((ihB g t j r).1.map g.binder).length
   pt t j r so := openTele M₀ φ₀ ρ₀
