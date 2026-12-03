@@ -5677,19 +5677,19 @@
    111    recursor's rule-prefix context, instantiated at the redex's levels and
    112    leading arguments.
 
-== ConLeche/Kernel/Inductives/RecCheck.lean#L451-L462
-   451  /-- **One checked recursor's stored rules, at its major**: `sumRules` at the
-   452  MAJOR's parameter count and constructors;
-   453  at an OUTSIDE major (a nested block's auxiliary recursor) every rule
-   454  fires `auxRuleFire` (`.nested` at the major's instantiation), at a
-   455  member major as `sumRules` builds it. -/
-   456  def generatedRules (rP : Nat) (M : TargetMajor) (rhss : List Expr) : List RecRule :=
-   457    let rules := sumRules M.ctors rhss
-   458    match M.member with
-   459    | none =>
-   460      let fire := auxRuleFire M rP
-   461      rules.map fun rl => { rl with fire := fire }
-   462    | some _ => rules
+== ConLeche/Kernel/Inductives/RecCheck.lean#L444-L455
+   444  /-- **One checked recursor's stored rules, at its major**: `sumRules` at the
+   445  MAJOR's parameter count and constructors;
+   446  at an OUTSIDE major (a nested block's auxiliary recursor) every rule
+   447  fires `auxRuleFire` (`.nested` at the major's instantiation), at a
+   448  member major as `sumRules` builds it. -/
+   449  def generatedRules (rP : Nat) (M : TargetMajor) (rhss : List Expr) : List RecRule :=
+   450    let rules := sumRules M.ctors rhss
+   451    match M.member with
+   452    | none =>
+   453      let fire := auxRuleFire M rP
+   454      rules.map fun rl => { rl with fire := fire }
+   455    | some _ => rules
 
 == ConLeche/Kernel/CoreDefs.lean#L1005-L1015
   1005      (rP : Nat) : List Level × List Expr :=
@@ -7070,7 +7070,7 @@
 == ConLeche/Cached/Justify.lean#L148-L162
    148  /-- **What the justification follows from a constant**: its laws' names (`NeedsSt.const`), a
    149  type former's constructors and its block's recursors (`T.rec` at every member, the names
-   150  `blockRecNameSetOk` gives them), the names of its projection table, and its record's mates
+   150  `blockRecOwnError?` gives them), the names of its projection table, and its record's mates
    151  (`recordMates`).  So a block is shared whole or not at all. -/
    152  def entryNeeds (mates : Std.HashMap Name (Array Name)) (findT : Name → Option ProjTable)
    153      (ci : ConstantInfo) : Array Name :=
