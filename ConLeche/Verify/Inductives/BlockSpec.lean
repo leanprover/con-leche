@@ -221,6 +221,18 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
          member := some t, nfs := (s.g.cls.getD cls default).nfs, pfvs := s.g.params } :
         TargetMajor) ∧
       s.g.formerTys.getD cls default = ms.cvT.type
+  /-- a class's generator constructors are its constructors, position by position: the same
+  constant and field count, the declared type the constant's at the class's parameters, and a
+  minor premise slot of its own -/
+  ctorsLen : s.g.ctors.length = s.g.cls.length
+  classCtors : ∀ c, c < s.g.cls.length →
+    (s.g.ctors.getD c []).length = (s.g.cls.getD c default).ctors.length ∧
+      ∀ (j : Nat) (ctor : ConstantVal × Nat), (s.g.cls.getD c default).ctors[j]? = some ctor →
+        ∃ x : ClassCtor, (s.g.ctors.getD c [])[j]? = some x ∧ x.cv = ctor.1 ∧ x.nF = ctor.2 ∧
+          instPisWith (s.g.cls.getD c default).ds
+            (targetCtorAt (s.g.cls.getD c default) ctor.1) = some x.tyD ∧
+          ∃ (sl : Nat) (ihs : List (Nat × Nat)),
+            s.g.slots[sl]? = some (ClassSlot.minor c ctor.1.name ihs)
   /-- an outside class names a stored family of the formers' environment, at its level count -/
   outFamily : ∀ (c : Nat) (M : TargetMajor), s.g.cls[c]? = some M → M.member = none →
     ∃ cv caps, (s.env₁ env).find? M.ind = some (.indInfo cv caps) ∧
@@ -417,10 +429,10 @@ theorem SpecWF.reachedRec {env : Env} {s : BlockSpec} (h : SpecWF env s) {t : Na
 that class, under that name, with its generated type and generated row. -/
 theorem SpecWF.recCall {env : Env} {s : BlockSpec} (h : SpecWF env s) {t : Nat} {n : Name}
     (hn : classRecOf s.recCls s.cvGs t = some n) :
-    ∃ (r : Nat) (rc : RecShape) (gty : Expr), s.recCls[r]? = some t ∧ s.p.recs[r]? = some rc ∧
-      rc.cvR.name = n ∧
+    ∃ (r : Nat) (rc : RecShape) (gty : Expr) (o : ConstantVal × TargetMajor × List Expr),
+      s.recCls[r]? = some t ∧ s.p.recs[r]? = some rc ∧ rc.cvR.name = n ∧
       classGenRecTy s.g t = some gty ∧ s.cvGs[r]? = some { rc.cvR with type := gty } ∧
-      ∃ rhss, s.out[r]? = some ({ rc.cvR with type := gty }, s.g.cls.getD t default, rhss) := by
+      s.out[r]? = some o ∧ o.1 = { rc.cvR with type := gty } := by
   unfold classRecOf at hn
   obtain ⟨r, hr, he⟩ := Option.map_eq_some_iff.mp hn
   have hrl : r < s.cvGs.length := List.mem_range.mp (List.mem_of_find?_eq_some hr)
@@ -430,9 +442,46 @@ theorem SpecWF.recCall {env : Env} {s : BlockSpec} (h : SpecWF env s) {t : Nat} 
   rw [List.getD_eq_getElem?_getD, hc, Option.getD_some] at hrt
   subst hrt
   obtain ⟨rhss, ho, -⟩ := h.outAt r c _ hc hcv
-  refine ⟨r, _, gty, hc, List.getElem?_eq_getElem hil, ?_, hgty, hcv, rhss, ho⟩
+  refine ⟨r, _, gty, _, hc, List.getElem?_eq_getElem hil, ?_, hgty, hcv, ho, rfl⟩
   rw [← he, List.getD_eq_getElem?_getD, hcv]
   rfl
+
+/-- **A recursor's rule `j` is its class's constructor `j`, and the stored rule is the generated
+one**: stream recursor `r` at class `t` carries, for the class's `j`-th generator constructor `x`, a
+rule naming `x` with `x`'s field count, and the family stores at that position the generated rule
+at the recursor's own levels. -/
+theorem SpecWF.ruleAt {env : Env} {s : BlockSpec} (h : SpecWF env s) {r t : Nat} {rc : RecShape}
+    {o : ConstantVal × TargetMajor × List Expr}
+    (hr : s.p.recs[r]? = some rc) (ho : s.out[r]? = some o) (hc : s.recCls[r]? = some t)
+    {j : Nat} {x : ClassCtor} (hx : (s.g.ctors.getD t [])[j]? = some x) :
+    ∃ (rl : RecRule) (gen : Expr) (ctor : ConstantVal × Nat), rc.rules[j]? = some rl ∧
+      rl.ctor = x.cv.name ∧ rl.nfields = x.nF ∧ o.2.2[j]? = some gen ∧
+      classGenRule s.g (classRecOf s.recCls s.cvGs) (o.1.levelParams.map .param) t x = some gen ∧
+      t < s.g.cls.length ∧ (s.g.cls.getD t default).ctors[j]? = some ctor ∧ x.cv = ctor.1 ∧
+      x.nF = ctor.2 ∧
+      instPisWith (s.g.cls.getD t default).ds
+        (targetCtorAt (s.g.cls.getD t default) ctor.1) = some x.tyD := by
+  obtain ⟨c, gty, hc', -, hcv, -⟩ := h.recTy r rc hr
+  obtain rfl : c = t := Option.some.inj (hc'.symm.trans hc)
+  obtain ⟨rhss, ho', -, hall⟩ := h.outAt r c _ hc' hcv
+  obtain rfl := Option.some.inj (ho.symm.trans ho')
+  have ht : c < s.g.cls.length := by
+    rw [← h.ctorsLen]
+    apply Classical.byContradiction; intro hn
+    have hnone : s.g.ctors[c]? = none := List.getElem?_eq_none (by omega)
+    rw [List.getD_eq_getElem?_getD, hnone] at hx
+    exact nomatch hx
+  obtain ⟨hl, hall2⟩ := h.classCtors c ht
+  have hjl : j < (s.g.cls.getD c default).ctors.length := hl ▸ (List.getElem?_eq_some_iff.mp hx).1
+  obtain ⟨x', hx', hxc, hxn, hD, -⟩ := hall2 j _ (List.getElem?_eq_getElem hjl)
+  obtain rfl := Option.some.inj (hx'.symm.trans hx)
+  obtain ⟨gen, hgen, hcg, -⟩ := hall j x' hx
+  have S := h.recs r rc _ hr ho
+  have hrl : j < rc.rules.length := by rw [S.nCtors]; exact hjl
+  obtain ⟨h1, h2, -⟩ := S.rule j _ _ gen (List.getElem?_eq_getElem hrl)
+    (List.getElem?_eq_getElem hjl) hgen
+  exact ⟨_, gen, _, List.getElem?_eq_getElem hrl, by rw [h1, hxc], by rw [h2, hxn], hgen, hcg, ht,
+    List.getElem?_eq_getElem hjl, hxc, hxn, hD⟩
 
 /-! ## The recursor stage's comparisons, kept (moved from `Unique/RecTy`, task #643) -/
 

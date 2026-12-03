@@ -150,6 +150,28 @@ is `R`, by `rfl`). -/
 @[expose] def RunView.spec (v : RunView env block p₀ env₂) (R : v.GenRun) : BlockSpec :=
   ⟨v.p₁, v.isRec, R.g, R.rd.recCls, R.stage.cvGs, v.out⟩
 
+/-- The spec at a stage run reads the stage's generator, recursor classes, generated constants
+and the run's block and family (`rfl`; for `simp only` at hypotheses read off `SpecWF`). -/
+theorem RunView.specAt_g (v : RunView env block p₀ env₂) (hS : Verify.StoredFacts env)
+    (R : GenStageRun .verified (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block v.out) :
+    (v.spec (v.genRunAt hS R)).g = R.g := rfl
+
+theorem RunView.specAt_recCls (v : RunView env block p₀ env₂) (hS : Verify.StoredFacts env)
+    (R : GenStageRun .verified (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block v.out) :
+    (v.spec (v.genRunAt hS R)).recCls = v.rd.recCls := rfl
+
+theorem RunView.specAt_cvGs (v : RunView env block p₀ env₂) (hS : Verify.StoredFacts env)
+    (R : GenStageRun .verified (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block v.out) :
+    (v.spec (v.genRunAt hS R)).cvGs = R.cvGs := rfl
+
+theorem RunView.spec_p (v : RunView env block p₀ env₂) (R : v.GenRun) : (v.spec R).p = v.p₁ := rfl
+
+theorem RunView.spec_out (v : RunView env block p₀ env₂) (R : v.GenRun) : (v.spec R).out = v.out :=
+  rfl
+
 /-- The spec's formers' environment is the run's. -/
 theorem RunView.spec_env₁ (v : RunView env block p₀ env₂) (R : v.GenRun) :
     (v.spec R).env₁ env = v.env₁ := by
@@ -213,6 +235,10 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       recChecked := ?_
       genScoped := hg
       memberCls := genRun_memberMajor R hg
+      ctorsLen := by
+        show R.stage.ctors.length = R.stage.Ms.length
+        exact (classesCtors_run R.stage.hctors).1
+      classCtors := fun _ hc => R.stage.classCtors hc
       outFamily := fun c M hM hm => by
         rw [hE]; exact R.outFamily hM hm
       recOwn := targetRecPins_cover R.stage.pins

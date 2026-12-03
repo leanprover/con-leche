@@ -755,6 +755,68 @@ structure GenStageRun (mode : CheckMode) (fe : FEnv) (p : BlockShape)
     (R : GenStageRun mode fe p nestedBit params tbl rd Ms₀ block out) : ClassGen :=
   genRecGen p params R.Ms R.formerTysC rd R.ctors R.pre
 
+/-- **The minor slot `classMinorSlot` finds** is that constructor's. -/
+theorem classMinorSlot_at {rd : ClassRead} {c : Nat} {C : Name} {s : Nat}
+    {ihs : List (Nat × Nat)} (h : classMinorSlot (m := CheckM) rd c C = .ok (s, ihs)) :
+    rd.slots[s]? = some (.minor c C ihs) := by
+  simp only [classMinorSlot] at h
+  split at h
+  · rename_i x hx
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    have hm : (s, ihs) ∈ [(s, ihs)] := List.mem_singleton_self _
+    rw [← hx] at hm
+    obtain ⟨s', -, hs'⟩ := List.mem_filterMap.mp hm
+    split at hs'
+    · rename_i c' C' ihs' hsl
+      by_cases hb : (c' == c && C' == C) = true
+      · rw [ite_eq_left hb] at hs'
+        simp only [Option.some.injEq, Prod.mk.injEq] at hs'
+        obtain ⟨rfl, rfl⟩ := hs'
+        simp only [Bool.and_eq_true, beq_iff_eq] at hb
+        obtain ⟨rfl, rfl⟩ := hb
+        exact hsl
+      · rw [ite_eq_right (by simpa using hb)] at hs'; exact nomatch hs'
+    · exact nomatch hs'
+  · exact nomatch h
+
+/-- **A class's generator constructors are its constructors**, position by position: the same
+constant and field count, the declared type the constant's at the class's parameters, and a
+minor premise slot of its own. -/
+theorem GenStageRun.classCtors {fe : FEnv} {p : BlockShape} {nestedBit : Bool}
+    {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenStageRun mode fe p nestedBit params tbl rd Ms₀ block out) {c : Nat}
+    (hc : c < R.g.cls.length) :
+    (R.g.ctors.getD c []).length = (R.g.cls.getD c default).ctors.length ∧
+      ∀ (j : Nat) (ctor : ConstantVal × Nat), (R.g.cls.getD c default).ctors[j]? = some ctor →
+        ∃ x : ClassCtor, (R.g.ctors.getD c [])[j]? = some x ∧ x.cv = ctor.1 ∧ x.nF = ctor.2 ∧
+          instPisWith (R.g.cls.getD c default).ds
+            (targetCtorAt (R.g.cls.getD c default) ctor.1) = some x.tyD ∧
+          ∃ (sl : Nat) (ihs : List (Nat × Nat)),
+            R.g.slots[sl]? = some (ClassSlot.minor c ctor.1.name ihs) := by
+  have hM : R.Ms[c]? = some (R.g.cls.getD c default) := by
+    have hc' : c < R.Ms.length := hc
+    show R.Ms[c]? = some (R.Ms.getD c default)
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc']; rfl
+  obtain ⟨-, hallx⟩ := classesCtors_run R.hctors
+  obtain ⟨xs, hxs, hcs⟩ := hallx c _ hM
+  obtain ⟨hl, hallc⟩ := classCtorsOf_run hcs
+  have hxs' : R.g.ctors.getD c [] = xs := by
+    show R.ctors.getD c [] = xs; rw [List.getD_eq_getElem?_getD, hxs]; rfl
+  rw [hxs']
+  refine ⟨hl, fun j ctor hj => ?_⟩
+  obtain ⟨x, hx, ⟨CR⟩⟩ := hallc j ctor hj
+  have hxe := CR.hx
+  have hD := CR.hD
+  have hslot := CR.hslot
+  generalize CR.s = s₁ at hslot
+  generalize CR.ihs = ihs₁ at hslot
+  have hget : R.Ms.getD (0 + c) default = R.g.cls.getD c default := by rw [Nat.zero_add]; rfl
+  rw [hget] at hD
+  rw [Nat.zero_add] at hslot
+  refine ⟨x, hx, by rw [hxe], by rw [hxe], hD, s₁, ihs₁, classMinorSlot_at hslot⟩
+
 /-- **The generated recursor stage, inverted** — the ONE unfolding of
 `genRecCheck`. -/
 theorem genRecCheck_run {fe : FEnv} {p : BlockShape} {nestedBit : Bool} {params : List Expr}

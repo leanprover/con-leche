@@ -235,12 +235,7 @@ theorem _root_.ConLeche.RunView.reads {env env₂ : Env} {block : List ConstantI
       M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type) :
     (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
       v.p₁.recs[j]? = some rc → v.out[j]? = some g →
-        g.1.name = rc.cvR.name ∧ g.1.levelParams = rc.cvR.levelParams ∧
-        (∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
-        ∃ c, v.rd.recCls[j]? = some c ∧
-          Nonempty (ConLeche.ClassRecTyRun .verified
-            (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) R.g v.p₁.k rc c
-            g.1)) ∧
+        ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
     (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
       v.p₁.recs[j]? = some rc → v.out[j]? = some g →
       ∀ (i : Nat) (r : ConLeche.RecRule) (gi : Expr), rc.rules[i]? = some r →
@@ -258,18 +253,14 @@ theorem _root_.ConLeche.RunView.reads {env env₂ : Env} {block : List ConstantI
   have hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
       v.p₁.recs[j]? = some rc → v.out[j]? = some g →
         g.1.name = rc.cvR.name ∧ g.1.levelParams = rc.cvR.levelParams ∧
-        (∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
-        ∃ c, v.rd.recCls[j]? = some c ∧
-          Nonempty (ConLeche.ClassRecTyRun .verified
-            (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) R.g v.p₁.k rc c
-            g.1) := by
+        (∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) := by
     intro j rc g hr hg
-    obtain ⟨c, cvG, hc, hG, hT, -, hn, hl, -⟩ := genStage_recTy_eval mC hoffC R hr
+    obtain ⟨c, cvG, hc, hG, -, -, hn, hl, -⟩ := genStage_recTy_eval mC hoffC R hr
     obtain ⟨cvG', hG', -, -, -, hev⟩ := genStage_recTy_agree mC hoffC hagC R hr
     obtain rfl : cvG' = cvG := Option.some.inj (hG'.symm.trans hG)
     obtain ⟨rhss, hoi, -⟩ := hallO j cvG' c hG' hc
     obtain rfl : g = _ := Option.some.inj (hg.symm.trans hoi)
-    exact ⟨hn, hl, hev, c, hc, hT⟩
+    exact ⟨hn, hl, hev⟩
   have hrow : ∀ g ∈ v.out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
       M' g.1.name vals ∈ˢ eval M' (Level.assign g.1.levelParams vals) σ₀ ρ₀ g.1.type := by
     intro g hg vals hvl
@@ -277,10 +268,10 @@ theorem _root_.ConLeche.RunView.reads {env env₂ : Env} {block : List ConstantI
     have hlen := (ConLeche.Cached.genRecCheck_outCv v.hRec).1
     have hjl : j' < v.p₁.recs.length := by
       have := (List.getElem?_eq_some_iff.mp hj').1; omega
-    obtain ⟨hn, hl, hev, -⟩ := hty j' _ g (List.getElem?_eq_getElem hjl) hj'
+    obtain ⟨hn, hl, hev⟩ := hty j' _ g (List.getElem?_eq_getElem hjl) hj'
     rw [hn, ← hev, hl]
     exact hR _ (List.getElem_mem hjl) vals (hl ▸ hvl)
-  exact ⟨hty, fun j rc g hr hg i r gi hri hgi φ =>
+  exact ⟨fun j rc g hr hg => (hty j rc g hr hg).2.2, fun j rc g hr hg i r gi hri hgi φ =>
     streamRhs_agree mC hoffC hagC v.hRec v.hpl v.hMs v.hresR v.hS hrow hr hg hri hgi φ,
     fun j rc g hr hg φ k hk =>
       streamTy_tele mC hoffC hagC v.hRec v.hpl v.hMs v.hresR v.hS hrow hr hg φ hk⟩

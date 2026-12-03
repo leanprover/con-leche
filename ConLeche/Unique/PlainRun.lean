@@ -183,25 +183,21 @@ theorem _root_.ConLeche.RunView.plain_iso_run {nPd : Nat} (v : RunView env block
           (cvOf M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps)) c i)
         (rX M₁ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i)
         (rX M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i) := by
-  have lay := fun {M' : Name → List Nat → V} (B : BlockModel v m M') => by
-    obtain ⟨hF, hC, hRR⟩ := v.inputs hdp M' B.clauses
-    obtain ⟨hty, -, -⟩ := v.reads R m hoff hcov M' B.agree hF hC B.ctorOff
-      (fun rc h vals hl => (hRR rc h vals hl).1)
-    exact v.layout R hSF hplainB
-      (G := (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps).sig)
-      rfl (fun _ _ => rfl) M' hty (GenStageRun.recs_lps R)
+  have lay := v.layout R hSF hplainB
+    (G := (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps).sig)
+    rfl (fun _ _ => rfl) (GenStageRun.recs_lps R)
   have hX := fun {M' : Name → List Nat → V} (B : BlockModel v m M') c (hc : c < R.g.cls.length) i
       (hi : FitsS ((runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals))
         R.g ps).IT c) i) =>
     univ_mono hw _ (v.carrier_mem hSF R hplainB m hoff B.agree (v.inputs hdp M' B.clauses).1 hps hpf hc hi)
   have hX₁ := hX B₁
   have hX₂ := hX B₂
-  exact v.plain_iso_read hdp R hSF hreads hplainB m hoff hcov hnd _ hps (hWT.wf (lay B₁)) hlv B₁ B₂
-    (fun ℓ => ⟨H₁ ℓ, v.runSide R hSF hplainB hnd B₁.agree hps hpf (lay B₁)
-      (v.runRest hdp R hSF hplainB m hoff hcov hnd hps hpf B₁ (lay B₁) ℓ)
+  exact v.plain_iso_read hdp R hSF hreads hplainB m hoff hcov hnd _ hps (hWT.wf lay) hlv B₁ B₂
+    (fun ℓ => ⟨H₁ ℓ, v.runSide R hSF hplainB hnd B₁.agree hps hpf lay
+      (v.runRest hdp R hSF hplainB m hoff hcov hnd hps hpf B₁ lay ℓ)
       fun t ht i hi => IsTy_of_mem_univ (hX₁ t ht i hi)⟩)
-    (fun ℓ => ⟨H₂ ℓ, v.runSide R hSF hplainB hnd B₂.agree hps hpf (lay B₂)
-      (v.runRest hdp R hSF hplainB m hoff hcov hnd hps hpf B₂ (lay B₂) ℓ)
+    (fun ℓ => ⟨H₂ ℓ, v.runSide R hSF hplainB hnd B₂.agree hps hpf lay
+      (v.runRest hdp R hSF hplainB m hoff hcov hnd hps hpf B₂ lay ℓ)
       fun t ht i hi => IsTy_of_mem_univ (hX₂ t ht i hi)⟩) hwP hX₁ hX₂
 
 end ConLeche.Unique
