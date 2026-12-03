@@ -128130,41 +128130,70 @@ aux class is reached from a member — to be proved with the nested case.  `recV
 states `hR` for classes `classRecOf` reaches; the assembly needs `hcov : ∀ t < g.cls.length,
 (classRecOf v.rd.recCls R.cvGs t).isSome`.
 
-**Handover map, updated (next, in order).**
-
-4. *Assemble `readElim`'s `hι` from the run* (in `IotaRun.lean`, est. 250–400 lines), per
-   `t < G.K`, `j < G.nC t` with `x := ctorAt R.g t j` (`= (g.ctors.getD t [])[j]`, `genClsOf_idRd`):
-   a. coverage `hcov` (hypothesis for now; plain block: from the member's `T.rec`, see finding);
-      extract `recVals`' internal `hcall` as its own lemma (`r`, `rc`, `o` with `recCls[r] = t`,
-      `rc.cvR.name = n`) and reuse it;
-   b. extend `RunView.ruleAt`'s conclusion with the constructor data its proof already has
-      (`CR : ClassCtorRun`): `R.Ms[t]? = some M`, `ctor ∈ M.ctors`, `x.cv = ctor.1`,
-      `x.nF = ctor.2`, `CR.hD : instPisWith M.ds (targetCtorAt M ctor.1) = some x.tyD`
-      (`targetCtorAt M c = c.type` at a member: check its definition);
-   c. `ruleReadsB` for member recursors: `blockReadsOk_reads` on `blockRecs p₀ p₀.recs`
-      (`recFire p₀ rc = .plain` since `rc.tgt < k`: `ClassRecTyRun.htgt` + `memberCls`), then
-      `ruleReadsB_inv`; `iotaPartsOf`/`iotaEqOf` read no `fire` (`iotaEqOf_unfired` is `rfl`);
-      `RuleHolds` from `RunView.inputs` at `φ = Level.assign lpsR vals`;
-   d. hypotheses to take for now and discharge with the fold walk / blockInstall:
-      `f := env₂.find?` answers every block constructor `c ∈ p₁.allCtors` with
-      `.ctorInfo c.1 p₁.nP c.2 T`; constructor types closed, fvar-free and with
-      `stripPis (nP + c.2)` (from `EnvWF env₂`'s `ConstWF`, and `Laws.lean:252`'s arity, or by
-      `iotaPartsAt` success); stream rhs closed (`ConstWF` of the stored `recInfo`);
-   e. `hlv`: `p.us = cvj.levelParams.map .param` (unfold `iotaPartsAt` at a plain rule), `M.lvls =
-      p₁.lps.map .param` (`memberCls`), `cvj.levelParams = p₁.lps` (`v.hClps` + `blockInds_keeps`);
-      `hRv` by `assign_map_param`;
-   f. `hiv` (f', indices): `getAppArgs_openPisAtFvars` (`GenDeclRun`), `getAppArgs_instPisWith`,
-      and an `instantiateLift` reading of `iotaPartsAt`'s conclusion; trivial when `nIdx = 0`
-      only if the constructor's result has exactly `nPc` arguments — do the general case;
-   g. i': the annotated arm's `hfit` (converse of `annEq_mem` at `M'`, as noted in milestone 6).
-   Then `RunView.readElimRun`: `readElim` at `M := M'`, `Rv := recVal …`, with `Layout` (item
-   5a below) — the plain-block eliminator.
-5a. `Layout R.g G (classRecOf …) (lpsR.map .param)` from the run: `hg` (`ClassGenScoped` of the
-   stage's generator — find the install's lemma), `mot` (`classRead_recCls_motive` + coverage),
-   `slotM`/`slotm`/`minS` (`genSlotOf_spec`, `classMinorSlot`), `nC`, `idx`/`find` (`v.hndC`),
-   `rule` (`classRulesOk_run`).
-5. Typing lemma ⟹ `Pres.Faithful`; 6. `Core.iso` with `readElim` at `m.M` and `M'`; then the rest.
+**Handover map**: superseded by milestone 8's below.
 
 Lines so far: 3467 (… Iota 215, IotaRun 384).  Gates: `lake build ConLecheUnique` 0,
-warning-free; `tests/layering.sh` 0; `tests/shake.sh` 0.  `lake test`/`tests/arena.sh` not re-run
-(only `Unique/*` and the planner's rows changed).
+warning-free; `tests/layering.sh` 0; `tests/shake.sh` 0.
+
+**Milestone 8 (2026-12-03, f8704f562, 1dc9000d8): handover items 4 and 5a — the plain block's
+generated recursors are a presented eliminator in any model of the block.**  Sorry-free, no
+existing module edited (only `Unique/*`).
+
+* `IotaIdx.lean` (133): `ctorIdx_eval` (item f): a plain rule's indices read through the
+  constructor (`iotaPartsAt`, de Bruijn at `pushList (xs ++ fs)`) are the generator's
+  (`ctorRes`, opened at fvars, `setFs`); needs the constructor type closed, fvar-free,
+  `nP + nF` binders, CONSTANT-HEADED conclusion.
+* `ElimRun.lean` (327): `BlockSide v R` — the ONE structure of fold-walk facts, hypotheses for
+  now: `reads` (`blockReadsOk env₂.find? p₀`), `cov` (every class reached by `classRecOf`),
+  `ctorFind` (`env₂.find?` gives each block constructor's `ctorInfo c.1 nP c.2 _`),
+  `ctorClosed` (closed, fvar-free, `nP + c.2` binders, constant-headed conclusion), `rhsClosed`
+  (stream rule rhs), `genScoped` (`ClassGenScoped R.g`: `blockGenScoped` needs `EnvWF env₁`,
+  `EnvWF (consBlockCtors …)` and the positivity run, which `RunView` does not keep — add
+  `hPos` to `RunView` when discharging).  `AnnFit M' f recs` (item g, hypothesis): the
+  annotated arm's converse field transfer.  FINDING: it is not provable from `annEq` alone —
+  `optParam α d` over an EMPTY `α` evaluates to `pt` (`lamV ∅ _ = pt`), so a field `x ∈ pt`
+  fits the constructor's domain but not the stream's `α`; it needs `⟦d⟧ ∈ ⟦α⟧` (the domain
+  well-denoted in `M'`), i.e. a typing fact: discharge it with the typing lemma (step 5), via a
+  converse of `annEq_mem` with its `WellDenoted` premise (`ann2_app`/`ann1_app` at `M'`, which
+  agrees with `m` at the annotation constants).  `autoParam` is fine (`Syntax.missing`).
+  `RunView.iotaRun`: `readElim`'s `hι` for every `(t, j)` (items a–f), from `hty`/`hrhsE`/
+  `htele` (`RunView.reads`), `hRH` (`RunView.inputs`' rules at `Level.assign lpsR vals`),
+  `hplainB : ∀ M ∈ v.Ms, M.member.isSome`.  `RunView.readElimRun`: `(readPres M' φ R.g ps G
+  A).Elim (Level.eval φ R.g.elim)` at `φ = Level.assign lpsR vals`, `Rv = recVal …`.
+* `LayoutRun.lean` (383): `RunView.layout` (5a): `Layout` from the run at any `G` with
+  `G.K = R.g.cls.length`, `G.nC t = (R.g.ctors.getD t []).length`; `slots_covered` (generic
+  pigeonhole: injective slot assignment + the stage's `hminors` count ⇒ every minor slot is a
+  constructor's), `motiveCount_lt_classes`, `classMinorSlot_at`, `RunView.ctorNames_nodup`
+  (plain: names within a class are distinct, from `hndC`), `RunView.classCtors`, `stageCls`.
+* `IotaRun.lean`: `RunView.recCall` extracted (item a); `ruleAt` returns the constructor data
+  (`R.Ms[t]? = some cls`, `cls.ctors[j]`, `x.cv`, `x.nF`, `instPisWith cls.ds (targetCtorAt …)`);
+  `memberCls` returns the member index (`M.member = some i`, `p₁.members[i]? = some ms`).
+
+**Handover map (next, in order).**
+
+5. *`Sig`/`Alg` from the run and `Pres.Faithful`* (the typing lemma inside).  Construct `G`
+   with `K := R.g.cls.length`, `nC t := (R.g.ctors.getD t []).length` (so `layout`'s two
+   hypotheses are `rfl`), `I c i := FitsS (IT c) i` at the shared parameters, `S c j s` := the
+   ordinary-field tuples, `nR`/`P`/`tg`/`ix` from `genIhd`'s records (`x.recs`), `res` from
+   `ctorRes`; `A.X := rX M φ g ps`, `A.ctor := appList cv ∘ enc`.  `G` must be ONE signature for
+   both models: the ordinary-field domains must be the same sets in `M₁` and `M₂` — that is the
+   typing lemma (ordinary field domains name no block constant and no earlier recursive field;
+   `nestPos`' `.ordinary` arm for the first, typing for the second; see the 2026-12-03 ruling).
+   Also discharge `AnnFit` there.
+6. *The plain-block theorem*: `Core.iso` with `Pres.elimAt` at both models.  Points to settle:
+   (i) `ElimAt 0` and `ElimAt w` come from `readElimRun` at two level-value lists
+   `vals₀ = 0 :: lvals`, `vals_w = w :: lvals` (large recursor, `lpsR = u :: lps`, `u ∉ lps`);
+   `readPres` must then be the SAME at both `φ`s: a lemma that `eval M φ` of a term whose level
+   params lie in `lps` depends on `φ` only there (and `R.g.elim = .param u`); Prop fibres
+   (`w = 0`) need only one; (ii) state it symmetrically for two models `M₁ M₂` of the block's
+   clauses agreeing with the pre-block `m` (then the constructed model is one instance);
+   (iii) `A.Ok` from the constructors' typing clauses (`hC`) via `enc`/`Faithful.ctor_eq`;
+   `G.WF` from the generated types; carriers in `univ w` from the formers' types (`hF`).
+7. Then: indexed/mutual are covered by the plain-block statement as long as all classes are
+   members (`hplainB`); nested (aux classes): drop `hplainB` (`ctorNames_nodup`, `memberCls`,
+   `targetCtorAt`'s outside arm, coverage of aux classes); the fold walk discharging
+   `BlockSide`; statement module; capstone; corollary; axiom pin; docs; gates.
+
+Lines so far: 4356 (… IotaRun 430, IotaIdx 133, ElimRun 327, LayoutRun 383).  Gates at
+1dc9000d8: `lake build ConLecheUnique` 0, warning-free; `tests/layering.sh` 0;
+`tests/shake.sh` 0.  `lake test`/`tests/arena.sh` not re-run (only `Unique/*` changed).
