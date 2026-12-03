@@ -128783,6 +128783,9 @@ the rules tier.  #643 consumes it only semantically (`Unique/WalkedN.ftOf_fnOf`,
 walked" in the model), which such a field would replace by `Rules` soundness at `M'`.  That
 inversion is the next piece of work, sized like round 3.
 
+**Gates** (da95dcd50): `lake build`/`lake test` warning-free; layering, shake, plain-reach,
+binary-link, trust-surface 0; `tests/arena.sh` exit 0.
+
 **Handover.**  Phase 3 remains: item 3 above.  Phase 5 can start from `RunView.blockSide`:
 replace `S : BlockSide v R` in `Unique/{ElimRun,LayoutRun,Plain,PlainRun,Ctor,RunSide,RunSig}`
 by `(hS, hreads, hcov)` + `SpecWF` reads, then move the per-lemma `R`/`v` reads
