@@ -57,6 +57,15 @@ theorem genRecIdx_idRd {g : ClassGen} {t : Nat} (h : t < g.slots.length) :
 /-- Class `t`'s `j`-th constructor. -/
 @[expose] def ctorAt (g : ClassGen) (t j : Nat) : ClassCtor := genCtorAt g (idRd g) t j
 
+/-- Constructor `j` of class `t` is the class's list entry. -/
+theorem ctorAt_getElem? {g : ClassGen} {t j : Nat} (hts : t < g.slots.length)
+    (hj : j < (g.ctors.getD t []).length) :
+    (g.ctors.getD t [])[j]? = some (ctorAt g t j) := by
+  unfold ctorAt genCtorAt
+  rw [genClsOf_idRd hts, List.getD_eq_getElem?_getD (l := g.ctors.getD t []) (i := j),
+    List.getElem?_eq_getElem hj]
+  rfl
+
 /-- A constructor's declared result, opened at the rule prefix. -/
 @[expose] def ctorRes (g : ClassGen) (x : ClassCtor) : Expr :=
   ((ConLeche.openPisAtFvars x.nF x.tyD g.pre.length).map (·.2)).getD default

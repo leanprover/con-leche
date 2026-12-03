@@ -27,6 +27,7 @@ public import ConLeche.Verify.Inductives.ClassGenMinorSyn
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.GenRecScoped
 public import ConLeche.Verify.Inductives.BlockAccept
+public import ConLeche.Verify.Inductives.RootTyN
 public import ConLeche.Verify.Frontend.Dense
 public import ConLeche.Verify.Frontend.Rounds
 public import ConLeche.Verify.Frontend.ModelIO

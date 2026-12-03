@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Unique.Walked
-import ConLeche.Unique.RootTyN
+import ConLeche.Verify.Inductives.RootTyN
 import ConLeche.Unique.IotaRun
 import ConLeche.Model.Inductives.TargetNodeRb
 import ConLeche.Verify.Inductives.HoleImg
@@ -201,7 +201,9 @@ theorem _root_.ConLeche.RunView.ftOf_fnOf (v : RunView env block p₀ env₂)
   obtain ⟨nd, hnd⟩ : ∃ nd, nds[as.length]? = some nd :=
     ⟨_, List.getElem?_eq_getElem (by rw [hlen, ← hnF]; exact hlt)⟩
   rw [hO as hfa nd hnd]
-  have htyN := v.tyN_root R hplainB ht hts hj hmi
+  obtain ⟨ms, -, -, -, -, hcct, i', hmi', hmsi, -⟩ := v.memberAt R hplainB ht
+  obtain rfl : i = i' := Option.some.inj (hmi.symm.trans hmi')
+  have htyN := v.tyN_root R (ctorAt_getElem? hts hj) hcct hmsi
   rw [he] at htyN
   have hps₁ : ps.length = v.p₁.nP := hps
   obtain ⟨hndB, hndW, hndR⟩ := hnds _ nd hnd

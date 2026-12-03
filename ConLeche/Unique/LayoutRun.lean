@@ -221,15 +221,6 @@ theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List
     exact List.sublist_flatten_of_mem (List.mem_map_of_mem hms)
   exact hnd.sublist hsub
 
-/-- Constructor `j` of class `t` is the class's list entry. -/
-theorem ctorAt_getElem? {g : ClassGen} {t j : Nat} (hts : t < g.slots.length)
-    (hj : j < (g.ctors.getD t []).length) :
-    (g.ctors.getD t [])[j]? = some (ctorAt g t j) := by
-  unfold ctorAt genCtorAt
-  rw [genClsOf_idRd hts, List.getD_eq_getElem?_getD (l := g.ctors.getD t []) (i := j),
-    List.getElem?_eq_getElem hj]
-  rfl
-
 /-- **The generator's layout, from the run** (plain block): `readElim`'s `Layout` at a
 signature with the generator's class and constructor counts. -/
 theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}

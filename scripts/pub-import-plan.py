@@ -557,9 +557,9 @@ FALLBACK = {
     # task #643: `Unique/WalkedN`'s public statements name `SetTheory`, `PosView`, `ftOf`
     # (through Walked); demoted, unknown identifier `SetTheory` (`WalkedN.lean:36`)
     ('ConLeche.Unique.WalkedN', 'ConLeche.Unique.Walked'),
-    # task #643: `Unique/Head`'s public statements name `NestCtx`, `Name` and the walk
-    # (Positivity); demoted, unknown identifiers `NestCtx`, `Name` (`Head.lean:28`)
-    ('ConLeche.Unique.Head', 'ConLeche.Kernel.Inductives.Positivity'),
+    # task #643 (moved #646): `Verify/Inductives/RootHead`'s public statements name `NestCtx`, `Name` and the walk
+    # (Positivity); demoted, unknown identifiers `NestCtx`, `Name` (`RootHead.lean:26`)
+    ('ConLeche.Verify.Inductives.RootHead', 'ConLeche.Kernel.Inductives.Positivity'),
     # task #646: `BlockSpec.installed`'s exposed body names `streamRecs` (StreamRecsInv);
     # demoted, unknown identifier `streamRecs` (`BlockSpec.lean:62`)
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.StreamRecsInv'),

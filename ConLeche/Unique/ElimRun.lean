@@ -200,12 +200,7 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
   have hts := L.lt_slots ht
   have htK : t < R.g.cls.length := L.hK ▸ ht
   -- the class's constructor `j`
-  have hxget : (R.g.ctors.getD t [])[j]? = some (ctorAt R.g t j) := by
-    have hjl : j < (R.g.ctors.getD t []).length := L.nC t ht ▸ hj
-    unfold ctorAt genCtorAt
-    rw [genClsOf_idRd hts, List.getD_eq_getElem?_getD (l := R.g.ctors.getD t []) (i := j),
-      List.getElem?_eq_getElem hjl]
-    rfl
+  have hxget := ctorAt_getElem? hts (L.nC t ht ▸ hj)
   generalize ctorAt R.g t j = x at hrule hfs hxget ⊢
   -- the stream recursor the rules call at `t`
   obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (S.cov t htK)

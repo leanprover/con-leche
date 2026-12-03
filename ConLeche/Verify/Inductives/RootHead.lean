@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Kernel.Inductives.Positivity
-import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.NestContInv
 import ConLeche.Verify.Inductives.DirectInv
@@ -9,7 +8,7 @@ import ConLeche.Verify.Inductives.DirectInv
 public section
 
 /-!
-# The table's entries of the block's constructors are the root frame's (task #643)
+# The table's entries of the block's constructors are the root frame's (tasks #643, #646)
 
 The generated recursor reads a constructor's walked telescope off the FIRST entry of the
 positivity table under its name that its class matches (`classCtorOf`'s `e0`).  Every entry a
@@ -19,9 +18,7 @@ form.  So at names no stored constructor carries — the block's constructors, w
 entry of the walk's final table is a root entry: its type is the root walk's output, read back.
 -/
 
-namespace ConLeche.Unique
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestCtx NestState NestCtorNf NestHole
-  NestFieldKind CheckM CheckError CheckerOps)
+namespace ConLeche
 
 variable {ctx : NestCtx} {ops : CheckerOps CheckM} {env : Env} {A : Name → Prop}
 
@@ -51,16 +48,16 @@ theorem nestFields_grow
     {rec : List NestHole → Nat → Nat → Expr → NestState → CheckM (NestFieldKind × Expr × NestState)}
     (hrec : RecGrow A rec) (prog : List NestHole) (base : Nat) (err : CheckError) :
     ∀ (nF j : Nat) (cur : Expr) (st : NestState) (r : List NestFieldKind × List Expr × Expr × NestState),
-      ConLeche.nestFields rec prog base err nF j cur st = .ok r → Grow A st r.2.2.2 := by
+      nestFields rec prog base err nF j cur st = .ok r → Grow A st r.2.2.2 := by
   intro nF
   induction nF with
   | zero =>
     intro j cur st r h
-    simp only [ConLeche.nestFields, pure, Except.pure, Except.ok.injEq] at h
+    simp only [nestFields, pure, Except.pure, Except.ok.injEq] at h
     subst h; exact Grow.refl _
   | succ nF ih =>
     intro j cur st r h
-    unfold ConLeche.nestFields at h
+    unfold nestFields at h
     split at h
     · simp only [bind, Except.bind] at h
       split at h
@@ -83,16 +80,16 @@ theorem nestCtors_new
     {ds : List Expr} {names : List Name} {holes : List Expr} :
     ∀ (cs : List (ConstantVal × Nat)) (st : NestState) (os : List (List NestFieldKind × Expr))
       (st' : NestState),
-      ConLeche.nestCtors ctx ops env recC prog hi us ds names holes cs st = .ok (os, st') →
+      nestCtors ctx ops env recC prog hi us ds names holes cs st = .ok (os, st') →
       ∀ e ∈ st'.ctorNfs.toList, e ∈ st.ctorNfs.toList ∨ ¬ A e.ctor ∨
         ∃ j x, cs[j]? = some x ∧ e.ctor = x.1.name ∧
-          e.ty = ((os.getD j default).2).replaceFVars (ConLeche.nestHoleImg ctx prog)
+          e.ty = ((os.getD j default).2).replaceFVars (nestHoleImg ctx prog)
   | [], st, os, st', h => by
-    simp only [ConLeche.nestCtors, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    simp only [nestCtors, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨-, rfl⟩ := h
     exact fun _ he => .inl he
   | (cv, nF) :: cs, st, os, st', h => by
-    simp only [ConLeche.nestCtors, bind, Except.bind] at h
+    simp only [nestCtors, bind, Except.bind] at h
     have hnd : ConLeche.Name.nodup cv.levelParams = true := by
       rcases hb : ConLeche.Name.nodup cv.levelParams
       · simp [hb, throw, throwThe, MonadExceptOf.throw] at h
@@ -135,12 +132,12 @@ theorem nestCtors_new
 /-- A container's constructors carry stored names. -/
 theorem nestGroupCtors_names (hS : NoStoredCtor ctx A) {nPc : Nat} :
     ∀ (cs : List Name) (ctors : List (ConstantVal × Nat)),
-      ConLeche.nestGroupCtors (m := CheckM) ctx nPc cs = .ok ctors → ∀ x ∈ ctors, ¬ A x.1.name
+      nestGroupCtors (m := CheckM) ctx nPc cs = .ok ctors → ∀ x ∈ ctors, ¬ A x.1.name
   | [], ctors, h => by
-    simp only [ConLeche.nestGroupCtors, pure, Except.pure, Except.ok.injEq] at h
+    simp only [nestGroupCtors, pure, Except.pure, Except.ok.injEq] at h
     subst h; exact fun _ h => nomatch h
   | c :: cs, ctors, h => by
-    simp only [ConLeche.nestGroupCtors, bind, Except.bind] at h
+    simp only [nestGroupCtors, bind, Except.bind] at h
     split at h
     · simp at h
     rename_i q hq
@@ -155,7 +152,7 @@ theorem nestGroupCtors_names (hS : NoStoredCtor ctx A) {nPc : Nat} :
       subst h
       intro x hx
       rcases List.mem_append.mp hx with hx | hx
-      · obtain ⟨n, nPc, T, hf⟩ := ConLeche.nestContainer_mem hq' x hx
+      · obtain ⟨n, nPc, T, hf⟩ := nestContainer_mem hq' x hx
         exact hS _ _ _ _ _ hf
       · exact nestGroupCtors_names hS cs rest hr x hx
     · simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -164,8 +161,8 @@ theorem nestFrame_grow (hS : NoStoredCtor ctx A)
     {rec : List NestHole → Nat → Nat → Expr → NestState → CheckM (NestFieldKind × Expr × NestState)}
     (hrec : RecGrow A rec) {prog : List NestHole} {hi : Nat} {us : List Level} {ds : List Expr}
     {nPc : Nat} {grp : List (Name × Expr)} {st st' : NestState}
-    (h : ConLeche.nestFrame ctx ops env rec prog hi us ds nPc grp st = .ok st') : Grow A st st' := by
-  simp only [ConLeche.nestFrame, bind, Except.bind] at h
+    (h : nestFrame ctx ops env rec prog hi us ds nPc grp st = .ok st') : Grow A st st' := by
+  simp only [nestFrame, bind, Except.bind] at h
   split at h
   · simp at h
   split at h
@@ -189,16 +186,16 @@ theorem nestContKey_grow (hS : NoStoredCtor ctx A)
     (hrec : RecGrow A rec) {prog : List NestHole} {kb : Nat} {n : Name} {us : List Level}
     {ds : List Expr} {nPc : Nat} {cty : Expr} {st : NestState} {k : NestFieldKind}
     {st' : NestState}
-    (h : ConLeche.nestContKey ctx ops env rec prog kb n us ds nPc cty st = .ok (k, st')) :
+    (h : nestContKey ctx ops env rec prog kb n us ds nPc cty st = .ok (k, st')) :
     Grow A st st' := by
-  unfold ConLeche.nestContKey at h
+  unfold nestContKey at h
   split at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   split at h
   · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨-, rfl⟩ := h
     exact Grow.refl _
-  simp only [ConLeche.nestContNew, bind, Except.bind] at h
+  simp only [nestContNew, bind, Except.bind] at h
   split at h
   · simp at h
   split at h
@@ -210,14 +207,14 @@ theorem nestContKey_grow (hS : NoStoredCtor ctx A)
 
 /-- **The walk records no entry under a name no stored constructor carries.** -/
 theorem nestPos_grow (hS : NoStoredCtor ctx A) :
-    ∀ fuel, RecGrow A (ConLeche.nestPos ops env ctx fuel)
+    ∀ fuel, RecGrow A (nestPos ops env ctx fuel)
   | 0 => by
     intro prog dep kb e st r hrun
-    simp [ConLeche.nestPos, throw, throwThe, MonadExceptOf.throw] at hrun
+    simp [nestPos, throw, throwThe, MonadExceptOf.throw] at hrun
   | fuel + 1 => by
     have ih := nestPos_grow hS fuel
     intro prog dep kb e st r hrun
-    rw [ConLeche.nestPos] at hrun
+    rw [nestPos] at hrun
     cases hw : ops.whnf env dep e with
     | error err => simp [hw, bind, Except.bind] at hrun
     | ok w =>
@@ -249,18 +246,18 @@ theorem nestPos_grow (hS : NoStoredCtor ctx A) :
           obtain ⟨k₁, st₁⟩ := v
           simp only [pure, Except.pure, Except.ok.injEq] at hrun
           subst hrun
-          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hkey⟩ := ConLeche.nestCont_inv hv
+          obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hkey⟩ := nestCont_inv hv
           exact nestContKey_grow hS ih hkey
         · simp [throw, throwThe, MonadExceptOf.throw] at hrun
 
 theorem nestSeeds_grow (hS : NoStoredCtor ctx A) :
     ∀ (ks : List (ConLeche.NestKey × Nat)) (st st' : NestState),
-      ConLeche.nestSeeds ops env ctx ks st = .ok st' → Grow A st st'
+      nestSeeds ops env ctx ks st = .ok st' → Grow A st st'
   | [], st, st', h => by
-    simp only [ConLeche.nestSeeds, pure, Except.pure, Except.ok.injEq] at h
+    simp only [nestSeeds, pure, Except.pure, Except.ok.injEq] at h
     subst h; exact Grow.refl _
   | (key, nPc) :: ks, st, st', h => by
-    simp only [ConLeche.nestSeeds, bind, Except.bind] at h
+    simp only [nestSeeds, bind, Except.bind] at h
     split at h
     · simp at h
     split at h
@@ -273,16 +270,16 @@ constructor `j`, at its walked normal form, read back. -/
 theorem nestRoot_new (hS : NoStoredCtor ctx A) {holes : List Expr} :
     ∀ (css : List (List (ConstantVal × Nat))) (st : NestState)
       (outs : List (List (List NestFieldKind × Expr))) (st' : NestState),
-      ConLeche.nestRoot ops env ctx holes css st = .ok (outs, st') →
+      nestRoot ops env ctx holes css st = .ok (outs, st') →
       ∀ e ∈ st'.ctorNfs.toList, A e.ctor → e ∈ st.ctorNfs.toList ∨
         ∃ i j x, (css.getD i [])[j]? = some x ∧ e.ctor = x.1.name ∧
-          e.ty = (((outs.getD i []).getD j default).2).replaceFVars (ConLeche.nestHoleImg ctx [])
+          e.ty = (((outs.getD i []).getD j default).2).replaceFVars (nestHoleImg ctx [])
   | [], st, outs, st', h => by
-    simp only [ConLeche.nestRoot, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    simp only [nestRoot, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨-, rfl⟩ := h
     exact fun _ he _ => .inl he
   | cs₀ :: css, st, outs, st', h => by
-    simp only [ConLeche.nestRoot, bind, Except.bind] at h
+    simp only [nestRoot, bind, Except.bind] at h
     split at h
     · simp at h
     rename_i r₁ hr₁
@@ -303,4 +300,4 @@ theorem nestRoot_new (hS : NoStoredCtor ctx A) {holes : List Expr} :
       · exact .inr ⟨0, j, x, hj, hn, ht⟩
     · exact .inr ⟨i + 1, j, x, hx, hn, ht⟩
 
-end ConLeche.Unique
+end ConLeche

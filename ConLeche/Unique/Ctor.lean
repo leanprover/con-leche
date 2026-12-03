@@ -52,11 +52,7 @@ theorem _root_.ConLeche.RunView.ctorOf (v : RunView env block p₀ env₂)
       (ctorAt R.g t j).nF = ctor.2 ∧
       ConLeche.instPisWith (R.g.cls.getD t default).ds
         (ConLeche.targetCtorAt (R.g.cls.getD t default) ctor.1) = some (ctorAt R.g t j).tyD := by
-  have hx : (R.g.ctors.getD t [])[j]? = some (ctorAt R.g t j) := by
-    unfold ctorAt genCtorAt
-    rw [genClsOf_idRd hts, List.getD_eq_getElem?_getD (l := R.g.ctors.getD t []) (i := j),
-      List.getElem?_eq_getElem hj]
-    rfl
+  have hx := ctorAt_getElem? hts hj
   generalize ctorAt R.g t j = x at hx ⊢
   obtain ⟨hlx, hallx⟩ := ConLeche.classesCtors_run R.hctors
   have htl : t < R.Ms.length := by
