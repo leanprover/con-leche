@@ -127600,7 +127600,6 @@ with the environment.
 extension and the two readings ≈ 1.5–2.5 k lines; the abstract back-and-forth ≈ 1 k; the
 general case (indexed, mutual, nested auxiliary classes, `Prop` fibres, basis blocks) by
 redoing the Gen lane's semantic class reading for an arbitrary carrier ≈ 8–15 k more.
-||||||| f619b3939
 
 **Analysis (2026-12-03): a carrier-generic reading of the generated recursor (option (a))?**
 #645 landed (stream rules compared at the rule-less generated recursors), which removes the
@@ -127665,7 +127664,6 @@ reading, general case 1.5–3 k; the rules 0.5–1 k; the abstract back-and-fort
 `BlockRel`/`BlockIso` over a flattened, indexed, mutual family) 1.5–2.5 k; statement, capstone,
 fibre restrictions, basis blocks (excluded by `hresM`/`hresC`; separate argument) 0.5–1 k.
 Total ≈ 5–9 k, down from the spike's 10–17 k, because A is already generic.
-||||||| 262a03730
 
 **Ruling (2026-12-03): build the general theorem along the analysis.**  Master (#645) merged in
 (`corner_rule_selfref` now pinned 1 by master; the lane's duplicate line dropped).
@@ -127746,3 +127744,80 @@ p₀ env₂`, `EnvWF env₂` — so the capstone's fold walk only has to expose 
 **Stopped here (session capacity), not on a surprise.**  Remaining, per the estimate: the
 bridge for a plain `Type` block (1–5 above, ≈ 3–5 k), then indexed, mutual, nested auxiliary
 classes and `Prop` fibres, the fold walk, the statement module, the capstone, docs and gates.
+
+**Milestone 2 (2026-12-03, commits f57b5c61b..51f93a8ec): the M'-valued environments and the
+two comparisons on values.**  All in `ConLeche/Unique/`, sorry-free, no existing module edited.
+
+* `Extend.lean` — `blockCtors_leaves`: from `blockInstall`'s pre-block facts (`m`, `OffBase`,
+  `LfpCover m []`, the run's `hInd`/`hAt`/`hlps`/`hClps`/`hresM`/`hresC`/`hnd`/`hndC`/`hCtors`)
+  and ANY `M'` with `AgreeOn env m.M M'` that holds the formers in their declared types and the
+  constructors in their types (read in `M'`), an `EnvModel` `mC` of
+  `consBlockCtors p₁.nP p₁.ctorGroups env₁` that agrees with `m` on `env`, is `M'` at the
+  formers and at the constructors at their level count (`ctorLeafOf`: the point off it), and is
+  `OffBase`.  No block is recorded (no lfp clause); `LfpCover … p₁.memberNames` is available
+  from the proof if needed.
+* `RecTy.lean` — `classRecTyOk_defeq`/`classRecTysOk_defeq` keep the `isDefEq` comparison that
+  the install's inversion `ClassRecTyRun` drops; `classStreamRecs_checked`;
+  `streamRecTy_eval` (at any `EnvModel` of the constructors' environment the stream recursor
+  type and the generated one are graded and of one value); `genStage_recTy_eval` (the same
+  per recursor record off a `GenStageRun`, with `cvG.name`/`levelParams` the record's).
+* `Bare.lean` — `stagedModel_of` (`blockRecStagedS_of` keeping `m'.M = M'`); `withRecs`;
+  `bareRecs_leaves`: the comparison environment (`consBlockRecsBare`) as an `EnvModel` whose
+  rule-less recursors take ANY values in their generated types (no ι owed);
+  `streamRhs_eval`: at any model of the comparison environment a stream rule's rhs has the
+  generated rule's value (`streamRecsCheck` → equal or `ruleAgree` → `storedRhs_sem`).
+* `Core.lean` generalised: index tuples, shapes and positions are `List V` with predicates
+  (`I c i`, `S c j s`, `P c j s r a`), not sets — the bridge reads them off telescopes as fits.
+
+**Finding: constructor level counts (statement detail, needs the maintainer's nod).**  `eval`
+reads `C.{us}` as `M' C (us.map …)` at the syntactic count; `EnvModel.ctor_arity` forces the
+point off the count, an arbitrary `M'` need not.  The stream's recursor type and rules are
+checked terms (`inferType` rejects a wrong count, `Core.lean:1249`), but no lemma says a checked
+term uses every constant at its count, so `⟦S⟧_{M'} = ⟦S⟧_{mC}` needs either that syntactic
+lemma (over `inferTypeCore`, Verify tier, est. 0.3–0.6 k) or a statement hypothesis.  Proposed:
+state the agreement as "`m'` agrees with the constructed model wherever the block's clauses do
+not speak", i.e. off the pairs (block name, level list of the block's count); the constructed
+model is the point at a constructor off the count, so `m'` is too, and `mC.M = M'` on every
+block constant.  The bridge so far takes `AgreeOn env m.M M'` and returns `M'` at the count; the
+composition step below adds `M' C vals = pt` off the count as a hypothesis.
+
+**Handover map, updated (what is next, in order).**
+
+1. *Composition at the run* (est. 0.3–0.5 k, `Unique/Run.lean`): destructure `BlockRun` as
+   `blockInstall` does (`BlockStep.lean:349–420`: `readBlock_inv`, `reduceMembers_inv`, the
+   `hR` stages incl. `hRec : genRecCheck … = .ok out` → `genRecCheck_run` → `GenStageRun`, and
+   `hS : streamRecsCheck … (consBlockRecsBare …)`); build `mC` (`blockCtors_leaves` at `M'`),
+   then `mB` (`bareRecs_leaves mC … (L := M')`, rows from `genStage_recTy_eval` and `M'`'s
+   recursor clause), and conclude, per stream recursor `rc` (= the input `recInfo`, via
+   `readBlock`) and rule: `⟦rc.cvR.type⟧_{M'} = ⟦generated type⟧_{M'}` and
+   `⟦r.rhs⟧_{M'} = ⟦generated rhs⟧_{M'}` (`eval_congr_M` with `AgreeOn` of `mC.M`/`mB.M` and
+   `M'` — needs the arity hypothesis above — and `classStreamRecs_typeWF` /
+   the rhs's `constsResolve` at the bare environment, from `ruleAgree_inv` or, in the
+   syntactic-equality arm, from the generated rule's typing in `classRecsRulesOk`).  The
+   `hgb` premise of `streamRhs_eval` comes from the generated rules' closedness
+   (`classRecsRulesOk`, `GenRecRun.lean`).
+2. *The input clauses to the p₁ shapes* (statement side): `ModelOf M'` of the block's
+   `indInfo`/`ctorInfo`/`recInfo` to `blockCtors_leaves`' `hF`/`hC` and to the recursor's
+   membership and `RuleHolds`; `readBlock_inv`/`blockSplit` give the ConstantVals (only names
+   are exported today, `readBlock_names`; `readBlock_declared` for the members).
+3. *The reading into `Alg`* (the plain block first): the generated type's value at `M'`
+   (`classGenRecTy`, `genMinor_syn` + `eval_closeTelescope`, `GenClsMinor.lean:122`) as
+   `piTele params (ps ↦ piV motDom (F ↦ piTele minors (mns ↦ piTele idx (is ↦ piV ⟦T ps is⟧ (t ↦ app (appList F is) t)))))`;
+   a Lean-level motive/minor family becomes a member by `lamTele_mem` and is read back by
+   `appList_lamTele` (regime-free, `SetModel/PiTele.lean`); a recursive field value is
+   `lamTele Pos (rv r)` (`lamTele_eta` for the converse).  The ι equations: `RuleHolds` over
+   the stream type's binders (`ForallBinders`; `forallBinders_of_fits` is the converse
+   direction's tool, `IsModelBridge.lean:121`) plus the rhs equality of 1 plus
+   `appList_classGenRule` (`GenRuleVal.lean:96`, the generated rule at a fitting spine is the
+   minor at the fields and the `ih` λs of `genIhd`).
+4. *The typing lemma* (unchanged, ruling (1)).  Scoping note: for a NESTED container's
+   constructor the checker already rejects a later field reading a non-ordinary field on the
+   walked telescope (`Positivity.lean:716–724`, U4 via `structUsedLater`), so the nested
+   auxiliary classes get the independence syntactically; only the block's own constructors
+   need the lemma.  Proof idea that avoids confluence: type inversion down the neutral spine of
+   the walked domain, and "a hole-headed type is not definitionally equal to a hole-free one"
+   by `defeq_sound` at two valuations of the hole (any family of sets satisfies `FvarsOk`).
+5. *`Sig`/`Alg` from the block at a fibre and `Core.iso`*, then the rest of the order (indexed,
+   mutual, nested, `Prop` fibres; fold walk; statement; capstone; docs; gates).
+
+Lines so far: Core 264, Extend 186, RecTy 176, Bare 201 (827).
