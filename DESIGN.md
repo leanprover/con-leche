@@ -128790,3 +128790,90 @@ binary-link, trust-surface 0; `tests/arena.sh` exit 0.
 replace `S : BlockSide v R` in `Unique/{ElimRun,LayoutRun,Plain,PlainRun,Ctor,RunSide,RunSig}`
 by `(hS, hreads, hcov)` + `SpecWF` reads, then move the per-lemma `R`/`v` reads
 (`plainCls`, `memberAt`, `stageCls`, …) onto spec fields (`memberCls`, `memberCov`, `former`).
+
+### Task #646, round 5 (2026-12-03): coverage proved, `Complete` gone, phase 5 started
+
+**Rulings applied (2026-12-03).** `BlockSpec.Complete` as a hypothesis is wrong: every member
+has a recursor, a reached auxiliary class too, an unreached one is irrelevant.  Walked field
+types: option (b), the root walk's table facts move to Verify, stated over the walk's output.
+Then phase 5 (#643 on the spec).
+
+**Finding: the checker did NOT require one recursor per member.**  `targetRecPins` checked
+the own recursors' NAME set (`blockRecNameSetOk`: `k` recursors named `{T_m.rec}`), and a
+recursor's member is its major (`RecShape.tgt`), never its name; nothing compared the majors.
+Forged `rec_record_dup_target_bad` (from `ind_mutual_zero_ctor`: `ZA.rec` a copy of `ZB.rec`,
+type and rules) was ACCEPTED, `ZA` without an eliminator; official compares `ZA.rec` with
+ZA's generated recursor and rejects.  Fix (commit 6ba18a695): `targetRecPins` also checks the
+own recursors' majors pairwise distinct ("two of the block's recursors eliminate the same
+member"); with the name set's count that is a bijection onto the members.  Which recursor
+carries which name stays unchecked (as before; the swap `A.rec`↔`B.rec` is still accepted,
+official rejects it: an existing, documented departure of `blockRecNameSetOk`).  Proof
+churn: three hand-sequenced `targetRecPins` inversions (`targetRecPins_inv`,
+`genRecCheckC_grouping`, `genRecCheckC_names`) gained one `split`.  Fixture verdict 1.
+
+**Coverage, proved** (`Verify/Inductives/BlockSpec.lean`):
+```
+structure SpecWF … where
+  /-- one recursor per member: the members the stream's recursors eliminate cover the block -/
+  recOwn : ∀ t, t < s.p.k → ∃ rc ∈ s.p.recs, rc.tgt = t
+  …
+@[expose] def BlockSpec.Calls (s : BlockSpec) (c t : Nat) : Prop :=
+  ∃ x ∈ s.g.ctors.getD c [], ∃ i tele, i < x.nF ∧ x.kinds.getD i .ordinary = .recursive t tele
+inductive BlockSpec.Reached (s : BlockSpec) : Nat → Prop
+  | member {c t : Nat} : c < s.g.cls.length → (s.g.cls.getD c default).member = some t →
+      Reached s c
+  | call {c t : Nat} : Reached s c → s.Calls c t → Reached s t
+theorem SpecWF.memberRec (h : SpecWF env s) (hc : c < s.g.cls.length)
+    (hm : (s.g.cls.getD c default).member = some t) :
+    (classRecOf s.recCls s.cvGs c).isSome = true
+theorem SpecWF.reachedRec (h : SpecWF env s) (hr : s.Reached t) :
+    (classRecOf s.recCls s.cvGs t).isSome = true
+```
+`recOwn` ← `targetRecPins_cover` (`GenRecCons`: the own recursors are `k`, their majors
+distinct and `< k`, so by `Nodup.length_le_of_subset` every member is one).  `memberRec`: the
+member's recursor's class has that member (`recTy`'s `rc.tgt = member.getD k`), and it is the
+only such class (`memberCov`, `filter_length_one_index`).  `reachedRec`: by induction; a
+reached class's recursor has generated rules for all its constructors (`outAt`), and
+`classGenRule_recOf` (a generated rule succeeded, so every recursive field's `recOf t` is
+some).  Helpers: `classRecOf_isSome`, `classRecOf_some`; `option_filterMapM_all` moved from
+`GenK53Rename` (private) to `Verify/ExceptBind`.
+
+**Not yet done: the signature over the reached classes.**  #643 is plain-only, where every
+class is a member's (`hplainB`), so `Reached` = all classes and the plain path reads
+`memberRec` (`RunView.classRec`).  The nested phase defines the signature's classes as the
+reached ones (`Layout`'s `G.K = g.cls.length` becomes the reached classes' count, or the
+signature is indexed by a reached-class list); unreached auxiliary classes are their
+container at the member carriers, fixed by the pre-block model.
+
+**What changed in #643's hypotheses.**  `BlockSpec.Complete`, `BlockSide`, `RunView.blockSide`
+and `hcov` are gone.  The theorems that took `S : BlockSide v R` take `hSF : Verify.StoredFacts
+env` (the fold's invariant at the pre-block environment) and, where the ι reading is used
+(`iotaRun`, `readElimRun`, `elimAt`, `plain_iso*`, `plain_iso_run`, …), `hreads :
+blockReadsOk env₂.find? p₀ = .ok ()` (`acceptDecl`'s).  The block facts are `ElimRun`'s spec
+readings, each `SpecWF` at `v.genRunAt hSF R`: `RunView.genScoped`, `classRec` (plain),
+`ctorStored`, `ctorClosed`, `rhsClosed`.  `RunView.memberCls` (a member class's levels,
+parameters, constructors, index count, name) is read off `SpecWF.memberCls` (`gnP`,
+`genScoped.params_len`), no longer by inverting the classes' run; ≈ 15 lemmas downstream of it
+(`plainCls`, `plainFormer`, `memberAt`, `clsTy_*`, `cvOf_elim`, `rX_elim`, `carrier_mem`,
+`ftOf_*`, `ctorNames_nodup`) take `hSF`.
+
+**Moved (ruling 2, option (b)).**  `Unique/Head` → `Verify/Inductives/RootHead` (namespace
+`ConLeche`; one import fewer); `Unique/RootTyN` → `Verify/Inductives/RootTyN` (imported by the
+`ConLeche` root): `getD_getElem?_inj`, `getD_map_snd`, `RunView.tyN_entry`, `entry_root`,
+`tyN_root`, the last two now over a class constructor `x` with `(R.g.ctors.getD t [])[j]? = some
+x` and the member's data (`hcctors`, `hmsi`) instead of `ctorAt` and `hplainB`.
+`ctorAt_getElem?` moved from `LayoutRun` to `ReadPres` (beside `ctorAt`); its inline copies in
+`Ctor`/`ElimRun` use it.
+
+**Commits.** 6ba18a695 (check + coverage), e91123e65 (moves), 8bba42e7b (`BlockSide` gone),
+e88d382ec (`memberCls` from the spec), and this record.  Gates at e88d382ec: `lake build`/`lake
+test` warning-free; layering, shake, plain-reach, binary-link, trust-surface 0.
+
+**Handover (phase 5 continues).**  Remaining run-specific reads in `Unique/*` to put on spec
+fields: `RunView.recCall`/`ruleAt` (`IotaRun`: the stream recursor at a class and its rule,
+→ `recTy`/`outAt`/`recs`), `RunView.reads`/`inputs` (`RuleHolds` side), `stageCls`/`classCtors`
+(`LayoutRun`, → spec `g` facts), `params_fvars`/`params_eval` (→ `genScoped`), the `hty`/
+`hrhsE`/`htele` hypotheses of `iotaRun` (→ `recTy`'s `DefEq` and `StreamRecOk.rule`'s `RuleOk`
+through `Rules` soundness in `M'`), and `R : GenStageRun …` itself as the parameter (→ `s :
+BlockSpec` with `SpecWF`; needs the walked-form facts — `RootTyN` — restated on `s`).  Then
+`SpecTyping`.  Phase 3's walked-field item stays: a declarative `tyN` relation (phase 4).
