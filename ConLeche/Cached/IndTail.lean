@@ -11,8 +11,7 @@ public import ConLeche.Kernel.Inductives.RecCheck
 The production twins of the block check's tail (`checkBlockTail`,
 `ConLeche/Kernel/Inductives/BlockTail.lean`) that the cached driver
 (`checkBlockTailS`, `ConLeche/Cached/CheckerC.lean`) runs after the
-recursor stage: the generated recursors' records
-(`blockRecInfosTF`), the stream's recursors against the generated ones
+recursor stage: the stream's recursors against the generated ones
 (`streamRecsCheck`, `ConLeche/Kernel/Inductives/StreamRecs.lean`) and the
 projection tables' checks (`checkBlockTables`).  Monomorphic `CheckCM`
 definitions at a mode and an environment index, calling the cached core
@@ -29,31 +28,12 @@ open ConLeche
 
 variable (mode : CheckMode)
 
-/-! ## The generated recursors' records -/
+/-! ## The generated recursors' firing data -/
 
 /-- The cached `auxRuleFire`: the class's parameters closed by
 `abstractPrefixC` (one pass each). -/
 def auxRuleFireC (M : TargetMajor) (rP : Nat) : RecRuleFire :=
   .nested M.lvls (M.ds.map (Expr.abstractPrefixC rP 0))
-
-/-- The cached `generatedRules`. -/
-def generatedRulesC (rP : Nat) (M : TargetMajor) (rhss : List Expr) : List RecRule :=
-  let rules := sumRules M.ctors rhss
-  match M.member with
-  | none =>
-    let fire := auxRuleFireC M rP
-    rules.map fun rl => { rl with fire := fire }
-  | some _ => rules
-
-/-- The cached `blockRecInfosTF`: the checked family's records, at their
-majors, in push order. -/
-def blockRecInfosTC
-    (p : BlockShape) : Nat → List (ConstantVal × TargetMajor × List Expr) → List ConstantInfo
-  | _, [] => []
-  | m, (cv, M, rhss) :: rest =>
-    .recInfo cv (p.majorIdxAt m) (p.rulePrefixAt m)
-        (recKExpected p M) (generatedRulesC (p.rulePrefixAt m) M rhss)
-      :: blockRecInfosTC p (m + 1) rest
 
 /-- The cached `generatedFire`. -/
 def generatedFireC (M : TargetMajor) (rP : Nat) : RecRuleFire :=

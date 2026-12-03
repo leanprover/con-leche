@@ -337,9 +337,12 @@ arena_half() {
 # whnf_delta_loop, whnf_core_loop: their expected verdict IS the timeout
 # (exit 124: a head normalization that does not terminate, run in
 # constant stack); 5 s is plenty to tell it from a stack overflow.
+# corner_rule_selfref_reduce: the same (a definition's check looping by ι
+# at a rejected block's self-referential rule).
 declare -A E2E_TIMEOUT=(
   [whnf_delta_loop.ndjson]=5
   [whnf_core_loop.ndjson]=5
+  [corner_rule_selfref_reduce.ndjson]=5
   [complete_c05b_nest30_pi1000.ndjson]=600
   [proj_stuck_struct.ndjson]=10
   [strict_succ_counter.ndjson]=10
