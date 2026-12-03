@@ -14,6 +14,10 @@ import ConLeche.Model.Inductives.BlockInstall
 import ConLeche.Model.Rules.OpenKit
 import ConLeche.Verify.Level
 public import ConLeche.Verify.Inductives.StreamRecsInv
+public import ConLeche.Verify.Inductives.BlockSpec
+import ConLeche.Verify.Inductives.BlockAccept
+import ConLeche.Verify.Rules.Bridge
+import ConLeche.Model.Rules.Sound
 
 public section
 
@@ -27,10 +31,11 @@ sides) once they agree with the generated ones (`streamRecsCheck`).  The old
 * **the laws across fresh recursors** (`envLawsS_recsCons`): every law but the fired ι contract
   crosses a list of fresh, unreserved recursors whose rules' constructors are stored — the
   single-cons transports iterated, the table laws along the extension (`EnvExtS`);
-* **the stored type** (`storedTy_sem`): graded, its first `mI + 1` binders equal to the generated
-  type's along the fits (`TeleEq`, the domains' definitional equalities read by the claim), its
-  body there the generated one's, so one value;
-* **a stored right-hand side** (`storedRhs_sem`): graded and of the generated one's value;
+* **the stored type** (`RecTyOk.sem`, at a run `storedTy_sem`): graded, its first `mI + 1`
+  binders equal to the generated type's along the fits (`TeleEq`, the domains' definitional
+  equalities read by the rules soundness), its body there the generated one's, so one value;
+* **a stored right-hand side** (`RuleOk.eval`, at a run `storedRhs_sem`): graded and of the
+  generated one's value;
 * **the comparison environment** (`bareRecs_model`): the generated install's valuation is a model
   of the rule-less generated recursors, where the stream's recursors are compared;
 * **the ι contract carried over** (`recRuleLawS_stored`), and **the stage** (`storedRecs_staged`,
@@ -241,10 +246,107 @@ theorem teleEq_evalTele_le {σ : Nat → V} :
   | n + 1, k + 1, _, _, .letE _ _ _, _, hS, _, _ | n + 1, k + 1, _, _, .lit _, _, hS, _, _
   | n + 1, k + 1, _, _, .proj _ _ _, _, hS, _, _ => by simp [ConLeche.Expr.stripPis] at hS
 
-/-- **The stored type, in the model** (`recTyCheck` at an environment, at a model valued as
-the base off its names, so the claims hold): at every level assignment the stored type is a graded
-type, its first `n` binders agree with the generated type's along the fits, its body after them
-reads as the generated one's there, and so the two types have one value. -/
+/-- **A type, in the model** (`IsType`, read by the rules soundness): graded, a type, at every
+valuation placing its leaves. -/
+theorem _root_.ConLeche.IsType.sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+    {d : Nat} {e : Expr} (h : ConLeche.IsType envG d e) (hf : Frame d e) (φ : Name → Nat)
+    (σ : Nat → V) (hσ : FvarsOk m.M φ σ e) : WellDenotedTy m.M φ σ ρ₀ e := by
+  obtain ⟨S, u, hi, hr⟩ := h
+  have hin := rulesInputsS_of m hoff φ
+  obtain ⟨hfS, hsub, hI⟩ := (Rules.infer_sound m hin hi : Rules.InferSemFull m.M φ d e S) hf
+  obtain ⟨hwd, hwS, hm⟩ := hI σ hσ
+  have heq := ((Rules.red_sound m hin hr hfS).2.2 σ (hσ.of_subset hsub) hwS.1 hwS.2.ne_pt).2
+  rw [heq, eval_sort] at hm
+  exact ⟨hwd, IsTy_of_mem_univ hm⟩
+
+/-- **A checked constant's type, in the model** (`ConstOk`): a graded type. -/
+theorem _root_.ConLeche.ConstOk.wdTy {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+    {cv : ConstantVal} (h : ConLeche.ConstOk envG cv) (φ : Name → Nat) :
+    WellDenotedTy m.M φ σ₀ ρ₀ cv.type :=
+  h.isType.sem m hoff (frame0_of_closed h.noFvar h.closed) φ σ₀
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar h.noFvar))
+
+/-- **Two checked constants' types definitionally equal** (`Rules.DefEq` at depth 0) have one
+value. -/
+theorem _root_.ConLeche.ConstOk.eval_defEq {envG : Env} (m : EnvModel V envG)
+    (hoff : OffBase envG m.M) {a b : ConstantVal} (ha : ConLeche.ConstOk envG a)
+    (hb : ConLeche.ConstOk envG b) (hd : ConLeche.Rules.DefEq envG 0 a.type b.type)
+    (φ : Name → Nat) : eval m.M φ σ₀ ρ₀ a.type = eval m.M φ σ₀ ρ₀ b.type := by
+  have hwa := ha.wdTy m hoff φ
+  have hwb := hb.wdTy m hoff φ
+  exact Rules.defeq_sound m (rulesInputsS_of m hoff φ) hd (frame0_of_closed ha.noFvar ha.closed)
+    (frame0_of_closed hb.noFvar hb.closed) σ₀
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar ha.noFvar))
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hb.noFvar)) hwa.1 hwb.1
+    hwa.2.ne_pt hwb.2.ne_pt
+
+/-- **A stream recursor's type against the generated one, in the model** (`RecTyOk`, read by the
+rules soundness at a model valued as the base off its names): at every level assignment the
+stream type is a graded type, its first `n` binders agree with the generated type's along the
+fits, its body after them reads as the generated one's there, and so the two types have one
+value. -/
+theorem _root_.ConLeche.RecTyOk.sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+    {lps : List Name} {n : Nat} {S G : Expr} (h : ConLeche.RecTyOk envG lps n S G)
+    (hGb : G.looseBVarsBounded 0 = true) (hGw : ∀ φ : Name → Nat, WellDenotedTy m.M φ σ₀ ρ₀ G)
+    (φ : Name → Nat) :
+    WellDenotedTy m.M φ σ₀ ρ₀ S ∧
+      TeleEq (evalTele m.M φ σ₀ n ρ₀ S) (evalTele m.M φ σ₀ n ρ₀ G) ∧
+      (∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
+        eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) = eval m.M φ σ₀ (pushList zs ρ₀) (piBody n G)) ∧
+      eval m.M φ σ₀ ρ₀ S = eval m.M φ σ₀ ρ₀ G := by
+  rcases h with rfl | ⟨hSb, hSf, hGf, -, -, hty, sfvs, srest, gfvs, grest, hopS, hopG, hdoms,
+    hres⟩
+  · exact ⟨hGw φ, TeleEq.refl _, fun _ _ => rfl, rfl⟩
+  have hin := rulesInputsS_of m hoff φ
+  have hfS := frame0_of_closed hSf hSb
+  have hfG := frame0_of_closed hGf hGb
+  have hWS : WellDenotedTy m.M φ σ₀ ρ₀ S := hty.sem m hoff hfS φ σ₀
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf))
+  have hsS := stripPis_of_openPisAtFvars n hopS
+  have hsG := stripPis_of_openPisAtFvars n hopG
+  have hpin : ∀ i, i < n → ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
+      Rules.DefEqSem m.M φ i a.fvarTypeD b.fvarTypeD := fun i hi => by
+    obtain ⟨a, b, ha, hb, hd⟩ := hdoms i hi
+    exact ⟨a, b, ha, hb, Rules.defeq_sound m hin hd⟩
+  have hiff := fitsS_evalTele_iff_of_sem hSf hSb hsS hWS.1 hGf hGb hsG (hGw φ).1 hopS hopG hpin
+  -- the domains agree along the fits
+  have hdom : ∀ k, k < n → ∀ zs : List V, zs.length = k →
+      FitsS (evalTele m.M φ σ₀ k ρ₀ S) zs →
+      eval m.M φ σ₀ (pushList zs ρ₀) (piDom k S) = eval m.M φ σ₀ (pushList zs ρ₀) (piDom k G) := by
+    intro k hk zs hl hfit
+    obtain ⟨D, hD, hfD, hσD, hwD, hevD⟩ := openDom_fit hSf hSb hsS hWS.1 hopS k hk zs hl hfit
+    obtain ⟨D0, hD0, hfD0, hσD0, hwD0, hevD0⟩ := openDom_fit hGf hGb hsG (hGw φ).1 hopG k hk zs hl
+      ((hiff k (by omega) zs).mp hfit)
+    obtain ⟨a, b, ha, hb, hd⟩ := hpin k hk
+    rw [hD] at ha; rw [hD0] at hb
+    obtain rfl := Option.some.inj ha
+    obtain rfl := Option.some.inj hb
+    rw [← hevD, ← hevD0]
+    exact hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
+  have hTE := teleEq_of_doms n ρ₀ S G hsS hsG hdom
+  -- the bodies agree along the fits
+  have hbody : ∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
+      eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) =
+        eval m.M φ σ₀ (pushList zs ρ₀) (piBody n G) := by
+    intro zs hfit
+    have hfitG := hTE.fitsS_iff.mp hfit
+    have hl := hfit.length_eq
+    obtain ⟨hfr, hσr, -, hev, hwd, -⟩ := openPisAtFvars_sem n zs σ₀ hopS hfS hsS hl
+      (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf)) hWS.1 hfit
+    obtain ⟨hfr0, hσr0, -, hev0, hwd0, -⟩ := openPisAtFvars_sem n zs σ₀ hopG hfG hsG hl
+      (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hGf)) (hGw φ).1 hfitG
+    rw [Nat.zero_add] at hfr hfr0
+    have hTS := WDTy_piBody_of_fitC n hsS hWS hfit
+    have hTG := WDTy_piBody_of_fitC n hsG (hGw φ) hfitG
+    rw [← hev ρ₀, ← hev0 ρ₀]
+    exact Rules.defeq_sound m hin hres hfr hfr0 _ hσr hσr0 ((hwd ρ₀).mpr hTS.1)
+      ((hwd0 ρ₀).mpr hTG.1) (by rw [hev ρ₀]; exact hTS.2.ne_pt) (by rw [hev0 ρ₀]; exact hTG.2.ne_pt)
+  refine ⟨hWS, hTE, hbody, ?_⟩
+  rw [eval_piTele n ρ₀ hsS, eval_piTele n ρ₀ hsG]
+  exact piTele_congr_tele hTE hbody
+
+/-- **The stored type, in the model** (`recTyCheck` at an environment, read as `RecTyOk`): the
+claims of `RecTyOk.sem`, and both types strip `n` binders. -/
 theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
     {rec : Name} {lps : List Name} {n : Nat} {S G : Expr}
     (hck : ConLeche.recTyCheck (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec lps n
@@ -256,86 +358,57 @@ theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M
       (∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
         eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) = eval m.M φ σ₀ (pushList zs ρ₀) (piBody n G)) ∧
       eval m.M φ σ₀ ρ₀ S = eval m.M φ σ₀ ρ₀ G := by
-  have hcl := harvestClaims m hoff φ
-  obtain ⟨hSb, hSf, hGf, -, -, ⟨st, u, hinf, hens⟩, sfvs, srest, gfvs, grest, hopS, hopG, hdoms,
-    hres⟩ := ConLeche.recTyCheck_inv hck
-  change ConLeche.inferTypeCore .verified false envG 0 S = .ok st at hinf
-  change ConLeche.ensureSortCore .verified false envG 0 st = .ok u at hens
-  change ConLeche.isDefEqCore .verified false envG n srest grest = .ok true at hres
-  have hfS := frame0_of_closed hSf hSb
-  have hfG := frame0_of_closed hGf hGb
-  obtain ⟨hwS, hmS⟩ := sortRowAtF hcl m.wf hinf hens hfS σ₀
-    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf))
-  have hWS : WellDenotedTy m.M φ σ₀ ρ₀ S := ⟨hwS, IsTy_of_mem_univ hmS⟩
-  have hsS := stripPis_of_openPisAtFvars n hopS
-  have hsG := stripPis_of_openPisAtFvars n hopG
-  have hpin : ∀ i, i < n → ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
-      ConLeche.isDefEqCore .verified false envG i a.fvarTypeD b.fvarTypeD = .ok true :=
-    fun i hi => ConLeche.recDomsAt_inv hdoms i (Nat.zero_le _) (by omega)
-  have hiff := fitsS_evalTele_iff_of_defeq hcl hSf hSb hsS hwS hGf hGb hsG (hGw φ).1 hopS hopG hpin
-  -- the domains agree along the fits
-  have hdom : ∀ k, k < n → ∀ zs : List V, zs.length = k →
-      FitsS (evalTele m.M φ σ₀ k ρ₀ S) zs →
-      eval m.M φ σ₀ (pushList zs ρ₀) (piDom k S) = eval m.M φ σ₀ (pushList zs ρ₀) (piDom k G) := by
-    intro k hk zs hl hfit
-    obtain ⟨D, hD, hfD, hσD, hwD, hevD⟩ := openDom_fit hSf hSb hsS hwS hopS k hk zs hl hfit
-    obtain ⟨D0, hD0, hfD0, hσD0, hwD0, hevD0⟩ := openDom_fit hGf hGb hsG (hGw φ).1 hopG k hk zs hl
-      ((hiff k (by omega) zs).mp hfit)
-    obtain ⟨a, b, ha, hb, hd⟩ := hpin k hk
-    rw [hD] at ha; rw [hD0] at hb
-    obtain rfl := Option.some.inj ha
-    obtain rfl := Option.some.inj hb
-    rw [← hevD, ← hevD0]
-    exact hcl.defeq hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
-  have hTE := teleEq_of_doms n ρ₀ S G hsS hsG hdom
-  -- the bodies agree along the fits
-  have hbody : ∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
-      eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) =
-        eval m.M φ σ₀ (pushList zs ρ₀) (piBody n G) := by
-    intro zs hfit
-    have hfitG := hTE.fitsS_iff.mp hfit
-    have hl := hfit.length_eq
-    obtain ⟨hfr, hσr, -, hev, hwd, -⟩ := openPisAtFvars_sem n zs σ₀ hopS hfS hsS hl
-      (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hSf)) hwS hfit
-    obtain ⟨hfr0, hσr0, -, hev0, hwd0, -⟩ := openPisAtFvars_sem n zs σ₀ hopG hfG hsG hl
-      (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hGf)) (hGw φ).1 hfitG
-    rw [Nat.zero_add] at hfr hfr0
-    have hTS := WDTy_piBody_of_fitC n hsS hWS hfit
-    have hTG := WDTy_piBody_of_fitC n hsG (hGw φ) hfitG
-    rw [← hev ρ₀, ← hev0 ρ₀]
-    exact hcl.defeq hres hfr hfr0 _ hσr hσr0 ((hwd ρ₀).mpr hTS.1) ((hwd0 ρ₀).mpr hTG.1)
-      (by rw [hev ρ₀]; exact hTS.2.ne_pt) (by rw [hev0 ρ₀]; exact hTG.2.ne_pt)
-  refine ⟨hWS, hsS, hsG, hTE, hbody, ?_⟩
-  rw [eval_piTele n ρ₀ hsS, eval_piTele n ρ₀ hsG]
-  exact piTele_congr_tele hTE hbody
+  obtain ⟨-, -, -, -, -, -, sfvs, srest, gfvs, grest, hopS, hopG, -, -⟩ :=
+    ConLeche.recTyCheck_inv hck
+  obtain ⟨h1, h2, h3, h4⟩ := (ConLeche.RecTyOk.of_run (.inr hck)).sem m hoff hGb hGw φ
+  exact ⟨h1, stripPis_of_openPisAtFvars n hopS, stripPis_of_openPisAtFvars n hopG, h2, h3, h4⟩
 
-/-- **A stored right-hand side, in the model** (`ruleAgree` at an environment): graded, and
-of the generated one's value (both inferred, their types definitionally equal, so both members of
-one type, and definitionally equal). -/
+/-- **A right-hand side against the generated one, checked** (`RuleOk`'s second case): graded,
+and of the generated one's value (both inferred, their types definitionally equal, so both members
+of one type, and definitionally equal). -/
+theorem ruleChecked_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+    {s g ts tg : Expr} (hsb : s.looseBVarsBounded 0 = true) (hsf : s.hasFvar = false)
+    (hgb : g.looseBVarsBounded 0 = true) (hgf : g.hasFvar = false)
+    (hts : ConLeche.Rules.Infer envG .full 0 s ts) (htg : ConLeche.Rules.Infer envG .full 0 g tg)
+    (hdT : ConLeche.Rules.DefEq envG 0 ts tg) (hdS : ConLeche.Rules.DefEq envG 0 s g)
+    (φ : Name → Nat) :
+    WellDenoted m.M φ σ₀ ρ₀ s ∧ eval m.M φ σ₀ ρ₀ s = eval m.M φ σ₀ ρ₀ g := by
+  have hin := rulesInputsS_of m hoff φ
+  have hfs := frame0_of_closed hsf hsb
+  have hfg := frame0_of_closed hgf hgb
+  have hσs : FvarsOk m.M φ σ₀ s := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hsf)
+  have hσg : FvarsOk m.M φ σ₀ g := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hgf)
+  obtain ⟨hfts, hlts, hIs⟩ := (Rules.infer_sound m hin hts : Rules.InferSemFull m.M φ 0 s ts) hfs
+  obtain ⟨hftg, hltg, hIg⟩ := (Rules.infer_sound m hin htg : Rules.InferSemFull m.M φ 0 g tg) hfg
+  obtain ⟨hws, hwts, hms⟩ := hIs σ₀ hσs
+  obtain ⟨hwg, hwtg, hmg⟩ := hIg σ₀ hσg
+  have hT : eval m.M φ σ₀ ρ₀ ts = eval m.M φ σ₀ ρ₀ tg :=
+    Rules.defeq_sound m hin hdT hfts hftg σ₀ (hσs.of_subset hlts) (hσg.of_subset hltg) hwts.1
+      hwtg.1 hwts.2.ne_pt hwtg.2.ne_pt
+  refine ⟨hws, IsTy.eq_of_ne_pt hwtg.2 (hT ▸ hms) hmg fun h1 h2 => ?_⟩
+  exact Rules.defeq_sound m hin hdS hfs hfg σ₀ hσs hσg hws hwg h1 h2
+
+/-- **A stream rule's right-hand side against the generated one, in the model** (`RuleOk`): of
+the generated one's value. -/
+theorem _root_.ConLeche.RuleOk.eval {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
+    {lps : List Name} {s g : Expr} (h : ConLeche.RuleOk envG lps s g)
+    (hgb : g.looseBVarsBounded 0 = true) (φ : Name → Nat) :
+    eval m.M φ σ₀ ρ₀ s = eval m.M φ σ₀ ρ₀ g := by
+  rcases h with rfl | ⟨hsb, hsf, hgf, -, -, ⟨ts, tg, hts, htg, hdT⟩, hdS⟩
+  · rfl
+  exact (ruleChecked_sem m hoff hsb hsf hgb hgf hts htg hdT hdS φ).2
+
+/-- **A stored right-hand side, in the model** (`ruleAgree` at an environment): graded and of the
+generated one's value (`ruleChecked_sem`). -/
 theorem storedRhs_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M)
     {rec ctor : Name} {lps : List Name} {s g : Expr}
     (hck : ConLeche.ruleAgree (ConLeche.pureOps .verified) (ConLeche.mkFEnv envG) rec ctor lps
       s g = .ok ()) (hgb : g.looseBVarsBounded 0 = true) (φ : Name → Nat) :
     WellDenoted m.M φ σ₀ ρ₀ s ∧ eval m.M φ σ₀ ρ₀ s = eval m.M φ σ₀ ρ₀ g := by
-  have hcl := harvestClaims m hoff φ
   obtain ⟨hsb, hsf, hgf, -, -, ts, tg, hts, htg, hdT, hdS⟩ := ConLeche.ruleAgree_inv hck
-  change ConLeche.inferTypeCore .verified false envG 0 s = .ok ts at hts
-  change ConLeche.inferTypeCore .verified false envG 0 g = .ok tg at htg
-  change ConLeche.isDefEqCore .verified false envG 0 ts tg = .ok true at hdT
-  change ConLeche.isDefEqCore .verified false envG 0 s g = .ok true at hdS
-  have hfs := frame0_of_closed hsf hsb
-  have hfg := frame0_of_closed hgf hgb
-  have hσs : FvarsOk m.M φ σ₀ s := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hsf)
-  have hσg : FvarsOk m.M φ σ₀ g := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hgf)
-  obtain ⟨hws, hwts, hms⟩ := hcl.infer hts hfs σ₀ hσs
-  obtain ⟨hwg, hwtg, hmg⟩ := hcl.infer htg hfg σ₀ hσg
-  obtain ⟨hfts, hlts⟩ := infer_closed m.wf hts hsf hsb
-  obtain ⟨hftg, hltg⟩ := infer_closed m.wf htg hgf hgb
-  have hT : eval m.M φ σ₀ ρ₀ ts = eval m.M φ σ₀ ρ₀ tg :=
-    hcl.defeq hdT hfts hftg σ₀ (fvarsOk_of_nil hlts) (fvarsOk_of_nil hltg) hwts.1 hwtg.1
-      hwts.2.ne_pt hwtg.2.ne_pt
-  refine ⟨hws, IsTy.eq_of_ne_pt hwtg.2 (hT ▸ hms) hmg fun h1 h2 => ?_⟩
-  exact hcl.defeq hdS hfs hfg σ₀ hσs hσg hws hwg h1 h2
+  exact ruleChecked_sem m hoff hsb hsf hgb hgf (ConLeche.Rules.inferTypeCore_bridge hts)
+    (ConLeche.Rules.inferTypeCore_bridge htg) (ConLeche.Rules.isDefEqCore_bridge hdT)
+    (ConLeche.Rules.isDefEqCore_bridge hdS) φ
 
 end Types
 

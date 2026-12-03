@@ -1,8 +1,8 @@
 module
 
 import ConLeche.Unique.Bare
-import ConLeche.Unique.RecTy
 import ConLeche.Verify.Inductives.BlockRunView
+import ConLeche.Verify.Inductives.BlockAccept
 public import ConLeche.Model.Inductives.BlockStep
 import ConLeche.Unique.Extend
 public import ConLeche.Verify.Inductives.TargetAuxFire
@@ -17,11 +17,12 @@ public section
 /-!
 # The stream's recursors read in another model of the block (task #643)
 
-At the constructors' environment `envC`, a valuation `M'` agreeing with an `EnvModel` of
-`envC` and holding every generated recursor name in its generated type reads each stream rule's
-right-hand side as the generated rule's (`streamRhs_agree`): the comparison environment
-(`consBlockRecsBare`) is modelled with `M'`'s recursors (`bareRecs_leaves`), the check is read
-there (`streamRhs_eval`), and both sides resolve at that environment, where the model is `M'`.
+At an accepted block's constructors' environment `envC` (`SpecWF`), a valuation `M'` agreeing
+with an `EnvModel` of `envC` and holding every generated recursor name in its generated type reads
+each stream rule's right-hand side as the generated rule's (`streamRhs_agree`): the comparison
+environment (`envR`) is modelled with `M'`'s recursors (`bareRecs_leaves`), the spec's `RuleOk`
+is read there by the rules soundness (`RuleOk.eval`), and both sides resolve at that environment,
+where the model is `M'`.  The recursor types are read alike (`SpecWF.reads`).
 -/
 
 namespace ConLeche.Unique
@@ -33,193 +34,159 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-- Every generated recursor passed a constant's check (`genRecCheck_bareWF`'s first step). -/
-theorem genRecCheck_outOk {fe : ConLeche.FEnv} {p : BlockShape} {nb : Bool}
-    {params : List Expr} {tbl : List ConLeche.NestCtorNf} {rd : ConLeche.ClassRead}
-    {Ms : List TargetMajor} {block : List ConstantInfo}
-    {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : ConLeche.genRecCheck (pureOps .verified) fe p nb params tbl rd Ms block = .ok out) :
-    ∀ o ∈ out, ConLeche.classConstOk (pureOps .verified) fe o.1 = .ok () := by
-  obtain ⟨R⟩ := ConLeche.genRecCheck_run h
-  obtain ⟨hlenG, hallG⟩ := ConLeche.classRecTysOk_run R.hcvGs
-  obtain ⟨hlenO, hallO⟩ := ConLeche.classRecsRulesOk_run R.hrules
-  intro o ho
-  obtain ⟨i, hi⟩ := List.getElem?_of_mem ho
-  have hil : i < out.length := (List.getElem?_eq_some_iff.mp hi).1
-  have hir : i < p.recs.length := by rw [← hlenG]; omega
-  obtain ⟨c, cvG, hc, hG, ⟨T⟩⟩ := hallG i _ (List.getElem?_eq_getElem hir)
-  obtain ⟨rhss, hoi, -⟩ := hallO i cvG c hG hc
-  rw [hi] at hoi
-  obtain rfl := Option.some.inj hoi
-  exact T.hcv
-
 /-- **The comparison environment, valued by `M'`'s recursors**: `M'` agrees with a model of the
 constructors' environment there and holds every generated recursor in its generated type; then
-the comparison environment (`consBlockRecsBare`) has a model that is `M'` on every name it
-resolves. -/
-theorem bareModel {envC : Env} (mC : EnvModel V envC) (hoffC : OffBase envC mC.M)
-    {M' : Name → List Nat → V} (hag : AgreeOn envC mC.M M')
-    {p : BlockShape} {nb : Bool} {params : List Expr} {tbl : List ConLeche.NestCtorNf}
-    {rd : ConLeche.ClassRead} {Ms : List TargetMajor} {block : List ConstantInfo}
-    {out : List (ConstantVal × TargetMajor × List Expr)}
-    (hRec : ConLeche.genRecCheck (pureOps .verified) (mkFEnv envC) p nb params tbl rd Ms block
-      = .ok out)
-    (hpl : params.length = p.nP) (hMs : ∀ M ∈ Ms, ConLeche.ClassOutParams p.nP M)
-    (hresR : ∀ rc ∈ p.recs, ConLeche.reservedBasisNames.contains rc.cvR.name = false)
-    (hrow : ∀ g ∈ out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
+the comparison environment (`envR`) has a model that is `M'` on every name it resolves. -/
+theorem bareModel {env : Env} {s : ConLeche.BlockSpec} (h : ConLeche.SpecWF env s)
+    (mC : EnvModel V (s.envC env)) (hoffC : OffBase (s.envC env) mC.M)
+    {M' : Name → List Nat → V} (hag : AgreeOn (s.envC env) mC.M M')
+    (hrow : ∀ g ∈ s.out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
       M' g.1.name vals ∈ˢ eval M' (Level.assign g.1.levelParams vals) σ₀ ρ₀ g.1.type) :
-    ∃ mB : EnvModel V (ConLeche.consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC),
-      OffBase (ConLeche.consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC) mB.M ∧
-      AgreeOn (ConLeche.consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)
-        mB.M M' ∧ AgreeOn envC mC.M mB.M := by
-  have hfr := ConLeche.genRecCheck_out_fresh hRec
-  have hndO : (out.map (·.1.name)).Nodup := by
-    obtain ⟨RR⟩ := ConLeche.genRecCheck_run hRec
-    rw [ConLeche.Cached.genRecCheck_out_names hRec]
-    exact ConLeche.Cached.targetRecPins_nodup RR.pins
-  have hresB : ∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false := by
-    intro g hg'
-    obtain ⟨i, hi⟩ := List.getElem?_of_mem hg'
-    obtain ⟨hlenO, hcvO⟩ := ConLeche.Cached.genRecCheck_outCv hRec
-    have hil : i < p.recs.length := by
-      have := (List.getElem?_eq_some_iff.mp hi).1; omega
-    rw [hcvO i _ g (List.getElem?_eq_getElem hil) hi]
-    exact hresR _ (List.getElem_mem hil)
-  obtain ⟨hfacts, -⟩ := ConLeche.Cached.genRecCheck_outFacts hRec hpl hMs
-  have hok := genRecCheck_outOk hRec
-  obtain ⟨mB, hMB, hagCB, hoffB⟩ := bareRecs_leaves mC hoffC hfr hndO
-    (ConLeche.Cached.genRecCheck_out_unreserved hRec) hresB
-    (ConLeche.Cached.genRecCheck_bareWF mC.wf hRec) (fun g hg => (hfacts g hg).2.2.1) M'
-    (fun g hg vals _ => by
-      have hcl := checkSound mC hoffC (Level.assign g.1.levelParams vals)
-      have hW := classConstOk_wdTy mC.wf hcl.2.1 hcl.2.2.1 hcl.2.2.2.1 (hok g hg)
-      refine ⟨hW, ?_⟩
-      rw [eval_congr_M hag ρ₀ (hfacts g hg).2.2.1]
-      exact hrow g hg vals ‹_›)
+    ∃ mB : EnvModel V (s.envR env), OffBase (s.envR env) mB.M ∧ AgreeOn (s.envR env) mB.M M' ∧
+      AgreeOn (s.envC env) mC.M mB.M := by
+  have hok : ∀ g ∈ s.out, ConLeche.ConstOk (s.envC env) g.1 := fun g hg => by
+    obtain ⟨i, rc, hr, ho⟩ := h.outIdx hg
+    exact (h.outRec hr ho).2.1
+  have hndO : (s.out.map (·.1.name)).Nodup := h.outNames ▸ h.recNodup
+  have hname : ∀ g ∈ s.out, ∃ rc ∈ s.p.recs, g.1.name = rc.cvR.name := fun g hg => by
+    have : g.1.name ∈ s.p.recs.map (·.cvR.name) := h.outNames ▸ List.mem_map_of_mem hg
+    obtain ⟨rc, hrc, he⟩ := List.mem_map.mp this
+    exact ⟨rc, hrc, he.symm⟩
+  obtain ⟨mB, hMB, hagCB, hoffB⟩ := bareRecs_leaves (q := s.p) mC hoffC
+    (fun g hg => (hok g hg).fresh) hndO
+    (fun g hg => by obtain ⟨rc, hrc, he⟩ := hname g hg; rw [he]; exact h.recUnres rc hrc)
+    (fun g hg => by obtain ⟨rc, hrc, he⟩ := hname g hg; rw [he]; exact h.unresR rc hrc)
+    h.wfR (fun g hg => (hok g hg).resolves) M'
+    (fun g hg vals hvl => by
+      refine ⟨(hok g hg).wdTy mC hoffC _, ?_⟩
+      rw [eval_congr_M hag ρ₀ (hok g hg).resolves]
+      exact hrow g hg vals hvl)
   refine ⟨mB, hoffB, fun n hn => ?_, hagCB⟩
   rw [hMB]
-  by_cases ho : n ∈ out.map (·.1.name)
+  by_cases ho : n ∈ s.out.map (·.1.name)
   · simp only [withRecs, ho, ↓reduceIte]
   · simp only [withRecs, ho, ↓reduceIte]
     refine hag n ?_
-    rcases find?_consBlockRecsBare_pos (Option.get_mem hn) with h | ⟨j, t, hj, hnm, -⟩
-    · rw [h]; rfl
+    rcases find?_consBlockRecsBare_pos (Option.get_mem hn) with hC | ⟨j, t, hj, hnm, -⟩
+    · rw [hC]; rfl
     · exact absurd (hnm ▸ List.mem_map_of_mem (List.mem_of_getElem? hj)) ho
 
 /-- **A stream rule's right-hand side is the generated one's in `M'`** (see the module
 docstring): `M'` agrees with a model of the constructors' environment there and holds every
-generated recursor in its generated type. -/
-theorem streamRhs_agree {envC : Env} (mC : EnvModel V envC) (hoffC : OffBase envC mC.M)
-    {M' : Name → List Nat → V} (hag : AgreeOn envC mC.M M')
-    {p : BlockShape} {nb : Bool} {params : List Expr} {tbl : List ConLeche.NestCtorNf}
-    {rd : ConLeche.ClassRead} {Ms : List TargetMajor} {block : List ConstantInfo}
-    {out : List (ConstantVal × TargetMajor × List Expr)}
-    (hRec : ConLeche.genRecCheck (pureOps .verified) (mkFEnv envC) p nb params tbl rd Ms block
-      = .ok out)
-    (hpl : params.length = p.nP) (hMs : ∀ M ∈ Ms, ConLeche.ClassOutParams p.nP M)
-    (hresR : ∀ rc ∈ p.recs, ConLeche.reservedBasisNames.contains rc.cvR.name = false)
-    (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) (pureOps .verified)
-      (mkFEnv (ConLeche.consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC))
-      p.recs out = .ok ())
-    (hrow : ∀ g ∈ out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
+generated recursor in its generated type; the rule's `RuleOk` is read at the comparison
+environment's model (`RuleOk.eval`), where both sides resolve. -/
+theorem streamRhs_agree {env : Env} {s : ConLeche.BlockSpec} (h : ConLeche.SpecWF env s)
+    (mC : EnvModel V (s.envC env)) (hoffC : OffBase (s.envC env) mC.M)
+    {M' : Name → List Nat → V} (hag : AgreeOn (s.envC env) mC.M M')
+    (hrow : ∀ g ∈ s.out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
       M' g.1.name vals ∈ˢ eval M' (Level.assign g.1.levelParams vals) σ₀ ρ₀ g.1.type)
     {j : Nat} {rc : ConLeche.RecShape} {g : ConstantVal × TargetMajor × List Expr}
-    (hr : p.recs[j]? = some rc) (hg : out[j]? = some g)
+    (hr : s.p.recs[j]? = some rc) (hg : s.out[j]? = some g)
     {i : Nat} {r : ConLeche.RecRule} {gi : Expr} (hri : rc.rules[i]? = some r)
     (hgi : g.2.2[i]? = some gi) (φ : Name → Nat) :
     eval M' φ σ₀ ρ₀ r.rhs = eval M' φ σ₀ ρ₀ gi := by
-  obtain ⟨hfacts, -⟩ := ConLeche.Cached.genRecCheck_outFacts hRec hpl hMs
-  obtain ⟨mB, hoffB, hagB, -⟩ := bareModel mC hoffC hag hRec hpl hMs hresR hrow
-  have hgF := (hfacts g (List.mem_of_getElem? hg)).2.2.2.2 gi (List.mem_of_getElem? hgi)
-  have hres : r.rhs.constsResolve
-      (ConLeche.consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC) = true := by
-    obtain ⟨-, hall⟩ := ConLeche.streamRecsCheck_inv hS
-    obtain ⟨-, -, hcmp⟩ := ConLeche.streamRecCheck_inv (hall j rc g hr hg)
-    obtain ⟨-, hrules⟩ := ConLeche.streamRecCompare_inv hcmp
-    obtain ⟨-, hallr⟩ := ConLeche.streamRulesCheck_inv hrules
-    rcases (hallr i r gi hri hgi).2 with heq | hck
-    · rw [heq]; exact hgF.2.2.1
-    · rw [← ConLeche.constsResolveF_eq]
-      exact (ConLeche.ruleAgree_inv hck).2.2.2.2.1
-  rw [← eval_congr_M hagB ρ₀ hres, ← eval_congr_M hagB ρ₀ hgF.2.2.1]
-  exact streamRhs_eval mB hoffB hS hr hg hri hgi hgF.2.2.2 φ
+  obtain ⟨mB, hoffB, hagB, -⟩ := bareModel h mC hoffC hag hrow
+  have R := h.recs j rc g hr hg
+  obtain ⟨c, hc⟩ : ∃ c, g.2.1.ctors[i]? = some c :=
+    ⟨_, List.getElem?_eq_getElem (by rw [← R.nCtors]; exact (List.getElem?_eq_some_iff.mp hri).1)⟩
+  obtain ⟨-, -, -, hok⟩ := R.rule i r c gi hri hc hgi
+  have hgm := List.mem_of_getElem? hg
+  have hgim := List.mem_of_getElem? hgi
+  have hgR := h.outResolves g hgm gi hgim
+  have hres : r.rhs.constsResolve (s.envR env) = true := by
+    rcases hok with heq | ⟨-, -, -, -, hres, -⟩
+    · rw [heq]; exact hgR
+    · exact hres
+  rw [← eval_congr_M hagB ρ₀ hres, ← eval_congr_M hagB ρ₀ hgR]
+  exact hok.eval mB hoffB (h.outClosed g hgm gi hgim).1 φ
 
 /-- **A stream recursor's type agrees binder-wise with the generated one in `M'`**: the
-comparison stage (`streamRecCompare`) checks them equal, or binder by binder up to the major
-(`recTyCheck`, read by `storedTy_sem` at the comparison environment's model); so their first
-`k ≤ mI + 1` binders have one telescope of values. -/
-theorem streamTy_tele {envC : Env} (mC : EnvModel V envC) (hoffC : OffBase envC mC.M)
-    {M' : Name → List Nat → V} (hag : AgreeOn envC mC.M M')
-    {p : BlockShape} {nb : Bool} {params : List Expr} {tbl : List ConLeche.NestCtorNf}
-    {rd : ConLeche.ClassRead} {Ms : List TargetMajor} {block : List ConstantInfo}
-    {out : List (ConstantVal × TargetMajor × List Expr)}
-    (hRec : ConLeche.genRecCheck (pureOps .verified) (mkFEnv envC) p nb params tbl rd Ms block
-      = .ok out)
-    (hpl : params.length = p.nP) (hMs : ∀ M ∈ Ms, ConLeche.ClassOutParams p.nP M)
-    (hresR : ∀ rc ∈ p.recs, ConLeche.reservedBasisNames.contains rc.cvR.name = false)
-    (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) (pureOps .verified)
-      (mkFEnv (ConLeche.consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC))
-      p.recs out = .ok ())
-    (hrow : ∀ g ∈ out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
+comparison (`StreamRecOk.ty`) has them equal, or binder by binder up to the major (`RecTyOk`,
+read by `RecTyOk.sem` at the comparison environment's model); so their first `k ≤ mI + 1`
+binders have one telescope of values. -/
+theorem streamTy_tele {env : Env} {s : ConLeche.BlockSpec} (h : ConLeche.SpecWF env s)
+    (mC : EnvModel V (s.envC env)) (hoffC : OffBase (s.envC env) mC.M)
+    {M' : Name → List Nat → V} (hag : AgreeOn (s.envC env) mC.M M')
+    (hrow : ∀ g ∈ s.out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
       M' g.1.name vals ∈ˢ eval M' (Level.assign g.1.levelParams vals) σ₀ ρ₀ g.1.type)
     {j : Nat} {rc : ConLeche.RecShape} {g : ConstantVal × TargetMajor × List Expr}
-    (hr : p.recs[j]? = some rc) (hg : out[j]? = some g) (φ : Name → Nat) {k : Nat}
+    (hr : s.p.recs[j]? = some rc) (hg : s.out[j]? = some g) (φ : Name → Nat) {k : Nat}
     (hk : k ≤ rc.mI + 1) :
     SetTheory.Tower.TeleEq (evalTele M' φ σ₀ k ρ₀ rc.cvR.type) (evalTele M' φ σ₀ k ρ₀ g.1.type) := by
-  obtain ⟨-, hall⟩ := ConLeche.streamRecsCheck_inv hS
-  obtain ⟨-, -, hcmp⟩ := ConLeche.streamRecCheck_inv (hall j rc g hr hg)
-  rcases (ConLeche.streamRecCompare_inv hcmp).1 with heq | hck
+  rcases (h.recs j rc g hr hg).ty with heq | hck
   · rw [heq]; exact SetTheory.Tower.TeleEq.refl _
-  obtain ⟨hfacts, -⟩ := ConLeche.Cached.genRecCheck_outFacts hRec hpl hMs
-  obtain ⟨mB, hoffB, hagB, hagCB⟩ := bareModel mC hoffC hag hRec hpl hMs hresR hrow
-  have hgm := List.mem_of_getElem? hg
-  have hGr := (hfacts g hgm).2.2.1
+  obtain ⟨mB, hoffB, hagB, hagCB⟩ := bareModel h mC hoffC hag hrow
+  obtain ⟨-, hok, -⟩ := h.outRec hr hg
+  have hGr := hok.resolves
   have hGw : ∀ ψ : Name → Nat, WellDenotedTy mB.M ψ σ₀ ρ₀ g.1.type := fun ψ => by
-    have hcl := checkSound mC hoffC ψ
-    obtain ⟨hW, hT⟩ := classConstOk_wdTy mC.wf hcl.2.1 hcl.2.2.1 hcl.2.2.2.1
-      (genRecCheck_outOk hRec g hgm)
-    exact ⟨(WD_congr_M hagCB ρ₀ hGr).mp hW, by rwa [← eval_congr_M hagCB ρ₀ hGr]⟩
-  obtain ⟨-, hsS, hsG, hte, -⟩ := storedTy_sem mB hoffB hck (hfacts g hgm).2.2.2.1 hGw φ
-  have hSr : rc.cvR.type.constsResolve
-      (ConLeche.consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC) = true := by
-    rw [← ConLeche.constsResolveF_eq]; exact (ConLeche.recTyCheck_inv hck).2.2.2.2.1
-  have h := teleEq_evalTele_le _ k hk ρ₀ _ _ hsS hsG hte
+    have hW := hok.wdTy mC hoffC ψ
+    exact ⟨(WD_congr_M hagCB ρ₀ hGr).mp hW.1, by rw [← eval_congr_M hagCB ρ₀ hGr]; exact hW.2⟩
+  have hck' := hck
+  obtain ⟨-, -, -, -, hSr, -, sfvs, srest, gfvs, grest, hopS, hopG, -, -⟩ := hck'
+  obtain ⟨-, hte, -, -⟩ := ConLeche.RecTyOk.sem mB hoffB (.inr hck) hok.closed hGw φ
+  have h' := teleEq_evalTele_le _ k hk ρ₀ _ _ (stripPis_of_openPisAtFvars _ hopS)
+    (stripPis_of_openPisAtFvars _ hopG) hte
   rwa [evalTele_congr_M hagB k ρ₀ hSr, ← evalTele_congr_M hagCB k ρ₀ hGr,
-    evalTele_congr_M hag k ρ₀ hGr] at h
+    evalTele_congr_M hag k ρ₀ hGr] at h'
 
-/-- The walk's parameters are the block's (`blockRecsWF`'s first step). -/
-theorem _root_.ConLeche.RunView.hpl {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) : v.ctx.params.length = v.p₁.nP := by
-  obtain ⟨cvTa0, fvsP, rest, -, hop, h, -⟩ := ConLeche.blockNestCtx_inv v.hctx
-  rw [h]; exact ConLeche.Verify.openPisAtFvars_length _ hop
+/-- **The stream's recursors read in a model of the block**, from the spec: `M'` agrees with a
+model of the constructors' environment and holds the stream's recursors in their types.  Then
+the stream and generated recursor types have one value in `M'` (`ConstOk.eval_defEq` of
+`SpecWF.recTy`'s definitional equality), and so do a stream rule's right-hand side and the
+generated rule's (`streamRhs_agree`), and the types' first binders (`streamTy_tele`). -/
+theorem _root_.ConLeche.SpecWF.reads {env : Env} {s : ConLeche.BlockSpec}
+    (h : ConLeche.SpecWF env s) {envC : Env} (hE : s.envC env = envC)
+    (mC : EnvModel V envC) (hoffC : OffBase envC mC.M)
+    {M' : Name → List Nat → V} (hag : AgreeOn envC mC.M M')
+    (hR : ∀ rc ∈ s.p.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
+      M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type) :
+    (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
+        ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
+    (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
+      ∀ (i : Nat) (r : ConLeche.RecRule) (gi : Expr), rc.rules[i]? = some r →
+        g.2.2[i]? = some gi → ∀ φ : Name → Nat,
+          eval M' φ σ₀ ρ₀ r.rhs = eval M' φ σ₀ ρ₀ gi) ∧
+    (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
+      s.p.recs[j]? = some rc → s.out[j]? = some g → ∀ (φ : Name → Nat) (k : Nat),
+        k ≤ rc.mI + 1 →
+        SetTheory.Tower.TeleEq (evalTele M' φ σ₀ k ρ₀ rc.cvR.type)
+          (evalTele M' φ σ₀ k ρ₀ g.1.type)) := by
+  subst hE
+  have hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
+        ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type := by
+    intro j rc g hr hg φ
+    obtain ⟨-, hok, hd⟩ := h.outRec hr hg
+    have hokR := h.recChecked rc (List.mem_of_getElem? hr)
+    rw [← eval_congr_M hag ρ₀ hokR.resolves, ← eval_congr_M hag ρ₀ hok.resolves]
+    exact hokR.eval_defEq mC hoffC hok hd φ
+  have hrow : ∀ g ∈ s.out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
+      M' g.1.name vals ∈ˢ eval M' (Level.assign g.1.levelParams vals) σ₀ ρ₀ g.1.type := by
+    intro g hg vals hvl
+    obtain ⟨j, rc, hr, hgj⟩ := h.outIdx hg
+    obtain ⟨⟨gty, hgty⟩, -⟩ := h.outRec hr hgj
+    have hn : g.1.name = rc.cvR.name := by rw [hgty]
+    have hl : g.1.levelParams = rc.cvR.levelParams := by rw [hgty]
+    rw [hn, ← hty j rc g hr hgj, hl]
+    exact hR rc (List.mem_of_getElem? hr) vals (hl ▸ hvl)
+  exact ⟨hty, fun j rc g hr hg i r gi hri hgi φ =>
+    streamRhs_agree h mC hoffC hag hrow hr hg hri hgi φ,
+    fun j rc g hr hg φ k hk => streamTy_tele h mC hoffC hag hrow hr hg φ hk⟩
 
-/-- An outside class's parameters are the block's (`blockRecsWF`'s second step). -/
-theorem _root_.ConLeche.RunView.hMs {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) : ∀ M ∈ v.Ms, ConLeche.ClassOutParams v.p₁.nP M := by
-  intro M hM
-  obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
-  obtain ⟨hlenK, hallK⟩ := ConLeche.classMajors_run C.hMs
-  obtain ⟨i, hi⟩ := List.getElem?_of_mem hM
-  obtain ⟨key, hkey⟩ : ∃ key, C.keys[i]? = some key := by
-    have := (List.getElem?_eq_some_iff.mp hi).1
-    exact ⟨_, List.getElem?_eq_getElem (by omega)⟩
-  obtain ⟨M', hM', ⟨R⟩⟩ := hallK i key hkey
-  obtain rfl := Option.some.inj (hi.symm.trans hM')
-  cases R.major with
-  | member => intro h; exact nomatch h
-  | outside I us nPc nIdx ctors sI hfn ht hnq hct hdsLen hdsSc => exact fun _ => ⟨hdsLen, hdsSc⟩
-
-/-- **The stream's recursors read in a model of the block** (task #643, handover item 1).
-`M'` agrees with the pre-block model on its environment, holds the formers, the constructors
-(the point off their level count) and the stream's recursors in their types.  Then each
-generated recursor carries its stream recursor's name and level parameters, the two types have
-one value in `M'`, and so do a stream rule's right-hand side and the generated rule's. -/
+/-- **The stream's recursors read in a model of the block, at a run** (task #643, handover item
+1): `M'` agrees with the pre-block model on its environment, holds the formers, the constructors
+(the point off their level count) and the stream's recursors in their types; the constructors'
+environment then has a model `M'` agrees with (`blockCtors_leaves`), and `SpecWF.reads`
+applies. -/
 theorem _root_.ConLeche.RunView.reads {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (m : EnvModel V env) (hoff : OffBase env m.M)
     (hcov : LfpCover m []) (M' : Name → List Nat → V) (hag : AgreeOn env m.M M')
     (hF : ∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →
@@ -248,32 +215,6 @@ theorem _root_.ConLeche.RunView.reads {env env₂ : Env} {block : List ConstantI
           (evalTele M' φ σ₀ k ρ₀ g.1.type)) := by
   obtain ⟨mC, -, -, -, hoffC, hagF⟩ := blockCtors_leaves m hoff hcov v.hInd v.hAt v.hlps v.hClps
     v.hresM v.hresC v.hnd v.hndC v.hCtors M' hag hF hC
-  have hagC := hagF hCoff
-  obtain ⟨-, hallO⟩ := ConLeche.classRecsRulesOk_run R.hrules
-  have hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g →
-        g.1.name = rc.cvR.name ∧ g.1.levelParams = rc.cvR.levelParams ∧
-        (∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) := by
-    intro j rc g hr hg
-    obtain ⟨c, cvG, hc, hG, -, -, hn, hl, -⟩ := genStage_recTy_eval mC hoffC R hr
-    obtain ⟨cvG', hG', -, -, -, hev⟩ := genStage_recTy_agree mC hoffC hagC R hr
-    obtain rfl : cvG' = cvG := Option.some.inj (hG'.symm.trans hG)
-    obtain ⟨rhss, hoi, -⟩ := hallO j cvG' c hG' hc
-    obtain rfl : g = _ := Option.some.inj (hg.symm.trans hoi)
-    exact ⟨hn, hl, hev⟩
-  have hrow : ∀ g ∈ v.out, ∀ vals : List Nat, vals.length = g.1.levelParams.length →
-      M' g.1.name vals ∈ˢ eval M' (Level.assign g.1.levelParams vals) σ₀ ρ₀ g.1.type := by
-    intro g hg vals hvl
-    obtain ⟨j', hj'⟩ := List.getElem?_of_mem hg
-    have hlen := (ConLeche.Cached.genRecCheck_outCv v.hRec).1
-    have hjl : j' < v.p₁.recs.length := by
-      have := (List.getElem?_eq_some_iff.mp hj').1; omega
-    obtain ⟨hn, hl, hev⟩ := hty j' _ g (List.getElem?_eq_getElem hjl) hj'
-    rw [hn, ← hev, hl]
-    exact hR _ (List.getElem_mem hjl) vals (hl ▸ hvl)
-  exact ⟨fun j rc g hr hg => (hty j rc g hr hg).2.2, fun j rc g hr hg i r gi hri hgi φ =>
-    streamRhs_agree mC hoffC hagC v.hRec v.hpl v.hMs v.hresR v.hS hrow hr hg hri hgi φ,
-    fun j rc g hr hg φ k hk =>
-      streamTy_tele mC hoffC hagC v.hRec v.hpl v.hMs v.hresR v.hS hrow hr hg φ hk⟩
+  exact (v.specWF (v.genRunAt hSF R) hSF).reads (v.spec_envC _) mC hoffC (hagF hCoff) hR
 
 end ConLeche.Unique

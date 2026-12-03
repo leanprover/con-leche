@@ -256,6 +256,12 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
     s.p.recs[i]? = some rc → s.out[i]? = some o → rc.isK = recKExpected s.p o.2.1
   recs : ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
     s.p.recs[i]? = some rc → s.out[i]? = some o → StreamRecOk (s.envR env) rc o
+  /-- the comparison environment: well formed, the stream's recursor names distinct and not
+  reserved for generated recursors, the generated right-hand sides resolving there -/
+  wfR : EnvWF (s.envR env)
+  recNodup : (s.p.recs.map (·.cvR.name)).Nodup
+  recUnres : ∀ rc ∈ s.p.recs, reservedRecName rc.cvR.name = false
+  outResolves : ∀ o ∈ s.out, ∀ rhs ∈ o.2.2, rhs.constsResolve (s.envR env) = true
 
 /-! ## Consequences -/
 
@@ -289,6 +295,59 @@ theorem SpecWF.formerLvls {env : Env} {s : BlockSpec} (h : SpecWF env s) {ms : M
   obtain ⟨c, hc⟩ := List.getElem?_of_mem hms
   rw [← h.lps ms hms]
   exact (h.former c ms hc).1.lpsDef
+
+/-- **Each generated recursor is its stream recursor's record at the generated type**, checked
+at the constructors' environment, its type definitionally equal to the stream's. -/
+theorem SpecWF.outRec {env : Env} {s : BlockSpec} (h : SpecWF env s) {i : Nat} {rc : RecShape}
+    {o : ConstantVal × TargetMajor × List Expr} (hr : s.p.recs[i]? = some rc)
+    (ho : s.out[i]? = some o) :
+    (∃ gty, o.1 = { rc.cvR with type := gty }) ∧ ConstOk (s.envC env) o.1 ∧
+      Rules.DefEq (s.envC env) 0 rc.cvR.type o.1.type := by
+  obtain ⟨c, gty, hc, -, hcv, -, -, -, hok, hd⟩ := h.recTy i rc hr
+  obtain ⟨rhss, hout, -⟩ := h.outAt i c _ hc hcv
+  obtain rfl := Option.some.inj (ho.symm.trans hout)
+  exact ⟨⟨gty, rfl⟩, hok, hd⟩
+
+/-- A generated recursor sits at a stream recursor's position. -/
+theorem SpecWF.outIdx {env : Env} {s : BlockSpec} (h : SpecWF env s)
+    {o : ConstantVal × TargetMajor × List Expr} (ho : o ∈ s.out) :
+    ∃ (i : Nat) (rc : RecShape), s.p.recs[i]? = some rc ∧ s.out[i]? = some o := by
+  obtain ⟨i, hi⟩ := List.getElem?_of_mem ho
+  have hil : i < s.p.recs.length := by
+    rw [← h.outLen]; exact (List.getElem?_eq_some_iff.mp hi).1
+  exact ⟨i, _, List.getElem?_eq_getElem hil, hi⟩
+
+/-- The generated recursors carry the stream recursors' names, in order. -/
+theorem SpecWF.outNames {env : Env} {s : BlockSpec} (h : SpecWF env s) :
+    s.out.map (·.1.name) = s.p.recs.map (·.cvR.name) := by
+  apply List.ext_getElem?
+  intro i
+  simp only [List.getElem?_map]
+  cases hr : s.p.recs[i]? with
+  | none =>
+    have : s.out[i]? = none := by
+      rw [List.getElem?_eq_none_iff] at hr ⊢; rw [h.outLen]; exact hr
+    rw [this]; rfl
+  | some rc =>
+    obtain ⟨o, ho⟩ : ∃ o, s.out[i]? = some o :=
+      ⟨_, List.getElem?_eq_getElem (by rw [h.outLen]; exact (List.getElem?_eq_some_iff.mp hr).1)⟩
+    obtain ⟨⟨gty, hg⟩, -⟩ := h.outRec hr ho
+    rw [ho]; simp only [Option.map_some, hg]
+
+/-- **The generated right-hand sides are closed.** -/
+theorem SpecWF.outClosed {env : Env} {s : BlockSpec} (h : SpecWF env s) :
+    ∀ o ∈ s.out, ∀ rhs ∈ o.2.2, rhs.looseBVarsBounded 0 = true ∧ rhs.hasFvar = false := by
+  intro o ho rhs hrhs
+  obtain ⟨i, rc, hr, hi⟩ := h.outIdx ho
+  obtain ⟨c, gty, hc, -, hcv, -⟩ := h.recTy i rc hr
+  obtain ⟨rhss, hout, hlen, hall⟩ := h.outAt i c _ hc hcv
+  obtain rfl := Option.some.inj (hi.symm.trans hout)
+  obtain ⟨j, hj⟩ := List.getElem?_of_mem hrhs
+  obtain ⟨x, hx⟩ : ∃ x, (s.g.ctors.getD c [])[j]? = some x :=
+    ⟨_, List.getElem?_eq_getElem (by rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hj).1)⟩
+  obtain ⟨rhs', hr', -, hcl, hfv⟩ := hall j x hx
+  obtain rfl := Option.some.inj (hj.symm.trans hr')
+  exact ⟨hcl, hfv⟩
 
 /-- **The stream rules' right-hand sides are closed** (each is the generated one, closed, or
 checked closed). -/

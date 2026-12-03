@@ -85,7 +85,7 @@ theorem _root_.ConLeche.RunView.elimAt {env env₂ : Env} {block : List Constant
   have hR : ∀ rc ∈ v.p₁.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
       M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type :=
     fun rc h vals hl => (hRR rc h vals hl).1
-  obtain ⟨hty, hrhsE, htele⟩ := v.reads R m hoff hcov M' B.agree hF hC B.ctorOff hR
+  obtain ⟨hty, hrhsE, htele⟩ := v.reads R hSF m hoff hcov M' B.agree hF hC B.ctorOff hR
   have L := v.layout R hSF hplainB hGK hGnC hlpsR
   have hRH : ∀ rc ∈ v.p₁.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl := by

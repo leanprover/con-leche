@@ -564,10 +564,10 @@ theorem fitsS_evalTele_snoc {M : Name → List Nat → V} {φ : Name → Nat} {�
   | _, _, .letE _ _ _, _, _, hs, _ | _, _, .lit _, _, _, hs, _
   | _, _, .proj _ _ _, _, _, hs, _ => by simp [ConLeche.Expr.stripPis] at hs
 
-/-- **Two closed graded telescopes whose opened domains are pairwise definitionally equal have
-the same fits** (the definitional equality claim at the opened prefix). -/
-theorem fitsS_evalTele_iff_of_defeq {M : Name → List Nat → V} {φ : Name → Nat}
-    (hcl : HarvestClaims env M φ) {n : Nat} {C C0 : Expr}
+/-- **Two closed graded telescopes whose opened domains are pairwise equal on values have the
+same fits** (`DefEqSem` at the opened prefix). -/
+theorem fitsS_evalTele_iff_of_sem {M : Name → List Nat → V} {φ : Name → Nat}
+    {n : Nat} {C C0 : Expr}
     (hfC : C.hasFvar = false) (hbC : C.looseBVarsBounded 0 = true)
     (hsC : (C.stripPis n).isSome = true) (hwC : WellDenoted M φ σ₀ ρ₀ C)
     (hfC0 : C0.hasFvar = false) (hbC0 : C0.looseBVarsBounded 0 = true)
@@ -576,7 +576,7 @@ theorem fitsS_evalTele_iff_of_defeq {M : Name → List Nat → V} {φ : Name →
     (hop : ConLeche.openPisAtFvars n C 0 = some (fvs, r))
     (hop0 : ConLeche.openPisAtFvars n C0 0 = some (fvs0, r0))
     (hpin : ∀ i, i < n → ∃ a b, fvs[i]? = some a ∧ fvs0[i]? = some b ∧
-      ConLeche.isDefEqCore .verified false env i a.fvarTypeD b.fvarTypeD = .ok true) :
+      Rules.DefEqSem M φ i a.fvarTypeD b.fvarTypeD) :
     ∀ k, k ≤ n → ∀ zs : List V,
       (FitsS (evalTele M φ σ₀ k ρ₀ C) zs ↔ FitsS (evalTele M φ σ₀ k ρ₀ C0) zs) := by
   -- the next domain read at a fit, as the opened one
@@ -628,10 +628,29 @@ theorem fitsS_evalTele_iff_of_defeq {M : Name → List Nat → V} {φ : Name →
       obtain rfl := Option.some.inj ha
       obtain rfl := Option.some.inj hb
       rw [← hevD, ← hevD0]
-      exact hcl.defeq hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
+      exact hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
     constructor
     · rintro ⟨h1, h2⟩; exact ⟨ih'.mp h1, heq h1 ▸ h2⟩
     · rintro ⟨h1, h2⟩; exact ⟨ih'.mpr h1, (heq (ih'.mpr h1)).symm ▸ h2⟩
+
+/-- **`fitsS_evalTele_iff_of_sem`, the domains compared by the kernel** (the definitional
+equality claim at the opened prefix). -/
+theorem fitsS_evalTele_iff_of_defeq {M : Name → List Nat → V} {φ : Name → Nat}
+    (hcl : HarvestClaims env M φ) {n : Nat} {C C0 : Expr}
+    (hfC : C.hasFvar = false) (hbC : C.looseBVarsBounded 0 = true)
+    (hsC : (C.stripPis n).isSome = true) (hwC : WellDenoted M φ σ₀ ρ₀ C)
+    (hfC0 : C0.hasFvar = false) (hbC0 : C0.looseBVarsBounded 0 = true)
+    (hsC0 : (C0.stripPis n).isSome = true) (hwC0 : WellDenoted M φ σ₀ ρ₀ C0)
+    {fvs fvs0 : List Expr} {r r0 : Expr}
+    (hop : ConLeche.openPisAtFvars n C 0 = some (fvs, r))
+    (hop0 : ConLeche.openPisAtFvars n C0 0 = some (fvs0, r0))
+    (hpin : ∀ i, i < n → ∃ a b, fvs[i]? = some a ∧ fvs0[i]? = some b ∧
+      ConLeche.isDefEqCore .verified false env i a.fvarTypeD b.fvarTypeD = .ok true) :
+    ∀ k, k ≤ n → ∀ zs : List V,
+      (FitsS (evalTele M φ σ₀ k ρ₀ C) zs ↔ FitsS (evalTele M φ σ₀ k ρ₀ C0) zs) :=
+  fitsS_evalTele_iff_of_sem hfC hbC hsC hwC hfC0 hbC0 hsC0 hwC0 hop hop0 fun i hi => by
+    obtain ⟨a, b, ha, hb, hd⟩ := hpin i hi
+    exact ⟨a, b, ha, hb, hcl.defeq hd⟩
 
 /-- **The members' parameter telescopes have the same fits** (the clause's `hparsFit`, for the
 run's datum): official's parameter agreement read by the definitional equality claim at the

@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.GenNodeList
 public import ConLeche.Model.Inductives.BlockCtorsStage
 import ConLeche.Model.Inductives.BlockAcc
-public import ConLeche.Model.Inductives.TargetDefeqTie
+import ConLeche.Model.Inductives.TargetDefeqTie
 import ConLeche.Model.Capstone
 import ConLeche.Model.Inductives.BlockRecs
 import ConLeche.Verify.Inductives.GenNodeFacts

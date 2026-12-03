@@ -11,6 +11,10 @@ import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Inductives.GenRecCons
+import ConLeche.Verify.Cached.GenRecC
+import ConLeche.Verify.Cached.PureRun
+public import ConLeche.Verify.Inductives.TargetAuxFire
+import ConLeche.Verify.IndFrame
 
 public section
 
@@ -130,6 +134,26 @@ abbrev RunView.GenRun (v : RunView env block p₀ env₂) : Type :=
 theorem RunView.storedFacts₁ (v : RunView env block p₀ env₂) (hS : Verify.StoredFacts env) :
     Verify.StoredFacts v.env₁ :=
   storedFacts_formers hS v.hInd v.hAt v.hresM
+
+/-- The walk's parameters are the block's (`blockRecsWF`'s first step). -/
+theorem RunView.hpl (v : RunView env block p₀ env₂) : v.ctx.params.length = v.p₁.nP := by
+  obtain ⟨cvTa0, fvsP, rest, -, hop, h, -⟩ := blockNestCtx_inv v.hctx
+  rw [h]; exact Verify.openPisAtFvars_length _ hop
+
+/-- An outside class's parameters are the block's (`blockRecsWF`'s second step). -/
+theorem RunView.hMs (v : RunView env block p₀ env₂) : ∀ M ∈ v.Ms, ClassOutParams v.p₁.nP M := by
+  intro M hM
+  obtain ⟨C⟩ := checkBlockClasses_run v.hcls
+  obtain ⟨hlenK, hallK⟩ := classMajors_run C.hMs
+  obtain ⟨i, hi⟩ := List.getElem?_of_mem hM
+  obtain ⟨key, hkey⟩ : ∃ key, C.keys[i]? = some key := by
+    have := (List.getElem?_eq_some_iff.mp hi).1
+    exact ⟨_, List.getElem?_eq_getElem (by omega)⟩
+  obtain ⟨M', hM', ⟨R⟩⟩ := hallK i key hkey
+  obtain rfl := Option.some.inj (hi.symm.trans hM')
+  cases R.major with
+  | member => intro h; exact nomatch h
+  | outside I us nPc nIdx ctors sI hfn ht hnq hct hdsLen hdsSc => exact fun _ => ⟨hdsLen, hdsSc⟩
 
 /-- **The generated-recursor stage's record of a run.** -/
 theorem RunView.genRun (v : RunView env block p₀ env₂) (hS : Verify.StoredFacts env) :
@@ -267,7 +291,17 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       outLen := hlenO.symm
       kFlags := streamKCheck_inv v.hK
       recs := fun i rc o hi ho => by
-        rw [v.spec_envR R]; exact StreamRecOk.of_run (hallO i rc o hi ho) }
+        rw [v.spec_envR R]; exact StreamRecOk.of_run (hallO i rc o hi ho)
+      wfR := by rw [v.spec_envR R]; exact Cached.genRecCheck_bareWF wfC v.hRec
+      recNodup := Cached.targetRecPins_nodup R.stage.pins
+      recUnres := fun rc hrc => by
+        have hm : rc.cvR.name ∈ v.out.map (·.1.name) := by
+          rw [Cached.genRecCheck_out_names v.hRec]; exact List.mem_map_of_mem hrc
+        obtain ⟨o, ho, hn⟩ := List.mem_map.mp hm
+        rw [← hn]; exact Cached.genRecCheck_out_unreserved v.hRec o ho
+      outResolves := fun o ho rhs hrhs => by
+        rw [v.spec_envR R]
+        exact (((Cached.genRecCheck_outFacts v.hRec v.hpl v.hMs).1 o ho).2.2.2.2 rhs hrhs).2.2.1 }
   · intro c ms hms
     change v.p₁.members[c]? = some ms at hms
     have hc : c < v.p₁.k := (List.getElem?_eq_some_iff.mp hms).1

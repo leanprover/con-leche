@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Unique.Core
 public import ConLeche.Unique.Extend
-public import ConLeche.Unique.RecTy
 public import ConLeche.Unique.Bare
 public import ConLeche.Unique.Run
 public import ConLeche.Unique.Input
