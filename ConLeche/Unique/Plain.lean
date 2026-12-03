@@ -70,7 +70,8 @@ theorem _root_.ConLeche.RunView.elimAt {env env₂ : Env} {block : List Constant
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {M' : Name → List Nat → V} (B : BlockModel v m M')
     {lpsR : List Name} (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
@@ -85,7 +86,7 @@ theorem _root_.ConLeche.RunView.elimAt {env env₂ : Env} {block : List Constant
       M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type :=
     fun rc h vals hl => (hRR rc h vals hl).1
   obtain ⟨hty, hrhsE, htele⟩ := v.reads R m hoff hcov M' B.agree hF hC B.ctorOff hR
-  have L := v.layout R S hplainB hGK hGnC M' hty hlpsR
+  have L := v.layout R hSF hplainB hGK hGnC M' hty hlpsR
   have hRH : ∀ rc ∈ v.p₁.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl := by
     intro rc h i rl hi
@@ -93,7 +94,7 @@ theorem _root_.ConLeche.RunView.elimAt {env env₂ : Env} {block : List Constant
     rwa [hlpsR rc h] at this
   obtain ⟨hQ⟩ := hS.faithful vals hvs
   exact Pres.elimAt hW hS.ok hQ
-    (v.readElimRun R S hplainB L M' hty hrhsE htele hR hlpsR hnd hvl hRH B.annFit hps
+    (v.readElimRun R hSF hreads hplainB L M' hty hrhsE htele hR hlpsR hnd hvl hRH B.annFit hps
       (hS.params vals hvs) (hS.carrier vals hvs))
 
 /-- **The plain block's uniqueness theorem, over the signature sides.**  Two models of an
@@ -107,7 +108,8 @@ theorem _root_.ConLeche.RunView.plain_iso {env env₂ : Env} {block : List Const
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {lpsR : List Name} (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
     {G : Sig V} (hGK : G.K = R.g.cls.length)
@@ -127,7 +129,7 @@ theorem _root_.ConLeche.RunView.plain_iso {env env₂ : Env} {block : List Const
   obtain ⟨valsw, hvw, hlw, hew⟩ := hw
   have E := fun {M'} {A : Alg G} (B : BlockModel v m M') (hS : SigSide R.g A M' lpsR ps Vs)
       {vals} (hvs : Vs vals) (hvl : vals.length = lpsR.length) =>
-    v.elimAt hdp R S hplainB m hoff hcov B hlpsR hnd hGK hGnC hW hps hS hvs hvl
+    v.elimAt hdp R hSF hreads hplainB m hoff hcov B hlpsR hnd hGK hGnC hW hps hS hvs hvl
   have e₁₀ := E B₁ S₁ hv₀ hl₀
   have e₂₀ := E B₂ S₂ hv₀ hl₀
   have e₁w := E B₁ S₁ hvw hlw
@@ -174,7 +176,8 @@ theorem _root_.ConLeche.RunView.plain_iso_at {env env₂ : Env} {block : List Co
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps v.p₁).Nodup)
     {G : Sig V} (hGK : G.K = R.g.cls.length)
@@ -191,7 +194,7 @@ theorem _root_.ConLeche.RunView.plain_iso_at {env env₂ : Env} {block : List Co
     ∀ c, c < G.K → ∀ i, G.I c i → IsBij (Rel A₁ A₂ c i) (A₁.X c i) (A₂.X c i) := by
   have he : ∀ ℓ, Level.eval (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
       R.g.elim = if v.p₁.large then ℓ else 0 := fun ℓ => eval_elimVals
-  refine v.plain_iso hdp R S hplainB m hoff hcov (GenStageRun.recs_lps R) hnd hGK hGnC hW hps B₁ B₂ S₁ S₂
+  refine v.plain_iso hdp R hSF hreads hplainB m hoff hcov (GenStageRun.recs_lps R) hnd hGK hGnC hW hps B₁ B₂ S₁ S₂
     ⟨elimVals v.p₁ 0 lvals, ⟨0, rfl⟩, elimVals_length hlv, by rw [he]; split <;> rfl⟩
     ⟨elimVals v.p₁ w lvals, ⟨w, rfl⟩, elimVals_length hlv, ?_⟩ hX₁ hX₂
   rw [he]; split

@@ -346,7 +346,8 @@ theorem _root_.ConLeche.RunView.plain_iso_read {env env₂ : Env} {block : List 
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps v.p₁).Nodup) (φ₀ : Name → Nat)
     {ps : List V} (hps : ps.length = R.g.nP) (hW : (runTSig m.M φ₀ R.g ps).sig.WF)
@@ -377,7 +378,7 @@ theorem _root_.ConLeche.RunView.plain_iso_read {env env₂ : Env} {block : List 
     sigSide_of_read (M₀ := m.M) (φ₀ := φ₀) (g := R.g) (ps := ps) (lpsR := ConLeche.recLps v.p₁)
       (Vs := fun vals => ∃ ℓ, vals = elimVals v.p₁ ℓ lvals) (X := X) (cv := cv) hW ⟨_, 0, rfl⟩
       (by rintro _ ⟨ℓ, rfl⟩; exact H ℓ)
-  exact v.plain_iso_at hdp R S hplainB m hoff hcov hnd rfl (fun _ _ => rfl) hW hps hlv B₁ B₂
+  exact v.plain_iso_at hdp R hSF hreads hplainB m hoff hcov hnd rfl (fun _ _ => rfl) hW hps hlv B₁ B₂
     (side H₁) (side H₂) hwP hX₁ hX₂
 
 end ConLeche.Unique

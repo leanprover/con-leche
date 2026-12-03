@@ -13,9 +13,9 @@ public section
 
 Step 5′(d)–(f): the plain-block theorem `RunView.plain_iso_run` with the run's facts discharged
 but for the typing lemma's (`TypingSide` per model, `SigTyping` for the signature: result and
-callee indices fit their classes' index telescopes), the fold walk's (`BlockSide`, `hnd`), the
-plain-block restriction (`hplainB`) and the parameters' fit (`hpf`, the theorem's quantifier
-domain).  The constructors lie in their carriers (`RunView.runRest`, from `RunView.ctorMem`); a
+callee indices fit their classes' index telescopes), the block's spec (`RunView.specWF`, from
+`hSF`), the declaration step's `hreads`, `hnd`, the plain-block restriction (`hplainB`) and
+the parameters' fit (`hpf`, the theorem's quantifier domain).  The constructors lie in their carriers (`RunView.runRest`, from `RunView.ctorMem`); a
 recursive field's class is a class (`runTSig_tg_lt`, from the layout); the carriers lie in the
 block's universe (`RunView.carrier_mem`, from the formers' clauses), hence in `univ w` at every
 `w` above it.
@@ -120,7 +120,8 @@ theorem _root_.ConLeche.RunView.runRest {nPd : Nat} (v : RunView env block p₀ 
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps v.p₁).Nodup) {lvals : List Nat}
     {ps : List V} (hps : ps.length = R.g.nP)
@@ -139,7 +140,7 @@ theorem _root_.ConLeche.RunView.runRest {nPd : Nat} (v : RunView env block p₀ 
         σ₀ v.p₁.nP ρ₀ (blkMem v.p₁ 0).cvT.type) ps := by
       rwa [evalTele_congr_φ (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
         (fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm) _ _ hlpd] at hpf
-    exact v.ctorMem R S hplainB m hoff hcov B.agree hF hC hps hpf' ht (L.lt_slots ht) hj hfs
+    exact v.ctorMem R hSF hplainB m hoff hcov B.agree hF hC hps hpf' ht (L.lt_slots ht) hj hfs
 
 /-- **The plain block's uniqueness theorem, carriers and constructor values the models' own**: the
 signature is `runTSig` read in the pre-block model at the block's level values `φ₀` (elimination
@@ -150,7 +151,8 @@ theorem _root_.ConLeche.RunView.plain_iso_run {nPd : Nat} (v : RunView env block
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps v.p₁).Nodup) {lvals : List Nat} (hlv : lvals.length = v.p₁.lps.length)
     {ps : List V} (hps : ps.length = R.g.nP)
@@ -184,7 +186,7 @@ theorem _root_.ConLeche.RunView.plain_iso_run {nPd : Nat} (v : RunView env block
     obtain ⟨hF, hC, hRR⟩ := v.inputs hdp M' B.clauses
     obtain ⟨hty, -, -⟩ := v.reads R m hoff hcov M' B.agree hF hC B.ctorOff
       (fun rc h vals hl => (hRR rc h vals hl).1)
-    exact v.layout R S hplainB
+    exact v.layout R hSF hplainB
       (G := (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps).sig)
       rfl (fun _ _ => rfl) M' hty (GenStageRun.recs_lps R)
   have hX := fun {M' : Name → List Nat → V} (B : BlockModel v m M') c (hc : c < R.g.cls.length) i
@@ -193,12 +195,12 @@ theorem _root_.ConLeche.RunView.plain_iso_run {nPd : Nat} (v : RunView env block
     univ_mono hw _ (v.carrier_mem R hplainB m hoff B.agree (v.inputs hdp M' B.clauses).1 hps hpf hc hi)
   have hX₁ := hX B₁
   have hX₂ := hX B₂
-  exact v.plain_iso_read hdp R S hplainB m hoff hcov hnd _ hps (hWT.wf (lay B₁)) hlv B₁ B₂
-    (fun ℓ => ⟨H₁ ℓ, v.runSide R S hplainB hnd B₁.agree hps hpf (lay B₁)
-      (v.runRest hdp R S hplainB m hoff hcov hnd hps hpf B₁ (lay B₁) ℓ)
+  exact v.plain_iso_read hdp R hSF hreads hplainB m hoff hcov hnd _ hps (hWT.wf (lay B₁)) hlv B₁ B₂
+    (fun ℓ => ⟨H₁ ℓ, v.runSide R hSF hplainB hnd B₁.agree hps hpf (lay B₁)
+      (v.runRest hdp R hSF hplainB m hoff hcov hnd hps hpf B₁ (lay B₁) ℓ)
       fun t ht i hi => IsTy_of_mem_univ (hX₁ t ht i hi)⟩)
-    (fun ℓ => ⟨H₂ ℓ, v.runSide R S hplainB hnd B₂.agree hps hpf (lay B₂)
-      (v.runRest hdp R S hplainB m hoff hcov hnd hps hpf B₂ (lay B₂) ℓ)
+    (fun ℓ => ⟨H₂ ℓ, v.runSide R hSF hplainB hnd B₂.agree hps hpf (lay B₂)
+      (v.runRest hdp R hSF hplainB m hoff hcov hnd hps hpf B₂ (lay B₂) ℓ)
       fun t ht i hi => IsTy_of_mem_univ (hX₂ t ht i hi)⟩) hwP hX₁ hX₂
 
 end ConLeche.Unique

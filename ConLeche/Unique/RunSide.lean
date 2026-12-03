@@ -238,7 +238,8 @@ theorem _root_.ConLeche.RunView.params_side (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) {M M' : Name → List Nat → V}
+    (hSF : ConLeche.Verify.StoredFacts env)
+    {M M' : Name → List Nat → V}
     (hag : AgreeOn env M M') {φ φ' : Name → Nat} (hφ : ∀ n ∈ v.p₁.lps, φ n = φ' n)
     {ps : List V} (hpf : FitsS (evalTele M φ σ₀ v.p₁.nP ρ₀ (blkMem v.p₁ 0).cvT.type) ps) :
     ∀ k, k < R.g.nP → ps.getD k empty ∈ˢ eval M' φ' (setFs σ₀ 0 ps) ρ₀ (R.g.pre.getD k default) := by
@@ -262,10 +263,10 @@ theorem _root_.ConLeche.RunView.params_side (v : RunView env block p₀ env₂)
     intro k b hb
     rw [List.getElem?_map] at hb
     obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hb
-    obtain ⟨ty, rfl, hty⟩ := S.genScoped.params k x (by rw [hp]; exact hx)
+    obtain ⟨ty, rfl, hty⟩ := (v.genScoped hSF R).params k x (by rw [hp]; exact hx)
     rw [Nat.zero_add]; exact hty.1.fvarsBelow
   have hmem := FitsS_openTele_mem ρ₀ _ hsc h2
-  obtain ⟨slotBs, hpre⟩ := ConLeche.Model.ClassGen.pre_params S.genScoped
+  obtain ⟨slotBs, hpre⟩ := ConLeche.Model.ClassGen.pre_params (v.genScoped hSF R)
   have hpsl : ps.length = fvsP.length := by
     have := FitsS.length_eq h2; simpa using this
   intro k hk
@@ -350,7 +351,8 @@ theorem _root_.ConLeche.RunView.runSide (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     (hnd : (ConLeche.recLps v.p₁).Nodup) {M₀ M' : Name → List Nat → V} (hag : AgreeOn env M₀ M')
     {ps : List V} (hps : ps.length = R.g.nP) {lvals : List Nat}
     (hpf : FitsS (evalTele M₀ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) σ₀
@@ -379,7 +381,7 @@ theorem _root_.ConLeche.RunView.runSide (v : RunView env block p₀ env₂)
   carrier t is := v.rX_elim R hplainB hnd M' hps 0 ℓ t is
   cvEq t j := v.cvOf_elim R hplainB hnd M' hps ℓ 0 t j
   Xty := hX
-  params := v.params_side R S hag
+  params := v.params_side R hSF hag
     (fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm) hpf
 
 end ConLeche.Unique

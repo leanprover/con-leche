@@ -17,7 +17,7 @@ public section
 `readElim` reads the generated prefix through `Layout`: every class has a motive slot, every
 slot belongs to a class or a constructor, constructors are found by their names and each has a
 minor slot and a generated rule.  `RunView.layout` discharges it for a plain block from the run
-(`GenStageRun`), the block's facts (`BlockSide`) and the signature's class and constructor
+(`GenStageRun`), the block's spec (`RunView.specWF`) and the signature's class and constructor
 counts.
 -/
 
@@ -229,7 +229,8 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     {G : Sig V} {lpsR : List Name} (hGK : G.K = R.g.cls.length)
     (hGnC : ∀ t, t < G.K → G.nC t = (R.g.ctors.getD t []).length)
     (M' : Name → List Nat → V)
@@ -247,7 +248,7 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
   -- every class has a motive slot (coverage)
   have hmot : ∀ t, t < G.K → ∃ s, ClassRead.motiveSlot ⟨R.g.slots, []⟩ t = some s := by
     intro t ht
-    obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (S.cov t (hGK ▸ ht))
+    obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (v.classRec hSF R hplainB t (hGK ▸ ht))
     obtain ⟨r, -, hrc, -⟩ := v.recCall R M' hty t n hn
     exact ConLeche.classRead_recCls_motive C.hrd t (List.mem_of_getElem? hrc)
   have hts : ∀ t, t < G.K → t < R.g.slots.length := by
@@ -299,11 +300,11 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
     · rw [List.find?_eq_some_iff_getElem]
       refine ⟨by simp, j, hjl, hxe, fun i hi => ?_⟩
       rw [hne i (by omega) (by omega)]; simp
-  refine ⟨S.genScoped, hGK, hmot, ?slotM, ?slotm, hGnC, fun t ht j hj => (hfind t ht j hj).1,
+  refine ⟨(v.genScoped hSF R), hGK, hmot, ?slotM, ?slotm, hGnC, fun t ht j hj => (hfind t ht j hj).1,
     fun t ht j hj => (hfind t ht j hj).2, fun t ht j hj => (hctor t ht j hj).2, ?rule⟩
   case rule =>
     intro t ht j hj
-    obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (S.cov t (hGK ▸ ht))
+    obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (v.classRec hSF R hplainB t (hGK ▸ ht))
     obtain ⟨r, rc, hrc, hr, -, o, ho, -⟩ := v.recCall R M' hty t n hn
     obtain ⟨-, hlo, -⟩ := hty r rc o hr ho
     obtain ⟨-, gen, -, -, -, -, -, hcg, -⟩ := v.ruleAt R hr ho hrc (hctor t ht j hj).1

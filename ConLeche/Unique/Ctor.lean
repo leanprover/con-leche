@@ -157,7 +157,8 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hSF : ConLeche.Verify.StoredFacts env)
+    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {M' : Name → List Nat → V} (hag : AgreeOn env m.M M')
     (hF : ∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →
@@ -278,14 +279,14 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
   have hres : ctorRes R.g (ctorAt R.g t j) = body := by unfold ctorRes; rw [hop]; rfl
   have hch : ConstHead (piBody ((R.g.cls.getD t default).ds.length + (ctorAt R.g t j).nF)
       (blkCtor v.p₁ i j).1.type) := ⟨_, _, by rw [hdl, hpb, Expr.getAppFn_mkAppN]; rfl⟩
-  have hpre := (ClassGen.prefixBinders_scoped S.genScoped S.genScoped.pre).1
+  have hpre := (ClassGen.prefixBinders_scoped (v.genScoped hSF R) (v.genScoped hSF R).pre).1
   have hxT : ctorAt R.g t j ∈ R.g.ctors.getD t [] := by
     unfold ctorAt genCtorAt
     rw [genClsOf_idRd hts, List.getD_eq_getElem?_getD (l := R.g.ctors.getD t []) (i := j),
       List.getElem?_eq_getElem hj]
     exact List.getElem_mem hj
   have htyF : Expr.fvarsBelow R.g.pre.length (ctorAt R.g t j).tyD :=
-    ConLeche.Expr.fvarsBelow_mono (by omega) (S.genScoped.tyD t _ hxT).1.fvarsBelow
+    ConLeche.Expr.fvarsBelow_mono (by omega) ((v.genScoped hSF R).tyD t _ hxT).1.fvarsBelow
   have hxl : (xs0 R.g ps).length = R.g.pre.length := by simp [xs0, hps, hpre]
   obtain ⟨hcT, hargsT⟩ := getAppArgs_instPisWith (M := M') (φ := φ) (setFs σ₀ 0 (xs0 R.g ps)) _ _
     hD' hdb hsτ' hch
