@@ -3,6 +3,7 @@ module
 public import ConLeche.Unique.Core
 public import ConLeche.Unique.Extend
 public import ConLeche.Unique.RecTy
+public import ConLeche.Unique.Bare
 
 /-!
 # The uniqueness tier (task #643)
