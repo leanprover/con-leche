@@ -146,4 +146,31 @@ theorem streamRecTy_eval {envC : Env} (m : EnvModel V envC) (hoff : OffBase envC
     (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hGf)) hwR hwG
     hTR.2.ne_pt hTG.2.ne_pt⟩
 
+
+/-- **At the generated-recursor stage, every stream recursor's type is the generated one's on
+values**, at any model of the constructors' environment: the stored (generated) constant is the
+record's at the generated type, and both types have one value at every level assignment. -/
+theorem genStage_recTy_eval {envC : Env} (m : EnvModel V envC) (hoff : OffBase envC m.M)
+    {p : BlockShape} {nestedBit : Bool} {params : List Expr} {tbl : List ConLeche.NestCtorNf}
+    {rd : ConLeche.ClassRead} {Ms₀ : List ConLeche.TargetMajor} {block : List ConstantInfo}
+    {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
+    (R : ConLeche.GenStageRun .verified (mkFEnv envC) p nestedBit params tbl rd Ms₀ block out)
+    {i : Nat} {rc : RecShape} (hi : p.recs[i]? = some rc) :
+    ∃ c cvG, rd.recCls[i]? = some c ∧ R.cvGs[i]? = some cvG ∧
+      Nonempty (ConLeche.ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) ∧
+      ConLeche.classConstOk (pureOps .verified) (mkFEnv envC) cvG = .ok () ∧
+      cvG.name = rc.cvR.name ∧ cvG.levelParams = rc.cvR.levelParams ∧
+      ∀ φ : Name → Nat, WellDenotedTy m.M φ σ₀ ρ₀ rc.cvR.type ∧
+        WellDenotedTy m.M φ σ₀ ρ₀ cvG.type ∧
+        eval m.M φ σ₀ ρ₀ rc.cvR.type = eval m.M φ σ₀ ρ₀ cvG.type := by
+  obtain ⟨hcvs, hchk⟩ := classStreamRecs_checked R.hcvRis
+  have hcv : R.cvRis[i]? = some rc.cvR := by rw [hcvs, List.getElem?_map, hi]; rfl
+  obtain ⟨c, cvG, hc, hG, ⟨T⟩, hd⟩ := classRecTysOk_defeq R.hcvGs i rc rc.cvR hi hcv
+  obtain ⟨a, b, c', hR⟩ := hchk rc (List.mem_of_getElem? hi)
+  have hok : ConLeche.classConstOk (pureOps .verified) (mkFEnv envC) cvG = .ok () := T.hcv
+  have hd' : ConLeche.isDefEqCore .verified false envC 0 rc.cvR.type cvG.type = .ok true := hd
+  have hcvG := T.hcvG
+  refine ⟨c, cvG, hc, hG, ⟨T⟩, hok, by rw [hcvG], by rw [hcvG], fun φ => ?_⟩
+  exact streamRecTy_eval m hoff hR hok hd' φ
+
 end ConLeche.Unique

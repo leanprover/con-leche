@@ -179,4 +179,23 @@ theorem bareRecs_leaves {envC : Env} {q : BlockShape}
   simp only [withRecs, hno, ↓reduceIte]
   exact hoffC n hC
 
+/-- **A stream rule's right-hand side is the generated one's on values**, at any model of the
+comparison environment (`streamRecsCheck`: equal, or `ruleAgree`, read by `storedRhs_sem`). -/
+theorem streamRhs_eval {envB : Env} (mB : EnvModel V envB) (hoffB : OffBase envB mB.M)
+    {recs : List ConLeche.RecShape} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) (ConLeche.pureOps .verified)
+      (ConLeche.mkFEnv envB) recs out = .ok ())
+    {j : Nat} {rc : ConLeche.RecShape} {g : ConstantVal × TargetMajor × List Expr}
+    (hr : recs[j]? = some rc) (hg : out[j]? = some g)
+    {i : Nat} {r : ConLeche.RecRule} {gi : Expr} (hri : rc.rules[i]? = some r)
+    (hgi : g.2.2[i]? = some gi) (hgb : gi.looseBVarsBounded 0 = true) (φ : Name → Nat) :
+    eval mB.M φ σ₀ ρ₀ r.rhs = eval mB.M φ σ₀ ρ₀ gi := by
+  obtain ⟨-, hall⟩ := ConLeche.streamRecsCheck_inv hS
+  obtain ⟨-, -, hcmp⟩ := ConLeche.streamRecCheck_inv (hall j rc g hr hg)
+  obtain ⟨-, hrules⟩ := ConLeche.streamRecCompare_inv hcmp
+  obtain ⟨-, hallr⟩ := ConLeche.streamRulesCheck_inv hrules
+  rcases (hallr i r gi hri hgi).2 with heq | hag
+  · rw [heq]
+  · exact (storedRhs_sem mB hoffB hag hgb φ).2
+
 end ConLeche.Unique
