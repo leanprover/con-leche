@@ -16,6 +16,7 @@ public import ConLeche.Unique.IotaRun
 public import ConLeche.Unique.IotaIdx
 public import ConLeche.Unique.ElimRun
 public import ConLeche.Unique.LayoutRun
+public import ConLeche.Unique.Plain
 
 /-!
 # The uniqueness tier (task #643)
