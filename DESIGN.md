@@ -127829,3 +127829,8 @@ Handover item 1 is thereby half done (the type half); the rule half remains
 with `M'`, the rhs's `constsResolve` there, and `hgb`).
 
 Lines so far: Core 264, Extend 210, RecTy 197, Bare 201 (872).
+
+Gates at 782f3d2f1: `lake build` exit 0, warning-free; `tests/layering.sh` 0; `tests/shake.sh` 0
+after adding `ConLeche/Unique.lean` to the planner's umbrellas (no census rows) and recording
+`RecTy`'s two measured public imports.  `lake test` and the full `tests/arena.sh` not yet run on
+this lane (end-of-task gates).
