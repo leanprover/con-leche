@@ -336,34 +336,36 @@ def blockRecLpsOk (p : BlockShape) : Bool :=
     if p.large then rc.cvR.levelParams == p.elim :: p.lps
     else rc.cvR.levelParams == p.lps
 
-/-- **The recursor names, as a SET** ("no red tutorial tests — a
-simple recursor-NAME conformance check").  A block's recursors must
-carry exactly the names official generates for it, `T_m.rec` at every
-member, each once — as a SET: WHICH recursor carries which name is
-not checked here, and never is, because a recursor is assigned to its
-member by its MAJOR premise (`RecShape.tgt`) and by nothing else.
+/-- **One recursor per member, under the member's name** ("no red
+tutorial tests — a simple recursor-NAME conformance check").  The
+recursors whose major is a member (`own`, by `RecShape.tgt`) are `k`,
+and every member `T_m` has a recursor named `T_m.rec` among them whose
+major is `T_m`: official generates each member's recursor and compares
+the stream's `T_m.rec` with it, so a recursor under another member's
+name, a second eliminator of one member, or a member without one is
+rejected.  By counting, the `own` recursors are exactly these `k`
+(distinct majors), so their names are the set `{T_m.rec}`.
 
-The member names are pairwise distinct (each former passed
-`checkConstantVal` in the environment the previous ones were consed
-into), so mutual containment at equal length is set equality and a
-repeated recursor name cannot slip through: a duplicate leaves some
-`T_m.rec` unmatched.
-
-This check is a pure accept-shrinker — the verified route and the
-model never read a recursor's name — and it is what keeps a stream
-from declaring a second eliminator on one member, or an eliminator
-under a name the stream's own definitions then use for something
-else. -/
-def blockRecNameSetOk (p : BlockShape) : Bool :=
-  let want := p.members.map fun ms => ms.cvT.name.str "rec"
-  let got := p.recs.map fun rc => rc.cvR.name
-  got.length == want.length &&
-    want.all (fun n => got.contains n) && got.all (fun n => want.contains n)
+`none` when the check passes, else the plain message. -/
+def blockRecOwnError? (p : BlockShape) : Option String :=
+  let own := p.recs.filter fun rc => rc.tgt < p.k
+  if own.length != p.k then
+    some s!"the block's recursors eliminate its {p.k} inductive types {own.length} times; \
+      each needs exactly one recursor"
+  else
+    (List.range p.k).findSome? fun m =>
+      let T := p.memberNames.getD m .anonymous
+      match own.find? (·.cvR.name == T.str "rec") with
+      | none => some s!"the block has no recursor {T.str "rec"}"
+      | some rc =>
+        if rc.tgt == m then none
+        else some s!"the recursor {T.str "rec"} eliminates \
+          {p.memberNames.getD rc.tgt .anonymous}, not {T}"
 
 /-- **No recursor takes a name the environment's own guards look up**
 (`reservedRecName`, `ConLeche/Kernel/CoreDefs.lean`): a basis pin, a
 literal-guard slot or a certified `Nat` operation.  Implied by
-`blockRecNameSetOk` for every block a reasonable stream writes — the
+`blockRecOwnError?` for every block a reasonable stream writes — the
 guards' names do not end in `rec` — but checked in its own right,
 because it is the fact the MODEL consumes (the literal guards are
 congruent across the recursors' cons) and nothing about it should

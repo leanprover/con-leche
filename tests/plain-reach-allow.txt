@@ -475,7 +475,7 @@ ConLeche.blockCounts.recCountsError  # ConLeche.Kernel.Inductives.BlockShape
 ConLeche.blockGroups  # ConLeche.Kernel.Inductives.BlockShape
 ConLeche.blockMemberCounts  # ConLeche.Kernel.Inductives.BlockShape
 ConLeche.blockRecLpsOk  # ConLeche.Kernel.Inductives.BlockShape
-ConLeche.blockRecNameSetOk  # ConLeche.Kernel.Inductives.BlockShape
+ConLeche.blockRecOwnError?  # ConLeche.Kernel.Inductives.BlockShape
 ConLeche.blockRecNamesUnreserved  # ConLeche.Kernel.Inductives.BlockShape
 ConLeche.blockSplit  # ConLeche.Kernel.Inductives.BlockShape
 ConLeche.blockSplitCtors  # ConLeche.Kernel.Inductives.BlockShape

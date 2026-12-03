@@ -330,9 +330,9 @@ def targetMajorPins (ops : CheckerOps m) (fe : FEnv) (rP : Nat) (M : TargetMajor
 /-! ## The recursor records' pins -/
 
 /-- **The recursor records' pins** (at any major).
-The level parameters and the reserved names; the NAMES: the
-recursors whose major is a member carry the set `{T_m.rec}`, one per
-member (their majors distinct); the others (a
+The level parameters and the reserved names; the NAMES: every
+member `T_m` has one recursor, named `T_m.rec`, whose major is `T_m`
+(`blockRecOwnError?`); the others (a
 nested block's auxiliaries) carry pairwise
 distinct names `T_0.rec_1 … T_0.rec_n` (official's naming, as a set).
 The block's constructors in the stream's order are the members' in
@@ -344,17 +344,10 @@ def targetRecPins (p : BlockShape) (block : List ConstantInfo) : m Unit := do
   unless blockRecNamesUnreserved p do
     throw (.invalid "target rec: a recursor is named for a literal guard's slot or a certified \
       Nat operation")
-  let own := p.recs.filter fun rc => rc.tgt < p.k
   let aux := p.recs.filter fun rc => !(rc.tgt < p.k)
-  unless blockRecNameSetOk { p with recs := own } do
-    throw (.invalid "target rec: the block's recursor names are not the generated ones \
-      (one T.rec per member)")
-  -- one recursor per member: the block's own recursors eliminate distinct members
-  -- (official compares each `T_m.rec` with member `m`'s generated recursor, so a stream
-  -- whose two recursors eliminate one member is rejected there; with the name set's count,
-  -- every member has its recursor)
-  unless (own.map (·.tgt)).Nodup do
-    throw (.invalid "target rec: two of the block's recursors eliminate the same member")
+  match blockRecOwnError? p with
+  | some e => throw (.invalid s!"target rec: {e}")
+  | none => pure ()
   let n0 := (p.memberNames.head?).getD .anonymous
   let wantAux := (List.range aux.length).map fun i => n0.str s!"rec_{i + 1}"
   let gotAux := aux.map (·.cvR.name)
@@ -363,7 +356,7 @@ def targetRecPins (p : BlockShape) (block : List ConstantInfo) : m Unit := do
     throw (.invalid "target rec: the block's auxiliary recursor names are not the generated \
       ones (T.rec_1 … T.rec_n)")
   -- the family's names are distinct (official: a duplicate declaration).
-  -- Implied by the two name sets above (the generated names are
+  -- Implied by the two name checks above (the generated names are
   -- distinct); stated here because the install conses the family one
   -- name at a time
   unless (p.recs.map (·.cvR.name)).Nodup do

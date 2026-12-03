@@ -225,8 +225,9 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   outFamily : ∀ (c : Nat) (M : TargetMajor), s.g.cls[c]? = some M → M.member = none →
     ∃ cv caps, (s.env₁ env).find? M.ind = some (.indInfo cv caps) ∧
       M.lvls.length = cv.levelParams.length
-  /-- one recursor per member: the members the stream's recursors eliminate cover the block -/
-  recOwn : ∀ t, t < s.p.k → ∃ rc ∈ s.p.recs, rc.tgt = t
+  /-- one recursor per member: member `T` is eliminated by a stream recursor named `T.rec` -/
+  recOwn : ∀ t, t < s.p.k → ∃ rc ∈ s.p.recs, rc.tgt = t ∧
+    rc.cvR.name = (s.p.memberNames.getD t .anonymous).str "rec"
   /-- one class per member -/
   memberCov : ∀ t, t < s.p.k → (s.g.cls.filter (·.member == some t)).length = 1
   /-- the elimination: at least one member, and the motive's level the block's elimination
@@ -374,7 +375,7 @@ theorem SpecWF.memberRec {env : Env} {s : BlockSpec} (h : SpecWF env s) {c t : N
   have ht : t < s.p.k := by
     obtain ⟨ms, hms, -⟩ := h.memberCls c t hm
     exact (List.getElem?_eq_some_iff.mp hms).1
-  obtain ⟨rc, hrc, htgt⟩ := h.recOwn t ht
+  obtain ⟨rc, hrc, htgt, -⟩ := h.recOwn t ht
   obtain ⟨i, hi⟩ := List.getElem?_of_mem hrc
   obtain ⟨c', gty, hc', -, hcv, htg, -⟩ := h.recTy i rc hi
   have hil : i < s.cvGs.length := (List.getElem?_eq_some_iff.mp hcv).1
@@ -411,6 +412,27 @@ theorem SpecWF.reachedRec {env : Env} {s : BlockSpec} (h : SpecWF env s) {t : Na
     obtain ⟨n, hn⟩ := List.getElem?_of_mem hx
     obtain ⟨rhs, -, hrule, -⟩ := hall n x hn
     exact classGenRule_recOf hrule hj hk
+
+/-- **The recursor the generated rules call at a class** (`classRecOf`): a stream recursor `r` at
+that class, under that name, with its generated type and generated row. -/
+theorem SpecWF.recCall {env : Env} {s : BlockSpec} (h : SpecWF env s) {t : Nat} {n : Name}
+    (hn : classRecOf s.recCls s.cvGs t = some n) :
+    ∃ (r : Nat) (rc : RecShape) (gty : Expr), s.recCls[r]? = some t ∧ s.p.recs[r]? = some rc ∧
+      rc.cvR.name = n ∧
+      classGenRecTy s.g t = some gty ∧ s.cvGs[r]? = some { rc.cvR with type := gty } ∧
+      ∃ rhss, s.out[r]? = some ({ rc.cvR with type := gty }, s.g.cls.getD t default, rhss) := by
+  unfold classRecOf at hn
+  obtain ⟨r, hr, he⟩ := Option.map_eq_some_iff.mp hn
+  have hrl : r < s.cvGs.length := List.mem_range.mp (List.mem_of_find?_eq_some hr)
+  have hrt : s.recCls.getD r 0 = t := by simpa using List.find?_some hr
+  have hil : r < s.p.recs.length := h.recsLen ▸ hrl
+  obtain ⟨c, gty, hc, hgty, hcv, -⟩ := h.recTy r _ (List.getElem?_eq_getElem hil)
+  rw [List.getD_eq_getElem?_getD, hc, Option.getD_some] at hrt
+  subst hrt
+  obtain ⟨rhss, ho, -⟩ := h.outAt r c _ hc hcv
+  refine ⟨r, _, gty, hc, List.getElem?_eq_getElem hil, ?_, hgty, hcv, rhss, ho⟩
+  rw [← he, List.getD_eq_getElem?_getD, hcv]
+  rfl
 
 /-! ## The recursor stage's comparisons, kept (moved from `Unique/RecTy`, task #643) -/
 

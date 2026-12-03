@@ -756,8 +756,7 @@
 #                     `Nat'.not_rec`: official generates only `Nat'.rec`
 #                     and its replay rejects with "No such recursor".
 #                     The uniform route rejects it for the same reason
-#                     (`blockRecNameSetOk`, the conformance ruling of
-#                     2026-09-21).
+#                     (`blockRecOwnError?`: no recursor `Nat'.rec`).
 #   ind_stub_reclps:  the block intact, its recursor record's level
 #                     parameters `[u, u]` — neither the block's own (the
 #                     small eliminator) nor a fresh one in front (the
@@ -2076,10 +2075,11 @@
 # assigned to its member by its MAJOR, never by its name; and one
 # elimination level per family) — as REVISED the same day ("no red
 # tutorial tests"): the recursor NAMES, as a SET, must be the ones
-# official generates, `{T_m.rec | m a member}`, which the recursor
-# stage checks (`blockRecNameSetOk`) without ever asking which
-# recursor carries which name.  As above, none of the five is
-# exporter-producible.
+# official generates, `{T_m.rec | m a member}`.  Since task #646 the
+# recursor stage checks more (`blockRecOwnError?`): each member `T` has
+# the recursor `T.rec`, and it eliminates `T` (official compares
+# `T.rec` with `T`'s generated recursor).  As above, none of the five
+# is exporter-producible.
 #
 # a SECOND recursor on `Nat'`, `Nat'.rec2`, shaped like `casesOn` (its
 # `succ` minor has no `n_ih` premise and its rule makes no recursive
@@ -3367,10 +3367,17 @@
 1 rec_record_ctor_numparams_bad.ndjson
 # rec_record_dup_target_bad (same script, task #646): `ZA.rec` a copy of
 # `ZB.rec`, so both recursors eliminate `ZB` and `ZA` has none.  The name
-# set alone let it through (accepted before #646); the own recursors'
-# majors are now checked distinct.  Official 1 (compares `ZA.rec` with
-# ZA's generated recursor; inferred, not run), target 1.
+# set alone let it through (accepted before #646); each member `T` must
+# now have the recursor `T.rec` eliminating `T` (`blockRecOwnError?`).
+# Official 1 (compares `ZA.rec` with ZA's generated recursor; inferred,
+# not run), target 1.
 1 rec_record_dup_target_bad.ndjson
+# rec_record_swap_bad (same script, task #646): the two recursor records
+# swap names, so `ZA.rec` eliminates `ZB` and `ZB.rec` eliminates `ZA`.
+# Accepted before (the name set matched, the majors distinct); now "the
+# recursor ZA.rec eliminates ZB, not ZA".  Official 1 (compares `ZA.rec`
+# with ZA's generated recursor; inferred, not run), target 1.
+1 rec_record_swap_bad.ndjson
 # rec_nested_container_params: block `T` with one parameter nested through
 # the two-parameter container `P2`, whose auxiliary recursor's rule fires
 # in two `rfl`s; the firing data come off the record without looking `P2`

@@ -21,6 +21,10 @@ inferred from ind_rec_k_bad, not run.
       `ZA.rec` is a second copy of `ZB.rec` (type and rules): both recursors
       eliminate `ZB`, `ZA` has none.  Official compares `ZA.rec` with ZA's
       generated recursor and rejects (task #646; accepted before).
+  rec_record_swap_bad           <- ind_mutual_zero_ctor
+      the two recursor records swap names: `ZA.rec` eliminates `ZB` and
+      `ZB.rec` eliminates `ZA`.  Official compares `ZA.rec` with ZA's
+      generated recursor and rejects (task #646; accepted before).
 
 Usage: scripts/mk_rec_record_fixtures.py   (reads and writes under tests/e2e/)
 """
@@ -88,3 +92,10 @@ za = [r for r in b["recs"] if r["rules"]][0]
 za["type"] = zb["type"]
 za["rules"] = []
 dump("rec_record_dup_target_bad", out)
+
+recs = load("ind_mutual_zero_ctor")
+out = copy.deepcopy(recs)
+b = last_with(out, lambda i: len(i["recs"]) == 2)
+r0, r1 = b["recs"]
+r0["name"], r1["name"] = r1["name"], r0["name"]
+dump("rec_record_swap_bad", out)

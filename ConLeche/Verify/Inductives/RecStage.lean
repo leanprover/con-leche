@@ -73,13 +73,14 @@ end RuleOutOk
   (List.range (p.recs.filter fun rc => !(rc.tgt < p.k)).length).map fun i =>
     ((p.memberNames.head?).getD .anonymous).str s!"rec_{i + 1}"
 
-/-- **The recursor records' pins at a block with auxiliary recursors**:
-the name set is pinned at the MEMBER-targeting records
-(`rc.tgt < k`) only — what `targetRecPins` checks at every block. -/
+/-- **The recursor records' pins**: one recursor per member, under its
+member's name (`blockRecOwnError?`), and the auxiliary records' name set
+— what `targetRecPins` checks at every block. -/
 structure RecPinsF (p : BlockShape) : Prop where
   lps : blockRecLpsOk p = true
   unreserved : blockRecNamesUnreserved p = true
-  nameSet : blockRecNameSetOk { p with recs := p.recs.filter fun rc => rc.tgt < p.k } = true
+  /-- every member `T_m` has a recursor `T_m.rec` eliminating it, and no other -/
+  own : blockRecOwnError? p = none
   /-- the auxiliary records' names are the generated `T_0.rec_1 … T_0.rec_n`,
   as a set (`targetRecPins`' fourth check) -/
   auxNames : ((recAuxGot p).length == (recAuxWant p).length &&
@@ -370,16 +371,14 @@ theorem targetRecPins_inv {q : BlockShape}
   case neg => simp only [h1] at h; exact nomatch h
   by_cases h2 : blockRecNamesUnreserved q = true
   case neg => simp only [h1, h2] at h; exact nomatch h
-  by_cases h3 : blockRecNameSetOk { q with recs := q.recs.filter fun rc => rc.tgt < q.k } = true
-  case neg => simp only [h1, h2, h3] at h; exact nomatch h
-  by_cases h3' : ((q.recs.filter fun rc => rc.tgt < q.k).map (·.tgt)).Nodup
-  case neg => simp only [h1, h2, h3, h3'] at h; exact nomatch h
+  cases h3 : blockRecOwnError? q
+  case some => simp only [h1, h2, h3] at h; exact nomatch h
   by_cases h4 : ((recAuxGot q).length == (recAuxWant q).length &&
       (recAuxWant q).all ((recAuxGot q).contains ·) &&
       (recAuxGot q).all ((recAuxWant q).contains ·)) = true
   case neg =>
     simp only [recAuxGot, recAuxWant] at h4
-    simp only [h1, h2, h3, h3', h4] at h; exact nomatch h
+    simp only [h1, h2, h3, h4] at h; exact nomatch h
   exact ⟨h1, h2, h3, h4⟩
 
 /-- Recursor `i`'s record readings. -/

@@ -403,9 +403,7 @@ theorem genRecCheckC_names (mode : CheckMode) (fe : FEnv)
     case neg => rw [ite_eq_right h2]; exact Yields.ofThrow
     rw [ite_eq_left h2]
     split
-    case isFalse => exact Yields.ofThrow
-    split
-    case isFalse => exact Yields.ofThrow
+    · exact Yields.ofThrow
     split
     case isFalse => exact Yields.ofThrow
     by_cases h5 : (p.recs.map (·.cvR.name)).Nodup

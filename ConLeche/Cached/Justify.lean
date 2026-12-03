@@ -147,7 +147,7 @@ def solutionOf (justify : Option Env) (ds : Array Declaration) : Option Solution
 
 /-- **What the justification follows from a constant**: its laws' names (`NeedsSt.const`), a
 type former's constructors and its block's recursors (`T.rec` at every member, the names
-`blockRecNameSetOk` gives them), the names of its projection table, and its record's mates
+`blockRecOwnError?` gives them), the names of its projection table, and its record's mates
 (`recordMates`).  So a block is shared whole or not at all. -/
 def entryNeeds (mates : Std.HashMap Name (Array Name)) (findT : Name → Option ProjTable)
     (ci : ConstantInfo) : Array Name :=
