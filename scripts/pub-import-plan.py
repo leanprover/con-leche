@@ -534,6 +534,11 @@ FALLBACK = {
     # MEASURED by demoting each (unknown identifier, `RecTy.lean:45` and `:125`).
     ('ConLeche.Unique.RecTy', 'ConLeche.Verify.Inductives.GenRecRun'),
     ('ConLeche.Unique.RecTy', 'ConLeche.Model.Install'),
+    # task #643: `Unique/Run`'s public statements name `SetTheory`/`RunView`
+    # (View) and `ClassOutParams` (TargetAuxFire); MEASURED by demoting each
+    # (unknown identifier, `Run.lean:33` and `:135`).
+    ('ConLeche.Unique.Run', 'ConLeche.Unique.View'),
+    ('ConLeche.Unique.Run', 'ConLeche.Verify.Inductives.TargetAuxFire'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
     # identifier, `Complete/PosDerivComplete.lean:57`).

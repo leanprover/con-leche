@@ -1,9 +1,9 @@
 module
 
-public import ConLeche.Unique.Bare
-public import ConLeche.Unique.RecTy
+import ConLeche.Unique.Bare
+import ConLeche.Unique.RecTy
 public import ConLeche.Unique.View
-public import ConLeche.Unique.Extend
+import ConLeche.Unique.Extend
 public import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Model.Capstone
 import ConLeche.Model.Inductives.GenRecTyping
