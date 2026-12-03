@@ -566,6 +566,11 @@ FALLBACK = {
     # task #646: `IsType`/`RecTyOk`/`RuleOk`'s exposed bodies name the rules tier's relations;
     # demoted, unknown identifier `Rules.Infer` (`BlockSpec.lean:81`)
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Rules.Rel'),
+    # task #646: `Verify/Inductives/BlockAccept`'s own statements name `RunView` and
+    # `IsType`/`ConstOk`; MEASURED by demoting each (unknown identifier, `BlockAccept.lean:123`
+    # and `:36`)
+    ('ConLeche.Verify.Inductives.BlockAccept', 'ConLeche.Verify.Inductives.BlockRunView'),
+    ('ConLeche.Verify.Inductives.BlockAccept', 'ConLeche.Verify.Inductives.BlockSpec'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
     # identifier, `Complete/PosDerivComplete.lean:57`).

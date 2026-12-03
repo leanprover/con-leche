@@ -7,6 +7,9 @@ import ConLeche.Verify.Rules.Bridge
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.CheckerF
 import ConLeche.Verify.Extend.Inversions
+import ConLeche.Semantics.Inductives.BlockConsFind
+import ConLeche.Verify.Inductives.BlockShapeInv
+import ConLeche.Verify.ExceptBind
 
 public section
 
@@ -81,6 +84,38 @@ theorem StreamRecOk.of_run {env : Env} {rc : RecShape} {o : ConstantVal × Targe
   obtain ⟨h1, h2⟩ := hsh j r c hr hc
   obtain ⟨h3, h4⟩ := hall j r gr hr hg
   exact ⟨h1, h2, h3, RuleOk.of_run h4⟩
+
+/-- A consed group's constructor is stored as such, under the group's name. -/
+theorem consSumCtors_find?_mem {nP : Nat} {T : Name} :
+    ∀ {cs : List (ConstantVal × Nat)} {env : Env} {c : ConstantVal × Nat},
+      (cs.map (·.1.name)).Nodup → c ∈ cs →
+      (consSumCtors nP T cs env).find? c.1.name = some (.ctorInfo c.1 nP c.2 T)
+  | [], _, _, _, hc => nomatch hc
+  | c₀ :: cs, env, c, hnd, hc => by
+    simp only [consSumCtors]
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    rcases List.mem_cons.mp hc with rfl | hc
+    · rw [Semantics.consSumCtors_find?_of_not_mem hnd.1]
+      exact Env.find?_cons_self _ _
+    · exact consSumCtors_find?_mem hnd.2 hc
+
+/-- A consed block's constructor is stored as such, under its group's name. -/
+theorem consBlockCtors_find?_mem {nP : Nat} :
+    ∀ {groups : List (Name × List (ConstantVal × Nat))} {env : Env}
+      {g : Name × List (ConstantVal × Nat)} {c : ConstantVal × Nat},
+      ((groups.map (·.2)).flatten.map (·.1.name)).Nodup → g ∈ groups → c ∈ g.2 →
+      (consBlockCtors nP groups env).find? c.1.name = some (.ctorInfo c.1 nP c.2 g.1)
+  | [], _, _, _, _, hg, _ => nomatch hg
+  | (T, cl) :: rest, env, g, c, hnd, hg, hc => by
+    simp only [consBlockCtors]
+    simp only [List.map_cons, List.flatten_cons, List.map_append, List.nodup_append] at hnd
+    rcases List.mem_cons.mp hg with rfl | hg
+    · rw [Semantics.consBlockCtors_find?_of_ne, consSumCtors_find?_mem hnd.1 hc]
+      intro g' hg' hn
+      obtain ⟨x, hx, hxn⟩ := List.mem_map.mp hn
+      exact hnd.2.2 _ (List.mem_map_of_mem hc) _
+        (List.mem_map.mpr ⟨x, List.mem_flatten.mpr ⟨g'.2, List.mem_map_of_mem hg', hx⟩, hxn⟩) rfl
+    · exact consBlockCtors_find?_mem hnd.2.1 hg hc
 
 variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 
@@ -158,12 +193,33 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       wf₁ := hE ▸ wf₁
       wfC := hC ▸ wfC
       ctor := ?_
+      ctorFind := ?_
+      outAt := ?_
       gnP := rfl
       recsLen := hlenG
       recTy := ?_
       recChecked := ?_
       genScoped := hg
       memberCls := genRun_memberMajor R hg
+      memberCov := fun t ht => by
+        have hmap : R.stage.Ms.map (·.member) = R.Ms₀.map (·.member) := by
+          obtain ⟨hlen, hall⟩ := classesNfs_run R.stage.hMs
+          apply List.ext_getElem?
+          intro i
+          simp only [List.getElem?_map]
+          cases h0 : R.Ms₀[i]? with
+          | none =>
+            have : R.stage.Ms[i]? = none := by
+              rw [List.getElem?_eq_none_iff] at h0 ⊢; omega
+            rw [this]
+          | some M₀ =>
+            obtain ⟨nfs, h1, -⟩ := hall i M₀ h0
+            rw [h1]; rfl
+        have key : ∀ l : List TargetMajor,
+            (l.filter (·.member == some t)).length = (l.map (·.member)).countP (· == some t) :=
+          fun l => by rw [List.countP_map, ← List.countP_eq_length_filter]; rfl
+        show (R.stage.Ms.filter _).length = 1
+        rw [key, hmap, ← key]; exact R.hone t ht
       hk := R.stage.hk
       elim := rfl
       minors := R.stage.hminors
@@ -190,6 +246,14 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     show ConstOk ((v.spec R).env₁ env) _ ∧ _
     rw [hE]
     exact ⟨ConstOk.of_check hchkC, bs, es, hst⟩
+  · intro ms hms ct hct
+    show ((v.spec R).envC env).find? _ = _
+    rw [hC]
+    refine consBlockCtors_find?_mem (g := (ms.cvT.name, ms.ctors)) ?_
+      (List.mem_map_of_mem (f := fun ms : MemberShape => (ms.cvT.name, ms.ctors)) hms) hct
+    have : (v.p₁.ctorGroups.map (·.2)).flatten = v.p₁.allCtors := by
+      simp only [BlockShape.ctorGroups, BlockShape.allCtors, List.map_map]; rfl
+    rw [this, hac]; exact v.hndC
   · intro i rc hi
     change v.p₁.recs[i]? = some rc at hi
     have hcv : (v.p₁.recs.map (·.cvR))[i]? = some rc.cvR := by
@@ -200,6 +264,14 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     refine ⟨c, gty, hc, hgty, hg, htgt, hrP, hmI, ?_, ?_⟩
     · rw [hC]; exact ConstOk.of_classConstOk hcv
     · rw [hC]; exact Rules.isDefEqCore_bridge hdq
+  · intro i c cvG hc hcv
+    obtain ⟨-, hall⟩ := classRecsRulesOk_run R.stage.hrules
+    obtain ⟨rhss, hout, hrs⟩ := hall i cvG c hcv hc
+    obtain ⟨hlen, hall'⟩ := classRulesOk_run hrs
+    refine ⟨rhss, hout, hlen, fun j x hx => ?_⟩
+    obtain ⟨gen, rhs, hr, hgen, ⟨T⟩⟩ := hall' j x hx
+    obtain rfl := T.hout
+    exact ⟨rhs, hr, hgen, T.hbv, T.hfv⟩
   · intro rc hrc
     obtain ⟨a, b, c, h⟩ := hchk rc hrc
     rw [hC]; exact ConstOk.of_check h
@@ -222,5 +294,48 @@ theorem accept {nPd : Nat} (hdp : readBlock nPd block = .ok p₀)
   · show v.p₁.allCtors = _
     simp only [BlockShape.allCtors, hm]
     exact v.hpall
+
+/-- **The acceptance theorem, at the declaration step**: an inductive declaration the checker
+accepts (`checkDecl`; its block unreserved, over an environment with the fold's stored facts) is
+recognised as a block `p₀` with a well-formed spec whose parameters and stream records are
+`p₀`'s, installed as `env₂`, and the recursors' ι equations read off their own types at the
+installed environment (`blockReadsOk`). -/
+theorem acceptDecl {pins : List NatOpPinSet} {nPd : Nat}
+    (h : checkDecl .verified (pureOps .verified) pins env (.indDecl block nPd) = .ok env₂)
+    (hres : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
+    (hS : Verify.StoredFacts env) :
+    ∃ p₀, readBlock nPd block = .ok p₀ ∧ blockReadsOk env₂.find? p₀ = .ok () ∧
+      ∃ s : BlockSpec, SpecWF env s ∧ s.p.nP = p₀.nP ∧ s.p.recs = p₀.recs ∧
+        s.p.allCtors = p₀.allCtors ∧ ∃ Q, env₂ = s.installed env Q := by
+  unfold checkDecl at h
+  obtain ⟨env₃, hk, h⟩ := exceptBind_ok h
+  have h32 : env₃ = env₂ := by
+    revert h
+    cases basisNamesOk (.indDecl block nPd) <;>
+      simp [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+  subst h32
+  simp only [checkDeclKind] at hk
+  by_cases hok : indParamsOk nPd block = true
+  · rw [ite_eq_left hok] at hk
+    revert hk
+    cases hdf : readBlock nPd block with
+    | error e => intro hk; exact nomatch hk
+    | ok p =>
+      intro hk
+      cases hcb : checkBlock (pureOps .verified) env block p with
+      | error e =>
+        simp only [hcb, bind, Except.bind] at hk
+        exact nomatch hk
+      | ok env' =>
+        simp only [hcb, bind, Except.bind] at hk
+        cases hb : blockReadsOk env'.find? p with
+        | error e => simp only [hb] at hk; exact nomatch hk
+        | ok u =>
+          simp only [hb, pure, Except.pure, Except.ok.injEq] at hk
+          subst hk
+          refine ⟨p, rfl, by cases u; exact hb, ?_⟩
+          exact accept hdf hres (Semantics.blockRun_of (readBlock_declared hdf) hcb) hS
+  · rw [ite_eq_right hok] at hk
+    exact nomatch hk
 
 end ConLeche

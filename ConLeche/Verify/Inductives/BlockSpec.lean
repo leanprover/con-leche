@@ -159,6 +159,9 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
     ∃ bs es, ct.1.type.stripPis (s.p.nP + ct.2)
       = some (bs, Expr.mkAppN (.const ms.cvT.name (s.p.lps.map .param))
           (structPsAt ct.2 s.p.nP ++ es))
+  /-- the constructors' environment stores each constructor as such, under its member -/
+  ctorFind : ∀ ms ∈ s.p.members, ∀ ct ∈ ms.ctors,
+    (s.envC env).find? ct.1.name = some (.ctorInfo ct.1 s.p.nP ct.2 ms.cvT.name)
   /-- the generator reads the block's parameter count -/
   gnP : s.g.nP = s.p.nP
   /-- every stream recursor: its class `c`, its generated constant (the record's name and levels
@@ -173,6 +176,17 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
       rc.rP = s.g.nP + s.g.slots.length ∧ rc.mI = rc.rP + (s.g.cls.getD c default).nIdx ∧
       ConstOk (s.envC env) { rc.cvR with type := gty } ∧
       Rules.DefEq (s.envC env) 0 rc.cvR.type gty
+  /-- the generated family: recursor `i`'s entry is its generated constant at its class, with
+  one generated right-hand side per constructor of the class (`classGenRule` at the
+  recursor's levels), closed -/
+  outAt : ∀ (i c : Nat) (cvG : ConstantVal), s.recCls[i]? = some c → s.cvGs[i]? = some cvG →
+    ∃ rhss, s.out[i]? = some (cvG, s.g.cls.getD c default, rhss) ∧
+      rhss.length = (s.g.ctors.getD c []).length ∧
+      ∀ (j : Nat) (x : ClassCtor), (s.g.ctors.getD c [])[j]? = some x →
+        ∃ rhs, rhss[j]? = some rhs ∧
+          classGenRule s.g (classRecOf s.recCls s.cvGs) (cvG.levelParams.map .param) c x
+            = some rhs ∧
+          rhs.looseBVarsBounded 0 = true ∧ rhs.hasFvar = false
   /-- the stream's recursor records are checked at the constructors' environment -/
   recChecked : ∀ rc ∈ s.p.recs, ConstOk (s.envC env) rc.cvR
   /-- the generator's inputs are scoped (parameters, class data, walked and declared telescopes,
@@ -187,6 +201,8 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
          member := some t, nfs := (s.g.cls.getD cls default).nfs, pfvs := s.g.params } :
         TargetMajor) ∧
       s.g.formerTys.getD cls default = ms.cvT.type
+  /-- one class per member -/
+  memberCov : ∀ t, t < s.p.k → (s.g.cls.filter (·.member == some t)).length = 1
   /-- the elimination: at least one member, and the motive's level the block's elimination
   level (large only where official allows it) -/
   hk : 0 < s.p.k
@@ -201,6 +217,59 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
     s.p.recs[i]? = some rc → s.out[i]? = some o → rc.isK = recKExpected s.p o.2.1
   recs : ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
     s.p.recs[i]? = some rc → s.out[i]? = some o → StreamRecOk (s.envR env) rc o
+
+/-! ## Consequences -/
+
+/-- **The installed environment stores each constructor as such**, under its member (the
+recursors' names are fresh at the constructors' environment; the tables store no constant). -/
+theorem SpecWF.ctorFind_installed {env : Env} {s : BlockSpec} (h : SpecWF env s)
+    (Q : List ProjTable) {ms : MemberShape} {ct : ConstantVal × Nat} (hms : ms ∈ s.p.members)
+    (hct : ct ∈ ms.ctors) :
+    (s.installed env Q).find? ct.1.name = some (.ctorInfo ct.1 s.p.nP ct.2 ms.cvT.name) := by
+  have hC := h.ctorFind ms hms ct hct
+  have hpush : ∀ E : Env, (E.pushDelta [] Q).find? ct.1.name = E.find? ct.1.name := fun E => by
+    simp [Env.pushDelta, Env.find?]
+  rw [BlockSpec.installed, hpush, find?_consBlockRecsT_of_not_mem, hC]
+  intro t ht heq
+  obtain ⟨g, hg, hname, -, -⟩ := mem_streamRecs ht
+  obtain ⟨i, hi⟩ := List.getElem?_of_mem hg
+  have hi' : i < s.p.recs.length := by rw [← h.outLen]; exact (List.getElem?_eq_some_iff.mp hi).1
+  obtain ⟨rc, hrc⟩ : ∃ rc, s.p.recs[i]? = some rc := ⟨_, List.getElem?_eq_getElem hi'⟩
+  obtain ⟨c, gty, hc, -, hcv, -⟩ := h.recTy i rc hrc
+  obtain ⟨rhss, hout, -⟩ := h.outAt i c _ hc hcv
+  rw [hi] at hout
+  cases hout
+  have hfresh := (h.recChecked rc (List.mem_of_getElem? hrc)).fresh
+  rw [← heq, hname] at hC
+  rw [hC] at hfresh
+  exact nomatch hfresh
+
+/-- **The stream rules' right-hand sides are closed** (each is the generated one, closed, or
+checked closed). -/
+theorem SpecWF.rhsClosed {env : Env} {s : BlockSpec} (h : SpecWF env s) :
+    ∀ rc ∈ s.p.recs, ∀ rl ∈ rc.rules, rl.rhs.looseBVarsBounded 0 = true := by
+  intro rc hrc rl hrl
+  obtain ⟨i, hi⟩ := List.getElem?_of_mem hrc
+  obtain ⟨j, hj⟩ := List.getElem?_of_mem hrl
+  obtain ⟨c, gty, hc, -, hcv, -⟩ := h.recTy i rc hi
+  obtain ⟨rhss, hout, hlen, hall⟩ := h.outAt i c _ hc hcv
+  have R := h.recs i rc _ hi hout
+  have hjl : j < rc.rules.length := (List.getElem?_eq_some_iff.mp hj).1
+  have h1 := R.nCtors
+  have h2 := R.nRules
+  obtain ⟨x, hx⟩ : ∃ x, (s.g.cls.getD c default).ctors[j]? = some x :=
+    ⟨_, List.getElem?_eq_getElem (by simp only at h1; omega)⟩
+  obtain ⟨gr, hgr⟩ : ∃ gr, rhss[j]? = some gr :=
+    ⟨_, List.getElem?_eq_getElem (by simp only at h2; omega)⟩
+  obtain ⟨-, -, -, hok⟩ := R.rule j rl x gr hj hx hgr
+  rcases hok with heq | ⟨hcl, -⟩
+  · obtain ⟨xc, hxc⟩ : ∃ xc, (s.g.ctors.getD c [])[j]? = some xc :=
+      ⟨_, List.getElem?_eq_getElem (by rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hgr).1)⟩
+    obtain ⟨rhs, hr, -, hcl, -⟩ := hall j xc hxc
+    rw [hgr] at hr
+    cases hr
+    rw [heq]; exact hcl
+  · exact hcl
 
 /-! ## The recursor stage's comparisons, kept (moved from `Unique/RecTy`, task #643) -/
 

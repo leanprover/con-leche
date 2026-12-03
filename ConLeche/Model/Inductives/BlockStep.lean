@@ -109,18 +109,6 @@ stage has class data and rows. -/
 /-! ## The recursors' conses, as lookups -/
 
 omit [SetTheory V] in
-theorem find?_consBlockRecsT_of_not_mem' {q : BlockShape} {n : Name} :
-    ∀ {m : Nat} {out : List (ConstantVal × TargetMajor × List Expr)} {env : Env},
-      (∀ t ∈ out, t.1.name ≠ n) →
-      (ConLeche.consBlockRecsT q m out env).find? n = env.find? n
-  | _, [], _, _ => rfl
-  | m, t :: out, env, h => by
-    simp only [ConLeche.consBlockRecsT]
-    rw [find?_consBlockRecsT_of_not_mem' (fun t' ht' => h t' (List.mem_cons_of_mem _ ht')),
-      ConLeche.Env.find?_cons]
-    exact ite_eq_right (h t List.mem_cons_self)
-
-omit [SetTheory V] in
 /-- A lookup above the recursors' conses is the one below or a recursor. -/
 theorem find?_consBlockRecsT_cases {q : BlockShape} :
     ∀ {m : Nat} {out : List (ConstantVal × TargetMajor × List Expr)} {env : Env} {n : Name}
@@ -416,7 +404,7 @@ theorem blockInstall (hgen : GenOpen V) :
   have hextS : ∀ n ci, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci →
       (ConLeche.consBlockRecsT p₁ 0 (ConLeche.streamRecs p₁.recs out)
         (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)).find? n = some ci := fun n ci hf => by
-    rw [find?_consBlockRecsT_of_not_mem' (hnot n (by rw [hf]; rfl))]; exact hf
+    rw [find?_consBlockRecsT_of_not_mem (hnot n (by rw [hf]; rfl))]; exact hf
   -- the tables
   have hOff : AgreeOff env₁ p₁.memberNames m.M mC.M :=
     agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds

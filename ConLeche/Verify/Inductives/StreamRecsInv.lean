@@ -124,6 +124,18 @@ theorem streamNestedOk_read {ty : Expr} {mI rP : Nat} {lvls : List Level} {pins 
     | _ => simp [streamNestedOk, hs] at h
 
 
+/-- A name none of the recursors' conses carries reads through them unchanged. -/
+theorem find?_consBlockRecsT_of_not_mem {q : BlockShape} {n : Name} :
+    ∀ {m : Nat} {out : List (ConstantVal × TargetMajor × List Expr)} {env : Env},
+      (∀ t ∈ out, t.1.name ≠ n) →
+      (ConLeche.consBlockRecsT q m out env).find? n = env.find? n
+  | _, [], _, _ => rfl
+  | m, t :: out, env, h => by
+    simp only [ConLeche.consBlockRecsT]
+    rw [find?_consBlockRecsT_of_not_mem (fun t' ht' => h t' (List.mem_cons_of_mem _ ht')),
+      ConLeche.Env.find?_cons]
+    exact ite_eq_right (h t List.mem_cons_self)
+
 /-! ## The stored check, inverted (at an `Except` run) -/
 
 section Inv
