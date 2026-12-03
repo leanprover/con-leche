@@ -156,7 +156,7 @@ theorem fitsS_lvlEq_rev {σ : Nat → V} : ∀ (ds' ds : List Expr) (b' b : Expr
     simp [ConLeche.listRel] at hr
 
 /-- **A plain rule's ι equation, read through its constructor, at a prefix spine and the class's
-fields** (fields' domains equal up to levels): `RuleHolds`' binders over the stream's parts `p'`,
+fields** (a fit of the constructor's field domains is one of the stream's, `hfit`): `RuleHolds`' binders over the stream's parts `p'`,
 whose indices, levels and parameters are the constructor's (`p`, `ruleReadsB_inv`), are fitted by
 a prefix spine `xs` and fields `fs` of the class's constructor telescope `tyD` (the constructor
 type instantiated at closed parameters `ds` whose values are `xs.take cnP`); the equation then
@@ -165,7 +165,10 @@ theorem ruleHolds_ctor (σ : Nat → V) {cv cvj : ConLeche.ConstantVal} {cnP mI 
     {rl : ConLeche.RecRule} {pre : List Expr} {p' p : ConLeche.IotaParts}
     (hp : ConLeche.iotaPartsAt cvj cnP mI rP rl = some p) (hplain : rl.fire = .plain)
     (hidx : p'.idx = p.idx) (hus : p'.us = p.us) (hps : p'.params = p.params)
-    (hfd : ConLeche.listRel Expr.lvlEq p'.fieldDoms p.fieldDoms = true)
+    {xs : List V}
+    (hfit : ∀ (b b' : Expr) (vs : List V),
+      FitsS (evalTele M φ σ₀ p.fieldDoms.length (pushList xs ρ₀) (p.fieldDoms.foldr .forallE b)) vs →
+      FitsS (evalTele M φ σ₀ p'.fieldDoms.length (pushList xs ρ₀) (p'.fieldDoms.foldr .forallE b')) vs)
     (hH : ForallBinders V M φ (pre ++ p'.fieldDoms) ρ₀ fun ρ =>
       eval M φ σ₀ ρ (ConLeche.iotaEqMk cv rP pre rl p').lhs =
         eval M φ σ₀ ρ (ConLeche.iotaEqMk cv rP pre rl p').rhs)
@@ -173,7 +176,7 @@ theorem ruleHolds_ctor (σ : Nat → V) {cv cvj : ConLeche.ConstantVal} {cnP mI 
     (hs : (cvj.type.stripPis (cnP + rl.nfields)).isSome = true)
     {tyD : Expr} {ds : List Expr} (hds : ConLeche.instPisWith ds cvj.type = some tyD)
     (hdb : ∀ a ∈ ds, a.looseBVarsBounded 0 = true) (hrb : rl.rhs.looseBVarsBounded 0 = true)
-    {xs fs : List V} (hxl : xs.length = rP) (B : Expr)
+    {fs : List V} (hxl : xs.length = rP) (B : Expr)
     (hx : FitsS (evalTele M φ σ₀ pre.length ρ₀ (pre.foldr .forallE B)) xs)
     (hdv : ds.map (eval M φ σ ρ₀) = xs.take cnP) (hdl : ds.length = cnP)
     (hfs : FitsS (evalTele M φ σ rl.nfields ρ₀ tyD) fs) :
@@ -201,7 +204,7 @@ theorem ruleHolds_ctor (σ : Nat → V) {cv cvj : ConLeche.ConstantVal} {cnP mI 
     · have := hx.length_eq; simpa using this
     · rw [evalTele_foldr_body pre _ B]; exact hx
     · obtain ⟨-, hl⟩ := stripPis_eq_foldr _ hfdS
-      exact fitsS_lvlEq_rev _ _ B concl hfd (fitsS_len hl.symm hfs)
+      exact hfit concl B fs (fitsS_len hl.symm hfs)
   have hP := forallBinders_apply B _ ρ₀ hH (xs ++ fs) hvf
   have hE := iotaEqMk_eval σ₀ cv rP pre rl p hxl (by omega) hrb (M := M) (φ := φ)
   rw [he] at hE
