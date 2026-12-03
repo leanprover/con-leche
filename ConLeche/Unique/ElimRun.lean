@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Unique.IotaRun
-public import ConLeche.Unique.IotaIdx
+import ConLeche.Unique.IotaIdx
 import ConLeche.Model.RuleEqsSound
 import ConLeche.Model.IotaReadSem
 import ConLeche.Model.BasisRename
@@ -44,7 +44,8 @@ variable {V : Type u} [SetTheory V]
 /-- **The installed block's facts the fold walk is to supply**: the ι reading rule accepted
 (`blockReadsOk`), every class reached by `classRecOf`, the installed constructors stored as
 such, closed and fvar-free with `nP + nF` binders over a constant-headed conclusion, and the
-stream rules' right-hand sides closed. -/
+stream rules' right-hand sides closed, and the generator scoped (`blockGenScoped`, which needs
+the environments' well-formedness and the positivity run). -/
 structure BlockSide {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
@@ -58,6 +59,7 @@ structure BlockSide {env env₂ : Env} {block : List ConstantInfo} {p₀ : Block
     c.1.type.hasFvar = false ∧ (c.1.type.stripPis (v.p₁.nP + c.2)).isSome = true ∧
     ∃ I us, (piBody (v.p₁.nP + c.2) c.1.type).getAppFn = .const I us
   rhsClosed : ∀ rc ∈ v.p₁.recs, ∀ rl ∈ rc.rules, rl.rhs.looseBVarsBounded 0 = true
+  genScoped : ConLeche.ClassGenScoped R.g
 
 /-- **The annotated arm's field transfer** (a typing fact in `M'`, hypothesis for now): where a
 plain rule's stream field domains are the constructor's up to consumed annotations, a fit of
