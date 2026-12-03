@@ -17,6 +17,10 @@ inferred from ind_rec_k_bad, not run.
   rec_record_ctor_numparams_bad <- restrict_a37_myeq_k
       the constructor's record declares one parameter more than the block
       has: the parameter count a rule fires at is the constructor's.
+  rec_record_dup_target_bad     <- ind_mutual_zero_ctor
+      `ZA.rec` is a second copy of `ZB.rec` (type and rules): both recursors
+      eliminate `ZB`, `ZA` has none.  Official compares `ZA.rec` with ZA's
+      generated recursor and rejects (task #646; accepted before).
 
 Usage: scripts/mk_rec_record_fixtures.py   (reads and writes under tests/e2e/)
 """
@@ -75,3 +79,12 @@ out = copy.deepcopy(recs)
 b = last_with(out, lambda i: any(r["k"] for r in i["recs"]))
 b["ctors"][0]["numParams"] += 1
 dump("rec_record_ctor_numparams_bad", out)
+
+recs = load("ind_mutual_zero_ctor")
+out = copy.deepcopy(recs)
+b = last_with(out, lambda i: len(i["recs"]) == 2)
+zb = [r for r in b["recs"] if not r["rules"]][0]
+za = [r for r in b["recs"] if r["rules"]][0]
+za["type"] = zb["type"]
+za["rules"] = []
+dump("rec_record_dup_target_bad", out)

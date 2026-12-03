@@ -451,29 +451,6 @@ theorem k53_rename {ops : CheckerOps CheckM} {env : Env} {p : BlockShape}
 
 /-! ## Inverting the generator and node agreement -/
 
-private theorem gk_option_filterMapM_all {α β : Type} {f : α → Option (Option β)} :
-    ∀ {l : List α} {ys : List β}, l.filterMapM f = some ys → ∀ a ∈ l, ∃ o, f a = some o := by
-  intro l
-  induction l with
-  | nil => intro ys h a ha; exact nomatch ha
-  | cons a l ih =>
-    intro ys h b hb
-    rw [List.filterMapM_cons] at h
-    simp only [bind, Option.bind] at h
-    cases ha : f a with
-    | none => simp [ha] at h
-    | some oa =>
-      rcases List.mem_cons.mp hb with rfl | hb
-      · exact ⟨oa, ha⟩
-      · simp only [ha] at h
-        cases oa with
-        | none => exact ih h b hb
-        | some c =>
-          simp only at h
-          cases hl : l.filterMapM f with
-          | none => simp [hl] at h
-          | some ys' => exact ih hl b hb
-
 private theorem gk_classNodesAgree_mem {ops : CheckerOps CheckM} {env : Env} {p : BlockShape}
     {formerTys : List Expr} {Mc : TargetMajor} {tele : List Expr} {leaf : Expr}
     {fvs : List Expr} {i : Nat} {ctor : Name} :
@@ -514,7 +491,7 @@ theorem classGenRule_ih {g : ClassGen} {recOf : Nat → Option Name} {rlvls : Li
   obtain ⟨⟨fvs, o⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨ws, hws, h⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨ihs, hihs, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨o', ho'⟩ := gk_option_filterMapM_all hihs i (List.mem_range.mpr hi)
+  obtain ⟨o', ho'⟩ := option_filterMapM_all hihs i (List.mem_range.mpr hi)
   simp only [hk] at ho'
   obtain ⟨⟨xsO, idx⟩, hparts, ho'⟩ := Option.bind_eq_some_iff.mp ho'
   obtain ⟨r, hr, -⟩ := Option.bind_eq_some_iff.mp ho'

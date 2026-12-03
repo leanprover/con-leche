@@ -68,13 +68,19 @@ without their rules (`consBlockRecsBare`). -/
 @[expose] def envR (s : BlockSpec) (env : Env) : Env :=
   consBlockRecsBare s.p 0 (s.out.map fun t => (t.1, t.2.1.nIdx)) (s.envC env)
 
-/-- **The stream carries the whole family**: every class has a recursor (`classRecOf`).  Not
-part of `SpecWF`: acceptance does not imply it.  By ruling (DESIGN, SEEDDEFEQ, 2026-09-27) a
-stream that omits the recursor of a class no generated rule calls is accepted, as official
-accepts it (`corner_recpos_mutual_missing_unreached`, exit 0); what acceptance gives is that every
-class a generated rule calls has one (`SpecWF.outAt`: `classGenRule` succeeds). -/
-@[expose] def Complete (s : BlockSpec) : Prop :=
-  ∀ t, t < s.g.cls.length → (classRecOf s.recCls s.cvGs t).isSome = true
+/-- **Class `c` calls class `t`**: a constructor of `c` has a recursive field into `t`, so its
+generated rule's induction hypothesis applies `t`'s recursor. -/
+@[expose] def Calls (s : BlockSpec) (c t : Nat) : Prop :=
+  ∃ x ∈ s.g.ctors.getD c [], ∃ i tele, i < x.nF ∧ x.kinds.getD i .ordinary = .recursive t tele
+
+/-- **The reached classes**: the member classes, and every class a reached class calls.  An
+auxiliary class no member reaches is an occurrence nothing eliminates (whnf erased it, or no
+field uses it): its recursor may be missing (official accepts such a stream,
+`corner_recpos_missing_unreached`), and no field of the block mentions it. -/
+inductive Reached (s : BlockSpec) : Nat → Prop
+  | member {c t : Nat} : c < s.g.cls.length → (s.g.cls.getD c default).member = some t →
+      Reached s c
+  | call {c t : Nat} : Reached s c → s.Calls c t → Reached s t
 
 end BlockSpec
 
@@ -219,6 +225,8 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   outFamily : ∀ (c : Nat) (M : TargetMajor), s.g.cls[c]? = some M → M.member = none →
     ∃ cv caps, (s.env₁ env).find? M.ind = some (.indInfo cv caps) ∧
       M.lvls.length = cv.levelParams.length
+  /-- one recursor per member: the members the stream's recursors eliminate cover the block -/
+  recOwn : ∀ t, t < s.p.k → ∃ rc ∈ s.p.recs, rc.tgt = t
   /-- one class per member -/
   memberCov : ∀ t, t < s.p.k → (s.g.cls.filter (·.member == some t)).length = 1
   /-- the elimination: at least one member, and the motive's level the block's elimination
@@ -295,6 +303,114 @@ theorem SpecWF.rhsClosed {env : Env} {s : BlockSpec} (h : SpecWF env s) :
     cases hr
     rw [heq]; exact hcl
   · exact hcl
+
+/-- **A generated rule calls the recursor of every class its recursive fields go into.** -/
+theorem classGenRule_recOf {g : ClassGen} {recOf : Nat → Option Name} {rlvls : List Level}
+    {c : Nat} {x : ClassCtor} {rhs : Expr} (h : classGenRule g recOf rlvls c x = some rhs)
+    {i t tele : Nat} (hi : i < x.nF) (hk : x.kinds.getD i .ordinary = .recursive t tele) :
+    (recOf t).isSome = true := by
+  unfold classGenRule at h
+  obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_, -, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨ihs, hihs, -⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨o, ho⟩ := option_filterMapM_all hihs i (List.mem_range.mpr hi)
+  simp only [hk] at ho
+  cases hr : recOf t with
+  | none => simp [hr] at ho
+  | some r => rfl
+
+/-- A list whose filter has one element has one index satisfying the filter. -/
+theorem filter_length_one_index {α : Type} {P : α → Bool} :
+    ∀ {l : List α}, (l.filter P).length = 1 → ∀ {i j : Nat} {a b : α},
+      l[i]? = some a → l[j]? = some b → P a = true → P b = true → i = j
+  | [], _, _, _, _, _, hi, _, _, _ => nomatch hi
+  | y :: l, h, i, j, a, b, hi, hj, ha, hb => by
+    by_cases hy : P y = true
+    · rw [List.filter_cons_of_pos hy, List.length_cons] at h
+      have h0 : l.filter P = [] := List.eq_nil_of_length_eq_zero (by omega)
+      have hno : ∀ k z, l[k]? = some z → P z = false := fun k z hz => by
+        have := List.filter_eq_nil_iff.mp h0 z (List.mem_of_getElem? hz)
+        simpa using this
+      cases i with
+      | zero =>
+        cases j with
+        | zero => rfl
+        | succ j => rw [hno j b hj] at hb; exact nomatch hb
+      | succ i => rw [hno i a hi] at ha; exact nomatch ha
+    · rw [List.filter_cons_of_neg hy] at h
+      cases i with
+      | zero => cases hi; exact absurd ha hy
+      | succ i =>
+        cases j with
+        | zero => cases hj; exact absurd hb hy
+        | succ j => exact congrArg (· + 1) (filter_length_one_index h hi hj ha hb)
+
+/-- **A class with a recursor**: stream recursor `i` is at class `c` (`classRecOf` finds one). -/
+theorem classRecOf_isSome {recCls : List Nat} {cvGs : List ConstantVal} {i c : Nat}
+    (hi : i < cvGs.length) (hc : recCls[i]? = some c) : (classRecOf recCls cvGs c).isSome = true := by
+  unfold classRecOf
+  rw [Option.isSome_map, List.find?_isSome]
+  refine ⟨i, List.mem_range.mpr hi, ?_⟩
+  rw [List.getD_eq_getElem?_getD, hc]
+  simp
+
+/-- **A class's recursor is a stream recursor at the class.** -/
+theorem classRecOf_some {recCls : List Nat} {cvGs : List ConstantVal} {c : Nat}
+    (h : (classRecOf recCls cvGs c).isSome = true) :
+    ∃ i, i < cvGs.length ∧ recCls.getD i 0 = c := by
+  unfold classRecOf at h
+  rw [Option.isSome_map, List.find?_isSome] at h
+  obtain ⟨i, hi, he⟩ := h
+  exact ⟨i, List.mem_range.mp hi, by simpa using he⟩
+
+/-- **Every member class has a recursor**: each member is eliminated by a stream recursor
+(`recOwn`), whose class is a class of that member (`recTy`), the only one (`memberCov`). -/
+theorem SpecWF.memberRec {env : Env} {s : BlockSpec} (h : SpecWF env s) {c t : Nat}
+    (hc : c < s.g.cls.length) (hm : (s.g.cls.getD c default).member = some t) :
+    (classRecOf s.recCls s.cvGs c).isSome = true := by
+  have hmem : (s.g.cls[c]'hc).member = some t := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc] at hm; exact hm
+  have ht : t < s.p.k := by
+    obtain ⟨ms, hms, -⟩ := h.memberCls c t hm
+    exact (List.getElem?_eq_some_iff.mp hms).1
+  obtain ⟨rc, hrc, htgt⟩ := h.recOwn t ht
+  obtain ⟨i, hi⟩ := List.getElem?_of_mem hrc
+  obtain ⟨c', gty, hc', -, hcv, htg, -⟩ := h.recTy i rc hi
+  have hil : i < s.cvGs.length := (List.getElem?_eq_some_iff.mp hcv).1
+  have hm' : (s.g.cls.getD c' default).member = some t := by
+    cases hmc : (s.g.cls.getD c' default).member with
+    | none => rw [hmc] at htg; simp only [Option.getD_none] at htg; omega
+    | some t' => rw [hmc] at htg; simp only [Option.getD_some] at htg; rw [← htg, htgt]
+  have hc'l : c' < s.g.cls.length := by
+    apply Classical.byContradiction; intro hn
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hm'
+    exact nomatch hm'
+  have hm'' : (s.g.cls[c']'hc'l).member = some t := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc'l] at hm'; exact hm'
+  obtain rfl : c = c' := filter_length_one_index (P := (·.member == some t)) (h.memberCov t ht)
+    (List.getElem?_eq_getElem hc) (List.getElem?_eq_getElem hc'l) (by simp [hmem])
+    (by simp [hm''])
+  exact classRecOf_isSome hil hc'
+
+/-- **Every reached class has a recursor**: a member class by `memberRec`; a class a reached
+class `c` calls, because `c`'s generated rules (`outAt`) apply its recursor. -/
+theorem SpecWF.reachedRec {env : Env} {s : BlockSpec} (h : SpecWF env s) {t : Nat}
+    (hr : s.Reached t) : (classRecOf s.recCls s.cvGs t).isSome = true := by
+  induction hr with
+  | member hc hm => exact h.memberRec hc hm
+  | call _ hcall ih =>
+    obtain ⟨i, hi, hci⟩ := classRecOf_some ih
+    obtain ⟨x, hx, j, tele, hj, hk⟩ := hcall
+    have hil : i < s.p.recs.length := h.recsLen ▸ hi
+    obtain ⟨c', gty, hc', -, hcv, -⟩ := h.recTy i _ (List.getElem?_eq_getElem hil)
+    rw [List.getD_eq_getElem?_getD, hc'] at hci
+    simp only [Option.getD_some] at hci
+    subst hci
+    obtain ⟨rhss, -, -, hall⟩ := h.outAt i _ _ hc' hcv
+    obtain ⟨n, hn⟩ := List.getElem?_of_mem hx
+    obtain ⟨rhs, -, hrule, -⟩ := hall n x hn
+    exact classGenRule_recOf hrule hj hk
 
 /-! ## The recursor stage's comparisons, kept (moved from `Unique/RecTy`, task #643) -/
 

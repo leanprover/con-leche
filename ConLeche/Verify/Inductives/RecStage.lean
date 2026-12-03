@@ -372,12 +372,14 @@ theorem targetRecPins_inv {q : BlockShape}
   case neg => simp only [h1, h2] at h; exact nomatch h
   by_cases h3 : blockRecNameSetOk { q with recs := q.recs.filter fun rc => rc.tgt < q.k } = true
   case neg => simp only [h1, h2, h3] at h; exact nomatch h
+  by_cases h3' : ((q.recs.filter fun rc => rc.tgt < q.k).map (·.tgt)).Nodup
+  case neg => simp only [h1, h2, h3, h3'] at h; exact nomatch h
   by_cases h4 : ((recAuxGot q).length == (recAuxWant q).length &&
       (recAuxWant q).all ((recAuxGot q).contains ·) &&
       (recAuxGot q).all ((recAuxWant q).contains ·)) = true
   case neg =>
     simp only [recAuxGot, recAuxWant] at h4
-    simp only [h1, h2, h3, h4] at h; exact nomatch h
+    simp only [h1, h2, h3, h3', h4] at h; exact nomatch h
   exact ⟨h1, h2, h3, h4⟩
 
 /-- Recursor `i`'s record readings. -/

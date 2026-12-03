@@ -350,6 +350,8 @@ theorem genRecCheckC_grouping (mode : CheckMode) (fe : FEnv)
   case isFalse => exact Yields.ofThrow
   split
   case isFalse => exact Yields.ofThrow
+  split
+  case isFalse => exact Yields.ofThrow
   by_cases h5 : (p.recs.map (·.cvR.name)).Nodup
   case neg => rw [ite_eq_right h5]; exact Yields.ofThrow
   rw [ite_eq_left h5]

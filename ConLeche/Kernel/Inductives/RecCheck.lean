@@ -331,7 +331,8 @@ def targetMajorPins (ops : CheckerOps m) (fe : FEnv) (rP : Nat) (M : TargetMajor
 
 /-- **The recursor records' pins** (at any major).
 The level parameters and the reserved names; the NAMES: the
-recursors whose major is a member carry the set `{T_m.rec}`; the others (a
+recursors whose major is a member carry the set `{T_m.rec}`, one per
+member (their majors distinct); the others (a
 nested block's auxiliaries) carry pairwise
 distinct names `T_0.rec_1 … T_0.rec_n` (official's naming, as a set).
 The block's constructors in the stream's order are the members' in
@@ -348,6 +349,12 @@ def targetRecPins (p : BlockShape) (block : List ConstantInfo) : m Unit := do
   unless blockRecNameSetOk { p with recs := own } do
     throw (.invalid "target rec: the block's recursor names are not the generated ones \
       (one T.rec per member)")
+  -- one recursor per member: the block's own recursors eliminate distinct members
+  -- (official compares each `T_m.rec` with member `m`'s generated recursor, so a stream
+  -- whose two recursors eliminate one member is rejected there; with the name set's count,
+  -- every member has its recursor)
+  unless (own.map (·.tgt)).Nodup do
+    throw (.invalid "target rec: two of the block's recursors eliminate the same member")
   let n0 := (p.memberNames.head?).getD .anonymous
   let wantAux := (List.range aux.length).map fun i => n0.str s!"rec_{i + 1}"
   let gotAux := aux.map (·.cvR.name)

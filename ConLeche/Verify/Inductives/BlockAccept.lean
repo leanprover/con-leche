@@ -10,6 +10,7 @@ import ConLeche.Verify.Extend.Inversions
 import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.ExceptBind
+import ConLeche.Verify.Inductives.GenRecCons
 
 public section
 
@@ -214,6 +215,7 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       memberCls := genRun_memberMajor R hg
       outFamily := fun c M hM hm => by
         rw [hE]; exact R.outFamily hM hm
+      recOwn := targetRecPins_cover R.stage.pins
       memberCov := fun t ht => by
         have hmap : R.stage.Ms.map (·.member) = R.Ms₀.map (·.member) := by
           obtain ⟨hlen, hall⟩ := classesNfs_run R.stage.hMs

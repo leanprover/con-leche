@@ -3365,6 +3365,12 @@
 1 rec_record_k_on_nested_bad.ndjson
 1 rec_record_nfields_bad.ndjson
 1 rec_record_ctor_numparams_bad.ndjson
+# rec_record_dup_target_bad (same script, task #646): `ZA.rec` a copy of
+# `ZB.rec`, so both recursors eliminate `ZB` and `ZA` has none.  The name
+# set alone let it through (accepted before #646); the own recursors'
+# majors are now checked distinct.  Official 1 (compares `ZA.rec` with
+# ZA's generated recursor; inferred, not run), target 1.
+1 rec_record_dup_target_bad.ndjson
 # rec_nested_container_params: block `T` with one parameter nested through
 # the two-parameter container `P2`, whose auxiliary recursor's rule fires
 # in two `rfl`s; the firing data come off the record without looking `P2`

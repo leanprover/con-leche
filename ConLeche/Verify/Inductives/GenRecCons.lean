@@ -140,6 +140,54 @@ theorem targetRecPins_nodupR {q : BlockShape} {block : List ConstantInfo}
   repeat' split at h
   all_goals exact nomatch h
 
+/-- The records' pin checks one recursor per member: the recursors whose major is a member
+are `k` (the name set) and eliminate distinct members. -/
+theorem targetRecPins_own {q : BlockShape} {block : List ConstantInfo}
+    (h : targetRecPins (m := CheckM) q block = .ok ()) :
+    (q.recs.filter (·.tgt < q.k)).length = q.k ∧
+      ((q.recs.filter (·.tgt < q.k)).map (·.tgt)).Nodup := by
+  have hnd : ((q.recs.filter (·.tgt < q.k)).map (·.tgt)).Nodup := by
+    by_cases hn : ((q.recs.filter (·.tgt < q.k)).map (·.tgt)).Nodup
+    · exact hn
+    exfalso
+    unfold targetRecPins at h
+    simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+      MonadExceptOf.throw] at h
+    simp only [hn, ↓reduceIte] at h
+    repeat' split at h
+    all_goals exact nomatch h
+  refine ⟨?_, hnd⟩
+  by_cases hn : blockRecNameSetOk { q with recs := q.recs.filter (·.tgt < q.k) } = true
+  · unfold blockRecNameSetOk at hn
+    simp only [Bool.and_eq_true, beq_iff_eq] at hn
+    simpa [BlockShape.k] using hn.1.1
+  exfalso
+  unfold targetRecPins at h
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
+    MonadExceptOf.throw] at h
+  simp only [hn, ↓reduceIte, Bool.false_eq_true] at h
+  repeat' split at h
+  all_goals exact nomatch h
+
+/-- **Every member has a recursor** (`targetRecPins_own`, by counting). -/
+theorem targetRecPins_cover {q : BlockShape} {block : List ConstantInfo}
+    (h : targetRecPins (m := CheckM) q block = .ok ()) :
+    ∀ t, t < q.k → ∃ rc ∈ q.recs, rc.tgt = t := by
+  obtain ⟨hlen, hnd⟩ := targetRecPins_own h
+  intro t ht
+  apply Classical.byContradiction
+  intro hno
+  have hsub : (q.recs.filter (·.tgt < q.k)).map (·.tgt) ⊆ (List.range q.k).erase t := by
+    intro x hx
+    obtain ⟨rc, hrc, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨hm, hlt⟩ := List.mem_filter.mp hrc
+    rw [List.nodup_range.mem_erase_iff]
+    exact ⟨fun he => hno ⟨rc, hm, he⟩, List.mem_range.mpr (by simpa using hlt)⟩
+  have := hnd.length_le_of_subset hsub
+  rw [List.length_map, hlen, List.length_erase_of_mem (List.mem_range.mpr ht),
+    List.length_range] at this
+  omega
+
 section Run
 
 variable {fe₁ : FEnv} {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : NestState}

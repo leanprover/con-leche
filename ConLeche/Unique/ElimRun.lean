@@ -65,9 +65,8 @@ structure BlockSide {env env₂ : Env} {block : List ConstantInfo} {p₀ : Block
   genScoped : ConLeche.ClassGenScoped R.g
 
 /-- **`BlockSide` from the spec** (task #646): every field is a `SpecWF` fact of the run's spec
-(`RunView.specWF`) but two: `reads`, the declaration step's (`acceptDecl`), and `cov`, the
-stream's completeness (`BlockSpec.Complete`), which acceptance does not give (an unreached
-omitted recursor is accepted, by ruling). -/
+(`RunView.specWF`) but `reads`, the declaration step's (`acceptDecl`).  At a plain block every
+class is a member's, so every class has a recursor (`SpecWF.memberRec`). -/
 theorem _root_.ConLeche.RunView.blockSide {env env₂ : Env} {block : List ConstantInfo}
     {p₀ : BlockShape} (v : RunView env block p₀ env₂) (hS : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
@@ -75,7 +74,7 @@ theorem _root_.ConLeche.RunView.blockSide {env env₂ : Env} {block : List Const
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ())
-    (hcov : (v.spec (v.genRunAt hS R)).Complete) : BlockSide v R := by
+    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) : BlockSide v R := by
   have W := v.specWF (v.genRunAt hS R) hS
   have hmem : ∀ c ∈ v.p₁.allCtors, ∃ (i j : Nat) (ms : ConLeche.MemberShape),
       v.p₁.members[i]? = some ms ∧ ms.ctors[j]? = some c := by
@@ -85,6 +84,19 @@ theorem _root_.ConLeche.RunView.blockSide {env env₂ : Env} {block : List Const
     obtain ⟨i, hi⟩ := List.getElem?_of_mem hms
     obtain ⟨j, hj⟩ := List.getElem?_of_mem hcl
     exact ⟨i, j, ms, hi, hj⟩
+  have hcov : ∀ t, t < R.g.cls.length →
+      (ConLeche.classRecOf v.rd.recCls R.cvGs t).isSome = true := by
+    intro t ht
+    obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
+    have htl : t < v.Ms.length := by
+      have : R.g.cls.length = R.Ms.length := rfl
+      omega
+    obtain ⟨nfs, hMt, -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
+    obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp (hplainB _ (List.getElem_mem htl))
+    refine W.memberRec (c := t) (t := t') ht ?_
+    show (R.Ms.getD t default).member = some t'
+    rw [List.getD_eq_getElem?_getD, hMt]
+    exact ht'
   refine ⟨hreads, hcov, ?_, ?_, W.rhsClosed, W.genScoped⟩
   · intro c hc
     obtain ⟨i, j, ms, hi, hj⟩ := hmem c hc
