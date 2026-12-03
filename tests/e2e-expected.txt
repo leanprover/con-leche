@@ -1529,6 +1529,14 @@
 0 corner_rec_proj_param.ndjson
 0 corner_small_elim_type.ndjson
 0 corner_small_elim_sort_u.ndjson
+# corner_ctor_beta_recfield (task #643, scripts/mk_ctor_beta_recfield.py):
+# `inductive T : Type | z | c (r : T) (n : (fun _ : T => Prop) r)`, the
+# beta-redex kept in the constructor, the minor and the rule.  The
+# positivity walk whnfs `n`'s domain to `Prop`, an ordinary field; official
+# whnfs too and ACCEPTS (0).  The uniqueness proof must read ordinary
+# domains from the walked telescope: the declared one, read with a
+# placeholder at `r`, is not `Prop`.
+0 corner_ctor_beta_recfield.ndjson
 # ind_redundant_fields: the tutorial's `TwoBool`, unedited — the
 # positive control the five `TwoBool` rows below are one-field edits of.
 0 ind_redundant_fields.ndjson
