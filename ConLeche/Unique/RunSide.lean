@@ -2,8 +2,14 @@ module
 
 public import ConLeche.Unique.RunSig
 import ConLeche.Unique.IotaRun
+import ConLeche.Unique.Input
+import ConLeche.Unique.Run
+import ConLeche.Verify.Inductives.GenRecCons
 import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Model.Inductives.GenParamsLive
+import ConLeche.Model.Inductives.GenRuleSyn
+import ConLeche.Model.Inductives.GenCallCrestRun
+import ConLeche.Verify.Inductives.TargetAuxFire
 
 public section
 
@@ -154,11 +160,6 @@ theorem RunView.cvOf_elim (v : RunView env block p₀ env₂)
 (`RunView.runSide` supplies the rest of `RunSide`). -/
 structure RunRest (g : ClassGen) (ps : List V) (T : TSig V) (M' : Name → List Nat → V)
     (φ : Name → Nat) : Prop where
-  ihX : ∀ t j fs, t < T.K → j < T.nC t → FitsS (ftOf M' φ g ps t j) fs →
-    ∀ r (h : r < (genIhd M' φ g (idRd g) (xs0 g ps) t j fs).length) a,
-      FitsS (genIhd M' φ g (idRd g) (xs0 g ps) t j fs)[r].tele a →
-      (genIhd M' φ g (idRd g) (xs0 g ps) t j fs)[r].x a =
-        appList ((recOf (T.ks t j) fs).getD r empty) a
   ctorMem : ∀ t j fs, t < T.K → j < T.nC t → FitsS (ftOf M' φ g ps t j) fs →
     appList (cvOf M' φ g ps t j) fs ∈ˢ rX M' φ g ps t (resOf M' φ g ps t j fs)
 
@@ -260,6 +261,74 @@ theorem RunView.params_side (v : RunView env block p₀ env₂)
     List.getElem?_eq_getElem (by omega : k < ps.length)]
   exact hmem k _ _ (List.getElem?_eq_getElem _) (by simp [hkl])
 
+/-! ## The `ih` majors -/
+
+/-- `recOf` picks the fields at the recursive positions. -/
+theorem recOf_eq_filter : ∀ (ks : List Bool) (fs : List V),
+    recOf ks fs = ((List.range ks.length).filter (fun i => ks.getD i false)).map
+      (fun i => fs.getD i empty)
+  | [], _ => rfl
+  | b :: ks, fs => by
+    rw [List.length_cons, List.range_succ_eq_map, List.filter_cons, List.filter_map]
+    have ih := recOf_eq_filter ks fs.tail
+    have hc : ((fun i => (b :: ks).getD i false) ∘ Nat.succ) = fun i => ks.getD i false := rfl
+    have hf : (fun i => fs.getD i empty) ∘ Nat.succ = fun i => fs.tail.getD i empty := by
+      funext i; cases fs <;> simp
+    cases b <;> simp only [recOf, List.getD_cons_zero, Bool.false_eq_true, ite_false, ite_true,
+      List.map_cons, List.map_map, hc, hf, ih] <;> cases fs <;> rfl
+
+theorem filterMap_congr_mem {α β : Type} {f g : α → Option β} :
+    ∀ {l : List α}, (∀ a ∈ l, f a = g a) → l.filterMap f = l.filterMap g
+  | [], _ => rfl
+  | a :: l, h => by
+    rw [List.filterMap_cons, List.filterMap_cons, h a List.mem_cons_self,
+      filterMap_congr_mem fun b hb => h b (List.mem_cons_of_mem a hb)]
+
+/-- The recursive positions of a constructor are its `recs`' field positions. -/
+theorem recs_fst (x : ClassCtor) :
+    x.recs.map (·.1) = (List.range (kindsB x).length).filter (fun i => (kindsB x).getD i false) := by
+  unfold ClassCtor.recs
+  rw [kindsB_length, List.map_filterMap, ← List.filterMap_eq_filter]
+  refine filterMap_congr_mem fun i hi => ?_
+  have hi' : i < x.nF := List.mem_range.mp hi
+  simp only [kindsB, List.getD_eq_getElem?_getD, List.getElem?_map]
+  split <;> simp_all [Option.guard]
+
+/-- **The `r`-th recursive field** of the fields `fs`. -/
+theorem recOf_getD (x : ClassCtor) (fs : List V) {r : Nat} (hr : r < x.recs.length) :
+    (recOf (kindsB x) fs).getD r empty = fs.getD (x.recs.getD r default).1 empty := by
+  rw [recOf_eq_filter, ← recs_fst, List.map_map, List.getD_eq_getElem?_getD,
+    List.getElem?_map, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr]
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr]
+
+/-- **The `ih` majors are the recursive fields applied** (`RunSide.ihX`), from the layout: every
+constructor has a generated rule, so its declared telescope opens at the rule prefix. -/
+theorem ihX_of_layout {g : ClassGen} {ps : List V} {M₀ : Name → List Nat → V} {φ₀ : Name → Nat}
+    {rof : Nat → Option Name} {rlvls : List Level}
+    (L : Layout g (runTSig M₀ φ₀ g ps).sig rof rlvls) (hpsl : ps.length = g.nP)
+    (M' : Name → List Nat → V) (φ : Name → Nat) :
+    ∀ t j fs, t < (runTSig M₀ φ₀ g ps).K → j < (runTSig M₀ φ₀ g ps).nC t →
+      FitsS (ftOf M' φ g ps t j) fs →
+      ∀ r (h : r < (genIhd M' φ g (idRd g) (xs0 g ps) t j fs).length) a,
+        FitsS (genIhd M' φ g (idRd g) (xs0 g ps) t j fs)[r].tele a →
+        (genIhd M' φ g (idRd g) (xs0 g ps) t j fs)[r].x a =
+          appList ((recOf ((runTSig M₀ φ₀ g ps).ks t j) fs).getD r empty) a := by
+  intro t j fs ht hj hfs r hr a ha
+  obtain ⟨rhs, hrule⟩ := L.rule t ht j hj
+  obtain ⟨s, fvs, res, ws, ihs, -, -, hop, -⟩ := classGenRule_spec hrule
+  have hfl := hfs.length_eq
+  have hxl : (xs0 g ps).length = g.pre.length := by
+    unfold xs0
+    rw [ConLeche.ClassGen.prefixBinders_length L.hg.pre, L.hg.params_len]
+    simp [hpsl]
+  have hrl : r < (ctorAt g t j).recs.length := by simpa [genIhd, ctorAt] using hr
+  rw [genIhdS_x (rd := idRd g) rfl hop hxl hfl (List.getElem?_eq_getElem hrl)
+    (List.getElem?_eq_getElem hr) a ha.length_eq]
+  show _ = appList ((recOf (kindsB (ctorAt g t j)) fs).getD r empty) a
+  rw [recOf_getD _ _ hrl, List.getD_eq_getElem?_getD (l := (ctorAt g t j).recs),
+    List.getElem?_eq_getElem hrl]
+  rfl
+
 /-- **`RunSide` from the run**: the carriers and constructor values at elimination level `0`
 serve every level; the index telescopes and the parameters' fit are the pre-block model's. -/
 theorem RunView.runSide (v : RunView env block p₀ env₂)
@@ -272,6 +341,9 @@ theorem RunView.runSide (v : RunView env block p₀ env₂)
     {ps : List V} (hps : ps.length = R.g.nP) {lvals : List Nat}
     (hpf : FitsS (evalTele M₀ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) σ₀
       v.p₁.nP ρ₀ (blkMem v.p₁ 0).cvT.type) ps) {ℓ : Nat}
+    {rof : Nat → Option Name} {rlvls : List Level}
+    (L : Layout R.g (runTSig M₀ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals))
+      R.g ps).sig rof rlvls)
     (hR : RunRest R.g ps (runTSig M₀ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals))
       R.g ps) M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)))
     (hX : ∀ t, t < R.g.cls.length → ∀ i, FitsS ((runTSig M₀
@@ -286,7 +358,7 @@ theorem RunView.runSide (v : RunView env block p₀ env₂)
       (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t)) i ↔ _
     rw [v.clsTy_tele R hplainB hag (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
       (fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm) hps ht]
-  ihX := hR.ihX
+  ihX := ihX_of_layout L hps M' _
   ctorMem t j fs ht hj hfs := by
     rw [v.cvOf_elim R hplainB hnd M' hps 0 ℓ, v.rX_elim R hplainB hnd M' hps 0 ℓ]
     exact hR.ctorMem t j fs ht hj hfs
@@ -347,11 +419,18 @@ theorem RunView.plain_iso_run {nPd : Nat} (v : RunView env block p₀ env₂)
           (rX M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps)
           (cvOf M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps)) c i)
         (rX M₁ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i)
-        (rX M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i) :=
-  v.plain_iso_read hdp R S hplainB m hoff hcov hnd _ hps hW hlv B₁ B₂
-    (fun ℓ => ⟨(H₁ ℓ).1, v.runSide R S hplainB hnd B₁.agree hps hpf (H₁ ℓ).2
+        (rX M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i) := by
+  have lay := fun {M' : Name → List Nat → V} (B : BlockModel v m M') => by
+    obtain ⟨hF, hC, hRR⟩ := v.inputs hdp M' B.clauses
+    obtain ⟨hty, -, -⟩ := v.reads R m hoff hcov M' B.agree hF hC B.ctorOff
+      (fun rc h vals hl => (hRR rc h vals hl).1)
+    exact v.layout R S hplainB
+      (G := (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps).sig)
+      rfl (fun _ _ => rfl) M' hty (GenStageRun.recs_lps R)
+  exact v.plain_iso_read hdp R S hplainB m hoff hcov hnd _ hps hW hlv B₁ B₂
+    (fun ℓ => ⟨(H₁ ℓ).1, v.runSide R S hplainB hnd B₁.agree hps hpf (lay B₁) (H₁ ℓ).2
       fun t ht i hi => IsTy_of_mem_univ (hX₁ t ht i hi)⟩)
-    (fun ℓ => ⟨(H₂ ℓ).1, v.runSide R S hplainB hnd B₂.agree hps hpf (H₂ ℓ).2
+    (fun ℓ => ⟨(H₂ ℓ).1, v.runSide R S hplainB hnd B₂.agree hps hpf (lay B₂) (H₂ ℓ).2
       fun t ht i hi => IsTy_of_mem_univ (hX₂ t ht i hi)⟩) hwP hX₁ hX₂
 
 end ConLeche.Unique
