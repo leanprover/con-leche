@@ -5,6 +5,7 @@ public import ConLeche.Verify.Inductives.GenRecRun
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Verify.CheckerF
+import ConLeche.Verify.Cached.GenRecC
 
 public section
 
@@ -172,5 +173,25 @@ theorem genStage_recTy_eval {envC : Env} (m : EnvModel V envC) (hoff : OffBase e
   have hcvG := T.hcvG
   refine ⟨c, cvG, hc, hG, ⟨T⟩, hok, by rw [hcvG], by rw [hcvG], fun φ => ?_⟩
   exact streamRecTy_eval m hoff hR hok hd' φ
+
+/-- **`genStage_recTy_eval`, read in a valuation agreeing with the model on the constructors'
+environment** (both types resolve there). -/
+theorem genStage_recTy_agree {envC : Env} (m : EnvModel V envC) (hoff : OffBase envC m.M)
+    {M' : Name → List Nat → V} (hag : AgreeOn envC m.M M')
+    {p : BlockShape} {nestedBit : Bool} {params : List Expr} {tbl : List ConLeche.NestCtorNf}
+    {rd : ConLeche.ClassRead} {Ms₀ : List ConLeche.TargetMajor} {block : List ConstantInfo}
+    {out : List (ConstantVal × ConLeche.TargetMajor × List Expr)}
+    (R : ConLeche.GenStageRun .verified (mkFEnv envC) p nestedBit params tbl rd Ms₀ block out)
+    {i : Nat} {rc : RecShape} (hi : p.recs[i]? = some rc) :
+    ∃ cvG, R.cvGs[i]? = some cvG ∧
+      ConLeche.classConstOk (pureOps .verified) (mkFEnv envC) cvG = .ok () ∧
+      cvG.name = rc.cvR.name ∧ cvG.levelParams = rc.cvR.levelParams ∧
+      ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ cvG.type := by
+  obtain ⟨-, cvG, -, hG, -, hok, hn, hl, hev⟩ := genStage_recTy_eval m hoff R hi
+  have hcrR := (ConLeche.Cached.classStreamRecs_typeWF R.hcvRis rc (List.mem_of_getElem? hi)).2.2.1
+  have hcrG := (ConLeche.classConstOk_typeWF hok).2.2.1
+  refine ⟨cvG, hG, hok, hn, hl, fun φ => ?_⟩
+  rw [← eval_congr_M hag ρ₀ hcrR, ← eval_congr_M hag ρ₀ hcrG]
+  exact (hev φ).2.2
 
 end ConLeche.Unique

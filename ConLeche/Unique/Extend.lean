@@ -66,7 +66,10 @@ theorem blockCtors_leaves (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : 
       (∀ c, c < p₁.k → mC.M (blkMem p₁ c).cvT.name = M' (blkMem p₁ c).cvT.name) ∧
       (∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ vals : List Nat,
         vals.length = p₁.lps.length → mC.M (blkCtor p₁ c j).1.name vals = M' (blkCtor p₁ c j).1.name vals) ∧
-      OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M := by
+      OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M ∧
+      ((∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ vals : List Nat,
+        vals.length ≠ p₁.lps.length → M' (blkCtor p₁ c j).1.name vals = pt) →
+        AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M M') := by
   obtain ⟨hm, hnP, hlpsEq, hnm, hk, he⟩ := blockInds_keeps hInd
   have hlps₁ : ∀ c, c < p₁.k → (blkMem p₁ c).cvT.levelParams = p₁.lps :=
     fun c hc => blockFormer_lps hInd hlps hc
@@ -174,7 +177,7 @@ theorem blockCtors_leaves (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : 
     (fun _ h => h) (fun _ _ => rfl) hoffF hcovF
   rw [consBlockCtors_eq_list, ← hattach]
   refine ⟨m₂, fun n hn => (hagF n hn).trans (hag₂ n (by rw [henv₁ n hn]; exact hn)),
-    fun c hc => ?_, fun c hc j hj vals hl => ?_, hoff₂⟩
+    fun c hc => ?_, fun c hc j hj vals hl => ?_, hoff₂, fun harity n hn => ?_⟩
   · rw [← hag₂ _ (by rw [← memberNames_getD hc, blockFormers_find hInd hAt hnd hc]; rfl),
       hvalF c hc]
   · have := hval₂ ⟨(c, j), mem_ctorIx.mpr ⟨hc, hj⟩⟩ (List.mem_attach _ _)
@@ -182,5 +185,26 @@ theorem blockCtors_leaves (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : 
     rw [this]
     show (if vals.length = p₁.lps.length then _ else pt) = _
     simp only [hl, ↓reduceIte]
+  · -- the whole constructors' environment, given `M'` is the point off the count
+    by_cases hxn : ∃ x : ι, (ci x).name = n
+    · obtain ⟨x, rfl⟩ := hxn
+      rw [hval₂ x (List.mem_attach _ _)]
+      funext vals
+      show (if vals.length = p₁.lps.length then _ else pt) = _
+      by_cases hl : vals.length = p₁.lps.length
+      · simp only [hl, ↓reduceIte]; rfl
+      · simp only [hl, ↓reduceIte]
+        exact (harity _ (hx x).1 _ (hx x).2 vals hl).symm
+    · have hn₁ : (env₁.find? n).isSome = true := by
+        change (List.find? _ (((ctorIx p₁).attach.map ci).reverse ++ env₁.consts)).isSome = true
+          at hn
+        rw [List.find?_append] at hn
+        have hnone : (((ctorIx p₁).attach.map ci).reverse).find? (·.name == n) = none := by
+          refine List.find?_eq_none.mpr fun c₀ hc₀ hb => hxn ?_
+          obtain ⟨x, -, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hc₀)
+          exact ⟨x, beq_iff_eq.mp hb⟩
+        rw [hnone, Option.none_or] at hn
+        exact hn
+      exact (hag₂ n hn₁).symm.trans (hagF' n hn₁)
 
 end ConLeche.Unique
