@@ -92,7 +92,7 @@ theorem genSpineS_of {Mc : Name → List Nat → V}
   have hpl := genRun_pre_length R hg
   have hmot : genMotPos R.g (genClsOf R.rd c) < R.g.pre.length := by
     show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0
-      < R.pre.length
+      < R.stage.pre.length
     rw [hs, hpl]; exact Nat.add_lt_add_left hsl _
   have hresT : (tys c).constsResolve envC = true := by rw [htc]; exact hres
   obtain ⟨-, hTE, -⟩ := genTypeRows (hS := hS) hag hg hgty' hmot hresT

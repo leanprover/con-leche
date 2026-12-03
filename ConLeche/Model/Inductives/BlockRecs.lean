@@ -287,23 +287,23 @@ parameters, its former type the member's. -/
 theorem genRun_memberMajor {envC : Env} {nb : Bool}
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
     (hg : ConLeche.ClassGenScoped R.g) :
-    ∀ (cls t : Nat), (R.Ms.getD cls default).member = some t →
-    ∃ ms, p₁.members[t]? = some ms ∧ R.Ms.getD cls default =
+    ∀ (cls t : Nat), (R.stage.Ms.getD cls default).member = some t →
+    ∃ ms, p₁.members[t]? = some ms ∧ R.stage.Ms.getD cls default =
     ({ ind := p₁.memberNames.getD t Name.anonymous, lvls := p₁.lps.map Level.param,
        ds := R.ctx.params, nPc := p₁.nP, nIdx := ms.nIdx, ctors := ms.ctors,
-       member := some t, nfs := (R.Ms.getD cls default).nfs, pfvs := R.ctx.params } : TargetMajor) ∧
-    R.formerTysC.getD cls default = ms.cvT.type := by
+       member := some t, nfs := (R.stage.Ms.getD cls default).nfs, pfvs := R.ctx.params } : TargetMajor) ∧
+    R.stage.formerTysC.getD cls default = ms.cvT.type := by
   intro cls t hm
-  have hi : cls < R.Ms.length := by
-    rcases Nat.lt_or_ge cls R.Ms.length with hl | hl
+  have hi : cls < R.stage.Ms.length := by
+    rcases Nat.lt_or_ge cls R.stage.Ms.length with hl | hl
     · exact hl
     · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hl] at hm
       exact nomatch hm
   obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi
-  have hget : R.Ms.getD cls default = { M₀ with nfs := nfs } := by
+  have hget : R.stage.Ms.getD cls default = { M₀ with nfs := nfs } := by
     rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
   have hpl : R.ctx.params.length = p₁.nP := hg.params_len
-  obtain ⟨hlF, hallF⟩ := ConLeche.except_mapM_getElem? R.hformer
+  obtain ⟨hlF, hallF⟩ := ConLeche.except_mapM_getElem? R.stage.hformer
   obtain ⟨b, hb, hrun⟩ := hallF cls _ (List.getElem?_eq_getElem hi)
   rw [hget] at hm ⊢
   have hmaj := CR.major
@@ -314,7 +314,7 @@ theorem genRun_memberMajor {envC : Env} {nb : Bool}
       obtain ⟨hlt, hp, -⟩ := List.findIdx?_eq_some_iff_getElem.mp ht
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
       simpa using hp
-    have hgetM : R.Ms[cls] = R.Ms.getD cls default := by
+    have hgetM : R.stage.Ms[cls] = R.stage.Ms.getD cls default := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
     refine ⟨ms, hms, ?_, ?_⟩
     · rw [hI, List.take_of_length_le (Nat.le_of_eq hpl)]
@@ -346,8 +346,8 @@ theorem blockGenLink (m : EnvModel V env) {isorts : List (List Level)}
   · obtain ⟨ms, hms, heq, -⟩ := hmemb _ t hm
     have ht : t < p₁.k := (List.getElem?_eq_some_iff.mp hms).1
     have hbm : blkMem p₁ t = ms := Option.some.inj ((blkMem_getElem? ht).symm.trans hms)
-    show t < p₁.k ∧ (R.Ms.getD _ default).ind = _ ∧ (R.Ms.getD _ default).lvls = _ ∧
-      (R.Ms.getD _ default).ds = _ ∧ (R.Ms.getD _ default).nIdx = _
+    show t < p₁.k ∧ (R.stage.Ms.getD _ default).ind = _ ∧ (R.stage.Ms.getD _ default).lvls = _ ∧
+      (R.stage.Ms.getD _ default).ds = _ ∧ (R.stage.Ms.getD _ default).nIdx = _
     rw [heq]
     exact ⟨ht, rfl, rfl, rfl, by rw [← hbm]; rfl⟩
   · intro ψ c hc t hm xs hxl hps ty hty is his
@@ -355,9 +355,9 @@ theorem blockGenLink (m : EnvModel V env) {isorts : List (List Level)}
     have ht : t < p₁.k := (List.getElem?_eq_some_iff.mp hms).1
     have hbm : blkMem p₁ t = ms := Option.some.inj ((blkMem_getElem? ht).symm.trans hms)
     subst hbm
-    change ConLeche.instPisWith (R.Ms.getD (genClsOf R.rd c) default).ds
-      (R.formerTysC.getD (genClsOf R.rd c) default) = some ty at hty
-    change FitsS (evalTele mC.M ψ (setFs σ₀ 0 xs) (R.Ms.getD (genClsOf R.rd c) default).nIdx ρ₀ ty)
+    change ConLeche.instPisWith (R.stage.Ms.getD (genClsOf R.rd c) default).ds
+      (R.stage.formerTysC.getD (genClsOf R.rd c) default) = some ty at hty
+    change FitsS (evalTele mC.M ψ (setFs σ₀ 0 xs) (R.stage.Ms.getD (genClsOf R.rd c) default).nIdx ρ₀ ty)
       is
     rw [heq] at hty ⊢
     rw [hF] at hty
@@ -372,7 +372,7 @@ theorem blockGenLink (m : EnvModel V env) {isorts : List (List Level)}
         (R.ctx.params.length + (blkMem p₁ t).nIdx)).isSome = true := by
       rw [hpl, hst]; rfl
     have hgl : p₁.nP ≤ xs.length := by
-      rw [hxl]; show p₁.nP ≤ R.pre.length; rw [genRun_pre_length R hg]; omega
+      rw [hxl]; show p₁.nP ≤ R.stage.pre.length; rw [genRun_pre_length R hg]; omega
     rw [(ConLeche.Sem.evalTele_instPisWith (M := mC.M) (φ := ψ) (setFs σ₀ 0 xs) R.ctx.params
       ρ₀ (blkMem p₁ t).nIdx hty hds hstr).1, show R.ctx.params = R.g.params from rfl,
       map_params_eval hg (by exact hgl), show R.g.params = R.ctx.params from rfl, hpl,
@@ -429,8 +429,8 @@ theorem blockGenRecords (m : EnvModel V env) {isorts : List (List Level)}
     have hbm : blkMem p₁ t = ms := Option.some.inj ((blkMem_getElem? ht).symm.trans hms)
     subst hbm
     change (BlockData.ofRun m.M p₁ isorts).toLfp.nctors t =
-        (R.Ms.getD (genClsOf R.rd c) default).ctors.length ∧
-      ∀ i ctor, (R.Ms.getD (genClsOf R.rd c) default).ctors[i]? = some ctor → _
+        (R.stage.Ms.getD (genClsOf R.rd c) default).ctors.length ∧
+      ∀ i ctor, (R.stage.Ms.getD (genClsOf R.rd c) default).ctors[i]? = some ctor → _
     rw [heq]
     refine ⟨rfl, fun i ctor hi => ?_⟩
     have hil : i < (blkMem p₁ t).ctors.length := (List.getElem?_eq_some_iff.mp hi).1

@@ -61,18 +61,18 @@ theorem genK53_entry {envI envC : Env} {pp : BlockShape}
     (hTbl : ∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB pp.nP e.ty)
     {cls : Nat} {M₀ : TargetMajor} {nfs : List NestCtorNf} {ctor : ConstantVal × Nat}
     {x : ClassCtor} {j : Nat}
-    (Rc : ClassCtorRun .verified envC pp (pp.formers.map (·.type)) R.rd R.Ms cls ctor x)
-    (hMs : R.Ms[cls]? = some { M₀ with nfs := nfs })
+    (Rc : ClassCtorRun .verified envC pp (pp.formers.map (·.type)) R.rd R.stage.Ms cls ctor x)
+    (hMs : R.stage.Ms[cls]? = some { M₀ with nfs := nfs })
     (hnfs : targetMajorNfs (pureOps .verified) envC pp (pp.formers.map (·.type))
       M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs)
-    (hctor : M₀.ctors[j]? = some ctor) (hxj : (R.ctors.getD cls [])[j]? = some x)
+    (hctor : M₀.ctors[j]? = some ctor) (hxj : (R.stage.ctors.getD cls [])[j]? = some x)
     {i tt tele : Nat} (hk : x.kinds.getD i .ordinary = .recursive tt tele)
     {fvsR : List Expr} {oR : Expr}
-    (hopR : openPisAtFvars x.nF x.tyD R.pre.length = some (fvsR, oR))
+    (hopR : openPisAtFvars x.nF x.tyD R.stage.pre.length = some (fvsR, oR))
     {e : NestCtorNf} (he : e ∈ R.st.ctorNfs.toList) (hcn : e.ctor = ctor.1.name)
     (hCM : ConLeche.targetClassMatch (pureOps .verified) envC pp
       (pp.formers.map (·.type)) M₀.pfvs M₀.lvls M₀.ds e.lvls e.ds = .ok true) :
-    GenK53At envC pp (pp.formers.map (·.type)) (R.Ms.getD tt default) fvsR x.tyN i
+    GenK53At envC pp (pp.formers.map (·.type)) (R.stage.Ms.getD tt default) fvsR x.tyN i
       tele e.ty := by
   have hcM : M₀.ctors.any (·.1.name == e.ctor) = true := by
     rw [hcn]; exact List.any_eq_true.mpr ⟨ctor, List.mem_of_getElem? hctor, by simp⟩
@@ -91,10 +91,10 @@ theorem genK53_entry {envI envC : Env} {pp : BlockShape}
   have hxmem : x ∈ R.g.ctors.getD cls [] := List.mem_of_getElem? hxj
   have hnF : x.nF = ctor.2 := congrArg ClassCtor.nF Rc.hx
   have hxN : x.tyN = Rc.e0.ty := congrArg ClassCtor.tyN Rc.hx
-  have hpl : R.pre.length = pp.nP + R.rd.slots.length :=
+  have hpl : R.stage.pre.length = pp.nP + R.rd.slots.length :=
     (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
   obtain ⟨hlR, hfvR, -⟩ := ConLeche.ScB.openPis hopR ((hg.tyD cls x hxmem).mono
-    (show R.g.nP ≤ R.pre.length by show pp.nP ≤ _; omega))
+    (show R.g.nP ≤ R.stage.pre.length by show pp.nP ≤ _; omega))
   have hT0 : Rc.e0.ty.fvarsBelow (pp.nP + pp.k) := by
     rw [← hxN]
     exact ConLeche.Expr.fvarsBelow_mono (Nat.le_add_right _ _)
@@ -102,9 +102,9 @@ theorem genK53_entry {envI envC : Env} {pp : BlockShape}
   have hT : e.ty.fvarsBelow (pp.nP + pp.k) :=
     ConLeche.Expr.fvarsBelow_mono (Nat.le_add_right _ _)
       (ConLeche.Expr.WScoped.fvarsBelow (hTbl e he).1)
-  have hpf : (R.Ms.getD tt default).pfvs.length ≤ pp.nP + pp.k :=
+  have hpf : (R.stage.Ms.getD tt default).pfvs.length ≤ pp.nP + pp.k :=
     Nat.le_trans (genMs_pfvs_len R hg tt) (Nat.le_add_right _ _)
-  have hK' := ConLeche.k53_rename (n := ctor.2) (bR := R.pre.length) (fvsR := fvsR) Rc.hopen
+  have hK' := ConLeche.k53_rename (n := ctor.2) (bR := R.stage.pre.length) (fvsR := fvsR) Rc.hopen
     (fun l hl => by
       obtain ⟨z, hz⟩ : ∃ z, fvsR[l]? = some z :=
         ⟨_, List.getElem?_eq_getElem (by rw [hlR, hnF]; exact hl)⟩

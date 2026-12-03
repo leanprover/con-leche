@@ -326,7 +326,7 @@ theorem genRun_memberHole_ptFree (m : EnvModel V env)
     ∀ t, t < R.ctx.names.length → ∀ vs : List V, vs.length = R.ctx.nIdxs.getD t 0 →
       ¬ (pt : V) ∈ˢ appList (nodeVal mC.M ψ R.ctx prog xs (R.ctx.nP + t)) vs := by
   intro t ht vs hvs
-  have h0 : 0 < p₁.k := R.hk
+  have h0 : 0 < p₁.k := R.stage.hk
   have hF0 := blockFormer_facts hInd hAt hlps h0
   have hps := genParamsLive_member R hg m.M mC.M hagC hF0.1 hF0.2.1 isorts ψ xs hfit
   obtain ⟨-, -, -, -, hctx, -⟩ := ConLeche.genRun_ctx R

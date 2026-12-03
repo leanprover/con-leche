@@ -349,7 +349,7 @@ theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
     | cons a as => rw [hmb] at hms; simp at hms; subst hms; rfl
   have hR0 : Res env₁ cv0.type := by
     rw [hcv0]
-    refine Expr.constsResolve_of_find (fun n hn => ?_) (blockFormer_facts hInd hAt hlps R.hk).1
+    refine Expr.constsResolve_of_find (fun n hn => ?_) (blockFormer_facts hInd hAt hlps R.stage.hk).1
     cases hc' : p₁.memberNames.contains n with
     | true =>
       obtain ⟨c', -, hf, -⟩ := blockInds_find_member hInd hAt

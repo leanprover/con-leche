@@ -114,11 +114,11 @@ omit [SetTheory V] in
 /-- **The callee's family position**: a generated rule's callee at class `t` is recursor
 `genRecIdx rd t` of the stored family. -/
 theorem classRecOf_idx (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    {t : Nat} {r : Name} (h : ConLeche.classRecOf R.rd.recCls R.cvGs t = some r) :
+    {t : Nat} {r : Name} (h : ConLeche.classRecOf R.rd.recCls R.stage.cvGs t = some r) :
     r ∈ out.map (·.1.name) ∧ (out.map (·.1.name)).idxOf r = genRecIdx R.rd t := by
   have hrc := genRun_recCls_length R
   have hlo := R.out_length
-  have hlG : R.cvGs.length = R.rd.recCls.length := by
+  have hlG : R.stage.cvGs.length = R.rd.recCls.length := by
     rw [hrc, (genRun_lengths R).2]
   obtain ⟨-, hlt⟩ := genRecIdx_spec h (by omega)
   have hre := classRecOf_name hlG h
@@ -254,7 +254,7 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   obtain ⟨s, hs, hsl⟩ := genRun_motive R (c := c) (by simpa [ConLeche.tgtRs] using hc)
   have hpl := genRun_pre_length R hg
   have hmot : genMotPos R.g (genClsOf R.rd c) < R.g.pre.length := by
-    show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0 < R.pre.length
+    show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0 < R.stage.pre.length
     rw [hs, hpl]; exact Nat.add_lt_add_left hsl _
   have hresT : (tys c).constsResolve envC = true := by rw [htc]; exact hres
   obtain ⟨-, hTE, -⟩ := genTypeRows (hS := hS) hag hg hgty' hmot hresT
@@ -316,10 +316,10 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
     have hxs := ((FitsS_openTele_append ρ₀ R.g.pre _ σ₀ 0 hpreL).mp hfo).1
     have hxm : genCtorAt R.g R.rd c i ∈ R.g.ctors.getD (genClsOf R.rd c) [] :=
       List.mem_of_getElem? hxi'
-    have hgen : ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.cvGs)
+    have hgen : ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.stage.cvGs)
         (t.1.levelParams.map .param) (genClsOf R.rd c) (genCtorAt R.g R.rd c i) = some gen := by
       rw [hxe]; exact hgen
-    have hN : ∀ t' r, ConLeche.classRecOf R.rd.recCls R.cvGs t' = some r →
+    have hN : ∀ t' r, ConLeche.classRecOf R.rd.recCls R.stage.cvGs t' = some r →
         genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp r
             ((t.1.levelParams.map Level.param).map (Level.eval ψ)) =
           (G.fam (hS ψ)).leaf (genRecIdx R.rd t') := by

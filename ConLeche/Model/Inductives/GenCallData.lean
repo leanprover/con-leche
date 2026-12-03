@@ -34,17 +34,17 @@ theorem genCtor_at
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {c : Nat} (hc : c < (ConLeche.tgtRs out).length) {j : Nat}
     (hj : j < ((out.getD c default).2.1).ctors.length) :
-    ∃ cls M₀ nfs ctor x gen, R.rd.recCls[c]? = some cls ∧ cls < R.Ms.length ∧
-      R.Ms₀[cls]? = some M₀ ∧ R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
+    ∃ cls M₀ nfs ctor x gen, R.rd.recCls[c]? = some cls ∧ cls < R.stage.Ms.length ∧
+      R.Ms₀[cls]? = some M₀ ∧ R.stage.Ms[cls]? = some { M₀ with nfs := nfs } ∧
       (out.getD c default).2.1 = { M₀ with nfs := nfs } ∧
       Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
         (R.keys.getD cls default) M₀) ∧
       ConLeche.targetMajorNfs (pureOps .verified) envC p (p.formers.map (·.type))
         M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs ∧
-      M₀.ctors[j]? = some ctor ∧ (R.ctors.getD cls [])[j]? = some x ∧
+      M₀.ctors[j]? = some ctor ∧ (R.stage.ctors.getD cls [])[j]? = some x ∧
       genCtorAt R.g R.rd c j = x ∧
-      Nonempty (ClassCtorRun .verified envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) ∧
-      ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.cvGs)
+      Nonempty (ClassCtorRun .verified envC p (p.formers.map (·.type)) R.rd R.stage.Ms cls ctor x) ∧
+      ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.stage.cvGs)
         ((out.getD c default).1.levelParams.map .param) cls x = some gen := by
   have hi' : c < out.length := by simpa [ConLeche.tgtRs] using hc
   obtain ⟨rc, cls, cvG, rhss, M₀, nfs, hrc, hcl, hlt, hM₀, hMs, ho, -, hMR, hnfs⟩ :=
@@ -60,12 +60,12 @@ theorem genCtor_at
     simp only [Option.some.injEq, Prod.mk.injEq] at ho'
     exact ⟨ho'.1, ho'.2.1, ho'.2.2⟩
   obtain ⟨-, hallR⟩ := ConLeche.classRulesOk_run hr
-  obtain ⟨-, hallC⟩ := ConLeche.classesCtors_run R.hctors
+  obtain ⟨-, hallC⟩ := ConLeche.classesCtors_run R.stage.hctors
   obtain ⟨xs', hxs', hco⟩ := hallC cls _ hMs
   obtain ⟨-, hallX⟩ := ConLeche.classCtorsOf_run hco
   obtain ⟨ctor, hctor⟩ : ∃ ctor, M₀.ctors[j]? = some ctor := ⟨_, List.getElem?_eq_getElem hj⟩
   obtain ⟨x, hx, hRc⟩ := hallX j ctor hctor
-  have hgd : R.ctors.getD cls [] = xs' := by rw [List.getD_eq_getElem?_getD, hxs', Option.getD_some]
+  have hgd : R.stage.ctors.getD cls [] = xs' := by rw [List.getD_eq_getElem?_getD, hxs', Option.getD_some]
   rw [← hgd] at hx
   obtain ⟨gen, -, -, hgen, -⟩ := hallR j x hx
   have hcvG : (out.getD c default).1 = cvG := by
@@ -73,9 +73,9 @@ theorem genCtor_at
   refine ⟨cls, M₀, nfs, ctor, x, gen, hcl, hlt, hM₀, hMs, hMeq, hMR, hnfs, hctor, hx, ?_,
     by rw [Nat.zero_add] at hRc; exact hRc, by rw [hcvG]; exact hgen⟩
   unfold genCtorAt genClsOf
-  show (R.ctors.getD (R.rd.recCls.getD c 0) []).getD j default = x
+  show (R.stage.ctors.getD (R.rd.recCls.getD c 0) []).getD j default = x
   rw [List.getD_eq_getElem?_getD (l := R.rd.recCls), hcl, Option.getD_some,
-    List.getD_eq_getElem?_getD (l := R.ctors.getD cls []), hx, Option.getD_some]
+    List.getD_eq_getElem?_getD (l := R.stage.ctors.getD cls []), hx, Option.getD_some]
 
 end Decode
 

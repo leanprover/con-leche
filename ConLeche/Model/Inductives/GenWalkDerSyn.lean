@@ -400,11 +400,11 @@ theorem genWalkDerSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
       Expr.WScoped d w := fun d e w hw he => ConLeche.whnf_WScoped hwf hw he
   -- the recursor's class and constructor
   obtain ⟨-, cls₀, cvG₀, rhss₀, M₀', nfs₀, -, hcl₀, -, -, hMs₀, ho₀, -, -, -⟩ := genOut_cls R hc
-  obtain ⟨hlenC, hallC⟩ := ConLeche.classesCtors_run R.hctors
+  obtain ⟨hlenC, hallC⟩ := ConLeche.classesCtors_run R.stage.hctors
   obtain ⟨xs₀, hxs₀, hco₀⟩ := hallC cls₀ _ hMs₀
   obtain ⟨hxl₀, -⟩ := ConLeche.classCtorsOf_run hco₀
   have hgc₀ : genCtorAt R.g R.rd c j = xs₀.getD j default := by
-    simp only [genCtorAt, genClsOf, GenRecRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
+    simp only [genCtorAt, genClsOf, GenRecRun.g, GenStageRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
       hcl₀, Option.getD_some, hxs₀]
   have hrm : r ∈ (genCtorAt R.g R.rd c j).recs := List.mem_of_getElem? hr
   have hj : j < ((out.getD c default).2.1).ctors.length := by
@@ -417,7 +417,7 @@ theorem genWalkDerSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
   obtain ⟨cls, M₀, nfs', ctor, x, gen, hcl, -, -, hMs, hMeq, ⟨CM⟩, hnfs, hctor, hxj, hgx, ⟨Rc⟩,
     hgen⟩ := genCtor_at R (by simpa [ConLeche.tgtRs] using hc) hj
   have hci : genCi R.g R.rd c = { M₀ with nfs := nfs' } := by
-    simp only [genCi, genClsOf, GenRecRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD, hcl,
+    simp only [genCi, genClsOf, GenRecRun.g, GenStageRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD, hcl,
       Option.getD_some, hMs]
   have hcont₀ := hcont c hc hNM.1
   rw [hci] at hNM hcont₀
@@ -428,18 +428,18 @@ theorem genWalkDerSynS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
   have hnF : x.nF = ctor.2 := congrArg ClassCtor.nF Rc.hx
   obtain ⟨-, fvs, res, ws, ihs, -, -, hop, hws', -, -, hihs⟩ := classGenRule_spec hgen
   obtain ⟨xsI, idxI, rname, -, -, hpart, hrname, -⟩ := hihs l r hr
-  have hlG : R.cvGs.length ≤ R.rd.recCls.length :=
+  have hlG : R.stage.cvGs.length ≤ R.rd.recCls.length :=
     Nat.le_of_eq (by rw [genRun_recCls_length R, (genRun_lengths R).2])
-  have hlo : R.cvGs.length = out.length := by
+  have hlo : R.stage.cvGs.length = out.length := by
     rw [(genRun_lengths R).2, (genRun_lengths R).1]
   obtain ⟨hrcT, hltT⟩ := genRecIdx_spec hrname hlG
   rw [hlo] at hltT
   obtain ⟨-, clsT, -, -, M₀t, nfst, -, hclT, -, -, hMsT, -, -, ⟨CMt⟩, -⟩ := genOut_cls R hltT
   rw [hrcT] at hclT; obtain rfl := Option.some.inj hclT
   have hciT : genCi R.g R.rd (genRecIdx R.rd r.2.1) = { M₀t with nfs := nfst } := by
-    simp only [genCi, genClsOf, GenRecRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
+    simp only [genCi, genClsOf, GenRecRun.g, GenStageRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
       hrcT, Option.getD_some, hMsT]
-  have hMsT' : R.Ms.getD r.2.1 default = { M₀t with nfs := nfst } := by
+  have hMsT' : R.stage.Ms.getD r.2.1 default = { M₀t with nfs := nfst } := by
     rw [List.getD_eq_getElem?_getD, hMsT, Option.getD_some]
   -- the run's context
   obtain ⟨hctxR, -, hparR, hroR⟩ := genRun_rootCtx R

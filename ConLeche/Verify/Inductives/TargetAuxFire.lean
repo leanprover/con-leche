@@ -665,31 +665,6 @@ theorem genStage_nestedRead {env : Env} {p : BlockShape} {nestedBit : Bool}
   · rw [hdom, Expr.getAppArgs_mkAppN, List.map_append, hdsArgs, hifsArgs]
     simp [Expr.getAppArgs]
 
-/-- The stage of a run with the pass's classes (`GenRecRun` carries
-every bind of `GenStageRun`). -/
-def GenRecRun.stage {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
-    {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) :
-    GenStageRun mode fe p nestedBit R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀ block
-      out where
-  cvRis := R.cvRis
-  Ms := R.Ms
-  ctors := R.ctors
-  formerTysC := R.formerTysC
-  pre := R.pre
-  cvGs := R.cvGs
-  pins := R.pins
-  hcvRis := R.hcvRis
-  hk := R.hk
-  helim := R.helim
-  hMs := R.hMs
-  hctors := R.hctors
-  hminors := R.hminors
-  hformer := R.hformer
-  hpre := R.hpre
-  hcvGs := R.hcvGs
-  hrules := R.hrules
-
 /-- **The `.nested` datum reads off the stored type, at a run**: the
 run's canonical parameters are the block's, and every outside class's
 parameters pass `targetMajorOf`'s check (`TargetMajorRun.outside_facts`). -/

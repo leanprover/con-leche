@@ -257,13 +257,13 @@ theorem genRun_ruleCtors
   rw [hg] at ho
   obtain rfl := Option.some.inj ho
   intro x hx
-  have hi : cls < R.Ms.length := by
-    rcases Nat.lt_or_ge cls R.Ms.length with hl | hl
+  have hi : cls < R.stage.Ms.length := by
+    rcases Nat.lt_or_ge cls R.stage.Ms.length with hl | hl
     · exact hl
     · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hl] at hx
       exact nomatch hx
   obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi
-  have hget : R.Ms.getD cls default = { M₀ with nfs := nfs } := by
+  have hget : R.stage.Ms.getD cls default = { M₀ with nfs := nfs } := by
     rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
   rw [hget] at hx
   have hmaj := CR.major

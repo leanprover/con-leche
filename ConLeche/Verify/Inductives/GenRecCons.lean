@@ -148,8 +148,8 @@ variable {fe₁ : FEnv} {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : 
 /-- The stored family has one entry per record. -/
 theorem GenRecRun.out_length (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p nb pos block out) :
     out.length = p.recs.length := by
-  obtain ⟨hlenG, -⟩ := classRecTysOk_run R.hcvGs
-  obtain ⟨hlenO, -⟩ := classRecsRulesOk_run R.hrules
+  obtain ⟨hlenG, -⟩ := classRecTysOk_run R.stage.hcvGs
+  obtain ⟨hlenO, -⟩ := classRecsRulesOk_run R.stage.hrules
   have hrc : R.rd.recCls.length = p.recs.length := by
     have hrd := R.hrd
     unfold ConLeche.classRead at hrd
@@ -169,17 +169,17 @@ theorem GenRecRun.out_at (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p n
     {c : Nat} (hc : c < out.length) :
     ∃ (rc : RecShape) (cls : Nat) (gty : Expr) (rhss : List Expr),
       p.recs[c]? = some rc ∧ R.rd.recCls[c]? = some cls ∧
-      R.cvGs[c]? = some { rc.cvR with type := gty } ∧
+      R.stage.cvGs[c]? = some { rc.cvR with type := gty } ∧
       out[c]? = some ({ rc.cvR with type := gty }, R.g.cls.getD cls default, rhss) ∧
       classGenRecTy R.g cls = some gty ∧
       rc.rP = R.g.nP + R.g.slots.length ∧ rc.mI = rc.rP + (R.g.cls.getD cls default).nIdx ∧
       classConstOk (pureOps .verified) (mkFEnv envC) { rc.cvR with type := gty } = .ok () ∧
-      classRulesOk (pureOps .verified) (mkFEnv envC) (classFeR p R.Ms R.cvGs R.rd.recCls
-        (mkFEnv envC)) R.g (classRecOf R.rd.recCls R.cvGs) { rc.cvR with type := gty } cls
+      classRulesOk (pureOps .verified) (mkFEnv envC) (classFeR p R.stage.Ms R.stage.cvGs R.rd.recCls
+        (mkFEnv envC)) R.g (classRecOf R.rd.recCls R.stage.cvGs) { rc.cvR with type := gty } cls
         (R.g.ctors.getD cls []) = .ok rhss := by
   have hco : c < p.recs.length := by rw [← R.out_length]; exact hc
-  obtain ⟨-, hallG⟩ := classRecTysOk_run R.hcvGs
-  obtain ⟨-, hallO⟩ := classRecsRulesOk_run R.hrules
+  obtain ⟨-, hallG⟩ := classRecTysOk_run R.stage.hcvGs
+  obtain ⟨-, hallO⟩ := classRecsRulesOk_run R.stage.hrules
   obtain ⟨cls, cvG, hcls, hG, ⟨T⟩⟩ := hallG c p.recs[c] (List.getElem?_eq_getElem hco)
   obtain ⟨rhss, ho, hrules⟩ := hallO c cvG cls hG hcls
   have hok := T.hcv
@@ -199,7 +199,7 @@ theorem GenRecRun.names_eq (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p
 
 theorem GenRecRun.names_nodup (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p nb pos block out) :
     (out.map (·.1.name)).Nodup := by
-  rw [R.names_eq]; exact targetRecPins_nodupR R.pins
+  rw [R.names_eq]; exact targetRecPins_nodupR R.stage.pins
 
 /-- **The recursors' names are fresh** at the constructors' environment (`classConstOk`). -/
 theorem GenRecRun.names_fresh (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p nb pos block out) :
@@ -220,7 +220,7 @@ theorem GenRecRun.lps_eq (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p n
   obtain ⟨rc, _, gty, rhss, hrc, -, -, ho, -⟩ := R.out_at (List.getElem?_eq_some_iff.mp hc).1
   rw [hc] at ho
   obtain rfl := Option.some.inj ho
-  have hpin := targetRecPins_lpsOk R.pins
+  have hpin := targetRecPins_lpsOk R.stage.pins
   unfold blockRecLpsOk at hpin
   have hall := List.all_eq_true.mp hpin rc (List.mem_of_getElem? hrc)
   show rc.cvR.levelParams = recLps p
@@ -286,11 +286,11 @@ theorem GenRecRun.rule_at (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p 
       rl.fire = (match t.2.1.member with
         | none => auxRuleFire t.2.1 (p.rulePrefixAt c)
         | some _ => .plain) ∧
-      classGenRule R.g (classRecOf R.rd.recCls R.cvGs) (t.1.levelParams.map .param)
+      classGenRule R.g (classRecOf R.rd.recCls R.stage.cvGs) (t.1.levelParams.map .param)
         (R.rd.recCls.getD c 0) x = some gen ∧
-      Nonempty (ClassCtorRun .verified envC p (p.formers.map (·.type)) R.rd R.Ms
+      Nonempty (ClassCtorRun .verified envC p (p.formers.map (·.type)) R.rd R.stage.Ms
         (R.rd.recCls.getD c 0) ctor x) ∧
-      Nonempty (ClassRuleRun .verified (mkFEnv envC) (classFeR p R.Ms R.cvGs R.rd.recCls
+      Nonempty (ClassRuleRun .verified (mkFEnv envC) (classFeR p R.stage.Ms R.stage.cvGs R.rd.recCls
         (mkFEnv envC)) t.1 (R.g.nP + R.g.slots.length + x.nF) gen gen) := by
   -- the rule's constructor and right-hand side
   obtain ⟨i, ctor, rhs, hctor, hrhs, hrc, hrn, hrr, hrf⟩ : ∃ (i : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),

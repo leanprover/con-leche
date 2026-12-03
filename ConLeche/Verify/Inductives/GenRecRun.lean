@@ -777,22 +777,12 @@ structure GenRecRun (mode : CheckMode) (fe₁ : FEnv) (env₁ : Env) (fe : FEnv)
     (p : BlockShape) (nestedBit : Bool) (pos : NestState)
     (block : List ConstantInfo)
     (out : List (ConstantVal × TargetMajor × List Expr)) : Type where
-  cvRis : List ConstantVal
   rd : ClassRead
   ctx : NestCtx
   holes : List Expr
   keys : List ClassKey
   Ms₀ : List TargetMajor
   st : NestState
-  Ms : List TargetMajor
-  ctors : List (List ClassCtor)
-  formerTysC : List Expr
-  pre : List Expr
-  cvGs : List ConstantVal
-  /-- the records' pins -/
-  pins : targetRecPins (m := CheckM) p block = .ok ()
-  /-- the stream's recursor types, checked -/
-  hcvRis : classStreamRecs (pureOps mode) fe p.recs = .ok cvRis
   /-- the pre-pass on the stream's RAW recursor types (UNVERIFIED: data only) -/
   hrd : classRead p.nP (classNPcOf p fe₁) p.recs = some rd
   /-- the block's canonical parameters and holes (the positivity check's context) -/
@@ -806,35 +796,18 @@ structure GenRecRun (mode : CheckMode) (fe₁ : FEnv) (env₁ : Env) (fe : FEnv)
     ∃ M, Ms₀[i]? = some M ∧ Nonempty (ClassMajorRun mode fe p ctx.params key M)
   /-- one class per member -/
   hone : ∀ t, t < p.k → (Ms₀.filter (·.member == some t)).length = 1
-  /-- the elimination guard -/
-  hk : 0 < p.k
-  helim : (p.large && !blockLargeElimAllowed p (nestedBit || Ms₀.any (·.member.isNone))) = false
   /-- the outside classes, walked at the formers' environment from the root frame's state -/
   hst : nestSeeds (pureOps mode) env₁ ctx (classSeeds ctx holes Ms₀) pos = .ok st
-  /-- every class's table entries -/
-  hMs : classesNfs (pureOps mode) fe.env p (p.formers.map (·.type)) st.ctorNfs.toList Ms₀ = .ok Ms
-  /-- per class and constructor: datum, `ih`s, node agreement -/
-  hctors : classesCtors (pureOps mode) fe.env p (p.formers.map (·.type)) rd Ms 0 Ms = .ok ctors
-  /-- no minor premise beyond the classes' constructors -/
-  hminors : (rd.slots.filter ClassSlot.isMinor).length = (ctors.map List.length).sum
-  /-- the classes' formers -/
-  hformer : Ms.mapM (classFormerTy (pureOps mode) fe p.formers) = .ok formerTysC
-  /-- the shared prefix -/
-  hpre : ClassGen.prefixBinders (genRecGen p ctx.params Ms formerTysC rd ctors []) = some pre
-  /-- the generated types -/
-  hcvGs : classRecTysOk (pureOps mode) fe (genRecGen p ctx.params Ms formerTysC rd ctors pre)
-    p.k p.recs cvRis rd.recCls = .ok cvGs
-  /-- the generated rules -/
-  hrules : classRecsRulesOk (pureOps mode) fe (classFeR p Ms cvGs rd.recCls fe)
-    (genRecGen p ctx.params Ms formerTysC rd ctors pre) (classRecOf rd.recCls cvGs)
-    cvGs rd.recCls = .ok out
+  /-- the stage's run, on the walk's table (its fields: `cvRis`, `Ms`, `ctors`, `formerTysC`,
+  `pre`, `cvGs`, the pins, the guards and the checks) -/
+  stage : GenStageRun mode fe p nestedBit ctx.params st.ctorNfs.toList rd Ms₀ block out
 
 /-- The generator of a run. -/
 @[expose] def GenRecRun.g {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     (R : GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) :
     ClassGen :=
-  genRecGen p R.ctx.params R.Ms R.formerTysC R.rd R.ctors R.pre
+  R.stage.g
 
 /-- **The record from the pass and the stage**: the context, the classes
 and the walk of the outside classes are the pass's; the stage ran on the
@@ -855,16 +828,13 @@ theorem genRecRun_of {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} 
   obtain ⟨S⟩ := genRecCheck_run h
   obtain ⟨-, hall⟩ := classMajors_run C.hMs
   exact ⟨{
-    cvRis := S.cvRis, rd := rd, ctx := ctx, holes := holes, keys := C.keys, Ms₀ := Ms₀, st := st,
-    Ms := S.Ms, ctors := S.ctors, formerTysC := S.formerTysC, pre := S.pre, cvGs := S.cvGs,
-    pins := S.pins, hcvRis := S.hcvRis, hrd := C.hrd, hctx := hctx, hkeys := C.hkeys,
+    rd := rd, ctx := ctx, holes := holes, keys := C.keys, Ms₀ := Ms₀, st := st,
+    hrd := C.hrd, hctx := hctx, hkeys := C.hkeys,
     hMs₀ := C.hMs,
     majC := fun i key hk => by
       obtain ⟨M, hM, ⟨R⟩⟩ := hall i key hk
       exact ⟨M, hM, R.transport hag⟩,
-    hone := C.hone, hk := S.hk, helim := S.helim, hst := hst, hMs := S.hMs,
-    hctors := S.hctors, hminors := S.hminors, hformer := S.hformer, hpre := S.hpre,
-    hcvGs := S.hcvGs, hrules := S.hrules }⟩
+    hone := C.hone, hst := hst, stage := S }⟩
 
 /-- **Every class checked as a major at the constructors' environment**:
 `classMajors_run`'s shape, over the run's keys. -/
@@ -1004,27 +974,6 @@ theorem genStageRuleBinds {params : List Expr} {tbl : List NestCtorNf} {rd : Cla
   rw [hP, T.hrP, ← hxn, Q.hstrip]
   rfl
 
-/-- **A run's stage**: the stage's records, at the pass's context, table and classes. -/
-@[expose] def GenRecRun.toStage (R : GenRecRun mode fe₁ env₁ fe p nb pos block out) :
-    GenStageRun mode fe p nb R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀ block out where
-  cvRis := R.cvRis
-  Ms := R.Ms
-  ctors := R.ctors
-  formerTysC := R.formerTysC
-  pre := R.pre
-  cvGs := R.cvGs
-  pins := R.pins
-  hcvRis := R.hcvRis
-  hk := R.hk
-  helim := R.helim
-  hMs := R.hMs
-  hctors := R.hctors
-  hminors := R.hminors
-  hformer := R.hformer
-  hpre := R.hpre
-  hcvGs := R.hcvGs
-  hrules := R.hrules
-
 /-- **The generated stage at one stored `(recursor, constructor)` pair**:
 the `j`-th recursor's record `rc`, class `c` and generated type run; the
 class's `i`-th constructor `x` as the generator read it (declared fields
@@ -1035,20 +984,20 @@ theorem genRuleAt (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
     (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
     (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :
     ∃ (rc : RecShape) (c : Nat) (x : ClassCtor) (gen : Expr),
-      p.recs[j]? = some rc ∧ R.rd.recCls[j]? = some c ∧ R.cvGs[j]? = some r.1 ∧
+      p.recs[j]? = some rc ∧ R.rd.recCls[j]? = some c ∧ R.stage.cvGs[j]? = some r.1 ∧
       out[j]? = some (r.1, R.g.cls.getD c default, r.2.1) ∧
       r.2.2.2 = (R.g.cls.getD c default).ctors ∧
-      c < R.Ms.length ∧
+      c < R.stage.Ms.length ∧
       (R.g.ctors.getD c [])[i]? = some x ∧
-      Nonempty (ClassCtorRun mode fe.env p (p.formers.map (·.type)) R.rd R.Ms c ctor x) ∧
+      Nonempty (ClassCtorRun mode fe.env p (p.formers.map (·.type)) R.rd R.stage.Ms c ctor x) ∧
       Nonempty (ClassRecTyRun mode fe R.g p.k rc c r.1) ∧
       x.nF = ctor.2 ∧ x.cv = ctor.1 ∧
-      classGenRule R.g (classRecOf R.rd.recCls R.cvGs)
+      classGenRule R.g (classRecOf R.rd.recCls R.stage.cvGs)
         (r.1.levelParams.map .param) c x = some gen ∧
-      Nonempty (ClassRuleRun mode fe (classFeR p R.Ms R.cvGs R.rd.recCls fe)
+      Nonempty (ClassRuleRun mode fe (classFeR p R.stage.Ms R.stage.cvGs R.rd.recCls fe)
         r.1
         (R.g.nP + R.g.slots.length + x.nF) gen rhs) :=
-  genStageRuleAt R.toStage hr hctor hrhs
+  genStageRuleAt R.stage hr hctor hrhs
 
 /-- **A generated rule binds the rule prefix and its constructor's fields** (the ι step's peel,
 `RuleWF`): the record's prefix is the generator's, a prefix of the major's telescope, and the
@@ -1059,7 +1008,7 @@ theorem genRuleBinds (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
     (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :
     p.rulePrefixAt j ≤ p.majorIdxAt j ∧
       (rhs.stripLams (p.rulePrefixAt j + ctor.2)).isSome = true :=
-  genStageRuleBinds R.toStage hr hctor hrhs
+  genStageRuleBinds R.stage hr hctor hrhs
 
 end Run
 

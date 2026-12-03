@@ -389,8 +389,8 @@ theorem genRun_majNames
   obtain ⟨hm, -, -, -, -, -⟩ := blockInds_keeps hInd
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
   intro cls
-  show ((R.Ms.getD cls default).ctors.map (·.1.name)).Nodup
-  by_cases hi : cls < R.Ms.length
+  show ((R.stage.Ms.getD cls default).ctors.map (·.1.name)).Nodup
+  by_cases hi : cls < R.stage.Ms.length
   case neg =>
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
     exact List.nodup_nil

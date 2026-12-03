@@ -45,7 +45,7 @@ variable {V : Type w} [SetTheory V]
 /-! ## 1. The post-recursor environment from the run -/
 
 omit [SetTheory V] in
-/-- **The stage's check from its run record** (`GenRecRun.toStage` folded back into
+/-- **The stage's check from its run record** (`GenRecRun.stage` folded back into
 `genRecCheck`). -/
 theorem genRun_check {fe₁ : ConLeche.FEnv} {env₁ : Env} {fe : ConLeche.FEnv} {p : BlockShape}
     {nb : Bool} {pos : ConLeche.NestState} {block : List ConstantInfo}
@@ -53,17 +53,17 @@ theorem genRun_check {fe₁ : ConLeche.FEnv} {env₁ : Env} {fe : ConLeche.FEnv}
     (R : GenRecRun .verified fe₁ env₁ fe p nb pos block out) :
     ConLeche.genRecCheck (pureOps .verified) fe p nb R.ctx.params R.st.ctorNfs.toList R.rd R.Ms₀
       block = .ok out := by
-  have hpins := R.pins
-  have hcvRis := R.hcvRis
-  have hk := R.hk
-  have helim := R.helim
-  have hMs := R.hMs
-  have hctors := R.hctors
-  have hminors := R.hminors
-  have hformer := R.hformer
-  have hpre := R.hpre
-  have hcvGs := R.hcvGs
-  have hrules := R.hrules
+  have hpins := R.stage.pins
+  have hcvRis := R.stage.hcvRis
+  have hk := R.stage.hk
+  have helim := R.stage.helim
+  have hMs := R.stage.hMs
+  have hctors := R.stage.hctors
+  have hminors := R.stage.hminors
+  have hformer := R.stage.hformer
+  have hpre := R.stage.hpre
+  have hcvGs := R.stage.hcvGs
+  have hrules := R.stage.hrules
   unfold ConLeche.genRecCheck
   simp only [ConLeche.genRecGen] at hpre hcvGs hrules
   simp only [bind, Except.bind, hpins, hcvRis, hk, helim, hMs, hctors, hminors, hformer,
@@ -178,7 +178,7 @@ theorem genOpenS_of (hnodes : GenNodeListOpen V) : GenOpen V := by
         (hnodes m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC
           hformC hctorC hLC hoffC hcovC R hex)
   -- the outside classes live
-  have h0 : 0 < p₁.k := R.hk
+  have h0 : 0 < p₁.k := R.stage.hk
   have hF := blockFormer_facts hInd hAt hlps h0
   have hpl := genParamsLive_of R hg mC m.M hagC hF.1 hF.2.1 isorts
     (Dc := genOutDc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)

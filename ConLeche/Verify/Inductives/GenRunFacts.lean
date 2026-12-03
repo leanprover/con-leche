@@ -22,22 +22,22 @@ variable {mode : CheckMode} {fe₁ : FEnv} {env₁ envC : Env} {p : BlockShape} 
 
 /-- The generator's classes are the run's classes. -/
 theorem GenRecRun.g_cls (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out) :
-    R.g.cls = R.Ms := rfl
+    R.g.cls = R.stage.Ms := rfl
 
 /-- The generator's constructors are the run's. -/
 theorem GenRecRun.g_ctors (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out) :
-    R.g.ctors = R.ctors := rfl
+    R.g.ctors = R.stage.ctors := rfl
 
 /-- **Class `cls`'s constructors, one run each**: below the run's classes, the generator's
 constructor list of the class has the major's length and its `j`-th entry is the major's `j`-th,
 read by `classCtorOf`. -/
 theorem GenRecRun.ctors_at (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
-    {cls : Nat} {M : TargetMajor} (hM : R.Ms[cls]? = some M) :
+    {cls : Nat} {M : TargetMajor} (hM : R.stage.Ms[cls]? = some M) :
     (R.g.ctors.getD cls []).length = M.ctors.length ∧
     ∀ (j : Nat) (ctor : ConstantVal × Nat), M.ctors[j]? = some ctor →
       ∃ x, (R.g.ctors.getD cls [])[j]? = some x ∧
-        Nonempty (ClassCtorRun mode envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) := by
-  obtain ⟨-, hall⟩ := classesCtors_run R.hctors
+        Nonempty (ClassCtorRun mode envC p (p.formers.map (·.type)) R.rd R.stage.Ms cls ctor x) := by
+  obtain ⟨-, hall⟩ := classesCtors_run R.stage.hctors
   obtain ⟨xs, hxs, hrun⟩ := hall cls M hM
   rw [Nat.zero_add] at hrun
   have hg : R.g.ctors.getD cls [] = xs := by
@@ -48,10 +48,10 @@ theorem GenRecRun.ctors_at (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb p
 /-- **The generator's constructor count of a class is its major's.** -/
 theorem GenRecRun.ctors_length (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
     (cls : Nat) : (R.g.ctors.getD cls []).length = (R.g.cls.getD cls default).ctors.length := by
-  obtain ⟨hlen, -⟩ := classesCtors_run R.hctors
-  by_cases hc : cls < R.Ms.length
-  · have hM : R.Ms[cls]? = some R.Ms[cls] := List.getElem?_eq_getElem hc
-    have hc' : R.g.cls.getD cls default = R.Ms[cls] := by
+  obtain ⟨hlen, -⟩ := classesCtors_run R.stage.hctors
+  by_cases hc : cls < R.stage.Ms.length
+  · have hM : R.stage.Ms[cls]? = some R.stage.Ms[cls] := List.getElem?_eq_getElem hc
+    have hc' : R.g.cls.getD cls default = R.stage.Ms[cls] := by
       rw [R.g_cls, List.getD_eq_getElem?_getD, hM, Option.getD_some]
     rw [hc']
     exact (R.ctors_at hM).1
@@ -65,20 +65,20 @@ theorem GenRecRun.ctors_length (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p 
 theorem GenRecRun.ctor_at (R : GenRecRun mode fe₁ env₁ (mkFEnv envC) p nb pos block out)
     {cls j : Nat} {x : ClassCtor} (hx : (R.g.ctors.getD cls [])[j]? = some x) :
     ∃ ctor, (R.g.cls.getD cls default).ctors[j]? = some ctor ∧ x.cv = ctor.1 ∧ x.nF = ctor.2 ∧
-      Nonempty (ClassCtorRun mode envC p (p.formers.map (·.type)) R.rd R.Ms cls ctor x) := by
-  obtain ⟨hlen, -⟩ := classesCtors_run R.hctors
-  have hc : cls < R.Ms.length := by
+      Nonempty (ClassCtorRun mode envC p (p.formers.map (·.type)) R.rd R.stage.Ms cls ctor x) := by
+  obtain ⟨hlen, -⟩ := classesCtors_run R.stage.hctors
+  have hc : cls < R.stage.Ms.length := by
     refine Nat.lt_of_not_le fun hc => ?_
-    rw [R.g_ctors, List.getD_eq_getElem?_getD, List.getElem?_eq_none (l := R.ctors) (i := cls) (by omega)] at hx
+    rw [R.g_ctors, List.getD_eq_getElem?_getD, List.getElem?_eq_none (l := R.stage.ctors) (i := cls) (by omega)] at hx
     exact nomatch hx
-  have hM : R.Ms[cls]? = some R.Ms[cls] := List.getElem?_eq_getElem hc
+  have hM : R.stage.Ms[cls]? = some R.stage.Ms[cls] := List.getElem?_eq_getElem hc
   obtain ⟨hl, hall⟩ := R.ctors_at hM
-  have hj : j < R.Ms[cls].ctors.length := by
+  have hj : j < R.stage.Ms[cls].ctors.length := by
     rw [← hl]; exact (List.getElem?_eq_some_iff.mp hx).1
   obtain ⟨x', hx', ⟨CR⟩⟩ := hall j _ (List.getElem?_eq_getElem hj)
   rw [hx] at hx'
   obtain rfl := Option.some.inj hx'
-  have hcls : R.g.cls.getD cls default = R.Ms[cls] := by
+  have hcls : R.g.cls.getD cls default = R.stage.Ms[cls] := by
     rw [R.g_cls, List.getD_eq_getElem?_getD, hM, Option.getD_some]
   refine ⟨_, by rw [hcls]; exact List.getElem?_eq_getElem hj, ?_, ?_, ⟨CR⟩⟩
   · rw [CR.hx]

@@ -514,10 +514,10 @@ theorem genRun_Ms₀
 its entries among the table's. -/
 theorem genRun_Ms
     (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out) :
-    R.Ms.length = R.Ms₀.length ∧ ∀ (c : Nat) (M : TargetMajor), R.Ms[c]? = some M →
+    R.stage.Ms.length = R.Ms₀.length ∧ ∀ (c : Nat) (M : TargetMajor), R.stage.Ms[c]? = some M →
       ∃ M₀, R.Ms₀[c]? = some M₀ ∧ M = { M₀ with nfs := M.nfs } ∧
         ∀ e ∈ M.nfs, e ∈ R.st.ctorNfs.toList := by
-  obtain ⟨hlen, hall⟩ := classesNfs_run R.hMs
+  obtain ⟨hlen, hall⟩ := classesNfs_run R.stage.hMs
   refine ⟨hlen, fun c M hM => ?_⟩
   have hc : c < R.Ms₀.length := by rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hM).1
   obtain ⟨nfs, hMs, hnfs⟩ := hall c _ (List.getElem?_eq_getElem hc)
@@ -528,7 +528,7 @@ theorem genRun_Ms
 /-- **An outside class's parameters are over the canonical parameters.** -/
 theorem genRun_out_leaves
     (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
-    (hT : ∀ cv ∈ p.formers, ScB 0 cv.type) {c : Nat} {M : TargetMajor} (hM : R.Ms[c]? = some M)
+    (hT : ∀ cv ∈ p.formers, ScB 0 cv.type) {c : Nat} {M : TargetMajor} (hM : R.stage.Ms[c]? = some M)
     (hMo : M.member = none) :
     ∀ x ∈ M.ds, ∀ l ∈ x.fvarLeaves, Expr.fvar l.1 l.2 ∈ R.ctx.params := by
   obtain ⟨-, hall⟩ := genRun_Ms R
@@ -594,17 +594,17 @@ theorem genRun_tbl_scoped
 /-- A generated constructor of class `c`, as its run. -/
 theorem genRun_ctor
     (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
-    {c : Nat} {x : ClassCtor} (hx : x ∈ R.ctors.getD c []) :
-    ∃ M ctor, R.Ms[c]? = some M ∧ ctor ∈ M.ctors ∧
-      Nonempty (ClassCtorRun mode (mkFEnv envC).env p (p.formers.map (·.type)) R.rd R.Ms c ctor x) := by
-  obtain ⟨hlen, hall⟩ := classesCtors_run R.hctors
-  by_cases hc : c < R.Ms.length
+    {c : Nat} {x : ClassCtor} (hx : x ∈ R.stage.ctors.getD c []) :
+    ∃ M ctor, R.stage.Ms[c]? = some M ∧ ctor ∈ M.ctors ∧
+      Nonempty (ClassCtorRun mode (mkFEnv envC).env p (p.formers.map (·.type)) R.rd R.stage.Ms c ctor x) := by
+  obtain ⟨hlen, hall⟩ := classesCtors_run R.stage.hctors
+  by_cases hc : c < R.stage.Ms.length
   · obtain ⟨xs, hxs, hrun⟩ := hall c _ (List.getElem?_eq_getElem hc)
     rw [List.getD_eq_getElem?_getD, hxs, Option.getD_some] at hx
     rw [Nat.zero_add] at hrun
     obtain ⟨hl, hall'⟩ := classCtorsOf_run hrun
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-    obtain ⟨x', hx', hR⟩ := hall' j _ (List.getElem?_eq_getElem (show j < R.Ms[c].ctors.length by
+    obtain ⟨x', hx', hR⟩ := hall' j _ (List.getElem?_eq_getElem (show j < R.stage.Ms[c].ctors.length by
       omega))
     rw [List.getElem?_eq_getElem hj] at hx'
     obtain rfl := Option.some.inj hx'
@@ -618,7 +618,7 @@ theorem genRun_cls
     (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
     (henvC : EnvWF envC) (hT : ∀ cv ∈ p.formers, ScB 0 cv.type)
     (hct : ∀ ctorList ∈ p.memberCtors, ∀ c ∈ ctorList, ScB 0 c.1.type) {c : Nat} {M : TargetMajor}
-    (hM : R.Ms[c]? = some M) :
+    (hM : R.stage.Ms[c]? = some M) :
     (∀ x ∈ M.ds, ScB p.nP x) ∧ (∀ ctor ∈ M.ctors, ScB 0 (targetCtorAt M ctor.1)) ∧
       (∀ t, M.member = some t → t < p.memberNames.length) ∧
       (M.member = none → ∃ cv caps, envC.find? M.ind = some (.indInfo cv caps)) ∧
@@ -649,21 +649,21 @@ theorem genScoped_of_run
     ClassGenScoped R.g := by
   obtain ⟨hlP, hP⟩ := genRun_params R hT
   have htbl := genRun_tbl_scoped R henv₁ henvC hMc hT hct hpos
-  have hcls := fun {c} {M} (hM : R.Ms[c]? = some M) => genRun_cls R henvC hT hct hM
+  have hcls := fun {c} {M} (hM : R.stage.Ms[c]? = some M) => genRun_cls R henvC hT hct hM
   refine ⟨hlP, hP, ?ds, ?former, ?tyN, ?tyD, ?order, ?pre⟩
   case ds =>
     intro c e he
     show ScB p.nP e
-    change e ∈ (R.Ms.getD c default).ds at he
+    change e ∈ (R.stage.Ms.getD c default).ds at he
     rw [List.getD_eq_getElem?_getD] at he
-    cases hM : R.Ms[c]? with
+    cases hM : R.stage.Ms[c]? with
     | none => rw [hM] at he; exact nomatch he
     | some M => rw [hM] at he; exact (hcls hM).1 e he
   case former =>
     intro c hc
-    change c < R.Ms.length at hc
-    change ScB 0 (R.formerTysC.getD c default)
-    obtain ⟨hlF, hallF⟩ := except_mapM_getElem? R.hformer
+    change c < R.stage.Ms.length at hc
+    change ScB 0 (R.stage.formerTysC.getD c default)
+    obtain ⟨hlF, hallF⟩ := except_mapM_getElem? R.stage.hformer
     obtain ⟨b, hb, hrun⟩ := hallF c _ (List.getElem?_eq_getElem hc)
     rw [List.getD_eq_getElem?_getD, hb, Option.getD_some]
     obtain ⟨-, -, hmem, hout, -⟩ := hcls (List.getElem?_eq_getElem hc)
@@ -722,7 +722,7 @@ theorem genScoped_of_run
     obtain ⟨f, hf⟩ := classFieldsOf_rec 0 Q.fvs x.kinds hkinds t tele ht
     exact hq (f, t) hf
   case pre =>
-    exact R.hpre
+    exact R.stage.hpre
 
 end Run
 

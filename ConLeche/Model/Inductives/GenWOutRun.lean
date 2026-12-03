@@ -191,8 +191,8 @@ theorem genRun_out_lvls
     {M : TargetMajor} (hM : R.g.cls[i]? = some M) (hm : M.member = none) {cv : ConstantVal}
     {caps : IndCaps} (hf : envI.find? M.ind = some (.indInfo cv caps)) :
     M.lvls.length = cv.levelParams.length := by
-  have hM' : R.Ms[i]? = some M := hM
-  obtain ⟨hlen, hall⟩ := ConLeche.classesNfs_run R.hMs
+  have hM' : R.stage.Ms[i]? = some M := hM
+  obtain ⟨hlen, hall⟩ := ConLeche.classesNfs_run R.stage.hMs
   have hi : i < R.Ms₀.length := by
     rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hM').1
   obtain ⟨M₀, hM₀⟩ : ∃ M₀, R.Ms₀[i]? = some M₀ := ⟨_, List.getElem?_eq_getElem hi⟩
@@ -230,10 +230,10 @@ theorem genRun_wOut
     (cvc := genOutCvc mC DB R.g R.rd) (g := R.g) (rd := R.rd) (c := c) hm
   obtain ⟨hl, is, his, -⟩ := TgtCls.Is_cases hi
   -- the class's check as a major
-  have hlt : genClsOf R.rd c < R.Ms.length :=
+  have hlt : genClsOf R.rd c < R.stage.Ms.length :=
     genRun_cls_lt R (by simpa [ConLeche.tgtRs] using hc)
   have hM : R.g.cls[genClsOf R.rd c]? = some (genCi R.g R.rd c) := by
-    show R.Ms[genClsOf R.rd c]? = some (R.Ms.getD (genClsOf R.rd c) default)
+    show R.stage.Ms[genClsOf R.rd c]? = some (R.stage.Ms.getD (genClsOf R.rd c) default)
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
   obtain ⟨M₀, key, nfs, hM₀, ⟨CR⟩⟩ := R.cls_run hM
   have hm₀ : M₀.member = none := by rw [hM₀] at hm; exact hm
@@ -284,10 +284,10 @@ theorem genRun_outLink
       (genOutCvc mC DB R.g R.rd) := by
   intro c hc hm
   have hrec := genOut_rec R mC hcov DB hc hm
-  have hlt : genClsOf R.rd c < R.Ms.length :=
+  have hlt : genClsOf R.rd c < R.stage.Ms.length :=
     genRun_cls_lt R (by simpa [ConLeche.tgtRs] using hc)
   have hM : R.g.cls[genClsOf R.rd c]? = some (genCi R.g R.rd c) := by
-    show R.Ms[genClsOf R.rd c]? = some (R.Ms.getD (genClsOf R.rd c) default)
+    show R.stage.Ms[genClsOf R.rd c]? = some (R.stage.Ms.getD (genClsOf R.rd c) default)
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
   obtain ⟨M₀, key, nfs, hM₀, ⟨CR⟩⟩ := R.cls_run hM
   have hm₀ : M₀.member = none := by rw [hM₀] at hm; exact hm
@@ -338,12 +338,12 @@ theorem genRun_outLink
   -- the class's former type
   have hfT : R.g.formerTys.getD (genClsOf R.rd c) default =
       tyC.instantiateLevelParams (genOutCvc mC DB R.g R.rd c).levelParams M₀.lvls := by
-    obtain ⟨-, hallF⟩ := ConLeche.except_mapM_getElem? R.hformer
+    obtain ⟨-, hallF⟩ := ConLeche.except_mapM_getElem? R.stage.hformer
     obtain ⟨b, hb, hrun⟩ := hallF _ _ (List.getElem?_eq_getElem hlt)
-    show R.formerTysC.getD _ _ = _
+    show R.stage.formerTysC.getD _ _ = _
     rw [List.getD_eq_getElem?_getD, hb, Option.getD_some]
-    have hgetM : R.Ms[genClsOf R.rd c] = genCi R.g R.rd c := by
-      show _ = R.Ms.getD _ _
+    have hgetM : R.stage.Ms[genClsOf R.rd c] = genCi R.g R.rd c := by
+      show _ = R.stage.Ms.getD _ _
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
     rw [hgetM, hM₀] at hrun
     unfold ConLeche.classFormerTy at hrun

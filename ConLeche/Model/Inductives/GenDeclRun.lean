@@ -525,7 +525,7 @@ theorem genRun_idxLen
   obtain ⟨l, hl, hql⟩ := List.getElem_of_mem hq
   have hqe : x.recs[l]? = some q := by rw [List.getElem?_eq_getElem hl, hql]
   obtain ⟨-, -, r, -, -, -, hr, -⟩ := hihsR l q hqe
-  have hlG : R.cvGs.length ≤ R.rd.recCls.length :=
+  have hlG : R.stage.cvGs.length ≤ R.rd.recCls.length :=
     Nat.le_of_eq (by rw [genRun_recCls_length R, (genRun_lengths R).2])
   obtain ⟨hrc, -⟩ := genRecIdx_spec hr hlG
   have hcal : genClsOf R.rd (genRecIdx R.rd q.2.1) = q.2.1 := by

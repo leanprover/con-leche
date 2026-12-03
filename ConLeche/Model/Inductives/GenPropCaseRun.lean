@@ -116,7 +116,7 @@ theorem genRun_propCase
         show Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) = 0
         simp [ConLeche.structElimLevel, hlg, Level.eval]
     have hallow : ConLeche.blockLargeElimAllowed pp (nb || R.Ms₀.any (·.member.isNone)) = true := by
-      have he := R.helim
+      have he := R.stage.helim
       rw [hLg] at he
       simpa using he
     have hcT : c < (ConLeche.tgtRs out).length := by simpa [ConLeche.tgtRs] using hc
@@ -133,7 +133,7 @@ theorem genRun_propCase
       have hlt := genRun_cls_lt R hcT
       obtain ⟨key, M₀, nfs, hMs, hMs₀, -⟩ := genRun_class R hlt
       have hci : genCi R.g R.rd c = { M₀ with nfs := nfs } := by
-        show R.Ms.getD (genClsOf R.rd c) default = _
+        show R.stage.Ms.getD (genClsOf R.rd c) default = _
         rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
       have hM0 : M₀.member = none := by rw [hci] at hmb; exact hmb
       have hany : R.Ms₀.any (·.member.isNone) = true :=

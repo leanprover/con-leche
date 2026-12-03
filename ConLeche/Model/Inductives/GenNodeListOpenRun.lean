@@ -183,7 +183,7 @@ theorem genRun_memberTrue (m : EnvModel V env)
         = (BlockData.ofRun m.M p₁ isorts).toLfp.holeVal ψ (xs.take R.g.nP)
           ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP)) m' := by
   intro t ht
-  have h0 : 0 < p₁.k := R.hk
+  have h0 : 0 < p₁.k := R.stage.hk
   have hF0 := blockFormer_facts hInd hAt hlps h0
   have hps := genParamsLive_member R hg m.M mC.M hagC hF0.1 hF0.2.1 isorts ψ xs hfit
   obtain ⟨-, -, -, -, hctx, -⟩ := ConLeche.genRun_ctx R

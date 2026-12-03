@@ -527,9 +527,9 @@ theorem genRuleRunS_of_run
   obtain ⟨s, fvs, res, ws, ihs, hslot, -, hop, -, -, hihl, hihs⟩ := classGenRule_spec hgen
   have hmem : genCtorAt R.g R.rd c j ∈ R.g.ctors.getD (genClsOf R.rd c) [] := by
     rw [hx, hgc]; exact List.getElem_mem hj
-  have hlG : R.cvGs.length ≤ R.rd.recCls.length :=
+  have hlG : R.stage.cvGs.length ≤ R.rd.recCls.length :=
     Nat.le_of_eq (by rw [genRun_recCls_length R, (genRun_lengths R).2])
-  have hlo : R.cvGs.length = out.length := by
+  have hlo : R.stage.cvGs.length = out.length := by
     rw [(genRun_lengths R).2, (genRun_lengths R).1]
   refine ⟨⟨s, by rw [hgc]; exact hslot⟩, hmem, ?_, ⟨_, _, gen, by rw [hgc]; exact hgen⟩,
     ⟨fvs, res, hop⟩, fun q hq => ?_, hidx⟩

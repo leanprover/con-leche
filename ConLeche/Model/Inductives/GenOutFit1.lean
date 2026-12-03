@@ -472,7 +472,7 @@ theorem genRun_fit1_out
       < R.g.pre.length := by
     have hpl := genRun_pre_length R hg
     show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0
-      < R.pre.length
+      < R.stage.pre.length
     rw [hs', hpl]; exact Nat.add_lt_add_left hsl' _
   -- the constructor's arity
   have hcc := (hown ψ _ hc).ctorConcl

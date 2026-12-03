@@ -166,7 +166,7 @@ theorem stackBasePlacedS_run (m : EnvModel V env) (hoff : OffBase env m.M)
     (hg : ConLeche.ClassGenScoped R.g) (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) :
     StackBasePlaced mC.M mC.M ψ R.ctx xs := by
-  have h0 : 0 < p₁.k := R.hk
+  have h0 : 0 < p₁.k := R.stage.hk
   have hF0 := blockFormer_facts hInd hAt hlps h0
   have hps := genParamsLive_member R hg m.M mC.M hagC hF0.1 hF0.2.1 isorts ψ xs hfit
   obtain ⟨cv0, rest, hh0, hop, hctx, -⟩ := ConLeche.genRun_ctx R

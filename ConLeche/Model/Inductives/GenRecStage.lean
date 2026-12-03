@@ -225,23 +225,23 @@ theorem genRecRun_at
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     {i : Nat} {rc : RecShape} (hrc : p.recs[i]? = some rc) :
-    ∃ c cvG rhss, R.rd.recCls[i]? = some c ∧ R.cvGs[i]? = some cvG ∧
+    ∃ c cvG rhss, R.rd.recCls[i]? = some c ∧ R.stage.cvGs[i]? = some cvG ∧
       Nonempty (ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) ∧
-      out[i]? = some (cvG, R.Ms.getD c default, rhss) ∧
+      out[i]? = some (cvG, R.stage.Ms.getD c default, rhss) ∧
       classRulesOk (pureOps .verified) (mkFEnv envC)
-        (classFeR p R.Ms R.cvGs R.rd.recCls (mkFEnv envC)) R.g
-        (classRecOf R.rd.recCls R.cvGs) cvG
-        c (R.ctors.getD c []) = .ok rhss ∧
-      (genCvRus R.cvGs R.rd.recCls R.Ms (structElimLevel p.elim p.large))[i]?
-        = some (cvG, (R.Ms.getD c default).nIdx, structElimLevel p.elim p.large) := by
-  have hcvGs := R.hcvGs
-  have hrules := R.hrules
+        (classFeR p R.stage.Ms R.stage.cvGs R.rd.recCls (mkFEnv envC)) R.g
+        (classRecOf R.rd.recCls R.stage.cvGs) cvG
+        c (R.stage.ctors.getD c []) = .ok rhss ∧
+      (genCvRus R.stage.cvGs R.rd.recCls R.stage.Ms (structElimLevel p.elim p.large))[i]?
+        = some (cvG, (R.stage.Ms.getD c default).nIdx, structElimLevel p.elim p.large) := by
+  have hcvGs := R.stage.hcvGs
+  have hrules := R.stage.hrules
   obtain ⟨-, hallG⟩ := ConLeche.classRecTysOk_run hcvGs
   obtain ⟨-, hallO⟩ := ConLeche.classRecsRulesOk_run hrules
   obtain ⟨c, cvG, hc, hG, T⟩ := hallG i rc hrc
   obtain ⟨rhss, ho, hr⟩ := hallO i cvG c hG hc
   refine ⟨c, cvG, rhss, hc, hG, T, ho, hr, ?_⟩
-  have hz : (R.cvGs.zip R.rd.recCls)[i]? = some (cvG, c) :=
+  have hz : (R.stage.cvGs.zip R.rd.recCls)[i]? = some (cvG, c) :=
     List.getElem?_zip_eq_some.mpr ⟨hG, hc⟩
   simp only [genCvRus, List.getElem?_map, hz, Option.map_some]
 
@@ -250,7 +250,7 @@ theorem genRecRun_small
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
     (hL : p.large = true) : ConLeche.blockLargeElimAllowed p false = true := by
-  have h := R.helim
+  have h := R.stage.helim
   have hL' : p.large = true := hL
   rw [hL'] at h
   simp only [Bool.true_and, Bool.not_eq_false'] at h
@@ -264,9 +264,9 @@ theorem genRecTy_shape
       block out)
     (hg : ClassGenScoped R.g) {c : Nat} {rc : RecShape} {cvG : ConstantVal}
     (T : ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) :
-    rc.rP = R.pre.length ∧ ∃ Y B, cvG.type = closeTelescope (R.pre ++ Y) 0 B := by
+    rc.rP = R.stage.pre.length ∧ ∃ Y B, cvG.type = closeTelescope (R.stage.pre ++ Y) 0 B := by
   have htype : cvG.type = T.gty := T.type_eq
-  have hpl : R.pre.length = p.nP + R.rd.slots.length :=
+  have hpl : R.stage.pre.length = p.nP + R.rd.slots.length :=
     (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
   refine ⟨by rw [T.hrP, hpl]; rfl, ?_⟩
   obtain ⟨Y, B, hY⟩ := classGenRecTy_prefix_plain hg T.hgty
@@ -286,22 +286,22 @@ theorem genRecTy_run
     {cvG : ConstantVal}
     (hrc : p.recs[i]? = some rc) (hc : R.rd.recCls[i]? = some c)
     (T : ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) :
-    rc.rP = R.pre.length ∧
-    (∃ Y B, cvG.type = closeTelescope (R.pre ++ Y) 0 B) ∧
-    Nonempty (RecTyGen .verified envC p false i rc cvG (R.Ms.getD c default).nIdx
+    rc.rP = R.stage.pre.length ∧
+    (∃ Y B, cvG.type = closeTelescope (R.stage.pre ++ Y) 0 B) ∧
+    Nonempty (RecTyGen .verified envC p false i rc cvG (R.stage.Ms.getD c default).nIdx
       (structElimLevel p.elim p.large)) := by
   have hcv := ConLeche.classConstOk_checked T.hcv
   obtain ⟨-, -, -, hfv0, -, -, stype, u0, hinf, -⟩ := ConLeche.classConstOk_inv T.hcv
   have htype : cvG.type = T.gty := T.type_eq
   rw [T.hcvG] at hfv0 hinf
   dsimp only at hfv0 hinf
-  have hpl : R.pre.length = p.nP + R.rd.slots.length :=
+  have hpl : R.stage.pre.length = p.nP + R.rd.slots.length :=
     (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
   obtain ⟨s, hm⟩ := ConLeche.classRead_recCls_motive R.hrd c (List.mem_of_getElem? hc)
   obtain ⟨fvs, o, hop, hbt, hu⟩ := classGenRecTy_conclSort_plain hg hm T.hgty hfv0 hinf
   obtain ⟨-, hM, hR⟩ := ConLeche.recShape_at (q := p) hrc
-  have hrP : rc.rP = R.pre.length := by rw [T.hrP, hpl]; rfl
-  have hmI : rc.mI = R.pre.length + (R.Ms.getD c default).nIdx := by rw [T.hmI, hrP]; rfl
+  have hrP : rc.rP = R.stage.pre.length := by rw [T.hrP, hpl]; rfl
+  have hmI : rc.mI = R.stage.pre.length + (R.stage.Ms.getD c default).nIdx := by rw [T.hmI, hrP]; rfl
   have hfl : fvs.length = rc.mI + 1 := by
     rw [ConLeche.Verify.openPisAtFvars_length _ hop, hmI]; rfl
   refine ⟨hrP, ?_, ⟨{
@@ -343,8 +343,8 @@ theorem recStage_of_gen
       block out)
     (hg : ClassGenScoped R.g) :
     RecStageG .verified envC p (tgtRs out) := by
-  have hcvGs := R.hcvGs
-  have hrules := R.hrules
+  have hcvGs := R.stage.hcvGs
+  have hrules := R.stage.hrules
   obtain ⟨hlenG, hallG⟩ := ConLeche.classRecTysOk_run hcvGs
   obtain ⟨hlenO, -⟩ := ConLeche.classRecsRulesOk_run hrules
   have hlenC : p.recs.length ≤ R.rd.recCls.length := by
@@ -354,23 +354,23 @@ theorem recStage_of_gen
         (List.getElem?_eq_getElem (show p.recs.length - 1 < p.recs.length by omega))
       have := (List.getElem?_eq_some_iff.mp hc).1
       omega
-  have hlenG' : R.cvGs.length = p.recs.length := hlenG
+  have hlenG' : R.stage.cvGs.length = p.recs.length := hlenG
   have hlenOut : out.length = p.recs.length := by rw [hlenO, hlenG']; omega
   generalize hEl : structElimLevel p.elim p.large = elimL
-  have hlenR : (genCvRus R.cvGs R.rd.recCls R.Ms elimL).length = p.recs.length := by
+  have hlenR : (genCvRus R.stage.cvGs R.rd.recCls R.stage.Ms elimL).length = p.recs.length := by
     simp only [genCvRus, List.length_map, List.length_zip, hlenG']; omega
   have hlenT : (tgtRs out).length = p.recs.length := by simp [tgtRs, hlenOut]
   -- the run at a stored index
   have hat : ∀ i, i < p.recs.length → ∃ rc c cvG rhss, p.recs[i]? = some rc ∧
-      R.rd.recCls[i]? = some c ∧ R.cvGs[i]? = some cvG ∧
+      R.rd.recCls[i]? = some c ∧ R.stage.cvGs[i]? = some cvG ∧
       Nonempty (ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc c cvG) ∧
-      out[i]? = some (cvG, R.Ms.getD c default, rhss) ∧
+      out[i]? = some (cvG, R.stage.Ms.getD c default, rhss) ∧
       classRulesOk (pureOps .verified) (mkFEnv envC)
-        (classFeR p R.Ms R.cvGs R.rd.recCls (mkFEnv envC)) R.g
-        (classRecOf R.rd.recCls R.cvGs) cvG
-        c (R.ctors.getD c []) = .ok rhss ∧
-      (genCvRus R.cvGs R.rd.recCls R.Ms elimL)[i]? = some (cvG, (R.Ms.getD c default).nIdx, elimL) ∧
-      (tgtRs out)[i]? = some (cvG, rhss, (R.Ms.getD c default).nIdx, (R.Ms.getD c default).ctors) := by
+        (classFeR p R.stage.Ms R.stage.cvGs R.rd.recCls (mkFEnv envC)) R.g
+        (classRecOf R.rd.recCls R.stage.cvGs) cvG
+        c (R.stage.ctors.getD c []) = .ok rhss ∧
+      (genCvRus R.stage.cvGs R.rd.recCls R.stage.Ms elimL)[i]? = some (cvG, (R.stage.Ms.getD c default).nIdx, elimL) ∧
+      (tgtRs out)[i]? = some (cvG, rhss, (R.stage.Ms.getD c default).nIdx, (R.stage.Ms.getD c default).ctors) := by
     intro i hi
     obtain ⟨rc, hrc⟩ : ∃ rc, p.recs[i]? = some rc := ⟨_, List.getElem?_eq_getElem hi⟩
     obtain ⟨c, cvG, rhss, hc, hG, T, ho, hr, hcu⟩ := genRecRun_at R hrc
@@ -378,7 +378,7 @@ theorem recStage_of_gen
     refine ⟨rc, c, cvG, rhss, hrc, hc, hG, T, ho, hr, hcu, ?_⟩
     simp [tgtRs, List.getElem?_map, ho]
   -- the rule-less recursors' environment
-  have hfeR : classFeR p R.Ms R.cvGs R.rd.recCls (mkFEnv envC) =
+  have hfeR : classFeR p R.stage.Ms R.stage.cvGs R.rd.recCls (mkFEnv envC) =
       mkFEnv (consBlockRecsBare p 0 ((tgtRs out).map fun r => (r.1, r.2.2.1)) envC) := by
     unfold classFeR
     rw [ConLeche.consBlockRecsBareF_mkFEnv]
@@ -387,22 +387,22 @@ theorem recStage_of_gen
     intro i
     by_cases hi : i < p.recs.length
     · obtain ⟨rc, c, cvG, rhss, -, hc, hG, -, -, -, -, ht⟩ := hat i hi
-      have hz : (R.cvGs.zip R.rd.recCls)[i]? = some (cvG, c) :=
+      have hz : (R.stage.cvGs.zip R.rd.recCls)[i]? = some (cvG, c) :=
         List.getElem?_zip_eq_some.mpr ⟨hG, hc⟩
       simp [List.getElem?_map, hz, ht]
     · rw [List.getElem?_eq_none (by simp [List.length_zip]; omega),
         List.getElem?_eq_none (by simp [hlenT]; omega)]
   -- every stage-(b) level is the elimination level
-  have hels : ∀ u ∈ (genCvRus R.cvGs R.rd.recCls R.Ms elimL).map (·.2.2), u = elimL := by
+  have hels : ∀ u ∈ (genCvRus R.stage.cvGs R.rd.recCls R.stage.Ms elimL).map (·.2.2), u = elimL := by
     intro u hu
     simp only [genCvRus, List.map_map, List.mem_map, Function.comp_def] at hu
     obtain ⟨_, -, rfl⟩ := hu
     rfl
   -- the prefix, per recursor
   have hpre : ∀ (i : Nat) (cv : ConstantVal),
-      ((genCvRus R.cvGs R.rd.recCls R.Ms elimL).map (·.1))[i]? = some cv →
-      ∃ rc : RecShape, p.recs[i]? = some rc ∧ rc.rP = R.pre.length ∧
-        ∃ Y B, cv.type = closeTelescope (R.pre ++ Y) 0 B := by
+      ((genCvRus R.stage.cvGs R.rd.recCls R.stage.Ms elimL).map (·.1))[i]? = some cv →
+      ∃ rc : RecShape, p.recs[i]? = some rc ∧ rc.rP = R.stage.pre.length ∧
+        ∃ Y B, cv.type = closeTelescope (R.stage.pre ++ Y) 0 B := by
     intro i cv hcv
     have hi : i < p.recs.length := by
       have := (List.getElem?_eq_some_iff.mp hcv).1
@@ -413,15 +413,15 @@ theorem recStage_of_gen
     obtain ⟨hrP, hY, -⟩ := genRecTy_run R hg hrc hc T
     exact ⟨rc, hrc, hrP, hY⟩
   have hself : ∀ (Y : List Expr) (B : Expr),
-      SameDoms R.pre.length (closeTelescope (R.pre ++ Y) 0 B)
-        (closeTelescope (R.pre ++ Y) 0 B) := by
+      SameDoms R.stage.pre.length (closeTelescope (R.stage.pre ++ Y) 0 B)
+        (closeTelescope (R.stage.pre ++ Y) 0 B) := by
     intro Y B
-    have := ConLeche.SameDoms.closeTelescope_append (R.pre) Y Y 0 B B
+    have := ConLeche.SameDoms.closeTelescope_append (R.stage.pre) Y Y 0 B B
     exact this
   refine ⟨{
-    cvRus := genCvRus R.cvGs R.rd.recCls R.Ms elimL,
-    pins := ConLeche.targetRecPins_inv R.pins,
-    fam := ⟨R.hk, ?_, ?_, ?_⟩,
+    cvRus := genCvRus R.stage.cvGs R.rd.recCls R.stage.Ms elimL,
+    pins := ConLeche.targetRecPins_inv R.stage.pins,
+    fam := ⟨R.stage.hk, ?_, ?_, ?_⟩,
     lenT := hlenR, len := hlenT, stored := ?_, tyGen := ?_,
     rulesLenAt := ?_, ruleOut := ?_,
     binds := fun _ _ _ _ _ hr hrhs hctor => genRuleBinds R hr hctor hrhs }⟩
@@ -440,16 +440,16 @@ theorem recStage_of_gen
     intro cv0 h0
     obtain ⟨rc0, hrc0, hrP0, Y0, B0, hann0⟩ := hpre 0 cv0 h0
     obtain ⟨-, -, hR0⟩ := ConLeche.recShape_at (q := p) hrc0
-    have hs0 : SameDoms R.pre.length cv0.type cv0.type := by rw [hann0]; exact hself Y0 B0
+    have hs0 : SameDoms R.stage.pre.length cv0.type cv0.type := by rw [hann0]; exact hself Y0 B0
     obtain ⟨fvs0, o0, hop0⟩ := ConLeche.SameDoms.open_isSome _ (d := 0) hs0
     refine ⟨fvs0, o0, by rw [hR0, hrP0]; exact hop0, fun i cv hcv => ?_⟩
     obtain ⟨rc, hrc, hrP, Y, B, hann⟩ := hpre i cv hcv
     obtain ⟨-, -, hR⟩ := ConLeche.recShape_at (q := p) hrc
-    have hs : SameDoms R.pre.length cv.type cv.type := by rw [hann]; exact hself Y B
+    have hs : SameDoms R.stage.pre.length cv.type cv.type := by rw [hann]; exact hself Y B
     obtain ⟨fvs, o, hop⟩ := ConLeche.SameDoms.open_isSome _ (d := 0) hs
-    have hst : SameDoms R.pre.length (closeTelescope (R.pre ++ Y) 0 B)
-        (closeTelescope (R.pre ++ Y0) 0 B0) := by
-      have := ConLeche.SameDoms.closeTelescope_append (R.pre) Y Y0 0 B B0
+    have hst : SameDoms R.stage.pre.length (closeTelescope (R.stage.pre ++ Y) 0 B)
+        (closeTelescope (R.stage.pre ++ Y0) 0 B0) := by
+      have := ConLeche.SameDoms.closeTelescope_append (R.stage.pre) Y Y0 0 B B0
       exact this
     have hfe := ConLeche.SameDoms.open _ (by rw [hann, hann0]; exact hst) hop hop0
     refine ⟨by rw [hR, hR0, hrP, hrP0], fvs, o, by rw [hR0, hrP0]; exact hop, by rw [hfe]⟩
@@ -477,8 +477,8 @@ theorem recStage_of_gen
     obtain ⟨hl, -⟩ := ConLeche.classRulesOk_run hrl
     simp only
     rw [hl]
-    obtain ⟨hlC, hallC⟩ := ConLeche.classesCtors_run R.hctors
-    by_cases hc : c < R.Ms.length
+    obtain ⟨hlC, hallC⟩ := ConLeche.classesCtors_run R.stage.hctors
+    by_cases hc : c < R.stage.Ms.length
     · obtain ⟨xs, hxs, hrun⟩ := hallC c _ (List.getElem?_eq_getElem hc)
       rw [List.getD_eq_getElem?_getD, hxs, Option.getD_some,
         List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc, Option.getD_some]
@@ -496,7 +496,7 @@ theorem recStage_of_gen
     simp only at hrhs
     obtain ⟨-, -, ⟨E⟩⟩ := genRecTy_run R hg hrc hc T
     obtain ⟨hl, hall⟩ := ConLeche.classRulesOk_run hrl
-    have hiX : i < (R.ctors.getD cc []).length := by
+    have hiX : i < (R.stage.ctors.getD cc []).length := by
       rw [← hl]; exact (List.getElem?_eq_some_iff.mp hrhs).1
     obtain ⟨gen, rhs', hrhs', hgen, ⟨Q⟩⟩ := hall i _ (List.getElem?_eq_getElem hiX)
     obtain rfl : rhs' = rhs := Option.some.inj (hrhs'.symm.trans hrhs)
@@ -504,7 +504,7 @@ theorem recStage_of_gen
     subst hout
     have hres := Q.hres
     obtain ⟨tyR, htyR⟩ : ∃ t, (pureOps .verified).inferType
-        (classFeR p R.Ms R.cvGs R.rd.recCls (mkFEnv envC)).env 0 rhs' = .ok t :=
+        (classFeR p R.stage.Ms R.stage.cvGs R.rd.recCls (mkFEnv envC)).env 0 rhs' = .ok t :=
       ⟨_, Q.htyR⟩
     rw [hfeR] at hres
     simp only [ConLeche.constsResolveF_eq] at hres

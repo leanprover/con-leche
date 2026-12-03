@@ -11,7 +11,7 @@ public section
 
 `genLic_run` — the `lic` field of `GenStageInputs` (`GenRecStageRun.lean`), the old
 `GenRecPreRun.genRun_lic` on values: under a nonzero elimination level a class of sort zero is
-the block's ONE member (the elimination guard `R.helim`, `blockLargeElim_counting`: the block
+the block's ONE member (the elimination guard `R.stage.helim`, `blockLargeElim_counting`: the block
 is large, has one member, no container bit and at most one constructor — an outside class would
 set the container bit), and its fields are a function of the index tuple.
 
@@ -86,7 +86,7 @@ theorem genLic_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestSt
       show Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) = 0
       simp [ConLeche.structElimLevel, hl, Level.eval]
   have hallow : ConLeche.blockLargeElimAllowed pp (nb || R.Ms₀.any (·.member.isNone)) = true := by
-    have he := R.helim
+    have he := R.stage.helim
     rw [hL] at he
     simpa using he
   have hlive := TgtCls.live_of_mem_Is hi
@@ -101,7 +101,7 @@ theorem genLic_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestSt
     have hlt := genRun_cls_lt R hcT
     obtain ⟨key, M₀, nfs, hMs, hMs₀, -⟩ := genRun_class R hlt
     have hci : genCi R.g R.rd c = { M₀ with nfs := nfs } := by
-      show R.Ms.getD (genClsOf R.rd c) default = _
+      show R.stage.Ms.getD (genClsOf R.rd c) default = _
       rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
     have hM0 : M₀.member = none := by rw [hci] at hmb; exact hmb
     have hany : R.Ms₀.any (·.member.isNone) = true :=
@@ -158,7 +158,7 @@ theorem genLic_member {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : Nes
       show Level.eval ψ (ConLeche.structElimLevel pp.elim pp.large) = 0
       simp [ConLeche.structElimLevel, hl, Level.eval]
   have hallow : ConLeche.blockLargeElimAllowed pp (nb || R.Ms₀.any (·.member.isNone)) = true := by
-    have he := R.helim
+    have he := R.stage.helim
     rw [hL] at he
     simpa using he
   have hcT : c < (ConLeche.tgtRs out).length := by simpa [ConLeche.tgtRs] using hc
@@ -173,7 +173,7 @@ theorem genLic_member {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : Nes
     have hlt := genRun_cls_lt R hcT
     obtain ⟨key, M₀, nfs, hMs, hMs₀, -⟩ := genRun_class R hlt
     have hci : genCi R.g R.rd c = { M₀ with nfs := nfs } := by
-      show R.Ms.getD (genClsOf R.rd c) default = _
+      show R.stage.Ms.getD (genClsOf R.rd c) default = _
       rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
     have hM0 : M₀.member = none := by rw [hci] at hmb; exact hmb
     have hany : R.Ms₀.any (·.member.isNone) = true :=

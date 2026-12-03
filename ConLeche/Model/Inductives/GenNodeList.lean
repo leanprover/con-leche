@@ -123,12 +123,12 @@ variable {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool}
 theorem genRecCls_lt
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {i c : Nat} (hc : R.rd.recCls[i]? = some c) :
-    c < R.Ms.length ∧ R.Ms.length = R.Ms₀.length ∧ R.Ms₀.length = R.rd.classes.length := by
+    c < R.stage.Ms.length ∧ R.stage.Ms.length = R.Ms₀.length ∧ R.Ms₀.length = R.rd.classes.length := by
   obtain ⟨s, hs⟩ := ConLeche.classRead_recCls_motive R.hrd c (List.mem_of_getElem? hc)
   have h1 := motiveSlot_lt_classes hs
   have hl0 := (R.majors).1
   rw [R.keys_length] at hl0
-  have hl1 := (ConLeche.classesNfs_run R.hMs).1
+  have hl1 := (ConLeche.classesNfs_run R.stage.hMs).1
   have e : (ClassRead.classes ⟨R.rd.slots, []⟩) = R.rd.classes := rfl
   rw [e] at h1
   exact ⟨by omega, hl1, hl0⟩
@@ -137,29 +137,29 @@ theorem genOut_cls
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {i : Nat} (hi : i < out.length) :
     ∃ rc cls cvG rhss M₀ nfs, p.recs[i]? = some rc ∧ R.rd.recCls[i]? = some cls ∧
-      cls < R.Ms.length ∧ R.Ms₀[cls]? = some M₀ ∧
-      R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
+      cls < R.stage.Ms.length ∧ R.Ms₀[cls]? = some M₀ ∧
+      R.stage.Ms[cls]? = some { M₀ with nfs := nfs } ∧
       out[i]? = some (cvG, { M₀ with nfs := nfs }, rhss) ∧
       Nonempty (ConLeche.ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc cls cvG) ∧
       Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
         (R.keys.getD cls default) M₀) ∧
       ConLeche.targetMajorNfs (pureOps .verified) envC p (p.formers.map (·.type))
         M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs := by
-  have hlenO := (ConLeche.classRecsRulesOk_run R.hrules).1
-  have hlenG := (ConLeche.classRecTysOk_run R.hcvGs).1
+  have hlenO := (ConLeche.classRecsRulesOk_run R.stage.hrules).1
+  have hlenG := (ConLeche.classRecTysOk_run R.stage.hcvGs).1
   have hir : i < p.recs.length := by omega
   obtain ⟨rc, hrc⟩ : ∃ rc, p.recs[i]? = some rc := ⟨_, List.getElem?_eq_getElem hir⟩
   obtain ⟨cls, cvG, rhss, hc, -, T, ho, -, -⟩ := genRecRun_at R hrc
   obtain ⟨hlt, hl1, hl0⟩ := genRecCls_lt R hc
   obtain ⟨-, hallM⟩ := R.majors
-  obtain ⟨-, hallN⟩ := ConLeche.classesNfs_run R.hMs
+  obtain ⟨-, hallN⟩ := ConLeche.classesNfs_run R.stage.hMs
   have hk : R.keys[cls]?
       = some (R.keys.getD cls default) := by
     have hkl := R.keys_length
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
   obtain ⟨M₀, hM₀, hMR⟩ := hallM cls _ hk
   obtain ⟨nfs, hMs, hnfs⟩ := hallN cls M₀ hM₀
-  have hgd : R.Ms.getD cls default = { M₀ with nfs := nfs } := by
+  have hgd : R.stage.Ms.getD cls default = { M₀ with nfs := nfs } := by
     rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
   rw [hgd] at ho
   refine ⟨rc, cls, cvG, rhss, M₀, nfs, hrc, hc, hlt, hM₀, hMs, ho, T, hMR, ?_⟩
@@ -169,8 +169,8 @@ theorem genOut_cls
 theorem genTgtMajor
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) {i : Nat} (hi : i < (ConLeche.tgtRs out).length) :
-    ∃ cls M₀ nfs, R.rd.recCls[i]? = some cls ∧ cls < R.Ms.length ∧ R.Ms₀[cls]? = some M₀ ∧
-      R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
+    ∃ cls M₀ nfs, R.rd.recCls[i]? = some cls ∧ cls < R.stage.Ms.length ∧ R.Ms₀[cls]? = some M₀ ∧
+      R.stage.Ms[cls]? = some { M₀ with nfs := nfs } ∧
       (out.getD i default).2.1 = { M₀ with nfs := nfs } ∧
       Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
         (R.keys.getD cls default) M₀) ∧
@@ -201,13 +201,13 @@ theorem _root_.ConLeche.ClassMajorRun.member_of {mode : CheckMode} {fe : FEnv}
 theorem genMs_pfvs_len
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ConLeche.ClassGenScoped R.g) (t : Nat) :
-    (R.Ms.getD t default).pfvs.length ≤ p.nP := by
+    (R.stage.Ms.getD t default).pfvs.length ≤ p.nP := by
   rw [List.getD_eq_getElem?_getD]
-  cases hMt : R.Ms[t]? with
+  cases hMt : R.stage.Ms[t]? with
   | none => exact Nat.zero_le _
   | some M =>
     simp only [Option.getD_some]
-    obtain ⟨hl1, hallN⟩ := ConLeche.classesNfs_run R.hMs
+    obtain ⟨hl1, hallN⟩ := ConLeche.classesNfs_run R.stage.hMs
     obtain ⟨hl0, hallM⟩ := R.majors
     have ht : t < R.Ms₀.length := by rw [← hl1]; exact (List.getElem?_eq_some_iff.mp hMt).1
     obtain ⟨M₀, hM₀⟩ : ∃ M₀, R.Ms₀[t]? = some M₀ := ⟨_, List.getElem?_eq_getElem ht⟩

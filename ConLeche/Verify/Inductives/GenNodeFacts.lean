@@ -37,8 +37,8 @@ theorem GenRecRun.cls_run (R : GenRecRun mode fe₁ env₁ fe p nb pos block out
     {M : TargetMajor} (hM : R.g.cls[i]? = some M) :
     ∃ M₀ key nfs, M = { M₀ with nfs := nfs } ∧
       Nonempty (ClassMajorRun mode fe p R.ctx.params key M₀) := by
-  have hM' : R.Ms[i]? = some M := hM
-  obtain ⟨hlen, hall⟩ := classesNfs_run R.hMs
+  have hM' : R.stage.Ms[i]? = some M := hM
+  obtain ⟨hlen, hall⟩ := classesNfs_run R.stage.hMs
   have hi : i < R.Ms₀.length := by
     rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hM').1
   obtain ⟨M₀, hM₀⟩ : ∃ M₀, R.Ms₀[i]? = some M₀ := ⟨_, List.getElem?_eq_getElem hi⟩

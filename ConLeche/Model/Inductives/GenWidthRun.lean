@@ -100,7 +100,7 @@ theorem genRun_width
   have hpl := genRun_pre_length R hg
   have hmot : genMotPos R.g (genClsOf R.rd c) < R.g.pre.length := by
     show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0 <
-      R.pre.length
+      R.stage.pre.length
     rw [hs, hpl]; exact Nat.add_lt_add_left hsl _
   have hresT : (genRunTys out c).constsResolve envC = true := by rw [htc]; exact hres
   have hinf' : ConLeche.inferTypeCore .verified false envC 0 (genRunTys out c) = .ok S := by
@@ -224,10 +224,10 @@ theorem genRun_width
       exact eval_instLevels_assign hus RR.hlp ρ₀
     have hxm : genCtorAt R.g R.rd c i ∈ R.g.ctors.getD (genClsOf R.rd c) [] :=
       List.mem_of_getElem? hxi'
-    have hgen' : ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.cvGs)
+    have hgen' : ConLeche.classGenRule R.g (ConLeche.classRecOf R.rd.recCls R.stage.cvGs)
         (t.1.levelParams.map .param) (genClsOf R.rd c) (genCtorAt R.g R.rd c i) = some gen := by
       rw [hxe]; exact hgen
-    have hN : ∀ t' r, ConLeche.classRecOf R.rd.recCls R.cvGs t' = some r →
+    have hN : ∀ t' r, ConLeche.classRecOf R.rd.recCls R.stage.cvGs t' = some r →
         genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp r
             ((t.1.levelParams.map Level.param).map (Level.eval ψ)) =
           (G.fam (hS ψ)).leaf (genRecIdx R.rd t') := by

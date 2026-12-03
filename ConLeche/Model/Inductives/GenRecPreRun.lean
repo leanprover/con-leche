@@ -54,9 +54,9 @@ constants. -/
 theorem genRun_lengths
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) :
-    out.length = p.recs.length ∧ R.cvGs.length = p.recs.length := by
-  obtain ⟨hlenG, -⟩ := ConLeche.classRecTysOk_run R.hcvGs
-  obtain ⟨hlenO, -⟩ := ConLeche.classRecsRulesOk_run R.hrules
+    out.length = p.recs.length ∧ R.stage.cvGs.length = p.recs.length := by
+  obtain ⟨hlenG, -⟩ := ConLeche.classRecTysOk_run R.stage.hcvGs
+  obtain ⟨hlenO, -⟩ := ConLeche.classRecsRulesOk_run R.stage.hrules
   have hlc := genRun_recCls_length R
   refine ⟨?_, hlenG⟩
   rw [hlenO, hlenG]
@@ -70,9 +70,9 @@ theorem genRun_at
       block out)
     {c : Nat} (hc : c < (tgtRs out).length) :
     ∃ rc cls cvG rhss, p.recs[c]? = some rc ∧ R.rd.recCls[c]? = some cls ∧
-      R.cvGs[c]? = some cvG ∧ Nonempty (ConLeche.ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc cls cvG) ∧
-      out[c]? = some (cvG, R.Ms.getD cls default, rhss) ∧
-      (out.getD c default).2.1 = R.Ms.getD cls default ∧ genClsOf R.rd c = cls := by
+      R.stage.cvGs[c]? = some cvG ∧ Nonempty (ConLeche.ClassRecTyRun .verified (mkFEnv envC) R.g p.k rc cls cvG) ∧
+      out[c]? = some (cvG, R.stage.Ms.getD cls default, rhss) ∧
+      (out.getD c default).2.1 = R.stage.Ms.getD cls default ∧ genClsOf R.rd c = cls := by
   have hco : c < p.recs.length := by
     rw [← (genRun_lengths R).1]; simpa [tgtRs] using hc
   obtain ⟨rc, hrc⟩ : ∃ rc, p.recs[c]? = some rc := ⟨_, List.getElem?_eq_getElem hco⟩
@@ -85,7 +85,7 @@ theorem genRun_at
 theorem genRun_pre_length
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out) (hg : ClassGenScoped R.g) :
-    R.pre.length = p.nP + R.rd.slots.length :=
+    R.stage.pre.length = p.nP + R.rd.slots.length :=
   (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
 
 /-- A recursor's class has a motive slot. -/
@@ -105,10 +105,10 @@ table entries. -/
 theorem genRun_class
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
-    {i : Nat} (hi : i < R.Ms.length) :
-    ∃ key M₀ nfs, R.Ms[i]? = some { M₀ with nfs := nfs } ∧ R.Ms₀[i]? = some M₀ ∧
+    {i : Nat} (hi : i < R.stage.Ms.length) :
+    ∃ key M₀ nfs, R.stage.Ms[i]? = some { M₀ with nfs := nfs } ∧ R.Ms₀[i]? = some M₀ ∧
       Nonempty (ConLeche.ClassMajorRun .verified (mkFEnv envC) p R.ctx.params key M₀) := by
-  obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
+  obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.stage.hMs
   obtain ⟨hlM, hallM⟩ := R.majors
   have hi0 : i < R.Ms₀.length := by omega
   have hik : i < R.keys.length := by omega
@@ -121,16 +121,16 @@ member's. -/
 theorem genRun_member
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
-    {cls t : Nat} (hm : (R.Ms.getD cls default).member = some t) :
-    ∃ ms, p.members[t]? = some ms ∧ (R.Ms.getD cls default).nIdx = ms.nIdx ∧
+    {cls t : Nat} (hm : (R.stage.Ms.getD cls default).member = some t) :
+    ∃ ms, p.members[t]? = some ms ∧ (R.stage.Ms.getD cls default).nIdx = ms.nIdx ∧
       t < p.k := by
-  have hi : cls < R.Ms.length := by
-    rcases Nat.lt_or_ge cls R.Ms.length with hl | hl
+  have hi : cls < R.stage.Ms.length := by
+    rcases Nat.lt_or_ge cls R.stage.Ms.length with hl | hl
     · exact hl
     · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hl] at hm
       exact nomatch hm
   obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi
-  have hget : R.Ms.getD cls default = { M₀ with nfs := nfs } := by
+  have hget : R.stage.Ms.getD cls default = { M₀ with nfs := nfs } := by
     rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
   rw [hget] at hm ⊢
   have hmaj := CR.major
@@ -152,7 +152,7 @@ theorem genRun_recTgt
   rw [hM] at hm
   show (p.recs.getD c default).tgt = t
   rw [List.getD_eq_getElem?_getD, hrc, Option.getD_some, T.htgt]
-  show ((R.Ms.getD cls default).member.getD p.k) = t
+  show ((R.stage.Ms.getD cls default).member.getD p.k) = t
   rw [hm]; rfl
 
 /-- The rule count is the class's constructor count. -/
@@ -201,10 +201,10 @@ theorem motiveSlot_lt_classesR : ∀ (slots : List ConLeche.ClassSlot) (rc : Lis
 theorem genRun_cls_lt
     (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
       block out)
-    {c : Nat} (hc : c < (tgtRs out).length) : genClsOf R.rd c < R.Ms.length := by
+    {c : Nat} (hc : c < (tgtRs out).length) : genClsOf R.rd c < R.stage.Ms.length := by
   obtain ⟨-, cls, -, -, -, hcls, -, -, -, -, hgc⟩ := genRun_at R hc
   obtain ⟨s, hs⟩ := ConLeche.classRead_recCls_motive R.hrd cls (List.mem_of_getElem? hcls)
-  obtain ⟨hlN, -⟩ := ConLeche.classesNfs_run R.hMs
+  obtain ⟨hlN, -⟩ := ConLeche.classesNfs_run R.stage.hMs
   obtain ⟨hlM, -⟩ := R.majors
   rw [hgc, hlN, hlM, R.keys_length]
   exact motiveSlot_lt_classesR R.rd.slots [] cls s hs

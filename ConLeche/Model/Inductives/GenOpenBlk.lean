@@ -108,10 +108,10 @@ theorem genOut_rec
     TgtOutCls mC (genCi R.g R.rd c) (genOutDc mC DB R.g R.rd c) (genOutMc mC DB R.g R.rd c)
       (genOutCvc mC DB R.g R.rd c) := by
   refine genOutRec_spec ?_
-  have hlt : genClsOf R.rd c < R.Ms.length :=
+  have hlt : genClsOf R.rd c < R.stage.Ms.length :=
     genRun_cls_lt R (by simpa [ConLeche.tgtRs] using hc)
   have hM : R.g.cls[genClsOf R.rd c]? = some (genCi R.g R.rd c) := by
-    show R.Ms[genClsOf R.rd c]? = some (R.Ms.getD (genClsOf R.rd c) default)
+    show R.stage.Ms[genClsOf R.rd c]? = some (R.stage.Ms.getD (genClsOf R.rd c) default)
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
   obtain ⟨M₀, key, nfs, hM₀, ⟨CR⟩⟩ := R.cls_run hM
   have hm₀ : M₀.member = none := by rw [hM₀] at hm; exact hm

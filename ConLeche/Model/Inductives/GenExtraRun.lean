@@ -142,7 +142,7 @@ theorem genRun_pinDs
       < R.g.pre.length := by
     have hpl := genRun_pre_length R hg
     show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0
-      < R.pre.length
+      < R.stage.pre.length
     rw [hs', hpl]; exact Nat.add_lt_add_left hsl' _
   obtain ⟨ifs, maj, hmaj, hifl, hTeq, hnds, hbody⟩ := ConLeche.classGenRecTy_spec hg hgty'
   have hok := closeOk_classGenRecTy hg hmaj hmot0

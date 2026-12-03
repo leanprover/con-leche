@@ -358,7 +358,7 @@ theorem genCi_member_iff {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos :
     (genCi R.g R.rd c).member = none ↔ (genCi R.g R.rd c).ind ∉ p.memberNames := by
   obtain ⟨-, cls, -, -, M₀, nfs₀, -, hcl, -, -, hMs, -, -, ⟨CM⟩, -⟩ := genOut_cls R hc
   have hci : genCi R.g R.rd c = { M₀ with nfs := nfs₀ } := by
-    simp only [genCi, genClsOf, GenRecRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
+    simp only [genCi, genClsOf, GenRecRun.g, GenStageRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
       hcl, Option.getD_some, hMs]
   rw [hci]
   show M₀.member = none ↔ M₀.ind ∉ p.memberNames
@@ -390,7 +390,7 @@ theorem genRun_cont {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : NestSt
   have hnm := (genCi_member_iff R hc).mp hm
   obtain ⟨-, cls, -, -, M₀, nfs₀, -, hcl, -, -, hMs, -, -, ⟨CM⟩, -⟩ := genOut_cls R hc
   have hci : genCi R.g R.rd c = { M₀ with nfs := nfs₀ } := by
-    simp only [genCi, genClsOf, GenRecRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
+    simp only [genCi, genClsOf, GenRecRun.g, GenStageRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
       hcl, Option.getD_some, hMs]
   rw [hci] at hm hnm ⊢
   obtain ⟨_, -, -, hct, -, -, hinst, -⟩ := CM.outside_of hm
@@ -482,7 +482,7 @@ theorem genCi_member_idx {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos :
     (genCi R.g R.rd c).member = some t := by
   obtain ⟨-, cls, -, -, M₀, nfs₀, -, hcl, -, -, hMs, -, -, ⟨CM⟩, -⟩ := genOut_cls R hc
   have hci : genCi R.g R.rd c = { M₀ with nfs := nfs₀ } := by
-    simp only [genCi, genClsOf, GenRecRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
+    simp only [genCi, genClsOf, GenRecRun.g, GenStageRun.g, ConLeche.genRecGen, List.getD_eq_getElem?_getD,
       hcl, Option.getD_some, hMs]
   rw [hci] at hind ⊢
   show M₀.member = some t
@@ -659,7 +659,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
   -- the generator's pieces
   have hxl : xs.length = R.g.pre.length := by simpa using hxs.length_eq
   have hnPx : R.ctx.nP ≤ xs.length := by
-    rw [hxl, show R.g.pre.length = R.pre.length from rfl, genRun_pre_length R hg, hctxnP]; omega
+    rw [hxl, show R.g.pre.length = R.stage.pre.length from rfl, genRun_pre_length R hg, hctxnP]; omega
   have hfl : fs.length = (genCtorAt R.g R.rd c j).nF := by rw [hf.2.1.length_eq, ← hnFD, hnF]
   have hqx := genIhdS_x rfl hop hxl hfl hr hql
   have hip : R.g.ihParts r.2.1 r.2.2 (genW R.g (genCtorAt R.g R.rd c j) r.1)

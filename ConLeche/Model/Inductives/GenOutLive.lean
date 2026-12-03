@@ -325,16 +325,16 @@ block's parameters (`targetMajorPins_key`). -/
 theorem genRun_out_key
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     {c : Nat} (hc : c < out.length) (hm : (genCi R.g R.rd c).member = none) :
-    R.Ms[genClsOf R.rd c]? = some (genCi R.g R.rd c) ∧
+    R.stage.Ms[genClsOf R.rd c]? = some (genCi R.g R.rd c) ∧
     ConLeche.familyKeyCheck (pureOps .verified) envI envI.find? pp.nP (genCi R.g R.rd c).ind
       (genCi R.g R.rd c).lvls (genCi R.g R.rd c).ds = .ok () := by
-  have hlt : genClsOf R.rd c < R.Ms.length :=
+  have hlt : genClsOf R.rd c < R.stage.Ms.length :=
     genRun_cls_lt R (by simpa [ConLeche.tgtRs] using hc)
-  have hM : R.Ms[genClsOf R.rd c]? = some (genCi R.g R.rd c) := by
-    show R.Ms[genClsOf R.rd c]? = some (R.Ms.getD (genClsOf R.rd c) default)
+  have hM : R.stage.Ms[genClsOf R.rd c]? = some (genCi R.g R.rd c) := by
+    show R.stage.Ms[genClsOf R.rd c]? = some (R.stage.Ms.getD (genClsOf R.rd c) default)
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
   refine ⟨hM, ?_⟩
-  obtain ⟨hlen, hall⟩ := ConLeche.classesNfs_run R.hMs
+  obtain ⟨hlen, hall⟩ := ConLeche.classesNfs_run R.stage.hMs
   have hi : genClsOf R.rd c < R.Ms₀.length := by rw [← hlen]; exact hlt
   obtain ⟨M₀, hM₀⟩ : ∃ M₀, R.Ms₀[genClsOf R.rd c]? = some M₀ :=
     ⟨_, List.getElem?_eq_getElem hi⟩
@@ -366,7 +366,7 @@ theorem genRun_preWD
     have hpl := genRun_pre_length R hg
     rw [← hcl]
     show R.g.nP + (ConLeche.ClassRead.motiveSlot ⟨R.rd.slots, []⟩ (genClsOf R.rd c)).getD 0
-      < R.pre.length
+      < R.stage.pre.length
     rw [hs', hpl]; exact Nat.add_lt_add_left hsl' _
   obtain ⟨ifs, maj, hmaj, -, hTeq, -, -⟩ := ConLeche.classGenRecTy_spec hg hgty
   have hok' := closeOk_classGenRecTy hg hmaj hmot0

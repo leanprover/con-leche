@@ -178,7 +178,7 @@ theorem genRulePins_of {M' : Name → List Nat → V}
     have hsc : ConLeche.ScB R.g.nP t.2.1.ds[i] := by
       have := hg.ds (R.rd.recCls.getD c 0) _ (by rw [← hM]; exact hdm); exact this
     have hnP : R.g.nP ≤ pp.rulePrefixAt c := by
-      rw [hrP]; show R.g.nP ≤ R.pre.length
+      rw [hrP]; show R.g.nP ≤ R.stage.pre.length
       rw [genRun_pre_length R hg]; exact Nat.le_add_right _ _
     rw [WD_abstractPrefix _ 0 σ₀ ρ₀ zs hzl (by simpa using hsc.2)
       ((hsc.1.mono hnP).fvarsBelow)]
