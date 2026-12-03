@@ -116,6 +116,7 @@ def lane(m):
     if m in UMBRELLAS: return 'umbrella'
     if rel == 'ConLeche/Model.lean' or rel.startswith('ConLeche/Model/'): return 'model'
     if rel == 'ConLeche/Complete.lean' or rel.startswith('ConLeche/Complete/'): return 'parked'
+    if rel == 'ConLeche/Unique.lean' or rel.startswith('ConLeche/Unique/'): return 'unique'
     return 'base'
 
 LANE = {m: lane(m) for m in mods}
@@ -124,7 +125,7 @@ LANE = {m: lane(m) for m in mods}
 # against, and every module the script names, must exist — a clause
 # about a retired name is vacuous and passes silently (the BASE-PURITY
 # clause did, from the SetR removal to 2026-09-26).
-LANE_NAMES = ('base', 'model', 'caps', 'umbrella', 'parked')
+LANE_NAMES = ('base', 'model', 'caps', 'umbrella', 'parked', 'unique')
 NAMED_MODS = (CAPS | UMBRELLAS |
               {'ConLeche.Model.Rules.Recompose',
                'ConLeche.Kernel.Core',
@@ -134,7 +135,7 @@ NAMED_MODS = (CAPS | UMBRELLAS |
                'Main', 'ConLeche.Challenge', 'ConLeche.Driver.CmpReq',
                'ConLeche.Frontend.Olean.Snapshot'})
 NAMED_DIRS = IMPL_DIRS + DRIVER_DIRS + ('ConLeche/Rules/', 'ConLeche/Model/Rules/',
-                          'ConLeche/Model/', 'ConLeche/Complete/')
+                          'ConLeche/Model/', 'ConLeche/Complete/', 'ConLeche/Unique/')
 _stale = ([f'lane {l!r} assigned to no module' for l in LANE_NAMES
            if l not in LANE.values()] +
           [f'module {m} does not exist' for m in sorted(NAMED_MODS) if m not in mods] +
@@ -183,6 +184,14 @@ parserv = sorted((a, b) for a in mods for b in edges[a]
 # import it, so deleting or reviving it never touches the rest.
 parkv = sorted((a, b) for a in mods for b in edges[a]
                if LANE[b] == 'parked' and LANE[a] != 'parked')
+
+# THE UNIQUENESS FENCE (task #643).  `ConLeche/Unique{,/*}` (lib
+# `ConLecheUnique`) is the uniqueness theorem's own tier: it may import
+# the rest read-only, and nothing outside it imports it (the test
+# library's axiom pin is outside this script's module set), so it never
+# interferes with the consistency proof.
+uniqv = sorted((a, b) for a in mods for b in edges[a]
+               if LANE[b] == 'unique' and LANE[a] != 'unique')
 
 # THE RULES FENCE (task #305).  The rules tier — the relational
 # description of the core checker (`ConLeche/Rules/*`) and the soundness
@@ -384,6 +393,8 @@ report('driver importing the model lane or another theory prefix', driverv,
 report('module importing the parked completeness work', parkv,
        'lane PARKFIX: nothing outside ConLeche/Complete/* may import it; '
        'a result that gains a consumer moves out of the directory.')
+report('module importing the uniqueness tier', uniqv,
+       'task #643: nothing outside ConLeche/Unique/* may import it.')
 report('rules tier importing the pure implementation', rulesv,
        'task #305: ConLeche/Rules/* and ConLeche/Model/Rules/* are stated '
        'over Kernel/CoreDefs and may not import Kernel/{Core,TypeChecker,'

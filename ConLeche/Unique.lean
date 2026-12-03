@@ -1,0 +1,10 @@
+module
+
+public import ConLeche.Unique.Core
+
+/-!
+# The uniqueness tier (task #643)
+
+An accepted inductive block's interpretation is unique up to isomorphism.  `Unique/Core.lean`
+is the set-level argument: two algebras with eliminators over one signature are isomorphic.
+-/

@@ -136,6 +136,14 @@ lean_lib ConLecheCaps where
 lean_lib ConLecheComplete where
   roots := #[`ConLeche.Complete]
 
+-- The uniqueness theorem's tier (task #643, `ConLeche/Unique/*`): an
+-- accepted block's interpretation is unique up to isomorphism.  It
+-- imports the rest read-only; nothing outside it imports it
+-- (`tests/layering.sh`).
+@[default_target]
+lean_lib ConLecheUnique where
+  roots := #[`ConLeche.Unique]
+
 -- THE PALOMAR CHALLENGE MODULE (task #183).  `ConLeche/Challenge.lean` is
 -- the small readable statement of `ConLeche.no_proof_of_False` with
 -- `sorry` for a proof — the *challenge* half of the pair the Comparator
