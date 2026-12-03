@@ -34,7 +34,12 @@ generated recursor at the same position:
 
 The records' K flags are checked against the block (`streamKCheck`).  The
 comparisons run at the environment holding the constructors and the
-generated recursors, with their rules and no tables.
+generated recursors WITHOUT their rules (`consBlockRecsBare`, where the
+generated rules are typed), and no tables: no ι step of the block's own
+recursors takes part, so a rule that is the generated one only after ι
+(`fun motive r b => Color.rec motive r b Color.r` for `Color.r`, which
+ι would then unfold to itself forever) is rejected.  Official regenerates
+the rules and never reads the stream's.
 -/
 
 namespace ConLeche

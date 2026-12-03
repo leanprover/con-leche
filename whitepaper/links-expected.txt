@@ -3118,14 +3118,14 @@
     31  anything read here: a wrong reading can only make the generated type
     32  differ from the stream's, i.e. reject.
 
-== ConLeche/Kernel/Inductives/StreamRecs.lean#L187-L193
-   187  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
-   188      List RecShape → List (ConstantVal × TargetMajor × List Expr) → m Unit
-   189    | rc :: rcs, g :: gs => do
-   190      streamRecCheck ops fe rc g
-   191      streamRecsCheck ops fe rcs gs
-   192    | [], [] => pure ()
-   193    | _, _ => throw (.internal "stored recursors: the generated family is not the records'")
+== ConLeche/Kernel/Inductives/StreamRecs.lean#L192-L198
+   192  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
+   193      List RecShape → List (ConstantVal × TargetMajor × List Expr) → m Unit
+   194    | rc :: rcs, g :: gs => do
+   195      streamRecCheck ops fe rc g
+   196      streamRecsCheck ops fe rcs gs
+   197    | [], [] => pure ()
+   198    | _, _ => throw (.internal "stored recursors: the generated family is not the records'")
 
 == whitepaper/Fragment/Decl.lean#L219-L221
    219  /-- The motive's type, under the parameters:
@@ -3310,18 +3310,18 @@
    776    (S.large = true → ¬ S.NeverProp → S.ctors.length ≤ 1) ∧
    777    (∃ T, Infer (S.envCtors env) [] S.recType T)
 
-== ConLeche/Kernel/Inductives/BlockTail.lean#L153-L163
-   153  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
-   154      m Env := do
-   155    unless (p₀.allCtors.map (·.1.name)).Nodup ∧ p₀.memberNames.Nodup do
-   156      throw (.invalid "direct rec: duplicate constructor")
-   157    unless boolTrueName ∉ p₀.memberNames ∧ boolFalseName ∉ p₀.memberNames do
-   158      throw (.invalid "direct rec: a family at a `Bool` constructor's name")
-   159    let ms ← reduceMembers ops env p₀.nP p₀.members
-   160    let q ← checkBlockPass ops env { p₀ with members := ms } (blockIsRec p₀)
-   161    let Q ← unwrapOr (blockTables p₀ p₀.members) (.internal "direct structure: projection bodies")
-   162    checkBlockTail ops block q Q
-   163    pure (env.pushDelta (blockConstants p₀) Q)
+== ConLeche/Kernel/Inductives/BlockTail.lean#L158-L168
+   158  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
+   159      m Env := do
+   160    unless (p₀.allCtors.map (·.1.name)).Nodup ∧ p₀.memberNames.Nodup do
+   161      throw (.invalid "direct rec: duplicate constructor")
+   162    unless boolTrueName ∉ p₀.memberNames ∧ boolFalseName ∉ p₀.memberNames do
+   163      throw (.invalid "direct rec: a family at a `Bool` constructor's name")
+   164    let ms ← reduceMembers ops env p₀.nP p₀.members
+   165    let q ← checkBlockPass ops env { p₀ with members := ms } (blockIsRec p₀)
+   166    let Q ← unwrapOr (blockTables p₀ p₀.members) (.internal "direct structure: projection bodies")
+   167    checkBlockTail ops block q Q
+   168    pure (env.pushDelta (blockConstants p₀) Q)
 
 == whitepaper/Fragment/Decl.lean#L308-L313
    308  /-- **A rule's type**: `∀ params motive minors fields, motive idx (C params fields)`

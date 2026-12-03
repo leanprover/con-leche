@@ -617,8 +617,8 @@ theorem blockInstall_reduced {env : Env} {p₀ : BlockShape} {ms : List MemberSh
 /-- **The tail, inverted**: every member's index binders' sorts, the
 constructors consed,
 the RECURSOR STAGE — left opaque, as `checkBlockRec … = .ok out` — the
-stored recursors against the generated ones at the generated install
-(`streamRecsCheck`, task #431), the stored recursors consed
+stored recursors against the generated ones at the rule-less generated
+recursors (`streamRecsCheck`, task #431; task #645), the stored recursors consed
 with their rules at their majors, and the projection tables. -/
 theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : List ProjTable} (h : checkBlockTail (m := CheckM) (pureOps mode) block q Q = .ok ()) :
     ∃ (isorts : List (List Level))
@@ -628,7 +628,8 @@ theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : 
         q.p (blockNestedBit q.p q.kinds) q.params q.tbl.toList q.rd q.cls block = .ok out ∧
       streamKCheck (m := CheckM) q.p q.p.recs out = .ok () ∧
       streamRecsCheck (m := CheckM) (pureOps mode)
-        (mkFEnv (consBlockRecsT q.p 0 out (consBlockCtors q.p.nP q.p.ctorGroups q.env₁))) q.p.recs out
+        (mkFEnv (consBlockRecsBare q.p 0 (out.map fun t => (t.1, t.2.1.nIdx))
+          (consBlockCtors q.p.nP q.p.ctorGroups q.env₁))) q.p.recs out
         = .ok () ∧
       checkBlockTables (m := CheckM) (consBlockCtors q.p.nP q.p.ctorGroups q.env₁) Q
         = .ok () := by
@@ -656,7 +657,8 @@ theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : 
   rw [hK] at h
   dsimp only at h
   cases hS : streamRecsCheck (m := CheckM) (pureOps mode)
-      (mkFEnv (consBlockRecsT q.p 0 out (consBlockCtors q.p.nP q.p.ctorGroups q.env₁))) q.p.recs out with
+      (mkFEnv (consBlockRecsBare q.p 0 (out.map fun t => (t.1, t.2.1.nIdx))
+          (consBlockCtors q.p.nP q.p.ctorGroups q.env₁))) q.p.recs out with
   | error e => rw [hS] at h; exact nomatch h
   | ok u =>
   cases u

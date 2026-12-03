@@ -127390,3 +127390,73 @@ new), arena tutorial 90/92 as before, olean gate 563/563, trusted and `--jobs` s
 axioms pinned (75 theorems at the standard three), shake, plain-reach, binary-link, layering,
 overview and whitepaper link gates, quote gate, fragment gate, challenge all OK.  No
 measurement: the checker lost one O(prefix) `piResult` read per rule and nothing else.
+
+
+## TASK #645 — the stream's rules are compared at the rule-less generated recursors (2026-12-03, agent/645-rules; base master 262a03730)
+
+**The defect** (found by lane #643, its point 3).  `streamRecsCheck` compared the stream's
+recursor records with the generated ones at `consBlockRecsT p 0 out env₂`: the constructors'
+environment with the GENERATED recursors stored WITH their rules.  ι of the block's own recursors
+took part in `ruleAgree`'s `isDefEq`, so a stream rule that reaches the generated one only by ι
+passed: `corner_rule_selfref`, the tutorial's `Color` with the rules
+`fun motive r b => Color.rec motive r b Color.r` (resp. `Color.b`), was accepted (0).  The
+checker installs the STREAM's records, so afterwards ι on `Color.rec … Color.r` unfolds to
+itself; `RuleHolds` read such a rule as a tautology.  `RecCheckTests` pinned the same shape
+(`U.rec motive h U.u`) as accepted.
+
+**The fix.**  The comparison runs at the constructors' environment with the generated recursors
+consed WITHOUT rules: `consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂`, the
+environment `classFeR` builds to type the generated rules (same function, same records; the
+generator's `classFeR` is indexed by the pre-pass's `cvGs`/`recCls`, the tail has `out`, which
+lists the same pairs, `genRecCheck_outFacts`'s `hbare`).  The cached driver's overlay is
+`blockRecInfosBare` over that list instead of `blockRecInfosTC` (a flush on entering and leaving
+as before).  The type comparison (`recTyCheck`) runs there too; it never needed ι.  Official
+regenerates the rules and never reads the stream's, and its export carries the generated terms,
+which agree syntactically (`r.rhs == g` skips the comparison): nothing official emits changes
+verdict.  The message stays "… has a right-hand side that is not definitionally equal to the
+generated one", exit 1.  `blockRecInfosTC`, `generatedRulesC` (+ their `_eq` lemmas) and
+`isSome_consBlockRecsT_bare` lost their last use and are deleted.
+
+**Proofs.**  `StoredRecs.lean`: `bareRecs_model` — the generated install's valuation `mG.M` is
+an `EnvModel` of the comparison environment (`envLawsS_recsCons` over the fresh rule-less
+records: their `RecRules` are vacuous, the constructors' environment's cross by
+`recRuleLawS_ext`; `const_ty` is the generated entry's, same `ConstantVal`), `OffBase` there by
+the shared names.  `storedTy_sem`/`storedRhs_sem` were already generic in the environment model
+and now run at it; `storedRecs_staged` takes the comparison environment's `EnvWF`
+(`genRecCheck_bareWF`, `GenRecC.lean`, from each generated type's `classConstOk`).  New
+positional helpers `bareEntryAt`/`bareEntries`/`consBlockRecsBare_eq_list`/
+`find?_consBlockRecsBare_{pos,at}` mirror the `recEntries` ones.  Cached side: `bareOvl_find?`,
+`bareOvl_findTable?`, `bareOvl_env` (`BlockOverlay.lean`; the `classFeROvl` lemmas are their
+instances in effect); `checkBlockTailS_run` rewrites by them and loses its `hpl` premise;
+`streamRecs_recsWF` reads the stored rules' resolution at the rule-less cons directly.  No sorry,
+no new axiom.
+
+**Fixtures.**  `corner_rule_selfref` (from #643's branch, commit 5c41cc0ec): 0 → 1.
+`corner_rule_selfref_reduce`: the same block, then `def Color.loop : Color.rec (motive := fun _ =>
+Type) Color Color Color.r := Color.r`.  On master 262a03730 it runs until `timeout 60` (124) at
+the default worker count and at `--jobs=1`, in constant memory (≈25 MB) at 100 % CPU: the
+definition's check unfolds the installed rule forever.  After the fix: 1 at `--jobs=1` (the one
+worker meets the block first, rejects it and stops claiming), but still 124 at more workers: the
+definition is claimed beside the block, checked against the stream's records, and
+`parMapWorkersIO` waits for every task even after the verdict is decided (the first failing job
+in fold order with every job before it finished).  The `--jobs` sweep forbids a count-dependent
+verdict, so the fixture runs with `E2E_FLAGS=--jobs=1` (pinned 1, 5 s timeout, which tells it from
+the regression's loop).  Pre-existing driver property, not #645's: any later job that loops
+against a rejected earlier record (e.g. δ through a rejected self-referential definition) does the
+same.  Target at every count: 1 — a pool that returns once the verdict is decided and lets
+`main`'s exit end the remaining workers; needs a ruling (CheckerIO's `parMapWorkers` instance).
+`RecCheckTests`' closed-major rule: accept → reject (as official).  `tests/plain-reach-allow.txt`
+loses `sumRules` (reached only through the deleted `generatedRulesC`).
+
+**Documents.**  OVERVIEW §5 (the installer) says the comparison sees the generated recursors
+without their rules; the whitepaper's §4 sentence likewise; link anchors repointed.  README
+unchanged (it does not describe the comparison).
+
+**Measurement** (init-full, `perf stat -e instructions:u`, one run each): master 261,853,844,984,
+branch 261,950,119,019 (+0.04 %, within one run's spread of a 12-worker run).
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0: e2e 658/658 (two
+new), arena tutorial 90/92 as before, olean gate 563/563, self-check, trusted and `--jobs=1/4`
+sweeps clean, axioms pinned (75 theorems at the standard three), shake, pub-imports,
+plain-reach, binary-link, layering, overview and whitepaper link gates, quote gate, fragment
+gate, challenge all OK.  Verdict changes: exactly the two new fixtures and the unit test.

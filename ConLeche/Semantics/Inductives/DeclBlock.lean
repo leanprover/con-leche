@@ -30,7 +30,7 @@ open ConLeche (Env Expr Name Level CheckMode ConstantVal ConstantInfo
   BlockShape BlockShape MemberShape NestFieldKind RecRule ProjTable pureOps
   checkBlockInds checkBlockCtors checkBlockPositivity checkBlockIdxSorts
   checkBlockRec checkBlockTables checkBlockPass checkBlockTail checkBlock
-  consBlockCtors consBlockRecs consBlockRecsT blockCapsAt
+  consBlockCtors consBlockRecs consBlockRecsT consBlockRecsBare blockCapsAt
   blockConstants blockTables streamKCheck
   blockNestedBit blockIsRec BlockPass TargetMajor NestKey NestState)
 
@@ -79,10 +79,10 @@ def DeclBlockRun (env : Env) (block : List ConstantInfo)
       (consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁ (blockNestedBit p₁ kinds)
       ctx.params st.ctorNfs.toList rd Ms block = .ok out ∧
     -- 8  the stream's recursors against the generated ones: their K flags, then the
-    --    rest at the environment holding the generated ones
+    --    rest at the environment holding the generated ones without their rules
     streamKCheck (m := ConLeche.CheckM) p₁ p₁.recs out = .ok () ∧
     streamRecsCheck (m := ConLeche.CheckM) (pureOps .verified)
-      (mkFEnv (consBlockRecsT p₁ 0 out
+      (mkFEnv (consBlockRecsBare p₁ 0 (out.map fun t => (t.1, t.2.1.nIdx))
         (consBlockCtors p₁.nP p₁.ctorGroups env₁))) p₁.recs out = .ok () ∧
     -- 9  the projection tables, read off the block, and their checks
     blockTables p₁ p₁.members = some Q ∧

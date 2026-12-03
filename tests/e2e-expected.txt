@@ -2983,6 +2983,32 @@
 # #386: the stored rules must agree with the generated ones up to
 # definitional equality, and these do not: 0 → 1, as official.
 1 genrec_rules_garbage_nested.ndjson
+# corner_rule_selfref (task #643; rejected since task #645): the
+# tutorial's `Color` with the stream's rules' right-hand sides
+# `fun motive r b => Color.rec motive r b Color.r` (and `… Color.b`)
+# instead of `fun motive r b => r` (and `b`).  The stream's rules are
+# compared with the generated ones at the environment holding the
+# generated recursors WITHOUT their rules, so no ι step turns such a rule
+# into the generated one: invalid input (1).  Before #645 the comparison
+# ran at the generated recursors WITH their rules, ι made the two agree
+# and the block was accepted (0), its installed rule unfolding to itself.
+# GENREC: official 1
+1 corner_rule_selfref.ndjson
+# corner_rule_selfref_reduce (task #645): the same block, then
+# `def Color.loop : Color.rec (motive := fun _ => Type) Color Color Color.r
+# := Color.r`, whose check reduces `Color.rec … Color.r` by ι at the
+# stream's installed rule, which unfolds to itself.  Run at --jobs=1
+# (E2E_FLAGS in tests/arena.sh): the one worker meets the block first,
+# rejects it and stops (1).  Before #645 the block was accepted and the
+# definition's check looped in constant memory until the timeout (124).
+# At more workers the definition is checked beside the block, against the
+# stream's records, and the pool waits for every job, so the run still
+# loops (124) after the block's rejection; that verdict depends on the
+# worker count, hence the flag.  Target at every count: 1 (the run
+# answering once the first failing job and every job before it have
+# answered).
+# GENREC: official 1
+1 corner_rule_selfref_reduce.ndjson
 # The stream's auxiliary recursor family omits a class a constructor
 # field reaches (`T` nested through `W` and `List`; forged by lane
 # FUSEPOS): official 1 ("Invalid recursor T.rec_1"); today 0 (the
