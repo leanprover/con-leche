@@ -140,10 +140,14 @@ theorem RunView.ruleAt {env env₂ : Env} {block : List ConstantInfo} {p₀ : Bl
     {r t : Nat} {rc : ConLeche.RecShape} {o : ConLeche.ConstantVal × TargetMajor × List Expr}
     (hr : v.p₁.recs[r]? = some rc) (ho : v.out[r]? = some o) (hc : v.rd.recCls[r]? = some t)
     {j : Nat} {x : ClassCtor} (hx : (R.g.ctors.getD t [])[j]? = some x) :
-    ∃ rl gen, rc.rules[j]? = some rl ∧ rl.ctor = x.cv.name ∧ rl.nfields = x.nF ∧
+    ∃ rl gen ctor, rc.rules[j]? = some rl ∧ rl.ctor = x.cv.name ∧ rl.nfields = x.nF ∧
       o.2.2[j]? = some gen ∧
       ConLeche.classGenRule R.g (ConLeche.classRecOf v.rd.recCls R.cvGs)
-        (o.1.levelParams.map .param) t x = some gen := by
+        (o.1.levelParams.map .param) t x = some gen ∧
+      R.Ms[t]? = some (R.g.cls.getD t default) ∧
+      (R.g.cls.getD t default).ctors[j]? = some ctor ∧ x.cv = ctor.1 ∧ x.nF = ctor.2 ∧
+      ConLeche.instPisWith (R.g.cls.getD t default).ds
+        (ConLeche.targetCtorAt (R.g.cls.getD t default) ctor.1) = some x.tyD := by
   obtain ⟨hlo, hallO⟩ := ConLeche.classRecsRulesOk_run R.hrules
   have hrl : r < v.out.length := (List.getElem?_eq_some_iff.mp ho).1
   obtain ⟨cvG, hcvG⟩ : ∃ cvG, R.cvGs[r]? = some cvG :=
@@ -183,9 +187,18 @@ theorem RunView.ruleAt {env env₂ : Env} {block : List ConstantInfo} {p₀ : Bl
   obtain ⟨rl, hrl⟩ : ∃ rl, rc.rules[j]? = some rl := ⟨_, List.getElem?_eq_getElem (by omega)⟩
   obtain ⟨h1, h2⟩ := hsh j rl _ hrl (List.getElem?_eq_getElem hjc)
   have hxe := CR.hx
-  refine ⟨rl, gen, hrl, ?_, ?_, hrhs, hcg⟩
+  have hD := CR.hD
+  have hgc' : R.g.cls.getD t default = R.Ms[t] := hgc
+  have hgc'' : R.Ms.getD t default = R.Ms[t] := hgc
+  rw [Nat.zero_add, hgc''] at hD
+  refine ⟨rl, gen, (R.Ms[t]).ctors[j], hrl, ?_, ?_, hrhs, hcg, ?_, ?_, ?_, ?_, ?_⟩
   · rw [h1, hxe]
   · rw [h2, hxe]
+  · rw [hgc']; exact List.getElem?_eq_getElem htl
+  · rw [hgc']; exact List.getElem?_eq_getElem hjc
+  · rw [hxe]
+  · rw [hxe]
+  · rw [hgc']; exact hD
 
 /-! ## The recursors' values -/
 
@@ -196,6 +209,53 @@ rules call at `t` (`classRecOf`), read in `M'`. -/
   match ConLeche.classRecOf recCls cvGs t with
   | some n => M' n vals
   | none => empty
+
+/-- **The recursor the generated rules call at a class** (`classRecOf`): a stream recursor `r`
+at that class, with its generated row. -/
+theorem RunView.recCall {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    (v : RunView env block p₀ env₂)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out)
+    (M' : Name → List Nat → V)
+    (hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
+      v.p₁.recs[j]? = some rc → v.out[j]? = some g →
+        g.1.name = rc.cvR.name ∧ g.1.levelParams = rc.cvR.levelParams ∧
+        (∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
+        ∃ c, v.rd.recCls[j]? = some c ∧
+          Nonempty (ConLeche.ClassRecTyRun .verified
+            (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) R.g v.p₁.k rc c
+            g.1)) :
+    ∀ t n, ConLeche.classRecOf v.rd.recCls R.cvGs t = some n →
+      ∃ r rc, v.rd.recCls[r]? = some t ∧ v.p₁.recs[r]? = some rc ∧ rc.cvR.name = n ∧
+        ∃ o, v.out[r]? = some o ∧ o.1 = R.cvGs.getD r default := by
+  obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
+  obtain ⟨hlG, hallG⟩ := ConLeche.classRecTysOk_run R.hcvGs
+  have hlC : v.rd.recCls.length = v.p₁.recs.length := by
+    have hrd := C.hrd
+    unfold ConLeche.classRead at hrd
+    obtain ⟨rc0, -, hrd⟩ := Option.bind_eq_some_iff.mp hrd
+    obtain ⟨⟨_, body⟩, -, hrd⟩ := Option.bind_eq_some_iff.mp hrd
+    obtain ⟨slots, -, hrd⟩ := Option.bind_eq_some_iff.mp hrd
+    obtain ⟨recCls, hrc, hrd⟩ := Option.bind_eq_some_iff.mp hrd
+    simp only [Option.pure_def, Option.some.injEq] at hrd
+    rw [← hrd]
+    exact ConLeche.option_mapM_length hrc
+  have hlGC : R.cvGs.length = v.rd.recCls.length := by rw [hlG, hlC]
+  obtain ⟨-, hallO⟩ := ConLeche.classRecsRulesOk_run R.hrules
+  intro t n h
+  obtain ⟨hrc, hrl⟩ := genRecIdx_spec h (by omega)
+  have hn := classRecOf_name hlGC h
+  obtain ⟨rc, hrc'⟩ : ∃ rc, v.p₁.recs[genRecIdx v.rd t]? = some rc :=
+    ⟨_, List.getElem?_eq_getElem (by omega)⟩
+  obtain ⟨cvG, hcvG⟩ : ∃ cvG, R.cvGs[genRecIdx v.rd t]? = some cvG :=
+    ⟨_, List.getElem?_eq_getElem hrl⟩
+  obtain ⟨rhss, ho, -⟩ := hallO _ cvG t hcvG hrc
+  obtain ⟨hnm, -⟩ := hty _ rc _ hrc' ho
+  have hget : R.cvGs.getD (genRecIdx v.rd t) default = cvG := by
+    rw [List.getD_eq_getElem?_getD, hcvG]; rfl
+  exact ⟨_, rc, hrc, hrc', by rw [← hnm, hn, hget], _, ho, hget.symm⟩
 
 /-- **The recursor values are `readElim`'s `Rv`** (its `hR` and `hN`): at a class the generated
 rules can call (`classRecOf` finds a recursor, `hcov`), the value lies in the generated type,
@@ -240,21 +300,7 @@ theorem RunView.recVals {env env₂ : Env} {block : List ConstantInfo} {p₀ : B
   have hlGC : R.cvGs.length = v.rd.recCls.length := by rw [hlG, hlC]
   obtain ⟨-, hallO⟩ := ConLeche.classRecsRulesOk_run R.hrules
   -- the recursor the rules call at `t`
-  have hcall : ∀ t n, ConLeche.classRecOf v.rd.recCls R.cvGs t = some n →
-      ∃ r rc, v.rd.recCls[r]? = some t ∧ v.p₁.recs[r]? = some rc ∧ rc.cvR.name = n ∧
-        ∃ o, v.out[r]? = some o ∧ o.1 = R.cvGs.getD r default := by
-    intro t n h
-    obtain ⟨hrc, hrl⟩ := genRecIdx_spec h (by omega)
-    have hn := classRecOf_name hlGC h
-    obtain ⟨rc, hrc'⟩ : ∃ rc, v.p₁.recs[genRecIdx v.rd t]? = some rc :=
-      ⟨_, List.getElem?_eq_getElem (by omega)⟩
-    obtain ⟨cvG, hcvG⟩ : ∃ cvG, R.cvGs[genRecIdx v.rd t]? = some cvG :=
-      ⟨_, List.getElem?_eq_getElem hrl⟩
-    obtain ⟨rhss, ho, -⟩ := hallO _ cvG t hcvG hrc
-    obtain ⟨hnm, -⟩ := hty _ rc _ hrc' ho
-    have hget : R.cvGs.getD (genRecIdx v.rd t) default = cvG := by
-      rw [List.getD_eq_getElem?_getD, hcvG]; rfl
-    exact ⟨_, rc, hrc, hrc', by rw [← hnm, hn, hget], _, ho, hget.symm⟩
+  have hcall := v.recCall R M' hty
   refine ⟨fun t ht => ?_, fun t n h => ?_⟩
   · obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp ht
     obtain ⟨r, rc, hrc, hr, hnm, o, ho, -⟩ := hcall t n hn
@@ -362,7 +408,7 @@ theorem RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ :
       v.out)
     {t : Nat} {M : TargetMajor} (hM : R.Ms[t]? = some M) (hmem : M.member.isSome = true) :
     ∃ ms ∈ v.p₁.members, M.lvls = v.p₁.lps.map .param ∧ M.ds = v.ctx.params.take v.p₁.nP ∧
-      M.nPc = v.p₁.nP ∧ M.ctors = ms.ctors := by
+      M.nPc = v.p₁.nP ∧ M.ctors = ms.ctors ∧ ∃ i, M.member = some i ∧ v.p₁.members[i]? = some ms := by
   obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
   obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
   have htl : t < v.Ms.length := by
@@ -378,7 +424,7 @@ theorem RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ :
   intro hmem
   cases CM.major with
   | member I t' ms hfn ht hms hpar nfs' =>
-    exact ⟨ms, List.mem_of_getElem? hms, rfl, rfl, rfl, rfl⟩
+    exact ⟨ms, List.mem_of_getElem? hms, rfl, rfl, rfl, rfl, t', rfl, hms⟩
   | outside => simp at hmem
 
 end ConLeche.Unique

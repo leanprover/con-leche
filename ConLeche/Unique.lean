@@ -13,6 +13,8 @@ public import ConLeche.Unique.Read
 public import ConLeche.Unique.ReadPres
 public import ConLeche.Unique.Iota
 public import ConLeche.Unique.IotaRun
+public import ConLeche.Unique.IotaIdx
+public import ConLeche.Unique.ElimRun
 
 /-!
 # The uniqueness tier (task #643)
