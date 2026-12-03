@@ -83,25 +83,6 @@ theorem streamRecs_map_name {recs : List RecShape}
 
 /-! ## Names, and the stored major's reading -/
 
-/-- A recursor cons at the same names finds the same names (the rule-less
-cons of any list carrying them). -/
-theorem isSome_consBlockRecsT_bare {q : BlockShape} :
-    ∀ {m : Nat} {out : List (ConstantVal × TargetMajor × List Expr)}
-      {l : List (ConstantVal × Nat)} {envA envB : Env},
-      (∀ n, (envA.find? n).isSome = true → (envB.find? n).isSome = true) →
-      out.map (·.1.name) = l.map (·.1.name) →
-      ∀ n, ((consBlockRecsT q m out envA).find? n).isSome = true →
-        ((consBlockRecsBare q m l envB).find? n).isSome = true
-  | _, [], [], _, _, hf, _, n, h => hf n h
-  | _, [], _ :: _, _, _, _, hn, _, _ => by simp at hn
-  | _, _ :: _, [], _, _, _, hn, _, _ => by simp at hn
-  | m, (cv, M, rhss) :: rest, (cvB, k) :: restB, envA, envB, hf, hn, n, h => by
-    simp only [List.map_cons, List.cons.injEq] at hn
-    simp only [consBlockRecsT] at h
-    simp only [consBlockRecsBare]
-    exact isSome_consBlockRecsT_bare (find?_cons_mono (c := .recInfo cv _ _ _ _)
-      (c' := .recInfo cvB _ _ false []) hn.1 hf) hn.2 n h
-
 /-- Two rule-less recursor conses at the same names find the same names. -/
 theorem isSome_consBlockRecsBare_bare {q : BlockShape} :
     ∀ {m : Nat} {l l' : List (ConstantVal × Nat)} {envA envB : Env},

@@ -12,8 +12,7 @@ public section
 # The cached tail of the inductive check is the specification's (task #498)
 
 The twins of `ConLeche/Cached/IndTail.lean` mirror the specification
-(`blockRecInfosTF`, `streamRecsCheck`,
-`checkBlockTables`) step by step at the shared operations `sharedOpsC`,
+(`streamRecsCheck`, `checkBlockTables`) step by step at the shared operations `sharedOpsC`,
 with the cached walks in place of the plain ones; each is equal to it, by
 the walks' equations and unfolding (the tables' checks, which read the
 environment, at the index `mkFEnv env` of the specification's `env`).  The cached driver's lemmas
@@ -27,23 +26,12 @@ open ConLeche
 
 variable (mode : CheckMode)
 
-/-! ## The generated recursors' records -/
+/-! ## The generated recursors' firing data -/
 
 theorem auxRuleFireC_eq (M : TargetMajor) (rP : Nat) : auxRuleFireC M rP = auxRuleFire M rP := by
   have h : Expr.abstractPrefixC rP 0 = Expr.abstractPrefix rP 0 :=
     funext (Expr.abstractPrefixC_eq rP 0)
   simp only [auxRuleFireC, auxRuleFire, h]
-
-theorem generatedRulesC_eq (rP : Nat) (M : TargetMajor) (rhss : List Expr) :
-    generatedRulesC rP M rhss = generatedRules rP M rhss := by
-  unfold generatedRulesC generatedRules
-  cases M.member <;> simp only [auxRuleFireC_eq]
-
-theorem blockRecInfosTC_eq (p : BlockShape) :
-    ∀ m out, blockRecInfosTC p m out = blockRecInfosTF p m out
-  | _, [] => rfl
-  | m, (cv, M, rhss) :: rest => by
-    simp only [blockRecInfosTC, blockRecInfosTF, generatedRulesC_eq, blockRecInfosTC_eq p (m + 1)]
 
 theorem generatedFireC_eq (M : TargetMajor) (rP : Nat) :
     generatedFireC M rP = generatedFire M rP := by

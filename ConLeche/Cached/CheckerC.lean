@@ -231,9 +231,9 @@ def checkBlockPassS (fe : FEnv) (p₀ : BlockShape) (isRec : Bool) :
 
 /-- **`checkBlockTail` through the index**: one flush entering the recursors' environment.  The
 constructors' index `fe₂` is read at once by the rule-less recursors (the rule stage reads `fe₂` and
-them) and by the generated recursors, so both are overlays sharing it (`classFeROvl`,
-`genRecCheckC`; `blockRecInfosTC`): a push onto `fe₂` while it is alive would copy the whole bucket
-array, once per inductive block. -/
+them, `classFeROvl`, `genRecCheckC`; the stream's recursors are compared at them too), so they are
+overlays sharing it: a push onto `fe₂` while it is alive would copy the whole bucket array, once per
+inductive block. -/
 def checkBlockTailS (block : List ConstantInfo) (q : BlockPass FEnv) (Q : List ProjTable) :
     CheckCM Unit :=
   match q with
@@ -242,12 +242,13 @@ def checkBlockTailS (block : List ConstantInfo) (q : BlockPass FEnv) (Q : List P
   let fe₂ := consBlockCtorsF p.nP p.ctorGroups env₁
   flushC
   let out ← genRecCheckC mode fe₂ p (blockNestedBit p kinds) params tbl.toList rd cls block
-  -- the stream's recursors against the generated ones, at the generated recursors as an OVERLAY on
-  -- the constructors' index (read-only, sharing it), a flush entering and leaving that environment
+  -- the stream's recursors against the generated ones, at the rule-less generated recursors as an
+  -- OVERLAY on the constructors' index (read-only, sharing it), a flush entering and leaving that
+  -- environment
   streamKCheck p p.recs out
-  let feG := fe₂.overlay (blockRecInfosTC p 0 out).reverse
+  let feB := fe₂.overlay (blockRecInfosBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))).reverse
   flushC
-  streamRecsCheckC mode feG p.recs out
+  streamRecsCheckC mode feB p.recs out
   flushC
   checkBlockTablesC fe₂ Q
 
