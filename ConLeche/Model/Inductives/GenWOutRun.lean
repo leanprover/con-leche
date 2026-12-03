@@ -191,24 +191,10 @@ theorem genRun_out_lvls
     {M : TargetMajor} (hM : R.g.cls[i]? = some M) (hm : M.member = none) {cv : ConstantVal}
     {caps : IndCaps} (hf : envI.find? M.ind = some (.indInfo cv caps)) :
     M.lvls.length = cv.levelParams.length := by
-  have hM' : R.stage.Ms[i]? = some M := hM
-  obtain ⟨hlen, hall⟩ := ConLeche.classesNfs_run R.stage.hMs
-  have hi : i < R.Ms₀.length := by
-    rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hM').1
-  obtain ⟨M₀, hM₀⟩ : ∃ M₀, R.Ms₀[i]? = some M₀ := ⟨_, List.getElem?_eq_getElem hi⟩
-  obtain ⟨nfs, hMs, -⟩ := hall i M₀ hM₀
-  rw [hM'] at hMs
-  obtain rfl := Option.some.inj hMs
-  have hpin := ConLeche.classMajors_pins R.hMs₀ M₀ (List.mem_of_getElem? hM₀)
-  have hkey := ConLeche.targetMajorPins_key hpin hm
-  unfold ConLeche.familyKeyCheck at hkey
-  rw [ConLeche.mkFEnv_find?] at hkey
-  change envI.find? M₀.ind = _ at hf
-  rw [hf] at hkey
-  simp only [bind, Except.bind] at hkey
-  split at hkey
-  · exact (by assumption)
-  · simp [throw, throwThe, MonadExceptOf.throw] at hkey
+  obtain ⟨cv', caps', hf', hl⟩ := R.outFamily hM hm
+  rw [hf] at hf'
+  cases hf'
+  exact hl
 
 /-- **An outside class holding an index has the block's result sort as its width**
 (`GenBlockOpen.wOut`, the old `genRun_outW`), at the canonical outside data. -/

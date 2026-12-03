@@ -128726,3 +128726,64 @@ first.  (3) `BlockSide.cov` (every class reached by `classRecOf`) is not yet a f
 `rhsClosed` ← SpecWF.rhsClosed, `genScoped` ← genScoped).
 
 **Handover.** Continue at `SpecWF` (BlockSpec.lean) with (3) `cov`, then (1), then (2).
+
+### Task #646, round 4 (2026-12-03): coverage, formers, outside classes, the `BlockSide` bridge
+
+**`cov` is not an acceptance fact.**  `BlockSide.cov` (every class `t < g.cls.length` has
+`classRecOf recCls cvGs t`) does not follow from acceptance, plain block or not: nothing in
+`checkBlockClasses`/`genRecCheck` compares the stream's recursor count with the classes, and by
+the SEEDDEFEQ ruling (2026-09-27) a stream omitting the recursor of a class no generated rule
+calls is accepted, as official accepts it (`corner_recpos_mutual_missing_unreached`, mutual,
+exit 0).  `classRead` reads only what is there; inverting it gives each recursor's class a
+motive slot (`classRead_recCls_motive`), not the converse.  What acceptance does give: every class
+a generated rule of a covered class calls is covered (`SpecWF.outAt`: `classGenRule` = some, and
+its ih arm needs `recOf t`).  So completeness is a named property of the spec, not a field:
+`BlockSpec.Complete s := ∀ t < s.g.cls.length, (classRecOf s.recCls s.cvGs t).isSome`, a
+hypothesis of the uniqueness theorem (lean4export never omits a recursor; a stream that does is
+forged).  #643 needs it as is: `Layout.rule` asks for a generated rule at EVERY class.
+
+**New `SpecWF` fields.**
+* `former : ∀ c ms, s.p.members[c]? = some ms → ConstOk env ms.cvT ∧ ∃ u bs,
+  ms.cvT.type.stripPis (s.p.nP + ms.nIdx) = some (bs, .sort u) ∧ ∀ ψ, u.eval ψ = s.p.resSort.eval ψ`
+  (`blockFormer_run`).  Level scoping of the formers is its consequence `SpecWF.formerLvls`
+  (`allLevelParamsDefined s.p.lps`); member classes are at `s.p.lps.map .param` (`memberCls`).
+* `outFamily : ∀ c M, s.g.cls[c]? = some M → M.member = none → ∃ cv caps,
+  (s.env₁ env).find? M.ind = some (.indInfo cv caps) ∧ M.lvls.length = cv.levelParams.length`
+  (new `GenRecRun.outFamily` in `Verify/Inductives/GenRecRun`, over `familyKeyCheck_family`;
+  `familyKeyCheck_lvls` moved there from `Model/Inductives/GenNodeFamFit`, Model's
+  `genRun_out_lvls` now a corollary).  NOT available: that an outside class's levels mention only
+  the block's level parameters — no check states it (`familyKeyCheck` checks the count and the
+  spine; the key's levels are read off the stream's recursor type, which is checked at the
+  RECURSOR's level parameters, the elimination level included).  Proving it needs the
+  `classRead` reading through the checked recursor type; no consumer needs it today (#643 is
+  plain-only, where `memberCls` gives the levels).
+
+**The bridge.**  `GenRecRun.ofStage` (new `@[expose] noncomputable def`, `genRecRun_of` now via
+it) and `RunView.genRunAt v hS R : v.GenRun` with `stage = R` by `rfl`, so a #643 stage record
+`R` has a spec `v.spec (v.genRunAt hS R)` with `g = R.g`, `recCls = v.rd.recCls`, `cvGs = R.cvGs`
+definitionally.  In `Unique/ElimRun`:
+
+    theorem RunView.blockSide (v : RunView env block p₀ env₂) (hS : Verify.StoredFacts env)
+        (R : GenStageRun .verified (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+          (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block v.out)
+        (hreads : blockReadsOk env₂.find? p₀ = .ok ())
+        (hcov : (v.spec (v.genRunAt hS R)).Complete) : BlockSide v R
+
+`reads` is `acceptDecl`'s; `ctorFind` ← `ctorFind_installed` + `RunView.installed`; `ctorClosed` ←
+`ctor` (`ConstOk` + the conclusion shape, `piBody_of_stripPis`); `rhsClosed`, `genScoped` ←
+`SpecWF`.  So `BlockSide` is SpecWF + acceptDecl + `Complete`.
+
+**Item 3 (walked-field shapes) not done; the finding.**  `RunView.tyN_root` states
+`(ctorAt g t j).tyN = (v.nfs[i][j]).replaceFVars (nestHoleImg v.ctx [])`: the positivity walk's
+normal form.  Moving `Unique/Head` (imports Verify only, movable as is) and `entry_root` to Verify
+would not make the tables disappear: a table-free field needs a DECLARATIVE relation between
+`tyN` and the constructor's declared type (field-wise `Rules.Red`/`DefEq` of the walk's whnf
+steps, the members abstracted to the holes), i.e. an inversion of `nestRoot`'s field walk into
+the rules tier.  #643 consumes it only semantically (`Unique/WalkedN.ftOf_fnOf`, "declared =
+walked" in the model), which such a field would replace by `Rules` soundness at `M'`.  That
+inversion is the next piece of work, sized like round 3.
+
+**Handover.**  Phase 3 remains: item 3 above.  Phase 5 can start from `RunView.blockSide`:
+replace `S : BlockSide v R` in `Unique/{ElimRun,LayoutRun,Plain,PlainRun,Ctor,RunSide,RunSig}`
+by `(hS, hreads, hcov)` + `SpecWF` reads, then move the per-lemma `R`/`v` reads
+(`plainCls`, `memberAt`, `stageCls`, …) onto spec fields (`memberCls`, `memberCov`, `former`).

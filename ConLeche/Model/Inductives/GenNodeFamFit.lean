@@ -75,18 +75,6 @@ theorem res_instPisWith {env : Env} :
 theorem looseBVarsBounded_of_bvarB {e : Expr} (h : e.bvarB = 0) : e.looseBVarsBounded 0 = true :=
   Expr.looseBVarsBounded_iff.mpr (by rw [← Expr.bvarB_eq]; omega)
 
-/-- A family key check counts its levels. -/
-theorem familyKeyCheck_lvls {env : Env} {find? : Name → Option ConstantInfo} {d : Nat} {c : Name}
-    {cv : ConstantVal} {caps : ConLeche.IndCaps} (hf : find? c = some (.indInfo cv caps))
-    {us : List Level} {ds : List Expr}
-    (h : ConLeche.familyKeyCheck (pureOps .verified) env find? d c us ds = .ok ()) :
-    us.length = cv.levelParams.length := by
-  unfold ConLeche.familyKeyCheck at h
-  rw [hf] at h
-  by_cases hne : us.length = cv.levelParams.length
-  · exact hne
-  simp [hne, throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at h
-
 /-- **The frame rule's group typings**: every group member's instance type and family key
 check. -/
 theorem posD_frame_inst {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env} {ctx : NestCtx}

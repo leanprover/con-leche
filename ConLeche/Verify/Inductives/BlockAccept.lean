@@ -135,6 +135,16 @@ theorem RunView.genRun (v : RunView env block p₀ env₂) (hS : Verify.StoredFa
     Nonempty v.GenRun :=
   blockGenRecRun (v.storedFacts₁ hS) v.hCtors v.hctx v.hcls v.hst v.hRec
 
+/-- **The generated-recursor stage's record of a run, at a given stage run** `R` (its `stage`
+is `R`, by `rfl`). -/
+@[expose] noncomputable def RunView.genRunAt (v : RunView env block p₀ env₂) (hS : Verify.StoredFacts env)
+    (R : GenStageRun .verified (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block v.out) :
+    v.GenRun :=
+  GenRecRun.ofStage (blockClassEnvAgree (v.storedFacts₁ hS) v.hCtors)
+    (by rw [show (mkFEnv v.env₁).find? = v.env₁.find? from funext (mkFEnv_find? v.env₁)]
+        exact v.hctx) v.hcls v.hst R
+
 /-- **The spec of an accepted block's run.** -/
 @[expose] def RunView.spec (v : RunView env block p₀ env₂) (R : v.GenRun) : BlockSpec :=
   ⟨v.p₁, v.isRec, R.g, R.rd.recCls, R.stage.cvGs, v.out⟩
@@ -192,6 +202,7 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       unresR := v.hresR
       wf₁ := hE ▸ wf₁
       wfC := hC ▸ wfC
+      former := ?_
       ctor := ?_
       ctorFind := ?_
       outAt := ?_
@@ -201,6 +212,8 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       recChecked := ?_
       genScoped := hg
       memberCls := genRun_memberMajor R hg
+      outFamily := fun c M hM hm => by
+        rw [hE]; exact R.outFamily hM hm
       memberCov := fun t ht => by
         have hmap : R.stage.Ms.map (·.member) = R.Ms₀.map (·.member) := by
           obtain ⟨hlen, hall⟩ := classesNfs_run R.stage.hMs
@@ -227,6 +240,14 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       kFlags := streamKCheck_inv v.hK
       recs := fun i rc o hi ho => by
         rw [v.spec_envR R]; exact StreamRecOk.of_run (hallO i rc o hi ho) }
+  · intro c ms hms
+    change v.p₁.members[c]? = some ms at hms
+    have hc : c < v.p₁.k := (List.getElem?_eq_some_iff.mp hms).1
+    have hb : blkMem v.p₁ c = ms :=
+      Option.some.inj ((blkMem_getElem? hc).symm.trans hms)
+    obtain ⟨u, hchk, ⟨bs, hst⟩, hu⟩ := blockFormer_run v.hInd hc
+    rw [hb] at hchk hst
+    exact ⟨ConstOk.of_check hchk, u, bs, hst, hu⟩
   · intro c j ms ct hms hct
     change v.p₁.members[c]? = some ms at hms
     have hc : c < v.p₁.k := (List.getElem?_eq_some_iff.mp hms).1

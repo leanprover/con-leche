@@ -68,6 +68,14 @@ without their rules (`consBlockRecsBare`). -/
 @[expose] def envR (s : BlockSpec) (env : Env) : Env :=
   consBlockRecsBare s.p 0 (s.out.map fun t => (t.1, t.2.1.nIdx)) (s.envC env)
 
+/-- **The stream carries the whole family**: every class has a recursor (`classRecOf`).  Not
+part of `SpecWF`: acceptance does not imply it.  By ruling (DESIGN, SEEDDEFEQ, 2026-09-27) a
+stream that omits the recursor of a class no generated rule calls is accepted, as official
+accepts it (`corner_recpos_mutual_missing_unreached`, exit 0); what acceptance gives is that every
+class a generated rule calls has one (`SpecWF.outAt`: `classGenRule` succeeds). -/
+@[expose] def Complete (s : BlockSpec) : Prop :=
+  ∀ t, t < s.g.cls.length → (classRecOf s.recCls s.cvGs t).isSome = true
+
 end BlockSpec
 
 /-! ## The checks, in the rules tier
@@ -150,6 +158,12 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   /-- the stage environments are well formed -/
   wf₁ : EnvWF (s.env₁ env)
   wfC : EnvWF (s.envC env)
+  /-- member `c`'s former: checked at the pre-block environment, past the parameters and its
+  indices a sort, the block's result sort -/
+  former : ∀ (c : Nat) (ms : MemberShape), s.p.members[c]? = some ms →
+    ConstOk env ms.cvT ∧ ∃ (u : Level) (bs : List Expr),
+      ms.cvT.type.stripPis (s.p.nP + ms.nIdx) = some (bs, .sort u) ∧
+      ∀ ψ : Name → Nat, u.eval ψ = s.p.resSort.eval ψ
   /-- constructor `j` of member `c`: checked at the formers' environment, and past its
   parameters and fields an application of its member at the block's levels and the parameter
   variables -/
@@ -201,6 +215,10 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
          member := some t, nfs := (s.g.cls.getD cls default).nfs, pfvs := s.g.params } :
         TargetMajor) ∧
       s.g.formerTys.getD cls default = ms.cvT.type
+  /-- an outside class names a stored family of the formers' environment, at its level count -/
+  outFamily : ∀ (c : Nat) (M : TargetMajor), s.g.cls[c]? = some M → M.member = none →
+    ∃ cv caps, (s.env₁ env).find? M.ind = some (.indInfo cv caps) ∧
+      M.lvls.length = cv.levelParams.length
   /-- one class per member -/
   memberCov : ∀ t, t < s.p.k → (s.g.cls.filter (·.member == some t)).length = 1
   /-- the elimination: at least one member, and the motive's level the block's elimination
@@ -243,6 +261,13 @@ theorem SpecWF.ctorFind_installed {env : Env} {s : BlockSpec} (h : SpecWF env s)
   rw [← heq, hname] at hC
   rw [hC] at hfresh
   exact nomatch hfresh
+
+/-- **A former's type is at the block's level parameters.** -/
+theorem SpecWF.formerLvls {env : Env} {s : BlockSpec} (h : SpecWF env s) {ms : MemberShape}
+    (hms : ms ∈ s.p.members) : ms.cvT.type.allLevelParamsDefined s.p.lps = true := by
+  obtain ⟨c, hc⟩ := List.getElem?_of_mem hms
+  rw [← h.lps ms hms]
+  exact (h.former c ms hc).1.lpsDef
 
 /-- **The stream rules' right-hand sides are closed** (each is the generated one, closed, or
 checked closed). -/

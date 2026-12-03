@@ -13,6 +13,9 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.Inductives.ClassGenScope
 import ConLeche.Verify.Inductives.IotaRead
 import ConLeche.Verify.Inductives.GenRecRun
+public import ConLeche.Verify.Inductives.BlockAccept
+import ConLeche.Verify.InferLemmas
+import ConLeche.Model.Inductives.GenExtraRows
 
 public section
 
@@ -60,6 +63,42 @@ structure BlockSide {env env₂ : Env} {block : List ConstantInfo} {p₀ : Block
     ∃ I us, (piBody (v.p₁.nP + c.2) c.1.type).getAppFn = .const I us
   rhsClosed : ∀ rc ∈ v.p₁.recs, ∀ rl ∈ rc.rules, rl.rhs.looseBVarsBounded 0 = true
   genScoped : ConLeche.ClassGenScoped R.g
+
+/-- **`BlockSide` from the spec** (task #646): every field is a `SpecWF` fact of the run's spec
+(`RunView.specWF`) but two: `reads`, the declaration step's (`acceptDecl`), and `cov`, the
+stream's completeness (`BlockSpec.Complete`), which acceptance does not give (an unreached
+omitted recursor is accepted, by ruling). -/
+theorem _root_.ConLeche.RunView.blockSide {env env₂ : Env} {block : List ConstantInfo}
+    {p₀ : BlockShape} (v : RunView env block p₀ env₂) (hS : ConLeche.Verify.StoredFacts env)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ())
+    (hcov : (v.spec (v.genRunAt hS R)).Complete) : BlockSide v R := by
+  have W := v.specWF (v.genRunAt hS R) hS
+  have hmem : ∀ c ∈ v.p₁.allCtors, ∃ (i j : Nat) (ms : ConLeche.MemberShape),
+      v.p₁.members[i]? = some ms ∧ ms.ctors[j]? = some c := by
+    intro c hc
+    obtain ⟨l, hl, hcl⟩ := List.mem_flatten.mp hc
+    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hl
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem hms
+    obtain ⟨j, hj⟩ := List.getElem?_of_mem hcl
+    exact ⟨i, j, ms, hi, hj⟩
+  refine ⟨hreads, hcov, ?_, ?_, W.rhsClosed, W.genScoped⟩
+  · intro c hc
+    obtain ⟨i, j, ms, hi, hj⟩ := hmem c hc
+    refine ⟨ms.cvT.name, ?_⟩
+    have h := W.ctorFind_installed v.Q (List.mem_of_getElem? hi) (List.mem_of_getElem? hj)
+    rw [← v.installed (v.genRunAt hS R)] at h
+    exact h
+  · intro c hc
+    obtain ⟨i, j, ms, hi, hj⟩ := hmem c hc
+    obtain ⟨hok, bs, es, hst⟩ := W.ctor i j ms c hi hj
+    simp only [RunView.spec] at hst
+    refine ⟨hok.closed, hok.noFvar, by rw [hst]; rfl, ms.cvT.name, v.p₁.lps.map .param, ?_⟩
+    rw [ConLeche.Model.piBody_of_stripPis _ _ hst, ConLeche.Expr.getAppFn_mkAppN]
+    rfl
 
 /-- **The annotated arm's field transfer** (a typing fact in `M'`, hypothesis for now): where a
 plain rule's stream field domains are the constructor's up to consumed annotations, a fit of

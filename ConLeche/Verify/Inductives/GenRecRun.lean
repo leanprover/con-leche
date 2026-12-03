@@ -125,6 +125,30 @@ theorem targetMajorPins_key {fe : FEnv} {ops : CheckerOps CheckM} {rP : Nat} {M 
   obtain ⟨u, -, h⟩ := exceptBind_ok h
   exact h
 
+/-- A family key check counts its levels. -/
+theorem familyKeyCheck_lvls {env : Env} {find? : Name → Option ConstantInfo} {d : Nat} {c : Name}
+    {cv : ConstantVal} {caps : IndCaps} (hf : find? c = some (.indInfo cv caps))
+    {us : List Level} {ds : List Expr}
+    (h : familyKeyCheck (pureOps .verified) env find? d c us ds = .ok ()) :
+    us.length = cv.levelParams.length := by
+  unfold familyKeyCheck at h
+  rw [hf] at h
+  by_cases hne : us.length = cv.levelParams.length
+  · exact hne
+  simp [hne, throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at h
+
+/-- A family key check names a stored family, at its level count. -/
+theorem familyKeyCheck_family {env : Env} {find? : Name → Option ConstantInfo} {d : Nat}
+    {c : Name} {us : List Level} {ds : List Expr}
+    (h : familyKeyCheck (pureOps .verified) env find? d c us ds = .ok ()) :
+    ∃ cv caps, find? c = some (.indInfo cv caps) ∧ us.length = cv.levelParams.length := by
+  cases hf : find? c with
+  | none => unfold familyKeyCheck at h; rw [hf] at h; exact nomatch h
+  | some ci =>
+    cases ci with
+    | indInfo cv caps => exact ⟨cv, caps, rfl, familyKeyCheck_lvls hf h⟩
+    | _ => unfold familyKeyCheck at h; rw [hf] at h; exact nomatch h
+
 /-- **The class check moves between environments** that agree on every
 stored inductive of the first: its lookup and its constructor reading
 (`targetMajorOf` reads the environment nowhere else). -/
@@ -809,10 +833,32 @@ structure GenRecRun (mode : CheckMode) (fe₁ : FEnv) (env₁ : Env) (fe : FEnv)
     ClassGen :=
   R.stage.g
 
-/-- **The record from the pass and the stage**: the context, the classes
+/-- **The record from the pass and a stage run `S`**: the context, the classes
 and the walk of the outside classes are the pass's; the stage ran on the
 walk's table.  `hag`: the formers' and the constructors' environments
-agree on every stored inductive (the classes' check moves between them). -/
+agree on every stored inductive (the classes' check moves between them).
+Its `stage` is `S` (by `rfl`). -/
+@[expose] noncomputable def GenRecRun.ofStage {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
+    (hag : ClassEnvAgree (pureOps mode) p fe₁ fe) {nestedBit : Bool} {pos : NestState}
+    {block : List ConstantInfo}
+    {out : List (ConstantVal × TargetMajor × List Expr)}
+    {ctx : NestCtx} {holes : List Expr} {rd : ClassRead} {Ms₀ : List TargetMajor}
+    {st : NestState}
+    (hctx : blockNestCtx (m := CheckM) p fe₁.find? = .ok (ctx, holes))
+    (hcls : checkBlockClasses (pureOps mode) fe₁ p ctx.params = .ok (rd, Ms₀))
+    (hst : nestSeeds (pureOps mode) env₁ ctx (classSeeds ctx holes Ms₀) pos = .ok st)
+    (S : GenStageRun mode fe p nestedBit ctx.params st.ctorNfs.toList rd Ms₀ block out) :
+    GenRecRun mode fe₁ env₁ fe p nestedBit pos block out :=
+  let C := Classical.choice (checkBlockClasses_run hcls)
+  { rd := rd, ctx := ctx, holes := holes, keys := C.keys, Ms₀ := Ms₀, st := st,
+    hrd := C.hrd, hctx := hctx, hkeys := C.hkeys,
+    hMs₀ := C.hMs,
+    majC := fun i key hk => by
+      obtain ⟨M, hM, ⟨R⟩⟩ := (classMajors_run C.hMs).2 i key hk
+      exact ⟨M, hM, R.transport hag⟩,
+    hone := C.hone, hst := hst, stage := S }
+
+/-- **The record from the pass and the stage** (`GenRecRun.ofStage` at the stage's run). -/
 theorem genRecRun_of {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} (hag : ClassEnvAgree (pureOps mode) p fe₁ fe) {nestedBit : Bool} {pos : NestState}
     {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
@@ -823,18 +869,8 @@ theorem genRecRun_of {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape} 
     (hst : nestSeeds (pureOps mode) env₁ ctx (classSeeds ctx holes Ms₀) pos = .ok st)
     (h : genRecCheck (pureOps mode) fe p nestedBit ctx.params st.ctorNfs.toList rd
       Ms₀ block = .ok out) :
-    Nonempty (GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) := by
-  obtain ⟨C⟩ := checkBlockClasses_run hcls
-  obtain ⟨S⟩ := genRecCheck_run h
-  obtain ⟨-, hall⟩ := classMajors_run C.hMs
-  exact ⟨{
-    rd := rd, ctx := ctx, holes := holes, keys := C.keys, Ms₀ := Ms₀, st := st,
-    hrd := C.hrd, hctx := hctx, hkeys := C.hkeys,
-    hMs₀ := C.hMs,
-    majC := fun i key hk => by
-      obtain ⟨M, hM, ⟨R⟩⟩ := hall i key hk
-      exact ⟨M, hM, R.transport hag⟩,
-    hone := C.hone, hst := hst, stage := S }⟩
+    Nonempty (GenRecRun mode fe₁ env₁ fe p nestedBit pos block out) :=
+  ⟨GenRecRun.ofStage hag hctx hcls hst (Classical.choice (genRecCheck_run h))⟩
 
 /-- **Every class checked as a major at the constructors' environment**:
 `classMajors_run`'s shape, over the run's keys. -/
@@ -863,6 +899,26 @@ theorem genRun_class {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool} {po
   obtain ⟨nfs, hMs, -⟩ := hallN i M hM
   exact ⟨_, M, nfs, hMs, hM, hrun⟩
 
+
+/-- **An outside class names a stored family at its level count** (its key's check,
+`targetMajorPins`, at the formers' environment). -/
+theorem GenRecRun.outFamily {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool}
+    {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
+    {i : Nat} {M : TargetMajor} (hM : R.g.cls[i]? = some M) (hm : M.member = none) :
+    ∃ cv caps, env₁.find? M.ind = some (.indInfo cv caps) ∧
+      M.lvls.length = cv.levelParams.length := by
+  have hM' : R.stage.Ms[i]? = some M := hM
+  obtain ⟨hlen, hall⟩ := classesNfs_run R.stage.hMs
+  have hi : i < R.Ms₀.length := by
+    rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hM').1
+  obtain ⟨M₀, hM₀⟩ : ∃ M₀, R.Ms₀[i]? = some M₀ := ⟨_, List.getElem?_eq_getElem hi⟩
+  obtain ⟨nfs, hMs, -⟩ := hall i M₀ hM₀
+  rw [hM'] at hMs
+  obtain rfl := Option.some.inj hMs
+  have hkey := targetMajorPins_key (classMajors_pins R.hMs₀ M₀ (List.mem_of_getElem? hM₀)) hm
+  rw [show (mkFEnv env₁).find? = env₁.find? from funext (mkFEnv_find? env₁)] at hkey
+  exact familyKeyCheck_family hkey
 
 /-- The run's keys are the pre-pass's classes, one each. -/
 theorem GenRecRun.keys_length {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
