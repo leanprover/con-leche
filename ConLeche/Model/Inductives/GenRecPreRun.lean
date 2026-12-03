@@ -100,22 +100,6 @@ theorem genRun_motive
   rw [hgc]
   exact ⟨s, hs, ConLeche.ClassRead.motiveSlot_lt hs⟩
 
-/-- **A class of the run**, checked as a major (`ClassMajorRun`), with its
-table entries. -/
-theorem genRun_class
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
-      block out)
-    {i : Nat} (hi : i < R.stage.Ms.length) :
-    ∃ key M₀ nfs, R.stage.Ms[i]? = some { M₀ with nfs := nfs } ∧ R.Ms₀[i]? = some M₀ ∧
-      Nonempty (ConLeche.ClassMajorRun .verified (mkFEnv envC) p R.ctx.params key M₀) := by
-  obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.stage.hMs
-  obtain ⟨hlM, hallM⟩ := R.majors
-  have hi0 : i < R.Ms₀.length := by omega
-  have hik : i < R.keys.length := by omega
-  obtain ⟨M, hM, hrun⟩ := hallM i _ (List.getElem?_eq_getElem hik)
-  obtain ⟨nfs, hMs, -⟩ := hallN i M hM
-  exact ⟨_, M, nfs, hMs, hM, hrun⟩
-
 /-- **A member class**: the block's member `t`, its index count the
 member's. -/
 theorem genRun_member

@@ -846,6 +846,24 @@ theorem GenRecRun.majors {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockSha
         ∃ M, R.Ms₀[i]? = some M ∧ Nonempty (ClassMajorRun mode fe p R.ctx.params key M) :=
   ⟨(classMajors_run R.hMs₀).1, R.majC⟩
 
+/-- **A class of the run**, checked as a major (`ClassMajorRun`), with its
+table entries. -/
+theorem genRun_class {env₁ envC : Env} {p : BlockShape} {nestedBit : Bool} {pos : NestState}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
+      block out)
+    {i : Nat} (hi : i < R.stage.Ms.length) :
+    ∃ key M₀ nfs, R.stage.Ms[i]? = some { M₀ with nfs := nfs } ∧ R.Ms₀[i]? = some M₀ ∧
+      Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params key M₀) := by
+  obtain ⟨hlN, hallN⟩ := classesNfs_run R.stage.hMs
+  obtain ⟨hlM, hallM⟩ := R.majors
+  have hi0 : i < R.Ms₀.length := by omega
+  have hik : i < R.keys.length := by omega
+  obtain ⟨M, hM, hrun⟩ := hallM i _ (List.getElem?_eq_getElem hik)
+  obtain ⟨nfs, hMs, -⟩ := hallN i M hM
+  exact ⟨_, M, nfs, hMs, hM, hrun⟩
+
+
 /-- The run's keys are the pre-pass's classes, one each. -/
 theorem GenRecRun.keys_length {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}

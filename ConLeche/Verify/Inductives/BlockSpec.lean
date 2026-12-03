@@ -104,6 +104,28 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   /-- the generator's inputs are scoped (parameters, class data, walked and declared telescopes,
   the shared prefix) -/
   genScoped : ClassGenScoped s.g
+  /-- a member class is its member at the block's levels and the generator's parameters, its
+  former type the member's -/
+  memberCls : ∀ (cls t : Nat), (s.g.cls.getD cls default).member = some t →
+    ∃ ms, s.p.members[t]? = some ms ∧ s.g.cls.getD cls default =
+      ({ ind := s.p.memberNames.getD t Name.anonymous, lvls := s.p.lps.map Level.param,
+         ds := s.g.params, nPc := s.p.nP, nIdx := ms.nIdx, ctors := ms.ctors,
+         member := some t, nfs := (s.g.cls.getD cls default).nfs, pfvs := s.g.params } :
+        TargetMajor) ∧
+      s.g.formerTys.getD cls default = ms.cvT.type
+  /-- the elimination: at least one member, and the motive's level the block's elimination
+  level (large only where official allows it) -/
+  hk : 0 < s.p.k
+  elim : s.g.elim = structElimLevel s.p.elim s.p.large
+  /-- the layout: no minor premise beyond the classes' constructors -/
+  minors : (s.g.slots.filter ClassSlot.isMinor).length = (s.g.ctors.map List.length).sum
+  /-- the stream's recursors carry the generated ones' K flags, and their rules agree with the
+  generated ones at the rule-less generated recursors (KERNEL-PHRASED: `streamRecsCheck`; the
+  per-rule declarative form is open, DESIGN task #646) -/
+  kFlags : streamKCheck (m := CheckM) s.p s.p.recs s.out = .ok ()
+  rules : streamRecsCheck (m := CheckM) (pureOps .verified)
+    (mkFEnv (consBlockRecsBare s.p 0 (s.out.map fun t => (t.1, t.2.1.nIdx)) (s.envC env)))
+    s.p.recs s.out = .ok ()
 
 /-! ## The recursor stage's comparisons, kept (moved from `Unique/RecTy`, task #643) -/
 

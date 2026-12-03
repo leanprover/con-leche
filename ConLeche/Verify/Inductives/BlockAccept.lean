@@ -74,6 +74,7 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
   have wfC : EnvWF (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁) :=
     direct_block_ctors_wf wf₁ v.hCtors
   obtain ⟨hcvR, hchk⟩ := classStreamRecs_checked R.stage.hcvRis
+  have hg := blockGenScoped wf₁ wfC v.hInd v.hAt v.hlps v.hCtors v.hPos R
   have hlenG := (classRecTysOk_run R.stage.hcvGs).1
   refine
     { lps := fun ms hms => by
@@ -94,7 +95,15 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       recsLen := hlenG
       recTy := ?_
       recChecked := ?_
-      genScoped := blockGenScoped wf₁ wfC v.hInd v.hAt v.hlps v.hCtors v.hPos R }
+      genScoped := hg
+      memberCls := genRun_memberMajor R hg
+      hk := R.stage.hk
+      elim := rfl
+      minors := R.stage.hminors
+      kFlags := v.hK
+      rules := by
+        show streamRecsCheck _ (mkFEnv (consBlockRecsBare _ 0 _ ((v.spec R).envC env))) _ _ = _
+        rw [hC]; exact v.hS }
   · intro c j ms ct hms hct
     change v.p₁.members[c]? = some ms at hms
     have hc : c < v.p₁.k := (List.getElem?_eq_some_iff.mp hms).1

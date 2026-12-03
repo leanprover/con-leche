@@ -462,6 +462,54 @@ theorem blockGenScoped (hwf₁ : ConLeche.EnvWF env₁)
     (by simp [BlockShape.memberNames, BlockShape.formers]) hct
     (ConLeche.checkBlockPositivity_nfScoped hwf₁ hMc hT hct hPos)
 
+/-- **A member class, read off its major's run**: the block's member at its levels and canonical
+parameters, its former type the member's. -/
+theorem genRun_memberMajor {env₁ envC : Env} {p₁ : BlockShape} {nb : Bool} {pos : NestState}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
+    (hg : ClassGenScoped R.g) :
+    ∀ (cls t : Nat), (R.stage.Ms.getD cls default).member = some t →
+    ∃ ms, p₁.members[t]? = some ms ∧ R.stage.Ms.getD cls default =
+    ({ ind := p₁.memberNames.getD t Name.anonymous, lvls := p₁.lps.map Level.param,
+       ds := R.ctx.params, nPc := p₁.nP, nIdx := ms.nIdx, ctors := ms.ctors,
+       member := some t, nfs := (R.stage.Ms.getD cls default).nfs, pfvs := R.ctx.params } : TargetMajor) ∧
+    R.stage.formerTysC.getD cls default = ms.cvT.type := by
+  intro cls t hm
+  have hi : cls < R.stage.Ms.length := by
+    rcases Nat.lt_or_ge cls R.stage.Ms.length with hl | hl
+    · exact hl
+    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hl] at hm
+      exact nomatch hm
+  obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi
+  have hget : R.stage.Ms.getD cls default = { M₀ with nfs := nfs } := by
+    rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
+  have hpl : R.ctx.params.length = p₁.nP := hg.params_len
+  obtain ⟨hlF, hallF⟩ := except_mapM_getElem? R.stage.hformer
+  obtain ⟨b, hb, hrun⟩ := hallF cls _ (List.getElem?_eq_getElem hi)
+  rw [hget] at hm ⊢
+  have hmaj := CR.major
+  cases hmaj with
+  | member I t' ms hfn ht hms hpar nfs' =>
+    obtain rfl : t' = t := by simpa using hm
+    have hI : p₁.memberNames.getD t' .anonymous = I := by
+      obtain ⟨hlt, hp, -⟩ := List.findIdx?_eq_some_iff_getElem.mp ht
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
+      simpa using hp
+    have hgetM : R.stage.Ms[cls] = R.stage.Ms.getD cls default := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
+    refine ⟨ms, hms, ?_, ?_⟩
+    · rw [hI, List.take_of_length_le (Nat.le_of_eq hpl)]
+    · rw [List.getD_eq_getElem?_getD, hb, Option.getD_some]
+      rw [hgetM, hget] at hrun
+      unfold classFormerTy at hrun
+      simp only [pure, Except.pure, Except.ok.injEq] at hrun
+      rw [← hrun]
+      have ht' : t' < p₁.members.length := (List.getElem?_eq_some_iff.mp hms).1
+      show ((p₁.members.map (fun ms : MemberShape => ms.cvT)).getD t' default).type = _
+      rw [List.getD_eq_getElem?_getD, List.getElem?_map, hms]; rfl
+  | outside => exact nomatch hm
+
+
 end Stage
 
 /-! ## The run, taken apart -/

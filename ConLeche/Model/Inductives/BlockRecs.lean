@@ -7,8 +7,6 @@ import ConLeche.Verify.EnvExt.Reads
 import ConLeche.Verify.EnvBound
 import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.Cached.GenRecC
-import ConLeche.Verify.Inductives.NestNfScope
-import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Semantics.Inductives.BlockConsFind
 
 public section
@@ -20,11 +18,11 @@ install, sub-lane S)
 What the block step gives the generated recursors' stage (`genRecStage_run`,
 `GenRecStageRun.lean`) beyond the Gen lane's open rows (`GenOpenRows`):
 
-* **the post-recursor environment's well-formedness** (`genRecCheck_recsWF`);
-* **a member class, read off its major's run** (`genRun_memberMajor`).
+* **the post-recursor environment's well-formedness** (`genRecCheck_recsWF`).
 
-The stage's run record (`blockGenRecRun`) and its generator's scoping (`blockGenScoped`) are
-syntactic: `Verify/Inductives/BlockRunView`.
+The stage's run record (`blockGenRecRun`), its generator's scoping (`blockGenScoped`) and a
+member class read off its major's run (`genRun_memberMajor`) are syntactic:
+`Verify/Inductives/BlockRunView`.
 -/
 
 namespace ConLeche.Model
@@ -100,53 +98,6 @@ theorem blockRecsWF {envC : Env} (hwfC : ConLeche.EnvWF envC) {nb : Bool}
     | member => intro h; exact nomatch h
     | outside I us nPc nIdx ctors sI hfn ht hnq hct hdsLen hdsSc => exact fun _ => ⟨hdsLen, hdsSc⟩
   exact ConLeche.Cached.genRecCheck_recsWF hwfC hRec' hpl hMs
-
-omit [SetTheory V] in
-/-- **A member class, read off its major's run**: the block's member at its levels and canonical
-parameters, its former type the member's. -/
-theorem genRun_memberMajor {envC : Env} {nb : Bool}
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p₁ nb pos block out)
-    (hg : ConLeche.ClassGenScoped R.g) :
-    ∀ (cls t : Nat), (R.stage.Ms.getD cls default).member = some t →
-    ∃ ms, p₁.members[t]? = some ms ∧ R.stage.Ms.getD cls default =
-    ({ ind := p₁.memberNames.getD t Name.anonymous, lvls := p₁.lps.map Level.param,
-       ds := R.ctx.params, nPc := p₁.nP, nIdx := ms.nIdx, ctors := ms.ctors,
-       member := some t, nfs := (R.stage.Ms.getD cls default).nfs, pfvs := R.ctx.params } : TargetMajor) ∧
-    R.stage.formerTysC.getD cls default = ms.cvT.type := by
-  intro cls t hm
-  have hi : cls < R.stage.Ms.length := by
-    rcases Nat.lt_or_ge cls R.stage.Ms.length with hl | hl
-    · exact hl
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hl] at hm
-      exact nomatch hm
-  obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi
-  have hget : R.stage.Ms.getD cls default = { M₀ with nfs := nfs } := by
-    rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
-  have hpl : R.ctx.params.length = p₁.nP := hg.params_len
-  obtain ⟨hlF, hallF⟩ := ConLeche.except_mapM_getElem? R.stage.hformer
-  obtain ⟨b, hb, hrun⟩ := hallF cls _ (List.getElem?_eq_getElem hi)
-  rw [hget] at hm ⊢
-  have hmaj := CR.major
-  cases hmaj with
-  | member I t' ms hfn ht hms hpar nfs' =>
-    obtain rfl : t' = t := by simpa using hm
-    have hI : p₁.memberNames.getD t' .anonymous = I := by
-      obtain ⟨hlt, hp, -⟩ := List.findIdx?_eq_some_iff_getElem.mp ht
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
-      simpa using hp
-    have hgetM : R.stage.Ms[cls] = R.stage.Ms.getD cls default := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl
-    refine ⟨ms, hms, ?_, ?_⟩
-    · rw [hI, List.take_of_length_le (Nat.le_of_eq hpl)]
-    · rw [List.getD_eq_getElem?_getD, hb, Option.getD_some]
-      rw [hgetM, hget] at hrun
-      unfold ConLeche.classFormerTy at hrun
-      simp only [pure, Except.pure, Except.ok.injEq] at hrun
-      rw [← hrun]
-      have ht' : t' < p₁.members.length := (List.getElem?_eq_some_iff.mp hms).1
-      show ((p₁.members.map (fun ms : MemberShape => ms.cvT)).getD t' default).type = _
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, hms]; rfl
-  | outside => exact nomatch hm
 
 /-- **The block's link to the run's member classes** (`GenStageInputs.link`): a member class
 is its member of the run's datum at the block's levels and canonical parameters, and the
