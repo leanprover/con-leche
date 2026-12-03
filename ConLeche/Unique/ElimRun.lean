@@ -176,7 +176,7 @@ theorem RunView.iotaRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : B
     obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
     obtain rfl := Option.some.inj (hMt.symm.trans hMt')
     exact hplainB v.Ms[t] (List.getElem_mem htl)
-  obtain ⟨ms, hms, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi⟩ := v.memberCls R hMt hmem
+  obtain ⟨ms, hms, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -⟩ := v.memberCls R hMt hmem
   have hctorA : ctor ∈ v.p₁.allCtors := by
     rw [hcctors] at hctorj
     exact List.mem_flatten.mpr ⟨ms.ctors, List.mem_map_of_mem hms, List.mem_of_getElem? hctorj⟩
