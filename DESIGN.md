@@ -127820,4 +127820,12 @@ composition step below adds `M' C vals = pt` off the count as a hypothesis.
 5. *`Sig`/`Alg` from the block at a fibre and `Core.iso`*, then the rest of the order (indexed,
    mutual, nested, `Prop` fibres; fold walk; statement; capstone; docs; gates).
 
-Lines so far: Core 264, Extend 186, RecTy 176, Bare 201 (827).
+Addendum (89ab3bb09): `blockCtors_leaves` also returns, given `M'` is the point at a
+constructor off its level count, `AgreeOn (consBlockCtors …) mC.M M'` — so `eval mC.M` and
+`eval M'` agree on every term resolving at the constructors' environment; and
+`genStage_recTy_agree` reads the stream/generated type equality in such an `M'` directly.
+Handover item 1 is thereby half done (the type half); the rule half remains
+(`streamRhs_eval` at `bareRecs_leaves mC … (L := M')`, then `AgreeOn` of the bare environment
+with `M'`, the rhs's `constsResolve` there, and `hgb`).
+
+Lines so far: Core 264, Extend 210, RecTy 197, Bare 201 (872).
