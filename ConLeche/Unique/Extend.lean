@@ -39,6 +39,54 @@ noncomputable def ctorLeafOf (M' : Name → List Nat → V) (p₁ : BlockShape) 
     (vals : List Nat) : V :=
   if vals.length = p₁.lps.length then M' (blkCtor p₁ c j).1.name vals else pt
 
+/-- **The formers' environment valued by `M'`**: an `EnvModel` of the formers' environment
+that agrees with `m` before the block and is `M'` on the whole formers' environment. -/
+theorem blockFormers_ofM (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
+    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
+    (hnd : p.memberNames.Nodup)
+    (M' : Name → List Nat → V) (hag : AgreeOn env m.M M')
+    (hF : ∀ c, c < p₁.k → ∀ vals : List Nat, vals.length = p₁.lps.length →
+      M' (blkMem p₁ c).cvT.name vals ∈ˢ
+        eval M' (Level.assign p₁.lps vals) σ₀ ρ₀ (blkMem p₁ c).declared.type) :
+    ∃ mF : EnvModel V env₁, AgreeOn env m.M mF.M ∧ OffBase env₁ mF.M ∧
+      LfpCover mF p₁.memberNames ∧
+      (∀ c, c < p₁.k → mF.M (blkMem p₁ c).cvT.name = M' (blkMem p₁ c).cvT.name) ∧
+      AgreeOn env₁ mF.M M' := by
+  obtain ⟨hm, -, hlpsEq, hnm, -, -⟩ := blockInds_keeps hInd
+  have hlps₁ : ∀ c, c < p₁.k → (blkMem p₁ c).cvT.levelParams = p₁.lps :=
+    fun c hc => blockFormer_lps hInd hlps hc
+  have hdecl : ∀ ms ∈ p.members, ConLeche.MemberDeclaredWF env ms :=
+    fun ms hms => (hAt ms hms).declaredWF
+  have hfacts := (ConLeche.checkBlockInds_declaredFacts hdecl hInd).1
+  -- the formers, valued by `M'`
+  obtain ⟨mF, hagF, -, hoffF, hcovF, hvalF⟩ :=
+    blockFormers_leaves m hoff hcov hInd hAt hresM hnd (fun c => M' (blkMem p₁ c).cvT.name)
+      (fun c hc vals hl => by
+        have hlpsD : (blkMem p₁ c).declared.levelParams = p₁.lps := by
+          rw [← (blockMemberAt hInd hAt hc).lps]; exact hlps₁ c hc
+        rw [hlpsD] at hl ⊢
+        have hcr : (blkMem p₁ c).declared.type.constsResolve env = true :=
+          (hfacts _ (by rw [← hm]; exact List.mem_map_of_mem (blkMem_mem hc))).2.2.1
+        rw [eval_congr_M hag ρ₀ hcr]
+        exact hF c hc vals hl)
+  have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
+  -- `mF` is `M'` on the whole formers' environment
+  have hagF' : AgreeOn env₁ mF.M M' := by
+    intro n hn
+    by_cases hmem : p₁.memberNames.contains n = true
+    · obtain ⟨c, hc, rfl⟩ : ∃ c, c < p₁.k ∧ p₁.memberNames.getD c .anonymous = n := by
+        obtain ⟨c, hc, hce⟩ := List.getElem_of_mem (List.contains_iff_mem.mp hmem)
+        refine ⟨c, by simpa [BlockShape.memberNames, BlockShape.k] using hc, ?_⟩
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc, hce]; rfl
+      rw [memberNames_getD hc, hvalF c hc]
+    · exact (agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds
+        (M := mF.M) (M' := M') (fun n hn => (hagF n hn).symm.trans (hag n hn))).off n hn
+        (by simpa using hmem)
+  exact ⟨mF, hagF, hoffF, hcovF, hvalF, hagF'⟩
+
 /-- **The formers' and constructors' environment valued by `M'`** (see the module docstring):
 `M'` agrees with the pre-block model on its environment, and holds the block's formers and
 constructors in their declared types (read in `M'` itself).  The result is an `EnvModel` of
@@ -71,15 +119,10 @@ theorem blockCtors_leaves (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : 
         vals.length ≠ p₁.lps.length → M' (blkCtor p₁ c j).1.name vals = pt) →
         AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M M') := by
   obtain ⟨hm, hnP, hlpsEq, hnm, hk, he⟩ := blockInds_keeps hInd
-  have hlps₁ : ∀ c, c < p₁.k → (blkMem p₁ c).cvT.levelParams = p₁.lps :=
-    fun c hc => blockFormer_lps hInd hlps hc
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
   have hClps₁ : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
       (blkCtor p₁ c j).1.levelParams = p₁.lps := fun c hc j hj => by
     rw [hlpsEq]; exact hClps _ (hallC ▸ blkCtor_mem_allCtors hc hj)
-  have hdecl : ∀ ms ∈ p.members, ConLeche.MemberDeclaredWF env ms :=
-    fun ms hms => (hAt ms hms).declaredWF
-  have hfacts := (ConLeche.checkBlockInds_declaredFacts hdecl hInd).1
   -- the pre-block names stay stored at the formers' environment
   have henv₁ : ∀ n, (env.find? n).isSome = true → env₁.find? n = env.find? n := by
     intro n hn
@@ -89,30 +132,8 @@ theorem blockCtors_leaves (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : 
     have hfr := ConLeche.Semantics.checkBlockInds_fresh hInd ms.cvT (List.mem_map_of_mem hms)
     rw [(hAt ms hms).name, hcn] at hfr
     rw [hfr] at hn; exact nomatch hn
-  -- the formers, valued by `M'`
-  obtain ⟨mF, hagF, -, hoffF, hcovF, hvalF⟩ :=
-    blockFormers_leaves m hoff hcov hInd hAt hresM hnd (fun c => M' (blkMem p₁ c).cvT.name)
-      (fun c hc vals hl => by
-        have hlpsD : (blkMem p₁ c).declared.levelParams = p₁.lps := by
-          rw [← (blockMemberAt hInd hAt hc).lps]; exact hlps₁ c hc
-        rw [hlpsD] at hl ⊢
-        have hcr : (blkMem p₁ c).declared.type.constsResolve env = true :=
-          (hfacts _ (by rw [← hm]; exact List.mem_map_of_mem (blkMem_mem hc))).2.2.1
-        rw [eval_congr_M hag ρ₀ hcr]
-        exact hF c hc vals hl)
-  have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
-  -- `mF` is `M'` on the whole formers' environment
-  have hagF' : AgreeOn env₁ mF.M M' := by
-    intro n hn
-    by_cases hmem : p₁.memberNames.contains n = true
-    · obtain ⟨c, hc, rfl⟩ : ∃ c, c < p₁.k ∧ p₁.memberNames.getD c .anonymous = n := by
-        obtain ⟨c, hc, hce⟩ := List.getElem_of_mem (List.contains_iff_mem.mp hmem)
-        refine ⟨c, by simpa [BlockShape.memberNames, BlockShape.k] using hc, ?_⟩
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc, hce]; rfl
-      rw [memberNames_getD hc, hvalF c hc]
-    · exact (agreeOff_of_run hInd hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds
-        (M := mF.M) (M' := M') (fun n hn => (hagF n hn).symm.trans (hag n hn))).off n hn
-        (by simpa using hmem)
+  obtain ⟨mF, hagF, hoffF, hcovF, hvalF, hagF'⟩ :=
+    blockFormers_ofM m hoff hcov hInd hAt hlps hresM hnd M' hag hF
   -- the constructors, valued by `M'` at their level count
   let ι := {x : Nat × Nat // x ∈ ctorIx p₁}
   let ci : ι → ConstantInfo := fun x => ctorCI p₁ x.1

@@ -80,7 +80,7 @@ theorem RunView.plainFormer (v : RunView env block p₀ env₂)
     obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
     rw [Option.some.inj (hMt.symm.trans hMt')]
     exact hplainB v.Ms[t] (List.getElem_mem htl)
-  obtain ⟨ms, -, -, -, -, -, i, hmi, hmsi, hnI⟩ := v.memberCls R hMt hmem
+  obtain ⟨ms, -, -, -, -, -, i, hmi, hmsi, hnI, -⟩ := v.memberCls R hMt hmem
   have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
   have hbm : blkMem v.p₁ i = ms := by
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
@@ -367,70 +367,5 @@ theorem RunView.runSide (v : RunView env block p₀ env₂)
   Xty := hX
   params := v.params_side R S hag
     (fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm) hpf
-
-/-- **The plain block's uniqueness theorem, carriers and constructor values the models' own**: the
-signature is `runTSig` read in the pre-block model at the block's level values `φ₀` (elimination
-level `0`), each model's algebra its carriers `rX` and constructor values `cvOf` at `φ₀`. -/
-theorem RunView.plain_iso_run {nPd : Nat} (v : RunView env block p₀ env₂)
-    (hdp : ConLeche.readBlock nPd block = .ok p₀)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
-    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hnd : (ConLeche.recLps v.p₁).Nodup) {lvals : List Nat} (hlv : lvals.length = v.p₁.lps.length)
-    {ps : List V} (hps : ps.length = R.g.nP)
-    (hpf : FitsS (evalTele m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) σ₀
-      v.p₁.nP ρ₀ (blkMem v.p₁ 0).cvT.type) ps)
-    (hW : (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps).sig.WF)
-    {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel v m M₁) (B₂ : BlockModel v m M₂)
-    (H₁ : ∀ ℓ, TypingSide R.g ps
-        (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps) M₁
-        (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
-        (rX M₁ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps) ∧
-      RunRest R.g ps
-        (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps) M₁
-        (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)))
-    (H₂ : ∀ ℓ, TypingSide R.g ps
-        (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps) M₂
-        (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
-        (rX M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps) ∧
-      RunRest R.g ps
-        (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps) M₂
-        (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)))
-    {w : Nat} (hwP : v.p₁.large = false → w = 0)
-    (hX₁ : ∀ c, c < R.g.cls.length → ∀ i, FitsS
-      ((runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps).IT c) i →
-      rX M₁ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i ∈ˢ
-        (univ w : V))
-    (hX₂ : ∀ c, c < R.g.cls.length → ∀ i, FitsS
-      ((runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps).IT c) i →
-      rX M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i ∈ˢ
-        (univ w : V)) :
-    ∀ c, c < R.g.cls.length → ∀ i,
-      FitsS ((runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals))
-        R.g ps).IT c) i →
-      IsBij (Rel
-        (runAlg (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps)
-          (rX M₁ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps)
-          (cvOf M₁ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps))
-        (runAlg (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps)
-          (rX M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps)
-          (cvOf M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps)) c i)
-        (rX M₁ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i)
-        (rX M₂ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps c i) := by
-  have lay := fun {M' : Name → List Nat → V} (B : BlockModel v m M') => by
-    obtain ⟨hF, hC, hRR⟩ := v.inputs hdp M' B.clauses
-    obtain ⟨hty, -, -⟩ := v.reads R m hoff hcov M' B.agree hF hC B.ctorOff
-      (fun rc h vals hl => (hRR rc h vals hl).1)
-    exact v.layout R S hplainB
-      (G := (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) R.g ps).sig)
-      rfl (fun _ _ => rfl) M' hty (GenStageRun.recs_lps R)
-  exact v.plain_iso_read hdp R S hplainB m hoff hcov hnd _ hps hW hlv B₁ B₂
-    (fun ℓ => ⟨(H₁ ℓ).1, v.runSide R S hplainB hnd B₁.agree hps hpf (lay B₁) (H₁ ℓ).2
-      fun t ht i hi => IsTy_of_mem_univ (hX₁ t ht i hi)⟩)
-    (fun ℓ => ⟨(H₂ ℓ).1, v.runSide R S hplainB hnd B₂.agree hps hpf (lay B₂) (H₂ ℓ).2
-      fun t ht i hi => IsTy_of_mem_univ (hX₂ t ht i hi)⟩) hwP hX₁ hX₂
 
 end ConLeche.Unique

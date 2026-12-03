@@ -19,6 +19,7 @@ public import ConLeche.Unique.LayoutRun
 public import ConLeche.Unique.Plain
 public import ConLeche.Unique.RunSig
 public import ConLeche.Unique.RunSide
+public import ConLeche.Unique.Ctor
 public import ConLeche.Unique.Split
 
 /-!

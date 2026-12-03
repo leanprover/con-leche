@@ -409,7 +409,7 @@ theorem RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ :
     {t : Nat} {M : TargetMajor} (hM : R.Ms[t]? = some M) (hmem : M.member.isSome = true) :
     ∃ ms ∈ v.p₁.members, M.lvls = v.p₁.lps.map .param ∧ M.ds = v.ctx.params.take v.p₁.nP ∧
       M.nPc = v.p₁.nP ∧ M.ctors = ms.ctors ∧ ∃ i, M.member = some i ∧ v.p₁.members[i]? = some ms ∧
-      M.nIdx = ms.nIdx := by
+      M.nIdx = ms.nIdx ∧ M.ind = v.p₁.memberNames.getD i .anonymous := by
   obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
   obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
   have htl : t < v.Ms.length := by
@@ -425,7 +425,10 @@ theorem RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ :
   intro hmem
   cases CM.major with
   | member I t' ms hfn ht hms hpar nfs' =>
-    exact ⟨ms, List.mem_of_getElem? hms, rfl, rfl, rfl, rfl, t', rfl, hms, rfl⟩
+    obtain ⟨hlt, hb, -⟩ := List.findIdx?_eq_some_iff_getElem.mp ht
+    refine ⟨ms, List.mem_of_getElem? hms, rfl, rfl, rfl, rfl, t', rfl, hms, rfl, ?_⟩
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
+    exact (beq_iff_eq.mp hb).symm
   | outside => simp at hmem
 
 end ConLeche.Unique
