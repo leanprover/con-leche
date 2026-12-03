@@ -128323,30 +128323,78 @@ the fill value is irrelevant once the readings name no recursive field.
 Gates at this milestone: `lake build ConLecheUnique` 0, warning-free; `tests/layering.sh` 0;
 `tests/shake.sh` 0.  Total `Unique/*`: 6168 lines.
 
+**Milestone 14 (2026-12-03, 31f069395, 8f48ed740, 991614f89): the fixture; 5′(e′), declared
+side and walk side.**  Sorry-free, no new axioms, only `Unique/*` added (plus a gate fallback).
+
+* Fixture `corner_ctor_beta_recfield` (Finding 3), verdict 0, pinned in `tests/e2e-expected.txt`.
+  Lean's elaborator β-reduces `(fun _ : T => Prop) r`, so the redex is forged into the exported
+  constructor type, the `c` minor of `T.rec` and the `c` rule's binder by
+  `scripts/mk_ctor_beta_recfield.py` (recipe in its docstring; no `tests/e2e/src/` source,
+  which `export-fixture.sh` would re-export unforged).  The worktree binary accepts it.
+* `PosView.lean` (101): `PosView v` (the root walk's `PositivityRun` at `v.kinds` with its
+  `nfs`, `pos`; `nestSeeds … pos = .ok v.st`; `BlockIdxSortsRun … isorts`) and
+  `blockRun_viewP : Nonempty ((v : RunView …) × PosView v)` (`blockRun_view`'s proof with the
+  three facts kept; the capstone must take its view from here).
+* `Walked.lean` (508): `hsOf M φ p ps` (member `c`'s former in `M` at the block's levels applied
+  to `ps`); `ctorTy_crest` (stored constructor type past its parameters, in any `M`, = its
+  canonical crest at `crestVal ps (hsOf M …)`: `ctor_reads_carrier`'s computation for an
+  arbitrary model); `crest_frameDomAt` (`crest_frameDom` copied with the frame predicate
+  `(· = blockFrame nP k ps hs [])` and hypothesis `hH : hs.getD i ∈ holeTy` in place of the tuple
+  space — needed because a model's carriers lie in `univ w`, not in the strict `famSpace`);
+  `rootOut_at` (`RootOut` at a model `mF` of `env₁` + `outTele_flat` + `chainS_blockFrame`);
+  `RunView.ftOf_teleEq` (`ftOf M'` TeleEq the root crest's flat opened-domain telescope at
+  `hsOf M'`, read in `mF`); `teleNth_teleEqP`, `FitsP.mem`, `FitsP.take`; and
+
+  ```
+  theorem RunView.ftOf_walked (v) (P : PosView v) (R) (hplainB) (m) (hoff) (hag : AgreeOn env m.M M')
+      (mF : EnvModel V v.env₁) (hagF : AgreeOn env m.M mF.M) (hoffF) (hcovF : LfpCover mF v.p₁.memberNames)
+      (hps : ps.length = R.g.nP) (hpf : FitsS ((BlockData.ofRun m.M v.p₁ P.isorts).params φ) ps)
+      (hH : ∀ i < v.p₁.k, (hsOf M' φ v.p₁ ps).getD i empty ∈ˢ (BlockData.ofRun …).toLfp.holeTy φ ps i)
+      (ht hts hj) :
+      ∃ i, i < k ∧ j < (blkMem v.p₁ i).ctors.length ∧ (ctorAt R.g t j).nF = (blkCtor v.p₁ i j).2 ∧
+        ∃ nds cur, (P.nfs.getD i []).getD j default = closeTelescope nds (nP + k) cur ∧ nds.length = … ∧
+          cur.looseBVarsBounded 0 ∧ Frame … ∧ LeavesSub … (rootCrest …) ∧
+          ∀ as, FitsP (ftOf M' φ R.g ps t j) as → ∀ nd, nds[as.length]? = some nd →
+            teleNth (ftOf M' φ R.g ps t j) as.length as =
+              evalF mF.M φ nd (blockFrame nP k ps (hsOf M' φ v.p₁ ps) as)
+  ```
+  `mF` comes from `blockFormers_ofM` (`AgreeOn env₁ mF.M M'`, `LfpCover mF memberNames`).
+* Gate: `scripts/pub-import-plan.py` FALLBACK gained Walked → PosView, Walked → RunSig (the
+  checker calls them demotable; demoted, the statements lose `PosView`/`ftOf`/`FitsP`).
+
+Gates at 991614f89: `lake build ConLeche.Unique` 0, warning-free; `tests/layering.sh` 0;
+`tests/shake.sh` 0.  Total `Unique/*` + umbrella: 6811 lines.
+
 **Handover map (next, in order).**
-5′(e′) "declared = walked in `M'` at a fit" — ONE lemma serving `recDom`, `ordDom` (both
-   sorts) and `AnnFit`: for `as` fitting `ftOf M' φ g ps t j`, `teleNth (ftOf M' …) as.length as =
-   teleNth (fnOf M' …) as.length as`.  Route: `ftOf M'` = the crest in `m.M` at holes := the
-   carriers of `M'` (`crestVal`, `evalTele_congr_off`, `blockFormers_ofM`), = the walk's `nds`
-   at that frame (`OutTele`/`outTele_flat`), = `tyN` read in `M'` (needs `ctorNfs ↔ tyN` and the
-   read-back's holes→constants).  Needs the positivity run in `RunView` first.  Est. 0.5–0.9 k.
+5′(e′-E) THE WALKED SIDE: `evalF mF.M φ nd (blockFrame nP k ps (hsOf M' …) as) = teleNth (fnOf M' φ
+   R.g ps t j) as.length as`.  Syntax: `(ctorAt R.g t j).tyN` is `e0.ty`, `e0` the HEAD of
+   `(Ms[t]).nfs.filter (·.ctor == name)` (`classCtorOf`, `GenRec.lean:291`); `Ms[t].nfs` from
+   `st.ctorNfs` by `targetMajorNfs` (`R.hMs`, `classesNfs_run`); the root entry is
+   `nestCtorNf (rootCtx) [] (nP+k) us ds cv nds cur`, `ty = (closeTelescope nds (nP+k)
+   cur).replaceFVars (nestHoleImg ctx [])` (`Positivity.lean:667`); `pos.ctorNfs ⊆ st.ctorNfs`
+   (`genRun_pos_sub`, `GenWalkSynRun.lean:405`); root entries recorded (`rootEntry_mem`,
+   `CtorsRecRoot`, `PosDerivInv.lean:1025`).  CHECK FIRST that at a plain block the head entry
+   is the root one (no container frames without an outside class; a second entry for the same
+   constructor matching the class would need K.53′-style agreement at ordinary fields, which
+   `classFieldsAgree` does not run — if so, STOP: contradiction to the analysis).  Values:
+   `eval_replaceFVars` (`TargetNodeRb.lean:98`) with the hole images `const T_i lps params`
+   evaluating in `M'` to `hsOf M'` (via `AgreeOn env₁ mF.M M'`), the closeTelescope opened at
+   `as` (`open_of_erasedEq_closeTelescope`, used in `fieldsTeleIn_of_walk`,
+   `BlockCtors.lean:1353`).  Then (e′) itself: `teleNth ftOf = teleNth fnOf` at prefix fits,
+   with `hpf`/`hH` discharged: `hH` from the formers' clause `hF` (as `ctorMem`'s `hCm`: level
+   assignment `assign_map_self`, `appList_mem` at the parameter fit, `evalTele_congr_M` to
+   `m.M`, then `holeTy_eval`, `BlockCtors.lean:361`); `hpf` is `RunSide`'s `hpf` (`params` of
+   `ofRun` is `teleS m.M φ nP (blkMem 0).cvT.type`, as `crest_frameDom` unfolds).  Est. 0.3–0.6 k.
 5′(e) `recDom`'s run half: (e′) at a recursive position, then the walked domain `Π B⃗, T is` is
    `piTele` of the `ih` binders into `rX M'` (`ihB` reads the same `tyN`).  Est. 0.2–0.4 k.
 5′(g₀) `TypingSide`/`SigTyping` at `resSort.eval φ₀ = 0` (Finding 4): no typing lemma.
    Est. 0.2–0.4 k.
-5′(g) THE TYPING LEMMA, `Type` case, in the hole world: `Infer env₁ .full d e T`, `e` clean
-   (`nestOcc` false), context = params, holes, walked fields ⇒ `e` has no recursive-field leaf
-   unless it is one.  Induction on `Infer`; the one hard case is `app f r` with `r` a
-   recursive leaf: the Π-domain `A` of `f`'s type has leaves ⊆ `f`'s (`LeavesSub`), so no hole
-   leaf; `DefEq A (h is)` contradicts `defeq_sound` at σ₁ (holes := the real carriers) vs σ₂
-   (one hole enlarged by `X ∪ {X}`, still in the universe; every walked annotation clean, so σ₂
-   fits by induction on the field order).  Then `SigTyping.res_mem`/`ix_mem` and the `Type`
-   halves of `ordDom`/`ihTele`/`ihIs`/`res` by `eval` congruence (fill irrelevant).  Result
-   indices: typed only at declared annotations (see above).  Est. 1–2 k.
-5′(h) `AnnFit` from (e′) (the `optParam` default's type is the walked domain's).
+5′(g) THE TYPING LEMMA, `Type` case (unchanged from milestone 13's map: induction on `Infer`
+   in the hole world; the `app f r` case by `defeq_sound` at two hole valuations).  Est. 1–2 k.
+5′(h) `AnnFit` from (e′).
 6′. Still hypotheses after that: `hnd`, `BlockSide` (fold walk), `hplainB`, `hpf` (stays).
-7.  Unchanged: nested (drop `hplainB`), fold walk, statement module, capstone, corollary
-   (`Alg.rec_unique`), axiom pin, docs, gates, the `corner_ctor_beta_recfield` fixture.
+7.  Unchanged: nested (drop `hplainB`), fold walk, statement module, capstone (from
+    `blockRun_viewP`), corollary (`Alg.rec_unique`), axiom pin, docs, gates.
 
-Remaining estimate: (e′)+(e)+(g₀) 0.9–1.7 k, (g)+(h) 1–2 k, nested 1–2 k, fold walk 0.5–1.5 k,
-capstone/corollary/docs 0.5–1 k: ≈ 3.9–8.2 k more, total ≈ 10–14.5 k.
+Remaining estimate: (e′-E)+(e)+(g₀) 0.7–1.4 k, (g)+(h) 1–2 k, nested 1–2 k, fold walk 0.5–1.5 k,
+capstone/corollary/docs 0.5–1 k: ≈ 3.7–7.9 k more, total ≈ 10.5–14.7 k.
