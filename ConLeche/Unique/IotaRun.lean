@@ -16,6 +16,7 @@ import ConLeche.Model.BasisRename
 import ConLeche.Model.Inductives.GenRunRows
 import ConLeche.Model.Inductives.BlockCtors
 import ConLeche.Verify.Inductives.PositivityInv
+import ConLeche.Verify.Inductives.BlockAccept
 
 public section
 
@@ -375,10 +376,9 @@ theorem _root_.ConLeche.RunView.params_eval {env env₂ : Env} {block : List Con
     List.getElem?_eq_getElem (by simp at h2; omega)]
   simp
 
-/-- **A member class, as the stage holds it**: the class of a member at the block's levels,
-the canonical parameters and the member's constructors. -/
+/-- **A member class is its member** at the block's levels and parameters (`SpecWF.memberCls`). -/
 theorem _root_.ConLeche.RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
+    (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -387,25 +387,20 @@ theorem _root_.ConLeche.RunView.memberCls {env env₂ : Env} {block : List Const
     ∃ ms ∈ v.p₁.members, M.lvls = v.p₁.lps.map .param ∧ M.ds = v.ctx.params.take v.p₁.nP ∧
       M.nPc = v.p₁.nP ∧ M.ctors = ms.ctors ∧ ∃ i, M.member = some i ∧ v.p₁.members[i]? = some ms ∧
       M.nIdx = ms.nIdx ∧ M.ind = v.p₁.memberNames.getD i .anonymous := by
-  obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
-  obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
-  have htl : t < v.Ms.length := by
-    have := (List.getElem?_eq_some_iff.mp hM).1; omega
-  obtain ⟨nfs, hMt, -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
-  obtain rfl : M = _ := Option.some.inj (hM.symm.trans hMt)
-  obtain ⟨hlK, hallK⟩ := ConLeche.classMajors_run C.hMs
-  obtain ⟨key, hkey⟩ : ∃ key, C.keys[t]? = some key := ⟨_, List.getElem?_eq_getElem (by omega)⟩
-  obtain ⟨M', hM', ⟨CM⟩⟩ := hallK t key hkey
-  obtain rfl : M' = v.Ms[t] := Option.some.inj (hM'.symm.trans (List.getElem?_eq_getElem htl))
-  revert hmem
-  generalize v.Ms[t] = M₀ at CM
-  intro hmem
-  cases CM.major with
-  | member I t' ms hfn ht hms hpar nfs' =>
-    obtain ⟨hlt, hb, -⟩ := List.findIdx?_eq_some_iff_getElem.mp ht
-    refine ⟨ms, List.mem_of_getElem? hms, rfl, rfl, rfl, rfl, t', rfl, hms, rfl, ?_⟩
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-    exact (beq_iff_eq.mp hb).symm
-  | outside => simp at hmem
+  have W := v.specWF (v.genRunAt hSF R) hSF
+  have hget : R.g.cls.getD t default = M := by
+    show R.Ms.getD t default = M
+    rw [List.getD_eq_getElem?_getD, hM]; rfl
+  obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp hmem
+  obtain ⟨ms, hms, hcls, -⟩ := W.memberCls t i (by show (R.g.cls.getD t default).member = _; rw [hget, hi])
+  change R.g.cls.getD t default = _ at hcls
+  rw [hget] at hcls
+  subst hcls
+  have hpl : R.g.params.length = v.p₁.nP := W.genScoped.params_len.trans W.gnP
+  refine ⟨ms, List.mem_of_getElem? hms, rfl, ?_, rfl, rfl, i, rfl, hms, rfl, rfl⟩
+  have hgp : R.g.params = v.ctx.params := rfl
+  show R.g.params = v.ctx.params.take v.p₁.nP
+  rw [hgp] at hpl ⊢
+  exact (List.take_of_length_le (Nat.le_of_eq hpl)).symm
 
 end ConLeche.Unique

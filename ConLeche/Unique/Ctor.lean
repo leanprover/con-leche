@@ -85,6 +85,7 @@ theorem _root_.ConLeche.RunView.ctorOf (v : RunView env block p₀ env₂)
 
 /-- **A plain class is a member**, with its member's data (`RunView.memberCls` at the class). -/
 theorem _root_.ConLeche.RunView.memberAt (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -107,7 +108,7 @@ theorem _root_.ConLeche.RunView.memberAt (v : RunView env block p₀ env₂)
     obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
     rw [Option.some.inj (hMt.symm.trans hMt')]
     exact hplainB v.Ms[t] (List.getElem_mem htl)
-  exact v.memberCls R hMt hmem
+  exact v.memberCls hSF R hMt hmem
 
 /-- `Level.assign` at the parameters' own values reads them back. -/
 theorem assign_map_self (φ : Name → Nat) : ∀ (lps : List Name) {n : Name}, n ∈ lps →
@@ -175,7 +176,7 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
     {fs : List V} (hfs : FitsS (ftOf M' φ R.g ps t j) fs) :
     appList (cvOf M' φ R.g ps t j) fs ∈ˢ rX M' φ R.g ps t (resOf M' φ R.g ps t j fs) := by
   -- the class: member `i`
-  obtain ⟨ms, -, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -, hind⟩ := v.memberAt R hplainB ht
+  obtain ⟨ms, -, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -, hind⟩ := v.memberAt hSF R hplainB ht
   have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
   have hbm : blkMem v.p₁ i = ms := by
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl

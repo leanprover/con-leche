@@ -65,6 +65,7 @@ theorem SigTyping.wf {g : ClassGen} {ps : List V} {M₀ : Name → List Nat → 
 /-- **A plain class's carrier lies in the block's universe** at indices fitting its index
 telescope: the former's value at the parameters and the indices, by its clause. -/
 theorem _root_.ConLeche.RunView.carrier_mem (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -80,8 +81,8 @@ theorem _root_.ConLeche.RunView.carrier_mem (v : RunView env block p₀ env₂)
     {t : Nat} (ht : t < R.g.cls.length) {is : List V}
     (his : FitsS ((runTSig m.M φ R.g ps).IT t) is) :
     rX M' φ R.g ps t is ∈ˢ (univ (v.p₁.resSort.eval φ) : V) := by
-  obtain ⟨i, hik, hmi, hnI, key⟩ := v.clsTy_eval R hplainB hps ht
-  obtain ⟨ms, -, hclv, hcds, -, -, i', hmi', -, -, hind⟩ := v.memberAt R hplainB ht
+  obtain ⟨i, hik, hmi, hnI, key⟩ := v.clsTy_eval hSF R hplainB hps ht
+  obtain ⟨ms, -, hclv, hcds, -, -, i', hmi', -, -, hind⟩ := v.memberAt hSF R hplainB ht
   obtain rfl : i' = i := Option.some.inj (hmi'.symm.trans hmi)
   have hnP : v.p₁.nP ≤ ps.length := by rw [hps]; exact Nat.le_refl _
   have hrX : rX M' φ R.g ps t is = appList (M' (blkMem v.p₁ i').cvT.name
@@ -192,7 +193,7 @@ theorem _root_.ConLeche.RunView.plain_iso_run {nPd : Nat} (v : RunView env block
   have hX := fun {M' : Name → List Nat → V} (B : BlockModel v m M') c (hc : c < R.g.cls.length) i
       (hi : FitsS ((runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals))
         R.g ps).IT c) i) =>
-    univ_mono hw _ (v.carrier_mem R hplainB m hoff B.agree (v.inputs hdp M' B.clauses).1 hps hpf hc hi)
+    univ_mono hw _ (v.carrier_mem hSF R hplainB m hoff B.agree (v.inputs hdp M' B.clauses).1 hps hpf hc hi)
   have hX₁ := hX B₁
   have hX₂ := hX B₂
   exact v.plain_iso_read hdp R hSF hreads hplainB m hoff hcov hnd _ hps (hWT.wf (lay B₁)) hlv B₁ B₂

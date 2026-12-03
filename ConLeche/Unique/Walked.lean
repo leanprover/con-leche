@@ -395,6 +395,7 @@ crest's opened domains at the frames of the holes `hsOf M'` (read in any model `
 formers' environment agreeing with `m`; the crest names no member). -/
 theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -414,7 +415,7 @@ theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List Con
             (blockFrame v.p₁.nP v.p₁.k ps hs pre))
           (hsOf M' φ v.p₁ ps) 0 (ctorAt R.g t j).nF []) := by
   -- the class: member `i`; the constructor: `blkCtor v.p₁ i j`
-  obtain ⟨ms, -, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -, hind⟩ := v.memberAt R hplainB ht
+  obtain ⟨ms, -, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -, hind⟩ := v.memberAt hSF R hplainB ht
   have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
   have hbm : blkMem v.p₁ i = ms := by
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
@@ -517,6 +518,7 @@ next output read in `mF` at the frame of `M'`'s holes and the prefix.  `hpf`: th
 the block's; `hH`: `M'`'s holes lie in their types. -/
 theorem _root_.ConLeche.RunView.ftOf_walked {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -545,7 +547,7 @@ theorem _root_.ConLeche.RunView.ftOf_walked {env env₂ : Env} {block : List Con
         ∀ (as : List V), FitsP (ftOf M' φ R.g ps t j) as → ∀ nd, nds[as.length]? = some nd →
           teleNth (ftOf M' φ R.g ps t j) as.length as =
             evalF mF.M φ nd (blockFrame v.p₁.nP v.p₁.k ps (hsOf M' φ v.p₁ ps) as) := by
-  obtain ⟨i, hik, hmi, hj', hnF, hTE⟩ := v.ftOf_teleEq R hplainB m hag mF hagF hps ht hts hj
+  obtain ⟨i, hik, hmi, hj', hnF, hTE⟩ := v.ftOf_teleEq hSF R hplainB m hag mF hagF hps ht hts hj
   obtain ⟨hkm, -, -, hknm, -, -⟩ := blockInds_keeps v.hInd
   have hnd₁ : v.p₁.memberNames.Nodup := by rw [hknm]; exact v.hnd
   obtain ⟨nds, cur, he, hlen, hcur, hfr, hsub, hres, hO⟩ := rootOut_at m hoff v.hInd v.hAt v.hlps

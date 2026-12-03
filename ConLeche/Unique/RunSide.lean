@@ -37,6 +37,7 @@ variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 
 /-- **A plain block's class**: at the block's level parameters and the canonical parameters. -/
 theorem _root_.ConLeche.RunView.plainCls (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -55,12 +56,13 @@ theorem _root_.ConLeche.RunView.plainCls (v : RunView env block p₀ env₂)
     obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
     rw [Option.some.inj (hMt.symm.trans hMt')]
     exact hplainB v.Ms[t] (List.getElem_mem htl)
-  obtain ⟨-, -, hclv, hcds, -⟩ := v.memberCls R hMt hmem
+  obtain ⟨-, -, hclv, hcds, -⟩ := v.memberCls hSF R hMt hmem
   exact ⟨hclv, hcds⟩
 
 /-- **A plain block's class, with its former**: member `i` of the block, its index count and its
 former type the member's. -/
 theorem _root_.ConLeche.RunView.plainFormer (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -80,7 +82,7 @@ theorem _root_.ConLeche.RunView.plainFormer (v : RunView env block p₀ env₂)
     obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
     rw [Option.some.inj (hMt.symm.trans hMt')]
     exact hplainB v.Ms[t] (List.getElem_mem htl)
-  obtain ⟨ms, -, -, -, -, -, i, hmi, hmsi, hnI, -⟩ := v.memberCls R hMt hmem
+  obtain ⟨ms, -, -, -, -, -, i, hmi, hmsi, hnI, -⟩ := v.memberCls hSF R hMt hmem
   have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
   have hbm : blkMem v.p₁ i = ms := by
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
@@ -116,6 +118,7 @@ theorem lps_eval {lps : List Name} {φ φ' : Name → Nat} (h : ∀ n ∈ lps, �
 
 /-- **The carriers read the level values only at the block's level parameters.** -/
 theorem _root_.ConLeche.RunView.rX_elim (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -126,7 +129,7 @@ theorem _root_.ConLeche.RunView.rX_elim (v : RunView env block p₀ env₂)
     rX M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) R.g ps t is =
       rX M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ' lvals)) R.g ps t is := by
   by_cases ht : t < R.g.cls.length
-  · obtain ⟨hlv, hds⟩ := v.plainCls R hplainB ht
+  · obtain ⟨hlv, hds⟩ := v.plainCls hSF R hplainB ht
     unfold rX
     rw [hlv, hds, v.params_eval (by rw [hps]; exact Nat.le_refl _), v.params_eval (by rw [hps]; exact Nat.le_refl _),
       lps_eval (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ' lvals))
@@ -137,6 +140,7 @@ theorem _root_.ConLeche.RunView.rX_elim (v : RunView env block p₀ env₂)
 
 /-- **The constructor values read the level values only at the block's level parameters.** -/
 theorem _root_.ConLeche.RunView.cvOf_elim (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -147,7 +151,7 @@ theorem _root_.ConLeche.RunView.cvOf_elim (v : RunView env block p₀ env₂)
     cvOf M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) R.g ps t j =
       cvOf M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ' lvals)) R.g ps t j := by
   by_cases ht : t < R.g.cls.length
-  · obtain ⟨hlv, hds⟩ := v.plainCls R hplainB ht
+  · obtain ⟨hlv, hds⟩ := v.plainCls hSF R hplainB ht
     unfold cvOf
     rw [hlv, hds, v.params_eval (by rw [hps]; exact Nat.le_refl _), v.params_eval (by rw [hps]; exact Nat.le_refl _),
       lps_eval (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ' lvals))
@@ -181,6 +185,7 @@ theorem instPisWith_isSome_of : ∀ (ds : List Expr) {F : Expr} (n : Nat),
 /-- **A plain class's index telescope at the parameters** is its member's former telescope past
 the parameters, read at the parameters' values. -/
 theorem _root_.ConLeche.RunView.clsTy_eval (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -192,8 +197,8 @@ theorem _root_.ConLeche.RunView.clsTy_eval (v : RunView env block p₀ env₂)
       ∀ (M : Name → List Nat → V) (φ : Name → Nat),
         (evalTele M φ (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t) : TeleS V _) =
           evalTele M φ σ₀ _ (pushList ps ρ₀) (piBody v.p₁.nP (blkMem v.p₁ i).cvT.type) := by
-  obtain ⟨-, hds⟩ := v.plainCls R hplainB ht
-  obtain ⟨i, hik, hmi, hnI, hF⟩ := v.plainFormer R hplainB ht
+  obtain ⟨-, hds⟩ := v.plainCls hSF R hplainB ht
+  obtain ⟨i, hik, hmi, hnI, hF⟩ := v.plainFormer hSF R hplainB ht
   obtain ⟨-, hfv, -, -, ⟨s, bs, hst, -⟩, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps hik
   obtain ⟨hpl, hpv⟩ := v.params_fvars
   have hdl : (v.ctx.params.take v.p₁.nP).length = v.p₁.nP := by simp [hpl]
@@ -216,6 +221,7 @@ theorem _root_.ConLeche.RunView.clsTy_eval (v : RunView env block p₀ env₂)
 on the pre-block environment, at two level-value assignments agreeing on the block's level
 parameters. -/
 theorem _root_.ConLeche.RunView.clsTy_tele (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -225,7 +231,7 @@ theorem _root_.ConLeche.RunView.clsTy_tele (v : RunView env block p₀ env₂)
     {ps : List V} (hps : ps.length = R.g.nP) {t : Nat} (ht : t < R.g.cls.length) :
     (evalTele M φ (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t) : TeleS V _) =
       evalTele M' φ' (setFs σ₀ 0 ps) _ ρ₀ (clsTy R.g t) := by
-  obtain ⟨i, hik, -, -, key⟩ := v.clsTy_eval R hplainB hps ht
+  obtain ⟨i, hik, -, -, key⟩ := v.clsTy_eval hSF R hplainB hps ht
   obtain ⟨hres, -, -, hlpd, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps hik
   rw [key, key, evalTele_congr_M hag _ _ (piBody_constsResolve _ hres),
     evalTele_congr_φ hφ _ _ (piBody_allLevelParamsDefined _ hlpd)]
@@ -372,14 +378,14 @@ theorem _root_.ConLeche.RunView.runSide (v : RunView env block p₀ env₂)
   IT t i ht := by
     show FitsS (evalTele M₀ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals))
       (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t)) i ↔ _
-    rw [v.clsTy_tele R hplainB hag (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
+    rw [v.clsTy_tele hSF R hplainB hag (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
       (fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm) hps ht]
   ihX := ihX_of_layout L hps M' _
   ctorMem t j fs ht hj hfs := by
-    rw [v.cvOf_elim R hplainB hnd M' hps 0 ℓ, v.rX_elim R hplainB hnd M' hps 0 ℓ]
+    rw [v.cvOf_elim hSF R hplainB hnd M' hps 0 ℓ, v.rX_elim hSF R hplainB hnd M' hps 0 ℓ]
     exact hR.ctorMem t j fs ht hj hfs
-  carrier t is := v.rX_elim R hplainB hnd M' hps 0 ℓ t is
-  cvEq t j := v.cvOf_elim R hplainB hnd M' hps ℓ 0 t j
+  carrier t is := v.rX_elim hSF R hplainB hnd M' hps 0 ℓ t is
+  cvEq t j := v.cvOf_elim hSF R hplainB hnd M' hps ℓ 0 t j
   Xty := hX
   params := v.params_side R hSF hag
     (fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm) hpf

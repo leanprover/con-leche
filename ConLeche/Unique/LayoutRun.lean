@@ -188,7 +188,7 @@ theorem _root_.ConLeche.RunView.stageCls {env env₂ : Env} {block : List Consta
 
 /-- **A plain block's class has its constructors at distinct names.** -/
 theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
+    (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -203,7 +203,7 @@ theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List
     obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
     rw [Option.some.inj (hMt.symm.trans hMt')]
     exact hplainB v.Ms[t] (List.getElem_mem htl)
-  obtain ⟨ms, hms, -, -, -, hcctors, -⟩ := v.memberCls R hMt hmem
+  obtain ⟨ms, hms, -, -, -, hcctors, -⟩ := v.memberCls hSF R hMt hmem
   obtain ⟨hl, hall⟩ := v.classCtors R hMt
   have hnames : (R.g.ctors.getD t []).map (·.cv.name) = ms.ctors.map (·.1.name) := by
     refine List.ext_getElem (by rw [List.length_map, List.length_map, hl, hcctors]) fun j h1 h2 => ?_
@@ -280,7 +280,7 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
     intro t ht j hj
     have hjl : j < (R.g.ctors.getD t []).length := hGnC t ht ▸ hj
     have hx := (hctor t ht j hj).1
-    have hnd := v.ctorNames_nodup R hplainB (hGK ▸ ht)
+    have hnd := v.ctorNames_nodup hSF R hplainB (hGK ▸ ht)
     have hne : ∀ i (hi : i < (R.g.ctors.getD t []).length), i ≠ j →
         ((R.g.ctors.getD t [])[i].cv.name == (ctorAt R.g t j).cv.name) = false := by
       intro i hi hij
