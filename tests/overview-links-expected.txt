@@ -531,15 +531,15 @@
     39  predicate "the graph's fibre is a singleton".  Existence needs the
     40  step's typing (`hst`); uniqueness needs ONE sort-dependent fact,
 
-== ConLeche/Model/Inductives/BlockStep.lean#L349-L356
-   349  theorem blockInstall (hgen : GenOpen V) :
-   350      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
-   351      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
-   352      OffBase env m.M → LfpCover m [] → NatFacts env →
-   353      ConLeche.readBlock nPd block = .ok p₀ →
-   354      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-   355      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
-   356      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
+== ConLeche/Model/Inductives/BlockStep.lean#L337-L344
+   337  theorem blockInstall (hgen : GenOpen V) :
+   338      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+   339      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
+   340      OffBase env m.M → LfpCover m [] → NatFacts env →
+   341      ConLeche.readBlock nPd block = .ok p₀ →
+   342      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
+   343      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
+   344      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == ConLeche/Kernel/CoreDefs.lean#L458-L466
    458  /-- The certified structural-`Nat` operations.  Six of them

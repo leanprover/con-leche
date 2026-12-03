@@ -128674,3 +128674,55 @@ over the decl step whose conclusion adds `reads`.  `SpecTyping` stays separate (
 that still sit in Model (`omit [SetTheory V]`) move to `BlockRunView` the same way
 (the extract/remove helper is `_tmp/646/mv.py` of the main checkout; check each dependency is Verify-side first — a
 chain into `Model/Cover`-like files means moving their syntactic part too).
+
+### Task #646, round 3 (2026-12-03): phase 3, the rules-tier fields and the declaration step
+
+**Commits.** 5e5a70bd9 (the checks in the rules tier), c9191451d (ctorFind, outAt, memberCov,
+`acceptDecl`), and this record with the link re-anchoring (BlockStep lines moved).  Gates: `lake build`/`lake test` warning-free, layering, shake, plain-reach, binary-link, trust-surface 0; `tests/arena.sh` exit 0.
+
+**Rules-tier vocabulary** (`Verify/Inductives/BlockSpec.lean`, statements only; the bridges
+`ConstOk.of_check`, `ConstOk.of_classConstOk`, `RecTyOk.of_run`, `RuleOk.of_run`,
+`StreamRecOk.of_run` in `BlockAccept`, over `Rules.inferTypeCore_bridge`, `whnf_bridge`,
+`isDefEqCore_bridge`):
+* `IsType env d e := ∃ S u, Rules.Infer env .full d e S ∧ Rules.Red env d S (.sort u)`.
+* `ConstOk env cv` (`checkConstantVal`/`classConstOk`): fresh, nodup levels, closed, no fvar,
+  levels defined, resolving, `IsType`.  The name-class guards (`natOpName`, reduce, sorry,
+  `litShapeOk`) are not in it: nothing reads them of a block's records.
+* `RecTyOk env lps n s g` (`recTyCheck` or `s = g`): domain-wise `DefEq` at the opened depth,
+  residue `DefEq` at `n`.
+* `RuleOk env lps s g` (`ruleAgree` or `s = g`); `RuleOk.defEq` gives `DefEq env 0 s g` either way.
+* `StreamRecOk env rc o` (`streamRecCheck`): `streamNestedOk` (a Bool, syntactic; kept), `RecTyOk`
+  of the type, rule count = ctor count = generated-rhs count, per rule ctor name/field count,
+  binders (`stripLams` isSome), `RuleOk` at `BlockSpec.envR` (the rule-less generated recursors).
+
+**SpecWF fields changed/added.** `ctor` (`ConstOk` at `env₁` + the conclusion shape), `ctorFind`
+(at `envC`; `SpecWF.ctorFind_installed` lifts it to `s.installed env Q`), `recTy` (class,
+`classGenRecTy` type, `cvGs[i] = {rc.cvR with type := gty}`, tgt/rP/mI, `ConstOk` of the generated
+constant at `envC`, `Rules.DefEq` stream type ≡ generated), `outAt` (the generated family entry
+and its `classGenRule` rhss, closed; `SpecWF.rhsClosed` derived), `recChecked` (`ConstOk`),
+`memberCov` (one class per member, on `s.g.cls`), `outLen`, `kFlags` (pointwise
+`rc.isK = recKExpected s.p o.2.1`: a PURE FLAG COMPARISON, kept as such), `recs` (`StreamRecOk`).
+No field is kernel-phrased any more except `kFlags` (flag) and `StreamRecOk.nested` (Bool shape).
+
+**`acceptDecl`** (`BlockAccept`): `checkDecl .verified (pureOps .verified) pins env
+(.indDecl block nPd) = .ok env₂` + unreserved + `StoredFacts env` ⟹ `readBlock` gives `p₀`,
+`blockReadsOk env₂.find? p₀ = .ok ()`, and `accept`'s conclusion.
+
+**Moves.** `streamRulesShape_inv` now the full shape (Unique/IotaRun's copy deleted),
+`streamKCheck_inv` (Cached/BlockPushes → StreamRecsInv), `find?_consBlockRecsT_of_not_mem`
+(Model/BlockStep → StreamRecsInv, prime dropped).  trust-surface: `lakefile.lean` re-pinned
+(ConLecheUnique target).  pub-import-plan FALLBACK rows: BlockSpec → Rules.Rel, BlockAccept →
+BlockRunView/BlockSpec (measured).
+
+**Still open for phase 3.** (1) Level scoping of the class data (outside classes' `lvls`, `tyD`/
+`tyN` levels defined over `s.p.lps`): no Verify-side lemma exists; the Model has per-use facts
+(`genRun_out_lvls`, `NestedRead`'s `allParamsDefined`).  (2) The walked-field shapes on `g`
+(`RunView.tyN_root`/`tyN_entry` in `Unique/RootTyN`, over `v.nfs`, `nestHoleImg`): moving them needs
+the positivity tables in the spec or a spec-level statement of `tyN` against the constructor's
+type; `Unique/Head` and `Unique/RootTyN` import Model, so their syntactic part must be split out
+first.  (3) `BlockSide.cov` (every class reached by `classRecOf`) is not yet a field.  Then the
+`BlockSide` of `Unique/ElimRun` is derivable from `SpecWF` + `acceptDecl` except `cov`
+(`reads` ← acceptDecl, `ctorFind` ← ctorFind_installed, `ctorClosed` ← ctor/ConstOk,
+`rhsClosed` ← SpecWF.rhsClosed, `genScoped` ← genScoped).
+
+**Handover.** Continue at `SpecWF` (BlockSpec.lean) with (3) `cov`, then (1), then (2).

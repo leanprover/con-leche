@@ -1095,7 +1095,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
 
 #real[
   The block step is one theorem,
-  #src("ConLeche/Model/Inductives/BlockStep.lean", 347, 349)[the install of a block],
+  #src("ConLeche/Model/Inductives/BlockStep.lean", 335, 337)[the install of a block],
   read off the checker's run stage by stage. The rules of a stored
   recursor are read off its type there as here, and the checker
   accepts a recursor only where that reading is the one through its

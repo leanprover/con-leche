@@ -5249,10 +5249,10 @@
    256      RuleHolds (S.M₃ m.M) (valOf S.recLparams vals) (S.M₃ m.M S.recName vals) S.recType
    257        (S.nP + 1 + S.n) i rl := by
 
-== ConLeche/Model/Inductives/BlockStep.lean#L347-L349
-   347  /-- **THE UNIFORM BLOCK INSTALL ON VALUES** (`IndTier.install`, see the module docstring), from
-   348  the Gen lane's open rows (`hgen`). -/
-   349  theorem blockInstall (hgen : GenOpen V) :
+== ConLeche/Model/Inductives/BlockStep.lean#L335-L337
+   335  /-- **THE UNIFORM BLOCK INSTALL ON VALUES** (`IndTier.install`, see the module docstring), from
+   336  the Gen lane's open rows (`hgen`). -/
+   337  theorem blockInstall (hgen : GenOpen V) :
 
 == whitepaper/Fragment/Main.lean#L76-L79
     76  theorem no_false_constant {ds : List Decl} (h : Checks Env.empty ds) {name recName elim : Name}
