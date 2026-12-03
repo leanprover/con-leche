@@ -479,8 +479,8 @@
     32      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
     33        InferClaim env m.M φ ∧ InferClaimIO env m.M φ := by
 
-== ConLeche/Kernel/Inductives/BlockTail.lean#L153
-   153  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
+== ConLeche/Kernel/Inductives/BlockTail.lean#L158
+   158  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
 
 == ConLeche/Kernel/Inductives/BlockInstall.lean#L283
    283  def checkBlockPositivity (ops : CheckerOps m) (env₁ : Env) (find? : Name → Option ConstantInfo)
@@ -488,8 +488,8 @@
 == ConLeche/Kernel/Inductives/GenRec.lean#L552
    552  def genRecCheck (ops : CheckerOps m) (fe : FEnv) (p : BlockShape) (nestedBit : Bool)
 
-== ConLeche/Kernel/Inductives/StreamRecs.lean#L187
-   187  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
+== ConLeche/Kernel/Inductives/StreamRecs.lean#L192
+   192  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
 
 == ConLeche/Kernel/Inductives/IotaRead.lean#L212
    212  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :

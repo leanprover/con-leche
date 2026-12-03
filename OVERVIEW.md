@@ -970,7 +970,7 @@ which to compare the recursors supplied by the stream.
 
 The installer checks type formers, constructors, positivity and recursors
 before adding a block to the environment
-([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L153)).
+([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L158)).
 It supports parameters and indices, recursive and function-valued recursive
 fields, and nested occurrences such as `List T`. Blocks may be in `Prop` or
 `Type`. The checks include uniform application of parameters, universe bounds
@@ -987,7 +987,10 @@ The checker generates recursor types and rules from the checked constructors
 ([`genRecCheck` in `ConLeche/Kernel/Inductives/GenRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/GenRec.lean#L552)).
 It compares the stream's recursors with the generated ones, including their
 rules, and installs the stream's records when they agree
-([`streamRecsCheck` in `ConLeche/Kernel/Inductives/StreamRecs.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/StreamRecs.lean#L187)).
+([`streamRecsCheck` in `ConLeche/Kernel/Inductives/StreamRecs.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/StreamRecs.lean#L192)).
+The comparison sees the generated recursors without their rules, so the
+block's own recursors do not reduce in it: a stream rule that matches the
+generated one only after a reduction by its own recursor is rejected.
 The input must contain recursor records; the official kernel generates its own.
 The checker also verifies that the recursors' minor premises describe the
 constructors as required by the theorem's ι equations

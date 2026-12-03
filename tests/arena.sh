@@ -337,8 +337,9 @@ arena_half() {
 # whnf_delta_loop, whnf_core_loop: their expected verdict IS the timeout
 # (exit 124: a head normalization that does not terminate, run in
 # constant stack); 5 s is plenty to tell it from a stack overflow.
-# corner_rule_selfref_reduce: the same (a definition's check looping by ι
-# at a rejected block's self-referential rule).
+# corner_rule_selfref_reduce: run at one worker (E2E_FLAGS below); a
+# regression accepts its block and the definition's check then loops by ι,
+# so 5 s tells the two apart.
 declare -A E2E_TIMEOUT=(
   [whnf_delta_loop.ndjson]=5
   [whnf_core_loop.ndjson]=5
@@ -356,7 +357,12 @@ declare -A E2E_TIMEOUT=(
 # nat_size_limit_*: the port of lean4's tests/elab/nat_size_limit.lean,
 # which runs at LEAN_NAT_MAX_SIZE=16 so that the maximum `Nat` size trips on
 # small numerals; the flag is con-leche's spelling of that bound.
+# corner_rule_selfref_reduce: one worker, the verdict's only stable form
+# (tests/e2e-expected.txt): with more, the definition after the rejected
+# block is checked at the same time as the block and loops, and the pool
+# waits for every job (exit 124).
 declare -A E2E_FLAGS=(
+  [corner_rule_selfref_reduce.ndjson]=--jobs=1
   [nat_size_limit_mul_ok.ndjson]=--max-nat-size=16
   [nat_size_limit_mul_big.ndjson]=--max-nat-size=16
   [nat_size_limit_pow_big.ndjson]=--max-nat-size=16

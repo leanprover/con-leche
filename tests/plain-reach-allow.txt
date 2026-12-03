@@ -534,7 +534,6 @@ ConLeche.structProjArgP  # ConLeche.Kernel.Inductives.StructParts
 ConLeche.structProjPs  # ConLeche.Kernel.Inductives.StructParts
 ConLeche.structPsAt  # ConLeche.Kernel.Inductives.StructParts
 ConLeche.checkSumTele  # ConLeche.Kernel.Inductives.SumInstall
-ConLeche.sumRules  # ConLeche.Kernel.Inductives.SumInstall
 ConLeche.blockCtors  # ConLeche.Kernel.Install
 ConLeche.blockFormers  # ConLeche.Kernel.Install
 ConLeche.Level.isEquivList  # ConLeche.Kernel.Level

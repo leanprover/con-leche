@@ -2997,16 +2997,18 @@
 # corner_rule_selfref_reduce (task #645): the same block, then
 # `def Color.loop : Color.rec (motive := fun _ => Type) Color Color Color.r
 # := Color.r`, whose check reduces `Color.rec … Color.r` by ι at the
-# stream's installed rule.  The block is rejected, but every record is
-# checked against the stream's records in parallel and the run waits for
-# all of them: the definition's check loops (ι unfolds the rule to
-# itself) in constant memory until the external timeout (exit 124 at its
-# 5 s budget in tests/arena.sh).  Before #645 also 124 (the block
-# accepted, the definition looping).  Target: 1, the block's rejection
-# (the run answering once the first failing record in fold order and
-# every record before it have answered).
+# stream's installed rule, which unfolds to itself.  Run at --jobs=1
+# (E2E_FLAGS in tests/arena.sh): the one worker meets the block first,
+# rejects it and stops (1).  Before #645 the block was accepted and the
+# definition's check looped in constant memory until the timeout (124).
+# At more workers the definition is checked beside the block, against the
+# stream's records, and the pool waits for every job, so the run still
+# loops (124) after the block's rejection; that verdict depends on the
+# worker count, hence the flag.  Target at every count: 1 (the run
+# answering once the first failing job and every job before it have
+# answered).
 # GENREC: official 1
-124 corner_rule_selfref_reduce.ndjson
+1 corner_rule_selfref_reduce.ndjson
 # The stream's auxiliary recursor family omits a class a constructor
 # field reaches (`T` nested through `W` and `List`; forged by lane
 # FUSEPOS): official 1 ("Invalid recursor T.rec_1"); today 0 (the
