@@ -4,6 +4,7 @@ public import ConLeche.Unique.LayoutRun
 import ConLeche.Unique.Input
 import ConLeche.Unique.Pres
 import ConLeche.Unique.Run
+import ConLeche.Verify.Inductives.GenRecCons
 
 public section
 
@@ -134,5 +135,67 @@ theorem RunView.plain_iso {env env₂ : Env} {block : List ConstantInfo} {p₀ :
   rw [he₀] at e₁₀ e₂₀
   rw [hew] at e₁w e₂w
   exact iso hW S₁.ok S₂.ok e₁₀ e₂₀ e₁w e₂w hX₁ hX₂
+
+/-! ## The level values -/
+
+/-- The recursors' level values at elimination level `ℓ` and the block's level values. -/
+@[expose] def elimVals (p : BlockShape) (ℓ : Nat) (lvals : List Nat) : List Nat :=
+  if p.large then ℓ :: lvals else lvals
+
+theorem elimVals_length {p : BlockShape} {ℓ : Nat} {lvals : List Nat}
+    (h : lvals.length = p.lps.length) : (elimVals p ℓ lvals).length = (ConLeche.recLps p).length := by
+  unfold elimVals ConLeche.recLps; split <;> simp [h]
+
+theorem eval_elimVals {p : BlockShape} {ℓ : Nat} {lvals : List Nat} :
+    Level.eval (Level.assign (ConLeche.recLps p) (elimVals p ℓ lvals))
+      (ConLeche.structElimLevel p.elim p.large) = if p.large then ℓ else 0 := by
+  unfold elimVals ConLeche.recLps ConLeche.structElimLevel
+  split <;> simp [Level.eval, Level.assign]
+
+/-- The run's recursors share the level parameters `recLps` (the records' pin). -/
+theorem GenStageRun.recs_lps {fe : ConLeche.FEnv} {p : BlockShape} {nb : Bool} {params : List Expr}
+    {tbl : List ConLeche.NestCtorNf} {rd : ConLeche.ClassRead} {Ms₀ : List TargetMajor}
+    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
+    (R : ConLeche.GenStageRun .verified fe p nb params tbl rd Ms₀ block out) :
+    ∀ rc ∈ p.recs, rc.cvR.levelParams = ConLeche.recLps p := by
+  intro rc hrc
+  have hpin := ConLeche.targetRecPins_lpsOk R.pins
+  unfold ConLeche.blockRecLpsOk at hpin
+  have hall := List.all_eq_true.mp hpin rc hrc
+  unfold ConLeche.recLps
+  split <;> simp_all
+
+/-- **The plain block's uniqueness theorem at the block's level values** `lvals`: the
+eliminators at `0` and at `w` are the recursors at `elimVals`; a block eliminating only into
+`Prop` has `w = 0`. -/
+theorem RunView.plain_iso_at {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    {nPd : Nat} (v : RunView env block p₀ env₂) (hdp : ConLeche.readBlock nPd block = .ok p₀)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out)
+    (S : BlockSide v R) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+    (hnd : (ConLeche.recLps v.p₁).Nodup)
+    {G : Sig V} (hGK : G.K = R.g.cls.length)
+    (hGnC : ∀ t, t < G.K → G.nC t = (R.g.ctors.getD t []).length) (hW : G.WF)
+    {ps : List V} (hps : ps.length = R.g.nP) {lvals : List Nat}
+    (hlv : lvals.length = v.p₁.lps.length)
+    {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel v m M₁) (B₂ : BlockModel v m M₂)
+    {A₁ A₂ : Alg G}
+    (S₁ : SigSide R.g A₁ M₁ (ConLeche.recLps v.p₁) ps fun vals => ∃ ℓ, vals = elimVals v.p₁ ℓ lvals)
+    (S₂ : SigSide R.g A₂ M₂ (ConLeche.recLps v.p₁) ps fun vals => ∃ ℓ, vals = elimVals v.p₁ ℓ lvals)
+    {w : Nat} (hwP : v.p₁.large = false → w = 0)
+    (hX₁ : ∀ c, c < G.K → ∀ i, G.I c i → A₁.X c i ∈ˢ (univ w : V))
+    (hX₂ : ∀ c, c < G.K → ∀ i, G.I c i → A₂.X c i ∈ˢ (univ w : V)) :
+    ∀ c, c < G.K → ∀ i, G.I c i → IsBij (Rel A₁ A₂ c i) (A₁.X c i) (A₂.X c i) := by
+  have he : ∀ ℓ, Level.eval (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
+      R.g.elim = if v.p₁.large then ℓ else 0 := fun ℓ => eval_elimVals
+  refine v.plain_iso hdp R S hplainB m hoff hcov (GenStageRun.recs_lps R) hnd hGK hGnC hW hps B₁ B₂ S₁ S₂
+    ⟨elimVals v.p₁ 0 lvals, ⟨0, rfl⟩, elimVals_length hlv, by rw [he]; split <;> rfl⟩
+    ⟨elimVals v.p₁ w lvals, ⟨w, rfl⟩, elimVals_length hlv, ?_⟩ hX₁ hX₂
+  rw [he]; split
+  · rfl
+  · next h => exact (hwP (by simpa using h)).symm
 
 end ConLeche.Unique
