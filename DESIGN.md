@@ -128198,39 +128198,57 @@ signature side; the set-level half of step 5.**  Sorry-free, only `Unique/*` add
   `hres`, `hlen`, `hat` (the `ih` data at `enc`, its `x` as `appList` of `recOf … (enc …)`),
   `hXty` (carriers `IsTy`), `hW`.
 
+**Milestone 10 (2026-12-03, 5caf3ca8b): the run's telescope signature; `SigSide` from a
+reading.**  `RunSig.lean` (371): `runTSig M₀ φ₀ g ps` (the run's `TSig` read in `M₀` at the
+fill `fillW ks so = wenc ks so []`; `ks = kindsB`, over `range nF`, so `ks.length = nF` by
+`kindsB_length`; `od` = `teleNth` of `ftOf M₀` at `posO`; `pt`/`ix` from `ihB` = `genIhd`'s `bi`;
+`tg = genRecIdx (idRd g) recs[r].2.1`; `res` = `resOf M₀` at the fill), `runAlg T X cv`
+(`ctor = appList (cv c j) (T.enc …)`).  Per model and level assignment two hypothesis
+structures: `TypingSide` (`ordDom`, `recDom` — teleNth of `ftOf M' φ` at a fitting prefix
+(`FitsP`) is `T.od`/`T.rdX X` —, `ihTele`, `ihIs`, `res`) and `RunSide` (`IT`, `ihX`,
+`ctorMem`, `carrier : X = rX M' φ g ps`, `cvEq : cvOf M' φ = cv`, `Xty`, `params`).  Proved:
+`fitsS_iff_of_teleNth`, `teleNth_weave`, `recs_length`, `TypingSide.fitsS_iff` (hFT),
+`TypingSide.enc_fits`, `runAlg_congr` (ctor_congr), `faithful_of_read` (hlen, hat's `t` by
+definition), `sigSide_of_read` (`A.Ok.ctor_mem` from `ctorMem`+`res`), and
+`RunView.plain_iso_read`: `plain_iso_at` with `G := (runTSig m.M φ₀ R.g ps).sig` (`hGK`,
+`hGnC` by `rfl`), algebras `runAlg`, hypotheses `hW : (runTSig …).sig.WF`, `H₁ H₂ : ∀ ℓ,
+TypingSide … ∧ RunSide …` at `Level.assign (recLps v.p₁) (elimVals v.p₁ ℓ lvals)`, `hX₁ hX₂`
+(carriers in `univ w`); conclusion `IsBij (Rel (runAlg … X₁ cv₁) (runAlg … X₂ cv₂) c i)
+(X₁ c i) (X₂ c i)` on every fibre `FitsS ((runTSig …).IT c) i`.
+
 **Handover map (next, in order).**
 
-5'. *`SigSide` from the run* (the remaining step 5).  Build `T : TSig V` once from the run and
-   the pre-block model (`ks t j := (ctorAt R.g t j).kinds.map (· matches .recursive ..)`,
-   `od`/`pt`/`ix`/`IT`/`res` = `eval m.M`… at the parameters with the recursive slots filled by
-   junk), `G := T.sig`; per model `A.X := rX M' φ R.g ps` at one fixed `φ` (carrier equality across
-   `elimVals v.p₁ ℓ lvals`: `eval_congr_φ`, the classes' levels and parameter terms name only
-   `v.p₁.lps`), `A.ctor c j s rv := appList ((readPres …).cv c j) (T.enc c j s rv)`.  Obligations of
-   `TSig.faithful`, per model:
-   (a) `hFT`: `evalTele M' φ (setFs σ₀ 0 ps) _ ρ₀ (ctorAt R.g t j).tyD` fits ↔ the weave.  Recursive
-       fields: the declared domain equals the walked (`tyN`) domain in `M'` — use the EnvModel of
-       the constructors' environment `mC` that `blockCtors_leaves` builds from `M'` (as
-       `RunView.reads` does; its `M` agrees with `M'` there, so defeq is sound at `M'`), and the
-       existing generated-family reading (`Model/Inductives/GenSplit.lean`: `GenFam.Split`,
-       `genFamOf_split`, `fitsS_openTele_getD`, `genCls_live`) for the Π-over-positions-into-a-
-       carrier shape.  Ordinary fields: THE TYPING LEMMA (domain names no member, no hole and —
-       by typing — no earlier recursive field), so the domain is `od` (model-independent: `M'`
-       agrees with `m` off the block).
-   (b) `hat`/`hlen`: `genIhd`'s records at `enc` (`x.recs` = the `true` positions of `ks`,
-       `ihParts` of the walked domain = `pt`/`ix`; `x a` = `appList` of the field).
-   (c) `hres` (`ctorRes` indices read at `enc`, ordinary fields only — typing lemma again),
-       `hctor` by definition, `hIT` (index telescopes name no block constant).
-   (d) `A.Ok`: `ctor_mem` from the constructors' clauses (`RunView.inputs`' `hC`) via
-       `enc_fits`/`appList_mem`; `ctor_congr` from `TSig.enc` reading `rv` only at positions
-       (`lamTele_congr`).  `G.WF` (`res_mem`, `tg_lt`, `ix_mem`) and carriers in `univ w`
-       (formers' declared sorts, `hF`) and `IsTy`.
-   (e) `AnnFit` (in `BlockModel`) — with the typing lemma (`⟦d⟧ ∈ ⟦α⟧` for `optParam`).
+5'. *Discharge `RunSide`, `TypingSide`, `hW` from the run* (instantiate `X := rX M' φ₀ R.g ps`,
+   `cv := cvOf M' φ₀ R.g ps`, `φ₀ :=` the assignment at `ℓ = 0`).
+   (a) Level invariance (`carrier`, `cvEq`, and `IT`/`params` at `φ` vs `φ₀`): every level in
+       the classes' `lvls`, `ds`, `clsTy`, `tyD`, `pre`'s parameter binders names only `p.lps`;
+       `hnd` makes `Level.assign (recLps p) (elimVals p ℓ lvals)` independent of `ℓ` there
+       (`eval_congr_φ`, `Semantics/EvalWD.lean`).  Level scoping is NOT in `ClassGenScoped`;
+       find or prove it from the run (the classes are read at the block's own level params).
+   (b) `Xty` from `hX` (`IsTy_of_mem_univ`), trivial; `IT` and `params` at `M'` vs `m.M`: the
+       index telescopes / parameter domains name no block constant (`AgreeOn` + eval congruence).
+   (c) `ihX` (syntactic: `fvs.getD q.1 = fvar (pre.length + q.1)`, `bi.1` the opened fvars at
+       `D`; plus `(recOf ks fs).getD r = fs.getD recs[r].1`).
+   (d) `ctorMem` from the constructors' clauses (`RunView.inputs`' `hC`): the ctor's closed type
+       at the class's levels/params evaluates to `piTele (ftOf M' φ) (rX … resOf)`.
+   (e) `recDom`'s run half: the declared recursive domain equals the walked one in `M'` (via the
+       `mC` EnvModel of `blockCtors_leaves`, as `RunView.reads`), and the walked one is
+       `piTele (genIhd tele) (rX … tg (genIhd is))` (`GenSplit.lean`: `fitsS_openTele_getD`,
+       `genCls_live`).
+   (f) `hW` (`res_mem`, `tg_lt`, `ix_mem`) — `tg_lt` from `ReadPres.rec_lt`-like facts; `res_mem`
+       and `ix_mem` need a typing reading (`res` fits the index telescope): consider moving
+       them into `TypingSide`/`RunSide` per model with one model `B₁` supplying them.
+   (g) THE TYPING LEMMA: `ordDom`, `ihTele`, `ihIs`, `res`, and `recDom`'s typing half — the
+       readings at `M'` at the fields depend only on the ordinary prefix and equal `m.M`'s at the
+       fill (domain names no member, no hole, no earlier recursive field — by typing).
+   (h) `AnnFit` (in `BlockModel`) — with the typing lemma.
 6'. Run facts still open as hypotheses: `hnd : (recLps v.p₁).Nodup` (the recursor records'
    level-parameter check), `BlockSide` (fold walk).
 7.  Unchanged: nested (drop `hplainB`), fold walk discharging `BlockSide`, statement module,
     capstone (`ModelOf` of the block's records → `BlockModel`), corollary (formers+ctors agree ⇒
     recursors agree, `Alg.rec_unique`), axiom pin, docs, gates.
 
-Lines: 4861 (Plain 201, Split 304).  Gates at a05688375: `lake build ConLecheUnique` 0,
+Lines: 4861 (Plain 201, Split 304) at milestone 9; 5232 with RunSig (371) at 5caf3ca8b, gates
+there: `lake build ConLeche.Unique` 0, warning-free; layering 0; shake 0.  Gates at a05688375: `lake build ConLecheUnique` 0,
 warning-free; `tests/layering.sh` 0; `tests/shake.sh` 0 (note: `tests/shake.sh` reads the
 module list from `git ls-files`, so stage a new module before running it).
