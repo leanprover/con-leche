@@ -85,28 +85,28 @@ namespace Pres
 variable {G : Sig V} {A : Alg G} (Q : Pres G A)
 
 /-- The motive's telescope: the indices and the major. -/
-def motTele (c : Nat) : TeleS V (1 + Q.nI c) :=
+@[expose] def motTele (c : Nat) : TeleS V (1 + Q.nI c) :=
   (Q.IT c).append fun is => .cons (A.X c is) fun _ => .nil
 
 /-- The motive type at level `ℓ`. -/
-noncomputable def motTy (ℓ : Nat) (c : Nat) : V := piTele (Q.motTele c) fun _ => univ ℓ
+@[expose] noncomputable def motTy (ℓ : Nat) (c : Nat) : V := piTele (Q.motTele c) fun _ => univ ℓ
 
 /-- The `ih` types of constructor `(c, j)` at the fields `fs`, for the motive values `Fv`. -/
-noncomputable def ihTys (Fv : Nat → V) (c j : Nat) (fs : List V) : List V :=
+@[expose] noncomputable def ihTys (Fv : Nat → V) (c j : Nat) (fs : List V) : List V :=
   (Q.ihd c j fs).map fun q => piTele q.tele fun bs => appList (Fv q.t) (q.is bs ++ [q.x bs])
 
 /-- The minor type of constructor `(c, j)` for the motive values `Fv`. -/
-noncomputable def minTy (Fv : Nat → V) (c j : Nat) : V :=
+@[expose] noncomputable def minTy (Fv : Nat → V) (c j : Nat) : V :=
   piTele (Q.FT c j) fun fs => piTele (ndTele (Q.ihTys Fv c j fs)) fun _ =>
     appList (Fv c) (Q.resv c j fs ++ [appList (Q.cv c j) fs])
 
 /-- The `ih` λs of the generated rule, for recursor values `rv`. -/
-noncomputable def ihLams (rv : Nat → V) (c j : Nat) (fs : List V) : List V :=
+@[expose] noncomputable def ihLams (rv : Nat → V) (c j : Nat) (fs : List V) : List V :=
   (Q.ihd c j fs).map fun q => lamTele q.tele fun bs => appList (rv q.t) (q.is bs ++ [q.x bs])
 
 /-- **A presented eliminator at level `ℓ`**: for motive and minor values in their types,
 recursor values, typed and computing by the generated ι equations. -/
-def Elim (ℓ : Nat) : Prop :=
+@[expose] def Elim (ℓ : Nat) : Prop :=
   ∀ (Fv : Nat → V) (mv : Nat → Nat → V),
     (∀ c, c < G.K → Fv c ∈ˢ Q.motTy ℓ c) →
     (∀ c j, c < G.K → j < G.nC c → mv c j ∈ˢ Q.minTy Fv c j) →

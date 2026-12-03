@@ -301,4 +301,270 @@ theorem prefixOf_minor (L : Layout g G recOf rlvls) (hps : ps.length = g.nP) {t 
 
 end Prefix
 
+
+/-! ## The slots' domains are the presentation's motive and minor types -/
+
+section Slots
+
+variable {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen} {ps : List V}
+  {G : Sig V} {A : Alg G} {recOf : Nat → Option Name} {rlvls : List Level}
+
+/-- A class's index-domain term reads only the parameters. -/
+theorem clsTy_scoped (hg : ClassGenScoped g) {t : Nat} (ht : t < g.cls.length) {ty : Expr}
+    (hty : ConLeche.instPisWith (g.cls.getD t default).ds (g.formerTys.getD t default) = some ty) :
+    clsTy g t = ty ∧ Expr.fvarsBelow g.nP ty := by
+  refine ⟨by unfold clsTy; rw [hty]; rfl, ?_⟩
+  exact (ScB.of_instPisWith hty ((hg.former t ht).mono (Nat.zero_le _)) (hg.ds t)).1.fvarsBelow
+
+/-- **A motive slot's domain is the presentation's motive type.** -/
+theorem eval_motSlot (L : Layout g G recOf rlvls)
+    (hX : ∀ t is, A.X t is = rX M φ g ps t is) {xs : List V}
+    (hσ : ∀ l, l < g.nP → setFs σ₀ 0 xs l = setFs σ₀ 0 ps l)
+    {s : Nat} {key : ConLeche.ClassKey} (hs : g.slots[s]? = some (.motive key)) :
+    eval M φ (setFs σ₀ 0 xs) ρ₀ (g.pre.getD (g.nP + s) default) =
+      (readPres M φ g ps G A).motTy (Level.eval φ g.elim) (ClassGen.motiveCount g.slots s) := by
+  obtain ⟨T, hT, hpre⟩ := ConLeche.ClassGen.prefixBinders_motive L.hg hs
+  have hc : ClassGen.motiveCount g.slots s < g.cls.length := L.hK ▸ L.slotM s key hs
+  obtain ⟨ty, hty, he⟩ := eval_motiveTy (M := M) (φ := φ) L.hg hc (Nat.le_add_right _ _) hT
+    (setFs σ₀ 0 xs) ρ₀
+  obtain ⟨hcl, hb⟩ := clsTy_scoped L.hg hc hty
+  rw [List.getD_eq_getElem?_getD, hpre, Option.getD_some, he]
+  unfold Pres.motTy Pres.motTele
+  rw [piTele_append]
+  simp only [readPres, hcl, evalTele_congr_σ hσ _ ρ₀ hb]
+  refine piTele_congr _ fun is _ => ?_
+  rw [piTele_cons, hX]
+  unfold rX
+  rw [List.map_congr_left fun a ha => eval_congr_σ hσ ρ₀
+    ((L.hg.ds _ a ha).1.fvarsBelow)]
+  rfl
+
+
+/-- **A minor slot's domain is the presentation's minor type**, at a prefix spine whose motive
+slots hold `Fv`. -/
+theorem eval_minSlot (L : Layout g G recOf rlvls) (hps : ps.length = g.nP) {xs : List V}
+    (hxl : xs.length = g.pre.length) (htake : xs.take g.nP = ps) {Fv : Nat → V}
+    (hFv : ∀ t, t < G.K → xs.getD (genMotPos g t) empty = Fv t)
+    {s cls : Nat} {C : Name} {ihs : List (Nat × Nat)}
+    (hs : g.slots[s]? = some (.minor cls C ihs)) {j : Nat} (hj : j < G.nC cls)
+    (hC : (ctorAt g cls j).cv.name = C) :
+    eval M φ (setFs σ₀ 0 xs) ρ₀ (g.pre.getD (g.nP + s) default) =
+      (readPres M φ g ps G A).minTy Fv cls j := by
+  have hpl := (ConLeche.ClassGen.prefixBinders_scoped L.hg L.hg.pre).1
+  have hcls := (L.slotm s cls C ihs hs).1
+  have hcs := L.lt_slots hcls
+  have hfind := L.find cls hcls j hj
+  rw [hC] at hfind
+  obtain ⟨rhs, hrule⟩ := L.rule cls hcls j hj
+  obtain ⟨-, fvs, res, -, -, -, -, hop, -⟩ := classGenRule_spec hrule
+  have hx := L.ctorAt_mem hcls hj
+  have hrt : ∀ q ∈ (ctorAt g cls j).recs, genClsOf (idRd g) (genRecIdx (idRd g) q.2.1) = q.2.1 :=
+    fun q hq => by
+      have := L.lt_slots (L.rec_lt hcls hj hq)
+      rw [genRecIdx_idRd this, genClsOf_idRd this]
+  have hxe : genCtorAt g (idRd g) cls j = ctorAt g cls j := rfl
+  rw [eval_minorSlot L.hg hs hxe hx hC hfind hrule hrt hop hxl]
+  have hσ : ∀ l, l < g.nP → setFs σ₀ 0 xs l = setFs σ₀ 0 ps l := by
+    rw [← htake]; exact setFs_take_agree (by simp [hxl]; omega)
+  have hag : ∀ fs : List V, AgreeOff g.nP g.pre.length (setFs σ₀ 0 (xs ++ fs))
+      (setFs σ₀ 0 (xs0 g ps ++ fs)) := fun fs =>
+    agreeOff_spine fs (by omega) hxl (xs0_length hps hpl) (htake.trans (xs0_take hps).symm)
+  unfold Pres.minTy Pres.ihTys
+  simp only [readPres]
+  rw [evalTele_congr_σ hσ _ ρ₀ (L.hg.tyD cls _ hx).1.fvarsBelow]
+  refine piTele_congr _ fun fs _ => ?_
+  have hx' : genCtorAt g (idRd g) cls j ∈ g.ctors.getD (genClsOf (idRd g) cls) [] := by
+    rw [genClsOf_idRd hcs]; exact hx
+  rw [genIhd_congr_xs L.hg hx' (hag fs)]
+  have hmap : (genIhd M φ g (idRd g) (xs0 g ps) cls j fs).map (fun q => piTele q.tele fun bs =>
+        appList (xs.getD (genMotPos g (genClsOf (idRd g) q.t)) empty) (q.is bs ++ [q.x bs])) =
+      (genIhd M φ g (idRd g) (xs0 g ps) cls j fs).map (fun q => piTele q.tele fun bs =>
+        appList (Fv q.t) (q.is bs ++ [q.x bs])) := by
+    refine List.map_congr_left fun q hq => ?_
+    obtain ⟨h1, h2⟩ := L.ihd_t hcls hj hq
+    rw [h2, hFv _ h1]
+  rw [hmap]
+  refine piTele_congr _ fun hv _ => ?_
+  have hres : ctorRes g (ctorAt g cls j) = res := by unfold ctorRes; rw [hop]; rfl
+  have hresA : Avoid g.nP g.pre.length res :=
+    (Avoid.openPisAtFvars _ hop (Nat.le_refl _)
+      (Avoid.of_fvarsBelow (L.hg.tyD cls _ hx).1.fvarsBelow)).2
+  rw [hFv cls hcls, hres, List.map_congr_left fun a ha => eval_congr_avoid (M := M) (φ := φ)
+    (hag fs) ρ₀ (Avoid.getAppArgs res hresA a (List.mem_of_mem_drop ha))]
+  rw [appList_append (M _ _), List.map_congr_left fun a ha => eval_congr_σ (M := M) (φ := φ) hσ ρ₀
+    ((L.hg.ds _ a ha).1.fvarsBelow)]
+
+
+/-- **The prefix spine fits the generated prefix**: the parameters fit theirs, each motive
+value lies in its motive type, each minor value in its minor type. -/
+theorem prefixOf_fits (L : Layout g G recOf rlvls) (hps : ps.length = g.nP)
+    (hpar : ∀ k, k < g.nP → ps.getD k empty ∈ˢ eval M φ (setFs σ₀ 0 ps) ρ₀ (g.pre.getD k default))
+    (hX : ∀ t is, A.X t is = rX M φ g ps t is) {Fv : Nat → V} {mv : Nat → Nat → V}
+    (hFv : ∀ t, t < G.K → Fv t ∈ˢ (readPres M φ g ps G A).motTy (Level.eval φ g.elim) t)
+    (hmv : ∀ t j, t < G.K → j < G.nC t → mv t j ∈ˢ (readPres M φ g ps G A).minTy Fv t j) :
+    FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) (prefixOf g ps Fv mv) := by
+  obtain ⟨hpl, hpre⟩ := ConLeche.ClassGen.prefixBinders_scoped L.hg L.hg.pre
+  have hxl := prefixOf_length (Fv := Fv) (mv := mv) hps hpl
+  have htake := prefixOf_take (g := g) (Fv := Fv) (mv := mv) hps
+  have hσ : ∀ l, l < g.nP → setFs σ₀ 0 (prefixOf g ps Fv mv) l = setFs σ₀ 0 ps l := by
+    have := setFs_take_agree (σ := σ₀) (xs := prefixOf g ps Fv mv) (n := g.nP)
+      (by rw [htake, hps])
+    exact fun l hl => (this l hl).trans (by rw [htake])
+  refine fitsS_openTele_of_mem ρ₀ g.pre (fun k b hb => by
+      rw [Nat.zero_add]; exact (hpre k b hb).1.fvarsBelow) hxl fun k a b ha hb => ?_
+  have hae : a = (prefixOf g ps Fv mv).getD k empty := by
+    simp [List.getD_eq_getElem?_getD, ha]
+  have hbe : b = g.pre.getD k default := by simp [List.getD_eq_getElem?_getD, hb]
+  have hkl : k < g.pre.length := (List.getElem?_eq_some_iff.mp hb).1
+  subst hae hbe
+  rcases Nat.lt_or_ge k g.nP with hk | hk
+  · rw [eval_congr_σ hσ ρ₀ (Expr.fvarsBelow_mono (by omega) (hpre k _ hb).1.fvarsBelow)]
+    have : (prefixOf g ps Fv mv).getD k empty = ps.getD k empty := by
+      rw [prefixOf, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+        List.getElem?_append_left (by omega)]
+    rw [this]; exact hpar k hk
+  · obtain ⟨s, rfl⟩ : ∃ s, k = g.nP + s := ⟨k - g.nP, by omega⟩
+    have hsl : s < g.slots.length := by omega
+    have hFv' : ∀ t, t < G.K → (prefixOf g ps Fv mv).getD (genMotPos g t) empty = Fv t :=
+      fun t ht => prefixOf_mot L hps ht
+    rw [prefixOf_slot hps hsl, slotVal]
+    cases hk : g.slots[s]? with
+    | none => exact absurd hk (by simp [hsl])
+    | some sl =>
+      have hsd : g.slots.getD s default = sl := by simp [List.getD_eq_getElem?_getD, hk]
+      rw [hsd]
+      cases sl with
+      | motive key =>
+        rw [eval_motSlot L hX hσ hk]
+        exact hFv _ (L.slotM s key hk)
+      | minor cls C ihs =>
+        obtain ⟨hcls, j, hj, hC⟩ := L.slotm s cls C ihs hk
+        rw [eval_minSlot L hps hxl htake hFv' hk hj hC, ← hC]
+        dsimp only
+        rw [L.idx cls hcls j hj]
+        exact hmv cls j hcls hj
+
+
+/-- **The generated recursor's typing, on values**: a member of the generated type at class
+`t`, applied to a fitting prefix spine, indices fitting the class's index telescope and a
+member of the carrier there, lies in the prefix's motive at them. -/
+theorem rec_typing (L : Layout g G recOf rlvls)
+    (hX : ∀ t is, A.X t is = rX M φ g ps t is) {t : Nat} (ht : t < G.K) {T : Expr}
+    (hT : ConLeche.classGenRecTy g t = some T) {Rv : V} (hR : Rv ∈ˢ eval M φ σ₀ ρ₀ T)
+    {xs : List V} (hxs : FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs) (htake : xs.take g.nP = ps)
+    {is : List V} {x : V} (his : FitsS ((readPres M φ g ps G A).IT t) is) (hx : x ∈ˢ A.X t is) :
+    appList Rv (xs ++ is ++ [x]) ∈ˢ appList (xs.getD (genMotPos g t) empty) (is ++ [x]) := by
+  have hpl := (ConLeche.ClassGen.prefixBinders_scoped L.hg L.hg.pre).1
+  have hxl : xs.length = g.pre.length := by simpa using hxs.length_eq
+  have hσ : ∀ l, l < g.nP → setFs σ₀ 0 xs l = setFs σ₀ 0 ps l := by
+    rw [← htake]; exact setFs_take_agree (by simp [hxl]; omega)
+  have htc : t < g.cls.length := L.hK ▸ ht
+  obtain ⟨s, hs⟩ := L.mot t ht
+  have hsl : s < g.slots.length := ClassRead.motiveSlot_lt hs
+  have hmot : g.nP + (ClassRead.motiveSlot ⟨g.slots, []⟩ t).getD 0 < g.pre.length := by
+    rw [hs, Option.getD_some]; omega
+  obtain ⟨ifs, maj, hmaj, hlen, hsome, hheq, hbody⟩ :=
+    evalTele_classGenRecTy (M := M) (φ := φ) L.hg hT hmot σ₀ ρ₀
+  rw [eval_piTele _ ρ₀ hsome] at hR
+  obtain ⟨ty, hty, -, hl, hheqI, hmajv⟩ := eval_classMajor (M := M) (φ := φ) L.hg htc
+    (by omega) hmaj (setFs σ₀ 0 xs) ρ₀
+  obtain ⟨hcl, hb⟩ := clsTy_scoped L.hg htc hty
+  have hisl : is.length = ifs.length := by
+    have := his.length_eq; simp only [readPres] at this; omega
+  have hfit : FitsS (openTele M φ ρ₀ σ₀ 0 (g.pre ++ ifs.map g.binder ++ [maj]))
+      (xs ++ is ++ [x]) := by
+    rw [FitsS_openTele_append ρ₀ _ _ σ₀ 0 (by simp [hxl, hisl]),
+      FitsS_openTele_append ρ₀ _ _ σ₀ 0 hxl]
+    refine ⟨⟨hxs, ?_⟩, ?_⟩
+    · rw [Nat.zero_add, FitsS_of_heq (by simp [hl]) hheqI]
+      simp only [readPres, hcl] at his
+      rwa [evalTele_congr_σ hσ _ ρ₀ hb]
+    · simp only [openTele, FitsS_cons, FitsS_nil_nil, and_true]
+      rw [setFs_append, Nat.zero_add, hxl, hmajv is (by omega),
+        List.map_congr_left fun a ha => eval_congr_σ (M := M) (φ := φ) hσ ρ₀
+          ((L.hg.ds _ a ha).1.fvarsBelow)]
+      rw [hX] at hx; exact hx
+  rw [piTele_of_heq (by simp [hlen]; omega) hheq] at hR
+  have hm := appList_mem _ hR hfit
+  rw [hbody _ (by simp [hxl, hisl, hlen]; omega)] at hm
+  have h1 : (xs ++ is ++ [x]).getD (g.nP + (ClassRead.motiveSlot ⟨g.slots, []⟩ t).getD 0) empty
+      = xs.getD (genMotPos g t) empty := by
+    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.append_assoc,
+      List.getElem?_append_left (by omega)]; rfl
+  have h2 : (xs ++ is ++ [x]).drop g.pre.length = is ++ [x] := by
+    rw [List.append_assoc, List.drop_left' hxl]
+  rwa [h1, h2] at hm
+
+
+/-- **The generated recursors present an eliminator** (`Pres.Elim` at the elimination level):
+from recursor values `Rv t` in the generated types, whose rule calls (`recOf`) are those values,
+and the generated rules' equations on values (`hι`: the recursor at a constructor application
+is the generated rule's value), at parameters `ps` fitting theirs. -/
+theorem readElim (L : Layout g G recOf rlvls) (hps : ps.length = g.nP)
+    (hpar : ∀ k, k < g.nP → ps.getD k empty ∈ˢ eval M φ (setFs σ₀ 0 ps) ρ₀ (g.pre.getD k default))
+    (hX : ∀ t is, A.X t is = rX M φ g ps t is) (Rv : Nat → V)
+    (hR : ∀ t, t < G.K → ∃ T, ConLeche.classGenRecTy g t = some T ∧ Rv t ∈ˢ eval M φ σ₀ ρ₀ T)
+    (hN : ∀ t r, recOf t = some r → M r (rlvls.map (Level.eval φ)) = Rv (genRecIdx (idRd g) t))
+    (hι : ∀ t j, t < G.K → j < G.nC t → ∀ rhs,
+      classGenRule g recOf rlvls t (ctorAt g t j) = some rhs → ∀ xs fs,
+      FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs → xs.take g.nP = ps →
+      FitsS (evalTele M φ (setFs σ₀ 0 xs) (ctorAt g t j).nF ρ₀ (ctorAt g t j).tyD) fs →
+      appList (Rv t) (xs ++ (((ctorRes g (ctorAt g t j)).getAppArgs.drop
+            (g.cls.getD t default).nPc).map (eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀) ++
+          [appList (M (ctorAt g t j).cv.name ((g.cls.getD t default).lvls.map (Level.eval φ)))
+            ((g.cls.getD t default).ds.map (eval M φ (setFs σ₀ 0 xs) ρ₀) ++ fs)])) =
+        appList (eval M φ σ₀ ρ₀ rhs) (xs ++ fs)) :
+    (readPres M φ g ps G A).Elim (Level.eval φ g.elim) := by
+  have hpl := (ConLeche.ClassGen.prefixBinders_scoped L.hg L.hg.pre).1
+  intro Fv mv hFv hmv
+  have hxs := prefixOf_fits L hps hpar hX hFv hmv
+  have hxl := prefixOf_length (Fv := Fv) (mv := mv) hps hpl
+  have htake := prefixOf_take (g := g) (Fv := Fv) (mv := mv) hps
+  have hmotv : ∀ t, t < G.K → (prefixOf g ps Fv mv).getD (genMotPos g t) empty = Fv t :=
+    fun t ht => prefixOf_mot L hps ht
+  have hminv : ∀ t j, t < G.K → j < G.nC t →
+      (prefixOf g ps Fv mv).getD (g.nP + genMinorSlot g (idRd g) t j) empty = mv t j :=
+    fun t j ht hj => prefixOf_minor L hps ht hj
+  generalize prefixOf g ps Fv mv = xs at hxs hxl htake hmotv hminv
+  have hσ : ∀ l, l < g.nP → setFs σ₀ 0 xs l = setFs σ₀ 0 ps l := by
+    rw [← htake]; exact setFs_take_agree (by simp [hxl]; omega)
+  have hag : ∀ fs : List V, AgreeOff g.nP g.pre.length (setFs σ₀ 0 (xs ++ fs))
+      (setFs σ₀ 0 (xs0 g ps ++ fs)) := fun fs =>
+    agreeOff_spine fs (by omega) hxl (xs0_length hps hpl) (htake.trans (xs0_take hps).symm)
+  refine ⟨fun t => appList (Rv t) xs, fun c hc is x his hx => ?_, fun c j fs hc hj hfs => ?_⟩
+  · obtain ⟨T, hT, hRT⟩ := hR c hc
+    have := rec_typing L hX hc hT hRT hxs htake his hx
+    rwa [hmotv c hc, List.append_assoc, appList_append] at this
+  · obtain ⟨rhs, hrule⟩ := L.rule c hc j hj
+    have hcs := L.lt_slots hc
+    have hx := L.ctorAt_mem hc hj
+    simp only [readPres] at hfs
+    have hfs' : FitsS (evalTele M φ (setFs σ₀ 0 xs) (ctorAt g c j).nF ρ₀ (ctorAt g c j).tyD) fs := by
+      rwa [evalTele_congr_σ hσ _ ρ₀ (L.hg.tyD c _ hx).1.fvarsBelow]
+    have hresA : Avoid g.nP g.pre.length (ctorRes g (ctorAt g c j)) := by
+      obtain ⟨-, fvs, res, -, -, -, -, hop, -⟩ := classGenRule_spec hrule
+      have : ctorRes g (ctorAt g c j) = res := by unfold ctorRes; rw [hop]; rfl
+      rw [this]
+      exact (Avoid.openPisAtFvars _ hop (Nat.le_refl _)
+        (Avoid.of_fvarsBelow (L.hg.tyD c _ hx).1.fvarsBelow)).2
+    unfold Pres.ihLams
+    simp only [readPres]
+    rw [← appList_append, List.map_congr_left fun a ha => eval_congr_avoid (M := M) (φ := φ)
+      (fun l hl => (hag fs l hl).symm) ρ₀ (Avoid.getAppArgs _ hresA a (List.mem_of_mem_drop ha)),
+      ← appList_append (M _ _), ← List.map_congr_left fun a ha => eval_congr_σ (M := M) (φ := φ)
+        hσ ρ₀ ((L.hg.ds _ a ha).1.fvarsBelow),
+      hι c j hc hj rhs hrule xs fs hxs htake hfs']
+    have hx' : genCtorAt g (idRd g) c j ∈ g.ctors.getD (genClsOf (idRd g) c) [] := by
+      rw [genClsOf_idRd hcs]; exact hx
+    have hrule' : classGenRule g recOf rlvls (genClsOf (idRd g) c) (genCtorAt g (idRd g) c j) =
+        some rhs := by rw [genClsOf_idRd hcs]; exact hrule
+    rw [appList_classGenRule L.hg hx' hrule' Rv hN hxs hfs', hminv c j hc hj,
+      genIhd_congr_xs L.hg hx' (hag fs)]
+    congr 2
+    refine List.map_congr_left fun q _ => ?_
+    congr 1; funext bs
+    rw [← appList_append, List.append_assoc]
+
+end Slots
+
 end ConLeche.Unique
