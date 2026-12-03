@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Semantics.EvalClose
-public import ConLeche.Kernel.Inductives.GenRec
+import ConLeche.Kernel.Inductives.GenRec
 
 public section
 

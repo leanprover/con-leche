@@ -127949,3 +127949,76 @@ two; its Expr-free half done.  `Unique/Pres.lean` (341 lines, sorry-free, no `Ex
 Lines so far: 1744 (Core 264, Extend 210, RecTy 198, Bare 201, View 132, Run 211, Input 187,
 Pres 341).  Gates at 0457f6bd1: `lake build ConLecheUnique` 0, warning-free;
 `tests/layering.sh` 0; `tests/shake.sh` 0.
+
+**Milestone 5 (2026-12-03): the generated prefix presents an eliminator (`readElim`).**  Handover
+item 3b done, sorry-free, no existing module edited (only `@[expose]` on `Pres`'s own
+definitions).  Classes are numbered as the generator numbers them; the reading uses the
+`ClassRead` that gives every class its own recursor (`idRd g`, so `genIhd`'s callee is the
+class itself).
+
+* `Avoid.lean` (202) — `Avoid lo hi e` (no reachable `fvar` in `[lo, hi)`), kept by
+  `instantiate1`, `getAppArgs`, `mkAppN`, opening past `hi`, `targetPiDomsWith`, `ihParts`;
+  `eval_congr_avoid`/`openTele_congr_avoid` at valuations that `AgreeOff` the range.  Used with
+  the range = the prefix's slots: what a constructor's presentation reads never reads a slot.
+* `Read.lean` (273) — `openTele_nd` (a telescope of pieces scoped below its opening is
+  `ndTele`), `fitsS_openTele_of_mem` (converse of `FitsS_openTele_mem`), `genIhd_congr_xs`
+  (`genIhd` reads no slot), `eval_minorSlot` (a minor slot's domain on values, `genMinor_mem`
+  as an equality).
+* `ReadPres.lean` (570) — `readPres M φ g ps G A : Pres G A` (index telescopes and field
+  telescopes as `evalTele` at the parameters, result indices and `ih` data at the filler spine
+  `xs0`), `rX` (the carriers), `Layout g G recOf rlvls` (the run's layout facts, to be
+  discharged: classes = `g.cls`, each with a motive slot, every slot a class's, constructors
+  found by name (`findIdx`/`find?`), every constructor with a minor slot and a generated rule),
+  `prefixOf` (the prefix spine of motives/minors), `eval_motSlot`/`eval_minSlot` (each slot's
+  domain IS `Pres.motTy`/`Pres.minTy`), `prefixOf_fits`, `rec_typing`, and
+
+      theorem readElim (L : Layout g G recOf rlvls) (hps : ps.length = g.nP) (hpar : …params fit…)
+          (hX : ∀ t is, A.X t is = rX M φ g ps t is) (Rv : Nat → V)
+          (hR : ∀ t < G.K, ∃ T, classGenRecTy g t = some T ∧ Rv t ∈ˢ eval M φ σ₀ ρ₀ T)
+          (hN : ∀ t r, recOf t = some r → M r (rlvls.map (Level.eval φ)) = Rv (genRecIdx (idRd g) t))
+          (hι : …the recursor at `xs ++ res ++ [C ds fs]` is the generated rule at `xs ++ fs`,
+                for every `xs` fitting `g.pre` with `xs.take nP = ps` and `fs` fitting the
+                declared fields…) :
+          (readPres M φ g ps G A).Elim (Level.eval φ g.elim)
+
+**Finding (resolves an apparent gap in handover item 4).**  `RuleHolds` quantifies over the
+STREAM type's binders (`iotaFrame`'s `pre` ++ the minor's `fieldDoms`), and `RunView.reads` gives
+only `⟦stream type⟧ = ⟦generated type⟧` as whole values (`classRecTyCheck`, one `isDefEq`); a
+whole-value equality of two function spaces does not give their telescopes (an empty domain or a
+`Prop` codomain collapses them), and there is no Π-injectivity lemma for `isDefEqCore`.  Not
+needed: the comparison stage `streamRecCompare` (inside `v.hS`) compares the stream type with
+the generated one BINDER-WISE (`recTyCheck … (rc.mI + 1)`, unless syntactically equal), and
+`storedTy_sem` (`StoredRecs.lean:248`, generic in the environment model) reads that as
+`TeleEq` of the two `evalTele … (mI + 1)` and equal bodies on the fits, at the bare
+environment's model `mB` (built in `streamRhs_agree`).
+
+**Handover map, updated (next, in order).**
+
+4. *`hι` and `hR` of `readElim` from the run* (new `Unique/Iota.lean`, est. 0.6–1 k):
+   a. refactor `streamRhs_agree` (`Run.lean`): split off its prologue as a lemma returning
+      `mB`, `OffBase`, `AgreeOn envB mB.M M'`; add `streamTy_agree`: `streamRecCompare_inv`
+      (`StreamRecsInv.lean:198`) → equal, or `recTyCheck` → `storedTy_sem mB` → `TeleEq` and
+      body equality at `mI + 1`, moved to `M'` by `evalTele_congr_M`/`eval_congr_M`
+      (`constsResolve` at `envB`: `recTyCheck_inv`, `hfacts`);
+   b. the generated type's first `rP` binders are `openTele … g.pre` (`evalTele_classGenRecTy`,
+      HEq), so a spine fitting `g.pre` (`prefixOf_fits`) fits the stream type's `pre`;
+   c. `blockReadsOk` (after the run: the fold walk exposes it) → `ruleReadsB_inv`: the stream's
+      `iotaPartsOf` = the constructor-read `iotaPartsAt` (idx, us, params) and field domains up
+      to `lvlEq`/`annEq`; `fits_rule_transfer` (`IsModelBridge`, generic in `M`; check
+      `annEq_mem`'s premise at `M'`) for the converse of the field fits;
+      `forallBinders_of_fits`' use as in `iotaEqOf_holds` read backwards (instantiate the
+      `ForallBinders` at the spine);
+   d. the lhs values: `iotaPartsAt`'s `idx`/`params` at the spine are `readPres`'s `resv`/`cv`
+      (both from the constructor's declared type), the rhs by `RunView.reads`' rule equality;
+   e. `hR` from `RunView.reads`' type equality and `RunView.inputs`' membership; `hN` from
+      `classRecOf rd.recCls cvGs` (the recursor of class `t` is the one with
+      `rd.recCls[r] = t`; `genRecIdx (idRd g) t = t`), the `Layout` facts from `ClassGenScoped`
+      (`R.hpre` + the scoping lemmas), `classGenRule_spec` (`genSlotOf` gives `minS`, so
+      `Layout.minS` can be dropped), the names' distinctness (`v.hndC`) for `idx`/`find`.
+5. Typing lemma ⟹ `Pres.Faithful` (unchanged), 6. `Core.iso` with `Pres.elimAt` on both sides
+   (`readElim` at `M := m.M` and at `M := M'`: the same `G`), then the rest of the order.
+
+Lines so far: 2794 (Core 264, Extend 210, RecTy 198, Bare 201, View 132, Run 216, Input 187,
+Pres 341, Avoid 202, Read 273, ReadPres 570).  Gates at this milestone: `lake build` 0 and
+`lake test` 0, both warning-free; `tests/layering.sh` 0; `tests/shake.sh` 0 (`Avoid`'s import of
+`Kernel/Inductives/GenRec` demoted).  `tests/arena.sh` not run (no checker code changed).
