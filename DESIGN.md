@@ -127392,7 +127392,7 @@ overview and whitepaper link gates, quote gate, fragment gate, challenge all OK.
 measurement: the checker lost one O(prefix) `piResult` read per rule and nothing else.
 
 
-## TASK #643 — uniqueness of an accepted block's interpretation: stopped on three counterexamples (2026-12-02, agent/643-unique; base master f619b3939)
+## TASK #643 — uniqueness of an accepted block's interpretation: stopped on four counterexamples (2026-12-02, agent/643-unique; base master f619b3939)
 
 **Goal (as briefed).**  If the checker accepts `ds` with `.indDecl block _ ∈ ds`, and `m`, `m'`
 are both models of `constantsOf ds` that agree at every name outside the block, then `m` and
@@ -127471,4 +127471,62 @@ model, or `ModelOf` pins a structure constructor's value to its pair chain (the 
 model satisfies it), which removes this counterexample but still leaves defeq soundness in an
 arbitrary model to prove; (c) restrict the theorem to inputs whose block constants are free of
 `.proj` and of δ-paths to it — not readable.  Lane stopped.
+
+**Ruling (maintainer, 2026-12-03): "expecting EnvModel to begin with is reasonable".**  #644
+landed (`RuleHolds` is set equality, no `Eq`).  New route: hypothesis an `EnvModel` (the
+constructed model `m`); `m'` agrees with `m` off the block's names and satisfies the block's
+`ModelOf` clauses; extend the pre-block `EnvModel` by the formers and constructors valued by
+`m'`, read the stream recursor through `defeq_sound` there, then the back-and-forth.  Spike
+first.
+
+**Spike (2026-12-03), by reading the proofs, nothing compiled.**
+
+1. *The extension by `m'`'s formers and constructors exists in the proofs already, generic in
+   the leaves.*  `blockFormers_leaves` (`Model/Inductives/BlockFormers.lean`) conses the `k`
+   formers with ANY leaves `L` given `L c vals ∈ ⟦declared former type⟧` at the pre-block
+   model (the dummy pass uses it); `consCtors` (`Model/Inductives/BlockInstall.lean`) conses
+   fresh constructors with any leaves given their rows at the formers' model and the point off
+   the level count; the row's grading comes from `checkedType_sortRow mF …`, generic in the
+   formers' model (the constructor's type was inferred there).  So `const_ty`, `ctor_arity`
+   (normalise `m'` to `pt` off the count) and the laws (all carried by the two lemmas) are
+   available.  Premises to meet: the pre-block model's `OffBase`/`LfpCover` (the run's
+   invariant), no reserved basis name in the block (`hresM`/`hresC`: the basis blocks need a
+   separate argument), the formers' level parameters shared (`hlps`).
+2. *The stream recursor's TYPE is compared at the constructors' environment*
+   (`classRecTyCheck`, inside `genRecCheck` at `consBlockCtors … env₁`, no recursor stored), so
+   `defeq_sound` at the extension gives `⟦stream type⟧_{m'} = ⟦generated type⟧_{m'}`
+   (`fitsS_evalTele_iff_of_defeq` and the claims, as `storedTy_sem` does at `envG`).  The
+   generated type is graded at any model of that environment (`classConstOk_wdTy_agree`).
+3. *The stream's RULES are compared at `envG = consBlockRecsT p 0 out env₂`*
+   (`streamRecsCheck` → `ruleAgree`), where the generated recursors are stored WITH their
+   rules.  Reading that comparison at `m'` needs an `EnvModel` of `envG` valued by `m'`, whose
+   `RecRules` law for the block's recursors is the generated ι equations at `m'` — the
+   conclusion we want.  Circular, and not only in the proof: fixture `corner_rule_selfref`
+   (exit 0) states `Color`'s rules as `fun motive r b => Color.rec motive r b Color.r` (and
+   `… Color.b`); ι at `envG` turns each into the generated one, so the checker accepts, but
+   `RuleHolds` then reads `Color.rec motive r b Color.r = Color.rec motive r b Color.r`, a
+   tautology, and `m'` collapsing `Color` to one element (`Color.rec'` any member of its type,
+   inhabited) is a model of the block next to the constructed `EnvModel`.  The route's
+   statement is false as it stands.
+4. *The installer's readings of the generated recursor are not generic in the carrier.*  The
+   Gen lane reads the generated type through the class data `TgtCls`, whose datum is a recorded
+   lfp clause (`TgtCls.dec_of_declared`: the constructor application IS the injection into the
+   carrier; `GenFam` builds `RecFam` over the lfp); the syntactic halves (`genMinor_syn`,
+   `genIh_close`, `wdOpen_*`, `ClassGen.minorTy_depth`) are reusable, the semantic halves
+   must be redone for an arbitrary carrier.
+
+**Proposed fix for (3), a checker change (ruling needed):** compare the stream's rules
+(`ruleAgree`) at the constructors' environment with the generated recursors consed WITHOUT
+rules (the environment `classFeR` already builds to type the generated rules).  Official does
+not read the stream's rules at all (it regenerates them), and its own export is the generated
+λ-term, which needs no ι to match, so nothing official emits is lost; `corner_rule_selfref`
+then rejects.  In the proof the rule-less recursor needs only `const_ty` at `m'` (from (2)), so
+`defeq_sound` reads `⟦stream rhs⟧_{m'} = ⟦generated rhs⟧_{m'}` with no circle.  The existing
+`storedRhs_sem` is generic in the environment model, so the canonical install's proof moves
+with the environment.
+
+**Size estimate after the fix**, non-indexed non-mutual non-nested `Type` block first: the
+extension and the two readings ≈ 1.5–2.5 k lines; the abstract back-and-forth ≈ 1 k; the
+general case (indexed, mutual, nested auxiliary classes, `Prop` fibres, basis blocks) by
+redoing the Gen lane's semantic class reading for an arbitrary carrier ≈ 8–15 k more.
 ||||||| f619b3939

@@ -1527,6 +1527,18 @@
 # and the recursor's clause and rules hold vacuously at every nonempty
 # `α`: the counterexample to uniqueness for an arbitrary model.
 0 corner_rec_proj_param.ndjson
+#
+# corner_rule_selfref (task #643): the tutorial's `Color` with the stream's
+# rules' right-hand sides `fun motive r b => Color.rec motive r b Color.r`
+# (and `… Color.b`) instead of `fun motive r b => r` (and `b`).  The
+# stream's rules are compared with the generated ones by `isDefEq` at the
+# environment holding the generated recursors WITH their rules, where ι
+# turns each into the generated one: it ACCEPTS (0).  Read by `RuleHolds`,
+# each rule says `Color.rec motive r b Color.r = Color.rec motive r b
+# Color.r`, so a model collapsing `Color` to one element is a model of the
+# block: the counterexample to uniqueness even next to an environment model.
+# Target: open (ruling on where the rules are compared).
+0 corner_rule_selfref.ndjson
 0 corner_small_elim_type.ndjson
 0 corner_small_elim_sort_u.ndjson
 # ind_redundant_fields: the tutorial's `TwoBool`, unedited — the
