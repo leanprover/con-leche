@@ -41,7 +41,7 @@ universe u
 variable {V : Type u} [SetTheory V]
 
 /-- The non-dependent telescope of a list of domains. -/
-def ndTele : (l : List V) → TeleS V l.length
+@[expose] def ndTele : (l : List V) → TeleS V l.length
   | [] => .nil
   | A :: l => .cons A fun _ => ndTele l
 
