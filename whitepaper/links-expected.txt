@@ -32,9 +32,9 @@
     34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
     35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/IsModel.lean#L217-L218
-   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   218      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L227-L228
+   227  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   228      (C : ConstantInfo → Prop) : Prop :=
 
 == ConLeche/MainTheorem.lean#L109-L120
    109  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
@@ -7641,16 +7641,16 @@
     48      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
     49        InferClaim env m.M φ :=
 
-== ConLeche/IsModel.lean#L217-L218
-   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   218      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L227-L228
+   227  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   228      (C : ConstantInfo → Prop) : Prop :=
 
 == ConLeche/IsModel.lean#L130-L131
    130  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
    131      (BVarIdx → V) → Expr → V
 
-== ConLeche/Kernel/Inductives/IotaEq.lean#L119
-   119  def iotaEqOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option Expr := do
+== ConLeche/Kernel/Inductives/IotaEq.lean#L108
+   108  def iotaEqOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option IotaEqn := do
 
 == ConLeche/Model/Env/EnvModel.lean#L68-L87
     68  structure EnvModel (env : Env) where
@@ -7674,12 +7674,9 @@
     86        M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
     87          WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
 
-== ConLeche/Model/IsModelBridge.lean#L345-L349
-   345  /-- **The bridge**: at an environment model valued as the base off the stored names, every
-   346  stored record holds (`RecordsStored`): the input has a model. -/
-   347  theorem isModel_of_envModel {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
-   348      (hoff : OffBase env m.M) (hrec : RecordsStored R env) : IsModel V m.M R :=
-   349    isModel_of_envModelS_eqReads m (eqReads_of_offBase m hoff) hrec
+== ConLeche/Model/IsModelBridge.lean#L255-L256
+   255  theorem isModel_of_envModelS {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
+   256      (hrec : RecordsStored R env) : IsModel V m.M R := by
 
 == ConLeche/Cached/CoreC.lean#L8-L11
      8  # The cached checker core
@@ -7726,14 +7723,14 @@
    278  theorem modular : ∀ k, (∀ i < k, dev.Valid i) →
    279      ∃ m : (i : Nat) → i < k → S.Mod (dev.own i), dev.Compatible k m
 
-== ConLeche/Model/Modular/IsModel.lean#L67-L73
-    67  theorem modular_isModel (V : Type w) [SetTheory V]
-    68      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    69      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    70      ∃ model : Nat → Name → List Nat → V,
-    71        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    72        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    73          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L65-L71
+    65  theorem modular_isModel (V : Type w) [SetTheory V]
+    66      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    67      (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    68      ∃ model : Nat → Name → List Nat → V,
+    69        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    70        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    71          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
 == ConLeche/Verify/Driver/Routes.lean#L346-L347
    346  theorem localOk (j : Nat) : LocalOk pins R.dev j :=

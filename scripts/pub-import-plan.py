@@ -64,6 +64,13 @@ FALLBACK = {
     # lane #8 preservation: ConLeche.Model.Modular.Sees -> ConLeche.Model.Modular.IsModel:
     # Unknown identifier `EnvModel` (`:57`), `OffBase`, `EqReads` (re-exports consumed through it)
     ('ConLeche.Model.Modular.Sees', 'ConLeche.Model.Modular.IsModel'),
+    # task #644: ConLeche.Model.Inductives.GenRuleWire (two imports down) -> GenExtraRows through
+    # GenExtraRowsTU: Unknown identifier `recRuleLevelsS_plain` (`:256`)
+    ('ConLeche.Model.Inductives.GenExtraRowsTU', 'ConLeche.Model.Inductives.GenExtraRows'),
+    # task #644: ConLeche.Verify.Inductives.ClassGenReadFacts's own statements: Unknown
+    # identifier `Expr` (`:28`), `Expr.ErasedEq`, `Level` (re-exported by these two)
+    ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenScope'),
+    ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenSyntax'),
     # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Verify.Inductives.StreamRecsInv: Unknown identifier `ConLeche.streamRecs` (`:618`)
     ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Verify.Inductives.StreamRecsInv'),
     # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Verify.Inductives.PosKeyLeaves: Unknown identifier `ConLeche.NodeLeafOk` (`:81`)

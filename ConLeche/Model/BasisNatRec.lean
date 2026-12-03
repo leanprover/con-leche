@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.BasisStep
 public import ConLeche.Semantics.BasisTypes
 public import ConLeche.Semantics.BasisRules
-import ConLeche.Semantics.BasisTypesEq
 
 public section
 
@@ -232,27 +231,6 @@ theorem natRecTele3At (φ : LevelParam → Nat) (l : Level) :
   rw [teleS, evalTele_instLevels, natRecTele3 hNv hZv hSv]
   simp [Level.substFn]
 
-theorem natRecBodyAt (φ : LevelParam → Nat) (l : Level) (a b c d : V) :
-    bodyS M φ 4 (natRecA.toConstantVal.type.instantiateLevelParams [uN] [l]) [a, b, c, d] =
-      app a d := by
-  rw [bodyS, piBody_instLevels, eval_instLevels]; rfl
-
-/-- The motive's sort in `Nat.rec`'s stored type is `Sort u`. -/
-theorem natRec_motiveLevel (l : Level) {pre idx : List Expr} {rest body : Expr} {u : Level}
-    (hpre : (natRecA.toConstantVal.type.instantiateLevelParams [uN] [l]).stripPis 3 =
-      some (pre, rest))
-    (hbody : rest.stripPis (3 - 3 + 1) = some (idx, body))
-    (hu : ConLeche.motiveLevel? pre (3 - 3) body = some u) (φ : LevelParam → Nat) :
-    Level.eval φ u = Level.eval φ l := by
-  rw [natRecA_type_eq] at hpre
-  simp only [Expr.instantiateLevelParams, Expr.stripPis, Option.map, Option.some.injEq,
-    Prod.mk.injEq] at hpre
-  obtain ⟨rfl, rfl⟩ := hpre
-  simp only [Expr.stripPis, Option.map] at hbody
-  obtain ⟨rfl, rfl⟩ := hbody
-  simp [ConLeche.motiveLevel?, Expr.getAppFn, Expr.piResult] at hu
-  rw [← hu]; simp [Level.subst, Level.subst.go]
-
 /-- A one-element level list. -/
 theorem lvls_one {us : List Level} (h : us.length = 1) : ∃ l, us = [l] := by
   match us, h with
@@ -350,12 +328,8 @@ theorem natRecZeroRow (φ : LevelParam → Nat) :
     rw [hc0]
     rw [natRecTele3At hNv hZv hSv] at hxf
     obtain ⟨a, b, c, rfl, ha, hb, hc⟩ := natRec_fits3.mp hxf
-    refine ⟨?_, fun pre idx rest body u hpre hbody hu => ?_⟩
-    · rw [natRecTele4At hNv hZv hSv]
-      exact natRec_fits4.mpr ⟨a, b, c, natzero, rfl, ha, hb, hc, natzero_mem⟩
-    · rw [List.append_nil, show [a, b, c] ++ [natzero] = [a, b, c, (natzero : V)] from rfl,
-        natRecBodyAt, natRec_motiveLevel l hpre hbody hu]
-      exact natMotive_apply V ha natzero_mem
+    rw [natRecTele4At hNv hZv hSv]
+    exact natRec_fits4.mpr ⟨a, b, c, natzero, rfl, ha, hb, hc, natzero_mem⟩
 
 theorem natSuccA_lps : natSuccA.toConstantVal.levelParams = [] := rfl
 
@@ -460,12 +434,8 @@ theorem natRecSuccRow (φ : LevelParam → Nat) :
     rw [hc1 n hn]
     rw [natRecTele3At hNv hZv hSv] at hxf
     obtain ⟨a, b, c, rfl, ha, hb, hc⟩ := natRec_fits3.mp hxf
-    refine ⟨?_, fun pre idx rest body u hpre hbody hu => ?_⟩
-    · rw [natRecTele4At hNv hZv hSv]
-      exact natRec_fits4.mpr ⟨a, b, c, natsucc n, rfl, ha, hb, hc, natsucc_mem hn⟩
-    · rw [List.append_nil, show [a, b, c] ++ [natsucc n] = [a, b, c, natsucc n] from rfl,
-        natRecBodyAt, natRec_motiveLevel l hpre hbody hu]
-      exact natMotive_apply V ha (natsucc_mem hn)
+    rw [natRecTele4At hNv hZv hSv]
+    exact natRec_fits4.mpr ⟨a, b, c, natsucc n, rfl, ha, hb, hc, natsucc_mem hn⟩
 
 include hZ hS hNv hZv hSv hRv in
 /-- **`Nat.rec`'s rows**, both stored rules, in the shape `EnvModel.consNatRec` asks. -/
