@@ -12,6 +12,9 @@ import ConLeche.Model.Inductives.GenCallKit
 import ConLeche.Model.Inductives.GenRecRules
 import ConLeche.Model.Inductives.GenRecStage
 import ConLeche.Model.BasisRename
+import ConLeche.Model.Inductives.GenRunRows
+import ConLeche.Model.Inductives.BlockCtors
+import ConLeche.Verify.Inductives.PositivityInv
 
 public section
 
@@ -272,5 +275,110 @@ theorem RunView.recVals {env env₂ : Env} {block : List ConstantInfo} {p₀ : B
       simp only at h2; omega
     rw [genRecIdx_idRd hts, assign_map_param hnd hvl]
     unfold recVal; rw [h]
+
+/-! ## The prefix of the generated type -/
+
+/-- **The generated type's first `rP` binders are the prefix's telescope**: `classGenRecTy`'s
+value telescope truncated at the prefix is `openTele` of `g.pre`. -/
+theorem evalTele_classGenRecTy_pre {g : ClassGen} (hg : ConLeche.ClassGenScoped g) {c : Nat}
+    {T : Expr} (h : ConLeche.classGenRecTy g c = some T)
+    (hmot : g.nP + (ClassRead.motiveSlot ⟨g.slots, []⟩ c).getD 0 < g.pre.length)
+    (σ : Nat → V) (ρ : ConLeche.BVarIdx → V) :
+    evalTele M φ σ g.pre.length ρ T = openTele M φ ρ σ 0 g.pre := by
+  obtain ⟨hpl, hpre⟩ := ClassGen.prefixBinders_scoped hg hg.pre
+  obtain ⟨ifs, maj, hmaj, hlen, rfl, -, -⟩ := ConLeche.classGenRecTy_spec hg h
+  obtain ⟨hifs, hmajS⟩ := ClassGen.major_scoped hg (by omega) hmaj
+  have hbs : ∀ (k : Nat) (nd : Expr), (g.pre ++ ifs.map g.binder ++ [maj])[k]? = some nd →
+      ConLeche.ScB (0 + k) nd := by
+    intro k nd hk
+    rw [Nat.zero_add]
+    rcases Nat.lt_or_ge k g.pre.length with h1 | h1
+    · rw [List.append_assoc, List.getElem?_append_left h1] at hk
+      exact hpre k nd hk
+    · rw [List.append_assoc, List.getElem?_append_right h1] at hk
+      rcases Nat.lt_or_ge (k - g.pre.length) ifs.length with h2 | h2
+      · rw [List.getElem?_append_left (by simpa using h2), List.getElem?_map] at hk
+        obtain ⟨ty, hx, hty⟩ := hifs _ _ (List.getElem?_eq_getElem h2)
+        rw [List.getElem?_eq_getElem h2, hx] at hk
+        simp only [Option.map_some, Option.some.injEq] at hk
+        subst hk
+        exact hty.mono (by omega)
+      · rw [List.getElem?_append_right (by simpa using h2)] at hk
+        simp only [List.length_map, List.getElem?_singleton] at hk
+        split at hk
+        · obtain rfl := Option.some.inj hk
+          exact hmajS.mono (by omega)
+        · exact nomatch hk
+  have hbody : ConLeche.ScB (0 + (g.pre ++ ifs.map g.binder ++ [maj]).length)
+      (Expr.mkAppN (g.motVar c) (ifs ++ [.fvar (g.pre.length + ifs.length) maj])) := by
+    refine ConLeche.ScB.mkAppN (ConLeche.ScB.fvar (by simp; omega) (ConLeche.ScB.sort _ _))
+      fun a ha => ?_
+    rcases List.mem_append.mp ha with ha | ha
+    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+      obtain ⟨ty, hx, hty⟩ := hifs k _ (List.getElem?_eq_getElem hk)
+      rw [hx]; exact ConLeche.ScB.fvar (by simp; omega) hty
+    · simp only [List.mem_singleton] at ha
+      subst ha
+      exact ConLeche.ScB.fvar (by simp) hmajS
+  have hok := closeOk_closeTelescope_of_scoped hbs hbody
+  rw [List.append_assoc] at hok ⊢
+  exact evalTele_closeTelescope_prefix ρ hok
+
+/-! ## The member classes -/
+
+/-- **The canonical parameters are the first `nP` free variables.** -/
+theorem RunView.params_fvars {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    (v : RunView env block p₀ env₂) :
+    v.ctx.params.length = v.p₁.nP ∧
+      ∀ i x, v.ctx.params[i]? = some x → ∃ ty, x = Expr.fvar i ty := by
+  obtain ⟨cvTa0, fvsP, rest, -, hop, hctx, -⟩ := ConLeche.blockNestCtx_inv v.hctx
+  obtain ⟨hl, hv⟩ := openPisAtFvars_vars _ hop
+  have hp : v.ctx.params = fvsP := by rw [hctx]; rfl
+  rw [hp]
+  exact ⟨hl, fun i x hx => by simpa using hv i x hx⟩
+
+/-- **The canonical parameters' values at a spine** are its first `nP` entries. -/
+theorem RunView.params_eval {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    (v : RunView env block p₀ env₂) {xs : List V} (hxl : v.p₁.nP ≤ xs.length) (ρ : ConLeche.BVarIdx → V) :
+    (v.ctx.params.take v.p₁.nP).map (eval M φ (setFs σ₀ 0 xs) ρ) = xs.take v.p₁.nP := by
+  obtain ⟨hl, hv⟩ := v.params_fvars
+  rw [List.take_of_length_le (by omega)]
+  refine List.ext_getElem (by simp; omega) fun i h1 h2 => ?_
+  simp only [List.length_map] at h1
+  obtain ⟨ty, hx⟩ := hv i _ (List.getElem?_eq_getElem h1)
+  have hs := setFs_at xs (σ := σ₀) (i := 0) (k := i) (by simp at h2; omega)
+  rw [Nat.zero_add] at hs
+  rw [List.getElem_map, hx, eval_fvar, List.getElem_take, hs, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (by simp at h2; omega)]
+  simp
+
+/-- **A member class, as the stage holds it**: the class of a member at the block's levels,
+the canonical parameters and the member's constructors. -/
+theorem RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    (v : RunView env block p₀ env₂)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out)
+    {t : Nat} {M : TargetMajor} (hM : R.Ms[t]? = some M) (hmem : M.member.isSome = true) :
+    ∃ ms ∈ v.p₁.members, M.lvls = v.p₁.lps.map .param ∧ M.ds = v.ctx.params.take v.p₁.nP ∧
+      M.nPc = v.p₁.nP ∧ M.ctors = ms.ctors := by
+  obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
+  obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
+  have htl : t < v.Ms.length := by
+    have := (List.getElem?_eq_some_iff.mp hM).1; omega
+  obtain ⟨nfs, hMt, -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
+  obtain rfl : M = _ := Option.some.inj (hM.symm.trans hMt)
+  obtain ⟨hlK, hallK⟩ := ConLeche.classMajors_run C.hMs
+  obtain ⟨key, hkey⟩ : ∃ key, C.keys[t]? = some key := ⟨_, List.getElem?_eq_getElem (by omega)⟩
+  obtain ⟨M', hM', ⟨CM⟩⟩ := hallK t key hkey
+  obtain rfl : M' = v.Ms[t] := Option.some.inj (hM'.symm.trans (List.getElem?_eq_getElem htl))
+  revert hmem
+  generalize v.Ms[t] = M₀ at CM
+  intro hmem
+  cases CM.major with
+  | member I t' ms hfn ht hms hpar nfs' =>
+    exact ⟨ms, List.mem_of_getElem? hms, rfl, rfl, rfl, rfl⟩
+  | outside => simp at hmem
 
 end ConLeche.Unique
