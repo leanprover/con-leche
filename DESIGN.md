@@ -127305,3 +127305,88 @@ name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
 declaration lines, `--jobs=1`) 14.15 G → 14.40 G (+1.8 %: the `-0` check in `readNatAt`, the
 `kUnknown` test of `keyOfMember`, the binder-info `ScanRes`, the wider binder records);
 `init-full --jobs=8` 259.64 G → 259.95 G (+0.12 %).
+
+## TASK #644 — `RuleHolds` states the ι equation as set equality (2026-12-02, branch agent/644-ruleholds, base master f619b3939)
+
+**Why.**  `RuleHolds` (`ConLeche/IsModel.lean`) read a recursor's rule as "the closed term
+`∀ prefix fields, @Eq.{u} (motive idx major) (rec prefix idx major) (rhs prefix fields)`
+denotes an inhabited set".  The rule meant whatever the model's own `Eq` meant: without `Eq`
+declared the clause was vacuous (`⟦Eq⟧ := pt` satisfies every rule, `app pt _ = pt`).  A
+leftover of the propositional-model era (maintainer's ruling).
+
+**The new form.**  `iotaEqOf` (`Kernel/Inductives/IotaEq.lean`) returns an `IotaEqn`: the
+binders (the rule prefix, then the minor premise's first `nfields` binders), `lhs`
+(`rec prefix idx (C.{us} params fields)`) and `rhs` (`rhs prefix fields`).  IsModel.lean adds
+one definition, `ForallBinders V model φ ds ρ P` (structural on `ds`: `∀ x, x ∈ˢ eval ρ d →
+ForallBinders … ds (push x ρ) P`), and
+
+    RuleHolds V model φ cv mI rP i rl :=
+      ∀ eqn, iotaEqOf cv mI rP i rl = some eqn →
+        ForallBinders V model φ eqn.binders ρ₀ fun ρ =>
+          Expr.eval model φ σ₀ ρ eqn.lhs = Expr.eval model φ σ₀ ρ eqn.rhs
+
+Membership in a binder's denotation is plain `∈ˢ`, so in the value-driven Prop regime nothing
+collapses.  `False`/`Eq` handling is unchanged: `eq_eqv` stays a theorem about a declared `Eq`.
+
+**What went** (code as if always written this way; 1 179 lines of `ConLeche/` deleted, 270
+added):
+* the statement side: `motiveLevel?`, the motive's sort level in `iotaFrame` (now
+  `(pre, doms, body)`), the `@Eq.{u}` type argument of `iotaEqMk`;
+* the internal laws: `RecRuleFit`'s universe clause (the motive's body in `univ u` at every
+  fit) existed only to type the `Eq` term, and with it went `GenMotLev`, `genFit_univ`,
+  `genRun_motLev`, `storedMotive_univ` and `recRuleLawS_stored`'s `hmot` premise,
+  `Verify/Inductives/StoredMotive.lean` (177 lines) and its duplicate in `GenRunFacts`
+  (`storedMotive_sort`, `motiveLevel?_instLevels` and helpers), the Basis rows' motive cases
+  (`natRec_motiveLevel`, `natRecBodyAt`, the `Eq.rec`/`Quot.ind`/`Quot.lift` universe cases),
+  the clause's transports in `RecRulesCons`/`Modular/RestrictRules`, and `GenSpine`'s body
+  clause (read only by `genFit_univ`);
+* dead before and now unreferenced: `genRecRuleFit`, `GenFit2Dec`, `GenBack` (only the live
+  `…L` forms are used);
+* the bridge: `EqReads`, `eqReads_of_offBase`, `foldr_forallE_app_inj`,
+  `isModel_of_envModelS_eqReads`/`isModel_of_envModel` (now `isModel_of_envModelS`, at any
+  environment model, and `isModel_of_envModelS'` without re-valuation), `pt_mem_eval_foldr`,
+  `EqReads.congr` and the `Eq`-reading case split of `Modular/Sees.lean`; `MMod.envModel` and
+  `modular_posModels` no longer re-value off the stored names (`normM`/`OffBase` are gone from
+  them), so `modular_isModel`'s model is the family's member itself;
+* `baseM`: an unstored name is the point, `Eq` included (`eqRel`, `baseM_eq_app`,
+  `natBinOp_ne_eq` and `OffBase.pt`'s `n ≠ eqName` premise went).  `OffBase`/`normalize` stay:
+  the literal rows of the rules tier need an unstored operation to be the point.
+
+**Proof changes.**  `Model.ruleEq_sides` now states `eval lhs = eval rhs` at every fit of the
+binders (any telescope body `B`); its proof lost the motive-universe and `lhs ∈ ty` parts.  The
+bridge's `iotaEqOf_holds` turns fits into `ForallBinders` (`forallBinders_of_fits`, a
+three-line induction) and transports fits from the statement's binders to the stored ones
+(`fits_rule_transfer`, unchanged).  `IsModelTest.T_a_ne_T_b` lost its `DeclaresEq`
+hypothesis: the rules give `T.rec m ∅ {pt} T.a = ∅` directly (`no_model` keeps it for the
+hole's `Eq`).  The lane #643 capstone's `DeclaresEq` hypothesis is no longer needed by the
+rules.
+
+**The checker's reading rule** (`blockReadsOk`) already compared the PARTS the equation is
+built from (`IotaParts`: field domains, indices, levels, parameters); with the same indices,
+levels and parameters both readings have the same `lhs` and `rhs`, so the comparison of the
+new shape is the parts comparison, unchanged.  One verdict moved: `iotaPartsOf` asked, through
+`motiveLevel?`, that the motive's domain in the recursor's own type end syntactically in a
+`Sort`.  The pre-pass `classRead` reads that off the FIRST recursor only and `recTyCheck`
+compares the domains up to definitional equality, so a mutual block's second recursor whose own
+motive is `MutB → (fun x => x) (Sort u)` was rejected by the reading rule alone; it is now
+accepted (`mutual_rec_motive_redex`, 1 → 0; official installs its own recursors).  No other
+e2e verdict moved.
+
+**Other clauses reviewed** (IsModel.lean): literals read through `Nat.zero`/`Nat.succ`/
+`String.ofList`/`Char.ofNat`/`List.nil`/`List.cons`, which is the official meaning of a
+literal (its constructor form), not a leftover; the quotient constants carry their ι rule as
+recursors; nothing else reads a meaning through a model-interpreted constant.
+
+**Imports.**  `GenRunFacts` imports one module instead of nine; `StoredRecs`,
+`BasisNatRec`, `GenRecFit`, `GenRunRowsMF` lose the imports only the deleted proofs used.  The
+shake allowlist records four compensated proposals (`GenRecFit → GenClsSem`,
+`GenRunRowsMF → GenExtraRowsTU`, `IsModelBridge → Install`, `IsModelRename → IsModelBridge`);
+the import plan's fallback list three re-exports the census misses (`GenExtraRowsTU →
+GenExtraRows`, `ClassGenReadFacts → ClassGenScope/ClassGenSyntax`); plain-reach loses
+`motiveLevel?`.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0: e2e 656/656 (one
+new), arena tutorial 90/92 as before, olean gate 563/563, trusted and `--jobs` sweeps clean,
+axioms pinned (75 theorems at the standard three), shake, plain-reach, binary-link, layering,
+overview and whitepaper link gates, quote gate, fragment gate, challenge all OK.  No
+measurement: the checker lost one O(prefix) `piResult` read per rule and nothing else.

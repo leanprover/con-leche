@@ -31,8 +31,9 @@ The statements read the INPUT through definitions that say what it means.  These
 here, in full:
 
 * `IsModel V model C` (`ConLeche/IsModel.lean`): `model` is a model of the constants `C`, every
-  term read by `Expr.eval`, a total function from a term to a set; `constantsOf ds` are the
-  constants of the declarations `ds`.  `SetTheory V` is the set theory: the proofs work for every
+  term read by `Expr.eval`, a total function from a term to a set; a recursor's rule is an
+  equation read off the recursor's own type, whose two sides denote the same set at all values
+  of its binders (`RuleHolds`); `constantsOf ds` are the constants of the declarations `ds`.  `SetTheory V` is the set theory: the proofs work for every
   `V` implementing that interface.
 * The `.olean` input (`ConLeche/OleanInput.lean`, `ConLeche/Frontend/Olean/Snapshot.lean`): the
   constants of a module's files on a snapshot of the file system (`moduleConstants`), of the

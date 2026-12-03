@@ -30,8 +30,7 @@ from (`Run.sees_unique`: a name seen from two modules is a clash, so stored in t
 any other name as the member at `M`'s rank.
 
 * **The model holds** (`isModel_of_agree`): it agrees with the member on every stored name, the
-  module's constants are stored by its own records (`Run.own_covers`), and `Eq` reads as equality
-  at whichever member gives its value.
+  module's constants are stored by its own records (`Run.own_covers`).
 * **The seen names agree**: a seen name is stored by the module it is seen from
   (`Run.part_own`).  Where `M` stores it, it is a context name (`Run.sees_ctx`: no own name of
   `M` is loaded), agreeing with the seen module's copy (`Run.sees_agree`), so the family values
@@ -46,15 +45,14 @@ universe w
 
 variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet}
 
-/-- **The compatible family, valued as the base off the stored names**: for every module up to
-`i`, an environment model of its own environment valued as the base off its stored names
-(`MMod.envModel`); a context name has the value of the module it is read from, and of every
-earlier module that agrees on it and stores it. -/
+/-- **The compatible family**: for every module up to `i`, an environment model of its own
+environment (`MMod.envModel`); a context name has the value of the module it is read from, and of
+every earlier module that agrees on it and stores it. -/
 theorem modular_posModels (V : Type w) [SetTheory V]
     (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
     (hok : ∀ j ≤ i, LocalOk pins dev j) :
     ∃ base : Nat → Name → List Nat → V,
-      (∀ j ≤ i, ∃ mp : EnvModel V (dev j).own, mp.M = base j ∧ OffBase (dev j).own mp.M) ∧
+      (∀ j ≤ i, ∃ mp : EnvModel V (dev j).own, mp.M = base j) ∧
       (∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
         (dev j).src n ≤ i ∧ base j n = base ((dev j).src n) n) ∧
       (∀ j ≤ i, ∀ b < j, ∀ n, ((dev j).context.find? n).isSome = true → Agree dev j b n →
@@ -62,39 +60,25 @@ theorem modular_posModels (V : Type w) [SetTheory V]
   classical
   obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) (ConLeche.Model.indTier) hok
   let base : Nat → Name → List Nat → V := fun j =>
-    if hj : j ≤ i then normM (dev j).own (mm j (by omega)).1 else fun _ _ => empty
-  have hbase : ∀ j (hj : j ≤ i), base j = normM (dev j).own (mm j (by omega)).1 := by
+    if hj : j ≤ i then (mm j (by omega)).1 else fun _ _ => empty
+  have hbase : ∀ j (hj : j ≤ i), base j = (mm j (by omega)).1 := by
     intro j hj; simp only [base, hj, ↓reduceDIte]
-  -- two stored copies of one name, with one value in the family, read alike
-  have hsame : ∀ j (hj : j ≤ i) b (hb : b ≤ i) n,
-      ((dev j).own.find? n).isSome = true → ((dev b).own.find? n).isSome = true →
-      (mm j (by omega)).1 n = (mm b (by omega)).1 n → base j n = base b n := by
-    intro j hj b hb n hJ hB he
-    rw [hbase j hj, hbase b hb]
-    simp only [normM, hJ, hB, ↓reduceIte]
-    exact he
   refine ⟨base, fun j hj => ?_, fun j hj n hn => ?_, fun j hj b hbj n hn hag hbn => ?_⟩
-  · obtain ⟨mp, hmp, hoff⟩ := (mm j (by omega)).envModel
-    exact ⟨mp, by rw [hmp, hbase j hj], hoff⟩
+  · obtain ⟨mp, hmp⟩ := (mm j (by omega)).envModel
+    exact ⟨mp, by rw [hmp, hbase j hj]⟩
   · obtain ⟨hs, he, -⟩ := hc j (by omega) n ⟨hn, trivial⟩
     have hs' : (dev j).src n < i + 1 := hs
     have hsi : (dev j).src n ≤ i := by omega
     refine ⟨hsi, ?_⟩
-    obtain ⟨ciC, hC⟩ := Option.isSome_iff_exists.mp hn
-    obtain ⟨ciB, hB, -, -⟩ := agree_alike hok (Agree.same rfl) hj hsi hC
-    exact hsame j hj _ hsi n (own_stored_of_context hok hj hn) (by rw [hB]; rfl) he
+    rw [hbase j hj, hbase _ hsi]
+    exact he
   · have hbi : b ≤ i := by omega
     obtain ⟨hs, he, hsrcs⟩ := hc j (by omega) n ⟨hn, trivial⟩
     have hy : (b, viewOf dev j b) ∈ (toDev V pins (ConLeche.Model.indTier) dev).sources j :=
       List.mem_map.2 ⟨b, List.mem_range.2 hbj, rfl⟩
     have hb' := hsrcs _ hy (by omega) ⟨hbn, hn, hag⟩
-    exact hsame j hj b hbi n (own_stored_of_context hok hj hn) hbn (he.trans hb'.symm)
-
-/-- `EqReads` asks only `Eq`'s value. -/
-theorem EqReads.congr {model model' : Name → List Nat → V} (h : model eqName = model' eqName)
-    (hm : EqReads model') : EqReads model := by
-  intro k T L R hT hL hR
-  rw [h]; exact hm k T L R hT hL hR
+    rw [hbase j hj, hbase b hbi]
+    exact he.trans hb'.symm
 
 theorem le_sum_of_mem : ∀ {l : List Nat} {a : Nat}, a ∈ l → a ≤ l.sum
   | _ :: _, _, .head _ => by simp
@@ -142,7 +126,7 @@ theorem sees_isModel (V : Type w) [SetTheory V]
   have hmodel_own : ∀ {M n}, ((own M).find? n).isSome = true → model M n = base (R.rk M) n := by
     intro M n h; simp only [model, h, ↓reduceIte]
   refine ⟨model, fun M hM => ?_, fun M hM n m' hs => ?_⟩
-  · obtain ⟨mp, hmpe, hoff⟩ := hmp (R.rk M) (hle M hM)
+  · obtain ⟨mp, hmpe⟩ := hmp (R.rk M) (hle M hM)
     have hnd := (ImportOk.chain (hok _ (hle M hM)).importOk).1
     -- every constant of the module is stored, as itself or renamed
     have hcov : ∀ c, moduleConstants sp fs M c → ∃ ci, (own M).find? c.name = some ci ∧
@@ -177,22 +161,7 @@ theorem sees_isModel (V : Type w) [SetTheory V]
         ∀ cv mI rP isK rules, c = .recInfo cv mI rP isK rules →
           RecReads (own M).find? ci ∨ ∃ k cv, ci = quotAt k cv
     have hRs : RecordsStored Rs (own M) := fun c ⟨_, ci, hf, hst, hrd⟩ => ⟨ci, hf, hst, hrd⟩
-    have heq : EqReads (model M) := by
-      -- `Eq`'s value is a member's that stores it, or `M`'s own
-      by_cases h1 : ((own M).find? eqName).isSome = true
-      · exact EqReads.congr (by rw [hmodel_own h1, ← hmpe]) (eqReads_of_offBase mp hoff)
-      · by_cases h2 : ∃ m', SeesX sp fs (R.x M) M eqName m'
-        · have hm₀ := (R.sees_rank hl hM h2.choose_spec).1
-          obtain ⟨mp₀, hmp₀, hoff₀⟩ := hmp (R.rk h2.choose) (hle _ hm₀)
-          refine EqReads.congr (model' := base (R.rk h2.choose)) ?_ (by
-            rw [← hmp₀]; exact eqReads_of_offBase mp₀ hoff₀)
-          funext vals
-          simp only [model, h1, h2, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
-        · refine EqReads.congr (model' := base (R.rk M)) ?_ (by
-            rw [← hmpe]; exact eqReads_of_offBase mp hoff)
-          funext vals
-          simp only [model, h1, h2, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte]
-    have hRsM := isModel_of_agree mp hRs hag heq
+    have hRsM := isModel_of_agree mp hRs hag
     intro c hc
     obtain ⟨ci, hf, ⟨hst, hrd⟩ | hren⟩ := hcov c hc
     · exact hRsM c ⟨hc, ci, hf, hst, hrd⟩

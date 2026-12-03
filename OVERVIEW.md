@@ -321,10 +321,10 @@ the checker builds.
 
 A model is a function `model : Name → List Nat → V`. It gives the set
 that a constant denotes at the values of its universe level parameters.
-[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L216-L217)
+[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L226-L227)
 says that `model` satisfies every constant in the set `C`. It satisfies
 a constant `c`
-([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L205-L206))
+([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L215-L216))
 if, at every list of level values, one per level parameter of `c`:
 
 * `model c.name vals` is a member of what the type of `c` denotes;
@@ -360,11 +360,15 @@ names its parts.
 #### Recursor rules
 
 A recursor's rule holds
-([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L193-L195))
-if its ι equation denotes an inhabited set. The ι equation
-(`iotaEqOf`) is a closed term: an `@Eq`, under the binders it needs,
-between the recursor applied to a constructor and the rule's
-right-hand side.
+([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L202-L206))
+if the two sides of its ι equation denote the same set at all values of
+the equation's binders. The ι equation (`iotaEqOf`) consists of these
+binders and two sides: the recursor applied to a constructor, and the
+rule's right-hand side. The binders are the recursor's parameters,
+motives and minor premises, followed by the constructor's fields. Each
+value is a member of the set that its binder's type denotes at the
+values before it
+([`ForallBinders`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L184-L188)).
 
 The equation is constructed from the recursor's own type, without
 looking up a constructor. The checker accepts a recursor only when this
@@ -615,7 +619,7 @@ is outside the family.
 
 The run theorems rest on a theorem about a sequence of modules
 `dev : Nat → Module`,
-[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L55-L61).
+[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L65-L71).
 If every module up to `i` passes the local checks (`LocalOk`,
 `ConLeche/Modular.lean`), then every such module has a model of its
 own constants. Its model assigns each name in its context the value
@@ -987,7 +991,7 @@ rules, and installs the stream's records when they agree
 The input must contain recursor records; the official kernel generates its own.
 The checker also verifies that the recursors' minor premises describe the
 constructors as required by the theorem's ι equations
-([`blockReadsOk` in `ConLeche/Kernel/Inductives/IotaRead.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/IotaRead.lean#L211)).
+([`blockReadsOk` in `ConLeche/Kernel/Inductives/IotaRead.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/IotaRead.lean#L212)).
 
 A type former may be declared at a type that reduces to a telescope, such as
 `def MyType := Type` followed by `inductive S : MyType`. The environment keeps

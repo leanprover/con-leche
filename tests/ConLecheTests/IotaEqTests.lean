@@ -10,16 +10,16 @@ meta import ConLeche.Kernel.Basis.Quot
 public section
 
 /-!
-# The recursor rules as propositions
+# The recursor rules as equations
 
-`iotaEq` builds a recursor rule's ι equation as a closed `∀ … , @Eq …`
-term.  The `#guard`s pin it on the pinned `Eq.rec` (an indexed family:
-the index comes from `Eq.refl`'s conclusion), `Quot.lift` and `Quot.ind`
-(the quotient eliminators are stored recursors) and a two-constructor
-enumeration `T`.  What the equations are for — in every model, the
-enumeration's constructors are different sets — is `IsModelTest.T_a_ne_T_b`
-(`IsModelTests.lean`), over the public `IsModel`, whose rules are read off
-the recursor's own type (`iotaEqOf`).
+`iotaEq` builds a recursor rule's ι equation: its binders (the rule prefix,
+then the fields) and its two sides.  The `#guard`s pin it on the pinned
+`Eq.rec` (an indexed family: the index comes from `Eq.refl`'s conclusion),
+`Quot.lift` and `Quot.ind` (the quotient eliminators are stored recursors)
+and a two-constructor enumeration `T`.  What the equations are for — in
+every model, the enumeration's constructors are different sets — is
+`IsModelTest.T_a_ne_T_b` (`IsModelTests.lean`), over the public `IsModel`,
+whose rules are read off the recursor's own type (`iotaEqOf`).
 -/
 
 namespace ConLeche.IotaEqTest
@@ -30,9 +30,12 @@ open BasisDSL
 def basisFind (n : Name) : Option ConstantInfo :=
   (eqBasis ++ quotBasis).find? (·.name == n)
 
-/-- The first rule's equation of a stored recursor. -/
-def firstEq (find? : Name → Option ConstantInfo) : ConstantInfo → Option Expr
-  | .recInfo cv mI rP _ (rl :: _) => iotaEq find? cv mI rP rl
+/-- An equation's binders and sides, comparable. -/
+def eqnParts (e : IotaEqn) : List Expr × Expr × Expr := (e.binders, e.lhs, e.rhs)
+
+/-- The first rule's equation of a stored recursor, as its parts. -/
+def firstEq (find? : Name → Option ConstantInfo) : ConstantInfo → Option (List Expr × Expr × Expr)
+  | .recInfo cv mI rP _ (rl :: _) => (iotaEq find? cv mI rP rl).map eqnParts
   | _ => none
 
 /-- A rule's right-hand side. -/
@@ -40,45 +43,27 @@ def firstRhs : ConstantInfo → Expr
   | .recInfo _ _ _ _ (rl :: _) => rl.rhs
   | _ => default
 
-/- `Eq.rec`: `∀ α a motive refl, @Eq.{u_1} (motive a (Eq.refl a))
-(Eq.rec α a motive refl a (Eq.refl α a)) (rhs α a motive refl)` — the
-index `a` is the second argument of `Eq.refl`'s conclusion `Eq α a a`. -/
+/- `Eq.rec`: `∀ α a motive refl, Eq.rec α a motive refl a (Eq.refl α a) = rhs α a motive refl`
+— the index `a` is the second argument of `Eq.refl`'s conclusion `Eq α a a`. -/
 #guard firstEq basisFind eqRecA == some (
-  pi "α" (srt u) <|
-  pi "a" (bv 0) <|
-  pi "motive" eqRecMotive <|
-  pi "refl" (ap2 (bv 0) (bv 1) (ap2 (cnst eqReflName [u]) (bv 2) (bv 1))) <|
-  ap3 (cnst eqName [u1])
-    (ap2 (bv 1) (bv 2) (ap2 (cnst eqReflName [u]) (bv 3) (bv 2)))
-    (Expr.mkAppN (cnst (eqName.str "rec") [u1, u])
-      [bv 3, bv 2, bv 1, bv 0, bv 2, ap2 (cnst eqReflName [u]) (bv 3) (bv 2)])
-    (Expr.mkAppN (firstRhs eqRecA) [bv 3, bv 2, bv 1, bv 0]))
+  [srt u, bv 0, eqRecMotive, ap2 (bv 0) (bv 1) (ap2 (cnst eqReflName [u]) (bv 2) (bv 1))],
+  Expr.mkAppN (cnst (eqName.str "rec") [u1, u])
+    [bv 3, bv 2, bv 1, bv 0, bv 2, ap2 (cnst eqReflName [u]) (bv 3) (bv 2)],
+  Expr.mkAppN (firstRhs eqRecA) [bv 3, bv 2, bv 1, bv 0])
 
-/- `Quot.lift`: `∀ α r β f h a, @Eq.{v} β (Quot.lift f h (Quot.mk r a)) (rhs α r β f h a)`. -/
+/- `Quot.lift`: `∀ α r β f h a, Quot.lift f h (Quot.mk r a) = rhs α r β f h a`. -/
 #guard firstEq basisFind quotLiftA == some (
-  pi "α" (srt u) <|
-  pi "r" quotRel <|
-  pi "β" (srt v) <|
-  pi "f" quotLiftF <|
-  pi "h" quotLiftH <|
-  pi "a" (bv 4) <|
-  ap3 (cnst eqName [v]) (bv 3)
-    (Expr.mkAppN (cnst quotLiftName [u, v])
-      [bv 5, bv 4, bv 3, bv 2, bv 1, ap3 (cnst quotMkName [u]) (bv 5) (bv 4) (bv 0)])
-    (Expr.mkAppN (firstRhs quotLiftA) [bv 5, bv 4, bv 3, bv 2, bv 1, bv 0]))
+  [srt u, quotRel, srt v, quotLiftF, quotLiftH, bv 4],
+  Expr.mkAppN (cnst quotLiftName [u, v])
+    [bv 5, bv 4, bv 3, bv 2, bv 1, ap3 (cnst quotMkName [u]) (bv 5) (bv 4) (bv 0)],
+  Expr.mkAppN (firstRhs quotLiftA) [bv 5, bv 4, bv 3, bv 2, bv 1, bv 0])
 
-/- `Quot.ind`: `∀ α r β mk a, @Eq.{0} (β (Quot.mk r a)) (Quot.ind mk (Quot.mk r a)) (rhs …)`. -/
+/- `Quot.ind`: `∀ α r β mk a, Quot.ind mk (Quot.mk r a) = rhs α r β mk a`. -/
 #guard firstEq basisFind quotIndA == some (
-  pi "α" (srt u) <|
-  pi "r" quotRel <|
-  pi "β" quotIndMotive <|
-  pi "mk" quotIndMk <|
-  pi "a" (bv 3) <|
-  ap3 (cnst eqName [.zero])
-    (.app (bv 2) (ap3 (cnst quotMkName [u]) (bv 4) (bv 3) (bv 0)))
-    (Expr.mkAppN (cnst quotIndName [u])
-      [bv 4, bv 3, bv 2, bv 1, ap3 (cnst quotMkName [u]) (bv 4) (bv 3) (bv 0)])
-    (Expr.mkAppN (firstRhs quotIndA) [bv 4, bv 3, bv 2, bv 1, bv 0]))
+  [srt u, quotRel, quotIndMotive, quotIndMk, bv 3],
+  Expr.mkAppN (cnst quotIndName [u])
+    [bv 4, bv 3, bv 2, bv 1, ap3 (cnst quotMkName [u]) (bv 4) (bv 3) (bv 0)],
+  Expr.mkAppN (firstRhs quotIndA) [bv 4, bv 3, bv 2, bv 1, bv 0])
 
 /-! ### `inductive T | a | b` -/
 
@@ -115,18 +100,16 @@ index `a` is the second argument of `Eq.refl`'s conclusion `Eq α a a`. -/
 @[expose] def ruleB : RecRule := rule tbN 0 (lm "motive" tMotive <| lm "a" tMinA <| lm "b" tMinB <| bv 0)
 
 /-- The equation of the rule for the constructor `c` with right-hand side `r`. -/
-@[expose] def tEq (c : Name) (r : Expr) : Expr :=
-  pi "motive" tMotive <| pi "a" tMinA <| pi "b" tMinB <|
-    ap3 (cnst eqName [u]) (.app (bv 2) (cnst c))
-      (Expr.mkAppN (cnst trecN [u]) [bv 2, bv 1, bv 0, cnst c])
-      (Expr.mkAppN r [bv 2, bv 1, bv 0])
+@[expose] def tEq (c : Name) (r : Expr) : IotaEqn :=
+  ⟨[tMotive, tMinA, tMinB], Expr.mkAppN (cnst trecN [u]) [bv 2, bv 1, bv 0, cnst c],
+    Expr.mkAppN r [bv 2, bv 1, bv 0]⟩
 
 /-- A lookup holding only the two constructors. -/
 def tFind (n : Name) : Option ConstantInfo :=
   [ConstantInfo.ctorInfo taCV 0 0 tN, .ctorInfo tbCV 0 0 tN].find? (·.name == n)
 
-#guard iotaEq tFind trecCV 3 3 ruleA == some (tEq taN ruleA.rhs)
-#guard iotaEq tFind trecCV 3 3 ruleB == some (tEq tbN ruleB.rhs)
+#guard (iotaEq tFind trecCV 3 3 ruleA).map eqnParts == some (eqnParts (tEq taN ruleA.rhs))
+#guard (iotaEq tFind trecCV 3 3 ruleB).map eqnParts == some (eqnParts (tEq tbN ruleB.rhs))
 
 theorem iotaEq_ruleA {find? : Name → Option ConstantInfo}
     (h : find? taN = some (.ctorInfo taCV 0 0 tN)) :

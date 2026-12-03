@@ -19,8 +19,8 @@ public section
   member's former (`LfpCaps`'s conclusion, `LfpReads`), the comparand levels are the class's on
   the datum's level parameters (`GenCmpLv`), and the former's zero-ness datum holds wherever
   the datum's width is zero (`LfpCaps`);
-* `GenBackL`, `genBackLS_of` — the converse of the split at a LIVE class (`GenBack` plus the
-  class's liveness: without it the class's index row `GenClsRead.ids` does not apply), from the
+* `GenBackL`, `genBackLS_of` — the converse of the split at a LIVE class (the class's liveness:
+  without it the class's index row `GenClsRead.ids` does not apply), from the
   class's reading and the stored type's facts; `closeTelescope_append`, `closeOk_append_left`,
   `evalTele_closeTelescope_prefix` (a closed telescope's prefix reads as the opened prefix).
 -/
@@ -147,7 +147,7 @@ theorem genNZS_of {env : Env} (hwf : ConLeche.EnvWF env) (hS : ∀ ψ, (Gm ψ).S
     have hpars := (((Gm (Level.assign cv.levelParams (lv φ us))).ok.cl c hc).parsFit _ hm _ _).mpr hl.2
     exact hw0' ((towerEndsPt_piTele2_univ htow hpars hids).trans hw0)
 
-/-! ## 3. The converse of the split (`GenBack`) -/
+/-! ## 3. The converse of the split (`GenBackL`) -/
 
 /-- A closed telescope of appended binders closes the first binders over the rest. -/
 theorem closeTelescope_append (body : Expr) : ∀ (bs cs : List Expr) (i : Nat),
@@ -184,8 +184,8 @@ theorem evalTele_closeTelescope_prefix {M : Name → List Nat → V} {φ : Name 
   rw [closeTelescope_append body bs cs 0]
   exact (evalTele_closeTelescope ρ bs (closeOk_append_left body bs cs 0 h)).1
 
-/-- **The converse of the split, at a live class** (`GenBack` with the class's liveness, which a
-fitting constructor spine gives): a fitting prefix, indices fitting the class's index telescope
+/-- **The converse of the split, at a live class** (the class's liveness is what a fitting
+constructor spine gives): a fitting prefix, indices fitting the class's index telescope
 and a major in the class's former make a fitting recursor spine.  At the generated family
 `genFamOf` of a run's generator, its stored types `tys` the generated ones. -/
 @[expose] def GenBackL {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}

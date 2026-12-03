@@ -2128,6 +2128,17 @@
 # block's recursors ("the block's recursors do not all eliminate at
 # one level").
 1 mutual_rec_elim_levels.ndjson
+# Task #644: the same block with `MutB.rec`'s OWN motive at
+# `MutB -> (fun x : Sort (u+1) => x) (Sort u)`, definitionally the
+# generated `MutB -> Sort u`.  The recursor's type is compared with the
+# generated one up to definitional equality, and the pre-pass reads the
+# motive slots off the first recursor only, so the ι reading rule
+# (`blockReadsOk`) decides: it reads the rules' equations (equations
+# between sets) and asks nothing of the motive's sort.  Rejected (1)
+# while the reading asked the motive's domain to end in a syntactic
+# `Sort` (for the old `@Eq.{u}` statement).  Official installs its own
+# recursors.  Forged by `scripts/mk_rec_corner.py`.  TARGET 0.
+0 mutual_rec_motive_redex.ndjson
 #
 # -- the positivity walk's MEMBER LIST (conformance gap, ARCH-REVIEW
 # §1, lane CONF-E2E 2026-09-23; FIXED by lane NESTPOS 2026-09-23).

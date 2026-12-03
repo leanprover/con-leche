@@ -12,7 +12,7 @@ it declines instead; @sec:left-out). It comes with a proof, written in
 Lean itself, of what an acceptance means: every stream the
 checker accepts
 #src("ConLeche/Model/PureChecker.lean", 32, 35)[has a model in set theory].
-#src("ConLeche/IsModel.lean", 217, 218)[Each constant is assigned a set], each type denotes a set, and every
+#src("ConLeche/IsModel.lean", 227, 228)[Each constant is assigned a set], each type denotes a set, and every
 constant of the stream holds in the model on its own: it is a member
 of the set its type denotes, a definition denotes what its value
 denotes, and a recursor computes by its rules, read off its own type.
