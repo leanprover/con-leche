@@ -127887,3 +127887,65 @@ Lines so far: 1403 (Core 264, Extend 210, RecTy 198, Bare 201, View 132, Run 211
 Gates at the milestone-3 head: `lake build` 0 and `lake test` 0, both warning-free;
 `tests/layering.sh` 0; `tests/shake.sh` 0.  `tests/arena.sh` not run (no checker code changed
 on the lane; end-of-task gate).
+
+**Milestone 4 (2026-12-03, 0457f6bd1): the presented eliminator.**  Handover item 3 split in
+two; its Expr-free half done.  `Unique/Pres.lean` (341 lines, sorry-free, no `Expr`):
+
+* `Pres G A` — what the generated recursor type shows of an algebra at a fixed parameter tuple:
+  index telescopes `IT c`, field telescopes `FT c j`, constructor values `cv c j` (the
+  constructor applied to the parameters), result indices `resv c j fs` and the `ih` records
+  `ihd c j fs : List (GenIh V)` (exactly `genIhd`'s, so `appList_classGenRule`'s right-hand side
+  is `Pres.ihLams` verbatim), all at the FULL field tuple `fs`.  Built from them:
+  `motTy ℓ c = piTele (IT c ++ [X c is]) (_ ↦ univ ℓ)` and
+  `minTy Fv c j = piTele (FT c j) (fs ↦ piTele (ndTele (ihTys Fv c j fs)) (_ ↦ appList (Fv c) (resv fs ++ [appList (cv c j) fs])))`.
+* `Pres.Elim ℓ` — for motive values `Fv c ∈ motTy ℓ c` and minor values `mv c j ∈ minTy Fv c j`,
+  recursor values `rv c` (the recursor constant applied to the prefix) typed
+  (`appList (rv c) (is ++ [x]) ∈ appList (Fv c) (is ++ [x])`) and computing
+  (`appList (rv c) (resv fs ++ [appList (cv c j) fs]) = appList (mv c j) (fs ++ ihLams rv c j fs)`
+  at every fit `fs` of `FT c j`).
+* `Pres.Faithful` — an encoding `enc c j s rv` of the signature's shapes and recursive field
+  values onto the field tuples: fits, every fit decodes, decoding unique up to `Agree`;
+  `A.ctor = appList cv ∘ enc`, `resv ∘ enc = res`, `ihd ∘ enc` has `nR` records, record `r`
+  has class `tg r`, fits exactly the positions `P r`, index `ix r`, and its `x` is `rv r`.
+  The ordinary-field independence (the typing lemma) is what makes `Faithful` provable with
+  shapes shared by `m` and `m'`.
+* `Pres.elimAt : G.WF → A.Ok → Q.Faithful → Q.Elim ℓ → A.ElimAt ℓ` (Lean-level motives and
+  minors made members by `lamTele`, the minors decoding their fields by choice).
+* `Core.lean`: `RecOk`, `Agree`, `ElimAt` now `@[expose]` (downstream unfolds them).
+
+**Handover map, updated (next, in order).**
+
+3b. *`Unique/Read.lean`: a `Pres` and `Elim` from the run, plain block first.*  At `M'`,
+   parameters `ps` fitting the params' telescope, `φ = Level.assign lps vals`:
+   `IT c` from `g.major c` (`evalTele_classGenRecTy`'s `ifs`, scoped at `nP`: `major_scoped`);
+   `FT c j = evalTele M' φ (setFs σ₀ 0 xs) x.nF ρ₀ x.tyD` (as `appList_classGenRule`'s `hfs`);
+   `cv c j = appList (M' C vals) (ds-values)`; `resv` from `res.getAppArgs.drop nPc`; `ihd` is
+   `genIhd M' φ g rd xs c j`.  The prefix `xs` = params ++ slot values (motive at
+   `ClassRead.motiveSlot`, minor at `genMinorSlot`); `FitsS (openTele … g.pre) xs` slot by slot:
+   the motive slot's type value is `motTy ℓ c` (`motiveTy`), the minor slot's is `minTy`
+   (`genMinor_syn` + `eval_closeTelescope`, then split the `fvs.map binder ++ ihs` telescope
+   with `piTele_append`/`TeleS.append`; the `ih` binders' values are `ihTys` since they are
+   `fvarsBelow (pre.length + nF)`).  NB `IT`, `FT`, `cv`, `resv`, `ihd` must not depend on
+   the motive/minor values: they are scoped at `nP` (+ fields) — use the scoping lemmas.
+   `Elim`'s typing: `M' rc.name vals ∈ ⟦g.1.type⟧` (from `RunView.reads`' type equality and
+   `hR`) and `appList_mem` along `evalTele_classGenRecTy`'s telescope.
+4. *`Elim`'s ι equation.*  `RuleHolds` (from `RunView.inputs`) reads the equation off the
+   STREAM type (`iotaEqOf`).  Tool found: the checker's `blockReadsOk env'.find? p`
+   (`Kernel/CheckDecl.lean:165`, AFTER the block run, so NOT in `BlockRun`/`RunView`: the
+   fold walk must expose it with the run facts) gives `RecReads` (`blockReadsOk_reads`,
+   `Verify/Inductives/IotaRead.lean:152`), hence `ruleReadsB_inv` (`:277`): the stream's
+   equation is the constructor-read one (`iotaEqAt`) up to `lvlEq`/`annEq` field domains;
+   `iotaEqOf_holds` (`Model/IsModelBridge.lean:133`) is the template (its `fits_rule_transfer`
+   and `IotaReadSem`'s `fitsS_lvlEq`/`fitsS_annEq` are generic in `M`, check `annEq_mem`'s
+   `WellDenoted` premise at `M'`).  Then the rhs by `RunView.reads`' rule equality and
+   `appList_classGenRule` (`GenRuleVal.lean:96`) gives exactly `Pres.Elim`'s ι with
+   `N = rv`.
+5. Typing lemma ⟹ `Pres.Faithful` (shapes = ordinary-field tuples, `enc` interleaving them
+   with `lamTele (positions) (rv r)` at the recursive fields, `lamTele_eta` for `dec`).
+6. `Core.iso` with `Pres.elimAt` on both sides (`w` = the elimination level; `Prop` fibres
+   `w = 0`), then indexed, mutual, nested; fold walk (now also carrying `blockReadsOk`);
+   statement; capstone; corollary; axiom pin; docs; gates.
+
+Lines so far: 1744 (Core 264, Extend 210, RecTy 198, Bare 201, View 132, Run 211, Input 187,
+Pres 341).  Gates at 0457f6bd1: `lake build ConLecheUnique` 0, warning-free;
+`tests/layering.sh` 0; `tests/shake.sh` 0.
