@@ -127666,3 +127666,36 @@ reading, general case 1.5–3 k; the rules 0.5–1 k; the abstract back-and-fort
 fibre restrictions, basis blocks (excluded by `hresM`/`hresC`; separate argument) 0.5–1 k.
 Total ≈ 5–9 k, down from the spike's 10–17 k, because A is already generic.
 ||||||| 262a03730
+
+**Ruling (2026-12-03): build the general theorem along the analysis.**  Master (#645) merged in
+(`corner_rule_selfref` now pinned 1 by master; the lane's duplicate line dropped).
+
+**Stopped before the first milestone: an obligation the analysis missed.**  The back-and-forth
+builds `f : ⟦T⟧ → ⟦T⟧'` by the recursor at the motive `⟦T⟧'` with the minor
+`fs, ihs ↦ C' fs*` (`fs*`: the recursive fields replaced by the `ih`s).  That minor is in its
+domain only if `fs*` fits `C'`'s field telescope at `m'`, i.e. an ORDINARY field's domain,
+read at related earlier fields, is the same set in `m` and `m'`.  It is, when the domain names
+neither a block constant nor an earlier recursive field.  The first is the positivity walk's
+`nestOcc` test on the field's normal form (`nestPos`, `Kernel/Inductives/Positivity.lean`,
+the `.ordinary` return).  The second is NOT checked: `nestOcc names nP hi` looks at the hole
+range `[nP, hi)` only, and earlier fields are variables at `dep ≥ hi`; nor does `nestOcc`
+enter a variable's annotation.  It holds by typing (a variable of type `T …` can only sit
+where an expected type defeq to `T …` is written, and nothing in a hole-free, member-free term
+can be), as official relies on, but no lemma says so.  Two ways:
+
+* a typing-inversion lemma over the rules tier (`Infer`/`DefEq`/`Red`): a well-typed term whose
+  normal form names no member and no hole names no variable whose annotation does —
+  estimated 1–2.5 k lines, and it must handle every inference rule;
+* a checker change: `nestPos`'s `.ordinary` arm also requires the normal form to name no
+  earlier recursive field (a `nestOcc`-style test over the walk's recursive-field variables,
+  or `nestOcc` entering annotations).  Official never emits such a field (it is ill-typed), so
+  no verdict changes; then the independence is syntactic (`eval` congruence).
+
+**A second item missing from the estimate: the capstone's threading.**  `FoldInv`
+(`Model/Fold.lean:108`) carries `Nonempty (EnvModel V env)` only; the input-level capstone
+needs, at every block of an accepted stream, the pre-block `EnvModel` (with `OffBase`,
+`LfpCover`) that the final model agrees with, and the block's run facts.  That is a second
+walk of the fold with a stronger invariant, in the new tier, over the public step lemmas
+(`declStepS`, `IndTier.install`): ≈ 0.5–1.5 k lines if they are reusable as stated.
+
+Revised total: 7–13 k lines (the analysis said 5–9 k), with one ruling needed first.
