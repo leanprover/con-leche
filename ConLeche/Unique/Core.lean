@@ -71,11 +71,11 @@ structure WF : Prop where
     G.P c j s r a → G.I (G.tg c j r) (G.ix c j s r a)
 
 /-- Recursive field values `rv` lie in the carriers `X` at their positions. -/
-def RecOk (X : Nat → List V → V) (c j : Nat) (s : List V) (rv : Nat → List V → V) : Prop :=
+@[expose] def RecOk (X : Nat → List V → V) (c j : Nat) (s : List V) (rv : Nat → List V → V) : Prop :=
   ∀ r, r < G.nR c j → ∀ a, G.P c j s r a → rv r a ∈ˢ X (G.tg c j r) (G.ix c j s r a)
 
 /-- Two families of recursive field values agree at their positions. -/
-def Agree (c j : Nat) (s : List V) (rv rv' : Nat → List V → V) : Prop :=
+@[expose] def Agree (c j : Nat) (s : List V) (rv rv' : Nat → List V → V) : Prop :=
   ∀ r, r < G.nR c j → ∀ a, G.P c j s r a → rv r a = rv' r a
 
 end Sig
@@ -120,7 +120,7 @@ structure IsRec (F : Nat → List V → V → V)
 
 /-- **An eliminator at level `ℓ`**: every motive into `univ ℓ` and every family of minor
 premises has a recursor. -/
-def ElimAt (ℓ : Nat) : Prop :=
+@[expose] def ElimAt (ℓ : Nat) : Prop :=
   ∀ (F : Nat → List V → V → V) (mn : Nat → Nat → List V → (Nat → List V → V) → (Nat → List V → V) → V),
     (∀ c, c < G.K → ∀ i, G.I c i → ∀ x, x ∈ˢ A.X c i → F c i x ∈ˢ (univ ℓ : V)) →
     A.Minors F mn → ∃ rec, A.IsRec F mn rec

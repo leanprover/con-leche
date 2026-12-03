@@ -7,6 +7,7 @@ public import ConLeche.Unique.Bare
 public import ConLeche.Unique.View
 public import ConLeche.Unique.Run
 public import ConLeche.Unique.Input
+public import ConLeche.Unique.Pres
 
 /-!
 # The uniqueness tier (task #643)
