@@ -4016,13 +4016,13 @@
    418      {es : List ((Nat → V) → V)} (hQ : Q h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
    419      AccOnF w Q R (fun _ => unitSet) (holeAppF h es) := by
 
-== ConLeche/Model/Inductives/BlockAcc.lean#L439-L444
-   439  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
-   440  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
-   441  every member constructor read along the datum's accessibility relation at a model `m₁` of the
-   442  formers' environment (its container rules by a kit `K`, read at a non-flat field only), and the
-   443  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
-   444  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
+== ConLeche/Model/Inductives/BlockAcc.lean#L440-L445
+   440  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
+   441  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
+   442  every member constructor read along the datum's accessibility relation at a model `m₁` of the
+   443  formers' environment (its container rules by a kit `K`, read at a non-flat field only), and the
+   444  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
+   445  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
 
 == ConLeche/SetModel/Access.lean#L56-L63
     56  /-- **`A`-accessibility** of an operator from `kI`-tuples over `IsI` to
@@ -6194,14 +6194,14 @@
    229  /-- **(C) the η law** (`fixEntryEtaCore`): a member is the constructor at the parameters and
    230  its own projections below the tag. -/
 
-== ConLeche/Model/Inductives/BlockTables.lean#L201-L207
-   201  /-- **The block's projection tables extend the tower projection law** (see the module
-   202  docstring), at every model `M` of an environment `E` extending the constructors' environment
-   203  whose block names are the leaves.  Premises from other lanes: the datum's level locality
-   204  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
-   205  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
-   206  constructor check's field sorts `FieldSorts`, below the block's sort). -/
-   207  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
+== ConLeche/Model/Inductives/BlockTables.lean#L186-L192
+   186  /-- **The block's projection tables extend the tower projection law** (see the module
+   187  docstring), at every model `M` of an environment `E` extending the constructors' environment
+   188  whose block names are the leaves.  Premises from other lanes: the datum's level locality
+   189  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
+   190  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
+   191  constructor check's field sorts `FieldSorts`, below the block's sort). -/
+   192  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
 
 == ConLeche/Rules/Rel.lean#L485
    485        UnitLike env d wta →
@@ -7340,14 +7340,14 @@
    683        Red env d e (.forallE dom b) →
    684        FormerSort env (d + 1) n (b.instantiate1 (.fvar d dom)) s →
 
-== ConLeche/Model/Inductives/BlockTables.lean#L201-L207
-   201  /-- **The block's projection tables extend the tower projection law** (see the module
-   202  docstring), at every model `M` of an environment `E` extending the constructors' environment
-   203  whose block names are the leaves.  Premises from other lanes: the datum's level locality
-   204  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
-   205  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
-   206  constructor check's field sorts `FieldSorts`, below the block's sort). -/
-   207  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
+== ConLeche/Model/Inductives/BlockTables.lean#L186-L192
+   186  /-- **The block's projection tables extend the tower projection law** (see the module
+   187  docstring), at every model `M` of an environment `E` extending the constructors' environment
+   188  whose block names are the leaves.  Premises from other lanes: the datum's level locality
+   189  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
+   190  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
+   191  constructor check's field sorts `FieldSorts`, below the block's sort). -/
+   192  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
 
 == ConLeche/Model/Inductives/StructTower.lean#L183-L186
    183  /-- **(A) the typing law** (`fixEntryTypingCore`): a member `x` of the family at parameters `vs`

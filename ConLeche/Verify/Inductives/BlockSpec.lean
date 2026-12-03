@@ -20,11 +20,12 @@ field kinds), the class of each stream recursor (`recCls`), the generated recurs
 (`BlockSpec.env₁`, `envC`, `installed`).
 
 `SpecWF env s` collects, once, the facts about such a block that the run establishes and the
-proofs read: today the records' level parameters and names, the stage environments'
-well-formedness, the constructors' shape, and the recursor types (each stream type is checked
-and definitionally equal to the generated one).  The acceptance theorem (`RunView.specWF`,
-`Unique/Accept.lean` for now — its proof still reads run lemmas that sit in `Model/Inductives`;
-DESIGN task #646 has the plan) proves it for every accepted block.
+proofs read: the records' level parameters and names, the stage environments' well-formedness,
+the constructors' shape, the recursor types (each stream type checked and definitionally equal
+to the generated one), the generator's scoping, the elimination and layout, the member classes,
+and the stream's comparison with the generated recursors.  The acceptance theorem
+(`RunView.specWF`, `accept`: `Verify/Inductives/BlockAccept`) proves it for every accepted
+block; DESIGN task #646 lists the fields still to come.
 
 The statement is about kernel functions and syntax, with no model: `Verify/*`.
 -/

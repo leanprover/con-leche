@@ -128589,3 +128589,88 @@ can follow once the spec is complete).
 Gates at the slice's commit: `lake build ConLeche.Unique` 0, warning-free; `tests/layering.sh`
 0; `tests/shake.sh` 0 (one FALLBACK: `BlockSpec` → `StreamRecsInv`, the exposed `installed`
 body names `streamRecs`).
+
+### Task #646, round 2 (2026-12-03): phase 2 done, phase 3 in part
+
+**Rulings applied (2026-12-03).**  Phase order 2 → 3 → #643 on the spec (with `SpecTyping`)
+→ install consumes it; SpecWF declarative over the rules tier where a bridge exists, kernel-
+phrased fields marked; the stream recursor stays installed.
+
+**Phase 2 (commits ceb9d970b, a07598487).**
+* `GenRecRun` CONTAINS the stage's `GenStageRun` (field `stage`, at `ctx.params`,
+  `st.ctorNfs.toList`, `rd`, `Ms₀`); `GenRecRun.g := R.stage.g`.  The copy-all-fields
+  conversions (`GenRecRun.toStage`, `TargetAuxFire`'s `GenRecRun.stage`) are gone; 37 files
+  read `R.stage.*`.
+* The run-fact layer moved to `Verify` (names kept, namespace `ConLeche`):
+  `Verify/Inductives/BlockIx` (`blkMem`, `blkCtor`, their index lemmas, `ctorIx`/`ctorCI`, the
+  constructors' environment as a list; PosDerivTie's private copies of the cons lemmas deleted),
+  `Verify/Inductives/CtorEntry` (Cover's `ctorEntry`/`envCtx`/`ctorLook`/`nestContainer_*`),
+  `Verify/NatFacts`, `Verify/Inductives/BlockRunView` (`blockFormer_run`, `blockInds_keeps`,
+  `blockMemberAt`, `blockFormer_lps`, `blockFormers_hT`, `blockFormer_facts`, `ctorRun_at`,
+  `blockCtors_ext`, `nestContainer_blockCtors`, `natFacts_formers`, `envExt_blockCtors`,
+  `blockClassEnvAgree`, `blockGenRecRun`, `blockGenScoped`, `genRun_memberMajor`, and
+  `RunView`/`blockRun_view`).  `genRun_class` moved to `Verify/Inductives/GenRecRun`.
+* `RunView` absorbed `PosView`: one view of `BlockRun` with EVERY stage (`nfs`, `pos`,
+  `isorts`, `hPos`, `hst`, `hsorts`, `hK`, `hQ`, `hQchk` added).  `Unique/View`, `Unique/PosView`
+  deleted; their `RunView.*` lemmas in `Unique/*` are declared `_root_.ConLeche.RunView.*`
+  (dot notation; phase 5 rewrites those modules anyway).
+* `blockInstall`'s prologue is `blockRun_view` (the 50 duplicated lines are gone).
+* NEW `storedFacts_formers`: `StoredFacts env₁` from `StoredFacts env` syntactically (the
+  formers are fresh inductives, no recursor or table, their names no certified operation's by
+  `checkConstantVal_opName_false`).  The install now takes `StoredFacts env₁` from
+  `m.storedFacts hN` through it (not from the dummy model `m₁`), and `blockGenScoped`'s
+  `EnvWF`s from `hSF.wf`/`direct_block_ctors_wf` (drop-ins).  `m₁`/`mC` stay where the model is
+  read (agreeOff, the constructors' stage).
+* The acceptance theorem moved to `Verify/Inductives/BlockAccept` (imported by the
+  `ConLeche` root); `Unique/Accept` deleted.  Its premise is `Verify.StoredFacts env` (the
+  fold's invariant; `EnvWF` alone does not give the stage record, whose `ClassEnvAgree` reads
+  `EnvExt` with facts).
+* Shake: four `compensated` allowlist lines (task #646), the InferLeaves line retired,
+  pub-import-plan FALLBACK rows repointed from View/PosView to `BlockStep`, one added for
+  `BlockSpec → ClassGenScope`.
+
+**The acceptance theorem now** (`Verify/Inductives/BlockAccept.lean`):
+```
+abbrev RunView.GenRun (v) := GenRecRun .verified (mkFEnv v.env₁) v.env₁
+  (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁ (blockNestedBit v.p₁ v.kinds) v.pos block v.out
+theorem RunView.genRun (v) (hS : Verify.StoredFacts env) : Nonempty v.GenRun
+def RunView.spec (v) (R : v.GenRun) : BlockSpec := ⟨v.p₁, v.isRec, R.g, R.rd.recCls, R.stage.cvGs, v.out⟩
+theorem RunView.installed (v) (R) : env₂ = (v.spec R).installed env v.Q
+theorem RunView.specWF (v) (R) (hS : Verify.StoredFacts env) : SpecWF env (v.spec R)
+theorem accept (hdp : readBlock nPd block = .ok p₀) (hres : ∀ c ∈ block, unreserved)
+    (hrun : Semantics.BlockRun env block p₀ env₂) (hS : Verify.StoredFacts env) :
+    ∃ s : BlockSpec, SpecWF env s ∧ s.p.nP = p₀.nP ∧ s.p.recs = p₀.recs ∧
+      s.p.allCtors = p₀.allCtors ∧ ∃ Q, env₂ = s.installed env Q
+```
+
+**SpecWF fields now** (`Verify/Inductives/BlockSpec.lean`): `lps`, `ctorLps`, `nodup`, `nodupC`,
+`unresM/C/R`, `wf₁`, `wfC`, `ctor`, `gnP`, `recsLen`, `recTy`, `recChecked` (slice), and new:
+`genScoped : ClassGenScoped s.g`; `hk : 0 < s.p.k`;
+`elim : s.g.elim = structElimLevel s.p.elim s.p.large`;
+`minors : (s.g.slots.filter ClassSlot.isMinor).length = (s.g.ctors.map List.length).sum`;
+`memberCls` (a member class is its member at the block's levels and `s.g.params`, its former
+type the member's); `kFlags : streamKCheck s.p s.p.recs s.out = .ok ()`;
+`rules : streamRecsCheck … (consBlockRecsBare … (s.envC env)) s.p.recs s.out = .ok ()`.
+
+**Kernel-phrased fields, and why.**  `ctor` and `recChecked` (`checkConstantVal`), `recTy`
+(`ClassRecTyRun`, `isDefEqCore`), `rules`/`kFlags` (`streamRecsCheck`/`streamKCheck`).  Not yet
+rephrased over `ConLeche/Rules/*`: the round spent its budget on phase 2.  The bridges to use:
+`Rules.inferTypeCore_bridge` and the defeq bridge in `Verify/Rules/Bridge.lean` (check which
+direction it gives for `isDefEqCore … = .ok true`); `checkConstantVal` → the constant's type
+typed at a sort (bridge exists for `inferTypeCore`, so `ctor`/`recChecked` are cheap once the
+`checkConstantVal` inversion yields its `inferTypeCore` call); `rules` needs `streamRecsCheck`
+inverted per recursor/rule into `isDefEqCore … rhs gen = .ok true`, then the defeq bridge.
+
+**Still open for phase 3** (in order): (1) the rules-tier rephrasing above; (2) `ctorFind` in
+`s.installed env Q` and `rhsClosed`; (3) class data level scoping; (4) member-class coverage
+(`R.hone` is on `R.Ms₀`, need `classesNfs` keeps `member` to move it to `s.g.cls`); (5) the
+walked-field shapes on `g` (from `Head`/`RootTyN`; the PosView fields are now in `RunView`);
+(6) the declaration-step form (`CheckDecl` runs `blockReadsOk` after `checkBlock`): a theorem
+over the decl step whose conclusion adds `reads`.  `SpecTyping` stays separate (phase 5).
+
+**Handover.**  Branch `agent/646-spec`, worktree `_tmp/646-spec`.  Continue at
+`Verify/Inductives/BlockSpec.lean` (`SpecWF`) and `Verify/Inductives/BlockAccept.lean`
+(`RunView.specWF`; the `refine` lists every field).  Syntactic lemmas the next fields need
+that still sit in Model (`omit [SetTheory V]`) move to `BlockRunView` the same way
+(the extract/remove helper is `_tmp/646/mv.py` of the main checkout; check each dependency is Verify-side first — a
+chain into `Model/Cover`-like files means moving their syntactic part too).
