@@ -549,6 +549,10 @@ FALLBACK = {
     # `IotaRun.lean:227` and `:135`).
     ('ConLeche.Unique.IotaRun', 'ConLeche.Unique.ReadPres'),
     ('ConLeche.Unique.IotaRun', 'ConLeche.Unique.View'),
+    # task #643: `Unique/Walked`'s public statements name `PosView` and `ftOf`/`FitsP`
+    # (RunSig); demoted, unknown identifiers `PosView` (`ftOf_teleEq`), `ftOf`, `FitsP`
+    ('ConLeche.Unique.Walked', 'ConLeche.Unique.PosView'),
+    ('ConLeche.Unique.Walked', 'ConLeche.Unique.RunSig'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
     # identifier, `Complete/PosDerivComplete.lean:57`).

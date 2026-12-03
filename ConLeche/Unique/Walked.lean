@@ -1,15 +1,17 @@
 module
 
-import ConLeche.Unique.PosView
+public import ConLeche.Unique.PosView
 import ConLeche.Unique.Ctor
+public import ConLeche.Unique.RunSig
 import ConLeche.Model.Inductives.CtorCrest
-public import ConLeche.Model.Inductives.BlockCtors
+import ConLeche.Model.Inductives.BlockCtors
 import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.BlockCtorsStage
 import ConLeche.Model.Inductives.BlockGaps
 import ConLeche.Model.Inductives.ContAcc
 import ConLeche.Model.Inductives.ContCover
 import ConLeche.Model.Inductives.ContFrameRead
+import ConLeche.Model.Inductives.GenWalkRun
 
 public section
 
@@ -29,7 +31,7 @@ formers' environment, `outTele_flat`, `chainS_blockFrame`).
 namespace ConLeche.Unique
 
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory ConLeche.Model
-open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq teleNth)
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq TeleEq_cons teleNth)
 open ConLeche (Env Expr Name Level ConstantInfo BlockShape TargetMajor ClassGen ClassCtor σ₀ ρ₀
   pureOps mkFEnv nestPhs nestCanonSub nestCanonCrest BVarIdx push)
 
@@ -324,5 +326,184 @@ theorem rootOut_at {env₁ : Env} {p₀ p : BlockShape} {isRec : Bool}
     (fun i hi => by simpa using hfit i hi)
   simp only [List.length_nil, Nat.add_zero, List.nil_append] at hch
   exact (hflat xs.length nd hnd).2.2 _ hch
+
+
+/-- **A plain class's declared field telescope in `M'` is the root walk's crest at `M'`'s
+holes**: constructor `(t, j)` is member `i`'s `j`-th, and `ftOf M'` is the flat telescope of the
+crest's opened domains at the frames of the holes `hsOf M'` (read in any model `mF` of the
+formers' environment agreeing with `m`; the crest names no member). -/
+theorem RunView.ftOf_teleEq {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    (v : RunView env block p₀ env₂) (P : PosView v)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out)
+    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (m : EnvModel V env) {M' : Name → List Nat → V} (hag : AgreeOn env m.M M')
+    (mF : EnvModel V v.env₁) (hagF : AgreeOn env m.M mF.M)
+    {φ : Name → Nat} {ps : List V} (hps : ps.length = R.g.nP)
+    {t j : Nat} (ht : t < R.g.cls.length) (hts : t < R.g.slots.length)
+    (hj : j < (R.g.ctors.getD t []).length) :
+    ∃ i, i < v.p₁.k ∧ j < (blkMem v.p₁ i).ctors.length ∧
+      (ctorAt R.g t j).nF = (blkCtor v.p₁ i j).2 ∧
+      TeleEq (ftOf M' φ R.g ps t j)
+        (teleOfDom (fun l pre hs => evalF mF.M φ
+            (openDomE (rootCrest v.p₁ v.env₁ i j) (v.p₁.nP + v.p₁.k) l)
+            (blockFrame v.p₁.nP v.p₁.k ps hs pre))
+          (hsOf M' φ v.p₁ ps) 0 (ctorAt R.g t j).nF []) := by
+  -- the class: member `i`; the constructor: `blkCtor v.p₁ i j`
+  obtain ⟨ms, -, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -, hind⟩ := v.memberAt R hplainB ht
+  have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
+  have hbm : blkMem v.p₁ i = ms := by
+    unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
+  obtain ⟨ctor, hctorj, hxcv, hxnF, hD⟩ := v.ctorOf R hts hj
+  have hD' : ConLeche.instPisWith (R.g.cls.getD t default).ds ctor.1.type =
+      some (ctorAt R.g t j).tyD := by
+    have : ConLeche.targetCtorAt (R.g.cls.getD t default) ctor.1 = ctor.1.type := by
+      unfold ConLeche.targetCtorAt; rw [hmi]
+    rwa [this] at hD
+  rw [hcctors] at hctorj
+  have hj' : j < (blkMem v.p₁ i).ctors.length := by
+    rw [hbm]; exact (List.getElem?_eq_some_iff.mp hctorj).1
+  have hbc : blkCtor v.p₁ i j = ctor := by
+    unfold blkCtor; rw [hbm, List.getD_eq_getElem?_getD, hctorj]; rfl
+  subst hbc
+  refine ⟨i, hik, hj', hxnF, ?_⟩
+  obtain ⟨hcc, ⟨bs, es, hst⟩, -⟩ := ctorRun_at v.hCtors hik hj'
+  obtain ⟨-, -, -, hfC, -, -, -, hrC, -⟩ := ConLeche.checkConstantVal_inv hcc
+  -- the parameters
+  obtain ⟨hpl, hpv⟩ := v.params_fvars
+  have hdb : ∀ a ∈ (R.g.cls.getD t default).ds, a.looseBVarsBounded 0 = true := by
+    intro a ha
+    rw [hcds] at ha
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem (List.mem_of_mem_take ha)
+    obtain ⟨ty, he⟩ := hpv k _ (List.getElem?_eq_getElem hk)
+    rw [he]; rfl
+  have hdl : (R.g.cls.getD t default).ds.length = v.p₁.nP := by
+    rw [hcds, List.length_take, hpl]; omega
+  have hnP : v.p₁.nP ≤ ps.length := by rw [hps]; exact Nat.le_refl _
+  have hdv0 : (R.g.cls.getD t default).ds.map (eval M' φ (setFs σ₀ 0 ps) ρ₀) = ps := by
+    rw [hcds, v.params_eval hnP, List.take_of_length_le (by rw [hps]; exact Nat.le_refl _)]
+  have hsτ0 : ((blkCtor v.p₁ i j).1.type.stripPis (v.p₁.nP + (blkCtor v.p₁ i j).2)).isSome
+      = true := by
+    rw [hst]; rfl
+  have hsτ : ((blkCtor v.p₁ i j).1.type.stripPis (v.p₁.nP + (ctorAt R.g t j).nF)).isSome
+      = true := by
+    rw [hxnF]; exact hsτ0
+  have hsτ' : ((blkCtor v.p₁ i j).1.type.stripPis
+      ((R.g.cls.getD t default).ds.length + (ctorAt R.g t j).nF)).isSome = true := by
+    rw [hdl]; exact hsτ
+  have hti := (evalTele_instPisWith (M := M') (φ := φ) (setFs σ₀ 0 ps) _ ρ₀ _ hD' hdb hsτ').1
+  -- the crest
+  have hrun := rootRunS_of mF.wf v.hInd v.hAt v.hlps v.hClps v.hCtors P.hPos
+  obtain ⟨hkm, -, hklps, hknm, -, -⟩ := blockInds_keeps v.hInd
+  have hnd₁ : v.p₁.memberNames.Nodup := by rw [hknm]; exact v.hnd
+  obtain ⟨A, ty, hA, hcr, hocc, hstA, -, -, hE, hfrC, -⟩ := rootCtor_facts v.hCtors hrun hnd₁ hik hj'
+  have hres : A.constsResolve v.env₁ = true :=
+    nestCanonCrest_constsResolve hrC hA
+  have hagO : ConLeche.Model.AgreeOff v.env₁ v.p₁.memberNames m.M M' :=
+    agreeOff_of_run v.hInd v.hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hag
+  have hagO' : ConLeche.Model.AgreeOff v.env₁ v.p₁.memberNames m.M mF.M :=
+    agreeOff_of_run v.hInd v.hAt hnd₁ m.wf mF.wf mF.laws.basis_pinned.natKinds hagF
+  have hpl' : ps.length = v.p₁.nP := hps
+  have hfe := fields_teleEq_openDom (m := m) (m₁ := mF) hagO' P.isorts hA hres hocc hstA hE hfrC.1 φ
+    hpl' (hsOf_length M' φ v.p₁ ps)
+  have hcrest := ctorTy_crest (M := M') (φ := φ) hpl' hfC hsτ0 hA σ₀
+  unfold ftOf
+  rw [hti, hdv0, hdl, evalTele_fvar_irrel _ σ₀ _ _ (hasFvar_piBody _ hfC)]
+  revert hcrest hfe
+  generalize (ctorAt R.g t j).nF = n at hxnF ⊢
+  subst hxnF
+  intro hfe hcrest
+  rw [hcrest, ← evalTele_congr_off hagO _ _ hres hocc, ← hcr]
+  exact hfe
+
+
+/-- **A prefix fit's next field set crosses a `TeleEq`.** -/
+theorem teleNth_teleEqP : ∀ {n : Nat} {T T' : TeleS V n}, TeleEq T T' →
+    ∀ {as : List V}, FitsP T as → teleNth T as.length as = teleNth T' as.length as
+  | _, .nil, .nil, _, [], _ => rfl
+  | _, .cons _ _, .cons _ _, h, [], _ => (TeleEq_cons.mp h).1
+  | _, .cons _ _, .cons _ _, h, a :: as, hf => by
+    obtain ⟨hA, hT⟩ := TeleEq_cons.mp h
+    subst hA
+    simp only [List.length_cons, teleNth]
+    exact teleNth_teleEqP (hT a hf.1) hf.2
+  | _, .nil, .nil, _, _ :: _, hf => hf.elim
+
+/-- **A prefix fit's values lie in their field sets.** -/
+theorem FitsP.mem : ∀ {n : Nat} {T : TeleS V n} {as : List V}, FitsP T as →
+    ∀ i, i < as.length → as.getD i empty ∈ˢ teleNth T i (as.take i)
+  | _, .cons _ _, a :: _, hf, 0, _ => by simpa [teleNth] using hf.1
+  | _, .cons _ B, a :: as, hf, i + 1, hi => by
+    simp only [List.getD_cons_succ, List.take_succ_cons, teleNth]
+    exact FitsP.mem hf.2 i (by simpa using hi)
+  | _, .nil, _ :: _, hf, _, _ => hf.elim
+
+/-- **A prefix of a prefix fit fits.** -/
+theorem FitsP.take : ∀ {n : Nat} {T : TeleS V n} {as : List V}, FitsP T as →
+    ∀ i, FitsP T (as.take i)
+  | _, _, [], _, i => by simp [FitsP]
+  | _, _, _ :: _, _, 0 => by simp [FitsP]
+  | _, .cons _ _, _ :: _, hf, i + 1 => ⟨hf.1, FitsP.take hf.2 i⟩
+  | _, .nil, _ :: _, hf, _ + 1 => hf.elim
+
+/-- **A plain class's declared field domain in `M'`, at a prefix fit, is the root walk's output
+read at `M'`'s holes** (`ftOf_teleEq` + `rootOut_at`): the walked normal form of the
+constructor's member constructor closes outputs `nds`, and the next declared field set is the
+next output read in `mF` at the frame of `M'`'s holes and the prefix.  `hpf`: the parameters fit
+the block's; `hH`: `M'`'s holes lie in their types. -/
+theorem RunView.ftOf_walked {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    (v : RunView env block p₀ env₂) (P : PosView v)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out)
+    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (m : EnvModel V env) (hoff : OffBase env m.M) {M' : Name → List Nat → V}
+    (hag : AgreeOn env m.M M')
+    (mF : EnvModel V v.env₁) (hagF : AgreeOn env m.M mF.M) (hoffF : OffBase v.env₁ mF.M)
+    (hcovF : LfpCover mF v.p₁.memberNames)
+    {φ : Name → Nat} {ps : List V} (hps : ps.length = R.g.nP)
+    (hpf : FitsS ((BlockData.ofRun m.M v.p₁ P.isorts).params φ) ps)
+    (hH : ∀ i, i < v.p₁.k → (hsOf M' φ v.p₁ ps).getD i empty ∈ˢ
+      (BlockData.ofRun m.M v.p₁ P.isorts).toLfp.holeTy φ ps i)
+    {t j : Nat} (ht : t < R.g.cls.length) (hts : t < R.g.slots.length)
+    (hj : j < (R.g.ctors.getD t []).length) :
+    ∃ i, i < v.p₁.k ∧ j < (blkMem v.p₁ i).ctors.length ∧
+      (ctorAt R.g t j).nF = (blkCtor v.p₁ i j).2 ∧
+      ∃ nds cur, (P.nfs.getD i []).getD j default =
+          ConLeche.closeTelescope nds (v.p₁.nP + v.p₁.k) cur ∧
+        nds.length = (blkCtor v.p₁ i j).2 ∧ cur.looseBVarsBounded 0 = true ∧
+        Frame (v.p₁.nP + v.p₁.k) ((P.nfs.getD i []).getD j default) ∧
+        LeavesSub ((P.nfs.getD i []).getD j default) (rootCrest v.p₁ v.env₁ i j) ∧
+        ∀ (as : List V), FitsP (ftOf M' φ R.g ps t j) as → ∀ nd, nds[as.length]? = some nd →
+          teleNth (ftOf M' φ R.g ps t j) as.length as =
+            evalF mF.M φ nd (blockFrame v.p₁.nP v.p₁.k ps (hsOf M' φ v.p₁ ps) as) := by
+  obtain ⟨i, hik, hj', hnF, hTE⟩ := v.ftOf_teleEq P R hplainB m hag mF hagF hps ht hts hj
+  obtain ⟨hkm, -, -, hknm, -, -⟩ := blockInds_keeps v.hInd
+  have hnd₁ : v.p₁.memberNames.Nodup := by rw [hknm]; exact v.hnd
+  obtain ⟨nds, cur, he, hlen, hcur, hfr, hsub, hO⟩ := rootOut_at m hoff v.hInd v.hAt v.hlps
+    v.hClps hnd₁ v.hCtors P.hPos mF hagF hoffF hcovF φ hpf hH hik hj'
+  refine ⟨i, hik, hj', hnF, nds, cur, he, hlen, hcur, hfr, hsub, fun as hfa nd hnd => ?_⟩
+  have hxl : as.length < (ctorAt R.g t j).nF := by
+    rw [hnF, ← hlen]; exact (List.getElem?_eq_some_iff.mp hnd).1
+  have hdom : ∀ i', i' < (ctorAt R.g t j).nF → ∀ bs : List V, bs.length = i' →
+      teleNth (teleOfDom (fun l pre hs => evalF mF.M φ
+            (openDomE (rootCrest v.p₁ v.env₁ i j) (v.p₁.nP + v.p₁.k) l)
+            (blockFrame v.p₁.nP v.p₁.k ps hs pre)) (hsOf M' φ v.p₁ ps) 0 (ctorAt R.g t j).nF [])
+          i' bs =
+        evalF mF.M φ (openDomE (rootCrest v.p₁ v.env₁ i j) (v.p₁.nP + v.p₁.k) i')
+          (blockFrame v.p₁.nP v.p₁.k ps (hsOf M' φ v.p₁ ps) bs) := by
+    intro i' hi' bs hbl
+    rw [teleNth_teleOfDom _ _ 0 _ [] bs i' hi' hbl]
+    simp
+  rw [teleNth_teleEqP hTE hfa, hdom _ hxl as rfl, hO as nd hnd fun i' hi' => ?_]
+  have hm := FitsP.mem hfa i' hi'
+  have hlt : (as.take i').length = i' := by simp; omega
+  have e := teleNth_teleEqP hTE (FitsP.take hfa i')
+  rw [hlt] at e
+  rw [e, hdom i' (by omega) _ hlt] at hm
+  exact hm
 
 end ConLeche.Unique
