@@ -72,16 +72,8 @@ theorem _root_.ConLeche.RunView.classRec (v : RunView env block p₀ env₂)
       v.out) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) :
     ∀ t, t < R.g.cls.length → (ConLeche.classRecOf v.rd.recCls R.cvGs t).isSome = true := by
   intro t ht
-  obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
-  have htl : t < v.Ms.length := by
-    have : R.g.cls.length = R.Ms.length := rfl
-    omega
-  obtain ⟨nfs, hMt, -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
-  obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp (hplainB _ (List.getElem_mem htl))
-  refine (v.specWF (v.genRunAt hSF R) hSF).memberRec (c := t) (t := t') ht ?_
-  show (R.Ms.getD t default).member = some t'
-  rw [List.getD_eq_getElem?_getD, hMt]
-  exact ht'
+  obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp (v.plainMember R hplainB ht)
+  exact (v.specWF (v.genRunAt hSF R) hSF).memberRec (c := t) (t := t') ht ht'
 
 theorem _root_.ConLeche.RunView.allCtors_at (v : RunView env block p₀ env₂) :
     ∀ c ∈ v.p₁.allCtors, ∃ (i j : Nat) (ms : ConLeche.MemberShape),
@@ -239,14 +231,8 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
   rw [hlp] at hcg
   obtain rfl : rhs = gen := Option.some.inj (hrule.symm.trans hcg)
   -- a member class
-  generalize hcls : R.g.cls.getD t default = cls at hMt hctorj hD htgt hmI ⊢
-  have hmem : cls.member.isSome = true := by
-    obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
-    have htl : t < v.Ms.length := by
-      have := (List.getElem?_eq_some_iff.mp hMt).1; omega
-    obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
-    obtain rfl := Option.some.inj (hMt.symm.trans hMt')
-    exact hplainB v.Ms[t] (List.getElem_mem htl)
+  have hmem := v.plainMember R hplainB htl'
+  generalize hcls : R.g.cls.getD t default = cls at hMt hctorj hD htgt hmI hmem ⊢
   obtain ⟨ms, hms, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -⟩ := v.memberCls hSF R hMt hmem
   have hctorA : ctor ∈ v.p₁.allCtors := by
     rw [hcctors] at hctorj

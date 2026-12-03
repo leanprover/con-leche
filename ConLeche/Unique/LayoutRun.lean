@@ -130,14 +130,7 @@ theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List
     (ht : t < R.g.cls.length) : ((R.g.ctors.getD t []).map (·.cv.name)).Nodup := by
   have hMt := v.stageCls R ht
   have W := v.specWF (v.genRunAt hSF R) hSF
-  have hmem : (R.g.cls.getD t default).member.isSome = true := by
-    obtain ⟨-, hallN⟩ := ConLeche.classesNfs_run R.hMs
-    have htl : t < v.Ms.length := by
-      have := (List.getElem?_eq_some_iff.mp hMt).1
-      have := (ConLeche.classesNfs_run R.hMs).1; omega
-    obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
-    rw [Option.some.inj (hMt.symm.trans hMt')]
-    exact hplainB v.Ms[t] (List.getElem_mem htl)
+  have hmem := v.plainMember R hplainB ht
   obtain ⟨ms, hms, -, -, -, hcctors, -⟩ := v.memberCls hSF R hMt hmem
   obtain ⟨hl, hall⟩ := W.classCtors t ht
   simp only [ConLeche.RunView.specAt_g] at hl hall

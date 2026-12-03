@@ -255,6 +255,22 @@ theorem _root_.ConLeche.RunView.stageCls {env env₂ : Env} {block : List Consta
   rw [h1] at ht ⊢
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht]; rfl
 
+/-- **A plain block's class is a member class** (`hplainB`, read through the classes' table run). -/
+theorem _root_.ConLeche.RunView.plainMember {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
+    (v : RunView env block p₀ env₂)
+    (R : ConLeche.GenStageRun .verified
+      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
+      v.out) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) {t : Nat}
+    (ht : t < R.g.cls.length) : (R.g.cls.getD t default).member.isSome = true := by
+  have hMt := v.stageCls R ht
+  obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
+  have htl : t < v.Ms.length := by
+    have := (List.getElem?_eq_some_iff.mp hMt).1; omega
+  obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
+  rw [Option.some.inj (hMt.symm.trans hMt')]
+  exact hplainB v.Ms[t] (List.getElem_mem htl)
+
 /-- **A member class is its member** at the block's levels and parameters (`SpecWF.memberCls`). -/
 theorem _root_.ConLeche.RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)

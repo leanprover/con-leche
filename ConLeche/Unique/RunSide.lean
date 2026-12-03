@@ -45,17 +45,8 @@ theorem _root_.ConLeche.RunView.plainCls (v : RunView env block p₀ env₂)
     (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) {t : Nat} (ht : t < R.g.cls.length) :
     (R.g.cls.getD t default).lvls = v.p₁.lps.map .param ∧
       (R.g.cls.getD t default).ds = v.ctx.params.take v.p₁.nP := by
-  have hMt : R.Ms[t]? = some (R.g.cls.getD t default) := by
-    show R.Ms[t]? = some (R.Ms.getD t default)
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show t < R.Ms.length from ht)]
-    rfl
-  have hmem : (R.g.cls.getD t default).member.isSome = true := by
-    obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
-    have htl : t < v.Ms.length := by
-      have := (List.getElem?_eq_some_iff.mp hMt).1; omega
-    obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
-    rw [Option.some.inj (hMt.symm.trans hMt')]
-    exact hplainB v.Ms[t] (List.getElem_mem htl)
+  have hMt := v.stageCls R ht
+  have hmem := v.plainMember R hplainB ht
   obtain ⟨-, -, hclv, hcds, -⟩ := v.memberCls hSF R hMt hmem
   exact ⟨hclv, hcds⟩
 
@@ -71,17 +62,8 @@ theorem _root_.ConLeche.RunView.plainFormer (v : RunView env block p₀ env₂)
     ∃ i, i < v.p₁.k ∧ (R.g.cls.getD t default).member = some i ∧
       (R.g.cls.getD t default).nIdx = (blkMem v.p₁ i).nIdx ∧
       R.g.formerTys.getD t default = (blkMem v.p₁ i).cvT.type := by
-  have hMt : R.Ms[t]? = some (R.g.cls.getD t default) := by
-    show R.Ms[t]? = some (R.Ms.getD t default)
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show t < R.Ms.length from ht)]
-    rfl
-  have hmem : (R.g.cls.getD t default).member.isSome = true := by
-    obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
-    have htl : t < v.Ms.length := by
-      have := (List.getElem?_eq_some_iff.mp hMt).1; omega
-    obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
-    rw [Option.some.inj (hMt.symm.trans hMt')]
-    exact hplainB v.Ms[t] (List.getElem_mem htl)
+  have hMt := v.stageCls R ht
+  have hmem := v.plainMember R hplainB ht
   obtain ⟨ms, -, -, -, -, -, i, hmi, hmsi, hnI, -⟩ := v.memberCls hSF R hMt hmem
   have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
   have hbm : blkMem v.p₁ i = ms := by

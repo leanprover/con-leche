@@ -97,17 +97,8 @@ theorem _root_.ConLeche.RunView.memberAt (v : RunView env block p₀ env₂)
       ∃ i, (R.g.cls.getD t default).member = some i ∧ v.p₁.members[i]? = some ms ∧
         (R.g.cls.getD t default).nIdx = ms.nIdx ∧
         (R.g.cls.getD t default).ind = v.p₁.memberNames.getD i .anonymous := by
-  have hMt : R.Ms[t]? = some (R.g.cls.getD t default) := by
-    show R.Ms[t]? = some (R.Ms.getD t default)
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show t < R.Ms.length from ht)]
-    rfl
-  have hmem : (R.g.cls.getD t default).member.isSome = true := by
-    obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
-    have htl : t < v.Ms.length := by
-      have := (List.getElem?_eq_some_iff.mp hMt).1; omega
-    obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
-    rw [Option.some.inj (hMt.symm.trans hMt')]
-    exact hplainB v.Ms[t] (List.getElem_mem htl)
+  have hMt := v.stageCls R ht
+  have hmem := v.plainMember R hplainB ht
   exact v.memberCls hSF R hMt hmem
 
 /-- `Level.assign` at the parameters' own values reads them back. -/
