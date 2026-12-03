@@ -127454,3 +127454,9 @@ unchanged (it does not describe the comparison).
 
 **Measurement** (init-full, `perf stat -e instructions:u`, one run each): master 261,853,844,984,
 branch 261,950,119,019 (+0.04 %, within one run's spread of a 12-worker run).
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0: e2e 658/658 (two
+new), arena tutorial 90/92 as before, olean gate 563/563, self-check, trusted and `--jobs=1/4`
+sweeps clean, axioms pinned (75 theorems at the standard three), shake, pub-imports,
+plain-reach, binary-link, layering, overview and whitepaper link gates, quote gate, fragment
+gate, challenge all OK.  Verdict changes: exactly the two new fixtures and the unit test.
