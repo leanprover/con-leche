@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Unique.Iota
+import ConLeche.Unique.Iota
 public import ConLeche.Unique.ReadPres
 import ConLeche.Model.RuleEqsSound
 public import ConLeche.Unique.View

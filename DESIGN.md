@@ -128090,3 +128090,81 @@ Lines so far: 3157 (Core 264, Extend 210, RecTy 198, Bare 201, View 132, Run 287
 Pres 341, Avoid 202, Read 273, ReadPres 570, Iota 215; umbrella not counted).  Gates at this
 milestone: `lake build` 0 and `lake test` 0, both warning-free; `tests/layering.sh` 0;
 `tests/shake.sh` 0.  `tests/arena.sh` not run (no checker code changed).
+
+**Milestone 7 (2026-12-03): handover item 4, the run's bookkeeping (part of c'–h').**  New
+`Unique/IotaRun.lean` (384 lines), sorry-free, no existing module edited (only the planner's two
+measured rows for `Unique/IotaRun`).  `ruleHolds_ctor` (`Iota.lean`) now takes the field-fit
+transfer as a hypothesis `hfit` (constructor's field domains ⟹ stream's, at `pushList xs ρ₀`)
+instead of the `lvlEq` relation, so both arms of `ruleReadsB_inv` feed it: `lvlEq` by
+`fitsS_lvlEq_rev`, the annotated arm by item i' below.
+
+* `iota_of_ruleHolds` (run-free): `iotaFrame` + `RuleHolds` + `iotaPartsOf`/`iotaPartsAt` and
+  their relations + `hfit` + the identifications (`hD : instPisWith cls.ds cvj.type = some x.tyD`,
+  `hdb`, `hdl : cls.ds.length = cnP`, `hnF : x.nF = rl.nfields`, `hrb` (stream rhs closed),
+  `hname : rl.ctor = x.cv.name`, `hlv` (levels), `hRv` (the recursor's value), `hrhs` (stream
+  rhs value = generated), `hx : FitsS (evalTele M φ σ₀ rP ρ₀ cv.type) xs`, `hdv`, `hfs`, `hiv`
+  (indices' values)) ⟹ EXACTLY `readElim`'s `hι` equation for that constructor.
+* `streamRulesShape_inv`; `RunView.ruleAt`: recursor `r` at class `t` (`recCls[r] = t`) carries,
+  for the class's `j`-th generator constructor `x`, a rule `rl` with `rl.ctor = x.cv.name`,
+  `rl.nfields = x.nF`, and `out[r].2.2[j] = gen` with
+  `classGenRule R.g (classRecOf …) (out[r].1.levelParams.map .param) t x = some gen` (h').
+* `recVal M' recCls cvGs vals t` (`M'` at `classRecOf`'s name, `empty` where none) and
+  `RunView.recVals`: `readElim`'s `hR` at every class `classRecOf` reaches and `hN` at the
+  family's shared level parameters `lpsR` (hypotheses: `RunView.reads`' first conjunct `hty`,
+  `RunView.inputs`' recursor membership, `hlpsR : ∀ rc ∈ recs, rc.cvR.levelParams = lpsR`,
+  nodup, `vals.length`) (e').
+* `evalTele_classGenRecTy_pre`: `evalTele … g.pre.length ρ T = openTele … 0 g.pre` (d', with
+  `RunView.reads`' third conjunct at `k = rP` and `ClassRecTyRun.type_eq`).
+* `RunView.params_fvars`/`params_eval` (canonical parameters are `.fvar i _`, their values at
+  `setFs σ₀ 0 xs` are `xs.take nP`); `RunView.memberCls`: a member class (`member.isSome`) of
+  `R.Ms` has `lvls = p₁.lps.map .param`, `ds = ctx.params.take nP`, `nPc = nP`,
+  `ctors = ms.ctors` for some `ms ∈ p₁.members` (e', g').
+
+**Finding (statement scope, not a contradiction).**  Nothing in the checker ties every CLASS to a
+recursor: `classRead` reads the classes from the motive slots and `recCls` from the recursors'
+conclusions; `targetRecPins` fixes one `T.rec` per member and the aux recursor NAMES, not one
+recursor per aux class.  For member classes coverage follows (`T.rec` has `tgt = t`,
+`ClassRecTyRun.htgt`, `hone`); for aux classes it follows from reachability (a class's rules call
+`classRecOf` at every recursive field's class, and `classRulesOk` fails on `none`), provided every
+aux class is reached from a member — to be proved with the nested case.  `recVals` therefore
+states `hR` for classes `classRecOf` reaches; the assembly needs `hcov : ∀ t < g.cls.length,
+(classRecOf v.rd.recCls R.cvGs t).isSome`.
+
+**Handover map, updated (next, in order).**
+
+4. *Assemble `readElim`'s `hι` from the run* (in `IotaRun.lean`, est. 250–400 lines), per
+   `t < G.K`, `j < G.nC t` with `x := ctorAt R.g t j` (`= (g.ctors.getD t [])[j]`, `genClsOf_idRd`):
+   a. coverage `hcov` (hypothesis for now; plain block: from the member's `T.rec`, see finding);
+      extract `recVals`' internal `hcall` as its own lemma (`r`, `rc`, `o` with `recCls[r] = t`,
+      `rc.cvR.name = n`) and reuse it;
+   b. extend `RunView.ruleAt`'s conclusion with the constructor data its proof already has
+      (`CR : ClassCtorRun`): `R.Ms[t]? = some M`, `ctor ∈ M.ctors`, `x.cv = ctor.1`,
+      `x.nF = ctor.2`, `CR.hD : instPisWith M.ds (targetCtorAt M ctor.1) = some x.tyD`
+      (`targetCtorAt M c = c.type` at a member: check its definition);
+   c. `ruleReadsB` for member recursors: `blockReadsOk_reads` on `blockRecs p₀ p₀.recs`
+      (`recFire p₀ rc = .plain` since `rc.tgt < k`: `ClassRecTyRun.htgt` + `memberCls`), then
+      `ruleReadsB_inv`; `iotaPartsOf`/`iotaEqOf` read no `fire` (`iotaEqOf_unfired` is `rfl`);
+      `RuleHolds` from `RunView.inputs` at `φ = Level.assign lpsR vals`;
+   d. hypotheses to take for now and discharge with the fold walk / blockInstall:
+      `f := env₂.find?` answers every block constructor `c ∈ p₁.allCtors` with
+      `.ctorInfo c.1 p₁.nP c.2 T`; constructor types closed, fvar-free and with
+      `stripPis (nP + c.2)` (from `EnvWF env₂`'s `ConstWF`, and `Laws.lean:252`'s arity, or by
+      `iotaPartsAt` success); stream rhs closed (`ConstWF` of the stored `recInfo`);
+   e. `hlv`: `p.us = cvj.levelParams.map .param` (unfold `iotaPartsAt` at a plain rule), `M.lvls =
+      p₁.lps.map .param` (`memberCls`), `cvj.levelParams = p₁.lps` (`v.hClps` + `blockInds_keeps`);
+      `hRv` by `assign_map_param`;
+   f. `hiv` (f', indices): `getAppArgs_openPisAtFvars` (`GenDeclRun`), `getAppArgs_instPisWith`,
+      and an `instantiateLift` reading of `iotaPartsAt`'s conclusion; trivial when `nIdx = 0`
+      only if the constructor's result has exactly `nPc` arguments — do the general case;
+   g. i': the annotated arm's `hfit` (converse of `annEq_mem` at `M'`, as noted in milestone 6).
+   Then `RunView.readElimRun`: `readElim` at `M := M'`, `Rv := recVal …`, with `Layout` (item
+   5a below) — the plain-block eliminator.
+5a. `Layout R.g G (classRecOf …) (lpsR.map .param)` from the run: `hg` (`ClassGenScoped` of the
+   stage's generator — find the install's lemma), `mot` (`classRead_recCls_motive` + coverage),
+   `slotM`/`slotm`/`minS` (`genSlotOf_spec`, `classMinorSlot`), `nC`, `idx`/`find` (`v.hndC`),
+   `rule` (`classRulesOk_run`).
+5. Typing lemma ⟹ `Pres.Faithful`; 6. `Core.iso` with `readElim` at `m.M` and `M'`; then the rest.
+
+Lines so far: 3467 (… Iota 215, IotaRun 384).  Gates: `lake build ConLecheUnique` 0,
+warning-free; `tests/layering.sh` 0; `tests/shake.sh` 0.  `lake test`/`tests/arena.sh` not re-run
+(only `Unique/*` and the planner's rows changed).

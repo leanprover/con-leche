@@ -544,6 +544,11 @@ FALLBACK = {
     # `Iota.lean:35` and `:144`).
     ('ConLeche.Unique.Iota', 'ConLeche.Semantics.EvalGen'),
     ('ConLeche.Unique.Iota', 'ConLeche.Verify.Inductives.IotaRead'),
+    # task #643: `Unique/IotaRun`'s public statements name `idRd` (ReadPres)
+    # and `RunView` (View); MEASURED by demoting each (unknown identifier,
+    # `IotaRun.lean:227` and `:135`).
+    ('ConLeche.Unique.IotaRun', 'ConLeche.Unique.ReadPres'),
+    ('ConLeche.Unique.IotaRun', 'ConLeche.Unique.View'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
     # identifier, `Complete/PosDerivComplete.lean:57`).
