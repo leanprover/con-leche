@@ -25,7 +25,7 @@ universe w
 variable {V : Type w} [SetTheory V]
 
 /-- The model `MC` with the generated recursors' names valued by `L`. -/
-noncomputable def withRecs (MC L : Name → List Nat → V)
+@[expose] noncomputable def withRecs (MC L : Name → List Nat → V)
     (out : List (ConstantVal × TargetMajor × List Expr)) : Name → List Nat → V :=
   fun n => if n ∈ out.map (·.1.name) then L n else MC n
 
