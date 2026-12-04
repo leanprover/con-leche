@@ -50,6 +50,7 @@ public import ConLeche.Model.Rules.Motive
 public import ConLeche.Model.Rules.RedSound
 public import ConLeche.Model.Rules.InferSound
 public import ConLeche.Model.Rules.IORel
+public import ConLeche.Model.Rules.SpineSound
 public import ConLeche.Model.ProofLeaves
 public import ConLeche.Model.Env.LfpFormer
 public import ConLeche.Model.Inductives.BlockLfpOk

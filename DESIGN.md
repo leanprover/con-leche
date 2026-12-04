@@ -129661,3 +129661,39 @@ constructors' membership in their carriers, the eval laws), and dispose of the d
   rule prefix (`evalTele M' φ σ₀ rc.rP ρ₀ rc.cvR.type`); its consumer `SpecWF.iotaRun` already
   has it (`hx`).  The proof converts it to the constructor's parameter fit (`htele`, the
   generated prefix, `ctorParsFit`).
+* Commit "the inferred spine's arguments fit its head's telescope": `Model/Rules/SpineSound.lean`
+  (new, ~0.2 k, rules tier, imported by the `ConLeche.Model` root until its consumers land):
+  `Red.forallE_eq` (no reduction fires on a `∀`; the private recursion covers sorts too, for the
+  rescue rules, whose majors' types must be inductive applications), `Infer.fvar_eq`,
+  `Infer.const_eq` (a variable / constant infers to its annotation / stored type only),
+  `Infer.app_fn`, `Infer.mkAppN_fn`, `Frame.mkAppN_fn`, `Infer.app_arg_mem` (one application
+  inverted: the type is the body at the argument, the argument's value lies in the domain, from
+  `infer_sound` + `defeq_sound` with the `≠ pt` premises from `IsTy`), **`Infer.spine_fits`**
+  (an inferred spine `mkAppN h as` with `h`'s type `T` determined and `≥ |as|` leading `∀`s: at
+  every valuation placing the spine's leaves, the arguments' values fit `evalTele … T`), and
+  `Infer.openPis` (a type's body opened at fresh variables by `openPisAtFvars` is a type at the
+  deeper depth).  These are lemmas (a)–(d) of round 16; (d) is syntactic, so the semantic
+  descent through the `B⃗` binders is `spine_fits`' `FvarsOk` at the deeper valuation.
+
+**Handover: `ix_mem` next, not started.**  Shape (all pieces located):
+* Fix `c j s r a` with `S c j s` and `P c j s r a`; `SpecWF.recField` (`IhRead.lean`) at field
+  `fi = recs[r].1` gives `bs, w, t₀, nd = closeTelescope bs (nP+k+fi) w`, `w.getAppFn = .fvar
+  (nP+t₀) ty`, `pt` = `openTele … bs` at the block frame and `ix` = `w.getAppArgs` read at the
+  block frame (its last conjunct, at `vals := fillW ks s`, any `hs`).
+* `CW.sorts` at `fi`: the opened field's `fvarTypeD` (= `nd` opened at the earlier field
+  variables) infers to a type.  Open it `|bs|` more (`Infer.openPis`; the opened closed
+  telescope is `open_closeTelescope_replaceFVars`, as in `recField`) to the opened `w`, a spine
+  headed by `.fvar (nP+t₀) ty`; `Infer.spine_fits` with `Infer.fvar_eq` gives the arguments fit
+  `evalTele … ty` — `IT t'` by `holeTy_eval`/`clsTy_eval` (hole type closed over the
+  parameters; `IT` is in `m.M`, the hole type resolves in `env`).
+* The valuation: `blockFrame nP k ps hs vals` extended by the binders `as` (from `P`), `hs :=
+  hsOf M₁ φ s.p ps` (`SpecWF.hsOf_mem` for `hH`; `plain_iso_run` has `B₁`).  `FvarsOk` needs
+  the leaves present only: parameters (`hpf`), holes (`hH`), ordinary earlier fields (U4,
+  `CtorWalk.u4_ment`; their annotations at the frame are `ordDom`'s domains through
+  `ftOf_walked`), the binders (`P` through `recField`'s `HEq`).  No recursive field is read.
+* Then `res_mem` (round 16's plan, model `Mpt`), then `AnnFit` (round 16's plan; the
+  restated premise is converted by `htele`/`evalTele_classGenRecTy_pre` to the generated
+  prefix and by `SpecWF.ctorParsFit` to the constructor's parameters; the `optParam` layer by
+  `Infer.spine_fits` at the `const` head with `Infer.const_eq`).
+* Estimates unchanged: `ix_mem` ≈ 0.3 k, `res_mem` ≈ 0.45–0.6 k, `AnnFit` ≈ 0.4–0.55 k (the
+  shared lemmas are done, ~0.2 k of the round-16 0.3 k).
