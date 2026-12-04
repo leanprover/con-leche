@@ -791,6 +791,19 @@ theorem stringOfListTyOk_inv {ci : ConstantInfo} (h : stringOfListTyOk (some ci)
     exact ⟨l1, us1, heq⟩
   · exact nomatch h
 
+/-- `String.ofList`'s type, with its `List` head. -/
+theorem stringOfListTyOk_list {ci : ConstantInfo} (h : stringOfListTyOk (some ci) = true) :
+    ∃ us1, ci.toConstantVal.type =
+      .forallE (.app (.const listName us1) (.const charName [])) (.const stringName []) := by
+  simp only [stringOfListTyOk, Bool.and_eq_true] at h
+  obtain ⟨-, h⟩ := h
+  split at h
+  · rename_i l1 us1 c1 c2 heq
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨rfl, -⟩, rfl⟩, rfl⟩ := h
+    exact ⟨us1, heq⟩
+  · exact nomatch h
+
 theorem charOfNatTyOk_inv {ci : ConstantInfo} (h : charOfNatTyOk (some ci) = true) :
     ci.toConstantVal.type = .forallE (.const natName []) (.const charName []) := by
   simp only [charOfNatTyOk, Bool.and_eq_true] at h

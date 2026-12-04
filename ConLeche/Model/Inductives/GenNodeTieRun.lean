@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenNodeListRun
 public import ConLeche.Model.Inductives.GenOutLive
+import ConLeche.Verify.Inductives.BlockFind
 import ConLeche.Model.Inductives.GenParamsLive
 import ConLeche.Model.Inductives.GenSplit
 import ConLeche.Verify.IndFrame

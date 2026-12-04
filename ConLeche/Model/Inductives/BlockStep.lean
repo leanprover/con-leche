@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.BlockPush
 public import ConLeche.Model.Inductives.StoredRecs
 public import ConLeche.Model.Fold
+import ConLeche.Verify.Inductives.BlockFind
 import ConLeche.Model.Inductives.BlockRunFacts
 import ConLeche.Verify.Inductives.StreamRecsInv
 import ConLeche.Verify.Cached.GenRecC

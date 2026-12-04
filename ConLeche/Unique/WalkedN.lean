@@ -181,6 +181,53 @@ theorem _root_.ConLeche.SpecWF.replVal_holes (W : ConLeche.SpecWF env s)
       (i := s.p.nP + s.p.k) (k := l - (s.p.nP + s.p.k)) (by omega)
     rwa [show s.p.nP + s.p.k + (l - (s.p.nP + s.p.k)) = l by omega] at this
 
+/-- **The walked telescope read in any model, field by field**: constructor `(t, j)`'s walked
+telescope (`tyN`, the walk's outputs `nds` closed over the rest `cur`, the holes read back), read
+in `M` at `φ`, has as next field set at a prefix `as` the next output read at the block frame of
+`M`'s holes and `as`. -/
+theorem _root_.ConLeche.SpecWF.fnOf_read (W : ConLeche.SpecWF env s) {t j : Nat}
+    {nds : List Expr} {cur : Expr}
+    (htyN : (ctorAt s.g t j).tyN = (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur).replaceFVars
+      (ConLeche.nestHoleImg (rootCtx s.p (s.env₁ env)) []))
+    (hlen : nds.length = (ctorAt s.g t j).nF) (hcur : Frame (s.p.nP + s.p.k + nds.length) cur)
+    (hnds : ∀ l nd, nds[l]? = some nd → Frame (s.p.nP + s.p.k + l) nd)
+    (M : Name → List Nat → V) (φ : Name → Nat) {ps : List V} (hps : ps.length = s.p.nP)
+    (as : List V) (nd : Expr) (hnd : nds[as.length]? = some nd) :
+    teleNth (fnOf M φ s.g ps t j) as.length as =
+      eval M φ (blockFrame s.p.nP s.p.k ps (hsOf M φ s.p ps) as) ρ₀ nd := by
+  obtain ⟨hndW, -, -⟩ := hnds _ nd hnd
+  -- the hole images are closed
+  obtain ⟨-, -, hrf⟩ := W.canonParams
+  obtain ⟨-, hpv⟩ := W.params_fvars
+  have himg : ∀ l x, ConLeche.nestHoleImg (rootCtx s.p (s.env₁ env)) [] l = some x →
+      x.looseBVarsBounded 0 = true := by
+    intro l x h
+    simp only [ConLeche.nestHoleImg] at h
+    split at h
+    · cases h
+      refine ConLeche.looseBVarsBounded_mkAppN rfl fun y hy => ?_
+      have hy' : y ∈ s.g.params := by rw [← hrf]; exact hy
+      obtain ⟨q, hq, rfl⟩ := List.getElem_of_mem hy'
+      obtain ⟨ty, hx⟩ := hpv q _ (List.getElem?_eq_getElem hq)
+      rw [hx]; rfl
+    · cases h
+  have hbs : ∀ b ∈ nds, b.looseBVarsBounded 0 = true := by
+    intro b hb
+    obtain ⟨q, hq, rfl⟩ := List.getElem_of_mem hb
+    exact (hnds q _ (List.getElem?_eq_getElem hq)).2.1
+  have hfr : Expr.WScoped (s.p.nP + s.p.k) (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur) :=
+    ConLeche.closeTelescope_wscoped nds _ cur (fun k nd h => (hnds k nd h).1) hcur.1
+  have hok : CloseOk ConLeche.closeTelescope (s.p.nP + s.p.k) nds cur :=
+    closeOk_of_fvarsBelow hbs hcur.2.1 hfr.fvarsBelow
+  have hstrip : ((ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur).stripPis
+      (ctorAt s.g t j).nF).isSome = true := by
+    rw [← hlen]; exact stripPis_closeTelescope nds _ cur
+  unfold fnOf
+  rw [htyN, evalTele_replaceFVars himg _ _ _ _ hstrip,
+    teleNth_evalTele_closeTelescope ρ₀ hlen hok as nd hnd]
+  exact eval_congr_σ (d := s.p.nP + s.p.k + as.length) (W.replVal_holes M φ hps as)
+    ρ₀ (Expr.WScoped.fvarsBelow hndW)
+
 /-- **Declared = walked at a plain block, field by field**: at a prefix fit of the declared
 telescope `ftOf M'`, its next field set is the walked telescope's (`fnOf M'`).  `mF` a model of
 the formers' environment agreeing with `M'` there (`SpecWF.formersModel`). -/
@@ -201,42 +248,9 @@ theorem _root_.ConLeche.SpecWF.ftOf_fnOf (W : ConLeche.SpecWF env s)
     W.ftOf_walked hplainB m hoff mF hagF hoffF hagF₁ hps hpf hH ht hts hj
   obtain ⟨nd, hnd⟩ : ∃ nd, nds[as.length]? = some nd :=
     ⟨_, List.getElem?_eq_getElem (by rw [hlen]; exact hlt)⟩
-  rw [hO as hfa nd hnd]
-  have hps₁ : ps.length = s.p.nP := by rw [hps, W.gnP]
-  obtain ⟨⟨hndW, hndB, -⟩, hndR⟩ := hnds _ nd hnd
-  -- the hole images are closed
-  obtain ⟨-, -, hrf⟩ := W.canonParams
-  obtain ⟨-, hpv⟩ := W.params_fvars
-  have himg : ∀ l x, ConLeche.nestHoleImg (rootCtx s.p (s.env₁ env)) [] l = some x →
-      x.looseBVarsBounded 0 = true := by
-    intro l x h
-    simp only [ConLeche.nestHoleImg] at h
-    split at h
-    · cases h
-      refine ConLeche.looseBVarsBounded_mkAppN rfl fun y hy => ?_
-      have hy' : y ∈ s.g.params := by rw [← hrf]; exact hy
-      obtain ⟨q, hq, rfl⟩ := List.getElem_of_mem hy'
-      obtain ⟨ty, hx⟩ := hpv q _ (List.getElem?_eq_getElem hq)
-      rw [hx]; rfl
-    · cases h
-  have hbs : ∀ b ∈ nds, b.looseBVarsBounded 0 = true := by
-    intro b hb
-    obtain ⟨q, hq, rfl⟩ := List.getElem_of_mem hb
-    exact (hnds q _ (List.getElem?_eq_getElem hq)).1.2.1
-  have hfr : Expr.WScoped (s.p.nP + s.p.k) (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur) :=
-    ConLeche.closeTelescope_wscoped nds _ cur (fun k nd h => (hnds k nd h).1.1) hcur.1
-  have hok : CloseOk ConLeche.closeTelescope (s.p.nP + s.p.k) nds cur :=
-    closeOk_of_fvarsBelow hbs hcur.2.1 hfr.fvarsBelow
-  have hstrip : ((ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur).stripPis
-      (ctorAt s.g t j).nF).isSome = true := by
-    rw [← hlen]; exact stripPis_closeTelescope nds _ cur
-  unfold fnOf
-  rw [htyN, evalTele_replaceFVars himg _ _ _ _ hstrip,
-    teleNth_evalTele_closeTelescope ρ₀ hlen hok as nd hnd]
-  unfold evalF
-  rw [eval_congr_M hagF₁ ρ₀ hndR]
-  exact (eval_congr_σ (d := s.p.nP + s.p.k + as.length) (W.replVal_holes M' φ hps₁ as)
-    ρ₀ (Expr.WScoped.fvarsBelow hndW)).symm
+  rw [hO as hfa nd hnd, W.fnOf_read htyN hlen hcur (fun l nd h => (hnds l nd h).1) M' φ
+    (by rw [hps, W.gnP]) as nd hnd]
+  exact eval_congr_M hagF₁ ρ₀ (hnds _ nd hnd).2
 
 /-- **`M'`'s formers at the parameters lie in their hole types** (`ftOf_walked`'s `hH`), by the
 formers' clauses `hF`, at parameters fitting the block's. -/

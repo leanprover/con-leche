@@ -129341,3 +129341,59 @@ value, so in every `Sort u`); there the recursive fields' walked domains `Π B�
 inversion of the inferred spine; the callee indices likewise from `CtorWalk.sorts`.  Needs an
 `Infer`-level inversion of an application spine (not located).  `AnnFit`: not started (route as
 #643 5′(h): from `ftOf_fnOf`'s declared = walked, the annotations consumed are the walked ones).
+
+### Task #646, round 12 (2026-12-04): `TypingSide.ordDom` discharged; `litOff`
+
+**Landed (lane commit "Task #646: TypingSide.ordDom from the spec").**
+* `SpecWF.litOff : strLitStored (s.env₁ env) = true → strLitStored env = true`, proved in
+  `RunView.specWF` by `Model.strLitStored_of_run` (new, `Verify/Inductives/BlockFind.lean`):
+  the `Nat` names are reserved (no member), the four string-support names are declined at a
+  definition and have sort-free stored shapes (`EnvWF.shapes` at `env₁`, so no `NatKinds`
+  needed), `String`/`List`/`Char` are named by `String.ofList`'s type (new
+  `stringOfListTyOk_list`, `NfMemberFree.lean`).
+* Moved, names and namespace kept, `Model/Inductives/{BlockFormers,BlockOff}.lean` →
+  `Verify/Inductives/BlockFind.lean`: `declared_names`, `consBlockInds_find_self`,
+  `blockFormers_find`, `blockInds_find_off`, `blockInds_find_member`,
+  `formerDefHeaded_of_piResult`, `member_not_declined`, `strName_not_member` (all syntactic;
+  every dependency already in Verify/Semantics).  `agreeOff_of_run` stays in `BlockOff`
+  (its callers have `NatKinds`, not the members' reservation); it now restates part of
+  `SpecWF.agreeOff` + `strLitStored_of_run` — a follow-up may rebuild it on those.
+* `SpecWF.fnOf_read` (`WalkedN.lean`, factored out of `ftOf_fnOf`): the walked telescope read in
+  ANY model `M` at any `φ` has, at a prefix `as`, the next output read at the block frame of
+  `hsOf M φ` and `as`.  `ftOf_fnOf` now ends with it plus `eval_congr_M`.
+* `Unique/OrdDom.lean` (new): `SpecWF.agreeOff` (`AgreeOn env M M' → AgreeOff (s.env₁ env)
+  s.p.memberNames M M'`), the ordinary-prefix combinatorics (`ordOf_length`, `posO_count_take`,
+  `wenc_ordOf_take`, `wenc_length`, `teleNth_take`, `kindsB_getElem_false`), `lvlOkE` +
+  `eval_congr_φE` + `lvlOkE_closeTelescope` (**finding**: `CtorWalk.lps` does NOT give
+  `allLevelParamsDefined` of an output — `abstract1` drops the abstracted variable's annotation —
+  but `eval` reads no annotation, so the annotation-free predicate suffices), and
+  **`SpecWF.ordDom`**: exactly `TypingSide.ordDom` at `M'` (formers' clauses `hF`, `AgreeOn env
+  m.M M'`), `T = runTSig m.M φ₀ s.g ps`, for `φ` agreeing with `φ₀` on `s.p.lps`; hypotheses as
+  `SpecWF.runRest`'s plus `hts : t < s.g.slots.length` (from `Layout.lt_slots`).  The U4 step is
+  `fields_open` + `u4_nestOccAt` + `erasedEq_nestOcc`, as planned.  ~0.5 k lines in all
+  (estimate 0.45–0.8 k).
+* Pub-import fallbacks (measured, each demoted alone): `OrdDom → Unique.WalkedN`,
+  `BlockFind → {BlockInv, BlockIx}`.
+* `plain_iso_run` is unchanged: `H₁`/`H₂` still need the other four `TypingSide` fields.
+
+**Handover: `TypingSide.res` (next), located.**
+1. Spec field (cheap): the run's derivation already carries official's "invalid return type"
+   check on the walked rest (`MemberCtorD`'s last two conjuncts: `nestResHead cur = true ∧
+   cur.getAppArgs.all (!·.nestOcc names nP hi)`); `RunView.walked` drops them in
+   `obtain ⟨nds, cur, htele, htyN, hU4, -⟩` (the `-`).  Add `CtorWalk.res` with them.
+2. The tie (the real work): `WalkTele` is syntactic on Π's (`WalkTele.cons` instantiates the
+   body at `.fvar d a`, the DECLARED domain), so `cur` IS the crest's body opened at `nP + k`;
+   the crest is `(instPisWith (nestPhs nP) cty).replaceApps (nestCanonSub …) 0 nP` then
+   `.replaceFVars (nestKeyMap rootFvs holes)` (`nestCrest`), and `tyD = instPisWith g.params
+   (stored type)`, `ctorRes` its body opened at `g.pre.length`.  So each declared index
+   argument is the walked one with field `l` at `pre.length + l` instead of `nP + k + l`
+   (annotations aside; member-free arguments are fixed by `replaceApps`, and `nestKeyMap` sends
+   the placeholders to the parameters).  Best stated semantically (`eval` of the declared
+   argument at `setFs σ₀ 0 (xs0 g ps ++ fs)` = `eval` of the walked one at `blockFrame nP k ps hs
+   fs`), mirroring `ctorTy_crest` (`Walked.lean`) for the rest instead of the telescope.
+3. Then as `ordDom`: `eval_congr_off` (`SpecWF.agreeOff`, arguments member-free by 1),
+   `eval_congr_φE` (`lvlOkE` of the rest: `lvlOkE_closeTelescope`'s body case, a two-line
+   variant), `eval_congr_ment` (no hole by 1; a recursive field by `CtorWalk.u4`, which reads
+   the rest too: `structUsedLater … 0 l` covers the body; an `AccSyn.openPisAtFvars_leaf_free`
+   rest clause or a `u4_nestOccAt` variant for `rest`).  Est. 0.4–0.6 k.
+**Then** `ihIs`/`ihTele`, `recDom`, `SigTyping`, `AnnFit` as in round 11's handover (unchanged).

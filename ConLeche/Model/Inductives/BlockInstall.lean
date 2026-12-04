@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.BlockOverride
 public import ConLeche.Model.Inductives.BlockLfpOk
 public import ConLeche.Model.Inductives.BlockFormers
+import ConLeche.Verify.Inductives.BlockFind
 import ConLeche.Model.Fold
 import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Verify.Inductives.BlockWF

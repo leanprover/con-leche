@@ -335,6 +335,9 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   recLps : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = ConLeche.recLps s.p
   recUnres : ∀ rc ∈ s.p.recs, reservedRecName rc.cvR.name = false
   outResolves : ∀ o ∈ s.out, ∀ rhs ∈ o.2.2, rhs.constsResolve (s.envR env) = true
+  /-- the literal support stored at the formers' environment was stored before the block (no
+  member carries a literal's name) -/
+  litOff : strLitStored (s.env₁ env) = true → strLitStored env = true
   /-- constructor `j` of member `i` is walked (`CtorWalk`), and a class of member `i` reads, as
   constructor `j`'s walked telescope, the walk's outputs closed over the rest, the member holes
   read back as the members at the parameters; its field `l` is ordinary exactly where the walk's

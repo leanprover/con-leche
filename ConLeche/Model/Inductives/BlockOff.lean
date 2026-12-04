@@ -1,9 +1,8 @@
 module
 
 public import ConLeche.Model.Inductives.BlockFormers
-import ConLeche.Semantics.Inductives.BlockConsFind
-import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.Inductives.NfMemberFree
+import ConLeche.Verify.Inductives.BlockFind
 
 public section
 
@@ -24,6 +23,8 @@ and name no member read alike there (`eval_congr_off`, `BlockRead.lean`):
   ending in no sort (`strLitSupported env₁`'s shapes), so a member carrying one is
   definition-headed, and those names are declined at a definition (`declinedAtDefinition`,
   `MemberAt`); `Char` is named by `String.ofList`'s stored type, so `env` stores it.
+
+The lookups themselves are syntactic (`Verify/Inductives/BlockFind.lean`).
 -/
 
 namespace ConLeche.Model
@@ -37,71 +38,6 @@ variable {V : Type w} [SetTheory V]
 section Run
 
 variable {env env₁ : Env} {p₀ p : BlockShape} {isRec : Bool}
-
-omit [SetTheory V] in
-/-- A name no member carries is found in the formers' environment as before the block. -/
-theorem blockInds_find_off
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) {n : Name}
-    (hn : p.memberNames.contains n = false) : env₁.find? n = env.find? n := by
-  obtain ⟨-, -, -, -, -, he⟩ := blockInds_keeps hInd
-  rw [he]
-  refine ConLeche.Semantics.consBlockInds_find?_of_ne fun cv hcv heq => ?_
-  have hm : n ∈ (p₀.members.map (·.declared)).map (·.name) := by
-    rw [← heq]; exact List.mem_map_of_mem hcv
-  rw [declared_names hInd hAt] at hm
-  simp [hm] at hn
-
-omit [SetTheory V] in
-/-- A member's name is found in the formers' environment at its declared former. -/
-theorem blockInds_find_member
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) (hnd : p.memberNames.Nodup)
-    {n : Name} (hn : p.memberNames.contains n = true) :
-    ∃ c, c < p.k ∧ env₁.find? n =
-        some (.indInfo (blkMem p c).declared (ConLeche.blockCapsAt p c isRec)) ∧
-      (blkMem p c).declared.name = n ∧ ConLeche.MemberAt env p.nP (blkMem p c) := by
-  obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem (List.elem_iff.mp hn)
-  have hck : c < p.k := by simpa [BlockShape.memberNames, BlockShape.k] using hc
-  have hget : p.memberNames[c] = p.memberNames.getD c .anonymous := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc]; rfl
-  have hA := blockMemberAt hInd hAt hck
-  have hnd₀ : p₀.memberNames.Nodup := by rw [← (blockInds_keeps hInd).2.2.2.1]; exact hnd
-  refine ⟨c, hck, by rw [hget]; exact blockFormers_find hInd hAt hnd₀ hck, ?_, hA⟩
-  rw [hget, memberNames_getD hck, hA.name]
-
-omit [SetTheory V] in
-/-- A former whose type ends in no sort is definition-headed. -/
-theorem formerDefHeaded_of_piResult {cv : ConstantVal}
-    (h : ∀ s, cv.type.piResult ≠ .sort s) : ConLeche.formerDefHeaded cv = true := by
-  unfold ConLeche.formerDefHeaded ConLeche.formerResSort
-  split
-  · rename_i s hs; exact absurd hs (h s)
-  · rfl
-
-omit [SetTheory V] in
-/-- **No member carries a name declined at a definition whose shape ends in no sort.** -/
-theorem member_not_declined {nP : Nat} {ms : MemberShape} (hA : ConLeche.MemberAt env nP ms)
-    (hn : ConLeche.declinedAtDefinition.contains ms.declared.name = true)
-    (hd : ∀ s, ms.declared.type.piResult ≠ .sort s) : False := by
-  have hdh := formerDefHeaded_of_piResult hd
-  rcases hA.how with ⟨h, -⟩ | ⟨-, h, -⟩
-  · rw [hdh] at h; exact nomatch h
-  · rw [hn] at h; exact nomatch h
-
-omit [SetTheory V] in
-/-- A string-support name with a sort-free shape is no member. -/
-theorem strName_not_member
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms) (hnd : p.memberNames.Nodup)
-    {n : Name} (hdecl : ConLeche.declinedAtDefinition.contains n = true)
-    (hshape : ∀ ci, env₁.find? n = some ci → ∀ s, ci.toConstantVal.type.piResult ≠ .sort s) :
-    p.memberNames.contains n = false := by
-  cases hc : p.memberNames.contains n with
-  | false => rfl
-  | true =>
-    obtain ⟨c, -, hf, hname, hA⟩ := blockInds_find_member hInd hAt hnd hc
-    exact (member_not_declined hA (by rw [hname]; exact hdecl) (hshape _ hf)).elim
 
 omit [SetTheory V] in
 /-- **Every model agreeing with the pre-block model agrees with it off the members at the

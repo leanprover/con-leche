@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenClsSem
+import ConLeche.Verify.Inductives.BlockFind
 import ConLeche.Model.Inductives.BlockEvalKit
 public import ConLeche.Model.Inductives.StructBody
 import ConLeche.Model.Rules.OpenKit

@@ -74,6 +74,13 @@ FALLBACK = {
     # task #646: WalkKinds' `classFieldsOf_kind`: Unknown identifier `BlockShape`, `Expr`,
     # `ClassField`, `classFieldsOf` (`:32`, measured by demoting it alone)
     ('ConLeche.Verify.Inductives.WalkKinds', 'ConLeche.Kernel.Inductives.GenRec'),
+    # task #646: ConLeche.Unique.OrdDom's own statements: Unknown identifier `SetTheory`
+    # (`:44`, the `variable` binder's class; measured by demoting it alone)
+    ('ConLeche.Unique.OrdDom', 'ConLeche.Unique.WalkedN'),
+    # task #646: ConLeche.Verify.Inductives.BlockFind's own statements, each demoted alone:
+    # Unknown identifier `ConLeche.MemberAt` (`:32`), `blkMem` (`:64`)
+    ('ConLeche.Verify.Inductives.BlockFind', 'ConLeche.Verify.Inductives.BlockInv'),
+    ('ConLeche.Verify.Inductives.BlockFind', 'ConLeche.Verify.Inductives.BlockIx'),
     # task #646: ConLeche.Verify.Inductives.BlockSpec's `SpecWF.genScoped` field: Unknown
     # identifier `ClassGenScoped` (`:106`)
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.ClassGenScope'),

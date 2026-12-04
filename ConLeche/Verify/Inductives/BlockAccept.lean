@@ -21,6 +21,7 @@ import ConLeche.Verify.Inductives.PosDerivShape
 import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Verify.EnvExt
 import ConLeche.Verify.EnvWF
+import ConLeche.Verify.Inductives.BlockFind
 
 public section
 
@@ -516,6 +517,10 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       outResolves := fun o ho rhs hrhs => by
         rw [v.spec_envR R]
         exact (((Cached.genRecCheck_outFacts v.hRec v.hpl v.hMs).1 o ho).2.2.2.2 rhs hrhs).2.2.1
+      litOff := by
+        rw [hE]
+        exact Model.strLitStored_of_run v.hInd v.hAt (hnm ▸ v.hnd)
+          (fun ms hms => v.hresM ms (hm ▸ hms)) hS.wf wf₁
       walked := fun i j ms ct hms hct => by
         rw [hE]; exact v.walked R hS hg i j ms ct hms hct }
   · intro c ms hms

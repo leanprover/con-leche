@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Model.Capstone
 public import ConLeche.Model.Cover
 import ConLeche.Verify.Inductives.CrestRes
+import ConLeche.Verify.Inductives.BlockFind
 import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.BridgeWfImp
@@ -272,17 +273,6 @@ theorem declared_getElem?
   rw [hm, hms] at this
   rw [Option.some.inj this]
 
-omit [SetTheory V] in
-/-- The declared formers carry the members' names. -/
-theorem declared_names
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) :
-    (p.members.map (·.declared)).map (·.name) = p₁.memberNames := by
-  obtain ⟨hm, -⟩ := blockInds_keeps hInd
-  show _ = p₁.members.map (·.cvT.name)
-  rw [hm, List.map_map]
-  exact List.map_congr_left fun ms hms => ((hAt ms hms).name).symm
-
 /-- **The `k` formers consed with given leaves** at the checked shape: every former's leaf is
 `L c` (stored as declared with the block's capability record, `blockFormers_find`), given each
 leaf in its declared type's value at the pre-block model; the model agrees with `m` on the
@@ -367,42 +357,6 @@ end DummyRun
 section Stored
 
 variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
-
-omit [SetTheory V] in
-/-- The formers consed in order are stored at their names, at their positions' records. -/
-theorem consBlockInds_find_self (p₁ : BlockShape) (isRec : Bool) :
-    ∀ (rest : List ConstantVal) (i : Nat) (env : Env), (rest.map (·.name)).Nodup →
-      ∀ (j : Nat) (cv : ConstantVal), rest[j]? = some cv →
-        (ConLeche.consBlockInds p₁ isRec rest i env).find? cv.name =
-          some (.indInfo cv (ConLeche.blockCapsAt p₁ (i + j) isRec))
-  | [], _, _, _, _, _, h => nomatch h
-  | c :: rest, i, env, hnd, 0, cv, h => by
-    obtain rfl := Option.some.inj h
-    simp only [List.map_cons, List.nodup_cons] at hnd
-    show (ConLeche.consBlockInds p₁ isRec rest (i + 1) (env.consC _)).find? _ = _
-    rw [ConLeche.Semantics.consBlockInds_find?_of_ne fun c' hc' he =>
-      hnd.1 (by rw [← he]; exact List.mem_map_of_mem hc'), Nat.add_zero]
-    exact ConLeche.Env.find?_cons_self _ _
-  | c :: rest, i, env, hnd, j + 1, cv, h => by
-    simp only [List.map_cons, List.nodup_cons] at hnd
-    rw [show i + (j + 1) = (i + 1) + j by omega]
-    exact consBlockInds_find_self p₁ isRec rest (i + 1) _ hnd.2 j cv h
-
-omit [SetTheory V] in
-/-- **Member `c` is stored at `env₁`** as declared, with the block's capability record. -/
-theorem blockFormers_find
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) (hnd : p.memberNames.Nodup)
-    {c : Nat} (hc : c < p₁.k) :
-    env₁.find? (p₁.memberNames.getD c .anonymous) =
-      some (.indInfo (blkMem p₁ c).declared (ConLeche.blockCapsAt p₁ c isRec)) := by
-  obtain ⟨hm, -, -, hnm, -, he⟩ := blockInds_keeps hInd
-  have hj : (p.members.map (·.declared))[c]? = some (blkMem p₁ c).declared := by
-    rw [List.getElem?_map, ← hm, blkMem_getElem? hc]; rfl
-  have h := consBlockInds_find_self p₁ isRec _ 0 env
-    (by rw [declared_names hInd hAt, hnm]; exact hnd) c _ hj
-  rw [Nat.zero_add] at h
-  rw [memberNames_getD hc, (blockMemberAt hInd hAt hc).name, he]; exact h
 
 omit [SetTheory V] in
 theorem blockCapsAt_tele (q : BlockShape) (c : Nat) (isRec : Bool) :

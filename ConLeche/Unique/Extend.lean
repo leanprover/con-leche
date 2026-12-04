@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.BlockInstall
 public import ConLeche.Verify.Inductives.BlockSpec
+import ConLeche.Verify.Inductives.BlockFind
 import ConLeche.Model.Inductives.StoredRecs
 import ConLeche.Model.Inductives.StructBody
 import ConLeche.Semantics.Inductives.BlockConsFind
