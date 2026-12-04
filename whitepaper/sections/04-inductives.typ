@@ -546,7 +546,7 @@ which holds in both cases, is used here only for monotonicity.
   #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 192, 195)[positive]
   and #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 416, 419)[accessible with the bound ${pt}$]
   (the recursive field). Assembled along the fields, that is
-  #src("ConLeche/Model/Inductives/BlockAcc.lean", 440, 445)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
+  #src("ConLeche/Model/Inductives/BlockAcc.lean", 424, 429)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
   (#src("ConLeche/SetModel/Access.lean", 56, 63)[the notion above]), and
   #src("ConLeche/Model/Env/Lfp.lean", 260, 263)[the operator's monotonicity] follows from it, as in the fragment.
   The fragment's simplification is to take the field kinds from the

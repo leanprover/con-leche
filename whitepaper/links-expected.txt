@@ -4016,13 +4016,13 @@
    418      {es : List ((Nat → V) → V)} (hQ : Q h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
    419      AccOnF w Q R (fun _ => unitSet) (holeAppF h es) := by
 
-== ConLeche/Model/Inductives/BlockAcc.lean#L440-L445
-   440  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
-   441  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
-   442  every member constructor read along the datum's accessibility relation at a model `m₁` of the
-   443  formers' environment (its container rules by a kit `K`, read at a non-flat field only), and the
-   444  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
-   445  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
+== ConLeche/Model/Inductives/BlockAcc.lean#L424-L429
+   424  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
+   425  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
+   426  every member constructor read along the datum's accessibility relation at a model `m₁` of the
+   427  formers' environment (its container rules by a kit `K`, read at a non-flat field only), and the
+   428  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
+   429  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
 
 == ConLeche/SetModel/Access.lean#L56-L63
     56  /-- **`A`-accessibility** of an operator from `kI`-tuples over `IsI` to
