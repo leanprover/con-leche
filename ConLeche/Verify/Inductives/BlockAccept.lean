@@ -252,7 +252,7 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     rw [hbm]; exact (List.getElem?_eq_some_iff.mp hct).1
   have hbc : blkCtor v.p₁ i j = ct := by
     unfold blkCtor; rw [hbm, List.getD_eq_getElem?_getD, hct]; rfl
-  obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, hU4, -⟩, ⟨ty, u, hinf, hsort⟩, -, ⟨xq, sorts, hxq, hFS⟩, -⟩ :=
+  obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, hU4, -⟩, ⟨ty, u, hinf, hsort⟩, hlpd, ⟨xq, sorts, hxq, hFS⟩, -⟩ :=
     hall i hi j hj
   -- the walk's kinds: an ordinary field's output names no hole and no member
   obtain ⟨-, hcrB, -⟩ := Model.rootCrest_frame hrun.formerFvar hrun.formerBVar hro hho hi
@@ -302,7 +302,7 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
   have hcres := Model.rootCrest_res (by omega) hTres hCres hro hho hcr
   refine ⟨nds, cur, ⟨hho, hbc ▸ hcr,
     ⟨ty, u, Rules.inferTypeCore_bridge hinf, Rules.whnf_bridge (ensureSortCore_inv hsort)⟩,
-    hbc ▸ hW.1, hW.2 hcres, ?_, ?_⟩, fun t x hmt hx => ?_⟩
+    hbc ▸ hW.1, hW.2 hcres, ?_, ?_, by rw [← htyN]; exact hlpd⟩, fun t x hmt hx => ?_⟩
   · -- the walked fields' sorts
     rw [← hbc, ← htyN]
     refine ⟨xq.1, xq.2, hxq, fun l hl => ?_⟩

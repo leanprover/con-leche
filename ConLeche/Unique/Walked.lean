@@ -465,6 +465,11 @@ theorem _root_.ConLeche.SpecWF.ftOf_walked (W : ConLeche.SpecWF env s)
       nds.length = (ctorAt s.g t j).nF ∧ Frame (s.p.nP + s.p.k + nds.length) cur ∧
       (∀ l nd, nds[l]? = some nd → Frame (s.p.nP + s.p.k + l) nd ∧
         nd.constsResolve (s.env₁ env) = true) ∧
+      (∀ l nd, nds[l]? = some nd → nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = true →
+        ConLeche.structUsedLater (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur) 0 l = false) ∧
+      (∀ l nd, nds[l]? = some nd → ((ctorAt s.g t j).kinds.getD l .ordinary = .ordinary ↔
+        nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false)) ∧
+      (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur).allLevelParamsDefined s.p.lps = true ∧
       ∀ (as : List V), FitsP (ftOf M' φ s.g ps t j) as → ∀ nd, nds[as.length]? = some nd →
         teleNth (ftOf M' φ s.g ps t j) as.length as =
           evalF mF.M φ nd (blockFrame s.p.nP s.p.k ps (hsOf M' φ s.p ps) as) := by
@@ -473,7 +478,7 @@ theorem _root_.ConLeche.SpecWF.ftOf_walked (W : ConLeche.SpecWF env s)
   obtain ⟨-, hlen, hfres, hfnd, hO⟩ := W.walkOut m hoff mF hagF hoffF φ hpf hH hmsi hct CW
   refine ⟨i, nds, cur, hmi, (htyN t _ hmi (ctorAt_getElem? hts hj)).1, by rw [hlen, hnF],
     by rw [hlen]; exact hfres, fun l nd h => ⟨hfnd l nd h, CW.resolves nd (List.mem_of_getElem? h)⟩,
-    fun as hfa nd hnd => ?_⟩
+    CW.u4, (htyN t _ hmi (ctorAt_getElem? hts hj)).2, CW.lps, fun as hfa nd hnd => ?_⟩
   have hxl : as.length < (ctorAt s.g t j).nF := by
     rw [hnF, ← hlen]; exact (List.getElem?_eq_some_iff.mp hnd).1
   have hdom : ∀ i', i' < (ctorAt s.g t j).nF → ∀ bs : List V, bs.length = i' →

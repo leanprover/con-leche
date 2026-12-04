@@ -196,6 +196,8 @@ structure CtorWalk (env₁ : Env) (p : BlockShape) (i j : Nat) (ct : ConstantVal
   name a field whose output names a hole or a member -/
   u4 : ∀ l nd, nds[l]? = some nd → nd.nestOcc p.memberNames p.nP (p.nP + p.k) = true →
     structUsedLater (closeTelescope nds (p.nP + p.k) cur) 0 l = false
+  /-- the walked telescope names only the block's level parameters -/
+  lps : (closeTelescope nds (p.nP + p.k) cur).allLevelParamsDefined p.lps = true
 
 /-- **What the run establishes about an accepted block**, stated once (see the module
 docstring; DESIGN task #646 lists the fields still to come). -/
