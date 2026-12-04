@@ -129259,3 +129259,34 @@ for all of SpecTyping.
 or (2) the checker change #643 listed and the 2026-12-03 ruling declined: `nestPos`'s
 `.ordinary` arm also rejects a normal form naming an earlier recursive field (official never
 emits one: it is ill-typed), after which the independence is `eval` congruence.
+
+### Task #646, round 11 (2026-12-04): the independence is U4 — no checker change
+
+**Finding (supersedes round 10's premise and makes the 2026-12-04 ruling's checker change
+unnecessary).**  The fact the ruling asked the `.ordinary` arm to check — a walked domain names
+no earlier recursive field — is ALREADY checked, in a stronger form, by U4 (`nestCtors`,
+`Kernel/Inductives/Positivity.lean`, on the root frame as on every container frame): "no later
+field and not the result reads a field that is not ordinary", `structUsedLater (closeTelescope
+nds hi cur) 0 i` for every field `i` the walk classified non-ordinary.  It reads the WALKED
+telescope (the outputs `nds` and the rest `cur`) with each earlier field abstracted (`abstract1`
+does not enter annotations), so a later output naming field `i`'s variable at top level, or a
+result index naming it, is rejected.  It runs in both modes and in both tiers (`nestCtorsC`,
+`structUsedLaterC`), is not certification tax (official rejects every instance, charter item 9),
+and is already in the derivation (`MemberCtorD`'s third conjunct).  Round 10 and #643's "Stopped
+before the first milestone" looked only at the `.ordinary` arm's `nestOcc` test.  So no checker
+change was made: no verdict or instruction count can move, no tax line is needed in README or
+OVERVIEW, and no fixture question arises.
+
+**Spec (commit c12f97217).**
+* `CtorWalk.u4 : ∀ l nd, nds[l]? = some nd → nd.nestOcc p.memberNames p.nP (p.nP + p.k) = true →
+  structUsedLater (closeTelescope nds (p.nP + p.k) cur) 0 l = false` — U4 in the hole world,
+  kind-free (a field whose output names a hole or a member is not ordinary: `posD_field_out`).
+* `SpecWF.walked`'s class part gains `∀ l nd, nds[l]? = some nd → (x.kinds.getD l .ordinary =
+  .ordinary ↔ nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false)`: the generator's kinds
+  (`classFieldsOf` on `tyN` opened) are the walk's.  Proof: `walkKind_iff`
+  (`Verify/Inductives/WalkKinds.lean`: `classFieldsOf_kind`, `targetPiDomsWith_close`, the
+  read-back keeps hole-free terms member-free and turns holes into members), `RunView.tyN_entry`
+  now also returns the class constructor's opening and `classFieldsOf` run.
+* Moves: `Model/Inductives/{NestPosOut,PosDerivShape}.lean` → `Verify/Inductives/` (syntactic;
+  names and namespace kept); `memberCtorD_open` also returns the outputs' and the rest's
+  bvar-closedness.  Pub-import fallback: `WalkKinds → Kernel.Inductives.GenRec` (measured).
