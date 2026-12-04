@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.NestPosAcc
-public import ConLeche.Model.Inductives.NestPosOut
+public import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Verify.Abstract
 
 public section

@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.Inductives.PosDeriv
-public import ConLeche.Model.Inductives.NestPosOut
+public import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Verify.EnvWF
 import ConLeche.Verify.IndFrame
@@ -99,7 +99,7 @@ theorem fields_open {base nF : Nat} {res : Expr} {nds : List Expr}
 /-- **A member constructor's normal form, opened** (its derivation's
 telescope): it opens at the block's depth; every opened domain is
 erasure-equal to its field's output, hole-free at an ordinary kind, and no
-kind is `inProgress`. -/
+kind is `inProgress`; the outputs and the rest are bvar-closed. -/
 theorem memberCtorD_open {env : Env} (henv : ConLeche.EnvWF env) {ctx : NestCtx}
     {nF : Nat} {crest tyN cur : Expr} {ks : List NestFieldKind} {nds : List Expr}
     {ts : List PosTree} (hcl : crest.looseBVarsBounded 0 = true)
@@ -107,7 +107,8 @@ theorem memberCtorD_open {env : Env} (henv : ConLeche.EnvWF env) {ctx : NestCtx}
     (htyN : tyN = closeTelescope nds (ctx.hiAt 0) cur) :
     ∃ (xs : List Expr) (rest : Expr),
       openPisAtFvars nF tyN (ctx.hiAt 0) = some (xs, rest) ∧ ks.length = nF ∧
-      nds.length = nF ∧
+      nds.length = nF ∧ (∀ nd ∈ nds, nd.looseBVarsBounded 0 = true) ∧
+      cur.looseBVarsBounded 0 = true ∧
       ∀ (i : Nat) (x : Expr), xs[i]? = some x → ∃ k nd, ks[i]? = some k ∧
         nds[i]? = some nd ∧ Expr.ErasedEq x.fvarTypeD nd ∧
         (k = .ordinary → nd.nestOcc ctx.names ctx.nP (ctx.hiAt 0) = false) ∧
@@ -138,7 +139,7 @@ theorem memberCtorD_open {env : Env} (henv : ConLeche.EnvWF env) {ctx : NestCtx}
   subst htyN
   obtain ⟨xs, rest, hop, hdoms⟩ := fields_open hcurcl hnl hndcl
   have hxl : xs.length = nF := ConLeche.Verify.openPisAtFvars_length nF hop
-  refine ⟨xs, rest, hop, hkl, hnl, fun i x hx => ?_⟩
+  refine ⟨xs, rest, hop, hkl, hnl, hndcl, hcurcl, fun i x hx => ?_⟩
   have hi : i < nF := by rw [← hxl]; exact (List.getElem?_eq_some_iff.mp hx).1
   obtain ⟨x₀, hx₀⟩ : ∃ x₀, xs₀[i]? = some x₀ := ⟨_, List.getElem?_eq_getElem (by omega)⟩
   obtain ⟨k, nd, hk, hnd, -, hord, hnip⟩ := hfield i x₀ hx₀

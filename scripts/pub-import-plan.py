@@ -71,6 +71,9 @@ FALLBACK = {
     # identifier `Expr` (`:28`), `Expr.ErasedEq`, `Level` (re-exported by these two)
     ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenScope'),
     ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenSyntax'),
+    # task #646: WalkKinds' `classFieldsOf_kind`: Unknown identifier `BlockShape`, `Expr`,
+    # `ClassField`, `classFieldsOf` (`:32`, measured by demoting it alone)
+    ('ConLeche.Verify.Inductives.WalkKinds', 'ConLeche.Kernel.Inductives.GenRec'),
     # task #646: ConLeche.Verify.Inductives.BlockSpec's `SpecWF.genScoped` field: Unknown
     # identifier `ClassGenScoped` (`:106`)
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.ClassGenScope'),
@@ -985,12 +988,12 @@ FALLBACK = {
     # (`mkAppN_wellDenoted_of_pt`, `BlockRecData.lean:3549`; a `rw` over
     # `nestHoles` stops matching at `BlockHoleGrade.lean:322`).
     ('ConLeche.Model.Inductives.HoleSubst','ConLeche.Semantics.NoBVar'),
-    ('ConLeche.Model.Inductives.NestPosOut','ConLeche.Kernel.Inductives.Positivity'),
-    ('ConLeche.Model.Inductives.NestPosOut','ConLeche.Verify.Subst'),
-    ('ConLeche.Model.Inductives.NestPosOut','ConLeche.Verify.EnvWF'),
+    ('ConLeche.Verify.Inductives.NestPosOut','ConLeche.Kernel.Inductives.Positivity'),
+    ('ConLeche.Verify.Inductives.NestPosOut','ConLeche.Verify.Subst'),
+    ('ConLeche.Verify.Inductives.NestPosOut','ConLeche.Verify.EnvWF'),
     ('ConLeche.Model.Inductives.DeclaredShapes','ConLeche.Model.Inductives.BlockData'),
     ('ConLeche.Model.Inductives.DeclaredShapes','ConLeche.Model.Inductives.NestPosMono'),
-    ('ConLeche.Model.Inductives.DeclaredShapes','ConLeche.Model.Inductives.NestPosOut'),
+    ('ConLeche.Model.Inductives.DeclaredShapes','ConLeche.Verify.Inductives.NestPosOut'),
     # task #342 R3: `Reading/DenoteMeta` is gone (`denoteMeta` folded into
     # `denote`); the re-export moved to `TowerKit`.  MEASURED by demoting it
     # alone: unknown identifier `Term`, `BlockHoleRead.lean:396`.

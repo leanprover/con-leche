@@ -11,7 +11,7 @@ public import ConLeche.Model.Inductives.BlockAcc
 public import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.BlockInv
-import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Model.Inductives.StructBody
 import ConLeche.Model.Inductives.BlockHoleRead
 import ConLeche.Model.Inductives.PosOcc

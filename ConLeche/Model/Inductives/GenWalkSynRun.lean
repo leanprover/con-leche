@@ -4,7 +4,7 @@ import ConLeche.Verify.Inductives.PosDeriv
 import ConLeche.Verify.EnvExt.Reads
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Shift
-import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Model.Inductives.GenWalkField
 public import ConLeche.Verify.Inductives.BlockAccSyn
 public import ConLeche.Model.Inductives.GenCallData

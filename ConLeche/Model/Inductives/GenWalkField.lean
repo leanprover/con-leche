@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenWalkVal
-import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Verify.InferLemmas
 
 public section

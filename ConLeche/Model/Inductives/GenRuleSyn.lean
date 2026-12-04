@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenRecAssembly
 import ConLeche.Semantics.EvalClose
-import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.ClassGenMinorSyn
 import ConLeche.Verify.Inductives.ClassGenScope
 import ConLeche.Verify.Abstract

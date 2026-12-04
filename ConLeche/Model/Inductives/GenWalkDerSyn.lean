@@ -5,7 +5,7 @@ public import ConLeche.Model.Inductives.GenWalkDerKit
 import ConLeche.Model.Inductives.GenWalkSynRun
 import ConLeche.Model.Inductives.GenNodeCalls
 import ConLeche.Model.Inductives.GenRuleSyn
-import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Model.Inductives.GenNodeFamFit
 import ConLeche.Verify.Inductives.PosDerivInv

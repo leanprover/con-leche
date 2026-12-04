@@ -85,7 +85,9 @@ theorem RunView.tyN_entry (v : RunView env block p₀ env₂)
       v.pos block v.out)
     {t j : Nat} {x : ClassCtor} (hx : (R.g.ctors.getD t [])[j]? = some x) :
     ∃ ctor e0, (R.g.cls.getD t default).ctors[j]? = some ctor ∧ e0 ∈ R.st.ctorNfs.toList ∧
-      e0.ctor = ctor.1.name ∧ x.tyN = e0.ty := by
+      e0.ctor = ctor.1.name ∧ x.tyN = e0.ty ∧
+      ∃ ihs fvs o, openPisAtFvars ctor.2 x.tyN (v.p₁.nP + v.p₁.k) = some (fvs, o) ∧
+        classFieldsOf (m := CheckM) v.p₁ ctor.1.name ihs 0 fvs = .ok x.kinds := by
   obtain ⟨hlx, hallx⟩ := classesCtors_run R.stage.hctors
   have htl : t < R.stage.Ms.length := by
     refine Nat.lt_of_not_ge fun hge => ?_
@@ -117,7 +119,11 @@ theorem RunView.tyN_entry (v : RunView env block p₀ env₂)
     rw [List.getD_eq_getElem?_getD, hMt]; rfl
   rw [hMs] at hmem
   refine ⟨(R.stage.Ms[t]).ctors[j], CR.e0, by rw [hgc]; exact List.getElem?_eq_getElem hjc,
-    targetMajorNfs_sub hnfs _ hmem, by simpa using hname, congrArg ClassCtor.tyN CR.hx⟩
+    targetMajorNfs_sub hnfs _ hmem, by simpa using hname, congrArg ClassCtor.tyN CR.hx,
+    CR.ihs, CR.fvs, CR.o, ?_, CR.hkinds⟩
+  have hty := congrArg ClassCtor.tyN CR.hx
+  simp only at hty
+  rw [hty]; exact CR.hopen
 
 /-- **The walk's final table at a block constructor's name is the root frame's entry**: member
 `i`'s constructor `j`, at the root walk's normal form, read back. -/
@@ -180,7 +186,7 @@ theorem RunView.tyN_root (v : RunView env block p₀ env₂)
     {t j i : Nat} {x : ClassCtor} {ms : MemberShape} (hx : (R.g.ctors.getD t [])[j]? = some x)
     (hcctors : (R.g.cls.getD t default).ctors = ms.ctors) (hmsi : v.p₁.members[i]? = some ms) :
     x.tyN = ((v.nfs.getD i []).getD j default).replaceFVars (nestHoleImg R.ctx []) := by
-  obtain ⟨ctor, e0, hctor, he0, hn, hty⟩ := v.tyN_entry R hx
+  obtain ⟨ctor, e0, hctor, he0, hn, hty, -⟩ := v.tyN_entry R hx
   obtain ⟨hkm, -, -, -, -, -⟩ := blockInds_keeps v.hInd
   have hL : (v.p₁.memberCtors.getD i [])[j]? = some ctor := by
     unfold BlockShape.memberCtors

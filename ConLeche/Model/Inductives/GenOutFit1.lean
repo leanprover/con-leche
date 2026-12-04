@@ -7,7 +7,7 @@ import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Rules.Bridge
-import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Deep

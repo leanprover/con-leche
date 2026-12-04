@@ -4,7 +4,7 @@ public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.RecStage
 public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.ClassGenSyntax
-import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Rules.InferBridge
 import ConLeche.Verify.IndFrame

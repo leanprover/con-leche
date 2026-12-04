@@ -16,6 +16,8 @@ public import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.RootTyN
+import ConLeche.Verify.Inductives.WalkKinds
+import ConLeche.Verify.Inductives.PosDerivShape
 import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Verify.EnvExt
 import ConLeche.Verify.EnvWF
@@ -237,7 +239,9 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     ∃ nds cur, CtorWalk v.env₁ v.p₁ i j ct nds cur ∧
       ∀ t x, (R.g.cls.getD t default).member = some i → (R.g.ctors.getD t [])[j]? = some x →
         x.tyN = (closeTelescope nds (v.p₁.nP + v.p₁.k) cur).replaceFVars
-          (nestHoleImg (Model.rootCtx v.p₁ v.env₁) []) := by
+          (nestHoleImg (Model.rootCtx v.p₁ v.env₁) []) ∧
+        ∀ l nd, nds[l]? = some nd → (x.kinds.getD l .ordinary = .ordinary ↔
+          nd.nestOcc v.p₁.memberNames v.p₁.nP (v.p₁.nP + v.p₁.k) = false) := by
   have hS₁ := v.storedFacts₁ hS
   have hrun := Model.rootRunS_of hS₁.wf v.hInd v.hAt v.hlps v.hClps v.hCtors v.hPos
   obtain ⟨hro, hho, hall, -⟩ := Model.checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
@@ -248,8 +252,24 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     rw [hbm]; exact (List.getElem?_eq_some_iff.mp hct).1
   have hbc : blkCtor v.p₁ i j = ct := by
     unfold blkCtor; rw [hbm, List.getD_eq_getElem?_getD, hct]; rfl
-  obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, -⟩, ⟨ty, u, hinf, hsort⟩, -, ⟨xq, sorts, hxq, hFS⟩, -⟩ :=
+  obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, hU4, -⟩, ⟨ty, u, hinf, hsort⟩, -, ⟨xq, sorts, hxq, hFS⟩, -⟩ :=
     hall i hi j hj
+  -- the walk's kinds: an ordinary field's output names no hole and no member
+  obtain ⟨-, hcrB, -⟩ := Model.rootCrest_frame hrun.formerFvar hrun.formerBVar hro hho hi
+    (hrun.ctorFvar i hi j hj) (hrun.ctorBVar i hi j hj) hcr
+  obtain ⟨xs, rest, hopx, hkl, hnl, hndcl, hcurcl, hxs⟩ :=
+    Model.memberCtorD_open hS₁.wf hcrB htele htyN
+  have hxl : xs.length = (blkCtor v.p₁ i j).2 := Verify.openPisAtFvars_length _ hopx
+  have hord : ∀ l nd, nds[l]? = some nd →
+      ((v.kinds.getD i []).getD j []).getD l .ordinary = .ordinary →
+      nd.nestOcc v.p₁.memberNames v.p₁.nP (v.p₁.nP + v.p₁.k) = false := by
+    intro l nd hnd hk
+    have hl : l < xs.length := by rw [hxl, ← hnl]; exact (List.getElem?_eq_some_iff.mp hnd).1
+    obtain ⟨k, nd', hk', hnd', -, hok, -⟩ := hxs l _ (List.getElem?_eq_getElem hl)
+    rw [hnd] at hnd'; obtain rfl := Option.some.inj hnd'
+    rw [List.getD_eq_getElem?_getD, hk', Option.getD_some] at hk
+    have := hok hk
+    rwa [Model.rootCtx_hiAt] at this
   have hhi := Model.rootCtx_hiAt v.p₁ v.env₁
   rw [hhi] at htele htyN hinf hsort hxq hFS
   have hx₁ : Verify.EnvExt v.env₁ v.env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS₁⟩
@@ -282,7 +302,7 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
   have hcres := Model.rootCrest_res (by omega) hTres hCres hro hho hcr
   refine ⟨nds, cur, ⟨hho, hbc ▸ hcr,
     ⟨ty, u, Rules.inferTypeCore_bridge hinf, Rules.whnf_bridge (ensureSortCore_inv hsort)⟩,
-    hbc ▸ hW.1, hW.2 hcres, ?_⟩, fun t x hmt hx => ?_⟩
+    hbc ▸ hW.1, hW.2 hcres, ?_, ?_⟩, fun t x hmt hx => ?_⟩
   · -- the walked fields' sorts
     rw [← hbc, ← htyN]
     refine ⟨xq.1, xq.2, hxq, fun l hl => ?_⟩
@@ -290,6 +310,20 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     obtain ⟨fv, ty', u', hfv, -, hinf', hsort', hle, -⟩ := hall' l hl
     exact ⟨fv, ty', u', hfv, Rules.inferTypeCore_bridge hinf',
       Rules.whnf_bridge (ensureSortCore_inv hsort'), fun h => hle (by simpa using h)⟩
+  · -- U4
+    intro l nd hnd hocc
+    have hl : l < (blkCtor v.p₁ i j).2 := by
+      rw [← hnl]; exact (List.getElem?_eq_some_iff.mp hnd).1
+    have hko : ((v.kinds.getD i []).getD j []).getD l .ordinary ≠ .ordinary := fun hk => by
+      rw [hord l nd hnd hk] at hocc; exact nomatch hocc
+    have := List.any_eq_false.mp hU4 l (List.mem_range.mpr hl)
+    rw [← htyN]
+    cases hs : structUsedLater ((v.nfs.getD i []).getD j default) 0 l with
+    | false => rfl
+    | true =>
+      refine absurd ?_ this
+      simp only [hs, Bool.and_true, bne_iff_ne, ne_eq]
+      exact hko
   -- the class's walked telescope
   have hmt' : (R.stage.Ms.getD t default).member = some i := hmt
   obtain ⟨ms', hms', hcls, -⟩ := genRun_memberMajor R hg t i hmt'
@@ -314,7 +348,26 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     rw [hc]
     unfold Model.rootCtx Model.rootFvs Model.rootOpen
     rw [h0, hop]; rfl
-  rw [v.tyN_root R hx hcct hms, htyN, ← hctxEq]
+  have htyNx : x.tyN = (closeTelescope nds (v.p₁.nP + v.p₁.k) cur).replaceFVars
+      (nestHoleImg (Model.rootCtx v.p₁ v.env₁) []) := by
+    rw [v.tyN_root R hx hcct hms, htyN, ← hctxEq]
+  refine ⟨htyNx, fun l nd hnd => ?_⟩
+  -- the generator's kinds are the walk's
+  obtain ⟨ctor, -, hctor, -, -, -, ihs, fvs, o, hop, hk⟩ := v.tyN_entry R hx
+  have hpar : ∀ y ∈ (Model.rootCtx v.p₁ v.env₁).params, y.looseBVarsBounded 0 = true := by
+    obtain ⟨rest', hro'⟩ := hro
+    intro y hy
+    obtain ⟨q, hq⟩ := List.getElem?_of_mem hy
+    obtain ⟨ty, rfl⟩ := openPisAtFvars_index _ _ _ hro' q y hq
+    rfl
+  obtain ⟨hf, hfm, hfc⟩ := nestHoleImg_nil_facts (Model.rootCtx v.p₁ v.env₁) hpar
+  rw [Model.rootCtx_hiAt] at hf
+  have hctor' : ctor = ct := by
+    rw [hcct, hct] at hctor; exact (Option.some.inj hctor).symm
+  have hnF : ctor.2 = nds.length := by rw [hctor', ← hbc, hnl]
+  rw [htyNx] at hop
+  exact walkKind_iff hf hfm hfc hndcl hcurcl (by omega) hop hk hnd
+    (by rw [hnF]; exact (List.getElem?_eq_some_iff.mp hnd).1)
 
 /-- **The acceptance theorem**: the spec of an accepted block's run is well formed (given the
 pre-block environment's stored facts, the fold's invariant). -/

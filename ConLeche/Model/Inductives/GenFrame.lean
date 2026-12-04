@@ -10,7 +10,7 @@ import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.BinderLoop
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.IndFrame
-import ConLeche.Model.Inductives.NestPosOut
+import ConLeche.Verify.Inductives.NestPosOut
 public import ConLeche.Model.Inductives.GenSplit
 import ConLeche.Verify.Inductives.NestCallSyn
 

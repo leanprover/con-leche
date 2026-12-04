@@ -471,7 +471,7 @@ theorem _root_.ConLeche.SpecWF.ftOf_walked (W : ConLeche.SpecWF env s)
   obtain ⟨i, ms, ct, hmi, hmsi, hct, hnF, hTE⟩ := W.ftOf_teleEq hplainB mF hagF₁ hps ht hts hj
   obtain ⟨nds, cur, CW, htyN⟩ := W.walked i j ms ct hmsi hct
   obtain ⟨-, hlen, hfres, hfnd, hO⟩ := W.walkOut m hoff mF hagF hoffF φ hpf hH hmsi hct CW
-  refine ⟨i, nds, cur, hmi, htyN t _ hmi (ctorAt_getElem? hts hj), by rw [hlen, hnF],
+  refine ⟨i, nds, cur, hmi, (htyN t _ hmi (ctorAt_getElem? hts hj)).1, by rw [hlen, hnF],
     by rw [hlen]; exact hfres, fun l nd h => ⟨hfnd l nd h, CW.resolves nd (List.mem_of_getElem? h)⟩,
     fun as hfa nd hnd => ?_⟩
   have hxl : as.length < (ctorAt s.g t j).nF := by

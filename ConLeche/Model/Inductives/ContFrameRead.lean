@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.ContKey
 public import ConLeche.Model.Inductives.ContAccRel
-import ConLeche.Model.Inductives.PosDerivShape
+import ConLeche.Verify.Inductives.PosDerivShape
 import ConLeche.Verify.Inductives.PosNodes
 import ConLeche.Verify.IndFrame
 import ConLeche.Model.Inductives.BlockFormers

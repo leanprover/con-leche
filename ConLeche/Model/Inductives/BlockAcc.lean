@@ -4,7 +4,7 @@ public import ConLeche.Verify.Inductives.BlockAccSyn
 public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Model.Inductives.ContAcc
 public import ConLeche.Model.Capstone
-import ConLeche.Model.Inductives.PosDerivShape
+import ConLeche.Verify.Inductives.PosDerivShape
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Model.Rules.Sound
 import ConLeche.Verify.LooseBVar
@@ -304,7 +304,7 @@ theorem memberCtorAcc {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
   obtain ⟨Af, htA, hinv, hQf⟩ := teleAccF_of_piAccThen
     (Qf := ResultAt ctx [] (nP + k + nF) cur) crest (nP + k) nF 0 crest nds R
     (fun m => by simp) (fun m hm σ σ₀ hr => by simpa using hsm m hm σ σ₀ hr) (by simpa using hPi)
-  obtain ⟨xs, rest, hop, hkl, hnl, hxs⟩ := memberCtorD_open hwf hfr'.2.1 htele htyN
+  obtain ⟨xs, rest, hop, hkl, hnl, -, -, hxs⟩ := memberCtorD_open hwf hfr'.2.1 htele htyN
   rw [hhi] at hop hxs
   obtain ⟨htO, hUeq⟩ := teleAccF_out (M := M) (φ := φ) (ctx := ctx) (prog := [])
     (Af := Af) (Q := HoleQ ctx []) (w := w) crest (nP + k) nds nF 0 crest ks nds P R

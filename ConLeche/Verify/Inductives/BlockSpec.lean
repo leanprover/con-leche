@@ -192,6 +192,10 @@ structure CtorWalk (env₁ : Env) (p : BlockShape) (i j : Nat) (ct : ConstantVal
       Rules.Infer env₁ .full (p.nP + p.k + i) fv.fvarTypeD ty ∧
       Rules.Red env₁ (p.nP + p.k + i) ty (.sort u) ∧
       ((Level.isEquiv p.resSort .zero == some true) = false → Level.leq u p.resSort = some true)
+  /-- U4 (the walk's check, official's "non valid occurrence"): no later output and not the rest
+  name a field whose output names a hole or a member -/
+  u4 : ∀ l nd, nds[l]? = some nd → nd.nestOcc p.memberNames p.nP (p.nP + p.k) = true →
+    structUsedLater (closeTelescope nds (p.nP + p.k) cur) 0 l = false
 
 /-- **What the run establishes about an accepted block**, stated once (see the module
 docstring; DESIGN task #646 lists the fields still to come). -/
@@ -331,13 +335,16 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   outResolves : ∀ o ∈ s.out, ∀ rhs ∈ o.2.2, rhs.constsResolve (s.envR env) = true
   /-- constructor `j` of member `i` is walked (`CtorWalk`), and a class of member `i` reads, as
   constructor `j`'s walked telescope, the walk's outputs closed over the rest, the member holes
-  read back as the members at the parameters -/
+  read back as the members at the parameters; its field `l` is ordinary exactly where the walk's
+  output names no hole and no member -/
   walked : ∀ (i j : Nat) (ms : MemberShape) (ct : ConstantVal × Nat),
     s.p.members[i]? = some ms → ms.ctors[j]? = some ct →
     ∃ nds cur, CtorWalk (s.env₁ env) s.p i j ct nds cur ∧
       ∀ t x, (s.g.cls.getD t default).member = some i → (s.g.ctors.getD t [])[j]? = some x →
         x.tyN = (closeTelescope nds (s.p.nP + s.p.k) cur).replaceFVars
-          (nestHoleImg (Model.rootCtx s.p (s.env₁ env)) [])
+          (nestHoleImg (Model.rootCtx s.p (s.env₁ env)) []) ∧
+        ∀ l nd, nds[l]? = some nd → (x.kinds.getD l .ordinary = .ordinary ↔
+          nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false)
 
 /-! ## Consequences -/
 
