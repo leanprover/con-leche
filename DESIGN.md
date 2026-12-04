@@ -129177,8 +129177,11 @@ as demotable, of which 2 were (`WalkTeleSem → PosDerivAcc`, `BlockAccSyn → D
 other 17 are census misses, each measured and recorded in `scripts/pub-import-plan.py`'s
 fallback list.
 
-**Gates** at this record: `lake build`/`lake test` warning-free; layering, shake, plain-reach,
-binary-link, trust-surface 0.
+**Gates.**  `lake build`/`lake test` warning-free; layering, shake, plain-reach, binary-link,
+trust-surface 0; full `tests/arena.sh` exit 0 at 45e52fe92 (e2e 664/664, olean gate 563/563,
+selfcheck OK; the `RootRun` move shifted one whitepaper anchor, `BlockAcc.lean` 440–445 →
+424–429, same text).  Commits: f310e1831 (walk relation, spec field, `Walked`/`WalkedN`),
+faa8cfad7 (`CtorWalk.sorts`), the record, 45e52fe92 (anchor).
 
 **SpecTyping (handover item (b)): not started beyond its input.**  What it needs, as found:
 `TypingSide.ordDom`/`ihIs`/`res` and `SigTyping` ask that the walked ordinary domains and the
