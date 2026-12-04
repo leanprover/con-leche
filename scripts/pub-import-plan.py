@@ -84,6 +84,12 @@ FALLBACK = {
     # task #646: ConLeche.Verify.Inductives.BlockSpec's `SpecWF.genScoped` field: Unknown
     # identifier `ClassGenScoped` (`:106`)
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.ClassGenScope'),
+    # task #646: ConLeche.Unique.Res's own statements: Unknown identifier `Expr`, `Name`, `Level`
+    # (`:49`, measured by demoting it alone)
+    ('ConLeche.Unique.Res', 'ConLeche.Unique.OrdDom'),
+    # task #646: ConLeche.Unique.ResMem's own statements: Unknown identifier `SetTheory`
+    # (`:64`, the `variable` binder's class; measured by demoting it alone)
+    ('ConLeche.Unique.ResMem', 'ConLeche.Unique.IxMem'),
     # task #646: BlockSpec's `classRecTysOk_defeq`: Unknown identifier `ClassRecTyRun` (`:592`)
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.GenRecRun'),
     # task #646: BlockSpec's `SpecWF.formerFacts`: Unknown identifier `blkMem` (`:307`)

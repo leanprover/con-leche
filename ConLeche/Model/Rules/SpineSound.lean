@@ -78,6 +78,32 @@ theorem Red.forallE_eq {d : Nat} {A B X : Expr} (h : Red env d (.forallE A B) X)
     X = .forallE A B :=
   red_eq_of_isFS h trivial
 
+/-- **No reduction fires on a sort.** -/
+theorem Red.sort_eq {d : Nat} {u : Level} {X : Expr} (h : Red env d (.sort u) X) :
+    X = .sort u :=
+  red_eq_of_isFS h trivial
+
+/-- **One application's type**: where the head's type is determined, a `∀`, the application's
+type is its body at the argument. -/
+theorem Infer.app_type {g : Grade} {d : Nat} {f a R A B : Expr} (h : Infer env g d (.app f a) R)
+    (hf : ∀ tf, Infer env g d f tf → tf = .forallE A B) : R = B.instantiate1 a := by
+  cases h with
+  | app htf hw _ _ =>
+    obtain rfl := hf _ htf
+    have hw' := Red.forallE_eq hw
+    simp only [Expr.forallE.injEq] at hw'
+    obtain ⟨rfl, rfl⟩ := hw'
+    rfl
+
+/-- **A sort applies to nothing**: an application whose head's type is determined, a sort, does
+not infer. -/
+theorem Infer.app_sort {g : Grade} {d : Nat} {f a R : Expr} {u : Level}
+    (h : Infer env g d (.app f a) R) (hf : ∀ tf, Infer env g d f tf → tf = .sort u) : False := by
+  cases h with
+  | app htf hw _ _ =>
+    obtain rfl := hf _ htf
+    exact nomatch Red.sort_eq hw
+
 /-- A variable infers to its annotation only. -/
 theorem Infer.fvar_eq {g : Grade} {d i : Nat} {ty t : Expr} (h : Infer env g d (.fvar i ty) t) :
     t = ty := by

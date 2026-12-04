@@ -7,6 +7,7 @@ import ConLeche.Unique.Run
 import ConLeche.Unique.Extend
 import ConLeche.Unique.IhRead
 import ConLeche.Unique.IxMem
+import ConLeche.Unique.ResMem
 import ConLeche.Model.Inductives.BlockCtors
 
 public section
@@ -14,11 +15,11 @@ public section
 /-!
 # The plain-block theorem from the run (task #643)
 
-Step 5′(d)–(f): the plain-block theorem `SpecWF.plain_iso_run` with the run's facts discharged
-but for the result indices' fit to their class's index telescope (`hres`, the typing lemma's
-signature piece `SigTyping.res_mem`; the callee indices' fit is `SpecWF.ixMem`, each model's
-`TypingSide` is `SpecWF.typingSide`), the block's spec (`SpecWF`, reading the
-recognised block: `BlockSpec.Of`), the declaration step's `hreads`, the plain-block restriction (`hplainB`) and
+Step 5′(d)–(f): the plain-block theorem `SpecWF.plain_iso_run` with the run's facts discharged:
+the typing lemma's signature piece (`SigTyping`: the result indices' fit, `SpecWF.resMem`, and
+the callee indices', `SpecWF.ixMem`), each model's `TypingSide` (`SpecWF.typingSide`).  Left are
+the block's spec (`SpecWF`, reading the recognised block: `BlockSpec.Of`), the declaration step's
+`hreads`, the plain-block restriction (`hplainB`) and
 the parameters' fit (`hpf`, the theorem's quantifier domain).  The constructors lie in their carriers (`SpecWF.runRest`, from `SpecWF.ctorMem`); a
 recursive field's class is a class (`runTSig_tg_lt`, from the layout); the carriers lie in the
 block's universe (`SpecWF.carrier_mem`, from the formers' clauses), hence in `univ w` at every
@@ -45,21 +46,6 @@ structure SigTyping (T : TSig V) : Prop where
   ix_mem : ∀ c j s r a, c < T.K → j < T.nC c → T.sig.S c j s → r < T.sig.nR c j →
     T.sig.P c j s r a → T.sig.I (T.sig.tg c j r) (T.sig.ix c j s r a)
 
-/-- **A recursive field's class is a class** of the run's signature (the layout's motive slots). -/
-theorem runTSig_tg_lt {g : ClassGen} {ps : List V} {M₀ : Name → List Nat → V} {φ₀ : Name → Nat}
-    {rof : Nat → Option Name} {rlvls : List Level}
-    (L : Layout g (runTSig M₀ φ₀ g ps).sig rof rlvls) :
-    ∀ c j r, c < (runTSig M₀ φ₀ g ps).sig.K → j < (runTSig M₀ φ₀ g ps).sig.nC c →
-      r < (runTSig M₀ φ₀ g ps).sig.nR c j →
-      (runTSig M₀ φ₀ g ps).sig.tg c j r < (runTSig M₀ φ₀ g ps).sig.K := by
-  intro c j r hc hj hr
-  have hrl : r < (ctorAt g c j).recs.length := by rw [recs_length]; exact hr
-  have hq := L.rec_lt hc hj (List.getElem_mem hrl)
-  show genRecIdx (idRd g) (((ctorAt g c j).recs.getD r default).2.1) < _
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hrl, Option.getD_some,
-    genRecIdx_idRd (L.lt_slots hq)]
-  exact hq
-
 /-- The run's signature is well formed, given the typing lemma's piece. -/
 theorem SigTyping.wf {g : ClassGen} {ps : List V} {M₀ : Name → List Nat → V} {φ₀ : Name → Nat}
     (H : SigTyping (runTSig M₀ φ₀ g ps)) {rof : Nat → Option Name} {rlvls : List Level}
@@ -80,18 +66,9 @@ theorem _root_.ConLeche.SpecWF.carrier_mem (W : ConLeche.SpecWF env s)
     {t : Nat} (ht : t < s.g.cls.length) {is : List V}
     (his : FitsS ((runTSig m.M φ s.g ps).IT t) is) :
     rX M' φ s.g ps t is ∈ˢ (univ (s.p.resSort.eval φ) : V) := by
-  obtain ⟨i, hik, hmi, hnI, key⟩ := W.clsTy_eval hplainB hps ht
-  obtain ⟨ms, -, hclv, hcds, -, -, i', hmi', -, -, hind⟩ := W.memberAt hplainB ht
-  obtain rfl : i' = i := Option.some.inj (hmi'.symm.trans hmi)
-  have hps' : ps.length = s.p.nP := hps.trans W.gnP
-  have hnP : s.p.nP ≤ ps.length := Nat.le_of_eq hps'.symm
-  have hrX : rX M' φ s.g ps t is = appList (M' (blkMem s.p i').cvT.name
-      ((s.p.lps.map Level.param).map (Level.eval φ))) (ps ++ is) := by
-    unfold rX
-    rw [hclv, hcds, W.params_eval hnP, List.take_of_length_le (Nat.le_of_eq hps'), hind, memberNames_getD hik]
+  obtain ⟨i', hik, hrX, hfit⟩ := W.rX_former hplainB m hoff M' hps hpf ht his
   rw [hrX]
-  have FF := W.formerFacts hik
-  obtain ⟨-, -, -, hlpd, ⟨u, bs, hst, -⟩⟩ := FF
+  obtain ⟨-, -, -, hlpd, -⟩ := W.formerFacts hik
   have hresD : (blkMem s.p i').declared.type.constsResolve env = true :=
     (W.declared _ (blkMem_mem hik)).2.2.1.resolves
   have hsem := W.formerSem m hoff hik
@@ -104,15 +81,6 @@ theorem _root_.ConLeche.SpecWF.carrier_mem (W : ConLeche.SpecWF env s)
   rw [← eval_congr_M hag ρ₀ hresD,
     (hsem (Level.assign s.p.lps ((s.p.lps.map Level.param).map (Level.eval φ)))).1,
     eval_congr_φ hψ ρ₀ hlpd, (hsem φ).2] at hFm
-  have hsP := (stripPis_add_isSome s.p.nP _ (e := (blkMem s.p i').cvT.type)
-    (by rw [hst]; rfl)).1
-  have hpar := (W.formerParsFit m hoff hik φ ps).mpr hpf
-  have hidx := his
-  change FitsS (evalTele m.M φ (setFs σ₀ 0 ps) (s.g.cls.getD t default).nIdx ρ₀ (clsTy s.g t))
-    is at hidx
-  rw [key, hnI] at hidx
-  have hfit := (fitsS_evalTele_add (M := m.M) (φ := φ) (σ := σ₀) s.p.nP (blkMem s.p i').nIdx
-    (ρ := ρ₀) hsP hps').mpr ⟨hpar, hidx⟩
   exact appList_mem _ hFm hfit
 
 /-- **`RunRest` from the run**: the constructors' membership (`SpecWF.ctorMem`) in a model of
@@ -162,13 +130,6 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
     {ps : List V} (hps : ps.length = s.g.nP)
     (hpf : FitsS (evalTele m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) σ₀
       s.p.nP ρ₀ (blkMem s.p 0).cvT.type) ps)
-    (hres : ∀ c j sv, c < (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals))
-        s.g ps).K →
-      j < (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps).nC c →
-      (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps).sig.S c j sv →
-      (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps).sig.I c
-        ((runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps).sig.res
-          c j sv))
     {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel s block Q m M₁) (B₂ : BlockModel s block Q m M₂)
     {w : Nat} (hwP : s.p.large = false → w = 0)
     (hw : s.p.resSort.eval (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) ≤ w) :
@@ -207,7 +168,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
       (hpfℓ ℓ) lay
   have hWT : SigTyping (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals))
       s.g ps) :=
-    ⟨hres, W.ixMem hplainB m hoff hcov B₁.agree (W.inputs hO hdp _ B₁.clauses).1 hps hpf lay⟩
+    ⟨W.resMem hplainB m hoff hcov hps hpf lay, W.ixMem hplainB m hoff hcov B₁.agree (W.inputs hO hdp _ B₁.clauses).1 hps hpf lay⟩
   exact W.plain_iso_read hO hdp Q hreads hplainB m hoff hcov hnd _ hps (hWT.wf lay) hlv B₁ B₂
     (fun ℓ => ⟨H B₁ ℓ, W.runSide hplainB hnd B₁.agree hps hpf lay
       (W.runRest hO hdp hplainB m hoff hcov hnd hps hpf B₁ lay ℓ)

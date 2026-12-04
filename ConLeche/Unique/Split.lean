@@ -109,6 +109,33 @@ theorem fitsS_weave : ∀ (ks : List Bool) (so : List V) (r : Nat) (fs : List V)
       obtain ⟨rfl, rfl⟩ := he
       exact ⟨hx, s, rs, ho, hr, rfl⟩
 
+/-- **A fill fits the woven telescope**: the ordinary fields fit, and every recursive field holds
+the point, a member of its domain at the ordinary prefix before it. -/
+theorem fitsS_weave_fill : ∀ (ks : List Bool) (so s rs : List V) (r : Nat),
+    OFits od ks so s → ks.count true ≤ rs.length → (∀ x ∈ rs, x = pt) →
+    (∀ r', r ≤ r' → r' < r + ks.count true →
+      (pt : V) ∈ˢ rd r' (so ++ s.take (ordBefore ks (r' - r)))) →
+    FitsS (weave od rd ks so r) (wenc ks s rs)
+  | [], _, _, _, _, _, _, _, _ => trivial
+  | false :: ks, so, _, rs, r, ⟨a, s', rfl, ha, ho⟩, hl, hp, hr => by
+    simp only [weave, wenc, List.headD_cons, List.tail_cons, FitsS_cons]
+    refine ⟨ha, fitsS_weave_fill ks (so ++ [a]) s' rs r ho (by simpa using hl) hp
+      fun r' h1 h2 => ?_⟩
+    have := hr r' h1 (by simpa using h2)
+    simpa [ordBefore, List.take_succ_cons] using this
+  | true :: ks, so, s, rs, r, ho, hl, hp, hr => by
+    obtain ⟨x, rs', rfl⟩ : ∃ x rs', rs = x :: rs' := by
+      cases rs with
+      | nil => simp at hl
+      | cons x rs' => exact ⟨x, rs', rfl⟩
+    obtain rfl := hp x (List.mem_cons_self ..)
+    simp only [weave, wenc, List.headD_cons, List.tail_cons, FitsS_cons]
+    refine ⟨by simpa [ordBefore] using hr r (Nat.le_refl _) (by simp), fitsS_weave_fill ks so s rs'
+      (r + 1) ho (by simpa using hl) (fun y hy => hp y (List.mem_cons_of_mem _ hy))
+      fun r' h1 h2 => ?_⟩
+    have := hr r' (by omega) (by simp at h2 ⊢; omega)
+    rwa [show r' - r = r' - (r + 1) + 1 by omega] at this
+
 theorem oFits_length : ∀ {ks : List Bool} {so s : List V}, OFits od ks so s →
     s.length = ks.count false
   | [], _, _, h => by simp [OFits] at h; simp [h]

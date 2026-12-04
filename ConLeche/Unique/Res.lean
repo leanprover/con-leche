@@ -17,6 +17,9 @@ import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Model.RuleEqsSound
 import ConLeche.Verify.LooseBVar
+import ConLeche.Verify.Inductives.HoleBack
+import ConLeche.Model.Inductives.BlockHoleRead
+import ConLeche.Model.Inductives.GenBlockFields
 
 public section
 
@@ -65,7 +68,8 @@ theorem replaceApps_spine {F : Name → List Level → Option Expr} {b n : Nat}
     (hF : ∀ c us h, F c us = some h → ∃ i ty, h = .fvar i ty) :
     ∀ (e : Expr), ConstHead e → ¬ ConstHead (e.replaceApps F b n) →
       n ≤ e.getAppArgs.length ∧ (∃ i ty, (e.replaceApps F b n).getAppFn = .fvar i ty) ∧
-      (e.replaceApps F b n).getAppArgs = (e.getAppArgs.drop n).map (Expr.replaceApps F b n) := by
+      (e.replaceApps F b n).getAppArgs = (e.getAppArgs.drop n).map (Expr.replaceApps F b n) ∧
+      ∀ c us, e.getAppFn = .const c us → F c us = some (e.replaceApps F b n).getAppFn := by
   intro e
   induction e with
   | const c us =>
@@ -79,7 +83,14 @@ theorem replaceApps_spine {F : Name → List Level → Option Expr} {b n : Nat}
       obtain ⟨i, ty, rfl⟩ := hF _ _ _ hFq
       simp only [Expr.getAppArgs, List.length_nil] at hl
       subst hl
-      exact ⟨Nat.le_refl _, ⟨i, ty, rfl⟩, rfl⟩
+      refine ⟨Nat.le_refl _, ⟨i, ty, rfl⟩, rfl, fun c' us' hc => ?_⟩
+      have hq' := Expr.phApp?_zero hq
+      simp only [Expr.getAppFn, Expr.const.injEq] at hc
+      obtain ⟨rfl, rfl⟩ := hc
+      obtain ⟨c₁, us₁⟩ := q
+      simp only [Expr.const.injEq] at hq'
+      obtain ⟨rfl, rfl⟩ := hq'
+      exact hFq
   | app f a ihf _ =>
     intro hc hn
     rw [Expr.replaceApps] at hn ⊢
@@ -88,12 +99,18 @@ theorem replaceApps_spine {F : Name → List Level → Option Expr} {b n : Nat}
       obtain ⟨q, hq, hFq⟩ := Option.bind_eq_some_iff.mp hh
       have hl := phApp?_length n _ hq
       obtain ⟨i, ty, rfl⟩ := hF _ _ _ hFq
-      refine ⟨Nat.le_of_eq hl.symm, ⟨i, ty, rfl⟩, ?_⟩
-      rw [List.drop_eq_nil_of_le (Nat.le_of_eq hl)]; rfl
+      refine ⟨Nat.le_of_eq hl.symm, ⟨i, ty, rfl⟩, by rw [List.drop_eq_nil_of_le (Nat.le_of_eq hl)]; rfl,
+        fun c' us' hc => ?_⟩
+      obtain ⟨c₁, us₁⟩ := q
+      obtain ⟨args, harg, -, -⟩ := Expr.phApp?_spine n hq
+      rw [harg, Expr.getAppFn_mkAppN] at hc
+      simp only [Expr.getAppFn, Expr.const.injEq] at hc
+      obtain ⟨rfl, rfl⟩ := hc
+      exact hFq
     | none =>
       simp only [Option.getD_none] at hn ⊢
-      obtain ⟨hle, hfn, hargs⟩ := ihf hc fun h => hn (by rw [hh]; exact h)
-      refine ⟨by simp [Expr.getAppArgs]; omega, hfn, ?_⟩
+      obtain ⟨hle, hfn, hargs, hsub⟩ := ihf hc fun h => hn (by rw [hh]; exact h)
+      refine ⟨by simp [Expr.getAppArgs]; omega, hfn, ?_, fun c us h => hsub c us h⟩
       simp only [Expr.getAppArgs, hargs, List.drop_append_of_le_length hle, List.map_append,
         List.map_cons, List.map_nil]
   | _ => intro hc; obtain ⟨_, _, h⟩ := hc; simp [Expr.getAppFn] at h
@@ -121,6 +138,36 @@ theorem _root_.ConLeche.WalkTele.rest_eq {env : Env} : ∀ {d n : Nat} {e : Expr
 
 variable {V : Type u} [SetTheory V]
 
+/-- **Instantiating a telescope's leading binders keeps its body's constant head.** -/
+theorem getAppFn_piBody_instPisWith {I : Name} {us : List Level} :
+    ∀ (ds : List Expr) {T ty : Expr} (k : Nat), ConLeche.instPisWith ds T = some ty →
+      (T.stripPis (ds.length + k)).isSome = true →
+      (piBody (ds.length + k) T).getAppFn = .const I us → (piBody k ty).getAppFn = .const I us
+  | [], T, ty, k, h, _, hc => by
+    simp only [ConLeche.instPisWith, Option.some.injEq] at h
+    subst h; simpa using hc
+  | a :: as, .forallE A body, ty, k, h, hs, hc => by
+    simp only [ConLeche.instPisWith] at h
+    have hs' : (body.stripPis (as.length + k)).isSome = true := by
+      simp only [List.length_cons, show as.length + 1 + k = (as.length + k) + 1 by omega,
+        Expr.stripPis, Option.isSome_map] at hs
+      exact hs
+    have hpb : piBody (as.length + k) (body.instantiate1 a) =
+        (piBody (as.length + k) body).instantiate1 a (0 + (as.length + k)) :=
+      ConLeche.Sem.piBody_instantiate1 (as.length + k) body 0 hs'
+    have hcb : (piBody (as.length + k) body).getAppFn = .const I us := by
+      have : piBody ((a :: as).length + k) (.forallE A body) = piBody (as.length + k) body := by
+        simp only [List.length_cons, show as.length + 1 + k = (as.length + k) + 1 by omega]; rfl
+      rw [← this]; exact hc
+    exact getAppFn_piBody_instPisWith as k h
+      (ConLeche.Expr.stripPis_instantiate1_isSome (v := a) _ 0 hs')
+      (by rw [hpb]; exact (getAppArgs_instantiate1_constHead _ hcb).1)
+  | _ :: _, .bvar _, _, _, h, _, _ | _ :: _, .fvar _ _, _, _, h, _, _
+  | _ :: _, .sort _, _, _, h, _, _ | _ :: _, .const _ _, _, _, h, _, _
+  | _ :: _, .app _ _, _, _, h, _, _ | _ :: _, .lam _ _, _, _, h, _, _
+  | _ :: _, .letE _ _ _, _, _, h, _, _ | _ :: _, .lit _, _, _, h, _, _
+  | _ :: _, .proj _ _ _, _, _, h, _, _ => by simp [ConLeche.instPisWith] at h
+
 /-- **The canonical crest's result arguments are the stored constructor type's result indices**
 (past the parameters), read at the crest valuation of a model's holes: the member application at
 the parameter variables is replaced by its hole (`replaceApps_spine`, the replacement fired), and
@@ -134,7 +181,9 @@ theorem crestArgs_es {p : BlockShape} {M : Name → List Nat → V} {φ : Name �
     (hfired : ¬ ConstHead (piBody n A)) (fs : List V) (hfs : fs.length = n) :
     (∃ i ty, (piBody n A).getAppFn = .fvar i ty) ∧
     (piBody n A).getAppArgs.map (eval M φ (crestVal ps (hsOf M φ p ps)) (pushList fs ρ₀)) =
-      es.map (eval M φ σ₀ (pushList fs (pushList ps ρ₀))) := by
+      es.map (eval M φ σ₀ (pushList fs (pushList ps ρ₀))) ∧
+    ConLeche.nestCanonSub p.memberNames (p.lps.map .param) p.nP I (p.lps.map .param) =
+      some (piBody n A).getAppFn := by
   unfold ConLeche.nestCanonCrest at hA
   obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.mp hA
   have hnf : ∀ c' us' h, ConLeche.nestCanonSub p.memberNames (p.lps.map .param) p.nP c' us' =
@@ -166,8 +215,10 @@ theorem crestArgs_es {p : BlockShape} {M : Name → List Nat → V} {φ : Name �
     ⟨I, _, by rw [hlen, hpb, Expr.getAppFn_mkAppN]; rfl⟩
   obtain ⟨hcr, hargsR⟩ := getAppArgs_instPisWith (M := M) (φ := φ) (crestVal ps (hsOf M φ p ps))
     (ConLeche.nestPhs p.nP) n hr hphs hs' hch
-  obtain ⟨-, hfn, hspine⟩ := replaceApps_spine (fun _ _ _ hh => nestCanonSub_fvar hh) _ hcr hfired
-  refine ⟨hfn, ?_⟩
+  obtain ⟨-, hfn, hspine, hsub⟩ :=
+    replaceApps_spine (fun _ _ _ hh => nestCanonSub_fvar hh) _ hcr hfired
+  refine ⟨hfn, ?_, hsub I _ (getAppFn_piBody_instPisWith (ConLeche.nestPhs p.nP) n hr hs'
+    (by rw [hlen, hpb, Expr.getAppFn_mkAppN]; rfl))⟩
   have hrep : ∀ x : Expr, eval M φ (crestVal ps (hsOf M φ p ps)) (pushList fs ρ₀)
       (x.replaceApps (ConLeche.nestCanonSub p.memberNames (p.lps.map .param) p.nP) 0 p.nP) =
       eval M φ (crestVal ps (hsOf M φ p ps)) (pushList fs ρ₀) x :=
@@ -269,6 +320,112 @@ theorem crestArgs_nestOcc {n d i : Nat} {A crest ty : Expr} {names : List Name} 
 
 variable {env : Env} {s : ConLeche.BlockSpec}
 
+/-- **A constructor's result indices are its walked rest's arguments** (read in `M₂`, agreeing
+with `M` on the pre-block environment), at the constructor frame of `M`'s holes and the fields:
+the stored result indices are the canonical crest's (`crestArgs_es`), whose arguments name no hole
+and no member (the walked rest's do not, `CtorWalk.res`), read as the walked rest's
+(`openRest_args_crest`).  The walked rest is headed by member `i`'s hole (the canonical crest's
+replacement of the stored conclusion, `crestArgs_es`). -/
+theorem _root_.ConLeche.SpecWF.resOf_rest (W : ConLeche.SpecWF env s)
+    (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    {M M₂ : Name → List Nat → V} (hag : AgreeOn env M₂ M) {φ : Name → Nat} {ps : List V}
+    (hps : ps.length = s.g.nP) {t j : Nat} (ht : t < s.g.cls.length)
+    (hts : t < s.g.slots.length) (hj : j < (s.g.ctors.getD t []).length) {i : Nat}
+    {nds : List Expr} {cur : Expr} (hmi₀ : (s.g.cls.getD t default).member = some i)
+    (CW : ConLeche.CtorWalk (s.env₁ env) s.p i j (blkCtor s.p i j) nds cur) :
+    (∃ ty, cur.getAppFn = .fvar (s.p.nP + i) ty) ∧
+    ∀ fs : List V, fs.length = (ctorAt s.g t j).nF → resOf M φ s.g ps t j fs =
+      cur.getAppArgs.map (fun x => evalF M₂ φ x (blockFrame s.p.nP s.p.k ps (hsOf M φ s.p ps) fs)) := by
+  obtain ⟨i', bs, es, hmi, hik, hj', hnF, hst, hres⟩ := W.resOf_es (V := V) hplainB ht hts hj
+  obtain rfl : i' = i := Option.some.inj (hmi.symm.trans hmi₀)
+  have hps₁ : ps.length = s.p.nP := by rw [hps, W.gnP]
+  -- the canonical crest and the walked rest
+  obtain ⟨hokC, -⟩ := W.ctor i' j _ _ (blkMem_getElem? hik) (blkCtor_getElem? hj')
+  obtain ⟨rest, hop0, -⟩ := W.canonParams
+  obtain ⟨A, hA, hE⟩ := walkCrest_canon hop0 CW.holes CW.crest
+  have hok : ∀ ms ∈ s.p.members, ConLeche.ConstOk env ms.cvT := fun ms hms => by
+    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
+    exact (W.former c _ (List.getElem?_eq_getElem hc)).1
+  obtain ⟨hwC, -, -⟩ := rootCrest_frame (fun ms hms => (hok ms hms).noFvar)
+    (fun ms hms => (hok ms hms).closed) ⟨rest, hop0⟩ CW.holes hik hokC.noFvar hokC.closed CW.crest
+  rw [rootCtx_hiAt] at hwC
+  have hcurE := CW.walk.rest_eq
+  have hstC := CW.walk.stripPis
+  have hstA : (A.stripPis (blkCtor s.p i' j).2).isSome = true := by
+    rw [← stripPis_isSome_erasedEq _ hE]; exact hstC
+  have hfired : ¬ ConstHead (piBody (blkCtor s.p i' j).2 A) := by
+    rintro ⟨I, us, hI⟩
+    obtain ⟨hh, -, -⟩ := erasedEq_getApp _ _ (piBody_erasedEq (blkCtor s.p i' j).2 hE)
+    rw [hI] at hh
+    have hcc : ConstHead (piBody (blkCtor s.p i' j).2 (rootCrest s.p (s.env₁ env) i' j)) := by
+      cases h : (piBody (blkCtor s.p i' j).2 (rootCrest s.p (s.env₁ env) i' j)).getAppFn <;>
+        rw [h] at hh <;> simp [Expr.ErasedEq] at hh
+      exact ⟨_, _, h⟩
+    obtain ⟨I', us', h'⟩ := openRestE_constHead _ _ (s.p.nP + s.p.k) hstC hcc
+    have := CW.res.1
+    rw [hcurE, ConLeche.nestResHead, h'] at this
+    exact absurd this (by simp)
+  -- the head: member `i`'s hole
+  have hhead : ∃ ty, cur.getAppFn = .fvar (s.p.nP + i') ty := by
+    have hsub := (crestArgs_es (M := M) (φ := φ) hps₁ hokC.noFvar hst hA hfired
+      (List.replicate (blkCtor s.p i' j).2 empty) (by simp)).2.2
+    have hcs : ConLeche.nestCanonSub s.p.memberNames (s.p.lps.map .param) s.p.nP
+        (s.p.memberNames.getD i' .anonymous) (s.p.lps.map .param) =
+        some (.fvar (s.p.nP + i') (.sort .zero)) := by
+      unfold ConLeche.nestCanonSub
+      simp only [BEq.rfl, ↓reduceIte, findIdx?_beq_of_nodup W.nodup
+        (by simpa [ConLeche.BlockShape.memberNames, ConLeche.BlockShape.k] using hik : i' < _)]
+      rfl
+    have hA0 := Option.some.inj (hsub.symm.trans hcs)
+    obtain ⟨hhd', -, -⟩ := erasedEq_getApp _ _ (piBody_erasedEq (blkCtor s.p i' j).2 hE)
+    rw [hA0] at hhd'
+    obtain ⟨ty', hty'⟩ : ∃ ty', (piBody (blkCtor s.p i' j).2 (rootCrest s.p (s.env₁ env) i' j)).getAppFn =
+        .fvar (s.p.nP + i') ty' := by
+      cases h : (piBody (blkCtor s.p i' j).2 (rootCrest s.p (s.env₁ env) i' j)).getAppFn <;>
+        rw [h] at hhd' <;> simp [Expr.ErasedEq] at hhd'
+      exact ⟨_, by rw [hhd']⟩
+    obtain ⟨f, -, hf2, hf3⟩ := openRestE_body _ _ (s.p.nP + s.p.k) hstC
+    refine ⟨ty', ?_⟩
+    rw [hcurE, hf3, ← Expr.mkAppN_getApp (piBody _ (rootCrest s.p (s.env₁ env) i' j)), hty', hf2,
+      Expr.getAppFn_mkAppN]
+    rfl
+  refine ⟨hhead, fun fs hfl => ?_⟩
+  rw [hres M φ ps fs hps hfl]
+  have hfl' : fs.length = (blkCtor s.p i' j).2 := hfl.trans hnF
+  obtain ⟨⟨iH, tyH, hfn⟩, hR2, -⟩ := crestArgs_es (M := M) (φ := φ) hps₁ hokC.noFvar hst hA hfired
+    fs hfl'
+  have hfb : ∀ x ∈ (piBody (blkCtor s.p i' j).2 A).getAppArgs, Expr.fvarsBelow (s.p.nP + s.p.k) x :=
+    Expr.fvarsBelow_getAppArgs _ (Rules.fvarsBelow_piBody _ (by
+      have : Expr.WScoped (s.p.nP + s.p.k) A := by
+        refine Expr.WScoped_of_leaves _ fun l hl => ?_
+        obtain ⟨q, hq, rfl⟩ := ConLeche.fvarLeaves_nestCanonCrest hokC.noFvar hA l hl
+        exact ⟨by simpa [ConLeche.BlockShape.memberNames, ConLeche.BlockShape.k] using hq,
+          by simp [Expr.WScoped]⟩
+      exact this.fvarsBelow))
+  -- the model switch, on the canonical crest's arguments
+  have hresA := constsResolve_getAppArgs _ (piBody_constsResolve (blkCtor s.p i' j).2
+    (nestCanonCrest_constsResolve hokC.resolves hA))
+  have hcurArgs := CW.res.2
+  rw [List.all_eq_true] at hcurArgs
+  have hoccA : ∀ x ∈ (piBody (blkCtor s.p i' j).2 A).getAppArgs,
+      x.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false := by
+    intro x hx
+    cases h : x.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) with
+    | false => rfl
+    | true =>
+      obtain ⟨z, hz, hzo⟩ := crestArgs_nestOcc (d := s.p.nP + s.p.k) hstC hE hfn hx h
+      rw [← hcurE] at hz
+      have := hcurArgs z hz
+      rw [hzo] at this; exact absurd this (by simp)
+  have hsw : (piBody (blkCtor s.p i' j).2 A).getAppArgs.map
+      (eval M φ (crestVal ps (hsOf M φ s.p ps)) (pushList fs ρ₀)) =
+      (piBody (blkCtor s.p i' j).2 A).getAppArgs.map
+        (eval M₂ φ (crestVal ps (hsOf M φ s.p ps)) (pushList fs ρ₀)) :=
+    List.map_congr_left fun x hx =>
+      (eval_congr_off (W.agreeOff hag) _ (hresA x hx) (hoccA x hx)).symm
+  rw [← hR2, hsw, ← openRest_args_crest (M := M₂) (ψ := φ) hstA hfn hE hwC hfb hps₁
+    (hsOf_length M φ s.p ps) hfl', ← hcurE]
+
 /-- **A constructor's result indices in a model of the block are the signature's**
 (`TypingSide.res` at `M'`, the signature read in the pre-block model `m.M` at `φ₀`): `M'`
 satisfies the formers' clauses `hF` and agrees with `m` on `env`; `φ` and `φ₀` agree on the
@@ -292,80 +449,15 @@ theorem _root_.ConLeche.SpecWF.res (W : ConLeche.SpecWF env s)
   obtain ⟨i₀, nds, cur, hmi₀, CW, -, hlen, hcur, hnds, hkind, -⟩ :=
     W.ftOf_walked hplainB m hoff mF hagF hoffF hagF₁ hps hpf' (W.hsOf_mem m hoff hag hF hpf')
       ht hts hj
-  obtain ⟨i, bs, es, hmi, hik, hj', hnF, hst, hres⟩ := W.resOf_es (V := V) hplainB ht hts hj
-  obtain rfl : i = i₀ := Option.some.inj (hmi.symm.trans hmi₀)
-  have hps₁ : ps.length = s.p.nP := by rw [hps, W.gnP]
   have hfl : fs.length = (ctorAt s.g t j).nF := FitsS.length hfs
   have hfill : (fillW (kindsB (ctorAt s.g t j)) (ordOf (kindsB (ctorAt s.g t j)) fs)).length =
       (ctorAt s.g t j).nF := by simp [fillW, wenc_length, kindsB_length]
   show _ = resOf m.M φ₀ s.g ps t j
     (fillW (kindsB (ctorAt s.g t j)) (ordOf (kindsB (ctorAt s.g t j)) fs))
-  rw [hres M' φ ps fs hps hfl, hres m.M φ₀ ps _ hps hfill]
-  -- the canonical crest and the walked rest
-  obtain ⟨hokC, -⟩ := W.ctor i j _ _ (blkMem_getElem? hik) (blkCtor_getElem? hj')
-  obtain ⟨rest, hop0, -⟩ := W.canonParams
-  obtain ⟨A, hA, hE⟩ := walkCrest_canon hop0 CW.holes CW.crest
-  have hok : ∀ ms ∈ s.p.members, ConLeche.ConstOk env ms.cvT := fun ms hms => by
-    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
-    exact (W.former c _ (List.getElem?_eq_getElem hc)).1
-  obtain ⟨hwC, -, -⟩ := rootCrest_frame (fun ms hms => (hok ms hms).noFvar)
-    (fun ms hms => (hok ms hms).closed) ⟨rest, hop0⟩ CW.holes hik hokC.noFvar hokC.closed CW.crest
-  rw [rootCtx_hiAt] at hwC
-  have hcurE := CW.walk.rest_eq
-  have hstC := CW.walk.stripPis
-  have hstA : (A.stripPis (blkCtor s.p i j).2).isSome = true := by
-    rw [← stripPis_isSome_erasedEq _ hE]; exact hstC
-  have hfired : ¬ ConstHead (piBody (blkCtor s.p i j).2 A) := by
-    rintro ⟨I, us, hI⟩
-    obtain ⟨hh, -, -⟩ := erasedEq_getApp _ _ (piBody_erasedEq (blkCtor s.p i j).2 hE)
-    rw [hI] at hh
-    have hcc : ConstHead (piBody (blkCtor s.p i j).2 (rootCrest s.p (s.env₁ env) i j)) := by
-      cases h : (piBody (blkCtor s.p i j).2 (rootCrest s.p (s.env₁ env) i j)).getAppFn <;>
-        rw [h] at hh <;> simp [Expr.ErasedEq] at hh
-      exact ⟨_, _, h⟩
-    obtain ⟨I', us', h'⟩ := openRestE_constHead _ _ (s.p.nP + s.p.k) hstC hcc
-    have := CW.res.1
-    rw [hcurE, ConLeche.nestResHead, h'] at this
-    exact absurd this (by simp)
-  have hfl' : fs.length = (blkCtor s.p i j).2 := hfl.trans hnF
-  have hfill' := hfill.trans hnF
-  obtain ⟨⟨iH, tyH, hfn⟩, hR2⟩ := crestArgs_es (M := M') (φ := φ) hps₁ hokC.noFvar hst hA hfired
-    fs hfl'
-  have hR2' := (crestArgs_es (M := m.M) (φ := φ₀) hps₁ hokC.noFvar hst hA hfired _ hfill').2
-  have hfb : ∀ x ∈ (piBody (blkCtor s.p i j).2 A).getAppArgs, Expr.fvarsBelow (s.p.nP + s.p.k) x :=
-    Expr.fvarsBelow_getAppArgs _ (Rules.fvarsBelow_piBody _ (by
-      have : Expr.WScoped (s.p.nP + s.p.k) A := by
-        refine Expr.WScoped_of_leaves _ fun l hl => ?_
-        obtain ⟨q, hq, rfl⟩ := ConLeche.fvarLeaves_nestCanonCrest hokC.noFvar hA l hl
-        exact ⟨by simpa [ConLeche.BlockShape.memberNames, ConLeche.BlockShape.k] using hq,
-          by simp [Expr.WScoped]⟩
-      exact this.fvarsBelow))
-  have hR3 := fun (M : Name → List Nat → V) (ψ : Name → Nat) (hs : List V)
-      (hh : hs.length = s.p.k) (fs : List V) (h : fs.length = (blkCtor s.p i j).2) =>
-    openRest_args_crest (M := M) (ψ := ψ) hstA hfn hE hwC hfb hps₁ hh h
-  -- the model switch, on the canonical crest's arguments
-  have hresA := constsResolve_getAppArgs _ (piBody_constsResolve (blkCtor s.p i j).2
-    (nestCanonCrest_constsResolve hokC.resolves hA))
+  rw [(W.resOf_rest hplainB hag hps ht hts hj hmi₀ CW).2 fs hfl,
+    (W.resOf_rest hplainB (fun _ _ => rfl) hps ht hts hj hmi₀ CW).2 _ hfill]
   have hcurArgs := CW.res.2
   rw [List.all_eq_true] at hcurArgs
-  have hoccA : ∀ x ∈ (piBody (blkCtor s.p i j).2 A).getAppArgs,
-      x.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false := by
-    intro x hx
-    cases h : x.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) with
-    | false => rfl
-    | true =>
-      obtain ⟨z, hz, hzo⟩ := crestArgs_nestOcc (d := s.p.nP + s.p.k) hstC hE hfn hx h
-      rw [← hcurE] at hz
-      have := hcurArgs z hz
-      rw [hzo] at this; exact absurd this (by simp)
-  have hsw : (piBody (blkCtor s.p i j).2 A).getAppArgs.map
-      (eval M' φ (crestVal ps (hsOf M' φ s.p ps)) (pushList fs ρ₀)) =
-      (piBody (blkCtor s.p i j).2 A).getAppArgs.map
-        (eval m.M φ (crestVal ps (hsOf M' φ s.p ps)) (pushList fs ρ₀)) :=
-    List.map_congr_left fun x hx =>
-      (eval_congr_off (W.agreeOff hag) _ (hresA x hx) (hoccA x hx)).symm
-  rw [← hR2, ← hR2', hsw, ← hR3 m.M φ _ (hsOf_length M' φ s.p ps) fs hfl',
-    ← hR3 m.M φ₀ _ (hsOf_length m.M φ₀ s.p ps) _ hfill', ← hcurE]
   -- levels and frames, on the walked rest
   have hcurL := lvlOkE_getAppArgs cur
     (lvlOkE_closeTelescope_body (lvlOkE_of_defined CW.lps))
