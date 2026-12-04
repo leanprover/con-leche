@@ -90,7 +90,7 @@ theorem _root_.ConLeche.RunView.memberAt (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) {t : Nat} (ht : t < R.g.cls.length) :
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) {t : Nat} (ht : t < R.g.cls.length) :
     ∃ ms ∈ v.p₁.members, (R.g.cls.getD t default).lvls = v.p₁.lps.map .param ∧
       (R.g.cls.getD t default).ds = v.ctx.params.take v.p₁.nP ∧
       (R.g.cls.getD t default).nPc = v.p₁.nP ∧ (R.g.cls.getD t default).ctors = ms.ctors ∧
@@ -150,7 +150,7 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {M' : Name → List Nat → V} (hag : AgreeOn env m.M M')
     (hF : ∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →

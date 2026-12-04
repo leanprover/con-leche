@@ -69,7 +69,7 @@ theorem _root_.ConLeche.RunView.classRec (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) :
+      v.out) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) :
     ∀ t, t < R.g.cls.length → (ConLeche.classRecOf v.rd.recCls R.cvGs t).isSome = true := by
   intro t ht
   obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp (v.plainMember R hplainB ht)
@@ -175,7 +175,7 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     {G : Sig V} {lpsR : List Name}
     (L : Layout R.g G (ConLeche.classRecOf v.rd.recCls R.cvGs) (lpsR.map Level.param))
     (M' : Name → List Nat → V)
@@ -341,7 +341,7 @@ theorem _root_.ConLeche.RunView.readElimRun {env env₂ : Env} {block : List Con
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     {G : Sig V} {A : Alg G} {lpsR : List Name}
     (L : Layout R.g G (ConLeche.classRecOf v.rd.recCls R.cvGs) (lpsR.map Level.param))
     (M' : Name → List Nat → V)

@@ -126,7 +126,7 @@ theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) {t : Nat}
+      v.out) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) {t : Nat}
     (ht : t < R.g.cls.length) : ((R.g.ctors.getD t []).map (·.cv.name)).Nodup := by
   have hMt := v.stageCls R ht
   have W := v.specWF (v.genRunAt hSF R) hSF
@@ -160,19 +160,18 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     {G : Sig V} {lpsR : List Name} (hGK : G.K = R.g.cls.length)
     (hGnC : ∀ t, t < G.K → G.nC t = (R.g.ctors.getD t []).length)
     (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) :
     Layout R.g G (ConLeche.classRecOf v.rd.recCls R.cvGs) (lpsR.map Level.param) := by
-  obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
   have W := v.specWF (v.genRunAt hSF R) hSF
   -- every class has a motive slot (coverage)
   have hmot : ∀ t, t < G.K → ∃ s, ClassRead.motiveSlot ⟨R.g.slots, []⟩ t = some s := by
     intro t ht
     obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (v.classRec hSF R hplainB t (hGK ▸ ht))
     obtain ⟨r, -, -, -, hrc, -⟩ := W.recCall hn
-    exact ConLeche.classRead_recCls_motive C.hrd t (List.mem_of_getElem? hrc)
+    simpa only [ConLeche.RunView.specAt_g] using W.recMotive t (List.mem_of_getElem? hrc)
   have hts : ∀ t, t < G.K → t < R.g.slots.length := by
     intro t ht
     obtain ⟨s, hs⟩ := hmot t ht
@@ -235,11 +234,8 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
   case slotM =>
     intro s key hs
     have h := motiveCount_lt_classes hs
-    have h1 : (ClassRead.classes ⟨R.g.slots, []⟩).length = C.keys.length :=
-      (ConLeche.mapM_ok_length C.hkeys).symm
-    have h2 := (ConLeche.classMajors_run C.hMs).1
-    have h3 := (ConLeche.classesNfs_run R.hMs).1
-    have h4 : R.g.cls.length = R.Ms.length := rfl
+    have h1 := W.motivesLen
+    simp only [ConLeche.RunView.specAt_g] at h1
     omega
   case slotm =>
     classical
@@ -274,16 +270,16 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
         first | rw [hn] | rw [← hn])
       (by
         rw [length_filter_range_getElem? q R.g.slots]
-        have hm := R.hminors
-        have h1 : (R.g.slots.filter fun a => q (some a)) = v.rd.slots.filter ClassSlot.isMinor := by
+        have hm := W.minors
+        have hl := W.ctorsLen
+        simp only [ConLeche.RunView.specAt_g] at hm hl
+        have h1 : (R.g.slots.filter fun a => q (some a)) = R.g.slots.filter ClassSlot.isMinor := by
           apply List.filter_congr; intro a _; cases a <;> rfl
-        have hl := (ConLeche.classesCtors_run R.hctors).1
-        have h2 : (List.range G.K).map G.nC = R.ctors.map List.length := by
-          have hK : G.K = R.ctors.length := by rw [hGK, hl]; rfl
+        have h2 : (List.range G.K).map G.nC = R.g.ctors.map List.length := by
+          have hK : G.K = R.g.ctors.length := by rw [hGK, hl]
           refine List.ext_getElem (by simp [hK]) fun t h1 h2 => ?_
           simp only [List.length_map, List.length_range] at h1
           rw [List.getElem_map, List.getElem_map, List.getElem_range, hGnC t h1]
-          show (R.ctors.getD t []).length = _
           rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
         rw [h1, hm, h2]; exact Nat.le_refl _)
     have hP : q R.g.slots[s]? = true := by rw [hs]

@@ -400,7 +400,7 @@ theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List Con
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) {M' : Name → List Nat → V} (hag : AgreeOn env m.M M')
     (mF : EnvModel V v.env₁) (hagF : AgreeOn env m.M mF.M)
     {φ : Name → Nat} {ps : List V} (hps : ps.length = R.g.nP)
@@ -523,7 +523,7 @@ theorem _root_.ConLeche.RunView.ftOf_walked {env env₂ : Env} {block : List Con
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hN : NatFacts env) {M' : Name → List Nat → V}
     (hag : AgreeOn env m.M M')
     (mF : EnvModel V v.env₁) (hagF : AgreeOn env m.M mF.M) (hoffF : OffBase v.env₁ mF.M)

@@ -71,7 +71,7 @@ theorem _root_.ConLeche.RunView.elimAt {env env₂ : Env} {block : List Constant
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {M' : Name → List Nat → V} (B : BlockModel v m M')
     {lpsR : List Name} (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
@@ -109,7 +109,7 @@ theorem _root_.ConLeche.RunView.plain_iso {env env₂ : Env} {block : List Const
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {lpsR : List Name} (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
     {G : Sig V} (hGK : G.K = R.g.cls.length)
@@ -177,7 +177,7 @@ theorem _root_.ConLeche.RunView.plain_iso_at {env env₂ : Env} {block : List Co
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps v.p₁).Nodup)
     {G : Sig V} (hGK : G.K = R.g.cls.length)

@@ -4,7 +4,6 @@ public import ConLeche.Model.Inductives.GenFrame
 import ConLeche.Model.Inductives.GenClsMinor
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Model.Inductives.GenRecPreRun
-import ConLeche.Model.Inductives.GenRecStage
 import ConLeche.Verify.Inductives.GenRecCons
 import ConLeche.Model.Capstone
 public import ConLeche.Model.Inductives.GenRuleDec

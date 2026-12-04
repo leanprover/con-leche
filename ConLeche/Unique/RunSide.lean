@@ -42,7 +42,7 @@ theorem _root_.ConLeche.RunView.plainCls (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) {t : Nat} (ht : t < R.g.cls.length) :
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) {t : Nat} (ht : t < R.g.cls.length) :
     (R.g.cls.getD t default).lvls = v.p₁.lps.map .param ∧
       (R.g.cls.getD t default).ds = v.ctx.params.take v.p₁.nP := by
   have hMt := v.stageCls R ht
@@ -58,7 +58,7 @@ theorem _root_.ConLeche.RunView.plainFormer (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) {t : Nat} (ht : t < R.g.cls.length) :
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) {t : Nat} (ht : t < R.g.cls.length) :
     ∃ i, i < v.p₁.k ∧ (R.g.cls.getD t default).member = some i ∧
       (R.g.cls.getD t default).nIdx = (blkMem v.p₁ i).nIdx ∧
       R.g.formerTys.getD t default = (blkMem v.p₁ i).cvT.type := by
@@ -105,7 +105,7 @@ theorem _root_.ConLeche.RunView.rX_elim (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) (hnd : (ConLeche.recLps v.p₁).Nodup)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) (hnd : (ConLeche.recLps v.p₁).Nodup)
     (M' : Name → List Nat → V) {ps : List V} (hps : ps.length = R.g.nP) {lvals : List Nat}
     (ℓ ℓ' : Nat) (t : Nat) (is : List V) :
     rX M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) R.g ps t is =
@@ -127,7 +127,7 @@ theorem _root_.ConLeche.RunView.cvOf_elim (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) (hnd : (ConLeche.recLps v.p₁).Nodup)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) (hnd : (ConLeche.recLps v.p₁).Nodup)
     (M' : Name → List Nat → V) {ps : List V} (hps : ps.length = R.g.nP) {lvals : List Nat}
     (ℓ ℓ' : Nat) (t j : Nat) :
     cvOf M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) R.g ps t j =
@@ -172,7 +172,7 @@ theorem _root_.ConLeche.RunView.clsTy_eval (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     {ps : List V} (hps : ps.length = R.g.nP) {t : Nat} (ht : t < R.g.cls.length) :
     ∃ i, i < v.p₁.k ∧ (R.g.cls.getD t default).member = some i ∧
       (R.g.cls.getD t default).nIdx = (blkMem v.p₁ i).nIdx ∧
@@ -208,7 +208,7 @@ theorem _root_.ConLeche.RunView.clsTy_tele (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) {M M' : Name → List Nat → V}
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) {M M' : Name → List Nat → V}
     (hag : AgreeOn env M M') {φ φ' : Name → Nat} (hφ : ∀ n ∈ v.p₁.lps, φ n = φ' n)
     {ps : List V} (hps : ps.length = R.g.nP) {t : Nat} (ht : t < R.g.cls.length) :
     (evalTele M φ (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t) : TeleS V _) =
@@ -340,7 +340,7 @@ theorem _root_.ConLeche.RunView.runSide (v : RunView env block p₀ env₂)
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (hnd : (ConLeche.recLps v.p₁).Nodup) {M₀ M' : Name → List Nat → V} (hag : AgreeOn env M₀ M')
     {ps : List V} (hps : ps.length = R.g.nP) {lvals : List Nat}
     (hpf : FitsS (evalTele M₀ (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals)) σ₀

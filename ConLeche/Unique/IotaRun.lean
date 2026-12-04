@@ -137,7 +137,6 @@ theorem _root_.ConLeche.RunView.recVals {env env₂ : Env} {block : List Constan
     (∀ t n, ConLeche.classRecOf v.rd.recCls R.cvGs t = some n →
       M' n ((lpsR.map Level.param).map (Level.eval (Level.assign lpsR vals))) =
         recVal M' v.rd.recCls R.cvGs vals (genRecIdx (idRd R.g) t)) := by
-  obtain ⟨C⟩ := ConLeche.checkBlockClasses_run v.hcls
   -- the recursor the rules call at `t`
   have W := v.specWF (v.genRunAt hSF R) hSF
   refine ⟨fun t ht => ?_, fun t n h => ?_⟩
@@ -149,12 +148,12 @@ theorem _root_.ConLeche.RunView.recVals {env env₂ : Env} {block : List Constan
     rw [hty r rc o hr ho, ho1, hlp] at hm
     unfold recVal; rw [hn, ← hnm]; exact hm
   · obtain ⟨r, -, -, -, hrc, -⟩ := W.recCall h
-    obtain ⟨s, hs⟩ := ConLeche.classRead_recCls_motive C.hrd t (List.mem_of_getElem? hrc)
+    obtain ⟨s, hs⟩ := W.recMotive t (List.mem_of_getElem? hrc)
+    simp only [ConLeche.RunView.specAt_g] at hs
     have hts : t < R.g.slots.length := by
       have h1 := (ConLeche.motiveSlot_count hs).1
       have h2 := ClassRead.motiveSlot_lt hs
-      have h3 := motiveCount_le v.rd.slots s
-      show t < v.rd.slots.length
+      have h3 := motiveCount_le R.g.slots s
       simp only at h2; omega
     rw [genRecIdx_idRd hts, assign_map_param hnd hvl]
     unfold recVal; rw [h]
@@ -255,21 +254,16 @@ theorem _root_.ConLeche.RunView.stageCls {env env₂ : Env} {block : List Consta
   rw [h1] at ht ⊢
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht]; rfl
 
-/-- **A plain block's class is a member class** (`hplainB`, read through the classes' table run). -/
+/-- **A plain block's class is a member class** (`hplainB`). -/
 theorem _root_.ConLeche.RunView.plainMember {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
     (v : RunView env block p₀ env₂)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true) {t : Nat}
+      v.out) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) {t : Nat}
     (ht : t < R.g.cls.length) : (R.g.cls.getD t default).member.isSome = true := by
-  have hMt := v.stageCls R ht
-  obtain ⟨hlN, hallN⟩ := ConLeche.classesNfs_run R.hMs
-  have htl : t < v.Ms.length := by
-    have := (List.getElem?_eq_some_iff.mp hMt).1; omega
-  obtain ⟨nfs, hMt', -⟩ := hallN t _ (List.getElem?_eq_getElem htl)
-  rw [Option.some.inj (hMt.symm.trans hMt')]
-  exact hplainB v.Ms[t] (List.getElem_mem htl)
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht]
+  exact hplainB _ (List.getElem_mem ht)
 
 /-- **A member class is its member** at the block's levels and parameters (`SpecWF.memberCls`). -/
 theorem _root_.ConLeche.RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}

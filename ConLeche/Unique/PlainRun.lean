@@ -70,7 +70,7 @@ theorem _root_.ConLeche.RunView.carrier_mem (v : RunView env block p₀ env₂)
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M)
     {M' : Name → List Nat → V} (hag : AgreeOn env m.M M')
     (hF : ∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →
@@ -122,7 +122,7 @@ theorem _root_.ConLeche.RunView.runRest {nPd : Nat} (v : RunView env block p₀ 
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps v.p₁).Nodup) {lvals : List Nat}
     {ps : List V} (hps : ps.length = R.g.nP)
@@ -153,7 +153,7 @@ theorem _root_.ConLeche.RunView.plain_iso_run {nPd : Nat} (v : RunView env block
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
       v.out)
     (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ v.Ms, M.member.isSome = true)
+    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps v.p₁).Nodup) {lvals : List Nat} (hlv : lvals.length = v.p₁.lps.length)
     {ps : List V} (hps : ps.length = R.g.nP)

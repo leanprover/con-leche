@@ -288,6 +288,14 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       hk := R.stage.hk
       elim := rfl
       minors := R.stage.hminors
+      motivesLen := by
+        have h1 : (ClassRead.classes ⟨R.g.slots, []⟩).length = R.keys.length :=
+          (mapM_ok_length R.hkeys).symm
+        have h2 := (classMajors_run R.hMs₀).1
+        have h3 := (classesNfs_run R.stage.hMs).1
+        change (ClassRead.classes ⟨R.g.slots, []⟩).length = R.stage.Ms.length
+        omega
+      recMotive := classRead_recCls_motive R.hrd
       outLen := hlenO.symm
       kFlags := streamKCheck_inv v.hK
       recs := fun i rc o hi ho => by

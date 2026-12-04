@@ -248,6 +248,9 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   elim : s.g.elim = structElimLevel s.p.elim s.p.large
   /-- the layout: no minor premise beyond the classes' constructors -/
   minors : (s.g.slots.filter ClassSlot.isMinor).length = (s.g.ctors.map List.length).sum
+  /-- the motives: one motive slot per class, and one at every stream recursor's class -/
+  motivesLen : (ClassRead.classes ⟨s.g.slots, []⟩).length = s.g.cls.length
+  recMotive : ∀ c ∈ s.recCls, ∃ sl, ClassRead.motiveSlot ⟨s.g.slots, []⟩ c = some sl
   /-- one generated recursor per stream recursor; each stream recursor carries the generated
   one's K flag (a flag comparison: `recKExpected` reads the block and the class), and agrees
   with it at the rule-less generated recursors (`StreamRecOk`) -/

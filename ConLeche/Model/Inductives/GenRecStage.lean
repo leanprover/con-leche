@@ -4,7 +4,6 @@ public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.RecStage
 public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.ClassGenSyntax
-import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Model.Inductives.NestPosOut
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Rules.InferBridge
@@ -44,39 +43,6 @@ What the record asks of it:
 * every stored rule is the generated rule (`ClassRuleRun`).
 -/
 
-namespace ConLeche
-
-/-! ## The pre-pass's classes have motives -/
-
-/-- **Every recursor's class, as the pre-pass reads it, has a motive**:
-`classRead` reads a recursor's class as the motive ordinal of its
-conclusion's head (`classOfMotiveVar`), an index into the very list of
-motive slots `ClassRead.motiveSlot` indexes.  (A fact about the
-pre-pass's OUTPUT shape, not about the stream.) -/
-theorem classRead_recCls_motive {nP : Nat} {nPc : Name → Nat} {recs : List RecShape}
-    {rd : ClassRead} (h : classRead nP nPc recs = some rd) :
-    ∀ c ∈ rd.recCls, ∃ s, ClassRead.motiveSlot ⟨rd.slots, []⟩ c = some s := by
-  unfold classRead at h
-  obtain ⟨rc0, -, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨⟨_, body⟩, -, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨slots, -, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨recCls, hrc, h⟩ := Option.bind_eq_some_iff.mp h
-  simp only [Option.pure_def, Option.some.injEq] at h
-  subst h
-  intro c hc
-  obtain ⟨rc, -, hf⟩ := option_mapM_mem hrc c hc
-  obtain ⟨⟨_, concl⟩, -, hf⟩ := Option.bind_eq_some_iff.mp hf
-  simp only at hf
-  split at hf
-  · rename_i q _ _
-    unfold classOfMotiveVar at hf
-    split at hf
-    · obtain ⟨hlt, -⟩ := List.findIdx?_eq_some_iff_getElem.mp hf
-      exact ⟨_, List.getElem?_eq_getElem hlt⟩
-    · exact nomatch hf
-  · exact nomatch hf
-
-end ConLeche
 
 namespace ConLeche.Model
 open ConLeche.Verify
