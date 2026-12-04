@@ -129206,3 +129206,56 @@ the stream records, a smaller piece).  Estimate unchanged: 1–2 k (step (1) is 
 auxiliary classes, the walk's container rules already in `WalkTele` as reducts): 2–3.5 k.
 Fold walk (capstone threading, `FoldInv` with the pre-block model and the spec per block):
 0.5–1.5 k.  Capstone statement and docs: 0.3–0.6 k.
+
+### Task #646, round 10 (2026-12-04): SpecTyping stopped before code — step (2)'s method does not work
+
+Stopped by the round's rule ("STOP if something contradicts the analysis"); no code changed.
+
+**What the use needs.**  `TypingSide.ordDom`/`ihIs`/`res` compare `fnOf M' φ` at the real
+fields `as` with `runTSig m.M φ₀` at `fillW`, which puts `pt` at the recursive fields.  In a
+`Type` block `pt` need not lie in the carrier, so the fill frame is NOT a valid frame: the
+independence must be a syntactic fact (the walked ordinary domain `nd` names no recursive field
+at top level, then `eval_congr_σ`), or a semantic fact proved for frames invalid at the
+recursive fields.  Soundness (`infer_sound`/`defeq_sound`) only speaks about valid frames.
+
+**Why separation by `defeq_sound` at an enlarged hole valuation fails.**
+(a) Syntactic route ("`nd` is recursive-field-free", induction on `Infer`): the refutation of
+`DefEq ta ty` (argument type hole-headed, domain hole-free) happens at the `app` node's depth,
+under `nd`'s own binders.  A binder of empty type (`Π (x : False), …`) leaves no frame with
+`FvarsOk` on the leaves of `ty`, so `defeq_sound` yields nothing there.
+(b) Frame-quantified route (keep a valid frame `σ` while descending, binders extended only by
+values of their domains, so (a) disappears): the separation itself is false semantically for a
+recursive field of Π type whose domain is empty at `σ`.  `piR 0 ∅ B = unitSet` and `piSet ∅ B`
+do not depend on `B` (`SetModel/Value.lean:337`, `Ops.lean:41`), so `⟦Π (b : B), h is⟧σ` is the
+same set at every hole value and can equal a hole-free `⟦Π (b : B), C⟧σ`.  In such a frame the
+field's value is forced (the unique element), so independence still holds, but by a different
+argument (a forced-value case split, through partial applications `r a⃗` and λs around `r` at
+inner depths — a logical-relation-style induction, not sketched).
+
+**What does work (on paper): a syntactic separation.**  `DefEq env d X Y` is impossible when
+`X` names no hole at top level and `Y` is hole-headed (a Π-telescope, any domains, ending in an
+application headed by a hole leaf whose annotation is a sort-ended telescope), in BOTH the
+`Type` and the `Prop` case (Finding 4's split becomes unnecessary).  Rule by rule: `refl`,
+`fvar` (same index), `sort`/`const`/`nat*`/`lams`/`proj` by shape; `app`, `forallE` (bodies
+opened at a non-hole index), `eta` (`app Y x` stays hole-headed), `etaExpand`/`DefEqExpand`
+by recursion; `proofIrrel` (the type of a sort-ended telescope is `Sort (succ _)`/`Sort (imax _
+(succ _))`, never `Prop`: `isEquiv_sound`), `unitLike` (no sort-ended telescope is `UnitLike`),
+`structEta` (heads are not constants), `proofFast` (`headProofPW` of `forallE` is `.never`, of
+the hole leaf `typeSortPW` of a sort-ended telescope is `.never`); `redL` needs (i) `Red` from a
+hole-headed term is `refl` (head stuck: no rule fires on a `forallE` or an fvar-headed spine) and
+(ii) `Red` keeps "no hole at top level".  (ii) is the expensive part: `delta`/`iota` need the
+stored values fvar-free, and the K/η/And rescues read the major's INFERRED type, so (ii) needs
+CleanInfer at the io grade, and the three lemmas are one mutual induction over the rules tier
+(`Red`, `DefEq`, `DefEqExpand`, `DefEqLams`, `UnitLike`, `UnitFields`, `Infer`, …).  With it the
+main lemma is the syntactic route (a): `Infer` induction, claim "the type is good (hole-free, or
+a Π-telescope of hole-free domains over a hole-headed application) and (the term names no
+recursive field at top level, or the type is hole-headed)"; the leaves' annotations of a
+recursive field must be its walked domain (`CtorWalk.sorts` reopens the closed telescope, so
+they are), the other leaves' annotations hole-free.  Estimate: 1.5–3 k lines (the #643 record
+estimated 1–2.5 k for the typing-inversion lemma over the rules tier), against the 1–2 k planned
+for all of SpecTyping.
+
+**Ruling needed.**  (1) the syntactic separation (mutual induction over the rules tier, above),
+or (2) the checker change #643 listed and the 2026-12-03 ruling declined: `nestPos`'s
+`.ordinary` arm also rejects a normal form naming an earlier recursive field (official never
+emits one: it is ill-typed), after which the independence is `eval` congruence.
