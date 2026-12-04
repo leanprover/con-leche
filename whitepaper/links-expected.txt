@@ -5249,10 +5249,10 @@
    256      RuleHolds (S.M₃ m.M) (valOf S.recLparams vals) (S.M₃ m.M S.recName vals) S.recType
    257        (S.nP + 1 + S.n) i rl := by
 
-== ConLeche/Model/Inductives/BlockStep.lean#L335-L337
-   335  /-- **THE UNIFORM BLOCK INSTALL ON VALUES** (`IndTier.install`, see the module docstring), from
-   336  the Gen lane's open rows (`hgen`). -/
-   337  theorem blockInstall (hgen : GenOpen V) :
+== ConLeche/Model/Inductives/BlockStep.lean#L336-L338
+   336  /-- **THE UNIFORM BLOCK INSTALL ON VALUES** (`IndTier.install`, see the module docstring), from
+   337  the Gen lane's open rows (`hgen`). -/
+   338  theorem blockInstall (hgen : GenOpen V) :
 
 == whitepaper/Fragment/Main.lean#L76-L79
     76  theorem no_false_constant {ds : List Decl} (h : Checks Env.empty ds) {name recName elim : Name}
@@ -6194,14 +6194,14 @@
    229  /-- **(C) the η law** (`fixEntryEtaCore`): a member is the constructor at the parameters and
    230  its own projections below the tag. -/
 
-== ConLeche/Model/Inductives/BlockTables.lean#L186-L192
-   186  /-- **The block's projection tables extend the tower projection law** (see the module
-   187  docstring), at every model `M` of an environment `E` extending the constructors' environment
-   188  whose block names are the leaves.  Premises from other lanes: the datum's level locality
-   189  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
-   190  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
-   191  constructor check's field sorts `FieldSorts`, below the block's sort). -/
-   192  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
+== ConLeche/Model/Inductives/BlockTables.lean#L187-L193
+   187  /-- **The block's projection tables extend the tower projection law** (see the module
+   188  docstring), at every model `M` of an environment `E` extending the constructors' environment
+   189  whose block names are the leaves.  Premises from other lanes: the datum's level locality
+   190  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
+   191  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
+   192  constructor check's field sorts `FieldSorts`, below the block's sort). -/
+   193  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
 
 == ConLeche/Rules/Rel.lean#L485
    485        UnitLike env d wta →
@@ -7340,14 +7340,14 @@
    683        Red env d e (.forallE dom b) →
    684        FormerSort env (d + 1) n (b.instantiate1 (.fvar d dom)) s →
 
-== ConLeche/Model/Inductives/BlockTables.lean#L186-L192
-   186  /-- **The block's projection tables extend the tower projection law** (see the module
-   187  docstring), at every model `M` of an environment `E` extending the constructors' environment
-   188  whose block names are the leaves.  Premises from other lanes: the datum's level locality
-   189  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
-   190  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
-   191  constructor check's field sorts `FieldSorts`, below the block's sort). -/
-   192  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
+== ConLeche/Model/Inductives/BlockTables.lean#L187-L193
+   187  /-- **The block's projection tables extend the tower projection law** (see the module
+   188  docstring), at every model `M` of an environment `E` extending the constructors' environment
+   189  whose block names are the leaves.  Premises from other lanes: the datum's level locality
+   190  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
+   191  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
+   192  constructor check's field sorts `FieldSorts`, below the block's sort). -/
+   193  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
 
 == ConLeche/Model/Inductives/StructTower.lean#L183-L186
    183  /-- **(A) the typing law** (`fixEntryTypingCore`): a member `x` of the family at parameters `vs`
