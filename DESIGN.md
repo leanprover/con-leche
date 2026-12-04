@@ -128944,3 +128944,82 @@ record: exit 0 (e2e 664/664, olean gate 563/563, axioms pinned).
 * `plainMember` (`hplainB` over `v.Ms`): restate the plain hypothesis on `s.g.cls`.
 * Then replace `R : GenStageRun …` by `s : BlockSpec` + `SpecWF` (RootTyN restated on `s`);
   then `SpecTyping`.
+
+### Task #646, round 7 (2026-12-04): the stream recursors read from the spec; layout, constructors and formers on the spec
+
+**`RunView.reads` from the spec (handover item 1).**  The three readings (stream and generated
+recursor types one value in `M'`; a stream rule's right-hand side the generated one's; the
+types' first `k ≤ mI + 1` binders one telescope) are now `SpecWF.reads`
+(`Unique/Run.lean`), from the spec's rules-tier facts through the rules soundness:
+```
+theorem _root_.ConLeche.SpecWF.reads {env : Env} {s : ConLeche.BlockSpec}
+    (h : ConLeche.SpecWF env s) {envC : Env} (hE : s.envC env = envC)
+    (mC : EnvModel V envC) (hoffC : OffBase envC mC.M)
+    {M' : Name → List Nat → V} (hag : AgreeOn envC mC.M M')
+    (hR : ∀ rc ∈ s.p.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
+      M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type) :
+    (… types …) ∧ (… rules …) ∧ (… telescopes …)   -- over s.p.recs, s.out, as before
+```
+`RunView.reads` keeps its conclusion and gains `hSF`; it only builds the constructors' model
+(`blockCtors_leaves`, still over the run: the formers/constructors typing in `M'`) and applies
+`SpecWF.reads`.  `bareModel`, `streamRhs_agree`, `streamTy_tele` take `h : SpecWF env s` instead
+of `hRec`/`hS`/`hpl`/`hMs`/`hresR`.  The Model-side readings (`Model/Inductives/StoredRecs.lean`):
+`IsType.sem`, `ConstOk.wdTy`, `ConstOk.eval_defEq`, `RecTyOk.sem` (graded, `TeleEq` of the first
+`n` binders, bodies, one value), `ruleChecked_sem` and `RuleOk.eval`; the kernel-run
+`storedTy_sem`/`storedRhs_sem` are now corollaries of them (bridges), not second proofs, and
+`fitsS_evalTele_iff_of_sem` (`BlockFormers`) takes the domains' `Rules.DefEqSem` (the kernel
+form `fitsS_evalTele_iff_of_defeq` derives from it).  New `SpecWF` fields for the comparison
+environment's model: `wfR : EnvWF (s.envR env)`, `recNodup`, `recUnres` (`reservedRecName`),
+`outResolves` (the generated right-hand sides resolve at `envR`); lemmas `SpecWF.outRec` (a
+generated recursor is its stream record at the generated type, `ConstOk`, `Rules.DefEq` to the
+stream type), `outIdx`, `outNames`, `outClosed`.  Deleted: `Unique/RecTy.lean`
+(`streamRecTy_eval`, `genStage_recTy_eval/agree`), `Unique/Bare.streamRhs_eval`,
+`genRecCheck_outOk`.  `RunView.hpl`/`hMs` moved to `BlockAccept` (the acceptance proof reads
+them).  `hty`/`hrhsE`/`htele` stay hypotheses of `iotaRun`/`readElimRun`/`recVals`: they are
+now spec readings (from `SpecWF.reads`, called once in `elimAt`), and taking them avoids
+threading the model inputs (`m`, `hcov`, `hF`, `hC`, `hCoff`) into those lemmas.
+
+**Motive slots (item 2).**  `SpecWF.motivesLen : (ClassRead.classes ⟨s.g.slots, []⟩).length =
+s.g.cls.length` and `SpecWF.recMotive : ∀ c ∈ s.recCls, ∃ sl, ClassRead.motiveSlot ⟨s.g.slots,
+[]⟩ c = some sl`.  `RunView.layout` and `RunView.recVals` read them (and `minors`, `ctorsLen`):
+no `checkBlockClasses_run`/`classMajors_run`/`classesCtors_run` left in `LayoutRun`/`IotaRun`.
+`classRead_recCls_motive` moved `Model/Inductives/GenRecStage` → `Verify/Inductives/GenRecRun`.
+
+**Item 3, in part.**  The plain hypothesis is `hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true`
+(the generator's classes; was over `v.Ms`), so `plainMember` is a membership step.
+`RunView.ctorOf` (takes `hSF`) reads `classCtors`/`ctorsLen`; `ctorNames_nodup` reads `nodupC`;
+`plainFormer` reads `memberCls`'s former type (no `R.hformer`); new `SpecWF.formerFacts` (member
+`c`'s former: resolving, closed, at `s.p.lps`, its sort) replaces `blockFormer_facts` where the
+declared record is not read; `R.hk` → `SpecWF.hk`.
+
+**Gates.**  pub-import census misses (build failure on demotion) recorded in
+`scripts/pub-import-plan.py`'s fallback list: `BlockSpec → GenRecRun` (`ClassRecTyRun`),
+`BlockSpec → BlockIx` (`blkMem`), `BlockAccept → TargetAuxFire` (`ClassOutParams`).
+`GenNodeListRun → TargetDefeqTie` demoted (its shake allowlist line deleted).
+
+**Commits.** 2c110c324 (reads from the spec), cc8e5c120 (motive slots, plain hypothesis),
+aad3be0dc (constructors, names, formers), and this record.  Gates at aad3be0dc: `lake
+build`/`lake test` warning-free; layering, shake, plain-reach, binary-link, trust-surface 0; full
+`tests/arena.sh` exit 0 (e2e 664/664, trusted and --jobs sweeps as expected).
+
+**Handover (phase 5 continues).**  Run reads left in `Unique/*` (same grep as round 6, without
+`_inv` of the ι/rule readers): 
+* `Run.lean` (`RunView.reads`) and `Extend.lean`: `blockCtors_leaves` over `v.hInd`, `v.hAt`,
+  `v.hlps`, `v.hClps`, `v.hresM/C`, `v.hnd(C)`, `v.hCtors` — the model of `envC` from the formers'
+  and constructors' typing in `M'`.  To restate over `former`/`ctor`/`ctorFind`/`wf₁`/`wfC`
+  (`ConstOk` at `env`/`env₁`, read by `ConstOk.wdTy`), the constructors' environment written as
+  `s.envC env`.
+* `Ctor.lean` (`v.hCtors`, `checkConstantVal_inv`: a constructor's type checked — `SpecWF.ctor`'s
+  `ConstOk`), `PlainRun.lean` and `WalkedN.lean` (`blockFormer_facts` where the DECLARED
+  record's facts are read: a spec fact about `ms.declared` is missing — the stream's former
+  records `p.members.map (·.declared)` — or the readers should go to `cvT`).
+* `RunSide.params_side`, `WalkedN:142`: `blockNestCtx_inv v.hctx` (the canonical parameters
+  are the opened first former — a `genScoped`/`gnP`-level fact about `s.g.params` vs member 0's
+  type is missing).
+* `ElimRun`/`Input`: the stream records against `p₀` (`v.hpdecl`, `v.hprecs`, `v.hrecs₁`,
+  `v.hpall`, `readBlock_inv`) — `accept` already exposes `s.p.recs = p₀.recs`, `s.p.allCtors =
+  p₀.allCtors`; a field for the declared formers is needed.
+* `Walked.lean`/`WalkedN.lean` (root walk, `v.hPos`, `blockFormer_run`): the declarative `tyN`
+  relation (phase 4 item).
+Then item 4 (`R : GenStageRun` → `s : BlockSpec` + `SpecWF`, `RootTyN` on `s`) and item 5
+(`SpecTyping`).
