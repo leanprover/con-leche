@@ -340,45 +340,40 @@ theorem sigSide_of_read {lpsR : List Name} {Vs : List Nat → Prop}
 is `runTSig` read in the pre-block model, the algebras are `runAlg` of each model's carriers and
 constructor values, and each model is read by the signature (`TypingSide`, `RunSide`) at every
 elimination level. -/
-theorem _root_.ConLeche.RunView.plain_iso_read {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    {nPd : Nat} (v : RunView env block p₀ env₂) (hdp : ConLeche.readBlock nPd block = .ok p₀)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
+theorem _root_.ConLeche.SpecWF.plain_iso_read {env : Env} {s : ConLeche.BlockSpec} {block : List ConstantInfo} {p₀ : BlockShape} {nPd : Nat}
+    (W : ConLeche.SpecWF env s) (hO : s.Of p₀) (hdp : ConLeche.readBlock nPd block = .ok p₀)
+    (Q : List ConLeche.ProjTable) (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hnd : (ConLeche.recLps v.p₁).Nodup) (φ₀ : Name → Nat)
-    {ps : List V} (hps : ps.length = R.g.nP) (hW : (runTSig m.M φ₀ R.g ps).sig.WF)
-    {lvals : List Nat} (hlv : lvals.length = v.p₁.lps.length)
-    {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel v m M₁) (B₂ : BlockModel v m M₂)
+    (hnd : (ConLeche.recLps s.p).Nodup) (φ₀ : Name → Nat)
+    {ps : List V} (hps : ps.length = s.g.nP) (hW : (runTSig m.M φ₀ s.g ps).sig.WF)
+    {lvals : List Nat} (hlv : lvals.length = s.p.lps.length)
+    {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel s block Q m M₁) (B₂ : BlockModel s block Q m M₂)
     {X₁ X₂ : Nat → List V → V} {cv₁ cv₂ : Nat → Nat → V}
-    (H₁ : ∀ ℓ, TypingSide R.g ps (runTSig m.M φ₀ R.g ps) M₁
-        (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) X₁ ∧
-      RunSide R.g ps (runTSig m.M φ₀ R.g ps) M₁
-        (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) X₁ cv₁)
-    (H₂ : ∀ ℓ, TypingSide R.g ps (runTSig m.M φ₀ R.g ps) M₂
-        (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) X₂ ∧
-      RunSide R.g ps (runTSig m.M φ₀ R.g ps) M₂
-        (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) X₂ cv₂)
-    {w : Nat} (hwP : v.p₁.large = false → w = 0)
-    (hX₁ : ∀ c, c < R.g.cls.length → ∀ i, FitsS ((runTSig m.M φ₀ R.g ps).IT c) i →
+    (H₁ : ∀ ℓ, TypingSide s.g ps (runTSig m.M φ₀ s.g ps) M₁
+        (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals)) X₁ ∧
+      RunSide s.g ps (runTSig m.M φ₀ s.g ps) M₁
+        (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals)) X₁ cv₁)
+    (H₂ : ∀ ℓ, TypingSide s.g ps (runTSig m.M φ₀ s.g ps) M₂
+        (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals)) X₂ ∧
+      RunSide s.g ps (runTSig m.M φ₀ s.g ps) M₂
+        (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals)) X₂ cv₂)
+    {w : Nat} (hwP : s.p.large = false → w = 0)
+    (hX₁ : ∀ c, c < s.g.cls.length → ∀ i, FitsS ((runTSig m.M φ₀ s.g ps).IT c) i →
       X₁ c i ∈ˢ (univ w : V))
-    (hX₂ : ∀ c, c < R.g.cls.length → ∀ i, FitsS ((runTSig m.M φ₀ R.g ps).IT c) i →
+    (hX₂ : ∀ c, c < s.g.cls.length → ∀ i, FitsS ((runTSig m.M φ₀ s.g ps).IT c) i →
       X₂ c i ∈ˢ (univ w : V)) :
-    ∀ c, c < R.g.cls.length → ∀ i, FitsS ((runTSig m.M φ₀ R.g ps).IT c) i →
-      IsBij (Rel (runAlg (runTSig m.M φ₀ R.g ps) X₁ cv₁) (runAlg (runTSig m.M φ₀ R.g ps) X₂ cv₂)
+    ∀ c, c < s.g.cls.length → ∀ i, FitsS ((runTSig m.M φ₀ s.g ps).IT c) i →
+      IsBij (Rel (runAlg (runTSig m.M φ₀ s.g ps) X₁ cv₁) (runAlg (runTSig m.M φ₀ s.g ps) X₂ cv₂)
         c i) (X₁ c i) (X₂ c i) := by
   have side := fun {M' : Name → List Nat → V} {X cv}
-      (H : ∀ ℓ, TypingSide R.g ps (runTSig m.M φ₀ R.g ps) M'
-          (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) X ∧
-        RunSide R.g ps (runTSig m.M φ₀ R.g ps) M'
-          (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) X cv) =>
-    sigSide_of_read (M₀ := m.M) (φ₀ := φ₀) (g := R.g) (ps := ps) (lpsR := ConLeche.recLps v.p₁)
-      (Vs := fun vals => ∃ ℓ, vals = elimVals v.p₁ ℓ lvals) (X := X) (cv := cv) hW ⟨_, 0, rfl⟩
+      (H : ∀ ℓ, TypingSide s.g ps (runTSig m.M φ₀ s.g ps) M'
+          (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals)) X ∧
+        RunSide s.g ps (runTSig m.M φ₀ s.g ps) M'
+          (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals)) X cv) =>
+    sigSide_of_read (M₀ := m.M) (φ₀ := φ₀) (g := s.g) (ps := ps) (lpsR := ConLeche.recLps s.p)
+      (Vs := fun vals => ∃ ℓ, vals = elimVals s.p ℓ lvals) (X := X) (cv := cv) hW ⟨_, 0, rfl⟩
       (by rintro _ ⟨ℓ, rfl⟩; exact H ℓ)
-  exact v.plain_iso_at hdp R hSF hreads hplainB m hoff hcov hnd rfl (fun _ _ => rfl) hW hps hlv B₁ B₂
+  exact W.plain_iso_at hO hdp Q hreads hplainB m hoff hcov hnd rfl (fun _ _ => rfl) hW hps hlv B₁ B₂
     (side H₁) (side H₂) hwP hX₁ hX₂
 
 end ConLeche.Unique

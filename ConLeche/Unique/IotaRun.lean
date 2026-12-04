@@ -116,29 +116,22 @@ rules call at `t` (`classRecOf`), read in `M'`. -/
 /-- **The recursor values are `readElim`'s `Rv`** (its `hR` and `hN`): at a class the generated
 rules can call (`classRecOf` finds a recursor, `hcov`), the value lies in the generated type,
 and a rule's call at the family's shared level parameters `lpsR` is that value. -/
-theorem _root_.ConLeche.RunView.recVals {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
-    (hSF : ConLeche.Verify.StoredFacts env)
+theorem _root_.ConLeche.SpecWF.recVals {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
     (M' : Name → List Nat → V)
     (hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g →
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
         ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type)
-    (hRm : ∀ rc ∈ v.p₁.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
+    (hRm : ∀ rc ∈ s.p.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
       M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type)
-    {lpsR : List Name} (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
+    {lpsR : List Name} (hlpsR : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
     {vals : List Nat} (hvl : vals.length = lpsR.length) :
-    (∀ t, (ConLeche.classRecOf v.rd.recCls R.cvGs t).isSome = true →
-      ∃ T, ConLeche.classGenRecTy R.g t = some T ∧
-        recVal M' v.rd.recCls R.cvGs vals t ∈ˢ eval M' (Level.assign lpsR vals) σ₀ ρ₀ T) ∧
-    (∀ t n, ConLeche.classRecOf v.rd.recCls R.cvGs t = some n →
+    (∀ t, (ConLeche.classRecOf s.recCls s.cvGs t).isSome = true →
+      ∃ T, ConLeche.classGenRecTy s.g t = some T ∧
+        recVal M' s.recCls s.cvGs vals t ∈ˢ eval M' (Level.assign lpsR vals) σ₀ ρ₀ T) ∧
+    (∀ t n, ConLeche.classRecOf s.recCls s.cvGs t = some n →
       M' n ((lpsR.map Level.param).map (Level.eval (Level.assign lpsR vals))) =
-        recVal M' v.rd.recCls R.cvGs vals (genRecIdx (idRd R.g) t)) := by
+        recVal M' s.recCls s.cvGs vals (genRecIdx (idRd s.g) t)) := by
   -- the recursor the rules call at `t`
-  have W := v.specWF (v.genRunAt hSF R) hSF
   refine ⟨fun t ht => ?_, fun t n h => ?_⟩
   · obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp ht
     obtain ⟨r, rc, gty, o, hrc, hr, hnm, hgty, -, ho, ho1⟩ := W.recCall hn
@@ -148,12 +141,11 @@ theorem _root_.ConLeche.RunView.recVals {env env₂ : Env} {block : List Constan
     rw [hty r rc o hr ho, ho1, hlp] at hm
     unfold recVal; rw [hn, ← hnm]; exact hm
   · obtain ⟨r, -, -, -, hrc, -⟩ := W.recCall h
-    obtain ⟨s, hs⟩ := W.recMotive t (List.mem_of_getElem? hrc)
-    simp only [ConLeche.RunView.specAt_g] at hs
-    have hts : t < R.g.slots.length := by
+    obtain ⟨sl, hs⟩ := W.recMotive t (List.mem_of_getElem? hrc)
+    have hts : t < s.g.slots.length := by
       have h1 := (ConLeche.motiveSlot_count hs).1
       have h2 := ClassRead.motiveSlot_lt hs
-      have h3 := motiveCount_le R.g.slots s
+      have h3 := motiveCount_le s.g.slots sl
       simp only at h2; omega
     rw [genRecIdx_idRd hts, assign_map_param hnd hvl]
     unfold recVal; rw [h]
@@ -210,28 +202,18 @@ theorem evalTele_classGenRecTy_pre {g : ClassGen} (hg : ConLeche.ClassGenScoped 
 
 /-- **The canonical parameters are the first `nP` free variables** (the generator's scoping,
 `SpecWF.genScoped`). -/
-theorem _root_.ConLeche.RunView.params_fvars {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) :
-    v.ctx.params.length = v.p₁.nP ∧
-      ∀ i x, v.ctx.params[i]? = some x → ∃ ty, x = Expr.fvar i ty := by
-  have W := v.specWF (v.genRunAt hSF R) hSF
+theorem _root_.ConLeche.SpecWF.params_fvars {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s) :
+    s.g.params.length = s.p.nP ∧
+      ∀ i x, s.g.params[i]? = some x → ∃ ty, x = Expr.fvar i ty := by
   refine ⟨W.genScoped.params_len.trans W.gnP, fun i x hx => ?_⟩
   obtain ⟨ty, h, -⟩ := W.genScoped.params i x hx
   exact ⟨ty, h⟩
 
 /-- **The canonical parameters' values at a spine** are its first `nP` entries. -/
-theorem _root_.ConLeche.RunView.params_eval {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) {xs : List V} (hxl : v.p₁.nP ≤ xs.length) (ρ : ConLeche.BVarIdx → V) :
-    (v.ctx.params.take v.p₁.nP).map (eval M φ (setFs σ₀ 0 xs) ρ) = xs.take v.p₁.nP := by
-  obtain ⟨hl, hv⟩ := v.params_fvars hSF R
+theorem _root_.ConLeche.SpecWF.params_eval {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
+    {xs : List V} (hxl : s.p.nP ≤ xs.length) (ρ : ConLeche.BVarIdx → V) :
+    (s.g.params.take s.p.nP).map (eval M φ (setFs σ₀ 0 xs) ρ) = xs.take s.p.nP := by
+  obtain ⟨hl, hv⟩ := W.params_fvars
   rw [List.take_of_length_le (by omega)]
   refine List.ext_getElem (by simp; omega) fun i h1 h2 => ?_
   simp only [List.length_map] at h1
@@ -242,54 +224,33 @@ theorem _root_.ConLeche.RunView.params_eval {env env₂ : Env} {block : List Con
     List.getElem?_eq_getElem (by simp at h2; omega)]
   simp
 
-/-- **A class of the stage's generator, as the stage holds it.** -/
-theorem _root_.ConLeche.RunView.stageCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) {t : Nat} (ht : t < R.g.cls.length) :
-    R.Ms[t]? = some (R.g.cls.getD t default) := by
-  have h1 : R.g.cls = R.Ms := rfl
-  rw [h1] at ht ⊢
+/-- **A class of the generator, by index.** -/
+theorem _root_.ConLeche.BlockSpec.stageCls {s : ConLeche.BlockSpec} {t : Nat}
+    (ht : t < s.g.cls.length) : s.g.cls[t]? = some (s.g.cls.getD t default) := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht]; rfl
 
 /-- **A plain block's class is a member class** (`hplainB`). -/
-theorem _root_.ConLeche.RunView.plainMember {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) {t : Nat}
-    (ht : t < R.g.cls.length) : (R.g.cls.getD t default).member.isSome = true := by
+theorem _root_.ConLeche.BlockSpec.plainMember {s : ConLeche.BlockSpec}
+    (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true) {t : Nat}
+    (ht : t < s.g.cls.length) : (s.g.cls.getD t default).member.isSome = true := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht]
   exact hplainB _ (List.getElem_mem ht)
 
-/-- **A member class is its member** at the block's levels and parameters (`SpecWF.memberCls`). -/
-theorem _root_.ConLeche.RunView.memberCls {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
-    {t : Nat} {M : TargetMajor} (hM : R.Ms[t]? = some M) (hmem : M.member.isSome = true) :
-    ∃ ms ∈ v.p₁.members, M.lvls = v.p₁.lps.map .param ∧ M.ds = v.ctx.params.take v.p₁.nP ∧
-      M.nPc = v.p₁.nP ∧ M.ctors = ms.ctors ∧ ∃ i, M.member = some i ∧ v.p₁.members[i]? = some ms ∧
-      M.nIdx = ms.nIdx ∧ M.ind = v.p₁.memberNames.getD i .anonymous := by
-  have W := v.specWF (v.genRunAt hSF R) hSF
-  have hget : R.g.cls.getD t default = M := by
-    show R.Ms.getD t default = M
+/-- **A member class is its member** at the block's levels and parameters (the field `SpecWF.memberCls`). -/
+theorem _root_.ConLeche.SpecWF.memberClsAt {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
+    {t : Nat} {M : TargetMajor} (hM : s.g.cls[t]? = some M) (hmem : M.member.isSome = true) :
+    ∃ ms ∈ s.p.members, M.lvls = s.p.lps.map .param ∧ M.ds = s.g.params.take s.p.nP ∧
+      M.nPc = s.p.nP ∧ M.ctors = ms.ctors ∧ ∃ i, M.member = some i ∧ s.p.members[i]? = some ms ∧
+      M.nIdx = ms.nIdx ∧ M.ind = s.p.memberNames.getD i .anonymous := by
+  have hget : s.g.cls.getD t default = M := by
+    show s.g.cls.getD t default = M
     rw [List.getD_eq_getElem?_getD, hM]; rfl
   obtain ⟨i, hi⟩ := Option.isSome_iff_exists.mp hmem
-  obtain ⟨ms, hms, hcls, -⟩ := W.memberCls t i (by show (R.g.cls.getD t default).member = _; rw [hget, hi])
-  change R.g.cls.getD t default = _ at hcls
+  obtain ⟨ms, hms, hcls, -⟩ := W.memberCls t i (by show (s.g.cls.getD t default).member = _; rw [hget, hi])
   rw [hget] at hcls
-  subst hcls
-  have hpl : R.g.params.length = v.p₁.nP := W.genScoped.params_len.trans W.gnP
+  rw [hcls]
+  have hpl : s.g.params.length = s.p.nP := W.genScoped.params_len.trans W.gnP
   refine ⟨ms, List.mem_of_getElem? hms, rfl, ?_, rfl, rfl, i, rfl, hms, rfl, rfl⟩
-  have hgp : R.g.params = v.ctx.params := rfl
-  show R.g.params = v.ctx.params.take v.p₁.nP
-  rw [hgp] at hpl ⊢
   exact (List.take_of_length_le (Nat.le_of_eq hpl)).symm
 
 end ConLeche.Unique

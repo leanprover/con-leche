@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Unique.Walked
+import ConLeche.Verify.Inductives.BlockAccept
 import ConLeche.Verify.Inductives.RootTyN
 import ConLeche.Unique.IotaRun
 import ConLeche.Model.Inductives.TargetNodeRb
@@ -140,7 +141,9 @@ theorem _root_.ConLeche.RunView.replVal_holes (v : RunView env block p₀ env₂
       setFs (replVal M' φ (ConLeche.nestHoleImg v.ctx []) (setFs σ₀ 0 ps)) (v.p₁.nP + v.p₁.k) as l =
         blockFrame v.p₁.nP v.p₁.k ps (hsOf M' φ v.p₁ ps) as l := by
   obtain ⟨cvTa0, fvsP, rest, -, -, hctx, -⟩ := ConLeche.blockNestCtx_inv v.hctx
-  obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
+  have hW' := (v.specWF (v.genRunAt hSF R) hSF).params_fvars
+  simp only [ConLeche.RunView.specAt_eq] at hW'
+  obtain ⟨hpl, hpv⟩ := hW'
   have hnP : v.ctx.nP = v.p₁.nP := by rw [hctx]; rfl
   have hk : v.ctx.hiAt 0 = v.p₁.nP + v.p₁.k := by
     rw [hctx]; simp [ConLeche.NestCtx.hiAt, BlockShape.nestCtx, BlockShape.memberNames, BlockShape.k]
@@ -169,7 +172,7 @@ theorem _root_.ConLeche.RunView.replVal_holes (v : RunView env block p₀ env₂
     simp only [hsOf, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hc,
       Option.map_some, Option.getD_some]
     congr 1
-    refine List.ext_getElem (by simp [hpl, hps]) fun q hq _ => ?_
+    refine List.ext_getElem (by simp [hps]; exact hpl) fun q hq _ => ?_
     simp only [List.length_map] at hq
     obtain ⟨ty, hx⟩ := hpv q _ (List.getElem?_eq_getElem hq)
     simp only [List.getElem_map, hx, eval_fvar]
@@ -207,14 +210,18 @@ theorem _root_.ConLeche.RunView.ftOf_fnOf (v : RunView env block p₀ env₂)
   obtain ⟨nd, hnd⟩ : ∃ nd, nds[as.length]? = some nd :=
     ⟨_, List.getElem?_eq_getElem (by rw [hlen, ← hnF]; exact hlt)⟩
   rw [hO as hfa nd hnd]
-  obtain ⟨ms, -, -, -, -, hcct, i', hmi', hmsi, -⟩ := v.memberAt hSF R hplainB ht
+  have hW' := (v.specWF (v.genRunAt hSF R) hSF).memberAt hplainB ht
+  simp only [ConLeche.RunView.specAt_eq] at hW'
+  obtain ⟨ms, -, -, -, -, hcct, i', hmi', hmsi, -⟩ := hW'
   obtain rfl : i = i' := Option.some.inj (hmi.symm.trans hmi')
   have htyN := v.tyN_root R (ctorAt_getElem? hts hj) hcct hmsi
   rw [he] at htyN
   have hps₁ : ps.length = v.p₁.nP := hps
   obtain ⟨hndB, hndW, hndR⟩ := hnds _ nd hnd
   -- the hole images are closed
-  obtain ⟨-, hpv⟩ := v.params_fvars hSF R
+  have hW' := (v.specWF (v.genRunAt hSF R) hSF).params_fvars
+  simp only [ConLeche.RunView.specAt_eq] at hW'
+  obtain ⟨-, hpv⟩ := hW'
   have himg : ∀ l x, ConLeche.nestHoleImg v.ctx [] l = some x → x.looseBVarsBounded 0 = true := by
     intro l x h
     simp only [ConLeche.nestHoleImg] at h

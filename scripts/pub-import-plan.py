@@ -80,6 +80,8 @@ FALLBACK = {
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.BlockIx'),
     # task #646: BlockAccept's `RunView.hMs`: Unknown identifier `ClassOutParams` (`:144`)
     ('ConLeche.Verify.Inductives.BlockAccept', 'ConLeche.Verify.Inductives.TargetAuxFire'),
+    # task #646: BlockSpec's `SpecWF.recLps` field: Unknown identifier `ConLeche.recLps` (`:303`)
+    ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.GenRecCons'),
     # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Verify.Inductives.StreamRecsInv: Unknown identifier `ConLeche.streamRecs` (`:618`)
     ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Verify.Inductives.StreamRecsInv'),
     # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Verify.Inductives.PosKeyLeaves: Unknown identifier `ConLeche.NodeLeafOk` (`:81`)

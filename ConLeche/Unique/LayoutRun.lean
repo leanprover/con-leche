@@ -16,9 +16,8 @@ public section
 
 `readElim` reads the generated prefix through `Layout`: every class has a motive slot, every
 slot belongs to a class or a constructor, constructors are found by their names and each has a
-minor slot and a generated rule.  `RunView.layout` discharges it for a plain block from the run
-(`GenStageRun`), the block's spec (`RunView.specWF`) and the signature's class and constructor
-counts.
+minor slot and a generated rule.  `SpecWF.layout` discharges it for a plain block from the block's spec (`SpecWF`) and
+the signature's class and constructor counts.
 -/
 
 namespace ConLeche.Unique
@@ -121,27 +120,21 @@ theorem slots_covered {n K : Nat} {nc : Nat → Nat} {f : Nat → Nat → Nat} {
     omega
 
 /-- **A plain block's class has its constructors at distinct names.** -/
-theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂) (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) {t : Nat}
-    (ht : t < R.g.cls.length) : ((R.g.ctors.getD t []).map (·.cv.name)).Nodup := by
-  have hMt := v.stageCls R ht
-  have W := v.specWF (v.genRunAt hSF R) hSF
-  have hmem := v.plainMember R hplainB ht
-  obtain ⟨ms, hms, -, -, -, hcctors, -⟩ := v.memberCls hSF R hMt hmem
+theorem _root_.ConLeche.SpecWF.ctorNames_nodup {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
+    (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true) {t : Nat}
+    (ht : t < s.g.cls.length) : ((s.g.ctors.getD t []).map (·.cv.name)).Nodup := by
+  have hMt := ConLeche.BlockSpec.stageCls ht
+  have hmem := ConLeche.BlockSpec.plainMember hplainB ht
+  obtain ⟨ms, hms, -, -, -, hcctors, -⟩ := W.memberClsAt hMt hmem
   obtain ⟨hl, hall⟩ := W.classCtors t ht
-  simp only [ConLeche.RunView.specAt_g] at hl hall
-  have hnames : (R.g.ctors.getD t []).map (·.cv.name) = ms.ctors.map (·.1.name) := by
+  have hnames : (s.g.ctors.getD t []).map (·.cv.name) = ms.ctors.map (·.1.name) := by
     refine List.ext_getElem (by rw [List.length_map, List.length_map, hl, hcctors]) fun j h1 h2 => ?_
     simp only [List.length_map] at h1 h2
     obtain ⟨x, hx, hxc, -⟩ := hall j _ (by rw [hcctors]; exact List.getElem?_eq_getElem h2)
     simp only [List.getElem_map]
     rw [Option.some.inj ((List.getElem?_eq_getElem h1).symm.trans hx), hxc]
   rw [hnames]
-  have hsub : List.Sublist (ms.ctors.map (·.1.name)) (v.p₁.allCtors.map (·.1.name)) := by
+  have hsub : List.Sublist (ms.ctors.map (·.1.name)) (s.p.allCtors.map (·.1.name)) := by
     refine List.Sublist.map _ ?_
     unfold BlockShape.allCtors
     exact List.sublist_flatten_of_mem (List.mem_map_of_mem hms)
@@ -150,57 +143,49 @@ theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List
 omit [SetTheory V] in
 /-- **The generator's layout, from the run** (plain block): `readElim`'s `Layout` at a
 signature with the generator's class and constructor counts. -/
-theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
-    {G : Sig V} {lpsR : List Name} (hGK : G.K = R.g.cls.length)
-    (hGnC : ∀ t, t < G.K → G.nC t = (R.g.ctors.getD t []).length)
-    (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) :
-    Layout R.g G (ConLeche.classRecOf v.rd.recCls R.cvGs) (lpsR.map Level.param) := by
-  have W := v.specWF (v.genRunAt hSF R) hSF
+theorem _root_.ConLeche.SpecWF.layout {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
+    (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    {G : Sig V} {lpsR : List Name} (hGK : G.K = s.g.cls.length)
+    (hGnC : ∀ t, t < G.K → G.nC t = (s.g.ctors.getD t []).length)
+    (hlpsR : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = lpsR) :
+    Layout s.g G (ConLeche.classRecOf s.recCls s.cvGs) (lpsR.map Level.param) := by
   -- every class has a motive slot (coverage)
-  have hmot : ∀ t, t < G.K → ∃ s, ClassRead.motiveSlot ⟨R.g.slots, []⟩ t = some s := by
+  have hmot : ∀ t, t < G.K → ∃ sl, ClassRead.motiveSlot ⟨s.g.slots, []⟩ t = some sl := by
     intro t ht
-    obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (v.classRec hSF R hplainB t (hGK ▸ ht))
+    obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (W.classRec hplainB t (hGK ▸ ht))
     obtain ⟨r, -, -, -, hrc, -⟩ := W.recCall hn
-    simpa only [ConLeche.RunView.specAt_g] using W.recMotive t (List.mem_of_getElem? hrc)
-  have hts : ∀ t, t < G.K → t < R.g.slots.length := by
+    exact W.recMotive t (List.mem_of_getElem? hrc)
+  have hts : ∀ t, t < G.K → t < s.g.slots.length := by
     intro t ht
-    obtain ⟨s, hs⟩ := hmot t ht
+    obtain ⟨sl, hs⟩ := hmot t ht
     have h1 := (ConLeche.motiveSlot_count hs).1
-    have h2 : s < R.g.slots.length := ClassRead.motiveSlot_lt hs
-    have := motiveCount_le R.g.slots s
+    have h2 : sl < s.g.slots.length := ClassRead.motiveSlot_lt hs
+    have := motiveCount_le s.g.slots sl
     omega
   -- constructor `j` of class `t`, its table entry and its minor slot
   have hctor : ∀ t, t < G.K → ∀ j, j < G.nC t →
-      (R.g.ctors.getD t [])[j]? = some (ctorAt R.g t j) ∧
-      ∃ (s : Nat) (ihs : List (Nat × Nat)),
-        R.g.slots[s]? = some (ClassSlot.minor t (ctorAt R.g t j).cv.name ihs) := by
+      (s.g.ctors.getD t [])[j]? = some (ctorAt s.g t j) ∧
+      ∃ (sl : Nat) (ihs : List (Nat × Nat)),
+        s.g.slots[sl]? = some (ClassSlot.minor t (ctorAt s.g t j).cv.name ihs) := by
     intro t ht j hj
-    have hjl : j < (R.g.ctors.getD t []).length := hGnC t ht ▸ hj
+    have hjl : j < (s.g.ctors.getD t []).length := hGnC t ht ▸ hj
     have hx := ctorAt_getElem? (hts t ht) hjl
     refine ⟨hx, ?_⟩
     obtain ⟨hl, hall⟩ := W.classCtors t (hGK ▸ ht)
-    simp only [ConLeche.RunView.specAt_g] at hl hall
-    obtain ⟨x, hx', hxc, -, -, s, ihs, hsl⟩ := hall j _ (List.getElem?_eq_getElem (hl ▸ hjl))
+    obtain ⟨x, hx', hxc, -, -, sl, ihs, hsl⟩ := hall j _ (List.getElem?_eq_getElem (hl ▸ hjl))
     obtain rfl := Option.some.inj (hx.symm.trans hx')
-    exact ⟨s, ihs, by rw [hxc]; exact hsl⟩
+    exact ⟨sl, ihs, by rw [hxc]; exact hsl⟩
   -- names
   have hfind : ∀ t, t < G.K → ∀ j, j < G.nC t →
-      (R.g.ctors.getD t []).findIdx (·.cv.name == (ctorAt R.g t j).cv.name) = j ∧
-      (R.g.ctors.getD t []).find? (·.cv.name == (ctorAt R.g t j).cv.name) =
-        some (ctorAt R.g t j) := by
+      (s.g.ctors.getD t []).findIdx (·.cv.name == (ctorAt s.g t j).cv.name) = j ∧
+      (s.g.ctors.getD t []).find? (·.cv.name == (ctorAt s.g t j).cv.name) =
+        some (ctorAt s.g t j) := by
     intro t ht j hj
-    have hjl : j < (R.g.ctors.getD t []).length := hGnC t ht ▸ hj
+    have hjl : j < (s.g.ctors.getD t []).length := hGnC t ht ▸ hj
     have hx := (hctor t ht j hj).1
-    have hnd := v.ctorNames_nodup hSF R hplainB (hGK ▸ ht)
-    have hne : ∀ i (hi : i < (R.g.ctors.getD t []).length), i ≠ j →
-        ((R.g.ctors.getD t [])[i].cv.name == (ctorAt R.g t j).cv.name) = false := by
+    have hnd := W.ctorNames_nodup hplainB (hGK ▸ ht)
+    have hne : ∀ i (hi : i < (s.g.ctors.getD t []).length), i ≠ j →
+        ((s.g.ctors.getD t [])[i].cv.name == (ctorAt s.g t j).cv.name) = false := by
       intro i hi hij
       rw [beq_eq_false_iff_ne]
       intro he
@@ -209,7 +194,7 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
           simp only [List.getElem_map]
           rw [he, Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans hx)])
       exact hij this
-    have hxe : (R.g.ctors.getD t [])[j] = ctorAt R.g t j :=
+    have hxe : (s.g.ctors.getD t [])[j] = ctorAt s.g t j :=
       Option.some.inj ((List.getElem?_eq_getElem hjl).symm.trans hx)
     refine ⟨?_, ?_⟩
     · rw [List.findIdx_eq hjl]
@@ -218,40 +203,39 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
     · rw [List.find?_eq_some_iff_getElem]
       refine ⟨by simp, j, hjl, hxe, fun i hi => ?_⟩
       rw [hne i (by omega) (by omega)]; simp
-  refine ⟨(v.genScoped hSF R), hGK, hmot, ?slotM, ?slotm, hGnC, fun t ht j hj => (hfind t ht j hj).1,
+  refine ⟨(W.genScoped), hGK, hmot, ?slotM, ?slotm, hGnC, fun t ht j hj => (hfind t ht j hj).1,
     fun t ht j hj => (hfind t ht j hj).2, fun t ht j hj => (hctor t ht j hj).2, ?rule⟩
   case rule =>
     intro t ht j hj
-    obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (v.classRec hSF R hplainB t (hGK ▸ ht))
+    obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (W.classRec hplainB t (hGK ▸ ht))
     obtain ⟨r, rc, gty, o, hrc, hr, -, -, -, ho, ho1⟩ := W.recCall hn
     obtain ⟨-, gen, -, -, -, -, -, hcg, -⟩ := W.ruleAt hr ho hrc (hctor t ht j hj).1
     rw [ho1] at hcg; dsimp only at hcg
     rw [hlpsR rc (List.mem_of_getElem? hr)] at hcg
     exact ⟨gen, hcg⟩
   case slotM =>
-    intro s key hs
+    intro sl key hs
     have h := motiveCount_lt_classes hs
     have h1 := W.motivesLen
-    simp only [ConLeche.RunView.specAt_g] at h1
     omega
   case slotm =>
     classical
-    intro s cls C ihs hs
+    intro sl cls C ihs hs
     let q : Option ClassSlot → Bool := fun o => match o with
       | some (.minor _ _ _) => true
       | _ => false
     let f : Nat → Nat → Nat := fun t j =>
-      if h : ∃ (s : Nat) (ihs : List (Nat × Nat)),
-          R.g.slots[s]? = some (ClassSlot.minor t (ctorAt R.g t j).cv.name ihs) then h.choose
+      if h : ∃ (sl : Nat) (ihs : List (Nat × Nat)),
+          s.g.slots[sl]? = some (ClassSlot.minor t (ctorAt s.g t j).cv.name ihs) then h.choose
       else 0
     have hfs : ∀ t j, t < G.K → j < G.nC t → ∃ ihs,
-        R.g.slots[f t j]? = some (ClassSlot.minor t (ctorAt R.g t j).cv.name ihs) := by
+        s.g.slots[f t j]? = some (ClassSlot.minor t (ctorAt s.g t j).cv.name ihs) := by
       intro t j ht hj
       have h := (hctor t ht j hj).2
       simp only [f, dite_eq_left h]
       exact h.choose_spec
-    have hcov := slots_covered (n := R.g.slots.length) (K := G.K) (nc := G.nC) (f := f)
-      (P := fun s => q R.g.slots[s]?)
+    have hcov := slots_covered (n := s.g.slots.length) (K := G.K) (nc := G.nC) (f := f)
+      (P := fun sl => q s.g.slots[sl]?)
       (fun t j ht hj => by
         obtain ⟨ihs', h⟩ := hfs t j ht hj
         exact ⟨(List.getElem?_eq_some_iff.mp h).1, by simp only [h, q]⟩)
@@ -266,21 +250,20 @@ theorem _root_.ConLeche.RunView.layout {env env₂ : Env} {block : List Constant
         rw [← (hfind _ ht j hj).1, ← (hfind _ ht j' hj').1]
         first | rw [hn] | rw [← hn])
       (by
-        rw [length_filter_range_getElem? q R.g.slots]
+        rw [length_filter_range_getElem? q s.g.slots]
         have hm := W.minors
         have hl := W.ctorsLen
-        simp only [ConLeche.RunView.specAt_g] at hm hl
-        have h1 : (R.g.slots.filter fun a => q (some a)) = R.g.slots.filter ClassSlot.isMinor := by
+        have h1 : (s.g.slots.filter fun a => q (some a)) = s.g.slots.filter ClassSlot.isMinor := by
           apply List.filter_congr; intro a _; cases a <;> rfl
-        have h2 : (List.range G.K).map G.nC = R.g.ctors.map List.length := by
-          have hK : G.K = R.g.ctors.length := by rw [hGK, hl]
+        have h2 : (List.range G.K).map G.nC = s.g.ctors.map List.length := by
+          have hK : G.K = s.g.ctors.length := by rw [hGK, hl]
           refine List.ext_getElem (by simp [hK]) fun t h1 h2 => ?_
           simp only [List.length_map, List.length_range] at h1
           rw [List.getElem_map, List.getElem_map, List.getElem_range, hGnC t h1]
           rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl
         rw [h1, hm, h2]; exact Nat.le_refl _)
-    have hP : q R.g.slots[s]? = true := by rw [hs]
-    obtain ⟨t, j, ht, hj, rfl⟩ := hcov s (List.getElem?_eq_some_iff.mp hs).1 hP
+    have hP : q s.g.slots[sl]? = true := by rw [hs]
+    obtain ⟨t, j, ht, hj, rfl⟩ := hcov sl (List.getElem?_eq_some_iff.mp hs).1 hP
     obtain ⟨_, h⟩ := hfs t j ht hj
     rw [hs] at h
     simp only [Option.some.injEq, ClassSlot.minor.injEq] at h

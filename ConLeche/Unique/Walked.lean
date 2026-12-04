@@ -1,5 +1,6 @@
 module
 
+import ConLeche.Verify.Inductives.BlockAccept
 import ConLeche.Verify.Inductives.BlockRunView
 public import ConLeche.Model.Inductives.BlockStep
 import ConLeche.Unique.Ctor
@@ -415,11 +416,15 @@ theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List Con
             (blockFrame v.p₁.nP v.p₁.k ps hs pre))
           (hsOf M' φ v.p₁ ps) 0 (ctorAt R.g t j).nF []) := by
   -- the class: member `i`; the constructor: `blkCtor v.p₁ i j`
-  obtain ⟨ms, -, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -, hind⟩ := v.memberAt hSF R hplainB ht
+  have hW' := (v.specWF (v.genRunAt hSF R) hSF).memberAt hplainB ht
+  simp only [ConLeche.RunView.specAt_eq] at hW'
+  obtain ⟨ms, -, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -, hind⟩ := hW'
   have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
   have hbm : blkMem v.p₁ i = ms := by
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
-  obtain ⟨ctor, hctorj, hxcv, hxnF, hD⟩ := v.ctorOf hSF R hts hj
+  have hW' := (v.specWF (v.genRunAt hSF R) hSF).ctorOf hts hj
+  simp only [ConLeche.RunView.specAt_eq] at hW'
+  obtain ⟨ctor, hctorj, hxcv, hxnF, hD⟩ := hW'
   have hD' : ConLeche.instPisWith (R.g.cls.getD t default).ds ctor.1.type =
       some (ctorAt R.g t j).tyD := by
     have : ConLeche.targetCtorAt (R.g.cls.getD t default) ctor.1 = ctor.1.type := by
@@ -435,7 +440,9 @@ theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List Con
   obtain ⟨hcc, ⟨bs, es, hst⟩, -⟩ := ctorRun_at v.hCtors hik hj'
   obtain ⟨-, -, -, hfC, -, -, -, hrC, -⟩ := ConLeche.checkConstantVal_inv hcc
   -- the parameters
-  obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
+  have hW' := (v.specWF (v.genRunAt hSF R) hSF).params_fvars
+  simp only [ConLeche.RunView.specAt_eq] at hW'
+  obtain ⟨hpl, hpv⟩ := hW'
   have hdb : ∀ a ∈ (R.g.cls.getD t default).ds, a.looseBVarsBounded 0 = true := by
     intro a ha
     rw [hcds] at ha
@@ -446,7 +453,9 @@ theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List Con
     rw [hcds, List.length_take, hpl]; omega
   have hnP : v.p₁.nP ≤ ps.length := by rw [hps]; exact Nat.le_refl _
   have hdv0 : (R.g.cls.getD t default).ds.map (eval M' φ (setFs σ₀ 0 ps) ρ₀) = ps := by
-    rw [hcds, v.params_eval hSF R hnP, List.take_of_length_le (by rw [hps]; exact Nat.le_refl _)]
+    rw [hcds]
+    exact ((v.specWF (v.genRunAt hSF R) hSF).params_eval hnP ρ₀).trans
+      (List.take_of_length_le (by rw [hps]; exact Nat.le_refl _))
   have hsτ0 : ((blkCtor v.p₁ i j).1.type.stripPis (v.p₁.nP + (blkCtor v.p₁ i j).2)).isSome
       = true := by
     rw [hst]; rfl

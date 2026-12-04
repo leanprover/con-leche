@@ -13,7 +13,7 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.Inductives.ClassGenScope
 import ConLeche.Verify.Inductives.IotaRead
 import ConLeche.Verify.Inductives.GenRecRun
-public import ConLeche.Verify.Inductives.BlockAccept
+import ConLeche.Verify.Inductives.BlockAccept
 import ConLeche.Verify.InferLemmas
 import ConLeche.Model.Inductives.GenExtraRows
 
@@ -23,14 +23,14 @@ public section
 # The generated recursors as an eliminator, from the run (task #643)
 
 `readElim` (`ReadPres.lean`) takes the generated rules' equations on values (`hι`); this module
-supplies them for a plain block from the run (`RunView.iotaRun`): per class `t` and constructor
+supplies them for a plain block from the run (`SpecWF.iotaRun`): per class `t` and constructor
 `j`, the stream recursor the rules call at `t` (`classRecOf`), its rule `j` (`SpecWF.ruleAt`),
 read through the constructor (`blockReadsOk`) and held in the model (`RuleHolds`), is
 `iota_of_ruleHolds`' equation, with the indices read by `ctorIdx_eval`.
 
-The facts of the installed block are its spec's (`RunView.specWF`, from the pre-block
-environment's stored facts `hSF`) and the declaration step's ι reading check (`hreads`,
-`acceptDecl`); the annotated arm's field transfer (`AnnFit`) is a typing fact in the model, taken
+The facts of the installed block are its spec's (`SpecWF`, reading the recognised block:
+`BlockSpec.Of`) and the declaration step's ι reading check at the installed environment
+(`hreads`, `acceptDecl`); the annotated arm's field transfer (`AnnFit`) is a typing fact in the model, taken
 as a hypothesis.
 -/
 
@@ -47,37 +47,23 @@ variable {V : Type u} [SetTheory V]
 
 /-! ## The installed block's facts, from the spec
 
-Each is a `SpecWF` fact of the run's spec (`RunView.specWF` at `RunView.genRunAt`, task #646),
-whose generator, recursor classes and generated constants are the stage record `R`'s. -/
+Each is a `SpecWF` fact of the block's spec (task #646). -/
 
 section Spec
-variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-
-/-- The generator is scoped. -/
-theorem _root_.ConLeche.RunView.genScoped (v : RunView env block p₀ env₂)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) : ConLeche.ClassGenScoped R.g :=
-  (v.specWF (v.genRunAt hSF R) hSF).genScoped
+variable {env : Env} {s : ConLeche.BlockSpec}
 
 /-- **Every class of a plain block has a recursor** (`SpecWF.memberRec`: every class is a
 member's). -/
-theorem _root_.ConLeche.RunView.classRec (v : RunView env block p₀ env₂)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true) :
-    ∀ t, t < R.g.cls.length → (ConLeche.classRecOf v.rd.recCls R.cvGs t).isSome = true := by
+theorem _root_.ConLeche.SpecWF.classRec (W : ConLeche.SpecWF env s)
+    (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true) :
+    ∀ t, t < s.g.cls.length → (ConLeche.classRecOf s.recCls s.cvGs t).isSome = true := by
   intro t ht
-  obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp (v.plainMember R hplainB ht)
-  exact (v.specWF (v.genRunAt hSF R) hSF).memberRec (c := t) (t := t') ht ht'
+  obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.mp (ConLeche.BlockSpec.plainMember hplainB ht)
+  exact W.memberRec (c := t) (t := t') ht ht'
 
-theorem _root_.ConLeche.RunView.allCtors_at (v : RunView env block p₀ env₂) :
-    ∀ c ∈ v.p₁.allCtors, ∃ (i j : Nat) (ms : ConLeche.MemberShape),
-      v.p₁.members[i]? = some ms ∧ ms.ctors[j]? = some c := by
+theorem allCtors_at (q : BlockShape) :
+    ∀ c ∈ q.allCtors, ∃ (i j : Nat) (ms : ConLeche.MemberShape),
+      q.members[i]? = some ms ∧ ms.ctors[j]? = some c := by
   intro c hc
   obtain ⟨l, hl, hcl⟩ := List.mem_flatten.mp hc
   obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hl
@@ -87,47 +73,26 @@ theorem _root_.ConLeche.RunView.allCtors_at (v : RunView env block p₀ env₂) 
 
 /-- **The installed environment stores the block's constructors as such**
 (`SpecWF.ctorFind_installed`). -/
-theorem _root_.ConLeche.RunView.ctorStored (v : RunView env block p₀ env₂)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) : ∀ c ∈ v.p₁.allCtors, ∃ T, env₂.find? c.1.name = some (.ctorInfo c.1 v.p₁.nP c.2 T) := by
-  have W := v.specWF (v.genRunAt hSF R) hSF
+theorem _root_.ConLeche.SpecWF.ctorStored (W : ConLeche.SpecWF env s) (Q : List ConLeche.ProjTable) :
+    ∀ c ∈ s.p.allCtors, ∃ T,
+      (s.installed env Q).find? c.1.name = some (.ctorInfo c.1 s.p.nP c.2 T) := by
   intro c hc
-  obtain ⟨i, j, ms, hi, hj⟩ := v.allCtors_at c hc
+  obtain ⟨i, j, ms, hi, hj⟩ := allCtors_at s.p c hc
   refine ⟨ms.cvT.name, ?_⟩
-  have h := W.ctorFind_installed v.Q (List.mem_of_getElem? hi) (List.mem_of_getElem? hj)
-  rw [← v.installed (v.genRunAt hSF R)] at h
-  exact h
+  exact W.ctorFind_installed Q (List.mem_of_getElem? hi) (List.mem_of_getElem? hj)
 
 /-- **The block's constructor types are closed**, fvar-free, with `nP + nF` binders over a
 constant-headed conclusion (`SpecWF.ctor`). -/
-theorem _root_.ConLeche.RunView.ctorClosed (v : RunView env block p₀ env₂)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) : ∀ c ∈ v.p₁.allCtors, c.1.type.looseBVarsBounded 0 = true ∧
-      c.1.type.hasFvar = false ∧ (c.1.type.stripPis (v.p₁.nP + c.2)).isSome = true ∧
-      ∃ I us, (piBody (v.p₁.nP + c.2) c.1.type).getAppFn = .const I us := by
-  have W := v.specWF (v.genRunAt hSF R) hSF
+theorem _root_.ConLeche.SpecWF.ctorClosed (W : ConLeche.SpecWF env s) :
+    ∀ c ∈ s.p.allCtors, c.1.type.looseBVarsBounded 0 = true ∧
+      c.1.type.hasFvar = false ∧ (c.1.type.stripPis (s.p.nP + c.2)).isSome = true ∧
+      ∃ I us, (piBody (s.p.nP + c.2) c.1.type).getAppFn = .const I us := by
   intro c hc
-  obtain ⟨i, j, ms, hi, hj⟩ := v.allCtors_at c hc
+  obtain ⟨i, j, ms, hi, hj⟩ := allCtors_at s.p c hc
   obtain ⟨hok, bs, es, hst⟩ := W.ctor i j ms c hi hj
-  simp only [RunView.spec] at hst
-  refine ⟨hok.closed, hok.noFvar, by rw [hst]; rfl, ms.cvT.name, v.p₁.lps.map .param, ?_⟩
+  refine ⟨hok.closed, hok.noFvar, by rw [hst]; rfl, ms.cvT.name, s.p.lps.map .param, ?_⟩
   rw [ConLeche.Model.piBody_of_stripPis _ _ hst, ConLeche.Expr.getAppFn_mkAppN]
   rfl
-
-/-- **The stream rules' right-hand sides are closed** (`SpecWF.rhsClosed`). -/
-theorem _root_.ConLeche.RunView.rhsClosed (v : RunView env block p₀ env₂)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out) : ∀ rc ∈ v.p₁.recs, ∀ rl ∈ rc.rules, rl.rhs.looseBVarsBounded 0 = true :=
-  (v.specWF (v.genRunAt hSF R) hSF).rhsClosed
 
 end Spec
 
@@ -166,83 +131,75 @@ theorem iotaPartsAt_us {cvj : ConLeche.ConstantVal} {cnP mI rP : Nat} {rl : ConL
 
 /-- **The generated rules' equations on values, from the run** (`readElim`'s `hι`, plain block):
 in a model `M'` of the block's stream recursors (`hrhsE`, `htele`: `SpecWF.readsM`;
-`hRH`: `RunView.inputs`' rules) at the family's level parameters `lpsR`, every class's
+`hRH`: `SpecWF.inputs`' rules) at the family's level parameters `lpsR`, every class's
 constructor rule holds on values. -/
-theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
+theorem _root_.ConLeche.SpecWF.iotaRun {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
+    {p₀ : BlockShape} (hO : s.Of p₀) (Q : List ConLeche.ProjTable)
+    (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
     {G : Sig V} {lpsR : List Name}
-    (L : Layout R.g G (ConLeche.classRecOf v.rd.recCls R.cvGs) (lpsR.map Level.param))
+    (L : Layout s.g G (ConLeche.classRecOf s.recCls s.cvGs) (lpsR.map Level.param))
     (M' : Name → List Nat → V)
     (hrhsE : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g →
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
       ∀ (i : Nat) (r : ConLeche.RecRule) (gi : Expr), rc.rules[i]? = some r →
         g.2.2[i]? = some gi → ∀ φ : Name → Nat,
           eval M' φ σ₀ ρ₀ r.rhs = eval M' φ σ₀ ρ₀ gi)
     (htele : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g → ∀ (φ : Name → Nat) (k : Nat),
+      s.p.recs[j]? = some rc → s.out[j]? = some g → ∀ (φ : Name → Nat) (k : Nat),
         k ≤ rc.mI + 1 →
         TeleEq (evalTele M' φ σ₀ k ρ₀ rc.cvR.type) (evalTele M' φ σ₀ k ρ₀ g.1.type))
-    (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
+    (hlpsR : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
     {vals : List Nat} (hvl : vals.length = lpsR.length)
-    (hRH : ∀ rc ∈ v.p₁.recs, ∀ i rl, rc.rules[i]? = some rl →
+    (hRH : ∀ rc ∈ s.p.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl)
-    (hann : AnnFit M' env₂.find? v.p₁.recs) {ps : List V} :
+    (hann : AnnFit M' (s.installed env Q).find? s.p.recs) {ps : List V} :
     ∀ t j, t < G.K → j < G.nC t → ∀ rhs,
-      ConLeche.classGenRule R.g (ConLeche.classRecOf v.rd.recCls R.cvGs) (lpsR.map Level.param) t
-        (ctorAt R.g t j) = some rhs → ∀ xs fs,
-      FitsS (openTele M' (Level.assign lpsR vals) ρ₀ σ₀ 0 R.g.pre) xs → xs.take R.g.nP = ps →
-      FitsS (evalTele M' (Level.assign lpsR vals) (setFs σ₀ 0 xs) (ctorAt R.g t j).nF ρ₀
-        (ctorAt R.g t j).tyD) fs →
-      appList (recVal M' v.rd.recCls R.cvGs vals t)
-          (xs ++ (((ctorRes R.g (ctorAt R.g t j)).getAppArgs.drop
-            (R.g.cls.getD t default).nPc).map
+      ConLeche.classGenRule s.g (ConLeche.classRecOf s.recCls s.cvGs) (lpsR.map Level.param) t
+        (ctorAt s.g t j) = some rhs → ∀ xs fs,
+      FitsS (openTele M' (Level.assign lpsR vals) ρ₀ σ₀ 0 s.g.pre) xs → xs.take s.g.nP = ps →
+      FitsS (evalTele M' (Level.assign lpsR vals) (setFs σ₀ 0 xs) (ctorAt s.g t j).nF ρ₀
+        (ctorAt s.g t j).tyD) fs →
+      appList (recVal M' s.recCls s.cvGs vals t)
+          (xs ++ (((ctorRes s.g (ctorAt s.g t j)).getAppArgs.drop
+            (s.g.cls.getD t default).nPc).map
               (eval M' (Level.assign lpsR vals) (setFs σ₀ 0 (xs ++ fs)) ρ₀) ++
-          [appList (M' (ctorAt R.g t j).cv.name
-              ((R.g.cls.getD t default).lvls.map (Level.eval (Level.assign lpsR vals))))
-            ((R.g.cls.getD t default).ds.map
+          [appList (M' (ctorAt s.g t j).cv.name
+              ((s.g.cls.getD t default).lvls.map (Level.eval (Level.assign lpsR vals))))
+            ((s.g.cls.getD t default).ds.map
               (eval M' (Level.assign lpsR vals) (setFs σ₀ 0 xs) ρ₀) ++ fs)])) =
         appList (eval M' (Level.assign lpsR vals) σ₀ ρ₀ rhs) (xs ++ fs) := by
   intro t j ht hj rhs hrule xs fs hxs htake hfs
   have hts := L.lt_slots ht
-  have htK : t < R.g.cls.length := L.hK ▸ ht
+  have htK : t < s.g.cls.length := L.hK ▸ ht
   -- the class's constructor `j`
   have hxget := ctorAt_getElem? hts (L.nC t ht ▸ hj)
-  generalize ctorAt R.g t j = x at hrule hfs hxget ⊢
+  generalize ctorAt s.g t j = x at hrule hfs hxget ⊢
   -- the stream recursor the rules call at `t`
-  have W := v.specWF (v.genRunAt hSF R) hSF
-  obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (v.classRec hSF R hplainB t htK)
+  obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (W.classRec hplainB t htK)
   obtain ⟨r, rc, gty, o, hrc, hr, hnm, hgty, -, ho, ho1⟩ := W.recCall hn
   obtain ⟨c', -, hc', -, -, htgt, hrP, hmI, -⟩ := W.recTy r rc hr
   obtain rfl : t = c' := Option.some.inj (hrc.symm.trans hc')
-  simp only [ConLeche.RunView.specAt_g, ConLeche.RunView.spec_p] at htgt hmI hrP hgty
-  have hrcm : rc ∈ v.p₁.recs := List.mem_of_getElem? hr
+  have hrcm : rc ∈ s.p.recs := List.mem_of_getElem? hr
   have hlp := hlpsR rc hrcm
   obtain ⟨rl, gen, ctor, hrl, hctor, hnf, hgen, hcg, htl', hctorj, hxcv, hxnF, hD⟩ :=
     W.ruleAt hr ho hrc hxget
-  simp only [ConLeche.RunView.specAt_g] at hctorj hD
-  have hMt := v.stageCls R htl'
+  have hMt := ConLeche.BlockSpec.stageCls htl'
   rw [ho1] at hcg; dsimp only at hcg
   rw [hlp] at hcg
   obtain rfl : rhs = gen := Option.some.inj (hrule.symm.trans hcg)
   -- a member class
-  have hmem := v.plainMember R hplainB htl'
-  generalize hcls : R.g.cls.getD t default = cls at hMt hctorj hD htgt hmI hmem ⊢
-  obtain ⟨ms, hms, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -⟩ := v.memberCls hSF R hMt hmem
-  have hctorA : ctor ∈ v.p₁.allCtors := by
+  have hmem := ConLeche.BlockSpec.plainMember hplainB htl'
+  generalize hcls : s.g.cls.getD t default = cls at hMt hctorj hD htgt hmI hmem ⊢
+  obtain ⟨ms, hms, hclv, hcds, hcnPc, hcctors, i, hmi, hmsi, -⟩ := W.memberClsAt hMt hmem
+  have hctorA : ctor ∈ s.p.allCtors := by
     rw [hcctors] at hctorj
     exact List.mem_flatten.mpr ⟨ms.ctors, List.mem_map_of_mem hms, List.mem_of_getElem? hctorj⟩
-  have hO := v.specOf (v.genRunAt hSF R)
+  have hO := hO
   -- the rule reads through its constructor
   have hfire : ConLeche.recFire p₀ rc = .plain := by
     rw [hmi] at htgt
-    have hik : i < v.p₁.members.length := (List.getElem?_eq_some_iff.mp hmsi).1
-    have hk0 : v.p₁.members.length = p₀.members.length := by
+    have hik : i < s.p.members.length := (List.getElem?_eq_some_iff.mp hmsi).1
+    have hk0 : s.p.members.length = p₀.members.length := by
       have := congrArg List.length hO.declared
       simp only [List.length_map] at this
       exact this
@@ -253,7 +210,7 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
   have hRB := ConLeche.blockReadsOk_reads hreads _ (ConLeche.mem_blockRecs p₀ hrc₀) _ _ _ _ _ rfl
     j { rl with fire := .plain } (by rw [List.getElem?_map, hrl, hfire]; rfl)
   obtain ⟨p', cvj, cnP, nF, Tn, p, hp', hfc, hp, hidx, hus, hps, harm⟩ := ConLeche.ruleReadsB_inv hRB
-  obtain ⟨Tc, hTc⟩ := v.ctorStored hSF R ctor hctorA
+  obtain ⟨Tc, hTc⟩ := W.ctorStored Q ctor hctorA
   rw [show ({ rl with fire := .plain } : ConLeche.RecRule).ctor = ctor.1.name by
     show rl.ctor = _; rw [hctor, hxcv], hTc] at hfc
   simp only [Option.some.injEq, ConstantInfo.ctorInfo.injEq] at hfc
@@ -262,27 +219,27 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
   obtain ⟨pre, doms, body, hf⟩ := iotaPartsOf_frame hp'
   have hnfl : ({ rl with fire := .plain } : ConLeche.RecRule).nfields = ctor.2 := by
     show rl.nfields = _; rw [hnf, hxnF]
-  obtain ⟨hT0, hTf, hs, hch⟩ := v.ctorClosed hSF R ctor hctorA
+  obtain ⟨hT0, hTf, hs, hch⟩ := W.ctorClosed ctor hctorA
   rw [← hnfl] at hs hch
   have hD' : ConLeche.instPisWith cls.ds ctor.1.type = some x.tyD := by
     have : ConLeche.targetCtorAt cls ctor.1 = ctor.1.type := by
       unfold ConLeche.targetCtorAt; rw [hmi]
     rwa [this] at hD
-  obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
+  obtain ⟨hpl, hpv⟩ := W.params_fvars
   have hdb : ∀ a ∈ cls.ds, a.looseBVarsBounded 0 = true := by
     intro a ha
     rw [hcds] at ha
     obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem (List.mem_of_mem_take ha)
     obtain ⟨ty, he⟩ := hpv k _ (List.getElem?_eq_getElem hk)
     rw [he]; rfl
-  have hdl : cls.ds.length = v.p₁.nP := by rw [hcds, List.length_take, hpl]; omega
+  have hdl : cls.ds.length = s.p.nP := by rw [hcds, List.length_take, hpl]; omega
   have hlv : p.us.map (Level.eval (Level.assign lpsR vals)) =
       cls.lvls.map (Level.eval (Level.assign lpsR vals)) := by
-    have hcl : ctor.1.levelParams = v.p₁.lps := W.ctorLps ctor hctorA
+    have hcl : ctor.1.levelParams = s.p.lps := W.ctorLps ctor hctorA
     rw [iotaPartsAt_us hp, hclv, hcl]
     rfl
   have hRv : M' rc.cvR.name (rc.cvR.levelParams.map fun n =>
-      Level.eval (Level.assign lpsR vals) (.param n)) = recVal M' v.rd.recCls R.cvGs vals t := by
+      Level.eval (Level.assign lpsR vals) (.param n)) = recVal M' s.recCls s.cvGs vals t := by
     unfold recVal
     rw [hn, ← hnm, hlp]
     congr 1
@@ -294,7 +251,7 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
     rw [hrP, ← hpl']
     have := hxs.length_eq
     simpa using this
-  have hmot : R.g.nP + (ClassRead.motiveSlot ⟨R.g.slots, []⟩ t).getD 0 < R.g.pre.length := by
+  have hmot : s.g.nP + (ClassRead.motiveSlot ⟨s.g.slots, []⟩ t).getD 0 < s.g.pre.length := by
     obtain ⟨s', hs'⟩ := L.mot t ht
     have := ClassRead.motiveSlot_lt hs'
     rw [hs']; simp only [Option.getD_some] at this ⊢; omega
@@ -303,8 +260,8 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
     rw [(show o.1.type = gty by rw [ho1]), hrP, ← hpl', evalTele_classGenRecTy_pre L.hg hgty hmot σ₀ ρ₀]
     exact hxs
   have hdv : cls.ds.map (eval M' (Level.assign lpsR vals) (setFs σ₀ 0 xs) ρ₀) =
-      xs.take v.p₁.nP := by
-    rw [hcds]; exact v.params_eval hSF R (by rw [hxl, hrP]; exact Nat.le_add_right _ _) ρ₀
+      xs.take s.p.nP := by
+    rw [hcds]; exact W.params_eval (by rw [hxl, hrP, W.gnP]; exact Nat.le_add_right _ _) ρ₀
   have hfit : ∀ (b b' : Expr) (vs : List V),
       FitsS (evalTele M' (Level.assign lpsR vals) σ₀ p.fieldDoms.length (pushList xs ρ₀)
         (p.fieldDoms.foldr .forallE b)) vs →
@@ -313,10 +270,10 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
     intro b b' vs h
     rcases harm with hl | ⟨-, -, ha⟩
     · exact fitsS_lvlEq_rev _ _ b' b hl h
-    · exact hann rc hrcm j rl p' ctor.1 v.p₁.nP p hrl hp' hp ha _ xs b b' vs h
-  have hxT : x ∈ R.g.ctors.getD t [] := List.mem_of_getElem? hxget
+    · exact hann rc hrcm j rl p' ctor.1 s.p.nP p hrl hp' hp ha _ xs b b' vs h
+  have hxT : x ∈ s.g.ctors.getD t [] := List.mem_of_getElem? hxget
   obtain ⟨-, fvs, res, -, -, -, -, hop, -⟩ := classGenRule_spec hrule
-  have hres : ctorRes R.g x = res := by unfold ctorRes; rw [hop]; rfl
+  have hres : ctorRes s.g x = res := by unfold ctorRes; rw [hop]; rfl
   have htyF : Expr.fvarsBelow rc.rP x.tyD := by
     rw [hrP]
     exact ConLeche.Expr.fvarsBelow_mono (Nat.le_add_right _ _) (L.hg.tyD t x hxT).1.fvarsBelow
@@ -328,52 +285,47 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
     hdb hdl htyF hxl hfl hdv hop
   rw [hres, hcnPc]
   exact iota_of_ruleHolds (rl := { rl with fire := .plain }) hf (hRH rc hrcm j rl hrl) hp' hp rfl hidx hus hps hT0 hTf hs hD' hdb hdl
-    hnf.symm (v.rhsClosed hSF R rc hrcm rl (List.mem_of_getElem? hrl)) hctor hlv hRv
+    hnf.symm (W.rhsClosed rc hrcm rl (List.mem_of_getElem? hrl)) hctor hlv hRv
     (hrhsE r rc o hr ho j rl rhs hrl hgen _) hfit hxl hx hdv hfs hiv
 
 /-- **The plain block's generated recursors present an eliminator in `M'`** (`readElim` from the
 run): the stream recursors' values (`recVal`) at the family's level values `vals`, with the
-run's facts as in `RunView.iotaRun` and the recursors in their types (`hRm`). -/
-theorem _root_.ConLeche.RunView.readElimRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (hreads : ConLeche.blockReadsOk env₂.find? p₀ = .ok ()) (hplainB : ∀ M ∈ R.g.cls, M.member.isSome = true)
+run's facts as in `SpecWF.iotaRun` and the recursors in their types (`hRm`). -/
+theorem _root_.ConLeche.SpecWF.readElimRun {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
+    {p₀ : BlockShape} (hO : s.Of p₀) (Q : List ConLeche.ProjTable)
+    (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
     {G : Sig V} {A : Alg G} {lpsR : List Name}
-    (L : Layout R.g G (ConLeche.classRecOf v.rd.recCls R.cvGs) (lpsR.map Level.param))
+    (L : Layout s.g G (ConLeche.classRecOf s.recCls s.cvGs) (lpsR.map Level.param))
     (M' : Name → List Nat → V)
     (hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g →
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
         ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type)
     (hrhsE : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g →
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
       ∀ (i : Nat) (r : ConLeche.RecRule) (gi : Expr), rc.rules[i]? = some r →
         g.2.2[i]? = some gi → ∀ φ : Name → Nat,
           eval M' φ σ₀ ρ₀ r.rhs = eval M' φ σ₀ ρ₀ gi)
     (htele : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g → ∀ (φ : Name → Nat) (k : Nat),
+      s.p.recs[j]? = some rc → s.out[j]? = some g → ∀ (φ : Name → Nat) (k : Nat),
         k ≤ rc.mI + 1 →
         TeleEq (evalTele M' φ σ₀ k ρ₀ rc.cvR.type) (evalTele M' φ σ₀ k ρ₀ g.1.type))
-    (hRm : ∀ rc ∈ v.p₁.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
+    (hRm : ∀ rc ∈ s.p.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
       M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type)
-    (hlpsR : ∀ rc ∈ v.p₁.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
+    (hlpsR : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
     {vals : List Nat} (hvl : vals.length = lpsR.length)
-    (hRH : ∀ rc ∈ v.p₁.recs, ∀ i rl, rc.rules[i]? = some rl →
+    (hRH : ∀ rc ∈ s.p.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl)
-    (hann : AnnFit M' env₂.find? v.p₁.recs) {ps : List V} (hps : ps.length = R.g.nP)
-    (hpar : ∀ k, k < R.g.nP → ps.getD k empty ∈ˢ
-      eval M' (Level.assign lpsR vals) (setFs σ₀ 0 ps) ρ₀ (R.g.pre.getD k default))
-    (hX : ∀ t is, A.X t is = rX M' (Level.assign lpsR vals) R.g ps t is) :
-    (readPres M' (Level.assign lpsR vals) R.g ps G A).Elim
-      (Level.eval (Level.assign lpsR vals) R.g.elim) := by
-  obtain ⟨hR, hN⟩ := v.recVals R hSF M' hty hRm hlpsR hnd hvl
-  refine readElim L hps hpar hX (recVal M' v.rd.recCls R.cvGs vals)
-    (fun t ht => hR t (v.classRec hSF R hplainB t (L.hK ▸ ht))) hN ?_
+    (hann : AnnFit M' (s.installed env Q).find? s.p.recs) {ps : List V} (hps : ps.length = s.g.nP)
+    (hpar : ∀ k, k < s.g.nP → ps.getD k empty ∈ˢ
+      eval M' (Level.assign lpsR vals) (setFs σ₀ 0 ps) ρ₀ (s.g.pre.getD k default))
+    (hX : ∀ t is, A.X t is = rX M' (Level.assign lpsR vals) s.g ps t is) :
+    (readPres M' (Level.assign lpsR vals) s.g ps G A).Elim
+      (Level.eval (Level.assign lpsR vals) s.g.elim) := by
+  obtain ⟨hR, hN⟩ := W.recVals M' hty hRm hlpsR hnd hvl
+  refine readElim L hps hpar hX (recVal M' s.recCls s.cvGs vals)
+    (fun t ht => hR t (W.classRec hplainB t (L.hK ▸ ht))) hN ?_
   intro t j ht hj rhs hrule xs fs hxs htake hfs
-  exact v.iotaRun R hSF hreads hplainB L M' hrhsE htele hlpsR hnd hvl hRH hann t j ht hj rhs hrule xs fs
+  exact W.iotaRun hO Q hreads hplainB L M' hrhsE htele hlpsR hnd hvl hRH hann t j ht hj rhs hrule xs fs
     hxs htake hfs
 
 end ConLeche.Unique

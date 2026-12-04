@@ -7,6 +7,7 @@ public import ConLeche.Rules.Rel
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.CheckerF
 public import ConLeche.Verify.Inductives.BlockIx
+public import ConLeche.Verify.Inductives.GenRecCons
 
 public section
 
@@ -297,6 +298,9 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   reserved for generated recursors, the generated right-hand sides resolving there -/
   wfR : EnvWF (s.envR env)
   recNodup : (s.p.recs.map (·.cvR.name)).Nodup
+  /-- the stream recursors share the level parameters `recLps` (the block's and, at a large
+  block, the motive's universe) -/
+  recLps : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = ConLeche.recLps s.p
   recUnres : ∀ rc ∈ s.p.recs, reservedRecName rc.cvR.name = false
   outResolves : ∀ o ∈ s.out, ∀ rhs ∈ o.2.2, rhs.constsResolve (s.envR env) = true
 

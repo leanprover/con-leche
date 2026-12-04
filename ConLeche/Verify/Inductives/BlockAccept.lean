@@ -10,7 +10,6 @@ import ConLeche.Verify.Extend.Inversions
 import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.ExceptBind
-import ConLeche.Verify.Inductives.GenRecCons
 import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.PureRun
 public import ConLeche.Verify.Inductives.TargetAuxFire
@@ -192,6 +191,12 @@ theorem RunView.specAt_cvGs (v : RunView env block p₀ env₂) (hS : Verify.Sto
       (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block v.out) :
     (v.spec (v.genRunAt hS R)).cvGs = R.cvGs := rfl
 
+/-- The spec at a stage run, as a structure (`rfl`; for `simp only` at facts read off `SpecWF`). -/
+theorem RunView.specAt_eq (v : RunView env block p₀ env₂) (hS : Verify.StoredFacts env)
+    (R : GenStageRun .verified (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
+      (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block v.out) :
+    v.spec (v.genRunAt hS R) = ⟨v.p₁, v.isRec, R.g, v.rd.recCls, R.cvGs, v.out⟩ := rfl
+
 theorem RunView.spec_p (v : RunView env block p₀ env₂) (R : v.GenRun) : (v.spec R).p = v.p₁ := rfl
 
 theorem RunView.spec_out (v : RunView env block p₀ env₂) (R : v.GenRun) : (v.spec R).out = v.out :=
@@ -350,6 +355,14 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
         rw [v.spec_envR R]; exact StreamRecOk.of_run (hallO i rc o hi ho)
       wfR := by rw [v.spec_envR R]; exact Cached.genRecCheck_bareWF wfC v.hRec
       recNodup := Cached.targetRecPins_nodup R.stage.pins
+      recLps := fun rc hrc => by
+        change rc ∈ v.p₁.recs at hrc
+        show rc.cvR.levelParams = recLps v.p₁
+        have hpin := targetRecPins_lpsOk R.stage.pins
+        unfold blockRecLpsOk at hpin
+        have hall := List.all_eq_true.mp hpin rc hrc
+        unfold recLps
+        split <;> simp_all
       recUnres := fun rc hrc => by
         have hm : rc.cvR.name ∈ v.out.map (·.1.name) := by
           rw [Cached.genRecCheck_out_names v.hRec]; exact List.mem_map_of_mem hrc
