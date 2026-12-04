@@ -129748,3 +129748,75 @@ annotation, then the arguments to `resOf` as in `SpecWF.res` (`crestArgs_es`,
 the descent and spine ≈0.25 k, the `resOf` relation ≈0.15 k); `AnnFit` 0.4–0.6 k (its
 `optParam` layer can reuse `crestHole`-style leaf reasoning only if the constant head's type is
 needed — `Infer.const_eq` avoids annotations, so cheaper than `ix_mem`).
+
+### Task #646, round 19 (2026-12-04): `res_mem` discharged; `AnnFit` stopped — the annotation's type is unknown
+
+**Landed** (commit "the result indices fit their class's index telescope", ~0.57 k net, inside
+the 0.5–0.7 k estimate): `SigTyping.res_mem` for the run's signature is `SpecWF.resMem`
+(`Unique/ResMem.lean`, new).  `plain_iso_run` no longer takes `hres`; its hypotheses besides
+the spec/acceptance/model inputs are `hplainB`, `hpf`, `hreads`.
+* The model `ptFormers m.M s.p` (each former `lamTele … (fun _ => truthVal True)`, `m.M`
+  elsewhere; `SpecWF.ptFormers_agree`, `SpecWF.ptFormers_mem`).  Its carriers are true at
+  fitting indices (`SpecWF.rX_ptFormers`, via `SpecWF.rX_former`, which `carrier_mem` now reads
+  through too), so every recursive domain holds the point (`SpecWF.ixMem`), and the
+  signature's fill fits the declared telescope (`fitsS_weave_fill`, `Split.lean`).
+  `TypingSide.res` at `ptFormers` turns the goal into the fit of `resOf (ptFormers …)`.
+* `SpecWF.resOf_rest` (extracted from `SpecWF.res`, which now reads through it): the result
+  indices are the walked rest's arguments, and the walked rest is headed by member `i`'s OWN
+  hole.  The head needed `replaceApps_spine` and `crestArgs_es` to say which hole replaced
+  the stored conclusion (`nestCanonSub … I … = some head`; `getAppFn_piBody_instPisWith`).
+* The crest's `Infer` (`CtorWalk.isType`) opened at the fill (`teleEq_openDomE` +
+  `SpecWF.ftOf_teleEq` give the fit at the empty frame; `openPisAtFvars_sem`, `Infer.openPis`,
+  `openPisAtFvars_openRestE`), `SpecWF.crestHole` for the hole's annotation,
+  `Infer.spine_fits` for the fit.  New and not foreseen: the ARITY (the spine has `nIdx`
+  arguments) is not stated anywhere syntactically (`SpecWF.ctor`'s `es` has no length), so it
+  comes from typing: `infer_spine_arity` (`infer_spine_short`: past the telescope the head is
+  a sort, which applies to nothing — `Infer.app_sort`, `Red.sort_eq`; `infer_spine_long`:
+  short of it the type is a `∀`, which does not reduce to a sort).  They sit in `ResMem.lean`,
+  not `Model/Rules/SpineSound.lean`: `piBody_instantiate1` (`Semantics/EvalGen`) drags
+  `Kernel.DeclCheck` into the rules tier's closure (layering gate).
+* Shake: `Res → OrdDom` and `ResMem → IxMem` demotions break the build (`Expr`/`SetTheory`
+  unknown); recorded in `pub-import-plan.py`'s fallback list.
+
+**Gates at the commit:** `lake build` 0, `lake test` 0 (warning-free), layering 0, shake 0,
+plain-reach 0, binary-link 0.  (`tests/arena.sh` not run: the goal theorem is not reached.)
+
+**`AnnFit`: stopped before any code — the planned route does not close.**  The plan was: the
+`optParam α d` layer's `⟦d⟧ ∈ ⟦α⟧` from `Infer.spine_fits` at the constant head with
+`Infer.const_eq`.  `Infer.const_eq` gives the head's type as the annotation's STORED type, and
+`spine_fits` needs that type syntactically (`≥ 2` leading `∀`s, the second domain `bvar 0`).
+`annIdent` checks only the annotation's level parameters and VALUE
+(`fun (α : Sort p) (_ : D) => α`), never its type.  The type is pinned only semantically, by
+`EnvWF` (the value's inferred type is definitionally equal to the stored one).  Two routes:
+* **(A) `annIdent` also checks the stored type** (`Π (α : Sort p), D → Sort p` at arity 2,
+  `Π (α : Sort p), Sort p` at arity 1 — exactly the prelude's `optParam`, `autoParam`,
+  `outParam`, `semiOutParam`).  A checker change (stricter: an annotation of another type is
+  no longer consumed, so its rule reading falls back to `lvlEq`), footprint `Kernel/Inductives/
+  IotaRead.lean`, `Verify/Inductives/IotaRead.lean` (`annIdent_inv` and the `two/one_inv`
+  lemmas gain the type), `Model/IotaReadSem.lean`; no verdict change on real preludes.  Then
+  AnnFit as planned: ≈ 0.4–0.6 k.
+* **(B) Semantic**: through `ConstWF` of the annotation's definition (`Infer` of the value +
+  `DefEqSem`), a semantic variant of `app_arg_mem` (head type determined up to value), and a
+  domain-injectivity argument for `piV` that must handle the empty-domain case explicitly
+  (`piV ∅ _` is one point, whatever the family).  ≈ 1–1.5 k, and fragile.
+Recommendation (A), the annotations' identity check being our own departure (OVERVIEW §14)
+that already says "as the prelude defines them".  **Needs a maintainer ruling** (a checker
+change).
+* Independently of the route, `AnnFit` must also be restated once more: it quantifies over
+  EVERY constant `cvj` (`iotaPartsAt cvj cnP …`), and is false for a `cvj` that is not the
+  block's (typed) constructor.  The one consumer (`SpecWF.iotaRun`) has `cvj = ctor.1` with
+  `ctor ∈ s.p.allCtors`, `cnP = s.p.nP`; restrict to those, and prove it from the model's
+  facts (`BlockModel` minus `annFit`, at `Plain.lean`'s `B.annFit` site) rather than carry it
+  as a field.  The typing input is the crest's `Infer` (`CtorWalk.isType`; an annotated field
+  domain is kept by `nestCrest`, with member applications replaced by holes — read at
+  `hsOf M'`, the crest's domains are the constructor's in `M'`), descended through the
+  parameters and earlier fields as in `resMem`, then the annotation spine inverted per
+  layer (nested layers need the argument's own `Infer`: one more inversion lemma,
+  `Infer (app f a) R → ∃ ta, Infer a ta`).
+
+**Handover.**  Resume with the ruling on `AnnFit` (A)/(B).  Under (A): the `annIdent` type
+check + proof repairs (≈ 0.1 k), the restatement (≈ 0.05 k), the reverse of `annEq_mem` with an
+inhabitation premise per `optParam` layer (≈ 0.1 k), the typing descent (≈ 0.25–0.35 k).  Then
+`BlockModel` loses `annFit`, and the full `tests/arena.sh`.  Remaining after that (unchanged
+from the opening estimate): nested 1–2 k, fold walk 0.5–1.5 k, capstone/corollary/docs
+0.5–1 k.
