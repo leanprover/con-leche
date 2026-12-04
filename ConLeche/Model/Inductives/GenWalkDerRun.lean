@@ -15,7 +15,7 @@ import ConLeche.Model.Inductives.NodePlacedRun
 import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.Inductives.BlockInstall
 import ConLeche.Model.Inductives.GenWalkSynRun
-import ConLeche.Model.Inductives.BlockAccSyn
+import ConLeche.Verify.Inductives.BlockAccSyn
 import ConLeche.Model.Inductives.NodeMonoRun
 
 public section

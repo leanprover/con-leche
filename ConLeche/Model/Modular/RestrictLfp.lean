@@ -1,7 +1,7 @@
 module
 
+import ConLeche.Verify.Inductives.CrestRes
 public import ConLeche.Model.Modular.RestrictBase
-import ConLeche.Model.Env.CanonCrest
 
 public section
 

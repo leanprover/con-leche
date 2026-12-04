@@ -142,8 +142,8 @@ FALLBACK = {
     ('ConLeche.Model.Inductives.GenExtraRun', 'ConLeche.Model.Inductives.GenRuleWdRun'),
     # ConLeche.Model.Inductives.ContKey -> ConLeche.SetModel.PiTeleSort: Unknown identifier `IsTy_piTele_univ` in ConLeche/Model/Inductives/ContFrameRead.lean (`:460`)
     ('ConLeche.Model.Inductives.ContKey', 'ConLeche.SetModel.PiTeleSort'),
-    # ConLeche.Model.Inductives.GenWalkSynRun -> ConLeche.Model.Inductives.BlockAccSyn: Unknown identifier `rootOpen` (`:346`)
-    ('ConLeche.Model.Inductives.GenWalkSynRun', 'ConLeche.Model.Inductives.BlockAccSyn'),
+    # ConLeche.Model.Inductives.GenWalkSynRun -> ConLeche.Verify.Inductives.BlockAccSyn: Unknown identifier `rootOpen` (`:346`)
+    ('ConLeche.Model.Inductives.GenWalkSynRun', 'ConLeche.Verify.Inductives.BlockAccSyn'),
     # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Model.Inductives.BlockCtors: Unknown identifier `setFList` (`:178`)
     ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Model.Inductives.BlockCtors'),
     # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Model.Inductives.GenNodeListRun: Unknown identifier `ConLeche.MemberAt` (`:69`)
@@ -170,8 +170,8 @@ FALLBACK = {
     ('ConLeche.Model.Inductives.NodePlacedRun', 'ConLeche.Model.Inductives.GenNodeFamFit'),
     # ConLeche.Model.Inductives.BlockInstall -> ConLeche.Model.Inductives.BlockLfpOk: Unknown identifier `genRun_nodeFrameTie_placed` in ConLeche/Model/Inductives/GenWalkDerRun.lean (`:1456`)
     ('ConLeche.Model.Inductives.BlockInstall', 'ConLeche.Model.Inductives.BlockLfpOk'),
-    # ConLeche.Model.Inductives.BlockAccSyn -> ConLeche.Verify.Inductives.PositivityInv: Unknown identifier `genRun_nodeFrameTie_placed` in ConLeche/Model/Inductives/GenWalkDerRun.lean (`:1456`)
-    ('ConLeche.Model.Inductives.BlockAccSyn', 'ConLeche.Verify.Inductives.PositivityInv'),
+    # ConLeche.Verify.Inductives.BlockAccSyn -> ConLeche.Verify.Inductives.PositivityInv: Unknown identifier `genRun_nodeFrameTie_placed` in ConLeche/Model/Inductives/GenWalkDerRun.lean (`:1456`)
+    ('ConLeche.Verify.Inductives.BlockAccSyn', 'ConLeche.Verify.Inductives.PositivityInv'),
     # knot_induct₂ (agent/fuelfree): `EnvExt.lean`'s statements name `pureFns` (`knot_ext`),
     # `whnfTelescope` and `reducedFormer` through this; the census attributes them elsewhere.
     # Measured by demoting it alone (unknown identifier `pureFns`,
@@ -1135,6 +1135,32 @@ FALLBACK = {
     # `blockRecCtorTy`, `:330`).
     ('ConLeche.Model.Inductives.GenRecFit1', 'ConLeche.Model.Inductives.GenClsSem'),
     ('ConLeche.Model.Inductives.GenRecFit1', 'ConLeche.Model.Inductives.GenRecFitBase'),
+    # task #646 (the root walk's syntax moved to `Verify`: `BlockAccSyn`, `CrestRes`, `WalkTele`;
+    # `RootRun`/`rootRunS_of` into `BlockAccSyn`): the model then read these edges as demotable.
+    # MEASURED by demoting them (unknown identifier, per edge): `Rules.Red`, `NestCtx`
+    # (`WalkTele.lean`); `piBody`, `Env` (`CrestRes.lean`); `Model.rootCtx`, `WalkTele`
+    # (`BlockSpec.lean`); `NodupNames` (`StreamConsts.lean`); `CloseOk` (`GenRecTyping`);
+    # `genSlotOf` (`GenFrame`); `SetTheory` (`GenRecPins`); `genRun_motive`, `genTypeRows`
+    # (`GenRecFit`, two imports down); `checkSound` (`GenWidthRun`, from `GenFitWire`);
+    # `Rules.Frame.app`, `evalTele_closeTelescope_prefix` (`GenExtraRun`, from `GenRuleWdRun`);
+    # `GenLvAt` (`GenRuleRowsRun`); `GenRecRun.ctor_decl` (`GenDeclRun`, from `GenRunRowsMF`).
+    ('ConLeche.Verify.Inductives.WalkTele', 'ConLeche.Rules.Rel'),
+    ('ConLeche.Verify.Inductives.WalkTele', 'ConLeche.Verify.Inductives.PosDeriv'),
+    ('ConLeche.Verify.Inductives.CrestRes', 'ConLeche.Semantics.EvalTele'),
+    ('ConLeche.Verify.Inductives.CrestRes', 'ConLeche.Verify.Inductives.BlockAccSyn'),
+    ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.BlockAccSyn'),
+    ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.WalkTele'),
+    ('ConLeche.Model.StreamConsts', 'ConLeche.Verify.Cached.BridgeC'),
+    ('ConLeche.Model.Inductives.GenRecTyping', 'ConLeche.Model.Inductives.GenRecFinal'),
+    ('ConLeche.Model.Inductives.GenFrame', 'ConLeche.Model.Inductives.GenClsRhs'),
+    ('ConLeche.Model.Inductives.GenRecPins', 'ConLeche.Model.Inductives.GenRecRules'),
+    ('ConLeche.Model.Inductives.GenRecRules', 'ConLeche.Model.Inductives.GenRecPreRun'),
+    ('ConLeche.Model.Inductives.GenRecRules', 'ConLeche.Model.Inductives.GenTypeRows'),
+    ('ConLeche.Model.Inductives.GenFitWire', 'ConLeche.Model.Inductives.GenExtraRun'),
+    ('ConLeche.Model.Inductives.GenRuleWdRun', 'ConLeche.Model.Capstone'),
+    ('ConLeche.Model.Inductives.GenRuleWdRun', 'ConLeche.Model.Inductives.GenRuleCallRun'),
+    ('ConLeche.Model.Inductives.GenRuleRowsRun', 'ConLeche.Model.Inductives.GenLevelRow'),
+    ('ConLeche.Model.Inductives.GenRunRowsMF', 'ConLeche.Verify.Inductives.GenRunFacts'),
 }
 
 # `whitepaper/` (task #324) is its own lake library — the paper's Lean

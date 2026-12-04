@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Model.Capstone
 public import ConLeche.Model.Cover
+import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.BridgeWfImp

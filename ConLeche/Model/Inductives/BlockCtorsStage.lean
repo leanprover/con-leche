@@ -2,10 +2,10 @@ module
 
 public import ConLeche.Model.Inductives.BlockTables
 public import ConLeche.Model.Inductives.BlockGaps
+import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Model.Inductives.ContCover
 public import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Model.Inductives.BlockEvalKit
-import ConLeche.Verify.BridgeWfImp
 import ConLeche.Verify.Inductives.BlockInv
 
 public section
@@ -38,33 +38,6 @@ section Ctors
 variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
   {nfs : List (List Expr)} {pos : ConLeche.NestState} {isorts : List (List Level)}
-
-omit [SetTheory V] in
-/-- **What the run gives of the member constructors' syntax** (`RootRun`), at the formers'
-environment. -/
-theorem rootRunS_of (hwf₁ : ConLeche.EnvWF env₁)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
-    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos) :
-    RootRun env₁ p₁ kinds nfs pos := by
-  obtain ⟨hm, -, hlpsEq, -, -, -⟩ := blockInds_keeps hInd
-  have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
-  have hmem : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
-    intro ms hms
-    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
-    exact ⟨c, hc, Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))⟩
-  refine ⟨hwf₁, hPos, fun ms hms => ?_, fun ms hms => ?_, fun c hc j hj => ?_, fun c hc j hj => ?_,
-    fun c hc j hj => ?_⟩
-  · obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact (blockFormer_facts hInd hAt hlps hc).2.1
-  · obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact (blockFormer_facts hInd hAt hlps hc).2.2.1
-  · exact (ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1).1
-  · exact (ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1).2.2.2
-  · rw [hlpsEq]; exact hClps _ (hallC ▸ blkCtor_mem_allCtors hc hj)
 
 omit [SetTheory V] in
 /-- **The constructors' crest facts** (`blockCtors_model`'s `hcrest`), from the run. -/

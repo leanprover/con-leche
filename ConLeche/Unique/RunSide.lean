@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Unique.RunSig
+import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Unique.IotaRun
 import ConLeche.Unique.Input
 import ConLeche.Unique.Run

@@ -252,21 +252,29 @@ section Steps
 
 variable {M : Name → List Nat → V} {φ : Name → Nat}
 
-/-- **The whnf step**: the reduct is framed, adds no leaf, and at every frame of the subject is
-a graded type of the same value (a type is never the point). -/
-theorem whnf_stepS {env : Env} (hred : RedSound M φ env) {dep : Nat} {e wt : Expr}
-    (hw : (pureOps .verified).whnf env dep e = .ok wt) (hfr : Frame dep e)
+/-- **A reduction step** (`Rules.Red`): the reduct is framed, adds no leaf, and at every frame
+of the subject is a graded type of the same value (a type is never the point). -/
+theorem red_stepS {env : Env} (hred : RedSound M φ env) {dep : Nat} {e wt : Expr}
+    (hr : ConLeche.Rules.Red env dep e wt) (hfr : Frame dep e)
     {P : (Nat → V) → Prop} (hP : FrameDom M φ P e) :
     Frame dep wt ∧ LeavesSub wt e ∧ FrameDom M φ P wt ∧
       ∀ σ, P σ → evalF M φ e σ = evalF M φ wt σ := by
-  have hw' : ConLeche.whnf .verified false env dep e = .ok wt := hw
-  obtain ⟨hfw, hsub, hs⟩ := hred (ConLeche.Rules.whnf_bridge hw') hfr
+  obtain ⟨hfw, hsub, hs⟩ := hred hr hfr
   have h : ∀ σ, P σ → WellDenoted M φ σ ρ₀ wt ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ wt :=
     fun σ hσ => hs σ (hP σ hσ).1 (hP σ hσ).2.1 (hP σ hσ).2.2.ne_pt
   refine ⟨hfw, hsub, fun σ hσ => ⟨(hP σ hσ).1.of_subset hsub, (h σ hσ).1, ?_⟩,
     fun σ hσ => (h σ hσ).2⟩
   rw [← (h σ hσ).2]
   exact (hP σ hσ).2.2
+
+/-- The whnf step (`red_stepS` at the whnf's reduction, `whnf_bridge`). -/
+theorem whnf_stepS {env : Env} (hred : RedSound M φ env) {dep : Nat} {e wt : Expr}
+    (hw : (pureOps .verified).whnf env dep e = .ok wt) (hfr : Frame dep e)
+    {P : (Nat → V) → Prop} (hP : FrameDom M φ P e) :
+    Frame dep wt ∧ LeavesSub wt e ∧ FrameDom M φ P wt ∧
+      ∀ σ, P σ → evalF M φ e σ = evalF M φ wt σ :=
+  red_stepS hred (ConLeche.Rules.whnf_bridge (show ConLeche.whnf .verified false env dep e = .ok wt from hw))
+    hfr hP
 
 /-- **Opening a Π's body at level `dep`**: the frames under the binder are the body's, and the
 domain's frames are the Π's. -/

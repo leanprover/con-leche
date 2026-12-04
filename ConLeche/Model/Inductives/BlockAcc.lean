@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.BlockAccSyn
+public import ConLeche.Verify.Inductives.BlockAccSyn
 public import ConLeche.Model.Inductives.BlockRun
 public import ConLeche.Model.Inductives.ContAcc
 public import ConLeche.Model.Capstone
@@ -414,22 +414,6 @@ structure RootReads (M₁ : Name → List Nat → V) (p : BlockShape) (env₁ : 
     underTeleF (fun l => evalF M₁ ψ (openDomE (rootCrest p env₁ c j) (d.nP + d.k) l))
       (d.nP + d.k) 0 m (liftRel d.nP d.k ps [] (d.toLfp.accRel ψ ps)) σ σ₀ →
     SmallAt (d.w ψ) (evalF M₁ ψ (openDomE (rootCrest p env₁ c j) (d.nP + d.k) m) σ)
-
-/-- **What the run gives of a block's member constructors** (the syntactic premises of the
-accessibility): the stage's run at a well-formed environment, the formers and the constructors'
-stored types closed, the constructors at the block's level parameters. -/
-structure RootRun (env₁ : Env) (p : BlockShape) (kinds : List (List (List NestFieldKind)))
-    (nfs : List (List Expr)) (pos : ConLeche.NestState) : Prop where
-  wf : ConLeche.EnvWF env₁
-  run : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p kinds nfs pos
-  formerFvar : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false
-  formerBVar : ∀ ms ∈ p.members, ms.cvT.type.looseBVarsBounded 0 = true
-  ctorFvar : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-    (blkCtor p c j).1.type.hasFvar = false
-  ctorBVar : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-    (blkCtor p c j).1.type.looseBVarsBounded 0 = true
-  ctorLps : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-    (blkCtor p c j).1.levelParams = p.lps
 
 theorem rootCtx_names_length (p : BlockShape) (env : Env) :
     (rootCtx p env).names.length = p.k := by

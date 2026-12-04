@@ -2,13 +2,16 @@ module
 
 public import ConLeche.Verify.Inductives.PositivityInv
 public import ConLeche.Verify.Inductives.PosDerivInv
-public import ConLeche.Verify.Inductives.DirectInv
+import ConLeche.Verify.Inductives.DirectInv
 public import ConLeche.Verify.Inductives.BlockIx
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.ReplaceApps
 public import ConLeche.Verify.IndFrame
 public import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.Inductives.BlockRunView
+public import ConLeche.Verify.Inductives.BlockInv
+import ConLeche.Verify.BridgeWfImp
 
 public section
 
@@ -523,5 +526,51 @@ theorem rootCrest_frame {env : Env} {p : BlockShape}
       · exact hb
       · obtain ⟨a', ha', hl''⟩ := hlv l hl'
         exact hkeyF a' ha' l hl''
+
+/-! ## The run's root premises -/
+
+/-- **What the run gives of a block's member constructors** (the syntactic premises of the
+accessibility): the stage's run at a well-formed environment, the formers and the constructors'
+stored types closed, the constructors at the block's level parameters. -/
+structure RootRun (env₁ : Env) (p : BlockShape) (kinds : List (List (List NestFieldKind)))
+    (nfs : List (List Expr)) (pos : ConLeche.NestState) : Prop where
+  wf : ConLeche.EnvWF env₁
+  run : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p kinds nfs pos
+  formerFvar : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false
+  formerBVar : ∀ ms ∈ p.members, ms.cvT.type.looseBVarsBounded 0 = true
+  ctorFvar : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+    (blkCtor p c j).1.type.hasFvar = false
+  ctorBVar : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+    (blkCtor p c j).1.type.looseBVarsBounded 0 = true
+  ctorLps : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
+    (blkCtor p c j).1.levelParams = p.lps
+
+/-- **What the run gives of the member constructors' syntax** (`RootRun`), at the formers'
+environment. -/
+theorem rootRunS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
+    {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
+    {nfs : List (List Expr)} {pos : ConLeche.NestState} (hwf₁ : ConLeche.EnvWF env₁)
+    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
+    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
+    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
+    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
+    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
+    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos) :
+    RootRun env₁ p₁ kinds nfs pos := by
+  obtain ⟨hm, -, hlpsEq, -, -, -⟩ := blockInds_keeps hInd
+  have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
+  have hmem : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
+    intro ms hms
+    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
+    exact ⟨c, hc, Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))⟩
+  refine ⟨hwf₁, hPos, fun ms hms => ?_, fun ms hms => ?_, fun c hc j hj => ?_, fun c hc j hj => ?_,
+    fun c hc j hj => ?_⟩
+  · obtain ⟨c, hc, rfl⟩ := hmem ms hms
+    exact (blockFormer_facts hInd hAt hlps hc).2.1
+  · obtain ⟨c, hc, rfl⟩ := hmem ms hms
+    exact (blockFormer_facts hInd hAt hlps hc).2.2.1
+  · exact (ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1).1
+  · exact (ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1).2.2.2
+  · rw [hlpsEq]; exact hClps _ (hallC ▸ blkCtor_mem_allCtors hc hj)
 
 end ConLeche.Model

@@ -1,13 +1,12 @@
 module
 
 public import ConLeche.Model.Inductives.NodeMonoTyRun
+import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.Inductives.PosKeyLeaves
 import ConLeche.Model.Inductives.GenNodeFamFit
 import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.Inductives.ContKey
-import ConLeche.Model.Inductives.GenWalkSynRun
-import ConLeche.Model.Env.CanonCrest
 import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.EnvExt

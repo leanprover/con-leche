@@ -1,5 +1,6 @@
 module
 
+import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Model.Inductives.BlockLfpOk
 import ConLeche.Model.Inductives.BlockRun
 import ConLeche.Model.Inductives.PosDerivAcc
@@ -757,6 +758,19 @@ theorem canonCrest_shape {names lps : List Name} (hnd : names.Nodup) {c : Nat}
 
 /-! ## The crest's opened domains are the datum's fields -/
 
+/-- **The canonical crest's fields at holes `hs` are the flat telescope of the walk's crest's
+opened domains** read at the constructor frames, in one model. -/
+theorem crest_teleEq_openDom {M : Name → List Nat → V} {nP k n : Nat} {A crest : Expr}
+    (hst : (A.stripPis n).isSome = true) (hE : Expr.ErasedEq crest A)
+    (hw : Expr.WScoped (nP + k) crest) (ψ : Name → Nat) {ps hs : List V} (hp : ps.length = nP)
+    (hh : hs.length = k) :
+    TeleEq (evalTele M ψ (crestVal ps hs) n ρ₀ A)
+      (teleOfDom (fun l pre hs => evalF M ψ (openDomE crest (nP + k) l)
+          (blockFrame nP k ps hs pre)) hs 0 n []) := by
+  rw [crestVal_eq_blockFrame hp hh, ← evalTele_erasedEq _ _ _ _ hE]
+  exact teleEq_openDomE nP k ps hs crest _ crest [] (fun _ => by simp) (by simpa using
+    hw.fvarsBelow) (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
+
 /-- **The datum's fields at holes `hs` are the flat telescope of the walk's crest's opened
 domains** read at the constructor frames (the `hT` of `LfpDatum.fitAcc_of_teleAccF`). -/
 theorem fields_teleEq_openDom {env env₁ : Env} {m : EnvModel V env} {m₁ : EnvModel V env₁}
@@ -772,10 +786,8 @@ theorem fields_teleEq_openDom {env env₁ : Env} {m : EnvModel V env} {m₁ : En
           (blockFrame p.nP p.k ps hs pre)) hs 0 (blkCtor p c j).2 []) := by
   have hcr : blkCrest p c j = A := by simp [blkCrest, hA]
   show TeleEq (evalTele m.M ψ (crestVal ps hs) (blkCtor p c j).2 ρ₀ (blkCrest p c j)) _
-  rw [hcr, evalTele_congr_off hag₁ _ _ hres hocc, crestVal_eq_blockFrame hp hh,
-    ← evalTele_erasedEq _ _ _ _ hE]
-  exact teleEq_openDomE p.nP p.k ps hs crest _ crest [] (fun _ => by simp) (by simpa using
-    hw.fvarsBelow) (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
+  rw [hcr, evalTele_congr_off hag₁ _ _ hres hocc]
+  exact crest_teleEq_openDom hst hE hw ψ hp hh
 
 /-! ## The crest's body under fitting fields -/
 

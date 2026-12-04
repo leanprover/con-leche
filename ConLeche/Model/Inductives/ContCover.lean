@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.ContAcc
 public import ConLeche.Model.Cover
-public import ConLeche.Model.Inductives.BlockAccSyn
+public import ConLeche.Verify.Inductives.BlockAccSyn
 import ConLeche.Verify.Inductives.NestContInv
 
 public section

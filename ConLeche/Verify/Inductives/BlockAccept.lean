@@ -15,6 +15,10 @@ import ConLeche.Verify.Cached.PureRun
 public import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.PositivityInv
+import ConLeche.Verify.Inductives.RootTyN
+import ConLeche.Verify.Inductives.CrestRes
+import ConLeche.Verify.EnvExt
+import ConLeche.Verify.EnvWF
 
 public section
 
@@ -224,6 +228,87 @@ theorem RunView.installed (v : RunView env block p₀ env₂) (R : v.GenRun) :
     env₂ = (v.spec R).installed env v.Q := by
   rw [BlockSpec.installed, v.spec_envC R]; exact v.hfin
 
+/-- **Constructor `j` of member `i`, walked** (`SpecWF.walked`), from the positivity stage's
+derivation (`checkBlockPositivity_derivS`, read by `posD_walk` and the bridges) and the class's
+table (`RunView.tyN_root`). -/
+theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : Verify.StoredFacts env)
+    (hg : ClassGenScoped R.g) (i j : Nat) (ms : MemberShape) (ct : ConstantVal × Nat)
+    (hms : v.p₁.members[i]? = some ms) (hct : ms.ctors[j]? = some ct) :
+    ∃ nds cur, CtorWalk v.env₁ v.p₁ i j ct nds cur ∧
+      ∀ t x, (R.g.cls.getD t default).member = some i → (R.g.ctors.getD t [])[j]? = some x →
+        x.tyN = (closeTelescope nds (v.p₁.nP + v.p₁.k) cur).replaceFVars
+          (nestHoleImg (Model.rootCtx v.p₁ v.env₁) []) := by
+  have hS₁ := v.storedFacts₁ hS
+  have hrun := Model.rootRunS_of hS₁.wf v.hInd v.hAt v.hlps v.hClps v.hCtors v.hPos
+  obtain ⟨hro, hho, hall, -⟩ := Model.checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
+    hrun.ctorFvar hrun.ctorLps
+  have hi : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hms).1
+  have hbm : blkMem v.p₁ i = ms := blkMem_of_getElem? hms
+  have hj : j < (blkMem v.p₁ i).ctors.length := by
+    rw [hbm]; exact (List.getElem?_eq_some_iff.mp hct).1
+  have hbc : blkCtor v.p₁ i j = ct := by
+    unfold blkCtor; rw [hbm, List.getD_eq_getElem?_getD, hct]; rfl
+  obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, -⟩, ⟨ty, u, hinf, hsort⟩, -⟩ :=
+    hall i hi j hj
+  have hhi := Model.rootCtx_hiAt v.p₁ v.env₁
+  rw [hhi] at htele htyN hinf hsort
+  have hx₁ : Verify.EnvExt v.env₁ v.env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS₁⟩
+  have hwr : ∀ d e w, (pureOps .verified).whnf v.env₁ d e = .ok w →
+      e.constsResolve v.env₁ = true → w.constsResolve v.env₁ = true :=
+    fun d e w hw he => ((Verify.knot_ext .verified hx₁ false).whnf d he).2 w hw
+  have hW := posD_walk hwr htele
+  simp only [Nat.add_zero] at hW
+  -- the crest resolves
+  obtain ⟨hm, -, -, -, -, he⟩ := blockInds_keeps v.hInd
+  have henv₁ : ∀ n, (env.find? n).isSome = true → (v.env₁.find? n).isSome = true := by
+    intro n hn
+    rw [he, Semantics.consBlockInds_find?_of_ne fun cv hcv hcn => ?_]
+    · exact hn
+    obtain ⟨ms', hms', rfl⟩ := List.mem_map.mp hcv
+    have hfr := Semantics.checkBlockInds_fresh v.hInd ms'.cvT (List.mem_map_of_mem hms')
+    rw [(v.hAt ms' hms').name, hcn] at hfr
+    rw [hfr] at hn; exact nomatch hn
+  have hTres : ∀ ms ∈ v.p₁.members, ms.cvT.type.constsResolve v.env₁ = true := by
+    intro ms hms
+    obtain ⟨c', hc', rfl⟩ := List.getElem_of_mem hms
+    have hb : blkMem v.p₁ c' = v.p₁.members[c'] :=
+      Option.some.inj ((blkMem_getElem? hc').symm.trans (List.getElem?_eq_getElem hc'))
+    rw [← hb]
+    exact Expr.constsResolve_of_find henv₁ (blockFormer_facts v.hInd v.hAt v.hlps hc').1
+  have hCres : (blkCtor v.p₁ i j).1.type.constsResolve v.env₁ = true := by
+    obtain ⟨hcc, -⟩ := ctorRun_at v.hCtors hi hj
+    obtain ⟨-, -, -, -, -, -, -, hr, -⟩ := checkConstantVal_inv hcc
+    exact hr
+  have hcres := Model.rootCrest_res (by omega) hTres hCres hro hho hcr
+  refine ⟨nds, cur, ⟨hho, hbc ▸ hcr,
+    ⟨ty, u, Rules.inferTypeCore_bridge hinf, Rules.whnf_bridge (ensureSortCore_inv hsort)⟩,
+    hbc ▸ hW.1, hW.2 hcres⟩, fun t x hmt hx => ?_⟩
+  -- the class's walked telescope
+  have hmt' : (R.stage.Ms.getD t default).member = some i := hmt
+  obtain ⟨ms', hms', hcls, -⟩ := genRun_memberMajor R hg t i hmt'
+  obtain rfl : ms' = ms := Option.some.inj (hms'.symm.trans hms)
+  have hcct : (R.g.cls.getD t default).ctors = ms'.ctors := by
+    show (R.stage.Ms.getD t default).ctors = _
+    rw [hcls]
+  have hctx : blockNestCtx (m := CheckM) v.p₁ v.env₁.find? = .ok (R.ctx, R.holes) := by
+    rw [show v.env₁.find? = (mkFEnv v.env₁).find? from (funext (mkFEnv_find? v.env₁)).symm]
+    exact R.hctx
+  have hctxEq : R.ctx = Model.rootCtx v.p₁ v.env₁ := by
+    obtain ⟨cvTa0, fvsP, rest, hcv, hop, hc, -⟩ := blockNestCtx_inv hctx
+    have h0 : (blkMem v.p₁ 0).cvT = cvTa0 := by
+      unfold BlockShape.formers at hcv
+      rw [List.head?_map] at hcv
+      cases hm0 : v.p₁.members with
+      | nil => rw [hm0] at hcv; simp at hcv
+      | cons m0 ms0 =>
+        rw [hm0] at hcv
+        simp only [List.head?_cons, Option.map_some, Option.some.injEq] at hcv
+        simp [blkMem, hm0, hcv]
+    rw [hc]
+    unfold Model.rootCtx Model.rootFvs Model.rootOpen
+    rw [h0, hop]; rfl
+  rw [v.tyN_root R hx hcct hms, htyN, ← hctxEq]
+
 /-- **The acceptance theorem**: the spec of an accepted block's run is well formed (given the
 pre-block environment's stored facts, the fold's invariant). -/
 theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : Verify.StoredFacts env) :
@@ -370,7 +455,9 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
         rw [← hn]; exact Cached.genRecCheck_out_unreserved v.hRec o ho
       outResolves := fun o ho rhs hrhs => by
         rw [v.spec_envR R]
-        exact (((Cached.genRecCheck_outFacts v.hRec v.hpl v.hMs).1 o ho).2.2.2.2 rhs hrhs).2.2.1 }
+        exact (((Cached.genRecCheck_outFacts v.hRec v.hpl v.hMs).1 o ho).2.2.2.2 rhs hrhs).2.2.1
+      walked := fun i j ms ct hms hct => by
+        rw [hE]; exact v.walked R hS hg i j ms ct hms hct }
   · intro c ms hms
     change v.p₁.members[c]? = some ms at hms
     have hc : c < v.p₁.k := (List.getElem?_eq_some_iff.mp hms).1

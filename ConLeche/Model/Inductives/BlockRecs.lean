@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.BlockCtorsStage
 public import ConLeche.Model.Inductives.GenRecStageRun
 public import ConLeche.Semantics.Inductives.DeclBlock
+import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Verify.EnvExt.Reads
 import ConLeche.Verify.EnvBound
 import ConLeche.Verify.EnvGuards

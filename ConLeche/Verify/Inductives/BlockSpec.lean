@@ -8,6 +8,8 @@ import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.CheckerF
 public import ConLeche.Verify.Inductives.BlockIx
 public import ConLeche.Verify.Inductives.GenRecCons
+public import ConLeche.Verify.Inductives.BlockAccSyn
+public import ConLeche.Verify.Inductives.WalkTele
 
 public section
 
@@ -167,6 +169,21 @@ structure StreamRecOk (env : Env) (rc : RecShape) (o : ConstantVal × TargetMajo
     r.ctor = c.1.name ∧ r.nfields = c.2 ∧ (r.rhs.stripLams (rc.rP + r.nfields)).isSome = true ∧
     RuleOk env o.1.levelParams r.rhs gr
 
+/-- **Constructor `j` of member `i`, walked** (the positivity walk's facts, declaratively): the
+member holes and the constructor's crest exist (its type, the parameters at the canonical
+variables, every member application at its hole: `Model.rootCrest`); the crest is a type at the
+holes' depth; its `ct.2` fields walk to `nds` with rest `cur` (`WalkTele`), the outputs
+resolving. -/
+structure CtorWalk (env₁ : Env) (p : BlockShape) (i j : Nat) (ct : ConstantVal × Nat)
+    (nds : List Expr) (cur : Expr) : Prop where
+  holes : nestHoles (Model.rootCtx p env₁) = some (Model.rootHoles p env₁)
+  crest : nestCrest p.memberNames (p.lps.map .param) (Model.rootFvs p) (Model.rootHoles p env₁)
+    ct.1.type = some (Model.rootCrest p env₁ i j)
+  isType : ∃ ty u, Rules.Infer env₁ .full (p.nP + p.k) (Model.rootCrest p env₁ i j) ty ∧
+    Rules.Red env₁ (p.nP + p.k) ty (.sort u)
+  walk : WalkTele env₁ (p.nP + p.k) ct.2 (Model.rootCrest p env₁ i j) nds cur
+  resolves : ∀ nd ∈ nds, nd.constsResolve env₁ = true
+
 /-- **What the run establishes about an accepted block**, stated once (see the module
 docstring; DESIGN task #646 lists the fields still to come). -/
 structure SpecWF (env : Env) (s : BlockSpec) : Prop where
@@ -303,6 +320,15 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   recLps : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = ConLeche.recLps s.p
   recUnres : ∀ rc ∈ s.p.recs, reservedRecName rc.cvR.name = false
   outResolves : ∀ o ∈ s.out, ∀ rhs ∈ o.2.2, rhs.constsResolve (s.envR env) = true
+  /-- constructor `j` of member `i` is walked (`CtorWalk`), and a class of member `i` reads, as
+  constructor `j`'s walked telescope, the walk's outputs closed over the rest, the member holes
+  read back as the members at the parameters -/
+  walked : ∀ (i j : Nat) (ms : MemberShape) (ct : ConstantVal × Nat),
+    s.p.members[i]? = some ms → ms.ctors[j]? = some ct →
+    ∃ nds cur, CtorWalk (s.env₁ env) s.p i j ct nds cur ∧
+      ∀ t x, (s.g.cls.getD t default).member = some i → (s.g.ctors.getD t [])[j]? = some x →
+        x.tyN = (closeTelescope nds (s.p.nP + s.p.k) cur).replaceFVars
+          (nestHoleImg (Model.rootCtx s.p (s.env₁ env)) [])
 
 /-! ## Consequences -/
 

@@ -6,6 +6,7 @@ import ConLeche.Verify.Inductives.GenRecRun
 import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Inductives.PositivityInv
+import ConLeche.Verify.EnvBound
 
 public section
 
@@ -16,8 +17,8 @@ public section
 class's table under the constructor's name.  The constructors' names are fresh in `env₁`, so no
 container frame records one (`RootHead.lean`), and the entry is the root frame's: the root walk's
 normal form `v.nfs[i][j]` of the class's member `i`, read back (`RunView.tyN_root`).  The fact is
-stated over the positivity walk's output; a declarative relation between `tyN` and the
-constructor's declared type is not stated yet.
+stated over the positivity walk's output; the acceptance proof (`RunView.walked`) reads it into
+the spec's declarative form (`SpecWF.walked`: the outputs a `WalkTele` of the crest).
 -/
 
 namespace ConLeche
@@ -79,58 +80,63 @@ theorem getD_map_snd {α β : Type} [Inhabited α] [Inhabited β] (L : List (Lis
 /-- **Constructor `x` of class `t`: its walked telescope is an entry of the final table** under
 the constructor's name (`classCtorOf`'s datum). -/
 theorem RunView.tyN_entry (v : RunView env block p₀ env₂)
-    (R : GenStageRun .verified
-      (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
+    (R : GenRecRun .verified (mkFEnv v.env₁) v.env₁
+      (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁ (blockNestedBit v.p₁ v.kinds)
+      v.pos block v.out)
     {t j : Nat} {x : ClassCtor} (hx : (R.g.ctors.getD t [])[j]? = some x) :
-    ∃ ctor e0, (R.g.cls.getD t default).ctors[j]? = some ctor ∧ e0 ∈ v.st.ctorNfs.toList ∧
+    ∃ ctor e0, (R.g.cls.getD t default).ctors[j]? = some ctor ∧ e0 ∈ R.st.ctorNfs.toList ∧
       e0.ctor = ctor.1.name ∧ x.tyN = e0.ty := by
-  obtain ⟨hlx, hallx⟩ := classesCtors_run R.hctors
-  have htl : t < R.Ms.length := by
+  obtain ⟨hlx, hallx⟩ := classesCtors_run R.stage.hctors
+  have htl : t < R.stage.Ms.length := by
     refine Nat.lt_of_not_ge fun hge => ?_
     have : (R.g.ctors.getD t []) = [] := by
-      show (R.ctors.getD t []) = []
+      show (R.stage.ctors.getD t []) = []
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
     rw [this] at hx; simp at hx
-  obtain ⟨xs, hxs, hcs⟩ := hallx t (R.Ms[t]) (List.getElem?_eq_getElem htl)
+  obtain ⟨xs, hxs, hcs⟩ := hallx t (R.stage.Ms[t]) (List.getElem?_eq_getElem htl)
   obtain ⟨hlc, hallc⟩ := classCtorsOf_run hcs
   have hxs' : R.g.ctors.getD t [] = xs := by
-    show R.ctors.getD t [] = xs; rw [List.getD_eq_getElem?_getD, hxs]; rfl
+    show R.stage.ctors.getD t [] = xs; rw [List.getD_eq_getElem?_getD, hxs]; rfl
   rw [hxs'] at hx
-  have hjc : j < (R.Ms[t]).ctors.length := by
+  have hjc : j < (R.stage.Ms[t]).ctors.length := by
     have := (List.getElem?_eq_some_iff.mp hx).1
     rw [hlc] at this; exact this
   obtain ⟨x', hx', ⟨CR⟩⟩ := hallc j _ (List.getElem?_eq_getElem hjc)
   obtain rfl : x' = x := Option.some.inj (hx'.symm.trans hx)
-  have hgc : R.g.cls.getD t default = R.Ms[t] := by
-    show R.Ms.getD t default = _; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem htl]; rfl
+  have hgc : R.g.cls.getD t default = R.stage.Ms[t] := by
+    show R.stage.Ms.getD t default = _; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem htl]; rfl
   have hE : CR.e0 ∈ CR.E := List.mem_of_getElem? (List.head?_eq_getElem?.symm.trans CR.he0)
   rw [CR.hE] at hE
   simp only [Nat.zero_add] at hE
   obtain ⟨hmem, hname⟩ := List.mem_filter.mp hE
   -- the class's table is a sub-list of the walk's
-  obtain ⟨hlN, hallN⟩ := classesNfs_run R.hMs
-  have htl' : t < v.Ms.length := by omega
+  obtain ⟨hlN, hallN⟩ := classesNfs_run R.stage.hMs
+  have htl' : t < R.Ms₀.length := by omega
   obtain ⟨nfs, hMt, hnfs⟩ := hallN t _ (List.getElem?_eq_getElem htl')
-  have hMs : R.Ms.getD t default = { v.Ms[t] with nfs := nfs } := by
+  have hMs : R.stage.Ms.getD t default = { R.Ms₀[t] with nfs := nfs } := by
     rw [List.getD_eq_getElem?_getD, hMt]; rfl
   rw [hMs] at hmem
-  refine ⟨(R.Ms[t]).ctors[j], CR.e0, by rw [hgc]; exact List.getElem?_eq_getElem hjc,
+  refine ⟨(R.stage.Ms[t]).ctors[j], CR.e0, by rw [hgc]; exact List.getElem?_eq_getElem hjc,
     targetMajorNfs_sub hnfs _ hmem, by simpa using hname, congrArg ClassCtor.tyN CR.hx⟩
 
 /-- **The walk's final table at a block constructor's name is the root frame's entry**: member
 `i`'s constructor `j`, at the root walk's normal form, read back. -/
-theorem RunView.entry_root (v : RunView env block p₀ env₂) {e : NestCtorNf}
-    (he : e ∈ v.st.ctorNfs.toList) (hA : e.ctor ∈ v.p₁.allCtors.map (·.1.name)) :
+theorem RunView.entry_root (v : RunView env block p₀ env₂)
+    (R : GenRecRun .verified (mkFEnv v.env₁) v.env₁
+      (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁ (blockNestedBit v.p₁ v.kinds)
+      v.pos block v.out) {e : NestCtorNf}
+    (he : e ∈ R.st.ctorNfs.toList) (hA : e.ctor ∈ v.p₁.allCtors.map (·.1.name)) :
     ∃ i j x, (v.p₁.memberCtors.getD i [])[j]? = some x ∧ e.ctor = x.1.name ∧
-      e.ty = ((v.nfs.getD i []).getD j default).replaceFVars (nestHoleImg v.ctx []) := by
+      e.ty = ((v.nfs.getD i []).getD j default).replaceFVars (nestHoleImg R.ctx []) := by
+  have hctx : blockNestCtx (m := CheckM) v.p₁ v.env₁.find? = .ok (R.ctx, R.holes) := by
+    rw [show v.env₁.find? = (mkFEnv v.env₁).find? from (funext (mkFEnv_find? v.env₁)).symm]
+    exact R.hctx
   obtain ⟨hkm, -, -, -, -, -⟩ := blockInds_keeps v.hInd
-  have hS : NoStoredCtor v.ctx (· ∈ v.p₁.allCtors.map (·.1.name)) := by
+  have hS : NoStoredCtor R.ctx (· ∈ v.p₁.allCtors.map (·.1.name)) := by
     intro n cv nPc nF T hf hA
     obtain ⟨c, hc, hcn⟩ := List.mem_map.mp hA
-    have hfind : v.ctx.find? = v.env₁.find? := by
-      have := blockNestCtx_inv v.hctx
+    have hfind : R.ctx.find? = v.env₁.find? := by
+      have := blockNestCtx_inv hctx
       obtain ⟨_, _, _, _, _, h, -⟩ := this
       rw [h]; rfl
     rw [hfind] at hf
@@ -143,7 +149,7 @@ theorem RunView.entry_root (v : RunView env block p₀ env₂) {e : NestCtorNf}
     exact nomatch hfr
   obtain ⟨outs, hrun, -, hn⟩ := v.hPos
   unfold checkBlockPositivity at hrun
-  rw [v.hctx] at hrun
+  rw [hctx] at hrun
   simp only [bind, Except.bind] at hrun
   split at hrun
   · simp at hrun
@@ -155,7 +161,7 @@ theorem RunView.entry_root (v : RunView env block p₀ env₂) {e : NestCtorNf}
   · simp at hrun
   simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hrun
   obtain ⟨rfl, rfl⟩ := hrun
-  rcases nestSeeds_grow hS _ _ _ v.hst e he with he | hn'
+  rcases nestSeeds_grow hS _ _ _ R.hst e he with he | hn'
   · rcases nestRoot_new hS _ _ _ _ hr e he hA with he | ⟨i, j, x, hx, hc, ht⟩
     · simp at he
     · refine ⟨i, j, x, hx, hc, ?_⟩
@@ -168,13 +174,12 @@ theorem RunView.entry_root (v : RunView env block p₀ env₂) {e : NestCtorNf}
 constructor `x` (the `j`-th) of a class with member `i`'s constructors reads, as `tyN`, member
 `i`'s constructor `j`'s root normal form, read back. -/
 theorem RunView.tyN_root (v : RunView env block p₀ env₂)
-    (R : GenStageRun .verified
-      (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
+    (R : GenRecRun .verified (mkFEnv v.env₁) v.env₁
+      (mkFEnv (consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁ (blockNestedBit v.p₁ v.kinds)
+      v.pos block v.out)
     {t j i : Nat} {x : ClassCtor} {ms : MemberShape} (hx : (R.g.ctors.getD t [])[j]? = some x)
     (hcctors : (R.g.cls.getD t default).ctors = ms.ctors) (hmsi : v.p₁.members[i]? = some ms) :
-    x.tyN = ((v.nfs.getD i []).getD j default).replaceFVars (nestHoleImg v.ctx []) := by
+    x.tyN = ((v.nfs.getD i []).getD j default).replaceFVars (nestHoleImg R.ctx []) := by
   obtain ⟨ctor, e0, hctor, he0, hn, hty⟩ := v.tyN_entry R hx
   obtain ⟨hkm, -, -, -, -, -⟩ := blockInds_keeps v.hInd
   have hL : (v.p₁.memberCtors.getD i [])[j]? = some ctor := by
@@ -185,7 +190,7 @@ theorem RunView.tyN_root (v : RunView env block p₀ env₂)
     rw [hn]
     refine List.mem_map_of_mem (List.mem_flatten.mpr ⟨ms.ctors, ?_, List.mem_of_getElem? (hcctors ▸ hctor)⟩)
     exact List.mem_map_of_mem (List.mem_of_getElem? hmsi)
-  obtain ⟨i₂, j₂, x, hx, hn₂, hty₂⟩ := v.entry_root he0 hA
+  obtain ⟨i₂, j₂, x, hx, hn₂, hty₂⟩ := v.entry_root R he0 hA
   have hnd : (v.p₁.memberCtors.flatten.map (·.1.name)).Nodup := by
     have := v.hndC
     unfold BlockShape.allCtors at this
