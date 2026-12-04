@@ -520,7 +520,8 @@ theorem _root_.ConLeche.SpecWF.recField (W : ConLeche.SpecWF env s)
     ∃ (bs : List Expr) (w ty : Expr) (t₀ : Nat) (nd : Expr),
       nds[fi]? = some nd ∧ nd = closeTelescope bs (s.p.nP + s.p.k + fi) w ∧
       (s.g.cls.getD t' default).member = some t₀ ∧ w.getAppFn = .fvar (s.p.nP + t₀) ty ∧
-      t₀ < s.p.k ∧ (∀ b ∈ bs, b.looseBVarsBounded 0 = true) ∧ w.looseBVarsBounded 0 = true ∧
+      t₀ < s.p.k ∧ w.getAppArgs.length = s.p.nIdxs.getD t₀ 0 ∧
+      (∀ b ∈ bs, b.looseBVarsBounded 0 = true) ∧ w.looseBVarsBounded 0 = true ∧
       (∀ m b, bs[m]? = some b → ShapePiece (s.env₁ env) s.p.memberNames s.p.lps s.p.nP s.p.k fi
         (fun i => (ctorAt s.g t j).kinds.getD i .ordinary = .ordinary) m b) ∧
       (∀ a ∈ w.getAppArgs, ShapePiece (s.env₁ env) s.p.memberNames s.p.lps s.p.nP s.p.k fi
@@ -542,7 +543,7 @@ theorem _root_.ConLeche.SpecWF.recField (W : ConLeche.SpecWF env s)
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht', Option.getD_some]
     exact hplainB _ (List.getElem_mem ht')
   obtain ⟨t₀, hmt₀, hsh, hpa⟩ := htie fi nd t' tele hnd hkfi hmem'
-  obtain ⟨bs, w, ty, rfl, hfn, hhi, -, hfree, hbsf, hbsc, hwc⟩ := walkRecShape_close hsh
+  obtain ⟨bs, w, ty, rfl, hfn, hhi, hwlen, hfree, hbsf, hbsc, hwc⟩ := walkRecShape_close hsh
   rw [Model.rootCtx_hiAt, Model.rootCtx_nP] at hhi
   rw [Model.rootCtx_nP] at hfn
   have htele : tele = bs.length := by
@@ -690,7 +691,7 @@ theorem _root_.ConLeche.SpecWF.recField (W : ConLeche.SpecWF env s)
       lvlOkE_getAppArgs w (lvlOkE_closeTelescope_body hlvnd) a ha,
       hOk a bs.length (hfree a ha)
         fun l hl hd => (closeTelescope_ment bs _ w).2 (nestOcc_of_mem_getAppArgs ha hl) hd⟩
-  refine ⟨bs, w, ty, t₀, _, hnd, rfl, hmt₀, hfn, by omega, hbsc, hwc, hPb, hPw,
+  refine ⟨bs, w, ty, t₀, _, hnd, rfl, hmt₀, hfn, by omega, by rw [hwlen]; rfl, hbsc, hwc, hPb, hPw,
     by rw [hB]; exact hxl, fun M φ vals hs hvl => ?_⟩
   -- the generator's prefix spine
   have hpsl : ps.length = s.p.nP := hps.trans W.gnP
@@ -754,7 +755,7 @@ theorem _root_.ConLeche.SpecWF.ihRead (W : ConLeche.SpecWF env s)
   have ht' : t' < s.g.cls.length := L.rec_lt ht hj (List.mem_of_getElem? hqr)
   obtain ⟨rhs, hrule⟩ := L.rule t ht j hj
   obtain ⟨-, fvs, res, ws, -, -, -, hop, hws, -⟩ := classGenRule_spec hrule
-  obtain ⟨bs, w, ty, t₀, nd, -, -, -, -, -, -, -, hPb, hPw, hBl, HR⟩ :=
+  obtain ⟨bs, w, ty, t₀, nd, -, -, -, -, -, -, -, -, hPb, hPw, hBl, HR⟩ :=
     W.recField hplainB CW htyN hlen hcur hnds hkind htie hop hws hqr ht' hps
   obtain ⟨hn, hT, his⟩ := genIhd_getElem_ihB hq
   -- the ordinary fields before the field
@@ -824,7 +825,7 @@ theorem _root_.ConLeche.SpecWF.recDom (W : ConLeche.SpecWF env s)
   have ht' : t' < s.g.cls.length := L.rec_lt ht hj (List.mem_of_getElem? hqr)
   obtain ⟨rhs, hrule⟩ := L.rule t ht j hj
   obtain ⟨-, fvs, res, ws, -, -, -, hop, hws, -⟩ := classGenRule_spec hrule
-  obtain ⟨bs, w, ty, t₀, nd, hnd, rfl, hmt₀, hfn, ht₀, hbsc, hwc, hPb, hPw, hBl, HR⟩ :=
+  obtain ⟨bs, w, ty, t₀, nd, hnd, rfl, hmt₀, hfn, ht₀, -, hbsc, hwc, hPb, hPw, hBl, HR⟩ :=
     W.recField hplainB CW htyN hlen hcur hnds hkind htie hop hws hqr ht' hps
   have hps₁ : ps.length = s.p.nP := by rw [hps, W.gnP]
   have hlt : as.length < (ctorAt s.g t j).nF := by rwa [kindsB_length] at hl

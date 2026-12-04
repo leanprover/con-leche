@@ -87,4 +87,63 @@ theorem WalkTele.out (hred : RedSound M φ env) :
       obtain ⟨h1, h2⟩ := hall i nd' (by simpa using hi)
       exact ⟨by rw [show d + (i + 1) = d + 1 + i by omega]; exact h1, fun σ hσ => h2 σ hσ⟩
 
+/-- **A walked domain names only its input's leaves**, besides the variables it opens (at `d` and
+above). -/
+theorem WalkDom.leaves (hred : RedSound M φ env) :
+    ∀ {d : Nat} {e nf : Expr}, WalkDom env d e nf → Frame d e →
+      ∀ l ∈ nf.fvarLeaves, l ∈ e.fvarLeaves ∨ d ≤ l.1 := by
+  intro d e nf h
+  induction h with
+  | red hr => intro hfr l hl; exact .inl ((hred hr hfr).2.1 l hl)
+  | @pi d e a b nb hr hb ihb =>
+    intro hfr l hl
+    obtain ⟨hfw, hsub, -⟩ := hred hr hfr
+    obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
+    simp only [Expr.fvarLeaves, List.mem_append] at hl
+    rcases hl with hl | hl
+    · exact .inl (hsub l (by simp [Expr.fvarLeaves, hl]))
+    rcases ihb (Rules.Frame.open hfa hwb hbb hLb) l (Expr.fvarLeaves_abstract1_sub nb 0 hl) with
+      h | h
+    · rcases Expr.fvarLeaves_instantiate1 b 0 h with h | h
+      · exact .inl (hsub l (by simp [Expr.fvarLeaves, h]))
+      · simp only [Expr.fvarLeaves, List.mem_cons] at h
+        rcases h with rfl | h
+        · exact .inr (Nat.le_refl _)
+        · exact .inl (hsub l (by simp [Expr.fvarLeaves, h]))
+    · exact .inr (by omega)
+
+/-- **A walked telescope's outputs and rest name only its input's leaves**, besides the
+variables it opens (at `d` and above). -/
+theorem WalkTele.leaves (hred : RedSound M φ env) :
+    ∀ {d n : Nat} {e : Expr} {nds : List Expr} {res : Expr}, WalkTele env d n e nds res →
+      Frame d e → (∀ (i : Nat) (nd : Expr), nds[i]? = some nd →
+        ∀ l ∈ nd.fvarLeaves, l ∈ e.fvarLeaves ∨ d ≤ l.1) ∧
+        ∀ l ∈ res.fvarLeaves, l ∈ e.fvarLeaves ∨ d ≤ l.1 := by
+  intro d n e nds res h
+  induction h with
+  | nil => intro _; exact ⟨fun i nd h => (nomatch h), fun l hl => .inl hl⟩
+  | @cons d n a b nd res nds ha hb ihb =>
+    intro hfr
+    obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfr
+    obtain ⟨hn, hr⟩ := ihb (Rules.Frame.open hfa hwb hbb hLb)
+    have lift : ∀ l, l ∈ (b.instantiate1 (.fvar d a)).fvarLeaves ∨ d + 1 ≤ l.1 →
+        l ∈ (Expr.forallE a b).fvarLeaves ∨ d ≤ l.1 := by
+      intro l h
+      rcases h with h | h
+      · rcases Expr.fvarLeaves_instantiate1 b 0 h with h | h
+        · exact .inl (by simp [Expr.fvarLeaves, h])
+        · simp only [Expr.fvarLeaves, List.mem_cons] at h
+          rcases h with rfl | h
+          · exact .inr (Nat.le_refl _)
+          · exact .inl (by simp [Expr.fvarLeaves, h])
+      · exact .inr (by omega)
+    refine ⟨fun i nd' hi l hl => ?_, fun l hl => lift l (hr l hl)⟩
+    cases i with
+    | zero =>
+      obtain rfl := Option.some.inj hi
+      rcases WalkDom.leaves hred ha hfa l hl with h | h
+      · exact .inl (by simp [Expr.fvarLeaves, h])
+      · exact .inr h
+    | succ i => exact lift l (hn i nd' (by simpa using hi) l hl)
+
 end ConLeche.Model

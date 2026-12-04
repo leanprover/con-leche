@@ -129697,3 +129697,54 @@ constructors' membership in their carriers, the eval laws), and dispose of the d
   `Infer.spine_fits` at the `const` head with `Infer.const_eq`).
 * Estimates unchanged: `ix_mem` ≈ 0.3 k, `res_mem` ≈ 0.45–0.6 k, `AnnFit` ≈ 0.4–0.55 k (the
   shared lemmas are done, ~0.2 k of the round-16 0.3 k).
+
+### Task #646, round 18 (2026-12-04): `ix_mem` discharged; stopped at 2.4× its estimate
+
+**Landed** (commit "the callee indices fit their class's index telescope"): `SigTyping.ix_mem`
+for the run's signature is `SpecWF.ixMem` (`Unique/IxMem.lean`, new, ~0.67 k, plus ~60 lines in
+`Model/Inductives/WalkTeleSem.lean`).  `plain_iso_run` no longer takes `hWT : SigTyping …`; it
+takes `hres`, the result indices' fit alone (`SigTyping.res_mem`), and builds `SigTyping` with
+`SpecWF.ixMem` at `B₁`.  `recField` also returns `w.getAppArgs.length = s.p.nIdxs.getD t₀ 0`.
+
+**Why 2.4× (0.3 k estimated).**  The handover's "FvarsOk needs the leaves present only" hid two
+pieces nothing provided:
+* *Which leaves a walked domain has.*  `FvarsOk` quantifies over every leaf, annotations
+  included, and the walk (`WalkDom`/`WalkTele`) had no leaf fact.  New: `WalkDom.leaves`,
+  `WalkTele.leaves` (a walked output names only its input's leaves besides the variables it
+  opens; by the reduction soundness' `LeavesSub`), `fvarLeaves_closeTelescope`.  U4 is stated on
+  `nestOcc`, which does not look into annotations, so "no recursive field is read" needs
+  `leaf_top` (a leaf is a top-level occurrence or inside a top-level leaf's annotation) and an
+  induction over the earlier fields.  Together: `walk_fvarsOk` (generic over `WalkTele`): the
+  opened walked domains up to field `fi` are placed at any valuation placing the crest and the
+  `ord` fields before `fi` in their walked domains, their leaves below the holes' end are the
+  crest's, their later leaves `ord` fields'.
+* *The hole's annotation.*  `Infer.spine_fits` gives the fit in the head variable's
+  annotation's telescope; identifying the annotation as the former's type at the parameter
+  variables goes through the leaves again: `SpecWF.crestHole` (a crest leaf past the parameters
+  is a hole, `instPisWith (rootFvs) former`), reached from the opened body's head via
+  `walk_fvarsOk`'s "below the holes' end, the crest's".
+* `SpecWF.ordFit`: an ordinary field's fill value lies in its walked domain (any model agreeing
+  with the pre-block one): the `OFits` membership by position (`oFits_mem`, `wenc_getD_ord`,
+  `fillW_getD_ord`), `fnOf_read`, and the `ordDom`-style model/frame switch.
+* The assembly (`SpecWF.ixMem`, ~0.2 k): `formersModel`, `ftOf_walked`, `recField`,
+  `shape_switch` to `mF`, `crest_frameDomAt` (crest placed at the fill's frame), `walk_fvarsOk`,
+  `CtorWalk.sorts` at `fi`, `open_of_erasedEq_closeTelescope` + `Infer.openPis` +
+  `openPisAtFvars_sem` (the opened body placed at the position `a`, `evalTele_closeTelescope`
+  for the fit of `a`), `Infer.spine_fits`, `evalTele_instPisWith`, `clsTy_eval`.
+
+**Gates at the commit:** `lake build` 0, `lake test` 0 (warning-free), layering 0, shake 0,
+plain-reach 0, binary-link 0.
+
+**Handover: `res_mem` next, not started.**  Round 16's plan stands (model `Mpt`, formers
+constantly `truthVal True` over their telescopes; fill = the ordinary prefix with `pt` at the
+recursive fields).  Now available and reusable: `SpecWF.ixMem` at `Mpt` (gives `pt ∈` each
+recursive domain of the fill, since `X_Mpt` is `truthVal True` on fitting indices),
+`crest_frameDomAt` (the crest placed), `Rules.openPisAtFvars_sem` (descend `CW.isType`'s
+`Infer` of the crest through all `nF` declared domains at a full fit: the fill fits `ftOf Mpt` by
+`ordDom`/`recDom` at `Mpt` + `TypingSide.fitsS_iff`), `Infer.spine_fits` on the opened rest
+(the crest's rest is headed by the hole, `CW.res.1`/`nestResHead`), `SpecWF.crestHole` for the
+annotation, then the arguments to `resOf` as in `SpecWF.res` (`crestArgs_es`,
+`openRest_args_crest`).  Re-estimates: `res_mem` 0.5–0.7 k (model `Mpt` and its `hF` ≈0.15 k,
+the descent and spine ≈0.25 k, the `resOf` relation ≈0.15 k); `AnnFit` 0.4–0.6 k (its
+`optParam` layer can reuse `crestHole`-style leaf reasoning only if the constant head's type is
+needed — `Infer.const_eq` avoids annotations, so cheaper than `ix_mem`).
