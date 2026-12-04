@@ -129397,3 +129397,72 @@ inversion of the inferred spine; the callee indices likewise from `CtorWalk.sort
    the rest too: `structUsedLater … 0 l` covers the body; an `AccSyn.openPisAtFvars_leaf_free`
    rest clause or a `u4_nestOccAt` variant for `rest`).  Est. 0.4–0.6 k.
 **Then** `ihIs`/`ihTele`, `recDom`, `SigTyping`, `AnnFit` as in round 11's handover (unchanged).
+
+### Task #646, round 13 (2026-12-04): `TypingSide.res` discharged; `hnd` derived
+
+**Landed.**
+* Commit "TypingSide.res from the spec": **`SpecWF.res`** (`Unique/Res.lean`, new) is exactly
+  `TypingSide.res` at `M'` (formers' clauses `hF`, `AgreeOn env m.M M'`), `T = runTSig m.M φ₀ s.g
+  ps`, `φ` agreeing with `φ₀` on `s.p.lps`; hypotheses as `SpecWF.ordDom`'s.  Route: `resOf` is
+  the stored type's result indices `es` under the parameters and fields (`SpecWF.resOf_es`,
+  `Unique/Ctor.lean`, factored out of `ctorMem`, which now uses it); `es` read at `σ₀` are the
+  canonical crest's body arguments read at `crestVal ps (hsOf M φ)` (`crestArgs_es`: the member
+  application at the parameter variables is replaced by its hole — `replaceApps_spine`, the
+  replacement fired because the walked rest is hole-headed (`CtorWalk.res.1`,
+  `openRestE_constHead`) — and `eval_replaceApps` keeps each index); those are the walked rest's
+  (`openRest_args_crest`, factored out of `Model.resIdx_eq_openRest`, which now uses it;
+  `WalkTele.rest_eq : res = openRestE e d n`).  Model switch on the crest's arguments
+  (`SpecWF.agreeOff`; member-free via `crestArgs_nestOcc` from `CtorWalk.res.2`), levels and
+  frames on the rest (`lvlOkE_closeTelescope_body`, `eval_congr_ment`; a recursive field is not
+  named by the rest: `u4_rest`, U4 on the rest).  `ctorTy_crest`'s hole readings are lemmas now
+  (`nestCanonSub_eval`, `nestCanonSub_fvar`); `SpecWF.ftOf_walked` returns its `CtorWalk` at
+  `blkCtor s.p i j` (its `u4`/`lps` conjuncts dropped: they are `CW.u4`/`CW.lps`); `lvlOkE`
+  is exposed.  ~0.45 k lines (estimate 0.4–0.6 k).
+* **`hnd` is a spec fact**: `SpecWF.recLpsNodup` (`Unique/PlainRun.lean`: member 0's stream
+  recursor is checked, `ConstOk.lpsNodup`, at `recLps s.p`); `plain_iso_run` no longer takes
+  `hnd`.
+
+**Findings.**
+* `hreads` IS an acceptance fact, but not a block-check one: `checkDecl` runs `blockReadsOk` on
+  the installed environment after the install (`Kernel/CheckDecl.lean`, the ι reading rule) and
+  rejects otherwise; `RunView` (the block's check) never sees it.  Making it a `SpecWF` field
+  needs a declarative restatement of `recReadsOk` (rules tier), proved at the `checkDecl`
+  level; until then it stays a hypothesis, discharged where the capstone has `acceptDecl`.
+* `Model.agreeOff_of_run` stays: its callers (the Model install proofs, `BlockInstall`,
+  `GenBlockFields`, `BlockGaps`, `BlockCtors`) are run-level and have `NatKinds env₁` but not the
+  members' reservation (`RunView.hresM`), which `strLitStored_of_run` needs; its string part
+  goes through `strLitSupported_of_stored`, a different route, not a copy.  Nothing to delete.
+
+**Handover: `ihIs`/`ihTele`/`recDom` need a new `CtorWalk` fact (located, not started).**
+The `ih` pieces (`ihB` = `ClassGen.ihParts` of `ws[q]`, `ws = targetPiDomsWith fvs tyN`) read the
+recursive field's walked output `nd` (`targetPiDomsWith_close`: `ws[q] = nd.replaceFVars (extendF
+(nestHoleImg …) (nP+k) (fvs.take q))`), and a change of valuation (`evalTele_replaceFVars`, as
+in `SpecWF.fnOf_read`) reads it at `blockFrame ps (hsOf M φ) fs`.  What the spec lacks:
+1. **The recursive output's shape**: `nd` is `WalkRecShape (rootCtx) (nP+k) (nP+k+l) t nd`
+   (Π over hole- and member-free domains, ending in hole `nP + t` applied to hole-free indices;
+   `Verify/Inductives/GenWalkFacts.lean`, `posD_recShape`, from the `PosD` derivation that
+   `RunView.walked` already has as `htele`).
+2. **The kinds' tie**: the generator's kind `.recursive t' tele` (`classFieldsOf`: `tele =
+   w.piBinders.1.length` of the read-back opened domain) has `tele` = the shape's Π count, and
+   class `t'`'s member is the shape's hole `t` (the K.53′ class match — `classNodesAgree`; the
+   model-side reading is `GenWalkSyn`/`genWalkSynS_of`, `Model/Inductives/GenWalkBlkRun.lean`,
+   model-free but in `Model/`: move what `BlockAccept` needs to `Verify/`).
+Then: `openTele` of the opened binders = `evalTele tele` of `ws[q]` (`openTele_openPisAtFvars`),
+the indices by `getAppArgs_openPisAtFvars` (constant head after the read-back), both read on
+`nd` at the block frame; compare the `(M', φ, fs)` and `(m.M, φ₀, fill)` readings as in
+`SpecWF.res`: levels and frames on the whole `nd` (`CW.lps`; U4 for the earlier recursive
+fields, `u4_nestOccAt`), the model switch where `nd` is member-free (shape), the holes only
+through an `evalTele`-domains congruence (the domains are hole-free; the leaf is not).
+`recDom`: `ftOf` at the field is `nd` at the frame (`ftOf_walked`); `eval` of the shape is
+`piTele` of its domains over the hole applied to the indices; the hole is `M'`'s former, `X
+(T.tg …)` its carrier by tie 2.  Est. spec field + acceptance 0.3–0.5 k, the ih reading and
+independence 0.4–0.6 k, `recDom` 0.15 k (above round 11's 0.5–0.8 k: the spec field was not in
+it).
+**`AnnFit`** (not started; located): `Model/IotaReadSem.lean` has `annEq_mem`/`fitsS_annEq` in
+the consumed → annotated direction for an `EnvModel`; `AnnFit` asks the reverse (constructor's
+annotated fields → stream's consumed ones), in `M'`: a reverse `annEq_mem` (`ann2_app`/`ann1_app`
+give the annotation's value `A` where it applies, as `fitsS_lvlEq_rev` in `Unique/Iota.lean`
+reverses `fitsS_lvlEq`), and `WellDenoted` of the constructor's field domains in `M'` at the
+prefix spine (a typing fact: the constructor type's soundness at a model of the installed
+environment agreeing with `M'`).  **`SigTyping`**: unchanged from round 11 (the `{pt}` hole
+valuation; the `Infer` inversion of an application spine not located).

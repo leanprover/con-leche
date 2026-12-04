@@ -15,7 +15,7 @@ public section
 Step 5′(d)–(f): the plain-block theorem `SpecWF.plain_iso_run` with the run's facts discharged
 but for the typing lemma's (`TypingSide` per model, `SigTyping` for the signature: result and
 callee indices fit their classes' index telescopes), the block's spec (`SpecWF`, reading the
-recognised block: `BlockSpec.Of`), the declaration step's `hreads`, `hnd`, the plain-block restriction (`hplainB`) and
+recognised block: `BlockSpec.Of`), the declaration step's `hreads`, the plain-block restriction (`hplainB`) and
 the parameters' fit (`hpf`, the theorem's quantifier domain).  The constructors lie in their carriers (`SpecWF.runRest`, from `SpecWF.ctorMem`); a
 recursive field's class is a class (`runTSig_tg_lt`, from the layout); the carriers lie in the
 block's universe (`SpecWF.carrier_mem`, from the formers' clauses), hence in `univ w` at every
@@ -138,6 +138,16 @@ theorem _root_.ConLeche.SpecWF.runRest {nPd : Nat} (W : ConLeche.SpecWF env s) (
         (fun n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm) _ _ hlpd] at hpf
     exact W.ctorMem hplainB m hoff hcov B.agree hF hC hps hpf' ht (L.lt_slots ht) hj hfs
 
+omit [SetTheory V] in
+/-- **The recursors' level parameters are distinct**: a stream recursor (member 0's) is checked,
+at the recursors' level parameters (`SpecWF.recLps`). -/
+theorem _root_.ConLeche.SpecWF.recLpsNodup (W : ConLeche.SpecWF env s) :
+    (ConLeche.recLps s.p).Nodup := by
+  obtain ⟨rc, hrc, -⟩ := W.recOwn 0 W.hk
+  have h := (W.recChecked rc hrc).lpsNodup
+  rw [W.recLps rc hrc] at h
+  exact ConLeche.nodup_of_nameNodup h
+
 /-- **The plain block's uniqueness theorem, carriers and constructor values the models' own**: the
 signature is `runTSig` read in the pre-block model at the block's level values `φ₀` (elimination
 level `0`), each model's algebra its carriers `rX` and constructor values `cvOf` at `φ₀`. -/
@@ -145,7 +155,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
     (hdp : ConLeche.readBlock nPd block = .ok p₀) (Q : List ConLeche.ProjTable)
     (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hnd : (ConLeche.recLps s.p).Nodup) {lvals : List Nat} (hlv : lvals.length = s.p.lps.length)
+    {lvals : List Nat} (hlv : lvals.length = s.p.lps.length)
     {ps : List V} (hps : ps.length = s.g.nP)
     (hpf : FitsS (evalTele m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) σ₀
       s.p.nP ρ₀ (blkMem s.p 0).cvT.type) ps)
@@ -173,6 +183,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
           (cvOf M₂ (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps)) c i)
         (rX M₁ (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps c i)
         (rX M₂ (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps c i) := by
+  have hnd := W.recLpsNodup
   have lay := W.layout hplainB
     (G := (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps).sig)
     rfl (fun _ _ => rfl) W.recLps
