@@ -192,16 +192,42 @@ clauses there give the extension's model. -/
 
 /-! ## The law transports at a fresh cons -/
 
-/-- **`basis_pinned` at a fresh cons**: the prefix's entries move along the agreement; a
-reserved head brings its own (its pin copy, its link, its value). -/
+/-- **A reserved head's entry** (`basis_pinned`'s clause at the cons): a copy of its pin in a
+form, the stored `Quot` read in that form, its link and its value. -/
+@[expose] def BasisHead (env : Env) (A : List Nat → V) (c₀ : ConstantInfo) : Prop :=
+  ∃ b, ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfoAt b c₀.name) ∧
+    ConLeche.Verify.QuotForm (env.consC c₀) c₀.name b ∧
+    ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀ ∧
+    ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
+      pinnedValAt b c₀.name vals = some x → A vals = x
+
+/-- A head away from the quotient's form-read constants is read in the released form. -/
+theorem BasisHead.released {A : List Nat → V} {c₀ : ConstantInfo}
+    (hnq : ConLeche.Verify.quotFormNames.contains c₀.name = false)
+    (h1 : ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfo c₀.name))
+    (h2 : ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀)
+    (h3 : ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
+      pinnedVal c₀.name vals = some x → A vals = x) :
+    BasisHead env A c₀ :=
+  ⟨false, h1, ConLeche.Verify.QuotForm.of_not_mem hnq, h2, h3⟩
+
+/-- `BasisHead.released`, its three facts in one conjunction (the shape a basis cons builds). -/
+theorem BasisHead.of_pin {A : List Nat → V} {c₀ : ConstantInfo}
+    (h : ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfo c₀.name) ∧
+      ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀ ∧
+      ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
+        pinnedVal c₀.name vals = some x → A vals = x)
+    (hnq : ConLeche.Verify.quotFormNames.contains c₀.name = false := by decide) :
+    BasisHead env A c₀ :=
+  BasisHead.released hnq h.1 h.2.1 h.2.2
+
+/-- **`basis_pinned` at a fresh cons**: the prefix's entries move along the agreement (its
+stored `Quot` stays); a reserved head brings its own (`BasisHead`). -/
 theorem basisPinnedS_cons_fresh {M M' : Name → List Nat → V} {c₀ : ConstantInfo}
     (h : BasisPinned env M) (hrc : ConLeche.RecCtorsStored env)
     (hfresh : env.find? c₀.name = none) (hag : AgreeOn env M M')
     (hhead : ConLeche.reservedBasisNames.contains c₀.name = true →
-      ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfo c₀.name) ∧
-      ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀ ∧
-      ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
-        pinnedVal c₀.name vals = some x → M' c₀.name vals = x) :
+      BasisHead env (M' c₀.name) c₀) :
     BasisPinned (env.consC c₀) M' := by
   intro n ci hf hres
   by_cases hn : c₀.name = n
@@ -210,9 +236,14 @@ theorem basisPinnedS_cons_fresh {M M' : Name → List Nat → V} {c₀ : Constan
     obtain rfl := Option.some.inj hf
     exact hhead hres
   · rw [find?_consC_ne hn] at hf
-    obtain ⟨hcopy, hlink, hval⟩ := h n ci hf hres
+    obtain ⟨b, hcopy, hqf, hlink, hval⟩ := h n ci hf hres
     have hsome : (env.find? n).isSome = true := by rw [hf]; rfl
-    refine ⟨hcopy, ?_, fun vals x hl hp => by rw [← hag n hsome]; exact hval vals x hl hp⟩
+    refine ⟨b, hcopy, fun hq => ?_, ?_, fun vals x hl hp => by
+      rw [← hag n hsome]; exact hval vals x hl hp⟩
+    · obtain ⟨ciQ, hfQ, hcQ⟩ := hqf hq
+      have hneQ : c₀.name ≠ ConLeche.quotName := by
+        intro he; rw [← he, hfresh] at hfQ; exact nomatch hfQ
+      exact ⟨ciQ, by rw [find?_consC_ne hneQ]; exact hfQ, hcQ⟩
     intro cv mI rP isK rules hci rl hrl hpl cvj cnP cnF iT hfc us hus
     rw [ConLeche.Env.find?_cons] at hfc
     obtain ⟨cvj₀, cnP₀, cnF₀, iT₀, hstored⟩ := hrc n cv mI rP isK rules (hci ▸ hf) rl hrl

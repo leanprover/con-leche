@@ -76,19 +76,19 @@ theorem constTy_natRecA {M : Name → List Nat → V} (hN : M natName [] = omega
 /-! ## The pinned values -/
 
 theorem pinnedValS_nat (vals : List Nat) : pinnedVal (V := V) natName vals = some omega := by
-  unfold pinnedVal; rw [ite_eq_left rfl]
+  unfold pinnedVal pinnedValAt; rw [ite_eq_left rfl]
 
 theorem pinnedValS_natZero (vals : List Nat) :
     pinnedVal (V := V) natZeroName vals = some natzero := by
-  unfold pinnedVal; rw [ite_eq_right (by decide), ite_eq_left rfl]
+  unfold pinnedVal pinnedValAt; rw [ite_eq_right (by decide), ite_eq_left rfl]
 
 theorem pinnedValS_natSucc (vals : List Nat) :
     pinnedVal (V := V) natSuccName vals = some (natSuccV V) := by
-  unfold pinnedVal; rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
+  unfold pinnedVal pinnedValAt; rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
 
 theorem pinnedValS_natRec (vals : List Nat) :
     pinnedVal (V := V) (natName.str "rec") vals = some (natRecV V (vals.getD 0 0)) := by
-  unfold pinnedVal
+  unfold pinnedVal pinnedValAt
   rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
     ite_eq_left rfl]
 
@@ -204,7 +204,7 @@ theorem pinCopy_natI : ConLeche.Verify.PinCopy natI (ConLeche.pinnedInfo natI.na
     EnvModel V (env.consC natI) :=
   m.basisCons K natVal hfresh (envWF_natI m.wf) (by decide) (fun _ _ _ h => nomatch h)
     (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-    (fun _ => ⟨pinCopy_natI, by intro _ _ _ _ _ h; simp [natI] at h,
+    (fun _ => BasisHead.of_pin ⟨pinCopy_natI, by intro _ _ _ _ _ h; simp [natI] at h,
       fun vals x _ hp => by
         rw [show natI.name = natName from rfl, pinnedValS_nat] at hp
         exact Option.some.inj hp⟩)
@@ -224,7 +224,7 @@ theorem pinCopy_natI : ConLeche.Verify.PinCopy natI (ConLeche.pinnedInfo natI.na
   have hsN : (env.find? natName).isSome = true := by rw [hN]; rfl
   m.basisCons K natZeroVal hfresh (envWF_natZeroA m.wf hN) (by decide)
     (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [natZeroA] at h,
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [natZeroA] at h,
       fun vals x hl hp => by
         rw [show natZeroA.name = natZeroName from rfl, pinnedValS_natZero] at hp
         obtain rfl : vals = [] := List.eq_nil_of_length_eq_zero hl
@@ -256,7 +256,7 @@ heads become true here. -/
     rw [show natSuccName = natSuccA.name from rfl, MWith_self]; rfl
   m.basisCons K natSuccVal hfresh (envWF_natSuccA m.wf hN) (by decide)
     (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [natSuccA] at h,
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [natSuccA] at h,
       fun vals x hl hp => by
         rw [show natSuccA.name = natSuccName from rfl, pinnedValS_natSucc] at hp
         obtain rfl : vals = [] := List.eq_nil_of_length_eq_zero hl
@@ -295,7 +295,7 @@ fired ι contracts are `natRecRows`. -/
       · rcases List.mem_cons.mp hr' with rfl | hr''
         · exact ⟨_, _, _, _, hS⟩
         · exact nomatch hr'')
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩, by
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, by
         intro cv mI rP isK rules hci
         rw [ConLeche.Semantics.natRecA_eq] at hci
         injection hci with _ _ _ _ h; subst h

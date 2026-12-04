@@ -509,10 +509,16 @@ theorem EnvModel.copyStmtCore (m : EnvModel V env) (h : CopiesEnv env env')
           exact hlaw
       basis_pinned := by
         intro n ci' hf' hres
-        obtain ⟨hcp, hlk, hval⟩ :=
+        obtain ⟨b, hcp, hqf, hlk, hval⟩ :=
           m.laws.basis_pinned n ci' ((h.keep' hk hf' (.inr hres)).symm.trans hf') hres
-        exact ⟨hcp, hlk.mono fun x cvj cnP cnF T hx => (h.keep' hk hx (.inl rfl)).symm.trans hx,
-          hval⟩ }
+        refine ⟨b, hcp, fun hm => ?_,
+          hlk.mono fun x cvj cnP cnF T hx => (h.keep' hk hx (.inl rfl)).symm.trans hx, hval⟩
+        -- a reserved name keeps its constant
+        obtain ⟨ciQ, hQ, hcQ⟩ := hqf hm
+        refine ⟨ciQ, ?_, hcQ⟩
+        rcases h.find quotName with ⟨h1, -⟩ | ⟨c, c₁, -, h2, -⟩
+        · rw [h1] at hQ; exact nomatch hQ
+        · exact (h.keep' hk h2 (.inr (by decide))).trans hQ }
 
 /-- **The invariant across copies of statements**: a model of `env` is one of `env'`, the same
 positional model, and its coverage carries over. -/

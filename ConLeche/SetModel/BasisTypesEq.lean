@@ -23,11 +23,13 @@ The spaces are fixed-arity iterated function spaces, written as nested `piV` (th
 | `Eq.{u}` | `eqVal u` (`λ A a b, eqv a b`) | `eqTyV u` |
 | `Eq.refl.{u}` | `pt` | `eqReflTyV u` |
 | `Eq.rec.{w,u}` | `eqRecVal w u` (the minor premise) | `eqRecTyV w u` |
-| `Quot.{u}` | `quotV u` | `quotTyV u` |
-| `Quot.mk.{u}` | `quotMkV u` | `quotMkTyV u` |
-| `Quot.lift.{u,v}` | `quotLiftV u v` | `quotLiftTyV u v` |
-| `Quot.ind.{u}` | `pt` | `quotIndTyV u` |
-| `Quot.sound.{u}` | `pt` | `quotSoundTyV u` |
+| `Quot.{u}` | `quotV u c` | `quotTyV u c` |
+| `Quot.mk.{u}` | `quotMkV u c` | `quotMkTyV u c` |
+| `Quot.lift.{u,v}` | `quotLiftV u v c` | `quotLiftTyV u v c` |
+| `Quot.ind.{u}` | `pt` | `quotIndTyV u c` |
+| `Quot.sound.{u}` | `pt` | `quotSoundTyV u c` |
+
+`c` is the level the quotient is built at (`qcl`: `u`, or `max 1 u` in the lifted form).
 -/
 
 namespace ConLeche.SetModel
@@ -155,47 +157,50 @@ theorem eqRecRhsS_spineOk {w u : Nat} {A a mot r : V} (hA : A ∈ˢ (univ u : V)
     have h1 := app_mem_piV hm' ha'
     exact IsTy_of_mem_univ (app_mem_piV h1 (pt_mem_eqv_self a'))
 
-/-! ## `Quot` -/
+/-! ## `Quot`
 
-/-- `Quot.{u}`'s type: `∀ (α : Sort u), (α → α → Prop) → Sort u`. -/
-noncomputable def quotTyV (u : Nat) : V :=
-  piV (univ u) fun A => piV (relSpace V A) fun _ => univ u
+Each quotient constant builds its quotient at a construction level `c` at least its domain
+level `u`: `u` in the released form, `max 1 u` in the lifted one (`qcl`). -/
 
-theorem quotV_mem (u : Nat) : quotV V u ∈ˢ quotTyV V u :=
-  lamV_mem (fun _ hA => lamV_mem (fun _ _ => quotSet_mem_univ hA) fun _ _ => IsTy_univ _)
-    fun _ _ => IsTy_piV
+/-- `Quot.{u}`'s type: `∀ (α : Sort u), (α → α → Prop) → Sort c`. -/
+noncomputable def quotTyV (u c : Nat) : V :=
+  piV (univ u) fun A => piV (relSpace V A) fun _ => univ c
+
+theorem quotV_mem {u c : Nat} (huc : u ≤ c) : quotV V u c ∈ˢ quotTyV V u c :=
+  lamV_mem (fun _ hA => lamV_mem (fun _ _ => quotSet_mem_univ (univ_mono huc _ hA))
+    fun _ _ => IsTy_univ _) fun _ _ => IsTy_piV
 
 /-- `Quot.mk.{u}`'s type: `∀ α r, α → Quot α r`. -/
-noncomputable def quotMkTyV (u : Nat) : V :=
-  piV (univ u) fun A => piV (relSpace V A) fun R => piV A fun _ => quotSet u A R
+noncomputable def quotMkTyV (u c : Nat) : V :=
+  piV (univ u) fun A => piV (relSpace V A) fun R => piV A fun _ => quotSet c A R
 
-theorem quotMkV_mem (u : Nat) : quotMkV V u ∈ˢ quotMkTyV V u :=
+theorem quotMkV_mem {u c : Nat} (huc : u ≤ c) : quotMkV V u c ∈ˢ quotMkTyV V u c :=
   lamV_mem (fun _ hA => lamV_mem (fun _ _ => lamV_mem (fun _ ha => quotClass_mem ha)
-    fun _ _ => IsTy_of_mem_univ (quotSet_mem_univ hA)) fun _ _ => IsTy_piV)
+    fun _ _ => IsTy_of_mem_univ (quotSet_mem_univ (univ_mono huc _ hA))) fun _ _ => IsTy_piV)
     fun _ _ => IsTy_piV
 
 /-- `Quot.lift.{u,v}`'s type: `∀ α r β (f : α → β), (∀ a b, r a b → f a = f b) →
 Quot α r → β`. -/
-noncomputable def quotLiftTyV (u v : Nat) : V :=
+noncomputable def quotLiftTyV (u v c : Nat) : V :=
   piV (univ u) fun A => piV (relSpace V A) fun R => piV (univ v) fun B =>
     piV (piV A fun _ => B) fun f => piV (quotInvSpace V A R f) fun _ =>
-      piV (quotSet u A R) fun _ => B
+      piV (quotSet c A R) fun _ => B
 
-theorem quotLiftV_mem' (u v : Nat) : quotLiftV V u v ∈ˢ quotLiftTyV V u v :=
-  quotLiftV_mem V u v
+theorem quotLiftV_mem' (u v c : Nat) : quotLiftV V u v c ∈ˢ quotLiftTyV V u v c :=
+  quotLiftV_mem V u v c
 
 /-- `Quot.ind`'s motive space: `Quot α r → Prop`. -/
-noncomputable def quotIndMotiveSpace (u : Nat) (A R : V) : V :=
-  piV (quotSet u A R) fun _ => univ 0
+noncomputable def quotIndMotiveSpace (c : Nat) (A R : V) : V :=
+  piV (quotSet c A R) fun _ => univ 0
 
 /-- `Quot.ind.{u}`'s type: `∀ α r (β : Quot α r → Prop), (∀ a, β (Quot.mk r a)) →
 ∀ q, β q`. -/
-noncomputable def quotIndTyV (u : Nat) : V :=
-  piV (univ u) fun A => piV (relSpace V A) fun R => piV (quotIndMotiveSpace V u A R) fun β =>
-    piV (piV A fun a => app β (quotClass u A R a)) fun _ =>
-      piV (quotSet u A R) fun q => app β q
+noncomputable def quotIndTyV (u c : Nat) : V :=
+  piV (univ u) fun A => piV (relSpace V A) fun R => piV (quotIndMotiveSpace V c A R) fun β =>
+    piV (piV A fun a => app β (quotClass c A R a)) fun _ =>
+      piV (quotSet c A R) fun q => app β q
 
-theorem pt_mem_quotIndTyV (u : Nat) : (pt : V) ∈ˢ quotIndTyV V u := by
+theorem pt_mem_quotIndTyV (u c : Nat) : (pt : V) ∈ˢ quotIndTyV V u c := by
   refine pt_mem_piV_of_ty V (fun A hA => pt_mem_piV_of_ty V (fun R hR => pt_mem_piV_of_ty V
     (fun β hβ => pt_mem_piV_of_ty V (fun mi hmi => pt_mem_piV_of_ty V (fun q hq => ?_)
       fun q hq => IsTy_of_mem_univ (app_mem_piV hβ hq)) fun _ _ => IsTy_piV)
@@ -206,11 +211,11 @@ theorem pt_mem_quotIndTyV (u : Nat) : (pt : V) ∈ˢ quotIndTyV V u := by
   exact mem_univ_zero hβq h1 ▸ h1
 
 /-- `Quot.sound.{u}`'s type: `∀ α r a b, r a b → Quot.mk r a = Quot.mk r b`. -/
-noncomputable def quotSoundTyV (u : Nat) : V :=
+noncomputable def quotSoundTyV (u c : Nat) : V :=
   piV (univ u) fun A => piV (relSpace V A) fun R => piV A fun a => piV A fun b =>
-    piV (app (app R a) b) fun _ => eqv (quotClass u A R a) (quotClass u A R b)
+    piV (app (app R a) b) fun _ => eqv (quotClass c A R a) (quotClass c A R b)
 
-theorem pt_mem_quotSoundTyV (u : Nat) : (pt : V) ∈ˢ quotSoundTyV V u := by
+theorem pt_mem_quotSoundTyV (u c : Nat) : (pt : V) ∈ˢ quotSoundTyV V u c := by
   refine pt_mem_piV_of_ty V (fun A hA => pt_mem_piV_of_ty V (fun R hR => pt_mem_piV_of_ty V
     (fun a ha => pt_mem_piV_of_ty V (fun b hb => pt_mem_piV_of_ty V (fun _ hw => ?_)
       fun _ _ => IsTy_eqv _ _) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV)

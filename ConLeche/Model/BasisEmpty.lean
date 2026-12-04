@@ -86,12 +86,12 @@ theorem envWF_emptyRecA {env : Env} (hwf : EnvWF env)
 
 theorem pinnedValS_empty (vals : List Nat) :
     pinnedVal (V := V) emptyName vals = some SetTheory.empty := by
-  unfold pinnedVal
+  unfold pinnedVal pinnedValAt
   rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
 
 theorem pinnedValS_emptyRec (vals : List Nat) :
     pinnedVal (V := V) (emptyName.str "rec") vals = some (emptyRecV V (vals.getD 0 0)) := by
-  unfold pinnedVal
+  unfold pinnedVal pinnedValAt
   rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
     ite_eq_right (by decide), ite_eq_left rfl]
 
@@ -106,7 +106,7 @@ theorem pinnedValS_emptyRec (vals : List Nat) :
     (hfresh : env.find? emptyName = none) : EnvModel V (env.consC emptyI) :=
   m.basisCons K emptyVal hfresh (envWF_emptyI m.wf) (by decide) (fun _ _ _ h => nomatch h)
     (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [emptyI] at h,
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [emptyI] at h,
       fun vals x _ hp => by
         rw [show emptyI.name = emptyName from rfl, pinnedValS_empty] at hp
         exact Option.some.inj hp⟩)
@@ -128,7 +128,7 @@ theorem pinnedValS_emptyRec (vals : List Nat) :
   m.basisCons K emptyRecVal hfresh (envWF_emptyRecA m.wf hE) (by decide)
     (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h)
     (fun _ _ _ _ _ h => by injection h with _ _ _ _ h; subst h; intro r hr; exact nomatch hr)
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩,
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩,
       fun _ _ _ _ _ h => by injection h with _ _ _ _ h; subst h; intro r hr; exact (nomatch hr),
       fun vals x _ hp => by
         rw [show emptyRecA.name = emptyName.str "rec" from rfl, pinnedValS_emptyRec] at hp

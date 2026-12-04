@@ -144,9 +144,9 @@ end
 attribute [record_monotone]
   reduceNat iotaCertsFull defEqList iotaIndexOk proofIrrel propIrrel
   structEtaCertWith structEtaFull structEtaExpand structEtaCert isPropType unitLikeFields
-  unitLikeStruct unitLikeLoop structUnitCert etaCert stuckIrrel formerSortLoop
+  unitLikeStruct unitLikeLoop structUnitCert etaCert formerSortLoop
   formerNeverZeroAt iotaCase3At iotaCaseAt familyNeverZeroAt majorToCtor litMajorToCtor
-  projLitToCtor prepareMajor iotaRec reduceProjCore whnfCoreBody whnfStep
+  projLitToCtor prepareMajor iotaRec recEtaTele recEtaCert stuckIrrel reduceProjCore whnfCoreBody whnfStep
   whnfLoop whnfBody ensureSort checkGuardRows projGuardSort checkProjGuard
   defeqArg inferBody inferBodyIO defeqSpine defeqBindersInner defeqDomain
   defeqBinders quickDefEq defeqOffset tryUnfoldProjApp deltaQuick lazyDeltaStep

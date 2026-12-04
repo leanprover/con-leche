@@ -629,6 +629,14 @@ theorem ctorTypeFamilyS_mono {f g : Name → Option ConstantInfo}
     · exact nomatch hx
   · exact nomatch hx
 
+/-- A generated rule at the record's right-hand sides is one of the record's rules. -/
+theorem ne_nil_of_mem_generatedRules {rP : Nat} {M : ConLeche.TargetMajor}
+    {rs : List ConLeche.RecRule} {r : ConLeche.RecRule}
+    (h : r ∈ ConLeche.generatedRules rP M (rs.map (·.rhs))) : rs ≠ [] := by
+  rintro rfl
+  cases hm : M.member <;> cases hc : M.ctors <;>
+    simp_all [ConLeche.generatedRules, ConLeche.sumRules]
+
 /-- **The comparison environment's model** (the rule-less generated recursors over the
 constructors' environment, where the stream's recursors are compared): the generated install's
 model `mG`, read at it.  The rule-less records carry no ι contract, every other law crosses the
@@ -739,7 +747,7 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
     (hresB : ∀ g ∈ out, ConLeche.reservedBasisNames.contains g.1.name = false)
     (hwfB : ConLeche.EnvWF (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC))
     (hS : ConLeche.streamRecsCheck (m := ConLeche.CheckM) (ConLeche.pureOps .verified)
-      (ConLeche.mkFEnv (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)) q.recs out = .ok ())
+      (ConLeche.mkFEnv (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)) q.recs (q.ruleOut out) = .ok ())
     (hwfS : ConLeche.EnvWF (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)) :
     BlockRecStaged envC (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC)
       mC := by
@@ -769,7 +777,8 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
     intro j g hg
     have := find?_consBlockRecsBare_at (q := q) (m := 0) (env := envC) hnd hg
     rwa [Nat.zero_add] at this
-  -- the check, position by position
+  -- the check, position by position (a record with rules was compared with the generated
+  -- recursor itself: at a block whose recursors carry no rules, every record carries none)
   obtain ⟨-, hall⟩ := ConLeche.streamRecsCheck_inv hS
   have hpos : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
       q.recs[j]? = some rc → out[j]? = some g →
@@ -777,14 +786,25 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
       (rc.cvR.type = g.1.type ∨ ConLeche.recTyCheck (ConLeche.pureOps .verified)
         (ConLeche.mkFEnv (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)) g.1.name g.1.levelParams
         (rc.mI + 1) rc.cvR.type g.1.type = .ok ()) ∧
-      ConLeche.streamRulesCheck (ConLeche.pureOps .verified)
+      (rc.rules ≠ [] → ConLeche.streamRulesCheck (ConLeche.pureOps .verified)
         (ConLeche.mkFEnv (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)) g.1.name g.1.levelParams rc.rP
-        rc.rules g.2.2 = .ok () := by
+        rc.rules g.2.2 = .ok ()) := by
     intro j rc g hr hg
-    obtain ⟨-, -, hcmp⟩ := ConLeche.streamRecCheck_inv (hall j rc g hr hg)
+    obtain ⟨-, -, hcmp⟩ := ConLeche.streamRecCheck_inv
+      (hall j rc _ hr (by rw [ConLeche.ruleOut_getElem?, hg]; rfl))
     obtain ⟨h1, h2⟩ := ConLeche.streamRecCompare_inv hcmp
-    refine ⟨?_, ?_, h1, h2⟩ <;> simp [BlockShape.majorIdxAt, BlockShape.rulePrefixAt,
-      List.getD_eq_getElem?_getD, hr]
+    dsimp only at h1 h2
+    have he1 : (if q.noRules then (g.1, { g.2.1 with ctors := [] }, []) else g).1 = g.1 := by
+      split <;> rfl
+    rw [he1] at h1 h2
+    refine ⟨?_, ?_, h1, fun hne => ?_⟩
+    · simp [BlockShape.majorIdxAt, List.getD_eq_getElem?_getD, hr]
+    · simp [BlockShape.rulePrefixAt, List.getD_eq_getElem?_getD, hr]
+    by_cases hn : q.noRules = true
+    · rw [ite_eq_left hn] at h2
+      exact absurd (List.eq_nil_of_length_eq_zero (ConLeche.streamRulesCheck_inv h2).1) hne
+    · rw [ite_eq_right hn] at h2
+      exact h2
   -- a stored lookup is the one below or a stored recursor's
   have hcases : ∀ n ci, (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? n
       = some ci → envC.find? n = some ci ∨ ∃ j rc g, q.recs[j]? = some rc ∧ out[j]? = some g ∧
@@ -854,7 +874,8 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
     · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
       obtain ⟨rc, g, hr, hg, rfl⟩ := ConLeche.streamRecs_getElem? (by simpa using hj)
       refine ⟨_, _, _, _, _, rfl, fun r hr' => ?_⟩
-      obtain ⟨hlr, -⟩ := ConLeche.streamRulesCheck_inv (hpos _ rc g hr hg).2.2.2
+      obtain ⟨hlr, -⟩ := ConLeche.streamRulesCheck_inv
+        ((hpos _ rc g hr hg).2.2.2 (ne_nil_of_mem_generatedRules hr'))
       obtain ⟨-, rG, hrG, -, -, hrlE⟩ := ConLeche.streamRule_corr
         (rhssS := rc.rules.map (·.rhs)) (rhssG := g.2.2) (by rw [List.length_map]; exact hlr) hr'
       rw [hrlE]
@@ -874,9 +895,10 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
     rcases hcases _ _ hf with hC | ⟨j, rc, g, hr, hg, rfl, he⟩
     · exact recRuleLawS_ext hxS mC.wf mC.laws.rec_ctors hagG hC hrl
         (mC.laws.rec_rules φ n cv mI rP isK rules hC rl hrl)
-    obtain ⟨hmI, hrP, htyc, hrules⟩ := hpos j rc g hr hg
+    obtain ⟨hmI, hrP, htyc, hrules'⟩ := hpos j rc g hr hg
     simp only [recEntryAt, ConstantInfo.recInfo.injEq] at he
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := he
+    have hrules := hrules' (ne_nil_of_mem_generatedRules hrl)
     obtain ⟨hlr, hallr⟩ := ConLeche.streamRulesCheck_inv hrules
     obtain ⟨i, rG, hrG, hiS, hiG, hrlE⟩ := ConLeche.streamRule_corr
       (rhssS := rc.rules.map (·.rhs)) (rhssG := g.2.2) (by rw [List.length_map]; exact hlr) hrl

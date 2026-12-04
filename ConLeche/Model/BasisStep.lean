@@ -94,11 +94,7 @@ theorem basisLaws (K : ConsTransport V) (m : EnvModel V env)
     (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
       ∀ r ∈ rules, ∃ cvj cnP cnF iT,
         env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF iT))
-    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true →
-      ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfo c₀.name) ∧
-      ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀ ∧
-      ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
-        pinnedVal c₀.name vals = some x → A vals = x)
+    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true → BasisHead env A c₀)
     (hnh : NatHeads (env.consC c₀) (MWith m.M c₀.name A))
     (heq : EqLaw (env.consC c₀) (MWith m.M c₀.name A))
     (hrec : RecRules (env.consC c₀) (MWith m.M c₀.name A)) :
@@ -114,9 +110,7 @@ theorem basisLaws (K : ConsTransport V) (m : EnvModel V env)
     reduce_ops := reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag hred
     tower_ok := K.tower_ok m hfresh hwf hag
     basis_pinned := basisPinnedS_cons_fresh m.laws.basis_pinned m.laws.rec_ctors hfresh hag
-      fun hres => by
-        obtain ⟨h1, h2, h3⟩ := hpin hres
-        exact ⟨h1, h2, fun vals x hl hp => by rw [MWith_self]; exact h3 vals x hl hp⟩ }
+      fun hres => by rw [MWith_self]; exact hpin hres }
 
 /-- **The P step at a basis cons, on values**: `basisLaws` with the head's type law
 (`hty`) and constructor-arity law (`hctor`: a basis constructor's installer values it as the
@@ -131,11 +125,7 @@ recorded blocks' clauses from the bundle. -/
     (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
       ∀ r ∈ rules, ∃ cvj cnP cnF iT,
         env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF iT))
-    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true →
-      ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfo c₀.name) ∧
-      ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀ ∧
-      ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
-        pinnedVal c₀.name vals = some x → A vals = x)
+    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true → BasisHead env A c₀)
     (hty : ConstTy (MWith m.M c₀.name A) c₀)
     (hctor : CtorArity (MWith m.M c₀.name A) c₀)
     (hnh : NatHeads (env.consC c₀) (MWith m.M c₀.name A))
@@ -156,11 +146,7 @@ theorem EnvModel.basisCons_exists (K : ConsTransport V) (m : EnvModel V env)
     (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
       ∀ r ∈ rules, ∃ cvj cnP cnF iT,
         env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF iT))
-    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true →
-      ConLeche.Verify.PinCopy c₀ (ConLeche.pinnedInfo c₀.name) ∧
-      ConLeche.Verify.PinLinked (env.consC c₀) c₀.name c₀ ∧
-      ∀ (vals : List Nat) (x : V), vals.length = c₀.toConstantVal.levelParams.length →
-        pinnedVal c₀.name vals = some x → A vals = x)
+    (hpin : ConLeche.reservedBasisNames.contains c₀.name = true → BasisHead env A c₀)
     (hty : ConstTy (MWith m.M c₀.name A) c₀)
     (hctor : CtorArity (MWith m.M c₀.name A) c₀)
     (hnh : NatHeads (env.consC c₀) (MWith m.M c₀.name A))

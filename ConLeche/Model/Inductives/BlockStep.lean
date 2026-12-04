@@ -148,12 +148,12 @@ omit [SetTheory V] in
 theorem blockTables_at :
     ∀ (l : List MemberShape) (i : Nat) (Q : List ProjTable),
       (∀ c e, l[c]? = some e → i + c < p₁.k ∧ blkMem p₁ (i + c) = e) →
-      ConLeche.blockTables p₁ l = some Q → ∀ t ∈ Q, ∃ c, c < p₁.k ∧
+      ConLeche.blockTables p₁ (ConLeche.projMembersFrom p₁ i l) = some Q → ∀ t ∈ Q, ∃ c, c < p₁.k ∧
         0 < (blkMem p₁ c).ctors.length ∧ t.structName = (blkMem p₁ c).declared.name ∧
         t.levelParams = p₁.lps ∧ t.numParams = p₁.nP ∧ t.ctor = (blkCtor p₁ c 0).1.name ∧
         t.numFields = (blkCtor p₁ c 0).2
   | [], _, Q, _, h, t, ht => by
-    simp only [ConLeche.blockTables, Option.some.injEq] at h
+    simp only [ConLeche.projMembersFrom, ConLeche.blockTables, Option.some.injEq] at h
     subst h; exact nomatch ht
   | ms :: rest, i, Q, hl, h, t, ht => by
     obtain ⟨hik, hms⟩ := hl 0 ms rfl
@@ -162,6 +162,10 @@ theorem blockTables_at :
       intro c e hc
       have := hl (c + 1) e (by simpa using hc)
       rwa [show i + (c + 1) = i + 1 + c by omega] at this
+    -- a member without projections has no table
+    unfold ConLeche.projMembersFrom at h
+    split at h
+    case isFalse => exact blockTables_at rest (i + 1) Q hl' h t ht
     cases hsc : ms.structCtor? with
     | none =>
       rw [ConLeche.blockTables_cons_none hsc] at h
@@ -195,7 +199,7 @@ theorem blockTables_heads
     (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
     {E : Env} (hext : ∀ n ci, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci →
       E.find? n = some ci)
-    {Q : List ProjTable} (hQ : ConLeche.blockTables p₁ p₁.members = some Q) :
+    {Q : List ProjTable} (hQ : ConLeche.blockTables p₁ p₁.projMembers = some Q) :
     ∀ t ∈ Q, ConLeche.TableHead E t := by
   obtain ⟨hm, -, hlpsEq, -, -, -⟩ := blockInds_keeps hInd
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]

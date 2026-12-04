@@ -29,14 +29,14 @@ namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche.SetTheory.Tower (FitsS)
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule eqName quotName quotMkName
-  quotLiftName quotIndName quotA quotMkA quotLiftA quotIndA ρ₀ σ₀ pinnedInfo)
+  quotLiftName quotIndName quotAOf quotMkA quotLiftA quotIndA ρ₀ σ₀ pinnedInfo)
 open ConLeche.BasisDSL (uN vN)
 open ConLeche.Semantics (quotIndRule quotLiftRule)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
-variable {env : Env}
+variable {env : Env} {lf : Bool}
 
 /-! ## Small kit -/
 
@@ -52,25 +52,25 @@ theorem substFn_one' (φ : Name → Nat) (x : Name) (l : Level) :
     Level.substFn φ [x] [l] x = l.eval φ := by
   simp [Level.substFn]
 
-/-- A stored `Quot` is a copy of its pin, at one parameter. -/
+/-- A stored `Quot` is a copy of its pin in one of its forms, at one parameter. -/
 theorem quotStored {M : Name → List Nat → V} (hB : BasisPinned env M)
     (h : (env.find? quotName).isSome = true) :
-    ∃ q, env.find? quotName = some (quotA.atLps [q]) := by
+    ∃ lf q, env.find? quotName = some ((quotAOf lf).atLps [q]) := by
   obtain ⟨ci, hf⟩ := Option.isSome_iff_exists.mp h
-  obtain ⟨he, -, hl⟩ := (hB quotName ci hf (by decide)).1
-  have hl' : ci.toConstantVal.levelParams.length = 1 := hl
+  obtain ⟨lf, ⟨he, -, hl⟩, -⟩ := hB quotName ci hf (by decide)
+  have hl' : ci.toConstantVal.levelParams.length = 1 := by rw [hl]; cases lf <;> rfl
   match hq : ci.toConstantVal.levelParams, hl' with
   | [q], _ =>
-    refine ⟨q, ?_⟩
+    refine ⟨lf, q, ?_⟩
     rw [hf, he, hq]
-    rfl
+    cases lf <;> rfl
 
 /-- A stored `Quot.mk` is a copy of its pin, at one parameter. -/
 theorem quotMkStored {M : Name → List Nat → V} (hB : BasisPinned env M)
     (h : (env.find? quotMkName).isSome = true) :
     ∃ x, env.find? quotMkName = some (quotMkA.atLps [x]) := by
   obtain ⟨ci, hf⟩ := Option.isSome_iff_exists.mp h
-  obtain ⟨he, -, hl⟩ := (hB quotMkName ci hf (by decide)).1
+  obtain ⟨he, -, hl⟩ := hB.copy hf (by decide) (by decide) (by decide)
   have hl' : ci.toConstantVal.levelParams.length = 1 := hl
   match hq : ci.toConstantVal.levelParams, hl' with
   | [q], _ =>
@@ -134,11 +134,11 @@ theorem fitsS_quotMkCopy2 {M : Name → List Nat → V} {φ : Name → Nat}
 
 /-- **A fit of `Quot.ind`'s first four binders.** -/
 theorem fitsS_quotInd4 {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN))
-    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) {A R β mk : V} :
+    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN)))
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN) (qcl lf (φ uN))) {A R β mk : V} :
     FitsS (evalTele M φ σ 4 ρ quotIndA.toConstantVal.type) [A, R, β, mk] ↔
-      A ∈ˢ (univ (φ uN) : V) ∧ R ∈ˢ relSpace V A ∧ β ∈ˢ quotIndMotiveSpace V (φ uN) A R ∧
-        mk ∈ˢ piV A fun a => app β (quotClass (φ uN) A R a) := by
+      A ∈ˢ (univ (φ uN) : V) ∧ R ∈ˢ relSpace V A ∧ β ∈ˢ quotIndMotiveSpace V (qcl lf (φ uN)) A R ∧
+        mk ∈ˢ piV A fun a => app β (quotClass (qcl lf (φ uN)) A R a) := by
   constructor
   · rintro ⟨f1, f2, f3, f4, -⟩
     refine ⟨f1, f2, ?_, ?_⟩
@@ -153,21 +153,21 @@ theorem fitsS_quotInd4 {M : Name → List Nat → V} {φ : Name → Nat} {σ : N
 
 /-- **A fit of `Quot.ind`'s five binders**: the major lies in the quotient. -/
 theorem fitsS_quotInd5 {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN))
-    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) {A R β mk q : V} :
+    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN)))
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN) (qcl lf (φ uN))) {A R β mk q : V} :
     FitsS (evalTele M φ σ 5 ρ quotIndA.toConstantVal.type) [A, R, β, mk, q] ↔
-      (A ∈ˢ (univ (φ uN) : V) ∧ R ∈ˢ relSpace V A ∧ β ∈ˢ quotIndMotiveSpace V (φ uN) A R ∧
-        mk ∈ˢ piV A fun a => app β (quotClass (φ uN) A R a)) ∧ q ∈ˢ quotSet (φ uN) A R := by
+      (A ∈ˢ (univ (φ uN) : V) ∧ R ∈ˢ relSpace V A ∧ β ∈ˢ quotIndMotiveSpace V (qcl lf (φ uN)) A R ∧
+        mk ∈ˢ piV A fun a => app β (quotClass (qcl lf (φ uN)) A R a)) ∧ q ∈ˢ quotSet (qcl lf (φ uN)) A R := by
   constructor
   · rintro ⟨f1, f2, f3, f4, f5, -⟩
     refine ⟨(fitsS_quotInd4 (σ := σ) (ρ := ρ) hQ hMk).mp ⟨f1, f2, f3, f4, trivial⟩, ?_⟩
     exact mem_of_eq (WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 3) (j := 2)
-      (ρ := push mk (push β (push R (push A ρ)))) hQ f1 f2).2 f5
+      (ρ := push mk (push β (push R (push A ρ)))) (le_qcl lf _) hQ f1 f2).2 f5
   · rintro ⟨h4, f5⟩
     obtain ⟨f1, f2, f3, f4, -⟩ := (fitsS_quotInd4 (σ := σ) (ρ := ρ) hQ hMk).mpr h4
     refine ⟨f1, f2, f3, f4, ?_, trivial⟩
     exact mem_of_eq (WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 3) (j := 2)
-      (ρ := push mk (push β (push R (push A ρ)))) hQ f1 f2).2.symm f5
+      (ρ := push mk (push β (push R (push A ρ)))) (le_qcl lf _) hQ f1 f2).2.symm f5
 
 /-! ## The case split's facts at `Quot.mk` -/
 
@@ -185,14 +185,17 @@ theorem ctorTypeFamilyS_find {f : Name → Option ConstantInfo} {cvj cvT : Const
     · exact nomatch h
   · exact nomatch h
 
-/-- **The ι case split at `Quot.mk`**: the constructor's level is not zero (the stored `Quot`'s
-zero-ness datum is its level's). -/
+/-- **The ι case split at `Quot.mk`**: the quotient is not a proposition (in the lifted form never;
+in the released one the stored `Quot`'s zero-ness datum is its level's). -/
 theorem quotMk_neverProp {M : Name → List Nat → V} {q x : Name}
-    (hQ : env.find? quotName = some (quotA.atLps [q])) {usj : List Level} {φ : Name → Nat}
+    (hQ : env.find? quotName = some ((quotAOf lf).atLps [q])) {usj : List Level} {φ : Name → Nat}
     (h : FamNZ env M φ (quotMkA.atLps [x]).toConstantVal usj) :
-    Level.substFn φ [x] usj x ≠ 0 := by
+    qcl lf (Level.substFn φ [x] usj x) ≠ 0 := by
+  cases lf
+  case true => exact qcl_true_ne_zero _
+  show Level.substFn φ [x] usj x ≠ 0
   obtain ⟨cvT, caps, hq, hlp, hz⟩ : ∃ cvT caps,
-      quotA.atLps [q] = .indInfo cvT caps ∧ cvT.levelParams = [q] ∧
+      (quotAOf false).atLps [q] = .indInfo cvT caps ∧ cvT.levelParams = [q] ∧
         ConLeche.formerZ cvT = .ifAllZero [q] := ⟨_, _, rfl, rfl, rfl⟩
   have hfn : ((quotMkA.atLps [x]).toConstantVal.type.piResult).getAppFn
       = .const quotName [.param x] := by rfl
@@ -229,7 +232,7 @@ theorem quotMk_neverProp {M : Name → List Nat → V} {q x : Name}
     simp [h0'] at hh
 
 /-- `Quot.mk` at `Prop` is the point. -/
-theorem quotMkV_zero : quotMkV V 0 = pt :=
+theorem quotMkV_zero : quotMkV V 0 0 = pt :=
   lamV_eq_pt fun _ hA => lamV_eq_pt fun _ _ => lamV_eq_pt fun _ ha =>
     mem_univ_zero (quotSet_mem_univ hA) (quotClass_mem ha)
 
@@ -246,9 +249,9 @@ theorem quotRuleT_of {u u' : Nat} (hu : u ≠ 0) {A R y1 y2 y3 : V}
   exact ⟨hy3, hcls.symm⟩
 
 /-- `Quot.mk`'s application clauses over its domains. -/
-theorem spineOk_quotMkV {u : Nat} {A R a : V} (hA : A ∈ˢ (univ u : V)) (hR : R ∈ˢ relSpace V A)
-    (ha : a ∈ˢ A) : SpineOk (quotMkV V u) [A, R, a] := by
-  have h0 := quotMkV_mem V u
+theorem spineOk_quotMkV {u c : Nat} (huc : u ≤ c) {A R a : V} (hA : A ∈ˢ (univ u : V))
+    (hR : R ∈ˢ relSpace V A) (ha : a ∈ˢ A) : SpineOk (quotMkV V u c) [A, R, a] := by
+  have h0 := quotMkV_mem V huc
   unfold quotMkTyV at h0
   have h1 := app_mem_piV h0 hA
   have h2 := app_mem_piV h1 hR
@@ -264,26 +267,26 @@ theorem eval_subst_uN (φ : Name → Nat) (us : List Level) (l : Level) (hus : u
 
 /-- A fit of `Quot.ind`'s stored type at the levels `[l]`, its first four binders. -/
 theorem fitsS_quotIndTV4 {M : Name → List Nat → V} {φ : Name → Nat}
-    (hQ : ∀ u, M quotName [u] = quotV V u) (hMk : ∀ u, M quotMkName [u] = quotMkV V u)
+    (hQ : ∀ u, M quotName [u] = quotV V u (qcl lf u)) (hMk : ∀ u, M quotMkName [u] = quotMkV V u (qcl lf u))
     (l : Level) {A R β mk : V} :
     FitsS (teleS M φ 4 (quotIndA.toConstantVal.type.instantiateLevelParams
         quotIndA.toConstantVal.levelParams [l])) [A, R, β, mk] ↔
       A ∈ˢ (univ (l.eval φ) : V) ∧ R ∈ˢ relSpace V A ∧
-        β ∈ˢ quotIndMotiveSpace V (l.eval φ) A R ∧
-        mk ∈ˢ piV A fun a => app β (quotClass (l.eval φ) A R a) := by
+        β ∈ˢ quotIndMotiveSpace V (qcl lf (l.eval φ)) A R ∧
+        mk ∈ˢ piV A fun a => app β (quotClass (qcl lf (l.eval φ)) A R a) := by
   show FitsS (evalTele M φ σ₀ 4 ρ₀ _) _ ↔ _
   rw [evalTele_instLevels, fitsS_quotInd4 (hQ _) (hMk _)]
   simp only [show quotIndA.toConstantVal.levelParams = [uN] from rfl, substFn_one']
 
 theorem fitsS_quotIndTV5 {M : Name → List Nat → V} {φ : Name → Nat}
-    (hQ : ∀ u, M quotName [u] = quotV V u) (hMk : ∀ u, M quotMkName [u] = quotMkV V u)
+    (hQ : ∀ u, M quotName [u] = quotV V u (qcl lf u)) (hMk : ∀ u, M quotMkName [u] = quotMkV V u (qcl lf u))
     (l : Level) {A R β mk a : V} :
     FitsS (teleS M φ 5 (quotIndA.toConstantVal.type.instantiateLevelParams
         quotIndA.toConstantVal.levelParams [l])) [A, R, β, mk, a] ↔
       (A ∈ˢ (univ (l.eval φ) : V) ∧ R ∈ˢ relSpace V A ∧
-        β ∈ˢ quotIndMotiveSpace V (l.eval φ) A R ∧
-        mk ∈ˢ piV A fun a => app β (quotClass (l.eval φ) A R a)) ∧
-        a ∈ˢ quotSet (l.eval φ) A R := by
+        β ∈ˢ quotIndMotiveSpace V (qcl lf (l.eval φ)) A R ∧
+        mk ∈ˢ piV A fun a => app β (quotClass (qcl lf (l.eval φ)) A R a)) ∧
+        a ∈ˢ quotSet (qcl lf (l.eval φ)) A R := by
   show FitsS (evalTele M φ σ₀ 5 ρ₀ _) _ ↔ _
   rw [evalTele_instLevels, fitsS_quotInd5 (hQ _) (hMk _)]
   simp only [show quotIndA.toConstantVal.levelParams = [uN] from rfl, substFn_one']
@@ -291,8 +294,8 @@ theorem fitsS_quotIndTV5 {M : Name → List Nat → V} {φ : Name → Nat}
 /-- `Quot.ind`'s rule's right-hand side is the point: every value it returns is a member of a
 proposition. -/
 theorem eval_quotIndRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN))
-    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) :
+    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN)))
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN) (qcl lf (φ uN))) :
     eval M φ σ ρ quotIndRule.rhs = pt := by
   refine lamV_eq_pt fun A hA => lamV_eq_pt fun R hR => lamV_eq_pt fun β hβ =>
     lamV_eq_pt fun mk hmk => lamV_eq_pt fun a ha => ?_
@@ -307,8 +310,8 @@ theorem eval_quotIndRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} {
 
 /-- `Quot.ind`'s rule's right-hand side is graded. -/
 theorem WD_quotIndRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN))
-    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN)) :
+    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN)))
+    (hMk : M quotMkName [φ uN] = quotMkV V (φ uN) (qcl lf (φ uN))) :
     WellDenoted M φ σ ρ quotIndRule.rhs := by
   have hT := (WD_quotIndA_type σ ρ hQ hMk).1
   refine ⟨trivial, IsTy_univ _, fun A hA => ?_⟩
@@ -328,9 +331,9 @@ theorem WD_quotIndRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} {σ
 
 /-- **`Quot.ind`'s rule law on values** (`quotIndLaw`, `quotIndExtra`, `quotIndFit`). -/
 theorem quotIndLaw {M : Name → List Nat → V} {q x : Name}
-    (hQ : ∀ u, M quotName [u] = quotV V u) (hMk : ∀ u, M quotMkName [u] = quotMkV V u)
+    (hQ : ∀ u, M quotName [u] = quotV V u (qcl lf u)) (hMk : ∀ u, M quotMkName [u] = quotMkV V u (qcl lf u))
     (hInd : ∀ vals, M quotIndName vals = pt)
-    (hfQ : env.find? quotName = some (quotA.atLps [q]))
+    (hfQ : env.find? quotName = some ((quotAOf lf).atLps [q]))
     (hfM : env.find? quotMkName = some (quotMkA.atLps [x])) (φ : Name → Nat) :
     RecRuleLaw env M φ quotIndName quotIndA.toConstantVal 4 4 false quotIndRule := by
   have hlen1 : ∀ us : List Level, us.length = quotIndA.toConstantVal.levelParams.length →
@@ -358,7 +361,7 @@ theorem quotIndLaw {M : Name → List Nat → V} {q x : Name}
       show quotIndA.toConstantVal.levelParams = [uN] from rfl]
   have hmkApp : ∀ (lj : Level) {y1 y2 y3 : V}, y1 ∈ˢ (univ (lj.eval φ) : V) →
       y2 ∈ˢ relSpace V y1 → y3 ∈ˢ y1 →
-      ctorApp M φ quotIndRule [lj] [y1, y2, y3] = quotClass (lj.eval φ) y1 y2 y3 := by
+      ctorApp M φ quotIndRule [lj] [y1, y2, y3] = quotClass (qcl lf (lj.eval φ)) y1 y2 y3 := by
     intro lj y1 y2 y3 g1 g2 g3
     show appList (M quotMkName [lj.eval φ]) [y1, y2, y3] = _
     rw [hMk]; exact quotMkV_app V g1 g2 g3
@@ -387,9 +390,9 @@ theorem quotIndLaw {M : Name → List Nat → V} {q x : Name}
         FitsS (teleS M φ (4 + 1) (quotIndA.toConstantVal.type.instantiateLevelParams
           quotIndA.toConstantVal.levelParams [l])) (xs ++ [a]) →
         ∃ A R β mi, xs = [A, R, β, mi] ∧ ((A ∈ˢ (univ (l.eval φ) : V) ∧ R ∈ˢ relSpace V A ∧
-          β ∈ˢ quotIndMotiveSpace V (l.eval φ) A R ∧
-          mi ∈ˢ piV A fun a => app β (quotClass (l.eval φ) A R a)) ∧
-          a ∈ˢ quotSet (l.eval φ) A R) := by
+          β ∈ˢ quotIndMotiveSpace V (qcl lf (l.eval φ)) A R ∧
+          mi ∈ˢ piV A fun a => app β (quotClass (qcl lf (l.eval φ)) A R a)) ∧
+          a ∈ˢ quotSet (qcl lf (l.eval φ)) A R) := by
       intro xs a hxl hfit
       match xs, hxl with
       | [A, R, β, mi], _ =>
@@ -397,35 +400,35 @@ theorem quotIndLaw {M : Name → List Nat → V} {q x : Name}
     refine ⟨rfl, fun _ => ⟨?_, ?_, fun usj husj hlev => ⟨?_, ?_⟩⟩⟩
     · -- (S): above `Prop` the major is not the point
       intro hnz xs a hxl hfit
-      have hu : l.eval φ ≠ 0 := fun h0 => quotMk_neverProp hfQ hnz (hcl.trans h0)
+      have hu : qcl lf (l.eval φ) ≠ 0 := fun h0 => quotMk_neverProp hfQ hnz (by rw [hcl]; exact h0)
       obtain ⟨A, R, β, mi, rfl, -, f5⟩ := hfit5 xs a hxl hfit
       exact fun ha => (strict_quotSet hu A R).2 (ha ▸ f5)
     · -- (T): a fired class is the class at the recursor's parameters
       intro hnz usj husj xs ys hxl hyl hfit hfitC _ hne
-      have hu : l.eval φ ≠ 0 := fun h0 => quotMk_neverProp hfQ hnz (hcl.trans h0)
+      have hu : qcl lf (l.eval φ) ≠ 0 := fun h0 => quotMk_neverProp hfQ hnz (by rw [hcl]; exact h0)
       obtain ⟨lj, rfl⟩ : ∃ lj, usj = [lj] := match usj, husj with | [a], _ => ⟨a, rfl⟩
       obtain ⟨y1, y2, y3, rfl⟩ : ∃ a b c, ys = [a, b, c] :=
         match ys, hyl with | [a, b, c], _ => ⟨a, b, c, rfl⟩
       obtain ⟨g1, g2, g3⟩ := (fitsS_quotMkCopy3 x lj).mp hfitC
       obtain ⟨A, R, β, mi, rfl, ⟨f1, f2, -, -⟩, f5⟩ := hfit5 xs _ hxl hfit
       rw [hmkApp lj g1 g2 g3] at f5 hne
-      obtain ⟨hy3, hcls⟩ := quotRuleT_of hu g1 g3 f5 hne
+      obtain ⟨hy3, hcls⟩ := quotRuleT_of hu (univ_mono (le_qcl lf _) _ g1) g3 f5 hne
       have hl' : (Level.subst [uN] [l] (.param uN)).eval φ = l.eval φ := by
         simp [Level.eval_subst, Level.substFn, Level.eval]
       refine ⟨[Level.subst [uN] [l] (.param uN)], [A, R, y3], rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩
       · exact (fitsS_quotMkCopy3 x _).mpr ⟨by rw [hl']; exact f1, f2, hy3⟩
       · show SpineOk (M quotMkName [(Level.subst [uN] [l] (.param uN)).eval φ]) [A, R, y3]
-        rw [hMk, hl']; exact spineOk_quotMkV f1 f2 hy3
+        rw [hMk, hl']; exact spineOk_quotMkV (le_qcl lf _) f1 f2 hy3
       · rw [hmkApp _ (by rw [hl']; exact f1) f2 hy3, hl', hcls, hmkApp lj g1 g2 g3]
     · -- (P): at `Prop` the constructor's application is the point
       intro xs a hxl hfit ha ys hfitC hyl _
       obtain ⟨lj, rfl⟩ : ∃ lj, usj = [lj] := match usj, husj with | [a], _ => ⟨a, rfl⟩
       obtain ⟨A, R, β, mi, rfl, -, f5⟩ := hfit5 xs a hxl hfit
-      have h0 : l.eval φ = 0 := Classical.byContradiction fun hne =>
+      have h0 : qcl lf (l.eval φ) = 0 := Classical.byContradiction fun hne =>
         (strict_quotSet hne A R).2 (ha ▸ f5)
-      have hj : lj.eval φ = 0 := (hcmp l _ hlev lj rfl).trans h0
+      have hj : lj.eval φ = l.eval φ := hcmp l _ hlev lj rfl
       show appList (M quotMkName [lj.eval φ]) ys = pt
-      rw [hMk, hj, quotMkV_zero, appList_pt']
+      rw [hMk, hj, h0, eq_zero_of_qcl h0, quotMkV_zero, appList_pt']
     · intro _ _ _ _ _ _ _ _ _ _ _
       exact ⟨_, [], rfl, Or.inl rfl, fun i hi => absurd hi (by omega)⟩
   · obtain ⟨rfl, -, -⟩ := hctor hfj
@@ -450,7 +453,7 @@ theorem quotIndLaw {M : Name → List Nat → V} {q x : Name}
     obtain ⟨a, rfl⟩ : ∃ a, fs = [a] := match fs, hfl with | [a], _ => ⟨a, rfl⟩
     obtain rfl : is = [] := List.eq_nil_of_length_eq_zero hil
     obtain ⟨-, -, ha⟩ := (fitsS_quotMkCopy3 x lj).mp hfit
-    have hcls : ctorApp M φ quotIndRule [lj] ([p1, p2] ++ [a]) = quotClass (l.eval φ) p1 p2 a := by
+    have hcls : ctorApp M φ quotIndRule [lj] ([p1, p2] ++ [a]) = quotClass (qcl lf (l.eval φ)) p1 p2 a := by
       rw [← hj]; exact hmkApp lj (by rw [hj]; exact f1) f2 ha
     rw [hcls]
     exact (fitsS_quotIndTV5 hQ hMk l).mpr ⟨⟨f1, f2, f3, f4⟩, quotClass_mem ha⟩
@@ -479,21 +482,21 @@ theorem fitsS_quotLift5 {M : Name → List Nat → V} {φ : Name → Nat} {σ : 
 
 /-- **A fit of `Quot.lift`'s six binders**: the major lies in the quotient. -/
 theorem fitsS_quotLift6 {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN)) (hE : EqAt M (φ vN))
+    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN))) (hE : EqAt M (φ vN))
     {A R B f h q : V} :
     FitsS (evalTele M φ σ 6 ρ quotLiftA.toConstantVal.type) [A, R, B, f, h, q] ↔
       (A ∈ˢ (univ (φ uN) : V) ∧ R ∈ˢ relSpace V A ∧ B ∈ˢ (univ (φ vN) : V) ∧
-        f ∈ˢ (piV A fun _ => B) ∧ h ∈ˢ quotInvSpace V A R f) ∧ q ∈ˢ quotSet (φ uN) A R := by
+        f ∈ˢ (piV A fun _ => B) ∧ h ∈ˢ quotInvSpace V A R f) ∧ q ∈ˢ quotSet (qcl lf (φ uN)) A R := by
   constructor
   · rintro ⟨f1, f2, f3, f4, f5, f6, -⟩
     refine ⟨(fitsS_quotLift5 (σ := σ) (ρ := ρ) hE).mp ⟨f1, f2, f3, f4, f5, trivial⟩, ?_⟩
     exact mem_of_eq (WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3)
-      (ρ := push h (push f (push B (push R (push A ρ))))) hQ f1 f2).2 f6
+      (ρ := push h (push f (push B (push R (push A ρ))))) (le_qcl lf _) hQ f1 f2).2 f6
   · rintro ⟨h5, f6⟩
     obtain ⟨f1, f2, f3, f4, f5, -⟩ := (fitsS_quotLift5 (σ := σ) (ρ := ρ) hE).mpr h5
     refine ⟨f1, f2, f3, f4, f5, ?_, trivial⟩
     exact mem_of_eq (WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3)
-      (ρ := push h (push f (push B (push R (push A ρ))))) hQ f1 f2).2.symm f6
+      (ρ := push h (push f (push B (push R (push A ρ))))) (le_qcl lf _) hQ f1 f2).2.symm f6
 
 theorem fitsS_quotLiftTV5 {M : Name → List Nat → V} {φ : Name → Nat}
     (hE : ∀ u, EqAt M u) (l₁ l₂ : Level) {A R B f h : V} :
@@ -507,13 +510,13 @@ theorem fitsS_quotLiftTV5 {M : Name → List Nat → V} {φ : Name → Nat}
   simp only [show quotLiftA.toConstantVal.levelParams = [uN, vN] from rfl, h1, h2]
 
 theorem fitsS_quotLiftTV6 {M : Name → List Nat → V} {φ : Name → Nat}
-    (hQ : ∀ u, M quotName [u] = quotV V u) (hE : ∀ u, EqAt M u) (l₁ l₂ : Level)
+    (hQ : ∀ u, M quotName [u] = quotV V u (qcl lf u)) (hE : ∀ u, EqAt M u) (l₁ l₂ : Level)
     {A R B f h q : V} :
     FitsS (teleS M φ 6 (quotLiftA.toConstantVal.type.instantiateLevelParams
         quotLiftA.toConstantVal.levelParams [l₁, l₂])) [A, R, B, f, h, q] ↔
       (A ∈ˢ (univ (l₁.eval φ) : V) ∧ R ∈ˢ relSpace V A ∧ B ∈ˢ (univ (l₂.eval φ) : V) ∧
         f ∈ˢ (piV A fun _ => B) ∧ h ∈ˢ quotInvSpace V A R f) ∧
-        q ∈ˢ quotSet (l₁.eval φ) A R := by
+        q ∈ˢ quotSet (qcl lf (l₁.eval φ)) A R := by
   show FitsS (evalTele M φ σ₀ 6 ρ₀ _) _ ↔ _
   rw [evalTele_instLevels, fitsS_quotLift6 (hQ _) (hE _)]
   obtain ⟨h1, h2⟩ := substFn_uv φ l₁ l₂
@@ -561,7 +564,7 @@ theorem quotLiftRhsS_spineOk {u v : Nat} {A R B f h a : V}
 
 /-- `Quot.lift`'s rule's right-hand side is graded. -/
 theorem WD_quotLiftRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN)) (hE : EqAt M (φ vN)) :
+    {ρ : ConLeche.BVarIdx → V} (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN))) (hE : EqAt M (φ vN)) :
     WellDenoted M φ σ ρ quotLiftRule.rhs := by
   have hT := (WD_quotLiftA_type σ ρ hQ hE).1
   refine ⟨trivial, IsTy_univ _, fun A hA => ?_⟩
@@ -579,20 +582,20 @@ theorem WD_quotLiftRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} {�
 
 /-- **`Quot.lift` fires against a class** (`quotLiftV_app`, the representative, and the
 coherence slot). -/
-theorem quotLiftV_fired {u v : Nat} {A R B f h a : V}
+theorem quotLiftV_fired {u v c : Nat} (huc : u ≤ c) {A R B f h a : V}
     (hA : A ∈ˢ (univ u : V)) (hR : R ∈ˢ relSpace V A) (hB : B ∈ˢ (univ v : V))
     (hf : f ∈ˢ piV A fun _ => B) (hh : h ∈ˢ quotInvSpace V A R f) (ha : a ∈ˢ A) :
-    appList (quotLiftV V u v) [A, R, B, f, h, quotClass u A R a] = app f a := by
+    appList (quotLiftV V u v c) [A, R, B, f, h, quotClass c A R a] = app f a := by
   simp only [appList_cons, appList_nil]
   rw [quotLiftV_app V hA hR hB hf hh, quotLiftR_app V (quotClass_mem ha)]
-  obtain ⟨hrep, hcls⟩ := qrep_spec (u := u) (R := R) (quotClass_mem (u := u) ha)
-  exact app_eq_of_quotClass_eq hA hrep ha (quotInv_of_mem V hh) hcls.symm
+  obtain ⟨hrep, hcls⟩ := qrep_spec (u := c) (R := R) (quotClass_mem (u := c) ha)
+  exact app_eq_of_quotClass_eq (univ_mono huc _ hA) hrep ha (quotInv_of_mem V hh) hcls.symm
 
 /-- **`Quot.lift`'s rule law on values** (`quotLiftLaw`, `quotLiftExtra`, `quotLiftFit`). -/
 theorem quotLiftLaw {M : Name → List Nat → V} {q x : Name}
-    (hQ : ∀ u, M quotName [u] = quotV V u) (hMk : ∀ u, M quotMkName [u] = quotMkV V u)
-    (hE : ∀ u, EqAt M u) (hL : ∀ u v, M quotLiftName [u, v] = quotLiftV V u v)
-    (hfQ : env.find? quotName = some (quotA.atLps [q]))
+    (hQ : ∀ u, M quotName [u] = quotV V u (qcl lf u)) (hMk : ∀ u, M quotMkName [u] = quotMkV V u (qcl lf u))
+    (hE : ∀ u, EqAt M u) (hL : ∀ u v, M quotLiftName [u, v] = quotLiftV V u v (qcl lf u))
+    (hfQ : env.find? quotName = some ((quotAOf lf).atLps [q]))
     (hfM : env.find? quotMkName = some (quotMkA.atLps [x])) (φ : Name → Nat) :
     RecRuleLaw env M φ quotLiftName quotLiftA.toConstantVal 5 5 false quotLiftRule := by
   have hlen2 : ∀ us : List Level, us.length = quotLiftA.toConstantVal.levelParams.length →
@@ -623,7 +626,7 @@ theorem quotLiftLaw {M : Name → List Nat → V} {q x : Name}
     rw [h]; exact hcl l₁ l₂
   have hmkApp : ∀ (lj : Level) {y1 y2 y3 : V}, y1 ∈ˢ (univ (lj.eval φ) : V) →
       y2 ∈ˢ relSpace V y1 → y3 ∈ˢ y1 →
-      ctorApp M φ quotLiftRule [lj] [y1, y2, y3] = quotClass (lj.eval φ) y1 y2 y3 := by
+      ctorApp M φ quotLiftRule [lj] [y1, y2, y3] = quotClass (qcl lf (lj.eval φ)) y1 y2 y3 := by
     intro lj y1 y2 y3 g1 g2 g3
     show appList (M quotMkName [lj.eval φ]) [y1, y2, y3] = _
     rw [hMk]; exact quotMkV_app V g1 g2 g3
@@ -632,7 +635,7 @@ theorem quotLiftLaw {M : Name → List Nat → V} {q x : Name}
         quotLiftA.toConstantVal.levelParams [l₁, l₂])) (xs ++ [a]) →
       ∃ A R B f h, xs = [A, R, B, f, h] ∧ ((A ∈ˢ (univ (l₁.eval φ) : V) ∧ R ∈ˢ relSpace V A ∧
         B ∈ˢ (univ (l₂.eval φ) : V) ∧ f ∈ˢ (piV A fun _ => B) ∧ h ∈ˢ quotInvSpace V A R f) ∧
-        a ∈ˢ quotSet (l₁.eval φ) A R) := by
+        a ∈ˢ quotSet (qcl lf (l₁.eval φ)) A R) := by
     intro l₁ l₂ xs a hxl hfit
     match xs, hxl with
     | [A, R, B, f, h], _ => exact ⟨A, R, B, f, h, rfl, (fitsS_quotLiftTV6 hQ hE l₁ l₂).mp hfit⟩
@@ -660,12 +663,13 @@ theorem quotLiftLaw {M : Name → List Nat → V} {q x : Name}
     obtain ⟨A, R, B, f, h, rfl, ⟨f1, f2, f3, f4, f5⟩, f6⟩ := hfit6 l₁ l₂ xs _ hxl hfit
     rw [hmkApp lj g1 g2 g3, hj] at f6
     rw [hj] at g1
-    obtain ⟨hy3, hcls⟩ := quotClass_of_mem_quotSet f1 g1 g3 f6
+    obtain ⟨hy3, hcls⟩ := quotClass_of_mem_quotSet (univ_mono (le_qcl lf _) _ f1)
+      (univ_mono (le_qcl lf _) _ g1) g3 f6
     rw [hr, hmkApp lj (by rw [hj]; exact g1) g2 g3, hj, hcls]
     intro _
     show appList (M quotLiftName [l₁.eval φ, l₂.eval φ]) [A, R, B, f, h, _] =
         appList _ [A, R, B, f, h, y3] ∧ SpineOk _ [A, R, B, f, h, y3]
-    rw [hL, quotLiftV_fired f1 f2 f3 f4 f5 hy3, quotLiftRhsS_app f1 f2 f3 f4 f5 hy3]
+    rw [hL, quotLiftV_fired (le_qcl lf _) f1 f2 f3 f4 f5 hy3, quotLiftRhsS_app f1 f2 f3 f4 f5 hy3]
     exact ⟨rfl, quotLiftRhsS_spineOk f1 f2 f3 f4 f5 hy3⟩
   · -- the case split
     obtain ⟨l₁, l₂, rfl⟩ := hlen2 us hus
@@ -675,36 +679,36 @@ theorem quotLiftLaw {M : Name → List Nat → V} {q x : Name}
     refine ⟨rfl, fun _ => ⟨?_, ?_, fun usj husj hlev => ⟨?_, ?_⟩⟩⟩
     · -- (S)
       intro hnz xs a hxl hfit
-      have hu : l₁.eval φ ≠ 0 := fun h0 => quotMk_neverProp hfQ hnz ((hcl l₁ l₂).trans h0)
+      have hu : qcl lf (l₁.eval φ) ≠ 0 := fun h0 => quotMk_neverProp hfQ hnz (by rw [hcl l₁ l₂]; exact h0)
       obtain ⟨A, R, B, f, h, rfl, -, f6⟩ := hfit6 l₁ l₂ xs a hxl hfit
       exact fun ha => (strict_quotSet hu A R).2 (ha ▸ f6)
     · -- (T)
       intro hnz usj husj xs ys hxl hyl hfit hfitC _ hne
-      have hu : l₁.eval φ ≠ 0 := fun h0 => quotMk_neverProp hfQ hnz ((hcl l₁ l₂).trans h0)
+      have hu : qcl lf (l₁.eval φ) ≠ 0 := fun h0 => quotMk_neverProp hfQ hnz (by rw [hcl l₁ l₂]; exact h0)
       obtain ⟨lj, rfl⟩ : ∃ lj, usj = [lj] := match usj, husj with | [a], _ => ⟨a, rfl⟩
       obtain ⟨y1, y2, y3, rfl⟩ : ∃ a b c, ys = [a, b, c] :=
         match ys, hyl with | [a, b, c], _ => ⟨a, b, c, rfl⟩
       obtain ⟨g1, g2, g3⟩ := (fitsS_quotMkCopy3 x lj).mp hfitC
       obtain ⟨A, R, B, f, h, rfl, ⟨f1, f2, -, -, -⟩, f6⟩ := hfit6 l₁ l₂ xs _ hxl hfit
       rw [hmkApp lj g1 g2 g3] at f6 hne
-      obtain ⟨hy3, hcls⟩ := quotRuleT_of hu g1 g3 f6 hne
+      obtain ⟨hy3, hcls⟩ := quotRuleT_of hu (univ_mono (le_qcl lf _) _ g1) g3 f6 hne
       have hl' : (Level.subst [uN, vN] [l₁, l₂] (.param uN)).eval φ = l₁.eval φ := by
         rw [Level.eval_subst]; exact (substFn_uv φ l₁ l₂).1
       refine ⟨[Level.subst [uN, vN] [l₁, l₂] (.param uN)], [A, R, y3], rfl, rfl, rfl, rfl, ?_, ?_,
         ?_⟩
       · exact (fitsS_quotMkCopy3 x _).mpr ⟨by rw [hl']; exact f1, f2, hy3⟩
       · show SpineOk (M quotMkName [(Level.subst [uN, vN] [l₁, l₂] (.param uN)).eval φ]) [A, R, y3]
-        rw [hMk, hl']; exact spineOk_quotMkV f1 f2 hy3
+        rw [hMk, hl']; exact spineOk_quotMkV (le_qcl lf _) f1 f2 hy3
       · rw [hmkApp _ (by rw [hl']; exact f1) f2 hy3, hl', hcls, hmkApp lj g1 g2 g3]
     · -- (P)
       intro xs a hxl hfit ha ys hfitC hyl _
       obtain ⟨lj, rfl⟩ : ∃ lj, usj = [lj] := match usj, husj with | [a], _ => ⟨a, rfl⟩
       obtain ⟨A, R, B, f, h, rfl, -, f6⟩ := hfit6 l₁ l₂ xs a hxl hfit
-      have h0 : l₁.eval φ = 0 := Classical.byContradiction fun hne =>
+      have h0 : qcl lf (l₁.eval φ) = 0 := Classical.byContradiction fun hne =>
         (strict_quotSet hne A R).2 (ha ▸ f6)
-      have hj : lj.eval φ = 0 := (hcmp l₁ l₂ _ hlev lj rfl).trans h0
+      have hj : lj.eval φ = l₁.eval φ := hcmp l₁ l₂ _ hlev lj rfl
       show appList (M quotMkName [lj.eval φ]) ys = pt
-      rw [hMk, hj, quotMkV_zero, appList_pt']
+      rw [hMk, hj, h0, eq_zero_of_qcl h0, quotMkV_zero, appList_pt']
     · intro _ _ _ _ _ _ _ _ _ _ _
       exact ⟨_, [], rfl, Or.inl rfl, fun i hi => absurd hi (by omega)⟩
   · obtain ⟨rfl, -, -⟩ := hctor hfj
@@ -730,7 +734,7 @@ theorem quotLiftLaw {M : Name → List Nat → V} {q x : Name}
     obtain rfl : is = [] := List.eq_nil_of_length_eq_zero hil
     obtain ⟨-, -, ha⟩ := (fitsS_quotMkCopy3 x lj).mp hfit
     have hcls : ctorApp M φ quotLiftRule [lj] ([p1, p2] ++ [a]) =
-        quotClass (l₁.eval φ) p1 p2 a := by
+        quotClass (qcl lf (l₁.eval φ)) p1 p2 a := by
       rw [← hj]; exact hmkApp lj (by rw [hj]; exact f1) f2 ha
     rw [hcls]
     exact (fitsS_quotLiftTV6 hQ hE l₁ l₂).mpr ⟨⟨f1, f2, f3, f4, f5⟩, quotClass_mem ha⟩

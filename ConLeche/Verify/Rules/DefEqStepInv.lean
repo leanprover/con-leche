@@ -173,7 +173,7 @@ inductive DefeqStuckExit (μ : CheckMode) (r : CoreFns) (env : Env) (d : Nat) :
     Expr → Expr → Prop where
   /-- Every non-firing arm's fallback. -/
   | fallback {a b : Expr} :
-      stuckIrrel r env d a b = .ok true →
+      stuckIrrel μ r env d a b = .ok true →
       DefeqStuckExit μ r env d a b
   /-- A string literal against a `String.ofList` application. -/
   | strLitL {s : String} {x : Expr} :
@@ -215,7 +215,7 @@ inductive DefeqStuckExit (μ : CheckMode) (r : CoreFns) (env : Env) (d : Nat) :
 theorem defeqStuck_inv {d : Nat} {a b : Expr}
     (h : defeqStuck μ r env d a b = .ok true) :
     DefeqStuckExit μ r env d a b := by
-  have hfall : stuckIrrel r env d a b = .ok true →
+  have hfall : stuckIrrel μ r env d a b = .ok true →
       DefeqStuckExit μ r env d a b := DefeqStuckExit.fallback
   simp only [defeqStuck, Bind.bind, Except.bind] at h
   split at h

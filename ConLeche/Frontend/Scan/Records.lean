@@ -195,13 +195,19 @@ structure IndTypeRec where
   cv : CVRec
   ctors : List Nat
   isRec : Bool
-  isReflexive : Bool
   isUnsafe : Bool
   numIndices : Nat
   numNested : Nat
   numParams : Nat
   /-- the claimed names of the block's inductive types, as name indices -/
   all : List Nat
+  /-- The feature flags of lean4export 3.2.0 (lean4 PR #16595), each `none` where the
+  record omits its key; `IndTypeRec.flags` (`ConLeche/Frontend/ExportC.lean`) takes all five or none. -/
+  isImpredicative : Option Bool := none
+  isK : Option Bool := none
+  hasProjections : Option Bool := none
+  hasEta : Option Bool := none
+  hasLargeElim : Option Bool := none
 
 /-- One member of an inductive block's `ctors`.  `cidx` and `induct`
 are the format's REDUNDANT fields (task #271, issues #5 and #7): the
@@ -279,6 +285,9 @@ inductive Key where
   | kDef
   | kFn
   | kForallE
+  | kHasEta
+  | kHasLargeElim
+  | kHasProjections
   | kHints
   | kI
   | kIdx
@@ -288,6 +297,8 @@ inductive Key where
   | kIn
   | kInduct
   | kInductive
+  | kIsImpredicative
+  | kIsK
   | kIsRec
   | kIsReflexive
   | kIsUnsafe
@@ -337,10 +348,12 @@ def keyTable : List (String × Key) :=
   [("all", .kAll), ("app", .kApp), ("arg", .kArg), ("axiom", .kAxiom),
    ("binderInfo", .kBinderInfo), ("body", .kBody), ("bvar", .kBvar),
    ("cidx", .kCidx), ("const", .kConst), ("ctor", .kCtor), ("ctors", .kCtors),
-   ("def", .kDef), ("fn", .kFn), ("forallE", .kForallE), ("hints", .kHints),
+   ("def", .kDef), ("fn", .kFn), ("forallE", .kForallE), ("hasEta", .kHasEta),
+   ("hasLargeElim", .kHasLargeElim), ("hasProjections", .kHasProjections), ("hints", .kHints),
    ("i", .kI), ("idx", .kIdx), ("ie", .kIe), ("il", .kIl), ("imax", .kImax),
    ("in", .kIn), ("induct", .kInduct), ("inductive", .kInductive),
-   ("isRec", .kIsRec), ("isReflexive", .kIsReflexive), ("isUnsafe", .kIsUnsafe),
+   ("isImpredicative", .kIsImpredicative), ("isK", .kIsK), ("isRec", .kIsRec),
+   ("isReflexive", .kIsReflexive), ("isUnsafe", .kIsUnsafe),
    ("k", .kK), ("kind", .kKind), ("lam", .kLam), ("letE", .kLetE),
    ("levelParams", .kLevelParams), ("max", .kMax), ("meta", .kMeta),
    ("name", .kName), ("natVal", .kNatVal), ("nfields", .kNfields),

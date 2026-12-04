@@ -208,6 +208,17 @@ binders are equal. -/
     eval M φ σ ρ₀ a ∈ˢ eval M φ σ ρ₀ T → eval M φ σ ρ₀ b ∈ˢ eval M φ σ ρ₀ T →
     eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
 
+/-- **The reduced η-expansion's motive** (`RecEtaTele`): the result is framed, its leaves are
+the side's or its type's, and at a valuation where the side is a graded member of its graded
+type, the result is graded and has the side's value — the point included. -/
+@[expose] def RecEtaTeleSem (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat)
+    (f T e : Expr) : Prop :=
+  Frame d f → Frame d T →
+  Frame d e ∧ (∀ l ∈ e.fvarLeaves, l ∈ f.fvarLeaves ∨ l ∈ T.fvarLeaves) ∧
+    ∀ σ : Nat → V, FvarsOk M φ σ f → FvarsOk M φ σ T →
+      WellDenoted M φ σ ρ₀ f → WellDenotedTy M φ σ ρ₀ T → eval M φ σ ρ₀ f ∈ˢ eval M φ σ ρ₀ T →
+      WellDenoted M φ σ ρ₀ e ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ f
+
 theorem DefEqSemU.cond {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat} {a b : Expr}
     (h : DefEqSemU M φ d a b) : DefEqSem M φ d a b :=
   fun hfa hfb σ hσa hσb hga hgb _ _ => h hfa hfb σ hσa hσb hga hgb
