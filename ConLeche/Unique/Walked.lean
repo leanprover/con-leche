@@ -65,6 +65,50 @@ to the parameters `ps`. -/
 theorem hsOf_length (M : Name → List Nat → V) (φ : Name → Nat) (p : BlockShape) (ps : List V) :
     (hsOf M φ p ps).length = p.k := by simp [hsOf]
 
+/-- **A canonical hole is a member's whole application**: `nestCanonSub` maps only to variables. -/
+theorem nestCanonSub_fvar {names : List Name} {us : List Level} {n : Nat} {c' : Name}
+    {us' : List Level} {h : Expr} (hh : ConLeche.nestCanonSub names us n c' us' = some h) :
+    ∃ i ty, h = .fvar i ty := by
+  simp only [ConLeche.nestCanonSub] at hh
+  split at hh
+  · obtain ⟨mm, -, rfl⟩ := Option.map_eq_some_iff.mp hh
+    exact ⟨_, _, rfl⟩
+  · exact nomatch hh
+
+/-- **A canonical hole reads as its member's application to the parameters** at the crest
+valuation of the model's holes. -/
+theorem nestCanonSub_eval {p : BlockShape} {M : Name → List Nat → V} {φ : Name → Nat}
+    {ps : List V} (hp : ps.length = p.nP) :
+    ∀ c' us' h, nestCanonSub p.memberNames (p.lps.map .param) p.nP c' us' = some h →
+      ∀ ρ : BVarIdx → V, eval M φ (crestVal ps (hsOf M φ p ps)) ρ h =
+        appList (M c' (us'.map (Level.eval φ)))
+          ((List.range p.nP).map fun i => crestVal ps (hsOf M φ p ps) (0 + i)) := by
+  intro c' us' h hh ρ
+  simp only [nestCanonSub] at hh
+  split at hh
+  · rename_i hus
+    obtain ⟨mm, hmm, rfl⟩ := Option.map_eq_some_iff.mp hh
+    obtain ⟨hml, hpm, -⟩ := List.findIdx?_eq_some_iff_getElem.mp hmm
+    have hmk : mm < p.k := by simpa [BlockShape.memberNames, BlockShape.k] using hml
+    have hc' : (blkMem p mm).cvT.name = c' := by
+      simp only [beq_iff_eq] at hpm
+      rw [← hpm]
+      simp [BlockShape.memberNames, blkMem, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (show mm < p.members.length from hmk)]
+    have hus' : us' = p.lps.map .param := beq_iff_eq.mp hus
+    have hr : (List.range p.nP).map (fun i => crestVal ps (hsOf M φ p ps) (0 + i)) = ps := by
+      apply List.ext_getElem (by simp [hp])
+      intro i h1 h2
+      simp only [List.getElem_map, List.getElem_range, Nat.zero_add, crestVal]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_append_left h2,
+        List.getElem?_eq_getElem h2, Option.getD_some]
+    rw [eval_fvar, hr, hus', ← hc']
+    simp only [crestVal, hsOf]
+    rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hp,
+      Nat.add_sub_cancel_left, List.getElem?_map, List.getElem?_range hmk]
+    rfl
+  · exact nomatch hh
+
 /-- **The stored constructor type past its parameters is its canonical crest at the model's
 holes** (see the module docstring). -/
 theorem ctorTy_crest {p : BlockShape} {M : Name → List Nat → V} {φ : Name → Nat} {ps : List V}
@@ -95,43 +139,12 @@ theorem ctorTy_crest {p : BlockShape} {M : Name → List Nat → V} {φ : Name �
       eval_fvar, crestVal]
     rw [List.getD_eq_getElem?_getD, List.getElem?_append_left h2, List.getElem?_eq_getElem h2,
       Option.getD_some]
-  have hsub : ∀ c' us' h, nestCanonSub p.memberNames (p.lps.map .param) p.nP c' us' = some h →
-      ∀ ρ : BVarIdx → V, eval M φ (crestVal ps H) ρ h =
-        appList (M c' (us'.map (Level.eval φ)))
-          ((List.range p.nP).map fun i => crestVal ps H (0 + i)) := by
-    intro c' us' h hh ρ
-    simp only [nestCanonSub] at hh
-    split at hh
-    · rename_i hus
-      obtain ⟨mm, hmm, rfl⟩ := Option.map_eq_some_iff.mp hh
-      obtain ⟨hml, hpm, -⟩ := List.findIdx?_eq_some_iff_getElem.mp hmm
-      have hmk : mm < p.k := by simpa [BlockShape.memberNames, BlockShape.k] using hml
-      have hc' : (blkMem p mm).cvT.name = c' := by
-        simp only [beq_iff_eq] at hpm
-        rw [← hpm]
-        simp [BlockShape.memberNames, blkMem, List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (show mm < p.members.length from hmk)]
-      have hus' : us' = p.lps.map .param := beq_iff_eq.mp hus
-      have hr : (List.range p.nP).map (fun i => crestVal ps H (0 + i)) = ps := by
-        apply List.ext_getElem (by simp [hp])
-        intro i h1 h2
-        simp only [List.getElem_map, List.getElem_range, Nat.zero_add, crestVal]
-        rw [List.getD_eq_getElem?_getD, List.getElem?_append_left h2,
-          List.getElem?_eq_getElem h2, Option.getD_some]
-      rw [eval_fvar, hr, hus', ← hc']
-      simp only [crestVal, H, hsOf]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hp,
-        Nat.add_sub_cancel_left, List.getElem?_map, List.getElem?_range hmk]
-      rfl
-    · exact nomatch hh
+  have hsub := nestCanonSub_eval (M := M) (φ := φ) hp
   have hnf : ∀ c' us' h, nestCanonSub p.memberNames (p.lps.map .param) p.nP c' us' = some h →
       ∀ t B, h ≠ .forallE t B := by
     intro c' us' h hh t B
-    simp only [nestCanonSub] at hh
-    split at hh
-    · obtain ⟨mm, -, rfl⟩ := Option.map_eq_some_iff.mp hh
-      exact fun h => nomatch h
-    · exact nomatch hh
+    obtain ⟨i, ty, rfl⟩ := nestCanonSub_fvar hh
+    exact fun h => nomatch h
   obtain ⟨-, hTE, -⟩ := evalTele_instPisWith (M := M) (φ := φ) (σ := crestVal ps H)
     (nestPhs p.nP) (blkCtor p c j).2 ρ₀ hphs hs' hE
   rw [hvals, hlen] at hTE
@@ -445,7 +458,7 @@ theorem FitsP.take : ∀ {n : Nat} {T : TeleS V n} {as : List V}, FitsP T as →
 
 /-- **A plain class's declared field domain in `M'`, at a prefix fit, is the walk's output read
 at `M'`'s holes** (`SpecWF.ftOf_teleEq` + `SpecWF.walkOut`): constructor `(t, j)` is member `i`'s
-`j`-th, `ct`, walked to `nds` with rest `cur` (`SpecWF.walked`), and the next declared field set
+`j`-th, walked to `nds` with rest `cur` (`SpecWF.walked`, returned), and the next declared field set
 is the next output read in `mF` at the frame of `M'`'s holes and the prefix.  `hpf`: the
 parameters fit the block's; `hH`: `M'`'s holes lie in their types. -/
 theorem _root_.ConLeche.SpecWF.ftOf_walked (W : ConLeche.SpecWF env s)
@@ -460,25 +473,25 @@ theorem _root_.ConLeche.SpecWF.ftOf_walked (W : ConLeche.SpecWF env s)
     {t j : Nat} (ht : t < s.g.cls.length) (hts : t < s.g.slots.length)
     (hj : j < (s.g.ctors.getD t []).length) :
     ∃ i nds cur, (s.g.cls.getD t default).member = some i ∧
+      ConLeche.CtorWalk (s.env₁ env) s.p i j (blkCtor s.p i j) nds cur ∧
       (ctorAt s.g t j).tyN = (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur).replaceFVars
         (ConLeche.nestHoleImg (rootCtx s.p (s.env₁ env)) []) ∧
       nds.length = (ctorAt s.g t j).nF ∧ Frame (s.p.nP + s.p.k + nds.length) cur ∧
       (∀ l nd, nds[l]? = some nd → Frame (s.p.nP + s.p.k + l) nd ∧
         nd.constsResolve (s.env₁ env) = true) ∧
-      (∀ l nd, nds[l]? = some nd → nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = true →
-        ConLeche.structUsedLater (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur) 0 l = false) ∧
       (∀ l nd, nds[l]? = some nd → ((ctorAt s.g t j).kinds.getD l .ordinary = .ordinary ↔
         nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false)) ∧
-      (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur).allLevelParamsDefined s.p.lps = true ∧
       ∀ (as : List V), FitsP (ftOf M' φ s.g ps t j) as → ∀ nd, nds[as.length]? = some nd →
         teleNth (ftOf M' φ s.g ps t j) as.length as =
           evalF mF.M φ nd (blockFrame s.p.nP s.p.k ps (hsOf M' φ s.p ps) as) := by
   obtain ⟨i, ms, ct, hmi, hmsi, hct, hnF, hTE⟩ := W.ftOf_teleEq hplainB mF hagF₁ hps ht hts hj
   obtain ⟨nds, cur, CW, htyN⟩ := W.walked i j ms ct hmsi hct
   obtain ⟨-, hlen, hfres, hfnd, hO⟩ := W.walkOut m hoff mF hagF hoffF φ hpf hH hmsi hct CW
-  refine ⟨i, nds, cur, hmi, (htyN t _ hmi (ctorAt_getElem? hts hj)).1, by rw [hlen, hnF],
+  have hbc : blkCtor s.p i j = ct := by
+    unfold blkCtor; rw [blkMem_of_getElem? hmsi, List.getD_eq_getElem?_getD, hct]; rfl
+  refine ⟨i, nds, cur, hmi, hbc ▸ CW, (htyN t _ hmi (ctorAt_getElem? hts hj)).1, by rw [hlen, hnF],
     by rw [hlen]; exact hfres, fun l nd h => ⟨hfnd l nd h, CW.resolves nd (List.mem_of_getElem? h)⟩,
-    CW.u4, (htyN t _ hmi (ctorAt_getElem? hts hj)).2, CW.lps, fun as hfa nd hnd => ?_⟩
+    (htyN t _ hmi (ctorAt_getElem? hts hj)).2, fun as hfa nd hnd => ?_⟩
   have hxl : as.length < (ctorAt s.g t j).nF := by
     rw [hnF, ← hlen]; exact (List.getElem?_eq_some_iff.mp hnd).1
   have hdom : ∀ i', i' < (ctorAt s.g t j).nF → ∀ bs : List V, bs.length = i' →

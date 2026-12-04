@@ -23,6 +23,7 @@ public import ConLeche.Unique.Split
 public import ConLeche.Unique.Walked
 public import ConLeche.Unique.WalkedN
 public import ConLeche.Unique.OrdDom
+public import ConLeche.Unique.Res
 
 /-!
 # The uniqueness tier (task #643)

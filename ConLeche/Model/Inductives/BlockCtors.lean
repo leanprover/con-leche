@@ -937,6 +937,36 @@ section ResIdx
 variable {env env₁ : Env} {m : EnvModel V env} {m₁ : EnvModel V env₁}
   {p : BlockShape} {isorts : List (List Level)}
 
+/-- **The walk crest's opened rest's arguments read as the canonical crest's body's** under the
+field values, in one model: at the constructor frame holding the fields, against the crest
+valuation of the same holes. -/
+theorem openRest_args_crest {M : Name → List Nat → V} {ψ : Name → Nat} {nP k n i : Nat}
+    {A crest ty : Expr} (hst : (A.stripPis n).isSome = true)
+    (hhd : (piBody n A).getAppFn = .fvar i ty) (hE : Expr.ErasedEq crest A)
+    (hw : Expr.WScoped (nP + k) crest)
+    (hfb : ∀ x ∈ (piBody n A).getAppArgs, Expr.fvarsBelow (nP + k) x)
+    {ps hs fs : List V} (hp : ps.length = nP) (hh : hs.length = k) (hfs : fs.length = n) :
+    (openRestE crest (nP + k) n).getAppArgs.map (fun x => evalF M ψ x (blockFrame nP k ps hs fs)) =
+      (piBody n A).getAppArgs.map (eval M ψ (crestVal ps hs) (pushList fs ρ₀)) := by
+  have hEb := piBody_erasedEq n hE
+  obtain ⟨hhd', -, -⟩ := erasedEq_getApp _ _ hEb
+  rw [hhd] at hhd'
+  obtain ⟨ty', hty'⟩ : ∃ ty', (piBody n crest).getAppFn = .fvar i ty' := by
+    cases h : (piBody n crest).getAppFn <;> rw [h] at hhd' <;>
+      simp [Expr.ErasedEq] at hhd'
+    exact ⟨_, by rw [hhd']⟩
+  rw [openRestE_args_eval (M := M) (φ := ψ) n (e := crest) (d := nP + k) _ fs
+    (by rw [stripPis_isSome_erasedEq _ hE]; exact hst) (by simpa using hw.fvarsBelow) hfs
+    (fun l hl => by
+      unfold blockFrame
+      simp [show ¬ (nP + k + l < nP) by omega, show ¬ (nP + k + l < nP + k) by omega])
+    hty', args_eval_erasedEq hEb, crestVal_eq_blockFrame hp hh]
+  refine List.map_congr_left fun x hx => eval_congr_σ (fun l hl => ?_) _ (hfb x hx)
+  unfold blockFrame
+  by_cases h1 : l < nP
+  · simp [h1]
+  · simp [h1, hl]
+
 /-- **The datum's result indices are the walk crest's opened rest's arguments**, read at the
 constructor frame holding the fields (`RootReads.res`). -/
 theorem resIdx_eq_openRest (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {c j : Nat}
@@ -953,25 +983,6 @@ theorem resIdx_eq_openRest (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {
       (openRestE crest (p.nP + p.k) (blkCtor p c j).2).getAppArgs.map
         (fun x => evalF m₁.M ψ x (blockFrame p.nP p.k ps hs fs)) := by
   have hcr : blkCrest p c j = A := by simp [blkCrest, hA]
-  have hEb := piBody_erasedEq (blkCtor p c j).2 hE
-  obtain ⟨hhd', -, -⟩ := erasedEq_getApp _ _ hEb
-  rw [hhd] at hhd'
-  obtain ⟨ty', hty'⟩ : ∃ ty', (piBody (blkCtor p c j).2 crest).getAppFn = .fvar (p.nP + c) ty' := by
-    cases h : (piBody (blkCtor p c j).2 crest).getAppFn <;> rw [h] at hhd' <;>
-      simp [Expr.ErasedEq] at hhd'
-    exact ⟨_, by rw [hhd']⟩
-  rw [openRestE_args_eval (M := m₁.M) (φ := ψ) (blkCtor p c j).2 (e := crest)
-    (d := p.nP + p.k) _ fs (by rw [stripPis_isSome_erasedEq _ hE]; exact hst)
-    (by simpa using hw.fvarsBelow) hfs (fun l hl => by
-      unfold blockFrame
-      simp [show ¬ (p.nP + p.k + l < p.nP) by omega, show ¬ (p.nP + p.k + l < p.nP + p.k) by omega])
-    hty', args_eval_erasedEq hEb]
-  show (blkIdxArgs p c j).map (eval m.M ψ (crestVal ps hs) (pushList fs ρ₀)) = _
-  unfold blkIdxArgs
-  rw [hcr]
-  have hres' := constsResolve_getAppArgs _ (piBody_constsResolve (blkCtor p c j).2 hres)
-  have hocc' := nestOcc_mkAppN_args _
-    ((Expr.mkAppN_getApp (piBody (blkCtor p c j).2 A)).symm ▸ nestOcc_piBody _ hocc)
   have hfb : ∀ x ∈ (piBody (blkCtor p c j).2 A).getAppArgs, Expr.fvarsBelow (p.nP + p.k) x :=
     Expr.fvarsBelow_getAppArgs _ (Rules.fvarsBelow_piBody _ (by
       have : Expr.WScoped (p.nP + p.k) A := by
@@ -979,13 +990,14 @@ theorem resIdx_eq_openRest (hag₁ : AgreeOff env₁ p.memberNames m.M m₁.M) {
         obtain ⟨i, hi, rfl⟩ := ConLeche.fvarLeaves_nestCanonCrest hcf hA l hl
         exact ⟨by simpa [BlockShape.memberNames, BlockShape.k] using hi, by simp [Expr.WScoped]⟩
       exact this.fvarsBelow))
-  refine List.map_congr_left fun x hx => ?_
-  rw [eval_congr_off hag₁ _ (hres' x hx) (hocc' x hx), crestVal_eq_blockFrame hp hh]
-  refine eval_congr_σ (fun l hl => ?_) _ (hfb x hx)
-  unfold blockFrame
-  by_cases h1 : l < p.nP
-  · simp [h1]
-  · simp [h1, hl]
+  rw [openRest_args_crest hst hhd hE hw hfb hp hh hfs]
+  show (blkIdxArgs p c j).map (eval m.M ψ (crestVal ps hs) (pushList fs ρ₀)) = _
+  unfold blkIdxArgs
+  rw [hcr]
+  have hres' := constsResolve_getAppArgs _ (piBody_constsResolve (blkCtor p c j).2 hres)
+  have hocc' := nestOcc_mkAppN_args _
+    ((Expr.mkAppN_getApp (piBody (blkCtor p c j).2 A)).symm ▸ nestOcc_piBody _ hocc)
+  exact List.map_congr_left fun x hx => eval_congr_off hag₁ _ (hres' x hx) (hocc' x hx)
 
 /-- **The result indices fit the member's index telescope** at every tuple of the space, under
 fields fitting at its holes: the crest is a graded type at the hole frame, so its body — the

@@ -113,6 +113,106 @@ theorem stripPis_instPisWith : ∀ (ds : List Expr) {F r : Expr} (n : Nat),
       exact Expr.stripPis_instantiate1_isSome _ 0 hs
     | _ => simp [ConLeche.instPisWith] at h
 
+/-- **A plain class's constructor's result indices are its stored type's**: constructor `(t, j)`
+is member `i`'s `j`-th, whose stored type past the parameters and fields is member `i` at the
+parameter variables and the indices `es`; read in any model at parameters `ps` and fields `fs`,
+`resOf` is `es` under them. -/
+theorem _root_.ConLeche.SpecWF.resOf_es (W : ConLeche.SpecWF env s)
+    (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    {t j : Nat} (ht : t < s.g.cls.length) (hts : t < s.g.slots.length)
+    (hj : j < (s.g.ctors.getD t []).length) :
+    ∃ i bs es, (s.g.cls.getD t default).member = some i ∧ i < s.p.k ∧
+      j < (blkMem s.p i).ctors.length ∧ (ctorAt s.g t j).nF = (blkCtor s.p i j).2 ∧
+      (blkCtor s.p i j).1.type.stripPis (s.p.nP + (blkCtor s.p i j).2) =
+        some (bs, Expr.mkAppN (.const (s.p.memberNames.getD i .anonymous) (s.p.lps.map .param))
+          (ConLeche.structPsAt (blkCtor s.p i j).2 s.p.nP ++ es)) ∧
+      ∀ (M : Name → List Nat → V) (φ : Name → Nat) (ps fs : List V), ps.length = s.g.nP →
+        fs.length = (ctorAt s.g t j).nF →
+        resOf M φ s.g ps t j fs = es.map (eval M φ σ₀ (pushList fs (pushList ps ρ₀))) := by
+  obtain ⟨ms, -, -, hcds, hcnPc, hcctors, i, hmi, hmsi, -, -⟩ := W.memberAt hplainB ht
+  have hik : i < s.p.k := (List.getElem?_eq_some_iff.mp hmsi).1
+  have hbm : blkMem s.p i = ms := by
+    unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
+  obtain ⟨ctor, hctorj, -, hxnF, hD⟩ := W.ctorOf hts hj
+  have hD' : ConLeche.instPisWith (s.g.cls.getD t default).ds ctor.1.type =
+      some (ctorAt s.g t j).tyD := by
+    have : ConLeche.targetCtorAt (s.g.cls.getD t default) ctor.1 = ctor.1.type := by
+      unfold ConLeche.targetCtorAt; rw [hmi]
+    rwa [this] at hD
+  rw [hcctors] at hctorj
+  have hj' : j < (blkMem s.p i).ctors.length := by
+    rw [hbm]; exact (List.getElem?_eq_some_iff.mp hctorj).1
+  have hbc : blkCtor s.p i j = ctor := by
+    unfold blkCtor; rw [hbm, List.getD_eq_getElem?_getD, hctorj]; rfl
+  subst hbc
+  obtain ⟨hok, bs, es, hst⟩ : ConLeche.ConstOk (s.env₁ env) (blkCtor s.p i j).1 ∧
+      ∃ bs es, (blkCtor s.p i j).1.type.stripPis (s.p.nP + (blkCtor s.p i j).2) =
+        some (bs, Expr.mkAppN (.const (s.p.memberNames.getD i .anonymous) (s.p.lps.map .param))
+          (ConLeche.structPsAt (blkCtor s.p i j).2 s.p.nP ++ es)) := by
+    rw [memberNames_getD hik]
+    exact W.ctor i j _ _ (blkMem_getElem? hik) (blkCtor_getElem? hj')
+  refine ⟨i, bs, es, hmi, hik, hj', hxnF, hst, fun M φ ps fs hps hfl => ?_⟩
+  have hfC := hok.noFvar
+  rw [← hxnF] at hst
+  obtain ⟨hpl, hpv⟩ := W.params_fvars
+  have hdb : ∀ a ∈ (s.g.cls.getD t default).ds, a.looseBVarsBounded 0 = true := by
+    intro a ha
+    rw [hcds] at ha
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem (List.mem_of_mem_take ha)
+    obtain ⟨ty, he⟩ := hpv k _ (List.getElem?_eq_getElem hk)
+    rw [he]; rfl
+  have hdl : (s.g.cls.getD t default).ds.length = s.p.nP := by
+    rw [hcds, List.length_take, hpl]; omega
+  have hps' : ps.length = s.p.nP := hps.trans W.gnP
+  have hdv : ∀ xs : List V, xs.take s.p.nP = ps → s.p.nP ≤ xs.length →
+      (s.g.cls.getD t default).ds.map (eval M φ (setFs σ₀ 0 xs) ρ₀) = ps := by
+    intro xs hx hl
+    rw [hcds, W.params_eval hl, hx]
+  have hsτ : ((blkCtor s.p i j).1.type.stripPis (s.p.nP + (ctorAt s.g t j).nF)).isSome = true := by
+    rw [hst]; rfl
+  have hsτ' : ((blkCtor s.p i j).1.type.stripPis
+      ((s.g.cls.getD t default).ds.length + (ctorAt s.g t j).nF)).isSome = true := by
+    rw [hdl]; exact hsτ
+  obtain ⟨hTe, hbl⟩ := stripPis_eq_foldr _ hst
+  have hpb : piBody (s.p.nP + (ctorAt s.g t j).nF) (blkCtor s.p i j).1.type =
+      Expr.mkAppN (.const (s.p.memberNames.getD i .anonymous) (s.p.lps.map .param))
+        (ConLeche.structPsAt (ctorAt s.g t j).nF s.p.nP ++ es) := by
+    rw [hTe, ← hbl, piBody_foldr]
+  have hσ : ∀ (σ : Nat → V) (ρ : ConLeche.BVarIdx → V),
+      (piBody (s.p.nP + (ctorAt s.g t j).nF) (blkCtor s.p i j).1.type).getAppArgs.map
+        (eval M φ σ ρ) =
+      (piBody (s.p.nP + (ctorAt s.g t j).nF) (blkCtor s.p i j).1.type).getAppArgs.map
+        (eval M φ σ₀ ρ) := by
+    intro σ ρ
+    refine List.map_congr_left fun a ha => ?_
+    exact eval_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) _
+      (Expr.fvarsBelow_getAppArgs _ (fvarsBelow_zero_of_hasFvar (hasFvar_piBody _ hfC)) a ha)
+  have hargs : (piBody (s.p.nP + (ctorAt s.g t j).nF) (blkCtor s.p i j).1.type).getAppArgs =
+      ConLeche.structPsAt (ctorAt s.g t j).nF s.p.nP ++ es := by
+    rw [hpb, Expr.getAppArgs_mkAppN]; rfl
+  have hsD := stripPis_instPisWith _ _ hD' hsτ'
+  obtain ⟨fvs, body, hop⟩ := openPisAtFvars_of_stripPis _ s.g.pre.length hsD
+  have hres : ctorRes s.g (ctorAt s.g t j) = body := by unfold ctorRes; rw [hop]; rfl
+  have hch : ConstHead (piBody ((s.g.cls.getD t default).ds.length + (ctorAt s.g t j).nF)
+      (blkCtor s.p i j).1.type) := ⟨_, _, by rw [hdl, hpb, Expr.getAppFn_mkAppN]; rfl⟩
+  have hpre := (ClassGen.prefixBinders_scoped (W.genScoped) (W.genScoped).pre).1
+  have hxT : ctorAt s.g t j ∈ s.g.ctors.getD t [] := by
+    unfold ctorAt genCtorAt
+    rw [genClsOf_idRd hts, List.getD_eq_getElem?_getD (l := s.g.ctors.getD t []) (i := j),
+      List.getElem?_eq_getElem hj]
+    exact List.getElem_mem hj
+  have htyF : Expr.fvarsBelow s.g.pre.length (ctorAt s.g t j).tyD :=
+    ConLeche.Expr.fvarsBelow_mono (by omega) ((W.genScoped).tyD t _ hxT).1.fvarsBelow
+  have hxl : (xs0 s.g ps).length = s.g.pre.length := by simp [xs0, hps, hpre]
+  obtain ⟨hcT, hargsT⟩ := getAppArgs_instPisWith (M := M) (φ := φ) (setFs σ₀ 0 (xs0 s.g ps)) _ _
+    hD' hdb hsτ' hch
+  have ho := (getAppArgs_openPisAtFvars (M := M) (φ := φ) ρ₀ _ (setFs σ₀ 0 (xs0 s.g ps)) hop
+    htyF hcT).2 fs hfl
+  unfold resOf
+  rw [hres, setFs_append, Nat.zero_add, hxl, List.map_drop, ho, hargsT ρ₀ fs hfl,
+    hdv (xs0 s.g ps) (by unfold xs0; exact List.take_left' hps') (by rw [hxl, hpre]; omega),
+    hdl, hσ, hargs, hcnPc, List.map_append, List.drop_left' (by simp [ConLeche.structPsAt])]
+
 /-- **A constructor lies in its class's carrier** (step 5′(d)): in a model `M'` of the block's
 formers and constructors (`hF`, `hC`, `SpecWF.inputs`) agreeing with the pre-block model,
 constructor `(t, j)` at parameters fitting the block's parameter telescope and fields fitting its
@@ -158,7 +258,9 @@ theorem _root_.ConLeche.SpecWF.ctorMem (W : ConLeche.SpecWF env s)
           (ConLeche.structPsAt (blkCtor s.p i j).2 s.p.nP ++ es)) := by
     rw [memberNames_getD hik]
     exact W.ctor i j _ _ (blkMem_getElem? hik) (blkCtor_getElem? hj')
-  obtain ⟨hok, bs, es, hst⟩ := hct
+  obtain ⟨hok, -⟩ := hct
+  obtain ⟨i', bs, es, hmi', -, -, -, hst, hresv0⟩ := W.resOf_es (V := V) hplainB ht hts hj
+  obtain rfl : i = i' := Option.some.inj (hmi.symm.trans hmi')
   have hfC := hok.noFvar
   have hlpC := hok.lpsDef
   have hrC := hok.resolves
@@ -227,43 +329,7 @@ theorem _root_.ConLeche.SpecWF.ctorMem (W : ConLeche.SpecWF env s)
       Expr.mkAppN (.const (s.p.memberNames.getD i .anonymous) (s.p.lps.map .param))
         (ConLeche.structPsAt (ctorAt s.g t j).nF s.p.nP ++ es) := by
     rw [hTe, ← hbl, piBody_foldr]
-  have hσ : ∀ (σ : Nat → V) (ρ : ConLeche.BVarIdx → V),
-      (piBody (s.p.nP + (ctorAt s.g t j).nF) (blkCtor s.p i j).1.type).getAppArgs.map
-        (eval M' φ σ ρ) =
-      (piBody (s.p.nP + (ctorAt s.g t j).nF) (blkCtor s.p i j).1.type).getAppArgs.map
-        (eval M' φ σ₀ ρ) := by
-    intro σ ρ
-    refine List.map_congr_left fun a ha => ?_
-    exact eval_congr_σ (d := 0) (fun _ h => absurd h (Nat.not_lt_zero _)) _
-      (Expr.fvarsBelow_getAppArgs _ (fvarsBelow_zero_of_hasFvar (hasFvar_piBody _ hfC)) a ha)
-  have hargs : (piBody (s.p.nP + (ctorAt s.g t j).nF) (blkCtor s.p i j).1.type).getAppArgs =
-      ConLeche.structPsAt (ctorAt s.g t j).nF s.p.nP ++ es := by
-    rw [hpb, Expr.getAppArgs_mkAppN]; rfl
-  -- the generator's indices are the constructor's
-  have hsD := stripPis_instPisWith _ _ hD' hsτ'
-  obtain ⟨fvs, body, hop⟩ := openPisAtFvars_of_stripPis _ s.g.pre.length hsD
-  have hres : ctorRes s.g (ctorAt s.g t j) = body := by unfold ctorRes; rw [hop]; rfl
-  have hch : ConstHead (piBody ((s.g.cls.getD t default).ds.length + (ctorAt s.g t j).nF)
-      (blkCtor s.p i j).1.type) := ⟨_, _, by rw [hdl, hpb, Expr.getAppFn_mkAppN]; rfl⟩
-  have hpre := (ClassGen.prefixBinders_scoped (W.genScoped) (W.genScoped).pre).1
-  have hxT : ctorAt s.g t j ∈ s.g.ctors.getD t [] := by
-    unfold ctorAt genCtorAt
-    rw [genClsOf_idRd hts, List.getD_eq_getElem?_getD (l := s.g.ctors.getD t []) (i := j),
-      List.getElem?_eq_getElem hj]
-    exact List.getElem_mem hj
-  have htyF : Expr.fvarsBelow s.g.pre.length (ctorAt s.g t j).tyD :=
-    ConLeche.Expr.fvarsBelow_mono (by omega) ((W.genScoped).tyD t _ hxT).1.fvarsBelow
-  have hxl : (xs0 s.g ps).length = s.g.pre.length := by simp [xs0, hps, hpre]
-  obtain ⟨hcT, hargsT⟩ := getAppArgs_instPisWith (M := M') (φ := φ) (setFs σ₀ 0 (xs0 s.g ps)) _ _
-    hD' hdb hsτ' hch
-  have ho := (getAppArgs_openPisAtFvars (M := M') (φ := φ) ρ₀ _ (setFs σ₀ 0 (xs0 s.g ps)) hop
-    htyF hcT).2 fs hfl
-  have hresv : resOf M' φ s.g ps t j fs =
-      es.map (eval M' φ σ₀ (pushList fs (pushList ps ρ₀))) := by
-    unfold resOf
-    rw [hres, setFs_append, Nat.zero_add, hxl, List.map_drop, ho, hargsT ρ₀ fs hfl,
-      hdv (xs0 s.g ps) (by unfold xs0; exact List.take_left' hps') (by rw [hxl, hpre]; omega),
-      hdl, hσ, hargs, hcnPc, List.map_append, List.drop_left' (by simp [ConLeche.structPsAt])]
+  have hresv := hresv0 M' φ ps fs hps hfl
   rw [hcv, hrX, hresv]
   rw [← piBody_add, hpb, eval_mkAppN_appList, eval_const, List.map_append,
     structPsAt_eval (nP := s.p.nP) hps' hfl] at h2

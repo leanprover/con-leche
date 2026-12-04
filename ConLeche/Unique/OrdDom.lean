@@ -102,7 +102,7 @@ theorem kindsB_getElem_false {x : ClassCtor} {n : Nat} (h : n < (kindsB x).lengt
 
 /-- The level parameters an expression's `eval` reads are among `ps` (`allLevelParamsDefined`
 without the free variables' annotations). -/
-def lvlOkE (ps : List Name) : Expr → Bool
+@[expose] def lvlOkE (ps : List Name) : Expr → Bool
   | .bvar _ | .fvar _ _ | .lit _ => true
   | .sort u => u.allParamsDefined ps
   | .const _ us => us.all (Level.allParamsDefined ps)
@@ -235,7 +235,7 @@ theorem _root_.ConLeche.SpecWF.ordDom (W : ConLeche.SpecWF env s)
       (runTSig m.M φ₀ s.g ps).od t j (ordOf ((kindsB (ctorAt s.g t j)).take as.length) as) := by
   obtain ⟨mF, hagF, hoffF, -, -, hagF₁⟩ := W.formersModel m hoff hcov M' hag hF
   have hpf' : FitsS ((BlockData.ofRun m.M s.p []).params φ) ps := hpf
-  obtain ⟨-, nds, cur, -, htyN, hlen, hcur, hnds, hu4, hkind, hlps, -⟩ :=
+  obtain ⟨i₀, nds, cur, -, CW, htyN, hlen, hcur, hnds, hkind, -⟩ :=
     W.ftOf_walked hplainB m hoff mF hagF hoffF hagF₁ hps hpf' (W.hsOf_mem m hoff hag hF hpf')
       ht hts hj
   have hps₁ : ps.length = s.p.nP := by rw [hps, W.gnP]
@@ -263,7 +263,7 @@ theorem _root_.ConLeche.SpecWF.ordDom (W : ConLeche.SpecWF env s)
   have hord : nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false :=
     (hkind _ nd hnd).mp ((kindsB_getElem_false hl).mp hk)
   rw [eval_congr_off (W.agreeOff hag).symm ρ₀ hndR hord,
-    eval_congr_φE hφ ρ₀ (lvlOkE_closeTelescope (lvlOkE_of_defined hlps) hnd)]
+    eval_congr_φE hφ ρ₀ (lvlOkE_closeTelescope (lvlOkE_of_defined CW.lps) hnd)]
   refine eval_congr_ment nd ρ₀ fun l hlo => ?_
   obtain ⟨z, hz, hzl⟩ := leaf_of_nestOcc' hlo
   have hlt' : l < s.p.nP + s.p.k + as.length := hzl ▸ Expr.fvarLeaves_lt_of_wscoped hndW z hz
@@ -295,7 +295,7 @@ theorem _root_.ConLeche.SpecWF.ordDom (W : ConLeche.SpecWF env s)
       | false =>
         have := (kindsB_getElem_false hiK).mpr ((hkind i ndi hndi).mpr h)
         rw [hki] at this; exact absurd this (by simp)
-    have hU := hu4 i ndi hndi hoc
+    have hU := CW.u4 i ndi hndi hoc
     obtain ⟨xs, rest, hop, hdoms⟩ := fields_open (base := s.p.nP + s.p.k) hcur.2.1 hlen
       (fun q hq => by
         obtain ⟨r, hr, rfl⟩ := List.getElem_of_mem hq
