@@ -129466,3 +129466,49 @@ reverses `fitsS_lvlEq`), and `WellDenoted` of the constructor's field domains in
 prefix spine (a typing fact: the constructor type's soundness at a model of the installed
 environment agreeing with `M'`).  **`SigTyping`**: unchanged from round 11 (the `{pt}` hole
 valuation; the `Infer` inversion of an application spine not located).
+
+### Task #646, round 14 (2026-12-04): the recursive fields' tie in the spec
+
+**Landed.**
+* Commit "the recursive fields' tie in the spec": `SpecWF.walked`'s class conjunct gains, per
+  field `l` with output `nd` and generator kind `.recursive t' tele` at a member class
+  (`(s.g.cls.getD t' default).member.isSome`): `∃ t, member = some t ∧ WalkRecShape (rootCtx)
+  (nP+k) (nP+k+l) t nd ∧ nd.piArity = tele`.  `SpecWF.ftOf_walked` (`Unique/Walked.lean`)
+  re-exports it (conjunct after the kinds' iff; `OrdDom`/`Res` destructure unchanged).
+  Proved in `RunView.walked` entirely in `Verify`, **without moving `genWalkSynS_of`**: the
+  chain behind it spans a dozen `Model/Inductives` modules (GenNodeList, GenRecAssembly, GenSplit,
+  GenRuleDec, …, several model-dependent), so the move was not taken.  Instead the generator's
+  own checks are read directly (`Verify/Inductives/WalkRecTie.lean`, new):
+  `classFieldsOf_tele` (`tele` = the read-back domain's `∀`s), `classFieldsAgree_rec` (its
+  `classLeafAt`: the leaf after `tele` `∀`s is headed by class `t'`'s inductive), exported by
+  `RunView.tyN_entry` (new last conjunct); the walk's field derivation (`posD_tele_open`):
+  recursive/reflexive → `posD_recShape` (leaf headed by hole `nP+t`, `WalkRecShape.piResult_head`,
+  `hole_lt`), nested → `posD_nested_head` (leaf headed by a non-member constant: contradicts
+  `classLeafAt` at a member class), ordinary → contradicts the kinds' iff, in-progress → excluded
+  by `memberCtorD_open`.  The read-back (`walk_readBack` in `WalkKinds`, factored from
+  `walkKind_iff`) keeps `piArity`/`piResult` and maps the hole to its member's application
+  (`Expr.piResult_replaceFVars`, `getAppFn_replaceFVars`); names distinct → `t = t''`
+  (`genRun_memberMajor`).  ~0.35 k lines (estimate 0.3–0.5 k).  Four dot-notation fallbacks
+  recorded in `scripts/pub-import-plan.py` (measured).
+
+**Handover: part 2 (`ihIs`/`ihTele`/`recDom`), not started.**  Reading located:
+* `genIhd M' φ g (idRd g) (xs0 g ps) t j fs` at `r` and `runTSig`'s `pt`/`ix` at `r` are the SAME
+  syntax `bi = ihB g t j r` (`ihParts q.2.1 q.2.2 ws[q.1] D` = `openPisAtFvars tele ws[q.1] D`,
+  indices `leaf.getAppArgs.drop nPc`) read at `(M', φ, setFs σ₀ 0 (xs0 ++ fs))` vs
+  `(m.M, φ₀, setFs σ₀ 0 (xs0 ++ fillW ks so))`, `so = (ordOf ks fs).take (ordBefore ks r)`; the
+  binders' own variables (from `D = pre.length + nF`) are shared.  So both pieces are congruences
+  (no hole is read: the shape's domains and indices are hole-free, the new spec field), via
+  `ws[q.1] = nd.replaceFVars (extendF (nestHoleImg …) (nP+k) (fvs.take q.1))`
+  (`targetPiDomsWith_close`, as in `SpecWF.fnOf_read`; `fvs` the DECLARED fields at
+  `pre.length`), `openTele_openPisAtFvars`, then on the shape's domains/indices: model switch
+  (member-free after read-back of hole-free terms, `nestOcc_replaceFVars_free`;
+  `SpecWF.agreeOff`, `eval_congr_off`), levels (`CW.lps` → `lvlOkE`, `eval_congr_φE`), frames:
+  parameters equal, slots empty both sides, earlier fields: ordinary ones equal
+  (`wenc_ordOf_take`-like at `fillW`), recursive ones not named (U4: `CW.u4` + `u4_nestOccAt` as
+  in `SpecWF.ordDom`).  Needs a telescope-level congruence (`openTele_heq_of` /
+  `openTele_congr_avoid` exist in `Model`/`Unique` to start from).  `recDom`: `ftOf` at the
+  field = `nd` at the block frame (`ftOf_walked`'s last conjunct); `eval` of the shape = `piTele`
+  of its domains over hole `nP+t` (= `M'`'s former `t`, `rX M' … t'` by the tie) at the indices.
+  Then `plain_iso_run` builds `H₁/H₂` from `SpecWF.ordDom`, `SpecWF.res` and these.
+  Estimates unchanged: ih reading + independence 0.4–0.6 k, `recDom` 0.15–0.25 k, plumbing H₁/H₂
+  0.1 k; `SigTyping` 0.4–0.7 k; `AnnFit` 0.3–0.5 k.
