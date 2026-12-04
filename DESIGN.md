@@ -129290,3 +129290,54 @@ OVERVIEW, and no fixture question arises.
 * Moves: `Model/Inductives/{NestPosOut,PosDerivShape}.lean` → `Verify/Inductives/` (syntactic;
   names and namespace kept); `memberCtorD_open` also returns the outputs' and the rest's
   bvar-closedness.  Pub-import fallback: `WalkKinds → Kernel.Inductives.GenRec` (measured).
+* `CtorWalk.lps : (closeTelescope nds (p.nP + p.k) cur).allLevelParamsDefined p.lps = true`
+  (the run's `allLevelParamsDefined` on the root normal form; commit ef6dc1e9e): `TypingSide`
+  compares `M'` at `φ_ℓ` with `m.M` at `φ₀`, which agree on the block's levels only.
+  `SpecWF.ftOf_walked` now also returns `CW.u4`, the kinds' tie and `CW.lps` for the outputs it
+  reads (one `nds` for every fact).
+
+**Handover: `TypingSide.ordDom` (next), as planned and partly located.**  At a prefix fit `as`
+(`n = as.length`, `ks[n] = false`):
+1. `ftOf_fnOf_run`: the left side is `teleNth (fnOf M' φ) n as`.
+2. A reading lemma (to factor out of `ftOf_fnOf`'s last five lines, `WalkedN.lean`):
+   `teleNth (fnOf M φ g ps t j) xs.length xs = eval M φ (setFs (replVal M φ img (setFs σ₀ 0 ps))
+   (nP + k) xs) ρ₀ nd` at `nds[xs.length]? = some nd`, any `M`, `φ`; plus `teleNth T n xs =
+   teleNth T n (xs.take n)` (by `teleNth`'s equations), so the fill can be cut to `n`.
+3. Combinatorics (`Split.lean` vocabulary): `ks[n] = false → posO ks (ordOf (ks.take n) as).length
+   = n`; `(fillW ks so)[l] = as[l]` at ordinary `l < n`.
+4. Frames (`eval_congr_ment`, `Model/Inductives/PosOcc.lean`): `nd`'s leaves are the
+   parameters (equal on both sides), no hole (ordinary: `nestOcc … nP (nP+k) = false`), the
+   ordinary earlier fields (equal by 3), no recursive earlier field — kinds tie
+   (`kindsB = true` ⇒ `kinds ≠ .ordinary` ⇒ that output names a hole) then `CtorWalk.u4`, moved to
+   the opened domain by `Model.u4_nestOccAt` + `fields_open` + `erasedEq_nestOcc` — and nothing at
+   or above `nP + k + n` (`Frame`).
+5. Levels: `eval_congr_φ` from `CtorWalk.lps` (needs `allLevelParamsDefined` of a
+   `closeTelescope` component: a small lemma, `abstract1` keeps it).
+6. **Models — the one open obstacle found.**  `M'` and `m.M` agree on `env` only; `nd` resolves
+   at `env₁` and names no member, which is `eval_congr_off`'s premise (`Model/Inductives/
+   BlockRead.lean:150`) with `AgreeOff (s.env₁ env) s.p.memberNames m.M M'`.  Its `off` part is
+   `consBlockInds_find?_of_ne` + `SpecWF.declared`; its `nat` part is free (the `Nat` names are
+   reserved basis names, `SpecWF.unresM`); its `str` part needs that no member carries
+   `String.ofList`/`List.nil`/`List.cons`/`Char.ofNat` and that `env` stores `Char` — today a RUN
+   lemma (`Model/Inductives/BlockOff.lean`, `agreeOff_of_run`, `strName_not_member`).  Plan:
+   a syntactic SpecWF field `litOff : (natLitStored (s.env₁ env) = true → natLitStored env =
+   true) ∧ (strLitStored (s.env₁ env) = true → strLitStored env = true)` (or the member-name
+   form), proved in `BlockAccept` after moving `blockInds_find_off`, `blockInds_find_member`,
+   `formerDefHeaded_of_piResult`, `member_not_declined`, `strName_not_member` (all
+   `omit [SetTheory V]`, syntactic) from `BlockOff` to `Verify/Inductives/`; then
+   `SpecWF.agreeOff : AgreeOn env M M' → AgreeOff (s.env₁ env) s.p.memberNames M M'` in Unique.
+   Est. 0.15–0.3 k.  Steps 1–5: est. 0.3–0.5 k.
+**Then** `res` (the declared result indices `ctorRes` read off `tyD`; U4 covers the walked rest
+`cur`, whose indices are the declared ones with holes for member applications — tie `tyD`'s
+rest to `cur` through `walkCrest_canon`/`ctorTy_crest`, then as above), `ihIs`/`ihTele` (`ihB`
+reads `tyN` through `targetPiDomsWith`: same independence, the recursive field's own output a
+Π over hole-free domains, U4 for the earlier recursive fields), `recDom` (round 9's 5′(e) run
+half, still open).  `SigTyping` is NOT an independence fact: `res_mem`/`ix_mem` ask the indices
+read at the fill to FIT the index telescopes, at shapes whose carriers may be empty.  Route
+(not started): the hole frame valuing every member hole by the constant family `{pt}` (a truth
+value, so in every `Sort u`); there the recursive fields' walked domains `Π B⃗, h is` read
+`{pt}`, so the fill IS a valid field tuple, and the crest's typing (`CtorWalk.isType`,
+`infer_sound`) gives the result application, hence the indices' fit, through an `app`
+inversion of the inferred spine; the callee indices likewise from `CtorWalk.sorts`.  Needs an
+`Infer`-level inversion of an application spine (not located).  `AnnFit`: not started (route as
+#643 5′(h): from `ftOf_fnOf`'s declared = walked, the annotations consumed are the walked ones).
