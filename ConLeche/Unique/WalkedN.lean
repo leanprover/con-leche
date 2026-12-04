@@ -182,7 +182,7 @@ theorem _root_.ConLeche.RunView.replVal_holes (v : RunView env block p₀ env₂
 
 /-- **Declared = walked at a plain block, field by field** (5′(e′)): at a prefix fit of the
 declared telescope `ftOf M'`, its next field set is the walked telescope's (`fnOf M'`).  `mF` a
-model of the formers' environment agreeing with `M'` there (`blockFormers_ofM`). -/
+model of the formers' environment agreeing with `M'` there (`SpecWF.formersModel`). -/
 theorem _root_.ConLeche.RunView.ftOf_fnOf (v : RunView env block p₀ env₂)
     (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
@@ -303,8 +303,9 @@ theorem _root_.ConLeche.RunView.ftOf_fnOf_run (v : RunView env block p₀ env₂
     (hj : j < (R.g.ctors.getD t []).length) (as : List V)
     (hfa : FitsP (ftOf M' φ R.g ps t j) as) (hlt : as.length < (ctorAt R.g t j).nF) :
     teleNth (ftOf M' φ R.g ps t j) as.length as = teleNth (fnOf M' φ R.g ps t j) as.length as := by
-  obtain ⟨mF, hagF, hoffF, hcovF, -, hagF₁⟩ :=
-    blockFormers_ofM m hoff hcov v.hInd v.hAt v.hlps v.hresM v.hnd M' hag hF
+  have hFM := (v.specWF (v.genRunAt hSF R) hSF).formersModel m hoff hcov M' hag hF
+  rw [v.spec_env₁] at hFM
+  obtain ⟨mF, hagF, hoffF, hcovF, -, hagF₁⟩ := hFM
   have hpf' : FitsS ((BlockData.ofRun m.M v.p₁ v.isorts).params φ) ps := hpf
   exact v.ftOf_fnOf hSF R hplainB m hoff hN hag mF hagF hoffF hcovF hagF₁ hps hpf'
     (v.hsOf_mem m hoff hag hF hpf') ht hts hj as hfa hlt

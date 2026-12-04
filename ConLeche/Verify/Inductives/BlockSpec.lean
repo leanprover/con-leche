@@ -83,6 +83,14 @@ inductive Reached (s : BlockSpec) : Nat → Prop
       Reached s c
   | call {c t : Nat} : Reached s c → s.Calls c t → Reached s t
 
+/-- **The spec reads the recognised block `p₀`** (`readBlock`'s): its parameter count, declared
+formers, constructors and stream recursors are `p₀`'s. -/
+structure Of (s : BlockSpec) (p₀ : BlockShape) : Prop where
+  nP : s.p.nP = p₀.nP
+  declared : s.p.members.map (·.declared) = p₀.members.map (·.declared)
+  allCtors : s.p.allCtors = p₀.allCtors
+  recs : s.p.recs = p₀.recs
+
 end BlockSpec
 
 /-! ## The checks, in the rules tier
@@ -117,6 +125,14 @@ deep, domain by domain and in the residue definitionally equal to it. -/
       (∀ i < n, ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
         Rules.DefEq env i a.fvarTypeD b.fvarTypeD) ∧
       Rules.DefEq env n srest grest)
+
+/-- **Two types' first `n` binders, domain by domain definitionally equal**: both opened `n`
+binders deep at free variables, the `i`-th domains definitionally equal at depth `i`. -/
+@[expose] def ParsDefEq (env : Env) (n : Nat) (A B : Expr) : Prop :=
+  ∃ afvs arest bfvs brest, openPisAtFvars n A 0 = some (afvs, arest) ∧
+    openPisAtFvars n B 0 = some (bfvs, brest) ∧
+    ∀ i < n, ∃ a b, afvs[i]? = some a ∧ bfvs[i]? = some b ∧
+      Rules.DefEq env i a.fvarTypeD b.fvarTypeD
 
 /-- **A stream rule's right-hand side against the generated one** (`ruleAgree`): the generated
 one, or closed, at the record's level parameters `lps`, resolving, both typed at definitionally
@@ -162,6 +178,9 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   unresM : ∀ ms ∈ s.p.members, reservedBasisNames.contains ms.cvT.name = false
   unresC : ∀ c ∈ s.p.allCtors, reservedBasisNames.contains c.1.name = false
   unresR : ∀ rc ∈ s.p.recs, reservedBasisNames.contains rc.cvR.name = false
+  /-- no former or constructor takes a certified operation's name -/
+  opM : ∀ ms ∈ s.p.members, natOpName ms.cvT.name = false
+  opC : ∀ c ∈ s.p.allCtors, natOpName c.1.name = false
   /-- the stage environments are well formed -/
   wf₁ : EnvWF (s.env₁ env)
   wfC : EnvWF (s.envC env)
@@ -171,6 +190,17 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
     ConstOk env ms.cvT ∧ ∃ (u : Level) (bs : List Expr),
       ms.cvT.type.stripPis (s.p.nP + ms.nIdx) = some (bs, .sort u) ∧
       ∀ ψ : Name → Nat, u.eval ψ = s.p.resSort.eval ψ
+  /-- a member's declared former (what is installed): the checked former's name and level
+  parameters, checked at the pre-block environment, its type definitionally the checked one -/
+  declared : ∀ ms ∈ s.p.members, ms.declared.name = ms.cvT.name ∧
+    ms.declared.levelParams = ms.cvT.levelParams ∧ ConstOk env ms.declared ∧
+    Rules.DefEq env 0 ms.declared.type ms.cvT.type
+  /-- the members' parameter domains are member 0's (official's parameter agreement) -/
+  formerPars : ∀ (j : Nat) (ms : MemberShape), s.p.members[j + 1]? = some ms →
+    ParsDefEq env s.p.nP ms.cvT.type (s.p.members.getD 0 default).cvT.type
+  /-- a constructor's parameter domains are its member's -/
+  ctorPars : ∀ ms ∈ s.p.members, ∀ ct ∈ ms.ctors,
+    ParsDefEq (s.env₁ env) s.p.nP ct.1.type ms.cvT.type
   /-- constructor `j` of member `c`: checked at the formers' environment, and past its
   parameters and fields an application of its member at the block's levels and the parameter
   variables -/
@@ -183,8 +213,11 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   /-- the constructors' environment stores each constructor as such, under its member -/
   ctorFind : ∀ ms ∈ s.p.members, ∀ ct ∈ ms.ctors,
     (s.envC env).find? ct.1.name = some (.ctorInfo ct.1 s.p.nP ct.2 ms.cvT.name)
-  /-- the generator reads the block's parameter count -/
+  /-- the generator reads the block's parameter count, and its parameters are the canonical ones:
+  member 0's first parameters, opened at free variables -/
   gnP : s.g.nP = s.p.nP
+  params : ∃ rest, openPisAtFvars s.p.nP (s.p.members.getD 0 default).cvT.type 0 =
+    some (s.g.params, rest)
   /-- every stream recursor: its class `c`, its generated constant (the record's name and levels
   at the class's generated type, checked at the constructors' environment), the record's target,
   rule prefix and major index the class's, and the stream's type definitionally equal to the
@@ -268,6 +301,17 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   outResolves : ∀ o ∈ s.out, ∀ rhs ∈ o.2.2, rhs.constsResolve (s.envR env) = true
 
 /-! ## Consequences -/
+
+/-- **A stored constant consed again**: a constant of a well-formed environment that is neither a
+definition nor a recursor keeps any well-formed environment its type resolves at well formed. -/
+theorem EnvWF.cons_of_mem {E env' : Env} (hE : EnvWF E) {c : ConstantInfo} (hc : c ∈ E.consts)
+    (hd : ∀ cv v h, c ≠ .defnInfo cv v h) (hr : ∀ cv mI rP isK rules, c ≠ .recInfo cv mI rP isK rules)
+    (henv : EnvWF env') (hres : c.toConstantVal.type.constsResolve env' = true) :
+    EnvWF ⟨c :: env'.consts, env'.tables⟩ := by
+  obtain ⟨h1, h2, -, h4, -⟩ := hE.consts c hc
+  refine EnvWF.cons (hE.shapes c hc) henv ⟨h1, h2, Expr.constsResolve_mono hres, h4,
+    fun cv v hh he => absurd he (hd cv v hh), fun cv mI rP isK rules he => absurd he (hr cv mI rP isK rules)⟩
+    (hE.inds c hc) (hE.ctors c hc) (hE.rules c hc)
 
 /-- **The installed environment stores each constructor as such**, under its member (the
 recursors' names are fresh at the constructors' environment; the tables store no constant). -/

@@ -171,4 +171,29 @@ theorem blkCtor_mem_allCtors {p : BlockShape} {c j : Nat} (hc : c < p.k)
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]
   exact List.getElem_mem hj
 
+/-- A member is member `c` for some `c`. -/
+theorem mem_members_ix {q : BlockShape} {ms : MemberShape} (h : ms ∈ q.members) :
+    ∃ c, c < q.k ∧ blkMem q c = ms := by
+  obtain ⟨c, hc⟩ := List.getElem?_of_mem h
+  have hck : c < q.k := (List.getElem?_eq_some_iff.mp hc).1
+  exact ⟨c, hck, Option.some.inj ((blkMem_getElem? hck).symm.trans hc)⟩
+
+/-- A member's constructor is constructor `j` of member `c` for some `c`, `j`. -/
+theorem mem_ctors_ix {q : BlockShape} {ms : MemberShape} {ct : ConstantVal × Nat}
+    (hms : ms ∈ q.members) (hct : ct ∈ ms.ctors) :
+    ∃ c j, c < q.k ∧ j < (blkMem q c).ctors.length ∧ blkMem q c = ms ∧ blkCtor q c j = ct := by
+  obtain ⟨c, hc, rfl⟩ := mem_members_ix hms
+  obtain ⟨j, hj⟩ := List.getElem?_of_mem hct
+  have hjl : j < (blkMem q c).ctors.length := (List.getElem?_eq_some_iff.mp hj).1
+  exact ⟨c, j, hc, hjl, rfl, Option.some.inj ((blkCtor_getElem? hjl).symm.trans hj)⟩
+
+/-- A constructor of the block is constructor `j` of member `c` for some `c`, `j`. -/
+theorem mem_allCtors_ix {q : BlockShape} {ct : ConstantVal × Nat} (h : ct ∈ q.allCtors) :
+    ∃ c j, c < q.k ∧ j < (blkMem q c).ctors.length ∧ blkCtor q c j = ct := by
+  unfold BlockShape.allCtors at h
+  obtain ⟨l, hl, hct⟩ := List.mem_flatten.mp h
+  obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hl
+  obtain ⟨c, j, hc, hj, -, he⟩ := mem_ctors_ix hms hct
+  exact ⟨c, j, hc, hj, he⟩
+
 end ConLeche

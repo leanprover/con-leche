@@ -165,7 +165,7 @@ theorem iotaPartsAt_us {cvj : ConLeche.ConstantVal} {cnP mI rP : Nat} {rl : ConL
   rfl
 
 /-- **The generated rules' equations on values, from the run** (`readElim`'s `hι`, plain block):
-in a model `M'` of the block's stream recursors (`hrhsE`, `htele`: `RunView.reads`;
+in a model `M'` of the block's stream recursors (`hrhsE`, `htele`: `SpecWF.readsM`;
 `hRH`: `RunView.inputs`' rules) at the family's level parameters `lpsR`, every class's
 constructor rule holds on values. -/
 theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
@@ -237,17 +237,19 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
   have hctorA : ctor ∈ v.p₁.allCtors := by
     rw [hcctors] at hctorj
     exact List.mem_flatten.mpr ⟨ms.ctors, List.mem_map_of_mem hms, List.mem_of_getElem? hctorj⟩
-  obtain ⟨hkm, -, hklps, -, -, -⟩ := blockInds_keeps v.hInd
+  have hO := v.specOf (v.genRunAt hSF R)
   -- the rule reads through its constructor
   have hfire : ConLeche.recFire p₀ rc = .plain := by
     rw [hmi] at htgt
     have hik : i < v.p₁.members.length := (List.getElem?_eq_some_iff.mp hmsi).1
     have hk0 : v.p₁.members.length = p₀.members.length := by
-      rw [hkm]; simpa using congrArg List.length v.hpdecl
+      have := congrArg List.length hO.declared
+      simp only [List.length_map] at this
+      exact this
     unfold ConLeche.recFire
     rw [ite_eq_left (show rc.tgt < p₀.k by
       show rc.tgt < p₀.members.length; rw [htgt]; simp; omega)]
-  have hrc₀ : rc ∈ p₀.recs := by rw [← v.hprecs, ← v.hrecs₁]; exact hrcm
+  have hrc₀ : rc ∈ p₀.recs := hO.recs ▸ hrcm
   have hRB := ConLeche.blockReadsOk_reads hreads _ (ConLeche.mem_blockRecs p₀ hrc₀) _ _ _ _ _ rfl
     j { rl with fire := .plain } (by rw [List.getElem?_map, hrl, hfire]; rfl)
   obtain ⟨p', cvj, cnP, nF, Tn, p, hp', hfc, hp, hidx, hus, hps, harm⟩ := ConLeche.ruleReadsB_inv hRB
@@ -276,9 +278,7 @@ theorem _root_.ConLeche.RunView.iotaRun {env env₂ : Env} {block : List Constan
   have hdl : cls.ds.length = v.p₁.nP := by rw [hcds, List.length_take, hpl]; omega
   have hlv : p.us.map (Level.eval (Level.assign lpsR vals)) =
       cls.lvls.map (Level.eval (Level.assign lpsR vals)) := by
-    have hcl : ctor.1.levelParams = v.p₁.lps := by
-      rw [hklps]; refine v.hClps ctor ?_
-      unfold BlockShape.allCtors at hctorA ⊢; rw [← hkm]; exact hctorA
+    have hcl : ctor.1.levelParams = v.p₁.lps := W.ctorLps ctor hctorA
     rw [iotaPartsAt_us hp, hclv, hcl]
     rfl
   have hRv : M' rc.cvR.name (rc.cvR.levelParams.map fun n =>

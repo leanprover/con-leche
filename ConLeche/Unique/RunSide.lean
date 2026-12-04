@@ -229,17 +229,12 @@ theorem _root_.ConLeche.RunView.params_side (v : RunView env block p₀ env₂)
     (hag : AgreeOn env M M') {φ φ' : Name → Nat} (hφ : ∀ n ∈ v.p₁.lps, φ n = φ' n)
     {ps : List V} (hpf : FitsS (evalTele M φ σ₀ v.p₁.nP ρ₀ (blkMem v.p₁ 0).cvT.type) ps) :
     ∀ k, k < R.g.nP → ps.getD k empty ∈ˢ eval M' φ' (setFs σ₀ 0 ps) ρ₀ (R.g.pre.getD k default) := by
-  obtain ⟨cv0, fvsP, rest, h0, hop, hctx, -⟩ := ConLeche.blockNestCtx_inv v.hctx
-  have hcv0 : cv0 = (blkMem v.p₁ 0).cvT := by
-    simp only [ConLeche.BlockShape.formers, List.head?_map, Option.map_eq_some_iff] at h0
-    obtain ⟨ms, hms, rfl⟩ := h0
-    simp only [blkMem]
-    cases hm : v.p₁.members with
-    | nil => rw [hm] at hms; exact nomatch hms
-    | cons a as => rw [hm] at hms; simp at hms; subst hms; rfl
-  subst hcv0
-  have hp : R.g.params = fvsP := by show v.ctx.params = fvsP; rw [hctx]; rfl
-  have hFF := (v.specWF (v.genRunAt hSF R) hSF).formerFacts (v.specWF (v.genRunAt hSF R) hSF).hk
+  have W := v.specWF (v.genRunAt hSF R) hSF
+  obtain ⟨rest, hop⟩ := W.params
+  replace hop : ConLeche.openPisAtFvars v.p₁.nP (blkMem v.p₁ 0).cvT.type 0 =
+    some (R.g.params, rest) := hop
+  generalize hp : R.g.params = fvsP at hop
+  have hFF := W.formerFacts W.hk
   simp only [ConLeche.RunView.spec_p] at hFF
   obtain ⟨hres, hfv, -, hlpd, -⟩ := hFF
   rw [evalTele_congr_M hag _ _ hres, evalTele_congr_φ hφ _ _ hlpd] at hpf

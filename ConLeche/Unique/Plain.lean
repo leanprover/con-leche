@@ -23,7 +23,7 @@ every admissible level-value list `Vs` (the elimination level varies, the block'
 do not).  Constructing `G` and the algebras from the run and proving `SigSide` is step 5 of the
 DESIGN handover: the faithful presentation needs the ordinary-field independence (the typing
 lemma).  The eliminators come from the run (`RunView.elimAt`: `RunView.inputs`,
-`RunView.reads`, `RunView.layout`, `RunView.readElimRun`, `Pres.elimAt`); the isomorphism is
+`SpecWF.readsM`, `RunView.layout`, `RunView.readElimRun`, `Pres.elimAt`); the isomorphism is
 `Core.iso`.
 -/
 
@@ -81,11 +81,12 @@ theorem _root_.ConLeche.RunView.elimAt {env env₂ : Env} {block : List Constant
     (hS : SigSide R.g A M' lpsR ps Vs)
     {vals : List Nat} (hvs : Vs vals) (hvl : vals.length = lpsR.length) :
     A.ElimAt (Level.eval (Level.assign lpsR vals) R.g.elim) := by
-  obtain ⟨hF, hC, hRR⟩ := v.inputs hdp M' B.clauses
+  obtain ⟨hF, hC, hRR⟩ := (v.specWF (v.genRunAt hSF R) hSF).inputs (v.specOf _) hdp M' B.clauses
   have hR : ∀ rc ∈ v.p₁.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
       M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type :=
     fun rc h vals hl => (hRR rc h vals hl).1
-  obtain ⟨hty, hrhsE, htele⟩ := v.reads R hSF m hoff hcov M' B.agree hF hC B.ctorOff hR
+  obtain ⟨hty, hrhsE, htele⟩ :=
+    (v.specWF (v.genRunAt hSF R) hSF).readsM m hoff hcov M' B.agree hF hC B.ctorOff hR
   have L := v.layout R hSF hplainB hGK hGnC hlpsR
   have hRH : ∀ rc ∈ v.p₁.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl := by

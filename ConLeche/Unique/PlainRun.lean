@@ -4,6 +4,7 @@ public import ConLeche.Unique.Ctor
 import ConLeche.Unique.IotaRun
 import ConLeche.Unique.Input
 import ConLeche.Unique.Run
+import ConLeche.Unique.Extend
 import ConLeche.Model.Inductives.BlockCtors
 
 public section
@@ -90,8 +91,14 @@ theorem _root_.ConLeche.RunView.carrier_mem (v : RunView env block p₀ env₂)
     unfold rX
     rw [hclv, hcds, v.params_eval hSF R hnP, List.take_of_length_le (by rw [hps]; exact Nat.le_refl _), hind, memberNames_getD hik]
   rw [hrX]
-  obtain ⟨-, -, -, hlpd, ⟨s, bs, hst, -⟩, hresD, -, -⟩ :=
-    blockFormer_facts v.hInd v.hAt v.hlps hik
+  have W := v.specWF (v.genRunAt hSF R) hSF
+  have FF := W.formerFacts hik
+  simp only [ConLeche.RunView.spec_p] at FF
+  obtain ⟨-, -, -, hlpd, ⟨s, bs, hst, -⟩⟩ := FF
+  have hresD : (blkMem v.p₁ i').declared.type.constsResolve env = true :=
+    (W.declared _ (blkMem_mem hik)).2.2.1.resolves
+  have hsem := W.formerSem m hoff hik
+  simp only [ConLeche.RunView.spec_p] at hsem
   have hψ : ∀ n ∈ v.p₁.lps,
       Level.assign v.p₁.lps ((v.p₁.lps.map Level.param).map (Level.eval φ)) n = φ n := by
     intro n hn
@@ -99,12 +106,11 @@ theorem _root_.ConLeche.RunView.carrier_mem (v : RunView env block p₀ env₂)
     exact assign_map_self φ _ hn
   have hFm := hF i' hik ((v.p₁.lps.map Level.param).map (Level.eval φ)) (by simp)
   rw [← eval_congr_M hag ρ₀ hresD,
-    (blockFormer_sem m hoff v.hInd v.hAt hik
-      (Level.assign v.p₁.lps ((v.p₁.lps.map Level.param).map (Level.eval φ)))).2.2.1,
-    eval_congr_φ hψ ρ₀ hlpd, (blockFormer_sem m hoff v.hInd v.hAt hik φ).2.2.2] at hFm
+    (hsem (Level.assign v.p₁.lps ((v.p₁.lps.map Level.param).map (Level.eval φ)))).1,
+    eval_congr_φ hψ ρ₀ hlpd, (hsem φ).2] at hFm
   have hsP := (stripPis_add_isSome v.p₁.nP _ (e := (blkMem v.p₁ i').cvT.type)
     (by rw [hst]; rfl)).1
-  have hpar := (blockFormers_parsFit m hoff v.hInd v.hAt [] i' hik φ ps).mpr hpf
+  have hpar := (W.formerParsFit m hoff hik φ ps).mpr hpf
   have hidx := his
   change FitsS (evalTele m.M φ (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t))
     is at hidx
@@ -135,7 +141,7 @@ theorem _root_.ConLeche.RunView.runRest {nPd : Nat} (v : RunView env block p₀ 
     RunRest R.g ps (runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals))
       R.g ps) M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) where
   ctorMem t j fs ht hj hfs := by
-    obtain ⟨hF, hC, -⟩ := v.inputs hdp M' B.clauses
+    obtain ⟨hF, hC, -⟩ := (v.specWF (v.genRunAt hSF R) hSF).inputs (v.specOf _) hdp M' B.clauses
     have hFF := (v.specWF (v.genRunAt hSF R) hSF).formerFacts (v.specWF (v.genRunAt hSF R) hSF).hk
     simp only [ConLeche.RunView.spec_p] at hFF
     obtain ⟨-, -, -, hlpd, -⟩ := hFF
@@ -191,7 +197,7 @@ theorem _root_.ConLeche.RunView.plain_iso_run {nPd : Nat} (v : RunView env block
   have hX := fun {M' : Name → List Nat → V} (B : BlockModel v m M') c (hc : c < R.g.cls.length) i
       (hi : FitsS ((runTSig m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ 0 lvals))
         R.g ps).IT c) i) =>
-    univ_mono hw _ (v.carrier_mem hSF R hplainB m hoff B.agree (v.inputs hdp M' B.clauses).1 hps hpf hc hi)
+    univ_mono hw _ (v.carrier_mem hSF R hplainB m hoff B.agree ((v.specWF (v.genRunAt hSF R) hSF).inputs (v.specOf _) hdp M' B.clauses).1 hps hpf hc hi)
   have hX₁ := hX B₁
   have hX₂ := hX B₂
   exact v.plain_iso_read hdp R hSF hreads hplainB m hoff hcov hnd _ hps (hWT.wf lay) hlv B₁ B₂

@@ -15,6 +15,7 @@ import ConLeche.Verify.Cached.GenRecC
 import ConLeche.Verify.Cached.PureRun
 public import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.IndFrame
+import ConLeche.Verify.Inductives.PositivityInv
 
 public section
 
@@ -247,6 +248,41 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       unresM := fun ms hms => v.hresM ms (hm ▸ hms)
       unresC := fun c hc => v.hresC c (hac ▸ hc)
       unresR := v.hresR
+      opM := fun ms hms => by
+        obtain ⟨c, hc, rfl⟩ := mem_members_ix (q := v.p₁) hms
+        obtain ⟨-, hchk, -⟩ := blockFormer_run v.hInd hc
+        exact checkConstantVal_opName_false hchk
+      opC := fun ct hct => by
+        change ct ∈ v.p₁.allCtors at hct
+        obtain ⟨c, j, hc, hj, rfl⟩ := mem_allCtors_ix hct
+        exact checkConstantVal_opName_false (ctorRun_at v.hCtors hc hj).1
+      declared := fun ms hms => by
+        obtain ⟨c, hc, rfl⟩ := mem_members_ix (q := v.p₁) hms
+        have hA := blockMemberAt v.hInd v.hAt hc
+        obtain ⟨-, hchk, -⟩ := blockFormer_run v.hInd hc
+        refine ⟨hA.name.symm, hA.lps.symm, ?_⟩
+        rcases hA.how with ⟨-, he⟩ | ⟨-, -, hcd, hdeq, -⟩
+        · rw [← he]; exact ⟨ConstOk.of_check hchk, .refl⟩
+        · exact ⟨ConstOk.of_check hcd, Rules.isDefEqCore_bridge hdeq⟩
+      formerPars := fun j ms hms => by
+        change v.p₁.members[j + 1]? = some ms at hms
+        have hc : j + 1 < v.p₁.k := (List.getElem?_eq_some_iff.mp hms).1
+        have hb : blkMem v.p₁ (j + 1) = ms :=
+          Option.some.inj ((blkMem_getElem? hc).symm.trans hms)
+        obtain ⟨a0, r0, a, r, h0, h1, hd⟩ := blockFormer_agree v.hInd hc
+        rw [hb] at h1
+        exact ⟨a, r, a0, r0, h1, h0, fun i hi => by
+          obtain ⟨x, y, hx, hy, hxy⟩ := hd i hi
+          exact ⟨x, y, hx, hy, Rules.isDefEqCore_bridge hxy⟩⟩
+      ctorPars := fun ms hms ct hct => by
+        obtain ⟨c, j, hc, hj, rfl, rfl⟩ := mem_ctors_ix (q := v.p₁) hms hct
+        obtain ⟨-, -, fvsP, crest₀, tfvs, trest, -, -, hopP, hopT, hpin, -⟩ :=
+          ctorRun_at v.hCtors hc hj
+        show ParsDefEq ((v.spec R).env₁ env) _ _ _
+        rw [hE]
+        exact ⟨fvsP, crest₀, tfvs, trest, hopP, hopT, fun i hi => by
+          obtain ⟨x, y, hx, hy, hxy⟩ := hpin i hi
+          exact ⟨x, y, hx, hy, Rules.isDefEqCore_bridge hxy⟩⟩
       wf₁ := hE ▸ wf₁
       wfC := hC ▸ wfC
       former := ?_
@@ -254,6 +290,18 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       ctorFind := ?_
       outAt := ?_
       gnP := rfl
+      params := by
+        obtain ⟨cv0, fvsP, rest, h0, hop, hctx, -⟩ := blockNestCtx_inv R.hctx
+        have hcv0 : cv0 = (v.p₁.members.getD 0 default).cvT := by
+          simp only [BlockShape.formers, List.head?_map, Option.map_eq_some_iff] at h0
+          obtain ⟨ms, hms, rfl⟩ := h0
+          cases hm : v.p₁.members with
+          | nil => rw [hm] at hms; exact nomatch hms
+          | cons a as => rw [hm] at hms; simp at hms; subst hms; rfl
+        subst hcv0
+        refine ⟨rest, ?_⟩
+        show openPisAtFvars v.p₁.nP _ 0 = some (R.ctx.params, rest)
+        rw [hctx]; exact hop
       recsLen := hlenG
       recTy := ?_
       recChecked := ?_
@@ -367,37 +415,38 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     obtain ⟨a, b, c, h⟩ := hchk rc hrc
     rw [hC]; exact ConstOk.of_check h
 
-/-- **The acceptance theorem, without the run**: an accepted block (recognised as `p₀`,
-unreserved, its run `BlockRun`, over an environment with the fold's stored facts) has a
-well-formed spec whose parameters and stream records are the recognised block's, installed as
-`env₂`. -/
-theorem accept {nPd : Nat} (hdp : readBlock nPd block = .ok p₀)
-    (hres : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
-    (hrun : Semantics.BlockRun env block p₀ env₂) (hS : Verify.StoredFacts env) :
-    ∃ s : BlockSpec, SpecWF env s ∧ s.p.nP = p₀.nP ∧ s.p.recs = p₀.recs ∧
-      s.p.allCtors = p₀.allCtors ∧ ∃ Q, env₂ = s.installed env Q := by
-  obtain ⟨v⟩ := blockRun_view hdp hres hrun
-  obtain ⟨R⟩ := v.genRun hS
+/-- **The spec of a run reads the recognised block.** -/
+theorem RunView.specOf (v : RunView env block p₀ env₂) (R : v.GenRun) : (v.spec R).Of p₀ := by
   obtain ⟨hm, hn, -, -, -, -⟩ := blockInds_keeps v.hInd
-  refine ⟨v.spec R, v.specWF R hS, ?_, ?_, ?_, v.Q, v.installed R⟩
-  · exact hn.trans v.hpnP
-  · exact v.hrecs₁.trans v.hprecs
+  refine ⟨hn.trans v.hpnP, ?_, ?_, v.hrecs₁.trans v.hprecs⟩
+  · show v.p₁.members.map _ = _
+    rw [hm]; exact v.hpdecl
   · show v.p₁.allCtors = _
     simp only [BlockShape.allCtors, hm]
     exact v.hpall
 
+/-- **The acceptance theorem, without the run**: an accepted block (recognised as `p₀`,
+unreserved, its run `BlockRun`, over an environment with the fold's stored facts) has a
+well-formed spec reading the recognised block (`BlockSpec.Of`), installed as `env₂`. -/
+theorem accept {nPd : Nat} (hdp : readBlock nPd block = .ok p₀)
+    (hres : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
+    (hrun : Semantics.BlockRun env block p₀ env₂) (hS : Verify.StoredFacts env) :
+    ∃ s : BlockSpec, SpecWF env s ∧ s.Of p₀ ∧ ∃ Q, env₂ = s.installed env Q := by
+  obtain ⟨v⟩ := blockRun_view hdp hres hrun
+  obtain ⟨R⟩ := v.genRun hS
+  exact ⟨v.spec R, v.specWF R hS, v.specOf R, v.Q, v.installed R⟩
+
 /-- **The acceptance theorem, at the declaration step**: an inductive declaration the checker
 accepts (`checkDecl`; its block unreserved, over an environment with the fold's stored facts) is
-recognised as a block `p₀` with a well-formed spec whose parameters and stream records are
-`p₀`'s, installed as `env₂`, and the recursors' ι equations read off their own types at the
+recognised as a block `p₀` with a well-formed spec reading it (`BlockSpec.Of`), installed as
+`env₂`, and the recursors' ι equations read off their own types at the
 installed environment (`blockReadsOk`). -/
 theorem acceptDecl {pins : List NatOpPinSet} {nPd : Nat}
     (h : checkDecl .verified (pureOps .verified) pins env (.indDecl block nPd) = .ok env₂)
     (hres : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
     (hS : Verify.StoredFacts env) :
     ∃ p₀, readBlock nPd block = .ok p₀ ∧ blockReadsOk env₂.find? p₀ = .ok () ∧
-      ∃ s : BlockSpec, SpecWF env s ∧ s.p.nP = p₀.nP ∧ s.p.recs = p₀.recs ∧
-        s.p.allCtors = p₀.allCtors ∧ ∃ Q, env₂ = s.installed env Q := by
+      ∃ s : BlockSpec, SpecWF env s ∧ s.Of p₀ ∧ ∃ Q, env₂ = s.installed env Q := by
   unfold checkDecl at h
   obtain ⟨env₃, hk, h⟩ := exceptBind_ok h
   have h32 : env₃ = env₂ := by

@@ -18,9 +18,9 @@ Step 5′(d): in a model `M'` of the block's own clauses, constructor `(t, j)` a
 and fitting fields lies in its class's carrier at the indices the generator reads
 (`RunView.ctorMem`).  The constructor's declared type is a `∀` over the parameters and the
 fields ending in its member at the parameter variables and its result indices
-(`ctorRun_at`); its parameter domains are definitionally the head former's, so parameters
-fitting the block's parameter telescope fit them (`ctorPars_of_run`, at the formers'
-environment valued by `M'`, `blockFormers_ofM`); its field telescope at the parameters is the
+(`SpecWF.ctor`); its parameter domains are definitionally the head former's, so parameters
+fitting the block's parameter telescope fit them (`SpecWF.ctorParsFit`, at the formers'
+environment valued by `M'`, `SpecWF.formersModel`); its field telescope at the parameters is the
 generator's `tyD` (`instPisWith` at the canonical parameter variables); its result indices,
 read at de Bruijn variables, are the generator's opened ones (`getAppArgs_instPisWith`,
 `getAppArgs_openPisAtFvars`).
@@ -170,14 +170,20 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
   have hbc : blkCtor v.p₁ i j = ctor := by
     unfold blkCtor; rw [hbm, List.getD_eq_getElem?_getD, hctorj]; rfl
   subst hbc
-  obtain ⟨hcc, ⟨bs, es, hst⟩, -⟩ := ctorRun_at v.hCtors hik hj'
-  obtain ⟨-, -, hbC, hfC, -, -, hlpC, hrC, -⟩ := ConLeche.checkConstantVal_inv hcc
+  have W := v.specWF (v.genRunAt hSF R) hSF
+  have hct : ConLeche.ConstOk ((v.spec (v.genRunAt hSF R)).env₁ env) (blkCtor v.p₁ i j).1 ∧
+      ∃ bs es, (blkCtor v.p₁ i j).1.type.stripPis (v.p₁.nP + (blkCtor v.p₁ i j).2) =
+        some (bs, Expr.mkAppN (.const (v.p₁.memberNames.getD i .anonymous) (v.p₁.lps.map .param))
+          (ConLeche.structPsAt (blkCtor v.p₁ i j).2 v.p₁.nP ++ es)) := by
+    rw [memberNames_getD hik]
+    exact W.ctor i j _ _ (blkMem_getElem? hik) (blkCtor_getElem? hj')
+  obtain ⟨hok, bs, es, hst⟩ := hct
+  have hfC := hok.noFvar
+  have hlpC := hok.lpsDef
+  have hrC := hok.resolves
   rw [← hxnF] at hst
-  obtain ⟨hkm, -, hklps, -, -, -⟩ := blockInds_keeps v.hInd
-  have hcl : (blkCtor v.p₁ i j).1.levelParams = v.p₁.lps := by
-    rw [hklps]; refine v.hClps _ ?_
-    have := blkCtor_mem_allCtors hik hj'
-    unfold BlockShape.allCtors at this ⊢; rw [← hkm]; exact this
+  have hcl : (blkCtor v.p₁ i j).1.levelParams = v.p₁.lps :=
+    W.ctorLps _ (blkCtor_mem_allCtors hik hj')
   -- the parameters and their values
   obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
   have hdb : ∀ a ∈ (R.g.cls.getD t default).ds, a.looseBVarsBounded 0 = true := by
@@ -209,10 +215,10 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
   have hCm := hC i hik j hj' ((v.p₁.lps.map Level.param).map (Level.eval φ)) (by simp)
   rw [eval_congr_φ hψ ρ₀ hlpC] at hCm
   -- through the parameters
-  obtain ⟨mF, hagF, hoffF, -, -, hagF'⟩ :=
-    blockFormers_ofM m hoff hcov v.hInd v.hAt v.hlps v.hresM v.hnd M' hag hF
+  obtain ⟨mF, hagF, hoffF, -, -, hagF'⟩ := W.formersModel m hoff hcov M' hag hF
   have hpC : FitsS (evalTele M' φ σ₀ v.p₁.nP ρ₀ (blkCtor v.p₁ i j).1.type) ps := by
-    have := ctorPars_of_run m hoff mF hagF hoffF [] v.hInd v.hAt v.hCtors hik hj' φ ps hpf
+    have : FitsS (teleS mF.M φ v.p₁.nP (blkCtor v.p₁ i j).1.type) ps :=
+      W.ctorParsFit m hoff mF hagF hoffF hik hj' φ ps hpf
     rwa [teleS, evalTele_congr_M hagF' _ _ hrC] at this
   have hsτ : ((blkCtor v.p₁ i j).1.type.stripPis (v.p₁.nP + (ctorAt R.g t j).nF)).isSome = true := by
     rw [hst]; rfl

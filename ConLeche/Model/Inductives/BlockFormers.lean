@@ -499,50 +499,6 @@ open ConLeche.Model.Rules (openPisAtFvars_dom openPisAtFvars_sem setFList stripP
 
 variable {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
 
-omit [SetTheory V] in
-/-- **Official's parameter agreement, positionally** (`checkBlockAgree`): member `j + 1`'s
-parameter domains, opened, are definitionally member 0's. -/
-theorem blockFormer_agree
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    {j : Nat} (hj : j + 1 < p₁.k) :
-    ∃ tfvs0 trest0 tfvs trest,
-      ConLeche.openPisAtFvars p₁.nP (blkMem p₁ 0).cvT.type 0 = some (tfvs0, trest0) ∧
-      ConLeche.openPisAtFvars p₁.nP (blkMem p₁ (j + 1)).cvT.type 0 = some (tfvs, trest) ∧
-      ∀ i, i < p₁.nP → ∃ a b, tfvs[i]? = some a ∧ tfvs0[i]? = some b ∧
-        ConLeche.isDefEqCore .verified false env i a.fvarTypeD b.fvarTypeD = .ok true := by
-  obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, hq, -, h0, hcvs, hag⟩ :=
-    ConLeche.checkBlockInds_shape hInd
-  have hteles := ConLeche.checkBlockInds_teles hm h0 hcvs
-  obtain ⟨-, hall⟩ := ConLeche.checkBlockTeles_inv hcvs
-  subst hq
-  have hfor : p.formers = ms0.cvT :: rest.map (·.cvT) := by
-    show p.members.map (·.cvT) = _
-    rw [hm]; rfl
-  rw [hfor] at hteles
-  obtain ⟨rfl, htl⟩ := List.cons.inj hteles
-  have hbm : ∀ c, blkMem (p.withSort s0) c = (ms0 :: rest).getD c default := by
-    intro c; show p.members.getD c default = _; rw [hm]
-  have hj' : j < rest.length := by
-    have : j + 1 < p.members.length := hj
-    rw [hm] at this; simpa using this
-  obtain ⟨q, hq, -⟩ := hall j rest[j] (List.getElem?_eq_getElem hj')
-  have hq1 : q.1 = rest[j].cvT := by
-    have := congrArg (·[j]?) htl
-    simp only [List.getElem?_map, hq, List.getElem?_eq_getElem hj', Option.map_some,
-      Option.some.injEq] at this
-    exact this
-  obtain ⟨-, tfvs0, trest0, tfvs, trest, hop0, hopq, -, hdoms⟩ :=
-    ConLeche.checkBlockAgree_inv hag q (List.mem_of_getElem? hq)
-  have hb0 : blkMem (p.withSort s0) 0 = ms0 := by rw [hbm]; rfl
-  have hbj : blkMem (p.withSort s0) (j + 1) = rest[j] := by
-    rw [hbm]; simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj']
-  refine ⟨tfvs0, trest0, tfvs, trest, by rw [hb0]; exact hop0, by rw [hbj, ← hq1]; exact hopq,
-    fun i hi => ?_⟩
-  obtain ⟨a, b, ha, hb, hdeq⟩ := ConLeche.checkBlockDomsAt_inv hdoms i hi
-  rw [List.getElem?_map] at hb
-  obtain ⟨b', hb', rfl⟩ := Option.map_eq_some_iff.mp hb
-  exact ⟨a, b', ha, hb', by rw [Nat.zero_add] at hdeq; exact hdeq⟩
-
 /-- A fit of one more binder is a fit of the first ones and a member of the next domain. -/
 theorem fitsS_evalTele_snoc {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
     ∀ (k : Nat) {ρ : ConLeche.BVarIdx → V} {C : Expr} {zs : List V} {z : V},

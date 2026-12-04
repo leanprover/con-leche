@@ -1,7 +1,6 @@
 module
 
 import ConLeche.Unique.Bare
-import ConLeche.Verify.Inductives.BlockRunView
 import ConLeche.Verify.Inductives.BlockAccept
 public import ConLeche.Model.Inductives.BlockStep
 import ConLeche.Unique.Extend
@@ -175,46 +174,39 @@ theorem _root_.ConLeche.SpecWF.reads {env : Env} {s : ConLeche.BlockSpec}
     streamRhs_agree h mC hoffC hag hrow hr hg hri hgi φ,
     fun j rc g hr hg φ k hk => streamTy_tele h mC hoffC hag hrow hr hg φ hk⟩
 
-/-- **The stream's recursors read in a model of the block, at a run** (task #643, handover item
-1): `M'` agrees with the pre-block model on its environment, holds the formers, the constructors
-(the point off their level count) and the stream's recursors in their types; the constructors'
-environment then has a model `M'` agrees with (`blockCtors_leaves`), and `SpecWF.reads`
+/-- **The stream's recursors read in a model of the block** (task #643, handover item 1): `M'`
+agrees with the pre-block model on its environment, holds the formers, the constructors (the
+point off their level count) and the stream's recursors in their types; the constructors'
+environment then has a model `M'` agrees with (`SpecWF.ctorsModel`), and `SpecWF.reads`
 applies. -/
-theorem _root_.ConLeche.RunView.reads {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (v : RunView env block p₀ env₂)
-    (R : ConLeche.GenStageRun .verified
-      (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
-      (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
-      v.out)
-    (hSF : ConLeche.Verify.StoredFacts env)
-    (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem _root_.ConLeche.SpecWF.readsM {env : Env} {s : ConLeche.BlockSpec}
+    (h : ConLeche.SpecWF env s) (m : EnvModel V env) (hoff : OffBase env m.M)
     (hcov : LfpCover m []) (M' : Name → List Nat → V) (hag : AgreeOn env m.M M')
-    (hF : ∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →
-      M' (blkMem v.p₁ c).cvT.name vals ∈ˢ
-        eval M' (Level.assign v.p₁.lps vals) σ₀ ρ₀ (blkMem v.p₁ c).declared.type)
-    (hC : ∀ c, c < v.p₁.k → ∀ j, j < (blkMem v.p₁ c).ctors.length → ∀ vals : List Nat,
-      vals.length = v.p₁.lps.length →
-      M' (blkCtor v.p₁ c j).1.name vals ∈ˢ
-        eval M' (Level.assign v.p₁.lps vals) σ₀ ρ₀ (blkCtor v.p₁ c j).1.type)
-    (hCoff : ∀ c, c < v.p₁.k → ∀ j, j < (blkMem v.p₁ c).ctors.length → ∀ vals : List Nat,
-      vals.length ≠ v.p₁.lps.length → M' (blkCtor v.p₁ c j).1.name vals = pt)
-    (hR : ∀ rc ∈ v.p₁.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
+    (hF : ∀ c, c < s.p.k → ∀ vals : List Nat, vals.length = s.p.lps.length →
+      M' (blkMem s.p c).cvT.name vals ∈ˢ
+        eval M' (Level.assign s.p.lps vals) σ₀ ρ₀ (blkMem s.p c).declared.type)
+    (hC : ∀ c, c < s.p.k → ∀ j, j < (blkMem s.p c).ctors.length → ∀ vals : List Nat,
+      vals.length = s.p.lps.length →
+      M' (blkCtor s.p c j).1.name vals ∈ˢ
+        eval M' (Level.assign s.p.lps vals) σ₀ ρ₀ (blkCtor s.p c j).1.type)
+    (hCoff : ∀ c, c < s.p.k → ∀ j, j < (blkMem s.p c).ctors.length → ∀ vals : List Nat,
+      vals.length ≠ s.p.lps.length → M' (blkCtor s.p c j).1.name vals = pt)
+    (hR : ∀ rc ∈ s.p.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
       M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type) :
     (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g →
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
         ∀ φ : Name → Nat, eval M' φ σ₀ ρ₀ rc.cvR.type = eval M' φ σ₀ ρ₀ g.1.type) ∧
     (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g →
+      s.p.recs[j]? = some rc → s.out[j]? = some g →
       ∀ (i : Nat) (r : ConLeche.RecRule) (gi : Expr), rc.rules[i]? = some r →
         g.2.2[i]? = some gi → ∀ φ : Name → Nat,
           eval M' φ σ₀ ρ₀ r.rhs = eval M' φ σ₀ ρ₀ gi) ∧
     (∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConstantVal × TargetMajor × List Expr),
-      v.p₁.recs[j]? = some rc → v.out[j]? = some g → ∀ (φ : Name → Nat) (k : Nat),
+      s.p.recs[j]? = some rc → s.out[j]? = some g → ∀ (φ : Name → Nat) (k : Nat),
         k ≤ rc.mI + 1 →
         SetTheory.Tower.TeleEq (evalTele M' φ σ₀ k ρ₀ rc.cvR.type)
           (evalTele M' φ σ₀ k ρ₀ g.1.type)) := by
-  obtain ⟨mC, -, -, -, hoffC, hagF⟩ := blockCtors_leaves m hoff hcov v.hInd v.hAt v.hlps v.hClps
-    v.hresM v.hresC v.hnd v.hndC v.hCtors M' hag hF hC
-  exact (v.specWF (v.genRunAt hSF R) hSF).reads (v.spec_envC _) mC hoffC (hagF hCoff) hR
+  obtain ⟨mC, -, -, -, hoffC, hagF⟩ := h.ctorsModel m hoff hcov M' hag hF hC
+  exact h.reads rfl mC hoffC (hagF hCoff) hR
 
 end ConLeche.Unique

@@ -410,6 +410,22 @@ theorem storedRhs_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.
     (ConLeche.Rules.inferTypeCore_bridge htg) (ConLeche.Rules.isDefEqCore_bridge hdT)
     (ConLeche.Rules.isDefEqCore_bridge hdS) φ
 
+/-- **Two types with definitionally equal parameter domains** (`ParsDefEq`) have the same fits of
+their first `k ≤ n` binders, at a model of the environment the equalities hold at. -/
+theorem _root_.ConLeche.ParsDefEq.fitsS {envG : Env} (m : EnvModel V envG)
+    (hoff : OffBase envG m.M) {n : Nat} {A B : Expr} (h : ConLeche.ParsDefEq envG n A B)
+    (hfA : A.hasFvar = false) (hbA : A.looseBVarsBounded 0 = true)
+    (hfB : B.hasFvar = false) (hbB : B.looseBVarsBounded 0 = true) (ψ : Name → Nat)
+    (hwA : WellDenoted m.M ψ σ₀ ρ₀ A) (hwB : WellDenoted m.M ψ σ₀ ρ₀ B) :
+    ∀ k, k ≤ n → ∀ zs : List V,
+      (FitsS (evalTele m.M ψ σ₀ k ρ₀ A) zs ↔ FitsS (evalTele m.M ψ σ₀ k ρ₀ B) zs) := by
+  obtain ⟨afvs, arest, bfvs, brest, hopA, hopB, hd⟩ := h
+  have hin := rulesInputsS_of m hoff ψ
+  exact fitsS_evalTele_iff_of_sem hfA hbA (stripPis_of_openPisAtFvars n hopA) hwA hfB hbB
+    (stripPis_of_openPisAtFvars n hopB) hwB hopA hopB fun i hi => by
+      obtain ⟨a, b, ha, hb, hab⟩ := hd i hi
+      exact ⟨a, b, ha, hb, Rules.defeq_sound m hin hab⟩
+
 end Types
 
 /-! ## The ι contract, carried to the stored recursor -/

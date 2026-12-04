@@ -1,6 +1,6 @@
 module
 
-import ConLeche.Verify.Inductives.BlockRunView
+import ConLeche.Verify.Inductives.BlockSpec
 public import ConLeche.Model.Inductives.BlockStep
 import ConLeche.IsModel
 import ConLeche.Verify.Inductives.BlockShapeInv
@@ -13,9 +13,9 @@ public section
 
 A model `M'` of the block's own constants (`ModelOf` of every record of `block`) holds the
 run's formers, constructors and stream recursors in their types, and the stream recursors'
-rules (`RunView.inputs`): every member, constructor and recursor the recogniser reads is a
-record of the block (`readBlock_records`), and the run's shapes are the recogniser's (the
-members at their telescopes keep the declared constants, `RunView.hpdecl`).
+rules (`SpecWF.inputs`): every member, constructor and recursor the recogniser reads is a
+record of the block (`readBlock_records`), and the spec's shapes are the recogniser's
+(`BlockSpec.Of`: the members at their telescopes keep the declared constants).
 -/
 
 namespace ConLeche.Unique
@@ -140,49 +140,45 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-- **The block's input clauses at the run's shapes** (see the module docstring): the formers
+/-- **The block's input clauses at the spec's shapes** (see the module docstring): the formers
 in their declared types, the constructors and the stream recursors in their types, and the
 stream recursors' rules. -/
-theorem _root_.ConLeche.RunView.inputs {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    {nPd : Nat} (v : RunView env block p₀ env₂) (hdp : ConLeche.readBlock nPd block = .ok p₀)
+theorem _root_.ConLeche.SpecWF.inputs {env : Env} {s : ConLeche.BlockSpec} {block : List ConstantInfo}
+    {p₀ : BlockShape} {nPd : Nat} (h : ConLeche.SpecWF env s) (hO : s.Of p₀)
+    (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (M' : Name → List Nat → V) (hM : ∀ c ∈ block, ModelOf M' c) :
-    (∀ c, c < v.p₁.k → ∀ vals : List Nat, vals.length = v.p₁.lps.length →
-      M' (blkMem v.p₁ c).cvT.name vals ∈ˢ
-        eval M' (Level.assign v.p₁.lps vals) σ₀ ρ₀ (blkMem v.p₁ c).declared.type) ∧
-    (∀ c, c < v.p₁.k → ∀ j, j < (blkMem v.p₁ c).ctors.length → ∀ vals : List Nat,
-      vals.length = v.p₁.lps.length →
-      M' (blkCtor v.p₁ c j).1.name vals ∈ˢ
-        eval M' (Level.assign v.p₁.lps vals) σ₀ ρ₀ (blkCtor v.p₁ c j).1.type) ∧
-    (∀ rc ∈ v.p₁.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
+    (∀ c, c < s.p.k → ∀ vals : List Nat, vals.length = s.p.lps.length →
+      M' (blkMem s.p c).cvT.name vals ∈ˢ
+        eval M' (Level.assign s.p.lps vals) σ₀ ρ₀ (blkMem s.p c).declared.type) ∧
+    (∀ c, c < s.p.k → ∀ j, j < (blkMem s.p c).ctors.length → ∀ vals : List Nat,
+      vals.length = s.p.lps.length →
+      M' (blkCtor s.p c j).1.name vals ∈ˢ
+        eval M' (Level.assign s.p.lps vals) σ₀ ρ₀ (blkCtor s.p c j).1.type) ∧
+    (∀ rc ∈ s.p.recs, ∀ vals : List Nat, vals.length = rc.cvR.levelParams.length →
       M' rc.cvR.name vals ∈ˢ eval M' (Level.assign rc.cvR.levelParams vals) σ₀ ρ₀ rc.cvR.type ∧
       ∀ i rl, rc.rules[i]? = some rl →
         RuleHolds V M' (Level.assign rc.cvR.levelParams vals) rc.cvR rc.mI rc.rP i rl) := by
   obtain ⟨hrM, hrC, hrR⟩ := readBlock_records hdp
   have hd := ConLeche.readBlock_declared hdp
-  obtain ⟨hm, -, hlpsEq, -, -, -⟩ := blockInds_keeps v.hInd
-  have hall₁ : v.p₁.allCtors = p₀.allCtors := by
-    rw [← v.hpall]; unfold BlockShape.allCtors; rw [hm]
   refine ⟨fun c hc vals hvl => ?_, fun c hc j hj vals hvl => ?_, fun rc hrc vals hvl => ?_⟩
-  · have hms : blkMem v.p₁ c ∈ v.p.members := hm ▸ blkMem_mem hc
-    have hdm : (blkMem v.p₁ c).declared ∈ p₀.members.map (·.declared) := by
-      rw [← v.hpdecl]; exact List.mem_map_of_mem hms
+  · have hms := blkMem_mem hc
+    have hdm : (blkMem s.p c).declared ∈ p₀.members.map (·.declared) := by
+      rw [← hO.declared]; exact List.mem_map_of_mem hms
     obtain ⟨m₀, hm₀, he⟩ := List.mem_map.mp hdm
     obtain ⟨caps, hcaps⟩ := hrM m₀ hm₀
-    have hAt := v.hAt _ hms
-    have hl : m₀.cvT.levelParams = v.p₁.lps := by
-      rw [← hd m₀ hm₀, he, ← hAt.lps, v.hlps _ hms, hlpsEq]
+    obtain ⟨hn, hlD, -⟩ := h.declared _ hms
+    have hl : m₀.cvT.levelParams = s.p.lps := by
+      rw [← hd m₀ hm₀, he, hlD, h.lps _ hms]
     have := (hM _ hcaps vals (by show vals.length = m₀.cvT.levelParams.length; rw [hl]; exact hvl)).1
-    rw [hAt.name, ← he, hd m₀ hm₀, ← hl]
+    rw [← hn, ← he, hd m₀ hm₀, ← hl]
     exact this
-  · have hcm : blkCtor v.p₁ c j ∈ p₀.allCtors := hall₁ ▸ blkCtor_mem_allCtors hc hj
-    obtain ⟨nP, nF, T, hT⟩ := hrC _ hcm
-    have hl : (blkCtor v.p₁ c j).1.levelParams = v.p₁.lps := by
-      rw [v.hClps _ (v.hpall ▸ hcm), hlpsEq]
-    have hvl' : vals.length = (blkCtor v.p₁ c j).1.levelParams.length := by rw [hl]; exact hvl
+  · have hcm := blkCtor_mem_allCtors hc hj
+    obtain ⟨nP, nF, T, hT⟩ := hrC _ (hO.allCtors ▸ hcm)
+    have hl : (blkCtor s.p c j).1.levelParams = s.p.lps := h.ctorLps _ hcm
+    have hvl' : vals.length = (blkCtor s.p c j).1.levelParams.length := by rw [hl]; exact hvl
     have := (hM _ hT vals hvl').1
     rw [← hl]
     exact this
-  · have hr₀ : rc ∈ p₀.recs := by rw [← v.hprecs, ← v.hrecs₁]; exact hrc
-    exact hM _ (hrR rc hr₀) vals hvl
+  · exact hM _ (hrR rc (hO.recs ▸ hrc)) vals hvl
 
 end ConLeche.Unique
