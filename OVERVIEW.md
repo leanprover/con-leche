@@ -1049,8 +1049,8 @@ impredicative exactly at a proposition, K-like under the conditions above,
 projections and η where the type is structure-like (η only in a block that is
 not recursive), and the eliminator its recursor records declare. Its large
 eliminator is allowed by the per-field criterion of §14, and a small
-eliminator keeps its rules. The records' `isReflexive` key is optional and
-ignored.
+eliminator keeps its rules. The records' `isReflexive` key is optional: when
+present, its value must be a boolean, and is then dropped.
 
 ### Pinned declarations
 
