@@ -419,7 +419,7 @@ theorem _root_.ConLeche.RunView.ftOf_teleEq {env env₂ : Env} {block : List Con
   have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
   have hbm : blkMem v.p₁ i = ms := by
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
-  obtain ⟨ctor, hctorj, hxcv, hxnF, hD⟩ := v.ctorOf R hts hj
+  obtain ⟨ctor, hctorj, hxcv, hxnF, hD⟩ := v.ctorOf hSF R hts hj
   have hD' : ConLeche.instPisWith (R.g.cls.getD t default).ds ctor.1.type =
       some (ctorAt R.g t j).tyD := by
     have : ConLeche.targetCtorAt (R.g.cls.getD t default) ctor.1 = ctor.1.type := by

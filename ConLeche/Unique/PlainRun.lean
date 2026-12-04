@@ -136,7 +136,9 @@ theorem _root_.ConLeche.RunView.runRest {nPd : Nat} (v : RunView env block p₀ 
       R.g ps) M' (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals)) where
   ctorMem t j fs ht hj hfs := by
     obtain ⟨hF, hC, -⟩ := v.inputs hdp M' B.clauses
-    obtain ⟨-, -, -, hlpd, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps R.hk
+    have hFF := (v.specWF (v.genRunAt hSF R) hSF).formerFacts (v.specWF (v.genRunAt hSF R) hSF).hk
+    simp only [ConLeche.RunView.spec_p] at hFF
+    obtain ⟨-, -, -, hlpd, -⟩ := hFF
     have hpf' : FitsS (evalTele m.M (Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))
         σ₀ v.p₁.nP ρ₀ (blkMem v.p₁ 0).cvT.type) ps := by
       rwa [evalTele_congr_φ (φ' := Level.assign (ConLeche.recLps v.p₁) (elimVals v.p₁ ℓ lvals))

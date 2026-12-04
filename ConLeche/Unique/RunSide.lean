@@ -68,17 +68,11 @@ theorem _root_.ConLeche.RunView.plainFormer (v : RunView env block p₀ env₂)
   have hik : i < v.p₁.k := (List.getElem?_eq_some_iff.mp hmsi).1
   have hbm : blkMem v.p₁ i = ms := by
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
-  obtain ⟨-, hallF⟩ := ConLeche.except_mapM_getElem? R.hformer
-  obtain ⟨b, hb, hrun⟩ := hallF t _ hMt
-  unfold ConLeche.classFormerTy at hrun
-  rw [hmi] at hrun
-  simp only [pure, Except.pure, Except.ok.injEq] at hrun
-  refine ⟨i, hik, hmi, ?_, ?_⟩
-  · rw [hnI, hbm]
-  · show R.formerTysC.getD t default = _
-    rw [List.getD_eq_getElem?_getD, hb, Option.getD_some, ← hrun, hbm]
-    show ((v.p₁.members.map (fun ms : ConLeche.MemberShape => ms.cvT)).getD i default).type = _
-    rw [List.getD_eq_getElem?_getD, List.getElem?_map, hmsi]; rfl
+  have hW := (v.specWF (v.genRunAt hSF R) hSF).memberCls t i
+  simp only [ConLeche.RunView.specAt_g, ConLeche.RunView.spec_p] at hW
+  obtain ⟨ms', hms', -, hft⟩ := hW hmi
+  obtain rfl := Option.some.inj (hms'.symm.trans hmsi)
+  exact ⟨i, hik, hmi, by rw [hnI, hbm], by rw [hft, hbm]⟩
 
 /-- The recursors' level values agree with the block's on the block's level parameters. -/
 theorem assign_elimVals {p : BlockShape} (hnd : (ConLeche.recLps p).Nodup) {ℓ : Nat}
@@ -181,7 +175,9 @@ theorem _root_.ConLeche.RunView.clsTy_eval (v : RunView env block p₀ env₂)
           evalTele M φ σ₀ _ (pushList ps ρ₀) (piBody v.p₁.nP (blkMem v.p₁ i).cvT.type) := by
   obtain ⟨-, hds⟩ := v.plainCls hSF R hplainB ht
   obtain ⟨i, hik, hmi, hnI, hF⟩ := v.plainFormer hSF R hplainB ht
-  obtain ⟨-, hfv, -, -, ⟨s, bs, hst, -⟩, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps hik
+  have hFF := (v.specWF (v.genRunAt hSF R) hSF).formerFacts hik
+  simp only [ConLeche.RunView.spec_p] at hFF
+  obtain ⟨-, hfv, -, -, ⟨s, bs, hst, -⟩⟩ := hFF
   obtain ⟨hpl, hpv⟩ := v.params_fvars hSF R
   have hdl : (v.ctx.params.take v.p₁.nP).length = v.p₁.nP := by simp [hpl]
   have hdb : ∀ a ∈ v.ctx.params.take v.p₁.nP, a.looseBVarsBounded 0 = true := fun a ha => by
@@ -214,7 +210,9 @@ theorem _root_.ConLeche.RunView.clsTy_tele (v : RunView env block p₀ env₂)
     (evalTele M φ (setFs σ₀ 0 ps) (R.g.cls.getD t default).nIdx ρ₀ (clsTy R.g t) : TeleS V _) =
       evalTele M' φ' (setFs σ₀ 0 ps) _ ρ₀ (clsTy R.g t) := by
   obtain ⟨i, hik, -, -, key⟩ := v.clsTy_eval hSF R hplainB hps ht
-  obtain ⟨hres, -, -, hlpd, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps hik
+  have hFF := (v.specWF (v.genRunAt hSF R) hSF).formerFacts hik
+  simp only [ConLeche.RunView.spec_p] at hFF
+  obtain ⟨hres, -, -, hlpd, -⟩ := hFF
   rw [key, key, evalTele_congr_M hag _ _ (piBody_constsResolve _ hres),
     evalTele_congr_φ hφ _ _ (piBody_allLevelParamsDefined _ hlpd)]
 
@@ -241,7 +239,9 @@ theorem _root_.ConLeche.RunView.params_side (v : RunView env block p₀ env₂)
     | cons a as => rw [hm] at hms; simp at hms; subst hms; rfl
   subst hcv0
   have hp : R.g.params = fvsP := by show v.ctx.params = fvsP; rw [hctx]; rfl
-  obtain ⟨hres, hfv, -, hlpd, -⟩ := blockFormer_facts v.hInd v.hAt v.hlps R.hk
+  have hFF := (v.specWF (v.genRunAt hSF R) hSF).formerFacts (v.specWF (v.genRunAt hSF R) hSF).hk
+  simp only [ConLeche.RunView.spec_p] at hFF
+  obtain ⟨hres, hfv, -, hlpd, -⟩ := hFF
   rw [evalTele_congr_M hag _ _ hres, evalTele_congr_φ hφ _ _ hlpd] at hpf
   obtain ⟨hlen, hheq, -⟩ := openTele_openPisAtFvars (M := M') (φ := φ') ρ₀ v.p₁.nP σ₀ hop
     (fvarsBelow_zero_of_hasFvar hfv)

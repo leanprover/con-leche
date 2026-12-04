@@ -141,14 +141,11 @@ theorem _root_.ConLeche.RunView.ctorNames_nodup {env env₂ : Env} {block : List
     simp only [List.getElem_map]
     rw [Option.some.inj ((List.getElem?_eq_getElem h1).symm.trans hx), hxc]
   rw [hnames]
-  have hnd := v.hndC
-  obtain ⟨hkm, -⟩ := blockInds_keeps v.hInd
-  have hsub : List.Sublist (ms.ctors.map (·.1.name)) (v.p.allCtors.map (·.1.name)) := by
+  have hsub : List.Sublist (ms.ctors.map (·.1.name)) (v.p₁.allCtors.map (·.1.name)) := by
     refine List.Sublist.map _ ?_
     unfold BlockShape.allCtors
-    rw [← hkm]
     exact List.sublist_flatten_of_mem (List.mem_map_of_mem hms)
-  exact hnd.sublist hsub
+  exact W.nodupC.sublist hsub
 
 omit [SetTheory V] in
 /-- **The generator's layout, from the run** (plain block): `readElim`'s `Layout` at a

@@ -76,6 +76,8 @@ FALLBACK = {
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.ClassGenScope'),
     # task #646: BlockSpec's `classRecTysOk_defeq`: Unknown identifier `ClassRecTyRun` (`:592`)
     ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.GenRecRun'),
+    # task #646: BlockSpec's `SpecWF.formerFacts`: Unknown identifier `blkMem` (`:307`)
+    ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.BlockIx'),
     # task #646: BlockAccept's `RunView.hMs`: Unknown identifier `ClassOutParams` (`:144`)
     ('ConLeche.Verify.Inductives.BlockAccept', 'ConLeche.Verify.Inductives.TargetAuxFire'),
     # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Verify.Inductives.StreamRecsInv: Unknown identifier `ConLeche.streamRecs` (`:618`)

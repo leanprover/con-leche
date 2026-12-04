@@ -6,6 +6,7 @@ public import ConLeche.Verify.Inductives.StreamRecsInv
 public import ConLeche.Rules.Rel
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.CheckerF
+public import ConLeche.Verify.Inductives.BlockIx
 
 public section
 
@@ -298,6 +299,23 @@ theorem SpecWF.formerLvls {env : Env} {s : BlockSpec} (h : SpecWF env s) {ms : M
   obtain ⟨c, hc⟩ := List.getElem?_of_mem hms
   rw [← h.lps ms hms]
   exact (h.former c ms hc).1.lpsDef
+
+/-- **Member `c`'s former, checked**: its type resolves at the pre-block environment, is closed
+at the block's level parameters, and past the parameters and its indices is the block's sort. -/
+theorem SpecWF.formerFacts {env : Env} {s : BlockSpec} (h : SpecWF env s) {c : Nat}
+    (hc : c < s.p.k) :
+    (blkMem s.p c).cvT.type.constsResolve env = true ∧
+      (blkMem s.p c).cvT.type.hasFvar = false ∧
+      (blkMem s.p c).cvT.type.looseBVarsBounded 0 = true ∧
+      (blkMem s.p c).cvT.type.allLevelParamsDefined s.p.lps = true ∧
+      (∃ (u : Level) (bs : List Expr),
+        (blkMem s.p c).cvT.type.stripPis (s.p.nP + (blkMem s.p c).nIdx) = some (bs, .sort u) ∧
+        ∀ ψ : Name → Nat, u.eval ψ = s.p.resSort.eval ψ) := by
+  have hm := blkMem_getElem? hc
+  obtain ⟨hok, u, bs, hst, hu⟩ := h.former c _ hm
+  refine ⟨hok.resolves, hok.noFvar, hok.closed, ?_, u, bs, hst, hu⟩
+  rw [← h.lps _ (List.mem_of_getElem? hm)]
+  exact hok.lpsDef
 
 /-- **Each generated recursor is its stream recursor's record at the generated type**, checked
 at the constructors' environment, its type definitionally equal to the stream's. -/

@@ -43,6 +43,7 @@ variable {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
 class's `j`-th constructor, its field telescope that constructor's type at the class's
 parameters. -/
 theorem _root_.ConLeche.RunView.ctorOf (v : RunView env block p₀ env₂)
+    (hSF : ConLeche.Verify.StoredFacts env)
     (R : ConLeche.GenStageRun .verified
       (mkFEnv (ConLeche.consBlockCtors v.p₁.nP v.p₁.ctorGroups v.env₁)) v.p₁
       (ConLeche.blockNestedBit v.p₁ v.kinds) v.ctx.params v.st.ctorNfs.toList v.rd v.Ms block
@@ -52,36 +53,21 @@ theorem _root_.ConLeche.RunView.ctorOf (v : RunView env block p₀ env₂)
       (ctorAt R.g t j).nF = ctor.2 ∧
       ConLeche.instPisWith (R.g.cls.getD t default).ds
         (ConLeche.targetCtorAt (R.g.cls.getD t default) ctor.1) = some (ctorAt R.g t j).tyD := by
+  have W := v.specWF (v.genRunAt hSF R) hSF
   have hx := ctorAt_getElem? hts hj
-  generalize ctorAt R.g t j = x at hx ⊢
-  obtain ⟨hlx, hallx⟩ := ConLeche.classesCtors_run R.hctors
-  have htl : t < R.Ms.length := by
+  have hlen := W.ctorsLen
+  simp only [ConLeche.RunView.specAt_g] at hlen
+  have htl : t < R.g.cls.length := by
     refine Nat.lt_of_not_ge fun hge => ?_
-    have : (R.g.ctors.getD t []) = [] := by
-      show (R.ctors.getD t []) = []
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
-    rw [this] at hx; simp at hx
-  obtain ⟨xs, hxs, hcs⟩ := hallx t (R.Ms[t]) (List.getElem?_eq_getElem htl)
-  obtain ⟨hlc, hallc⟩ := ConLeche.classCtorsOf_run hcs
-  have hxs' : R.g.ctors.getD t [] = xs := by
-    show R.ctors.getD t [] = xs; rw [List.getD_eq_getElem?_getD, hxs]; rfl
-  rw [hxs'] at hx
-  have hjc : j < (R.Ms[t]).ctors.length := by
-    have := (List.getElem?_eq_some_iff.mp hx).1
-    rw [hlc] at this; exact this
-  obtain ⟨x', hx', ⟨CR⟩⟩ := hallc j _ (List.getElem?_eq_getElem hjc)
-  obtain rfl : x' = x := Option.some.inj (hx'.symm.trans hx)
-  have hgc : R.g.cls.getD t default = R.Ms[t] := by
-    show R.Ms.getD t default = _; rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem htl]; rfl
-  have hD := CR.hD
-  rw [Nat.zero_add] at hD
-  rw [hgc]
-  refine ⟨(R.Ms[t]).ctors[j], List.getElem?_eq_getElem hjc, ?_, ?_, ?_⟩
-  · rw [CR.hx]
-  · rw [CR.hx]
-  · have hgc'' : R.Ms.getD t default = R.Ms[t] := hgc
-    rw [hgc''] at hD
-    exact hD
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hj
+    simp at hj
+  obtain ⟨hl, hall⟩ := W.classCtors t htl
+  simp only [ConLeche.RunView.specAt_g] at hl hall
+  obtain ⟨ctor, hc⟩ : ∃ ctor, (R.g.cls.getD t default).ctors[j]? = some ctor :=
+    ⟨_, List.getElem?_eq_getElem (hl ▸ hj)⟩
+  obtain ⟨x, hx', hxc, hxn, hxD, -⟩ := hall j ctor hc
+  obtain rfl := Option.some.inj (hx.symm.trans hx')
+  exact ⟨ctor, hc, hxc, hxn, hxD⟩
 
 /-- **A plain class is a member**, with its member's data (`RunView.memberCls` at the class). -/
 theorem _root_.ConLeche.RunView.memberAt (v : RunView env block p₀ env₂)
@@ -172,7 +158,7 @@ theorem _root_.ConLeche.RunView.ctorMem (v : RunView env block p₀ env₂)
   have hbm : blkMem v.p₁ i = ms := by
     unfold blkMem; rw [List.getD_eq_getElem?_getD, hmsi]; rfl
   -- the constructor: `blkCtor v.p₁ i j`
-  obtain ⟨ctor, hctorj, hxcv, hxnF, hD⟩ := v.ctorOf R hts hj
+  obtain ⟨ctor, hctorj, hxcv, hxnF, hD⟩ := v.ctorOf hSF R hts hj
   have hD' : ConLeche.instPisWith (R.g.cls.getD t default).ds ctor.1.type =
       some (ctorAt R.g t j).tyD := by
     have : ConLeche.targetCtorAt (R.g.cls.getD t default) ctor.1 = ctor.1.type := by
