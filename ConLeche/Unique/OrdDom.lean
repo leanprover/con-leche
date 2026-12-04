@@ -213,6 +213,34 @@ theorem _root_.ConLeche.SpecWF.agreeOff (W : ConLeche.SpecWF env s)
   simp only [ConLeche.natLitStored, Bool.and_eq_true] at hs
   exact ⟨hoff _ hs.1.2 (hres _ (by decide)), hoff _ hs.2 (hres _ (by decide))⟩
 
+/-! ## U4 at the walk frame -/
+
+omit [SetTheory V] in
+/-- **U4 at the walk frame**: a field's walked output does not mention an earlier field whose
+output names a hole or a member (`CtorWalk.u4`, on the opened walked telescope). -/
+theorem _root_.ConLeche.CtorWalk.u4_ment {env₁ : Env} {p : BlockShape} {i j : Nat}
+    {ct : ConLeche.ConstantVal × Nat} {nds : List Expr} {cur : Expr}
+    (CW : ConLeche.CtorWalk env₁ p i j ct nds cur) (hcur : Frame (p.nP + p.k + nds.length) cur)
+    (hnds : ∀ l nd, nds[l]? = some nd → Frame (p.nP + p.k + l) nd)
+    {f l : Nat} {nd ndi : Expr} (hnd : nds[f]? = some nd) (hndi : nds[l]? = some ndi)
+    (hl : l < f) (hoc : ndi.nestOcc p.memberNames p.nP (p.nP + p.k) = true) :
+    nd.nestOcc [] (p.nP + p.k + l) (p.nP + p.k + l + 1) = false := by
+  have hU := CW.u4 l ndi hndi hoc
+  obtain ⟨xs, rest, hop, hdoms⟩ := fields_open (base := p.nP + p.k) hcur.2.1 rfl
+    (fun q hq => by
+      obtain ⟨r, hr, rfl⟩ := List.getElem_of_mem hq
+      exact (hnds r _ (List.getElem?_eq_getElem hr)).2.1)
+  have hfl : f < nds.length := (List.getElem?_eq_some_iff.mp hnd).1
+  obtain ⟨x, hx⟩ : ∃ x, xs[f]? = some x :=
+    ⟨_, List.getElem?_eq_getElem (by rw [ConLeche.Verify.openPisAtFvars_length _ hop]; exact hfl)⟩
+  obtain ⟨nd', hnd', hE⟩ := hdoms _ x hx
+  rw [hnd] at hnd'
+  cases hnd'
+  have hWc : Expr.WScoped (p.nP + p.k) (ConLeche.closeTelescope nds (p.nP + p.k) cur) :=
+    ConLeche.closeTelescope_wscoped nds _ cur (fun k nd h => (hnds k nd h).1) hcur.1
+  have hno := u4_nestOccAt hop hWc hU (by omega) hl hx
+  rwa [erasedEq_nestOcc _ _ hE] at hno
+
 /-! ## The ordinary domains -/
 
 /-- **An ordinary field's domain in a model of the block is the signature's** (`TypingSide.ordDom`
@@ -285,7 +313,7 @@ theorem _root_.ConLeche.SpecWF.ordDom (W : ConLeche.SpecWF env s)
   · -- an ordinary earlier field: the fill holds it
     rw [fillW, wenc_ordOf_take _ as _ i (by omega) hi
       (by rw [List.getElem?_eq_getElem hiK, hki])]
-  · -- a recursive earlier field: U4, on the opened walked telescope
+  · -- a recursive earlier field: U4
     exfalso
     obtain ⟨ndi, hndi⟩ : ∃ ndi, nds[i]? = some ndi :=
       ⟨_, List.getElem?_eq_getElem (by rw [hlen]; omega)⟩
@@ -295,18 +323,6 @@ theorem _root_.ConLeche.SpecWF.ordDom (W : ConLeche.SpecWF env s)
       | false =>
         have := (kindsB_getElem_false hiK).mpr ((hkind i ndi hndi).mpr h)
         rw [hki] at this; exact absurd this (by simp)
-    have hU := CW.u4 i ndi hndi hoc
-    obtain ⟨xs, rest, hop, hdoms⟩ := fields_open (base := s.p.nP + s.p.k) hcur.2.1 hlen
-      (fun q hq => by
-        obtain ⟨r, hr, rfl⟩ := List.getElem_of_mem hq
-        exact (hnds r _ (List.getElem?_eq_getElem hr)).1.2.1)
-    obtain ⟨x, hx⟩ : ∃ x, xs[as.length]? = some x :=
-      ⟨_, List.getElem?_eq_getElem (by rw [ConLeche.Verify.openPisAtFvars_length _ hop]; exact hlt)⟩
-    obtain ⟨nd', hnd', hE⟩ := hdoms _ x hx
-    rw [hnd] at hnd'
-    cases hnd'
-    have hWc : Expr.WScoped (s.p.nP + s.p.k) (ConLeche.closeTelescope nds (s.p.nP + s.p.k) cur) :=
-      ConLeche.closeTelescope_wscoped nds _ cur (fun k nd h => (hnds k nd h).1.1) hcur.1
-    have hno := u4_nestOccAt hop hWc hU (by omega) hi hx
-    rw [erasedEq_nestOcc _ _ hE, hlo] at hno
+    have hno := CW.u4_ment hcur (fun l nd h => (hnds l nd h).1) hnd hndi hi hoc
+    rw [hlo] at hno
     exact absurd hno (by simp)

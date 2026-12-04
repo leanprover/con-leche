@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.Inductives.PosDeriv
+import ConLeche.Verify.Abstract
 
 public section
 
@@ -18,23 +19,26 @@ indices, read back.
 
 namespace ConLeche
 
-/-- **A recursive field's walked normal form** at depth `dep`, landing at member `t`: hole-free
-domains (against the frame's holes below `hi`) closed back over their opened variables, ending
-in the member hole `nP + t` applied to its full arity of hole-free indices. -/
+/-- **A recursive field's walked normal form** at depth `dep`, landing at member `t`: bvar-closed,
+hole-free domains (against the frame's holes below `hi`) closed back over their opened variables,
+ending in the member hole `nP + t` applied to its full arity of hole-free indices, bvar-closed. -/
 inductive WalkRecShape (ctx : NestCtx) (hi : Nat) : Nat → Nat → Expr → Prop where
   | leaf {dep t : Nat} {w ty : Expr} (hfn : w.getAppFn = .fvar (ctx.nP + t) ty)
       (hhi : ctx.nP + t < ctx.hiAt 0) (hlen : w.getAppArgs.length = ctx.nIdxs.getD t 0)
-      (hfree : ∀ x ∈ w.getAppArgs, x.nestOcc ctx.names ctx.nP hi = false) :
+      (hfree : ∀ x ∈ w.getAppArgs, x.nestOcc ctx.names ctx.nP hi = false)
+      (hcl : w.looseBVarsBounded 0 = true) :
       WalkRecShape ctx hi dep t w
   | pi {dep t : Nat} {a nb : Expr} (ha : a.nestOcc ctx.names ctx.nP hi = false)
-      (hb : WalkRecShape ctx hi (dep + 1) t nb) :
+      (hcl : a.looseBVarsBounded 0 = true) (hb : WalkRecShape ctx hi (dep + 1) t nb) :
       WalkRecShape ctx hi dep t (.forallE a (nb.abstract1 dep))
 
 private theorem posD_recShape_aux {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
+    (hwb : ∀ {dep : Nat} {e w : Expr}, ops.whnf env dep e = .ok w →
+      e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true)
     {J : PosJ} {ts : List PosTree} (h : PosD ops env ctx J ts) :
     ∀ {prog : List NestHole} {dep kb : Nat} {e : Expr} {k : NestFieldKind} {nf : Expr},
       J = .field prog dep kb e k nf → ∀ t, (k = .recursive t ∨ k = .reflexive t) →
-      WalkRecShape ctx (ctx.hiAt prog.length) dep t nf := by
+      e.looseBVarsBounded 0 = true → WalkRecShape ctx (ctx.hiAt prog.length) dep t nf := by
   induction h with
   | const hw hocc =>
     intro prog dep kb e k nf hJ t hk
@@ -42,13 +46,15 @@ private theorem posD_recShape_aux {ops : CheckerOps CheckM} {env : Env} {ctx : N
     subst h5
     rcases hk with hk | hk <;> exact nomatch hk
   | pi hw hocc ha hb ih =>
-    intro prog dep kb e k nf hJ t hk
+    intro prog dep kb e k nf hJ t hk hcl
     injection hJ with h1 h2 h3 h4 h5 h6
     subst h1 h2 h3 h4 h5 h6
-    exact .pi ha (ih rfl t hk)
+    have hwcl := hwb hw hcl
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hwcl
+    exact .pi ha hwcl.1 (ih rfl t hk (looseBVarsBounded_instantiate1 _ 0 hwcl.2))
   | hole hw hocc hfn hlo hhi hlen hfree =>
     rename_i prog₀ dep₀ kb₀ e₀ w₀ i₀ ty₀
-    intro prog dep kb e k nf hJ t hk
+    intro prog dep kb e k nf hJ t hk hcl
     injection hJ with h1 h2 h3 h4 h5 h6
     subst h1 h2 h3 h4 h6
     have ht : i₀ - ctx.nP = t := by
@@ -63,7 +69,7 @@ private theorem posD_recShape_aux {ops : CheckerOps CheckM} {env : Env} {ctx : N
         · rw [hk] at h5; injection h5
     subst ht
     have hi : ctx.nP + (i₀ - ctx.nP) = i₀ := by omega
-    exact .leaf (by rw [hi]; exact hfn) (by omega) hlen hfree
+    exact .leaf (by rw [hi]; exact hfn) (by omega) hlen hfree (hwb hw hcl)
   | frameHole hw hocc hfn hlo hhi hk hfree har =>
     intro prog dep kb e k nf hJ t hk'
     injection hJ with h1 h2 h3 h4 h5 h6
@@ -91,9 +97,11 @@ private theorem posD_recShape_aux {ops : CheckerOps CheckM} {env : Env} {ctx : N
 `hole` step ends at a member hole of full arity at hole-free indices. -/
 theorem posD_recShape {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
     {prog : List NestHole} {dep kb : Nat} {e : Expr} {k : NestFieldKind} {nf : Expr}
-    {ts : List PosTree} (h : PosD ops env ctx (.field prog dep kb e k nf) ts) (t : Nat)
-    (hk : k = .recursive t ∨ k = .reflexive t) :
+    {ts : List PosTree} (hwb : ∀ {dep : Nat} {e w : Expr}, ops.whnf env dep e = .ok w →
+      e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true)
+    (h : PosD ops env ctx (.field prog dep kb e k nf) ts) (t : Nat)
+    (hk : k = .recursive t ∨ k = .reflexive t) (hcl : e.looseBVarsBounded 0 = true) :
     WalkRecShape ctx (ctx.hiAt prog.length) dep t nf :=
-  posD_recShape_aux h rfl t hk
+  posD_recShape_aux hwb h rfl t hk hcl
 
 end ConLeche

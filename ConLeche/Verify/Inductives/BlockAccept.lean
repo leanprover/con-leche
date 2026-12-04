@@ -456,7 +456,9 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     rw [Model.rootCtx_names, hnt n hleaf.symm] at hnc
     exact nomatch hnc
   | .recursive t, _, hd | .reflexive t, _, hd =>
-    have hsh := posD_recShape hd t (by simp)
+    have hsh := posD_recShape (fun hw hcl => whnf_looseBVars hS₁.wf
+      (show whnf .verified false v.env₁ _ _ = _ from hw) hcl) hd t (by simp)
+      ((Verify.openPisAtFvars_bounded _ hop₀ hcrB).2 _ (List.getElem_mem hl₀))
     simp only [List.length_nil] at hsh
     rw [hhi] at hsh
     have hlt := hsh.hole_lt

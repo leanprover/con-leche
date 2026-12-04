@@ -129512,3 +129512,32 @@ valuation; the `Infer` inversion of an application spine not located).
   Then `plain_iso_run` builds `H₁/H₂` from `SpecWF.ordDom`, `SpecWF.res` and these.
   Estimates unchanged: ih reading + independence 0.4–0.6 k, `recDom` 0.15–0.25 k, plumbing H₁/H₂
   0.1 k; `SigTyping` 0.4–0.7 k; `AnnFit` 0.3–0.5 k.
+
+### Task #646, round 15 (2026-12-04): the typing lemma's recursive fields from the spec
+
+**Landed.**
+* Commit "the typing lemma's TypingSide from the spec": `ConLeche/Unique/IhRead.lean` (new,
+  ~0.9 k lines) proves `SpecWF.ihRead` (`ihTele` + `ihIs`), `SpecWF.recDom` and assembles
+  `SpecWF.typingSide` (all five `TypingSide` fields from `ordDom`, `recDom`, `ihRead`, `res`).
+  `SpecWF.plain_iso_run` no longer takes `H₁`/`H₂`: it builds them from `typingSide` at each
+  model (`B.agree`, the formers' clauses from `W.inputs`, `hpf` moved to level `ℓ` as in
+  `runRest`).  Remaining hypotheses besides spec/acceptance/model inputs: `hWT : SigTyping …`,
+  `hreads`, `hplainB`, `hpf`.
+* Shape of the proof (handover of round 14 confirmed): `SpecWF.recField` reads one recursive
+  field `(fi, t', tele)` = `recs[r]`: the walked output `nd = closeTelescope bs dep w`
+  (`walkRecShape_close`), the generator's `ihB` is `(xs, w.getAppArgs.map (·.replaceFVars G))`
+  (`open_closeTelescope_replaceFVars`: a read-back closed telescope opened at fresh variables;
+  the head's image's arguments are the parameters, dropped by `nPc = nP`), and at ANY model and
+  level valuation the generator's `ih` binders/indices at the generator frame of fields `vals`
+  read as `bs`/`w`'s arguments at the block frame of `vals` (`ih_frame_read`, `replVal_ihFrame`:
+  pure frame translation, no model switch).  Each piece is a `ShapePiece` (RNF at the formers'
+  environment via `walkedPieces_rnf`, hole- and member-free, `lvlOkE`, reading only parameters,
+  earlier ORDINARY fields — U4, now the lemma `CtorWalk.u4_ment` in `OrdDom.lean`, also used by
+  `ordDom` — and its own earlier binders); `shape_switch` switches model (`AgreeOff`, via
+  `eval_shape_congr`: RNF → `eraseFVarTys` resolves → `eval_congr_off`), levels and the
+  recursive/later fields of the frame.  The `r` ↔ field position bookkeeping is
+  `recPos_of_filter`/`filter_of_recPos`/`ordBefore_of_recPos`/`ordOf_take`/`fillW_ordOf_take`.
+* Spec change: `WalkRecShape` now also records that the domains and the leaf are bvar-closed
+  (needed to open the read-back telescope); `posD_recShape` takes the whnf boundedness and the
+  input's (from `whnf_looseBVars` and `openPisAtFvars_bounded` in `RunView.walked`).
+* ~1.0 k lines with the plumbing (estimate 0.65–0.95 k).

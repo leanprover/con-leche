@@ -24,6 +24,7 @@ public import ConLeche.Unique.Walked
 public import ConLeche.Unique.WalkedN
 public import ConLeche.Unique.OrdDom
 public import ConLeche.Unique.Res
+public import ConLeche.Unique.IhRead
 
 /-!
 # The uniqueness tier (task #643)

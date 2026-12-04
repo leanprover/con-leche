@@ -5,6 +5,7 @@ import ConLeche.Unique.IotaRun
 import ConLeche.Unique.Input
 import ConLeche.Unique.Run
 import ConLeche.Unique.Extend
+import ConLeche.Unique.IhRead
 import ConLeche.Model.Inductives.BlockCtors
 
 public section
@@ -13,8 +14,8 @@ public section
 # The plain-block theorem from the run (task #643)
 
 Step 5′(d)–(f): the plain-block theorem `SpecWF.plain_iso_run` with the run's facts discharged
-but for the typing lemma's (`TypingSide` per model, `SigTyping` for the signature: result and
-callee indices fit their classes' index telescopes), the block's spec (`SpecWF`, reading the
+but for the typing lemma's signature piece (`SigTyping`: result and callee indices fit their
+classes' index telescopes; each model's `TypingSide` is `SpecWF.typingSide`), the block's spec (`SpecWF`, reading the
 recognised block: `BlockSpec.Of`), the declaration step's `hreads`, the plain-block restriction (`hplainB`) and
 the parameters' fit (`hpf`, the theorem's quantifier domain).  The constructors lie in their carriers (`SpecWF.runRest`, from `SpecWF.ctorMem`); a
 recursive field's class is a class (`runTSig_tg_lt`, from the layout); the carriers lie in the
@@ -161,14 +162,6 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
       s.p.nP ρ₀ (blkMem s.p 0).cvT.type) ps)
     (hWT : SigTyping (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps))
     {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel s block Q m M₁) (B₂ : BlockModel s block Q m M₂)
-    (H₁ : ∀ ℓ, TypingSide s.g ps
-        (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps) M₁
-        (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals))
-        (rX M₁ (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps))
-    (H₂ : ∀ ℓ, TypingSide s.g ps
-        (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps) M₂
-        (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals))
-        (rX M₂ (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps))
     {w : Nat} (hwP : s.p.large = false → w = 0)
     (hw : s.p.resSort.eval (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) ≤ w) :
     ∀ c, c < s.g.cls.length → ∀ i,
@@ -193,11 +186,22 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
     univ_mono hw _ (W.carrier_mem hplainB m hoff B.agree (W.inputs hO hdp M' B.clauses).1 hps hpf hc hi)
   have hX₁ := hX B₁
   have hX₂ := hX B₂
+  have hφ : ∀ ℓ, ∀ n ∈ s.p.lps, Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals) n =
+      Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals) n :=
+    fun ℓ n hn => (assign_elimVals hnd hn).trans (assign_elimVals hnd hn).symm
+  have hpfℓ : ∀ ℓ, FitsS (evalTele m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals))
+      σ₀ s.p.nP ρ₀ (blkMem s.p 0).cvT.type) ps := fun ℓ => by
+    obtain ⟨-, -, -, hlpd, -⟩ := W.formerFacts W.hk
+    rwa [evalTele_congr_φ (φ' := Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals))
+      (fun n hn => (hφ ℓ n hn).symm) _ _ hlpd] at hpf
+  have H := fun {M' : Name → List Nat → V} (B : BlockModel s block Q m M') ℓ =>
+    W.typingSide hplainB m hoff hcov B.agree (W.inputs hO hdp M' B.clauses).1 (hφ ℓ) (hφ ℓ) hps
+      (hpfℓ ℓ) lay
   exact W.plain_iso_read hO hdp Q hreads hplainB m hoff hcov hnd _ hps (hWT.wf lay) hlv B₁ B₂
-    (fun ℓ => ⟨H₁ ℓ, W.runSide hplainB hnd B₁.agree hps hpf lay
+    (fun ℓ => ⟨H B₁ ℓ, W.runSide hplainB hnd B₁.agree hps hpf lay
       (W.runRest hO hdp hplainB m hoff hcov hnd hps hpf B₁ lay ℓ)
       fun t ht i hi => IsTy_of_mem_univ (hX₁ t ht i hi)⟩)
-    (fun ℓ => ⟨H₂ ℓ, W.runSide hplainB hnd B₂.agree hps hpf lay
+    (fun ℓ => ⟨H B₂ ℓ, W.runSide hplainB hnd B₂.agree hps hpf lay
       (W.runRest hO hdp hplainB m hoff hcov hnd hps hpf B₂ lay ℓ)
       fun t ht i hi => IsTy_of_mem_univ (hX₂ t ht i hi)⟩) hwP hX₁ hX₂
 

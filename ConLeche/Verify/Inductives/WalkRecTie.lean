@@ -115,7 +115,7 @@ theorem WalkRecShape.piResult_head {ctx : NestCtx} {hi dep t : Nat} {nf : Expr}
     rw [Expr.piResult_of_piArity_zero (Expr.piArity_of_getAppFn_ne fun _ _ h => by
       rw [hfn] at h; exact nomatch h)]
     exact hfn
-  | @pi dep t a nb _ _ ih =>
+  | @pi dep t a nb _ _ _ ih =>
     obtain ⟨ty, hty⟩ := ih (by omega)
     refine ⟨ty, ?_⟩
     simp only [Expr.piResult, Expr.piResult_abstract1, Expr.getAppFn_abstract1, hty,
@@ -127,7 +127,7 @@ theorem WalkRecShape.hole_lt {ctx : NestCtx} {hi dep t : Nat} {nf : Expr}
     (h : WalkRecShape ctx hi dep t nf) : ctx.nP + t < ctx.hiAt 0 := by
   induction h with
   | leaf _ hhi => exact hhi
-  | pi _ _ ih => exact ih
+  | pi _ _ _ ih => exact ih
 
 private theorem posD_nested_aux {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
     {J : PosJ} {ts : List PosTree} (h : PosD ops env ctx J ts) :

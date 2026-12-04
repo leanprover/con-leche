@@ -43,22 +43,26 @@ variable {V : Type w} [SetTheory V]
 
 omit [SetTheory V] in
 /-- **A recursive field's walked normal form is a closed telescope** over hole-free domains,
-ending in the member hole `nP + t` applied to its hole-free indices. -/
+ending in the member hole `nP + t` applied to its hole-free indices, all bvar-closed. -/
 theorem walkRecShape_close {ctx : NestCtx} {hi : Nat} :
     ∀ {dep t : Nat} {nb : Expr}, ConLeche.WalkRecShape ctx hi dep t nb →
       ∃ (bs : List Expr) (w ty : Expr), nb = ConLeche.closeTelescope bs dep w ∧
         w.getAppFn = .fvar (ctx.nP + t) ty ∧ ctx.nP + t < ctx.hiAt 0 ∧
         w.getAppArgs.length = ctx.nIdxs.getD t 0 ∧
         (∀ x ∈ w.getAppArgs, x.nestOcc ctx.names ctx.nP hi = false) ∧
-        ∀ b ∈ bs, b.nestOcc ctx.names ctx.nP hi = false
-  | _, _, _, .leaf (w := w) (ty := ty) hfn hhi hlen hfree =>
-    ⟨[], w, ty, rfl, hfn, hhi, hlen, hfree, fun _ hb => nomatch hb⟩
-  | dep, _, _, .pi (a := a) ha hb => by
-    obtain ⟨bs, w, ty, rfl, hfn, hhi, hlen, hfree, hbs⟩ := walkRecShape_close hb
-    refine ⟨a :: bs, w, ty, rfl, hfn, hhi, hlen, hfree, fun b hb' => ?_⟩
-    rcases List.mem_cons.mp hb' with rfl | hb'
-    · exact ha
-    · exact hbs b hb'
+        (∀ b ∈ bs, b.nestOcc ctx.names ctx.nP hi = false) ∧
+        (∀ b ∈ bs, b.looseBVarsBounded 0 = true) ∧ w.looseBVarsBounded 0 = true
+  | _, _, _, .leaf (w := w) (ty := ty) hfn hhi hlen hfree hcl =>
+    ⟨[], w, ty, rfl, hfn, hhi, hlen, hfree, fun _ hb => (nomatch hb), fun _ hb => (nomatch hb), hcl⟩
+  | dep, _, _, .pi (a := a) ha hac hb => by
+    obtain ⟨bs, w, ty, rfl, hfn, hhi, hlen, hfree, hbs, hbc, hwc⟩ := walkRecShape_close hb
+    refine ⟨a :: bs, w, ty, rfl, hfn, hhi, hlen, hfree, fun b hb' => ?_, fun b hb' => ?_, hwc⟩
+    · rcases List.mem_cons.mp hb' with rfl | hb'
+      · exact ha
+      · exact hbs b hb'
+    · rcases List.mem_cons.mp hb' with rfl | hb'
+      · exact hac
+      · exact hbc b hb'
 
 /-! ## 2. Its value -/
 
