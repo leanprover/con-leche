@@ -129551,3 +129551,77 @@ leaf `w` headed by member `t₀`'s hole: so `ix_mem` is "the hole's arguments in
 walked type fit member `t₀`'s index telescope", read from `CtorWalk.sorts` (field `fi`'s domain
 `Infer`s to a sort) under the `{pt}` valuation.  Estimates unchanged: `SigTyping` 0.4–0.7 k,
 `AnnFit` 0.3–0.5 k.
+
+### Task #646, round 16 (2026-12-04): stopped — `AnnFit` is false as stated; `SigTyping` over 1.5×
+
+No code this round.  Both parts were located down to their lemmas before any proof, and both
+hit the round's stop conditions.
+
+**Finding 1 (contradiction): `AnnFit` (`Unique/ElimRun.lean`) cannot hold for blocks with an
+`optParam` field whose type reads a parameter or an earlier field.**  `AnnFit` quantifies over
+EVERY prefix spine `xs` and every `vs` that fits the constructor's field domains.  It does not
+ask `xs` to fit the parameters.  Take `structure S (α : Type) (d : α) where x : α := d`.  The
+field domain is `optParam α d`, and the stream's consumed domain is `α` (`annEq`'s `optParam`
+arm).  At `xs` with `α ↦ truthVal False` (empty, in every `univ k`), `M' optParam [k]` is
+`optParam`'s value (`ann_value`, `M'` agrees with `m` on `env`):
+`lamV (univ k) (fun A => lamV A (fun _ => A))`.  Applied to the empty `A`, this is
+`lamV ∅ _ = pt` (`lamV_eq_pt`, vacuous), and `app pt d = pt` (`app_pt`).  So `[ptTag]` fits
+the constructor's domain (`ptTag_mem_pt`) but not the stream's (`truthVal False` is empty).
+For such a block `BlockModel` is uninhabited, so `plain_iso`/`plain_iso_run` hold only
+vacuously.  The pattern is common: a structure field with a default that reads a parameter,
+or `Fin (n+1) := 0` at a junk `n`.  `outParam` and `autoParam` are not affected:
+`ann1_app` needs no member, and `autoParam`'s second domain is the inhabited `Syntax`, so its
+inner abstraction is a graph even over an empty `A`.  Only `optParam`, where `D = .bvar 0`,
+needs `A` to be inhabited, and only typing gives that (`d : α`).  `annEq_mem` (the forward
+direction) avoids the problem because it is given a member `x` of the consumed domain.
+**Fix (an obvious restatement; no ruling needed unless the coordinator prefers another
+shape):** add a premise that `xs.take cnP` fits the constructor's parameter domains (at the
+rule's levels).  The one consumer (`SpecWF.iotaRun`, `ElimRun.lean:273`) has
+`FitsS (openTele M' … s.g.pre) xs` and `xs.take nP = ps`, which gives it.  Then the reverse of
+`annEq_mem` needs, at each `optParam α d` layer, `eval d ∈ eval α`: a typing fact.
+
+**Finding 2: `SigTyping` needs about 1.05–1.2 k (estimate 0.4–0.7 k).**  The `{pt}` route of
+round 11 is right but has a strict order, and `res_mem` needs a second model.
+* `pt` blocks every typing-free shortcut.  Over an empty domain an abstraction is `pt`,
+  `app pt _ = pt`, and `ptTag ∈ pt`.  So neither `WellDenoted` (whose `AppliesTo` holds
+  trivially at `pt`) nor a constructor's membership in its carrier gives "the indices fit".
+  Both `res_mem` and `ix_mem` need the `Infer` inversion of an application spine.
+* **Shared lemmas (≈0.3 k; `AnnFit` uses them too).** (a) `Red env d (.forallE A B) X → X =
+  .forallE A B` (no `Red` constructor fires on a `∀`: `delta` needs `unfoldDefinition`, which
+  is `none` on a `∀`; the others need an application or projection head).  (b) Syntactic: if
+  `Infer env .full d (mkAppN (.fvar h T) as) R` and `T` has at least `as.length` leading
+  `∀`s, then `instPisWith as T = some R` and each argument `aᵢ` has `Infer aᵢ taᵢ` and
+  `DefEq taᵢ Aᵢ` at the instantiated domain (induction on `as` from the right,
+  `List.reverseRecOn`).  (c) Its soundness: at a framed, placed `σ`, the arguments' values fit
+  `evalTele … T` (`InferSemFull`, `DefEqSem`, whose `≠ pt` premises come from `IsTy`;
+  `evalTele_instPisWith`).  (d) An `Infer` of a `∀`-chain gives the `Infer` of its body opened
+  at the `Infer.forallE` fvars.
+* **`ix_mem` first (≈0.3 k), in the WALKED world.**  `CtorWalk.sorts` at recursive field `fi`
+  gives an `Infer` of its walked domain `Π B⃗, h is` (`WalkRecShape`, `SpecWF.recField`).  (d)
+  over `B⃗`, then (b)/(c) on `h is`, give `is` fitting hole `t₀`'s type.  That is `IT tg` by
+  `holeTy_eval` and `clsTy_eval`, and `T.ix` by `recField`'s `R₂`.  `FvarsOk` needs only the
+  parameters, the holes (any `hsOf M' φ` with `hF`), the ordinary fields (`od`, as in
+  `ordDom`) and the `B⃗` binders (`ihTele`).  No recursive field is read (U4), so no induction
+  over the fields is needed.
+* **`res_mem` (≈0.45–0.6 k), in the DECLARED world.**  The walked rest has no `Infer`.  Only
+  the crest has one (`CtorWalk.isType`), with field variables typed by the DECLARED domains,
+  which may read earlier recursive fields (the β-redex case).  So the fill must be a real
+  declared tuple.  (1) Build the model `Mpt`, whose formers are `lamTele (pars ++ ids)
+  (fun _ => truthVal True)`, and check `hF` for it (≈0.1 k).  (2) Apply `W.typingSide` at
+  `Mpt`.  (3) Show the fill fits `ftOf Mpt`: ordinary positions by `ordDom`, recursive ones by
+  `recDom`.  Each recursive domain is `piTele (T.pt …) (X tg (ix a))`, which is
+  `truthVal True` by `ix_mem`, so `pt` is a member (≈0.15 k).  (4) Descend the crest's `Infer`
+  at the fill, placed through `ftOf_walked`/`ctorTy_crest` (≈0.15 k).  (5) Apply (b)/(c) to the
+  rest, relate its arguments to `resOf Mpt` (the `crestArgs_es`/`openRest_args_crest` steps of
+  `SpecWF.res`), and relate the hole's type to `IT` (≈0.15 k).  Then `TypingSide.res` at
+  `Mpt` gives `T.res t j s`, because `ordOf ks (fillW ks s) = s`.
+* **`AnnFit`, re-estimated (after the restatement) at 0.5–0.65 k:** the restatement and its
+  consumer premise (≈0.1 k); reverse `annEq_mem` with the typing premise (≈0.1 k); the typing
+  of the constructor's field domains (≈0.3–0.45 k).  The typing comes from `ConstOk` of the
+  constructor at `env₁`, via `formersModel`'s `mF` for `M'`, descended through parameters and
+  fields by (d), then (b)/(c) at each `optParam` layer, with the bridge from `iotaPartsAt`'s
+  bvar-read `fieldDoms` (`pushList xs ρ₀`) to the opened fvars.
+* **Order for the next agent:** shared lemmas (a)–(d) in `Model/Rules/` (they read only the
+  rules tier and its soundness), then `ix_mem`, then `res_mem`, then `AnnFit` (restatement
+  first, a green commit on its own).  `plain_iso_run` keeps `hWT`, and `BlockModel` keeps
+  `annFit`, until those parts land.
