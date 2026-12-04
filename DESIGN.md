@@ -129377,10 +129377,10 @@ inversion of the inferred spine; the callee indices likewise from `CtorWalk.sort
 * `plain_iso_run` is unchanged: `H₁`/`H₂` still need the other four `TypingSide` fields.
 
 **Handover: `TypingSide.res` (next), located.**
-1. Spec field (cheap): the run's derivation already carries official's "invalid return type"
-   check on the walked rest (`MemberCtorD`'s last two conjuncts: `nestResHead cur = true ∧
-   cur.getAppArgs.all (!·.nestOcc names nP hi)`); `RunView.walked` drops them in
-   `obtain ⟨nds, cur, htele, htyN, hU4, -⟩` (the `-`).  Add `CtorWalk.res` with them.
+1. Spec field — DONE (commit "Task #646: CtorWalk.res"): `CtorWalk.res : nestResHead cur = true ∧
+   cur.getAppArgs.all (!·.nestOcc p.memberNames p.nP (p.nP + p.k)) = true`, official's "invalid
+   return type" check on the walked rest, read off `MemberCtorD`'s last two conjuncts in
+   `RunView.walked`.
 2. The tie (the real work): `WalkTele` is syntactic on Π's (`WalkTele.cons` instantiates the
    body at `.fvar d a`, the DECLARED domain), so `cur` IS the crest's body opened at `nP + k`;
    the crest is `(instPisWith (nestPhs nP) cty).replaceApps (nestCanonSub …) 0 nP` then

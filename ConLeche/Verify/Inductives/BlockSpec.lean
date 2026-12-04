@@ -198,6 +198,10 @@ structure CtorWalk (env₁ : Env) (p : BlockShape) (i j : Nat) (ct : ConstantVal
     structUsedLater (closeTelescope nds (p.nP + p.k) cur) 0 l = false
   /-- the walked telescope names only the block's level parameters -/
   lps : (closeTelescope nds (p.nP + p.k) cur).allLevelParamsDefined p.lps = true
+  /-- official's "invalid return type" on the walked rest: headed by a hole, its arguments name
+  no hole and no member -/
+  res : nestResHead cur = true ∧
+    cur.getAppArgs.all (fun a => !a.nestOcc p.memberNames p.nP (p.nP + p.k)) = true
 
 /-- **What the run establishes about an accepted block**, stated once (see the module
 docstring; DESIGN task #646 lists the fields still to come). -/
