@@ -129799,8 +129799,8 @@ plain-reach 0, binary-link 0.  (`tests/arena.sh` not run: the goal theorem is no
   `DefEqSem`), a semantic variant of `app_arg_mem` (head type determined up to value), and a
   domain-injectivity argument for `piV` that must handle the empty-domain case explicitly
   (`piV ∅ _` is one point, whatever the family).  ≈ 1–1.5 k, and fragile.
-Recommendation (A), the annotations' identity check being our own departure (OVERVIEW §14)
-that already says "as the prelude defines them".  **Needs a maintainer ruling** (a checker
+Recommendation (A): the identity check is our own (official consumes the annotations by
+name), and `annIdent`'s docstring already says "as the prelude defines them".  **Needs a maintainer ruling** (a checker
 change).
 * Independently of the route, `AnnFit` must also be restated once more: it quantifies over
   EVERY constant `cvj` (`iotaPartsAt cvj cnP …`), and is false for a `cvj` that is not the
