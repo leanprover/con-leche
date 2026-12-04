@@ -129541,3 +129541,13 @@ valuation; the `Infer` inversion of an application spine not located).
   (needed to open the read-back telescope); `posD_recShape` takes the whnf boundedness and the
   input's (from `whnf_looseBVars` and `openPisAtFvars_bounded` in `RunView.walked`).
 * ~1.0 k lines with the plumbing (estimate 0.65–0.95 k).
+
+**Handover: parts 2 (`SigTyping`) and 3 (`AnnFit`), not started** (this round's context went to
+part 1).  Routes unchanged (round 11: the `{pt}` hole valuation and an `Infer` inversion of an
+application spine; round 13: `annEq_mem`/`fitsS_annEq` in `Model/IotaReadSem.lean`, reversed).
+New help for `SigTyping.ix_mem`: `SpecWF.recField` gives the callee indices `ix` as the walk
+shape's leaf arguments `w.getAppArgs` read at the block frame (`R₂.2` in `SpecWF.ihRead`), the
+leaf `w` headed by member `t₀`'s hole: so `ix_mem` is "the hole's arguments in field `fi`'s
+walked type fit member `t₀`'s index telescope", read from `CtorWalk.sorts` (field `fi`'s domain
+`Infer`s to a sort) under the `{pt}` valuation.  Estimates unchanged: `SigTyping` 0.4–0.7 k,
+`AnnFit` 0.3–0.5 k.
