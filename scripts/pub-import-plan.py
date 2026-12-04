@@ -1171,6 +1171,16 @@ FALLBACK = {
     ('ConLeche.Model.Inductives.GenRuleWdRun', 'ConLeche.Model.Inductives.GenRuleCallRun'),
     ('ConLeche.Model.Inductives.GenRuleRowsRun', 'ConLeche.Model.Inductives.GenLevelRow'),
     ('ConLeche.Model.Inductives.GenRunRowsMF', 'ConLeche.Verify.Inductives.GenRunFacts'),
+    # task #646 (the recursive fields' tie, `WalkRecTie`): MEASURED by demoting each alone:
+    # unknown identifier `WalkRecShape`, `PosD`, `ClassField`, `classFieldsOf`
+    # (`WalkRecTie.lean:110`, `:166`, `:174`); `extendF` (`WalkKinds.lean:224`, `walk_readBack`);
+    # `Expr.piArity`, by dot notation (`WalkRecTie.lean:34`); `WalkRecShape` (`BlockSpec.lean:363`,
+    # `SpecWF.walked`).
+    ('ConLeche.Verify.Inductives.WalkRecTie', 'ConLeche.Verify.Inductives.GenWalkSyn'),
+    ('ConLeche.Verify.Inductives.BlockSpec', 'ConLeche.Verify.Inductives.GenWalkFacts'),
+    ('ConLeche.Verify.Inductives.WalkRecTie', 'ConLeche.Verify.Inductives.GenWalkFacts'),
+    ('ConLeche.Verify.Inductives.WalkRecTie', 'ConLeche.Kernel.Inductives.GenRec'),
+    ('ConLeche.Verify.Inductives.WalkKinds', 'ConLeche.Verify.Inductives.NestCallSyn'),
 }
 
 # `whitepaper/` (task #324) is its own lake library — the paper's Lean

@@ -17,6 +17,7 @@ import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.RootTyN
 import ConLeche.Verify.Inductives.WalkKinds
+import ConLeche.Verify.Inductives.WalkRecTie
 import ConLeche.Verify.Inductives.PosDerivShape
 import ConLeche.Verify.Inductives.CrestRes
 import ConLeche.Verify.EnvExt
@@ -241,8 +242,13 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
       ∀ t x, (R.g.cls.getD t default).member = some i → (R.g.ctors.getD t [])[j]? = some x →
         x.tyN = (closeTelescope nds (v.p₁.nP + v.p₁.k) cur).replaceFVars
           (nestHoleImg (Model.rootCtx v.p₁ v.env₁) []) ∧
-        ∀ l nd, nds[l]? = some nd → (x.kinds.getD l .ordinary = .ordinary ↔
-          nd.nestOcc v.p₁.memberNames v.p₁.nP (v.p₁.nP + v.p₁.k) = false) := by
+        (∀ l nd, nds[l]? = some nd → (x.kinds.getD l .ordinary = .ordinary ↔
+          nd.nestOcc v.p₁.memberNames v.p₁.nP (v.p₁.nP + v.p₁.k) = false)) ∧
+        ∀ l nd t' tele, nds[l]? = some nd → x.kinds.getD l .ordinary = .recursive t' tele →
+          (R.g.cls.getD t' default).member.isSome = true →
+          ∃ t, (R.g.cls.getD t' default).member = some t ∧
+            WalkRecShape (Model.rootCtx v.p₁ v.env₁) (v.p₁.nP + v.p₁.k) (v.p₁.nP + v.p₁.k + l)
+              t nd ∧ nd.piArity = tele := by
   have hS₁ := v.storedFacts₁ hS
   have hrun := Model.rootRunS_of hS₁.wf v.hInd v.hAt v.hlps v.hClps v.hCtors v.hPos
   obtain ⟨hro, hho, hall, -⟩ := Model.checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
@@ -352,9 +358,8 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
   have htyNx : x.tyN = (closeTelescope nds (v.p₁.nP + v.p₁.k) cur).replaceFVars
       (nestHoleImg (Model.rootCtx v.p₁ v.env₁) []) := by
     rw [v.tyN_root R hx hcct hms, htyN, ← hctxEq]
-  refine ⟨htyNx, fun l nd hnd => ?_⟩
   -- the generator's kinds are the walk's
-  obtain ⟨ctor, -, hctor, -, -, -, ihs, fvs, o, hop, hk⟩ := v.tyN_entry R hx
+  obtain ⟨ctor, -, hctor, -, -, -, ihs, fvs, o, hop, hk, hagr⟩ := v.tyN_entry R hx
   have hpar : ∀ y ∈ (Model.rootCtx v.p₁ v.env₁).params, y.looseBVarsBounded 0 = true := by
     obtain ⟨rest', hro'⟩ := hro
     intro y hy
@@ -367,8 +372,117 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     rw [hcct, hct] at hctor; exact (Option.some.inj hctor).symm
   have hnF : ctor.2 = nds.length := by rw [hctor', ← hbc, hnl]
   rw [htyNx] at hop
-  exact walkKind_iff hf hfm hfc hndcl hcurcl (by omega) hop hk hnd
-    (by rw [hnF]; exact (List.getElem?_eq_some_iff.mp hnd).1)
+  have hkind : ∀ l nd, nds[l]? = some nd → (x.kinds.getD l .ordinary = .ordinary ↔
+      nd.nestOcc v.p₁.memberNames v.p₁.nP (v.p₁.nP + v.p₁.k) = false) := fun l nd hnd =>
+    walkKind_iff hf hfm hfc hndcl hcurcl (by omega) hop hk hnd
+      (by rw [hnF]; exact (List.getElem?_eq_some_iff.mp hnd).1)
+  refine ⟨htyNx, hkind, fun l nd t' tele hnd hkr hmem => ?_⟩
+  -- the class's member and its inductive
+  obtain ⟨t'', ht''⟩ := Option.isSome_iff_exists.mp hmem
+  obtain ⟨ms'', hms'', hcls'', -⟩ := genRun_memberMajor R hg t' t'' ht''
+  have ht''k : t'' < v.p₁.memberNames.length := by
+    simp only [BlockShape.memberNames, List.length_map]
+    exact (List.getElem?_eq_some_iff.mp hms'').1
+  have hlN : l < nds.length := (List.getElem?_eq_some_iff.mp hnd).1
+  -- the generator's checks at the field: its leaf is the class's inductive, its telescope the
+  -- read-back domain's `∀`s
+  have hkl : x.kinds[l]? = some (.recursive t' tele) := by
+    have hlk : l < x.kinds.length := by
+      rcases Nat.lt_or_ge l x.kinds.length with h | h
+      · exact h
+      · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none h] at hkr; exact nomatch hkr
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlk] at hkr
+    rw [List.getElem?_eq_getElem hlk, ← hkr]; rfl
+  obtain ⟨y, hy, hyd⟩ := walk_readBack (fun i hi => by
+      cases hfi : nestHoleImg (Model.rootCtx v.p₁ v.env₁) [] i with
+      | none => rfl
+      | some z => exact absurd ((hf i).mp (by simp [hfi])).2 (by omega))
+    hfc hndcl hcurcl (by omega) hop hnd (by omega)
+  obtain ⟨teleB, leaf, hst, hleaf⟩ := hagr l t' tele hkl
+  have hfvs : ∀ (q : Nat) (z : Expr), fvs[q]? = some z → ∃ ty, z = Expr.fvar (v.p₁.nP + v.p₁.k + q) ty :=
+    openPisAtFvars_index _ _ _ hop
+  rw [List.getD_eq_getElem?_getD, hy, Option.getD_some] at hst
+  have hteleq : tele = y.fvarTypeD.piArity := classFieldsOf_tele 0 fvs x.kinds hk l y t' tele hy hkl
+  -- the read-back keeps the `∀`s and the leaf's head up to the holes' images
+  have hpa0 : ∀ i z, extendF (nestHoleImg (Model.rootCtx v.p₁ v.env₁) []) (v.p₁.nP + v.p₁.k)
+      (fvs.take l) i = some z → z.piArity = 0 := by
+    intro i z hz
+    unfold extendF at hz
+    split at hz
+    · obtain ⟨q, hq⟩ := List.getElem?_of_mem (List.mem_of_mem_take (List.mem_of_getElem? hz))
+      obtain ⟨ty, rfl⟩ := hfvs q z hq
+      rfl
+    · simp only [nestHoleImg] at hz
+      split at hz
+      · cases hz; exact Expr.piArity_mkAppN _ _ rfl
+      · exact nomatch hz
+  obtain ⟨bs, hbs⟩ := Expr.stripPis_piArity y.fvarTypeD
+  rw [← hteleq, hst] at hbs
+  obtain ⟨-, rfl⟩ : teleB = bs ∧ leaf = y.fvarTypeD.piResult := by simpa using hbs
+  unfold classLeafAt at hleaf
+  rw [hyd, Expr.piResult_replaceFVars hpa0, Expr.getAppFn_replaceFVars] at hleaf
+  rw [hyd, Expr.piArity_replaceFVars hpa0] at hteleq
+  have hind : (R.g.cls.getD t' default).ind = v.p₁.memberNames.getD t'' Name.anonymous := by
+    show (R.stage.Ms.getD t' default).ind = _
+    rw [hcls'']
+  -- the walk's kind at the field
+  have hndN : v.p₁.memberNames.Nodup := by
+    obtain ⟨-, -, -, hnm, -, -⟩ := blockInds_keeps v.hInd
+    rw [hnm]; exact v.hnd
+  have hnt : ∀ n, v.p₁.memberNames.getD t'' Name.anonymous = n → v.p₁.memberNames.contains n :=
+    fun n hn => by
+      rw [← hn, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht''k, Option.getD_some]
+      exact List.elem_iff.mpr (List.getElem_mem _)
+  obtain ⟨-, -, xs₀, hop₀, hall₀⟩ := posD_tele_open htele
+  have hl₀ : l < xs₀.length := by
+    rw [Verify.openPisAtFvars_length _ hop₀, ← hnl]; exact hlN
+  obtain ⟨k, nd', ts', hk', hnd', hd, -⟩ := hall₀ l _ (List.getElem?_eq_getElem hl₀)
+  rw [hnd] at hnd'
+  obtain rfl := Option.some.inj hnd'
+  simp only [Nat.add_zero] at hd
+  match k, hk', hd with
+  | .ordinary, hk', _ =>
+    have h1 := hord l nd hnd (by rw [List.getD_eq_getElem?_getD, hk']; rfl)
+    rw [← hkind l nd hnd, hkr] at h1
+    exact nomatch h1
+  | .inProgress, hk', _ =>
+    have hlx : l < xs.length := by rw [hxl, ← hnl]; exact hlN
+    obtain ⟨k₂, nd₂, hk₂, -, -, -, hnip⟩ := hxs l _ (List.getElem?_eq_getElem hlx)
+    rw [hk'] at hk₂; cases hk₂; exact absurd rfl hnip
+  | .nested b, _, hd =>
+    obtain ⟨n, us, hn, hnc⟩ := posD_nested_head hd
+    rw [hn] at hleaf
+    simp only [Expr.replaceFVars, Expr.getAppFn, hind, beq_iff_eq] at hleaf
+    rw [Model.rootCtx_names, hnt n hleaf.symm] at hnc
+    exact nomatch hnc
+  | .recursive t, _, hd | .reflexive t, _, hd =>
+    have hsh := posD_recShape hd t (by simp)
+    simp only [List.length_nil] at hsh
+    rw [hhi] at hsh
+    have hlt := hsh.hole_lt
+    rw [hhi, Model.rootCtx_nP] at hlt
+    obtain ⟨ty, hty⟩ := hsh.piResult_head (by rw [Model.rootCtx_nP]; omega)
+    rw [hty, Model.rootCtx_nP] at hleaf
+    have himg : extendF (nestHoleImg (Model.rootCtx v.p₁ v.env₁) []) (v.p₁.nP + v.p₁.k)
+        (fvs.take l) (v.p₁.nP + t) = some (Expr.mkAppN (.const (v.p₁.memberNames.getD t
+          .anonymous) (v.p₁.lps.map .param)) (Model.rootCtx v.p₁ v.env₁).params) := by
+      unfold extendF nestHoleImg
+      split
+      · rename_i h; omega
+      split
+      · simp [Model.rootCtx_nP, Model.rootCtx_names]
+        rfl
+      · rename_i h; simp only [hhi, Model.rootCtx_nP] at h; omega
+    simp only [Expr.replaceFVars, himg, Option.getD_some, Expr.getAppFn_mkAppN, Expr.getAppFn,
+      hind, beq_iff_eq] at hleaf
+    have htk : t < v.p₁.memberNames.length := by
+      simp only [BlockShape.memberNames, List.length_map]; exact by
+        have : v.p₁.k = v.p₁.members.length := rfl
+        omega
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem htk, Option.getD_some,
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht''k, Option.getD_some] at hleaf
+    obtain rfl := (List.Nodup.getElem_inj hndN).mp hleaf
+    exact ⟨t, ht'', hsh, hteleq.symm⟩
 
 /-- **The acceptance theorem**: the spec of an accepted block's run is well formed (given the
 pre-block environment's stored facts, the fold's invariant). -/

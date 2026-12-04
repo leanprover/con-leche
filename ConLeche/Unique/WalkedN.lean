@@ -244,7 +244,7 @@ theorem _root_.ConLeche.SpecWF.ftOf_fnOf (W : ConLeche.SpecWF env s)
     (hj : j < (s.g.ctors.getD t []).length) (as : List V)
     (hfa : FitsP (ftOf M' φ s.g ps t j) as) (hlt : as.length < (ctorAt s.g t j).nF) :
     teleNth (ftOf M' φ s.g ps t j) as.length as = teleNth (fnOf M' φ s.g ps t j) as.length as := by
-  obtain ⟨-, nds, cur, -, -, htyN, hlen, hcur, hnds, -, hO⟩ :=
+  obtain ⟨-, nds, cur, -, -, htyN, hlen, hcur, hnds, -, -, hO⟩ :=
     W.ftOf_walked hplainB m hoff mF hagF hoffF hagF₁ hps hpf hH ht hts hj
   obtain ⟨nd, hnd⟩ : ∃ nd, nds[as.length]? = some nd :=
     ⟨_, List.getElem?_eq_getElem (by rw [hlen]; exact hlt)⟩

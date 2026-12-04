@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Kernel.Inductives.GenRec
-import ConLeche.Verify.Inductives.NestCallSyn
+public import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Inductives.GenK53Rename
 import ConLeche.Verify.IndFrame
@@ -211,6 +211,30 @@ theorem walkKind_iff {p : BlockShape} {ctor : Name} {ihs : List (Nat × Nat)}
       rw [h] at this; exact nomatch this
   · intro h
     exact nestOcc_replaceFVars_free (fun i y hy hni => (hext i y hy).2 hni) nd h
+
+/-- **A field of the read-back walked telescope** is the walk's output read back: the holes by
+`f`, the earlier fields at their variables. -/
+theorem walk_readBack {nds : List Expr} {hi n : Nat} {cur o : Expr} {f : Nat → Option Expr}
+    {fvs : List Expr} (hfhi : ∀ i, hi ≤ i → f i = none)
+    (hfc : ∀ i y, f i = some y → y.looseBVarsBounded 0 = true)
+    (hn : ∀ nd ∈ nds, nd.looseBVarsBounded 0 = true) (hc : cur.looseBVarsBounded 0 = true)
+    (hlen : n ≤ nds.length)
+    (hop : openPisAtFvars n ((closeTelescope nds hi cur).replaceFVars f) hi = some (fvs, o))
+    {l : Nat} {nd : Expr} (hnd : nds[l]? = some nd) (hl : l < n) :
+    ∃ x, fvs[l]? = some x ∧ x.fvarTypeD = nd.replaceFVars (extendF f hi (fvs.take l)) := by
+  have hfv : fvs.length = n := Verify.openPisAtFvars_length n hop
+  have hdoms := openPisAtFvars_targetPiDomsWith hop
+  obtain ⟨x, hx⟩ : ∃ x, fvs[l]? = some x := ⟨_, List.getElem?_eq_getElem (by omega)⟩
+  have hxc : ∀ y ∈ fvs, y.looseBVarsBounded 0 = true := by
+    intro y hy
+    obtain ⟨q, hq⟩ := List.getElem?_of_mem hy
+    obtain ⟨ty, rfl⟩ := openPisAtFvars_index n _ hi hop q y hq
+    rfl
+  obtain ⟨nd', hnd', hd⟩ := targetPiDomsWith_close nds hi cur f fvs _ hfhi hfc hxc hn hc
+    (by omega) hdoms l x.fvarTypeD (by simp [hx])
+  rw [hnd] at hnd'
+  obtain rfl := Option.some.inj hnd'
+  exact ⟨x, hx, hd⟩
 
 /-- A term headed by an occurrence has one. -/
 theorem nestOcc_mkAppN_of_head {names : List Name} {lo hi : Nat} :

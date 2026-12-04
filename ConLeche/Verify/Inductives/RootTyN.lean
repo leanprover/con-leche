@@ -3,6 +3,7 @@ module
 public import ConLeche.Verify.Inductives.BlockRunView
 import ConLeche.Verify.Inductives.RootHead
 import ConLeche.Verify.Inductives.GenRecRun
+import ConLeche.Verify.Inductives.WalkRecTie
 import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Inductives.PositivityInv
@@ -87,7 +88,10 @@ theorem RunView.tyN_entry (v : RunView env block p₀ env₂)
     ∃ ctor e0, (R.g.cls.getD t default).ctors[j]? = some ctor ∧ e0 ∈ R.st.ctorNfs.toList ∧
       e0.ctor = ctor.1.name ∧ x.tyN = e0.ty ∧
       ∃ ihs fvs o, openPisAtFvars ctor.2 x.tyN (v.p₁.nP + v.p₁.k) = some (fvs, o) ∧
-        classFieldsOf (m := CheckM) v.p₁ ctor.1.name ihs 0 fvs = .ok x.kinds := by
+        classFieldsOf (m := CheckM) v.p₁ ctor.1.name ihs 0 fvs = .ok x.kinds ∧
+        ∀ l t' tele, x.kinds[l]? = some (ClassField.recursive t' tele) →
+          ∃ teleB leaf, (fvs.getD l default).fvarTypeD.stripPis tele = some (teleB, leaf) ∧
+            classLeafAt (R.g.cls.getD t' default) leaf = true := by
   obtain ⟨hlx, hallx⟩ := classesCtors_run R.stage.hctors
   have htl : t < R.stage.Ms.length := by
     refine Nat.lt_of_not_ge fun hge => ?_
@@ -120,7 +124,9 @@ theorem RunView.tyN_entry (v : RunView env block p₀ env₂)
   rw [hMs] at hmem
   refine ⟨(R.stage.Ms[t]).ctors[j], CR.e0, by rw [hgc]; exact List.getElem?_eq_getElem hjc,
     targetMajorNfs_sub hnfs _ hmem, by simpa using hname, congrArg ClassCtor.tyN CR.hx,
-    CR.ihs, CR.fvs, CR.o, ?_, CR.hkinds⟩
+    CR.ihs, CR.fvs, CR.o, ?_, CR.hkinds, fun l t' tele hk => by
+      have h := classFieldsAgree_rec 0 _ CR.hna l t' tele hk
+      simp only [Nat.zero_add] at h; exact h⟩
   have hty := congrArg ClassCtor.tyN CR.hx
   simp only at hty
   rw [hty]; exact CR.hopen

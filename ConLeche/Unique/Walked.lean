@@ -481,6 +481,12 @@ theorem _root_.ConLeche.SpecWF.ftOf_walked (W : ConLeche.SpecWF env s)
         nd.constsResolve (s.env₁ env) = true) ∧
       (∀ l nd, nds[l]? = some nd → ((ctorAt s.g t j).kinds.getD l .ordinary = .ordinary ↔
         nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false)) ∧
+      (∀ l nd t' tele, nds[l]? = some nd →
+        (ctorAt s.g t j).kinds.getD l .ordinary = .recursive t' tele →
+        (s.g.cls.getD t' default).member.isSome = true →
+        ∃ t₀, (s.g.cls.getD t' default).member = some t₀ ∧
+          ConLeche.WalkRecShape (rootCtx s.p (s.env₁ env)) (s.p.nP + s.p.k)
+            (s.p.nP + s.p.k + l) t₀ nd ∧ nd.piArity = tele) ∧
       ∀ (as : List V), FitsP (ftOf M' φ s.g ps t j) as → ∀ nd, nds[as.length]? = some nd →
         teleNth (ftOf M' φ s.g ps t j) as.length as =
           evalF mF.M φ nd (blockFrame s.p.nP s.p.k ps (hsOf M' φ s.p ps) as) := by
@@ -491,7 +497,8 @@ theorem _root_.ConLeche.SpecWF.ftOf_walked (W : ConLeche.SpecWF env s)
     unfold blkCtor; rw [blkMem_of_getElem? hmsi, List.getD_eq_getElem?_getD, hct]; rfl
   refine ⟨i, nds, cur, hmi, hbc ▸ CW, (htyN t _ hmi (ctorAt_getElem? hts hj)).1, by rw [hlen, hnF],
     by rw [hlen]; exact hfres, fun l nd h => ⟨hfnd l nd h, CW.resolves nd (List.mem_of_getElem? h)⟩,
-    (htyN t _ hmi (ctorAt_getElem? hts hj)).2, fun as hfa nd hnd => ?_⟩
+    (htyN t _ hmi (ctorAt_getElem? hts hj)).2.1, (htyN t _ hmi (ctorAt_getElem? hts hj)).2.2,
+    fun as hfa nd hnd => ?_⟩
   have hxl : as.length < (ctorAt s.g t j).nF := by
     rw [hnF, ← hlen]; exact (List.getElem?_eq_some_iff.mp hnd).1
   have hdom : ∀ i', i' < (ctorAt s.g t j).nF → ∀ bs : List V, bs.length = i' →

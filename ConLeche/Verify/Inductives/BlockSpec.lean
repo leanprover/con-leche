@@ -10,6 +10,8 @@ public import ConLeche.Verify.Inductives.BlockIx
 public import ConLeche.Verify.Inductives.GenRecCons
 public import ConLeche.Verify.Inductives.BlockAccSyn
 public import ConLeche.Verify.Inductives.WalkTele
+public import ConLeche.Verify.Inductives.GenWalkFacts
+public import ConLeche.Verify.Inductives.GenWalkSyn
 
 public section
 
@@ -345,15 +347,21 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   /-- constructor `j` of member `i` is walked (`CtorWalk`), and a class of member `i` reads, as
   constructor `j`'s walked telescope, the walk's outputs closed over the rest, the member holes
   read back as the members at the parameters; its field `l` is ordinary exactly where the walk's
-  output names no hole and no member -/
+  output names no hole and no member, and recursive at a member class exactly with the walk's
+  recursive shape landing at that member, the class's telescope the shape's `∀`s -/
   walked : ∀ (i j : Nat) (ms : MemberShape) (ct : ConstantVal × Nat),
     s.p.members[i]? = some ms → ms.ctors[j]? = some ct →
     ∃ nds cur, CtorWalk (s.env₁ env) s.p i j ct nds cur ∧
       ∀ t x, (s.g.cls.getD t default).member = some i → (s.g.ctors.getD t [])[j]? = some x →
         x.tyN = (closeTelescope nds (s.p.nP + s.p.k) cur).replaceFVars
           (nestHoleImg (Model.rootCtx s.p (s.env₁ env)) []) ∧
-        ∀ l nd, nds[l]? = some nd → (x.kinds.getD l .ordinary = .ordinary ↔
-          nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false)
+        (∀ l nd, nds[l]? = some nd → (x.kinds.getD l .ordinary = .ordinary ↔
+          nd.nestOcc s.p.memberNames s.p.nP (s.p.nP + s.p.k) = false)) ∧
+        ∀ l nd t' tele, nds[l]? = some nd → x.kinds.getD l .ordinary = .recursive t' tele →
+          (s.g.cls.getD t' default).member.isSome = true →
+          ∃ t, (s.g.cls.getD t' default).member = some t ∧
+            WalkRecShape (Model.rootCtx s.p (s.env₁ env)) (s.p.nP + s.p.k) (s.p.nP + s.p.k + l)
+              t nd ∧ nd.piArity = tele
 
 /-! ## Consequences -/
 
