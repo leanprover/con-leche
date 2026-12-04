@@ -257,31 +257,9 @@ theorem eqRecLaw {M : Name → List Nat → V} (hE : ∀ u, EqAt M u)
       show appList (M eqReflName _) [x1, x2] = pt
       rw [hR]; simp [appList, app_pt]
     rw [hmaj]
-    have hfull : FitsS (teleS M φ 6 (eqRecA.toConstantVal.type.instantiateLevelParams
-        eqRecA.toConstantVal.levelParams [l₁, l₂])) ([x1, x2, x3, x4] ++ [x2] ++ [pt]) := by
-      change FitsS (evalTele M φ σ₀ 6 ρ₀ _) _
-      rw [evalTele_instLevels]
-      exact (fitsS_eqRec6 hEψ hRψ).mpr ⟨⟨f1, f2, f3, f4⟩, f2, pt_mem_eqv_self x2⟩
-    refine ⟨hfull, fun pre idx rest body u hpre hbody hu => ?_⟩
-    simp only [eqRecA, ConstantInfo.toConstantVal, ConLeche.eqRecMotive, ConLeche.BasisDSL.piI,
-      ConLeche.BasisDSL.pi, ConLeche.BasisDSL.srt, ConLeche.BasisDSL.bv, ConLeche.BasisDSL.ap2,
-      ConLeche.BasisDSL.ap3, ConLeche.BasisDSL.cnst, ConLeche.BasisDSL.u, ConLeche.BasisDSL.u1,
-      Expr.instantiateLevelParams, Expr.stripPis, Option.map, Option.some.injEq,
-      Prod.mk.injEq] at hpre
-    obtain ⟨rfl, rfl⟩ := hpre
-    simp only [Expr.stripPis, Option.map, Option.some.injEq, Prod.mk.injEq] at hbody
-    obtain ⟨rfl, rfl⟩ := hbody
-    simp [ConLeche.motiveLevel?, Expr.getAppFn, Expr.piResult] at hu
-    subst hu
-    rw [Level.eval_subst]
-    show eval M φ σ₀ (pushList _ ρ₀) (piBody 6 (eqRecA.toConstantVal.type.instantiateLevelParams
-      eqRecA.toConstantVal.levelParams [l₁, l₂])) ∈ˢ _
-    rw [piBody_instLevels, eval_instLevels]
-    show app (app x3 x2) pt ∈ˢ _
-    have f3' := f3
-    unfold eqRecMotiveSpace at f3'
-    have h3 := app_mem_piV f3' f2
-    exact app_mem_piV h3 (pt_mem_eqv_self x2)
+    change FitsS (evalTele M φ σ₀ 6 ρ₀ _) _
+    rw [evalTele_instLevels]
+    exact (fitsS_eqRec6 hEψ hRψ).mpr ⟨⟨f1, f2, f3, f4⟩, f2, pt_mem_eqv_self x2⟩
 
 theorem constTyS_eqRec {M : Name → List Nat → V} (hE : ∀ u, EqAt M u)
     (hR : ∀ vals, M eqReflName vals = pt) (hRec : ∀ vals, M eqRecA.name vals = eqRecLeaf V vals) :

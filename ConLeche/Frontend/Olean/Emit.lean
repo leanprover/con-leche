@@ -13,7 +13,7 @@ after the constants its type and value mention, an inductive block as one record
 with its constructors and recursors, the quotient package as its four records after
 `Eq`, unsafe and partial constants left out.  The walk is iterative (`Work` items on an
 explicit stack).  Its output is the record stream in the stream reader's own
-syntax (`DeclRec`, `ConLeche/Frontend/Scan/Types.lean`).
+syntax (`DeclRec`, `ConLeche/Frontend/Scan/Records.lean`).
 -/
 
 namespace ConLeche.Frontend.Olean

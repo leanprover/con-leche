@@ -93389,7 +93389,14 @@ warning-free, no sorry, no new axiom, full `tests/arena.sh` green.
   Complete +41 −31): the proof side GREW by ~750 lines — the hook-generic
   inversions and the determinism/tie plumbing outweigh the deleted table
   bookkeeping.
-* **Performance** (instructions:u, before → after): `complete_c05b_nest30_pi1000`
+* **Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
+
+**Performance** (instructions:u, before → after): `complete_c05b_nest30_pi1000`
   71.6 G → 76.2 G (+6.4 %), `f13_listrose` 37.3 M → 39.9 M (+7 %),
   `d_mutual` ≈ 0; init-full (smoke) accepts, 420.44 G → 420.47 G (+0.006 %).  Cause: the hook's two flushes per
   walked constructor (the driver's flush-at-environment-transition
@@ -106016,6 +106023,13 @@ elaborator deciding `T`, under `debug.skipKernelTC`):
 | spine_arg_order | 0.187 | 16.1 (exit 3) | 0.036 |
 | natmul_deep_major | 24.4 | 17.0 (exit 3) | 38.2 |
 | stack_fuel_offset | 305 | 15.0 (exit 3) | 74.9 (exit 3) |
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
 
 **Performance** (instructions:u, `--verified --jobs=1`, one run each,
 ×10⁹): init-full 400.53 → 405.10 (+1.14 %); mathlib-prefix 547.87 →
@@ -127613,3 +127627,305 @@ renovation's flags, `Quot` and recursor-η text).  No e2e or arena verdict chang
 fixtures already carry `all`, master's #639/#640 fixtures need no flag.  Master's `DESIGN.md`
 has four stray `|||||||` lines from earlier merges (records NOTERM, preservation, #640); left as
 they are.
+
+
+## TASK #642 — the scheduler declines a module it cannot name (2026-12-02, issue #28; branch agent/642-spell, base master ac26ce1b1)
+
+**The issue.**  Issue #28 (an external report): `spell` (`ConLeche/Driver/Schedule/Worker.lean`),
+the word that names a worker's module on its command line, put every component in `«»` without
+looking inside.  An import closure with the one-component module `A».«B` (stored at
+`A».«B.olean`; Lean's own loader takes any `Name`) got a worker at `«A».«B»`, which
+`parseModName` reads as the two-component `A.B` (`A/B.olean`).  `A».«B` itself was never
+checked: with a decoy at `A/B`, a theorem of `False` in it was accepted by `--schedule`,
+`--schedule --compare` and the commands `--schedule-commands` prints.  The theorems were never
+wrong: `hwork` of `main_modular`/`main_modular_compare` asks for a `root'` with
+`parseModName root' = some m'`, and `A».«B` has none.  The scheduler, which no theorem covers,
+took `spell m` for that `root'`.  A number component (`«5»` reads as the string `"5"`) was a
+second case; an empty one (`«»`) does not parse, so its worker only failed.
+
+**The change.**  `spellable m`: a name of string components only, none empty and none holding
+`»`.  `scheduleG` declines (exit 2) a closure with a module that is not, before it starts or
+prints anything: `--modular` checks such a closure, so this is the scheduler's missing feature,
+not a fault of the input (the maintainer's ruling: decline, not reject; official loads such
+files, and no Lean source can write such an import).  `spell` is restated by recursion on the
+name, so `parseModName_spell` (`Verify/Driver/Spell.lean`: `spellable m → parseModName (spell m)
+= some m`, the standard axioms only) is a short induction through `scanName`.  So every worker
+the scheduler starts is the worker `hwork` asks for at that module.  Escaping `»` was not an
+option: Lean has no spelling for it, so it would be a con-leche-only syntax.  con-ron has the same
+`spell` (`crates/con-ron/src/modular.rs`); that is con-ron's fix.
+
+**Tests.**  `tests/olean.sh`: TinyUse's import renamed to `A».«B`, Tiny copied there and to the
+decoy `A/B`: `--modular` accepts (2 modules), `--schedule` and `--schedule-commands` decline (2,
+the message naming the module).
+
+
+## TASK #641 — the line format is standard JSON, then a schema (2026-12-02, agent/641-json; base master ac26ce1b1)
+
+**Rulings (maintainer, 2026-12-02).**  The specification of a lean4export line reads as
+"a JSON text, then the format schema", in code meant to be lifted into Lean core: (1) a JSON
+value type with objects as key/value LISTS (duplicates kept; policy is the schema's) and
+integer-only numbers (`num : Int`; fractions and exponents are no part of the grammar);
+a declarative relation `JsonText : ByteArray → Json → Prop` written as RFC 8259's grammar by
+concatenation (unescaped characters by their UTF-8 encoding, `\uXXXX` denoting the character
+with that code point so a lone surrogate is no string, the surrogate-pair rule); its
+unambiguity `jsonText_det`; a plain parser proved sound and complete.  (2) A readable decoder
+`decodeLine : Json → Except DecodeErr LineRec`, the schema: duplicate, unknown and missing
+keys and mixed kinds are errors, a negative number is no index; the records keep the fields
+the format has and the checker drops (binder name and binder info, `letE`'s name and
+`nondep`); the header must be valid JSON.  (3) `applyLine` drops the binder fields as before.
+(4) The fast scanner stays the one-pass schema-directed byte scanner; its theorem says it
+accepts exactly the lines with a JSON value the schema decodes, with that record; error tags
+and positions are its own.  (5) `Scan/Naive.lean` and the twin proofs `Scan/Equiv*` go.
+Added the same day: the parser implementation imports nothing but `Init`/`Std`, everything
+specifying or verifying it imports it (no `@[csimp]` install: the driver calls `scanLineFwd`
+directly); the header needs no runtime JSON parser — a validate-and-skip suffices.
+
+**Layout and import graph.**
+* Implementation (Init/Std only, enforced by the new parser fence of `tests/layering.sh`):
+  `Frontend/Scan/Records.lean` (the records, `Key` and its spelling table `keyTable`/
+  `Key.ofString`, `ScanRes`), `Frontend/Scan/Scanner.lean` (the scanner, the header's
+  `skipValue` family).  `Frontend/IdTable.lean` (the parse state's tables, formerly in the
+  records module) is no part of the parser.  `Frontend/ExportC.lean` and `Stream.lean` call
+  `scanLineFwd`.
+* JSON specification and proof device (imports only itself): `Json/Value.lean` (`Json`),
+  `Json/Text.lean` (`JsonText` and the grammar), `Json/Parse.lean` (`parseJson`, a recursive
+  descent over byte lists, split at the states a byte scanner passes through: after `[`/`{`,
+  at an element/member, after one), `Json/ParseCorrect.lean` (soundness, completeness,
+  `parseJson_eq_some_iff`, `jsonText_det`).
+* Format specification and proofs (import both): `Verify/Scan/Schema.lean` (`decodeLine`:
+  per object kind a field table — key ↦ seen-bit and value reader — folded by one generic
+  `decodeMembers`; the tables are the scanner's slot loops' tables), `Verify/Scan/Kit.lean`
+  (`lineRest b i`, the line's bytes from `i` to its newline; `posOf`; `Agrees`, the shape of
+  every bridge lemma: scanner and specification both fail, or give the same value with the
+  scanner's position where the parser's rest stands), `Scalars.lean`, `Keys.lean`,
+  `Objects.lean` (the generic slot-loop and list-loop case lemmas; every loop's agreement by its
+  functional induction, one `case` per induction case — the loop proofs are generated text,
+  uniform per case shape), `KeyTable.lean` (the in-place key classification `keyAt` against
+  the spelling table), `LineLoop.lean` (the line as one more object kind: index keys share
+  one seen-bit, payload keys another, `closeLine` at the brace; the header's `skipValue`
+  family against the parser, by strong induction since the mutual block has no functional
+  induction principle), `Line.lean` (`scanLineFwd_spec`, `scanLineFwd_ok_iff`,
+  `scanLineFwd_err_iff`, `lineRecord`).
+* Consumers: `Verify/Frontend/Lines.lean` now folds `lineRecord` over the lines (a line is the
+  bytes up to the first newline, so line locality is by definition: `Local.lean` is gone);
+  only success is compared with the implementation (`(parseBytes b).toOption`,
+  `(parseChunks cs).toOption`), since error messages are the scanner's; the capstones'
+  statements are unchanged.  `FalseLines.lean` derives the template lines' records from JSON
+  derivations (`TextBytes`) and `decodeLine`.
+
+**Choices made in the lane.**
+* `parseLines` returns `Option StateD` (a failure's message is not specified), and
+  `parseChunks_eq_parseBytes` became `parseChunks_toOption_parseBytes`.
+* `LineRec.blank` is gone: a whitespace line is no JSON text, so the scanner refuses it (exit
+  3 as before, through the scanner instead of `applyLine`'s placement check).
+* Header schema: `{"meta": v}` with `v` any JSON object, nothing read; no index key with it.
+* The header's value is checked by `skipValue`, which follows the JSON grammar production by
+  production and builds nothing except that a string in it is decoded by `scanString` (and
+  dropped) — the strict string rules are then one code path.
+* A key written with escapes is classified by decoding it (`keyOfMember`: `keyAt` in place,
+  then, only when that says `kUnknown`, `unescapeGo` and `Key.ofString`); `binderInfo`,
+  `hints` and `natVal` spellings likewise fall back to `scanString` when the in-place compare
+  fails.  `numEnd` accepts `-0` (`readNatAt` gives it 0).  Index lists dispatch an item on a
+  digit or `-`.
+
+**Accepted inputs that changed.**  A header that is not a JSON object is refused
+(`meta_line_not_json`, and `meta_line_free`'s fraction `2.5`: exit 0 → 3; `meta_line_free_int`
+keeps the other-contents case at 0).  Newly accepted, as the grammar forces: a key written
+with escapes (`json_escaped_key`), a spelling written with escapes (`json_escaped_spelling`),
+`-0` as an index (`json_neg_zero`), an escaped `natVal` digit string.  Nothing else: a
+differential run of the scanner against parser-then-schema on 57 000 lines (the first 3 000 of
+`init-full` and six mutations of each) found no disagreement before the proofs.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` passes (e2e 655/655,
+arena tutorial 90/92 as before, axioms pinned; `scanLineFwd_ok_iff` and `jsonText_det` at the
+standard three).  The shake gate's import plan moved `Verify/OfReducePin`'s import of
+`NatOpFrag` to a plain one, and records `Driver/CompareJson → Verify/Cached/Justify` as an
+exception the census misreads (measured).  `CLAUDE.md`'s implementation fence does not yet
+name `ConLeche/Json/*`; `tests/layering.sh` enforces it.
+
+**Performance** (instructions:u, one run each): parse-only stream (`init-full` without its
+declaration lines, `--jobs=1`) 14.15 G → 14.40 G (+1.8 %: the `-0` check in `readNatAt`, the
+`kUnknown` test of `keyOfMember`, the binder-info `ScanRes`, the wider binder records);
+`init-full --jobs=8` 259.64 G → 259.95 G (+0.12 %).
+
+## TASK #644 — `RuleHolds` states the ι equation as set equality (2026-12-02, branch agent/644-ruleholds, base master f619b3939)
+
+**Why.**  `RuleHolds` (`ConLeche/IsModel.lean`) read a recursor's rule as "the closed term
+`∀ prefix fields, @Eq.{u} (motive idx major) (rec prefix idx major) (rhs prefix fields)`
+denotes an inhabited set".  The rule meant whatever the model's own `Eq` meant: without `Eq`
+declared the clause was vacuous (`⟦Eq⟧ := pt` satisfies every rule, `app pt _ = pt`).  A
+leftover of the propositional-model era (maintainer's ruling).
+
+**The new form.**  `iotaEqOf` (`Kernel/Inductives/IotaEq.lean`) returns an `IotaEqn`: the
+binders (the rule prefix, then the minor premise's first `nfields` binders), `lhs`
+(`rec prefix idx (C.{us} params fields)`) and `rhs` (`rhs prefix fields`).  IsModel.lean adds
+one definition, `ForallBinders V model φ ds ρ P` (structural on `ds`: `∀ x, x ∈ˢ eval ρ d →
+ForallBinders … ds (push x ρ) P`), and
+
+    RuleHolds V model φ cv mI rP i rl :=
+      ∀ eqn, iotaEqOf cv mI rP i rl = some eqn →
+        ForallBinders V model φ eqn.binders ρ₀ fun ρ =>
+          Expr.eval model φ σ₀ ρ eqn.lhs = Expr.eval model φ σ₀ ρ eqn.rhs
+
+Membership in a binder's denotation is plain `∈ˢ`, so in the value-driven Prop regime nothing
+collapses.  `False`/`Eq` handling is unchanged: `eq_eqv` stays a theorem about a declared `Eq`.
+
+**What went** (code as if always written this way; 1 179 lines of `ConLeche/` deleted, 270
+added):
+* the statement side: `motiveLevel?`, the motive's sort level in `iotaFrame` (now
+  `(pre, doms, body)`), the `@Eq.{u}` type argument of `iotaEqMk`;
+* the internal laws: `RecRuleFit`'s universe clause (the motive's body in `univ u` at every
+  fit) existed only to type the `Eq` term, and with it went `GenMotLev`, `genFit_univ`,
+  `genRun_motLev`, `storedMotive_univ` and `recRuleLawS_stored`'s `hmot` premise,
+  `Verify/Inductives/StoredMotive.lean` (177 lines) and its duplicate in `GenRunFacts`
+  (`storedMotive_sort`, `motiveLevel?_instLevels` and helpers), the Basis rows' motive cases
+  (`natRec_motiveLevel`, `natRecBodyAt`, the `Eq.rec`/`Quot.ind`/`Quot.lift` universe cases),
+  the clause's transports in `RecRulesCons`/`Modular/RestrictRules`, and `GenSpine`'s body
+  clause (read only by `genFit_univ`);
+* dead before and now unreferenced: `genRecRuleFit`, `GenFit2Dec`, `GenBack` (only the live
+  `…L` forms are used);
+* the bridge: `EqReads`, `eqReads_of_offBase`, `foldr_forallE_app_inj`,
+  `isModel_of_envModelS_eqReads`/`isModel_of_envModel` (now `isModel_of_envModelS`, at any
+  environment model, and `isModel_of_envModelS'` without re-valuation), `pt_mem_eval_foldr`,
+  `EqReads.congr` and the `Eq`-reading case split of `Modular/Sees.lean`; `MMod.envModel` and
+  `modular_posModels` no longer re-value off the stored names (`normM`/`OffBase` are gone from
+  them), so `modular_isModel`'s model is the family's member itself;
+* `baseM`: an unstored name is the point, `Eq` included (`eqRel`, `baseM_eq_app`,
+  `natBinOp_ne_eq` and `OffBase.pt`'s `n ≠ eqName` premise went).  `OffBase`/`normalize` stay:
+  the literal rows of the rules tier need an unstored operation to be the point.
+
+**Proof changes.**  `Model.ruleEq_sides` now states `eval lhs = eval rhs` at every fit of the
+binders (any telescope body `B`); its proof lost the motive-universe and `lhs ∈ ty` parts.  The
+bridge's `iotaEqOf_holds` turns fits into `ForallBinders` (`forallBinders_of_fits`, a
+three-line induction) and transports fits from the statement's binders to the stored ones
+(`fits_rule_transfer`, unchanged).  `IsModelTest.T_a_ne_T_b` lost its `DeclaresEq`
+hypothesis: the rules give `T.rec m ∅ {pt} T.a = ∅` directly (`no_model` keeps it for the
+hole's `Eq`).  The lane #643 capstone's `DeclaresEq` hypothesis is no longer needed by the
+rules.
+
+**The checker's reading rule** (`blockReadsOk`) already compared the PARTS the equation is
+built from (`IotaParts`: field domains, indices, levels, parameters); with the same indices,
+levels and parameters both readings have the same `lhs` and `rhs`, so the comparison of the
+new shape is the parts comparison, unchanged.  One verdict moved: `iotaPartsOf` asked, through
+`motiveLevel?`, that the motive's domain in the recursor's own type end syntactically in a
+`Sort`.  The pre-pass `classRead` reads that off the FIRST recursor only and `recTyCheck`
+compares the domains up to definitional equality, so a mutual block's second recursor whose own
+motive is `MutB → (fun x => x) (Sort u)` was rejected by the reading rule alone; it is now
+accepted (`mutual_rec_motive_redex`, 1 → 0; official installs its own recursors).  No other
+e2e verdict moved.
+
+**Other clauses reviewed** (IsModel.lean): literals read through `Nat.zero`/`Nat.succ`/
+`String.ofList`/`Char.ofNat`/`List.nil`/`List.cons`, which is the official meaning of a
+literal (its constructor form), not a leftover; the quotient constants carry their ι rule as
+recursors; nothing else reads a meaning through a model-interpreted constant.
+
+**Imports.**  `GenRunFacts` imports one module instead of nine; `StoredRecs`,
+`BasisNatRec`, `GenRecFit`, `GenRunRowsMF` lose the imports only the deleted proofs used.  The
+shake allowlist records four compensated proposals (`GenRecFit → GenClsSem`,
+`GenRunRowsMF → GenExtraRowsTU`, `IsModelBridge → Install`, `IsModelRename → IsModelBridge`);
+the import plan's fallback list three re-exports the census misses (`GenExtraRowsTU →
+GenExtraRows`, `ClassGenReadFacts → ClassGenScope/ClassGenSyntax`); plain-reach loses
+`motiveLevel?`.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0: e2e 656/656 (one
+new), arena tutorial 90/92 as before, olean gate 563/563, trusted and `--jobs` sweeps clean,
+axioms pinned (75 theorems at the standard three), shake, plain-reach, binary-link, layering,
+overview and whitepaper link gates, quote gate, fragment gate, challenge all OK.  No
+measurement: the checker lost one O(prefix) `piResult` read per rule and nothing else.
+
+
+## TASK #645 — the stream's rules are compared at the rule-less generated recursors (2026-12-03, agent/645-rules; base master 262a03730)
+
+**The defect** (found by lane #643, its point 3).  `streamRecsCheck` compared the stream's
+recursor records with the generated ones at `consBlockRecsT p 0 out env₂`: the constructors'
+environment with the GENERATED recursors stored WITH their rules.  ι of the block's own recursors
+took part in `ruleAgree`'s `isDefEq`, so a stream rule that reaches the generated one only by ι
+passed: `corner_rule_selfref`, the tutorial's `Color` with the rules
+`fun motive r b => Color.rec motive r b Color.r` (resp. `Color.b`), was accepted (0).  The
+checker installs the STREAM's records, so afterwards ι on `Color.rec … Color.r` unfolds to
+itself; `RuleHolds` read such a rule as a tautology.  `RecCheckTests` pinned the same shape
+(`U.rec motive h U.u`) as accepted.
+
+**The fix.**  The comparison runs at the constructors' environment with the generated recursors
+consed WITHOUT rules: `consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂`, the
+environment `classFeR` builds to type the generated rules (same function, same records; the
+generator's `classFeR` is indexed by the pre-pass's `cvGs`/`recCls`, the tail has `out`, which
+lists the same pairs, `genRecCheck_outFacts`'s `hbare`).  The cached driver's overlay is
+`blockRecInfosBare` over that list instead of `blockRecInfosTC` (a flush on entering and leaving
+as before).  The type comparison (`recTyCheck`) runs there too; it never needed ι.  Official
+regenerates the rules and never reads the stream's, and its export carries the generated terms,
+which agree syntactically (`r.rhs == g` skips the comparison): nothing official emits changes
+verdict.  The message stays "… has a right-hand side that is not definitionally equal to the
+generated one", exit 1.  `blockRecInfosTC`, `generatedRulesC` (+ their `_eq` lemmas) and
+`isSome_consBlockRecsT_bare` lost their last use and are deleted.
+
+**Proofs.**  `StoredRecs.lean`: `bareRecs_model` — the generated install's valuation `mG.M` is
+an `EnvModel` of the comparison environment (`envLawsS_recsCons` over the fresh rule-less
+records: their `RecRules` are vacuous, the constructors' environment's cross by
+`recRuleLawS_ext`; `const_ty` is the generated entry's, same `ConstantVal`), `OffBase` there by
+the shared names.  `storedTy_sem`/`storedRhs_sem` were already generic in the environment model
+and now run at it; `storedRecs_staged` takes the comparison environment's `EnvWF`
+(`genRecCheck_bareWF`, `GenRecC.lean`, from each generated type's `classConstOk`).  New
+positional helpers `bareEntryAt`/`bareEntries`/`consBlockRecsBare_eq_list`/
+`find?_consBlockRecsBare_{pos,at}` mirror the `recEntries` ones.  Cached side: `bareOvl_find?`,
+`bareOvl_findTable?`, `bareOvl_env` (`BlockOverlay.lean`; the `classFeROvl` lemmas are their
+instances in effect); `checkBlockTailS_run` rewrites by them and loses its `hpl` premise;
+`streamRecs_recsWF` reads the stored rules' resolution at the rule-less cons directly.  No sorry,
+no new axiom.
+
+**Fixtures.**  `corner_rule_selfref` (from #643's branch, commit 5c41cc0ec): 0 → 1.
+`corner_rule_selfref_reduce`: the same block, then `def Color.loop : Color.rec (motive := fun _ =>
+Type) Color Color Color.r := Color.r`.  On master 262a03730 it runs until `timeout 60` (124) at
+the default worker count and at `--jobs=1`, in constant memory (≈25 MB) at 100 % CPU: the
+definition's check unfolds the installed rule forever.  After the fix: 1 at `--jobs=1` (the one
+worker meets the block first, rejects it and stops claiming), but still 124 at more workers: the
+definition is claimed beside the block, checked against the stream's records, and
+`parMapWorkersIO` waits for every task even after the verdict is decided (the first failing job
+in fold order with every job before it finished).  The `--jobs` sweep forbids a count-dependent
+verdict, so the fixture runs with `E2E_FLAGS=--jobs=1` (pinned 1, 5 s timeout, which tells it from
+the regression's loop).  Pre-existing driver property, not #645's: any later job that loops
+against a rejected earlier record (e.g. δ through a rejected self-referential definition) does the
+same.  Target at every count: 1 — a pool that returns once the verdict is decided and lets
+`main`'s exit end the remaining workers; needs a ruling (CheckerIO's `parMapWorkers` instance).
+`RecCheckTests`' closed-major rule: accept → reject (as official).  `tests/plain-reach-allow.txt`
+loses `sumRules` (reached only through the deleted `generatedRulesC`).
+
+**Documents.**  OVERVIEW §5 (the installer) says the comparison sees the generated recursors
+without their rules; the whitepaper's §4 sentence likewise; link anchors repointed.  README
+unchanged (it does not describe the comparison).
+
+**Measurement** (init-full, `perf stat -e instructions:u`, one run each): master 261,853,844,984,
+branch 261,950,119,019 (+0.04 %, within one run's spread of a 12-worker run).
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0: e2e 658/658 (two
+new), arena tutorial 90/92 as before, olean gate 563/563, self-check, trusted and `--jobs=1/4`
+sweeps clean, axioms pinned (75 theorems at the standard three), shake, pub-imports,
+plain-reach, binary-link, layering, overview and whitepaper link gates, quote gate, fragment
+gate, challenge all OK.  Verdict changes: exactly the two new fixtures and the unit test.
+
+## Merge of master into renovation: JSON spec, #642, #644, #645 (2026-12-04; base renovation 449e98854, master 45f6fadd0)
+
+**What came in.**  #642 (the scheduler declines a module it cannot name), #641 (the line format
+is standard JSON, then a schema: `ConLeche/Json/*`, `Verify/Scan/*`; the naive recogniser and
+`Frontend/Scan/Equiv/*` deleted), #644 (`RuleHolds` as set equality; `EqReads` gone) and #645
+(the stream's recursors compared at the rule-less generated recursors, `consBlockRecsBare`).
+18 files conflicted, two of them modify/delete.  No deleted file came back.
+
+**The input layer.**  Renovation's parse lane edited the deleted `Naive.lean`/`Equiv/Objects.lean`;
+it is restated on #641's schema: `Schema.indTypeFields` reads the five flags as optional
+`Field.of` entries (masks 2048–32768, required mask 2039) and `isReflexive` as
+`Field.check 8 Json.bool?` (validated, dropped); `scanIndTypeLoop_agrees` follows the scanner's
+sixteen keys.  The five flag spellings are added to `Records.keyTable` (the textual merge kept
+the `Key` constructors and `KeyTable`'s classifier lemmas but not the table rows) and to
+`keyTable_noesc`.
+
+**Rules (#645 × #630).**  Orthogonal: #645 changed the ENVIRONMENT the stream's recursors are
+compared at (rule-less generated recursors), #630 the generated LIST they are compared with
+(`p.ruleOut out`, empty rules at a block without large elimination).  Every site takes both:
+`streamRecsCheck … (mkFEnv (consBlockRecsBare p 0 (out.map …) env)) p.recs (p.ruleOut out)`
+(`BlockTail`, `CheckerC`, `DeclBlock{,WF}`, `GenRecC`, `BlockInv`, `StoredRecs`).
+`bareRecs_model` (#645) and `ne_nil_of_mem_generatedRules` (#630) both stay.
+
+**Gates.**  `lake build`, `lake test` warning-free; arena battery; overview and whitepaper link
+expectations regenerated (moved lines only: `checkBlock`, `blockFlagsCheck`,
+`isModel_of_envModelS`).

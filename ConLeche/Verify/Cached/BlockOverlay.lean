@@ -11,9 +11,10 @@ public section
 The cached driver's block tail (`checkBlockTailS`,
 `ConLeche/Cached/CheckerC.lean`) keeps the constructors' index unique at
 every push: the rule-less recursors are an overlay sharing the index
-(`classFeROvl`, the rule stage's environment in `genRecCheckC`) and the stored
-recursors' records are built before the first push (`blockRecInfosTF`,
-pushed by `FEnv.pushAll`).  The facts the proofs about that code need:
+(`classFeROvl`, the rule stage's environment in `genRecCheckC`, and the
+stream's recursors' comparison environment) and the stored recursors'
+records are built before the first push (`blockRecInfosTF`, pushed by
+`FEnv.pushAll`).  The facts the proofs about that code need:
 
 * `find?_overlay_pushAll`, `env_overlay_pushAll` — an overlay answers
   `find?` and `env` as pushing its constants would, on an environment
@@ -117,6 +118,19 @@ theorem consBlockRecsBareF_eq_pushAll (p : BlockShape) :
     simp only [consBlockRecsBareF, blockRecInfosBare, FEnv.pushAll]
     exact consBlockRecsBareF_eq_pushAll p (m + 1) rest _
 
+/-- **The rule-less recursors as an overlay** answer `find?`, the table lookups and `env` as their
+pushes (`consBlockRecsBareF`) on an environment without an overlay: the rule stage's environment
+(`classFeROvl`) and the stream's recursors' (`checkBlockTailS`). -/
+theorem bareOvl_find? {fe : FEnv} (h : fe.ovl = []) (p : BlockShape)
+    (L : List (ConstantVal × Nat)) :
+    (fe.overlay (blockRecInfosBare p 0 L).reverse).find? = (consBlockRecsBareF p 0 L fe).find? := by
+  rw [consBlockRecsBareF_eq_pushAll, find?_overlay_pushAll h]
+
+theorem bareOvl_env {fe : FEnv} (h : fe.ovl = []) (p : BlockShape)
+    (L : List (ConstantVal × Nat)) :
+    (fe.overlay (blockRecInfosBare p 0 L).reverse).env = (consBlockRecsBareF p 0 L fe).env := by
+  rw [consBlockRecsBareF_eq_pushAll, env_overlay_pushAll fe h]
+
 theorem classFeROvl_find? {fe : FEnv} (h : fe.ovl = []) (p : BlockShape)
     (Ms : List TargetMajor) (cvGs : List ConstantVal) (recCls : List Nat) :
     (classFeROvl p Ms cvGs recCls fe).find? = (classFeR p Ms cvGs recCls fe).find? := by
@@ -138,6 +152,12 @@ theorem classFeROvl_rawTable? (fe : FEnv) (p : BlockShape)
   unfold classFeROvl classFeR
   rw [consBlockRecsBareF_eq_pushAll, FEnv.rawTable?_pushAll]
   rfl
+
+theorem bareOvl_findTable? {fe : FEnv} (h : fe.ovl = []) (p : BlockShape)
+    (L : List (ConstantVal × Nat)) :
+    (fe.overlay (blockRecInfosBare p 0 L).reverse).findTable? =
+      (consBlockRecsBareF p 0 L fe).findTable? := by
+  rw [consBlockRecsBareF_eq_pushAll, findTable?_overlay_pushAll h]
 
 theorem classFeROvl_findTable? {fe : FEnv} (h : fe.ovl = []) (p : BlockShape)
     (Ms : List TargetMajor) (cvGs : List ConstantVal) (recCls : List Nat) :

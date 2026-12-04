@@ -456,25 +456,7 @@ theorem quotIndLaw {M : Name → List Nat → V} {q x : Name}
     have hcls : ctorApp M φ quotIndRule [lj] ([p1, p2] ++ [a]) = quotClass (qcl lf (l.eval φ)) p1 p2 a := by
       rw [← hj]; exact hmkApp lj (by rw [hj]; exact f1) f2 ha
     rw [hcls]
-    refine ⟨(fitsS_quotIndTV5 hQ hMk l).mpr ⟨⟨f1, f2, f3, f4⟩, quotClass_mem ha⟩,
-      fun pre idx rest body u hpre hbody hu => ?_⟩
-    simp only [quotIndA, ConstantInfo.toConstantVal, ConLeche.quotIndMotive, ConLeche.quotIndMk,
-      ConLeche.quotRel, ConLeche.BasisDSL.piI, ConLeche.BasisDSL.pi, ConLeche.BasisDSL.piA,
-      ConLeche.BasisDSL.srt, ConLeche.BasisDSL.bv, ConLeche.BasisDSL.ap2, ConLeche.BasisDSL.ap3,
-      ConLeche.BasisDSL.cnst, ConLeche.BasisDSL.prop, ConLeche.BasisDSL.u,
-      Expr.instantiateLevelParams, Expr.stripPis, Option.map, Option.some.injEq,
-      Prod.mk.injEq] at hpre
-    obtain ⟨rfl, rfl⟩ := hpre
-    simp only [Expr.stripPis, Option.map] at hbody
-    obtain ⟨rfl, rfl⟩ := hbody
-    simp [ConLeche.motiveLevel?, Expr.getAppFn, Expr.piResult] at hu
-    subst hu
-    show eval M φ σ₀ (pushList _ ρ₀) (piBody 5 (quotIndA.toConstantVal.type.instantiateLevelParams
-      quotIndA.toConstantVal.levelParams [l])) ∈ˢ _
-    rw [piBody_instLevels, eval_instLevels]
-    show app β (quotClass (qcl lf (l.eval φ)) p1 p2 a) ∈ˢ _
-    unfold quotIndMotiveSpace at f3
-    exact app_mem_piV f3 (quotClass_mem ha)
+    exact (fitsS_quotIndTV5 hQ hMk l).mpr ⟨⟨f1, f2, f3, f4⟩, quotClass_mem ha⟩
 
 /-! ## `Quot.lift` -/
 
@@ -755,24 +737,6 @@ theorem quotLiftLaw {M : Name → List Nat → V} {q x : Name}
         quotClass (qcl lf (l₁.eval φ)) p1 p2 a := by
       rw [← hj]; exact hmkApp lj (by rw [hj]; exact f1) f2 ha
     rw [hcls]
-    refine ⟨(fitsS_quotLiftTV6 hQ hE l₁ l₂).mpr ⟨⟨f1, f2, f3, f4, f5⟩, quotClass_mem ha⟩,
-      fun pre idx rest body u hpre hbody hu => ?_⟩
-    simp only [quotLiftA, ConstantInfo.toConstantVal, ConLeche.quotLiftF, ConLeche.quotLiftH,
-      ConLeche.quotRel, ConLeche.BasisDSL.piI, ConLeche.BasisDSL.pi, ConLeche.BasisDSL.piA,
-      ConLeche.BasisDSL.srt, ConLeche.BasisDSL.bv, ConLeche.BasisDSL.ap2, ConLeche.BasisDSL.ap3,
-      ConLeche.BasisDSL.cnst, ConLeche.BasisDSL.prop, ConLeche.BasisDSL.u, ConLeche.BasisDSL.v,
-      Expr.instantiateLevelParams, Expr.stripPis, Option.map, Option.some.injEq,
-      Prod.mk.injEq] at hpre
-    obtain ⟨rfl, rfl⟩ := hpre
-    simp only [Expr.stripPis, Option.map] at hbody
-    obtain ⟨rfl, rfl⟩ := hbody
-    simp [ConLeche.motiveLevel?, Expr.getAppFn, Expr.piResult] at hu
-    subst hu
-    show eval M φ σ₀ (pushList _ ρ₀) (piBody 6 (quotLiftA.toConstantVal.type.instantiateLevelParams
-      quotLiftA.toConstantVal.levelParams [l₁, l₂])) ∈ˢ _
-    rw [piBody_instLevels, eval_instLevels, Level.eval_subst]
-    show B ∈ˢ (univ (Level.substFn φ [uN, vN] [l₁, l₂] vN) : V)
-    rw [(substFn_uv φ l₁ l₂).2]
-    exact f3
+    exact (fitsS_quotLiftTV6 hQ hE l₁ l₂).mpr ⟨⟨f1, f2, f3, f4, f5⟩, quotClass_mem ha⟩
 
 end ConLeche.Model

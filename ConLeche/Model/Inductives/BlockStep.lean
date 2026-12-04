@@ -462,7 +462,8 @@ theorem blockInstall (hgen : GenOpen V) :
     exact hagG n hn
   obtain ⟨mS, hagS, -, hLS⟩ := storedRecs_staged mC mG.normalize mG.normalize_offBase hagGn
     (ConLeche.Cached.genRecCheck_outCv hRec').1 hfr hndO
-    (ConLeche.Cached.genRecCheck_out_unreserved hRec') hresB hS hwfS
+    (ConLeche.Cached.genRecCheck_out_unreserved hRec') hresB
+    (ConLeche.Cached.genRecCheck_bareWF mC.wf hRec') hS hwfS
   -- the lookups of the constructors' environment survive the recursors
   have hnot : ∀ n, ((ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n).isSome = true →
       ∀ t ∈ ConLeche.streamRecs p₁.recs out, t.1.name ≠ n := by

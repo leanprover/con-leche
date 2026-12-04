@@ -562,7 +562,6 @@ ConLeche.structProjArgP  # ConLeche.Kernel.Inductives.StructParts
 ConLeche.structProjPs  # ConLeche.Kernel.Inductives.StructParts
 ConLeche.structPsAt  # ConLeche.Kernel.Inductives.StructParts
 ConLeche.checkSumTele  # ConLeche.Kernel.Inductives.SumInstall
-ConLeche.sumRules  # ConLeche.Kernel.Inductives.SumInstall
 ConLeche.blockCtors  # ConLeche.Kernel.Install
 ConLeche.blockFormers  # ConLeche.Kernel.Install
 ConLeche.Level.isEquivList  # ConLeche.Kernel.Level
@@ -580,7 +579,7 @@ ConLeche.mkTblsGo  # ConLeche.Kernel.FEnv
 
 # ConLeche.Kernel.Inductives.IotaRead — the ι reading rule's readers and comparisons, once per
 # recursor rule (the term-copying walks run as the cached twins, Cached/IotaReadC.lean): O(spine)
-# readers of the recursor's prefix (iotaFrame, minorsOf, piTele, motiveLevel?), the rule's
+# readers of the recursor's prefix (iotaFrame, minorsOf, piTele), the rule's
 # levels and parameters (two-line selectors), the comparisons (lvlEq: `==` first at every node,
 # so shared subterms are compared once; annEq: lvlEq after peeling at most the head
 # annotations; listRel), the annotations' stored-definition tests (one lookup each) and names
@@ -596,7 +595,6 @@ ConLeche.autoParamName
 ConLeche.iotaFrame
 ConLeche.listRel
 ConLeche.minorsOf
-ConLeche.motiveLevel?
 ConLeche.optParamName
 ConLeche.outParamName
 ConLeche.semiOutParamName

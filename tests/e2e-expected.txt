@@ -432,16 +432,32 @@
 # (meta_line_second) or midway (meta_line_late), an empty line midway
 # (blank_line_mid) or after the last record (blank_line_final) are
 # malformed (exit 3), on the serial parse and the rounds parse alike.
-# What the header holds is not read (meta_line_free: other contents
-# than lean4export's, exit 0), and a file of no lines checks nothing
+# What the header holds is not read, but it must be a JSON object
+# (task #641: meta_line_free_int, other contents than lean4export's,
+# exit 0; meta_line_not_json, a member without its colon, exit 3;
+# meta_line_free, a fraction `2.5`, which the grammar's integers-only
+# numbers do not have, exit 3 -- it was accepted while the header was
+# only bracket-balanced), and a file of no lines checks nothing
 # (empty_file, exit 0, as Lean's reader).  Target verdict = today's.
 3 meta_line_absent.ndjson
 3 meta_line_second.ndjson
 3 meta_line_late.ndjson
 3 blank_line_mid.ndjson
 3 blank_line_final.ndjson
-0 meta_line_free.ndjson
+3 meta_line_free.ndjson
+0 meta_line_free_int.ndjson
+3 meta_line_not_json.ndjson
 0 empty_file.ndjson
+# The line format is JSON, then the schema (task #641, over
+# prop_proj.ndjson): a key written with escapes (json_escaped_key,
+# `"i\u0065"` for `ie`), a spelling written with escapes
+# (json_escaped_spelling, `"\u0064efault"`) and `-0` where an index
+# stands (json_neg_zero: JSON's number `-0` is the integer 0) are the
+# lines they denote, exit 0; all three were refused before.  Target
+# verdict = today's.
+0 json_escaped_key.ndjson
+0 json_escaped_spelling.ndjson
+0 json_neg_zero.ndjson
 # reducenat_guard.ndjson (task #94): defeq-side Nat-literal folding is
 # guarded on both sides being fvar-free (official kernel
 # lazy_delta_reduction; lean4lean TypeChecker.lean:782).  Unguarded,
@@ -2175,6 +2191,17 @@
 # block's recursors ("the block's recursors do not all eliminate at
 # one level").
 1 mutual_rec_elim_levels.ndjson
+# Task #644: the same block with `MutB.rec`'s OWN motive at
+# `MutB -> (fun x : Sort (u+1) => x) (Sort u)`, definitionally the
+# generated `MutB -> Sort u`.  The recursor's type is compared with the
+# generated one up to definitional equality, and the pre-pass reads the
+# motive slots off the first recursor only, so the ι reading rule
+# (`blockReadsOk`) decides: it reads the rules' equations (equations
+# between sets) and asks nothing of the motive's sort.  Rejected (1)
+# while the reading asked the motive's domain to end in a syntactic
+# `Sort` (for the old `@Eq.{u}` statement).  Official installs its own
+# recursors.  Forged by `scripts/mk_rec_corner.py`.  TARGET 0.
+0 mutual_rec_motive_redex.ndjson
 #
 # -- the positivity walk's MEMBER LIST (conformance gap, ARCH-REVIEW
 # §1, lane CONF-E2E 2026-09-23; FIXED by lane NESTPOS 2026-09-23).
@@ -3019,6 +3046,32 @@
 # #386: the stored rules must agree with the generated ones up to
 # definitional equality, and these do not: 0 → 1, as official.
 1 genrec_rules_garbage_nested.ndjson
+# corner_rule_selfref (task #643; rejected since task #645): the
+# tutorial's `Color` with the stream's rules' right-hand sides
+# `fun motive r b => Color.rec motive r b Color.r` (and `… Color.b`)
+# instead of `fun motive r b => r` (and `b`).  The stream's rules are
+# compared with the generated ones at the environment holding the
+# generated recursors WITHOUT their rules, so no ι step turns such a rule
+# into the generated one: invalid input (1).  Before #645 the comparison
+# ran at the generated recursors WITH their rules, ι made the two agree
+# and the block was accepted (0), its installed rule unfolding to itself.
+# GENREC: official 1
+1 corner_rule_selfref.ndjson
+# corner_rule_selfref_reduce (task #645): the same block, then
+# `def Color.loop : Color.rec (motive := fun _ => Type) Color Color Color.r
+# := Color.r`, whose check reduces `Color.rec … Color.r` by ι at the
+# stream's installed rule, which unfolds to itself.  Run at --jobs=1
+# (E2E_FLAGS in tests/arena.sh): the one worker meets the block first,
+# rejects it and stops (1).  Before #645 the block was accepted and the
+# definition's check looped in constant memory until the timeout (124).
+# At more workers the definition is checked beside the block, against the
+# stream's records, and the pool waits for every job, so the run still
+# loops (124) after the block's rejection; that verdict depends on the
+# worker count, hence the flag.  Target at every count: 1 (the run
+# answering once the first failing job and every job before it have
+# answered).
+# GENREC: official 1
+1 corner_rule_selfref_reduce.ndjson
 # The stream's auxiliary recursor family omits a class a constructor
 # field reaches (`T` nested through `W` and `List`; forged by lane
 # FUSEPOS): official 1 ("Invalid recursor T.rec_1"); today 0 (the

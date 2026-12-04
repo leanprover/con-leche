@@ -211,7 +211,10 @@ exits 0.
   `MODULE`'s import closure. The run does the graph check, then starts
   one `--module` process per module. This is the usual way to check a
   whole development module by module. No theorem is about the scheduler
-  itself: it only starts the runs and reports their exit codes.
+  itself: it only starts the runs and reports their exit codes. It
+  declines a closure with a module whose name has no command-line
+  spelling (a name component that is empty, a number or holds `»`);
+  check such a closure with `--modular`.
 * `--olean --modular --search-path=DIRS MODULE`: check every module of
   `MODULE`'s import closure as `--module` does, in one process. It does
   much more work than the default `--olean` run and has no process
@@ -318,10 +321,10 @@ the checker builds.
 
 A model is a function `model : Name → List Nat → V`. It gives the set
 that a constant denotes at the values of its universe level parameters.
-[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L216-L217)
+[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L226-L227)
 says that `model` satisfies every constant in the set `C`. It satisfies
 a constant `c`
-([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L205-L206))
+([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L215-L216))
 if, at every list of level values, one per level parameter of `c`:
 
 * `model c.name vals` is a member of what the type of `c` denotes;
@@ -357,11 +360,15 @@ names its parts.
 #### Recursor rules
 
 A recursor's rule holds
-([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L193-L195))
-if its ι equation denotes an inhabited set. The ι equation
-(`iotaEqOf`) is a closed term: an `@Eq`, under the binders it needs,
-between the recursor applied to a constructor and the rule's
-right-hand side.
+([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L202-L206))
+if the two sides of its ι equation denote the same set at all values of
+the equation's binders. The ι equation (`iotaEqOf`) consists of these
+binders and two sides: the recursor applied to a constructor, and the
+rule's right-hand side. The binders are the recursor's parameters,
+motives and minor premises, followed by the constructor's fields. Each
+value is a member of the set that its binder's type denotes at the
+values before it
+([`ForallBinders`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L184-L188)).
 
 The equation is constructed from the recursor's own type, without
 looking up a constructor. The checker accepts a recursor only when this
@@ -612,7 +619,7 @@ is outside the family.
 
 The run theorems rest on a theorem about a sequence of modules
 `dev : Nat → Module`,
-[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L55-L61).
+[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L65-L71).
 If every module up to `i` passes the local checks (`LocalOk`,
 `ConLeche/Modular.lean`), then every such module has a model of its
 own constants. Its model assigns each name in its context the value
@@ -668,6 +675,27 @@ advances the serial parse. Thus
 [`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L416-L421)
 relates an accepted stream run to parsing the file as a whole and
 accepting its records.
+
+Each line of the stream is read by the line scanner
+[`scanLineFwd`](ConLeche/Frontend/Scan/Scanner.lean), which decodes the
+line's bytes into a record in one pass. Its specification has two
+stages: the line is a JSON text by the grammar of
+[`JsonText`](ConLeche/Json/Text.lean) (RFC 8259 with integer numbers
+only), and the format schema [`decodeLine`](ConLeche/Verify/Scan/Schema.lean)
+turns the text's value into a record. The grammar is unambiguous
+([`jsonText_det`](ConLeche/Json/ParseCorrect.lean)), and
+[`scanLineFwd_ok_iff`](ConLeche/Verify/Scan/Line.lean) states that the
+scanner returns a record exactly when the line meets both stages, and
+returns that record:
+
+```lean
+theorem scanLineFwd_ok_iff (b : ByteArray) (i : USize) (r : LineRec) (j : USize) :
+    scanLineFwd b i = .ok r j ↔
+      (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = .ok r) ∧ j = nextLine b i
+```
+
+The scanner and its record types import nothing but `Init` and `Std`;
+the grammar, the schema and the proofs import them.
 
 The driver can check records in parallel. It first builds an index of the
 records, then checks each record against a view that exposes only earlier
@@ -946,7 +974,7 @@ which to compare the recursors supplied by the stream.
 
 The installer checks type formers, constructors, positivity and recursors
 before adding a block to the environment
-([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L161)).
+([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L166)).
 It supports parameters and indices, recursive and function-valued recursive
 fields, and nested occurrences such as `List T`. Blocks may be in `Prop` or
 `Type`. The checks include uniform application of parameters, universe bounds
@@ -963,11 +991,14 @@ The checker generates recursor types and rules from the checked constructors
 ([`genRecCheck` in `ConLeche/Kernel/Inductives/GenRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/GenRec.lean#L552)).
 It compares the stream's recursors with the generated ones, including their
 rules, and installs the stream's records when they agree
-([`streamRecsCheck` in `ConLeche/Kernel/Inductives/StreamRecs.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/StreamRecs.lean#L187)).
+([`streamRecsCheck` in `ConLeche/Kernel/Inductives/StreamRecs.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/StreamRecs.lean#L192)).
+The comparison sees the generated recursors without their rules, so the
+block's own recursors do not reduce in it: a stream rule that matches the
+generated one only after a reduction by its own recursor is rejected.
 The input must contain recursor records; the official kernel generates its own.
 The checker also verifies that the recursors' minor premises describe the
 constructors as required by the theorem's ι equations
-([`blockReadsOk` in `ConLeche/Kernel/Inductives/IotaRead.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/IotaRead.lean#L211)).
+([`blockReadsOk` in `ConLeche/Kernel/Inductives/IotaRead.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/IotaRead.lean#L212)).
 
 A type former may be declared at a type that reduces to a telescope, such as
 `def MyType := Type` followed by `inductive S : MyType`. The environment keeps
@@ -983,7 +1014,7 @@ syntactically in the block's constructor types.
 An inductive type's record may declare the feature flags `isImpredicative`,
 `isK`, `hasProjections`, `hasEta` and `hasLargeElim`. The checker takes them as
 inputs and rejects a block whose declaration does not allow them
-([`blockFlagsCheck` in `ConLeche/Kernel/Inductives/StreamRecs.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/StreamRecs.lean#L258)):
+([`blockFlagsCheck` in `ConLeche/Kernel/Inductives/StreamRecs.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/StreamRecs.lean#L263)):
 
 * `isImpredicative` and `hasLargeElim` agree across the block;
   `isImpredicative` holds only at a proposition.
@@ -1224,8 +1255,11 @@ runs in §1.
 
 ### Input interpretation
 
-For lean4export input, the theorem describes the parsed declaration records;
-it does not prove that the decoder preserves the meaning of the export file.
+For lean4export input, the theorem describes the parsed declaration records.
+Which record a line yields is specified by the JSON grammar and the format
+schema (§2); the proofs do not show that the schema gives each field the
+meaning lean4export intends, or that the decoder preserves the meaning of
+the export file.
 [`preparePrelude_perm`](ConLeche/Verify/Frontend/Prepare.lean) shows that
 preparation retains every parsed record unchanged and adds only prelude
 records; the fold checks the resulting declarations (§5 and §6).
@@ -1294,7 +1328,7 @@ These modules turn input files into declarations and check them.
 | Location | Contents |
 |---|---|
 | [Main.lean](./Main.lean), [ConLeche/Driver/](./ConLeche/Driver/) | The binary entry point, command-line interface, IO driver, modular checking, scheduling, and comparison. |
-| [ConLeche/Frontend/](./ConLeche/Frontend/) | The lean4export parser, `.olean` reader, input preparation, and IO interface. |
+| [ConLeche/Frontend/](./ConLeche/Frontend/) | The lean4export line scanner and the parse state, `.olean` reader, input preparation, and IO interface. |
 | [ConLeche/Kernel/](./ConLeche/Kernel/) | The pure checker specification, including expression checking, declaration installation, inductive types, and pinned declarations. |
 | [ConLeche/Cached/](./ConLeche/Cached/) | The cached checker used by the binary, including declaration checking and stream indexing. |
 | [ConLeche/PinGen/](./ConLeche/PinGen/), [pins/](./pins/) | Generation of the Nat operation pins and certificates, and their committed output. |
@@ -1310,7 +1344,8 @@ These modules define the model and connect it to accepted checker runs.
 | [ConLeche/IsModel.lean](./ConLeche/IsModel.lean) | The semantics of declaration streams. |
 | [ConLeche/Semantics/](./ConLeche/Semantics/) | The laws of `Expr.eval`, the semantic invariant, and facts about models of declarations. |
 | [ConLeche/Rules/](./ConLeche/Rules/), [ConLeche/Verify/Rules/](./ConLeche/Verify/Rules/) | Relational rules for the core checker and proofs connecting checker runs to those rules. |
-| [ConLeche/Verify/](./ConLeche/Verify/) | Proofs about checker functions, the cached implementation, input parsing, and driver runs. |
+| [ConLeche/Json/](./ConLeche/Json/) | The JSON grammar as a relation, a parser proved to read exactly it, and the grammar's unambiguity. |
+| [ConLeche/Verify/](./ConLeche/Verify/) | Proofs about checker functions, the cached implementation, input parsing (the lean4export format schema and the line scanner's proof are in `Verify/Scan/`), and driver runs. |
 | [ConLeche/Model/](./ConLeche/Model/) | Soundness of the rules and declaration checking, construction of models, and proofs for modular checks and comparisons. |
 | [ConLeche/Modular.lean](./ConLeche/Modular.lean), [ConLeche/Modular/](./ConLeche/Modular/) | The modular checking conditions and the theorem over an abstract interface of models. |
 | [ConLeche/Accepts.lean](./ConLeche/Accepts.lean), [ConLeche/MainTheorem.lean](./ConLeche/MainTheorem.lean) | The file-level statement used for `False` and the main theorems about accepted runs. |
@@ -1337,7 +1372,8 @@ checker behavior. CI runs `lake test` and the standard battery,
 These gates check what the checker and its proofs depend on:
 
 - `tests/layering.sh` enforces import boundaries between the implementation,
-  theory, driver, and `.olean` reader.
+  theory, driver, and `.olean` reader, and keeps the line scanner free of
+  its specification and proofs.
 - `tests/trust-surface.sh` scans for compiler escapes and checks restrictions
   on runtime IO. It also pins the build file and native sources by content.
 - `tests/plain-reach.sh` checks the specification-tier declarations reachable

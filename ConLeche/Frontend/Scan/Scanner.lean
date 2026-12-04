@@ -1,24 +1,32 @@
 module
 
-public import ConLeche.Frontend.Scan.Types
+public import ConLeche.Frontend.Scan.Records
 
 @[expose] public section
 
 /-!
-# The byte recogniser for the lean4export dialect (task #256)
+# The line scanner for the lean4export dialect (task #256)
 
 The stream arrives as `ByteArray` chunks and is read here directly:
 no line `String`, no JSON DOM, no key lookups.  `scanLineFwd` decodes
 one line into the syntax record of
-`ConLeche/Frontend/Scan/Types.lean` and reports where the next line
+`ConLeche/Frontend/Scan/Records.lean` and reports where the next line
 begins; `ConLeche/Frontend/ExportC.lean` applies the record.
 
-**The shape is chosen so that the equality with a naive reference
-recogniser is STATEABLE** (the `@[csimp]` twin the tree uses for
-`canonEq`/`canonEqFast`): every function
-here is total, first-order and explicitly recursive, with no
-`partial`, no `IO`, no `for`, no local closure, and errors as a
-position and a static tag rather than a formatted message.
+**What it reads.**  A line is a JSON text (RFC 8259, integers only)
+whose value the format schema decodes into a record: the scanner does
+both at once, in one pass, schema-directed.  That this is exactly
+"standard JSON, then the schema" is a theorem about this code
+(`scanLineFwd_ok_iff`, `ConLeche/Verify/Scan/Line.lean`, against the
+grammar `ConLeche/Json/Text.lean` and the schema
+`ConLeche/Verify/Scan/Schema.lean`); nothing here depends on it.  The
+error tags and positions are the scanner's own diagnostics: the
+theorem says WHEN a line fails, not how it reports it.
+
+**Total and first-order.**  Every function here is total and
+explicitly recursive, with no `partial`, no `IO`, no `for`, no local
+closure, and errors as a position and a static tag rather than a
+formatted message.
 
 **Termination is the position, never a fuel.**  Every loop advances
 into a fixed array, so `b.size - i.toNat` decreases: the one-byte
@@ -45,8 +53,11 @@ leaves at most four candidates — and then one compare of the rest;
 the length comes from the scan to the closing quote that has to
 happen anyway.  That compare is UNROLLED against byte literals (task
 #264), so no string constant is materialised and nothing is called.
-A line's end is found by the record scanner itself: only the handful
-of bytes after the closing brace are looked at again.
+A key or a fixed spelling written with escapes takes a slow path that
+decodes it (`keyOfMember`, `scanBinderInfo`, `scanHints`,
+`scanQuotedNat`).  A line's end is found by the record scanner itself:
+only the handful of bytes after the closing brace are looked at
+again.
 -/
 
 namespace ConLeche.Frontend
@@ -111,6 +122,29 @@ termination_by b.size - i.toNat
 decreasing_by
   have := usizeInBounds b i h; have := usizeStep b i h; omega
 
+/-- The position of the closing quote of the string whose *contents*
+start at `j`; `0` when it is unterminated or holds a raw control byte,
+before or after a backslash (task #290: a newline ends the line, inside
+a string too) — `0` is not a possible answer, a closing quote is at
+least one byte past the opening one. -/
+def strClose (b : @& ByteArray) (j : USize) : USize :=
+  if h : j < b.usize then
+    let c := b.uget j (usizeInBounds b j h)
+    if c == 34 then j
+    else if c == 92 then
+      if h2 : j + 1 < b.usize then
+        if b.uget (j + 1) (usizeInBounds b (j + 1) h2) < 32 then 0
+        else strClose b (j + 1 + 1)
+      else 0
+    else if c < 32 then 0
+    else strClose b (j + 1)
+  else 0
+termination_by b.size - j.toNat
+decreasing_by
+  · have := usizeInBounds b j h; have := usizeStep b j h
+    have := usizeStep b (j + 1) h2; omega
+  · have := usizeInBounds b j h; have := usizeStep b j h; omega
+
 /-! ## Keys
 
 A key is classified by its first byte and its length together — the
@@ -131,14 +165,17 @@ decreasing_by
   have := usizeInBounds lit k hk; have := usizeStep lit k hk; omega
 
 /-- The position of the closing quote of the key whose *contents*
-start at `j`; `0` when there is none within the line (a key never
-carries an escape or a control byte).  The length it yields is what
-narrows the classification below to at most a handful of candidates. -/
+start at `j`; `0` when there is none within the line.  A key of the
+dialect is plain ASCII, and the scan to its quote is the loop here; a
+backslash hands over to `strClose`, which steps over escapes.  The
+length it yields is what narrows the classification below to at most
+a handful of candidates. -/
 def keyEnd (b : @& ByteArray) (j : USize) : USize :=
   if h : j < b.usize then
     let c := b.uget j (usizeInBounds b j h)
     if c == 34 then j
-    else if c < 32 || c == 92 then 0
+    else if c == 92 then strClose b j
+    else if c < 32 then 0
     else keyEnd b (j + 1)
   else 0
 termination_by b.size - j.toNat
@@ -516,47 +553,44 @@ termination_by b.size - i.toNat
 decreasing_by
   have := usizeInBounds b i h; have := usizeStep b i h; omega
 
-/-- The position after a JSON *number* at `i`, or `i` when there is
-none.  A digit run, with JSON's own leading-zero rule: `0` stands
-alone, and no other number starts with one.  (The rule is not
-pedantry — without it `06` would read as `6`, which is a record the
-toolchain's own reader refuses and this one would have accepted.)  A
-`natVal` literal is a quoted decimal STRING and not a JSON number, so
-it does not come through here. -/
-def numEnd (b : @& ByteArray) (i : USize) : USize :=
+/-- The position after a JSON `int` at `i` — a digit run, `0` alone
+or not starting with `0` — or `i` when there is none.  The run is taken
+whole, so a digit after a leading `0` makes it no `int` at all.  (The
+rule is not pedantry — without it `06` would read as `6`, which is a
+record the toolchain's own reader refuses.) -/
+def intEnd (b : @& ByteArray) (i : USize) : USize :=
   let e := skipDigits b i
   if e == i then i
   else if byteAt b i == 48 && e != i + 1 then i
   else e
 
-/-- The value of the decimal digit run `[i, e)`: a machine word while
-the run is short enough for one, `Nat` accumulation (which overflows
-into GMP by itself) for a long literal. -/
-def readNatAt (b : @& ByteArray) (i e : USize) : Nat :=
-  if e - i ≤ 18 then (readNat64 b i e 0).toNat else readNat b i 0
+/-- The position after a JSON number at `i` (an optional minus and an
+`int`; the format has no fractions and no exponents), or `i` when there
+is none. -/
+def numberEnd (b : @& ByteArray) (i : USize) : USize :=
+  if byteAt b i == 45 then
+    let e := intEnd b (i + 1)
+    if e == i + 1 then i else e
+  else intEnd b i
 
-/-- The position of the closing quote of the string whose *contents*
-start at `j`; `0` when it is unterminated or holds a raw control byte,
-before or after a backslash (task #290: a newline ends the line, inside
-a string too) — `0` is not a possible answer, a closing quote is at
-least one byte past the opening one. -/
-def strClose (b : @& ByteArray) (j : USize) : USize :=
-  if h : j < b.usize then
-    let c := b.uget j (usizeInBounds b j h)
-    if c == 34 then j
-    else if c == 92 then
-      if h2 : j + 1 < b.usize then
-        if b.uget (j + 1) (usizeInBounds b (j + 1) h2) < 32 then 0
-        else strClose b (j + 1 + 1)
-      else 0
-    else if c < 32 then 0
-    else strClose b (j + 1)
-  else 0
-termination_by b.size - j.toNat
-decreasing_by
-  · have := usizeInBounds b j h; have := usizeStep b j h
-    have := usizeStep b (j + 1) h2; omega
-  · have := usizeInBounds b j h; have := usizeStep b j h; omega
+/-- The position after a JSON number at `i` that denotes a natural
+number, or `i` when there is none: a number with no minus, or `-0`.  A
+`natVal` literal is a quoted decimal STRING and not a JSON number, so
+it does not come through here. -/
+def numEnd (b : @& ByteArray) (i : USize) : USize :=
+  if byteAt b i == 45 then
+    if byteAt b (i + 1) == 48 && !isDigit (byteAt b (i + 2)) then i + 2 else i
+  else intEnd b i
+
+/-- The value of the number `[i, e)` that `numEnd` delimited: `0` for
+`-0`, otherwise the digit run's, in a machine word while the run is
+short enough for one, by `Nat` accumulation (which overflows into GMP
+by itself) for a long literal. -/
+def readNatAt (b : @& ByteArray) (i e : USize) : Nat :=
+  if e - i ≤ 18 then
+    -- `-0` is the one number of two bytes that is not a digit run
+    if e - i == 2 && byteAt b i == 45 then 0 else (readNat64 b i e 0).toNat
+  else readNat b i 0
 
 /-- Does the string body `[j, e)` contain a backslash? -/
 def hasEscape (b : @& ByteArray) (j e : USize) : Bool :=
@@ -608,8 +642,7 @@ termination_by b.size - j.toNat
 decreasing_by
   have := usizeInBounds b j h; have := usizeStep b j h; omega
 
-/-- Decode the string body `b` from `j` onto `acc`, the specification
-`naiveUnescape` (`ConLeche/Frontend/Scan/Naive.lean`) on the array: a
+/-- Decode the string body `b` from `j` onto `acc` (RFC 8259 §7): a
 raw run is validated as UTF-8 when the walk reaches it, an escape adds
 its character, and a surrogate escape must be the first half of a pair
 whose second half follows.  The no-escape body never comes here
@@ -682,24 +715,63 @@ def scanString (b : @& ByteArray) (i : USize) : ScanRes String :=
       | some s => .ok s (e + 1)
       | none => .err ⟨i.toNat, .badUtf8⟩
 
-/-- A quoted decimal (`"natVal":"12"`). -/
+/-- The value of a decimal digit string, `none` when it is empty or
+holds anything but digits (the slow path of `scanQuotedNat`). -/
+def decimalValue? (s : String) : Option Nat :=
+  if !s.isEmpty && s.all Char.isDigit then
+    some (s.foldl (fun n c => 10 * n + (c.toNat - 48)) 0)
+  else none
+
+/-- A quoted decimal (`"natVal":"12"`): digits between the quotes,
+read without decoding; a string with escapes is decoded first. -/
 def scanQuotedNat (b : @& ByteArray) (i : USize) : ScanRes Nat :=
   if byteAt b i != 34 then .err ⟨i.toNat, .badNatVal⟩
   else
     let e := skipDigits b (i + 1)
-    if e == i + 1 || byteAt b e != 34 then .err ⟨i.toNat, .badNatVal⟩
-    else .ok (readNatAt b (i + 1) e) (e + 1)
+    if e != i + 1 && byteAt b e == 34 then .ok (readNatAt b (i + 1) e) (e + 1)
+    else
+      match scanString b i with
+      | .err err => .err err
+      | .ok s e =>
+        match decimalValue? s with
+        | some n => .ok n e
+        | none => .err ⟨i.toNat, .badNatVal⟩
 
-/-- The four `binderInfo` spellings, validated and dropped (task
-#142): kernel typing erases binder annotations, and an unknown
-spelling is a malformed record rather than a silently ignored one. -/
-def scanBinderInfo (b : @& ByteArray) (i : USize) : USize :=
-  if byteAt b i != 34 then 0
-  else if matchLit b (i + 1) "default\"".toUTF8 0 then i + 9
-  else if matchLit b (i + 1) "implicit\"".toUTF8 0 then i + 10
-  else if matchLit b (i + 1) "strictImplicit\"".toUTF8 0 then i + 16
-  else if matchLit b (i + 1) "instImplicit\"".toUTF8 0 then i + 14
-  else 0
+/-- The binder info a spelling names. -/
+def BinderInfoRec.ofString? : String → Option BinderInfoRec
+  | "default" => some .default
+  | "implicit" => some .implicit
+  | "strictImplicit" => some .strictImplicit
+  | "instImplicit" => some .instImplicit
+  | _ => none
+
+/-- The four `binderInfo` spellings: compared in place, or decoded
+first when written with escapes. -/
+def scanBinderInfo (b : @& ByteArray) (i : USize) : ScanRes BinderInfoRec :=
+  if byteAt b i != 34 then .err ⟨i.toNat, .badBinderInfo⟩
+  else if matchLit b (i + 1) "default\"".toUTF8 0 then .ok .default (i + 9)
+  else if matchLit b (i + 1) "implicit\"".toUTF8 0 then .ok .implicit (i + 10)
+  else if matchLit b (i + 1) "strictImplicit\"".toUTF8 0 then .ok .strictImplicit (i + 16)
+  else if matchLit b (i + 1) "instImplicit\"".toUTF8 0 then .ok .instImplicit (i + 14)
+  else
+    match scanString b i with
+    | .err err => .err err
+    | .ok s e =>
+      match BinderInfoRec.ofString? s with
+      | some bi => .ok bi e
+      | none => .err ⟨i.toNat, .badBinderInfo⟩
+
+/-- The key of the member whose key's opening quote is at `i` and
+closing quote at `ke`: classified in place (`keyAt`), or — when that
+does not know it, which a key written with escapes never is — decoded
+and looked up by its spelling. -/
+@[inline] def keyOfMember (b : @& ByteArray) (i ke : USize) : Key :=
+  let k := keyAt b i (ke - (i + 1))
+  if k != .kUnknown then k
+  else
+    match unescapeGo (b.extract (i + 1).toNat ke.toNat) 0 "" with
+    | .ok s => Key.ofString s
+    | .error _ => .kUnknown
 
 /-! ## Lists -/
 
@@ -717,7 +789,7 @@ def scanNatListLoop (b : @& ByteArray) (i : USize) (acc : List Nat)
     else if c == 44 then
       if wantItem then .err ⟨i.toNat, .expectedList⟩
       else scanNatListLoop b (i + 1) acc true
-    else if isDigit c then
+    else if isDigit c || c == 45 then
       if !wantItem then .err ⟨i.toNat, .expectedList⟩
       else
         let e := numEnd b i
@@ -739,12 +811,24 @@ def scanNatList (b : @& ByteArray) (i : USize) : ScanRes (List Nat) :=
 
 /-! ## The variant-valued field -/
 
+/-- The reducibility hint a spelling names. -/
+def HintsRec.ofString? : String → Option HintsRec
+  | "abbrev" => some .abbrev
+  | "opaque" => some .opaque
+  | _ => none
+
 /-- A definition's `hints`: `"abbrev"`, `"opaque"` or `{"regular":n}`. -/
 def scanHints (b : @& ByteArray) (i : USize) : ScanRes HintsRec :=
   if byteAt b i == 34 then
     if matchLit b (i + 1) "abbrev\"".toUTF8 0 then .ok .«abbrev» (i + 8)
     else if matchLit b (i + 1) "opaque\"".toUTF8 0 then .ok .«opaque» (i + 8)
-    else .err ⟨i.toNat, .badHints⟩
+    else
+      match scanString b i with
+      | .err err => .err err
+      | .ok s e =>
+        match HintsRec.ofString? s with
+        | some h => .ok h e
+        | none => .err ⟨i.toNat, .badHints⟩
   else if byteAt b i == 123 then
     let p := skipWs b (i + 1)
     if byteAt b p != 34 then .err ⟨i.toNat, .badHints⟩
@@ -752,7 +836,7 @@ def scanHints (b : @& ByteArray) (i : USize) : ScanRes HintsRec :=
       let ke := keyEnd b (p + 1)
       if ke == 0 then .err ⟨p.toNat, .badHints⟩
       else
-      match keyAt b p (ke - (p + 1)) with
+      match keyOfMember b p ke with
       | .kRegular =>
         let v := valueAt b p ke
         if v == p then .err ⟨p.toNat, .expectedColon⟩
@@ -768,37 +852,121 @@ def scanHints (b : @& ByteArray) (i : USize) : ScanRes HintsRec :=
 
 /-! ## The `meta` header
 
-Decision of task #256: the header is validated *loosely* — its value
-must be a bracket- and string-balanced JSON value — and skipped.  It
-carries the exporter's name and version and nothing the checker
-reads. -/
+The header's value is checked to be a JSON value — strings strictly,
+as everywhere, integers only, arrays and objects balanced, all inside
+the line — and skipped: it carries the exporter's name and version and
+nothing the checker reads.  The skippers follow JSON's grammar one
+production each and return the position after what they read, `0` when
+it is not there. -/
 
-/-- Skip a `{`/`[`-opened value whose opening bracket is at `i - 1`,
-counting brackets and stepping over strings; `0` when it does not
-close, or when a newline comes first (task #290: the header is one
-line like every other record). -/
-def skipBraced (b : @& ByteArray) (i : USize) (depth : Nat) : USize :=
+/-- A skipper's step to a later position `x`, past one inside the array:
+the measure's first component drops. -/
+theorem skip_dec {b : ByteArray} {i x : USize} {r₁ r₂ : Nat} (h : i < x ∧ i < b.usize) :
+    Prod.Lex (· < ·) (· < ·) (b.size - x.toNat, r₁) (b.size - i.toNat, r₂) := by
+  apply Prod.Lex.left
+  have h1 := USize.lt_iff_toNat_lt.mp h.1
+  have h2 := usizeInBounds b i h.2
+  omega
+
+mutual
+
+/-- Skip a JSON value at `i`. -/
+def skipValue (b : @& ByteArray) (i : USize) : USize :=
   if h : i < b.usize then
     let c := b.uget i (usizeInBounds b i h)
     if c == 34 then
-      let e := strClose b (i + 1)
-      if e == 0 then 0
-      else if _hj : i < e + 1 then skipBraced b (e + 1) depth else 0
-    else if c == 10 then 0
-    else if c == 123 || c == 91 then skipBraced b (i + 1) (depth + 1)
-    else if c == 125 || c == 93 then
-      match depth with
-      | 0 => i + 1
-      | d + 1 => skipBraced b (i + 1) d
-    else skipBraced b (i + 1) depth
+      match scanString b i with
+      | .ok _ e => e
+      | .err _ => 0
+    else if c == 91 then skipArrayRest b (i + 1)
+    else if c == 123 then skipObjectRest b (i + 1)
+    else if c == 110 then if matchLit b (i + 1) "ull".toUTF8 0 then i + 4 else 0
+    else if c == 116 then if matchLit b (i + 1) "rue".toUTF8 0 then i + 4 else 0
+    else if c == 102 then if matchLit b (i + 1) "alse".toUTF8 0 then i + 5 else 0
+    else
+      let e := numberEnd b i
+      if e == i then 0 else e
   else 0
-termination_by b.size - i.toNat
+termination_by (b.size - i.toNat, 2)
 decreasing_by
   all_goals
-    first
-      | (have := usizeInBounds b i h; have := usizeStep b i h; omega)
-      | exact Nat.sub_lt_sub_left (usizeInBounds b i h) (USize.lt_iff_toNat_lt.mp _hj)
+    have := usizeInBounds b i h; have := usizeStep b i h
+    apply Prod.Lex.left; omega
 
+/-- Skip the rest of an array whose `[` is before `i`. -/
+def skipArrayRest (b : @& ByteArray) (i : USize) : USize :=
+  let j := skipWs b i
+  if byteAt b j == 93 then j + 1
+  else if _h : i ≤ j then skipElements b j else 0
+termination_by (b.size - i.toNat, 4)
+decreasing_by
+  exact Prod.Lex.right' _ (Nat.sub_le_sub_left (USize.le_iff_toNat_le.mp _h) _) (by omega)
+
+/-- Skip an array's elements and its `]`, from the first element. -/
+def skipElements (b : @& ByteArray) (i : USize) : USize :=
+  let e := skipValue b i
+  if e == 0 then 0
+  else if _h : i < e ∧ i < b.usize then skipAfterElement b e else 0
+termination_by (b.size - i.toNat, 3)
+decreasing_by
+  · exact Prod.Lex.right' _ (Nat.le_refl _) (by omega)
+  · exact skip_dec _h
+
+/-- Skip what follows an array element: `,` and the next element, or
+`]`. -/
+def skipAfterElement (b : @& ByteArray) (i : USize) : USize :=
+  let j := skipWs b i
+  if byteAt b j == 44 then
+    let k := skipWs b (j + 1)
+    if _h : i < k ∧ i < b.usize then skipElements b k else 0
+  else if byteAt b j == 93 then j + 1
+  else 0
+termination_by (b.size - i.toNat, 0)
+decreasing_by exact skip_dec _h
+
+/-- Skip the rest of an object whose `{` is before `i`. -/
+def skipObjectRest (b : @& ByteArray) (i : USize) : USize :=
+  let j := skipWs b i
+  if byteAt b j == 125 then j + 1
+  else if _h : i ≤ j then skipMembers b j else 0
+termination_by (b.size - i.toNat, 4)
+decreasing_by
+  exact Prod.Lex.right' _ (Nat.sub_le_sub_left (USize.le_iff_toNat_le.mp _h) _) (by omega)
+
+/-- Skip an object's members and its `}`, from the first key. -/
+def skipMembers (b : @& ByteArray) (i : USize) : USize :=
+  if byteAt b i != 34 then 0
+  else
+    match scanString b i with
+    | .err _ => 0
+    | .ok _ e =>
+      let j := skipWs b e
+      if byteAt b j != 58 then 0
+      else
+        let k := skipWs b (j + 1)
+        if _h₁ : i < k ∧ i < b.usize then
+          let e₂ := skipValue b k
+          if e₂ == 0 then 0
+          else if _h : i < e₂ ∧ i < b.usize then skipAfterMember b e₂ else 0
+        else 0
+termination_by (b.size - i.toNat, 3)
+decreasing_by
+  · exact skip_dec _h₁
+  · exact skip_dec _h
+
+/-- Skip what follows an object member: `,` and the next member, or
+`}`. -/
+def skipAfterMember (b : @& ByteArray) (i : USize) : USize :=
+  let j := skipWs b i
+  if byteAt b j == 44 then
+    let k := skipWs b (j + 1)
+    if _h : i < k ∧ i < b.usize then skipMembers b k else 0
+  else if byteAt b j == 125 then j + 1
+  else 0
+termination_by (b.size - i.toNat, 0)
+decreasing_by exact skip_dec _h
+
+end
 
 /-! ## The objects
 
@@ -839,7 +1007,7 @@ def scanStrNameLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kPre =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -895,7 +1063,7 @@ def scanNumNameLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kI =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -950,7 +1118,7 @@ def scanAppExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kArg =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -985,18 +1153,20 @@ def scanAppExpr (b : @& ByteArray) (i : USize) : ScanRes ExprRec :=
 
 def scanLamExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
     (seen : UInt32)
+    (bi : BinderInfoRec)
     (bd : Nat)
+    (nm : Nat)
     (ty : Nat) : ScanRes ExprRec :=
   if h : i < b.usize then
     let c := b.uget i (usizeInBounds b i h)
-    if isWs c then scanLamExprLoop b (i + 1) wantMember seen bd ty
+    if isWs c then scanLamExprLoop b (i + 1) wantMember seen bi bd nm ty
     else if c == 125 then
       if wantMember && seen != 0 then .err ⟨i.toNat, .expectedKey⟩
       else if (seen &&& 15) != 15 then .err ⟨i.toNat, .missingKey⟩
-      else .ok (.lam ty bd) (i + 1)
+      else .ok (.lam nm bi ty bd) (i + 1)
     else if c == 44 then
       if wantMember then .err ⟨i.toNat, .expectedKey⟩
-      else scanLamExprLoop b (i + 1) true seen bd ty
+      else scanLamExprLoop b (i + 1) true seen bi bd nm ty
     else if c == 34 then
       if !wantMember then .err ⟨i.toNat, .expectedComma⟩
       else
@@ -1005,22 +1175,23 @@ def scanLamExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kBinderInfo =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
-            let e := scanBinderInfo b v
-            if e == 0 then .err ⟨v.toNat, .badBinderInfo⟩
-            else if _hj : i < e then
-              scanLamExprLoop b e false (seen ||| 1) bd ty
-            else .err ⟨i.toNat, .noProgress⟩
+            match scanBinderInfo b v with
+            | .err err => .err err
+            | .ok x e =>
+              if _hj : i < e then
+                scanLamExprLoop b e false (seen ||| 1) x bd nm ty
+              else .err ⟨i.toNat, .noProgress⟩
         | .kBody =>
           if (seen &&& 2) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanLamExprLoop b e false (seen ||| 2) (readNatAt b v e) ty
+              scanLamExprLoop b e false (seen ||| 2) bi (readNatAt b v e) nm ty
             else .err ⟨i.toNat, .noProgress⟩
         | .kName =>
           if (seen &&& 4) != 0 then .err ⟨i.toNat, .duplicateKey⟩
@@ -1028,7 +1199,7 @@ def scanLamExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanLamExprLoop b e false (seen ||| 4) bd ty
+              scanLamExprLoop b e false (seen ||| 4) bi bd (readNatAt b v e) ty
             else .err ⟨i.toNat, .noProgress⟩
         | .kType =>
           if (seen &&& 8) != 0 then .err ⟨i.toNat, .duplicateKey⟩
@@ -1036,7 +1207,7 @@ def scanLamExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanLamExprLoop b e false (seen ||| 8) bd (readNatAt b v e)
+              scanLamExprLoop b e false (seen ||| 8) bi bd nm (readNatAt b v e)
             else .err ⟨i.toNat, .noProgress⟩
         | _ => .err ⟨i.toNat, .unknownKey⟩
     else .err ⟨i.toNat, .expectedComma⟩
@@ -1048,27 +1219,28 @@ decreasing_by
       | (have := usizeInBounds b i h; have := usizeStep b i h; omega)
       | exact Nat.sub_lt_sub_left (usizeInBounds b i h) (USize.lt_iff_toNat_lt.mp _hj)
 
-/-- A `lam` binder.  `binderInfo` and `name` are validated and dropped
-(tasks #142, #203). -/
+/-- A `lam` binder. -/
 def scanLamExpr (b : @& ByteArray) (i : USize) : ScanRes ExprRec :=
   if byteAt b i == 123 then
-    scanLamExprLoop b (i + 1) true 0 0 0
+    scanLamExprLoop b (i + 1) true 0 .default 0 0 0
   else .err ⟨i.toNat, .expectedObject⟩
 
 def scanForallExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
     (seen : UInt32)
+    (bi : BinderInfoRec)
     (bd : Nat)
+    (nm : Nat)
     (ty : Nat) : ScanRes ExprRec :=
   if h : i < b.usize then
     let c := b.uget i (usizeInBounds b i h)
-    if isWs c then scanForallExprLoop b (i + 1) wantMember seen bd ty
+    if isWs c then scanForallExprLoop b (i + 1) wantMember seen bi bd nm ty
     else if c == 125 then
       if wantMember && seen != 0 then .err ⟨i.toNat, .expectedKey⟩
       else if (seen &&& 15) != 15 then .err ⟨i.toNat, .missingKey⟩
-      else .ok (.forallE ty bd) (i + 1)
+      else .ok (.forallE nm bi ty bd) (i + 1)
     else if c == 44 then
       if wantMember then .err ⟨i.toNat, .expectedKey⟩
-      else scanForallExprLoop b (i + 1) true seen bd ty
+      else scanForallExprLoop b (i + 1) true seen bi bd nm ty
     else if c == 34 then
       if !wantMember then .err ⟨i.toNat, .expectedComma⟩
       else
@@ -1077,22 +1249,23 @@ def scanForallExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kBinderInfo =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
-            let e := scanBinderInfo b v
-            if e == 0 then .err ⟨v.toNat, .badBinderInfo⟩
-            else if _hj : i < e then
-              scanForallExprLoop b e false (seen ||| 1) bd ty
-            else .err ⟨i.toNat, .noProgress⟩
+            match scanBinderInfo b v with
+            | .err err => .err err
+            | .ok x e =>
+              if _hj : i < e then
+                scanForallExprLoop b e false (seen ||| 1) x bd nm ty
+              else .err ⟨i.toNat, .noProgress⟩
         | .kBody =>
           if (seen &&& 2) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanForallExprLoop b e false (seen ||| 2) (readNatAt b v e) ty
+              scanForallExprLoop b e false (seen ||| 2) bi (readNatAt b v e) nm ty
             else .err ⟨i.toNat, .noProgress⟩
         | .kName =>
           if (seen &&& 4) != 0 then .err ⟨i.toNat, .duplicateKey⟩
@@ -1100,7 +1273,7 @@ def scanForallExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanForallExprLoop b e false (seen ||| 4) bd ty
+              scanForallExprLoop b e false (seen ||| 4) bi bd (readNatAt b v e) ty
             else .err ⟨i.toNat, .noProgress⟩
         | .kType =>
           if (seen &&& 8) != 0 then .err ⟨i.toNat, .duplicateKey⟩
@@ -1108,7 +1281,7 @@ def scanForallExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanForallExprLoop b e false (seen ||| 8) bd (readNatAt b v e)
+              scanForallExprLoop b e false (seen ||| 8) bi bd nm (readNatAt b v e)
             else .err ⟨i.toNat, .noProgress⟩
         | _ => .err ⟨i.toNat, .unknownKey⟩
     else .err ⟨i.toNat, .expectedComma⟩
@@ -1120,27 +1293,29 @@ decreasing_by
       | (have := usizeInBounds b i h; have := usizeStep b i h; omega)
       | exact Nat.sub_lt_sub_left (usizeInBounds b i h) (USize.lt_iff_toNat_lt.mp _hj)
 
-/-- A `forallE` binder; as `lam`. -/
+/-- A `forallE` binder. -/
 def scanForallExpr (b : @& ByteArray) (i : USize) : ScanRes ExprRec :=
   if byteAt b i == 123 then
-    scanForallExprLoop b (i + 1) true 0 0 0
+    scanForallExprLoop b (i + 1) true 0 .default 0 0 0
   else .err ⟨i.toNat, .expectedObject⟩
 
 def scanLetExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
     (seen : UInt32)
     (bd : Nat)
+    (nm : Nat)
+    (nd : Bool)
     (ty : Nat)
     (vl : Nat) : ScanRes ExprRec :=
   if h : i < b.usize then
     let c := b.uget i (usizeInBounds b i h)
-    if isWs c then scanLetExprLoop b (i + 1) wantMember seen bd ty vl
+    if isWs c then scanLetExprLoop b (i + 1) wantMember seen bd nm nd ty vl
     else if c == 125 then
       if wantMember && seen != 0 then .err ⟨i.toNat, .expectedKey⟩
       else if (seen &&& 27) != 27 then .err ⟨i.toNat, .missingKey⟩
-      else .ok (.letE ty vl bd) (i + 1)
+      else .ok (.letE nm ty vl bd nd) (i + 1)
     else if c == 44 then
       if wantMember then .err ⟨i.toNat, .expectedKey⟩
-      else scanLetExprLoop b (i + 1) true seen bd ty vl
+      else scanLetExprLoop b (i + 1) true seen bd nm nd ty vl
     else if c == 34 then
       if !wantMember then .err ⟨i.toNat, .expectedComma⟩
       else
@@ -1149,14 +1324,14 @@ def scanLetExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kBody =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanLetExprLoop b e false (seen ||| 1) (readNatAt b v e) ty vl
+              scanLetExprLoop b e false (seen ||| 1) (readNatAt b v e) nm nd ty vl
             else .err ⟨i.toNat, .noProgress⟩
         | .kName =>
           if (seen &&& 2) != 0 then .err ⟨i.toNat, .duplicateKey⟩
@@ -1164,16 +1339,16 @@ def scanLetExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanLetExprLoop b e false (seen ||| 2) bd ty vl
+              scanLetExprLoop b e false (seen ||| 2) bd (readNatAt b v e) nd ty vl
             else .err ⟨i.toNat, .noProgress⟩
         | .kNondep =>
           if (seen &&& 4) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
             match scanBool b v with
             | .err err => .err err
-            | .ok _x e =>
+            | .ok x e =>
               if _hj : i < e then
-                scanLetExprLoop b e false (seen ||| 4) bd ty vl
+                scanLetExprLoop b e false (seen ||| 4) bd nm x ty vl
               else .err ⟨i.toNat, .noProgress⟩
         | .kType =>
           if (seen &&& 8) != 0 then .err ⟨i.toNat, .duplicateKey⟩
@@ -1181,7 +1356,7 @@ def scanLetExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanLetExprLoop b e false (seen ||| 8) bd (readNatAt b v e) vl
+              scanLetExprLoop b e false (seen ||| 8) bd nm nd (readNatAt b v e) vl
             else .err ⟨i.toNat, .noProgress⟩
         | .kValue =>
           if (seen &&& 16) != 0 then .err ⟨i.toNat, .duplicateKey⟩
@@ -1189,7 +1364,7 @@ def scanLetExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
             let e := numEnd b v
             if e == v then .err ⟨v.toNat, .expectedNat⟩
             else if _hj : i < e then
-              scanLetExprLoop b e false (seen ||| 16) bd ty (readNatAt b v e)
+              scanLetExprLoop b e false (seen ||| 16) bd nm nd ty (readNatAt b v e)
             else .err ⟨i.toNat, .noProgress⟩
         | _ => .err ⟨i.toNat, .unknownKey⟩
     else .err ⟨i.toNat, .expectedComma⟩
@@ -1201,10 +1376,10 @@ decreasing_by
       | (have := usizeInBounds b i h; have := usizeStep b i h; omega)
       | exact Nat.sub_lt_sub_left (usizeInBounds b i h) (USize.lt_iff_toNat_lt.mp _hj)
 
-/-- A `letE` binder.  `nondep` is the format's field and is not read. -/
+/-- A `letE` binder. -/
 def scanLetExpr (b : @& ByteArray) (i : USize) : ScanRes ExprRec :=
   if byteAt b i == 123 then
-    scanLetExprLoop b (i + 1) true 0 0 0 0
+    scanLetExprLoop b (i + 1) true 0 0 0 false 0 0
   else .err ⟨i.toNat, .expectedObject⟩
 
 def scanConstExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
@@ -1229,7 +1404,7 @@ def scanConstExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kName =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -1286,7 +1461,7 @@ def scanProjExprLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kIdx =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -1350,7 +1525,7 @@ def scanRuleLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kCtor =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -1456,7 +1631,7 @@ def scanIndRecLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kAll =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -1631,7 +1806,7 @@ def scanIndTypeLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kAll =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -1850,7 +2025,7 @@ def scanIndCtorLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kCidx =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -1995,7 +2170,7 @@ def scanAxiomDeclLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kIsUnsafe =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -2072,7 +2247,7 @@ def scanDefDeclLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kAll =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -2175,7 +2350,7 @@ def scanThmDeclLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kAll =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -2259,7 +2434,7 @@ def scanOpaqueDeclLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kAll =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -2351,7 +2526,7 @@ def scanQuotDeclLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kKind =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -2425,7 +2600,7 @@ def scanIndDeclLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-        match keyAt b i (ke - (i + 1)) with
+        match keyOfMember b i ke with
         | .kAll =>
           if (seen &&& 1) != 0 then .err ⟨i.toNat, .duplicateKey⟩
           else
@@ -2541,7 +2716,7 @@ def scanLineLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
         if ke == 0 then .err ⟨i.toNat, .expectedKey⟩
         else if v == i then .err ⟨i.toNat, .expectedColon⟩
         else
-          let k := keyAt b i (ke - (i + 1))
+          let k := keyOfMember b i ke
           match k with
           | .kIn | .kIl | .kIe =>
             if idxKind != 0 then .err ⟨i.toNat, .duplicateKey⟩
@@ -2645,7 +2820,7 @@ def scanLineLoop (b : @& ByteArray) (i : USize) (wantMember : Bool)
             if !pl.isAbsent then .err ⟨i.toNat, .duplicateKey⟩
             else if byteAt b v != 123 then .err ⟨v.toNat, .expectedObject⟩
             else
-              let e := skipBraced b (v + 1) 0
+              let e := skipValue b v
               if e == 0 then .err ⟨v.toNat, .expectedObject⟩
               else if _hj : i < e then
                 scanLineLoop b e false idxKind idx .header
@@ -2664,18 +2839,16 @@ decreasing_by
 after its newline** — or `0` when the buffer ran out before a newline
 did, which tells the driver that these bytes are an incomplete tail to
 carry into the next chunk rather than a line (a continue position is
-never `0`: it is at least one past the newline).  A line of
-whitespace is `blank`; anything between the record's closing brace and
-the newline is an error.
+never `0`: it is at least one past the newline).  Anything between the
+record's closing brace and the newline other than whitespace is an
+error, and so is a line that is not a record (a blank one included).
 
 Reading the line and finding its end are therefore ONE pass: the
 record scanner stops at the closing brace and only the handful of
 bytes after it are looked at again. -/
 def scanLineFwd (b : @& ByteArray) (i : USize) : ScanRes LineRec :=
   let s := skipWs b i
-  if byteAt b s == 10 then .ok .blank (s + 1)
-  else if b.usize ≤ s then .ok .blank 0
-  else if byteAt b s != 123 then .err ⟨s.toNat, .expectedObject⟩
+  if byteAt b s != 123 then .err ⟨s.toNat, .expectedObject⟩
   else
     match scanLineLoop b (s + 1) true 0 0 .absent with
     | .err e => .err e

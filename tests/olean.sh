@@ -1061,6 +1061,31 @@ case_grep "--schedule-commands: --jobs where given" 0 "^/.* --module --jobs=3 " 
 case_grep "--schedule-commands: the workers' stack size" 0 "^LEAN_STACK_SIZE_KB=8388608 /.* --module " \
   --olean --schedule-commands --worker-stack-size=8G --search-path=$MSP -- NlM
 rm -rf "$d"
+# (task #642, issue #28) a module the command line cannot name: TinyUse's import of Tiny
+# renamed to the one-component `A».«B`, a copy of Tiny stored at that name and another at
+# `A/B`, the module `A.B` that `A».«B`'s spelling `«A».«B»` reads as.  One process checks the
+# closure; the scheduler would start `A.B`'s worker for `A».«B`, so it declines the closure,
+# and so do its commands
+d="$TMPDIR/olean-spell"
+rm -rf "$d"; cp -r "$LIB" "$d"; mkdir -p "$d/A"
+for ext in olean olean.server olean.private; do
+  cp "$LIB/Tiny.$ext" "$d/A».«B.$ext"; cp "$LIB/Tiny.$ext" "$d/A/B.$ext"
+done
+xpatch "$d" TinyUse "
+for ext, (base, b) in parts.items():
+    imps = fld(struct.unpack_from('<Q', b, 88)[0], 0)
+    ib, io = at(imps)
+    for i in range(struct.unpack_from('<Q', ib, io + 8)[0]):
+        sb, so = at(fld(fld(struct.unpack_from('<Q', ib, io + 24 + 8 * i)[0], 0), 1))
+        struct.pack_into('<QQQ', sb, so + 8, 8, 8, 5)
+        sb[so + 32:so + 40] = 'A».«B\\0'.encode()"
+case_grep "--modular at a module the command line cannot name" 0 "accepted 2 modules" \
+  --olean --modular --search-path=$d -- TinyUse
+case_grep "--schedule declines a module the command line cannot name" 2 \
+  "cannot be written on a worker's command line" \
+  --olean --schedule --search-path=$d -- TinyUse
+case_ "--schedule-commands declines it too" 2 --olean --schedule-commands --search-path=$d -- TinyUse
+rm -rf "$d"
 
 rm -f "$TMPDIR/olean-case.out"
 # --- a challenge and its solution (--compare, tasks #607, #619) ---------------

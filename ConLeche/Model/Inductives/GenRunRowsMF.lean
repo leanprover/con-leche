@@ -2,12 +2,10 @@ module
 
 import ConLeche.Model.Inductives.GenRecFinal
 public import ConLeche.Model.Inductives.GenSplitRun
-public import ConLeche.Model.Inductives.GenExtraRowsTU
+import ConLeche.Model.Inductives.GenExtraRowsTU
 import ConLeche.Model.Inductives.GenRunRows
-import ConLeche.Model.Inductives.GenRecPreRun
 public import ConLeche.Verify.Inductives.GenRunFacts
 import ConLeche.Model.Env.CanonCrest
-import ConLeche.Model.Inductives.GenRecStage
 import ConLeche.Verify.Level
 
 public section
@@ -24,10 +22,7 @@ the class records, each stated with the field's own type:
   and the outside records (`GenOutLink`);
 * `genRun_levels` — `GenRuleIn.levels`, from the outside records;
 * `genRun_ctorId` — `GenRuleIn.ctorId`, from the member constructors' link and the outside
-  records;
-* `genRun_motLev` — `GenRuleIn.motLev`, from the stored type's own inference (its conclusion
-  infers to `Sort elim`, `classGenRecTy_conclSort_plain`, and to the `motiveLevel?` sort,
-  `storedMotive_sort`).
+  records.
 
 `GenMajNames` and `GenMemCtors` are the block install's (the member constructors are the
 block's, stored by `consBlockCtors`; an outside major's are its inductive's).
@@ -220,51 +215,5 @@ theorem genRun_ctorId
     rw [hrc, hf3] at hfj
     injection hfj with h; injection h with _ _ h3
     rw [hrn, h3]
-
-/-- **`GenRuleIn.motLev`**: the stored type's motive level, at any use, evaluates to the
-family's motive universe (the generator's elimination level at the recursor's assignment). -/
-theorem genRun_motLev
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (hg : ConLeche.ClassGenScoped R.g) (mC : EnvModel V envC) {DB : LfpDatum V}
-    {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
-    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) (φ : Name → Nat)
-    {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
-    (hn : envC.find? n = none)
-    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules)) :
-    GenMotLev (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv mI rP := by
-  intro us hus pre idx rest body u h1 h2 h3
-  obtain ⟨c, t, gty, hc, ht, -, -, hci, hlps, -, hgty, hty, hok⟩ := R.new_find hf hn
-  injection hci with hcv hmI' hrP'
-  subst hcv hmI' hrP'
-  obtain ⟨pre0, idx0, rest0, body0, u0, g1, g2, g3, rfl⟩ :=
-    ConLeche.motiveLevel?_instLevels _ _ h1 h2 h3
-  obtain ⟨hrP, hmI⟩ := R.prefix_eq hg hc
-  obtain ⟨-, -, -, hfv, -, -, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok
-  have hcl : R.rd.recCls.length = out.length := by
-    rw [genRun_recCls_length R, R.out_length]
-  obtain ⟨s, hs⟩ := ConLeche.classRead_recCls_motive R.hrd (R.rd.recCls.getD c 0) (by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-    exact List.getElem_mem _)
-  rw [hty] at hfv hinf g1
-  obtain ⟨fvs, o, hop, hinfo, -⟩ := classGenRecTy_conclSort_plain (envK := envC) hg (s := s) hs
-    hgty hfv hinf
-  rw [← hmI] at hop hinfo
-  obtain ⟨hinfu, -⟩ := ConLeche.storedMotive_sort hinf hop (by omega) g1 g2 g3
-  rw [hinfo] at hinfu
-  have hu0 : u0 = R.g.elim := by
-    injection hinfu with h; injection h with h; exact h.symm
-  subst hu0
-  show Level.eval φ (Level.subst t.1.levelParams us R.g.elim) =
-    Level.eval (Level.assign t.1.levelParams (lv φ us)) R.g.elim
-  rw [ConLeche.Level.eval_subst]
-  change Level.eval _ (ConLeche.structElimLevel pp.elim pp.large) =
-    Level.eval _ (ConLeche.structElimLevel pp.elim pp.large)
-  unfold ConLeche.structElimLevel
-  cases hl : pp.large with
-  | false => rfl
-  | true =>
-    simp only [ite_true, Level.eval]
-    refine (ConLeche.Sem.assign_map_eval φ t.1.levelParams us hus pp.elim ?_).symm
-    rw [hlps, recLps, hl]; exact List.mem_cons_self
 
 end ConLeche.Model

@@ -13,8 +13,8 @@ arity and the clauses (S)/(T)/(P)/(U) through the Term readings of the recursor'
 constructor's types; here every clause is about the CLASS the major lies in, read off the family
 (`GenFam`) the recursor's leaf is:
 
-* `GenSpine` — the recursor's spines are the family's: its value telescope and body at every
-  use are the family's (`genTypeRows`), its prefix the family's;
+* `GenSpine` — the recursor's spines are the family's: its value telescope at every use is the
+  family's (`genTypeRows`), its prefix the family's;
 * `genMajor_of_split` — at a fitting recursor spine the major lies in its class's carrier at
   the index tuple, the class live, the indices fitting (the family's `Split` + `split_of_former`);
 * `genExtra_S` — (S): a class of nonzero width has no point in its carrier (`carrier_case`,
@@ -42,17 +42,14 @@ variable {Mc M' : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
   {Gm : (Name → Nat) → GenFam V Mc K nT}
 
 /-- **The recursor's spines are the family's** at every use `us`: the recursor's value
-telescope (at `M'`, the use's levels) fits exactly where the family's telescope `T c` does, its
-body there is the family's body, and its rule prefix and major position are the family's. -/
+telescope (at `M'`, the use's levels) fits exactly where the family's telescope `T c` does, and
+its rule prefix and major position are the family's. -/
 @[expose] def GenSpine (M' : Name → List Nat → V) (Gm : (Name → Nat) → GenFam V Mc K nT)
     (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (c : Nat) : Prop :=
   mI = nT c ∧ ∀ us : List Level, us.length = cv.levelParams.length →
     rP = (Gm (Level.assign cv.levelParams (lv φ us))).rP ∧
-    (∀ as, FitsS (teleS M' φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us)) as ↔
-      FitsS ((Gm (Level.assign cv.levelParams (lv φ us))).T c) as) ∧
-    ∀ as, FitsS ((Gm (Level.assign cv.levelParams (lv φ us))).T c) as →
-      bodyS M' φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us) as =
-        (Gm (Level.assign cv.levelParams (lv φ us))).B c as
+    ∀ as, FitsS (teleS M' φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us)) as ↔
+      FitsS ((Gm (Level.assign cv.levelParams (lv φ us))).T c) as
 
 /-- **The major of a fitting recursor spine** lies in its class's carrier at the index tuple of
 the spine's indices, the class live at the prefix and the indices fitting its index telescope
@@ -67,7 +64,7 @@ theorem genMajor_of_split (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv :
       G.C.tupOf c (xs.drop rP) ∈ˢ G.C.Is (xs.take rP) c ∧
       a ∈ˢ app (G.C.Cr (xs.take rP) c) (G.C.tupOf c (xs.drop rP)) := by
   intro G
-  obtain ⟨hrP, hT, -⟩ := hsp.2 us hus
+  obtain ⟨hrP, hT⟩ := hsp.2 us hus
   obtain ⟨-, hl, his, hx⟩ := hS _ c hc xs a ((hT _).mp hfit)
   rw [← hrP] at hl his hx
   obtain ⟨h1, h2⟩ := TgtCls.split_of_former G.ok hc hl his hx

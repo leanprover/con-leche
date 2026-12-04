@@ -1182,6 +1182,36 @@ theorem genRecCheck_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockSha
     simp [tgtRs, List.getElem?_map, ht]
   exact genStageRuleBinds R hr hctor hrhs
 
+/-- **The rule-less generated recursors' environment is well-formed** (where the stream's
+recursors are compared): every type a checked generated constant's. -/
+theorem genRecCheck_bareWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShape}
+    {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
+    {Ms₀ : List TargetMajor} {block : List ConstantInfo}
+    {out : List (ConstantVal × TargetMajor × List Expr)}
+    (h : genRecCheck (pureOps mode) (mkFEnv env₂) p nestedBit params tbl rd Ms₀
+      block = .ok out) :
+    EnvWF (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂) := by
+  obtain ⟨R⟩ := genRecCheck_run h
+  obtain ⟨hlenG, hallG⟩ := classRecTysOk_run R.hcvGs
+  obtain ⟨hlenO, hallO⟩ := classRecsRulesOk_run R.hrules
+  -- every generated recursor passed a constant's check
+  have hok : ∀ o ∈ out, classConstOk (pureOps mode) (mkFEnv env₂) o.1 = .ok () := by
+    intro o ho
+    obtain ⟨i, hi⟩ := List.getElem?_of_mem ho
+    have hil : i < out.length := (List.getElem?_eq_some_iff.mp hi).1
+    have hir : i < p.recs.length := by
+      rw [← hlenG]; omega
+    obtain ⟨c, cvG, hc, hG, ⟨T⟩⟩ := hallG i _ (List.getElem?_eq_getElem hir)
+    obtain ⟨rhss, hoi, -⟩ := hallO i cvG c hG hc
+    rw [hi] at hoi
+    obtain rfl := Option.some.inj hoi
+    exact T.hcv
+  refine envWF_consBlockRecsBare henv₂ (fun c hc => ?_) (fun c hc => ?_)
+  · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hc
+    exact classConstOk_typeWF (hok t ht)
+  · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hc
+    exact classConstOk_litShapeAt (hok t ht)
+
 /-- The stream's recursor constants, checked at the constructors'
 environment: each type closed, at its level parameters, resolving. -/
 theorem classStreamRecs_typeWF {env : Env} :
@@ -1278,7 +1308,8 @@ theorem streamRecs_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShap
       block = .ok out) (hpl : params.length = p.nP)
     (hMs₀ : ∀ M ∈ Ms₀, ClassOutParams p.nP M)
     (hS : streamRecsCheck (pureOps mode)
-      (mkFEnv (consBlockRecsT p 0 out env₂)) p.recs (p.ruleOut out) = .ok ()) :
+      (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂)) p.recs (p.ruleOut out)
+        = .ok ()) :
     EnvWF (consBlockRecsT p 0 (streamRecs p.recs out) env₂) := by
   obtain ⟨hF, hN⟩ := genRecCheck_outFacts h hpl hMs₀
   obtain ⟨hlenO, hcv⟩ := genRecCheck_outCv h
@@ -1289,18 +1320,13 @@ theorem streamRecs_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShap
       p.recs[i]? = some rc → out[i]? = some g →
       streamNestedOk rc.cvR.type rc.mI rc.rP (generatedFire g.2.1 rc.rP) = true ∧
         (rc.rules = [] ∨ streamRecCheck (pureOps mode)
-          (mkFEnv (consBlockRecsT p 0 out env₂)) rc g = .ok ()) :=
+          (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂)) rc g
+            = .ok ()) :=
     fun i rc g hrc hg => streamRecCheck_of_ruleOut (p := p)
       (hallS₀ i rc _ hrc (by rw [ruleOut_getElem?, hg]; rfl))
   have hnames : (streamRecs p.recs out).map (·.1.name) = out.map (·.1.name) :=
     streamRecs_map_name hlenO
-  -- resolution at the generated install transfers to the stored bare cons
-  have hres : ∀ e : Expr, e.constsResolve (consBlockRecsT p 0 out env₂) = true →
-      e.constsResolve (consBlockRecsBare p 0
-        ((streamRecs p.recs out).map fun t => (t.1, t.2.1.nIdx)) env₂) = true :=
-    fun e he => Expr.constsResolve_of_find
-      (isSome_consBlockRecsT_bare (fun _ hn => hn)
-        (by simp only [List.map_map, Function.comp_def]; exact hnames.symm)) he
+  -- resolution at the generated bare cons transfers to the stored bare cons
   have hresG : ∀ e : Expr,
       e.constsResolve (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂) = true →
       e.constsResolve (consBlockRecsBare p 0
@@ -1343,7 +1369,7 @@ theorem streamRecs_recsWF {env₂ : Env} (henv₂ : EnvWF env₂) {p : BlockShap
       rw [heq]
       exact ⟨r1, r2, hresG _ r3, r4⟩
     · obtain ⟨a1, a2, -, a4, a5, -⟩ := ruleAgree_inv hag
-      refine ⟨a2, a4, hres _ ?_, a1⟩
+      refine ⟨a2, a4, hresG _ ?_, a1⟩
       simpa [constsResolveF_eq] using a5
   · obtain ⟨rc, g, hrc, hg, rfl⟩ := streamRecs_getElem? ht
     have hgcv := hcv i rc g hrc hg
@@ -1396,7 +1422,7 @@ theorem checkBlockTailS_run
     {rd : ClassRead} {Ms₀ : List TargetMajor} {tbl : Array NestCtorNf} {Q : List ProjTable}
     (hT : ∀ cv ∈ p.formers, WScoped 0 cv.type)
     (henv₂ : EnvWF (consBlockCtors p.nP p.ctorGroups env₁))
-    (hMs₀ : ∀ M ∈ Ms₀, ClassMajScoped p.nP M) (hpl : params.length = p.nP)
+    (hMs₀ : ∀ M ∈ Ms₀, ClassMajScoped p.nP M)
     {s₀ : CState} (hs : CSOK .verified false env₁ s₀) {u : Unit} {s' : CState}
     (h : checkBlockTailS .verified block
       ⟨mkFEnv env₁, p, kinds, params, rd, Ms₀, tbl⟩ Q
@@ -1406,7 +1432,7 @@ theorem checkBlockTailS_run
         = .ok () := by
   unfold checkBlockTailS at h
   dsimp only at h
-  simp only [blockRecInfosTC_eq, streamRecsCheckC_eq, checkBlockIdxSortsC_eq, mkFEnv_env,
+  simp only [streamRecsCheckC_eq, checkBlockIdxSortsC_eq, mkFEnv_env,
     consBlockCtorsF_mkFEnv] at h
   simp only [checkBlockTablesC_eq, blockIsRecC_eq, mkFEnv_findTable?] at h
   obtain ⟨uF, sF, hFl, h⟩ := bindC_ok h
@@ -1449,26 +1475,25 @@ theorem checkBlockTailS_run
   obtain ⟨out, s₃, hrec, h⟩ := bindC_ok h
   obtain ⟨hs₃, hF₃⟩ := genRecCheckS_run henv₂ hMs₀ hT
     (flushC_csok hsS.residue) hrec
-  have henv₃ := genRecCheck_recsWF henv₂ hF₃ hpl (fun M hM => (hMs₀ M hM).2.1)
-  -- the stored recursors' check, at the generated install (an overlay
-  -- that answers as the pushed index)
+  have henv₃ := genRecCheck_bareWF henv₂ hF₃
+  -- the stored recursors' check, at the rule-less generated recursors (an
+  -- overlay that answers as the pushed index)
   have hovl : (mkFEnv (consBlockCtors p.nP p.ctorGroups env₁)).ovl = [] := rfl
   have hf : ((mkFEnv (consBlockCtors p.nP p.ctorGroups env₁)).overlay
-      (blockRecInfosTF p 0 out).reverse).find?
-      = (mkFEnv (consBlockRecsT p 0 out
+      (blockRecInfosBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))).reverse).find?
+      = (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))
           (consBlockCtors p.nP p.ctorGroups env₁))).find? := by
-    rw [find?_overlay_pushAll hovl, pushAll_blockRecInfosTF_mkFEnv]
+    rw [bareOvl_find? hovl, consBlockRecsBareF_mkFEnv]
   have htb : ((mkFEnv (consBlockCtors p.nP p.ctorGroups env₁)).overlay
-      (blockRecInfosTF p 0 out).reverse
-      ).findTable?
-      = (mkFEnv (consBlockRecsT p 0 out
+      (blockRecInfosBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))).reverse).findTable?
+      = (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))
           (consBlockCtors p.nP p.ctorGroups env₁))).findTable? := by
-    rw [findTable?_overlay_pushAll hovl, pushAll_blockRecInfosTF_mkFEnv]
+    rw [bareOvl_findTable? hovl, consBlockRecsBareF_mkFEnv]
   have he : ((mkFEnv (consBlockCtors p.nP p.ctorGroups env₁)).overlay
-      (blockRecInfosTF p 0 out).reverse).env
-      = (mkFEnv (consBlockRecsT p 0 out
+      (blockRecInfosBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))).reverse).env
+      = (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))
           (consBlockCtors p.nP p.ctorGroups env₁))).env := by
-    rw [env_overlay_pushAll _ hovl, pushAll_blockRecInfosTF_mkFEnv]
+    rw [bareOvl_env hovl, consBlockRecsBareF_mkFEnv]
   rw [sharedOpsC_congr hf htb,
     streamRecsCheck_congr hf he] at h
   obtain ⟨uK, sK, hKrun, hK⟩ := bindC_ok h
@@ -1487,7 +1512,7 @@ theorem checkBlockTailS_run
   obtain rfl : s₄'.flushed = s₄ := congrArg Prod.snd hfl4
   have hs₄ : CSOKF s₄'.flushed := hs₄'.residue.flushed
   have g₄ : streamRecsCheck (pureOps .verified)
-      (mkFEnv (consBlockRecsT p 0 out
+      (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))
         (consBlockCtors p.nP p.ctorGroups env₁))) p.recs (p.ruleOut out) = .ok () := by
     cases u4; exact hF₄
   obtain ⟨hs₅, hT₆⟩ := checkBlockTablesS_run _ _ h
@@ -1695,7 +1720,7 @@ theorem checkBlockKS_run
   rw [hQ₀] at hQ
   obtain ⟨rfl, rfl⟩ := pureC_ok hQ
   obtain ⟨u₃, s₃, hTail, h⟩ := bindC_ok h
-  obtain ⟨hwfO, g₃⟩ := checkBlockTailS_run henv₁ hT henv₂ hMs₀ hpl hs₂ hTail
+  obtain ⟨hwfO, g₃⟩ := checkBlockTailS_run henv₁ hT henv₂ hMs₀ hs₂ hTail
   obtain ⟨rfl, rfl⟩ := pureC_ok h
   refine ⟨hwfO, by rw [pushDelta_mkFEnv, mkFEnv_env], ?_⟩
   unfold checkBlock

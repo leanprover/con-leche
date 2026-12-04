@@ -22,11 +22,10 @@ laws cross by `eval_congr_M`; what the fold needs beyond that is here:
   (`EnvExtS.consC`);
 * **the laws along an agreement at the same environment** (`EnvLaws.agree`): a model's value
   off the stored names is free;
-* **the base valuation off the stored names** (`baseM`): `Eq` is equality (`eqRel`), every
-  other name is the point.  The rules tier's literal rows (`Rules.NatOpRow`) have no
-  storedness premise, so they need an unstored operation to read as the point, and the ι
-  statement of `ConLeche/IsModel.lean` reads an unstored `Eq` as equality.  `EnvModel.normalize`
-  re-values a model there (`OffBase`), keeping everything else.
+* **the base valuation off the stored names** (`baseM`): every name is the point.  The rules
+  tier's literal rows (`Rules.NatOpRow`) have no storedness premise, so they need an unstored
+  operation to read as the point.  `EnvModel.normalize` re-values a model there (`OffBase`),
+  keeping everything else.
 -/
 
 namespace ConLeche.Model
@@ -132,31 +131,17 @@ theorem EnvLaws.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → Li
 
 /-! ## The base valuation -/
 
-/-- **Equality at the universe `k`**: `@Eq.{k} A a b` is the truth value of `a = b`. -/
-noncomputable def eqRel (k : Nat) : V :=
-  lamV (univ k) fun A => lamV A fun a => lamV A fun b => eqv a b
-
-/-- **The value of a name no constant is stored at**: `Eq` is equality, any other name the
-point. -/
-noncomputable def baseM : Name → List Nat → V := fun n vals =>
-  if n = ConLeche.eqName then eqRel (vals.headD 0) else pt
-
-/-- **An unstored `Eq` reads as equality**: at a type of the universe and two of its members,
-its triple application is the truth value of their equality. -/
-theorem baseM_eq_app {k : Nat} {T L R : V} (hT : T ∈ˢ (univ k : V)) (hL : L ∈ˢ T) (hR : R ∈ˢ T) :
-    app (app (app (baseM ConLeche.eqName [k]) T) L) R = eqv L R := by
-  simp only [baseM, ite_true, List.headD_cons, eqRel]
-  rw [app_lamV hT, app_lamV hL, app_lamV hR]
+/-- **The value of a name no constant is stored at**: the point. -/
+noncomputable def baseM : Name → List Nat → V := fun _ _ => pt
 
 /-- **A model off the stored names is the base valuation.** -/
 @[expose] def OffBase (env : Env) (M : Name → List Nat → V) : Prop :=
   ∀ n, env.find? n = none → M n = baseM n
 
-/-- An unstored name other than `Eq` is the point. -/
+/-- An unstored name is the point. -/
 theorem OffBase.pt {env : Env} {M : Name → List Nat → V} (h : OffBase env M) {n : Name}
-    (hn : env.find? n = none) (hne : n ≠ ConLeche.eqName) (vals : List Nat) :
-    M n vals = pt := by
-  rw [h n hn]; simp [baseM, hne]
+    (hn : env.find? n = none) (vals : List Nat) : M n vals = pt := by
+  rw [h n hn]; rfl
 
 /-- The model re-valued off the stored names. -/
 @[expose] noncomputable def normM (env : Env) (M : Name → List Nat → V) : Name → List Nat → V :=

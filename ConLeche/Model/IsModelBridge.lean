@@ -21,13 +21,10 @@ reads the clauses off the model's laws:
   as it says);
 * a recursor rule holds because its ι equation read off the recursor's type (`iotaEqOf`) is the
   stored one read through its constructor (`iotaEq`) up to the fields' domains (`ruleReadsB`, the
-  checker's rule; `fits_rule_transfer`), where at every fit the two sides are one member of a type
-  (`Model.ruleEq_sides`) and `Eq` reads as equality (`EqReads`): stored, by its law; not stored,
-  by the base valuation off the stored names (`OffBase`, `Model/Install.lean`).
+  checker's rule; `fits_rule_transfer`), whose two sides are one at every fit of its binders
+  (`Model.ruleEq_sides`).
 
-`isModel_of_envModelS_eqReads`: at a model reading `Eq` as equality, the input's records have a
-model; `isModel_of_envModel`: so at a model valued as the base off the stored names
-(`EnvModel.normalize` makes one).
+`isModel_of_envModelS`: at every environment model, the input's records have a model.
 -/
 
 namespace ConLeche
@@ -38,29 +35,6 @@ open ConLeche.SetTheory.Tower (FitsS)
 universe w
 
 variable {V : Type w} [SetTheory V]
-
-/-- **`Eq` reads as equality** in `model`: at a type of a universe and two of its members, the
-triple application of `Eq`'s value at that universe is the truth value of their equality. -/
-@[expose] def EqReads (model : Name → List Nat → V) : Prop :=
-  ∀ (k : Nat) (T L R : V), T ∈ˢ (univ k : V) → L ∈ˢ T → R ∈ˢ T →
-    app (app (app (model eqName [k]) T) L) R = eqv L R
-
-/-- **An environment model valued as the base off the stored names reads `Eq` as equality**: a
-stored `Eq` by its law (`EqLaw`), an unstored one by the base valuation (`eqRel`). -/
-theorem eqReads_of_offBase {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) :
-    EqReads m.M := by
-  intro k T L R hT hL hR
-  cases hfe : env.find? eqName with
-  | none =>
-    rw [hoff eqName hfe]
-    exact baseM_eq_app hT hL hR
-  | some ci =>
-    have hl : ci.toConstantVal.levelParams.length = 1 := by
-      rw [m.laws.basis_pinned.lps_length hfe (by decide)]; decide
-    obtain ⟨p, hp⟩ : ∃ p, ci.toConstantVal.levelParams = [p] := by
-      match h : ci.toConstantVal.levelParams, hl with
-      | [p], _ => exact ⟨p, rfl⟩
-    exact (m.laws.eq_law ci p hfe hp k T L R hT hL hR).1
 
 /-- **A fit of the statement's ι telescope is a fit of the proofs'** (the checker's rule): the
 prefix is shared; the fields' domains are the constructor's up to equivalent levels, or up to
@@ -142,44 +116,39 @@ theorem fits_rule_transfer {env : Env} (m : EnvModel V env)
     exact (WD_congr_ρ hcbB hag).mpr hwdB
   exact fitsS_annEq m _ _ B B concl hfd hwdF hfs
 
-/-- Two `∀`-telescopes over an application are equal only binder by binder, function and
-argument alike. -/
-theorem foldr_forallE_app_inj : ∀ {ds ds' : List Expr} {f a f' a' : Expr},
-    ds.foldr Expr.forallE (Expr.app f a) = ds'.foldr Expr.forallE (Expr.app f' a') →
-    ds = ds' ∧ f = f' ∧ a = a'
-  | [], [], _, _, _, _, h => by
-    simp only [List.foldr_nil, Expr.app.injEq] at h
-    exact ⟨rfl, h⟩
-  | d :: ds, d' :: ds', _, _, _, _, h => by
-    simp only [List.foldr_cons, Expr.forallE.injEq] at h
-    obtain ⟨h1, h2⟩ := h
-    obtain ⟨h3, h4⟩ := foldr_forallE_app_inj h2
-    exact ⟨by rw [h1, h3], h4⟩
-  | [], _ :: _, _, _, _, _, h | _ :: _, [], _, _, _, _, h => by
-    simp at h
+/-- **For all values of the binders, from the fits of their telescope**: `ForallBinders` asks
+`P` at every value list fitting the binders' domains (read as a telescope over any body `B`). -/
+theorem forallBinders_of_fits {M : Name → List Nat → V} {φ : LevelParam → Nat}
+    {P : (BVarIdx → V) → Prop} (B : Expr) :
+    ∀ (ds : List Expr) (ρ : BVarIdx → V),
+      (∀ vs, FitsS (evalTele M φ σ₀ ds.length ρ (ds.foldr .forallE B)) vs → P (pushList vs ρ)) →
+      ForallBinders V M φ ds ρ P
+  | [], _, h => h [] trivial
+  | _ :: ds, ρ, h => fun x hx =>
+    forallBinders_of_fits B ds (push x ρ) fun vs hvs => h (x :: vs) ⟨hx, hvs⟩
 
 /-- **A rule that reads holds**: its ι equation read off the recursor's type is the stored one
 up to the fields' domains, whose fits are the stored one's (`fits_rule_transfer`), where the two
-sides are one member of a type (`Model.ruleEq_sides`); `Eq` reads as equality. -/
-theorem iotaEqOf_holdsE {env : Env} (m : EnvModel V env) (heqR : EqReads m.M)
+sides are one (`Model.ruleEq_sides`). -/
+theorem iotaEqOf_holds {env : Env} (m : EnvModel V env)
     {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hf : env.find? cv.name = some (.recInfo cv mI rP isK rules))
     {i : Nat} {rl : RecRule} (hrl : rules[i]? = some rl)
-    (hread : ruleReadsB env.find? cv mI rP i rl = true) {e' : Expr}
+    (hread : ruleReadsB env.find? cv mI rP i rl = true) {e' : IotaEqn}
     (he' : iotaEqOf cv mI rP i rl = some e') (φ : LevelParam → Nat) :
-    ∃ x, x ∈ˢ Expr.eval m.M φ σ₀ ρ₀ e' := by
+    ForallBinders V m.M φ e'.binders ρ₀ fun ρ =>
+      Expr.eval m.M φ σ₀ ρ e'.lhs = Expr.eval m.M φ σ₀ ρ e'.rhs := by
   have hmem := Env.find?_mem hf
   have hrlm : rl ∈ rules := List.mem_of_getElem? hrl
   obtain ⟨p', cvj, cnP, nF0, T0, p, hp', hfj, hp, hidx, hus, hps, hfd⟩ := ruleReadsB_inv hread
-  obtain ⟨pre, doms, body, u, p'', hfr, hp'', rfl⟩ := iotaEqOf_inv he'
+  obtain ⟨pre, doms, body, p'', hfr, hp'', rfl⟩ := iotaEqOf_inv he'
   rw [hp'] at hp''
   cases hp''
   have heAt := iotaEqAt_of (cvj := cvj) (cnP := cnP) hfr hp
-  obtain ⟨ty, lhs, rhs, he'B, heB⟩ := iotaEqMk_sides cv rP (mI - rP) pre body u rl hidx hus hps
+  obtain ⟨lhs, rhs, he'B, heB⟩ := iotaEqMk_sides cv rP pre rl hidx hus hps
   rw [heB] at heAt
   -- the stored equation
-  have hin : (pre ++ p.fieldDoms).foldr .forallE
-      (.app (.app (.app (.const eqName [u]) ty) lhs) rhs) ∈ ruleEqs env := by
+  have hin : (⟨pre ++ p.fieldDoms, lhs, rhs⟩ : IotaEqn) ∈ ruleEqs env := by
     unfold ruleEqs
     refine List.mem_flatMap.mpr ⟨_, hmem, ?_⟩
     rw [show env.find? (ConstantInfo.recInfo cv mI rP isK rules).name =
@@ -188,44 +157,16 @@ theorem iotaEqOf_holdsE {env : Env} (m : EnvModel V env) (heqR : EqReads m.M)
     unfold iotaEq
     rw [hfj]
     exact heAt
-  obtain ⟨ds', u', ty', lhs', rhs', he1, H⟩ := ruleEq_sides m hin
-  unfold eqApp at he1
-  obtain ⟨rfl, h1, rfl⟩ := foldr_forallE_app_inj he1
-  injection h1 with h2 h3
-  subst h3
-  injection h2 with h4 h5
-  subst h5
-  injection h4 with h6 h7
-  injection h7 with h8
-  subst h8
-  obtain ⟨rest, hpre, -⟩ : ∃ rest, cv.type.stripPis rP = some (pre, rest) ∧ True := by
+  obtain ⟨rest, hpre⟩ : ∃ rest, cv.type.stripPis rP = some (pre, rest) := by
     unfold iotaFrame at hfr
     simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at hfr
-    obtain ⟨⟨pre0, rest⟩, h, _, _, _, _, he⟩ := hfr
+    obtain ⟨⟨pre0, rest⟩, h, _, _, he⟩ := hfr
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, -⟩ := he
-    exact ⟨rest, h, trivial⟩
+    exact ⟨rest, h⟩
   rw [he'B]
-  -- the telescope reads as a true proposition
-  refine ⟨pt, pt_mem_eval_foldr _ fun vs hvf => ?_⟩
-  obtain ⟨hTu, hLT, hRL⟩ := H φ vs (fits_rule_transfer m hfj hpre hp hfd hvf)
-  have hbody : Expr.eval m.M φ σ₀ (pushList vs ρ₀)
-      (.app (.app (.app (.const eqName [u]) ty) lhs) rhs) =
-      eqv (Expr.eval m.M φ σ₀ (pushList vs ρ₀) lhs) (Expr.eval m.M φ σ₀ (pushList vs ρ₀) rhs) := by
-    simp only [eval_app, eval_const, List.map_cons, List.map_nil]
-    exact heqR _ _ _ _ hTu hLT (hRL ▸ hLT)
-  rw [hbody, hRL]
-  exact ⟨IsTy_eqv _ _, pt_mem_eqv_self _⟩
-
-/-- `iotaEqOf_holdsE` at a model valued as the base off the stored names. -/
-theorem iotaEqOf_holds {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
-    {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
-    (hf : env.find? cv.name = some (.recInfo cv mI rP isK rules))
-    {i : Nat} {rl : RecRule} (hrl : rules[i]? = some rl)
-    (hread : ruleReadsB env.find? cv mI rP i rl = true) {e' : Expr}
-    (he' : iotaEqOf cv mI rP i rl = some e') (φ : LevelParam → Nat) :
-    ∃ x, x ∈ˢ Expr.eval m.M φ σ₀ ρ₀ e' :=
-  iotaEqOf_holdsE m (eqReads_of_offBase m hoff) hf hrl hread he' φ
+  exact forallBinders_of_fits (.sort .zero) _ ρ₀ fun vs hvf =>
+    ruleEq_sides m hin φ _ vs (fits_rule_transfer m hfj hpre hp hfd hvf)
 
 /-- **A quotient eliminator's rule reads**: a stored quotient constant is its pin at its own
 names (`basis_pinned`), and so is the stored `Quot.mk`; the pins' rules read
@@ -310,10 +251,10 @@ theorem quot_reads {env : Env} (m : EnvModel V env)
         subst hrl
         exact hr
 
-/-- **The bridge**: at an environment model reading `Eq` as equality, every stored record holds
-(`RecordsStored`): the input has a model. -/
-theorem isModel_of_envModelS_eqReads {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
-    (heqR : EqReads m.M) (hrec : RecordsStored R env) : IsModel V m.M R := by
+/-- **The bridge**: at an environment model, every stored record holds (`RecordsStored`): the
+input has a model. -/
+theorem isModel_of_envModelS {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
+    (hrec : RecordsStored R env) : IsModel V m.M R := by
   intro c hc vals hl
   obtain ⟨ci, hf, ⟨hcv, hdef, hrc, -⟩, hreads⟩ := hrec c hc
   refine ⟨?_, ?_⟩
@@ -339,20 +280,13 @@ theorem isModel_of_envModelS_eqReads {R : ConstantInfo → Prop} {env : Env} (m 
         rw [← iotaEqOf_unfired, show { rl' with fire := .plain } = rl'.unfired from rfl, hu]
         exact he'
       rcases hreads cv mI rP isK rules rfl with hR | ⟨k, cvq, hq⟩
-      · exact iotaEqOf_holdsE m heqR hf hrl' (hR cv mI rP isK' rules' rfl i rl' hrl') he'' φ
-      · exact iotaEqOf_holdsE m heqR hf hrl' (quot_reads m hf hq hrl') he'' φ
+      · exact iotaEqOf_holds m hf hrl' (hR cv mI rP isK' rules' rfl i rl' hrl') he'' φ
+      · exact iotaEqOf_holds m hf hrl' (quot_reads m hf hq hrl') he'' φ
     | _ => trivial
 
-/-- **The bridge**: at an environment model valued as the base off the stored names, every
-stored record holds (`RecordsStored`): the input has a model. -/
-theorem isModel_of_envModel {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
-    (hoff : OffBase env m.M) (hrec : RecordsStored R env) : IsModel V m.M R :=
-  isModel_of_envModelS_eqReads m (eqReads_of_offBase m hoff) hrec
-
-/-- **The bridge**, at any environment model: re-valued off the stored names
-(`EnvModel.normalize`), it is a model of the input. -/
+/-- **The bridge**, existentially: the input has a model. -/
 theorem isModel_of_envModelS' {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
     (hrec : RecordsStored R env) : ∃ model, IsModel V model R :=
-  ⟨_, isModel_of_envModel m.normalize (EnvModel.normalize_offBase m) hrec⟩
+  ⟨_, isModel_of_envModelS m hrec⟩
 
 end ConLeche

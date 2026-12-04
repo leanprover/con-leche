@@ -686,3 +686,29 @@ t = Twin("direct_fix_nat")
 rc = t.rec("Nat'", "Nat'.rec")
 rc["rules"] = rc["rules"][::-1]
 t.write("corner_rec_rules_swapped", "Nat'", drop_defs=True)
+
+# --- mutual_rec_motive_redex (task #644) ----------------------------
+# The mutual block `MutA`/`MutB` with `MutB.rec`'s OWN motive (the one its
+# conclusion applies) at `MutB -> (fun x : Sort (u+1) => x) (Sort u)` —
+# definitionally the generated `MutB -> Sort u`, which the binder-by-binder
+# comparison of the recursor's type allows, but not syntactically a `Sort`.
+# The pre-pass (`classRead`) reads the motive slots off the FIRST recursor's
+# type only, so this one reaches the ι reading rule (`blockReadsOk`), which
+# reads the rules' equations off the recursor's own type: equations between
+# sets, asking nothing of the motive's sort.  Official accepts (its
+# recursors are generated): TARGET 0.
+t = Twin("tower_mutual")
+rc = t.rec("MutB", "MutB.rec")
+assert rc["numParams"] == 0 and rc["numMotives"] == 2
+_top = t.E[rc["type"]]["forallE"]                               # motive_MutA
+_snd = t.E[_top["body"]]["forallE"]                             # motive_MutB
+_dom = t.E[_snd["type"]]["forallE"]                             # `(t : MutB) -> Sort u`
+_lvl = t.E[_dom["body"]]["sort"]
+_succ = max(r["il"] for r in t.recs if "il" in r) + 1           # defined in front of the block
+t.ins.append({"il": _succ, "succ": _lvl})
+_idf = t.ex({"lam": {"binderInfo": "default", "name": t.name("x"),
+                     "type": t.ex({"sort": _succ}), "body": t.ex({"bvar": 0})}})
+_mty = t.ex({"forallE": dict(_dom, body=t.ex({"app": {"fn": _idf, "arg": _dom["body"]}}))})
+rc["type"] = t.ex({"forallE": dict(_top,
+                                   body=t.ex({"forallE": dict(_snd, type=_mty)}))})
+t.write("mutual_rec_motive_redex", "MutB")

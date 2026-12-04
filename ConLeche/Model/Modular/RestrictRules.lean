@@ -171,14 +171,10 @@ theorem recRuleLawS_ag (r : RuleAg env env' R M M' φ n cv rl)
       rw [← htvj]
       exact hF1 fs hfl hsk
     · rw [← htvj] at hfit
-      obtain ⟨h1, h2⟩ := hF2 fs is hfl hil hfit
-        (((iotaIndexPinS_iff hM hbr _ _ _ _ _ _).1).mpr hidx)
-      simp only [ctorApp] at h1 h2 ⊢
+      have h1 := hF2 fs is hfl hil hfit (((iotaIndexPinS_iff hM hbr _ _ _ _ _ _).1).mpr hidx)
+      simp only [ctorApp] at h1 ⊢
       rw [← hMc, ← htv]
-      refine ⟨h1, fun pre idx rest body u h₁ h₂ h₃ => ?_⟩
-      have := h2 pre idx rest body u h₁ h₂ h₃
-      unfold bodyS at this ⊢
-      rwa [eval_congr_M hM _ (constsResolve_piBody _ (hTV us))] at this
+      exact h1
 
 
 end Law

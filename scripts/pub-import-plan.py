@@ -71,6 +71,13 @@ FALLBACK = {
     # lane #8 preservation: ConLeche.Model.Modular.Sees -> ConLeche.Model.Modular.IsModel:
     # Unknown identifier `EnvModel` (`:57`), `OffBase`, `EqReads` (re-exports consumed through it)
     ('ConLeche.Model.Modular.Sees', 'ConLeche.Model.Modular.IsModel'),
+    # task #644: ConLeche.Model.Inductives.GenRuleWire (two imports down) -> GenExtraRows through
+    # GenExtraRowsTU: Unknown identifier `recRuleLevelsS_plain` (`:256`)
+    ('ConLeche.Model.Inductives.GenExtraRowsTU', 'ConLeche.Model.Inductives.GenExtraRows'),
+    # task #644: ConLeche.Verify.Inductives.ClassGenReadFacts's own statements: Unknown
+    # identifier `Expr` (`:28`), `Expr.ErasedEq`, `Level` (re-exported by these two)
+    ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenScope'),
+    ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenSyntax'),
     # ConLeche.Model.Inductives.StoredRecs -> ConLeche.Verify.Inductives.StreamRecsInv: Unknown identifier `ConLeche.streamRecs` (`:618`)
     ('ConLeche.Model.Inductives.StoredRecs', 'ConLeche.Verify.Inductives.StreamRecsInv'),
     # ConLeche.Model.Inductives.GenNodeForest -> ConLeche.Verify.Inductives.PosKeyLeaves: Unknown identifier `ConLeche.NodeLeafOk` (`:81`)
@@ -872,12 +879,11 @@ FALLBACK = {
     # `NodupNames` (EnvBound); the model reads statements, not exposed
     # bodies, and the compiler wants the re-export.
     ('ConLeche.Verify.Cached.PushChain','ConLeche.Verify.EnvBound'),
-    # task #290: every statement of `Verify/Frontend/Local.lean` is over
-    # Naive's `NRes`, `isDigit`, `isWs`; the model calls the edge demotable
-    # (the private `import Scan.Equiv` covers the constants), but a private
-    # import is invisible to a public statement — the build says
-    # `unknown identifier NRes`.
-    ('ConLeche.Verify.Frontend.Local','ConLeche.Frontend.Scan.Naive'),
+    # task #641: `CompareJson`'s exposed definitions name `Cached.sideRecords_idem`
+    # by a namespace-relative identifier the census does not attribute; the model
+    # calls the edge demotable, and demoting it fails the build with
+    # `Unknown identifier Cached.sideRecords_idem` (measured).
+    ('ConLeche.Driver.CompareJson','ConLeche.Verify.Cached.Justify'),
     # task #305 closing: `FixRecRead`'s public signatures resolve
     # `SetTheory`, `ITerm`, `denoteMeta`, `EnvModel` and `openFvars`
     # only through `FixRecReadDefs`'s re-export; the model calls the edge

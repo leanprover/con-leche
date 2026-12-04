@@ -16,8 +16,7 @@ names' assignment of the same values (`Model.eval_instLevels_rename`), and the s
 laws hold in every model agreeing with the environment model on the stored names
 (`eval_congr_M`, the stored terms resolve by `EnvWF`).
 
-`isModel_of_agree`: the bridge (`isModel_of_envModelS_eqReads`) at such a model, where it reads
-`Eq` as equality.
+`isModel_of_agree`: the bridge (`isModel_of_envModelS`) at such a model.
 -/
 
 namespace ConLeche
@@ -61,14 +60,14 @@ theorem modelOf_renamed {env : Env} (m : Model.EnvModel V env)
     | recInfo cv mI rP isK rules => exact absurd rfl (hrec cv mI rP isK rules)
     | _ => trivial
 
-/-- **The bridge at a model agreeing with an environment model on the stored names**, reading
-`Eq` as equality: the input's records hold there. -/
+/-- **The bridge at a model agreeing with an environment model on the stored names**: the
+input's records hold there. -/
 theorem isModel_of_agree {R : ConstantInfo → Prop} {env : Env} (m : Model.EnvModel V env)
-    (hrec : RecordsStored R env) {model : Name → List Nat → V} (hag : AgreeOn env m.M model)
-    (heq : EqReads model) : IsModel V model R :=
-  isModel_of_envModelS_eqReads
+    (hrec : RecordsStored R env) {model : Name → List Nat → V} (hag : AgreeOn env m.M model) :
+    IsModel V model R :=
+  isModel_of_envModelS
     (m.agree hag (m.laws.agree m.wf hag) fun D hD =>
       Model.LfpOk.transport m.wf hag (fun _ _ hf _ => hf) (m.lfp_ok D hD))
-    heq hrec
+    hrec
 
 end ConLeche

@@ -10,11 +10,10 @@ public import ConLeche.Kernel.Inductives.IotaEq
 
 A recursor's rule says how the recursor computes on a constructor: applied to its rule prefix
 (parameters, motives, minor premises), the indices and the constructor applied to its parameters
-and fields, it is the rule's right-hand side applied to the prefix and the fields.  As a
-proposition:
+and fields, it is the rule's right-hand side applied to the prefix and the fields.  As an
+equation under binders:
 
-    ∀ (prefix) (fields), @Eq.{u} (motive idx (C.{us} params fields))
-      (rec prefix idx (C.{us} params fields)) (rhs prefix fields)
+    ∀ (prefix) (fields), rec prefix idx (C.{us} params fields) = rhs prefix fields
 
 Two readings of that equation meet here.
 
@@ -24,12 +23,14 @@ Two readings of that equation meet here.
 * **The proofs'** (`iotaEqAt`): the fields' domains and the indices come from the constructor's
   stored type, instantiated at the rule's levels and parameters (`RecRule.ctorLevels`,
   `RecRule.iotaParams`, which read the firing mode the install computed).  The model the
-  invariant carries satisfies these (`ConLeche.ruleEqs`, `Model.rule_eqs`).
+  invariant satisfies these (`ConLeche.ruleEqs`, `Model.ruleEq_sides`).
 
 **The checker's rule** (`recReadsOk`, run on every recursor an inductive block installs) makes
-them one equation: the minor premise is found and readable, and its parts are the constructor's
-— the indices, the levels and the parameters syntactically, the fields' domains syntactically up
-to equivalent universe levels (`Expr.lvlEq`) and up to Lean's type annotations (`annEq`).
+them one equation: the minor premise is found and readable, and the parts the equation is built
+from (`IotaParts`) are the constructor's — the indices, the levels and the parameters
+syntactically, so both readings have the same two sides; the fields' domains, the binders past
+the shared prefix, syntactically up to equivalent universe levels (`Expr.lvlEq`) and up to
+Lean's type annotations (`annEq`).
 Lean's kernel builds every local of an inductive declaration through `mk_local_decl`
 (`src/kernel/inductive.cpp`), which applies `consume_type_annotations`: `optParam α d`,
 `autoParam α s`, `outParam α`, `semiOutParam α` become `α`, repeatedly, at the head of a
@@ -89,10 +90,10 @@ arguments, or a nested rule's recorded instantiations; the field binders are the
 at those parameters; the indices are the arguments of the constructor type's conclusion behind
 its parameters. -/
 def iotaEqAt (cvj : ConstantVal) (cnP : Nat) (cv : ConstantVal) (mI rP : Nat)
-    (rl : RecRule) : Option Expr := do
-  let (pre, _, body, u) ← iotaFrame cv mI rP
+    (rl : RecRule) : Option IotaEqn := do
+  let (pre, _, _) ← iotaFrame cv mI rP
   let pt ← iotaPartsAt cvj cnP mI rP rl
-  pure (iotaEqMk cv rP (mI - rP) pre body u rl pt)
+  pure (iotaEqMk cv rP pre rl pt)
 
 /-! ## The checker's rule: the two readings are one -/
 

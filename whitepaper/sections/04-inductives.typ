@@ -141,8 +141,9 @@ or $0$ (_small elimination_); the elimination rule below says which.
   What is stored is the record's own recursor, its type and its rules,
   once they agree with the generated ones: the type binder by binder up
   to the major premise, each rule up to definitional equality, at the
-  generated recursor's firing data
-  (#src("ConLeche/Kernel/Inductives/StreamRecs.lean", 187, 193)[the comparison]).
+  generated recursor's firing data, in an environment where the block's
+  recursors have no rules and so do not reduce
+  (#src("ConLeche/Kernel/Inductives/StreamRecs.lean", 192, 198)[the comparison]).
 ]
 
 Here is the recursor of the natural numbers.
@@ -275,7 +276,7 @@ the checker answers each with the level oracle:
 === When a block is accepted
 
 A block #src("whitepaper/Fragment/Decl.lean", 732, 777)[is accepted] when
-(#src("ConLeche/Kernel/Inductives/BlockTail.lean", 161, 171)[as in con-leche]):
+(#src("ConLeche/Kernel/Inductives/BlockTail.lean", 166, 176)[as in con-leche]):
 
 - its names are distinct and fresh;
 - the specification is in scope, positivity included;

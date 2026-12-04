@@ -104,8 +104,12 @@ def checkBlockTables (env : Env) : List ProjTable → m Unit
     checkBlockTables env rest
 
 /-- **The checks after the pass**: the index binders' sorts, the generated recursors (at the
-environment holding the constructors), the stream's recursors against them (at the environment
-holding the generated ones) and the block's projection tables `Q`. -/
+environment holding the constructors), the stream's recursors against them and the block's
+projection tables `Q`.  The stream's recursors are compared at the constructors' environment with
+the generated recursors consed WITHOUT their rules (`consBlockRecsBare`, the environment the
+generated rules are typed at, `classFeR`): no ι step of the block's own recursors, so a stream
+rule that reaches the generated one only by ι (one that applies the recursor to the constructor
+again) does not pass. -/
 def checkBlockTail (ops : CheckerOps m) (block : List ConstantInfo) (q : BlockPass Env)
     (Q : List ProjTable) : m Unit := do
   let p := q.p
@@ -116,7 +120,8 @@ def checkBlockTail (ops : CheckerOps m) (block : List ConstantInfo) (q : BlockPa
   let out ← checkBlockRec ops env₂ p (blockNestedBit p q.kinds) q.params
     q.tbl.toList q.rd q.cls block
   streamKCheck p p.recs out
-  streamRecsCheck ops (mkFEnv (consBlockRecsT p 0 out env₂)) p.recs (p.ruleOut out)
+  streamRecsCheck ops (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx)) env₂))
+    p.recs (p.ruleOut out)
   checkBlockTables env₂ Q
 
 /-! ## The block's check -/

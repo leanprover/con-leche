@@ -165,7 +165,11 @@ theorem parseChunks_single_of_concat {cs : List ByteArray} {b : ByteArray} {r : 
   have hb := parseChunks_ok_parseBytes h
   have hsz := parseChunks_ok_size h
   rw [hc] at hb hsz
-  rw [parseChunks_eq_parseBytes [b] (by simpa [concatBytes, ByteArray.append_empty] using hsz)]
-  simpa [concatBytes, ByteArray.append_empty] using hb
+  have hcat : concatBytes [b] = b := by simp [concatBytes, ByteArray.append_empty]
+  have := parseChunks_toOption_parseBytes [b] (by rw [hcat]; exact hsz)
+  rw [hcat, hb] at this
+  cases hp : parseChunks [b] with
+  | error e => rw [hp] at this; simp [Except.toOption] at this
+  | ok r' => rw [hp] at this; simp [Except.toOption] at this; rw [this]
 
 end ConLeche.Frontend

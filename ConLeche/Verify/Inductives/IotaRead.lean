@@ -177,30 +177,29 @@ namespace ConLeche
 
 /-- **A rule's ι equation through its constructor, taken apart.** -/
 theorem iotaEqAt_inv {cvj : ConstantVal} {cnP : Nat} {cv : ConstantVal} {mI rP : Nat}
-    {rl : RecRule} {e : Expr} (h : iotaEqAt cvj cnP cv mI rP rl = some e) :
-    ∃ (pre idx pd fd : List Expr) (rest body ctorBody concl : Expr) (u : Level),
+    {rl : RecRule} {e : IotaEqn} (h : iotaEqAt cvj cnP cv mI rP rl = some e) :
+    ∃ (pre idx pd fd : List Expr) (rest body ctorBody concl : Expr),
       cv.type.stripPis rP = some (pre, rest) ∧
       rest.stripPis (mI - rP + 1) = some (idx, body) ∧
-      motiveLevel? pre (mI - rP) body = some u ∧
       (cvj.type.instantiateLevelParams cvj.levelParams
         (rl.ctorLevels cvj.levelParams)).stripPis cnP = some (pd, ctorBody) ∧
       (ctorBody.instantiateLift (rl.iotaParams rP cnP).reverse).stripPis rl.nfields
         = some (fd, concl) ∧
       (rl.iotaParams rP cnP).length = cnP ∧ rP ≤ mI ∧
       (concl.getAppArgs.drop cnP).length = mI - rP ∧
-      e = iotaEqMk cv rP (mI - rP) pre body u rl
+      e = iotaEqMk cv rP pre rl
         ⟨fd, concl.getAppArgs.drop cnP, rl.ctorLevels cvj.levelParams, rl.iotaParams rP cnP⟩ := by
   unfold iotaEqAt iotaFrame iotaPartsAt at h
   simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-  obtain ⟨⟨pre, doms, body, u⟩, ⟨⟨pre', rest⟩, hpre, ⟨⟨idx, body'⟩, hbody, ⟨u', hu, he1⟩⟩⟩, h⟩ := h
+  obtain ⟨⟨pre, doms, body⟩, ⟨⟨pre', rest⟩, hpre, ⟨⟨idx, body'⟩, hbody, he1⟩⟩, h⟩ := h
   simp only [Prod.mk.injEq] at he1
-  obtain ⟨rfl, rfl, rfl, rfl⟩ := he1
+  obtain ⟨rfl, rfl, rfl⟩ := he1
   obtain ⟨pt, ⟨⟨pd, ctorBody⟩, hcb, ⟨⟨fd, concl⟩, hfd, ⟨_, hg, hpt⟩⟩⟩, rfl⟩ := h
   simp only [guard] at hg
   split at hg
   · rename_i hg'
     subst hpt
-    exact ⟨_, _, pd, fd, rest, _, ctorBody, concl, _, hpre, hbody, hu, hcb, hfd,
+    exact ⟨_, _, pd, fd, rest, _, ctorBody, concl, hpre, hbody, hcb, hfd,
       hg'.1, hg'.2.1, hg'.2.2, rfl⟩
   · exact nomatch hg
 
@@ -252,21 +251,21 @@ end ConLeche
 namespace ConLeche
 
 /-- **The statement's ι equation, taken apart.** -/
-theorem iotaEqOf_inv {cv : ConstantVal} {mI rP i : Nat} {rl : RecRule} {e : Expr}
+theorem iotaEqOf_inv {cv : ConstantVal} {mI rP i : Nat} {rl : RecRule} {e : IotaEqn}
     (h : iotaEqOf cv mI rP i rl = some e) :
-    ∃ pre doms body u p', iotaFrame cv mI rP = some (pre, doms, body, u) ∧
-      iotaPartsOf cv mI rP i rl = some p' ∧ e = iotaEqMk cv rP (mI - rP) pre body u rl p' := by
+    ∃ pre doms body p', iotaFrame cv mI rP = some (pre, doms, body) ∧
+      iotaPartsOf cv mI rP i rl = some p' ∧ e = iotaEqMk cv rP pre rl p' := by
   unfold iotaEqOf at h
   simp only [bind, Option.bind_eq_some_iff, pure, Option.some.injEq] at h
-  obtain ⟨⟨pre, doms, body, u⟩, hf, p', hp, rfl⟩ := h
-  exact ⟨pre, doms, body, u, p', hf, hp, rfl⟩
+  obtain ⟨⟨pre, doms, body⟩, hf, p', hp, rfl⟩ := h
+  exact ⟨pre, doms, body, p', hf, hp, rfl⟩
 
 /-- **The proofs' ι equation, from its parts.** -/
 theorem iotaEqAt_of {cvj : ConstantVal} {cnP : Nat} {cv : ConstantVal} {mI rP : Nat}
-    {rl : RecRule} {pre doms : List Expr} {body : Expr} {u : Level} {p : IotaParts}
-    (hf : iotaFrame cv mI rP = some (pre, doms, body, u))
+    {rl : RecRule} {pre doms : List Expr} {body : Expr} {p : IotaParts}
+    (hf : iotaFrame cv mI rP = some (pre, doms, body))
     (hp : iotaPartsAt cvj cnP mI rP rl = some p) :
-    iotaEqAt cvj cnP cv mI rP rl = some (iotaEqMk cv rP (mI - rP) pre body u rl p) := by
+    iotaEqAt cvj cnP cv mI rP rl = some (iotaEqMk cv rP pre rl p) := by
   unfold iotaEqAt
   simp only [hf, hp, bind, Option.bind_some, pure]
 
@@ -346,21 +345,19 @@ theorem iotaPartsAt_inv {cvj : ConstantVal} {cnP mI rP : Nat} {rl : RecRule} {p 
     exact ⟨pd, ctorBody, concl, hcb, hfd, hg'.1, hg'.2.1, rfl⟩
   · exact nomatch hg
 
-/-- **The proofs' ι equation, with its sides named**: a telescope over `@Eq.{u} ty lhs rhs`, and
-the statement's, of parts with the same indices, levels and parameters, over the same. -/
-theorem iotaEqMk_sides (cv : ConstantVal) (rP nIdx : Nat) (pre : List Expr) (body : Expr)
-    (u : Level) (rl : RecRule) {p' p : IotaParts} (hi : p'.idx = p.idx) (hu : p'.us = p.us)
-    (hp : p'.params = p.params) :
-    ∃ ty lhs rhs : Expr,
-      iotaEqMk cv rP nIdx pre body u rl p' = (pre ++ p'.fieldDoms).foldr .forallE
-        (.app (.app (.app (.const eqName [u]) ty) lhs) rhs) ∧
-      iotaEqMk cv rP nIdx pre body u rl p = (pre ++ p.fieldDoms).foldr .forallE
-        (.app (.app (.app (.const eqName [u]) ty) lhs) rhs) := by
+/-- **The proofs' ι equation, with its sides named**: the prefix and the fields' domains as
+binders, and the statement's, of parts with the same indices, levels and parameters, with the
+same sides. -/
+theorem iotaEqMk_sides (cv : ConstantVal) (rP : Nat) (pre : List Expr) (rl : RecRule)
+    {p' p : IotaParts} (hi : p'.idx = p.idx) (hu : p'.us = p.us) (hp : p'.params = p.params) :
+    ∃ lhs rhs : Expr,
+      iotaEqMk cv rP pre rl p' = ⟨pre ++ p'.fieldDoms, lhs, rhs⟩ ∧
+      iotaEqMk cv rP pre rl p = ⟨pre ++ p.fieldDoms, lhs, rhs⟩ := by
   obtain ⟨fd', idx', us', ps'⟩ := p'
   obtain ⟨fd, idx, us, ps⟩ := p
   simp only at hi hu hp
   subst hi hu hp
-  exact ⟨_, _, _, rfl, rfl⟩
+  exact ⟨_, _, rfl, rfl⟩
 
 theorem listRel_forall {α β : Type} {r : α → β → Bool} {P : α → Prop} {Q : β → Prop}
     (hPQ : ∀ a b, r a b = true → Q b → P a) :
@@ -389,9 +386,9 @@ theorem quotLift_reads (a b c : Name) {f : Name → Option ConstantInfo}
     | _ => False := by
   simp (config := {decide := true}) [ruleReadsB, ruleAt, hf, iotaPartsOf, iotaPartsAt, iotaFrame,
     iotaPartsRel, quotMkA, quotLiftA, ConstantInfo.atLps, ConstantVal.atLps, RecRuleFire.atLps,
-    RecRule.ctorLevels, RecRule.iotaParams, minorsOf, Expr.piTele, motiveLevel?, listRel, piI, pi,
+    RecRule.ctorLevels, RecRule.iotaParams, minorsOf, Expr.piTele, listRel, piI, pi,
     lm, srt, bv, cnst, ap2, ap3, piA, quotRel, quotLiftF, quotLiftH, u, v, Expr.instantiateLevelParams,
-    Expr.stripPis, Expr.getAppFn, Expr.getAppArgs, Expr.piResult, Expr.liftLooseBVars,
+    Expr.stripPis, Expr.getAppFn, Expr.getAppArgs, Expr.liftLooseBVars,
     Expr.instantiateLift, Expr.dropVars, prop, Level.subst, Level.subst.go,
     uN, vN, BasisDSL.bn, List.range_succ, List.filter_nil, List.range_zero,
     ConstantInfo.toConstantVal, guard, Option.bind]
@@ -405,9 +402,9 @@ theorem quotInd_reads (a c : Name) {f : Name → Option ConstantInfo}
     | _ => False := by
   simp (config := {decide := true}) [ruleReadsB, ruleAt, hf, iotaPartsOf, iotaPartsAt, iotaFrame,
     iotaPartsRel, quotMkA, quotIndA, ConstantInfo.atLps, ConstantVal.atLps, RecRuleFire.atLps,
-    RecRule.ctorLevels, RecRule.iotaParams, minorsOf, Expr.piTele, motiveLevel?, listRel, piI, pi,
+    RecRule.ctorLevels, RecRule.iotaParams, minorsOf, Expr.piTele, listRel, piI, pi,
     lm, srt, bv, cnst, ap2, ap3, piA, quotRel, quotIndMotive, quotIndMk, u, Expr.instantiateLevelParams,
-    Expr.stripPis, Expr.getAppFn, Expr.getAppArgs, Expr.piResult, Expr.liftLooseBVars,
+    Expr.stripPis, Expr.getAppFn, Expr.getAppArgs, Expr.liftLooseBVars,
     Expr.instantiateLift, Expr.dropVars, prop, Level.subst, Level.subst.go,
     uN, BasisDSL.bn, List.range_succ, List.filter_nil, List.range_zero,
     ConstantInfo.toConstantVal, guard, Option.bind]

@@ -2,7 +2,7 @@ module
 
 import ConLeche.Verify.EnvGuards
 public import ConLeche.Kernel.Checker
-public import ConLeche.Verify.NatOpFrag
+import ConLeche.Verify.NatOpFrag
 
 public section
 

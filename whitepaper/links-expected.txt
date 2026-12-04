@@ -32,9 +32,9 @@
     34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
     35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/IsModel.lean#L217-L218
-   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   218      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L227-L228
+   227  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   228      (C : ConstantInfo → Prop) : Prop :=
 
 == ConLeche/MainTheorem.lean#L109-L120
    109  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
@@ -3121,14 +3121,14 @@
     31  anything read here: a wrong reading can only make the generated type
     32  differ from the stream's, i.e. reject.
 
-== ConLeche/Kernel/Inductives/StreamRecs.lean#L187-L193
-   187  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
-   188      List RecShape → List (ConstantVal × TargetMajor × List Expr) → m Unit
-   189    | rc :: rcs, g :: gs => do
-   190      streamRecCheck ops fe rc g
-   191      streamRecsCheck ops fe rcs gs
-   192    | [], [] => pure ()
-   193    | _, _ => throw (.internal "stored recursors: the generated family is not the records'")
+== ConLeche/Kernel/Inductives/StreamRecs.lean#L192-L198
+   192  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
+   193      List RecShape → List (ConstantVal × TargetMajor × List Expr) → m Unit
+   194    | rc :: rcs, g :: gs => do
+   195      streamRecCheck ops fe rc g
+   196      streamRecsCheck ops fe rcs gs
+   197    | [], [] => pure ()
+   198    | _, _ => throw (.internal "stored recursors: the generated family is not the records'")
 
 == whitepaper/Fragment/Decl.lean#L219-L221
    219  /-- The motive's type, under the parameters:
@@ -3313,18 +3313,18 @@
    776    (S.large = true → ¬ S.NeverProp → S.ctors.length ≤ 1) ∧
    777    (∃ T, Infer (S.envCtors env) [] S.recType T)
 
-== ConLeche/Kernel/Inductives/BlockTail.lean#L161-L171
-   161  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
-   162      m Env := do
-   163    unless (p₀.allCtors.map (·.1.name)).Nodup ∧ p₀.memberNames.Nodup do
-   164      throw (.invalid "direct rec: duplicate constructor")
-   165    unless boolTrueName ∉ p₀.memberNames ∧ boolFalseName ∉ p₀.memberNames do
-   166      throw (.invalid "direct rec: a family at a `Bool` constructor's name")
-   167    let ms ← reduceMembers ops env p₀.nP p₀.members
-   168    let q ← checkBlockPass ops env { p₀ with members := ms } (blockIsRec p₀)
-   169    let Q ← unwrapOr (blockTables p₀ p₀.projMembers) (.internal "direct structure: projection bodies")
-   170    checkBlockTail ops block q Q
-   171    pure (env.pushDelta (blockConstants p₀) Q)
+== ConLeche/Kernel/Inductives/BlockTail.lean#L166-L176
+   166  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
+   167      m Env := do
+   168    unless (p₀.allCtors.map (·.1.name)).Nodup ∧ p₀.memberNames.Nodup do
+   169      throw (.invalid "direct rec: duplicate constructor")
+   170    unless boolTrueName ∉ p₀.memberNames ∧ boolFalseName ∉ p₀.memberNames do
+   171      throw (.invalid "direct rec: a family at a `Bool` constructor's name")
+   172    let ms ← reduceMembers ops env p₀.nP p₀.members
+   173    let q ← checkBlockPass ops env { p₀ with members := ms } (blockIsRec p₀)
+   174    let Q ← unwrapOr (blockTables p₀ p₀.projMembers) (.internal "direct structure: projection bodies")
+   175    checkBlockTail ops block q Q
+   176    pure (env.pushDelta (blockConstants p₀) Q)
 
 == whitepaper/Fragment/Decl.lean#L308-L313
    308  /-- **A rule's type**: `∀ params motive minors fields, motive idx (C params fields)`
@@ -7643,16 +7643,16 @@
     48      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
     49        InferClaim env m.M φ :=
 
-== ConLeche/IsModel.lean#L217-L218
-   217  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   218      (C : ConstantInfo → Prop) : Prop :=
+== ConLeche/IsModel.lean#L227-L228
+   227  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   228      (C : ConstantInfo → Prop) : Prop :=
 
 == ConLeche/IsModel.lean#L130-L131
    130  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
    131      (BVarIdx → V) → Expr → V
 
-== ConLeche/Kernel/Inductives/IotaEq.lean#L119
-   119  def iotaEqOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option Expr := do
+== ConLeche/Kernel/Inductives/IotaEq.lean#L108
+   108  def iotaEqOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option IotaEqn := do
 
 == ConLeche/Model/Env/EnvModel.lean#L68-L87
     68  structure EnvModel (env : Env) where
@@ -7676,12 +7676,9 @@
     86        M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
     87          WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
 
-== ConLeche/Model/IsModelBridge.lean#L346-L350
-   346  /-- **The bridge**: at an environment model valued as the base off the stored names, every
-   347  stored record holds (`RecordsStored`): the input has a model. -/
-   348  theorem isModel_of_envModel {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
-   349      (hoff : OffBase env m.M) (hrec : RecordsStored R env) : IsModel V m.M R :=
-   350    isModel_of_envModelS_eqReads m (eqReads_of_offBase m hoff) hrec
+== ConLeche/Model/IsModelBridge.lean#L256-L257
+   256  theorem isModel_of_envModelS {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)
+   257      (hrec : RecordsStored R env) : IsModel V m.M R := by
 
 == ConLeche/Cached/CoreC.lean#L8-L11
      8  # The cached checker core
@@ -7728,14 +7725,14 @@
    278  theorem modular : ∀ k, (∀ i < k, dev.Valid i) →
    279      ∃ m : (i : Nat) → i < k → S.Mod (dev.own i), dev.Compatible k m
 
-== ConLeche/Model/Modular/IsModel.lean#L67-L73
-    67  theorem modular_isModel (V : Type w) [SetTheory V]
-    68      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    69      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    70      ∃ model : Nat → Name → List Nat → V,
-    71        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    72        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    73          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L65-L71
+    65  theorem modular_isModel (V : Type w) [SetTheory V]
+    66      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    67      (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    68      ∃ model : Nat → Name → List Nat → V,
+    69        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    70        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    71          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
 == ConLeche/Verify/Driver/Routes.lean#L346-L347
    346  theorem localOk (j : Nat) : LocalOk pins R.dev j :=

@@ -55,13 +55,12 @@ open ConLeche
   == "accept"
 -- a stream rule recursing on a CLOSED major (`U.rec motive h U.u`):
 -- the install compares the stream's rule with the generated one at the
--- generated install (`streamRecsCheck`,
--- `ConLeche/Kernel/Inductives/StreamRecs.lean`), where it ι-reduces to
--- `h`: definitionally the generated rule, so the block is ACCEPTED with
--- the stream's rule installed (official, comparing syntactically,
--- rejects)
+-- generated recursors WITHOUT their rules (`streamRecsCheck`,
+-- `ConLeche/Kernel/Inductives/StreamRecs.lean`), where no ι step turns
+-- it into `h`: REJECTED, as official (comparing syntactically) does.
+-- Installed, the rule would unfold `U.rec motive h U.u` to itself.
 #guard run (lam (pi cU (.sort (.param (nm "v")))) (lam (.app (.bvar 0) cUu)
     (.app (.app (.app cRec (.bvar 1)) (.bvar 0)) cUu)))
-  == "accept"
+  == "reject"
 
 end ConLecheTests.RecCheck
