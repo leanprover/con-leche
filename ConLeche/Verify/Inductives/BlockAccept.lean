@@ -248,10 +248,10 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
     rw [hbm]; exact (List.getElem?_eq_some_iff.mp hct).1
   have hbc : blkCtor v.p₁ i j = ct := by
     unfold blkCtor; rw [hbm, List.getD_eq_getElem?_getD, hct]; rfl
-  obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, -⟩, ⟨ty, u, hinf, hsort⟩, -⟩ :=
+  obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, -⟩, ⟨ty, u, hinf, hsort⟩, -, ⟨xq, sorts, hxq, hFS⟩, -⟩ :=
     hall i hi j hj
   have hhi := Model.rootCtx_hiAt v.p₁ v.env₁
-  rw [hhi] at htele htyN hinf hsort
+  rw [hhi] at htele htyN hinf hsort hxq hFS
   have hx₁ : Verify.EnvExt v.env₁ v.env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS₁⟩
   have hwr : ∀ d e w, (pureOps .verified).whnf v.env₁ d e = .ok w →
       e.constsResolve v.env₁ = true → w.constsResolve v.env₁ = true :=
@@ -282,7 +282,14 @@ theorem RunView.walked (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
   have hcres := Model.rootCrest_res (by omega) hTres hCres hro hho hcr
   refine ⟨nds, cur, ⟨hho, hbc ▸ hcr,
     ⟨ty, u, Rules.inferTypeCore_bridge hinf, Rules.whnf_bridge (ensureSortCore_inv hsort)⟩,
-    hbc ▸ hW.1, hW.2 hcres⟩, fun t x hmt hx => ?_⟩
+    hbc ▸ hW.1, hW.2 hcres, ?_⟩, fun t x hmt hx => ?_⟩
+  · -- the walked fields' sorts
+    rw [← hbc, ← htyN]
+    refine ⟨xq.1, xq.2, hxq, fun l hl => ?_⟩
+    obtain ⟨-, hall'⟩ := hFS
+    obtain ⟨fv, ty', u', hfv, -, hinf', hsort', hle, -⟩ := hall' l hl
+    exact ⟨fv, ty', u', hfv, Rules.inferTypeCore_bridge hinf',
+      Rules.whnf_bridge (ensureSortCore_inv hsort'), fun h => hle (by simpa using h)⟩
   -- the class's walked telescope
   have hmt' : (R.stage.Ms.getD t default).member = some i := hmt
   obtain ⟨ms', hms', hcls, -⟩ := genRun_memberMajor R hg t i hmt'

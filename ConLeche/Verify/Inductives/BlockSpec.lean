@@ -173,7 +173,7 @@ structure StreamRecOk (env : Env) (rc : RecShape) (o : ConstantVal × TargetMajo
 member holes and the constructor's crest exist (its type, the parameters at the canonical
 variables, every member application at its hole: `Model.rootCrest`); the crest is a type at the
 holes' depth; its `ct.2` fields walk to `nds` with rest `cur` (`WalkTele`), the outputs
-resolving. -/
+resolving; the walked fields are types (`sorts`). -/
 structure CtorWalk (env₁ : Env) (p : BlockShape) (i j : Nat) (ct : ConstantVal × Nat)
     (nds : List Expr) (cur : Expr) : Prop where
   holes : nestHoles (Model.rootCtx p env₁) = some (Model.rootHoles p env₁)
@@ -183,6 +183,15 @@ structure CtorWalk (env₁ : Env) (p : BlockShape) (i j : Nat) (ct : ConstantVal
     Rules.Red env₁ (p.nP + p.k) ty (.sort u)
   walk : WalkTele env₁ (p.nP + p.k) ct.2 (Model.rootCrest p env₁ i j) nds cur
   resolves : ∀ nd ∈ nds, nd.constsResolve env₁ = true
+  /-- the walked telescope's fields, opened at their walked domains, are types (the typing
+  lemma's input, `checkAbsCtorSorts`): each domain infers to a type reducing to a sort, below the
+  block's universe when the block is not a proposition -/
+  sorts : ∃ fvs rest, openPisAtFvars ct.2 (closeTelescope nds (p.nP + p.k) cur) (p.nP + p.k) =
+      some (fvs, rest) ∧
+    ∀ i, i < ct.2 → ∃ fv ty u, fvs[i]? = some fv ∧
+      Rules.Infer env₁ .full (p.nP + p.k + i) fv.fvarTypeD ty ∧
+      Rules.Red env₁ (p.nP + p.k + i) ty (.sort u) ∧
+      ((Level.isEquiv p.resSort .zero == some true) = false → Level.leq u p.resSort = some true)
 
 /-- **What the run establishes about an accepted block**, stated once (see the module
 docstring; DESIGN task #646 lists the fields still to come). -/
