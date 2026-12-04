@@ -98,7 +98,9 @@ end Spec
 
 /-- **The annotated arm's field transfer** (a typing fact in `M'`, hypothesis for now): where a
 plain rule's stream field domains are the constructor's up to consumed annotations, a fit of
-the constructor's at a prefix spine is a fit of the stream's. -/
+the constructor's at a spine fitting the recursor's rule prefix is a fit of the stream's.  The
+prefix premise is needed: an `optParam α d` domain reads as `α` only where `α` has a member
+(`d`'s, by typing); over a junk spine with `α` empty it is the point. -/
 @[expose] def AnnFit (M' : Name → List Nat → V) (f : Name → Option ConstantInfo)
     (recs : List ConLeche.RecShape) : Prop :=
   ∀ rc ∈ recs, ∀ (i : Nat) (rl : ConLeche.RecRule) (p' : ConLeche.IotaParts)
@@ -108,6 +110,7 @@ the constructor's at a prefix spine is a fit of the stream's. -/
     ConLeche.iotaPartsAt cvj cnP rc.mI rc.rP { rl with fire := .plain } = some p →
     ConLeche.listRel (ConLeche.annEq f) p'.fieldDoms p.fieldDoms = true →
     ∀ (φ : Name → Nat) (xs : List V) (b b' : Expr) (vs : List V),
+      FitsS (evalTele M' φ σ₀ rc.rP ρ₀ rc.cvR.type) xs →
       FitsS (evalTele M' φ σ₀ p.fieldDoms.length (pushList xs ρ₀) (p.fieldDoms.foldr .forallE b)) vs →
       FitsS (evalTele M' φ σ₀ p'.fieldDoms.length (pushList xs ρ₀) (p'.fieldDoms.foldr .forallE b')) vs
 
@@ -270,7 +273,7 @@ theorem _root_.ConLeche.SpecWF.iotaRun {env : Env} {s : ConLeche.BlockSpec} (W :
     intro b b' vs h
     rcases harm with hl | ⟨-, -, ha⟩
     · exact fitsS_lvlEq_rev _ _ b' b hl h
-    · exact hann rc hrcm j rl p' ctor.1 s.p.nP p hrl hp' hp ha _ xs b b' vs h
+    · exact hann rc hrcm j rl p' ctor.1 s.p.nP p hrl hp' hp ha _ xs b b' vs hx h
   have hxT : x ∈ s.g.ctors.getD t [] := List.mem_of_getElem? hxget
   obtain ⟨-, fvs, res, -, -, -, -, hop, -⟩ := classGenRule_spec hrule
   have hres : ctorRes s.g x = res := by unfold ctorRes; rw [hop]; rfl

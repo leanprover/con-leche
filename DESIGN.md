@@ -129625,3 +129625,39 @@ round 11 is right but has a strict order, and `res_mem` needs a second model.
   rules tier and its soundness), then `ix_mem`, then `res_mem`, then `AnnFit` (restatement
   first, a green commit on its own).  `plain_iso_run` keeps `hWT`, and `BlockModel` keeps
   `annFit`, until those parts land.
+
+### Task #646, round 17 (2026-12-04): the point split evaluated; `AnnFit` restated
+
+**The ruling's split, evaluated (before any proof).**  The proposal: prove "the indices fit /
+the annotated domains agree" under a non-point hypothesis from what we have (`WellDenoted`, the
+constructors' membership in their carriers, the eval laws), and dispose of the degenerate case
+(an empty parameter or field domain, or a point value) by a short separate argument, as
+`DefEqSem`/`RedSem` are proved away from the point and their consumers handle it.
+* The main case is cheap.  At a fitting prefix of the result indices, `WellDenoted` of the
+  constructor's conclusion gives `AppliesTo (former ps i₁…iₖ) iₖ₊₁`; where the partial
+  application is a graph its domain holds `iₖ₊₁`; and `app pt _ = pt`, `app graph a = empty` off
+  the domain, so a carrier that is not the point (the constructor's value lies in it) forces
+  every partial application to be a graph.  About 0.15 k.
+* The degenerate case is not short, and the consumer cannot absorb it.  It is: under a fitting
+  prefix the next index domain `Dₖ₊₁` is empty (or the family is constantly `True` below the
+  prefix), so the partial application is `pt` in EVERY model, `AppliesTo` holds trivially and
+  `ptTag ∈ pt`.  Nothing semantic separates a junk index there: refuting it needs `⟦iₖ₊₁⟧ ∈
+  Dₖ₊₁`, i.e. the soundness of the index term's own typing (`InferSemFull`), reached only by
+  inverting the conclusion's application spine.  The consumer (`Core.iso`, `Pres.elimAt`) cannot
+  skip such shapes either: a recursive position at a junk index lies inside a constructor that
+  lands in a fitting fibre, and `Pres.elimAt` must type its `ih` at the motive (`ix_mem`);
+  dropping the shape from the signature (`S' := S ∧ fits`) breaks `Alg.ind` (the carrier keeps
+  the constructor's values).  The same holds for `AnnFit`: at `optParam α d` with `α` empty the
+  constructor's domain is `pt` and the stream's `∅`, constructor values at `ptTag` exist in
+  fitting fibres and need their ι equation; only `⟦d⟧ ∈ ⟦α⟧` (typing of `d`) excludes `α = ∅`.
+* Comparison: split = 0.15 k main case + the full Infer inversion for the degenerate case (the
+  shared lemmas are the bulk) ≈ the Infer route + 0.15 k, with two arguments instead of one.
+  **Chosen: the Infer-inversion route, uniformly** (no non-point hypothesis anywhere; the
+  inversion gives the fit directly).  The `AppliesTo`/graph argument stays useful as a lemma
+  only if a proof below needs it.
+
+**Landed.**
+* Commit "AnnFit restated": `AnnFit` takes the premise that the spine `xs` fits the recursor's
+  rule prefix (`evalTele M' φ σ₀ rc.rP ρ₀ rc.cvR.type`); its consumer `SpecWF.iotaRun` already
+  has it (`hx`).  The proof converts it to the constructor's parameter fit (`htele`, the
+  generated prefix, `ctorParsFit`).
