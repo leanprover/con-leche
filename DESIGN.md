@@ -129090,3 +129090,116 @@ not the run: it stays).  The auxiliary recursors' name check: untouched (pending
 result indices free of recursive fields; optParam defaults in their types), which discharges
 `TypingSide`/`SigTyping`/`AnnFit` in `SpecWF.plain_iso_run`; (c) the nested phase (signature
 over members + reached classes).
+
+### Task #646, round 9 (2026-12-04): the walked telescope on the spec; `Walked`/`WalkedN` off the run
+
+**The declarative walked relation (handover item (a)).**  `Verify/Inductives/WalkTele.lean`,
+over the rules tier:
+```
+inductive WalkDom (env : Env) : Nat → Expr → Expr → Prop where
+  | red {d : Nat} {e w : Expr} : Rules.Red env d e w → WalkDom env d e w
+  | pi {d : Nat} {e a b nb : Expr} : Rules.Red env d e (.forallE a b) →
+      WalkDom env (d + 1) (b.instantiate1 (.fvar d a)) nb →
+      WalkDom env d e (.forallE a (nb.abstract1 d))
+inductive WalkTele (env : Env) : Nat → Nat → Expr → List Expr → Expr → Prop where
+  | nil {d : Nat} {cur : Expr} : WalkTele env d 0 cur [] cur
+  | cons {d n : Nat} {a b nd res : Expr} {nds : List Expr} :
+      WalkDom env d a nd → WalkTele env (d + 1) n (b.instantiate1 (.fvar d a)) nds res →
+      WalkTele env d (n + 1) (.forallE a b) (nd :: nds) res
+```
+Every `PosD` field rule's output is a reduct of its input or (the `pi` rule) a reduct's Π
+with a walked body, so `posD_walk` (one induction, `whnf_bridge` per step) holds for the whole
+derivation, nested blocks included: no plainness premise.  The relation lives in the HOLE
+world (the crest, member applications at their holes), not at the declared type: relating the
+declared type itself would need a substitution lemma for `Rules.Red`/`DefEq` (holes ↦ member
+applications, field variables shifted by `k`), which does not exist.  The declared type is
+tied to the crest syntactically (`walkCrest_canon`, `ctorTy_crest`), as before.
+
+**`BlockSpec.lean`** (`SpecWF` field and its record):
+```
+structure CtorWalk (env₁ : Env) (p : BlockShape) (i j : Nat) (ct : ConstantVal × Nat)
+    (nds : List Expr) (cur : Expr) : Prop where
+  holes : nestHoles (Model.rootCtx p env₁) = some (Model.rootHoles p env₁)
+  crest : nestCrest p.memberNames (p.lps.map .param) (Model.rootFvs p) (Model.rootHoles p env₁)
+    ct.1.type = some (Model.rootCrest p env₁ i j)
+  isType : ∃ ty u, Rules.Infer env₁ .full (p.nP + p.k) (Model.rootCrest p env₁ i j) ty ∧
+    Rules.Red env₁ (p.nP + p.k) ty (.sort u)
+  walk : WalkTele env₁ (p.nP + p.k) ct.2 (Model.rootCrest p env₁ i j) nds cur
+  resolves : ∀ nd ∈ nds, nd.constsResolve env₁ = true
+  sorts : ∃ fvs rest, openPisAtFvars ct.2 (closeTelescope nds (p.nP + p.k) cur) (p.nP + p.k) =
+      some (fvs, rest) ∧
+    ∀ i, i < ct.2 → ∃ fv ty u, fvs[i]? = some fv ∧
+      Rules.Infer env₁ .full (p.nP + p.k + i) fv.fvarTypeD ty ∧
+      Rules.Red env₁ (p.nP + p.k + i) ty (.sort u) ∧
+      ((Level.isEquiv p.resSort .zero == some true) = false → Level.leq u p.resSort = some true)
+
+  walked : ∀ (i j : Nat) (ms : MemberShape) (ct : ConstantVal × Nat),
+    s.p.members[i]? = some ms → ms.ctors[j]? = some ct →
+    ∃ nds cur, CtorWalk (s.env₁ env) s.p i j ct nds cur ∧
+      ∀ t x, (s.g.cls.getD t default).member = some i → (s.g.ctors.getD t [])[j]? = some x →
+        x.tyN = (closeTelescope nds (s.p.nP + s.p.k) cur).replaceFVars
+          (nestHoleImg (Model.rootCtx s.p (s.env₁ env)) [])
+```
+Proved by `RunView.walked` (`BlockAccept.lean`) from `checkBlockPositivity_derivS` (crest,
+`MemberCtorD`, the crest's `inferType`/`ensureSort`, `FieldSorts`), `posD_walk`, the bridges,
+`rootCrest_res` and `RunView.tyN_root`, which now takes any `R : v.GenRun` (its `ctx`/`st`/
+`hst`), with `R.ctx = rootCtx v.p₁ v.env₁` from `blockNestCtx_inv`.  `sorts` is the typing
+lemma's input (`checkAbsCtorSorts`), consumed by nothing yet.
+
+**Model reading.**  `Model/Inductives/WalkTeleSem.lean`: `WalkDom.out` (a walked domain is
+framed and reads as its input at frames where the input is a placed graded type) and
+`WalkTele.out` (the `outTele_flat` form: the `i`-th output framed at its level, reading as the
+`i`-th opened domain under the first `i` fields).  `red_stepS` split off `whnf_stepS`
+(`PosDerivAcc`; `whnf_stepS` is now `red_stepS` at `whnf_bridge`).
+
+**`Unique/Walked`, `Unique/WalkedN` on `W : SpecWF env s`.**  New/restated: `SpecWF.canonParams`
+(`rootFvs s.p = s.g.params`, member 0 opened), `SpecWF.walkOut` (replaces `rootOut_at`: the
+crest's frame by `crest_frameDomAt`, now taking `ConstOk env ms.cvT` and the rules-tier crest
+typing; `WalkTele.out`; `chainS_blockFrame`), `SpecWF.ftOf_teleEq`, `SpecWF.ftOf_walked`,
+`SpecWF.replVal_holes`, `SpecWF.ftOf_fnOf`, `SpecWF.hsOf_mem`, `SpecWF.ftOf_fnOf_run`.  No
+`AgreeOff`: the declared side passes from `M'` to `mF` by `AgreeOn (s.env₁ env)` (the canonical
+crest resolves there), and `crest_teleEq_openDom` (one model) is split off
+`fields_teleEq_openDom` (`BlockCtors`).  Deleted: `rootOut_at`, `RunView.ftOf_teleEq`,
+`ftOf_walked`, `replVal_holes`, `ftOf_fnOf`, `hsOf_mem`, `ftOf_fnOf_run`.  `BlockData.ofRun
+m.M s.p []` (the index sorts are irrelevant to `params`/`holeTy`).  No `Unique` module reads a
+stage run any more: `RunView`/`GenStageRun` appear only in `Verify/Inductives/*`
+(`BlockAccept`, `RootTyN`, `BlockRunView`).  `RootTyN` stays as the acceptance proof's lemma
+(its module docstring updated); it is no longer imported by `Unique`.
+
+**Moves (syntactic, needed by the acceptance proof).**  `Model/Inductives/BlockAccSyn.lean` →
+`Verify/Inductives/BlockAccSyn.lean` (whole file, names kept), `RootRun` (from `BlockAcc`) and
+`rootRunS_of` (from `BlockCtorsStage`) into it; the crest-resolution lemmas
+(`constsResolve_instPisWith`, `constsResolve_replaceApps`, `nestCanonCrest_constsResolve`,
+`constsResolve_getAppArgs`, `piBody_constsResolve` from `Model/Env/CanonCrest`;
+`constsResolve_replaceFVars`, `openPis_fvs_res`, `rootCrest_res` from `GenWalkSynRun`) into
+`Verify/Inductives/CrestRes.lean`.  Importers updated; the pub-import census then read 19 edges
+as demotable, of which 2 were (`WalkTeleSem → PosDerivAcc`, `BlockAccSyn → DirectInv`); the
+other 17 are census misses, each measured and recorded in `scripts/pub-import-plan.py`'s
+fallback list.
+
+**Gates** at this record: `lake build`/`lake test` warning-free; layering, shake, plain-reach,
+binary-link, trust-surface 0.
+
+**SpecTyping (handover item (b)): not started beyond its input.**  What it needs, as found:
+`TypingSide.ordDom`/`ihIs`/`res` and `SigTyping` ask that the walked ordinary domains and the
+result/callee indices do not depend on the recursive fields' values.  Syntactically, `nestOcc`
+covers holes and members only (the walked ordinary domain is hole-free, `PosD.const`), not the
+earlier field variables, so the independence is the typing lemma (DESIGN #643 round "Stopped
+before the first milestone"): in the hole world (`CtorWalk.sorts`: every walked domain is
+`Rules.Infer`-typed with the field variables annotated by their WALKED domains, recursive ones
+hole-headed), a term whose inferred type is hole-free cannot use a variable of hole-headed type
+except under a function whose domain is defeq to a hole-headed type, which a hole-free term's
+type is not (`defeq_sound` at two valuations of the holes, `Type` case only; the `Prop` case is
+already handled by the point fill, Finding 4).  Plan: (1) `CleanInfer`: induction on
+`Rules.Infer` — a term not mentioning the recursive variables has a type not mentioning them;
+(2) the separation lemma (hole-free vs hole-headed not `DefEq`, by `defeq_sound` at an enlarged
+hole valuation, needs `w > 0`); (3) assemble per ordinary domain/result index from `sorts`, the
+walk's `Red` steps (the domain read at its walked form) and `ftOf_fnOf`; (4) discharge
+`TypingSide`, `SigTyping`; `AnnFit` separately (its domain well-denotedness reads `ConstOk` of
+the stream records, a smaller piece).  Estimate unchanged: 1–2 k (step (1) is the bulk: every
+`Infer` rule, ≈ 0.6–1 k).
+
+**Updated estimates.**  Nested phase (signature over members + reached classes, coverage of
+auxiliary classes, the walk's container rules already in `WalkTele` as reducts): 2–3.5 k.
+Fold walk (capstone threading, `FoldInv` with the pre-block model and the spec per block):
+0.5–1.5 k.  Capstone statement and docs: 0.3–0.6 k.
