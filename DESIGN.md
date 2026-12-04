@@ -129023,3 +129023,70 @@ build`/`lake test` warning-free; layering, shake, plain-reach, binary-link, trus
   relation (phase 4 item).
 Then item 4 (`R : GenStageRun` → `s : BlockSpec` + `SpecWF`, `RootTyN` on `s`) and item 5
 (`SpecTyping`).
+
+### Task #646, round 8 (2026-12-04): Unique/ on the spec — no stage run left outside the root walk
+
+**New `SpecWF` fields** (`Verify/Inductives/BlockSpec.lean`; proved in `RunView.specWF`):
+```
+  opM : ∀ ms ∈ s.p.members, natOpName ms.cvT.name = false
+  opC : ∀ c ∈ s.p.allCtors, natOpName c.1.name = false
+  declared : ∀ ms ∈ s.p.members, ms.declared.name = ms.cvT.name ∧
+    ms.declared.levelParams = ms.cvT.levelParams ∧ ConstOk env ms.declared ∧
+    Rules.DefEq env 0 ms.declared.type ms.cvT.type
+  formerPars : ∀ (j : Nat) (ms : MemberShape), s.p.members[j + 1]? = some ms →
+    ParsDefEq env s.p.nP ms.cvT.type (s.p.members.getD 0 default).cvT.type
+  ctorPars : ∀ ms ∈ s.p.members, ∀ ct ∈ ms.ctors,
+    ParsDefEq (s.env₁ env) s.p.nP ct.1.type ms.cvT.type
+  params : ∃ rest, openPisAtFvars s.p.nP (s.p.members.getD 0 default).cvT.type 0 =
+    some (s.g.params, rest)
+  recLps : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = ConLeche.recLps s.p
+```
+`ParsDefEq env n A B` (new definition): both opened `n` binders deep, the `i`-th domains
+`Rules.DefEq` at depth `i`; its Model reading `ParsDefEq.fitsS` (`StoredRecs`: the first `k ≤ n`
+binders have the same fits).  `BlockSpec.Of s p₀` (new structure: `nP`, `declared`,
+`allCtors`, `recs` are the recognised block's) replaces `accept`/`acceptDecl`'s three
+equations (`RunView.specOf`).  `EnvWF.cons_of_mem` (a stored non-definition, non-recursor
+constant keeps any well-formed environment its type resolves at well formed) replaces the
+per-step `EnvWF` premises of the cons lemmas.  `blockFormer_agree` moved
+`Model/Inductives/BlockFormers` → `Verify/Inductives/BlockRunView` (the acceptance proof reads it);
+`mem_members_ix`, `mem_ctors_ix`, `mem_allCtors_ix` added to `BlockIx`.
+
+**Item 1 (run reads).**  `Unique/Extend.lean` is over the spec: `SpecWF.formersModel` (was
+`blockFormers_ofM`: `consBlockInds_leaves` directly, its premises from `declared`, `opM`,
+`unresM`, `nodup`, `wf₁`), `SpecWF.ctorsModel` (was `blockCtors_leaves`), `SpecWF.formerFind`,
+`formerSem` (the declared type's value is the checked one's; the checked one's the function space
+into the block's universe), `formerParsFit`, `ctorParsFit` (replace `blockFormers_parsFit`,
+`ctorPars_of_run` in `Unique`; those stay for the install).  `RunView.reads` → `SpecWF.readsM`;
+`RunView.inputs` → `SpecWF.inputs (h) (hO : s.Of p₀) (hdp)`.  `Ctor`, `PlainRun`,
+`RunSide.params_side`, `ElimRun`, `Input` read no run.
+
+**Item 2 (`R` → `s`).**  Every `RunView` lemma of `IotaRun`, `LayoutRun`, `ElimRun`, `RunSide`,
+`RunSig`, `Ctor`, `PlainRun`, `Plain` is now `SpecWF.<name> (W : SpecWF env s)` over `s.g`,
+`s.p`, `s.out`, `s.recCls`, `s.cvGs` (32 lemmas; `memberCls` → `SpecWF.memberClsAt`, the field
+name being taken; `stageCls`/`plainMember` → `BlockSpec.*`; the `genScoped`/`rhsClosed`
+wrappers deleted, the fields serve).  The declaration step enters as `(hO : s.Of p₀) (hdp :
+readBlock nPd block = .ok p₀) (Q : List ProjTable) (hreads : blockReadsOk (s.installed env
+Q).find? p₀ = .ok ())`; `BlockModel s block Q m M'` (was over `v`; `annFit` at
+`(s.installed env Q).find?`).  The top theorems: `SpecWF.elimAt`, `plain_iso`, `plain_iso_at`,
+`plain_iso_read`, `plain_iso_run` — no `RunView`, no `GenStageRun`, no `hSF`.
+
+**Left on the run (phase 4, the root walk).**  `Walked.lean`/`WalkedN.lean` keep `v`/`R`:
+`v.hInd`, `v.hAt`, `v.hCtors`, `v.hPos`, `v.hctx` (the walk context `v.ctx`, its holes and
+`hiAt`), `blockFormer_run`/`_facts`/`_sem`, `checkConstantVal_inv`, `RootTyN`.  They call the spec
+lemmas at `v.specWF (v.genRunAt hSF R) hSF` and normalise with `RunView.specAt_eq` (new, `rfl`).
+Their leaf `RunView.ftOf_fnOf_run` (declared = walked) is consumed by nothing yet: it is the
+typing lemma's input.  `Input.readBlock_records` reads `readBlock_inv` (the recognised block,
+not the run: it stays).  The auxiliary recursors' name check: untouched (pending ruling).
+
+**Gates.**  pub-import census miss recorded in `scripts/pub-import-plan.py`'s fallback list:
+`BlockSpec → GenRecCons` (`recLps` in the `SpecWF.recLps` field).  At baca11347: `lake build`/
+`lake test` warning-free; layering, shake, plain-reach, binary-link, trust-surface 0; full
+`tests/arena.sh` exit 0 (e2e 664/664, trusted and --jobs sweeps as expected).
+
+**Commits.**  2d7ad89e5 (spec fields, item 1), baca11347 (item 2), and this record.
+
+**Handover.**  Item 3 (`SpecTyping`) not started.  Next: (a) the declarative `tyN` relation
+(phase 4) to move `Walked`/`WalkedN` onto `W`; (b) `SpecTyping` (ordinary field domains and
+result indices free of recursive fields; optParam defaults in their types), which discharges
+`TypingSide`/`SigTyping`/`AnnFit` in `SpecWF.plain_iso_run`; (c) the nested phase (signature
+over members + reached classes).
