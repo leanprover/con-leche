@@ -902,6 +902,9 @@ theorem loadAt_imports {i : Nat} {m : Name} {f : ModFiles} {l : Loaded}
   split at h
   rotate_left
   · cases h
+  split at h
+  rotate_left
+  · cases h
   obtain ⟨sk, hsk, h⟩ := bind_some_left h
   obtain ⟨skels, -, h⟩ := bind_some_left h
   obtain ⟨outs, -, h⟩ := bind_some_left h

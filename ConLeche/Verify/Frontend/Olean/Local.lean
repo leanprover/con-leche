@@ -384,10 +384,11 @@ theorem decodeModuleSpec_safe {f : ModFiles} {level : OLeanLevel} {d : ModDecode
     cases o with
     | none => cases h
     | some d' =>
-      by_cases hpre : (importsPre f.exported.bytes == some d'.imports) = true
+      by_cases hpre : (importsAtStart f.exported && importsPre f.exported.bytes ==
+          some d'.imports) = true
       · simp only [Option.bind_some, hpre, ite_true, Option.pure_def, Option.some.injEq] at h
         subst h
-        exact importsPre_safe (eq_of_beq hpre)
+        exact importsPre_safe (eq_of_beq (Bool.and_eq_true _ _ ▸ hpre).2)
       · simp [hpre] at h
 
 theorem viewOf_safe {R : Roots} {fs : FS} {m : Name} {d : ModDecoded} (h : ViewOf R fs m d)

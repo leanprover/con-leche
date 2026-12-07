@@ -1090,8 +1090,8 @@
 == ConLeche/Driver/Cli.lean#L153
    153    "  --constant=NAME     Check only NAME and what it mentions; repeatable",
 
-== ConLeche/Frontend/Olean/View.lean#L81
-    81  noncomputable def decodeModuleSpec (f : ModFiles) (level : OLeanLevel) : Option ModDecoded := do
+== ConLeche/Frontend/Olean/View.lean#L82
+    82  noncomputable def decodeModuleSpec (f : ModFiles) (level : OLeanLevel) : Option ModDecoded := do
 
 == ConLeche/OleanInput.lean#L83-L85
     83  def InModulePart (sp : Roots) (fs : FS) (m : Name) (p : OLeanLevel) (c : ConstantInfo) : Prop :=

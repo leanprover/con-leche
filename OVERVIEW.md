@@ -1593,6 +1593,10 @@ of trusting the files (§2):
 * Each loaded copy of a name has its statement checked as its own module
   reads it; copies whose statements have different meanings are rejected.
   Lean compares the statements as expressions and can accept such copies.
+* A module's imports are read from the start of its `M.olean`, where Lean's
+  compactor writes them, and a module whose root names an imports array
+  elsewhere in the file is declined. Lean reads the imports wherever the root
+  points.
 * A module name whose components are not all safe names (§0) is
   rejected, on the command line and in an import. Lean resolves such a
   name to a path, which can lie outside the search path or name another

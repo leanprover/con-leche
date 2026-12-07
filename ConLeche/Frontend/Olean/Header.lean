@@ -8,21 +8,35 @@ public import ConLeche.Frontend.Paths
 /-!
 # Reading `.olean` files: a module's imports from the start of its file
 
-The root `ModuleData` is the last object of an `.olean` (the compactor
-writes children before parents), but its imports are its first field,
-and the compactor copies a constructor's fields depth first in field
-order (`insert_constructor`, `src/runtime/compact.cpp`): the imports'
-names, the `Import` objects and the imports array are the file's first
-objects, from `dataStart` on, the array the first array object.  So the
-imports can be read off a prefix of the file: walk the objects from
-`dataStart` (`hdrWalk`; a constructor's size is its header's `m_cs_sz`,
-a string's its `m_size` past its 32-byte header, each rounded up to a
-word, as `object_compactor::alloc` lays them out) to the first array,
-and decode it in the region of the bytes up to its end (`importsPre`).
-The result is a function of that prefix alone (`importsPre_extract`,
-`ConLeche/Verify/Frontend/Olean/Reads.lean`).  A file's full read checks
-that the root's imports are these (`parseExported`), so that a file whose
-root points elsewhere is malformed for every reader.
+**A performance shortcut.**  Lean takes a module's imports from the root
+`ModuleData` the header names (`CompactedRegion.read`, then
+`ModuleData.imports`, `importModulesCore` in `src/Lean/Environment.lean`).
+That root is the last object of the file, so reading it means reading the
+whole file, and the import graph of a CFSG-scale closure (`--check-graph`),
+and every worker's walk over its imports, would read every module's file
+whole.  Instead the imports are read off the start of `M.olean`, relying on
+how Lean's compactor lays a file out: it copies a constructor's fields depth
+first in field order (`insert_constructor`, `src/runtime/compact.cpp`), and
+the imports are the root's first field, so their names, the `Import`
+objects and the imports array are the file's first objects, from
+`dataStart` on, the array the first array object.  The read walks the
+objects from `dataStart` (`hdrWalk`; a constructor's size is its header's
+`m_cs_sz`, a string's its `m_size` past its 32-byte header, each rounded up
+to a word, as `object_compactor::alloc` lays them out) to the first array,
+and decodes it in the region of the bytes up to its end (`importsPre`).  The
+result is a function of that prefix alone (`importsPre_extract`,
+`ConLeche/Verify/Frontend/Olean/Reads.lean`).
+
+**It is a partial read, checked by the full one.**  Every full read of a
+module (`decodeModuleSpec` and the parsers proved to be it, the load
+`loadAt`) checks that the root's imports field points at the array the walk
+finds (`importsAtStart`), and declines a file laid out otherwise
+(`viewError`): a layout Lean's compactor does not write, where the shortcut
+would read other imports than Lean.  Every module of a run is read in full
+somewhere (`--olean` loads every module of the closure; in a modular run,
+each module's own worker), so in a run that accepts, every read of the
+start of a file found the root's imports.  `--check-graph` reads the starts
+alone: its graph is Lean's where the modules' full reads accept.
 -/
 
 namespace ConLeche.Frontend.Olean
@@ -123,6 +137,15 @@ def importsPre (b : ByteArray) : Option (Array ImportRec) :=
     let pre := b.extract 0 e
     importsIn (Region.single ⟨rdU64 pre 80, pre⟩) c
   | _ => none
+
+/-- **The imports array is where the shortcut looks for it**: the root `ModuleData` of
+`M.olean`, in that file's region, has its imports field pointing at the array the walk
+from the file's start finds. -/
+def importsAtStart (ex : Part) : Bool :=
+  let r := Region.single ex
+  match hdrWalk ex.bytes dataStart, r.loc ex.moduleDataAddr with
+  | .found c _, some g => r.isCtor g 0 5 && r.loc (r.fld g 0) == some c
+  | _, _ => false
 
 /-- **Why the start of a file gives no imports, where an import's module name is the reason**
 (`modNameProblem`); `none` for every other reason. -/

@@ -199,6 +199,9 @@ theorem loadAt_spec {i : Nat} {m : Name} {f : ModFiles} {l : Loaded} (h : loadAt
   rotate_left
   · cases h
   rename_i hcn
+  split at h
+  rotate_left
+  · cases h
   obtain ⟨sk, hsk, h⟩ := bind_some_left h
   obtain ⟨skels, hskels, h⟩ := bind_some_left h
   obtain ⟨outs, -, h⟩ := bind_some_left h
@@ -265,6 +268,9 @@ theorem loadAt_aligned {i : Nat} {m : Name} {f : ModFiles} {l : Loaded} (h : loa
   unfold loadAt at h
   obtain ⟨⟨r, a⟩, hv, h⟩ := bind_some_left h
   simp only at h
+  split at h
+  rotate_left
+  · cases h
   split at h
   rotate_left
   · cases h

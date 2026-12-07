@@ -119,6 +119,9 @@ def filesOf (lib m : String) : IO ModFiles := do
     | .ok _ => pure ()
     | .error e => throw (IO.userError s!"{m}: {e}")
     loadAgrees m 7 f
+    -- Lean's compactor writes the root's imports array first, where the import read looks
+    unless importsAtStart f.exported do
+      throw (IO.userError s!"{m}: the root's imports are not the file's first array")
     -- the imports off every prefix the walk does not run off, up to the file
     let bytes := f.exported.bytes
     for k in [0:bytes.size / 512 + 1] do

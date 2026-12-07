@@ -29,18 +29,19 @@ theorem parseView_eq_spec (f : ModFiles) (level : OLeanLevel) :
   simp only [parseView, decodeModuleSpec, parseAt_eq_spec]
 
 /-- The check of a view against the start of `M.olean`. -/
-def viewChk (pre : Option (Array ImportRec)) (d : ModDecoded) : Option ModDecoded :=
-  if (pre == some d.imports) = true then some d else none
+def viewChk (ok : Bool) (pre : Option (Array ImportRec)) (d : ModDecoded) : Option ModDecoded :=
+  if (ok && pre == some d.imports) = true then some d else none
 
 theorem decodeModuleSpec_at {f : ModFiles} {level : OLeanLevel} {r : Region} {a : UInt64}
     (h : f.viewRegion level = some (r, a)) :
-    decodeModuleSpec f level = decodeAt r a >>= viewChk (importsPre f.exported.bytes) := by
+    decodeModuleSpec f level =
+      decodeAt r a >>= viewChk (importsAtStart f.exported) (importsPre f.exported.bytes) := by
   simp only [decodeModuleSpec, h]
   show (decodeAt r a >>= _) = _
   cases decodeAt r a with
   | none => rfl
   | some d =>
-    show (if _ then _ else _) = viewChk _ d
+    show (if _ then _ else _) = viewChk _ _ d
     simp only [viewChk]
     split <;> rfl
 
@@ -61,7 +62,8 @@ theorem parseAllViews_parts {ex s p : Part} (hm : ModFiles.isModule ⟨ex, some 
             | .ok r =>
               match parseMany r [ex.moduleDataAddr, s.moduleDataAddr, p.moduleDataAddr] with
               | some [de, ds, dp] =>
-                if (importsPre ex.bytes == some de.imports && importsPre ex.bytes == some ds.imports &&
+                if (importsAtStart ex && importsPre ex.bytes == some de.imports &&
+                    importsPre ex.bytes == some ds.imports &&
                     importsPre ex.bytes == some dp.imports) = true then some ⟨de, ds, dp⟩ else none
               | _ => none
           else none
@@ -183,11 +185,11 @@ theorem parseView_some {f : ModFiles} {level : OLeanLevel} {d : ModDecoded}
   simp only [parseView] at h
   obtain ⟨⟨r, a⟩, hv, h⟩ := bind_some_left h
   obtain ⟨d', hd, h⟩ := bind_some_left h
-  by_cases hi : (importsPre f.exported.bytes == some d'.imports) = true
+  by_cases hi : (importsAtStart f.exported && importsPre f.exported.bytes == some d'.imports) = true
   · simp only [hi, ite_true] at h
     replace h : some d' = some d := h
     cases h
-    exact ⟨r, a, hv, hd, eq_of_beq hi⟩
+    exact ⟨r, a, hv, hd, eq_of_beq (Bool.and_eq_true _ _ ▸ hi).2⟩
   · simp [hi] at h
 
 /-- **The name positions of a parsed view**: per constant the full parse holds, its
