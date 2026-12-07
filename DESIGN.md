@@ -128325,6 +128325,56 @@ stub as a SAFE axiom.  The refinement rule stays.  `scripts/olean-matrix.sh` pin
 everything else accept; a verdict other than the pinned one fails the row.  OVERVIEW says so in
 the modular-modes section and in §14's modular-checking list (official accepts the files).
 
+## TASK #658 — a recursor's major premise that is a proof is not head-normalized (2026-12-07, branch agent/658-proof-major, base master 955a5bff1)
+
+**Ruling** (maintainer, 2026-12-07): align recursor reduction with official — never
+head-normalize a major premise that is a proof; land on master, "it seems generally
+desirable".  Motivation: the byte-array-literal campaign (lean4#16917) expands a string
+literal as official does, `String.ofByteArray b"…" (.proj String 1 s)`; that proof field
+expands to itself, so nothing may reduce it.
+
+**Official.**  lean4 master's `inductive_reduce_rec` (`src/kernel/inductive.h:87`, since
+lean4#15371, nightly-2026-10-21): `if (!is_prop(infer_type(major))) major = whnf(major);`,
+after the K rescue and before the literal conversion and `to_cnstr_when_structure`.  The
+released v4.36 kernel (`inductive.h:91`) head-normalizes unconditionally.
+
+**Change.**  `prepareMajor` (`ConLeche/Kernel/Core.lean`) and `prepareMajorI`: off K, after
+the rescue on the major as found gives no constructor application (and the major is not
+`Nat.succ x`), `majorIsProof` decides; a proof major is returned as found and the redex is
+stuck.  At K nothing changes: since task #334 a failed K rescue leaves the major as found,
+and a K major is always a proof, so that is official master's order too.  `majorIsProof`:
+
+1. `rulesNeverZero` (`CoreDefs.lean`): the family of the first rule's constructor records
+   `IndCaps.neverZero` → not a proof (O(1); the common case);
+2. the head-symbol readers `notProofFast` / `isProofFast`;
+3. `isPropType` of the major's io-inferred type (official's `is_prop(infer_type(major))`;
+   the level is compared semantically, as everywhere).
+
+Step 1 is not official's test but agrees with it on well-typed majors (the major's type is
+the family applied).  No claim depends on the answer (a major left as found only leaves the
+redex stuck), so the gate needs no model fact: the proofs carry it through
+(`prepareMajor_ind`, `prepareMajor_shift` via `majorIsProof_shift`, `prepareTail_rel` via
+`majorIsProof_rel`/`rulesNeverZero_ext`, `prepareMajorC_spec` via `majorIsProofC_spec`,
+`majorIsProofI_congr`).
+
+**Verdicts** (all as lean4 master):
+
+| fixture | before | after |
+|---|---|---|
+| `acc_major_reduce` (`def`-proved and β-redex major of `Acc'.rec` into `Nat`) | 0 | 1 |
+| `whnf_delta_loop`, `whnf_core_loop` (`Acc.rec` into data over a looping proof) | 124 (timeout) | 1 |
+| `proof_major_stuck` (new: indexed non-K large eliminator, `Ω`-proof major) | timeout (60 s) | 1 |
+
+The task #333 audit's "one place a proof is reduced" (item 2 of its list) is gone: the
+checker reduces no proof to fire a rule.  `whnf_*_loop` no longer reach the constant-stack
+loops they were built for (task #342 R2); no fixture does now.
+
+**Cost** (`instructions:u`, `--jobs=1`, one run each, master 955a5bff1 → this lane): init-full
+253.12 G → 254.35 G (+0.48 %); grind-ring-5 +1.82 %; magma-list-pair-n21 +1.14 %, -n7
++1.38 %; magma-list-deep-n36 +0.79 %; the tiny perf streams up to +3.1 % (shared-subterm,
+0.13 G); the rest ±0.2 %.  Without step 1 the gate cost +1.11 % on init-full and up to +5.5 %:
+the head-symbol readers walk the major's spine and its head's telescope at every ι step.
+
 ## TASK #655 — the `.olean` reader reads v4.37's `ModuleData` and `InductiveVal`'s feature flags; `--olean-version` (2026-12-07, branch agent/655-indflags, base master 955a5bff1)
 
 **The prefix trees: ignored (maintainer ruling 2026-12-07).**  Replaces #654's interim decline.
@@ -128407,3 +128457,4 @@ The olean-matrix pins need no change: rc and nightly are now expected to accept 
 OVERVIEW: the reader paragraph (constants from `constants`, trees not read), the layout rule,
 the `--olean-version` entry, and the §14 departure for the trees.  No departure line for the
 flag layout: official never reads a foreign layout.
+||||||| 955a5bff1

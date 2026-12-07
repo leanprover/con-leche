@@ -90,6 +90,17 @@ theorem isPropTypeC_spec (ih : SSimC mode eager env f) {d : Nat} {T : Expr} {s�
       isEquivLM_spec (mode := mode) (eager := eager) (env := env),
       liftFueled_spec (mode := mode) (eager := eager) (env := env)] <;> finish
 
+/-- `majorIsProofI` simulates its pure original: the head-symbol arms
+are the same pure reads on both sides (`mkFEnv_find_fun`). -/
+theorem majorIsProofC_spec (ih : SSimC mode eager env f) {d : Nat} {rules : List RecRule}
+    {m : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d m) :
+    ⦃fun s => s = s₀⦄ majorIsProofI mode (mkFEnv env) eager f d rules m
+    ⦃fun v s' => CSOK mode eager env s' ∧
+        majorIsProof (pureFns mode eager env) env d rules m = .ok v; ⊤⦄ := by
+  sym only [conleche_grind, majorIsProof, mkFEnv_find_fun, mkFEnv_findTable_fun] =>
+    vcgen [majorIsProofI.eq_def, ih.inferIO_spec,
+      isPropTypeC_spec (mode := mode) (eager := eager) (env := env) ih] <;> finish
+
 /-- The field loop of the unit-like test simulates its pure original,
 given the field test's (the unit-like loop at its remaining fuel `ulf`)
 simulation. -/
