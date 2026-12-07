@@ -77,18 +77,19 @@ def ModFiles.viewRegion (f : ModFiles) : OLeanLevel → Option (Region × UInt64
     else some (Region.single f.exported, f.exported.moduleDataAddr)
 
 /-- **THE SPECIFICATION of a view**: the `ModuleData` of that level, in the region of
-the files up to its own, with the imports the start of `M.olean` holds. -/
+the files up to its own, `M.olean` laid out as the import read expects (`importsAtStart`), with
+the imports the start of `M.olean` holds. -/
 noncomputable def decodeModuleSpec (f : ModFiles) (level : OLeanLevel) : Option ModDecoded := do
   let (r, a) ← f.viewRegion level
   let d ← decodeAt r a
-  unless importsPre f.exported.bytes == some d.imports do none
+  unless importsAtStart f.exported && importsPre f.exported.bytes == some d.imports do none
   pure d
 
 /-- **One view**, fast: what it reaches, each object once. -/
 def parseView (f : ModFiles) (level : OLeanLevel) : Option ModDecoded := do
   let (r, a) ← f.viewRegion level
   let d ← parseAt r a
-  unless importsPre f.exported.bytes == some d.imports do none
+  unless importsAtStart f.exported && importsPre f.exported.bytes == some d.imports do none
   pure d
 
 /-- All three views of a module. -/
@@ -115,7 +116,7 @@ def parseAllViews (f : ModFiles) : Option AllViews := do
     match parseMany r [ae, as, ap] with
     | some [de, ds, dp] =>
       let pre := importsPre f.exported.bytes
-      unless pre == some de.imports && pre == some ds.imports && pre == some dp.imports do none
+      unless importsAtStart f.exported && pre == some de.imports && pre == some ds.imports && pre == some dp.imports do none
       pure ⟨de, ds, dp⟩
     | _ => none
   else
@@ -187,8 +188,14 @@ def viewError (m : Name) (f : ModFiles) (level : OLeanLevel) : CheckError :=
   | some (r, a) =>
     if constNamesOk r a then
       match parseAt r a with
-      | some _ => .internal s!"module {m}: the {repr level} part's imports are not those at the \
-          start of its .olean"
+      | some _ =>
+        if importsAtStart f.exported then
+          .internal s!"module {m}: the {repr level} part's imports are not those at the \
+            start of its .olean"
+        else
+          .notImplemented s!"module {m}: its {m}.olean is not laid out as Lean writes it: \
+            the imports its root names are not the file's first array, where con-leche reads \
+            them"
       | none => undecodable m
     else
       .internal s!"module {m}: the {repr level} part's name table (constNames) does not list \

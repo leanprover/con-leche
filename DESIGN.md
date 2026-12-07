@@ -127929,3 +127929,44 @@ compared at (rule-less generated recursors), #630 the generated LIST they are co
 **Gates.**  `lake build`, `lake test` warning-free; arena battery; overview and whitepaper link
 expectations regenerated (moved lines only: `checkBlock`, `blockFlagsCheck`,
 `isModel_of_envModelS`).
+
+## TASK #648 — the import read's shortcut, checked by every full read (2026-12-07, issue #30; branch agent/648-import-check, base master e93680820)
+
+**The report.**  A crafted three-part module `M` whose `M.olean` starts with an empty array
+object, followed by its root `ModuleData` publicly importing `Evil` (an ill-typed `False`); its
+server and private roots import the decoy.  Lean's import follows the root and loads `Evil`; every
+`.olean` mode of con-leche accepted `M` (and `Main` importing it) with exit 0 and never read
+`Evil` (`tests/olean/decoy.py issue`, ten modes, all 0 on master).
+
+**The cause.**  Task #425's import read takes a module's imports from the first array object of
+`M.olean` (`hdrWalk`, `importsPre`, 4 KiB reads), relying on the compactor's layout; Lean takes
+them from the root `ModuleData` the header names.  `Header.lean` claimed that "a file's full read
+checks that the root's imports are these".  The specification (`decodeModuleSpec`) did, at every
+level, but the load the checker runs (`loadAt`) compared only the private root, `checkViews` the
+server root; the exported root of a module of the module system was never compared.
+
+**The ruling (maintainer).**  Keep the shortcut, documented as one; every module's full read
+checks that the array is where the shortcut expects it and declines otherwise: a partial read
+like any other, correct because a full read elsewhere checks it.  Reading the root instead was
+tried first (branch `agent/648-root-imports`, 06d29b12d, not landed): `rootImports` read every
+exported file whole, and a worker then read every dependency's `M.olean` whole (strace,
+`Lean.Elab.Command`'s worker: 568 exported files touched, all whole, 215 MiB, where master reads
+209 whole and 359 as a 4 KiB header, 104 MiB) — a no-go at CFSG scale.  Positioned reads of the
+root would be Lean's read at Lean's cost, but Lean 4.36's `IO.FS.Handle` has no seek.
+
+**The check.**  `importsAtStart ex`: the root of `M.olean`, in that file's region, has its
+imports field pointing at the array `hdrWalk` finds.  It is a conjunct of `decodeModuleSpec`,
+`parseView`, `parseAllViews` and `loadAt`; `viewError` reports its failure as a decline
+(`.notImplemented`: a layout Lean's compactor does not write).  `--olean` loads every module of
+its closure through `loadAt`, and in a modular run each module's worker loads it, so in every
+accepting run each module's start held its root's imports.  `--check-graph` reads the starts
+alone; its graph is Lean's where the modules' own reads accept (documented in `Header.lean`).
+Proofs: `viewChk` takes the flag; the `loadAt` destructurings take one more guard.  Every
+fixture passes the check (`OleanTests`), as do Init, Std and Lean (the arena's `--olean` runs).
+
+**Fixtures** (`tests/olean.sh`, `tests/olean/decoy.py`): the report (`issue`) and every root
+importing `Evil` behind the decoy (`agree`): `M` declines (2) in every mode reading it;
+`--check-graph` alone gives the decoy's graph (0), pinned with its comment.  OVERVIEW §14 lists
+the departure.
+
+**Follow-up.**  con-ron has the same gap (`check_views_module`): a con-ron sync of this task.

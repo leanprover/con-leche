@@ -296,6 +296,7 @@ termination_by n - p
 def loadAt (i : Nat) (m : Name) (f : ModFiles) : Option Loaded := do
   let (r, a) ← f.viewRegion .private
   unless constNamesOk r a do none
+  unless importsAtStart f.exported do none
   let sk ← moduleSkel r a
   let skels ← sk.consts.mapM (constSkel r)
   let namesB := sk.imports.map (·.module) ++ skels.flatMap CEntryF.names

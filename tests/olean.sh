@@ -275,6 +275,37 @@ for a in (nt, cs):
     struct.pack_into('<Q', b, a + 24 + 16, struct.unpack_from('<Q', b, a + 24 + 32)[0])"
 corrupt "one module storing a name twice" 3 TinyClassic.olean "$cdup" TinyClassic
 
+# the import read looks for the imports at the start of M.olean, where Lean's
+# compactor writes them; a module's full read declines a root whose imports lie
+# elsewhere (#30, task #648).  Synthetic files (tests/olean/decoy.py): an empty
+# array first, the root's imports after it; Evil holds an ill-typed `boom : False`
+d="$TMPDIR/con-leche-olean-decoy"
+for v in issue agree; do
+  rm -rf "$d"; python3 -I tests/olean/decoy.py "$d" $v
+  case_grep "Evil on its own [$v]" 1 "type mismatch in theorem boom" --olean --search-path=$d Evil
+  case_grep "imports behind a decoy array [$v]" 2 "not the file's first array" \
+    --olean --search-path=$d M
+  case_grep "imports behind a decoy array, the module's worker [$v]" 2 "not the file's first array" \
+    --olean --module --search-path=$d M
+  for mode in --modular --schedule; do
+    case_grep "imports behind a decoy array [$v, $mode]" 2 "first in the graph's order: M" \
+      --olean $mode --search-path=$d M
+  done
+  case_ "imports behind a decoy array, an importer's closure [$v]" 2 --olean --modular \
+    --search-path=$d Main
+  case_ "imports behind a decoy array, the challenge [$v]" 2 --olean --compare \
+    --search-path=$d -- M Sol
+  case_ "imports behind a decoy array, the challenge [$v, --modular]" 2 --olean --modular \
+    --compare --search-path=$d -- M Sol
+  case_ "imports behind a decoy array, the solution [$v]" 2 --olean --compare \
+    --search-path=$d -- Sol M
+  # the graph check reads the starts alone: the decoy's graph, which the module's own
+  # read declines
+  case_grep "graph: imports behind a decoy array [$v]" 0 "1 modules, 0 import edges" \
+    --check-graph --search-path=$d M
+done
+rm -rf "$d"
+
 # the private part's header (task #383): its module-system flag cleared
 d="$TMPDIR/con-leche-olean-home"
 rm -rf "$d"; cp -r "$LIB" "$d"; patch "$d/Tiny.olean.private" "b[ro + 48] = 0"
