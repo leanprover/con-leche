@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Rules.Inputs
 import ConLeche.Model.Rules.Sound
+import ConLeche.Rules.Rigid
 
 public section
 
@@ -11,7 +12,7 @@ public section
 The typing lemma's inversion: where an application spine `h a₁ … aₙ` infers at the full grade
 and its head's type is determined (a variable's annotation, a constant's stored type) with at
 least `n` leading `∀`s, the arguments' values fit the head type's telescope
-(`Infer.spine_fits`).  Syntactically, no reduction fires on a `∀` (`Red.forallE_eq`), so each
+(`Infer.spine_fits`).  Syntactically, no reduction fires on a `∀` (`Red.rigid`), so each
 application step's domain is the head type's own; semantically, each argument's inferred type is
 definitionally equal to that domain, and both are types, hence not the point (`DefEqSem`).
 -/
@@ -26,63 +27,6 @@ universe w
 
 variable {V : Type w} [SetTheory V] {env : Env} {φ : Name → Nat}
 
-/-- A `∀` or a sort. -/
-private def IsFS : Expr → Prop
-  | .forallE .. => True
-  | .sort _ => True
-  | _ => False
-
-/-- A `∀` or a sort infers to a sort only. -/
-private theorem infer_isFS {g : Grade} {d : Nat} {e t : Expr} (h : Infer env g d e t)
-    (he : IsFS e) : ∃ u, t = .sort u := by
-  cases e <;> simp only [IsFS] at he <;> cases h <;> exact ⟨_, rfl⟩
-
-/-- No reduction fires on a `∀` or a sort (the recursion's statement). -/
-private theorem red_eq_of_isFS : ∀ {d : Nat} {e X : Expr}, Red env d e X → IsFS e → X = e
-  | _, _, _, .refl, _ => rfl
-  | _, _, _, .trans h₁ h₂, hf => by
-    have e1 := red_eq_of_isFS h₁ hf
-    subst e1
-    exact red_eq_of_isFS h₂ hf
-  | _, e, _, .delta hu, hf => by
-    cases e <;> simp_all [IsFS, unfoldDefinition, Expr.getAppFn]
-  | _, _, _, .appFn _, hf => nomatch hf
-  | _, _, _, .projArg _, hf => nomatch hf
-  | _, _, _, .beta, hf => nomatch hf
-  | _, _, _, .zeta, hf => nomatch hf
-  | _, _, _, .natLit _, hf => nomatch hf
-  | _, _, _, .strLit _, hf => nomatch hf
-  | _, _, _, .natSucc .., hf => nomatch hf
-  | _, _, _, .natOp .., hf => nomatch hf
-  | _, _, _, .proj .., hf => nomatch hf
-  | _, e, _, .iota hhead .., hf => by
-    cases e <;> simp_all [IsFS, Expr.getAppFn]
-  | _, _, _, .rescueK _ _ _ _ htm hred hhead .., hf => by
-    have htmS := infer_isFS htm hf
-    have := red_eq_of_isFS hred (by obtain ⟨u, hu⟩ := htmS; rw [hu]; trivial)
-    obtain ⟨u, hu⟩ := htmS
-    rw [this, hu] at hhead; simp [Expr.getAppFn] at hhead
-  | _, _, _, .rescueEta _ _ _ _ htm hred hhead .., hf => by
-    have htmS := infer_isFS htm hf
-    have := red_eq_of_isFS hred (by obtain ⟨u, hu⟩ := htmS; rw [hu]; trivial)
-    obtain ⟨u, hu⟩ := htmS
-    rw [this, hu] at hhead; simp [Expr.getAppFn] at hhead
-  | _, _, _, .rescueAnd _ _ _ htm hred hhead .., hf => by
-    have htmS := infer_isFS htm hf
-    have := red_eq_of_isFS hred (by obtain ⟨u, hu⟩ := htmS; rw [hu]; trivial)
-    obtain ⟨u, hu⟩ := htmS
-    rw [this, hu] at hhead; simp [Expr.getAppFn] at hhead
-
-/-- **No reduction fires on a `∀`.** -/
-theorem Red.forallE_eq {d : Nat} {A B X : Expr} (h : Red env d (.forallE A B) X) :
-    X = .forallE A B :=
-  red_eq_of_isFS h trivial
-
-/-- **No reduction fires on a sort.** -/
-theorem Red.sort_eq {d : Nat} {u : Level} {X : Expr} (h : Red env d (.sort u) X) :
-    X = .sort u :=
-  red_eq_of_isFS h trivial
-
 /-- **One application's type**: where the head's type is determined, a `∀`, the application's
 type is its body at the argument. -/
 theorem Infer.app_type {g : Grade} {d : Nat} {f a R A B : Expr} (h : Infer env g d (.app f a) R)
@@ -90,7 +34,7 @@ theorem Infer.app_type {g : Grade} {d : Nat} {f a R A B : Expr} (h : Infer env g
   cases h with
   | app htf hw _ _ =>
     obtain rfl := hf _ htf
-    have hw' := Red.forallE_eq hw
+    have hw' := Red.rigid hw trivial
     simp only [Expr.forallE.injEq] at hw'
     obtain ⟨rfl, rfl⟩ := hw'
     rfl
@@ -102,7 +46,7 @@ theorem Infer.app_sort {g : Grade} {d : Nat} {f a R : Expr} {u : Level}
   cases h with
   | app htf hw _ _ =>
     obtain rfl := hf _ htf
-    exact nomatch Red.sort_eq hw
+    exact nomatch Red.rigid hw trivial
 
 /-- A variable infers to its annotation only. -/
 theorem Infer.fvar_eq {g : Grade} {d i : Nat} {ty t : Expr} (h : Infer env g d (.fvar i ty) t) :
@@ -149,7 +93,7 @@ theorem Infer.app_arg_mem (m : EnvModel V env) (hin : RulesInputs m φ) {d : Nat
   cases h with
   | app htf hw hta hd =>
     obtain rfl := hf _ htf
-    have hw' := Red.forallE_eq hw
+    have hw' := Red.rigid hw trivial
     simp only [Expr.forallE.injEq] at hw'
     obtain ⟨rfl, rfl⟩ := hw'
     refine ⟨rfl, fun σ hσ => ?_⟩

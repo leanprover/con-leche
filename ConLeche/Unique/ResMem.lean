@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Unique.IxMem
+import ConLeche.Rules.Rigid
 import ConLeche.Model.Inductives.BlockCtors
 import ConLeche.Model.Inductives.BlockAcc
 import ConLeche.Model.Inductives.NestPosAcc
@@ -142,7 +143,7 @@ theorem infer_spine_long {env : Env} {d : Nat} {v : Level} :
     obtain rfl := hT R hI
     obtain ⟨A, B, rfl⟩ : ∃ A B, R = .forallE A B := by
       cases R <;> simp [Expr.stripPis] at hst; exact ⟨_, _, rfl⟩
-    exact absurd (Rules.Red.forallE_eq hR) (by simp)
+    exact absurd (Rules.Red.rigid hR trivial) (by simp)
   | a :: as, h, T, R, n, hI, hR, hT, hst => by
     obtain ⟨A, B, rfl⟩ : ∃ A B, T = .forallE A B := by
       cases T <;> simp [Expr.stripPis] at hst; exact ⟨_, _, rfl⟩
