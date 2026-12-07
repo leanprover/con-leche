@@ -128219,3 +128219,38 @@ positive; both cases go through as the others (`RecEtaTele.mono` joins the mutua
 **Axiom pin.**  None: `tests/ConLecheTests/Axioms.lean` pins the capstones and the `@[csimp]`
 justifications, not standalone metatheory.  OVERVIEW not changed (no section lists rules-tier
 metatheory).
+
+## TASK #653 — the inversion of `DefEq` between two `∀`s; the annotation case stays (2026-12-07, agent/653-anneq; base master e43b32ccf)
+
+**Landed: `DefEq.forallE_inv`** (`ConLeche/Rules/PiInv.lean`): a `Rules.DefEq` derivation
+between two `∀`s gives the domains' `DefEq` and the bodies' `DefEq`, opened at one variable typed
+by one of the two domains.  Proved against every constructor: `DefEq` has no transitivity, no
+`Red` step fires at a `∀`, `proofIrrel`/`proofFast` need a proof (a `∀`'s type is a sort, whose
+type is never `Prop`), the η/structure/unit-like rules need another head or type, and `recEta`'s
+expansion along a sort is the `∀` itself.  Semantic Π-injectivity fails in the model (`piV` over
+`∅` ignores its codomain); this inverts derivations, never values.  Standalone metatheory next to
+`DefEq.mono` (#652); nothing on master uses it yet.
+
+**Not pursued: removing the ι reading's annotation case** (`annEq`/`annIdent`/`annWitness`/
+`paramsAnnEq` in `Kernel/Inductives/IotaRead.lean`, OVERVIEW §14's consumed-annotations line).
+Idea (spikes #647, agent/647-anneq; this lane): the checker already compares the stream's
+recursor types with the generated ones up to `DefEq`, so `blockReadsOk`'s syntactic
+field-domain comparison, and with it Lean's annotation name list, could go, the bridge taking
+the field domains from that `DefEq` (`DefEq.mono` to the final environment, `forallE_inv`,
+`defeq_sound`); superset acceptance was ruled fine (`stored_type_dom_redex` 1 → 0).  What the
+lane found, on agent/653-anneq (not merged; commits 2e4837209 = this landing, 7d9bac791,
+3d155645b, 4ec93aa89):
+* Comparing recursor types at the constructors' environment moves no verdict: the pre-pass
+  `classStreamRecs` already checks every stream recursor type there, so a type mentioning the
+  block's own recursor was already rejected (fixture `stored_type_own_rec` written, 1 either way).
+* The route has a gap the syntactic check covered: `RuleHolds` reads rule `i`'s fields at the
+  `i`-th minor premise of the STORED type's motive, and `DefEq` per binder does not say that
+  this position is the generated type's slot for `rl.ctor`.  Closing it needs either a new
+  rigidity inversion (`DefEq` never relates an application headed by a motive variable to a
+  sort, a `∀` or another head; the proof-irrelevance and unit-like cases through an `Infer`
+  inversion of the spine; ≈0.4–1 k) or a structural position check.
+* Cost/benefit: the removal deletes ≈0.5 k lines and one departure line; the route had grown to
+  ≈2.5 k+ (two spikes, the weakening lemma, the generator lemma, the bridge, the gap).  The
+  annotation case works and accepts every recursor Lean writes.  Stopped by the maintainer
+  (2026-12-07): keep it.  For #646's `AnnFit` the cheap fix is to pin the annotation constants'
+  types in `annIdent` (≈0.4–0.6 k).

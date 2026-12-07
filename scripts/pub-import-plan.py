@@ -84,6 +84,9 @@ FALLBACK = {
     ('ConLeche.Model.Inductives.GenNodeForest', 'ConLeche.Verify.Inductives.PosKeyLeaves'),
     # ConLeche.Model.Install -> ConLeche.Model.RecRulesCons: Unknown identifier `EnvExtS` (`:45`)
     ('ConLeche.Model.Install', 'ConLeche.Model.RecRulesCons'),
+    # task #653: ConLeche.Rules.PiInv's own statements: Unknown identifier `Level` (`:28`), `Env`,
+    # `Expr`, `DefEq` (`:67`)
+    ('ConLeche.Rules.PiInv', 'ConLeche.Rules.Rel'),
     # ConLeche.Model.Inductives.BlockEvalKit -> ConLeche.Model.Env.Laws: Unknown identifier `piDom` (`:285`)
     ('ConLeche.Model.Inductives.BlockEvalKit', 'ConLeche.Model.Env.Laws'),
     # ConLeche.Model.Inductives.GenRunRows -> ConLeche.Model.Inductives.GenSplit: Unknown identifier `GenClsRead` (`:222`)
