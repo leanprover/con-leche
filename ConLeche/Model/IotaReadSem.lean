@@ -129,7 +129,7 @@ theorem mem_of_appliesTo_lamV {A a : V} {F : V → V} (hne : lamV A F ≠ pt)
 /-- **An annotation's value**: its definition's value at the levels of its use. -/
 theorem ann_value {n : Name} {a : Nat} (hid : annIdent env.find? n a = true) (k : Nat) :
     ∃ cv v hint, env.find? n = some (.defnInfo cv v hint) ∧
-      ConLeche.annIdentVal env.find? cv.levelParams a v = true ∧
+      ConLeche.annIdentVal env.find? cv.levelParams a cv.type v = true ∧
       m.M n [k] = eval m.M (ConLeche.Level.assign cv.levelParams [k]) σ₀ ρ₀ v := by
   obtain ⟨cv, v, hint, hn, hv⟩ := ConLeche.annIdent_inv hid
   exact ⟨cv, v, hint, hn, hv, (m.defn n cv v hint hn [k]).1⟩
@@ -140,7 +140,7 @@ theorem ann2_app {n : Name} (hid : annIdent env.find? n 2 = true) {k : Nat} {A B
     (h1 : AppliesTo (m.M n [k]) A) (h2 : AppliesTo (app (m.M n [k]) A) B) {x : V}
     (hx : x ∈ˢ A) : app (app (m.M n [k]) A) B = A := by
   obtain ⟨cv, v, hint, -, hv, hval⟩ := ann_value m hid k
-  obtain ⟨p, D, hlp, rfl, hD⟩ := ConLeche.annIdentVal_two_inv hv
+  obtain ⟨p, D, hlp, -, rfl, hD⟩ := ConLeche.annIdentVal_two_inv hv
   rw [hlp] at hval
   have hk : ConLeche.Level.assign [p] [k] p = k := by simp [ConLeche.Level.assign]
   simp only [eval_lam, eval_sort, Level.eval, hk, eval_bvar] at hval
@@ -170,7 +170,7 @@ theorem ann2_app {n : Name} (hid : annIdent env.find? n 2 = true) {k : Nat} {A B
 theorem ann1_app {n : Name} (hid : annIdent env.find? n 1 = true) {k : Nat} {A : V}
     (h1 : AppliesTo (m.M n [k]) A) : app (m.M n [k]) A = A := by
   obtain ⟨cv, v, hint, -, hv, hval⟩ := ann_value m hid k
-  obtain ⟨p, hlp, rfl⟩ := ConLeche.annIdentVal_one_inv hv
+  obtain ⟨p, hlp, -, rfl⟩ := ConLeche.annIdentVal_one_inv hv
   rw [hlp] at hval
   have hk : ConLeche.Level.assign [p] [k] p = k := by simp [ConLeche.Level.assign]
   simp only [eval_lam, eval_sort, Level.eval, hk, eval_bvar] at hval

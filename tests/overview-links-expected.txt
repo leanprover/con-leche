@@ -512,8 +512,8 @@
 == ConLeche/Kernel/Inductives/StreamRecs.lean#L192
    192  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
 
-== ConLeche/Kernel/Inductives/IotaRead.lean#L212
-   212  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :
+== ConLeche/Kernel/Inductives/IotaRead.lean#L216
+   216  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :
 
 == ConLeche/Kernel/Inductives/Positivity.lean#L99
     99  def familyTelescope (ops : CheckerOps m) (env : Env) (cv : ConstantVal) (caps : IndCaps) : m Expr :=

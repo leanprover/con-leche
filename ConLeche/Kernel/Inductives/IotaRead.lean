@@ -37,7 +37,7 @@ Lean's kernel builds every local of an inductive declaration through `mk_local_d
 binder's domain.  So a stored recursor's minor premise has the constructor's field domains with
 those annotations consumed, and its parameters the inductive's.  Lean consumes them by name;
 here an annotation is consumed only where the constant is stored as the identity on its type
-argument, the way the prelude defines it (`annIdent`: `fun α => α`, resp. `fun α _ => α`), and
+argument, at the type the prelude gives it (`annIdent`: `fun α => α`, resp. `fun α _ => α`), and
 only in a rule that fires at the recursor's own parameters whose parameter domains are the
 constructor's up to the same consumption (`paramsAnnEq`): the meaning of the consumption — the
 annotation is the identity on a type — is read in the constructor's own telescope, which the
@@ -127,22 +127,26 @@ def annWitness (find? : Name → Option ConstantInfo) : Expr → Bool
     | none => false
   | _ => false
 
-/-- `annIdent`'s test of the definition's level parameters and value. -/
-def annIdentVal (find? : Name → Option ConstantInfo) : List Name → Nat → Expr → Bool
-  | [p], 1, .lam (.sort (.param p')) (.bvar 0) => p == p'
-  | [p], 2, .lam (.sort (.param p')) (.lam D (.bvar 1)) =>
-    p == p' && (D == .bvar 0 || annWitness find? D)
-  | _, _, _ => false
+/-- `annIdent`'s test of the definition's level parameters, type and value. -/
+def annIdentVal (find? : Name → Option ConstantInfo) : List Name → Nat → Expr → Expr → Bool
+  | [p], 1, .forallE (.sort (.param q)) (.sort (.param q')), .lam (.sort (.param p')) (.bvar 0) =>
+    p == p' && p == q && p == q'
+  | [p], 2, .forallE (.sort (.param q)) (.forallE E (.sort (.param q'))),
+      .lam (.sort (.param p')) (.lam D (.bvar 1)) =>
+    p == p' && p == q && p == q' && E == D && (D == .bvar 0 || annWitness find? D)
+  | _, _, _, _ => false
 
 /-- **An annotation stored as the identity on its type argument**: `n` is a definition at one
-level parameter `p` whose value is `fun (α : Sort p) => α` (`arity` 1: `outParam`,
-`semiOutParam`), resp. `fun (α : Sort p) (_ : D) => α` (`arity` 2) with `D` either `α` itself
-(`optParam`) or a type a stored constant inhabits (`autoParam`, at `Lean.Syntax`), as the
-prelude defines them.  The second argument's type is asked to be inhabited because the reading
-of `fun _ : D => α` over an empty `D` is the proof point, not `α`. -/
+level parameter `p` whose value is `fun (α : Sort p) => α` at type `(α : Sort p) → Sort p`
+(`arity` 1: `outParam`, `semiOutParam`), resp. `fun (α : Sort p) (_ : D) => α` at type
+`(α : Sort p) → D → Sort p` (`arity` 2) with `D` either `α` itself (`optParam`) or a type a
+stored constant inhabits (`autoParam`, at `Lean.Syntax`), as the prelude defines them.  The
+second argument's type is asked to be inhabited because the reading of `fun _ : D => α` over an
+empty `D` is the proof point, not `α`.  The type is pinned so that a typed use `n.{l} α d`
+gives `d : D[α]` syntactically (the uniqueness proof's annotated fields, task #646). -/
 def annIdent (find? : Name → Option ConstantInfo) (n : Name) (arity : Nat) : Bool :=
   match find? n with
-  | some (.defnInfo cv v _) => annIdentVal find? cv.levelParams arity v
+  | some (.defnInfo cv v _) => annIdentVal find? cv.levelParams arity cv.type v
   | _ => false
 
 /-- **`s` is `c` with type annotations consumed at its head** (Lean's

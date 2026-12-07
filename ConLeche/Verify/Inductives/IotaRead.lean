@@ -207,22 +207,36 @@ end ConLeche
 
 namespace ConLeche
 
-theorem annIdentVal_one_inv {f : Name → Option ConstantInfo} {ps : List Name} {v : Expr}
-    (h : annIdentVal f ps 1 v = true) : ∃ p, ps = [p] ∧ v = .lam (.sort (.param p)) (.bvar 0) := by
+theorem annIdentVal_one_inv {f : Name → Option ConstantInfo} {ps : List Name} {ty v : Expr}
+    (h : annIdentVal f ps 1 ty v = true) : ∃ p, ps = [p] ∧
+      ty = .forallE (.sort (.param p)) (.sort (.param p)) ∧
+      v = .lam (.sort (.param p)) (.bvar 0) := by
   generalize ha : 1 = a at h
   revert h
-  fun_cases annIdentVal f ps a v <;> intro h <;> simp_all
+  fun_cases annIdentVal f ps a ty v
+  · intro h
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
+    exact ⟨_, rfl, rfl, rfl⟩
+  all_goals intro h; simp_all
 
-theorem annIdentVal_two_inv {f : Name → Option ConstantInfo} {ps : List Name} {v : Expr}
-    (h : annIdentVal f ps 2 v = true) : ∃ p D, ps = [p] ∧
+theorem annIdentVal_two_inv {f : Name → Option ConstantInfo} {ps : List Name} {ty v : Expr}
+    (h : annIdentVal f ps 2 ty v = true) : ∃ p D, ps = [p] ∧
+      ty = .forallE (.sort (.param p)) (.forallE D (.sort (.param p))) ∧
       v = .lam (.sort (.param p)) (.lam D (.bvar 1)) ∧ (D = .bvar 0 ∨ annWitness f D = true) := by
   generalize ha : 2 = a at h
   revert h
-  fun_cases annIdentVal f ps a v <;> intro h <;> simp_all
+  fun_cases annIdentVal f ps a ty v
+  · intro h; simp_all
+  · intro h
+    simp only [Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true] at h
+    obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, hD⟩ := h
+    exact ⟨_, _, rfl, rfl, rfl, hD⟩
+  all_goals intro h; simp_all
 
 theorem annIdent_inv {f : Name → Option ConstantInfo} {n : Name} {a : Nat}
     (h : annIdent f n a = true) : ∃ cv v hint, f n = some (.defnInfo cv v hint) ∧
-      annIdentVal f cv.levelParams a v = true := by
+      annIdentVal f cv.levelParams a cv.type v = true := by
   unfold annIdent at h
   cases hn : f n with
   | none => rw [hn] at h; exact absurd h (by simp)

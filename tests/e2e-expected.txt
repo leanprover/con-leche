@@ -3396,6 +3396,14 @@
 # premises state the constructors' fields with the annotations consumed,
 # each stored as the identity on its type.  Official 0.
 0 stored_rec_outparam.ndjson
+# stored_rec_optparam_type_redex (`scripts/mk_ann_type_fixture.py`, task
+# #646): the same stream with `optParam`'s stored type's codomain written
+# as the β-redex `(fun T : Sort (u+1) => T) (Sort u)`.  The definition is
+# accepted (definitionally its value's type), but an annotation is consumed
+# only at the type the prelude gives it (`annIdent`), so the first
+# `optParam` field's recursor (`Lean.SourceInfo.rec`) does not read: 1.
+# Official consumes annotations by name: 0.
+1 stored_rec_optparam_type_redex.ndjson
 # stored_rule_dom_redex / stored_type_dom_redex
 # (`scripts/mk_stored_rec_fixtures.py`): `Nat'.rec`'s rule for `succ`,
 # resp. its type's `succ` minor premise, with a field's domain written as

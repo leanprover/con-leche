@@ -1035,7 +1035,7 @@ generated one only after a reduction by its own recursor is rejected.
 The input must contain recursor records; the official kernel generates its own.
 The checker also verifies that the recursors' minor premises describe the
 constructors as required by the theorem's ι equations
-([`blockReadsOk` in `ConLeche/Kernel/Inductives/IotaRead.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/IotaRead.lean#L212)).
+([`blockReadsOk` in `ConLeche/Kernel/Inductives/IotaRead.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/IotaRead.lean#L216)).
 
 A type former may be declared at a type that reduces to a telescope, such as
 `def MyType := Type` followed by `inductive S : MyType`. The environment keeps
@@ -1567,8 +1567,9 @@ its treatment of input records:
 * Inductive blocks must include recursor records; the official kernel
   generates its own (§5).
 * A recursor's minor premise may consume a constructor field annotation only
-  when it is stored as the identity on its type, in a rule at the recursor's
-  own parameters whose types match the constructor's up to that consumption.
+  when it is stored as the identity on its type, at the type the prelude gives
+  it, in a rule at the recursor's own parameters whose types match the
+  constructor's up to that consumption.
   The official kernel consumes `optParam`, `autoParam`, `outParam` and
   `semiOutParam` by name.
 * Declarations at `Lean.reduceBool` and `Lean.reduceNat` must be opaque
