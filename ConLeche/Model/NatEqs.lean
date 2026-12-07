@@ -14,7 +14,7 @@ The value form of `Model/NatEqs.lean`.  `NatOps` (`Model/Env/Laws.lean`) states 
 operation's recurrences as equations of values at the two-variable valuation `natVars x y`
 (`fvar 0 ↦ x`, `fvar 1 ↦ y`), at every two `Nat` values.  At the operation's own install the
 definition's run records one `isDefEqCore` run per recurrence with the operation's value
-substituted in (`NatEqsRun`); the definitional-equality claim at the pre-insertion
+substituted in (`EqsRun`); the definitional-equality claim at the pre-insertion
 environment turns each run into an equation of values, and the substitution crossing
 (`eval_substConst0_frag`) restates it at the extension's model.
 
@@ -523,7 +523,7 @@ theorem natSelfHead {M : Name → List Nat → V} {φ : Name → Nat} {c : Name}
     exact natUnHeadS_of_closed hvf hN hvwd (by simpa using hvmem)
 
 /-- **`NatOps` at the operation's own install** — the run-certificate conversion end to end:
-each recorded run on a substituted recurrence (`NatEqsRun`) becomes an equation of values at
+each recorded run on a substituted recurrence (`EqsRun`) becomes an equation of values at
 the prefix model through the claim, and the crossing restates it at the grown model `M'`, in
 which the operation is its value (`hval`).
 
@@ -540,7 +540,7 @@ theorem natOpsS_install {M M' : Name → List Nat → V}
     (hg2 : natOpGuard (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c = true)
     (hself : ConLeche.natOpStoredOk (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c
       = true)
-    (hruns : ConLeche.Semantics.NatEqsRun env
+    (hruns : ConLeche.Semantics.EqsRun env 2
       ((ConLeche.natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2)))
     (hvf' : value'.hasFvar = false) (hbv' : value'.looseBVarsBounded 0 = true)

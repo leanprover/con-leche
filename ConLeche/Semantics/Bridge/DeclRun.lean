@@ -120,13 +120,6 @@ theorem byteOpRun_of {env env' : Env}
   · rw [ite_eq_right hg] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-- The byte array operations are no structural `Nat` operations. -/
-theorem natOp_false_of_byteOp {c : Name} (h : byteOpNames.contains c = true) :
-    natOpNames.contains c = false ∧ natDivModNames.contains c = false := by
-  simp only [byteOpNames, List.contains_cons, List.contains_nil, Bool.or_false,
-    Bool.or_eq_true, beq_iff_eq] at h
-  rcases h with rfl | rfl <;> decide
-
 /-! ## The four value/axiom kinds, run half
 
 Each is its branch's control-flow inversion, stopping at the run

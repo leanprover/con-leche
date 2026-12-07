@@ -628,6 +628,13 @@ name is refused (`checkConstantVal`, `reservedRecName`). -/
 def natOpName (n : Name) : Bool :=
   natOpNames.contains n || natDivModNames.contains n || byteOpNames.contains n
 
+/-- The byte array operations are no structural `Nat` operations. -/
+theorem natOp_false_of_byteOp {c : Name} (h : byteOpNames.contains c = true) :
+    natOpNames.contains c = false ∧ natDivModNames.contains c = false := by
+  simp only [byteOpNames, List.contains_cons, List.contains_nil, Bool.or_false,
+    Bool.or_eq_true, beq_iff_eq] at h
+  rcases h with rfl | rfl <;> decide
+
 /-! ## The names the environment's own guards look up
 
 `natLitStored` and `strLitStored` decide whether a literal may be READ,
@@ -918,6 +925,13 @@ recurrences read stored with their pinned types — `ByteArray.getAsNat!`'s head
 recurrences name `UInt8.ofNat`, `ByteArray.size`'s do not. -/
 def byteOpGuard (env : Env) (c : Name) : Bool :=
   if c = byteArraySizeName then byteArraySupported env else byteLitSupported env
+
+/-- The names a byte array operation's install guard reads (`byteOpGuard`): the `Nat` trio, the
+byte array literal's support and, for `ByteArray.getAsNat!`, `UInt8.ofNat`. -/
+def byteOpReads (c : Name) : List Name :=
+  [natName, natZeroName, natSuccName, byteArrayName, byteArrayMkName, arrayName, arrayMkName,
+   uint8Name, listName, listNilName, listConsName] ++
+  (if c = byteArraySizeName then [] else [uint8OfNatName])
 
 /-- Byte operation `n` is stored as a level-monomorphic definition with the pinned type. -/
 def byteOpStoredOk (env : Env) (n : Name) : Bool :=

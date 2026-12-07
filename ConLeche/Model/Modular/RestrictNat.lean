@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Modular.RestrictBase
 import ConLeche.Model.DivMod
 import ConLeche.Model.NatEqs
+import ConLeche.Model.ByteEqs
 public import ConLeche.Verify.NatOpFrag
 
 public section
@@ -61,6 +62,10 @@ theorem natOpTyPinned_congr {E E' : Env} {c : Name} {ty : Expr}
   split
   · split <;> simp [hcod]
   · split <;> simp [hcod]
+
+/-- A byte array operation's guard reads are in its footprint. -/
+theorem byteOpReads_foot : ∀ c ∈ byteOpNames, ∀ d ∈ byteOpReads c, d ∈ pinFootprint c := by
+  decide
 
 namespace CtxSrc
 
@@ -154,6 +159,28 @@ theorem nat_ops : NatOps C MC := by
   rw [S.leaf c hn _ hnatR] at hx hy
   rw [S.eval_eq hn (hres _ f1), S.eval_eq hn (hres _ f2)]
   exact hlaws eq hq φ x y hx hy
+
+theorem byte_ops : ByteOps C MC := by
+  intro c hcN ci hf
+  have hn := isSome_of hf
+  obtain ⟨ci', hf', -⟩ := S.src hf
+  obtain ⟨hr, hpin, hlaws⟩ := (S.m c).laws.byte_ops c hcN ci' hf'
+  have hR : ∀ d ∈ byteOpReads c, ((R c).find? d).isSome = true :=
+    fun d hd => S.footR hf (byteOpReads_foot c hcN d hd)
+  have hpinEq : byteOpPinnedOk C c = byteOpPinnedOk (E c) c :=
+    byteOpPinnedOk_congr (S.look hn (S.selfR hf)).cv
+  refine ⟨fun d hd => S.storedC (hR d hd), by rw [hpinEq]; exact hpin,
+    fun eq hq φ x l i hx hl hi => ?_⟩
+  obtain ⟨hnat, -, -, hU, hL, -, -, -⟩ := byteOpReads_stored hR
+  have hN : ((R c).find? natName).isSome = true := by
+    simp only [natLitStored, Bool.and_eq_true] at hnat; exact hnat.1.1
+  obtain ⟨f1, f2⟩ := byteOpEquations_frag hcN hR eq hq
+  rw [S.leaf c hn _ hU] at hx hl
+  rw [S.leaf c hn _ hL] at hl
+  rw [S.leaf c hn _ hN] at hi
+  rw [S.eval_eq hn (constsResolve_of_byteFragOk (S.selfR hf) hU hL hN f1),
+    S.eval_eq hn (constsResolve_of_byteFragOk (S.selfR hf) hU hL hN f2)]
+  exact hlaws eq hq φ x l i hx hl hi
 
 theorem div_mod : DivMod C MC := by
   intro c hcN ci hf

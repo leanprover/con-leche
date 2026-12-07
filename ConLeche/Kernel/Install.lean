@@ -105,13 +105,15 @@ def streamEnv (ds : List Declaration) (env : Env := Env.empty) : Env :=
 
 /-- **The names a pinned constant's fast path reads**, beyond its own type and value: a certified
 `Nat` operation's dependencies, the `Nat` basis and, for the `Bool`-valued and `ble`-guarded ones,
-the `Bool` type and constructors; a `reduce*` opaque's element type. -/
+the `Bool` type and constructors; a `reduce*` opaque's element type; a certified byte array
+operation's guard reads (`byteOpReads`). -/
 def pinFootprint (n : Name) : List Name :=
   (if natOpNames.contains n || natDivModNames.contains n then
     natOpDeps n ++ [natName, natZeroName, natSuccName] ++
       (if n = natBeqName || n = natBleName || natDivModNames.contains n then
         [boolName, boolTrueName, boolFalseName] else [])
    else []) ++
-  (if reduceOpNames.contains n then [reduceElemName n] else [])
+  (if reduceOpNames.contains n then [reduceElemName n] else []) ++
+  (if byteOpNames.contains n then byteOpReads n else [])
 
 end ConLeche

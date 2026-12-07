@@ -72,6 +72,7 @@ theorem EnvModel.pushTables {E : Env} (m : EnvModel V E) {Q : List ProjTable}
          nat_heads := m.laws.nat_heads
          nat_ops := m.laws.nat_ops
          div_mod := m.laws.div_mod
+         byte_ops := m.laws.byte_ops
          eq_law := m.laws.eq_law
          rec_rules := m.laws.rec_rules
          reduce_ops := m.laws.reduce_ops

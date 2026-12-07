@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Rules.Kit
 import ConLeche.Model.Rules.RedSound
+import ConLeche.Model.Rules.InferSoundByte
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -99,6 +100,82 @@ theorem Red.natOp_sound {env : Env} (m : EnvModel V env) (hin : RulesInputs m φ
     exact ⟨⟨by simp, hgwa, hap1⟩, hgwb, hap2⟩
   obtain ⟨hgr, heqr⟩ := hin.nat_op hc hn₁ hn₂ hr σ hgsw (hev ▸ hne0)
   exact ⟨hgr, hev.trans heqr⟩
+
+/-- A byte array literal reading, graded and in the stored `ByteArray`. -/
+theorem rawByteLit_facts {env : Env} (m : EnvModel V env)
+    (hsup : ConLeche.byteLitSupported env = true) {w : Expr} {b : ByteArray}
+    (hn : ConLeche.rawByteLit? w = some b) (σ : Nat → V) :
+    WellDenoted m.M φ σ ρ₀ w ∧ eval m.M φ σ ρ₀ w = ConLeche.byteLitVal m.M b ∧
+      eval m.M φ σ ρ₀ w ∈ˢ m.M ConLeche.byteArrayName [] ∧
+      IsTy (m.M ConLeche.byteArrayName []) := by
+  match w, hn with
+  | .lit (.byteArrayVal _), rfl =>
+    obtain ⟨hok, hm, hty⟩ := byteLit_facts m hsup b
+    exact ⟨by simpa using hok, by simp, by simpa using hm, hty⟩
+
+/-- **`ByteArray.size` at the reduced argument.** -/
+theorem Red.byteSize_sound {env : Env} (m : EnvModel V env) (hin : RulesInputs m φ) {d : Nat}
+    {a w : Expr} {b : ByteArray} (hst : ConLeche.byteLitStored env = true)
+    (hw : RedSem m.M φ d a w) (hn : ConLeche.rawByteLit? w = some b) :
+    RedSem m.M φ d (.app (.const ConLeche.byteArraySizeName []) a) (.lit (.natVal b.size)) := by
+  intro hf
+  have hsup := hin.byteLitSupported hst
+  obtain ⟨-, -, hsw⟩ := hw (Frame.app hf).2
+  obtain ⟨hfr, hsubr⟩ := frame_atom (d := d) (e := .lit (.natVal b.size))
+    (by simp [Expr.fvarLeaves]) (by simp [Expr.WScoped]) (by simp [Expr.looseBVarsBounded])
+  refine ⟨hfr, hsubr _, fun σ hσ hg hne => ?_⟩
+  rw [WD_app] at hg
+  obtain ⟨-, hga, hap⟩ := hg
+  simp only [eval_app, eval_const, List.map_nil] at hap hne ⊢
+  have hcne : m.M ConLeche.byteArraySizeName [] ≠ pt := fun h => hne (by rw [h, app_pt])
+  obtain ⟨hmem, hval⟩ := (hin.byte_op hsup).1 hcne
+  obtain ⟨-, hweq, hwBA, hBA⟩ := rawByteLit_facts m hsup hn σ
+  have haBA := arg_mem_of_head hap hne (by unfold piV at hmem; exact hmem)
+  have heqa : eval m.M φ σ ρ₀ a = eval m.M φ σ ρ₀ w :=
+    hBA.eq_of_ne_pt haBA hwBA fun hane _ => (hsw σ (hσ.of_subset LeavesSub.app_arg) hga hane).2
+  rw [heqa, hweq, hval]
+  obtain ⟨hz, hs, hN⟩ := m.laws.nat_heads (ConLeche.byteLitSupported_inv hsup).1
+  exact ⟨(natLit_facts hz hs hN b.size).1, rfl⟩
+
+/-- **`ByteArray.getAsNat!` at the reduced arguments.** -/
+theorem Red.byteGet_sound {env : Env} (m : EnvModel V env) (hin : RulesInputs m φ) {d : Nat}
+    {a wa i wi : Expr} {b : ByteArray} {n : Nat} (hst : ConLeche.byteLitStored env = true)
+    (hwa : RedSem m.M φ d a wa) (hna : ConLeche.rawByteLit? wa = some b)
+    (hwi : RedSem m.M φ d i wi) (hni : ConLeche.rawNatLit? wi = some n) :
+    RedSem m.M φ d (.app (.app (.const ConLeche.byteArrayGetAsNatName []) a) i)
+      (.lit (.natVal (ConLeche.byteGetAsNat b n))) := by
+  intro hf
+  have hsup := hin.byteLitSupported hst
+  have hnat := (ConLeche.byteLitSupported_inv hsup).1
+  obtain ⟨hff, hfb⟩ := Frame.app hf
+  obtain ⟨-, -, hsa⟩ := hwa (Frame.app hff).2
+  obtain ⟨-, -, hsi⟩ := hwi hfb
+  obtain ⟨hfr, hsubr⟩ := frame_atom (d := d) (e := .lit (.natVal (ConLeche.byteGetAsNat b n)))
+    (by simp [Expr.fvarLeaves]) (by simp [Expr.WScoped]) (by simp [Expr.looseBVarsBounded])
+  refine ⟨hfr, hsubr _, fun σ hσ hg hne => ?_⟩
+  rw [WD_app] at hg
+  obtain ⟨hg1, hgi, hap2⟩ := hg
+  rw [WD_app] at hg1
+  obtain ⟨-, hga, hap1⟩ := hg1
+  simp only [eval_app, eval_const, List.map_nil] at hap1 hap2 hne ⊢
+  have hne₁ : SetTheory.app (m.M ConLeche.byteArrayGetAsNatName []) (eval m.M φ σ ρ₀ a) ≠ pt :=
+    fun h => hne (by rw [h, app_pt])
+  have hcne : m.M ConLeche.byteArrayGetAsNatName [] ≠ pt := fun h => hne₁ (by rw [h, app_pt])
+  obtain ⟨hmem, hval⟩ := (hin.byte_op hsup).2 hcne
+  obtain ⟨-, hweq, hwBA, hBA⟩ := rawByteLit_facts m hsup hna σ
+  obtain ⟨-, hwiN⟩ := rawNatLit_facts (φ := φ) m.laws.nat_heads hnat hni σ ρ₀
+  obtain ⟨-, -, hN⟩ := m.laws.nat_heads hnat
+  have haBA := arg_mem_of_head hap1 hne₁ (by unfold piV at hmem; exact hmem)
+  have hmem2 := app_mem_piV hmem haBA
+  have hiN := arg_mem_of_head hap2 hne (by unfold piV at hmem2; exact hmem2)
+  have heqa : eval m.M φ σ ρ₀ a = eval m.M φ σ ρ₀ wa :=
+    hBA.eq_of_ne_pt haBA hwBA fun hane _ =>
+      (hsa σ (hσ.of_subset (LeavesSub.trans LeavesSub.app_arg LeavesSub.app_fn)) hga hane).2
+  have heqi : eval m.M φ σ ρ₀ i = eval m.M φ σ ρ₀ wi :=
+    hN.eq_of_ne_pt hiN hwiN fun hine _ => (hsi σ (hσ.of_subset LeavesSub.app_arg) hgi hine).2
+  rw [heqa, heqi, hweq, eval_rawNatLit hni, hval]
+  obtain ⟨hz, hs, hN'⟩ := m.laws.nat_heads hnat
+  exact ⟨(natLit_facts hz hs hN' _).1, rfl⟩
 
 /-- **The structural projection**: the tower law's ι clause at the arity-checked spine.  A
 projection that is not the point has a scrutinee that is not (`field_pt`), whose spine the

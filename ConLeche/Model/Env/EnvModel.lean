@@ -52,6 +52,8 @@ structure EnvLaws (env : Env) (M : Name → List Nat → V) : Prop where
   nat_ops : NatOps env M
   /-- the pin-certified WF operations' guarded recurrences -/
   div_mod : DivMod env M
+  /-- the certified byte array operations' recurrences -/
+  byte_ops : ByteOps env M
   /-- the stored `Eq` is equality -/
   eq_law : EqLaw env M
   /-- the stored recursors' fired ι contracts -/
@@ -190,6 +192,8 @@ is vacuous. -/
       nat_ops := fun c _ ci hf => by
         rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
       div_mod := fun c _ ci hf => by
+        rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
+      byte_ops := fun c _ ci hf => by
         rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
       eq_law := fun _ _ hf => by
         rw [show Env.empty.find? ConLeche.eqName = none from rfl] at hf; exact nomatch hf

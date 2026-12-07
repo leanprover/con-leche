@@ -416,6 +416,56 @@ theorem byteLitSupported_inv {env : Env} (hs : byteLitSupported env = true) :
   exact ⟨hnat, ciB, ciBM, ciA, ciAM, ciU, ciUO, ciL, ciN, ciC, f1, g1, f2, g2, f3, g3, f4, g4,
     f5, g5, f6, g6, f7, g7, f8, g8, f9, g9⟩
 
+/-- Everything `byteArraySupported` checked beyond `natLitSupported`, as separate facts. -/
+theorem byteArraySupported_inv {env : Env} (hs : byteArraySupported env = true) :
+    natLitSupported env = true ∧
+    ∃ ciB ciBM ciA ciAM ciU ciL ciN ciC,
+      env.find? byteArrayName = some ciB ∧ byteArrayTyOk (some ciB) = true ∧
+      env.find? byteArrayMkName = some ciBM ∧ byteArrayMkTyOk (some ciBM) = true ∧
+      env.find? arrayName = some ciA ∧ arrayTyOk (some ciA) = true ∧
+      env.find? arrayMkName = some ciAM ∧ arrayMkTyOk (some ciAM) = true ∧
+      env.find? uint8Name = some ciU ∧ uint8TyOk (some ciU) = true ∧
+      env.find? listName = some ciL ∧ listTyOk (some ciL) = true ∧
+      env.find? listNilName = some ciN ∧ listNilTyOk (some ciN) = true ∧
+      env.find? listConsName = some ciC ∧ listConsTyOk (some ciC) = true := by
+  unfold byteArraySupported at hs
+  simp only [Bool.and_eq_true] at hs
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, hL⟩, hN⟩, hC⟩ := hs
+  have get : ∀ {n : Name} {P : Option ConstantInfo → Bool}, P (env.find? n) = true →
+      (∀ h : P none = true, False) → ∃ ci, env.find? n = some ci ∧ P (some ci) = true := by
+    intro n P h hnone
+    cases hf : env.find? n with
+    | none => rw [hf] at h; exact (hnone h).elim
+    | some ci => rw [hf] at h; exact ⟨ci, rfl, h⟩
+  obtain ⟨ciB, f1, g1⟩ := get hB (by simp [byteArrayTyOk])
+  obtain ⟨ciBM, f2, g2⟩ := get hBM (by simp [byteArrayMkTyOk])
+  obtain ⟨ciA, f3, g3⟩ := get hA (by simp [arrayTyOk])
+  obtain ⟨ciAM, f4, g4⟩ := get hAM (by simp [arrayMkTyOk])
+  obtain ⟨ciU, f5, g5⟩ := get hU (by simp [uint8TyOk])
+  obtain ⟨ciL, f7, g7⟩ := get hL (by simp [listTyOk])
+  obtain ⟨ciN, f8, g8⟩ := get hN (by simp [listNilTyOk])
+  obtain ⟨ciC, f9, g9⟩ := get hC (by simp [listConsTyOk])
+  exact ⟨hnat, ciB, ciBM, ciA, ciAM, ciU, ciL, ciN, ciC, f1, g1, f2, g2, f3, g3, f4, g4,
+    f5, g5, f7, g7, f8, g8, f9, g9⟩
+
+/-- The byte array literal's support holds the support `ByteArray.size` reads. -/
+theorem byteArraySupported_of_lit {env : Env} (hs : byteLitSupported env = true) :
+    byteArraySupported env = true := by
+  unfold byteLitSupported at hs
+  unfold byteArraySupported
+  simp only [Bool.and_eq_true] at hs ⊢
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, -⟩, hL⟩, hN⟩, hC⟩ := hs
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, hL⟩, hN⟩, hC⟩
+
+/-- A byte array operation's install guard: the support `ByteArray.size` reads, and for
+`ByteArray.getAsNat!` the literal's whole support. -/
+theorem byteOpGuard_inv {env : Env} {c : Name} (h : byteOpGuard env c = true) :
+    byteArraySupported env = true ∧ (c ≠ byteArraySizeName → byteLitSupported env = true) := by
+  unfold byteOpGuard at h
+  by_cases hc : c = byteArraySizeName
+  · rw [ite_eq_left hc] at h; exact ⟨h, fun h' => absurd hc h'⟩
+  · rw [ite_eq_right hc] at h; exact ⟨byteArraySupported_of_lit h, fun _ => h⟩
+
 /-! ## The guard, inverted -/
 
 /-- Everything `natOpGuard` checked, as separate facts. -/

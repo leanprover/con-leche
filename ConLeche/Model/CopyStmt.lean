@@ -4,6 +4,7 @@ public import ConLeche.Model.Copies
 public import ConLeche.Model.Cover
 import ConLeche.Model.BasisRename
 import ConLeche.Verify.InstLevels
+import ConLeche.Verify.ByteOpFrag
 
 public section
 
@@ -485,6 +486,15 @@ theorem EnvModel.copyStmtCore (m : EnvModel V env) (h : CopiesEnv env env')
         obtain ⟨ci0, hf0⟩ := hfind0 hf
         obtain ⟨hgu, hpin, hlaw⟩ := m.laws.div_mod c hc ci0 hf0
         exact ⟨by rw [h.natOpGuard_eq m.wf]; exact hgu, by rw [hpk]; exact hpin, hlaw⟩
+      byte_ops := by
+        intro c hc ci hf
+        obtain ⟨ci0, hf0⟩ := hfind0 hf
+        obtain ⟨hr, hst, hlaw⟩ := m.laws.byte_ops c hc ci0 hf0
+        refine ⟨fun n hn => by rw [h.isSome_eq]; exact hr n hn, ?_, hlaw⟩
+        -- the operation's record is level-free: kept
+        obtain ⟨ci1, hfd, hl0, -⟩ := ConLeche.Verify.byteOpPinnedOk_inv hst
+        rw [ConLeche.Verify.byteOpPinnedOk_congr (E := env) (E' := env') (by rw [h.keep_nil hfd hl0])]
+        exact hst
       eq_law := by
         intro ci p hf' hp
         have he := h.keep_res hk (n := ConLeche.eqName) (by decide)

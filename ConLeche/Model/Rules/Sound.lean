@@ -58,6 +58,9 @@ theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
   | _, _, _, .natSucc hsup hw hn => Red.natSucc_sound m hin hsup (red_sound m hin hw) hn
   | _, _, _, .natOp hc hwa hn₁ hwb hn₂ hr =>
     Red.natOp_sound m hin hc (red_sound m hin hwa) hn₁ (red_sound m hin hwb) hn₂ hr
+  | _, _, _, .byteSize hst hw hn => Red.byteSize_sound m hin hst (red_sound m hin hw) hn
+  | _, _, _, .byteGet hst hwa hna hwi hni =>
+    Red.byteGet_sound m hin hst (red_sound m hin hwa) hna (red_sound m hin hwi) hni
   | _, _, _, .iota hhead hrec hlen hus hmajor hmhead hctor hrule hmlen hcase hlv
       hparams hcertR hcertC hres hidx =>
     Red.iota_sound m hhead hrec hlen hus (red_sound m hin hmajor) hmhead hctor hrule hmlen
