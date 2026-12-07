@@ -234,6 +234,107 @@ theorem fitsS_annEq : ∀ (ds' ds : List Expr) (b' b b₀ : Expr) {ρ : BVarIdx 
   | [], _ :: _, _, _, _, _, _, hr, _, _ | _ :: _, [], _, _, _, _, _, hr, _, _ => by
     simp [listRel] at hr
 
+
+/-- **An annotation's arguments fit its stored type** (the typing input of `annEq_eval`): at each
+layer `annEq` consumes (`annIdent`), the layer's arguments' values (in `M`) fit the annotation's
+stored type at the layer's level (read in `Mt`). -/
+@[expose] def AnnArgsFit (f : Name → Option ConstantInfo) (M Mt : Name → List Nat → V)
+    (φ : Name → Nat) (σ : Nat → V) (ρ : BVarIdx → V) : Expr → Prop
+  | .app (.app (.const n [l]) a) b =>
+    annIdent f n 2 = true →
+      (∀ cv v hint, f n = some (.defnInfo cv v hint) →
+        FitsS (evalTele Mt (ConLeche.Level.assign cv.levelParams [Level.eval φ l]) σ₀ 2 ρ₀ cv.type)
+          [eval M φ σ ρ a, eval M φ σ ρ b]) ∧ AnnArgsFit f M Mt φ σ ρ a
+  | .app (.const n [l]) a =>
+    annIdent f n 1 = true →
+      (∀ cv v hint, f n = some (.defnInfo cv v hint) →
+        FitsS (evalTele Mt (ConLeche.Level.assign cv.levelParams [Level.eval φ l]) σ₀ 1 ρ₀ cv.type)
+          [eval M φ σ ρ a]) ∧ AnnArgsFit f M Mt φ σ ρ a
+  | _ => True
+
+/-- **An annotated domain reads as its consumed form where the annotations' arguments fit their
+types**: each consumed layer is its annotation's value, the identity, applied inside its
+domains.  The annotations are read through `g`, whose definitions are `env`'s. -/
+theorem annEq_eval {M : Name → List Nat → V} (hag : AgreeOn env m.M M)
+    {g : Name → Option ConstantInfo}
+    (hg : ∀ n cv v hint, g n = some (.defnInfo cv v hint) → env.find? n = some (.defnInfo cv v hint))
+    {s c : Expr} (h : annEq g s c = true) {ρ : BVarIdx → V}
+    (ht : AnnArgsFit g M m.M φ σ ρ c) : eval M φ σ ρ c = eval M φ σ ρ s := by
+  revert h ht
+  fun_induction annEq g s c with
+  | case1 n l a b ih =>
+    intro h ht
+    simp only [Bool.or_eq_true, Bool.and_eq_true] at h
+    rcases h with h | ⟨⟨-, hi⟩, hr⟩
+    · exact (eval_lvlEq _ _ ρ h).symm
+    · obtain ⟨hfit, hta⟩ := ht hi
+      obtain ⟨cv, v, hint, hn, hv⟩ := ConLeche.annIdent_inv hi
+      have hF := hfit cv v hint hn
+      have hn' := hg n cv v hint hn
+      have hval := (m.defn n cv v hint hn' [Level.eval φ l]).1
+      obtain ⟨p, D, hlp, hty, rfl, -⟩ := ConLeche.annIdentVal_two_inv hv
+      rw [hty, hlp] at hF
+      rw [hlp] at hval
+      have hk : ConLeche.Level.assign [p] [Level.eval φ l] p = Level.eval φ l := by
+        simp [ConLeche.Level.assign]
+      simp only [evalTele, FitsS_cons, eval_sort, Level.eval, hk] at hF
+      simp only [eval_lam, eval_sort, Level.eval, hk, eval_bvar] at hval
+      simp only [eval_app, eval_const, List.map_cons, List.map_nil]
+      rw [← hag n (by rw [hn']; rfl), hval, app_lamV hF.1, app_lamV hF.2.1]
+      simp only [push]
+      exact ih hr hta
+  | case2 n l a ih =>
+    intro h ht
+    simp only [Bool.or_eq_true, Bool.and_eq_true] at h
+    rcases h with h | ⟨⟨-, hi⟩, hr⟩
+    · exact (eval_lvlEq _ _ ρ h).symm
+    · obtain ⟨hfit, hta⟩ := ht hi
+      obtain ⟨cv, v, hint, hn, hv⟩ := ConLeche.annIdent_inv hi
+      have hF := hfit cv v hint hn
+      have hn' := hg n cv v hint hn
+      have hval := (m.defn n cv v hint hn' [Level.eval φ l]).1
+      obtain ⟨p, hlp, hty, rfl⟩ := ConLeche.annIdentVal_one_inv hv
+      rw [hty, hlp] at hF
+      rw [hlp] at hval
+      have hk : ConLeche.Level.assign [p] [Level.eval φ l] p = Level.eval φ l := by
+        simp [ConLeche.Level.assign]
+      simp only [evalTele, FitsS_cons, eval_sort, Level.eval, hk] at hF
+      simp only [eval_lam, eval_sort, Level.eval, hk, eval_bvar] at hval
+      simp only [eval_app, eval_const, List.map_cons, List.map_nil]
+      rw [← hag n (by rw [hn']; rfl), hval, app_lamV hF.1]
+      exact ih hr hta
+  | case3 c h1 h2 =>
+    intro h _
+    exact (eval_lvlEq _ _ ρ h).symm
+
+/-- **The annotations' typing along a telescope**: each domain's `AnnArgsFit` at the values
+before it. -/
+@[expose] def AnnTele (f : Name → Option ConstantInfo) (M Mt : Name → List Nat → V)
+    (φ : Name → Nat) (σ : Nat → V) : List Expr → (BVarIdx → V) → List V → Prop
+  | d :: ds, ρ, x :: vs => AnnArgsFit f M Mt φ σ ρ d ∧ AnnTele f M Mt φ σ ds (push x ρ) vs
+  | _, _, _ => True
+
+/-- **A fit of annotated domains is a fit of the domains with annotations consumed**, where the
+annotations' arguments fit their types (the reverse of `fitsS_annEq`). -/
+theorem fitsS_annEq_rev {M : Name → List Nat → V} (hag : AgreeOn env m.M M)
+    {g : Name → Option ConstantInfo}
+    (hg : ∀ n cv v hint, g n = some (.defnInfo cv v hint) → env.find? n = some (.defnInfo cv v hint)) :
+    ∀ (ds' ds : List Expr) (b' b : Expr) {ρ : BVarIdx → V} {vs : List V},
+    listRel (annEq g) ds' ds = true → AnnTele g M m.M φ σ ds ρ vs →
+    FitsS (evalTele M φ σ ds.length ρ (ds.foldr .forallE b)) vs →
+    FitsS (evalTele M φ σ ds'.length ρ (ds'.foldr .forallE b')) vs
+  | [], [], _, _, _, [], _, _, _ => trivial
+  | [], [], _, _, _, _ :: _, _, _, h => nomatch h
+  | _ :: _, _ :: _, _, _, _, [], _, _, h => nomatch h
+  | d' :: ds', d :: ds, b', b, ρ, x :: vs, hr, ht, h => by
+    simp only [listRel, Bool.and_eq_true] at hr
+    simp only [AnnTele] at ht
+    simp only [List.length_cons, List.foldr_cons, evalTele, FitsS_cons] at h ⊢
+    rw [annEq_eval m hag hg hr.1 ht.1] at h
+    exact ⟨h.1, fitsS_annEq_rev hag hg ds' ds b' b hr.2 ht.2 h.2⟩
+  | [], _ :: _, _, _, _, _, hr, _, _ | _ :: _, [], _, _, _, _, hr, _, _ => by
+    simp [listRel] at hr
+
 end Ann
 
 end ConLeche.Model

@@ -4,6 +4,7 @@ public import ConLeche.Unique.LayoutRun
 import ConLeche.Unique.Input
 import ConLeche.Unique.Pres
 import ConLeche.Unique.Run
+import ConLeche.Unique.Extend
 import ConLeche.Verify.Inductives.GenRecCons
 
 public section
@@ -40,15 +41,17 @@ variable {V : Type u} [SetTheory V]
 
 /-- **A model of the block's own clauses next to the pre-block model `m`**: every record of the
 block holds in `M'`, `M'` agrees with `m` on the pre-block environment, the constructors are
-`pt` off their level count; and the annotated arm's field transfer `AnnFit` (a typing fact in
-`M'`, hypothesis until the typing lemma discharges it). -/
+`pt` off their level count; and the annotations' typing in the block's constructors
+(`AnnTyped`, read in any model of the formers' environment agreeing with `M'`; hypothesis until
+the typing descent discharges it, task #646). -/
 structure BlockModel {env : Env} (s : ConLeche.BlockSpec) (block : List ConstantInfo)
     (Q : List ConLeche.ProjTable) (m : EnvModel V env) (M' : Name → List Nat → V) : Prop where
   clauses : ∀ c ∈ block, ModelOf M' c
   agree : AgreeOn env m.M M'
   ctorOff : ∀ c, c < s.p.k → ∀ j, j < (blkMem s.p c).ctors.length → ∀ vals : List Nat,
     vals.length ≠ s.p.lps.length → M' (blkCtor s.p c j).1.name vals = pt
-  annFit : AnnFit M' (s.installed env Q).find? s.p.recs
+  annTyped : ∀ mF : EnvModel V (s.env₁ env), AgreeOn (s.env₁ env) mF.M M' →
+    AnnTyped M' mF.M (s.installed env Q).find? s
 
 /-- **The signature side of a model** (step 5, hypotheses for now): at every admissible
 level-value list, the algebra's carriers are the formers' values at the parameters `ps`, the
@@ -83,6 +86,7 @@ theorem _root_.ConLeche.SpecWF.elimAt {env : Env} {s : ConLeche.BlockSpec} {bloc
     fun rc h vals hl => (hRR rc h vals hl).1
   obtain ⟨hty, hrhsE, htele⟩ :=
     W.readsM m hoff hcov M' B.agree hF hC B.ctorOff hR
+  obtain ⟨mF, -, -, -, -, hagF⟩ := W.formersModel m hoff hcov M' B.agree hF
   have L := W.layout hplainB hnr hGK hGnC hlpsR
   have hRH : ∀ rc ∈ s.p.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl := by
@@ -91,7 +95,7 @@ theorem _root_.ConLeche.SpecWF.elimAt {env : Env} {s : ConLeche.BlockSpec} {bloc
     rwa [hlpsR rc h] at this
   obtain ⟨hQ⟩ := hS.faithful vals hvs
   exact Pres.elimAt hW hS.ok hQ
-    (W.readElimRun hO Q hreads hplainB hnr L M' hty hrhsE htele hR hlpsR hnd hvl hRH B.annFit hps
+    (W.readElimRun hO Q hreads hplainB hnr L M' hty hrhsE htele hR hlpsR hnd hvl hRH (annFit_of_typed Q mF hagF (B.annTyped mF hagF)) hps
       (hS.params vals hvs) (hS.carrier vals hvs))
 
 /-- **The plain block's uniqueness theorem, over the signature sides.**  Two models of an

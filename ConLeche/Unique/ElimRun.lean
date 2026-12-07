@@ -3,7 +3,7 @@ module
 public import ConLeche.Unique.IotaRun
 import ConLeche.Unique.IotaIdx
 import ConLeche.Model.RuleEqsSound
-import ConLeche.Model.IotaReadSem
+public import ConLeche.Model.IotaReadSem
 import ConLeche.Model.BasisRename
 import ConLeche.Model.Inductives.GenRuleSyn
 import ConLeche.Model.Inductives.GenRecAssembly
@@ -15,6 +15,7 @@ import ConLeche.Verify.Inductives.IotaRead
 import ConLeche.Verify.Inductives.GenRecRun
 import ConLeche.Verify.Inductives.BlockAccept
 import ConLeche.Verify.InferLemmas
+import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Model.Inductives.GenExtraRows
 
 public section
@@ -30,8 +31,9 @@ read through the constructor (`blockReadsOk`) and held in the model (`RuleHolds`
 
 The facts of the installed block are its spec's (`SpecWF`, reading the recognised block:
 `BlockSpec.Of`) and the declaration step's ι reading check at the installed environment
-(`hreads`, `acceptDecl`); the annotated arm's field transfer (`AnnFit`) is a typing fact in the model, taken
-as a hypothesis.
+(`hreads`, `acceptDecl`); the annotated arm's field transfer (`AnnFit`) follows from the
+annotations' typing (`AnnTyped`, `annFit_of_typed`), which the plain theorem still takes as a
+hypothesis.
 -/
 
 namespace ConLeche.Unique
@@ -96,23 +98,75 @@ theorem _root_.ConLeche.SpecWF.ctorClosed (W : ConLeche.SpecWF env s) :
 
 end Spec
 
-/-- **The annotated arm's field transfer** (a typing fact in `M'`, hypothesis for now): where a
-plain rule's stream field domains are the constructor's up to consumed annotations, a fit of
-the constructor's at a spine fitting the recursor's rule prefix is a fit of the stream's.  The
+/-- **The annotated arm's field transfer**: where a plain rule of the block's constructor `ctor`
+has stream field domains that are the constructor's up to consumed annotations, a fit of the
+constructor's at a spine fitting the recursor's rule prefix is a fit of the stream's.  The
 prefix premise is needed: an `optParam α d` domain reads as `α` only where `α` has a member
-(`d`'s, by typing); over a junk spine with `α` empty it is the point. -/
+(`d`'s, by typing); over a junk spine with `α` empty it is the point.  Discharged by
+`annFit_of_typed` from `AnnTyped`. -/
 @[expose] def AnnFit (M' : Name → List Nat → V) (f : Name → Option ConstantInfo)
-    (recs : List ConLeche.RecShape) : Prop :=
-  ∀ rc ∈ recs, ∀ (i : Nat) (rl : ConLeche.RecRule) (p' : ConLeche.IotaParts)
-    (cvj : ConLeche.ConstantVal) (cnP : Nat) (p : ConLeche.IotaParts),
+    (s : ConLeche.BlockSpec) : Prop :=
+  ∀ rc ∈ s.p.recs, ∀ (i : Nat) (rl : ConLeche.RecRule) (p' : ConLeche.IotaParts)
+    (ctor : ConLeche.ConstantVal × Nat) (p : ConLeche.IotaParts), ctor ∈ s.p.allCtors →
     rc.rules[i]? = some rl →
     ConLeche.iotaPartsOf rc.cvR rc.mI rc.rP i rl = some p' →
-    ConLeche.iotaPartsAt cvj cnP rc.mI rc.rP { rl with fire := .plain } = some p →
+    ConLeche.iotaPartsAt ctor.1 s.p.nP rc.mI rc.rP { rl with fire := .plain } = some p →
     ConLeche.listRel (ConLeche.annEq f) p'.fieldDoms p.fieldDoms = true →
     ∀ (φ : Name → Nat) (xs : List V) (b b' : Expr) (vs : List V),
       FitsS (evalTele M' φ σ₀ rc.rP ρ₀ rc.cvR.type) xs →
       FitsS (evalTele M' φ σ₀ p.fieldDoms.length (pushList xs ρ₀) (p.fieldDoms.foldr .forallE b)) vs →
       FitsS (evalTele M' φ σ₀ p'.fieldDoms.length (pushList xs ρ₀) (p'.fieldDoms.foldr .forallE b')) vs
+
+/-- **The annotations' arguments in the block's constructors fit their types** (`AnnTele`, the
+typing fact `AnnFit` reduces to): at a spine fitting a stream recursor's rule prefix and fields
+fitting a block constructor's field domains, read as in `AnnFit`, every consumed annotation's
+arguments fit the annotation's stored type, read in `Mt`. -/
+@[expose] def AnnTyped (M' Mt : Name → List Nat → V) (f : Name → Option ConstantInfo)
+    (s : ConLeche.BlockSpec) : Prop :=
+  ∀ rc ∈ s.p.recs, ∀ (i : Nat) (rl : ConLeche.RecRule) (ctor : ConLeche.ConstantVal × Nat)
+    (p : ConLeche.IotaParts), ctor ∈ s.p.allCtors → rc.rules[i]? = some rl →
+    ConLeche.iotaPartsAt ctor.1 s.p.nP rc.mI rc.rP { rl with fire := .plain } = some p →
+    ∀ (φ : Name → Nat) (xs : List V) (b : Expr) (vs : List V),
+      FitsS (evalTele M' φ σ₀ rc.rP ρ₀ rc.cvR.type) xs →
+      FitsS (evalTele M' φ σ₀ p.fieldDoms.length (pushList xs ρ₀) (p.fieldDoms.foldr .forallE b)) vs →
+      AnnTele f M' Mt φ σ₀ p.fieldDoms (pushList xs ρ₀) vs
+
+/-- The recursors' conses store no definition. -/
+theorem find?_consBlockRecsT_defnInfo {q : BlockShape} {n : Name} {cv : ConstantVal} {v : Expr}
+    {hint : ConLeche.ReducibilityHint} :
+    ∀ {k : Nat} {out : List (ConstantVal × TargetMajor × List Expr)} {E : Env},
+      (ConLeche.consBlockRecsT q k out E).find? n = some (.defnInfo cv v hint) →
+      E.find? n = some (.defnInfo cv v hint)
+  | _, [], _, h => h
+  | _, _ :: _, _, h => by
+    simp only [ConLeche.consBlockRecsT] at h
+    have h' := find?_consBlockRecsT_defnInfo h
+    rw [ConLeche.Env.find?_cons] at h'
+    split at h'
+    · exact nomatch Option.some.inj h'
+    · exact h'
+
+/-- **A definition of the installed environment is one of the formers' environment**: the
+block stores constructors, recursors and projection tables only. -/
+theorem _root_.ConLeche.BlockSpec.installed_defnInfo {env : Env} (s : ConLeche.BlockSpec)
+    (Q : List ConLeche.ProjTable) {n : Name} {cv : ConstantVal} {v : Expr}
+    {hint : ConLeche.ReducibilityHint}
+    (h : (s.installed env Q).find? n = some (.defnInfo cv v hint)) :
+    (s.env₁ env).find? n = some (.defnInfo cv v hint) := by
+  have hpush : ∀ E : Env, (E.pushDelta [] Q).find? n = E.find? n := fun E => by
+    simp [Env.pushDelta, Env.find?]
+  rw [ConLeche.BlockSpec.installed, hpush] at h
+  exact ConLeche.Semantics.consBlockCtors_find?_defnInfo (find?_consBlockRecsT_defnInfo h)
+
+/-- **`AnnFit` from the annotations' typing**, read in a model `mF` of the formers' environment
+agreeing with `M'` there (`fitsS_annEq_rev`). -/
+theorem annFit_of_typed {env : Env} {s : ConLeche.BlockSpec} (Q : List ConLeche.ProjTable)
+    {M' : Name → List Nat → V} (mF : EnvModel V (s.env₁ env)) (hag : AgreeOn (s.env₁ env) mF.M M')
+    (hT : AnnTyped M' mF.M (s.installed env Q).find? s) :
+    AnnFit M' (s.installed env Q).find? s :=
+  fun rc hrc i rl p' ctor p hct hrl _ hp ha φ xs b b' vs hx h =>
+    fitsS_annEq_rev mF hag (fun _ _ _ _ hn => s.installed_defnInfo Q hn) p'.fieldDoms p.fieldDoms
+      b' b ha (hT rc hrc i rl ctor p hct hrl hp φ xs b vs hx h) h
 
 /-- A rule read off the recursor's type has a frame. -/
 theorem iotaPartsOf_frame {cv : ConLeche.ConstantVal} {mI rP i : Nat} {rl : ConLeche.RecRule}
@@ -155,7 +209,7 @@ theorem _root_.ConLeche.SpecWF.iotaRun {env : Env} {s : ConLeche.BlockSpec} (W :
     {vals : List Nat} (hvl : vals.length = lpsR.length)
     (hRH : ∀ rc ∈ s.p.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl)
-    (hann : AnnFit M' (s.installed env Q).find? s.p.recs) {ps : List V} :
+    (hann : AnnFit M' (s.installed env Q).find? s) {ps : List V} :
     ∀ t j, t < G.K → j < G.nC t → ∀ rhs,
       ConLeche.classGenRule s.g (ConLeche.classRecOf s.recCls s.cvGs) (lpsR.map Level.param) t
         (ctorAt s.g t j) = some rhs → ∀ xs fs,
@@ -273,7 +327,7 @@ theorem _root_.ConLeche.SpecWF.iotaRun {env : Env} {s : ConLeche.BlockSpec} (W :
     intro b b' vs h
     rcases harm with hl | ⟨-, -, ha⟩
     · exact fitsS_lvlEq_rev _ _ b' b hl h
-    · exact hann rc hrcm j rl p' ctor.1 s.p.nP p hrl hp' hp ha _ xs b b' vs hx h
+    · exact hann rc hrcm j rl p' ctor p hctorA hrl hp' hp ha _ xs b b' vs hx h
   have hxT : x ∈ s.g.ctors.getD t [] := List.mem_of_getElem? hxget
   obtain ⟨-, fvs, res, -, -, -, -, hop, -⟩ := classGenRule_spec hrule
   have hres : ctorRes s.g x = res := by unfold ctorRes; rw [hop]; rfl
@@ -318,7 +372,7 @@ theorem _root_.ConLeche.SpecWF.readElimRun {env : Env} {s : ConLeche.BlockSpec} 
     {vals : List Nat} (hvl : vals.length = lpsR.length)
     (hRH : ∀ rc ∈ s.p.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl)
-    (hann : AnnFit M' (s.installed env Q).find? s.p.recs) {ps : List V} (hps : ps.length = s.g.nP)
+    (hann : AnnFit M' (s.installed env Q).find? s) {ps : List V} (hps : ps.length = s.g.nP)
     (hpar : ∀ k, k < s.g.nP → ps.getD k empty ∈ˢ
       eval M' (Level.assign lpsR vals) (setFs σ₀ 0 ps) ρ₀ (s.g.pre.getD k default))
     (hX : ∀ t is, A.X t is = rX M' (Level.assign lpsR vals) s.g ps t is) :

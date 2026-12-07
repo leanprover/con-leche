@@ -97,6 +97,32 @@ theorem consBlockCtors_find?_indInfo {nP : Nat} {n : Name} {cv : ConstantVal} {c
     simp only [consBlockCtors] at h
     exact consSumCtors_find?_indInfo (consBlockCtors_find?_indInfo h)
 
+/-- The constructors' conses store no definition: a `.defnInfo` found above them was found
+below them. -/
+theorem consSumCtors_find?_defnInfo {nP : Nat} {T : Name} {n : Name} {cv : ConstantVal}
+    {v : Expr} {hint : ReducibilityHint} :
+    ∀ {ctorList : List (ConstantVal × Nat)} {env : Env},
+      (consSumCtors nP T ctorList env).find? n = some (.defnInfo cv v hint) →
+      env.find? n = some (.defnInfo cv v hint)
+  | [], _, h => h
+  | c :: cs, env, h => by
+    simp only [consSumCtors] at h
+    have h' := consSumCtors_find?_defnInfo h
+    rw [ConLeche.Env.find?_cons] at h'
+    split at h'
+    · exact nomatch Option.some.inj h'
+    · exact h'
+
+theorem consBlockCtors_find?_defnInfo {nP : Nat} {n : Name} {cv : ConstantVal} {v : Expr}
+    {hint : ReducibilityHint} :
+    ∀ {groups : List (Name × List (ConstantVal × Nat))} {env : Env},
+      (consBlockCtors nP groups env).find? n = some (.defnInfo cv v hint) →
+      env.find? n = some (.defnInfo cv v hint)
+  | [], _, h => h
+  | (_, _) :: _, _, h => by
+    simp only [consBlockCtors] at h
+    exact consSumCtors_find?_defnInfo (consBlockCtors_find?_defnInfo h)
+
 /-! ## The formers' stage: freshness -/
 
 /-- **The k formers are consed at names fresh before the block.** -/
