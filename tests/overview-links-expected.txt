@@ -1135,22 +1135,23 @@
     97  def Sees (sp : Roots) (fs : FS) (m n m' : Name) : Prop :=
     98    ∃ p c, Loads sp fs m m' p ∧ InModulePart sp fs m' p c ∧ c.name = n
 
-== ConLeche/Frontend/Olean/Snapshot.lean#L59-L73
+== ConLeche/Frontend/Olean/Snapshot.lean#L59-L74
     59  inductive LoadsAt (sp : Roots) (fs : FS) (g : Bool) (imps0 : Array ImportRec) : Name → Bool → Prop
     60    | root {i : ImportRec} : i ∈ imps0 → LoadsAt sp fs g imps0 i.module (g || i.importAll)
     61    | step {a : Name} {all : Bool} {d : ModDecoded} {i : ImportRec} :
-    62        LoadsAt sp fs g imps0 a all → ViewOf sp fs a d → i ∈ d.imports →
-    63        (i.isExported || all) = true → LoadsAt sp fs g imps0 i.module (g || all && i.importAll)
-    64  
-    65  /-- **Module `m`'s header loads part `p` of `m'`**: the private part where some path loads it
-    66  whole, else the exported part (`LoadsAt`, from `m`'s private view's header). -/
-    67  def Loads (sp : Roots) (fs : FS) (m m' : Name) (p : OLeanLevel) : Prop :=
-    68    ∃ d, ViewOf sp fs m d ∧
-    69      match p with
-    70      | .private => LoadsAt sp fs (!d.isModule) d.imports m' true
-    71      | .exported => LoadsAt sp fs (!d.isModule) d.imports m' false ∧
-    72          ¬ LoadsAt sp fs (!d.isModule) d.imports m' true
-    73      | .server => False
+    62        LoadsAt sp fs g imps0 a all → PartOf sp fs a (if all then .private else .exported) d →
+    63        i ∈ d.imports → (i.isExported || all) = true →
+    64        LoadsAt sp fs g imps0 i.module (g || all && i.importAll)
+    65  
+    66  /-- **Module `m`'s header loads part `p` of `m'`**: the private part where some path loads it
+    67  whole, else the exported part (`LoadsAt`, from `m`'s private view's header). -/
+    68  def Loads (sp : Roots) (fs : FS) (m m' : Name) (p : OLeanLevel) : Prop :=
+    69    ∃ d, ViewOf sp fs m d ∧
+    70      match p with
+    71      | .private => LoadsAt sp fs (!d.isModule) d.imports m' true
+    72      | .exported => LoadsAt sp fs (!d.isModule) d.imports m' false ∧
+    73          ¬ LoadsAt sp fs (!d.isModule) d.imports m' true
+    74      | .server => False
 
 == ConLeche/Driver/Cli.lean#L156
    156    "  --modular           Check each module of the closure on its own",

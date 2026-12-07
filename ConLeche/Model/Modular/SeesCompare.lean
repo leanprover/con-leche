@@ -111,7 +111,8 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V]
     | exported => exact ⟨de, fe, hmove hfe, hde⟩
     | server => exact (hp rfl).elim
   refine ⟨fun m hm => hpart m hm .private (by decide),
-    fun m m' p hm hl => hpart m' (loads_inClosure hm hl) p (by rintro rfl; exact hl.choose_spec.2),
+    fun m m' p hm hl => hpart m' (loads_inClosure (fun x hx => hpart x hx .private (by decide)) hm hl) p
+      (by rintro rfl; exact hl.choose_spec.2),
     model, fun m hm => ?_, fun m n m' hm hs => ?_⟩
   · refine (hM m (hmem m hm)).anti fun c hc => ?_
     exact inModulePart_trims htr ((inModulePart_iff hf (inClosure_safe hr hm)).2 hc)

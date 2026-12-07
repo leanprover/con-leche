@@ -391,10 +391,14 @@ theorem decodeModuleSpec_safe {f : ModFiles} {level : OLeanLevel} {d : ModDecode
         exact importsPre_safe (eq_of_beq (Bool.and_eq_true _ _ ▸ hpre).2)
       · simp [hpre] at h
 
-theorem viewOf_safe {R : Roots} {fs : FS} {m : Name} {d : ModDecoded} (h : ViewOf R fs m d)
-    {i : ImportRec} (hi : i ∈ d.imports) : safeModName i.module = true := by
+theorem partOf_safe {R : Roots} {fs : FS} {m : Name} {p : OLeanLevel} {d : ModDecoded}
+    (h : PartOf R fs m p d) {i : ImportRec} (hi : i ∈ d.imports) : safeModName i.module = true := by
   obtain ⟨_, -, hd⟩ := h
   exact decodeModuleSpec_safe hd i hi
+
+theorem viewOf_safe {R : Roots} {fs : FS} {m : Name} {d : ModDecoded} (h : ViewOf R fs m d)
+    {i : ImportRec} (hi : i ∈ d.imports) : safeModName i.module = true :=
+  partOf_safe h hi
 
 /-- **A module name from the command line is safe.** -/
 theorem parseModName_safe {s : String} {m : Name} (h : parseModName s = some m) :
@@ -416,7 +420,7 @@ theorem loadsAt_safe {R : Roots} {fs : FS} {g : Bool} {imps : Array ImportRec}
     (h : LoadsAt R fs g imps m b) : safeModName m = true := by
   induction h with
   | root h => exact hi _ h
-  | step _ hv h _ _ => exact viewOf_safe hv h
+  | step _ hv h _ _ => exact partOf_safe hv h
 
 end Frontend.Olean
 

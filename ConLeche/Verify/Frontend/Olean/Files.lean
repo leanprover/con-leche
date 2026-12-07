@@ -646,15 +646,57 @@ theorem readOleansAt_ok {R : Roots} (hR : R.bare = R) {roots : Array Name}
           · subst h; rfl
           · subst h; rfl
 
-/-- **The read of a module's private view is the view.** -/
-theorem readView_of_viewOf {sp : Roots} {fs : FS} {m : Name} {d : ModDecoded}
-    (h : ViewOf sp fs m d) : ModelIO.CanGive (readView sp m .private) fs (.ok d) := by
+/-- **The read of a module's part is the part.** -/
+theorem readView_of_partOf {sp : Roots} {fs : FS} {m : Name} {p : OLeanLevel} {d : ModDecoded}
+    (h : PartOf sp fs m p d) : ModelIO.CanGive (readView sp m p) fs (.ok d) := by
   obtain ⟨f, ⟨hs, hs', h1⟩, h2⟩ := h
   refine ⟨hs, hs', ?_⟩
   simp only [readView, ModelIO.bind_ok]
   refine ⟨.ok f, hs', h1, ?_⟩
   simp only [parseView_eq_spec, h2]
   exact ⟨rfl, rfl⟩
+
+/-- **A view's imports are those at the start of `M.olean`**, at every level. -/
+theorem decodeModuleSpec_imports {f : ModFiles} {level : OLeanLevel} {d : ModDecoded}
+    (h : decodeModuleSpec f level = some d) : importsPre f.exported.bytes = some d.imports := by
+  unfold decodeModuleSpec at h
+  generalize f.viewRegion level = o at h
+  cases o with
+  | none => cases h
+  | some ra =>
+    simp only [Option.bind_eq_bind, Option.bind_some] at h
+    generalize decodeAt _ _ = o at h
+    cases o with
+    | none => cases h
+    | some d' =>
+      by_cases hpre : (importsAtStart f.exported && importsPre f.exported.bytes ==
+          some d'.imports) = true
+      · simp only [hpre, ↓reduceIte, Option.bind_some,
+          Option.pure_def, Option.some.injEq] at h
+        subst h
+        simp only [Bool.and_eq_true, beq_iff_eq] at hpre
+        exact hpre.2
+      · simp [hpre] at h
+
+/-- **A module's parts have its view's imports** (task #651): every level's decode has the imports
+at the start of `M.olean`, and every level's files start with the same `M.olean`.  So the walk
+over the parts a header loads (`LoadsAt`) follows the private view's imports wherever the
+module's view decodes. -/
+theorem partOf_imports {sp : Roots} {fs : FS} {m : Name} {p : OLeanLevel} {d d' : ModDecoded}
+    (hv : ViewOf sp fs m d) (hp : PartOf sp fs m p d') : d'.imports = d.imports := by
+  obtain ⟨f, ⟨_, _, hf⟩, hd⟩ := hv
+  obtain ⟨f', hf', hd'⟩ := hp
+  obtain rfl := Except.ok.inj ((readFiles_of_all p hf).eq hf')
+  have h1 := decodeModuleSpec_imports hd
+  have h2 := decodeModuleSpec_imports hd'
+  have : (f.upTo p).exported = f.exported := by cases p <;> rfl
+  rw [this, h1] at h2
+  exact (Option.some.inj h2).symm
+
+/-- **The read of a module's private view is the view.** -/
+theorem readView_of_viewOf {sp : Roots} {fs : FS} {m : Name} {d : ModDecoded}
+    (h : ViewOf sp fs m d) : ModelIO.CanGive (readView sp m .private) fs (.ok d) :=
+  readView_of_partOf h
 
 /-- The order holds the closure. -/
 theorem InClosure.mem_order {sp : Roots} {fs : FS} {roots order : Array Name} {m : Name}

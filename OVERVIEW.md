@@ -768,11 +768,15 @@ the objects it decodes and declines unsupported format versions.
 A module can have exported, server, and private views. The reader's
 view specification and the executable reads are related by proofs in
 `ConLeche/Verify/Frontend/Olean/`. A module's home check also checks
-that its views agree. The closure run reads private views; a theorem's
-value is left in the file until its declaration is checked
+that its views agree, and decodes its exported view in full. The
+closure run reads private views; a theorem's value is left in the file
+until its declaration is checked
 ([`readValue`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Records.lean#L172-L173)).
-The acceptance theorem for a closure run accounts for the records with
-their theorem values filled in.
+A value that no check reads, such as the copy of a theorem that the
+merge drops or a compared challenge's hole, is read once before the
+checks (`readOtherValues`), so every view the run loads decodes in
+full. The acceptance theorem for a closure run accounts for the records
+with their theorem values filled in.
 
 ### Checking one module
 
@@ -1607,6 +1611,12 @@ of trusting the files (§2):
   compactor writes them, and a module whose root names an imports array
   elsewhere in the file is declined. Lean reads the imports wherever the root
   points.
+* A module's private and exported views must decode in full where a run
+  reads the module whole (a closure run, or the module's own worker). This
+  includes every theorem's value, also one that no check reads: the copy of
+  a theorem that the merge drops, or a compared challenge's hole. Under
+  `--constant`, only the checked values are read. A view that does not
+  decode is an error; Lean maps the files and never reads such a value.
 * A module name whose components are not all safe names (§0) is
   rejected, on the command line and in an import. Lean resolves such a
   name to a path, which can lie outside the search path or name another

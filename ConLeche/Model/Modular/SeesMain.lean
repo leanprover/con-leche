@@ -34,16 +34,20 @@ theorem inClosure_hdr {sp : Roots} {fs : FS} {roots : Array Name} {m : Name}
     obtain ⟨_, _, hrv⟩ := readView_of_viewOf hv
     exact .step ih (moduleImports_of_view hrv).canGive hi
 
-/-- **What a module of the closure loads is in the closure.** -/
+/-- **What a module of the closure loads is in the closure**, where every module of the closure
+has its view: a part's imports are the view's (`partOf_imports`). -/
 theorem loads_inClosure {sp : Roots} {fs : FS} {roots : Array Name} {m m' : Name}
-    {p : OLeanLevel} (hm : InClosure sp fs roots m) (h : Loads sp fs m m' p) :
+    {p : OLeanLevel} (hviews : ∀ x, InClosure sp fs roots x → ∃ d, ViewOf sp fs x d)
+    (hm : InClosure sp fs roots m) (h : Loads sp fs m m' p) :
     InClosure sp fs roots m' := by
   obtain ⟨d, hv, hl⟩ := h
   have key : ∀ {g x b}, LoadsAt sp fs g d.imports x b → InClosure sp fs roots x := by
     intro g x b hx
     induction hx with
     | root hi => exact .step hm hv hi
-    | step _ hv' hi _ ih => exact .step ih hv' hi
+    | step _ hv' hi _ ih =>
+      obtain ⟨d', hd'⟩ := hviews _ ih
+      exact .step ih hd' (partOf_imports hd' hv' ▸ hi)
   cases p with
   | «private» => exact key hl
   | exported => exact key hl.1
@@ -82,7 +86,7 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V]
     exact (acc m hM).choose_spec.parts
   refine ⟨fun m hm => (hparts m hm).1, fun m m' p hm hl => ?_, model, fun m hm => hM m (hmem m hm),
     fun m n m' hm hs => hS m (hmem m hm) n m' (sees_toX _ hs)⟩
-  have hm' := loads_inClosure hm hl
+  have hm' := loads_inClosure (fun x hx => (hparts x hx).1) hm hl
   cases p with
   | «private» => exact (hparts m' hm').1
   | exported => exact (hparts m' hm').2

@@ -44,9 +44,13 @@ variable {R : Roots} {fs₁ fs₂ : FS}
     ModelIO.CanGive (readFiles R m p) fs₂ (.ok f))
 include hf
 
+theorem partOf_iff {m : Name} (hm : safeModName m = true) {p : OLeanLevel} {d : ModDecoded} :
+    PartOf R fs₁ m p d ↔ PartOf R fs₂ m p d := by
+  unfold PartOf; simp only [hf m hm]
+
 theorem viewOf_iff {m : Name} (hm : safeModName m = true) {d : ModDecoded} :
-    ViewOf R fs₁ m d ↔ ViewOf R fs₂ m d := by
-  unfold ViewOf; simp only [hf m hm]
+    ViewOf R fs₁ m d ↔ ViewOf R fs₂ m d :=
+  partOf_iff hf hm
 
 theorem inClosure_of_files {roots : Array Name} (hr : ∀ r ∈ roots, safeModName r = true)
     {m : Name} (h : InClosure R fs₂ roots m) : InClosure R fs₁ roots m := by
@@ -61,11 +65,11 @@ theorem loadsAt_iff {g : Bool} {imps : Array ImportRec}
   · intro h
     induction h with
     | root hi => exact .root hi
-    | step ha hv hi hx ih => exact .step ih ((viewOf_iff hf (loadsAt_safe hs ha)).1 hv) hi hx
+    | step ha hv hi hx ih => exact .step ih ((partOf_iff hf (loadsAt_safe hs ha)).1 hv) hi hx
   · intro h
     induction h with
     | root hi => exact .root hi
-    | step ha hv hi hx ih => exact .step ih ((viewOf_iff hf (loadsAt_safe hs ha)).2 hv) hi hx
+    | step ha hv hi hx ih => exact .step ih ((partOf_iff hf (loadsAt_safe hs ha)).2 hv) hi hx
 
 theorem inModulePart_iff {m : Name} (hm : safeModName m = true) {p : OLeanLevel}
     {c : ConstantInfo} : InModulePart R fs₁ m p c ↔ InModulePart R fs₂ m p c := by
@@ -104,15 +108,19 @@ section Trims
 variable {a L : Roots} (ha : a.Trims L) {fs : FS}
 include ha
 
-theorem viewOf_trims {m : Name} {d : ModDecoded} (h : ViewOf a fs m d) : ViewOf L fs m d := by
+theorem partOf_trims {m : Name} {p : OLeanLevel} {d : ModDecoded} (h : PartOf a fs m p d) :
+    PartOf L fs m p d := by
   obtain ⟨f, hf, hd⟩ := h
   exact ⟨f, readFiles_trims ha hf, hd⟩
+
+theorem viewOf_trims {m : Name} {d : ModDecoded} (h : ViewOf a fs m d) : ViewOf L fs m d :=
+  partOf_trims ha h
 
 theorem loadsAt_trims {g : Bool} {imps : Array ImportRec} {m : Name} {b : Bool}
     (h : LoadsAt a fs g imps m b) : LoadsAt L fs g imps m b := by
   induction h with
   | root hi => exact .root hi
-  | step _ hv hi hx ih => exact .step ih (viewOf_trims ha hv) hi hx
+  | step _ hv hi hx ih => exact .step ih (partOf_trims ha hv) hi hx
 
 theorem inModulePart_trims {m : Name} {p : OLeanLevel} {c : ConstantInfo}
     (h : InModulePart a fs m p c) : InModulePart L fs m p c := by

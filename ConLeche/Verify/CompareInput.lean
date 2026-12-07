@@ -151,7 +151,7 @@ theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
     rw [(readFiles_local hR hm p).1 fs₁ fs₂ h]
   have hv : ∀ m, safeModName m = true → ∀ d, ViewOf dirs fs₁ m d ↔ ViewOf dirs fs₂ m d :=
     fun m hm d => by
-      unfold ViewOf
+      unfold ViewOf PartOf
       simp only [hf m hm]
   have hcl : ∀ m, InClosure dirs fs₁ roots m ↔ InClosure dirs fs₂ roots m := by
     intro m
