@@ -12,6 +12,7 @@ import ConLeche.Verify.Driver.SeesOwn
 import ConLeche.Model.Modular.IsModel
 import ConLeche.Model.Capstone
 import ConLeche.Verify.Driver.Reach
+import ConLeche.Verify.Frontend.Olean.Local
 
 public section
 
@@ -47,7 +48,7 @@ universe w
 /-- **The family of an accepted compared run, over the challenge's closure through its own
 directories** (see the module docstring). -/
 theorem compare_sees_isModel (V : Type w) [SetTheory V]
-    {C S : Name}
+    {C S : Name} (hCs : safeModName C = true)
     {fs : FS} {T D : SearchPath}
     (Cg : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ Cg, Graph.NodeOk (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs
@@ -74,18 +75,19 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V]
   have hnames : R.names = Cg.map (·.1) := Run.ofCompare_names C S Cg rk good edges inj plain acc _
   obtain ⟨model, hM, hS⟩ := Run.sees_isModel V R (fun _ => rfl)
   intro fs' hag
-  have hf := readFiles_iff_of_agree hag
+  have hf := fun m (hm : safeModName m = true) => readFiles_iff_of_agree hag hm
+  have hr : ∀ r ∈ #[C], safeModName r = true := by simpa using hCs
   have hmem : ∀ m, InClosure (trustedOr T D : Roots) fs' #[C] m → m ∈ R.names := by
     intro m hm
-    have h1 := inClosure_hdr (inClosure_of_files hf hm)
+    have h1 := inClosure_hdr (inClosure_of_files hf hr hm)
     have h2 := hdrClosure_mono (roots' := [C, S]) (fun x hx => by simp at hx; simp [hx])
       (hdrClosure_trims htr h1)
     rw [hnames]
     exact (cmp_rank_le good hC edges h2).1
   refine ⟨model, fun m hm => ?_, fun m n m' hm hs => ?_⟩
   · refine (hM m (hmem m hm)).anti fun c hc => ?_
-    exact inModulePart_trims htr ((inModulePart_iff hf).2 hc)
-  · exact hS m (hmem m hm) n m' (sees_trims htr _ (sees_of_files hf hs))
+    exact inModulePart_trims htr ((inModulePart_iff hf (inClosure_safe hr hm)).2 hc)
+  · exact hS m (hmem m hm) n m' (sees_trims htr _ (sees_of_files hf (inClosure_safe hr hm) hs))
 
 /-- A level instantiation of a term is `False` only where the term is. -/
 theorem inst_false {e : Expr} {ks : List Name} {us : List Level}
@@ -186,7 +188,8 @@ theorem modular_compare_graph (V : Type w) [SetTheory V]
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_sees_isModel V (pins := natOpPinSets) Cg rk good hC edges inj
+  refine compare_sees_isModel V (pins := natOpPinSets) (parseModName_safe hc) Cg rk good hC edges
+    inj
     hhdr (fun M hM => ?_)
   by_cases hMC : M = C'
   · subst hMC
@@ -223,7 +226,7 @@ theorem modular_compare_one (V : Type w) [SetTheory V]
       split at hi
       · simp [Graph.solutionImport] at hi; simp [hi]
       · simp at hi) hg
-  exact compare_sees_isModel V (pins := natOpPinSets) Cg.toList rk good
+  exact compare_sees_isModel V (pins := natOpPinSets) (parseModName_safe hc) Cg.toList rk good
     (hroots C' (by simp)) edges inj hhdr (fun M hM => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hM
       exact ⟨1, hall e he⟩)

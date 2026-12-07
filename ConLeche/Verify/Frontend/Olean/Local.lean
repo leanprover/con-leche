@@ -2,6 +2,8 @@ module
 
 public import ConLeche.Frontend.Olean.Snapshot
 import ConLeche.Verify.Frontend.ModelIO
+import ConLeche.Verify.Frontend.Paths
+import ConLeche.Verify.Frontend.Olean.Reads
 
 /-!
 # The reads through some directories see only those directories (task #607, T1)
@@ -112,31 +114,54 @@ theorem ModelIO.localTo_mapM {α β : Type} {f : α → ModelIO β} {Q : α → 
 
 variable {dirs : List System.FilePath}
 
+/-- **Below the directories, two agreeing snapshots answer alike.** -/
+theorem FS.AgreeUnder.at {fs₁ fs₂ : FS} (h : FS.AgreeUnder dirs fs₁ fs₂) {p : System.FilePath}
+    (hp : Under dirs p) :
+    fs₁.real p = fs₂.real p ∧ fs₁.dir p = fs₂.dir p ∧ fs₁.file p = fs₂.file p := by
+  obtain ⟨d, hd, s, habs⟩ := hp
+  simp only [FS.real, FS.dir, FS.file, habs fs₁, habs fs₂]
+  exact h d hd s
+
 theorem ModelIO.localTo_pathExists {p : System.FilePath} (hp : Under dirs p) :
     (CheckerIO.pathExists p : ModelIO Bool).LocalTo (FS.AgreeUnder dirs) (fun _ => True) :=
   ⟨fun fs₁ fs₂ h => by
     show (fun hs => ModelIO.ret (some (fs₁.real p).isSome) hs) =
       (fun hs => ModelIO.ret (some (fs₂.real p).isSome) hs)
-    rw [(h p hp).1], fun _ _ _ _ _ => trivial⟩
+    rw [(h.at hp).1], fun _ _ _ _ _ => trivial⟩
 
 theorem ModelIO.localTo_isDir {p : System.FilePath} (hp : Under dirs p) :
     (CheckerIO.isDir p : ModelIO Bool).LocalTo (FS.AgreeUnder dirs) (fun _ => True) :=
   ⟨fun fs₁ fs₂ h => by
     show (fun hs => ModelIO.ret (some (fs₁.dir p)) hs) = (fun hs => ModelIO.ret (some (fs₂.dir p)) hs)
-    rw [(h p hp).2.1], fun _ _ _ _ _ => trivial⟩
+    rw [(h.at hp).2.1], fun _ _ _ _ _ => trivial⟩
 
 theorem ModelIO.localTo_realPath {p : System.FilePath} (hp : Under dirs p) :
     (CheckerIO.realPath p : ModelIO System.FilePath).LocalTo (FS.AgreeUnder dirs)
       (fun _ => True) :=
   ⟨fun fs₁ fs₂ h => by
     show (fun hs => ModelIO.ret (fs₁.real p) hs) = (fun hs => ModelIO.ret (fs₂.real p) hs)
-    rw [(h p hp).1], fun _ _ _ _ _ => trivial⟩
+    rw [(h.at hp).1], fun _ _ _ _ _ => trivial⟩
 
 theorem ModelIO.localTo_readBinFile {p : System.FilePath} (hp : Under dirs p) :
     (CheckerIO.readBinFile p : ModelIO ByteArray).LocalTo (FS.AgreeUnder dirs) (fun _ => True) :=
   ⟨fun fs₁ fs₂ h => by
     show (fun hs => ModelIO.ret (fs₁.file p) hs) = (fun hs => ModelIO.ret (fs₂.file p) hs)
-    rw [(h p hp).2.2], fun _ _ _ _ _ => trivial⟩
+    rw [(h.at hp).2.2], fun _ _ _ _ _ => trivial⟩
+
+/-! ## The paths below the directories -/
+
+theorem under_dir {d : System.FilePath} (hd : d ∈ dirs) : Under dirs d :=
+  ⟨d, hd, [], fun _ => by simp⟩
+
+/-- **A safe name appended to a path below the directories is below them**: the model's law. -/
+theorem under_joinName {p : System.FilePath} (hp : Under dirs p) {c : String}
+    (hc : safeName c = true) : Under dirs (joinName p c) := by
+  obtain ⟨d, hd, s, habs⟩ := hp
+  exact ⟨d, hd, s ++ [c], fun fs => by
+    rw [fs.abs_joinName p c hc, habs fs, Option.map_map]
+    congr 1
+    funext x
+    simp⟩
 
 namespace Frontend.Olean
 
@@ -146,30 +171,57 @@ resolved found in one of them. -/
   (∀ d ∈ R.path, d ∈ dirs) ∧ (∀ d ∈ R.fallback, d ∈ dirs) ∧
     ∀ (r : Name) d, R.map[r]? = some (RootAt.dir d) → d ∈ dirs
 
-theorem under_modDir {d : System.FilePath} (hd : d ∈ dirs) (m : Name) : Under dirs (modDir d m) :=
-  ⟨d, hd, m, .inl rfl⟩
+/-- **A module's directory is below the directory holding it**, its components safe. -/
+theorem under_modDir {d : System.FilePath} (hd : d ∈ dirs) :
+    ∀ {m : Name}, safeModPre m = true → Under dirs (modDir d m)
+  | .anonymous, _ => under_dir hd
+  | .str p s, hm => by
+    simp only [safeModPre, Bool.and_eq_true] at hm
+    exact under_joinName (under_modDir hd hm.1) (by simp only [safeComp, Bool.and_eq_true] at hm; exact hm.2.1)
+  | .num _ _, hm => by simp [safeModPre] at hm
 
-theorem under_modFile {d : System.FilePath} (hd : d ∈ dirs) (m : Name) (ext : String) :
-    Under dirs (modFile d m ext) :=
-  ⟨d, hd, m, .inr ⟨ext, rfl⟩⟩
+/-- **A module's files are below the directory holding it** (the choke point of the reads):
+its name a `safeModName`, the file name its last component with one of the three extensions,
+a safe name (`safeName_modExt`). -/
+theorem under_modFile {d : System.FilePath} (hd : d ∈ dirs) {m : Name} (hm : safeModName m = true)
+    {ext : String} (he : ext = "olean" ∨ ext = "olean.server" ∨ ext = "olean.private") :
+    Under dirs (modFile d m ext) := by
+  match m, hm with
+  | .str p s, hm =>
+    simp only [safeModName, Bool.and_eq_true] at hm
+    exact under_joinName (under_modDir hd hm.1) (safeName_modExt hm.2 he)
 
-theorem under_dir {d : System.FilePath} (hd : d ∈ dirs) : Under dirs d :=
-  ⟨d, hd, .anonymous, .inl rfl⟩
+theorem safeModPre_of {m : Name} (h : safeModName m = true) : safeModPre m = true := by
+  match m, h with
+  | .str p s, h =>
+    simp only [safeModName, Bool.and_eq_true] at h
+    simp [safeModPre, h.1, h.2]
 
-theorem holdsRoot_local {d : System.FilePath} (hd : d ∈ dirs) (r : Name) :
+/-- **A module name's root is one**: its first component. -/
+theorem safeModName_root : ∀ {m : Name}, safeModName m = true → safeModName m.root = true
+  | .str .anonymous s, h => by simpa [Name.root, safeModName, safeModPre] using h
+  | .str (.str p t) s, h => by
+    simp only [safeModName, safeModPre, Bool.and_eq_true] at h
+    simp only [Name.root]
+    exact safeModName_root (m := .str p t) (by simp [safeModName, h.1.1, h.1.2])
+  | .str (.num _ _) _, h => by simp [safeModName, safeModPre] at h
+
+theorem holdsRoot_local {d : System.FilePath} (hd : d ∈ dirs) {r : Name}
+    (hr : safeModName r = true) :
     (holdsRoot r d : ModelIO Bool).LocalTo (FS.AgreeUnder dirs) (fun _ => True) := by
   simp only [holdsRoot]
-  refine (ModelIO.localTo_isDir (under_modDir hd r)).bind fun b _ => ?_
+  refine (ModelIO.localTo_isDir (under_modDir hd (safeModPre_of hr))).bind fun b _ => ?_
   split
   · exact ModelIO.localTo_pure_true
-  · exact ModelIO.localTo_pathExists (under_modFile hd r "olean")
+  · exact ModelIO.localTo_pathExists (under_modFile hd hr (.inl rfl))
 
-theorem rootHits_local {sp : SearchPath} (hsp : ∀ d ∈ sp, d ∈ dirs) (r : Name) :
+theorem rootHits_local {sp : SearchPath} (hsp : ∀ d ∈ sp, d ∈ dirs) {r : Name}
+    (hr : safeModName r = true) :
     (rootHits sp r : ModelIO RootAt).LocalTo (FS.AgreeUnder dirs)
       (fun a => ∀ d, a = RootAt.dir d → d ∈ sp) := by
   simp only [rootHits]
   refine (ModelIO.localTo_mapM (Q := fun d (y : System.FilePath × Bool) => y.1 = d)
-    fun d hd => (holdsRoot_local (hsp d hd) r).bind fun b _ => ModelIO.localTo_pure rfl).bind
+    fun d hd => (holdsRoot_local (hsp d hd) hr).bind fun b _ => ModelIO.localTo_pure rfl).bind
     fun held hheld => ?_
   have hmem : ∀ d ∈ (held.filter (·.2)).map (·.1), d ∈ sp := by
     intro d hd
@@ -190,57 +242,62 @@ theorem rootHits_local {sp : SearchPath} (hsp : ∀ d ∈ sp, d ∈ dirs) (r : N
     · exact ModelIO.localTo_pure (by rintro _ ⟨⟩; exact hd)
     · exact ModelIO.localTo_pure (by rintro _ ⟨⟩)
 
-theorem rootAt_local {sp : SearchPath} (hsp : ∀ d ∈ sp, d ∈ dirs) (r : Name) :
+theorem rootAt_local {sp : SearchPath} (hsp : ∀ d ∈ sp, d ∈ dirs) {r : Name}
+    (hr : safeModName r = true) :
     (rootAt sp r : ModelIO RootAt).LocalTo (FS.AgreeUnder dirs)
       (fun a => ∀ d, a = RootAt.dir d → d ∈ dirs) :=
-  ((rootHits_local hsp r).weaken fun _ h d hd => hsp d (h d hd)).tryCatch fun _ =>
+  ((rootHits_local hsp hr).weaken fun _ h d hd => hsp d (h d hd)).tryCatch fun _ =>
     ModelIO.localTo_pure (by rintro _ ⟨⟩)
 
 theorem lookAt_local {path fallback : SearchPath} (hp : ∀ d ∈ path, d ∈ dirs)
-    (hf : ∀ d ∈ fallback, d ∈ dirs) (r : Name) :
+    (hf : ∀ d ∈ fallback, d ∈ dirs) {r : Name} (hr : safeModName r = true) :
     (lookAt path fallback r : ModelIO RootAt).LocalTo (FS.AgreeUnder dirs)
       (fun a => ∀ d, a = RootAt.dir d → d ∈ dirs) := by
   simp only [lookAt]
-  refine (rootAt_local hp r).bind fun a ha => ?_
+  refine (rootAt_local hp hr).bind fun a ha => ?_
   cases a with
-  | missing => exact rootAt_local hf r
+  | missing => exact rootAt_local hf hr
   | _ => exact ModelIO.localTo_pure ha
 
-theorem Roots.rootOf_local {R : Roots} (hR : RootsIn dirs R) (r : Name) :
+theorem Roots.rootOf_local {R : Roots} (hR : RootsIn dirs R) {r : Name}
+    (hr : safeModName r = true) :
     (R.rootOf r : ModelIO RootAt).LocalTo (FS.AgreeUnder dirs)
       (fun a => ∀ d, a = RootAt.dir d → d ∈ dirs) := by
   simp only [Roots.rootOf]
   split
   · rename_i a ha
     exact ModelIO.localTo_pure fun d hd => hR.2.2 r d (hd ▸ ha)
-  · exact lookAt_local hR.1 hR.2.1 r
+  · exact lookAt_local hR.1 hR.2.1 hr
 
-theorem findModule_local {R : Roots} (hR : RootsIn dirs R) (m : Name) :
+theorem findModule_local {R : Roots} (hR : RootsIn dirs R) {m : Name}
+    (hm : safeModName m = true) :
     (findModule R m : ModelIO (Except CheckError Located)).LocalTo (FS.AgreeUnder dirs)
       (fun x => ∀ loc, x = .ok loc → loc.dir ∈ dirs) := by
   simp only [findModule]
-  refine (Roots.rootOf_local hR m.root).map _ fun a ha loc hl => ?_
+  refine (Roots.rootOf_local hR (safeModName_root hm)).map _ fun a ha loc hl => ?_
   cases a <;> simp only [locatedOf, reduceCtorEq, Except.ok.injEq] at hl
   subst hl
   exact ha _ rfl
 
-theorem oleanFailed_local {loc : Located} (hd : loc.dir ∈ dirs) (m : Name) (e : IO.Error) :
+theorem oleanFailed_local {loc : Located} (hd : loc.dir ∈ dirs) {m : Name}
+    (hm : safeModName m = true) (e : IO.Error) :
     (oleanFailed loc m e : ModelIO CheckError).LocalTo (FS.AgreeUnder dirs) (fun _ => True) := by
   simp only [oleanFailed]
-  refine (ModelIO.localTo_pathExists (under_modFile hd m "olean")).bind fun b _ => ?_
+  refine (ModelIO.localTo_pathExists (under_modFile hd hm (.inl rfl))).bind fun b _ => ?_
   split
   · exact ModelIO.localTo_pure_true
-  · refine (ModelIO.localTo_pathExists (under_modFile hd m "olean.server")).bind fun _ _ =>
-      (ModelIO.localTo_pathExists (under_modFile hd m "olean.private")).bind fun _ _ => ?_
+  · refine (ModelIO.localTo_pathExists (under_modFile hd hm (.inr (.inl rfl)))).bind fun _ _ =>
+      (ModelIO.localTo_pathExists (under_modFile hd hm (.inr (.inr rfl)))).bind fun _ _ => ?_
     repeat' split
     all_goals exact ModelIO.localTo_pure_true
 
-theorem partFailed_local {loc : Located} (hd : loc.dir ∈ dirs) (m : Name) (ext : String)
-    (e : IO.Error) :
+theorem partFailed_local {loc : Located} (hd : loc.dir ∈ dirs) {m : Name}
+    (hm : safeModName m = true) {ext : String}
+    (he : ext = "olean" ∨ ext = "olean.server" ∨ ext = "olean.private") (e : IO.Error) :
     (partFailed loc m ext e : ModelIO CheckError).LocalTo (FS.AgreeUnder dirs)
       (fun _ => True) := by
   simp only [partFailed]
-  refine (ModelIO.localTo_pathExists (under_modFile hd m ext)).bind fun b _ => ?_
+  refine (ModelIO.localTo_pathExists (under_modFile hd hm he)).bind fun b _ => ?_
   split <;> exact ModelIO.localTo_pure_true
 
 theorem readPartOr_local {p : System.FilePath} (hp : Under dirs p)
@@ -253,40 +310,108 @@ theorem readPartOr_local {p : System.FilePath} (hp : Under dirs p)
     ModelIO.localTo_pure_true).tryCatch
       fun e => (ha e).map (R := fun _ => True) _ fun _ _ => trivial
 
-theorem readFilesAt_local {loc : Located} (hd : loc.dir ∈ dirs) (m : Name) (level : OLeanLevel) :
+theorem readFilesAt_local {loc : Located} (hd : loc.dir ∈ dirs) {m : Name}
+    (hm : safeModName m = true) (level : OLeanLevel) :
     (readFilesAt loc m level : ModelIO (Except CheckError ModFiles)).LocalTo
       (FS.AgreeUnder dirs) (fun _ => True) := by
   simp only [readFilesAt]
-  refine (readPartOr_local (under_modFile hd m "olean") (oleanFailed_local hd m)).bind
+  refine (readPartOr_local (under_modFile hd hm (.inl rfl)) (oleanFailed_local hd hm)).bind
     fun x _ => ?_
   split
   · exact ModelIO.localTo_pure_true
   · split
     · exact ModelIO.localTo_pure_true
     split
-    · refine (ModelIO.localTo_pathExists (under_modFile hd m "olean.server")).bind fun _ _ =>
-        (ModelIO.localTo_pathExists (under_modFile hd m "olean.private")).bind fun _ _ => ?_
+    · refine (ModelIO.localTo_pathExists (under_modFile hd hm (.inr (.inl rfl)))).bind fun _ _ =>
+        (ModelIO.localTo_pathExists (under_modFile hd hm (.inr (.inr rfl)))).bind fun _ _ => ?_
       split <;> exact ModelIO.localTo_pure_true
-    refine (readPartOr_local (under_modFile hd m "olean.server")
-      (partFailed_local hd m "olean.server")).bind fun y _ => ?_
+    refine (readPartOr_local (under_modFile hd hm (.inr (.inl rfl)))
+      (partFailed_local hd hm (.inr (.inl rfl)))).bind fun y _ => ?_
     split
     · exact ModelIO.localTo_pure_true
     · split
-      · refine (ModelIO.localTo_pathExists (under_modFile hd m "olean.private")).bind
+      · refine (ModelIO.localTo_pathExists (under_modFile hd hm (.inr (.inr rfl)))).bind
           fun _ _ => ?_
         split <;> exact ModelIO.localTo_pure_true
-      refine (readPartOr_local (under_modFile hd m "olean.private")
-        (partFailed_local hd m "olean.private")).bind fun z _ => ?_
+      refine (readPartOr_local (under_modFile hd hm (.inr (.inr rfl)))
+        (partFailed_local hd hm (.inr (.inr rfl)))).bind fun z _ => ?_
       split <;> exact ModelIO.localTo_pure_true
 
-theorem readFiles_local {R : Roots} (hR : RootsIn dirs R) (m : Name) (level : OLeanLevel) :
+theorem readFiles_local {R : Roots} (hR : RootsIn dirs R) {m : Name}
+    (hm : safeModName m = true) (level : OLeanLevel) :
     (readFiles R m level : ModelIO (Except CheckError ModFiles)).LocalTo
       (FS.AgreeUnder dirs) (fun _ => True) := by
   simp only [readFiles]
-  refine (findModule_local hR m).bind fun x hx => ?_
+  refine (findModule_local hR hm).bind fun x hx => ?_
   split
   · exact ModelIO.localTo_pure_true
-  · exact readFilesAt_local (hx _ rfl) m level
+  · exact readFilesAt_local (hx _ rfl) hm level
+
+/-! ## Every module a closure reads has a safe name -/
+
+/-- **An import of a header has a safe module name**: the decoder takes no other
+(`importsIn`). -/
+theorem importsPre_safe {b : ByteArray} {is : Array ImportRec} (h : importsPre b = some is) :
+    ∀ i ∈ is, safeModName i.module = true := by
+  unfold importsPre at h
+  split at h
+  · simp only [importsIn] at h
+    generalize importsRaw _ _ = o at h
+    cases o with
+    | none => cases h
+    | some raw =>
+      simp at h
+      obtain ⟨hall, rfl⟩ := h
+      intro i hi
+      obtain ⟨j, hj, rfl⟩ := Array.mem_iff_getElem.mp hi
+      exact hall j hj
+  · cases h
+
+/-- **An import of a view has a safe module name**: its imports are its header's. -/
+theorem decodeModuleSpec_safe {f : ModFiles} {level : OLeanLevel} {d : ModDecoded}
+    (h : decodeModuleSpec f level = some d) : ∀ i ∈ d.imports, safeModName i.module = true := by
+  unfold decodeModuleSpec at h
+  generalize f.viewRegion level = o at h
+  cases o with
+  | none => cases h
+  | some ra =>
+    simp only [Option.bind_eq_bind, Option.bind_some] at h
+    generalize decodeAt _ _ = o at h
+    cases o with
+    | none => cases h
+    | some d' =>
+      by_cases hpre : (importsPre f.exported.bytes == some d'.imports) = true
+      · simp only [Option.bind_some, hpre, ite_true, Option.pure_def, Option.some.injEq] at h
+        subst h
+        exact importsPre_safe (eq_of_beq hpre)
+      · simp [hpre] at h
+
+theorem viewOf_safe {R : Roots} {fs : FS} {m : Name} {d : ModDecoded} (h : ViewOf R fs m d)
+    {i : ImportRec} (hi : i ∈ d.imports) : safeModName i.module = true := by
+  obtain ⟨_, -, hd⟩ := h
+  exact decodeModuleSpec_safe hd i hi
+
+/-- **A module name from the command line is safe.** -/
+theorem parseModName_safe {s : String} {m : Name} (h : parseModName s = some m) :
+    safeModName m = true := by
+  unfold parseModName at h
+  exact (Option.filter_eq_some_iff.mp h).2
+
+/-- **Every module of a closure of safe roots has a safe name.** -/
+theorem inClosure_safe {R : Roots} {fs : FS} {roots : Array Name}
+    (hr : ∀ r ∈ roots, safeModName r = true) {m : Name} (h : InClosure R fs roots m) :
+    safeModName m = true := by
+  induction h with
+  | root h => exact hr _ h
+  | step _ hv hi _ => exact viewOf_safe hv hi
+
+/-- **Every module a header of safe imports loads has a safe name.** -/
+theorem loadsAt_safe {R : Roots} {fs : FS} {g : Bool} {imps : Array ImportRec}
+    (hi : ∀ i ∈ imps, safeModName i.module = true) {m : Name} {b : Bool}
+    (h : LoadsAt R fs g imps m b) : safeModName m = true := by
+  induction h with
+  | root h => exact hi _ h
+  | step _ hv h _ _ => exact viewOf_safe hv h
 
 end Frontend.Olean
 

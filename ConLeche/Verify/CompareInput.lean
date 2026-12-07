@@ -136,35 +136,44 @@ theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs :
 /-! ## The closure through a path -/
 
 /-- **The closure's constants through a path are local to it**: the same on two snapshots that
-agree on every path the reader forms under it. -/
+agree below it, the roots safe module names. -/
 theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
-    (h : FS.AgreeUnder dirs fs₁ fs₂) (roots : Array Name) :
+    (h : FS.AgreeUnder dirs fs₁ fs₂) {roots : Array Name}
+    (hr : ∀ r ∈ roots, safeModName r = true) :
     closureConstants (dirs : Roots) fs₁ roots = closureConstants (dirs : Roots) fs₂ roots := by
   have hR : RootsIn dirs (dirs : Roots) :=
     ⟨fun _ h => h, fun _ h => by simp at h, fun _ _ h => by simp at h⟩
-  have hf : ∀ m p f, ModelIO.CanGive (readFiles (dirs : Roots) m p) fs₁ (.ok f) ↔
+  have hf : ∀ m, safeModName m = true → ∀ p f,
+      ModelIO.CanGive (readFiles (dirs : Roots) m p) fs₁ (.ok f) ↔
       ModelIO.CanGive (readFiles (dirs : Roots) m p) fs₂ (.ok f) := by
-    intro m p f
+    intro m hm p f
     unfold ModelIO.CanGive
-    rw [(readFiles_local hR m p).1 fs₁ fs₂ h]
-  have hv : ∀ m d, ViewOf dirs fs₁ m d ↔ ViewOf dirs fs₂ m d := fun m d => by
-    unfold ViewOf
-    simp only [hf]
+    rw [(readFiles_local hR hm p).1 fs₁ fs₂ h]
+  have hv : ∀ m, safeModName m = true → ∀ d, ViewOf dirs fs₁ m d ↔ ViewOf dirs fs₂ m d :=
+    fun m hm d => by
+      unfold ViewOf
+      simp only [hf m hm]
   have hcl : ∀ m, InClosure dirs fs₁ roots m ↔ InClosure dirs fs₂ roots m := by
     intro m
     constructor
     · intro hm
       induction hm with
       | root hr => exact .root hr
-      | step _ hv' hi ih => exact .step ih ((hv _ _).1 hv') hi
+      | step hm hv' hi ih => exact .step ih ((hv _ (inClosure_safe hr hm) _).1 hv') hi
     · intro hm
       induction hm with
       | root hr => exact .root hr
-      | step _ hv' hi ih => exact .step ih ((hv _ _).2 hv') hi
+      | step hm hv' hi ih => exact .step ih ((hv _ (inClosure_safe hr hm) _).2 hv') hi
   funext c
   apply propext
   unfold closureConstants moduleConstants InModulePart
-  simp only [hcl, hf]
+  constructor
+  · rintro ⟨m, hm, hc⟩
+    refine ⟨m, (hcl m).1 hm, ?_⟩
+    simpa only [hf m (inClosure_safe hr hm)] using hc
+  · rintro ⟨m, hm, hc⟩
+    refine ⟨m, (hcl m).2 hm, ?_⟩
+    simpa only [hf m (inClosure_safe hr hm)] using hc
 
 /-! ## The compared run -/
 

@@ -5,6 +5,7 @@ import ConLeche.Model.IsModelJson
 import ConLeche.Verify.Driver.CompareJsonRun
 import ConLeche.Model.Solution
 import ConLeche.Verify.CompareInput
+import ConLeche.Verify.Frontend.Olean.Local
 public import ConLeche.OleanInput
 public import ConLeche.Driver.Cli
 
@@ -42,7 +43,7 @@ theorem compare_isModel (V : Type w) [SetTheory V]
   obtain ⟨_, _, h⟩ := h
   obtain ⟨_, _, _, _, fe, hS, hrun, hst⟩ := Driver.runArgs_compare_stored hc hs h
   obtain ⟨m⟩ := Model.Solution.solution_envModel_run (V := V) hS hrun
-  rw [← closureConstants_local hag]
+  rw [← closureConstants_local hag (by simpa using Olean.parseModName_safe hc)]
   exact isModel_of_envModelS' m hst
 
 /-- **An accepted JSON comparison's challenge has a model.** -/
