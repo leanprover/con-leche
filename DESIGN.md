@@ -128458,3 +128458,37 @@ OVERVIEW: the reader paragraph (constants from `constants`, trees not read), the
 the `--olean-version` entry, and the §14 departure for the trees.  No departure line for the
 flag layout: official never reads a foreign layout.
 ||||||| 955a5bff1
+
+## TASK #659 — `--olean-version` must name a version of the files' format (2026-12-07, branch agent/olean-version-match, base master 6235a450a)
+
+Maintainer follow-up to #655: with `--olean-version=VERSION`, a file whose format version is
+not the one VERSION writes is an error.  `formatOfVersion` (next to `flagsLayout`, both now
+over one `builtBefore v major minor date`) maps VERSION to the format:
+* 2 for releases and release candidates below 4.37.0 and nightlies before 2026-11-18
+  (nightly-2026-11-17 lacks lean4#16214, nightly-2026-11-18 has it, v4.37.0-rc1 is the first
+  release with it);
+* 4 otherwise, by the same "unknown means latest" rule (`4.36.0-pre` is 4).
+`Part.ofBytes ov` checks it right after the header.  This replaces #655's "format 2 has the old
+layout whatever the option says": with the option, a format-2 file is read only when VERSION
+writes format 2, and then its layout is old as before (`flagsLayout 2 _`).
+
+**Class: `.internal` (exit 3).**  The files are not shown invalid, and nothing in them is an
+unsupported feature: the user named a Lean version that cannot have written them, a mismatch
+between the command line and the input.  So it is neither a reject (exit 1, the input
+contradicts itself) nor a decline (exit 2, an unsupported feature positively detected).  The
+CLI's own usage errors are exit 3, and so are files the reader cannot read; this is both.  The
+message names the file, its format version, VERSION and the format VERSION writes.
+
+`--check-graph` takes the option but reads only the headers' imports (`headerOk`, prefixes) and
+checks no format there: today's verdict on a mismatch is a graph accept, pinned in
+`tests/olean.sh`.  A full read of each module (`--module`, `--modular`, the default run) does
+check.
+
+Fixtures (`tests/olean.sh`):
+* format 2 read with 4.36.0, 4.36.0-rc2 and 4.37.0-nightly-2026-11-17: read;
+* format 2 with 4.37.0, 4.37.0-rc1, 4.38.0-nightly-2026-11-18 and 4.37.0-pre: 3;
+* format 4 with 4.38.0-nightly-2026-11-18: read, in the old layout;
+* format 4 with 4.36.0 and 4.37.0-nightly-2026-11-17: 3, also `--modular`.
+
+`#guard`s for `formatOfVersion` are in `OleanTests`.  Also removed: a stale mention of #654's
+`rootWithTries` in `Part.ofBytes`'s docstring.

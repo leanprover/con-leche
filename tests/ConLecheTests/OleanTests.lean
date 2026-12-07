@@ -252,6 +252,16 @@ def orphanMerged : Merged :=
 #guard flagsLayout 4 ""
 #guard flagsLayout 4 "4.38.0-nightly-2026-1-02"
 
+-- the format version a Lean version writes (task #659)
+#guard formatOfVersion "4.36.0" == 2
+#guard formatOfVersion "4.36.0-rc2" == 2
+#guard formatOfVersion "4.37.0-nightly-2026-11-17" == 2
+#guard formatOfVersion "4.37.0" == 4
+#guard formatOfVersion "4.37.0-rc1" == 4
+#guard formatOfVersion "4.38.0-nightly-2026-11-18" == 4
+#guard formatOfVersion "4.36.0-pre" == 4
+#guard formatOfVersion "" == 4
+
 #guard (blocksOk orphanMerged) matches .error (.internal _)
 
 /-- The merge of some constants; a merge that fails is the empty one, on which the guards below

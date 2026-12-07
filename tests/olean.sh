@@ -500,9 +500,26 @@ case_ "…and modular" 0 --olean --modular --olean-version=4.37.0 --search-path=
 case_grep "--olean-version: the workers are given it" 0 "--olean-version=4.37.0" \
   --olean --schedule-commands --olean-version=4.37.0 --search-path=$LV Tiny
 rm -rf "$LV"
-# format 2 is the old layout whatever the version says
-case_ "--olean-version on format 2: the old layout" 0 --olean --olean-version=4.38.0 \
-  --search-path=$LIB TinyUse
+# the given version must write the files' format version (task #659): releases and release
+# candidates below 4.37.0 and nightlies before 2026-11-18 write format 2, the rest format 4;
+# a file of the other format is an error naming it
+for v in 4.36.0 4.36.0-rc2 4.37.0-nightly-2026-11-17; do
+  case_ "--olean-version=$v on format 2: read" 0 --olean --olean-version=$v --search-path=$LIB TinyUse
+done
+for v in 4.37.0 4.37.0-rc1 4.38.0-nightly-2026-11-18 4.37.0-pre; do
+  case_grep "--olean-version=$v on format 2: a mismatch" 3 "format version 2, but --olean-version=$v" \
+    --olean --olean-version=$v --search-path=$LIB TinyUse
+done
+rm -rf "$LV"; python3 -I tests/olean/reframe4.py "$LIB" "$LV"
+case_ "--olean-version=4.38.0-nightly-2026-11-18 on format 4: read (the old layout)" 0 \
+  --olean --olean-version=4.38.0-nightly-2026-11-18 --search-path=$LV Tiny
+for v in 4.36.0 4.37.0-nightly-2026-11-17; do
+  case_grep "--olean-version=$v on format 4: a mismatch" 3 "format version 4, but --olean-version=$v" \
+    --olean --olean-version=$v --search-path=$LV Tiny
+  case_ "…and modular" 3 --olean --modular --olean-version=$v --search-path=$LV Tiny
+done
+rm -rf "$LV"
+# the graph reads the headers' imports alone, and no format is checked there (today's verdict)
 case_ "--olean-version with --check-graph" 0 --check-graph --olean-version=4.38.0 \
   --search-path=$LIB TinyUse
 case_ "--olean-version: not a version" 3 --olean --olean-version=latest --search-path=$LIB Tiny

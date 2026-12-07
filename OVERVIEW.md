@@ -103,7 +103,10 @@ not need `lean4export`. [§2](#the-olean-reader) describes the reader.
 * `--olean-version=VERSION`: read every `.olean` file as Lean `VERSION`
   wrote it (`4.37.0`, `4.37.0-rc1`, `4.38.0-nightly-2026-12-03`), in place
   of the version its header names. It only says how to read the files,
-  and the headers normally say it. It also goes with `--check-graph`.
+  and the headers normally say it. A file whose format version is not
+  the one `VERSION` writes is an error (exit 3): format 2 before 4.37.0
+  and before nightly-2026-11-18, format 4 otherwise. It also goes with
+  `--check-graph`, which does not use it.
 
 The checker finds a module as Lean does. It looks for the module's root
 (the first component of its name) as a directory `Root/` or a file
@@ -137,8 +140,8 @@ The header's Lean version string says how an inductive type is stored.
 Format 2, and format 4 from a release or release candidate below 4.38.0
 or a nightly before 2026-12-03, store no feature flags. Any other
 version, including one the reader cannot parse, is read in the newest
-layout, with the flags. Format 2 has no flags whatever the version or
-`--olean-version` says.
+layout, with the flags. Format 2 has no flags whatever the version
+says.
 
 ### General options
 

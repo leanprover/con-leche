@@ -118,27 +118,40 @@ def versionTriple? (s : String) : Option (Nat × Nat × Nat) :=
   | [a, b, c] => do pure (← decNat? a, ← decNat? b, ← decNat? c)
   | _ => none
 
-/-- A version triple below `4.38.0`. -/
-def below438 (s : String) : Bool :=
+/-- A version triple below `major.minor.0`. -/
+def versionBelow (s : String) (major minor : Nat) : Bool :=
   match versionTriple? s with
-  | some (a, b, _) => a < 4 || (a == 4 && b < 38)
+  | some (a, b, _) => a < major || (a == major && b < minor)
   | none => false
 
-/-- `YYYY-MM-DD` before `2026-12-03`, every part a decimal number of its width. -/
-def dateBefore20261203 (y m d : String) : Bool :=
+/-- `YYYY-MM-DD` before the date `limit` (`YYYYMMDD`), every part a decimal number of its
+width. -/
+def dateBefore (y m d limit : String) : Bool :=
   y.length == 4 && m.length == 2 && d.length == 2 &&
     (decNat? y).isSome && (decNat? m).isSome && (decNat? d).isSome &&
-    decide (y ++ m ++ d < "20261203")
+    decide (y ++ m ++ d < limit)
 
-/-- **A format-4 header of Lean's old `InductiveVal` layout**: a release
-(`4.37.1`) or a release candidate (`4.37.0-rc1`) below 4.38.0, or a nightly
-(`4.38.0-nightly-2026-12-02`) dated before 2026-12-03. -/
-def oldIndLayoutV4 (v : String) : Bool :=
+/-- **A Lean version built before a change**: a release (`4.37.1`) or a release candidate
+(`4.37.0-rc1`) below `major.minor.0`, or a nightly (`4.38.0-nightly-2026-12-02`) dated before
+`date` (`YYYYMMDD`).  Any other string, one that says nothing included, is not: unknown means
+latest. -/
+def builtBefore (v : String) (major minor : Nat) (date : String) : Bool :=
   match v.splitOn "-" with
-  | [x] => below438 x
-  | [x, rc] => rc.startsWith "rc" && (decNat? (rc.drop 2).toString).isSome && below438 x
-  | [x, "nightly", y, m, d] => (versionTriple? x).isSome && dateBefore20261203 y m d
+  | [x] => versionBelow x major minor
+  | [x, rc] => rc.startsWith "rc" && (decNat? (rc.drop 2).toString).isSome &&
+      versionBelow x major minor
+  | [x, "nightly", y, m, d] => (versionTriple? x).isSome && dateBefore y m d date
   | _ => false
+
+/-- **A format-4 header of Lean's old `InductiveVal` layout**: built before lean4 #16595
+(releases and release candidates below 4.38.0, nightlies before 2026-12-03). -/
+def oldIndLayoutV4 (v : String) : Bool := builtBefore v 4 38 "20261203"
+
+/-- **The `.olean` format version a Lean version writes** (task #659): 2 before lean4 #16214
+(releases and release candidates below 4.37.0, nightlies before 2026-11-18; v4.37.0-rc1 and
+nightly-2026-11-18 are the first with it), 4 otherwise.  `--olean-version` reads only files of
+this format. -/
+def formatOfVersion (v : String) : UInt8 := if builtBefore v 4 37 "20261118" then 2 else 4
 
 /-- **A Lean version string as a header names it** (`--olean-version`'s values):
 `MAJOR.MINOR.PATCH`, optionally followed by `-` and a suffix of printable
@@ -214,14 +227,19 @@ def headerOk (path : String) (b : ByteArray) : Except CheckError Unit := do
 
 /-- **A whole file, validated**, its `InductiveVal` layout decided by
 `flagsLayout` from the format version and the header's Lean version
-string, or `ov` in its place where given (`--olean-version`): its header (`headerOk`), and in version
+string, or `ov` in its place where given (`--olean-version`, whose
+version must write the file's format version, `formatOfVersion`;
+otherwise an error, exit 3): its header (`headerOk`), and in version
 4 the extent of its data: the data's size must leave exactly the eight
 zero bytes of empty closure tables at the end of the file.  Anything
 else there (a size that does not fit, closure offsets, libraries) is
-malformed input: an `.olean` holds no closure.  A root of Lean's later
-`ModuleData` (`rootWithTries`) is a positive decline. -/
+malformed input: an `.olean` holds no closure. -/
 def Part.ofBytes (ov : Option String) (path : String) (b : ByteArray) : Except CheckError Part := do
   headerOk path b
+  if let some v := ov then
+    unless rdU8 b 5 == formatOfVersion v do
+      throw (.internal s!"{path}: .olean format version {rdU8 b 5}, but --olean-version={v} \
+        writes format version {formatOfVersion v}")
   if rdU8 b 5 == 4 then
     unless dataEnd b + 8 == b.size do
       throw (.internal s!"{path}: the data's size {rdU64 b headerSize} does not match the \
