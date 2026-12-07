@@ -1094,9 +1094,8 @@ case_grep "--schedule-commands: the workers' stack size" 0 "^LEAN_STACK_SIZE_KB=
 rm -rf "$d"
 # (task #642, issue #28) a module the command line cannot name: TinyUse's import of Tiny
 # renamed to the one-component `A».«B`, a copy of Tiny stored at that name and another at
-# `A/B`, the module `A.B` that `A».«B`'s spelling `«A».«B»` reads as.  One process checks the
-# closure; the scheduler would start `A.B`'s worker for `A».«B`, so it declines the closure,
-# and so do its commands
+# `A/B`, the module `A.B` that `A».«B`'s spelling `«A».«B»` reads as.  (#649: 0, 2, 2 -> 1: a
+# `»` is no character of a module name's component, so every mode rejects the import)
 d="$TMPDIR/olean-spell"
 rm -rf "$d"; cp -r "$LIB" "$d"; mkdir -p "$d/A"
 for ext in olean olean.server olean.private; do
@@ -1110,12 +1109,71 @@ for ext, (base, b) in parts.items():
         sb, so = at(fld(fld(struct.unpack_from('<Q', ib, io + 24 + 8 * i)[0], 0), 1))
         struct.pack_into('<QQQ', sb, so + 8, 8, 8, 5)
         sb[so + 32:so + 40] = 'A».«B\\0'.encode()"
-case_grep "--modular at a module the command line cannot name" 0 "accepted 2 modules" \
-  --olean --modular --search-path=$d -- TinyUse
-case_grep "--schedule declines a module the command line cannot name" 2 \
-  "cannot be written on a worker's command line" \
-  --olean --schedule --search-path=$d -- TinyUse
-case_ "--schedule-commands declines it too" 2 --olean --schedule-commands --search-path=$d -- TinyUse
+for mode in --modular --schedule --schedule-commands; do
+  case_grep "$mode at an import the command line cannot name" 1 \
+    'module name component "A».«B" is not allowed in a module name (.*) (imported by TinyUse)' \
+    --olean $mode --search-path=$d -- TinyUse
+done
+rm -rf "$d"
+
+# --- module names that are no paths (task #649, issue #31) --------------
+# A module name's components are appended to the directory holding its root, one name each
+# (`joinName`), so each must be a safe name: no `/` (an absolute component replaced the trusted
+# directory, `TrustedRoot.«/abs/FakeChal»`; `«./FalseChal»` aliased `FalseChal`), no `\`, not
+# `.` or `..`, not empty, no number, no Windows device name, ASCII.  Rejected (exit 1) on the
+# command line and in an import.  The fixtures are written by tests/olean/badnames.py.  Before
+# #649 the scenarios marked (was 0) were accepted.
+d="$TMPDIR/olean-badnames"
+rm -rf "$d"; python3 -I tests/olean/badnames.py "$d"
+T="--trusted-search-path=$d/trusted"
+U="--search-path=$d/untrusted"
+ABS="TrustedRoot.«$d/outside/FakeChal»"
+case_ "a well-named import" 0 --olean --search-path=$d/untrusted ImpGood
+case_ "the trusted challenge alone (sorry)" 2 --olean --search-path=$d/trusted FalseChal
+for m in ImpDotSlash ImpAbsolute ImpDotDot ImpDot ImpEmpty ImpBackslash ImpNum ImpDevice \
+    ImpDevExt ImpTrailingDot ImpLong ImpNonAscii; do
+  case_grep "an import of a rejected name: $m" 1 "(imported by $m)" --olean \
+    --search-path=$d/untrusted -- $m
+done
+for mode in --modular --schedule; do
+  case_grep "an import of a rejected name: ImpAbsolute [$mode]" 1 "(imported by ImpAbsolute)" \
+    --olean $mode --search-path=$d/untrusted -- ImpAbsolute
+done
+case_grep "an import of a rejected name: ImpDotDot [--module]" 1 "(imported by ImpDotDot)" \
+  --olean --module --search-path=$d/untrusted -- ImpDotDot
+case_grep "an import of a rejected name: ImpNum [--check-graph]" 1 "(imported by ImpNum)" \
+  --check-graph --search-path=$d/untrusted -- ImpNum
+# the alias: a solution importing «./FalseChal», the trusted challenge's file (was 0)
+for mode in "" --modular --schedule --module; do
+  case_grep "an aliasing solution import [${mode:-flat}]" 1 \
+    'component "./FalseChal" is not allowed .* (imported by SolAlias)' \
+    --olean $mode --compare $T $U -- FalseChal SolAlias
+done
+case_grep "an aliasing solution import [--check-graph]" 1 "(imported by SolAlias)" \
+  --check-graph --compare $T $U -- FalseChal SolAlias
+case_grep "a challenge compared with its alias (was 0)" 1 'component "./FalseChal" is not allowed' \
+  --olean --module --compare --search-path=$d/trusted -- FalseChal '«./FalseChal»'
+# the escape: an absolute component of the challenge, on the command line (was 0) ...
+for mode in "" --modular --schedule --module; do
+  case_grep "an absolute component on the command line [${mode:-flat}]" 1 \
+    "component \"$d/outside/FakeChal\" is not allowed" \
+    --olean $mode --compare --trusted-search-path=$d/trusted:$d/trusted2 $U -- "$ABS" GoodSol
+done
+case_ "an absolute component on the command line [--check-graph]" 1 \
+  --check-graph --compare --trusted-search-path=$d/trusted:$d/trusted2 $U -- "$ABS" GoodSol
+# ... and in an import of the trusted challenge (was 0)
+for mode in "" --modular --schedule; do
+  case_grep "an absolute component in a challenge's import [${mode:-flat}]" 1 "(imported by ChalAbs)" \
+    --olean $mode --compare $T $U -- ChalAbs GoodSol
+done
+# the other shapes on the command line: rejected, not unreadable (3)
+for m in '«..»' 'A.«b\c»' 'A.«CON»' 'A.«com7.lean»' 'A.«x.»' 'A.«.x»' 'Tr«ü»'; do
+  case_grep "a rejected name on the command line: $m" 1 "is not allowed in a module name" \
+    --olean --search-path=$d/untrusted -- "$m"
+done
+for m in 'A..B' 'A.«»'; do
+  case_ "a name that does not parse stays a usage error: $m" 3 --olean --search-path=$d/untrusted -- "$m"
+done
 rm -rf "$d"
 
 rm -f "$TMPDIR/olean-case.out"

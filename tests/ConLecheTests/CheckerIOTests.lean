@@ -33,24 +33,67 @@ namespace ConLecheTests.CheckerIOTests
 
 open ConLeche
 
+/-- The names of a path's characters, cut at every `/` (`cur` the name so far). -/
+def keyGo : List Char → List Char → List String
+  | [], cur => [String.ofList cur]
+  | c :: cs, cur => if c == '/' then String.ofList cur :: keyGo cs [] else keyGo cs (cur ++ [c])
+
+/-- **A path as its names**, cut at every `/`, nothing dropped: the snapshot's absolute paths.
+Two paths have the same names only where they are the same string, so every answer of the
+runtime is one of the snapshot's, and a safe name appended to a path is appended to its
+names (`keyOf_joinName`): the model's law holds of it. -/
+def keyOf (p : System.FilePath) : List String := keyGo p.toString.toList []
+
+theorem keyGo_append (l c : List Char) : ∀ cur, keyGo (l ++ '/' :: c) cur = keyGo l cur ++ keyGo c [] := by
+  induction l with
+  | nil => intro cur; simp [keyGo]
+  | cons x xs ih =>
+    intro cur
+    simp only [List.cons_append, keyGo]
+    split <;> simp [ih]
+
+theorem keyGo_name : ∀ (c cur : List Char), '/' ∉ c → keyGo c cur = [String.ofList (cur ++ c)]
+  | [], cur, _ => by simp [keyGo]
+  | x :: xs, cur, h => by
+    simp only [List.mem_cons, not_or] at h
+    have hx : (x == '/') = false := by simpa using Ne.symm h.1
+    simp only [keyGo, hx, Bool.false_eq_true, ite_false]
+    rw [keyGo_name xs _ h.2]
+    simp
+
+theorem keyOf_joinName (p : System.FilePath) (c : String) (hc : safeName c = true) :
+    keyOf (joinName p c) = keyOf p ++ [c] := by
+  have hs : '/' ∉ c.toList := by
+    intro h
+    simp only [safeName, Bool.and_eq_true] at hc
+    have := List.all_eq_true.mp hc.1.1.1.2 _ h
+    simp [nameChar] at this
+  simp only [keyOf, joinName, String.toList_append]
+  have : ("/" : String).toList = ['/'] := by decide
+  rw [this, List.append_assoc, List.singleton_append, keyGo_append, keyGo_name _ _ hs]
+  simp
+
 /-- **The snapshot of some files**, taken now: each path's real path,
 whether it is a directory, and each regular file's bytes by its real
-path; a path that names nothing has none. -/
+path; a path that names nothing has none.  Its absolute paths are the paths' names
+(`keyOf`). -/
 def snapshot (paths : List System.FilePath) : IO FS := do
-  let mut real : Array (System.FilePath × System.FilePath) := #[]
-  let mut dirs : Array System.FilePath := #[]
+  let mut real : Array (List String × System.FilePath) := #[]
+  let mut dirs : Array (List String) := #[]
   let mut bytes : Array (System.FilePath × ByteArray) := #[]
   for p in paths do
     if ← p.pathExists then
       let r ← IO.FS.realPath p
-      real := real.push (p, r)
-      if ← p.isDir then dirs := dirs.push p
+      real := real.push (keyOf p, r)
+      if ← p.isDir then dirs := dirs.push (keyOf p)
       else bytes := bytes.push (r, ← IO.FS.readBinFile p)
   let reals := real
   let ds := dirs
   let files := bytes
-  return { real := fun q => (reals.find? (·.1 == q)).map (·.2),
-           dir := fun q => ds.contains q,
+  return { abs := fun q => some (keyOf q),
+           abs_joinName := fun p c hc => by simp [keyOf_joinName p c hc],
+           realAt := fun k => (reals.find? (·.1 == k)).map (·.2),
+           dirAt := fun k => ds.contains k,
            bytes := fun r => (files.find? (·.1 == r)).map (·.2) }
 
 /-! ## The model's answers, as data -/

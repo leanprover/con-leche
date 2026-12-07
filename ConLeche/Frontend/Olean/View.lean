@@ -187,16 +187,17 @@ def viewError (m : Name) (f : ModFiles) (level : OLeanLevel) : CheckError :=
   | none => .internal s!"module {m}: the .olean files of a module overlap"
   | some (r, a) =>
     if constNamesOk r a then
-      match parseAt r a with
-      | some _ =>
+      match parseAt r a, importsDiag f.exported.bytes with
+      | some _, some why => .invalid s!"{why} (imported by {m})"
+      | some _, none =>
         if importsAtStart f.exported then
-          .internal s!"module {m}: the {repr level} part's imports are not those at the \
-            start of its .olean"
+          .internal s!"module {m}: the {repr level} part's imports are not those at \
+            the start of its .olean"
         else
           .notImplemented s!"module {m}: its {m}.olean is not laid out as Lean writes it: \
             the imports its root names are not the file's first array, where con-leche reads \
             them"
-      | none => undecodable m
+      | none, _ => undecodable m
     else
       .internal s!"module {m}: the {repr level} part's name table (constNames) does not list \
         its constants' names, each once"

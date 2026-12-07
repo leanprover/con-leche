@@ -231,7 +231,7 @@ environment with $t$ has no model at all.
   closure is checked in full, then the challenge's closure, read from
   the trusted directories alone, is checked in full with its holes
   justified by the solution's environment; what that closure holds
-  #src("ConLeche/Verify/CompareInput.lean", 140, 142)[depends only on the files under the trusted directories],
+  #src("ConLeche/Verify/CompareInput.lean", 140, 143)[depends only on the files below the trusted directories],
   so an accepted run speaks of the trusted files alone. In both modes,
   everything the challenge imports is part of what is checked.
 

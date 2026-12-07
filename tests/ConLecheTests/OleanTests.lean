@@ -383,6 +383,21 @@ def loadsOf (m : String) : IO (List (String × Bool × Bool)) := do
 #guard (modFile "d" ((((Name.anonymous.str "Challenge").str "12.34").str "5")) "olean").toString
   == "d/Challenge/12.34/5.olean"
 
+-- Module names that are no paths (task #649, issue #31): a component of a module name is a
+-- safe name of at most 200 characters, so the command line refuses the others, with a reason
+-- (`modNameRejected`), and so does the header decode (`importsIn`).  A search-path directory
+-- is used as given, `joinName` appending one name with a `/`.
+#guard ["«./FalseChal»", "TrustedRoot.«/abs/FakeChal»", "A.«..»", "A.«.»", "«.hidden»", "A.«b/c»",
+  "A.«b\\c»", "A.«x.»", "«CON»", "«con.lean»", "«Lpt9»", "«aux.x.y»", "Tr«ü»", "A.«b c»",
+  "A.«b:c»", "A.«b?»", "A.«b~»", String.ofList (List.replicate 201 'a')].all fun s =>
+    (parseModName s).isNone && (modNameRejected s).isSome
+#guard ["Init.Data.Nat", "Challenge.«12.34».«5»", "«1».«2»", "A.«b'!_c»", "COM0", "LPT10", "CONSOLE",
+  "«a.con»", String.ofList (List.replicate 200 'a')].all fun s =>
+    (parseModName s).isSome && (modNameRejected s).isNone
+#guard !safeModName ((Name.anonymous.str "A").num 1) && !safeModName .anonymous
+#guard (joinName "/abs/../d/" "M.olean").toString == "/abs/../d//M.olean"
+#guard (modFile "d" (Name.anonymous.str "/etc/passwd") "olean").toString == "d//etc/passwd.olean"
+
 -- A bignum's limbs by halves (task #395): the halving agrees with the
 -- plain fold, and a literal of a million limbs (all ones: `2^(64·n) - 1`)
 -- decodes at once — the fold alone is quadratic, minutes at that size.

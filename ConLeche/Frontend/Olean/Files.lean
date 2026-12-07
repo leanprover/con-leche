@@ -25,14 +25,12 @@ open ConLeche
 `LEAN_PATH` lists them. -/
 abbrev SearchPath := List System.FilePath
 
-/-- A module's path below a directory, without an extension: its components as
-directories (Lean's `modToFilePath`). -/
-def modDir (dir : System.FilePath) (m : Name) : System.FilePath :=
-  let rec comps : Name → List String
-    | .anonymous => []
-    | .str p s => comps p ++ [s]
-    | .num p n => comps p ++ [toString n]
-  (comps m).foldl (fun (p : System.FilePath) (c : String) => p / c) dir
+/-- **A module's directory below a directory**: its components appended one at a time
+(`joinName`), as Lean's `modToFilePath` spells it. -/
+def modDir (dir : System.FilePath) : Name → System.FilePath
+  | .anonymous => dir
+  | .str p s => joinName (modDir dir p) s
+  | .num p n => joinName (modDir dir p) (toString n)
 
 /-- **A module name's root**: its first component (Lean's `Name.root`). -/
 def _root_.ConLeche.Name.root : Name → Name
@@ -42,9 +40,14 @@ def _root_.ConLeche.Name.root : Name → Name
   | .str p _ => ConLeche.Name.root p
   | .num p _ => ConLeche.Name.root p
 
-/-- The file a module's level is stored in. -/
+/-- **The file a module's level is stored in**: its last component with the extension, one
+name, appended to the directory of the components before it (`M.olean` in the directory of
+`M`'s prefix). -/
 def modFile (dir : System.FilePath) (m : Name) (ext : String) : System.FilePath :=
-  (modDir dir m).addExtension ext
+  match m with
+  | .anonymous => joinName dir ("." ++ ext)
+  | .str p s => joinName (modDir dir p) (s ++ "." ++ ext)
+  | .num p n => joinName (modDir dir p) (toString n ++ "." ++ ext)
 
 /-- Where the scan of a name is. -/
 inductive NameScan where
@@ -74,13 +77,23 @@ def scanName (nums : Bool) : List Char → Name → NameScan → String → Opti
     else scanName nums cs n .esc (cur.push c)
   | c :: cs, n, .closed, _ => if c == '.' then scanName nums cs n .start "" else none
 
-/-- **A module name as the command line spells it**: its components separated by dots,
-a component in `«»` taken literally, dots included (Lean's own spelling of a name:
-Lake's module `Challenge.«12.34».«5»` is stored as `Challenge/12.34/5.olean`).  `none`
-for an empty component or an escape without its `»`.  An unescaped component is never
-read as a number: a module name has string components only. -/
-def parseModName (s : String) : Option Name :=
+/-- **A name as the command line spells a module's**: its components separated by dots, a
+component in `«»` taken literally, dots included (Lean's own spelling of a name: Lake's module
+`Challenge.«12.34».«5»` is stored as `Challenge/12.34/5.olean`).  `none` for an empty
+component or an escape without its `»`.  An unescaped component is never read as a number: a
+module name has string components only. -/
+def scanModName (s : String) : Option Name :=
   scanName false s.toList .anonymous .start ""
+
+/-- **A module name as the command line spells it** (`scanModName`), where it is a
+`safeModName`. -/
+def parseModName (s : String) : Option Name :=
+  (scanModName s).filter safeModName
+
+/-- **Why a spelled module name is not allowed** (`modNameProblem`), where it is spelled right
+but not a `safeModName`. -/
+def modNameRejected (s : String) : Option String :=
+  (scanModName s).bind modNameProblem
 
 /-- **A constant's name as the command line spells it**: as `parseModName`, a component
 of digits being a number (`_private.M.0.foo`), as Lean's name literals read it. -/
@@ -244,29 +257,31 @@ def hdrChunk : USize := 4096
 /-- The header read's step: the bytes so far, a read added; done (the
 fold's stop) once the walk to the imports array is inside them. -/
 def hdrStep (path : String) (acc c : ByteArray) :
-    Except (Except CheckError (Option (Array ImportRec))) ByteArray :=
+    Except (Except CheckError (Except (Option String) (Array ImportRec))) ByteArray :=
   let acc := acc ++ c
   match hdrWalk acc dataStart with
   | .short => .ok acc
-  | _ => .error ((Part.ofBytes path acc).map fun _ => importsPre acc)
+  | _ => .error ((Part.ofBytes path acc).map fun _ => importsOr acc)
 
 /-- The header read at the end of the file: the walk over all of it. -/
-def hdrFin (path : String) (acc : ByteArray) : Except CheckError (Option (Array ImportRec)) :=
-  (Part.ofBytes path acc).map fun _ => importsPre acc
+def hdrFin (path : String) (acc : ByteArray) :
+    Except CheckError (Except (Option String) (Array ImportRec)) :=
+  (Part.ofBytes path acc).map fun _ => importsOr acc
 
 /-- **A module's imports, read off the start of its exported `.olean`**
 at its location (task #425): the file read forward in `hdrChunk` reads
 until the walk to the imports array is inside what was read
 (`foldChunks`, which stops reading there), the header validated and the
 imports decoded from that prefix (`importsPre`).  A file that cannot be read is
-`oleanFailed`'s error. -/
+`oleanFailed`'s error; an import whose module name is not a `safeModName` is invalid input. -/
 def readImportsAt {μ : Type → Type} [CheckerIO μ] (loc : Located) (m : Name) :
     μ (Except CheckError (Array ImportRec)) := do
   let p := modFile loc.dir m "olean"
   match ← tryCatchThe IO.Error (Except.ok <$> foldChunks p hdrChunk ByteArray.empty
       (hdrStep p.toString) (hdrFin p.toString)) (fun e => Except.error <$> oleanFailed loc m e) with
-  | .ok (.ok (some imps)) => pure (.ok imps)
-  | .ok (.ok none) => pure (.error (undecodable m))
+  | .ok (.ok (.ok imps)) => pure (.ok imps)
+  | .ok (.ok (.error (some why))) => pure (.error (.invalid s!"{why} (imported by {m})"))
+  | .ok (.ok (.error none)) => pure (.error (undecodable m))
   | .ok (.error e) => pure (.error e)
   | .error e => pure (.error e)
 

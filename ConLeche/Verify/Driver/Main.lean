@@ -209,7 +209,9 @@ theorem runArgs_oleans_accept {args : List String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (parseArgs args {}).files.find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hg : (parseArgs args {}).constants.find? (fun c => (Olean.parseConstName c).isNone) with
@@ -387,7 +389,9 @@ theorem runArgs_module_accept {dirs root : String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (#[root] : Array String).find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hr : Olean.parseModName root with
@@ -461,7 +465,9 @@ theorem runArgs_modular_accept {dirs root : String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (#[root] : Array String).find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hr : Olean.parseModName root with
@@ -508,7 +514,9 @@ theorem runArgs_compares_accept {args : List String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (parseArgs args {}).files.find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hg : (parseArgs args {}).constants.find? (fun c => (Olean.parseConstName c).isNone) with
@@ -706,7 +714,9 @@ theorem runArgs_moduleT_accept {T D root : String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (#[root] : Array String).find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hr : Olean.parseModName root with
@@ -771,13 +781,15 @@ theorem runArgs_cmpModuleT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       | none =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) =
             some c := by simp [hc]
-        simp [this, eprintln] at hv
+        simp only [this] at hv
+        cases hw : Olean.modNameRejected c <;> simp [hw, eprintln] at hv
       | some C =>
       cases hsn : Olean.parseModName s with
       | none =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) =
             some s := by simp [hc, hsn]
-        simp [this, eprintln] at hv
+        simp only [this] at hv
+        cases hw : Olean.modNameRejected s <;> simp [hw, eprintln] at hv
       | some S =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) = none := by
           simp [hc, hsn]
@@ -852,13 +864,15 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       | none =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) =
             some c := by simp [hc]
-        simp [this, eprintln] at hv
+        simp only [this] at hv
+        cases hw : Olean.modNameRejected c <;> simp [hw, eprintln] at hv
       | some C =>
       cases hsn : Olean.parseModName s with
       | none =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) =
             some s := by simp [hc, hsn]
-        simp [this, eprintln] at hv
+        simp only [this] at hv
+        cases hw : Olean.modNameRejected s <;> simp [hw, eprintln] at hv
       | some S =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) = none := by
           simp [hc, hsn]

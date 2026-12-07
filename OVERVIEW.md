@@ -113,6 +113,16 @@ literally, dots included: `Challenge.«12.34».«5»`. In a `--constant`
 name, an unescaped component of digits is a number, as in
 `_private.M.0.foo`.
 
+Each component of a module name names a file or a directory, so it must
+be a safe name: 1 to 200 ASCII letters, digits, `_`, `'`, `!` and `.`,
+neither starting nor ending with `.`, and not a Windows device name
+(`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, in any
+case, before the first `.`). A module name with another component, or
+with a number as a component, is invalid input (exit 1), on the command
+line and in an import. This excludes `/`, `\`, `.`, `..` and the empty
+component, so a module's files are always below the search-path
+directory that holds its root.
+
 The reader reads `.olean` format version 2. It declines a file of
 another version (exit 2).
 
@@ -430,7 +440,7 @@ stream contains no such constant.
 
 Each theorem is about `Driver.runArgs`, which is all of the binary's
 `main` except its plumbing, at one fixed argument list. The hypothesis
-[`ModelIO.CanGive (Driver.runArgs args) fs 0`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L325)
+[`ModelIO.CanGive (Driver.runArgs args) fs 0`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L371)
 says that exit code 0 is a possible outcome on the snapshot `fs` of
 the files, in the model `ModelIO` of the file operations. That a real
 run of the binary is one of the model's outcomes is assumed, not
@@ -542,9 +552,12 @@ For `.olean` files,
 is about `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`.
 The challenge's directories are `T`, or `D` if `T` names none
 (`Driver.trustedOr`). If the run can exit 0 on a snapshot, then on
-every snapshot that agrees with it under the challenge's directories
-(`FS.AgreeUnder`), the closure of the challenge module, read through
-those directories, has a model.
+every snapshot that agrees with it below the challenge's directories,
+the closure of the challenge module, read through those directories,
+has a model. [`FS.AgreeUnder`](ConLeche/Frontend/Olean/Snapshot.lean)
+says that two snapshots give the same answers at every absolute path
+below the directories; it mentions no module, so the theorem says that
+the closure's files are below the challenge's directories.
 
 The solution's files are not in the conclusion. The challenge's
 directories alone fix what the challenge means, and the solution only
@@ -641,17 +654,27 @@ that path.
 ### The driver and its IO model
 
 The driver parses the arguments, reads the input, and runs the checker.
-Its file operations use [`CheckerIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L141),
+Its file operations use [`CheckerIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L163),
 which also provides an escape, `liftIO`, for actions such as output and
 threading. The executable uses the `IO` instance of this interface.
 
-The proofs use [`ModelIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L310),
+The proofs use [`ModelIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L356),
 where an action describes possible outcomes on a snapshot of the files
 and a state of open handles. File operations answer according to the
 snapshot; `liftIO` may return any value or exception without changing the
 open handles. Results needed by the proof, such as the result of a
 parallel checking phase, carry evidence of their relation to the serial
 checker.
+
+A snapshot answers by absolute path. Its one law, `FS.abs_joinName`, is
+that appending a safe name to a path with a `/`
+([`joinName`](ConLeche/Frontend/Paths.lean)) appends that name to the
+path's absolute path. The reader forms every path this way, from a
+search-path directory as given, and the module-name check makes every
+appended name safe. POSIX resolves a path from left to right, looking
+each name up in the directory its prefix names, so the real file system
+is a snapshot in this sense: the `CheckerIO` docstring gives the
+absolute paths that make it one.
 
 The connection to a real binary run is assumed, not proved: its file
 operations must agree with one snapshot, including reads through open
@@ -661,7 +684,7 @@ execute the code as written. Under those assumptions, an exit 0 of the
 binary is an outcome covered by the IO model.
 
 For the default lean4export invocation,
-[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L323-L327)
+[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L325-L329)
 connects exit 0 in the model to parsing the snapshot's bytes and
 acceptance by the declaration fold. The run theorems in §1 give the
 corresponding statements for the covered argument lists.
@@ -1328,7 +1351,7 @@ These modules turn input files into declarations and check them.
 | Location | Contents |
 |---|---|
 | [Main.lean](./Main.lean), [ConLeche/Driver/](./ConLeche/Driver/) | The binary entry point, command-line interface, IO driver, modular checking, scheduling, and comparison. |
-| [ConLeche/Frontend/](./ConLeche/Frontend/) | The lean4export line scanner and the parse state, `.olean` reader, input preparation, and IO interface. |
+| [ConLeche/Frontend/](./ConLeche/Frontend/) | The lean4export line scanner and the parse state, `.olean` reader, input preparation, and IO interface; `Paths.lean`, the safe names and how a path is formed. |
 | [ConLeche/Kernel/](./ConLeche/Kernel/) | The pure checker specification, including expression checking, declaration installation, inductive types, and pinned declarations. |
 | [ConLeche/Cached/](./ConLeche/Cached/) | The cached checker used by the binary, including declaration checking and stream indexing. |
 | [ConLeche/PinGen/](./ConLeche/PinGen/), [pins/](./pins/) | Generation of the Nat operation pins and certificates, and their committed output. |
@@ -1574,6 +1597,10 @@ of trusting the files (§2):
   compactor writes them, and a module whose root names an imports array
   elsewhere in the file is declined. Lean reads the imports wherever the root
   points.
+* A module name whose components are not all safe names (§0) is
+  rejected, on the command line and in an import. Lean resolves such a
+  name to a path, which can lie outside the search path or name another
+  module's file.
 
 ### Checks used by the proof
 

@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Frontend.Olean.Spec
+public import ConLeche.Frontend.Paths
 
 @[expose] public section
 
@@ -78,13 +79,54 @@ def hdrWalk (b : ByteArray) (g : Nat) : HdrWalk :=
 termination_by b.size - g
 decreasing_by omega
 
-/-- The imports array at location `c` of a region, decoded. -/
-def importsIn (r : Region) (c : Nat) : Option (Array ImportRec) := do
+/-! ## Module names that name files -/
+
+/-- **Components of a module name, each safe**: string components only, each a `safeComp`
+(the anonymous name has none). -/
+def safeModPre : Name → Bool
+  | .anonymous => true
+  | .str p s => safeModPre p && safeComp s
+  | .num _ _ => false
+
+/-- **A module name the checker reads files for**: one component or more, each a string and a
+`safeComp`.  Its files are then below the search-path directory holding its root, whatever the
+directory (`modFile`, `ConLeche/Frontend/Olean/Files.lean`): a component holds no `/`, is not
+`..`, and no two such names that differ name one file.  Lean itself takes any name; one that is
+not safe is invalid input here, on the command line and in an import. -/
+def safeModName : Name → Bool
+  | .str p s => safeModPre p && safeComp s
+  | _ => false
+
+/-- Why a component is not allowed, if it is not. -/
+def compProblem (c : String) : Option String :=
+  if safeComp c then none
+  else some s!"module name component {c.quote} is not allowed in a module name (a component \
+    is 1 to 200 ASCII letters, digits and _ ' ! ., neither starting nor ending with ., and no \
+    Windows device name)"
+
+/-- **Why a module name is not a `safeModName`**, for the message; `none` where it is one. -/
+def modNameProblem : Name → Option String
+  | .anonymous => some "the empty module name is not allowed"
+  | .num _ n => some s!"module name component {n}, a number, is not allowed in a module name"
+  | .str .anonymous s => compProblem s
+  | .str p s => (modNameProblem p).orElse fun _ => compProblem s
+
+/-! ## The imports -/
+
+/-- The imports array at location `c` of a region, decoded, whatever their names. -/
+def importsRaw (r : Region) (c : Nat) : Option (Array ImportRec) := do
   unless r.tag c == tagArray do none
   let n := (rdU64 r.bytes (c + 8)).toNat
   unless c + 24 + 8 * n ≤ r.fileEnd c do none
   let imps ← r.objArrayGo c (c + 24) n 0 (Array.mkEmpty n)
   imps.mapM fun i => importSkel r i >>= ImportF.mapM (nameP r)
+
+/-- **The imports array at location `c` of a region, decoded**, each import's module name a
+`safeModName`. -/
+def importsIn (r : Region) (c : Nat) : Option (Array ImportRec) := do
+  let imps ← importsRaw r c
+  unless imps.all (safeModName ·.module) do none
+  pure imps
 
 /-- **A module's imports from the start of its exported file**: the walk
 to the imports array, and the array decoded in the region of the bytes
@@ -104,5 +146,22 @@ def importsAtStart (ex : Part) : Bool :=
   match hdrWalk ex.bytes dataStart, r.loc ex.moduleDataAddr with
   | .found c _, some g => r.isCtor g 0 5 && r.loc (r.fld g 0) == some c
   | _, _ => false
+
+/-- **Why the start of a file gives no imports, where an import's module name is the reason**
+(`modNameProblem`); `none` for every other reason. -/
+def importsDiag (b : ByteArray) : Option String :=
+  match hdrWalk b dataStart with
+  | .found c e =>
+    let pre := b.extract 0 e
+    (importsRaw (Region.single ⟨rdU64 pre 80, pre⟩) c).bind fun imps =>
+      imps.findSome? fun i => modNameProblem i.module
+  | _ => none
+
+/-- **A module's imports from the start of its exported file, or why not**: the first import
+whose module name is not allowed (`some`), or nothing more to say (`none`). -/
+def importsOr (b : ByteArray) : Except (Option String) (Array ImportRec) :=
+  match importsPre b with
+  | some x => .ok x
+  | none => .error (importsDiag b)
 
 end ConLeche.Frontend.Olean
