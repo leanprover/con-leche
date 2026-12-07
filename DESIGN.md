@@ -128254,3 +128254,73 @@ lane found, on agent/653-anneq (not merged; commits 2e4837209 = this landing, 7d
   annotation case works and accepts every recursor Lean writes.  Stopped by the maintainer
   (2026-12-07): keep it.  For #646's `AnnFit` the cheap fix is to pin the annotation constants'
   types in `annIdent` (≈0.4–0.6 k).
+
+## TASK #654 — the `.olean` reader reads format version 4; CI reads every toolchain's `Init` (2026-12-07, branch agent/olean-versions, base master 3b4917b54)
+
+**Format 4** (lean4 #16214, `OLEAN_VERSION = 4`, first in v4.37.0-rc1): the same 88-byte
+header, then an 8-byte `data_size`, then the data (the root slot at 96, objects from 104), then
+closure tables (`u32` offset count, the offsets, `u32` library count, the libraries).  Byte 0 of
+a file still stands for its `base_addr`, and the compactor allocates the tables in its address
+space, so the parts' address order is as in format 2.  The reader is written for both:
+`rootSlot`/`dataStart` (88/96 resp. 96/104) are functions of the version byte, so of every
+prefix the header read sees; `dataEnd` is the data's end (the file's end in format 2,
+`96 + data_size` in format 4, never past the bytes given, so a header-read prefix ends with
+itself).  A `Seg` carries both bounds (`lo`, `size` = the data's end), so no object is located in
+the root slot or the closure tables, and an object's bytes stay inside its file's data.
+`Part.ofBytes` = `headerOk` (the prefix-stable checks: size, marker, version 2 or 4, GMP,
+words, base) plus, in format 4, the extent: `dataEnd + 8 = size` and the last eight bytes zero.
+An `.olean` holds no closure, so any table content, and a `data_size` that does not fit, is
+malformed input (exit 3).  Another version still declines, the message now naming 2 and 4.  The
+header read (`hdrStep`/`hdrFin`) runs `headerOk` alone, as it reads prefixes.  `Expr`'s new hash
+in format 4 is irrelevant: the reader never reads hash words.  Proof repair: `headerOk_checks`/
+`headerOk_prefix`/`Part.ofBytes_header` replace `Part.ofBytes_checks`/`_prefix`;
+`dataStart_extract(_of_walk)` for the prefix lemmas; `Region.Sub.append` takes a `Part`
+(`Part.seg`), with `dataEnd_le`.
+
+**What blocks v4.37 anyway: the seven-field `ModuleData`.**  rc1 and nightly-2026-12-03 add
+`constTrie? : Option (ConstTrie ConstantInfo)` and `extraConstTrie?` after `entries`
+(lean4 #14362), and Lean's import builds its constant map from these tries
+(`data.constTrie?.get!`), not from `constants`.  The trie search is a binary search over
+children sorted by the stored `Name` hash, so the trie, not the array, decides what Lean sees.
+Reading the framing alone made rc1's `Init` a reject ("exported part does not read on its
+own").  Ruling (coordinator, 2026-12-07): positively detect a root of seven pointer fields
+(`rootWithTries`, in `Part.ofBytes`) and decline it (exit 2); the trie question goes to the
+maintainer (read them and check them against `constNames`/`constants`, including the hash
+order, or not).  So v4.37's `Init` declines, as before, with a precise message.
+
+**Fixtures** (`tests/olean.sh`, section "format version 4"): `tests/olean/reframe4.py`
+rewrites the format-2 fixtures in format 4's framing at the same addresses (base − 8, data 8
+bytes in, eight zero bytes after): accepted, alone, imported by format 2, `--modular`, all
+views.  Malformed (3): a data size one word short, one word long, past the file; no tables;
+a closure offset counted; a library counted; a self-consistent table of one offset; format-4
+framing labelled 2; format-2 framing labelled 4.  Declines (2): versions 3 and 5.
+`tests/olean/lib-rc/Tiny.olean*`, compiled by v4.37.0-rc1 (`tests/olean/build.sh`): declined
+(the seven-field root), target accept once the tries are read.  When `lean-toolchain` reaches
+v4.37, `lib` becomes format 4 and the reframing then needs a format-2 source of its own.
+
+**CI.**  `scripts/olean-matrix.sh <toolchain>` (runnable locally) runs `--olean` and
+`--olean --modular` over the toolchain's `Init` (`lean --print-libdir`), each under a timeout,
+and prints one summary row, each verdict against its pin (below); `natop-matrix.yml`'s `matrix` job runs it after the pin probe
+(`if: always()`), same policy (stable hard, rc/nightly `continue-on-error`), logs uploaded.
+The workflow's `push: paths:` now include the reader and the script.
+
+**Verdicts** (`--jobs=4`, verified; default / `--modular`):
+
+| toolchain | `--olean Init` | `--olean --modular Init` |
+|---|---|---|
+| v4.29.1 | accept | reject (1) |
+| v4.33.0, v4.33.1 | accept | reject (1) |
+| v4.34.0-rc2, v4.34.1, v4.35.0-rc3, v4.35.0, v4.36.0-rc2, v4.36.0 | accept | accept |
+| v4.37.0-rc1, nightly-2026-12-03 | decline (2), the seven-field `ModuleData` | decline (2) |
+
+The modular rejects predate this lane (format 2 reads exactly as before): in v4.29–v4.33's
+`Init.Prelude` the exported part stores `Lean.Name.beq._unsafe_rec` as an axiom and the private
+part as a partial definition, which the refinement check rejects ("the exported view of
+Lean.Name.beq._unsafe_rec is not a refinement of its private constant (definition (partial) /
+axiom)"; 34 resp. 37 modules).  Ruling (2026-12-07): the reject is right and the bug is
+upstream's: lean4#14609 (d53dcb222f, "mark exported stubs of `partial` definitions as unsafe",
+a soundness fix, released in v4.34.0); before it `addDeclCore` exported a partial definition's
+stub as a SAFE axiom.  The refinement rule stays.  `scripts/olean-matrix.sh` pins the verdicts:
+`--modular` on a stable release below v4.34.0 expects exit 1 with the refinement message,
+everything else accept; a verdict other than the pinned one fails the row.  OVERVIEW says so in
+the modular-modes section and in §14's modular-checking list (official accepts the files).

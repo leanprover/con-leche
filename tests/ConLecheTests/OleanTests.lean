@@ -126,7 +126,7 @@ def filesOf (lib m : String) : IO ModFiles := do
     let bytes := f.exported.bytes
     for k in [0:bytes.size / 512 + 1] do
       let pre := bytes.extract 0 (k * 512)
-      if !(hdrWalk pre dataStart == .short) then
+      if !(hdrWalk pre (dataStart pre) == .short) then
         unless importsPre pre == some v.exported.imports do
           throw (IO.userError s!"{m}: the imports off a prefix of {k * 512} bytes")
 

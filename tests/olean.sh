@@ -400,6 +400,66 @@ sb[so + 32:so + 39] = b'HidUse\\0'" HidUse
 }
 MOD=; rcases
 
+# --- format version 4 (task #654) ---------------------------------------
+# Format 4 frames the data: its size after the header, then the data (the
+# root slot first), then closure tables, eight zero bytes in a file without
+# closures.  F4 holds the fixtures reframed (tests/olean/reframe4.py: the
+# same objects at the same addresses), so the cases read the framing alone.
+F4="$TMPDIR/con-leche-olean-f4"
+rm -rf "$F4"; python3 -I tests/olean/reframe4.py "$LIB" "$F4"
+case_ "format 4: a module-system module" 0 --olean --search-path=$F4 Tiny
+case_ "format 4: a module outside the module system" 0 --olean --search-path=$F4 TinyClassic
+case_ "format 4: a module and its import" 0 --olean --search-path=$F4 TinyUse
+case_ "format 4: a module and its import, modular" 0 --olean --modular --search-path=$F4 TinyUse
+views_ "format 4: all three views agree with each view's read" 0 "agrees" "$F4" TinyUse
+# a closure of both: TinyUse in format 2 importing Tiny in format 4
+MIX="$TMPDIR/con-leche-olean-mix"
+rm -rf "$MIX"; cp -r "$LIB" "$MIX"; cp "$F4"/Tiny.olean* "$MIX/"
+case_ "format 2 importing format 4" 0 --olean --search-path=$MIX TinyUse
+case_ "format 2 importing format 4, modular" 0 --olean --modular --search-path=$MIX TinyUse
+rm -rf "$MIX"
+corrupt4() { # <description> <expected-exit> <file> <expr>
+  local d="$TMPDIR/con-leche-olean-$total"
+  rm -rf "$d"; cp -r "$F4" "$d"
+  if [ "$4" = TRAILERLESS ]; then head -c -8 "$F4/$3" > "$d/$3"; else patch4 "$d/$3" "$4"; fi
+  case_ "$1" "$2" --olean --search-path=$d Tiny
+  rm -rf "$d"
+}
+patch4() { # <file> <python expression over b, ds (the data's size)>
+  python3 -I - "$1" "$2" <<'PY'
+import struct, sys
+p, expr = sys.argv[1], sys.argv[2]
+b = bytearray(open(p, 'rb').read())
+ds = struct.unpack_from('<Q', b, 88)[0]
+exec(expr)
+open(p, 'wb').write(b)
+PY
+}
+# the data's size must leave exactly the closure tables' eight bytes: malformed otherwise
+corrupt4 "format 4: a data size one word short" 3 Tiny.olean.private "struct.pack_into('<Q', b, 88, ds - 8)"
+corrupt4 "format 4: a data size one word long" 3 Tiny.olean.private "struct.pack_into('<Q', b, 88, ds + 8)"
+corrupt4 "format 4: a data size past the file" 3 Tiny.olean "struct.pack_into('<Q', b, 88, 2 ** 63)"
+corrupt4 "format 4: no closure tables" 3 Tiny.olean.server TRAILERLESS
+# an .olean holds no closure: closure offsets or libraries are malformed input
+corrupt4 "format 4: a closure offset counted" 3 Tiny.olean.private "struct.pack_into('<I', b, len(b) - 8, 1)"
+corrupt4 "format 4: a library counted" 3 Tiny.olean "struct.pack_into('<I', b, len(b) - 4, 1)"
+corrupt4 "format 4: closure tables of one offset" 3 Tiny.olean.private \
+  "b[-8:] = struct.pack('<IQI', 1, 0, 0)"
+# the version byte says which framing: a format-4 file labelled 2, or a format-2 file labelled 4,
+# reads its root at the wrong slot or its data's size in the root slot
+corrupt4 "format 4 framing labelled version 2" 3 Tiny.olean.private "b[5] = 2"
+corrupt "format 2 framing labelled version 4" 3 Tiny.olean.private "b[5] = 4"
+# versions between and after are a decline, as any version this reader does not read
+corrupt4 "format version 3: a decline" 2 Tiny.olean "b[5] = 3"
+corrupt4 "format version 5: a decline" 2 Tiny.olean "b[5] = 5"
+rm -rf "$F4"
+# Lean v4.37's own format-4 files (tests/olean/lib-rc, compiled by v4.37.0-rc1): its
+# `ModuleData` has seven fields, the last two prefix trees over the constant names, which
+# Lean's import looks constants up in.  Today a decline; the target is accept (0), once
+# the reader reads the trees.
+case_grep "format 4 as v4.37 writes it: a seven-field ModuleData" 2 "prefix trees" \
+  --olean --search-path=tests/olean/lib-rc Tiny
+
 # --- the public parts read on their own ---------------------------------
 # A module's M.olean must read alone (Lean's import maps it alone), and its
 # M.olean.server with M.olean alone: no pointer from them into

@@ -1,4 +1,5 @@
-# The pinned-Nat-operation toolchain matrix (task #274).
+# The toolchain matrix (task #274): the pinned `Nat` operations and
+# (task #654) the `.olean` reader, against every supported toolchain.
 #
 # ---------------------------------------------------------------------
 # WHAT THIS WORKFLOW COVERS — and why it is separate from ci.yml
@@ -44,9 +45,12 @@
 #              same elan + `.lake` cache recipe as ci.yml, and uploads
 #              the binary.
 #   matrix     one job per toolchain: download the binary, run
-#              `scripts/natop-matrix.sh`, append its one-line summary to
-#              the run summary.  `fail-fast: false` so one red toolchain
-#              does not hide the others.
+#              `scripts/natop-matrix.sh`, then `scripts/olean-matrix.sh`
+#              (task #654: the `.olean` reader over that toolchain's
+#              `Init`, `--olean` and `--olean --modular`), and append
+#              each one-line summary to the run summary.
+#              `fail-fast: false` so one red toolchain does not hide the
+#              others.
 #   regenerate REPRODUCES EVERY COMMITTED DUMP (task #275).  The three
 #              jobs above ask whether the pins still describe upstream;
 #              this one asks whether the committed pins are what the
@@ -61,10 +65,20 @@
 #              that no longer regenerates is our staleness, not upstream's
 #              drift.
 #
-# The per-toolchain work is ALL in `scripts/natop-matrix.sh`, on
-# purpose: it is runnable on a developer machine exactly as CI runs it
-# (`scripts/natop-matrix.sh v4.33.0`), which is how a drift report gets
-# diagnosed.  Nothing in this file does checking logic.
+# The per-toolchain work is ALL in `scripts/natop-matrix.sh` and
+# `scripts/olean-matrix.sh`, on purpose: they are runnable on a
+# developer machine exactly as CI runs them (`scripts/natop-matrix.sh
+# v4.33.0`, `scripts/olean-matrix.sh v4.36.0`), which is how a drift
+# report gets diagnosed.  Nothing in this file does checking logic.
+#
+# THE .olean READER ROW.  The reader reads the files a toolchain wrote:
+# its format version (2 and 4 are read) and its object layouts.  A
+# toolchain that changes either makes the reader decline its files, and
+# ci.yml reads only the repository toolchain's.  Each run's verdict is
+# pinned in the script (accept, but `--modular` rejects the stable
+# releases below v4.34.0: lean4#14609).  The same hard-fail policy
+# applies: a stable release whose verdicts differ from the pins fails
+# the workflow; the rc and the nightly are watched.
 #
 # NOTES ON THE ENVIRONMENT
 #
@@ -108,6 +122,9 @@ on:
       - 'ConLeche/Kernel/NatOpPins.lean'
       - 'ConLeche/Kernel/TrustPins.lean'
       - 'scripts/natop-matrix.sh'
+      - 'scripts/olean-matrix.sh'
+      - 'ConLeche/Frontend/Olean.lean'
+      - 'ConLeche/Frontend/Olean/**'
       - 'tests/pindump.sh'
       - '.github/workflows/natop-matrix.yml'
 
@@ -294,6 +311,29 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
+      # The `.olean` reader over the toolchain's own `Init`.  `always()`
+      # so a red pin probe does not hide this row; the job's status is
+      # the worse of the two steps.
+      - name: Read the toolchain's Init .olean files
+        id: olean
+        if: always()
+        env:
+          TOOLCHAIN: ${{ matrix.entry.toolchain }}
+        run: |
+          set -uo pipefail
+          set +e
+          chmod +x bin/con-leche
+          line=$(bash scripts/olean-matrix.sh --binary bin/con-leche "$TOOLCHAIN")
+          rc=$?
+          echo "summary=$line" >> "$GITHUB_OUTPUT"
+          {
+            echo
+            echo '| toolchain | `--olean Init` | `--olean --modular Init` | first message |'
+            echo '|---|---|---|---|'
+            printf '| %s |\n' "$line"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
       - name: Record the summary line even when the probe failed
         if: always() && steps.probe.outputs.summary == ''
         env:
@@ -305,12 +345,14 @@ jobs:
             printf '| %s | n/a | n/a | job-failed | - |\n' "$TOOLCHAIN"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload the export and the checker log
+      - name: Upload the export and the checker logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: natop-export-${{ matrix.entry.name }}
-          path: _tmp/pin-matrix/exports/
+          path: |
+            _tmp/pin-matrix/exports/
+            _tmp/olean-matrix/
           if-no-files-found: ignore
           retention-days: 7
 

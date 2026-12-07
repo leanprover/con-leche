@@ -29,15 +29,21 @@ own values, then its own `Declaration` records, which the fold checks
 like any other — the main theorem `ConLeche.model_exists` is stated for
 every record array, so it holds whatever the files contain.
 
-The layout this file reads (format version 2, `olean_header` in
-`src/library/module.cpp`):
+The layouts this file reads (format versions 2 and 4, `olean_header`
+and `saveModuleData` in `src/library/module.cpp`):
 
-* bytes `0..5` the marker `olean`, byte `5` the format version (`2`),
-  byte `6` the flags (bit 0: bignums in GMP layout), bytes `7..40` the
-  Lean version string, `40..80` the build githash, `80..88` the
+* bytes `0..5` the marker `olean`, byte `5` the format version (`2` or
+  `4`), byte `6` the flags (bit 0: bignums in GMP layout), bytes `7..40`
+  the Lean version string, `40..80` the build githash, `80..88` the
   base address — all little-endian;
-* bytes `88..96` the root pointer (`object_compactor::operator()`
-  reserves the root slot first), then the objects;
+* version 2: bytes `88..96` the root pointer (`object_compactor::operator()`
+  reserves the root slot first), then the objects, to the end of the file;
+* version 4: bytes `88..96` the data's size, then the data — the root
+  pointer at `96..104`, then the objects — then the closure tables: the
+  number of closure offsets (a 32-bit word), the offsets, the number of
+  libraries (a 32-bit word), the libraries.  An `.olean` holds no
+  closure, so both numbers are `0`: the tables are the file's last eight
+  bytes, all zero (`Part.ofBytes` insists);
 * an object is the 8-byte header `lean_object` (`m_rc : int32`,
   `m_cs_sz : uint16`, `m_other : uint8`, `m_tag : uint8`) followed by
   its payload; a constructor object (tag at most 243) has `m_other`
@@ -88,27 +94,46 @@ structure Part where
   base : UInt64
   bytes : ByteArray
 
-/-- The byte offset of the first object: the 88-byte header, then the
-root slot. -/
+/-- The size of the header, `olean_header`. -/
 def headerSize : Nat := 88
-def dataStart : Nat := 96
 
-/-- **The header, validated.**  A truncated file, a wrong marker or a
-size that is not a whole number of words is malformed input
-(`.internal`, exit 3); a well-formed header of another format version
-or bignum encoding is a positive decline (`.notImplemented`): the file
-is an `.olean`, of a kind this reader does not read.  The toolchain the
+/-- **The root slot** of a file: where the pointer to its `ModuleData`
+is, right after the header in version 2, after the header and the
+data's size in version 4.  A function of the version byte alone, so of
+every prefix of the file that holds it (the header read's,
+`ConLeche/Frontend/Olean/Header.lean`). -/
+def rootSlot (b : @& ByteArray) : Nat := if rdU8 b 5 == 4 then headerSize + 8 else headerSize
+
+/-- The byte offset of the first object: the root slot, then the objects. -/
+def dataStart (b : @& ByteArray) : Nat := rootSlot b + 8
+
+/-- **The end of a file's objects**: in version 4 the data's size past
+its start, in version 2 the end of the file.  Never past the bytes
+given: on a prefix of a file (the header read's) the objects end with
+the prefix. -/
+def dataEnd (b : @& ByteArray) : Nat :=
+  if rdU8 b 5 == 4 then min b.size (headerSize + 8 + (rdU64 b headerSize).toNat) else b.size
+
+/-- **The checks of a file's header**, those that hold of every prefix
+of it holding the header and its first word (`Part.ofBytes`'s, but for
+the extent of the data).  A truncated file, a wrong marker or a size
+that is not a whole number of words is malformed input (`.internal`,
+exit 3); a well-formed header of another format version or bignum
+encoding is a positive decline (`.notImplemented`): the file is an
+`.olean`, of a kind this reader does not read.  The toolchain the
 header names (bytes `7..80`) is not looked at: the format version is
 what says how a file is laid out. -/
-def Part.ofBytes (path : String) (b : ByteArray) : Except CheckError Part := do
-  unless b.size ≥ dataStart do
-    throw (.internal s!"{path}: truncated: {b.size} bytes, an .olean header is {dataStart}")
+def headerOk (path : String) (b : ByteArray) : Except CheckError Unit := do
+  unless b.size ≥ headerSize + 8 do
+    throw (.internal s!"{path}: truncated: {b.size} bytes, an .olean header and its first word \
+      are {headerSize + 8}")
   unless b.extract 0 5 == "olean".toUTF8 do
     throw (.internal s!"{path}: not an .olean file: the first bytes are \
       {Display.str (String.fromUTF8? (b.extract 0 5) |>.getD "?")}, expected `olean`")
   let ver := rdU8 b 5
-  unless ver == 2 do
-    throw (.notImplemented s!"{path}: .olean format version {ver} (this reader reads version 2)")
+  unless ver == 2 || ver == 4 do
+    throw (.notImplemented s!"{path}: .olean format version {ver} (this reader reads versions \
+      2 and 4)")
   unless rdU8 b 6 &&& 1 == 1 do
     throw (.notImplemented s!"{path}: .olean with non-GMP bignums")
   unless b.size % 8 == 0 do
@@ -116,18 +141,47 @@ def Part.ofBytes (path : String) (b : ByteArray) : Except CheckError Part := do
   let base := rdU64 b 80
   unless base % 8 == 0 && base.toNat + b.size < 2 ^ 64 do
     throw (.internal s!"{path}: bad base address")
-  pure ⟨base, b⟩
 
-/-- The address of a file's `ModuleData` (the slot after the header). -/
-def Part.moduleDataAddr (p : @& Part) : UInt64 := rdU64 p.bytes headerSize
+/-- **A root of Lean's later `ModuleData`**: the root slot points into
+the file's objects, at a constructor of seven pointer fields, the two
+after `entries` the prefix trees over the module's constant names
+(`constTrie?`, `extraConstTrie?`, Lean v4.37), which Lean's import looks
+constants up in.  This reader reads the five-field `ModuleData` only. -/
+def rootWithTries (b : ByteArray) : Bool :=
+  let g := (rdU64 b (rootSlot b) - rdU64 b 80).toNat
+  dataStart b ≤ g && g + 8 ≤ dataEnd b && rdU8 b (g + 7) == 0 && rdU8 b (g + 6) == 7
+
+/-- **A whole file, validated**: its header (`headerOk`), and in version
+4 the extent of its data: the data's size must leave exactly the eight
+zero bytes of empty closure tables at the end of the file.  Anything
+else there (a size that does not fit, closure offsets, libraries) is
+malformed input: an `.olean` holds no closure.  A root of Lean's later
+`ModuleData` (`rootWithTries`) is a positive decline. -/
+def Part.ofBytes (path : String) (b : ByteArray) : Except CheckError Part := do
+  headerOk path b
+  if rdU8 b 5 == 4 then
+    unless dataEnd b + 8 == b.size do
+      throw (.internal s!"{path}: the data's size {rdU64 b headerSize} does not match the \
+        file's {b.size} bytes")
+    unless rdU64 b (b.size - 8) == 0 do
+      throw (.internal s!"{path}: closure tables after the data (an .olean holds no closure)")
+  if rootWithTries b then
+    throw (.notImplemented s!"{path}: a ModuleData with prefix trees over its constant names \
+      (Lean v4.37 and later), which this reader does not read")
+  pure ⟨rdU64 b 80, b⟩
+
+/-- The address of a file's `ModuleData` (the root slot's). -/
+def Part.moduleDataAddr (p : @& Part) : UInt64 := rdU64 p.bytes (rootSlot p.bytes)
 
 /-! ## The region -/
 
 /-- One file inside the region: the address its byte `0` stands for,
-the location of its byte `0` in the region, its size. -/
+the location of its byte `0` in the region, the offsets of its first
+object and of the end of its objects (`dataStart`, `dataEnd`). -/
 structure Seg where
   base : UInt64
   off : Nat
+  lo : Nat
   size : Nat
 
 /-- **The address space of one module**: its files laid end to end in
@@ -136,8 +190,11 @@ structure Region where
   bytes : ByteArray
   segs : Array Seg
 
+/-- A file inside the region, at location `off`. -/
+def Part.seg (p : Part) (off : Nat) : Seg := ⟨p.base, off, dataStart p.bytes, dataEnd p.bytes⟩
+
 /-- The region of one file. -/
-def Region.single (p : Part) : Region := ⟨p.bytes, #[⟨p.base, 0, p.bytes.size⟩]⟩
+def Region.single (p : Part) : Region := ⟨p.bytes, #[p.seg 0]⟩
 
 /-- The files do not overlap, in increasing address order. -/
 def partsOrdered : List Part → Bool
@@ -152,7 +209,7 @@ def Region.ofParts (ps : Array Part) : Except CheckError Region := do
   if h : ps.size = 1 then return Region.single ps[0]
   let total := ps.foldl (fun n p => n + p.bytes.size) 0
   let (bytes, segs) := ps.foldl (fun (b, ss) p =>
-    (b ++ p.bytes, ss.push ⟨p.base, b.size, p.bytes.size⟩))
+    (b ++ p.bytes, ss.push (p.seg b.size)))
     (ByteArray.emptyWithCapacity total, #[])
   pure ⟨bytes, segs⟩
 
@@ -173,14 +230,14 @@ def Region.locGo (r : @& Region) (a : UInt64) : Nat → Nat
       let s := r.segs[i]
       if s.base ≤ a && (a - s.base).toNat < s.size then
         let o := (a - s.base).toNat
-        if (s.off + o) % 8 == 0 && dataStart ≤ o && o + 8 ≤ s.size then s.off + o
+        if (s.off + o) % 8 == 0 && s.lo ≤ o && o + 8 ≤ s.size then s.off + o
         else 0
       else r.locGo a i
     else 0
 
 /-- **The location of the object at an address**: the address must fall
-in one of the module's files, past its header, with room for the object
-header, at a location that is a multiple of 8 (every file's base address
+among the objects of one of the module's files, past its root slot,
+with room for the object header before the end of its objects, at a location that is a multiple of 8 (every file's base address
 and size are, `Part.ofBytes`, so this is the address's alignment).  A scalar is
 no address.  Locations are never `0` (the header comes first). -/
 @[inline] def Region.loc (r : @& Region) (a : UInt64) : Option Nat :=
@@ -197,8 +254,8 @@ def Region.endGo (r : @& Region) (g : Nat) : Nat → Nat
       if s.off ≤ g && g < s.off + s.size then s.off + s.size else r.endGo g i
     else 0
 
-/-- **The end of the file a location is in**: an object's bytes must lie
-inside its file. -/
+/-- **The end of the objects of the file a location is in**: an object's
+bytes must lie inside its file's objects. -/
 @[inline] def Region.fileEnd (r : @& Region) (g : Nat) : Nat := r.endGo g r.segs.size
 
 /-- **A pointer the object at `g` holds**, followed: the location of the

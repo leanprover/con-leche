@@ -21,8 +21,8 @@ tree declares (`moduleSkel`, `parseAt`, `runPasses`, `sGo`, `rootAt`, `findModul
 is exposed and its proofs unfold it: a definition an exposed definition mentions
 cannot be `private`.  It is not an interface, and may change at will.
 
-**Files.**  `Part.ofBytes path bytes : Except CheckError Part` validates one file's
-header; `ModFiles` holds a module's (`M.olean`, and the two others where a view needs
+**Files.**  `Part.ofBytes path bytes : Except CheckError Part` validates one file
+(`headerOk` its header alone); `ModFiles` holds a module's (`M.olean`, and the two others where a view needs
 them).  A view is named by its level, `OLeanLevel`: `.exported`, `.server`, `.private`.
 
 **Views.**
