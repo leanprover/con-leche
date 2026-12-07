@@ -22,7 +22,7 @@ stands in that run as itself, or a theorem or a hole as the axiom of its stateme
 (`holeRecord`, `sideRecord`), and `StoredAs` compares a statement kind by its statement alone.
 
 `closureConstants_local`: the closure's constants through a search path are the same on two
-snapshots that agree on every path the reader forms under it.
+snapshots that agree below its directories, the roots safe module names.
 -/
 
 public section

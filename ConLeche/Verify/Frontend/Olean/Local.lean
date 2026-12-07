@@ -9,14 +9,18 @@ import ConLeche.Verify.Frontend.Olean.Reads
 # The reads through some directories see only those directories (task #607, T1)
 
 A compared run reads the challenge's closure through the trusted directories alone
-(`Driver.CmpReq.chalRoots`).  `readOleansAt_local`: on two snapshots that agree on every path the
-reader can form under those directories (`FS.AgreeUnder`), the read has the same outcomes,
-failure included; so do `readFiles` and the other reads below (`readFiles_local`), and so the
+(`Driver.CmpReq.chalRoots`).  `readFiles_local`: on two snapshots that agree at every absolute
+path below those directories (`FS.AgreeUnder`), the read of a module whose name is safe
+(`safeModName`) has the same outcomes, failure included, and so has every read below it; so the
 constants of a closure through the directories are a property of the files there alone
 (`closureConstants_local`, `ConLeche/Verify/CompareInput.lean`).
 
-The paths the reader forms under a directory `d` are `modDir d m` (a module's directory, and
-`d` itself at `m = .anonymous`) and `modFile d m ext` (`Under`).  Locality is a property of an
+Every path the reader forms is below the directory it starts from (`Under`): `modDir d m` and
+`modFile d m ext` append the names of the module's components to `d`, the last with the
+extension, and each is a safe name (`under_modFile`, the choke point), so the model's law
+(`FS.abs_joinName`) says where it is.  Every module a closure reads has a safe name: the roots
+from the command line (`parseModName_safe`) and every import, which the header decode checks
+(`importsPre_safe`, `inClosure_safe`, `loadsAt_safe`).  Locality is a property of an
 action (`ModelIO.LocalTo`): it is the same function of the handles on the two snapshots; every
 ok value of it also satisfies a post-condition, what the next action needs (that a root is found
 in one of the directories, `RootsIn`).  It is closed under `bind`, `tryCatch` and the list

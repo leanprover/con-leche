@@ -19,8 +19,8 @@ a solution stream and ran the fold with its environment as the solution over the
 records, a run whose environment stores every constant of the closure of the challenge through
 `T` (`Driver.runArgs_compare_stored`).  The run carries a model
 (`Model.Solution.solution_envModel_run`), the bridge carries it to the closure's constants
-(`isModel_of_envModelS'`), and those are the same on every snapshot that agrees with the run's on
-the paths the reader forms under `T` (`closureConstants_local`).
+(`isModel_of_envModelS'`), and those are the same on every snapshot that agrees with the run's
+below the challenge's directories, the challenge's name a safe one (`closureConstants_local`).
 -/
 
 namespace ConLeche

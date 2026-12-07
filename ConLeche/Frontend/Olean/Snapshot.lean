@@ -73,7 +73,7 @@ inductive HdrClosure (sp : Roots) (fs : FS) (roots : List Name) : Name → Prop
       ModelIO.CanGive (moduleImports sp m) fs (.ok is) → i ∈ is → HdrClosure sp fs roots i.module
 
 
-/-! ## Agreement under directories -/
+/-! ## Agreement below directories -/
 
 /-- **A path below some directories**: on every snapshot, its absolute path is one of the
 directories' with the same names appended. -/
