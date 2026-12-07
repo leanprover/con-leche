@@ -181,7 +181,7 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
     ∀ off acc, off ≤ b.size → off % 8 = 0 → acc = b.extract 0 off →
       foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (.ok x) := by
   have hb8 : b.size % 8 = 0 := by
-    have := (Part.ofBytes_checks hp).2.2.2.2.1
+    have := (headerOk_checks (Part.ofBytes_header hp)).2.2.2.2.1
     simpa using this
   intro off
   induction off using readsFrom.induct (csz := csz) (b := b) with
@@ -193,22 +193,27 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
     rw [← hacc] at happ
     have hk8 : (min (off + csz) b.size) % 8 = 0 := by omega
     have hstep : hdrStep path acc (b.extract off (min (off + csz) b.size)) =
-        (match hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart with
+        (match hdrWalk (b.extract 0 (min (off + csz) b.size))
+            (dataStart (b.extract 0 (min (off + csz) b.size))) with
          | .short => .ok (b.extract 0 (min (off + csz) b.size))
-         | _ => .error ((Part.ofBytes path (b.extract 0 (min (off + csz) b.size))).map
+         | _ => .error ((headerOk path (b.extract 0 (min (off + csz) b.size))).map
              fun _ => importsOr (b.extract 0 (min (off + csz) b.size)))) := by
       simp only [hdrStep, happ]
-      cases hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart <;> rfl
+      cases hdrWalk (b.extract 0 (min (off + csz) b.size))
+        (dataStart (b.extract 0 (min (off + csz) b.size))) <;> rfl
     rw [hstep]
-    by_cases hw : hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart = .short
+    by_cases hw : hdrWalk (b.extract 0 (min (off + csz) b.size))
+        (dataStart (b.extract 0 (min (off + csz) b.size))) = .short
     · simp only [hw]
       exact ih _ (by omega) hk8 rfl
     · have hsz := hdrWalk_size hw
       have hsz8 : (b.extract 0 (min (off + csz) b.size)).size % 8 = 0 := by
         simp only [ByteArray.size_extract]
         omega
-      obtain ⟨ex', hx'⟩ := Part.ofBytes_prefix hp (by unfold dataStart at *; omega) hsz8
-      cases hwk : hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart with
+      have hx' := headerOk_prefix (Part.ofBytes_header hp)
+        (by have := dataStart_ge (b.extract 0 (min (off + csz) b.size)); omega) hsz8
+      cases hwk : hdrWalk (b.extract 0 (min (off + csz) b.size))
+          (dataStart (b.extract 0 (min (off + csz) b.size))) with
       | short => exact absurd hwk hw
       | found c e => simp only [hx', Except.map, importsOr_ok.2 (importsPre_prefix hw hi)]
       | bad => simp only [hx', Except.map, importsOr_ok.2 (importsPre_prefix hw hi)]
@@ -219,7 +224,8 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
       have : ¬ off < b.size := fun h => hc ⟨h0, h⟩
       omega
     have hacc' : acc = b := by rw [hacc, hoff]; simp
-    simp only [hc, dite_false, foldList, hdrFin, hacc', hp, Except.map, importsOr_ok.2 hi]
+    simp only [hc, dite_false, foldList, hdrFin, hacc', Part.ofBytes_header hp, Except.map,
+      importsOr_ok.2 hi]
 
 theorem hdrChunk_toNat : hdrChunk.toNat = 4096 := by
   simp [hdrChunk]

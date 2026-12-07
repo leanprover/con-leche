@@ -123,8 +123,9 @@ line and in an import. This excludes `/`, `\`, `.`, `..` and the empty
 component, so a module's files are always below the search-path
 directory that holds its root.
 
-The reader reads `.olean` format version 2. It declines a file of
-another version (exit 2).
+The reader reads `.olean` format versions 2 and 4. It declines a file of
+another version (exit 2), and a file whose module data holds prefix
+trees over its constant names, which Lean writes from v4.37 on (exit 2).
 
 ### General options
 
@@ -229,6 +230,10 @@ exits 0.
   `MODULE`'s import closure as `--module` does, in one process. It does
   much more work than the default `--olean` run and has no process
   isolation. Prefer the default run or `--schedule`.
+
+The modular modes reject a module that exports a `partial` definition
+when a Lean release before v4.34.0 built it: those releases export the
+definition as a safe axiom (lean4#14609).
 
 The three `--olean` modes take exactly one module and no `--constant`.
 
@@ -1604,6 +1609,9 @@ of trusting the files (§2):
 * A module's three parts must agree, its context records must satisfy their
   syntactic clauses, and context records that read each other are rejected.
   The official kernel trusts imported files.
+* A module that a Lean release before v4.34.0 built, exporting a `partial`
+  definition, is rejected: its exported part states the definition as a safe
+  axiom (lean4#14609). Lean accepts the files.
 * Each loaded copy of a name has its statement checked as its own module
   reads it; copies whose statements have different meanings are rejected.
   Lean compares the statements as expressions and can accept such copies.

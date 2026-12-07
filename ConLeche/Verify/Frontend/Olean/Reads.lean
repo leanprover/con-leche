@@ -570,6 +570,29 @@ theorem extract_extract_found {b : ByteArray} {k e : Nat} (he : e ≤ (b.extract
   congr 1
   omega
 
+/-- A walk that does not run off the bytes has seen an object's header. -/
+theorem hdrWalk_size {b : ByteArray} {g : Nat} (h : hdrWalk b g ≠ .short) : g + 16 ≤ b.size := by
+  rw [hdrWalk.eq_1] at h
+  by_cases hs : g + 16 ≤ b.size
+  · exact hs
+  · rw [dite_eq_right hs] at h
+    exact absurd rfl h
+
+theorem dataStart_ge (b : ByteArray) : 96 ≤ dataStart b := by
+  unfold dataStart rootSlot headerSize
+  split <;> omega
+
+/-- The objects start where the version byte says, in a prefix holding it as in the bytes. -/
+theorem dataStart_extract {b : ByteArray} {k : Nat} (h : 6 ≤ (b.extract 0 k).size) :
+    dataStart (b.extract 0 k) = dataStart b := by
+  simp only [dataStart, rootSlot, rdU8_extract (show 5 < (b.extract 0 k).size by omega)]
+
+/-- A walk from a prefix's first object that does not run off it starts at the bytes'. -/
+theorem dataStart_extract_of_walk {b : ByteArray} {k : Nat}
+    (h : hdrWalk (b.extract 0 k) (dataStart (b.extract 0 k)) ≠ .short) :
+    dataStart (b.extract 0 k) = dataStart b :=
+  dataStart_extract (by have := hdrWalk_size h; have := dataStart_ge (b.extract 0 k); omega)
+
 /-- **The imports of the header prefix are a function of the start of the
 file**: where a prefix gives imports, the bytes give the same. -/
 theorem importsPre_extract {b : ByteArray} {k : Nat} {x : Array ImportRec}
@@ -577,6 +600,8 @@ theorem importsPre_extract {b : ByteArray} {k : Nat} {x : Array ImportRec}
   unfold importsPre at h ⊢
   split at h
   · rename_i c e hw
+    have hd := dataStart_extract_of_walk (b := b) (k := k) (by rw [hw]; simp)
+    rw [hd] at hw
     obtain ⟨hw', he⟩ := (hdrWalk_extract b k _).1 c e hw
     rw [hw']
     simpa only [extract_extract_found he] using h
@@ -585,29 +610,22 @@ theorem importsPre_extract {b : ByteArray} {k : Nat} {x : Array ImportRec}
 /-- **And conversely**: where the bytes give imports, so does every prefix
 the walk does not run off. -/
 theorem importsPre_prefix {b : ByteArray} {k : Nat} {x : Array ImportRec}
-    (hw : hdrWalk (b.extract 0 k) dataStart ≠ .short) (h : importsPre b = some x) :
+    (hw : hdrWalk (b.extract 0 k) (dataStart (b.extract 0 k)) ≠ .short)
+    (h : importsPre b = some x) :
     importsPre (b.extract 0 k) = some x := by
-  cases hwk : hdrWalk (b.extract 0 k) dataStart with
+  have hd := dataStart_extract_of_walk hw
+  unfold importsPre at h ⊢
+  rw [hd] at hw ⊢
+  cases hwk : hdrWalk (b.extract 0 k) (dataStart b) with
   | found c e =>
     obtain ⟨hw', he⟩ := (hdrWalk_extract b k _).1 c e hwk
-    unfold importsPre at h ⊢
-    rw [hwk]
     rw [hw'] at h
     simpa only [extract_extract_found he] using h
   | short => exact absurd hwk hw
   | bad =>
     have := (hdrWalk_extract b k _).2 hwk
-    unfold importsPre at h
     rw [this] at h
     cases h
-
-/-- A walk that does not run off the bytes has seen an object's header. -/
-theorem hdrWalk_size {b : ByteArray} {g : Nat} (h : hdrWalk b g ≠ .short) : g + 16 ≤ b.size := by
-  rw [hdrWalk.eq_1] at h
-  by_cases hs : g + 16 ≤ b.size
-  · exact hs
-  · rw [dite_eq_right hs] at h
-    exact absurd rfl h
 
 /-! ## The validation of a file's start -/
 
@@ -618,40 +636,47 @@ theorem Part.ofBytes_bytes {p : String} {b : ByteArray} {ex : Part}
   repeat' split at h
   all_goals first | (cases h; done) | (cases h; rfl)
 
-/-- **What a file's validation checks.** -/
-theorem Part.ofBytes_checks {p : String} {b : ByteArray} {ex : Part}
-    (h : Part.ofBytes p b = .ok ex) :
-    dataStart ≤ b.size ∧ (b.extract 0 5 == "olean".toUTF8) = true ∧ (rdU8 b 5 == 2) = true ∧
+/-- **A whole file's validation validates its header.** -/
+theorem Part.ofBytes_header {p : String} {b : ByteArray} {ex : Part}
+    (h : Part.ofBytes p b = .ok ex) : headerOk p b = .ok () := by
+  unfold Part.ofBytes at h
+  cases hh : headerOk p b with
+  | error e => simp [hh, bind, Except.bind] at h
+  | ok u => rfl
+
+/-- **What a header's validation checks.** -/
+theorem headerOk_checks {p : String} {b : ByteArray} (h : headerOk p b = .ok ()) :
+    96 ≤ b.size ∧ (b.extract 0 5 == "olean".toUTF8) = true ∧
+      (rdU8 b 5 == 2 || rdU8 b 5 == 4) = true ∧
       (rdU8 b 6 &&& 1 == 1) = true ∧ (b.size % 8 == 0) = true ∧
       (rdU64 b 80 % 8 == 0 && decide ((rdU64 b 80).toNat + b.size < 2 ^ 64)) = true := by
-  unfold Part.ofBytes at h
+  unfold headerOk at h
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
   repeat' split at h
   all_goals first | (cases h; done) | skip
   rename_i h1 h2 h3 h4 h5 h6
   exact ⟨h1, h2, h3, h4, h5, h6⟩
 
-/-- **A file's validation holds of a prefix** of a whole number of words
-holding the header. -/
-theorem Part.ofBytes_prefix {p : String} {b : ByteArray} {ex : Part} {k : Nat}
-    (h : Part.ofBytes p b = .ok ex) (hk : dataStart ≤ (b.extract 0 k).size)
-    (h8 : (b.extract 0 k).size % 8 = 0) : ∃ ex', Part.ofBytes p (b.extract 0 k) = .ok ex' := by
-  obtain ⟨-, h1, h2, h3, -, h5⟩ := Part.ofBytes_checks h
+/-- **A header's validation holds of a prefix** of a whole number of words
+holding the header and its first word. -/
+theorem headerOk_prefix {p : String} {b : ByteArray} {k : Nat}
+    (h : headerOk p b = .ok ()) (hk : 96 ≤ (b.extract 0 k).size)
+    (h8 : (b.extract 0 k).size % 8 = 0) : headerOk p (b.extract 0 k) = .ok () := by
+  obtain ⟨-, h1, h2, h3, -, h5⟩ := headerOk_checks h
   have hsz : (b.extract 0 k).size ≤ b.size := by simp [ByteArray.size_extract]; omega
-  have hd : (96 : Nat) ≤ (b.extract 0 k).size := hk
   have hm : (b.extract 0 k).extract 0 5 = b.extract 0 5 := extract_extract_found (by omega)
-  refine ⟨⟨rdU64 b 80, b.extract 0 k⟩, ?_⟩
-  unfold Part.ofBytes
+  unfold headerOk
   simp only [hm, rdU8_extract (show 5 < (b.extract 0 k).size by omega),
     rdU8_extract (show 6 < (b.extract 0 k).size by omega),
     rdU64_extract (show 80 + 8 ≤ (b.extract 0 k).size by omega)]
+  have hk' : (b.extract 0 k).size ≥ headerSize + 8 := hk
   have h8' : ((b.extract 0 k).size % 8 == 0) = true := by simpa using h8
   have h5' : (rdU64 b 80 % 8 == 0 &&
       decide ((rdU64 b 80).toNat + (b.extract 0 k).size < 2 ^ 64)) = true := by
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h5 ⊢
     exact ⟨h5.1, by omega⟩
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
-  rw [ite_eq_left hk, ite_eq_left h1, ite_eq_left h2, ite_eq_left h3, ite_eq_left h8',
+  rw [ite_eq_left hk', ite_eq_left h1, ite_eq_left h2, ite_eq_left h3, ite_eq_left h8',
     ite_eq_left h5']
 
 end ConLeche.Frontend.Olean

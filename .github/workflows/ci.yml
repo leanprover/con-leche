@@ -83,8 +83,10 @@
 #     pinned `Nat` operations and the compiler-trust opaque values with
 #     every Lean release since v4.29.0, the newest release candidate and
 #     the newest nightly, and checks the results with one binary built
-#     from `lean-toolchain`.  Weekly, on dispatch, and on pushes that
-#     touch the pins or `scripts/natop-matrix.sh`.
+#     from `lean-toolchain`; the same binary reads each toolchain's
+#     `Init` `.olean` files (`scripts/olean-matrix.sh`, `--olean` and
+#     `--olean --modular`).  Weekly, on dispatch, and on pushes that
+#     touch the pins, the `.olean` reader or the two scripts.
 #
 # ---------------------------------------------------------------------
 # NOTES ON THE ENVIRONMENT

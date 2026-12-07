@@ -259,14 +259,14 @@ fold's stop) once the walk to the imports array is inside them. -/
 def hdrStep (path : String) (acc c : ByteArray) :
     Except (Except CheckError (Except (Option String) (Array ImportRec))) ByteArray :=
   let acc := acc ++ c
-  match hdrWalk acc dataStart with
+  match hdrWalk acc (dataStart acc) with
   | .short => .ok acc
-  | _ => .error ((Part.ofBytes path acc).map fun _ => importsOr acc)
+  | _ => .error ((headerOk path acc).map fun _ => importsOr acc)
 
 /-- The header read at the end of the file: the walk over all of it. -/
 def hdrFin (path : String) (acc : ByteArray) :
     Except CheckError (Except (Option String) (Array ImportRec)) :=
-  (Part.ofBytes path acc).map fun _ => importsOr acc
+  (headerOk path acc).map fun _ => importsOr acc
 
 /-- **A module's imports, read off the start of its exported `.olean`**
 at its location (task #425): the file read forward in `hdrChunk` reads
