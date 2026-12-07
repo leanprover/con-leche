@@ -130748,3 +130748,17 @@ extensionality in the graph regime, `pt` in the truth regime).  Estimate 0.5–1
 stated on the constructors' field telescopes directly would need the faithful-presentation
 correspondence (`Pres.Faithful`) restated — a separate decision.  Then the nested blocks and
 `noRules` (unchanged from round 20).
+
+**PARKED (2026-12-07, maintainer).**  State at park: the plain-block theorem
+`plain_block_unique` (`ConLeche/Unique/Statement.lean`) is complete and sorry-free at the
+declaration step, with the restrictions `PlainBlock`, `HasRules`, `ElimFibre` and the fold's
+facts (`hres`, `StoredFacts env`, the pre-block `EnvModel` with `OffBase`/`LfpCover`) as
+hypotheses; gates green at 3e85726f6 (arena.sh 0, e2e 706/706).  Not merged into master;
+the branch also carries #646's BlockSpec/SpecWF layer, the checker hardenings
+(`blockRecOwnError?`, the annotation-type pin in `annIdent` with the new §14 departure
+`stored_rec_optparam_type_redex`).  Open, in the order proposed: the recursor corollary
+(Π-telescope extensionality, ≈0.5–1k), the fold walk to an input-level capstone (≈0.5–1.5k),
+docs; then nested blocks (≈1–2k) as their own step.  Open questions to the maintainer: the
+auxiliary recursors' names are checked only as a set (which aux class carries which `rec_i`);
+whether `BlockRel` should be restated on the constructors' field telescopes.  Resume from the
+round-21 handover above.
