@@ -459,6 +459,14 @@ The argument lists are exactly those of the statements. A theorem says
 nothing about a run with another flag. No theorem covers `--trusted`:
 with no mode flag, the run is in the verified mode.
 
+The `.olean` theorems also conclude that every module of the closure
+has its view (`Olean.ViewOf`): its files on the snapshot decode by the
+specification (`decodeModuleSpec`). The constants of a module are read
+off its view, so this conclusion excludes a module whose files do not
+decode, which would otherwise count as a module without constants. The
+modular theorems say the same of every part that a module of the
+closure loads (`Olean.PartOf`, at the level `Olean.Loads` gives).
+
 The first row, in full:
 
 ```lean
@@ -549,13 +557,13 @@ accepts the challenge's records with them, the challenge's records
 have a model.
 
 For `.olean` files,
-[`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L89-L95)
+[`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L93-L102)
 is about `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`.
 The challenge's directories are `T`, or `D` if `T` names none
 (`Driver.trustedOr`). If the run can exit 0 on a snapshot, then on
 every snapshot that agrees with it below the challenge's directories,
-the closure of the challenge module, read through those directories,
-has a model. [`FS.AgreeUnder`](ConLeche/Frontend/Olean/Snapshot.lean)
+every module of the closure of the challenge module, read through
+those directories, has its view, and the closure has a model. [`FS.AgreeUnder`](ConLeche/Frontend/Olean/Snapshot.lean)
 says that two snapshots give the same answers at every absolute path
 below the directories; it mentions no module, so the theorem says that
 the closure's files are below the challenge's directories.
@@ -577,7 +585,7 @@ A development can be checked one module at a time (§0). The theorems
 then give one model per module, and the models agree on what the
 modules see of each other.
 
-[Theorem `main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L110-L121)
+[Theorem `main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L119-L135)
 has two hypotheses, on one snapshot `fs`:
 
 * `--check-graph --search-path=<dirs> -- <root>` can exit 0;
@@ -585,8 +593,9 @@ has two hypotheses, on one snapshot `fs`:
   (`Olean.HdrClosure`),
   `--olean --module --search-path=<dirs> -- <module>` can exit 0.
 
-It concludes that there is a family `model : Name → (Name → List Nat → V)`
-with two properties:
+It concludes that every module of the closure of `root` has its view,
+that every part a module of it loads decodes, and that there is a
+family `model : Name → (Name → List Nat → V)` with two properties:
 
 * for every module `m` of the closure of `root` (`Olean.InClosure`),
   `model m` is a model of the constants of `m`
@@ -600,13 +609,13 @@ A module `m` sees `n` as `m'`'s if the header of `m` loads a part of
 part where some path of imports loads `m'` whole, else the exported
 part (`Olean.Loads`).
 
-[`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L127-L135)
+[`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L141-L154)
 gives the same family from one exit 0 of
 `--olean --modular --search-path=<dirs> -- <root>`.
 
 #### A modular comparison
 
-[`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L144-L161)
+[`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L163-L183)
 combines modular checking with comparison. Its hypotheses are the
 commands that `--schedule-commands --compare -- <c> <s>` prints, each with
 `--trusted-search-path=<T> --search-path=<D>`, on one snapshot:
@@ -617,12 +626,12 @@ commands that `--schedule-commands --compare -- <c> <s>` prints, each with
 * the compare worker at `C`, `--olean --module --compare`.
 
 On every snapshot that agrees with that one under the challenge's
-directories, it gives the family of `main_modular` for the closure of
-`C`. The constants of `C` include its holes, each as the axiom of its
+directories, it gives the conclusions of `main_modular` for the closure
+of `C`. The constants of `C` include its holes, each as the axiom of its
 statement. `main_modular_compare_one` gives the same from one exit 0
 of `--olean --modular --compare`.
 
-[`main_modular_compare_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L184-L199)
+[`main_modular_compare_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L209-L224)
 adds, under the same hypotheses, that the private part of `C` contains no
 constant of type `False`, including a hole `x : False`. The family
 alone does not give this: the compare worker reads `C` with the
@@ -685,7 +694,7 @@ execute the code as written. Under those assumptions, an exit 0 of the
 binary is an outcome covered by the IO model.
 
 For the default lean4export invocation,
-[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L325-L329)
+[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L328-L332)
 connects exit 0 in the model to parsing the snapshot's bytes and
 acceptance by the declaration fold. The run theorems in §1 give the
 corresponding statements for the covered argument lists.
@@ -696,7 +705,7 @@ The stream parser produces declaration records for the checker. Its
 parallel path processes windows of lines and falls back to serial parsing
 when necessary; the result of each window carries evidence that it
 advances the serial parse. Thus
-[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L416-L421)
+[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L423-L428)
 relates an accepted stream run to parsing the file as a whole and
 accepting its records.
 
@@ -761,7 +770,7 @@ view specification and the executable reads are related by proofs in
 `ConLeche/Verify/Frontend/Olean/`. A module's home check also checks
 that its views agree. The closure run reads private views; a theorem's
 value is left in the file until its declaration is checked
-([`readValue`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Records.lean#L168-L169)).
+([`readValue`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Records.lean#L172-L173)).
 The acceptance theorem for a closure run accounts for the records with
 their theorem values filled in.
 

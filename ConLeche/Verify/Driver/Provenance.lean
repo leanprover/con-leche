@@ -343,7 +343,7 @@ theorem home_records {sp : Roots} {fs : FS} {h : Name} {jobs : Nat} {w : WorkerR
       ∀ loc s, loc ∈ sk.consts → constSkel r loc = some s → s.kind.skipped = false →
         ∃ E e₁, lazyEntry (nameP r) (exprP r) r 0 s = some E ∧
           (homeMerged w).map[E.name]? = some e₁ ∧ e₁.toCEntryF = E := by
-  obtain ⟨f, hf, hload, hcv⟩ := hw.home
+  obtain ⟨f, hf, hload, hcv, -⟩ := hw.home
   obtain ⟨r, a, sk, skels, hreg, hcn, hsk, hskels, -, -, hlazy⟩ := hload.1
   obtain ⟨hO, hin, hall⟩ := mergedOfList_spec (w.home.constants.toList.filter (!·.skipped))
   have hN := mergedOfList_names (w.home.constants.toList.filter (!·.skipped))

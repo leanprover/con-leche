@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.OleanInput
-public import ConLeche.Verify.Frontend.Olean.Roots
+import ConLeche.Verify.Frontend.Olean.Roots
 public import ConLeche.Frontend.Prepare
 public import ConLeche.Verify.IsModelRecords
 public import ConLeche.Verify.Frontend.Olean.GroupSame
@@ -10,6 +10,8 @@ import ConLeche.Verify.Frontend.Olean.Lazy
 import ConLeche.Verify.Frontend.Olean.Reads
 import ConLeche.Verify.Driver.Provenance
 public import ConLeche.Verify.Cached.Fill
+public import ConLeche.Verify.Frontend.Olean.Files
+import ConLeche.Verify.Driver.Loads
 
 /-!
 # The reader's records cover the input
@@ -151,6 +153,55 @@ theorem readOleansAt_entry {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name
         | _ => rw [hk'] at k1; exact k1.elim
       | thm v a => rw [hck] at h2c; exact absurd rfl h2c
       | _ => rw [hck] at k1; cases hk' : c'.kind <;> rw [hk'] at k1 <;> exact k1.elim
+
+/-! ## The closure's views -/
+
+/-- **Every module of the closure has its private view** (task #651), on a snapshot where every
+theorem's value the read lists stands for a value: the load reads the rest of the view as the
+specification does (`loadOf_decode`). -/
+theorem readOleansAt_views {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name} {jobs : Nat}
+    {pace : Pace} {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
+    (h : (readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
+    (hv : ∀ code ∈ rd.valueCodes, ∃ e, ValueAt sp fs rd.values code e) :
+    ∀ m, InClosure sp fs roots m → ∃ d, ViewOf sp fs m d := by
+  obtain ⟨order, ls, mg, rs, -, h1, h2, hco, hcr, -, -, -, -, -, hvals, -, -, hcodes⟩ :=
+    readOleansAt_ok hsp h
+  intro m hcl
+  have hmo := hcl.mem_order hco hcr
+  have : m ∈ ls.map (·.name) := by
+    rw [h1]
+    simpa using hmo
+  obtain ⟨l, hl, rfl⟩ := List.mem_map.mp this
+  obtain ⟨i, f, hzip, hf, hload⟩ := h2 l hl
+  obtain ⟨d, hd⟩ := Driver.loadOf_decode (Driver.loadAt_loadOf hload) (loadAt_importsAtStart hload)
+    fun r a hreg c hc code all hk => by
+      -- the value's reference is listed, and stands for this module's value
+      have hmem : code ∈ rd.valueCodes := by
+        rw [hcodes]
+        simp only [Option.isNone_none, ↓reduceIte, Array.mem_flatMap, List.mem_toArray]
+        refine ⟨l, hl, ?_⟩
+        simp only [Loaded.valueCodes, Array.mem_filterMap]
+        exact ⟨c, hc, by simp [hk]⟩
+      obtain ⟨e, md, f', r', a', hmd, hf', hreg', hval⟩ := hv code hmem
+      obtain ⟨r₀, a₀, sk₀, skels₀, -, -, -, -, -, -, hlazy⟩ := loadAt_spec hload
+      obtain ⟨s, -, hent⟩ := hlazy.to_skel c (Array.mem_toList_iff.mpr hc)
+      obtain ⟨p, g, -, -, hw, -, hi, -⟩ := lazyEntry_thm hent hk
+      simp only [valueRef, Expr.bvar.injEq] at hw
+      subst hw
+      have hzi : order.toList[i]? = some l.name := List.mem_zipIdx_iff_getElem?.mp hzip
+      rw [← h1] at hzi
+      rw [(refParts hi).1, hvals] at hmd
+      simp only [List.getElem?_map, Option.map_eq_some_iff] at hzi
+      obtain ⟨y, hy, hyn⟩ := hzi
+      simp only [Array.getElem?_map, List.getElem?_toArray, hy, Option.map_some,
+        Option.some.injEq] at hmd
+      subst hmd
+      rw [hyn] at hf'
+      obtain rfl := readFiles_unique hf hf'
+      rw [hreg, Option.some.injEq, Prod.mk.injEq] at hreg'
+      obtain ⟨rfl, rfl⟩ := hreg'
+      exact ⟨e, hval⟩
+  exact ⟨d, f, hf, hd⟩
 
 /-! ## A block's record -/
 

@@ -381,6 +381,13 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (mode : Check
           | .ok _ => .ok ()
           | .error e => .error e)
       | some (_, rd) =>
+        -- the values no check reads, read once (task #651): a malformed one fails the run
+        match ← Frontend.Olean.readOtherValues rd.roots rd.values {} decls.toList
+            rd.valueCodes.toList with
+        | .error e =>
+          diagLine s!"con-leche: {e} ({modeTag})"
+          return e.exitCode
+        | .ok () =>
         -- the theorems' values are read in their checks, on the search path with the
         -- closure's roots resolved, and what the read kept of the merge is dropped here
         verdictG modeTag parsed.size t0 decls

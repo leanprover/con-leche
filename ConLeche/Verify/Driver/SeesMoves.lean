@@ -88,6 +88,17 @@ theorem sees_of_files {m n m' : Name} (hm : safeModName m = true) (h : Sees R fs
 
 end Snapshots
 
+/-- **The closure's views on two snapshots agreeing below a lookup's directories**: where every
+module of the closure has its view on one, it has it on the other, the roots safe names. -/
+theorem views_of_agree {dirs : SearchPath} {fs₁ fs₂ : FS} (h : FS.AgreeUnder dirs fs₁ fs₂)
+    {roots : Array Name} (hr : ∀ r ∈ roots, safeModName r = true)
+    (hv : ∀ m, InClosure (dirs : Roots) fs₁ roots m → ∃ d, ViewOf (dirs : Roots) fs₁ m d) :
+    ∀ m, InClosure (dirs : Roots) fs₂ roots m → ∃ d, ViewOf (dirs : Roots) fs₂ m d := by
+  have hf := fun m (hm : safeModName m = true) => readFiles_iff_of_agree h hm
+  intro m hm
+  obtain ⟨d, hd⟩ := hv m (inClosure_of_files hf hr hm)
+  exact ⟨d, (viewOf_iff hf (inClosure_safe hr hm)).1 hd⟩
+
 section Trims
 
 variable {a L : Roots} (ha : a.Trims L) {fs : FS}

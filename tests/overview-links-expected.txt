@@ -127,77 +127,93 @@
    115      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
    116    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
 
-== ConLeche/MainTheorem.lean#L89-L95
-    89  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
-    90      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-    91      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
-    92        "--search-path=" ++ D, "--", c, s]) fs 0) :
-    93      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
-    94        ∃ model, IsModel V model (Olean.closureConstants
-    95          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
+== ConLeche/MainTheorem.lean#L93-L102
+    93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
+    94      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+    95      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
+    96        "--search-path=" ++ D, "--", c, s]) fs 0) :
+    97      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+    98        (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+    99          #[C] m → ∃ d, Olean.ViewOf
+   100            (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
+   101        ∃ model, IsModel V model (Olean.closureConstants
+   102          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
 
-== ConLeche/MainTheorem.lean#L110-L121
-   110  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   111      (hr : Olean.parseModName root = some r)
-   112      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
-   113        fs 0)
-   114      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
-   115        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
-   116          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
-   117      ∃ model : Name → (Name → List Nat → V),
-   118        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   119          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   120        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   121          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
-
-== ConLeche/MainTheorem.lean#L127-L135
-   127  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   128      (hr : Olean.parseModName root = some r)
-   129      (h : ModelIO.CanGive
-   130        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+== ConLeche/MainTheorem.lean#L119-L135
+   119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   120      (hr : Olean.parseModName root = some r)
+   121      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
+   122        fs 0)
+   123      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
+   124        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
+   125          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+   126      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   127        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   128      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   129        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   130        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
    131      ∃ model : Name → (Name → List Nat → V),
    132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
    133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
    134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
    135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L144-L161
-   144  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
-   145      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   146      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   147        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   148      (hwork : ∀ m, Olean.HdrClosure
-   149          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
-   150          [C, S] m → m ≠ C →
-   151        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   152          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   153            root']) fs 0)
-   154      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   155        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
-   156      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
-   157      ∀ fs', FS.AgreeUnder sp fs fs' →
-   158        ∃ model : Name → (Name → List Nat → V),
-   159          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
-   160          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
-   161            model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L141-L154
+   141  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   142      (hr : Olean.parseModName root = some r)
+   143      (h : ModelIO.CanGive
+   144        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+   145      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   146        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   147      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   148        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   149        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   150      ∃ model : Name → (Name → List Nat → V),
+   151        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   152          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   153        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   154          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L184-L199
-   184  theorem main_modular_compare_no_False (V : Type w) [SetTheory V] {T D c s : String}
-   185      {C S : Name} {fs : FS} {ci : ConstantInfo}
-   186      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   187      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   188        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   189      (hwork : ∀ m, Olean.HdrClosure
-   190          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
-   191          [C, S] m → m ≠ C →
-   192        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   193          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   194            root']) fs 0)
-   195      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   196        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   197      (hci : Olean.InModulePart (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D))
-   198        fs C .private ci)
-   199      (hty : ci.type = .const falseName []) : False :=
+== ConLeche/MainTheorem.lean#L163-L183
+   163  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+   164      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   167      (hwork : ∀ m, Olean.HdrClosure
+   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   169          [C, S] m → m ≠ C →
+   170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   172            root']) fs 0)
+   173      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   174        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
+   175      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
+   176      ∀ fs', FS.AgreeUnder sp fs fs' →
+   177        (∀ m, Olean.InClosure sp fs' #[C] m → ∃ d, Olean.ViewOf sp fs' m d) ∧
+   178        (∀ m m' p, Olean.InClosure sp fs' #[C] m → Olean.Loads sp fs' m m' p →
+   179          ∃ d, Olean.PartOf sp fs' m' p d) ∧
+   180        ∃ model : Name → (Name → List Nat → V),
+   181          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
+   182          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
+   183            model m n = model m' n) :=
+
+== ConLeche/MainTheorem.lean#L209-L224
+   209  theorem main_modular_compare_no_False (V : Type w) [SetTheory V] {T D c s : String}
+   210      {C S : Name} {fs : FS} {ci : ConstantInfo}
+   211      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   212      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   213        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   214      (hwork : ∀ m, Olean.HdrClosure
+   215          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   216          [C, S] m → m ≠ C →
+   217        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   218          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   219            root']) fs 0)
+   220      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   221        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   222      (hci : Olean.InModulePart (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D))
+   223        fs C .private ci)
+   224      (hty : ci.type = .const falseName []) : False :=
 
 == ConLeche/Model/Modular/IsModel.lean#L65-L71
     65  theorem modular_isModel (V : Type w) [SetTheory V]
@@ -221,20 +237,20 @@
 == ConLeche/Frontend/CheckerIO.lean#L356
    356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
-== ConLeche/Verify/Driver/Main.lean#L325-L329
-   325  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
-   326      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
-   327      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   328        parseChunks [b] = .ok r ∧
-   329        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Verify/Driver/Main.lean#L328-L332
+   328  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
+   329      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
+   330      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   331        parseChunks [b] = .ok r ∧
+   332        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
 
-== ConLeche/Driver/CheckMain.lean#L416-L421
-   416  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
-   417      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
-   418      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
-   419      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   420        Frontend.parseChunks [b] = .ok r ∧
-   421        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Driver/CheckMain.lean#L423-L428
+   423  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
+   424      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
+   425      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+   426      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   427        Frontend.parseChunks [b] = .ok r ∧
+   428        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Verify/Cached/StreamIndex.lean#L529-L533
    529  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
@@ -263,9 +279,9 @@
      2  # tests/layering.sh — THE LAYERING GATE (task #161, S1; re-cut at the
      3  # SetR removal, 2026-09-05).
 
-== ConLeche/Frontend/Olean/Records.lean#L168-L169
-   168  def readValue {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)
-   169      (c : ValueCache) (code : Nat) : μ (ValueCache × Except CheckError Expr) := do
+== ConLeche/Frontend/Olean/Records.lean#L172-L173
+   172  def readValue {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)
+   173      (c : ValueCache) (code : Nat) : μ (ValueCache × Except CheckError Expr) := do
 
 == ConLeche/Kernel/Env.lean#L55
     55  inductive CheckMode where
@@ -1099,37 +1115,42 @@
     84    ∃ f d e, ModelIO.CanGive (readFiles sp m p) fs (.ok f) ∧ decodeModuleSpec f p = some d ∧
     85      e ∈ d.constants ∧ c ∈ entryConstants e
 
-== ConLeche/MainTheorem.lean#L127-L135
-   127  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   128      (hr : Olean.parseModName root = some r)
-   129      (h : ModelIO.CanGive
-   130        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
-   131      ∃ model : Name → (Name → List Nat → V),
-   132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L141-L154
+   141  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   142      (hr : Olean.parseModName root = some r)
+   143      (h : ModelIO.CanGive
+   144        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+   145      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   146        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   147      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   148        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   149        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   150      ∃ model : Name → (Name → List Nat → V),
+   151        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   152          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   153        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   154          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
 == ConLeche/OleanInput.lean#L97-L98
     97  def Sees (sp : Roots) (fs : FS) (m n m' : Name) : Prop :=
     98    ∃ p c, Loads sp fs m m' p ∧ InModulePart sp fs m' p c ∧ c.name = n
 
-== ConLeche/Frontend/Olean/Snapshot.lean#L52-L66
-    52  inductive LoadsAt (sp : Roots) (fs : FS) (g : Bool) (imps0 : Array ImportRec) : Name → Bool → Prop
-    53    | root {i : ImportRec} : i ∈ imps0 → LoadsAt sp fs g imps0 i.module (g || i.importAll)
-    54    | step {a : Name} {all : Bool} {d : ModDecoded} {i : ImportRec} :
-    55        LoadsAt sp fs g imps0 a all → ViewOf sp fs a d → i ∈ d.imports →
-    56        (i.isExported || all) = true → LoadsAt sp fs g imps0 i.module (g || all && i.importAll)
-    57  
-    58  /-- **Module `m`'s header loads part `p` of `m'`**: the private part where some path loads it
-    59  whole, else the exported part (`LoadsAt`, from `m`'s private view's header). -/
-    60  def Loads (sp : Roots) (fs : FS) (m m' : Name) (p : OLeanLevel) : Prop :=
-    61    ∃ d, ViewOf sp fs m d ∧
-    62      match p with
-    63      | .private => LoadsAt sp fs (!d.isModule) d.imports m' true
-    64      | .exported => LoadsAt sp fs (!d.isModule) d.imports m' false ∧
-    65          ¬ LoadsAt sp fs (!d.isModule) d.imports m' true
-    66      | .server => False
+== ConLeche/Frontend/Olean/Snapshot.lean#L59-L73
+    59  inductive LoadsAt (sp : Roots) (fs : FS) (g : Bool) (imps0 : Array ImportRec) : Name → Bool → Prop
+    60    | root {i : ImportRec} : i ∈ imps0 → LoadsAt sp fs g imps0 i.module (g || i.importAll)
+    61    | step {a : Name} {all : Bool} {d : ModDecoded} {i : ImportRec} :
+    62        LoadsAt sp fs g imps0 a all → ViewOf sp fs a d → i ∈ d.imports →
+    63        (i.isExported || all) = true → LoadsAt sp fs g imps0 i.module (g || all && i.importAll)
+    64  
+    65  /-- **Module `m`'s header loads part `p` of `m'`**: the private part where some path loads it
+    66  whole, else the exported part (`LoadsAt`, from `m`'s private view's header). -/
+    67  def Loads (sp : Roots) (fs : FS) (m m' : Name) (p : OLeanLevel) : Prop :=
+    68    ∃ d, ViewOf sp fs m d ∧
+    69      match p with
+    70      | .private => LoadsAt sp fs (!d.isModule) d.imports m' true
+    71      | .exported => LoadsAt sp fs (!d.isModule) d.imports m' false ∧
+    72          ¬ LoadsAt sp fs (!d.isModule) d.imports m' true
+    73      | .server => False
 
 == ConLeche/Driver/Cli.lean#L156
    156    "  --modular           Check each module of the closure on its own",
@@ -1140,19 +1161,24 @@
 == ConLeche/Driver/Cli.lean#L157
    157    "  --schedule          Check each module in its own --module process",
 
-== ConLeche/MainTheorem.lean#L110-L121
-   110  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   111      (hr : Olean.parseModName root = some r)
-   112      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
-   113        fs 0)
-   114      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
-   115        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
-   116          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
-   117      ∃ model : Name → (Name → List Nat → V),
-   118        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   119          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   120        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   121          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L119-L135
+   119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   120      (hr : Olean.parseModName root = some r)
+   121      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
+   122        fs 0)
+   123      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
+   124        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
+   125          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+   126      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   127        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   128      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   129        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   130        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   131      ∃ model : Name → (Name → List Nat → V),
+   132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
 == ConLeche/Driver/Cli.lean#L164
    164    "  --schedule-commands       Print the worker commands instead of running them",
@@ -1172,27 +1198,30 @@
 == ConLeche/Driver/Cli.lean#L151
    151    "  --trusted-search-path=DIRS",
 
-== ConLeche/MainTheorem.lean#L89-L95
-    89  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
-    90      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-    91      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
-    92        "--search-path=" ++ D, "--", c, s]) fs 0) :
-    93      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
-    94        ∃ model, IsModel V model (Olean.closureConstants
-    95          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
+== ConLeche/MainTheorem.lean#L93-L102
+    93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
+    94      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+    95      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
+    96        "--search-path=" ++ D, "--", c, s]) fs 0) :
+    97      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+    98        (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+    99          #[C] m → ∃ d, Olean.ViewOf
+   100            (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
+   101        ∃ model, IsModel V model (Olean.closureConstants
+   102          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
 
-== ConLeche/MainTheorem.lean#L144-L156
-   144  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
-   145      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   146      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   147        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   148      (hwork : ∀ m, Olean.HdrClosure
-   149          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
-   150          [C, S] m → m ≠ C →
-   151        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   152          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   153            root']) fs 0)
-   154      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   155        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
-   156      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
+== ConLeche/MainTheorem.lean#L163-L175
+   163  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+   164      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   167      (hwork : ∀ m, Olean.HdrClosure
+   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   169          [C, S] m → m ≠ C →
+   170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   172            root']) fs 0)
+   173      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   174        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
+   175      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
 

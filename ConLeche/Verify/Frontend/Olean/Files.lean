@@ -573,7 +573,8 @@ theorem readOleansAt_ok {R : Roots} (hR : R.bare = R) {roots : Array Name}
         = .ok rs ∧
       declsOf (emitAll mg rs) = .ok rd.decls ∧
       rd.values = ls.toArray.map (fun l => ⟨l.name, l.frontier⟩) ∧ rd.merged = mg ∧
-      rd.homes = (if homes then homesOf ls.toArray else {}) := by
+      rd.homes = (if homes then homesOf ls.toArray else {}) ∧
+      rd.valueCodes = (if constants.isNone then ls.toArray.flatMap Loaded.valueCodes else #[]) := by
   simp only [readOleansAt, loadClosure, ModelIO.bind_ok, ModelIO.liftIO_iff, exists_eq_left] at h
   obtain ⟨n, x, _, ⟨_, o, _, ho, hx⟩, h⟩ := h
   rcases o with e | ⟨order, T⟩
@@ -634,12 +635,13 @@ theorem readOleansAt_ok {R : Roots} (hR : R.bare = R) {roots : Array Name}
               · cases hl) hF
           obtain ⟨hk, -⟩ := mergeAll_ok hm
           refine ⟨order, ls, mg, rs, ⟨T, ⟨_, _, ho⟩, by subst h; rfl, hT, hTp⟩, by simpa using h1, fun l hl => ?_, hc1, hc2,
-            fun l hl => hk l (by simpa using hl), hm, by cases u; exact hc, hr, ?_, ?_, ?_, ?_⟩
+            fun l hl => hk l (by simpa using hl), hm, by cases u; exact hc, hr, ?_, ?_, ?_, ?_, ?_⟩
           · obtain ⟨⟨m, i⟩, hx, hn, f, hf, ha⟩ := h2 l hl
             simp only at hn hf ha
             subst hn
             exact ⟨i, f, hx, hf, ha⟩
           · subst h; exact hd
+          · subst h; rfl
           · subst h; rfl
           · subst h; rfl
           · subst h; rfl

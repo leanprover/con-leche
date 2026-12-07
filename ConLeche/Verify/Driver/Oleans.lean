@@ -194,12 +194,91 @@ theorem readValue_spec {c : ValueCache} {code : Nat} {o : ValueCache × Except C
         subst h
         exact ⟨hc', fun e he => by simp at he⟩
 
+/-! ## The values no check reads -/
+
+theorem checkedCodes_go : ∀ (ds : List Declaration) (s : Std.HashSet Nat) (code : Nat),
+    (ds.foldl (fun s d => match d with
+      | .thmDecl _ (.bvar code) => s.insert code
+      | _ => s) s).contains code = true →
+    s.contains code = true ∨ ∃ cv, Declaration.thmDecl cv (.bvar code) ∈ ds
+  | [], s, code, h => .inl h
+  | d :: ds, s, code, h => by
+    simp only [List.foldl_cons] at h
+    rcases checkedCodes_go ds _ code h with h | ⟨cv, hm⟩
+    · have hd : ∀ cv k, d = .thmDecl cv (.bvar k) → (s.insert k).contains code = true →
+          s.contains code = true ∨ ∃ cv, Declaration.thmDecl cv (.bvar code) ∈ d :: ds := by
+        intro cv k hd h
+        rw [Std.HashSet.contains_insert] at h
+        rcases Bool.or_eq_true_iff.mp h with h | h
+        · obtain rfl : k = code := by simpa using h
+          exact .inr ⟨cv, hd ▸ List.mem_cons_self⟩
+        · exact .inl h
+      cases d with
+      | thmDecl cv v =>
+        cases v with
+        | bvar k => exact hd cv k rfl h
+        | _ => exact .inl h
+      | _ => exact .inl h
+    · exact .inr ⟨cv, List.mem_cons_of_mem _ hm⟩
+
+/-- **A reference `checkedCodes` holds is a theorem record's.** -/
+theorem checkedCodes_mem {ds : List Declaration} {code : Nat}
+    (h : (checkedCodes ds).contains code = true) :
+    ∃ cv, Declaration.thmDecl cv (.bvar code) ∈ ds := by
+  rcases checkedCodes_go ds {} code h with h | h
+  · simp at h
+  · exact h
+
+theorem readOtherValuesGo_spec {seen : Std.HashSet Nat}
+    (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
+      f.viewRegion .private = some (r, a) ∧ md.frontier.Good r) :
+    ∀ {codes : List Nat} {c : ValueCache} {hs hs' : HS}, CacheOK sp fs values c →
+      (readOtherValuesGo sp values seen c codes : ModelIO _) fs hs (.ok (.ok ())) hs' →
+      ∀ code ∈ codes, seen.contains code = true ∨ ∃ e, ValueAt sp fs values code e
+  | [], _, _, _, _, _, code, hm => by simp at hm
+  | k :: ks, c, _, _, hc, h, code, hm => by
+    simp only [readOtherValuesGo] at h
+    by_cases hk : seen.contains k = true
+    · simp only [hk, ↓reduceIte] at h
+      rcases List.mem_cons.mp hm with rfl | hm
+      · exact .inl hk
+      · exact readOtherValuesGo_spec hgood hc h code hm
+    · simp only [hk, Bool.false_eq_true, ↓reduceIte, ModelIO.bind_ok] at h
+      obtain ⟨⟨c', y⟩, _, hy, h⟩ := h
+      obtain ⟨hc', hv⟩ := readValue_spec hgood hc hy
+      rcases y with e | v
+      · simp at h
+      simp only at h hc' hv
+      rcases List.mem_cons.mp hm with rfl | hm
+      · exact .inr ⟨v, hv v rfl⟩
+      · exact readOtherValuesGo_spec hgood hc' h code hm
+
+/-- **The pass over the values no check reads**: every reference of `codes` is a theorem
+record's of `checked`, or stands for a value on the snapshot. -/
+theorem readOtherValues_spec {c : ValueCache} {checked : List Declaration} {codes : List Nat}
+    (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
+      f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
+    (hc : CacheOK sp fs values c) {hs hs' : HS}
+    (h : (readOtherValues sp values c checked codes : ModelIO _) fs hs (.ok (.ok ())) hs') :
+    ∀ code ∈ codes, (∃ cv, Declaration.thmDecl cv (.bvar code) ∈ checked) ∨
+      ∃ e, ValueAt sp fs values code e := by
+  intro code hm
+  rcases readOtherValuesGo_spec hgood hc h code hm with h | h
+  · exact .inl (checkedCodes_mem h)
+  · exact .inr h
+
 /-! ## A job -/
 
 /-- **What a job that passed establishes**, at the record holding its value. -/
 def JobFact (mode : CheckMode) (maxNatSize : Nat) {ds : Array Declaration} {justify : Option Env} (J : Jobs ds justify) (F : Expr → Expr) (t : Nat) :
     Prop :=
   ∀ ht : t < ds.size, recordJob mode natOpPinSets maxNatSize J.side J.I t (fillDecl F ds[t]) = .ok ()
+
+/-- **What a job that passed read**: at a theorem's record holding a reference, the value it
+stands for. -/
+@[expose] def ValueFact (sp : Roots) (fs : FS) (values : Array ModRef) (ds : Array Declaration) (t : Nat) :
+    Prop :=
+  ∀ cv code, ds[t]? = some (.thmDecl cv (.bvar code)) → ∃ e, ValueAt sp fs values code e
 
 theorem JobFact.run {mode : CheckMode} {maxNatSize : Nat} {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify}
     {F : Expr → Expr} {t : Nat} (h : JobFact mode maxNatSize J F t) (ht : t < ds.size) :
@@ -220,19 +299,24 @@ theorem oleanJobRun_spec {mode : CheckMode} {maxNatSize : Nat} {ds : Array Decla
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hc : CacheOK sp fs values c)
     {hs hs' : HS} (h : (oleanJobRun mode maxNatSize J sp values c t : ModelIO _) fs hs (.ok o) hs') :
-    CacheOK sp fs values o.1 ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t) := by
+    CacheOK sp fs values o.1 ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t ∧
+      ValueFact sp fs values ds t) := by
   -- a record whose value, if any, is in place already
-  have hplain : ∀ d, ds[t]? = some d → fillDecl (fillOf sp fs values) d = d → ∀ {hs hs' : HS},
+  have hplain : ∀ d, ds[t]? = some d → fillDecl (fillOf sp fs values) d = d →
+      (∀ cv code, d ≠ .thmDecl cv (.bvar code)) → ∀ {hs hs' : HS},
       (pure (c, jobRun mode maxNatSize J t d) : ModelIO _) fs hs (.ok o) hs' →
-      CacheOK sp fs values o.1 ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t) := by
-    intro d hd hF hs hs' h
+      CacheOK sp fs values o.1 ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t ∧
+        ValueFact sp fs values ds t) := by
+    intro d hd hF hne hs hs' h
     simp only [ModelIO.pure_iff, Except.ok.injEq] at h
     obtain ⟨h, -⟩ := h
     subst h
-    refine ⟨hc, fun hok ht => ?_⟩
-    obtain ⟨_, hdt⟩ := Array.getElem?_eq_some_iff.mp hd
-    rw [hdt, hF]
-    exact jobRun_ok hok
+    refine ⟨hc, fun hok => ⟨fun ht => ?_, fun cv code hd' => ?_⟩⟩
+    · obtain ⟨_, hdt⟩ := Array.getElem?_eq_some_iff.mp hd
+      rw [hdt, hF]
+      exact jobRun_ok hok
+    · rw [hd] at hd'
+      exact (hne cv code (Option.some.inj hd')).elim
   unfold oleanJobRun at h
   cases hd : ds[t]? with
   | none =>
@@ -260,13 +344,16 @@ theorem oleanJobRun_spec {mode : CheckMode} {maxNatSize : Nat} {ds : Array Decla
         · simp only [ModelIO.pure_iff, Except.ok.injEq] at h
           obtain ⟨h, -⟩ := h
           subst h
-          refine ⟨hc', fun hok ht => ?_⟩
-          obtain ⟨_, hdt⟩ := Array.getElem?_eq_some_iff.mp hd
-          rw [hdt]
-          simp only [fillDecl, fillOf_value (hv v rfl)]
-          exact jobRun_ok hok
-      | _ => exact hplain _ hd rfl h
-    | _ => exact hplain _ hd rfl h
+          refine ⟨hc', fun hok => ⟨fun ht => ?_, fun cv' code' hd' => ?_⟩⟩
+          · obtain ⟨_, hdt⟩ := Array.getElem?_eq_some_iff.mp hd
+            rw [hdt]
+            simp only [fillDecl, fillOf_value (hv v rfl)]
+            exact jobRun_ok hok
+          · rw [hd] at hd'
+            cases hd'
+            exact ⟨v, hv v rfl⟩
+      | _ => exact hplain _ hd rfl (fun _ _ h => by cases h) h
+    | _ => exact hplain _ hd rfl (fun _ _ h => by cases h) h
 
 /-- **One job of the pool.** -/
 theorem oleanStep_spec {mode : CheckMode} {maxNatSize : Nat} {run : OleanRun} {pl : PoolLive} {ds : Array Declaration}
@@ -275,7 +362,8 @@ theorem oleanStep_spec {mode : CheckMode} {maxNatSize : Nat} {run : OleanRun} {p
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hc : CacheOK sp fs values s.cache)
     {hs hs' : HS} (h : (oleanStep mode maxNatSize run pl J sp values s t : ModelIO _) fs hs (.ok o) hs') :
-    CacheOK sp fs values o.1.cache ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t) := by
+    CacheOK sp fs values o.1.cache ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t ∧
+      ValueFact sp fs values ds t) := by
   simp only [oleanStep, ModelIO.bind_ok] at h
   obtain ⟨_, _, -, x, _, hx, _, _, -, h⟩ := h
   simp only [ModelIO.pure_iff, Except.ok.injEq] at h
@@ -327,7 +415,8 @@ theorem checkOleansG_jobs {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
     (hseed : CacheOK sp fs values seed) {hs hs' : HS}
     (h : (checkOleansG mode maxNatSize pace t0 tIndex tParse jobs sp values J start alone seed :
       ModelIO _) fs hs (.ok (.ok ())) hs') :
-    ∀ t, start ≤ t → t < ds.size → JobFact mode maxNatSize J (fillOf sp fs values) t := by
+    ∀ t, start ≤ t → t < ds.size → JobFact mode maxNatSize J (fillOf sp fs values) t ∧
+      ValueFact sp fs values ds t := by
   simp only [checkOleansG, ModelIO.bind_ok, ModelIO.liftIO_iff, exists_eq_left] at h
   obtain ⟨run, ⟨pl, tStart⟩, ⟨ss, res⟩, _, hmap, _, h⟩ := h
   simp only [ModelIO.pure_iff, Except.ok.injEq] at h
@@ -360,7 +449,7 @@ theorem checkOleansG_run {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
     (by simp [NodupNames, streamEnv, Env.empty]) (fun k hk _ => by
       have hk' : k < ds.size := by simpa using hk
       rw [buildIndex_fill, solutionOf_fill, Array.getElem_map, ← J.hI, ← J.hside]
-      exact hfacts k (Nat.zero_le _) hk' hk')
+      exact (hfacts k (Nat.zero_le _) hk').1 hk')
     (ds.map (fillDecl (fillOf sp fs values))).size (Nat.zero_le _) (Nat.le_refl _)
   rw [List.take_of_length_le (by simp)] at hrun
   simp only [List.take_zero, List.drop_zero] at hrun
@@ -381,13 +470,15 @@ theorem checkOleansG_accept {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
   have hk' : k < ds.size := by simpa using hk
   rw [buildIndex_fill, Array.getElem_map, ← J.hI, show solutionOf none _ = none from rfl,
     show (none : Option Solution) = solutionOf none ds from rfl, ← J.hside]
-  exact hfacts k (Nat.zero_le _) hk' hk'
+  exact (hfacts k (Nat.zero_le _) hk').1 hk'
 
 /-- **An accepted `--olean` run, in the model**: every outcome of the driver's run on the import
 closure of `roots` over a snapshot `fs` that is an exit 0 means the built-in prelude parses, the
 reader has an outcome on that snapshot (at one job: the parallel map's model is the sequential
 map), and `checkDecls` accepts its records prepared with the prelude, with the theorems' values
-in place (`fillOf`), whatever the `liftIO` actions answered. -/
+in place (`fillOf`), whatever the `liftIO` actions answered; and every theorem's value of the
+closure the read lists (`OleanRead.valueCodes`) stands for a value on the snapshot: the checks
+read the ones they check, the run the others (task #651). -/
 theorem checkMainG_oleans_accept {sp : SearchPath} {roots : Array Name}
     {cs : Option (Array Name)} {mode : CheckMode} {maxNatSize : Nat} {pace : Pace} {jobs : Nat}
     {hs hs' : HS}
@@ -396,13 +487,15 @@ theorem checkMainG_oleans_accept {sp : SearchPath} {roots : Array Name}
       ModelIO.CanGive (readOleansAt sp roots cs) fs (.ok rd) ∧
       checkDecls mode natOpPinSets maxNatSize
         ((Frontend.prepareD pre rd.decls (usedOf (some (sp, rd)))).decls.map
-          (fillDecl (fillOf sp fs rd.values))) = .ok env := by
+          (fillDecl (fillOf sp fs rd.values))) = .ok env ∧
+      ∀ code ∈ rd.valueCodes, ∃ e, ValueAt sp fs rd.values code e := by
   suffices H : ModelIO.AllOk (checkMainG (.oleans sp roots cs) mode maxNatSize pace jobs) fs hs
       (fun c => c = 0 → ∃ pre rd env, Frontend.builtinPreludeE = .ok pre ∧
         ModelIO.CanGive (readOleansAt sp roots cs) fs (.ok rd) ∧
         checkDecls mode natOpPinSets maxNatSize
           ((Frontend.prepareD pre rd.decls (usedOf (some (sp, rd)))).decls.map
-            (fillDecl (fillOf sp fs rd.values))) = .ok env) from
+            (fillDecl (fillOf sp fs rd.values))) = .ok env ∧
+        ∀ code ∈ rd.valueCodes, ∃ e, ValueAt sp fs rd.values code e) from
     H 0 hs' h rfl
   cases hp : Frontend.builtinPreludeE with
   | error x =>
@@ -426,18 +519,32 @@ theorem checkMainG_oleans_accept {sp : SearchPath} {roots : Array Name}
           f.viewRegion .private = some (r, a) ∧ md.frontier.Good r := fun md hmd => by
         obtain ⟨f, r, a, h1, h2, h3⟩ := readOleansAt_good rfl hx' md hmd
         exact ⟨f, r, a, readFiles_rev hT (hTp ▸ h1), h2, h3⟩
+      have hva : ∀ {code e}, ValueAt rd.roots fs rd.values code e → ValueAt sp fs rd.values code e :=
+        fun he => by rw [ValueAt.roots hT, hTp] at he; exact he
       simp only [Except.map]
       refine ModelIO.allOk_ite (fun _ => ?_) (fun _ => ?_) <;>
         simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, forall_eq, forall_const] <;>
         intros <;>
         refine ModelIO.allOk_ite (fun _ => ?_) (fun _ => ?_) <;>
         simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, forall_eq, forall_const] <;>
-        intro v _ hv c _ hc h0
-      all_goals
-        obtain rfl := verdictG_ok hc h0
-        obtain ⟨env, henv⟩ := checkOleansG_accept hgood hv
-        rw [fillOf_roots hT, hTp] at henv
-        exact ⟨_, rd, env, rfl, ⟨_, _, hx'⟩, henv⟩
+        intro u _ hu <;>
+        rcases u with e | ⟨⟩ <;>
+        simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, ModelIO.allOk_pure, forall_eq,
+          forall_const]
+      all_goals first
+        | exact fun h0 => absurd h0 (CheckError.exitCode_ne_zero _)
+        | intro v _ hv c _ hc h0
+          obtain rfl := verdictG_ok hc h0
+          obtain ⟨env, henv⟩ := checkOleansG_accept hgood hv
+          rw [fillOf_roots hT, hTp] at henv
+          refine ⟨_, rd, env, rfl, ⟨_, _, hx'⟩, henv, fun code hcode => ?_⟩
+          rcases readOtherValues_spec hgood cacheOK_empty hu code (by simpa using hcode) with
+            ⟨cv, hm⟩ | ⟨e, he⟩
+          · obtain ⟨t, ht, hdt⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp hm)
+            obtain ⟨e, he⟩ := (checkOleansG_jobs hgood cacheOK_empty hv t (Nat.zero_le _) ht).2
+              cv code (by rw [Array.getElem?_eq_getElem ht, hdt])
+            exact ⟨e, hva he⟩
+          · exact ⟨e, hva he⟩
     all_goals simp [Except.map]
 
 end ConLeche.Driver

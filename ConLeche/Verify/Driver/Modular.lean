@@ -124,7 +124,8 @@ theorem checkModularG_accept {sp : Roots} (hsp : sp.bare = sp) {root : Name} {so
     (h : (checkModularG sp root sol pre mode maxNatSize pace jobs : ModelIO _) fs hs
       (.ok 0) hs') :
     ∃ C T, ModelIO.CanGive (Graph.graphOf sp [root] jobs (modExtra root sol)) fs (.ok (C, T)) ∧
-      ∀ e ∈ C.toList, WorkerRan mode maxNatSize sp fs e.1 1 (modExtra root sol e.1) := by
+      (∀ e ∈ C.toList, WorkerRan mode maxNatSize sp fs e.1 1 (modExtra root sol e.1)) ∧
+      ModelIO.CanGive pre fs none := by
   simp only [checkModularG, clockMs, diagLine, outLine, ModelIO.bind_ok] at h
   obtain ⟨t0, _, -, x, _, hx, h⟩ := h
   rcases x with e | ⟨C, R⟩
@@ -132,7 +133,7 @@ theorem checkModularG_accept {sp : Roots} (hsp : sp.bare = sp) {root : Name} {so
     obtain ⟨_, _, -, h, -⟩ := h
     exact absurd h.symm (CheckError.exitCode_ne_zero _)
   simp only [ModelIO.bind_ok] at h
-  obtain ⟨_, _, -, g, _, -, h⟩ := h
+  obtain ⟨_, _, -, g, _, hg, h⟩ := h
   cases g with
   | some e =>
     -- the challenge's walk failed: its exit code is not 0
@@ -160,7 +161,7 @@ theorem checkModularG_accept {sp : Roots} (hsp : sp.bare = sp) {root : Name} {so
   obtain ⟨_, _, -, h⟩ := h
   cases hf : rs.find? (·.2 != 0) with
   | none =>
-    refine ⟨C, R, ⟨_, _, hx⟩, fun e he => ?_⟩
+    refine ⟨C, R, ⟨_, _, hx⟩, fun e he => ?_, ⟨_, _, hg⟩⟩
     obtain ⟨r, hr, _, _, hw⟩ := hm _ (List.mem_map_of_mem he)
     obtain ⟨hsa, -, s', hs⟩ := hw
     simp only [modularStep, ModelIO.bind_ok, ModelIO.pure_iff, Except.ok.injEq,

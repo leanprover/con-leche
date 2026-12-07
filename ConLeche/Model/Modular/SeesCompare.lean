@@ -58,8 +58,13 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V]
     (inj : (Cg.map fun e => rk e.1).Nodup)
     (hhdr : ∀ e ∈ Cg, Frontend.Olean.HdrClosure (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs [C, S] e.1)
     (acc : ∀ M ∈ Cg.map (·.1), ∃ jobs, WorkerAccepted pins
-      (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs M jobs (Graph.cmpExtra C S M)) :
+      (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs M jobs (Graph.cmpExtra C S M))
+    (hwalk : ∃ jobs, ModelIO.CanGive (chalWalk ⟨C, S, T, D, none⟩ jobs) fs none) :
     ∀ fs', FS.AgreeUnder (trustedOr T D) fs fs' →
+      (∀ m, InClosure (trustedOr T D : Roots) fs' #[C] m →
+        ∃ d, ViewOf (trustedOr T D : Roots) fs' m d) ∧
+      (∀ m m' p, InClosure (trustedOr T D : Roots) fs' #[C] m →
+        Loads (trustedOr T D : Roots) fs' m m' p → ∃ d, PartOf (trustedOr T D : Roots) fs' m' p d) ∧
       ∃ model : Name → (Name → List Nat → V),
         (∀ m, InClosure (trustedOr T D : Roots) fs' #[C] m →
           IsModel V (model m) (moduleConstants (trustedOr T D : Roots) fs' m)) ∧
@@ -84,7 +89,30 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V]
       (hdrClosure_trims htr h1)
     rw [hnames]
     exact (cmp_rank_le good hC edges h2).1
-  refine ⟨model, fun m hm => ?_, fun m n m' hm hs => ?_⟩
+  -- every module of the closure has its parts, read through the trusted path as the run reads
+  -- them (`chalWalk_files`), on the snapshot `fs'` as on `fs`
+  have hpart : ∀ m, InClosure (trustedOr T D : Roots) fs' #[C] m → ∀ p, p ≠ .server →
+      ∃ d, PartOf (trustedOr T D : Roots) fs' m p d := by
+    intro m hm p hp
+    obtain ⟨jw, hw⟩ := hwalk
+    have hm₁ := inClosure_of_files hf hr hm
+    have hdr : HdrClosure r.chalRoots fs [C] m := by
+      rw [CmpReq.chalRoots_trustedOr]
+      exact inClosure_hdr hm₁
+    have hM : m ∈ Cg.map (·.1) := hnames ▸ hmem m hm
+    obtain ⟨⟨dp, fp, hfp, hdp⟩, ⟨de, fe, hfe, hde⟩⟩ := (acc m hM).choose_spec.parts
+    have hmove : ∀ {q f}, ModelIO.CanGive (readFiles r.solRoots m q) fs (.ok f) →
+        ModelIO.CanGive (readFiles (trustedOr T D : Roots) m q) fs' (.ok f) := fun h' => by
+      have := chalWalk_files hw hdr h'
+      rw [CmpReq.chalRoots_trustedOr] at this
+      exact (readFiles_iff_of_agree hag (inClosure_safe hr hm) _ _).1 this
+    cases p with
+    | «private» => exact ⟨dp, fp, hmove hfp, hdp⟩
+    | exported => exact ⟨de, fe, hmove hfe, hde⟩
+    | server => exact (hp rfl).elim
+  refine ⟨fun m hm => hpart m hm .private (by decide),
+    fun m m' p hm hl => hpart m' (loads_inClosure hm hl) p (by rintro rfl; exact hl.choose_spec.2),
+    model, fun m hm => ?_, fun m n m' hm hs => ?_⟩
   · refine (hM m (hmem m hm)).anti fun c hc => ?_
     exact inModulePart_trims htr ((inModulePart_iff hf (inClosure_safe hr hm)).2 hc)
   · exact hS m (hmem m hm) n m' (sees_trims htr _ (sees_of_files hf (inClosure_safe hr hm) hs))
@@ -166,6 +194,11 @@ theorem modular_compare_graph (V : Type w) [SetTheory V]
     (hcmp : ModelIO.CanGive (runArgs ["--olean", "--module", "--compare",
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
     ∀ fs', FS.AgreeUnder (trustedOr (searchPathOf T) (searchPathOf D)) fs fs' →
+      (∀ m, InClosure (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' #[C] m →
+        ∃ d, ViewOf (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' m d) ∧
+      (∀ m m' p, InClosure (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' #[C] m →
+        Loads (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' m m' p →
+        ∃ d, PartOf (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' m' p d) ∧
       ∃ model : Name → (Name → List Nat → V),
         (∀ m, InClosure (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' #[C] m →
           IsModel V (model m)
@@ -174,7 +207,7 @@ theorem modular_compare_graph (V : Type w) [SetTheory V]
           Sees (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' m n m' →
           model m n = model m' n) := by
   obtain ⟨_, _, hg⟩ := hgraph
-  obtain ⟨gj, _, _, hg⟩ := runArgs_graphCmpT_accept hc hs hg
+  obtain ⟨gj, ⟨_, _, hg⟩, hwalk⟩ := runArgs_graphCmpT_accept hc hs hg
   obtain ⟨Cg, rk, good, hroots, edges, inj, hhdr⟩ :=
     Graph.checkGraphG_ok (CmpReq.solRoots_bare _) (roots' := [C, S])
       (fun r hr => by simp at hr; simp [hr])
@@ -190,7 +223,7 @@ theorem modular_compare_graph (V : Type w) [SetTheory V]
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
   refine compare_sees_isModel V (pins := natOpPinSets) (parseModName_safe hc) Cg rk good hC edges
     inj
-    hhdr (fun M hM => ?_)
+    hhdr (fun M hM => ?_) ⟨gj, hwalk⟩
   by_cases hMC : M = C'
   · subst hMC
     exact ⟨cj, by rw [cmpExtra_self]; exact hcw⟩
@@ -207,6 +240,11 @@ theorem modular_compare_one (V : Type w) [SetTheory V]
     (h : ModelIO.CanGive (runArgs ["--olean", "--modular", "--compare",
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
     ∀ fs', FS.AgreeUnder (trustedOr (searchPathOf T) (searchPathOf D)) fs fs' →
+      (∀ m, InClosure (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' #[C] m →
+        ∃ d, ViewOf (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' m d) ∧
+      (∀ m m' p, InClosure (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' #[C] m →
+        Loads (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' m m' p →
+        ∃ d, PartOf (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' m' p d) ∧
       ∃ model : Name → (Name → List Nat → V),
         (∀ m, InClosure (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' #[C] m →
           IsModel V (model m)
@@ -215,7 +253,7 @@ theorem modular_compare_one (V : Type w) [SetTheory V]
           Sees (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs' m n m' →
           model m n = model m' n) := by
   obtain ⟨_, _, h⟩ := h
-  obtain ⟨C', S', hc', hs', jobs, Cg, Tg, ⟨_, _, hg⟩, hall⟩ := runArgs_modularCmpT_accept h
+  obtain ⟨C', S', hc', hs', jobs, Cg, Tg, ⟨_, _, hg⟩, hall, hwalk⟩ := runArgs_modularCmpT_accept h
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
   obtain ⟨rk, good, hroots, edges, inj, -⟩ := Graph.graphOf_ok (CmpReq.solRoots_bare _) hg
@@ -229,7 +267,7 @@ theorem modular_compare_one (V : Type w) [SetTheory V]
   exact compare_sees_isModel V (pins := natOpPinSets) (parseModName_safe hc) Cg.toList rk good
     (hroots C' (by simp)) edges inj hhdr (fun M hM => by
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hM
-      exact ⟨1, hall e he⟩)
+      exact ⟨1, hall e he⟩) ⟨jobs, hwalk⟩
 
 /-- **No constant of type `False` in an accepted modular comparison, run by run.** -/
 theorem modular_compare_graph_no_False (V : Type w) [SetTheory V]
@@ -248,7 +286,7 @@ theorem modular_compare_graph_no_False (V : Type w) [SetTheory V]
     (hci : InModulePart (trustedOr (searchPathOf T) (searchPathOf D) : Roots) fs m .private ci)
     (hty : ci.type = .const falseName []) : False := by
   obtain ⟨_, _, hg⟩ := hgraph
-  obtain ⟨gj, _, _, hg⟩ := runArgs_graphCmpT_accept hc hs hg
+  obtain ⟨gj, ⟨_, _, hg⟩, -⟩ := runArgs_graphCmpT_accept hc hs hg
   obtain ⟨Cg, rk, good, hroots, edges, inj, hhdr⟩ :=
     Graph.checkGraphG_ok (CmpReq.solRoots_bare _) (roots' := [C, S])
       (fun r hr => by simp at hr; simp [hr])

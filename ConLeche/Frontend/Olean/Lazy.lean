@@ -191,6 +191,12 @@ of the closure's order.  An expression, so that the records' and the check's typ
 the stream path's. -/
 def valueRef (i g : Nat) : Expr := .bvar (g * refBase + i)
 
+/-- **The references of a loaded module's theorems' values**, in the module's order. -/
+def Loaded.valueCodes (l : Loaded) : Array Nat :=
+  l.constants.filterMap fun c => match c.kind with
+    | .thm (.bvar code) _ => some code
+    | _ => none
+
 /-- The module a reference's code names. -/
 def refModule (code : Nat) : Nat := code % refBase
 

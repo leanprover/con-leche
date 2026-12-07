@@ -390,4 +390,47 @@ theorem refParts {i g : Nat} (hi : i < refBase) :
   · rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hi]
   · rw [Nat.add_comm, Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt hi, Nat.zero_add]
 
+/-- **A constant the load read is the specification's** where its theorem's value, if any, reads
+(task #651): the load reads everything else of it as the specification does. -/
+theorem lazyEntry_mapM {r : Region} {i : Nat} {s : CEntryF UInt64 UInt64} {E : CEntryF Name Expr}
+    (he : lazyEntry (nameP r) (exprP r) r i s = some E)
+    (hv : ∀ code all, E.kind = .thm (.bvar code) all → ∃ e, exprAt r (refLoc code) = some e) :
+    ∃ c, s.mapM (nameP r) (exprP r) = some c := by
+  rcases s with ⟨name, lps, type, kind⟩
+  cases kind with
+  | thm p all₀ =>
+    simp only [lazyEntry] at he
+    split at he
+    rotate_left
+    · cases he
+    rename_i hi
+    obtain ⟨g, hg, he⟩ := bind_some_left he
+    obtain ⟨n', hn, he⟩ := bind_some_left he
+    obtain ⟨l', hl, he⟩ := bind_some_left he
+    obtain ⟨t', ht, he⟩ := bind_some_left he
+    obtain ⟨a', ha, he⟩ := bind_some_left he
+    simp only [pure, Option.some.injEq] at he
+    subst he
+    obtain ⟨e, he'⟩ := hv (g * refBase + i) a' rfl
+    rw [(refParts hi).2] at he'
+    have hep : exprP r p = some e := by simp only [exprP, hg]; exact he'
+    exact ⟨_, by simp [CEntryF.mapM, CKindF.mapM, hn, hl, ht, hep, ha]; rfl⟩
+  | _ =>
+    simp only [lazyEntry] at he
+    exact ⟨_, he⟩
+
+/-- **The load checks the layout the import read assumes.** -/
+theorem loadAt_importsAtStart {i : Nat} {m : Name} {f : ModFiles} {l : Loaded}
+    (h : loadAt i m f = some l) : importsAtStart f.exported = true := by
+  unfold loadAt at h
+  obtain ⟨⟨r, a⟩, -, h⟩ := bind_some_left h
+  simp only at h
+  split at h
+  rotate_left
+  · cases h
+  split at h
+  · rename_i hst
+    simpa using hst
+  · cases h
+
 end ConLeche.Frontend.Olean

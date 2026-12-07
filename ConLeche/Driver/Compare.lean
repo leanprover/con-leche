@@ -192,6 +192,12 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (mode : CheckMode)
   let envS := streamEnv recsS.toList
   hoistedNote hoistedC
   let recsC := chalRecords envS usesC recsC₀
+  -- the values no check of the challenge reads (its holes, a second copy), read once (task #651)
+  match ← readOtherValues rdC.roots rdC.values {} recsC.toList rdC.valueCodes.toList with
+  | .error e =>
+    diagLine s!"con-leche: {e} ({modeTag})"
+    return e.exitCode
+  | .ok () =>
   let tIndexC ← clockMs
   let JC ← CheckerIO.liftIO (Jobs.build recsC (some envS))
   let tParseC ← clockMs

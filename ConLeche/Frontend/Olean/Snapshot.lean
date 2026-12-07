@@ -15,6 +15,7 @@ theorems (`ConLeche/MainTheorem.lean`) and the input they speak about
 (`ConLeche/OleanInput.lean`) are stated with them.
 
 * **a module's private view** (`ViewOf`): its files on the search path and what they decode to;
+  **a part** of it at a level (`PartOf`): the same, at that level;
 * **the closure** of some roots (`InClosure`): the roots, and every import of the private view of
   a module of it; **by the headers** (`HdrClosure`): the same, each module's imports as its header
   read answers;
@@ -33,6 +34,12 @@ open ConLeche
 on the search path, and what `decodeModuleSpec` says they hold at that level. -/
 def ViewOf (sp : Roots) (fs : FS) (m : Name) (d : ModDecoded) : Prop :=
   ∃ f, ModelIO.CanGive (readFiles sp m .private) fs (.ok f) ∧ decodeModuleSpec f .private = some d
+
+/-- **Part `p` of a module on a snapshot**, by the specification: the module's files a view at
+that level reads, and what `decodeModuleSpec` says they hold at it.  The private part is the
+module's view (`ViewOf`). -/
+def PartOf (sp : Roots) (fs : FS) (m : Name) (p : OLeanLevel) (d : ModDecoded) : Prop :=
+  ∃ f, ModelIO.CanGive (readFiles sp m p) fs (.ok f) ∧ decodeModuleSpec f p = some d
 
 /-- **The modules of the closure of some roots**, on a snapshot: a root, or an import of the
 private view of one. -/
