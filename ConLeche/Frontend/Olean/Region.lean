@@ -43,7 +43,10 @@ and `saveModuleData` in `src/library/module.cpp`):
   number of closure offsets (a 32-bit word), the offsets, the number of
   libraries (a 32-bit word), the libraries.  An `.olean` holds no
   closure, so both numbers are `0`: the tables are the file's last eight
-  bytes, all zero (`Part.ofBytes` insists);
+  bytes, all zero (`Part.ofBytes` insists).  Its `ModuleData` has seven
+  pointer fields, five in version 2 (`Region.rootFields`), and its
+  `InductiveVal`s one of two layouts, which the header's Lean version
+  string says (`flagsLayout`);
 * an object is the 8-byte header `lean_object` (`m_rc : int32`,
   `m_cs_sz : uint16`, `m_other : uint8`, `m_tag : uint8`) followed by
   its payload; a constructor object (tag at most 243) has `m_other`
@@ -86,13 +89,80 @@ reads free of a panic path (`LEAN_ABORT_ON_PANIC` is set in every run). -/
     ((b[i + 6]'(by omega)).toUInt64 <<< 48) ||| ((b[i + 7]'(by omega)).toUInt64 <<< 56)
   else 0
 
+/-! ## The layout of `InductiveVal`
+
+`InductiveVal`'s scalar bytes have two layouts with the same object size:
+`isRec isUnsafe isReflexive`, and, since lean4 #16595, `isRec isUnsafe
+isImpredicative isK hasProjections hasEta hasLargeElim`.  Nothing in the
+object tells them apart, so the header decides: the format version and
+the Lean version string (bytes `7..40`, NUL-padded).  Maintainer ruling
+(2026-12-07, task #655): format 2 has the old layout; format 4 has the
+old layout when the version string is a release or release candidate
+below 4.38.0 (`4.37.0`, `4.37.0-rc1`) or a nightly dated before
+2026-12-03 (`4.38.0-nightly-2026-12-02`; nightly-2026-12-03 is the first
+with lean4 #16595), and the newest layout otherwise, a version string
+that says nothing included. -/
+
+/-- **The Lean version string of a header**: bytes `7..40` up to the
+first NUL; the empty string where they are not UTF-8. -/
+def headerVersion (b : ByteArray) : String :=
+  (String.fromUTF8? ⟨((b.extract 7 40).data.toList.takeWhile (· != 0)).toArray⟩).getD ""
+
+/-- A nonempty string of decimal digits, read. -/
+def decNat? (s : String) : Option Nat :=
+  if !s.isEmpty && s.all Char.isDigit then s.toNat? else none
+
+/-- `major.minor.patch`, each a decimal number. -/
+def versionTriple? (s : String) : Option (Nat × Nat × Nat) :=
+  match s.splitOn "." with
+  | [a, b, c] => do pure (← decNat? a, ← decNat? b, ← decNat? c)
+  | _ => none
+
+/-- A version triple below `4.38.0`. -/
+def below438 (s : String) : Bool :=
+  match versionTriple? s with
+  | some (a, b, _) => a < 4 || (a == 4 && b < 38)
+  | none => false
+
+/-- `YYYY-MM-DD` before `2026-12-03`, every part a decimal number of its width. -/
+def dateBefore20261203 (y m d : String) : Bool :=
+  y.length == 4 && m.length == 2 && d.length == 2 &&
+    (decNat? y).isSome && (decNat? m).isSome && (decNat? d).isSome &&
+    decide (y ++ m ++ d < "20261203")
+
+/-- **A format-4 header of Lean's old `InductiveVal` layout**: a release
+(`4.37.1`) or a release candidate (`4.37.0-rc1`) below 4.38.0, or a nightly
+(`4.38.0-nightly-2026-12-02`) dated before 2026-12-03. -/
+def oldIndLayoutV4 (v : String) : Bool :=
+  match v.splitOn "-" with
+  | [x] => below438 x
+  | [x, rc] => rc.startsWith "rc" && (decNat? (rc.drop 2).toString).isSome && below438 x
+  | [x, "nightly", y, m, d] => (versionTriple? x).isSome && dateBefore20261203 y m d
+  | _ => false
+
+/-- **A Lean version string as a header names it** (`--olean-version`'s values):
+`MAJOR.MINOR.PATCH`, optionally followed by `-` and a suffix of printable
+ASCII without spaces, 32 bytes at most (the header's field, its NUL
+excluded). -/
+def versionString? (v : String) : Bool :=
+  let parts : List String := v.splitOn "-"
+  decide (v.utf8ByteSize ≤ 32) && v.all (fun c => decide (32 < c.val ∧ c.val < 127)) &&
+    (versionTriple? (parts.headD "")).isSome && parts.tail.all (fun p => !p.isEmpty)
+
+/-- **Whether a file's `InductiveVal`s carry the five feature flags**,
+from its format version and its header's Lean version string. -/
+def flagsLayout (ver : UInt8) (v : String) : Bool :=
+  ver == 4 && !oldIndLayoutV4 v
+
 /-! ## The files of one module -/
 
-/-- One file of a module: its bytes and the address its byte `0` stands
-for (the header's `base_addr`). -/
+/-- One file of a module: its bytes, the address its byte `0` stands
+for (the header's `base_addr`), and whether its `InductiveVal`s carry
+the feature flags (`flagsLayout`). -/
 structure Part where
   base : UInt64
   bytes : ByteArray
+  flags : Bool
 
 /-- The size of the header, `olean_header`. -/
 def headerSize : Nat := 88
@@ -142,22 +212,15 @@ def headerOk (path : String) (b : ByteArray) : Except CheckError Unit := do
   unless base % 8 == 0 && base.toNat + b.size < 2 ^ 64 do
     throw (.internal s!"{path}: bad base address")
 
-/-- **A root of Lean's later `ModuleData`**: the root slot points into
-the file's objects, at a constructor of seven pointer fields, the two
-after `entries` the prefix trees over the module's constant names
-(`constTrie?`, `extraConstTrie?`, Lean v4.37), which Lean's import looks
-constants up in.  This reader reads the five-field `ModuleData` only. -/
-def rootWithTries (b : ByteArray) : Bool :=
-  let g := (rdU64 b (rootSlot b) - rdU64 b 80).toNat
-  dataStart b ≤ g && g + 8 ≤ dataEnd b && rdU8 b (g + 7) == 0 && rdU8 b (g + 6) == 7
-
-/-- **A whole file, validated**: its header (`headerOk`), and in version
+/-- **A whole file, validated**, its `InductiveVal` layout decided by
+`flagsLayout` from the format version and the header's Lean version
+string, or `ov` in its place where given (`--olean-version`): its header (`headerOk`), and in version
 4 the extent of its data: the data's size must leave exactly the eight
 zero bytes of empty closure tables at the end of the file.  Anything
 else there (a size that does not fit, closure offsets, libraries) is
 malformed input: an `.olean` holds no closure.  A root of Lean's later
 `ModuleData` (`rootWithTries`) is a positive decline. -/
-def Part.ofBytes (path : String) (b : ByteArray) : Except CheckError Part := do
+def Part.ofBytes (ov : Option String) (path : String) (b : ByteArray) : Except CheckError Part := do
   headerOk path b
   if rdU8 b 5 == 4 then
     unless dataEnd b + 8 == b.size do
@@ -165,10 +228,7 @@ def Part.ofBytes (path : String) (b : ByteArray) : Except CheckError Part := do
         file's {b.size} bytes")
     unless rdU64 b (b.size - 8) == 0 do
       throw (.internal s!"{path}: closure tables after the data (an .olean holds no closure)")
-  if rootWithTries b then
-    throw (.notImplemented s!"{path}: a ModuleData with prefix trees over its constant names \
-      (Lean v4.37 and later), which this reader does not read")
-  pure ⟨rdU64 b 80, b⟩
+  pure ⟨rdU64 b 80, b, flagsLayout (rdU8 b 5) (ov.getD (headerVersion b))⟩
 
 /-- The address of a file's `ModuleData` (the root slot's). -/
 def Part.moduleDataAddr (p : @& Part) : UInt64 := rdU64 p.bytes (rootSlot p.bytes)
@@ -177,12 +237,16 @@ def Part.moduleDataAddr (p : @& Part) : UInt64 := rdU64 p.bytes (rootSlot p.byte
 
 /-- One file inside the region: the address its byte `0` stands for,
 the location of its byte `0` in the region, the offsets of its first
-object and of the end of its objects (`dataStart`, `dataEnd`). -/
+object and of the end of its objects (`dataStart`, `dataEnd`), whether
+it is of format version 4, and whether its `InductiveVal`s carry the
+feature flags (`Part.flags`). -/
 structure Seg where
   base : UInt64
   off : Nat
   lo : Nat
   size : Nat
+  v4 : Bool
+  flags : Bool
 
 /-- **The address space of one module**: its files laid end to end in
 `bytes`, in the order they were written, and where each one is. -/
@@ -191,7 +255,8 @@ structure Region where
   segs : Array Seg
 
 /-- A file inside the region, at location `off`. -/
-def Part.seg (p : Part) (off : Nat) : Seg := ⟨p.base, off, dataStart p.bytes, dataEnd p.bytes⟩
+def Part.seg (p : Part) (off : Nat) : Seg :=
+  ⟨p.base, off, dataStart p.bytes, dataEnd p.bytes, rdU8 p.bytes 5 == 4, p.flags⟩
 
 /-- The region of one file. -/
 def Region.single (p : Part) : Region := ⟨p.bytes, #[p.seg 0]⟩
@@ -257,6 +322,37 @@ def Region.endGo (r : @& Region) (g : Nat) : Nat → Nat
 /-- **The end of the objects of the file a location is in**: an object's
 bytes must lie inside its file's objects. -/
 @[inline] def Region.fileEnd (r : @& Region) (g : Nat) : Nat := r.endGo g r.segs.size
+
+/-- `Region.segAt`'s search. -/
+def Region.segGo (r : @& Region) (g : Nat) : Nat → Option Seg
+  | 0 => none
+  | i + 1 =>
+    if h : i < r.segs.size then
+      let s := r.segs[i]
+      if s.off ≤ g && g < s.off + s.size then some s else r.segGo g i
+    else none
+
+/-- **The file whose objects hold a location.** -/
+@[inline] def Region.segAt (r : @& Region) (g : Nat) : Option Seg := r.segGo g r.segs.size
+
+/-- **Whether the `InductiveVal` at a location carries the feature flags**:
+its file's layout (`Part.flags`). -/
+@[inline] def Region.flagsAt (r : @& Region) (g : Nat) : Bool :=
+  match r.segAt g with
+  | some s => s.flags
+  | none => false
+
+/-- **The pointer fields of a `ModuleData` at a location**: five in format 2
+(`imports constNames constants extraConstNames entries`), seven in format 4,
+whose `ModuleData` adds the prefix trees over the constant names
+(`constTrie?`, `extraConstTrie?`, lean4 #14362, which precedes format 4).
+The reader takes a module's constants from `constants` and does not read
+the trees, which Lean's import looks constants up in (maintainer ruling,
+2026-12-07, task #655). -/
+@[inline] def Region.rootFields (r : @& Region) (g : Nat) : Nat :=
+  match r.segAt g with
+  | some s => if s.v4 then 7 else 5
+  | none => 5
 
 /-- **A pointer the object at `g` holds**, followed: the location of the
 object it points to, which must lie below `g`. -/

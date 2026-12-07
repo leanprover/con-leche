@@ -100,6 +100,10 @@ not need `lean4export`. [§2](#the-olean-reader) describes the reader.
   mentions, not the whole import closure. Use it to check one theorem
   quickly. You can repeat the option. A name that the closure does not
   hold is an error (exit 3).
+* `--olean-version=VERSION`: read every `.olean` file as Lean `VERSION`
+  wrote it (`4.37.0`, `4.37.0-rc1`, `4.38.0-nightly-2026-12-03`), in place
+  of the version its header names. It only says how to read the files,
+  and the headers normally say it. It also goes with `--check-graph`.
 
 The checker finds a module as Lean does. It looks for the module's root
 (the first component of its name) as a directory `Root/` or a file
@@ -123,9 +127,18 @@ line and in an import. This excludes `/`, `\`, `.`, `..` and the empty
 component, so a module's files are always below the search-path
 directory that holds its root.
 
-The reader reads `.olean` format versions 2 and 4. It declines a file of
-another version (exit 2), and a file whose module data holds prefix
-trees over its constant names, which Lean writes from v4.37 on (exit 2).
+The reader reads `.olean` format versions 2 and 4 and declines a file of
+another version (exit 2). It takes a module's constants from the
+`constants` array of its module data. It does not read the prefix trees
+over the constant names that Lean v4.37 and later store beside them,
+although Lean's import looks constants up in those trees.
+
+The header's Lean version string says how an inductive type is stored.
+Format 2, and format 4 from a release or release candidate below 4.38.0
+or a nightly before 2026-12-03, store no feature flags. Any other
+version, including one the reader cannot parse, is read in the newest
+layout, with the flags. Format 2 has no flags whatever the version or
+`--olean-version` says.
 
 ### General options
 
@@ -699,7 +712,7 @@ execute the code as written. Under those assumptions, an exit 0 of the
 binary is an outcome covered by the IO model.
 
 For the default lean4export invocation,
-[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L328-L332)
+[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L333-L337)
 connects exit 0 in the model to parsing the snapshot's bytes and
 acceptance by the declaration fold. The run theorems in §1 give the
 corresponding statements for the covered argument lists.
@@ -1614,6 +1627,10 @@ of trusting the files (§2):
 * A module that a Lean release before v4.34.0 built, exporting a `partial`
   definition, is rejected: its exported part states the definition as a safe
   axiom (lean4#14609). Lean accepts the files.
+* The constants of a module are read from its `constants` array, not from
+  the prefix trees over their names that Lean v4.37 and later store beside
+  it. Lean's import looks constants up in the trees, so a crafted file can
+  make Lean see other constants than the checker checks.
 * Each loaded copy of a name has its statement checked as its own module
   reads it; copies whose statements have different meanings are rejected.
   Lean compares the statements as expressions and can accept such copies.

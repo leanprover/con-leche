@@ -225,9 +225,10 @@ example : (ConLeche.Driver.parseArgs ["--", "--help"] {}).files = #["--help"] :=
 -- explanations or measurements. Do not raise the line budget to fit prose;
 -- a new option takes one line, and the budget grows by that line.
 #guard (ConLeche.Driver.helpText.splitOn "\n").all (·.length ≤ 80)
-#guard (ConLeche.Driver.helpText.splitOn "\n").length ≤ 50
+#guard (ConLeche.Driver.helpText.splitOn "\n").length ≤ 51
 #guard ["--verified", "--trusted", "--jobs=", "--max-nat-size=", "--progress", "--help",
-    "--olean", "--search-path=", "--constant=", "--schedule", "--worker-stack-size="].all
+    "--olean", "--search-path=", "--constant=", "--schedule", "--worker-stack-size=",
+    "--olean-version="].all
   (ConLeche.Driver.helpText.contains ·)
 -- `--worker-stack-size=SIZE` (DESIGN #620): a size with a unit, in KiB, only with `--schedule`
 #guard (ConLeche.Driver.parseArgs ["--olean", "--schedule", "--worker-stack-size=8G", "--", "M"]

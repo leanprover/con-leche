@@ -422,13 +422,13 @@ theorem declOfF_ind_safe {nm : Nat → M Name} {lv : Nat → M Level} {ex : Nat 
 @[expose] def TyRes (nm : Nat → M Name) (ex : Nat → M Expr) (t : IndTypeRec) (c : CEntryF Name Expr) : Prop :=
   CvRes nm ex t.cv c ∧ ∃ ni all cs nn ir irf,
     c.kind = .induct t.numParams ni all cs nn ir t.isUnsafe irf ∧ t.ctors.mapM nm = .ok cs ∧
-    t.flags = none
+    t.flags = irf
 
-/-- A resolved type record carries no feature flags: the `.olean` reader emits none. -/
-theorem TyRes.flags_none {nm : Nat → M Name} {ex : Nat → M Expr} {t : IndTypeRec}
-    {c : CEntryF Name Expr} (h : TyRes nm ex t c) : t.flags = none := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, h⟩ := h
-  exact h
+/-- A resolved type record carries the feature flags its constant stores. -/
+theorem TyRes.flags_eq {nm : Nat → M Name} {ex : Nat → M Expr} {t : IndTypeRec}
+    {c : CEntryF Name Expr} (h : TyRes nm ex t c) : t.flags = c.indFlags := by
+  obtain ⟨_, _, _, _, _, _, _, hk, _, h⟩ := h
+  simp [CEntryF.indFlags, hk, h]
 
 /-- A constructor's record, resolved. -/
 @[expose] def CtorRes (nm : Nat → M Name) (ex : Nat → M Expr) (t : IndCtorRec) (c : CEntryF Name Expr) : Prop :=
@@ -550,7 +550,7 @@ theorem declOfF_ind_same {nm nm' : Nat → M Name} {lv lv' : Nat → M Level} {e
   rw [mapM_forall₂ (G := fun t => do
         pure (ConstantInfo.indInfo (← cvOfF nm' lv' ex' t.cv) { flags := t.flags }))
       (fun a b ⟨c, h1, h2⟩ => by
-        rw [cvOfF_res h1.1, cvOfF_res h2.1, h1.flags_none, h2.flags_none])
+        rw [cvOfF_res h1.1, cvOfF_res h2.1, h1.flags_eq, h2.flags_eq])
       (forall₂_meet ht ht'),
     mapM_forall₂ (G := fun (c, T) => do
         pure (ConstantInfo.ctorInfo (← cvOfF nm' lv' ex' c.cv) c.numParams c.numFields T))
@@ -581,7 +581,7 @@ theorem declOfF_ind_same {nm nm' : Nat → M Name} {lv lv' : Nat → M Level} {e
 @[expose] def IndTyOf (em : Emit) (t : IndTypeRec) (c : CEntry) : Prop :=
   CvOf em t.cv c ∧ ∃ ni all cs nn ir irf,
     c.kind = .induct t.numParams ni all cs nn ir t.isUnsafe irf ∧ t.ctors.map (em.names[·]?) = cs.map some ∧
-    t.flags = none
+    t.flags = irf
 
 /-- A constructor's record on the tables. -/
 @[expose] def IndCtorOf (em : Emit) (t : IndCtorRec) (c : CEntry) : Prop :=
@@ -727,7 +727,8 @@ theorem Emit.block_res (st : Emit) (tys ctors recs : List CEntry) :
       obtain ⟨g1, -, g4⟩ := Emit.names'_spec ((st.cv c).1.names' all).1 cs
       refine ⟨(h1.trans f1).trans g1, g4.trans (f4.trans h4), ?_⟩
       simp only [CKindF.tag, beq_self_eq_true, ↓reduceIte]
-      exact ⟨_, rfl, h2.mono (f1.trans g1), ni, all, cs, nn, ir, irf, hk, Emit.names'_map _ _, rfl⟩
+      exact ⟨_, rfl, h2.mono (f1.trans g1), ni, all, cs, nn, ir, irf, hk, Emit.names'_map _ _,
+        by cases irf <;> rfl⟩
     | _ => exact ⟨Emit.Sub.refl _, rfl, by simp [CKindF.tag]⟩) tys st #[] [] .nil
   generalize hX1 : tys.foldl Emit.tyStep (st, #[]) = X1 at F1
   obtain ⟨a1, a2, a3⟩ := F1

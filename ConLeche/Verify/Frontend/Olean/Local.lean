@@ -304,19 +304,19 @@ theorem partFailed_local {loc : Located} (hd : loc.dir ∈ dirs) {m : Name}
   refine (ModelIO.localTo_pathExists (under_modFile hd hm he)).bind fun b _ => ?_
   split <;> exact ModelIO.localTo_pure_true
 
-theorem readPartOr_local {p : System.FilePath} (hp : Under dirs p)
+theorem readPartOr_local {ov : Option String} {p : System.FilePath} (hp : Under dirs p)
     {absent : IO.Error → ModelIO CheckError}
     (ha : ∀ e, (absent e).LocalTo (FS.AgreeUnder dirs) (fun _ => True)) :
-    (readPartOr p absent : ModelIO (Except CheckError Part)).LocalTo (FS.AgreeUnder dirs)
+    (readPartOr ov p absent : ModelIO (Except CheckError Part)).LocalTo (FS.AgreeUnder dirs)
       (fun _ => True) := by
   simp only [readPartOr, readPart]
   exact ((ModelIO.localTo_readBinFile hp).bind fun _ _ =>
     ModelIO.localTo_pure_true).tryCatch
       fun e => (ha e).map (R := fun _ => True) _ fun _ _ => trivial
 
-theorem readFilesAt_local {loc : Located} (hd : loc.dir ∈ dirs) {m : Name}
+theorem readFilesAt_local {ov : Option String} {loc : Located} (hd : loc.dir ∈ dirs) {m : Name}
     (hm : safeModName m = true) (level : OLeanLevel) :
-    (readFilesAt loc m level : ModelIO (Except CheckError ModFiles)).LocalTo
+    (readFilesAt ov loc m level : ModelIO (Except CheckError ModFiles)).LocalTo
       (FS.AgreeUnder dirs) (fun _ => True) := by
   simp only [readFilesAt]
   refine (readPartOr_local (under_modFile hd hm (.inl rfl)) (oleanFailed_local hd hm)).bind

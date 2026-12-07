@@ -45,7 +45,7 @@ theorem CmpReq.chalRoots_bare (r : CmpReq) : r.chalRoots.bare = r.chalRoots := b
 
 /-- The challenge's lookup is its directories' (`trustedOr`). -/
 theorem CmpReq.chalRoots_trustedOr (r : CmpReq) :
-    r.chalRoots = ((trustedOr r.trusted r.path : SearchPath) : Roots) := by
+    r.chalRoots = { path := trustedOr r.trusted r.path, oleanVersion := r.oleanVersion } := by
   unfold CmpReq.chalRoots trustedOr
   split <;> rfl
 

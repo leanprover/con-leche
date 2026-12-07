@@ -117,11 +117,14 @@ the roots looked up on them so far, each with where its modules are.  A run reso
 once, the first time it reads a module of it (`Roots.resolve`); a root not in the map is looked
 up on the directories, and where none of them holds it, on the fallback directories
 (`lookAt`).  Only a compared solution has fallback directories (`--trusted-search-path`, task
-#607: the trusted path first, the search path after it); every other read has none. -/
+#607: the trusted path first, the search path after it); every other read has none.
+`oleanVersion`: the Lean version string the files are read as, in place of each file's
+header's (`--olean-version`, `Part.ofBytes`); none, the headers'. -/
 structure Roots where
   path : SearchPath
   fallback : SearchPath := []
   map : Std.HashMap Name RootAt := {}
+  oleanVersion : Option String := none
 
 /-- A search path, no root resolved yet. -/
 instance : Coe SearchPath Roots := ⟨fun sp => { path := sp }⟩
@@ -230,17 +233,17 @@ def oleanFailed {μ : Type → Type} [CheckerIO μ] (loc : Located) (m : Name) (
   return .internal s!"module {m}: {" and ".intercalate (held.map (s!"{m}." ++ ·))} without \
     {m}.olean in {loc.dir}"
 
-/-- Read and validate one file. -/
-def readPart {μ : Type → Type} [CheckerIO μ] (p : System.FilePath) :
+/-- Read and validate one file, read as Lean version `ov` where given (`Part.ofBytes`). -/
+def readPart {μ : Type → Type} [CheckerIO μ] (ov : Option String) (p : System.FilePath) :
     μ (Except CheckError Part) := do
   let b ← CheckerIO.readBinFile p
-  pure (Part.ofBytes p.toString b)
+  pure (Part.ofBytes ov p.toString b)
 
 /-- **Read and validate one of a module's files**, `absent` saying why where it cannot be
 read. -/
-def readPartOr {μ : Type → Type} [CheckerIO μ] (p : System.FilePath)
+def readPartOr {μ : Type → Type} [CheckerIO μ] (ov : Option String) (p : System.FilePath)
     (absent : IO.Error → μ CheckError) : μ (Except CheckError Part) :=
-  tryCatchThe IO.Error (readPart p) fun e => Except.error <$> absent e
+  tryCatchThe IO.Error (readPart ov p) fun e => Except.error <$> absent e
 
 /-- Why a part of a module of the module system cannot be read at its location. -/
 def partFailed {μ : Type → Type} [CheckerIO μ] (loc : Located) (m : Name) (ext : String)
@@ -297,10 +300,17 @@ def moduleImports {μ : Type → Type} [CheckerIO μ] (sp : Roots) (m : Name) :
 `M.olean` does not read on its own (`moduleSkel` in its own region), it is a malformed exported
 part (`.invalid`): the public part of a module must read on its own, as Lean's import maps it,
 and an exported part that points into `M.olean.server` or `M.olean.private` is the case this
-names.  Otherwise it is a module outside the module system with a stray part beside
-it. -/
+names.  A root that is a constructor of another field count than its format's `ModuleData`
+(`Region.rootFields`) is malformed input (`.internal`).  Otherwise it is a module outside the
+module system with a stray part beside it. -/
 def outsideOrEscaping (loc : Located) (m : Name) (ex : Part) (hasPrivate : Bool) : CheckError :=
-  if (moduleSkel (Region.single ex) ex.moduleDataAddr).isNone then
+  let r := Region.single ex
+  let wrongFields : Option Nat := (r.loc ex.moduleDataAddr).bind fun g =>
+    if r.tag g == 0 && r.nobjs g != r.rootFields g then some (r.nobjs g) else none
+  if let some k := wrongFields then
+    .internal s!"module {m}: the root of {m}.olean has {k} pointer fields; the ModuleData of \
+      its .olean format version has {if rdU8 ex.bytes 5 == 4 then 7 else 5}, in {loc.dir}"
+  else if (moduleSkel r ex.moduleDataAddr).isNone then
     .invalid s!"module {m}: its exported part {m}.olean does not read on its own (an \
       exported part must not point outside its file, into its .olean.server or .olean.private), \
       in {loc.dir}"
@@ -313,11 +323,11 @@ def outsideOrEscaping (loc : Located) (m : Name) (ex : Part) (hasPrivate : Bool)
 (`ModFiles.viewRegion`).  A part beside a classic `.olean` is no part of it,
 and a module of the module system has all three: reading the parts a view
 needs says whether they are there, and a server view asks for the private
-part's existence besides. -/
-def readFilesAt {μ : Type → Type} [CheckerIO μ] (loc : Located) (m : Name) (level : OLeanLevel) :
-    μ (Except CheckError ModFiles) := do
+part's existence besides.  `ov`: the Lean version the files are read as (`Roots.oleanVersion`). -/
+def readFilesAt {μ : Type → Type} [CheckerIO μ] (ov : Option String) (loc : Located) (m : Name)
+    (level : OLeanLevel) : μ (Except CheckError ModFiles) := do
   let bad (what : String) : CheckError := .internal s!"module {m}: {what}"
-  match ← readPartOr (modFile loc.dir m "olean") (oleanFailed loc m) with
+  match ← readPartOr ov (modFile loc.dir m "olean") (oleanFailed loc m) with
   | .error e => pure (.error e)
   | .ok ex =>
     if level == .exported then return .ok { exported := ex }
@@ -327,7 +337,7 @@ def readFilesAt {μ : Type → Type} [CheckerIO μ] (loc : Located) (m : Name) (
       if hasServer || hasPrivate then
         return .error (outsideOrEscaping loc m ex hasPrivate)
       return .ok { exported := ex }
-    match ← readPartOr (modFile loc.dir m "olean.server") (partFailed loc m "olean.server") with
+    match ← readPartOr ov (modFile loc.dir m "olean.server") (partFailed loc m "olean.server") with
     | .error e => pure (.error e)
     | .ok s =>
       if level == .server then
@@ -335,7 +345,7 @@ def readFilesAt {μ : Type → Type} [CheckerIO μ] (loc : Located) (m : Name) (
           return .error (bad s!"a module of the module system without its {m}.olean.private \
             in {loc.dir}")
         return .ok { exported := ex, server := some s }
-      match ← readPartOr (modFile loc.dir m "olean.private") (partFailed loc m "olean.private") with
+      match ← readPartOr ov (modFile loc.dir m "olean.private") (partFailed loc m "olean.private") with
       | .error e => pure (.error e)
       | .ok p => pure (.ok { exported := ex, server := some s, «private» := some p })
 
@@ -345,7 +355,7 @@ def readFiles {μ : Type → Type} [CheckerIO μ] (sp : Roots) (m : Name) (level
     μ (Except CheckError ModFiles) := do
   match ← findModule sp m with
   | .error e => pure (.error e)
-  | .ok loc => readFilesAt loc m level
+  | .ok loc => readFilesAt sp.oleanVersion loc m level
 
 /-- **One view of a module**, located on the search path. -/
 def readView {μ : Type → Type} [CheckerIO μ] (sp : Roots) (m : Name) (level : OLeanLevel) :
@@ -365,9 +375,9 @@ def namesOf (m : Name) (f : ModFiles) (level : OLeanLevel) : Except CheckError N
   | none => .error (viewError m f level)
 
 /-- **One part's name positions**, read off its files at their location. -/
-def readPartNamesAt {μ : Type → Type} [CheckerIO μ] (loc : Located) (x : Name × OLeanLevel) :
-    μ (Except CheckError NamePositions) := do
-  match ← readFilesAt loc x.1 x.2 with
+def readPartNamesAt {μ : Type → Type} [CheckerIO μ] (ov : Option String) (loc : Located)
+    (x : Name × OLeanLevel) : μ (Except CheckError NamePositions) := do
+  match ← readFilesAt ov loc x.1 x.2 with
   | .error e => pure (.error e)
   | .ok f => pure (namesOf x.1 f x.2)
 
@@ -376,7 +386,7 @@ def readPartNames {μ : Type → Type} [CheckerIO μ] (sp : Roots) (x : Name × 
     μ (Except CheckError NamePositions) := do
   match ← findModule sp x.1 with
   | .error e => pure (.error e)
-  | .ok loc => readPartNamesAt loc x
+  | .ok loc => readPartNamesAt sp.oleanVersion loc x
 
 /-- **What a worker reads off the files**: a module's imports (off the start of its
 `M.olean`), the files of a view, a part's name positions.  On the search path

@@ -60,7 +60,7 @@ read ends in `Declaration` records, and everything after it works on
 those. -/
 inductive Input where
   | ndjson (file : String)
-  | oleans (searchPath : List System.FilePath) (roots : Array ConLeche.Name)
+  | oleans (searchPath : Frontend.Olean.Roots) (roots : Array ConLeche.Name)
       (constants : Option (Array ConLeche.Name))
 
 /-- The input's name in a diagnostic. -/
@@ -92,7 +92,7 @@ def Input.label : Input → String
 their checks need to read them. -/
 def readInputG {μ : Type → Type} [CheckerIO μ] (inp : Input) (pace : Pace) (jobs : Nat) :
     μ (Except (CheckError × Nat)
-      (Array Declaration × Option (List System.FilePath × Frontend.Olean.OleanRead))) :=
+      (Array Declaration × Option (Frontend.Olean.Roots × Frontend.Olean.OleanRead))) :=
   match inp with
   | .ndjson file => do
     return (← parseStreamG file jobs).map fun r => (r.decls, none)
@@ -101,7 +101,7 @@ def readInputG {μ : Type → Type} [CheckerIO μ] (inp : Input) (pace : Pace) (
 
 /-- What a record mentions, for the preparation: the record's expressions say it, except a
 theorem's read from an `.olean`, whose load read it off the file. -/
-def usedOf : Option (List System.FilePath × Frontend.Olean.OleanRead) → Declaration → Array Name
+def usedOf : Option (Frontend.Olean.Roots × Frontend.Olean.OleanRead) → Declaration → Array Name
   | none => Declaration.usedConsts
   | some (_, rd) => fun d => (rd.thmUses d).getD d.usedConsts
 
