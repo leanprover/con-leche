@@ -26,7 +26,7 @@ no constant of type `False`, since `False` denotes the empty set, and
 every accepted theorem is true in the model.
 
 Checked module by module from Lean's `.olean` files, every module of an import closure
-#src("ConLeche/MainTheorem.lean", 109, 120)[has a model of its own constants],
+#src("ConLeche/MainTheorem.lean", 119, 135)[has a model of its own constants],
 and a name a module sees as another module's means there what that
 module's model says. A challenge, a module with holes, checked
 with a solution that fills them, has a model of its own constants
@@ -56,9 +56,9 @@ equality. Our proof needs none of it.
 
 Nor does it have a typing judgement. In its place is a description of
 what the checker _does_: three inductively defined relations, one for
-#src("ConLeche/Rules/Rel.lean", 106)[reduction], one for the verdicts
-of the #src("ConLeche/Rules/Rel.lean", 348)[definitional-equality test]
-and one for #src("ConLeche/Rules/Rel.lean", 589)[type inference] (six
+#src("ConLeche/Rules/Rel.lean", 108)[reduction], one for the verdicts
+of the #src("ConLeche/Rules/Rel.lean", 350)[definitional-equality test]
+and one for #src("ConLeche/Rules/Rel.lean", 621)[type inference] (six
 in the real proof, where premises about lists get relations of their
 own; @sec:left-out). Their rules are exactly the moves the checker
 makes, and each rule's premises are what the checker verified at that

@@ -36,7 +36,7 @@ namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel ConLeche.Verify ConLeche.Semantics SetTheory
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule IndCaps
   reservedBasisNames pinnedInfo eqName eqReflName eqA eqI eqReflA eqRecA
-  quotA quotMkA quotName quotMkName quotAt quotPin)
+  quotA quotAOf quotMkA quotName quotMkName quotAt quotPin pinnedInfoAt)
 open ConLeche.BasisDSL (uN)
 
 universe w
@@ -146,9 +146,9 @@ theorem renameKeep {E env env' : Env} {L₀ : List ConstantInfo}
       have hnrc : ∀ cv mI rP isK rules, c ≠ .recInfo cv mI rP isK rules := by
         intro cv mI rP isK rules he
         subst he
-        rcases hr with rfl | ⟨hrs, h3, h4⟩
+        rcases hr with rfl | ⟨hrs, bf, h3, h4⟩
         · exact hnr _ _ _ _ _ rfl
-        · obtain ⟨_, _, he, -⟩ := h3.recr h4 (pinnedInfo_wf hrs).2
+        · obtain ⟨_, _, he, -⟩ := h3.recr h4 (pinnedInfoAt_wf bf hrs).2
           exact hnr _ _ _ _ _ he
       rw [h1, R.keep trivial n c c' h1 h2 hnrc]
   have hsameN : ∀ {n cv a b iT}, env'.find? n = some (.ctorInfo cv a b iT) →
@@ -169,19 +169,19 @@ theorem renameKeep {E env env' : Env} {L₀ : List ConstantInfo}
     · rw [h2] at hf
       obtain rfl := Option.some.inj hf
       have hnmc : c.name = n := by simpa using ConLeche.Env.find?_name h1
-      obtain ⟨-, hlk, -⟩ := m.laws.basis_pinned n c h1 hres
+      obtain ⟨bf, h3n, -, hlk, -⟩ := m.laws.basis_pinned n c h1 hres
       have hlen : c.toConstantVal.levelParams.length = cv.levelParams.length := hr.len.symm
-      have h3 : PinCopy c (pinnedInfo c.name) := by
-        rw [hnmc]; exact (m.laws.basis_pinned n c h1 hres).1
-      have h4 : PinCopy (.recInfo cv mI rP isK rules) (pinnedInfo c.name) := by
-        rcases hr with rfl | ⟨-, -, h'⟩
-        · exact h3
-        · exact h'
+      have h3 : PinCopy c (pinnedInfoAt bf c.name) := by rw [hnmc]; exact h3n
+      have h4 : PinCopy (.recInfo cv mI rP isK rules) (pinnedInfoAt bf c.name) := by
+        obtain ⟨c'', h2', hc''⟩ := h.pinCopy h1 h3n
+        rw [h2] at h2'
+        obtain rfl := Option.some.inj h2'
+        rw [hnmc]; exact hc''
       cases c with
       | recInfo cv₀ mI0 rP0 isK0 rules₀ =>
         have hrs : reservedBasisNames.contains
             (ConstantInfo.recInfo cv₀ mI0 rP0 isK0 rules₀).name = true := hnmc ▸ hres
-        obtain ⟨cv₂, rules₂, he, hrl₂⟩ := h3.recr h4 (pinnedInfo_wf hrs).2
+        obtain ⟨cv₂, rules₂, he, hrl₂⟩ := h3.recr h4 (pinnedInfoAt_wf bf hrs).2
         injection he with e0 e1 e2 e3 e4
         subst e0; subst e1; subst e2; subst e3; subst e4
         obtain ⟨rl₀, hrl0, hct, -, hfr, -⟩ := hrl₂ rl hrl
@@ -189,7 +189,7 @@ theorem renameKeep {E env env' : Env} {L₀ : List ConstantInfo}
         · have hEe := R.stE n hst
           have hci : E.find? n = some (.recInfo cv mI rP isK rules) := by
             rw [← hEe.2]; exact h2
-          obtain ⟨-, hlkE, -⟩ := mE.laws.basis_pinned n _ hci hres
+          obtain ⟨-, -, -, hlkE, -⟩ := mE.laws.basis_pinned n _ hci hres
           obtain ⟨cj, a, b, iT', hcj⟩ := mE.laws.rec_ctors n _ _ _ _ _ hci rl hrl
           have hfE : E.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) := by
             rw [← (R.stE _ (by rw [hcj]; rfl)).2]; exact hfc
@@ -428,7 +428,7 @@ theorem renameEq {E env' : Env} {L₀ : List ConstantInfo} {p p1 : Name} (hne : 
           exact nomatch Option.some.inj hf
         · have hE : E.find? n = some (.recInfo cv mI rP isK rules) := by
             rw [← haway he1 he2 he3]; exact hf
-          obtain ⟨-, hlkE, -⟩ := mE.laws.basis_pinned n _ hE hres
+          obtain ⟨-, -, -, hlkE, -⟩ := mE.laws.basis_pinned n _ hE hres
           obtain ⟨cj, a, b, iT', hcj⟩ := hold hE rl hrl
           have hst := R.stE (RecRule.ctor rl) (by rw [hcj]; rfl)
           exact hlkE cv mI rP isK rules rfl rl hrl hpl cvj cnP cnF iT
@@ -621,7 +621,7 @@ theorem renameHead {E env env' : Env} {pin p' : ConstantInfo} {L₀ : List Const
       exact absurd hpl (hrules _ _ _ _ _ (Option.some.inj hf) rl hrl)
     · have ha := haway he
       have hE : E.find? n = some (.recInfo cv mI rP isK rules) := by rw [← ha.2]; exact hf
-      obtain ⟨-, hlkE, -⟩ := mE.laws.basis_pinned n _ hE hres
+      obtain ⟨-, -, -, hlkE, -⟩ := mE.laws.basis_pinned n _ hE hres
       obtain ⟨cj, a, b, iT', hcj⟩ := hold hE rl hrl
       have hne := hstored (n := RecRule.ctor rl) (by rw [hcj]; rfl)
       exact hlkE cv mI rP isK rules rfl rl hrl hpl cvj cnP cnF iT
@@ -657,49 +657,88 @@ theorem renameHead {E env env' : Env} {pin p' : ConstantInfo} {L₀ : List Const
   exact m.rename h hwf hlink hstable mE.lfpBlocks fun D hD =>
     lfpOkS_prefix R (mE.lfp_ok D hD).2.1 (hpre D hD)
 
-/-- **A quotient record, at its names** (`declQuotPB_at`): the slot at the pin's names
-(`declQuot`), renamed to the record's. -/
+/-- **The stored `Quot`'s form, as the checker reads it**: `quotStoredLifted` gives the form of
+the copy stored. -/
+theorem quotStoredLifted_of {find? : Name → Option ConstantInfo} {b : Bool} {q : Name}
+    (h : find? quotName = some ((quotAOf b).atLps [q])) : ConLeche.quotStoredLifted find? = b := by
+  unfold ConLeche.quotStoredLifted
+  rw [h]
+  dsimp only
+  cases b
+  · cases hb : ((quotAOf false).atLps [q]).toConstantVal.beqP
+        ((quotAOf true).toConstantVal.atLps ((quotAOf false).atLps [q]).toConstantVal.levelParams)
+    · rfl
+    · have e := congrArg (fun cv => pinFormOf (.indInfo cv {})) (ConstantVal.eq_of_beqP hb)
+      change false = true at e
+      cases e
+  · simp [atLps_cv, ConstantVal.beqP, ConstantVal.atLps]
+
+/-- **A quotient record, at its names** (`declQuotPB_at`): the slot at the pin's names, in the
+form it declares (`declQuot`), renamed to the record's. -/
 theorem basisS_at_quot (K : ConsTransport V) (m : EnvModel V E) {k : ConLeche.QuotKind}
     {cv : ConstantVal} {env₂ : Env}
     (h : ConLeche.Semantics.DeclQuotRun E k cv env₂) (hwf : EnvWF env₂) :
     ∃ m' : EnvModel V env₂, AgreeOn E m.M m'.M ∧ m'.lfpBlocks = m.lfpBlocks ∧
-      m'.M (quotPin k).name = quotLeafK V k := by
-  obtain ⟨hhit, hp, hfr, rfl⟩ := h
-  simp only [ConLeche.quotPinHit, Bool.and_eq_true, beq_iff_eq] at hhit
+      ∃ lf, m'.M (quotPin k).name = quotLeafK V lf k := by
+  obtain ⟨hhit, hp, hform, hfr, rfl⟩ := h
+  have hat : quotAt k cv = (ConLeche.quotPinOf (ConLeche.quotLifted k cv) k).atLps cv.levelParams :=
+    rfl
+  -- `Quot.sound` is in the stored `Quot`'s form (`quotFormOk`)
+  have hformB : k = .sound →
+      ∃ q, E.find? quotName = some ((quotAOf (ConLeche.quotLifted k cv)).atLps [q]) := by
+    rintro rfl
+    have hQ : (E.find? quotName).isSome = true := by
+      simp only [ConLeche.quotPredsOk, Bool.and_eq_true] at hp; exact hp.1.2
+    obtain ⟨b', q, hq⟩ := quotStored m.laws.basis_pinned hQ
+    simp only [ConLeche.quotFormOk, beq_iff_eq] at hform
+    refine ⟨q, ?_⟩
+    rw [hq, ← hform, quotStoredLifted_of hq]
+  unfold ConLeche.quotPinHit ConLeche.quotPinHitAt at hhit
+  rw [hat] at hfr hwf ⊢
+  generalize ConLeche.quotLifted k cv = b at hhit hformB hfr hwf ⊢
+  simp only [Bool.and_eq_true, beq_iff_eq] at hhit
   obtain ⟨⟨hnd, hlen⟩, -⟩ := hhit
-  have hname : (quotAt k cv).name = (quotPin k).name := atLps_name _ _
-  have hfr₀ : (E.find? (quotPin k).name).isNone = true := hname ▸ hfr
-  obtain ⟨m₁, hM₁, hL₁⟩ := declQuot K m hp hfr₀
-  have hres : reservedBasisNames.contains (quotPin k).name = true := by cases k <;> decide
-  have hpi : pinnedInfo (quotPin k).name = quotPin k := by cases k <;> rfl
-  have hlps : (quotAt k cv).toConstantVal.levelParams = cv.levelParams := by
-    unfold quotAt; rw [atLps_cv]; rfl
-  have hc : PinCopy (quotPin k) (pinnedInfo (quotPin k).name) := by
-    rw [hpi]; exact hpi ▸ PinCopy.self hres
-  have hc' : PinCopy (quotAt k cv) (pinnedInfo (quotPin k).name) := by
+  have hname : ((ConLeche.quotPinOf b k).atLps cv.levelParams).name =
+      (ConLeche.quotPinOf b k).name := atLps_name _ _
+  have hpn : (ConLeche.quotPinOf b k).name = (quotPin k).name := by cases b <;> cases k <;> rfl
+  have hfr₀ : (E.find? (quotPin k).name).isNone = true := by rw [← hpn, ← hname]; exact hfr
+  obtain ⟨m₁, lf, hM₁, hL₁⟩ := declQuot K b m hp hformB hfr₀
+  have hres : reservedBasisNames.contains (ConLeche.quotPinOf b k).name = true := by
+    cases b <;> cases k <;> decide
+  have hpi : pinnedInfoAt b (ConLeche.quotPinOf b k).name = ConLeche.quotPinOf b k := by
+    cases b <;> cases k <;> rfl
+  have hlps : ((ConLeche.quotPinOf b k).atLps cv.levelParams).toConstantVal.levelParams
+      = cv.levelParams := by rw [atLps_cv]; rfl
+  have hc : PinCopy (ConLeche.quotPinOf b k) (pinnedInfoAt b (ConLeche.quotPinOf b k).name) := by
+    rw [hpi]; cases b <;> cases k <;> exact ⟨rfl, by decide, rfl⟩
+  have hc' : PinCopy ((ConLeche.quotPinOf b k).atLps cv.levelParams)
+      (pinnedInfoAt b (ConLeche.quotPinOf b k).name) := by
     rw [hpi]
-    exact ⟨by rw [hlps]; rfl, by rw [hlps]; exact ConLeche.nodup_of_nameNodup hnd,
+    exact ⟨by rw [hlps], by rw [hlps]; exact ConLeche.nodup_of_nameNodup hnd,
       by rw [hlps]; exact hlen⟩
-  have hfE : E.find? (quotPin k).name = none := Option.isNone_iff_eq_none.mp hfr₀
-  have R := (RenRel.refl False [quotPin k] E).cons hres hc hc' (fun hf => hf.elim)
+  have hfE : E.find? (ConLeche.quotPinOf b k).name = none := by
+    rw [hpn]; exact Option.isNone_iff_eq_none.mp hfr₀
+  have R := (RenRel.refl False [ConLeche.quotPinOf b k] E).cons hres hc hc' (fun hf => hf.elim)
     List.mem_cons_self hfE
-  obtain ⟨m', hM', hL'⟩ := renameHead (p' := quotAt k cv) m m₁ R hwf rfl rfl hname hfE
+  obtain ⟨m', hM', hL'⟩ := renameHead (p' := (ConLeche.quotPinOf b k).atLps cv.levelParams)
+    m m₁ R hwf rfl rfl hname hfE
     (fun cv₂ mI rP isK rules he r hr hpl => by
       -- the eliminators' rules carry their levels
       cases k with
-      | type | ctor | sound => exact nomatch he
+      | type | ctor | sound => cases b <;> exact nomatch he
       | lift | ind =>
-        have he' := he
-        change ConstantInfo.recInfo _ _ _ _ _ = _ at he'
-        injection he' with _ _ _ _ e4
-        subst e4
-        obtain ⟨rp, hrp, rfl⟩ := List.mem_map.mp hr
-        obtain rfl := List.mem_singleton.mp hrp
-        exact nomatch hpl)
+        cases b <;>
+        · have he' := he
+          change ConstantInfo.recInfo _ _ _ _ _ = _ at he'
+          injection he' with _ _ _ _ e4
+          subst e4
+          obtain ⟨rp, hrp, rfl⟩ := List.mem_map.mp hr
+          obtain rfl := List.mem_singleton.mp hrp
+          exact nomatch hpl)
     (fun D hD => m₁.lfp_ok D (hL₁ ▸ hD))
-  refine ⟨m', fun n hn => ?_, hL', by rw [hM', hM₁, MWith_self]⟩
+  refine ⟨m', fun n hn => ?_, hL', lf, by rw [hM', hM₁, MWith_self]⟩
   have hne : (quotPin k).name ≠ n := by
-    rintro rfl; rw [hfE] at hn; exact nomatch hn
+    rintro rfl; rw [← hpn, hfE] at hn; exact nomatch hn
   rw [hM', hM₁, MWith_ne _ _ (Ne.symm hne)]
 
 /-! ## The dispatcher -/

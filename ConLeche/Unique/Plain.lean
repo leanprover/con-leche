@@ -67,6 +67,7 @@ at the elimination level of every admissible level-value list. -/
 theorem _root_.ConLeche.SpecWF.elimAt {env : Env} {s : ConLeche.BlockSpec} {block : List ConstantInfo} {p₀ : BlockShape} {nPd : Nat}
     (W : ConLeche.SpecWF env s) (hO : s.Of p₀) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (Q : List ConLeche.ProjTable) (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    (hnr : s.p.noRules = false)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {M' : Name → List Nat → V} (B : BlockModel s block Q m M')
     {lpsR : List Name} (hlpsR : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
@@ -82,7 +83,7 @@ theorem _root_.ConLeche.SpecWF.elimAt {env : Env} {s : ConLeche.BlockSpec} {bloc
     fun rc h vals hl => (hRR rc h vals hl).1
   obtain ⟨hty, hrhsE, htele⟩ :=
     W.readsM m hoff hcov M' B.agree hF hC B.ctorOff hR
-  have L := W.layout hplainB hGK hGnC hlpsR
+  have L := W.layout hplainB hnr hGK hGnC hlpsR
   have hRH : ∀ rc ∈ s.p.recs, ∀ i rl, rc.rules[i]? = some rl →
       ConLeche.RuleHolds V M' (Level.assign lpsR vals) rc.cvR rc.mI rc.rP i rl := by
     intro rc h i rl hi
@@ -90,7 +91,7 @@ theorem _root_.ConLeche.SpecWF.elimAt {env : Env} {s : ConLeche.BlockSpec} {bloc
     rwa [hlpsR rc h] at this
   obtain ⟨hQ⟩ := hS.faithful vals hvs
   exact Pres.elimAt hW hS.ok hQ
-    (W.readElimRun hO Q hreads hplainB L M' hty hrhsE htele hR hlpsR hnd hvl hRH B.annFit hps
+    (W.readElimRun hO Q hreads hplainB hnr L M' hty hrhsE htele hR hlpsR hnd hvl hRH B.annFit hps
       (hS.params vals hvs) (hS.carrier vals hvs))
 
 /-- **The plain block's uniqueness theorem, over the signature sides.**  Two models of an
@@ -101,6 +102,7 @@ fibre is `w = 0`. -/
 theorem _root_.ConLeche.SpecWF.plain_iso {env : Env} {s : ConLeche.BlockSpec} {block : List ConstantInfo} {p₀ : BlockShape} {nPd : Nat}
     (W : ConLeche.SpecWF env s) (hO : s.Of p₀) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (Q : List ConLeche.ProjTable) (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    (hnr : s.p.noRules = false)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {lpsR : List Name} (hlpsR : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = lpsR) (hnd : lpsR.Nodup)
     {G : Sig V} (hGK : G.K = s.g.cls.length)
@@ -120,7 +122,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso {env : Env} {s : ConLeche.BlockSpec} {b
   obtain ⟨valsw, hvw, hlw, hew⟩ := hw
   have E := fun {M'} {A : Alg G} (B : BlockModel s block Q m M') (hS : SigSide s.g A M' lpsR ps Vs)
       {vals} (hvs : Vs vals) (hvl : vals.length = lpsR.length) =>
-    W.elimAt hO hdp Q hreads hplainB m hoff hcov B hlpsR hnd hGK hGnC hW hps hS hvs hvl
+    W.elimAt hO hdp Q hreads hplainB hnr m hoff hcov B hlpsR hnd hGK hGnC hW hps hS hvs hvl
   have e₁₀ := E B₁ S₁ hv₀ hl₀
   have e₂₀ := E B₂ S₂ hv₀ hl₀
   have e₁w := E B₁ S₁ hvw hlw
@@ -151,6 +153,7 @@ eliminators at `0` and at `w` are the recursors at `elimVals`; a block eliminati
 theorem _root_.ConLeche.SpecWF.plain_iso_at {env : Env} {s : ConLeche.BlockSpec} {block : List ConstantInfo} {p₀ : BlockShape} {nPd : Nat}
     (W : ConLeche.SpecWF env s) (hO : s.Of p₀) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (Q : List ConLeche.ProjTable) (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    (hnr : s.p.noRules = false)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps s.p).Nodup)
     {G : Sig V} (hGK : G.K = s.g.cls.length)
@@ -167,7 +170,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_at {env : Env} {s : ConLeche.BlockSpec}
     ∀ c, c < G.K → ∀ i, G.I c i → IsBij (Rel A₁ A₂ c i) (A₁.X c i) (A₂.X c i) := by
   have he : ∀ ℓ, Level.eval (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals))
       s.g.elim = if s.p.large then ℓ else 0 := fun ℓ => by rw [W.elim]; exact eval_elimVals
-  refine W.plain_iso hO hdp Q hreads hplainB m hoff hcov W.recLps hnd hGK hGnC hW hps B₁ B₂ S₁ S₂
+  refine W.plain_iso hO hdp Q hreads hplainB hnr m hoff hcov W.recLps hnd hGK hGnC hW hps B₁ B₂ S₁ S₂
     ⟨elimVals s.p 0 lvals, ⟨0, rfl⟩, elimVals_length hlv, by rw [he]; split <;> rfl⟩
     ⟨elimVals s.p w lvals, ⟨w, rfl⟩, elimVals_length hlv, ?_⟩ hX₁ hX₂
   rw [he]; split

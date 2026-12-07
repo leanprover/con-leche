@@ -343,6 +343,7 @@ elimination level. -/
 theorem _root_.ConLeche.SpecWF.plain_iso_read {env : Env} {s : ConLeche.BlockSpec} {block : List ConstantInfo} {p₀ : BlockShape} {nPd : Nat}
     (W : ConLeche.SpecWF env s) (hO : s.Of p₀) (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (Q : List ConLeche.ProjTable) (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    (hnr : s.p.noRules = false)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps s.p).Nodup) (φ₀ : Name → Nat)
     {ps : List V} (hps : ps.length = s.g.nP) (hW : (runTSig m.M φ₀ s.g ps).sig.WF)
@@ -373,7 +374,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_read {env : Env} {s : ConLeche.BlockSpe
     sigSide_of_read (M₀ := m.M) (φ₀ := φ₀) (g := s.g) (ps := ps) (lpsR := ConLeche.recLps s.p)
       (Vs := fun vals => ∃ ℓ, vals = elimVals s.p ℓ lvals) (X := X) (cv := cv) hW ⟨_, 0, rfl⟩
       (by rintro _ ⟨ℓ, rfl⟩; exact H ℓ)
-  exact W.plain_iso_at hO hdp Q hreads hplainB m hoff hcov hnd rfl (fun _ _ => rfl) hW hps hlv B₁ B₂
+  exact W.plain_iso_at hO hdp Q hreads hplainB hnr m hoff hcov hnd rfl (fun _ _ => rfl) hW hps hlv B₁ B₂
     (side H₁) (side H₂) hwP hX₁ hX₂
 
 end ConLeche.Unique

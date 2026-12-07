@@ -718,7 +718,7 @@ theorem canonCrest_shape {names lps : List Name} (hnd : names.Nodup) {c : Nat}
     ∃ A, ConLeche.nestCanonCrest names (lps.map .param) nP cty = some A ∧
       (A.stripPis nF).isSome = true ∧ (∃ ty, (piBody nF A).getAppFn = .fvar (nP + c) ty) ∧
       (piBody nF A).getAppArgs.length = idxArgs.length := by
-  let ctx : NestCtx := ⟨names, lps, nP, [], [], .zero, fun _ => none, []⟩
+  let ctx : NestCtx := ⟨names, lps, nP, [], [], .zero, fun _ => none, [], false⟩
   obtain ⟨hlP, hvP⟩ := openPisAtFvars_vars nP hopP
   have hph : ∀ j x, (ConLeche.nestPhs nP)[j]? = some x → ∃ ty, x = Expr.fvar (0 + j) ty := by
     intro j x hx

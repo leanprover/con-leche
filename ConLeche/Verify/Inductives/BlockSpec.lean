@@ -326,12 +326,14 @@ structure SpecWF (env : Env) (s : BlockSpec) : Prop where
   recMotive : ∀ c ∈ s.recCls, ∃ sl, ClassRead.motiveSlot ⟨s.g.slots, []⟩ c = some sl
   /-- one generated recursor per stream recursor; each stream recursor carries the generated
   one's K flag (a flag comparison: `recKExpected` reads the block and the class), and agrees
-  with it at the rule-less generated recursors (`StreamRecOk`) -/
+  with it at the rule-less generated recursors (`StreamRecOk`), as compared
+  (`BlockShape.ruleOut`: at a block whose recursors carry no rules, the generated ones without
+  their rules) -/
   outLen : s.out.length = s.p.recs.length
   kFlags : ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
     s.p.recs[i]? = some rc → s.out[i]? = some o → rc.isK = recKExpected s.p o.2.1
   recs : ∀ (i : Nat) (rc : RecShape) (o : ConstantVal × TargetMajor × List Expr),
-    s.p.recs[i]? = some rc → s.out[i]? = some o → StreamRecOk (s.envR env) rc o
+    s.p.recs[i]? = some rc → (s.p.ruleOut s.out)[i]? = some o → StreamRecOk (s.envR env) rc o
   /-- the comparison environment: well formed, the stream's recursor names distinct and not
   reserved for generated recursors, the generated right-hand sides resolving there -/
   wfR : EnvWF (s.envR env)
@@ -477,6 +479,36 @@ theorem SpecWF.outClosed {env : Env} {s : BlockSpec} (h : SpecWF env s) :
   obtain rfl := Option.some.inj (hj.symm.trans hr')
   exact ⟨hcl, hfv⟩
 
+/-- **A stream recursor against its generated one**, at a block whose recursors carry rules. -/
+theorem SpecWF.recsOk {env : Env} {s : BlockSpec} (h : SpecWF env s) (hnr : s.p.noRules = false)
+    {i : Nat} {rc : RecShape} {o : ConstantVal × TargetMajor × List Expr}
+    (hi : s.p.recs[i]? = some rc) (ho : s.out[i]? = some o) : StreamRecOk (s.envR env) rc o :=
+  h.recs i rc o hi (by rw [ruleOut_getElem?, ho, hnr]; rfl)
+
+/-- **A stream recursor with a rule against its generated one**: a block whose recursors carry
+no rules has none. -/
+theorem SpecWF.recsOk_of_rule {env : Env} {s : BlockSpec} (h : SpecWF env s)
+    {i : Nat} {rc : RecShape} {o : ConstantVal × TargetMajor × List Expr}
+    (hi : s.p.recs[i]? = some rc) (ho : s.out[i]? = some o) {j : Nat} {r : RecRule}
+    (hj : rc.rules[j]? = some r) : StreamRecOk (s.envR env) rc o := by
+  cases hnr : s.p.noRules
+  · exact h.recsOk hnr hi ho
+  · have R := h.recs i rc (o.1, { o.2.1 with ctors := [] }, []) hi
+      (by rw [ruleOut_getElem?, ho, hnr]; rfl)
+    have := R.nRules
+    simp only [List.length_nil, List.length_eq_zero_iff] at this
+    rw [this] at hj; exact nomatch hj
+
+/-- **A stream recursor's type against its generated one's** (the comparison drops rules only). -/
+theorem SpecWF.recsTy {env : Env} {s : BlockSpec} (h : SpecWF env s)
+    {i : Nat} {rc : RecShape} {o : ConstantVal × TargetMajor × List Expr}
+    (hi : s.p.recs[i]? = some rc) (ho : s.out[i]? = some o) :
+    RecTyOk (s.envR env) o.1.levelParams (rc.mI + 1) rc.cvR.type o.1.type := by
+  cases hnr : s.p.noRules
+  · exact (h.recsOk hnr hi ho).ty
+  · exact (h.recs i rc (o.1, { o.2.1 with ctors := [] }, []) hi
+      (by rw [ruleOut_getElem?, ho, hnr]; rfl)).ty
+
 /-- **The stream rules' right-hand sides are closed** (each is the generated one, closed, or
 checked closed). -/
 theorem SpecWF.rhsClosed {env : Env} {s : BlockSpec} (h : SpecWF env s) :
@@ -486,7 +518,7 @@ theorem SpecWF.rhsClosed {env : Env} {s : BlockSpec} (h : SpecWF env s) :
   obtain ⟨j, hj⟩ := List.getElem?_of_mem hrl
   obtain ⟨c, gty, hc, -, hcv, -⟩ := h.recTy i rc hi
   obtain ⟨rhss, hout, hlen, hall⟩ := h.outAt i c _ hc hcv
-  have R := h.recs i rc _ hi hout
+  have R := h.recsOk_of_rule hi hout hj
   have hjl : j < rc.rules.length := (List.getElem?_eq_some_iff.mp hj).1
   have h1 := R.nCtors
   have h2 := R.nRules
@@ -637,8 +669,8 @@ theorem SpecWF.recCall {env : Env} {s : BlockSpec} (h : SpecWF env s) {t : Nat} 
 one**: stream recursor `r` at class `t` carries, for the class's `j`-th generator constructor `x`, a
 rule naming `x` with `x`'s field count, and the family stores at that position the generated rule
 at the recursor's own levels. -/
-theorem SpecWF.ruleAt {env : Env} {s : BlockSpec} (h : SpecWF env s) {r t : Nat} {rc : RecShape}
-    {o : ConstantVal × TargetMajor × List Expr}
+theorem SpecWF.ruleAt {env : Env} {s : BlockSpec} (h : SpecWF env s) (hnr : s.p.noRules = false)
+    {r t : Nat} {rc : RecShape} {o : ConstantVal × TargetMajor × List Expr}
     (hr : s.p.recs[r]? = some rc) (ho : s.out[r]? = some o) (hc : s.recCls[r]? = some t)
     {j : Nat} {x : ClassCtor} (hx : (s.g.ctors.getD t [])[j]? = some x) :
     ∃ (rl : RecRule) (gen : Expr) (ctor : ConstantVal × Nat), rc.rules[j]? = some rl ∧
@@ -663,7 +695,7 @@ theorem SpecWF.ruleAt {env : Env} {s : BlockSpec} (h : SpecWF env s) {r t : Nat}
   obtain ⟨x', hx', hxc, hxn, hD, -⟩ := hall2 j _ (List.getElem?_eq_getElem hjl)
   obtain rfl := Option.some.inj (hx'.symm.trans hx)
   obtain ⟨gen, hgen, hcg, -⟩ := hall j x' hx
-  have S := h.recs r rc _ hr ho
+  have S := h.recsOk hnr hr ho
   have hrl : j < rc.rules.length := by rw [S.nCtors]; exact hjl
   obtain ⟨h1, h2, -⟩ := S.rule j _ _ gen (List.getElem?_eq_getElem hrl)
     (List.getElem?_eq_getElem hjl) hgen

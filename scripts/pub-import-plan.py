@@ -54,6 +54,13 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # task #630: `BasisBlock.lean`'s statements name `blockSplitRecs` (`Kernel.Install`'s
+    # re-export, `BasisBlock.lean:39`) and reach `BasisKind.installed` by dot-notation
+    # (`EnvPreds`, `:29`); the census attributes them elsewhere since `Positivity` imports
+    # `StructInstall`.  Each measured by demoting it alone (unknown identifier `blockSplitRecs`;
+    # invalid field `installed`).
+    ('ConLeche.Verify.BasisBlock', 'ConLeche.Kernel.Install'),
+    ('ConLeche.Verify.BasisBlock', 'ConLeche.Verify.EnvPreds'),
     # task NOTERM L7: each demoted alone in its module (one demotion per module per batch),
     # the build asked for it back; the census does not see a `variable` binder's class, a
     # dot-notation field or a re-export consumed two imports down.  The failure, per edge:
@@ -104,6 +111,9 @@ FALLBACK = {
     ('ConLeche.Model.Inductives.GenNodeForest', 'ConLeche.Verify.Inductives.PosKeyLeaves'),
     # ConLeche.Model.Install -> ConLeche.Model.RecRulesCons: Unknown identifier `EnvExtS` (`:45`)
     ('ConLeche.Model.Install', 'ConLeche.Model.RecRulesCons'),
+    # task #653: ConLeche.Rules.PiInv's own statements: Unknown identifier `Level` (`:28`), `Env`,
+    # `Expr`, `DefEq` (`:67`)
+    ('ConLeche.Rules.PiInv', 'ConLeche.Rules.Rel'),
     # ConLeche.Model.Inductives.BlockEvalKit -> ConLeche.Model.Env.Laws: Unknown identifier `piDom` (`:285`)
     ('ConLeche.Model.Inductives.BlockEvalKit', 'ConLeche.Model.Env.Laws'),
     # ConLeche.Model.Inductives.GenRunRows -> ConLeche.Model.Inductives.GenSplit: Unknown identifier `GenClsRead` (`:222`)

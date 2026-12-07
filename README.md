@@ -19,7 +19,7 @@ This README is actually human written (with AI only doing copy-editing, fact che
 * Accelerated Nat operations are performed using Lean’s `Nat` type.
 * It accepts only the three standard Lean axioms in the input stream.
 
-  For practicality reasons, it silently *ignores* the [`sorryAx`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/ParsedC.lean#L304-L305) axiom declarations from the standard library, but will complain it is actually used. The (deprecated) `trustCompiler`, `ofReduceBool` and `ofReduceNat` axioms are replaced with simple definitions of the same type.
+  For practicality reasons, it silently *ignores* the [`sorryAx`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/ParsedC.lean#L315-L316) axiom declarations from the standard library, but will complain it is actually used. The (deprecated) `trustCompiler`, `ofReduceBool` and `ofReduceNat` axioms are replaced with simple definitions of the same type.
 
   With [`--compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L142), axioms in the challenge are accepted when justified by the solution.
 
@@ -47,13 +47,14 @@ theorem main_no_False (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : 
 
 ### The Main Theorem
 
-The theorem [`main_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L55-L57) is mostly a corollary of [a stronger statement](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L47-L49), namely that the declarations of an accepted file have a model in a suitable set theory:
+The theorem [`main_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L56-L58) is mostly a corollary of [a stronger statement](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L47-L50), namely that the declarations of an accepted file have a model in a suitable set theory:
 
 ```lean
 open Frontend in
-theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
-    ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList)
+theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
+    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) :
+    ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+      ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList)
 ```
 
 This is the interesting theorem if you want to be sure that con-leche interprets your Lean terms and types the way you intend them. In particular, every accepted theorem's statement is true in the model. The [`IsModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L226-L227) expresses that a model (a mapping from Lean names to such sets) is valid for a set of Lean declarations, expressed using the function [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L129-L130), which gives each Lean expression (types and terms) an interpretation as sets.
@@ -62,13 +63,13 @@ This is the interesting theorem if you want to be sure that con-leche interprets
 
 The theorems above talk about the whole checker, including the driver that parses arguments, reads files, runs parallel threads, all in the `IO` monad. This is out of reach for a completely rigorous verification, but we can still do something meaningful here.
 
-To that end the driver function [`runArgs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L324) runs in a generic monad with a [`CheckerIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L141) type class modelling three kinds of operations:
+To that end the driver function [`runArgs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L324) runs in a generic monad with a [`CheckerIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L163) type class modelling three kinds of operations:
 
 * File access (existence, reading)
-* A [`parMapExcept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L168) operator for parallelism
-* Running other `IO` with [`liftIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L184)
+* A [`parMapExcept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L190) operator for parallelism
+* Running other `IO` with [`liftIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L206)
 
-We perform proofs about such generic code in an idealized (pure, nondeterministic) model, [`ModelIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L310). These proofs are meaningful under some assumptions, which are not enforced:
+We perform proofs about such generic code in an idealized (pure, nondeterministic) model, [`ModelIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L356). These proofs are meaningful under some assumptions, which are not enforced:
 
 * The files accessed are not changing under our nose. Later reads during the process see the same state of the file system.
 * The code run by `liftIO` has no side effects affecting the file reading operations and does not exit with code 0. We use this method for (otherwise pure) concurrency, diagnostic output and measuring time.
@@ -121,11 +122,11 @@ Additionally, this project relies on Mario Carneiro's thesis (*The Type Theory o
 
 In addition to reading the official export format (`.ndjson`), `con-leche` can also read `.olean` files directly. This avoids the need to run `lean4export`. You can either check all modules reachable from a root module, or just [the dependencies of a specific constant](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L153). See the usage section in [OVERVIEW.md](./OVERVIEW.md#0-using-the-checker) for how to use it.
 
-The `.olean` “format” is not well-specified. We ship our own “naive” parser [`decodeModuleSpec`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/View.lean#L81), used by the [`InModulePart`](https://github.com/leanprover/con-leche/blob/master/ConLeche/OleanInput.lean#L83-L85) you see in the main theorem, as a specification, and then prove that the actual parsers we use (which are optimized, and may read partial data as needed) are correct with regard to that one. We cannot prove that `decodeModuleSpec` matches how Lean interprets its data structures, only test it (using the [`olean-compare`](./OleanCompare.lean) tool).
+The `.olean` “format” is not well-specified. We ship our own “naive” parser [`decodeModuleSpec`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/View.lean#L82), used by the [`InModulePart`](https://github.com/leanprover/con-leche/blob/master/ConLeche/OleanInput.lean#L83-L85) you see in the main theorem, as a specification, and then prove that the actual parsers we use (which are optimized, and may read partial data as needed) are correct with regard to that one. We cannot prove that `decodeModuleSpec` matches how Lean interprets its data structures, only test it (using the [`olean-compare`](./OleanCompare.lean) tool).
 
 ## Modular checking
 
-In addition to checking all declarations of a development in one go, `con-leche` can perform checks in a modular fashion, building on [Lean's module system](https://lean-lang.org/doc/reference/latest/Source-Files-and-Modules/#module-scopes). In this mode, every module's content is checked in the context of just its imports. That, plus one check that the module dependency graph is acyclic, proves consistency. The main theorem is [`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L126-L134):
+In addition to checking all declarations of a development in one go, `con-leche` can perform checks in a modular fashion, building on [Lean's module system](https://lean-lang.org/doc/reference/latest/Source-Files-and-Modules/#module-scopes). In this mode, every module's content is checked in the context of just its imports. That, plus one check that the module dependency graph is acyclic, proves consistency. The main theorem is [`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L141-L154):
 
 ```lean
 open Frontend in
@@ -133,6 +134,11 @@ theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Na
     (hr : Olean.parseModName root = some r)
     (h : ModelIO.CanGive
       (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+    (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+    (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+      ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
     ∃ model : Name → (Name → List Nat → V),
       (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
         IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
@@ -143,9 +149,9 @@ theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Na
 Note that this theorem does *not* say that there is one global model that works for every module. The Lean module system allows the same name with different meaning, as long as these are visible from disjoint parts of the module tree. Therefore, this theorem states that
 
 * each module has a model
-* whenever two modules `m` and `m'` [see](https://github.com/leanprover/con-leche/blob/master/ConLeche/OleanInput.lean#L97-L98) the same name `n`, the model agrees. This means [Lean's module system visibility rules](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Snapshot.lean#L52-L66) are part of the trusted specification here.
+* whenever two modules `m` and `m'` [see](https://github.com/leanprover/con-leche/blob/master/ConLeche/OleanInput.lean#L97-L98) the same name `n`, the model agrees. This means [Lean's module system visibility rules](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Snapshot.lean#L59-L74) are part of the trusted specification here.
 
-The [`--modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L156) flag loads and checks all modules in one process, and is not that useful – if you can do that, you might as well use the [`--olean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L148) that ignores the module system. To get the benefit of modular checking (e.g. lower memory usage) you can use [`con-leche --schedule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L157). Then an (unverified) scheduler will invoke a fresh `con-leche` process on each module, keep memory usage in check, resumes from aborted runs, etc. See `con-leche --help` or the OVERVIEW section. The meaning of the commands that are executed by the scheduler together forms theorem [`main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L109-L120).
+The [`--modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L156) flag loads and checks all modules in one process, and is not that useful – if you can do that, you might as well use the [`--olean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L148) that ignores the module system. To get the benefit of modular checking (e.g. lower memory usage) you can use [`con-leche --schedule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L157). Then an (unverified) scheduler will invoke a fresh `con-leche` process on each module, keep memory usage in check, resumes from aborted runs, etc. See `con-leche --help` or the OVERVIEW section. The meaning of the commands that are executed by the scheduler together forms theorem [`main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L119-L135).
 
 If the scheduler does not serve you well you can use [`con-leche --schedule-commands`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L164) to get the list of commands to run and schedule them yourself (possibly even distributed to multiple machines, if that is necessary).
 
@@ -155,7 +161,7 @@ In addition to just checking one set of declarations, con-leche can also perform
 
 The rules of comparison differ from `lake comparator`. You do not explicitly specify which declarations are to be filled by the solution. Instead, [every axiom and every definition or theorem with a `:= sorry` body are holes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Justify.lean#L73), and `con-leche` [checks that the solution has a regular declaration](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Justify.lean#L187) with the same type, with all the used definitions agreeing between challenge and solution.
 
-The main theorem [`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L63-L66) shows this in action:
+The main theorem [`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L64-L67) shows this in action:
 
 ```lean
 open Frontend in
@@ -167,7 +173,7 @@ theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : 
 
 It is worth noting that the conclusion of the theorem says nothing about the solution. It just says that the challenge has a model. This is intentional: The solution is what allows the checker to *accept* the challenge, but it does not and must not affect what the challenge *means*.
 
-When reading olean files, one can pass different search directories for the challenge and the solution. The proof also says that the meaning of the challenge, i.e. whether it has a model or not, only depends on the files in the [trusted search path](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L151), nothing else on the file system. This is part of the statement of [`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L88-L94) (and of [`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L143-L155) for `--modular`):
+When reading olean files, one can pass different search directories for the challenge and the solution. The proof also says that the meaning of the challenge, i.e. whether it has a model or not, only depends on the files in the [trusted search path](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L151), nothing else on the file system. This is part of the statement of [`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L93-L102) (and of [`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L163-L175) for `--modular`):
 
 ```lean
 open Frontend in
@@ -176,6 +182,9 @@ theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : 
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0) :
     ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+      (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+        #[C] m → ∃ d, Olean.ViewOf
+          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
       ∃ model, IsModel V model (Olean.closureConstants
         (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C])
 ```

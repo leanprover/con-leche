@@ -902,6 +902,9 @@ theorem loadAt_imports {i : Nat} {m : Name} {f : ModFiles} {l : Loaded}
   split at h
   rotate_left
   · cases h
+  split at h
+  rotate_left
+  · cases h
   obtain ⟨sk, hsk, h⟩ := bind_some_left h
   obtain ⟨skels, -, h⟩ := bind_some_left h
   obtain ⟨outs, -, h⟩ := bind_some_left h
@@ -945,6 +948,40 @@ its skeleton names those the start of its `M.olean` holds.  `loadAt` gives it
 theorem loadAt_loadOf {i : Nat} {m : Name} {f : ModFiles} {l : Loaded}
     (h : loadAt i m f = some l) : LoadOf i m f l :=
   ⟨loadAt_spec h, loadAt_aligned h, loadAt_imports h⟩
+
+/-- A map each element of which reads, reads. -/
+theorem mapM_some_of {α β : Type} {f : α → Option β} :
+    ∀ {xs : List α}, (∀ x ∈ xs, ∃ y, f x = some y) → ∃ ys, xs.mapM f = some ys
+  | [], _ => ⟨[], rfl⟩
+  | x :: xs, h => by
+    obtain ⟨y, hy⟩ := h x (by simp)
+    obtain ⟨ys, hys⟩ := mapM_some_of (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    exact ⟨y :: ys, by simp [List.mapM_cons, hy, hys]⟩
+
+/-- **A load whose theorems' values read is the private view by the specification** (task #651):
+the load reads everything of the view as the specification does but those values (`LoadOf`), and
+checks the layout the import read assumes. -/
+theorem loadOf_decode {i : Nat} {m : Name} {f : ModFiles} {l : Loaded} (hl : LoadOf i m f l)
+    (hst : importsAtStart f.exported = true)
+    (hv : ∀ r a, f.viewRegion .private = some (r, a) → ∀ c ∈ l.constants, ∀ code all,
+      c.kind = .thm (.bvar code) all → ∃ e, exprAt r (refLoc code) = some e) :
+    ∃ d, decodeModuleSpec f .private = some d := by
+  obtain ⟨⟨r, a, sk, skels, hreg, hcn, hsk, hskels, -, -, hlazy⟩, -,
+    ⟨r', a', sk', imports, hreg', hsk', himp, hpre⟩⟩ := hl
+  rw [hreg, Option.some.injEq, Prod.mk.injEq] at hreg'
+  obtain ⟨rfl, rfl⟩ := hreg'
+  rw [hsk, Option.some.injEq] at hsk'
+  subst hsk'
+  have hcs : ∀ loc ∈ sk.consts, ∃ c, constSpec r loc = some c := by
+    intro loc hloc
+    obtain ⟨s, hs, hsl⟩ := mapM_mem hskels hloc
+    obtain ⟨E, hE, hent⟩ := hlazy.of_skel s hs
+    obtain ⟨c, hc⟩ := lazyEntry_mapM hent fun code all hk =>
+      hv r a hreg E (Array.mem_toList_iff.mp hE) code all hk
+    exact ⟨c, by simp [constSpec, hsl, hc]⟩
+  obtain ⟨cs, hcs'⟩ := mapM_some_of hcs
+  exact ⟨⟨sk.isModule, imports.toArray, cs.toArray⟩, by
+    simp [decodeModuleSpec, hreg, decodeAt, hcn, hsk, himp, hcs', hst, hpre]⟩
 
 /-- **A module's private part's name table holds the imports its header read answers**, where
 the module's private view loads (`LoadOf`: a worker's home read): the worker's root imports are the

@@ -611,7 +611,11 @@ theorem RunView.specWF (v : RunView env block p₀ env₂) (R : v.GenRun) (hS : 
         change (ClassRead.classes ⟨R.g.slots, []⟩).length = R.stage.Ms.length
         omega
       recMotive := classRead_recCls_motive R.hrd
-      outLen := hlenO.symm
+      outLen := by
+        have hro : (v.p₁.ruleOut v.out).length = v.out.length := by
+          unfold BlockShape.ruleOut; split <;> simp
+        show v.out.length = v.p₁.recs.length
+        omega
       kFlags := streamKCheck_inv v.hK
       recs := fun i rc o hi ho => by
         rw [v.spec_envR R]; exact StreamRecOk.of_run (hallO i rc o hi ho)

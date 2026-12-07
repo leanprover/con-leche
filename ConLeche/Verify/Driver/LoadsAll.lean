@@ -357,7 +357,7 @@ theorem loadsAt_fixpoint {sp : Roots} {fs : FS} {isM : Bool} {imps0 : Array Impo
       have ham : a ∈ st.order := (hi.flags a).1 (by simp [hfa])
       obtain ⟨is, his⟩ := Option.isSome_iff_exists.1 (hi.ordImps a ham)
       have hmi := (hi.imps a is his).2
-      obtain ⟨_, _, hrv⟩ := readView_of_viewOf hv
+      obtain ⟨_, _, hrv⟩ := readView_of_partOf hv
       have hview := moduleImports_of_view hrv
       obtain rfl : is = d.imports := moduleImports_canGive_unique hmi hview.canGive
       have hf : lvFollow fl i = true := by

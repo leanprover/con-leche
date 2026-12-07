@@ -38,7 +38,7 @@ structure RenRel (κ : Prop) (L₀ : List ConstantInfo) (E env env' : Env) : Pro
     (c' = c ∧ env'.find? c.name = env.find? c.name) ∨
     (env.find? c.name = some c ∧ env'.find? c.name = some c' ∧
       reservedBasisNames.contains c.name = true ∧
-      PinCopy c (pinnedInfo c.name) ∧ PinCopy c' (pinnedInfo c.name))
+      ∃ b, PinCopy c (pinnedInfoAt b c.name) ∧ PinCopy c' (pinnedInfoAt b c.name))
   stE : ∀ n, (E.find? n).isSome = true → env.find? n = E.find? n ∧ env'.find? n = E.find? n
   keep : κ → ∀ n ci ci', env.find? n = some ci → env'.find? n = some ci' →
     (∀ cv mI rP isK rules, ci ≠ .recInfo cv mI rP isK rules) → ci' = ci
@@ -64,12 +64,12 @@ theorem name_ne_of_mem_of_none {env : Env} {c₀ : ConstantInfo} {n : Name} (hm 
   simp [he] at this
 
 theorem RenRel.cons {κ : Prop} {L₀ : List ConstantInfo} {E env env' : Env} (R : RenRel κ L₀ E env env')
-    {p p' : ConstantInfo} (hres : reservedBasisNames.contains p.name = true)
-    (hc : PinCopy p (pinnedInfo p.name)) (hc' : PinCopy p' (pinnedInfo p.name))
+    {p p' : ConstantInfo} {b : Bool} (hres : reservedBasisNames.contains p.name = true)
+    (hc : PinCopy p (pinnedInfoAt b p.name)) (hc' : PinCopy p' (pinnedInfoAt b p.name))
     (hk : κ → (∀ cv mI rP isK rules, p ≠ .recInfo cv mI rP isK rules) → p' = p)
     (hL : p ∈ L₀) (hf : env.find? p.name = none) :
     RenRel κ L₀ E ⟨p :: env.consts, env.tables⟩ ⟨p' :: env'.consts, env'.tables⟩ := by
-  have hnm : p'.name = p.name := by rw [hc'.name, pinnedInfo_name hres]
+  have hnm : p'.name = p.name := by rw [hc'.name, pinnedInfoAt_name b hres]
   have hf' : env'.find? p.name = none := by
     have := R.ren.isSome p.name
     rw [hf] at this
@@ -84,10 +84,10 @@ theorem RenRel.cons {κ : Prop} {L₀ : List ConstantInfo} {E env env' : Env} (R
   have hne2 : ∀ {n}, p.name ≠ n →
       (⟨p' :: env'.consts, env'.tables⟩ : Env).find? n = env'.find? n := fun hne => by
     rw [Env.find?_cons, hnm, ite_eq_right hne]
-  refine ⟨⟨.cons (.inr ⟨hres, hc, hc'⟩) R.ren.consts, R.ren.tables⟩, fun c' hm => ?_, fun n hn => ?_,
+  refine ⟨⟨.cons (.inr ⟨hres, b, hc, hc'⟩) R.ren.consts, R.ren.tables⟩, fun c' hm => ?_, fun n hn => ?_,
     fun hκ n ci ci' h1 h2 hnr => ?_, fun n ci h1 hn => ?_⟩
   · rcases List.mem_cons.mp hm with rfl | hm'
-    · exact ⟨p, List.mem_cons_self, .inr ⟨hp1, hp2, hres, hc, hc'⟩⟩
+    · exact ⟨p, List.mem_cons_self, .inr ⟨hp1, hp2, hres, b, hc, hc'⟩⟩
     · obtain ⟨c, hcm, hp⟩ := R.mem c' hm'
       have hne : p.name ≠ c.name := (name_ne_of_mem_of_none hcm hf).symm
       refine ⟨c, List.mem_cons_of_mem _ hcm, ?_⟩

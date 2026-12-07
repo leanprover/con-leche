@@ -43,18 +43,19 @@ them).  A view is named by its level, `OLeanLevel`: `.exported`, `.server`, `.pr
 | `readStmts f level cs : Option (List ConstantVal)` | `readStmts_of_view` |
 | `readEntries f level cs : Option (List (CEntryF Name Expr))`, one memo | `readEntries_of_view`; `readEntries_eq` (each `readEntry`, on every input) |
 | `readKinds f level cs : Option (List (CKindF Name Unit))`, no expression | |
-| `importsPre bytes : Option (Array ImportRec)`, on a prefix of `M.olean` | `importsPre_extract`, `importsPre_prefix` |
+| `importsPre bytes : Option (Array ImportRec)`, on a prefix of `M.olean`, every import's module name a `safeModName` | `importsPre_extract`, `importsPre_prefix`, `importsPre_safe` |
 
 **Through the IO class** (`CheckerIO`), by module name along a search path (`Roots`: the
 search path with the roots a run resolved, each once; a `SearchPath` is one with none).
 
 | name | theorem (in the model, on a snapshot) |
 |---|---|
-| `parseModName string : Option Name` | |
+| `parseModName string : Option Name`, a `safeModName` only | `parseModName_safe` |
+| `modDir d m`, `modFile d m ext : System.FilePath`: `m`'s components appended to `d` (`joinName`) | `under_modFile`: below `d` at a `safeModName` |
 | `readFiles sp m level : μ (Except CheckError ModFiles)`: `findModule`, then `readFilesAt loc m level` | `readFiles_ok`, `readFiles_of_all`; through resolved roots, `readFiles_sub`, `readFiles_rev` |
 | `readView sp m level : μ (Except CheckError ModDecoded)` | `readView_of_all` |
 | `OleanReads μ`: a worker's reads of the files (a module's imports, a view's files, a part's name positions); `OleanReads.ofPath sp` on the search path | |
-| `homeOf m f : Except CheckError (Loaded × Array Expo)`: a module's home off its private part's files, `loadAt`, then `checkViews` | |
+| `homeOf m f : Except CheckError (Loaded × Array Expo)`: a module's home off its private part's files, `loadAt`, then `checkViews`, then the exported part parsed whole (`parseView`) | `WorkerAccepted.parts` |
 | `readAllViews sp m : μ (Except CheckError (AllViews × Array Expo))`, for the tools | `readView_of_all` |
 | `moduleImports sp m : μ (Except CheckError (Array ImportRec))` | `moduleImports_of_view` |
 
@@ -69,6 +70,7 @@ search path with the roots a run resolved, each once; a `SearchPath` is one with
 | `emitAll mg rs : Emit`, `declsOf em` | `emitAll_spec`, `emitAll_covers` (visited means declared), `declsOf_thm`, `declsOf_from` |
 | `readOleansAt R roots constants jobs pace lenient homes : μ (Except (CheckError × Nat) OleanRead)`, a theorem's value a reference | `readOleansAt_ok`, `readOleansAt_thm`, `readOleansAt_filled` |
 | `readValue sp values c code : μ (ValueCache × Except CheckError Expr)`, what a reference stands for | `readOleansAt_filled`, `checkMainG_oleans_accept` |
+| `readOtherValues sp values c checked codes : μ (Except CheckError Unit)`, the values no check of `checked` reads | `readOtherValues_spec`; with the checks', `readOleansAt_views` |
 | `readOleansFull sp roots constants jobs : μ (Except (CheckError × Nat) (Array Declaration))`, with every value read, for the tools that compare records | |
 
 **A worker's reads** (one module `M`, against what Lean loads for it).

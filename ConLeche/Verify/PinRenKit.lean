@@ -207,7 +207,7 @@ theorem PinCopy.recr {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List
 end Pair
 theorem ConstRen.len {c c' : ConstantInfo} (h : ConstRen c c') :
     c'.toConstantVal.levelParams.length = c.toConstantVal.levelParams.length := by
-  rcases h with rfl | ⟨-, h1, h2⟩
+  rcases h with rfl | ⟨-, _, h1, h2⟩
   · rfl
   · rw [h1.2.2, h2.2.2]
 
@@ -215,20 +215,20 @@ theorem ConstRen.inst {c c' : ConstantInfo} (h : ConstRen c c') {us : List Level
     (hus : us.length = c.toConstantVal.levelParams.length) :
     c'.toConstantVal.type.instantiateLevelParams c'.toConstantVal.levelParams us
       = c.toConstantVal.type.instantiateLevelParams c.toConstantVal.levelParams us := by
-  rcases h with rfl | ⟨hr, h1, h2⟩
+  rcases h with rfl | ⟨hr, b, h1, h2⟩
   · rfl
-  · exact PinCopy.inst h1 h2 (pinnedInfo_wf hr).1 hus
+  · exact PinCopy.inst h1 h2 (pinnedInfoAt_wf b hr).1 hus
 
 theorem ConstRen.ctor {cv : ConstantVal} {nP nF : Nat} {T : Name}
     {c' : ConstantInfo}
     (h : ConstRen (.ctorInfo cv nP nF T) c') : ∃ cv', c' = .ctorInfo cv' nP nF T := by
-  rcases h with rfl | ⟨-, h1, h2⟩
+  rcases h with rfl | ⟨-, _, h1, h2⟩
   · exact ⟨_, rfl⟩
   · exact h1.ctor h2
 
 theorem ConstRen.ind {cv : ConstantVal} {caps : IndCaps} {c' : ConstantInfo}
     (h : ConstRen (.indInfo cv caps) c') : ∃ cv' caps', c' = .indInfo cv' caps' := by
-  rcases h with rfl | ⟨-, h1, h2⟩
+  rcases h with rfl | ⟨-, _, h1, h2⟩
   · exact ⟨_, _, rfl⟩
   · obtain ⟨cv', caps', he, -⟩ := h1.ind h2
     exact ⟨cv', caps', he⟩
@@ -306,13 +306,13 @@ theorem RecCtorsStored.ren (hrc : RecCtorsStored env) (h : RenEnv env env') :
   · rw [h2] at hf'; exact nomatch hf'
   · rw [h2] at hf'
     obtain rfl := Option.some.inj hf'
-    rcases hr with rfl | ⟨hrs, h3, h4⟩
+    rcases hr with rfl | ⟨hrs, bf, h3, h4⟩
     · obtain ⟨cvj, a, b, iT, hj⟩ := hrc n cv' mI rP isK rules' h1 r' hr'
       obtain ⟨cvj', hj'⟩ := find_ctor_ren h hj
       exact ⟨cvj', a, b, iT, hj'⟩
     · cases c with
       | recInfo cv mI0 rP0 isK0 rules =>
-        obtain ⟨cv₂, rules₂, he, hrl⟩ := h3.recr h4 (pinnedInfo_wf hrs).2
+        obtain ⟨cv₂, rules₂, he, hrl⟩ := h3.recr h4 (pinnedInfoAt_wf bf hrs).2
         injection he with e0 e1 e2 e3 e4
         subst e0; subst e1; subst e2; subst e3; subst e4
         obtain ⟨rl, hrl0, hct, -⟩ := hrl r' hr'

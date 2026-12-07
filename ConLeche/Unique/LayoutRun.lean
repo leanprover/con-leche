@@ -144,7 +144,7 @@ omit [SetTheory V] in
 /-- **The generator's layout, from the run** (plain block): `readElim`'s `Layout` at a
 signature with the generator's class and constructor counts. -/
 theorem _root_.ConLeche.SpecWF.layout {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
-    (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true) (hnr : s.p.noRules = false)
     {G : Sig V} {lpsR : List Name} (hGK : G.K = s.g.cls.length)
     (hGnC : ∀ t, t < G.K → G.nC t = (s.g.ctors.getD t []).length)
     (hlpsR : ∀ rc ∈ s.p.recs, rc.cvR.levelParams = lpsR) :
@@ -209,7 +209,7 @@ theorem _root_.ConLeche.SpecWF.layout {env : Env} {s : ConLeche.BlockSpec} (W : 
     intro t ht j hj
     obtain ⟨n, hn⟩ := Option.isSome_iff_exists.mp (W.classRec hplainB t (hGK ▸ ht))
     obtain ⟨r, rc, gty, o, hrc, hr, -, -, -, ho, ho1⟩ := W.recCall hn
-    obtain ⟨-, gen, -, -, -, -, -, hcg, -⟩ := W.ruleAt hr ho hrc (hctor t ht j hj).1
+    obtain ⟨-, gen, -, -, -, -, -, hcg, -⟩ := W.ruleAt hnr hr ho hrc (hctor t ht j hj).1
     rw [ho1] at hcg; dsimp only at hcg
     rw [hlpsR rc (List.mem_of_getElem? hr)] at hcg
     exact ⟨gen, hcg⟩

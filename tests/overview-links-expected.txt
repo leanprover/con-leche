@@ -60,13 +60,13 @@
     44      (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
     45      DeclaresFalse (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/Frontend/CheckerIO.lean#L325
-   325  def ModelIO.CanGive {α : Type} (x : ModelIO α) (fs : FS) (v : α) : Prop :=
+== ConLeche/Frontend/CheckerIO.lean#L371
+   371  def ModelIO.CanGive {α : Type} (x : ModelIO α) (fs : FS) (v : α) : Prop :=
 
-== ConLeche/MainTheorem.lean#L55-L57
-    55  theorem main_no_False (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    56      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
-    57      (hF : jsonWithTheoremFalse [b]) : False :=
+== ConLeche/MainTheorem.lean#L56-L58
+    56  theorem main_no_False (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
+    57      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
+    58      (hF : jsonWithTheoremFalse [b]) : False :=
 
 == ConLeche/Accepts.lean#L53-L63
     53  def jsonWithTheoremFalse (chunks : List ByteArray) : Prop :=
@@ -109,11 +109,11 @@
     89    | .quotDecl _ _, _ => False
     90  
 
-== ConLeche/MainTheorem.lean#L63-L66
-    63  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
-    64      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
-    65      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
-    66        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
+== ConLeche/MainTheorem.lean#L64-L67
+    64  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
+    65      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
+    66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
+    67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
 == ConLeche/Model/Solution.lean#L123-L127
    123  theorem solution_model_exists (V : Type w) [SetTheory V]
@@ -127,77 +127,93 @@
    115      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
    116    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
 
-== ConLeche/MainTheorem.lean#L88-L94
-    88  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
-    89      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-    90      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
-    91        "--search-path=" ++ D, "--", c, s]) fs 0) :
-    92      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
-    93        ∃ model, IsModel V model (Olean.closureConstants
-    94          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
+== ConLeche/MainTheorem.lean#L93-L102
+    93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
+    94      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+    95      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
+    96        "--search-path=" ++ D, "--", c, s]) fs 0) :
+    97      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+    98        (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+    99          #[C] m → ∃ d, Olean.ViewOf
+   100            (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
+   101        ∃ model, IsModel V model (Olean.closureConstants
+   102          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
 
-== ConLeche/MainTheorem.lean#L109-L120
-   109  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   110      (hr : Olean.parseModName root = some r)
-   111      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
-   112        fs 0)
-   113      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
-   114        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
-   115          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
-   116      ∃ model : Name → (Name → List Nat → V),
-   117        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   118          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   119        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   120          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L119-L135
+   119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   120      (hr : Olean.parseModName root = some r)
+   121      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
+   122        fs 0)
+   123      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
+   124        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
+   125          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+   126      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   127        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   128      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   129        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   130        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   131      ∃ model : Name → (Name → List Nat → V),
+   132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L126-L134
-   126  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   127      (hr : Olean.parseModName root = some r)
-   128      (h : ModelIO.CanGive
-   129        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
-   130      ∃ model : Name → (Name → List Nat → V),
-   131        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   132          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   133        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   134          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L141-L154
+   141  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   142      (hr : Olean.parseModName root = some r)
+   143      (h : ModelIO.CanGive
+   144        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+   145      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   146        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   147      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   148        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   149        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   150      ∃ model : Name → (Name → List Nat → V),
+   151        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   152          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   153        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   154          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L143-L160
-   143  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
-   144      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   145      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   146        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   147      (hwork : ∀ m, Olean.HdrClosure
-   148          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
-   149          [C, S] m → m ≠ C →
-   150        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   151          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   152            root']) fs 0)
-   153      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   154        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
-   155      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
-   156      ∀ fs', FS.AgreeUnder sp fs fs' →
-   157        ∃ model : Name → (Name → List Nat → V),
-   158          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
-   159          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
-   160            model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L163-L183
+   163  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+   164      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   167      (hwork : ∀ m, Olean.HdrClosure
+   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   169          [C, S] m → m ≠ C →
+   170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   172            root']) fs 0)
+   173      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   174        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
+   175      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
+   176      ∀ fs', FS.AgreeUnder sp fs fs' →
+   177        (∀ m, Olean.InClosure sp fs' #[C] m → ∃ d, Olean.ViewOf sp fs' m d) ∧
+   178        (∀ m m' p, Olean.InClosure sp fs' #[C] m → Olean.Loads sp fs' m m' p →
+   179          ∃ d, Olean.PartOf sp fs' m' p d) ∧
+   180        ∃ model : Name → (Name → List Nat → V),
+   181          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
+   182          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
+   183            model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L183-L198
-   183  theorem main_modular_compare_no_False (V : Type w) [SetTheory V] {T D c s : String}
-   184      {C S : Name} {fs : FS} {ci : ConstantInfo}
-   185      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   186      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   187        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   188      (hwork : ∀ m, Olean.HdrClosure
-   189          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
-   190          [C, S] m → m ≠ C →
-   191        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   192          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   193            root']) fs 0)
-   194      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   195        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   196      (hci : Olean.InModulePart (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D))
-   197        fs C .private ci)
-   198      (hty : ci.type = .const falseName []) : False :=
+== ConLeche/MainTheorem.lean#L209-L224
+   209  theorem main_modular_compare_no_False (V : Type w) [SetTheory V] {T D c s : String}
+   210      {C S : Name} {fs : FS} {ci : ConstantInfo}
+   211      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   212      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   213        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   214      (hwork : ∀ m, Olean.HdrClosure
+   215          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   216          [C, S] m → m ≠ C →
+   217        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   218          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   219            root']) fs 0)
+   220      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   221        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   222      (hci : Olean.InModulePart (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D))
+   223        fs C .private ci)
+   224      (hty : ci.type = .const falseName []) : False :=
 
 == ConLeche/Model/Modular/IsModel.lean#L65-L71
     65  theorem modular_isModel (V : Type w) [SetTheory V]
@@ -215,33 +231,33 @@
    129  
    130  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
 
-== ConLeche/Frontend/CheckerIO.lean#L141
-   141  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
+== ConLeche/Frontend/CheckerIO.lean#L163
+   163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
 
-== ConLeche/Frontend/CheckerIO.lean#L310
-   310  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
+== ConLeche/Frontend/CheckerIO.lean#L356
+   356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
-== ConLeche/Verify/Driver/Main.lean#L323-L327
-   323  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
-   324      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
-   325      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   326        parseChunks [b] = .ok r ∧
-   327        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Verify/Driver/Main.lean#L328-L332
+   328  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
+   329      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
+   330      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   331        parseChunks [b] = .ok r ∧
+   332        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
 
-== ConLeche/Driver/CheckMain.lean#L416-L421
-   416  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
-   417      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
-   418      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
-   419      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   420        Frontend.parseChunks [b] = .ok r ∧
-   421        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Driver/CheckMain.lean#L423-L428
+   423  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
+   424      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
+   425      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+   426      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   427        Frontend.parseChunks [b] = .ok r ∧
+   428        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
 
-== ConLeche/Verify/Cached/StreamIndex.lean#L527-L531
-   527  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
-   528      (hds : sideRecords justify ds = ds)
-   529      (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
-   530        (buildIndex ds).freeze k ds[k] = .ok ()) :
-   531      checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
+== ConLeche/Verify/Cached/StreamIndex.lean#L529-L533
+   529  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
+   530      (hds : sideRecords justify ds = ds)
+   531      (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
+   532        (buildIndex ds).freeze k ds[k] = .ok ()) :
+   533      checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
 
 == ConLeche/Cached/Decls.lean#L61-L62
     61  inductive DeclsRun (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution) :
@@ -263,42 +279,45 @@
      2  # tests/layering.sh — THE LAYERING GATE (task #161, S1; re-cut at the
      3  # SetR removal, 2026-09-05).
 
-== ConLeche/Frontend/Olean/Records.lean#L168-L169
-   168  def readValue {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)
-   169      (c : ValueCache) (code : Nat) : μ (ValueCache × Except CheckError Expr) := do
+== ConLeche/Frontend/Olean/Records.lean#L172-L173
+   172  def readValue {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)
+   173      (c : ValueCache) (code : Nat) : μ (ValueCache × Except CheckError Expr) := do
 
 == ConLeche/Kernel/Env.lean#L55
     55  inductive CheckMode where
 
-== ConLeche/Kernel/Core.lean#L1157
-  1157  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1211
+  1211  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Kernel/Core.lean#L1866-L1884
-  1866  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
-  1867    fun depth a b => do
-  1868      if a == b then pure true else
-  1869      match ctorTargetFor env eager a b with
-  1870      | some c =>
-  1871        let w ← r.whnf depth a
-  1872        match ctorHeadAgainst env c w with
-  1873        | some true => defeqLazy mode eager r env depth w b
-  1874        | some false => pure false
-  1875        | none => defeqLazy mode eager r env depth a b
-  1876      | none =>
-  1877      match ctorTargetFor env eager b a with
-  1878      | some c =>
-  1879        let w ← r.whnf depth b
-  1880        match ctorHeadAgainst env c w with
-  1881        | some true => defeqLazy mode eager r env depth a w
-  1882        | some false => pure false
-  1883        | none => defeqLazy mode eager r env depth a b
-  1884      | none => defeqLazy mode eager r env depth a b
+== ConLeche/Kernel/Core.lean#L1920-L1938
+  1920  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
+  1921    fun depth a b => do
+  1922      if a == b then pure true else
+  1923      match ctorTargetFor env eager a b with
+  1924      | some c =>
+  1925        let w ← r.whnf depth a
+  1926        match ctorHeadAgainst env c w with
+  1927        | some true => defeqLazy mode eager r env depth w b
+  1928        | some false => pure false
+  1929        | none => defeqLazy mode eager r env depth a b
+  1930      | none =>
+  1931      match ctorTargetFor env eager b a with
+  1932      | some c =>
+  1933        let w ← r.whnf depth b
+  1934        match ctorHeadAgainst env c w with
+  1935        | some true => defeqLazy mode eager r env depth a w
+  1936        | some false => pure false
+  1937        | none => defeqLazy mode eager r env depth a b
+  1938      | none => defeqLazy mode eager r env depth a b
 
-== ConLeche/Kernel/Core.lean#L1341
-  1341  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1006
+  1006  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 
-== ConLeche/Verify/Cached/BridgeC.lean#L289
-   289  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
+== ConLeche/Kernel/Core.lean#L1395
+  1395  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+
+== ConLeche/Verify/Cached/BridgeC.lean#L293
+   293  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
 
 == ConLeche/IsModel.lean#L129-L130
    129  /-- **The set a term denotes**: see the module docstring. -/
@@ -430,7 +449,7 @@
     78    cases T with
     79    | forallE ty body => exact ⟨ty, body, rfl⟩
 
-== ConLeche/Rules/Rel.lean#L18-L45
+== ConLeche/Rules/Rel.lean#L18-L47
     18    rule, literal acceleration, δ, the two literal expansions, and the
     19    congruences the bodies recurse through (`appFn`, `projArg`).  `refl`
     20    and `trans` are constructors: a reduction is a denotation identity,
@@ -448,17 +467,19 @@
     32    at the innermost level only (`inner`/`outer`).
     33  * `DefEqExpand env d a b T` — two sides of one type compared after
     34    their η-expansion along the type's binders (task #515).
-    35  * `UnitLike env d T`, `UnitFields env d tele n` — official's
-    36    `is_unit_like` (task #515): a ∀ with a unit-like codomain, or an η
-    37    family whose fields (possibly none) are propositions or unit-like.
-    38  * `Infer env g d e t` — type inference at a grade `g` (`Grade.full` for
-    39    the front door, `Grade.io` for the infer-only lane).  The grade
-    40    propagates to the recursive premises as `CoreFns.ioView` does.  The
-    41    io grade is Lean's `infer_only` (task #346; the fragment's `InferIO`,
-    42    `whitepaper/Fragment/IOGrade.lean`): the application rule runs no
-    43    argument certificate, the λ rule no domain-sort check, the `let` rule
-    44    no check of the value (the `g = .full →` premises).  Its claim is the
-    45    hereditary `IORel`, keyed on the type's syntax, not membership.
+    35  * `RecEtaTele env d f T e` — a side η-expanded along its type and
+    36    reduced, abstracted back to a λ (task #632).
+    37  * `UnitLike env d T`, `UnitFields env d tele n` — official's
+    38    `is_unit_like` (task #515): a ∀ with a unit-like codomain, or an η
+    39    family whose fields (possibly none) are propositions or unit-like.
+    40  * `Infer env g d e t` — type inference at a grade `g` (`Grade.full` for
+    41    the front door, `Grade.io` for the infer-only lane).  The grade
+    42    propagates to the recursive premises as `CoreFns.ioView` does.  The
+    43    io grade is Lean's `infer_only` (task #346; the fragment's `InferIO`,
+    44    `whitepaper/Fragment/IOGrade.lean`): the application rule runs no
+    45    argument certificate, the λ rule no domain-sort check, the `let` rule
+    46    no check of the value (the `g = .full →` premises).  Its claim is the
+    47    hereditary `IORel`, keyed on the type's syntax, not membership.
 
 == ConLeche/Verify/Rules/Bridge.lean#L32-L37
     32  theorem bridgeAt (env : Env) (eager : Bool) :
@@ -468,9 +489,9 @@
     36            InferBridge env (inferTypeCore .verified eager env) ∧
     37              InferIOBridge env (inferTypeIO .verified eager env) := by
 
-== ConLeche/Model/Rules/Sound.lean#L42-L43
-    42  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
-    43      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
+== ConLeche/Model/Rules/Sound.lean#L43-L44
+    43  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
+    44      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
 == ConLeche/Model/Rules/Recompose.lean#L29-L33
     29  /-- **The soundness at one environment — the five claims**, recomposed from the bridge and the
@@ -479,11 +500,11 @@
     32      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
     33        InferClaim env m.M φ ∧ InferClaimIO env m.M φ := by
 
-== ConLeche/Kernel/Inductives/BlockTail.lean#L158
-   158  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
+== ConLeche/Kernel/Inductives/BlockTail.lean#L166
+   166  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
 
-== ConLeche/Kernel/Inductives/BlockInstall.lean#L283
-   283  def checkBlockPositivity (ops : CheckerOps m) (env₁ : Env) (find? : Name → Option ConstantInfo)
+== ConLeche/Kernel/Inductives/BlockInstall.lean#L284
+   284  def checkBlockPositivity (ops : CheckerOps m) (env₁ : Env) (find? : Name → Option ConstantInfo)
 
 == ConLeche/Kernel/Inductives/GenRec.lean#L552
    552  def genRecCheck (ops : CheckerOps m) (fe : FEnv) (p : BlockShape) (nestedBit : Bool)
@@ -497,6 +518,15 @@
 == ConLeche/Kernel/Inductives/Positivity.lean#L99
     99  def familyTelescope (ops : CheckerOps m) (env : Env) (cv : ConstantVal) (caps : IndCaps) : m Expr :=
 
+== ConLeche/Kernel/Inductives/StreamRecs.lean#L263
+   263  def blockFlagsCheck (p : BlockShape) (isRec : Bool) (Ms : List TargetMajor)
+
+== ConLeche/Kernel/Inductives/Positivity.lean#L794
+   794  def nestFrameSorts (ops : CheckerOps m) (env : Env) (sort : Level) (hi : Nat) :
+
+== ConLeche/Kernel/Inductives/BlockShape.lean#L155
+   155  def BlockShape.derivedFlags (p : BlockShape) (i : Nat) : IndFlags :=
+
 == ConLeche/Kernel/Basis.lean#L144-L151
    144  def basisNamesOk : Declaration → Bool
    145    | .indDecl block _ =>
@@ -507,19 +537,20 @@
    150    | .quotDecl _ _ => true
    151    | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. => !reservedBasisNames.contains cv.name
 
-== ConLeche/Kernel/Basis.lean#L175-L178
-   175  def quotPinHit (k : QuotKind) (cv : ConstantVal) : Bool :=
-   176    Name.nodup cv.levelParams &&
-   177      cv.levelParams.length == (quotPin k).toConstantVal.levelParams.length &&
-   178      cv.beqP ((quotPin k).toConstantVal.atLps cv.levelParams)
+== ConLeche/Kernel/Basis.lean#L205-L206
+   205  def quotPinHit (k : QuotKind) (cv : ConstantVal) : Bool :=
+   206    quotPinHitAt (quotPinOf (quotLifted k cv) k) cv
 
-== ConLeche/Kernel/Basis.lean#L209-L214
-   209  def andPinOk : Declaration → Bool
-   210    | .indDecl block nP =>
-   211      !(block.any fun c => andPinNames.contains c.name) ||
-   212        (nP == 2 && canonEqList block andPin)
-   213    | .axiomDecl cv | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv ..
-   214    | .quotDecl _ cv => !andPinNames.contains cv.name
+== ConLeche/Kernel/Basis.lean#L231
+   231  def quotFormOk (find? : Name → Option ConstantInfo) (k : QuotKind) (cv : ConstantVal) : Bool :=
+
+== ConLeche/Kernel/Basis.lean#L251-L256
+   251  def andPinOk : Declaration → Bool
+   252    | .indDecl block nP =>
+   253      !(block.any fun c => andPinNames.contains c.name) ||
+   254        (nP == 2 && canonEqList block andPin)
+   255    | .axiomDecl cv | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv ..
+   256    | .quotDecl _ cv => !andPinNames.contains cv.name
 
 == ConLeche/SetModel/Access.lean#L243
    243  theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ)
@@ -531,15 +562,15 @@
     39  predicate "the graph's fibre is a singleton".  Existence needs the
     40  step's typing (`hst`); uniqueness needs ONE sort-dependent fact,
 
-== ConLeche/Model/Inductives/BlockStep.lean#L338-L345
-   338  theorem blockInstall (hgen : GenOpen V) :
-   339      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
-   340      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
-   341      OffBase env m.M → LfpCover m [] → NatFacts env →
-   342      ConLeche.readBlock nPd block = .ok p₀ →
-   343      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-   344      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
-   345      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
+== ConLeche/Model/Inductives/BlockStep.lean#L342-L349
+   342  theorem blockInstall (hgen : GenOpen V) :
+   343      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+   344      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
+   345      OffBase env m.M → LfpCover m [] → NatFacts env →
+   346      ConLeche.readBlock nPd block = .ok p₀ →
+   347      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
+   348      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
+   349      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == ConLeche/Kernel/CoreDefs.lean#L458-L466
    458  /-- The certified structural-`Nat` operations.  Six of them
@@ -616,15 +647,15 @@
    675       | none => false)
    676    else e == .const natName []
 
-== ConLeche/Frontend/Prepare.lean#L168-L175
-   168  the prelude's declarations first (the stream's own copies where it has
-   169  them), the rest of the stream after them, every pinned `Nat`
-   170  operation's stream-certified ground ahead of it.  Total, pure, and the
-   171  fold's input — an array in and an array out, the shape the parse
-   172  returns and the fold consumes. -/
-   173  def preparePrelude (pre : PreludeIx) (ds : Array Declaration) : Array Declaration :=
-   174    (prepareD pre ds).decls
-   175  
+== ConLeche/Frontend/Prepare.lean#L167-L174
+   167  the prelude's declarations first (the stream's own copies where it has
+   168  them), the rest of the stream after them, every pinned `Nat`
+   169  operation's stream-certified ground ahead of it.  Total, pure, and the
+   170  fold's input — an array in and an array out, the shape the parse
+   171  returns and the fold consumes. -/
+   172  def preparePrelude (pre : PreludeIx) (ds : Array Declaration) : Array Declaration :=
+   173    (prepareD pre ds).decls
+   174  
 
 == ConLeche/Verify/Frontend/Prepare.lean#L171-L176
    171  /-- **THE SPEC** (maintainer, task #293): *"it is a permutation of the
@@ -634,21 +665,21 @@
    175      ∃ extra : List Declaration, (∀ d ∈ extra, d ∈ pre.decls.toList) ∧
    176        (preparePrelude pre ds).toList.Perm (ds.toList ++ extra) := by
 
-== ConLeche/Cached/StateC.lean#L227-L240
-   227  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
-   228  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
-   229  bytes, and `0 <<< b = 0`. -/
-   230  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
-   231    match op with
-   232    | .pow =>
-   233      if b > natCountMax then some (natCountTooBig "Nat.pow")
-   234      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
-   235        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
-   236          exceed the maximum numeral size; raise it with --max-nat-size")
-   237      else none
-   238    | .shiftLeft =>
-   239      if a = 0 then none
-   240      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
+== ConLeche/Cached/StateC.lean#L239-L252
+   239  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
+   240  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
+   241  bytes, and `0 <<< b = 0`. -/
+   242  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
+   243    match op with
+   244    | .pow =>
+   245      if b > natCountMax then some (natCountTooBig "Nat.pow")
+   246      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
+   247        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
+   248          exceed the maximum numeral size; raise it with --max-nat-size")
+   249      else none
+   250    | .shiftLeft =>
+   251      if a = 0 then none
+   252      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:
@@ -767,74 +798,74 @@
     37  record installs nothing and any use of it declines
     38  (`sorryAxName`, `ConLeche/Kernel/Basis/Names.lean`).
 
-== ConLeche/Kernel/Env.lean#L464-L467
-   464  structure Env where
-   465    consts : List ConstantInfo
-   466    tables : List ProjTable
-   467    deriving Repr, Inhabited
+== ConLeche/Kernel/Env.lean#L477-L480
+   477  structure Env where
+   478    consts : List ConstantInfo
+   479    tables : List ProjTable
+   480    deriving Repr, Inhabited
 
-== ConLeche/Kernel/Env.lean#L193-L228
-   193  structure IndCaps where
-   194    /-- Official's `is_non_rec_structure`: one constructor, no index, a block that
-   195    is not recursive.  A proposition may have it: a proof is the point, and the
-   196    η laws speak of what is not. -/
-   197    eta : Bool := false
-   198    /-- **The block's members** (official's `all`): the formers installed
-   199    together with this one, in block
-   200    order, itself included.  Read by nested positivity alone — a container
-   201    frame's restart (`nestFrame`) abstracts only group-mates listed here,
-   202    so an accepted frame's holes are members of ONE recorded block (a pinned
-   203    basis type records `[T]`, as official does; `Quot` alone keeps `[]`). -/
-   204    all : List Name := []
-   205    /-- **The family's parameter count** (official's `inductive_val.nparams`):
-   206    the block's declared parameter count, recorded at every install
-   207    (uniform: `BlockShape.nP`; basis: the pin's).  Read by nested positivity
-   208    alone, and only for a
-   209    container WITHOUT constructors (`nestContainer`), whose parameter count
-   210    no constructor record carries. -/
-   211    nparams : Nat := 0
-   212    /-- **The family's index count** (official's `inductive_val.nindices`), read
-   213    off the block's recursor record: how many binders past the parameters the
-   214    reading of the family's sort walks (`formerSortLoop`). -/
-   215    nIdx : Nat := 0
-   216    /-- **The family's constructors, in declaration order** (official's
-   217    `inductive_val.cnstrs`): recorded at its check (uniform: the member's
-   218    constructors; basis: the pin's).  Read by nested positivity alone
-   219    (`nestContainer`): a container's constructors are looked up by name,
-   220    never by a scan of the environment.  `Quot` records none (it is no
-   221    container). -/
-   222    ctors : List Name := []
-   223    /-- **The family's sort is never zero** (official's `is_never_zero` at
-   224    every level instantiation): the former's stored type ends in a sort
-   225    whose zero-ness datum is unsatisfiable (`formerZ`), read off it at its
-   226    check (`blockCapsAt`).  `false` claims nothing.  The ι step's case split
-   227    reads it in place of the walk to the family's sort. -/
-   228    neverZero : Bool := false
+== ConLeche/Kernel/Env.lean#L203-L238
+   203  structure IndCaps where
+   204    /-- Official's `is_non_rec_structure`: one constructor, no index, a block that
+   205    is not recursive.  A proposition may have it: a proof is the point, and the
+   206    η laws speak of what is not. -/
+   207    eta : Bool := false
+   208    /-- **The block's members** (official's `all`): the formers installed
+   209    together with this one, in block
+   210    order, itself included.  Read by nested positivity alone — a container
+   211    frame's restart (`nestFrame`) abstracts only group-mates listed here,
+   212    so an accepted frame's holes are members of ONE recorded block (a pinned
+   213    basis type records `[T]`, as official does; `Quot` alone keeps `[]`). -/
+   214    all : List Name := []
+   215    /-- **The family's parameter count** (official's `inductive_val.nparams`):
+   216    the block's declared parameter count, recorded at every install
+   217    (uniform: `BlockShape.nP`; basis: the pin's).  Read by nested positivity
+   218    alone, and only for a
+   219    container WITHOUT constructors (`nestContainer`), whose parameter count
+   220    no constructor record carries. -/
+   221    nparams : Nat := 0
+   222    /-- **The family's index count** (official's `inductive_val.nindices`), read
+   223    off the block's recursor record: how many binders past the parameters the
+   224    reading of the family's sort walks (`formerSortLoop`). -/
+   225    nIdx : Nat := 0
+   226    /-- **The family's constructors, in declaration order** (official's
+   227    `inductive_val.cnstrs`): recorded at its check (uniform: the member's
+   228    constructors; basis: the pin's).  Read by nested positivity alone
+   229    (`nestContainer`): a container's constructors are looked up by name,
+   230    never by a scan of the environment.  `Quot` records none (it is no
+   231    container). -/
+   232    ctors : List Name := []
+   233    /-- **The family's sort is never zero** (official's `is_never_zero` at
+   234    every level instantiation): the former's stored type ends in a sort
+   235    whose zero-ness datum is unsatisfiable (`formerZ`), read off it at its
+   236    check (`blockCapsAt`).  `false` claims nothing.  The ι step's case split
+   237    reads it in place of the walk to the family's sort. -/
+   238    neverZero : Bool := false
 
-== ConLeche/Kernel/Env.lean#L291-L313
-   291  inductive ConstantInfo where
-   292    | axiomInfo (val : ConstantVal)
-   293    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
-   294    | thmInfo (val : ConstantVal)
-   295    /-- An inductive type former (whnf-stuck) with its capabilities. -/
-   296    | indInfo (val : ConstantVal) (caps : IndCaps)
-   297    /-- A constructor (whnf-stuck; the iota target), with its family's name
-   298    (official's `ConstructorVal.induct`): the head constant of its declared
-   299    type's result, which its install reads off the member it is checked
-   300    against (an environment invariant, `CtorWF`).  The readers that need the
-   301    family (the ι case split, the rescues, η) look it up by this name instead
-   302    of walking the type. -/
-   303    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
-   304    /-- A recursor with its iota rules and the record's K flag (official's
-   305    `recursor_val::is_k`, read off the stream's record; the block's job
-   306    checks it).  Only the two sums the
-   307    firing path reads are stored: `majorIdx` (= numParams + numMotives +
-   308    numMinors + numIndices, the major premise's argument position) and
-   309    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
-   310    argument prefix a rule's rhs is applied to).  The individual counts
-   311    are consumed at its check only and are not stored. -/
-   312    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
-   313        (isK : Bool) (rules : List RecRule)
+== ConLeche/Kernel/Env.lean#L304-L326
+   304  inductive ConstantInfo where
+   305    | axiomInfo (val : ConstantVal)
+   306    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
+   307    | thmInfo (val : ConstantVal)
+   308    /-- An inductive type former (whnf-stuck) with its capabilities. -/
+   309    | indInfo (val : ConstantVal) (caps : IndCaps)
+   310    /-- A constructor (whnf-stuck; the iota target), with its family's name
+   311    (official's `ConstructorVal.induct`): the head constant of its declared
+   312    type's result, which its install reads off the member it is checked
+   313    against (an environment invariant, `CtorWF`).  The readers that need the
+   314    family (the ι case split, the rescues, η) look it up by this name instead
+   315    of walking the type. -/
+   316    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
+   317    /-- A recursor with its iota rules and the record's K flag (official's
+   318    `recursor_val::is_k`, read off the stream's record; the block's job
+   319    checks it).  Only the two sums the
+   320    firing path reads are stored: `majorIdx` (= numParams + numMotives +
+   321    numMinors + numIndices, the major premise's argument position) and
+   322    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
+   323    argument prefix a rule's rhs is applied to).  The individual counts
+   324    are consumed at its check only and are not stored. -/
+   325    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
+   326        (isK : Bool) (rules : List RecRule)
 
 == ConLeche/Kernel/Env.lean#L134-L140
    134  structure RecRule where
@@ -866,19 +897,19 @@
     49        | _ => .plain
     50      | _ => .plain
 
-== ConLeche/Kernel/Env.lean#L255-L266
-   255  structure ProjTable where
-   256    structName : Name
-   257    /-- the parent type former's level parameters -/
-   258    levelParams : List Name
-   259    /-- the parent's parameter count -/
-   260    numParams : Nat
-   261    /-- the single constructor (the structural rule's head) -/
-   262    ctor : Name
-   263    /-- its field count -/
-   264    numFields : Nat
-   265    /-- per field, the projection's result-type body (see above) -/
-   266    bodies : Array Expr
+== ConLeche/Kernel/Env.lean#L268-L279
+   268  structure ProjTable where
+   269    structName : Name
+   270    /-- the parent type former's level parameters -/
+   271    levelParams : List Name
+   272    /-- the parent's parameter count -/
+   273    numParams : Nat
+   274    /-- the single constructor (the structural rule's head) -/
+   275    ctor : Name
+   276    /-- its field count -/
+   277    numFields : Nat
+   278    /-- per field, the projection's result-type body (see above) -/
+   279    bodies : Array Expr
 
 == ConLeche/Kernel/Install.lean#L60-L69
     60  its constructor's type (`structProjBodies`).  `none` where a structure-like member's constructor
@@ -892,18 +923,18 @@
     68        (structProjBodies ms.declared.name p.nP c.2 c.1.type).bind fun bodies =>
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
 
-== ConLeche/Kernel/Core.lean#L1205-L1215
-  1205  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
-  1206      (us : List Level) : CheckM Unit :=
-  1207    match env.find? entry.structName with
-  1208    | some (.indInfo cvT caps) => do
-  1209      match ← projGuardSort wh cvT caps us with
-  1210      | none => pure ()
-  1211      | some guardSort =>
-  1212        match projGuardRows env.find? entry us with
-  1213        | some rows => checkGuardRows inf wh guardSort rows
-  1214        | none => throw (.invalid "projection from a propositional structure must be a proposition")
-  1215    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
+== ConLeche/Kernel/Core.lean#L1259-L1269
+  1259  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+  1260      (us : List Level) : CheckM Unit :=
+  1261    match env.find? entry.structName with
+  1262    | some (.indInfo cvT caps) => do
+  1263      match ← projGuardSort wh cvT caps us with
+  1264      | none => pure ()
+  1265      | some guardSort =>
+  1266        match projGuardRows env.find? entry us with
+  1267        | some rows => checkGuardRows inf wh guardSort rows
+  1268        | none => throw (.invalid "projection from a propositional structure must be a proposition")
+  1269    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
 
 == ConLeche/Kernel/FEnv.lean#L193-L218
    193  structure FEnv where
@@ -951,9 +982,9 @@
 
 >>> README.md
 
-== ConLeche/Cached/ParsedC.lean#L304-L305
-   304          else throw (.notImplemented
-   305            s!"unsupported Lean.trustCompiler shape ({cv.name})")
+== ConLeche/Cached/ParsedC.lean#L315-L316
+   315        else if cv.name = sorryAxName then
+   316          pure fe
 
 == ConLeche/Driver/Cli.lean#L142
    142    "  --compare           Check SOLUTION, then CHALLENGE with its axioms and",
@@ -968,15 +999,16 @@
 == ConLeche/Accepts.lean#L53
     53  def jsonWithTheoremFalse (chunks : List ByteArray) : Prop :=
 
-== ConLeche/MainTheorem.lean#L55-L57
-    55  theorem main_no_False (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    56      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
-    57      (hF : jsonWithTheoremFalse [b]) : False :=
+== ConLeche/MainTheorem.lean#L56-L58
+    56  theorem main_no_False (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
+    57      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
+    58      (hF : jsonWithTheoremFalse [b]) : False :=
 
-== ConLeche/MainTheorem.lean#L47-L49
-    47  theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    48      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
-    49      ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
+== ConLeche/MainTheorem.lean#L47-L50
+    47  theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
+    48      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) :
+    49      ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+    50        ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
 
 == ConLeche/IsModel.lean#L226-L227
    226  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
@@ -989,17 +1021,17 @@
 == ConLeche/Driver/Cli.lean#L324
    324  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
-== ConLeche/Frontend/CheckerIO.lean#L141
-   141  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
+== ConLeche/Frontend/CheckerIO.lean#L163
+   163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
 
-== ConLeche/Frontend/CheckerIO.lean#L168
-   168    parMapExcept : {α β ε : Type} → (jobs : Nat) → (α → m (Except ε β)) → List α →
+== ConLeche/Frontend/CheckerIO.lean#L190
+   190    parMapExcept : {α β ε : Type} → (jobs : Nat) → (α → m (Except ε β)) → List α →
 
-== ConLeche/Frontend/CheckerIO.lean#L184
-   184    liftIO : {α : Type} → IO α → m α
+== ConLeche/Frontend/CheckerIO.lean#L206
+   206    liftIO : {α : Type} → IO α → m α
 
-== ConLeche/Frontend/CheckerIO.lean#L310
-   310  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
+== ConLeche/Frontend/CheckerIO.lean#L356
+   356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
 == ConLeche/Driver/Run.lean#L85
     85  def checkDeclsIO (mode : ConLeche.CheckMode) (maxNatSize : Nat) (err : IO.FS.Stream) (pace : Pace) (t0 tIndex tParse jobs : Nat)
@@ -1075,45 +1107,51 @@
 == ConLeche/Driver/Cli.lean#L153
    153    "  --constant=NAME     Check only NAME and what it mentions; repeatable",
 
-== ConLeche/Frontend/Olean/View.lean#L81
-    81  noncomputable def decodeModuleSpec (f : ModFiles) (level : OLeanLevel) : Option ModDecoded := do
+== ConLeche/Frontend/Olean/View.lean#L82
+    82  noncomputable def decodeModuleSpec (f : ModFiles) (level : OLeanLevel) : Option ModDecoded := do
 
 == ConLeche/OleanInput.lean#L83-L85
     83  def InModulePart (sp : Roots) (fs : FS) (m : Name) (p : OLeanLevel) (c : ConstantInfo) : Prop :=
     84    ∃ f d e, ModelIO.CanGive (readFiles sp m p) fs (.ok f) ∧ decodeModuleSpec f p = some d ∧
     85      e ∈ d.constants ∧ c ∈ entryConstants e
 
-== ConLeche/MainTheorem.lean#L126-L134
-   126  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   127      (hr : Olean.parseModName root = some r)
-   128      (h : ModelIO.CanGive
-   129        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
-   130      ∃ model : Name → (Name → List Nat → V),
-   131        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   132          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   133        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   134          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L141-L154
+   141  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   142      (hr : Olean.parseModName root = some r)
+   143      (h : ModelIO.CanGive
+   144        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+   145      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   146        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   147      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   148        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   149        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   150      ∃ model : Name → (Name → List Nat → V),
+   151        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   152          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   153        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   154          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
 == ConLeche/OleanInput.lean#L97-L98
     97  def Sees (sp : Roots) (fs : FS) (m n m' : Name) : Prop :=
     98    ∃ p c, Loads sp fs m m' p ∧ InModulePart sp fs m' p c ∧ c.name = n
 
-== ConLeche/Frontend/Olean/Snapshot.lean#L52-L66
-    52  inductive LoadsAt (sp : Roots) (fs : FS) (g : Bool) (imps0 : Array ImportRec) : Name → Bool → Prop
-    53    | root {i : ImportRec} : i ∈ imps0 → LoadsAt sp fs g imps0 i.module (g || i.importAll)
-    54    | step {a : Name} {all : Bool} {d : ModDecoded} {i : ImportRec} :
-    55        LoadsAt sp fs g imps0 a all → ViewOf sp fs a d → i ∈ d.imports →
-    56        (i.isExported || all) = true → LoadsAt sp fs g imps0 i.module (g || all && i.importAll)
-    57  
-    58  /-- **Module `m`'s header loads part `p` of `m'`**: the private part where some path loads it
-    59  whole, else the exported part (`LoadsAt`, from `m`'s private view's header). -/
-    60  def Loads (sp : Roots) (fs : FS) (m m' : Name) (p : OLeanLevel) : Prop :=
-    61    ∃ d, ViewOf sp fs m d ∧
-    62      match p with
-    63      | .private => LoadsAt sp fs (!d.isModule) d.imports m' true
-    64      | .exported => LoadsAt sp fs (!d.isModule) d.imports m' false ∧
-    65          ¬ LoadsAt sp fs (!d.isModule) d.imports m' true
-    66      | .server => False
+== ConLeche/Frontend/Olean/Snapshot.lean#L59-L74
+    59  inductive LoadsAt (sp : Roots) (fs : FS) (g : Bool) (imps0 : Array ImportRec) : Name → Bool → Prop
+    60    | root {i : ImportRec} : i ∈ imps0 → LoadsAt sp fs g imps0 i.module (g || i.importAll)
+    61    | step {a : Name} {all : Bool} {d : ModDecoded} {i : ImportRec} :
+    62        LoadsAt sp fs g imps0 a all → PartOf sp fs a (if all then .private else .exported) d →
+    63        i ∈ d.imports → (i.isExported || all) = true →
+    64        LoadsAt sp fs g imps0 i.module (g || all && i.importAll)
+    65  
+    66  /-- **Module `m`'s header loads part `p` of `m'`**: the private part where some path loads it
+    67  whole, else the exported part (`LoadsAt`, from `m`'s private view's header). -/
+    68  def Loads (sp : Roots) (fs : FS) (m m' : Name) (p : OLeanLevel) : Prop :=
+    69    ∃ d, ViewOf sp fs m d ∧
+    70      match p with
+    71      | .private => LoadsAt sp fs (!d.isModule) d.imports m' true
+    72      | .exported => LoadsAt sp fs (!d.isModule) d.imports m' false ∧
+    73          ¬ LoadsAt sp fs (!d.isModule) d.imports m' true
+    74      | .server => False
 
 == ConLeche/Driver/Cli.lean#L156
    156    "  --modular           Check each module of the closure on its own",
@@ -1124,19 +1162,24 @@
 == ConLeche/Driver/Cli.lean#L157
    157    "  --schedule          Check each module in its own --module process",
 
-== ConLeche/MainTheorem.lean#L109-L120
-   109  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   110      (hr : Olean.parseModName root = some r)
-   111      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
-   112        fs 0)
-   113      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
-   114        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
-   115          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
-   116      ∃ model : Name → (Name → List Nat → V),
-   117        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   118          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   119        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   120          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L119-L135
+   119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   120      (hr : Olean.parseModName root = some r)
+   121      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
+   122        fs 0)
+   123      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
+   124        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
+   125          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+   126      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   127        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   128      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   129        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   130        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   131      ∃ model : Name → (Name → List Nat → V),
+   132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
 == ConLeche/Driver/Cli.lean#L164
    164    "  --schedule-commands       Print the worker commands instead of running them",
@@ -1147,36 +1190,39 @@
 == ConLeche/Cached/Justify.lean#L187
    187  def justifyWhy (J : Solution) (fe : FEnv) (cv : ConstantVal) : Option String :=
 
-== ConLeche/MainTheorem.lean#L63-L66
-    63  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
-    64      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
-    65      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
-    66        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
+== ConLeche/MainTheorem.lean#L64-L67
+    64  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
+    65      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
+    66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
+    67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
 == ConLeche/Driver/Cli.lean#L151
    151    "  --trusted-search-path=DIRS",
 
-== ConLeche/MainTheorem.lean#L88-L94
-    88  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
-    89      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-    90      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
-    91        "--search-path=" ++ D, "--", c, s]) fs 0) :
-    92      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
-    93        ∃ model, IsModel V model (Olean.closureConstants
-    94          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
+== ConLeche/MainTheorem.lean#L93-L102
+    93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
+    94      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+    95      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
+    96        "--search-path=" ++ D, "--", c, s]) fs 0) :
+    97      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+    98        (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+    99          #[C] m → ∃ d, Olean.ViewOf
+   100            (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
+   101        ∃ model, IsModel V model (Olean.closureConstants
+   102          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
 
-== ConLeche/MainTheorem.lean#L143-L155
-   143  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
-   144      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   145      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   146        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   147      (hwork : ∀ m, Olean.HdrClosure
-   148          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
-   149          [C, S] m → m ≠ C →
-   150        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   151          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   152            root']) fs 0)
-   153      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   154        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
-   155      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
+== ConLeche/MainTheorem.lean#L163-L175
+   163  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+   164      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   167      (hwork : ∀ m, Olean.HdrClosure
+   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   169          [C, S] m → m ≠ C →
+   170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   172            root']) fs 0)
+   173      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   174        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
+   175      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
 

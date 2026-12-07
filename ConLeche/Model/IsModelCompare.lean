@@ -5,6 +5,8 @@ import ConLeche.Model.IsModelJson
 import ConLeche.Verify.Driver.CompareJsonRun
 import ConLeche.Model.Solution
 import ConLeche.Verify.CompareInput
+import ConLeche.Verify.Frontend.Olean.Local
+import ConLeche.Verify.Driver.SeesMoves
 public import ConLeche.OleanInput
 public import ConLeche.Driver.Cli
 
@@ -18,8 +20,8 @@ a solution stream and ran the fold with its environment as the solution over the
 records, a run whose environment stores every constant of the closure of the challenge through
 `T` (`Driver.runArgs_compare_stored`).  The run carries a model
 (`Model.Solution.solution_envModel_run`), the bridge carries it to the closure's constants
-(`isModel_of_envModelS'`), and those are the same on every snapshot that agrees with the run's on
-the paths the reader forms under `T` (`closureConstants_local`).
+(`isModel_of_envModelS'`), and those are the same on every snapshot that agrees with the run's
+below the challenge's directories, the challenge's name a safe one (`closureConstants_local`).
 -/
 
 namespace ConLeche
@@ -37,12 +39,18 @@ theorem compare_isModel (V : Type w) [SetTheory V]
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0) :
     ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+      (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+        #[C] m → ∃ d, Olean.ViewOf (Driver.trustedOr (Driver.searchPathOf T)
+          (Driver.searchPathOf D)) fs' m d) ∧
       ∃ model, IsModel V model (Olean.closureConstants (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) := by
   intro fs' hag
   obtain ⟨_, _, h⟩ := h
-  obtain ⟨_, _, _, _, fe, hS, hrun, hst⟩ := Driver.runArgs_compare_stored hc hs h
+  obtain ⟨_, _, _, _, fe, hS, hrun, hst, hviews⟩ := Driver.runArgs_compare_stored hc hs h
   obtain ⟨m⟩ := Model.Solution.solution_envModel_run (V := V) hS hrun
-  rw [← closureConstants_local hag]
+  have hsafe : ∀ r ∈ #[C], Olean.safeModName r = true := by
+    simpa using Olean.parseModName_safe hc
+  refine ⟨Driver.Compose.views_of_agree hag hsafe hviews, ?_⟩
+  rw [← closureConstants_local hag hsafe]
   exact isModel_of_envModelS' m hst
 
 /-- **An accepted JSON comparison's challenge has a model.** -/

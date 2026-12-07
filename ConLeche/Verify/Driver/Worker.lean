@@ -11,6 +11,7 @@ import ConLeche.Verify.Driver.Reach
 public import ConLeche.Verify.Driver.Loads
 import ConLeche.Verify.Frontend.Olean.Reads
 import ConLeche.Verify.Frontend.Olean.Equiv
+import ConLeche.Verify.Frontend.Olean.View
 import ConLeche.Verify.Frontend.Olean.Group
 import ConLeche.Verify.Frontend.Olean.Emit
 import ConLeche.Verify.Frontend.Prepare
@@ -28,7 +29,8 @@ establishes on a snapshot, for the module `m`:
   (`reach`); the context's names distinct; the own records checked in the hoist's order;
 * `checkModuleG_accept` — **the own records checked from the context** (`WorkerRan`): a `DeclsRun`
   of the own records, the theorems' values in place (`fillOf`), from `mkFEnv (streamEnv ctx)` at
-  position `ctx.length`, ending at the own environment (`checkDecls_of_jobs_from`);
+  position `ctx.length`, ending at the own environment (`checkDecls_of_jobs_from`), and every
+  theorem's value of the home read (`HomeValues`);
 * `WorkerRan.accepted` — **the own records accepted from the context** (`WorkerAccepted`): at the
   mode `.verified` that run is a run of the pure fold (`PureRun`, `DeclsRun.pureRun`) from the
   context's environment to the own environment: the specification's `ImportOk.accepted`;
@@ -36,6 +38,8 @@ establishes on a snapshot, for the module `m`:
   context ending with it (`ImportOk.ordered`) and in the context, every name
   it reads stored there, the context `EnvWF`, its names distinct (`ImportOk.nodup`), and each name
   read from one record of one home (`Run.homeIn`, `ImportOk.one_src`);
+* `WorkerAccepted.parts` — **the home decodes**: its private part (the load, every theorem's value
+  read, `HomeValues`) and its exported part, by the specification (`PartOf`);
 * `worker_thm` — **the own records are the module's**: every theorem of `m`'s private view by the
   specification (`ViewOf`) is an own record, with its statement, and its value in place is the
   specification's (`ValueAt`).
@@ -110,7 +114,8 @@ structure WorkerFacts (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (m : Name
   /-- the home: its private part's files, the private view loaded off them (`LoadOf`: what the
   load gives, its constants' `uses` aside), its three parts checked against each other -/
   home : ∃ f, ModelIO.CanGive (readFiles sp m .private) fs (.ok f) ∧ LoadOf 0 m f w.home ∧
-    checkViews m f w.home = .ok w.expo
+    checkViews m f w.home = .ok w.expo ∧ (f.isModule = true → (parseView f .exported).isSome) ∧
+    importsAtStart f.exported = true
   /-- the header fixpoint, the name index, Lean's clash rule over every loaded name, freshness -/
   reads : ModelIO.CanGive (workerReads (.ofPath sp) m jobs x) fs (.ok w.reads)
   /-- the own records: the emission of the loaded constants -/
@@ -131,7 +136,8 @@ structure WorkerFacts (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (m : Name
 
 /-- **An accepted home read is a load and its views' check** (`LoadOf`, `loadAt_loadOf`). -/
 theorem homeOf_ok {m : Name} {f : ModFiles} {l : Loaded} {e : Array Expo}
-    (h : homeOf m f = .ok (l, e)) : LoadOf 0 m f l ∧ checkViews m f l = .ok e := by
+    (h : homeOf m f = .ok (l, e)) : LoadOf 0 m f l ∧ checkViews m f l = .ok e ∧
+      (f.isModule = true → (parseView f .exported).isSome) ∧ importsAtStart f.exported = true := by
   simp only [homeOf] at h
   cases hl : loadView 0 m f with
   | error e' => simp [hl] at h
@@ -140,13 +146,17 @@ theorem homeOf_ok {m : Name} {f : ModFiles} {l : Loaded} {e : Array Expo}
     cases hc : checkViews m f l' with
     | error e' => simp [hc] at h
     | ok expo =>
-      simp only [hc, Except.ok.injEq, Prod.mk.injEq] at h
+      simp only [hc] at h
+      by_cases hx : (f.isModule && (parseView f .exported).isNone) = true
+      · simp [hx] at h
+      simp only [hx, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       simp only [loadView] at hl
       split at hl
       · rename_i l'' hl''
         cases hl
-        exact ⟨loadAt_loadOf hl'', hc⟩
+        refine ⟨loadAt_loadOf hl'', hc, fun hm => ?_, loadAt_importsAtStart hl''⟩
+        simpa [hm, Option.isSome_iff_ne_none] using hx
       · cases hl
 
 /-- **`workerRead`'s accept** is `WorkerFacts`, whatever the heartbeat answered. -/
@@ -200,7 +210,8 @@ theorem workerRead_ok {rd : OleanReads ModelIO} {sp : Roots} {m : Name} {pace : 
   simp only [ModelIO.pure_iff, Except.ok.injEq] at h
   obtain ⟨h, -⟩ := h
   subst h
-  refine ⟨⟨f, hf, (homeOf_ok hh).1, (homeOf_ok hh).2⟩, (workerReads_within hrd m jobs x).canGive ⟨_, _, hy⟩, hds,
+  refine ⟨⟨f, hf, (homeOf_ok hh).1, (homeOf_ok hh).2.1, (homeOf_ok hh).2.2.1,
+    (homeOf_ok hh).2.2.2⟩, (workerReads_within hrd m jobs x).canGive ⟨_, _, hy⟩, hds,
     ⟨inferFlags, inferFlags_flagsOk, (reach_within hrd m _ _ _).canGive ⟨_, _, hz⟩⟩, (namesNodupGo_spec hn).1, rfl, ?_, hco⟩
   -- the values' region: the home's files' private region
   exact cacheOK_files (md := ⟨m, l.frontier⟩) rfl hf
@@ -220,6 +231,11 @@ theorem workerFacts_good {sp : Roots} {fs : FS} {m : Name} {jobs : Nat} {w : Wor
   obtain ⟨r, a, -, -, hreg, -, -, -, -, hgood, -⟩ := hl.1
   exact ⟨f, r, a, hf, hreg, hgood⟩
 
+/-- **Every theorem's value of a worker's home stands for a value on the snapshot**: the own
+jobs read those they check, the worker the others (`readOtherValues`, task #651). -/
+@[expose] def HomeValues (sp : Roots) (fs : FS) (m : Name) (w : WorkerRead) : Prop :=
+  ∀ code ∈ w.home.valueCodes, ∃ e, ValueAt sp fs #[⟨m, w.home.frontier⟩] code e
+
 /-- **What a worker run at `m` checked**: what it read and checked, and its own records, with
 their theorems' values in place (`fillOf` over the home's frontier), accepted one after another
 by the cached fold the binary runs (`DeclsRun`) from the context's index at position `ctx.size`,
@@ -233,7 +249,8 @@ ending at the own environment.  At the mode `.verified` this is `WorkerAccepted`
       (w.reach.ctx.size, mkFEnv (streamEnv w.reach.ctx.toList))
       (w.reach.ctx.size + w.own.size, mkFEnv (streamEnv
         (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
-        (streamEnv w.reach.ctx.toList)))
+        (streamEnv w.reach.ctx.toList))) ∧
+    HomeValues sp fs m w
 
 /-- **What an accepted worker at `m` establishes**: what it read and checked, and its own records,
 with their theorems' values in place (`fillOf` over the home's frontier), accepted one after
@@ -246,12 +263,16 @@ environment, ending at the own environment (`ImportOk.accepted`). -/
       (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
       (streamEnv w.reach.ctx.toList)
       (streamEnv (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
-        (streamEnv w.reach.ctx.toList))
+        (streamEnv w.reach.ctx.toList)) ∧
+    HomeValues sp fs m w
 
 /-- The check phase and the verdict of an accepted worker: an exit 0 is `WorkerRan`. -/
 theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
     {jobs : Nat} {fs : FS} {w : WorkerRead} {x : Array ImportRec} (hR : R.Ok fs) (hp : R.bare = sp)
     (hw : WorkerFacts natOpPinSets sp fs m jobs w x) (tag who : String)
+    {hs₀ hs₁ : HS}
+    (hu : (readOtherValues R #[⟨m, w.home.frontier⟩] w.values w.own.toList
+      w.home.valueCodes.toList : ModelIO _) fs hs₀ (.ok (.ok ())) hs₁)
     (alone : Bool) (t0 tIndex tParse : Nat) (J : Jobs (w.reach.ctx ++ w.own)) :
     ∀ v hs hs', (checkOleansG mode maxNatSize pace t0 tIndex tParse jobs R #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values : ModelIO _) fs hs (.ok v) hs' →
@@ -265,8 +286,21 @@ theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {mode : CheckMode} {maxN
     obtain ⟨f, r, a, h1, h2, h3⟩ := workerFacts_good hw md hmd
     exact ⟨f, r, a, readFiles_rev hR (hp ▸ h1), h2, h3⟩
   have hjobs := checkOleansG_jobs hgood (CacheOK.roots hR (by rw [hp]; exact hw.values)) hv
+  have hva : ∀ {code e}, ValueAt R fs #[⟨m, w.home.frontier⟩] code e →
+      ValueAt sp fs #[⟨m, w.home.frontier⟩] code e :=
+    fun he => by rw [ValueAt.roots hR, hp] at he; exact he
+  have hvals : HomeValues sp fs m w := fun code hcode => by
+    rcases readOtherValues_spec hgood (CacheOK.roots hR (by rw [hp]; exact hw.values)) hu code
+      (by simpa using hcode) with ⟨cv, hm⟩ | ⟨e, he⟩
+    · obtain ⟨t, ht, hdt⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp hm)
+      have ht' : w.reach.ctx.size + t < (w.reach.ctx ++ w.own).size := by simp; omega
+      obtain ⟨e, he⟩ := (hjobs _ (Nat.le_add_right _ _) ht').2 cv code (by
+        rw [Array.getElem?_eq_getElem ht', Array.getElem_append_right (by omega)]
+        simp [hdt])
+      exact ⟨e, hva he⟩
+    · exact ⟨e, hva he⟩
   rw [fillOf_roots hR, hp] at hjobs
-  refine ⟨w, hw, ?_⟩
+  refine ⟨w, hw, ?_, hvals⟩
   have hrun := checkDecls_of_jobs_from (mode := mode) (pins := natOpPinSets) (maxNatSize := maxNatSize)
     (ctx := w.reach.ctx.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
     (own := w.own.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
@@ -279,7 +313,7 @@ theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {mode : CheckMode} {maxN
     simp only [← Array.map_append, buildIndex_fill, Array.getElem_map]
     rw [← J.hI]
     have hk' : k < (w.reach.ctx ++ w.own).size := by simpa using hk
-    have := (hjobs k hs hk').run hk'
+    have := (hjobs k hs hk').1.run hk'
     rwa [J.hside] at this
 
 /-- **An accepted worker, in the model**: every outcome of the worker at module `m` over a
@@ -306,13 +340,19 @@ theorem checkModuleG_accept {rd : OleanReads ModelIO} {sp : Roots} {R : Roots} {
   by_cases hh : w.hoisted.size > 0 <;>
     simp only [hh, ↓reduceIte, ModelIO.allOk_bind, ModelIO.liftIO_iff] <;>
     (first | rintro (_ : Unit) _ rfl | skip) <;>
-    rintro tIndex _ rfl J _ rfl tParse _ rfl <;>
-    by_cases hp : pace.on = true <;>
-    simp only [hp, Bool.false_eq_true, ↓reduceIte, ModelIO.allOk_bind, ModelIO.liftIO_iff] <;>
-    (first | rintro (_ : Unit) _ rfl | skip) <;>
-    exact fun v hs₁ hv c hs₃ hc => by
-      have hP := worker_tail hR hRp hw _ _ alone t0 tIndex tParse J v _ hs₁ hv c hs₃ hc
-      split <;> simp_all [ModelIO.AllOk, ModelIO.bind_ok, ModelIO.liftIO_iff, ModelIO.pure_iff]
+    -- the values no own job reads
+    intro u _ hu <;>
+    rcases u with e | ⟨⟩ <;>
+    simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, ModelIO.allOk_pure] <;>
+    first
+    | (rintro - _ rfl h0; exact absurd h0 (CheckError.exitCode_ne_zero _))
+    | rintro tIndex _ rfl J _ rfl tParse _ rfl <;>
+      by_cases hp : pace.on = true <;>
+      simp only [hp, Bool.false_eq_true, ↓reduceIte, ModelIO.allOk_bind, ModelIO.liftIO_iff] <;>
+      (first | rintro (_ : Unit) _ rfl | skip) <;>
+      exact fun v hs₁ hv c hs₃ hc => by
+        have hP := worker_tail hR hRp hw _ _ hu alone t0 tIndex tParse J v _ hs₁ hv c hs₃ hc
+        split <;> simp_all [ModelIO.AllOk, ModelIO.bind_ok, ModelIO.liftIO_iff, ModelIO.pure_iff]
 
 /-! ## The context -/
 
@@ -338,8 +378,48 @@ pure fold (`DeclsRun.pureRun`). -/
 theorem WorkerRan.accepted {maxNatSize : Nat} {sp : Roots} {fs : FS} {m : Name} {jobs : Nat}
     {x : Array ImportRec} (h : WorkerRan .verified maxNatSize sp fs m jobs x) :
     WorkerAccepted natOpPinSets sp fs m jobs x := by
-  obtain ⟨w, hw, hrun⟩ := h
-  exact ⟨w, hw, (DeclsRun.pureRun hrun rfl (worker_ctx hw).2.2.2.1).1⟩
+  obtain ⟨w, hw, hrun, hv⟩ := h
+  exact ⟨w, hw, (DeclsRun.pureRun hrun rfl (worker_ctx hw).2.2.2.1).1, hv⟩
+
+/-- A classic module's views are one. -/
+theorem decodeModuleSpec_classic {f : ModFiles} (h : f.isModule = false) :
+    decodeModuleSpec f .exported = decodeModuleSpec f .private := by
+  simp [decodeModuleSpec, ModFiles.viewRegion, h]
+
+/-- **An accepted worker's home decodes, at both levels an importer loads** (task #651): its
+private part, the load with every theorem's value read (`loadOf_decode`, `HomeValues`), and its
+exported part, which the home parses in full where the module is of the module system and which
+is the private part otherwise. -/
+theorem WorkerAccepted.parts {sp : Roots} {fs : FS} {m : Name} {jobs : Nat} {x : Array ImportRec}
+    (h : WorkerAccepted pins sp fs m jobs x) :
+    (∃ d, PartOf sp fs m .private d) ∧ ∃ d, PartOf sp fs m .exported d := by
+  obtain ⟨w, hw, -, hvals⟩ := h
+  obtain ⟨f, hf, hl, -, hexp, hst⟩ := hw.home
+  have hpriv : ∃ d, decodeModuleSpec f .private = some d :=
+    Driver.loadOf_decode hl hst fun r a hreg c hc code all hk => by
+      have hmem : code ∈ w.home.valueCodes := by
+        simp only [Loaded.valueCodes, Array.mem_filterMap]
+        exact ⟨c, hc, by simp [hk]⟩
+      obtain ⟨e, md, f', r', a', hmd, hf', hreg', hval⟩ := hvals code hmem
+      have hmd' : md = ⟨m, w.home.frontier⟩ := by
+        have := Array.mem_of_getElem? hmd
+        simpa using this
+      subst hmd'
+      obtain rfl := readFiles_unique hf hf'
+      rw [hreg, Option.some.injEq, Prod.mk.injEq] at hreg'
+      obtain ⟨rfl, rfl⟩ := hreg'
+      exact ⟨e, hval⟩
+  have hex : ∃ d, decodeModuleSpec f .exported = some d := by
+    cases hm : f.isModule with
+    | true =>
+      obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp (hexp hm)
+      exact ⟨d, by rw [← parseView_eq_spec]; exact hd⟩
+    | false => rw [decodeModuleSpec_classic hm]; exact hpriv
+  have hpart : ∀ p, (∃ d, decodeModuleSpec f p = some d) → ∃ d, PartOf sp fs m p d := by
+    rintro p ⟨d, hd⟩
+    obtain ⟨_, _, hf'⟩ := hf
+    exact ⟨d, f.upTo p, (readFiles_of_all p hf').canGive, by rw [decodeModuleSpec_upTo]; exact hd⟩
+  exact ⟨hpart _ hpriv, hpart _ hex⟩
 
 theorem mem_foldl_append_if {α β : Type} (p : α → Bool) (f : α → Array β) (y : β) :
     ∀ (xs : List α) (acc : Array β),

@@ -103,12 +103,18 @@ theorem pathExists_gives (p : System.FilePath) (fs : FS) :
 
 theorem real_of_file {fs : FS} {p : System.FilePath} {b : ByteArray} (h : fs.file p = some b) :
     (fs.real p).isSome = true := by
-  simp only [FS.file] at h
-  cases hr : fs.real p with
+  simp only [FS.file, FS.fileOf] at h
+  show (fs.realOf (fs.abs p)).isSome = true
+  cases hr : fs.realOf (fs.abs p) with
   | none => simp [hr] at h
   | some _ => rfl
 
 /-! ## The forward read of a file's start -/
+
+theorem importsOr_ok {b : ByteArray} {x : Array ImportRec} :
+    importsOr b = .ok x ↔ importsPre b = some x := by
+  unfold importsOr
+  cases importsPre b <;> simp
 
 theorem except_map_ok {ε α β : Type} {e : Except ε α} {f : α → β} {y : β}
     (h : e.map f = .ok y) : ∃ a, e = .ok a ∧ f a = y := by
@@ -127,7 +133,7 @@ theorem extract_step {b : ByteArray} {off csz : Nat} (ho : off ≤ b.size) (hc :
 imports only where the file's bytes give them. -/
 theorem foldList_hdr (path : String) (csz : Nat) (b : ByteArray) (x : Array ImportRec) :
     ∀ off acc, off ≤ b.size → acc = b.extract 0 off →
-      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (some x) →
+      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (.ok x) →
       importsPre b = some x := by
   intro off
   induction off using readsFrom.induct (csz := csz) (b := b) with
@@ -158,14 +164,14 @@ theorem foldList_hdr (path : String) (csz : Nat) (b : ByteArray) (x : Array Impo
       · cases hs
       · simp only [Except.error.injEq] at hs
         obtain ⟨_, -, hx⟩ := except_map_ok hs
-        exact importsPre_extract hx
+        exact importsPre_extract (importsOr_ok.1 hx)
   | case2 off hc =>
     intro acc _ hacc h
     rw [readsFrom.eq_1] at h
     simp only [hc, dite_false, foldList, hdrFin] at h
     obtain ⟨_, -, hx⟩ := except_map_ok h
     rw [hacc] at hx
-    exact importsPre_extract hx
+    exact importsPre_extract (importsOr_ok.1 hx)
 
 /-- **And it finds it wherever it is**: on a valid file whose bytes give
 imports, read in whole words, the forward read gives them. -/
@@ -173,7 +179,7 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
     {x : Array ImportRec} (hp : Part.ofBytes path b = .ok ex) (hi : importsPre b = some x)
     (h0 : 0 < csz) (h8 : csz % 8 = 0) :
     ∀ off acc, off ≤ b.size → off % 8 = 0 → acc = b.extract 0 off →
-      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (some x) := by
+      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (.ok x) := by
   have hb8 : b.size % 8 = 0 := by
     have := (Part.ofBytes_checks hp).2.2.2.2.1
     simpa using this
@@ -190,7 +196,7 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
         (match hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart with
          | .short => .ok (b.extract 0 (min (off + csz) b.size))
          | _ => .error ((Part.ofBytes path (b.extract 0 (min (off + csz) b.size))).map
-             fun _ => importsPre (b.extract 0 (min (off + csz) b.size)))) := by
+             fun _ => importsOr (b.extract 0 (min (off + csz) b.size)))) := by
       simp only [hdrStep, happ]
       cases hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart <;> rfl
     rw [hstep]
@@ -204,8 +210,8 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
       obtain ⟨ex', hx'⟩ := Part.ofBytes_prefix hp (by unfold dataStart at *; omega) hsz8
       cases hwk : hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart with
       | short => exact absurd hwk hw
-      | found c e => simp only [hx', Except.map, importsPre_prefix hw hi]
-      | bad => simp only [hx', Except.map, importsPre_prefix hw hi]
+      | found c e => simp only [hx', Except.map, importsOr_ok.2 (importsPre_prefix hw hi)]
+      | bad => simp only [hx', Except.map, importsOr_ok.2 (importsPre_prefix hw hi)]
   | case2 off hc =>
     intro acc ho _ hacc
     rw [readsFrom.eq_1]
@@ -213,7 +219,7 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
       have : ¬ off < b.size := fun h => hc ⟨h0, h⟩
       omega
     have hacc' : acc = b := by rw [hacc, hoff]; simp
-    simp only [hc, dite_false, foldList, hdrFin, hacc', hp, Except.map, hi]
+    simp only [hc, dite_false, foldList, hdrFin, hacc', hp, Except.map, importsOr_ok.2 hi]
 
 theorem hdrChunk_toNat : hdrChunk.toNat = 4096 := by
   simp [hdrChunk]
@@ -236,8 +242,8 @@ theorem readImportsAt_ok {loc : Located} {m : Name} {fs : FS} {hs : HS} {imps : 
   | ok o =>
     rw [hf] at hr
     cases o with
-    | none => simp at hr
-    | some i =>
+    | error w => cases w <;> simp at hr
+    | ok i =>
       simp only [ModelIO.pure_iff, Except.ok.injEq] at hr
       obtain ⟨hr, -⟩ := hr
       cases hr
@@ -567,7 +573,8 @@ theorem readOleansAt_ok {R : Roots} (hR : R.bare = R) {roots : Array Name}
         = .ok rs ∧
       declsOf (emitAll mg rs) = .ok rd.decls ∧
       rd.values = ls.toArray.map (fun l => ⟨l.name, l.frontier⟩) ∧ rd.merged = mg ∧
-      rd.homes = (if homes then homesOf ls.toArray else {}) := by
+      rd.homes = (if homes then homesOf ls.toArray else {}) ∧
+      rd.valueCodes = (if constants.isNone then ls.toArray.flatMap Loaded.valueCodes else #[]) := by
   simp only [readOleansAt, loadClosure, ModelIO.bind_ok, ModelIO.liftIO_iff, exists_eq_left] at h
   obtain ⟨n, x, _, ⟨_, o, _, ho, hx⟩, h⟩ := h
   rcases o with e | ⟨order, T⟩
@@ -628,7 +635,7 @@ theorem readOleansAt_ok {R : Roots} (hR : R.bare = R) {roots : Array Name}
               · cases hl) hF
           obtain ⟨hk, -⟩ := mergeAll_ok hm
           refine ⟨order, ls, mg, rs, ⟨T, ⟨_, _, ho⟩, by subst h; rfl, hT, hTp⟩, by simpa using h1, fun l hl => ?_, hc1, hc2,
-            fun l hl => hk l (by simpa using hl), hm, by cases u; exact hc, hr, ?_, ?_, ?_, ?_⟩
+            fun l hl => hk l (by simpa using hl), hm, by cases u; exact hc, hr, ?_, ?_, ?_, ?_, ?_⟩
           · obtain ⟨⟨m, i⟩, hx, hn, f, hf, ha⟩ := h2 l hl
             simp only at hn hf ha
             subst hn
@@ -637,16 +644,59 @@ theorem readOleansAt_ok {R : Roots} (hR : R.bare = R) {roots : Array Name}
           · subst h; rfl
           · subst h; rfl
           · subst h; rfl
+          · subst h; rfl
 
-/-- **The read of a module's private view is the view.** -/
-theorem readView_of_viewOf {sp : Roots} {fs : FS} {m : Name} {d : ModDecoded}
-    (h : ViewOf sp fs m d) : ModelIO.CanGive (readView sp m .private) fs (.ok d) := by
+/-- **The read of a module's part is the part.** -/
+theorem readView_of_partOf {sp : Roots} {fs : FS} {m : Name} {p : OLeanLevel} {d : ModDecoded}
+    (h : PartOf sp fs m p d) : ModelIO.CanGive (readView sp m p) fs (.ok d) := by
   obtain ⟨f, ⟨hs, hs', h1⟩, h2⟩ := h
   refine ⟨hs, hs', ?_⟩
   simp only [readView, ModelIO.bind_ok]
   refine ⟨.ok f, hs', h1, ?_⟩
   simp only [parseView_eq_spec, h2]
   exact ⟨rfl, rfl⟩
+
+/-- **A view's imports are those at the start of `M.olean`**, at every level. -/
+theorem decodeModuleSpec_imports {f : ModFiles} {level : OLeanLevel} {d : ModDecoded}
+    (h : decodeModuleSpec f level = some d) : importsPre f.exported.bytes = some d.imports := by
+  unfold decodeModuleSpec at h
+  generalize f.viewRegion level = o at h
+  cases o with
+  | none => cases h
+  | some ra =>
+    simp only [Option.bind_eq_bind, Option.bind_some] at h
+    generalize decodeAt _ _ = o at h
+    cases o with
+    | none => cases h
+    | some d' =>
+      by_cases hpre : (importsAtStart f.exported && importsPre f.exported.bytes ==
+          some d'.imports) = true
+      · simp only [hpre, ↓reduceIte, Option.bind_some,
+          Option.pure_def, Option.some.injEq] at h
+        subst h
+        simp only [Bool.and_eq_true, beq_iff_eq] at hpre
+        exact hpre.2
+      · simp [hpre] at h
+
+/-- **A module's parts have its view's imports** (task #651): every level's decode has the imports
+at the start of `M.olean`, and every level's files start with the same `M.olean`.  So the walk
+over the parts a header loads (`LoadsAt`) follows the private view's imports wherever the
+module's view decodes. -/
+theorem partOf_imports {sp : Roots} {fs : FS} {m : Name} {p : OLeanLevel} {d d' : ModDecoded}
+    (hv : ViewOf sp fs m d) (hp : PartOf sp fs m p d') : d'.imports = d.imports := by
+  obtain ⟨f, ⟨_, _, hf⟩, hd⟩ := hv
+  obtain ⟨f', hf', hd'⟩ := hp
+  obtain rfl := Except.ok.inj ((readFiles_of_all p hf).eq hf')
+  have h1 := decodeModuleSpec_imports hd
+  have h2 := decodeModuleSpec_imports hd'
+  have : (f.upTo p).exported = f.exported := by cases p <;> rfl
+  rw [this, h1] at h2
+  exact (Option.some.inj h2).symm
+
+/-- **The read of a module's private view is the view.** -/
+theorem readView_of_viewOf {sp : Roots} {fs : FS} {m : Name} {d : ModDecoded}
+    (h : ViewOf sp fs m d) : ModelIO.CanGive (readView sp m .private) fs (.ok d) :=
+  readView_of_partOf h
 
 /-- The order holds the closure. -/
 theorem InClosure.mem_order {sp : Roots} {fs : FS} {roots order : Array Name} {m : Name}

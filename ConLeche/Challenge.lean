@@ -35,13 +35,22 @@ here, in full:
   equation read off the recursor's own type, whose two sides denote the same set at all values
   of its binders (`RuleHolds`); `constantsOf ds` are the constants of the declarations `ds`.  `SetTheory V` is the set theory: the proofs work for every
   `V` implementing that interface.
-* The `.olean` input (`ConLeche/OleanInput.lean`, `ConLeche/Frontend/Olean/Snapshot.lean`): the
-  constants of a module's files on a snapshot of the file system (`moduleConstants`), of the
-  closure of some modules under their imports (`InClosure`, `closureConstants`), and what one
-  module sees of another (`Sees`).
-* The file system (`ConLeche/Frontend/CheckerIO.lean`): a snapshot `FS`, the model `ModelIO` of
-  the file operations, and `ModelIO.CanGive x fs v`: the action `x` can answer `v` on the
-  snapshot `fs`.
+* The `.olean` input (`ConLeche/OleanInput.lean`, `ConLeche/Frontend/Olean/Snapshot.lean`): what
+  a module's files on a snapshot of the file system decode to, whole (`ViewOf`) or at a level
+  (`PartOf`), the constants they hold (`moduleConstants`), the closure of some modules under their
+  imports (`InClosure`, `closureConstants`), what a module loads of another (`Loads`) and what it
+  sees of it (`Sees`).
+* The file system (`ConLeche/Frontend/CheckerIO.lean`): a snapshot `FS`, which answers by
+  absolute path, with one law: a safe name (`safeName`) appended to a path is appended to its
+  absolute path; the model `ModelIO` of the file operations; and `ModelIO.CanGive x fs v`: the
+  action `x` can answer `v` on the snapshot `fs`.  `FS.AgreeUnder dirs fs fs'`
+  (`ConLeche/Frontend/Olean/Snapshot.lean`): the two snapshots answer alike at every absolute
+  path below one of the directories `dirs`.  It names no module, so a theorem that holds on
+  every such `fs'` says that what it concludes depends on the files below those directories
+  alone.
+* Module names (`ConLeche/Frontend/Olean/Files.lean`): `Olean.parseModName` reads a module name
+  as the command line spells it, and gives only names whose components are safe names
+  (`safeModName`), as every import the reader decodes is.
 * `jsonWithTheoremFalse` (`ConLeche/Accepts.lean`): one JSON file declaring a theorem of type
   `False`.
 * The data types the holes take and return: `ParseResultD` (the parsed declarations), `CheckError`,
@@ -109,9 +118,10 @@ The binary on one file (`-- <file>`), and on a challenge file with its solution 
 open Frontend in
 /-- **An accepted file's records have a model**: an exit 0 of `-- <file>` read the file as
 records that have a model in every set theory. -/
-theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
-    ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
+theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
+    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) :
+    ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+      ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
   sorry
 
 open Frontend in
@@ -138,23 +148,30 @@ module (`--olean --compare -- <c> <s>`). -/
 
 open Frontend in
 /-- **An accepted module's closure has a model**: every exit 0 of `--olean --search-path=<dirs>
--- <root>` has a model of the constants of the modules `root` imports, itself included. -/
+-- <root>` read every module `root` imports, itself included, as the specification reads it (its
+view), and has a model of the constants of those modules. -/
 theorem main_oleans (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
     (hr : Olean.parseModName root = some r)
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--search-path=" ++ dirs, "--", root]) fs 0) :
+    (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
     ∃ model, IsModel V model (Olean.closureConstants (Driver.searchPathOf dirs) fs #[r]) :=
   sorry
 
 open Frontend in
 /-- **An accepted comparison's challenge closure has a model**: every exit 0 of `--olean
---compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>` has a model of the constants
-of the challenge's closure, read through the challenge's directories, on every snapshot that
-agrees with the run's there. -/
+--compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>` has every module of the
+challenge's closure with its view and a model of the constants of those modules, read through the
+challenge's directories, on every snapshot that agrees with the run's below them: the closure's
+files are below the challenge's directories. -/
 theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
     (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0) :
     ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+      (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+        #[C] m → ∃ d, Olean.ViewOf
+          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
       ∃ model, IsModel V model (Olean.closureConstants
         (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
   sorry
@@ -163,14 +180,16 @@ theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : 
 
 The import graph checked once (`--check-graph`) and each module checked on its own (`--olean
 --module`), or all of it in one process (`--olean --modular`); the same for a challenge with its
-solution.  The conclusion is a family of models, one per module of the closure, that agree:
-a name a module sees as another module's has the value that module's model gives it. -/
+solution.  The conclusion is that every module of the closure has its view and every part a
+module of it loads decodes, and a family of models, one per module of the closure, that agree: a
+name a module sees as another module's has the value that module's model gives it. -/
 
 open Frontend in
 /-- **An accepted modular check has a family of models**: on a snapshot where `--check-graph
 --search-path=<dirs> -- <root>` exits 0 and every module of the headers' closure of `root` has
-an exit 0 of `--olean --module`, every module of the closure has a model of its constants, and
-the models agree on what the modules see of each other. -/
+an exit 0 of `--olean --module`, every module of the closure has its view, every part a module of
+it loads decodes, every module of the closure has a model of its constants, and the models agree
+on what the modules see of each other. -/
 theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
     (hr : Olean.parseModName root = some r)
     (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
@@ -178,6 +197,11 @@ theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} 
     (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
       Olean.parseModName root' = some m' ∧ ModelIO.CanGive
         (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+    (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+    (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+      ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
     ∃ model : Name → (Name → List Nat → V),
       (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
         IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
@@ -192,6 +216,11 @@ theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Na
     (hr : Olean.parseModName root = some r)
     (h : ModelIO.CanGive
       (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+    (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+    (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+      ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
     ∃ model : Name → (Name → List Nat → V),
       (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
         IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
@@ -203,7 +232,7 @@ open Frontend in
 /-- **An accepted modular comparison's challenge closure has a family of models**: on a
 snapshot where every command `--schedule-commands --compare` prints for the challenge `C` and
 its solution `S` exits 0 (the graph check, a worker at every module of the headers' closure of
-`C` and `S` but `C`, the compare worker at `C`), on every snapshot that agrees with it under the
+`C` and `S` but `C`, the compare worker at `C`), on every snapshot that agrees with it below the
 challenge's directories, the family of `main_modular` for the closure of `C`. -/
 theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
     {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
@@ -219,6 +248,9 @@ theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S 
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
     let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
     ∀ fs', FS.AgreeUnder sp fs fs' →
+      (∀ m, Olean.InClosure sp fs' #[C] m → ∃ d, Olean.ViewOf sp fs' m d) ∧
+      (∀ m m' p, Olean.InClosure sp fs' #[C] m → Olean.Loads sp fs' m m' p →
+        ∃ d, Olean.PartOf sp fs' m' p d) ∧
       ∃ model : Name → (Name → List Nat → V),
         (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
         (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
@@ -234,6 +266,9 @@ theorem main_modular_compare_one (V : Type w) [SetTheory V] {T D c s : String} {
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
     let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
     ∀ fs', FS.AgreeUnder sp fs fs' →
+      (∀ m, Olean.InClosure sp fs' #[C] m → ∃ d, Olean.ViewOf sp fs' m d) ∧
+      (∀ m m' p, Olean.InClosure sp fs' #[C] m → Olean.Loads sp fs' m m' p →
+        ∃ d, Olean.PartOf sp fs' m' p d) ∧
       ∃ model : Name → (Name → List Nat → V),
         (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
         (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →

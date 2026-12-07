@@ -191,7 +191,8 @@ theorem runArgs_oleans_accept {args : List String} {fs : FS} {hs hs' : HS}
           fs (.ok rd) ∧
       Cached.checkDecls (parseArgs args {}).mode natOpPinSets (parseArgs args {}).maxNatSize
         ((prepareD pre rd.decls (usedOf (some ((parseArgs args {}).searchPath, rd)))).decls.map
-          (Cached.fillDecl (fillOf (parseArgs args {}).searchPath fs rd.values))) = .ok env := by
+          (Cached.fillDecl (fillOf (parseArgs args {}).searchPath fs rd.values))) = .ok env ∧
+      ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (parseArgs args {}).searchPath fs rd.values code e := by
   suffices H : ModelIO.AllOk (runArgs args) fs hs
       (fun c => c = 0 → ∃ pre rd env, builtinPreludeE = .ok pre ∧
         ModelIO.CanGive (Olean.readOleansAt (parseArgs args {}).searchPath
@@ -199,7 +200,8 @@ theorem runArgs_oleans_accept {args : List String} {fs : FS} {hs hs' : HS}
           fs (.ok rd) ∧
         Cached.checkDecls (parseArgs args {}).mode natOpPinSets (parseArgs args {}).maxNatSize
           ((prepareD pre rd.decls (usedOf (some ((parseArgs args {}).searchPath, rd)))).decls.map
-            (Cached.fillDecl (fillOf (parseArgs args {}).searchPath fs rd.values))) = .ok env) from
+            (Cached.fillDecl (fillOf (parseArgs args {}).searchPath fs rd.values))) = .ok env ∧
+        ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (parseArgs args {}).searchPath fs rd.values code e) from
     H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · simp only [hh, hb, ho, hcg, hm, hmd, hsc, hcmp, htp, List.isEmpty_nil, Bool.and_true,
@@ -209,7 +211,9 @@ theorem runArgs_oleans_accept {args : List String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (parseArgs args {}).files.find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hg : (parseArgs args {}).constants.find? (fun c => (Olean.parseConstName c).isNone) with
@@ -236,13 +240,14 @@ theorem runArgs_olean_accept {dirs root : String} {fs : FS} {hs hs' : HS}
         none) fs (.ok rd) ∧
       Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault
         ((prepareD pre rd.decls (usedOf (some (searchPathOf dirs, rd)))).decls.map
-          (Cached.fillDecl (fillOf (searchPathOf dirs) fs rd.values))) = .ok env := by
+          (Cached.fillDecl (fillOf (searchPathOf dirs) fs rd.values))) = .ok env ∧
+      ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (searchPathOf dirs) fs rd.values code e := by
   have hp := parseArgs_olean dirs root
-  obtain ⟨pre, rd, env, h1, h2, h3⟩ := runArgs_oleans_accept (helpWanted_olean dirs root)
+  obtain ⟨pre, rd, env, h1, h2, h3, h4⟩ := runArgs_oleans_accept (helpWanted_olean dirs root)
     (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp])
     (by rw [hp]) h
-  rw [hp] at h2 h3
-  exact ⟨pre, rd, env, h1, h2, h3⟩
+  rw [hp] at h2 h3 h4
+  exact ⟨pre, rd, env, h1, h2, h3, h4⟩
 
 /-- The arguments `--check-graph --search-path=<dirs> -- <root>`: that one root, those
 directories, and every other setting at its default. -/
@@ -278,12 +283,12 @@ through the solution's lookup, the solution added to the challenge's header. -/
 theorem checkGraphCmpG_accept {r : CmpReq} {jobs : Nat} {fs : FS}
     (h : ModelIO.CanGive (checkGraphCmpG r jobs) fs 0) :
     ModelIO.CanGive (Graph.checkGraphG r.solRoots [r.challenge] jobs
-      (Graph.cmpExtra r.challenge r.solution)) fs 0 := by
+      (Graph.cmpExtra r.challenge r.solution)) fs 0 ∧ ModelIO.CanGive (chalWalk r jobs) fs none := by
   obtain ⟨hs, hs', h⟩ := h
   simp only [checkGraphCmpG, ModelIO.bind_ok] at h
-  obtain ⟨x, hs₁, -, h⟩ := h
+  obtain ⟨x, hs₁, hx, h⟩ := h
   rcases x with _ | e
-  · exact ⟨_, _, h⟩
+  · exact ⟨⟨_, _, h⟩, ⟨_, _, hx⟩⟩
   · simp only [diagLine, ModelIO.bind_ok, ModelIO.liftIO_iff, ModelIO.pure_iff,
       Except.ok.injEq] at h
     obtain ⟨_, _, -, h, -⟩ := h
@@ -387,7 +392,9 @@ theorem runArgs_module_accept {dirs root : String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (#[root] : Array String).find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hr : Olean.parseModName root with
@@ -461,7 +468,9 @@ theorem runArgs_modular_accept {dirs root : String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (#[root] : Array String).find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hr : Olean.parseModName root with
@@ -471,7 +480,7 @@ theorem runArgs_modular_accept {dirs root : String} {fs : FS} {hs hs' : HS}
             Array.isEmpty_empty] at hc
           generalize (none : Option Nat).getD _ = j at hc
           simp only [runReq, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hc
-          obtain ⟨C, T, ⟨_, _, hC⟩, hall⟩ := checkModularG_accept
+          obtain ⟨C, T, ⟨_, _, hC⟩, hall, -⟩ := checkModularG_accept
             (sp := searchPathOf dirs) rfl hc
           obtain ⟨rk, h1, h2, h3, h4, -⟩ := Graph.graphOf_ok rfl hC
           exact ⟨m, rfl, C.toList, rk, fun e he => (h1 e he).plain, h2 m (by simp), h3, h4,
@@ -508,7 +517,9 @@ theorem runArgs_compares_accept {args : List String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (parseArgs args {}).files.find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hg : (parseArgs args {}).constants.find? (fun c => (Olean.parseConstName c).isNone) with
@@ -597,15 +608,16 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
         (Cached.solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
           (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs rdC))
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs
-          rdC).toList (0, mkFEnv Env.empty) (n, fe) := by
+          rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧
+      ∀ code ∈ rdC.valueCodes, ∃ e, Olean.ValueAt r.chalRoots fs rdC.values code e := by
   have hp := parseArgs_compare T D c s
   obtain ⟨C', S', jobs, hf, _, _, hg⟩ := runArgs_compares_accept (helpWanted_compare T D c s)
     (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]; rfl) h
   rw [hp] at hf hg
   simp only [List.filterMap_cons, List.filterMap_nil, hc, hsol] at hf
   obtain ⟨rfl, rfl⟩ : C = C' ∧ S = S' := by simpa using hf
-  obtain ⟨pre, rdC, rdS, n, fe, h1, h2, -, h4, h5, h6⟩ := compareG_accept hg
-  exact ⟨pre, rdC, rdS, n, fe, h1, h2, h4, h5, h6⟩
+  obtain ⟨pre, rdC, rdS, n, fe, h1, h2, -, h4, h5, h6, h7⟩ := compareG_accept hg
+  exact ⟨pre, rdC, rdS, n, fe, h1, h2, h4, h5, h6, h7⟩
 
 /-! ## The modular comparison with a trusted path (task #608) -/
 
@@ -632,12 +644,14 @@ theorem runArgs_graphCmpT_accept {T D c s : String} {C S : Name} {fs : FS} {hs h
     (h : (runArgs ["--check-graph", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
     let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none⟩
-    ∃ jobs, ModelIO.CanGive (Graph.checkGraphG r.solRoots [C] jobs (Graph.cmpExtra C S)) fs 0 := by
+    ∃ jobs, ModelIO.CanGive (Graph.checkGraphG r.solRoots [C] jobs (Graph.cmpExtra C S)) fs 0 ∧
+      ModelIO.CanGive (chalWalk r jobs) fs none := by
   intro r
   obtain ⟨n1, n2, n3, n4⟩ := paths_ne T D
   suffices H : ModelIO.AllOk (runArgs ["--check-graph", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs hs (fun v => v = 0 → ∃ jobs, ModelIO.CanGive
-        (Graph.checkGraphG r.solRoots [C] jobs (Graph.cmpExtra C S)) fs 0) from
+        (Graph.checkGraphG r.solRoots [C] jobs (Graph.cmpExtra C S)) fs 0 ∧
+        ModelIO.CanGive (chalWalk r jobs) fs none) from
     H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · have hhelp : helpWanted ["--check-graph", "--compare", "--trusted-search-path=" ++ T,
@@ -706,7 +720,9 @@ theorem runArgs_moduleT_accept {T D root : String} {fs : FS} {hs hs' : HS}
     split at hc
     · simp [eprintln] at hc
     · cases hf : (#[root] : Array String).find? (fun f => (Olean.parseModName f).isNone) with
-      | some m => simp [hf, eprintln] at hc
+      | some m =>
+        simp only [hf] at hc
+        cases hw : Olean.modNameRejected m <;> simp [hw, eprintln] at hc
       | none =>
         simp only [hf] at hc
         cases hr : Olean.parseModName root with
@@ -771,13 +787,15 @@ theorem runArgs_cmpModuleT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       | none =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) =
             some c := by simp [hc]
-        simp [this, eprintln] at hv
+        simp only [this] at hv
+        cases hw : Olean.modNameRejected c <;> simp [hw, eprintln] at hv
       | some C =>
       cases hsn : Olean.parseModName s with
       | none =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) =
             some s := by simp [hc, hsn]
-        simp [this, eprintln] at hv
+        simp only [this] at hv
+        cases hw : Olean.modNameRejected s <;> simp [hw, eprintln] at hv
       | some S =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) = none := by
           simp [hc, hsn]
@@ -827,8 +845,8 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none⟩
       ∃ jobs Cg Tg, ModelIO.CanGive (Graph.graphOf r.solRoots [C] jobs
         (Graph.cmpExtra C S)) fs (.ok (Cg, Tg)) ∧
-      ∀ e ∈ Cg.toList, WorkerAccepted natOpPinSets r.solRoots fs e.1 1
-        (Graph.cmpExtra C S e.1) := by
+      (∀ e ∈ Cg.toList, WorkerAccepted natOpPinSets r.solRoots fs e.1 1
+        (Graph.cmpExtra C S e.1)) ∧ ModelIO.CanGive (chalWalk r jobs) fs none := by
   obtain ⟨n1, n2, n3, n4⟩ := paths_ne T D
   suffices H : ModelIO.AllOk (runArgs ["--olean", "--modular", "--compare",
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs hs (fun v => v = 0 →
@@ -836,8 +854,8 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
         let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none⟩
         ∃ jobs Cg Tg, ModelIO.CanGive (Graph.graphOf r.solRoots [C] jobs
           (Graph.cmpExtra C S)) fs (.ok (Cg, Tg)) ∧
-        ∀ e ∈ Cg.toList, WorkerAccepted natOpPinSets r.solRoots fs e.1 1
-          (Graph.cmpExtra C S e.1)) from H 0 hs' h rfl
+        (∀ e ∈ Cg.toList, WorkerAccepted natOpPinSets r.solRoots fs e.1 1
+          (Graph.cmpExtra C S e.1)) ∧ ModelIO.CanGive (chalWalk r jobs) fs none) from H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · have hhelp : helpWanted ["--olean", "--modular", "--compare", "--trusted-search-path=" ++ T,
         "--search-path=" ++ D, "--", c, s] = false := by
@@ -852,13 +870,15 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       | none =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) =
             some c := by simp [hc]
-        simp [this, eprintln] at hv
+        simp only [this] at hv
+        cases hw : Olean.modNameRejected c <;> simp [hw, eprintln] at hv
       | some C =>
       cases hsn : Olean.parseModName s with
       | none =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) =
             some s := by simp [hc, hsn]
-        simp [this, eprintln] at hv
+        simp only [this] at hv
+        cases hw : Olean.modNameRejected s <;> simp [hw, eprintln] at hv
       | some S =>
         have : (#[c, s] : Array String).find? (fun f => (Olean.parseModName f).isNone) = none := by
           simp [hc, hsn]
@@ -870,8 +890,8 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
             Bool.and_false, Bool.or_self] at hv
           generalize (none : Option Nat).getD _ = j at hv
           simp only [runReq, Bool.false_or, ↓reduceIte] at hv
-          obtain ⟨Cg, Tg, hg, hall⟩ := checkModularG_accept (CmpReq.solRoots_bare _) hv
-          exact ⟨C, S, rfl, rfl, _, Cg, Tg, hg, fun e he => (hall e he).accepted⟩
+          obtain ⟨Cg, Tg, hg, hall, hpre⟩ := checkModularG_accept (CmpReq.solRoots_bare _) hv
+          exact ⟨C, S, rfl, rfl, _, Cg, Tg, hg, fun e he => (hall e he).accepted, hpre⟩
   · simp
 
 end ConLeche.Driver

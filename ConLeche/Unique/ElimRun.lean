@@ -139,7 +139,7 @@ constructor rule holds on values. -/
 theorem _root_.ConLeche.SpecWF.iotaRun {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
     {p₀ : BlockShape} (hO : s.Of p₀) (Q : List ConLeche.ProjTable)
     (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
-    {G : Sig V} {lpsR : List Name}
+    (hnr : s.p.noRules = false) {G : Sig V} {lpsR : List Name}
     (L : Layout s.g G (ConLeche.classRecOf s.recCls s.cvGs) (lpsR.map Level.param))
     (M' : Name → List Nat → V)
     (hrhsE : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
@@ -185,7 +185,7 @@ theorem _root_.ConLeche.SpecWF.iotaRun {env : Env} {s : ConLeche.BlockSpec} (W :
   have hrcm : rc ∈ s.p.recs := List.mem_of_getElem? hr
   have hlp := hlpsR rc hrcm
   obtain ⟨rl, gen, ctor, hrl, hctor, hnf, hgen, hcg, htl', hctorj, hxcv, hxnF, hD⟩ :=
-    W.ruleAt hr ho hrc hxget
+    W.ruleAt hnr hr ho hrc hxget
   have hMt := ConLeche.BlockSpec.stageCls htl'
   rw [ho1] at hcg; dsimp only at hcg
   rw [hlp] at hcg
@@ -297,7 +297,7 @@ run's facts as in `SpecWF.iotaRun` and the recursors in their types (`hRm`). -/
 theorem _root_.ConLeche.SpecWF.readElimRun {env : Env} {s : ConLeche.BlockSpec} (W : ConLeche.SpecWF env s)
     {p₀ : BlockShape} (hO : s.Of p₀) (Q : List ConLeche.ProjTable)
     (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
-    {G : Sig V} {A : Alg G} {lpsR : List Name}
+    (hnr : s.p.noRules = false) {G : Sig V} {A : Alg G} {lpsR : List Name}
     (L : Layout s.g G (ConLeche.classRecOf s.recCls s.cvGs) (lpsR.map Level.param))
     (M' : Name → List Nat → V)
     (hty : ∀ (j : Nat) (rc : ConLeche.RecShape) (g : ConLeche.ConstantVal × TargetMajor × List Expr),
@@ -328,7 +328,7 @@ theorem _root_.ConLeche.SpecWF.readElimRun {env : Env} {s : ConLeche.BlockSpec} 
   refine readElim L hps hpar hX (recVal M' s.recCls s.cvGs vals)
     (fun t ht => hR t (W.classRec hplainB t (L.hK ▸ ht))) hN ?_
   intro t j ht hj rhs hrule xs fs hxs htake hfs
-  exact W.iotaRun hO Q hreads hplainB L M' hrhsE htele hlpsR hnd hvl hRH hann t j ht hj rhs hrule xs fs
+  exact W.iotaRun hO Q hreads hplainB hnr L M' hrhsE htele hlpsR hnd hvl hRH hann t j ht hj rhs hrule xs fs
     hxs htake hfs
 
 end ConLeche.Unique

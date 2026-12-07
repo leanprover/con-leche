@@ -601,8 +601,8 @@ structure RunView (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) (e
   hK : streamKCheck (m := CheckM) p₁ p₁.recs out = .ok ()
   hS : streamRecsCheck (m := CheckM) (pureOps .verified)
     (mkFEnv (consBlockRecsBare p₁ 0 (out.map fun t => (t.1, t.2.1.nIdx))
-      (consBlockCtors p₁.nP p₁.ctorGroups env₁))) p₁.recs out = .ok ()
-  hQ : blockTables p₁ p₁.members = some Q
+      (consBlockCtors p₁.nP p₁.ctorGroups env₁))) p₁.recs (p₁.ruleOut out) = .ok ()
+  hQ : blockTables p₁ p₁.projMembers = some Q
   hQchk : checkBlockTables (m := CheckM) (consBlockCtors p₁.nP p₁.ctorGroups env₁) Q = .ok ()
   hfin : env₂ = (consBlockRecsT p₁ 0 (streamRecs p₁.recs out)
     (consBlockCtors p₁.nP p₁.ctorGroups env₁)).pushDelta [] Q

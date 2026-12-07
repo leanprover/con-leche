@@ -3,6 +3,8 @@ module
 public import ConLeche.Verify.Driver.Routes
 import ConLeche.Verify.Driver.Groups
 import ConLeche.Verify.Driver.Reach
+import ConLeche.Verify.Driver.CompareRun
+import ConLeche.Verify.Driver.Graph
 
 /-!
 # The run of a compared closure (task #608)
@@ -27,6 +29,45 @@ namespace ConLeche.Driver.Compose
 open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean
 
 variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS}
+
+/-- A module whose imports a lookup reads, it finds. -/
+theorem moduleImports_found {a : Roots} {m : Name} {fs : FS} {v : Array ImportRec}
+    (hx : ModelIO.CanGive (moduleImports a m) fs (.ok v)) :
+    ∃ loc, ModelIO.CanGive (findModule a m) fs (.ok loc) := by
+  obtain ⟨hs, hs', hx⟩ := hx
+  simp only [moduleImports, ModelIO.bind_ok] at hx
+  obtain ⟨x, hs₁, hx, hk⟩ := hx
+  rcases x with e | loc
+  · simp at hk
+  exact ⟨loc, hs, hs₁, hx⟩
+
+/-- **The challenge's walk through the trusted path, accepted**: every module of the challenge's
+headers' closure through the trusted path is read there as the solution's lookup reads it (task
+#651).  Without a trusted path the two lookups are one. -/
+theorem chalWalk_files {r : CmpReq} {jobs : Nat}
+    (h : ModelIO.CanGive (chalWalk r jobs) fs none) {m : Name}
+    (hm : HdrClosure r.chalRoots fs [r.challenge] m) {p : OLeanLevel} {f : ModFiles}
+    (hf : ModelIO.CanGive (readFiles r.solRoots m p) fs (.ok f)) :
+    ModelIO.CanGive (readFiles r.chalRoots m p) fs (.ok f) := by
+  by_cases ht : r.trusted.isEmpty = true
+  · have : r.chalRoots = r.solRoots := by
+      unfold CmpReq.chalRoots CmpReq.solRoots
+      simp [ht]
+    rw [this]
+    exact hf
+  obtain ⟨hs, hs', h⟩ := h
+  simp only [chalWalk, ht, Bool.false_eq_true, ↓reduceIte, ModelIO.bind_ok] at h
+  obtain ⟨x, _, hx, h⟩ := h
+  rcases x with e | ⟨C, T⟩
+  · simp only [ModelIO.bind_ok] at h
+    obtain ⟨y, _, -, h⟩ := h
+    cases y <;> simp at h
+  obtain ⟨rk, good, hroots, edges, -, -, -⟩ := Graph.graphOf_ok r.chalRoots_bare hx
+  have hM := hdrClosure_mem (C := C.toList) (fun e he => (good e he).plain) hroots
+    (fun e he i hi => (edges e he i hi).1) hm
+  obtain ⟨e, he, rfl⟩ := List.mem_map.1 hM
+  obtain ⟨loc, hloc⟩ := moduleImports_found (good e he).plain
+  exact readFiles_move (Roots.Trims.refl _) r.chal_trims hloc hf
 
 /-- The compared run's added imports: the solution's import at the challenge, none elsewhere. -/
 theorem cmpExtra_self (Cn S : Name) : Graph.cmpExtra Cn S Cn = #[Graph.solutionImport S] := by
@@ -100,7 +141,7 @@ lookup; `dflt` the read of a name outside the closure. -/
   w M := if hM : M ∈ C.map (·.1) then (acc M hM).choose_spec.choose else dflt
   jobs M := if hM : M ∈ C.map (·.1) then (acc M hM).choose else 0
   facts M hM := by simp only [hM, ↓reduceDIte]; exact (acc M hM).choose_spec.choose_spec.1
-  run M hM := by simp only [hM, ↓reduceDIte]; exact (acc M hM).choose_spec.choose_spec.2
+  run M hM := by simp only [hM, ↓reduceDIte]; exact (acc M hM).choose_spec.choose_spec.2.1
 
 /-- The compared run's modules are the graph's. -/
 theorem Run.ofCompare_names (Cn S : Name) (C : List Graph.Node) (rk : Name → Nat)

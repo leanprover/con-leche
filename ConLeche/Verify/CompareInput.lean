@@ -22,7 +22,7 @@ stands in that run as itself, or a theorem or a hole as the axiom of its stateme
 (`holeRecord`, `sideRecord`), and `StoredAs` compares a statement kind by its statement alone.
 
 `closureConstants_local`: the closure's constants through a search path are the same on two
-snapshots that agree on every path the reader forms under it.
+snapshots that agree below its directories, the roots safe module names.
 -/
 
 public section
@@ -136,35 +136,44 @@ theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs :
 /-! ## The closure through a path -/
 
 /-- **The closure's constants through a path are local to it**: the same on two snapshots that
-agree on every path the reader forms under it. -/
+agree below it, the roots safe module names. -/
 theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
-    (h : FS.AgreeUnder dirs fs₁ fs₂) (roots : Array Name) :
+    (h : FS.AgreeUnder dirs fs₁ fs₂) {roots : Array Name}
+    (hr : ∀ r ∈ roots, safeModName r = true) :
     closureConstants (dirs : Roots) fs₁ roots = closureConstants (dirs : Roots) fs₂ roots := by
   have hR : RootsIn dirs (dirs : Roots) :=
     ⟨fun _ h => h, fun _ h => by simp at h, fun _ _ h => by simp at h⟩
-  have hf : ∀ m p f, ModelIO.CanGive (readFiles (dirs : Roots) m p) fs₁ (.ok f) ↔
+  have hf : ∀ m, safeModName m = true → ∀ p f,
+      ModelIO.CanGive (readFiles (dirs : Roots) m p) fs₁ (.ok f) ↔
       ModelIO.CanGive (readFiles (dirs : Roots) m p) fs₂ (.ok f) := by
-    intro m p f
+    intro m hm p f
     unfold ModelIO.CanGive
-    rw [(readFiles_local hR m p).1 fs₁ fs₂ h]
-  have hv : ∀ m d, ViewOf dirs fs₁ m d ↔ ViewOf dirs fs₂ m d := fun m d => by
-    unfold ViewOf
-    simp only [hf]
+    rw [(readFiles_local hR hm p).1 fs₁ fs₂ h]
+  have hv : ∀ m, safeModName m = true → ∀ d, ViewOf dirs fs₁ m d ↔ ViewOf dirs fs₂ m d :=
+    fun m hm d => by
+      unfold ViewOf PartOf
+      simp only [hf m hm]
   have hcl : ∀ m, InClosure dirs fs₁ roots m ↔ InClosure dirs fs₂ roots m := by
     intro m
     constructor
     · intro hm
       induction hm with
       | root hr => exact .root hr
-      | step _ hv' hi ih => exact .step ih ((hv _ _).1 hv') hi
+      | step hm hv' hi ih => exact .step ih ((hv _ (inClosure_safe hr hm) _).1 hv') hi
     · intro hm
       induction hm with
       | root hr => exact .root hr
-      | step _ hv' hi ih => exact .step ih ((hv _ _).2 hv') hi
+      | step hm hv' hi ih => exact .step ih ((hv _ (inClosure_safe hr hm) _).2 hv') hi
   funext c
   apply propext
   unfold closureConstants moduleConstants InModulePart
-  simp only [hcl, hf]
+  constructor
+  · rintro ⟨m, hm, hc⟩
+    refine ⟨m, (hcl m).1 hm, ?_⟩
+    simpa only [hf m (inClosure_safe hr hm)] using hc
+  · rintro ⟨m, hm, hc⟩
+    refine ⟨m, (hcl m).2 hm, ?_⟩
+    simpa only [hf m (inClosure_safe hr hm)] using hc
 
 /-! ## The compared run -/
 
@@ -179,14 +188,16 @@ theorem Driver.runArgs_compare_stored {T D c s : String} {C S : Name} {fs : FS} 
       DeclsRun .verified natOpPinSets maxNatSizeDefault (solutionOf (some envS) rs) rs.toList
         (0, mkFEnv Env.empty) (n, fe) ∧
       RecordsStored (closureConstants
-        (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C]) fe.env := by
-  obtain ⟨pre, rdC, rdS, n, fe, -, ⟨hs₁, hs₂, hrd⟩, -, hS, hrun⟩ :=
+        (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C]) fe.env ∧
+      ∀ m, InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C] m →
+        ∃ d, ViewOf (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs m d := by
+  obtain ⟨pre, rdC, rdS, n, fe, -, ⟨hs₁, hs₂, hrd⟩, -, hS, hrun, hvals⟩ :=
     Driver.runArgs_compare_accept hc hsol h
   refine ⟨_, _, _, n, fe, hS, hrun, ?_⟩
   have e := Driver.CmpReq.chalRoots_trustedOr
     ⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩
   have hb := Driver.CmpReq.chalRoots_bare ⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩
-  rw [e] at hrd hrun hb
-  exact chalChecked_inputStored hb hrd hrun
+  rw [e] at hrd hrun hb hvals
+  exact ⟨chalChecked_inputStored hb hrd hrun, readOleansAt_views hb hrd hvals⟩
 
 end ConLeche

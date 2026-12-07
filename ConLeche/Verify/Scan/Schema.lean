@@ -249,12 +249,13 @@ def indRecFields : Key → Option (Field IndRecRec)
 def decodeIndRec : Json → Except DecodeErr IndRecRec :=
   decodeObject indRecFields 2047 ⟨⟨0, [], 0⟩, false, false, 0, 0, 0, 0, [], []⟩ id
 
-/-- An inductive type.  `all` as at `indRecFields`. -/
+/-- An inductive type.  `all` as at `indRecFields`; `isReflexive` is optional and
+checked, then dropped (lean4 dropped it from `InductiveVal`; the check never read it). -/
 def indTypeFields : Key → Option (Field IndTypeRec)
   | .kAll => some (.of 1 Json.natList? fun a r => { r with all := a })
   | .kCtors => some (.of 2 Json.natList? fun cs r => { r with ctors := cs })
   | .kIsRec => some (.of 4 Json.bool? fun b r => { r with isRec := b })
-  | .kIsReflexive => some (.of 8 Json.bool? fun b r => { r with isReflexive := b })
+  | .kIsReflexive => some (.check 8 Json.bool?)
   | .kIsUnsafe => some (.of 16 Json.bool? fun b r => { r with isUnsafe := b })
   | .kLevelParams => some (.of 32 Json.natList? fun ls r => { r with cv.levelParams := ls })
   | .kName => some (.of 64 Json.nat? fun n r => { r with cv.name := n })
@@ -262,10 +263,18 @@ def indTypeFields : Key → Option (Field IndTypeRec)
   | .kNumNested => some (.of 256 Json.nat? fun n r => { r with numNested := n })
   | .kNumParams => some (.of 512 Json.nat? fun n r => { r with numParams := n })
   | .kType => some (.of 1024 Json.nat? fun t r => { r with cv.type := t })
+  | .kIsImpredicative => some (.of 2048 Json.bool? fun b r => { r with isImpredicative := some b })
+  | .kIsK => some (.of 4096 Json.bool? fun b r => { r with isK := some b })
+  | .kHasProjections => some (.of 8192 Json.bool? fun b r => { r with hasProjections := some b })
+  | .kHasEta => some (.of 16384 Json.bool? fun b r => { r with hasEta := some b })
+  | .kHasLargeElim => some (.of 32768 Json.bool? fun b r => { r with hasLargeElim := some b })
   | _ => none
 
+/-- The five feature flags are optional fields (not in the required mask): a record of
+format 3.1.0 has none of them. -/
 def decodeIndType : Json → Except DecodeErr IndTypeRec :=
-  decodeObject indTypeFields 2047 ⟨⟨0, [], 0⟩, [], false, false, false, 0, 0, 0, []⟩ id
+  decodeObject indTypeFields 2039
+    ⟨⟨0, [], 0⟩, [], false, false, 0, 0, 0, [], none, none, none, none, none⟩ id
 
 /-- A constructor.  `cidx` and `induct` are the format's redundant
 fields (task #271), optional: validated against the block's own

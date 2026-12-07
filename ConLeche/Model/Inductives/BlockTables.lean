@@ -23,7 +23,7 @@ public section
 sub-lane T)
 
 `Model/Inductives/BlockStageTables.lean` and the `stageFixTable` part of
-`Model/Inductives/FixKit.lean` on values: every table `blockTables p₁ p₁.members = some Q`
+`Model/Inductives/FixKit.lean` on values: every table `blockTables p₁ p₁.projMembers = some Q`
 reads off a structure-like member (one constructor, no index) extends the tower projection law
 (`TowerOk`) at every model agreeing with the real model at the constructors' environment, through
 `TowerOk.pushTable`, `towerTableLawS_of`, `towerEntryLawS_of` and `StructFam.ofBlock`
@@ -231,7 +231,7 @@ theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
     (hwdC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length → ∀ (φ : Name → Nat)
       (us : List Level), us.length = p₁.lps.length →
       WellDenoted M φ σ₀ ρ₀ ((blkCtor p₁ c j).1.type.instantiateLevelParams p₁.lps us))
-    {Q : List ProjTable} (hQ : ConLeche.blockTables p₁ p₁.members = some Q) (φ : Name → Nat)
+    {Q : List ProjTable} (hQ : ConLeche.blockTables p₁ p₁.projMembers = some Q) (φ : Name → Nat)
     (hT : TowerOk E M φ) : TowerOk (E.pushDelta [] Q) M φ := by
   obtain ⟨hm, -, hlpsEq, -, -, -⟩ := blockInds_keeps hInd
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
@@ -410,12 +410,13 @@ theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
   have key : ∀ (l : List MemberShape) (i : Nat) (E' : Env) (Q : List ProjTable),
       (∀ c e, l[c]? = some e → i + c < p₁.k ∧ blkMem p₁ (i + c) = e) →
       (∀ n, E'.find? n = E.find? n) → TowerOk E' M φ →
-      ConLeche.blockTables p₁ l = some Q → TowerOk (E'.pushDelta [] Q) M φ := by
+      ConLeche.blockTables p₁ (ConLeche.projMembersFrom p₁ i l) = some Q →
+        TowerOk (E'.pushDelta [] Q) M φ := by
     intro l
     induction l with
     | nil =>
       intro i E' Q _ _ hT' hQ
-      simp only [ConLeche.blockTables, Option.some.injEq] at hQ
+      simp only [ConLeche.projMembersFrom, ConLeche.blockTables, Option.some.injEq] at hQ
       subst hQ
       cases E'; simpa [Env.pushDelta] using hT'
     | cons ms rest ih =>
@@ -426,6 +427,10 @@ theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
         intro c e hc
         have := hl (c + 1) e (by simpa using hc)
         rwa [show i + (c + 1) = i + 1 + c by omega] at this
+      -- a member without projections has no table
+      unfold ConLeche.projMembersFrom at hQ
+      split at hQ
+      case isFalse => exact ih (i + 1) E' Q hl' hE hT' hQ
       cases hsc : ms.structCtor? with
       | none =>
         rw [ConLeche.blockTables_cons_none hsc] at hQ
@@ -534,7 +539,7 @@ theorem blockTables_towerOk_at (m : EnvModel V env) (hoff : OffBase env m.M)
     (hext : ∀ n ci, (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci →
       E.find? n = some ci)
     (hag : AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M M)
-    {Q : List ProjTable} (hQ : ConLeche.blockTables p₁ p₁.members = some Q) (φ : Name → Nat)
+    {Q : List ProjTable} (hQ : ConLeche.blockTables p₁ p₁.projMembers = some Q) (φ : Name → Nat)
     (hT : TowerOk E M φ) : TowerOk (E.pushDelta [] Q) M φ := by
   obtain ⟨hm, -, hlpsEq, hnm, -, he⟩ := blockInds_keeps hInd
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]

@@ -6,6 +6,7 @@ import ConLeche.Model.Rules.RedSoundLit
 import ConLeche.Model.Rules.IotaSound
 import ConLeche.Model.Rules.DefEqSound
 import ConLeche.Model.Rules.UnitSound
+import ConLeche.Model.Rules.RecEtaSound
 import ConLeche.Model.Rules.InferSound
 import ConLeche.Model.Rules.InferSoundG
 import ConLeche.Model.Rules.InferSoundStr
@@ -107,6 +108,9 @@ theorem defeq_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
   | _, _, _, .etaExpand hna hnb hta htb hd hex =>
     DefEq.etaExpand_sound hna hnb (infer_sound m hin hta) (infer_sound m hin htb)
       (defeq_sound m hin hd) (defEqExpand_sound m hin hex)
+  | _, _, _, .recEta hnb htb hx hd =>
+    DefEq.recEta_sound hnb (infer_sound m hin htb) (recEtaTele_sound m hin hx)
+      (defeq_sound m hin hd)
   | _, _, _, .eta hneu htb hwtb hty hbody ht₁ htB =>
     DefEq.eta_sound hneu (infer_sound m hin htb) (red_sound m hin hwtb)
       (defeq_sound m hin hty) (defeq_sound m hin hbody) (infer_sound m hin ht₁)
@@ -116,6 +120,13 @@ theorem defeq_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
     DefEq.structEta_sound m (infer_sound m hin htb) (red_sound m hin hwtb) hwtb hhead
       hctor hlen hthead hind htbl heta hetaCtor htlen hlv hlps hus
       (defEqList_sound m hin hparams) (defEqList_sound m hin hfields)
+
+theorem recEtaTele_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
+    ∀ {d : Nat} {f T e : Expr}, RecEtaTele env d f T e → RecEtaTeleSem m.M φ d f T e
+  | _, _, _, _, .done hr hi hd =>
+    RecEtaTele.done_sound (red_sound m hin hr) (infer_sound m hin hi) (defeq_sound m hin hd)
+  | _, _, _, _, .step hr h =>
+    RecEtaTele.step_sound (red_sound m hin hr) (recEtaTele_sound m hin h)
 
 theorem defEqExpand_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
     ∀ {d : Nat} {a b T : Expr}, DefEqExpand env d a b T → DefEqExpandSem m.M φ d a b T

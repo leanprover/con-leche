@@ -87,14 +87,15 @@ theorem no_constant_of_emptyPin (m : EnvModel V env) {n : Name}
     (hres : ConLeche.reservedBasisNames.contains n = true)
     (hlps : (ConLeche.pinnedInfo n).toConstantVal.levelParams = [])
     (hpin : pinnedVal (V := V) n [] = some SetTheory.empty)
+    (hnq : ConLeche.Verify.quotFormNames.contains n = false)
     {c : ConstantInfo} (hself : env.find? c.name = some c)
     (hty : c.toConstantVal.type = .const n []) : False := by
   obtain ⟨-, -, hcr, -, -⟩ := m.wf.consts c (ConLeche.Env.find?_mem hself)
   rw [hty] at hcr
   obtain ⟨ci, hf⟩ := Option.isSome_iff_exists.mp (show (env.find? n).isSome = true from hcr)
-  obtain ⟨hcopy, -, hval⟩ := m.laws.basis_pinned n ci hf hres
   have hM : m.M n [] = SetTheory.empty :=
-    hval [] _ (by rw [hcopy.2.2, hlps]; rfl) hpin
+    m.laws.basis_pinned.val hf hres (by rw [m.laws.basis_pinned.lps_length hf hres, hlps]; rfl)
+      hpin hnq
   have hmem := (m.const_ty c.name c hself (c.toConstantVal.levelParams.map fun _ => 0)
     (by simp)).2
   rw [hty, eval_const, List.map_nil, hM] at hmem
@@ -105,12 +106,14 @@ theorem no_constant_of_emptyPin (m : EnvModel V env) {n : Name}
 theorem no_constant_of_Empty (m : EnvModel V env) {c : ConstantInfo}
     (hself : env.find? c.name = some c)
     (hty : c.toConstantVal.type = .const ConLeche.emptyName []) : False :=
-  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedVal]) hself hty
+  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedVal, pinnedValAt])
+    (by decide) hself hty
 
 /-- **The capstone's business end, about `False`.** -/
 theorem no_constant_of_False (m : EnvModel V env) {c : ConstantInfo}
     (hself : env.find? c.name = some c)
     (hty : c.toConstantVal.type = .const ConLeche.falseName []) : False :=
-  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedVal]) hself hty
+  no_constant_of_emptyPin m (by decide) (by decide) (by simp +decide [pinnedVal, pinnedValAt])
+    (by decide) hself hty
 
 end ConLeche.Model

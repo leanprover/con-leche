@@ -291,7 +291,7 @@ theorem genRun_outLink
     have := genRun_out_lvls R hM hm (hfindI _ _ _ hfI)
     rw [hM₀] at this; exact this
   -- the parameter count: the container's own
-  have hctx : ∀ n, (⟨[], [], 0, [], [], .zero, (mkFEnv envC).find?, []⟩ : ConLeche.NestCtx).find? n
+  have hctx : ∀ n, (⟨[], [], 0, [], [], .zero, (mkFEnv envC).find?, [], false⟩ : ConLeche.NestCtx).find? n
       = envC.find? n := fun n => ConLeche.mkFEnv_find? envC n
   have hnP : M₀.nPc = (genOutDc mC DB R.g R.rd c).nP := by
     have hct' := hct

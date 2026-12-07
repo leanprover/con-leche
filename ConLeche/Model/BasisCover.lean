@@ -192,13 +192,16 @@ exempt, `Quot.mk` concludes in the stored `Quot`, whose `all` is empty. -/
 theorem quotCover {E env₂ : Env} {k : ConLeche.QuotKind} {cv : ConstantVal}
     (m : EnvModel V E) (m' : EnvModel V env₂) (h : LfpCover m []) (hq : DeclQuotRun E k cv env₂)
     (hL : m'.lfpBlocks = m.lfpBlocks) : LfpCover m' [] := by
-  obtain ⟨-, hp, hfr, rfl⟩ := hq
+  obtain ⟨-, hp, -, hfr, rfl⟩ := hq
   refine h.cons (Option.isNone_iff_eq_none.mp hfr) hL (fun _ h => h) ?_ (fun _ h => .inl h) ?_
   · intro cv' caps he
     left
     cases k
-    · rfl
-    all_goals exact nomatch he
+    · exact ConLeche.quotAt_name _ _
+    all_goals
+      unfold ConLeche.quotAt at he
+      generalize ConLeche.quotLifted _ cv = b at he
+      cases b <;> exact nomatch he
   · intro cv' nPc nF iT he C hC
     right
     cases k
@@ -212,9 +215,12 @@ theorem quotCover {E env₂ : Env} {k : ConLeche.QuotKind} {cv : ConstantVal}
           · next he => exact (beq_iff_eq.mp he).symm
           · exact nomatch h) hC
       subst hCq
-      obtain ⟨q, hfq⟩ := quotStored m.laws.basis_pinned (by simpa [ConLeche.quotPredsOk] using hp)
-      exact ⟨_, _, hfq, rfl⟩
-    all_goals exact nomatch he
+      obtain ⟨lf, q, hfq⟩ := quotStored m.laws.basis_pinned (by simpa [ConLeche.quotPredsOk] using hp)
+      exact ⟨_, _, hfq, by cases lf <;> rfl⟩
+    all_goals
+      unfold ConLeche.quotAt at he
+      generalize ConLeche.quotLifted _ cv = b at he
+      cases b <;> exact nomatch he
 
 /-! ## A pinned block -/
 

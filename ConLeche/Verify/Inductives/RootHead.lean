@@ -173,8 +173,13 @@ theorem nestFrame_grow (hS : NoStoredCtor ctx A)
   · simp at h
   rename_i v' hv'
   obtain ⟨os, st₂⟩ := v'
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  subst h
+  have hst : st' = st₂ := by
+    split at h
+    · split at h
+      · simp at h
+      · simpa [pure, Except.pure] using h.symm
+    · simpa [pure, Except.pure] using h.symm
+  subst hst
   intro e he
   rcases nestCtors_new (fun _ => hrec) ctors st os _ hv' e he with he | he | ⟨j, x, hj, hn, -⟩
   · exact .inl he

@@ -26,20 +26,24 @@ open Frontend
 universe w
 
 /-- **An accepted `.olean` run's input has a model**: every exit 0 of `runArgs` at
-`--olean --search-path=<dirs> -- <root>` has a model of every record of every constant of the
-private views of the closure of `root`'s module (`closureConstants`).  The prelude declarations the
+`--olean --search-path=<dirs> -- <root>` has every module of the closure of `root`'s module with
+its private view (`ViewOf`: malformed is not empty, task #651), and a model of every record of
+every constant of those views (`closureConstants`).  The prelude declarations the
 preparation adds are checked with them, and the model is one of the closure's records alone. -/
 theorem oleans_isModel (V : Type w) [SetTheory V]
     {dirs root : String} {r : Name} {fs : FS}
     (hr : Olean.parseModName root = some r)
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--search-path=" ++ dirs, "--", root]) fs 0) :
+    (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
     ∃ model, IsModel V model (Olean.closureConstants (Driver.searchPathOf dirs) fs #[r]) := by
   obtain ⟨_, _, h⟩ := h
-  obtain ⟨pre, rd, env, -, hrd, hchk⟩ := Driver.runArgs_olean_accept h
+  obtain ⟨pre, rd, env, -, hrd, hchk, hvals⟩ := Driver.runArgs_olean_accept h
   have hroots : (#[root].filterMap Olean.parseModName) = #[r] := by simp [hr]
   rw [hroots] at hrd
   obtain ⟨_, _, hrd⟩ := hrd
   obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) hchk
-  exact isModel_of_envModelS' m (Olean.checkDecls_inputStored rfl hrd hchk)
+  exact ⟨Olean.readOleansAt_views rfl hrd hvals,
+    isModel_of_envModelS' m (Olean.checkDecls_inputStored rfl hrd hchk)⟩
 
 end ConLeche

@@ -85,7 +85,7 @@ theorem streamRhs_agree {env : Env} {s : ConLeche.BlockSpec} (h : ConLeche.SpecW
     (hgi : g.2.2[i]? = some gi) (φ : Name → Nat) :
     eval M' φ σ₀ ρ₀ r.rhs = eval M' φ σ₀ ρ₀ gi := by
   obtain ⟨mB, hoffB, hagB, -⟩ := bareModel h mC hoffC hag hrow
-  have R := h.recs j rc g hr hg
+  have R := h.recsOk_of_rule hr hg hri
   obtain ⟨c, hc⟩ : ∃ c, g.2.1.ctors[i]? = some c :=
     ⟨_, List.getElem?_eq_getElem (by rw [← R.nCtors]; exact (List.getElem?_eq_some_iff.mp hri).1)⟩
   obtain ⟨-, -, -, hok⟩ := R.rule i r c gi hri hc hgi
@@ -112,7 +112,7 @@ theorem streamTy_tele {env : Env} {s : ConLeche.BlockSpec} (h : ConLeche.SpecWF 
     (hr : s.p.recs[j]? = some rc) (hg : s.out[j]? = some g) (φ : Name → Nat) {k : Nat}
     (hk : k ≤ rc.mI + 1) :
     SetTheory.Tower.TeleEq (evalTele M' φ σ₀ k ρ₀ rc.cvR.type) (evalTele M' φ σ₀ k ρ₀ g.1.type) := by
-  rcases (h.recs j rc g hr hg).ty with heq | hck
+  rcases h.recsTy hr hg with heq | hck
   · rw [heq]; exact SetTheory.Tower.TeleEq.refl _
   obtain ⟨mB, hoffB, hagB, hagCB⟩ := bareModel h mC hoffC hag hrow
   obtain ⟨-, hok, -⟩ := h.outRec hr hg

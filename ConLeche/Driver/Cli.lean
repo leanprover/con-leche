@@ -349,6 +349,9 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
           eprintln tryHelp
           return 3
         if let some m := a.files.find? (fun f => (Frontend.Olean.parseModName f).isNone) then
+          if let some why := Frontend.Olean.modNameRejected m then
+            eprintln s!"con-leche: {why}"
+            return 1
           eprintln s!"con-leche: not a module name: {Display.str m}"
           eprintln tryHelp
           return 3
@@ -382,6 +385,9 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
           eprintln tryHelp
           return 3
         if let some m := a.files.find? (fun f => (Frontend.Olean.parseModName f).isNone) then
+          if let some why := Frontend.Olean.modNameRejected m then
+            eprintln s!"con-leche: {why}"
+            return 1
           eprintln s!"con-leche: not a module name: {Display.str m}"
           eprintln tryHelp
           return 3

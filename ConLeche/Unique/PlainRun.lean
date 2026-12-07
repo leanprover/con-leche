@@ -125,6 +125,7 @@ level `0`), each model's algebra its carriers `rX` and constructor values `cvOf`
 theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF env s) (hO : s.Of p₀)
     (hdp : ConLeche.readBlock nPd block = .ok p₀) (Q : List ConLeche.ProjTable)
     (hreads : ConLeche.blockReadsOk (s.installed env Q).find? p₀ = .ok ()) (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
+    (hnr : s.p.noRules = false)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {lvals : List Nat} (hlv : lvals.length = s.p.lps.length)
     {ps : List V} (hps : ps.length = s.g.nP)
@@ -146,7 +147,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
         (rX M₁ (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps c i)
         (rX M₂ (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps c i) := by
   have hnd := W.recLpsNodup
-  have lay := W.layout hplainB
+  have lay := W.layout hplainB hnr
     (G := (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps).sig)
     rfl (fun _ _ => rfl) W.recLps
   have hX := fun {M' : Name → List Nat → V} (B : BlockModel s block Q m M') c (hc : c < s.g.cls.length) i
@@ -169,7 +170,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
   have hWT : SigTyping (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals))
       s.g ps) :=
     ⟨W.resMem hplainB m hoff hcov hps hpf lay, W.ixMem hplainB m hoff hcov B₁.agree (W.inputs hO hdp _ B₁.clauses).1 hps hpf lay⟩
-  exact W.plain_iso_read hO hdp Q hreads hplainB m hoff hcov hnd _ hps (hWT.wf lay) hlv B₁ B₂
+  exact W.plain_iso_read hO hdp Q hreads hplainB hnr m hoff hcov hnd _ hps (hWT.wf lay) hlv B₁ B₂
     (fun ℓ => ⟨H B₁ ℓ, W.runSide hplainB hnd B₁.agree hps hpf lay
       (W.runRest hO hdp hplainB m hoff hcov hnd hps hpf B₁ lay ℓ)
       fun t ht i hi => IsTy_of_mem_univ (hX₁ t ht i hi)⟩)

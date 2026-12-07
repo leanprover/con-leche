@@ -80,13 +80,13 @@ theorem envWF_falseRecA {env : Env} (hwf : EnvWF env)
 
 theorem pinnedValS_false (vals : List Nat) :
     pinnedVal (V := V) falseName vals = some SetTheory.empty := by
-  unfold pinnedVal
+  unfold pinnedVal pinnedValAt
   rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
     ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl]
 
 theorem pinnedValS_falseRec (vals : List Nat) :
     pinnedVal (V := V) (falseName.str "rec") vals = some (emptyRecV V (vals.getD 0 0)) := by
-  unfold pinnedVal
+  unfold pinnedVal pinnedValAt
   rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
     ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide),
     ite_eq_right (by decide), ite_eq_left rfl]
@@ -102,7 +102,7 @@ theorem pinnedValS_falseRec (vals : List Nat) :
     (hfresh : env.find? falseName = none) : EnvModel V (env.consC falseI) :=
   m.basisCons K falseVal hfresh (envWF_falseI m.wf) (by decide) (fun _ _ _ h => nomatch h)
     (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [falseI] at h,
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, by intro _ _ _ _ _ h; simp [falseI] at h,
       fun vals x _ hp => by
         rw [show falseI.name = falseName from rfl, pinnedValS_false] at hp
         exact Option.some.inj hp⟩)
@@ -124,7 +124,7 @@ theorem pinnedValS_falseRec (vals : List Nat) :
   m.basisCons K falseRecVal hfresh (envWF_falseRecA m.wf hE) (by decide)
     (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h)
     (fun _ _ _ _ _ h => by injection h with _ _ _ _ h; subst h; intro r hr; exact nomatch hr)
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩,
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩,
       fun _ _ _ _ _ h => by injection h with _ _ _ _ h; subst h; intro r hr; exact (nomatch hr),
       fun vals x _ hp => by
         rw [show falseRecA.name = falseName.str "rec" from rfl, pinnedValS_falseRec] at hp

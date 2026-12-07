@@ -191,6 +191,12 @@ of the closure's order.  An expression, so that the records' and the check's typ
 the stream path's. -/
 def valueRef (i g : Nat) : Expr := .bvar (g * refBase + i)
 
+/-- **The references of a loaded module's theorems' values**, in the module's order. -/
+def Loaded.valueCodes (l : Loaded) : Array Nat :=
+  l.constants.filterMap fun c => match c.kind with
+    | .thm (.bvar code) _ => some code
+    | _ => none
+
 /-- The module a reference's code names. -/
 def refModule (code : Nat) : Nat := code % refBase
 
@@ -296,6 +302,7 @@ termination_by n - p
 def loadAt (i : Nat) (m : Name) (f : ModFiles) : Option Loaded := do
   let (r, a) ← f.viewRegion .private
   unless constNamesOk r a do none
+  unless importsAtStart f.exported do none
   let sk ← moduleSkel r a
   let skels ← sk.consts.mapM (constSkel r)
   let namesB := sk.imports.map (·.module) ++ skels.flatMap CEntryF.names

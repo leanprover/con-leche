@@ -65,12 +65,12 @@ theorem eval_constRen {M : Name → List Nat → V} {c c' : ConstantInfo} (hr : 
       (WellDenoted M (Level.assign c'.toConstantVal.levelParams vals) σ ρ c'.toConstantVal.type
         ↔ WellDenoted M (Level.assign c.toConstantVal.levelParams vals) σ ρ
             c.toConstantVal.type) := by
-  rcases hr with rfl | ⟨hres, h3, h4⟩
+  rcases hr with rfl | ⟨hres, b, h3, h4⟩
   · exact ⟨rfl, Iff.rfl⟩
   · have hlen : (c'.toConstantVal.levelParams.map Level.param).length
         = c.toConstantVal.levelParams.length := by
       rw [List.length_map, h3.2.2, h4.2.2]
-    rw [PinCopy.type_eq h3 h4 (pinnedInfo_wf hres).1, eval_instLevels_assign hlen hdef,
+    rw [PinCopy.type_eq h3 h4 (pinnedInfoAt_wf b hres).1, eval_instLevels_assign hlen hdef,
       WD_instLevels_assign hlen hdef, assign_map_param h4.2.1 hl]
     exact ⟨rfl, Iff.rfl⟩
 
@@ -264,26 +264,26 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
       have hnmc : c.name = n := by simpa using ConLeche.Env.find?_name h1
       by_cases hrsv : reservedBasisNames.contains n = true
       · have hrs : reservedBasisNames.contains c.name = true := hnmc ▸ hrsv
-        have h3 : PinCopy c (pinnedInfo c.name) := by
-          rw [hnmc]; exact (m.laws.basis_pinned n c h1 hrsv).1
-        have h4 : PinCopy (.recInfo cv' mI rP isK rules') (pinnedInfo c.name) := by
-          rcases hr with rfl | ⟨-, -, h'⟩
-          · exact h3
-          · exact h'
+        obtain ⟨bf, h3n, -, hlk, -⟩ := m.laws.basis_pinned n c h1 hrsv
+        have h3 : PinCopy c (pinnedInfoAt bf c.name) := by rw [hnmc]; exact h3n
+        have h4 : PinCopy (.recInfo cv' mI rP isK rules') (pinnedInfoAt bf c.name) := by
+          obtain ⟨c'', h2', hc''⟩ := h.pinCopy h1 h3n
+          rw [h2] at h2'
+          obtain rfl := Option.some.inj h2'
+          rw [hnmc]; exact hc''
         cases c with
         | recInfo cv mI0 rP0 isK0 rules =>
-          obtain ⟨cv₂, rules₂, he, hrl⟩ := h3.recr h4 (pinnedInfo_wf hrs).2
+          obtain ⟨cv₂, rules₂, he, hrl⟩ := h3.recr h4 (pinnedInfoAt_wf bf hrs).2
           injection he with e0 e1 e2 e3 e4
           subst e0; subst e1; subst e2; subst e3; subst e4
           obtain ⟨rl, hrl0, hct, hnf, hfr, hrhs⟩ := hrl rl' hrl'
           refine recRuleLawS_ren ?_ (m.laws.rec_rules φ n cv mI rP isK rules h1 rl hrl0)
           have hrpair : ConstRen (.recInfo cv mI rP isK rules) (.recInfo cv' mI rP isK rules') :=
-            .inr ⟨hrs, h3, h4⟩
+            .inr ⟨hrs, bf, h3, h4⟩
           have hlen : cv'.levelParams.length = cv.levelParams.length := hrpair.len
           have hwfr := (m.wf.consts _ (ConLeche.Env.find?_mem h1)).2.2.2.2.2 cv mI rP isK rules
             rfl rl hrl0
           have hnd' : cv'.levelParams.Nodup := h4.2.1
-          have hlk := (m.laws.basis_pinned n _ h1 hrsv).2.1
           have hlk' := hlink n _ h2 hrsv
           have hnone : ∀ lvls pins, RecRule.fire rl = .nested lvls pins → False := by
             intro lvls pins hn
@@ -308,11 +308,11 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
               have hlj : cvj'.levelParams.length = cvj.levelParams.length := hrj.len
               have hsp : (cvj'.type.stripPis (cnP + RecRule.nfields rl)).isSome
                   = (cvj.type.stripPis (cnP + RecRule.nfields rl)).isSome := by
-                rcases hrj with he | ⟨hr2, h5, h6⟩
+                rcases hrj with he | ⟨hr2, bj, h5, h6⟩
                 · injection he with e5 _ _
                   rw [e5]
-                · have t1 : cvj'.type = _ := PinCopy.type_eq h5 h6 (pinnedInfo_wf hr2).1
-                  have t2 : cvj.type = _ := PinCopy.type_eq h6 h5 (pinnedInfo_wf hr2).1
+                · have t1 : cvj'.type = _ := PinCopy.type_eq h5 h6 (pinnedInfoAt_wf bj hr2).1
+                  have t2 : cvj.type = _ := PinCopy.type_eq h6 h5 (pinnedInfoAt_wf bj hr2).1
                   apply Bool.eq_iff_iff.mpr
                   constructor
                   · intro hx
@@ -336,7 +336,7 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
                 · simp only [ConLeche.recFireComparands, hp, hp', List.map_map]
                   refine List.map_congr_left fun l hl₀ => ?_
                   exact level_subst_ren hnd' hlen.symm (hus.trans hlen.symm) l (hdefs l hl₀)
-              · rcases hrj with he | ⟨hr2, h5, h6⟩
+              · rcases hrj with he | ⟨hr2, bj, h5, h6⟩
                 · injection he with e5 _ _
                   rw [e5]
                 · have nd : cvj.levelParams.Nodup := h5.2.1
@@ -348,7 +348,7 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
                     · have hl5 : cvj.levelParams.length
                           = (pinnedInfo (RecRule.ctor rl)).toConstantVal.levelParams.length := by
                         have := h5.2.2
-                        rw [hnmj] at this
+                        rw [hnmj, pinnedInfoAt_lps] at this
                         exact this
                       simp [ConLeche.recFireComparands, hp, hll, hl5]
                   constructor
@@ -370,7 +370,7 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
         | _ => exact nomatch h3.kind.trans h4.kind.symm
       · have hrsf : reservedBasisNames.contains n = false := by simpa using hrsv
         have he : ConstantInfo.recInfo cv' mI rP isK rules' = c := by
-          rcases hr with rfl | ⟨hx, -, -⟩
+          rcases hr with rfl | ⟨hx, -⟩
           · rfl
           · rw [hnmc, hrsf] at hx; exact nomatch hx
         subst he
@@ -401,9 +401,9 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
     · rw [h2] at hf'; exact nomatch hf'
     · rw [h2] at hf'
       obtain rfl := Option.some.inj hf'
-      rcases hr with rfl | ⟨hrs, -, h4⟩
+      rcases hr with rfl | ⟨hrs, b, -, h4⟩
       · exact m.defn n cv v hint h1 vals
-      · exact absurd rfl (h4.not_defn (pinnedInfo_wf hrs).2 cv v hint)
+      · exact absurd rfl (h4.not_defn (pinnedInfoAt_wf b hrs).2 cv v hint)
   · -- the constructors' arity: a copy of a constructor is a constructor of the same arity
     intro n cv' nP nF T hf' vals hl
     rcases h.find n with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩
@@ -411,7 +411,7 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
     · rw [h2] at hf'
       obtain rfl := Option.some.inj hf'
       have hlen := hr.len
-      rcases hr with rfl | ⟨-, h3, h4⟩
+      rcases hr with rfl | ⟨-, _, h3, h4⟩
       · exact m.ctor_arity n cv' nP nF T h1 vals hl
       · obtain ⟨cvc, rfl⟩ := PinCopy.ctor h4 h3
         exact m.ctor_arity n cvc nP nF T h1 vals fun he => hl (he.trans hlen.symm)
@@ -436,7 +436,7 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
         intro ci p' hf' hp' u A a b hA ha hb
         rcases h.find ConLeche.eqName with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩
         · rw [h2] at hf'; exact nomatch hf'
-        · have hcopy := (m.laws.basis_pinned ConLeche.eqName c h1 (by decide)).1
+        · have hcopy := m.laws.basis_pinned.copy h1 (by decide) (by decide) (by decide)
           have hl1 : c.toConstantVal.levelParams.length = 1 := hcopy.2.2
           obtain ⟨p, hp⟩ : ∃ p, c.toConstantVal.levelParams = [p] := by
             match hq : c.toConstantVal.levelParams, hl1 with
@@ -474,13 +474,15 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
         · rw [h2] at hf'; exact nomatch hf'
         · rw [h2] at hf'
           obtain rfl := Option.some.inj hf'
-          obtain ⟨hcp, -, hval⟩ := m.laws.basis_pinned n c h1 hres
-          refine ⟨?_, hlink n c' h2 hres, fun vals x hl hp => hval vals x (hl.trans hr.len) hp⟩
-          rcases hr with rfl | ⟨-, -, h4⟩
-          · exact hcp
-          · have hnm : c.name = n := by simpa using ConLeche.Env.find?_name h1
-            rw [hnm] at h4
-            exact h4 }
+          obtain ⟨b, hcp, hqf, -, hval⟩ := m.laws.basis_pinned n c h1 hres
+          refine ⟨b, ?_, fun hm => ?_, hlink n c' h2 hres,
+            fun vals x hl hp => hval vals x (hl.trans hr.len) hp⟩
+          · obtain ⟨c'', h2', hc''⟩ := h.pinCopy h1 hcp
+            rw [h2] at h2'
+            obtain rfl := Option.some.inj h2'
+            exact hc''
+          · obtain ⟨ciQ, hfQ, hcQ⟩ := hqf hm
+            exact h.pinCopy hfQ hcQ }
 
 end Core
 

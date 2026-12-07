@@ -47,7 +47,7 @@ variable {env : Env}
 theorem pinnedValS_eq_none (vals : List Nat) :
     (pinnedVal eqName vals : Option V) = none ∧ (pinnedVal eqReflName vals : Option V) = none ∧
       (pinnedVal (eqName.str "rec") vals : Option V) = none := by
-  refine ⟨?_, ?_, ?_⟩ <;> simp (config := { decide := true }) [pinnedVal]
+  refine ⟨?_, ?_, ?_⟩ <;> simp (config := { decide := true }) [pinnedVal, pinnedValAt]
 
 /-- The levels `[l₁, l₂]` of a two-parameter constant, read at `[u_1, u]`. -/
 theorem substFn_two (φ : Name → Nat) (l₁ l₂ : Level) :
@@ -80,7 +80,7 @@ theorem extendEq (K : ConsTransport V) (m : EnvModel V env) (hfresh : env.find? 
     rw [MWith_self]; rfl
   exact ⟨EnvModel.basisCons K m (c₀ := eqI) (eqLeaf V) hfresh hwf (by decide)
     (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals _ _ hp => by
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals _ _ hp => by
       rw [show (pinnedVal eqI.name vals : Option V) = none from
         (pinnedValS_eq_none vals).1] at hp
       exact nomatch hp⟩)
@@ -116,7 +116,7 @@ theorem extendEqRefl (K : ConsTransport V) (m : EnvModel V env)
     rw [MWith_ne _ _ (by decide)]; exact hEv u
   exact ⟨EnvModel.basisCons K m (c₀ := eqReflA) (eqReflLeaf V) hfresh hwf (by decide)
     (fun _ _ _ h => nomatch h) (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals _ _ hp => by
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, (fun _ _ _ _ _ h => nomatch h), fun vals _ _ hp => by
       rw [show (pinnedVal eqReflA.name vals : Option V) = none from
         (pinnedValS_eq_none vals).2.1] at hp
       exact nomatch hp⟩)
@@ -304,7 +304,7 @@ theorem extendEqRec (K : ConsTransport V) (m : EnvModel V env)
       rcases List.mem_cons.mp hr with rfl | hr'
       · exact ⟨_, _, _, _, hfR⟩
       · exact nomatch hr')
-    (fun _ => ⟨⟨rfl, by decide, rfl⟩, (fun cv mI rP isK rules hci rl hrl _ cvj cnP cnF T hfc us _ => by
+    (fun _ => BasisHead.of_pin ⟨⟨rfl, by decide, rfl⟩, (fun cv mI rP isK rules hci rl hrl _ cvj cnP cnF T hfc us _ => by
       injection hci with h1 _ _ _ h5
       subst h1 h5
       rcases List.mem_cons.mp hrl with rfl | hr'

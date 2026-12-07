@@ -85,12 +85,13 @@ theorem readOleansAt_goodRoots {R : Roots} (hR : R.bare = R) {roots : Array Name
     (∀ md ∈ rd.values, ∃ f r a,
       ModelIO.CanGive (readFiles rd.roots md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r) ∧
-    fillOf rd.roots fs rd.values = fillOf R fs rd.values := by
+    fillOf rd.roots fs rd.values = fillOf R fs rd.values ∧ ValueAt rd.roots fs = ValueAt R fs := by
   obtain ⟨-, -, -, -, ⟨T, -, hrT, hT, hTp⟩, -⟩ := readOleansAt_ok hR h
-  refine ⟨fun md hmd => ?_, ?_⟩
+  refine ⟨fun md hmd => ?_, ?_, ?_⟩
   · obtain ⟨f, r', a, h1, h2, h3⟩ := readOleansAt_good hR h md hmd
     exact ⟨f, r', a, readFiles_rev (hrT ▸ hT) (hrT ▸ hTp ▸ h1), h2, h3⟩
   · rw [hrT, fillOf_roots hT, hTp]
+  · rw [hrT, ValueAt.roots hT, hTp]
 
 /-- **An exit 0 of a compared run** (see the module docstring). -/
 theorem compareG_accept {r : CmpReq} {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
@@ -110,7 +111,8 @@ theorem compareG_accept {r : CmpReq} {mode : CheckMode} {maxNatSize : Nat} {pace
         (solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
           (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs rdC))
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs
-          rdC).toList (0, mkFEnv Env.empty) (n, fe) := by
+          rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧
+      ∀ code ∈ rdC.valueCodes, ∃ e, ValueAt r.chalRoots fs rdC.values code e := by
   suffices H : ModelIO.AllOk (compareG r mode maxNatSize pace jobs) fs hs (fun c => c = 0 → _) from
     H 0 hs' h rfl
   cases hp : Frontend.builtinPreludeE with
@@ -147,15 +149,21 @@ theorem compareG_accept {r : CmpReq} {mode : CheckMode} {maxNatSize : Nat} {pace
     intro _ _ _ _ _ _ vS hs5 hvS
     rcases vS with e | u
     · exact fun c hs6 hc h0 => absurd (verdictG_ok hc h0) (by simp)
+    simp only [ModelIO.allOk_bind]
+    intro _ _ _ u _ hu
+    rcases u with e | ⟨⟩
+    · simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, ModelIO.allOk_pure]
+      rintro - _ rfl h0
+      exact absurd h0 (CheckError.exitCode_ne_zero _)
     simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, forall_eq]
-    intro _ _ _ _ _ _ vC hs7 hvC
+    intro _ _ _ vC hs7 hvC
     rcases vC with e | u'
     · exact fun c hs8 hc h0 => absurd (verdictG_ok hc h0) (by simp)
     intro _ _ _ _
     have hx' : (readOleansAt r.chalRoots #[r.challenge] r.constants (lenient := true)
         (homes := true) : ModelIO _) fs _ (.ok (.ok rdC)) _ := hx
-    obtain ⟨hgoodC, hfC⟩ := readOleansAt_goodRoots r.chalRoots_bare hx'
-    obtain ⟨hgoodS, hfS⟩ := readOleansAt_goodRoots r.solRoots_bare hy
+    obtain ⟨hgoodC, hfC, hvC'⟩ := readOleansAt_goodRoots r.chalRoots_bare hx'
+    obtain ⟨hgoodS, hfS, -⟩ := readOleansAt_goodRoots r.solRoots_bare hy
     obtain ⟨envS, henvS⟩ := checkOleansG_accept hgoodS hvS
     rw [hfS] at henvS
     have hS : checkDecls mode natOpPinSets maxNatSize (solChecked pre' r.solRoots fs rdS)
@@ -163,8 +171,16 @@ theorem compareG_accept {r : CmpReq} {mode : CheckMode} {maxNatSize : Nat} {pace
       rw [solChecked, henvS, checkDecls_env henvS]; rfl
     obtain ⟨n, fe, hrun⟩ := checkOleansG_run hgoodC hvC
     rw [hfC] at hrun
-    refine ⟨pre', rdC, rdS, n, fe, rfl, ⟨_, _, hx⟩, hcs, ⟨_, _, hy⟩, hS, ?_⟩
-    rw [solChecked, Array.toList_map, streamEnv_fill]
-    exact hrun
+    refine ⟨pre', rdC, rdS, n, fe, rfl, ⟨_, _, hx⟩, hcs, ⟨_, _, hy⟩, hS, ?_, fun code hcode => ?_⟩
+    · rw [solChecked, Array.toList_map, streamEnv_fill]
+      exact hrun
+    -- the challenge's values: its checks read those they check, the run the others
+    rw [← hvC']
+    rcases readOtherValues_spec hgoodC cacheOK_empty hu code (by simpa using hcode) with
+      ⟨cv, hm⟩ | h
+    · obtain ⟨t, ht, hdt⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp hm)
+      exact (checkOleansG_jobs hgoodC cacheOK_empty hvC t (Nat.zero_le _) ht).2 cv code
+        (by rw [Array.getElem?_eq_getElem ht, hdt])
+    · exact h
 
 end ConLeche.Driver

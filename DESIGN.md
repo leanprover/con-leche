@@ -126422,6 +126422,387 @@ was unscripted), merges a partial run's cells last-wins into `perf-data/table.ts
 the declaration count from the `accepted N declarations` line (Mathlib prints a hoisting
 notice with a count first).
 
+
+## TASK #630 (parse lane) — the inductive feature flags of lean4export 3.2.0, read (2026-11-22, agent/630-flags-parse; base agent/630-flags = master bc6676101)
+
+lean4 PR #16595 (the kernel renovation's per-inductive feature flags) has the exporter write five
+booleans on every `inductive.types` record: `isImpredicative`, `isK`, `hasProjections`,
+`hasEta`, `hasLargeElim` (format 3.2.0; the PR itself still says 3.1.0).  This lane only reads
+them; the install lane of #630 validates and uses them.
+
+*Data.*  `IndFlags` (`Kernel/Env.lean`), five `Bool`s, and `IndCaps.flags : Option IndFlags :=
+none`, last field: the stream's type record carries what it declares (`none` without flags),
+the install decides what is stored.
+
+*Recogniser.*  Five new `Key`s; `keyAt` classifies them (`hasEta` at length 6, `hasLargeElim`
+12, `hasProjections` 14 under `h`; `isK` beside `idx` at length 3, `isImpredicative` 15 under
+`i`; new unrolled compares `lit11`, `lit13`, `lit14`).  In both recognisers they are OPTIONAL
+slots of the type record (bits 2048…32768, outside the required mask 2046), stored as five
+`Option Bool` fields of `IndTypeRec`; a repeated one is `duplicateKey`, a non-boolean the
+boolean scanner's error.  The equivalence proof is repaired, not restated: `keyOf_104`/`keyOf_105`
+and the `h`/`i` branches of `keyAt_eq` are regenerated in the existing case-by-case shape
+(the generator is not committed, as the original's was not), `scanIndTypeLoop_eq` gains the
+five state arguments and five `obj_sub` groups.  The format version is still not read.
+
+*Parse.*  `IndTypeRec.flags` is `some` exactly when all five keys are present.  `validateIndF`
+rejects (exit 1) a type record with some but not all of them, and a block whose type records
+disagree on carrying them; `indBlockOfF` stores the record's flags in its `indInfo`'s caps.
+The `.olean` reader emits records without them (`none`).
+
+*Tests.*  `ScanTests`: a flagged record decodes to its flags in either key order, no keys to
+`none`, two keys to a partial record, a non-boolean and a repeated key fail; the probes run
+the naive and fast recognisers on these lines.  Fixtures (`scripts/mk_ind_flags_parse.py`,
+twins of `direct_fix_nat`): `ind_flags_parse` (each record with the flags official accepts for
+it) 0, `ind_flags_partial_bad` 1.  The block-level disagreement has no fixture (no small
+multi-type block at hand); the install lane's fixtures can cover it.
+
+## TASK #630 (install lane) — the block's check at the declared feature flags (2026-11-22, agent/630-flags-install; base agent/630-flags)
+
+lean4 PR #16595 makes `isImpredicative`, `isK`, `hasProjections`, `hasEta`, `hasLargeElim`
+inputs of the inductive declaration. The parse lane reads them onto the stream's type records
+(`IndCaps.flags`); this lane checks a block at them. Ruling (maintainer): supple — flags present:
+use them, reject any the declaration does not support; absent: today's behaviour.
+
+*Where the flags live.* `BlockShape.flags : Option (List IndFlags)` (member order), read by
+`readBlock = readBlockShape + blockFlagsOf`. Not on the installed `IndCaps`: the pinned basis
+blocks' install is stated as `kind.storedAt`, which carries no flags, and nothing after the install
+needs them. `blockFlagsOf` reads a block whose records disagree on carrying flags as unflagged; the
+parse rejects such a block, so that never reaches the fold.
+
+*Checks* (`blockFlagsCheck`, a pure function both twins run through `ofExcept` at the start of the
+tail): block-uniform `isImpredicative`/`hasLargeElim`; `isImpredicative` ⇒ `isProp`;
+`hasLargeElim = p.large` (the recursors' read shape), and allowed only at ¬impredicative ∧
+(never zero ∨ one member ∧ (no ctor ∨ one ctor ∧ (hasEta ∨ isK))); per member `isK` (first, sole,
+Prop, one fieldless ctor), `hasProjections` (one ctor, no index, ¬impredicative), `hasEta`
+(hasProjections ∧ ¬isRec); a nested outside class that is a proposition with one fieldless
+constructor is rejected (the official auxiliary type copies `isK` from the container and is not
+first). That last check reads the K condition, not the container's flag (not stored): a departure
+in a corner (§14).
+
+*Effects.* `blockCapsAt`'s `eta` gains `p.etaAt mi`; projection tables are read off
+`p.projMembers` (members with `hasProjections`, all at no flags); `recKExpected` gains
+`p.kAllowed`; at `p.noRules` (flagged, ¬hasLargeElim) `streamKCheck` rejects a record with rules
+and the stream records are compared with `p.ruleOut out` (no rules, no constructors to compare),
+so the installed recursors (the stream's) have none. A flagged ¬impredicative `Prop` block
+without large eliminator (`boundedProp`) re-runs the constructors' stage at `{ p with isProp :=
+false }` (`checkBlockBound`): official's `u ≤ s`. The first attempt passed a modified `isProp` to
+the constructors' stage itself; the model's block datum threads that argument as the block's
+`isProp`, so it was reverted in favour of the extra run. With a large eliminator the per-field
+criterion already is the bound (hasEta ⇒ no index; isK ⇒ no field).
+
+*Proofs.* Repair only, no new model content: every stored-rule fact the model reads
+(`storedSwap_sem`) is taken from a rule's membership in the record, so a rule-less record makes it
+vacuous; `hposQ` states the rule facts under `rc.rules ≠ []`. New small lemmas:
+`readBlock_shape`, `projMembersFrom_sublist`/`mem_projMembers`/`projMembersFrom_map`,
+`blockTables_flags`, `blockTables_projMembersFrom_nil`, `streamRecCheck_of_ruleOut`,
+`ruleOut_getElem?`, `sumRules_of_ruleShape`, `ne_nil_of_mem_generatedRules`,
+`checkBlockBound_datF`, `checkBlockBoundC_congr`. `stageBlockTables` runs over
+`projMembersFrom pf i l`.
+
+*Fixtures.* `scripts/mk_ind_flags_install.py` forges 23 `ind_flags_*` fixtures from existing
+ones (8 accept, 15 reject; verdicts in `tests/e2e-expected.txt`). A real Init with flags needs the
+renovated toolchain (`Acc.rec` small); not attempted. The `.olean` reader emits no flags.
+
+*Nested auxiliary types (fix lane, branch `agent/630-flags-nestproj`).* The arena PR's 91
+renovation tests (leanprover/lean-kernel-arena#391, exported with the lean4#16595 PR release
+53e1623) gave 90/91: `091_NPImpTree`, an impredicative `Prop` block nested through `NPBox`, a
+proposition with projections, was accepted. Official's auxiliary type takes `isImpredicative`
+and `hasLargeElim` from the block's first type, `isK` and `hasProjections` from the container `J`,
+`hasEta` false, and is checked like a member. Going through each rule: `hasLargeElim` on a nested
+possibly-`Prop` block needs hasEta (impossible: nesting makes it recursive) or isK (no fields), so
+the existing guard covers it; isK is the K-shape rule above; two were missing.
+* impredicative ∧ J has projections ⇒ reject. "J has projections" is J's projection table
+  (`env.findTable?`): a flagged J's `hasProjections`, an unflagged one's structure-likeness.
+  `blockFlagsCheck` takes the lookup as an argument (`hasProj`), the pure tail
+  `q.env₁.findTable?`, the cached `env₁.findTable?` (`mkFEnv_findTable?`).
+* the field bound on the auxiliary constructors: at a `boundedProp` block, every field of every
+  container constructor at its instantiation has sort ≤ the block's. Found by a probe with the
+  PR toolchain (`FlagNestExTree`: a non-impredicative `Prop` nesting an impredicative `Prop`
+  with a field in `Type`; official rejects). Checked in the container frame
+  (`nestFrame` → `nestFrameSorts`, on the walked telescopes `nestCtors` returns, which
+  `nestCtorsS_spec` already proves scoped), gated on the new `NestCtx.bound :=
+  p.boundedProp`. `checkStructFieldSortsI` moved from `SumInstall` to `StructInstall` so that
+  `Positivity` can use it (the message is the existing "field universe too large").
+  `Complete/PosDerivComplete`'s completeness of the walk now assumes `ctx.bound = false`.
+Fixtures: `src/ind_flags_nest_prop.lean` (exported with the pinned `lean4export`), forged by
+`scripts/mk_ind_flags_install.py` into `ind_flags_nest` (0), `ind_flags_nest_impred_proj_bad`
+(1), `ind_flags_nest_bound_bad` (1). After the fix: 91/91 on the arena tests. They are not in
+`tests/arena.sh`: it runs a vendored snapshot of the published arena tests, which will carry them
+once the arena PR lands and the snapshot is refreshed.
+
+
+## TASK #630 (totality lane) — every block at total feature flags; what stays two-path (2026-11-22, agent/630-flags-total; base agent/630-flags dd60b1fe7)
+
+Maintainer's ruling (2026-11-22) on normalising the flags: "yes, that sounds like the right way.
+we never *use* small elim rules, so it should be ok to drop them (just don't complain about them
+if they are in the input). projections of prop may need a backward compat flag? 'has some
+projections'?"
+
+**Landed.** `BlockShape.flagsAt p i` is total: a block's declared flags, or at a block whose
+records carry none the ones official computed from the declaration (`derivedFlags`):
+`isImpredicative` = the block is a proposition, `isK` = one member, a proposition, one
+constructor without fields, `hasProjections` = `hasEta` = structure-like (one constructor, no
+index), `hasLargeElim` = the records' eliminator. The derivation reads the records and the
+block's sort only (`isProp`, final after the formers' stage, `withSort`); it adds no inference
+or comparison. The readers each read one flag: η (`blockCapsAt`), the K flag a recursor must
+have (`recKExpected`), the members with projection tables (`projAllowed`), the field bound
+(`boundedProp`). The `Option` readers `flagAt`/`etaAt`/`kAllowed` are gone. No verdict changes
+(e2e and the 91 arena renovation tests unchanged); the auxiliary field-bound reject's message
+lost its internal "direct sum:" prefix (shared with the members' bound, and its two cached
+twins).
+
+**Where a consumer keeps the shape beside the flag.** η is `nIdx == 0 && !isRec && hasEta`
+and the projection tables are built only at a structure-like member (`structCtor?`), as before:
+the table needs the constructor, η's arm builds `ctors := [c]`, and the pinned-basis theorem
+(`blockInstall_pinned`) is stated for any declared flags, so a capability may not depend on a
+declared flag that only the validation makes consistent. `isRec` stays an argument (computed
+once by the install, with a cached twin `blockIsRecC`), so a derived `hasEta` is the structure
+shape and the capability takes `!isRec` beside it — which is also what a declared `hasEta`
+must satisfy.
+
+**Not done, with the reason.**
+* *Dropping the small eliminators' rules at blocks without flags.* It would need a new
+  `ruleRecs` view of the records (installed and compared without rules) and a weaker
+  `blockInstall_pinned`: a pinned block whose recursor record reads as a small eliminator
+  (e.g. `Eq.rec` declared at `[c, d]` with `d` not the type's name, which the pin-copy check
+  admits and the recursor stage rejects) would no longer store the pin's rules, so the theorem
+  would need the run's fact that the block's eliminator is large. It simplifies nothing today;
+  it is free once input without flags goes, since then no input carries such rules. So
+  `noRules` is `p.flags.isSome && !p.large`: a flagged block without `hasLargeElim` has no
+  rules (a record with rules is rejected, official's and the arena's test 116); an unflagged
+  one keeps them, checked against the generated ones, as before.
+* *The tri-state projection mode (skip the guard at a flagged type).* `checkProjGuard`'s success
+  is a premise of the relational rule `ProjGuard` (`Rules/Rel.lean`, motive `ProjGuardSem`,
+  `Model/Rules/GuardSound.lean`); skipping it needs a new model fact — at a flagged type with
+  projections the install's field bound makes every row a proposition wherever the structure is
+  one — which is new model content, not repair. The verdicts do not change: at such a type the
+  guard never fails. The guard keeps running at every type.
+
+**What stays two-path**, flagged vs not: (1) the large-elimination criterion (the spec's rule vs
+the old guard `blockLargeElimAllowed` with the per-field subsingleton criterion of
+`checkStructFieldSortsI`); (2) the small eliminators' rules; (3) the field-sort exemption
+(`isImpredicative` vs `isProp`, i.e. `boundedProp` and its second constructor pass
+`checkBlockBound`, the auxiliary frame's `NestCtx.bound`); (4) validation itself
+(`blockFlagsCheck`), which a derived flag never needs.
+
+**What dropping input without flags would delete**: `derivedFlags` and the `Option` around
+`BlockShape.flags`; the old large-elimination half (the one-constructor clause of
+`blockLargeElimAllowed` and the `large` arm of `checkStructFieldSortsI`, replaced by the spec's
+rule); the small eliminators' rules (generation, `ruleOut`/`ruleCtors`, the comparison); the
+`isProp` exemption of the field bound with `boundedProp`'s second pass (the first pass bounds at
+`isImpredicative`); and, with the model fact above, the projection guard (`checkProjGuard`,
+`projGuardRows`, the `ProjGuard` rule and its motive) — a type with projections is then never
+impredicative, so a proposition with projections has only proofs as fields. OVERVIEW §9's and
+§14's "large eliminator under a per-field criterion" departure goes with them.
+
+## TASK #630 (isReflexive) — the type record's `isReflexive` key is optional (2026-11-24, agent/630-refl; base renovation d8c8c2278)
+
+lean4 (with the renovation PR #16595) dropped `isReflexive` from `InductiveVal`, so its exporter
+stops writing the key. The checker never read it: the scan record carried it and nothing
+consumed it. Now both decoders treat it like `all` — accepted when present (a boolean; a
+non-boolean or a repeated key stays a scan error, as for every key), dropped, and not in the
+required mask (2046 → 2038 in `naiveIndType` and `scanIndTypeLoop`); `IndTypeRec` loses the
+field, and the `.olean` emitter no longer copies the olean record's flag into it (the olean
+`InductiveVal` layout still has it; `Olean/Spec.lean` reads it as before). Tests: `ScanTests`
+(the spec/fast probes absent, non-boolean, repeated; the record read alike with and without it)
+and the e2e twin `ind_flags_no_reflexive` (0), from `scripts/mk_ind_flags_parse.py`.
+
+## TASK #630 (lifted `Quot`) — `Quot` in either result-sort form, lean4#15023 (2026-11-24, agent/630-quot; base renovation 216031bf5)
+
+Maintainer ruling: "we need it now, else we cannot merge the lean4 PR." lean4#15023 declares
+`Quot.{u} {α : Sort u} (r : α → α → Prop) : Sort (max 1 u)` and, with it, `Quot.sound`'s
+equation at `Eq.{max 1 u}`; `Quot.mk`, `Quot.lift`, `Quot.ind` are unchanged. A quotient of a
+proposition is a type, so proof irrelevance no longer identifies its elements.
+
+**Checker.** `Quot` and `Quot.sound` have two pins (`quotAOf`, `quotSoundAOf`, read by
+`quotPinOf b k`). A record matches either (`quotLifted`, `quotPinHit`); `quotAt` stores the form
+it matches, so the stored type decides whether a quotient is a proposition, and nothing else in
+the checker reads the form. `quotFormOk` rejects a `Quot.sound` whose form is not the stored
+`Quot`'s (official: ill-typed). A record matching neither form is declined as before.
+
+**Model.** The released form's meaning cannot serve the lifted one: a quotient of a proposition
+denotes `{pt}` or `∅` with `Quot.mk` at `pt`, the value of every proof, while the model requires
+a never-proposition family to have no value `pt` (`quotMk_neverProp_ne_zero`). So every quotient
+constant carries a construction level beside its domain level (`qcl`, `quotCl`; `quotV`,
+`quotMkV`, `quotLiftV`, `quotIndV` built at it): `u` in the released form, `max 1 u` in the lifted
+one, where classes are tagged and never `pt`. One parametric development: the leaves
+(`pinnedStructTAt b`) end in the form, the pin invariant reads
+`∃ b, PinCopy ci (pinnedInfoAt b n) ∧ QuotForm env n b ∧ …`, where `QuotForm` ties `Quot.mk`,
+`Quot.lift`, `Quot.ind` to the stored `Quot`'s form (their records are the same in both forms),
+and `Model/BasisQuot.lean` is parametric in it (`declQuotPB b`).
+
+New general facts: `PinCopy.form_unique` (a constant copies one form of a pin, by `pinFormOf`),
+`RenEnv.pinCopy` (a copy keeps its form across a level renaming), `PinPair`/`ConstRen` over
+`pinnedInfoAt b`, `quotStoredLifted_of`, `quotAt_name` (Kernel/Basis), and in the modular
+context `quotName_read` (a copy of `Quot.mk`/`lift`/`ind` reads `Quot`, so the source's stored
+`Quot` is the context's, `CtxSrc.findC`). `coverStep_head` takes only what it uses of the head
+(`pin.name = quotName` at a former, `pin = quotMkA` at a constructor).
+
+**Fixtures** (`scripts/mk_quot_lifted_fixtures.py` from the PR toolchain's export
+`quot_lifted`): `quot_lifted` 0, `quot_lifted_rfl_bad` 1 (`s = Squash.mk True.intro` by `rfl`),
+`quot_released_rfl` 0 (the same at the released form, pinned toolchain), `quot_lifted_mixed_sound_bad`
+1, `quot_other_sort_bad` 2 (`Sort (u+1)`).
+
+## TASK #630 (prelude without `Quot`) — the built-in prelude carries no quotient record (2026-11-24, agent/630-prelude-quot; base renovation 3d91c5a5b)
+
+**The bug.** An arena export with the lifted `Quot` (lean4-kernel-arena-beta, branch
+`renovation`, `quotOfPropIsType`) declares the four quotient constants in the new form and no
+`Quot.sound`: the exporter emits what the stream uses. `preparePrelude` synthesised the missing
+`Quot.sound` from the built-in prelude, in the released form, and `quotFormOk` rejected the pair, a
+good test failing; its bad twin `quotOfPropNoProofIrrel` was rejected for that pairing too, not
+for the missing proof irrelevance.
+
+**The fix** (maintainer: "do we need it in the built-in prelude?"): the prelude carries no quotient
+record at all. `basisRoots` (`ConLeche/PinGen/Prelude.lean`) lists the four inductive basis blocks;
+the committed prelude (`pins/leanprover-lean4-v4.36.0.prelude.ndjson`) is regenerated and holds six
+records (`Eq`, `Nat`, `Empty`, `False`, `And`, `Bool`), and the four pin dumps' `preludeNames`
+receipts (read by nothing) are regenerated by their pinners. Nothing else the prelude holds
+mentions a quotient constant: the Nat-op certificates are funext-free by design
+(`ConLeche/PinGen/Certs.lean`), and the regenerated prelude has no `Quot` name. `Quot` stays a
+pinned primitive, checked when the stream declares it. `preparePrelude` and its theorems are
+unchanged (they are generic in the prelude); the prelude tests count six records and 18 constants.
+
+**Verdicts.** The arena renovation suite at `pr-release-16595-55bd690` (101 tests, 57 good, 44
+bad, the last two the `Quot` pair): 101/101; `quotOfPropNoProofIrrel` is rejected as a type
+mismatch in the theorem. Own fixtures: `quot_lifted_no_sound` (0) and
+`quot_lifted_no_sound_rfl_bad` (1), from `scripts/mk_quot_lifted_fixtures.py`.
+
+## TASK #632 — η-expansion of partially applied recursors, lean4#15374 (2026-11-25, agent/632-rec-eta; base renovation c8e13b0f1)
+
+**Why.** The arena preview of the renovation (lean-kernel-arena PR #391) runs this branch; its
+only red results were `renovation/etaRecStruct` and `renovation/etaRuleK` (the long-standing
+`perf/proj-app-lazy-delta` timeout aside). Both are lean4#15374 (merged 2026-11-24): a recursor of
+a K-like type, or of a type with η, applied to fewer arguments than its major premise needs, is
+η-expanded and ι-reduced when compared with another term.
+
+**Rulings (coordinator).** Port official's rule in both tiers, verified like every other defeq
+step; the structure gate is the inductive's η flag (`IndCaps.eta`, lean4#16595's `hasEta`), K the
+recursor's stored K flag; the step goes first in the stuck fallback, for pairs where neither side
+is a λ, both directions, before structure η; official's shape (all missing arguments at once,
+ι with the existing rescues, compared against the λ), no one-binder-at-a-time substitute.
+
+**Official** (`type_checker.cpp`, `eta_expand_iota_reduce_recursor` and
+`try_eta_expansion_core`). `s`'s head is a recursor applied to at most `major_idx` arguments,
+the recursor is K or `has_eta(major_induct)`; `n = major_idx + 1 - #args` fresh variables are
+taken along `whnf(infer_type(s))`, each rest head-normalised, giving up at a rest that is no Π;
+`inductive_reduce_rec` (full `whnf` of the major, the K and structure rescues) on `s x⃗`; on
+success `λ x⃗. r`. `try_eta_expansion_core(t, s)`: a λ `t` against a non-λ `s` takes the function
+η, else the recursor expansion of `s` is compared with `t`; `try_eta_expansion` tries both
+orders. It runs after `is_def_eq_app`, before `try_eta_struct`; so a λ side never reaches it.
+
+**Checker** (`Kernel/Core.lean`, twins in `Cached/CoreC.lean`, `Cached/StateC.lean`).
+* `recEtaPartial` (`Kernel/CoreDefs.lean`; twin `recEtaPartialC`): the gate, read off the
+  records before any inference: a stored recursor head, `#args ≤ mI`, `isK` or `recMajorEta`
+  (the single rule's constructor's family carries `caps.eta`; an η family has one constructor,
+  so its recursor one rule, whose constructor's family is the major's inductive — official's
+  `get_major_induct`). The guard follows the rescue's (`etaRescueTable?` reads `caps.eta` too);
+  `recMajorEta` reads only the flag, as official's `has_eta` does, not the rescue's table and
+  level-parameter conditions: the gate only decides whether to try, and the ι step's rescues
+  decide whether anything fires.
+* `recEtaTele k depth f T`: at `k + 1` `whnf T`, a ∀ `dom body` opens `.fvar depth dom`,
+  recursion on `.app f fv` at the opened body, result `.lam dom (e.abstract1 depth)`; at `0`
+  `iotaRec` on the full application (the ι step with `prepareMajor`'s full `whnf`, K, η and
+  `And` rescues), and, at the verified mode, **the typing certificate** (below). The final rest
+  is not head-normalised (official's last `whnf` is unused). Cached: the ι dispatch is
+  `iotaRecAtI` (as `whnfAppI`'s: the head's record, `iotaNumArgs = mI + 1`, the level count, then
+  `iotaRecI` on the argument array), the abstraction `abstract1M` (memoized).
+* `recEtaCert a b`: `a` neutral (in the stuck fallback the sides are weak-head normal, so this
+  is "`a` is no λ", official's arm order), `recEtaPartial b = some k`, io-infer `b`,
+  `recEtaTele`, then `defeq a λ`. `stuckIrrel` (now taking the mode) tries it `a b` then `b a`,
+  then structure η both ways, unit-likeness, proof irrelevance.
+
+**The typing certificate — the one addition to official's shape.** At the verified mode the
+reduct's full-grade type is compared with the codomain at the variables (`defeq (infer r) T`), as
+the λ/η tax does at η (task #342 S0, T2). Without it the rule is not provable: `Red`'s claim
+says nothing where the redex is the point, and `b x⃗` is the point wherever the codomain at `x⃗`
+is a proposition (a motive into `Prop` at some arguments), while `b` itself is not; there the
+reduct's value is unknown, so `λ x⃗. r` and `b` could differ. The certificate puts the reduct
+and the application in one type, both the point or neither. It changes no verdict on the
+fixtures, the renovation suite or the perf streams; it is listed with the other verified-only
+checks in OVERVIEW §14. Cost: one full inference of the reduct per expansion, on the stuck path
+only.
+
+**Rules tier** (`Rules/Rel.lean`). `DefEq.recEta` (`b.ioNeutral`, `Infer .io b tb`,
+`RecEtaTele env d b tb lam`, `DefEq a lam` ⟹ `DefEq a b`; the other direction by `symm`) and the
+new relation `RecEtaTele` in the mutual block: `done` (`Red f e`, `Infer .full e te`,
+`DefEq te T`), `step` (`Red T (∀ dom body)`, the expansion one level down at
+`.app f (.fvar d dom)`, result `.lam dom (e.abstract1 d)`). The recursor and the gate are the
+checker's business: the rule holds of any neutral side. `Refine.lean`: two more cases (the rule
+reads no environment).
+
+**Soundness** (`Model/Rules/RecEtaSound.lean`, motive `RecEtaTeleSem` in `Motive.lean`: the
+result reads, its leaves are the side's or its type's, and where the side is a member of its
+graded type the result is graded and equal to it, the point included). `done`: the reduct's
+full-grade inference makes it a member of its type, the comparison makes that type the side's
+(types are never the point), `IsTy.eq_of_ne_pt` and the reduction equate them. `step`: the
+reduct's leaves at index `d` are the variable's (`LeafCond`), so the abstraction round-trips
+(`abstract1_instantiate1`), the result reads as `.lam doma ea`, and at every value of the domain
+`ea` is the side's application (the opened claim, `open_app`), so the λ is `lamV A (app f ·)`,
+which is `f` (`lamV_congr`, `lamV_eta`). The rule: a neutral side not the point is a member of
+its io type (`IORelN`), hence equal to its expansion, which is then not the point, and the
+comparison equates the other side with it. No new law, no new axiom.
+
+**Verify.** Inversions `recEtaTele_zero_inv`, `recEtaTele_succ_inv`, `recEtaCert_inv`,
+`ioNeutral_of_recEtaPartial` (`InferLemmas`); bridges `recEtaTele_bridge`, `recEtaCert_bridge`
+and the six-arm `stuckIrrel_bridge`, moved from `Rules/Certs.lean` to `Rules/DefEqBridge.lean`
+(they need `iotaRec_bridge`) and at `.verified`; fuel (`Fueled`: `iotaRec_atF`,
+`prepareMajor_atF`, `majorToCtor_atF` generalised to the body mode `mi`), pair monad (`PairM`),
+shift (`Deep`: `recEtaPartial_shiftFrom`, `recEtaTele_WScoped`, `recEtaTele_shift` through
+`shiftFrom_abstract1`, `recEtaCert_shift`, `stuckIrrel_shift` moved after `iotaRec_shift`),
+environment extension (`EnvExt/Reads`: `recMajorEta_ext`, `recEtaPartial_ext`;
+`EnvExt/Whnf`: `recEtaTele_rel`, `recEtaCert_rel`, `stuckIrrel_rel` moved there from
+`EnvExt/Rel`), cached congruences (`KnotCongr`) and the cached simulation (`DiscC4`:
+`iotaRecAtC_spec`, `recEtaTeleC_spec` by induction, `recEtaCertC_spec`, `stuckIrrelC_spec`
+moved from `DiscC2`, each one `sym … => vcgen … <;> finish`; `wscoped_abstract1` moved up).
+`iotaRecC_spec` is stated at `.verified` only, so `stuckIrrelC_spec`, `defeqStuckC_spec` and the
+`DiscC5` body specs after it are now at `.verified` (their only consumer, `KnotC`, is). The
+plain-reach allowlist gains `recMajorEta` (a two-lookup reader, the best code).
+
+**Fixtures** (`tests/e2e`, exported with the pinned v4.29.1 recipe, the good ones through
+`rfl_unchecked`): `rec_eta` 0 (lean4's `tests/elab/12520_2.lean` good examples: `Eq.rec` with K
+against `fun h => a h` and against `a`, both orientations; `PUnit.rec`; `Prod.rec` against
+`fun b => a b`, against `a` both orientations, and under a binder — the arena's `etaRuleK` and
+`etaRecStruct` are `re_k` and `re_prod`); must-reject controls, all terminating: `rec_eta_eqrec_bad`
+(`@Eq.rec = g`: the K rescue's type check fails at the fresh major), `rec_eta_andrec_bad`
+(`@And.rec = g`), `rec_eta_noeta_bad` (a two-constructor recursor, not expanded),
+`rec_eta_struct_bad` (`Prod.rec` with swapped fields). Before this task `rec_eta` was 1; the
+controls 1 before and after. The vendored tutorial test `bad/tutorial/114_etaRuleK` (the same
+statement as the renovation's `etaRuleK`) is now accepted, as by the official kernel since
+lean4#15374: its row in `tests/arena-expected.txt` is 0 with the reason, as 115's (task #515).
+The renovation arena tests are not wired into `tests/arena.sh`; regenerated from
+`_tmp/arena-beta/renovation` (toolchain `pr-release-16595-55bd690`, `OUT=… lake build`), the
+suite is 129/129 (base binary: 127/129, the two `good/` tests 122_etaRecStruct and 123_etaRuleK
+rejected).
+
+**Performance** (`perf stat -e instructions:u`, one run each, `--verified --jobs=1`, base
+`c8e13b0f1`):
+
+| stream | base | task #632 | Δ |
+|---|---:|---:|---:|
+| `app-lam` | 22 173 322 348 | 22 173 095 797 | -0.001 % |
+| `args-before-unfold` | 73 375 202 | 73 382 325 | +0.010 % |
+| `beta-ladder` | 4 962 363 381 | 4 948 268 830 | -0.284 % |
+| `church-numerals` | 216 550 150 | 216 665 331 | +0.053 % |
+| `discarded-argument-match` | 216 886 128 | 217 689 392 | +0.370 % |
+| `discarded-argument` | 86 413 606 | 87 152 578 | +0.855 % |
+| `folded-constant-first` | 85 580 555 | 85 569 638 | -0.013 % |
+| `folded-constant-last` | 85 519 023 | 85 520 738 | +0.002 % |
+| `grind-ring-5` | 8 665 749 643 | 8 666 335 637 | +0.007 % |
+| `identical-nesting` | 41 385 000 | 41 371 028 | -0.034 % |
+| `irrelevance-before-evaluation` | 43 081 218 | 43 073 774 | -0.017 % |
+| `let-ladder` | 2 579 336 417 | 2 579 347 122 | +0.000 % |
+| `repeated-subproblem` | 42 690 268 | 42 697 721 | +0.017 % |
+| `shared-subterm` | 149 361 803 | 149 350 583 | -0.008 % |
+| `shift-cascade` | 71 619 435 | 71 604 027 | -0.022 % |
+| `unroll-versus-evaluate` | 47 748 927 | 47 736 740 | -0.026 % |
+| `init-prelude` | 1 130 490 545 | 1 130 524 561 | +0.003 % |
+| `init-full` | 253 983 142 028 | 254 166 228 782 | +0.072 % |
+
+All verdicts unchanged (exit 0). The step sits on the stuck path behind a syntactic gate; the
+largest relative deltas are again the two small `discarded-argument` streams (+0.7 M and
++0.8 M instructions absolute, the same streams as task #515's), not attributed further.
+
+
 ## TASK #636 — a `quot` record off its pin is a reject (2026-11-25, agent/quot-reject; base master 92b1c6fc4)
 
 Maintainer's ruling: the arena's `bugs/quot-bad-type` (a `quot` record whose
@@ -127186,6 +127567,67 @@ constructor's `cidx` and `induct` (`Emit.tyStep`/`recStep`, one more `names'` st
 `ind_mutual_sort_defeq` and `ind_redundant_fields`): 1.  `ind_rec_all_missing` (the key
 deleted): 3.  Every accepting fixture carries `all`,
 so the battery covers the passing side, nested blocks included.
+## Merge of master into renovation: fuel-free tier, NOTERM, #639, #640 (2026-11-30, agent/renov-merge; base renovation 80a103bc4, master b39985264)
+
+**What came in.**  Everything master gained since 4d3983423: the fuel-free pure tier (the knot as
+a `partial_fixpoint`, facts by fixpoint induction), the dead-code cut, NOTERM (one `Expr.eval`,
+set-valued `EnvModel`, the Term layer and the old model tier deleted), `knot_keeps`, #639
+(string decoder specification, `ScanErr.toError`) and #640 (`all` required and validated).  64
+files conflicted, 21 of them modify/delete.  Master's architecture is kept throughout; every
+renovation feature (#630's flags, the lifted `Quot`, the prelude without a quotient record,
+#632's recursor η) is restated on it.  No deleted file came back.
+
+**The input layer.**  `IndTypeRec` carries `all` (required, #640) and the five optional flag
+keys; `isReflexive` stays optional and dropped, so the type record's required mask is 2039 (2047
+without `isReflexive`'s bit).  The scanner equivalence proof's case script is unchanged.  The
+`.olean` emitter fills `all` and emits no flags.
+
+**The kernel.**  `recEtaTele`, `recEtaCert` and `stuckIrrel` are monomorphic at `CheckM` like
+master's bodies and join the `@[record_monotone]` list after `iotaRec` (the attribute proves a
+body's monotonicity from those registered before it).
+
+**The pure tier, fuel-free.**  Renovation's fuel-indexed rec-η facts are restated over a record,
+as master's inversions are: `recEtaTele_zero_inv`, `recEtaTele_succ_inv`, `recEtaCert_inv` over
+`r : CoreFns`; `recEtaTele_WScoped` over `CoreFns.Scoped r`; the shift lemmas over
+`ShiftClaims r`; the rules bridges over `WhnfBridge env r.whnf` etc.  Their `atF`/`datF`/`PairM`
+lemmas went with the modules master deleted (`Verify/Fueled`, `PairM`, `BridgeDecl`).  The
+cached specs answer `= .ok v` instead of `Runs`; `checkBlockBound`'s step needs no fuel maximum.
+
+**The lifted `Quot` on values.**  The Term spelling (a lift slot in the constant's level list)
+has no place in NOTERM's model; the value form is a construction level `qcl lf u` (`u`, or
+`max 1 u` in the lifted form, `SetModel/Value.lean`) that `quotV`, `quotMkV`, `quotLiftV` and the
+type spaces (`SetModel/BasisTypesEq.lean`) take as an argument.  `pinnedValAt b` is master's
+`pinnedVal` at a form; `BasisPinned` reads `∃ b, PinCopy ci (pinnedInfoAt b n) ∧ QuotForm env n b
+∧ …`, as renovation's `BasisPinnedTT` did; a basis cons supplies a `BasisHead`
+(`Model/BasisCons.lean`; `BasisHead.of_pin` at the released form).  The model-free half
+(`pinFormOf`, `PinCopy.form_unique`, `QuotForm`) moved from the deleted `Verify/Denote/Pinned`
+into `Verify/PinCopy`.  `Semantics/BasisTypesEq`, `Model/BasisQuotRows` and `Model/BasisQuot`
+are parametric in the stored `Quot`'s form (`quotStored` returns it, `quotLeaf_of` and
+`quotMkLeaf_of` read the values in it); the rule laws need `qcl lf u = 0 → u = 0` and
+`qcl true u ≠ 0` where they read `u = 0`.  `declQuot` takes the record's form and returns the
+leaf's; `basisS_at_quot` ports renovation's `declQuotPB_at` (`quotStoredLifted_of`,
+`quotFormOk`).  `BasisRename`, `BasisAtBlock(Kit)`, `CopyStmt`, `Install` and
+`Modular/RestrictBase` carry the form clause across renamings, copies and restrictions
+(`RenEnv.pinCopy`, `quotName_read`).
+
+**Recursor η on values.**  `RecEtaTeleSem` is stated over `eval` and `FvarsOk`
+(`Model/Rules/Motive.lean`); `Model/Rules/RecEtaSound.lean` is the same argument as before
+(`IsTy.eq_of_ne_pt` at the reduct, `lamV_eta` along a binder through `setF`/`eval_open`), and
+`Sound.lean` gains the `recEta` and `RecEtaTele` cases.
+
+**The flags in master's block model.**  `storedRecs_staged` reads the stream check against
+`ruleOut` (a record with rules was compared with the generated recursor; at a rule-less block a
+record carries none); the tables' laws walk `projMembers` (`blockTables_at`,
+`blockTables_towerOk`: a member without projections adds no table); `NestCtx` literals take
+`bound := false`.
+
+**Gates.**  `lake build` and `lake test` warning-free; `tests/arena.sh` (numbers in the merge
+commit); the link and quote gates re-pointed (OVERVIEW keeps master's fuel-free paragraph and
+renovation's flags, `Quot` and recursor-η text).  No e2e or arena verdict changed: renovation's
+fixtures already carry `all`, master's #639/#640 fixtures need no flag.  Master's `DESIGN.md`
+has four stray `|||||||` lines from earlier merges (records NOTERM, preservation, #640); left as
+they are.
+
 
 ## TASK #642 — the scheduler declines a module it cannot name (2026-12-02, issue #28; branch agent/642-spell, base master ac26ce1b1)
 
@@ -127461,6 +127903,357 @@ sweeps clean, axioms pinned (75 theorems at the standard three), shake, pub-impo
 plain-reach, binary-link, layering, overview and whitepaper link gates, quote gate, fragment
 gate, challenge all OK.  Verdict changes: exactly the two new fixtures and the unit test.
 
+## Merge of master into renovation: JSON spec, #642, #644, #645 (2026-12-04; base renovation 449e98854, master 45f6fadd0)
+
+**What came in.**  #642 (the scheduler declines a module it cannot name), #641 (the line format
+is standard JSON, then a schema: `ConLeche/Json/*`, `Verify/Scan/*`; the naive recogniser and
+`Frontend/Scan/Equiv/*` deleted), #644 (`RuleHolds` as set equality; `EqReads` gone) and #645
+(the stream's recursors compared at the rule-less generated recursors, `consBlockRecsBare`).
+18 files conflicted, two of them modify/delete.  No deleted file came back.
+
+**The input layer.**  Renovation's parse lane edited the deleted `Naive.lean`/`Equiv/Objects.lean`;
+it is restated on #641's schema: `Schema.indTypeFields` reads the five flags as optional
+`Field.of` entries (masks 2048–32768, required mask 2039) and `isReflexive` as
+`Field.check 8 Json.bool?` (validated, dropped); `scanIndTypeLoop_agrees` follows the scanner's
+sixteen keys.  The five flag spellings are added to `Records.keyTable` (the textual merge kept
+the `Key` constructors and `KeyTable`'s classifier lemmas but not the table rows) and to
+`keyTable_noesc`.
+
+**Rules (#645 × #630).**  Orthogonal: #645 changed the ENVIRONMENT the stream's recursors are
+compared at (rule-less generated recursors), #630 the generated LIST they are compared with
+(`p.ruleOut out`, empty rules at a block without large elimination).  Every site takes both:
+`streamRecsCheck … (mkFEnv (consBlockRecsBare p 0 (out.map …) env)) p.recs (p.ruleOut out)`
+(`BlockTail`, `CheckerC`, `DeclBlock{,WF}`, `GenRecC`, `BlockInv`, `StoredRecs`).
+`bareRecs_model` (#645) and `ne_nil_of_mem_generatedRules` (#630) both stay.
+
+**Gates.**  `lake build`, `lake test` warning-free; arena battery; overview and whitepaper link
+expectations regenerated (moved lines only: `checkBlock`, `blockFlagsCheck`,
+`isModel_of_envModelS`).
+
+## TASK #649 — module names are safe names; the file-system model has absolute paths (2026-12-07, agent/649-paths; base master e93680820)
+
+**The issue** (leanprover/con-leche#31).  Module-name components were joined raw into paths
+(`modDir`/`modFile` with `System.FilePath./` and `addExtension`).  (a) `«./FalseChal»` aliased
+`FalseChal.olean`: the self-compare `FalseChal «./FalseChal»` and the challenge worker of
+`FalseChal SolAlias` (a solution importing `«./FalseChal»`) exited 0; the full modular and
+scheduled compares did not (exit 2), so no theorem was contradicted.  (b)
+`TrustedRoot.«/abs/outside/FakeChal»`: `FilePath./` drops the base at an absolute operand, so
+the challenge was read from outside `--trusted-search-path`, exit 0 under flat, `--modular` and
+`--schedule` compare, also as an import of a trusted challenge.  The theorems still held
+because `Under` was defined by `modDir`/`modFile` themselves: "under the trusted directories"
+included the escaped path.  All five verdicts reproduced on the base binary with
+`tests/olean/badnames.py`.
+
+**Ruling (maintainer, 2026-12-07).**  Strengthen the specification so that the theorems force
+the fix: the model gets absolute paths with one law, `Under`/`AgreeUnder` mention no module,
+paths are formed by our own `joinName`, module names are checked at the command line and at the
+header decode (exit 1).
+
+**The model** (`ConLeche/Frontend/CheckerIO.lean`).  `FS` is `abs : FilePath → Option (List
+String)`, the law `abs_joinName : safeName c → abs (joinName p c) = (abs p).map (· ++ [c])`, and
+the entries by absolute path: `realAt`, `dirAt`, and `bytes` by real path as before (so a
+readable file still exists, `real_of_file`).  `FS.real`/`dir`/`file p` read the entry at
+`abs p`; the model's instance is textually unchanged.  Nothing else relates paths; the proofs use
+only the law, never a value of `abs`.  `tests/ConLecheTests/CheckerIOTests.lean`'s snapshot is an
+instance (absolute path := the path cut at every `/`, `keyOf_joinName` proves the law), so the
+law is satisfiable.
+
+**Paths** (`ConLeche/Frontend/Paths.lean`, new).  `joinName d c := ⟨d ++ "/" ++ c⟩`.
+`safeName c`: 1–255 characters (Linux `NAME_MAX`), each ASCII `[A-Za-z0-9_'!.]`, `.` neither
+first nor last, not a Windows device name (CON PRN AUX NUL COM1-9 LPT1-9, any case, the part
+before the first `.`; `CONIN$`/`CONOUT$` hold a `$`).  `safeComp c`: a `safeName` of at most
+200 characters.  DEVIATION from the ruling's single 1–200 bound: the law must cover the FILE
+name `M.olean.private`, 14 characters more than the component, so the law's predicate is the
+255 bound and the module component's the 200 one (`safeName_modExt`,
+`ConLeche/Verify/Frontend/Paths.lean`).  `modDir` is the fold of `joinName` (direct recursion);
+`modFile d m ext` appends `last ++ "." ++ ext` to `modDir d prefix`, one name.
+`safeModName` (`Frontend/Olean/Header.lean`): one or more string components, each a `safeComp`;
+a `.num` component or the anonymous name is not one.
+
+**Spec.**  `Under dirs p := ∃ d ∈ dirs, ∃ s, ∀ fs, fs.abs p = (fs.abs d).map (· ++ s)`;
+`FS.AgreeUnder dirs fs₁ fs₂ := ∀ d ∈ dirs, ∀ s`, the entries at `(fsᵢ.abs d).map (· ++ s)`
+agree.  The main theorems' statements are textually unchanged; `AgreeUnder` now says "at every
+absolute path below the challenge's directories".  `parseModName := (scanModName s).filter
+safeModName`, so the statements' `parseModName c = some C` carries safety.
+
+**Checks.**  The header decode `importsIn` rejects an import whose name is not safe (so
+`importsPre`, `decodeModuleSpec`, every view and every closure see only safe names: one choke
+point for the decoders); `importsOr`/`importsDiag` carry the reason to `readImportsAt` and
+`viewError`, `.invalid` "module name component "./FalseChal" is not allowed in a module name
+(…) (imported by SolAlias)".  The CLI: a name that scans but is not safe is exit 1 with
+`modNameRejected`'s reason; one that does not scan stays exit 3.  The scheduler's `spellable`
+decline (#642) is deleted: every module of a closure is safe, and a safe name's spelling reads
+back (`parseModName_spell` now takes `safeModName`; `spellable` lives on in
+`Verify/Driver/Spell.lean` as the induction's hypothesis).
+
+**Proofs.**  Leaves: `FS.AgreeUnder.at`, `under_joinName` (the law), `under_modDir`,
+`under_modFile` (the choke point: `safeModName m`, one of the three extensions),
+`safeModName_root`.  `findModule_local`, `readFilesAt_local`, `readFiles_local` and the root
+lookups take `safeModName`.  Safety comes from the decoder: `importsPre_safe`,
+`decodeModuleSpec_safe`, `viewOf_safe`, `inClosure_safe`, `loadsAt_safe`, `parseModName_safe`;
+`closureConstants_local` and `readFiles_iff_of_agree`/`SeesMoves` thread it;
+`compare_sees_isModel` takes `safeModName C`.  No sorry, no axiom, `Axioms.lean` unchanged.
+
+**Trust argument.**  `CheckerIO.lean` gains "Paths: the real files are a snapshot": POSIX
+resolves left to right (POSIX.1-2024 XBD §4.16), so take `abs (q/c)` = `abs q` with `c` appended
+for a safe `c`, and for every other path the physical path of what it names (none where nothing),
+the empty path the root.  Physical paths hold no `..`, so keys never clash; every path the
+binary asks about gets the runtime's answer, except the empty path, which the binary only
+opens/reads as a file (failing on both; `searchPathOf` drops empty entries).  Symbolic links are
+not modelled: one in a trusted directory is an entry there.
+
+**Census** (the rule, as `tests/olean/badnames.py`'s twin in Python, over the module files'
+relative paths): toolchain v4.36.0 `lib/lean` 2,591; `tests/olean/lib` 186; Mathlib 8,731 and
+its dependencies (aesop 132, batteries 187, importGraph 38, LeanSearchClient 4, plausible 13,
+proofwidgets 16, Qq 14), con-leche's own 917; the arena's two: 12,831 modules, 0 rejected.
+`UpNum.«12.34».«5»` (upstream's numeric-namespace test) stays accepted.
+
+**Fixtures** (`tests/olean.sh`, "module names that are no paths"; files by
+`tests/olean/badnames.py`): the alias under flat, `--module`, `--modular`, `--schedule`,
+`--check-graph` compare and the self-compare against `«./FalseChal»` (was 0); the absolute
+component on the command line under flat, `--module`, `--modular`, `--schedule`, `--check-graph`
+(was 0) and as the trusted challenge's import under flat, `--modular`, `--schedule` (was 0); an
+importer of each shape (`./`, absolute, `..`, `.`, empty, `\`, `.num`, `Lpt3`, `nul.txt`, trailing
+`.`, 201 characters, non-ASCII) and command-line spellings of them: all 1.  #642's `A».«B` import:
+0/2/2 → 1.  Unit `#guard`s in `OleanTests`.  olean gate 604/604.
+
+**Measurement** (`perf stat -e instructions:u`, one run, `--jobs=8`): init-full JSON
+259,959,208,375 → 259,903,187,311 (−0.02 %); `--olean Init` 310,538,382,023 →
+310,565,174,059 (+0.01 %).
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh`: e2e 699/699, olean gate
+604/604, arena tutorial 90/92 as before, self-check (olean and JSON), challenge, shake,
+pub-imports, plain-reach, binary-link, trust surface, pindump, quote, overview links, fragment,
+no-local-paths all OK.  Two gate inputs changed: `tests/layering.sh` lists
+`ConLeche.Frontend.Paths` as an olean base type (the header decode checks names with it) and
+`ConLeche.Verify.Frontend.Paths` beside the IO model for the olean proofs; the whitepaper's
+`closureConstants_local` citation is repointed (`links-expected.txt` regenerated); both gates
+re-run clean on the final tree.
+
+**For the maintainer (README, not edited).**  The README's ModelIO assumption list could add the
+path one (POSIX resolves left to right; a symbolic link in a trusted directory counts as a file
+there), and "only depends on the files in the trusted search path" could say "below the trusted
+directories".
+
+## TASK #648 — the import read's shortcut, checked by every full read (2026-12-07, issue #30; branch agent/648-import-check, base master e93680820)
+
+**The report.**  A crafted three-part module `M` whose `M.olean` starts with an empty array
+object, followed by its root `ModuleData` publicly importing `Evil` (an ill-typed `False`); its
+server and private roots import the decoy.  Lean's import follows the root and loads `Evil`; every
+`.olean` mode of con-leche accepted `M` (and `Main` importing it) with exit 0 and never read
+`Evil` (`tests/olean/decoy.py issue`, ten modes, all 0 on master).
+
+**The cause.**  Task #425's import read takes a module's imports from the first array object of
+`M.olean` (`hdrWalk`, `importsPre`, 4 KiB reads), relying on the compactor's layout; Lean takes
+them from the root `ModuleData` the header names.  `Header.lean` claimed that "a file's full read
+checks that the root's imports are these".  The specification (`decodeModuleSpec`) did, at every
+level, but the load the checker runs (`loadAt`) compared only the private root, `checkViews` the
+server root; the exported root of a module of the module system was never compared.
+
+**The ruling (maintainer).**  Keep the shortcut, documented as one; every module's full read
+checks that the array is where the shortcut expects it and declines otherwise: a partial read
+like any other, correct because a full read elsewhere checks it.  Reading the root instead was
+tried first (branch `agent/648-root-imports`, 06d29b12d, not landed): `rootImports` read every
+exported file whole, and a worker then read every dependency's `M.olean` whole (strace,
+`Lean.Elab.Command`'s worker: 568 exported files touched, all whole, 215 MiB, where master reads
+209 whole and 359 as a 4 KiB header, 104 MiB) — a no-go at CFSG scale.  Positioned reads of the
+root would be Lean's read at Lean's cost, but Lean 4.36's `IO.FS.Handle` has no seek.
+
+**The check.**  `importsAtStart ex`: the root of `M.olean`, in that file's region, has its
+imports field pointing at the array `hdrWalk` finds.  It is a conjunct of `decodeModuleSpec`,
+`parseView`, `parseAllViews` and `loadAt`; `viewError` reports its failure as a decline
+(`.notImplemented`: a layout Lean's compactor does not write).  `--olean` loads every module of
+its closure through `loadAt`, and in a modular run each module's worker loads it, so in every
+accepting run each module's start held its root's imports.  `--check-graph` reads the starts
+alone; its graph is Lean's where the modules' own reads accept (documented in `Header.lean`).
+Proofs: `viewChk` takes the flag; the `loadAt` destructurings take one more guard.  Every
+fixture passes the check (`OleanTests`), as do Init, Std and Lean (the arena's `--olean` runs).
+
+**Fixtures** (`tests/olean.sh`, `tests/olean/decoy.py`): the report (`issue`) and every root
+importing `Evil` behind the decoy (`agree`): `M` declines (2) in every mode reading it;
+`--check-graph` alone gives the decoy's graph (0), pinned with its comment.  OVERVIEW §14 lists
+the departure.
+
+**Follow-up.**  con-ron has the same gap (`check_views_module`): a con-ron sync of this task.
+
+## TASK #650 — audit: malformed is not empty; `main_json_model` concludes its file (2026-12-07, branch agent/650-malformed, base master 4e3540747)
+
+**The question (maintainer, after #648).**  The main theorems held on the issue-#30 file because a
+part that fails the specification counts as a part with no constants; malformed is not empty.
+Audit the trusted specification (everything the statements in `MainTheorem.lean` mention) for
+the same pattern: a failed parse, decode or read mapped to "nothing" instead of being excluded by
+the statement.
+
+**Findings.**
+* **The `.olean` family (real).**  `ViewOf`, `InModulePart` (so `moduleConstants`,
+  `closureConstants`, `Sees`), `InClosure`, `LoadsAt`/`Loads` and `HdrClosure` hold the decode
+  inside an `∃`: a module whose view fails the specification has no constants and no imports, and
+  no statement says the closure's views decode.  The run does not decode everything those views
+  need: a duplicate theorem's second copy (`Stands`) is never decoded, and no read runs the
+  exported view's full specification.  Task #651.
+* **`main_json_model` assumed its file** (`hb : fs.file file = some b`), where
+  `main_compare_json_model` concludes it.  Fixed here: it concludes `∃ b r, fs.file file = some b
+  ∧ parseChunks [b] = .ok r ∧ …` (the proof already had it from `runArgs_accept`); `Challenge.lean`,
+  the README and OVERVIEW quotes re-synced, their line anchors repointed.
+* **Not changed, with the reason.**  An empty `--trusted-search-path=` value is "none given" (the
+  form the scheduler prints and `main_modular_compare` states); empty entries of a directory list
+  are dropped, and the statements are over `searchPathOf`, which drops them alike, so the
+  statement's directories are the run's.  An empty or line-truncated lean4export file parses as
+  fewer records: the format has no end marker, and the statement says `r` is what was parsed.
+* **Clean or deliberate** (checked): `IsModel` (`RuleHolds`' vacuous case is excluded by
+  `recReadsOk`), `jsonWithTheoremFalse`, the JSON parse (every scan error is `.error`), unknown
+  `.olean` kind tags (the decoder fails), unsafe/partial constants (none, as lean4export),
+  `sorryAx`, opaque constants as axioms, `parseModName`.
+
+**Gates.**  `lake build`, `lake test`, quote gate, links, challenge, self-check.
+
+## TASK #651 — malformed is not empty: the `.olean` theorems conclude their views (2026-12-07, branch agent/651-views, base master 03d986189)
+
+**The problem (#650's finding, maintainer ruling "malformed is not the same as empty").**  The
+`.olean` main theorems are stated over `ViewOf`, `InModulePart`, `InClosure`, `LoadsAt`/`Loads`,
+each holding its decode inside an `∃`.  A module whose files fail `decodeModuleSpec` counted as a
+module without constants and imports; the theorems stayed true by saying nothing about it.
+
+**The statements.**  Every `.olean` main theorem now concludes, before its model,
+`∀ m, InClosure … m → ∃ d, ViewOf … m d`; the four modular ones also
+`∀ m m' p, InClosure … m → Loads … m m' p → ∃ d, PartOf … m' p d`.  `PartOf sp fs m p d`
+(Snapshot.lean) is part `p` of `m` by the specification, `ViewOf` its private part.
+`main_modular_compare_no_False` concludes `False` and is unchanged.  `Challenge.lean`, the README
+quotes (`main_modular_one`, `main_compare_model`) and OVERVIEW §1 follow.
+
+**`LoadsAt` at the loaded level.**  Its step reads the imports of the part the module is loaded
+at (Lean's `mainModule?`): `PartOf … a (if all then .private else .exported) d`.  Since #648 every
+level's decode has the imports at the start of `M.olean`, so a part's imports are the view's
+(`partOf_imports`); the closure lemma `loads_inClosure` uses that with the views of the closure.
+The consumers (`loadsAt_fixpoint`, `loadsAt_safe`, `loadsAt_iff`, `loadsAt_trims`) took the part
+versions of their lemmas; no proof needed more.
+
+**What the run does differently.**
+* **The values no check reads** are read once, after the merge and before the checks
+  (`readOtherValues`, Records.lean): the references of every theorem of the closure
+  (`OleanRead.valueCodes`, `Loaded.valueCodes`) that no theorem record of the checked records
+  holds (`checkedCodes`), through `readValue` (the module's frontier, its files read once per
+  module with such a value).  Those are a merge's dropped copy (`Stands`), a compared challenge's
+  hole (read as an axiom) and, at a compare worker, its copies.  Per declaration, no
+  cross-declaration cache.  Under `--constant` the read lists no references (`valueCodes` empty):
+  `--constant` leaves the other checks out and their values unread.  A value that does not decode
+  fails with `undecodable` (exit 3), at the run (`--olean`, `--olean --compare`) or the worker.
+* **The home parses its exported part whole** (`homeOf`: `parseView f .exported` where the module
+  is of the module system; a classic module's exported part is its private view).  Proving the
+  exported decode from `checkViews` instead (its `expoOfParts` loop, the single region against
+  the three-part one) was judged disproportionate against the cost.
+
+**Cost** (instructions:u, one run each): `--olean --module` at `Lean.Elab.Command` 2 567 → 2 585 M
+(+0.71 %, the exported parse; +0.6 % alone), `Init.Data.Array.Lemmas` 8 915 → 8 988 M (+0.82 %);
+`--olean -- Init` 314.59 → 314.67 G (+0.03 %: the pass builds the checked set and finds nothing to
+read).
+
+**Proofs.**  `readOtherValues_spec`; `ValueFact` (a passing job read its theorem's value) beside
+`JobFact` in `oleanJobRun_spec`/`checkOleansG_jobs`; `checkMainG_oleans_accept` and
+`compareG_accept` conclude `∀ code ∈ rd.valueCodes, ∃ e, ValueAt …`; `lazyEntry_mapM` and
+`loadOf_decode` (a load whose theorems' values read is the view, `decodeModuleSpec_imports`,
+`loadAt_importsAtStart`); `readOleansAt_views` (the closure's views);
+`WorkerRan`/`WorkerAccepted` carry `HomeValues`, and `WorkerAccepted.parts` gives the home's
+private and exported parts; `chalWalk_files` (the compare graph check's walk through the trusted
+path: a challenge closure's module is read there as the run reads it), threaded through
+`checkGraphCmpG_accept`, `checkModularG_accept`, the `runArgs_*CmpT_accept` lemmas;
+`views_of_agree` moves the views to an agreeing snapshot.  No `sorry`, no new axiom.
+
+**Fixtures** (tests/olean.sh, `vpatch`: a value's head constant's level list pointed at the
+constant itself, which the load's walk over a value never reads).  TeqBoth with TeqP1's `teq`
+malformed, the copy the merge drops: 0 → 3 (`--olean`, at one job too); `--modular` 3 as before
+(TeqP1's worker checks it); `--constant=teq` 0.  CmpChal's hole `easy` malformed: 0 → 3 in
+`--olean --compare`, `--olean --modular --compare` and the compare worker.  A modular case where
+an imported module's exported part fails while its private view decodes was not built, and no
+construction was found: the home's `checkViews` already decides every exported constant against
+the private one (same object, same pointers, or decoded), and the exported part's objects point
+only into `M.olean`, so a file failing only the exported specification seems to need a part the
+other checks do not read (not attempted further; the exported parse stands either way).
+
+**Not changed.**  The server part is parsed nowhere: no statement loads it (`Loads` has no server
+level).
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` on the tree before the
+whitepaper repoint: everything as expected (olean gate 631/631, e2e 699/699, self-check olean and
+json accepted, axioms pinned, sweeps without divergence) but the whitepaper link gate, whose
+citations of `MainTheorem.lean` were stale since #650 and of `Driver/Worker.lean` moved here;
+repointed (`whitepaper/links-gate.sh --update`), the paper's prose not changed.  The paper does not
+yet mention the new conclusions.
+
+## TASK #652 — the rules hold in every extension of the environment (2026-12-07, branch agent/652-mono, base master 1dd13d8cb)
+
+**What.**  `ConLeche/Rules/Mono.lean`, standalone rules-tier metatheory (nothing consumes it
+yet; the maintainer: a sanity check worth landing on its own).  `Ext env env'` says `env'` keeps
+every stored record and every projection table of `env`:
+
+    structure Ext (env env' : Env) : Prop where
+      find : ∀ n ci, env.find? n = some ci → env'.find? n = some ci
+      table : ∀ T t, env.findTable? T = some t → env'.findTable? T = some t
+
+    theorem DefEq.mono (hx : Ext env env') :
+        ∀ {d : Nat} {a b : Expr}, DefEq env d a b → DefEq env' d a b
+
+and likewise `Red.mono`, `Infer.mono`, `RecEtaTele.mono`, `DefEqExpand.mono`, `DefEqLams.mono`,
+`UnitLike.mono`, `UnitFields.mono`, `FormerSort.mono`, `IotaCase.mono`, `IotaCaseS.mono`,
+`GuardRows.mono`, `ProjGuard.mono`, `CertsF.mono`, `DefEqList.mono`: one structural mutual
+recursion that rebuilds each rule, the environment premises moved along `Ext`.
+
+**Why.**  Weakening is the first sanity check of a relational description: a rule that read the
+environment negatively ("`c` is not stored", "no rule fires", "is not a structure") would make
+adding a declaration retract an accepted equation.  None does.
+
+**The audit.**  Ported from task #647's spike 2 (branch commit 1f40ee5f5, on an older master),
+whose audit stands: every premise that reads the environment is a lookup that succeeds
+(`find? = some`, `findTable? = some`, `findProj? = some`) or a reader answering `true`/`some`
+only through such lookups (`unfoldDefinition`, `natLitStored`, `strLitStored`, `isProofFast`
+via `proofPW` → `headProofPW` → `typeSortPW` → `headTypePW` → `peelPisW`, `unitLikeShape`,
+`ctorFamily`, `iotaNoCert`, `projGuardRows`, `andRescueSlots`, `etaRescueTable?`).  The one
+reader with a fallback at a failed lookup, `unwrapIdDefs` (it stops at a head it cannot unfold),
+is read only where its result is a sort or a `∀`, which a stopped (constant-headed) walk never is.
+
+**New since the spike: recursor η (#632).**  `DefEq.recEta` reads `b.ioNeutral` (syntactic, no
+environment), `Infer`, the new relation `RecEtaTele` and `DefEq`; `RecEtaTele.done` reads `Red`,
+`Infer`, `DefEq`, `RecEtaTele.step` reads `Red` and itself.  No new environment reader, all
+positive; both cases go through as the others (`RecEtaTele.mono` joins the mutual block).
+
+**Axiom pin.**  None: `tests/ConLecheTests/Axioms.lean` pins the capstones and the `@[csimp]`
+justifications, not standalone metatheory.  OVERVIEW not changed (no section lists rules-tier
+metatheory).
+
+## TASK #653 — the inversion of `DefEq` between two `∀`s; the annotation case stays (2026-12-07, agent/653-anneq; base master e43b32ccf)
+
+**Landed: `DefEq.forallE_inv`** (`ConLeche/Rules/PiInv.lean`): a `Rules.DefEq` derivation
+between two `∀`s gives the domains' `DefEq` and the bodies' `DefEq`, opened at one variable typed
+by one of the two domains.  Proved against every constructor: `DefEq` has no transitivity, no
+`Red` step fires at a `∀`, `proofIrrel`/`proofFast` need a proof (a `∀`'s type is a sort, whose
+type is never `Prop`), the η/structure/unit-like rules need another head or type, and `recEta`'s
+expansion along a sort is the `∀` itself.  Semantic Π-injectivity fails in the model (`piV` over
+`∅` ignores its codomain); this inverts derivations, never values.  Standalone metatheory next to
+`DefEq.mono` (#652); nothing on master uses it yet.
+
+**Not pursued: removing the ι reading's annotation case** (`annEq`/`annIdent`/`annWitness`/
+`paramsAnnEq` in `Kernel/Inductives/IotaRead.lean`, OVERVIEW §14's consumed-annotations line).
+Idea (spikes #647, agent/647-anneq; this lane): the checker already compares the stream's
+recursor types with the generated ones up to `DefEq`, so `blockReadsOk`'s syntactic
+field-domain comparison, and with it Lean's annotation name list, could go, the bridge taking
+the field domains from that `DefEq` (`DefEq.mono` to the final environment, `forallE_inv`,
+`defeq_sound`); superset acceptance was ruled fine (`stored_type_dom_redex` 1 → 0).  What the
+lane found, on agent/653-anneq (not merged; commits 2e4837209 = this landing, 7d9bac791,
+3d155645b, 4ec93aa89):
+* Comparing recursor types at the constructors' environment moves no verdict: the pre-pass
+  `classStreamRecs` already checks every stream recursor type there, so a type mentioning the
+  block's own recursor was already rejected (fixture `stored_type_own_rec` written, 1 either way).
+* The route has a gap the syntactic check covered: `RuleHolds` reads rule `i`'s fields at the
+  `i`-th minor premise of the STORED type's motive, and `DefEq` per binder does not say that
+  this position is the generated type's slot for `rl.ctor`.  Closing it needs either a new
+  rigidity inversion (`DefEq` never relates an application headed by a motive variable to a
+  sort, a `∀` or another head; the proof-irrelevance and unit-like cases through an `Infer`
+  inversion of the spine; ≈0.4–1 k) or a structural position check.
+* Cost/benefit: the removal deletes ≈0.5 k lines and one departure line; the route had grown to
+  ≈2.5 k+ (two spikes, the weakening lemma, the generator lemma, the bridge, the gap).  The
+  annotation case works and accepts every recursor Lean writes.  Stopped by the maintainer
+  (2026-12-07): keep it.  For #646's `AnnFit` the cheap fix is to pin the annotation constants'
+  types in `annIdent` (≈0.4–0.6 k).
 
 
 ## TASK #643 — uniqueness of an accepted block's interpretation: stopped on four counterexamples (2026-12-02, agent/643-unique; base master f619b3939)

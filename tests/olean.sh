@@ -172,6 +172,45 @@ case_grep "a theorem's value of no expression's shape: found by the load" 3 "mal
 case_ "…with --constant too" 3 --olean --constant=other --search-path=$d LazyVal
 rm -rf "$d"
 
+# --- malformed is not empty: the values no check reads (task #651) ------
+# A theorem's value no check reads is read too, where a main theorem speaks of its module's view:
+# a second copy of a theorem (the merge keeps one, `Stands`) and a compared challenge's hole.  The
+# patch points a constant's level list at the constant itself (no pointer points below its
+# object), in the value alone: the load's walk over what a value mentions never reads it.
+vpatch() { # <dir> <module> <theorem>: its value's head constant's levels malformed
+  xpatch "$1" "$2" "
+c = consts('olean.private')['$3']
+tag = lambda a: at(a)[0][at(a)[1] + 7]
+f = fld(fld(c, 0), 1)
+while tag(f) == 5: f = fld(f, 0)
+assert tag(f) == 4, tag(f)
+setfld(f, 1, f)"
+}
+d="$TMPDIR/con-leche-olean-unread"
+rm -rf "$d"; cp -r "$LIB" "$d"
+vpatch "$d" TeqP1 teq
+# (#651: 0 -> 3.  TeqBoth loads TeqP1 and TeqP2, two proofs of `teq`; the merge keeps TeqP2's, so
+# TeqP1's value was never read and its module counted as one with no such constant)
+case_grep "a malformed value of the copy the merge drops" 3 "module TeqP1: malformed .olean data" \
+  --olean --search-path=$d:$INIT TeqBoth
+case_grep "…at one worker" 3 "module TeqP1: malformed .olean data" \
+  --jobs=1 --olean --search-path=$d:$INIT TeqBoth
+# the module's own worker checks its copy, as before
+case_ "…and in a modular run, at TeqP1's worker" 3 --olean --modular --search-path=$d:$INIT TeqBoth
+# --constant leaves the closure's other values unread, as it leaves their checks out
+case_ "…not read under --constant" 0 --olean --constant=teq --search-path=$d:$INIT TeqBoth
+rm -rf "$d"; cp -r "$LIB" "$d"
+vpatch "$d" CmpChal easy
+# (#651: 0 -> 3, each mode.  `easy := sorry` is a hole, read as the axiom of its statement: no
+# check reads its value)
+case_grep "compare: a malformed value of a hole" 3 "module CmpChal: malformed .olean data" \
+  --olean --compare --search-path=$d:$INIT -- CmpChal CmpSol
+case_ "modular compare: a malformed value of a hole (one process)" 3 \
+  --olean --modular --compare --search-path=$d:$INIT -- CmpChal CmpSol
+case_grep "modular compare: a malformed value of a hole (the compare worker)" 3 \
+  "module CmpChal: malformed .olean data" --olean --module --compare --search-path=$d:$INIT -- CmpChal CmpSol
+rm -rf "$d"
+
 # --- what --progress says of the read (task #484) ----------------------
 for line in "read: tracing the import closure" "read: loading 1 modules" "read: loaded 1 modules (100%)" \
     "read: merging the constants of 1 modules" "read: checking the blocks of" \
@@ -274,6 +313,37 @@ cs = struct.unpack_from('<Q', b, ro + 24)[0] - base
 for a in (nt, cs):
     struct.pack_into('<Q', b, a + 24 + 16, struct.unpack_from('<Q', b, a + 24 + 32)[0])"
 corrupt "one module storing a name twice" 3 TinyClassic.olean "$cdup" TinyClassic
+
+# the import read looks for the imports at the start of M.olean, where Lean's
+# compactor writes them; a module's full read declines a root whose imports lie
+# elsewhere (#30, task #648).  Synthetic files (tests/olean/decoy.py): an empty
+# array first, the root's imports after it; Evil holds an ill-typed `boom : False`
+d="$TMPDIR/con-leche-olean-decoy"
+for v in issue agree; do
+  rm -rf "$d"; python3 -I tests/olean/decoy.py "$d" $v
+  case_grep "Evil on its own [$v]" 1 "type mismatch in theorem boom" --olean --search-path=$d Evil
+  case_grep "imports behind a decoy array [$v]" 2 "not the file's first array" \
+    --olean --search-path=$d M
+  case_grep "imports behind a decoy array, the module's worker [$v]" 2 "not the file's first array" \
+    --olean --module --search-path=$d M
+  for mode in --modular --schedule; do
+    case_grep "imports behind a decoy array [$v, $mode]" 2 "first in the graph's order: M" \
+      --olean $mode --search-path=$d M
+  done
+  case_ "imports behind a decoy array, an importer's closure [$v]" 2 --olean --modular \
+    --search-path=$d Main
+  case_ "imports behind a decoy array, the challenge [$v]" 2 --olean --compare \
+    --search-path=$d -- M Sol
+  case_ "imports behind a decoy array, the challenge [$v, --modular]" 2 --olean --modular \
+    --compare --search-path=$d -- M Sol
+  case_ "imports behind a decoy array, the solution [$v]" 2 --olean --compare \
+    --search-path=$d -- Sol M
+  # the graph check reads the starts alone: the decoy's graph, which the module's own
+  # read declines
+  case_grep "graph: imports behind a decoy array [$v]" 0 "1 modules, 0 import edges" \
+    --check-graph --search-path=$d M
+done
+rm -rf "$d"
 
 # the private part's header (task #383): its module-system flag cleared
 d="$TMPDIR/con-leche-olean-home"
@@ -381,9 +451,12 @@ for m in UpCommSol UpDefHoleSol UpKindDefOpqSol UpKindThmOpqSol UpKindThmDefSol 
   case_ "upstream merged: $m" 0 --olean --search-path=$MSP "$m"
 done
 case_ "upstream merged: check-multi's two roots" 0 --olean --search-path=$MSP UpMultiA UpMultiB
-# quot_mismatch's modules both store Quot.lift: rejected
-case_ "upstream merged: UpQuot" 1 --olean --search-path=$MSP UpQuot
-case_ "upstream merged: UpQuotSol" 1 --olean --search-path=$MSP UpQuotSol
+# quot_mismatch's modules both store Quot.lift (a theorem: the built-in prelude
+# carries no quotient record, so it stays where the module declares it).  Each
+# declines at its stand-in `Nat.sub` (a definition the fast path cannot certify); upstream
+# comparator rejects the pair on `Quot.lift` (#630)
+case_ "upstream merged: UpQuot" 2 --olean --search-path=$MSP UpQuot
+case_ "upstream merged: UpQuotSol" 2 --olean --search-path=$MSP UpQuotSol
 case_grep "upstream merged: UpBoomOleanSol (olean-issue, check-audit-reject)" 3 "malformed .olean data" \
   --olean --search-path=$MSP UpBoomOleanSol
 # module names on the command line: an unclosed escape
@@ -1060,9 +1133,8 @@ case_grep "--schedule-commands: the workers' stack size" 0 "^LEAN_STACK_SIZE_KB=
 rm -rf "$d"
 # (task #642, issue #28) a module the command line cannot name: TinyUse's import of Tiny
 # renamed to the one-component `A».«B`, a copy of Tiny stored at that name and another at
-# `A/B`, the module `A.B` that `A».«B`'s spelling `«A».«B»` reads as.  One process checks the
-# closure; the scheduler would start `A.B`'s worker for `A».«B`, so it declines the closure,
-# and so do its commands
+# `A/B`, the module `A.B` that `A».«B`'s spelling `«A».«B»` reads as.  (#649: 0, 2, 2 -> 1: a
+# `»` is no character of a module name's component, so every mode rejects the import)
 d="$TMPDIR/olean-spell"
 rm -rf "$d"; cp -r "$LIB" "$d"; mkdir -p "$d/A"
 for ext in olean olean.server olean.private; do
@@ -1076,12 +1148,71 @@ for ext, (base, b) in parts.items():
         sb, so = at(fld(fld(struct.unpack_from('<Q', ib, io + 24 + 8 * i)[0], 0), 1))
         struct.pack_into('<QQQ', sb, so + 8, 8, 8, 5)
         sb[so + 32:so + 40] = 'A».«B\\0'.encode()"
-case_grep "--modular at a module the command line cannot name" 0 "accepted 2 modules" \
-  --olean --modular --search-path=$d -- TinyUse
-case_grep "--schedule declines a module the command line cannot name" 2 \
-  "cannot be written on a worker's command line" \
-  --olean --schedule --search-path=$d -- TinyUse
-case_ "--schedule-commands declines it too" 2 --olean --schedule-commands --search-path=$d -- TinyUse
+for mode in --modular --schedule --schedule-commands; do
+  case_grep "$mode at an import the command line cannot name" 1 \
+    'module name component "A».«B" is not allowed in a module name (.*) (imported by TinyUse)' \
+    --olean $mode --search-path=$d -- TinyUse
+done
+rm -rf "$d"
+
+# --- module names that are no paths (task #649, issue #31) --------------
+# A module name's components are appended to the directory holding its root, one name each
+# (`joinName`), so each must be a safe name: no `/` (an absolute component replaced the trusted
+# directory, `TrustedRoot.«/abs/FakeChal»`; `«./FalseChal»` aliased `FalseChal`), no `\`, not
+# `.` or `..`, not empty, no number, no Windows device name, ASCII.  Rejected (exit 1) on the
+# command line and in an import.  The fixtures are written by tests/olean/badnames.py.  Before
+# #649 the scenarios marked (was 0) were accepted.
+d="$TMPDIR/olean-badnames"
+rm -rf "$d"; python3 -I tests/olean/badnames.py "$d"
+T="--trusted-search-path=$d/trusted"
+U="--search-path=$d/untrusted"
+ABS="TrustedRoot.«$d/outside/FakeChal»"
+case_ "a well-named import" 0 --olean --search-path=$d/untrusted ImpGood
+case_ "the trusted challenge alone (sorry)" 2 --olean --search-path=$d/trusted FalseChal
+for m in ImpDotSlash ImpAbsolute ImpDotDot ImpDot ImpEmpty ImpBackslash ImpNum ImpDevice \
+    ImpDevExt ImpTrailingDot ImpLong ImpNonAscii; do
+  case_grep "an import of a rejected name: $m" 1 "(imported by $m)" --olean \
+    --search-path=$d/untrusted -- $m
+done
+for mode in --modular --schedule; do
+  case_grep "an import of a rejected name: ImpAbsolute [$mode]" 1 "(imported by ImpAbsolute)" \
+    --olean $mode --search-path=$d/untrusted -- ImpAbsolute
+done
+case_grep "an import of a rejected name: ImpDotDot [--module]" 1 "(imported by ImpDotDot)" \
+  --olean --module --search-path=$d/untrusted -- ImpDotDot
+case_grep "an import of a rejected name: ImpNum [--check-graph]" 1 "(imported by ImpNum)" \
+  --check-graph --search-path=$d/untrusted -- ImpNum
+# the alias: a solution importing «./FalseChal», the trusted challenge's file (was 0)
+for mode in "" --modular --schedule --module; do
+  case_grep "an aliasing solution import [${mode:-flat}]" 1 \
+    'component "./FalseChal" is not allowed .* (imported by SolAlias)' \
+    --olean $mode --compare $T $U -- FalseChal SolAlias
+done
+case_grep "an aliasing solution import [--check-graph]" 1 "(imported by SolAlias)" \
+  --check-graph --compare $T $U -- FalseChal SolAlias
+case_grep "a challenge compared with its alias (was 0)" 1 'component "./FalseChal" is not allowed' \
+  --olean --module --compare --search-path=$d/trusted -- FalseChal '«./FalseChal»'
+# the escape: an absolute component of the challenge, on the command line (was 0) ...
+for mode in "" --modular --schedule --module; do
+  case_grep "an absolute component on the command line [${mode:-flat}]" 1 \
+    "component \"$d/outside/FakeChal\" is not allowed" \
+    --olean $mode --compare --trusted-search-path=$d/trusted:$d/trusted2 $U -- "$ABS" GoodSol
+done
+case_ "an absolute component on the command line [--check-graph]" 1 \
+  --check-graph --compare --trusted-search-path=$d/trusted:$d/trusted2 $U -- "$ABS" GoodSol
+# ... and in an import of the trusted challenge (was 0)
+for mode in "" --modular --schedule; do
+  case_grep "an absolute component in a challenge's import [${mode:-flat}]" 1 "(imported by ChalAbs)" \
+    --olean $mode --compare $T $U -- ChalAbs GoodSol
+done
+# the other shapes on the command line: rejected, not unreadable (3)
+for m in '«..»' 'A.«b\c»' 'A.«CON»' 'A.«com7.lean»' 'A.«x.»' 'A.«.x»' 'Tr«ü»'; do
+  case_grep "a rejected name on the command line: $m" 1 "is not allowed in a module name" \
+    --olean --search-path=$d/untrusted -- "$m"
+done
+for m in 'A..B' 'A.«»'; do
+  case_ "a name that does not parse stays a usage error: $m" 3 --olean --search-path=$d/untrusted -- "$m"
+done
 rm -rf "$d"
 
 rm -f "$TMPDIR/olean-case.out"
@@ -1150,7 +1281,10 @@ cmp_case "upstream opaque-value" 2 UpBoom UpBoomOpqSol
 # closures)
 cmp_grep "upstream primitive-issue" 2 "unsupported Nat.div/mod spelling" UpGcd UpGcdSol
 cmp_grep "upstream proj_trick" 1 "axiom tgt is not justified by the solution: its type reads S" UpProj UpProjSol
-cmp_case "upstream quot_mismatch" 1 UpQuot UpQuotSol
+# (#630: 1 -> 2.  The solution's own check declines its stand-in `Nat.sub`, as `--olean
+# UpQuotSol` does; before, the prelude's quotient slot moved the theorem `Quot.lift` ahead of the
+# `True` it reads, an unknown-constant reject.  Upstream rejects on `Quot.lift`)
+cmp_grep "upstream quot_mismatch" 2 "the solution UpQuotSol: not implemented yet: nonstandard structural Nat operation" UpQuot UpQuotSol
 cmp_grep "upstream theorem_hole_issue" 0 "theorem hw justified by the solution" UpThmHole UpThmHoleSol
 # (#619: 1 -> 0.  `a_thm` is the challenge's own theorem, no hole: checked by its own check, the
 # solution need not hold it, as `cmp_missing` of the lean4export comparison)

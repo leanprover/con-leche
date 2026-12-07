@@ -170,10 +170,9 @@ theorem PlainStep.cons {env : Env} {c : ConstantInfo}
 /-- A quotient record is a plain step. -/
 theorem plainStep_quot {env env₂ : Env} {k : ConLeche.QuotKind} {cv : ConstantVal}
     (h : DeclQuotRun env k cv env₂) : PlainStep env env₂ := by
-  obtain ⟨-, -, -, rfl⟩ := h
+  obtain ⟨-, -, -, -, rfl⟩ := h
   refine ⟨[_], rfl, rfl, fun _ hc => ?_⟩
-  rw [List.mem_singleton.mp hc, show (ConLeche.quotAt k cv).name = (ConLeche.quotPin k).name
-    from ConLeche.Verify.atLps_name _ _]
+  rw [List.mem_singleton.mp hc, ConLeche.quotAt_name]
   cases k <;> decide
 
 /-- **Constants pushed under distinct fresh names** are pushed one by one, each fresh. -/
@@ -423,18 +422,23 @@ theorem stmtKind_of_ind {block : List ConstantInfo} {nP : Nat} {ci : ConstantInf
 /-- **A quotient record's new proof**: only `Quot.sound` is an axiom, and its leaf is the
 point. -/
 theorem newProofs_quot {k : ConLeche.QuotKind} {cv : ConstantVal} {env₂ : Env}
-    (h : DeclQuotRun env k cv env₂) {M' : Name → List Nat → V}
-    (hleaf : M' (ConLeche.quotPin k).name = quotLeafK V k) :
+    (h : DeclQuotRun env k cv env₂) {M' : Name → List Nat → V} {lf : Bool}
+    (hleaf : M' (ConLeche.quotPin k).name = quotLeafK V lf k) :
     ProofLeavesOn (fun n => env.find? n = none) env₂ M' := by
-  obtain ⟨-, -, hfr, rfl⟩ := h
+  obtain ⟨-, -, -, hfr, rfl⟩ := h
   have hname : (ConLeche.quotAt k cv).name = (ConLeche.quotPin k).name :=
-    ConLeche.Verify.atLps_name _ _
+    ConLeche.quotAt_name _ _
   refine newProofs_consC (Option.isNone_iff_eq_none.mp hfr) (fun cv' he => ?_) fun hk _ => ?_
-  · cases k <;> exact nomatch he
+  · unfold ConLeche.quotAt at he
+    generalize ConLeche.quotLifted _ cv = b at he
+    cases k <;> cases b <;> exact nomatch he
   · rw [hname, hleaf]
     cases k with
     | sound => rfl
-    | _ => exact nomatch hk
+    | _ =>
+      unfold ConLeche.quotAt at hk
+      generalize ConLeche.quotLifted _ cv = b at hk
+      cases b <;> exact nomatch hk
 
 /-- **The `def` step.** -/
 theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
@@ -651,7 +655,7 @@ theorem axiomStep (hind : IndTier V) (m : EnvModel V env) (hoff : OffBase env m.
     (hR : DeclAxiomRun env cv env₂) (hb : ConLeche.basisNamesOk (.axiomDecl cv) = true)
     (hwf₂ : EnvWF env₂) : StepS V env m.M env₂ := by
   rcases hR with ⟨-, hq⟩ | ⟨hqs, type', hop, hcv, hbranch⟩
-  · obtain ⟨m', hag, hL, hleaf⟩ := basisS_at_quot consTransport m hq hwf₂
+  · obtain ⟨m', hag, hL, _, hleaf⟩ := basisS_at_quot consTransport m hq hwf₂
     exact ⟨m', hag, hind.quot_cover m m' hcov hq hwf₂ hag hL, newProofs_quot hq hleaf⟩
   have hnres : ConLeche.reservedBasisNames.contains cv.name = false := by
     simpa [ConLeche.basisNamesOk, hqs] using hb
@@ -726,7 +730,7 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
       · exact (PlainStep.cons (c := .axiomInfo ⟨cv.name, cv.levelParams, type'⟩) hres).nat hN
       · exact hN
   | quotDecl k cv =>
-    obtain ⟨m', hag, hL, hleaf⟩ := basisS_at_quot consTransport m₀ hrun hwf₂
+    obtain ⟨m', hag, hL, _, hleaf⟩ := basisS_at_quot consTransport m₀ hrun hwf₂
     exact ⟨⟨m', hag, hind.quot_cover m₀ m' hcov₀ hrun hwf₂ hag hL, newProofs_quot hrun hleaf⟩,
       (plainStep_quot hrun).nat hN⟩
   | indDecl block nP =>

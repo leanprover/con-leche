@@ -189,7 +189,7 @@ theorem eqLawS_cons_valueKind {M M' : Name → List Nat → V} {c₀ : ConstantI
     have hf' := hfind
     rw [ConLeche.Env.find?_cons, ite_eq_left hn] at hf'
     obtain rfl := Option.some.inj hf'
-    obtain ⟨hc, -, -⟩ := (hbp ConLeche.eqName c₀ hfind (by decide)).1
+    obtain ⟨hc, -, -⟩ := hbp.copy (n := ConLeche.eqName) hfind (by decide) (by decide) (by decide)
     generalize c₀.toConstantVal.levelParams = ps at hc
     exact hnotind _ _ hc
   · exact eqLawS_cons_fresh h hag hn

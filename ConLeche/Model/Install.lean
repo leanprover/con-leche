@@ -126,8 +126,8 @@ theorem EnvLaws.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → Li
     exact hid x hx
   tower_ok φ := towerOkS_ext (EnvExtS.refl env) hwf h.proj_ok hM (h.tower_ok φ)
   basis_pinned n ci hf hres := by
-    obtain ⟨h1, h2, h3⟩ := h.basis_pinned n ci hf hres
-    exact ⟨h1, h2, fun vals x hl hp => by rw [← hM n (by rw [hf]; rfl)]; exact h3 vals x hl hp⟩
+    obtain ⟨b, h1, h2, h3, h4⟩ := h.basis_pinned n ci hf hres
+    exact ⟨b, h1, h2, h3, fun vals x hl hp => by rw [← hM n (by rw [hf]; rfl)]; exact h4 vals x hl hp⟩
 
 /-! ## The base valuation -/
 

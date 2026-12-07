@@ -113,6 +113,16 @@ literally, dots included: `Challenge.«12.34».«5»`. In a `--constant`
 name, an unescaped component of digits is a number, as in
 `_private.M.0.foo`.
 
+Each component of a module name names a file or a directory, so it must
+be a safe name: 1 to 200 ASCII letters, digits, `_`, `'`, `!` and `.`,
+neither starting nor ending with `.`, and not a Windows device name
+(`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, in any
+case, before the first `.`). A module name with another component, or
+with a number as a component, is invalid input (exit 1), on the command
+line and in an import. This excludes `/`, `\`, `.`, `..` and the empty
+component, so a module's files are always below the search-path
+directory that holds its root.
+
 The reader reads `.olean` format version 2. It declines a file of
 another version (exit 2).
 
@@ -430,7 +440,7 @@ stream contains no such constant.
 
 Each theorem is about `Driver.runArgs`, which is all of the binary's
 `main` except its plumbing, at one fixed argument list. The hypothesis
-[`ModelIO.CanGive (Driver.runArgs args) fs 0`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L325)
+[`ModelIO.CanGive (Driver.runArgs args) fs 0`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L371)
 says that exit code 0 is a possible outcome on the snapshot `fs` of
 the files, in the model `ModelIO` of the file operations. That a real
 run of the binary is one of the model's outcomes is assumed, not
@@ -449,13 +459,22 @@ The argument lists are exactly those of the statements. A theorem says
 nothing about a run with another flag. No theorem covers `--trusted`:
 with no mode flag, the run is in the verified mode.
 
+The `.olean` theorems also conclude that every module of the closure
+has its view (`Olean.ViewOf`): its files on the snapshot decode by the
+specification (`decodeModuleSpec`). The constants of a module are read
+off its view, so this conclusion excludes a module whose files do not
+decode, which would otherwise count as a module without constants. The
+modular theorems say the same of every part that a module of the
+closure loads (`Olean.PartOf`, at the level `Olean.Loads` gives).
+
 The first row, in full:
 
 ```lean
 open Frontend in
-theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
-    ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList)
+theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
+    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) :
+    ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+      ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList)
 ```
 
 If exit 0 is possible on a snapshot where the file contains the bytes
@@ -463,7 +482,7 @@ If exit 0 is possible on a snapshot where the file contains the bytes
 
 ### No accepted file declares a theorem of type `False`
 
-[Theorem `main_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L55-L57)
+[Theorem `main_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L56-L58)
 is the consistency corollary for a lean4export file: no exit 0 of
 `-- <file>` is possible on a snapshot where the file is a
 `jsonWithTheoremFalse` file.
@@ -527,7 +546,7 @@ declaration whose value uses `sorry`; the model treats it as an axiom
 with that statement. The theorems are about the challenge's input alone.
 
 For two lean4export files,
-[`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L63-L66)
+[`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L64-L67)
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
@@ -538,13 +557,16 @@ accepts the challenge's records with them, the challenge's records
 have a model.
 
 For `.olean` files,
-[`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L88-L94)
+[`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L93-L102)
 is about `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`.
 The challenge's directories are `T`, or `D` if `T` names none
 (`Driver.trustedOr`). If the run can exit 0 on a snapshot, then on
-every snapshot that agrees with it under the challenge's directories
-(`FS.AgreeUnder`), the closure of the challenge module, read through
-those directories, has a model.
+every snapshot that agrees with it below the challenge's directories,
+every module of the closure of the challenge module, read through
+those directories, has its view, and the closure has a model. [`FS.AgreeUnder`](ConLeche/Frontend/Olean/Snapshot.lean)
+says that two snapshots give the same answers at every absolute path
+below the directories; it mentions no module, so the theorem says that
+the closure's files are below the challenge's directories.
 
 The solution's files are not in the conclusion. The challenge's
 directories alone fix what the challenge means, and the solution only
@@ -563,7 +585,7 @@ A development can be checked one module at a time (§0). The theorems
 then give one model per module, and the models agree on what the
 modules see of each other.
 
-[Theorem `main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L109-L120)
+[Theorem `main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L119-L135)
 has two hypotheses, on one snapshot `fs`:
 
 * `--check-graph --search-path=<dirs> -- <root>` can exit 0;
@@ -571,8 +593,9 @@ has two hypotheses, on one snapshot `fs`:
   (`Olean.HdrClosure`),
   `--olean --module --search-path=<dirs> -- <module>` can exit 0.
 
-It concludes that there is a family `model : Name → (Name → List Nat → V)`
-with two properties:
+It concludes that every module of the closure of `root` has its view,
+that every part a module of it loads decodes, and that there is a
+family `model : Name → (Name → List Nat → V)` with two properties:
 
 * for every module `m` of the closure of `root` (`Olean.InClosure`),
   `model m` is a model of the constants of `m`
@@ -586,13 +609,13 @@ A module `m` sees `n` as `m'`'s if the header of `m` loads a part of
 part where some path of imports loads `m'` whole, else the exported
 part (`Olean.Loads`).
 
-[`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L126-L134)
+[`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L141-L154)
 gives the same family from one exit 0 of
 `--olean --modular --search-path=<dirs> -- <root>`.
 
 #### A modular comparison
 
-[`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L143-L160)
+[`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L163-L183)
 combines modular checking with comparison. Its hypotheses are the
 commands that `--schedule-commands --compare -- <c> <s>` prints, each with
 `--trusted-search-path=<T> --search-path=<D>`, on one snapshot:
@@ -603,12 +626,12 @@ commands that `--schedule-commands --compare -- <c> <s>` prints, each with
 * the compare worker at `C`, `--olean --module --compare`.
 
 On every snapshot that agrees with that one under the challenge's
-directories, it gives the family of `main_modular` for the closure of
-`C`. The constants of `C` include its holes, each as the axiom of its
+directories, it gives the conclusions of `main_modular` for the closure
+of `C`. The constants of `C` include its holes, each as the axiom of its
 statement. `main_modular_compare_one` gives the same from one exit 0
 of `--olean --modular --compare`.
 
-[`main_modular_compare_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L183-L198)
+[`main_modular_compare_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L209-L224)
 adds, under the same hypotheses, that the private part of `C` contains no
 constant of type `False`, including a hole `x : False`. The family
 alone does not give this: the compare worker reads `C` with the
@@ -641,17 +664,27 @@ that path.
 ### The driver and its IO model
 
 The driver parses the arguments, reads the input, and runs the checker.
-Its file operations use [`CheckerIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L141),
+Its file operations use [`CheckerIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L163),
 which also provides an escape, `liftIO`, for actions such as output and
 threading. The executable uses the `IO` instance of this interface.
 
-The proofs use [`ModelIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L310),
+The proofs use [`ModelIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L356),
 where an action describes possible outcomes on a snapshot of the files
 and a state of open handles. File operations answer according to the
 snapshot; `liftIO` may return any value or exception without changing the
 open handles. Results needed by the proof, such as the result of a
 parallel checking phase, carry evidence of their relation to the serial
 checker.
+
+A snapshot answers by absolute path. Its one law, `FS.abs_joinName`, is
+that appending a safe name to a path with a `/`
+([`joinName`](ConLeche/Frontend/Paths.lean)) appends that name to the
+path's absolute path. The reader forms every path this way, from a
+search-path directory as given, and the module-name check makes every
+appended name safe. POSIX resolves a path from left to right, looking
+each name up in the directory its prefix names, so the real file system
+is a snapshot in this sense: the `CheckerIO` docstring gives the
+absolute paths that make it one.
 
 The connection to a real binary run is assumed, not proved: its file
 operations must agree with one snapshot, including reads through open
@@ -661,7 +694,7 @@ execute the code as written. Under those assumptions, an exit 0 of the
 binary is an outcome covered by the IO model.
 
 For the default lean4export invocation,
-[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L323-L327)
+[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L328-L332)
 connects exit 0 in the model to parsing the snapshot's bytes and
 acceptance by the declaration fold. The run theorems in §1 give the
 corresponding statements for the covered argument lists.
@@ -672,7 +705,7 @@ The stream parser produces declaration records for the checker. Its
 parallel path processes windows of lines and falls back to serial parsing
 when necessary; the result of each window carries evidence that it
 advances the serial parse. Thus
-[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L416-L421)
+[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L423-L428)
 relates an accepted stream run to parsing the file as a whole and
 accepting its records.
 
@@ -700,7 +733,7 @@ the grammar, the schema and the proofs import them.
 The driver can check records in parallel. It first builds an index of the
 records, then checks each record against a view that exposes only earlier
 declarations. Results are collected in record order. If all jobs pass,
-[`checkDecls_of_jobs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/StreamIndex.lean#L527-L531)
+[`checkDecls_of_jobs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/StreamIndex.lean#L529-L533)
 gives acceptance by the sequential fold `checkDecls`.
 
 ### From the fold to a model
@@ -735,11 +768,15 @@ the objects it decodes and declines unsupported format versions.
 A module can have exported, server, and private views. The reader's
 view specification and the executable reads are related by proofs in
 `ConLeche/Verify/Frontend/Olean/`. A module's home check also checks
-that its views agree. The closure run reads private views; a theorem's
-value is left in the file until its declaration is checked
-([`readValue`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Records.lean#L168-L169)).
-The acceptance theorem for a closure run accounts for the records with
-their theorem values filled in.
+that its views agree, and decodes its exported view in full. The
+closure run reads private views; a theorem's value is left in the file
+until its declaration is checked
+([`readValue`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Records.lean#L172-L173)).
+A value that no check reads, such as the copy of a theorem that the
+merge drops or a compared challenge's hole, is read once before the
+checks (`readOtherValues`), so every view the run loads decodes in
+full. The acceptance theorem for a closure run accounts for the records
+with their theorem values filled in.
 
 ### Checking one module
 
@@ -809,13 +846,16 @@ results.
 
 The checker reduces terms to weak-head normal form and uses reduction to
 compare terms for definitional equality. `whnfCore` performs β, ζ, ι,
-projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1157)
+projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1211)
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1866-L1884)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1920-L1938)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
-inductive type's flags for unit-likeness and K-like reduction. It tries easy
+inductive type's flags for unit-likeness and K-like reduction. A recursor of a
+K-like or η type, applied to fewer arguments than its major premise needs, is
+η-expanded and ι-reduced
+([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1006)). It tries easy
 cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
@@ -836,12 +876,13 @@ when `h` is an opaque theorem. The declaration of `And` is pinned (§5).
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
-[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1341)
+[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1395)
 for terms encountered during reduction and equality checking. Infer-only
 inference skips checks on application arguments, lambda domains, and
 let-expression types and values. Verified mode also compares the types of
 opened lambda bodies when comparing lambda expressions and during η
-comparison.
+comparison, and the type of the reduct with the expected type when it
+η-expands a partially applied recursor.
 
 ### Recursion and caching
 
@@ -855,7 +896,7 @@ monotonicity side conditions are derived per body by the
 budgets; exhausting one is an error, not a rejection of the input.
 
 The cached checker uses memoization and a recursion budget; exhausting the
-budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L289)
+budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L293)
 relates a successful verified cached declaration check to a successful pure
 check.
 
@@ -930,7 +971,7 @@ accommodates checks that infer-only mode omits.
 
 The proof factors the checker claims through a relational description
 of its operations. The
-[relations](https://github.com/leanprover/con-leche/blob/master/ConLeche/Rules/Rel.lean#L18-L45)
+[relations](https://github.com/leanprover/con-leche/blob/master/ConLeche/Rules/Rel.lean#L18-L47)
 describe reduction, definitional equality, inference and auxiliary
 checks on the checker's expressions. Their rules capture the checks
 needed for soundness while leaving dispatch details out.
@@ -940,7 +981,7 @@ The argument has three steps:
 1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
    turns a successful checker run into a derivation of the corresponding
    relation.
-2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L42-L43)
+2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L43-L44)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
 3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L29-L33)
@@ -970,7 +1011,7 @@ which to compare the recursors supplied by the stream.
 
 The installer checks type formers, constructors, positivity and recursors
 before adding a block to the environment
-([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L158)).
+([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L166)).
 It supports parameters and indices, recursive and function-valued recursive
 fields, and nested occurrences such as `List T`. Blocks may be in `Prop` or
 `Type`. The checks include uniform application of parameters, universe bounds
@@ -979,7 +1020,7 @@ and elimination restrictions.
 For a nested occurrence, the positivity check examines the stored
 constructors of the container at the actual instantiation. It records their
 normal forms for recursor generation and the model
-([`checkBlockPositivity` in `ConLeche/Kernel/Inductives/BlockInstall.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockInstall.lean#L283)).
+([`checkBlockPositivity` in `ConLeche/Kernel/Inductives/BlockInstall.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockInstall.lean#L284)).
 The official kernel instead transforms nested declarations into an auxiliary
 mutual block.
 
@@ -1005,6 +1046,49 @@ definition. A nested occurrence is rejected if its container or a member of the
 container's block is def-headed and is absent from the families shown
 syntactically in the block's constructor types.
 
+### Feature flags
+
+An inductive type's record may declare the feature flags `isImpredicative`,
+`isK`, `hasProjections`, `hasEta` and `hasLargeElim`. The checker takes them as
+inputs and rejects a block whose declaration does not allow them
+([`blockFlagsCheck` in `ConLeche/Kernel/Inductives/StreamRecs.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/StreamRecs.lean#L263)):
+
+* `isImpredicative` and `hasLargeElim` agree across the block;
+  `isImpredicative` holds only at a proposition.
+* `hasLargeElim` matches the eliminator of the recursor records. It requires
+  a block that is not impredicative and either has a sort that is never zero,
+  or is a single type with no constructor, or has one constructor with
+  `hasEta` or `isK`.
+* `isK` holds only at the first type of a single-type block that is a
+  proposition with one constructor without fields.
+* `hasProjections` requires one constructor, no index and a type that is not
+  impredicative; `hasEta` requires `hasProjections` and a block that is not
+  recursive.
+
+A flag that is off withdraws its feature. Without `hasProjections` a type has
+no projection table, so its projections are rejected; without `hasEta` it has
+no structure η and is not unit-like; without `isK` it has no K-like reduction;
+without `hasLargeElim` the recursors have no rules, and a recursor record with
+rules is rejected. A proposition that is neither impredicative nor large
+eliminating must have propositions as fields.
+
+Nested occurrences are checked against the flags the official kernel's
+auxiliary types would get: a nested proposition with one constructor without
+fields is rejected, an impredicative block may not nest a type with
+projections, and in a proposition whose fields must be propositions, so must
+the fields of a nested container's constructors
+([`nestFrameSorts` in `ConLeche/Kernel/Inductives/Positivity.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/Positivity.lean#L794)).
+
+A block whose records declare no flags is checked at flags derived from its
+declaration
+([`derivedFlags` in `ConLeche/Kernel/Inductives/BlockShape.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockShape.lean#L155)):
+impredicative exactly at a proposition, K-like under the conditions above,
+projections and η where the type is structure-like (η only in a block that is
+not recursive), and the eliminator its recursor records declare. Its large
+eliminator is allowed by the per-field criterion of §14, and a small
+eliminator keeps its rules. The records' `isReflexive` key is optional: when
+present, its value must be a boolean, and is then dropped.
+
 ### Pinned declarations
 
 The checker reserves the declarations of `Eq`, `Nat`, `Empty` and `False`.
@@ -1019,12 +1103,20 @@ handling of numeric literals and `Nat` operations (§6). The declarations of
 `Quot` is a kernel primitive, not an inductive type. Its records, including
 `Quot.sound`, must match their pins; the quotient eliminators and their
 reduction rule are primitive as well (§8)
-([`quotPinHit` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L175-L178)).
+([`quotPinHit` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L205-L206)).
+`Quot` and `Quot.sound` have two forms: `Quot` at `Sort u` with `Quot.sound`'s
+equation in `Eq.{u}`, or at `Sort (max 1 u)` with `Eq.{max 1 u}`, in which a
+quotient of a proposition is a type. The checker stores the form a record
+declares, so proof irrelevance applies to quotients of propositions only in
+the first form. A `Quot.sound` in a different form from the stored `Quot` is
+rejected
+([`quotFormOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L231)). The model builds
+the quotient at the level of `Quot`'s declared sort.
 
 `And` is pinned because the checker constructs an `And.intro` application
 when rescuing a stuck proof (§3). A declaration using a name in the `And`
 block must match the pin
-([`andPinOk` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L209-L214)).
+([`andPinOk` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L251-L256)).
 The matching block uses the ordinary installer. If the stream does not declare
 `And`, the built-in prelude supplies it (§6).
 
@@ -1046,7 +1138,7 @@ block's induction principle shows that this relation gives a unique value at
 each major premise
 ([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L36-L40)).
 The model construction for an installed block is proved by
-[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L338-L345).
+[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L342-L349).
 
 ## 6. The Nat operations
 
@@ -1065,7 +1157,8 @@ identifies the certified names.
 When checking a definition at one of those names, the checker verifies its
 expected type and checks its recurrence equations by definitional equality.
 It performs the equation checks before storing the operation, so the operation's
-own fast path cannot justify them. The model proof derives the literal results
+own fast path cannot justify them. A definition that fails these checks is
+declined. The model proof derives the literal results
 from the certified equations
 ([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L533)).
 
@@ -1093,10 +1186,12 @@ operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/C
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
-Before checking declarations, the frontend puts the built-in prelude first,
+The built-in prelude holds the four pinned inductive blocks, `Bool` and
+`And`; quotient records come only from the stream. Before checking
+declarations, the frontend puts the built-in prelude first,
 using the stream's own declarations where available, and moves the structural
 operations needed by certificates ahead of the corresponding well-founded
-operations ([`preparePrelude`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Prepare.lean#L168-L175)).
+operations ([`preparePrelude`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Prepare.lean#L167-L174)).
 The prepared records are a permutation of the stream's records together with
 any missing prelude records
 ([`preparePrelude_perm`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Frontend/Prepare.lean#L171-L176)).
@@ -1113,7 +1208,7 @@ For `Nat.pow` and `Nat.shiftLeft`, the checker can refuse an operation before
 computing its result based on its operands. It also refuses an exponent that
 does not fit in 32 bits, and a shift count that does not fit in 32 bits when
 the shifted value is nonzero
-([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L227-L240)).
+([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L239-L252)).
 A refusal rejects the declaration.
 
 ## 7. The set-theory assumption
@@ -1270,7 +1365,7 @@ These modules turn input files into declarations and check them.
 | Location | Contents |
 |---|---|
 | [Main.lean](./Main.lean), [ConLeche/Driver/](./ConLeche/Driver/) | The binary entry point, command-line interface, IO driver, modular checking, scheduling, and comparison. |
-| [ConLeche/Frontend/](./ConLeche/Frontend/) | The lean4export line scanner and the parse state, `.olean` reader, input preparation, and IO interface. |
+| [ConLeche/Frontend/](./ConLeche/Frontend/) | The lean4export line scanner and the parse state, `.olean` reader, input preparation, and IO interface; `Paths.lean`, the safe names and how a path is formed. |
 | [ConLeche/Kernel/](./ConLeche/Kernel/) | The pure checker specification, including expression checking, declaration installation, inductive types, and pinned declarations. |
 | [ConLeche/Cached/](./ConLeche/Cached/) | The cached checker used by the binary, including declaration checking and stream indexing. |
 | [ConLeche/PinGen/](./ConLeche/PinGen/), [pins/](./pins/) | Generation of the Nat operation pins and certificates, and their committed output. |
@@ -1356,7 +1451,7 @@ it if needed, then run `tests/overview-links.sh --update`.
 
 ## 13. What the environment stores beyond Lean's
 
-The checker's [`Env`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L464-L467)
+The checker's [`Env`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L477-L480)
 stores constants and projection tables derived from declarations. Some stored
 information corresponds to Lean's environment; other information is computed
 from the declarations to support checking.
@@ -1365,12 +1460,12 @@ from the declarations to support checking.
 
 The environment records information about inductive families, constructors
 and recursors alongside their types
-([`IndCaps`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L193-L228) and
-[`ConstantInfo`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L291-L313)).
+([`IndCaps`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L203-L238) and
+[`ConstantInfo`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L304-L326)).
 
 | Entry | Stored information |
 |---|---|
-| Inductive family | Its block members, parameter and index counts, constructors, whether it is structure-like, and a flag indicating that its result sort is never zero at any universe instantiation. |
+| Inductive family | Its block members, parameter and index counts, constructors, whether it has structure η (structure-like, in a block that is not recursive, and `hasEta` where the record declares flags), and a flag indicating that its result sort is never zero at any universe instantiation. |
 | Constructor | Its family name and its parameter and field counts. |
 | Recursor | Its major premise's argument position, the length of the argument prefix used by its rules, its K flag and its rules. |
 
@@ -1383,14 +1478,15 @@ from the recursor declaration
 
 ### Projection tables
 
-A [`ProjTable`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L255-L266)
-stores a structure-like member's constructor and the result-type body of each
-field projection. The installer derives the table from the constructor type
+A [`ProjTable`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L268-L279)
+stores the constructor and the result-type body of each field projection of a
+structure-like member, or, where the record declares flags, of a member with
+`hasProjections`. The installer derives the table from the constructor type
 ([`blockTables`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Install.lean#L60-L69)).
 Lean's kernel instead computes projection types from the constructor type when
 needed. For a projection from a propositional structure, the checker verifies
 the required proposition restrictions at the use, rather than storing them
-([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1205-L1215)).
+([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1259-L1269)).
 
 ### Lookup indexes and omitted values
 
@@ -1420,8 +1516,15 @@ ConLeche uses the following conversion and elimination rules:
 * The checker supports η for partially applied constructors and a wider
   notion of unit-likeness, including function spaces into unit-like types
   and structures whose fields are propositions or unit-like types (§3).
+* A partially applied recursor of a K-like or η type is η-expanded and
+  ι-reduced, as in lean4#15374 (§3).
+* An input whose inductive types declare the feature flags is checked at them,
+  so `Acc` and other recursive predicates have only a small eliminator there
+  (§5). Without flags, the features are derived from the declarations.
+* An input that declares `Quot` at `Sort (max 1 u)` has quotients of
+  propositions as types, as in lean4#15023 (§5).
 * Universe levels are compared semantically.
-* A non-nested block with one family and one constructor, whose result sort
+* Without declared feature flags, a non-nested block with one family and one constructor, whose result sort
   can be zero, can have a large eliminator; the released kernel gives it a
   small eliminator. For a `Prop` family, each field must be a proof or a
   result index; otherwise each field's sort must be at most the result sort.
@@ -1470,8 +1573,13 @@ its treatment of input records:
   `semiOutParam` by name.
 * Declarations at `Lean.reduceBool` and `Lean.reduceNat` must be opaque
   constants, and `sorryAx` must be an axiom (§8).
-* The structural `Nat` operations' fast path is certified at install; the
-  official kernel trusts it by name (§6).
+* The structural `Nat` operations' fast path is certified at install, and a
+  definition that fails the certification is declined; the official kernel
+  trusts the fast path by name (§6).
+* With declared feature flags, a nested occurrence of a proposition with one
+  constructor without fields is rejected even where that type is declared
+  without `isK`; the official kernel rejects it only where it is declared
+  with `isK`. The checker does not store a type's flags (§5).
 * A nested block is checked through its containers at their concrete
   instantiations, without an auxiliary mutual block (§5).
 * The stream's recursors are installed after comparison with the generated
@@ -1499,6 +1607,20 @@ of trusting the files (§2):
 * Each loaded copy of a name has its statement checked as its own module
   reads it; copies whose statements have different meanings are rejected.
   Lean compares the statements as expressions and can accept such copies.
+* A module's imports are read from the start of its `M.olean`, where Lean's
+  compactor writes them, and a module whose root names an imports array
+  elsewhere in the file is declined. Lean reads the imports wherever the root
+  points.
+* A module's private and exported views must decode in full where a run
+  reads the module whole (a closure run, or the module's own worker). This
+  includes every theorem's value, also one that no check reads: the copy of
+  a theorem that the merge drops, or a compared challenge's hole. Under
+  `--constant`, only the checked values are read. A view that does not
+  decode is an error; Lean maps the files and never reads such a value.
+* A module name whose components are not all safe names (§0) is
+  rejected, on the command line and in an import. Lean resolves such a
+  name to a path, which can lie outside the search path or name another
+  module's file.
 
 ### Checks used by the proof
 
@@ -1506,7 +1628,7 @@ Verified mode performs checks that the soundness proof uses and the official
 kernel does not make:
 
 * It checks the full-grade types of opened bodies in lambda comparisons and
-  η, and proof irrelevance between the major and the constructor application
+  η, the type of the reduct at the η of a partially applied recursor, and proof irrelevance between the major and the constructor application
   in K-like and `And` rescues (§3).
 * It performs three additional checks in the inductive installer:
   * For a `Type` block, the fields of each constructor's positivity normal

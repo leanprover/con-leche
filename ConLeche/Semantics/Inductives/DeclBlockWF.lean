@@ -47,7 +47,7 @@ theorem declBlockRun_recsWF {env₁ envC : Env} (henvC : EnvWF envC) {p₁ : Blo
       ctx.params tbl rd Ms block = .ok out)
     (hS : streamRecsCheck (m := ConLeche.CheckM) (pureOps .verified)
       (mkFEnv (ConLeche.consBlockRecsBare p₁ 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC))
-      p₁.recs out = .ok ()) :
+      p₁.recs (p₁.ruleOut out) = .ok ()) :
     EnvWF (consBlockRecsT p₁ 0 (ConLeche.streamRecs p₁.recs out) envC) := by
   have hRec' : ConLeche.genRecCheck (pureOps .verified) (mkFEnv envC) p₁
       nestedBit ctx.params tbl rd Ms block = .ok out := hRec

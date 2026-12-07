@@ -34,8 +34,28 @@ theorem inClosure_hdr {sp : Roots} {fs : FS} {roots : Array Name} {m : Name}
     obtain ⟨_, _, hrv⟩ := readView_of_viewOf hv
     exact .step ih (moduleImports_of_view hrv).canGive hi
 
+/-- **What a module of the closure loads is in the closure**, where every module of the closure
+has its view: a part's imports are the view's (`partOf_imports`). -/
+theorem loads_inClosure {sp : Roots} {fs : FS} {roots : Array Name} {m m' : Name}
+    {p : OLeanLevel} (hviews : ∀ x, InClosure sp fs roots x → ∃ d, ViewOf sp fs x d)
+    (hm : InClosure sp fs roots m) (h : Loads sp fs m m' p) :
+    InClosure sp fs roots m' := by
+  obtain ⟨d, hv, hl⟩ := h
+  have key : ∀ {g x b}, LoadsAt sp fs g d.imports x b → InClosure sp fs roots x := by
+    intro g x b hx
+    induction hx with
+    | root hi => exact .step hm hv hi
+    | step _ hv' hi _ ih =>
+      obtain ⟨d', hd'⟩ := hviews _ ih
+      exact .step ih hd' (partOf_imports hd' hv' ▸ hi)
+  cases p with
+  | «private» => exact key hl
+  | exported => exact key hl.1
+  | server => exact hl.elim
+
 /-- **The family at an accepted closure** (`Run.sees_isModel`), over the specification's closure
-of a module of it. -/
+of a module of it, with every module of it with its view and every part a module of it loads
+decoding (task #651). -/
 theorem closure_sees_isModel (V : Type w) [SetTheory V]
     {sp : Roots} {fs : FS}
     (C : List Graph.Node) (rk : Name → Nat)
@@ -44,6 +64,8 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V]
     (inj : (C.map fun e => rk e.1).Nodup)
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted pins sp fs M jobs)
     {r : Name} (hr : r ∈ C.map (·.1)) :
+    (∀ m, InClosure sp fs #[r] m → ∃ d, ViewOf sp fs m d) ∧
+    (∀ m m' p, InClosure sp fs #[r] m → Loads sp fs m m' p → ∃ d, PartOf sp fs m' p d) ∧
     ∃ model : Name → (Name → List Nat → V),
       (∀ m, InClosure sp fs #[r] m → IsModel V (model m) (moduleConstants sp fs m)) ∧
       (∀ m n m', InClosure sp fs #[r] m → Sees sp fs m n m' → model m n = model m' n) := by
@@ -58,8 +80,17 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V]
       (inClosure_hdr hm)
     simp only [List.mem_singleton] at hr'
     rw [hr']; exact hr
-  exact ⟨model, fun m hm => hM m (hmem m hm), fun m n m' hm hs =>
-    hS m (hmem m hm) n m' (sees_toX _ hs)⟩
+  have hparts : ∀ m, InClosure sp fs #[r] m →
+      (∃ d, PartOf sp fs m .private d) ∧ ∃ d, PartOf sp fs m .exported d := fun m hm => by
+    have hM : m ∈ C.map (·.1) := hnames ▸ hmem m hm
+    exact (acc m hM).choose_spec.parts
+  refine ⟨fun m hm => (hparts m hm).1, fun m m' p hm hl => ?_, model, fun m hm => hM m (hmem m hm),
+    fun m n m' hm hs => hS m (hmem m hm) n m' (sees_toX _ hs)⟩
+  have hm' := loads_inClosure (fun x hx => (hparts x hx).1) hm hl
+  cases p with
+  | «private» => exact (hparts m' hm').1
+  | exported => exact (hparts m' hm').2
+  | server => exact (hl.choose_spec.2).elim
 
 /-- **The modular theorem over what each module sees, run by run** (`--check-graph` and a worker
 for every module of the headers' closure). -/
@@ -70,6 +101,9 @@ theorem modular_sees_graph (V : Type w) [SetTheory V]
     (hwork : ∀ m', Frontend.Olean.HdrClosure (searchPathOf dirs) fs [r] m' → ∃ root',
       parseModName root' = some m' ∧ ModelIO.CanGive
         (runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+    (∀ m, InClosure (searchPathOf dirs) fs #[r] m → ∃ d, ViewOf (searchPathOf dirs) fs m d) ∧
+    (∀ m m' p, InClosure (searchPathOf dirs) fs #[r] m → Loads (searchPathOf dirs) fs m m' p →
+      ∃ d, PartOf (searchPathOf dirs) fs m' p d) ∧
     ∃ model : Name → (Name → List Nat → V),
       (∀ m, InClosure (searchPathOf dirs) fs #[r] m →
         IsModel V (model m) (moduleConstants (searchPathOf dirs) fs m)) ∧
@@ -94,6 +128,9 @@ theorem modular_sees_one (V : Type w) [SetTheory V]
     (hr : parseModName root = some r)
     (h : ModelIO.CanGive
       (runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+    (∀ m, InClosure (searchPathOf dirs) fs #[r] m → ∃ d, ViewOf (searchPathOf dirs) fs m d) ∧
+    (∀ m m' p, InClosure (searchPathOf dirs) fs #[r] m → Loads (searchPathOf dirs) fs m m' p →
+      ∃ d, PartOf (searchPathOf dirs) fs m' p d) ∧
     ∃ model : Name → (Name → List Nat → V),
       (∀ m, InClosure (searchPathOf dirs) fs #[r] m →
         IsModel V (model m) (moduleConstants (searchPathOf dirs) fs m)) ∧

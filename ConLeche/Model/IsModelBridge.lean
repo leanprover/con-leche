@@ -183,7 +183,7 @@ theorem quot_reads {env : Env} (m : EnvModel V env)
     intro hcn
     obtain ⟨cvj, cnP, cnF, T, hc⟩ := m.laws.rec_ctors _ cv mI rP isK rules hf rl hrlm
     rw [hcn] at hc
-    obtain ⟨⟨hcopy, -, hlen⟩, -, -⟩ := m.laws.basis_pinned _ _ hc (by decide)
+    obtain ⟨hcopy, -, hlen⟩ := m.laws.basis_pinned.copy hc (by decide) (by decide) (by decide)
     have hp : pinnedInfo quotMkName = quotMkA := by decide
     rw [hp] at hcopy hlen
     match hl : (ConstantInfo.ctorInfo cvj cnP cnF T).toConstantVal.levelParams, hlen with
@@ -194,13 +194,14 @@ theorem quot_reads {env : Env} (m : EnvModel V env)
       cv.levelParams.length = pin.toConstantVal.levelParams.length := by
     intro n pin hn hp hr
     rw [← hn] at hr
-    obtain ⟨⟨-, -, hlen⟩, -, -⟩ := m.laws.basis_pinned _ _ hf hr
+    have hlen := m.laws.basis_pinned.lps_length hf hr
     rw [hn, hp] at hlen
     exact hlen
   cases k with
   | type | ctor | sound =>
-    simp [quotAt, quotPin, BasisKind.decls, quotBasis, QuotKind.slot, quotA, quotMkA, quotSoundA,
-      ConstantInfo.atLps] at hq
+    unfold quotAt at hq
+    generalize quotLifted _ cvq = b at hq
+    cases b <;> exact nomatch hq
   | lift =>
     have hq' : ConstantInfo.recInfo cv mI rP isK rules = quotLiftA.atLps cvq.levelParams := hq
     have hcv : cv.name = quotLiftName ∧ cv.levelParams = cvq.levelParams := by
