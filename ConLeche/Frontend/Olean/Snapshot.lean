@@ -19,8 +19,8 @@ theorems (`ConLeche/MainTheorem.lean`) and the input they speak about
   a module of it; **by the headers** (`HdrClosure`): the same, each module's imports as its header
   read answers;
 * **what a header loads** (`LoadsAt`, `Loads`): Lean's import walk, each part loaded whole or not;
-* **two snapshots that agree under some directories** (`FS.AgreeUnder`): on every path the reader
-  forms there.
+* **two snapshots that agree below some directories** (`FS.AgreeUnder`): at every absolute
+  path below them.
 -/
 
 namespace ConLeche.Frontend.Olean
@@ -73,16 +73,20 @@ inductive HdrClosure (sp : Roots) (fs : FS) (roots : List Name) : Name → Prop
       ModelIO.CanGive (moduleImports sp m) fs (.ok is) → i ∈ is → HdrClosure sp fs roots i.module
 
 
-/-! ## Agreement under directories -/
+/-! ## Agreement below directories -/
 
-/-- **A path the reader forms under the directories**: a module's directory, the directory
-itself included, or a module's file. -/
+/-- **A path below some directories**: on every snapshot, its absolute path is one of the
+directories' with the same names appended. -/
 def _root_.ConLeche.Under (dirs : List System.FilePath) (p : System.FilePath) : Prop :=
-  ∃ d ∈ dirs, ∃ m, p = modDir d m ∨ ∃ ext, p = modFile d m ext
+  ∃ d ∈ dirs, ∃ s : List String, ∀ fs : FS, fs.abs p = (fs.abs d).map (· ++ s)
 
-/-- **Two snapshots agree under the directories**: every path the reader forms there has the
-same real path, is a directory on both or on neither, and names the same bytes. -/
+/-- **Two snapshots agree below the directories**: at every absolute path below one of them
+(the directory's own included) both have the same real path, are a directory on both or on
+neither, and name the same bytes. -/
 def _root_.ConLeche.FS.AgreeUnder (dirs : List System.FilePath) (fs₁ fs₂ : FS) : Prop :=
-  ∀ p, Under dirs p → fs₁.real p = fs₂.real p ∧ fs₁.dir p = fs₂.dir p ∧ fs₁.file p = fs₂.file p
+  ∀ d ∈ dirs, ∀ s : List String,
+    fs₁.realOf ((fs₁.abs d).map (· ++ s)) = fs₂.realOf ((fs₂.abs d).map (· ++ s)) ∧
+    fs₁.dirOf ((fs₁.abs d).map (· ++ s)) = fs₂.dirOf ((fs₂.abs d).map (· ++ s)) ∧
+    fs₁.fileOf ((fs₁.abs d).map (· ++ s)) = fs₂.fileOf ((fs₂.abs d).map (· ++ s))
 
 end ConLeche.Frontend.Olean

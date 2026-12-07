@@ -43,14 +43,15 @@ them).  A view is named by its level, `OLeanLevel`: `.exported`, `.server`, `.pr
 | `readStmts f level cs : Option (List ConstantVal)` | `readStmts_of_view` |
 | `readEntries f level cs : Option (List (CEntryF Name Expr))`, one memo | `readEntries_of_view`; `readEntries_eq` (each `readEntry`, on every input) |
 | `readKinds f level cs : Option (List (CKindF Name Unit))`, no expression | |
-| `importsPre bytes : Option (Array ImportRec)`, on a prefix of `M.olean` | `importsPre_extract`, `importsPre_prefix` |
+| `importsPre bytes : Option (Array ImportRec)`, on a prefix of `M.olean`, every import's module name a `safeModName` | `importsPre_extract`, `importsPre_prefix`, `importsPre_safe` |
 
 **Through the IO class** (`CheckerIO`), by module name along a search path (`Roots`: the
 search path with the roots a run resolved, each once; a `SearchPath` is one with none).
 
 | name | theorem (in the model, on a snapshot) |
 |---|---|
-| `parseModName string : Option Name` | |
+| `parseModName string : Option Name`, a `safeModName` only | `parseModName_safe` |
+| `modDir d m`, `modFile d m ext : System.FilePath`: `m`'s components appended to `d` (`joinName`) | `under_modFile`: below `d` at a `safeModName` |
 | `readFiles sp m level : μ (Except CheckError ModFiles)`: `findModule`, then `readFilesAt loc m level` | `readFiles_ok`, `readFiles_of_all`; through resolved roots, `readFiles_sub`, `readFiles_rev` |
 | `readView sp m level : μ (Except CheckError ModDecoded)` | `readView_of_all` |
 | `OleanReads μ`: a worker's reads of the files (a module's imports, a view's files, a part's name positions); `OleanReads.ofPath sp` on the search path | |

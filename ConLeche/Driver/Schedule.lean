@@ -89,12 +89,8 @@ def scheduleG {μ : Type → Type} [CheckerIO μ] (tp sp : SearchPath) (root : N
           diagLine s!"con-leche: graph: {e}"
           return e.exitCode
       let mods := C.map (·.1)
-      -- a worker is told its module on its command line: a module with no spelling there would
-      -- be another module's worker (task #642, issue #28), so its closure is declined
-      if let some m := mods.find? (!Schedule.spellable ·) then
-        diagLine s!"con-leche: module {m} cannot be written on a worker's command line, so \
-          --schedule cannot check it; check it with --modular"
-        return 2
+      -- a worker is told its module on its command line, `Schedule.spell m`, which reads back
+      -- as `m`: every module of the closure is a `safeModName` (task #649)
       let dirs := ":".intercalate (sp.map toString)
       let tdirs := ":".intercalate (tp.map toString)
       -- a compared run's commands carry both lookups' flags, the trusted path's empty where none

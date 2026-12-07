@@ -60,8 +60,8 @@
     44      (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
     45      DeclaresFalse (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/Frontend/CheckerIO.lean#L325
-   325  def ModelIO.CanGive {α : Type} (x : ModelIO α) (fs : FS) (v : α) : Prop :=
+== ConLeche/Frontend/CheckerIO.lean#L371
+   371  def ModelIO.CanGive {α : Type} (x : ModelIO α) (fs : FS) (v : α) : Prop :=
 
 == ConLeche/MainTheorem.lean#L55-L57
     55  theorem main_no_False (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
@@ -215,18 +215,18 @@
    129  
    130  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
 
-== ConLeche/Frontend/CheckerIO.lean#L141
-   141  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
+== ConLeche/Frontend/CheckerIO.lean#L163
+   163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
 
-== ConLeche/Frontend/CheckerIO.lean#L310
-   310  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
+== ConLeche/Frontend/CheckerIO.lean#L356
+   356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
-== ConLeche/Verify/Driver/Main.lean#L323-L327
-   323  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
-   324      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
-   325      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   326        parseChunks [b] = .ok r ∧
-   327        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Verify/Driver/Main.lean#L325-L329
+   325  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
+   326      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
+   327      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   328        parseChunks [b] = .ok r ∧
+   329        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Driver/CheckMain.lean#L416-L421
    416  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
@@ -1004,17 +1004,17 @@
 == ConLeche/Driver/Cli.lean#L324
    324  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
-== ConLeche/Frontend/CheckerIO.lean#L141
-   141  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
+== ConLeche/Frontend/CheckerIO.lean#L163
+   163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
 
-== ConLeche/Frontend/CheckerIO.lean#L168
-   168    parMapExcept : {α β ε : Type} → (jobs : Nat) → (α → m (Except ε β)) → List α →
+== ConLeche/Frontend/CheckerIO.lean#L190
+   190    parMapExcept : {α β ε : Type} → (jobs : Nat) → (α → m (Except ε β)) → List α →
 
-== ConLeche/Frontend/CheckerIO.lean#L184
-   184    liftIO : {α : Type} → IO α → m α
+== ConLeche/Frontend/CheckerIO.lean#L206
+   206    liftIO : {α : Type} → IO α → m α
 
-== ConLeche/Frontend/CheckerIO.lean#L310
-   310  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
+== ConLeche/Frontend/CheckerIO.lean#L356
+   356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
 == ConLeche/Driver/Run.lean#L85
     85  def checkDeclsIO (mode : ConLeche.CheckMode) (maxNatSize : Nat) (err : IO.FS.Stream) (pace : Pace) (t0 tIndex tParse jobs : Nat)

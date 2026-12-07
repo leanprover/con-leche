@@ -127929,3 +127929,108 @@ compared at (rule-less generated recursors), #630 the generated LIST they are co
 **Gates.**  `lake build`, `lake test` warning-free; arena battery; overview and whitepaper link
 expectations regenerated (moved lines only: `checkBlock`, `blockFlagsCheck`,
 `isModel_of_envModelS`).
+
+## TASK #649 — module names are safe names; the file-system model has absolute paths (2026-12-07, agent/649-paths; base master e93680820)
+
+**The issue** (leanprover/con-leche#31).  Module-name components were joined raw into paths
+(`modDir`/`modFile` with `System.FilePath./` and `addExtension`).  (a) `«./FalseChal»` aliased
+`FalseChal.olean`: the self-compare `FalseChal «./FalseChal»` and the challenge worker of
+`FalseChal SolAlias` (a solution importing `«./FalseChal»`) exited 0; the full modular and
+scheduled compares did not (exit 2), so no theorem was contradicted.  (b)
+`TrustedRoot.«/abs/outside/FakeChal»`: `FilePath./` drops the base at an absolute operand, so
+the challenge was read from outside `--trusted-search-path`, exit 0 under flat, `--modular` and
+`--schedule` compare, also as an import of a trusted challenge.  The theorems still held
+because `Under` was defined by `modDir`/`modFile` themselves: "under the trusted directories"
+included the escaped path.  All five verdicts reproduced on the base binary with
+`tests/olean/badnames.py`.
+
+**Ruling (maintainer, 2026-12-07).**  Strengthen the specification so that the theorems force
+the fix: the model gets absolute paths with one law, `Under`/`AgreeUnder` mention no module,
+paths are formed by our own `joinName`, module names are checked at the command line and at the
+header decode (exit 1).
+
+**The model** (`ConLeche/Frontend/CheckerIO.lean`).  `FS` is `abs : FilePath → Option (List
+String)`, the law `abs_joinName : safeName c → abs (joinName p c) = (abs p).map (· ++ [c])`, and
+the entries by absolute path: `realAt`, `dirAt`, and `bytes` by real path as before (so a
+readable file still exists, `real_of_file`).  `FS.real`/`dir`/`file p` read the entry at
+`abs p`; the model's instance is textually unchanged.  Nothing else relates paths; the proofs use
+only the law, never a value of `abs`.  `tests/ConLecheTests/CheckerIOTests.lean`'s snapshot is an
+instance (absolute path := the path cut at every `/`, `keyOf_joinName` proves the law), so the
+law is satisfiable.
+
+**Paths** (`ConLeche/Frontend/Paths.lean`, new).  `joinName d c := ⟨d ++ "/" ++ c⟩`.
+`safeName c`: 1–255 characters (Linux `NAME_MAX`), each ASCII `[A-Za-z0-9_'!.]`, `.` neither
+first nor last, not a Windows device name (CON PRN AUX NUL COM1-9 LPT1-9, any case, the part
+before the first `.`; `CONIN$`/`CONOUT$` hold a `$`).  `safeComp c`: a `safeName` of at most
+200 characters.  DEVIATION from the ruling's single 1–200 bound: the law must cover the FILE
+name `M.olean.private`, 14 characters more than the component, so the law's predicate is the
+255 bound and the module component's the 200 one (`safeName_modExt`,
+`ConLeche/Verify/Frontend/Paths.lean`).  `modDir` is the fold of `joinName` (direct recursion);
+`modFile d m ext` appends `last ++ "." ++ ext` to `modDir d prefix`, one name.
+`safeModName` (`Frontend/Olean/Header.lean`): one or more string components, each a `safeComp`;
+a `.num` component or the anonymous name is not one.
+
+**Spec.**  `Under dirs p := ∃ d ∈ dirs, ∃ s, ∀ fs, fs.abs p = (fs.abs d).map (· ++ s)`;
+`FS.AgreeUnder dirs fs₁ fs₂ := ∀ d ∈ dirs, ∀ s`, the entries at `(fsᵢ.abs d).map (· ++ s)`
+agree.  The main theorems' statements are textually unchanged; `AgreeUnder` now says "at every
+absolute path below the challenge's directories".  `parseModName := (scanModName s).filter
+safeModName`, so the statements' `parseModName c = some C` carries safety.
+
+**Checks.**  The header decode `importsIn` rejects an import whose name is not safe (so
+`importsPre`, `decodeModuleSpec`, every view and every closure see only safe names: one choke
+point for the decoders); `importsOr`/`importsDiag` carry the reason to `readImportsAt` and
+`viewError`, `.invalid` "module name component "./FalseChal" is not allowed in a module name
+(…) (imported by SolAlias)".  The CLI: a name that scans but is not safe is exit 1 with
+`modNameRejected`'s reason; one that does not scan stays exit 3.  The scheduler's `spellable`
+decline (#642) is deleted: every module of a closure is safe, and a safe name's spelling reads
+back (`parseModName_spell` now takes `safeModName`; `spellable` lives on in
+`Verify/Driver/Spell.lean` as the induction's hypothesis).
+
+**Proofs.**  Leaves: `FS.AgreeUnder.at`, `under_joinName` (the law), `under_modDir`,
+`under_modFile` (the choke point: `safeModName m`, one of the three extensions),
+`safeModName_root`.  `findModule_local`, `readFilesAt_local`, `readFiles_local` and the root
+lookups take `safeModName`.  Safety comes from the decoder: `importsPre_safe`,
+`decodeModuleSpec_safe`, `viewOf_safe`, `inClosure_safe`, `loadsAt_safe`, `parseModName_safe`;
+`closureConstants_local` and `readFiles_iff_of_agree`/`SeesMoves` thread it;
+`compare_sees_isModel` takes `safeModName C`.  No sorry, no axiom, `Axioms.lean` unchanged.
+
+**Trust argument.**  `CheckerIO.lean` gains "Paths: the real files are a snapshot": POSIX
+resolves left to right (POSIX.1-2024 XBD §4.16), so take `abs (q/c)` = `abs q` with `c` appended
+for a safe `c`, and for every other path the physical path of what it names (none where nothing),
+the empty path the root.  Physical paths hold no `..`, so keys never clash; every path the
+binary asks about gets the runtime's answer, except the empty path, which the binary only
+opens/reads as a file (failing on both; `searchPathOf` drops empty entries).  Symbolic links are
+not modelled: one in a trusted directory is an entry there.
+
+**Census** (the rule, as `tests/olean/badnames.py`'s twin in Python, over the module files'
+relative paths): toolchain v4.36.0 `lib/lean` 2,591; `tests/olean/lib` 186; Mathlib 8,731 and
+its dependencies (aesop 132, batteries 187, importGraph 38, LeanSearchClient 4, plausible 13,
+proofwidgets 16, Qq 14), con-leche's own 917; the arena's two: 12,831 modules, 0 rejected.
+`UpNum.«12.34».«5»` (upstream's numeric-namespace test) stays accepted.
+
+**Fixtures** (`tests/olean.sh`, "module names that are no paths"; files by
+`tests/olean/badnames.py`): the alias under flat, `--module`, `--modular`, `--schedule`,
+`--check-graph` compare and the self-compare against `«./FalseChal»` (was 0); the absolute
+component on the command line under flat, `--module`, `--modular`, `--schedule`, `--check-graph`
+(was 0) and as the trusted challenge's import under flat, `--modular`, `--schedule` (was 0); an
+importer of each shape (`./`, absolute, `..`, `.`, empty, `\`, `.num`, `Lpt3`, `nul.txt`, trailing
+`.`, 201 characters, non-ASCII) and command-line spellings of them: all 1.  #642's `A».«B` import:
+0/2/2 → 1.  Unit `#guard`s in `OleanTests`.  olean gate 604/604.
+
+**Measurement** (`perf stat -e instructions:u`, one run, `--jobs=8`): init-full JSON
+259,959,208,375 → 259,903,187,311 (−0.02 %); `--olean Init` 310,538,382,023 →
+310,565,174,059 (+0.01 %).
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh`: e2e 699/699, olean gate
+604/604, arena tutorial 90/92 as before, self-check (olean and JSON), challenge, shake,
+pub-imports, plain-reach, binary-link, trust surface, pindump, quote, overview links, fragment,
+no-local-paths all OK.  Two gate inputs changed: `tests/layering.sh` lists
+`ConLeche.Frontend.Paths` as an olean base type (the header decode checks names with it) and
+`ConLeche.Verify.Frontend.Paths` beside the IO model for the olean proofs; the whitepaper's
+`closureConstants_local` citation is repointed (`links-expected.txt` regenerated); both gates
+re-run clean on the final tree.
+
+**For the maintainer (README, not edited).**  The README's ModelIO assumption list could add the
+path one (POSIX resolves left to right; a symbolic link in a trusted directory counts as a file
+there), and "only depends on the files in the trusted search path" could say "below the trusted
+directories".

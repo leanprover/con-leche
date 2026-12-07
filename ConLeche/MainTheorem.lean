@@ -84,7 +84,7 @@ open Frontend in
 /-- **An accepted comparison's challenge closure has a model**: every exit 0 of `--olean
 --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>` has a model of the constants
 of the challenge's closure, read through the challenge's directories, on every snapshot that
-agrees with the run's there. -/
+agrees with the run's below them: the closure's files are below the challenge's directories. -/
 theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
     (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
@@ -138,7 +138,7 @@ open Frontend in
 /-- **An accepted modular comparison's challenge closure has a family of models**: on a
 snapshot where every command `--schedule-commands --compare` prints for the challenge `C` and
 its solution `S` exits 0 (the graph check, a worker at every module of the headers' closure of
-`C` and `S` but `C`, the compare worker at `C`), on every snapshot that agrees with it under the
+`C` and `S` but `C`, the compare worker at `C`), on every snapshot that agrees with it below the
 challenge's directories, the family of `main_modular` for the closure of `C`. -/
 theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
     {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)

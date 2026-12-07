@@ -103,12 +103,18 @@ theorem pathExists_gives (p : System.FilePath) (fs : FS) :
 
 theorem real_of_file {fs : FS} {p : System.FilePath} {b : ByteArray} (h : fs.file p = some b) :
     (fs.real p).isSome = true := by
-  simp only [FS.file] at h
-  cases hr : fs.real p with
+  simp only [FS.file, FS.fileOf] at h
+  show (fs.realOf (fs.abs p)).isSome = true
+  cases hr : fs.realOf (fs.abs p) with
   | none => simp [hr] at h
   | some _ => rfl
 
 /-! ## The forward read of a file's start -/
+
+theorem importsOr_ok {b : ByteArray} {x : Array ImportRec} :
+    importsOr b = .ok x ↔ importsPre b = some x := by
+  unfold importsOr
+  cases importsPre b <;> simp
 
 theorem except_map_ok {ε α β : Type} {e : Except ε α} {f : α → β} {y : β}
     (h : e.map f = .ok y) : ∃ a, e = .ok a ∧ f a = y := by
@@ -127,7 +133,7 @@ theorem extract_step {b : ByteArray} {off csz : Nat} (ho : off ≤ b.size) (hc :
 imports only where the file's bytes give them. -/
 theorem foldList_hdr (path : String) (csz : Nat) (b : ByteArray) (x : Array ImportRec) :
     ∀ off acc, off ≤ b.size → acc = b.extract 0 off →
-      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (some x) →
+      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (.ok x) →
       importsPre b = some x := by
   intro off
   induction off using readsFrom.induct (csz := csz) (b := b) with
@@ -158,14 +164,14 @@ theorem foldList_hdr (path : String) (csz : Nat) (b : ByteArray) (x : Array Impo
       · cases hs
       · simp only [Except.error.injEq] at hs
         obtain ⟨_, -, hx⟩ := except_map_ok hs
-        exact importsPre_extract hx
+        exact importsPre_extract (importsOr_ok.1 hx)
   | case2 off hc =>
     intro acc _ hacc h
     rw [readsFrom.eq_1] at h
     simp only [hc, dite_false, foldList, hdrFin] at h
     obtain ⟨_, -, hx⟩ := except_map_ok h
     rw [hacc] at hx
-    exact importsPre_extract hx
+    exact importsPre_extract (importsOr_ok.1 hx)
 
 /-- **And it finds it wherever it is**: on a valid file whose bytes give
 imports, read in whole words, the forward read gives them. -/
@@ -173,7 +179,7 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
     {x : Array ImportRec} (hp : Part.ofBytes path b = .ok ex) (hi : importsPre b = some x)
     (h0 : 0 < csz) (h8 : csz % 8 = 0) :
     ∀ off acc, off ≤ b.size → off % 8 = 0 → acc = b.extract 0 off →
-      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (some x) := by
+      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (.ok x) := by
   have hb8 : b.size % 8 = 0 := by
     have := (Part.ofBytes_checks hp).2.2.2.2.1
     simpa using this
@@ -190,7 +196,7 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
         (match hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart with
          | .short => .ok (b.extract 0 (min (off + csz) b.size))
          | _ => .error ((Part.ofBytes path (b.extract 0 (min (off + csz) b.size))).map
-             fun _ => importsPre (b.extract 0 (min (off + csz) b.size)))) := by
+             fun _ => importsOr (b.extract 0 (min (off + csz) b.size)))) := by
       simp only [hdrStep, happ]
       cases hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart <;> rfl
     rw [hstep]
@@ -204,8 +210,8 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
       obtain ⟨ex', hx'⟩ := Part.ofBytes_prefix hp (by unfold dataStart at *; omega) hsz8
       cases hwk : hdrWalk (b.extract 0 (min (off + csz) b.size)) dataStart with
       | short => exact absurd hwk hw
-      | found c e => simp only [hx', Except.map, importsPre_prefix hw hi]
-      | bad => simp only [hx', Except.map, importsPre_prefix hw hi]
+      | found c e => simp only [hx', Except.map, importsOr_ok.2 (importsPre_prefix hw hi)]
+      | bad => simp only [hx', Except.map, importsOr_ok.2 (importsPre_prefix hw hi)]
   | case2 off hc =>
     intro acc ho _ hacc
     rw [readsFrom.eq_1]
@@ -213,7 +219,7 @@ theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : 
       have : ¬ off < b.size := fun h => hc ⟨h0, h⟩
       omega
     have hacc' : acc = b := by rw [hacc, hoff]; simp
-    simp only [hc, dite_false, foldList, hdrFin, hacc', hp, Except.map, hi]
+    simp only [hc, dite_false, foldList, hdrFin, hacc', hp, Except.map, importsOr_ok.2 hi]
 
 theorem hdrChunk_toNat : hdrChunk.toNat = 4096 := by
   simp [hdrChunk]
@@ -236,8 +242,8 @@ theorem readImportsAt_ok {loc : Located} {m : Name} {fs : FS} {hs : HS} {imps : 
   | ok o =>
     rw [hf] at hr
     cases o with
-    | none => simp at hr
-    | some i =>
+    | error w => cases w <;> simp at hr
+    | ok i =>
       simp only [ModelIO.pure_iff, Except.ok.injEq] at hr
       obtain ⟨hr, -⟩ := hr
       cases hr

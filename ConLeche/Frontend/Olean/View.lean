@@ -186,10 +186,11 @@ def viewError (m : Name) (f : ModFiles) (level : OLeanLevel) : CheckError :=
   | none => .internal s!"module {m}: the .olean files of a module overlap"
   | some (r, a) =>
     if constNamesOk r a then
-      match parseAt r a with
-      | some _ => .internal s!"module {m}: the {repr level} part's imports are not those at the \
-          start of its .olean"
-      | none => undecodable m
+      match parseAt r a, importsDiag f.exported.bytes with
+      | some _, some why => .invalid s!"{why} (imported by {m})"
+      | some _, none => .internal s!"module {m}: the {repr level} part's imports are not those at \
+          the start of its .olean"
+      | none, _ => undecodable m
     else
       .internal s!"module {m}: the {repr level} part's name table (constNames) does not list \
         its constants' names, each once"

@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Frontend.Paths
+
 @[expose] public section
 
 /-!
@@ -18,8 +20,9 @@ and every thread (the rounds parse's owners, the check pool) — is an `IO` acti
   `IO.FS.Handle.mk` and `IO.FS.Handle.read`), and `liftIO` is the
   identity.
 * **`ModelIO`**: a model, a NON-DETERMINISM monad over a file system
-  snapshot `FS` (a real path for every path that names something, which
-  paths are directories, bytes for every regular file by its real path) and
+  snapshot `FS` (an absolute path for every path that names something, and
+  at each absolute path a real path, whether it is a directory, and bytes for
+  a regular file, by its real path) and
   the open handles `HS`
   (each a file's bytes and the position of its next read): an action is
   the set of its possible outcomes, a value or an exception and the
@@ -70,6 +73,25 @@ binary that exits 0 is one of the model's outcomes, with that code, if
    action's answer.  `tests/trust-surface.sh` confines processes, kills and
    file writes to `ConLeche/Driver/Schedule/Run.lean`; and
 3. Lean's compiler and runtime run the code as written.
+
+**Paths: the real files are a snapshot.**  Assumption (1) asks for one snapshot whose
+answers are the binary's.  The snapshot answers by absolute path (`FS.abs`), with one law
+(`FS.abs_joinName`): a safe name (`safeName`, `ConLeche/Frontend/Paths.lean`) appended to a
+path with a `/` (`joinName`) is appended to its absolute path, whatever the path is.  The real
+file system is such a snapshot because POSIX resolves a path from left to right: each name is
+looked up in the directory its prefix names (POSIX.1-2024, XBD §4.16, pathname resolution), and
+a safe name, which is not `.` or `..` and holds no `/`, names an entry of that directory.  So
+take, for a path `q/c` with `c` a safe name, `abs` of `q` with `c` appended; for any other path
+(a `..`-path, one ending in `.` or `/` or an unsafe name, a single name), the physical path of
+what it names (no `.`, `..` or symbolic link in it), none where it names nothing; and for the
+empty path the root (`/c` is the empty path with `c` appended).  Physical paths hold no `..`, so
+a key formed this way never clashes with one naming another entry: at every absolute path the
+snapshot answers what the runtime answers for that path, and for every path the binary asks
+about, what the runtime answers for it.  The one exception is the empty path itself, which the
+runtime does not resolve and the snapshot takes for the root; the binary asks about it only by
+opening or reading it as a file (an empty command-line file), which fails on both, as the root
+is no regular file (`searchPathOf` drops empty search-path entries).  A symbolic link is not
+modelled: one in a search-path directory is an entry of that directory.
 
 **Several processes.**  A statement about several runs of the binary (the import graph check,
 `--check-graph`, and the per-module checks of the modules it numbers) is about each run's
@@ -282,22 +304,46 @@ read by no one else. -/
 
 /-! ## The model -/
 
-/-- **A file system snapshot**: the real path of every path that names
-something, which paths name directories, and the bytes of every regular
-file, by its real path.  Nothing relates the three: a directory's answer
-says nothing of the paths below it, and what the checker concludes from
-one (where a module's root is, task #511) it concludes by definition. -/
+/-- **A file system snapshot.**  Every path has an absolute path (`abs`), a list of names, or
+none where it names nothing, and what the snapshot says of a path it says of its absolute path:
+its real path (`realAt`), whether it is a directory (`dirAt`), and a regular file's bytes, by
+its real path (`bytes`).  The one law (`abs_joinName`) is what appending a safe name does: the
+absolute path of `d/c` is `d`'s with `c` appended, whatever `d` is (with `..` in it, or a
+trailing `/`).  Nothing else relates paths: the absolute path of a `..`-path, or of a path not
+ending in a safe name, is arbitrary, and a directory's answer says nothing of the paths below
+it, so what the checker concludes from one (where a module's root is, task #511) it concludes
+by definition. -/
 structure FS where
-  /-- the real path of a path that names something, `none` where nothing is -/
-  real : System.FilePath → Option System.FilePath
-  /-- whether a path names a directory -/
-  dir : System.FilePath → Bool
+  /-- the absolute path of a path, `none` where it names nothing -/
+  abs : System.FilePath → Option (List String)
+  /-- **the law**: a safe name appended to a path is appended to its absolute path -/
+  abs_joinName : ∀ p c, safeName c = true → abs (joinName p c) = (abs p).map (· ++ [c])
+  /-- the real path of what an absolute path names, `none` where nothing is -/
+  realAt : List String → Option System.FilePath
+  /-- whether an absolute path names a directory -/
+  dirAt : List String → Bool
   /-- a regular file's bytes, by its real path; `none` for a directory or
   anything else that is not a readable regular file -/
   bytes : System.FilePath → Option ByteArray
 
+/-- The real path at an absolute path. -/
+def FS.realOf (fs : FS) (a : Option (List String)) : Option System.FilePath := a.bind fs.realAt
+
+/-- Whether an absolute path names a directory. -/
+def FS.dirOf (fs : FS) (a : Option (List String)) : Bool := a.any fs.dirAt
+
+/-- A regular file's bytes at an absolute path. -/
+def FS.fileOf (fs : FS) (a : Option (List String)) : Option ByteArray :=
+  (fs.realOf a).bind fs.bytes
+
+/-- The real path of a path that names something. -/
+def FS.real (fs : FS) (p : System.FilePath) : Option System.FilePath := fs.realOf (fs.abs p)
+
+/-- Whether a path names a directory. -/
+def FS.dir (fs : FS) (p : System.FilePath) : Bool := fs.dirOf (fs.abs p)
+
 /-- A regular file's bytes by any path to it. -/
-def FS.file (fs : FS) (p : System.FilePath) : Option ByteArray := (fs.real p).bind fs.bytes
+def FS.file (fs : FS) (p : System.FilePath) : Option ByteArray := fs.fileOf (fs.abs p)
 
 /-- **The model's open handles**: each a file's bytes and the position of
 its next read; a handle is its index. -/
