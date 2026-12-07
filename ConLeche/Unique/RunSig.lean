@@ -348,7 +348,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_read {env : Env} {s : ConLeche.BlockSpe
     (hnd : (ConLeche.recLps s.p).Nodup) (φ₀ : Name → Nat)
     {ps : List V} (hps : ps.length = s.g.nP) (hW : (runTSig m.M φ₀ s.g ps).sig.WF)
     {lvals : List Nat} (hlv : lvals.length = s.p.lps.length)
-    {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel s block Q m M₁) (B₂ : BlockModel s block Q m M₂)
+    {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel s block m M₁) (B₂ : BlockModel s block m M₂)
     {X₁ X₂ : Nat → List V → V} {cv₁ cv₂ : Nat → Nat → V}
     (H₁ : ∀ ℓ, TypingSide s.g ps (runTSig m.M φ₀ s.g ps) M₁
         (Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals)) X₁ ∧

@@ -86,14 +86,14 @@ theorem _root_.ConLeche.SpecWF.carrier_mem (W : ConLeche.SpecWF env s)
 /-- **`RunRest` from the run**: the constructors' membership (`SpecWF.ctorMem`) in a model of
 the block, at every elimination level. -/
 theorem _root_.ConLeche.SpecWF.runRest {nPd : Nat} (W : ConLeche.SpecWF env s) (hO : s.Of p₀)
-    (hdp : ConLeche.readBlock nPd block = .ok p₀) {Q : List ConLeche.ProjTable}
+    (hdp : ConLeche.readBlock nPd block = .ok p₀)
     (hplainB : ∀ M ∈ s.g.cls, M.member.isSome = true)
     (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     (hnd : (ConLeche.recLps s.p).Nodup) {lvals : List Nat}
     {ps : List V} (hps : ps.length = s.g.nP)
     (hpf : FitsS (evalTele m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) σ₀
       s.p.nP ρ₀ (blkMem s.p 0).cvT.type) ps)
-    {M' : Name → List Nat → V} (B : BlockModel s block Q m M') {rof : Nat → Option Name}
+    {M' : Name → List Nat → V} (B : BlockModel s block m M') {rof : Nat → Option Name}
     {rlvls : List Level}
     (L : Layout s.g (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals))
       s.g ps).sig rof rlvls) (ℓ : Nat) :
@@ -131,7 +131,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
     {ps : List V} (hps : ps.length = s.g.nP)
     (hpf : FitsS (evalTele m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) σ₀
       s.p.nP ρ₀ (blkMem s.p 0).cvT.type) ps)
-    {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel s block Q m M₁) (B₂ : BlockModel s block Q m M₂)
+    {M₁ M₂ : Name → List Nat → V} (B₁ : BlockModel s block m M₁) (B₂ : BlockModel s block m M₂)
     {w : Nat} (hwP : s.p.large = false → w = 0)
     (hw : s.p.resSort.eval (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) ≤ w) :
     ∀ c, c < s.g.cls.length → ∀ i,
@@ -150,7 +150,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
   have lay := W.layout hplainB hnr
     (G := (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals)) s.g ps).sig)
     rfl (fun _ _ => rfl) W.recLps
-  have hX := fun {M' : Name → List Nat → V} (B : BlockModel s block Q m M') c (hc : c < s.g.cls.length) i
+  have hX := fun {M' : Name → List Nat → V} (B : BlockModel s block m M') c (hc : c < s.g.cls.length) i
       (hi : FitsS ((runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals))
         s.g ps).IT c) i) =>
     univ_mono hw _ (W.carrier_mem hplainB m hoff B.agree (W.inputs hO hdp M' B.clauses).1 hps hpf hc hi)
@@ -164,7 +164,7 @@ theorem _root_.ConLeche.SpecWF.plain_iso_run {nPd : Nat} (W : ConLeche.SpecWF en
     obtain ⟨-, -, -, hlpd, -⟩ := W.formerFacts W.hk
     rwa [evalTele_congr_φ (φ' := Level.assign (ConLeche.recLps s.p) (elimVals s.p ℓ lvals))
       (fun n hn => (hφ ℓ n hn).symm) _ _ hlpd] at hpf
-  have H := fun {M' : Name → List Nat → V} (B : BlockModel s block Q m M') ℓ =>
+  have H := fun {M' : Name → List Nat → V} (B : BlockModel s block m M') ℓ =>
     W.typingSide hplainB m hoff hcov B.agree (W.inputs hO hdp M' B.clauses).1 (hφ ℓ) (hφ ℓ) hps
       (hpfℓ ℓ) lay
   have hWT : SigTyping (runTSig m.M (Level.assign (ConLeche.recLps s.p) (elimVals s.p 0 lvals))

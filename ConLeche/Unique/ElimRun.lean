@@ -32,8 +32,8 @@ read through the constructor (`blockReadsOk`) and held in the model (`RuleHolds`
 The facts of the installed block are its spec's (`SpecWF`, reading the recognised block:
 `BlockSpec.Of`) and the declaration step's ι reading check at the installed environment
 (`hreads`, `acceptDecl`); the annotated arm's field transfer (`AnnFit`) follows from the
-annotations' typing (`AnnTyped`, `annFit_of_typed`), which the plain theorem still takes as a
-hypothesis.
+annotations' typing (`AnnTyped`, `annFit_of_typed`), a typing fact of the block's constructors
+(`SpecWF.annTyped`, `Unique/AnnTyped.lean`).
 -/
 
 namespace ConLeche.Unique
@@ -111,9 +111,11 @@ prefix premise is needed: an `optParam α d` domain reads as `α` only where `α
     rc.rules[i]? = some rl →
     ConLeche.iotaPartsOf rc.cvR rc.mI rc.rP i rl = some p' →
     ConLeche.iotaPartsAt ctor.1 s.p.nP rc.mI rc.rP { rl with fire := .plain } = some p →
+    rl.nfields = ctor.2 →
     ConLeche.listRel (ConLeche.annEq f) p'.fieldDoms p.fieldDoms = true →
     ∀ (φ : Name → Nat) (xs : List V) (b b' : Expr) (vs : List V),
       FitsS (evalTele M' φ σ₀ rc.rP ρ₀ rc.cvR.type) xs →
+      FitsS (openTele M' φ ρ₀ σ₀ 0 s.g.pre) xs →
       FitsS (evalTele M' φ σ₀ p.fieldDoms.length (pushList xs ρ₀) (p.fieldDoms.foldr .forallE b)) vs →
       FitsS (evalTele M' φ σ₀ p'.fieldDoms.length (pushList xs ρ₀) (p'.fieldDoms.foldr .forallE b')) vs
 
@@ -126,8 +128,10 @@ arguments fit the annotation's stored type, read in `Mt`. -/
   ∀ rc ∈ s.p.recs, ∀ (i : Nat) (rl : ConLeche.RecRule) (ctor : ConLeche.ConstantVal × Nat)
     (p : ConLeche.IotaParts), ctor ∈ s.p.allCtors → rc.rules[i]? = some rl →
     ConLeche.iotaPartsAt ctor.1 s.p.nP rc.mI rc.rP { rl with fire := .plain } = some p →
+    rl.nfields = ctor.2 →
     ∀ (φ : Name → Nat) (xs : List V) (b : Expr) (vs : List V),
       FitsS (evalTele M' φ σ₀ rc.rP ρ₀ rc.cvR.type) xs →
+      FitsS (openTele M' φ ρ₀ σ₀ 0 s.g.pre) xs →
       FitsS (evalTele M' φ σ₀ p.fieldDoms.length (pushList xs ρ₀) (p.fieldDoms.foldr .forallE b)) vs →
       AnnTele f M' Mt φ σ₀ p.fieldDoms (pushList xs ρ₀) vs
 
@@ -164,9 +168,9 @@ theorem annFit_of_typed {env : Env} {s : ConLeche.BlockSpec} (Q : List ConLeche.
     {M' : Name → List Nat → V} (mF : EnvModel V (s.env₁ env)) (hag : AgreeOn (s.env₁ env) mF.M M')
     (hT : AnnTyped M' mF.M (s.installed env Q).find? s) :
     AnnFit M' (s.installed env Q).find? s :=
-  fun rc hrc i rl p' ctor p hct hrl _ hp ha φ xs b b' vs hx h =>
+  fun rc hrc i rl p' ctor p hct hrl _ hp hnf ha φ xs b b' vs hx hxs h =>
     fitsS_annEq_rev mF hag (fun _ _ _ _ hn => s.installed_defnInfo Q hn) p'.fieldDoms p.fieldDoms
-      b' b ha (hT rc hrc i rl ctor p hct hrl hp φ xs b vs hx h) h
+      b' b ha (hT rc hrc i rl ctor p hct hrl hp hnf φ xs b vs hx hxs h) h
 
 /-- A rule read off the recursor's type has a frame. -/
 theorem iotaPartsOf_frame {cv : ConLeche.ConstantVal} {mI rP i : Nat} {rl : ConLeche.RecRule}
@@ -327,7 +331,7 @@ theorem _root_.ConLeche.SpecWF.iotaRun {env : Env} {s : ConLeche.BlockSpec} (W :
     intro b b' vs h
     rcases harm with hl | ⟨-, -, ha⟩
     · exact fitsS_lvlEq_rev _ _ b' b hl h
-    · exact hann rc hrcm j rl p' ctor p hctorA hrl hp' hp ha _ xs b b' vs hx h
+    · exact hann rc hrcm j rl p' ctor p hctorA hrl hp' hp (hnf.trans hxnF) ha _ xs b b' vs hx hxs h
   have hxT : x ∈ s.g.ctors.getD t [] := List.mem_of_getElem? hxget
   obtain ⟨-, fvs, res, -, -, -, -, hop, -⟩ := classGenRule_spec hrule
   have hres : ctorRes s.g x = res := by unfold ctorRes; rw [hop]; rfl
