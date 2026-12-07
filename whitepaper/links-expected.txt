@@ -11,11 +11,12 @@
 
 >>> whitepaper/main.typ
 
-== ConLeche/MainTheorem.lean#L47-L50
-    47  theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    48      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
-    49      ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
-    50    json_isModel V h hb
+== ConLeche/MainTheorem.lean#L47-L51
+    47  theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
+    48      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) :
+    49      ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+    50        ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
+    51    json_isModel V h
 
 == whitepaper/Fragment/Sound.lean#L2293-L2297
   2293  theorem soundness [LevelOracle] (m : EnvModel V env) (φ : Name → Nat) :
@@ -36,19 +37,24 @@
    227  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
    228      (C : ConstantInfo → Prop) : Prop :=
 
-== ConLeche/MainTheorem.lean#L109-L120
-   109  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   110      (hr : Olean.parseModName root = some r)
-   111      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
-   112        fs 0)
-   113      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
-   114        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
-   115          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
-   116      ∃ model : Name → (Name → List Nat → V),
-   117        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   118          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   119        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   120          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L119-L135
+   119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   120      (hr : Olean.parseModName root = some r)
+   121      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
+   122        fs 0)
+   123      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
+   124        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
+   125          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+   126      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   127        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   128      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   129        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   130        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   131      ∃ model : Name → (Name → List Nat → V),
+   132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
 == ConLeche/SetTheory/Core.lean#L95-L100
     95  /-- A model of set theory of exactly the strength the checker needs:
@@ -7118,13 +7124,13 @@
    126      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
    127      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
-== ConLeche/MainTheorem.lean#L61-L66
-    61  /-- **An accepted comparison's challenge file has a model**: an exit 0 of `--compare -- <c> <s>`
-    62  read the file `c` as records that have a model in every set theory. -/
-    63  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
-    64      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
-    65      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
-    66        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
+== ConLeche/MainTheorem.lean#L62-L67
+    62  /-- **An accepted comparison's challenge file has a model**: an exit 0 of `--compare -- <c> <s>`
+    63  read the file `c` as records that have a model in every set theory. -/
+    64  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
+    65      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
+    66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
+    67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
 == whitepaper/Fragment/Compare.lean#L771-L776
    771  theorem compare_solves (dev : Nat → Module) (c : Nat) (h : ∀ j ≤ c, LocalOk dev j) :
@@ -7174,132 +7180,138 @@
     22  the solution's checked constants, and a name a hole's statement reads means one constant on both
     23  sides: there is one context.
 
-== ConLeche/Driver/Worker.lean#L106-L123
-   106  /-! ## A compared challenge's copies (task #619)
-   107  
-   108  At a compared challenge (`x`, the imports a run adds to its header: `import all` of its solution,
-   109  `Graph.solutionImport`), the worker loads the solution with the challenge's own imports, under
-   110  Lean's clash rule over every loaded name.  A record of the challenge some name of which a loaded
-   111  module stores is a **copy**: not the challenge's own record, its names read from the loads into
-   112  the context, as any name the challenge imports.  A copy must be what the loaded constant is
-   113  (`copyCheck`), up to the names of its level parameters (ruling B of #619):
-   114  
-   115  * a hole (an axiom; a definition whose value uses `sorryAx`), a theorem or an opaque constant: one
-   116    constant that only its statement describes (`IsModel` reads it so), of the loaded constant's
-   117    statement.  For a theorem, Lean's own rule for two loaded copies of one name (`subsumesInfo`);
-   118  * a definition: the loaded definition, its value too;
-   119  * an inductive block: the context's record of its names, the same record, one the kernel's reader
-   120    reads (`BlockRead`); a quotient record never.
-   121  
-   122  Every other record is the challenge's own, checked as any module's; a hole among them is one the
-   123  solution does not fill (`ownHoleOk`). -/
+== ConLeche/Driver/Worker.lean#L109-L126
+   109  /-! ## A compared challenge's copies (task #619)
+   110  
+   111  At a compared challenge (`x`, the imports a run adds to its header: `import all` of its solution,
+   112  `Graph.solutionImport`), the worker loads the solution with the challenge's own imports, under
+   113  Lean's clash rule over every loaded name.  A record of the challenge some name of which a loaded
+   114  module stores is a **copy**: not the challenge's own record, its names read from the loads into
+   115  the context, as any name the challenge imports.  A copy must be what the loaded constant is
+   116  (`copyCheck`), up to the names of its level parameters (ruling B of #619):
+   117  
+   118  * a hole (an axiom; a definition whose value uses `sorryAx`), a theorem or an opaque constant: one
+   119    constant that only its statement describes (`IsModel` reads it so), of the loaded constant's
+   120    statement.  For a theorem, Lean's own rule for two loaded copies of one name (`subsumesInfo`);
+   121  * a definition: the loaded definition, its value too;
+   122  * an inductive block: the context's record of its names, the same record, one the kernel's reader
+   123    reads (`BlockRead`); a quotient record never.
+   124  
+   125  Every other record is the challenge's own, checked as any module's; a hole among them is one the
+   126  solution does not fill (`ownHoleOk`). -/
 
-== ConLeche/Driver/Worker.lean#L209-L241
-   209  /-- **A copy against the loaded constants of its names** (see above; `r`, the context; `owner`,
-   210  the record of each of its names). -/
-   211  def copyCheck (m : Name) (ld : HeaderLoads) (ix : NameIndex) (r : Reach)
-   212      (owner : Std.HashMap Name Nat) (d : Declaration) : Except CheckError Unit :=
-   213    let n := recKey d
-   214    let src := ((ix.first[n]?).map fun c => ld.nameAt c.mod).getD .anonymous
-   215    if n == quotSoundName || n == sorryAxName then
-   216      let what := if n == quotSoundName then "the quotient's axiom" else "the placeholder axiom"
-   217      .error (.notImplemented s!"{n}: a hole at {what}, which installs no axiom of its own; \
-   218        con-leche cannot fill it")
-   219    else if !basisNamesOk d then
-   220      .error (.invalid s!"module {m} declares {n}, a name the checker reserves")
-   221    else
-   222    match owner[n]? with
-   223    | none => .error (.internal s!"{n}: the context does not hold the loaded constant")
-   224    | some k =>
-   225      let e := r.ctx.getD k default
-   226      let h := r.homes.getD k .anonymous
-   227      let ci? := (declConstants e).find? (·.toConstantVal.name == n)
-   228      match copyStmt? d, d, ci? with
-   229      | some cv, _, some ci =>
-   230        if Cached.sameCvUpToLevels cv ci.toConstantVal then .ok ()
-   231        else .error (.invalid s!"{n}: the constant of {h} is not of the statement of {m}'s \
-   232          {recKind d}")
-   233      | none, .defnDecl cv v hint, some ci =>
-   234        if sameDefUpToLevels (.defnInfo cv v hint) ci then .ok ()
-   235        else .error (.invalid s!"{n}: the constant of {h} is not {m}'s definition")
-   236      | none, .indDecl .., _ =>
-   237        if copyRecEq d e && blockReadB d && copyReadsB owner r d then .ok ()
-   238        else .error (.invalid s!"{n}: the constants of {h} are not {m}'s inductive type")
-   239      | _, _, none => .error (.internal s!"{n}: the context's record does not declare it")
-   240      | none, _, _ => .error (.invalid s!"module {m} declares {n}, which the module {src} it \
-   241          loads stores")
+== ConLeche/Driver/Worker.lean#L212-L244
+   212  /-- **A copy against the loaded constants of its names** (see above; `r`, the context; `owner`,
+   213  the record of each of its names). -/
+   214  def copyCheck (m : Name) (ld : HeaderLoads) (ix : NameIndex) (r : Reach)
+   215      (owner : Std.HashMap Name Nat) (d : Declaration) : Except CheckError Unit :=
+   216    let n := recKey d
+   217    let src := ((ix.first[n]?).map fun c => ld.nameAt c.mod).getD .anonymous
+   218    if n == quotSoundName || n == sorryAxName then
+   219      let what := if n == quotSoundName then "the quotient's axiom" else "the placeholder axiom"
+   220      .error (.notImplemented s!"{n}: a hole at {what}, which installs no axiom of its own; \
+   221        con-leche cannot fill it")
+   222    else if !basisNamesOk d then
+   223      .error (.invalid s!"module {m} declares {n}, a name the checker reserves")
+   224    else
+   225    match owner[n]? with
+   226    | none => .error (.internal s!"{n}: the context does not hold the loaded constant")
+   227    | some k =>
+   228      let e := r.ctx.getD k default
+   229      let h := r.homes.getD k .anonymous
+   230      let ci? := (declConstants e).find? (·.toConstantVal.name == n)
+   231      match copyStmt? d, d, ci? with
+   232      | some cv, _, some ci =>
+   233        if Cached.sameCvUpToLevels cv ci.toConstantVal then .ok ()
+   234        else .error (.invalid s!"{n}: the constant of {h} is not of the statement of {m}'s \
+   235          {recKind d}")
+   236      | none, .defnDecl cv v hint, some ci =>
+   237        if sameDefUpToLevels (.defnInfo cv v hint) ci then .ok ()
+   238        else .error (.invalid s!"{n}: the constant of {h} is not {m}'s definition")
+   239      | none, .indDecl .., _ =>
+   240        if copyRecEq d e && blockReadB d && copyReadsB owner r d then .ok ()
+   241        else .error (.invalid s!"{n}: the constants of {h} are not {m}'s inductive type")
+   242      | _, _, none => .error (.internal s!"{n}: the context's record does not declare it")
+   243      | none, _, _ => .error (.invalid s!"module {m} declares {n}, which the module {src} it \
+   244          loads stores")
 
-== ConLeche/Driver/Worker.lean#L251-L258
-   251  /-- **A hole of the challenge's own records** (an axiom other than a built-in one, a definition,
-   252  opaque constant or theorem whose value uses `sorryAx`; `uses`, what a theorem's value read off the
-   253  file): the solution does not fill it. -/
-   254  def ownHoleOk (m : Name) (uses : Declaration → Array Name) (d : Declaration) :
-   255      Except CheckError Unit :=
-   256    if isHoleRec uses d then .error (.invalid s!"{recKey d}: a hole of {m} no loaded module fills (the \
-   257      solution has no constant of this name)")
-   258    else .ok ()
+== ConLeche/Driver/Worker.lean#L254-L261
+   254  /-- **A hole of the challenge's own records** (an axiom other than a built-in one, a definition,
+   255  opaque constant or theorem whose value uses `sorryAx`; `uses`, what a theorem's value read off the
+   256  file): the solution does not fill it. -/
+   257  def ownHoleOk (m : Name) (uses : Declaration → Array Name) (d : Declaration) :
+   258      Except CheckError Unit :=
+   259    if isHoleRec uses d then .error (.invalid s!"{recKey d}: a hole of {m} no loaded module fills (the \
+   260      solution has no constant of this name)")
+   261    else .ok ()
 
-== ConLeche/MainTheorem.lean#L138-L175
-   138  /-- **An accepted modular comparison's challenge closure has a family of models**: on a
-   139  snapshot where every command `--schedule-commands --compare` prints for the challenge `C` and
-   140  its solution `S` exits 0 (the graph check, a worker at every module of the headers' closure of
-   141  `C` and `S` but `C`, the compare worker at `C`), on every snapshot that agrees with it below the
-   142  challenge's directories, the family of `main_modular` for the closure of `C`. -/
-   143  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
-   144      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   145      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   146        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   147      (hwork : ∀ m, Olean.HdrClosure
-   148          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
-   149          [C, S] m → m ≠ C →
-   150        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   151          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   152            root']) fs 0)
-   153      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   154        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
-   155      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
-   156      ∀ fs', FS.AgreeUnder sp fs fs' →
-   157        ∃ model : Name → (Name → List Nat → V),
-   158          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
-   159          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
-   160            model m n = model m' n) :=
-   161    Driver.Compose.modular_compare_graph V hc hs hgraph hwork hcmp
-   162  
-   163  open Frontend in
-   164  /-- **The same, in one process**: every exit 0 of `--olean --modular --compare` has the family
-   165  of `main_modular_compare`. -/
-   166  theorem main_modular_compare_one (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
-   167      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   168      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--modular", "--compare",
-   169        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
-   170      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
-   171      ∀ fs', FS.AgreeUnder sp fs fs' →
-   172        ∃ model : Name → (Name → List Nat → V),
-   173          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
-   174          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
-   175            model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L158-L201
+   158  /-- **An accepted modular comparison's challenge closure has a family of models**: on a
+   159  snapshot where every command `--schedule-commands --compare` prints for the challenge `C` and
+   160  its solution `S` exits 0 (the graph check, a worker at every module of the headers' closure of
+   161  `C` and `S` but `C`, the compare worker at `C`), on every snapshot that agrees with it below the
+   162  challenge's directories, the family of `main_modular` for the closure of `C`. -/
+   163  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+   164      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   167      (hwork : ∀ m, Olean.HdrClosure
+   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   169          [C, S] m → m ≠ C →
+   170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   172            root']) fs 0)
+   173      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   174        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
+   175      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
+   176      ∀ fs', FS.AgreeUnder sp fs fs' →
+   177        (∀ m, Olean.InClosure sp fs' #[C] m → ∃ d, Olean.ViewOf sp fs' m d) ∧
+   178        (∀ m m' p, Olean.InClosure sp fs' #[C] m → Olean.Loads sp fs' m m' p →
+   179          ∃ d, Olean.PartOf sp fs' m' p d) ∧
+   180        ∃ model : Name → (Name → List Nat → V),
+   181          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
+   182          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
+   183            model m n = model m' n) :=
+   184    Driver.Compose.modular_compare_graph V hc hs hgraph hwork hcmp
+   185  
+   186  open Frontend in
+   187  /-- **The same, in one process**: every exit 0 of `--olean --modular --compare` has the family
+   188  of `main_modular_compare`. -/
+   189  theorem main_modular_compare_one (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+   190      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   191      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--modular", "--compare",
+   192        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
+   193      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
+   194      ∀ fs', FS.AgreeUnder sp fs fs' →
+   195        (∀ m, Olean.InClosure sp fs' #[C] m → ∃ d, Olean.ViewOf sp fs' m d) ∧
+   196        (∀ m m' p, Olean.InClosure sp fs' #[C] m → Olean.Loads sp fs' m m' p →
+   197          ∃ d, Olean.PartOf sp fs' m' p d) ∧
+   198        ∃ model : Name → (Name → List Nat → V),
+   199          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
+   200          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
+   201            model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L179-L198
-   179  /-- **No accepted modular comparison's challenge module holds a constant of type `False`**: no
-   180  snapshot where every command of `main_modular_compare` exits 0 has a constant of type `False` in
-   181  the challenge module `C`, read through the challenge's directories.  This covers what `C` sees
-   182  through its solution too, which the family of `main_modular_compare` does not. -/
-   183  theorem main_modular_compare_no_False (V : Type w) [SetTheory V] {T D c s : String}
-   184      {C S : Name} {fs : FS} {ci : ConstantInfo}
-   185      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   186      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   187        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   188      (hwork : ∀ m, Olean.HdrClosure
-   189          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
-   190          [C, S] m → m ≠ C →
-   191        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   192          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   193            root']) fs 0)
-   194      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   195        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   196      (hci : Olean.InModulePart (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D))
-   197        fs C .private ci)
-   198      (hty : ci.type = .const falseName []) : False :=
+== ConLeche/MainTheorem.lean#L205-L224
+   205  /-- **No accepted modular comparison's challenge module holds a constant of type `False`**: no
+   206  snapshot where every command of `main_modular_compare` exits 0 has a constant of type `False` in
+   207  the challenge module `C`, read through the challenge's directories.  This covers what `C` sees
+   208  through its solution too, which the family of `main_modular_compare` does not. -/
+   209  theorem main_modular_compare_no_False (V : Type w) [SetTheory V] {T D c s : String}
+   210      {C S : Name} {fs : FS} {ci : ConstantInfo}
+   211      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   212      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   213        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   214      (hwork : ∀ m, Olean.HdrClosure
+   215          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   216          [C, S] m → m ≠ C →
+   217        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   218          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   219            root']) fs 0)
+   220      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   221        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   222      (hci : Olean.InModulePart (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D))
+   223        fs C .private ci)
+   224      (hty : ci.type = .const falseName []) : False :=
 
 >>> whitepaper/sections/07-left-out.typ
 
@@ -7739,19 +7751,24 @@
    346  theorem localOk (j : Nat) : LocalOk pins R.dev j :=
    347    R.localOk_of (fun _ hM _ _ hh => R.home_rank hM hh) R.reads_ok j
 
-== ConLeche/MainTheorem.lean#L109-L120
-   109  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   110      (hr : Olean.parseModName root = some r)
-   111      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
-   112        fs 0)
-   113      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
-   114        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
-   115          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
-   116      ∃ model : Name → (Name → List Nat → V),
-   117        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   118          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   119        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   120          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L119-L135
+   119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   120      (hr : Olean.parseModName root = some r)
+   121      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
+   122        fs 0)
+   123      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
+   124        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
+   125          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+   126      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   127        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   128      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   129        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   130        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   131      ∃ model : Name → (Name → List Nat → V),
+   132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
 == ConLeche/Frontend/Prepare.lean#L172-L173
    172  def preparePrelude (pre : PreludeIx) (ds : Array Declaration) : Array Declaration :=

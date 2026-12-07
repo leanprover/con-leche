@@ -219,7 +219,7 @@ run, and
 of an import closure together give the local checks].
 
 Over the files themselves,
-#src("ConLeche/MainTheorem.lean", 109, 120)[the modular theorem] gives one model per module
+#src("ConLeche/MainTheorem.lean", 119, 135)[the modular theorem] gives one model per module
 of the closure, each a model of its module's constants as the `.olean` files hold them, and a
 name a module sees as another module's (its header loads a part of that module holding a
 constant of that name: `Sees`, over `Loads`, Lean's import lattice) has the value that

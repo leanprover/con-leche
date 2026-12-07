@@ -128106,3 +128106,76 @@ the statement.
   `sorryAx`, opaque constants as axioms, `parseModName`.
 
 **Gates.**  `lake build`, `lake test`, quote gate, links, challenge, self-check.
+
+## TASK #651 — malformed is not empty: the `.olean` theorems conclude their views (2026-12-07, branch agent/651-views, base master 03d986189)
+
+**The problem (#650's finding, maintainer ruling "malformed is not the same as empty").**  The
+`.olean` main theorems are stated over `ViewOf`, `InModulePart`, `InClosure`, `LoadsAt`/`Loads`,
+each holding its decode inside an `∃`.  A module whose files fail `decodeModuleSpec` counted as a
+module without constants and imports; the theorems stayed true by saying nothing about it.
+
+**The statements.**  Every `.olean` main theorem now concludes, before its model,
+`∀ m, InClosure … m → ∃ d, ViewOf … m d`; the four modular ones also
+`∀ m m' p, InClosure … m → Loads … m m' p → ∃ d, PartOf … m' p d`.  `PartOf sp fs m p d`
+(Snapshot.lean) is part `p` of `m` by the specification, `ViewOf` its private part.
+`main_modular_compare_no_False` concludes `False` and is unchanged.  `Challenge.lean`, the README
+quotes (`main_modular_one`, `main_compare_model`) and OVERVIEW §1 follow.
+
+**`LoadsAt` at the loaded level.**  Its step reads the imports of the part the module is loaded
+at (Lean's `mainModule?`): `PartOf … a (if all then .private else .exported) d`.  Since #648 every
+level's decode has the imports at the start of `M.olean`, so a part's imports are the view's
+(`partOf_imports`); the closure lemma `loads_inClosure` uses that with the views of the closure.
+The consumers (`loadsAt_fixpoint`, `loadsAt_safe`, `loadsAt_iff`, `loadsAt_trims`) took the part
+versions of their lemmas; no proof needed more.
+
+**What the run does differently.**
+* **The values no check reads** are read once, after the merge and before the checks
+  (`readOtherValues`, Records.lean): the references of every theorem of the closure
+  (`OleanRead.valueCodes`, `Loaded.valueCodes`) that no theorem record of the checked records
+  holds (`checkedCodes`), through `readValue` (the module's frontier, its files read once per
+  module with such a value).  Those are a merge's dropped copy (`Stands`), a compared challenge's
+  hole (read as an axiom) and, at a compare worker, its copies.  Per declaration, no
+  cross-declaration cache.  Under `--constant` the read lists no references (`valueCodes` empty):
+  `--constant` leaves the other checks out and their values unread.  A value that does not decode
+  fails with `undecodable` (exit 3), at the run (`--olean`, `--olean --compare`) or the worker.
+* **The home parses its exported part whole** (`homeOf`: `parseView f .exported` where the module
+  is of the module system; a classic module's exported part is its private view).  Proving the
+  exported decode from `checkViews` instead (its `expoOfParts` loop, the single region against
+  the three-part one) was judged disproportionate against the cost.
+
+**Cost** (instructions:u, one run each): `--olean --module` at `Lean.Elab.Command` 2 567 → 2 585 M
+(+0.71 %, the exported parse; +0.6 % alone), `Init.Data.Array.Lemmas` 8 915 → 8 988 M (+0.82 %);
+`--olean -- Init` 314.59 → 314.67 G (+0.03 %: the pass builds the checked set and finds nothing to
+read).
+
+**Proofs.**  `readOtherValues_spec`; `ValueFact` (a passing job read its theorem's value) beside
+`JobFact` in `oleanJobRun_spec`/`checkOleansG_jobs`; `checkMainG_oleans_accept` and
+`compareG_accept` conclude `∀ code ∈ rd.valueCodes, ∃ e, ValueAt …`; `lazyEntry_mapM` and
+`loadOf_decode` (a load whose theorems' values read is the view, `decodeModuleSpec_imports`,
+`loadAt_importsAtStart`); `readOleansAt_views` (the closure's views);
+`WorkerRan`/`WorkerAccepted` carry `HomeValues`, and `WorkerAccepted.parts` gives the home's
+private and exported parts; `chalWalk_files` (the compare graph check's walk through the trusted
+path: a challenge closure's module is read there as the run reads it), threaded through
+`checkGraphCmpG_accept`, `checkModularG_accept`, the `runArgs_*CmpT_accept` lemmas;
+`views_of_agree` moves the views to an agreeing snapshot.  No `sorry`, no new axiom.
+
+**Fixtures** (tests/olean.sh, `vpatch`: a value's head constant's level list pointed at the
+constant itself, which the load's walk over a value never reads).  TeqBoth with TeqP1's `teq`
+malformed, the copy the merge drops: 0 → 3 (`--olean`, at one job too); `--modular` 3 as before
+(TeqP1's worker checks it); `--constant=teq` 0.  CmpChal's hole `easy` malformed: 0 → 3 in
+`--olean --compare`, `--olean --modular --compare` and the compare worker.  A modular case where
+an imported module's exported part fails while its private view decodes was not built, and no
+construction was found: the home's `checkViews` already decides every exported constant against
+the private one (same object, same pointers, or decoded), and the exported part's objects point
+only into `M.olean`, so a file failing only the exported specification seems to need a part the
+other checks do not read (not attempted further; the exported parse stands either way).
+
+**Not changed.**  The server part is parsed nowhere: no statement loads it (`Loads` has no server
+level).
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` on the tree before the
+whitepaper repoint: everything as expected (olean gate 631/631, e2e 699/699, self-check olean and
+json accepted, axioms pinned, sweeps without divergence) but the whitepaper link gate, whose
+citations of `MainTheorem.lean` were stale since #650 and of `Driver/Worker.lean` moved here;
+repointed (`whitepaper/links-gate.sh --update`), the paper's prose not changed.  The paper does not
+yet mention the new conclusions.
