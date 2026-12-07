@@ -463,9 +463,10 @@ The first row, in full:
 
 ```lean
 open Frontend in
-theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
-    ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList)
+theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
+    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) :
+    ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+      ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList)
 ```
 
 If exit 0 is possible on a snapshot where the file contains the bytes
@@ -473,7 +474,7 @@ If exit 0 is possible on a snapshot where the file contains the bytes
 
 ### No accepted file declares a theorem of type `False`
 
-[Theorem `main_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L55-L57)
+[Theorem `main_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L56-L58)
 is the consistency corollary for a lean4export file: no exit 0 of
 `-- <file>` is possible on a snapshot where the file is a
 `jsonWithTheoremFalse` file.
@@ -537,7 +538,7 @@ declaration whose value uses `sorry`; the model treats it as an axiom
 with that statement. The theorems are about the challenge's input alone.
 
 For two lean4export files,
-[`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L63-L66)
+[`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L64-L67)
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
@@ -548,7 +549,7 @@ accepts the challenge's records with them, the challenge's records
 have a model.
 
 For `.olean` files,
-[`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L88-L94)
+[`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L89-L95)
 is about `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`.
 The challenge's directories are `T`, or `D` if `T` names none
 (`Driver.trustedOr`). If the run can exit 0 on a snapshot, then on
@@ -576,7 +577,7 @@ A development can be checked one module at a time (§0). The theorems
 then give one model per module, and the models agree on what the
 modules see of each other.
 
-[Theorem `main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L109-L120)
+[Theorem `main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L110-L121)
 has two hypotheses, on one snapshot `fs`:
 
 * `--check-graph --search-path=<dirs> -- <root>` can exit 0;
@@ -599,13 +600,13 @@ A module `m` sees `n` as `m'`'s if the header of `m` loads a part of
 part where some path of imports loads `m'` whole, else the exported
 part (`Olean.Loads`).
 
-[`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L126-L134)
+[`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L127-L135)
 gives the same family from one exit 0 of
 `--olean --modular --search-path=<dirs> -- <root>`.
 
 #### A modular comparison
 
-[`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L143-L160)
+[`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L144-L161)
 combines modular checking with comparison. Its hypotheses are the
 commands that `--schedule-commands --compare -- <c> <s>` prints, each with
 `--trusted-search-path=<T> --search-path=<D>`, on one snapshot:
@@ -621,7 +622,7 @@ directories, it gives the family of `main_modular` for the closure of
 statement. `main_modular_compare_one` gives the same from one exit 0
 of `--olean --modular --compare`.
 
-[`main_modular_compare_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L183-L198)
+[`main_modular_compare_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L184-L199)
 adds, under the same hypotheses, that the private part of `C` contains no
 constant of type `False`, including a hole `x : False`. The family
 alone does not give this: the compare worker reads `C` with the

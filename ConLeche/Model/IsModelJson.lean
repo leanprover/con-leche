@@ -42,14 +42,14 @@ theorem constantsOf_preparePrelude {pre : PreludeIx} {ds : Array Declaration} {c
 
 /-- **An accepted file's records have a model.** -/
 theorem json_isModel (V : Type w) [SetTheory V]
-    {file : String} {fs : FS} {b : ByteArray}
-    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
-    ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) := by
+    {file : String} {fs : FS}
+    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) :
+    ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+      ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) := by
   obtain ⟨_, _, h⟩ := h
-  obtain ⟨pre, b', r, env, -, hb', hp, hc⟩ := Driver.runArgs_accept h
-  obtain rfl : b = b' := Option.some.inj (hb.symm.trans hb')
+  obtain ⟨pre, b, r, env, -, hb, hp, hc⟩ := Driver.runArgs_accept h
   obtain ⟨model, hm⟩ := model_exists V _ _ _ (by rw [hc]; rfl)
-  exact ⟨r, hp, model, hm.anti fun _ => constantsOf_preparePrelude⟩
+  exact ⟨b, r, hb, hp, model, hm.anti fun _ => constantsOf_preparePrelude⟩
 
 /-- **No exit 0 of `-- <file>` reads a `jsonWithTheoremFalse` file.** -/
 theorem json_no_False (V : Type w) [SetTheory V]

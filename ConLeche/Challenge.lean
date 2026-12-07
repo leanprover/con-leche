@@ -117,9 +117,10 @@ The binary on one file (`-- <file>`), and on a challenge file with its solution 
 open Frontend in
 /-- **An accepted file's records have a model**: an exit 0 of `-- <file>` read the file as
 records that have a model in every set theory. -/
-theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b) :
-    ∃ r, parseChunks [b] = .ok r ∧ ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
+theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
+    (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) :
+    ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+      ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
   sorry
 
 open Frontend in

@@ -128075,3 +128075,34 @@ importing `Evil` behind the decoy (`agree`): `M` declines (2) in every mode read
 the departure.
 
 **Follow-up.**  con-ron has the same gap (`check_views_module`): a con-ron sync of this task.
+
+## TASK #650 — audit: malformed is not empty; `main_json_model` concludes its file (2026-12-07, branch agent/650-malformed, base master 4e3540747)
+
+**The question (maintainer, after #648).**  The main theorems held on the issue-#30 file because a
+part that fails the specification counts as a part with no constants; malformed is not empty.
+Audit the trusted specification (everything the statements in `MainTheorem.lean` mention) for
+the same pattern: a failed parse, decode or read mapped to "nothing" instead of being excluded by
+the statement.
+
+**Findings.**
+* **The `.olean` family (real).**  `ViewOf`, `InModulePart` (so `moduleConstants`,
+  `closureConstants`, `Sees`), `InClosure`, `LoadsAt`/`Loads` and `HdrClosure` hold the decode
+  inside an `∃`: a module whose view fails the specification has no constants and no imports, and
+  no statement says the closure's views decode.  The run does not decode everything those views
+  need: a duplicate theorem's second copy (`Stands`) is never decoded, and no read runs the
+  exported view's full specification.  Task #651.
+* **`main_json_model` assumed its file** (`hb : fs.file file = some b`), where
+  `main_compare_json_model` concludes it.  Fixed here: it concludes `∃ b r, fs.file file = some b
+  ∧ parseChunks [b] = .ok r ∧ …` (the proof already had it from `runArgs_accept`); `Challenge.lean`,
+  the README and OVERVIEW quotes re-synced, their line anchors repointed.
+* **Not changed, with the reason.**  An empty `--trusted-search-path=` value is "none given" (the
+  form the scheduler prints and `main_modular_compare` states); empty entries of a directory list
+  are dropped, and the statements are over `searchPathOf`, which drops them alike, so the
+  statement's directories are the run's.  An empty or line-truncated lean4export file parses as
+  fewer records: the format has no end marker, and the statement says `r` is what was parsed.
+* **Clean or deliberate** (checked): `IsModel` (`RuleHolds`' vacuous case is excluded by
+  `recReadsOk`), `jsonWithTheoremFalse`, the JSON parse (every scan error is `.error`), unknown
+  `.olean` kind tags (the decoder fails), unsafe/partial constants (none, as lean4export),
+  `sorryAx`, opaque constants as axioms, `parseModName`.
+
+**Gates.**  `lake build`, `lake test`, quote gate, links, challenge, self-check.
