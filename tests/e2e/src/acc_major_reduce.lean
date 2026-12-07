@@ -6,10 +6,12 @@ index, the recursive field a `Prop`-valued function); its recursor
 eliminates into `Type`, and the value it computes (`Acc'.idx`) reads the
 index through the constructor the major head-normalizes to.  The majors
 here are proofs that are NOT syntactically constructor applications: a
-`def`-proved one (delta) and a β-redex.  Iota must reduce them to
+`def`-proved one (delta) and a β-redex.  Iota would have to reduce them to
 `Acc'.intro`; proof irrelevance cannot help, since the recursor's value
-is data.  Today (and in the official kernel): accept.  Target: accept
-(the exception stays; see DESIGN.md, task #333). -/
+is data.  Until task #658 (and in the released kernel v4.36): accept.
+Since task #658 a proof major is not head-normalized, as in lean4 master
+(lean4#15371), so both redexes are stuck: reject.  Target: reject
+(maintainer ruling, 2026-12-07; see DESIGN.md, task #658). -/
 inductive Acc' {α : Type} (r : α → α → Prop) : α → Prop where
   | intro (x : α) (h : ∀ y, r y x → Acc' r y) : Acc' r x
 

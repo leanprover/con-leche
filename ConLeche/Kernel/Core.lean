@@ -427,6 +427,21 @@ def isPropType (r : CoreFns) (depth : Nat) (T : Expr) : CheckM Bool := do
   | .sort u => liftFueled "level comparison" (Level.isEquiv u .zero)
   | _ => pure false
 
+/-- **Is a recursor's major premise a proof?** (official's
+`is_prop(infer_type(major))` in `inductive_reduce_rec`, lean4#15371): the
+recursor's rules' family first (`rulesNeverZero`: a family whose sort is
+never zero has no proofs), then the head-symbol readers (`notProofFast`,
+`isProofFast`), then the major's io-inferred type is tested by
+`isPropType`.  The answer only decides whether the major is
+head-normalized, which no claim depends on: a major left as found just
+leaves the redex stuck. -/
+def majorIsProof (r : CoreFns) (env : Env) (depth : Nat) (rules : List RecRule) (m : Expr) :
+    CheckM Bool :=
+  if rulesNeverZero env.find? rules then pure false
+  else if notProofFast env.find? env.findTable? m then pure false
+  else if isProofFast env.find? env.findTable? m then pure true
+  else do isPropType r depth (← r.inferIO depth m)
+
 /-- **The field loop of official's `is_unit_like`**: each of the `n`
 field binders of an η family's instance telescope has a proposition or
 a unit-like type (`ul`, official's recursive `is_unit_like`), the field
@@ -790,7 +805,16 @@ lean4#14977): the structure rescues (`to_cnstr_when_structure`; here
 also the `And` rescue) run on the major **as found**, before any head
 normalization; only if they do not produce a constructor is the major
 head-normalized, its literal converted, and the rescue tried once more
-on the reduct.  A `String` literal skips the first attempt (lean4#15351
+on the reduct — unless the major is a proof (`majorIsProof`, task
+#658): a proof major that is not already a constructor application is
+left as found and the redex is stuck, as in lean4 master's
+`inductive_reduce_rec` (`if (!is_prop(infer_type(major))) major =
+whnf(major);`, lean4#15371, `inductive.h:87`; the released v4.36 kernel
+reduces it).  No proof is reduced to fire a rule: a `def`-proved or
+β-redex major of a large eliminator over a non-K proposition stays
+stuck (`acc_major_reduce`, rejected since task #658).
+
+A `String` literal skips the first attempt (lean4#15351
 leaves it to the literal conversion).  A `Nat.succ x` major, though a
 constructor application, is head-normalized too (task #582): the
 official kernel's whnf folds it to a literal (`reduce_nat`), and every
@@ -816,10 +840,11 @@ At a K-flagged recursor the K rescue (`to_ctor_when_K`) runs on the
 constructor from it.  **Task #334 (maintainer ruling, 2026-10-09,
 proposal P1 of the task #333 audit): if the rescue fails, the major is
 left exactly as it is — no head normalization, no literal conversion.**
-This deviates from the official kernel, which head-normalizes the
-major unconditionally even after a failed K rescue
-(`inductive_reduce_rec`'s `major = whnf(major)` runs regardless of
-`to_cnstr_when_K`'s outcome).  The rescue reads only the major's
+The released kernel (v4.36, `inductive.h:91`) head-normalizes the
+major unconditionally even after a failed K rescue; lean4 master
+(lean4#15371, `inductive.h:87`) no longer head-normalizes a major that
+is a proof, and a K major always is one, so this is official's order
+there.  The rescue reads only the major's
 *type*: if `whnf` of a failed-rescue major ever produced `Eq.refl x`,
 its type `x = x` would be definitionally equal to the recursor's
 expected `a = b` by type preservation, so `a ≡ b` and the rescue would
@@ -858,6 +883,8 @@ def prepareMajor (r : CoreFns) (env : Env) (depth : Nat)
     let majorE ← if major.isStrLit then pure major
       else majorToCtor mode r env depth recName isK rules major
     if isCtorApp env majorE && !majorE.isNatSuccApp then
+      pure majorE
+    else if ← majorIsProof r env depth rules majorE then
       pure majorE
     else
       let major₀ ← r.whnf depth majorE

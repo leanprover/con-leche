@@ -1280,18 +1280,18 @@
    795        Infer env Γ (b.inst v) B →
    796        Infer env Γ (letE T v b) B
 
-== ConLeche/Kernel/Core.lean#L1128-L1130
-  1128      | .letE _ v b =>
-  1129        -- Task #342 S0: ζ
-  1130        r.whnfCore cheap depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1155-L1157
+  1155      | .letE _ v b =>
+  1156        -- Task #342 S0: ζ
+  1157        r.whnfCore cheap depth (b.instantiate1 v)
 
-== ConLeche/Kernel/Core.lean#L1372-L1377
-  1372      | .letE ty v b => do
-  1373        -- Task #342 S0: official `infer_let`
-  1374        let _ ← ensureSort r env depth (← r.infer depth ty)
-  1375        unless ← r.defeq depth (← r.infer depth v) ty do
-  1376          throw (.invalid "let value type mismatch")
-  1377        r.infer depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1399-L1404
+  1399      | .letE ty v b => do
+  1400        -- Task #342 S0: official `infer_let`
+  1401        let _ ← ensureSort r env depth (← r.infer depth ty)
+  1402        unless ← r.defeq depth (← r.infer depth v) ty do
+  1403          throw (.invalid "let value type mismatch")
+  1404        r.infer depth (b.instantiate1 v)
 
 >>> whitepaper/sections/02b-model-proof.typ
 
@@ -2226,39 +2226,39 @@
    545  "reduce, then continue": `redL`.
    546  -/
 
-== ConLeche/Kernel/Core.lean#L1505-L1511
-  1505  /-- The innermost level of `defeqBinders`: the opened bodies, and for
-  1506  two λ-telescopes at the verified mode their FULL-grade types. -/
-  1507  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
-  1508    unless ← r.defeq (depth + 1) b₁ b₂ do return false
-  1509    if lam && mode.verifiedChecks then
-  1510      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
-  1511          (← r.infer (depth + 1) b₂) do return false
+== ConLeche/Kernel/Core.lean#L1532-L1538
+  1532  /-- The innermost level of `defeqBinders`: the opened bodies, and for
+  1533  two λ-telescopes at the verified mode their FULL-grade types. -/
+  1534  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
+  1535    unless ← r.defeq (depth + 1) b₁ b₂ do return false
+  1536    if lam && mode.verifiedChecks then
+  1537      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
+  1538          (← r.infer (depth + 1) b₂) do return false
 
-== ConLeche/Kernel/Core.lean#L515-L520
-   515        -- Task #342 S0: the λ/η tax (T2)
-   516        if mode.verifiedChecks then
-   517          unless ← r.defeq (depth + 1)
-   518              (← r.infer (depth + 1)
-   519                (body₁.instantiate1 (.fvar depth ty₁)))
-   520              (cod₂.instantiate1 (.fvar depth ty₁)) do return false
+== ConLeche/Kernel/Core.lean#L530-L535
+   530        -- Task #342 S0: the λ/η tax (T2)
+   531        if mode.verifiedChecks then
+   532          unless ← r.defeq (depth + 1)
+   533              (← r.infer (depth + 1)
+   534                (body₁.instantiate1 (.fvar depth ty₁)))
+   535              (cod₂.instantiate1 (.fvar depth ty₁)) do return false
 
-== ConLeche/Kernel/Core.lean#L890-L904
-   890      | some (.recInfo cv mI rP isK rules) =>
-   891        let args := e.getAppArgs
-   892        -- checker change #9: the recursor's level arity, guarded as
-   893        -- `unfoldDefinition` guards it (`Core.lean:174`).  The official
-   894        -- kernel tests this immediately before instantiating the rule's
-   895        -- RHS (`src/kernel/inductive.h:105`, present since v4.0.0);
-   896        -- lean4lean does the same (`Inductive/Reduce.lean:98`) and
-   897        -- nanoda's `subst_expr_levels` asserts it.  Without it
-   898        -- `rl.rhs.instantiateLevelParams cv.levelParams us` can leak a
-   899        -- level parameter the subject never had.  Ungated: the reference has it
-   900        -- unconditionally, so a mode gate would break parity.
-   901        -- task #342 L18: the stored type's syntactic arity, which the
-   902        -- uncertified recursor spine is read against
-   903        if args.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
-   904            (Expr.peelPis (mI + 1) cv.type).isSome = true then
+== ConLeche/Kernel/Core.lean#L917-L931
+   917      | some (.recInfo cv mI rP isK rules) =>
+   918        let args := e.getAppArgs
+   919        -- checker change #9: the recursor's level arity, guarded as
+   920        -- `unfoldDefinition` guards it (`Core.lean:174`).  The official
+   921        -- kernel tests this immediately before instantiating the rule's
+   922        -- RHS (`src/kernel/inductive.h:105`, present since v4.0.0);
+   923        -- lean4lean does the same (`Inductive/Reduce.lean:98`) and
+   924        -- nanoda's `subst_expr_levels` asserts it.  Without it
+   925        -- `rl.rhs.instantiateLevelParams cv.levelParams us` can leak a
+   926        -- level parameter the subject never had.  Ungated: the reference has it
+   927        -- unconditionally, so a mode gate would break parity.
+   928        -- task #342 L18: the stored type's syntactic arity, which the
+   929        -- uncertified recursor spine is read against
+   930        if args.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
+   931            (Expr.peelPis (mI + 1) cv.type).isSome = true then
 
 == whitepaper/Fragment/ValueReading.lean#L175-L182
    175  /-- **Untyped lambda congruence is unsound** in the value-driven model: the
@@ -2486,13 +2486,13 @@
    469      (hA : DefEqSem m φ Γ A₂ A₁)
    470      (hbody : DefEqSem m φ (A₁ :: Γ) b₁ (.app (b.liftN 1) (.bvar 0)))
 
-== ConLeche/Kernel/Core.lean#L1381-L1386
-  1381  /-- **The io inference body** (tasks #161, #170, #346): official's
-  1382  `infer_type_core` with `infer_only = true`.  It differs from
-  1383  `inferBody` at three clauses: an application's argument is not
-  1384  checked against the domain, a λ's domain is not checked to be a type,
-  1385  and a `let`'s type and value are not checked (the body is inferred at
-  1386  the value).  The computed types and the "function expected" rejection
+== ConLeche/Kernel/Core.lean#L1408-L1413
+  1408  /-- **The io inference body** (tasks #161, #170, #346): official's
+  1409  `infer_type_core` with `infer_only = true`.  It differs from
+  1410  `inferBody` at three clauses: an application's argument is not
+  1411  checked against the domain, a λ's domain is not checked to be a type,
+  1412  and a `let`'s type and value are not checked (the body is inferred at
+  1413  the value).  The computed types and the "function expected" rejection
 
 >>> whitepaper/sections/03-definitions.typ
 
@@ -5191,10 +5191,10 @@
     98  the constructor's `induct` (the head of its type's result, `CtorWF`).
     99  `none` where no inductive is stored there. -/
 
-== ConLeche/Kernel/CoreDefs.lean#L106-L108
-   106  /-- Unfold the (application of a) definition at the head, one step.
-   107  `none` when the head is not an unfoldable constant.  **Theorems are
-   108  opaque to reduction**: a stored `thmInfo` never unfolds, so whether a
+== ConLeche/Kernel/CoreDefs.lean#L120-L122
+   120  /-- Unfold the (application of a) definition at the head, one step.
+   121  `none` when the head is not an unfoldable constant.  **Theorems are
+   122  opaque to reduction**: a stored `thmInfo` never unfolds, so whether a
 
 == whitepaper/Fragment/Modular.lean#L224-L228
    224  inductive Checks : Env → List Decl → Prop
@@ -5698,18 +5698,18 @@
    454      rules.map fun rl => { rl with fire := fire }
    455    | some _ => rules
 
-== ConLeche/Kernel/CoreDefs.lean#L1039-L1049
-  1039      (rP : Nat) : List Level × List Expr :=
-  1040    match rl.fire with
-  1041    | .nested lvls pins =>
-  1042      (lvls.map (Level.subst lps us),
-  1043       pins.map fun p => Expr.instSpine (args.take rP) (rP - 1)
-  1044         (p.instantiateLevelParams lps us))
-  1045    | .plain =>
-  1046      (cvjLps.map fun p => Level.subst lps us (.param p),
-  1047       args.take cnP)
-  1048    | .levels lvls =>
-  1049      (lvls.map (Level.subst lps us), args.take cnP)
+== ConLeche/Kernel/CoreDefs.lean#L1053-L1063
+  1053      (rP : Nat) : List Level × List Expr :=
+  1054    match rl.fire with
+  1055    | .nested lvls pins =>
+  1056      (lvls.map (Level.subst lps us),
+  1057       pins.map fun p => Expr.instSpine (args.take rP) (rP - 1)
+  1058         (p.instantiateLevelParams lps us))
+  1059    | .plain =>
+  1060      (cvjLps.map fun p => Level.subst lps us (.param p),
+  1061       args.take cnP)
+  1062    | .levels lvls =>
+  1063      (lvls.map (Level.subst lps us), args.take cnP)
 
 == ConLeche/Rules/Rel.lean#L222-L233
    222        IotaCaseS env isK induct (recFireComparands rl cnP cv.levelParams us cvj.levelParams

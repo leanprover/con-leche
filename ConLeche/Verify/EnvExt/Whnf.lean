@@ -332,16 +332,19 @@ theorem prepareTail_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : L
     {mE : Expr} (hrc : ∀ rl ∈ rules, (env₁.find? rl.ctor).isSome = true)
     (hmE : Res env₁ mE) :
     Rel (Res env₁)
-      (if (isCtorApp env₂ mE && !mE.isNatSuccApp) = true then pure mE else do
+      (if (isCtorApp env₂ mE && !mE.isNatSuccApp) = true then pure mE
+        else do if ← majorIsProof r₂ env₂ d rules mE then pure mE else
         let major₀ ← r₂.whnf d mE
         let major₁ ← litMajorToCtor r₂ env₂ d major₀
         majorToCtor mode r₂ env₂ d name isK rules major₁)
-      (if (isCtorApp env₁ mE && !mE.isNatSuccApp) = true then pure mE else do
+      (if (isCtorApp env₁ mE && !mE.isNatSuccApp) = true then pure mE
+        else do if ← majorIsProof r₁ env₁ d rules mE then pure mE else
         let major₀ ← r₁.whnf d mE
         let major₁ ← litMajorToCtor r₁ env₁ d major₀
         majorToCtor mode r₁ env₁ d name isK rules major₁) := by
   rw [isCtorApp_ext hx hmE]
   refine Rel.ite (fun _ => Rel.ok hmE) fun _ => ?_
+  refine Rel.bind (majorIsProof_rel K d hx hrc hmE) fun p _ => Rel.iteB p (fun _ => Rel.ok hmE) fun _ => ?_
   exact Rel.bind (K.whnf d hmE) fun m₀ hm₀ => Rel.bind (litMajorToCtor_rel K d hx hm₀) fun m₁ hm₁ =>
     majorToCtor_rel K d hx mode name isK hrc hm₁
 
