@@ -851,16 +851,16 @@ results.
 
 The checker reduces terms to weak-head normal form and uses reduction to
 compare terms for definitional equality. `whnfCore` performs β, ζ, ι,
-projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1211)
+projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1238)
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1920-L1938)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1947-L1965)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a
 K-like or η type, applied to fewer arguments than its major premise needs, is
 η-expanded and ι-reduced
-([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1006)). It tries easy
+([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1033)). It tries easy
 cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
@@ -870,8 +870,9 @@ the other term immediately to compare constructor heads.
 A recursor normally reduces when its major premise reduces to a constructor.
 The checker can also construct a suitable major premise from its type or
 projections before reducing it. This rescue applies to K-like recursors and
-eligible structures. If a K-like rescue fails, the major premise is left
-unreduced.
+eligible structures. A major premise that is a proof is never reduced: if
+no rescue turns it into a constructor application, the recursor does not
+reduce.
 
 The checker also rescues a stuck proof `h` of `And a b` by constructing
 `And.intro a b h.1 h.2`. In verified mode it checks the constructed proof
@@ -881,7 +882,7 @@ when `h` is an opaque theorem. The declaration of `And` is pinned (§5).
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
-[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1395)
+[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1422)
 for terms encountered during reduction and equality checking. Infer-only
 inference skips checks on application arguments, lambda domains, and
 let-expression types and values. Verified mode also compares the types of
@@ -1156,7 +1157,7 @@ this fast path.
 The checker certifies the recurrence equations for `Nat.add`, `Nat.sub`,
 `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble`. It also certifies `Nat.pred`,
 which is used by `Nat.sub` but has no literal fast path of its own. The
-[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L458-L466)
+[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L472-L480)
 identifies the certified names.
 
 When checking a definition at one of those names, the checker verifies its
@@ -1186,8 +1187,8 @@ The soundness theorem is parameterized by the list of pins.
 The comparisons return `Bool` constructors, and the well-founded operations'
 certificates use `Nat.ble`. The checker therefore requires `Bool` and its
 constructors to have the expected types before accepting the relevant
-operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L611-L638),
-[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L669-L676)).
+operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L625-L652),
+[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L683-L690)).
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
@@ -1491,7 +1492,7 @@ structure-like member, or, where the record declares flags, of a member with
 Lean's kernel instead computes projection types from the constructor type when
 needed. For a projection from a propositional structure, the checker verifies
 the required proposition restrictions at the use, rather than storing them
-([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1259-L1269)).
+([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1286-L1296)).
 
 ### Lookup indexes and omitted values
 
@@ -1517,7 +1518,8 @@ ConLeche uses the following conversion and elimination rules:
   without a normal form need not stop the comparison (§3).
 * Theorems are opaque: their values are never unfolded (§3).
 * A recursor's major premise is rescued from its type or projections before
-  reduction; a K-like major whose rescue fails is left unreduced (§3).
+  reduction; a major premise that is a proof is never reduced, as in
+  lean4#15371; the released kernel reduces it (§3).
 * The checker supports η for partially applied constructors and a wider
   notion of unit-likeness, including function spaces into unit-like types
   and structures whose fields are propositions or unit-like types (§3).
