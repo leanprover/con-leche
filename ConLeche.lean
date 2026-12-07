@@ -24,6 +24,7 @@ public import ConLeche.Verify.CheckDeclInv
 public import ConLeche.Verify.OfReducePin
 public import ConLeche.Verify.Rules.Bridge
 public import ConLeche.Rules.Mono
+public import ConLeche.Rules.PiInv
 public import ConLeche.Verify.Inductives.ClassGenMinorSyn
 public import ConLeche.Verify.Inductives.GenRecRun
 public import ConLeche.Verify.Inductives.GenRecScoped
