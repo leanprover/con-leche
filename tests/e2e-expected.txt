@@ -218,6 +218,16 @@
 1 name_lone_surrogate.ndjson
 1 name_invalid_byte.ndjson
 0 name_surrogate_pair.ndjson
+# byte_lits.ndjson (tests/e2e/src-bytelits/byte_lits.lean, lean4#16917): byte array
+# literals typed as `ByteArray` over the stream's support declarations, and reduced through
+# their constructor expansion: `size`, `getAsNat!` in and out of bounds, the disequality
+# theorems' hypotheses, `decide`, the constructor form.  The three twins patch one literal's
+# hex: uppercase, an odd number of digits, a non-digit — malformed input (exit 3), as the
+# toolchain's own reader says.
+0 byte_lits.ndjson
+3 byte_lit_upper_hex.ndjson
+3 byte_lit_odd_hex.ndjson
+3 byte_lit_nonhex.ndjson
 # str_lit_declined.ndjson: hand-patched (opaque_decl + a def whose value
 # is the literal "a" before any String support declaration exists) —
 # a string literal without the pinned support constants is a positively
