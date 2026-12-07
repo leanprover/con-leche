@@ -130693,3 +130693,58 @@ Shape, all pieces located:
 Estimate unchanged: 0.25–0.4 k.  Then `plain_iso_run`'s hypotheses are the spec, acceptance,
 models, `hplainB`, `hnr`, `hpf`, `hreads`; next `hreads` from `acceptDecl` and a readable
 statement, then the nested-blocks decision (with `noRules`).
+
+### Task #646, round 21 (2026-12-07): `AnnTyped` discharged; the plain-block theorem at the declaration step, stated readably
+
+**`AnnTyped` proved** (commit d543a0996, `Unique/AnnTyped.lean`, ≈0.49 k, against the 0.25–0.4 k
+estimate: the reverse transfer below was not foreseen).  `BlockModel` loses `annTyped` (and its
+now unused `Q`); `SpecWF.elimAt` takes `SpecWF.annTyped` at `formersModel`'s `mF`.
+* `annArgsFit_of_infer`: in an inferred term (`Infer … .full d e R`, framed, leaves placed) every
+  layer `annEq` consumes is an inferred spine of the annotation's constant, its type the stored
+  one (`Infer.const_eq`), two (one) `∀`s by the round-20 type pin, so `Infer.spine_fits` gives
+  `AnnArgsFit`; a nested layer is the inferred first argument (inverting `Infer.app`).
+* `annArgsFit_piDom`: for a type of `n` binders inferred at depth `i`, at a fit `zs`, every
+  `piDom k T` under `zs.take k` — the induction of `openPisAtFvars_sem`, the opened body read
+  back along `annArgsFit_transfer` (instantiation at `fvar i dom` + the `setF` level).
+* `annArgsFit_transfer` / `annArgsFit_transfer_rev`: `AnnArgsFit` along a map keeping (and, for
+  the reverse, reflecting) applications and constants with agreeing values on a predicate closed
+  under taking applications apart.  The reverse is needed because the field domains are the
+  constructor's domains instantiated at the prefix's variables (`instantiateLift` at bound
+  variables reflects shapes: `instantiateLift_bvar_bvar`), with the model change `mF → M'`.
+* `SpecWF.annTyped`: the spine's parameters fit member 0's parameter telescope (from the
+  generated prefix: `FitsS_openTele_take`, `ClassGen.pre_params`, `openTele_openPisAtFvars`),
+  so the constructor's (`SpecWF.ctorParsFit`); with the fields, the constructor's whole
+  telescope.  `AnnFit`/`AnnTyped` gained two premises `iotaRun` has: `rl.nfields = ctor.2` and
+  the spine's fit of `openTele … s.g.pre`.
+
+**The declaration step and the statement** (commit 830485f50, `Unique/Statement.lean`).
+`plain_block_unique`: from `checkDecl … (.indDecl block nPd) = .ok env₂` (unreserved, over
+`Verify.StoredFacts env`) and a pre-block `EnvModel` `m` (`OffBase`, `LfpCover m []`), there are
+`p₀` (`readBlock`) and a spec `s` (`SpecWF`, `s.Of p₀`, `env₂ = s.installed env Q`) such that, if
+`PlainBlock s` and `HasRules s`, any two `BlockModel`s are related on every fibre
+(`lvals` of the right length with `ElimFibre`, `ParamsFit`, member `i < s.p.k`, `IndicesFit`) by
+`BlockRel`, a bijection between the `carrier`s.  `hreads` comes from `acceptDecl`; `hps` from
+`ParamsFit`'s length; `w` is the result sort's value (`ElimFibre`: large, or in `Prop`).  Named
+definitions, each with a docstring: `PlainBlock`, `HasRules` (the `noRules` exclusion: a
+recursor without ι rules constrains nothing — a genuine exclusion like the small-elimination
+fibres), `lvlAt`, `ParamsFit`, `IndicesFit` (member `i`'s index telescope at `ps`), `ElimFibre`,
+`carrier` (member `i`'s former applied: `SpecWF.rX_carrier`), `blockSig` (`runTSig`),
+`blockAlg` (`runAlg` of `rX`/`cvOf`), `classOf` (`findIdx` of the member's class:
+`SpecWF.classOf_spec` from `memberCov`), `BlockRel` (`Rel`).
+
+**Gates at 830485f50:** `lake build` 0, `lake test` 0 (both warning-free), layering 0, shake 0,
+plain-reach 0, binary-link 0; `tests/arena.sh` 0 (e2e 706/706, tutorial 90/92, sweeps clean).
+
+**Handover.**  Not done: **the recursor corollary** (if `M₁`, `M₂` also agree on the formers and
+the constructors, they agree on the recursors).  Plan: with formers/constructors agreeing the two
+`blockAlg`s and `readPres`s are equal; for each stream recursor and level values, both values lie
+in one type (`SpecWF.inputs`' `hR`, the type read alike); at every prefix (`openTele g.pre`),
+indices and major in the carrier, the two recursors' applications agree by `Alg.rec_unique`-style
+induction (`Alg.ind` at `ElimAt 0` from `SpecWF.elimAt`, the ι equations from `iotaRun` for both
+models with the same minors); then a Π-telescope extensionality (members of `evalTele`'s `piTele`
+agreeing on all fitting full applications are equal — not in `SetModel/` yet: graph
+extensionality in the graph regime, `pt` in the truth regime).  Estimate 0.5–1 k.  The
+`BlockRel` of the statement is still `Rel` over the run's signature (`blockSig`); a relation
+stated on the constructors' field telescopes directly would need the faithful-presentation
+correspondence (`Pres.Faithful`) restated — a separate decision.  Then the nested blocks and
+`noRules` (unchanged from round 20).
