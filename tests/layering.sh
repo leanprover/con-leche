@@ -289,10 +289,13 @@ if '--list' in sys.argv[1:]:
 # reads of the rest of the checker is a short list of base types, and of the
 # implementation's upper layers only the record builder, at the one module
 # that ends the read.  Its pure modules do not reach the IO class, and its
-# proofs (`ConLeche/Verify/Frontend/Olean/*`) stand on it and the IO model.
+# proofs (`ConLeche/Verify/Frontend/Olean/*`) stand on it and the IO model.  The safe names
+# and `joinName` (`ConLeche/Frontend/Paths.lean`, task #649) are a base type: the header decode
+# checks module names with them.
 OLEAN_PFX = 'ConLeche.Frontend.Olean.'
 OLEAN_BASE = {'ConLeche.Kernel.Error', 'ConLeche.Kernel.Name', 'ConLeche.Kernel.Expr',
-              'ConLeche.Kernel.Env', 'ConLeche.Frontend.Scan.Records', 'ConLeche.Frontend.Pace'}
+              'ConLeche.Kernel.Env', 'ConLeche.Frontend.Scan.Records', 'ConLeche.Frontend.Pace',
+              'ConLeche.Frontend.Paths'}
 OLEAN_EXTRA = {'ConLeche.Frontend.Olean.Files': {'ConLeche.Frontend.CheckerIO'},
                'ConLeche.Frontend.Olean.Closure': {'ConLeche.Frontend.CheckerIO'},
                'ConLeche.Frontend.Olean.Records': {'ConLeche.Frontend.CheckerIO',
@@ -311,7 +314,7 @@ oleanout = [(a, b) for a in sorted(edges) for b in edges[a]
             and not a.startswith((OLEAN_PFX, OLEAN_V_PFX))]
 oleanpv = [(a, b) for a in sorted(edges) if a.startswith(OLEAN_V_PFX) for b in edges[a]
            if not b.startswith((OLEAN_PFX, OLEAN_V_PFX)) and b not in OLEAN_BASE
-           and b != 'ConLeche.Verify.Frontend.ModelIO']
+           and b not in ('ConLeche.Verify.Frontend.ModelIO', 'ConLeche.Verify.Frontend.Paths')]
 
 # THE CHALLENGE FENCE (task #627).  `ConLeche/Challenge.lean` states the main
 # theorems with the checker's functions as holes (`def … := sorry`), so its

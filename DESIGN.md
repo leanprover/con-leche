@@ -128020,3 +128020,17 @@ importer of each shape (`./`, absolute, `..`, `.`, empty, `\`, `.num`, `Lpt3`, `
 **Measurement** (`perf stat -e instructions:u`, one run, `--jobs=8`): init-full JSON
 259,959,208,375 → 259,903,187,311 (−0.02 %); `--olean Init` 310,538,382,023 →
 310,565,174,059 (+0.01 %).
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh`: e2e 699/699, olean gate
+604/604, arena tutorial 90/92 as before, self-check (olean and JSON), challenge, shake,
+pub-imports, plain-reach, binary-link, trust surface, pindump, quote, overview links, fragment,
+no-local-paths all OK.  Two gate inputs changed: `tests/layering.sh` lists
+`ConLeche.Frontend.Paths` as an olean base type (the header decode checks names with it) and
+`ConLeche.Verify.Frontend.Paths` beside the IO model for the olean proofs; the whitepaper's
+`closureConstants_local` citation is repointed (`links-expected.txt` regenerated); both gates
+re-run clean on the final tree.
+
+**For the maintainer (README, not edited).**  The README's ModelIO assumption list could add the
+path one (POSIX resolves left to right; a symbolic link in a trusted directory counts as a file
+there), and "only depends on the files in the trusted search path" could say "below the trusted
+directories".

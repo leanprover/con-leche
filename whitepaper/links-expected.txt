@@ -6995,10 +6995,11 @@
    115      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
    116    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
 
-== ConLeche/Verify/CompareInput.lean#L140-L142
+== ConLeche/Verify/CompareInput.lean#L140-L143
    140  theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
-   141      (h : FS.AgreeUnder dirs fs₁ fs₂) (roots : Array Name) :
-   142      closureConstants (dirs : Roots) fs₁ roots = closureConstants (dirs : Roots) fs₂ roots := by
+   141      (h : FS.AgreeUnder dirs fs₁ fs₂) {roots : Array Name}
+   142      (hr : ∀ r ∈ roots, safeModName r = true) :
+   143      closureConstants (dirs : Roots) fs₁ roots = closureConstants (dirs : Roots) fs₂ roots := by
 
 == ConLeche/Cached/Justify.lean#L52-L61
     52  
@@ -7242,7 +7243,7 @@
    138  /-- **An accepted modular comparison's challenge closure has a family of models**: on a
    139  snapshot where every command `--schedule-commands --compare` prints for the challenge `C` and
    140  its solution `S` exits 0 (the graph check, a worker at every module of the headers' closure of
-   141  `C` and `S` but `C`, the compare worker at `C`), on every snapshot that agrees with it under the
+   141  `C` and `S` but `C`, the compare worker at `C`), on every snapshot that agrees with it below the
    142  challenge's directories, the family of `main_modular` for the closure of `C`. -/
    143  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
    144      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
