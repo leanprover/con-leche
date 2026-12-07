@@ -106,7 +106,7 @@ first member, the constants at those positions, and the group's record built fro
 @[expose] def GroupRead (sp : Roots) (fs : FS) (k : PartKey) (n : Name) (d : Declaration) :
     Prop :=
   ∃ (t : NamePositions) (q : NamePosition) (tE : CEntryF Name Expr) (np ni nn : Nat)
-    (all cs : List Name) (ir iu irf : Bool) (mqs cqs : List NamePosition)
+    (all cs : List Name) (ir iu : Bool) (irf : Option IndFlags) (mqs cqs : List NamePosition)
     (tys rest : List (CEntryF Name Expr)) (t' : NamePositions) (rb : Std.HashMap Name (Array Nat))
     (r₁ r₂ r₃ r₄ : Region),
     PartNames sp fs k t ∧ (lookTable t)[n]? = some q ∧

@@ -63,32 +63,32 @@ theorem readBinFile_det {p : System.FilePath} {fs : FS} {b : ByteArray}
   ⟨hs, by show ModelIO.ret (fs.file p) hs = _; rw [h]⟩
 
 /-- **A part read off the snapshot** is the validation of its bytes. -/
-theorem readPart_ok {p : System.FilePath} {fs : FS} {hs : HS} {x : Except CheckError Part}
-    {hs' : HS} (h : (readPart p : ModelIO _) fs hs (.ok x) hs') :
-    ∃ b, fs.file p = some b ∧ x = Part.ofBytes p.toString b := by
+theorem readPart_ok {ov : Option String} {p : System.FilePath} {fs : FS} {hs : HS} {x : Except CheckError Part}
+    {hs' : HS} (h : (readPart ov p : ModelIO _) fs hs (.ok x) hs') :
+    ∃ b, fs.file p = some b ∧ x = Part.ofBytes ov p.toString b := by
   simp only [readPart, ModelIO.bind_ok, readBinFile_ok, ModelIO.pure_iff, Except.ok.injEq] at h
   obtain ⟨b, _, ⟨hb, -⟩, hx, -⟩ := h
   exact ⟨b, hb, hx⟩
 
-theorem readPart_det {p : System.FilePath} {fs : FS} {b : ByteArray} (h : fs.file p = some b) :
-    ModelIO.Gives (readPart p) fs (Part.ofBytes p.toString b) := by
+theorem readPart_det {ov : Option String} {p : System.FilePath} {fs : FS} {b : ByteArray} (h : fs.file p = some b) :
+    ModelIO.Gives (readPart ov p) fs (Part.ofBytes ov p.toString b) := by
   simp only [readPart]
   exact (readBinFile_det h).bind (ModelIO.gives_pure _ _)
 
 /-- **One of a module's files read off the snapshot**, where the read gives a part: the
 validation of its bytes (the reason a file cannot be read is an error). -/
-theorem readPartOr_ok {p : System.FilePath} {a : IO.Error → ModelIO CheckError} {fs : FS}
-    {hs : HS} {x : Part} {hs' : HS} (h : (readPartOr p a : ModelIO _) fs hs (.ok (.ok x)) hs') :
-    ∃ b, fs.file p = some b ∧ Part.ofBytes p.toString b = .ok x := by
+theorem readPartOr_ok {ov : Option String} {p : System.FilePath} {a : IO.Error → ModelIO CheckError} {fs : FS}
+    {hs : HS} {x : Part} {hs' : HS} (h : (readPartOr ov p a : ModelIO _) fs hs (.ok (.ok x)) hs') :
+    ∃ b, fs.file p = some b ∧ Part.ofBytes ov p.toString b = .ok x := by
   simp only [readPartOr, ModelIO.tryCatch_ok, ModelIO.map_ok] at h
   rcases h with h | ⟨_, _, -, _, -, h⟩
   · obtain ⟨b, hb, hx⟩ := readPart_ok h
     exact ⟨b, hb, hx.symm⟩
   · cases h
 
-theorem readPartOr_det {p : System.FilePath} {a : IO.Error → ModelIO CheckError} {fs : FS}
+theorem readPartOr_det {ov : Option String} {p : System.FilePath} {a : IO.Error → ModelIO CheckError} {fs : FS}
     {b : ByteArray} (h : fs.file p = some b) :
-    ModelIO.Gives (readPartOr p a) fs (Part.ofBytes p.toString b) :=
+    ModelIO.Gives (readPartOr ov p a) fs (Part.ofBytes ov p.toString b) :=
   (readPart_det h).tryCatch
 
 theorem pathExists_ok {p : System.FilePath} {fs : FS} {hs : HS} {b : Bool} {hs' : HS} :
@@ -175,8 +175,8 @@ theorem foldList_hdr (path : String) (csz : Nat) (b : ByteArray) (x : Array Impo
 
 /-- **And it finds it wherever it is**: on a valid file whose bytes give
 imports, read in whole words, the forward read gives them. -/
-theorem foldList_hdr_complete {path : String} {csz : Nat} {b : ByteArray} {ex : Part}
-    {x : Array ImportRec} (hp : Part.ofBytes path b = .ok ex) (hi : importsPre b = some x)
+theorem foldList_hdr_complete {ov : Option String} {path : String} {csz : Nat} {b : ByteArray} {ex : Part}
+    {x : Array ImportRec} (hp : Part.ofBytes ov path b = .ok ex) (hi : importsPre b = some x)
     (h0 : 0 < csz) (h8 : csz % 8 = 0) :
     ∀ off acc, off ≤ b.size → off % 8 = 0 → acc = b.extract 0 off →
       foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (.ok x) := by
@@ -256,9 +256,9 @@ theorem readImportsAt_ok {loc : Located} {m : Name} {fs : FS} {hs : HS} {imps : 
       exact foldList_hdr _ _ b imps 0 ByteArray.empty (by simp) (by simp) hf
 
 /-- **The header read of a valid file with imports** is determined. -/
-theorem readImportsAt_det {loc : Located} {m : Name} {fs : FS} {b : ByteArray} {ex : Part}
+theorem readImportsAt_det {ov : Option String} {loc : Located} {m : Name} {fs : FS} {b : ByteArray} {ex : Part}
     {imps : Array ImportRec} (hb : fs.file (modFile loc.dir m "olean") = some b)
-    (hp : Part.ofBytes (modFile loc.dir m "olean").toString b = .ok ex)
+    (hp : Part.ofBytes ov (modFile loc.dir m "olean").toString b = .ok ex)
     (hi : importsPre b = some imps) :
     ModelIO.Gives (readImportsAt loc m) fs (.ok imps) := by
   simp only [readImportsAt]
@@ -275,12 +275,12 @@ theorem readFiles_ok {sp : Roots} {m : Name} {level : OLeanLevel} {fs : FS} {hs 
     {f : ModFiles} {hs' : HS} (h : (readFiles sp m level : ModelIO _) fs hs (.ok (.ok f)) hs') :
     ∃ loc b ex, ModelIO.Gives (findModule sp m) fs (.ok loc) ∧
       fs.file (modFile loc.dir m "olean") = some b ∧
-      Part.ofBytes (modFile loc.dir m "olean").toString b = .ok ex ∧ f.exported = ex ∧
+      Part.ofBytes sp.oleanVersion (modFile loc.dir m "olean").toString b = .ok ex ∧ f.exported = ex ∧
       (level = .private → ModFiles.isModule { exported := ex } = true →
         ∃ bs bp s p, fs.file (modFile loc.dir m "olean.server") = some bs ∧
           fs.file (modFile loc.dir m "olean.private") = some bp ∧
-          Part.ofBytes (modFile loc.dir m "olean.server").toString bs = .ok s ∧
-          Part.ofBytes (modFile loc.dir m "olean.private").toString bp = .ok p ∧
+          Part.ofBytes sp.oleanVersion (modFile loc.dir m "olean.server").toString bs = .ok s ∧
+          Part.ofBytes sp.oleanVersion (modFile loc.dir m "olean.private").toString bp = .ok p ∧
           f = { exported := ex, server := some s, «private» := some p }) ∧
       (level = .private → ModFiles.isModule { exported := ex } = false →
         (fs.real (modFile loc.dir m "olean.server")).isSome = false ∧

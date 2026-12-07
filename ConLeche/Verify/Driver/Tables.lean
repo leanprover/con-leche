@@ -34,10 +34,10 @@ open ConLeche ConLeche.Frontend.Olean
   ∀ t ∈ T.mods, ModelIO.CanGive (findModule sp t.name) fs (.ok t.loc) ∧
     (∀ is, t.imports = some is → ModelIO.CanGive (moduleImports sp t.name) fs (.ok is)) ∧
     (∀ p, t.priv = some p →
-      ModelIO.CanGive (readPartNamesAt t.loc (t.name, .private)) fs (.ok p)) ∧
+      ModelIO.CanGive (readPartNamesAt sp.oleanVersion t.loc (t.name, .private)) fs (.ok p)) ∧
     (∀ p, t.expo = some p →
-      ModelIO.CanGive (readPartNamesAt t.loc (t.name, .exported)) fs (.ok p)) ∧
-    (∀ f, t.files = some f → ModelIO.CanGive (readFilesAt t.loc t.name .private) fs (.ok f))
+      ModelIO.CanGive (readPartNamesAt sp.oleanVersion t.loc (t.name, .exported)) fs (.ok p)) ∧
+    (∀ f, t.files = some f → ModelIO.CanGive (readFilesAt sp.oleanVersion t.loc t.name .private) fs (.ok f))
 
 theorem ModTables.find_mem {T : ModTables} {m : Name} {t : ModTable} (h : T.find m = some t) :
     t ∈ T.mods ∧ t.name = m := by
@@ -77,10 +77,10 @@ theorem ModelIO.Within.at_loc {α : Type} {fs : FS} {sp : Roots} {m : Name} {loc
   obtain ⟨hs₁, hr⟩ := ha hs o hs' ho hs₂
   exact ⟨hs₁, Or.inl ⟨_, hs₂, hf, hr⟩⟩
 
-theorem readPartNamesAt_within (fs : FS) (loc : Located) (x : Name × OLeanLevel) :
-    ModelIO.Within fs fs (readPartNamesAt loc x) (readPartNamesAt loc x) := by
+theorem readPartNamesAt_within (fs : FS) (ov : Option String) (loc : Located) (x : Name × OLeanLevel) :
+    ModelIO.Within fs fs (readPartNamesAt ov loc x) (readPartNamesAt ov loc x) := by
   simp only [readPartNamesAt]
-  exact ModelIO.Within.bind (readFilesAt_within fs _ _ _) fun r => by
+  exact ModelIO.Within.bind (readFilesAt_within fs _ _ _ _) fun r => by
     rcases r with e | f
     · exact ModelIO.Within.pure _
     · exact ModelIO.Within.pure _
@@ -90,6 +90,7 @@ through roots read off the snapshot. -/
 theorem modTables_within {fs : FS} {sp : Roots} {R : Roots} {T : ModTables}
     (hR : R.Ok fs) (hp : R.bare = sp) (hT : TablesOk fs sp T) :
     OleanReads.Within fs fs (T.reads R) sp := by
+  have hov : R.oleanVersion = sp.oleanVersion := by rw [← hp]; rfl
   refine ⟨fun m => ?_, fun m level => ?_, fun x => ?_⟩
   · simp only [ModTables.reads]
     split
@@ -101,14 +102,14 @@ theorem modTables_within {fs : FS} {sp : Roots} {R : Roots} {T : ModTables}
       · exact ModelIO.Within.at_loc (a := fun loc => readImportsAt loc t.name) (hT t hm).1
           (readImportsAt_within fs _ _)
     · exact ModelIO.Within.of_sub (moduleImports_sub' hR hp m) (moduleImports_within fs _ m)
-  · simp only [ModTables.reads]
+  · simp only [ModTables.reads, hov]
     split
     · rename_i t ht
       obtain ⟨hm, rfl⟩ := ModTables.find_mem ht
-      have hat : ∀ level, ModelIO.Within fs fs (readFilesAt t.loc t.name level)
+      have hat : ∀ level, ModelIO.Within fs fs (readFilesAt sp.oleanVersion t.loc t.name level)
           (readFiles (sp : Roots) t.name level) := fun level =>
-        ModelIO.Within.at_loc (a := fun loc => readFilesAt loc t.name level) (hT t hm).1
-          (readFilesAt_within fs _ _ _)
+        ModelIO.Within.at_loc (a := fun loc => readFilesAt sp.oleanVersion loc t.name level) (hT t hm).1
+          (readFilesAt_within fs _ _ _ _)
       split
       · rename_i f hf
         exact ModelIO.Within.of_table (readFiles_within fs _ _ _)
@@ -116,14 +117,14 @@ theorem modTables_within {fs : FS} {sp : Roots} {R : Roots} {T : ModTables}
       · exact hat _
     · exact ModelIO.Within.of_sub (readFiles_sub' hR hp m level) (readFiles_within fs _ m level)
   · obtain ⟨n, level⟩ := x
-    simp only [ModTables.reads]
+    simp only [ModTables.reads, hov]
     split
     · rename_i t ht
       obtain ⟨hm, rfl⟩ := ModTables.find_mem ht
-      have hat : ∀ level, ModelIO.Within fs fs (readPartNamesAt t.loc (t.name, level))
+      have hat : ∀ level, ModelIO.Within fs fs (readPartNamesAt sp.oleanVersion t.loc (t.name, level))
           (readPartNames (sp : Roots) (t.name, level)) := fun level =>
-        ModelIO.Within.at_loc (a := fun loc => readPartNamesAt loc (t.name, level)) (hT t hm).1
-          (readPartNamesAt_within fs _ _)
+        ModelIO.Within.at_loc (a := fun loc => readPartNamesAt sp.oleanVersion loc (t.name, level)) (hT t hm).1
+          (readPartNamesAt_within fs _ _ _)
       split
       · rename_i p hp
         exact ModelIO.Within.of_table (readPartNames_within fs _ _)
@@ -199,11 +200,11 @@ theorem TablesOk.push {fs : FS} {sp : Roots} {T : ModTables} {t : ModTable}
     (ht : ModelIO.CanGive (findModule sp t.name) fs (.ok t.loc) ∧
       (∀ is, t.imports = some is → ModelIO.CanGive (moduleImports sp t.name) fs (.ok is)) ∧
       (∀ p, t.priv = some p →
-        ModelIO.CanGive (readPartNamesAt t.loc (t.name, .private)) fs (.ok p)) ∧
+        ModelIO.CanGive (readPartNamesAt sp.oleanVersion t.loc (t.name, .private)) fs (.ok p)) ∧
       (∀ p, t.expo = some p →
-        ModelIO.CanGive (readPartNamesAt t.loc (t.name, .exported)) fs (.ok p)) ∧
+        ModelIO.CanGive (readPartNamesAt sp.oleanVersion t.loc (t.name, .exported)) fs (.ok p)) ∧
       (∀ f, t.files = some f →
-        ModelIO.CanGive (readFilesAt t.loc t.name .private) fs (.ok f))) :
+        ModelIO.CanGive (readFilesAt sp.oleanVersion t.loc t.name .private) fs (.ok f))) :
     TablesOk fs sp (T.push t) := by
   intro u hu
   simp only [ModTables.push, Array.mem_push] at hu
@@ -282,7 +283,7 @@ theorem workerTables_ok {fs : FS} {sp : Roots} (hsp : sp.bare = sp) {m : Name}
     obtain ⟨⟨rfl, rfl⟩, -⟩ := h
     exact ⟨hR₀ok, hR₀p, (TablesOk.empty fs sp).push ⟨⟨_, _, hx'⟩, (fun _ h' => by cases h'),
       (fun _ h' => by cases h'), (fun _ h' => by cases h'), (fun _ h' => by cases h')⟩⟩
-  have hf : ModelIO.CanGive (readFilesAt loc m .private) fs (.ok f) := ⟨_, _, hy⟩
+  have hf : ModelIO.CanGive (readFilesAt sp.oleanVersion loc m .private) fs (.ok f) := ⟨_, _, hy⟩
   simp only at h
   cases hn : namesOf m f .private with
   | error e =>
@@ -296,7 +297,7 @@ theorem workerTables_ok {fs : FS} {sp : Roots} (hsp : sp.bare = sp) {m : Name}
   simp only [ModelIO.pure_iff, Except.ok.injEq] at h
   obtain ⟨h, -⟩ := h
   subst h
-  have hp : ModelIO.CanGive (readPartNamesAt loc (m, .private)) fs (.ok own) := by
+  have hp : ModelIO.CanGive (readPartNamesAt sp.oleanVersion loc (m, .private)) fs (.ok own) := by
     refine ⟨hs₁, hs₂, ?_⟩
     simp only [readPartNamesAt, ModelIO.bind_ok]
     exact ⟨.ok f, hs₂, hy, by simp [hn]⟩

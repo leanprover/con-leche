@@ -629,16 +629,16 @@ theorem importsPre_prefix {b : ByteArray} {k : Nat} {x : Array ImportRec}
 
 /-! ## The validation of a file's start -/
 
-theorem Part.ofBytes_bytes {p : String} {b : ByteArray} {ex : Part}
-    (h : Part.ofBytes p b = .ok ex) : ex.bytes = b := by
+theorem Part.ofBytes_bytes {ov : Option String} {p : String} {b : ByteArray} {ex : Part}
+    (h : Part.ofBytes ov p b = .ok ex) : ex.bytes = b := by
   unfold Part.ofBytes at h
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
   repeat' split at h
   all_goals first | (cases h; done) | (cases h; rfl)
 
 /-- **A whole file's validation validates its header.** -/
-theorem Part.ofBytes_header {p : String} {b : ByteArray} {ex : Part}
-    (h : Part.ofBytes p b = .ok ex) : headerOk p b = .ok () := by
+theorem Part.ofBytes_header {ov : Option String} {p : String} {b : ByteArray} {ex : Part}
+    (h : Part.ofBytes ov p b = .ok ex) : headerOk p b = .ok () := by
   unfold Part.ofBytes at h
   cases hh : headerOk p b with
   | error e => simp [hh, bind, Except.bind] at h

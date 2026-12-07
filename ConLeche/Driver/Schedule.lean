@@ -55,8 +55,10 @@ def Schedule.declCount {μ : Type → Type} [CheckerIO μ] (sp : Roots) (m : Nam
 
 /-- **The scheduler**, generic in the IO class (see the module docstring); `opts` the values of
 its `--schedule` flags, `jobsGiven` whether `--jobs` was given (the printed commands carry it only
-then), `stackKb` the workers' stack size (`--worker-stack-size`, KiB). -/
-def scheduleG {μ : Type → Type} [CheckerIO μ] (tp sp : SearchPath) (root : Name) (cmp : Option Name)
+then), `stackKb` the workers' stack size (`--worker-stack-size`, KiB), `ov` the Lean version
+the files are read as (`--olean-version`), which every worker is given. -/
+def scheduleG {μ : Type → Type} [CheckerIO μ] (tp sp : SearchPath) (ov : Option String) (root : Name)
+    (cmp : Option Name)
     (opts : List String) (mode : CheckMode) (maxNatSize : Nat) (pace : Pace) (jobs : Nat)
     (jobsGiven : Bool) (stackKb : Option Nat) : μ UInt8 := do
   -- the heartbeat: `--progress=N` after N ms without a line (at least a second), `Ss` after S
@@ -77,7 +79,7 @@ def scheduleG {μ : Type → Type} [CheckerIO μ] (tp sp : SearchPath) (root : N
       | none => fun _ => #[]
     -- a compared run (task #608): the challenge's closure through the trusted path alone, the
     -- rest through it, then the search path
-    let r : CmpReq := ⟨root, cmp.getD root, tp, sp, none⟩
+    let r : CmpReq := ⟨root, cmp.getD root, tp, sp, none, ov⟩
     match ← Graph.graphOf r.solRoots [root] jobs extra with
     | .error e =>
       diagLine s!"con-leche: graph: {e}"
@@ -97,6 +99,10 @@ def scheduleG {μ : Type → Type} [CheckerIO μ] (tp sp : SearchPath) (root : N
       -- is given (the form `ConLeche.main_modular_compare` reads them in)
       let paths := if cmp.isSome then #["--trusted-search-path=" ++ tdirs, "--search-path=" ++ dirs]
         else Schedule.pathArgs "" dirs
+      -- every worker reads the files as the run does
+      let paths := match ov with
+        | some v => paths.push ("--olean-version=" ++ v)
+        | none => paths
       -- the challenge's worker is the compare worker (tasks #608, #619); every worker of a
       -- compared run reads through the trusted path, then the search path
       let args (t : Option Nat) (m : Name) : Array String :=

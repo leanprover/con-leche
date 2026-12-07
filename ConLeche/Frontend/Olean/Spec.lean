@@ -38,7 +38,8 @@ one-byte fields in declaration order):
 | `List` | `nil` = scalar 0; `cons` (1) `head tail` |
 | `ConstantInfo` | `axiomInfo` … `recInfo` (0–7), one field: the `…Val` |
 | `ConstantVal` | `name levelParams type` |
-| `ModuleData` | `imports constNames constants extraConstNames entries` — `isModule` |
+| `InductiveVal` | `toConstantVal numParams numIndices all ctors numNested` — `isRec isUnsafe`, then `isReflexive` (not used) or the five feature flags (`indFlagsSkel`) |
+| `ModuleData` | `imports constNames constants extraConstNames entries`, in format 4 then `constTrie? extraConstTrie?` (not read, `Region.rootFields`) — `isModule` |
 
 **Binder names, binder infos, `nonDep` and metadata are dropped**, as
 lean4export drops them (`removeMData`, the `nonDep := false`
@@ -254,7 +255,7 @@ inductive CKindF (N E : Type) where
   | opaq (value : E) (isUnsafe : Bool)
   | quot (kind : String)
   | induct (numParams numIndices : Nat) (all ctors : List N) (numNested : Nat)
-      (isRec isUnsafe isReflexive : Bool)
+      (isRec isUnsafe : Bool) (flags : Option IndFlags)
   | ctor (induct : N) (cidx numParams numFields : Nat) (isUnsafe : Bool)
   | recur (all : List N) (numParams numIndices numMotives numMinors : Nat)
       (rules : List (N × Nat × E)) (k isUnsafe : Bool)
@@ -264,6 +265,13 @@ structure CEntryF (N E : Type) where
   levelParams : List N
   type : E
   kind : CKindF N E
+
+/-- **An inductive type's feature flags** as its file stores them (`indFlagsSkel`); none for
+another kind. -/
+def CEntryF.indFlags {N E : Type} (c : CEntryF N E) : Option IndFlags :=
+  match c.kind with
+  | .induct _ _ _ _ _ _ _ fl => fl
+  | _ => none
 
 instance : Inhabited (CEntryF Name Expr) :=
   ⟨{ name := .anonymous, levelParams := [], type := .bvar 0, kind := .ax false }⟩
@@ -326,6 +334,16 @@ def ruleSkel (r : Region) (x : Nat) (v : UInt64) : Option (UInt64 × Nat × UInt
   unless r.isCtor y 0 3 do none
   pure ((← r.ptrFld y 0), (← r.natP y (r.fld y 1)), (← r.ptrFld y 2))
 
+/-- **An `InductiveVal`'s feature flags**, at `x`: in its file's layout
+(`Region.flagsAt`), the five bytes after `isRec isUnsafe`; in the old
+layout none, its third byte (`isReflexive`) a `Bool` that is not used. -/
+def indFlagsSkel (r : Region) (x : Nat) : Option (Option IndFlags) :=
+  if r.flagsAt x then do
+    pure (some ⟨← r.bool x 2, ← r.bool x 3, ← r.bool x 4, ← r.bool x 5, ← r.bool x 6⟩)
+  else do
+    let _ ← r.bool x 2
+    pure none
+
 /-- The kind of the `ConstantInfo` of tag `t`, its value object at `x`. -/
 def kindSkel (r : Region) (t x : Nat) : Option (CKindF UInt64 UInt64) :=
   match t with
@@ -355,7 +373,7 @@ def kindSkel (r : Region) (t x : Nat) : Option (CKindF UInt64 UInt64) :=
   | 5 => do
     unless r.isCtor x 0 6 do none
     pure (CKindF.induct (← r.natF x 1) (← r.natF x 2) (← r.nameList x 3)
-      (← r.nameList x 4) (← r.natF x 5) (← r.bool x 0) (← r.bool x 1) (← r.bool x 2))
+      (← r.nameList x 4) (← r.natF x 5) (← r.bool x 0) (← r.bool x 1) (← indFlagsSkel r x))
   | 6 => do
     unless r.isCtor x 0 5 do none
     pure (CKindF.ctor (← r.ptrFld x 1) (← r.natF x 2) (← r.natF x 3) (← r.natF x 4)
@@ -425,7 +443,7 @@ structure ModSkel where
 
 def moduleSkel (r : Region) (root : UInt64) : Option ModSkel := do
   let g ← r.loc root
-  unless r.isCtor g 0 5 do none
+  unless r.isCtor g 0 (r.rootFields g) do none
   let isModule ← r.bool g 0
   let imps ← r.objArray g (r.fld g 0)
   let imports ← imps.toList.mapM (importSkel r)
@@ -470,7 +488,7 @@ def constNamesOk (r : Region) (root : UInt64) : Bool :=
   match r.loc root with
   | none => false
   | some g =>
-    if r.isCtor g 0 5 then
+    if r.isCtor g 0 (r.rootFields g) then
       match r.objArray g (r.fld g 1), r.objArray g (r.fld g 2) with
       | some ns, some cs =>
         ns.size == cs.size &&

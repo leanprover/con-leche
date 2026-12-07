@@ -7256,7 +7256,7 @@
    165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
    166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
    167      (hwork : ∀ m, Olean.HdrClosure
-   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
    169          [C, S] m → m ≠ C →
    170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
    171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
@@ -7302,7 +7302,7 @@
    212      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
    213        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
    214      (hwork : ∀ m, Olean.HdrClosure
-   215          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   215          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
    216          [C, S] m → m ≠ C →
    217        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
    218          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",

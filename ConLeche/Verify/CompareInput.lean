@@ -195,8 +195,8 @@ theorem Driver.runArgs_compare_stored {T D c s : String} {C S : Name} {fs : FS} 
     Driver.runArgs_compare_accept hc hsol h
   refine ⟨_, _, _, n, fe, hS, hrun, ?_⟩
   have e := Driver.CmpReq.chalRoots_trustedOr
-    ⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩
-  have hb := Driver.CmpReq.chalRoots_bare ⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩
+    ⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩
+  have hb := Driver.CmpReq.chalRoots_bare ⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩
   rw [e] at hrd hrun hb hvals
   exact ⟨chalChecked_inputStored hb hrd hrun, readOleansAt_views hb hrd hvals⟩
 

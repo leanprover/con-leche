@@ -128324,3 +128324,86 @@ stub as a SAFE axiom.  The refinement rule stays.  `scripts/olean-matrix.sh` pin
 `--modular` on a stable release below v4.34.0 expects exit 1 with the refinement message,
 everything else accept; a verdict other than the pinned one fails the row.  OVERVIEW says so in
 the modular-modes section and in §14's modular-checking list (official accepts the files).
+
+## TASK #655 — the `.olean` reader reads v4.37's `ModuleData` and `InductiveVal`'s feature flags; `--olean-version` (2026-12-07, branch agent/655-indflags, base master 955a5bff1)
+
+**The prefix trees: ignored (maintainer ruling 2026-12-07).**  Replaces #654's interim decline.
+v4.37's `ModuleData` adds `constTrie?`/`extraConstTrie?` after `entries` (lean4 #14362, which
+precedes format 4, so every format-4 file has them).  The field count goes with the format:
+`Region.rootFields` is 5 in format 2 and 7 in format 4 (a `Seg` knows its file's format, and
+`Region.segAt` finds a location's file); any other count is malformed (exit 3; the exported
+part's message names the counts, `outsideOrEscaping`).  The reader takes the constants from
+`constants` and never reads the trees.  Lean's import looks constants up in the trees, so a
+crafted file can make Lean see other constants than the checker checks.  This is a new line in
+OVERVIEW §14 (modular checking).
+
+**`InductiveVal`'s layout from the header (maintainer ruling 2026-12-07).**  The scalar bytes
+are `isRec isUnsafe isReflexive` (old) or `isRec isUnsafe isImpredicative isK hasProjections
+hasEta hasLargeElim` (lean4 #16595, from nightly-2026-12-03), with the same padded size, and
+nothing in the object tells them apart.  `flagsLayout ver v` (`Frontend/Olean/Region.lean`)
+decides:
+* format 2: old;
+* format 4: old for a release or rc below 4.38.0 and for a nightly dated before 2026-12-03;
+* otherwise new, including a `-pre` build, an unparsable string and the empty string.
+
+`headerVersion` reads bytes `7..40` up to the NUL.  An upstream OLEAN_VERSION bump was ruled
+out, so the version string is the permanent source of the layout.  `Part.flags` carries the
+decision, and `Seg.flags`/`Region.flagsAt` give it per location.  `indFlagsSkel` reads the five
+flags (new) or validates `isReflexive` as a `Bool` and ignores it (old).  It sits in `kindSkel`,
+which the spec and the fast decoder share, so `parseAt_eq_spec` stands unchanged.
+`CKindF.induct`'s last field is `Option IndFlags`.  `Emit.tyStep` puts the flags on the
+`IndTypeRec`, so the install uses and validates them as on the JSON path (#630).
+`entryConstants` gives `.indInfo cv { flags }`.  Proof repairs: `Region.Sub.segEq` (with
+`segGo_push`), `indFlagsSkel_sub`, `rootFields_ge`; `TyRes`/`IndTyOf` carry `t.flags = irf`
+(`TyRes.flags_eq`, replacing `flags_none`).
+
+**`--olean-version=VERSION`** (maintainer ruling).  It reads every file as Lean `VERSION`
+wrote it: the same rule, applied to VERSION in place of each header's string.  Format 2 stays
+old, so the option does not change how a format-2 file is read (documented in OVERVIEW).  It
+goes with `--olean` (and so with `--compare`, `--module`, `--modular`, `--schedule`) and with
+`--check-graph`, where it is accepted but unused because the graph reads only headers.  Any
+other use is a usage error, as is a VERSION that is not `MAJOR.MINOR.PATCH[-SUFFIX…]`
+(`versionString?`, ≤ 32 bytes, printable ASCII).  Plumbing: `Roots.oleanVersion`, which
+`readFiles` passes to `readFilesAt ov` → `readPartOr ov` → `Part.ofBytes ov`.
+`readPartNamesAt ov`, `CmpReq.oleanVersion`, `runReq ov`, and `Input.oleans` (now a `Roots`)
+carry it, and `scheduleG` passes it to every worker's command line.  The theorems are stated
+over `Roots`, so they cover override runs.  `Roots.bare` and `Roots.Trims` keep the version
+(`Trims.ov`).  `checkMainG_oleans_accept` takes `sp : Roots` with `sp.bare = sp`, and
+`runArgs_oleans_accept` speaks of `(parseArgs args {}).roots`.  The main theorems' argument
+lists carry no override, so their statements change only by the `none` in the `CmpReq`
+literals.
+
+**Fixtures** (`tests/olean.sh`; `reframe4.py` now grows the root to seven `none`-tailed fields
+and takes `--version`/`--format`/`--root-fields`; `indflag.py` flips one scalar byte of every
+`InductiveVal`):
+* format 4 with five fields, format 2 with seven: 3;
+* Tiny compiled by v4.37.0-rc1 (`lib-rc`) and by nightly-2026-12-03 (`lib-nightly`): accept,
+  default and `--modular`;
+* reframed Tiny under 4.37.0, 4.37.1, 4.37.0-rc1, 4.38.0-nightly-2026-12-02: accept (old);
+* under 4.38.0-nightly-2026-12-03, 4.38.0, 4.38.0-rc1, 4.37.0-pre, `nonsense` and the empty
+  string: reject, because the padding read as flags gives `hasLargeElim` false against
+  `Yes`'s large eliminator;
+* override, old file read new: reject, also modular;
+* nightly file with `hasLargeElim` flipped: reject; read old with `--olean-version=4.37.0`:
+  accept, also modular;
+* `--schedule-commands` passes the flag to the workers;
+* format 2 with `--olean-version=4.38.0`: accept;
+* `--check-graph` with the option: accept;
+* malformed values and the option without `--olean`: 3.
+
+The layout tests are `#guard`s in `OleanTests`.  The olean gate stands at 676/676.
+
+**Init** (`scripts/olean-matrix.sh`, default / `--modular`):
+* v4.29.1, v4.33.0, v4.33.1: accept / reject (pinned, lean4#14609);
+* v4.34.0-rc2, v4.34.1, v4.35.0-rc3, v4.35.0, v4.36.0-rc2, v4.36.0: accept / accept;
+* v4.37.0-rc1: accept / accept;
+* nightly-2026-12-03, read with flags: accept / accept.
+
+Flipped by the override, both fail.  nightly read old gives reject at `Nat.le.rec` (rule
+count).  rc1 read new gives reject at `Eq` (`hasLargeElim` false).  So the layout matters on
+real files, and the rule picks the right one for both.
+
+The olean-matrix pins need no change: rc and nightly are now expected to accept like the rest.
+OVERVIEW: the reader paragraph (constants from `constants`, trees not read), the layout rule,
+the `--olean-version` entry, and the §14 departure for the trees.  No departure line for the
+flag layout: official never reads a foreign layout.

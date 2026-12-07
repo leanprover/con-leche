@@ -64,7 +64,7 @@ inductive block are one constant each (a recursor with its rules as stored); any
 (`declOfEntry`), an unsafe or partial one none. -/
 def entryConstants (c : CEntryF Name Expr) : List ConstantInfo :=
   match c.kind with
-  | .induct _ _ _ _ _ _ false _ => [.indInfo c.cv {}]
+  | .induct _ _ _ _ _ _ false fl => [.indInfo c.cv { flags := fl }]
   | .ctor ind _ np nf false => [.ctorInfo c.cv np nf ind]
   | .recur _ np ni nmo nmi rules k false =>
     let mI := np + nmo + nmi + ni

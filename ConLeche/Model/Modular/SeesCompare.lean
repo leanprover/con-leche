@@ -51,15 +51,15 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V]
     {C S : Name} (hCs : safeModName C = true)
     {fs : FS} {T D : SearchPath}
     (Cg : List Graph.Node) (rk : Name → Nat)
-    (good : ∀ e ∈ Cg, Graph.NodeOk (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs
+    (good : ∀ e ∈ Cg, Graph.NodeOk (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs
       (Graph.cmpExtra C S) e)
     (hC : C ∈ Cg.map (·.1))
     (edges : ∀ e ∈ Cg, ∀ i ∈ e.2, i.module ∈ Cg.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (Cg.map fun e => rk e.1).Nodup)
-    (hhdr : ∀ e ∈ Cg, Frontend.Olean.HdrClosure (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs [C, S] e.1)
+    (hhdr : ∀ e ∈ Cg, Frontend.Olean.HdrClosure (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs [C, S] e.1)
     (acc : ∀ M ∈ Cg.map (·.1), ∃ jobs, WorkerAccepted pins
-      (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs M jobs (Graph.cmpExtra C S M))
-    (hwalk : ∃ jobs, ModelIO.CanGive (chalWalk ⟨C, S, T, D, none⟩ jobs) fs none) :
+      (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs M jobs (Graph.cmpExtra C S M))
+    (hwalk : ∃ jobs, ModelIO.CanGive (chalWalk ⟨C, S, T, D, none, none⟩ jobs) fs none) :
     ∀ fs', FS.AgreeUnder (trustedOr T D) fs fs' →
       (∀ m, InClosure (trustedOr T D : Roots) fs' #[C] m →
         ∃ d, ViewOf (trustedOr T D : Roots) fs' m d) ∧
@@ -70,7 +70,7 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V]
           IsModel V (model m) (moduleConstants (trustedOr T D : Roots) fs' m)) ∧
         (∀ m n m', InClosure (trustedOr T D : Roots) fs' #[C] m →
           Sees (trustedOr T D : Roots) fs' m n m' → model m n = model m' n) := by
-  let r : CmpReq := ⟨C, S, T, D, none⟩
+  let r : CmpReq := ⟨C, S, T, D, none, none⟩
   have htr : ((trustedOr T D : SearchPath) : Roots).Trims r.solRoots := by
     have := r.chal_trims
     rwa [CmpReq.chalRoots_trustedOr] at this
@@ -130,19 +130,19 @@ theorem compare_no_False (V : Type w) [SetTheory V]
     {C S : Name}
     {fs : FS} {T D : SearchPath}
     (Cg : List Graph.Node) (rk : Name → Nat)
-    (good : ∀ e ∈ Cg, Graph.NodeOk (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs
+    (good : ∀ e ∈ Cg, Graph.NodeOk (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs
       (Graph.cmpExtra C S) e)
     (hC : C ∈ Cg.map (·.1))
     (edges : ∀ e ∈ Cg, ∀ i ∈ e.2, i.module ∈ Cg.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (Cg.map fun e => rk e.1).Nodup)
-    (hhdr : ∀ e ∈ Cg, Frontend.Olean.HdrClosure (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs [C, S] e.1)
+    (hhdr : ∀ e ∈ Cg, Frontend.Olean.HdrClosure (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs [C, S] e.1)
     (acc : ∀ M ∈ Cg.map (·.1), ∃ jobs, WorkerAccepted pins
-      (⟨C, S, T, D, none⟩ : CmpReq).solRoots fs M jobs (Graph.cmpExtra C S M))
+      (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs M jobs (Graph.cmpExtra C S M))
     {m : Name} {c : ConstantInfo}
     (hcl : InClosure (trustedOr T D : Roots) fs #[C] m)
     (hc0 : InModulePart (trustedOr T D : Roots) fs m .private c)
     (hty : c.type = .const falseName []) : False := by
-  let r : CmpReq := ⟨C, S, T, D, none⟩
+  let r : CmpReq := ⟨C, S, T, D, none, none⟩
   have htr : ((trustedOr T D : SearchPath) : Roots).Trims r.solRoots := by
     have := r.chal_trims
     rwa [CmpReq.chalRoots_trustedOr] at this
@@ -189,7 +189,7 @@ theorem modular_compare_graph (V : Type w) [SetTheory V]
     (hgraph : ModelIO.CanGive (runArgs ["--check-graph", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0)
     (hwork : ∀ m, Frontend.Olean.HdrClosure
-        (⟨C, S, searchPathOf T, searchPathOf D, none⟩ : CmpReq).solRoots fs [C, S] m → m ≠ C →
+        (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs [C, S] m → m ≠ C →
       ∃ root', parseModName root' = some m ∧ ModelIO.CanGive (runArgs ["--olean", "--module",
         "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", root']) fs 0)
     (hcmp : ModelIO.CanGive (runArgs ["--olean", "--module", "--compare",
@@ -277,7 +277,7 @@ theorem modular_compare_graph_no_False (V : Type w) [SetTheory V]
     (hgraph : ModelIO.CanGive (runArgs ["--check-graph", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0)
     (hwork : ∀ m, Frontend.Olean.HdrClosure
-        (⟨C, S, searchPathOf T, searchPathOf D, none⟩ : CmpReq).solRoots fs [C, S] m → m ≠ C →
+        (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs [C, S] m → m ≠ C →
       ∃ root', parseModName root' = some m ∧ ModelIO.CanGive (runArgs ["--olean", "--module",
         "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", root']) fs 0)
     (hcmp : ModelIO.CanGive (runArgs ["--olean", "--module", "--compare",
