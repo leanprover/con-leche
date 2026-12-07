@@ -759,6 +759,9 @@ def litMajorToCtor (r : CoreFns) (env : Env) (depth : Nat) :
   | .lit (.strVal s) =>
     if strLitStored env then r.whnf depth (strLitToConstructor s)
     else pure (.lit (.strVal s))
+  | .lit (.byteArrayVal b) =>
+    if byteLitStored env then pure (byteLitToConstructor b)
+    else pure (.lit (.byteArrayVal b))
   | e => pure (litToCtorIfNat env e)
 
 /-- Convert a string-literal projection scrutinee to its *reduced*
@@ -775,12 +778,17 @@ def projLitToCtor (r : CoreFns) (env : Env) (depth : Nat) :
   | .lit (.strVal s) =>
     if strLitStored env then r.whnf depth (strLitToConstructor s)
     else pure (.lit (.strVal s))
+  | .lit (.byteArrayVal b) =>
+    if byteLitStored env then pure (byteLitToConstructor b)
+    else pure (.lit (.byteArrayVal b))
   | e => pure e
 
-/-- Is `e` a `String` literal?  (The structure rescue leaves one to the
-literal conversion, as lean4#15351's `to_cnstr_when_structure` does.) -/
+/-- Is `e` a `String` or byte array literal?  (The structure rescue leaves one to the
+literal conversion, as lean4#15351's `to_cnstr_when_structure` does; lean4#16917 converts a
+byte array literal before it too.) -/
 def Expr.isStrLit : Expr → Bool
   | .lit (.strVal _) => true
+  | .lit (.byteArrayVal _) => true
   | _ => false
 
 /-- The major premise's preparation before a rule fires.  Elsewhere
@@ -1313,6 +1321,12 @@ def inferBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       if strLitStored env then pure (.const stringName [])
       else throw (.notImplemented
         "string literals before the String support declarations")
+    | .lit (.byteArrayVal _) => do
+      -- lean4#16917: a byte array literal types as `ByteArray`; as for a
+      -- string literal, without its support declarations: decline
+      if byteLitStored env then pure (.const byteArrayName [])
+      else throw (.notImplemented
+        "byte array literals before the ByteArray support declarations")
     | .forallE ty body => do
       -- The ∀-formation rule, official-kernel style (task #100 stage 6):
       -- the codomain sort is *inferred* from the opened body.
@@ -1414,6 +1428,12 @@ def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       if strLitStored env then pure (.const stringName [])
       else throw (.notImplemented
         "string literals before the String support declarations")
+    | .lit (.byteArrayVal _) => do
+      -- lean4#16917: a byte array literal types as `ByteArray`; as for a
+      -- string literal, without its support declarations: decline
+      if byteLitStored env then pure (.const byteArrayName [])
+      else throw (.notImplemented
+        "byte array literals before the ByteArray support declarations")
     | .forallE ty body => do
       match ← r.whnf depth (← r.infer depth ty) with
       | .sort u => do

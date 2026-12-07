@@ -63,6 +63,7 @@ theorem nat_of_rawNatLit {w : Expr} {n : Nat} (hw : Res env₁ w) (h : rawNatLit
       simp only [Res, Expr.constsResolve, Bool.and_eq_true] at hw
       exact .inl hw.1.1
     | strVal _ => exact nomatch h
+    | byteArrayVal _ => exact nomatch h
   | const c us =>
     cases us with
     | nil =>
@@ -298,6 +299,11 @@ theorem litMajorToCtor_rel {e : Expr} (he : Res env₁ e) :
     simp only [litMajorToCtor]
     rw [strLit_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
+  by_cases hb : ∃ b, e = .lit (.byteArrayVal b)
+  · obtain ⟨b, rfl⟩ := hb
+    simp only [litMajorToCtor]
+    rw [byteLit_of_res hx he]
+    exact Rel.ite (fun _ => Rel.ok (res_byteLitToConstructor he)) fun _ => Rel.ok he
   · have h₁ : ∀ env r, litMajorToCtor r env d e = .ok (litToCtorIfNat env e) := by
       intro env r
       cases e with
@@ -305,6 +311,7 @@ theorem litMajorToCtor_rel {e : Expr} (he : Res env₁ e) :
         cases l with
         | natVal _ => rfl
         | strVal s => exact absurd ⟨s, rfl⟩ hs
+        | byteArrayVal b => exact absurd ⟨b, rfl⟩ hb
       | _ => rfl
     rw [h₁, h₁, litToCtorIfNat_ext hx he]
     exact Rel.ok (res_litToCtorIfNat he)
@@ -316,6 +323,11 @@ theorem projLitToCtor_rel {e : Expr} (he : Res env₁ e) :
     simp only [projLitToCtor]
     rw [strLit_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
+  by_cases hb : ∃ b, e = .lit (.byteArrayVal b)
+  · obtain ⟨b, rfl⟩ := hb
+    simp only [projLitToCtor]
+    rw [byteLit_of_res hx he]
+    exact Rel.ite (fun _ => Rel.ok (res_byteLitToConstructor he)) fun _ => Rel.ok he
   · have h₁ : ∀ env r, projLitToCtor r env d e = .ok e := by
       intro env r
       cases e with
@@ -323,6 +335,7 @@ theorem projLitToCtor_rel {e : Expr} (he : Res env₁ e) :
         cases l with
         | natVal _ => rfl
         | strVal s => exact absurd ⟨s, rfl⟩ hs
+        | byteArrayVal b => exact absurd ⟨b, rfl⟩ hb
       | _ => rfl
     rw [h₁, h₁]
     exact Rel.ok he
@@ -757,6 +770,12 @@ theorem inferBody_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
     rw [strLit_of_res hx he]
     simp only [Res, Expr.constsResolve, Bool.and_eq_true] at he
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1.1.1.1.1.2)) fun _ => Rel.err _
+  | .lit (.byteArrayVal v), he =>
+    simp only [inferBody]
+    rw [byteLit_of_res hx he]
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (byteLitStored_iff.mp he).2.2.2.1))
+      fun _ => Rel.err _
   | .forallE ty body, he =>
     obtain ⟨ht, hb⟩ := res_forall.mp he
     refine Rel.bind (K.infer d ht) fun s hs => Rel.bind (K.whnf d hs) fun w _ => ?_
@@ -832,6 +851,12 @@ theorem inferBodyIO_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
     rw [strLit_of_res hx he]
     simp only [Res, Expr.constsResolve, Bool.and_eq_true] at he
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1.1.1.1.1.2)) fun _ => Rel.err _
+  | .lit (.byteArrayVal v), he =>
+    simp only [inferBodyIO]
+    rw [byteLit_of_res hx he]
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (byteLitStored_iff.mp he).2.2.2.1))
+      fun _ => Rel.err _
   | .forallE ty body, he =>
     obtain ⟨ht, hb⟩ := res_forall.mp he
     refine Rel.bind (KI.infer d ht) fun s hs => Rel.bind (KI.whnf d hs) fun w _ => ?_

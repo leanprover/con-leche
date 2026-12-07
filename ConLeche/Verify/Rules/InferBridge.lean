@@ -130,6 +130,18 @@ theorem inferBody_strLit_inv {d : Nat} {s : String} {t : Expr}
   · rw [ite_eq_right hg] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- The byte-array-literal clause: the support guard and `ByteArray`. -/
+theorem inferBody_byteLit_inv {d : Nat} {b : ByteArray} {t : Expr}
+    (h : inferBody r env d (.lit (.byteArrayVal b)) = .ok t) :
+    byteLitStored env = true ∧ t = .const byteArrayName [] := by
+  simp only [inferBody, pure, Except.pure] at h
+  by_cases hg : byteLitStored env = true
+  · rw [ite_eq_left hg] at h
+    simp only [Except.ok.injEq] at h
+    exact ⟨hg, h.symm⟩
+  · rw [ite_eq_right hg] at h
+    simp [throw, throwThe, MonadExceptOf.throw] at h
+
 /-- The io body's `.bvar` clause throws too. -/
 theorem inferBodyIO_bvar_inv {d i : Nat} {t : Expr}
     (h : inferBodyIO r env d (.bvar i) = .ok t) : False := by
@@ -177,6 +189,9 @@ theorem inferBody_bridge (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.de
   | .lit (.strVal s), h =>
     obtain ⟨hg, rfl⟩ := inferBody_strLit_inv h
     exact .strLit hg
+  | .lit (.byteArrayVal b), h =>
+    obtain ⟨hg, rfl⟩ := inferBody_byteLit_inv h
+    exact .byteLit hg
   | .forallE ty body, h =>
     obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, rfl⟩ := inferBody_forall_inv h
     exact .forallE (hi hty) (hw hwt) (hi hbt) (hw (ensureSort_inv hes))
@@ -230,6 +245,10 @@ theorem inferBodyIO_bridge (hw : WhnfBridge env r.whnf)
     rw [inferBodyIO_leaf_eq (r := r) (.inr (.inr (.inr ⟨_, rfl⟩)))] at h
     obtain ⟨hg, rfl⟩ := inferBody_strLit_inv h
     exact .strLit hg
+  | .lit (.byteArrayVal b), h =>
+    rw [inferBodyIO_leaf_eq (r := r) (.inr (.inr (.inr ⟨_, rfl⟩)))] at h
+    obtain ⟨hg, rfl⟩ := inferBody_byteLit_inv h
+    exact .byteLit hg
   | .forallE ty body, h =>
     obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, rfl⟩ := inferBodyIO_forall_inv h
     exact .forallE (hio hty) (hw hwt) (hio hbt) (hw (ensureSort_inv (r := r.ioView) hes))

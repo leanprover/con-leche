@@ -60,6 +60,7 @@ theorem Red.rigid : ∀ {d : Nat} {e e' : Expr}, Red env d e e' → IsRigid e �
     rw [this] at h; exact nomatch h
   | _, _, _, .natLit _, hr => hr.elim
   | _, _, _, .strLit _, hr => hr.elim
+  | _, _, _, .byteLit _, hr => hr.elim
   | _, _, _, .natSucc .., hr => hr.elim
   | _, _, _, .natOp .., hr => hr.elim
   | _, _, _, .proj .., hr => hr.elim

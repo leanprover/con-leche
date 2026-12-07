@@ -411,7 +411,7 @@ theorem RenEnv.constsResolve {env env' : Env} (h : RenEnv env env') :
     ∀ e : Expr, e.constsResolve env' = e.constsResolve env := by
   intro e
   induction e with
-  | lit l => cases l <;> simp [Expr.constsResolve, h.isSome]
+  | lit l => cases l <;> simp [Expr.constsResolve, h.isSome, byteLitStored, natLitStored]
   | bvar _ => rfl
   | sort _ => rfl
   | const n _ => simp [Expr.constsResolve, h.isSome]
@@ -515,6 +515,34 @@ theorem charOfNatTyOk_len {o : Option ConstantInfo} (h : charOfNatTyOk o = true)
   match o, h with
   | some c, h =>
     simp only [charOfNatTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
+    exact ⟨_, rfl, by simp [h.1]⟩
+
+theorem byteArrayTyOk_len {o : Option ConstantInfo} (h : byteArrayTyOk o = true) :
+    ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 0 := by
+  match o, h with
+  | some c, h =>
+    simp only [byteArrayTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
+    exact ⟨_, rfl, by simp [h.1]⟩
+
+theorem byteArrayMkTyOk_len {o : Option ConstantInfo} (h : byteArrayMkTyOk o = true) :
+    ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 0 := by
+  match o, h with
+  | some c, h =>
+    simp only [byteArrayMkTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
+    exact ⟨_, rfl, by simp [h.1]⟩
+
+theorem uint8TyOk_len {o : Option ConstantInfo} (h : uint8TyOk o = true) :
+    ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 0 := by
+  match o, h with
+  | some c, h =>
+    simp only [uint8TyOk, Bool.and_eq_true, List.isEmpty_iff] at h
+    exact ⟨_, rfl, by simp [h.1]⟩
+
+theorem uint8OfNatTyOk_len {o : Option ConstantInfo} (h : uint8OfNatTyOk o = true) :
+    ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 0 := by
+  match o, h with
+  | some c, h =>
+    simp only [uint8OfNatTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
     exact ⟨_, rfl, by simp [h.1]⟩
 
 theorem listNilTyOk_len {o : Option ConstantInfo} (h : listNilTyOk o = true) :

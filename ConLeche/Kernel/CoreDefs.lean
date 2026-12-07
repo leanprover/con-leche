@@ -203,6 +203,25 @@ def natLitSupported (env : Env) : Bool :=
 def natLitStored (env : Env) : Bool :=
   (env.find? natName).isSome && (env.find? natZeroName).isSome && (env.find? natSuccName).isSome
 
+/-- Whether a byte array literal's constants are stored (`natLitStored`). -/
+def byteLitStored (env : Env) : Bool :=
+  natLitStored env && (env.find? byteArrayName).isSome &&
+    (env.find? byteArrayMkName).isSome && (env.find? arrayName).isSome &&
+    (env.find? arrayMkName).isSome && (env.find? uint8Name).isSome &&
+    (env.find? uint8OfNatName).isSome && (env.find? listName).isSome &&
+    (env.find? listNilName).isSome && (env.find? listConsName).isSome
+
+/-- `byteLitStored`, as a conjunction of propositions. -/
+theorem byteLitStored_iff {env : Env} :
+    byteLitStored env = true ↔
+      (env.find? natName).isSome ∧ (env.find? natZeroName).isSome ∧
+      (env.find? natSuccName).isSome ∧ (env.find? byteArrayName).isSome ∧
+      (env.find? byteArrayMkName).isSome ∧ (env.find? arrayName).isSome ∧
+      (env.find? arrayMkName).isSome ∧ (env.find? uint8Name).isSome ∧
+      (env.find? uint8OfNatName).isSome ∧ (env.find? listName).isSome ∧
+      (env.find? listNilName).isSome ∧ (env.find? listConsName).isSome := by
+  simp only [byteLitStored, natLitStored, Bool.and_eq_true, and_assoc]
+
 /-- Do all constants referenced in `e` (including inside `fvar` type
 annotations) resolve in `env`?  A `Nat` literal implicitly references
 the `Nat` basis constants (and a `String` literal additionally the
@@ -221,6 +240,10 @@ def Expr.constsResolve (env : Env) : Expr → Bool
       (env.find? stringOfListName).isSome && (env.find? listName).isSome &&
       (env.find? listNilName).isSome && (env.find? listConsName).isSome &&
       (env.find? charName).isSome && (env.find? charOfNatName).isSome
+  | .lit (.byteArrayVal _) =>
+    -- a byte array literal implicitly references the `Nat` trio (its
+    -- byte numerals) and the byte-array-support constants
+    byteLitStored env
   | .const n _ => (env.find? n).isSome
   | .fvar _ ty => ty.constsResolve env
   | .app f a => f.constsResolve env && a.constsResolve env
@@ -376,6 +399,106 @@ def strLitStored (env : Env) : Bool :=
     (env.find? listConsName).isSome && (env.find? charName).isSome &&
     (env.find? charOfNatName).isSome
 
+/-! ## Byte array literals (lean4#16917)
+
+A byte array literal unfolds on demand to
+`ByteArray.mk (Array.mk.{0} UInt8 [UInt8.ofNat (lit b₁), …])` — the
+official kernel's `byte_array_lit_to_constructor`, which (unlike a string
+literal's) is already a constructor form and is not re-reduced.  Its
+names are pinned like the string literal's: a declaration at one of them
+has exactly the expected type (`litShapeOk`). -/
+
+/-- The constructor form of a byte array literal:
+`ByteArray.mk (Array.mk.{0} UInt8 (List.cons.{0} UInt8 (UInt8.ofNat (lit b₁)) (…
+(List.nil.{0} UInt8))))` — the official kernel's `byte_array_lit_to_constructor`. -/
+def byteLitToConstructor (b : ByteArray) : Expr :=
+  .app (.const byteArrayMkName []) <|
+    .app (.app (.const arrayMkName [.zero]) (.const uint8Name [])) <|
+      b.toList.foldr
+        (init := .app (.const listNilName [.zero]) (.const uint8Name []))
+        fun x e =>
+          .app (.app (.app (.const listConsName [.zero]) (.const uint8Name []))
+            (.app (.const uint8OfNatName []) (.lit (.natVal x.toNat)))) e
+
+/-- The stored `ByteArray` declaration has the expected shape (`ByteArray : Type`). -/
+def byteArrayTyOk : Option ConstantInfo → Bool
+  | some ci =>
+    ci.toConstantVal.levelParams.isEmpty &&
+      ci.toConstantVal.type == .sort (.succ .zero)
+  | none => false
+
+/-- The stored `UInt8` declaration has the expected shape (`UInt8 : Type`). -/
+def uint8TyOk : Option ConstantInfo → Bool
+  | some ci =>
+    ci.toConstantVal.levelParams.isEmpty &&
+      ci.toConstantVal.type == .sort (.succ .zero)
+  | none => false
+
+/-- The stored `Array` declaration has the expected shape
+`Array.{p} : Type p → Type p`. -/
+def arrayTyOk : Option ConstantInfo → Bool
+  | some ci =>
+    match ci.toConstantVal.levelParams with
+    | [p] =>
+      (match ci.toConstantVal.type with
+       | .forallE (.sort u1) (.sort u2) =>
+         u1 == .succ (.param p) && u2 == .succ (.param p)
+       | _ => false)
+    | _ => false
+  | none => false
+
+/-- The stored `Array.mk` declaration has the expected shape
+`Array.mk.{p} : ∀ (α : Type p) (toList : List.{p} α), Array.{p} α`. -/
+def arrayMkTyOk : Option ConstantInfo → Bool
+  | some ci =>
+    match ci.toConstantVal.levelParams with
+    | [p] =>
+      (match ci.toConstantVal.type with
+       | .forallE (.sort u1)
+           (.forallE (.app (.const l1 us1) (.bvar 0)) (.app (.const a1 us2) (.bvar 1))) =>
+         u1 == .succ (.param p) && l1 == listName && a1 == arrayName &&
+           us1 == [.param p] && us2 == [.param p]
+       | _ => false)
+    | _ => false
+  | none => false
+
+/-- The stored `ByteArray.mk` declaration has the expected shape
+`ByteArray.mk : Array.{0} UInt8 → ByteArray`. -/
+def byteArrayMkTyOk : Option ConstantInfo → Bool
+  | some ci =>
+    ci.toConstantVal.levelParams.isEmpty &&
+      (match ci.toConstantVal.type with
+       | .forallE (.app (.const a1 us1) (.const u1 [])) (.const b1 []) =>
+         a1 == arrayName && us1 == [.zero] && u1 == uint8Name && b1 == byteArrayName
+       | _ => false)
+  | none => false
+
+/-- The stored `UInt8.ofNat` declaration has the expected shape `UInt8.ofNat : Nat → UInt8`. -/
+def uint8OfNatTyOk : Option ConstantInfo → Bool
+  | some ci =>
+    ci.toConstantVal.levelParams.isEmpty &&
+      (match ci.toConstantVal.type with
+       | .forallE (.const c1 []) (.const c2 []) =>
+         c1 == natName && c2 == uint8Name
+       | _ => false)
+  | none => false
+
+/-- `natLitSupported` plus `ByteArray`, `ByteArray.mk`, `Array`, `Array.mk`, `UInt8`,
+`UInt8.ofNat`, `List`, `List.nil` and `List.cons` stored with exactly the expected level
+parameters and types: the model interprets a byte array literal through the values of these
+constants and reads those shapes off this. -/
+def byteLitSupported (env : Env) : Bool :=
+  natLitSupported env &&
+    byteArrayTyOk (env.find? byteArrayName) &&
+    byteArrayMkTyOk (env.find? byteArrayMkName) &&
+    arrayTyOk (env.find? arrayName) &&
+    arrayMkTyOk (env.find? arrayMkName) &&
+    uint8TyOk (env.find? uint8Name) &&
+    uint8OfNatTyOk (env.find? uint8OfNatName) &&
+    listTyOk (env.find? listName) &&
+    listNilTyOk (env.find? listNilName) &&
+    listConsTyOk (env.find? listConsName)
+
 /-- **The shape a declaration at a literal's name must have**: what a literal's meaning reads off
 it, its level parameters and type.  Checked at the declaration, once; nothing at a literal's use
 compares a stored type.  A declaration check cannot show a kind, so the three `Nat` names are read
@@ -392,6 +515,12 @@ def litShapeOk (c : ConstantInfo) : Bool :=
   else if c.name = listConsName then listConsTyOk (some c)
   else if c.name = charName then charTyOk (some c)
   else if c.name = charOfNatName then charOfNatTyOk (some c)
+  else if c.name = byteArrayName then byteArrayTyOk (some c)
+  else if c.name = byteArrayMkName then byteArrayMkTyOk (some c)
+  else if c.name = arrayName then arrayTyOk (some c)
+  else if c.name = arrayMkName then arrayMkTyOk (some c)
+  else if c.name = uint8Name then uint8TyOk (some c)
+  else if c.name = uint8OfNatName then uint8OfNatTyOk (some c)
   else true
 
 /-! ## Structural-Nat literal acceleration
@@ -507,7 +636,8 @@ three and the `String` guard's seven. -/
 def litGuardNames : List Name :=
   [natName, natZeroName, natSuccName,
    stringName, stringOfListName, listName, listNilName, listConsName,
-   charName, charOfNatName]
+   charName, charOfNatName,
+   byteArrayName, byteArrayMkName, arrayName, arrayMkName, uint8Name, uint8OfNatName]
 
 /-- **A name no block RECURSOR may take**: one a literal guard looks
 up, one of the certified `Nat` operations (whose presence in the store IS their certificate, so a

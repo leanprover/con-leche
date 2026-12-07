@@ -134,10 +134,15 @@ instance : LawfulBEq Level where
   eq_of_beq h := of_decide_eq_true h
   rfl := by simp [BEq.beq, Level.beq]
 
-/-- Literals. -/
+/-- How a byte array prints in a literal's `Repr`: its bytes, as a list. -/
+instance reprByteArrayLit : Repr ByteArray := ⟨fun b _ => repr b.toList⟩
+
+/-- Literals.  `byteArrayVal` is lean4#16917's byte array literal (`b"…"`, the export's
+`byteArrayVal`, lowercase hexadecimal). -/
 inductive Literal where
   | natVal (n : Nat)
   | strVal (s : String)
+  | byteArrayVal (b : ByteArray)
   deriving Repr, Inhabited
 
 /-- The specification of literal equality: the structural decision. -/
@@ -146,7 +151,11 @@ def Literal.decEq : (a b : Literal) → Decidable (a = b)
     if h : n = m then isTrue (by rw [h]) else isFalse (fun e => h (Literal.natVal.inj e))
   | .strVal s, .strVal t =>
     if h : s = t then isTrue (by rw [h]) else isFalse (fun e => h (Literal.strVal.inj e))
-  | .natVal _, .strVal _ | .strVal _, .natVal _ => isFalse (fun e => Literal.noConfusion e)
+  | .byteArrayVal s, .byteArrayVal t =>
+    if h : s = t then isTrue (by rw [h]) else isFalse (fun e => h (Literal.byteArrayVal.inj e))
+  | .natVal _, .strVal _ | .strVal _, .natVal _ | .natVal _, .byteArrayVal _
+  | .byteArrayVal _, .natVal _ | .strVal _, .byteArrayVal _ | .byteArrayVal _, .strVal _ =>
+    isFalse (fun e => Literal.noConfusion e)
 
 /-- Literal equality, pointer first (task #551): the `Literal` object,
 then the number or string object, then the value.  `Nat.decEq` on two
@@ -166,7 +175,13 @@ not a walk over the number's words. -/
       | isFalse h => isFalse (fun e => h (Literal.natVal.inj e))
     | .strVal s, .strVal t =>
       if h : s = t then isTrue (by rw [h]) else isFalse (fun e => h (Literal.strVal.inj e))
-    | .natVal _, .strVal _ | .strVal _, .natVal _ => isFalse (fun e => Literal.noConfusion e)
+    | .byteArrayVal s, .byteArrayVal t =>
+      match ConLeche.ptrDecEq withPtrEq ConLeche.withPtrEq_eq s t (fun _ => ByteArray.decEq s t) with
+      | isTrue h => isTrue (by rw [h])
+      | isFalse h => isFalse (fun e => h (Literal.byteArrayVal.inj e))
+    | .natVal _, .strVal _ | .strVal _, .natVal _ | .natVal _, .byteArrayVal _
+    | .byteArrayVal _, .natVal _ | .strVal _, .byteArrayVal _ | .byteArrayVal _, .strVal _ =>
+      isFalse (fun e => Literal.noConfusion e)
 
 /-- The `Literal` twin of `Name.decEq_eq_decEqPtr`. -/
 @[csimp] theorem Literal.decEq_eq_decEqPtr : @Literal.decEq = @Literal.decEqPtr := by
@@ -202,10 +217,12 @@ def natHash (n : Nat) : UInt64 :=
   if n < natHashWordBound then UInt64.ofNat n else natBigHash n
 
 /-- A literal's hash: `natHash` for numbers, the string's own hash
-(`lean_string_hash`, over all its bytes) for strings. -/
+(`lean_string_hash`, over all its bytes) for strings, the byte array's
+(`lean_byte_array_hash`, over all its bytes) for byte arrays. -/
 def Literal.hash : Literal → UInt64
   | .natVal n => natHash n
   | .strVal s => Hashable.hash s
+  | .byteArrayVal b => Hashable.hash b
 
 instance : Hashable Literal := ⟨Literal.hash⟩
 

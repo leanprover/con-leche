@@ -75,4 +75,9 @@ theorem RulesInputs.strLitSupported {env : Env} {m : EnvModel V env} {φ : Name 
     ConLeche.strLitSupported env = true :=
   ConLeche.strLitSupported_of_stored m.wf hin.nat_kinds h
 
+theorem RulesInputs.byteLitSupported {env : Env} {m : EnvModel V env} {φ : Name → Nat}
+    (hin : RulesInputs m φ) (h : ConLeche.byteLitStored env = true) :
+    ConLeche.byteLitSupported env = true :=
+  ConLeche.byteLitSupported_of_stored m.wf hin.nat_kinds h
+
 end ConLeche.Model.Rules

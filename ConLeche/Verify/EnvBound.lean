@@ -104,6 +104,9 @@ theorem mkFEnv_strLit (env : Env) : (mkFEnv env).strLit = strLitStored env := by
   show strLitStoredBy (mkFEnv env).find? = _
   simp only [strLitStoredBy, natLitStoredBy, strLitStored, natLitStored, mkFEnv_find?]
 
+theorem mkFEnv_byteLit (env : Env) : byteLitStoredBy (mkFEnv env).find? = byteLitStored env := by
+  simp only [byteLitStoredBy, natLitStoredBy, byteLitStored, natLitStored, mkFEnv_find?]
+
 theorem natOpGuardF_eq (env : Env) (c : Name) :
     natOpGuardF (mkFEnv env) c = natOpGuard env c := by
   simp only [natOpGuardF, natOpGuard, mkFEnv_find?, natLitSupportedF_eq]

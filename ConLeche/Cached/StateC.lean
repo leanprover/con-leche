@@ -597,6 +597,7 @@ def constsResolveFP (fe : FEnv) (e : Expr) : Bool :=
       (fe.find? listName).isSome && (fe.find? listNilName).isSome &&
       (fe.find? listConsName).isSome && (fe.find? charName).isSome &&
       (fe.find? charOfNatName).isSome
+  | .lit (.byteArrayVal _) .. => byteLitStoredBy fe.find?
   | .const nm _ .. => (fe.find? nm).isSome
   | .fvar _ ty .. => constsResolveFP fe ty
   | .app f a .. => constsResolveFP fe f && constsResolveFP fe a
@@ -631,6 +632,8 @@ def constsResolveFXP (fe : @& FEnv) (memo : Expr.MemoB0 (constsResolveFP fe))
       (fe.find? listName).isSome && (fe.find? listNilName).isSome &&
       (fe.find? listConsName).isSome && (fe.find? charName).isSome &&
       (fe.find? charOfNatName).isSome, by rw [constsResolveFP]⟩, memo)
+  | .lit (.byteArrayVal _) .. =>
+    Squash.mk (⟨byteLitStoredBy fe.find?, by rw [constsResolveFP]⟩, memo)
   | .const nm _ .. => Squash.mk (⟨(fe.find? nm).isSome, by rw [constsResolveFP]⟩, memo)
   | .fvar _ ty .. =>
     enterCRF fe ty memo (fun _ => constsResolveFXP fe memo ty) |>.lift fun (⟨rt, ht⟩, memo) =>

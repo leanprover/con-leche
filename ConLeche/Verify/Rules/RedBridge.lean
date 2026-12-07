@@ -116,9 +116,10 @@ theorem litMajorToCtor_bridge (hw : WhnfBridge env r.whnf)
     {d : Nat} {e e₁ : Expr}
     (h : litMajorToCtor r env d e = .ok e₁) :
     Red env d e e₁ := by
-  rcases litMajorToCtor_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
+  rcases litMajorToCtor_inv h with rfl | ⟨s, rfl, hsup, hwh⟩ | ⟨b, rfl, hsup, rfl⟩
   · exact .litToCtorIfNat e
   · exact .strLitWhnf hsup (hw hwh)
+  · exact .byteLit hsup
 
 /-- `projLitToCtor` ⇒ `Red.refl` or `Red.strLitWhnf`
 (`projLitToCtor_inv`). -/
@@ -126,9 +127,10 @@ theorem projLitToCtor_bridge (hw : WhnfBridge env r.whnf)
     {d : Nat} {e e₁ : Expr}
     (h : projLitToCtor r env d e = .ok e₁) :
     Red env d e e₁ := by
-  rcases projLitToCtor_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
+  rcases projLitToCtor_inv h with rfl | ⟨s, rfl, hsup, hwh⟩ | ⟨b, rfl, hsup, rfl⟩
   · exact .refl
   · exact .strLitWhnf hsup (hw hwh)
+  · exact .byteLit hsup
 
 /-- `majorToCtor` ⇒ `Red.refl` or one of the three rescues
 (`majorToCtor_inv`; the K and `And` rescues' proof-irrelevance

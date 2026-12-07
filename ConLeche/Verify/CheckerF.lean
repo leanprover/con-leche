@@ -38,6 +38,9 @@ theorem constsResolveF_eq (env : Env) :
     simp only [Expr.constsResolveF, Expr.constsResolve, mkFEnv_find?]
   | .lit (.strVal _) => by
     simp only [Expr.constsResolveF, Expr.constsResolve, mkFEnv_find?]
+  | .lit (.byteArrayVal _) => by
+    simp only [Expr.constsResolveF, Expr.constsResolve, mkFEnv_find?, byteLitStoredBy,
+      byteLitStored, natLitStoredBy, natLitStored]
   | .const n _ => by
     simp only [Expr.constsResolveF, Expr.constsResolve, mkFEnv_find?]
   | .fvar _ ty => by

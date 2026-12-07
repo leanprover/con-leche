@@ -375,13 +375,13 @@ theorem majorToCtorI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem litMajorToCtorI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     litMajorToCtorI mode fe₁ eager lv = litMajorToCtorI mode fe₂ eager lv := by
   funext depth e; rw [litMajorToCtorI.eq_def, litMajorToCtorI.eq_def]
-  simp only [FEnv.strLit_congr hfe, litToCtorIfNatI_congr hfe, h]
+  simp only [FEnv.strLit_congr hfe, litToCtorIfNatI_congr hfe, h, hfe]
 
 /-- `projLitToCtorI` reads `fe` only through `find?`. -/
 theorem projLitToCtorI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     projLitToCtorI mode fe₁ eager lv = projLitToCtorI mode fe₂ eager lv := by
   funext depth e; rw [projLitToCtorI.eq_def, projLitToCtorI.eq_def]
-  simp only [FEnv.strLit_congr hfe, h]
+  simp only [FEnv.strLit_congr hfe, h, hfe]
 
 /-- `prepareMajorI` reads `fe` only through `find?` and `findTable?`. -/
 theorem prepareMajorI_congr (hfe : fe₁.find? = fe₂.find?)

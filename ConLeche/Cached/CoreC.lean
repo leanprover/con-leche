@@ -952,6 +952,9 @@ def litMajorToCtorI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
       let x ← pure (strLitToConstructor s)
       whnfI eager lv depth x
     else pure e
+  | .lit (.byteArrayVal b) =>
+    if byteLitStoredBy fe.find? then pure (byteLitToConstructor b)
+    else pure e
   | _ => litToCtorIfNatI fe e
 termination_by (lv, 24, 0, 0)
 
@@ -963,6 +966,9 @@ def projLitToCtorI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
     if fe.strLit then do
       let x ← pure (strLitToConstructor s)
       whnfI eager lv depth x
+    else pure e
+  | .lit (.byteArrayVal b) =>
+    if byteLitStoredBy fe.find? then pure (byteLitToConstructor b)
     else pure e
   | _ => pure e
 termination_by (lv, 25, 0, 0)
@@ -1623,6 +1629,12 @@ def inferBodyI (eager : Bool) (lv : Nat) (io : Bool) : Nat → Expr → CheckCM 
         pure (Expr.const si [])
       else throw (.notImplemented
         "string literals before the String support declarations")
+    | .lit (.byteArrayVal _) => do
+      if byteLitStoredBy fe.find? then do
+        let bi ← pure byteArrayName
+        pure (Expr.const bi [])
+      else throw (.notImplemented
+        "byte array literals before the ByteArray support declarations")
     | .forallE ty body => do
       -- Binder-telescope loop (task #72 discipline; the codomain sort
       -- is inferred).

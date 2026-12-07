@@ -119,6 +119,7 @@ theorem exprOfF_mono {ε ε' : Type} {nm : Nat → Except ε Name} {lv : Nat →
   | bvar k => exact pure_mono h
   | natVal n => exact pure_mono h
   | strVal s => exact pure_mono h
+  | byteArrayVal b => exact pure_mono h
   | sort u =>
     simp only [exprOfF] at h ⊢
     exact bind_mono (fun w hw => hl _ _ hw) (fun _ _ hx => pure_mono hx) h

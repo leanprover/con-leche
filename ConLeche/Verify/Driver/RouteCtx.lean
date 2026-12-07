@@ -48,8 +48,11 @@ theorem readNames_stored_of_resolve {E : Env} :
     ∀ {e : Expr}, e.constsResolve E = true → ∀ c ∈ e.readNames, (E.find? c).isSome = true := by
   intro e
   induction e with
-  | lit l => cases l <;> intro h c hc <;> simp_all [Expr.readNames, ConLeche.Expr.constsResolve] <;>
-      rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all
+  | lit l => cases l <;> intro h c hc <;>
+      simp_all [Expr.readNames, ConLeche.Expr.constsResolve, ConLeche.byteLitStored,
+        ConLeche.natLitStored] <;>
+      rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp_all
   | _ => intro h c hc; simp_all [Expr.readNames, ConLeche.Expr.constsResolve] <;> grind
 
 /-- **A block installs no statement kind.** -/

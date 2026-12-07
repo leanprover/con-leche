@@ -6,6 +6,7 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.InstLevels
 public import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.StrLitExpr
+public import ConLeche.Verify.ByteLitExpr
 import ConLeche.Verify.InstList
 public import ConLeche.Verify.InstSpine
 
@@ -2400,15 +2401,28 @@ and the result is the reduced constructor form. -/
 theorem litMajorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
     (h : litMajorToCtor r env d e = .ok e₁) :
     e₁ = litToCtorIfNat env e ∨
-    ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
-      r.whnf d (strLitToConstructor s) = .ok e₁ := by
+    (∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
+      r.whnf d (strLitToConstructor s) = .ok e₁) ∨
+    ∃ b, e = .lit (.byteArrayVal b) ∧ byteLitStored env = true ∧
+      e₁ = byteLitToConstructor b := by
   match e with
   | .lit (.strVal s) =>
     dsimp only [litMajorToCtor] at h
     revert h
     split
     · intro h
-      exact Or.inr ⟨s, rfl, by assumption, h⟩
+      exact Or.inr (Or.inl ⟨s, rfl, by assumption, h⟩)
+    · intro h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      exact Or.inl rfl
+  | .lit (.byteArrayVal b) =>
+    dsimp only [litMajorToCtor] at h
+    revert h
+    split
+    · intro h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      exact Or.inr (Or.inr ⟨b, rfl, by assumption, h.symm⟩)
     · intro h
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
@@ -2429,15 +2443,28 @@ result is the reduced constructor form. -/
 theorem projLitToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
     (h : projLitToCtor r env d e = .ok e₁) :
     e₁ = e ∨
-    ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
-      r.whnf d (strLitToConstructor s) = .ok e₁ := by
+    (∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
+      r.whnf d (strLitToConstructor s) = .ok e₁) ∨
+    ∃ b, e = .lit (.byteArrayVal b) ∧ byteLitStored env = true ∧
+      e₁ = byteLitToConstructor b := by
   match e with
   | .lit (.strVal s) =>
     dsimp only [projLitToCtor] at h
     revert h
     split
     · intro h
-      exact Or.inr ⟨s, rfl, by assumption, h⟩
+      exact Or.inr (Or.inl ⟨s, rfl, by assumption, h⟩)
+    · intro h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      exact Or.inl rfl
+  | .lit (.byteArrayVal b) =>
+    dsimp only [projLitToCtor] at h
+    revert h
+    split
+    · intro h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      exact Or.inr (Or.inr ⟨b, rfl, by assumption, h.symm⟩)
     · intro h
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
@@ -2460,13 +2487,15 @@ theorem reduceProjCore_pres {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i :
     (hargs : ∀ {x : Expr}, P x → ∀ y ∈ x.getAppArgs, P y)
     (hW : ∀ {x y : Expr}, r.whnf d x = .ok y → P x → P y)
     (hstr : ∀ s, strLitStored env = true → P (strLitToConstructor s))
+    (hbytes : ∀ b, byteLitStored env = true → P (byteLitToConstructor b))
     (h : reduceProjCore mode r env d sn i c = .ok (some m)) (hc : P c) :
     P m := by
   obtain ⟨e₃, us, entry, hlit, -, -, hi, hlen, -, rfl, -⟩ := reduceProjCore_inv h
   have h3 : P e₃ := by
-    rcases projLitToCtor_inv hlit with rfl | ⟨s, -, hs, hred⟩
+    rcases projLitToCtor_inv hlit with rfl | ⟨s, -, hs, hred⟩ | ⟨b, -, hb, rfl⟩
     · exact hc
     · exact hW hred (hstr s hs)
+    · exact hbytes b hb
   exact hargs h3 _ (getD_mem (by omega))
 /-- The literal-major conversion preserves well-scopedness. -/
 theorem litToCtorIfNat_WScoped {env : Env} {d : Nat} {e : Expr}
@@ -2477,7 +2506,7 @@ theorem litToCtorIfNat_WScoped {env : Env} {d : Nat} {e : Expr}
     split
     · exact natLitToConstructor_WScoped n
     · exact hw
-  | .lit (.strVal _) => exact hw
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => exact hw
   | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
     exact hw
@@ -2751,9 +2780,10 @@ theorem prepareMajor_WScoped {r : CoreFns} {env : Env}
   prepareMajor_ind h (WScoped d)
     (fun hw' hwe => hW hw' hwe)
     (fun hl hwe => by
-      rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
+      rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩ | ⟨b, -, -, rfl⟩
       · exact litToCtorIfNat_WScoped hwe
-      · exact hW hred (strLitToConstructor_WScoped s d))
+      · exact hW hred (strLitToConstructor_WScoped s d)
+      · exact byteLitToConstructor_WScoped b d)
     (fun hs hwe => by
       rcases majorToCtor_inv hs with rfl | ⟨hwsc, -, -, -⟩
       · exact hwe

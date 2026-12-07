@@ -111,6 +111,13 @@ structure AgreeOff (env : Env) (names : List Name) (M M' : Name → List Nat →
       M ConLeche.listConsName = M' ConLeche.listConsName ∧
       M ConLeche.charName = M' ConLeche.charName ∧
       M ConLeche.charOfNatName = M' ConLeche.charOfNatName
+  bytes : ConLeche.byteLitStored env = true →
+    M ConLeche.byteArrayMkName = M' ConLeche.byteArrayMkName ∧
+      M ConLeche.arrayMkName = M' ConLeche.arrayMkName ∧
+      M ConLeche.uint8Name = M' ConLeche.uint8Name ∧
+      M ConLeche.uint8OfNatName = M' ConLeche.uint8OfNatName ∧
+      M ConLeche.listNilName = M' ConLeche.listNilName ∧
+      M ConLeche.listConsName = M' ConLeche.listConsName
 
 omit [SetTheory V] in
 theorem AgreeOff.symm {env : Env} {names : List Name} {M M' : Name → List Nat → V}
@@ -120,6 +127,9 @@ theorem AgreeOff.symm {env : Env} {names : List Name} {M M' : Name → List Nat 
   str hs := by
     obtain ⟨h1, h2, h3, h4, h5⟩ := h.str hs
     exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
+  bytes hs := by
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h.bytes hs
+    exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm, h6.symm⟩
 
 omit [SetTheory V] in
 theorem AgreeOff.trans {env : Env} {names : List Name} {M M' M'' : Name → List Nat → V}
@@ -131,6 +141,10 @@ theorem AgreeOff.trans {env : Env} {names : List Name} {M M' M'' : Name → List
     obtain ⟨h1, h2, h3, h4, h5⟩ := h.str hs
     obtain ⟨h1', h2', h3', h4', h5'⟩ := h'.str hs
     exact ⟨h1.trans h1', h2.trans h2', h3.trans h3', h4.trans h4', h5.trans h5'⟩
+  bytes hs := by
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h.bytes hs
+    obtain ⟨h1', h2', h3', h4', h5', h6'⟩ := h'.bytes hs
+    exact ⟨h1.trans h1', h2.trans h2', h3.trans h3', h4.trans h4', h5.trans h5', h6.trans h6'⟩
 
 omit [SetTheory V] in
 /-- Agreement on all of `env` is agreement off any names. -/
@@ -143,6 +157,9 @@ theorem AgreeOn.agreeOff {env : Env} {names : List Name} {M M' : Name → List N
   str hs := by
     simp only [ConLeche.strLitStored, Bool.and_eq_true] at hs
     exact ⟨h _ hs.1.1.1.1.1.2, h _ hs.1.1.1.2, h _ hs.1.1.2, h _ hs.1.2, h _ hs.2⟩
+  bytes hs := by
+    obtain ⟨-, -, -, -, h5, -, h7, h8, h9, -, h11, h12⟩ := ConLeche.byteLitStored_iff.mp hs
+    exact ⟨h _ h5, h _ h7, h _ h8, h _ h9, h _ h11, h _ h12⟩
 
 /-- **Reading alike off the members**: a term resolving in `env` and naming no member reads
 alike in two models agreeing off the members (`eval` reads no annotation and no projection's
@@ -179,6 +196,14 @@ theorem eval_congr_off {env : Env} {names : List Name} {M M' : Name → List Nat
         exact hst.1.1.1.1.1.1.1
       obtain ⟨h1, h2, h3, h4, h5⟩ := hM.str hst
       simp only [eval_strLit, strLitVal, hnat hns, h1, h2, h3, h4, h5]
+    | byteArrayVal b =>
+      have hbt : ConLeche.byteLitStored env = true := by
+        simpa [ConLeche.Expr.constsResolve] using h
+      have hns : ConLeche.natLitStored env = true := by
+        simp only [ConLeche.byteLitStored, Bool.and_eq_true] at hbt
+        exact hbt.1.1.1.1.1.1.1.1.1
+      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hM.bytes hbt
+      simp only [eval_byteLit, ConLeche.byteLitVal, hnat hns, h1, h2, h3, h4, h5, h6]
   | app f a ihf iha =>
     intro ρ h ho
     simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h

@@ -27,6 +27,8 @@ def litNeeds : Literal → List Name
   | .natVal _ => [natName, natZeroName, natSuccName]
   | .strVal _ => [natName, natZeroName, natSuccName, stringName, stringOfListName, listName,
       listNilName, listConsName, charName, charOfNatName]
+  | .byteArrayVal _ => [natName, natZeroName, natSuccName, byteArrayName, byteArrayMkName,
+      arrayName, arrayMkName, uint8Name, uint8OfNatName, listName, listNilName, listConsName]
 
 /-- **The names `Expr.constsResolve` asks stored**: the specification of `needsGo`. -/
 def _root_.ConLeche.Expr.needs : Expr → List Name

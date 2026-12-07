@@ -49,8 +49,8 @@ level) and `ρ` a set to every de Bruijn index (`BVarIdx`).  It is a total funct
 * a `let` denotes its body at its value;
 * a projection `.proj T i e` denotes field `i + 1` of the pair chain `e` denotes (a structure
   value is a right-nested chain whose first component is the constructor's tag);
-* a literal denotes what its constructor form (`natLitToConstructor`, `strLitToConstructor`)
-  denotes.
+* a literal denotes what its constructor form (`natLitToConstructor`, `strLitToConstructor`,
+  `byteLitToConstructor`) denotes.
 
 A free variable `fvar l` denotes `σ l`; the clauses read the stored terms, which have none, at
 `σ₀` (every free variable `∅`).  Some terms denote junk: a projection out of something
@@ -126,6 +126,17 @@ noncomputable def strLitVal (model : Name → List Nat → V) (s : String) : V :
         app (app (app (model listConsName [0]) (model charName []))
           (app (model charOfNatName []) (natLitVal model c.toNat))) acc
 
+/-- What a byte array literal denotes (lean4#16917): `ByteArray.mk` of `Array.mk UInt8` of its
+bytes' list, each byte `UInt8.ofNat` of its value (`byteLitToConstructor`). -/
+noncomputable def byteLitVal (model : Name → List Nat → V) (b : ByteArray) : V :=
+  app (model byteArrayMkName []) <|
+    app (app (model arrayMkName [0]) (model uint8Name [])) <|
+      b.toList.foldr
+        (init := app (model listNilName [0]) (model uint8Name []))
+        fun x acc =>
+          app (app (app (model listConsName [0]) (model uint8Name []))
+            (app (model uint8OfNatName []) (natLitVal model x.toNat))) acc
+
 /-- **The set a term denotes**: see the module docstring. -/
 noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
     (BVarIdx → V) → Expr → V
@@ -141,6 +152,7 @@ noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam �
   | ρ, .letE _ v body => Expr.eval model φ σ (push (Expr.eval model φ σ ρ v) ρ) body
   | _, .lit (.natVal n) => natLitVal model n
   | _, .lit (.strVal s) => strLitVal model s
+  | _, .lit (.byteArrayVal b) => byteLitVal model b
   | ρ, .proj _ i e => field (i + 1) (Expr.eval model φ σ ρ e)
 
 /-- The variable environment a closed term is read at (it reads none of it). -/

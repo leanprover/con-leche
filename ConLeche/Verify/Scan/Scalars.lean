@@ -1471,6 +1471,32 @@ theorem scanQuotedNat_agrees (b : ByteArray) (v : USize) :
     simp only [hb34, ↓reduceIte, Option.bind_none]
     trivial
 
+/-! ## Byte array literals -/
+
+theorem byteArrayVal_ofStr : ∀ j : Json, (∀ s, j ≠ .str s) → Json.byteArrayVal? j = none := by
+  intro j hj; cases j <;> first | rfl | exact absurd rfl (hj _)
+
+theorem scanQuotedHex_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanQuotedHex b v) (valueSpec Json.byteArrayVal? (lineRest b v)) := by
+  rw [valueSpec_ofStr Json.byteArrayVal? byteArrayVal_ofStr]
+  have hS := scanString_agrees b v
+  unfold scanQuotedHex
+  revert hS
+  cases scanString b v with
+  | err e => intro hS; rw [hS.err_none]; trivial
+  | ok s e =>
+    intro hS
+    cases hsp : strSpec (lineRest b v) with
+    | none => rw [hsp] at hS; exact absurd hS id
+    | some p =>
+      obtain ⟨y, r⟩ := p
+      rw [hsp] at hS
+      obtain ⟨rfl, hr, rfl⟩ := hS
+      simp only [Option.bind_some, Json.byteArrayVal?]
+      cases hexValue? s with
+      | none => trivial
+      | some n => exact ⟨rfl, hr, rfl⟩
+
 /-! ## Binder infos -/
 
 theorem strBody_plain (r : List UInt8) :

@@ -268,6 +268,7 @@ narrower ones in declaration order — the compiler's layout). -/
 /-! ## The runtime's own object kinds -/
 
 def tagArray : Nat := 246
+def tagScalarArray : Nat := 248
 def tagString : Nat := 249
 def tagMPZ : Nat := 250
 
@@ -324,6 +325,21 @@ def Region.strAt (r : @& Region) (c : Nat) : Option String :=
       String.fromUTF8? (r.bytes.extract (c + 32) (c + 32 + sz - 1))
     else none
   else none
+
+/-- **A byte array object** at location `c` (`lean_sarray_object` of one-byte elements: the
+header, whose `m_other` byte is the element size 1, `m_size`, `m_capacity`, the bytes). -/
+def Region.bytesAt (r : @& Region) (c : Nat) : Option ByteArray :=
+  if r.tag c == tagScalarArray && r.nobjs c == 1 then
+    let sz := (rdU64 r.bytes (c + 8)).toNat
+    if c + 24 + sz ≤ r.fileEnd c then some (r.bytes.extract (c + 24) (c + 24 + sz))
+    else none
+  else none
+
+/-- **A `ByteArray` the object at `g` holds.** -/
+@[inline] def Region.bytesP (r : @& Region) (g : Nat) (v : UInt64) : Option ByteArray :=
+  match r.down g v with
+  | some c => r.bytesAt c
+  | none => none
 
 /-- **A `String` the object at `g` holds.** -/
 @[inline] def Region.strP (r : @& Region) (g : Nat) (v : UInt64) : Option String :=

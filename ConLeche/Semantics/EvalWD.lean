@@ -20,7 +20,8 @@ with the clauses of the `Term` invariant it replaces (`Semantics/WellDenoted.lea
 * a projection `.proj T i e`: the subject is well-denoted, and the pair chain is a Σ-member at
   every one of the `i + 2` steps the field reading `field (i + 1)` takes (`FieldOk`) — exactly
   the `fst ∘ snd^(i+1)` clauses the `Term` reading `projNV (i + 1)` had;
-* a literal: its constructor form's application clauses, on values (`NatLitOk`, `StrLitOk`);
+* a literal: its constructor form's application clauses, on values (`NatLitOk`, `StrLitOk`,
+  `ByteLitOk`);
 * variables (bound and free), sorts and constants: nothing.
 
 The context discipline is `FvarsOk M φ σ e`: every free-variable leaf `(l, ty)` of `e` — its
@@ -37,7 +38,7 @@ tier's, restated here model-free.
 namespace ConLeche.Sem
 
 open SetTheory ConLeche.SetModel
-open ConLeche (Expr Name Level LevelParam BVarIdx push field natLitVal strLitVal Env ρ₀)
+open ConLeche (Expr Name Level LevelParam BVarIdx push field natLitVal strLitVal byteLitVal Env ρ₀)
 
 universe w
 
@@ -90,6 +91,43 @@ def CharListOk (M : Name → List Nat → V) : List Char → Prop
 def StrLitOk (M : Name → List Nat → V) (s : String) : Prop :=
   CharListOk M s.toList ∧ AppliesTo (M ConLeche.stringOfListName []) (charListVal M s.toList)
 
+/-- The byte list of a byte array literal, as a value. -/
+noncomputable def byteListVal (M : Name → List Nat → V) (xs : List UInt8) : V :=
+  xs.foldr (init := app (M ConLeche.listNilName [0]) (M ConLeche.uint8Name []))
+    fun x acc =>
+      app (app (app (M ConLeche.listConsName [0]) (M ConLeche.uint8Name []))
+        (app (M ConLeche.uint8OfNatName []) (natLitVal M x.toNat))) acc
+
+theorem byteListVal_cons (M : Name → List Nat → V) (x : UInt8) (xs : List UInt8) :
+    byteListVal M (x :: xs) =
+      app (app (app (M ConLeche.listConsName [0]) (M ConLeche.uint8Name []))
+        (app (M ConLeche.uint8OfNatName []) (natLitVal M x.toNat))) (byteListVal M xs) := rfl
+
+theorem byteLitVal_eq (M : Name → List Nat → V) (b : ByteArray) :
+    byteLitVal M b = app (M ConLeche.byteArrayMkName [])
+      (app (app (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name [])) (byteListVal M b.toList)) :=
+  rfl
+
+/-- The byte list's application clauses. -/
+def ByteListOk (M : Name → List Nat → V) : List UInt8 → Prop
+  | [] => AppliesTo (M ConLeche.listNilName [0]) (M ConLeche.uint8Name [])
+  | x :: xs =>
+    (AppliesTo (M ConLeche.listConsName [0]) (M ConLeche.uint8Name []) ∧
+      (NatLitOk M x.toNat ∧ AppliesTo (M ConLeche.uint8OfNatName []) (natLitVal M x.toNat)) ∧
+      AppliesTo (app (M ConLeche.listConsName [0]) (M ConLeche.uint8Name []))
+        (app (M ConLeche.uint8OfNatName []) (natLitVal M x.toNat))) ∧
+    ByteListOk M xs ∧
+    AppliesTo (app (app (M ConLeche.listConsName [0]) (M ConLeche.uint8Name []))
+        (app (M ConLeche.uint8OfNatName []) (natLitVal M x.toNat))) (byteListVal M xs)
+
+/-- A byte array literal's constructor form is well-formed. -/
+def ByteLitOk (M : Name → List Nat → V) (b : ByteArray) : Prop :=
+  (AppliesTo (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name []) ∧ ByteListOk M b.toList ∧
+    AppliesTo (app (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name []))
+      (byteListVal M b.toList)) ∧
+  AppliesTo (M ConLeche.byteArrayMkName [])
+    (app (app (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name [])) (byteListVal M b.toList))
+
 /-! ## The invariant -/
 
 /-- **The semantic invariant on checker terms** (see the module docstring). -/
@@ -108,6 +146,7 @@ def WellDenoted (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Na
   | ρ, .proj _ i e => WellDenoted M φ σ ρ e ∧ FieldOk (i + 1) (eval M φ σ ρ e)
   | _, .lit (.natVal n) => NatLitOk M n
   | _, .lit (.strVal s) => StrLitOk M s
+  | _, .lit (.byteArrayVal b) => ByteLitOk M b
   | _, .bvar _ => True
   | _, .fvar _ _ => True
   | _, .sort _ => True
@@ -153,6 +192,8 @@ theorem WD_proj (s : Name) (i : Nat) (e : Expr) :
   rw [WellDenoted]
 @[simp] theorem WD_strLit (s : String) :
     WellDenoted M φ σ ρ (.lit (.strVal s)) = StrLitOk M s := by rw [WellDenoted]
+@[simp] theorem WD_byteLit (b : ByteArray) :
+    WellDenoted M φ σ ρ (.lit (.byteArrayVal b)) = ByteLitOk M b := by rw [WellDenoted]
 
 /-- A literal's constructor form is well-denoted exactly when the literal is. -/
 theorem WD_natLitToConstructor (n : Nat) :
@@ -189,6 +230,33 @@ theorem WD_strLitToConstructor (s : String) :
   simp only [ConLeche.strLitToConstructor, WD_app, WD_const, true_and, (hl _).1, eval_const,
     (hl _).2, WD_strLit, StrLitOk]
   rfl
+
+theorem WD_byteLitToConstructor (b : ByteArray) :
+    WellDenoted M φ σ ρ (ConLeche.byteLitToConstructor b) ↔
+      WellDenoted M φ σ ρ (.lit (.byteArrayVal b)) := by
+  have hl : ∀ xs : List UInt8,
+      (WellDenoted M φ σ ρ (xs.foldr
+          (init := .app (.const ConLeche.listNilName [.zero]) (.const ConLeche.uint8Name []))
+          fun x e => .app (.app (.app (.const ConLeche.listConsName [.zero])
+            (.const ConLeche.uint8Name []))
+            (.app (.const ConLeche.uint8OfNatName []) (.lit (.natVal x.toNat)))) e) ↔
+        ByteListOk M xs) ∧
+      eval M φ σ ρ (xs.foldr
+          (init := .app (.const ConLeche.listNilName [.zero]) (.const ConLeche.uint8Name []))
+          fun x e => .app (.app (.app (.const ConLeche.listConsName [.zero])
+            (.const ConLeche.uint8Name []))
+            (.app (.const ConLeche.uint8OfNatName []) (.lit (.natVal x.toNat)))) e)
+        = byteListVal M xs := by
+    intro xs
+    induction xs with
+    | nil => simp [WD_app, ByteListOk, byteListVal, Level.eval]
+    | cons x xs ih =>
+      simp only [List.foldr_cons, WD_app, WD_const, true_and, WD_natLit, eval_app, eval_const,
+        eval_natLit, ih.1, ih.2]
+      refine ⟨?_, rfl⟩
+      simp only [ByteListOk, List.map_cons, List.map_nil, Level.eval]
+  simp only [ConLeche.byteLitToConstructor, WD_app, WD_const, true_and, (hl _).1, eval_const,
+    eval_app, (hl _).2, WD_byteLit, ByteLitOk, List.map_cons, List.map_nil, Level.eval]
 
 end Clauses
 
@@ -490,6 +558,20 @@ theorem WD_congr_M {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn en
             (hn c.toNat).1, (hn c.toNat).2, ih.1, ih.2]
           simp
       simp only [WD_strLit, StrLitOk, (hcl _).1, (hcl _).2, hM _ h.1.1.1.1.1.2]
+    | byteArrayVal b =>
+      obtain ⟨-, hZ, hS, -, hBM, -, hAM, hU, hUO, -, hLN, hLC⟩ :=
+        ConLeche.byteLitStored_iff.mp (by simpa [ConLeche.Expr.constsResolve] using h)
+      have hn := natLitOk_congr hM hZ hS
+      have hbl : ∀ xs : List UInt8, (ByteListOk M xs ↔ ByteListOk M' xs) ∧
+          byteListVal M xs = byteListVal M' xs := by
+        intro xs
+        induction xs with
+        | nil => simp [ByteListOk, byteListVal, hM _ hU, hM _ hLN]
+        | cons x xs ih =>
+          simp only [ByteListOk, byteListVal_cons, hM _ hLC, hM _ hU, hM _ hUO,
+            (hn x.toNat).1, (hn x.toNat).2, ih.1, ih.2]
+          simp
+      simp only [WD_byteLit, ByteLitOk, (hbl _).1, (hbl _).2, hM _ hBM, hM _ hAM, hM _ hU]
   | app f a ihf iha =>
     intro ρ h; simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
     rw [WD_app, WD_app, ihf ρ h.1, iha ρ h.2, eval_congr_M hM ρ h.1, eval_congr_M hM ρ h.2]

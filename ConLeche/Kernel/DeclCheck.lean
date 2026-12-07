@@ -40,6 +40,7 @@ def Expr.constsResolveF (fe : FEnv) : Expr → Bool
       (fe.find? stringOfListName).isSome && (fe.find? listName).isSome &&
       (fe.find? listNilName).isSome && (fe.find? listConsName).isSome &&
       (fe.find? charName).isSome && (fe.find? charOfNatName).isSome
+  | .lit (.byteArrayVal _) => byteLitStoredBy fe.find?
   | .const n _ => (fe.find? n).isSome
   | .fvar _ ty => ty.constsResolveF fe
   | .app f a => f.constsResolveF fe && a.constsResolveF fe

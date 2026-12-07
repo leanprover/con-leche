@@ -158,6 +158,11 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
   | strLit {d : Nat} {s : String} :
       strLitStored env = true →
       Red env d (.lit (.strVal s)) (strLitToConstructor s)
+  /-- A byte array literal expands to its constructor form (lean4#16917; `litMajorToCtor`,
+  `projLitToCtor`, `Kernel/Core.lean`). -/
+  | byteLit {d : Nat} {b : ByteArray} :
+      byteLitStored env = true →
+      Red env d (.lit (.byteArrayVal b)) (byteLitToConstructor b)
   /-- **`Nat.succ` packing** (`reduceNat`, `Kernel/Core.lean`): the
   argument reduces to a literal reading. -/
   | natSucc {d : Nat} {a w : Expr} {n : Nat} :
@@ -643,6 +648,10 @@ inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
   | strLit {g : Grade} {d : Nat} {s : String} :
       strLitStored env = true →
       Infer env g d (.lit (.strVal s)) (.const stringName [])
+  /-- `Kernel/Core.lean`: a byte array literal is a `ByteArray` (lean4#16917). -/
+  | byteLit {g : Grade} {d : Nat} {b : ByteArray} :
+      byteLitStored env = true →
+      Infer env g d (.lit (.byteArrayVal b)) (.const byteArrayName [])
   /-- **∀-formation** (`Kernel/Core.lean`): the domain's type reduces to
   a sort, the opened body's type reduces to a sort; Lean's own rule. -/
   | forallE {g : Grade} {d : Nat} {ty body s bs : Expr} {u v : Level}

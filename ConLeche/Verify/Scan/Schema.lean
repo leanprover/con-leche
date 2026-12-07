@@ -27,7 +27,8 @@ the two side by side).
 
 **Values.**  A field that holds an index is a JSON number that is a
 natural number (`-0` is the number `0`, so it is one); a `natVal`
-literal is a string of decimal digits; booleans, strings, lists of
+literal is a string of decimal digits; a `byteArrayVal` literal is a
+string of pairs of lowercase hexadecimal digits, one pair per byte; booleans, strings, lists of
 indices and lists of objects are what they say.  `binderInfo` is one
 of four spellings and `hints` is `"abbrev"`, `"opaque"` or
 `{"regular": n}`.
@@ -82,6 +83,12 @@ def _root_.ConLeche.Json.natList? : Json → Option (List Nat)
 /-- A `natVal` literal: a string of decimal digits. -/
 def _root_.ConLeche.Json.natVal? : Json → Option Nat
   | .str s => decimalValue? s
+  | _ => none
+
+/-- A `byteArrayVal` literal: a string of pairs of lowercase hexadecimal digits, one pair per
+byte (`hexValue?`). -/
+def _root_.ConLeche.Json.byteArrayVal? : Json → Option ByteArray
+  | .str s => hexValue? s
   | _ => none
 
 def _root_.ConLeche.Json.binderInfo? : Json → Option BinderInfoRec
@@ -418,6 +425,8 @@ def decodeLineMember (k : String) (v : Json) (idx : Option (IdxKey × Nat)) (pl 
   | .kProj => payload do return .expr (← decodeProj v)
   | .kNatVal => payload do return .expr (.natVal (← (v.natVal?.map Except.ok).getD (.error bad)))
   | .kStrVal => payload do return .expr (.strVal (← (v.str?.map Except.ok).getD (.error bad)))
+  | .kByteArrayVal =>
+    payload do return .expr (.byteArrayVal (← (v.byteArrayVal?.map Except.ok).getD (.error bad)))
   | .kAxiom => payload do return .decl (← decodeAxiom v)
   | .kDef => payload do return .decl (← decodeDef v)
   | .kThm => payload do return .decl (← decodeThm v)
