@@ -128179,3 +128179,43 @@ json accepted, axioms pinned, sweeps without divergence) but the whitepaper link
 citations of `MainTheorem.lean` were stale since #650 and of `Driver/Worker.lean` moved here;
 repointed (`whitepaper/links-gate.sh --update`), the paper's prose not changed.  The paper does not
 yet mention the new conclusions.
+
+## TASK #652 — the rules hold in every extension of the environment (2026-12-07, branch agent/652-mono, base master 1dd13d8cb)
+
+**What.**  `ConLeche/Rules/Mono.lean`, standalone rules-tier metatheory (nothing consumes it
+yet; the maintainer: a sanity check worth landing on its own).  `Ext env env'` says `env'` keeps
+every stored record and every projection table of `env`:
+
+    structure Ext (env env' : Env) : Prop where
+      find : ∀ n ci, env.find? n = some ci → env'.find? n = some ci
+      table : ∀ T t, env.findTable? T = some t → env'.findTable? T = some t
+
+    theorem DefEq.mono (hx : Ext env env') :
+        ∀ {d : Nat} {a b : Expr}, DefEq env d a b → DefEq env' d a b
+
+and likewise `Red.mono`, `Infer.mono`, `RecEtaTele.mono`, `DefEqExpand.mono`, `DefEqLams.mono`,
+`UnitLike.mono`, `UnitFields.mono`, `FormerSort.mono`, `IotaCase.mono`, `IotaCaseS.mono`,
+`GuardRows.mono`, `ProjGuard.mono`, `CertsF.mono`, `DefEqList.mono`: one structural mutual
+recursion that rebuilds each rule, the environment premises moved along `Ext`.
+
+**Why.**  Weakening is the first sanity check of a relational description: a rule that read the
+environment negatively ("`c` is not stored", "no rule fires", "is not a structure") would make
+adding a declaration retract an accepted equation.  None does.
+
+**The audit.**  Ported from task #647's spike 2 (branch commit 1f40ee5f5, on an older master),
+whose audit stands: every premise that reads the environment is a lookup that succeeds
+(`find? = some`, `findTable? = some`, `findProj? = some`) or a reader answering `true`/`some`
+only through such lookups (`unfoldDefinition`, `natLitStored`, `strLitStored`, `isProofFast`
+via `proofPW` → `headProofPW` → `typeSortPW` → `headTypePW` → `peelPisW`, `unitLikeShape`,
+`ctorFamily`, `iotaNoCert`, `projGuardRows`, `andRescueSlots`, `etaRescueTable?`).  The one
+reader with a fallback at a failed lookup, `unwrapIdDefs` (it stops at a head it cannot unfold),
+is read only where its result is a sort or a `∀`, which a stopped (constant-headed) walk never is.
+
+**New since the spike: recursor η (#632).**  `DefEq.recEta` reads `b.ioNeutral` (syntactic, no
+environment), `Infer`, the new relation `RecEtaTele` and `DefEq`; `RecEtaTele.done` reads `Red`,
+`Infer`, `DefEq`, `RecEtaTele.step` reads `Red` and itself.  No new environment reader, all
+positive; both cases go through as the others (`RecEtaTele.mono` joins the mutual block).
+
+**Axiom pin.**  None: `tests/ConLecheTests/Axioms.lean` pins the capstones and the `@[csimp]`
+justifications, not standalone metatheory.  OVERVIEW not changed (no section lists rules-tier
+metatheory).
