@@ -128254,3 +128254,44 @@ lane found, on agent/653-anneq (not merged; commits 2e4837209 = this landing, 7d
   annotation case works and accepts every recursor Lean writes.  Stopped by the maintainer
   (2026-12-07): keep it.  For #646's `AnnFit` the cheap fix is to pin the annotation constants'
   types in `annIdent` (≈0.4–0.6 k).
+
+## TASK #656 — byte array literals (lean4#16917): parse, type, expand (2026-12-07, agent/656-bytelits; base bytearraylits = master 3b4917b54) — PARTIAL, fast path open
+
+**Done (on agent/656-bytelits, builds and tests warning-free; gates layering, trust-surface,
+plain-reach, binary-link, shake, quote, overview-links, no-local-paths pass).**
+* `Literal.byteArrayVal (b : ByteArray)`, hashed by `lean_byte_array_hash`, compared pointer
+  first.  The export key `byteArrayVal` with lowercase hex pairs, lean4#16917's `scanQuotedHex`
+  verbatim; the schema reads it with the scanner's `hexValue?` (as `natVal` with
+  `decimalValue?`), so `scanQuotedHex_agrees` needs no second decoder.  The `.olean` reader's
+  `Literal` constructor 2: a one-byte scalar array (tag 248, `m_other` = 1).
+* Meaning (ruling 2026-12-07): `byteLitVal`, the value of official's constructor form
+  `ByteArray.mk (Array.mk.{0} UInt8 [UInt8.ofNat (lit b), …])` (`byteLitToConstructor`); the
+  support names `ByteArray`, `ByteArray.mk`, `Array`, `Array.mk`, `UInt8`, `UInt8.ofNat` (and
+  `List`'s) pinned by type in `litShapeOk`; `ByteArray.mk`, `Array.mk`, `UInt8.ofNat` declined at
+  a definition as former names, like the string literal's.  No `FEnv` flag: the guard
+  `byteLitStoredBy` is read at the literal.
+* Inference `lit : ByteArray`; expansion at the ι major and projection sites, not re-reduced
+  (official's `byte_array_lit_to_constructor`); the ι major skips the structure rescue as a
+  string literal does.  `Red.byteLit`, `Infer.byteLit`, their soundness, and every walk proof.
+* Fixtures: `byte_lits.ndjson` (from `tests/e2e/src-bytelits/`, exported by the lean4#16917
+  toolchain: size, getAsNat! in/out of bounds, the `ne_of_*` hypotheses, `decide`, the
+  constructor form; accept) and three malformed-hex twins (exit 3, as the toolchain's reader).
+* The lean4#16917 toolchain's `Init` export: accepted by master and by this lane alike
+  (67610 declarations); instructions:u 287.50 G (master) vs 287.62 G (+0.04 %).  `Init` has no
+  byte literals; its string literals still take the `String.ofList` route (#657).
+
+**Open: the `ByteArray.size`/`getAsNat!` fast path** (ruling 3).  Today both reduce by
+unfolding through the constructor form (correct, linear).  The equations, all `rfl` in the
+lean4#16917 toolchain (`_tmp/bal/t/Defeq*.lean`): `size ⟨⟨[]⟩⟩ ≡ 0`,
+`size ⟨⟨x :: l⟩⟩ ≡ Nat.succ (size ⟨⟨l⟩⟩)`, `getAsNat! ⟨⟨[]⟩⟩ i ≡ 0`,
+`getAsNat! ⟨⟨x :: l⟩⟩ (Nat.succ i) ≡ getAsNat! ⟨⟨l⟩⟩ i`, and for the head byte, instead of the
+symbolic `≡ Nat.mod x 256` (which would make the model need `Nat.mod`'s law), the 256 literal
+instances `getAsNat! ⟨⟨UInt8.ofNat (lit k) :: l⟩⟩ (lit 0) ≡ lit k`, exhaustive over `UInt8`.
+The checker side is the structural-op install (`checkDeclKind`'s `natOpNames` block) for a
+second name list; the model side is a law `ByteOps` beside `NatOps` (`Model/Env/Laws.lean`),
+established at install as `natOpsS_install` does (`Model/NatEqs.lean`, with a three-variable
+valuation `x : UInt8`/`l : List UInt8`/`i : Nat` instead of `natVars`), carried by every
+transport `nat_ops` is (≈ 15 sites: `Install`, `Fold`, `BasisStep`, `BasisRename`, `CopyStmt`,
+`Harvest`, `Modular/Restrict*`, `Inductives/{BlockPush,StoredRecs}`, `EnvModel`), and consumed by
+a `Red` rule per operation (meta-induction over the bytes with `byteList_facts`).  Estimate
+≈ 1.5–2 k lines.
