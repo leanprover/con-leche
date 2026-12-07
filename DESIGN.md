@@ -130613,3 +130613,83 @@ inhabitation premise per `optParam` layer (≈ 0.1 k), the typing descent (≈ 0
 `BlockModel` loses `annFit`, and the full `tests/arena.sh`.  Remaining after that (unchanged
 from the opening estimate): nested 1–2 k, fold walk 0.5–1.5 k, capstone/corollary/docs
 0.5–1 k.
+
+### Task #646, round 20 (2026-12-07): master merged; annotation types pinned; `AnnFit` reduced to `AnnTyped`
+
+Ruling (maintainer, 2026-12-07, option (a)): merge master into the stack, finish the PLAIN-block
+theorem (`AnnFit`, `hreads`, a readable statement), decide about nested blocks afterwards; no
+landing on master until the whole result is solid.
+
+**The merge** (commit 0a6556c67, master 3b4917b54: the renovation #630/#632, #648–#653).
+Textual conflicts: DESIGN.md (master's records first, then #643/#646), `BlockPushes.lean`
+(`streamKCheck_inv` lives in `StreamRecsInv` on this branch; master's `noRules` arm ported
+there), and line anchors.  Repairs against master's code:
+* `nestFrame`'s new `nestFrameSorts` tail (`RootHead.nestFrame_grow`).
+* `RunView`: the stream comparison at `p₁.ruleOut out`, the tables at `p₁.projMembers`.
+* `SpecWF.recs` is stated at the COMPARED recursors (`(s.p.ruleOut s.out)[i]?`).  Accessors:
+  `SpecWF.recsOk` (a block whose recursors carry rules, `hnr : s.p.noRules = false`),
+  `SpecWF.recsOk_of_rule` (a recursor with a rule), `SpecWF.recsTy` (the type comparison, any
+  block).  `SpecWF.ruleAt`, `layout`, `iotaRun`, `readElimRun`, `elimAt`, `plain_iso*`,
+  `plain_iso_read`, `plain_iso_run` take `hnr`.  **Open point:** a block with declared flags
+  and no large eliminator (`noRules`) has recursors without ι rules; the plain theorem excludes
+  it for now.  Its uniqueness needs another route (the eliminator reads no rules), to be decided
+  with the nested blocks.
+* Duplicate removed: `Model/Rules/SpineSound`'s `Red.forallE_eq`/`Red.sort_eq` were
+  `Rules/Rigid`'s `Red.rigid` (task #573); master's `Rules/Mono`, `Rules/PiInv` duplicate
+  nothing of the branch.  The branch's checker hardening (`blockRecOwnError?`, fixtures
+  `rec_record_swap_bad`/`rec_record_dup_target_bad`) merged cleanly and keeps its verdicts.
+Gates at the merge: `lake build`, `lake test` warning-free; layering, shake, plain-reach,
+binary-link, trust-surface; `tests/arena.sh` 0 (e2e 705/705 — master's expectations plus the
+branch's six fixtures, no other difference; olean gate 631/631; tutorial 90/92; sweeps clean).
+
+**The annotation-type pin** (commit 8184b9220, #653's recommendation): `annIdentVal` also checks
+the definition's stored type — `(α : Sort p) → α → Sort p` (optParam), `(α : Sort p) → D →
+Sort p` with the value's own `D` (autoParam), `(α : Sort p) → Sort p` (outParam,
+semiOutParam).  `annIdentVal_one_inv`/`two_inv` return the type.  Verdict-neutral on real
+preludes (e2e, olean gate, tutorial).  New fixture `stored_rec_optparam_type_redex`
+(`scripts/mk_ann_type_fixture.py`): optParam's type with its codomain a β-redex; the definition
+is accepted, `Lean.SourceInfo.rec` (the first optParam field) no longer reads: 1 (official 0).
+OVERVIEW §14's consumed-annotations line names the type.  Arena after it: 0 apart from one
+overview anchor (`blockReadsOk` moved), re-synced.
+
+**`AnnFit` reduced** (commit ceb5a307f).  `AnnFit M' f s` quantifies over the block's own
+constructors only (`ctor ∈ s.p.allCtors`, at `s.p.nP`; round 19's restatement) and left
+`BlockModel`.  `annFit_of_typed` (`Unique/ElimRun.lean`) derives it from
+`AnnTyped M' Mt f s`: at a spine fitting a stream recursor's rule prefix and fields fitting the
+constructor's field domains, `AnnTele f M' Mt φ σ₀ p.fieldDoms (pushList xs ρ₀) vs` — at every
+layer `annEq` consumes, the layer's arguments' values fit the annotation's STORED type, read in
+`Mt`.  `BlockModel.annTyped` quantifies over every `mF : EnvModel V (s.env₁ env)` agreeing with
+`M'` on `env₁`; `SpecWF.elimAt` takes one from `SpecWF.formersModel`.  The semantic core
+(`Model/IotaReadSem.lean`): `AnnArgsFit`, `annEq_eval` (an annotated domain's value IS its
+consumed form's where the arguments fit: `app_lamV` twice per layer, no inhabitation argument
+needed), `AnnTele`, `fitsS_annEq_rev`; the annotations are read through the installed
+environment, whose definitions are `env₁`'s (`BlockSpec.installed_defnInfo`, with
+`consBlockCtors_find?_defnInfo` in `Semantics/Inductives/BlockConsFind.lean`).
+
+**Handover: discharge `AnnTyped` (the typing descent), then remove `BlockModel.annTyped`.**
+Shape, all pieces located:
+* Fix `rc ∈ s.p.recs`, rule `rl`, `ctor ∈ s.p.allCtors`, `p = iotaPartsAt ctor.1 s.p.nP …`,
+  `xs` fitting the rule prefix (convert to the constructor's parameter fit `xs.take s.p.nP` as
+  `SpecWF.iotaRun` does: `htele`/`evalTele_classGenRecTy_pre`, `SpecWF.ctorParsFit`), `vs`
+  fitting `p.fieldDoms`.  `p.fieldDoms` is the constructor's type at identity levels
+  (`rl.ctorLevels` = params, plain), stripped of `nP` binders and instantiated at the
+  parameter bvars (`iotaPartsAt`, `instantiateLift`); `ctorIdx_eval`/`iota_of_ruleHolds`
+  already relate this bvar reading at `pushList xs ρ₀` to the constructor's telescope at the
+  parameters.
+* Typing: `(W.ctor …).1.isType : IsType (s.env₁ env) 0 ctor.1.type`.  Open `nP + k` binders
+  (`Rules.Infer.openPis`, `openPisAtFvars`), placing the opened variables at
+  `setFList σ₀ 0 (ps ++ vs.take k)` (`Rules.openPisAtFvars_sem`: placement + "eval of the opened
+  domain = eval of `piDom (nP+k)` at `pushList`"); the `k`-th domain is the `.forallE` domain of
+  the opened body, whose `Infer` (inverting `Infer.forallE`) gives a type.
+* Per consumed layer `n.{l} a b` (resp. `n.{l} a`): `Infer.spine_fits mF hin [a, b]` at the
+  constant head, its type by `Infer.const_eq` (env₁'s record; `BlockSpec.installed_defnInfo`
+  identifies it with `annIdent`'s), `≥ 2` leading `∀`s from the pin (`annIdentVal_two_inv`);
+  the fit is exactly `AnnArgsFit`'s premise after `evalTele_instPisWith`-style level
+  instantiation (`instantiateLevelParams` at `[l]` vs `Level.assign cv.levelParams [eval φ l]`).
+  Nested layers need the argument's own `Infer` (`Infer.app_arg`-style inversion: `Infer (app f
+  a) R → ∃ ta, Infer a ta`; `SpineSound`'s `app_fn` is the head side).
+* Models: `mF` from `formersModel` (`AgreeOn env₁ mF.M M'`); `RulesInputs` from
+  `rulesInputsS_of mF hoffF φ` (as in `SpecWF.resMem`).
+Estimate unchanged: 0.25–0.4 k.  Then `plain_iso_run`'s hypotheses are the spec, acceptance,
+models, `hplainB`, `hnr`, `hpf`, `hreads`; next `hreads` from `acceptDecl` and a readable
+statement, then the nested-blocks decision (with `noRules`).
