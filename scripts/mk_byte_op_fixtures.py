@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Build the certified byte array operations' decline and reject fixtures (task #656) from
+`tests/e2e/byte_lits.ndjson` (lean4#16917's exporter, `tests/e2e/src-bytelits/`):
+
+* `byte_size_nonstandard.ndjson`: `ByteArray.size`'s value replaced by `fun _ => Nat.zero`;
+  its install's recurrence check must positively decline (exit 2), never accept: the fast
+  path would compute sizes the stored definition does not.
+* `byte_get_nonstandard.ndjson`: `ByteArray.getAsNat!`'s value replaced by
+  `fun _ _ => Nat.zero` (its head-byte recurrences fail at every byte but `0`; exit 2).
+* `byte_get_wrong.ndjson`: `bl_big_get`'s stated byte perturbed by one; the certified
+  computation rejects it (exit 1).
+* `byte_get_before_ofnat.ndjson`: `UInt8.ofNat`'s declaration moved after
+  `ByteArray.getAsNat!`'s, so the latter's head-byte recurrences cannot be stated at its
+  install: declined (exit 2; official accepts the stream).
+
+Usage: mk_byte_op_fixtures.py <byte_lits.ndjson> <out dir>
+"""
+import json
+import os
+import sys
+
+
+def dump(o: dict) -> str:
+    return json.dumps(o, separators=(",", ":"), ensure_ascii=False)
+
+
+def main() -> None:
+    src, outdir = sys.argv[1:3]
+    lines = open(src, encoding="utf-8").read().splitlines()
+    recs = [json.loads(l) for l in lines]
+    names: dict[int, str] = {0: ""}
+    for o in recs:
+        if "in" in o:
+            part = o.get("str") or o.get("num")
+            pre = names[part["pre"]]
+            last = part["str"] if "str" in o else str(part["i"])
+            names[o["in"]] = (pre + "." if pre else "") + last
+    idx = {v: k for k, v in names.items()}
+    max_ie = max(o["ie"] for o in recs if "ie" in o)
+    exprs = {o["ie"]: o for o in recs if "ie" in o}
+
+    def const_ie(n: str) -> int:
+        for k, o in exprs.items():
+            if "const" in o and o["const"]["name"] == idx[n] and o["const"]["us"] == []:
+                return k
+        raise SystemExit(f"no level-free constant {n}")
+
+    def decl_line(kind: str, n: str) -> int:
+        for i, o in enumerate(recs):
+            if kind in o and o[kind]["name"] == idx[n]:
+                return i
+        raise SystemExit(f"no {kind} {n}")
+
+    def write(name: str, out: list[str]) -> None:
+        with open(os.path.join(outdir, name), "w", encoding="utf-8") as f:
+            f.write("\n".join(out) + "\n")
+
+    def replace_value(op: str, arity: int, fname: str) -> None:
+        nonlocal max_ie
+        i = decl_line("def", op)
+        e_ba, e_nat, e_zero = const_ie("ByteArray"), const_ie("Nat"), const_ie("Nat.zero")
+        pre = []
+        body = e_zero
+        doms = [e_ba] + [e_nat] * (arity - 1)
+        for dom in reversed(doms):
+            max_ie += 1
+            pre.append(dump({"ie": max_ie, "lam": {"binderInfo": "default", "body": body,
+                                                     "name": idx[""], "type": dom}}))
+            body = max_ie
+        rec = dict(recs[i])
+        rec["def"] = dict(rec["def"], value=body)
+        write(fname, lines[:i] + pre + [dump(rec)] + lines[i + 1:])
+
+    base_ie = max_ie
+    replace_value("ByteArray.size", 1, "byte_size_nonstandard.ndjson")
+    max_ie = base_ie
+    replace_value("ByteArray.getAsNat!", 2, "byte_get_nonstandard.ndjson")
+
+    # the stated byte of `bl_big_get` (the numeral under the right-hand side's `OfNat.ofNat`),
+    # plus one: every node on the path to it rebuilt
+    max_ie = base_ie
+    i = decl_line("thm", "bl_big_get")
+    pre: list[str] = []
+
+    def bump(e: int) -> int | None:
+        nonlocal max_ie
+        o = exprs[e]
+        if "natVal" in o:
+            max_ie += 1
+            pre.append(dump({"ie": max_ie, "natVal": str(int(o["natVal"]) + 1)}))
+            return max_ie
+        if "app" in o:
+            for side in ("arg", "fn"):
+                r = bump(o["app"][side])
+                if r is not None:
+                    max_ie += 1
+                    pre.append(dump({"ie": max_ie, "app": dict(o["app"], **{side: r})}))
+                    return max_ie
+        return None
+
+    ty = exprs[recs[i]["thm"]["type"]]
+    new_rhs = bump(ty["app"]["arg"])
+    assert new_rhs is not None
+    max_ie += 1
+    pre.append(dump({"ie": max_ie, "app": {"fn": ty["app"]["fn"], "arg": new_rhs}}))
+    rec = dict(recs[i])
+    rec["thm"] = dict(rec["thm"], type=max_ie)
+    write("byte_get_wrong.ndjson", lines[:i] + pre + [dump(rec)] + lines[i + 1:])
+
+    # `UInt8.ofNat` after `ByteArray.getAsNat!`
+    j = decl_line("def", "UInt8.ofNat")
+    g = decl_line("def", "ByteArray.getAsNat!")
+    assert j < g
+    out = lines[:j] + lines[j + 1:g + 1] + [lines[j]] + lines[g + 1:]
+    write("byte_get_before_ofnat.ndjson", out)
+
+
+if __name__ == "__main__":
+    main()

@@ -20,7 +20,7 @@ one is read off a consumer):
 |---|---|
 | `ConstantValRun` | the five freshness/level/scoping guards (`hfresh` at every harvest), the stored term (`stored_syntax`), the two `allLevelParamsDefined`/`constsResolve` guards, and the run chain `∃ stype u, inferTypeCore … ∧ ensureSortCore …` (the type's reading, through `acceptedReads_of`) |
 | `ValueFrontRun` | the value's two syntactic guards, the stored value (`value' = value`), its two resolution guards, and the run **pair** `∃ vtype, inferTypeCore … ∧ isDefEqCore …` (the leaf's reading, and the membership crossing) |
-| `NatEqsRun` | one `isDefEqCore` run per recurrence, carried by `DeclDefnRun`; `natOps_install` consumes the runs |
+| `EqsRun` | one `isDefEqCore` run per recurrence, carried by `DeclDefnRun`; `natOps_install` consumes the runs |
 | `DivModPinRun` | the guards and the certificate verdict; `divMod_install` consumes them |
 | `ReducePinRun` | the three storage guards and the recorded identity-certificate run; `reduceOps_install` consumes exactly these |
 | `DeclThmRun` | the prop-check run triple (`inferTypeCore` + `ensureSortCore` + `Level.isEquiv`) |
@@ -130,8 +130,15 @@ def DeclDefnRun (env : Env)
     (natOpNames.contains cv.name = true →
       natOpGuard env₂ cv.name = true ∧
       natOpStoredOk env₂ cv.name = true ∧
-      NatEqsRun env
+      EqsRun env 2
         ((natOpEquations 0 cv.name).map fun eq =>
+          (Expr.substConst0 cv.name value' eq.1,
+           Expr.substConst0 cv.name value' eq.2))) ∧
+    (byteOpNames.contains cv.name = true →
+      byteOpGuard env₂ cv.name = true ∧
+      byteOpStoredOk env₂ cv.name = true ∧
+      EqsRun env 3
+        ((byteOpEquations 0 cv.name).map fun eq =>
           (Expr.substConst0 cv.name value' eq.1,
            Expr.substConst0 cv.name value' eq.2))) ∧
     (natDivModNames.contains cv.name = true →

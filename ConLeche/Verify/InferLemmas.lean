@@ -2682,7 +2682,24 @@ theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
         simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
         exact Or.inl ⟨n + 1, h.symm⟩
       | none => intro h; simp [pure, Except.pure] at h
-    · intro h; simp [pure, Except.pure] at h
+    · intro h
+      split at h
+      · revert h
+        cases hw0 : r.whnf d a with
+        | error err => intro h; exact nomatch h
+        | ok a0 =>
+        intro h
+        dsimp only at h
+        revert h
+        match rawByteLit? a0 with
+        | some b =>
+          intro h
+          simp only [pure, Except.pure, Except.ok.injEq] at h
+          split at h
+          · exact Or.inl ⟨_, (Option.some.inj h).symm⟩
+          · exact nomatch h
+        | none => intro h; simp [pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
   · intro h
     simp only [reduceNat, Bind.bind, Except.bind] at h
     revert h
@@ -2723,7 +2740,35 @@ theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
             · obtain ⟨-, hb⟩ := natOpResult_const hres
               exact Or.inr ⟨bn, rfl, hb⟩
         | none => intro h; simp [pure, Except.pure] at h
-    · intro h; simp [pure, Except.pure] at h
+    · intro h
+      split at h
+      · revert h
+        cases hw1 : r.whnf d a with
+        | error err => intro h; exact nomatch h
+        | ok a' =>
+        intro h
+        dsimp only at h
+        revert h
+        match rawByteLit? a' with
+        | none => intro h; simp [pure, Except.pure] at h
+        | some ba =>
+          intro h
+          revert h
+          cases hw2 : r.whnf d b with
+          | error err => intro h; exact nomatch h
+          | ok b' =>
+          intro h
+          dsimp only at h
+          revert h
+          match rawNatLit? b' with
+          | some i =>
+            intro h
+            simp only [pure, Except.pure, Except.ok.injEq] at h
+            split at h
+            · exact Or.inl ⟨_, (Option.some.inj h).symm⟩
+            · exact nomatch h
+          | none => intro h; simp [pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
 
 /-- Literal acceleration produces closed atoms: a literal or a
 `Bool`-constant head. -/

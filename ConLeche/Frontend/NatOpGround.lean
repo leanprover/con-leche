@@ -24,7 +24,7 @@ declarations by a DFS from arbitrary roots (`lean4export` walks
 
 They cannot go into the prelude: the structural operations are
 certified at its check by *definitional* recurrence equations
-(`certifyNatEqs`) — deliberately not by a syntactic pin, so that a
+(`certifyEqs`) — deliberately not by a syntactic pin, so that a
 stream from another toolchain still installs them (`Nat.add` gained a
 separate `._f` functional between the 4.29 fixtures and the 4.33
 build; a syntactic prelude copy would decline every 4.29 stream,

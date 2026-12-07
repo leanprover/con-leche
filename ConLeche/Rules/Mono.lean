@@ -345,6 +345,8 @@ theorem Red.mono (hx : Ext env env') : ∀ {d : Nat} {e e' : Expr}, Red env d e 
   | _, _, _, .byteLit h => .byteLit (hx.byteLit h)
   | _, _, _, .natSucc h r l => .natSucc (hx.natLit h) (Red.mono hx r) l
   | _, _, _, .natOp m r₁ l₁ r₂ l₂ o => .natOp m (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂ o
+  | _, _, _, .byteSize h r l => .byteSize (hx.byteLit h) (Red.mono hx r) l
+  | _, _, _, .byteGet h r₁ l₁ r₂ l₂ => .byteGet (hx.byteLit h) (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂
   | _, _, _, .proj hp hfn hi hl hu hc hpeel =>
     .proj (hx.findProj hp) hfn hi hl hu (hx.find _ _ hc) hpeel
   | _, _, _, .iota h₁ h₂ h₃ h₄ r h₆ h₇ h₈ h₉ ic lv dl peel certs res dl₂ =>

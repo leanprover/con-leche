@@ -85,6 +85,41 @@ def natOpStoredOkF (fe : FEnv) (n : Name) : Bool :=
     cv.levelParams.isEmpty && natOpTyPinnedF fe n cv.type
   | _ => false
 
+/-- `byteArraySupported` through the index. -/
+def byteArraySupportedF (fe : FEnv) : Bool :=
+  natLitSupportedF fe &&
+    byteArrayTyOk (fe.find? byteArrayName) &&
+    byteArrayMkTyOk (fe.find? byteArrayMkName) &&
+    arrayTyOk (fe.find? arrayName) &&
+    arrayMkTyOk (fe.find? arrayMkName) &&
+    uint8TyOk (fe.find? uint8Name) &&
+    listTyOk (fe.find? listName) &&
+    listNilTyOk (fe.find? listNilName) &&
+    listConsTyOk (fe.find? listConsName)
+
+/-- `byteLitSupported` through the index. -/
+def byteLitSupportedF (fe : FEnv) : Bool :=
+  natLitSupportedF fe &&
+    byteArrayTyOk (fe.find? byteArrayName) &&
+    byteArrayMkTyOk (fe.find? byteArrayMkName) &&
+    arrayTyOk (fe.find? arrayName) &&
+    arrayMkTyOk (fe.find? arrayMkName) &&
+    uint8TyOk (fe.find? uint8Name) &&
+    uint8OfNatTyOk (fe.find? uint8OfNatName) &&
+    listTyOk (fe.find? listName) &&
+    listNilTyOk (fe.find? listNilName) &&
+    listConsTyOk (fe.find? listConsName)
+
+/-- `byteOpGuard` through the index. -/
+def byteOpGuardF (fe : FEnv) (c : Name) : Bool :=
+  if c = byteArraySizeName then byteArraySupportedF fe else byteLitSupportedF fe
+
+/-- `byteOpStoredOk` through the index. -/
+def byteOpStoredOkF (fe : FEnv) (n : Name) : Bool :=
+  match fe.find? n with
+  | some (.defnInfo cv _ _) => cv.levelParams.isEmpty && byteOpTyPinned n cv.type
+  | _ => false
+
 /-- `stdAxiomOk` through the index. -/
 def stdAxiomOkF (fe : FEnv) (cv : ConstantVal) : Bool :=
   if cv.name = propextName then
@@ -273,6 +308,19 @@ def checkTypePinsF (ops : CheckerOps m) (fe : FEnv) :
     if ← ops.isDefEq fe.env 0 (typePinStoredF fe p.1) p.2 then
       checkTypePinsF ops fe rest
     else pure false
+
+/-- `checkByteOp` through the index. -/
+def checkByteOpF (ops : CheckerOps m) (fe fe2 : FEnv) (c : Name) : m Unit := do
+  unless byteOpGuardF fe2 c && byteOpStoredOkF fe2 c do
+    throw (.notImplemented s!"nonstandard byte array operation environment ({c})")
+  match fe2.find? c with
+  | some (.defnInfo _ value' _) =>
+    let ok ← certifyEqs (ops.isDefEq fe.env) 3
+      ((byteOpEquations 0 c).map fun eq =>
+        (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2))
+    unless ok do
+      throw (.notImplemented s!"nonstandard byte array operation ({c})")
+  | _ => throw (.internal s!"byte array operation not stored ({c})")
 
 /-- `checkDivModPinAt` through the index. -/
 def checkDivModPinAtF (ops : CheckerOps m) (fe : FEnv) (c : Name)

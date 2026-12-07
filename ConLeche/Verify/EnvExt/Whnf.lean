@@ -76,6 +76,30 @@ theorem nat_of_rawNatLit {w : Expr} {n : Nat} (hw : Res env₁ w) (h : rawNatLit
     | cons _ _ => exact nomatch h
   | _ => exact nomatch h
 
+theorem nat_of_rawByteLit {w : Expr} {b : ByteArray} (hw : Res env₁ w)
+    (h : rawByteLit? w = some b) :
+    (env₁.find? natName).isSome = true ∨ (env₁.find? natZeroName).isSome = true ∨
+      (env₁.find? natSuccName).isSome = true := by
+  match w, h with
+  | .lit (.byteArrayVal _), _ =>
+    simp only [Res, Expr.constsResolve, byteLitStored_iff] at hw
+    exact .inl hw.1
+
+/-- A resolved byte array literal's support, alike in the extension. -/
+theorem byteLit_ext_of_raw (hx : EnvExt env₁ env₂) {w : Expr} {b : ByteArray} (hw : Res env₁ w)
+    (h : rawByteLit? w = some b) : byteLitStored env₂ = byteLitStored env₁ := by
+  match w, h with
+  | .lit (.byteArrayVal _), _ =>
+    have hs : byteLitStored env₁ = true := by
+      simpa only [Res, Expr.constsResolve] using hw
+    unfold byteLitStored natLitStored at hs ⊢
+    simp only [Bool.and_eq_true] at hs
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩, h12⟩ := hs
+    rw [hx.find_of_isSome h1, hx.find_of_isSome h2, hx.find_of_isSome h3,
+      hx.find_of_isSome h4, hx.find_of_isSome h5, hx.find_of_isSome h6, hx.find_of_isSome h7,
+      hx.find_of_isSome h8, hx.find_of_isSome h9, hx.find_of_isSome h10,
+      hx.find_of_isSome h11, hx.find_of_isSome h12]
+
 theorem res_natOpResult (hf : StoredFacts env₁) {c : Name} {a b : Nat} {x : Expr}
     (hs : (env₁.find? c).isSome = true)
     (hn : (env₁.find? natName).isSome = true ∨ (env₁.find? natZeroName).isSome = true ∨
@@ -400,7 +424,16 @@ theorem reduceNat_rel {e : Expr} (he : Res env₁ e) :
             exact Rel.ok fun x h => (Option.some.inj h) ▸ res_natLit hx.facts
               (nat_of_rawNatLit hw hr) (n + 1)
         · simp only [hs, false_and, ↓reduceIte]
-          exact Rel.ok resO_none
+          refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
+          refine Rel.bind (K.whnf d ha) fun w hw => ?_
+          cases hr : rawByteLit? w with
+          | none => exact Rel.ok resO_none
+          | some b =>
+            rw [byteLit_ext_of_raw hx hw hr]
+            exact Rel.ok fun x h => by
+              split at h
+              · exact (Option.some.inj h) ▸ res_natLit hx.facts (nat_of_rawByteLit hw hr) b.size
+              · exact nomatch h
     | .app f' a', hf =>
       match f', hf with
       | .bvar _, _ | .fvar _ _, _ | .sort _, _ | .lam _ _, _ | .forallE _ _, _
@@ -412,7 +445,23 @@ theorem reduceNat_rel {e : Expr} (he : Res env₁ e) :
           obtain ⟨hcf, ha'⟩ := res_app.mp hf
           have hc := res_const.mp hcf
           simp only [reduceNat]
-          refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
+          refine Rel.ite (fun _ => ?_) fun _ => ?_
+          rotate_left
+          · refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
+            refine Rel.bind (K.whnf d ha') fun w₁ hw₁ => ?_
+            cases hr₁ : rawByteLit? w₁ with
+            | none => exact Rel.ok resO_none
+            | some ba =>
+              dsimp only
+              refine Rel.bind (K.whnf d ha) fun w₂ _ => ?_
+              cases rawNatLit? w₂ with
+              | none => exact Rel.ok resO_none
+              | some i =>
+                rw [byteLit_ext_of_raw hx hw₁ hr₁]
+                exact Rel.ok fun x h => by
+                  split at h
+                  · exact (Option.some.inj h) ▸ res_natLit hx.facts (nat_of_rawByteLit hw₁ hr₁) _
+                  · exact nomatch h
           · refine Rel.bind (K.whnf d ha') fun w₁ hw₁ => ?_
             cases hr₁ : rawNatLit? w₁ with
             | none => exact Rel.ok resO_none

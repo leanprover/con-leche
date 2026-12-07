@@ -192,6 +192,11 @@ private theorem rawNatLit?_shiftFrom (p : Nat) (e : Expr) :
   cases e <;> try rfl
   case fvar => rw [shiftFrom_fvar]; rfl
 
+private theorem rawByteLit?_shiftFrom (p : Nat) (e : Expr) :
+    rawByteLit? (shiftFrom p e) = rawByteLit? e := by
+  cases e <;> try rfl
+  case fvar => rw [shiftFrom_fvar]; rfl
+
 private theorem isLit_shiftFrom {p : Nat} {e : Expr} :
     (shiftFrom p e).isLit = e.isLit := by
   cases e <;> first | rfl | (rw [shiftFrom_fvar]; done) | (rw [shiftFrom_fvar]; rfl)
@@ -418,11 +423,17 @@ private theorem reduceNat_shift (_henv : EnvWF env)
       | [] =>
         show reduceNat _ env (d + 1) (.app (.const c []) (shiftFrom p a)) = _
         simp only [reduceNat]
-        refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-        refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
-        intro w _
-        rw [rawNatLit?_shiftFrom]
-        cases rawNatLit? w <;> rfl
+        refine ite_rel _ (fun _ => ?_) (fun _ => ?_)
+        · refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
+          intro w _
+          rw [rawNatLit?_shiftFrom]
+          cases rawNatLit? w <;> rfl
+        · refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
+          refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
+          intro w _
+          rw [rawByteLit?_shiftFrom]
+          cases rawByteLit? w <;> try rfl
+          cases byteLitStored env <;> rfl
     | .app g b =>
       have hwgb : WScoped d g ∧ WScoped d b := by
         simpa only [WScoped] using hwfa.1
@@ -439,7 +450,20 @@ private theorem reduceNat_shift (_henv : EnvWF env)
           show reduceNat _ env (d + 1)
             (.app (.app (.const c []) (shiftFrom p b)) (shiftFrom p a)) = _
           simp only [reduceNat]
-          refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
+          refine ite_rel _ (fun _ => ?_) (fun _ => ?_)
+          rotate_left
+          · refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
+            refine bind_rel _ _ (ih.whnf hpd hwgb.2) ?_
+            intro w₁ _
+            rw [rawByteLit?_shiftFrom]
+            cases rawByteLit? w₁ with
+            | none => rfl
+            | some ba =>
+              refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
+              intro w₂ _
+              rw [rawNatLit?_shiftFrom]
+              cases rawNatLit? w₂ <;> try rfl
+              cases byteLitStored env <;> rfl
           · -- first argument first; the second only behind a literal (D15)
             refine bind_rel _ _ (ih.whnf hpd hwgb.2) ?_
             intro w₁ _

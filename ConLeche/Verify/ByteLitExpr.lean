@@ -42,9 +42,9 @@ theorem byteLitToConstructor_eq (b : ByteArray) :
     byteLitToConstructor b =
       .app (.const byteArrayMkName [])
         (.app (.app (.const arrayMkName [.zero]) (.const uint8Name []))
-          (byteLitList b.toList)) := by
+          (byteLitList b.data.toList)) := by
   unfold byteLitToConstructor
-  rw [byteLitList_foldr b.toList]
+  rw [byteLitList_foldr b.data.toList]
 
 theorem byteLitList_hasFvar : ∀ xs : List UInt8,
     (byteLitList xs).hasFvar = false
@@ -56,7 +56,7 @@ theorem byteLitList_hasFvar : ∀ xs : List UInt8,
 theorem byteLitToConstructor_hasFvar (b : ByteArray) :
     (byteLitToConstructor b).hasFvar = false := by
   rw [byteLitToConstructor_eq]
-  simp only [hasFvar, byteLitList_hasFvar b.toList, Bool.or_self]
+  simp only [hasFvar, byteLitList_hasFvar b.data.toList, Bool.or_self]
 
 theorem byteLitList_looseBVarsBounded : ∀ (xs : List UInt8) (k : Nat),
     (byteLitList xs).looseBVarsBounded k = true
@@ -69,7 +69,7 @@ theorem byteLitList_looseBVarsBounded : ∀ (xs : List UInt8) (k : Nat),
 theorem byteLitToConstructor_looseBVars (b : ByteArray) (k : Nat) :
     (byteLitToConstructor b).looseBVarsBounded k = true := by
   rw [byteLitToConstructor_eq]
-  simp only [looseBVarsBounded, byteLitList_looseBVarsBounded b.toList k,
+  simp only [looseBVarsBounded, byteLitList_looseBVarsBounded b.data.toList k,
     Bool.and_self]
 
 /-- The constructor form of a byte array literal is well-scoped at every depth. -/
@@ -88,7 +88,7 @@ theorem byteLitList_fvarLeaves : ∀ xs : List UInt8,
 theorem byteLitToConstructor_fvarLeaves (b : ByteArray) :
     (byteLitToConstructor b).fvarLeaves = [] := by
   rw [byteLitToConstructor_eq]
-  simp only [fvarLeaves, byteLitList_fvarLeaves b.toList, List.append_nil]
+  simp only [fvarLeaves, byteLitList_fvarLeaves b.data.toList, List.append_nil]
 
 /-- The constructor form of a byte array literal is invariant under depth-shifting. -/
 theorem byteLitToConstructor_shiftFrom (b : ByteArray) (p : Nat) :

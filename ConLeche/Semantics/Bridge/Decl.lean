@@ -24,23 +24,23 @@ open ConLeche.Verify
 
 variable {pins : List NatOpPinSet}
 
-/-- **`certifyNatEqs`, exposed as runs** (task #161 P4 H1 at the
+/-- **`certifyEqs`, exposed as runs** (task #161 P4 H1 at the
 literal tier): the verdict is one `isDefEqCore` success per equation,
 and the recorded form is the checker's literal call —
-`pureOps_isDefEq` at depth `2`.  The P tier's
+`pureOps_isDefEq` at depth `d`.  The P tier's
 `NatOps` establishment consumes these through `DefEqClaim`. -/
-theorem natEqsRun_of_certs {env : Env} :
+theorem eqsRun_of_certs {env : Env} {d : Nat} :
     ∀ (eqs : List (Expr × Expr)),
-      certifyNatEqs ((pureOps .verified).isDefEq env) eqs = .ok true →
-      NatEqsRun env eqs := by
+      certifyEqs ((pureOps .verified).isDefEq env) d eqs = .ok true →
+      EqsRun env d eqs := by
   intro eqs
   induction eqs with
   | nil => intro _ eq heq; exact nomatch heq
   | cons e rest ih =>
     intro h eq heq
-    simp only [certifyNatEqs, pureOps_isDefEq, Bind.bind,
+    simp only [certifyEqs, pureOps_isDefEq, Bind.bind,
       Except.bind] at h
-    cases hx : isDefEqCore .verified false env 2 e.1 e.2 with
+    cases hx : isDefEqCore .verified false env d e.1 e.2 with
     | error err => rw [hx] at h; exact nomatch h
     | ok b =>
       cases b with

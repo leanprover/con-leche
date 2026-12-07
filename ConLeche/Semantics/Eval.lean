@@ -132,7 +132,7 @@ theorem eval_byteLitToConstructor (b : ByteArray) :
   show SetTheory.app _ (SetTheory.app _ _) = byteLitVal M b
   unfold byteLitVal
   congr 2
-  induction b.toList with
+  induction b.data.toList with
   | nil => rfl
   | cons x xs ih =>
     simp only [List.foldr_cons]

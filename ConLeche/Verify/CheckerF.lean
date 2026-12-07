@@ -76,6 +76,15 @@ theorem natOpStoredOkF_eq (env : Env) (n : Name) :
   simp only [natOpStoredOkF, natOpStoredOk, mkFEnv_find?,
     natOpTyPinnedF_eq] <;> rfl
 
+theorem byteOpStoredOkF_eq (env : Env) (n : Name) :
+    byteOpStoredOkF (mkFEnv env) n = byteOpStoredOk env n := by
+  simp only [byteOpStoredOkF, byteOpStoredOk, mkFEnv_find?] <;> rfl
+
+theorem byteOpGuardF_eq (env : Env) (c : Name) :
+    byteOpGuardF (mkFEnv env) c = byteOpGuard env c := by
+  simp only [byteOpGuardF, byteOpGuard, byteArraySupportedF, byteArraySupported,
+    byteLitSupportedF, byteLitSupported, natLitSupportedF, natLitSupported, mkFEnv_find?]
+
 theorem stdAxiomOkF_eq (env : Env) (cv : ConstantVal) :
     stdAxiomOkF (mkFEnv env) cv = stdAxiomOk env cv := by
   simp only [stdAxiomOkF, stdAxiomOk, mkFEnv_find?] <;> rfl
@@ -187,6 +196,11 @@ theorem checkDivModPinF_eq (ops : CheckerOps m) (env env2 : Env)
       = checkDivModPin ops pins env env2 c := by
   simp only [checkDivModPinF, checkDivModPin, mkFEnv_find?,
     divModEnvGuardF_eq, checkDivModPinLoopF_eq] <;> rfl
+
+theorem checkByteOpF_eq (ops : CheckerOps m) (env env2 : Env) (c : Name) :
+    checkByteOpF ops (mkFEnv env) (mkFEnv env2) c = checkByteOp ops env env2 c := by
+  simp only [checkByteOpF, checkByteOp, mkFEnv_find?, mkFEnv_env, byteOpGuardF_eq,
+    byteOpStoredOkF_eq] <;> rfl
 
 theorem checkReducePinF_eq (ops : CheckerOps m) (env env2 : Env)
     (c : Name) (value : Expr) :

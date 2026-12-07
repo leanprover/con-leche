@@ -527,7 +527,7 @@ theorem reduceNatC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {s₀
     ⦃fun o s' => CSOK mode eager env s' ∧ reduceNat (pureFns mode eager env) env d i = .ok o ∧
       OptWS d o; ⊤⦄ := by
   sym only [conleche_grind, reduceNat_nested, reduceNat.eq_1, reduceNat.eq_2,
-      mkFEnv_natLit, rawNatLitC?_spec] =>
+      mkFEnv_natLit, rawNatLitC?_spec, nameIsC_eq, mkFEnv_byteLit] =>
     vcgen [reduceNatI.eq_def, maxNatSizeM, ih.whnf_spec] <;> finish
 
 end Walks4

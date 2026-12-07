@@ -167,9 +167,10 @@ def liftFueled {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {α : 
 
 /-- Literal acceleration (the official kernel's `reduceNat`, run in the
 `whnf` loop *before* delta-unfolding): pack `Nat.succ` applied to a
-literal back into a literal.  Binary operations on literal arguments
-are added with the verified fast-path capabilities (see DESIGN.md);
-until then only the constructor packing reduces. -/
+literal back into a literal, compute the certified binary `Nat`
+operations on two literals, and `ByteArray.size`/`ByteArray.getAsNat!`
+on a byte array literal (lean4#16917).  Each operation fires by name: a
+stored definition under it has passed its certification at its install. -/
 def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
     CheckM (Option Expr) := do
   match e with
@@ -182,9 +183,15 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       match rawNatLit? (← r.whnf depth a) with
       | some n => pure (some (.lit (.natVal (n + 1))))
       | none => pure none
-    -- (official `reduce_nat`, `type_checker.cpp:639-668`, has `Nat.succ` and the
-    -- fourteen binary operations, nothing else; `Nat.pred` is a certified
-    -- structural operation because `Nat.sub`'s recurrence names it)
+    -- `ByteArray.size` on a byte array literal (official `reduce_byte_array_size`; a
+    -- literal is read where its support is stored, as at its expansion)
+    else if c = byteArraySizeName then
+      match rawByteLit? (← r.whnf depth a) with
+      | some b => pure (if byteLitStored env then some (.lit (.natVal b.size)) else none)
+      | none => pure none
+    -- (official `reduce_nat`, `type_checker.cpp:639-668`, has `Nat.succ`, `ByteArray.size`,
+    -- the fourteen binary operations and `ByteArray.getAsNat!`, nothing else; `Nat.pred` is a
+    -- certified structural operation because `Nat.sub`'s recurrence names it)
     else pure none
   | .app (.app (.const c []) a) b =>
     if (c = natAddName ∨ c = natSubName ∨ c = natMulName ∨
@@ -203,6 +210,16 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       | some n₁ =>
         match rawNatLit? (← r.whnf depth b) with
         | some n₂ => pure (natOpResult c n₁ n₂)
+        | none => pure none
+      | none => pure none
+    -- `ByteArray.getAsNat!` on a byte array literal and a `Nat` literal (official
+    -- `reduce_byte_array_get_as_nat`: the byte array first, the index only behind a literal)
+    else if c = byteArrayGetAsNatName then
+      match rawByteLit? (← r.whnf depth a) with
+      | some ba =>
+        match rawNatLit? (← r.whnf depth b) with
+        | some i =>
+          pure (if byteLitStored env then some (.lit (.natVal (byteGetAsNat ba i))) else none)
         | none => pure none
       | none => pure none
     else pure none

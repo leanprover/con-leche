@@ -448,7 +448,7 @@ theorem res_byteLitToConstructor {b : ByteArray} (h : Res env₁ (.lit (.byteArr
   rw [byteLitToConstructor_eq]
   refine res_app.mpr ⟨res_const.mpr h₅, res_app.mpr ⟨res_app.mpr ⟨res_const.mpr h₇,
     res_const.mpr h₈⟩, ?_⟩⟩
-  generalize b.toList = xs
+  generalize b.data.toList = xs
   induction xs with
   | nil => simp [byteLitList, Res, Expr.constsResolve, h₈, h₁₁]
   | cons x xs ih =>

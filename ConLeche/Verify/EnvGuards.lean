@@ -572,10 +572,12 @@ theorem natOpDepsOk_inv {env : Env} {c : Name}
 them: how the laws hold vacuously at a fresh cons that is not the
 operation's own install. -/
 theorem not_mem_natOpNames_of {n : Name} (h : natOpName n = false) :
-    n ∉ natOpNames ∧ n ∉ natDivModNames := by
+    n ∉ natOpNames ∧ n ∉ natDivModNames ∧ n ∉ byteOpNames := by
   simp only [natOpName, Bool.or_eq_false_iff] at h
-  exact ⟨fun hm => by rw [List.contains_iff_mem.mpr hm] at h; exact Bool.noConfusion h.1,
-    fun hm => by rw [List.contains_iff_mem.mpr hm] at h; exact Bool.noConfusion h.2⟩
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  exact ⟨fun hm => by rw [List.contains_iff_mem.mpr hm] at h1; exact Bool.noConfusion h1,
+    fun hm => by rw [List.contains_iff_mem.mpr hm] at h2; exact Bool.noConfusion h2,
+    fun hm => by rw [List.contains_iff_mem.mpr hm] at h3; exact Bool.noConfusion h3⟩
 
 /-- A certified operation's dependencies are certified operations. -/
 theorem natOpDeps_mem {c n : Name} (hc : c ∈ natOpNames ∨ c ∈ natDivModNames)

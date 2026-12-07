@@ -227,6 +227,13 @@ theorem checkDivModPinF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEn
   unfold checkDivModPinF
   simp only [divModEnvGuardF_congr hfe', hfe', checkDivModPinLoopF_congr h hfe]
 
+theorem checkByteOpF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEnv}
+    (hfe' : fe₁'.find? = fe₂'.find?) (c : Name) :
+    checkByteOpF ops fe₁ fe₁' c = checkByteOpF ops fe₂ fe₂' c := by
+  unfold checkByteOpF
+  simp only [byteOpGuardF_congr hfe', byteOpStoredOkF_congr hfe', hfe', h.isDefEq fe₁.env,
+    h.isDefEq fe₂.env]
+
 theorem checkReducePinF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEnv}
     (hfe : fe₁.find? = fe₂.find?) (hfe' : fe₁'.find? = fe₂'.find?) (c : Name) (value : Expr) :
     checkReducePinF ops fe₁ fe₁' c value = checkReducePinF ops fe₂ fe₂' c value := by
@@ -235,8 +242,8 @@ theorem checkReducePinF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEn
     h.isDefEq fe₁.env, h.isDefEq fe₂.env]
 
 omit [MonadExceptOf CheckError m] in
-theorem certifyNatEqs_envFree (h : EnvFree ops) (env : Env) (eqs : List (Expr × Expr)) :
-    certifyNatEqs (ops.isDefEq env) eqs = certifyNatEqs (ops.isDefEq Env.empty) eqs := by
+theorem certifyEqs_envFree (h : EnvFree ops) (env : Env) (d : Nat) (eqs : List (Expr × Expr)) :
+    certifyEqs (ops.isDefEq env) d eqs = certifyEqs (ops.isDefEq Env.empty) d eqs := by
   rw [h.isDefEq env]
 
 end Mirrors
@@ -1266,8 +1273,9 @@ theorem checkDeclKindC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht :
       rw [find?_overlay_push ht.ovl₁, find?_overlay_push ht.ovl₂]
       exact (ht.push ci).find
     have h := sharedOpsC_envFree mode fe₂
-    simp only [natOpGuardF_congr hov, natOpStoredOkF_congr hov, hov,
-      sharedOpsC_congr hfe htb, certifyNatEqs_envFree h fe₁.env, certifyNatEqs_envFree h fe₂.env,
+    simp only [natOpGuardF_congr hov, natOpStoredOkF_congr hov,
+      checkByteOpF_congr h (fe₁ := fe₁) (fe₂ := fe₂) hov, hov,
+      sharedOpsC_congr hfe htb, certifyEqs_envFree h fe₁.env, certifyEqs_envFree h fe₂.env,
       checkDivModPinC_eq, checkDivModPinF_congr h hfe hov]
     relrun
     all_goals exact RelRun.pure (PushedFrom.push _ _ _)

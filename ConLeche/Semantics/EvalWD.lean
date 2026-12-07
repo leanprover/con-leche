@@ -105,7 +105,7 @@ theorem byteListVal_cons (M : Name → List Nat → V) (x : UInt8) (xs : List UI
 
 theorem byteLitVal_eq (M : Name → List Nat → V) (b : ByteArray) :
     byteLitVal M b = app (M ConLeche.byteArrayMkName [])
-      (app (app (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name [])) (byteListVal M b.toList)) :=
+      (app (app (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name [])) (byteListVal M b.data.toList)) :=
   rfl
 
 /-- The byte list's application clauses. -/
@@ -122,11 +122,11 @@ def ByteListOk (M : Name → List Nat → V) : List UInt8 → Prop
 
 /-- A byte array literal's constructor form is well-formed. -/
 def ByteLitOk (M : Name → List Nat → V) (b : ByteArray) : Prop :=
-  (AppliesTo (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name []) ∧ ByteListOk M b.toList ∧
+  (AppliesTo (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name []) ∧ ByteListOk M b.data.toList ∧
     AppliesTo (app (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name []))
-      (byteListVal M b.toList)) ∧
+      (byteListVal M b.data.toList)) ∧
   AppliesTo (M ConLeche.byteArrayMkName [])
-    (app (app (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name [])) (byteListVal M b.toList))
+    (app (app (M ConLeche.arrayMkName [0]) (M ConLeche.uint8Name [])) (byteListVal M b.data.toList))
 
 /-! ## The invariant -/
 

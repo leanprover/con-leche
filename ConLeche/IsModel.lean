@@ -131,7 +131,7 @@ bytes' list, each byte `UInt8.ofNat` of its value (`byteLitToConstructor`). -/
 noncomputable def byteLitVal (model : Name → List Nat → V) (b : ByteArray) : V :=
   app (model byteArrayMkName []) <|
     app (app (model arrayMkName [0]) (model uint8Name [])) <|
-      b.toList.foldr
+      b.data.toList.foldr
         (init := app (model listNilName [0]) (model uint8Name []))
         fun x acc =>
           app (app (app (model listConsName [0]) (model uint8Name []))

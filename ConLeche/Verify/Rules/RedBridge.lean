@@ -28,8 +28,8 @@ namespace ConLeche.Rules
 
 variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
-/-- `reduceNat` ⇒ `Red.natSucc` / `Red.natOp` (the two accelerated
-shapes; the WF-names safety net throws or answers `none`). -/
+/-- `reduceNat` ⇒ `Red.natSucc` / `Red.byteSize` / `Red.natOp` / `Red.byteGet` (the
+accelerated shapes). -/
 theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
     {d : Nat} {e e₂ : Expr}
     (h : reduceNat r env d e = .ok (some e₂)) :
@@ -52,7 +52,25 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
         simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
         subst h
         exact .natSucc hnat (hw hwa) hra
-    · simp [pure, Except.pure] at h
+    · split at h
+      · next hc =>
+        subst hc
+        cases hwa : r.whnf d a with
+        | error err => rw [hwa] at h; exact nomatch h
+        | ok a0 =>
+        rw [hwa] at h
+        dsimp only at h
+        cases hra : rawByteLit? a0 with
+        | none => rw [hra] at h; simp [pure, Except.pure] at h
+        | some b =>
+          rw [hra] at h
+          by_cases hst : byteLitStored env = true
+          · simp only [hst, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
+              Option.some.injEq] at h
+            subst h
+            exact .byteSize hst (hw hwa) hra
+          · simp [hst, pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
   | .app (.app (.const c []) a) b, h =>
     simp only [reduceNat, Bind.bind, Except.bind] at h
     split at h
@@ -87,7 +105,35 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
           simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
           subst h
           exact .natOp hmem (hw hwa) hra (hw hwb) hrb hres
-    · simp [pure, Except.pure] at h
+    · split at h
+      · next hc =>
+        subst hc
+        cases hwa : r.whnf d a with
+        | error err => rw [hwa] at h; exact nomatch h
+        | ok a0 =>
+        rw [hwa] at h
+        dsimp only at h
+        cases hra : rawByteLit? a0 with
+        | none => rw [hra] at h; simp [pure, Except.pure] at h
+        | some ba =>
+        rw [hra] at h
+        dsimp only at h
+        cases hwb : r.whnf d b with
+        | error err => rw [hwb] at h; exact nomatch h
+        | ok b0 =>
+        rw [hwb] at h
+        dsimp only at h
+        cases hrb : rawNatLit? b0 with
+        | none => rw [hrb] at h; simp [pure, Except.pure] at h
+        | some n =>
+          rw [hrb] at h
+          by_cases hst : byteLitStored env = true
+          · simp only [hst, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
+              Option.some.injEq] at h
+            subst h
+            exact .byteGet hst (hw hwa) hra (hw hwb) hrb
+          · simp [hst, pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
   | .bvar _, h | .fvar _ _, h | .sort _, h | .lam _ _, h
   | .forallE _ _, h | .letE _ _ _, h | .lit _, h
   | .proj _ _ _, h | .const _ _, h =>

@@ -178,6 +178,20 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
       Red env d b wb → rawNatLit? wb = some n₂ →
       natOpResult c n₁ n₂ = some r →
       Red env d (.app (.app (.const c []) a) b) r
+  /-- **`ByteArray.size` on a byte array literal** (`reduceNat`, `Kernel/Core.lean`;
+  lean4#16917): the argument reduces to a byte array literal. -/
+  | byteSize {d : Nat} {a w : Expr} {b : ByteArray} :
+      byteLitStored env = true →
+      Red env d a w → rawByteLit? w = some b →
+      Red env d (.app (.const byteArraySizeName []) a) (.lit (.natVal b.size))
+  /-- **`ByteArray.getAsNat!` on a byte array literal and an index** (`reduceNat`,
+  `Kernel/Core.lean`; lean4#16917): the byte at the index as a number, `0` out of bounds. -/
+  | byteGet {d : Nat} {a wa i wi : Expr} {b : ByteArray} {n : Nat} :
+      byteLitStored env = true →
+      Red env d a wa → rawByteLit? wa = some b →
+      Red env d i wi → rawNatLit? wi = some n →
+      Red env d (.app (.app (.const byteArrayGetAsNatName []) a) i)
+        (.lit (.natVal (byteGetAsNat b n)))
   /-- **The structural projection** `proj_i (ctor p⃗ x⃗) ↦ x_i`
   (`whnfCoreBody`'s `.proj` clause, `Kernel/Core.lean`), driven by
   the projection table, with the

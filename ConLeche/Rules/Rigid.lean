@@ -63,6 +63,8 @@ theorem Red.rigid : ∀ {d : Nat} {e e' : Expr}, Red env d e e' → IsRigid e �
   | _, _, _, .byteLit _, hr => hr.elim
   | _, _, _, .natSucc .., hr => hr.elim
   | _, _, _, .natOp .., hr => hr.elim
+  | _, _, _, .byteSize .., hr => hr.elim
+  | _, _, _, .byteGet .., hr => hr.elim
   | _, _, _, .proj .., hr => hr.elim
   | _, _, _, .iota hhead .., hr => absurd hhead hr.not_const
   | _, _, _, .rescueK _ _ _ _ htm htmaj hthead .., hr => by

@@ -94,6 +94,39 @@ theorem divModPinRun_of {env env' : Env}
     simpa only [Bool.and_eq_true] using hguards
   exact ⟨henv, ps, hpin, hcertsG, hcerts⟩
 
+/-- **`checkByteOp`, run half**: the guards, and one run per recurrence at the stored value. -/
+theorem byteOpRun_of {env env' : Env}
+    {c : Name} {cv0 : ConstantVal} {v : Expr} {hint0 : ReducibilityHint}
+    (hstore : env'.find? c = some (.defnInfo cv0 v hint0))
+    (h : checkByteOp (m := CheckM) (pureOps .verified) env env' c = .ok ()) :
+    byteOpGuard env' c = true ∧ byteOpStoredOk env' c = true ∧
+      EqsRun env 3 ((byteOpEquations 0 c).map fun eq =>
+        (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2)) := by
+  simp only [checkByteOp, Bind.bind, Except.bind] at h
+  by_cases hg : (byteOpGuard env' c && byteOpStoredOk env' c) = true
+  · obtain ⟨hg1, hg2⟩ := Bool.and_eq_true _ _ |>.mp hg
+    rw [ite_eq_left hg] at h
+    simp only [Pure.pure, Except.pure, hstore] at h
+    cases hcert : certifyEqs ((pureOps .verified).isDefEq env) 3
+        ((byteOpEquations 0 c).map fun eq =>
+          (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2)) with
+    | error e => rw [hcert] at h; exact nomatch h
+    | ok b =>
+      cases b with
+      | false =>
+        rw [hcert] at h
+        simp [throw, throwThe, MonadExceptOf.throw] at h
+      | true => exact ⟨hg1, hg2, eqsRun_of_certs _ hcert⟩
+  · rw [ite_eq_right hg] at h
+    simp [throw, throwThe, MonadExceptOf.throw] at h
+
+/-- The byte array operations are no structural `Nat` operations. -/
+theorem natOp_false_of_byteOp {c : Name} (h : byteOpNames.contains c = true) :
+    natOpNames.contains c = false ∧ natDivModNames.contains c = false := by
+  simp only [byteOpNames, List.contains_cons, List.contains_nil, Bool.or_false,
+    Bool.or_eq_true, beq_iff_eq] at h
+  rcases h with rfl | rfl <;> decide
+
 /-! ## The four value/axiom kinds, run half
 
 Each is its branch's control-flow inversion, stopping at the run
@@ -294,7 +327,7 @@ theorem declOpaqueRun_of {env env₂ : Env}
       exact reducePinRun_of hrpin
 
 /-- **`defnDecl`, run half**, with the two structural-`Nat` pins' run
-inversions (`natEqsRun_of_certs`, `divModPinRun_of`) in place of the
+inversions (`eqsRun_of_certs`, `byteOpRun_of`, `divModPinRun_of`) in place of the
 pin bridges.  The `key` block — the dispatch on the two pin guards — is
 pure control flow and names nothing semantic. -/
 theorem declDefnRun_of {env env₂ : Env}
@@ -351,10 +384,14 @@ theorem declDefnRun_of {env env₂ : Env}
         natOpStoredOk
           ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint ::
             env.consts, env.tables⟩ cv.name = true ∧
-        certifyNatEqs ((pureOps .verified).isDefEq env)
+        certifyEqs ((pureOps .verified).isDefEq env) 2
           ((natOpEquations 0 cv.name).map fun eq =>
             (Expr.substConst0 cv.name value eq.1,
              Expr.substConst0 cv.name value eq.2)) = .ok true) ∧
+      (byteOpNames.contains cv.name = true →
+        checkByteOp (m := CheckM) (pureOps .verified) env
+          ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint ::
+            env.consts, env.tables⟩ cv.name = .ok ()) ∧
       (natDivModNames.contains cv.name = true →
         checkDivModPin (m := CheckM) (pureOps .verified) pins env
           ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint ::
@@ -369,7 +406,7 @@ theorem declDefnRun_of {env env₂ : Env}
       · rw [ite_eq_left hg] at h
         rw [hfind2] at h
         dsimp only at h
-        cases hcert : certifyNatEqs ((pureOps .verified).isDefEq env)
+        cases hcert : certifyEqs ((pureOps .verified).isDefEq env) 2
             ((natOpEquations 0 cv.name).map fun eq =>
               (Expr.substConst0 cv.name value eq.1,
                Expr.substConst0 cv.name value eq.2)) with
@@ -384,6 +421,11 @@ theorem declDefnRun_of {env env₂ : Env}
         | true =>
         simp only [↓reduceIte] at h
         obtain ⟨hg1, hg2⟩ := Bool.and_eq_true _ _ |>.mp hg
+        have hbo : byteOpNames.contains cv.name = false := by
+          cases hb : byteOpNames.contains cv.name
+          · rfl
+          · rw [(natOp_false_of_byteOp hb).1] at hno; exact nomatch hno
+        rw [ite_eq_right (by rw [hbo]; decide)] at h
         by_cases hdn : natDivModNames.contains cv.name = true
         · rw [ite_eq_left hdn] at h
           cases hpin : checkDivModPin (m := CheckM) (pureOps .verified) pins env
@@ -394,15 +436,32 @@ theorem declDefnRun_of {env env₂ : Env}
             rw [hpin] at h
             simp only [Except.ok.injEq] at h
             subst h
-            exact ⟨rfl, fun _ => ⟨hg1, hg2, rfl⟩, fun _ => rfl⟩
+            exact ⟨rfl, fun _ => ⟨hg1, hg2, rfl⟩, fun hc => (by rw [hbo] at hc; exact nomatch hc),
+              fun _ => rfl⟩
         · rw [ite_eq_right hdn] at h
           simp only [Except.ok.injEq] at h
           subst h
-          exact ⟨rfl, fun _ => ⟨hg1, hg2, rfl⟩, fun hc => absurd hc hdn⟩
+          exact ⟨rfl, fun _ => ⟨hg1, hg2, rfl⟩, fun hc => (by rw [hbo] at hc; exact nomatch hc),
+            fun hc => absurd hc hdn⟩
       · rw [ite_eq_right hg] at h
         simp only [throw, throwThe, MonadExceptOf.throw] at h
         exact nomatch h
     · rw [ite_eq_right hno] at h
+      by_cases hbo : byteOpNames.contains cv.name = true
+      · have hdn := (natOp_false_of_byteOp hbo).2
+        rw [ite_eq_left hbo] at h
+        cases hb : checkByteOp (m := CheckM) (pureOps .verified) env
+            ⟨ConstantInfo.defnInfo { cv with type := cv.type } value
+              hint :: env.consts, env.tables⟩ cv.name with
+        | error e => rw [hb] at h; exact nomatch h
+        | ok u =>
+          rw [hb] at h
+          rw [ite_eq_right (by rw [hdn]; decide)] at h
+          simp only [Except.ok.injEq] at h
+          subst h
+          exact ⟨rfl, fun hc => absurd hc hno, fun _ => by cases u; first | rfl | exact hb,
+            fun hc => (by rw [hdn] at hc; exact nomatch hc)⟩
+      rw [ite_eq_right hbo] at h
       by_cases hdn : natDivModNames.contains cv.name = true
       · rw [ite_eq_left hdn] at h
         cases hpin : checkDivModPin (m := CheckM) (pureOps .verified) pins env
@@ -413,17 +472,18 @@ theorem declDefnRun_of {env env₂ : Env}
           rw [hpin] at h
           simp only [Except.ok.injEq] at h
           subst h
-          exact ⟨rfl, fun hc => absurd hc hno, fun _ => rfl⟩
+          exact ⟨rfl, fun hc => absurd hc hno, fun hc => absurd hc hbo, fun _ => rfl⟩
       · rw [ite_eq_right hdn] at h
         simp only [Except.ok.injEq] at h
         subst h
-        exact ⟨rfl, fun hc => absurd hc hno, fun hc => absurd hc hdn⟩
-  obtain ⟨rfl, hnatK, hdmK⟩ := key
+        exact ⟨rfl, fun hc => absurd hc hno, fun hc => absurd hc hbo, fun hc => absurd hc hdn⟩
+  obtain ⟨rfl, hnatK, hbyK, hdmK⟩ := key
   exact ⟨cv.type, value, hcv,
     valueFrontRun_of hlbv hivf' rfl hvp hvr hvt hde,
     rfl,
     fun hc => ⟨(hnatK hc).1, (hnatK hc).2.1,
-      natEqsRun_of_certs _ (hnatK hc).2.2⟩,
+      eqsRun_of_certs _ (hnatK hc).2.2⟩,
+    fun hc => byteOpRun_of (by rw [Env.find?_cons]; exact ite_eq_left rfl) (hbyK hc),
     fun hc => divModPinRun_of
       (by rw [Env.find?_cons]; exact ite_eq_left rfl) (hdmK hc)⟩
 

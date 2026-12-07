@@ -100,7 +100,7 @@ theorem byteLit_facts {env : Env} (m : EnvModel V env)
     hlpA, hlpAM, hlpU, hlpUO, hlpL, hlpN, hlpC, ConLeche.Level.assign, ↓reduceIte, List.map_cons,
     List.map_nil, push] at hBm hBMm hAm hAMm hUm hUOm hLm hNm hCm
   obtain ⟨hbl, hblm⟩ := byteList_facts (M := m.M) hUm hLm hNm hCm hUOm hNty
-    (natLit_facts hz hsc hNty) rfl b.toList
+    (natLit_facts hz hsc hNty) rfl b.data.toList
   have hBA : IsTy (m.M ConLeche.byteArrayName []) := IsTy_of_mem_univ hBm
   have hU1 : IsTy (univ 1 : V) := IsTy_univ 1
   have hLU : IsTy (SetTheory.app (m.M ConLeche.listName [0]) (m.M ConLeche.uint8Name [])) :=

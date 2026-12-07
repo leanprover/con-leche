@@ -201,7 +201,7 @@ variable {lv : Nat}
 theorem reduceNatI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     reduceNatI mode fe₁ eager lv = reduceNatI mode fe₂ eager lv := by
   funext depth e; rw [reduceNatI.eq_def, reduceNatI.eq_def]
-  simp only [FEnv.natLit_congr hfe, h]
+  simp only [FEnv.natLit_congr hfe, h, hfe]
 
 /-- `iotaCertsFullIAux` only threads `fe`.  By induction on the
 arguments; at each, first at the empty accumulator (where a `bvar`

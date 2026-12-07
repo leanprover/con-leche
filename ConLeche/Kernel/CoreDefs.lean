@@ -414,7 +414,7 @@ has exactly the expected type (`litShapeOk`). -/
 def byteLitToConstructor (b : ByteArray) : Expr :=
   .app (.const byteArrayMkName []) <|
     .app (.app (.const arrayMkName [.zero]) (.const uint8Name [])) <|
-      b.toList.foldr
+      b.data.toList.foldr
         (init := .app (.const listNilName [.zero]) (.const uint8Name []))
         fun x e =>
           .app (.app (.app (.const listConsName [.zero]) (.const uint8Name []))
@@ -609,11 +609,24 @@ def natDivModNames : List Name :=
   [natDivName, natModName, natGcdName, natLandName, natLorName,
    natXorName, natShiftLeftName, natShiftRightName]
 
+/-- `ByteArray.size`, computed on a byte array literal (lean4#16917). -/
+def byteArraySizeName : Name := byteArrayName.str "size"
+
+/-- `ByteArray.getAsNat!`, computed on a byte array literal and a `Nat` literal (lean4#16917). -/
+def byteArrayGetAsNatName : Name := byteArrayName.str "getAsNat!"
+
+/-- **The certified byte array operations** (lean4#16917): official's `reduce_nat` computes
+`ByteArray.size` on a byte array literal and `ByteArray.getAsNat!` on a byte array literal and
+a `Nat` literal.  Certified like the structural `Nat` operations: at the definition's check,
+its recurrences (`byteOpEquations`) hold by definitional equality and its type is pinned, so
+presence in the store is the certificate. -/
+def byteOpNames : List Name := [byteArraySizeName, byteArrayGetAsNatName]
+
 /-- **The certified operations' names**: the fast path fires on them by name, so only a
 definition may take one, and its job holds it to the pin; any other declaration at such a
 name is refused (`checkConstantVal`, `reservedRecName`). -/
 def natOpName (n : Name) : Bool :=
-  natOpNames.contains n || natDivModNames.contains n
+  natOpNames.contains n || natDivModNames.contains n || byteOpNames.contains n
 
 /-! ## The names the environment's own guards look up
 
@@ -652,7 +665,7 @@ alone.  The basis names are `basisNamesOk`'s: a pinned block's own
 recursor carries one, and no other declaration may. -/
 def reservedRecName (n : Name) : Bool :=
   litGuardNames.contains n ||
-    natOpNames.contains n || natDivModNames.contains n ||
+    natOpNames.contains n || natDivModNames.contains n || byteOpNames.contains n ||
     n == boolName || n == boolTrueName || n == boolFalseName
 
 /-- The operations (transitively) involved in `c`'s recurrences. -/
@@ -829,6 +842,98 @@ def natOpStoredOk (env : Env) (n : Name) : Bool :=
   | some (.defnInfo cv _ _) =>
     cv.levelParams.isEmpty && natOpTyPinned env n cv.type
   | _ => false
+
+/-! ## The certified byte array operations (lean4#16917)
+
+`ByteArray.size` and `ByteArray.getAsNat!` are certified as the structural `Nat` operations
+are: at the definition's check, in the environment before it is stored, its recurrences over
+the constructor form of a byte array (`byteLitToConstructor`'s shape, with free variables for
+a byte `x : UInt8`, a byte list `l : List UInt8` and an index `i : Nat`) hold by definitional
+equality, its self-references replaced by its value, and its type is pinned
+(`byteOpTyPinned`).  The head byte's recurrence is stated once per byte value `k < 256`, at
+`UInt8.ofNat k`: the byte a literal's constructor form carries, so the model needs no law of
+`Nat.mod`. -/
+
+/-- The constructor form of a byte array over the byte list `l`:
+`ByteArray.mk (Array.mk.{0} UInt8 l)`. -/
+def byteArrayOfList (l : Expr) : Expr :=
+  .app (.const byteArrayMkName []) (.app (.app (.const arrayMkName [.zero]) (.const uint8Name [])) l)
+
+/-- `List.cons.{0} UInt8 x l`. -/
+def byteListCons (x l : Expr) : Expr :=
+  .app (.app (.app (.const listConsName [.zero]) (.const uint8Name [])) x) l
+
+/-- `List.nil.{0} UInt8`. -/
+def byteListNil : Expr := .app (.const listNilName [.zero]) (.const uint8Name [])
+
+/-- The defining recurrences of a certified byte array operation, over constructor forms with
+the free variables `x : UInt8` (`d`), `l : List UInt8` (`d + 1`) and `i : Nat` (`d + 2`) (the
+equation sides are binder-free). -/
+def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
+  let natTy : Expr := .const natName []
+  let x : Expr := .fvar d (.const uint8Name [])
+  let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
+  let i : Expr := .fvar (d + 2) natTy
+  let z : Expr := .const natZeroName []
+  let s : Expr → Expr := (.app (.const natSuccName []) ·)
+  let ap1 : Name → Expr → Expr := fun n a => .app (.const n []) a
+  let ap2 : Name → Expr → Expr → Expr := fun n a b =>
+    .app (.app (.const n []) a) b
+  if c = byteArraySizeName then
+    [(ap1 c (byteArrayOfList byteListNil), z),
+     (ap1 c (byteArrayOfList (byteListCons x l)), s (ap1 c (byteArrayOfList l)))]
+  else if c = byteArrayGetAsNatName then
+    [(ap2 c (byteArrayOfList byteListNil) i, z),
+     (ap2 c (byteArrayOfList (byteListCons x l)) (s i), ap2 c (byteArrayOfList l) i)] ++
+    (List.range 256).map fun k =>
+      (ap2 c (byteArrayOfList (byteListCons
+          (.app (.const uint8OfNatName []) (.lit (.natVal k))) l)) z,
+        .lit (.natVal k))
+  else []
+
+/-- The pinned type of a certified byte array operation: `ByteArray → Nat` for `size`,
+`ByteArray → Nat → Nat` for `getAsNat!`. -/
+def byteOpTyPinned (c : Name) (ty : Expr) : Bool :=
+  if c = byteArraySizeName then
+    ty == .forallE (.const byteArrayName []) (.const natName [])
+  else
+    ty == .forallE (.const byteArrayName []) (.forallE (.const natName []) (.const natName []))
+
+/-- `byteLitSupported` but for `UInt8.ofNat`: the support constants `ByteArray.size`'s
+recurrences read.  `UInt8.ofNat` is no dependency of `ByteArray.size`, so a stream may store
+it later; its use waits for a byte array literal, which reads `byteLitStored`. -/
+def byteArraySupported (env : Env) : Bool :=
+  natLitSupported env &&
+    byteArrayTyOk (env.find? byteArrayName) &&
+    byteArrayMkTyOk (env.find? byteArrayMkName) &&
+    arrayTyOk (env.find? arrayName) &&
+    arrayMkTyOk (env.find? arrayMkName) &&
+    uint8TyOk (env.find? uint8Name) &&
+    listTyOk (env.find? listName) &&
+    listNilTyOk (env.find? listNilName) &&
+    listConsTyOk (env.find? listConsName)
+
+/-- **A certified byte array operation's install guard**: the support constants its
+recurrences read stored with their pinned types — `ByteArray.getAsNat!`'s head-byte
+recurrences name `UInt8.ofNat`, `ByteArray.size`'s do not. -/
+def byteOpGuard (env : Env) (c : Name) : Bool :=
+  if c = byteArraySizeName then byteArraySupported env else byteLitSupported env
+
+/-- Byte operation `n` is stored as a level-monomorphic definition with the pinned type. -/
+def byteOpStoredOk (env : Env) (n : Name) : Bool :=
+  match env.find? n with
+  | some (.defnInfo cv _ _) => cv.levelParams.isEmpty && byteOpTyPinned n cv.type
+  | _ => false
+
+/-- A byte array literal, as `reduceNat` reads its argument (official `is_byte_array_lit`). -/
+def rawByteLit? : Expr → Option ByteArray
+  | .lit (.byteArrayVal b) => some b
+  | _ => none
+
+/-- `ByteArray.getAsNat!` on a literal: the byte at `i` as a number, `0` out of bounds
+(official `reduce_byte_array_get_as_nat`). -/
+def byteGetAsNat (b : ByteArray) (i : Nat) : Nat :=
+  if h : i < b.size then b[i].toNat else 0
 
 /-- Peel a `∀`-telescope along an argument list (the residual type of
 a fully applied telescope). -/

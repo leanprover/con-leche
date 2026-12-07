@@ -463,6 +463,12 @@ def reduceNatI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
             let r ← pure (Expr.lit (.natVal (n + 1)))
             pure (some r)
           | none => pure none
+        else if nameIsC cn byteArraySizeName then do
+          let w ← whnfI eager lv depth b
+          match ← pure (rawByteLit? w) with
+          | some ba =>
+            pure (if byteLitStoredBy fe.find? then some (Expr.lit (.natVal ba.size)) else none)
+          | none => pure none
         else pure none
     | .app f₂ a =>
       match f₂ with
@@ -493,7 +499,19 @@ def reduceNatI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
                   pure (some x)
               | none => pure none
             | none => pure none
-          | none => pure none
+          | none =>
+            if nameIsC c byteArrayGetAsNatName then do
+              let w₁ ← whnfI eager lv depth a
+              match ← pure (rawByteLit? w₁) with
+              | some ba => do
+                let w₂ ← whnfI eager lv depth b
+                match ← pure (rawNatLitC? w₂) with
+                | some i =>
+                  pure (if byteLitStoredBy fe.find? then
+                    some (Expr.lit (.natVal (byteGetAsNat ba i))) else none)
+                | none => pure none
+              | none => pure none
+            else pure none
       | _ => pure none
     | _ => pure none
   | _ => pure none
