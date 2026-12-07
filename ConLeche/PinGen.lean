@@ -106,6 +106,9 @@ instance : ToExpr ConLeche.Literal where
       .app (.const ``ConLeche.Literal.natVal []) (mkRawNatLit n)
     | .strVal s =>
       .app (.const ``ConLeche.Literal.strVal []) (mkStrLit s)
+    | .byteArrayVal b =>
+      .app (.const ``ConLeche.Literal.byteArrayVal [])
+        (.app (.const ``List.toByteArray []) (toExpr b.toList))
   toTypeExpr := .const ``ConLeche.Literal []
 
 /-- Plain structural `ToExpr` for `ConLeche.Expr`.  Fine for small terms
