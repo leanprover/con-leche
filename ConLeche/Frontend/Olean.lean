@@ -55,7 +55,7 @@ search path with the roots a run resolved, each once; a `SearchPath` is one with
 | `readFiles sp m level : μ (Except CheckError ModFiles)`: `findModule`, then `readFilesAt loc m level` | `readFiles_ok`, `readFiles_of_all`; through resolved roots, `readFiles_sub`, `readFiles_rev` |
 | `readView sp m level : μ (Except CheckError ModDecoded)` | `readView_of_all` |
 | `OleanReads μ`: a worker's reads of the files (a module's imports, a view's files, a part's name positions); `OleanReads.ofPath sp` on the search path | |
-| `homeOf m f : Except CheckError (Loaded × Array Expo)`: a module's home off its private part's files, `loadAt`, then `checkViews` | |
+| `homeOf m f : Except CheckError (Loaded × Array Expo)`: a module's home off its private part's files, `loadAt`, then `checkViews`, then the exported part parsed whole (`parseView`) | `WorkerAccepted.parts` |
 | `readAllViews sp m : μ (Except CheckError (AllViews × Array Expo))`, for the tools | `readView_of_all` |
 | `moduleImports sp m : μ (Except CheckError (Array ImportRec))` | `moduleImports_of_view` |
 
@@ -70,6 +70,7 @@ search path with the roots a run resolved, each once; a `SearchPath` is one with
 | `emitAll mg rs : Emit`, `declsOf em` | `emitAll_spec`, `emitAll_covers` (visited means declared), `declsOf_thm`, `declsOf_from` |
 | `readOleansAt R roots constants jobs pace lenient homes : μ (Except (CheckError × Nat) OleanRead)`, a theorem's value a reference | `readOleansAt_ok`, `readOleansAt_thm`, `readOleansAt_filled` |
 | `readValue sp values c code : μ (ValueCache × Except CheckError Expr)`, what a reference stands for | `readOleansAt_filled`, `checkMainG_oleans_accept` |
+| `readOtherValues sp values c checked codes : μ (Except CheckError Unit)`, the values no check of `checked` reads | `readOtherValues_spec`; with the checks', `readOleansAt_views` |
 | `readOleansFull sp roots constants jobs : μ (Except (CheckError × Nat) (Array Declaration))`, with every value read, for the tools that compare records | |
 
 **A worker's reads** (one module `M`, against what Lean loads for it).

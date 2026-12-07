@@ -398,14 +398,18 @@ def OleanReads.ofPath {μ : Type → Type} [CheckerIO μ] (sp : Roots) : OleanRe
   names := readPartNames sp
 
 /-- **A module's home, off its files**: its private view loaded (`loadView`, its theorems'
-values left in the file; `i` its place in the order the references name), and its three parts
-checked against each other (`checkViews`). -/
+values left in the file; `i` its place in the order the references name), its three parts
+checked against each other (`checkViews`), and its exported part, which importers read in parts,
+parsed whole where the module is of the module system (task #651; a classic module's exported
+part is its private view). -/
 def homeOf (m : Name) (f : ModFiles) (i : Nat := 0) : Except CheckError (Loaded × Array Expo) :=
   match loadView i m f with
   | .error e => .error e
   | .ok l =>
     match checkViews m f l with
-    | .ok expo => .ok (l, expo)
+    | .ok expo =>
+      if f.isModule && (parseView f .exported).isNone then .error (viewError m f .exported)
+      else .ok (l, expo)
     | .error e => .error e
 
 /-- **All three views of a module, each parsed whole, and the home's check of them**

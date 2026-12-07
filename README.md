@@ -126,7 +126,7 @@ The `.olean` “format” is not well-specified. We ship our own “naive” par
 
 ## Modular checking
 
-In addition to checking all declarations of a development in one go, `con-leche` can perform checks in a modular fashion, building on [Lean's module system](https://lean-lang.org/doc/reference/latest/Source-Files-and-Modules/#module-scopes). In this mode, every module's content is checked in the context of just its imports. That, plus one check that the module dependency graph is acyclic, proves consistency. The main theorem is [`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L127-L135):
+In addition to checking all declarations of a development in one go, `con-leche` can perform checks in a modular fashion, building on [Lean's module system](https://lean-lang.org/doc/reference/latest/Source-Files-and-Modules/#module-scopes). In this mode, every module's content is checked in the context of just its imports. That, plus one check that the module dependency graph is acyclic, proves consistency. The main theorem is [`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L141-L154):
 
 ```lean
 open Frontend in
@@ -134,6 +134,11 @@ theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Na
     (hr : Olean.parseModName root = some r)
     (h : ModelIO.CanGive
       (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+    (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+    (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+      ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
     ∃ model : Name → (Name → List Nat → V),
       (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
         IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
@@ -144,9 +149,9 @@ theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Na
 Note that this theorem does *not* say that there is one global model that works for every module. The Lean module system allows the same name with different meaning, as long as these are visible from disjoint parts of the module tree. Therefore, this theorem states that
 
 * each module has a model
-* whenever two modules `m` and `m'` [see](https://github.com/leanprover/con-leche/blob/master/ConLeche/OleanInput.lean#L97-L98) the same name `n`, the model agrees. This means [Lean's module system visibility rules](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Snapshot.lean#L52-L66) are part of the trusted specification here.
+* whenever two modules `m` and `m'` [see](https://github.com/leanprover/con-leche/blob/master/ConLeche/OleanInput.lean#L97-L98) the same name `n`, the model agrees. This means [Lean's module system visibility rules](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Snapshot.lean#L59-L74) are part of the trusted specification here.
 
-The [`--modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L156) flag loads and checks all modules in one process, and is not that useful – if you can do that, you might as well use the [`--olean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L148) that ignores the module system. To get the benefit of modular checking (e.g. lower memory usage) you can use [`con-leche --schedule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L157). Then an (unverified) scheduler will invoke a fresh `con-leche` process on each module, keep memory usage in check, resumes from aborted runs, etc. See `con-leche --help` or the OVERVIEW section. The meaning of the commands that are executed by the scheduler together forms theorem [`main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L110-L121).
+The [`--modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L156) flag loads and checks all modules in one process, and is not that useful – if you can do that, you might as well use the [`--olean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L148) that ignores the module system. To get the benefit of modular checking (e.g. lower memory usage) you can use [`con-leche --schedule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L157). Then an (unverified) scheduler will invoke a fresh `con-leche` process on each module, keep memory usage in check, resumes from aborted runs, etc. See `con-leche --help` or the OVERVIEW section. The meaning of the commands that are executed by the scheduler together forms theorem [`main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L119-L135).
 
 If the scheduler does not serve you well you can use [`con-leche --schedule-commands`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L164) to get the list of commands to run and schedule them yourself (possibly even distributed to multiple machines, if that is necessary).
 
@@ -168,7 +173,7 @@ theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : 
 
 It is worth noting that the conclusion of the theorem says nothing about the solution. It just says that the challenge has a model. This is intentional: The solution is what allows the checker to *accept* the challenge, but it does not and must not affect what the challenge *means*.
 
-When reading olean files, one can pass different search directories for the challenge and the solution. The proof also says that the meaning of the challenge, i.e. whether it has a model or not, only depends on the files in the [trusted search path](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L151), nothing else on the file system. This is part of the statement of [`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L89-L95) (and of [`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L144-L156) for `--modular`):
+When reading olean files, one can pass different search directories for the challenge and the solution. The proof also says that the meaning of the challenge, i.e. whether it has a model or not, only depends on the files in the [trusted search path](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L151), nothing else on the file system. This is part of the statement of [`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L93-L102) (and of [`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L163-L175) for `--modular`):
 
 ```lean
 open Frontend in
@@ -177,6 +182,9 @@ theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : 
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0) :
     ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+      (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+        #[C] m → ∃ d, Olean.ViewOf
+          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
       ∃ model, IsModel V model (Olean.closureConstants
         (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C])
 ```

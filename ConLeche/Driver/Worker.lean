@@ -17,8 +17,9 @@ in the phases below, generic in the IO class like `checkMainG`, its reads of the
 
 1. **The home** (`homeOf`, off `M`'s private part's files, which give the theorems' values'
    region too; under `--module` the tables hold the files, read once): `M`'s private view loaded (`loadAt`, its theorems' values left in
-   the file) and its three parts checked against each other (`checkViews`: what `M` presents to
-   its importers refines its own constants; a mismatch exit 1).
+   the file), its three parts checked against each other (`checkViews`: what `M` presents to
+   its importers refines its own constants; a mismatch exit 1), and its exported part parsed
+   whole, the part importers read in pieces.
 2. **The reads** (`workerReads`): the header fixpoint, the name index of every loaded part, Lean's
    clash rule over every loaded name, freshness of `M`'s names.
 3. **The own records** (`ownRecords`): the loaded constants, unsafe and partial ones left out,
@@ -31,6 +32,8 @@ in the phases below, generic in the IO class like `checkMainG`, its reads of the
    (ctx ++ own)`), and the own records' jobs alone, each at its view (everything of the context
    visible), on the worker map; a theorem's value read in its job (`readValue`).  Every own job
    passing is a run of the own records from the context's environment (`checkDecls_of_jobs_from`).
+   Before them, the home's theorems' values no own job reads (a compared challenge's copies) are
+   read once (`readOtherValues`), so that every value of the home is read.
 
 Exit 0 needs every phase; a failure's exit code is its error's (`CheckError.exitCode`).
 -/
@@ -391,6 +394,13 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
       diagLine s!"con-leche: {if alone then "" else s!"module {m}: "}{w.hoisted.size} \
         declarations hoisted ahead of the pinned Nat operations they ground: \
         {String.intercalate ", " (w.hoisted.toList.map toString)}"
+    -- the home's values no own job reads (a compared challenge's copies), read once (task #651)
+    match ← readOtherValues sp #[⟨m, w.home.frontier⟩] w.values w.own.toList
+        w.home.valueCodes.toList with
+    | .error e =>
+      diagLine s!"con-leche: module {m}: {e} ({modeTag})"
+      return e.exitCode
+    | .ok () =>
     let ds := w.reach.ctx ++ w.own
     let tIndex ← clockMs
     let J ← CheckerIO.liftIO (if alone then Jobs.build ds else pure (Jobs.plain ds))

@@ -151,7 +151,7 @@ theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
     rw [(readFiles_local hR hm p).1 fs₁ fs₂ h]
   have hv : ∀ m, safeModName m = true → ∀ d, ViewOf dirs fs₁ m d ↔ ViewOf dirs fs₂ m d :=
     fun m hm d => by
-      unfold ViewOf
+      unfold ViewOf PartOf
       simp only [hf m hm]
   have hcl : ∀ m, InClosure dirs fs₁ roots m ↔ InClosure dirs fs₂ roots m := by
     intro m
@@ -188,14 +188,16 @@ theorem Driver.runArgs_compare_stored {T D c s : String} {C S : Name} {fs : FS} 
       DeclsRun .verified natOpPinSets maxNatSizeDefault (solutionOf (some envS) rs) rs.toList
         (0, mkFEnv Env.empty) (n, fe) ∧
       RecordsStored (closureConstants
-        (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C]) fe.env := by
-  obtain ⟨pre, rdC, rdS, n, fe, -, ⟨hs₁, hs₂, hrd⟩, -, hS, hrun⟩ :=
+        (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C]) fe.env ∧
+      ∀ m, InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C] m →
+        ∃ d, ViewOf (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs m d := by
+  obtain ⟨pre, rdC, rdS, n, fe, -, ⟨hs₁, hs₂, hrd⟩, -, hS, hrun, hvals⟩ :=
     Driver.runArgs_compare_accept hc hsol h
   refine ⟨_, _, _, n, fe, hS, hrun, ?_⟩
   have e := Driver.CmpReq.chalRoots_trustedOr
     ⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩
   have hb := Driver.CmpReq.chalRoots_bare ⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩
-  rw [e] at hrd hrun hb
-  exact chalChecked_inputStored hb hrd hrun
+  rw [e] at hrd hrun hb hvals
+  exact ⟨chalChecked_inputStored hb hrd hrun, readOleansAt_views hb hrd hvals⟩
 
 end ConLeche

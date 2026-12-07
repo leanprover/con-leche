@@ -172,6 +172,45 @@ case_grep "a theorem's value of no expression's shape: found by the load" 3 "mal
 case_ "…with --constant too" 3 --olean --constant=other --search-path=$d LazyVal
 rm -rf "$d"
 
+# --- malformed is not empty: the values no check reads (task #651) ------
+# A theorem's value no check reads is read too, where a main theorem speaks of its module's view:
+# a second copy of a theorem (the merge keeps one, `Stands`) and a compared challenge's hole.  The
+# patch points a constant's level list at the constant itself (no pointer points below its
+# object), in the value alone: the load's walk over what a value mentions never reads it.
+vpatch() { # <dir> <module> <theorem>: its value's head constant's levels malformed
+  xpatch "$1" "$2" "
+c = consts('olean.private')['$3']
+tag = lambda a: at(a)[0][at(a)[1] + 7]
+f = fld(fld(c, 0), 1)
+while tag(f) == 5: f = fld(f, 0)
+assert tag(f) == 4, tag(f)
+setfld(f, 1, f)"
+}
+d="$TMPDIR/con-leche-olean-unread"
+rm -rf "$d"; cp -r "$LIB" "$d"
+vpatch "$d" TeqP1 teq
+# (#651: 0 -> 3.  TeqBoth loads TeqP1 and TeqP2, two proofs of `teq`; the merge keeps TeqP2's, so
+# TeqP1's value was never read and its module counted as one with no such constant)
+case_grep "a malformed value of the copy the merge drops" 3 "module TeqP1: malformed .olean data" \
+  --olean --search-path=$d:$INIT TeqBoth
+case_grep "…at one worker" 3 "module TeqP1: malformed .olean data" \
+  --jobs=1 --olean --search-path=$d:$INIT TeqBoth
+# the module's own worker checks its copy, as before
+case_ "…and in a modular run, at TeqP1's worker" 3 --olean --modular --search-path=$d:$INIT TeqBoth
+# --constant leaves the closure's other values unread, as it leaves their checks out
+case_ "…not read under --constant" 0 --olean --constant=teq --search-path=$d:$INIT TeqBoth
+rm -rf "$d"; cp -r "$LIB" "$d"
+vpatch "$d" CmpChal easy
+# (#651: 0 -> 3, each mode.  `easy := sorry` is a hole, read as the axiom of its statement: no
+# check reads its value)
+case_grep "compare: a malformed value of a hole" 3 "module CmpChal: malformed .olean data" \
+  --olean --compare --search-path=$d:$INIT -- CmpChal CmpSol
+case_ "modular compare: a malformed value of a hole (one process)" 3 \
+  --olean --modular --compare --search-path=$d:$INIT -- CmpChal CmpSol
+case_grep "modular compare: a malformed value of a hole (the compare worker)" 3 \
+  "module CmpChal: malformed .olean data" --olean --module --compare --search-path=$d:$INIT -- CmpChal CmpSol
+rm -rf "$d"
+
 # --- what --progress says of the read (task #484) ----------------------
 for line in "read: tracing the import closure" "read: loading 1 modules" "read: loaded 1 modules (100%)" \
     "read: merging the constants of 1 modules" "read: checking the blocks of" \

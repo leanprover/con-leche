@@ -26,7 +26,7 @@ no constant of type `False`, since `False` denotes the empty set, and
 every accepted theorem is true in the model.
 
 Checked module by module from Lean's `.olean` files, every module of an import closure
-#src("ConLeche/MainTheorem.lean", 109, 120)[has a model of its own constants],
+#src("ConLeche/MainTheorem.lean", 119, 135)[has a model of its own constants],
 and a name a module sees as another module's means there what that
 module's model says. A challenge, a module with holes, checked
 with a solution that fills them, has a model of its own constants

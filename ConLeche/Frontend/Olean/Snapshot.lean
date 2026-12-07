@@ -14,11 +14,13 @@ The specification's notions over a snapshot of the file system (`FS`,
 theorems (`ConLeche/MainTheorem.lean`) and the input they speak about
 (`ConLeche/OleanInput.lean`) are stated with them.
 
-* **a module's private view** (`ViewOf`): its files on the search path and what they decode to;
+* **a part of a module** (`PartOf`): its files on the search path at a level and what they decode
+  to there; **its private view** (`ViewOf`): the private part, the whole module;
 * **the closure** of some roots (`InClosure`): the roots, and every import of the private view of
   a module of it; **by the headers** (`HdrClosure`): the same, each module's imports as its header
   read answers;
-* **what a header loads** (`LoadsAt`, `Loads`): Lean's import walk, each part loaded whole or not;
+* **what a header loads** (`LoadsAt`, `Loads`): Lean's import walk, each module loaded whole or
+  not, its imports those of the part it is loaded at;
 * **two snapshots that agree below some directories** (`FS.AgreeUnder`): at every absolute
   path below them.
 -/
@@ -29,10 +31,14 @@ open ConLeche
 
 /-! ## Views and closures -/
 
-/-- **The private view of a module on a snapshot**, by the specification: the module's files
-on the search path, and what `decodeModuleSpec` says they hold at that level. -/
+/-- **Part `p` of a module on a snapshot**, by the specification: the module's files on the
+search path that a view at that level reads, and what `decodeModuleSpec` says they hold at it. -/
+def PartOf (sp : Roots) (fs : FS) (m : Name) (p : OLeanLevel) (d : ModDecoded) : Prop :=
+  ∃ f, ModelIO.CanGive (readFiles sp m p) fs (.ok f) ∧ decodeModuleSpec f p = some d
+
+/-- **The private view of a module on a snapshot**: its private part, the whole module. -/
 def ViewOf (sp : Roots) (fs : FS) (m : Name) (d : ModDecoded) : Prop :=
-  ∃ f, ModelIO.CanGive (readFiles sp m .private) fs (.ok f) ∧ decodeModuleSpec f .private = some d
+  PartOf sp fs m .private d
 
 /-- **The modules of the closure of some roots**, on a snapshot: a root, or an import of the
 private view of one. -/
@@ -48,12 +54,14 @@ the least relation over the imports `imps0` of a root, `g` for a root outside th
 is loaded.  The root's imports are loaded, whole under `g` or `import all`; an import of a
 loaded module is followed when it is public (`isExported`) or the module is loaded whole, and is
 loaded whole under `g`, or where the module is and the import is an `import all`.  Each
-module's imports are those of its private view's header. -/
+module's imports are those of its part at the level it is loaded at (Lean's `mainModule?`): the
+private part where it is loaded whole, else the exported part. -/
 inductive LoadsAt (sp : Roots) (fs : FS) (g : Bool) (imps0 : Array ImportRec) : Name → Bool → Prop
   | root {i : ImportRec} : i ∈ imps0 → LoadsAt sp fs g imps0 i.module (g || i.importAll)
   | step {a : Name} {all : Bool} {d : ModDecoded} {i : ImportRec} :
-      LoadsAt sp fs g imps0 a all → ViewOf sp fs a d → i ∈ d.imports →
-      (i.isExported || all) = true → LoadsAt sp fs g imps0 i.module (g || all && i.importAll)
+      LoadsAt sp fs g imps0 a all → PartOf sp fs a (if all then .private else .exported) d →
+      i ∈ d.imports → (i.isExported || all) = true →
+      LoadsAt sp fs g imps0 i.module (g || all && i.importAll)
 
 /-- **Module `m`'s header loads part `p` of `m'`**: the private part where some path loads it
 whole, else the exported part (`LoadsAt`, from `m`'s private view's header). -/

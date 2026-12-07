@@ -98,6 +98,9 @@ structure OleanRead where
   roots : Roots
   /-- each constant's home (`homesOf`), where the read was asked for them; empty otherwise -/
   homes : Std.HashMap Name Name := {}
+  /-- the references of every theorem's value of every module of the closure, where the read
+  was asked for every constant (`Loaded.valueCodes`); empty otherwise -/
+  valueCodes : Array Nat := #[]
 
 /-- **What a theorem's record mentions**, which its reference does not say: what the load
 read off the file.  `none` for any other record, whose own expressions say it. -/
@@ -135,7 +138,8 @@ def readOleansAt {μ : Type → Type} [CheckerIO μ] (R : Roots)
           | .error e => pure (.error e)
           | .ok ds =>
             pure (.ok ⟨ds, ls.map fun l => ⟨l.name, l.frontier⟩, mg, R,
-              if homes then homesOf ls else {}⟩)
+              if homes then homesOf ls else {},
+              if constants.isNone then ls.flatMap Loaded.valueCodes else #[]⟩)
 
 /-! ## A theorem's value, read -/
 
@@ -176,6 +180,39 @@ def readValue {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array M
       match frontierExpr r md.frontier (refLoc code) with
       | some e => pure (c, .ok e)
       | none => pure (c, .error (undecodable md.name))
+
+/-! ## The values no check reads
+
+A check reads the value of the theorem it checks, and of nothing else: a theorem the merge did not
+keep (a second copy of a name, `Stands`), a hole a compared challenge reads as an axiom, is never
+checked.  The specification's view of a module (`decodeModuleSpec`) holds every value, and a
+value that does not decode is malformed data, not an absent value: so a run reads those values
+too, once each, with the reads a check uses (`readValue`), and fails where one does not decode
+(task #651). -/
+
+/-- The references the theorems' records of `ds` hold. -/
+def checkedCodes (ds : List Declaration) : Std.HashSet Nat :=
+  ds.foldl (fun s d => match d with
+    | .thmDecl _ (.bvar code) => s.insert code
+    | _ => s) {}
+
+/-- `readOtherValues`'s walk over the references, the cache carried along. -/
+def readOtherValuesGo {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)
+    (seen : Std.HashSet Nat) : ValueCache → List Nat → μ (Except CheckError Unit)
+  | _, [] => pure (.ok ())
+  | c, code :: codes => do
+    if seen.contains code then readOtherValuesGo sp values seen c codes
+    else
+      match ← readValue sp values c code with
+      | (_, .error e) => pure (.error e)
+      | (c, .ok _) => readOtherValuesGo sp values seen c codes
+
+/-- **The values of `codes` that no theorem's record of `checked` holds, read and dropped**: the
+values no check of `checked` reads.  `.error` where one does not decode. -/
+def readOtherValues {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)
+    (c : ValueCache) (checked : List Declaration) (codes : List Nat) :
+    μ (Except CheckError Unit) :=
+  readOtherValuesGo sp values (checkedCodes checked) c codes
 
 /-- A record with its theorem's value read, if it is a theorem's. -/
 def fillRecord {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)

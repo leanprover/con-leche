@@ -84,7 +84,7 @@ noncomputable def Run.ofAccepted (C : List Graph.Node) (rk : Name → Nat)
     w := fun M => if h : M ∈ C.map (·.1) then (acc M h).choose_spec.choose else dflt
     jobs := fun M => if h : M ∈ C.map (·.1) then (acc M h).choose else 0
     facts := fun M hM => by simp only [hM, ↓reduceDIte]; exact (acc M hM).choose_spec.choose_spec.1
-    run := fun M hM => by simp only [hM, ↓reduceDIte]; exact (acc M hM).choose_spec.choose_spec.2 }
+    run := fun M hM => by simp only [hM, ↓reduceDIte]; exact (acc M hM).choose_spec.choose_spec.2.1 }
 
 namespace Run
 

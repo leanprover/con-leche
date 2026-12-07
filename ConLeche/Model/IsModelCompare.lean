@@ -6,6 +6,7 @@ import ConLeche.Verify.Driver.CompareJsonRun
 import ConLeche.Model.Solution
 import ConLeche.Verify.CompareInput
 import ConLeche.Verify.Frontend.Olean.Local
+import ConLeche.Verify.Driver.SeesMoves
 public import ConLeche.OleanInput
 public import ConLeche.Driver.Cli
 
@@ -38,12 +39,18 @@ theorem compare_isModel (V : Type w) [SetTheory V]
     (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s]) fs 0) :
     ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+      (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+        #[C] m → ∃ d, Olean.ViewOf (Driver.trustedOr (Driver.searchPathOf T)
+          (Driver.searchPathOf D)) fs' m d) ∧
       ∃ model, IsModel V model (Olean.closureConstants (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) := by
   intro fs' hag
   obtain ⟨_, _, h⟩ := h
-  obtain ⟨_, _, _, _, fe, hS, hrun, hst⟩ := Driver.runArgs_compare_stored hc hs h
+  obtain ⟨_, _, _, _, fe, hS, hrun, hst, hviews⟩ := Driver.runArgs_compare_stored hc hs h
   obtain ⟨m⟩ := Model.Solution.solution_envModel_run (V := V) hS hrun
-  rw [← closureConstants_local hag (by simpa using Olean.parseModName_safe hc)]
+  have hsafe : ∀ r ∈ #[C], Olean.safeModName r = true := by
+    simpa using Olean.parseModName_safe hc
+  refine ⟨Driver.Compose.views_of_agree hag hsafe hviews, ?_⟩
+  rw [← closureConstants_local hag hsafe]
   exact isModel_of_envModelS' m hst
 
 /-- **An accepted JSON comparison's challenge has a model.** -/
