@@ -331,10 +331,10 @@ the checker builds.
 
 A model is a function `model : Name → List Nat → V`. It gives the set
 that a constant denotes at the values of its universe level parameters.
-[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L226-L227)
+[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L238-L239)
 says that `model` satisfies every constant in the set `C`. It satisfies
 a constant `c`
-([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L215-L216))
+([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L227-L228))
 if, at every list of level values, one per level parameter of `c`:
 
 * `model c.name vals` is a member of what the type of `c` denotes;
@@ -352,7 +352,7 @@ conditions.
 
 For a list of declarations `ds`, the set `C` is
 `(· ∈ constantsOf ds)`. Each declaration contributes these constants
-([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L164-L172)):
+([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L176-L184)):
 
 | Declaration | Constants |
 |---|---|
@@ -370,7 +370,7 @@ names its parts.
 #### Recursor rules
 
 A recursor's rule holds
-([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L202-L206))
+([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L214-L218))
 if the two sides of its ι equation denote the same set at all values of
 the equation's binders. The ι equation (`iotaEqOf`) consists of these
 binders and two sides: the recursor applied to a constructor, and the
@@ -378,7 +378,7 @@ rule's right-hand side. The binders are the recursor's parameters,
 motives and minor premises, followed by the constructor's fields. Each
 value is a member of the set that its binder's type denotes at the
 values before it
-([`ForallBinders`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L184-L188)).
+([`ForallBinders`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L196-L200)).
 
 The equation is constructed from the recursor's own type, without
 looking up a constructor. The checker accepts a recursor only when this
@@ -386,7 +386,7 @@ construction agrees with the one obtained through its constructor (§14).
 
 ### How a term denotes a set
 
-[`Expr.eval model φ σ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L129-L130)
+[`Expr.eval model φ σ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L140-L141)
 is the set that the term `e` denotes, where `φ` gives a natural number
 to every universe parameter, `σ` a set to every free variable (by its
 level) and `ρ` a set to every bound variable. It
@@ -846,16 +846,16 @@ results.
 
 The checker reduces terms to weak-head normal form and uses reduction to
 compare terms for definitional equality. `whnfCore` performs β, ζ, ι,
-projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1211)
+projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1219)
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1920-L1938)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1940-L1958)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a
 K-like or η type, applied to fewer arguments than its major premise needs, is
 η-expanded and ι-reduced
-([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1006)). It tries easy
+([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1014)). It tries easy
 cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
@@ -876,7 +876,7 @@ when `h` is an opaque theorem. The declaration of `And` is pinned (§5).
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
-[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1395)
+[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1409)
 for terms encountered during reduction and equality checking. Infer-only
 inference skips checks on application arguments, lambda domains, and
 let-expression types and values. Verified mode also compares the types of
@@ -909,7 +909,7 @@ judgement or an accepted-implies-derivable theorem.
 ### One evaluation
 
 The proof reads the checker's own expressions with the function of the
-statement, [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L129-L130) (§1). There is
+statement, [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L140-L141) (§1). There is
 no second term language and no partial reading: every expression,
 well typed or not, has a value.
 
@@ -917,18 +917,18 @@ An open expression is evaluated at a valuation `σ` of its free variables,
 indexed by de Bruijn level. Opening a binder at a fresh free variable and
 evaluating at a valuation that gives that variable the value `x` is the
 same as evaluating the body with `x` pushed onto the bound variables
-([`eval_open`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/Eval.lean#L346-L348)). The other laws
+([`eval_open`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/Eval.lean#L366-L368)). The other laws
 of `Expr.eval` that the proof uses, for substitution, universe
 instantiation and environment growth, are in the same module.
 
 ### The semantic invariant
 
-[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L96-L114)
+[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L134-L153)
 records the conditions the evaluation needs, recursively through an
 expression. For example, a binder's domain must evaluate to a type, and
 an application must apply either the proof point or a function graph to
 a member of its domain.
-[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L549-L550)
+[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L631-L632)
 asks of a valuation that each free variable's value lies in the value of
 each of its type annotations; it is how the claims speak about a local
 context.
@@ -981,7 +981,7 @@ The argument has three steps:
 1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
    turns a successful checker run into a derivation of the corresponding
    relation.
-2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L43-L44)
+2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L44-L45)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
 3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L29-L33)
@@ -1011,7 +1011,7 @@ which to compare the recursors supplied by the stream.
 
 The installer checks type formers, constructors, positivity and recursors
 before adding a block to the environment
-([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L166)).
+([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L168)).
 It supports parameters and indices, recursive and function-valued recursive
 fields, and nested occurrences such as `List T`. Blocks may be in `Prop` or
 `Type`. The checks include uniform application of parameters, universe bounds
@@ -1151,7 +1151,7 @@ this fast path.
 The checker certifies the recurrence equations for `Nat.add`, `Nat.sub`,
 `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble`. It also certifies `Nat.pred`,
 which is used by `Nat.sub` but has no literal fast path of its own. The
-[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L458-L466)
+[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L587-L595)
 identifies the certified names.
 
 When checking a definition at one of those names, the checker verifies its
@@ -1181,8 +1181,8 @@ The soundness theorem is parameterized by the list of pins.
 The comparisons return `Bool` constructors, and the well-founded operations'
 certificates use `Nat.ble`. The checker therefore requires `Bool` and its
 constructors to have the expected types before accepting the relevant
-operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L611-L638),
-[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L669-L676)).
+operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L741-L768),
+[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L799-L806)).
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
@@ -1486,11 +1486,11 @@ structure-like member, or, where the record declares flags, of a member with
 Lean's kernel instead computes projection types from the constructor type when
 needed. For a projection from a propositional structure, the checker verifies
 the required proposition restrictions at the use, rather than storing them
-([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1259-L1269)).
+([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1267-L1277)).
 
 ### Lookup indexes and omitted values
 
-[`FEnv`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/FEnv.lean#L193-L218)
+[`FEnv`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/FEnv.lean#L201-L226)
 adds lookup indexes and flags for whether `Nat` and string literals can be
 expanded. The indexes support lookup over the same environment data.
 

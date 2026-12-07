@@ -75,6 +75,10 @@ ConLeche.falseRecA
 
 # ConLeche.Kernel.Basis.Names — basis names (constants) and the one name test on them
 ConLeche.andName
+ConLeche.arrayMkName
+ConLeche.arrayName
+ConLeche.byteArrayMkName
+ConLeche.byteArrayName
 ConLeche.charName
 ConLeche.charOfNatName
 ConLeche.emptyName
@@ -97,6 +101,8 @@ ConLeche.sorryAxName
 ConLeche.sorryAxNameAt
 ConLeche.stringName
 ConLeche.stringOfListName
+ConLeche.uint8Name
+ConLeche.uint8OfNatName
 
 # ConLeche.Kernel.Basis.Nat — the Nat pins (constants)
 ConLeche.natA
@@ -171,9 +177,14 @@ ConLeche.whnfLoopFuel
 ConLeche.Expr.ioNeutral
 ConLeche.Expr.isNatSuccApp
 ConLeche.andRescueSlotsOf
+ConLeche.arrayMkTyOk
+ConLeche.arrayTyOk
 ConLeche.boolFalseName
 ConLeche.boolName
 ConLeche.boolTrueName
+ConLeche.byteArrayMkTyOk
+ConLeche.byteArrayTyOk
+ConLeche.byteLitToConstructor
 ConLeche.charOfNatTyOk
 ConLeche.charTyOk
 ConLeche.ctorFamily
@@ -219,6 +230,8 @@ ConLeche.strLitToConstructor
 ConLeche.stringOfListTyOk
 ConLeche.stringTyOk
 ConLeche.teleArityOk
+ConLeche.uint8OfNatTyOk
+ConLeche.uint8TyOk
 
 # ConLeche.Kernel.DeclCheck — index guards over environment lookups and pinned names
 ConLeche.divModEnvGuardF
@@ -303,7 +316,7 @@ ConLeche.Expr.mkAppN
 ConLeche.Expr.piResult
 ConLeche.Expr.stripPis
 
-# ConLeche.Kernel.FEnv — the index: hash-map lookups and pushes, and its literal flags (set where the index is built, kept by pushes)
+# ConLeche.Kernel.FEnv — the index: hash-map lookups and pushes, and its literal flags (set where the index is built, kept by pushes); a byte array literal's guard is its lookups, read at the literal (rare)
 ConLeche.FBase.find?
 ConLeche.FBase.findTable?
 ConLeche.FEnv.andRescueSlotsF
@@ -316,6 +329,7 @@ ConLeche.FEnv.push
 ConLeche.FEnv.rawTable?
 ConLeche.fromLe
 ConLeche.litFrom
+ConLeche.byteLitStoredBy
 ConLeche.litName
 ConLeche.natLitNames
 ConLeche.natLitSupportedF
