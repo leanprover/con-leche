@@ -128791,3 +128791,8 @@ bytearraylits 288.67 G, lane 288.54 G (−0.04 %).  v4.36.0's `Init` (58547): 26
 
 **No disagreement with the PR's kernel**: both equations hold by `rfl` there and in con-leche's
 own defeq on both `Init`s.
+
+**Gates.**  `lake build`/`lake test` warning-free; full battery `tests/arena.sh` exit 0 (e2e
+714/714, arena tutorial 90/92 as pinned, olean gate 690/690, trusted and `--jobs` sweeps, every
+gate); plain-reach allowlists the tower guard's reaches (fixed-size); overview and whitepaper
+links re-anchored.  **Landed** on bytearraylits (merge, `--no-ff`).  Not pushed.
