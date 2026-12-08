@@ -127,7 +127,7 @@ theorem checkDecl_declares {env env₂ : Env}
     ∃ c ∈ env₂.consts, c.name = cv.name ∧
       c.toConstantVal.levelParams = cv.levelParams ∧
       c.toConstantVal.type = cv.type := by
-  obtain ⟨-, hrun⟩ := ConLeche.Semantics.checkDeclRun_ofEnvFactsK h
+  obtain ⟨-, hrun, -⟩ := ConLeche.Semantics.checkDeclRun_ofEnvFactsK h
   cases pd with
   | defnDecl cv₀ value hint =>
     obtain rfl : cv = cv₀ := hcv

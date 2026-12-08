@@ -193,7 +193,7 @@ theorem WD_strLitToConstructor (s : String) :
       AppliesTo (app (M ConLeche.stringOfByteArrayName []) (byteLitVal M s.toUTF8))
         (ConLeche.field 2 (strLitVal M s)) := by
   simp only [ConLeche.strLitToConstructor, WD_app, WD_const, true_and, eval_const, eval_app,
-    eval_byteLit, eval_proj, eval_strLit, WD_byteLit, WD_strLit, List.map_nil]
+    eval_byteLit, eval_proj, eval_strLit, WD_byteLit, List.map_nil]
   rfl
 
 theorem WD_byteLitToConstructor (b : ByteArray) :

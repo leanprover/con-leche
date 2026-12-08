@@ -238,6 +238,7 @@ theorem strCertGuardF_congr {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find
     (concl proof : Expr) : strCertGuardF fe₁ hyps concl proof = strCertGuardF fe₂ hyps concl proof := by
   simp only [strCertGuardF, constsResolveF_congr hfe]
 
+omit [MonadExceptOf CheckError m] in
 theorem checkStrCertsF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?) :
     ∀ (stmts : List (Nat × List Expr × Expr)) (proofs : List Expr),
       checkStrCertsF ops fe₁ stmts proofs = checkStrCertsF ops fe₂ stmts proofs
@@ -250,6 +251,7 @@ theorem checkStrCertsF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe₁
     simp only [h.inferType fe₁.env, h.inferType fe₂.env, h.isDefEq fe₁.env, h.isDefEq fe₂.env,
       strCertGuardF_congr hfe, ih]
 
+omit [MonadExceptOf CheckError m] in
 theorem checkStrCertsAtF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
     (ps : NatOpPinSet) : checkStrCertsAtF ops fe₁ ps = checkStrCertsAtF ops fe₂ ps := by
   unfold checkStrCertsAtF utf8EncodeStoredF

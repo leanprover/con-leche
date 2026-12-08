@@ -759,7 +759,7 @@ theorem checkDecl_scoped {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
     (hS : Scoped env) (h : checkDecl .verified (pureOps .verified) pins env d = .ok env₂) :
     Scoped env₂ := by
   have hwf := checkDecl_envWF henv h
-  obtain ⟨-, hR⟩ := checkDeclRun_ofEnvFactsK h
+  obtain ⟨-, hR, -⟩ := checkDeclRun_ofEnvFactsK h
   obtain ⟨hk, -⟩ := checkDecl_inv h
   cases d with
   | defnDecl cv value hint => exact declDefn_scoped hS hwf (checkDeclKind_defn_ccv hk) hR
