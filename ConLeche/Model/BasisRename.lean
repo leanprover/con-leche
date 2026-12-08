@@ -445,6 +445,11 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
         · rw [h2]; rfl
       str_law := strLawS_of_lookups h.isSome (h.findProj _ _)
         (fun ci hf _ => by rw [h.find_nonres (by decide)]; exact hf) m.laws.str_law
+      oflist_law := ofListLawS_move (ofListOn_of_lookups (h.findProj _ _) fun n hn _ _ _ =>
+          h.find_nonres (by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
+            rcases hn with rfl | rfl | rfl <;> decide))
+        (fun _ _ => rfl) m.laws.str_law m.laws.oflist_law
       eq_law := by
         intro ci p' hf' hp' u A a b hA ha hb
         rcases h.find ConLeche.eqName with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩

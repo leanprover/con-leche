@@ -186,7 +186,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
   obtain ⟨mp', hM', hL, hpt, hnpt⟩ := harvestAxiom m₀ (type' := cv.type) hrun hwf₂ hnres
     (harvestClaims m₀ hoff) hmemA hnotreduce
     (ownedLawsS_fresh m₀ (c₀ := axiomC cv cv.type) hfresh hwf₂ hop1 hop2 hop3
-      fun _ _ _ _ _ h => nomatch h)
+      (fun _ _ _ _ _ h => nomatch h) fun _ _ _ h => nomatch h)
     (consTransport.lfp m₀ hfresh hwf₂ (agreeOn_MWith _ hfresh))
   have hag' : AgreeOn E m₀.M mp'.M := by rw [hM']; exact agreeOn_MWith _ hfresh
   have hnat : NatFacts (⟨.axiomInfo cv :: E.consts, E.tables⟩ : Env) := by

@@ -291,7 +291,8 @@ theorem consBlockInds_leaves (p₁ : BlockShape) (isRec : Bool) (m : EnvModel V 
       (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ _ h => nomatch h) hty
       (Defn.of_not_defn fun _ _ _ h => nomatch h)
       (reduceOpsS_cons_fresh m'.laws.reduce_ops hfresh hag₀ (Or.inl fun _ h => nomatch h))
-      (ownedLawsS_fresh m' hfresh hwf₂ hop1 hop2 hop3 fun _ _ _ _ _ h => nomatch h)
+      (ownedLawsS_fresh m' hfresh hwf₂ hop1 hop2 hop3 (fun _ _ _ _ _ h => nomatch h)
+        fun _ _ _ h => nomatch h)
       (consTransport.lfp m' hfresh hwf₂ hag₀)
     -- the names after `i` are not `c`'s
     have hne : ∀ (j : Nat) (cv : ConstantVal), decl[j]? = some cv → j ≠ i → cv.name ≠ c.name := by
