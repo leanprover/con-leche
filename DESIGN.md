@@ -128605,3 +128605,6 @@ All accept.  The certificates (six proofs, ≤ 1.7 k DAG entries each) run once,
 **Gates.** `lake build`/`lake test` warning-free; plain-reach (the gate's new reaches, all
 fixed-size: the statements, the guards, the table test); shake (three needed imports allowlisted
 with the cold build as arbiter); overview and whitepaper links re-anchored; e2e 710 (two new).
+
+**Landed** on bytearraylits as ed5ea7502 (merge, `--no-ff`) after the full battery
+(`tests/arena.sh` exit 0: e2e 710/710, arena tutorial 90/92 as pinned, every gate).  Not pushed.
