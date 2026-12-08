@@ -63,7 +63,18 @@ theorem reduceStoredOkF_congr (hfe : fe₁.find? = fe₂.find?) :
     reduceStoredOkF fe₁ = reduceStoredOkF fe₂ := by
   funext c; unfold reduceStoredOkF; simp only [hfe]
 
+/-- The old string-literal rule's guard reads the index through `find?` and `findTable?`
+(task #662). -/
+theorem ofListOnF_congr (hfe : fe₁.find? = fe₂.find?) (htb : fe₁.findTable? = fe₂.findTable?) :
+    ofListOnF fe₁ = ofListOnF fe₂ := by
+  unfold ofListOnF strTableOkF FEnv.findProj?; simp only [hfe, htb]
+
 variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
+
+theorem checkOfListGateF_congr2 (ops : CheckerOps m) (pins : List NatOpPinSet)
+    (fe : FEnv) (hfe : fe₁.find? = fe₂.find?) (htb : fe₁.findTable? = fe₂.findTable?) (c : Name) :
+    checkOfListGateF ops pins fe fe₁ c = checkOfListGateF ops pins fe fe₂ c := by
+  unfold checkOfListGateF; simp only [hfe, ofListOnF_congr hfe htb]
 
 theorem checkDivModPinF_congr2 (ops : CheckerOps m) (pins : List NatOpPinSet)
     (fe : FEnv) (hfe : fe₁.find? = fe₂.find?) (c : Name) :
@@ -87,5 +98,10 @@ environment without an overlay. -/
 theorem find?_overlay_push {fe : FEnv} (h : fe.ovl = []) (ci : ConstantInfo) :
     (fe.overlay [ci]).find? = (fe.push ci).find? :=
   find?_overlay_pushAll h [ci]
+
+/-- A one-constant overlay answers the table lookups as the push does. -/
+theorem findTable?_overlay_push {fe : FEnv} (h : fe.ovl = []) (ci : ConstantInfo) :
+    (fe.overlay [ci]).findTable? = (fe.push ci).findTable? :=
+  findTable?_overlay_pushAll h [ci]
 
 end ConLeche.Cached

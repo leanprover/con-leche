@@ -418,7 +418,7 @@ theorem declDefn_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
     {hint : ReducibilityHint} (hS : Scoped env) (hwf : EnvWF env₂)
     (hccv : checkConstantVal (pureOps .verified) env cv true = .ok ())
     (h : DeclDefnRun env cv value hint env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
-  obtain ⟨type', value', -, -, rfl, hnat, hbyte, hdm⟩ := h
+  obtain ⟨type', value', -, -, rfl, hnat, hbyte, hdm, -⟩ := h
   refine hS.cons_of hwf (fun _ _ _ _ _ he => nomatch he) (fun _ _ he => nomatch he) ?_
   show ∀ d ∈ pinFootprint cv.name, _
   have hred := checkConstantVal_reduce_false hccv

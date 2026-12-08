@@ -74,6 +74,10 @@ ConLeche.falseBasis
 ConLeche.falseRecA
 
 # ConLeche.Kernel.Basis.Names — basis names (constants) and the one name test on them
+ConLeche.charName
+ConLeche.charOfNatName
+ConLeche.stringOfListName
+ConLeche.stringOfListProofName
 ConLeche.byteArrayIsValidUTF8Name
 ConLeche.stringOfByteArrayName
 ConLeche.andName
@@ -146,6 +150,9 @@ ConLeche.canonRulesEqFast
 ConLeche.listBeqBy
 
 # ConLeche.Kernel.Checker — Nat-op equation tables and their certification loop (runs the cached knot)
+ConLeche.ofListCertStmts
+ConLeche.ofListCertStmtsAt
+ConLeche.teleApplied
 ConLeche.listUtf8EncodeName
 ConLeche.strCertApplied
 ConLeche.strCertStmts
@@ -178,6 +185,12 @@ ConLeche.whnfCoreLoopFuel
 ConLeche.whnfLoopFuel
 
 # ConLeche.Kernel.CoreDefs — O(1)/O(spine) readers, Nat-op and byte-op tables and guards over environment lookups
+ConLeche.charOfNatOk
+ConLeche.charTyOk
+ConLeche.listCharTy
+ConLeche.ofListGateNames
+ConLeche.ofListValuePin
+ConLeche.stringOfListOk
 ConLeche.declStoresString
 ConLeche.isValidUTF8TyOk
 ConLeche.stringOfByteArrayTyOk
@@ -346,6 +359,7 @@ ConLeche.Expr.piResult
 ConLeche.Expr.stripPis
 
 # ConLeche.Kernel.FEnv — the index: hash-map lookups and pushes, and its literal flags (set where the index is built, kept by pushes); a byte array literal's guard is its lookups, read at the literal (rare)
+ConLeche.ofListOnF
 ConLeche.strGateOkF
 ConLeche.strTableOkF
 ConLeche.byteTableOkF
