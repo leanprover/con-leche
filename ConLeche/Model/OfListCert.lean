@@ -649,7 +649,8 @@ theorem stepValue (hwf : EnvWF env) (hinf : InferClaimV env M φ) (hde : DefEqCl
   have hlast : (OL.step F G hyps bt).1[5 + hyps.length]'(by rw [hlen]; omega) =
       OL.valid bt := by
     simp only [hstep]
-    rw [List.getElem_append_right (by simp only [A, List.length_append, List.length_cons, List.length_nil]; omega)]
+    rw [List.getElem_append_right
+      (by simp only [A, List.length_append, List.length_cons, List.length_nil]; omega)]
     simp [A]
   obtain ⟨wB, bB, lB⟩ := olFrag_syn (tys := (OL.step F G hyps bt).1) ⟨by rw [hlen]; omega,
     by simp [OL.step]⟩ ⟨by rw [hlen]; omega, by simp [OL.step]⟩ bt hbtF

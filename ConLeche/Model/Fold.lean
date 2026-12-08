@@ -960,7 +960,8 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
         obtain ⟨m', hag', hcov', hN'⟩ := hind.install m₀ hoff hcov₀ hN hdf
           (unreserved_of_basisNamesOk hnames hk) hrun' hwf₂ hstrL
           (fun M' hag => ofListLawS_move (ofListOn_step_back m₀.wf hpush hfr hnew
-            fun c hc cv v hint he => absurd (stmtKind_of_ind hc) (by rw [he]; simp [ConstantInfo.isStmtKind]))
+            fun c hc cv v hint he => absurd (stmtKind_of_ind hc)
+              (by rw [he]; simp [ConstantInfo.isStmtKind]))
             hag m₀.laws.str_law m₀.laws.oflist_law)
         exact ⟨⟨m', hag', hcov', hnoS⟩, hN'⟩
 
