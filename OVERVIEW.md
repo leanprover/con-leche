@@ -425,11 +425,17 @@ syntax form:
 | Lambda-expression | The graph of its body over its domain. If the body denotes the proof point at every value of the domain: the proof point. |
 | `let` | Its body at its value. |
 | Projection | A component of the pair chain that the structure value denotes. |
-| Literal | What its constructor form denotes. |
+| `Nat` or byte array literal | What its constructor form denotes. |
+| String literal | `String.ofByteArray` applied to its UTF-8 bytes' byte array literal and the proof point. |
 
 Propositions denote subsets of a one-element set, whose element is the
 proof point. This interpretation incorporates proof irrelevance and
 impredicativity; it does not consult typing information.
+
+A string literal's meaning lies in `String` because its bytes are valid
+UTF-8 in the model: the declaration that stores `String` checks six
+certificates, theorems stating that the empty byte list is valid and
+that one character's encoding in front of a valid list keeps it valid.
 
 The model's clauses read the input's terms at `σ₀`, where every free
 variable is the empty set; the input's terms have no free variables.
@@ -1624,6 +1630,12 @@ its treatment of input records:
 * The byte array operations' fast path is certified the same way. A stream
   that declares `ByteArray.getAsNat!` before `UInt8.ofNat` is declined,
   because the certification cannot state its equations there (§6).
+* `String` must be the structure of `String.ofByteArray` with fields
+  `toByteArray : ByteArray` and `isValidUTF8 : toByteArray.IsValidUTF8`,
+  declared after the byte array literal's constants, and the toolchain's
+  UTF-8 certificates must check at its declaration; otherwise the
+  declaration is declined. The official kernel expands a string literal to
+  `String.ofByteArray` by name and checks nothing about `String`.
 * With declared feature flags, a nested occurrence of a proposition with one
   constructor without fields is rejected even where that type is declared
   without `isK`; the official kernel rejects it only where it is declared
