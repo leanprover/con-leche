@@ -170,9 +170,7 @@ theorem footprint_of_nil' {E : Env} {n : Name} (h1 : natOpName n = false)
     ∀ d ∈ pinFootprint n, (E.find? d).isSome = true := by
   by_cases hn : n = stringName
   · intro d hd
-    simp only [natOpName, Bool.or_eq_false_iff] at h1
-    simp only [pinFootprint, h1.1.1, h1.1.2, h1.2, h2, hn, Bool.or_self, Bool.false_eq_true,
-      ↓reduceIte, List.nil_append] at hd
+    rw [hn, show pinFootprint stringName = strFootprint by decide] at hd
     exact h3 hn d hd
   · exact footprint_of_nil h1 h2 hn
 

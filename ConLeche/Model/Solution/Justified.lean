@@ -122,7 +122,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
       · next hc =>
         obtain rfl := Option.some.inj hj
         simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
-        exact ⟨rfl, hc.1.1, hc.1.2, hc.2⟩
+        exact ⟨rfl, hc.1.1.1, hc.1.1.2, hc.1.2⟩
     | _ => simp [justifiable] at hj
   obtain ⟨rfl, hbi, hopn, hro⟩ := hpd
   have hnres : reservedBasisNames.contains cv.name = false := by
