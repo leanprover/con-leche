@@ -3,9 +3,9 @@ module
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Subst
 public import ConLeche.Cached.Decls
-public import ConLeche.Verify.Cached.BridgeC
-import ConLeche.Verify.EnvBound
-import ConLeche.Semantics.DeclWF
+import ConLeche.Verify.Cached.BridgeC
+public import ConLeche.Verify.EnvBound
+public import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.PushChain
 
 public section
@@ -127,7 +127,7 @@ theorem checkDecl_declares {env env₂ : Env}
     ∃ c ∈ env₂.consts, c.name = cv.name ∧
       c.toConstantVal.levelParams = cv.levelParams ∧
       c.toConstantVal.type = cv.type := by
-  obtain ⟨-, hrun⟩ := ConLeche.Semantics.checkDeclRun_ofEnvFactsK h
+  obtain ⟨-, hrun, -⟩ := ConLeche.Semantics.checkDeclRun_ofEnvFactsK h
   cases pd with
   | defnDecl cv₀ value hint =>
     obtain rfl : cv = cv₀ := hcv

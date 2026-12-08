@@ -140,18 +140,18 @@ theorem eval_byteLitToConstructor (b : ByteArray) :
     rw [ih]
     rfl
 
+/-- A string literal's constructor form reads as `String.ofByteArray` of its bytes and the
+literal's own second field. -/
 theorem eval_strLitToConstructor (s : String) :
+    eval M φ σ ρ (ConLeche.strLitToConstructor s) =
+      SetTheory.app (SetTheory.app (M ConLeche.stringOfByteArrayName []) (byteLitVal M s.toUTF8))
+        (field 2 (strLitVal M s)) := rfl
+
+/-- A string literal's constructor form reads as the literal where the literal's second field
+is the point. -/
+theorem eval_strLitToConstructor_of_field {s : String} (h : field 2 (strLitVal M s) = pt) :
     eval M φ σ ρ (ConLeche.strLitToConstructor s) = eval M φ σ ρ (.lit (.strVal s)) := by
-  show SetTheory.app _ _ = strLitVal M s
-  unfold strLitVal
-  congr 1
-  induction s.toList with
-  | nil => rfl
-  | cons c cs ih =>
-    simp only [List.foldr_cons]
-    show SetTheory.app (SetTheory.app _ _) (eval M φ σ ρ (List.foldr _ _ cs)) = _
-    rw [ih]
-    rfl
+  rw [eval_strLitToConstructor, h]; rfl
 
 end Clauses
 
@@ -281,9 +281,11 @@ theorem eval_congr_M {env : Env} {M' : Name → List Nat → V} (hM : AgreeOn en
   | lit l =>
     intro ρ h
     have hz : M ConLeche.natZeroName = M' ConLeche.natZeroName := hM _ (by
-      cases l <;> simp_all [ConLeche.Expr.constsResolve, ConLeche.byteLitStored_iff])
+      cases l <;> simp_all [ConLeche.Expr.constsResolve, ConLeche.strLitStored_iff,
+        ConLeche.byteLitStored_iff])
     have hs : M ConLeche.natSuccName = M' ConLeche.natSuccName := hM _ (by
-      cases l <;> simp_all [ConLeche.Expr.constsResolve, ConLeche.byteLitStored_iff])
+      cases l <;> simp_all [ConLeche.Expr.constsResolve, ConLeche.strLitStored_iff,
+        ConLeche.byteLitStored_iff])
     have hnat : ∀ n, natLitVal M n = natLitVal M' n := by
       intro n; induction n with
       | zero => simp [natLitVal, hz]
@@ -291,9 +293,11 @@ theorem eval_congr_M {env : Env} {M' : Name → List Nat → V} (hM : AgreeOn en
     cases l with
     | natVal n => exact hnat n
     | strVal s =>
-      simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
-      simp only [eval_strLit, strLitVal, hnat, hM _ h.1.1.1.1.1.2, hM _ h.1.1.1.2,
-        hM _ h.1.1.2, hM _ h.1.2, hM _ h.2]
+      obtain ⟨hb, -, hO⟩ := ConLeche.strLitStored_iff.mp
+        (by simpa [ConLeche.Expr.constsResolve] using h)
+      obtain ⟨-, -, -, -, hBM, -, hAM, hU, hUO, -, hLN, hLC⟩ := ConLeche.byteLitStored_iff.mp hb
+      simp only [eval_strLit, strLitVal, byteLitVal, hnat, hM _ hO, hM _ hBM, hM _ hAM, hM _ hU,
+        hM _ hUO, hM _ hLN, hM _ hLC]
     | byteArrayVal b =>
       obtain ⟨-, -, -, -, hBM, -, hAM, hU, hUO, -, hLN, hLC⟩ :=
         ConLeche.byteLitStored_iff.mp (by simpa [ConLeche.Expr.constsResolve] using h)

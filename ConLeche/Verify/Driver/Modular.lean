@@ -67,8 +67,8 @@ theorem mapExcept_both {α β ε : Type} {f : α → ModelIO (Except ε β)} {fs
 theorem readModTable_ok {sp : Roots} {fs : FS} {e : Graph.Node} {t : ModTable} {hs hs' : HS}
     (h : (readModTable sp e : ModelIO _) fs hs (.ok (.ok t)) hs') :
     t.name = e.1 ∧ t.imports = some e.2 ∧ ModelIO.CanGive (findModule sp e.1) fs (.ok t.loc) ∧
-    (∀ p, t.priv = some p → ModelIO.CanGive (readPartNamesAt t.loc (e.1, .private)) fs (.ok p)) ∧
-    (∀ p, t.expo = some p → ModelIO.CanGive (readPartNamesAt t.loc (e.1, .exported)) fs (.ok p)) ∧
+    (∀ p, t.priv = some p → ModelIO.CanGive (readPartNamesAt sp.oleanVersion t.loc (e.1, .private)) fs (.ok p)) ∧
+    (∀ p, t.expo = some p → ModelIO.CanGive (readPartNamesAt sp.oleanVersion t.loc (e.1, .exported)) fs (.ok p)) ∧
     t.files = none := by
   simp only [readModTable, ModelIO.bind_ok] at h
   obtain ⟨x, hs₁, hx, h⟩ := h
@@ -98,6 +98,8 @@ theorem tables_ok {sp : Roots} {R : Roots} {fs : FS} {C : List Graph.Node}
   simp only [ModTables.ofArray, List.mem_toArray] at ht
   obtain ⟨e, he, _, _, hr⟩ := h t ht
   obtain ⟨hn, hi, h1, h2, h3, h4⟩ := readModTable_ok hr
+  have hov : R.oleanVersion = sp.oleanVersion := by rw [← hp]; rfl
+  rw [hov] at h2 h3
   rw [hn]
   exact ⟨(hp ▸ findModule_sub hR _ : ModelIO.Sub fs _ (findModule (sp : Roots) _)).canGive h1, (fun is h => by rw [hi] at h; cases h; exact hC e he),
     h2, h3, fun f h => by rw [h4] at h; cases h⟩

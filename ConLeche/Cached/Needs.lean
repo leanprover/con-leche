@@ -21,12 +21,13 @@ open ConLeche
 
 /-! ## What a record reads -/
 
-/-- The names a literal reads (`Expr.constsResolve`'s): the `Nat` basis, and for a string
-the string-support constants. -/
+/-- The names a literal reads (`Expr.constsResolve`'s): the `Nat` basis, for a byte array the
+byte-array-support constants, and for a string those and `String`, `String.ofByteArray`. -/
 def litNeeds : Literal → List Name
   | .natVal _ => [natName, natZeroName, natSuccName]
-  | .strVal _ => [natName, natZeroName, natSuccName, stringName, stringOfListName, listName,
-      listNilName, listConsName, charName, charOfNatName]
+  | .strVal _ => [natName, natZeroName, natSuccName, byteArrayName, byteArrayMkName,
+      arrayName, arrayMkName, uint8Name, uint8OfNatName, listName, listNilName, listConsName,
+      stringName, stringOfByteArrayName]
   | .byteArrayVal _ => [natName, natZeroName, natSuccName, byteArrayName, byteArrayMkName,
       arrayName, arrayMkName, uint8Name, uint8OfNatName, listName, listNilName, listConsName]
 

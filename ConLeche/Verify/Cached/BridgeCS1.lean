@@ -267,6 +267,125 @@ theorem checkByteOpS_spec (henv : EnvWF env) {env2 : Env}
   sym only [conleche_grind, checkByteOp.eq_1] =>
     vcgen [checkByteOp, certifyByteOpEqsS_spec henv hc] <;> finish
 
+/-! ### The UTF-8 certificates of `String` (task #657) -/
+
+/-- The stored `List.utf8Encode` value the variants' pins are compared with is closed. -/
+theorem utf8EncodeStored_hasFvar (henv : EnvWF env) : (utf8EncodeStored env).hasFvar = false := by
+  unfold utf8EncodeStored
+  split
+  · next cv v hint hf =>
+    exact ((henv.consts _ (Env.find?_mem hf)).2.2.2.2.1 cv v hint rfl).1
+  · rfl
+
+/-- A UTF-8 certificate's applied proof is scoped at the certificate frame once its guard holds. -/
+theorem strCertApplied_wscoped {env : Env} {vars : Nat} {hyps : List Expr} {concl proof : Expr}
+    (hhyps : ∀ hyp ∈ hyps, hyp.wscopedB 2 = true)
+    (hg : strCertGuard env hyps concl proof = true) :
+    Expr.WScoped 4 (strCertApplied proof vars hyps) := by
+  unfold strCertGuard at hg
+  simp only [Bool.and_eq_true] at hg
+  exact Expr.WScoped.of_wscopedB (strCertApplied_wscopedB (by simpa using hg.1.1.1.1.2) hhyps)
+
+/-- `checkStrCerts` at the cached shared operations. -/
+theorem checkStrCertsS_spec (henv : EnvWF env) :
+    ∀ {stmts : List (Nat × List Expr × Expr)} {proofs : List Expr},
+      (∀ st ∈ stmts, (∀ hyp ∈ st.2.1, hyp.wscopedB 2 = true) ∧ st.2.2.wscopedB 4 = true) →
+      ∀ {s₀ : CState}, CSOK .verified false env s₀ →
+      ⦃fun s => s = s₀⦄ checkStrCerts (sharedOpsC .verified (mkFEnv env)) env stmts proofs
+      ⦃fun v s' => CSOK .verified false env s' ∧
+        checkStrCerts (pureOps .verified) env stmts proofs = .ok v; ⊤⦄ := by
+  intro stmts
+  induction stmts with
+  | nil =>
+    intro proofs
+    cases proofs with
+    | nil =>
+      intro _ _ _
+      sym only [conleche_grind, checkStrCerts.eq_1] => vcgen [checkStrCerts] <;> finish
+    | cons _ _ =>
+      intro _ _ _
+      -- the catch-all arm's equation is conditional (`vcgen` finds no spec)
+      simp only [checkStrCerts]
+      sym only [conleche_grind] => vcgen <;> finish
+  | cons st stmts ih =>
+    intro proofs
+    cases proofs with
+    | nil =>
+      intro _ _ _
+      -- the catch-all arm's equation is conditional (`vcgen` finds no spec)
+      simp only [checkStrCerts]
+      sym only [conleche_grind] => vcgen <;> finish
+    | cons proof proofs =>
+      obtain ⟨vars, hyps, concl⟩ := st
+      intro hsc _ hs
+      sym only [conleche_grind, checkStrCerts.eq_2,
+          strCertApplied_wscoped (vars := vars) (hsc (vars, hyps, concl) List.mem_cons_self).1,
+          Expr.WScoped.of_wscopedB (hsc (vars, hyps, concl) List.mem_cons_self).2] =>
+        vcgen [checkStrCerts, inferS_spec henv hs, defeqS_spec henv,
+          ih (fun st hst => hsc st (List.mem_cons_of_mem _ hst))] <;> finish
+
+/-- A variant's type pins and the stored types they are compared with are closed once its guard
+holds. -/
+theorem strTypePins_hasFvar {ps : NatOpPinSet} (h : strPinGuard env ps = true) :
+    ∀ p ∈ ps.stringTypePins, (typePinStored env p.1).hasFvar = false ∧ p.2.hasFvar = false := by
+  simp only [strPinGuard, Bool.and_eq_true, List.all_eq_true] at h
+  intro p hp
+  have hp' := h.1.1.1.1.2 p hp
+  simp only [Bool.not_eq_true'] at hp'
+  exact ⟨hp'.1.1.1.2, hp'.1.2⟩
+
+/-- A variant's pin is closed once its guard holds. -/
+theorem stringPin_hasFvar {ps : NatOpPinSet} (h : strPinGuard env ps = true) :
+    ps.stringPin.hasFvar = false := by
+  simp only [strPinGuard, Bool.and_eq_true] at h
+  simpa using h.1.1.2
+
+/-- One variant's attempt at the UTF-8 certificates. -/
+theorem checkStrCertsAtS_spec (henv : EnvWF env) {ps : NatOpPinSet}
+    (hping : strPinGuard env ps = true) {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    ⦃fun s => s = s₀⦄ checkStrCertsAt (sharedOpsC .verified (mkFEnv env)) env ps
+    ⦃fun v s' => CSOK .verified false env s' ∧
+      checkStrCertsAt (pureOps .verified) env ps = .ok v; ⊤⦄ := by
+  sym only [conleche_grind, checkStrCertsAt.eq_1,
+      wscoped_of_hasFvar_false (d := 0) (utf8EncodeStored_hasFvar henv),
+      wscoped_of_hasFvar_false (d := 0) (stringPin_hasFvar hping)] =>
+    vcgen [checkStrCertsAt, defeqS_spec henv,
+      checkTypePinsS_spec henv (strTypePins_hasFvar hping),
+      checkStrCertsS_spec henv strCertStmts_wscopedB] <;> finish
+
+/-- The UTF-8 certificates' variant loop. -/
+theorem checkStrCertLoopS_spec (henv : EnvWF env) :
+    ∀ (pss : List NatOpPinSet) (tried : List String) {s₀ : CState},
+      CSOK .verified false env s₀ →
+      ⦃fun s => s = s₀⦄ checkStrCertLoop (sharedOpsC .verified (mkFEnv env)) env pss tried
+      ⦃fun v s' => CSOK .verified false env s' ∧
+        checkStrCertLoop (pureOps .verified) env pss tried = .ok v; ⊤⦄ := by
+  intro pss
+  induction pss with
+  | nil =>
+    intro _ _ _
+    sym only [conleche_grind, checkStrCertLoop.eq_1] =>
+      vcgen [checkStrCertLoop] <;> finish
+  | cons ps rest ih =>
+    intro tried _ hs
+    by_cases hping : strPinGuard env ps = true
+    · sym only [conleche_grind, checkStrCertLoop.eq_2] =>
+        vcgen [checkStrCertLoop, checkStrCertsAtS_spec henv hping,
+          ih (tried ++ [s!"{ps.toolchain}: a type pin, the pin or a certificate failed"])] <;>
+          finish
+    · sym only [conleche_grind, checkStrCertLoop.eq_2] =>
+        vcgen [checkStrCertLoop,
+          ih (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"]) hs] <;>
+          finish
+
+/-- `checkStrCertPin` at the cached shared operations. -/
+theorem checkStrCertPinS_spec (henv : EnvWF env) (hs : CSOK .verified false env s₀) :
+    ⦃fun s => s = s₀⦄ checkStrCertPin (sharedOpsC .verified (mkFEnv env)) pins env
+    ⦃fun v s' => CSOK .verified false env s' ∧
+      checkStrCertPin (pureOps .verified) pins env = .ok v; ⊤⦄ := by
+  sym only [conleche_grind, checkStrCertPin.eq_1] =>
+    vcgen [checkStrCertPin, checkStrCertLoopS_spec henv] <;> finish
+
 end Walks1
 
 end ConLeche.Cached

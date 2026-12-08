@@ -91,6 +91,11 @@ theorem parseArgs_flag {s : String} (rest : List String) (a : Args) (h1 : s ≠ 
         parseArgs rest { a with trustedPath := a.trustedPath ++ searchPathOf v }
       else if let some v := flagValue "--schedule" s then
         parseArgs rest { a with schedule := a.schedule.push v, scheduled := true }
+      else if let some v := flagValue "--olean-version=" s then
+        if Frontend.Olean.versionString? v then parseArgs rest { a with oleanVersion := some v }
+        else { a with bad := some s!"--olean-version takes a Lean version as an .olean header \
+            names it: MAJOR.MINOR.PATCH, optionally followed by -SUFFIX (e.g. 4.37.0, \
+            4.37.0-rc1, 4.38.0-nightly-2026-12-03), got {Display.str v}" }
       else if let some v := flagValue "--worker-stack-size=" s then
         match Schedule.parseSize v with
         | some (n + 1) => parseArgs rest { a with workerStack := some (n + 1) }
@@ -186,22 +191,22 @@ theorem runArgs_oleans_accept {args : List String} {fs : FS} {hs hs' : HS}
     (htp : (parseArgs args {}).trustedPath = [])
     (h : (runArgs args : ModelIO _) fs hs (.ok 0) hs') :
     ∃ pre rd env, builtinPreludeE = .ok pre ∧
-      ModelIO.CanGive (Olean.readOleansAt (parseArgs args {}).searchPath
+      ModelIO.CanGive (Olean.readOleansAt (parseArgs args {}).roots
         ((parseArgs args {}).files.filterMap Olean.parseModName) (parseArgs args {}).rootConstants)
           fs (.ok rd) ∧
       Cached.checkDecls (parseArgs args {}).mode natOpPinSets (parseArgs args {}).maxNatSize
-        ((prepareD pre rd.decls (usedOf (some ((parseArgs args {}).searchPath, rd)))).decls.map
-          (Cached.fillDecl (fillOf (parseArgs args {}).searchPath fs rd.values))) = .ok env ∧
-      ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (parseArgs args {}).searchPath fs rd.values code e := by
+        ((prepareD pre rd.decls (usedOf (some ((parseArgs args {}).roots, rd)))).decls.map
+          (Cached.fillDecl (fillOf (parseArgs args {}).roots fs rd.values))) = .ok env ∧
+      ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (parseArgs args {}).roots fs rd.values code e := by
   suffices H : ModelIO.AllOk (runArgs args) fs hs
       (fun c => c = 0 → ∃ pre rd env, builtinPreludeE = .ok pre ∧
-        ModelIO.CanGive (Olean.readOleansAt (parseArgs args {}).searchPath
+        ModelIO.CanGive (Olean.readOleansAt (parseArgs args {}).roots
           ((parseArgs args {}).files.filterMap Olean.parseModName) (parseArgs args {}).rootConstants)
           fs (.ok rd) ∧
         Cached.checkDecls (parseArgs args {}).mode natOpPinSets (parseArgs args {}).maxNatSize
-          ((prepareD pre rd.decls (usedOf (some ((parseArgs args {}).searchPath, rd)))).decls.map
-            (Cached.fillDecl (fillOf (parseArgs args {}).searchPath fs rd.values))) = .ok env ∧
-        ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (parseArgs args {}).searchPath fs rd.values code e) from
+          ((prepareD pre rd.decls (usedOf (some ((parseArgs args {}).roots, rd)))).decls.map
+            (Cached.fillDecl (fillOf (parseArgs args {}).roots fs rd.values))) = .ok env ∧
+        ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (parseArgs args {}).roots fs rd.values code e) from
     H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · simp only [hh, hb, ho, hcg, hm, hmd, hsc, hcmp, htp, List.isEmpty_nil, Bool.and_true,
@@ -220,7 +225,7 @@ theorem runArgs_oleans_accept {args : List String} {fs : FS} {hs hs' : HS}
         | some m => simp [hg, eprintln] at hc
         | none =>
           simp only [hg] at hc
-          exact checkMainG_oleans_accept hc
+          exact checkMainG_oleans_accept rfl hc
   · simp
 
 /-- The flags of `--olean --search-path=<dirs> -- <root>` ask for no help. -/
@@ -500,13 +505,13 @@ theorem runArgs_compares_accept {args : List String} {fs : FS} {hs hs' : HS}
     (h : (runArgs args : ModelIO _) fs hs (.ok 0) hs') :
     ∃ C S jobs, (parseArgs args {}).files.toList.filterMap Olean.parseModName = [C, S] ∧
       ModelIO.CanGive (compareG ⟨C, S, (parseArgs args {}).trustedPath,
-        (parseArgs args {}).searchPath, (parseArgs args {}).rootConstants⟩ (parseArgs args {}).mode
+        (parseArgs args {}).searchPath, (parseArgs args {}).rootConstants, (parseArgs args {}).oleanVersion⟩ (parseArgs args {}).mode
         (parseArgs args {}).maxNatSize (parseArgs args {}).progress jobs) fs 0 := by
   suffices H : ModelIO.AllOk (runArgs args) fs hs
       (fun c => c = 0 → ∃ C S jobs,
         (parseArgs args {}).files.toList.filterMap Olean.parseModName = [C, S] ∧
         ModelIO.CanGive (compareG ⟨C, S, (parseArgs args {}).trustedPath,
-          (parseArgs args {}).searchPath, (parseArgs args {}).rootConstants⟩
+          (parseArgs args {}).searchPath, (parseArgs args {}).rootConstants, (parseArgs args {}).oleanVersion⟩
           (parseArgs args {}).mode (parseArgs args {}).maxNatSize (parseArgs args {}).progress
           jobs) fs 0) from
     H 0 hs' h rfl
@@ -597,7 +602,7 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
     (hc : Olean.parseModName c = some C) (hsol : Olean.parseModName s = some S)
     (h : (runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T, "--search-path=" ++ D,
       "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
-    let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none⟩
+    let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩
     ∃ pre rdC rdS n fe, builtinPreludeE = .ok pre ∧
       ModelIO.CanGive (Olean.readOleansAt r.chalRoots #[C] none (lenient := true)
         (homes := true)) fs (.ok rdC) ∧
@@ -643,7 +648,7 @@ theorem runArgs_graphCmpT_accept {T D c s : String} {C S : Name} {fs : FS} {hs h
     (hc : Frontend.Olean.parseModName c = some C) (hsol : Frontend.Olean.parseModName s = some S)
     (h : (runArgs ["--check-graph", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
-    let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none⟩
+    let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩
     ∃ jobs, ModelIO.CanGive (Graph.checkGraphG r.solRoots [C] jobs (Graph.cmpExtra C S)) fs 0 ∧
       ModelIO.CanGive (chalWalk r jobs) fs none := by
   intro r
@@ -702,13 +707,13 @@ theorem runArgs_moduleT_accept {T D root : String} {fs : FS} {hs hs' : HS}
       "--", root] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ m jobs, Olean.parseModName root = some m ∧ ∀ C S : Name,
       WorkerAccepted natOpPinSets
-        (⟨C, S, searchPathOf T, searchPathOf D, none⟩ : CmpReq).solRoots fs m jobs := by
+        (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs m jobs := by
   obtain ⟨n1, n2, n3, n4⟩ := paths_ne T D
   suffices H : ModelIO.AllOk (runArgs ["--olean", "--module", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", root]) fs hs (fun c => c = 0 → ∃ m jobs,
         Olean.parseModName root = some m ∧ ∀ C S : Name,
         WorkerAccepted natOpPinSets
-          (⟨C, S, searchPathOf T, searchPathOf D, none⟩ : CmpReq).solRoots fs m jobs) from
+          (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs m jobs) from
     H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · have hhelp : helpWanted ["--olean", "--module", "--trusted-search-path=" ++ T,
@@ -762,7 +767,7 @@ theorem runArgs_cmpModuleT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       "--search-path=" ++ D, "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ C S jobs, Olean.parseModName c = some C ∧ Olean.parseModName s = some S ∧
       WorkerAccepted natOpPinSets
-        (⟨C, S, searchPathOf T, searchPathOf D, none⟩ : CmpReq).solRoots fs C jobs
+        (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs C jobs
         #[Graph.solutionImport S] := by
   obtain ⟨n1, n2, n3, n4⟩ := paths_ne T D
   suffices H : ModelIO.AllOk (runArgs ["--olean", "--module", "--compare",
@@ -770,7 +775,7 @@ theorem runArgs_cmpModuleT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       (fun v => v = 0 → ∃ C S jobs, Olean.parseModName c = some C ∧
         Olean.parseModName s = some S ∧
         WorkerAccepted natOpPinSets
-          (⟨C, S, searchPathOf T, searchPathOf D, none⟩ : CmpReq).solRoots fs C jobs
+          (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs C jobs
           #[Graph.solutionImport S]) from
     H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
@@ -842,7 +847,7 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
     (h : (runArgs ["--olean", "--modular", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ C S, Olean.parseModName c = some C ∧ Olean.parseModName s = some S ∧
-      let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none⟩
+      let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩
       ∃ jobs Cg Tg, ModelIO.CanGive (Graph.graphOf r.solRoots [C] jobs
         (Graph.cmpExtra C S)) fs (.ok (Cg, Tg)) ∧
       (∀ e ∈ Cg.toList, WorkerAccepted natOpPinSets r.solRoots fs e.1 1
@@ -851,7 +856,7 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
   suffices H : ModelIO.AllOk (runArgs ["--olean", "--modular", "--compare",
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs hs (fun v => v = 0 →
         ∃ C S, Olean.parseModName c = some C ∧ Olean.parseModName s = some S ∧
-        let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none⟩
+        let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩
         ∃ jobs Cg Tg, ModelIO.CanGive (Graph.graphOf r.solRoots [C] jobs
           (Graph.cmpExtra C S)) fs (.ok (Cg, Tg)) ∧
         (∀ e ∈ Cg.toList, WorkerAccepted natOpPinSets r.solRoots fs e.1 1

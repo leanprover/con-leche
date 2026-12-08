@@ -315,7 +315,7 @@ theorem declOfF_ind_records {nm : Nat → M Name} {lv : Nat → M Level} {ex : N
     (ht : Forall₂ (TyRes nm ex) ts L1) (hc : Forall₂ (CtorRes nm ex) cts L2)
     (hr : Forall₂ (RecRes nm ex) rs L3) :
     ∃ block nP, p = .indDecl block nP ∧
-      (∀ x ∈ L1, ConstantInfo.indInfo x.cv {} ∈ block) ∧
+      (∀ x ∈ L1, ConstantInfo.indInfo x.cv { flags := x.indFlags } ∈ block) ∧
       (∀ x ∈ L3, ∀ all np ni nmo nmi rules k iu,
         x.kind = .recur all np ni nmo nmi rules k iu →
         ConstantInfo.recInfo x.cv (np + nmo + nmi + ni) (np + nmo + nmi) k
@@ -345,10 +345,10 @@ theorem declOfF_ind_records {nm : Nat → M Name} {lv : Nat → M Level} {ex : N
   obtain ⟨recs, h3, hb⟩ := bind_ok_inv hb
   simp only [pure, Except.pure, Except.ok.injEq] at hb
   subst hb
-  have hty : types = L1.map fun x => ConstantInfo.indInfo x.cv {} := by
-    rw [mapM_res (G := fun x : CEntryF Name Expr => ConstantInfo.indInfo x.cv {})
+  have hty : types = L1.map fun x => ConstantInfo.indInfo x.cv { flags := x.indFlags } := by
+    rw [mapM_res (G := fun x : CEntryF Name Expr => ConstantInfo.indInfo x.cv { flags := x.indFlags })
       (fun t c (h : TyRes nm ex t c) => by
-        simp [cvOfF_res h.1, h.flags_none, CEntryF.cv, bind, Except.bind, pure, Except.pure]) ht] at h1
+        simp [cvOfF_res h.1, h.flags_eq, CEntryF.cv, bind, Except.bind, pure, Except.pure]) ht] at h1
     cases h1; rfl
   have hrecs : recs = L3.map fun x => match x.kind with
       | .recur _ np ni nmo nmi rules k _ =>
@@ -547,8 +547,8 @@ theorem covers_block {mg : Merged} {ds : Array Declaration} (F : MergeFacts mg d
       home_group hG F.names F.order F.nodup F.decls he hI hsk
     obtain ⟨block, nP, rfl, hT, -, -⟩ :=
       declOfF_ind_records hdp (tys_res h1) (ctors_res h2) (recs_res h3)
-    have hr' : r = .indInfo e'.toCEntryF.cv {} := by
-      simpa [entryConstants, hk] using hr
+    have hr' : r = .indInfo e'.toCEntryF.cv { flags := e'.toCEntryF.indFlags } := by
+      simpa [entryConstants, hk, CEntryF.indFlags, CEntry.toCEntryF] using hr
     subst hr'
     refine ⟨_, hp, _, inRecs (hT _ (tysMem (hG.ind he hI).1 he (by rw [hk]; rfl)))
       (fun _ _ _ _ _ h => nomatch h), StoredAs.refl _⟩

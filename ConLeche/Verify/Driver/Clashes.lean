@@ -42,7 +42,7 @@ open ConLeche ConLeche.Modular ConLeche.Frontend ConLeche.Frontend.Olean
 theorem readFiles_open {sp : Roots} {m : Name} {level : OLeanLevel} {fs : FS}
     {a : ModFiles} (ha : ModelIO.CanGive (readFiles sp m level) fs (.ok a)) :
     ∃ loc, ModelIO.Gives (findModule sp m) fs (.ok loc) ∧
-      ModelIO.CanGive (readFilesAt loc m level) fs (.ok a) := by
+      ModelIO.CanGive (readFilesAt sp.oleanVersion loc m level) fs (.ok a) := by
   obtain ⟨hs, hs', h⟩ := ha
   simp only [readFiles, ModelIO.bind_ok] at h
   obtain ⟨y, hs₁, hy, h⟩ := h
@@ -57,7 +57,7 @@ theorem readFiles_unique_at {sp : Roots} {m : Name} {level : OLeanLevel} {fs : F
   obtain ⟨loc, hl, ha⟩ := readFiles_open ha
   obtain ⟨loc', hl', hb⟩ := readFiles_open hb
   obtain rfl : loc' = loc := Except.ok.inj (hl.eq hl'.canGive)
-  exact (Except.ok.inj (((readFilesAt_isDet _ m level fs).gives ha).eq hb)).symm
+  exact (Except.ok.inj (((readFilesAt_isDet _ _ m level fs).gives ha).eq hb)).symm
 
 /-- **A part's name table is read off its files**: the table of the view its files' region
 holds. -/

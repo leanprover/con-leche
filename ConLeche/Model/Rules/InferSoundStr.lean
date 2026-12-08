@@ -1,109 +1,83 @@
 module
 
 public import ConLeche.Model.Rules.Kit
+import ConLeche.Model.Rules.InferSoundByte
 import ConLeche.Verify.EnvGuards
 
 public section
 
 /-!
-# The string literal's inference over `eval` (task NOTERM, wave B)
+# The string literal's inference over `eval` (task #657, lean4#16917)
 
-`Model/Rules/InferSoundKit.lean`'s `strLitFacts`/`charList_facts` on values: the stored types
-of `String`, `Char`, `List`, `List.nil`, `List.cons`, `Char.ofNat` and `String.ofList` are pinned
-(`strLitSupported_inv`), so their positional type laws (`EnvModel.const_ty` at the levels
-`[]`/`[0]`) are memberships in explicit function spaces; the character list and its
-application clauses follow by induction on the characters.  No reading is built.
+A string literal means `String.ofByteArray` of its UTF-8 bytes' byte array literal and the point
+(`strLitVal`).  The stored types of `String`, `String.ofByteArray` and `ByteArray.IsValidUTF8` are
+pinned (`strLitSupported_inv`, the string literal's law `StrLaw`), so their positional type laws
+are memberships in explicit function spaces; the byte array literal is a `ByteArray`
+(`byteLit_facts`), and the point lies in `ByteArray.IsValidUTF8` of it (the law's UTF-8 clause).
+No reading is built.
 -/
 
 namespace ConLeche.Model.Rules
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche (Env Expr Name Level ConstantInfo ρ₀ σ₀ push)
+open ConLeche (Env Expr Name Level ConstantInfo ρ₀ σ₀)
 open ConLeche.Rules
 
 universe w
 
 variable {V : Type w} [SetTheory V] {φ : Name → Nat}
 
-/-- **The character list over the pinned leaves.** -/
-theorem charList_facts {M : Name → List Nat → V} {L Ch N : V}
-    (hCh : Ch ∈ˢ (univ 1 : V))
-    (hLm : L ∈ˢ piV (univ 1) fun _ => univ 1)
-    (hN : M ConLeche.listNilName [0] ∈ˢ piV (univ 1) fun x => SetTheory.app L x)
-    (hC : M ConLeche.listConsName [0] ∈ˢ piV (univ 1) fun x =>
-      piV x fun _ => piV (SetTheory.app L x) fun _ => SetTheory.app L x)
-    (hF : M ConLeche.charOfNatName [] ∈ˢ piV N fun _ => Ch) (hNty : IsTy N)
-    (hlit : ∀ n, NatLitOk M n ∧ natLitVal M n ∈ˢ N) (hCh' : M ConLeche.charName [] = Ch) :
-    ∀ cs : List Char, CharListOk M cs ∧ charListVal M cs ∈ˢ SetTheory.app L Ch := by
-  have hU1 : IsTy (univ 1 : V) := IsTy_univ 1
-  have hChTy : IsTy Ch := IsTy_of_mem_univ hCh
-  have hLChTy : IsTy (SetTheory.app L Ch) := IsTy_of_mem_univ (app_mem_piV hLm hCh)
-  intro cs
-  induction cs with
-  | nil =>
-    refine ⟨?_, ?_⟩
-    · show AppliesTo (M ConLeche.listNilName [0]) (M ConLeche.charName [])
-      rw [hCh']; exact appliesTo_of_mem_piV hN hU1 hCh
-    · show SetTheory.app (M ConLeche.listNilName [0]) (M ConLeche.charName []) ∈ˢ _
-      rw [hCh']; exact app_mem_piV hN hCh
-  | cons c cs ih =>
-    obtain ⟨hok, hm⟩ := hlit c.toNat
-    have hk : SetTheory.app (M ConLeche.charOfNatName []) (natLitVal M c.toNat) ∈ˢ Ch :=
-      app_mem_piV hF hm
-    have h1 := app_mem_piV hC hCh
-    have h2 := app_mem_piV h1 hk
-    refine ⟨?_, ?_⟩
-    · show (AppliesTo (M ConLeche.listConsName [0]) (M ConLeche.charName []) ∧ _ ∧ _) ∧ _ ∧ _
-      rw [hCh']
-      exact ⟨⟨appliesTo_of_mem_piV hC hU1 hCh, ⟨hok, appliesTo_of_mem_piV hF hNty hm⟩,
-        appliesTo_of_mem_piV h1 hChTy hk⟩, ih.1, appliesTo_of_mem_piV h2 hLChTy ih.2⟩
-    · rw [charListVal_cons, hCh']
-      exact app_mem_piV h2 ih.2
-
-/-- **A string literal is graded and lies in `String`, a type.** -/
+/-- **A string literal is graded and lies in `String`, a type**, where the literal's shapes are
+supported and the string literal's law holds. -/
 theorem strLit_facts {env : Env} (m : EnvModel V env)
-    (h : ConLeche.strLitSupported env = true) (s : String) :
+    (h : ConLeche.strLitSupported env = true)
+    (hV : ConLeche.isValidUTF8TyOk (env.find? ConLeche.byteArrayIsValidUTF8Name) = true)
+    (hval : ∀ s : String, pt ∈ˢ SetTheory.app (m.M ConLeche.byteArrayIsValidUTF8Name [])
+      (ConLeche.byteLitVal m.M s.toUTF8))
+    (s : String) :
     StrLitOk m.M s ∧ strLitVal m.M s ∈ˢ m.M ConLeche.stringName [] ∧
       IsTy (m.M ConLeche.stringName []) := by
-  obtain ⟨hs, ciS, ciO, ciL, ciN, ciC, ciH, ciF, pL, pN, pC, hfS, hfO,
-    hfL, hfN, hfC, hfH, hfF, hlpS, hlpO, hlpL, hlpN, hlpC, hlpH, hlpF,
-    hTS, hTH, hTO, hTL, hTN, hTC, hTF⟩ := ConLeche.strLitSupported_inv h
-  obtain ⟨hz, hsc, hNty⟩ := m.laws.nat_heads hs
+  obtain ⟨hbyte, ciS, ciO, hfS, gS, hfO, gO⟩ := ConLeche.strLitSupported_inv h
+  obtain ⟨hlpS, hTS⟩ := ConLeche.stringTyOk_inv gS
+  obtain ⟨hlpO, hTO⟩ := ConLeche.stringOfByteArrayTyOk_inv gO
+  obtain ⟨ciV, hfV⟩ : ∃ ci, env.find? ConLeche.byteArrayIsValidUTF8Name = some ci := by
+    revert hV
+    cases env.find? ConLeche.byteArrayIsValidUTF8Name with
+    | none => intro hV; simp [ConLeche.isValidUTF8TyOk] at hV
+    | some ci => intro _; exact ⟨ci, rfl⟩
+  rw [hfV] at hV
+  obtain ⟨hlpV, hTV⟩ := ConLeche.isValidUTF8TyOk_inv hV
   have law := fun n ci (hf : env.find? n = some ci) vals hlen =>
     (m.const_ty n ci hf vals hlen).2
   have hSm := law _ _ hfS [] (by simp [hlpS])
-  have hHm := law _ _ hfH [] (by simp [hlpH])
-  have hLm := law _ _ hfL [0] (by simp [hlpL])
-  have hNm := law _ _ hfN [0] (by simp [hlpN])
-  have hCm := law _ _ hfC [0] (by simp [hlpC])
-  have hFm := law _ _ hfF [] (by simp [hlpF])
   have hOm := law _ _ hfO [] (by simp [hlpO])
+  have hVm := law _ _ hfV [] (by simp [hlpV])
   rw [hTS] at hSm
-  rw [hTH] at hHm
-  rw [hTL] at hLm
-  rw [hTN] at hNm
-  rw [hTC] at hCm
-  rw [hTF] at hFm
   rw [hTO] at hOm
-  simp only [eval_sort, eval_forallE, eval_app, eval_const, eval_bvar, Level.eval, hlpL, hlpN,
-    hlpC, hlpS, hlpH, hlpF, hlpO, ConLeche.Level.assign, ↓reduceIte, List.map_cons, List.map_nil,
-    push] at hSm hHm hLm hNm hCm hFm hOm
-  obtain ⟨hcl, hclm⟩ := charList_facts (M := m.M) hHm hLm hNm hCm hFm hNty
-    (natLit_facts hz hsc hNty) rfl s.toList
+  rw [hTV] at hVm
+  simp only [eval_sort, eval_forallE, eval_app, eval_const, eval_bvar, Level.eval, hlpS, hlpO,
+    hlpV, ConLeche.Level.assign, List.map_nil, push] at hSm hOm hVm
+  obtain ⟨hbok, hbm, hBA⟩ := byteLit_facts m hbyte s.toUTF8
   have hStr : IsTy (m.M ConLeche.stringName []) := IsTy_of_mem_univ hSm
-  have hLCh : IsTy (SetTheory.app (m.M ConLeche.listName [0]) (m.M ConLeche.charName [])) :=
-    IsTy_of_mem_univ (app_mem_piV hLm hHm)
-  refine ⟨⟨hcl, appliesTo_of_mem_piV hOm hLCh hclm⟩, ?_, hStr⟩
+  have hVb : IsTy (SetTheory.app (m.M ConLeche.byteArrayIsValidUTF8Name [])
+      (ConLeche.byteLitVal m.M s.toUTF8)) := IsTy_of_mem_univ (app_mem_piV hVm hbm)
+  have h1 := app_mem_piV hOm hbm
+  refine ⟨⟨hbok, appliesTo_of_mem_piV hOm hBA hbm, appliesTo_of_mem_piV h1 hVb (hval s)⟩, ?_,
+    hStr⟩
   rw [strLitVal_eq]
-  exact app_mem_piV hOm hclm
+  exact app_mem_piV h1 (hval s)
 
-/-- A string literal: its constructor chain, over the pinned leaves. -/
+/-- A string literal: `String.ofByteArray` of its bytes and the point, over the pinned leaves and
+the string literal's law. -/
 theorem Infer.strLit_sound {env : Env} (m : EnvModel V env) {d : Nat} {s : String}
-    (h : ConLeche.strLitSupported env = true) :
+    (h : ConLeche.strLitSupported env = true)
+    (hV : ConLeche.isValidUTF8TyOk (env.find? ConLeche.byteArrayIsValidUTF8Name) = true)
+    (hval : ∀ s : String, pt ∈ˢ SetTheory.app (m.M ConLeche.byteArrayIsValidUTF8Name [])
+      (ConLeche.byteLitVal m.M s.toUTF8)) :
     InferSemFull m.M φ d (.lit (.strVal s)) (.const ConLeche.stringName []) := by
   intro _
   obtain ⟨hfr, hsub⟩ := frame_atom (d := d) (e := .const ConLeche.stringName [])
     (by simp [Expr.fvarLeaves]) (by simp [Expr.WScoped]) (by simp [Expr.looseBVarsBounded])
-  obtain ⟨hok, hm, hty⟩ := strLit_facts m h s
+  obtain ⟨hok, hm, hty⟩ := strLit_facts m h hV hval s
   exact ⟨hfr, hsub _, fun σ _ => ⟨by simpa using hok, ⟨by simp, by simpa using hty⟩,
     by simpa using hm⟩⟩
 

@@ -19,7 +19,7 @@ This README is actually human written (with AI only doing copy-editing, fact che
 * Accelerated Nat operations are performed using Lean’s `Nat` type.
 * It accepts only the three standard Lean axioms in the input stream.
 
-  For practicality reasons, it silently *ignores* the [`sorryAx`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/ParsedC.lean#L317-L318) axiom declarations from the standard library, but will complain it is actually used. The (deprecated) `trustCompiler`, `ofReduceBool` and `ofReduceNat` axioms are replaced with simple definitions of the same type.
+  For practicality reasons, it silently *ignores* the [`sorryAx`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/ParsedC.lean#L377-L378) axiom declarations from the standard library, but will complain it is actually used. The (deprecated) `trustCompiler`, `ofReduceBool` and `ofReduceNat` axioms are replaced with simple definitions of the same type.
 
   With [`--compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L142), axioms in the challenge are accepted when justified by the solution.
 
@@ -57,13 +57,13 @@ theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
       ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList)
 ```
 
-This is the interesting theorem if you want to be sure that con-leche interprets your Lean terms and types the way you intend them. In particular, every accepted theorem's statement is true in the model. The [`IsModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L238-L239) expresses that a model (a mapping from Lean names to such sets) is valid for a set of Lean declarations, expressed using the function [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L140-L141), which gives each Lean expression (types and terms) an interpretation as sets.
+This is the interesting theorem if you want to be sure that con-leche interprets your Lean terms and types the way you intend them. In particular, every accepted theorem's statement is true in the model. The [`IsModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L236-L237) expresses that a model (a mapping from Lean names to such sets) is valid for a set of Lean declarations, expressed using the function [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L138-L139), which gives each Lean expression (types and terms) an interpretation as sets.
 
 ### Proofs about IO
 
 The theorems above talk about the whole checker, including the driver that parses arguments, reads files, runs parallel threads, all in the `IO` monad. This is out of reach for a completely rigorous verification, but we can still do something meaningful here.
 
-To that end the driver function [`runArgs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L324) runs in a generic monad with a [`CheckerIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L163) type class modelling three kinds of operations:
+To that end the driver function [`runArgs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L339) runs in a generic monad with a [`CheckerIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L163) type class modelling three kinds of operations:
 
 * File access (existence, reading)
 * A [`parMapExcept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/CheckerIO.lean#L190) operator for parallelism
@@ -76,7 +76,7 @@ We perform proofs about such generic code in an idealized (pure, nondeterministi
 
 In the model, we assume nothing about `liftIO a` or its return value, except of course its type. Using a subtype there allows us to run, say, parallel code and still know that the result is what we need for the proof (e.g. [`checkDeclsIO`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Run.lean#L85) returning a subtype mentioning [`checkDecls`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L106-L107)).
 
-The real [`main`](https://github.com/leanprover/con-leche/blob/master/Main.lean#L95) calls the generic [`runArgs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L324) at the `IO` instance, and additionally takes care of [enabling the linearity protection](https://github.com/leanprover/con-leche/blob/master/Main.lean#L28), flushing the output and exiting the process.
+The real [`main`](https://github.com/leanprover/con-leche/blob/master/Main.lean#L95) calls the generic [`runArgs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L339) at the `IO` instance, and additionally takes care of [enabling the linearity protection](https://github.com/leanprover/con-leche/blob/master/Main.lean#L28), flushing the output and exiting the process.
 
 If you find this deeply unnerving, you can look at [`model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L31-L34) theorem that talks about the pure parts of the checker, and convince yourself that that is what the driver calculates.
 
@@ -153,13 +153,13 @@ Note that this theorem does *not* say that there is one global model that works 
 
 The [`--modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L156) flag loads and checks all modules in one process, and is not that useful – if you can do that, you might as well use the [`--olean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L148) that ignores the module system. To get the benefit of modular checking (e.g. lower memory usage) you can use [`con-leche --schedule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L157). Then an (unverified) scheduler will invoke a fresh `con-leche` process on each module, keep memory usage in check, resumes from aborted runs, etc. See `con-leche --help` or the OVERVIEW section. The meaning of the commands that are executed by the scheduler together forms theorem [`main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L119-L135).
 
-If the scheduler does not serve you well you can use [`con-leche --schedule-commands`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L164) to get the list of commands to run and schedule them yourself (possibly even distributed to multiple machines, if that is necessary).
+If the scheduler does not serve you well you can use [`con-leche --schedule-commands`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L165) to get the list of commands to run and schedule them yourself (possibly even distributed to multiple machines, if that is necessary).
 
 ## --compare
 
 In addition to just checking one set of declarations, con-leche can also perform comparisons between a challenge and a solution, like [`lake comparator`](https://lean-lang.org/doc/reference/latest/ValidatingProofs/#validating-comparator). This is available in all the various reading modes (JSON file, merged `--olean`, `--modular`).
 
-The rules of comparison differ from `lake comparator`. You do not explicitly specify which declarations are to be filled by the solution. Instead, [every axiom and every definition or theorem with a `:= sorry` body are holes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Justify.lean#L73), and `con-leche` [checks that the solution has a regular declaration](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Justify.lean#L187) with the same type, with all the used definitions agreeing between challenge and solution.
+The rules of comparison differ from `lake comparator`. You do not explicitly specify which declarations are to be filled by the solution. Instead, [every axiom and every definition or theorem with a `:= sorry` body are holes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Justify.lean#L73), and `con-leche` [checks that the solution has a regular declaration](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Justify.lean#L188) with the same type, with all the used definitions agreeing between challenge and solution.
 
 The main theorem [`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L64-L67) shows this in action:
 

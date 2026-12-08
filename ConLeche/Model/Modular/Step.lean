@@ -56,6 +56,7 @@ theorem pureRun_proofs (hind : IndTier V) :
     intro m hcov hN hPL
     obtain ⟨⟨m₁, hag₁, hcov₁, hnew₁⟩, hN₁⟩ := declStepS hind m hcov hN
       (checkDeclRun_ofEnvFactsK hstep) (checkDecl_fresh hstep).2 (checkDecl_new hstep)
+      (checkDecl_pushes hstep)
     have he₁ := checkDecl_pushes hstep
     obtain ⟨hnd, hfr⟩ := checkDecl_fresh hstep
     have hch : PushChain E (mkFEnv E₁) := by

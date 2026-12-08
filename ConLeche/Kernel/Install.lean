@@ -103,10 +103,18 @@ pushed onto `env`. -/
 def streamEnv (ds : List Declaration) (env : Env := Env.empty) : Env :=
   ds.foldl (fun e pd => e.pushDelta (declConstants pd) (declTables pd)) env
 
+/-- **What a string literal's meaning reads**, beyond `String` (task #657): the byte array
+literal's constants, `String.ofByteArray` and `ByteArray.IsValidUTF8` (the string literal's law). -/
+def strFootprint : List Name :=
+  [natName, natZeroName, natSuccName, byteArrayName, byteArrayMkName, arrayName, arrayMkName,
+    uint8Name, uint8OfNatName, listName, listNilName, listConsName, stringOfByteArrayName,
+    byteArrayIsValidUTF8Name]
+
 /-- **The names a pinned constant's fast path reads**, beyond its own type and value: a certified
 `Nat` operation's dependencies, the `Nat` basis and, for the `Bool`-valued and `ble`-guarded ones,
 the `Bool` type and constructors; a `reduce*` opaque's element type; a certified byte array
-operation's guard reads (`byteOpReads`). -/
+operation's guard reads (`byteOpReads`); `String`'s, what a string literal's meaning reads
+(`strFootprint`, task #657). -/
 def pinFootprint (n : Name) : List Name :=
   (if natOpNames.contains n || natDivModNames.contains n then
     natOpDeps n ++ [natName, natZeroName, natSuccName] ++
@@ -114,6 +122,7 @@ def pinFootprint (n : Name) : List Name :=
         [boolName, boolTrueName, boolFalseName] else [])
    else []) ++
   (if reduceOpNames.contains n then [reduceElemName n] else []) ++
-  (if byteOpNames.contains n then byteOpReads n else [])
+  (if byteOpNames.contains n then byteOpReads n else []) ++
+  (if n = stringName then strFootprint else [])
 
 end ConLeche

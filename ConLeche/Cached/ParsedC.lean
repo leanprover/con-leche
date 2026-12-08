@@ -220,6 +220,66 @@ def checkDivModPinC (pins : List NatOpPinSet) (fe fe2 : FEnv) (c : Name) : Check
   else throw (.notImplemented
     s!"unsupported Nat.div/mod environment ({c})")
 
+/-! ## The UTF-8 certificates of `String` (task #657)
+
+`checkStrCertPinF`'s twin, over the cached guards (`constsResolveFC`, `allLevelParamsDefinedC`)
+and the cached core; `checkStrCertPinC_eq` (`ConLeche/Verify/Cached/PinsC.lean`) is its
+equation to the specification at the shared operations. -/
+
+/-- `strCertGuardF` over the cached guards. -/
+def strCertGuardC (fe : FEnv) (hyps : List Expr) (concl proof : Expr) : Bool :=
+  proof.looseBVarsBounded 0 && !proof.hasFvar && Expr.allLevelParamsDefinedC [] proof &&
+    constsResolveFC fe proof && hyps.all (fun h => constsResolveFC fe h) &&
+    constsResolveFC fe concl
+
+/-- `checkStrCertsF` at the cached core. -/
+def checkStrCertsC (fe : FEnv) : List (Nat × List Expr × Expr) → List Expr → CheckCM Bool
+  | [], [] => pure true
+  | (vars, hyps, concl) :: srest, proof :: prest => do
+    if strCertGuardC fe hyps concl proof then
+      let tp ← inferI mode fe false checkFuel false 4 (strCertApplied proof vars hyps)
+      if ← defeqI mode fe false checkFuel 4 tp concl then checkStrCertsC fe srest prest
+      else pure false
+    else pure false
+  | _, _ => pure false
+
+/-- `checkStrCertsAtF` at the cached core. -/
+def checkStrCertsAtC (fe : FEnv) (ps : NatOpPinSet) : CheckCM Bool := do
+  if ← checkTypePinsC mode fe ps.stringTypePins then
+    if ← defeqI mode fe false checkFuel 0 (utf8EncodeStoredF fe) ps.stringPin then
+      checkStrCertsC mode fe strCertStmts ps.stringProofs
+    else pure false
+  else pure false
+
+/-- `strPinGuardF` over the cached guards. -/
+def strPinGuardC (fe : FEnv) (ps : NatOpPinSet) : Bool :=
+  (strCertStmts.zip ps.stringProofs).all (fun p => strCertGuardC fe p.1.2.1 p.1.2.2 p.2) &&
+  ps.stringTypePins.all (fun p => (fe.find? p.1).isSome && !(typePinStoredF fe p.1).hasFvar &&
+    p.2.looseBVarsBounded 0 && !p.2.hasFvar && constsResolveFC fe p.2) &&
+  ps.stringPin.looseBVarsBounded 0 && !ps.stringPin.hasFvar &&
+  Expr.allLevelParamsDefinedC [] ps.stringPin && constsResolveFC fe ps.stringPin
+
+/-- `checkStrCertLoopF` at the cached core. -/
+def checkStrCertLoopC (fe : FEnv) : List NatOpPinSet → List String → CheckCM Unit
+  | [], tried =>
+    throw (.notImplemented s!"unsupported String: no pin variant's UTF-8 certificates \
+      checked — {String.intercalate "; " tried}")
+  | ps :: rest, tried =>
+    if strPinGuardC fe ps then do
+      if ← checkStrCertsAtC mode fe ps then pure ()
+      else
+        checkStrCertLoopC fe rest
+          (tried ++ [s!"{ps.toolchain}: a type pin, the pin or a certificate failed"])
+    else
+      checkStrCertLoopC fe rest
+        (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"])
+
+/-- `checkStrCertPinF`'s twin, at the cached core. -/
+def checkStrCertPinC (pins : List NatOpPinSet) (fe : FEnv) : CheckCM Unit := do
+  unless strCertEnvGuardF fe do
+    throw (.notImplemented "unsupported String environment (the UTF-8 certificates' constants)")
+  checkStrCertLoopC mode fe pins []
+
 /-- `reducePinGuardF` over the cached guards. -/
 def reducePinGuardC (fe : FEnv) (c : Name) : Bool :=
   (reduceDeclPin c).looseBVarsBounded 0 && !(reduceDeclPin c).hasFvar &&
@@ -321,10 +381,22 @@ def checkDeclKindC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
   | .indDecl block nP => checkIndDeclC mode fe block nP
   | .quotDecl k cv => checkQuotRecordC fe k cv
 
-/-- **One declaration** (`checkDecl`'s twin): its own checks, then the reserved names'. -/
+/-- `strGateBefore`'s twin, at the cached core. -/
+def strGateBeforeC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) : CheckCM Unit :=
+  if declStoresString pd then checkStrCertPinC mode pins fe else pure ()
+
+/-- `strGateAfter` through the index. -/
+def strGateAfterF (fe₂ : FEnv) (pd : Declaration) : CheckCM Unit :=
+  if declStoresString pd && !strGateOkF fe₂ then throw strTableError else pure ()
+
+/-- **One declaration** (`checkDecl`'s twin): at the declaration storing `String`, its UTF-8
+certificates (on `fe`, before the push, which keeps the index unshared); its own checks; at the
+declaration storing `String`, the structure's table; then the reserved names'. -/
 def checkDeclC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
     CheckCM FEnv := do
+  strGateBeforeC mode pins fe pd
   let fe₂ ← checkDeclKindC mode pins fe pd
+  strGateAfterF fe₂ pd
   unless basisNamesOk pd do
     throw (basisNamesError pd)
   pure fe₂

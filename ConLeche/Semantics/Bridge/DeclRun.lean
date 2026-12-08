@@ -480,6 +480,61 @@ theorem declDefnRun_of {env env₂ : Env}
     fun hc => divModPinRun_of
       (by rw [Env.find?_cons]; exact ite_eq_left rfl) (hdmK hc)⟩
 
+/-! ## The UTF-8 certificates (task #657) -/
+
+/-- The variant loop accepts only at a variant whose guards passed and whose attempt checked. -/
+theorem strCertLoop_run {env : Env} :
+    ∀ {pss : List NatOpPinSet} {tried : List String},
+      checkStrCertLoop (m := CheckM) (pureOps .verified) env pss tried = .ok () →
+      ∃ ps : NatOpPinSet,
+        (strCertStmts.zip ps.stringProofs).all
+            (fun p => strCertGuard env p.1.2.1 p.1.2.2 p.2) = true ∧
+        checkStrCerts (m := CheckM) (pureOps .verified) env strCertStmts ps.stringProofs = .ok true
+  | [], _, h => by simp [checkStrCertLoop, throw, throwThe, MonadExceptOf.throw] at h
+  | ps :: rest, tried, h => by
+    unfold checkStrCertLoop at h
+    by_cases hg : strPinGuard env ps = true
+    · rw [ite_eq_left hg] at h
+      simp only [Bind.bind, Except.bind] at h
+      cases ha : checkStrCertsAt (m := CheckM) (pureOps .verified) env ps with
+      | error e => simp only [ha] at h; exact nomatch h
+      | ok b =>
+        simp only [ha] at h
+        cases b with
+        | false => exact strCertLoop_run h
+        | true =>
+          refine ⟨ps, by simp only [strPinGuard, Bool.and_eq_true] at hg; exact hg.1.1.1.1.1, ?_⟩
+          simp only [checkStrCertsAt, Bind.bind, Except.bind] at ha
+          cases ht : checkTypePins (m := CheckM) (pureOps .verified) env ps.stringTypePins with
+          | error e => simp only [ht] at ha; exact nomatch ha
+          | ok t =>
+            simp only [ht] at ha
+            cases t with
+            | false => simp [Pure.pure, Except.pure] at ha
+            | true =>
+              simp only [↓reduceIte] at ha
+              cases hp : (pureOps .verified).isDefEq env 0 (utf8EncodeStored env) ps.stringPin with
+              | error e => simp only [hp] at ha; exact nomatch ha
+              | ok q =>
+                simp only [hp] at ha
+                cases q with
+                | false => simp [Pure.pure, Except.pure] at ha
+                | true => simpa using ha
+    · rw [ite_eq_right hg] at h
+      exact strCertLoop_run h
+
+/-- The UTF-8 certificates' gate, as its run. -/
+theorem strCertRun_of {pins : List NatOpPinSet} {env : Env}
+    (h : checkStrCertPin (m := CheckM) (pureOps .verified) pins env = .ok ()) :
+    StrCertRun env := by
+  unfold checkStrCertPin at h
+  by_cases hg : strCertEnvGuard env = true
+  · simp only [hg, ↓reduceIte] at h
+    exact ⟨hg, strCertLoop_run h⟩
+  · simp only [hg, Bool.false_eq_true, ↓reduceIte, throw, throwThe,
+      MonadExceptOf.throw, Bind.bind, Except.bind] at h
+    exact nomatch h
+
 /-! ## The assembly -/
 
 /-- **The run dispatch** (task #161 S11a).
@@ -499,8 +554,8 @@ theorem checkDeclRun_of
     {d : Declaration}
     (h : checkDecl .verified (pureOps .verified) pins env d = .ok env₂) :
     DeclRun Ind env d env₂ := by
-  obtain ⟨h, hnames⟩ := checkDecl_inv h
-  refine ⟨hnames, ?_⟩
+  obtain ⟨h, hnames, hstr⟩ := checkDecl_inv h
+  refine ⟨hnames, ?_, fun hs => ⟨strCertRun_of (hstr hs).1, (hstr hs).2⟩⟩
   cases d with
   | defnDecl cv value hint => exact declDefnRun_of h
   | thmDecl cv value => exact declThmRun_of h

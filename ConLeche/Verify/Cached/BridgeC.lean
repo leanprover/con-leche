@@ -327,9 +327,40 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
   rw [flushC_run] at hflush
   injection hflush with hflush
   obtain rfl : s₀.flushed = s₁ := congrArg Prod.snd hflush
-  have hcsok : CSOK .verified false env s₀.flushed := flushC_csok hres
+  have hcsok₀ : CSOK .verified false env s₀.flushed := flushC_csok hres
   unfold checkDeclC at h
+  -- the UTF-8 certificates, at the declaration storing `String` (task #657)
+  obtain ⟨ug, sg, hg, h⟩ := bindC_ok h
+  have hgate : CSOK .verified false env sg ∧ (declStoresString pd = true →
+      checkStrCertPin (m := CheckM) (pureOps .verified) pins env = .ok ()) := by
+    unfold strGateBeforeC at hg
+    by_cases hd : declStoresString pd = true
+    · rw [ite_eq_left hd, checkStrCertPinC_eq, checkStrCertPinF_eq] at hg
+      obtain ⟨hs', hpure⟩ := triple_iff_run.mp (checkStrCertPinS_spec henv hcsok₀) ug sg hg
+      exact ⟨hs', fun _ => hpure⟩
+    · rw [ite_eq_right hd] at hg
+      obtain ⟨-, rfl⟩ := pureC_ok hg
+      exact ⟨hcsok₀, fun h => absurd h hd⟩
+  have hcsok : CSOK .verified false env sg := hgate.1
+  have hresg : CSOKF sg := hcsok.residue
   obtain ⟨fe₂, s₂, hk, h⟩ := bindC_ok h
+  -- the structure's table, at the declaration storing `String`
+  obtain ⟨ua, sa, ha, h⟩ := bindC_ok h
+  have htab : declStoresString pd = true → strGateOkF fe₂ = true := by
+    intro hd
+    unfold strGateAfterF at ha
+    cases ht : strGateOkF fe₂ with
+    | true => rfl
+    | false =>
+      simp [hd, ht, throw, throwThe, MonadExceptOf.throw, StateT.lift] at ha
+      exact nomatch ha
+  have hsa : sa = s₂ := by
+    unfold strGateAfterF at ha
+    split at ha
+    · simp [throw, throwThe, MonadExceptOf.throw, StateT.lift] at ha
+      exact nomatch ha
+    · exact (pureC_ok ha).2.symm
+  rw [hsa] at h
   have hb : basisNamesOk pd = true := by
     by_cases hb : basisNamesOk pd = true
     · exact hb
@@ -341,7 +372,9 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
   suffices hkind : CSOKF s₂ ∧ fe₂ = mkFEnv fe₂.env ∧
       checkDeclKind (pureOps .verified) pins env pd = .ok fe₂.env by
     obtain ⟨h1, h2, hF⟩ := hkind
-    exact ⟨h1, h2, checkDecl_of_kind hF hb⟩
+    refine ⟨h1, h2, checkDecl_of_kind hF hb fun hd => ⟨hgate.2 hd, ?_⟩⟩
+    rw [← strGateOkF_eq, ← h2]
+    exact htab hd
   cases pd with
   | indDecl block nP =>
     -- the declared parameter count (task #228) is a guard whose `false`
@@ -355,10 +388,10 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
               | .error e => throw e
             | .error e => throw e)
         else throw (CheckError.invalid "number of parameters mismatch"))
-        s₀.flushed = .ok (fe₂, s₂) := hk
+        sg = .ok (fe₂, s₂) := hk
     by_cases hok : indParamsOk nP block = true
     · rw [ite_eq_left hok] at hd
-      exact checkModeledOrNativeSF_run henv hok hres.flushed hd
+      exact checkModeledOrNativeSF_run henv hok hresg hd
     · rw [ite_eq_right hok] at hd
       exact nomatch hd
   | _ =>

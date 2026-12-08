@@ -109,6 +109,19 @@ defining equation an equation of values at every byte, byte list and `Nat` value
       i ∈ˢ M ConLeche.natName [] →
       eval M φ (byteVars x l i) ρ₀ eq.1 = eval M φ (byteVars x l i) ρ₀ eq.2
 
+/-- **The string literal's law** (`StrLaw`, task #657): where `String` is the structure of
+`String.ofByteArray` (`strTableOk`: the table the declaration storing `String` checked), that
+declaration's gate held — the string literal's constants stored, `ByteArray.IsValidUTF8` at its
+pinned type — and the UTF-8 bytes of every Lean string are valid: the point lies in
+`ByteArray.IsValidUTF8`'s value at their byte array literal (the UTF-8 certificates,
+`Model/StrCert.lean`). -/
+@[expose] def StrLaw (env : Env) (M : Name → List Nat → V) : Prop :=
+  ConLeche.strTableOk env = true →
+    ConLeche.strLitStored env = true ∧
+    ConLeche.isValidUTF8TyOk (env.find? ConLeche.byteArrayIsValidUTF8Name) = true ∧
+    ∀ s : String, pt ∈ˢ SetTheory.app (M ConLeche.byteArrayIsValidUTF8Name [])
+      (ConLeche.byteLitVal M s.toUTF8)
+
 /-- **The pin-certified WF operations' guarded recurrences** (`DivMod`): the value-generic
 `DivModClausesV` at the model's level-free constants. -/
 @[expose] def DivMod (env : Env) (M : Name → List Nat → V) : Prop :=

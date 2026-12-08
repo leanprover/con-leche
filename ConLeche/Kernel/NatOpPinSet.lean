@@ -50,6 +50,9 @@ structure NatOpPinSet where
   xorPin : Expr
   shiftLeftPin : Expr
   shiftRightPin : Expr
+  /-- `String`'s slot (task #657): the toolchain's `List.utf8Encode` value, which tells the
+  variants' UTF-8 certificates apart (`checkStrCertsAt`). -/
+  stringPin : Expr
   divProofs : List Expr
   modProofs : List Expr
   gcdProofs : List Expr
@@ -58,6 +61,8 @@ structure NatOpPinSet where
   xorProofs : List Expr
   shiftLeftProofs : List Expr
   shiftRightProofs : List Expr
+  /-- The UTF-8 certificates checked at `String`'s install (`strCertStmts`). -/
+  stringProofs : List Expr
   divTypePins : List (Name × Expr)
   modTypePins : List (Name × Expr)
   gcdTypePins : List (Name × Expr)
@@ -66,5 +71,6 @@ structure NatOpPinSet where
   xorTypePins : List (Name × Expr)
   shiftLeftTypePins : List (Name × Expr)
   shiftRightTypePins : List (Name × Expr)
+  stringTypePins : List (Name × Expr)
 
 end ConLeche

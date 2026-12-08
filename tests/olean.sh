@@ -400,6 +400,132 @@ sb[so + 32:so + 39] = b'HidUse\\0'" HidUse
 }
 MOD=; rcases
 
+# --- format version 4 (task #654) ---------------------------------------
+# Format 4 frames the data: its size after the header, then the data (the
+# root slot first), then closure tables, eight zero bytes in a file without
+# closures; its ModuleData has seven pointer fields, the last two prefix trees
+# over the constant names, which the reader does not read (task #655).  F4
+# holds the fixtures rewritten so (tests/olean/reframe4.py: the same objects
+# at the same addresses, the root grown by two `none` fields).
+F4="$TMPDIR/con-leche-olean-f4"
+rm -rf "$F4"; python3 -I tests/olean/reframe4.py "$LIB" "$F4"
+case_ "format 4: a module-system module" 0 --olean --search-path=$F4 Tiny
+case_ "format 4: a module outside the module system" 0 --olean --search-path=$F4 TinyClassic
+case_ "format 4: a module and its import" 0 --olean --search-path=$F4 TinyUse
+case_ "format 4: a module and its import, modular" 0 --olean --modular --search-path=$F4 TinyUse
+views_ "format 4: all three views agree with each view's read" 0 "agrees" "$F4" TinyUse
+# a closure of both: TinyUse in format 2 importing Tiny in format 4
+MIX="$TMPDIR/con-leche-olean-mix"
+rm -rf "$MIX"; cp -r "$LIB" "$MIX"; cp "$F4"/Tiny.olean* "$MIX/"
+case_ "format 2 importing format 4" 0 --olean --search-path=$MIX TinyUse
+case_ "format 2 importing format 4, modular" 0 --olean --modular --search-path=$MIX TinyUse
+rm -rf "$MIX"
+corrupt4() { # <description> <expected-exit> <file> <expr>
+  local d="$TMPDIR/con-leche-olean-$total"
+  rm -rf "$d"; cp -r "$F4" "$d"
+  if [ "$4" = TRAILERLESS ]; then head -c -8 "$F4/$3" > "$d/$3"; else patch4 "$d/$3" "$4"; fi
+  case_ "$1" "$2" --olean --search-path=$d Tiny
+  rm -rf "$d"
+}
+patch4() { # <file> <python expression over b, ds (the data's size)>
+  python3 -I - "$1" "$2" <<'PY'
+import struct, sys
+p, expr = sys.argv[1], sys.argv[2]
+b = bytearray(open(p, 'rb').read())
+ds = struct.unpack_from('<Q', b, 88)[0]
+exec(expr)
+open(p, 'wb').write(b)
+PY
+}
+# the data's size must leave exactly the closure tables' eight bytes: malformed otherwise
+corrupt4 "format 4: a data size one word short" 3 Tiny.olean.private "struct.pack_into('<Q', b, 88, ds - 8)"
+corrupt4 "format 4: a data size one word long" 3 Tiny.olean.private "struct.pack_into('<Q', b, 88, ds + 8)"
+corrupt4 "format 4: a data size past the file" 3 Tiny.olean "struct.pack_into('<Q', b, 88, 2 ** 63)"
+corrupt4 "format 4: no closure tables" 3 Tiny.olean.server TRAILERLESS
+# an .olean holds no closure: closure offsets or libraries are malformed input
+corrupt4 "format 4: a closure offset counted" 3 Tiny.olean.private "struct.pack_into('<I', b, len(b) - 8, 1)"
+corrupt4 "format 4: a library counted" 3 Tiny.olean "struct.pack_into('<I', b, len(b) - 4, 1)"
+corrupt4 "format 4: closure tables of one offset" 3 Tiny.olean.private \
+  "b[-8:] = struct.pack('<IQI', 1, 0, 0)"
+# the version byte says which framing: a format-4 file labelled 2, or a format-2 file labelled 4,
+# reads its root at the wrong slot or its data's size in the root slot
+corrupt4 "format 4 framing labelled version 2" 3 Tiny.olean.private "b[5] = 2"
+corrupt "format 2 framing labelled version 4" 3 Tiny.olean.private "b[5] = 4"
+# versions between and after are a decline, as any version this reader does not read
+corrupt4 "format version 3: a decline" 2 Tiny.olean "b[5] = 3"
+corrupt4 "format version 5: a decline" 2 Tiny.olean "b[5] = 5"
+rm -rf "$F4"
+# the ModuleData's field count goes with the format: five in format 2, seven in format 4
+F45="$TMPDIR/con-leche-olean-f45"
+rm -rf "$F45"; python3 -I tests/olean/reframe4.py "$LIB" "$F45" --root-fields 5
+case_ "format 4 with a five-field ModuleData: malformed" 3 --olean --search-path=$F45 Tiny
+rm -rf "$F45"; python3 -I tests/olean/reframe4.py "$LIB" "$F45" --format 2 --root-fields 7
+case_ "format 2 with a seven-field ModuleData: malformed" 3 --olean --search-path=$F45 Tiny
+rm -rf "$F45"
+# Lean's own format-4 files: Tiny compiled by v4.37.0-rc1 (tests/olean/lib-rc) and by
+# nightly-2026-12-03 (tests/olean/lib-nightly, InductiveVal's new layout), prefix trees and all
+for d in lib-rc lib-nightly; do
+  case_ "format 4 as Lean writes it ($d)" 0 --olean --search-path=tests/olean/$d Tiny
+  case_ "format 4 as Lean writes it ($d), modular" 0 --olean --modular --search-path=tests/olean/$d Tiny
+done
+
+# --- InductiveVal's layout, from the header's Lean version (task #655) ----
+# Format 4 InductiveVals end in `isRec isUnsafe isReflexive` up to Lean 4.37 and in
+# `isRec isUnsafe isImpredicative isK hasProjections hasEta hasLargeElim` from
+# nightly-2026-12-03 on; the header's version string says which.  The fixtures (format 2,
+# Lean 4.36) rewritten in format 4 under each class of version string: read in the old
+# layout they accept; read in the new one their padding is the five flags, all false, and
+# `Yes`'s large eliminator contradicts `hasLargeElim` (a reject).
+LV="$TMPDIR/con-leche-olean-lv"
+for v in 4.37.0 4.37.1 4.37.0-rc1 4.38.0-nightly-2026-12-02; do
+  rm -rf "$LV"; python3 -I tests/olean/reframe4.py "$LIB" "$LV" --version "$v"
+  case_ "format 4 written by $v: the old layout" 0 --olean --search-path=$LV Tiny
+done
+for v in 4.38.0-nightly-2026-12-03 4.38.0 4.38.0-rc1 4.37.0-pre nonsense ""; do
+  rm -rf "$LV"; python3 -I tests/olean/reframe4.py "$LIB" "$LV" --version "$v"
+  case_grep "format 4 written by \"$v\": the newest layout" 1 "hasLargeElim is false" \
+    --olean --search-path=$LV Tiny
+done
+# --olean-version reads every file as that version wrote it, in either direction
+rm -rf "$LV"; python3 -I tests/olean/reframe4.py "$LIB" "$LV" --version 4.37.0
+case_ "--olean-version: an old-layout file read in the new layout" 1 \
+  --olean --olean-version=4.38.0 --search-path=$LV Tiny
+case_ "…and modular" 1 --olean --modular --olean-version=4.38.0 --search-path=$LV Tiny
+rm -rf "$LV"; cp -r tests/olean/lib-nightly "$LV"
+python3 -I tests/olean/indflag.py 6 "$LV"/Tiny.olean* 2>/dev/null   # every hasLargeElim flipped
+case_grep "a new-layout file with a wrong flag" 1 "hasLargeElim is false" --olean --search-path=$LV Tiny
+case_ "--olean-version: a new-layout file read in the old layout (its flags unread)" 0 \
+  --olean --olean-version=4.37.0 --search-path=$LV Tiny
+case_ "…and modular" 0 --olean --modular --olean-version=4.37.0 --search-path=$LV Tiny
+case_grep "--olean-version: the workers are given it" 0 "--olean-version=4.37.0" \
+  --olean --schedule-commands --olean-version=4.37.0 --search-path=$LV Tiny
+rm -rf "$LV"
+# the given version must write the files' format version (task #659): releases and release
+# candidates below 4.37.0 and nightlies before 2026-11-18 write format 2, the rest format 4;
+# a file of the other format is an error naming it
+for v in 4.36.0 4.36.0-rc2 4.37.0-nightly-2026-11-17; do
+  case_ "--olean-version=$v on format 2: read" 0 --olean --olean-version=$v --search-path=$LIB TinyUse
+done
+for v in 4.37.0 4.37.0-rc1 4.38.0-nightly-2026-11-18 4.37.0-pre; do
+  case_grep "--olean-version=$v on format 2: a mismatch" 3 "format version 2, but --olean-version=$v" \
+    --olean --olean-version=$v --search-path=$LIB TinyUse
+done
+rm -rf "$LV"; python3 -I tests/olean/reframe4.py "$LIB" "$LV"
+case_ "--olean-version=4.38.0-nightly-2026-11-18 on format 4: read (the old layout)" 0 \
+  --olean --olean-version=4.38.0-nightly-2026-11-18 --search-path=$LV Tiny
+for v in 4.36.0 4.37.0-nightly-2026-11-17; do
+  case_grep "--olean-version=$v on format 4: a mismatch" 3 "format version 4, but --olean-version=$v" \
+    --olean --olean-version=$v --search-path=$LV Tiny
+  case_ "…and modular" 3 --olean --modular --olean-version=$v --search-path=$LV Tiny
+done
+rm -rf "$LV"
+# the graph reads the headers' imports alone, and no format is checked there (today's verdict)
+case_ "--olean-version with --check-graph" 0 --check-graph --olean-version=4.38.0 \
+  --search-path=$LIB TinyUse
+case_ "--olean-version: not a version" 3 --olean --olean-version=latest --search-path=$LIB Tiny
+case_ "--olean-version: no suffix after -" 3 --olean --olean-version=4.37.0- --search-path=$LIB Tiny
+case_ "--olean-version without --olean" 3 --olean-version=4.37.0 tests/e2e/acc_major_reduce.ndjson
+
 # --- the public parts read on their own ---------------------------------
 # A module's M.olean must read alone (Lean's import maps it alone), and its
 # M.olean.server with M.olean alone: no pointer from them into

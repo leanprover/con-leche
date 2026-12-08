@@ -29,7 +29,7 @@ rules:
 | `lazyDeltaReduction` | literal acceleration `redL`/`redR`; the steps' `Red` chains |
 | `lazyDeltaProjReduction` / `defeqProjPair` | `projArg` chains; `DefEq.proj`; `reduceProjCore_bridge` |
 | the restart after the full `whnfCore` | `DefEq.redBoth` + the `defeq` bridge |
-| `defeqStuck` (`DefeqStuckExit`) | `fvar` / `const` / `spine` / `strLitL`/`R` / η / `stuckIrrel_bridge` |
+| `defeqStuck` (`DefeqStuckExit`) | `fvar` / `const` / `spine` / η / `stuckIrrel_bridge` |
 -/
 
 namespace ConLeche.Rules
@@ -608,8 +608,6 @@ theorem defeqStuck_bridge (hw : WhnfBridge env r.whnf) (hd :
     DefEq env d a b := by
   cases defeqStuck_inv h with
   | fallback hs => exact stuckIrrel_bridge hw hd hi hio hs
-  | strLitL hg hde => exact .strLitL hg (hd hde)
-  | strLitR hg hde => exact .strLitR hg (hd hde)
   | fvar => exact .fvar
   | const hle => exact .const hle
   | spine hhd hls => exact .spine (hd hhd) (defEqList_bridge hd hls)

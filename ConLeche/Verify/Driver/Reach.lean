@@ -50,7 +50,7 @@ theorem constsResolve_of_needs {R : Env} :
   | .lit (.strVal _), h => by
     simp only [Expr.needs, litNeeds, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq] at h
-    simp [Expr.constsResolve, h]
+    simp [Expr.constsResolve, strLitStored, byteLitStored, natLitStored, h]
   | .lit (.byteArrayVal _), h => by
     simp only [Expr.needs, litNeeds, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq] at h

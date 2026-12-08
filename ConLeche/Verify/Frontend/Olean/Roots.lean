@@ -251,7 +251,8 @@ theorem lookAt_ok {path fallback : SearchPath} {r : Name} {fs : FS} {hs hs' : HS
 /-! ## The roots a run resolved -/
 
 /-- **The lookup of a resolved map**: its path and fallback, nothing resolved. -/
-@[expose] def Roots.bare (R : Roots) : Roots := { path := R.path, fallback := R.fallback }
+@[expose] def Roots.bare (R : Roots) : Roots :=
+  { path := R.path, fallback := R.fallback, oleanVersion := R.oleanVersion }
 
 /-- **Roots read off the snapshot**: each resolved root's place is one the lookup can give. -/
 @[expose] def Roots.Ok (fs : FS) (R : Roots) : Prop :=
@@ -441,12 +442,18 @@ that gives a value gives it through the second, and two reads of one module thro
 lookups that both give a value agree. -/
 
 /-- **`a` is `L`, or `L` without its fallback**, `L` resolving no root yet. -/
-@[expose] def Roots.Trims (a L : Roots) : Prop := a = L ∨ (L.bare = L ∧ a = { path := L.path })
+@[expose] def Roots.Trims (a L : Roots) : Prop :=
+  a = L ∨ (L.bare = L ∧ a = { path := L.path, oleanVersion := L.oleanVersion })
 
 theorem Roots.Trims.refl (L : Roots) : L.Trims L := Or.inl rfl
 
+/-- A lookup and its trimmed copy read the files as one Lean version. -/
+theorem Roots.Trims.ov {a L : Roots} (h : a.Trims L) : a.oleanVersion = L.oleanVersion := by
+  rcases h with rfl | ⟨-, rfl⟩ <;> rfl
+
 /-- A lookup with no root resolved, without its fallback, trims it. -/
-theorem Roots.Trims.path {L : Roots} (hL : L.bare = L) : Roots.Trims { path := L.path } L :=
+theorem Roots.Trims.path {L : Roots} (hL : L.bare = L) :
+    Roots.Trims { path := L.path, oleanVersion := L.oleanVersion } L :=
   Or.inr ⟨hL, rfl⟩
 
 /-- No directory to look on: no root there. -/
@@ -514,15 +521,19 @@ theorem moduleImports_trims {a L : Roots} (h : a.Trims L) {m : Name} {fs : FS}
 
 theorem readFiles_trims {a L : Roots} (h : a.Trims L) {m : Name} {level : OLeanLevel} {fs : FS}
     {v : ModFiles} (hx : ModelIO.CanGive (readFiles a m level) fs (.ok v)) :
-    ModelIO.CanGive (readFiles L m level) fs (.ok v) :=
-  let ⟨hs, hs', hx⟩ := hx
-  ⟨hs, hs', atModule_trims (k := fun loc => readFilesAt loc m level) h hx⟩
+    ModelIO.CanGive (readFiles L m level) fs (.ok v) := by
+  obtain ⟨hs, hs', hx⟩ := hx
+  unfold readFiles at hx ⊢
+  rw [h.ov] at hx
+  exact ⟨hs, hs', atModule_trims (k := fun loc => readFilesAt L.oleanVersion loc m level) h hx⟩
 
 theorem readPartNames_trims {a L : Roots} (h : a.Trims L) {x : Name × OLeanLevel} {fs : FS}
     {v : NamePositions} (hx : ModelIO.CanGive (readPartNames a x) fs (.ok v)) :
-    ModelIO.CanGive (readPartNames L x) fs (.ok v) :=
-  let ⟨hs, hs', hx⟩ := hx
-  ⟨hs, hs', atModule_trims (k := fun loc => readPartNamesAt loc x) h hx⟩
+    ModelIO.CanGive (readPartNames L x) fs (.ok v) := by
+  obtain ⟨hs, hs', hx⟩ := hx
+  unfold readPartNames at hx ⊢
+  rw [h.ov] at hx
+  exact ⟨hs, hs', atModule_trims (k := fun loc => readPartNamesAt L.oleanVersion loc x) h hx⟩
 
 /-- **A module two such lookups find, they find at one place**: a value outcome through one is
 an outcome through the other wherever that one finds the module, from the same handles. -/
@@ -561,16 +572,20 @@ theorem atModule_move {α : Type} {a b L : Roots} (ha : a.Trims L) (hb : b.Trims
 theorem readFiles_move {a b L : Roots} (ha : a.Trims L) (hb : b.Trims L) {m : Name}
     {lb : Located} {fs : FS} (hfb : ModelIO.CanGive (findModule b m) fs (.ok lb))
     {level : OLeanLevel} {v : ModFiles} (hx : ModelIO.CanGive (readFiles a m level) fs (.ok v)) :
-    ModelIO.CanGive (readFiles b m level) fs (.ok v) :=
-  let ⟨hs, hs', hx⟩ := hx
-  ⟨hs, hs', atModule_move (k := fun loc => readFilesAt loc m level) ha hb hfb hx⟩
+    ModelIO.CanGive (readFiles b m level) fs (.ok v) := by
+  obtain ⟨hs, hs', hx⟩ := hx
+  unfold readFiles at hx ⊢
+  rw [ha.ov, ← hb.ov] at hx
+  exact ⟨hs, hs', atModule_move (k := fun loc => readFilesAt b.oleanVersion loc m level) ha hb hfb hx⟩
 
 theorem readPartNames_move {a b L : Roots} (ha : a.Trims L) (hb : b.Trims L) {x : Name × OLeanLevel}
     {lb : Located} {fs : FS} (hfb : ModelIO.CanGive (findModule b x.1) fs (.ok lb))
     {v : NamePositions} (hx : ModelIO.CanGive (readPartNames a x) fs (.ok v)) :
-    ModelIO.CanGive (readPartNames b x) fs (.ok v) :=
-  let ⟨hs, hs', hx⟩ := hx
-  ⟨hs, hs', atModule_move (k := fun loc => readPartNamesAt loc x) ha hb hfb hx⟩
+    ModelIO.CanGive (readPartNames b x) fs (.ok v) := by
+  obtain ⟨hs, hs', hx⟩ := hx
+  unfold readPartNames at hx ⊢
+  rw [ha.ov, ← hb.ov] at hx
+  exact ⟨hs, hs', atModule_move (k := fun loc => readPartNamesAt b.oleanVersion loc x) ha hb hfb hx⟩
 
 /-- A module whose files a lookup reads, it finds. -/
 theorem readFiles_found {a : Roots} {m : Name} {level : OLeanLevel} {fs : FS} {v : ModFiles}

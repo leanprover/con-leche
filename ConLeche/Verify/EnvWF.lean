@@ -374,11 +374,8 @@ theorem Expr.constsResolve_of_find {env env' : Env}
       exact ⟨⟨hf _ h.1.1, hf _ h.1.2⟩, hf _ h.2⟩
     | strVal s =>
       intro h
-      simp only [Expr.constsResolve, Bool.and_eq_true] at h ⊢
-      exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨hf _ h.1.1.1.1.1.1.1.1.1, hf _ h.1.1.1.1.1.1.1.1.2⟩,
-        hf _ h.1.1.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.1.1.2⟩,
-        hf _ h.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.2⟩, hf _ h.1.1.1.2⟩,
-        hf _ h.1.1.2⟩, hf _ h.1.2⟩, hf _ h.2⟩
+      simp only [Expr.constsResolve] at h ⊢
+      exact strLitStored_of_find hf h
     | byteArrayVal b =>
       intro h
       simp only [Expr.constsResolve, byteLitStored, natLitStored, Bool.and_eq_true] at h ⊢

@@ -218,11 +218,22 @@ def DeclKindRun
   | .indDecl block nP, env₂ => Ind block nP env₂
   | .quotDecl k cv, env₂ => DeclQuotRun env k cv env₂
 
+/-- **The UTF-8 certificates' run** (task #657), at the declaration that stores `String`, in the
+environment before it: the certificates' environment, and SOME variant's certificates guarded and
+checked.  As for `DivModPinRun`, nothing downstream reads which variant: the model consumes the
+certificates' verdict in this environment. -/
+def StrCertRun (env : Env) : Prop :=
+  strCertEnvGuard env = true ∧ ∃ ps : NatOpPinSet,
+    (strCertStmts.zip ps.stringProofs).all (fun p => strCertGuard env p.1.2.1 p.1.2.2 p.2) = true ∧
+    checkStrCerts (m := CheckM) (pureOps .verified) env strCertStmts ps.stringProofs = .ok true
+
 /-- **The per-declaration run relation**: the declaration's own checks, then the reserved names'
-(`basisNamesOk`). -/
+(`basisNamesOk`); at the declaration that stores `String`, the UTF-8 certificates before it and
+the structure's table after it. -/
 def DeclRun 
     (Ind : List ConstantInfo → Nat → Env → Prop) (env : Env) (d : Declaration) (env₂ : Env) :
     Prop :=
-  basisNamesOk d = true ∧ DeclKindRun Ind env d env₂
+  basisNamesOk d = true ∧ DeclKindRun Ind env d env₂ ∧
+    (declStoresString d = true → StrCertRun env ∧ strGateOk env₂ = true)
 
 end ConLeche.Semantics

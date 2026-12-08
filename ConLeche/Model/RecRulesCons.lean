@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Model.Env.EnvModel
 import ConLeche.Verify.EnvWF
+public import ConLeche.Model.BasisCons
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -35,6 +35,75 @@ variable {V : Type w} [SetTheory V]
 structure EnvExtS (env env' : Env) : Prop where
   find : ∀ n ci, env.find? n = some ci → env'.find? n = some ci
   table : ∀ T, env'.findTable? T = env.findTable? T
+
+/-- **A fresh cons is an extension**: every lookup kept, and no table added (a table is of a
+stored structure, `TableWF`, so none is at the fresh name). -/
+theorem EnvExtS.consC {env : Env} (hwf : ConLeche.EnvWF env) {c₀ : ConstantInfo}
+    (hfresh : env.find? c₀.name = none) : EnvExtS env (env.consC c₀) where
+  find n ci hf := ConLeche.Env.find?_cons_of_fresh hfresh hf
+  table T := by
+    by_cases hT : c₀.name = T
+    · subst hT
+      have h₀ : env.findTable? c₀.name = none := by
+        unfold Env.findTable?; rw [hfresh]; rfl
+      rw [h₀]
+      unfold Env.findTable?
+      split
+      · refine List.find?_eq_none.mpr fun t ht he => ?_
+        have hs := (hwf.tables t ht).1
+        rw [show t.structName = c₀.name from by simpa using he, hfresh] at hs
+        exact nomatch hs
+      · rfl
+    · unfold Env.findTable?
+      rw [find?_consC_ne hT]
+
+/-- The identity extension. -/
+theorem EnvExtS.refl (env : Env) : EnvExtS env env := ⟨fun _ _ h => h, fun _ => rfl⟩
+
+/-- The string literal's table is kept by an extension. -/
+theorem EnvExtS.strTableOk {env env' : Env} (hx : EnvExtS env env') :
+    ConLeche.strTableOk env' = ConLeche.strTableOk env := by
+  unfold ConLeche.strTableOk Env.findProj?; rw [hx.table]
+
+/-- **The string literal's law along an extension and an agreement** (task #657): it reads the
+model at stored names only. -/
+theorem strLawS_ext {env env' : Env} {M M' : Name → List Nat → V} (hx : EnvExtS env env')
+    (hag : AgreeOn env M M') (h : StrLaw env M) : StrLaw env' M' := by
+  intro ht
+  rw [hx.strTableOk] at ht
+  obtain ⟨hs, hv, hval⟩ := h ht
+  obtain ⟨hb, -, -⟩ := ConLeche.strLitStored_iff.mp hs
+  have hfind : ∀ n, (env.find? n).isSome = true → (env'.find? n).isSome = true := fun n hn => by
+    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
+    rw [hx.find n ci hci]; rfl
+  have hV : (env.find? ConLeche.byteArrayIsValidUTF8Name).isSome = true := by
+    revert hv; cases env.find? ConLeche.byteArrayIsValidUTF8Name <;> simp [ConLeche.isValidUTF8TyOk]
+  obtain ⟨ciV, hciV⟩ := Option.isSome_iff_exists.mp hV
+  refine ⟨ConLeche.strLitStored_of_find hfind hs, by rw [hx.find _ _ hciV, ← hciV]; exact hv,
+    fun s => ?_⟩
+  rw [← hag _ hV, ← (ConLeche.Sem.byteLitOk_congr hag hb s.toUTF8).2]
+  exact hval s
+
+/-- **The string literal's law at the same model across two environments that answer alike** where
+it reads: which names are stored, `String`'s table entry, and the (level-free) stored
+`ByteArray.IsValidUTF8` (copies of an environment, renamed pins). -/
+theorem strLawS_of_lookups {env env' : Env} {M : Name → List Nat → V}
+    (hs : ∀ n, (env'.find? n).isSome = (env.find? n).isSome)
+    (hp : env'.findProj? ConLeche.stringName 1 = env.findProj? ConLeche.stringName 1)
+    (hV : ∀ ci, env.find? ConLeche.byteArrayIsValidUTF8Name = some ci →
+      ci.toConstantVal.levelParams = [] → env'.find? ConLeche.byteArrayIsValidUTF8Name = some ci)
+    (h : StrLaw env M) : StrLaw env' M := by
+  intro ht
+  have ht' : ConLeche.strTableOk env = true := by
+    unfold ConLeche.strTableOk at ht ⊢; rwa [hp] at ht
+  obtain ⟨hstr, hv, hval⟩ := h ht'
+  refine ⟨ConLeche.strLitStored_of_find (fun n hn => by rw [hs n]; exact hn) hstr, ?_, hval⟩
+  cases hf : env.find? ConLeche.byteArrayIsValidUTF8Name with
+  | none => rw [hf] at hv; exact nomatch hv
+  | some ci =>
+    rw [hf] at hv
+    rw [hV ci hf (ConLeche.isValidUTF8TyOk_inv hv).1]
+    exact hv
 
 theorem EnvExtS.back {env env' : Env} (hx : EnvExtS env env') {n : Name} {ci : ConstantInfo}
     (hn : (env.find? n).isSome = true) (h : env'.find? n = some ci) : env.find? n = some ci := by

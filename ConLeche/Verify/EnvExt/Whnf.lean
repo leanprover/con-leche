@@ -321,7 +321,7 @@ theorem litMajorToCtor_rel {e : Expr} (he : Res env₁ e) :
   by_cases hs : ∃ s, e = .lit (.strVal s)
   · obtain ⟨s, rfl⟩ := hs
     simp only [litMajorToCtor]
-    rw [strLit_of_res hx he]
+    rw [strLit_of_res hx he, strTable_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
   by_cases hb : ∃ b, e = .lit (.byteArrayVal b)
   · obtain ⟨b, rfl⟩ := hb
@@ -345,7 +345,7 @@ theorem projLitToCtor_rel {e : Expr} (he : Res env₁ e) :
   by_cases hs : ∃ s, e = .lit (.strVal s)
   · obtain ⟨s, rfl⟩ := hs
     simp only [projLitToCtor]
-    rw [strLit_of_res hx he]
+    rw [strLit_of_res hx he, strTable_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
   by_cases hb : ∃ b, e = .lit (.byteArrayVal b)
   · obtain ⟨b, rfl⟩ := hb
@@ -369,16 +369,19 @@ theorem prepareTail_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : L
     {mE : Expr} (hrc : ∀ rl ∈ rules, (env₁.find? rl.ctor).isSome = true)
     (hmE : Res env₁ mE) :
     Rel (Res env₁)
-      (if (isCtorApp env₂ mE && !mE.isNatSuccApp) = true then pure mE else do
+      (if (isCtorApp env₂ mE && !mE.isNatSuccApp) = true then pure mE
+        else do if ← majorIsProof r₂ env₂ d rules mE then pure mE else
         let major₀ ← r₂.whnf d mE
         let major₁ ← litMajorToCtor r₂ env₂ d major₀
         majorToCtor mode r₂ env₂ d name isK rules major₁)
-      (if (isCtorApp env₁ mE && !mE.isNatSuccApp) = true then pure mE else do
+      (if (isCtorApp env₁ mE && !mE.isNatSuccApp) = true then pure mE
+        else do if ← majorIsProof r₁ env₁ d rules mE then pure mE else
         let major₀ ← r₁.whnf d mE
         let major₁ ← litMajorToCtor r₁ env₁ d major₀
         majorToCtor mode r₁ env₁ d name isK rules major₁) := by
   rw [isCtorApp_ext hx hmE]
   refine Rel.ite (fun _ => Rel.ok hmE) fun _ => ?_
+  refine Rel.bind (majorIsProof_rel K d hx hrc hmE) fun p _ => Rel.iteB p (fun _ => Rel.ok hmE) fun _ => ?_
   exact Rel.bind (K.whnf d hmE) fun m₀ hm₀ => Rel.bind (litMajorToCtor_rel K d hx hm₀) fun m₁ hm₁ =>
     majorToCtor_rel K d hx mode name isK hrc hm₁
 
@@ -816,9 +819,9 @@ theorem inferBody_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1)) fun _ => Rel.err _
   | .lit (.strVal v), he =>
     simp only [inferBody]
-    rw [strLit_of_res hx he]
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true] at he
-    exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1.1.1.1.1.2)) fun _ => Rel.err _
+    rw [strLit_of_res hx he, strTable_of_res hx he]
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (strLitStored_iff.mp he).2.1)) fun _ => Rel.err _
   | .lit (.byteArrayVal v), he =>
     simp only [inferBody]
     rw [byteLit_of_res hx he]
@@ -897,9 +900,9 @@ theorem inferBodyIO_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1)) fun _ => Rel.err _
   | .lit (.strVal v), he =>
     simp only [inferBodyIO]
-    rw [strLit_of_res hx he]
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true] at he
-    exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1.1.1.1.1.2)) fun _ => Rel.err _
+    rw [strLit_of_res hx he, strTable_of_res hx he]
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (strLitStored_iff.mp he).2.1)) fun _ => Rel.err _
   | .lit (.byteArrayVal v), he =>
     simp only [inferBodyIO]
     rw [byteLit_of_res hx he]

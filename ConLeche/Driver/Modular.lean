@@ -53,10 +53,10 @@ def readModTable {μ : Type → Type} [CheckerIO μ] (sp : Roots) (e : Graph.Nod
   match ← findModule sp e.1 with
   | .error err => pure (.error err)
   | .ok loc =>
-    match ← readPartNamesAt loc (e.1, .private) with
+    match ← readPartNamesAt sp.oleanVersion loc (e.1, .private) with
     | .error err => pure (.error err)
     | .ok priv =>
-      match ← readPartNamesAt loc (e.1, .exported) with
+      match ← readPartNamesAt sp.oleanVersion loc (e.1, .exported) with
       | .error err => pure (.error err)
       | .ok expo => pure (.ok { name := e.1, loc, imports := some e.2, priv := some priv,
                                 expo := some expo })

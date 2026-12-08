@@ -306,7 +306,7 @@ theorem declRun_envWF {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
     unfold DeclIndRunDispatchK at hI
     split at hI
     · exact blockRun_envWF henv hI
-    · exact hI.elim) henv h.2
+    · exact hI.elim) henv h.2.1
 
 variable {pins : List NatOpPinSet}
 

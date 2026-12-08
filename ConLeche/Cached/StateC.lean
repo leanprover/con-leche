@@ -590,13 +590,7 @@ def constsResolveFP (fe : FEnv) (e : Expr) : Bool :=
   | .lit (.natVal _) .. =>
     (fe.find? natName).isSome && (fe.find? natZeroName).isSome &&
       (fe.find? natSuccName).isSome
-  | .lit (.strVal _) .. =>
-    (fe.find? natName).isSome && (fe.find? natZeroName).isSome &&
-      (fe.find? natSuccName).isSome && (fe.find? stringName).isSome &&
-      (fe.find? stringOfListName).isSome &&
-      (fe.find? listName).isSome && (fe.find? listNilName).isSome &&
-      (fe.find? listConsName).isSome && (fe.find? charName).isSome &&
-      (fe.find? charOfNatName).isSome
+  | .lit (.strVal _) .. => strLitStoredBy fe.find?
   | .lit (.byteArrayVal _) .. => byteLitStoredBy fe.find?
   | .const nm _ .. => (fe.find? nm).isSome
   | .fvar _ ty .. => constsResolveFP fe ty
@@ -626,12 +620,7 @@ def constsResolveFXP (fe : @& FEnv) (memo : Expr.MemoB0 (constsResolveFP fe))
     Squash.mk (⟨(fe.find? natName).isSome && (fe.find? natZeroName).isSome &&
       (fe.find? natSuccName).isSome, by rw [constsResolveFP]⟩, memo)
   | .lit (.strVal _) .. =>
-    Squash.mk (⟨(fe.find? natName).isSome && (fe.find? natZeroName).isSome &&
-      (fe.find? natSuccName).isSome && (fe.find? stringName).isSome &&
-      (fe.find? stringOfListName).isSome &&
-      (fe.find? listName).isSome && (fe.find? listNilName).isSome &&
-      (fe.find? listConsName).isSome && (fe.find? charName).isSome &&
-      (fe.find? charOfNatName).isSome, by rw [constsResolveFP]⟩, memo)
+    Squash.mk (⟨strLitStoredBy fe.find?, by rw [constsResolveFP]⟩, memo)
   | .lit (.byteArrayVal _) .. =>
     Squash.mk (⟨byteLitStoredBy fe.find?, by rw [constsResolveFP]⟩, memo)
   | .const nm _ .. => Squash.mk (⟨(fe.find? nm).isSome, by rw [constsResolveFP]⟩, memo)

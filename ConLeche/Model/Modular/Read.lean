@@ -83,8 +83,9 @@ the lookup (a literal reads its support names, a projection its structure). -/
   | .bvar _ | .sort _ => True
   | .lit (.natVal _) => p natName ∧ p natZeroName ∧ p natSuccName
   | .lit (.strVal _) =>
-    p natName ∧ p natZeroName ∧ p natSuccName ∧ p stringName ∧ p stringOfListName ∧
-      p listName ∧ p listNilName ∧ p listConsName ∧ p charName ∧ p charOfNatName
+    p natName ∧ p natZeroName ∧ p natSuccName ∧ p byteArrayName ∧ p byteArrayMkName ∧
+      p arrayName ∧ p arrayMkName ∧ p uint8Name ∧ p uint8OfNatName ∧ p listName ∧
+      p listNilName ∧ p listConsName ∧ p stringName ∧ p stringOfByteArrayName
   | .lit (.byteArrayVal _) =>
     p natName ∧ p natZeroName ∧ p natSuccName ∧ p byteArrayName ∧ p byteArrayMkName ∧
       p arrayName ∧ p arrayMkName ∧ p uint8Name ∧ p uint8OfNatName ∧ p listName ∧
@@ -107,8 +108,9 @@ theorem Expr.constsAll_mono {p q : Name → Prop} (h : ∀ n, p n → q n) :
     cases l with
     | natVal _ => exact fun ⟨a, b, c⟩ => ⟨h _ a, h _ b, h _ c⟩
     | strVal _ =>
-      exact fun ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ =>
-        ⟨h _ a1, h _ a2, h _ a3, h _ a4, h _ a5, h _ a6, h _ a7, h _ a8, h _ a9, h _ a10⟩
+      exact fun ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩ =>
+        ⟨h _ a1, h _ a2, h _ a3, h _ a4, h _ a5, h _ a6, h _ a7, h _ a8, h _ a9, h _ a10,
+          h _ a11, h _ a12, h _ a13, h _ a14⟩
     | byteArrayVal _ =>
       exact fun ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ =>
         ⟨h _ a1, h _ a2, h _ a3, h _ a4, h _ a5, h _ a6, h _ a7, h _ a8, h _ a9, h _ a10,
@@ -131,7 +133,7 @@ theorem Expr.constsResolve_iff (R : Env) :
   | const n _ => simp [ConLeche.Expr.constsResolve, Expr.constsAll]
   | lit l =>
     cases l <;> simp [ConLeche.Expr.constsResolve, Expr.constsAll, and_assoc,
-      ConLeche.byteLitStored, ConLeche.natLitStored]
+      ConLeche.strLitStored, ConLeche.byteLitStored, ConLeche.natLitStored]
   | fvar _ _ ih => simp only [ConLeche.Expr.constsResolve, Expr.constsAll]; exact ih
   | app _ _ ihf iha =>
     simp only [ConLeche.Expr.constsResolve, Expr.constsAll, Bool.and_eq_true]; rw [ihf, iha]

@@ -62,8 +62,9 @@ pinned only so that a string literal knows what it unfolds to
 /-- The name `String`. -/
 def stringName : Name := anonymous |>.str "String"
 
-/-- The name `String.ofList`. -/
-def stringOfListName : Name := stringName.str "ofList"
+/-- The name `String.ofByteArray`, `String`'s constructor (lean4#16917's string literal
+expansion applies it). -/
+def stringOfByteArrayName : Name := stringName.str "ofByteArray"
 
 /-- The name `List`. -/
 def listName : Name := anonymous |>.str "List"
@@ -73,9 +74,6 @@ def listNilName : Name := listName.str "nil"
 
 /-- The name `List.cons`. -/
 def listConsName : Name := listName.str "cons"
-
-/-- The name `Char`. -/
-def charName : Name := anonymous |>.str "Char"
 
 /-- The name `And`: the one propositional structure whose recursor is
 rescued on a stuck proof (`majorToCtor`'s `And` branch,
@@ -89,9 +87,6 @@ the rescue is always available.  (The rescue's soundness does not rest
 on the pin: its certificate is proof irrelevance.) -/
 def andName : Name := anonymous |>.str "And"
 
-/-- The name `Char.ofNat`. -/
-def charOfNatName : Name := charName.str "ofNat"
-
 /-! The names of the byte-array-literal support constants (lean4#16917):
 like the string-literal names, ordinary stream declarations pinned only
 by their types (`litShapeOk`), so that a byte array literal knows what it
@@ -99,6 +94,10 @@ unfolds to (`byteLitToConstructor`). -/
 
 /-- The name `ByteArray`. -/
 def byteArrayName : Name := anonymous |>.str "ByteArray"
+
+/-- The name `ByteArray.IsValidUTF8`, the predicate `String`'s second field states of the first
+(task #657: a string literal's meaning needs it of the literal's bytes). -/
+def byteArrayIsValidUTF8Name : Name := byteArrayName.str "IsValidUTF8"
 
 /-- The name `ByteArray.mk`. -/
 def byteArrayMkName : Name := byteArrayName.str "mk"

@@ -151,12 +151,11 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
   | natLit {d : Nat} {n : Nat} :
       natLitStored env = true →
       Red env d (.lit (.natVal n)) (natLitToConstructor n)
-  /-- A `String` literal expands to its constructor form
-  (`litMajorToCtor`, `Kernel/Core.lean`; `projLitToCtor`, `:752-754`;
-  `defeqStuck`'s string arms — one rule for the three
-  sites; the sites that re-reduce chain a `Red` after it). -/
+  /-- A `String` literal expands to its constructor form (lean4#16917;
+  `litMajorToCtor`, `projLitToCtor`, `Kernel/Core.lean` — one rule for the two
+  sites, which re-reduce, chaining a `Red` after it). -/
   | strLit {d : Nat} {s : String} :
-      strLitStored env = true →
+      strLitStored env = true → strTableOk env = true →
       Red env d (.lit (.strVal s)) (strLitToConstructor s)
   /-- A byte array literal expands to its constructor form (lean4#16917; `litMajorToCtor`,
   `projLitToCtor`, `Kernel/Core.lean`). -/
@@ -660,7 +659,7 @@ inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
       Infer env g d (.lit (.natVal n)) (.const natName [])
   /-- `Kernel/Core.lean` / `:1313-1316`. -/
   | strLit {g : Grade} {d : Nat} {s : String} :
-      strLitStored env = true →
+      strLitStored env = true → strTableOk env = true →
       Infer env g d (.lit (.strVal s)) (.const stringName [])
   /-- `Kernel/Core.lean`: a byte array literal is a `ByteArray` (lean4#16917). -/
   | byteLit {g : Grade} {d : Nat} {b : ByteArray} :

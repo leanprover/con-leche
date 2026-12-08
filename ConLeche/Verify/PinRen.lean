@@ -411,7 +411,8 @@ theorem RenEnv.constsResolve {env env' : Env} (h : RenEnv env env') :
     ∀ e : Expr, e.constsResolve env' = e.constsResolve env := by
   intro e
   induction e with
-  | lit l => cases l <;> simp [Expr.constsResolve, h.isSome, byteLitStored, natLitStored]
+  | lit l => cases l <;> simp [Expr.constsResolve, h.isSome, strLitStored, byteLitStored,
+      natLitStored]
   | bvar _ => rfl
   | sort _ => rfl
   | const n _ => simp [Expr.constsResolve, h.isSome]
@@ -427,13 +428,6 @@ theorem RenEnv.natLit {env env' : Env} (h : RenEnv env env') :
   simp only [natLitSupported, h.find_noLps (n := natName) rfl,
     h.find_noLps (n := natZeroName) rfl, h.find_noLps (n := natSuccName) rfl]
 
-theorem RenEnv.strLit {env env' : Env} (h : RenEnv env env') :
-    strLitSupported env' = strLitSupported env := by
-  simp only [strLitSupported, h.natLit, h.find_nonres (n := stringName) (by decide),
-    h.find_nonres (n := stringOfListName) (by decide), h.find_nonres (n := listName) (by decide),
-    h.find_nonres (n := listNilName) (by decide), h.find_nonres (n := listConsName) (by decide),
-    h.find_nonres (n := charName) (by decide), h.find_nonres (n := charOfNatName) (by decide)]
-
 theorem RenEnv.findTable {env env' : Env} (h : RenEnv env env') (T : Name) :
     env'.findTable? T = env.findTable? T := by
   simp only [Env.findTable?, h.isSome, h.tables]
@@ -441,6 +435,19 @@ theorem RenEnv.findTable {env env' : Env} (h : RenEnv env env') (T : Name) :
 theorem RenEnv.findProj {env env' : Env} (h : RenEnv env env') (T : Name) (i : Nat) :
     env'.findProj? T i = env.findProj? T i := by
   simp only [Env.findProj?, h.findTable]
+
+theorem RenEnv.byteLit {env env' : Env} (h : RenEnv env env') :
+    byteLitSupported env' = byteLitSupported env := by
+  simp only [byteLitSupported, h.natLit, h.find_nonres (n := byteArrayName) (by decide),
+    h.find_nonres (n := byteArrayMkName) (by decide), h.find_nonres (n := arrayName) (by decide),
+    h.find_nonres (n := arrayMkName) (by decide), h.find_nonres (n := uint8Name) (by decide),
+    h.find_nonres (n := uint8OfNatName) (by decide), h.find_nonres (n := listName) (by decide),
+    h.find_nonres (n := listNilName) (by decide), h.find_nonres (n := listConsName) (by decide)]
+
+theorem RenEnv.strLit {env env' : Env} (h : RenEnv env env') :
+    strLitSupported env' = strLitSupported env := by
+  simp only [strLitSupported, h.byteLit, h.find_nonres (n := stringName) (by decide),
+    h.find_nonres (n := stringOfByteArrayName) (by decide)]
 
 /-! ## Copies of any constant
 
@@ -496,25 +503,19 @@ theorem natSuccOk_len {o : Option ConstantInfo} (h : natSuccOk o = true) :
     simp only [natSuccOk, Bool.and_eq_true, List.isEmpty_iff] at h
     exact ⟨_, rfl, by simp [ConstantInfo.toConstantVal, h.1]⟩
 
-theorem stringOfListTyOk_len {o : Option ConstantInfo} (h : stringOfListTyOk o = true) :
+theorem stringOfByteArrayTyOk_len {o : Option ConstantInfo}
+    (h : stringOfByteArrayTyOk o = true) :
     ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 0 := by
   match o, h with
   | some c, h =>
-    simp only [stringOfListTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
+    simp only [stringOfByteArrayTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
     exact ⟨_, rfl, by simp [h.1]⟩
 
-theorem charTyOk_len {o : Option ConstantInfo} (h : charTyOk o = true) :
+theorem isValidUTF8TyOk_len {o : Option ConstantInfo} (h : isValidUTF8TyOk o = true) :
     ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 0 := by
   match o, h with
   | some c, h =>
-    simp only [charTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
-    exact ⟨_, rfl, by simp [h.1]⟩
-
-theorem charOfNatTyOk_len {o : Option ConstantInfo} (h : charOfNatTyOk o = true) :
-    ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 0 := by
-  match o, h with
-  | some c, h =>
-    simp only [charOfNatTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
+    simp only [isValidUTF8TyOk, Bool.and_eq_true, List.isEmpty_iff] at h
     exact ⟨_, rfl, by simp [h.1]⟩
 
 theorem byteArrayTyOk_len {o : Option ConstantInfo} (h : byteArrayTyOk o = true) :

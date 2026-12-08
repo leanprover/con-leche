@@ -371,28 +371,14 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     cases b with
     | app f x =>
       cases l with
-      | natVal _ | byteArrayVal _ => exact hst ha hb
-      | strVal st =>
-        cases f with
-        | const cO usO =>
-          dsimp only
-          rw [strLit_of_res hx ha]
-          exact Rel.ite (fun _ => K.defeq d (res_strLitToConstructor ha) hb) fun _ => hst ha hb
-        | _ => exact hst ha hb
+      | natVal _ | byteArrayVal _ | strVal _ => exact hst ha hb
     | lam t body => exact hlam' (res_lam.mp hb).1 (res_lam.mp hb).2 ha
     | _ => exact hst ha hb
   | app f x =>
     cases b with
     | lit l =>
       cases l with
-      | natVal _ | byteArrayVal _ => exact hst ha hb
-      | strVal st =>
-        cases f with
-        | const cO usO =>
-          dsimp only
-          rw [strLit_of_res hx hb]
-          exact Rel.ite (fun _ => K.defeq d ha (res_strLitToConstructor hb)) fun _ => hst ha hb
-        | _ => exact hst ha hb
+      | natVal _ | byteArrayVal _ | strVal _ => exact hst ha hb
     | app f₂ x₂ =>
       dsimp only
       refine Rel.ite (fun _ => ?_) fun _ => hst ha hb

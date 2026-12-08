@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Copies
 public import ConLeche.Model.Cover
 import ConLeche.Model.BasisRename
+import ConLeche.Model.RecRulesCons
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.ByteOpFrag
 
@@ -223,8 +224,8 @@ theorem litShapeOk_copy {c c' : ConstantInfo} (hr : ConstCopy c c')
   by_cases h4 : c.name = ConLeche.stringName
   · simp only [h4, ↓reduceIte] at hs ⊢; rw [pred_copy0 stringTyOk_len hr]; exact hs
   simp only [h4, ↓reduceIte] at hs ⊢
-  by_cases h5 : c.name = ConLeche.stringOfListName
-  · simp only [h5, ↓reduceIte] at hs ⊢; rw [pred_copy0 stringOfListTyOk_len hr]; exact hs
+  by_cases h5 : c.name = ConLeche.stringOfByteArrayName
+  · simp only [h5, ↓reduceIte] at hs ⊢; rw [pred_copy0 stringOfByteArrayTyOk_len hr]; exact hs
   simp only [h5, ↓reduceIte] at hs ⊢
   by_cases h6 : c.name = ConLeche.listName
   · simp only [h6, ↓reduceIte] at hs ⊢; exact listTyOk_copy hr hs
@@ -235,12 +236,6 @@ theorem litShapeOk_copy {c c' : ConstantInfo} (hr : ConstCopy c c')
   by_cases h8 : c.name = ConLeche.listConsName
   · simp only [h8, ↓reduceIte] at hs ⊢; exact listConsTyOk_copy hr hs
   simp only [h8, ↓reduceIte] at hs ⊢
-  by_cases h9 : c.name = ConLeche.charName
-  · simp only [h9, ↓reduceIte] at hs ⊢; rw [pred_copy0 charTyOk_len hr]; exact hs
-  simp only [h9, ↓reduceIte] at hs ⊢
-  by_cases h10 : c.name = ConLeche.charOfNatName
-  · simp only [h10, ↓reduceIte] at hs ⊢; rw [pred_copy0 charOfNatTyOk_len hr]; exact hs
-  simp only [h10, ↓reduceIte] at hs ⊢
   by_cases h11 : c.name = ConLeche.byteArrayName
   · simp only [h11, ↓reduceIte] at hs ⊢; rw [pred_copy0 byteArrayTyOk_len hr]; exact hs
   simp only [h11, ↓reduceIte] at hs ⊢
@@ -495,6 +490,8 @@ theorem EnvModel.copyStmtCore (m : EnvModel V env) (h : CopiesEnv env env')
         obtain ⟨ci1, hfd, hl0, -⟩ := ConLeche.Verify.byteOpPinnedOk_inv hst
         rw [ConLeche.Verify.byteOpPinnedOk_congr (E := env) (E' := env') (by rw [h.keep_nil hfd hl0])]
         exact hst
+      str_law := strLawS_of_lookups h.isSome_eq (hcopy.findProj _ _)
+        (fun ci hf hl => (h.keep_nil hf hl).trans hf) m.laws.str_law
       eq_law := by
         intro ci p hf' hp
         have he := h.keep_res hk (n := ConLeche.eqName) (by decide)

@@ -174,12 +174,28 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     else throw (.invalid "number of parameters mismatch")
   | .quotDecl k cv => checkQuotRecord env k cv
 
+/-- The string literal's gate before the declaration that stores `String`: its UTF-8
+certificates, in the environment before it (task #657). -/
+def strGateBefore (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) (d : Declaration) :
+    m Unit :=
+  if declStoresString d then checkStrCertPin ops pins env else pure ()
+
+/-- The string literal's gate after the declaration that stores `String`: `String` is the
+structure the literal's expansion builds, whose constants are stored (`strGateOk`, task #657). -/
+def strGateAfter (env₂ : Env) (d : Declaration) : m Unit :=
+  if declStoresString d && !strGateOk env₂ then throw strTableError else pure ()
+
 /-- **Check a single declaration**: its own checks, then the reserved names' (`basisNamesOk`),
-which justify the model's fixed meanings of the basis names.  The mode is part of the signature
+which justify the model's fixed meanings of the basis names.  The declaration that stores
+`String` is also the string literal's (task #657): before its own checks, the UTF-8
+certificates in the environment before it (`checkStrCertPin`); after them, `String` is the
+structure the literal's expansion builds (`strTableOk`).  The mode is part of the signature
 although nothing reads it; every caller and every statement passes it. -/
 def checkDecl (_mode : CheckMode) (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     (d : Declaration) : m Env := do
+  strGateBefore ops pins env d
   let env₂ ← checkDeclKind ops pins env d
+  strGateAfter env₂ d
   unless basisNamesOk d do
     throw (basisNamesError d)
   pure env₂

@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Model.Rules.Motive
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.StrLitExpr
 import ConLeche.Verify.ByteLitExpr
 import ConLeche.Verify.IotaReduct
 import ConLeche.Verify.InstList
@@ -203,14 +202,6 @@ theorem Red.natLit_soundU {d n : Nat} :
     (ConLeche.natLitToConstructor_WScoped n) (ConLeche.natLitToConstructor_looseBVars n)
   exact ⟨hfr, hsub _, fun σ _ hg =>
     ⟨(WD_natLitToConstructor M φ σ ρ₀ n).mpr hg, (eval_natLitToConstructor M φ σ ρ₀ n).symm⟩⟩
-
-theorem Red.strLit_soundU {d : Nat} {s : String} :
-    RedSemU M φ d (.lit (.strVal s)) (ConLeche.strLitToConstructor s) := by
-  intro _
-  obtain ⟨hfr, hsub⟩ := frame_atom (d := d) (ConLeche.strLitToConstructor_fvarLeaves s)
-    (ConLeche.strLitToConstructor_WScoped s d) (ConLeche.strLitToConstructor_looseBVars s 0)
-  exact ⟨hfr, hsub _, fun σ _ hg =>
-    ⟨(WD_strLitToConstructor M φ σ ρ₀ s).mpr hg, (eval_strLitToConstructor M φ σ ρ₀ s).symm⟩⟩
 
 theorem Red.byteLit_soundU {d : Nat} {b : ByteArray} :
     RedSemU M φ d (.lit (.byteArrayVal b)) (ConLeche.byteLitToConstructor b) := by

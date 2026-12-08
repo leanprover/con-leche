@@ -851,6 +851,19 @@ private theorem isPropType_shift (_henv : EnvWF env)
   cases w <;> try rfl
   case fvar => rw [shiftFrom_fvar]
 
+private theorem majorIsProof_shift (henv : EnvWF env)
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) (rules : List RecRule) {m : Expr}
+    (hwm : WScoped d m) :
+    majorIsProof r env (d + 1) rules (shiftFrom p m) =
+      majorIsProof r env d rules m := by
+  simp only [majorIsProof, notProofFast_shiftFrom, isProofFast_shiftFrom]
+  refine ite_congr' (fun _ => rfl) (fun _ => ?_)
+  refine ite_congr' (fun _ => rfl) (fun _ => ?_)
+  refine ite_congr' (fun _ => rfl) (fun _ => ?_)
+  refine bind_congr _ (ih.inferIO hpd hwm) ?_
+  intro t ht
+  exact isPropType_shift henv ih hpd (ih.wsIO ht hwm)
+
 private theorem unitLikeFields_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p : Nat} {ul : Nat → Expr → CheckM Bool}
     (hul : ∀ (d : Nat) (e : Expr), p ≤ d → WScoped d e →
@@ -1506,17 +1519,22 @@ private theorem prepareMajor_shift (henv : EnvWF env)
         (if (isCtorApp env (shiftFrom p mE) && !(shiftFrom p mE).isNatSuccApp) = true then
             pure (shiftFrom p mE)
           else do
+            if ← majorIsProof r env (d + 1) rules (shiftFrom p mE) then pure (shiftFrom p mE) else
             let major₀ ← r.whnf (d + 1) (shiftFrom p mE)
             let major₁ ← litMajorToCtor r env (d + 1) major₀
             majorToCtor mode r env (d + 1) recName isK rules major₁) =
           (if (isCtorApp env mE && !mE.isNatSuccApp) = true then pure mE
             else do
+              if ← majorIsProof r env d rules mE then pure mE else
               let major₀ ← r.whnf d mE
               let major₁ ← litMajorToCtor r env d major₀
               majorToCtor mode r env d recName isK rules major₁).map
             (shiftFrom p) := by
       intro mE hwE
       rw [isCtorApp_shiftFrom, isNatSuccApp_shiftFrom]
+      refine ite_rel _ (fun _ => rfl) (fun _ => ?_)
+      refine bind_rel_eq _ (majorIsProof_shift henv ih hpd rules hwE) ?_
+      intro b _
       refine ite_rel _ (fun _ => rfl) (fun _ => ?_)
       refine bind_rel _ _ (ih.whnf hpd hwE) ?_
       intro m₀ hm₀
@@ -2830,64 +2848,6 @@ private theorem defeqStuck_shift (henv : EnvWF env)
       | (try simp only [shiftFrom_fvar] at hstuck
          simp only [shiftFrom_fvar]
          exact hstuck))
-  case lit.app l f x =>
-    simp only [WScoped] at hwwb
-    cases l with
-    | strVal str =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-      case const cn cus =>
-      refine ite_congr' (fun _ => ?_) (fun _ => hstuck)
-      have hres := ih.defeq (p := p) hpd
-        (strLitToConstructor_WScoped str d)
-        (show WScoped d (Expr.app (.const cn cus) x) by
-          simp only [WScoped]; exact ⟨trivial, hwwb.2⟩)
-      rw [strLitToConstructor_shiftFrom] at hres
-      exact hres
-    | natVal nn =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-    | byteArrayVal bb =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-  case app.lit f x l =>
-    simp only [WScoped] at hwwa
-    cases l with
-    | strVal str =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-      case const cn cus =>
-      refine ite_congr' (fun _ => ?_) (fun _ => hstuck)
-      have hres := ih.defeq (p := p) hpd
-        (show WScoped d (Expr.app (.const cn cus) x) by
-          simp only [WScoped]; exact ⟨trivial, hwwa.2⟩)
-        (strLitToConstructor_WScoped str d)
-      rw [strLitToConstructor_shiftFrom] at hres
-      exact hres
-    | natVal nn =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-    | byteArrayVal bb =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
   case fvar.fvar idx₁ ty₁ idx₂ ty₂ =>
     simp only [shiftFrom_fvar] at hstuck ⊢
     rw [shiftIdx_beq]

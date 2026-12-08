@@ -634,6 +634,18 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
         simp only [pure, Except.pure, Except.ok.injEq] at h
         exact h ▸ hE
       · rw [ite_eq_right hca] at h
+        -- a proof major is left as found (task #658)
+        cases hp : majorIsProof r env d rules mE with
+        | error err => rw [hp] at h; exact nomatch h
+        | ok b =>
+        rw [hp] at h
+        dsimp only at h
+        cases b with
+        | true =>
+          simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+          exact h ▸ hE
+        | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
         cases h₁ : r.whnf d mE with
         | error err => rw [h₁] at h; exact nomatch h
         | ok m₁ =>
@@ -657,6 +669,18 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
         simp only [pure, Except.pure, Except.ok.injEq] at h
         exact h ▸ hE
       · rw [ite_eq_right hca] at h
+        -- a proof major is left as found (task #658)
+        cases hp : majorIsProof r env d rules mE with
+        | error err => rw [hp] at h; exact nomatch h
+        | ok b =>
+        rw [hp] at h
+        dsimp only at h
+        cases b with
+        | true =>
+          simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+          exact h ▸ hE
+        | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
         cases h₁ : r.whnf d mE with
         | error err => rw [h₁] at h; exact nomatch h
         | ok m₁ =>
@@ -2401,7 +2425,7 @@ and the result is the reduced constructor form. -/
 theorem litMajorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
     (h : litMajorToCtor r env d e = .ok e₁) :
     e₁ = litToCtorIfNat env e ∨
-    (∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
+    (∃ s, e = .lit (.strVal s) ∧ (strLitStored env = true ∧ strTableOk env = true) ∧
       r.whnf d (strLitToConstructor s) = .ok e₁) ∨
     ∃ b, e = .lit (.byteArrayVal b) ∧ byteLitStored env = true ∧
       e₁ = byteLitToConstructor b := by
@@ -2411,7 +2435,7 @@ theorem litMajorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
     revert h
     split
     · intro h
-      exact Or.inr (Or.inl ⟨s, rfl, by assumption, h⟩)
+      exact Or.inr (Or.inl ⟨s, rfl, Bool.and_eq_true _ _ |>.mp (by assumption), h⟩)
     · intro h
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
@@ -2443,7 +2467,7 @@ result is the reduced constructor form. -/
 theorem projLitToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
     (h : projLitToCtor r env d e = .ok e₁) :
     e₁ = e ∨
-    (∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
+    (∃ s, e = .lit (.strVal s) ∧ (strLitStored env = true ∧ strTableOk env = true) ∧
       r.whnf d (strLitToConstructor s) = .ok e₁) ∨
     ∃ b, e = .lit (.byteArrayVal b) ∧ byteLitStored env = true ∧
       e₁ = byteLitToConstructor b := by
@@ -2453,7 +2477,7 @@ theorem projLitToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
     revert h
     split
     · intro h
-      exact Or.inr (Or.inl ⟨s, rfl, by assumption, h⟩)
+      exact Or.inr (Or.inl ⟨s, rfl, Bool.and_eq_true _ _ |>.mp (by assumption), h⟩)
     · intro h
       simp only [pure, Except.pure, Except.ok.injEq] at h
       subst h
@@ -2494,7 +2518,7 @@ theorem reduceProjCore_pres {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i :
   have h3 : P e₃ := by
     rcases projLitToCtor_inv hlit with rfl | ⟨s, -, hs, hred⟩ | ⟨b, -, hb, rfl⟩
     · exact hc
-    · exact hW hred (hstr s hs)
+    · exact hW hred (hstr s hs.1)
     · exact hbytes b hb
   exact hargs h3 _ (getD_mem (by omega))
 /-- The literal-major conversion preserves well-scopedness. -/

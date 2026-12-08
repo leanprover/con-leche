@@ -33,6 +33,7 @@ structure Region.Sub (P r : Region) (n : Nat) : Prop where
   locLt : ∀ v c, r.loc v = some c → c < n → P.loc v = some c
   good : ∀ v c, P.loc v = some c → c + 8 ≤ P.fileEnd c
   endEq : ∀ g, g < n → r.fileEnd g = P.fileEnd g
+  segEq : ∀ g, g < n → r.segAt g = P.segAt g
   endLe : ∀ g, P.fileEnd g ≤ n
 
 /-! ## Appending a file -/
@@ -86,6 +87,18 @@ theorem locGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (a : UInt64) :
     split
     · rfl
     · exact locGo_push a k (by omega)
+
+theorem segGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (g : Nat) :
+    ∀ k, k ≤ S.size → Region.segGo ⟨B', S.push x⟩ g k = Region.segGo ⟨B, S⟩ g k
+  | 0, _ => rfl
+  | k + 1, h => by
+    have hk : k < S.size := by omega
+    have hk' : k < (S.push x).size := by simp; omega
+    unfold Region.segGo
+    simp only [hk, hk', dite_true, Array.getElem_push_lt hk]
+    split
+    · rfl
+    · exact segGo_push g k (by omega)
 
 theorem endGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (g : Nat) :
     ∀ k, k ≤ S.size → Region.endGo ⟨B', S.push x⟩ g k = Region.endGo ⟨B, S⟩ g k
@@ -181,11 +194,16 @@ theorem endGo_le {r : Region} {n : Nat} (hs : ∀ i (hi : i < r.segs.size), r.se
       · exact endGo_le hs k
     · exact Nat.zero_le _
 
+/-- A file's objects end inside it. -/
+theorem dataEnd_le (b : ByteArray) : dataEnd b ≤ b.size := by
+  unfold dataEnd
+  split <;> omega
+
 /-- **Appending a file makes a region of which the old one is the first bytes.** -/
-theorem Region.Sub.append {B x : ByteArray} {S : Array Seg} {b : UInt64}
+theorem Region.Sub.append {B : ByteArray} {S : Array Seg} {p : Part}
     (hd : SegsDisj S) (hend : ∀ i (hi : i < S.size), S[i].off + S[i].size ≤ B.size)
-    (hbase : ∀ i (hi : i < S.size), S[i].base.toNat + S[i].size ≤ b.toNat) :
-    Region.Sub ⟨B, S⟩ ⟨B ++ x, S.push ⟨b, B.size, x.size⟩⟩ B.size where
+    (hbase : ∀ i (hi : i < S.size), S[i].base.toNat + S[i].size ≤ p.base.toNat) :
+    Region.Sub ⟨B, S⟩ ⟨B ++ p.bytes, S.push (p.seg B.size)⟩ B.size where
   u8 i h := rdU8_append h
   u64 i h := rdU64_append h
   extract a c h := extract_append h
@@ -198,12 +216,13 @@ theorem Region.Sub.append {B x : ByteArray} {S : Array Seg} {b : UInt64}
     show Region.locGo _ v (S.push _).size = c
     rw [Array.size_push]
     unfold Region.locGo
-    have hk : S.size < (S.push ⟨b, B.size, x.size⟩).size := by simp
+    have hk : S.size < (S.push (p.seg B.size)).size := by simp
+    simp only [Part.seg] at hk ⊢
     simp only [hk, dite_true, Array.getElem_push_eq]
-    have hn : ¬ (decide (b ≤ v) && decide ((v - b).toNat < x.size)) = true := by
+    have hn : ¬ (decide (p.base ≤ v) && decide ((v - p.base).toNat < dataEnd p.bytes)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       rintro ⟨h3, -⟩
-      have : b.toNat ≤ v.toNat := h3
+      have : p.base.toNat ≤ v.toNat := h3
       omega
     simp only [hn]
     rw [locGo_push v S.size (Nat.le_refl _)]
@@ -213,7 +232,8 @@ theorem Region.Sub.append {B x : ByteArray} {S : Array Seg} {b : UInt64}
     change Region.locGo _ v (S.push _).size = c at h1
     rw [Array.size_push] at h1
     unfold Region.locGo at h1
-    have hk : S.size < (S.push ⟨b, B.size, x.size⟩).size := by simp
+    have hk : S.size < (S.push (p.seg B.size)).size := by simp
+    simp only [Part.seg] at hk h1
     simp only [hk, dite_true, Array.getElem_push_eq] at h1
     split at h1
     · split at h1
@@ -237,15 +257,30 @@ theorem Region.Sub.append {B x : ByteArray} {S : Array Seg} {b : UInt64}
     rw [Array.size_push]
     generalize hrhs : Region.endGo ⟨B, S⟩ g S.size = e
     unfold Region.endGo
-    have hk : S.size < (S.push ⟨b, B.size, x.size⟩).size := by simp
+    have hk : S.size < (S.push (p.seg B.size)).size := by simp
+    simp only [Part.seg] at hk ⊢
     simp only [hk, dite_true, Array.getElem_push_eq]
-    have hn : ¬ (decide (B.size ≤ g) && decide (g < B.size + x.size)) = true := by
+    have hn : ¬ (decide (B.size ≤ g) && decide (g < B.size + dataEnd p.bytes)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       omega
     simp only [hn]
     rw [← hrhs]
     exact endGo_push g S.size (Nat.le_refl _)
   endLe g := endGo_le hend _
+  segEq g hg := by
+    show Region.segGo _ g (S.push _).size = Region.segGo ⟨B, S⟩ g S.size
+    rw [Array.size_push]
+    generalize hrhs : Region.segGo ⟨B, S⟩ g S.size = e
+    unfold Region.segGo
+    have hk : S.size < (S.push (p.seg B.size)).size := by simp
+    simp only [Part.seg] at hk ⊢
+    simp only [hk, dite_true, Array.getElem_push_eq]
+    have hn : ¬ (decide (B.size ≤ g) && decide (g < B.size + dataEnd p.bytes)) = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      omega
+    simp only [hn]
+    rw [← hrhs]
+    exact segGo_push g S.size (Nat.le_refl _)
 
 theorem Region.Sub.trans {P q r : Region} {n m : Nat} (h1 : Region.Sub P q n) (h2 : Region.Sub q r m)
     (hnm : n ≤ m) : Region.Sub P r n where
@@ -257,8 +292,16 @@ theorem Region.Sub.trans {P q r : Region} {n m : Nat} (h1 : Region.Sub P q n) (h
   good := h1.good
   endEq g hg := (h2.endEq g (by omega)).trans (h1.endEq g hg)
   endLe := h1.endLe
+  segEq g hg := (h2.segEq g (by omega)).trans (h1.segEq g hg)
 
 /-! ## Objects -/
+
+/-- A `ModuleData` has five pointer fields or more. -/
+theorem Region.rootFields_ge (r : Region) (g : Nat) : 5 ≤ r.rootFields g := by
+  unfold Region.rootFields
+  split
+  · split <;> omega
+  · omega
 
 /-- The object's header is inside its file. -/
 abbrev Region.Good (P : Region) (g : Nat) : Prop := g + 8 ≤ P.fileEnd g
@@ -296,6 +339,13 @@ theorem fld (hs : Region.Sub P r n) {g i : Nat} (_h : P.Good g) (hf : P.fits g =
 theorem isCtor (hs : Region.Sub P r n) {g : Nat} (h : P.Good g) (t k : Nat) :
     r.isCtor g t k = P.isCtor g t k := by
   simp only [Region.isCtor, hs.tag h, hs.nobjs h, hs.fits h]
+
+theorem flagsAt (hs : Region.Sub P r n) {g : Nat} (h : P.Good g) : r.flagsAt g = P.flagsAt g := by
+  simp only [Region.flagsAt, hs.segEq g (by have := hs.lt h; omega)]
+
+theorem rootFields (hs : Region.Sub P r n) {g : Nat} (h : P.Good g) :
+    r.rootFields g = P.rootFields g := by
+  simp only [Region.rootFields, hs.segEq g (by have := hs.lt h; omega)]
 
 theorem isCtor_parts {P : Region} {g t k : Nat} (h : P.isCtor g t k = true) :
     P.tag g = t ∧ P.nobjs g = k ∧ P.fits g = true := by
@@ -791,6 +841,11 @@ theorem ruleSkel_sub (hs : Region.Sub P r n) {x : Nat} (hx : P.Good x) (v : UInt
     simp (disch := omega) only [hs.fld hy hF, hs.ptrFld hy hF, hs.natP hyn]
   · rfl
 
+theorem indFlagsSkel_sub (hs : Region.Sub P r n) {x : Nat} (hx : P.Good x) :
+    indFlagsSkel r x = indFlagsSkel P x := by
+  unfold indFlagsSkel
+  simp only [hs.flagsAt hx, hs.bool hx]
+
 theorem kindSkel_sub (hs : Region.Sub P r n) {x : Nat} (hx : P.Good x) (t : Nat) :
     kindSkel r t x = kindSkel P t x := by
   have hxn : x ≤ n := by have := hs.lt hx; omega
@@ -803,7 +858,8 @@ theorem kindSkel_sub (hs : Region.Sub P r n) {x : Nat} (hx : P.Good x) (t : Nat)
     · rename_i hC
       obtain ⟨-, hN, hF⟩ := isCtor_parts hC
       simp (disch := omega) only [Region.natF, Region.nameList, hs.fld hx hF, hs.ptrFld hx hF,
-        hs.natP hxn, hs.list_sub hxn, hs.bool hx, hs.u8' hx, hs.hintsSkel_sub hx, R]
+        hs.natP hxn, hs.list_sub hxn, hs.bool hx, hs.u8' hx, hs.hintsSkel_sub hx, R,
+        hs.indFlagsSkel_sub hx]
     · rfl
 
 theorem constSkel_sub (hs : Region.Sub P r n) {c : Nat} (hc : P.Good c) :
@@ -1089,10 +1145,11 @@ theorem constNamesOk_sub (hs : Region.Sub P r n) {a : UInt64} {g : Nat} (hl : P.
   have hg := hs.good a g hl
   have hgn : g ≤ n := by have := hs.lt hg; omega
   dsimp only
-  rw [hs.isCtor hg]
+  rw [hs.rootFields hg, hs.isCtor hg]
   split
   · rename_i hC
     obtain ⟨-, hN, hF⟩ := isCtor_parts hC
+    have h5 := Region.rootFields_ge P g
     rw [hs.fld hg hF (by omega), hs.fld hg hF (by omega), hs.objArray_sub hgn, hs.objArray_sub hgn]
     split
     · rename_i ns cs h1 h2
@@ -1118,10 +1175,11 @@ theorem moduleSkel_sub (hs : Region.Sub P r n) {a : UInt64} {g : Nat} (hl : P.lo
   obtain rfl : g = g' := Option.some.inj (hl.symm.trans hg')
   have hg := hs.good a g hl
   have hgn : g ≤ n := by have := hs.lt hg; omega
-  simp only [hs.isCtor hg]
+  simp only [hs.rootFields hg, hs.isCtor hg]
   split
   · rename_i hC
     obtain ⟨-, hN, hF⟩ := isCtor_parts hC
+    have h5 := Region.rootFields_ge P g
     refine bind_congr' (hs.bool hg 0) fun _ _ => ?_
     refine bind_congr' (by rw [hs.fld hg hF (by omega), hs.objArray_sub hgn]) fun imps hi => ?_
     refine bind_congr' (listMapM_congr _ fun i hm =>
@@ -1177,7 +1235,7 @@ theorem emptyCap_size (t : Nat) : (ByteArray.emptyWithCapacity t).size = 0 := by
   rfl
 
 theorem ofParts_two {a b : Part} {r : Region} (h : Region.ofParts #[a, b] = .ok r) :
-    r = ⟨a.bytes ++ b.bytes, #[⟨a.base, 0, a.bytes.size⟩, ⟨b.base, a.bytes.size, b.bytes.size⟩]⟩ ∧
+    r = ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size]⟩ ∧
       a.base.toNat + a.bytes.size ≤ b.base.toNat := by
   by_cases ho : a.base.toNat + a.bytes.size ≤ b.base.toNat
   · have hp : partsOrdered (#[a, b] : Array Part).toList = true := by
@@ -1192,8 +1250,8 @@ theorem ofParts_two {a b : Part} {r : Region} (h : Region.ofParts #[a, b] = .ok 
     cases h
 
 theorem ofParts_three {a b c : Part} {r : Region} (h : Region.ofParts #[a, b, c] = .ok r) :
-    r = ⟨(a.bytes ++ b.bytes) ++ c.bytes, #[⟨a.base, 0, a.bytes.size⟩, ⟨b.base, a.bytes.size, b.bytes.size⟩,
-        ⟨c.base, (a.bytes ++ b.bytes).size, c.bytes.size⟩]⟩ ∧
+    r = ⟨(a.bytes ++ b.bytes) ++ c.bytes, #[a.seg 0, b.seg a.bytes.size,
+        c.seg (a.bytes ++ b.bytes).size]⟩ ∧
       a.base.toNat + a.bytes.size ≤ b.base.toNat ∧ b.base.toNat + b.bytes.size ≤ c.base.toNat := by
   by_cases ho : a.base.toNat + a.bytes.size ≤ b.base.toNat ∧ b.base.toNat + b.bytes.size ≤ c.base.toNat
   · have hp : partsOrdered (#[a, b, c] : Array Part).toList = true := by
@@ -1211,47 +1269,49 @@ theorem ofParts_three {a b c : Part} {r : Region} (h : Region.ofParts #[a, b, c]
 /-- **`M.olean` is the first bytes of itself and the server file.** -/
 theorem Region.Sub.single_two (a b : Part) (ho : a.base.toNat + a.bytes.size ≤ b.base.toNat) :
     Region.Sub (Region.single a)
-      ⟨a.bytes ++ b.bytes, #[⟨a.base, 0, a.bytes.size⟩, ⟨b.base, a.bytes.size, b.bytes.size⟩]⟩
+      ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size]⟩
       a.bytes.size := by
-  refine Region.Sub.append (B := a.bytes) (x := b.bytes) (S := #[⟨a.base, 0, a.bytes.size⟩]) (b := b.base)
-    ?_ ?_ ?_
+  refine Region.Sub.append (B := a.bytes) (S := #[a.seg 0]) (p := b) ?_ ?_ ?_
   · intro i j hi hj hij
     simp at hi hj
     omega
   · intro i hi
     simp at hi
     subst hi
-    simp
+    simpa [Part.seg] using dataEnd_le a.bytes
   · intro i hi
     simp at hi
     subst hi
-    simpa using ho
+    simpa [Part.seg] using (by have := dataEnd_le a.bytes; omega :
+      a.base.toNat + dataEnd a.bytes ≤ b.base.toNat)
 
 /-- **Those two are the first bytes of the three.** -/
 theorem Region.Sub.two_three (a b c : Part) (h1 : a.base.toNat + a.bytes.size ≤ b.base.toNat)
     (h2 : b.base.toNat + b.bytes.size ≤ c.base.toNat) :
     Region.Sub
-      ⟨a.bytes ++ b.bytes, #[⟨a.base, 0, a.bytes.size⟩, ⟨b.base, a.bytes.size, b.bytes.size⟩]⟩
-      ⟨(a.bytes ++ b.bytes) ++ c.bytes, #[⟨a.base, 0, a.bytes.size⟩, ⟨b.base, a.bytes.size, b.bytes.size⟩,
-        ⟨c.base, (a.bytes ++ b.bytes).size, c.bytes.size⟩]⟩
+      ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size]⟩
+      ⟨(a.bytes ++ b.bytes) ++ c.bytes, #[a.seg 0, b.seg a.bytes.size,
+        c.seg (a.bytes ++ b.bytes).size]⟩
       (a.bytes ++ b.bytes).size := by
-  refine Region.Sub.append (B := a.bytes ++ b.bytes) (x := c.bytes)
-    (S := #[⟨a.base, 0, a.bytes.size⟩, ⟨b.base, a.bytes.size, b.bytes.size⟩]) (b := c.base) ?_ ?_ ?_
+  have ha := dataEnd_le a.bytes
+  have hb := dataEnd_le b.bytes
+  refine Region.Sub.append (B := a.bytes ++ b.bytes)
+    (S := #[a.seg 0, b.seg a.bytes.size]) (p := c) ?_ ?_ ?_
   · intro i j hi hj hij
     simp at hi hj
     obtain rfl : i = 0 := by omega
     obtain rfl : j = 1 := by omega
-    simp
+    simpa [Part.seg] using ha
   · intro i hi
     simp at hi
     obtain rfl | rfl : i = 0 ∨ i = 1 := by omega
-    · simp
-    · simp
+    · simp [Part.seg]; omega
+    · simp [Part.seg]; omega
   · intro i hi
     simp at hi
     obtain rfl | rfl : i = 0 ∨ i = 1 := by omega
-    · simpa using (by omega : a.base.toNat + a.bytes.size ≤ c.base.toNat)
-    · simpa using h2
+    · simpa [Part.seg] using (by omega : a.base.toNat + dataEnd a.bytes ≤ c.base.toNat)
+    · simpa [Part.seg] using (by omega : b.base.toNat + dataEnd b.bytes ≤ c.base.toNat)
 
 /-- A `ModuleData` at an address no file holds does not read. -/
 theorem decodeAt_of_loc {r : Region} {a : UInt64} (h : r.loc a = none) : decodeAt r a = none := by

@@ -228,9 +228,7 @@ about a name the kernel fabricates:
   (∀ T i entry, env.findProj? T i = some entry → entry.body.occDeep names = false) ∧
   (∀ c cv nP nF iT, env.find? c = some (.ctorInfo cv nP nF iT) → c ∉ names) ∧
   (natLitStored env = true → natName ∉ names ∧ natZeroName ∉ names ∧ natSuccName ∉ names) ∧
-  (strLitStored env = true →
-    stringName ∉ names ∧ stringOfListName ∉ names ∧ listNilName ∉ names ∧
-      listConsName ∉ names ∧ charName ∉ names ∧ charOfNatName ∉ names) ∧
+  (strLitStored env = true → stringName ∉ names ∧ stringOfByteArrayName ∉ names) ∧
   (byteLitStored env = true →
     byteArrayName ∉ names ∧ byteArrayMkName ∉ names ∧ arrayMkName ∉ names ∧ uint8Name ∉ names ∧
       uint8OfNatName ∉ names ∧ listNilName ∉ names ∧ listConsName ∉ names) ∧
@@ -238,20 +236,11 @@ about a name the kernel fabricates:
 
 /-! ## Literals -/
 
-theorem strLitList_occDeep {names : List Name} (hc : charName ∉ names)
-    (hn : listNilName ∉ names) (hk : listConsName ∉ names) (ho : charOfNatName ∉ names) :
-    ∀ cs : List Char, (strLitList cs).occDeep names = false
-  | [] => by simp [strLitList, Expr.occDeep, hc, hn]
-  | c :: cs => by
-    simp [strLitList, Expr.occDeep, hc, hk, ho, strLitList_occDeep hc hn hk ho cs]
-
 theorem strLitToConstructor_occDeep {env : Env} {names : List Name}
     (hN : WhnfNamesFree env names) (hs : strLitStored env = true) (s : String) :
     (strLitToConstructor s).occDeep names = false := by
-  obtain ⟨-, hso, hn, hk, hc, ho⟩ := hN.2.2.2.2.2.2.1 hs
-  rw [strLitToConstructor_eq]
-  simp only [Expr.occDeep, strLitList_occDeep hc hn hk ho, Bool.or_false]
-  simpa using hso
+  have ho := (hN.2.2.2.2.2.2.1 hs).2
+  simpa [strLitToConstructor, Expr.occDeep] using ho
 
 theorem byteLitList_occDeep {names : List Name} (hu : uint8Name ∉ names)
     (hn : listNilName ∉ names) (hk : listConsName ∉ names) (ho : uint8OfNatName ∉ names) :
@@ -798,29 +787,6 @@ theorem Expr.occDeep_of_constsResolve {env : Env} {names : List Name}
 
 /-! ### The string-support declarations' result types are no sorts -/
 
-theorem stringOfListTyOk_inv {ci : ConstantInfo} (h : stringOfListTyOk (some ci) = true) :
-    ∃ l1 us1, ci.toConstantVal.type =
-      .forallE (.app (.const l1 us1) (.const charName [])) (.const stringName []) := by
-  simp only [stringOfListTyOk, Bool.and_eq_true] at h
-  obtain ⟨-, h⟩ := h
-  split at h
-  · rename_i l1 us1 c1 c2 heq
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨-, -⟩, rfl⟩, rfl⟩ := h
-    exact ⟨l1, us1, heq⟩
-  · exact nomatch h
-
-theorem charOfNatTyOk_inv {ci : ConstantInfo} (h : charOfNatTyOk (some ci) = true) :
-    ci.toConstantVal.type = .forallE (.const natName []) (.const charName []) := by
-  simp only [charOfNatTyOk, Bool.and_eq_true] at h
-  obtain ⟨-, h⟩ := h
-  split at h
-  · rename_i c1 c2 heq
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact heq
-  · exact nomatch h
-
 theorem listNilTyOk_piResult {ci : ConstantInfo} (h : listNilTyOk (some ci) = true) :
     ∀ s, ci.toConstantVal.type.piResult ≠ .sort s := by
   simp only [listNilTyOk] at h
@@ -948,42 +914,20 @@ theorem whnfNamesFree_formers {env envI : Env} (hwf : EnvWF env)
     change cv0.type.constsResolve env = true at hr
     rw [hty0] at hr
     exact ⟨hold _ (by simpa [Expr.constsResolve] using hr), hz, hsu⟩
-  · -- the string-support names
+  · -- the string-support names: `String.ofByteArray`'s type is no sort's
     intro hs
-    have hs := strLitSupported_of_shapes hsh hkI hs
-    simp only [strLitSupported, Bool.and_eq_true] at hs
-    obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hO⟩, -⟩, hNil⟩, hCons⟩, -⟩, hCO⟩ := hs
-    obtain ⟨ciO, hfO⟩ : ∃ ci, envI.find? stringOfListName = some ci := by
-      cases h : envI.find? stringOfListName with
-      | none => rw [h] at hO; exact nomatch hO
-      | some ci => exact ⟨ci, rfl⟩
-    rw [hfO] at hO
-    obtain ⟨l1, us1, htyO⟩ := stringOfListTyOk_inv hO
-    have hO' : stringOfListName ∉ names :=
-      hnotSort _ _ (by simp [declinedAtDefinition]) hfO (fun s => by rw [htyO]; simp [Expr.piResult])
-    obtain ⟨ciC, hfC⟩ : ∃ ci, envI.find? charOfNatName = some ci := by
-      cases h : envI.find? charOfNatName with
-      | none => rw [h] at hCO; exact nomatch hCO
-      | some ci => exact ⟨ci, rfl⟩
-    rw [hfC] at hCO
-    have htyC := charOfNatTyOk_inv hCO
-    have hCO' : charOfNatName ∉ names :=
-      hnotSort _ _ (by simp [declinedAtDefinition]) hfC (fun s => by rw [htyC]; simp [Expr.piResult])
-    have hNil' : listNilName ∉ names := by
-      cases h : envI.find? listNilName with
-      | none => rw [h] at hNil; exact nomatch hNil
-      | some ci => rw [h] at hNil; exact hnotSort _ _ (by simp [declinedAtDefinition]) h (listNilTyOk_piResult hNil)
-    have hCons' : listConsName ∉ names := by
-      cases h : envI.find? listConsName with
-      | none => rw [h] at hCons; exact nomatch hCons
-      | some ci => rw [h] at hCons; exact hnotSort _ _ (by simp [declinedAtDefinition]) h (listConsTyOk_piResult hCons)
-    -- `String.ofList : List Char → String` is older than the block, and
-    -- so are the `String` and `Char` it mentions
+    obtain ⟨-, ciS, ciO, -, -, hfO, hO⟩ := strLitSupported_inv (strLitSupported_of_shapes hsh hkI hs)
+    obtain ⟨-, htyO⟩ := stringOfByteArrayTyOk_inv hO
+    have hO' : stringOfByteArrayName ∉ names :=
+      hnotSort _ _ (by simp [declinedAtDefinition]) hfO
+        (fun s => by rw [htyO]; simp [Expr.piResult])
+    -- `String.ofByteArray` is older than the block, and so is the `String` its type mentions
     rw [hnon _ hO'] at hfO
     have hrO := (hwf.consts _ (Env.find?_mem hfO)).2.2.1
+    change ciO.toConstantVal.type.constsResolve env = true at hrO
     rw [htyO] at hrO
     simp only [Expr.constsResolve, Bool.and_eq_true] at hrO
-    exact ⟨hold _ hrO.2, hO', hNil', hCons', hold _ hrO.1.2, hCO'⟩
+    exact ⟨hold _ hrO.2.2, hO'⟩
   · -- the byte-array-support names
     intro hs
     obtain ⟨-, ciB, ciBM, ciA, ciAM, ciU, ciUO, ciL, ciN, ciC, -, -, hfBM, hBM, -, -, hfAM, hAM,

@@ -40,13 +40,12 @@ theorem Expr.mkAppN_getApp' : ∀ (e : Expr),
 /-! ## `Red` derived rules -/
 
 /-- A string literal expands and re-reduces (`litMajorToCtor`'s and
-`projLitToCtor`'s string arms, `Core.lean:736-738`, `:752-754`: `whnf
-(strLitToConstructor s)`). -/
+`projLitToCtor`'s string arms: `whnf (strLitToConstructor s)`). -/
 theorem Red.strLitWhnf {d : Nat} {s : String} {e' : Expr}
-    (hsup : strLitStored env = true)
+    (hsup : strLitStored env = true ∧ strTableOk env = true)
     (h : Red env d (strLitToConstructor s) e') :
     Red env d (.lit (.strVal s)) e' :=
-  .trans (.strLit hsup) h
+  .trans (.strLit hsup.1 hsup.2) h
 
 /-- `litToCtorIfNat` on a whole term (`litMajorToCtor`'s non-string
 arm, `Core.lean:739`): a reduction, the identity off a supported
@@ -88,21 +87,6 @@ theorem DefEq.natSuccR {d : Nat} {k : Nat} {x : Expr}
     (h : DefEq env d x (.lit (.natVal k))) :
     DefEq env d (.app (.const natSuccName []) x) (.lit (.natVal (k + 1))) :=
   .symm (.natSucc h.symm)
-
-/-- A string literal on the left against a `String.ofList` application
-(`Core.lean:1610-1613`): expand and continue. -/
-theorem DefEq.strLitL {d : Nat} {s : String} {b : Expr}
-    (hsup : strLitStored env = true)
-    (h : DefEq env d (strLitToConstructor s) b) :
-    DefEq env d (.lit (.strVal s)) b :=
-  .redL (.strLit hsup) h
-
-/-- The mirror (`Core.lean:1614-1617`). -/
-theorem DefEq.strLitR {d : Nat} {s : String} {a : Expr}
-    (hsup : strLitStored env = true)
-    (h : DefEq env d a (strLitToConstructor s)) :
-    DefEq env d a (.lit (.strVal s)) :=
-  .redR (.strLit hsup) h
 
 /-- Pairwise lists concatenate pairwise. -/
 theorem DefEqList.append {d : Nat} : ∀ {as bs cs ds : List Expr},

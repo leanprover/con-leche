@@ -50,31 +50,32 @@ theorem natLitSupported_cons {env : Env} {c₀ : ConstantInfo}
     Env.find?_cons_of_isSome hfresh i3]
   exact ⟨⟨h1, h2⟩, h3⟩
 
+/-- A stored constant's shape test is kept by a fresh install. -/
+theorem tyOk_cons {env : Env} {c₀ : ConstantInfo} {n : Name} {P : Option ConstantInfo → Bool}
+    (hfresh : env.find? c₀.name = none) (hnone : P none = false) (h : P (env.find? n) = true) :
+    P (Env.find? ⟨c₀ :: env.consts, env.tables⟩ n) = true := by
+  have i : (env.find? n).isSome = true := by
+    revert h; cases env.find? n <;> simp [hnone]
+  rw [Env.find?_cons_of_isSome hfresh i]; exact h
+
+/-- The byte-array-literal guard is monotone under a fresh install. -/
+theorem byteLitSupported_cons {env : Env} {c₀ : ConstantInfo}
+    (hfresh : env.find? c₀.name = none) (h : byteLitSupported env = true) :
+    byteLitSupported ⟨c₀ :: env.consts, env.tables⟩ = true := by
+  simp only [byteLitSupported, Bool.and_eq_true] at h ⊢
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩ := h
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨natLitSupported_cons hfresh h0, tyOk_cons hfresh rfl h1⟩,
+    tyOk_cons hfresh rfl h2⟩, tyOk_cons hfresh rfl h3⟩, tyOk_cons hfresh rfl h4⟩,
+    tyOk_cons hfresh rfl h5⟩, tyOk_cons hfresh rfl h6⟩, tyOk_cons hfresh rfl h7⟩,
+    tyOk_cons hfresh rfl h8⟩, tyOk_cons hfresh rfl h9⟩
+
 /-- The `String`-literal guard is monotone under a fresh install. -/
 theorem strLitSupported_cons {env : Env} {c₀ : ConstantInfo}
     (hfresh : env.find? c₀.name = none) (h : strLitSupported env = true) :
     strLitSupported ⟨c₀ :: env.consts, env.tables⟩ = true := by
   simp only [strLitSupported, Bool.and_eq_true] at h ⊢
-  obtain ⟨⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := h
-  have i1 : (env.find? stringName).isSome = true := by
-    revert h1; cases env.find? stringName <;> simp [stringTyOk]
-  have i2 : (env.find? stringOfListName).isSome = true := by
-    revert h2; cases env.find? stringOfListName <;> simp [stringOfListTyOk]
-  have i3 : (env.find? listName).isSome = true := by
-    revert h3; cases env.find? listName <;> simp [listTyOk]
-  have i4 : (env.find? listNilName).isSome = true := by
-    revert h4; cases env.find? listNilName <;> simp [listNilTyOk]
-  have i5 : (env.find? listConsName).isSome = true := by
-    revert h5; cases env.find? listConsName <;> simp [listConsTyOk]
-  have i6 : (env.find? charName).isSome = true := by
-    revert h6; cases env.find? charName <;> simp [charTyOk]
-  have i7 : (env.find? charOfNatName).isSome = true := by
-    revert h7; cases env.find? charOfNatName <;> simp [charOfNatTyOk]
-  rw [Env.find?_cons_of_isSome hfresh i1, Env.find?_cons_of_isSome hfresh i2,
-    Env.find?_cons_of_isSome hfresh i3, Env.find?_cons_of_isSome hfresh i4,
-    Env.find?_cons_of_isSome hfresh i5, Env.find?_cons_of_isSome hfresh i6,
-    Env.find?_cons_of_isSome hfresh i7]
-  exact ⟨⟨⟨⟨⟨⟨⟨natLitSupported_cons hfresh h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩
+  obtain ⟨⟨h0, h1⟩, h2⟩ := h
+  exact ⟨⟨byteLitSupported_cons hfresh h0, tyOk_cons hfresh rfl h1⟩, tyOk_cons hfresh rfl h2⟩
 
 /-- The `Nat`-operation guard is monotone under a fresh install. -/
 theorem natOpGuard_cons {env : Env} {c₀ : ConstantInfo} {c : Name}

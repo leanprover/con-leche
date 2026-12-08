@@ -46,7 +46,7 @@ def fastDecode (f : ModFiles) (level : OLeanLevel) :
   (parseView f level).map pairOf
 
 def readPartOrFail (p : String) : IO Part := do
-  match Part.ofBytes p (← IO.FS.readBinFile p) with
+  match Part.ofBytes none p (← IO.FS.readBinFile p) with
   | .ok x => pure x
   | .error e => throw (IO.userError s!"{p}: {repr e}")
 
@@ -126,7 +126,7 @@ def filesOf (lib m : String) : IO ModFiles := do
     let bytes := f.exported.bytes
     for k in [0:bytes.size / 512 + 1] do
       let pre := bytes.extract 0 (k * 512)
-      if !(hdrWalk pre dataStart == .short) then
+      if !(hdrWalk pre (dataStart pre) == .short) then
         unless importsPre pre == some v.exported.imports do
           throw (IO.userError s!"{m}: the imports off a prefix of {k * 512} bytes")
 
@@ -168,7 +168,7 @@ def sortN (xs : Array Name) : Array Name := xs.qsort fun a b => toString a < toS
   for n in ["T", "T.a", "T.b", "T.rec", "idT", "Yes", "Yes.intro", "Yes.rec", "yes"] do
     expect s!"Tiny stores {n}" (entry cs n).isSome
   expect "T is a type of two constructors, no parameters or indices" <| kindIs cs "T" fun
-    | .induct 0 0 [a] [c₁, c₂] 0 false false false => a == nm "T" && c₁ == nm "T.a" && c₂ == nm "T.b"
+    | .induct 0 0 [a] [c₁, c₂] 0 false false none => a == nm "T" && c₁ == nm "T.a" && c₂ == nm "T.b"
     | _ => false
   expect "T : Type" ((entry cs "T").map (·.type) == some (.sort (.succ .zero)))
   expect "T.b is T's constructor 1, no fields" <| kindIs cs "T.b" fun
@@ -209,7 +209,7 @@ def sortN (xs : Array Name) : Array Name := xs.qsort fun a b => toString a < toS
   expect "TinyClassic stores U, U.c, U.rec, U.recOn, idU" (sortN (cs.map (·.name)) ==
     sortN #[nm "U", nm "U.c", nm "U.rec", nm "U.recOn", nm "idU"])
   expect "U has the one constructor U.c" <| kindIs cs "U" fun
-    | .induct 0 0 _ [c] 0 false false false => c == nm "U.c"
+    | .induct 0 0 _ [c] 0 false false none => c == nm "U.c"
     | _ => false
   let cU : Expr := .const (nm "U") []
   expect "idU := fun x => x" <| kindIs cs "idU" fun
@@ -226,11 +226,41 @@ def ent (n : String) (type : Expr) (kind : CKind) : CEntry :=
 -- A constructor its inductive type does not list is malformed input (it
 -- would be dropped without a word).
 def orphanMerged : Merged :=
-  let cs := #[ent "I" ty0 (.induct 0 0 [nm "I"] [] 0 false false false),
+  let cs := #[ent "I" ty0 (.induct 0 0 [nm "I"] [] 0 false false none),
     ent "I.c" (.const (nm "I") []) (.ctor (nm "I") 0 0 0 false)]
   match mergeAll #[⟨nm "M", cs, {}⟩] with
   | .ok mg => mg
   | .error _ => {}
+
+/-! ## The `InductiveVal` layout a header says (task #655) -/
+
+-- format 2: the old layout, always
+#guard !flagsLayout 2 "4.36.0"
+#guard !flagsLayout 2 "4.39.0"
+-- format 4: releases and release candidates below 4.38.0, nightlies before 2026-12-03: old
+#guard !flagsLayout 4 "4.37.0"
+#guard !flagsLayout 4 "4.37.1"
+#guard !flagsLayout 4 "4.37.0-rc1"
+#guard !flagsLayout 4 "4.38.0-nightly-2026-12-02"
+-- the rest, a version that says nothing included: the newest layout
+#guard flagsLayout 4 "4.38.0"
+#guard flagsLayout 4 "4.38.0-rc1"
+#guard flagsLayout 4 "4.38.0-nightly-2026-12-03"
+#guard flagsLayout 4 "4.37.0-pre"
+#guard flagsLayout 4 "4.37.0-rcx"
+#guard flagsLayout 4 "4.37"
+#guard flagsLayout 4 ""
+#guard flagsLayout 4 "4.38.0-nightly-2026-1-02"
+
+-- the format version a Lean version writes (task #659)
+#guard formatOfVersion "4.36.0" == 2
+#guard formatOfVersion "4.36.0-rc2" == 2
+#guard formatOfVersion "4.37.0-nightly-2026-11-17" == 2
+#guard formatOfVersion "4.37.0" == 4
+#guard formatOfVersion "4.37.0-rc1" == 4
+#guard formatOfVersion "4.38.0-nightly-2026-11-18" == 4
+#guard formatOfVersion "4.36.0-pre" == 4
+#guard formatOfVersion "" == 4
 
 #guard (blocksOk orphanMerged) matches .error (.internal _)
 
@@ -242,7 +272,7 @@ def mergedOf (cs : Array CEntry) : Merged :=
   | .error _ => {}
 
 def indI (all cs : List Name) (u : Bool := false) : CEntry :=
-  ent "I" ty0 (.induct 0 0 all cs 0 false u false)
+  ent "I" ty0 (.induct 0 0 all cs 0 false u none)
 
 def ctorIc (ind : String := "I") (u : Bool := false) : CEntry :=
   ent "I.c" (.const (nm "I") []) (.ctor (nm ind) 0 0 0 u)
@@ -269,12 +299,12 @@ def isBlocksError (cs : Array CEntry) : Bool :=
 #guard isBlocksError #[indI [nm "I", nm "J"] []]
 -- Two types that disagree on the block.
 #guard isBlocksError #[indI [nm "I", nm "J"] [],
-  ent "J" ty0 (.induct 0 0 [nm "J"] [] 0 false false false)]
+  ent "J" ty0 (.induct 0 0 [nm "J"] [] 0 false false none)]
 -- A listed constructor that is not stored, is no constructor, or names another type.
 #guard isBlocksError #[indI [nm "I"] [nm "I.c"]]
 #guard isBlocksError #[indI [nm "I"] [nm "I.c"], ent "I.c" ty0 (.ax false)]
 #guard isBlocksError #[indI [nm "I"] [nm "I.c"], ctorIc "J",
-  ent "J" ty0 (.induct 0 0 [nm "J"] [nm "I.c"] 0 false false false)]
+  ent "J" ty0 (.induct 0 0 [nm "J"] [nm "I.c"] 0 false false none)]
 -- A constructor whose type is not stored, or is no inductive type.
 #guard isBlocksError #[ctorIc]
 #guard isBlocksError #[ent "I" ty0 (.ax false), ctorIc]
@@ -305,7 +335,7 @@ def isBlocksError (cs : Array CEntry) : Bool :=
   .error (.invalid _)
 #guard (groupRecord (mergedOf #[indI [nm "I"] [nm "I.c"]]) (nm "I")) matches .error (.internal _)
 #guard (groupRecord (mergedOf #[indI [nm "I", nm "J"] [],
-  ent "J" ty0 (.induct 0 0 [nm "J"] [] 0 false false false)]) (nm "I")) matches .error (.internal _)
+  ent "J" ty0 (.induct 0 0 [nm "J"] [] 0 false false none)]) (nm "I")) matches .error (.internal _)
 #guard (groupRecord (mergedOf #[indI [nm "I"] [], recI [nm "I", nm "J"]]) (nm "I"))
   matches .error (.internal _)
 -- a name that is no inductive type

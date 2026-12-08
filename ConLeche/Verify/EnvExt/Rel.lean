@@ -283,6 +283,37 @@ theorem isPropType_rel {T : Expr} (hT : Res env₁ T) :
   | sort u => exact Rel.triv
   | _ => exact Rel.ok trivial
 
+omit K d in
+/-- The rules' family is read at the extension as below it: a stored rule's
+constructor and its family are stored (`EnvWF`'s constructor heads). -/
+theorem rulesNeverZero_ext (hx : EnvExt env₁ env₂) {rules : List RecRule}
+    (hrc : ∀ rl ∈ rules, (env₁.find? rl.ctor).isSome = true) :
+    rulesNeverZero env₂.find? rules = rulesNeverZero env₁.find? rules := by
+  cases rules with
+  | nil => rfl
+  | cons rl rest =>
+    have hc := hrc rl (List.mem_cons_self ..)
+    simp only [rulesNeverZero]
+    rw [hx.find_of_isSome hc]
+    cases hf : env₁.find? rl.ctor with
+    | none => rfl
+    | some ci =>
+      cases ci <;> try rfl
+      case ctorInfo cv nP nF T =>
+      have hT : (env₁.find? T).isSome = true :=
+        let ⟨_, hh⟩ := hx.facts.wf.ctorHead hf
+        res_head (res_piResult (hx.facts.type hf)) hh
+      simp only [ctorFamily, hx.find_of_isSome hT]
+
+theorem majorIsProof_rel (hx : EnvExt env₁ env₂) {rules : List RecRule}
+    (hrc : ∀ rl ∈ rules, (env₁.find? rl.ctor).isSome = true) {m : Expr} (hm : Res env₁ m) :
+    Rel TT (majorIsProof r₂ env₂ d rules m) (majorIsProof r₁ env₁ d rules m) := by
+  unfold majorIsProof
+  rw [rulesNeverZero_ext hx hrc, notProofFast_ext hx hm, isProofFast_ext hx hm]
+  refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
+  refine Rel.ite (fun _ => Rel.ok trivial) fun _ => Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
+  exact Rel.bind (K.inferIO d hm) fun t ht => isPropType_rel K d ht
+
 omit d in
 theorem unitLikeFields_rel {ul₂ ul₁ : Nat → Expr → CheckM Bool}
     (hul : ∀ d {e}, Res env₁ e → Rel TT (ul₂ d e) (ul₁ d e)) :
