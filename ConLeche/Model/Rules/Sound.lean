@@ -51,8 +51,8 @@ theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
   | _, _, _, .zeta => Red.zeta_sound
   | _, _, _, .delta h => Red.delta_sound m h
   | _, _, _, .natLit _ => Red.natLit_soundU.cond
-  | _, _, _, .strLit h ht => Red.strLit_sound m hin h ht
-  | _, _, _, .byteLit _ => Red.byteLit_soundU.cond
+  | _, _, _, .strProj h ht => Red.strProj_sound m hin h ht
+  | _, _, _, .byteProj h ht => Red.byteProj_sound m hin h ht
   | _, _, _, .proj hent hhead hi hlen hus hctor hcerts =>
     Red.proj_sound m hent hhead hi hlen hus hctor (teleArity_sound hcerts)
   | _, _, _, .natSucc hsup hw hn => Red.natSucc_sound m hin hsup (red_sound m hin hw) hn
