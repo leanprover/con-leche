@@ -99,12 +99,14 @@ theorem byteOpRun_of {env env' : Env}
     {c : Name} {cv0 : ConstantVal} {v : Expr} {hint0 : ReducibilityHint}
     (hstore : env'.find? c = some (.defnInfo cv0 v hint0))
     (h : checkByteOp (m := CheckM) (pureOps .verified) env env' c = .ok ()) :
-    byteOpGuard env' c = true ∧ byteOpStoredOk env' c = true ∧
+    byteOpGuard env' c = true ∧ byteOpStoredOk env' c = true ∧ byteOpTowerOk env c = true ∧
       EqsRun env 3 ((byteOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2)) := by
   simp only [checkByteOp, Bind.bind, Except.bind] at h
-  by_cases hg : (byteOpGuard env' c && byteOpStoredOk env' c) = true
-  · obtain ⟨hg1, hg2⟩ := Bool.and_eq_true _ _ |>.mp hg
+  by_cases hg : (byteOpGuard env' c && byteOpStoredOk env' c && byteOpTowerOk env c) = true
+  · have hg' := hg
+    simp only [Bool.and_eq_true] at hg'
+    obtain ⟨⟨hg1, hg2⟩, hg3⟩ := hg'
     rw [ite_eq_left hg] at h
     simp only [Pure.pure, Except.pure, hstore] at h
     cases hcert : certifyEqs ((pureOps .verified).isDefEq env) 3
@@ -116,7 +118,7 @@ theorem byteOpRun_of {env env' : Env}
       | false =>
         rw [hcert] at h
         simp [throw, throwThe, MonadExceptOf.throw] at h
-      | true => exact ⟨hg1, hg2, eqsRun_of_certs _ hcert⟩
+      | true => exact ⟨hg1, hg2, hg3, eqsRun_of_certs _ hcert⟩
   · rw [ite_eq_right hg] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 

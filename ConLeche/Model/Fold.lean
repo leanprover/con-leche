@@ -521,9 +521,10 @@ theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover 
           (hval (ConLeche.divModEnvGuard_inv hgenv).2.1)
       · exact consTransport.div_mod m hfresh hwf₂ hag hdm
     · by_cases hbo : cv.name ∈ ConLeche.byteOpNames
-      · obtain ⟨hg2, hself, hruns⟩ := hbytec (List.contains_iff_mem.mpr hbo)
+      · obtain ⟨hg2, hself, htw, hruns⟩ := hbytec (List.contains_iff_mem.mpr hbo)
         exact byteOpsS_install (fun φ => defEqClaimV m hoff φ) m.laws.byte_ops m.laws.nat_heads
-          (fun _ _ hf => m.constTyS hf) hbo hfresh hg2 hself hruns hvhf hvlb
+          (fun _ _ hf => m.constTyS hf) m.laws.tower_ok (fun _ hf => natModHeadS m hf) hbo hfresh
+          hg2 hself htw hruns hvhf hvlb
           (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag (hvalB hself)
       · exact consTransport.byte_ops m hfresh hwf₂ hag hbo
   obtain ⟨-, m', hM', hL, hpt⟩ := harvestDefn m hR₀ hwf₂ hnres hcl hown

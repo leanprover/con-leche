@@ -44,8 +44,10 @@ theorem fvarLeaves_substConst0 {n : Name} {r : Expr}
   | .app f a => by
     simp only [Expr.substConst0, Expr.fvarLeaves,
       fvarLeaves_substConst0 hr f, fvarLeaves_substConst0 hr a]
+  | .proj _ _ e => by
+    simp only [Expr.substConst0, Expr.fvarLeaves, fvarLeaves_substConst0 hr e]
   | .bvar _ | .fvar _ _ | .sort _ | .lit _ | .lam _ _
-  | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
+  | .forallE _ _ | .letE _ _ _ => rfl
 
 /-- A closed (`looseBVarsBounded 0`) replacement keeps the bound. -/
 theorem looseBVarsBounded_substConst0 {n : Name} {r : Expr}
@@ -62,9 +64,12 @@ theorem looseBVarsBounded_substConst0 {n : Name} {r : Expr}
       Bool.and_eq_true] at he ⊢
     exact ⟨looseBVarsBounded_substConst0 hr f he.1,
       looseBVarsBounded_substConst0 hr a he.2⟩
+  | .proj _ _ e, k, he => by
+    simp only [Expr.substConst0, Expr.looseBVarsBounded] at he ⊢
+    exact looseBVarsBounded_substConst0 hr e he
   | .bvar _, _, he | .fvar _ _, _, he | .sort _, _, he
   | .lit _, _, he | .lam _ _, _, he | .forallE _ _, _, he
-  | .letE _ _ _, _, he | .proj _ _ _, _, he => he
+  | .letE _ _ _, _, he => he
 
 /-- The binary pinned type, inverted. -/
 theorem natOpTyPinned_binaryE {env : Env} {n : Name} {ty : Expr}

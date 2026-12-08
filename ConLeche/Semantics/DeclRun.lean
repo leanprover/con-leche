@@ -137,6 +137,7 @@ def DeclDefnRun (env : Env)
     (byteOpNames.contains cv.name = true →
       byteOpGuard env₂ cv.name = true ∧
       byteOpStoredOk env₂ cv.name = true ∧
+      byteOpTowerOk env cv.name = true ∧
       EqsRun env 3
         ((byteOpEquations 0 cv.name).map fun eq =>
           (Expr.substConst0 cv.name value' eq.1,

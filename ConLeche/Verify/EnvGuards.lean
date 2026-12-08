@@ -419,14 +419,57 @@ theorem byteArraySupported_of_lit {env : Env} (hs : byteLitSupported env = true)
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, -⟩, hL⟩, hN⟩, hC⟩ := hs
   exact ⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, hL⟩, hN⟩, hC⟩
 
-/-- A byte array operation's install guard: the support `ByteArray.size` reads, and for
-`ByteArray.getAsNat!` the literal's whole support. -/
-theorem byteOpGuard_inv {env : Env} {c : Name} (h : byteOpGuard env c = true) :
-    byteArraySupported env = true ∧ (c ≠ byteArraySizeName → byteLitSupported env = true) := by
+/-- A byte array operation's install guard, inverted. -/
+theorem byteOpGuard_inv {env : Env} {c : Name} (hc : c ∈ byteOpNames)
+    (h : byteOpGuard env c = true) :
+    (c ≠ uint8OfNatName → byteArraySupported env = true) ∧
+    (c ≠ byteArraySizeName →
+      (env.find? bitVecName).isSome = true ∧ (env.find? finName).isSome = true) ∧
+    (c = uint8OfNatName → natLitSupported env = true ∧ uint8TyOk (env.find? uint8Name) = true ∧
+      (env.find? natModName).isSome = true) := by
+  simp only [byteOpNames, List.mem_cons, List.not_mem_nil, or_false] at hc
   unfold byteOpGuard at h
-  by_cases hc : c = byteArraySizeName
-  · rw [ite_eq_left hc] at h; exact ⟨h, fun h' => absurd hc h'⟩
-  · rw [ite_eq_right hc] at h; exact ⟨byteArraySupported_of_lit h, fun _ => h⟩
+  rcases hc with rfl | rfl | rfl
+  · simp +decide only [↓reduceIte] at h
+    exact ⟨fun _ => h, fun h' => absurd rfl h', fun h' => absurd h' (by decide)⟩
+  · simp +decide only [↓reduceIte] at h
+    simp only [Bool.and_eq_true] at h
+    exact ⟨fun _ => h.1.1, fun _ => ⟨h.1.2, h.2⟩, fun h' => absurd h' (by decide)⟩
+  · simp +decide only [↓reduceIte, Bool.and_eq_true] at h
+    obtain ⟨⟨⟨⟨hn, hu⟩, hb⟩, hf⟩, hm⟩ := h
+    exact ⟨fun h' => absurd rfl h', fun _ => ⟨hb, hf⟩, fun _ => ⟨hn, hu, hm⟩⟩
+
+/-- The table entry behind `byteFieldOk`. -/
+theorem byteFieldOk_inv {env : Env} {T : Name} {nP : Nat} {body : Expr → Bool}
+    (h : byteFieldOk env T nP body = true) :
+    (∃ e, env.findProj? T 0 = some e ∧ e.numParams = nP ∧ e.levelParams = [] ∧
+      body e.body = true) ∧
+    ∃ cvT caps s, env.find? T = some (.indInfo cvT caps) ∧ formerResSort cvT.type = some s ∧
+      s.isAlwaysZero = false := by
+  unfold byteFieldOk at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨h1, h2⟩ := h
+  refine ⟨?_, ?_⟩
+  · split at h1
+    · next e he =>
+      simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h1
+      exact ⟨e, he, h1.1.1, h1.1.2, h1.2⟩
+    · exact nomatch h1
+  · unfold structTypeValued at h2
+    split at h2
+    · next cvT caps hf =>
+      split at h2
+      · next s hs => exact ⟨cvT, caps, s, hf, hs, by simpa using h2⟩
+      · exact nomatch h2
+    · exact nomatch h2
+
+/-- `appOfConst`, inverted. -/
+theorem appOfConst_inv {n : Name} {e : Expr} (h : appOfConst n e = true) :
+    ∃ a, e = .app (.const n []) a := by
+  unfold appOfConst at h
+  split at h
+  · next h' a => exact ⟨a, by rw [beq_iff_eq.mp h]⟩
+  · exact nomatch h
 
 /-! ## The guard, inverted -/
 

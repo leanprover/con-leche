@@ -112,12 +112,13 @@ def certifyEqs (defeq : Nat → Expr → Expr → m Bool) (d : Nat) :
     else pure false
 
 /-- **A certified byte array operation's install check** (lean4#16917), in the environment
-`env` before it is stored and `env2` after: the byte array literal's support constants its recurrences read stored
-with their pinned types (`byteOpGuard`), the operation's own type pinned, and its recurrences
+`env` before it is stored and `env2` after: the support constants its recurrences read stored
+with their pinned types (`byteOpGuard`), the operation's own type pinned, the projections its
+recurrences read the expected ones in `env` (`byteOpTowerOk`), and its recurrences
 (`byteOpEquations`, three variables) holding by definitional equality in `env` with its
 self-references replaced by its value.  A nonstandard definition is declined. -/
 def checkByteOp (ops : CheckerOps m) (env env2 : Env) (c : Name) : m Unit := do
-  unless byteOpGuard env2 c && byteOpStoredOk env2 c do
+  unless byteOpGuard env2 c && byteOpStoredOk env2 c && byteOpTowerOk env c do
     throw (.notImplemented s!"nonstandard byte array operation environment ({c})")
   match env2.find? c with
   | some (.defnInfo _ value' _) =>

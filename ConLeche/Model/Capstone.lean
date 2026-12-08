@@ -46,32 +46,25 @@ theorem byteOpRowS_of (m : EnvModel V env) (hoff : OffBase env m.M) : Rules.Byte
     | some ci => exact ⟨ci, rfl⟩
     | none => exact absurd (hoff.pt hs []) hne
   have head : ∀ {c : Name} {ci : ConstantInfo}, c ∈ ConLeche.byteOpNames →
-      env.find? c = some ci → ∃ cv : ConstantVal,
-        m.M c [] ∈ˢ eval m.M (Level.assign cv.levelParams []) σ₀ ρ₀ cv.type ∧
-        cv.levelParams = [] ∧
-        (c = ConLeche.byteArraySizeName →
-          cv.type = .forallE (.const ConLeche.byteArrayName []) (.const ConLeche.natName [])) ∧
-        (c ≠ ConLeche.byteArraySizeName →
-          cv.type = .forallE (.const ConLeche.byteArrayName [])
-            (.forallE (.const ConLeche.natName []) (.const ConLeche.natName []))) := by
+      env.find? c = some ci →
+        m.M c [] ∈ˢ eval m.M (Level.assign [] []) σ₀ ρ₀ (ConLeche.byteOpTy c) := by
     intro c ci hc hf
     obtain ⟨-, hst, -⟩ := m.laws.byte_ops c hc ci hf
-    obtain ⟨ci', hf', hlp, hS, hG⟩ := ConLeche.Verify.byteOpPinnedOk_inv hst
+    obtain ⟨ci', hf', hlp, hty⟩ := ConLeche.Verify.byteOpPinnedOk_inv hst
     have hmem := (m.const_ty c _ hf' [] (by rw [hlp]; rfl)).2
-    exact ⟨ci'.toConstantVal, hmem, hlp, hS, hG⟩
+    rw [hlp, hty] at hmem
+    exact hmem
   refine ⟨fun hne => ?_, fun hne => ?_⟩
   · obtain ⟨ci, hf⟩ := stored hne
-    obtain ⟨cv, hmem, hlp, hS, -⟩ := head (by simp [ConLeche.byteOpNames]) hf
-    rw [hS rfl, hlp] at hmem
-    refine ⟨by simpa using hmem, fun b => ?_⟩
+    have hmem := head (by simp [ConLeche.byteOpNames]) hf
+    refine ⟨by simpa [ConLeche.byteOpTy] using hmem, fun b => ?_⟩
     rw [ConLeche.Sem.byteLitVal_eq, byteOpS_size m.laws.byte_ops m.laws.nat_heads hct hf hsup,
       ← ConLeche.Verify.byteArray_size_eq]
   · obtain ⟨ci, hf⟩ := stored hne
-    obtain ⟨cv, hmem, hlp, -, hG⟩ := head (by simp [ConLeche.byteOpNames]) hf
-    rw [hG (by decide), hlp] at hmem
-    refine ⟨by simpa using hmem, fun b n => ?_⟩
-    rw [ConLeche.Sem.byteLitVal_eq, byteOpS_get m.laws.byte_ops m.laws.nat_heads hct hf hsup,
-      ← ConLeche.Verify.byteGetAsNat_eq]
+    have hmem := head (by simp [ConLeche.byteOpNames]) hf
+    refine ⟨by simpa +decide [ConLeche.byteOpTy] using hmem, fun b n => ?_⟩
+    rw [ConLeche.Sem.byteLitVal_eq, byteOpS_get m.laws.byte_ops m.laws.nat_ops m.laws.nat_heads
+      m.laws.div_mod hct hf hsup, ← ConLeche.Verify.byteGetAsNat_eq]
 
 /-- **The rules tier's environment inputs**, at a model valued as the base off the stored
 names: the binary row and head of the literal tier at a stored operation (L4), and the point at

@@ -227,12 +227,19 @@ theorem checkDivModPinF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEn
   unfold checkDivModPinF
   simp only [divModEnvGuardF_congr hfe', hfe', checkDivModPinLoopF_congr h hfe]
 
+theorem byteOpTowerOkF_congr {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) : byteOpTowerOkF fe₁ = byteOpTowerOkF fe₂ := by
+  funext c
+  unfold byteOpTowerOkF byteFieldOkF structTypeValuedF
+  simp only [hfe, findProj?_congr hfe htb]
+
 theorem checkByteOpF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEnv}
+    (hfe : fe₁.find? = fe₂.find?) (htb : fe₁.findTable? = fe₂.findTable?)
     (hfe' : fe₁'.find? = fe₂'.find?) (c : Name) :
     checkByteOpF ops fe₁ fe₁' c = checkByteOpF ops fe₂ fe₂' c := by
   unfold checkByteOpF
-  simp only [byteOpGuardF_congr hfe', byteOpStoredOkF_congr hfe', hfe', h.isDefEq fe₁.env,
-    h.isDefEq fe₂.env]
+  simp only [byteOpGuardF_congr hfe', byteOpStoredOkF_congr hfe', byteOpTowerOkF_congr hfe htb,
+    hfe', h.isDefEq fe₁.env, h.isDefEq fe₂.env]
 
 theorem strCertGuardF_congr {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?) (hyps : List Expr)
     (concl proof : Expr) : strCertGuardF fe₁ hyps concl proof = strCertGuardF fe₂ hyps concl proof := by
@@ -1312,7 +1319,7 @@ theorem checkDeclKindC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht :
       exact (ht.push ci).find
     have h := sharedOpsC_envFree mode fe₂
     simp only [natOpGuardF_congr hov, natOpStoredOkF_congr hov,
-      checkByteOpF_congr h (fe₁ := fe₁) (fe₂ := fe₂) hov, hov,
+      checkByteOpF_congr h (fe₁ := fe₁) (fe₂ := fe₂) hfe htb hov, hov,
       sharedOpsC_congr hfe htb, certifyEqs_envFree h fe₁.env, certifyEqs_envFree h fe₂.env,
       checkDivModPinC_eq, checkDivModPinF_congr h hfe hov]
     relrun
