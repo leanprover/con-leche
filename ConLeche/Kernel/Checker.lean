@@ -413,6 +413,144 @@ def checkDivModPinLoop (ops : CheckerOps m) (env : Env) (c : Name)
         (tried ++ [s!"{ps.toolchain}: pin or certificate ground constants \
           absent"])
 
+/-! ## The UTF-8 certificates of the string literal (task #657)
+
+A string literal means `String.ofByteArray` of its UTF-8 bytes and the proof point; the model
+needs `ByteArray.IsValidUTF8` of those bytes.  The six certificates
+(`ConLeche/PinGen/Certs.lean`, `utf8EmptyCert` … `utf8Cert4`) give it: the empty byte list is
+valid, and one character's encoding in front of a valid list keeps it valid.  Their statements
+are pinned here; the proofs come from the pin variants (`NatOpPinSet.stringProofs`) and are
+checked at the `String` block's install, in the environment before it. -/
+
+/-- The name `ByteArray.IsValidUTF8`. -/
+def byteArrayIsValidUTF8Name : Name := byteArrayName.str "IsValidUTF8"
+
+/-- The name `List.utf8Encode`. -/
+def listUtf8EncodeName : Name := listName.str "utf8Encode"
+
+/-- The name `String.ofByteArray`. -/
+def stringOfByteArrayName : Name := stringName.str "ofByteArray"
+
+/-- **The pinned UTF-8 certificate statements**, open over `n := fvar 0 : Nat`,
+`l := fvar 1 : List UInt8` (the hypotheses `fvar 2`, `fvar 3`): per certificate, the number of
+variables it quantifies (`0` for the empty list's, `2` otherwise), its `Nat.ble` hypotheses, and
+its conclusion `IsValidUTF8 ⟨⟨l⟩⟩ → IsValidUTF8 ⟨⟨bytes ++ l⟩⟩`, the bytes those of one code
+point `n` of the range the hypotheses bound, in `String.utf8EncodeChar`'s formulas. -/
+def strCertStmts : List (Nat × List Expr × Expr) :=
+  let natTy : Expr := .const natName []
+  let n : Expr := .fvar 0 natTy
+  let l : Expr := .fvar 1 (.app (.const listName [.zero]) (.const uint8Name []))
+  let lit : Nat → Expr := fun k => .lit (.natVal k)
+  let ble2 : Expr → Expr → Expr := fun a b => .app (.app (.const natBleName []) a) b
+  let eqB : Expr → Expr → Expr := fun a b =>
+    .app (.app (.app (.const eqName [.succ .zero]) (.const boolName [])) a) b
+  let geq : Nat → Expr := fun k => eqB (ble2 (lit k) n) (.const boolTrueName [])
+  let leq : Nat → Expr := fun k => eqB (ble2 n (lit k)) (.const boolTrueName [])
+  let op2 : Name → Expr → Expr → Expr := fun c a b => .app (.app (.const c []) a) b
+  let u : Expr → Expr := (.app (.const uint8OfNatName []) ·)
+  let tail : Expr := u (op2 natAddName (op2 natModName n (lit 64)) (lit 128))
+  let mid : Nat → Expr := fun d =>
+    u (op2 natAddName (op2 natModName (op2 natDivName n (lit d)) (lit 64)) (lit 128))
+  let lead : Nat → Nat → Nat → Expr := fun d m k =>
+    u (op2 natAddName (op2 natModName (op2 natDivName n (lit d)) (lit m)) (lit k))
+  let valid : Expr → Expr := fun bs =>
+    .app (.const byteArrayIsValidUTF8Name []) (byteArrayOfList bs)
+  let step : List Expr → Expr := fun bs =>
+    .forallE (valid l) (valid (bs.foldr byteListCons l))
+  [(0, [], valid byteListNil),
+   (2, [leq 127], step [u n]),
+   (2, [geq 128, leq 2047], step [lead 64 32 192, tail]),
+   (2, [geq 2048, leq 55295], step [lead 4096 16 224, mid 64, tail]),
+   (2, [geq 57344, leq 65535], step [lead 4096 16 224, mid 64, tail]),
+   (2, [geq 65536, leq 1114111], step [lead 262144 8 240, mid 4096, mid 64, tail])]
+
+/-- The vendored proof applied to the statement's variables and hypotheses (`fvar 0 : Nat`,
+`fvar 1 : List UInt8`, then one `fvar` per hypothesis, carrying its type). -/
+def strCertApplied (proof : Expr) (vars : Nat) (hyps : List Expr) : Expr :=
+  if vars = 0 then proof else
+  let base : Expr :=
+    .app (.app proof (.fvar 0 (.const natName [])))
+      (.fvar 1 (.app (.const listName [.zero]) (.const uint8Name [])))
+  (hyps.zipIdx 2).foldl (fun acc (h, i) => .app acc (.fvar i h)) base
+
+/-- The syntactic guards of one UTF-8 certificate: the proof is closed, level-monomorphic and
+resolving, and the statement's components resolve. -/
+def strCertGuard (env : Env) (hyps : List Expr) (concl proof : Expr) : Bool :=
+  proof.looseBVarsBounded 0 && !proof.hasFvar && proof.allLevelParamsDefined [] &&
+    proof.constsResolve env && hyps.all (·.constsResolve env) && concl.constsResolve env
+
+/-- Check the UTF-8 certificates: per certificate, the vendored proof applied to the
+statement's variables, its type inferred and compared with the pinned conclusion by definitional
+equality — a theorem check over an opened telescope; nothing is installed. -/
+def checkStrCerts (ops : CheckerOps m) (env : Env) :
+    List (Nat × List Expr × Expr) → List Expr → m Bool
+  | [], [] => pure true
+  | (vars, hyps, concl) :: srest, proof :: prest => do
+    if strCertGuard env hyps concl proof then
+      let tp ← ops.inferType env 4 (strCertApplied proof vars hyps)
+      if ← ops.isDefEq env 4 tp concl then checkStrCerts ops env srest prest
+      else pure false
+    else pure false
+  | _, _ => pure false
+
+/-- The certificates' environment: the byte array literal's support constants with their pinned
+types, the certified `Nat` operations the statements read, the pinned `Eq`, the `Bool`
+constructor, and `ByteArray.IsValidUTF8 : ByteArray → Prop`. -/
+def strCertEnvGuard (env : Env) : Bool :=
+  byteLitSupported env &&
+  [natAddName, natDivName, natModName, natBleName, eqName, boolName, boolTrueName].all
+    (fun n => (env.find? n).isSome) &&
+  (match env.find? listUtf8EncodeName with
+   | some (.defnInfo cv _ _) => cv.levelParams.isEmpty
+   | _ => false) &&
+  (match env.find? byteArrayIsValidUTF8Name with
+   | some ci => ci.toConstantVal.levelParams.isEmpty &&
+       ci.toConstantVal.type == .forallE (.const byteArrayName []) (.sort .zero)
+   | none => false)
+
+/-- The stored value of `List.utf8Encode` (`Sort 0` where it is not a stored definition, which
+the guard excludes). -/
+def utf8EncodeStored (env : Env) : Expr :=
+  match env.find? listUtf8EncodeName with
+  | some (.defnInfo _ v _) => v
+  | _ => .sort .zero
+
+/-- One variant's attempt at the UTF-8 certificates: its type pins, the stored
+`List.utf8Encode` against its pin by definitional equality (the certificate proofs read its
+value, which differs between toolchains: a foreign variant fails here by a boolean `false`,
+before any certificate is inferred), then its proofs. -/
+def checkStrCertsAt (ops : CheckerOps m) (env : Env) (ps : NatOpPinSet) : m Bool := do
+  if ← checkTypePins ops env ps.stringTypePins then
+    if ← ops.isDefEq env 0 (utf8EncodeStored env) ps.stringPin then
+      checkStrCerts ops env strCertStmts ps.stringProofs
+    else pure false
+  else pure false
+
+/-- **The variant loop of the UTF-8 certificates**: the first variant whose guards pass and whose
+certificates check admits the `String` block; none is a decline. -/
+def checkStrCertLoop (ops : CheckerOps m) (env : Env) :
+    List NatOpPinSet → List String → m Unit
+  | [], tried =>
+    throw (.notImplemented s!"unsupported String: no pin variant's UTF-8 certificates \
+      checked — {String.intercalate "; " tried}")
+  | ps :: rest, tried =>
+    if (strCertStmts.zip ps.stringProofs).all (fun p => strCertGuard env p.1.2.1 p.1.2.2 p.2) &&
+        ps.stringTypePins.all (fun p => (env.find? p.1).isSome && !(typePinStored env p.1).hasFvar &&
+          p.2.looseBVarsBounded 0 && !p.2.hasFvar && p.2.constsResolve env) &&
+        ps.stringPin.looseBVarsBounded 0 && !ps.stringPin.hasFvar &&
+        ps.stringPin.allLevelParamsDefined [] && ps.stringPin.constsResolve env then do
+      if ← checkStrCertsAt ops env ps then pure ()
+      else checkStrCertLoop ops env rest (tried ++ [s!"{ps.toolchain}: a type pin or a certificate failed"])
+    else
+      checkStrCertLoop ops env rest (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"])
+
+/-- **The `String` block's install gate** (task #657), in the environment before it: the
+certificates' environment, then the variant loop. -/
+def checkStrCertPin (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) : m Unit := do
+  unless strCertEnvGuard env do
+    throw (.notImplemented "unsupported String environment (the UTF-8 certificates' constants)")
+  checkStrCertLoop ops env pins []
+
 /-- The pin-certified operations' install gate, run after the ordinary
 definition check (`env2` is the already-extended environment, `env`
 the pre-insertion one all checks run in): the dependency and

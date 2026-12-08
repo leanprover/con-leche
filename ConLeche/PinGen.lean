@@ -371,10 +371,13 @@ structure OpSpec where
   these stored, so they may stay residual in the certificate proofs
   even outside the operation's own dependency cone. -/
   groundOps : List Lean.Name
-  /-- Whether the entry pins a definition's value.  `String`'s entry (task #657) carries only
-  certificates — checked at the `String` block's install, there is no value to compare — and
-  its pin slot holds the placeholder `Sort 0`, which nothing reads. -/
+  /-- Whether the entry pins the operation's own value.  `String`'s entry (task #657) is no
+  operation: its certificates are checked at the `String` block's install, and its pin slot
+  holds the value of `pinOf` instead (`List.utf8Encode`, the one definition its certificate
+  proofs read whose value differs between toolchains), taken as it is. -/
   hasPin : Bool := true
+  /-- The definition whose value fills the pin slot of an entry without its own (`hasPin`). -/
+  pinOf : Lean.Name := .anonymous
 
 def opSpecs : List OpSpec :=
   [{ op := `Nat.mod, pinName := `ConLeche.natModDeclPin,
@@ -424,7 +427,8 @@ def opSpecs : List OpSpec :=
        `ConLeche.PinGen.utf8Cert2, `ConLeche.PinGen.utf8Cert3a, `ConLeche.PinGen.utf8Cert3b,
        `ConLeche.PinGen.utf8Cert4],
      groundOps := [],
-     hasPin := false }]
+     hasPin := false,
+     pinOf := `List.utf8Encode }]
 
 /-! ## The generator command -/
 
@@ -552,7 +556,13 @@ the compiling environment (no splicing). -/
 def computeOp (prefixes : Std.HashMap String (List String)) (spec : OpSpec) :
     MetaM (ConLeche.Expr × List ConLeche.Expr × List (Lean.Name × ConLeche.Expr)) := do
   let env ← getEnv
-  let (pin, pinS) ← if !spec.hasPin then pure (Lean.Expr.sort .zero, ConLeche.Expr.sort .zero) else
+  let (pin, pinS) ← if !spec.hasPin then do
+    let some (.defnInfo v) := env.find? spec.pinOf |
+      throwError "{spec.pinOf} is not a definition in the compiling environment"
+    match toConLeche v.value with
+    | .ok e => pure (v.value, e)
+    | .error m => throwError "pin conversion ({spec.pinOf}): {m}"
+  else
     let some allowedList := prefixes[spec.op.toString]? |
       throwError "no stream prefix for {spec.op} in scripts/natop_prefix.json"
     let allowedSet : NameSet :=

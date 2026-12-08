@@ -50,7 +50,8 @@ structure NatOpPinSet where
   xorPin : Expr
   shiftLeftPin : Expr
   shiftRightPin : Expr
-  /-- `String`'s slot (task #657): certificates only, the pin a placeholder nothing reads. -/
+  /-- `String`'s slot (task #657): the toolchain's `List.utf8Encode` value, which tells the
+  variants' UTF-8 certificates apart (`checkStrCertsAt`). -/
   stringPin : Expr
   divProofs : List Expr
   modProofs : List Expr
