@@ -65,6 +65,12 @@ theorem strTable (h : Ext env env') (hn : strTableOk env = true) : strTableOk en
   | none => rw [he] at hn; exact nomatch hn
   | some e => rw [he] at hn; rw [h.findProj he]; exact hn
 
+theorem byteTable (h : Ext env env') (hn : byteTableOk env = true) : byteTableOk env' = true := by
+  unfold byteTableOk at hn ⊢
+  cases he : env.findProj? byteArrayName 0 with
+  | none => rw [he] at hn; exact nomatch hn
+  | some e => rw [he] at hn; rw [h.findProj he]; exact hn
+
 theorem byteLit (h : Ext env env') (hn : byteLitStored env = true) :
     byteLitStored env' = true := by
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := byteLitStored_iff.mp hn
@@ -344,8 +350,8 @@ theorem Red.mono (hx : Ext env env') : ∀ {d : Nat} {e e' : Expr}, Red env d e 
   | _, _, _, .zeta => .zeta
   | _, _, _, .delta h => .delta (hx.unfold h)
   | _, _, _, .natLit h => .natLit (hx.natLit h)
-  | _, _, _, .strLit h ht => .strLit (hx.strLit h) (hx.strTable ht)
-  | _, _, _, .byteLit h => .byteLit (hx.byteLit h)
+  | _, _, _, .strProj h ht => .strProj (hx.strLit h) (hx.strTable ht)
+  | _, _, _, .byteProj h ht => .byteProj (hx.byteLit h) (hx.byteTable ht)
   | _, _, _, .natSucc h r l => .natSucc (hx.natLit h) (Red.mono hx r) l
   | _, _, _, .natOp m r₁ l₁ r₂ l₂ o => .natOp m (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂ o
   | _, _, _, .byteSize h r l => .byteSize (hx.byteLit h) (Red.mono hx r) l
