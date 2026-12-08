@@ -163,7 +163,6 @@ ConLeche.Expr.hasStrLitGo
 ConLeche.Expr.headIsProj
 ConLeche.Expr.isLit
 ConLeche.Expr.isNatZero
-ConLeche.Expr.isStrLit
 ConLeche.Expr.natPred?
 ConLeche.checkFuel
 ConLeche.defeqLoopFuel
@@ -196,6 +195,7 @@ ConLeche.byteArrayTyOk
 ConLeche.byteGetAsNat
 ConLeche.byteListCons
 ConLeche.byteListNil
+ConLeche.byteLitData
 ConLeche.byteLitToConstructor
 ConLeche.byteOpEquations
 ConLeche.byteOpNames
@@ -242,7 +242,6 @@ ConLeche.recFireLevelCount
 ConLeche.recMajorEta
 ConLeche.reservedRecName
 ConLeche.rulesNeverZero
-ConLeche.strLitToConstructor
 ConLeche.stringTyOk
 ConLeche.teleArityOk
 ConLeche.uint8OfNatTyOk
@@ -341,6 +340,8 @@ ConLeche.Expr.stripPis
 # ConLeche.Kernel.FEnv — the index: hash-map lookups and pushes, and its literal flags (set where the index is built, kept by pushes); a byte array literal's guard is its lookups, read at the literal (rare)
 ConLeche.strGateOkF
 ConLeche.strTableOkF
+ConLeche.byteTableOkF
+ConLeche.litProjF?
 ConLeche.FBase.find?
 ConLeche.FBase.findTable?
 ConLeche.FEnv.andRescueSlotsF
