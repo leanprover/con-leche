@@ -387,7 +387,7 @@ def strGateBeforeC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) : Ch
 
 /-- `strGateAfter` through the index. -/
 def strGateAfterF (fe₂ : FEnv) (pd : Declaration) : CheckCM Unit :=
-  if declStoresString pd && !strTableOkF fe₂ then throw strTableError else pure ()
+  if declStoresString pd && !strGateOkF fe₂ then throw strTableError else pure ()
 
 /-- **One declaration** (`checkDecl`'s twin): at the declaration storing `String`, its UTF-8
 certificates (on `fe`, before the push, which keeps the index unshared); its own checks; at the

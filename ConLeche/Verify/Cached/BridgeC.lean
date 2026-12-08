@@ -346,10 +346,10 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
   obtain ⟨fe₂, s₂, hk, h⟩ := bindC_ok h
   -- the structure's table, at the declaration storing `String`
   obtain ⟨ua, sa, ha, h⟩ := bindC_ok h
-  have htab : declStoresString pd = true → strTableOkF fe₂ = true := by
+  have htab : declStoresString pd = true → strGateOkF fe₂ = true := by
     intro hd
     unfold strGateAfterF at ha
-    cases ht : strTableOkF fe₂ with
+    cases ht : strGateOkF fe₂ with
     | true => rfl
     | false =>
       simp [hd, ht, throw, throwThe, MonadExceptOf.throw, StateT.lift] at ha
@@ -373,7 +373,7 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
       checkDeclKind (pureOps .verified) pins env pd = .ok fe₂.env by
     obtain ⟨h1, h2, hF⟩ := hkind
     refine ⟨h1, h2, checkDecl_of_kind hF hb fun hd => ⟨hgate.2 hd, ?_⟩⟩
-    rw [← strTableOkF_eq, ← h2]
+    rw [← strGateOkF_eq, ← h2]
     exact htab hd
   cases pd with
   | indDecl block nP =>

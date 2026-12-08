@@ -217,6 +217,7 @@ theorem sideFold (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx
       obtain ⟨-, hcanon, hF⟩ := checkDeclStepC_run mp.wf (CSOKF.fresh _) hC
       obtain ⟨⟨mReg, hleafReg, hcovReg, -⟩, hNReg⟩ := declStepS hind mp hcov hN
         (checkDeclRun_ofEnvFactsK hF) (checkDecl_fresh hF).2 (checkDecl_new hF)
+        (checkDecl_pushes hF)
       have hrec : (fe₁.env.find? = (streamEnv (L ++ [pd])).find?) := by rw [hfe₁]
       by_cases hsh : ∃ c ∈ declConstants pd, Shared JS Ef c.name
       · obtain ⟨c, hc, hsc⟩ := hsh

@@ -404,6 +404,10 @@ def strTableOk (env : Env) : Bool :=
       e.levelParams.isEmpty
   | none => false
 
+/-- **The check after the declaration storing `String`**: `String` is the structure a string
+literal's expansion builds (`strTableOk`), and the literal's constants are stored. -/
+def strGateOk (env : Env) : Bool := strTableOk env && strLitStored env
+
 /-- Does the declaration store a constant named `String`?  (The installer stores a record under
 its own name, so this reads the records' names.) -/
 def declStoresString : Declaration → Bool

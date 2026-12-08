@@ -319,6 +319,28 @@ theorem strLitSupported_inv {env : Env} (hs : strLitSupported env = true) :
       rw [f₁] at hS; rw [f₂] at hO
       exact ⟨hb, ciS, ciO, rfl, hS, rfl, hO⟩
 
+/-- A stored constant's shape test reads a stored constant. -/
+theorem isSome_of_tyOk {env : Env} {n : Name} {P : Option ConstantInfo → Bool}
+    (hP : P none = false) (h : P (env.find? n) = true) : (env.find? n).isSome = true := by
+  revert h; cases env.find? n <;> simp [hP]
+
+/-- The byte array literal's shapes stored are its constants stored. -/
+theorem byteLitStored_of_supported {env : Env} (h : byteLitSupported env = true) :
+    byteLitStored env = true := by
+  simp only [byteLitSupported, natLitSupported, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩ := h
+  exact byteLitStored_iff.mpr ⟨isSome_of_tyOk rfl h0, isSome_of_tyOk rfl h1,
+    isSome_of_tyOk rfl h2, isSome_of_tyOk rfl h3, isSome_of_tyOk rfl h4, isSome_of_tyOk rfl h5,
+    isSome_of_tyOk rfl h6, isSome_of_tyOk rfl h7, isSome_of_tyOk rfl h8, isSome_of_tyOk rfl h9,
+    isSome_of_tyOk rfl h10, isSome_of_tyOk rfl h11⟩
+
+/-- `String`'s table is a stored structure's. -/
+theorem strTableOk_stored {env : Env} (h : strTableOk env = true) :
+    (env.find? stringName).isSome = true := by
+  cases hS : (env.find? stringName).isSome with
+  | true => rfl
+  | false => simp [strTableOk, Env.findProj?, Env.findTable?, hS] at h
+
 /-- `strTableOk`, as separate facts. -/
 theorem strTableOk_inv {env : Env} (h : strTableOk env = true) :
     ∃ e, env.findProj? stringName 1 = some e ∧ e.ctor = stringOfByteArrayName ∧

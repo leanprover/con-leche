@@ -14,6 +14,8 @@ import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.BasisBlock
+import ConLeche.Model.StrCert
+import ConLeche.Verify.Cached.PushChain
 
 public section
 
@@ -704,12 +706,154 @@ end ValueKinds
 
 /-! ## The step -/
 
+/-! ## The string literal's law across a step (task #657) -/
+
+/-- **A declaration that pushes a constant named `String` stores `String`** (`declStoresString`
+reads the records' names). -/
+theorem declStoresString_of_mem {d : Declaration} {ci : ConstantInfo}
+    (h : ci ∈ declConstants d) (hn : ci.name = ConLeche.stringName) :
+    ConLeche.declStoresString d = true := by
+  cases d with
+  | defnDecl cv v hint =>
+    simp only [declConstants, List.mem_singleton] at h; subst h
+    exact beq_iff_eq.mpr hn
+  | thmDecl cv v =>
+    simp only [declConstants, List.mem_singleton] at h; subst h
+    exact beq_iff_eq.mpr hn
+  | opaqueDecl cv v =>
+    simp only [declConstants, List.mem_singleton] at h; subst h
+    exact beq_iff_eq.mpr hn
+  | axiomDecl cv =>
+    simp only [declConstants] at h
+    split at h
+    · simp only [List.mem_singleton] at h; subst h
+      rw [ConLeche.quotAt_name] at hn
+      exact absurd hn (by decide)
+    · split at h
+      · exact nomatch h
+      · simp only [List.mem_singleton] at h; subst h
+        exact beq_iff_eq.mpr hn
+  | quotDecl k cv =>
+    simp only [declConstants, List.mem_singleton] at h; subst h
+    rw [ConLeche.quotAt_name] at hn
+    cases k <;> exact absurd hn (by decide)
+  | indDecl block nP =>
+    simp only [declConstants] at h
+    split at h
+    · next p hp =>
+      have hmem := List.mem_map_of_mem (f := (·.name)) h
+      rw [ConLeche.Cached.blockConstants_names] at hmem
+      obtain ⟨hM, hC, hR⟩ := ConLeche.readBlock_names hp
+      have hb : ∃ b ∈ block, b.name = ci.name := by
+        rcases List.mem_append.mp hmem with hmem | hmem
+        · rcases List.mem_append.mp hmem with hmem | hmem
+          · obtain ⟨ms, hms, he⟩ := List.mem_map.mp hmem
+            rw [← he]; exact hM ms hms
+          · obtain ⟨c, hc, he⟩ := List.mem_map.mp hmem
+            rw [← he]; exact hC c hc
+        · obtain ⟨rc, hrc, he⟩ := List.mem_map.mp hmem
+          rw [← he]; exact hR rc hrc
+      obtain ⟨b, hb, hbn⟩ := hb
+      simp only [ConLeche.declStoresString, List.any_eq_true, beq_iff_eq]
+      exact ⟨b, hb, hbn.trans hn⟩
+    · exact nomatch h
+
+/-- A lookup of the environment before a push of fresh constants is kept. -/
+theorem find?_pushDelta_of_fresh {env : Env} {L : List ConstantInfo} {Q : List ProjTable}
+    (hfr : ∀ c ∈ L, env.find? c.name = none) {n : Name} {ci : ConstantInfo}
+    (hf : env.find? n = some ci) : (env.pushDelta L Q).find? n = some ci := by
+  unfold Env.pushDelta Env.find?
+  rw [List.find?_append, List.find?_eq_none.mpr fun c hc he => by
+    have hcn : c.name = n := by simpa using he
+    have := hfr c (List.mem_reverse.mp hc)
+    rw [hcn, hf] at this; exact nomatch this]
+  exact hf
+
+/-- **The string literal's law at a declaration's step** (task #657): the declaration storing
+`String` checked its UTF-8 certificates before it (`StrCertRun`, `strValidS_of_certs`) and its
+table after it; any other declaration keeps `String`'s table (a declaration's tables are its own
+formers', fresh). -/
+theorem strLawS_step {env env₂ : Env} {d : Declaration} (m : EnvModel V env)
+    (hoff : OffBase env m.M)
+    (hstr : ConLeche.declStoresString d = true →
+      ConLeche.Semantics.StrCertRun env ∧ ConLeche.strGateOk env₂ = true)
+    (hpush : env₂ = env.pushDelta (declConstants d) (declTables d))
+    (hfr : ∀ c ∈ declConstants d, env.find? c.name = none) :
+    ∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M' := by
+  intro M' hag ht
+  have hkeep : ∀ n ci, env.find? n = some ci → env₂.find? n = some ci := fun n ci hf => by
+    rw [hpush]; exact find?_pushDelta_of_fresh hfr hf
+  have hkeepS : ∀ n, (env.find? n).isSome = true → (env₂.find? n).isSome = true := fun n hn => by
+    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
+    rw [hkeep n ci hci]; rfl
+  by_cases hS : ConLeche.declStoresString d = true
+  · obtain ⟨hrun, hgate⟩ := hstr hS
+    have hst₂ : ConLeche.strLitStored env₂ = true := by
+      simp only [ConLeche.strGateOk, Bool.and_eq_true] at hgate; exact hgate.2
+    have hg := hrun.1
+    simp only [ConLeche.strCertEnvGuard, Bool.and_eq_true] at hg
+    obtain ⟨⟨⟨hbyte, -⟩, -⟩, hV⟩ := hg
+    have hbs := ConLeche.byteLitStored_of_supported hbyte
+    obtain ⟨ciV, hfV⟩ : ∃ ci, env.find? ConLeche.byteArrayIsValidUTF8Name = some ci := by
+      revert hV
+      cases env.find? ConLeche.byteArrayIsValidUTF8Name with
+      | none => intro hV; simp [ConLeche.isValidUTF8TyOk] at hV
+      | some ci => intro _; exact ⟨ci, rfl⟩
+    rw [hfV] at hV
+    refine ⟨hst₂, by rw [hkeep _ _ hfV]; exact hV, fun s => ?_⟩
+    rw [← hag _ (by rw [hfV]; rfl), ← (ConLeche.Sem.byteLitOk_congr hag hbs s.toUTF8).2]
+    exact strValidS_of_certs m hoff hrun s
+  · -- `String` was stored before, and its table is kept
+    have hS₂ := ConLeche.strTableOk_stored ht
+    have hS : (env.find? ConLeche.stringName).isSome = true := by
+      cases hf : env.find? ConLeche.stringName with
+      | some _ => rfl
+      | none =>
+        obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hS₂
+        rw [hpush] at hci
+        have hm := ConLeche.Env.find?_mem hci
+        simp only [Env.pushDelta, List.mem_append, List.mem_reverse] at hm
+        rcases hm with hm | hm
+        · exact absurd (declStoresString_of_mem hm (ConLeche.Env.find?_name hci)) hS
+        · have : (env.find? ci.name).isSome = true := by
+            unfold Env.find?; rw [List.find?_isSome]; exact ⟨ci, hm, by simp⟩
+          rw [ConLeche.Env.find?_name hci, hf] at this; exact nomatch this
+    have htab : env₂.findTable? ConLeche.stringName = env.findTable? ConLeche.stringName := by
+      unfold Env.findTable?
+      rw [hS₂, hS]
+      simp only [↓reduceIte]
+      rw [hpush]
+      unfold Env.pushDelta
+      simp only
+      rw [List.find?_append, List.find?_eq_none.mpr fun t ht he => by
+        obtain ⟨cv, caps, hmem, hcn⟩ :=
+          ConLeche.Cached.declTables_former (List.mem_reverse.mp ht)
+        have hfrc := hfr _ hmem
+        have hte : t.structName = ConLeche.stringName := by simpa using he
+        rw [show (ConstantInfo.indInfo cv caps).name = cv.name from rfl, hcn, hte] at hfrc
+        rw [hfrc] at hS; exact nomatch hS]
+      rfl
+    have ht₀ : ConLeche.strTableOk env = true := by
+      unfold ConLeche.strTableOk Env.findProj? at ht ⊢; rwa [htab] at ht
+    obtain ⟨hs₀, hv₀, hval₀⟩ := m.laws.str_law ht₀
+    obtain ⟨hb₀, -, -⟩ := ConLeche.strLitStored_iff.mp hs₀
+    obtain ⟨ciV, hfV⟩ : ∃ ci, env.find? ConLeche.byteArrayIsValidUTF8Name = some ci := by
+      revert hv₀
+      cases env.find? ConLeche.byteArrayIsValidUTF8Name with
+      | none => intro hV; simp [ConLeche.isValidUTF8TyOk] at hV
+      | some ci => intro _; exact ⟨ci, rfl⟩
+    refine ⟨ConLeche.strLitStored_of_find hkeepS hs₀, by rw [hkeep _ _ hfV, ← hfV]; exact hv₀,
+      fun s => ?_⟩
+    rw [← hag _ (by rw [hfV]; rfl), ← (ConLeche.Sem.byteLitOk_congr hag hb₀ s.toUTF8).2]
+    exact hval₀ s
+
 /-- **The per-declaration step on values.** -/
 theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
     (m : EnvModel V env) (hcov : LfpCover m []) (hN : NatFacts env)
     (hrun : DeclRun (DeclIndRunDispatchK env) env d env₂)
     (hfr : ∀ c ∈ declConstants d, env.find? c.name = none)
-    (hnew : ∀ n ci, env₂.find? n = some ci → env.find? n = none → ci ∈ declConstants d) :
+    (hnew : ∀ n ci, env₂.find? n = some ci → env.find? n = none → ci ∈ declConstants d)
+    (hpush : env₂ = env.pushDelta (declConstants d) (declTables d)) :
     StepS V env m.M env₂ ∧ NatFacts env₂ := by
   have hwf₂ : EnvWF env₂ := ConLeche.Semantics.declRun_envWF m.wf hrun
   -- the claims hold at the model re-valued off the stored names
@@ -720,7 +864,8 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
   suffices h : StepS V env m₀.M env₂ ∧ NatFacts env₂ by
     obtain ⟨⟨m', h1, h2, h3⟩, hN'⟩ := h
     exact ⟨⟨m', fun n hn => (hag0 n hn).trans (h1 n hn), h2, h3⟩, hN'⟩
-  obtain ⟨hnames, hrun⟩ := hrun
+  obtain ⟨hnames, hrun, hstrRun⟩ := hrun
+  have hstrL := strLawS_step m₀ hoff hstrRun hpush hfr
   cases d with
   | defnDecl cv value hint =>
     have hnres : ConLeche.reservedBasisNames.contains cv.name = false := by
@@ -802,7 +947,7 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
       | none =>
         -- the uniform install: the inductive tier's contract
         obtain ⟨m', hag', hcov', hN'⟩ := hind.install m₀ hoff hcov₀ hN hdf
-          (unreserved_of_basisNamesOk hnames hk) hrun' hwf₂
+          (unreserved_of_basisNamesOk hnames hk) hrun' hwf₂ hstrL
         exact ⟨⟨m', hag', hcov', hnoS⟩, hN'⟩
 
 /-- **A checked declaration's new constants are its record's.** -/
@@ -826,7 +971,7 @@ theorem declStepS_check (hind : IndTier V) {env env₂ : Env} {d : Declaration}
   obtain ⟨⟨m, hcov⟩, hN, hnd⟩ := h
   obtain ⟨⟨m', -, hcov', -⟩, hN'⟩ := declStepS hind m hcov hN
     (ConLeche.Semantics.checkDeclRun_ofEnvFactsK hd) (ConLeche.Cached.checkDecl_fresh hd).2
-    (checkDecl_new hd)
+    (checkDecl_new hd) (ConLeche.Cached.checkDecl_pushes hd)
   exact ⟨⟨m', hcov'⟩, hN', names_nodup_step hd hnd⟩
 
 /-- **The fold**: the declaration fold's recursion at the invariant. -/

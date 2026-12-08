@@ -1361,9 +1361,9 @@ theorem checkDeclC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht : Twi
     checkStrCertPinF_congr (sharedOpsC_envFree mode fe₂) ht.find]
   refine RelRun.bind_same fun _ => ?_
   refine RelRun.bind_push ht (checkDeclKindC_twin pins ht pd) fun L Q ht' => ?_
-  have htab : strTableOkF (FEnv.pushDelta L Q fe₁) = strTableOkF (FEnv.pushDelta L Q fe₂) := by
-    unfold strTableOkF FEnv.findProj?
-    rw [ht'.findTable]
+  have htab : strGateOkF (FEnv.pushDelta L Q fe₁) = strGateOkF (FEnv.pushDelta L Q fe₂) := by
+    unfold strGateOkF strTableOkF FEnv.findProj?
+    rw [ht'.findTable, FEnv.strLit_congr ht'.find]
   rw [htab]
   relrun
   all_goals exact RelRun.pure ⟨L, Q, rfl, rfl⟩

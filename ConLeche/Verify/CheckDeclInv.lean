@@ -22,7 +22,7 @@ theorem checkDecl_inv {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env e
     {d : Declaration} (h : checkDecl mode ops pins env d = .ok env₂) :
     checkDeclKind ops pins env d = .ok env₂ ∧ basisNamesOk d = true ∧
       (declStoresString d = true →
-        checkStrCertPin ops pins env = .ok () ∧ strTableOk env₂ = true) := by
+        checkStrCertPin ops pins env = .ok () ∧ strGateOk env₂ = true) := by
   simp only [checkDecl, Bind.bind, Except.bind] at h
   cases hg : strGateBefore ops pins env d with
   | error e => simp only [hg] at h; exact nomatch h
@@ -41,7 +41,7 @@ theorem checkDecl_inv {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env e
     subst h
     refine ⟨rfl, hb, fun hs => ⟨?_, ?_⟩⟩
     · simpa [strGateBefore, hs] using hg
-    · cases ht : strTableOk env₁ with
+    · cases ht : strGateOk env₁ with
       | true => rfl
       | false =>
         simp [strGateAfter, hs, ht, throw, throwThe, MonadExceptOf.throw] at ha
@@ -51,7 +51,7 @@ theorem checkDecl_inv {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env e
 theorem checkDecl_of_kind {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env env₂ : Env}
     {d : Declaration} (h : checkDeclKind ops pins env d = .ok env₂) (hb : basisNamesOk d = true)
     (hs : declStoresString d = true →
-      checkStrCertPin ops pins env = .ok () ∧ strTableOk env₂ = true) :
+      checkStrCertPin ops pins env = .ok () ∧ strGateOk env₂ = true) :
     checkDecl mode ops pins env d = .ok env₂ := by
   have hg : strGateBefore ops pins env d = .ok () := by
     unfold strGateBefore

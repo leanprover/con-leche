@@ -181,9 +181,9 @@ def strGateBefore (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) (d 
   if declStoresString d then checkStrCertPin ops pins env else pure ()
 
 /-- The string literal's gate after the declaration that stores `String`: `String` is the
-structure the literal's expansion builds (`strTableOk`, task #657). -/
+structure the literal's expansion builds, whose constants are stored (`strGateOk`, task #657). -/
 def strGateAfter (env₂ : Env) (d : Declaration) : m Unit :=
-  if declStoresString d && !strTableOk env₂ then throw strTableError else pure ()
+  if declStoresString d && !strGateOk env₂ then throw strTableError else pure ()
 
 /-- **Check a single declaration**: its own checks, then the reserved names' (`basisNamesOk`),
 which justify the model's fixed meanings of the basis names.  The declaration that stores

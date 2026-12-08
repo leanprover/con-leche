@@ -448,6 +448,9 @@ def strTableOkF (fe : FEnv) : Bool :=
       e.levelParams.isEmpty
   | none => false
 
+/-- `strGateOk` through the index. -/
+def strGateOkF (fe : FEnv) : Bool := strTableOkF fe && fe.strLit
+
 /-! ### Indexed guard twins (same result as the `Env` versions) -/
 
 /-- `natLitSupported` through the index. -/

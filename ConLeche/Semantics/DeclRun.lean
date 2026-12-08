@@ -234,6 +234,6 @@ def DeclRun
     (Ind : List ConstantInfo → Nat → Env → Prop) (env : Env) (d : Declaration) (env₂ : Env) :
     Prop :=
   basisNamesOk d = true ∧ DeclKindRun Ind env d env₂ ∧
-    (declStoresString d = true → StrCertRun env ∧ strTableOk env₂ = true)
+    (declStoresString d = true → StrCertRun env ∧ strGateOk env₂ = true)
 
 end ConLeche.Semantics

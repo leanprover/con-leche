@@ -108,6 +108,9 @@ theorem mkFEnv_strLit (env : Env) : (mkFEnv env).strLit = strLitStored env := by
 theorem strTableOkF_eq (env : Env) : strTableOkF (mkFEnv env) = strTableOk env := by
   simp only [strTableOkF, strTableOk, mkFEnv_findProj?] <;> rfl
 
+theorem strGateOkF_eq (env : Env) : strGateOkF (mkFEnv env) = strGateOk env := by
+  simp only [strGateOkF, strGateOk, strTableOkF_eq, mkFEnv_strLit]
+
 theorem mkFEnv_byteLit (env : Env) : byteLitStoredBy (mkFEnv env).find? = byteLitStored env := by
   simp only [byteLitStoredBy, natLitStoredBy, byteLitStored, natLitStored, mkFEnv_find?]
 
