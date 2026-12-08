@@ -148,6 +148,20 @@ theorem envLawsS_recsCons (hwfC : ConLeche.EnvWF envC) (h : EnvLaws V envC M)
     EnvLaws V ⟨new ++ envC.consts, envC.tables⟩ M := by
   obtain ⟨h1, h2, h3, h8, h4, h5, h6, h7⟩ := lawsS_consList h new hnew
   have hx := envExtS_recsCons hwfC hnew.1
+  -- a name's lookup is the old one, or a new recursor
+  have hold : ∀ n, (⟨new ++ envC.consts, envC.tables⟩ : Env).find? n = envC.find? n ∨
+      ∃ cv mI rP isK rules, (⟨new ++ envC.consts, envC.tables⟩ : Env).find? n =
+        some (.recInfo cv mI rP isK rules) := by
+    intro n
+    show (new ++ envC.consts).find? (·.name == n) = envC.consts.find? (·.name == n) ∨ _
+    rw [List.find?_append]
+    cases hn : new.find? (·.name == n) with
+    | none => exact .inl (by rw [Option.none_or])
+    | some c =>
+      obtain ⟨cv', mI, rP, isK, rules, hc, -⟩ := hnew.2.2.1 c (List.mem_of_find?_eq_some hn)
+      exact .inr ⟨cv', mI, rP, isK, rules, by
+        show (new ++ envC.consts).find? (·.name == n) = _
+        rw [List.find?_append, hn, Option.some_or, hc]⟩
   exact { proj_ok := fun T tbl hf => ConLeche.TableHead.mono
             (fun _ _ _ hf' => hx.find _ _ hf') (h.proj_ok T tbl (by rw [← hx.table]; exact hf))
           rec_ctors := h7
@@ -156,20 +170,14 @@ theorem envLawsS_recsCons (hwfC : ConLeche.EnvWF envC) (h : EnvLaws V envC M)
           div_mod := h3
           byte_ops := h8
           str_law := strLawS_ext hx (fun _ _ => rfl) h.str_law
-          oflist_law := ofListLawS_move (ofListOn_ext_back hwfC hx fun n _ cv v hint hf => by
-              have hf' : (new ++ envC.consts).find? (·.name == n) = some (.defnInfo cv v hint) := hf
-              rw [List.find?_append] at hf'
-              cases hn : new.find? (·.name == n) with
-              | some c =>
-                rw [hn] at hf'
-                obtain ⟨cv', mI, rP, isK, rules, hc, -⟩ :=
-                  hnew.2.2.1 c (List.mem_of_find?_eq_some hn)
-                rw [Option.some_or, hc] at hf'; exact nomatch hf'
-              | none =>
-                rw [hn, Option.none_or] at hf'
-                show (envC.consts.find? (·.name == n)).isSome = true
-                rw [hf']; rfl)
-            (fun _ _ => rfl) h.str_law h.oflist_law
+          str_of_list := strOfListLawS_ext hx (by
+              rcases hold ConLeche.stringOfListName with he | ⟨cv, mI, rP, isK, rules, he⟩
+              · exact .inl he
+              · right; rw [he]; rfl) (fun _ _ => rfl) h.str_of_list
+          char_of_nat := charOfNatLawS_ext hx (by
+              rcases hold ConLeche.charOfNatName with he | ⟨cv, mI, rP, isK, rules, he⟩
+              · exact .inl he
+              · right; rw [he]; rfl) (fun _ _ => rfl) h.char_of_nat
           eq_law := h4
           rec_rules := hrec
           reduce_ops := h5

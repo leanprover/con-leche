@@ -282,20 +282,28 @@ theorem byteFieldOk_isSome {E : Env} {T : Name} {nP : Nat} {body : Expr → Bool
   simp only [Bool.and_eq_true] at h
   exact structTypeValued_isSome h.2
 
+/-- In a read-scoped environment, `String`'s table stores `String`'s footprint. -/
+theorem Scoped.strFootprint_stored {E : Env} (hS : Scoped E) (htab : strTableOk E = true) :
+    ∀ d ∈ strFootprint, (E.find? d).isSome = true := by
+  obtain ⟨ciS, hciS⟩ := Option.isSome_iff_exists.mp (strTableOk_stored htab)
+  have he := (hS.1 ciS (Env.find?_mem hciS)).2.2.2.2
+  rw [show ciS.toConstantVal.name = stringName from Env.find?_name hciS,
+    show pinFootprint stringName = strFootprint by decide] at he
+  exact he
+
 /-- **A certificate of the old string-literal rule stores its footprint** (task #662): what its
 check needed (`ofListEnvOk`) was stored before it, and at `String.ofList` `String` was, whose own
-footprint is `strFootprint`. -/
-theorem ofListEnvOk_footprint {E E₂ : Env} (hS : Scoped E)
-    (hsub : ∀ n, (E.find? n).isSome = true → (E₂.find? n).isSome = true) {c : Name}
+footprint is `strFootprint` (`hstr`, from `Scoped` or from the string literal's law). -/
+theorem ofListEnvOk_footprint {E E₂ : Env}
+    (hstr : strTableOk E = true → ∀ d ∈ strFootprint, (E.find? d).isSome = true) {c : Name}
     (h : ofListEnvOk E E₂ c = true) (hc : ofListGateNames.contains c = true) :
-    ∀ d ∈ pinFootprint c, (E₂.find? d).isSome = true := by
+    ∀ d ∈ pinFootprint c, (E.find? d).isSome = true := by
   obtain ⟨h1, h2, h3, h4, h5⟩ := ofListGate_other hc
   have hfp : pinFootprint c = ofListFootprint c := by
     simp only [pinFootprint, h1, h2, h3, h4, h5, hc, Bool.or_self, Bool.false_eq_true,
       ↓reduceIte, List.nil_append]
   rw [hfp]
   intro d hd
-  apply hsub
   unfold ofListEnvOk at h
   simp only [Bool.and_eq_true] at h
   obtain ⟨⟨hC, hT⟩, hrest⟩ := h
@@ -326,12 +334,7 @@ theorem ofListEnvOk_footprint {E E₂ : Env} (hS : Scoped E)
     obtain ⟨⟨⟨hbl, hl⟩, hu⟩, -⟩ := hg
     have hnat' := hnat (byteLitSupported_inv hbl).1
     have hSt := strTableOk_stored htab
-    obtain ⟨ciS, hciS⟩ := Option.isSome_iff_exists.mp hSt
-    have hstrFp : ∀ d ∈ strFootprint, (E.find? d).isSome = true := by
-      have he := (hS.1 ciS (Env.find?_mem hciS)).2.2.2.2
-      rw [show ciS.toConstantVal.name = stringName from Env.find?_name hciS,
-        show pinFootprint stringName = strFootprint by decide] at he
-      exact he
+    have hstrFp := hstr htab
     simp only [hs, ↓reduceIte, List.cons_append, List.nil_append, List.mem_cons,
       List.mem_append, List.not_mem_nil, or_false] at hd
     rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | hd |
@@ -538,8 +541,10 @@ theorem declDefn_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
   have hred := checkConstantVal_reduce_false hccv
   cases hol : ofListGateNames.contains cv.name with
   | true =>
-    refine ofListEnvOk_footprint hS
-      (fun _ h => find?_isSome_of_sub (fun c hc => List.mem_cons_of_mem _ hc) h) ?_ hol
+    intro d hd
+    refine find?_isSome_of_sub (fun c hc => List.mem_cons_of_mem _ hc)
+      (ofListEnvOk_footprint (E₂ := ⟨.defnInfo ⟨cv.name, cv.levelParams, type'⟩ value' hint ::
+        env.consts, env.tables⟩) (Scoped.strFootprint_stored hS) ?_ hol d hd)
     have hm := hol
     simp only [ofListGateNames, List.contains_cons, List.contains_nil, Bool.or_false,
       Bool.or_eq_true, beq_iff_eq] at hm

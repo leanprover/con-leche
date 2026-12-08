@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Rules.Kit
 import ConLeche.Model.Rules.RedSound
+import ConLeche.Model.Env.OfListLaws
 import ConLeche.Model.Rules.CertsSound
 import ConLeche.Model.Rules.InferSoundByte
 import ConLeche.Model.Rules.InferSoundStr
@@ -329,8 +330,8 @@ theorem Red.strProj_sound {env : Env} (m : EnvModel V env) (hin : RulesInputs m 
   simpa [ConLeche.strLitToConstructor, Expr.getAppArgs, hnP] using h
 
 /-- **The old string-literal rule** (task #662): where `ofListOn` holds, a string literal means
-its old constructor form `String.ofList [Char.ofNat c₁, …]`, graded — the environment's law
-(`OfListLaw`, checked by the `String.ofList` certificates) and the form's grading and value
+its old constructor form `String.ofList [Char.ofNat c₁, …]`, graded — the environment's two laws,
+each checked by its own name's certificates (`ofListLaw_of`), and the form's grading and value
 (`WD_strLitOfList`). -/
 theorem Red.strOfList_soundU {env : Env} (m : EnvModel V env) {d : Nat} {s : String}
     (ho : ConLeche.ofListOn env = true) :
@@ -339,7 +340,7 @@ theorem Red.strOfList_soundU {env : Env} (m : EnvModel V env) {d : Nat} {s : Str
   obtain ⟨hfr, hsub⟩ := frame_atom (d := d) (ConLeche.strLitOfList_fvarLeaves s)
     (ConLeche.strLitOfList_WScoped d s) (ConLeche.strLitOfList_looseBVars s 0)
   refine ⟨hfr, hsub _, fun σ _ _ => ?_⟩
-  obtain ⟨hok, hval⟩ := m.laws.oflist_law ho s
+  obtain ⟨hok, hval⟩ := ofListLaw_of m.laws.str_of_list m.laws.char_of_nat ho s
   have h := WD_strLitOfList (M := m.M) (φ := φ) (σ := σ) (ρ := ρ₀) s
   exact ⟨h.1.mpr hok, by rw [h.2, hval, eval_strLit]⟩
 

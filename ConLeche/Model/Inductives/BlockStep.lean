@@ -358,9 +358,8 @@ theorem blockInstall (hgen : GenOpen V) :
     (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
     ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
     (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
-    (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → OfListLaw env₂ M') →
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
-  intro env env₂ block nPd p₀ m hoff hcov hN hdp hres hrun hwf₂ hstr hofl
+  intro env env₂ block nPd p₀ m hoff hcov hN hdp hres hrun hwf₂ hstr
   have hrun₀ := hrun
   -- the recogniser's facts, at the members at their telescopes
   obtain ⟨ms, hms, hAt, -, hR⟩ := hrun
@@ -502,7 +501,7 @@ theorem blockInstall (hgen : GenOpen V) :
     (blockTables_heads hInd hAt hlps hClps hresM hresC hnd hndC hCtors hextS hQ)
     (fun φ => blockTables_towerOk_at m hoff hInd hAt hlps hClps hnd hndC hCtors isorts hloc
       hcrest hfieldsZ mC hagC hformC hctorC hteC hLC hOff hextS hagS hQ φ (mS.laws.tower_ok φ))
-    (hstr mS.M hagPre) (hofl mS.M hagPre)
+    (hstr mS.M hagPre)
   refine ⟨m', fun n hn => ?_, ?_, natFacts_block hN hdp hres hrun₀⟩
   · rw [hM']
     exact hagPre n hn

@@ -102,7 +102,6 @@ theorem basisConsLaws (K : ConsTransport V) (m : EnvModel V env) {c₀ : Constan
     (hop : ConLeche.natOpName c₀.name = false)
     (hnN : c₀.name ≠ ConLeche.natName) (hnZ : c₀.name ≠ ConLeche.natZeroName)
     (hnS : c₀.name ≠ ConLeche.natSuccName) (hnE : c₀.name ≠ eqName)
-    (hgate : c₀.name ∉ ConLeche.ofListGateNames)
     (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨ c₀.name ∉ ConLeche.reduceOpNames)
     (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules → ∀ r ∈ rules,
       ∃ cvj cnP cnF T, env.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T))
@@ -110,7 +109,7 @@ theorem basisConsLaws (K : ConsTransport V) (m : EnvModel V env) {c₀ : Constan
     (hpin : ConLeche.reservedBasisNames.contains c₀.name = true → BasisHead env A c₀) :
     EnvLaws V (env.consC c₀) (MWith m.M c₀.name A) := by
   have hag := agreeOn_MWith (M := m.M) A hfresh
-  exact basisLaws K m A hfresh hwf hop (fun _ _ _ _ => hgate) hred hctors hpin
+  exact basisLaws K m A hfresh hwf hop hred hctors hpin
     (natHeadsS_cons_offNat m.laws.nat_heads hag hnN hnZ hnS)
     (eqLawS_cons_fresh m.laws.eq_law hag hnE) hrec
 
@@ -156,7 +155,7 @@ theorem extendQuot (K : ConsTransport V) (m : EnvModel V env) (lf : Bool)
   refine ⟨m.consS hwf hag ?_ (Defn.of_not_defn fun _ _ _ h => by cases lf <;> exact nomatch h)
     (CtorArity.of_not_ctor fun _ _ _ _ h => by cases lf <;> exact nomatch h)
     (basisConsLaws K m hfresh' hwf (by rw [hn]; decide) (by rw [hn]; decide) (by rw [hn]; decide)
-      (by rw [hn]; decide) (by rw [hn]; decide) (by rw [hn]; decide)
+      (by rw [hn]; decide) (by rw [hn]; decide)
       (Or.inl fun _ h => by cases lf <;> exact nomatch h)
       (fun _ _ _ _ _ h => by cases lf <;> exact nomatch h)
       (recRulesS_cons_fresh K m hfresh' hwf hag fun _ _ _ _ _ h => by cases lf <;> exact nomatch h)
@@ -188,7 +187,6 @@ theorem extendQuotMk (K : ConsTransport V) (m : EnvModel V env) {q : Name}
       | _ :: _ :: _, _ => rfl
       | [_], hl => exact absurd rfl hl)
     (basisConsLaws K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ h => nomatch h)
       (recRulesS_cons_fresh K m hfresh hwf hag fun _ _ _ _ _ h => nomatch h)
       fun _ => quotHead (by cases lf <;> exact ⟨rfl, by decide, rfl⟩)
@@ -234,7 +232,6 @@ theorem extendQuotLift (K : ConsTransport V) (m : EnvModel V env) (hfresh : env.
   refine ⟨m.consS hwf hag ?_ (Defn.of_not_defn fun _ _ _ h => nomatch h)
     (CtorArity.of_not_ctor fun _ _ _ _ h => nomatch h)
     (basisConsLaws K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ heq r hr => by
         injection heq with _ _ _ _ h4
         rw [← h4] at hr
@@ -293,7 +290,6 @@ theorem extendQuotInd (K : ConsTransport V) (m : EnvModel V env) (hfresh : env.f
   refine ⟨m.consS hwf hag ?_ (Defn.of_not_defn fun _ _ _ h => nomatch h)
     (CtorArity.of_not_ctor fun _ _ _ _ h => nomatch h)
     (basisConsLaws K m hfresh hwf (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide)
       (Or.inl fun _ h => nomatch h) (fun _ _ _ _ _ heq r hr => by
         injection heq with _ _ _ _ h4
         rw [← h4] at hr
@@ -358,7 +354,7 @@ theorem extendQuotSound (K : ConsTransport V) (m : EnvModel V env) (hfresh : env
   refine ⟨m.consS hwf hag ?_ (Defn.of_not_defn fun _ _ _ h => by cases lf <;> exact nomatch h)
     (CtorArity.of_not_ctor fun _ _ _ _ h => by cases lf <;> exact nomatch h)
     (basisConsLaws K m hfresh' hwf (by rw [hn]; decide) (by rw [hn]; decide) (by rw [hn]; decide)
-      (by rw [hn]; decide) (by rw [hn]; decide) (by rw [hn]; decide) (Or.inr (by rw [hn]; decide))
+      (by rw [hn]; decide) (by rw [hn]; decide) (Or.inr (by rw [hn]; decide))
       (fun _ _ _ _ _ h => by cases lf <;> exact nomatch h)
       (recRulesS_cons_fresh K m hfresh' hwf hag fun _ _ _ _ _ h => by cases lf <;> exact nomatch h)
       fun _ => hhead) (K.lfp m hfresh' hwf hag), by rw [EnvModel.consS_M, hn], rfl⟩

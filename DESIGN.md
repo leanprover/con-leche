@@ -128904,3 +128904,27 @@ stores `String.ofList` before `Char.ofNat`), crafted nonstandard values of eithe
 `Model/RecRulesCons.lean` (`stringOfListOk_stored`, an index `hO.1.2` → `hO.2`) and
 `Model/OfListCert.lean` fail, blocking 72 Model modules and `Verify/Cached/MainC`, the
 `Verify.Cached` umbrella and `MainTheorem`.
+
+**Helper M: the model follows the per-name certification (2026-12-08).**  `OfListLaw` is gone
+as a field; `EnvLaws` carries one law per name, keyed on the name stored as a level-free
+definition at its type (`stringOfListOk`/`charOfNatOk`, what `ofListOn` reads), each storing its
+`ofListFootprint` and reading the model only there and at its name (`Model/Env/Laws.lean`):
+`StrOfListLaw` — on every list of character values whose code points (`charCodeV`, the four
+tower fields) are a Lean string's characters (`CharsFit`), `String.ofList` is graded and means
+the literal; `CharOfNatLaw` — at every valid code point `n`, `Char.ofNat n` is graded, a member
+of `Char`, of code point `n`.  `ofListLaw_of` (`Model/Env/OfListLaws.lean`) assembles what
+`Red.strOfList_soundU` consumes: a string's characters are valid code points, so `Char.ofNat`
+gives fitting characters.  Established at each name's definition step (`Model/OfListCert.lean`:
+`strOfListLawS_install` from `StringOfListRun`, the six certificates chained over a general
+character, its code point graded by `charCode_chain` from `charTowerOk`;
+`charOfNatLawS_install` from `CharOfNatRun`, over `BleFrame`, the `Nat.ble` part of the UTF-8
+frame split out of `StrFrame`), and in modular checking read off each name's own source
+(`Model/Modular/RestrictNat.lean`, through `pinFootprint ⊇ ofListFootprint`).  The transports are
+the fresh-cons ones (`strOfListLawS_move`/`_ext`); dead and removed: `ofListOn_step_back`,
+`ofListOn_ext_back`, `ofListOn_consC_back`, `ofListOn_of_lookups`, `ofListGate_back`,
+`stringOfListOk_stored`, `strLitOfList_constsResolve`, `ofListLawS_move`, `strTable_kept`, the
+`hofl` hypothesis of `EnvModel.pushTables`/`blockInstall`/`IndTier.install`, the `hgate`
+hypothesis of `basisLaws`/`basisConsLaws` and the defn-shaped one of `ownedLawsS_fresh` (which now
+takes `natOpName c₀.name = false`, covering the two names).  `ofListEnvOk_footprint` takes
+`String`'s footprint as a hypothesis instead of `Scoped`.  `lake build`, `lake test` green and
+warning-free.

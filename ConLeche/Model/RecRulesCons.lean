@@ -2,6 +2,7 @@ module
 
 import ConLeche.Verify.EnvWF
 public import ConLeche.Model.BasisCons
+public import ConLeche.Model.Env.OfListLaws
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -105,155 +106,55 @@ theorem strLawS_of_lookups {env env' : Env} {M : Name → List Nat → V}
     rw [hV ci hf (ConLeche.isValidUTF8TyOk_inv hv).1]
     exact hv
 
-/-! ## The old string-literal rule's law (task #662) -/
+/-! ## The old string-literal rule's two laws (task #662) -/
 
-/-- `ofListOn`, as a conjunction of propositions. -/
-theorem ofListOn_iff {env : Env} :
-    ConLeche.ofListOn env = true ↔
-      ConLeche.strTableOk env = true ∧
-      ConLeche.stringOfListOk (env.find? ConLeche.stringOfListName) = true ∧
-      ConLeche.charOfNatOk (env.find? ConLeche.charOfNatName) = true ∧
-      ConLeche.charTyOk (env.find? ConLeche.charName) = true := by
-  simp only [ConLeche.ofListOn, Bool.and_eq_true, and_assoc]
+/-- **`String.ofList`'s law, moved** to an environment storing `String.ofList` as such only where
+this one does and keeping every stored name, and a model agreeing on the stored names. -/
+theorem strOfListLawS_move {env env' : Env} {M M' : Name → List Nat → V}
+    (hkey : ConLeche.stringOfListOk (env'.find? ConLeche.stringOfListName) = true →
+      ConLeche.stringOfListOk (env.find? ConLeche.stringOfListName) = true)
+    (hkeep : ∀ n, (env.find? n).isSome = true → (env'.find? n).isSome = true)
+    (hag : AgreeOn env M M') (h : StrOfListLaw env M) : StrOfListLaw env' M' := by
+  intro h'
+  have h0 := hkey h'
+  obtain ⟨hfp, hb⟩ := h h0
+  have hs : (env.find? ConLeche.stringOfListName).isSome = true := by
+    revert h0; cases env.find? ConLeche.stringOfListName <;> simp [ConLeche.stringOfListOk]
+  refine ⟨fun d hd => hkeep d (hfp d hd), ?_⟩
+  rw [← hag _ hs]
+  exact hb.agree hfp hag
 
-/-- Where `ofListOn` holds, the three names it reads are stored. -/
-theorem ofListOn_stored {env : Env} (h : ConLeche.ofListOn env = true) :
-    (env.find? ConLeche.stringOfListName).isSome = true ∧
-      (env.find? ConLeche.charOfNatName).isSome = true ∧
-      (env.find? ConLeche.charName).isSome = true := by
-  obtain ⟨-, h1, h2, h3⟩ := ofListOn_iff.mp h
-  refine ⟨?_, ?_, ?_⟩
-  · revert h1; cases env.find? ConLeche.stringOfListName <;> simp [ConLeche.stringOfListOk]
-  · revert h2; cases env.find? ConLeche.charOfNatName <;> simp [ConLeche.charOfNatOk]
-  · revert h3; cases env.find? ConLeche.charName <;> simp [ConLeche.charTyOk]
+/-- **`Char.ofNat`'s law, moved** (as `strOfListLawS_move`). -/
+theorem charOfNatLawS_move {env env' : Env} {M M' : Name → List Nat → V}
+    (hkey : ConLeche.charOfNatOk (env'.find? ConLeche.charOfNatName) = true →
+      ConLeche.charOfNatOk (env.find? ConLeche.charOfNatName) = true)
+    (hkeep : ∀ n, (env.find? n).isSome = true → (env'.find? n).isSome = true)
+    (hag : AgreeOn env M M') (h : CharOfNatLaw env M) : CharOfNatLaw env' M' := by
+  intro h'
+  have h0 := hkey h'
+  obtain ⟨hfp, hb⟩ := h h0
+  have hs : (env.find? ConLeche.charOfNatName).isSome = true := by
+    revert h0; cases env.find? ConLeche.charOfNatName <;> simp [ConLeche.charOfNatOk]
+  refine ⟨fun d hd => hkeep d (hfp d hd), ?_⟩
+  rw [← hag _ hs]
+  exact hb.agree hfp hag
 
-/-- **The old constructor form's constants resolve** where `ofListOn` holds and the string
-literal's constants are stored. -/
-theorem strLitOfList_constsResolve {env : Env} (hon : ConLeche.ofListOn env = true)
-    (hstr : ConLeche.strLitStored env = true) (s : String) :
-    (ConLeche.strLitOfList s).constsResolve env = true := by
-  obtain ⟨hO, hN, hC⟩ := ofListOn_stored hon
-  obtain ⟨hb, -, -⟩ := ConLeche.strLitStored_iff.mp hstr
-  obtain ⟨h1, h2, h3, -, -, -, -, -, -, -, hLN, hLC⟩ := ConLeche.byteLitStored_iff.mp hb
-  unfold ConLeche.strLitOfList
-  simp only [ConLeche.Expr.constsResolve, hO, Bool.true_and]
-  induction s.toList with
-  | nil => simp [ConLeche.Expr.constsResolve, hLN, hC]
-  | cons c cs ih =>
-    simp only [List.foldr_cons, ConLeche.Expr.constsResolve, hLC, hC, hN, h1, h2, h3, ih,
-      Bool.and_self]
+/-- **Both laws along an extension** where the name's lookup is kept (`hn`). -/
+theorem strOfListLawS_ext {env env' : Env} {M M' : Name → List Nat → V} (hx : EnvExtS env env')
+    (hn : env'.find? ConLeche.stringOfListName = env.find? ConLeche.stringOfListName ∨
+      ConLeche.stringOfListOk (env'.find? ConLeche.stringOfListName) = false)
+    (hag : AgreeOn env M M') (h : StrOfListLaw env M) : StrOfListLaw env' M' :=
+  strOfListLawS_move (fun h' => by rcases hn with hn | hn <;> rw [hn] at h' <;> simp_all)
+    (fun n hs => by
+      obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hs; rw [hx.find n ci hci]; rfl) hag h
 
-/-- **The old string-literal rule's law, moved** to another environment whose `ofListOn` implies
-this one's, and a model agreeing on the stored names: it reads the model only at the literal's
-constants and the three names `ofListOn` reads, all stored. -/
-theorem ofListLawS_move {env env' : Env} {M M' : Name → List Nat → V}
-    (hon : ConLeche.ofListOn env' = true → ConLeche.ofListOn env = true)
-    (hag : AgreeOn env M M') (hs : StrLaw env M) (h : OfListLaw env M) : OfListLaw env' M' := by
-  intro hon' s
-  have h0 := hon hon'
-  obtain ⟨hstr, -, -⟩ := hs (ofListOn_iff.mp h0).1
-  obtain ⟨h1, h2⟩ := h h0 s
-  have hr := strLitOfList_constsResolve h0 hstr s
-  have hrs : (Expr.lit (.strVal s)).constsResolve env = true := by
-    simpa [ConLeche.Expr.constsResolve] using hstr
-  have W := WD_strLitOfList (M := M) (φ := fun _ => 0) (σ := fun _ => pt) (ρ := ρ₀) s
-  have W' := WD_strLitOfList (M := M') (φ := fun _ => 0) (σ := fun _ => pt) (ρ := ρ₀) s
-  refine ⟨W'.1.mp ((WD_congr_M hag ρ₀ hr).mp (W.1.mpr h1)), ?_⟩
-  rw [← W'.2, ← eval_congr_M hag ρ₀ hr, W.2, h2, ← eval_strLit M (fun _ => 0) (fun _ => pt) ρ₀,
-    eval_congr_M hag ρ₀ hrs, eval_strLit]
-
-/-- **`ofListOn` read back across two environments that answer alike** where it reads: `String`'s
-table entry and the three (level-free) records (copies of an environment, renamed pins). -/
-theorem ofListOn_of_lookups {env env' : Env}
-    (hp : env'.findProj? ConLeche.stringName 1 = env.findProj? ConLeche.stringName 1)
-    (hk : ∀ n ∈ [ConLeche.stringOfListName, ConLeche.charOfNatName, ConLeche.charName],
-      ∀ ci, env'.find? n = some ci → ci.toConstantVal.levelParams = [] →
-        env'.find? n = env.find? n)
-    (h : ConLeche.ofListOn env' = true) : ConLeche.ofListOn env = true := by
-  obtain ⟨ht, h1, h2, h3⟩ := ofListOn_iff.mp h
-  have ht' : ConLeche.strTableOk env = true := by
-    unfold ConLeche.strTableOk at ht ⊢; rwa [hp] at ht
-  have move : ∀ n ∈ [ConLeche.stringOfListName, ConLeche.charOfNatName, ConLeche.charName],
-      ∀ (t : Option ConstantInfo → Bool), t none = false →
-      (∀ ci, t (some ci) = true → ci.toConstantVal.levelParams = []) →
-      t (env'.find? n) = true → t (env.find? n) = true := by
-    intro n hn t h0 hl ht
-    cases hf : env'.find? n with
-    | none => rw [hf, h0] at ht; exact nomatch ht
-    | some ci => rw [hf] at ht; rw [← hk n hn ci hf (hl ci ht), hf]; exact ht
-  refine ofListOn_iff.mpr ⟨ht', move _ (by simp) _ rfl (fun ci h => ?_) h1,
-    move _ (by simp) _ rfl (fun ci h => ?_) h2, move _ (by simp) _ rfl (fun ci h => ?_) h3⟩
-  · cases ci <;> simp_all [ConLeche.stringOfListOk, ConstantInfo.toConstantVal]
-  · cases ci <;> simp_all [ConLeche.charOfNatOk, ConstantInfo.toConstantVal]
-  · simp only [ConLeche.charTyOk, Bool.and_eq_true, List.isEmpty_iff] at h; exact h.1
-
-/-- `String.ofList`'s stored record, where its test passes, names `Char` and `String` in its type:
-both are stored (`EnvWF`). -/
-theorem stringOfListOk_stored {env : Env} (hwf : ConLeche.EnvWF env) {ci : ConstantInfo}
-    (hf : env.find? ConLeche.stringOfListName = some ci)
-    (hO : ConLeche.stringOfListOk (some ci) = true) :
-    (env.find? ConLeche.charName).isSome = true ∧
-      (env.find? ConLeche.stringName).isSome = true := by
-  cases ci with
-  | defnInfo cv v hint =>
-    simp only [ConLeche.stringOfListOk, Bool.and_eq_true, beq_iff_eq] at hO
-    have hcr := (hwf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
-    simp only [ConstantInfo.toConstantVal, hO.1.2, ConLeche.listCharTy,
-      ConLeche.Expr.constsResolve, Bool.and_eq_true] at hcr
-    exact ⟨hcr.1.2, hcr.2⟩
-  | _ => exact nomatch hO
-
-/-- One gate name's test, read back along an extension that stores it as a definition only where
-it was stored before. -/
-theorem ofListGate_back {env env' : Env}
-    (hkeep : ∀ n ci, env.find? n = some ci → env'.find? n = some ci) {n : Name}
-    (hdef : ∀ cv v hint, env'.find? n = some (.defnInfo cv v hint) → (env.find? n).isSome = true)
-    {t : Option ConstantInfo → Bool}
-    (hd : ∀ ci, t (some ci) = true → ∃ cv v hint, ci = .defnInfo cv v hint)
-    (h : t (env'.find? n) = true) : t (env.find? n) = true := by
-  cases hf : env'.find? n with
-  | none =>
-    rw [hf] at h
-    cases hf₀ : env.find? n with
-    | none => exact h
-    | some ci₀ => rw [hkeep n ci₀ hf₀] at hf; exact nomatch hf
-  | some ci =>
-    rw [hf] at h
-    obtain ⟨cv, v, hint, rfl⟩ := hd _ h
-    obtain ⟨ci₀, hci₀⟩ := Option.isSome_iff_exists.mp (hdef cv v hint hf)
-    rw [hci₀, Option.some.inj ((hkeep n ci₀ hci₀).symm.trans hf)]; exact h
-
-/-- **An extension keeps `ofListOn` off** unless it stores a gate name as a new definition:
-`strTableOk` reads the kept tables, a gate name's record is kept, and `Char` cannot be new where
-`String.ofList` is old (its stored type names `Char`). -/
-theorem ofListOn_ext_back {env env' : Env} (hwf : ConLeche.EnvWF env) (hx : EnvExtS env env')
-    (hdef : ∀ n ∈ ConLeche.ofListGateNames, ∀ cv v hint,
-      env'.find? n = some (.defnInfo cv v hint) → (env.find? n).isSome = true)
-    (h : ConLeche.ofListOn env' = true) : ConLeche.ofListOn env = true := by
-  obtain ⟨ht, h1, h2, h3⟩ := ofListOn_iff.mp h
-  rw [hx.strTableOk] at ht
-  have hO := ofListGate_back hx.find (hdef _ (by decide)) (t := ConLeche.stringOfListOk)
-    (fun ci hc => by cases ci <;> simp_all [ConLeche.stringOfListOk]) h1
-  have hN := ofListGate_back hx.find (hdef _ (by decide)) (t := ConLeche.charOfNatOk)
-    (fun ci hc => by cases ci <;> simp_all [ConLeche.charOfNatOk]) h2
-  obtain ⟨ciO, hfO⟩ : ∃ ci, env.find? ConLeche.stringOfListName = some ci := by
-    revert hO; cases env.find? ConLeche.stringOfListName <;> simp [ConLeche.stringOfListOk]
-  rw [hfO] at hO
-  obtain ⟨ciC, hfC⟩ := Option.isSome_iff_exists.mp (stringOfListOk_stored hwf hfO hO).1
-  rw [hx.find _ _ hfC] at h3
-  exact ofListOn_iff.mpr ⟨ht, by rw [hfO]; exact hO, hN, by rw [hfC]; exact h3⟩
-
-/-- **A fresh cons keeps `ofListOn` off** unless it is a definition at a gate name. -/
-theorem ofListOn_consC_back {env : Env} (hwf : ConLeche.EnvWF env) {c₀ : ConstantInfo}
-    (hfresh : env.find? c₀.name = none)
-    (hgate : ∀ cv v hint, c₀ = .defnInfo cv v hint → c₀.name ∉ ConLeche.ofListGateNames)
-    (h : ConLeche.ofListOn (env.consC c₀) = true) : ConLeche.ofListOn env = true := by
-  refine ofListOn_ext_back hwf (EnvExtS.consC hwf hfresh) (fun n hn cv v hint hf => ?_) h
-  by_cases hc : c₀.name = n
-  · subst hc
-    rw [ConLeche.Env.consC, ConLeche.Env.find?_cons_self] at hf
-    exact absurd hn (hgate cv v hint (Option.some.inj hf))
-  · rw [find?_consC_ne hc] at hf; rw [hf]; rfl
+theorem charOfNatLawS_ext {env env' : Env} {M M' : Name → List Nat → V} (hx : EnvExtS env env')
+    (hn : env'.find? ConLeche.charOfNatName = env.find? ConLeche.charOfNatName ∨
+      ConLeche.charOfNatOk (env'.find? ConLeche.charOfNatName) = false)
+    (hag : AgreeOn env M M') (h : CharOfNatLaw env M) : CharOfNatLaw env' M' :=
+  charOfNatLawS_move (fun h' => by rcases hn with hn | hn <;> rw [hn] at h' <;> simp_all)
+    (fun n hs => by
+      obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hs; rw [hx.find n ci hci]; rfl) hag h
 
 theorem EnvExtS.back {env env' : Env} (hx : EnvExtS env env') {n : Name} {ci : ConstantInfo}
     (hn : (env.find? n).isSome = true) (h : env'.find? n = some ci) : env.find? n = some ci := by

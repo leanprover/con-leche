@@ -206,7 +206,6 @@ theorem blockInstallS_of (hnodes : GenNodeListOpen V) :
     (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
     ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
     (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
-    (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → OfListLaw env₂ M') →
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ :=
   blockInstall (genOpenS_of hnodes)
 

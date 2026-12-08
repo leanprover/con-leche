@@ -47,12 +47,14 @@ structure ConsTransport : Prop where
   str_law : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
     {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
     AgreeOn env m.M M' → StrLaw (env.consC c₀) M'
-  /-- the old string-literal rule's law, off a definition at a gate name -/
-  oflist_law : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+  /-- `String.ofList`'s law, off its name -/
+  str_of_list : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
     {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
-    AgreeOn env m.M M' →
-    (∀ cv v hint, c₀ = .defnInfo cv v hint → c₀.name ∉ ConLeche.ofListGateNames) →
-    OfListLaw (env.consC c₀) M'
+    AgreeOn env m.M M' → c₀.name ≠ ConLeche.stringOfListName → StrOfListLaw (env.consC c₀) M'
+  /-- `Char.ofNat`'s law, off its name -/
+  char_of_nat : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → c₀.name ≠ ConLeche.charOfNatName → CharOfNatLaw (env.consC c₀) M'
   /-- a prefix recursor's rows -/
   rec_rows : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
     {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
@@ -104,7 +106,6 @@ theorem basisLaws (K : ConsTransport V) (m : EnvModel V env)
     {c₀ : ConstantInfo} (A : List Nat → V)
     (hfresh : env.find? c₀.name = none) (hwf : EnvWF (env.consC c₀))
     (hop : ConLeche.natOpName c₀.name = false)
-    (hgate : ∀ cv v hint, c₀ = .defnInfo cv v hint → c₀.name ∉ ConLeche.ofListGateNames)
     (hred : (∀ cv, c₀ ≠ .axiomInfo cv) ∨ c₀.name ∉ ConLeche.reduceOpNames)
     (hctors : ∀ cvR mI rP isK rules, c₀ = .recInfo cvR mI rP isK rules →
       ∀ r ∈ rules, ∃ cvj cnP cnF iT,
@@ -122,7 +123,8 @@ theorem basisLaws (K : ConsTransport V) (m : EnvModel V env)
     div_mod := K.div_mod m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).2.1
     byte_ops := K.byte_ops m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).2.2
     str_law := K.str_law m hfresh hwf hag
-    oflist_law := K.oflist_law m hfresh hwf hag hgate
+    str_of_list := K.str_of_list m hfresh hwf hag (ConLeche.not_ofListGate_of hop).1
+    char_of_nat := K.char_of_nat m hfresh hwf hag (ConLeche.not_ofListGate_of hop).2
     eq_law := heq
     rec_rules := hrec
     reduce_ops := reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag hred
@@ -151,8 +153,7 @@ recorded blocks' clauses from the bundle. -/
     (hrec : RecRules (env.consC c₀) (MWith m.M c₀.name A)) :
     EnvModel V (env.consC c₀) :=
   m.consS hwf (agreeOn_MWith (M := m.M) A hfresh) hty (Defn.of_not_defn hnotdefn) hctor
-    (basisLaws K m A hfresh hwf hop (fun cv v hint h => absurd h (hnotdefn cv v hint)) hred
-      hctors hpin hnh heq hrec)
+    (basisLaws K m A hfresh hwf hop hred hctors hpin hnh heq hrec)
     (K.lfp m hfresh hwf (agreeOn_MWith (M := m.M) A hfresh))
 
 /-- A basis cons as the step's conclusion shape: the grown model and the prefix's records. -/
