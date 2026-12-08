@@ -128796,3 +128796,81 @@ own defeq on both `Init`s.
 714/714, arena tutorial 90/92 as pinned, olean gate 690/690, trusted and `--jobs` sweeps, every
 gate); plain-reach allowlists the tower guard's reaches (fixed-size); overview and whitepaper
 links re-anchored.  **Landed** on bytearraylits (merge, `--no-ff`).  Not pushed.
+
+## TASK #662 — the old string-literal rule as a bolt-on (`String.ofList`) (2026-12-08, agent/662-oflist, base bytearraylits 65393dbb5) — HANDOVER, NOT LANDED
+
+**State.** Branch `agent/662-oflist` (worktree `_tmp/662/wt`), not merged into bytearraylits, not
+pushed.  `lake build` fails in ONE module, `Model/Modular/Restrict.lean` (`CtxSrc.model` lacks
+`oflist_law`), for a design reason below; everything else builds warning-free (the binary links
+and runs).  `lake test`, `tests/arena.sh`, OVERVIEW not done.
+
+**Finding: official v4.36's rule position is dead for these proofs.**  `try_string_lit_expansion`
+runs after lazy delta, and lazy delta unfolds `String.ofList x` (a definition since the
+`String.mk` rename) against a literal first, so the rule never sees `String.ofList`.  Master was
+linear for another reason: a literal's projection expanded to `String.ofList [chars]`, so
+`proj 0 lit =?= List.utf8Encode x` compared the character lists by the same-head shortcut.  The
+lane therefore puts the expansion INSIDE `lazyDeltaStep` (both tiers): in the one-side-unfoldable
+arms, before `tryUnfoldProjApp`, a string literal against `.app (.const String.ofList []) _`
+becomes `strLitOfList s` = `String.ofList [Char.ofNat c₁, …]` (`strOfListExpand`), and the next
+step's same-head spine shortcut compares the lists.  Departure from official (which has no rule
+there): sound (`Red.strOfList`), argued optimisation.
+
+**Checker.**  Guard `ofListOn env` (`Kernel/CoreDefs.lean`): `strTableOk`, `String.ofList` a
+level-free definition of type `List.{0} Char → String` whose value is verbatim `ofListValuePin`
+(`fun data => String.ofByteArray (List.utf8Encode data) (String.ofList._proof_1 data)`, identical
+on v4.33.0 … lean4#16917), `Char.ofNat : Nat → Char` a level-free definition, `Char : Type`.  No
+name is reserved or declined; a mismatch only turns the rule off.  Gate (`checkOfListPin`,
+`Kernel/Checker.lean`; F/C twins by helper B, `checkOfListGate{,F,C}`): at the definition of
+`String.ofList` or `Char.ofNat` after which `ofListOn` holds, six telescope certificates
+(`ofListCertStmts`: `String.ofList [] = String.ofByteArray ⟨⟨[]⟩⟩ h`; per code-point range
+`String.ofList l = String.ofByteArray ⟨⟨t⟩⟩ h' → bounds → String.ofList (Char.ofNat n :: l) =
+String.ofByteArray ⟨⟨bytes ++ t⟩⟩ h`), checked in the environment before, the declared constant
+replaced by its value, proofs from the pin dumps (new slot `String.ofList`: `ofListPin` =
+`List.utf8Encode`'s value, the variant choice of `String`'s, `ofListProofs`, `ofListTypePins` =
+`Decidable.casesOn`; all four dumps regenerated, old entries byte-identical; generator gained
+`OpSpec.coneRoots`).  No variant matching DECLINES (the flag is on, so the law must hold): with
+`String.ofList` verbatim this needs other definitions differing from every supported toolchain.
+`Char.ofNat`'s value is not pinned (long, see the open point).
+
+**Proofs (helpers A, B, C, merged).**  A: `Red.strOfList` (premise `ofListOn`), lazy-delta
+preservation/shift/extension (`EnvExt` gained a `defs` field: an extension adds no definition —
+needed because `ofListOn` reads `Char.ofNat`, which no resolved term mentions), the cached walk,
+`Red.strOfList_soundU`.  B: gate tiers and the run bridge (`OfListRun`, `DeclDefnRun`'s new
+conjunct).  C: `OfListLaw` (`EnvLaws.oflist_law`, threaded like `StrLaw`), `Model/OfListCert.lean`
+(`ofListLawS_install`: the certificates by induction over the characters, validity from `StrLaw`).
+
+**The open point (blocks Restrict, needs a ruling).**  The law relates the meanings of TWO records,
+`String.ofList` and `Char.ofNat`, and neither is a dependency of the other.  A cone export stores
+`String.ofList` FIRST (`ofl_rfl`: positions 268 vs 295), Init stores `Char.ofNat` first, so the gate
+fires at either.  The modular context model reads each law off ONE source environment through the
+record's `pinFootprint`, which must be stored in that source (`EntryScoped`, also the fold invariant
+`Verify/Cached/Scoped`).  No static footprint works (the earlier record's source lacks the later
+one), and two unrelated modules could even supply the two records, so no source ran the gate on
+both.  Proposed fix (the #661 pattern): certify each name at its OWN install, locally —
+`String.ofList` over a general `c : Char` by its code (`c.val.toBitVec.toFin.val`, the tower
+projections, as `byteNat`), `Char.ofNat` by `code (Char.ofNat n) = n` on the valid ranges — each
+read off its own source; and pin `Char.ofNat`'s value verbatim too (identical on all supported
+toolchains) so a mismatch turns the rule off instead of declining.  Alternative: drop the rule from
+modular checking (not possible without a mode bit in the core).
+
+**Numbers** (instructions:u, one run, verified, no ulimit; base = bytearraylits 65393dbb5, lane =
+the lane's binary (checker code final; only proofs open); exports by v4.36.0's leanexport, closure
+of each file's theorems, inputs `_tmp/662/fx`, `_tmp/662/ex`, results `_tmp/662/meas/results.txt`):
+
+| input | base | lane |
+|---|---|---|
+| ScA250 / 500 / 1000 / 2000 / 4000 | 22.3 / 34.0 / 80.0 / 262.7 / 991.2 G | 18.36 / 18.45 / 18.64 / 19.01 / 19.76 G |
+| ScW250 / 500 / 1000 / 2000 / 4000 | 52.2 / 153.8 / 561.2 G / killed (>1439 G) / not run | 18.36 / 18.45 / 18.63 / 19.01 / 19.77 G |
+| Ne200simp | 164.9 G | 23.08 G |
+| Match40 | 22.28 G | 19.28 G |
+| v4.36.0 Init (58547 decls) | 264.20 G | 264.38 G (+0.07 %) |
+| lean4#16917 Init | 288.65 G | 288.74 G (+0.03 %) |
+| ofl_rfl / ofl_ne / ofl_m (fixtures, `_tmp/662/fxsrc`) | 34.12 / 0.508 / 0.552 G | 0.567 / 0.586 / 0.630 G |
+
+Master-like linear cost on the old-style proofs; the Init exports carry the certificates once
+(≈ 0.08 G, also visible on the small fixtures).  All accept.
+
+**Not done.**  The open point; e2e fixtures (sources ready in `_tmp/662/fxsrc/OflLits.lean`:
+both rule orientations, every UTF-8 range, empty, 600 characters, a disequality, a literal
+`match`; planned home `tests/e2e/src-oflist/`, plus a crafted mismatch fixture); OVERVIEW (§3
+reduction, §14 departure line: the expansion before unfolding `String.ofList`); gates and battery.
