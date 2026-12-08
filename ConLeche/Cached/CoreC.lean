@@ -1632,7 +1632,8 @@ def inferBodyI (eager : Bool) (lv : Nat) (io : Bool) : Nat → Expr → CheckCM 
         let bi ← pure byteArrayName
         pure (Expr.const bi [])
       else throw (.notImplemented
-        "byte array literals before the ByteArray support declarations")
+        "byte array literals before the ByteArray support declarations, or with a ByteArray \
+          that is not the structure ByteArray.mk (data : Array UInt8)")
     | .forallE ty body => do
       -- Binder-telescope loop (task #72 discipline; the codomain sort
       -- is inferred).

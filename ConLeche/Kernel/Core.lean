@@ -1322,7 +1322,8 @@ def inferBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       -- `ByteArray` is not the structure it is a value of: decline
       if byteLitStored env && byteTableOk env then pure (.const byteArrayName [])
       else throw (.notImplemented
-        "byte array literals before the ByteArray support declarations")
+        "byte array literals before the ByteArray support declarations, or with a ByteArray \
+          that is not the structure ByteArray.mk (data : Array UInt8)")
     | .forallE ty body => do
       -- The ∀-formation rule, official-kernel style (task #100 stage 6):
       -- the codomain sort is *inferred* from the opened body.
@@ -1430,7 +1431,8 @@ def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       -- `ByteArray` is not the structure it is a value of: decline
       if byteLitStored env && byteTableOk env then pure (.const byteArrayName [])
       else throw (.notImplemented
-        "byte array literals before the ByteArray support declarations")
+        "byte array literals before the ByteArray support declarations, or with a ByteArray \
+          that is not the structure ByteArray.mk (data : Array UInt8)")
     | .forallE ty body => do
       match ← r.whnf depth (← r.infer depth ty) with
       | .sort u => do

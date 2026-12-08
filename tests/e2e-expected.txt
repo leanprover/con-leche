@@ -240,6 +240,11 @@
 # dependency of it), so the head-byte recurrences cannot be stated at the install: declined.
 # Target verdict 0 (official accepts the stream); a departure (OVERVIEW §14).
 2 byte_get_before_ofnat.ndjson
+# byte_table_other.ndjson (same script, task #660): `ByteArray`'s constructor renamed
+# `ByteArray.mk2`, `ByteArray.mk` a definition of it at the pinned type.  `ByteArray` is not the
+# structure a byte array literal is a value of, so the first literal is declined.  Target
+# verdict 0 (official accepts the stream); a departure (OVERVIEW §14).
+2 byte_table_other.ndjson
 # str_lits.ndjson (tests/e2e/src-bytelits/str_lits.lean, lean4#16917, task #657): string literals,
 # field 0 of which is the byte array literal of their UTF-8 bytes — the disequality theorems'
 # hypotheses on the bytes' size and one byte, `toByteArray` of a literal is its bytes by

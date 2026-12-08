@@ -12,6 +12,10 @@
 * `byte_get_before_ofnat.ndjson`: `UInt8.ofNat`'s declaration moved after
   `ByteArray.getAsNat!`'s, so the latter's head-byte recurrences cannot be stated at its
   install: declined (exit 2; official accepts the stream).
+* `byte_table_other.ndjson` (task #660): `ByteArray`'s constructor renamed `ByteArray.mk2`,
+  and `ByteArray.mk` a definition of it (the pinned type): `ByteArray` is not the structure a
+  byte array literal is a value of (`byteTableOk`), so the first literal is declined (exit 2;
+  official accepts the stream).
 
 Usage: mk_byte_op_fixtures.py <byte_lits.ndjson> <out dir>
 """
@@ -113,6 +117,28 @@ def main() -> None:
     assert j < g
     out = lines[:j] + lines[j + 1:g + 1] + [lines[j]] + lines[g + 1:]
     write("byte_get_before_ofnat.ndjson", out)
+
+    # `ByteArray`'s constructor renamed `ByteArray.mk2`; `ByteArray.mk` a definition of it,
+    # stored right after the block
+    mk = idx["ByteArray.mk"]
+    e_mk2 = const_ie("ByteArray.mk")
+    b = next(i for i, o in enumerate(recs)
+             if "inductive" in o and any(t["name"] == idx["ByteArray"]
+                                         for t in o["inductive"]["types"]))
+    ctor = next(c for c in recs[b]["inductive"]["ctors"] if c["name"] == mk)
+    new_name = max(names) + 1
+    out = []
+    for k, line in enumerate(lines):
+        o = recs[k]
+        if o.get("in") == mk:
+            line = dump({"in": mk, "str": dict(o["str"], str="mk2")})
+        out.append(line)
+        if k == b:
+            out.append(dump({"in": new_name, "str": {"pre": idx["ByteArray"], "str": "mk"}}))
+            out.append(dump({"def": {"all": [new_name], "hints": {"regular": 1},
+                                     "levelParams": [], "name": new_name, "safety": "safe",
+                                     "type": ctor["type"], "value": e_mk2}}))
+    write("byte_table_other.ndjson", out)
 
 
 if __name__ == "__main__":
