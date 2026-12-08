@@ -10,6 +10,7 @@ import ConLeche.Model.Rules.RecEtaSound
 import ConLeche.Model.Rules.InferSound
 import ConLeche.Model.Rules.InferSoundG
 import ConLeche.Model.Rules.InferSoundStr
+import ConLeche.Model.Rules.InferSoundByte
 import ConLeche.Model.Rules.GuardSound
 import ConLeche.Model.Rules.FormerSound
 import ConLeche.Model.Rules.CertsSound
@@ -51,11 +52,15 @@ theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
   | _, _, _, .delta h => Red.delta_sound m h
   | _, _, _, .natLit _ => Red.natLit_soundU.cond
   | _, _, _, .strLit _ => Red.strLit_soundU.cond
+  | _, _, _, .byteLit _ => Red.byteLit_soundU.cond
   | _, _, _, .proj hent hhead hi hlen hus hctor hcerts =>
     Red.proj_sound m hent hhead hi hlen hus hctor (teleArity_sound hcerts)
   | _, _, _, .natSucc hsup hw hn => Red.natSucc_sound m hin hsup (red_sound m hin hw) hn
   | _, _, _, .natOp hc hwa hn₁ hwb hn₂ hr =>
     Red.natOp_sound m hin hc (red_sound m hin hwa) hn₁ (red_sound m hin hwb) hn₂ hr
+  | _, _, _, .byteSize hst hw hn => Red.byteSize_sound m hin hst (red_sound m hin hw) hn
+  | _, _, _, .byteGet hst hwa hna hwi hni =>
+    Red.byteGet_sound m hin hst (red_sound m hin hwa) hna (red_sound m hin hwi) hni
   | _, _, _, .iota hhead hrec hlen hus hmajor hmhead hctor hrule hmlen hcase hlv
       hparams hcertR hcertC hres hidx =>
     Red.iota_sound m hhead hrec hlen hus (red_sound m hin hmajor) hmhead hctor hrule hmlen
@@ -167,6 +172,7 @@ theorem infer_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
   | _, _, _, _, .const hf hus => (Infer.const_sound m hf hus).toSem
   | _, _, _, _, .natLit h => (Infer.natLit_sound m (hin.natLitSupported h)).toSem
   | _, _, _, _, .strLit h => (Infer.strLit_sound m (hin.strLitSupported h)).toSem
+  | _, _, _, _, .byteLit h => (Infer.byteLit_sound m (hin.byteLitSupported h)).toSem
   | _, _, _, _, .forallE hs hu hbs hv =>
     Infer.forallE_soundG (infer_sound m hin hs) (red_sound m hin hu) (fun _ => hu)
       (infer_sound m hin hbs) (red_sound m hin hv) (fun _ => hv)
@@ -203,6 +209,8 @@ theorem prop_pt_io (m : EnvModel V env) (hin : RulesInputs m φ) :
   | _, _, _, _, .natLit _, rfl, hsem, _, hr, hrs, hw0 =>
     propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
   | _, _, _, _, .strLit _, rfl, hsem, _, hr, hrs, hw0 =>
+    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
+  | _, _, _, _, .byteLit _, rfl, hsem, _, hr, hrs, hw0 =>
     propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
   | _, _, _, _, .lam _ _ _, rfl, hsem, _, hr, hrs, hw0 =>
     propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)

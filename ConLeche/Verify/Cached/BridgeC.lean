@@ -143,12 +143,12 @@ cached arm's `(mkFEnv env).env`). -/
 theorem certifyNatOpEqsS_spec (henv : EnvWF env) {c : Name}
     {v : Expr} (hc : natOpNames.contains c = true) (hvf : v.hasFvar = false)
     (hs : CSOK .verified false env s₀) :
-    ⦃fun s => s = s₀⦄ certifyNatEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq (mkFEnv env).env)
+    ⦃fun s => s = s₀⦄ certifyEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq (mkFEnv env).env) 2
       ((natOpEquations 0 c).map fun eq => (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))
-    ⦃fun r s' => CSOK .verified false env s' ∧ (certifyNatEqs ((pureOps .verified).isDefEq env)
+    ⦃fun r s' => CSOK .verified false env s' ∧ (certifyEqs ((pureOps .verified).isDefEq env) 2
       ((natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))) = .ok r; ⊤⦄ := by
-  refine certifyNatEqsS_spec henv (fun eq heq => ?_) hs
+  refine certifyEqsS_spec henv (fun eq heq => ?_) hs
   obtain ⟨eq₀, heq₀, rfl⟩ := List.mem_map.mp heq
   obtain ⟨hs1, hs2⟩ := natOpEquations_wscopedB (by simpa using hc) eq₀ heq₀
   exact ⟨wscopedB_substConst0 hvf _ hs1, wscopedB_substConst0 hvf _ hs2⟩
@@ -166,6 +166,32 @@ theorem checkDivModPinConsS_spec (henv : EnvWF env)
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
   refine checkDivModPinS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
+  have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
+      = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
+  rw [hself] at hf
+  cases hf
+  exact hvf
+
+/-- The byte array operations' check through the index, at the arm's overlay. -/
+theorem checkByteOpF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : ConstantInfo) (c : Name) :
+    checkByteOpF ops (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkByteOp ops env ⟨ci :: env.consts, env.tables⟩ c := by
+  rw [checkByteOpF_congr2 _ _ (find?_overlay_push (fe := mkFEnv env) rfl ci), push_mkFEnv,
+    checkByteOpF_eq]
+
+/-- The byte array operation's check at the consed environment, whose head stores the closed
+value. -/
+theorem checkByteOpConsS_spec (henv : EnvWF env)
+    {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {ci : ConstantInfo}
+    (hci : ci = .defnInfo cv value hint)
+    (hc : byteOpNames.contains cv.name = true) (hvf : value.hasFvar = false)
+    (hs : CSOK .verified false env s₀) :
+    ⦃fun s => s = s₀⦄ checkByteOp (sharedOpsC .verified (mkFEnv env)) env
+      ⟨ci :: env.consts, env.tables⟩ cv.name
+    ⦃fun r s' => CSOK .verified false env s' ∧ (checkByteOp (pureOps .verified) env
+      ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
+  subst hci
+  refine checkByteOpS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -282,7 +308,8 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
         natOpStoredOkF_overlay, find?_overlay_mkFEnv, Env.find?_cons, ConstantInfo.name,
         ConstantInfo.toConstantVal] =>
       vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkDefnValCI_spec henv,
-        checkDivModPinC_overlay, certifyNatOpEqsS_spec henv,
+        checkDivModPinC_overlay, certifyNatOpEqsS_spec henv, checkByteOpF_overlay,
+        checkByteOpConsS_spec henv (cv := cv) (value := value) (hint := hint),
         checkDivModPinConsS_spec henv (cv := cv) (value := value) (hint := hint)] <;> finish
 
 /-- One step of the converted-declaration fold: a successful run from a

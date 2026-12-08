@@ -214,7 +214,7 @@ about a name the kernel fabricates:
 * the body of every projection-table entry (a `.proj` node's type);
 * constructors are no members (the K / `And` rescues and the `Nat`
   literal's constructor form fabricate constructor heads);
-* the literal-support names (`Nat`, `String` and its constructor form's
+* the literal-support names (`Nat`, `String`, `ByteArray` and their constructor forms'
   constants) are no members when the literal support is on;
 * the `Bool` constructors are no members when `Nat.beq`/`Nat.ble` are
   stored (literal acceleration produces them). -/
@@ -231,6 +231,9 @@ about a name the kernel fabricates:
   (strLitStored env = true →
     stringName ∉ names ∧ stringOfListName ∉ names ∧ listNilName ∉ names ∧
       listConsName ∉ names ∧ charName ∉ names ∧ charOfNatName ∉ names) ∧
+  (byteLitStored env = true →
+    byteArrayName ∉ names ∧ byteArrayMkName ∉ names ∧ arrayMkName ∉ names ∧ uint8Name ∉ names ∧
+      uint8OfNatName ∉ names ∧ listNilName ∉ names ∧ listConsName ∉ names) ∧
   boolTrueName ∉ names ∧ boolFalseName ∉ names
 
 /-! ## Literals -/
@@ -250,6 +253,20 @@ theorem strLitToConstructor_occDeep {env : Env} {names : List Name}
   simp only [Expr.occDeep, strLitList_occDeep hc hn hk ho, Bool.or_false]
   simpa using hso
 
+theorem byteLitList_occDeep {names : List Name} (hu : uint8Name ∉ names)
+    (hn : listNilName ∉ names) (hk : listConsName ∉ names) (ho : uint8OfNatName ∉ names) :
+    ∀ xs : List UInt8, (byteLitList xs).occDeep names = false
+  | [] => by simp [byteLitList, Expr.occDeep, hu, hn]
+  | x :: xs => by
+    simp [byteLitList, Expr.occDeep, hu, hk, ho, byteLitList_occDeep hu hn hk ho xs]
+
+theorem byteLitToConstructor_occDeep {env : Env} {names : List Name}
+    (hN : WhnfNamesFree env names) (hs : byteLitStored env = true) (b : ByteArray) :
+    (byteLitToConstructor b).occDeep names = false := by
+  obtain ⟨-, hbm, ham, hu, ho, hn, hk⟩ := hN.2.2.2.2.2.2.2.1 hs
+  rw [byteLitToConstructor_eq]
+  simp [Expr.occDeep, byteLitList_occDeep hu hn hk ho, hbm, ham, hu]
+
 theorem litToCtorIfNat_occDeep {env : Env} {names : List Name}
     (hN : WhnfNamesFree env names) {e : Expr} (he : e.occDeep names = false) :
     (litToCtorIfNat env e).occDeep names = false := by
@@ -261,7 +278,7 @@ theorem litToCtorIfNat_occDeep {env : Env} {names : List Name}
       obtain ⟨-, hz, hsu⟩ := hN.2.2.2.2.2.1 hs
       cases n <;> simp [natLitToConstructor, Expr.occDeep, hz, hsu]
     · exact he
-  | .lit (.strVal _) => exact he
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => exact he
   | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => exact he
 
@@ -364,12 +381,13 @@ theorem occDeep_reduceOps {env : Env} {names : List Name} (hN : WhnfNamesFree en
       (hN.2.2.1 _ _ _ _ _ _ hfc (Expr.not_mem_of_getAppFn h hfn) _ hrl)
   litCtor h := litToCtorIfNat_occDeep hN h
   strCtor s hs := strLitToConstructor_occDeep hN hs s
+  byteCtor b hb := byteLitToConstructor_occDeep hN hb b
   projSub h := by simpa [Expr.occDeep] using h
   natLit _ := rfl
   boolLit _ hbn := by
     rcases hbn with rfl | rfl
-    · exact Expr.occDeep_const hN.2.2.2.2.2.2.2.1
-    · exact Expr.occDeep_const hN.2.2.2.2.2.2.2.2
+    · exact Expr.occDeep_const hN.2.2.2.2.2.2.2.2.1
+    · exact Expr.occDeep_const hN.2.2.2.2.2.2.2.2.2
   delta hu h := unfoldDefinition_occDeep hN hu h
 
 /-- "Names no member" is closed under the type rules. -/
@@ -382,6 +400,7 @@ theorem occDeep_inferOps {env : Env} {names : List Name} (hN : WhnfNamesFree env
     exact hN.1 _ _ hf (by simpa [Expr.occDeep] using h)
   natType hs := Expr.occDeep_const (hN.2.2.2.2.2.1 hs).1
   strType hs := Expr.occDeep_const (hN.2.2.2.2.2.2.1 hs).1
+  byteType hs := Expr.occDeep_const (hN.2.2.2.2.2.2.2.1 hs).1
   lam {_ d ty body bt} h ih := by
     simp only [Expr.occDeep, Bool.or_eq_false_iff] at h ⊢
     exact ⟨h.1, Expr.occDeep_abstract1 d bt 0 (ih () (Expr.occDeep_instantiate1 (v := .fvar d ty)
@@ -892,7 +911,7 @@ theorem whnfNamesFree_formers {env envI : Env} (hwf : EnvWF env)
     · rw [hnon _ hn] at hc; exact hkN.1 c hc
     · rw [hnon _ hz] at hc; exact hkN.2.1 c hc
     · rw [hnon _ hsu] at hc; exact hkN.2.2 c hc
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- stored types
     intro n ci hf hn
     rw [hnon n hn] at hf
@@ -965,6 +984,34 @@ theorem whnfNamesFree_formers {env envI : Env} (hwf : EnvWF env)
     rw [htyO] at hrO
     simp only [Expr.constsResolve, Bool.and_eq_true] at hrO
     exact ⟨hold _ hrO.2, hO', hNil', hCons', hold _ hrO.1.2, hCO'⟩
+  · -- the byte-array-support names
+    intro hs
+    obtain ⟨-, ciB, ciBM, ciA, ciAM, ciU, ciUO, ciL, ciN, ciC, -, -, hfBM, hBM, -, -, hfAM, hAM,
+      -, -, hfUO, hUO, -, -, hfN, hNil, hfC, hCons⟩ :=
+      byteLitSupported_inv (byteLitSupported_of_shapes hsh hkI hs)
+    obtain ⟨-, htyBM⟩ := byteArrayMkTyOk_inv hBM
+    have hBM' : byteArrayMkName ∉ names :=
+      hnotSort _ _ (by simp [declinedAtDefinition]) hfBM
+        (fun s => by rw [htyBM]; simp [Expr.piResult])
+    obtain ⟨p, -, htyAM⟩ := arrayMkTyOk_inv hAM
+    have hAM' : arrayMkName ∉ names :=
+      hnotSort _ _ (by simp [declinedAtDefinition]) hfAM
+        (fun s => by rw [htyAM]; simp [Expr.piResult])
+    obtain ⟨-, htyUO⟩ := uint8OfNatTyOk_inv hUO
+    have hUO' : uint8OfNatName ∉ names :=
+      hnotSort _ _ (by simp [declinedAtDefinition]) hfUO
+        (fun s => by rw [htyUO]; simp [Expr.piResult])
+    have hNil' : listNilName ∉ names :=
+      hnotSort _ _ (by simp [declinedAtDefinition]) hfN (listNilTyOk_piResult hNil)
+    have hCons' : listConsName ∉ names :=
+      hnotSort _ _ (by simp [declinedAtDefinition]) hfC (listConsTyOk_piResult hCons)
+    -- `ByteArray.mk : Array UInt8 → ByteArray` is older than the block, and
+    -- so are the `ByteArray` and `UInt8` it mentions
+    rw [hnon _ hBM'] at hfBM
+    have hrBM := (hwf.consts _ (Env.find?_mem hfBM)).2.2.1
+    rw [htyBM] at hrBM
+    simp only [Expr.constsResolve, Bool.and_eq_true] at hrBM
+    exact ⟨hold _ hrBM.2, hBM', hAM', hold _ hrBM.1.2, hUO', hNil', hCons'⟩
   · exact hBool
 
 end ConLeche

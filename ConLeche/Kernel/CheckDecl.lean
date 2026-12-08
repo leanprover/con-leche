@@ -51,7 +51,7 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
           s!"nonstandard structural Nat operation environment ({cv.name})")
       match env2.find? cv.name with
       | some (.defnInfo _ value' _) =>
-        let ok ← certifyNatEqs (ops.isDefEq env)
+        let ok ← certifyEqs (ops.isDefEq env) 2
           ((natOpEquations 0 cv.name).map fun eq =>
             (Expr.substConst0 cv.name value' eq.1,
              Expr.substConst0 cv.name value' eq.2))
@@ -59,6 +59,11 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
           throw (.notImplemented
             s!"nonstandard structural Nat operation ({cv.name})")
       | _ => throw (.internal s!"structural Nat operation not stored ({cv.name})")
+    -- The byte array operations (lean4#16917), certified alike: the byte
+    -- array literal's support constants stored with their pinned types, the
+    -- operation's type pinned, its recurrences checked before it is stored.
+    if byteOpNames.contains cv.name then
+      checkByteOp ops env env2 cv.name
     -- WF-recursive Nat pins (`Nat.div`/`Nat.mod`): the stored value must
     -- be definitionally equal to some committed pin variant of a
     -- toolchain's own (helper-unfolded) definition, and that variant's

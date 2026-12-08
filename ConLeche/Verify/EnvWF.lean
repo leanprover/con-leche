@@ -263,7 +263,7 @@ theorem litShapeAt_of_reservedRec {cv : ConstantVal} (h : reservedRecName cv.nam
   subst hc
   refine litShapeOk_of_not_lit ?_
   simp only [reservedRecName, Bool.or_eq_false_iff] at h
-  exact h.1.1.1.1.1
+  exact h.1.1.1.1.1.1
 
 /-- `find?` on a cons. -/
 theorem Env.find?_cons {c : ConstantInfo} {cs : List ConstantInfo} {ts : List ProjTable}
@@ -379,6 +379,10 @@ theorem Expr.constsResolve_of_find {env env' : Env}
         hf _ h.1.1.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.1.1.2⟩,
         hf _ h.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.2⟩, hf _ h.1.1.1.2⟩,
         hf _ h.1.1.2⟩, hf _ h.1.2⟩, hf _ h.2⟩
+    | byteArrayVal b =>
+      intro h
+      simp only [Expr.constsResolve, byteLitStored, natLitStored, Bool.and_eq_true] at h ⊢
+      exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hf _ h.1.1.1.1.1.1.1.1.1.1.1, hf _ h.1.1.1.1.1.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.1.2⟩, hf _ h.1.1.1.1.2⟩, hf _ h.1.1.1.2⟩, hf _ h.1.1.2⟩, hf _ h.1.2⟩, hf _ h.2⟩
   | fvar idx ty ih =>
     intro h
     simp only [Expr.constsResolve] at h ⊢

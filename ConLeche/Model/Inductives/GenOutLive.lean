@@ -106,6 +106,8 @@ theorem Infer.rnf {env : Env} :
   | _, _, _, _, .strLit h, _ => by
     simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, ConLeche.strLitStored,
       ConLeche.natLitStored]
+  | _, _, _, _, .byteLit h, _ => by
+    simpa [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve] using h
   | _, _, _, _, .forallE h1 _ h3 _, hg => by
     have h1' := Infer.rnf h1 hg
     have h3' := RNF.of_instantiate1 _ _ 0 (Infer.rnf h3 hg)

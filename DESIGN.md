@@ -128254,3 +128254,74 @@ lane found, on agent/653-anneq (not merged; commits 2e4837209 = this landing, 7d
   annotation case works and accepts every recursor Lean writes.  Stopped by the maintainer
   (2026-12-07): keep it.  For #646's `AnnFit` the cheap fix is to pin the annotation constants'
   types in `annIdent` (≈0.4–0.6 k).
+
+## TASK #656 — byte array literals (lean4#16917): parse, type, expand, and the certified `ByteArray.size`/`getAsNat!` fast path (2026-12-07/08, agent/656-bytelits; base bytearraylits = master 3b4917b54)
+
+**Done (on agent/656-bytelits, builds and tests warning-free; gates layering, trust-surface,
+plain-reach, binary-link, shake, quote, overview-links, no-local-paths pass).**
+* `Literal.byteArrayVal (b : ByteArray)`, hashed by `lean_byte_array_hash`, compared pointer
+  first.  The export key `byteArrayVal` with lowercase hex pairs, lean4#16917's `scanQuotedHex`
+  verbatim; the schema reads it with the scanner's `hexValue?` (as `natVal` with
+  `decimalValue?`), so `scanQuotedHex_agrees` needs no second decoder.  The `.olean` reader's
+  `Literal` constructor 2: a one-byte scalar array (tag 248, `m_other` = 1).
+* Meaning (ruling 2026-12-07): `byteLitVal`, the value of official's constructor form
+  `ByteArray.mk (Array.mk.{0} UInt8 [UInt8.ofNat (lit b), …])` (`byteLitToConstructor`); the
+  support names `ByteArray`, `ByteArray.mk`, `Array`, `Array.mk`, `UInt8`, `UInt8.ofNat` (and
+  `List`'s) pinned by type in `litShapeOk`; `ByteArray.mk`, `Array.mk`, `UInt8.ofNat` declined at
+  a definition as former names, like the string literal's.  No `FEnv` flag: the guard
+  `byteLitStoredBy` is read at the literal.
+* Inference `lit : ByteArray`; expansion at the ι major and projection sites, not re-reduced
+  (official's `byte_array_lit_to_constructor`); the ι major skips the structure rescue as a
+  string literal does.  `Red.byteLit`, `Infer.byteLit`, their soundness, and every walk proof.
+* Fixtures: `byte_lits.ndjson` (from `tests/e2e/src-bytelits/`, exported by the lean4#16917
+  toolchain: size, getAsNat! in/out of bounds, the `ne_of_*` hypotheses, `decide`, the
+  constructor form; accept) and three malformed-hex twins (exit 3, as the toolchain's reader).
+* The lean4#16917 toolchain's `Init` export: accepted by master and by this lane alike
+  (67610 declarations); instructions:u 287.50 G (master) vs 287.62 G (+0.04 %).  `Init` has no
+  byte literals; its string literals still take the `String.ofList` route (#657).
+
+**The fast path (ruling 3), landed.**  Certified like the structural `Nat` operations.
+* Checker: `byteOpNames` (`ByteArray.size`, `ByteArray.getAsNat!`) are reserved (`natOpName`,
+  `reservedRecName`); a definition there runs `checkByteOp` (`Kernel/Checker.lean`; cached twin
+  `checkByteOpF`): `byteOpGuard` (the support constants with their pinned types), the pinned
+  type (`byteOpStoredOk`: `ByteArray → Nat`, `ByteArray → Nat → Nat`), and `byteOpEquations`
+  checked by `certifyEqs` before the push, self-references substituted.  `certifyNatEqs`
+  became `certifyEqs defeq d` (the depth is the number of frame variables: 2 for `Nat`, 3
+  here: `x : UInt8`, `l : List UInt8`, `i : Nat`); `NatEqsRun` became `EqsRun env d`.
+* Equations: `size ⟨⟨[]⟩⟩ ≡ zero`, `size ⟨⟨x :: l⟩⟩ ≡ succ (size ⟨⟨l⟩⟩)`,
+  `get ⟨⟨[]⟩⟩ i ≡ zero`, `get ⟨⟨x :: l⟩⟩ (succ i) ≡ get ⟨⟨l⟩⟩ i`, and the head byte as the
+  256 literal instances `get ⟨⟨UInt8.ofNat (lit k) :: l⟩⟩ zero ≡ lit k` (chosen over
+  `≡ Nat.mod x 256`: the model needs no `Nat.mod` law and no dependency on the certified
+  `Nat.mod`; the 258 checks cost ≈ 0.07 G instructions on the Init export, one install).
+* `reduceNat` (both cores): `ByteArray.size` with one argument and `getAsNat!` with two, the
+  byte array argument whnf'd to a literal, then the index to a `Nat` literal (official
+  order); `byteGetAsNat` is `0` out of bounds.  The result is guarded by `byteLitStored env`,
+  checked AFTER the literal test (so the extension relation `reduceNat_rel` stays an
+  equality: a resolved byte literal implies the guard): no observable difference, a checked
+  term holds a byte literal only where the support is stored.  `Red.byteSize`/`Red.byteGet`
+  carry that premise, which gives the soundness `byteLitSupported` (nat_kinds + shapes).
+* `ByteArray.size`'s guard does NOT read `UInt8.ofNat` (`byteArraySupported`): it is no
+  dependency of `size`, and a closure export stores `size` first (byte_lits.ndjson: position
+  42 vs 190).  `getAsNat!`'s head-byte equations name it, so its guard needs it: a stream
+  storing `getAsNat!` before `UInt8.ofNat` is DECLINED (fixture `byte_get_before_ofnat`,
+  target 0; OVERVIEW §14).  Possible follow-up: move `UInt8.ofNat` ahead in `preparePrelude`,
+  as the WF-op dependencies are.
+* Meaning change in the lane: a literal's bytes are `b.data.toList` (not the loop
+  `b.toList`), so `b.size`/`b[i]` relate to them (`byteArray_size_eq`, `byteGetAsNat_eq`).
+* Model: `ByteOps` (`Model/Env/Laws.lean`): stored ⇒ the guard's reads stored
+  (`byteOpReads`, also the operation's `pinFootprint`), the pinned type at whatever record
+  holds the name (`byteOpPinnedOk`; a context may hold a statement), and the equations as
+  value equations at `byteVars`.  `byteOpsS_install` (`Model/ByteEqs.lean`) converts the
+  runs through `DefEqClaimV` with the `ByteVal` grading over `ByteSupp`; carried by
+  `ConsTransport.byte_ops`, `EnvLaws.agree`, `OwnedLaws`, `BasisRename`, `CopyStmt`,
+  `StoredRecs`, `BlockPush`, `Modular/Restrict{,Nat}`.  The closed forms
+  (`byteOpS_size`, `byteOpS_get`, induction on the byte list) give the rules tier's
+  `ByteOpRow` (`Capstone.byteOpRowS_of`), consumed by `Red.byteSize_sound`/`byteGet_sound`.
+* Fixtures: `byte_lits.ndjson` re-exported with a 4096-byte literal (size, last byte, out
+  of bounds, disequalities; 2.49 G → 0.45 G instructions with the fast path),
+  `byte_size_nonstandard`/`byte_get_nonstandard` (decline 2), `byte_get_wrong` (reject 1),
+  `byte_get_before_ofnat` (decline 2) — `scripts/mk_byte_op_fixtures.py`.
+* lean4#16917 Init export: accepted (67610 declarations); instructions:u 287.49 G (base
+  3b4917b54) vs 287.69 G (+0.07 %, literals and fast path together).
+* No disagreement found between the PR's kernel rules and the proof: every equation holds
+  by `rfl` in the PR toolchain and is accepted by con-leche's own defeq on the PR's Init.

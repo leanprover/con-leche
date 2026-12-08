@@ -62,6 +62,12 @@ theorem strLit (h : Ext env env') (hn : strLitStored env = true) : strLitStored 
   exact ⟨⟨⟨⟨⟨⟨⟨h.natLit h0, h.isSome h1⟩, h.isSome h2⟩, h.isSome h3⟩, h.isSome h4⟩,
     h.isSome h5⟩, h.isSome h6⟩, h.isSome h7⟩
 
+theorem byteLit (h : Ext env env') (hn : byteLitStored env = true) :
+    byteLitStored env' = true := by
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := byteLitStored_iff.mp hn
+  exact byteLitStored_iff.mpr ⟨h.isSome h0, h.isSome h1, h.isSome h2, h.isSome h3, h.isSome h4,
+    h.isSome h5, h.isSome h6, h.isSome h7, h.isSome h8, h.isSome h9, h.isSome h10, h.isSome h11⟩
+
 end Ext
 
 /-! ## The readers, at a lookup that keeps every answer -/
@@ -336,8 +342,11 @@ theorem Red.mono (hx : Ext env env') : ∀ {d : Nat} {e e' : Expr}, Red env d e 
   | _, _, _, .delta h => .delta (hx.unfold h)
   | _, _, _, .natLit h => .natLit (hx.natLit h)
   | _, _, _, .strLit h => .strLit (hx.strLit h)
+  | _, _, _, .byteLit h => .byteLit (hx.byteLit h)
   | _, _, _, .natSucc h r l => .natSucc (hx.natLit h) (Red.mono hx r) l
   | _, _, _, .natOp m r₁ l₁ r₂ l₂ o => .natOp m (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂ o
+  | _, _, _, .byteSize h r l => .byteSize (hx.byteLit h) (Red.mono hx r) l
+  | _, _, _, .byteGet h r₁ l₁ r₂ l₂ => .byteGet (hx.byteLit h) (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂
   | _, _, _, .proj hp hfn hi hl hu hc hpeel =>
     .proj (hx.findProj hp) hfn hi hl hu (hx.find _ _ hc) hpeel
   | _, _, _, .iota h₁ h₂ h₃ h₄ r h₆ h₇ h₈ h₉ ic lv dl peel certs res dl₂ =>
@@ -425,6 +434,7 @@ theorem Infer.mono (hx : Ext env env') :
   | _, _, _, _, .const h₁ h₂ => .const (hx.find _ _ h₁) h₂
   | _, _, _, _, .natLit h => .natLit (hx.natLit h)
   | _, _, _, _, .strLit h => .strLit (hx.strLit h)
+  | _, _, _, _, .byteLit h => .byteLit (hx.byteLit h)
   | _, _, _, _, .forallE i₁ r₁ i₂ r₂ =>
     .forallE (Infer.mono hx i₁) (Red.mono hx r₁) (Infer.mono hx i₂) (Red.mono hx r₂)
   | _, _, _, _, .lam i₁ r i₂ =>

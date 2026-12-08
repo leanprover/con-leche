@@ -69,25 +69,25 @@ theorem checkReducePinS_spec (henv : EnvWF env) {env2 : Env}
       @wscoped_of_hasFvar_false 0 (reduceDeclPin c)] =>
     vcgen [checkReducePin, defeqS_spec henv] <;> finish
 
-/-- `certifyNatEqs` at the cached shared operations. -/
-theorem certifyNatEqsS_spec (henv : EnvWF env) :
+/-- `certifyEqs` at the cached shared operations. -/
+theorem certifyEqsS_spec (henv : EnvWF env) {d : Nat} :
     ∀ {eqs : List (Expr × Expr)},
-      (∀ eq ∈ eqs, (eq.1.wscopedB 2 = true) ∧ (eq.2.wscopedB 2 = true)) →
+      (∀ eq ∈ eqs, (eq.1.wscopedB d = true) ∧ (eq.2.wscopedB d = true)) →
       ∀ {s₀ : CState}, CSOK .verified false env s₀ →
-      ⦃fun s => s = s₀⦄ certifyNatEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq env) eqs
+      ⦃fun s => s = s₀⦄ certifyEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq env) d eqs
       ⦃fun v s' => CSOK .verified false env s' ∧
-        certifyNatEqs ((pureOps .verified).isDefEq env) eqs = .ok v; ⊤⦄ := by
+        certifyEqs ((pureOps .verified).isDefEq env) d eqs = .ok v; ⊤⦄ := by
   intro eqs
   induction eqs with
   | nil =>
     intro _ _ _
-    sym only [conleche_grind, certifyNatEqs.eq_1] => vcgen [certifyNatEqs] <;> finish
+    sym only [conleche_grind, certifyEqs.eq_1] => vcgen [certifyEqs] <;> finish
   | cons eq rest ih =>
     intro hsc _ hs
-    sym only [conleche_grind, certifyNatEqs.eq_2,
+    sym only [conleche_grind, certifyEqs.eq_2,
         Expr.WScoped.of_wscopedB (hsc eq List.mem_cons_self).1,
         Expr.WScoped.of_wscopedB (hsc eq List.mem_cons_self).2] =>
-      vcgen [certifyNatEqs, defeqS_spec henv hs,
+      vcgen [certifyEqs, defeqS_spec henv hs,
         ih (fun e he => hsc e (List.mem_cons_of_mem _ he))] <;>
         finish
 
@@ -241,6 +241,31 @@ theorem checkDivModPinS_spec (henv : EnvWF env) {env2 : Env}
       checkDivModPin (pureOps .verified) pins env env2 c = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkDivModPin.eq_1] =>
     vcgen [checkDivModPin, checkDivModPinLoopS_spec henv hc] <;> finish
+
+/-- The byte array operations' recurrences at a closed value, at the cached shared operations. -/
+theorem certifyByteOpEqsS_spec (henv : EnvWF env) {c : Name} (hc : c ∈ byteOpNames)
+    {v : Expr} (hvf : v.hasFvar = false) (hs : CSOK .verified false env s₀) :
+    ⦃fun s => s = s₀⦄ certifyEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq env) 3
+      ((byteOpEquations 0 c).map fun eq => (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))
+    ⦃fun r s' => CSOK .verified false env s' ∧ (certifyEqs ((pureOps .verified).isDefEq env) 3
+      ((byteOpEquations 0 c).map fun eq =>
+        (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))) = .ok r; ⊤⦄ := by
+  refine certifyEqsS_spec henv (fun eq heq => ?_) hs
+  obtain ⟨eq₀, heq₀, rfl⟩ := List.mem_map.mp heq
+  obtain ⟨hs1, hs2⟩ := byteOpEquations_wscopedB hc eq₀ heq₀
+  exact ⟨wscopedB_substConst0 hvf _ hs1, wscopedB_substConst0 hvf _ hs2⟩
+
+/-- `checkByteOp` at the cached shared operations, where the stored value is closed. -/
+theorem checkByteOpS_spec (henv : EnvWF env) {env2 : Env}
+    {c : Name} (hc : c ∈ byteOpNames)
+    (hv'f : ∀ cv' v' h', env2.find? c = some (.defnInfo cv' v' h') →
+      v'.hasFvar = false)
+    (hs : CSOK .verified false env s₀) :
+    ⦃fun s => s = s₀⦄ checkByteOp (sharedOpsC .verified (mkFEnv env)) env env2 c
+    ⦃fun v s' => CSOK .verified false env s' ∧
+      checkByteOp (pureOps .verified) env env2 c = .ok v; ⊤⦄ := by
+  sym only [conleche_grind, checkByteOp.eq_1] =>
+    vcgen [checkByteOp, certifyByteOpEqsS_spec henv hc] <;> finish
 
 end Walks1
 

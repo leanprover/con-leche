@@ -38,6 +38,10 @@ theorem constsAll_of_needs {p : Name → Prop} :
     simp only [Expr.needs, litNeeds, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq] at h
     exact h
+  | .lit (.byteArrayVal _), h => by
+    simp only [Expr.needs, litNeeds, List.mem_cons, List.not_mem_nil, or_false,
+      forall_eq_or_imp, forall_eq] at h
+    exact h
   | .const n _, h => h n (by simp [Expr.needs])
   | .fvar _ ty, h => constsAll_of_needs (e := ty) (by simpa [Expr.needs] using h)
   | .app f a, h => by

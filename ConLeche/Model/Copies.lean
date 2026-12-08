@@ -231,6 +231,42 @@ theorem listConsTyOk_copy {c c' : ConstantInfo} (hc : ConstCopy c c')
     obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
     simp [ConstantVal.atLps, Expr.instantiateLevelParams, Level.subst, Level.subst.go]
 
+theorem arrayTyOk_copy {c c' : ConstantInfo} (hc : ConstCopy c c')
+    (h : arrayTyOk (some c) = true) : arrayTyOk (some c') = true := by
+  rcases hc with rfl | ⟨ps, rfl, -, hl, -⟩
+  · exact h
+  have hP : ∀ x y : ConstantInfo, x.toConstantVal = y.toConstantVal →
+      arrayTyOk (some x) = arrayTyOk (some y) := fun x y e => by simp only [arrayTyOk, e]
+  rw [shape_cv hP]
+  rw [hP c (.axiomInfo c.toConstantVal) rfl] at h
+  generalize c.toConstantVal = cv at h hl
+  obtain ⟨nm, lps, ty⟩ := cv
+  simp only [arrayTyOk, ConstantInfo.toConstantVal] at h hl ⊢
+  match lps, ty, ps, hl, h with
+  | [p], .forallE (.sort u1) (.sort u2), [p'], _, h =>
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp [ConstantVal.atLps, Expr.instantiateLevelParams, Level.subst, Level.subst.go]
+
+theorem arrayMkTyOk_copy {c c' : ConstantInfo} (hc : ConstCopy c c')
+    (h : arrayMkTyOk (some c) = true) : arrayMkTyOk (some c') = true := by
+  rcases hc with rfl | ⟨ps, rfl, -, hl, -⟩
+  · exact h
+  have hP : ∀ x y : ConstantInfo, x.toConstantVal = y.toConstantVal →
+      arrayMkTyOk (some x) = arrayMkTyOk (some y) := fun x y e => by
+    simp only [arrayMkTyOk, e]
+  rw [shape_cv hP]
+  rw [hP c (.axiomInfo c.toConstantVal) rfl] at h
+  generalize c.toConstantVal = cv at h hl
+  obtain ⟨nm, lps, ty⟩ := cv
+  simp only [arrayMkTyOk, ConstantInfo.toConstantVal] at h hl ⊢
+  match lps, ty, ps, hl, h with
+  | [p], .forallE (.sort u1) (.forallE (.app (.const l1 us1) (.bvar 0))
+      (.app (.const a1 us2) (.bvar 1))), [p'], _, h =>
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
+    simp [ConstantVal.atLps, Expr.instantiateLevelParams, Level.subst, Level.subst.go]
+
 /-- **A literal name's stored constant has its shape**, off `EnvWF`. -/
 theorem shape_of_wf {env : Env} (hwf : EnvWF env) {n : Name} {c : ConstantInfo}
     (hf : env.find? n = some c) :

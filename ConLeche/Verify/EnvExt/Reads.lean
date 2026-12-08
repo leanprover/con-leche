@@ -4,6 +4,7 @@ public import ConLeche.Verify.EnvWF
 import ConLeche.Verify.InferLemmas
 public import ConLeche.Verify.EnvPreds
 import ConLeche.Verify.StrLitExpr
+import ConLeche.Verify.ByteLitExpr
 import ConLeche.Verify.InstSpine
 
 /-!
@@ -428,6 +429,32 @@ theorem strLit_of_res {s : String} (h : Res env₁ (.lit (.strVal s))) :
     hx.find_of_isSome h₅, hx.find_of_isSome h₆, hx.find_of_isSome h₇, hx.find_of_isSome h₈,
     hx.find_of_isSome h₉, hx.find_of_isSome h₁₀]
 
+/-- A resolved byte array literal's support. -/
+theorem byteLit_of_res {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b))) :
+    byteLitStored env₂ = byteLitStored env₁ := by
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀, h₁₁, h₁₂⟩ := byteLitStored_iff.mp h
+  unfold byteLitStored natLitStored
+  rw [hx.find_of_isSome h₁, hx.find_of_isSome h₂, hx.find_of_isSome h₃, hx.find_of_isSome h₄,
+    hx.find_of_isSome h₅, hx.find_of_isSome h₆, hx.find_of_isSome h₇, hx.find_of_isSome h₈,
+    hx.find_of_isSome h₉, hx.find_of_isSome h₁₀, hx.find_of_isSome h₁₁, hx.find_of_isSome h₁₂]
+
+omit hx in
+/-- A byte array literal's constructor form's constants, off a resolved literal. -/
+theorem res_byteLitToConstructor {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b))) :
+    Res env₁ (byteLitToConstructor b) := by
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨h₁, h₂, h₃, -, h₅, -, h₇, h₈, h₉, -, h₁₁, h₁₂⟩ := byteLitStored_iff.mp h
+  rw [byteLitToConstructor_eq]
+  refine res_app.mpr ⟨res_const.mpr h₅, res_app.mpr ⟨res_app.mpr ⟨res_const.mpr h₇,
+    res_const.mpr h₈⟩, ?_⟩⟩
+  generalize b.data.toList = xs
+  induction xs with
+  | nil => simp [byteLitList, Res, Expr.constsResolve, h₈, h₁₁]
+  | cons x xs ih =>
+    simp only [byteLitList, Res, Expr.constsResolve, Bool.and_eq_true]
+    exact ⟨⟨⟨h₁₂, h₈⟩, h₉, ⟨⟨h₁, h₂⟩, h₃⟩⟩, ih⟩
+
 omit hx in
 /-- A constructor form's constants, off a resolved literal. -/
 theorem res_strLitToConstructor {s : String} (h : Res env₁ (.lit (.strVal s))) :
@@ -457,15 +484,15 @@ theorem res_litToCtorIfNat {e : Expr} (he : Res env₁ e) : Res env₁ (litToCto
         refine res_app.mpr ⟨res_const.mpr he.2, ?_⟩
         simp [Res, Expr.constsResolve, he.1.1, he.1.2, he.2]
     · exact he
-  | .lit (.strVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
-  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => exact he
+  | .lit (.strVal _) | .lit (.byteArrayVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
+  | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => exact he
 
 theorem litToCtorIfNat_ext {e : Expr} (he : Res env₁ e) :
     litToCtorIfNat env₂ e = litToCtorIfNat env₁ e := by
   match e with
   | .lit (.natVal n) => simp only [litToCtorIfNat, natLit_of_res hx he]
-  | .lit (.strVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
-  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
+  | .lit (.strVal _) | .lit (.byteArrayVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
+  | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
 
 /-- What `unfoldDefinition` returns resolves. -/
 theorem res_unfoldDefinition {e e' : Expr} (he : Res env₁ e)

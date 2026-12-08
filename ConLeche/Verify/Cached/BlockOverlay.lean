@@ -184,7 +184,7 @@ theorem sharedOpsC_congr {mode : CheckMode} {fe₁ fe₂ : FEnv} (hfe : fe₁.fi
 theorem constsResolveF_congr {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?) :
     ∀ e : Expr, e.constsResolveF fe₁ = e.constsResolveF fe₂
   | .bvar _ | .sort _ => rfl
-  | .lit (.natVal _) | .lit (.strVal _) | .const _ _ => by
+  | .lit (.natVal _) | .lit (.strVal _) | .lit (.byteArrayVal _) | .const _ _ => by
     simp only [Expr.constsResolveF, hfe]
   | .fvar _ ty => by simp only [Expr.constsResolveF, constsResolveF_congr hfe ty]
   | .app f a => by

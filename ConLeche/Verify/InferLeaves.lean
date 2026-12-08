@@ -258,7 +258,7 @@ theorem litToCtorIfNat_fvarLeaves {env : Env} {e : Expr} :
     · rw [natLitToConstructor_fvarLeaves] at hl
       cases hl
     · exact hl
-  | .lit (.strVal _), hl => exact hl
+  | .lit (.strVal _), hl | .lit (.byteArrayVal _), hl => exact hl
   | .bvar _, hl | .fvar _ _, hl | .sort _, hl | .const _ _, hl
   | .app _ _, hl | .lam _ _, hl | .forallE _ _, hl
   | .letE _ _ _, hl | .proj _ _ _, hl => exact hl
@@ -273,7 +273,7 @@ theorem litToCtorIfNat_looseBVars {env : Env} {e : Expr} {k : Nat}
     split
     · exact natLitToConstructor_looseBVars n
     · exact hb
-  | .lit (.strVal _) => exact hb
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => exact hb
   | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
     exact hb
@@ -382,6 +382,7 @@ theorem wscoped_reduceOps (henv : EnvWF env) :
   iota _ _ hfc hrl _ _ hv := RecRule.iotaReduct_WScoped (recRule_rhs_wf henv hfc hrl).1 hv
   litCtor h := litToCtorIfNat_WScoped h
   strCtor s _ := strLitToConstructor_WScoped s _
+  byteCtor b _ := byteLitToConstructor_WScoped b _
   projSub h := by simpa [WScoped] using h
   natLit _ := by simp [WScoped]
   boolLit _ _ := by simp [WScoped]
@@ -403,6 +404,7 @@ theorem leaves_reduceOps (henv : EnvWF env) (S : ι → Nat × Expr → Prop) :
     exact hv x hx l hlx
   litCtor h l hl := h l (litToCtorIfNat_fvarLeaves l hl)
   strCtor s _ l hl := by rw [strLitToConstructor_fvarLeaves] at hl; cases hl
+  byteCtor b _ l hl := by rw [byteLitToConstructor_fvarLeaves] at hl; cases hl
   projSub h l hl := h l (by simpa [fvarLeaves] using hl)
   natLit _ l hl := by simp [fvarLeaves] at hl
   boolLit _ _ l hl := by simp [fvarLeaves] at hl
@@ -425,6 +427,7 @@ theorem looseBVars_reduceOps (henv : EnvWF env) :
     exact RecRule.iotaReduct_closed hb (iotaVals_length (by rw [hlen]; omega) hml) hv
   litCtor h := litToCtorIfNat_looseBVars h
   strCtor s _ := strLitToConstructor_looseBVars s 0
+  byteCtor b _ := byteLitToConstructor_looseBVars b 0
   projSub h := by simpa [looseBVarsBounded] using h
   natLit _ := by simp [looseBVarsBounded]
   boolLit _ _ := by simp [looseBVarsBounded]
@@ -466,6 +469,7 @@ theorem scopedIn_inferOps (henv : EnvWF env) : InferOps env ScopedIn where
     rw [fvarLeaves_eq_nil_of_not_hasFvar (constType_wf henv hf _).1] at hl; cases hl⟩
   natType _ := ⟨by simp [WScoped], by simp [fvarLeaves]⟩
   strType _ := ⟨by simp [WScoped], by simp [fvarLeaves]⟩
+  byteType _ := ⟨by simp [WScoped], by simp [fvarLeaves]⟩
   lam {S d ty body bt} h ih := by
     obtain ⟨hw, hL⟩ := h
     simp only [WScoped] at hw
@@ -504,6 +508,7 @@ theorem bvarClosed_inferOps (henv : EnvWF env) : InferOps env BVarClosed where
   const _ hf := ⟨(constType_wf henv hf _).2, .of_not_hasFvar (constType_wf henv hf _).1⟩
   natType _ := ⟨by simp [looseBVarsBounded], fun l hl => by simp [fvarLeaves] at hl⟩
   strType _ := ⟨by simp [looseBVarsBounded], fun l hl => by simp [fvarLeaves] at hl⟩
+  byteType _ := ⟨by simp [looseBVarsBounded], fun l hl => by simp [fvarLeaves] at hl⟩
   lam {_ d ty body bt} h ih := by
     obtain ⟨hb, hL⟩ := h
     simp only [looseBVarsBounded, Bool.and_eq_true] at hb

@@ -34,7 +34,7 @@ one-byte fields in declaration order):
 | `Name` | `anonymous` = scalar 0; `str` (1) `pre s`; `num` (2) `pre i` |
 | `Level` | `zero` (0, or the scalar 0); `succ` (1) `u`; `max` (2), `imax` (3) `u v`; `param` (4) `n`; `mvar` (5) |
 | `Expr` | `bvar` (0) `i`; `fvar` (1); `mvar` (2); `sort` (3) `u`; `const` (4) `n us`; `app` (5) `f a`; `lam` (6), `forallE` (7) `n t b` — binder info; `letE` (8) `n t v b` — nondep; `lit` (9) `l`; `mdata` (10) `d e`; `proj` (11) `s i e` |
-| `Literal` | `natVal` (0) `n`; `strVal` (1) `s` |
+| `Literal` | `natVal` (0) `n`; `strVal` (1) `s`; `byteArrayVal` (2) `b` (a one-byte scalar array) |
 | `List` | `nil` = scalar 0; `cons` (1) `head tail` |
 | `ConstantInfo` | `axiomInfo` … `recInfo` (0–7), one field: the `…Val` |
 | `ConstantVal` | `name levelParams type` |
@@ -103,6 +103,7 @@ def Region.litP (r : Region) (g : Nat) (v : UInt64) : Option Literal :=
   | some c =>
     if r.isCtor c 0 1 then (r.natP c (r.fld c 0)).map .natVal
     else if r.isCtor c 1 1 then (r.strP c (r.fld c 0)).map .strVal
+    else if r.isCtor c 2 1 then (r.bytesP c (r.fld c 0)).map .byteArrayVal
     else none
   | none => none
 

@@ -218,6 +218,28 @@
 1 name_lone_surrogate.ndjson
 1 name_invalid_byte.ndjson
 0 name_surrogate_pair.ndjson
+# byte_lits.ndjson (tests/e2e/src-bytelits/byte_lits.lean, lean4#16917): byte array
+# literals typed as `ByteArray` over the stream's support declarations: `size`, `getAsNat!`
+# in and out of bounds, the disequality theorems' hypotheses, `decide`, the constructor form,
+# and a 4096-byte literal whose size and bytes the certified fast path computes (`ByteArray.size`
+# is stored before `UInt8.ofNat` here: its install does not read it).  The three twins
+# (cut from an earlier export of the same source) patch one literal's hex: uppercase, an odd
+# number of digits, a non-digit — malformed input (exit 3), as the toolchain's own reader says.
+0 byte_lits.ndjson
+3 byte_lit_upper_hex.ndjson
+3 byte_lit_odd_hex.ndjson
+3 byte_lit_nonhex.ndjson
+# The certified byte array operations (scripts/mk_byte_op_fixtures.py, from byte_lits.ndjson):
+# `ByteArray.size` resp. `ByteArray.getAsNat!` replaced by a constant zero — the install's
+# recurrence check declines (never accepts: the fast path would compute values the stored
+# definition does not); `bl_big_get`'s stated byte off by one — rejected by the computation.
+2 byte_size_nonstandard.ndjson
+2 byte_get_nonstandard.ndjson
+1 byte_get_wrong.ndjson
+# byte_get_before_ofnat.ndjson: `UInt8.ofNat` moved after `ByteArray.getAsNat!` (it is no
+# dependency of it), so the head-byte recurrences cannot be stated at the install: declined.
+# Target verdict 0 (official accepts the stream); a departure (OVERVIEW §14).
+2 byte_get_before_ofnat.ndjson
 # str_lit_declined.ndjson: hand-patched (opaque_decl + a def whose value
 # is the literal "a" before any String support declaration exists) —
 # a string literal without the pinned support constants is a positively

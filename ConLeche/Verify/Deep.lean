@@ -192,6 +192,11 @@ private theorem rawNatLit?_shiftFrom (p : Nat) (e : Expr) :
   cases e <;> try rfl
   case fvar => rw [shiftFrom_fvar]; rfl
 
+private theorem rawByteLit?_shiftFrom (p : Nat) (e : Expr) :
+    rawByteLit? (shiftFrom p e) = rawByteLit? e := by
+  cases e <;> try rfl
+  case fvar => rw [shiftFrom_fvar]; rfl
+
 private theorem isLit_shiftFrom {p : Nat} {e : Expr} :
     (shiftFrom p e).isLit = e.isLit := by
   cases e <;> first | rfl | (rw [shiftFrom_fvar]; done) | (rw [shiftFrom_fvar]; rfl)
@@ -211,7 +216,7 @@ private theorem litToCtorIfNat_shiftFrom {env : Env} (p : Nat) (e : Expr) :
     split
     · rw [shiftFrom_natLitToConstructor]
     · rfl
-  | .lit (.strVal _) => rfl
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => rfl
   | .bvar _ | .sort _ | .const _ _ | .app _ _
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
   | .fvar idx ty => simp [litToCtorIfNat, shiftFrom_fvar]
@@ -418,11 +423,17 @@ private theorem reduceNat_shift (_henv : EnvWF env)
       | [] =>
         show reduceNat _ env (d + 1) (.app (.const c []) (shiftFrom p a)) = _
         simp only [reduceNat]
-        refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-        refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
-        intro w _
-        rw [rawNatLit?_shiftFrom]
-        cases rawNatLit? w <;> rfl
+        refine ite_rel _ (fun _ => ?_) (fun _ => ?_)
+        · refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
+          intro w _
+          rw [rawNatLit?_shiftFrom]
+          cases rawNatLit? w <;> rfl
+        · refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
+          refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
+          intro w _
+          rw [rawByteLit?_shiftFrom]
+          cases rawByteLit? w <;> try rfl
+          cases byteLitStored env <;> rfl
     | .app g b =>
       have hwgb : WScoped d g ∧ WScoped d b := by
         simpa only [WScoped] using hwfa.1
@@ -439,7 +450,20 @@ private theorem reduceNat_shift (_henv : EnvWF env)
           show reduceNat _ env (d + 1)
             (.app (.app (.const c []) (shiftFrom p b)) (shiftFrom p a)) = _
           simp only [reduceNat]
-          refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
+          refine ite_rel _ (fun _ => ?_) (fun _ => ?_)
+          rotate_left
+          · refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
+            refine bind_rel _ _ (ih.whnf hpd hwgb.2) ?_
+            intro w₁ _
+            rw [rawByteLit?_shiftFrom]
+            cases rawByteLit? w₁ with
+            | none => rfl
+            | some ba =>
+              refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
+              intro w₂ _
+              rw [rawNatLit?_shiftFrom]
+              cases rawNatLit? w₂ <;> try rfl
+              cases byteLitStored env <;> rfl
           · -- first argument first; the second only behind a literal (D15)
             refine bind_rel _ _ (ih.whnf hpd hwgb.2) ?_
             intro w₁ _
@@ -1301,6 +1325,13 @@ private theorem litMajorToCtor_shift (_henv : EnvWF env)
       rw [strLitToConstructor_shiftFrom] at hres
       exact hres
     · rfl
+  | .lit (.byteArrayVal b), _ => by
+    show litMajorToCtor r env (d + 1) (.lit (.byteArrayVal b)) = _
+    simp only [litMajorToCtor]
+    split
+    · show pure (byteLitToConstructor b) = pure (shiftFrom p (byteLitToConstructor b))
+      rw [byteLitToConstructor_shiftFrom]
+    · rfl
   | .lit (.natVal n), _ => by
     show pure (litToCtorIfNat env (shiftFrom p (.lit (.natVal n)))) = _
     rw [litToCtorIfNat_shiftFrom]
@@ -1363,6 +1394,13 @@ private theorem projLitToCtor_shift (_henv : EnvWF env)
       rw [strLitToConstructor_shiftFrom] at hres
       exact hres
     · rfl
+  | .lit (.byteArrayVal b), _ => by
+    show projLitToCtor r env (d + 1) (.lit (.byteArrayVal b)) = _
+    simp only [projLitToCtor]
+    split
+    · show pure (byteLitToConstructor b) = pure (shiftFrom p (byteLitToConstructor b))
+      rw [byteLitToConstructor_shiftFrom]
+    · rfl
   | .lit (.natVal n), _ => rfl
   | .bvar i, _ => rfl
   | .sort u, _ => rfl
@@ -1392,9 +1430,10 @@ private theorem reduceProjCore_shift (henv : EnvWF env)
   refine bind_rel _ _ (projLitToCtor_shift henv ih hpd hw) ?_
   intro e₃ he₃
   have hwe₃ : WScoped d e₃ := by
-    rcases projLitToCtor_inv he₃ with rfl | ⟨s, -, -, hred⟩
+    rcases projLitToCtor_inv he₃ with rfl | ⟨s, -, -, hred⟩ | ⟨b, -, -, rfl⟩
     · exact hw
     · exact ih.wsWhnf hred (strLitToConstructor_WScoped s d)
+    · exact byteLitToConstructor_WScoped b d
   cases hfp : env.findProj? sn i with
   | none => rfl
   | some entry =>
@@ -1485,9 +1524,10 @@ private theorem prepareMajor_shift (henv : EnvWF env)
       refine bind_rel _ _ (litMajorToCtor_shift henv ih hpd hw₀) ?_
       intro m₁ hm₁
       have hw₁ : WScoped d m₁ := by
-        rcases litMajorToCtor_inv hm₁ with rfl | ⟨s, -, -, hred⟩
+        rcases litMajorToCtor_inv hm₁ with rfl | ⟨s, -, -, hred⟩ | ⟨b, -, -, rfl⟩
         · exact litToCtorIfNat_WScoped hw₀
         · exact ih.wsWhnf hred (strLitToConstructor_WScoped s d)
+        · exact byteLitToConstructor_WScoped b d
       exact majorToCtor_shift henv ih hpd recName isK rules hw₁
     by_cases hs : major.isStrLit = true
     · rw [ite_eq_left hs, ite_eq_left hs]
@@ -1723,7 +1763,8 @@ private theorem whnfCore_step (henv : EnvWF env)
         simp only [Option.map_some]
         exact ih.whnfCore hpd (reduceProjCore_pres (WScoped d)
           (fun hx => hx.getAppArgs) (fun h hx => ih.wsWhnf h hx)
-          (fun s _ => strLitToConstructor_WScoped s d) ho hwe₂)
+          (fun s _ => strLitToConstructor_WScoped s d) (fun b _ => byteLitToConstructor_WScoped b d)
+          ho hwe₂)
     · simp only [whnfCoreBody, ↓reduceIte]
       refine bind_rel (shiftFrom p) _ (ih.whnfCore hpd hw) ?_
       intro e₂ he₂
@@ -1736,7 +1777,8 @@ private theorem whnfCore_step (henv : EnvWF env)
         simp only [Option.map_some]
         exact ih.whnfCore hpd (reduceProjCore_pres (WScoped d)
           (fun hx => hx.getAppArgs) (fun h hx => ih.wsWhnf h hx)
-          (fun s _ => strLitToConstructor_WScoped s d) ho hwe₂)
+          (fun s _ => strLitToConstructor_WScoped s d) (fun b _ => byteLitToConstructor_WScoped b d)
+          ho hwe₂)
 
 
 /-- `recEtaPartial` reads the head constant and the spine length, both
@@ -1942,6 +1984,12 @@ private theorem infer_step (henv : EnvWF env)
         (shiftFrom p)
     simp only [inferBody]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
+  | .lit (.byteArrayVal b) =>
+    show inferBody r env (d + 1) (.lit (.byteArrayVal b)) =
+      (inferBody r env d (.lit (.byteArrayVal b))).map
+        (shiftFrom p)
+    simp only [inferBody]
+    exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
   | .fvar idx ty =>
     simp only [WScoped] at hw
     rw [shiftFrom_fvar]
@@ -2118,6 +2166,12 @@ private theorem inferIO_step (henv : EnvWF env)
   | .lit (.strVal str) =>
     show inferBodyIO r env (d + 1) (.lit (.strVal str)) =
       (inferBodyIO r env d (.lit (.strVal str))).map
+        (shiftFrom p)
+    simp only [inferBodyIO]
+    exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
+  | .lit (.byteArrayVal b) =>
+    show inferBodyIO r env (d + 1) (.lit (.byteArrayVal b)) =
+      (inferBodyIO r env d (.lit (.byteArrayVal b))).map
         (shiftFrom p)
     simp only [inferBodyIO]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
@@ -2301,7 +2355,7 @@ private theorem natPred?_shiftFrom {p : Nat} {e : Expr} :
   match e with
   | .lit (.natVal 0) => rfl
   | .lit (.natVal (n + 1)) => rfl
-  | .lit (.strVal _) => rfl
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => rfl
   | .app (.const c []) x =>
     simp only [shiftFrom, Expr.natPred?]
     split <;> rfl
@@ -2719,7 +2773,7 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
     subst hm
     exact reduceProjCore_pres (WScoped d) (fun hx => hx.getAppArgs)
       (fun h hx => ih.wsWhnf h hx)
-      (fun s _ => strLitToConstructor_WScoped s d) ho hx
+      (fun s _ => strLitToConstructor_WScoped s d) (fun b _ => byteLitToConstructor_WScoped b d) ho hx
   cases st
   case cont a' b' =>
     obtain ⟨hwa', hwb'⟩ := lazyDeltaStep_WScoped henv ih.toScoped hst hwa hwb
@@ -2799,6 +2853,12 @@ private theorem defeqStuck_shift (henv : EnvWF env)
           | exact hstuck
           | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
              exact hstuck))
+    | byteArrayVal bb =>
+      cases f <;>
+        try (first
+          | exact hstuck
+          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
+             exact hstuck))
   case app.lit f x l =>
     simp only [WScoped] at hwwa
     cases l with
@@ -2817,6 +2877,12 @@ private theorem defeqStuck_shift (henv : EnvWF env)
       rw [strLitToConstructor_shiftFrom] at hres
       exact hres
     | natVal nn =>
+      cases f <;>
+        try (first
+          | exact hstuck
+          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
+             exact hstuck))
+    | byteArrayVal bb =>
       cases f <;>
         try (first
           | exact hstuck

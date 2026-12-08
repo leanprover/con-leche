@@ -55,6 +55,7 @@ structure ReduceOps (env : Env) (P : ι → Nat → Expr → Prop) : Prop where
     P i d (rl.iotaReduct cv.levelParams us rP (e.getAppArgs.take rP ++ margs.drop cnP))
   litCtor : ∀ {i d e}, P i d e → P i d (litToCtorIfNat env e)
   strCtor : ∀ {i d} (s : String), strLitStored env = true → P i d (strLitToConstructor s)
+  byteCtor : ∀ {i d} (b : ByteArray), byteLitStored env = true → P i d (byteLitToConstructor b)
   projSub : ∀ {i d sn k e}, P i d (.proj sn k e) → P i d e
   /-- The literal acceleration's reducts. -/
   natLit : ∀ {i d} (n : Nat), P i d (.lit (.natVal n))
@@ -70,6 +71,7 @@ structure InferOps (env : Env) (P : ι → Nat → Expr → Prop) : Prop where
     P i d (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us)
   natType : ∀ {i d}, natLitStored env = true → P i d (.const natName [])
   strType : ∀ {i d}, strLitStored env = true → P i d (.const stringName [])
+  byteType : ∀ {i d}, byteLitStored env = true → P i d (.const byteArrayName [])
   /-- The body's type, at the opened body, abstracted again (at any index). -/
   lam : ∀ {i d ty body bt}, P i d (.lam ty body) →
     (∀ j, P j (d + 1) (body.instantiate1 (.fvar d ty)) → P j (d + 1) bt) →
@@ -102,6 +104,7 @@ theorem ReduceOps.and {Q : ι → Nat → Expr → Prop} (hP : ReduceOps env P)
     hQ.iota h.2 hfn hfc hrl hlen hml fun x hx => (hv x hx).2⟩
   litCtor h := ⟨hP.litCtor h.1, hQ.litCtor h.2⟩
   strCtor s hs := ⟨hP.strCtor s hs, hQ.strCtor s hs⟩
+  byteCtor b hb := ⟨hP.byteCtor b hb, hQ.byteCtor b hb⟩
   projSub h := ⟨hP.projSub h.1, hQ.projSub h.2⟩
   natLit n := ⟨hP.natLit n, hQ.natLit n⟩
   boolLit bn h := ⟨hP.boolLit bn h, hQ.boolLit bn h⟩
@@ -136,9 +139,10 @@ theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKe
       have hmj : P i d major :=
         prepareMajor_ind hprep (P i d) (fun hw hx => ihLoop hw hx)
           (fun hl hx => by
-            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, hs, hred⟩
+            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, hs, hred⟩ | ⟨b, -, hb, rfl⟩
             · exact ops.litCtor hx
-            · exact ihLoop hred (ops.strCtor s hs))
+            · exact ihLoop hred (ops.strCtor s hs)
+            · exact ops.byteCtor b hb)
           (fun hs hx => hmaj happ hfn hfc hs hx)
           (ops.args happ _ (getD_mem (by omega)))
       refine ihCore c hwe'' (ops.iota happ hfn hfc (List.mem_of_find?_eq_some hrule) hlen hml ?_)
@@ -156,7 +160,8 @@ theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKe
     rcases hcase with rfl | ⟨m, hr, hm⟩
     · exact hP
     · exact ihCore c hm (reduceProjCore_pres (P i d) (fun hx => ops.args hx)
-        (fun hw hx => ihLoop hw hx) (fun s hs => ops.strCtor s hs) hr h2)
+        (fun hw hx => ihLoop hw hx) (fun s hs => ops.strCtor s hs) (fun b hb => ops.byteCtor b hb)
+        hr h2)
 
 /-- **The reduction loop keeps `P`**, over any record whose `whnfCore` slot
 does: an induction on the loop's own step budget. -/
@@ -215,6 +220,7 @@ theorem inferBody_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : Cor
       | simp [throw, throwThe, MonadExceptOf.throw] at h
     · exact iops.natType ‹_›
     · exact iops.strType ‹_›
+    · exact iops.byteType ‹_›
   | forallE _ _ =>
     obtain ⟨-, -, -, -, -, -, -, -, -, rfl⟩ := inferBody_forall_inv h
     exact iops.sort _

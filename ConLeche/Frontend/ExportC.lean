@@ -152,6 +152,7 @@ resolved. -/
     pure (Expr.mkProj (← nm tn) ix (← ex s))
   | .natVal n => pure (Expr.mkLit (.natVal n))
   | .strVal s => pure (Expr.mkLit (.strVal s))
+  | .byteArrayVal b => pure (Expr.mkLit (.byteArrayVal b))
 
 /-- The builders over an `Lk` record. -/
 @[inline] def nameOf (L : Lk ε) (r : NameRec) : Except ε Name := nameOfF L.name L.level L.expr r

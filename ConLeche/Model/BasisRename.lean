@@ -432,6 +432,16 @@ theorem EnvModel.rename (m : EnvModel V env) (h : RenEnv env env') (hwf : EnvWF 
         rw [hnres hc2] at hf
         obtain ⟨hgu, hpin, hlaw⟩ := m.laws.div_mod c hc ci hf
         exact ⟨by rw [natOpGuard_ren h hc2]; exact hgu, natOpDepsOk_ren h hc2 hpin, hlaw⟩
+      byte_ops := by
+        intro c hc ci hf
+        have hnr : env'.find? c = env.find? c := h.find_nonres (byteOpNames_nonres _ hc)
+        rw [hnr] at hf
+        obtain ⟨hgu, hst, hlaw⟩ := m.laws.byte_ops c hc ci hf
+        refine ⟨fun n hn => ?_, by rw [byteOpPinnedOk_congr (E := env) (E' := env') (by rw [hnr])]; exact hst, hlaw⟩
+        have hs := hgu n hn
+        rcases h.find n with ⟨h1, -⟩ | ⟨c1, c1', -, h2, -⟩
+        · rw [h1] at hs; exact nomatch hs
+        · rw [h2]; rfl
       eq_law := by
         intro ci p' hf' hp' u A a b hA ha hb
         rcases h.find ConLeche.eqName with ⟨-, h2⟩ | ⟨c, c', h1, h2, hr⟩

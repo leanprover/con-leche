@@ -101,14 +101,32 @@ def checkOpaqueVal (ops : CheckerOps m) (env : Env) (cv : ConstantVal)
     throw (.invalid s!"type mismatch in opaque {cv.name}")
   pure ⟨.axiomInfo cv :: env.consts, env.tables⟩
 /-- Certify a list of recurrence equations by the definitional-equality check
-`defeq` (at depth 2: the equations' variables are `fvar 0`/`fvar 1`). -/
-def certifyNatEqs (defeq : Nat → Expr → Expr → m Bool) :
+`defeq` at depth `d` (the equations' variables are `fvar 0` … `fvar (d - 1)`: two for the
+structural `Nat` operations, three for the byte array operations). -/
+def certifyEqs (defeq : Nat → Expr → Expr → m Bool) (d : Nat) :
     List (Expr × Expr) → m Bool
   | [] => pure true
   | eq :: rest => do
-    if ← defeq 2 eq.1 eq.2 then
-      certifyNatEqs defeq rest
+    if ← defeq d eq.1 eq.2 then
+      certifyEqs defeq d rest
     else pure false
+
+/-- **A certified byte array operation's install check** (lean4#16917), in the environment
+`env` before it is stored and `env2` after: the byte array literal's support constants its recurrences read stored
+with their pinned types (`byteOpGuard`), the operation's own type pinned, and its recurrences
+(`byteOpEquations`, three variables) holding by definitional equality in `env` with its
+self-references replaced by its value.  A nonstandard definition is declined. -/
+def checkByteOp (ops : CheckerOps m) (env env2 : Env) (c : Name) : m Unit := do
+  unless byteOpGuard env2 c && byteOpStoredOk env2 c do
+    throw (.notImplemented s!"nonstandard byte array operation environment ({c})")
+  match env2.find? c with
+  | some (.defnInfo _ value' _) =>
+    let ok ← certifyEqs (ops.isDefEq env) 3
+      ((byteOpEquations 0 c).map fun eq =>
+        (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2))
+    unless ok do
+      throw (.notImplemented s!"nonstandard byte array operation ({c})")
+  | _ => throw (.internal s!"byte array operation not stored ({c})")
 
 /-- The pinned defining expression of a pin-certified WF-recursive op
 in one **pin variant** (`ConLeche/Kernel/NatOpPinSet.lean`: one

@@ -343,7 +343,7 @@ theorem litMajorToCtorC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} 
         .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
   sym only [conleche_grind, litMajorToCtor, mkFEnv_strLit, strLitToConstructor_WScoped,
-      litToCtorIfNat_WScoped] =>
+      litToCtorIfNat_WScoped, mkFEnv_byteLit, byteLitToConstructor_WScoped] =>
     vcgen [litMajorToCtorI.eq_def, litToCtorIfNatC_spec hs, ih.whnf_spec] <;> finish
 
 /-- `projLitToCtorI` simulates its pure original. -/
@@ -353,7 +353,8 @@ theorem projLitToCtorC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {
     ⦃fun r s' => CSOK mode eager env s' ∧ projLitToCtor (pureFns mode eager env) env d i = .ok r
         ∧
       Expr.WScoped d r; ⊤⦄ := by
-  sym only [conleche_grind, projLitToCtor, mkFEnv_strLit, strLitToConstructor_WScoped] =>
+  sym only [conleche_grind, projLitToCtor, mkFEnv_strLit, strLitToConstructor_WScoped,
+      mkFEnv_byteLit, byteLitToConstructor_WScoped] =>
     vcgen [projLitToCtorI.eq_def, ih.whnf_spec] <;> finish
 
 /-- `defeqSpineI` simulates its pure original. -/
@@ -526,7 +527,7 @@ theorem reduceNatC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {s₀
     ⦃fun o s' => CSOK mode eager env s' ∧ reduceNat (pureFns mode eager env) env d i = .ok o ∧
       OptWS d o; ⊤⦄ := by
   sym only [conleche_grind, reduceNat_nested, reduceNat.eq_1, reduceNat.eq_2,
-      mkFEnv_natLit, rawNatLitC?_spec] =>
+      mkFEnv_natLit, rawNatLitC?_spec, nameIsC_eq, mkFEnv_byteLit] =>
     vcgen [reduceNatI.eq_def, maxNatSizeM, ih.whnf_spec] <;> finish
 
 end Walks4

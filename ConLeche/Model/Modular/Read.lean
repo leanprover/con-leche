@@ -85,6 +85,10 @@ the lookup (a literal reads its support names, a projection its structure). -/
   | .lit (.strVal _) =>
     p natName ∧ p natZeroName ∧ p natSuccName ∧ p stringName ∧ p stringOfListName ∧
       p listName ∧ p listNilName ∧ p listConsName ∧ p charName ∧ p charOfNatName
+  | .lit (.byteArrayVal _) =>
+    p natName ∧ p natZeroName ∧ p natSuccName ∧ p byteArrayName ∧ p byteArrayMkName ∧
+      p arrayName ∧ p arrayMkName ∧ p uint8Name ∧ p uint8OfNatName ∧ p listName ∧
+      p listNilName ∧ p listConsName
   | .const n _ => p n
   | .fvar _ ty => Expr.constsAll p ty
   | .app f a => Expr.constsAll p f ∧ Expr.constsAll p a
@@ -105,6 +109,10 @@ theorem Expr.constsAll_mono {p q : Name → Prop} (h : ∀ n, p n → q n) :
     | strVal _ =>
       exact fun ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ =>
         ⟨h _ a1, h _ a2, h _ a3, h _ a4, h _ a5, h _ a6, h _ a7, h _ a8, h _ a9, h _ a10⟩
+    | byteArrayVal _ =>
+      exact fun ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ =>
+        ⟨h _ a1, h _ a2, h _ a3, h _ a4, h _ a5, h _ a6, h _ a7, h _ a8, h _ a9, h _ a10,
+          h _ a11, h _ a12⟩
   | fvar _ _ ih => exact ih
   | app _ _ ihf iha => exact fun ⟨a, b⟩ => ⟨ihf a, iha b⟩
   | lam _ _ ih1 ih2 => exact fun ⟨a, b⟩ => ⟨ih1 a, ih2 b⟩
@@ -122,7 +130,8 @@ theorem Expr.constsResolve_iff (R : Env) :
   | sort _ => simp [ConLeche.Expr.constsResolve, Expr.constsAll]
   | const n _ => simp [ConLeche.Expr.constsResolve, Expr.constsAll]
   | lit l =>
-    cases l <;> simp [ConLeche.Expr.constsResolve, Expr.constsAll, and_assoc]
+    cases l <;> simp [ConLeche.Expr.constsResolve, Expr.constsAll, and_assoc,
+      ConLeche.byteLitStored, ConLeche.natLitStored]
   | fvar _ _ ih => simp only [ConLeche.Expr.constsResolve, Expr.constsAll]; exact ih
   | app _ _ ihf iha =>
     simp only [ConLeche.Expr.constsResolve, Expr.constsAll, Bool.and_eq_true]; rw [ihf, iha]

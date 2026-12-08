@@ -4,6 +4,7 @@ public import ConLeche.Model.Copies
 public import ConLeche.Model.Cover
 import ConLeche.Model.BasisRename
 import ConLeche.Verify.InstLevels
+import ConLeche.Verify.ByteOpFrag
 
 public section
 
@@ -240,6 +241,24 @@ theorem litShapeOk_copy {c c' : ConstantInfo} (hr : ConstCopy c c')
   by_cases h10 : c.name = ConLeche.charOfNatName
   · simp only [h10, ↓reduceIte] at hs ⊢; rw [pred_copy0 charOfNatTyOk_len hr]; exact hs
   simp only [h10, ↓reduceIte] at hs ⊢
+  by_cases h11 : c.name = ConLeche.byteArrayName
+  · simp only [h11, ↓reduceIte] at hs ⊢; rw [pred_copy0 byteArrayTyOk_len hr]; exact hs
+  simp only [h11, ↓reduceIte] at hs ⊢
+  by_cases h12 : c.name = ConLeche.byteArrayMkName
+  · simp only [h12, ↓reduceIte] at hs ⊢; rw [pred_copy0 byteArrayMkTyOk_len hr]; exact hs
+  simp only [h12, ↓reduceIte] at hs ⊢
+  by_cases h13 : c.name = ConLeche.arrayName
+  · simp only [h13, ↓reduceIte] at hs ⊢; exact arrayTyOk_copy hr hs
+  simp only [h13, ↓reduceIte] at hs ⊢
+  by_cases h14 : c.name = ConLeche.arrayMkName
+  · simp only [h14, ↓reduceIte] at hs ⊢; exact arrayMkTyOk_copy hr hs
+  simp only [h14, ↓reduceIte] at hs ⊢
+  by_cases h15 : c.name = ConLeche.uint8Name
+  · simp only [h15, ↓reduceIte] at hs ⊢; rw [pred_copy0 uint8TyOk_len hr]; exact hs
+  simp only [h15, ↓reduceIte] at hs ⊢
+  by_cases h16 : c.name = ConLeche.uint8OfNatName
+  · simp only [h16, ↓reduceIte] at hs ⊢; rw [pred_copy0 uint8OfNatTyOk_len hr]; exact hs
+  simp only [h16, ↓reduceIte] at hs ⊢
 
 /-- **A statement at other level-parameter names keeps its well-formedness.** -/
 theorem constWF_stmt_atLps
@@ -467,6 +486,15 @@ theorem EnvModel.copyStmtCore (m : EnvModel V env) (h : CopiesEnv env env')
         obtain ⟨ci0, hf0⟩ := hfind0 hf
         obtain ⟨hgu, hpin, hlaw⟩ := m.laws.div_mod c hc ci0 hf0
         exact ⟨by rw [h.natOpGuard_eq m.wf]; exact hgu, by rw [hpk]; exact hpin, hlaw⟩
+      byte_ops := by
+        intro c hc ci hf
+        obtain ⟨ci0, hf0⟩ := hfind0 hf
+        obtain ⟨hr, hst, hlaw⟩ := m.laws.byte_ops c hc ci0 hf0
+        refine ⟨fun n hn => by rw [h.isSome_eq]; exact hr n hn, ?_, hlaw⟩
+        -- the operation's record is level-free: kept
+        obtain ⟨ci1, hfd, hl0, -⟩ := ConLeche.Verify.byteOpPinnedOk_inv hst
+        rw [ConLeche.Verify.byteOpPinnedOk_congr (E := env) (E' := env') (by rw [h.keep_nil hfd hl0])]
+        exact hst
       eq_law := by
         intro ci p hf' hp
         have he := h.keep_res hk (n := ConLeche.eqName) (by decide)

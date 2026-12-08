@@ -4,6 +4,7 @@ public import ConLeche.Semantics.EvalKit
 public import ConLeche.Semantics.DivModEval
 import ConLeche.Verify.ProjTele
 public import ConLeche.Verify.EnvGuards
+public import ConLeche.Verify.ByteOpFrag
 import ConLeche.Verify.EnvWF
 public import ConLeche.SetModel.Tower
 
@@ -90,6 +91,23 @@ values. -/
     ∀ eq ∈ ConLeche.natOpEquations 0 c, ∀ (φ : Name → Nat) (x y : V),
       x ∈ˢ M ConLeche.natName [] → y ∈ˢ M ConLeche.natName [] →
       eval M φ (natVars x y) ρ₀ eq.1 = eval M φ (natVars x y) ρ₀ eq.2
+
+/-- The valuation of the three variables the byte array operations' recurrences are stated at
+(`byteOpEquations 0`: `fvar 0 : UInt8`, `fvar 1 : List UInt8`, `fvar 2 : Nat`). -/
+@[expose] noncomputable def byteVars (x l i : V) : Nat → V := setF (setF (setF σ₀ 0 x) 1 l) 2 i
+
+/-- **The certified byte array operations' recurrence law** (`ByteOps`, lean4#16917): keyed on
+the stored name, the names its install guard read stored, its pinned type kept, and every
+defining equation an equation of values at every byte, byte list and `Nat` value. -/
+@[expose] def ByteOps (env : Env) (M : Name → List Nat → V) : Prop :=
+  ∀ c ∈ ConLeche.byteOpNames, ∀ ci, env.find? c = some ci →
+    (∀ n ∈ ConLeche.byteOpReads c, (env.find? n).isSome = true) ∧
+    ConLeche.Verify.byteOpPinnedOk env c = true ∧
+    ∀ eq ∈ ConLeche.byteOpEquations 0 c, ∀ (φ : Name → Nat) (x l i : V),
+      x ∈ˢ M ConLeche.uint8Name [] →
+      l ∈ˢ SetTheory.app (M ConLeche.listName [0]) (M ConLeche.uint8Name []) →
+      i ∈ˢ M ConLeche.natName [] →
+      eval M φ (byteVars x l i) ρ₀ eq.1 = eval M φ (byteVars x l i) ρ₀ eq.2
 
 /-- **The pin-certified WF operations' guarded recurrences** (`DivMod`): the value-generic
 `DivModClausesV` at the model's level-free constants. -/

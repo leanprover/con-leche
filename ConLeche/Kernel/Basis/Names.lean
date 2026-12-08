@@ -92,6 +92,29 @@ def andName : Name := anonymous |>.str "And"
 /-- The name `Char.ofNat`. -/
 def charOfNatName : Name := charName.str "ofNat"
 
+/-! The names of the byte-array-literal support constants (lean4#16917):
+like the string-literal names, ordinary stream declarations pinned only
+by their types (`litShapeOk`), so that a byte array literal knows what it
+unfolds to (`byteLitToConstructor`). -/
+
+/-- The name `ByteArray`. -/
+def byteArrayName : Name := anonymous |>.str "ByteArray"
+
+/-- The name `ByteArray.mk`. -/
+def byteArrayMkName : Name := byteArrayName.str "mk"
+
+/-- The name `Array`. -/
+def arrayName : Name := anonymous |>.str "Array"
+
+/-- The name `Array.mk`. -/
+def arrayMkName : Name := arrayName.str "mk"
+
+/-- The name `UInt8`. -/
+def uint8Name : Name := anonymous |>.str "UInt8"
+
+/-- The name `UInt8.ofNat`. -/
+def uint8OfNatName : Name := uint8Name.str "ofNat"
+
 /-- Names reserved for the pinned basis blocks; no other declaration
 may use them. -/
 def reservedBasisNames : List Name :=

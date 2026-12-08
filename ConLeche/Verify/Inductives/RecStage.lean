@@ -349,7 +349,7 @@ theorem recStage_opName (h : RecStageG mode env p rs) :
   have hn := recStage_reserved h r hr
   simp only [reservedRecName, Bool.or_eq_false_iff] at hn
   simp only [natOpName, Bool.or_eq_false_iff]
-  exact ⟨hn.1.1.1.1.2, hn.1.1.1.2⟩
+  exact ⟨⟨hn.1.1.1.1.1.2, hn.1.1.1.1.2⟩, hn.1.1.1.2⟩
 
 end Base
 

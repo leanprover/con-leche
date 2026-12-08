@@ -535,7 +535,7 @@ satisfy the scope conditions.
 
 #real[
   The checks are stated over con-leche's own records
-  (#src("ConLeche/Modular.lean", 213, 231)[the local checks]): a context is a
+  (#src("ConLeche/Modular.lean", 216, 234)[the local checks]): a context is a
   list of records each of which an earlier module
   #src("ConLeche/Modular.lean", 86, 96)[presents], as itself or as its
   statement, so an inductive type reaches an importer with its whole block;
@@ -548,7 +548,7 @@ satisfy the scope conditions.
   passes when the context's copy is that one, and otherwise the copy $h$'s
   view locates must agree with the context's. So the copy $h$'s view locates
   for each such name
-  #src("ConLeche/Modular.lean", 172, 196)[agrees] with the context's: it is
+  #src("ConLeche/Modular.lean", 175, 199)[agrees] with the context's: it is
   the copy of the module the name is read from, or one record loaded through two paths, or both are proofs
   of one statement whose names agree: an earlier module's copy of it, its
   names agreeing too, is a theorem, or else its type is inferred to be a

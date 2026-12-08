@@ -427,6 +427,31 @@ theorem strAt (hs : Region.Sub P r n) {c : Nat} (h : P.Good c) : r.strAt c = P.s
       simp [hf]
   · rfl
 
+theorem bytesAt (hs : Region.Sub P r n) {c : Nat} (h : P.Good c) :
+    r.bytesAt c = P.bytesAt c := by
+  simp only [Region.bytesAt, hs.tag h, hs.nobjs h, hs.endE h]
+  split
+  · have hle := hs.endLe c
+    by_cases hc : c + 16 ≤ P.fileEnd c
+    · rw [hs.u64 _ (by omega)]
+      generalize (rdU64 P.bytes (c + 8)).toNat = sz
+      by_cases hb : c + 24 + sz ≤ P.fileEnd c
+      · simp only [hb, ↓reduceIte]
+        rw [hs.extract _ _ (by omega)]
+      · simp only [hb, ↓reduceIte]
+    · have hf : ∀ k : Nat, ¬ (c + 24 + k ≤ P.fileEnd c) := by
+        intro k
+        omega
+      simp [hf]
+  · rfl
+
+theorem bytesP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
+    r.bytesP g v = P.bytesP g v := by
+  simp only [Region.bytesP, hs.down hg]
+  cases hd : P.down g v with
+  | none => rfl
+  | some c => exact hs.bytesAt (hs.good_of_down hd)
+
 theorem natP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
     r.natP g v = P.natP g v := by
   simp only [Region.natP, hs.down hg]
@@ -461,7 +486,11 @@ theorem litP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
       · rename_i h1
         obtain ⟨-, h2, h3⟩ := isCtor_parts ‹_›
         rw [hs.fld hc h3 (by omega), hs.strP (by omega)]
-      · rfl
+      · split
+        · rename_i h1
+          obtain ⟨-, h2, h3⟩ := isCtor_parts ‹_›
+          rw [hs.fld hc h3 (by omega), hs.bytesP (by omega)]
+        · rfl
 
 end Region.Sub
 

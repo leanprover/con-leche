@@ -233,6 +233,239 @@ theorem strLitSupported_inv {env : Env} (hs : strLitSupported env = true) :
   · rw [heqTC, hC.1.1.1.1, hC.1.1.1.2, hC.1.1.2, hC.1.2, hC.2]
   · rw [heqTF, hF2.1, hF2.2]
 
+/-! ## The byte-array-literal guard (lean4#16917) -/
+
+theorem byteLitSupported_of_shapes {env : Env}
+    (hsh : ∀ n c, env.find? n = some c → litShapeOk c = true) (hk : NatKinds env)
+    (h : byteLitStored env = true) :
+    byteLitSupported env = true := by
+  have hn : natLitStored env = true := by
+    simp only [byteLitStored, Bool.and_eq_true] at h; exact h.1.1.1.1.1.1.1.1.1
+  have hnat := natLitSupported_of_shapes hsh hk hn
+  obtain ⟨-, -, -, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉⟩ := byteLitStored_iff.mp h
+  have hs : ∀ {n : Name}, (env.find? n).isSome = true →
+      ∃ c, env.find? n = some c ∧ litShapeOk c = true ∧ c.name = n := fun hsome => by
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hsome
+    exact ⟨c, hc, hsh _ _ hc, Env.find?_name hc⟩
+  obtain ⟨c₁, f₁, s₁, n₁⟩ := hs h₁
+  obtain ⟨c₂, f₂, s₂, n₂⟩ := hs h₂
+  obtain ⟨c₃, f₃, s₃, n₃⟩ := hs h₃
+  obtain ⟨c₄, f₄, s₄, n₄⟩ := hs h₄
+  obtain ⟨c₅, f₅, s₅, n₅⟩ := hs h₅
+  obtain ⟨c₆, f₆, s₆, n₆⟩ := hs h₆
+  obtain ⟨c₇, f₇, s₇, n₇⟩ := hs h₇
+  obtain ⟨c₈, f₈, s₈, n₈⟩ := hs h₈
+  obtain ⟨c₉, f₉, s₉, n₉⟩ := hs h₉
+  simp (decide := true) only [litShapeOk, n₁, ↓reduceIte] at s₁
+  simp (decide := true) only [litShapeOk, n₂, ↓reduceIte] at s₂
+  simp (decide := true) only [litShapeOk, n₃, ↓reduceIte] at s₃
+  simp (decide := true) only [litShapeOk, n₄, ↓reduceIte] at s₄
+  simp (decide := true) only [litShapeOk, n₅, ↓reduceIte] at s₅
+  simp (decide := true) only [litShapeOk, n₆, ↓reduceIte] at s₆
+  simp (decide := true) only [litShapeOk, n₇, ↓reduceIte] at s₇
+  simp (decide := true) only [litShapeOk, n₈, ↓reduceIte] at s₈
+  simp (decide := true) only [litShapeOk, n₉, ↓reduceIte] at s₉
+  simp only [byteLitSupported, hnat, f₁, f₂, f₃, f₄, f₅, f₆, f₇, f₈, f₉, s₁, s₂, s₃, s₄, s₅, s₆,
+    s₇, s₈, s₉, Bool.and_self]
+
+theorem byteLitSupported_of_stored {env : Env} (henv : EnvWF env) (hk : NatKinds env)
+    (h : byteLitStored env = true) : byteLitSupported env = true :=
+  byteLitSupported_of_shapes (fun _ _ hc => henv.shapes _ (Env.find?_mem hc)) hk h
+
+theorem byteArrayTyOk_inv {ci : ConstantInfo} (h : byteArrayTyOk (some ci) = true) :
+    ci.toConstantVal.levelParams = [] ∧ ci.toConstantVal.type = .sort (.succ .zero) := by
+  simpa [byteArrayTyOk] using h
+
+theorem uint8TyOk_inv {ci : ConstantInfo} (h : uint8TyOk (some ci) = true) :
+    ci.toConstantVal.levelParams = [] ∧ ci.toConstantVal.type = .sort (.succ .zero) := by
+  simpa [uint8TyOk] using h
+
+theorem byteArrayMkTyOk_inv {ci : ConstantInfo} (h : byteArrayMkTyOk (some ci) = true) :
+    ci.toConstantVal.levelParams = [] ∧ ci.toConstantVal.type =
+      .forallE (.app (.const arrayName [.zero]) (.const uint8Name [])) (.const byteArrayName []) := by
+  simp only [byteArrayMkTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
+  obtain ⟨h1, h⟩ := h
+  refine ⟨h1, ?_⟩
+  split at h
+  · rename_i a1 us1 u1 b1 heq
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := h
+    exact heq
+  · exact nomatch h
+
+theorem uint8OfNatTyOk_inv {ci : ConstantInfo} (h : uint8OfNatTyOk (some ci) = true) :
+    ci.toConstantVal.levelParams = [] ∧
+      ci.toConstantVal.type = .forallE (.const natName []) (.const uint8Name []) := by
+  simp only [uint8OfNatTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
+  obtain ⟨h1, h⟩ := h
+  refine ⟨h1, ?_⟩
+  split at h
+  · rename_i c1 c2 heq
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact heq
+  · exact nomatch h
+
+theorem arrayTyOk_inv {ci : ConstantInfo} (h : arrayTyOk (some ci) = true) :
+    ∃ p, ci.toConstantVal.levelParams = [p] ∧
+      ci.toConstantVal.type = .forallE (.sort (.succ (.param p))) (.sort (.succ (.param p))) := by
+  simp only [arrayTyOk] at h
+  split at h
+  · rename_i p heqP
+    split at h
+    · rename_i u1 u2 heqT
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨p, heqP, heqT⟩
+    · exact nomatch h
+  · exact nomatch h
+
+theorem arrayMkTyOk_inv {ci : ConstantInfo} (h : arrayMkTyOk (some ci) = true) :
+    ∃ p, ci.toConstantVal.levelParams = [p] ∧
+      ci.toConstantVal.type = .forallE (.sort (.succ (.param p)))
+        (.forallE (.app (.const listName [.param p]) (.bvar 0))
+          (.app (.const arrayName [.param p]) (.bvar 1))) := by
+  simp only [arrayMkTyOk] at h
+  split at h
+  · rename_i p heqP
+    split at h
+    · rename_i u1 l1 us1 a1 us2 heqT
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
+      exact ⟨p, heqP, heqT⟩
+    · exact nomatch h
+  · exact nomatch h
+
+theorem listTyOk_inv {ci : ConstantInfo} (h : listTyOk (some ci) = true) :
+    ∃ p, ci.toConstantVal.levelParams = [p] ∧
+      ci.toConstantVal.type = .forallE (.sort (.succ (.param p))) (.sort (.succ (.param p))) := by
+  simp only [listTyOk] at h
+  split at h
+  · rename_i p heqP
+    split at h
+    · rename_i u1 u2 heqT
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨p, heqP, heqT⟩
+    · exact nomatch h
+  · exact nomatch h
+
+theorem listNilTyOk_inv {ci : ConstantInfo} (h : listNilTyOk (some ci) = true) :
+    ∃ p, ci.toConstantVal.levelParams = [p] ∧
+      ci.toConstantVal.type = .forallE (.sort (.succ (.param p)))
+        (.app (.const listName [.param p]) (.bvar 0)) := by
+  simp only [listNilTyOk] at h
+  split at h
+  · rename_i p heqP
+    split at h
+    · rename_i u1 l1 us1 heqT
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
+      exact ⟨p, heqP, heqT⟩
+    · exact nomatch h
+  · exact nomatch h
+
+theorem listConsTyOk_inv {ci : ConstantInfo} (h : listConsTyOk (some ci) = true) :
+    ∃ p, ci.toConstantVal.levelParams = [p] ∧
+      ci.toConstantVal.type = .forallE (.sort (.succ (.param p)))
+        (.forallE (.bvar 0)
+          (.forallE (.app (.const listName [.param p]) (.bvar 1))
+            (.app (.const listName [.param p]) (.bvar 2)))) := by
+  simp only [listConsTyOk] at h
+  split at h
+  · rename_i p heqP
+    split at h
+    · rename_i u1 l1 us1 l2 us2 heqT
+      simp only [Bool.and_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
+      exact ⟨p, heqP, heqT⟩
+    · exact nomatch h
+  · exact nomatch h
+
+/-- Everything `byteLitSupported` checked beyond `natLitSupported`, as separate facts. -/
+theorem byteLitSupported_inv {env : Env} (hs : byteLitSupported env = true) :
+    natLitSupported env = true ∧
+    ∃ ciB ciBM ciA ciAM ciU ciUO ciL ciN ciC,
+      env.find? byteArrayName = some ciB ∧ byteArrayTyOk (some ciB) = true ∧
+      env.find? byteArrayMkName = some ciBM ∧ byteArrayMkTyOk (some ciBM) = true ∧
+      env.find? arrayName = some ciA ∧ arrayTyOk (some ciA) = true ∧
+      env.find? arrayMkName = some ciAM ∧ arrayMkTyOk (some ciAM) = true ∧
+      env.find? uint8Name = some ciU ∧ uint8TyOk (some ciU) = true ∧
+      env.find? uint8OfNatName = some ciUO ∧ uint8OfNatTyOk (some ciUO) = true ∧
+      env.find? listName = some ciL ∧ listTyOk (some ciL) = true ∧
+      env.find? listNilName = some ciN ∧ listNilTyOk (some ciN) = true ∧
+      env.find? listConsName = some ciC ∧ listConsTyOk (some ciC) = true := by
+  unfold byteLitSupported at hs
+  simp only [Bool.and_eq_true] at hs
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, hUO⟩, hL⟩, hN⟩, hC⟩ := hs
+  have get : ∀ {n : Name} {P : Option ConstantInfo → Bool}, P (env.find? n) = true →
+      (∀ h : P none = true, False) → ∃ ci, env.find? n = some ci ∧ P (some ci) = true := by
+    intro n P h hnone
+    cases hf : env.find? n with
+    | none => rw [hf] at h; exact (hnone h).elim
+    | some ci => rw [hf] at h; exact ⟨ci, rfl, h⟩
+  obtain ⟨ciB, f1, g1⟩ := get hB (by simp [byteArrayTyOk])
+  obtain ⟨ciBM, f2, g2⟩ := get hBM (by simp [byteArrayMkTyOk])
+  obtain ⟨ciA, f3, g3⟩ := get hA (by simp [arrayTyOk])
+  obtain ⟨ciAM, f4, g4⟩ := get hAM (by simp [arrayMkTyOk])
+  obtain ⟨ciU, f5, g5⟩ := get hU (by simp [uint8TyOk])
+  obtain ⟨ciUO, f6, g6⟩ := get hUO (by simp [uint8OfNatTyOk])
+  obtain ⟨ciL, f7, g7⟩ := get hL (by simp [listTyOk])
+  obtain ⟨ciN, f8, g8⟩ := get hN (by simp [listNilTyOk])
+  obtain ⟨ciC, f9, g9⟩ := get hC (by simp [listConsTyOk])
+  exact ⟨hnat, ciB, ciBM, ciA, ciAM, ciU, ciUO, ciL, ciN, ciC, f1, g1, f2, g2, f3, g3, f4, g4,
+    f5, g5, f6, g6, f7, g7, f8, g8, f9, g9⟩
+
+/-- Everything `byteArraySupported` checked beyond `natLitSupported`, as separate facts. -/
+theorem byteArraySupported_inv {env : Env} (hs : byteArraySupported env = true) :
+    natLitSupported env = true ∧
+    ∃ ciB ciBM ciA ciAM ciU ciL ciN ciC,
+      env.find? byteArrayName = some ciB ∧ byteArrayTyOk (some ciB) = true ∧
+      env.find? byteArrayMkName = some ciBM ∧ byteArrayMkTyOk (some ciBM) = true ∧
+      env.find? arrayName = some ciA ∧ arrayTyOk (some ciA) = true ∧
+      env.find? arrayMkName = some ciAM ∧ arrayMkTyOk (some ciAM) = true ∧
+      env.find? uint8Name = some ciU ∧ uint8TyOk (some ciU) = true ∧
+      env.find? listName = some ciL ∧ listTyOk (some ciL) = true ∧
+      env.find? listNilName = some ciN ∧ listNilTyOk (some ciN) = true ∧
+      env.find? listConsName = some ciC ∧ listConsTyOk (some ciC) = true := by
+  unfold byteArraySupported at hs
+  simp only [Bool.and_eq_true] at hs
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, hL⟩, hN⟩, hC⟩ := hs
+  have get : ∀ {n : Name} {P : Option ConstantInfo → Bool}, P (env.find? n) = true →
+      (∀ h : P none = true, False) → ∃ ci, env.find? n = some ci ∧ P (some ci) = true := by
+    intro n P h hnone
+    cases hf : env.find? n with
+    | none => rw [hf] at h; exact (hnone h).elim
+    | some ci => rw [hf] at h; exact ⟨ci, rfl, h⟩
+  obtain ⟨ciB, f1, g1⟩ := get hB (by simp [byteArrayTyOk])
+  obtain ⟨ciBM, f2, g2⟩ := get hBM (by simp [byteArrayMkTyOk])
+  obtain ⟨ciA, f3, g3⟩ := get hA (by simp [arrayTyOk])
+  obtain ⟨ciAM, f4, g4⟩ := get hAM (by simp [arrayMkTyOk])
+  obtain ⟨ciU, f5, g5⟩ := get hU (by simp [uint8TyOk])
+  obtain ⟨ciL, f7, g7⟩ := get hL (by simp [listTyOk])
+  obtain ⟨ciN, f8, g8⟩ := get hN (by simp [listNilTyOk])
+  obtain ⟨ciC, f9, g9⟩ := get hC (by simp [listConsTyOk])
+  exact ⟨hnat, ciB, ciBM, ciA, ciAM, ciU, ciL, ciN, ciC, f1, g1, f2, g2, f3, g3, f4, g4,
+    f5, g5, f7, g7, f8, g8, f9, g9⟩
+
+/-- The byte array literal's support holds the support `ByteArray.size` reads. -/
+theorem byteArraySupported_of_lit {env : Env} (hs : byteLitSupported env = true) :
+    byteArraySupported env = true := by
+  unfold byteLitSupported at hs
+  unfold byteArraySupported
+  simp only [Bool.and_eq_true] at hs ⊢
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, -⟩, hL⟩, hN⟩, hC⟩ := hs
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨hnat, hB⟩, hBM⟩, hA⟩, hAM⟩, hU⟩, hL⟩, hN⟩, hC⟩
+
+/-- A byte array operation's install guard: the support `ByteArray.size` reads, and for
+`ByteArray.getAsNat!` the literal's whole support. -/
+theorem byteOpGuard_inv {env : Env} {c : Name} (h : byteOpGuard env c = true) :
+    byteArraySupported env = true ∧ (c ≠ byteArraySizeName → byteLitSupported env = true) := by
+  unfold byteOpGuard at h
+  by_cases hc : c = byteArraySizeName
+  · rw [ite_eq_left hc] at h; exact ⟨h, fun h' => absurd hc h'⟩
+  · rw [ite_eq_right hc] at h; exact ⟨byteArraySupported_of_lit h, fun _ => h⟩
+
 /-! ## The guard, inverted -/
 
 /-- Everything `natOpGuard` checked, as separate facts. -/
@@ -389,10 +622,12 @@ theorem natOpDepsOk_inv {env : Env} {c : Name}
 them: how the laws hold vacuously at a fresh cons that is not the
 operation's own install. -/
 theorem not_mem_natOpNames_of {n : Name} (h : natOpName n = false) :
-    n ∉ natOpNames ∧ n ∉ natDivModNames := by
+    n ∉ natOpNames ∧ n ∉ natDivModNames ∧ n ∉ byteOpNames := by
   simp only [natOpName, Bool.or_eq_false_iff] at h
-  exact ⟨fun hm => by rw [List.contains_iff_mem.mpr hm] at h; exact Bool.noConfusion h.1,
-    fun hm => by rw [List.contains_iff_mem.mpr hm] at h; exact Bool.noConfusion h.2⟩
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  exact ⟨fun hm => by rw [List.contains_iff_mem.mpr hm] at h1; exact Bool.noConfusion h1,
+    fun hm => by rw [List.contains_iff_mem.mpr hm] at h2; exact Bool.noConfusion h2,
+    fun hm => by rw [List.contains_iff_mem.mpr hm] at h3; exact Bool.noConfusion h3⟩
 
 /-- A certified operation's dependencies are certified operations. -/
 theorem natOpDeps_mem {c n : Name} (hc : c ∈ natOpNames ∨ c ∈ natDivModNames)

@@ -59,7 +59,7 @@ theorem Red.litToCtorIfNat {d : Nat} (e : Expr) :
     split
     · exact .natLit ‹_›
     · exact .refl
-  | .lit (.strVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
+  | .lit (.strVal _) | .lit (.byteArrayVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
   | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
     exact .refl
 

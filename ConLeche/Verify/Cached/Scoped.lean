@@ -11,6 +11,7 @@ import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.CheckDeclInv
+import ConLeche.Verify.ByteOpFrag
 
 /-!
 # Accepted environments are read-scoped (task #619)
@@ -150,7 +151,7 @@ on a fast path. -/
 theorem pinFootprint_nil {n : Name} (h1 : natOpName n = false)
     (h2 : reduceOpNames.contains n = false) : pinFootprint n = [] := by
   simp only [natOpName, Bool.or_eq_false_iff] at h1
-  simp only [pinFootprint, h1.1, h1.2, h2, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+  simp only [pinFootprint, h1.1.1, h1.1.2, h1.2, h2, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
     List.append_nil]
 
 /-- A constant whose name takes no pin reads nothing on a fast path. -/
@@ -194,13 +195,13 @@ theorem natOpGuard_boolTrue {E : Env} {c : Name} (h : natOpGuard E c = true)
 
 /-- **A certified operation's install guard stores its footprint.** -/
 theorem natOpGuard_footprint {E : Env} (hwf : EnvWF E) {c : Name} (h : natOpGuard E c = true)
-    (hred : reduceOpNames.contains c = false) :
+    (hred : reduceOpNames.contains c = false) (hbyte : byteOpNames.contains c = false) :
     ∀ d ∈ pinFootprint c, (E.find? d).isSome = true := by
   obtain ⟨hlit, hdeps, hbool⟩ := natOpGuard_inv h
   simp only [natLitSupported, Bool.and_eq_true] at hlit
   obtain ⟨⟨hN, hZ⟩, hS⟩ := hlit
   intro d hd
-  simp only [pinFootprint, hred, Bool.false_eq_true, ↓reduceIte, List.append_nil] at hd
+  simp only [pinFootprint, hred, hbyte, Bool.false_eq_true, ↓reduceIte, List.append_nil] at hd
   split at hd
   · rcases List.mem_append.mp hd with hd | hd
     · rcases List.mem_append.mp hd with hd | hd
@@ -225,6 +226,20 @@ theorem natOpGuard_footprint {E : Env} (hwf : EnvWF E) {c : Name} (h : natOpGuar
         · rw [hF]; rfl
       · exact nomatch hd
   · exact nomatch hd
+
+/-- **A byte array operation's install guard stores its footprint.** -/
+theorem byteOpGuard_footprint {E : Env} {c : Name} (h : byteOpGuard E c = true)
+    (hc : byteOpNames.contains c = true) :
+    ∀ d ∈ pinFootprint c, (E.find? d).isSome = true := by
+  have hnn := natOp_false_of_byteOp hc
+  have hred : reduceOpNames.contains c = false := by
+    simp only [byteOpNames, List.contains_cons, List.contains_nil, Bool.or_false,
+      Bool.or_eq_true, beq_iff_eq] at hc
+    rcases hc with rfl | rfl <;> decide
+  intro d hd
+  simp only [pinFootprint, hnn.1, hnn.2, hred, hc, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+    List.nil_append] at hd
+  exact ConLeche.Verify.byteOpReads_of_guard h d hd
 
 /-- **A compiler-trust opaque's install guard stores its element type.** -/
 theorem reduceElemOk_isSome {E : Env} {c : Name} (h : reduceElemOk E c = true) :
@@ -384,19 +399,22 @@ theorem declDefn_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
     {hint : ReducibilityHint} (hS : Scoped env) (hwf : EnvWF env₂)
     (hccv : checkConstantVal (pureOps .verified) env cv true = .ok ())
     (h : DeclDefnRun env cv value hint env₂) : Scoped env₂ := by
-  obtain ⟨type', value', -, -, rfl, hnat, hdm⟩ := h
+  obtain ⟨type', value', -, -, rfl, hnat, hbyte, hdm⟩ := h
   refine hS.cons_of hwf (fun _ _ _ _ _ he => nomatch he) (fun _ _ he => nomatch he) ?_
   show ∀ d ∈ pinFootprint cv.name, _
   have hred := checkConstantVal_reduce_false hccv
+  cases hb : byteOpNames.contains cv.name with
+  | true => exact byteOpGuard_footprint (hbyte hb).1 hb
+  | false =>
   cases hn : natOpNames.contains cv.name with
-  | true => exact natOpGuard_footprint hwf (hnat hn).1 hred
+  | true => exact natOpGuard_footprint hwf (hnat hn).1 hred hb
   | false =>
     cases hd : natDivModNames.contains cv.name with
     | true =>
       have hg := (hdm hd).1
       simp only [divModEnvGuard, Bool.and_eq_true] at hg
-      exact natOpGuard_footprint hwf hg.1.1.1.1 hred
-    | false => exact footprint_of_nil (by simp only [natOpName, hn, hd, Bool.or_self]) hred
+      exact natOpGuard_footprint hwf hg.1.1.1.1 hred hb
+    | false => exact footprint_of_nil (by simp only [natOpName, hn, hd, hb, Bool.or_self]) hred
 
 /-- **A theorem's record keeps the environment read-scoped.** -/
 theorem declThm_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
@@ -422,8 +440,8 @@ theorem declOpaque_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
     have he := reduceElemOk_isSome (hred hr).2.1
     simp only [natOpName, Bool.or_eq_false_iff] at hop
     intro d hd
-    simp only [pinFootprint, hop.1, hop.2, hr, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
-      List.nil_append, List.mem_singleton] at hd
+    simp only [pinFootprint, hop.1.1, hop.1.2, hop.2, hr, Bool.or_self, Bool.false_eq_true,
+      ↓reduceIte, List.nil_append, List.append_nil, List.mem_singleton] at hd
     subst hd
     exact find?_isSome_of_sub (fun c hc => List.mem_cons_of_mem _ hc) he
 

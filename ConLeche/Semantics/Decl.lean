@@ -22,15 +22,15 @@ namespace ConLeche.Semantics
 
 open ConLeche.Verify
 
-/-- The structural-`Nat` recurrences' **checker runs** (task #161 P4
-H1, extended to the literal tier): `certifyNatEqs`'s verdict is the
+/-- The certified operations' recurrences' **checker runs** (task #161 P4
+H1, extended to the literal tier): `certifyEqs`'s verdict at depth `d` is the
 conjunction of one `isDefEqCore` run per equation
-(`ops.isDefEq env 2 eq.1 eq.2` under `pureOps .verified`, i.e.
-`isDefEqCore` at depth `2`), so the recorded form is the
+(`ops.isDefEq env d eq.1 eq.2` under `pureOps .verified`, i.e.
+`isDefEqCore` at depth `d`), so the recorded form is the
 checker's literal output, one run per equation.  The model's
 establishment route consumes these runs through `DefEqClaim`. -/
-def NatEqsRun (env : Env) (eqs : List (Expr × Expr)) : Prop :=
-  ∀ eq ∈ eqs, isDefEqCore .verified false env 2 eq.1 eq.2 = .ok true
+def EqsRun (env : Env) (d : Nat) (eqs : List (Expr × Expr)) : Prop :=
+  ∀ eq ∈ eqs, isDefEqCore .verified false env d eq.1 eq.2 = .ok true
 
 /-- **Constants pushed one by one, each under a fresh name**: what a pinned basis block's install
 is, read off its block run (`Model/Fold.lean`). -/

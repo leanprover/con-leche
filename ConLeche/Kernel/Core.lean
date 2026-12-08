@@ -167,9 +167,10 @@ def liftFueled {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {α : 
 
 /-- Literal acceleration (the official kernel's `reduceNat`, run in the
 `whnf` loop *before* delta-unfolding): pack `Nat.succ` applied to a
-literal back into a literal.  Binary operations on literal arguments
-are added with the verified fast-path capabilities (see DESIGN.md);
-until then only the constructor packing reduces. -/
+literal back into a literal, compute the certified binary `Nat`
+operations on two literals, and `ByteArray.size`/`ByteArray.getAsNat!`
+on a byte array literal (lean4#16917).  Each operation fires by name: a
+stored definition under it has passed its certification at its install. -/
 def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
     CheckM (Option Expr) := do
   match e with
@@ -182,9 +183,15 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       match rawNatLit? (← r.whnf depth a) with
       | some n => pure (some (.lit (.natVal (n + 1))))
       | none => pure none
-    -- (official `reduce_nat`, `type_checker.cpp:639-668`, has `Nat.succ` and the
-    -- fourteen binary operations, nothing else; `Nat.pred` is a certified
-    -- structural operation because `Nat.sub`'s recurrence names it)
+    -- `ByteArray.size` on a byte array literal (official `reduce_byte_array_size`; a
+    -- literal is read where its support is stored, as at its expansion)
+    else if c = byteArraySizeName then
+      match rawByteLit? (← r.whnf depth a) with
+      | some b => pure (if byteLitStored env then some (.lit (.natVal b.size)) else none)
+      | none => pure none
+    -- (official `reduce_nat`, `type_checker.cpp:639-668`, has `Nat.succ`, `ByteArray.size`,
+    -- the fourteen binary operations and `ByteArray.getAsNat!`, nothing else; `Nat.pred` is a
+    -- certified structural operation because `Nat.sub`'s recurrence names it)
     else pure none
   | .app (.app (.const c []) a) b =>
     if (c = natAddName ∨ c = natSubName ∨ c = natMulName ∨
@@ -203,6 +210,16 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       | some n₁ =>
         match rawNatLit? (← r.whnf depth b) with
         | some n₂ => pure (natOpResult c n₁ n₂)
+        | none => pure none
+      | none => pure none
+    -- `ByteArray.getAsNat!` on a byte array literal and a `Nat` literal (official
+    -- `reduce_byte_array_get_as_nat`: the byte array first, the index only behind a literal)
+    else if c = byteArrayGetAsNatName then
+      match rawByteLit? (← r.whnf depth a) with
+      | some ba =>
+        match rawNatLit? (← r.whnf depth b) with
+        | some i =>
+          pure (if byteLitStored env then some (.lit (.natVal (byteGetAsNat ba i))) else none)
         | none => pure none
       | none => pure none
     else pure none
@@ -759,6 +776,9 @@ def litMajorToCtor (r : CoreFns) (env : Env) (depth : Nat) :
   | .lit (.strVal s) =>
     if strLitStored env then r.whnf depth (strLitToConstructor s)
     else pure (.lit (.strVal s))
+  | .lit (.byteArrayVal b) =>
+    if byteLitStored env then pure (byteLitToConstructor b)
+    else pure (.lit (.byteArrayVal b))
   | e => pure (litToCtorIfNat env e)
 
 /-- Convert a string-literal projection scrutinee to its *reduced*
@@ -775,12 +795,17 @@ def projLitToCtor (r : CoreFns) (env : Env) (depth : Nat) :
   | .lit (.strVal s) =>
     if strLitStored env then r.whnf depth (strLitToConstructor s)
     else pure (.lit (.strVal s))
+  | .lit (.byteArrayVal b) =>
+    if byteLitStored env then pure (byteLitToConstructor b)
+    else pure (.lit (.byteArrayVal b))
   | e => pure e
 
-/-- Is `e` a `String` literal?  (The structure rescue leaves one to the
-literal conversion, as lean4#15351's `to_cnstr_when_structure` does.) -/
+/-- Is `e` a `String` or byte array literal?  (The structure rescue leaves one to the
+literal conversion, as lean4#15351's `to_cnstr_when_structure` does; lean4#16917 converts a
+byte array literal before it too.) -/
 def Expr.isStrLit : Expr → Bool
   | .lit (.strVal _) => true
+  | .lit (.byteArrayVal _) => true
   | _ => false
 
 /-- The major premise's preparation before a rule fires.  Elsewhere
@@ -1313,6 +1338,12 @@ def inferBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       if strLitStored env then pure (.const stringName [])
       else throw (.notImplemented
         "string literals before the String support declarations")
+    | .lit (.byteArrayVal _) => do
+      -- lean4#16917: a byte array literal types as `ByteArray`; as for a
+      -- string literal, without its support declarations: decline
+      if byteLitStored env then pure (.const byteArrayName [])
+      else throw (.notImplemented
+        "byte array literals before the ByteArray support declarations")
     | .forallE ty body => do
       -- The ∀-formation rule, official-kernel style (task #100 stage 6):
       -- the codomain sort is *inferred* from the opened body.
@@ -1414,6 +1445,12 @@ def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       if strLitStored env then pure (.const stringName [])
       else throw (.notImplemented
         "string literals before the String support declarations")
+    | .lit (.byteArrayVal _) => do
+      -- lean4#16917: a byte array literal types as `ByteArray`; as for a
+      -- string literal, without its support declarations: decline
+      if byteLitStored env then pure (.const byteArrayName [])
+      else throw (.notImplemented
+        "byte array literals before the ByteArray support declarations")
     | .forallE ty body => do
       match ← r.whnf depth (← r.infer depth ty) with
       | .sort u => do

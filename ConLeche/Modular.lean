@@ -135,6 +135,9 @@ def _root_.ConLeche.Expr.readNames : Expr → List Name
   | .lit (.strVal _) =>
     [natName, natZeroName, natSuccName, stringName, stringOfListName, listName, listNilName,
       listConsName, charName, charOfNatName]
+  | .lit (.byteArrayVal _) =>
+    [natName, natZeroName, natSuccName, byteArrayName, byteArrayMkName, arrayName, arrayMkName,
+      uint8Name, uint8OfNatName, listName, listNilName, listConsName]
   | .const n _ => [n]
   | .fvar _ ty => ty.readNames
   | .app f a => f.readNames ++ a.readNames

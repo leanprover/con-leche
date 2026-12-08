@@ -354,6 +354,7 @@ partial def shareExpr (e : ConLeche.Expr) : ShareM PinRef := do
       pushEntry (.exLet tv vv bv)
     | .lit (.natVal v) => pushEntry (.exLitNat v)
     | .lit (.strVal s) => pushEntry (.exLitStr s)
+    | .lit (.byteArrayVal _) => panic! "a pin holds no byte array literal"
     | .proj s i x => do
       let sv ← shareName s
       let xv ← shareExpr x

@@ -64,6 +64,22 @@ theorem natOpEquations_wscopedB {c : Name} (hc : c ∈ natOpNames) :
        | (rcases heq with rfl | rfl) <;>
            simp +decide [Expr.wscopedB])
 
+/-- The byte array operations' recurrences are scoped at the three variables. -/
+theorem byteOpEquations_wscopedB {c : Name} (hc : c ∈ byteOpNames) :
+    ∀ eq ∈ byteOpEquations 0 c,
+      eq.1.wscopedB 3 = true ∧ eq.2.wscopedB 3 = true := by
+  simp only [byteOpNames, List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl
+  · intro eq heq
+    simp +decide [byteOpEquations] at heq
+    rcases heq with rfl | rfl <;>
+      simp +decide [Expr.wscopedB, byteArrayOfList, byteListCons, byteListNil]
+  · intro eq heq
+    simp +decide only [byteOpEquations, ite_false, ite_true, List.mem_append, List.mem_cons,
+      List.not_mem_nil, or_false, List.mem_map] at heq
+    rcases heq with (rfl | rfl) | ⟨k, -, rfl⟩ <;>
+      simp +decide [Expr.wscopedB, byteArrayOfList, byteListCons, byteListNil]
+
 /-- Substituting a closed value for a constant preserves scoping. -/
 theorem wscopedB_substConst0 {n : Name} {r : Expr}
     (hr : r.hasFvar = false) :

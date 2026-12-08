@@ -271,7 +271,7 @@ def checkDeclKindC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
           s!"nonstandard structural Nat operation environment ({cv.name})")
       match fe2.find? cv.name with
       | some (.defnInfo _ value' _) =>
-        let ok ← certifyNatEqs ((sharedOpsC mode fe).isDefEq fe.env)
+        let ok ← certifyEqs ((sharedOpsC mode fe).isDefEq fe.env) 2
           ((natOpEquations 0 cv.name).map fun eq =>
             (Expr.substConst0 cv.name value' eq.1,
              Expr.substConst0 cv.name value' eq.2))
@@ -280,6 +280,8 @@ def checkDeclKindC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
             s!"nonstandard structural Nat operation ({cv.name})")
       | _ => throw (.internal
           s!"structural Nat operation not stored ({cv.name})")
+    if byteOpNames.contains cv.name then
+      checkByteOpF (sharedOpsC mode fe) fe (fe.overlay [ci]) cv.name
     if natDivModNames.contains cv.name then
       checkDivModPinC mode pins fe (fe.overlay [ci]) cv.name
     pure (fe.push ci)

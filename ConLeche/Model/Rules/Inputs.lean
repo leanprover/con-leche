@@ -56,6 +56,24 @@ a function on `Nat` of a function on `Nat`, and the literal basis is supported. 
     ∃ (b₁ b₂ : Nat) (X : V),
       M c [] ∈ˢ piR b₁ (M ConLeche.natName []) (fun _ => piR b₂ (M ConLeche.natName []) fun _ => X)
 
+/-- **The byte array operations' semantic row** (lean4#16917): where the literal's support is
+stored with its pinned types, an operation that is not the point is a function of the pinned
+type, and on a literal (and a numeral) it is the computed value. -/
+@[expose] def ByteOpRow (env : Env) (M : Name → List Nat → V) : Prop :=
+  ConLeche.byteLitSupported env = true →
+    (M ConLeche.byteArraySizeName [] ≠ pt →
+      M ConLeche.byteArraySizeName [] ∈ˢ
+        piV (M ConLeche.byteArrayName []) (fun _ => M ConLeche.natName []) ∧
+      ∀ b : ByteArray, SetTheory.app (M ConLeche.byteArraySizeName []) (ConLeche.byteLitVal M b) =
+        ConLeche.natLitVal M b.size) ∧
+    (M ConLeche.byteArrayGetAsNatName [] ≠ pt →
+      M ConLeche.byteArrayGetAsNatName [] ∈ˢ
+        piV (M ConLeche.byteArrayName []) (fun _ =>
+          piV (M ConLeche.natName []) fun _ => M ConLeche.natName []) ∧
+      ∀ (b : ByteArray) (n : Nat), SetTheory.app (SetTheory.app
+        (M ConLeche.byteArrayGetAsNatName []) (ConLeche.byteLitVal M b)) (ConLeche.natLitVal M n) =
+          ConLeche.natLitVal M (ConLeche.byteGetAsNat b n))
+
 /-- **The environment-level inputs of the rules soundness**, at one `(env, m, φ)`. -/
 structure RulesInputs {env : Env} (m : EnvModel V env) (φ : Name → Nat) : Prop where
   /-- the basis's literal kinds (model-free) -/
@@ -64,6 +82,8 @@ structure RulesInputs {env : Env} (m : EnvModel V env) (φ : Name → Nat) : Pro
   nat_op : NatOpRow m.M φ
   /-- literal tier: the binary operations' heads, over `Nat` -/
   nat_op_head : NatOpHead env m.M
+  /-- literal tier: the byte array operations -/
+  byte_op : ByteOpRow env m.M
 
 theorem RulesInputs.natLitSupported {env : Env} {m : EnvModel V env} {φ : Name → Nat}
     (hin : RulesInputs m φ) (h : ConLeche.natLitStored env = true) :
@@ -74,5 +94,10 @@ theorem RulesInputs.strLitSupported {env : Env} {m : EnvModel V env} {φ : Name 
     (hin : RulesInputs m φ) (h : ConLeche.strLitStored env = true) :
     ConLeche.strLitSupported env = true :=
   ConLeche.strLitSupported_of_stored m.wf hin.nat_kinds h
+
+theorem RulesInputs.byteLitSupported {env : Env} {m : EnvModel V env} {φ : Name → Nat}
+    (hin : RulesInputs m φ) (h : ConLeche.byteLitStored env = true) :
+    ConLeche.byteLitSupported env = true :=
+  ConLeche.byteLitSupported_of_stored m.wf hin.nat_kinds h
 
 end ConLeche.Model.Rules

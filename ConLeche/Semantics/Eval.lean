@@ -34,7 +34,7 @@ environment-growth lemma).
 namespace ConLeche.Sem
 
 open SetTheory ConLeche.SetModel
-open ConLeche (Expr Name Level LevelParam BVarIdx push field natLitVal strLitVal Env)
+open ConLeche (Expr Name Level LevelParam BVarIdx push field natLitVal strLitVal byteLitVal Env)
 
 universe w
 
@@ -111,6 +111,8 @@ variable (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V
 @[simp] theorem eval_natLit (n : Nat) : eval M φ σ ρ (.lit (.natVal n)) = natLitVal M n := rfl
 @[simp] theorem eval_strLit (s : String) : eval M φ σ ρ (.lit (.strVal s)) = strLitVal M s :=
   rfl
+@[simp] theorem eval_byteLit (b : ByteArray) :
+    eval M φ σ ρ (.lit (.byteArrayVal b)) = byteLitVal M b := rfl
 @[simp] theorem eval_proj (s : Name) (i : Nat) (e : Expr) :
     eval M φ σ ρ (.proj s i e) = field (i + 1) (eval M φ σ ρ e) := rfl
 
@@ -124,6 +126,19 @@ theorem eval_mkAppN : ∀ (f : Expr) (as : List Expr),
 theorem eval_natLitToConstructor (n : Nat) :
     eval M φ σ ρ (ConLeche.natLitToConstructor n) = eval M φ σ ρ (.lit (.natVal n)) := by
   cases n <;> rfl
+
+theorem eval_byteLitToConstructor (b : ByteArray) :
+    eval M φ σ ρ (ConLeche.byteLitToConstructor b) = eval M φ σ ρ (.lit (.byteArrayVal b)) := by
+  show SetTheory.app _ (SetTheory.app _ _) = byteLitVal M b
+  unfold byteLitVal
+  congr 2
+  induction b.data.toList with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.foldr_cons]
+    show SetTheory.app (SetTheory.app _ _) (eval M φ σ ρ (List.foldr _ _ xs)) = _
+    rw [ih]
+    rfl
 
 theorem eval_strLitToConstructor (s : String) :
     eval M φ σ ρ (ConLeche.strLitToConstructor s) = eval M φ σ ρ (.lit (.strVal s)) := by
@@ -266,9 +281,9 @@ theorem eval_congr_M {env : Env} {M' : Name → List Nat → V} (hM : AgreeOn en
   | lit l =>
     intro ρ h
     have hz : M ConLeche.natZeroName = M' ConLeche.natZeroName := hM _ (by
-      cases l <;> simp_all [ConLeche.Expr.constsResolve])
+      cases l <;> simp_all [ConLeche.Expr.constsResolve, ConLeche.byteLitStored_iff])
     have hs : M ConLeche.natSuccName = M' ConLeche.natSuccName := hM _ (by
-      cases l <;> simp_all [ConLeche.Expr.constsResolve])
+      cases l <;> simp_all [ConLeche.Expr.constsResolve, ConLeche.byteLitStored_iff])
     have hnat : ∀ n, natLitVal M n = natLitVal M' n := by
       intro n; induction n with
       | zero => simp [natLitVal, hz]
@@ -279,6 +294,11 @@ theorem eval_congr_M {env : Env} {M' : Name → List Nat → V} (hM : AgreeOn en
       simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
       simp only [eval_strLit, strLitVal, hnat, hM _ h.1.1.1.1.1.2, hM _ h.1.1.1.2,
         hM _ h.1.1.2, hM _ h.1.2, hM _ h.2]
+    | byteArrayVal b =>
+      obtain ⟨-, -, -, -, hBM, -, hAM, hU, hUO, -, hLN, hLC⟩ :=
+        ConLeche.byteLitStored_iff.mp (by simpa [ConLeche.Expr.constsResolve] using h)
+      simp only [eval_byteLit, byteLitVal, hnat, hM _ hBM, hM _ hAM, hM _ hU, hM _ hUO,
+        hM _ hLN, hM _ hLC]
   | app f a ihf iha =>
     intro ρ h; simp only [ConLeche.Expr.constsResolve, Bool.and_eq_true] at h
     simp only [eval_app, ihf ρ h.1, iha ρ h.2]

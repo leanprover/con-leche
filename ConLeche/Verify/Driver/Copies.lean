@@ -248,6 +248,11 @@ theorem constsResolveF_readNames {fe : FEnv} :
     simp only [Expr.constsResolveF, Bool.and_eq_true] at he
     simp only [Expr.readNames, List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all
+  | .lit (.byteArrayVal _), he, n, h => by
+    simp only [Expr.constsResolveF, byteLitStoredBy, natLitStoredBy, Bool.and_eq_true] at he
+    simp only [Expr.readNames, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp_all
   | .const m _, he, n, h => by
     simp only [Expr.readNames, List.mem_singleton] at h
     subst h; exact he

@@ -44,6 +44,7 @@ theorem res_natPred {x e : Expr} (he : Res env₁ e) (h : e.natPred? = some x) :
         obtain rfl := Option.some.inj h
         simpa [Res, Expr.constsResolve] using he
     | strVal _ => exact nomatch h
+    | byteArrayVal _ => exact nomatch h
   | app f a =>
     cases f with
     | const c us =>
@@ -370,7 +371,7 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     cases b with
     | app f x =>
       cases l with
-      | natVal _ => exact hst ha hb
+      | natVal _ | byteArrayVal _ => exact hst ha hb
       | strVal st =>
         cases f with
         | const cO usO =>
@@ -384,7 +385,7 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     cases b with
     | lit l =>
       cases l with
-      | natVal _ => exact hst ha hb
+      | natVal _ | byteArrayVal _ => exact hst ha hb
       | strVal st =>
         cases f with
         | const cO usO =>

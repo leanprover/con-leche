@@ -133,6 +133,14 @@ constants are stored (`strLitStored`, read through `find`). -/
     (find listConsName).isSome && (find charName).isSome &&
     (find charOfNatName).isSome
 
+/-- **Are byte array literals expandable**, by a lookup (`byteLitStored`, read through `find`).
+Not a flag of `FEnv`: a byte array literal is rare, so its sites look the names up. -/
+def byteLitStoredBy (find : Name → Option ConstantInfo) : Bool :=
+  natLitStoredBy find && (find byteArrayName).isSome && (find byteArrayMkName).isSome &&
+    (find arrayName).isSome && (find arrayMkName).isSome && (find uint8Name).isSome &&
+    (find uint8OfNatName).isSome && (find listName).isSome && (find listNilName).isSome &&
+    (find listConsName).isSome
+
 theorem natLitStoredBy_all (f : Name → Option ConstantInfo) :
     natLitStoredBy f = natLitNames.all (fun n => (f n).isSome) := by
   simp [natLitStoredBy, natLitNames, Bool.and_assoc]
