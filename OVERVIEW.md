@@ -1214,7 +1214,7 @@ To accept a definition, the checker must match it by definitional equality to
 a pinned definition, match the relevant pinned types, and check the associated
 certificate proofs. The certificates characterize the operation using
 `Nat.ble`; the model proof uses their checked statements to justify literal
-reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L844)).
+reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L849)).
 The soundness theorem is parameterized by the list of pins.
 
 ### Byte array operations
@@ -1223,21 +1223,28 @@ The checker computes `ByteArray.size` on a byte array literal and
 `ByteArray.getAsNat!` on a byte array literal and a `Nat` literal, as the
 official kernel does (lean4#16917); `getAsNat!` gives `0` past the
 literal's end. Both are certified like the structural operations
-([`checkByteOp`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Checker.lean#L119-L129)): the
+([`checkByteOp`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Checker.lean#L120-L130)): the
 definition's type is pinned, and its recurrence equations over the
 constructor form `ByteArray.mk (Array.mk l)` hold by definitional equality
 before it is stored
-([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L920-L940)).
-The equation for the first byte is checked once for each byte value `k`,
-at `UInt8.ofNat k`, which is the form a literal's bytes take. The model proof
-derives the literal results from these equations
-([`byteOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/ByteEqs.lean#L370)).
+([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L942-L962)).
+The equation for the first byte `x` gives its number `x.toBitVec.toFin.val`, read
+through the projections of `UInt8`, `BitVec` and `Fin`.
 
-The certification reads the literal's support declarations, such as
-`ByteArray.mk`, `Array.mk` and `List.cons`, with their expected types
-([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L967-L968)).
-`ByteArray.getAsNat!`'s equations name `UInt8.ofNat`, so a stream must
-declare `UInt8.ofNat` before it; `ByteArray.size` does not need it.
+`UInt8.ofNat`, which builds a literal's bytes, is certified the same way:
+`(UInt8.ofNat n).toBitVec.toFin.val` is `Nat.mod n 256` by definitional
+equality. Together the two equations give the number of each byte of a
+literal. The model proof derives the literal results from them
+([`byteOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/ByteEqs.lean#L472)).
+
+The certification reads the declarations its equations name, such as
+`ByteArray.mk`, `Array.mk`, `List.cons` and `Nat.mod`, with their expected
+types
+([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L993-L999)),
+and the projection tables of `UInt8`, `BitVec` and `Fin`: the first field of
+each is a `BitVec`, a `Fin` and a `Nat` respectively
+([`byteTowerOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1044-L1047)).
+Each operation reads only declarations it depends on.
 
 ### Bool and declaration order
 
@@ -1245,7 +1252,7 @@ The comparisons return `Bool` constructors, and the well-founded operations'
 certificates use `Nat.ble`. The checker therefore requires `Bool` and its
 constructors to have the expected types before accepting the relevant
 operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L816-L843),
-[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L874-L881)).
+[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L875-L882)).
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
@@ -1640,9 +1647,9 @@ its treatment of input records:
 * The structural `Nat` operations' fast path is certified at install, and a
   definition that fails the certification is declined; the official kernel
   trusts the fast path by name (§6).
-* The byte array operations' fast path is certified the same way. A stream
-  that declares `ByteArray.getAsNat!` before `UInt8.ofNat` is declined,
-  because the certification cannot state its equations there (§6).
+* The byte array operations' fast path and `UInt8.ofNat` are certified the
+  same way. A declaration at one of these names, as at a structural `Nat`
+  operation's, must be a definition; any other kind is rejected (§6).
 * `String` must be the structure of `String.ofByteArray` with fields
   `toByteArray : ByteArray` and `isValidUTF8 : toByteArray.IsValidUTF8`,
   declared after the byte array literal's constants, and the toolchain's

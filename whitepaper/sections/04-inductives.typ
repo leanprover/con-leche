@@ -801,7 +801,7 @@ that is the function space's domain, which therefore holds the argument.
   kernel. The law there is proved without the comparisons: when the
   redex is not the point, the major is a tagged tuple, which ties the
   constructor application to the recursor's levels and parameters
-  (#src("ConLeche/Model/Env/Laws.lean", 267, 305)[what the law
+  (#src("ConLeche/Model/Env/Laws.lean", 269, 307)[what the law
   provides instead]).
 ]
 
@@ -1140,7 +1140,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   corollary can read off the declarations' own clauses that `False`
   denotes the empty set and `Eq` equality, in every model of the
   input (#overview(1)); and its acceptance is the run of a program,
-  #src("ConLeche/Model/Fold.lean", 927, 932)[the declaration fold],
+  #src("ConLeche/Model/Fold.lean", 928, 933)[the declaration fold],
   rather than a relation, so a bridge theorem turns each accepting
   run into the derivations §3 and §4 consume (@sec:left-out). The
   argument in between is the one above.

@@ -102,6 +102,8 @@ ConLeche.sorryAxNameAt
 ConLeche.stringName
 ConLeche.uint8Name
 ConLeche.uint8OfNatName
+ConLeche.bitVecName
+ConLeche.finName
 
 # ConLeche.Kernel.Basis.Nat — the Nat pins (constants)
 ConLeche.natA
@@ -201,6 +203,9 @@ ConLeche.byteOpEquations
 ConLeche.byteOpNames
 ConLeche.byteOpReads
 ConLeche.byteOpTyPinned
+ConLeche.byteOpTy
+ConLeche.byteNat
+ConLeche.appOfConst
 ConLeche.ctorFamily
 ConLeche.eagerReduceName
 ConLeche.etaRescueTable?
@@ -254,6 +259,9 @@ ConLeche.byteArraySupportedF
 ConLeche.byteLitSupportedF
 ConLeche.byteOpGuardF
 ConLeche.byteOpStoredOkF
+ConLeche.byteOpTowerOkF
+ConLeche.byteFieldOkF
+ConLeche.structTypeValuedF
 ConLeche.checkByteOpF
 ConLeche.divModEnvGuardF
 ConLeche.installBasisDeclF

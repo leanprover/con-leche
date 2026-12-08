@@ -107,7 +107,35 @@ def byteLitSupportedF (fe : FEnv) : Bool :=
 
 /-- `byteOpGuard` through the index. -/
 def byteOpGuardF (fe : FEnv) (c : Name) : Bool :=
-  if c = byteArraySizeName then byteArraySupportedF fe else byteLitSupportedF fe
+  if c = byteArraySizeName then byteArraySupportedF fe
+  else if c = byteArrayGetAsNatName then
+    byteArraySupportedF fe && (fe.find? bitVecName).isSome && (fe.find? finName).isSome
+  else
+    natLitSupportedF fe && uint8TyOk (fe.find? uint8Name) && (fe.find? bitVecName).isSome &&
+      (fe.find? finName).isSome && (fe.find? natModName).isSome
+
+/-- `structTypeValued` through the index. -/
+def structTypeValuedF (fe : FEnv) (T : Name) : Bool :=
+  match fe.find? T with
+  | some (.indInfo cvT _) =>
+    match formerResSort cvT.type with
+    | some s => !s.isAlwaysZero
+    | none => false
+  | _ => false
+
+/-- `byteFieldOk` through the index. -/
+def byteFieldOkF (fe : FEnv) (T : Name) (nP : Nat) (body : Expr → Bool) : Bool :=
+  (match fe.findProj? T 0 with
+   | some e => e.numParams == nP && e.levelParams.isEmpty && body e.body
+   | none => false) &&
+  structTypeValuedF fe T
+
+/-- `byteOpTowerOk` through the index. -/
+def byteOpTowerOkF (fe : FEnv) (c : Name) : Bool :=
+  c == byteArraySizeName ||
+    (byteFieldOkF fe uint8Name 0 (appOfConst bitVecName) &&
+     byteFieldOkF fe bitVecName 1 (appOfConst finName) &&
+     byteFieldOkF fe finName 1 (· == .const natName []))
 
 /-- `byteOpStoredOk` through the index. -/
 def byteOpStoredOkF (fe : FEnv) (n : Name) : Bool :=
@@ -306,7 +334,7 @@ def checkTypePinsF (ops : CheckerOps m) (fe : FEnv) :
 
 /-- `checkByteOp` through the index. -/
 def checkByteOpF (ops : CheckerOps m) (fe fe2 : FEnv) (c : Name) : m Unit := do
-  unless byteOpGuardF fe2 c && byteOpStoredOkF fe2 c do
+  unless byteOpGuardF fe2 c && byteOpStoredOkF fe2 c && byteOpTowerOkF fe c do
     throw (.notImplemented s!"nonstandard byte array operation environment ({c})")
   match fe2.find? c with
   | some (.defnInfo _ value' _) =>

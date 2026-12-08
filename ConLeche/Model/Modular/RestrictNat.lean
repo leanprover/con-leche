@@ -170,16 +170,20 @@ theorem byte_ops : ByteOps C MC := by
     byteOpPinnedOk_congr (S.look hn (S.selfR hf)).cv
   refine ⟨fun d hd => S.storedC (hR d hd), by rw [hpinEq]; exact hpin,
     fun eq hq φ x l i hx hl hi => ?_⟩
-  obtain ⟨hnat, -, -, hU, hL, -, -, -⟩ := byteOpReads_stored hR
+  obtain ⟨hnat, hU, -, harr, -⟩ := byteOpReads_stored hcN hR
   have hN : ((R c).find? natName).isSome = true := by
     simp only [natLitStored, Bool.and_eq_true] at hnat; exact hnat.1.1
   obtain ⟨f1, f2⟩ := byteOpEquations_frag hcN hR eq hq
-  rw [S.leaf c hn _ hU] at hx hl
-  rw [S.leaf c hn _ hL] at hl
+  rw [S.leaf c hn _ hU] at hx
   rw [S.leaf c hn _ hN] at hi
-  rw [S.eval_eq hn (constsResolve_of_byteFragOk (S.selfR hf) hU hL hN f1),
-    S.eval_eq hn (constsResolve_of_byteFragOk (S.selfR hf) hU hL hN f2)]
-  exact hlaws eq hq φ x l i hx hl hi
+  have hl' : c ≠ uint8OfNatName →
+      l ∈ˢ SetTheory.app ((S.m c).M listName [0]) ((S.m c).M uint8Name []) := fun hc => by
+    have h := hl hc
+    rw [S.leaf c hn _ hU, S.leaf c hn _ (harr hc).2.2.1] at h
+    exact h
+  rw [S.eval_eq hn (constsResolve_of_byteFragOk (S.selfR hf) f1),
+    S.eval_eq hn (constsResolve_of_byteFragOk (S.selfR hf) f2)]
+  exact hlaws eq hq φ x l i hx hl' hi
 
 /-- **The string literal's law, from `String`'s source** (task #657): `String`'s table is its
 source's, and what the law reads (`strFootprint`) is read alike from it. -/

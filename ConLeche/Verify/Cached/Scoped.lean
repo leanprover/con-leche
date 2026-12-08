@@ -246,18 +246,17 @@ theorem byteOpGuard_footprint {E : Env} {c : Name} (h : byteOpGuard E c = true)
     (hc : byteOpNames.contains c = true) :
     ∀ d ∈ pinFootprint c, (E.find? d).isSome = true := by
   have hnn := natOp_false_of_byteOp hc
+  have hcm : c ∈ byteOpNames := List.contains_iff_mem.mp hc
   have hred : reduceOpNames.contains c = false := by
-    simp only [byteOpNames, List.contains_cons, List.contains_nil, Bool.or_false,
-      Bool.or_eq_true, beq_iff_eq] at hc
-    rcases hc with rfl | rfl <;> decide
+    simp only [byteOpNames, List.mem_cons, List.not_mem_nil, or_false] at hcm
+    rcases hcm with rfl | rfl | rfl <;> decide
   have hstr : c ≠ stringName := by
-    simp only [byteOpNames, List.contains_cons, List.contains_nil, Bool.or_false,
-      Bool.or_eq_true, beq_iff_eq] at hc
-    rcases hc with rfl | rfl <;> decide
+    simp only [byteOpNames, List.mem_cons, List.not_mem_nil, or_false] at hcm
+    rcases hcm with rfl | rfl | rfl <;> decide
   intro d hd
   simp only [pinFootprint, hnn.1, hnn.2, hred, hc, hstr, Bool.or_self, Bool.false_eq_true,
     ↓reduceIte, List.nil_append, List.append_nil] at hd
-  exact ConLeche.Verify.byteOpReads_of_guard h d hd
+  exact ConLeche.Verify.byteOpReads_of_guard hcm h d hd
 
 /-- **A compiler-trust opaque's install guard stores its element type.** -/
 theorem reduceElemOk_isSome {E : Env} {c : Name} (h : reduceElemOk E c = true) :

@@ -69,16 +69,12 @@ theorem byteOpEquations_wscopedB {c : Name} (hc : c ∈ byteOpNames) :
     ∀ eq ∈ byteOpEquations 0 c,
       eq.1.wscopedB 3 = true ∧ eq.2.wscopedB 3 = true := by
   simp only [byteOpNames, List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl
-  · intro eq heq
-    simp +decide [byteOpEquations] at heq
-    rcases heq with rfl | rfl <;>
-      simp +decide [Expr.wscopedB, byteArrayOfList, byteListCons, byteListNil]
-  · intro eq heq
-    simp +decide only [byteOpEquations, ite_false, ite_true, List.mem_append, List.mem_cons,
-      List.not_mem_nil, or_false, List.mem_map] at heq
-    rcases heq with (rfl | rfl) | ⟨k, -, rfl⟩ <;>
-      simp +decide [Expr.wscopedB, byteArrayOfList, byteListCons, byteListNil]
+  intro eq heq
+  rcases hc with rfl | rfl | rfl <;>
+    simp +decide only [byteOpEquations, ite_false, ite_true, List.mem_cons,
+      List.not_mem_nil, or_false] at heq <;>
+    rcases heq with rfl | rfl | rfl <;>
+      simp +decide [Expr.wscopedB, byteArrayOfList, byteListCons, byteListNil, byteNat]
 
 /-- Substituting a closed value for a constant preserves scoping. -/
 theorem wscopedB_substConst0 {n : Name} {r : Expr}
@@ -93,9 +89,12 @@ theorem wscopedB_substConst0 {n : Name} {r : Expr}
   | .app f a, d, he => by
     simp only [Expr.substConst0, Expr.wscopedB, Bool.and_eq_true] at he ⊢
     exact ⟨wscopedB_substConst0 hr f he.1, wscopedB_substConst0 hr a he.2⟩
+  | .proj _ _ e, d, he => by
+    simp only [Expr.substConst0, Expr.wscopedB] at he ⊢
+    exact wscopedB_substConst0 hr e he
   | .bvar _, _, he | .fvar _ _, _, he | .sort _, _, he | .lit _, _, he
   | .lam _ _, _, he | .forallE _ _, _, he
-  | .letE _ _ _, _, he | .proj _ _ _, _, he => he
+  | .letE _ _ _, _, he => he
 
 /-! ## The div/mod pin gate -/
 

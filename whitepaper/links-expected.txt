@@ -4681,46 +4681,46 @@
    262        Red env d e
    263          (rl.iotaReduct cv.levelParams us rP (e.getAppArgs.take rP ++ major.getAppArgs.drop cnP))
 
-== ConLeche/Model/Env/Laws.lean#L267-L305
-   267  /-- **The ι case split's environment facts, one rule** (`RecRuleExtra`): the K, (S), (T),
-   268  (P) and (U) clauses, on values. -/
-   269  @[expose] def RecRuleExtra (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
-   270      (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rl : RecRule) : Prop :=
-   271    ∀ us : List Level, us.length = cv.levelParams.length →
-   272      let TV := cv.type.instantiateLevelParams cv.levelParams us
-   273      let rhs := (RecRule.rhs rl).instantiateLevelParams cv.levelParams us
-   274      -- K
-   275      (isK = true → RecRule.nfields rl = 0 ∧
-   276        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
-   277          appList (M n (lv φ us)) (xs ++ [a]) = appList (evalS M φ rhs) (xs.take rP) ∧
-   278          SpineOk (evalS M φ rhs) (xs.take rP)) ∧
-   279      ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
-   280        env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
-   281      let cmp := cmpLevels rl cnP cv cvj rP us
-   282      -- the constructor's arity
-   283      (cvj.type.stripPis (cnP + RecRule.nfields rl)).isSome = true ∧
-   284      (isK = false →
-   285      -- (S)
-   286      (FamNZ env M φ cvj cmp →
-   287        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
-   288          a ≠ pt) ∧
-   289      -- (T)
-   290      (FamNZ env M φ cvj cmp →
-   291        ∀ usj : List Level, usj.length = cvj.levelParams.length →
-   292        let TVj := cvj.type.instantiateLevelParams cvj.levelParams usj
-   293        ∀ (xs ys : List V), xs.length = mI → ys.length = cnP + RecRule.nfields rl →
-   294          FitsS (teleS M φ (mI + 1) TV) (xs ++ [ctorApp M φ rl usj ys]) →
-   295          FitsS (teleS M φ ys.length TVj) ys →
-   296          SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
-   297          ctorApp M φ rl usj ys ≠ pt →
-   298          ∃ (usj' : List Level) (ys' : List V),
-   299            usj'.length = cvj.levelParams.length ∧
-   300            Level.substFn φ cvj.levelParams usj' = Level.substFn φ cvj.levelParams cmp ∧
-   301            ys'.length = ys.length ∧ ys'.drop cnP = ys.drop cnP ∧
-   302            FitsS (teleS M φ ys'.length (cvj.type.instantiateLevelParams cvj.levelParams usj'))
-   303              ys' ∧
-   304            SpineOk (M (RecRule.ctor rl) (lv φ usj')) ys' ∧
-   305            ctorApp M φ rl usj' ys' = ctorApp M φ rl usj ys) ∧
+== ConLeche/Model/Env/Laws.lean#L269-L307
+   269  /-- **The ι case split's environment facts, one rule** (`RecRuleExtra`): the K, (S), (T),
+   270  (P) and (U) clauses, on values. -/
+   271  @[expose] def RecRuleExtra (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
+   272      (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rl : RecRule) : Prop :=
+   273    ∀ us : List Level, us.length = cv.levelParams.length →
+   274      let TV := cv.type.instantiateLevelParams cv.levelParams us
+   275      let rhs := (RecRule.rhs rl).instantiateLevelParams cv.levelParams us
+   276      -- K
+   277      (isK = true → RecRule.nfields rl = 0 ∧
+   278        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
+   279          appList (M n (lv φ us)) (xs ++ [a]) = appList (evalS M φ rhs) (xs.take rP) ∧
+   280          SpineOk (evalS M φ rhs) (xs.take rP)) ∧
+   281      ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+   282        env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+   283      let cmp := cmpLevels rl cnP cv cvj rP us
+   284      -- the constructor's arity
+   285      (cvj.type.stripPis (cnP + RecRule.nfields rl)).isSome = true ∧
+   286      (isK = false →
+   287      -- (S)
+   288      (FamNZ env M φ cvj cmp →
+   289        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
+   290          a ≠ pt) ∧
+   291      -- (T)
+   292      (FamNZ env M φ cvj cmp →
+   293        ∀ usj : List Level, usj.length = cvj.levelParams.length →
+   294        let TVj := cvj.type.instantiateLevelParams cvj.levelParams usj
+   295        ∀ (xs ys : List V), xs.length = mI → ys.length = cnP + RecRule.nfields rl →
+   296          FitsS (teleS M φ (mI + 1) TV) (xs ++ [ctorApp M φ rl usj ys]) →
+   297          FitsS (teleS M φ ys.length TVj) ys →
+   298          SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
+   299          ctorApp M φ rl usj ys ≠ pt →
+   300          ∃ (usj' : List Level) (ys' : List V),
+   301            usj'.length = cvj.levelParams.length ∧
+   302            Level.substFn φ cvj.levelParams usj' = Level.substFn φ cvj.levelParams cmp ∧
+   303            ys'.length = ys.length ∧ ys'.drop cnP = ys.drop cnP ∧
+   304            FitsS (teleS M φ ys'.length (cvj.type.instantiateLevelParams cvj.levelParams usj'))
+   305              ys' ∧
+   306            SpineOk (M (RecRule.ctor rl) (lv φ usj')) ys' ∧
+   307            ctorApp M φ rl usj' ys' = ctorApp M φ rl usj ys) ∧
 
 == whitepaper/Fragment/EnvModel.lean#L121-L188
    121  /-- **The ι law of one recursor rule** (con-leche's `RecRuleLaw`,
@@ -5284,13 +5284,13 @@
     90      (hrec : (applyAll ds Env.empty).find? recName = some (IndSpec.falseSpec name recName elim).recInfo)
     91      (e : Expr) : ¬ Infer (applyAll ds Env.empty) [] e (.const name []) := by
 
-== ConLeche/Model/Fold.lean#L927-L932
-   927  /-- **The fold**: the declaration fold's recursion at the invariant. -/
-   928  theorem foldS (hind : IndTier V) :
-   929      ∀ (ds : List Declaration) (env : Env) {env' : Env},
-   930        FoldInv V env →
-   931        ds.foldlM (checkDecl .verified (pureOps .verified) pins) env = .ok env' →
-   932        FoldInv V env'
+== ConLeche/Model/Fold.lean#L928-L933
+   928  /-- **The fold**: the declaration fold's recursion at the invariant. -/
+   929  theorem foldS (hind : IndTier V) :
+   930      ∀ (ds : List Declaration) (env : Env) {env' : Env},
+   931        FoldInv V env →
+   932        ds.foldlM (checkDecl .verified (pureOps .verified) pins) env = .ok env' →
+   933        FoldInv V env'
 
 >>> whitepaper/sections/05-nested.typ
 
@@ -5698,18 +5698,18 @@
    454      rules.map fun rl => { rl with fire := fire }
    455    | some _ => rules
 
-== ConLeche/Kernel/CoreDefs.lean#L1343-L1353
-  1343      (rP : Nat) : List Level × List Expr :=
-  1344    match rl.fire with
-  1345    | .nested lvls pins =>
-  1346      (lvls.map (Level.subst lps us),
-  1347       pins.map fun p => Expr.instSpine (args.take rP) (rP - 1)
-  1348         (p.instantiateLevelParams lps us))
-  1349    | .plain =>
-  1350      (cvjLps.map fun p => Level.subst lps us (.param p),
-  1351       args.take cnP)
-  1352    | .levels lvls =>
-  1353      (lvls.map (Level.subst lps us), args.take cnP)
+== ConLeche/Kernel/CoreDefs.lean#L1399-L1409
+  1399      (rP : Nat) : List Level × List Expr :=
+  1400    match rl.fire with
+  1401    | .nested lvls pins =>
+  1402      (lvls.map (Level.subst lps us),
+  1403       pins.map fun p => Expr.instSpine (args.take rP) (rP - 1)
+  1404         (p.instantiateLevelParams lps us))
+  1405    | .plain =>
+  1406      (cvjLps.map fun p => Level.subst lps us (.param p),
+  1407       args.take cnP)
+  1408    | .levels lvls =>
+  1409      (lvls.map (Level.subst lps us), args.take cnP)
 
 == ConLeche/Rules/Rel.lean#L241-L252
    241        IotaCaseS env isK induct (recFireComparands rl cnP cv.levelParams us cvj.levelParams

@@ -47,7 +47,7 @@ theorem natOpGuardF_congr (hfe : fe₁.find? = fe₂.find?) :
 theorem byteOpGuardF_congr (hfe : fe₁.find? = fe₂.find?) :
     byteOpGuardF fe₁ = byteOpGuardF fe₂ := by
   funext c
-  unfold byteOpGuardF byteArraySupportedF byteLitSupportedF natLitSupportedF
+  unfold byteOpGuardF byteArraySupportedF natLitSupportedF
   simp only [hfe]
 
 theorem byteOpStoredOkF_congr (hfe : fe₁.find? = fe₂.find?) :

@@ -98,14 +98,16 @@ values. -/
 
 /-- **The certified byte array operations' recurrence law** (`ByteOps`, lean4#16917): keyed on
 the stored name, the names its install guard read stored, its pinned type kept, and every
-defining equation an equation of values at every byte, byte list and `Nat` value. -/
+defining equation an equation of values at every byte, byte list and `Nat` value (the byte list
+unread, and unconstrained, by `UInt8.ofNat`'s, whose guard reads no `List`). -/
 @[expose] def ByteOps (env : Env) (M : Name → List Nat → V) : Prop :=
   ∀ c ∈ ConLeche.byteOpNames, ∀ ci, env.find? c = some ci →
     (∀ n ∈ ConLeche.byteOpReads c, (env.find? n).isSome = true) ∧
     ConLeche.Verify.byteOpPinnedOk env c = true ∧
     ∀ eq ∈ ConLeche.byteOpEquations 0 c, ∀ (φ : Name → Nat) (x l i : V),
       x ∈ˢ M ConLeche.uint8Name [] →
-      l ∈ˢ SetTheory.app (M ConLeche.listName [0]) (M ConLeche.uint8Name []) →
+      (c ≠ ConLeche.uint8OfNatName →
+        l ∈ˢ SetTheory.app (M ConLeche.listName [0]) (M ConLeche.uint8Name [])) →
       i ∈ˢ M ConLeche.natName [] →
       eval M φ (byteVars x l i) ρ₀ eq.1 = eval M φ (byteVars x l i) ρ₀ eq.2
 

@@ -114,6 +114,12 @@ def uint8Name : Name := anonymous |>.str "UInt8"
 /-- The name `UInt8.ofNat`. -/
 def uint8OfNatName : Name := uint8Name.str "ofNat"
 
+/-- The name `BitVec` (the field type of `UInt8`). -/
+def bitVecName : Name := anonymous |>.str "BitVec"
+
+/-- The name `Fin` (the field type of `BitVec`). -/
+def finName : Name := anonymous |>.str "Fin"
+
 /-- Names reserved for the pinned basis blocks; no other declaration
 may use them. -/
 def reservedBasisNames : List Name :=

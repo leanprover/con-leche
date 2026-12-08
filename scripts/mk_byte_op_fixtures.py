@@ -10,8 +10,10 @@
 * `byte_get_wrong.ndjson`: `bl_big_get`'s stated byte perturbed by one; the certified
   computation rejects it (exit 1).
 * `byte_get_before_ofnat.ndjson`: `UInt8.ofNat`'s declaration moved after
-  `ByteArray.getAsNat!`'s, so the latter's head-byte recurrences cannot be stated at its
-  install: declined (exit 2; official accepts the stream).
+  `ByteArray.getAsNat!`'s; neither install reads the other (task #661): accepted, as official.
+* `uint8_ofnat_nonstandard.ndjson` (task #661): `UInt8.ofNat`'s argument replaced by
+  `Nat.zero` in its value (`fun n => UInt8.ofBitVec (BitVec.ofNat 8 Nat.zero)`); its install's
+  recurrence check (`(UInt8.ofNat i).toBitVec.toFin.val ≡ Nat.mod i 256`) declines (exit 2).
 * `byte_table_other.ndjson` (task #660): `ByteArray`'s constructor renamed `ByteArray.mk2`,
   and `ByteArray.mk` a definition of it (the pinned type): `ByteArray` is not the structure a
   byte array literal is a value of (`byteTableOk`), so the first literal is declined (exit 2;
@@ -110,6 +112,36 @@ def main() -> None:
     rec = dict(recs[i])
     rec["thm"] = dict(rec["thm"], type=max_ie)
     write("byte_get_wrong.ndjson", lines[:i] + pre + [dump(rec)] + lines[i + 1:])
+
+    # `UInt8.ofNat`'s argument replaced by `Nat.zero` in its value (no binder below its own)
+    max_ie = base_ie
+    i = decl_line("def", "UInt8.ofNat")
+    e_zero = const_ie("Nat.zero")
+    pre = []
+
+    def zero_arg(e: int) -> int:
+        nonlocal max_ie
+        o = exprs[e]
+        if o.get("bvar") == 0:
+            return e_zero
+        if "app" in o:
+            fn, arg = zero_arg(o["app"]["fn"]), zero_arg(o["app"]["arg"])
+            if (fn, arg) == (o["app"]["fn"], o["app"]["arg"]):
+                return e
+            max_ie += 1
+            pre.append(dump({"ie": max_ie, "app": {"fn": fn, "arg": arg}}))
+            return max_ie
+        assert not any(k in o for k in ("lam", "forallE", "letE", "proj")), o
+        return e
+
+    lam = exprs[recs[i]["def"]["value"]]["lam"]
+    body = zero_arg(lam["body"])
+    assert body != lam["body"]
+    max_ie += 1
+    pre.append(dump({"ie": max_ie, "lam": dict(lam, body=body)}))
+    rec = dict(recs[i])
+    rec["def"] = dict(rec["def"], value=max_ie)
+    write("uint8_ofnat_nonstandard.ndjson", lines[:i] + pre + [dump(rec)] + lines[i + 1:])
 
     # `UInt8.ofNat` after `ByteArray.getAsNat!`
     j = decl_line("def", "UInt8.ofNat")
