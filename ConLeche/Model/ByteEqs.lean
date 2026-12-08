@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.NatEqs
-public import ConLeche.Verify.ByteOpFrag
 
 public section
 

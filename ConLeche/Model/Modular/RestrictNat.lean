@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Modular.RestrictBase
 import ConLeche.Model.DivMod
 import ConLeche.Model.NatEqs
-import ConLeche.Model.ByteEqs
 public import ConLeche.Verify.NatOpFrag
 
 public section

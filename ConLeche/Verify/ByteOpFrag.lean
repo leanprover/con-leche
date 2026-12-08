@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Verify.NatOpFrag
 public import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.EnvGuards
 

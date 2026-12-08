@@ -7,6 +7,7 @@ public import ConLeche.Model.BasisAtBlock
 public import ConLeche.Model.AxiomPin
 import ConLeche.Model.ReduceOps
 import ConLeche.Model.DivModCert
+import ConLeche.Model.ByteEqs
 public import ConLeche.Semantics.Bridge.Sound
 public import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.PureRun

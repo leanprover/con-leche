@@ -145,7 +145,7 @@ ConLeche.canonRulesEqFast
 ConLeche.listBeqBy
 
 # ConLeche.Kernel.Checker — Nat-op equation tables and their certification loop (runs the cached knot)
-ConLeche.certifyNatEqs
+ConLeche.certifyEqs
 ConLeche.divModAttemptReason
 ConLeche.divModCertApplied
 ConLeche.divModCertProofs
@@ -173,7 +173,7 @@ ConLeche.unknownConstError
 ConLeche.whnfCoreLoopFuel
 ConLeche.whnfLoopFuel
 
-# ConLeche.Kernel.CoreDefs — O(1)/O(spine) readers, Nat-op tables and guards over environment lookups
+# ConLeche.Kernel.CoreDefs — O(1)/O(spine) readers, Nat-op and byte-op tables and guards over environment lookups
 ConLeche.Expr.ioNeutral
 ConLeche.Expr.isNatSuccApp
 ConLeche.andRescueSlotsOf
@@ -182,9 +182,19 @@ ConLeche.arrayTyOk
 ConLeche.boolFalseName
 ConLeche.boolName
 ConLeche.boolTrueName
+ConLeche.byteArrayGetAsNatName
 ConLeche.byteArrayMkTyOk
+ConLeche.byteArrayOfList
+ConLeche.byteArraySizeName
 ConLeche.byteArrayTyOk
+ConLeche.byteGetAsNat
+ConLeche.byteListCons
+ConLeche.byteListNil
 ConLeche.byteLitToConstructor
+ConLeche.byteOpEquations
+ConLeche.byteOpNames
+ConLeche.byteOpReads
+ConLeche.byteOpTyPinned
 ConLeche.charOfNatTyOk
 ConLeche.charTyOk
 ConLeche.ctorFamily
@@ -223,6 +233,7 @@ ConLeche.natSubName
 ConLeche.natSuccOk
 ConLeche.natXorName
 ConLeche.natZeroOk
+ConLeche.rawByteLit?
 ConLeche.recFireLevelCount
 ConLeche.recMajorEta
 ConLeche.reservedRecName
@@ -234,6 +245,11 @@ ConLeche.uint8OfNatTyOk
 ConLeche.uint8TyOk
 
 # ConLeche.Kernel.DeclCheck — index guards over environment lookups and pinned names
+ConLeche.byteArraySupportedF
+ConLeche.byteLitSupportedF
+ConLeche.byteOpGuardF
+ConLeche.byteOpStoredOkF
+ConLeche.checkByteOpF
 ConLeche.divModEnvGuardF
 ConLeche.installBasisDeclF
 ConLeche.natOpCodF
