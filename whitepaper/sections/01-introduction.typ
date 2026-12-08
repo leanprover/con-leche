@@ -57,8 +57,8 @@ equality. Our proof needs none of it.
 Nor does it have a typing judgement. In its place is a description of
 what the checker _does_: three inductively defined relations, one for
 #src("ConLeche/Rules/Rel.lean", 108)[reduction], one for the verdicts
-of the #src("ConLeche/Rules/Rel.lean", 368)[definitional-equality test]
-and one for #src("ConLeche/Rules/Rel.lean", 639)[type inference] (six
+of the #src("ConLeche/Rules/Rel.lean", 369)[definitional-equality test]
+and one for #src("ConLeche/Rules/Rel.lean", 640)[type inference] (six
 in the real proof, where premises about lists get relations of their
 own; @sec:left-out). Their rules are exactly the moves the checker
 makes, and each rule's premises are what the checker verified at that

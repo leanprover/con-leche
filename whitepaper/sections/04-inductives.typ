@@ -276,7 +276,7 @@ the checker answers each with the level oracle:
 === When a block is accepted
 
 A block #src("whitepaper/Fragment/Decl.lean", 732, 777)[is accepted] when
-(#src("ConLeche/Kernel/Inductives/BlockTail.lean", 168, 178)[as in con-leche]):
+(#src("ConLeche/Kernel/Inductives/BlockTail.lean", 169, 179)[as in con-leche]):
 
 - its names are distinct and fresh;
 - the specification is in scope, positivity included;
@@ -794,7 +794,7 @@ that is the function space's domain, which therefore holds the argument.
 #real[
   The checker substitutes the arguments and fields into $R_j$'s body
   under its leading lambdas at once, the application's β steps
-  (#src("ConLeche/Rules/Rel.lean", 210, 262)[the rule there]).
+  (#src("ConLeche/Rules/Rel.lean", 211, 263)[the rule there]).
   In the checker's rule every premise on the constructor application
   is conditional on the certified case. A K rule, and a family that is
   never a proposition, fire comparing nothing, as in the official
