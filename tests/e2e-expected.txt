@@ -240,6 +240,14 @@
 # dependency of it), so the head-byte recurrences cannot be stated at the install: declined.
 # Target verdict 0 (official accepts the stream); a departure (OVERVIEW §14).
 2 byte_get_before_ofnat.ndjson
+# str_lits.ndjson (tests/e2e/src-bytelits/str_lits.lean, lean4#16917, task #657): string literals
+# expanded to `String.ofByteArray b"…" (.proj String 1 s)` — the disequality theorems'
+# hypotheses on the UTF-8 bytes' size and one byte, `toByteArray` of a literal is its bytes by
+# `rfl`; `String`'s UTF-8 certificates are checked at its declaration.  Its twin
+# str_lit_bad_utf8.ndjson patches the literal "abc" to the bytes 61 62 FF: not UTF-8, rejected
+# at input.
+0 str_lits.ndjson
+1 str_lit_bad_utf8.ndjson
 # str_lit_declined.ndjson: hand-patched (opaque_decl + a def whose value
 # is the literal "a" before any String support declaration exists) —
 # a string literal without the pinned support constants is a positively
