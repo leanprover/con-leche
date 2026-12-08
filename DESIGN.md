@@ -128797,134 +128797,88 @@ own defeq on both `Init`s.
 gate); plain-reach allowlists the tower guard's reaches (fixed-size); overview and whitepaper
 links re-anchored.  **Landed** on bytearraylits (merge, `--no-ff`).  Not pushed.
 
-## TASK #662 — the old string-literal rule as a bolt-on (`String.ofList`) (2026-12-08, agent/662-oflist, base bytearraylits 65393dbb5) — HANDOVER, NOT LANDED
+## TASK #662 — the old string-literal rule as a bolt-on: `String.ofList` against a literal, `String.ofList` and `Char.ofNat` certified at their installs (2026-12-08, agent/662-oflist, base bytearraylits 65393dbb5)
 
-**State.** Branch `agent/662-oflist` (worktree `_tmp/662/wt`), not merged into bytearraylits, not
-pushed.  `lake build` fails in ONE module, `Model/Modular/Restrict.lean` (`CtxSrc.model` lacks
-`oflist_law`), for a design reason below; everything else builds warning-free (the binary links
-and runs).  `lake test`, `tests/arena.sh`, OVERVIEW not done.
+**Why.**  On v4.36 exports the disequality proofs old Lean produces for string literals
+(`mt String.ofList_injective …`, via `simp`'s `reduceNe`, `match` equation lemmas) became
+quadratic on bytearraylits: `"…" =?= String.ofList [chars]` unfolds `String.ofList`, and
+`List.utf8Encode` builds the bytes through `List.toByteArray`'s push loop.  Ruling: bring the old
+rule back as a bolt-on that adds to lean4#16917's rules and replaces none.
 
-**Finding: official v4.36's rule position is dead for these proofs.**  `try_string_lit_expansion`
-runs after lazy delta, and lazy delta unfolds `String.ofList x` (a definition since the
-`String.mk` rename) against a literal first, so the rule never sees `String.ofList`.  Master was
-linear for another reason: a literal's projection expanded to `String.ofList [chars]`, so
-`proj 0 lit =?= List.utf8Encode x` compared the character lists by the same-head shortcut.  The
-lane therefore puts the expansion INSIDE `lazyDeltaStep` (both tiers): in the one-side-unfoldable
-arms, before `tryUnfoldProjApp`, a string literal against `.app (.const String.ofList []) _`
-becomes `strLitOfList s` = `String.ofList [Char.ofNat c₁, …]` (`strOfListExpand`), and the next
-step's same-head spine shortcut compares the lists.  Departure from official (which has no rule
-there): sound (`Red.strOfList`), argued optimisation.
+**Finding: official's position is dead for these proofs** (disagreement with official, reported).
+v4.36's `try_string_lit_expansion` runs after lazy delta, and lazy delta has unfolded
+`String.ofList x` (a definition since the `String.mk` rename) against the literal first; master
+was linear for another reason (a literal's projection expanded to `String.ofList [chars]`).  So
+the expansion sits INSIDE `lazyDeltaStep`, both tiers: in the one-side-unfoldable arms, before
+`tryUnfoldProjApp`, a string literal against `.app (.const String.ofList []) _` becomes
+`strLitOfList s` = `String.ofList [Char.ofNat c₁, …]` (`strOfListExpand`), and the next step's
+same-head shortcut compares the two lists.  `Red.strOfList` (premise `ofListOn`).  OVERVIEW §3
+and §14.
 
-**Checker.**  Guard `ofListOn env` (`Kernel/CoreDefs.lean`): `strTableOk`, `String.ofList` a
-level-free definition of type `List.{0} Char → String` whose value is verbatim `ofListValuePin`
-(`fun data => String.ofByteArray (List.utf8Encode data) (String.ofList._proof_1 data)`, identical
-on v4.33.0 … lean4#16917), `Char.ofNat : Nat → Char` a level-free definition, `Char : Type`.  No
-name is reserved or declined; a mismatch only turns the rule off.  Gate (`checkOfListPin`,
-`Kernel/Checker.lean`; F/C twins by helper B, `checkOfListGate{,F,C}`): at the definition of
-`String.ofList` or `Char.ofNat` after which `ofListOn` holds, six telescope certificates
-(`ofListCertStmts`: `String.ofList [] = String.ofByteArray ⟨⟨[]⟩⟩ h`; per code-point range
-`String.ofList l = String.ofByteArray ⟨⟨t⟩⟩ h' → bounds → String.ofList (Char.ofNat n :: l) =
-String.ofByteArray ⟨⟨bytes ++ t⟩⟩ h`), checked in the environment before, the declared constant
-replaced by its value, proofs from the pin dumps (new slot `String.ofList`: `ofListPin` =
-`List.utf8Encode`'s value, the variant choice of `String`'s, `ofListProofs`, `ofListTypePins` =
-`Decidable.casesOn`; all four dumps regenerated, old entries byte-identical; generator gained
-`OpSpec.coneRoots`).  No variant matching DECLINES (the flag is on, so the law must hold): with
-`String.ofList` verbatim this needs other definitions differing from every supported toolchain.
-`Char.ofNat`'s value is not pinned (long, see the open point).
+**Certification (maintainer ruling after the first design: per name, over its own cone, the #661
+pattern).**  The first design certified the pair jointly at whichever came later (a cone export
+stores `String.ofList` first, `Init` `Char.ofNat` first); modular checking reads a law off ONE
+source through its `pinFootprint`, so a joint law cannot be read (and two modules could supply
+the two records).  Final design:
+* `String.ofList` and `Char.ofNat` are reserved to definitions (`ofListGateNames` in `natOpName`,
+  `reservedRecName`): another kind is invalid (exit 1); a definition runs its gate
+  (`checkOfListGate`, plain/F/C) in the environment before it, the name replaced by its value;
+  failing is a decline (exit 2).
+* `String.ofList`: six telescope certificates over a general `c : Char`, its code point
+  `charCode c` = `c.val.toBitVec.toFin.val` (`charTowerOk`: `Char → UInt32 → BitVec → Fin → Nat`):
+  `String.ofList [] = String.ofByteArray ⟨⟨[]⟩⟩ h`, and per UTF-8 range `String.ofList l =
+  String.ofByteArray ⟨⟨t⟩⟩ h' → bounds on charCode c → String.ofList (c :: l) =
+  String.ofByteArray ⟨⟨bytes ++ t⟩⟩ h`.  First `(v l).toByteArray ≡ List.utf8Encode l` at an open
+  `l` (`ofListBytesEq`): the proofs use that equation, so a nonstandard value declines instead of
+  rejecting on an ill-typed proof.  Variant chosen by `List.utf8Encode`'s value, as `String`'s.
+* `Char.ofNat`: `charCode (Char.ofNat n) = n` on `n ≤ 55295` and on `57344 ≤ n ≤ 1114111`; the
+  proofs are written over the `dite` of its value (`charOfNatCode`), never naming `Char.ofNat`.
+* No value pins.  `ofListOn env` = `strTableOk` ∧ both names level-free definitions at their
+  types (`List.{0} Char → String`, `Nat → Char`) ∧ `Char : Type`.
+* Pins: dump entries `String.ofList` (proofs, type pin `Decidable.casesOn`, pin slot =
+  `List.utf8Encode`'s value) and `Char.ofNat` (proofs, type pin, no pin slot: `pinlessOps`); all
+  four dumps regenerated, earlier entries byte-identical.
+* `pinFootprint` = `ofListFootprint`: both names the tower, `Nat` support, `Nat.ble`, `Eq`,
+  `Bool`; `String.ofList` also `String`'s footprint, `Nat.add/div/mod`, `List.utf8Encode`.
+* `EnvExt` gained `defs` (an extension adds no definition): `ofListOn` reads definitions no
+  term in hand mentions (`Verify/EnvExt/Reads.lean`).
 
-**Proofs (helpers A, B, C, merged).**  A: `Red.strOfList` (premise `ofListOn`), lazy-delta
-preservation/shift/extension (`EnvExt` gained a `defs` field: an extension adds no definition —
-needed because `ofListOn` reads `Char.ofNat`, which no resolved term mentions), the cached walk,
-`Red.strOfList_soundU`.  B: gate tiers and the run bridge (`OfListRun`, `DeclDefnRun`'s new
-conjunct).  C: `OfListLaw` (`EnvLaws.oflist_law`, threaded like `StrLaw`), `Model/OfListCert.lean`
-(`ofListLawS_install`: the certificates by induction over the characters, validity from `StrLaw`).
+**Model.**  One law per name in `EnvLaws`, keyed on the name stored at its type, reading the model
+only at its footprint and itself: `StrOfListLaw` (on character values whose code points are a
+Lean string's, `String.ofList` is graded and means the literal; by induction from the
+certificates, validity from `StrLaw`, the byte formulas from `Utf8Chain`) and `CharOfNatLaw` (at
+a valid code point `n`, `Char.ofNat n` is a graded member of `Char` of code point `n`);
+`ofListLaw_of` (`Model/Env/OfListLaws.lean`) assembles what `Red.strOfList_soundU` needs.
+Established at each name's definition step (`Model/OfListCert.lean`), carried by the fresh-cons
+transports, read off each name's own source in modular checking (`Model/Modular/RestrictNat.lean`).
+`IsModel` unchanged; capstone axioms unchanged.
 
-**The open point (blocks Restrict, needs a ruling).**  The law relates the meanings of TWO records,
-`String.ofList` and `Char.ofNat`, and neither is a dependency of the other.  A cone export stores
-`String.ofList` FIRST (`ofl_rfl`: positions 268 vs 295), Init stores `Char.ofNat` first, so the gate
-fires at either.  The modular context model reads each law off ONE source environment through the
-record's `pinFootprint`, which must be stored in that source (`EntryScoped`, also the fold invariant
-`Verify/Cached/Scoped`).  No static footprint works (the earlier record's source lacks the later
-one), and two unrelated modules could even supply the two records, so no source ran the gate on
-both.  Proposed fix (the #661 pattern): certify each name at its OWN install, locally —
-`String.ofList` over a general `c : Char` by its code (`c.val.toBitVec.toFin.val`, the tower
-projections, as `byteNat`), `Char.ofNat` by `code (Char.ofNat n) = n` on the valid ranges — each
-read off its own source; and pin `Char.ofNat`'s value verbatim too (identical on all supported
-toolchains) so a mismatch turns the rule off instead of declining.  Alternative: drop the rule from
-modular checking (not possible without a mode bit in the core).
+**Pinned names added**: `String.ofList`, `Char.ofNat` (reserved to definitions, certified, typed),
+`Char : Type`, `List.{0} Char` through those types; the tower tables of `Char`, `UInt32`,
+`BitVec`, `Fin`.
 
-**Numbers** (instructions:u, one run, verified, no ulimit; base = bytearraylits 65393dbb5, lane =
-the lane's binary (checker code final; only proofs open); exports by v4.36.0's leanexport, closure
-of each file's theorems, inputs `_tmp/662/fx`, `_tmp/662/ex`, results `_tmp/662/meas/results.txt`):
+**Verdict changes** (departures, OVERVIEW §14): a nonstandard definition at either name declines
+(fixtures `oflist_nonstandard`, `charofnat_nonstandard`, from `scripts/mk_oflist_fixtures.py`);
+`str_proj_declined` (a `Char.ofNat` with an unused level parameter) goes 0 → 2 again, target 0.
+New fixture `oflist_lits.ndjson` (`tests/e2e/src-oflist/`, v4.36.0): accept.
+
+**Numbers** (instructions:u, one run, verified, no ulimit; base bytearraylits 65393dbb5, lane the
+final tree; v4.36.0 exports, closure of each file's theorems, generated from `_tmp/strne/gen`):
 
 | input | base | lane |
 |---|---|---|
-| ScA250 / 500 / 1000 / 2000 / 4000 | 22.3 / 34.0 / 80.0 / 262.7 / 991.2 G | 18.36 / 18.45 / 18.64 / 19.01 / 19.76 G |
-| ScW250 / 500 / 1000 / 2000 / 4000 | 52.2 / 153.8 / 561.2 G / killed (>1439 G) / not run | 18.36 / 18.45 / 18.63 / 19.01 / 19.77 G |
-| Ne200simp | 164.9 G | 23.08 G |
-| Match40 | 22.28 G | 19.28 G |
-| v4.36.0 Init (58547 decls) | 264.20 G | 264.38 G (+0.07 %) |
-| lean4#16917 Init | 288.65 G | 288.74 G (+0.03 %) |
-| ofl_rfl / ofl_ne / ofl_m (fixtures, `_tmp/662/fxsrc`) | 34.12 / 0.508 / 0.552 G | 0.567 / 0.586 / 0.630 G |
+| ASCII 250 / 500 / 1000 / 2000 / 4000 | 22.3 / 34.0 / 80.0 / 262.7 / 991.2 G | 18.34 / 18.43 / 18.62 / 18.99 / 19.74 G |
+| 3-byte 250 / 500 / 1000 | 52.2 / 153.8 / 561.2 G | 18.34 / 18.44 / 18.62 G |
+| 3-byte 2000 / 4000 | killed after 1439 G / not run | 19.00 / 19.75 G |
+| Ne200simp | 164.9 G | 23.06 G |
+| Match40 | 22.28 G | 19.26 G |
+| v4.36.0 Init (58547) | 264.20 G | 264.41 G (+0.08 %) |
+| lean4#16917 Init (67610) | 288.65 G | 288.75 G (+0.04 %) |
 
-Master-like linear cost on the old-style proofs; the Init exports carry the certificates once
-(≈ 0.08 G, also visible on the small fixtures).  All accept.
+All accept.  Master-like linear cost on the old-style proofs; the PR toolchain's byte-based
+proofs unaffected (the certificates run once per name).
 
-**Not done.**  The open point; e2e fixtures (sources ready in `_tmp/662/fxsrc/OflLits.lean`:
-both rule orientations, every UTF-8 range, empty, 600 characters, a disequality, a literal
-`match`; planned home `tests/e2e/src-oflist/`, plus a crafted mismatch fixture); OVERVIEW (§3
-reduction, §14 departure line: the expansion before unfolding `String.ofList`); gates and battery.
-
-**Helper K: the open point resolved by per-name certification (maintainer ruling, 2026-12-08).**
-Each name is certified at its own definition, over its own cone, in the environment before it
-with the name replaced by its value (the #661 pattern); both names are reserved to definitions
-(`ofListGateNames` joins `natOpName` and `reservedRecName`: any other kind at either is invalid,
-exit 1).  `String.ofList`'s six certificates are stated for a general `c : Char`, its code point
-`charCode c` = `c.val.toBitVec.toFin.val` (four projections, guarded by `charTowerOk`: `Char` →
-`UInt32` → `BitVec` → `Fin` → `Nat`, like `byteTowerOk`); `Char.ofNat`'s two say `charCode
-(Char.ofNat n) = n` on `n ≤ 55295` and on `57344 ≤ n ≤ 1114111` (`Nat.ble` hypotheses).  The gate
-(`checkOfListGate`, three tiers) runs at every definition at either name: what the certificates
-need (`ofListEnvOk`: `Char : Type`, the tower, the name at its type; for `String.ofList` also
-`strTableOk` and `strCertEnvGuard`, for `Char.ofNat` the `Nat` support, `Nat.ble`, `Eq`, `Bool`)
-missing is a decline; for `String.ofList`, `(v l).toByteArray ≡ List.utf8Encode l` at an open `l`
-(`ofListBytesEq`) is checked first, because the certificates' proofs use that equation inside
-and a nonstandard value would otherwise reject on an ill-typed proof instead of declining; then
-the variant loop (type pins, for `String.ofList` the `List.utf8Encode` pin, the certificates).
-`Char.ofNat`'s proofs are written over the `dite` of its value (`charOfNatCode`), so they never
-name `Char.ofNat` and a nonstandard value fails the final comparison (decline).  `ofListOn` keeps
-its type facts but no longer pins `String.ofList`'s value (`ofListValuePin` and
-`stringOfListProofName` deleted).  Pin entry `Char.ofNat`: proofs and type pins
-(`Decidable.casesOn`), no pin slot (`pinlessOps`); the generator's `coneRoots` is gone.
-`DeclDefnRun` carries `StringOfListRun`/`CharOfNatRun`; `pinFootprint` gains `ofListFootprint`
-(proved stored by `ofListEnvOk_footprint`).  `EnvExt.defs` stays: `ofListOn` still reads
-definitions no term in hand mentions.  Checked: both `Init`s accept (v4.36.0 264.35 G,
-lean4#16917 288.77 G), the old-style fixtures keep their linear cost (`ofl_rfl` 0.55 G, which
-stores `String.ofList` before `Char.ofNat`), crafted nonstandard values of either name decline;
-`tests/pindump.sh` and `tests/plain-reach.sh` pass.  `Model/*` not reworked:
-`Model/RecRulesCons.lean` (`stringOfListOk_stored`, an index `hO.1.2` → `hO.2`) and
-`Model/OfListCert.lean` fail, blocking 72 Model modules and `Verify/Cached/MainC`, the
-`Verify.Cached` umbrella and `MainTheorem`.
-
-**Helper M: the model follows the per-name certification (2026-12-08).**  `OfListLaw` is gone
-as a field; `EnvLaws` carries one law per name, keyed on the name stored as a level-free
-definition at its type (`stringOfListOk`/`charOfNatOk`, what `ofListOn` reads), each storing its
-`ofListFootprint` and reading the model only there and at its name (`Model/Env/Laws.lean`):
-`StrOfListLaw` — on every list of character values whose code points (`charCodeV`, the four
-tower fields) are a Lean string's characters (`CharsFit`), `String.ofList` is graded and means
-the literal; `CharOfNatLaw` — at every valid code point `n`, `Char.ofNat n` is graded, a member
-of `Char`, of code point `n`.  `ofListLaw_of` (`Model/Env/OfListLaws.lean`) assembles what
-`Red.strOfList_soundU` consumes: a string's characters are valid code points, so `Char.ofNat`
-gives fitting characters.  Established at each name's definition step (`Model/OfListCert.lean`:
-`strOfListLawS_install` from `StringOfListRun`, the six certificates chained over a general
-character, its code point graded by `charCode_chain` from `charTowerOk`;
-`charOfNatLawS_install` from `CharOfNatRun`, over `BleFrame`, the `Nat.ble` part of the UTF-8
-frame split out of `StrFrame`), and in modular checking read off each name's own source
-(`Model/Modular/RestrictNat.lean`, through `pinFootprint ⊇ ofListFootprint`).  The transports are
-the fresh-cons ones (`strOfListLawS_move`/`_ext`); dead and removed: `ofListOn_step_back`,
-`ofListOn_ext_back`, `ofListOn_consC_back`, `ofListOn_of_lookups`, `ofListGate_back`,
-`stringOfListOk_stored`, `strLitOfList_constsResolve`, `ofListLawS_move`, `strTable_kept`, the
-`hofl` hypothesis of `EnvModel.pushTables`/`blockInstall`/`IndTier.install`, the `hgate`
-hypothesis of `basisLaws`/`basisConsLaws` and the defn-shaped one of `ownedLawsS_fresh` (which now
-takes `natOpName c₀.name = false`, covering the two names).  `ofListEnvOk_footprint` takes
-`String`'s footprint as a hypothesis instead of `Scoped`.  `lake build`, `lake test` green and
-warning-free.
+**Gates.**  `lake build`, `lake test` warning-free; full battery `tests/arena.sh` exit 0 (e2e
+717/717, every gate); overview, README and whitepaper links re-anchored.  Built with helpers (pins,
+rules/core proofs, gate tiers, model; then per-name rework K and M).  **Landed** on bytearraylits
+(merge, `--no-ff`).  Not pushed.
