@@ -184,7 +184,7 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       | some n => pure (some (.lit (.natVal (n + 1))))
       | none => pure none
     -- `ByteArray.size` on a byte array literal (official `reduce_byte_array_size`; a
-    -- literal is read where its support is stored, as at its expansion)
+    -- literal is read where its support is stored, as at its projection)
     else if c = byteArraySizeName then
       match rawByteLit? (← r.whnf depth a) with
       | some b => pure (if byteLitStored env then some (.lit (.natVal b.size)) else none)

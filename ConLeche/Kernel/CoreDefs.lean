@@ -226,7 +226,7 @@ def byteLitStored (env : Env) : Bool :=
     (env.find? listNilName).isSome && (env.find? listConsName).isSome
 
 /-- Whether a `String` literal's constants are stored: the byte array literal's
-(`byteLitStored`), `String` and `String.ofByteArray` — the constants of its expansion
+(`byteLitStored`), `String` and `String.ofByteArray` — the constants of its meaning
 (`strLitToConstructor`). -/
 def strLitStored (env : Env) : Bool :=
   byteLitStored env && (env.find? stringName).isSome &&
@@ -276,7 +276,7 @@ def Expr.constsResolve (env : Env) : Expr → Bool
     (env.find? natName).isSome && (env.find? natZeroName).isSome &&
       (env.find? natSuccName).isSome
   | .lit (.strVal _) =>
-    -- a string literal implicitly references its expansion's constants: the
+    -- a string literal implicitly references its meaning's constants: the
     -- byte array literal's and `String`, `String.ofByteArray`
     strLitStored env
   | .lit (.byteArrayVal _) =>
@@ -396,7 +396,7 @@ def stringOfByteArrayTyOk : Option ConstantInfo → Bool
           (.forallE (.app (.const byteArrayIsValidUTF8Name []) (.bvar 0)) (.const stringName []))
   | none => false
 
-/-- **`String` is the structure a string literal's expansion builds** (checked at the declaration
+/-- **`String` is the structure a string literal is a value of** (checked at the declaration
 that stores `String`, in the environment after it): the projection table of `String` at field 1
 names `String.ofByteArray` as the level-free constructor of no parameters and two fields. -/
 def strTableOk (env : Env) : Bool :=
@@ -406,7 +406,7 @@ def strTableOk (env : Env) : Bool :=
   | none => false
 
 /-- **The check after the declaration storing `String`**: `String` is the structure a string
-literal's expansion builds (`strTableOk`), and the literal's constants are stored. -/
+literal is a value of (`strTableOk`), and the literal's constants are stored. -/
 def strGateOk (env : Env) : Bool := strTableOk env && strLitStored env
 
 /-- Does the declaration store a constant named `String`?  (The installer stores a record under

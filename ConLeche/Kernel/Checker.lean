@@ -560,7 +560,7 @@ def checkStrCertPin (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) :
   checkStrCertLoop ops env pins []
 
 /-- What the declaration storing `String` reports when `String` is not the structure a string
-literal's expansion builds (`strTableOk`). -/
+literal is a value of (`strTableOk`). -/
 def strTableError : CheckError :=
   .notImplemented "unsupported String: not the structure String.ofByteArray \
     (toByteArray : ByteArray) (isValidUTF8 : toByteArray.IsValidUTF8)"

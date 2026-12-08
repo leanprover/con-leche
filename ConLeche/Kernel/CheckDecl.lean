@@ -181,7 +181,7 @@ def strGateBefore (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) (d 
   if declStoresString d then checkStrCertPin ops pins env else pure ()
 
 /-- The string literal's gate after the declaration that stores `String`: `String` is the
-structure the literal's expansion builds, whose constants are stored (`strGateOk`, task #657). -/
+structure the literal is a value of, whose constants are stored (`strGateOk`, task #657). -/
 def strGateAfter (env₂ : Env) (d : Declaration) : m Unit :=
   if declStoresString d && !strGateOk env₂ then throw strTableError else pure ()
 
@@ -189,7 +189,7 @@ def strGateAfter (env₂ : Env) (d : Declaration) : m Unit :=
 which justify the model's fixed meanings of the basis names.  The declaration that stores
 `String` is also the string literal's (task #657): before its own checks, the UTF-8
 certificates in the environment before it (`checkStrCertPin`); after them, `String` is the
-structure the literal's expansion builds (`strTableOk`).  The mode is part of the signature
+structure the literal is a value of (`strTableOk`).  The mode is part of the signature
 although nothing reads it; every caller and every statement passes it. -/
 def checkDecl (_mode : CheckMode) (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     (d : Declaration) : m Env := do
