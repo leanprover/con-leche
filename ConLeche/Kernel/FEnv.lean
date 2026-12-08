@@ -451,6 +451,25 @@ def strTableOkF (fe : FEnv) : Bool :=
 /-- `strGateOk` through the index. -/
 def strGateOkF (fe : FEnv) : Bool := strTableOkF fe && fe.strLit
 
+/-- `byteTableOk` through the index. -/
+def byteTableOkF (fe : FEnv) : Bool :=
+  match fe.findProj? byteArrayName 0 with
+  | some e => e.ctor == byteArrayMkName && e.numParams == 0 && e.numFields == 1 &&
+      e.levelParams.isEmpty
+  | none => false
+
+/-- `litProj?` through the index. -/
+def litProjF? (fe : FEnv) (sn : Name) (i : Nat) : Expr → Option Expr
+  | .lit (.strVal s) =>
+    if sn == stringName && i == 0 && fe.strLit && strTableOkF fe then
+      some (.lit (.byteArrayVal s.toUTF8))
+    else none
+  | .lit (.byteArrayVal b) =>
+    if sn == byteArrayName && i == 0 && byteLitStoredBy fe.find? && byteTableOkF fe then
+      some (byteLitData b)
+    else none
+  | _ => none
+
 /-! ### Indexed guard twins (same result as the `Env` versions) -/
 
 /-- `natLitSupported` through the index. -/

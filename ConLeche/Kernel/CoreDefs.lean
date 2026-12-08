@@ -308,19 +308,20 @@ def rawNatLit? : Expr → Option Nat
 
 /-! ## String literals
 
-A string literal unfolds on demand to `String.ofByteArray b"…" (.proj String 1 s)`: its UTF-8
-bytes as a byte array literal, and the literal's own second field as the proof that they are
-valid UTF-8 — official's `string_lit_to_constructor` (lean4#16917).  The expansion is a
-constructor application; what makes it one (the projection table of the structure `String`, its
-constructor's type, `ByteArray.IsValidUTF8`'s) and why the bytes are valid UTF-8 (the six UTF-8
-certificates) is checked once, at the declaration that stores `String` (`checkStrGate`,
-`ConLeche/Kernel/Checker.lean`).  A string literal in the input without its constants is a
-positively detected unsupported feature: inference *declines* (exit 2), and so does the
-constant-resolution guard's error path (`unresolvedConstsErrorL`). -/
+A string literal means `String.ofByteArray b"…" pt`: its UTF-8 bytes as a byte array literal,
+and the proof that they are valid UTF-8 (`IsModel.strLitVal`).  Nothing builds that form: only
+the literal's first field reduces, to the byte array literal (`litProj?`, official's
+`string_lit_bytes`, lean4#16917); its second field, a proof, does not reduce, and a recursor on
+the literal goes through structure η.  What makes the literal a value of the structure
+`String` (its projection table, its constructor's type, `ByteArray.IsValidUTF8`'s) and why the
+bytes are valid UTF-8 (the six UTF-8 certificates) is checked once, at the declaration that
+stores `String` (`checkStrGate`, `ConLeche/Kernel/Checker.lean`).  A string literal in the input
+without its constants is a positively detected unsupported feature: inference *declines*
+(exit 2), and so does the constant-resolution guard's error path (`unresolvedConstsErrorL`). -/
 
-/-- The constructor form of a `String` literal:
-`String.ofByteArray b"<the UTF-8 bytes of s>" (.proj String 1 s)` — official's
-`string_lit_to_constructor` (lean4#16917). -/
+/-- The constructor form a `String` literal means, with its own second field as the proof:
+`String.ofByteArray b"<the UTF-8 bytes of s>" (.proj String 1 s)`.  The checker never builds
+it; the model reads the projection's reduct off it. -/
 def strLitToConstructor (s : String) : Expr :=
   .app (.app (.const stringOfByteArrayName []) (.lit (.byteArrayVal s.toUTF8)))
     (.proj stringName 1 (.lit (.strVal s)))
@@ -418,24 +419,56 @@ def declStoresString : Declaration → Bool
 
 /-! ## Byte array literals (lean4#16917)
 
-A byte array literal unfolds on demand to
-`ByteArray.mk (Array.mk.{0} UInt8 [UInt8.ofNat (lit b₁), …])` — the
-official kernel's `byte_array_lit_to_constructor`, which (unlike a string
-literal's) is already a constructor form and is not re-reduced.  Its
-names are pinned like the string literal's: a declaration at one of them
-has exactly the expected type (`litShapeOk`). -/
+A byte array literal means its constructor form
+`ByteArray.mk (Array.mk.{0} UInt8 [UInt8.ofNat (lit b₁), …])` (`byteLitToConstructor`), but
+nothing builds that form: only its projection reduces, to the field `byteLitData`
+(official's `byte_array_lit_data`, the reduct of `reduce_proj_core` at `ByteArray`'s field 0).
+A recursor on a byte array literal goes through structure η, as on any value of an η
+structure.  The literal's names are pinned like the string literal's: a declaration at one of
+them has exactly the expected type (`litShapeOk`). -/
 
-/-- The constructor form of a byte array literal:
-`ByteArray.mk (Array.mk.{0} UInt8 (List.cons.{0} UInt8 (UInt8.ofNat (lit b₁)) (…
-(List.nil.{0} UInt8))))` — the official kernel's `byte_array_lit_to_constructor`. -/
+/-- The field of a byte array literal: `Array.mk.{0} UInt8 (List.cons.{0} UInt8 (UInt8.ofNat
+(lit b₁)) (… (List.nil.{0} UInt8)))` — official's `byte_array_lit_data`, the reduct of the
+literal's projection at `ByteArray`'s field 0. -/
+def byteLitData (b : ByteArray) : Expr :=
+  .app (.app (.const arrayMkName [.zero]) (.const uint8Name [])) <|
+    b.data.toList.foldr
+      (init := .app (.const listNilName [.zero]) (.const uint8Name []))
+      fun x e =>
+        .app (.app (.app (.const listConsName [.zero]) (.const uint8Name []))
+          (.app (.const uint8OfNatName []) (.lit (.natVal x.toNat)))) e
+
+/-- The constructor form a byte array literal means: `ByteArray.mk (byteLitData b)`
+(`IsModel.byteLitVal`).  The checker never builds it; the model reads the projection's
+reduct off it. -/
 def byteLitToConstructor (b : ByteArray) : Expr :=
-  .app (.const byteArrayMkName []) <|
-    .app (.app (.const arrayMkName [.zero]) (.const uint8Name [])) <|
-      b.data.toList.foldr
-        (init := .app (.const listNilName [.zero]) (.const uint8Name []))
-        fun x e =>
-          .app (.app (.app (.const listConsName [.zero]) (.const uint8Name []))
-            (.app (.const uint8OfNatName []) (.lit (.natVal x.toNat)))) e
+  .app (.const byteArrayMkName []) (byteLitData b)
+
+/-- **`ByteArray` is the structure a byte array literal's projection reads**: the projection
+table of `ByteArray` at field 0 names `ByteArray.mk` as the level-free constructor of no
+parameters and one field.  Asked where the projection fires, one table lookup. -/
+def byteTableOk (env : Env) : Bool :=
+  match env.findProj? byteArrayName 0 with
+  | some e => e.ctor == byteArrayMkName && e.numParams == 0 && e.numFields == 1 &&
+      e.levelParams.isEmpty
+  | none => false
+
+/-- **The projection of a literal** (lean4#16917, official's `reduce_proj_core`): field 0 of
+`String` at a string literal is the byte array literal of its UTF-8 bytes; field 0 of
+`ByteArray` at a byte array literal is `byteLitData`.  Each where the literal's constants are
+stored and its structure's table is the expected one (`strTableOk`, `byteTableOk`).  `none`
+everywhere else: field 1 of a string literal, a proof, does not reduce, and neither does a
+literal's projection at another structure. -/
+def litProj? (env : Env) (sn : Name) (i : Nat) : Expr → Option Expr
+  | .lit (.strVal s) =>
+    if sn == stringName && i == 0 && strLitStored env && strTableOk env then
+      some (.lit (.byteArrayVal s.toUTF8))
+    else none
+  | .lit (.byteArrayVal b) =>
+    if sn == byteArrayName && i == 0 && byteLitStored env && byteTableOk env then
+      some (byteLitData b)
+    else none
+  | _ => none
 
 /-- The stored `ByteArray` declaration has the expected shape (`ByteArray : Type`). -/
 def byteArrayTyOk : Option ConstantInfo → Bool
