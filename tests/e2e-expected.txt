@@ -298,12 +298,12 @@
 # str_proj.ndjson (tests/e2e/src/str_proj.lean): a theorem forcing
 # `.proj String 0 ""` (the `String.utf8ByteSize_empty` shape:
 # `utf8ByteSize` is `ByteArray.size ∘ toByteArray` and `toByteArray`'s
-# value is `fun s => .proj String 0 s`).  Covers the references' proj
-# expansion site (task #52).
+# value is `fun s => .proj String 0 s`).  Covers the literal
+# projection (task #52; since task #660 its only reduction).
 0 str_proj.ndjson
 # str_proj_declined.ndjson: the same stream with Char.ofNat perturbed
 # to carry a (unused, unreferenced — the stream stays valid) level
-# parameter.  A string literal reads no `Char.ofNat` (it expands to
+# parameter.  A string literal reads no `Char.ofNat` (it means
 # `String.ofByteArray` of its bytes, lean4#16917), so the perturbation
 # is no unsupported feature: accept, as official.
 0 str_proj_declined.ndjson
@@ -3598,7 +3598,7 @@
 0 ind_defhead_param_bad.ndjson
 # -- task #480: the shape a literal's meaning reads, checked at the declaration.  ind_lit_shape_char: a
 # `Char` of another shape; ind_defhead_lit_char: a `Char` at a definition, whose declared type is
-# not `Type`.  No literal reads `Char` (a string literal expands to `String.ofByteArray` of its
+# not `Type`.  No literal reads `Char` (a string literal means `String.ofByteArray` of its
 # bytes, lean4#16917): accept, as official (0, run).
 0 ind_lit_shape_char.ndjson
 0 ind_defhead_lit_char.ndjson
