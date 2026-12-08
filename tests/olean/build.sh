@@ -21,7 +21,7 @@ for m in Tiny TinyClassic TinyUse PrivUnused LazyVal ClashA ClashB HidA HidAll H
     TdA TdB TdH TdM StackDeep CmpBase CmpChal CmpSol CmpSolDef CmpSolStmt CmpSolMissing \
     CmpSolSorry CmpOpq CmpOpqSol CmpOpqSolK CmpHomeA CmpHomeC CmpHomeC3 CmpHomeS1 CmpHomeS2 \
     CmpHomeS3 CmpLvC CmpLvS CmpBndC CmpBndS CmpAxC CmpAxS CmpAxBadS CmpIndC CmpIndS CmpTrustC CmpTrustS CmpSorryC CmpSorryS CmpImpS \
-    CmpUnC CmpUnS CxX1 CxX2 CxB CxZ; do
+    CmpUnC CmpUnS CxX1 CxX2 CxB CxZ SlU; do
   mkdir -p "$(dirname "$OUT/$m")"
   LEAN_PATH="$OUT" "$LEAN" -o "$OUT/$m.olean" "tests/olean/src/$m.lean"
 done

@@ -267,17 +267,24 @@ structure Seg where
   flags : Bool
 
 /-- **The address space of one module**: its files laid end to end in
-`bytes`, in the order they were written, and where each one is. -/
+`bytes`, in the order they were written, and where each one is.  `lossyStrings` is off in
+every read; a failed read is read once more with it on (`Region.lossy`), to say whether a
+string that is not UTF-8 is what failed it (`undecodableAs`). -/
 structure Region where
   bytes : ByteArray
   segs : Array Seg
+  lossyStrings : Bool
 
 /-- A file inside the region, at location `off`. -/
 def Part.seg (p : Part) (off : Nat) : Seg :=
   ⟨p.base, off, dataStart p.bytes, dataEnd p.bytes, rdU8 p.bytes 5 == 4, p.flags⟩
 
 /-- The region of one file. -/
-def Region.single (p : Part) : Region := ⟨p.bytes, #[p.seg 0]⟩
+def Region.single (p : Part) : Region := ⟨p.bytes, #[p.seg 0], false⟩
+
+/-- The same region, a string object whose bytes are not UTF-8 read as a placeholder string
+(`Region.strAt`): the diagnosis of a failed read, never a read whose result is used. -/
+def Region.lossy (r : Region) : Region := { r with lossyStrings := true }
 
 /-- The files do not overlap, in increasing address order. -/
 def partsOrdered : List Part → Bool
@@ -294,7 +301,7 @@ def Region.ofParts (ps : Array Part) : Except CheckError Region := do
   let (bytes, segs) := ps.foldl (fun (b, ss) p =>
     (b ++ p.bytes, ss.push (p.seg b.size)))
     (ByteArray.emptyWithCapacity total, #[])
-  pure ⟨bytes, segs⟩
+  pure ⟨bytes, segs, false⟩
 
 /-- **The scalar test**: a Lean value that is not a pointer (a small
 `Nat`, a nullary constructor) is stored as `(n <<< 1) ||| 1`. -/
@@ -488,12 +495,17 @@ object below `g`. -/
 
 /-- **A string object** at location `c` (`lean_string_object`: the
 header, `m_size` — the byte length with the terminating NUL —
-`m_capacity`, `m_length`, the bytes), which must be valid UTF-8. -/
+`m_capacity`, `m_length`, the bytes), which must be valid UTF-8 (`String.fromUTF8?`: no
+overlong form, no surrogate, nothing above U+10FFFF, no truncated sequence).  In a lossy
+region (`Region.lossy`, the diagnosis of a failed read) bytes that are not UTF-8 read as a
+placeholder naming the object. -/
 def Region.strAt (r : @& Region) (c : Nat) : Option String :=
   if r.tag c == tagString then
     let sz := (rdU64 r.bytes (c + 8)).toNat
     if 1 ≤ sz && c + 32 + sz ≤ r.fileEnd c && rdU8 r.bytes (c + 32 + sz - 1) == 0 then
-      String.fromUTF8? (r.bytes.extract (c + 32) (c + 32 + sz - 1))
+      match String.fromUTF8? (r.bytes.extract (c + 32) (c + 32 + sz - 1)) with
+      | some s => some s
+      | none => if r.lossyStrings then some s!"<not UTF-8: object {c}>" else none
     else none
   else none
 

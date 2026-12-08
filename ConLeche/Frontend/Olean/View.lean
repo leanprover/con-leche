@@ -181,12 +181,20 @@ def undecodable (m : Name) : CheckError :=
   .internal s!"module {m}: malformed .olean data (an object of the wrong shape, or a \
     pointer that does not point below its object)"
 
+/-- **A failed read, and why**: `readsLossy` says whether the same read succeeds where a
+string's bytes that are not UTF-8 are read as some string (`Region.lossy`).  Then a string the
+read needs is not UTF-8: invalid input, as such a string in an export is.  Else malformed. -/
+def undecodableAs (m : Name) (readsLossy : Bool) : CheckError :=
+  if readsLossy then .invalid s!"module {m}: a string in its .olean is not UTF-8"
+  else undecodable m
+
 /-- Why a view does not read. -/
 def viewError (m : Name) (f : ModFiles) (level : OLeanLevel) : CheckError :=
   match f.viewRegion level with
   | none => .internal s!"module {m}: the .olean files of a module overlap"
   | some (r, a) =>
-    if constNamesOk r a then
+    if !constNamesOk r a && constNamesOk r.lossy a then undecodableAs m true
+    else if constNamesOk r a then
       match parseAt r a, importsDiag f.exported.bytes with
       | some _, some why => .invalid s!"{why} (imported by {m})"
       | some _, none =>
@@ -197,7 +205,7 @@ def viewError (m : Name) (f : ModFiles) (level : OLeanLevel) : CheckError :=
           .notImplemented s!"module {m}: its {m}.olean is not laid out as Lean writes it: \
             the imports its root names are not the file's first array, where con-leche reads \
             them"
-      | none, _ => undecodable m
+      | none, _ => undecodableAs m (parseAt r.lossy a).isSome
     else
       .internal s!"module {m}: the {repr level} part's name table (constNames) does not list \
         its constants' names, each once"

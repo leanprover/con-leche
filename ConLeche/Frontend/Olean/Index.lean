@@ -88,7 +88,12 @@ def readInfosOf {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (ld : H
       if ss.length == cs.size && ks.length == cs.size then
         pure (.ok ((cs.zip (ss.zip ks).toArray)))
       else pure (.error (undecodable m))
-    | _, _ => pure (.error (undecodable m))
+    | _, _ =>
+      -- read again, strings that are not UTF-8 read lossily (`undecodableAs`)
+      let lossy := match f.viewRegion level with
+        | some (r, _) => (stmtsAt r.lossy locs).isSome && (locs.mapM (kindNamesAt r.lossy)).isSome
+        | none => false
+      pure (.error (undecodableAs m lossy))
 
 /-- Copies grouped by module, the modules ascending. -/
 def byModule (cs : Array Copy) : Array (Nat × Array Copy) :=

@@ -258,6 +258,21 @@ corrupt "a misaligned root pointer" 3 Tiny.olean.private "struct.pack_into('<Q',
 corrupt "a field pointing at its own object (a cycle)" 3 Tiny.olean.private "struct.pack_into('<Q', b, ro + 8, root)"
 corrupt "a field pointing above its object" 3 Tiny.olean.private "struct.pack_into('<Q', b, ro + 8, root + 64)"
 corrupt "the root's constructor tag changed" 3 Tiny.olean.private "b[ro + 7] = 200"
+# a string that is not UTF-8 (task #660): SlU's literal "abc" (in its private part) patched to
+# the bytes 61 62 FF.  Every string the reader reads goes through `String.fromUTF8?`, and a read
+# that fails only there is invalid input (a reject, `undecodableAs`), as such a string in an
+# export is (tests/e2e str_lit_bad_utf8); the unpatched module is accepted
+case_ "a string literal (SlU)" 0 --olean --constant=slAbc --search-path=$MSP SlU
+d="$TMPDIR/con-leche-olean-utf8"
+rm -rf "$d"; mkdir -p "$d"; cp "$LIB"/SlU.olean* "$d"/
+patch "$d/SlU.olean.private" "
+i = b.find(b'abc\\0')
+assert i >= 32 and struct.unpack_from('<Q', b, i - 24)[0] == 4 and b[i - 25] == 249
+b[i + 2] = 0xff"
+case_grep "a string literal that is not UTF-8" 1 "is not UTF-8" --olean --constant=slAbc \
+  --search-path=$d:$INIT SlU
+case_grep "…its module checked alone" 1 "is not UTF-8" --olean --module --search-path=$d:$INIT SlU
+rm -rf "$d"
 corrupt "the root's field count changed" 3 Tiny.olean.private "b[ro + 6] = 1"
 # (the next two patch objects reachable from the root, so they use the
 # classic module, whose one file holds all of them: a module-system
