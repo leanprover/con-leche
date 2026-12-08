@@ -279,6 +279,54 @@ theorem checkStrCertPinF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe�
   unfold checkStrCertPinF strCertEnvGuardF byteLitSupportedF natLitSupportedF
   simp only [hfe, checkStrCertLoopF_congr h hfe]
 
+theorem teleCertGuardF_congr {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?) (tys : List Expr)
+    (concl proof : Expr) : teleCertGuardF fe₁ tys concl proof = teleCertGuardF fe₂ tys concl proof := by
+  simp only [teleCertGuardF, constsResolveF_congr hfe]
+
+omit [MonadExceptOf CheckError m] in
+theorem checkTeleCertsF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?) :
+    ∀ (stmts : List (List Expr × Expr)) (proofs : List Expr),
+      checkTeleCertsF ops fe₁ stmts proofs = checkTeleCertsF ops fe₂ stmts proofs
+  | [], [] => rfl
+  | [], _ :: _ => rfl
+  | _ :: _, [] => rfl
+  | (tys, concl) :: srest, proof :: prest => by
+    have ih := checkTeleCertsF_congr h hfe srest prest
+    unfold checkTeleCertsF
+    simp only [h.inferType fe₁.env, h.inferType fe₂.env, h.isDefEq fe₁.env, h.isDefEq fe₂.env,
+      teleCertGuardF_congr hfe, ih]
+
+omit [MonadExceptOf CheckError m] in
+theorem checkOfListCertsAtF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv}
+    (hfe : fe₁.find? = fe₂.find?) (c : Name) (v : Expr) (ps : NatOpPinSet) :
+    checkOfListCertsAtF ops fe₁ c v ps = checkOfListCertsAtF ops fe₂ c v ps := by
+  unfold checkOfListCertsAtF utf8EncodeStoredF
+  simp only [h.isDefEq fe₁.env, h.isDefEq fe₂.env, checkTeleCertsF_congr h hfe,
+    checkTypePinsF_congr h hfe, hfe]
+
+theorem checkOfListLoopF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
+    (c : Name) (v : Expr) :
+    ∀ (pins : List NatOpPinSet) (tried : List String),
+      checkOfListLoopF ops fe₁ c v pins tried = checkOfListLoopF ops fe₂ c v pins tried
+  | [], _ => rfl
+  | ps :: rest, tried => by
+    unfold checkOfListLoopF ofListPinGuardF
+    simp only [teleCertGuardF_congr hfe, constsResolveF_congr hfe, hfe, typePinStoredF_congr hfe,
+      checkOfListCertsAtF_congr h hfe, checkOfListLoopF_congr h hfe c v rest]
+
+theorem checkOfListPinF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
+    (pins : List NatOpPinSet) (c : Name) (v : Expr) :
+    checkOfListPinF ops pins fe₁ c v = checkOfListPinF ops pins fe₂ c v := by
+  unfold checkOfListPinF strCertEnvGuardF byteLitSupportedF natLitSupportedF
+  simp only [hfe, checkOfListLoopF_congr h hfe]
+
+theorem checkOfListGateF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEnv}
+    (hfe : fe₁.find? = fe₂.find?) (hfe' : fe₁'.find? = fe₂'.find?)
+    (htb' : fe₁'.findTable? = fe₂'.findTable?) (pins : List NatOpPinSet) (c : Name) :
+    checkOfListGateF ops pins fe₁ fe₁' c = checkOfListGateF ops pins fe₂ fe₂' c := by
+  unfold checkOfListGateF
+  simp only [ofListOnF_congr hfe' htb', hfe', checkOfListPinF_congr h hfe]
+
 theorem checkReducePinF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEnv}
     (hfe : fe₁.find? = fe₂.find?) (hfe' : fe₁'.find? = fe₂'.find?) (c : Name) (value : Expr) :
     checkReducePinF ops fe₁ fe₁' c value = checkReducePinF ops fe₂ fe₂' c value := by
@@ -1317,11 +1365,15 @@ theorem checkDeclKindC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht :
     have hov : (fe₁.overlay [ci]).find? = (fe₂.overlay [ci]).find? := by
       rw [find?_overlay_push ht.ovl₁, find?_overlay_push ht.ovl₂]
       exact (ht.push ci).find
+    have htov : (fe₁.overlay [ci]).findTable? = (fe₂.overlay [ci]).findTable? := by
+      rw [findTable?_overlay_push ht.ovl₁, findTable?_overlay_push ht.ovl₂]
+      exact (ht.push ci).findTable
     have h := sharedOpsC_envFree mode fe₂
     simp only [natOpGuardF_congr hov, natOpStoredOkF_congr hov,
       checkByteOpF_congr h (fe₁ := fe₁) (fe₂ := fe₂) hfe htb hov, hov,
       sharedOpsC_congr hfe htb, certifyEqs_envFree h fe₁.env, certifyEqs_envFree h fe₂.env,
-      checkDivModPinC_eq, checkDivModPinF_congr h hfe hov]
+      checkDivModPinC_eq, checkDivModPinF_congr h hfe hov, checkOfListGateC_eq,
+      checkOfListGateF_congr h hfe hov htov]
     relrun
     all_goals exact RelRun.pure (PushedFrom.push _ _ _)
   | thmDecl cv value =>

@@ -280,6 +280,81 @@ def checkStrCertPinC (pins : List NatOpPinSet) (fe : FEnv) : CheckCM Unit := do
     throw (.notImplemented "unsupported String environment (the UTF-8 certificates' constants)")
   checkStrCertLoopC mode fe pins []
 
+/-! ## The `String.ofList` certificates (task #662)
+
+`checkOfListPinF`'s twin, over the cached guards and the cached core.  As in the `Nat.div`/`Nat.mod`
+twin, each variant's proofs are substituted once (`substConstAllC`, sharing-preserving) and the
+substituted proofs feed both the guard and the check; `checkOfListPinC_eq`
+(`ConLeche/Verify/Cached/PinsC.lean`) is its equation to the specification at the shared
+operations. -/
+
+/-- `teleCertGuardF` over the cached guards. -/
+def teleCertGuardC (fe : FEnv) (tys : List Expr) (concl proof : Expr) : Bool :=
+  proof.looseBVarsBounded 0 && !proof.hasFvar && Expr.allLevelParamsDefinedC [] proof &&
+    constsResolveFC fe proof && tys.all (fun t => constsResolveFC fe t) &&
+    constsResolveFC fe concl
+
+/-- `checkTeleCertsF` at the cached core. -/
+def checkTeleCertsC (fe : FEnv) : List (List Expr × Expr) → List Expr → CheckCM Bool
+  | [], [] => pure true
+  | (tys, concl) :: srest, proof :: prest => do
+    if teleCertGuardC fe tys concl proof then
+      let tp ← inferI mode fe false checkFuel false tys.length (teleApplied proof 0 tys)
+      if ← defeqI mode fe false checkFuel tys.length tp concl then checkTeleCertsC fe srest prest
+      else pure false
+    else pure false
+  | _, _ => pure false
+
+/-- `checkOfListCertsAtF` at the substituted proofs `sps`, at the cached core. -/
+def checkOfListCertsAtC (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet)
+    (sps : List Expr) : CheckCM Bool := do
+  if ← checkTypePinsC mode fe ps.ofListTypePins then
+    if ← defeqI mode fe false checkFuel 0 (utf8EncodeStoredF fe) ps.ofListPin then
+      checkTeleCertsC mode fe (ofListCertStmtsAt c v) sps
+    else pure false
+  else pure false
+
+/-- `ofListPinGuardF` at the substituted proofs `sps`, over the cached guards. -/
+def ofListPinGuardC (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet) (sps : List Expr) :
+    Bool :=
+  ((ofListCertStmtsAt c v).zip sps).all (fun p => teleCertGuardC fe p.1.1 p.1.2 p.2) &&
+  ps.ofListTypePins.all (fun p => (fe.find? p.1).isSome && !(typePinStoredF fe p.1).hasFvar &&
+    p.2.looseBVarsBounded 0 && !p.2.hasFvar && constsResolveFC fe p.2) &&
+  ps.ofListPin.looseBVarsBounded 0 && !ps.ofListPin.hasFvar &&
+  Expr.allLevelParamsDefinedC [] ps.ofListPin && constsResolveFC fe ps.ofListPin
+
+/-- `checkOfListLoopF`: each variant's proofs substituted once. -/
+def checkOfListLoopC (fe : FEnv) (c : Name) (v : Expr) :
+    List NatOpPinSet → List String → CheckCM Unit
+  | [], tried =>
+    throw (.notImplemented s!"unsupported String.ofList: no pin variant's certificates \
+      checked — {String.intercalate "; " tried}")
+  | ps :: rest, tried =>
+    let sps := ps.ofListProofs.map (Expr.substConstAllC c v)
+    if ofListPinGuardC fe c v ps sps then do
+      if ← checkOfListCertsAtC mode fe c v ps sps then pure ()
+      else
+        checkOfListLoopC fe c v rest
+          (tried ++ [s!"{ps.toolchain}: a type pin, the pin or a certificate failed"])
+    else
+      checkOfListLoopC fe c v rest
+        (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"])
+
+/-- `checkOfListPinF`'s twin, at the cached core. -/
+def checkOfListPinC (pins : List NatOpPinSet) (fe : FEnv) (c : Name) (v : Expr) :
+    CheckCM Unit := do
+  unless strCertEnvGuardF fe do
+    throw (.notImplemented "unsupported String.ofList environment (the certificates' constants)")
+  checkOfListLoopC mode fe c v pins []
+
+/-- `checkOfListGateF`'s twin, at the cached core. -/
+def checkOfListGateC (pins : List NatOpPinSet) (fe fe2 : FEnv) (c : Name) : CheckCM Unit :=
+  if ofListGateNames.contains c && ofListOnF fe2 then
+    match fe2.find? c with
+    | some (.defnInfo _ value' _) => checkOfListPinC mode pins fe c value'
+    | _ => throw (.internal s!"String.ofList certificate name not stored ({c})")
+  else pure ()
+
 /-- `reducePinGuardF` over the cached guards. -/
 def reducePinGuardC (fe : FEnv) (c : Name) : Bool :=
   (reduceDeclPin c).looseBVarsBounded 0 && !(reduceDeclPin c).hasFvar &&
@@ -344,6 +419,7 @@ def checkDeclKindC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
       checkByteOpF (sharedOpsC mode fe) fe (fe.overlay [ci]) cv.name
     if natDivModNames.contains cv.name then
       checkDivModPinC mode pins fe (fe.overlay [ci]) cv.name
+    checkOfListGateC mode pins fe (fe.overlay [ci]) cv.name
     pure (fe.push ci)
   | .thmDecl cv value => do
     checkConstantValC mode fe cv

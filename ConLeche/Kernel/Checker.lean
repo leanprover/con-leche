@@ -698,6 +698,17 @@ def checkOfListPin (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) (c
     throw (.notImplemented "unsupported String.ofList environment (the certificates' constants)")
   checkOfListLoop ops env c v pins []
 
+/-- **The `String.ofList` gate at a definition** (task #662): where the definition of `c` may turn
+`ofListOn` on and `ofListOn` holds in the environment `env2` after it, the certificates at its
+stored value, in the environment `env` before it. -/
+def checkOfListGate (ops : CheckerOps m) (pins : List NatOpPinSet) (env env2 : Env) (c : Name) :
+    m Unit :=
+  if ofListGateNames.contains c && ofListOn env2 then
+    match env2.find? c with
+    | some (.defnInfo _ value' _) => checkOfListPin ops pins env c value'
+    | _ => throw (.internal s!"String.ofList certificate name not stored ({c})")
+  else pure ()
+
 /-- What the declaration storing `String` reports when `String` is not the structure a string
 literal is a value of (`strTableOk`). -/
 def strTableError : CheckError :=

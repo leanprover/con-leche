@@ -138,6 +138,20 @@ theorem checkDivModPinC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInf
       = checkDivModPin (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
   rw [checkDivModPinC_eq, checkDivModPinF_overlay]
 
+/-- The `String.ofList` gate through the index, at the arm's overlay (task #662). -/
+theorem checkOfListGateF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : ConstantInfo)
+    (c : Name) :
+    checkOfListGateF ops pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkOfListGate ops pins env ⟨ci :: env.consts, env.tables⟩ c := by
+  rw [checkOfListGateF_congr2 _ _ _ (find?_overlay_push (fe := mkFEnv env) rfl ci)
+    (findTable?_overlay_push (fe := mkFEnv env) rfl ci), push_mkFEnv, checkOfListGateF_eq]
+
+/-- The cached `String.ofList` gate at the arm's overlay. -/
+theorem checkOfListGateC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo) (c : Name) :
+    checkOfListGateC mode pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkOfListGate (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
+  rw [checkOfListGateC_eq, checkOfListGateF_overlay]
+
 /-- The structural-`Nat` recurrences at a closed stored value (at the
 cached arm's `(mkFEnv env).env`). -/
 theorem certifyNatOpEqsS_spec (henv : EnvWF env) {c : Name}
@@ -166,6 +180,23 @@ theorem checkDivModPinConsS_spec (henv : EnvWF env)
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
   refine checkDivModPinS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
+  have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
+      = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
+  rw [hself] at hf
+  cases hf
+  exact hvf
+
+/-- The `String.ofList` gate at the consed environment, whose head stores the closed value. -/
+theorem checkOfListGateConsS_spec (henv : EnvWF env)
+    {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {ci : ConstantInfo}
+    (hci : ci = .defnInfo cv value hint) (hvf : value.hasFvar = false)
+    (hs : CSOK .verified false env s₀) :
+    ⦃fun s => s = s₀⦄ checkOfListGate (sharedOpsC .verified (mkFEnv env)) pins env
+      ⟨ci :: env.consts, env.tables⟩ cv.name
+    ⦃fun r s' => CSOK .verified false env s' ∧ (checkOfListGate (pureOps .verified) pins env
+      ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
+  subst hci
+  refine checkOfListGateS_spec henv (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -310,7 +341,12 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
       vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkDefnValCI_spec henv,
         checkDivModPinC_overlay, certifyNatOpEqsS_spec henv, checkByteOpF_overlay,
         checkByteOpConsS_spec henv (cv := cv) (value := value) (hint := hint),
-        checkDivModPinConsS_spec henv (cv := cv) (value := value) (hint := hint)] <;> finish
+        checkDivModPinConsS_spec henv (cv := cv) (value := value) (hint := hint),
+        checkOfListGateC_overlay,
+        checkOfListGateConsS_spec henv (cv := cv) (value := value) (hint := hint)] <;>
+        -- `gen := 9` (the default 8 fails since the `String.ofList` gate, task #662): the pure
+        -- side is a chain of six binds, each one E-matching generation deeper than the last
+        finish (gen := 9)
 
 /-- One step of the converted-declaration fold: a successful run from a
 residue state is reproduced by the pure checker on the same
