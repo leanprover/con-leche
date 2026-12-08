@@ -56,11 +56,8 @@ theorem natLit (h : Ext env env') (hn : natLitStored env = true) : natLitStored 
   simp only [natLitStored, Bool.and_eq_true] at hn ⊢
   exact ⟨⟨h.isSome hn.1.1, h.isSome hn.1.2⟩, h.isSome hn.2⟩
 
-theorem strLit (h : Ext env env') (hn : strLitStored env = true) : strLitStored env' = true := by
-  simp only [strLitStored, Bool.and_eq_true] at hn ⊢
-  obtain ⟨⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := hn
-  exact ⟨⟨⟨⟨⟨⟨⟨h.natLit h0, h.isSome h1⟩, h.isSome h2⟩, h.isSome h3⟩, h.isSome h4⟩,
-    h.isSome h5⟩, h.isSome h6⟩, h.isSome h7⟩
+theorem strLit (h : Ext env env') (hn : strLitStored env = true) : strLitStored env' = true :=
+  strLitStored_of_find (fun _ hf => h.isSome hf) hn
 
 theorem byteLit (h : Ext env env') (hn : byteLitStored env = true) :
     byteLitStored env' = true := by

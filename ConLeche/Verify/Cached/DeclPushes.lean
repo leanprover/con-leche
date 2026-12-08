@@ -672,8 +672,10 @@ theorem checkDeclKindC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) 
 theorem checkDeclC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) :
     Yields (checkDeclC mode pins fe pd) (· = FEnv.pushDelta (declConstants pd) (declTables pd) fe) := by
   unfold checkDeclC
+  ybind
   refine Yields.bind' (checkDeclKindC_pushes mode fe pd) fun fe₂ h => ?_
   subst h
+  ybind
   yields
   all_goals exact Yields.pure rfl
 

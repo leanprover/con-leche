@@ -175,20 +175,6 @@ inductive DefeqStuckExit (μ : CheckMode) (r : CoreFns) (env : Env) (d : Nat) :
   | fallback {a b : Expr} :
       stuckIrrel μ r env d a b = .ok true →
       DefeqStuckExit μ r env d a b
-  /-- A string literal against a `String.ofList` application. -/
-  | strLitL {s : String} {x : Expr} :
-      strLitStored env = true →
-      r.defeq d (strLitToConstructor s)
-        (.app (.const stringOfListName []) x) = .ok true →
-      DefeqStuckExit μ r env d (.lit (.strVal s))
-        (.app (.const stringOfListName []) x)
-  /-- The mirror. -/
-  | strLitR {s : String} {x : Expr} :
-      strLitStored env = true →
-      r.defeq d (.app (.const stringOfListName []) x)
-        (strLitToConstructor s) = .ok true →
-      DefeqStuckExit μ r env d (.app (.const stringOfListName []) x)
-        (.lit (.strVal s))
   /-- Two free variables of the same index. -/
   | fvar {i : Nat} {ty₁ ty₂ : Expr} :
       DefeqStuckExit μ r env d (.fvar i ty₁) (.fvar i ty₂)
@@ -219,22 +205,6 @@ theorem defeqStuck_inv {d : Nat} {a b : Expr}
       DefeqStuckExit μ r env d a b := DefeqStuckExit.fallback
   simp only [defeqStuck, Bind.bind, Except.bind] at h
   split at h
-  · -- a string literal against a `String.ofList` application
-    split at h
-    · split at h
-      · next hcond =>
-        obtain ⟨rfl, rfl, hg⟩ := hcond
-        exact .strLitL hg h
-      · exact hfall h
-    · exact hfall h
-  · -- a `String.ofList` application against a string literal
-    split at h
-    · split at h
-      · next hcond =>
-        obtain ⟨rfl, rfl, hg⟩ := hcond
-        exact .strLitR hg h
-      · exact hfall h
-    · exact hfall h
   · -- two free variables of the same index
     rename_i i t₁ j t₂
     split at h

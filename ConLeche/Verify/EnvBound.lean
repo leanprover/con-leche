@@ -102,7 +102,8 @@ theorem mkFEnv_natLit (env : Env) : (mkFEnv env).natLit = natLitStored env := by
 theorem mkFEnv_strLit (env : Env) : (mkFEnv env).strLit = strLitStored env := by
   rw [(mkFEnv env).strLit_eq]
   show strLitStoredBy (mkFEnv env).find? = _
-  simp only [strLitStoredBy, natLitStoredBy, strLitStored, natLitStored, mkFEnv_find?]
+  simp only [strLitStoredBy, byteLitStoredBy, natLitStoredBy, strLitStored, byteLitStored,
+    natLitStored, mkFEnv_find?]
 
 theorem mkFEnv_byteLit (env : Env) : byteLitStoredBy (mkFEnv env).find? = byteLitStored env := by
   simp only [byteLitStoredBy, natLitStoredBy, byteLitStored, natLitStored, mkFEnv_find?]

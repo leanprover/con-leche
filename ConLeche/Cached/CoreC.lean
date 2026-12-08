@@ -1985,22 +1985,6 @@ termination_by (lv, 61, 0, 0)
 def defeqStuckI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     CheckCM Bool :=
   match a, b with
-  | .lit l, .app fO _x => do
-    match l, fO with
-    | .strVal s, .const cO usO =>
-      if (← pure (cO == stringOfListName)) ∧ usO = [] ∧ fe.strLit then do
-        let sc ← pure (strLitToConstructor s)
-        defeqI eager lv depth sc b
-      else stuckIrrelI eager lv depth a b
-    | _, _ => stuckIrrelI eager lv depth a b
-  | .app fO _x, .lit l => do
-    match l, fO with
-    | .strVal s, .const cO usO =>
-      if (← pure (cO == stringOfListName)) ∧ usO = [] ∧ fe.strLit then do
-        let sc ← pure (strLitToConstructor s)
-        defeqI eager lv depth a sc
-      else stuckIrrelI eager lv depth a b
-    | _, _ => stuckIrrelI eager lv depth a b
   | .fvar i _, .fvar j _ =>
     if i == j then pure true
     else stuckIrrelI eager lv depth a b

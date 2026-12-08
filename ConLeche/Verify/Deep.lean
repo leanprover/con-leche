@@ -2848,64 +2848,6 @@ private theorem defeqStuck_shift (henv : EnvWF env)
       | (try simp only [shiftFrom_fvar] at hstuck
          simp only [shiftFrom_fvar]
          exact hstuck))
-  case lit.app l f x =>
-    simp only [WScoped] at hwwb
-    cases l with
-    | strVal str =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-      case const cn cus =>
-      refine ite_congr' (fun _ => ?_) (fun _ => hstuck)
-      have hres := ih.defeq (p := p) hpd
-        (strLitToConstructor_WScoped str d)
-        (show WScoped d (Expr.app (.const cn cus) x) by
-          simp only [WScoped]; exact ⟨trivial, hwwb.2⟩)
-      rw [strLitToConstructor_shiftFrom] at hres
-      exact hres
-    | natVal nn =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-    | byteArrayVal bb =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-  case app.lit f x l =>
-    simp only [WScoped] at hwwa
-    cases l with
-    | strVal str =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-      case const cn cus =>
-      refine ite_congr' (fun _ => ?_) (fun _ => hstuck)
-      have hres := ih.defeq (p := p) hpd
-        (show WScoped d (Expr.app (.const cn cus) x) by
-          simp only [WScoped]; exact ⟨trivial, hwwa.2⟩)
-        (strLitToConstructor_WScoped str d)
-      rw [strLitToConstructor_shiftFrom] at hres
-      exact hres
-    | natVal nn =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
-    | byteArrayVal bb =>
-      cases f <;>
-        try (first
-          | exact hstuck
-          | (simp only [shiftFrom_app, shiftFrom_fvar] at hstuck ⊢
-             exact hstuck))
   case fvar.fvar idx₁ ty₁ idx₂ ty₂ =>
     simp only [shiftFrom_fvar] at hstuck ⊢
     rw [shiftIdx_beq]

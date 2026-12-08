@@ -34,12 +34,7 @@ def Expr.constsResolveF (fe : FEnv) : Expr → Bool
   | .lit (.natVal _) =>
     (fe.find? natName).isSome && (fe.find? natZeroName).isSome &&
       (fe.find? natSuccName).isSome
-  | .lit (.strVal _) =>
-    (fe.find? natName).isSome && (fe.find? natZeroName).isSome &&
-      (fe.find? natSuccName).isSome && (fe.find? stringName).isSome &&
-      (fe.find? stringOfListName).isSome && (fe.find? listName).isSome &&
-      (fe.find? listNilName).isSome && (fe.find? listConsName).isSome &&
-      (fe.find? charName).isSome && (fe.find? charOfNatName).isSome
+  | .lit (.strVal _) => strLitStoredBy fe.find?
   | .lit (.byteArrayVal _) => byteLitStoredBy fe.find?
   | .const n _ => (fe.find? n).isSome
   | .fvar _ ty => ty.constsResolveF fe
@@ -321,6 +316,84 @@ def checkByteOpF (ops : CheckerOps m) (fe fe2 : FEnv) (c : Name) : m Unit := do
     unless ok do
       throw (.notImplemented s!"nonstandard byte array operation ({c})")
   | _ => throw (.internal s!"byte array operation not stored ({c})")
+
+/-- `strCertGuard` through the index. -/
+def strCertGuardF (fe : FEnv) (hyps : List Expr) (concl proof : Expr) : Bool :=
+  proof.looseBVarsBounded 0 && !proof.hasFvar && proof.allLevelParamsDefined [] &&
+    proof.constsResolveF fe && hyps.all (·.constsResolveF fe) && concl.constsResolveF fe
+
+/-- `checkStrCerts` through the index. -/
+def checkStrCertsF (ops : CheckerOps m) (fe : FEnv) :
+    List (Nat × List Expr × Expr) → List Expr → m Bool
+  | [], [] => pure true
+  | (vars, hyps, concl) :: srest, proof :: prest => do
+    if strCertGuardF fe hyps concl proof then
+      let tp ← ops.inferType fe.env 4 (strCertApplied proof vars hyps)
+      if ← ops.isDefEq fe.env 4 tp concl then checkStrCertsF ops fe srest prest
+      else pure false
+    else pure false
+  | _, _ => pure false
+
+/-- `strCertEnvGuard` through the index. -/
+def strCertEnvGuardF (fe : FEnv) : Bool :=
+  byteLitSupportedF fe &&
+  [natAddName, natDivName, natModName, natBleName, eqName, boolName, boolTrueName].all
+    (fun n => (fe.find? n).isSome) &&
+  (match fe.find? listUtf8EncodeName with
+   | some (.defnInfo cv _ _) => cv.levelParams.isEmpty
+   | _ => false) &&
+  isValidUTF8TyOk (fe.find? byteArrayIsValidUTF8Name)
+
+/-- `utf8EncodeStored` through the index. -/
+def utf8EncodeStoredF (fe : FEnv) : Expr :=
+  match fe.find? listUtf8EncodeName with
+  | some (.defnInfo _ v _) => v
+  | _ => .sort .zero
+
+/-- `checkStrCertsAt` through the index. -/
+def checkStrCertsAtF (ops : CheckerOps m) (fe : FEnv) (ps : NatOpPinSet) : m Bool := do
+  if ← checkTypePinsF ops fe ps.stringTypePins then
+    if ← ops.isDefEq fe.env 0 (utf8EncodeStoredF fe) ps.stringPin then
+      checkStrCertsF ops fe strCertStmts ps.stringProofs
+    else pure false
+  else pure false
+
+/-- `strPinGuard` through the index. -/
+def strPinGuardF (fe : FEnv) (ps : NatOpPinSet) : Bool :=
+  (strCertStmts.zip ps.stringProofs).all (fun p => strCertGuardF fe p.1.2.1 p.1.2.2 p.2) &&
+  ps.stringTypePins.all (fun p => (fe.find? p.1).isSome && !(typePinStoredF fe p.1).hasFvar &&
+    p.2.looseBVarsBounded 0 && !p.2.hasFvar && p.2.constsResolveF fe) &&
+  ps.stringPin.looseBVarsBounded 0 && !ps.stringPin.hasFvar &&
+  ps.stringPin.allLevelParamsDefined [] && ps.stringPin.constsResolveF fe
+
+/-- `checkStrCertLoop` through the index. -/
+def checkStrCertLoopF (ops : CheckerOps m) (fe : FEnv) :
+    List NatOpPinSet → List String → m Unit
+  | [], tried =>
+    throw (.notImplemented s!"unsupported String: no pin variant's UTF-8 certificates \
+      checked — {String.intercalate "; " tried}")
+  | ps :: rest, tried =>
+    if strPinGuardF fe ps then do
+      if ← checkStrCertsAtF ops fe ps then pure ()
+      else
+        checkStrCertLoopF ops fe rest
+          (tried ++ [s!"{ps.toolchain}: a type pin, the pin or a certificate failed"])
+    else
+      checkStrCertLoopF ops fe rest
+        (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"])
+
+/-- `checkStrCertPin` through the index. -/
+def checkStrCertPinF (ops : CheckerOps m) (pins : List NatOpPinSet) (fe : FEnv) : m Unit := do
+  unless strCertEnvGuardF fe do
+    throw (.notImplemented "unsupported String environment (the UTF-8 certificates' constants)")
+  checkStrCertLoopF ops fe pins []
+
+/-- `strTableOk` through the index. -/
+def strTableOkF (fe : FEnv) : Bool :=
+  match fe.findProj? stringName 1 with
+  | some e => e.ctor == stringOfByteArrayName && e.numParams == 0 && e.numFields == 2 &&
+      e.levelParams.isEmpty
+  | none => false
 
 /-- `checkDivModPinAt` through the index. -/
 def checkDivModPinAtF (ops : CheckerOps m) (fe : FEnv) (c : Name)

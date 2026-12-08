@@ -89,21 +89,6 @@ theorem DefEq.natSuccR {d : Nat} {k : Nat} {x : Expr}
     DefEq env d (.app (.const natSuccName []) x) (.lit (.natVal (k + 1))) :=
   .symm (.natSucc h.symm)
 
-/-- A string literal on the left against a `String.ofList` application
-(`Core.lean:1610-1613`): expand and continue. -/
-theorem DefEq.strLitL {d : Nat} {s : String} {b : Expr}
-    (hsup : strLitStored env = true)
-    (h : DefEq env d (strLitToConstructor s) b) :
-    DefEq env d (.lit (.strVal s)) b :=
-  .redL (.strLit hsup) h
-
-/-- The mirror (`Core.lean:1614-1617`). -/
-theorem DefEq.strLitR {d : Nat} {s : String} {a : Expr}
-    (hsup : strLitStored env = true)
-    (h : DefEq env d a (strLitToConstructor s)) :
-    DefEq env d a (.lit (.strVal s)) :=
-  .redR (.strLit hsup) h
-
 /-- Pairwise lists concatenate pairwise. -/
 theorem DefEqList.append {d : Nat} : ∀ {as bs cs ds : List Expr},
     DefEqList env d as bs → DefEqList env d cs ds →

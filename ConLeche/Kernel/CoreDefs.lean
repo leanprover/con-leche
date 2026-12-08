@@ -225,6 +225,13 @@ def byteLitStored (env : Env) : Bool :=
     (env.find? uint8OfNatName).isSome && (env.find? listName).isSome &&
     (env.find? listNilName).isSome && (env.find? listConsName).isSome
 
+/-- Whether a `String` literal's constants are stored: the byte array literal's
+(`byteLitStored`), `String` and `String.ofByteArray` — the constants of its expansion
+(`strLitToConstructor`). -/
+def strLitStored (env : Env) : Bool :=
+  byteLitStored env && (env.find? stringName).isSome &&
+    (env.find? stringOfByteArrayName).isSome
+
 /-- `byteLitStored`, as a conjunction of propositions. -/
 theorem byteLitStored_iff {env : Env} :
     byteLitStored env = true ↔
@@ -235,6 +242,28 @@ theorem byteLitStored_iff {env : Env} :
       (env.find? uint8OfNatName).isSome ∧ (env.find? listName).isSome ∧
       (env.find? listNilName).isSome ∧ (env.find? listConsName).isSome := by
   simp only [byteLitStored, natLitStored, Bool.and_eq_true, and_assoc]
+
+/-- `byteLitStored` reads only which names are found. -/
+theorem byteLitStored_of_find {env env' : Env}
+    (hf : ∀ n, (env.find? n).isSome = true → (env'.find? n).isSome = true)
+    (h : byteLitStored env = true) : byteLitStored env' = true := by
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := byteLitStored_iff.mp h
+  exact byteLitStored_iff.mpr ⟨hf _ h0, hf _ h1, hf _ h2, hf _ h3, hf _ h4, hf _ h5, hf _ h6,
+    hf _ h7, hf _ h8, hf _ h9, hf _ h10, hf _ h11⟩
+
+/-- `strLitStored`, as its parts. -/
+theorem strLitStored_iff {env : Env} :
+    strLitStored env = true ↔
+      byteLitStored env = true ∧ (env.find? stringName).isSome ∧
+        (env.find? stringOfByteArrayName).isSome := by
+  simp only [strLitStored, Bool.and_eq_true, and_assoc]
+
+/-- `strLitStored` reads only which names are found. -/
+theorem strLitStored_of_find {env env' : Env}
+    (hf : ∀ n, (env.find? n).isSome = true → (env'.find? n).isSome = true)
+    (h : strLitStored env = true) : strLitStored env' = true := by
+  obtain ⟨hb, hs, ho⟩ := strLitStored_iff.mp h
+  exact strLitStored_iff.mpr ⟨byteLitStored_of_find hf hb, hf _ hs, hf _ ho⟩
 
 /-- Do all constants referenced in `e` (including inside `fvar` type
 annotations) resolve in `env`?  A `Nat` literal implicitly references
@@ -247,13 +276,9 @@ def Expr.constsResolve (env : Env) : Expr → Bool
     (env.find? natName).isSome && (env.find? natZeroName).isSome &&
       (env.find? natSuccName).isSome
   | .lit (.strVal _) =>
-    -- a string literal implicitly references the `Nat` trio (its
-    -- character numerals) and the seven string-support constants
-    (env.find? natName).isSome && (env.find? natZeroName).isSome &&
-      (env.find? natSuccName).isSome && (env.find? stringName).isSome &&
-      (env.find? stringOfListName).isSome && (env.find? listName).isSome &&
-      (env.find? listNilName).isSome && (env.find? listConsName).isSome &&
-      (env.find? charName).isSome && (env.find? charOfNatName).isSome
+    -- a string literal implicitly references its expansion's constants: the
+    -- byte array literal's and `String`, `String.ofByteArray`
+    strLitStored env
   | .lit (.byteArrayVal _) =>
     -- a byte array literal implicitly references the `Nat` trio (its
     -- byte numerals) and the byte-array-support constants
@@ -283,41 +308,26 @@ def rawNatLit? : Expr → Option Nat
 
 /-! ## String literals
 
-A string literal unfolds on demand to `String.ofList [c₁, …, cₙ]` with
-each character built by `Char.ofNat` from a `Nat` literal — the
-reference kernels' `strLitToConstructor` (lean4lean `Expr.lean`, nanoda
-`expr.rs`), mirrored exactly.  The names below are *pinned* like the
-`Nat` literal names: a declaration at one of them has exactly the expected
-type (`litShapeOk`, checked at the declaration), which is what the model's
-interpretation of a string literal reads its meaning off.  A string
-literal in the input without its constants is a positively detected
-unsupported feature: inference *declines* (exit 2), and so does the
+A string literal unfolds on demand to `String.ofByteArray b"…" (.proj String 1 s)`: its UTF-8
+bytes as a byte array literal, and the literal's own second field as the proof that they are
+valid UTF-8 — official's `string_lit_to_constructor` (lean4#16917).  The expansion is a
+constructor application; what makes it one (the projection table of the structure `String`, its
+constructor's type, `ByteArray.IsValidUTF8`'s) and why the bytes are valid UTF-8 (the six UTF-8
+certificates) is checked once, at the declaration that stores `String` (`checkStrGate`,
+`ConLeche/Kernel/Checker.lean`).  A string literal in the input without its constants is a
+positively detected unsupported feature: inference *declines* (exit 2), and so does the
 constant-resolution guard's error path (`unresolvedConstsErrorL`). -/
 
 /-- The constructor form of a `String` literal:
-`String.ofList (List.cons.{0} Char (Char.ofNat (lit c₁)) (… (List.nil.{0}
-Char)))` — the official kernel's `strLitToConstructor`, spelling as in
-lean4lean (`Expr.strLitToConstructor`) and nanoda
-(`str_lit_to_constructor`). -/
+`String.ofByteArray b"<the UTF-8 bytes of s>" (.proj String 1 s)` — official's
+`string_lit_to_constructor` (lean4#16917). -/
 def strLitToConstructor (s : String) : Expr :=
-  .app (.const stringOfListName []) <|
-    s.toList.foldr
-      (init := .app (.const listNilName [.zero]) (.const charName []))
-      fun c e =>
-        .app (.app (.app (.const listConsName [.zero]) (.const charName []))
-          (.app (.const charOfNatName []) (.lit (.natVal c.toNat)))) e
+  .app (.app (.const stringOfByteArrayName []) (.lit (.byteArrayVal s.toUTF8)))
+    (.proj stringName 1 (.lit (.strVal s)))
 
 /-- The stored `String` declaration has the expected shape
 (`String : Type`, no level parameters; any constant kind). -/
 def stringTyOk : Option ConstantInfo → Bool
-  | some ci =>
-    ci.toConstantVal.levelParams.isEmpty &&
-      ci.toConstantVal.type == .sort (.succ .zero)
-  | none => false
-
-/-- The stored `Char` declaration has the expected shape (`Char : Type`,
-no level parameters). -/
-def charTyOk : Option ConstantInfo → Bool
   | some ci =>
     ci.toConstantVal.levelParams.isEmpty &&
       ci.toConstantVal.type == .sort (.succ .zero)
@@ -367,51 +377,39 @@ def listConsTyOk : Option ConstantInfo → Bool
     | _ => false
   | none => false
 
-/-- The stored `Char.ofNat` declaration has the expected
-shape `Char.ofNat : Nat → Char`. -/
-def charOfNatTyOk : Option ConstantInfo → Bool
+/-- The stored `ByteArray.IsValidUTF8` declaration has the expected shape
+`ByteArray.IsValidUTF8 : ByteArray → Prop`. -/
+def isValidUTF8TyOk : Option ConstantInfo → Bool
   | some ci =>
     ci.toConstantVal.levelParams.isEmpty &&
-      (match ci.toConstantVal.type with
-       | .forallE (.const c1 []) (.const c2 []) =>
-         c1 == natName && c2 == charName
-       | _ => false)
+      ci.toConstantVal.type == .forallE (.const byteArrayName []) (.sort .zero)
   | none => false
 
-/-- The stored `String.ofList` declaration has the expected
-shape `String.ofList : List.{0} Char → String`. -/
-def stringOfListTyOk : Option ConstantInfo → Bool
+/-- The stored `String.ofByteArray` declaration has the expected shape
+`String.ofByteArray : (b : ByteArray) → ByteArray.IsValidUTF8 b → String`. -/
+def stringOfByteArrayTyOk : Option ConstantInfo → Bool
   | some ci =>
     ci.toConstantVal.levelParams.isEmpty &&
-      (match ci.toConstantVal.type with
-       | .forallE (.app (.const l1 us1) (.const c1 [])) (.const c2 []) =>
-         l1 == listName && us1 == [.zero] && c1 == charName &&
-           c2 == stringName
-       | _ => false)
+      ci.toConstantVal.type ==
+        .forallE (.const byteArrayName [])
+          (.forallE (.app (.const byteArrayIsValidUTF8Name []) (.bvar 0)) (.const stringName []))
   | none => false
 
-/-- `natLitSupported` plus `String`, `String.ofList`, `List`, `List.nil`, `List.cons`, `Char` and
-`Char.ofNat` stored with exactly the expected level parameters and types.  The model interprets a
-string literal through the values of these constants and reads those shapes off this.  (The reference kernels only check
-*existence* of `Char.ofNat` and `String.ofList`; the type pins are what
-makes the interpretation well-defined, in the spirit of the `Nat`
-literal guard.) -/
-def strLitSupported (env : Env) : Bool :=
-  natLitSupported env &&
-    stringTyOk (env.find? stringName) &&
-    stringOfListTyOk (env.find? stringOfListName) &&
-    listTyOk (env.find? listName) &&
-    listNilTyOk (env.find? listNilName) &&
-    listConsTyOk (env.find? listConsName) &&
-    charTyOk (env.find? charName) &&
-    charOfNatTyOk (env.find? charOfNatName)
+/-- **`String` is the structure a string literal's expansion builds** (checked at the declaration
+that stores `String`, in the environment after it): the projection table of `String` at field 1
+names `String.ofByteArray` as the level-free constructor of no parameters and two fields. -/
+def strTableOk (env : Env) : Bool :=
+  match env.findProj? stringName 1 with
+  | some e => e.ctor == stringOfByteArrayName && e.numParams == 0 && e.numFields == 2 &&
+      e.levelParams.isEmpty
+  | none => false
 
-/-- Whether a `String` literal's constants are stored (`natLitStored`). -/
-def strLitStored (env : Env) : Bool :=
-  natLitStored env && (env.find? stringName).isSome && (env.find? stringOfListName).isSome &&
-    (env.find? listName).isSome && (env.find? listNilName).isSome &&
-    (env.find? listConsName).isSome && (env.find? charName).isSome &&
-    (env.find? charOfNatName).isSome
+/-- Does the declaration store a constant named `String`?  (The installer stores a record under
+its own name, so this reads the records' names.) -/
+def declStoresString : Declaration → Bool
+  | .indDecl block _ => block.any (·.name == stringName)
+  | .quotDecl _ cv | .axiomDecl cv | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. =>
+    cv.name == stringName
 
 /-! ## Byte array literals (lean4#16917)
 
@@ -513,6 +511,14 @@ def byteLitSupported (env : Env) : Bool :=
     listNilTyOk (env.find? listNilName) &&
     listConsTyOk (env.find? listConsName)
 
+/-- `byteLitSupported` plus `String` and `String.ofByteArray` stored with exactly the expected
+level parameters and types: the model interprets a string literal through the values of these
+constants and reads those shapes off this (with what the declaration storing `String` checked:
+`strTableOk`, `ByteArray.IsValidUTF8`'s type and the UTF-8 certificates). -/
+def strLitSupported (env : Env) : Bool :=
+  byteLitSupported env && stringTyOk (env.find? stringName) &&
+    stringOfByteArrayTyOk (env.find? stringOfByteArrayName)
+
 /-- **The shape a declaration at a literal's name must have**: what a literal's meaning reads off
 it, its level parameters and type.  Checked at the declaration, once; nothing at a literal's use
 compares a stored type.  A declaration check cannot show a kind, so the three `Nat` names are read
@@ -523,12 +529,10 @@ def litShapeOk (c : ConstantInfo) : Bool :=
   else if c.name = natZeroName then natZeroOk (some (.ctorInfo c.toConstantVal 0 0 natName))
   else if c.name = natSuccName then natSuccOk (some (.ctorInfo c.toConstantVal 0 1 natName))
   else if c.name = stringName then stringTyOk (some c)
-  else if c.name = stringOfListName then stringOfListTyOk (some c)
+  else if c.name = stringOfByteArrayName then stringOfByteArrayTyOk (some c)
   else if c.name = listName then listTyOk (some c)
   else if c.name = listNilName then listNilTyOk (some c)
   else if c.name = listConsName then listConsTyOk (some c)
-  else if c.name = charName then charTyOk (some c)
-  else if c.name = charOfNatName then charOfNatTyOk (some c)
   else if c.name = byteArrayName then byteArrayTyOk (some c)
   else if c.name = byteArrayMkName then byteArrayMkTyOk (some c)
   else if c.name = arrayName then arrayTyOk (some c)
@@ -651,26 +655,25 @@ theorem natOp_false_of_byteOp {c : Name} (h : byteOpNames.contains c = true) :
 
 /-! ## The names the environment's own guards look up
 
-`natLitStored` and `strLitStored` decide whether a literal may be READ,
-by looking ten fixed names up in the store; `litShapeOk` says what a
+`natLitStored`, `byteLitStored` and `strLitStored` decide whether a literal may be READ,
+by looking fixed names up in the store; `litShapeOk` says what a
 declaration at one of them is.  Three of them (`Nat`, `Nat.zero`,
 `Nat.succ`) are reserved basis names, so only the pinned `Nat` block can
-fill them (`basisNamesOk`); the other seven — `String`, `String.ofList`, `List`,
-`List.nil`, `List.cons`, `Char`, `Char.ofNat` — are ORDINARY stream
+fill them (`basisNamesOk`); the others — `String`, `String.ofByteArray`, `List`, `List.nil`,
+`List.cons` and the byte array literal's — are ORDINARY stream
 declarations, and a stream is free to install them (it must: that is how
-a stream earns string literals).
+a stream earns literals).
 
 What must not happen is a *recursor* taking one of these names: it would
 never pass the shape test as what it is.  The block's check refuses such
 a name outright (`blockRecNamesUnreserved`,
 `ConLeche/Kernel/Inductives/BlockShape.lean`). -/
 
-/-- The ten names the two literal guards look up: the `Nat` guard's
-three and the `String` guard's seven. -/
+/-- The names whose declarations `litShapeOk` pins: the `Nat` guard's three, `String`,
+`String.ofByteArray`, the `List` trio and the byte array literal's six. -/
 def litGuardNames : List Name :=
   [natName, natZeroName, natSuccName,
-   stringName, stringOfListName, listName, listNilName, listConsName,
-   charName, charOfNatName,
+   stringName, stringOfByteArrayName, listName, listNilName, listConsName,
    byteArrayName, byteArrayMkName, arrayName, arrayMkName, uint8Name, uint8OfNatName]
 
 /-- **A name no block RECURSOR may take**: one a literal guard looks

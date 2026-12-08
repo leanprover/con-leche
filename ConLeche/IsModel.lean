@@ -49,8 +49,10 @@ level) and `ρ` a set to every de Bruijn index (`BVarIdx`).  It is a total funct
 * a `let` denotes its body at its value;
 * a projection `.proj T i e` denotes field `i + 1` of the pair chain `e` denotes (a structure
   value is a right-nested chain whose first component is the constructor's tag);
-* a literal denotes what its constructor form (`natLitToConstructor`, `strLitToConstructor`,
-  `byteLitToConstructor`) denotes.
+* a `Nat` or byte array literal denotes what its constructor form (`natLitToConstructor`,
+  `byteLitToConstructor`) denotes; a string literal denotes `String.ofByteArray` of its UTF-8
+  bytes' byte array literal and the canonical proof (its constructor form `strLitToConstructor`
+  reads that proof back as the literal's second field).
 
 A free variable `fvar l` denotes `σ l`; the clauses read the stored terms, which have none, at
 `σ₀` (every free variable `∅`).  Some terms denote junk: a projection out of something
@@ -116,16 +118,6 @@ noncomputable def natLitVal (model : Name → List Nat → V) : Nat → V
   | 0 => model natZeroName []
   | n + 1 => app (model natSuccName []) (natLitVal model n)
 
-/-- What a string literal denotes: `String.ofList` of its characters' list, each character
-`Char.ofNat` of its code (`strLitToConstructor`). -/
-noncomputable def strLitVal (model : Name → List Nat → V) (s : String) : V :=
-  app (model stringOfListName []) <|
-    s.toList.foldr
-      (init := app (model listNilName [0]) (model charName []))
-      fun c acc =>
-        app (app (app (model listConsName [0]) (model charName []))
-          (app (model charOfNatName []) (natLitVal model c.toNat))) acc
-
 /-- What a byte array literal denotes (lean4#16917): `ByteArray.mk` of `Array.mk UInt8` of its
 bytes' list, each byte `UInt8.ofNat` of its value (`byteLitToConstructor`). -/
 noncomputable def byteLitVal (model : Name → List Nat → V) (b : ByteArray) : V :=
@@ -136,6 +128,12 @@ noncomputable def byteLitVal (model : Name → List Nat → V) (b : ByteArray) :
         fun x acc =>
           app (app (app (model listConsName [0]) (model uint8Name []))
             (app (model uint8OfNatName []) (natLitVal model x.toNat))) acc
+
+/-- What a string literal denotes (lean4#16917): `String.ofByteArray` of its UTF-8 bytes' byte
+array literal and the proof point (its constructor form `strLitToConstructor` puts the literal's
+own second field there, which is the point: the field is a proof). -/
+noncomputable def strLitVal (model : Name → List Nat → V) (s : String) : V :=
+  app (app (model stringOfByteArrayName []) (byteLitVal model s.toUTF8)) pt
 
 /-- **The set a term denotes**: see the module docstring. -/
 noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :

@@ -781,11 +781,10 @@ def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
 
 /-- Convert a literal major premise to constructor form: a `Nat`
 literal one layer (`litToCtorIfNat`); a `String` literal to its
-*reduced* constructor form — the reference kernels re-reduce after
-`strLitToConstructor` (lean4lean `Inductive/Reduce.lean`, nanoda
-`str_lit_to_ctor_reducing`) since `String.ofList` is a definition, not
-a constructor.  An unsupported literal passes through (stuck; sound,
-and unreachable for input inference accepted, which declines it). -/
+constructor form `strLitToConstructor`, head-normalized as official does
+(`inductive_reduce_rec`: `whnf(string_lit_to_constructor(major))`, lean4#16917); a byte array
+literal to its constructor form, not re-reduced.  An unsupported literal passes through (stuck;
+sound, and unreachable for input inference accepted, which declines it). -/
 def litMajorToCtor (r : CoreFns) (env : Env) (depth : Nat) :
     Expr → CheckM Expr
   | .lit (.strVal s) =>
@@ -796,15 +795,11 @@ def litMajorToCtor (r : CoreFns) (env : Env) (depth : Nat) :
     else pure (.lit (.byteArrayVal b))
   | e => pure (litToCtorIfNat env e)
 
-/-- Convert a string-literal projection scrutinee to its *reduced*
-constructor form — the references' proj expansion site (official
-`reduce_proj_core`, `type_checker.cpp:383-384`; lean4lean
-`TypeChecker.lean` proj clause; nanoda `tc.rs` `reduce_proj`): the
-expansion's head `String.ofList` is a definition, so the whnf grinds it
-to the real `String.ofByteArray` constructor form.  Only `String`
-literals — no reference touches other scrutinees here.  An unsupported
-literal passes through (stuck; sound, and unreachable for input
-inference accepted, which declines it). -/
+/-- Convert a literal projection scrutinee to its constructor form — official's
+`reduce_proj_core` (lean4#16917): a `String` literal to `strLitToConstructor`, head-normalized
+as official does; a byte array literal to its constructor form, not re-reduced.  An unsupported
+literal passes through (stuck; sound, and unreachable for input inference accepted, which
+declines it). -/
 def projLitToCtor (r : CoreFns) (env : Env) (depth : Nat) :
     Expr → CheckM Expr
   | .lit (.strVal s) =>
@@ -1838,8 +1833,7 @@ def defeqProjPair (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 /-- **The stuck comparison** (the tail of the official kernel's
 `is_def_eq_core`, after lazy delta, the proj/proj check and the full
 `whnf_core` restart): the same constant at equivalent levels, the same
-free variable, a string literal against `String.ofList`
-(`try_string_lit_expansion`), the application spine
+free variable, the application spine
 (`is_def_eq_app`), η on a one-sided λ; every failing arm ends in
 `stuckIrrel` (recursor η, structure η, unit-likeness, proof irrelevance).  Two
 constants or two free variables are inert under `whnfCore`, so checking
@@ -1848,26 +1842,6 @@ verdict. -/
 def defeqStuck (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
     CheckM Bool :=
   match a, b with
-  -- a string literal against a unary `String.ofList` application:
-  -- expand the literal to its constructor form and compare — the
-  -- reference kernels' `tryStringLitExpansion` (lean4lean
-  -- `TypeChecker.lean`, nanoda `try_string_lit_expansion`), which
-  -- fires exactly when the other side's function part is the bare
-  -- `String.ofList` constant
-  | .lit l, .app f x =>
-    match l, f with
-    | .strVal st, .const cO usO =>
-      if cO = stringOfListName ∧ usO = [] ∧ strLitStored env then
-        r.defeq depth (strLitToConstructor st) (.app (.const cO usO) x)
-      else stuckIrrel mode r env depth (.lit (.strVal st)) (.app (.const cO usO) x)
-    | _, _ => stuckIrrel mode r env depth (.lit l) (.app f x)
-  | .app f x, .lit l =>
-    match l, f with
-    | .strVal st, .const cO usO =>
-      if cO = stringOfListName ∧ usO = [] ∧ strLitStored env then
-        r.defeq depth (.app (.const cO usO) x) (strLitToConstructor st)
-      else stuckIrrel mode r env depth (.app (.const cO usO) x) (.lit (.strVal st))
-    | _, _ => stuckIrrel mode r env depth (.app f x) (.lit l)
   | .fvar i ty₁, .fvar j ty₂ =>
     if i == j then pure true
     else stuckIrrel mode r env depth (.fvar i ty₁) (.fvar j ty₂)

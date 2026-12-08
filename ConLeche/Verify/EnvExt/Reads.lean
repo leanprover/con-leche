@@ -419,15 +419,22 @@ theorem natLit_of_res {n : Nat} (h : Res env₁ (.lit (.natVal n))) :
   simp only [Res, Expr.constsResolve, Bool.and_eq_true] at h
   exact natLit_ext hx (.inl h.1.1)
 
+/-- A resolved byte array literal's support. -/
+theorem byteLit_of_res' (h : byteLitStored env₁ = true) :
+    byteLitStored env₂ = byteLitStored env₁ := by
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀, h₁₁, h₁₂⟩ := byteLitStored_iff.mp h
+  unfold byteLitStored natLitStored
+  rw [hx.find_of_isSome h₁, hx.find_of_isSome h₂, hx.find_of_isSome h₃, hx.find_of_isSome h₄,
+    hx.find_of_isSome h₅, hx.find_of_isSome h₆, hx.find_of_isSome h₇, hx.find_of_isSome h₈,
+    hx.find_of_isSome h₉, hx.find_of_isSome h₁₀, hx.find_of_isSome h₁₁, hx.find_of_isSome h₁₂]
+
 /-- A resolved `String` literal's support. -/
 theorem strLit_of_res {s : String} (h : Res env₁ (.lit (.strVal s))) :
     strLitStored env₂ = strLitStored env₁ := by
-  simp only [Res, Expr.constsResolve, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅⟩, h₆⟩, h₇⟩, h₈⟩, h₉⟩, h₁₀⟩ := h
-  unfold strLitStored natLitStored
-  rw [hx.find_of_isSome h₁, hx.find_of_isSome h₂, hx.find_of_isSome h₃, hx.find_of_isSome h₄,
-    hx.find_of_isSome h₅, hx.find_of_isSome h₆, hx.find_of_isSome h₇, hx.find_of_isSome h₈,
-    hx.find_of_isSome h₉, hx.find_of_isSome h₁₀]
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨hb, hS, hO⟩ := strLitStored_iff.mp h
+  unfold strLitStored
+  rw [byteLit_of_res' hx hb, hx.find_of_isSome hS, hx.find_of_isSome hO]
 
 /-- A resolved byte array literal's support. -/
 theorem byteLit_of_res {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b))) :
@@ -459,16 +466,10 @@ omit hx in
 /-- A constructor form's constants, off a resolved literal. -/
 theorem res_strLitToConstructor {s : String} (h : Res env₁ (.lit (.strVal s))) :
     Res env₁ (strLitToConstructor s) := by
-  simp only [Res, Expr.constsResolve, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, -⟩, h₅⟩, -⟩, h₇⟩, h₈⟩, h₉⟩, h₁₀⟩ := h
-  rw [strLitToConstructor_eq]
-  refine res_app.mpr ⟨res_const.mpr h₅, ?_⟩
-  generalize s.toList = cs
-  induction cs with
-  | nil => simp [strLitList, Res, Expr.constsResolve, h₇, h₉]
-  | cons c cs ih =>
-    simp only [strLitList, Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨⟨⟨h₈, h₉⟩, h₁₀, ⟨⟨h₁, h₂⟩, h₃⟩⟩, ih⟩
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨hb, hS, hO⟩ := strLitStored_iff.mp h
+  simp only [strLitToConstructor, Res, Expr.constsResolve, Bool.and_eq_true]
+  exact ⟨⟨hO, hb⟩, hS, strLitStored_iff.mpr ⟨hb, hS, hO⟩⟩
 
 omit hx in
 /-- The literal's one-layer constructor form. -/
