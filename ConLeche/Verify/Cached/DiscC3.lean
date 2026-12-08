@@ -113,13 +113,6 @@ theorem ctorViewC_OK (e : Expr) : (ctorViewC (mkFEnv env) e).OK env := by
   | _ => show isCtorApp env e = false; simp [isCtorApp, hfn]
 grind_pattern [conleche_grind] ctorViewC_OK => ctorViewC (mkFEnv env) e
 
-/-- A `String` literal is no constructor application. -/
-theorem isCtorApp_of_isStrLit {e : Expr} (h : e.isStrLit = true) : isCtorApp env e = false := by
-  cases e with
-  | lit _ => rfl
-  | _ => simp [Expr.isStrLit] at h
-grind_pattern [conleche_grind] isCtorApp_of_isStrLit => isCtorApp env e, e.isStrLit
-
 end Vocabulary
 
 /-! ## The array spine (task #573)
@@ -556,15 +549,6 @@ grind_pattern [conleche_grind] mtc_notInd =>
   guard rules = [rl]
   guard env.find? rl.ctor = some (.ctorInfo cvj cnP cnF T)
 
-/-- The literal conversion leaves a constructor application as it is. -/
-theorem litMajorToCtor_ctorApp {e : Expr} (h : isCtorApp env e = true) :
-    litMajorToCtor r env d e = pure e := by
-  cases e with
-  | lit l => exact nomatch h
-  | _ => rfl
-grind_pattern [conleche_grind] litMajorToCtor_ctorApp => litMajorToCtor r env d e where
-  guard isCtorApp env e = true
-
 end PureMtc
 
 /-! ### The rescue's walks -/
@@ -694,10 +678,10 @@ theorem prepareMajorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
     ⦃fun m s' => CSOK .verified eager env s' ∧
       prepareMajor .verified (pureFns .verified eager env) env d recName isK rules i = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
-  sym only [conleche_grind, prepareMajor] =>
+  sym only [conleche_grind, prepareMajor, litToCtorIfNat_WScoped] =>
     vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih henv,
       majorIsProofC_spec (eager := eager) (env := env) ih,
-      litMajorToCtorC_spec (eager := eager) (env := env) ih, ih.whnf_spec] <;> finish
+      litToCtorIfNatC_spec (mode := .verified) (eager := eager) (env := env), ih.whnf_spec] <;> finish
 
 /-! ### The ι step's named pieces -/
 

@@ -114,6 +114,19 @@ theorem strGateOkF_eq (env : Env) : strGateOkF (mkFEnv env) = strGateOk env := b
 theorem mkFEnv_byteLit (env : Env) : byteLitStoredBy (mkFEnv env).find? = byteLitStored env := by
   simp only [byteLitStoredBy, natLitStoredBy, byteLitStored, natLitStored, mkFEnv_find?]
 
+theorem byteTableOkF_eq (env : Env) : byteTableOkF (mkFEnv env) = byteTableOk env := by
+  simp only [byteTableOkF, byteTableOk, mkFEnv_findProj?] <;> rfl
+
+/-- The indexed literal projection is `litProj?` of its environment. -/
+theorem litProjF?_eq (env : Env) : litProjF? (mkFEnv env) = litProj? env := by
+  funext sn i c
+  cases c with
+  | lit l =>
+    cases l <;>
+      simp only [litProjF?, litProj?, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit,
+        byteTableOkF_eq]
+  | _ => rfl
+
 theorem natOpGuardF_eq (env : Env) (c : Name) :
     natOpGuardF (mkFEnv env) c = natOpGuard env c := by
   simp only [natOpGuardF, natOpGuard, mkFEnv_find?, natLitSupportedF_eq]

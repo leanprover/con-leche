@@ -614,8 +614,8 @@ theorem lazyProjSpec_all (ih : SSimC mode eager env f) (henv : EnvWF env) {d : N
     sym only [conleche_grind] => vcgen [lazyDeltaProjReductionI.eq_def] <;> finish
   | succ n ihn =>
     intro a b s₀ hs _ _
-    sym only [conleche_grind, lazyDeltaProjReduction] =>
-      vcgen [lazyDeltaProjReductionI.eq_def, lazyDeltaStepC_spec ih henv, reduceProjCoreC_spec ih,
+    sym only [conleche_grind, lazyDeltaProjReduction, reduceProjCoreF_eq] =>
+      vcgen [lazyDeltaProjReductionI.eq_def, lazyDeltaStepC_spec ih henv,
         ih.defeq_spec, ihn.triple] <;> finish
 
 /-- `lazy_delta_proj_reduction` simulates its specification. -/
