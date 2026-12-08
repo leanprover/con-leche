@@ -443,7 +443,7 @@ theorem Infer.mono (hx : Ext env env') :
   | _, _, _, _, .const h₁ h₂ => .const (hx.find _ _ h₁) h₂
   | _, _, _, _, .natLit h => .natLit (hx.natLit h)
   | _, _, _, _, .strLit h ht => .strLit (hx.strLit h) (hx.strTable ht)
-  | _, _, _, _, .byteLit h => .byteLit (hx.byteLit h)
+  | _, _, _, _, .byteLit h ht => .byteLit (hx.byteLit h) (hx.byteTable ht)
   | _, _, _, _, .forallE i₁ r₁ i₂ r₂ =>
     .forallE (Infer.mono hx i₁) (Red.mono hx r₁) (Infer.mono hx i₂) (Red.mono hx r₂)
   | _, _, _, _, .lam i₁ r i₂ =>

@@ -615,7 +615,7 @@ theorem inferBodyI_congr (hfe : fe₁.find? = fe₂.find?)
     inferBodyI mode fe₁ eager lv = inferBodyI mode fe₂ eager lv := by
   funext io depth e; rw [inferBodyI.eq_def, inferBodyI.eq_def]
   simp only [hfe, FEnv.natLit_congr hfe, FEnv.strLit_congr hfe, strTableOkF_congr htb,
-    constTyAtM_congr hfe, inferSpineI_congr hfe h, findProj?_congr hfe htb, htb,
+    byteTableOkF_congr htb, constTyAtM_congr hfe, inferSpineI_congr hfe h, findProj?_congr hfe htb, htb,
     checkProjGuardI_congr hfe h, inferPisI_congr hfe h, inferLamsI_congr hfe h,
     ensureSortI_congr hfe h, h]
 

@@ -1318,8 +1318,9 @@ def inferBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
         "string literals before the String support declarations")
     | .lit (.byteArrayVal _) => do
       -- lean4#16917: a byte array literal types as `ByteArray`; as for a
-      -- string literal, without its support declarations: decline
-      if byteLitStored env then pure (.const byteArrayName [])
+      -- string literal, without its support declarations, or where
+      -- `ByteArray` is not the structure it is a value of: decline
+      if byteLitStored env && byteTableOk env then pure (.const byteArrayName [])
       else throw (.notImplemented
         "byte array literals before the ByteArray support declarations")
     | .forallE ty body => do
@@ -1425,8 +1426,9 @@ def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
         "string literals before the String support declarations")
     | .lit (.byteArrayVal _) => do
       -- lean4#16917: a byte array literal types as `ByteArray`; as for a
-      -- string literal, without its support declarations: decline
-      if byteLitStored env then pure (.const byteArrayName [])
+      -- string literal, without its support declarations, or where
+      -- `ByteArray` is not the structure it is a value of: decline
+      if byteLitStored env && byteTableOk env then pure (.const byteArrayName [])
       else throw (.notImplemented
         "byte array literals before the ByteArray support declarations")
     | .forallE ty body => do

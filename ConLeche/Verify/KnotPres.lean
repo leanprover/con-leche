@@ -224,7 +224,7 @@ theorem inferBody_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : Cor
       | simp [throw, throwThe, MonadExceptOf.throw] at h
     · exact iops.natType ‹_›
     · exact iops.strType (Bool.and_eq_true _ _ |>.mp ‹_›).1
-    · exact iops.byteType ‹_›
+    · exact iops.byteType (Bool.and_eq_true _ _ |>.mp ‹_›).1
   | forallE _ _ =>
     obtain ⟨-, -, -, -, -, -, -, -, -, rfl⟩ := inferBody_forall_inv h
     exact iops.sort _

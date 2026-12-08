@@ -664,7 +664,7 @@ inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
       Infer env g d (.lit (.strVal s)) (.const stringName [])
   /-- `Kernel/Core.lean`: a byte array literal is a `ByteArray` (lean4#16917). -/
   | byteLit {g : Grade} {d : Nat} {b : ByteArray} :
-      byteLitStored env = true →
+      byteLitStored env = true → byteTableOk env = true →
       Infer env g d (.lit (.byteArrayVal b)) (.const byteArrayName [])
   /-- **∀-formation** (`Kernel/Core.lean`): the domain's type reduces to
   a sort, the opened body's type reduces to a sort; Lean's own rule. -/

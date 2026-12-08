@@ -267,7 +267,7 @@ theorem infer_bvarClosed_of_full {env : Env} :
   | _, _, _, _, .const .., _ => rfl
   | _, _, _, _, .natLit _, _ => rfl
   | _, _, _, _, .strLit _ _, _ => rfl
-  | _, _, _, _, .byteLit _, _ => rfl
+  | _, _, _, _, .byteLit _ _, _ => rfl
   | _, _, _, _, .forallE hs _ hbs _, hg => by
     simp only [looseBVarsBounded, Bool.and_eq_true]
     exact ⟨infer_bvarClosed_of_full hs hg,

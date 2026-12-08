@@ -1628,7 +1628,7 @@ def inferBodyI (eager : Bool) (lv : Nat) (io : Bool) : Nat → Expr → CheckCM 
       else throw (.notImplemented
         "string literals before the String support declarations")
     | .lit (.byteArrayVal _) => do
-      if byteLitStoredBy fe.find? then do
+      if byteLitStoredBy fe.find? && byteTableOkF fe then do
         let bi ← pure byteArrayName
         pure (Expr.const bi [])
       else throw (.notImplemented
