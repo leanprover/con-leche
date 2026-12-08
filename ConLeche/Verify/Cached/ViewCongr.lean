@@ -314,18 +314,25 @@ theorem checkOfListLoopF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe�
     simp only [teleCertGuardF_congr hfe, constsResolveF_congr hfe, hfe, typePinStoredF_congr hfe,
       checkOfListCertsAtF_congr h hfe, checkOfListLoopF_congr h hfe c v rest]
 
-theorem checkOfListPinF_congr (h : EnvFree ops) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
-    (pins : List NatOpPinSet) (c : Name) (v : Expr) :
-    checkOfListPinF ops pins fe₁ c v = checkOfListPinF ops pins fe₂ c v := by
-  unfold checkOfListPinF strCertEnvGuardF byteLitSupportedF natLitSupportedF
-  simp only [hfe, checkOfListLoopF_congr h hfe]
+theorem charTowerOkF_congr {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) : charTowerOkF fe₁ = charTowerOkF fe₂ := by
+  unfold charTowerOkF byteFieldOkF structTypeValuedF
+  simp only [hfe, findProj?_congr hfe htb]
+
+theorem ofListEnvOkF_congr {fe₁ fe₂ fe₁' fe₂' : FEnv} (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) (hfe' : fe₁'.find? = fe₂'.find?) (c : Name) :
+    ofListEnvOkF fe₁ fe₁' c = ofListEnvOkF fe₂ fe₂' c := by
+  unfold ofListEnvOkF charOfNatEnvGuardF strCertEnvGuardF byteLitSupportedF natLitSupportedF
+    strTableOkF
+  simp only [hfe, hfe', charTowerOkF_congr hfe htb, findProj?_congr hfe htb]
 
 theorem checkOfListGateF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEnv}
-    (hfe : fe₁.find? = fe₂.find?) (hfe' : fe₁'.find? = fe₂'.find?)
-    (htb' : fe₁'.findTable? = fe₂'.findTable?) (pins : List NatOpPinSet) (c : Name) :
+    (hfe : fe₁.find? = fe₂.find?) (htb : fe₁.findTable? = fe₂.findTable?)
+    (hfe' : fe₁'.find? = fe₂'.find?) (pins : List NatOpPinSet) (c : Name) :
     checkOfListGateF ops pins fe₁ fe₁' c = checkOfListGateF ops pins fe₂ fe₂' c := by
   unfold checkOfListGateF
-  simp only [ofListOnF_congr hfe' htb', hfe', checkOfListPinF_congr h hfe]
+  simp only [ofListEnvOkF_congr hfe htb hfe', hfe', h.isDefEq fe₁.env, h.isDefEq fe₂.env,
+    checkOfListLoopF_congr h hfe]
 
 theorem checkReducePinF_congr (h : EnvFree ops) {fe₁ fe₂ fe₁' fe₂' : FEnv}
     (hfe : fe₁.find? = fe₂.find?) (hfe' : fe₁'.find? = fe₂'.find?) (c : Name) (value : Expr) :
@@ -1365,15 +1372,12 @@ theorem checkDeclKindC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht :
     have hov : (fe₁.overlay [ci]).find? = (fe₂.overlay [ci]).find? := by
       rw [find?_overlay_push ht.ovl₁, find?_overlay_push ht.ovl₂]
       exact (ht.push ci).find
-    have htov : (fe₁.overlay [ci]).findTable? = (fe₂.overlay [ci]).findTable? := by
-      rw [findTable?_overlay_push ht.ovl₁, findTable?_overlay_push ht.ovl₂]
-      exact (ht.push ci).findTable
     have h := sharedOpsC_envFree mode fe₂
     simp only [natOpGuardF_congr hov, natOpStoredOkF_congr hov,
       checkByteOpF_congr h (fe₁ := fe₁) (fe₂ := fe₂) hfe htb hov, hov,
       sharedOpsC_congr hfe htb, certifyEqs_envFree h fe₁.env, certifyEqs_envFree h fe₂.env,
       checkDivModPinC_eq, checkDivModPinF_congr h hfe hov, checkOfListGateC_eq,
-      checkOfListGateF_congr h hfe hov htov]
+      checkOfListGateF_congr h hfe htb hov]
     relrun
     all_goals exact RelRun.pure (PushedFrom.push _ _ _)
   | thmDecl cv value =>

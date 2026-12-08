@@ -153,12 +153,12 @@ theorem teleCertGuardC_eq (fe : FEnv) (tys : List Expr) (concl proof : Expr) :
 
 /-- The substituted proofs are the specification's. -/
 theorem ofListProofsC_eq (ps : NatOpPinSet) (c : Name) (v : Expr) :
-    ps.ofListProofs.map (Expr.substConstAllC c v) = ofListProofsAt ps c v := by
+    (ofListProofsOf ps c).map (Expr.substConstAllC c v) = ofListProofsAt ps c v := by
   unfold ofListProofsAt
   exact List.map_congr_left fun _ _ => substConstAllC_spec
 
 theorem ofListPinGuardC_eq (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet) :
-    ofListPinGuardC fe c v ps (ps.ofListProofs.map (Expr.substConstAllC c v))
+    ofListPinGuardC fe c v ps ((ofListProofsOf ps c).map (Expr.substConstAllC c v))
       = ofListPinGuardF fe c v ps := by
   simp only [ofListPinGuardC, ofListPinGuardF, ofListProofsC_eq, teleCertGuardC_eq,
     Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec]
@@ -175,7 +175,7 @@ theorem checkTeleCertsC_eq (fe : FEnv) :
     rfl
 
 theorem checkOfListCertsAtC_eq (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet) :
-    checkOfListCertsAtC mode fe c v ps (ps.ofListProofs.map (Expr.substConstAllC c v))
+    checkOfListCertsAtC mode fe c v ps ((ofListProofsOf ps c).map (Expr.substConstAllC c v))
       = checkOfListCertsAtF (sharedOpsC mode fe) fe c v ps := by
   simp only [checkOfListCertsAtC, checkOfListCertsAtF, ofListProofsC_eq, checkTeleCertsC_eq,
     checkTypePinsC_eq]
@@ -190,20 +190,12 @@ theorem checkOfListLoopC_eq (fe : FEnv) (c : Name) (v : Expr) :
     simp only [checkOfListLoopC, checkOfListLoopF, ofListPinGuardC_eq, checkOfListCertsAtC_eq,
       checkOfListLoopC_eq fe c v rest]
 
-/-- **The cached `String.ofList` certificate check is the specification's at the shared
+/-- **The cached gate of the old string-literal rule is the specification's at the shared
 operations.** -/
-theorem checkOfListPinC_eq (pins : List NatOpPinSet) (fe : FEnv) (c : Name) (v : Expr) :
-    checkOfListPinC mode pins fe c v = checkOfListPinF (sharedOpsC mode fe) pins fe c v := by
-  simp only [checkOfListPinC, checkOfListPinF, checkOfListLoopC_eq]
-
-/-- **The cached `String.ofList` gate is the specification's at the shared operations.** -/
 theorem checkOfListGateC_eq (pins : List NatOpPinSet) (fe fe2 : FEnv) (c : Name) :
     checkOfListGateC mode pins fe fe2 c = checkOfListGateF (sharedOpsC mode fe) pins fe fe2 c := by
   unfold checkOfListGateC checkOfListGateF
-  split
-  · cases fe2.find? c with
-    | none => rfl
-    | some ci => cases ci <;> first | rfl | simp only [checkOfListPinC_eq]
-  · rfl
+  simp only [checkOfListLoopC_eq]
+  rfl
 
 end ConLeche.Cached

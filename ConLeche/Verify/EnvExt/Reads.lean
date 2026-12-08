@@ -535,7 +535,7 @@ theorem ofListOn_ext {s : String} (hl : Res env₁ (.lit (.strVal s))) :
     · rename_i cv v hint hf
       simp only [Bool.and_eq_true, beq_iff_eq] at h₁
       obtain ⟨-, -, hres, -, -, -⟩ := hx.facts.wf.consts _ (Env.find?_mem hf)
-      simp only [ConstantInfo.toConstantVal, h₁.1.2, Expr.constsResolve, listCharTy,
+      simp only [ConstantInfo.toConstantVal, h₁.2, Expr.constsResolve, listCharTy,
         Bool.and_eq_true] at hres
       rw [hx.find_of_isSome hres.1.2]
     · exact nomatch h₁

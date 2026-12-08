@@ -122,7 +122,31 @@ theorem byteOpRun_of {env env' : Env}
   · rw [ite_eq_right hg] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
-/-! ## The `String.ofList` certificates (task #662) -/
+/-! ## The certificates of the old string-literal rule (task #662) -/
+
+/-- A variant's attempt that succeeded checked its certificates. -/
+theorem ofListCertsAt_run {env : Env} {c : Name} {v : Expr} {ps : NatOpPinSet}
+    (ha : checkOfListCertsAt (m := CheckM) (pureOps .verified) env c v ps = .ok true) :
+    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmtsAt c v)
+      (ofListProofsAt ps c v) = .ok true := by
+  simp only [checkOfListCertsAt, Bind.bind, Except.bind] at ha
+  cases ht : checkTypePins (m := CheckM) (pureOps .verified) env (ofListTypePinsOf ps c) with
+  | error e => simp only [ht] at ha; exact nomatch ha
+  | ok t =>
+    simp only [ht] at ha
+    cases t with
+    | false => simp [Pure.pure, Except.pure] at ha
+    | true =>
+      simp only [↓reduceIte] at ha
+      split at ha
+      · cases hp : (pureOps .verified).isDefEq env 0 (utf8EncodeStored env) ps.ofListPin with
+        | error e => simp only [hp] at ha; exact nomatch ha
+        | ok q =>
+          simp only [hp] at ha
+          cases q with
+          | false => simp [Pure.pure, Except.pure] at ha
+          | true => simpa using ha
+      · exact ha
 
 /-- The variant loop accepts only at a variant whose guards passed and whose certificates
 checked. -/
@@ -144,49 +168,33 @@ theorem ofListLoop_run {env : Env} {c : Name} {v : Expr} :
         simp only [ha] at h
         cases b with
         | false => exact ofListLoop_run h
-        | true =>
-          refine ⟨ps, hg, ?_⟩
-          simp only [checkOfListCertsAt, Bind.bind, Except.bind] at ha
-          cases ht : checkTypePins (m := CheckM) (pureOps .verified) env ps.ofListTypePins with
-          | error e => simp only [ht] at ha; exact nomatch ha
-          | ok t =>
-            simp only [ht] at ha
-            cases t with
-            | false => simp [Pure.pure, Except.pure] at ha
-            | true =>
-              simp only [↓reduceIte] at ha
-              cases hp : (pureOps .verified).isDefEq env 0 (utf8EncodeStored env) ps.ofListPin with
-              | error e => simp only [hp] at ha; exact nomatch ha
-              | ok q =>
-                simp only [hp] at ha
-                cases q with
-                | false => simp [Pure.pure, Except.pure] at ha
-                | true => simpa using ha
+        | true => exact ⟨ps, hg, ofListCertsAt_run ha⟩
     · rw [ite_eq_right hg] at h
       exact ofListLoop_run h
 
-/-- The `String.ofList` certificates' check, as its run. -/
-theorem ofListPinRun_of {env : Env} {c : Name} {v : Expr}
-    (h : checkOfListPin (m := CheckM) (pureOps .verified) pins env c v = .ok ()) :
-    OfListRun env c v := by
-  unfold checkOfListPin at h
-  by_cases hg : strCertEnvGuard env = true
-  · simp only [hg, ↓reduceIte] at h
-    exact ⟨hg, ofListLoop_run h⟩
-  · simp only [hg, Bool.false_eq_true, ↓reduceIte, throw, throwThe,
-      MonadExceptOf.throw, Bind.bind, Except.bind] at h
-    exact nomatch h
-
-/-- **The `String.ofList` gate, run half**: where it fires, the certificates' run at the stored
-value. -/
+/-- **The old string-literal rule's gate, run half**: at `String.ofList` or `Char.ofNat`, the
+certificates' run at the stored value. -/
 theorem ofListRun_of {env env' : Env} {c : Name} {cv0 : ConstantVal} {v : Expr}
     {hint0 : ReducibilityHint} (hstore : env'.find? c = some (.defnInfo cv0 v hint0))
     (h : checkOfListGate (m := CheckM) (pureOps .verified) pins env env' c = .ok ())
-    (hc : ofListGateNames.contains c = true) (hon : ofListOn env' = true) :
-    OfListRun env c v := by
+    (hc : ofListGateNames.contains c = true) :
+    OfListRun env env' c v := by
   unfold checkOfListGate at h
-  rw [ite_eq_left (by simp only [hc, hon, Bool.and_self]), hstore] at h
-  exact ofListPinRun_of h
+  rw [ite_eq_left hc] at h
+  by_cases hg : ofListEnvOk env env' c = true
+  · simp only [hg, ↓reduceIte, Bind.bind, Except.bind, hstore] at h
+    refine ⟨hg, ofListLoop_run (pss := pins) (tried := []) ?_⟩
+    split at h
+    · cases hb : (pureOps .verified).isDefEq env 1 (ofListBytesEq v).1 (ofListBytesEq v).2 with
+      | error e => simp only [hb] at h; exact nomatch h
+      | ok q =>
+        simp only [hb] at h
+        cases q with
+        | false => simp [throw, throwThe, MonadExceptOf.throw] at h
+        | true => simpa using h
+    · exact h
+  · simp only [hg, throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at h
+    exact nomatch h
 
 /-! ## The four value/axiom kinds, run half
 
@@ -581,7 +589,10 @@ theorem declDefnRun_of {env env₂ : Env}
     fun hc => byteOpRun_of (by rw [Env.find?_cons]; exact ite_eq_left rfl) (hbyK hc),
     fun hc => divModPinRun_of
       (by rw [Env.find?_cons]; exact ite_eq_left rfl) (hdmK hc),
-    fun hc hon => ofListRun_of (by rw [Env.find?_cons]; exact ite_eq_left rfl) hofK hc hon⟩
+    fun hc => (ofListRun_of (by rw [Env.find?_cons]; exact ite_eq_left rfl) hofK
+        (by rw [hc]; decide)).stringOfList hc,
+    fun hc => (ofListRun_of (by rw [Env.find?_cons]; exact ite_eq_left rfl) hofK
+        (by rw [hc]; decide)).charOfNat hc⟩
 
 /-! ## The UTF-8 certificates (task #657) -/
 

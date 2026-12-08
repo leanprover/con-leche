@@ -138,15 +138,15 @@ theorem checkDivModPinC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInf
       = checkDivModPin (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
   rw [checkDivModPinC_eq, checkDivModPinF_overlay]
 
-/-- The `String.ofList` gate through the index, at the arm's overlay (task #662). -/
+/-- The old string-literal rule's gate through the index, at the arm's overlay (task #662). -/
 theorem checkOfListGateF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : ConstantInfo)
     (c : Name) :
     checkOfListGateF ops pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
       = checkOfListGate ops pins env ⟨ci :: env.consts, env.tables⟩ c := by
-  rw [checkOfListGateF_congr2 _ _ _ (find?_overlay_push (fe := mkFEnv env) rfl ci)
-    (findTable?_overlay_push (fe := mkFEnv env) rfl ci), push_mkFEnv, checkOfListGateF_eq]
+  rw [checkOfListGateF_congr2 _ _ _ (find?_overlay_push (fe := mkFEnv env) rfl ci), push_mkFEnv,
+    checkOfListGateF_eq]
 
-/-- The cached `String.ofList` gate at the arm's overlay. -/
+/-- The cached gate of the old string-literal rule at the arm's overlay. -/
 theorem checkOfListGateC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo) (c : Name) :
     checkOfListGateC mode pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
       = checkOfListGate (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
@@ -186,7 +186,8 @@ theorem checkDivModPinConsS_spec (henv : EnvWF env)
   cases hf
   exact hvf
 
-/-- The `String.ofList` gate at the consed environment, whose head stores the closed value. -/
+/-- The old string-literal rule's gate at the consed environment, whose head stores the closed
+value. -/
 theorem checkOfListGateConsS_spec (henv : EnvWF env)
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {ci : ConstantInfo}
     (hci : ci = .defnInfo cv value hint) (hvf : value.hasFvar = false)

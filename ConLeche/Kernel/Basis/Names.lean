@@ -75,14 +75,12 @@ def listUtf8EncodeName : Name := listName.str "utf8Encode"
 
 /-! The names of the old string-literal rule (task #662, official v4.36's
 `try_string_lit_expansion`): a string literal against a `String.ofList` application is compared
-as `String.ofList [Char.ofNat c₁, …]`.  Ordinary stream declarations, read by the rule's guard
-`ofListOn` by their types (and `String.ofList` by its value); not reserved. -/
+as `String.ofList [Char.ofNat c₁, …]`.  `String.ofList` and `Char.ofNat` are reserved to
+definitions, each certified at its own install (`ofListGateNames`); `Char` is an ordinary stream
+declaration. -/
 
 /-- The name `String.ofList`. -/
 def stringOfListName : Name := stringName.str "ofList"
-
-/-- The name `String.ofList._proof_1`, the proof `String.ofList`'s value applies. -/
-def stringOfListProofName : Name := stringOfListName.str "_proof_1"
 
 /-- The name `Char`. -/
 def charName : Name := anonymous |>.str "Char"
@@ -140,6 +138,9 @@ def bitVecName : Name := anonymous |>.str "BitVec"
 
 /-- The name `Fin` (the field type of `BitVec`). -/
 def finName : Name := anonymous |>.str "Fin"
+
+/-- The name `UInt32` (the field type of `Char`). -/
+def uint32Name : Name := anonymous |>.str "UInt32"
 
 /-- Names reserved for the pinned basis blocks; no other declaration
 may use them. -/

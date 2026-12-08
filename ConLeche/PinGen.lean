@@ -376,12 +376,10 @@ structure OpSpec where
   holds the value of `pinOf` instead (`List.utf8Encode`, the one definition its certificate
   proofs read whose value differs between toolchains), taken as it is. -/
   hasPin : Bool := true
-  /-- The definition whose value fills the pin slot of an entry without its own (`hasPin`). -/
+  /-- The definition whose value fills the pin slot of an entry without its own (`hasPin`);
+  `.anonymous` for an entry whose variants need no pin to be told apart (`Char.ofNat`'s, task
+  #662: its type pins do it), whose slot then holds `Sort 0` and is not spliced. -/
   pinOf : Lean.Name := .anonymous
-  /-- Further roots of the certificates' dependency cone (task #662).  `String.ofList`'s
-  certificates are checked at the install of `String.ofList` or of `Char.ofNat`, whichever
-  comes later, so their proofs may use the union of both cones: `op`'s and these roots'. -/
-  coneRoots : List Lean.Name := []
 
 def opSpecs : List OpSpec :=
   [{ op := `Nat.mod, pinName := `ConLeche.natModDeclPin,
@@ -441,8 +439,13 @@ def opSpecs : List OpSpec :=
        `ConLeche.PinGen.ofListCert3b, `ConLeche.PinGen.ofListCert4],
      groundOps := [],
      hasPin := false,
-     pinOf := `List.utf8Encode,
-     coneRoots := [`Char.ofNat] }]
+     pinOf := `List.utf8Encode },
+   { op := `Char.ofNat, pinName := `ConLeche.charOfNatDeclPin,
+     proofsName := `ConLeche.charOfNatCertProofs,
+     helperPrefixes := [],
+     certs := [`ConLeche.PinGen.charOfNatCert1, `ConLeche.PinGen.charOfNatCert2],
+     groundOps := [],
+     hasPin := false }]
 
 /-! ## The generator command -/
 
@@ -570,7 +573,9 @@ the compiling environment (no splicing). -/
 def computeOp (prefixes : Std.HashMap String (List String)) (spec : OpSpec) :
     MetaM (ConLeche.Expr × List ConLeche.Expr × List (Lean.Name × ConLeche.Expr)) := do
   let env ← getEnv
-  let (pin, pinS) ← if !spec.hasPin then do
+  let (pin, pinS) ← if !spec.hasPin && spec.pinOf.isAnonymous then
+    pure (Lean.mkSort Lean.Level.zero, ConLeche.Expr.sort .zero)
+  else if !spec.hasPin then do
     let some (.defnInfo v) := env.find? spec.pinOf |
       throwError "{spec.pinOf} is not a definition in the compiling environment"
     match toConLeche v.value with
@@ -598,8 +603,7 @@ def computeOp (prefixes : Std.HashMap String (List String)) (spec : OpSpec) :
   -- dependency cone (self-contained, task #113): residuals may only
   -- be the op itself, the guard-enforced ground constants, or cone
   -- members — every stream declaring the op declares those first
-  -- (with `coneRoots`, the union of the roots' cones: see there)
-  let cone := spec.coneRoots.foldl (fun s r => s.union (coneOf env r)) (coneOf env spec.op)
+  let cone := coneOf env spec.op
   let groundSet : NameSet :=
     (spec.groundOps ++ stmtMachineryNames).foldl (·.insert ·) {}
   let certAllowed := fun c =>

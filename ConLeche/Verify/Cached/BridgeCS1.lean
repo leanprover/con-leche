@@ -436,38 +436,46 @@ private theorem checkTeleCertsS_spec (henv : EnvWF env) :
         vcgen [checkTeleCerts, inferS_spec henv hs, defeqS_spec henv,
           ih (fun st hst => hsc st (List.mem_cons_of_mem _ hst))] <;> finish
 
-/-- A variant's `String.ofList` type pins and the stored types they are compared with are closed
-once its guard holds. -/
+/-- A variant's type pins of `c`'s certificates and the stored types they are compared with are
+closed once its guard holds. -/
 theorem ofListTypePins_hasFvar {c : Name} {v : Expr} {ps : NatOpPinSet}
     (h : ofListPinGuard env c v ps = true) :
-    ∀ p ∈ ps.ofListTypePins, (typePinStored env p.1).hasFvar = false ∧ p.2.hasFvar = false := by
+    ∀ p ∈ ofListTypePinsOf ps c, (typePinStored env p.1).hasFvar = false ∧
+      p.2.hasFvar = false := by
   simp only [ofListPinGuard, Bool.and_eq_true, List.all_eq_true] at h
   intro p hp
-  have hp' := h.1.1.1.1.2 p hp
+  have hp' := h.1.2 p hp
   simp only [Bool.not_eq_true'] at hp'
   exact ⟨hp'.1.1.1.2, hp'.1.2⟩
 
-/-- A variant's `String.ofList` pin is closed once its guard holds. -/
-theorem ofListPin_hasFvar {c : Name} {v : Expr} {ps : NatOpPinSet}
-    (h : ofListPinGuard env c v ps = true) : ps.ofListPin.hasFvar = false := by
-  simp only [ofListPinGuard, Bool.and_eq_true] at h
-  simpa using h.1.1.2
+/-- A variant's `String.ofList` pin is closed once its guard at `String.ofList` holds. -/
+theorem ofListPin_hasFvar {v : Expr} {ps : NatOpPinSet}
+    (h : ofListPinGuard env stringOfListName v ps = true) : ps.ofListPin.hasFvar = false := by
+  simp only [ofListPinGuard, Bool.and_eq_true, ↓reduceIte] at h
+  simpa using h.2.1.1.2
 
-/-- One variant's attempt at the `String.ofList` certificates. -/
+/-- One variant's attempt at `c`'s certificates. -/
 theorem checkOfListCertsAtS_spec (henv : EnvWF env) {c : Name} {v : Expr}
     (hvf : v.hasFvar = false) {ps : NatOpPinSet} (hping : ofListPinGuard env c v ps = true)
     {s₀ : CState} (hs : CSOK .verified false env s₀) :
     ⦃fun s => s = s₀⦄ checkOfListCertsAt (sharedOpsC .verified (mkFEnv env)) env c v ps
     ⦃fun r s' => CSOK .verified false env s' ∧
       checkOfListCertsAt (pureOps .verified) env c v ps = .ok r; ⊤⦄ := by
-  sym only [conleche_grind, checkOfListCertsAt.eq_1,
-      wscoped_of_hasFvar_false (d := 0) (utf8EncodeStored_hasFvar henv),
-      wscoped_of_hasFvar_false (d := 0) (ofListPin_hasFvar hping)] =>
-    vcgen [checkOfListCertsAt, defeqS_spec henv,
-      checkTypePinsS_spec henv (ofListTypePins_hasFvar hping),
-      checkTeleCertsS_spec henv (ofListCertStmtsAt_wscopedB (c := c) hvf)] <;> finish
+  by_cases hc : c = stringOfListName
+  · subst hc
+    sym only [conleche_grind, checkOfListCertsAt.eq_1,
+        wscoped_of_hasFvar_false (d := 0) (utf8EncodeStored_hasFvar henv),
+        wscoped_of_hasFvar_false (d := 0) (ofListPin_hasFvar hping)] =>
+      vcgen [checkOfListCertsAt, defeqS_spec henv,
+        checkTypePinsS_spec henv (ofListTypePins_hasFvar hping),
+        checkTeleCertsS_spec henv (ofListCertStmtsAt_wscopedB (c := stringOfListName) hvf)] <;>
+        finish
+  · sym only [conleche_grind, checkOfListCertsAt.eq_1] =>
+      vcgen [checkOfListCertsAt,
+        checkTypePinsS_spec henv (ofListTypePins_hasFvar hping),
+        checkTeleCertsS_spec henv (ofListCertStmtsAt_wscopedB (c := c) hvf)] <;> finish
 
-/-- The `String.ofList` certificates' variant loop. -/
+/-- The variant loop of `c`'s certificates. -/
 theorem checkOfListLoopS_spec (henv : EnvWF env) {c : Name} {v : Expr}
     (hvf : v.hasFvar = false) :
     ∀ (pss : List NatOpPinSet) (tried : List String) {s₀ : CState},
@@ -493,14 +501,12 @@ theorem checkOfListLoopS_spec (henv : EnvWF env) {c : Name} {v : Expr}
           ih (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"]) hs] <;>
           finish
 
-/-- `checkOfListPin` at the cached shared operations, at a closed value. -/
-theorem checkOfListPinS_spec (henv : EnvWF env) {c : Name} {v : Expr}
-    (hvf : v.hasFvar = false) (hs : CSOK .verified false env s₀) :
-    ⦃fun s => s = s₀⦄ checkOfListPin (sharedOpsC .verified (mkFEnv env)) pins env c v
-    ⦃fun r s' => CSOK .verified false env s' ∧
-      checkOfListPin (pureOps .verified) pins env c v = .ok r; ⊤⦄ := by
-  sym only [conleche_grind, checkOfListPin.eq_1] =>
-    vcgen [checkOfListPin, checkOfListLoopS_spec henv hvf] <;> finish
+/-- `String.ofList`'s bytes equation is scoped at depth 1, at a closed value. -/
+theorem ofListBytesEq_wscoped {v : Expr} (hvf : v.hasFvar = false) :
+    Expr.WScoped 1 (ofListBytesEq v).1 ∧ Expr.WScoped 1 (ofListBytesEq v).2 := by
+  have hv : ∀ d, v.wscopedB d = true := fun _ => wscopedB_of_not_hasFvar hvf
+  exact ⟨Expr.WScoped.of_wscopedB (by simp [ofListBytesEq, Expr.wscopedB, listCharTy, hv]),
+    Expr.WScoped.of_wscopedB (by simp [ofListBytesEq, Expr.wscopedB, listCharTy])⟩
 
 /-- `checkOfListGate` at the cached shared operations, where the stored value is closed. -/
 theorem checkOfListGateS_spec (henv : EnvWF env) {env2 : Env} {c : Name}
@@ -509,8 +515,16 @@ theorem checkOfListGateS_spec (henv : EnvWF env) {env2 : Env} {c : Name}
     ⦃fun s => s = s₀⦄ checkOfListGate (sharedOpsC .verified (mkFEnv env)) pins env env2 c
     ⦃fun r s' => CSOK .verified false env s' ∧
       checkOfListGate (pureOps .verified) pins env env2 c = .ok r; ⊤⦄ := by
-  sym only [conleche_grind, checkOfListGate.eq_1] =>
-    vcgen [checkOfListGate, checkOfListPinS_spec henv] <;> finish
+  unfold checkOfListGate
+  cases hf : env2.find? c with
+  | some ci =>
+    cases ci with
+    | defnInfo cv' v' h' =>
+      have hvf := hv'f _ _ _ hf
+      sym only [conleche_grind, (ofListBytesEq_wscoped hvf).1, (ofListBytesEq_wscoped hvf).2] =>
+        vcgen [defeqS_spec henv, checkOfListLoopS_spec henv hvf] <;> finish
+    | _ => sym only [conleche_grind] => vcgen <;> finish
+  | none => sym only [conleche_grind] => vcgen <;> finish
 
 end Walks1
 

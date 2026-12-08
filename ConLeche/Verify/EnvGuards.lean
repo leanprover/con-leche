@@ -629,7 +629,7 @@ operation's own install. -/
 theorem not_mem_natOpNames_of {n : Name} (h : natOpName n = false) :
     n ∉ natOpNames ∧ n ∉ natDivModNames ∧ n ∉ byteOpNames := by
   simp only [natOpName, Bool.or_eq_false_iff] at h
-  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  obtain ⟨⟨⟨h1, h2⟩, h3⟩, -⟩ := h
   exact ⟨fun hm => by rw [List.contains_iff_mem.mpr hm] at h1; exact Bool.noConfusion h1,
     fun hm => by rw [List.contains_iff_mem.mpr hm] at h2; exact Bool.noConfusion h2,
     fun hm => by rw [List.contains_iff_mem.mpr hm] at h3; exact Bool.noConfusion h3⟩

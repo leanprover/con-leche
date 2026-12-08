@@ -282,9 +282,9 @@ def checkStrCertPinC (pins : List NatOpPinSet) (fe : FEnv) : CheckCM Unit := do
 
 /-! ## The `String.ofList` certificates (task #662)
 
-`checkOfListPinF`'s twin, over the cached guards and the cached core.  As in the `Nat.div`/`Nat.mod`
+`checkOfListGateF`'s twin, over the cached guards and the cached core.  As in the `Nat.div`/`Nat.mod`
 twin, each variant's proofs are substituted once (`substConstAllC`, sharing-preserving) and the
-substituted proofs feed both the guard and the check; `checkOfListPinC_eq`
+substituted proofs feed both the guard and the check; `checkOfListGateC_eq`
 (`ConLeche/Verify/Cached/PinsC.lean`) is its equation to the specification at the shared
 operations. -/
 
@@ -308,29 +308,34 @@ def checkTeleCertsC (fe : FEnv) : List (List Expr × Expr) → List Expr → Che
 /-- `checkOfListCertsAtF` at the substituted proofs `sps`, at the cached core. -/
 def checkOfListCertsAtC (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet)
     (sps : List Expr) : CheckCM Bool := do
-  if ← checkTypePinsC mode fe ps.ofListTypePins then
-    if ← defeqI mode fe false checkFuel 0 (utf8EncodeStoredF fe) ps.ofListPin then
-      checkTeleCertsC mode fe (ofListCertStmtsAt c v) sps
-    else pure false
+  if ← checkTypePinsC mode fe (ofListTypePinsOf ps c) then
+    if c = stringOfListName then
+      if ← defeqI mode fe false checkFuel 0 (utf8EncodeStoredF fe) ps.ofListPin then
+        checkTeleCertsC mode fe (ofListCertStmtsAt c v) sps
+      else pure false
+    else checkTeleCertsC mode fe (ofListCertStmtsAt c v) sps
   else pure false
 
 /-- `ofListPinGuardF` at the substituted proofs `sps`, over the cached guards. -/
 def ofListPinGuardC (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet) (sps : List Expr) :
     Bool :=
   ((ofListCertStmtsAt c v).zip sps).all (fun p => teleCertGuardC fe p.1.1 p.1.2 p.2) &&
-  ps.ofListTypePins.all (fun p => (fe.find? p.1).isSome && !(typePinStoredF fe p.1).hasFvar &&
-    p.2.looseBVarsBounded 0 && !p.2.hasFvar && constsResolveFC fe p.2) &&
-  ps.ofListPin.looseBVarsBounded 0 && !ps.ofListPin.hasFvar &&
-  Expr.allLevelParamsDefinedC [] ps.ofListPin && constsResolveFC fe ps.ofListPin
+  (ofListTypePinsOf ps c).all (fun p => (fe.find? p.1).isSome &&
+    !(typePinStoredF fe p.1).hasFvar && p.2.looseBVarsBounded 0 && !p.2.hasFvar &&
+    constsResolveFC fe p.2) &&
+  (if c = stringOfListName then
+    ps.ofListPin.looseBVarsBounded 0 && !ps.ofListPin.hasFvar &&
+      Expr.allLevelParamsDefinedC [] ps.ofListPin && constsResolveFC fe ps.ofListPin
+   else true)
 
 /-- `checkOfListLoopF`: each variant's proofs substituted once. -/
 def checkOfListLoopC (fe : FEnv) (c : Name) (v : Expr) :
     List NatOpPinSet → List String → CheckCM Unit
   | [], tried =>
-    throw (.notImplemented s!"unsupported String.ofList: no pin variant's certificates \
+    throw (.notImplemented s!"unsupported {c}: no pin variant's certificates \
       checked — {String.intercalate "; " tried}")
   | ps :: rest, tried =>
-    let sps := ps.ofListProofs.map (Expr.substConstAllC c v)
+    let sps := (ofListProofsOf ps c).map (Expr.substConstAllC c v)
     if ofListPinGuardC fe c v ps sps then do
       if ← checkOfListCertsAtC mode fe c v ps sps then pure ()
       else
@@ -340,18 +345,18 @@ def checkOfListLoopC (fe : FEnv) (c : Name) (v : Expr) :
       checkOfListLoopC fe c v rest
         (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"])
 
-/-- `checkOfListPinF`'s twin, at the cached core. -/
-def checkOfListPinC (pins : List NatOpPinSet) (fe : FEnv) (c : Name) (v : Expr) :
-    CheckCM Unit := do
-  unless strCertEnvGuardF fe do
-    throw (.notImplemented "unsupported String.ofList environment (the certificates' constants)")
-  checkOfListLoopC mode fe c v pins []
-
 /-- `checkOfListGateF`'s twin, at the cached core. -/
 def checkOfListGateC (pins : List NatOpPinSet) (fe fe2 : FEnv) (c : Name) : CheckCM Unit :=
-  if ofListGateNames.contains c && ofListOnF fe2 then
+  if ofListGateNames.contains c then do
+    unless ofListEnvOkF fe fe2 c do
+      throw (.notImplemented s!"unsupported {c} environment (its certificates' constants)")
     match fe2.find? c with
-    | some (.defnInfo _ value' _) => checkOfListPinC mode pins fe c value'
+    | some (.defnInfo _ value' _) =>
+      if c = stringOfListName then
+        unless ← defeqI mode fe false checkFuel 1 (ofListBytesEq value').1
+            (ofListBytesEq value').2 do
+          throw (.notImplemented "nonstandard String.ofList (its bytes are not List.utf8Encode's)")
+      checkOfListLoopC mode fe c value' pins []
     | _ => throw (.internal s!"String.ofList certificate name not stored ({c})")
   else pure ()
 

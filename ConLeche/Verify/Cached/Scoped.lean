@@ -152,8 +152,8 @@ on a fast path. -/
 theorem pinFootprint_nil {n : Name} (h1 : natOpName n = false)
     (h2 : reduceOpNames.contains n = false) (h3 : n ≠ stringName) : pinFootprint n = [] := by
   simp only [natOpName, Bool.or_eq_false_iff] at h1
-  simp only [pinFootprint, h1.1.1, h1.1.2, h1.2, h2, h3, Bool.or_self, Bool.false_eq_true,
-    ↓reduceIte, List.append_nil]
+  simp only [pinFootprint, h1.1.1.1, h1.1.1.2, h1.1.2, h1.2, h2, h3, Bool.or_self,
+    Bool.false_eq_true, ↓reduceIte, List.append_nil]
 
 /-- A constant whose name takes no pin reads nothing on a fast path. -/
 theorem footprint_of_nil {E : Env} {n : Name} (h1 : natOpName n = false)
@@ -208,14 +208,14 @@ theorem natOpGuard_boolTrue {E : Env} {c : Name} (h : natOpGuard E c = true)
 /-- **A certified operation's install guard stores its footprint.** -/
 theorem natOpGuard_footprint {E : Env} (hwf : EnvWF E) {c : Name} (h : natOpGuard E c = true)
     (hred : reduceOpNames.contains c = false) (hbyte : byteOpNames.contains c = false)
-    (hstr : c ≠ stringName) :
+    (hstr : c ≠ stringName) (hol : ofListGateNames.contains c = false) :
     ∀ d ∈ pinFootprint c, (E.find? d).isSome = true := by
   obtain ⟨hlit, hdeps, hbool⟩ := natOpGuard_inv h
   simp only [natLitSupported, Bool.and_eq_true] at hlit
   obtain ⟨⟨hN, hZ⟩, hS⟩ := hlit
   intro d hd
-  simp only [pinFootprint, hred, hbyte, hstr, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-    at hd
+  simp only [pinFootprint, hred, hbyte, hstr, hol, Bool.false_eq_true, ↓reduceIte,
+    List.append_nil] at hd
   split at hd
   · rcases List.mem_append.mp hd with hd | hd
     · rcases List.mem_append.mp hd with hd | hd
@@ -253,10 +253,124 @@ theorem byteOpGuard_footprint {E : Env} {c : Name} (h : byteOpGuard E c = true)
   have hstr : c ≠ stringName := by
     simp only [byteOpNames, List.mem_cons, List.not_mem_nil, or_false] at hcm
     rcases hcm with rfl | rfl | rfl <;> decide
+  have hol : ofListGateNames.contains c = false := by
+    simp only [byteOpNames, List.mem_cons, List.not_mem_nil, or_false] at hcm
+    rcases hcm with rfl | rfl | rfl <;> decide
   intro d hd
-  simp only [pinFootprint, hnn.1, hnn.2, hred, hc, hstr, Bool.or_self, Bool.false_eq_true,
+  simp only [pinFootprint, hnn.1, hnn.2, hred, hc, hstr, hol, Bool.or_self, Bool.false_eq_true,
     ↓reduceIte, List.nil_append, List.append_nil] at hd
   exact ConLeche.Verify.byteOpReads_of_guard hcm h d hd
+
+/-- The names certified for the old string-literal rule (task #662) take no other pin. -/
+theorem ofListGate_other {c : Name} (hc : ofListGateNames.contains c = true) :
+    natOpNames.contains c = false ∧ natDivModNames.contains c = false ∧
+      byteOpNames.contains c = false ∧ reduceOpNames.contains c = false ∧ c ≠ stringName := by
+  simp only [ofListGateNames, List.contains_cons, List.contains_nil, Bool.or_false,
+    Bool.or_eq_true, beq_iff_eq] at hc
+  rcases hc with rfl | rfl <;> decide
+
+theorem structTypeValued_isSome {E : Env} {T : Name} (h : structTypeValued E T = true) :
+    (E.find? T).isSome = true := by
+  unfold structTypeValued at h
+  split at h
+  · next heq => rw [heq]; rfl
+  · exact nomatch h
+
+theorem byteFieldOk_isSome {E : Env} {T : Name} {nP : Nat} {body : Expr → Bool}
+    (h : byteFieldOk E T nP body = true) : (E.find? T).isSome = true := by
+  unfold byteFieldOk at h
+  simp only [Bool.and_eq_true] at h
+  exact structTypeValued_isSome h.2
+
+/-- **A certificate of the old string-literal rule stores its footprint** (task #662): what its
+check needed (`ofListEnvOk`) was stored before it, and at `String.ofList` `String` was, whose own
+footprint is `strFootprint`. -/
+theorem ofListEnvOk_footprint {E E₂ : Env} (hS : Scoped E)
+    (hsub : ∀ n, (E.find? n).isSome = true → (E₂.find? n).isSome = true) {c : Name}
+    (h : ofListEnvOk E E₂ c = true) (hc : ofListGateNames.contains c = true) :
+    ∀ d ∈ pinFootprint c, (E₂.find? d).isSome = true := by
+  obtain ⟨h1, h2, h3, h4, h5⟩ := ofListGate_other hc
+  have hfp : pinFootprint c = ofListFootprint c := by
+    simp only [pinFootprint, h1, h2, h3, h4, h5, hc, Bool.or_self, Bool.false_eq_true,
+      ↓reduceIte, List.nil_append]
+  rw [hfp]
+  intro d hd
+  apply hsub
+  unfold ofListEnvOk at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨⟨hC, hT⟩, hrest⟩ := h
+  have hCs : (E.find? charName).isSome = true := by
+    revert hC; cases E.find? charName <;> simp [charTyOk]
+  unfold charTowerOk at hT
+  simp only [Bool.and_eq_true] at hT
+  obtain ⟨⟨⟨hT1, hT2⟩, hT3⟩, hT4⟩ := hT
+  have hall : ∀ {l : List Name} {n : Name},
+      l.all (fun n => (E.find? n).isSome) = true → n ∈ l → (E.find? n).isSome = true :=
+    fun hl hn => by simpa using List.all_eq_true.mp hl _ hn
+  have hnat : natLitSupported E = true → ∀ n ∈ [natName, natZeroName, natSuccName],
+      (E.find? n).isSome = true := by
+    intro hl n hn
+    simp only [natLitSupported, Bool.and_eq_true] at hl
+    obtain ⟨⟨hN, hZ⟩, hSc⟩ := hl
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
+    rcases hn with rfl | rfl | rfl
+    · exact natIndOk_isSome hN
+    · exact natZeroOk_isSome hZ
+    · exact natSuccOk_isSome hSc
+  unfold ofListFootprint at hd
+  by_cases hs : c = stringOfListName
+  · simp only [hs, ↓reduceIte, Bool.and_eq_true] at hrest
+    obtain ⟨⟨-, htab⟩, hg⟩ := hrest
+    unfold strCertEnvGuard at hg
+    simp only [Bool.and_eq_true] at hg
+    obtain ⟨⟨⟨hbl, hl⟩, hu⟩, -⟩ := hg
+    have hnat' := hnat (byteLitSupported_inv hbl).1
+    have hSt := strTableOk_stored htab
+    obtain ⟨ciS, hciS⟩ := Option.isSome_iff_exists.mp hSt
+    have hstrFp : ∀ d ∈ strFootprint, (E.find? d).isSome = true := by
+      have he := (hS.1 ciS (Env.find?_mem hciS)).2.2.2.2
+      rw [show ciS.toConstantVal.name = stringName from Env.find?_name hciS,
+        show pinFootprint stringName = strFootprint by decide] at he
+      exact he
+    simp only [hs, ↓reduceIte, List.cons_append, List.nil_append, List.mem_cons,
+      List.mem_append, List.not_mem_nil, or_false] at hd
+    rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | hd |
+      rfl | rfl | rfl | rfl
+    · exact hCs
+    · exact byteFieldOk_isSome hT2
+    · exact byteFieldOk_isSome hT3
+    · exact byteFieldOk_isSome hT4
+    · exact hnat' _ (by simp)
+    · exact hnat' _ (by simp)
+    · exact hnat' _ (by simp)
+    · exact hall hl (by simp)
+    · exact hall hl (by simp)
+    · exact hall hl (by simp)
+    · exact hall hl (by simp)
+    · exact hSt
+    · exact hstrFp _ hd
+    · exact hall hl (by simp)
+    · exact hall hl (by simp)
+    · exact hall hl (by simp)
+    · revert hu; cases E.find? listUtf8EncodeName <;> simp
+  · simp only [hs, ↓reduceIte, Bool.and_eq_true] at hrest
+    obtain ⟨-, hg⟩ := hrest
+    unfold charOfNatEnvGuard at hg
+    simp only [Bool.and_eq_true] at hg
+    obtain ⟨hnl, hl⟩ := hg
+    simp only [hs, ↓reduceIte, List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at hd
+    rcases hd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact hCs
+    · exact byteFieldOk_isSome hT2
+    · exact byteFieldOk_isSome hT3
+    · exact byteFieldOk_isSome hT4
+    · exact hnat hnl _ (by simp)
+    · exact hnat hnl _ (by simp)
+    · exact hnat hnl _ (by simp)
+    · exact hall hl (by simp)
+    · exact hall hl (by simp)
+    · exact hall hl (by simp)
+    · exact hall hl (by simp)
 
 /-- **A compiler-trust opaque's install guard stores its element type.** -/
 theorem reduceElemOk_isSome {E : Env} {c : Name} (h : reduceElemOk E c = true) :
@@ -418,22 +532,34 @@ theorem declDefn_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
     {hint : ReducibilityHint} (hS : Scoped env) (hwf : EnvWF env₂)
     (hccv : checkConstantVal (pureOps .verified) env cv true = .ok ())
     (h : DeclDefnRun env cv value hint env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
-  obtain ⟨type', value', -, -, rfl, hnat, hbyte, hdm, -⟩ := h
+  obtain ⟨type', value', -, -, rfl, hnat, hbyte, hdm, hsl, hcn⟩ := h
   refine hS.cons_of hwf (fun _ _ _ _ _ he => nomatch he) (fun _ _ he => nomatch he) ?_
   show ∀ d ∈ pinFootprint cv.name, _
   have hred := checkConstantVal_reduce_false hccv
+  cases hol : ofListGateNames.contains cv.name with
+  | true =>
+    refine ofListEnvOk_footprint hS
+      (fun _ h => find?_isSome_of_sub (fun c hc => List.mem_cons_of_mem _ hc) h) ?_ hol
+    have hm := hol
+    simp only [ofListGateNames, List.contains_cons, List.contains_nil, Bool.or_false,
+      Bool.or_eq_true, beq_iff_eq] at hm
+    rcases hm with hm | hm
+    · exact hm ▸ (hsl hm).1
+    · exact hm ▸ (hcn hm).1
+  | false =>
   cases hb : byteOpNames.contains cv.name with
   | true => exact byteOpGuard_footprint (hbyte hb).1 hb
   | false =>
   cases hn : natOpNames.contains cv.name with
-  | true => exact natOpGuard_footprint hwf (hnat hn).1 hred hb hns
+  | true => exact natOpGuard_footprint hwf (hnat hn).1 hred hb hns hol
   | false =>
     cases hd : natDivModNames.contains cv.name with
     | true =>
       have hg := (hdm hd).1
       simp only [divModEnvGuard, Bool.and_eq_true] at hg
-      exact natOpGuard_footprint hwf hg.1.1.1.1 hred hb hns
-    | false => exact footprint_of_nil (by simp only [natOpName, hn, hd, hb, Bool.or_self]) hred hns
+      exact natOpGuard_footprint hwf hg.1.1.1.1 hred hb hns hol
+    | false =>
+      exact footprint_of_nil (by simp only [natOpName, hn, hd, hb, hol, Bool.or_self]) hred hns
 
 /-- **A theorem's record keeps the environment read-scoped.** -/
 theorem declThm_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}

@@ -557,31 +557,32 @@ def checkStrCertPin (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) :
     throw (.notImplemented "unsupported String environment (the UTF-8 certificates' constants)")
   checkStrCertLoop ops env pins []
 
-/-! ## The `String.ofList` certificates of the old string-literal rule (task #662)
+/-! ## The certificates of the old string-literal rule (task #662)
 
 The rule (`strOfListExpand`) reduces a string literal to `String.ofList [Char.ofNat c₁, …]`; the
-model needs that this application means the literal, `String.ofByteArray b"…" pt`.  Six
-certificates give it, by induction over the characters: `String.ofList []` is the empty string,
-and `String.ofList (Char.ofNat n :: l)` is one character's UTF-8 bytes in front of
-`String.ofList l`'s (one of the five code-point ranges of the UTF-8 certificates).  They are
-checked at the declaration that turns `ofListOn` on — `String.ofList` or `Char.ofNat`, whichever
-the stream stores later — in the environment before it, the declared constant replaced by its
-value; the proofs come from the pin variants (`NatOpPinSet.ofListProofs`), the variant chosen as
-`String`'s is (its `List.utf8Encode` value).  Where `ofListOn` is off nothing is checked and the
-rule does not fire.  Since `ofListOn` asks `String.ofList`'s value to be the toolchains' own,
-no variant matching is a decline only on a stream whose other definitions differ from every
-supported toolchain's. -/
+model needs that this application means the literal, `String.ofByteArray b"…" pt`.  Each of the
+two names is certified at its own install, over its own dependencies, in the environment before
+it and with the name replaced by its value.  `String.ofList`'s six certificates, by induction
+over the characters: `String.ofList []` is the empty string, and `String.ofList (c :: l)` is the
+UTF-8 bytes of a character `c` in front of `String.ofList l`'s, `c`'s code point read through
+its projections (`charCode`) and bounded to one of the five ranges of the UTF-8 certificates.
+`Char.ofNat`'s two: `Char.ofNat n` has the code point `n`, on the two valid ranges.  The proofs
+come from the pin variants (`NatOpPinSet.ofListProofs`, `.charOfNatProofs`), told apart by their
+type pins and, for `String.ofList`, by `List.utf8Encode`'s value (as `String`'s are).  The two
+names are reserved to definitions (`natOpName`), and a definition at either that is not certified
+is declined: storing it is its certificate. -/
 
-/-- **The pinned `String.ofList` certificate statements**, over the terms standing for
-`String.ofList` (`ofl`) and `Char.ofNat` (`ofn`): per certificate, its binders' types (the
-binder `i` is `fvar i`) and its conclusion.  The empty list's: `∀ h, String.ofList [] =
-String.ofByteArray ⟨⟨[]⟩⟩ h`.  A range's: `∀ n l t h', String.ofList l = String.ofByteArray
-⟨⟨t⟩⟩ h' → (the range's `Nat.ble` bounds on n) → ∀ h, String.ofList (Char.ofNat n :: l) =
-String.ofByteArray ⟨⟨bytes ++ t⟩⟩ h`, the bytes `String.utf8EncodeChar`'s, as in `strCertStmts`. -/
-def ofListCertStmts (ofl ofn : Expr) : List (List Expr × Expr) :=
-  let natTy : Expr := .const natName []
+/-- **The pinned `String.ofList` certificate statements**, over the term standing for
+`String.ofList` (`ofl`): per certificate, its binders' types (the binder `i` is `fvar i`) and its
+conclusion.  The empty list's: `∀ h, String.ofList [] = String.ofByteArray ⟨⟨[]⟩⟩ h`.  A range's,
+`n` the code point `charCode c`: `∀ c l t h', String.ofList l = String.ofByteArray ⟨⟨t⟩⟩ h' →
+(the range's `Nat.ble` bounds on n) → ∀ h, String.ofList (c :: l) = String.ofByteArray
+⟨⟨bytes ++ t⟩⟩ h`, the bytes `String.utf8EncodeChar`'s, as in `strCertStmts`. -/
+def ofListCertStmts (ofl : Expr) : List (List Expr × Expr) :=
   let strTy : Expr := .const stringName []
-  let n : Expr := .fvar 0 natTy
+  let charTy : Expr := .const charName []
+  let c : Expr := .fvar 0 charTy
+  let n : Expr := charCode c
   let l : Expr := .fvar 1 listCharTy
   let listU8 : Expr := .app (.const listName [.zero]) (.const uint8Name [])
   let t : Expr := .fvar 2 listU8
@@ -609,11 +610,10 @@ def ofListCertStmts (ofl ofn : Expr) : List (List Expr × Expr) :=
   let step : List Expr → List Expr → List Expr × Expr := fun hyps bs =>
     let bt := bs.foldr byteListCons t
     let h : Expr := .fvar (5 + hyps.length) (valid bt)
-    ([natTy, listCharTy, listU8, valid t, heq] ++ hyps ++ [valid bt],
-     eqS (.app ofl (.app (.app (.app (.const listConsName [.zero]) (.const charName []))
-        (.app ofn n)) l)) (ofBA bt h))
+    ([charTy, listCharTy, listU8, valid t, heq] ++ hyps ++ [valid bt],
+     eqS (.app ofl (.app (.app (.app (.const listConsName [.zero]) charTy) c) l)) (ofBA bt h))
   [([valid byteListNil],
-    eqS (.app ofl (.app (.const listNilName [.zero]) (.const charName [])))
+    eqS (.app ofl (.app (.const listNilName [.zero]) charTy))
       (ofBA byteListNil (.fvar 0 (valid byteListNil)))),
    step [leq 127] [u n],
    step [geq 128, leq 2047] [lead 64 32 192, tail],
@@ -621,10 +621,34 @@ def ofListCertStmts (ofl ofn : Expr) : List (List Expr × Expr) :=
    step [geq 57344, leq 65535] [lead 4096 16 224, mid 64, tail],
    step [geq 65536, leq 1114111] [lead 262144 8 240, mid 4096, mid 64, tail]]
 
-/-- The statements at the declaration of `c`, whose value `v` stands for it. -/
+/-- **The pinned `Char.ofNat` certificate statements**, over the term standing for `Char.ofNat`
+(`ofn`): `∀ n, Nat.ble n 55295 = true → charCode (Char.ofNat n) = n` and `∀ n, Nat.ble 57344 n =
+true → Nat.ble n 1114111 = true → charCode (Char.ofNat n) = n`. -/
+def charOfNatCertStmts (ofn : Expr) : List (List Expr × Expr) :=
+  let natTy : Expr := .const natName []
+  let n : Expr := .fvar 0 natTy
+  let lit : Nat → Expr := fun k => .lit (.natVal k)
+  let ble2 : Expr → Expr → Expr := fun a b => .app (.app (.const natBleName []) a) b
+  let eqB : Expr → Expr → Expr := fun a b =>
+    .app (.app (.app (.const eqName [.succ .zero]) (.const boolName [])) a) b
+  let concl : Expr :=
+    .app (.app (.app (.const eqName [.succ .zero]) natTy) (charCode (.app ofn n))) n
+  [([natTy, eqB (ble2 n (lit 55295)) (.const boolTrueName [])], concl),
+   ([natTy, eqB (ble2 (lit 57344) n) (.const boolTrueName []),
+     eqB (ble2 n (lit 1114111)) (.const boolTrueName [])], concl)]
+
+/-- The statements at the definition of `c` (`String.ofList` or `Char.ofNat`), whose value `v`
+stands for it. -/
 def ofListCertStmtsAt (c : Name) (v : Expr) : List (List Expr × Expr) :=
-  ofListCertStmts (if c = stringOfListName then v else .const stringOfListName [])
-    (if c = charOfNatName then v else .const charOfNatName [])
+  if c = stringOfListName then ofListCertStmts v else charOfNatCertStmts v
+
+/-- A variant's proofs of `c`'s certificates. -/
+def ofListProofsOf (ps : NatOpPinSet) (c : Name) : List Expr :=
+  if c = stringOfListName then ps.ofListProofs else ps.charOfNatProofs
+
+/-- A variant's type pins of `c`'s certificates. -/
+def ofListTypePinsOf (ps : NatOpPinSet) (c : Name) : List (Name × Expr) :=
+  if c = stringOfListName then ps.ofListTypePins else ps.charOfNatTypePins
 
 /-- A proof applied to its statement's binders, `fvar i` carrying the binder `i`'s type. -/
 def teleApplied : Expr → Nat → List Expr → Expr
@@ -650,35 +674,40 @@ def checkTeleCerts (ops : CheckerOps m) (env : Env) :
     else pure false
   | _, _ => pure false
 
-/-- A variant's `String.ofList` proofs at the declaration of `c` (value `v`). -/
+/-- A variant's proofs of `c`'s certificates at the definition of `c` (value `v`). -/
 def ofListProofsAt (ps : NatOpPinSet) (c : Name) (v : Expr) : List Expr :=
-  ps.ofListProofs.map (Expr.substConstAll c v)
+  (ofListProofsOf ps c).map (Expr.substConstAll c v)
 
-/-- One variant's attempt at the `String.ofList` certificates: its type pins, the stored
+/-- One variant's attempt at `c`'s certificates: its type pins, for `String.ofList` the stored
 `List.utf8Encode` against its pin (the variant choice of `String`'s certificates), its proofs. -/
 def checkOfListCertsAt (ops : CheckerOps m) (env : Env) (c : Name) (v : Expr)
     (ps : NatOpPinSet) : m Bool := do
-  if ← checkTypePins ops env ps.ofListTypePins then
-    if ← ops.isDefEq env 0 (utf8EncodeStored env) ps.ofListPin then
-      checkTeleCerts ops env (ofListCertStmtsAt c v) (ofListProofsAt ps c v)
-    else pure false
+  if ← checkTypePins ops env (ofListTypePinsOf ps c) then
+    if c = stringOfListName then
+      if ← ops.isDefEq env 0 (utf8EncodeStored env) ps.ofListPin then
+        checkTeleCerts ops env (ofListCertStmtsAt c v) (ofListProofsAt ps c v)
+      else pure false
+    else checkTeleCerts ops env (ofListCertStmtsAt c v) (ofListProofsAt ps c v)
   else pure false
 
-/-- A variant's ground guard for the `String.ofList` certificates. -/
+/-- A variant's ground guard for `c`'s certificates. -/
 def ofListPinGuard (env : Env) (c : Name) (v : Expr) (ps : NatOpPinSet) : Bool :=
   ((ofListCertStmtsAt c v).zip (ofListProofsAt ps c v)).all
       (fun p => teleCertGuard env p.1.1 p.1.2 p.2) &&
-  ps.ofListTypePins.all (fun p => (env.find? p.1).isSome && !(typePinStored env p.1).hasFvar &&
-    p.2.looseBVarsBounded 0 && !p.2.hasFvar && p.2.constsResolve env) &&
-  ps.ofListPin.looseBVarsBounded 0 && !ps.ofListPin.hasFvar &&
-  ps.ofListPin.allLevelParamsDefined [] && ps.ofListPin.constsResolve env
+  (ofListTypePinsOf ps c).all (fun p => (env.find? p.1).isSome &&
+    !(typePinStored env p.1).hasFvar && p.2.looseBVarsBounded 0 && !p.2.hasFvar &&
+    p.2.constsResolve env) &&
+  (if c = stringOfListName then
+    ps.ofListPin.looseBVarsBounded 0 && !ps.ofListPin.hasFvar &&
+      ps.ofListPin.allLevelParamsDefined [] && ps.ofListPin.constsResolve env
+   else true)
 
-/-- **The variant loop of the `String.ofList` certificates**: the first variant whose guards pass
-and whose certificates check; none is a decline. -/
+/-- **The variant loop of `c`'s certificates**: the first variant whose guards pass and whose
+certificates check; none is a decline. -/
 def checkOfListLoop (ops : CheckerOps m) (env : Env) (c : Name) (v : Expr) :
     List NatOpPinSet → List String → m Unit
   | [], tried =>
-    throw (.notImplemented s!"unsupported String.ofList: no pin variant's certificates \
+    throw (.notImplemented s!"unsupported {c}: no pin variant's certificates \
       checked — {String.intercalate "; " tried}")
   | ps :: rest, tried =>
     if ofListPinGuard env c v ps then do
@@ -690,22 +719,45 @@ def checkOfListLoop (ops : CheckerOps m) (env : Env) (c : Name) (v : Expr) :
       checkOfListLoop ops env c v rest
         (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"])
 
-/-- **The `String.ofList` certificates' gate** (task #662), at the definition of `c` (value `v`)
-after which `ofListOn` holds, in the environment before it. -/
-def checkOfListPin (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) (c : Name)
-    (v : Expr) : m Unit := do
-  unless strCertEnvGuard env do
-    throw (.notImplemented "unsupported String.ofList environment (the certificates' constants)")
-  checkOfListLoop ops env c v pins []
+/-- The constants `Char.ofNat`'s certificate statements read beyond the code point's
+projections: the `Nat` literal's support, `Nat.ble`, the pinned `Eq`, `Bool` and `Bool.true`. -/
+def charOfNatEnvGuard (env : Env) : Bool :=
+  natLitSupported env &&
+    [natBleName, eqName, boolName, boolTrueName].all (fun n => (env.find? n).isSome)
 
-/-- **The `String.ofList` gate at a definition** (task #662): where the definition of `c` may turn
-`ofListOn` on and `ofListOn` holds in the environment `env2` after it, the certificates at its
-stored value, in the environment `env` before it. -/
+/-- **What `c`'s certificates need** (`c` `String.ofList` or `Char.ofNat`), in the environment
+`env` before its definition and `env2` after: `Char : Type` and the code point's projections
+(`charTowerOk`); `c` stored at its type, a level-free definition; for `String.ofList`, `String`
+the literal's structure and the UTF-8 certificates' constants (`strCertEnvGuard`), for
+`Char.ofNat` its statements' (`charOfNatEnvGuard`). -/
+def ofListEnvOk (env env2 : Env) (c : Name) : Bool :=
+  charTyOk (env.find? charName) && charTowerOk env &&
+    if c = stringOfListName then
+      stringOfListOk (env2.find? c) && strTableOk env && strCertEnvGuard env
+    else charOfNatOk (env2.find? c) && charOfNatEnvGuard env
+
+/-- `String.ofList`'s bytes are `List.utf8Encode`'s, at an open list `l` (`fvar 0`):
+`(v l).toByteArray` against `List.utf8Encode l`.  The certificates' proofs use this equation
+inside; checked first, a nonstandard value is a decline, not an ill-typed proof. -/
+def ofListBytesEq (v : Expr) : Expr × Expr :=
+  let l : Expr := .fvar 0 listCharTy
+  (.proj stringName 0 (.app v l), .app (.const listUtf8EncodeName []) l)
+
+/-- **The old string-literal rule's gate at a definition** (task #662): at the definition of
+`String.ofList` or `Char.ofNat`, its certificates at its stored value, in the environment `env`
+before it (`env2` after); what they need absent, the value nonstandard, or no variant's
+certificates checking is a decline. -/
 def checkOfListGate (ops : CheckerOps m) (pins : List NatOpPinSet) (env env2 : Env) (c : Name) :
     m Unit :=
-  if ofListGateNames.contains c && ofListOn env2 then
+  if ofListGateNames.contains c then do
+    unless ofListEnvOk env env2 c do
+      throw (.notImplemented s!"unsupported {c} environment (its certificates' constants)")
     match env2.find? c with
-    | some (.defnInfo _ value' _) => checkOfListPin ops pins env c value'
+    | some (.defnInfo _ value' _) =>
+      if c = stringOfListName then
+        unless ← ops.isDefEq env 1 (ofListBytesEq value').1 (ofListBytesEq value').2 do
+          throw (.notImplemented "nonstandard String.ofList (its bytes are not List.utf8Encode's)")
+      checkOfListLoop ops env c value' pins []
     | _ => throw (.internal s!"String.ofList certificate name not stored ({c})")
   else pure ()
 

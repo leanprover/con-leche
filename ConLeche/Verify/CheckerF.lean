@@ -169,6 +169,15 @@ theorem ofListPinGuardF_eq (env : Env) (c : Name) (v : Expr) (ps : NatOpPinSet) 
   simp only [ofListPinGuardF, ofListPinGuard, teleCertGuardF_eq, constsResolveF_eq,
     mkFEnv_find?, typePinStoredF_eq]
 
+theorem charTowerOkF_eq (env : Env) : charTowerOkF (mkFEnv env) = charTowerOk env := by
+  simp only [charTowerOkF, charTowerOk, byteFieldOkF, byteFieldOk,
+    structTypeValuedF, structTypeValued, mkFEnv_find?, mkFEnv_findProj?] <;> rfl
+
+theorem ofListEnvOkF_eq (env env2 : Env) (c : Name) :
+    ofListEnvOkF (mkFEnv env) (mkFEnv env2) c = ofListEnvOk env env2 c := by
+  simp only [ofListEnvOkF, ofListEnvOk, charOfNatEnvGuardF, charOfNatEnvGuard, charTowerOkF_eq,
+    strTableOkF_eq, strCertEnvGuardF_eq, natLitSupportedF_eq, mkFEnv_find?]
+
 /-! ## Monadic mirrors (non-extending: plain program equalities) -/
 
 section Monadic
@@ -296,14 +305,10 @@ theorem checkOfListLoopF_eq (ops : CheckerOps m) (env : Env) (c : Name) (v : Exp
     simp only [checkOfListLoopF, checkOfListLoop, ofListPinGuardF_eq, checkOfListCertsAtF_eq,
       checkOfListLoopF_eq ops env c v rest]
 
-theorem checkOfListPinF_eq (ops : CheckerOps m) (env : Env) (c : Name) (v : Expr) :
-    checkOfListPinF ops pins (mkFEnv env) c v = checkOfListPin ops pins env c v := by
-  simp only [checkOfListPinF, checkOfListPin, strCertEnvGuardF_eq, checkOfListLoopF_eq]
-
 theorem checkOfListGateF_eq (ops : CheckerOps m) (env env2 : Env) (c : Name) :
     checkOfListGateF ops pins (mkFEnv env) (mkFEnv env2) c = checkOfListGate ops pins env env2 c := by
-  simp only [checkOfListGateF, checkOfListGate, ofListOnF_eq, mkFEnv_find?, checkOfListPinF_eq]
-    <;> rfl
+  simp only [checkOfListGateF, checkOfListGate, ofListEnvOkF_eq, mkFEnv_find?, mkFEnv_env,
+    checkOfListLoopF_eq] <;> rfl
 
 end Monadic
 

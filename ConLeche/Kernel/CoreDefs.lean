@@ -422,11 +422,12 @@ def declStoresString : Declaration → Bool
 Official v4.36's `try_string_lit_expansion`, dropped by lean4#16917 and kept here as a bolt-on
 for the proofs older toolchains produce: a string literal against an application of the constant
 `String.ofList` is compared as `String.ofList [Char.ofNat c₁, …]` (`strLitOfList`).  The rule
-reads `ofListOn`: `String` is the literal's structure (`strTableOk`), `String.ofList` is the
-toolchains' own definition (its value is `ofListValuePin`, verbatim), `Char` and `Char.ofNat` are
-at their types.  Why `String.ofList [Char.ofNat c₁, …]` means the literal is checked once, at the
-declaration that turns `ofListOn` on (the six `String.ofList` certificates, `checkOfListPin`,
-`ConLeche/Kernel/Checker.lean`); where `ofListOn` is off the rule does not fire. -/
+reads `ofListOn`: `String` is the literal's structure (`strTableOk`), `Char : Type`, and
+`String.ofList : List Char → String` and `Char.ofNat : Nat → Char` are stored as definitions.
+Why `String.ofList [Char.ofNat c₁, …]` means the literal is checked at the install of each of the
+two, over its own dependencies (`checkOfListGate`, `ConLeche/Kernel/Checker.lean`): the two names
+are reserved to definitions (`natOpName`), and a definition at either is certified or declined,
+so storing it is its certificate. -/
 
 /-- **The literal's old constructor form**: `String.ofList (List.cons.{0} Char (Char.ofNat (lit
 c₁)) (… (List.nil.{0} Char)))` — official v4.36's `string_lit_to_constructor`. -/
@@ -455,25 +456,16 @@ def charOfNatOk : Option ConstantInfo → Bool
     cv.levelParams.isEmpty && cv.type == .forallE (.const natName []) (.const charName [])
   | _ => false
 
-/-- **`String.ofList`'s value in every supported toolchain** (v4.33.0 to lean4#16917):
-`fun data => String.ofByteArray (List.utf8Encode data) (String.ofList._proof_1 data)`. -/
-def ofListValuePin : Expr :=
-  .lam listCharTy
-    (.app (.app (.const stringOfByteArrayName [])
-        (.app (.const listUtf8EncodeName []) (.bvar 0)))
-      (.app (.const stringOfListProofName []) (.bvar 0)))
-
-/-- The stored `String.ofList` is the toolchains' own: a level-free definition
-`String.ofList : List.{0} Char → String` whose value is `ofListValuePin`. -/
+/-- The stored `String.ofList` is a level-free definition `String.ofList : List.{0} Char → String`
+(its value is the certificates' business). -/
 def stringOfListOk : Option ConstantInfo → Bool
-  | some (.defnInfo cv v _) =>
-    cv.levelParams.isEmpty && cv.type == .forallE listCharTy (.const stringName []) &&
-      v == ofListValuePin
+  | some (.defnInfo cv _ _) =>
+    cv.levelParams.isEmpty && cv.type == .forallE listCharTy (.const stringName [])
   | _ => false
 
-/-- **The old string-literal rule's guard**: `String` is the literal's structure, `String.ofList`
-the toolchains' own definition, `Char : Type`, `Char.ofNat : Nat → Char` a definition.  A
-declaration turning it on checks the `String.ofList` certificates (`checkOfListPin`). -/
+/-- **The old string-literal rule's guard**: `String` is the literal's structure,
+`String.ofList : List Char → String` and `Char.ofNat : Nat → Char` definitions, `Char : Type`.
+Each of the two definitions was certified at its install (`checkOfListGate`). -/
 def ofListOn (env : Env) : Bool :=
   strTableOk env && stringOfListOk (env.find? stringOfListName) &&
     charOfNatOk (env.find? charOfNatName) && charTyOk (env.find? charName)
@@ -487,8 +479,8 @@ def strOfListExpand (env : Env) : Expr → Expr → Option Expr
     if c == stringOfListName && ofListOn env then some (strLitOfList s) else none
   | _, _ => none
 
-/-- The names whose definition may turn `ofListOn` on: the declaration of either checks the
-`String.ofList` certificates where `ofListOn` holds after it. -/
+/-- **The names certified for the old string-literal rule**: reserved to definitions (`natOpName`),
+and a definition at either checks its own certificates at its install (`checkOfListGate`). -/
 def ofListGateNames : List Name := [stringOfListName, charOfNatName]
 
 /-! ## Byte array literals (lean4#16917)
@@ -756,7 +748,8 @@ def byteOpNames : List Name := [byteArraySizeName, byteArrayGetAsNatName, uint8O
 definition may take one, and its job holds it to the pin; any other declaration at such a
 name is refused (`checkConstantVal`, `reservedRecName`). -/
 def natOpName (n : Name) : Bool :=
-  natOpNames.contains n || natDivModNames.contains n || byteOpNames.contains n
+  natOpNames.contains n || natDivModNames.contains n || byteOpNames.contains n ||
+    ofListGateNames.contains n
 
 /-- The byte array operations are no structural `Nat` operations. -/
 theorem natOp_false_of_byteOp {c : Name} (h : byteOpNames.contains c = true) :
@@ -802,6 +795,7 @@ recursor carries one, and no other declaration may. -/
 def reservedRecName (n : Name) : Bool :=
   litGuardNames.contains n ||
     natOpNames.contains n || natDivModNames.contains n || byteOpNames.contains n ||
+    ofListGateNames.contains n ||
     n == boolName || n == boolTrueName || n == boolFalseName
 
 /-- The operations (transitively) involved in `c`'s recurrences. -/
@@ -1119,6 +1113,20 @@ def byteTowerOk (env : Env) : Bool :=
   byteFieldOk env uint8Name 0 (appOfConst bitVecName) &&
   byteFieldOk env bitVecName 1 (appOfConst finName) &&
   byteFieldOk env finName 1 (· == .const natName [])
+
+/-- **The projections a character's code point is read through** (task #662,
+`c.val.toBitVec.toFin.val`): field 0 of `Char` is a `UInt32`, field 0 of `UInt32` a `BitVec`,
+then `byteTowerOk`'s two steps; all four type-valued structures.  Read by the certificates of
+`String.ofList` and `Char.ofNat`, in the environment before each. -/
+def charTowerOk (env : Env) : Bool :=
+  byteFieldOk env charName 0 (· == .const uint32Name []) &&
+  byteFieldOk env uint32Name 0 (appOfConst bitVecName) &&
+  byteFieldOk env bitVecName 1 (appOfConst finName) &&
+  byteFieldOk env finName 1 (· == .const natName [])
+
+/-- A character's code point, `c.val.toBitVec.toFin.val`, as four projections (task #662). -/
+def charCode (c : Expr) : Expr :=
+  .proj finName 0 (.proj bitVecName 0 (.proj uint32Name 0 (.proj charName 0 c)))
 
 /-- The projections an operation's recurrences read: all but `ByteArray.size`'s. -/
 def byteOpTowerOk (env : Env) (c : Name) : Bool :=

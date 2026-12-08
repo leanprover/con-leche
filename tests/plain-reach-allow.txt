@@ -77,7 +77,6 @@ ConLeche.falseRecA
 ConLeche.charName
 ConLeche.charOfNatName
 ConLeche.stringOfListName
-ConLeche.stringOfListProofName
 ConLeche.byteArrayIsValidUTF8Name
 ConLeche.stringOfByteArrayName
 ConLeche.andName
@@ -108,6 +107,7 @@ ConLeche.uint8Name
 ConLeche.uint8OfNatName
 ConLeche.bitVecName
 ConLeche.finName
+ConLeche.uint32Name
 
 # ConLeche.Kernel.Basis.Nat — the Nat pins (constants)
 ConLeche.natA
@@ -151,6 +151,10 @@ ConLeche.listBeqBy
 
 # ConLeche.Kernel.Checker — Nat-op equation tables and their certification loop (runs the cached knot)
 ConLeche.ofListCertStmts
+ConLeche.charOfNatCertStmts
+ConLeche.ofListBytesEq
+ConLeche.ofListProofsOf
+ConLeche.ofListTypePinsOf
 ConLeche.ofListCertStmtsAt
 ConLeche.teleApplied
 ConLeche.listUtf8EncodeName
@@ -186,10 +190,10 @@ ConLeche.whnfLoopFuel
 
 # ConLeche.Kernel.CoreDefs — O(1)/O(spine) readers, Nat-op and byte-op tables and guards over environment lookups
 ConLeche.charOfNatOk
+ConLeche.charCode
 ConLeche.charTyOk
 ConLeche.listCharTy
 ConLeche.ofListGateNames
-ConLeche.ofListValuePin
 ConLeche.stringOfListOk
 ConLeche.declStoresString
 ConLeche.isValidUTF8TyOk
@@ -274,6 +278,9 @@ ConLeche.byteOpGuardF
 ConLeche.byteOpStoredOkF
 ConLeche.byteOpTowerOkF
 ConLeche.byteFieldOkF
+ConLeche.charTowerOkF
+ConLeche.charOfNatEnvGuardF
+ConLeche.ofListEnvOkF
 ConLeche.structTypeValuedF
 ConLeche.checkByteOpF
 ConLeche.divModEnvGuardF
@@ -360,6 +367,7 @@ ConLeche.Expr.stripPis
 
 # ConLeche.Kernel.FEnv — the index: hash-map lookups and pushes, and its literal flags (set where the index is built, kept by pushes); a byte array literal's guard is its lookups, read at the literal (rare)
 ConLeche.ofListOnF
+ConLeche.strOfListExpandF
 ConLeche.strGateOkF
 ConLeche.strTableOkF
 ConLeche.byteTableOkF
@@ -501,6 +509,7 @@ ConLeche.reduceNatDeclPin
 # ConLeche.Kernel.Install — a pinned constant's fast-path names (fixed name lists, the pin names' membership tests), read once per context constant by the worker's reach and once per constant of a justification's cone
 ConLeche.strFootprint
 ConLeche.pinFootprint
+ConLeche.ofListFootprint
 
 # ConLeche.Modular — a record's statement (one match on the record's kind, the constant's value dropped, nothing walked), once per hole by the compared run (`Driver.cmpRecord`, `chalRecord`)
 
@@ -514,6 +523,7 @@ ConLeche.Frontend.joinN
 # Plain walks reached from a cached walk or caller, each with its reason.
 ConLeche.Expr.substConst0  # the Nat-op statements' substitution: binder-free application spines of a dozen nodes
 ConLeche.Expr.getAppArgs  # an O(spine) reader: propIrrelI through PropRead.unwrapIdDefs (head spines of identity definitions) and the inductive check's spine reads
+ConLeche.strLitOfList  # the old string-literal rule's expansion (task #662): builds the literal's `String.ofList [Char.ofNat c, …]`, one node group per character, once per expansion; a construction, no walk
 
 # The inductive check's shared helpers (Kernel/Inductives/*, Kernel/Install): the cached
 # twins (task #498, Cached/Ind*.lean) call them as they are — the block's shape and counts,

@@ -69,6 +69,10 @@ structure NatOpPinSet where
   /-- The `String.ofList` certificates of the old string-literal rule (task #662), checked at
   `String.ofList`'s install. -/
   ofListProofs : List Expr
+  /-- The `Char.ofNat` certificates of the old string-literal rule (task #662), checked at
+  `Char.ofNat`'s install.  `Char.ofNat` has no pin slot: its variants are told apart by their
+  type pins. -/
+  charOfNatProofs : List Expr
   divTypePins : List (Name × Expr)
   modTypePins : List (Name × Expr)
   gcdTypePins : List (Name × Expr)
@@ -80,5 +84,7 @@ structure NatOpPinSet where
   stringTypePins : List (Name × Expr)
   /-- The type pins of the `String.ofList` certificates (task #662). -/
   ofListTypePins : List (Name × Expr)
+  /-- The type pins of the `Char.ofNat` certificates (task #662). -/
+  charOfNatTypePins : List (Name × Expr)
 
 end ConLeche

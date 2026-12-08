@@ -171,25 +171,35 @@ theorem teleApplied_wscopedB {d : Nat} :
     simp only [Expr.wscopedB, he, ht.1, Bool.and_true, Bool.true_and, decide_eq_true_eq]
     omega
 
-/-- The `String.ofList` certificates' statements are scoped (task #662), over closed terms for
-`String.ofList` and `Char.ofNat`. -/
-theorem ofListCertStmts_wscopedB {ofl ofn : Expr} (hl : ofl.hasFvar = false)
-    (hn : ofn.hasFvar = false) :
-    ∀ st ∈ ofListCertStmts ofl ofn, teleScopedB 0 st.1 = true ∧ st.2.wscopedB st.1.length = true := by
+/-- The `String.ofList` certificates' statements are scoped (task #662), over a closed term for
+`String.ofList`. -/
+theorem ofListCertStmts_wscopedB {ofl : Expr} (hl : ofl.hasFvar = false) :
+    ∀ st ∈ ofListCertStmts ofl, teleScopedB 0 st.1 = true ∧ st.2.wscopedB st.1.length = true := by
   have hl' : ∀ d, ofl.wscopedB d = true := fun _ => wscopedB_of_not_hasFvar hl
-  have hn' : ∀ d, ofn.wscopedB d = true := fun _ => wscopedB_of_not_hasFvar hn
   intro st hst
   simp only [ofListCertStmts, List.mem_cons, List.not_mem_nil, or_false] at hst
   rcases hst with rfl | rfl | rfl | rfl | rfl | rfl <;>
-    simp [teleScopedB, Expr.wscopedB, byteArrayOfList, byteListCons, byteListNil, listCharTy, hl',
-      hn']
+    simp [teleScopedB, Expr.wscopedB, byteArrayOfList, byteListCons, byteListNil, listCharTy,
+      charCode, hl']
 
-/-- The statements at the declaration of `c`, whose closed value `v` stands for it. -/
+/-- The `Char.ofNat` certificates' statements are scoped (task #662), over a closed term for
+`Char.ofNat`. -/
+theorem charOfNatCertStmts_wscopedB {ofn : Expr} (hn : ofn.hasFvar = false) :
+    ∀ st ∈ charOfNatCertStmts ofn, teleScopedB 0 st.1 = true ∧
+      st.2.wscopedB st.1.length = true := by
+  have hn' : ∀ d, ofn.wscopedB d = true := fun _ => wscopedB_of_not_hasFvar hn
+  intro st hst
+  simp only [charOfNatCertStmts, List.mem_cons, List.not_mem_nil, or_false] at hst
+  rcases hst with rfl | rfl <;> simp [teleScopedB, Expr.wscopedB, charCode, hn']
+
+/-- The statements at the definition of `c`, whose closed value `v` stands for it. -/
 theorem ofListCertStmtsAt_wscopedB {c : Name} {v : Expr} (hv : v.hasFvar = false) :
     ∀ st ∈ ofListCertStmtsAt c v, teleScopedB 0 st.1 = true ∧
       st.2.wscopedB st.1.length = true := by
   unfold ofListCertStmtsAt
-  refine ofListCertStmts_wscopedB ?_ ?_ <;> split <;> first | exact hv | rfl
+  split
+  · exact ofListCertStmts_wscopedB hv
+  · exact charOfNatCertStmts_wscopedB hv
 
 /-! ## A checked constant's type slot -/
 

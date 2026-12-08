@@ -76,8 +76,9 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     -- visibly, never silently (task #273).
     if natDivModNames.contains cv.name then
       checkDivModPin ops pins env env2 cv.name
-    -- The `String.ofList` certificates of the old string-literal rule
-    -- (task #662), at the definition after which `ofListOn` holds.
+    -- The certificates of the old string-literal rule (task #662), at the
+    -- definition of `String.ofList` or `Char.ofNat`, each over its own
+    -- dependencies.
     checkOfListGate ops pins env env2 cv.name
     pure env2
   | .thmDecl cv value => do
