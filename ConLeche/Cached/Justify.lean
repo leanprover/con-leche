@@ -68,8 +68,8 @@ def sideRecords : Option Env → Array Declaration → Array Declaration
 
 /-- **The statement a record offers to a solution**: an axiom's, other than a built-in one (a
 record whose value uses a hole is an axiom by then, `sideRecord`), and not at a name whose
-constant the checker computes with (a certified `Nat` operation, a compiler-trust operation):
-those are installed only by their own checks. -/
+constant the checker computes with (a certified `Nat` operation, a compiler-trust operation,
+`String`): those are installed only by their own checks. -/
 def justifiable : Declaration → Option ConstantVal
   | .axiomDecl cv =>
     if builtinAxiomName cv.name || natOpName cv.name || reduceOpNames.contains cv.name ||

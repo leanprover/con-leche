@@ -12,7 +12,7 @@ it declines instead; @sec:left-out). It comes with a proof, written in
 Lean itself, of what an acceptance means: every stream the
 checker accepts
 #src("ConLeche/Model/PureChecker.lean", 32, 35)[has a model in set theory].
-#src("ConLeche/IsModel.lean", 239, 240)[Each constant is assigned a set], each type denotes a set, and every
+#src("ConLeche/IsModel.lean", 237, 238)[Each constant is assigned a set], each type denotes a set, and every
 constant of the stream holds in the model on its own: it is a member
 of the set its type denotes, a definition denotes what its value
 denotes, and a recursor computes by its rules, read off its own type.
@@ -57,8 +57,8 @@ equality. Our proof needs none of it.
 Nor does it have a typing judgement. In its place is a description of
 what the checker _does_: three inductively defined relations, one for
 #src("ConLeche/Rules/Rel.lean", 108)[reduction], one for the verdicts
-of the #src("ConLeche/Rules/Rel.lean", 369)[definitional-equality test]
-and one for #src("ConLeche/Rules/Rel.lean", 640)[type inference] (six
+of the #src("ConLeche/Rules/Rel.lean", 368)[definitional-equality test]
+and one for #src("ConLeche/Rules/Rel.lean", 639)[type inference] (six
 in the real proof, where premises about lists get relations of their
 own; @sec:left-out). Their rules are exactly the moves the checker
 makes, and each rule's premises are what the checker verified at that

@@ -51,8 +51,8 @@ of constants
 #src("whitepaper/Fragment/Rules.lean", 749, 753)[has its declared type] at the
 levels it is used at, and two constants of the same name
 #src("whitepaper/Fragment/Rules.lean", 563, 566)[are compared] through the level oracle
-(in con-leche: #src("ConLeche/Rules/Rel.lean", 650, 656)[inference]
-and #src("ConLeche/Rules/Rel.lean", 392, 397)[equality]).
+(in con-leche: #src("ConLeche/Rules/Rel.lean", 649, 655)[inference]
+and #src("ConLeche/Rules/Rel.lean", 391, 396)[equality]).
 
 #rules(
   rule(name: "const",
@@ -159,7 +159,7 @@ environment gives one (@thm:accepted-model).
 
 #real[
   The real proof's model carries the same two laws among others
-  (#src("ConLeche/Model/Env/EnvModel.lean", 70, 89)[the environment model]).
+  (#src("ConLeche/Model/Env/EnvModel.lean", 72, 91)[the environment model]).
 ]
 
 The empty environment #src("whitepaper/Fragment/EnvModel.lean", 366, 375)[has a model]:
@@ -179,7 +179,7 @@ gains three cases, one per rule.
   $|arrow(ell)| = |arrow(p)|$ levels: \
   Law 2 says the instantiated
   value is well-denoted and denotes $M(c, phi(arrow(ell)))$, which is
-  #src("ConLeche/Model/Rules/RedSound.lean", 169, 170)[what the constant denotes].
+  #src("ConLeche/Model/Rules/RedSound.lean", 168, 169)[what the constant denotes].
   The redex's semantic invariant is not used.
   @thm:install-def shows the law holds when a definition is added.
 
@@ -202,7 +202,7 @@ gains three cases, one per rule.
   parameters $arrow(p)$, type $T$ and value $v$ pass the four checks
   above. Then the environment
   #src("whitepaper/Fragment/InstallDef.lean", 351, 356)[extended with $c$ has a model]
-  $M'$ (#src("ConLeche/Model/Fold.lean", 447, 451)[as in con-leche])
+  $M'$ (#src("ConLeche/Model/Fold.lean", 450, 454)[as in con-leche])
   that agrees with $M$ on every constant of $E$ and gives $c$ its
   value's set: for every list $arrow(n)$ of natural numbers of the
   length of $arrow(p)$, every valuation $phi$ and every variable
