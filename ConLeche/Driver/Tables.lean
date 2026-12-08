@@ -79,7 +79,7 @@ def ModTables.reads {μ : Type → Type} [CheckerIO μ] (sp : Roots) (T : ModTab
     | some t =>
       match t.imports with
       | some is => pure (.ok is)
-      | none => readImportsAt t.loc m
+      | none => readImportsAt sp.oleanVersion t.loc m
     | none => moduleImports sp m
   files m level := match T.find m with
     | some t =>
@@ -103,7 +103,7 @@ def tabImports {μ : Type → Type} [CheckerIO μ] (n : Name) :
   match ← findModule R n with
   | .error e => pure (.error e, (R, T))
   | .ok loc =>
-    match ← readImportsAt loc n with
+    match ← readImportsAt R.oleanVersion loc n with
     | .error e => pure (.error e, (R, T))
     | .ok is =>
       pure (.ok is, (R, T.push { name := n, loc, imports := some is, priv := none, expo := none }))

@@ -828,7 +828,10 @@ theorem levelsGo_trims {a L : Roots} (ha : a.Trims L) {fs : FS} {gPriv : Bool} :
           obtain ⟨r₁, hs₁, hr₁, h⟩ := h
           rcases r₁ with e | is₁
           · simp at h
-          exact ⟨_, hs₁, atModule_trims (k := fun loc => readImportsAt loc i.module) ha hr₁,
+          unfold moduleImports at hr₁ ⊢
+          rw [ha.ov] at hr₁
+          exact ⟨_, hs₁, atModule_trims (k := fun loc => readImportsAt L.oleanVersion loc i.module)
+            ha hr₁,
             levelsGo_trims ha fuel _ _ h⟩
 
 /-- **The header fixpoint through a trimmed lookup, accepted, is the full lookup's.** -/

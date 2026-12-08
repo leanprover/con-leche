@@ -259,29 +259,31 @@ def hdrChunk : USize := 4096
 
 /-- The header read's step: the bytes so far, a read added; done (the
 fold's stop) once the walk to the imports array is inside them. -/
-def hdrStep (path : String) (acc c : ByteArray) :
+def hdrStep (ov : Option String) (path : String) (acc c : ByteArray) :
     Except (Except CheckError (Except (Option String) (Array ImportRec))) ByteArray :=
   let acc := acc ++ c
   match hdrWalk acc (dataStart acc) with
   | .short => .ok acc
-  | _ => .error ((headerOk path acc).map fun _ => importsOr acc)
+  | _ => .error ((headerOk ov path acc).map fun _ => importsOr acc)
 
 /-- The header read at the end of the file: the walk over all of it. -/
-def hdrFin (path : String) (acc : ByteArray) :
+def hdrFin (ov : Option String) (path : String) (acc : ByteArray) :
     Except CheckError (Except (Option String) (Array ImportRec)) :=
-  (headerOk path acc).map fun _ => importsOr acc
+  (headerOk ov path acc).map fun _ => importsOr acc
 
 /-- **A module's imports, read off the start of its exported `.olean`**
 at its location (task #425): the file read forward in `hdrChunk` reads
 until the walk to the imports array is inside what was read
 (`foldChunks`, which stops reading there), the header validated and the
 imports decoded from that prefix (`importsPre`).  A file that cannot be read is
-`oleanFailed`'s error; an import whose module name is not a `safeModName` is invalid input. -/
-def readImportsAt {μ : Type → Type} [CheckerIO μ] (loc : Located) (m : Name) :
+`oleanFailed`'s error; an import whose module name is not a `safeModName` is invalid input.
+`ov`: the Lean version the files are read as (`Roots.oleanVersion`), checked against the
+header (`headerOk`). -/
+def readImportsAt {μ : Type → Type} [CheckerIO μ] (ov : Option String) (loc : Located) (m : Name) :
     μ (Except CheckError (Array ImportRec)) := do
   let p := modFile loc.dir m "olean"
   match ← tryCatchThe IO.Error (Except.ok <$> foldChunks p hdrChunk ByteArray.empty
-      (hdrStep p.toString) (hdrFin p.toString)) (fun e => Except.error <$> oleanFailed loc m e) with
+      (hdrStep ov p.toString) (hdrFin ov p.toString)) (fun e => Except.error <$> oleanFailed loc m e) with
   | .ok (.ok (.ok imps)) => pure (.ok imps)
   | .ok (.ok (.error (some why))) => pure (.error (.invalid s!"{why} (imported by {m})"))
   | .ok (.ok (.error none)) => pure (.error (undecodable m))
@@ -294,7 +296,7 @@ def moduleImports {μ : Type → Type} [CheckerIO μ] (sp : Roots) (m : Name) :
     μ (Except CheckError (Array ImportRec)) := do
   match ← findModule sp m with
   | .error e => pure (.error e)
-  | .ok loc => readImportsAt loc m
+  | .ok loc => readImportsAt sp.oleanVersion loc m
 
 /-- **An `M.olean` that is not a module of the module system, with a part beside it.**  Where
 `M.olean` does not read on its own (`moduleSkel` in its own region), it is a malformed exported

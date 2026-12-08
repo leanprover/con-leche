@@ -69,7 +69,7 @@ def runReq {μ : Type → Type} [CheckerIO μ] (ov : Option String) : Req → μ
   | .graph tp sp roots jobs cmp =>
     match cmp, roots with
     | some s, [c] => checkGraphCmpG ⟨c, s, tp, sp, none, ov⟩ jobs
-    | _, _ => Graph.checkGraphG sp roots jobs
+    | _, _ => Graph.checkGraphG { path := sp, oleanVersion := ov } roots jobs
   | .modular _ sp root none mode maxNatSize pace jobs =>
     checkModularG { path := sp, oleanVersion := ov } root none (pure none) mode maxNatSize pace
       jobs

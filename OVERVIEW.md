@@ -106,7 +106,7 @@ not need `lean4export`. [§2](#the-olean-reader) describes the reader.
   and the headers normally say it. A file whose format version is not
   the one `VERSION` writes is an error (exit 3): format 2 before 4.37.0
   and before nightly-2026-11-18, format 4 otherwise. It also goes with
-  `--check-graph`, which does not use it.
+  `--check-graph`.
 
 The checker finds a module as Lean does. It looks for the module's root
 (the first component of its name) as a directory `Root/` or a file

@@ -519,9 +519,30 @@ for v in 4.36.0 4.37.0-nightly-2026-11-17; do
   case_ "…and modular" 3 --olean --modular --olean-version=$v --search-path=$LV Tiny
 done
 rm -rf "$LV"
-# the graph reads the headers' imports alone, and no format is checked there (today's verdict)
-case_ "--olean-version with --check-graph" 0 --check-graph --olean-version=4.38.0 \
+# every read of a file checks its header against the version (task #660): the graph's
+# header reads, a comparison's, and each part of a module
+case_grep "--olean-version with --check-graph: a mismatch" 3 "format version 2, but --olean-version=4.38.0" \
+  --check-graph --olean-version=4.38.0 --search-path=$LIB TinyUse
+case_ "--olean-version with --check-graph: read" 0 --check-graph --olean-version=4.36.0 \
   --search-path=$LIB TinyUse
+case_grep "--olean-version with --compare: a mismatch" 3 "format version 2, but --olean-version=4.38.0" \
+  --olean --compare --olean-version=4.38.0 --search-path=$MSP -- CmpChal CmpSol
+case_ "--olean-version with --compare: read" 0 \
+  --olean --compare --olean-version=4.36.0 --search-path=$MSP -- CmpChal CmpSol
+case_grep "--olean-version with --schedule: a mismatch" 3 "format version 2, but --olean-version=4.38.0" \
+  --olean --schedule-commands --olean-version=4.38.0 --search-path=$LIB TinyUse
+for part in olean.server olean.private; do
+  # Tiny's other files in format 2, this one in format 4
+  rm -rf "$LV" "$LV.1"; cp -r "$LIB" "$LV"; mkdir -p "$LV.1"; cp "$LIB/Tiny.$part" "$LV.1/"
+  python3 -I tests/olean/reframe4.py "$LV.1" "$LV.2" && cp "$LV.2/Tiny.$part" "$LV/"
+  rm -rf "$LV.1" "$LV.2"
+  for mode in "" --modular; do
+    case_grep "--olean-version: a mismatch in Tiny.$part alone ${mode:-(default)}" 3 \
+      "Tiny.$part: .olean format version 4, but --olean-version=4.36.0" \
+      --olean $mode --olean-version=4.36.0 --search-path=$LV Tiny
+  done
+done
+rm -rf "$LV"
 case_ "--olean-version: not a version" 3 --olean --olean-version=latest --search-path=$LIB Tiny
 case_ "--olean-version: no suffix after -" 3 --olean --olean-version=4.37.0- --search-path=$LIB Tiny
 case_ "--olean-version without --olean" 3 --olean-version=4.37.0 tests/e2e/acc_major_reduce.ndjson
