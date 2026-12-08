@@ -129,6 +129,31 @@ theorem divModCertApplied_wscopedB {proofS : Expr} {hyps : List Expr}
     simp [Expr.wscopedB, hpw, h1w, h2w3]
   | _ :: _ :: _ :: _, hh => simp [Expr.wscopedB, hpw]
 
+/-- The UTF-8 certificates' statements are well-scoped at the frame (task #657). -/
+theorem strCertStmts_wscopedB :
+    ∀ st ∈ strCertStmts, (∀ hyp ∈ st.2.1, hyp.wscopedB 2 = true) ∧ st.2.2.wscopedB 4 = true := by
+  decide +kernel
+
+/-- A UTF-8 certificate's applied proof is well-scoped at the frame. -/
+theorem strCertApplied_wscopedB {proof : Expr} {vars : Nat} {hyps : List Expr}
+    (hp : proof.hasFvar = false) (hh : ∀ hyp ∈ hyps, hyp.wscopedB 2 = true) :
+    (strCertApplied proof vars hyps).wscopedB 4 = true := by
+  have hpw : proof.wscopedB 4 = true := wscopedB_of_not_hasFvar hp
+  unfold strCertApplied
+  split
+  · exact hpw
+  match hyps, hh with
+  | [], hh => simp [Expr.wscopedB, hpw]
+  | [h1], hh =>
+    have h1w := hh h1 (by simp)
+    simp [Expr.wscopedB, hpw, h1w]
+  | [h1, h2], hh =>
+    have h1w := hh h1 (by simp)
+    have h2w3 : h2.wscopedB 3 = true :=
+      (WScoped.mono (by omega) (WScoped.of_wscopedB (hh h2 (by simp)))).to_wscopedB
+    simp [Expr.wscopedB, hpw, h1w, h2w3]
+  | _ :: _ :: _ :: _, hh => simp [Expr.wscopedB, hpw]
+
 /-! ## A checked constant's type slot -/
 
 /-- Close a goal whose hypothesis is a pure run that begins with a

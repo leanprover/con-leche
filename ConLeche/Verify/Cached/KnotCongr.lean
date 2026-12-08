@@ -684,8 +684,7 @@ theorem defeqStuckI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     defeqStuckI mode fe₁ eager lv = defeqStuckI mode fe₂ eager lv := by
   funext depth a b; rw [defeqStuckI.eq_def, defeqStuckI.eq_def]
-  simp only [stuckIrrelI_congr hfe htb h, FEnv.strLit_congr hfe,
-    defEqListI_congr hfe h, etaCertI_congr hfe h, h]
+  simp only [stuckIrrelI_congr hfe htb h, defEqListI_congr hfe h, etaCertI_congr hfe h, h]
 
 /-- `defeqLazyI` reads `fe` only through `find?` and `findTable?`. -/
 theorem defeqLazyI_congr (hfe : fe₁.find? = fe₂.find?)

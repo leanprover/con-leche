@@ -472,7 +472,10 @@ def strCertApplied (proof : Expr) (vars : Nat) (hyps : List Expr) : Expr :=
   let base : Expr :=
     .app (.app proof (.fvar 0 (.const natName [])))
       (.fvar 1 (.app (.const listName [.zero]) (.const uint8Name [])))
-  (hyps.zipIdx 2).foldl (fun acc (h, i) => .app acc (.fvar i h)) base
+  match hyps with
+  | [h1] => .app base (.fvar 2 h1)
+  | [h1, h2] => .app (.app base (.fvar 2 h1)) (.fvar 3 h2)
+  | _ => base
 
 /-- The syntactic guards of one UTF-8 certificate: the proof is closed, level-monomorphic and
 resolving, and the statement's components resolve. -/

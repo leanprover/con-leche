@@ -603,7 +603,9 @@ theorem checkDeclC_push (mode : CheckMode) {env : Env} {fe : FEnv}
     (h : PushChain env fe) (pd : Declaration) :
     Yields (checkDeclC mode pins fe pd) (fun fe' => PushChain env fe') := by
   unfold checkDeclC
+  ybind
   refine Yields.bind' (checkDeclKindC_push mode h pd) fun fe₂ h₂ => ?_
+  ybind
   yields
   all_goals exact Yields.pure h₂
 

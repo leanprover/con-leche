@@ -138,6 +138,26 @@ theorem divModCertsGuardF_eq (ps : NatOpPinSet) (env : Env) (c : Name)
       = divModCertsGuard ps env c annVal := by
   simp only [divModCertsGuardF, divModCertsGuard, divModCertGuardF_eq] <;> rfl
 
+theorem strCertGuardF_eq (env : Env) (hyps : List Expr) (concl proof : Expr) :
+    strCertGuardF (mkFEnv env) hyps concl proof = strCertGuard env hyps concl proof := by
+  simp only [strCertGuardF, strCertGuard, constsResolveF_eq]
+
+theorem strCertEnvGuardF_eq (env : Env) :
+    strCertEnvGuardF (mkFEnv env) = strCertEnvGuard env := by
+  simp only [strCertEnvGuardF, strCertEnvGuard, byteLitSupportedF, byteLitSupported,
+    natLitSupportedF, natLitSupported, mkFEnv_find?] <;> rfl
+
+theorem utf8EncodeStoredF_eq (env : Env) : utf8EncodeStoredF (mkFEnv env) = utf8EncodeStored env := by
+  simp only [utf8EncodeStoredF, utf8EncodeStored, mkFEnv_find?] <;> rfl
+
+theorem strPinGuardF_eq (env : Env) (ps : NatOpPinSet) :
+    strPinGuardF (mkFEnv env) ps = strPinGuard env ps := by
+  simp only [strPinGuardF, strPinGuard, strCertGuardF_eq, constsResolveF_eq, mkFEnv_find?,
+    typePinStoredF_eq]
+
+theorem strTableOkF_eq (env : Env) : strTableOkF (mkFEnv env) = strTableOk env := by
+  simp only [strTableOkF, strTableOk, mkFEnv_findProj?] <;> rfl
+
 /-! ## Monadic mirrors (non-extending: plain program equalities) -/
 
 section Monadic
@@ -209,6 +229,35 @@ theorem checkReducePinF_eq (ops : CheckerOps m) (env env2 : Env)
       = checkReducePin ops env env2 c value := by
   simp only [checkReducePinF, checkReducePin, mkFEnv_env,
     reduceStoredOkF_eq, reduceElemOkF_eq, reducePinGuardF_eq] <;> rfl
+
+omit [MonadExceptOf CheckError m] in
+theorem checkStrCertsF_eq (ops : CheckerOps m) (env : Env) :
+    ∀ (stmts : List (Nat × List Expr × Expr)) (proofs : List Expr),
+      checkStrCertsF ops (mkFEnv env) stmts proofs = checkStrCerts ops env stmts proofs
+  | [], [] => rfl
+  | [], _ :: _ => rfl
+  | _ :: _, [] => rfl
+  | (vars, hyps, concl) :: srest, proof :: prest => by
+    simp only [checkStrCertsF, checkStrCerts, strCertGuardF_eq, mkFEnv_env,
+      checkStrCertsF_eq ops env srest prest]
+
+omit [MonadExceptOf CheckError m] in
+theorem checkStrCertsAtF_eq (ops : CheckerOps m) (env : Env) (ps : NatOpPinSet) :
+    checkStrCertsAtF ops (mkFEnv env) ps = checkStrCertsAt ops env ps := by
+  simp only [checkStrCertsAtF, checkStrCertsAt, mkFEnv_env, checkStrCertsF_eq, checkTypePinsF_eq,
+    utf8EncodeStoredF_eq]
+
+theorem checkStrCertLoopF_eq (ops : CheckerOps m) (env : Env) :
+    ∀ (pss : List NatOpPinSet) (tried : List String),
+      checkStrCertLoopF ops (mkFEnv env) pss tried = checkStrCertLoop ops env pss tried
+  | [], _ => rfl
+  | ps :: rest, tried => by
+    simp only [checkStrCertLoopF, checkStrCertLoop, strPinGuardF_eq, checkStrCertsAtF_eq,
+      checkStrCertLoopF_eq ops env rest]
+
+theorem checkStrCertPinF_eq (ops : CheckerOps m) (env : Env) :
+    checkStrCertPinF ops pins (mkFEnv env) = checkStrCertPin ops pins env := by
+  simp only [checkStrCertPinF, checkStrCertPin, strCertEnvGuardF_eq, checkStrCertLoopF_eq]
 
 end Monadic
 

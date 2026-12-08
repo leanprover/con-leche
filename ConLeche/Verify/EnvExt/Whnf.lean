@@ -820,8 +820,8 @@ theorem inferBody_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
   | .lit (.strVal v), he =>
     simp only [inferBody]
     rw [strLit_of_res hx he]
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true] at he
-    exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1.1.1.1.1.2)) fun _ => Rel.err _
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (strLitStored_iff.mp he).2.1)) fun _ => Rel.err _
   | .lit (.byteArrayVal v), he =>
     simp only [inferBody]
     rw [byteLit_of_res hx he]
@@ -901,8 +901,8 @@ theorem inferBodyIO_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
   | .lit (.strVal v), he =>
     simp only [inferBodyIO]
     rw [strLit_of_res hx he]
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true] at he
-    exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1.1.1.1.1.2)) fun _ => Rel.err _
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (strLitStored_iff.mp he).2.1)) fun _ => Rel.err _
   | .lit (.byteArrayVal v), he =>
     simp only [inferBodyIO]
     rw [byteLit_of_res hx he]

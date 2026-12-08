@@ -45,7 +45,7 @@ theorem checkDecl_inv {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env e
       | true => rfl
       | false =>
         simp [strGateAfter, hs, ht, throw, throwThe, MonadExceptOf.throw] at ha
-  · simp [hb, throw, throwThe, MonadExceptOf.throw, Except.pure, pure] at h
+  · simp [hb, throw, throwThe, MonadExceptOf.throw] at h
 
 /-- **A declaration's check from its parts**: its own checks, then the reserved names'. -/
 theorem checkDecl_of_kind {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env env₂ : Env}

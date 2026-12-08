@@ -104,4 +104,44 @@ theorem checkReducePinC_eq (fe fe2 : FEnv) (c : Name) (value : Expr) :
   simp only [checkReducePinC, checkReducePinF, reducePinGuardC_eq]
   rfl
 
+/-! ## The UTF-8 certificates of `String` (task #657) -/
+
+theorem strCertGuardC_eq (fe : FEnv) (hyps : List Expr) (concl proof : Expr) :
+    strCertGuardC fe hyps concl proof = strCertGuardF fe hyps concl proof := by
+  simp only [strCertGuardC, strCertGuardF, Expr.allLevelParamsDefinedC_spec,
+    constsResolveFC_spec]
+
+theorem strPinGuardC_eq (fe : FEnv) (ps : NatOpPinSet) :
+    strPinGuardC fe ps = strPinGuardF fe ps := by
+  simp only [strPinGuardC, strPinGuardF, strCertGuardC_eq, Expr.allLevelParamsDefinedC_spec,
+    constsResolveFC_spec]
+
+theorem checkStrCertsC_eq (fe : FEnv) :
+    ∀ (stmts : List (Nat × List Expr × Expr)) (proofs : List Expr),
+      checkStrCertsC mode fe stmts proofs = checkStrCertsF (sharedOpsC mode fe) fe stmts proofs
+  | [], [] => rfl
+  | [], _ :: _ => rfl
+  | _ :: _, [] => rfl
+  | (vars, hyps, concl) :: srest, proof :: prest => by
+    simp only [checkStrCertsC, checkStrCertsF, strCertGuardC_eq, checkStrCertsC_eq fe srest prest]
+    rfl
+
+theorem checkStrCertsAtC_eq (fe : FEnv) (ps : NatOpPinSet) :
+    checkStrCertsAtC mode fe ps = checkStrCertsAtF (sharedOpsC mode fe) fe ps := by
+  simp only [checkStrCertsAtC, checkStrCertsAtF, checkStrCertsC_eq, checkTypePinsC_eq]
+  rfl
+
+theorem checkStrCertLoopC_eq (fe : FEnv) :
+    ∀ (pins : List NatOpPinSet) (tried : List String),
+      checkStrCertLoopC mode fe pins tried = checkStrCertLoopF (sharedOpsC mode fe) fe pins tried
+  | [], _ => rfl
+  | ps :: rest, tried => by
+    simp only [checkStrCertLoopC, checkStrCertLoopF, strPinGuardC_eq, checkStrCertsAtC_eq,
+      checkStrCertLoopC_eq fe rest]
+
+/-- **The cached UTF-8 certificate check is the specification's at the shared operations.** -/
+theorem checkStrCertPinC_eq (pins : List NatOpPinSet) (fe : FEnv) :
+    checkStrCertPinC mode pins fe = checkStrCertPinF (sharedOpsC mode fe) pins fe := by
+  simp only [checkStrCertPinC, checkStrCertPinF, checkStrCertLoopC_eq]
+
 end ConLeche.Cached
