@@ -3,9 +3,9 @@ module
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Subst
 public import ConLeche.Cached.Decls
-public import ConLeche.Verify.Cached.BridgeC
-import ConLeche.Verify.EnvBound
-import ConLeche.Semantics.DeclWF
+import ConLeche.Verify.Cached.BridgeC
+public import ConLeche.Verify.EnvBound
+public import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.PushChain
 
 public section

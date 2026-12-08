@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Model.Rules.Motive
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.StrLitExpr
 import ConLeche.Verify.ByteLitExpr
 import ConLeche.Verify.IotaReduct
 import ConLeche.Verify.InstList

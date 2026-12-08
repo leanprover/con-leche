@@ -5,7 +5,6 @@ public import ConLeche.Semantics.DeclRun
 public import ConLeche.Semantics.Inductives.DeclBlock
 public import ConLeche.Verify.Inductives.GenRecRun
 import ConLeche.Semantics.DeclWF
-import ConLeche.Verify.Cached.JustifyBridge
 import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.EnvGuards

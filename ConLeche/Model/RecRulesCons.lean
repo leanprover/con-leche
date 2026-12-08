@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.Env.EnvModel
 import ConLeche.Verify.EnvWF
 public import ConLeche.Model.BasisCons
 import ConLeche.Verify.InferLemmas
