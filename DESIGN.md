@@ -128589,7 +128589,19 @@ lean4#16917 toolchain): `String.ne_of_toByteArray_size_ne`/`getAsNat!_ne` disequ
 `str_lit_bad_utf8.ndjson` (that export, the literal `"abc"` patched to `61 62 FF`): reject at
 input (exit 1).
 
+Verdict changes: `str_proj_declined` (a perturbed `Char.ofNat`), `ind_lit_shape_char` and
+`ind_defhead_lit_char` (a `Char` of another shape, at a definition) go 2 → 0, official's verdict:
+no literal reads `Char` or `Char.ofNat` any more (the task #480 refusal is gone with the names).
+
 **Departure** (OVERVIEW §14): `String` must be the `String.ofByteArray` structure, declared after
 the byte array literal's constants, with a matching variant's certificates; else declined.
 
-**Numbers** — see the landing record below.
+**Numbers** (instructions:u, one run each, verified mode, no ulimit).  lean4#16917's `Init` export
+(67610 declarations): bytearraylits 6e73a84e0 287.48 G, its merge with master 5d0c702c2 288.84 G,
+this lane 289.06 G (+0.08 % over the merge, +0.55 % over bytearraylits, the master merge being
++0.47 %).  v4.36.0's `Init` export (58547): 263.09 G / 264.42 G / 264.57 G (+0.06 %, +0.56 %).
+All accept.  The certificates (six proofs, ≤ 1.7 k DAG entries each) run once, at `String`.
+
+**Gates.** `lake build`/`lake test` warning-free; plain-reach (the gate's new reaches, all
+fixed-size: the statements, the guards, the table test); shake (three needed imports allowlisted
+with the cold build as arbiter); overview and whitepaper links re-anchored; e2e 710 (two new).
