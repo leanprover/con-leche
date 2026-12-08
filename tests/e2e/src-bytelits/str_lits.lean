@@ -5,10 +5,10 @@
      lean StrLits.lean -o StrLits.olean
      LEAN_PATH=$(lean --print-libdir):. leanexport StrLits -- <the --#export names>
 
-   A string literal expands to `String.ofByteArray b"<its UTF-8 bytes>" (.proj String 1 s)`:
-   the disequality theorems' `Nat.beq … = false` hypotheses on the bytes' size and on one byte
-   (`ByteArray.size`/`getAsNat!` at the expansion's byte array literal), and `toByteArray` of a
-   literal is its bytes, by `rfl`.  `str_lit_bad_utf8.ndjson` is this export with the literal
+   Field 0 of a string literal is the byte array literal of its UTF-8 bytes: the disequality
+   theorems' `Nat.beq … = false` hypotheses on the bytes' size and on one byte
+   (`ByteArray.size`/`getAsNat!` at that byte array literal), and `toByteArray` of a literal is
+   its bytes, by `rfl`.  `str_lit_bad_utf8.ndjson` is this export with the literal
    "abc" patched to the bytes 61 62 FF, which are not UTF-8: rejected at input. -/
 
 --#export sl_ne_size sl_ne_get sl_ne_get_utf8 sl_bytes sl_bytes_empty sl_size sl_eq

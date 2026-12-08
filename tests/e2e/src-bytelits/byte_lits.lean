@@ -8,7 +8,7 @@
    The literals type as `ByteArray`; `size` and `getAsNat!` (in and out of bounds), the
    disequality theorems' `Nat.beq … = false` hypotheses, `decide` on equality and the
    constructor form (`b"\x01" = ⟨#[1]⟩`, `data.toList`) all reduce through the literal's
-   constructor expansion `ByteArray.mk (Array.mk [UInt8.ofNat b, …])`. -/
+   projection, whose reduct is the field `Array.mk [UInt8.ofNat b, …]` (lean4#16917). -/
 
 --#export bl_size bl_get bl_get_oob bl_eq bl_ne bl_ne_size bl_ctor bl_data bl_dec_ne bl_big_size bl_big_get bl_big_get_oob bl_big_ne bl_big_ne_size bl_get_sum
 

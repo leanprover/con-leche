@@ -240,14 +240,19 @@
 # dependency of it), so the head-byte recurrences cannot be stated at the install: declined.
 # Target verdict 0 (official accepts the stream); a departure (OVERVIEW §14).
 2 byte_get_before_ofnat.ndjson
-# str_lits.ndjson (tests/e2e/src-bytelits/str_lits.lean, lean4#16917, task #657): string literals
-# expanded to `String.ofByteArray b"…" (.proj String 1 s)` — the disequality theorems'
-# hypotheses on the UTF-8 bytes' size and one byte, `toByteArray` of a literal is its bytes by
+# str_lits.ndjson (tests/e2e/src-bytelits/str_lits.lean, lean4#16917, task #657): string literals,
+# field 0 of which is the byte array literal of their UTF-8 bytes — the disequality theorems'
+# hypotheses on the bytes' size and one byte, `toByteArray` of a literal is its bytes by
 # `rfl`; `String`'s UTF-8 certificates are checked at its declaration.  Its twin
 # str_lit_bad_utf8.ndjson patches the literal "abc" to the bytes 61 62 FF: not UTF-8, rejected
 # at input.
 0 str_lits.ndjson
 1 str_lit_bad_utf8.ndjson
+# proj_lits.ndjson (tests/e2e/src-bytelits/proj_lits.lean, lean4#16917 at db1a6fc048, task #660):
+# only a literal's projection reduces — `String.rec`/`ByteArray.rec` on literals by structure η,
+# a `match` on a literal's fields and on a literal pattern, and field 1 of a string literal stuck
+# while proof irrelevance closes the comparison with another proof.
+0 proj_lits.ndjson
 # str_lit_declined.ndjson: hand-patched (opaque_decl + a def whose value
 # is the literal "a" before any String support declaration exists) —
 # a string literal without the pinned support constants is a positively
