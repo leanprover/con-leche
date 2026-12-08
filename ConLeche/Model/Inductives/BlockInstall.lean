@@ -94,7 +94,6 @@ theorem consCtors
     obtain ⟨cv, nP, nF, T, hcx⟩ := hctor x
     have hnrec : ∀ cvR mI rP isK rules, ci x ≠ .recInfo cvR mI rP isK rules := by
       intro _ _ _ _ _ h; rw [hcx] at h; exact nomatch h
-    obtain ⟨hop1, hop2, hop3⟩ := ConLeche.not_mem_natOpNames_of (hop x)
     have hty : ConstTy (MWith m'.M (ci x).name (L x)) (ci x) := by
       refine constTyS_of_rows m' hfresh hcr' fun vals hl => ?_
       obtain ⟨⟨hw, hT⟩, hmem⟩ := hrow x vals hl
@@ -107,7 +106,7 @@ theorem consCtors
         (envLawsS_valueKind m' hfresh (hnres x) hnrec
           (reduceOpsS_cons_fresh m'.laws.reduce_ops hfresh hag₀
             (Or.inl fun _ h => by rw [hcx] at h; exact nomatch h))
-          (ownedLawsS_fresh m' hfresh hwf₂ hop1 hop2 hop3 hnrec))
+          (ownedLawsS_fresh m' hfresh hwf₂ (hop x) hnrec))
         (consTransport.lfp m' hfresh hwf₂ hag₀)
     have hMI : mI.M = MWith m'.M (ci x).name (L x) := rfl
     have hfind : ∀ n, (env'.find? n).isSome = true → ((env'.consC (ci x)).find? n).isSome = true :=

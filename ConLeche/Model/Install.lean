@@ -48,6 +48,12 @@ theorem consTransport : ConsTransport V where
   byte_ops := fun m _ _ hfresh _ hag hn => byteOpsS_cons_fresh m.laws.byte_ops hfresh hag hn
   str_law := fun m _ _ hfresh _ hag =>
     strLawS_ext (EnvExtS.consC m.wf hfresh) hag m.laws.str_law
+  str_of_list := fun m _ _ hfresh _ hag hn =>
+    strOfListLawS_ext (EnvExtS.consC m.wf hfresh) (.inl (find?_consC_ne hn)) hag
+      m.laws.str_of_list
+  char_of_nat := fun m _ _ hfresh _ hag hn =>
+    charOfNatLawS_ext (EnvExtS.consC m.wf hfresh) (.inl (find?_consC_ne hn)) hag
+      m.laws.char_of_nat
   rec_rows := fun m _ _ hfresh _ hag _ _ _ _ _ _ _ hf _ hrl =>
     recRuleLawS_ext (EnvExtS.consC m.wf hfresh) m.wf m.laws.rec_ctors hag hf hrl
       (m.laws.rec_rules _ _ _ _ _ _ _ hf _ hrl)
@@ -95,6 +101,8 @@ theorem EnvLaws.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → Li
     exact (divModClausesV_congr hcN (fun n hn => by rw [hmove n hn])).mp (hclauses x y hx hy)
   byte_ops := byteOpsS_agree h.byte_ops hM
   str_law := strLawS_ext (EnvExtS.refl env) hM h.str_law
+  str_of_list := strOfListLawS_ext (EnvExtS.refl env) (.inl rfl) hM h.str_of_list
+  char_of_nat := charOfNatLawS_ext (EnvExtS.refl env) (.inl rfl) hM h.char_of_nat
   eq_law ci p hf hl u A a b hA ha hb := by
     rw [← hM _ (by rw [hf]; rfl)]
     exact h.eq_law ci p hf hl u A a b hA ha hb

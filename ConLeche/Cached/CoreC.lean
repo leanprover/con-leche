@@ -1850,6 +1850,9 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   match ← pure (unfoldableHeadC fe a), ← pure (unfoldableHeadC fe b) with
   | false, false => pure .unknown
   | true, false =>
+    match ← pure (strOfListExpandF fe b a) with
+    | some b₂ => deltaQuickI eager lv depth a b₂
+    | none =>
     match ← tryUnfoldProjAppI eager lv depth b with
     | some b₂ => deltaQuickI eager lv depth a b₂
     | none =>
@@ -1859,6 +1862,9 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
         deltaQuickI eager lv depth a₃ b
       | none => pure .unknown
   | false, true =>
+    match ← pure (strOfListExpandF fe a b) with
+    | some a₂ => deltaQuickI eager lv depth a₂ b
+    | none =>
     match ← tryUnfoldProjAppI eager lv depth a with
     | some a₂ => deltaQuickI eager lv depth a₂ b
     | none =>

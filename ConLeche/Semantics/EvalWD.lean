@@ -107,6 +107,35 @@ def StrLitOk (M : Name → List Nat → V) (s : String) : Prop :=
   ByteLitOk M s.toUTF8 ∧ AppliesTo (M ConLeche.stringOfByteArrayName []) (byteLitVal M s.toUTF8) ∧
     AppliesTo (app (M ConLeche.stringOfByteArrayName []) (byteLitVal M s.toUTF8)) pt
 
+/-- The character list of a string literal's old constructor form (`strLitOfList`, task #662),
+as a value. -/
+noncomputable def charListVal (M : Name → List Nat → V) (cs : List Char) : V :=
+  cs.foldr (init := app (M ConLeche.listNilName [0]) (M ConLeche.charName []))
+    fun c acc =>
+      app (app (app (M ConLeche.listConsName [0]) (M ConLeche.charName []))
+        (app (M ConLeche.charOfNatName []) (natLitVal M c.toNat))) acc
+
+theorem charListVal_cons (M : Name → List Nat → V) (c : Char) (cs : List Char) :
+    charListVal M (c :: cs) =
+      app (app (app (M ConLeche.listConsName [0]) (M ConLeche.charName []))
+        (app (M ConLeche.charOfNatName []) (natLitVal M c.toNat))) (charListVal M cs) := rfl
+
+/-- The character list's application clauses. -/
+def CharListOk (M : Name → List Nat → V) : List Char → Prop
+  | [] => AppliesTo (M ConLeche.listNilName [0]) (M ConLeche.charName [])
+  | c :: cs =>
+    (AppliesTo (M ConLeche.listConsName [0]) (M ConLeche.charName []) ∧
+      (NatLitOk M c.toNat ∧ AppliesTo (M ConLeche.charOfNatName []) (natLitVal M c.toNat)) ∧
+      AppliesTo (app (M ConLeche.listConsName [0]) (M ConLeche.charName []))
+        (app (M ConLeche.charOfNatName []) (natLitVal M c.toNat))) ∧
+    CharListOk M cs ∧
+    AppliesTo (app (app (M ConLeche.listConsName [0]) (M ConLeche.charName []))
+        (app (M ConLeche.charOfNatName []) (natLitVal M c.toNat))) (charListVal M cs)
+
+/-- The old constructor form of a string literal is well-formed. -/
+def StrOfListOk (M : Name → List Nat → V) (s : String) : Prop :=
+  CharListOk M s.toList ∧ AppliesTo (M ConLeche.stringOfListName []) (charListVal M s.toList)
+
 /-! ## The invariant -/
 
 /-- **The semantic invariant on checker terms** (see the module docstring). -/
@@ -195,6 +224,35 @@ theorem WD_strLitToConstructor (s : String) :
   simp only [ConLeche.strLitToConstructor, WD_app, WD_const, true_and, eval_const, eval_app,
     eval_byteLit, eval_proj, eval_strLit, WD_byteLit, List.map_nil]
   rfl
+
+/-- The old constructor form's grading and value (task #662). -/
+theorem WD_strLitOfList (s : String) :
+    (WellDenoted M φ σ ρ (ConLeche.strLitOfList s) ↔ StrOfListOk M s) ∧
+      eval M φ σ ρ (ConLeche.strLitOfList s) =
+        app (M ConLeche.stringOfListName []) (charListVal M s.toList) := by
+  have hl : ∀ cs : List Char,
+      (WellDenoted M φ σ ρ (cs.foldr
+          (init := .app (.const ConLeche.listNilName [.zero]) (.const ConLeche.charName []))
+          fun c e => .app (.app (.app (.const ConLeche.listConsName [.zero])
+            (.const ConLeche.charName []))
+            (.app (.const ConLeche.charOfNatName []) (.lit (.natVal c.toNat)))) e) ↔
+        CharListOk M cs) ∧
+      eval M φ σ ρ (cs.foldr
+          (init := .app (.const ConLeche.listNilName [.zero]) (.const ConLeche.charName []))
+          fun c e => .app (.app (.app (.const ConLeche.listConsName [.zero])
+            (.const ConLeche.charName []))
+            (.app (.const ConLeche.charOfNatName []) (.lit (.natVal c.toNat)))) e)
+        = charListVal M cs := by
+    intro cs
+    induction cs with
+    | nil => simp [WD_app, CharListOk, charListVal, Level.eval]
+    | cons c cs ih =>
+      simp only [List.foldr_cons, WD_app, WD_const, true_and, WD_natLit, eval_app, eval_const,
+        eval_natLit, ih.1, ih.2]
+      refine ⟨?_, rfl⟩
+      simp only [CharListOk, List.map_cons, List.map_nil, Level.eval]
+  simp only [ConLeche.strLitOfList, WD_app, WD_const, true_and, (hl _).1, eval_const,
+    eval_app, (hl _).2, StrOfListOk, List.map_nil]
 
 theorem WD_byteLitToConstructor (b : ByteArray) :
     WellDenoted M φ σ ρ (ConLeche.byteLitToConstructor b) ↔

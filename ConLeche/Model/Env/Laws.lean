@@ -4,6 +4,7 @@ public import ConLeche.Semantics.EvalKit
 public import ConLeche.Semantics.DivModEval
 import ConLeche.Verify.ProjTele
 public import ConLeche.Verify.EnvGuards
+public import ConLeche.Kernel.Install
 public import ConLeche.Verify.ByteOpFrag
 import ConLeche.Verify.EnvWF
 public import ConLeche.SetModel.Tower
@@ -123,6 +124,75 @@ pinned type — and the UTF-8 bytes of every Lean string are valid: the point li
     ConLeche.isValidUTF8TyOk (env.find? ConLeche.byteArrayIsValidUTF8Name) = true ∧
     ∀ s : String, pt ∈ˢ SetTheory.app (M ConLeche.byteArrayIsValidUTF8Name [])
       (ConLeche.byteLitVal M s.toUTF8)
+
+/-! ### The old string-literal rule's two laws (task #662)
+
+The rule `Red.strOfList` needs `String.ofList [Char.ofNat c₁, …]` to mean the literal.  That
+reads two records, neither a dependency of the other, so the law is two laws, each established
+at its own name's install from its own certificates and each reading the model only at its
+name and its `ofListFootprint`: `String.ofList` of a list of characters whose code points are a
+string's is the string (`StrOfListLaw`), and `Char.ofNat` of a valid code point is a character
+of that code point (`CharOfNatLaw`).  `ofListLaw_of` assembles the rule's law. -/
+
+/-- **A character value's code point** (`charCode`'s value, `c.val.toBitVec.toFin.val`): the
+four tower fields. -/
+@[expose] noncomputable def charCodeV (x : V) : V :=
+  ConLeche.field 1 (ConLeche.field 1 (ConLeche.field 1 (ConLeche.field 1 x)))
+
+/-- A list of character values, built by `List.cons.{0} Char` from `List.nil.{0} Char`. -/
+@[expose] noncomputable def charListV (M : Name → List Nat → V) (xs : List V) : V :=
+  xs.foldr (init := SetTheory.app (M ConLeche.listNilName [0]) (M ConLeche.charName []))
+    fun x acc => SetTheory.app (SetTheory.app (SetTheory.app (M ConLeche.listConsName [0])
+      (M ConLeche.charName [])) x) acc
+
+/-- Its application clauses. -/
+@[expose] def CharListVOk (M : Name → List Nat → V) : List V → Prop
+  | [] => AppliesTo (M ConLeche.listNilName [0]) (M ConLeche.charName [])
+  | x :: xs =>
+    AppliesTo (M ConLeche.listConsName [0]) (M ConLeche.charName []) ∧
+    AppliesTo (SetTheory.app (M ConLeche.listConsName [0]) (M ConLeche.charName [])) x ∧
+    CharListVOk M xs ∧
+    AppliesTo (SetTheory.app (SetTheory.app (M ConLeche.listConsName [0])
+      (M ConLeche.charName [])) x) (charListV M xs)
+
+/-- **Character values fitting a list of characters**: one per character, each a character value
+whose code point is the character's. -/
+@[expose] def CharsFit (M : Name → List Nat → V) : List V → List Char → Prop
+  | [], [] => True
+  | x :: xs, c :: cs =>
+    (x ∈ˢ M ConLeche.charName [] ∧ charCodeV x = natLitVal M c.toNat) ∧ CharsFit M xs cs
+  | _, _ => False
+
+/-- **`String.ofList`'s meaning** (valued `f`): on a list of characters whose code points are
+the characters of a Lean string `s`, it is graded and means the literal `s`. -/
+@[expose] def StrOfListBody (M : Name → List Nat → V) (f : V) : Prop :=
+  ∀ (s : String) (xs : List V), CharsFit M xs s.toList →
+    CharListVOk M xs ∧ AppliesTo f (charListV M xs) ∧
+      SetTheory.app f (charListV M xs) = ConLeche.strLitVal M s
+
+/-- **`Char.ofNat`'s meaning** (valued `g`): at a valid code point `n` it is graded, a
+character, and its code point is `n`. -/
+@[expose] def CharOfNatBody (M : Name → List Nat → V) (g : V) : Prop :=
+  ∀ n : Nat, (n < 0xd800 ∨ 0xdfff < n ∧ n < 0x110000) →
+    NatLitOk M n ∧ AppliesTo g (natLitVal M n) ∧
+      SetTheory.app g (natLitVal M n) ∈ˢ M ConLeche.charName [] ∧
+      charCodeV (SetTheory.app g (natLitVal M n)) = natLitVal M n
+
+/-- **`String.ofList`'s law** (task #662): where it is stored as a level-free definition
+`List Char → String`, its certificates' footprint is stored and it means `StrOfListBody`
+(`Model/OfListCert.lean`, from its own certificates). -/
+@[expose] def StrOfListLaw (env : Env) (M : Name → List Nat → V) : Prop :=
+  ConLeche.stringOfListOk (env.find? ConLeche.stringOfListName) = true →
+    (∀ d ∈ ConLeche.ofListFootprint ConLeche.stringOfListName, (env.find? d).isSome = true) ∧
+    StrOfListBody M (M ConLeche.stringOfListName [])
+
+/-- **`Char.ofNat`'s law** (task #662): where it is stored as a level-free definition
+`Nat → Char`, its certificates' footprint is stored and it means `CharOfNatBody`
+(`Model/OfListCert.lean`, from its own certificates). -/
+@[expose] def CharOfNatLaw (env : Env) (M : Name → List Nat → V) : Prop :=
+  ConLeche.charOfNatOk (env.find? ConLeche.charOfNatName) = true →
+    (∀ d ∈ ConLeche.ofListFootprint ConLeche.charOfNatName, (env.find? d).isSome = true) ∧
+    CharOfNatBody M (M ConLeche.charOfNatName [])
 
 /-- **The pin-certified WF operations' guarded recurrences** (`DivMod`): the value-generic
 `DivModClausesV` at the model's level-free constants. -/

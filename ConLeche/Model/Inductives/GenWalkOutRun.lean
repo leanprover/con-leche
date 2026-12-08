@@ -143,7 +143,7 @@ theorem genWalkSynOutS_of {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos 
   intro c hc tc htc j l r hr hout ts nds cur htele
   have hwf := hrun.wf
   -- the walk's whnf keeps bvar-closedness, scoping and resolution
-  have hx : ConLeche.Verify.EnvExt env₁ env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hSF⟩
+  have hx : ConLeche.Verify.EnvExt env₁ env₁ := .refl hSF
   have hwb : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w →
       e.looseBVarsBounded 0 = true → w.looseBVarsBounded 0 = true :=
     fun d e w hw he => ConLeche.whnf_looseBVars hwf hw he

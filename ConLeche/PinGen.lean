@@ -376,7 +376,9 @@ structure OpSpec where
   holds the value of `pinOf` instead (`List.utf8Encode`, the one definition its certificate
   proofs read whose value differs between toolchains), taken as it is. -/
   hasPin : Bool := true
-  /-- The definition whose value fills the pin slot of an entry without its own (`hasPin`). -/
+  /-- The definition whose value fills the pin slot of an entry without its own (`hasPin`);
+  `.anonymous` for an entry whose variants need no pin to be told apart (`Char.ofNat`'s, task
+  #662: its type pins do it), whose slot then holds `Sort 0` and is not spliced. -/
   pinOf : Lean.Name := .anonymous
 
 def opSpecs : List OpSpec :=
@@ -428,7 +430,22 @@ def opSpecs : List OpSpec :=
        `ConLeche.PinGen.utf8Cert4],
      groundOps := [],
      hasPin := false,
-     pinOf := `List.utf8Encode }]
+     pinOf := `List.utf8Encode },
+   { op := `String.ofList, pinName := `ConLeche.ofListDeclPin,
+     proofsName := `ConLeche.ofListCertProofs,
+     helperPrefixes := [],
+     certs := [`ConLeche.PinGen.ofListNilCert, `ConLeche.PinGen.ofListCert1,
+       `ConLeche.PinGen.ofListCert2, `ConLeche.PinGen.ofListCert3a,
+       `ConLeche.PinGen.ofListCert3b, `ConLeche.PinGen.ofListCert4],
+     groundOps := [],
+     hasPin := false,
+     pinOf := `List.utf8Encode },
+   { op := `Char.ofNat, pinName := `ConLeche.charOfNatDeclPin,
+     proofsName := `ConLeche.charOfNatCertProofs,
+     helperPrefixes := [],
+     certs := [`ConLeche.PinGen.charOfNatCert1, `ConLeche.PinGen.charOfNatCert2],
+     groundOps := [],
+     hasPin := false }]
 
 /-! ## The generator command -/
 
@@ -556,7 +573,9 @@ the compiling environment (no splicing). -/
 def computeOp (prefixes : Std.HashMap String (List String)) (spec : OpSpec) :
     MetaM (ConLeche.Expr × List ConLeche.Expr × List (Lean.Name × ConLeche.Expr)) := do
   let env ← getEnv
-  let (pin, pinS) ← if !spec.hasPin then do
+  let (pin, pinS) ← if !spec.hasPin && spec.pinOf.isAnonymous then
+    pure (Lean.mkSort Lean.Level.zero, ConLeche.Expr.sort .zero)
+  else if !spec.hasPin then do
     let some (.defnInfo v) := env.find? spec.pinOf |
       throwError "{spec.pinOf} is not a definition in the compiling environment"
     match toConLeche v.value with

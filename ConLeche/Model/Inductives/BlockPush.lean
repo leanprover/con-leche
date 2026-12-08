@@ -74,6 +74,8 @@ theorem EnvModel.pushTables {E : Env} (m : EnvModel V E) {Q : List ProjTable}
          div_mod := m.laws.div_mod
          byte_ops := m.laws.byte_ops
          str_law := hstr
+         str_of_list := m.laws.str_of_list
+         char_of_nat := m.laws.char_of_nat
          eq_law := m.laws.eq_law
          rec_rules := m.laws.rec_rules
          reduce_ops := m.laws.reduce_ops

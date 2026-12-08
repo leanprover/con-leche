@@ -416,6 +416,96 @@ def checkStrCertPinF (ops : CheckerOps m) (pins : List NatOpPinSet) (fe : FEnv) 
     throw (.notImplemented "unsupported String environment (the UTF-8 certificates' constants)")
   checkStrCertLoopF ops fe pins []
 
+/-- `charTowerOk` through the index. -/
+def charTowerOkF (fe : FEnv) : Bool :=
+  byteFieldOkF fe charName 0 (· == .const uint32Name []) &&
+  byteFieldOkF fe uint32Name 0 (appOfConst bitVecName) &&
+  byteFieldOkF fe bitVecName 1 (appOfConst finName) &&
+  byteFieldOkF fe finName 1 (· == .const natName [])
+
+/-- `teleCertGuard` through the index. -/
+def teleCertGuardF (fe : FEnv) (tys : List Expr) (concl proof : Expr) : Bool :=
+  proof.looseBVarsBounded 0 && !proof.hasFvar && proof.allLevelParamsDefined [] &&
+    proof.constsResolveF fe && tys.all (·.constsResolveF fe) && concl.constsResolveF fe
+
+/-- `checkTeleCerts` through the index. -/
+def checkTeleCertsF (ops : CheckerOps m) (fe : FEnv) :
+    List (List Expr × Expr) → List Expr → m Bool
+  | [], [] => pure true
+  | (tys, concl) :: srest, proof :: prest => do
+    if teleCertGuardF fe tys concl proof then
+      let tp ← ops.inferType fe.env tys.length (teleApplied proof 0 tys)
+      if ← ops.isDefEq fe.env tys.length tp concl then checkTeleCertsF ops fe srest prest
+      else pure false
+    else pure false
+  | _, _ => pure false
+
+/-- `checkOfListCertsAt` through the index. -/
+def checkOfListCertsAtF (ops : CheckerOps m) (fe : FEnv) (c : Name) (v : Expr)
+    (ps : NatOpPinSet) : m Bool := do
+  if ← checkTypePinsF ops fe (ofListTypePinsOf ps c) then
+    if c = stringOfListName then
+      if ← ops.isDefEq fe.env 0 (utf8EncodeStoredF fe) ps.ofListPin then
+        checkTeleCertsF ops fe (ofListCertStmtsAt c v) (ofListProofsAt ps c v)
+      else pure false
+    else checkTeleCertsF ops fe (ofListCertStmtsAt c v) (ofListProofsAt ps c v)
+  else pure false
+
+/-- `ofListPinGuard` through the index. -/
+def ofListPinGuardF (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet) : Bool :=
+  ((ofListCertStmtsAt c v).zip (ofListProofsAt ps c v)).all
+      (fun p => teleCertGuardF fe p.1.1 p.1.2 p.2) &&
+  (ofListTypePinsOf ps c).all (fun p => (fe.find? p.1).isSome &&
+    !(typePinStoredF fe p.1).hasFvar && p.2.looseBVarsBounded 0 && !p.2.hasFvar &&
+    p.2.constsResolveF fe) &&
+  (if c = stringOfListName then
+    ps.ofListPin.looseBVarsBounded 0 && !ps.ofListPin.hasFvar &&
+      ps.ofListPin.allLevelParamsDefined [] && ps.ofListPin.constsResolveF fe
+   else true)
+
+/-- `checkOfListLoop` through the index. -/
+def checkOfListLoopF (ops : CheckerOps m) (fe : FEnv) (c : Name) (v : Expr) :
+    List NatOpPinSet → List String → m Unit
+  | [], tried =>
+    throw (.notImplemented s!"unsupported {c}: no pin variant's certificates \
+      checked — {String.intercalate "; " tried}")
+  | ps :: rest, tried =>
+    if ofListPinGuardF fe c v ps then do
+      if ← checkOfListCertsAtF ops fe c v ps then pure ()
+      else
+        checkOfListLoopF ops fe c v rest
+          (tried ++ [s!"{ps.toolchain}: a type pin, the pin or a certificate failed"])
+    else
+      checkOfListLoopF ops fe c v rest
+        (tried ++ [s!"{ps.toolchain}: certificate ground constants absent"])
+
+/-- `charOfNatEnvGuard` through the index. -/
+def charOfNatEnvGuardF (fe : FEnv) : Bool :=
+  natLitSupportedF fe &&
+    [natBleName, eqName, boolName, boolTrueName].all (fun n => (fe.find? n).isSome)
+
+/-- `ofListEnvOk` through the index. -/
+def ofListEnvOkF (fe fe2 : FEnv) (c : Name) : Bool :=
+  charTyOk (fe.find? charName) && charTowerOkF fe &&
+    if c = stringOfListName then
+      stringOfListOk (fe2.find? c) && strTableOkF fe && strCertEnvGuardF fe
+    else charOfNatOk (fe2.find? c) && charOfNatEnvGuardF fe
+
+/-- `checkOfListGate` through the index. -/
+def checkOfListGateF (ops : CheckerOps m) (pins : List NatOpPinSet) (fe fe2 : FEnv) (c : Name) :
+    m Unit :=
+  if ofListGateNames.contains c then do
+    unless ofListEnvOkF fe fe2 c do
+      throw (.notImplemented s!"unsupported {c} environment (its certificates' constants)")
+    match fe2.find? c with
+    | some (.defnInfo _ value' _) =>
+      if c = stringOfListName then
+        unless ← ops.isDefEq fe.env 1 (ofListBytesEq value').1 (ofListBytesEq value').2 do
+          throw (.notImplemented "nonstandard String.ofList (its bytes are not List.utf8Encode's)")
+      checkOfListLoopF ops fe c value' pins []
+    | _ => throw (.internal s!"String.ofList certificate name not stored ({c})")
+  else pure ()
+
 /-- `checkDivModPinAt` through the index. -/
 def checkDivModPinAtF (ops : CheckerOps m) (fe : FEnv) (c : Name)
     (value' : Expr) (ps : NatOpPinSet) : m Bool := do

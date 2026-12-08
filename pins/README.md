@@ -39,6 +39,16 @@ Carries, for every pin-certified `Nat` operation — `Nat.div`,
   else of the variant; a mismatch means "this variant does not match",
   decided without inferring a certificate.
 
+Three further entries carry no operation's pin but certificates for
+string literals: `String` (the UTF-8 validity certificates, checked at
+`String`'s install) and `String.ofList` (the certificates equating
+`String.ofList` of characters with their UTF-8 bytes, checked at
+`String.ofList`'s install), both with the toolchain's `List.utf8Encode`
+value in the pin slot; and `Char.ofNat` (the certificates giving back a
+valid code point, checked at `Char.ofNat`'s install), whose slot holds
+`Sort 0` and is not spliced: its variants are told apart by their type
+pins.  Each entry's proofs are closed over its own dependency cone.
+
 The encoding is described in `ConLeche/PinGen/Dump.lean`: JSON, and what
 is stored per blob is the *share table* (`["a",123,124]`-style entries
 referring to earlier entries by index), not the expression tree — the

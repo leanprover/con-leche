@@ -25,7 +25,7 @@ rules:
 | `propIrrel` | `propIrrel_bridge` |
 | `defeqOffset` | `refl` / `natZero` / `natSucc` / `app` |
 | `tryUnfoldProjApp` | the `whnfCore` bridge |
-| `lazyDeltaStep` | `Red.delta` + the `whnfCore` bridge per unfolded side; `defeqSpine_bridge` |
+| `lazyDeltaStep` | `Red.strOfList` (the old string-literal rule); `Red.delta` + the `whnfCore` bridge per unfolded side; `defeqSpine_bridge` |
 | `lazyDeltaReduction` | literal acceleration `redL`/`redR`; the steps' `Red` chains |
 | `lazyDeltaProjReduction` / `defeqProjPair` | `projArg` chains; `DefEq.proj`; `reduceProjCore_bridge` |
 | the restart after the full `whnfCore` | `DefEq.redBoth` + the `defeq` bridge |
@@ -268,7 +268,14 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge env r.whnfCore)
   cases hda : unfoldableHead env a <;> cases hdb : unfoldableHead env b <;>
     rw [hda, hdb] at h <;> dsimp only at h
   · exact hU h
-  · -- only `b` unfolds: `a`'s projection application first
+  · -- only `b` unfolds: `a`'s old string-literal expansion, then its projection application
+    cases hx : strOfListExpand env a b with
+    | some a₂ =>
+      rw [hx] at h; dsimp only at h
+      obtain ⟨s, _, rfl, _, ho, rfl⟩ := strOfListExpand_some hx
+      exact deltaQuick_bridge hd hi h (.strOfList ho) .refl
+    | none =>
+    rw [hx] at h; dsimp only at h
     cases ht : tryUnfoldProjApp r d a with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
@@ -285,7 +292,14 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge env r.whnfCore)
         cases hw : r.whnfCore true d b₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok x => rw [hw] at h; exact hR hu hw h
-  · -- only `a` unfolds: `b`'s projection application first
+  · -- only `a` unfolds: `b`'s old string-literal expansion, then its projection application
+    cases hx : strOfListExpand env b a with
+    | some b₂ =>
+      rw [hx] at h; dsimp only at h
+      obtain ⟨s, _, rfl, _, ho, rfl⟩ := strOfListExpand_some hx
+      exact deltaQuick_bridge hd hi h .refl (.strOfList ho)
+    | none =>
+    rw [hx] at h; dsimp only at h
     cases ht : tryUnfoldProjApp r d b with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>

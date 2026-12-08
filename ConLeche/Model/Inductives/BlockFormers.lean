@@ -277,7 +277,6 @@ theorem consBlockInds_leaves (p₁ : BlockShape) (isRec : Bool) (m : EnvModel V 
     let c₀ : ConstantInfo := .indInfo c (ConLeche.blockCapsAt p₁ i isRec)
     have hwf₂ : EnvWF (env'.consC c₀) := hwf i c hi m'.wf (hcr' i c hi)
     have hag₀ := agreeOn_MWith (M := m'.M) (L i) (n := c₀.name) hfresh
-    obtain ⟨hop1, hop2, hop3⟩ := ConLeche.not_mem_natOpNames_of (hop i c hi)
     have hty : ConstTy (MWith m'.M c₀.name (L i)) c₀ := by
       refine constTyS_of_rows m' (c₀ := c₀) hfresh (hcr' i c hi) fun vals hl => ?_
       obtain ⟨⟨hw, hT⟩, hmem⟩ := hrow i c hi vals hl
@@ -291,7 +290,7 @@ theorem consBlockInds_leaves (p₁ : BlockShape) (isRec : Bool) (m : EnvModel V 
       (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ _ h => nomatch h) hty
       (Defn.of_not_defn fun _ _ _ h => nomatch h)
       (reduceOpsS_cons_fresh m'.laws.reduce_ops hfresh hag₀ (Or.inl fun _ h => nomatch h))
-      (ownedLawsS_fresh m' hfresh hwf₂ hop1 hop2 hop3 fun _ _ _ _ _ h => nomatch h)
+      (ownedLawsS_fresh m' hfresh hwf₂ (hop i c hi) fun _ _ _ _ _ h => nomatch h)
       (consTransport.lfp m' hfresh hwf₂ hag₀)
     -- the names after `i` are not `c`'s
     have hne : ∀ (j : Nat) (cv : ConstantVal), decl[j]? = some cv → j ≠ i → cv.name ≠ c.name := by

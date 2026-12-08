@@ -110,11 +110,24 @@ def strFootprint : List Name :=
     uint8Name, uint8OfNatName, listName, listNilName, listConsName, stringOfByteArrayName,
     byteArrayIsValidUTF8Name]
 
+/-- **What a certificate of the old string-literal rule reads** (task #662), at `String.ofList` or
+`Char.ofNat` (`ofListEnvOk`): `Char` and the projections of its code point (`Char`, `UInt32`,
+`BitVec`, `Fin`), the `Nat` basis, `Nat.ble`, `Eq` and `Bool`; at `String.ofList` also `String`,
+what a string literal's meaning reads (`strFootprint`), the other `Nat` operations its bytes are
+spelled with and `List.utf8Encode`. -/
+def ofListFootprint (n : Name) : List Name :=
+  [charName, uint32Name, bitVecName, finName, natName, natZeroName, natSuccName, natBleName,
+    eqName, boolName, boolTrueName] ++
+  (if n = stringOfListName then
+    stringName :: strFootprint ++ [natAddName, natDivName, natModName, listUtf8EncodeName]
+   else [])
+
 /-- **The names a pinned constant's fast path reads**, beyond its own type and value: a certified
 `Nat` operation's dependencies, the `Nat` basis and, for the `Bool`-valued and `ble`-guarded ones,
 the `Bool` type and constructors; a `reduce*` opaque's element type; a certified byte array
 operation's guard reads (`byteOpReads`); `String`'s, what a string literal's meaning reads
-(`strFootprint`, task #657). -/
+(`strFootprint`, task #657); `String.ofList`'s and `Char.ofNat`'s, what their certificates read
+(`ofListFootprint`, task #662). -/
 def pinFootprint (n : Name) : List Name :=
   (if natOpNames.contains n || natDivModNames.contains n then
     natOpDeps n ++ [natName, natZeroName, natSuccName] ++
@@ -123,6 +136,7 @@ def pinFootprint (n : Name) : List Name :=
    else []) ++
   (if reduceOpNames.contains n then [reduceElemName n] else []) ++
   (if byteOpNames.contains n then byteOpReads n else []) ++
-  (if n = stringName then strFootprint else [])
+  (if n = stringName then strFootprint else []) ++
+  (if ofListGateNames.contains n then ofListFootprint n else [])
 
 end ConLeche

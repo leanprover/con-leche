@@ -160,6 +160,90 @@ structure StrFrame (M : Name → List Nat → V) : Prop where
   eqLaw : ∀ A a b : V, A ∈ˢ (univ 1 : V) → a ∈ˢ A → b ∈ˢ A →
     appList (M eqName [1]) [A, a, b] = eqv a b ∧ SpineOk (M eqName [1]) [A, a, b]
 
+/-- **The frame of a `Nat.ble` hypothesis on values**: the `Nat` literal's support, `Nat.ble` at
+its pinned type and its closed form on numerals, `Bool` a type of `Sort 1`, and the pinned `Eq`
+at `Sort 1` an equation (task #662: `Char.ofNat`'s certificates read no byte). -/
+structure BleFrame (M : Name → List Nat → V) : Prop where
+  natTy : IsTy (natN M)
+  zero : M ConLeche.natZeroName [] ∈ˢ natN M
+  succ : M ConLeche.natSuccName [] ∈ˢ piR 1 (natN M) (fun _ => natN M)
+  bleHead : M ConLeche.natBleName [] ∈ˢ
+    piV (natN M) fun _ => piV (natN M) fun _ => M ConLeche.boolName []
+  boolU : M ConLeche.boolName [] ∈ˢ (univ 1 : V)
+  ble : ∀ a b : Nat, SetTheory.app (SetTheory.app (M ConLeche.natBleName []) (natLitVal M a))
+    (natLitVal M b) = M (if a ≤ b then ConLeche.boolTrueName else ConLeche.boolFalseName) []
+  eqLaw : ∀ A a b : V, A ∈ˢ (univ 1 : V) → a ∈ˢ A → b ∈ˢ A →
+    appList (M eqName [1]) [A, a, b] = eqv a b ∧ SpineOk (M eqName [1]) [A, a, b]
+
+/-- The UTF-8 certificates' frame holds the `Nat.ble` hypotheses' frame. -/
+theorem StrFrame.toBle {M : Name → List Nat → V} (fr : StrFrame M) : BleFrame M :=
+  ⟨fr.supp.natTy, fr.supp.zero, fr.supp.succ, fr.bleHead, fr.boolU, fr.ble, fr.eqLaw⟩
+
+namespace BleFrame
+
+variable {M : Name → List Nat → V} (fr : BleFrame M) {φ : Name → Nat} {σ : Nat → V}
+include fr
+
+theorem natMem (k : Nat) : natLitVal M k ∈ˢ natN M :=
+  (natLit_facts fr.zero fr.succ fr.natTy k).2
+
+/-- A `Nat` literal graded, its value the numeral `k`. -/
+theorem lit (k : Nat) :
+    WellDenoted M φ σ ρ₀ (.lit (.natVal k)) ∧
+      eval M φ σ ρ₀ (.lit (.natVal k)) = natLitVal M k :=
+  ⟨by simpa using (natLit_facts fr.zero fr.succ fr.natTy k).1, rfl⟩
+
+/-- **A fired `Nat.ble` hypothesis** `Eq Bool (Nat.ble a b) true` at two numerals in order: a
+graded type holding the point. -/
+theorem hyp {a b : Expr} {x y : Nat} (hxy : x ≤ y)
+    (ha : WellDenoted M φ σ ρ₀ a ∧ eval M φ σ ρ₀ a = natLitVal M x)
+    (hb : WellDenoted M φ σ ρ₀ b ∧ eval M φ σ ρ₀ b = natLitVal M y) :
+    WellDenotedTy M φ σ ρ₀ (.app (.app (.app (.const eqName [.succ .zero])
+        (.const ConLeche.boolName [])) (.app (.app (.const ConLeche.natBleName []) a) b))
+        (.const ConLeche.boolTrueName [])) ∧
+      (pt : V) ∈ˢ eval M φ σ ρ₀ (.app (.app (.app (.const eqName [.succ .zero])
+        (.const ConLeche.boolName [])) (.app (.app (.const ConLeche.natBleName []) a) b))
+        (.const ConLeche.boolTrueName [])) := by
+  have hv : SetTheory.app (SetTheory.app (M ConLeche.natBleName []) (natLitVal M x))
+      (natLitVal M y) = M ConLeche.boolTrueName [] := by
+    rw [fr.ble]; simp [hxy]
+  have h1 := app_mem_piV fr.bleHead (fr.natMem x)
+  have hT : M ConLeche.boolTrueName [] ∈ˢ M ConLeche.boolName [] :=
+    hv ▸ app_mem_piV h1 (fr.natMem y)
+  obtain ⟨hlaw, hsp⟩ := fr.eqLaw _ _ _ fr.boolU hT hT
+  have hev : eval M φ σ ρ₀ (.app (.app (.app (.const eqName [.succ .zero])
+        (.const ConLeche.boolName [])) (.app (.app (.const ConLeche.natBleName []) a) b))
+        (.const ConLeche.boolTrueName [])) =
+      eqv (M ConLeche.boolTrueName []) (M ConLeche.boolTrueName []) := by
+    simp only [eval_app, eval_const, List.map_cons, List.map_nil, Level.eval, ha.2, hb.2, hv]
+    exact hlaw
+  have hwd : WellDenoted M φ σ ρ₀ (.app (.app (.app (.const eqName [.succ .zero])
+        (.const ConLeche.boolName [])) (.app (.app (.const ConLeche.natBleName []) a) b))
+        (.const ConLeche.boolTrueName [])) := by
+    rw [show Expr.app (.app (.app (.const eqName [.succ .zero]) (.const ConLeche.boolName []))
+        (.app (.app (.const ConLeche.natBleName []) a) b)) (.const ConLeche.boolTrueName [])
+      = Expr.mkAppN (.const eqName [.succ .zero]) [.const ConLeche.boolName [],
+        .app (.app (.const ConLeche.natBleName []) a) b, .const ConLeche.boolTrueName []]
+      from rfl, WD_mkAppN_iff]
+    refine ⟨by simp, ?_, ?_⟩
+    · intro e he
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+      rcases he with rfl | rfl | rfl
+      · simp
+      · rw [WD_app, WD_app]
+        refine ⟨⟨by simp, ha.1, ?_⟩, hb.1, ?_⟩
+        · simp only [eval_const, List.map_nil, ha.2]
+          exact appliesTo_of_mem_piV fr.bleHead fr.natTy (fr.natMem x)
+        · simp only [eval_app, eval_const, List.map_nil, ha.2]
+          rw [hb.2]
+          exact appliesTo_of_mem_piV h1 fr.natTy (fr.natMem y)
+      · simp
+    · simpa [Level.eval, ha.2, hb.2, hv] using hsp
+  refine ⟨⟨hwd, by rw [hev]; exact IsTy_eqv _ _⟩, ?_⟩
+  rw [hev]; exact pt_mem_eqv_self _
+
+end BleFrame
+
 namespace StrFrame
 
 variable {M : Name → List Nat → V} (fr : StrFrame M) {φ : Name → Nat} {σ : Nat → V}
@@ -262,8 +346,7 @@ theorem valid {l : Expr} {xs : List UInt8}
   · simp only [ConLeche.byteArrayOfList, eval_app, eval_const, List.map_cons, List.map_nil,
       Level.eval, hl.2]
 
-/-- **A fired `Nat.ble` hypothesis** `Eq Bool (Nat.ble a b) true` at two numerals in order: a
-graded type holding the point. -/
+/-- **A fired `Nat.ble` hypothesis** at two numerals in order (`BleFrame.hyp`). -/
 theorem hyp {a b : Expr} {x y : Nat} (hxy : x ≤ y)
     (ha : WellDenoted M φ σ ρ₀ a ∧ eval M φ σ ρ₀ a = natLitVal M x)
     (hb : WellDenoted M φ σ ρ₀ b ∧ eval M φ σ ρ₀ b = natLitVal M y) :
@@ -272,44 +355,8 @@ theorem hyp {a b : Expr} {x y : Nat} (hxy : x ≤ y)
         (.const ConLeche.boolTrueName [])) ∧
       (pt : V) ∈ˢ eval M φ σ ρ₀ (.app (.app (.app (.const eqName [.succ .zero])
         (.const ConLeche.boolName [])) (.app (.app (.const ConLeche.natBleName []) a) b))
-        (.const ConLeche.boolTrueName [])) := by
-  have hv : SetTheory.app (SetTheory.app (M ConLeche.natBleName []) (natLitVal M x))
-      (natLitVal M y) = M ConLeche.boolTrueName [] := by
-    rw [fr.ble]; simp [hxy]
-  have h1 := app_mem_piV fr.bleHead (fr.natMem x)
-  have hT : M ConLeche.boolTrueName [] ∈ˢ M ConLeche.boolName [] :=
-    hv ▸ app_mem_piV h1 (fr.natMem y)
-  obtain ⟨hlaw, hsp⟩ := fr.eqLaw _ _ _ fr.boolU hT hT
-  have hev : eval M φ σ ρ₀ (.app (.app (.app (.const eqName [.succ .zero])
-        (.const ConLeche.boolName [])) (.app (.app (.const ConLeche.natBleName []) a) b))
-        (.const ConLeche.boolTrueName [])) =
-      eqv (M ConLeche.boolTrueName []) (M ConLeche.boolTrueName []) := by
-    simp only [eval_app, eval_const, List.map_cons, List.map_nil, Level.eval, ha.2, hb.2, hv]
-    exact hlaw
-  have hwd : WellDenoted M φ σ ρ₀ (.app (.app (.app (.const eqName [.succ .zero])
-        (.const ConLeche.boolName [])) (.app (.app (.const ConLeche.natBleName []) a) b))
-        (.const ConLeche.boolTrueName [])) := by
-    rw [show Expr.app (.app (.app (.const eqName [.succ .zero]) (.const ConLeche.boolName []))
-        (.app (.app (.const ConLeche.natBleName []) a) b)) (.const ConLeche.boolTrueName [])
-      = Expr.mkAppN (.const eqName [.succ .zero]) [.const ConLeche.boolName [],
-        .app (.app (.const ConLeche.natBleName []) a) b, .const ConLeche.boolTrueName []]
-      from rfl, WD_mkAppN_iff]
-    refine ⟨by simp, ?_, ?_⟩
-    · intro e he
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with rfl | rfl | rfl
-      · simp
-      · rw [WD_app, WD_app]
-        refine ⟨⟨by simp, ha.1, ?_⟩, hb.1, ?_⟩
-        · simp only [eval_const, List.map_nil, ha.2]
-          exact appliesTo_of_mem_piV fr.bleHead fr.supp.natTy (fr.natMem x)
-        · simp only [eval_app, eval_const, List.map_nil, ha.2]
-          rw [hb.2]
-          exact appliesTo_of_mem_piV h1 fr.supp.natTy (fr.natMem y)
-      · simp
-    · simpa [Level.eval, ha.2, hb.2, hv] using hsp
-  refine ⟨⟨hwd, by rw [hev]; exact IsTy_eqv _ _⟩, ?_⟩
-  rw [hev]; exact pt_mem_eqv_self _
+        (.const ConLeche.boolTrueName [])) :=
+  fr.toBle.hyp hxy ha hb
 
 end StrFrame
 

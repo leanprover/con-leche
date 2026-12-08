@@ -116,6 +116,45 @@ def ReducePinRun (env env₂ : Env)
     isDefEqCore .verified false env 1 (.app value (reduceCertVar c))
       (reduceCertVar c) = .ok true
 
+/-- **A certificate run of the old string-literal rule** (task #662), at the definition of `c`
+(`String.ofList` or `Char.ofNat`, value `v`), in the environment `env` before it and `env₂` after:
+what its certificates need (`ofListEnvOk`), and some variant whose guards pass and whose
+certificates (`ofListCertStmtsAt`) checked in `env`. -/
+def OfListRun (env env₂ : Env) (c : Name) (v : Expr) : Prop :=
+  ofListEnvOk env env₂ c = true ∧ ∃ ps : NatOpPinSet,
+    ofListPinGuard env c v ps = true ∧
+    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmtsAt c v)
+      (ofListProofsAt ps c v) = .ok true
+
+/-- **`String.ofList`'s run** (task #662): `OfListRun` at its name — what its certificates need,
+and a variant whose proofs of `ofListCertStmts` checked. -/
+def StringOfListRun (env env₂ : Env) (v : Expr) : Prop :=
+  ofListEnvOk env env₂ stringOfListName = true ∧ ∃ ps : NatOpPinSet,
+    ofListPinGuard env stringOfListName v ps = true ∧
+    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmts v)
+      (ps.ofListProofs.map (Expr.substConstAll stringOfListName v)) = .ok true
+
+/-- **`Char.ofNat`'s run** (task #662): `OfListRun` at its name — what its certificates need, and
+a variant whose proofs of `charOfNatCertStmts` checked. -/
+def CharOfNatRun (env env₂ : Env) (v : Expr) : Prop :=
+  ofListEnvOk env env₂ charOfNatName = true ∧ ∃ ps : NatOpPinSet,
+    ofListPinGuard env charOfNatName v ps = true ∧
+    checkTeleCerts (m := CheckM) (pureOps .verified) env (charOfNatCertStmts v)
+      (ps.charOfNatProofs.map (Expr.substConstAll charOfNatName v)) = .ok true
+
+/-- `OfListRun` at `String.ofList` is its run. -/
+theorem OfListRun.stringOfList {env env₂ : Env} {c : Name} {v : Expr}
+    (h : OfListRun env env₂ c v) (hc : c = stringOfListName) : StringOfListRun env env₂ v := by
+  subst hc
+  simpa [OfListRun, StringOfListRun, ofListCertStmtsAt, ofListProofsAt, ofListProofsOf] using h
+
+/-- `OfListRun` at `Char.ofNat` is its run. -/
+theorem OfListRun.charOfNat {env env₂ : Env} {c : Name} {v : Expr}
+    (h : OfListRun env env₂ c v) (hc : c = charOfNatName) : CharOfNatRun env env₂ v := by
+  subst hc
+  have hne : charOfNatName ≠ stringOfListName := by decide
+  simpa [OfListRun, CharOfNatRun, ofListCertStmtsAt, ofListProofsAt, ofListProofsOf, hne] using h
+
 /-! ## The value kinds, run half -/
 
 /-- A `defnDecl`'s guards and runs. -/
@@ -143,7 +182,9 @@ def DeclDefnRun (env : Env)
           (Expr.substConst0 cv.name value' eq.1,
            Expr.substConst0 cv.name value' eq.2))) ∧
     (natDivModNames.contains cv.name = true →
-      DivModPinRun env env₂ cv.name value')
+      DivModPinRun env env₂ cv.name value') ∧
+    (cv.name = stringOfListName → StringOfListRun env env₂ value') ∧
+    (cv.name = charOfNatName → CharOfNatRun env env₂ value')
 
 /-- A `thmDecl`'s guards and runs. -/
 def DeclThmRun (env : Env)

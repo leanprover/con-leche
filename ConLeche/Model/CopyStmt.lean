@@ -492,6 +492,24 @@ theorem EnvModel.copyStmtCore (m : EnvModel V env) (h : CopiesEnv env env')
         exact hst
       str_law := strLawS_of_lookups h.isSome_eq (hcopy.findProj _ _)
         (fun ci hf hl => (h.keep_nil hf hl).trans hf) m.laws.str_law
+      str_of_list := strOfListLawS_move (fun h' => by
+          cases hf : env'.find? ConLeche.stringOfListName with
+          | none => rw [hf] at h'; exact nomatch h'
+          | some c =>
+            rw [hf] at h'
+            have hl : c.toConstantVal.levelParams = [] := by
+              cases c <;> simp_all [ConLeche.stringOfListOk, ConstantInfo.toConstantVal]
+            rw [← h.keep_nil' hf hl, hf]; exact h')
+        (fun n hn => by rw [h.isSome_eq]; exact hn) (fun _ _ => rfl) m.laws.str_of_list
+      char_of_nat := charOfNatLawS_move (fun h' => by
+          cases hf : env'.find? ConLeche.charOfNatName with
+          | none => rw [hf] at h'; exact nomatch h'
+          | some c =>
+            rw [hf] at h'
+            have hl : c.toConstantVal.levelParams = [] := by
+              cases c <;> simp_all [ConLeche.charOfNatOk, ConstantInfo.toConstantVal]
+            rw [← h.keep_nil' hf hl, hf]; exact h')
+        (fun n hn => by rw [h.isSome_eq]; exact hn) (fun _ _ => rfl) m.laws.char_of_nat
       eq_law := by
         intro ci p hf' hp
         have he := h.keep_res hk (n := ConLeche.eqName) (by decide)

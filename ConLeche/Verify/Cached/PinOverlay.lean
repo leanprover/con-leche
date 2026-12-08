@@ -65,6 +65,11 @@ theorem reduceStoredOkF_congr (hfe : fe₁.find? = fe₂.find?) :
 
 variable {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
 
+theorem checkOfListGateF_congr2 (ops : CheckerOps m) (pins : List NatOpPinSet)
+    (fe : FEnv) (hfe : fe₁.find? = fe₂.find?) (c : Name) :
+    checkOfListGateF ops pins fe fe₁ c = checkOfListGateF ops pins fe fe₂ c := by
+  unfold checkOfListGateF ofListEnvOkF; simp only [hfe]
+
 theorem checkDivModPinF_congr2 (ops : CheckerOps m) (pins : List NatOpPinSet)
     (fe : FEnv) (hfe : fe₁.find? = fe₂.find?) (c : Name) :
     checkDivModPinF ops pins fe fe₁ c = checkDivModPinF ops pins fe fe₂ c := by

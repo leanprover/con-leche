@@ -317,9 +317,11 @@
 # str_proj_declined.ndjson: the same stream with Char.ofNat perturbed
 # to carry a (unused, unreferenced — the stream stays valid) level
 # parameter.  A string literal reads no `Char.ofNat` (it means
-# `String.ofByteArray` of its bytes, lean4#16917), so the perturbation
-# is no unsupported feature: accept, as official.
-0 str_proj_declined.ndjson
+# `String.ofByteArray` of its bytes, lean4#16917), but since task #662
+# `Char.ofNat` is certified at its own declaration (the old string-literal
+# rule), and a nonstandard definition there is declined.  Target: accept,
+# as official.
+2 str_proj_declined.ndjson
 
 # Pin-certified GMP Nat operations (task #54): per operation, a
 # dependency-closure slice of the full-Init export through the
@@ -3811,3 +3813,12 @@
 3 --compare -- cmp_redecl_c.ndjson
 3 --compare -- cmp_redecl_c.ndjson cmp_redecl_c.ndjson
 3 --compare --search-path=tests -- cmp_redecl_c.ndjson cmp_redecl_s.ndjson
+# oflist_lits.ndjson (tests/e2e/src-oflist/oflist_lits.lean, v4.36.0, task #662): the old
+# string-literal rule — a literal against `String.ofList [c₁, …]` in both orientations, every
+# UTF-8 range, the empty string, 600 characters, an old-style disequality, a literal `match`;
+# `String.ofList` stored before `Char.ofNat`.  Its twins (scripts/mk_oflist_fixtures.py) replace
+# `String.ofList`'s or `Char.ofNat`'s value by a nonstandard one: declined at that definition
+# (target: official accepts both streams; the certified names must be the toolchains' own).
+0 oflist_lits.ndjson
+2 oflist_nonstandard.ndjson
+2 charofnat_nonstandard.ndjson

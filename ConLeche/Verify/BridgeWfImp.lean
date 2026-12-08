@@ -153,6 +153,54 @@ theorem strCertApplied_wscopedB {proof : Expr} {vars : Nat} {hyps : List Expr}
     simp [Expr.wscopedB, hpw, h1w, h2w3]
   | _ :: _ :: _ :: _, hh => simp [Expr.wscopedB, hpw]
 
+/-- A telescope's binder types scoped at their positions from `i` on: the binder `i + j`'s type
+at depth `i + j` (task #662). -/
+def teleScopedB : Nat → List Expr → Bool
+  | _, [] => true
+  | i, ty :: tys => ty.wscopedB i && teleScopedB (i + 1) tys
+
+/-- A proof applied to a scoped telescope's binders is scoped at a frame that holds them. -/
+theorem teleApplied_wscopedB {d : Nat} :
+    ∀ (tys : List Expr) (e : Expr) (i : Nat), e.wscopedB d = true →
+      teleScopedB i tys = true → i + tys.length ≤ d → (teleApplied e i tys).wscopedB d = true
+  | [], _, _, he, _, _ => he
+  | ty :: tys, e, i, he, ht, hl => by
+    simp only [teleScopedB, Bool.and_eq_true] at ht
+    simp only [List.length_cons] at hl
+    refine teleApplied_wscopedB tys _ (i + 1) ?_ ht.2 (by omega)
+    simp only [Expr.wscopedB, he, ht.1, Bool.and_true, Bool.true_and, decide_eq_true_eq]
+    omega
+
+/-- The `String.ofList` certificates' statements are scoped (task #662), over a closed term for
+`String.ofList`. -/
+theorem ofListCertStmts_wscopedB {ofl : Expr} (hl : ofl.hasFvar = false) :
+    ∀ st ∈ ofListCertStmts ofl, teleScopedB 0 st.1 = true ∧ st.2.wscopedB st.1.length = true := by
+  have hl' : ∀ d, ofl.wscopedB d = true := fun _ => wscopedB_of_not_hasFvar hl
+  intro st hst
+  simp only [ofListCertStmts, List.mem_cons, List.not_mem_nil, or_false] at hst
+  rcases hst with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [teleScopedB, Expr.wscopedB, byteArrayOfList, byteListCons, byteListNil, listCharTy,
+      charCode, hl']
+
+/-- The `Char.ofNat` certificates' statements are scoped (task #662), over a closed term for
+`Char.ofNat`. -/
+theorem charOfNatCertStmts_wscopedB {ofn : Expr} (hn : ofn.hasFvar = false) :
+    ∀ st ∈ charOfNatCertStmts ofn, teleScopedB 0 st.1 = true ∧
+      st.2.wscopedB st.1.length = true := by
+  have hn' : ∀ d, ofn.wscopedB d = true := fun _ => wscopedB_of_not_hasFvar hn
+  intro st hst
+  simp only [charOfNatCertStmts, List.mem_cons, List.not_mem_nil, or_false] at hst
+  rcases hst with rfl | rfl <;> simp [teleScopedB, Expr.wscopedB, charCode, hn']
+
+/-- The statements at the definition of `c`, whose closed value `v` stands for it. -/
+theorem ofListCertStmtsAt_wscopedB {c : Name} {v : Expr} (hv : v.hasFvar = false) :
+    ∀ st ∈ ofListCertStmtsAt c v, teleScopedB 0 st.1 = true ∧
+      st.2.wscopedB st.1.length = true := by
+  unfold ofListCertStmtsAt
+  split
+  · exact ofListCertStmts_wscopedB hv
+  · exact charOfNatCertStmts_wscopedB hv
+
 /-! ## A checked constant's type slot -/
 
 /-- Close a goal whose hypothesis is a pure run that begins with a

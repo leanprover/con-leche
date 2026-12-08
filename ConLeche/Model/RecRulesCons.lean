@@ -2,6 +2,7 @@ module
 
 import ConLeche.Verify.EnvWF
 public import ConLeche.Model.BasisCons
+import ConLeche.Model.Env.OfListLaws
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -104,6 +105,56 @@ theorem strLawS_of_lookups {env env' : Env} {M : Name → List Nat → V}
     rw [hf] at hv
     rw [hV ci hf (ConLeche.isValidUTF8TyOk_inv hv).1]
     exact hv
+
+/-! ## The old string-literal rule's two laws (task #662) -/
+
+/-- **`String.ofList`'s law, moved** to an environment storing `String.ofList` as such only where
+this one does and keeping every stored name, and a model agreeing on the stored names. -/
+theorem strOfListLawS_move {env env' : Env} {M M' : Name → List Nat → V}
+    (hkey : ConLeche.stringOfListOk (env'.find? ConLeche.stringOfListName) = true →
+      ConLeche.stringOfListOk (env.find? ConLeche.stringOfListName) = true)
+    (hkeep : ∀ n, (env.find? n).isSome = true → (env'.find? n).isSome = true)
+    (hag : AgreeOn env M M') (h : StrOfListLaw env M) : StrOfListLaw env' M' := by
+  intro h'
+  have h0 := hkey h'
+  obtain ⟨hfp, hb⟩ := h h0
+  have hs : (env.find? ConLeche.stringOfListName).isSome = true := by
+    revert h0; cases env.find? ConLeche.stringOfListName <;> simp [ConLeche.stringOfListOk]
+  refine ⟨fun d hd => hkeep d (hfp d hd), ?_⟩
+  rw [← hag _ hs]
+  exact hb.agree hfp hag
+
+/-- **`Char.ofNat`'s law, moved** (as `strOfListLawS_move`). -/
+theorem charOfNatLawS_move {env env' : Env} {M M' : Name → List Nat → V}
+    (hkey : ConLeche.charOfNatOk (env'.find? ConLeche.charOfNatName) = true →
+      ConLeche.charOfNatOk (env.find? ConLeche.charOfNatName) = true)
+    (hkeep : ∀ n, (env.find? n).isSome = true → (env'.find? n).isSome = true)
+    (hag : AgreeOn env M M') (h : CharOfNatLaw env M) : CharOfNatLaw env' M' := by
+  intro h'
+  have h0 := hkey h'
+  obtain ⟨hfp, hb⟩ := h h0
+  have hs : (env.find? ConLeche.charOfNatName).isSome = true := by
+    revert h0; cases env.find? ConLeche.charOfNatName <;> simp [ConLeche.charOfNatOk]
+  refine ⟨fun d hd => hkeep d (hfp d hd), ?_⟩
+  rw [← hag _ hs]
+  exact hb.agree hfp hag
+
+/-- **Both laws along an extension** where the name's lookup is kept (`hn`). -/
+theorem strOfListLawS_ext {env env' : Env} {M M' : Name → List Nat → V} (hx : EnvExtS env env')
+    (hn : env'.find? ConLeche.stringOfListName = env.find? ConLeche.stringOfListName ∨
+      ConLeche.stringOfListOk (env'.find? ConLeche.stringOfListName) = false)
+    (hag : AgreeOn env M M') (h : StrOfListLaw env M) : StrOfListLaw env' M' :=
+  strOfListLawS_move (fun h' => by rcases hn with hn | hn <;> rw [hn] at h' <;> simp_all)
+    (fun n hs => by
+      obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hs; rw [hx.find n ci hci]; rfl) hag h
+
+theorem charOfNatLawS_ext {env env' : Env} {M M' : Name → List Nat → V} (hx : EnvExtS env env')
+    (hn : env'.find? ConLeche.charOfNatName = env.find? ConLeche.charOfNatName ∨
+      ConLeche.charOfNatOk (env'.find? ConLeche.charOfNatName) = false)
+    (hag : AgreeOn env M M') (h : CharOfNatLaw env M) : CharOfNatLaw env' M' :=
+  charOfNatLawS_move (fun h' => by rcases hn with hn | hn <;> rw [hn] at h' <;> simp_all)
+    (fun n hs => by
+      obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hs; rw [hx.find n ci hci]; rfl) hag h
 
 theorem EnvExtS.back {env env' : Env} (hx : EnvExtS env env') {n : Name} {ci : ConstantInfo}
     (hn : (env.find? n).isSome = true) (h : env'.find? n = some ci) : env.find? n = some ci := by

@@ -127,6 +127,16 @@ theorem litProjF?_eq (env : Env) : litProjF? (mkFEnv env) = litProj? env := by
         byteTableOkF_eq]
   | _ => rfl
 
+/-- The indexed guard of the old string-literal rule (task #662) is `ofListOn`. -/
+theorem ofListOnF_eq (env : Env) : ofListOnF (mkFEnv env) = ofListOn env := by
+  simp only [ofListOnF, ofListOn, strTableOkF_eq, mkFEnv_find?]
+
+/-- The indexed expansion of the old string-literal rule is `strOfListExpand`. -/
+theorem strOfListExpandF_eq (env : Env) : strOfListExpandF (mkFEnv env) = strOfListExpand env := by
+  funext a b
+  unfold strOfListExpandF strOfListExpand
+  split <;> split <;> simp_all [ofListOnF_eq]
+
 theorem natOpGuardF_eq (env : Env) (c : Name) :
     natOpGuardF (mkFEnv env) c = natOpGuard env c := by
   simp only [natOpGuardF, natOpGuard, mkFEnv_find?, natLitSupportedF_eq]

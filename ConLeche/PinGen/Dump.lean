@@ -540,13 +540,18 @@ private def addExposed (decl : Declaration) : Elab.TermElabM Unit := do
     addDecl decl (forceExpose := true)
   compileDecl decl
 
+/-- The operations whose pin slot `ConLeche.NatOpPinSet` has no field for: their variants are
+told apart by their type pins alone (`Char.ofNat`'s, task #662), and the dump's slot holds
+`Sort 0`. -/
+def pinlessOps : List String := ["Char.ofNat"]
+
 def spliceOpDump (suffix : String) (o : PinOpDump) :
     Elab.TermElabM (Lean.Name × Lean.Name × Lean.Expr) := do
   let pinName := o.pinName.toName.appendAfter suffix
   let pinDecl := Declaration.defnDecl {
     name := pinName, levelParams := [], type := exprT,
     value := o.pin.value, hints := .abbrev, safety := .safe }
-  addExposed pinDecl
+  unless pinlessOps.contains o.op do addExposed pinDecl
   let proofsName := o.proofsName.toName.appendAfter suffix
   let mut proofConsts : List Lean.Expr := []
   for i in [0:o.proofs.size] do
@@ -582,7 +587,8 @@ def spliceOpDump (suffix : String) (o : PinOpDump) :
 /-- The operations in the field order of `ConLeche.NatOpPinSet`. -/
 def pinSetOpOrder : List String :=
   ["Nat.div", "Nat.mod", "Nat.gcd", "Nat.land", "Nat.lor", "Nat.xor",
-   "Nat.shiftLeft", "Nat.shiftRight", "String"]
+   "Nat.shiftLeft", "Nat.shiftRight", "String", "String.ofList", "Char.ofNat"]
+
 
 /-- Splice one dump as the variant `natOpPinSet_v<i>`; returns its
 name. -/
@@ -595,7 +601,7 @@ def spliceDump (i : Nat) (d : PinDumpFile) : Elab.TermElabM Lean.Name := do
     let some o := d.ops.find? (·.op == op) |
       throwError "pin dump {d.toolchain} carries no pin for {op}"
     let (pn, prn, tps) ← spliceOpDump suffix o
-    pins := pins.push (.const pn [])
+    unless pinlessOps.contains op do pins := pins.push (.const pn [])
     proofs := proofs.push (.const prn [])
     typePins := typePins.push tps
   let setName := (`ConLeche.natOpPinSet).appendAfter suffix

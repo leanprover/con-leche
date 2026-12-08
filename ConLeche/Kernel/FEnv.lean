@@ -448,6 +448,17 @@ def strTableOkF (fe : FEnv) : Bool :=
       e.levelParams.isEmpty
   | none => false
 
+/-- `ofListOn` through the index. -/
+def ofListOnF (fe : FEnv) : Bool :=
+  strTableOkF fe && stringOfListOk (fe.find? stringOfListName) &&
+    charOfNatOk (fe.find? charOfNatName) && charTyOk (fe.find? charName)
+
+/-- `strOfListExpand` through the index. -/
+def strOfListExpandF (fe : FEnv) : Expr → Expr → Option Expr
+  | .lit (.strVal s), .app (.const c []) _ =>
+    if c == stringOfListName && ofListOnF fe then some (strLitOfList s) else none
+  | _, _ => none
+
 /-- `strGateOk` through the index. -/
 def strGateOkF (fe : FEnv) : Bool := strTableOkF fe && fe.strLit
 

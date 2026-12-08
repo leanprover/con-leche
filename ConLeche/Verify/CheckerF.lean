@@ -160,6 +160,24 @@ theorem strPinGuardF_eq (env : Env) (ps : NatOpPinSet) :
   simp only [strPinGuardF, strPinGuard, strCertGuardF_eq, constsResolveF_eq, mkFEnv_find?,
     typePinStoredF_eq]
 
+theorem teleCertGuardF_eq (env : Env) (tys : List Expr) (concl proof : Expr) :
+    teleCertGuardF (mkFEnv env) tys concl proof = teleCertGuard env tys concl proof := by
+  simp only [teleCertGuardF, teleCertGuard, constsResolveF_eq]
+
+theorem ofListPinGuardF_eq (env : Env) (c : Name) (v : Expr) (ps : NatOpPinSet) :
+    ofListPinGuardF (mkFEnv env) c v ps = ofListPinGuard env c v ps := by
+  simp only [ofListPinGuardF, ofListPinGuard, teleCertGuardF_eq, constsResolveF_eq,
+    mkFEnv_find?, typePinStoredF_eq]
+
+theorem charTowerOkF_eq (env : Env) : charTowerOkF (mkFEnv env) = charTowerOk env := by
+  simp only [charTowerOkF, charTowerOk, byteFieldOkF, byteFieldOk,
+    structTypeValuedF, structTypeValued, mkFEnv_find?, mkFEnv_findProj?] <;> rfl
+
+theorem ofListEnvOkF_eq (env env2 : Env) (c : Name) :
+    ofListEnvOkF (mkFEnv env) (mkFEnv env2) c = ofListEnvOk env env2 c := by
+  simp only [ofListEnvOkF, ofListEnvOk, charOfNatEnvGuardF, charOfNatEnvGuard, charTowerOkF_eq,
+    strTableOkF_eq, strCertEnvGuardF_eq, natLitSupportedF_eq, mkFEnv_find?]
+
 /-! ## Monadic mirrors (non-extending: plain program equalities) -/
 
 section Monadic
@@ -260,6 +278,37 @@ theorem checkStrCertLoopF_eq (ops : CheckerOps m) (env : Env) :
 theorem checkStrCertPinF_eq (ops : CheckerOps m) (env : Env) :
     checkStrCertPinF ops pins (mkFEnv env) = checkStrCertPin ops pins env := by
   simp only [checkStrCertPinF, checkStrCertPin, strCertEnvGuardF_eq, checkStrCertLoopF_eq]
+
+omit [MonadExceptOf CheckError m] in
+theorem checkTeleCertsF_eq (ops : CheckerOps m) (env : Env) :
+    ∀ (stmts : List (List Expr × Expr)) (proofs : List Expr),
+      checkTeleCertsF ops (mkFEnv env) stmts proofs = checkTeleCerts ops env stmts proofs
+  | [], [] => rfl
+  | [], _ :: _ => rfl
+  | _ :: _, [] => rfl
+  | (tys, concl) :: srest, proof :: prest => by
+    simp only [checkTeleCertsF, checkTeleCerts, teleCertGuardF_eq, mkFEnv_env,
+      checkTeleCertsF_eq ops env srest prest]
+
+omit [MonadExceptOf CheckError m] in
+theorem checkOfListCertsAtF_eq (ops : CheckerOps m) (env : Env) (c : Name) (v : Expr)
+    (ps : NatOpPinSet) :
+    checkOfListCertsAtF ops (mkFEnv env) c v ps = checkOfListCertsAt ops env c v ps := by
+  simp only [checkOfListCertsAtF, checkOfListCertsAt, mkFEnv_env, checkTeleCertsF_eq,
+    checkTypePinsF_eq, utf8EncodeStoredF_eq]
+
+theorem checkOfListLoopF_eq (ops : CheckerOps m) (env : Env) (c : Name) (v : Expr) :
+    ∀ (pss : List NatOpPinSet) (tried : List String),
+      checkOfListLoopF ops (mkFEnv env) c v pss tried = checkOfListLoop ops env c v pss tried
+  | [], _ => rfl
+  | ps :: rest, tried => by
+    simp only [checkOfListLoopF, checkOfListLoop, ofListPinGuardF_eq, checkOfListCertsAtF_eq,
+      checkOfListLoopF_eq ops env c v rest]
+
+theorem checkOfListGateF_eq (ops : CheckerOps m) (env env2 : Env) (c : Name) :
+    checkOfListGateF ops pins (mkFEnv env) (mkFEnv env2) c = checkOfListGate ops pins env env2 c := by
+  simp only [checkOfListGateF, checkOfListGate, ofListEnvOkF_eq, mkFEnv_find?, mkFEnv_env,
+    checkOfListLoopF_eq] <;> rfl
 
 end Monadic
 

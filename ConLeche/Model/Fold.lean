@@ -15,6 +15,7 @@ import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.BasisBlock
 import ConLeche.Model.StrCert
+import ConLeche.Model.OfListCert
 import ConLeche.Verify.Cached.PushChain
 
 public section
@@ -352,17 +353,20 @@ theorem LfpCover.consValue {m : EnvModel V env} {c₀ : ConstantInfo}
   h.cons hfresh hL (fun _ h => h) (fun cv caps he => absurd he (hni cv caps))
     (fun _ h => Or.inl h) (fun cv a b T he => absurd he (hnc cv a b T))
 
-/-- **The laws other tiers own, at a fresh cons that is no literal operation and no
+/-- **The laws other tiers own, at a fresh cons that is no certified name (`natOpName`) and no
 recursor**: the transports. -/
 theorem ownedLawsS_fresh (m : EnvModel V env) {c₀ : ConstantInfo} {L : List Nat → V}
     (hfresh : env.find? c₀.name = none) (hwf₂ : EnvWF (env.consC c₀))
-    (hop : c₀.name ∉ ConLeche.natOpNames) (hdm : c₀.name ∉ ConLeche.natDivModNames)
-    (hbo : c₀.name ∉ ConLeche.byteOpNames)
+    (hop : ConLeche.natOpName c₀.name = false)
     (hnrec : ∀ cv mI rP isK rules, c₀ ≠ .recInfo cv mI rP isK rules) :
     OwnedLaws (env.consC c₀) (MWith m.M c₀.name L) :=
   have hag := agreeOn_MWith (M := m.M) L hfresh
-  ⟨consTransport.nat_ops m hfresh hwf₂ hag hop, consTransport.div_mod m hfresh hwf₂ hag hdm,
+  have ⟨hop1, hdm, hbo⟩ := ConLeche.not_mem_natOpNames_of hop
+  have ⟨hsl, hcn⟩ := ConLeche.not_ofListGate_of hop
+  ⟨consTransport.nat_ops m hfresh hwf₂ hag hop1, consTransport.div_mod m hfresh hwf₂ hag hdm,
     consTransport.byte_ops m hfresh hwf₂ hag hbo,
+    consTransport.str_of_list m hfresh hwf₂ hag hsl,
+    consTransport.char_of_nat m hfresh hwf₂ hag hcn,
     recRulesS_cons_fresh consTransport m hfresh hwf₂ hag
       fun cv mI rP isK rules he => absurd he (hnrec cv mI rP isK rules),
     consTransport.tower_ok m hfresh hwf₂ hag⟩
@@ -453,7 +457,7 @@ theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover 
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
     StepS V env m.M env₂ := by
   have hR₀ := hR
-  obtain ⟨type', value', hcv, hvfr, rfl, hnatc, hbytec, hdmc⟩ := hR
+  obtain ⟨type', value', hcv, hvfr, rfl, hnatc, hbytec, hdmc, hslc, hcnc⟩ := hR
   obtain ⟨hfind, -, hlbt, hitf, hann, -, htr, ⟨stype, u, hst, hens⟩, -⟩ := hcv
   obtain ⟨hvlb, hvhf, hannv, hvp, -, ⟨vtype, hvrun, hvde⟩⟩ := hvfr
   subst hann; subst value'
@@ -497,11 +501,18 @@ theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover 
     show eval m.M (Level.assign cv.levelParams []) σ₀ ρ₀ value = _
     rw [hlp0] at hvp ⊢
     exact eval_congr_φ (ps := []) (fun _ h => nomatch h) ρ₀ hvp
+  -- a level-free definition's leaf is its value at every assignment
+  have hvalG : cv.levelParams = [] →
+      ∀ φ, MWith m.M cv.name L cv.name [] = eval m.M φ σ₀ ρ₀ value := fun hlp0 φ => by
+    rw [MWith_self]
+    show eval m.M (Level.assign cv.levelParams []) σ₀ ρ₀ value = _
+    rw [hlp0] at hvp ⊢
+    exact eval_congr_φ (ps := []) (fun _ h => nomatch h) ρ₀ hvp
   have hnk : (∀ cv₁ mI, defnC cv value hint ≠ .indInfo cv₁ mI) ∧
       ∀ cv₁ a b iT, defnC cv value hint ≠ .ctorInfo cv₁ a b iT :=
     ⟨fun _ _ h => (nomatch h), fun _ _ _ _ h => nomatch h⟩
   have hown : OwnedLaws (env.consC (defnC cv value hint)) (MWith m.M cv.name L) := by
-    refine ⟨?_, ?_, ?_, recRulesS_cons_fresh consTransport m hfresh hwf₂ hag
+    refine ⟨?_, ?_, ?_, ?_, ?_, recRulesS_cons_fresh consTransport m hfresh hwf₂ hag
         fun _ _ _ _ _ h => (nomatch h),
       consTransport.tower_ok m (c₀ := defnC cv value hint) hfresh hwf₂ hag⟩
     · by_cases hop : cv.name ∈ ConLeche.natOpNames
@@ -527,6 +538,14 @@ theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover 
           hg2 hself htw hruns hvhf hvlb
           (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag (hvalB hself)
       · exact consTransport.byte_ops m hfresh hwf₂ hag hbo
+    · by_cases hsl : cv.name = ConLeche.stringOfListName
+      · exact strOfListLawS_install m hoff hsl hfresh (hslc hsl) hvhf hvlb
+          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag hvalG
+      · exact consTransport.str_of_list m hfresh hwf₂ hag hsl
+    · by_cases hcn : cv.name = ConLeche.charOfNatName
+      · exact charOfNatLawS_install m hoff hcn hfresh (hcnc hcn) hvhf hvlb
+          (fun φ => (hrow φ).1) (fun φ => (hrow φ).2) hag hvalG
+      · exact consTransport.char_of_nat m hfresh hwf₂ hag hcn
   obtain ⟨-, m', hM', hL, hpt⟩ := harvestDefn m hR₀ hwf₂ hnres hcl hown
     (consTransport.lfp m hfresh hwf₂ hag)
   have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact hag
@@ -548,9 +567,8 @@ theorem thmStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m
   obtain ⟨hfind, -, hlbt, hitf, hann, -, htr, -⟩ := hcv
   subst hann
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
-  obtain ⟨hop1, hop2, hop3⟩ := ConLeche.not_mem_natOpNames_of hop
   obtain ⟨-, m', hM', hL⟩ := harvestThm m hR₀ hwf₂ hnres (harvestClaims m hoff)
-    (ownedLawsS_fresh m (c₀ := thmC cv) hfresh hwf₂ hop1 hop2 hop3 fun _ _ _ _ _ h => nomatch h)
+    (ownedLawsS_fresh m (c₀ := thmC cv) hfresh hwf₂ hop fun _ _ _ _ _ h => nomatch h)
     (consTransport.lfp m hfresh hwf₂ (agreeOn_MWith _ hfresh))
   have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact agreeOn_MWith _ hfresh
   refine ⟨m', hag', hcov.consValue hfresh hL (fun _ _ h => nomatch h)
@@ -591,7 +609,6 @@ theorem opaqueReduceStep (m : EnvModel V env) (hoff : OffBase env m.M)
     rcases hc with h | h <;> rw [h] <;> rfl
   let L : List Nat → V := fun _ => eval m.M φ₀ σ₀ ρ₀ value
   have hag := agreeOn_MWith (M := m.M) L hfresh
-  obtain ⟨hop1, hop2, hop3⟩ := ConLeche.not_mem_natOpNames_of hop
   have hty : ConstTy (MWith m.M cv.name L) (opaqueC cv) := by
     refine constTyS_of_rows m (c₀ := opaqueC cv) hfresh htr fun vals hl => ?_
     have hl' : vals = [] := by
@@ -610,7 +627,7 @@ theorem opaqueReduceStep (m : EnvModel V env) (hoff : OffBase env m.M)
   obtain ⟨m', hM', hL⟩ := harvestCons m (c₀ := opaqueC cv) L hfresh hwf₂ hnres
     (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ _ h => nomatch h) hty
     (Defn.of_not_defn fun _ _ _ h => nomatch h) hR'
-    (ownedLawsS_fresh m hfresh hwf₂ hop1 hop2 hop3 fun _ _ _ _ _ h => nomatch h)
+    (ownedLawsS_fresh m hfresh hwf₂ hop fun _ _ _ _ _ h => nomatch h)
     (consTransport.lfp m hfresh hwf₂ hag)
   have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact hag
   refine ⟨m', hag', hcov.consValue hfresh hL (fun _ _ h => nomatch h)
@@ -640,10 +657,9 @@ theorem opaqueStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCove
   obtain ⟨-, -, hannv, hvp, -⟩ := hvfr
   subst hann; subst value'
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
-  obtain ⟨hop1, hop2, hop3⟩ := ConLeche.not_mem_natOpNames_of hop
   obtain ⟨-, m', hM', hL, hpt⟩ := harvestOpaque m hR₀ hwf₂ hnres (harvestClaims m hoff)
     (fun h => absurd h hred)
-    (ownedLawsS_fresh m (c₀ := opaqueC cv) hfresh hwf₂ hop1 hop2 hop3 fun _ _ _ _ _ h => nomatch h)
+    (ownedLawsS_fresh m (c₀ := opaqueC cv) hfresh hwf₂ hop fun _ _ _ _ _ h => nomatch h)
     (consTransport.lfp m hfresh hwf₂ (agreeOn_MWith _ hfresh))
   have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact agreeOn_MWith _ hfresh
   refine ⟨m', hag', hcov.consValue hfresh hL (fun _ _ h => nomatch h)
@@ -664,10 +680,9 @@ theorem axiomCons (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover
     (hnotreduce : cv.name ∉ ConLeche.reduceOpNames) :
     StepS V env m.M (env.consC (axiomC cv type')) := by
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hcv.1
-  obtain ⟨hop1, hop2, hop3⟩ := ConLeche.not_mem_natOpNames_of hop
   obtain ⟨m', hM', hL, hpt, -⟩ := harvestAxiom m hcv hwf₂ hnres (harvestClaims m hoff) hmemA
     hnotreduce
-    (ownedLawsS_fresh m (c₀ := axiomC cv type') hfresh hwf₂ hop1 hop2 hop3
+    (ownedLawsS_fresh m (c₀ := axiomC cv type') hfresh hwf₂ hop
       fun _ _ _ _ _ h => nomatch h)
     (consTransport.lfp m hfresh hwf₂ (agreeOn_MWith _ hfresh))
   have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact agreeOn_MWith _ hfresh

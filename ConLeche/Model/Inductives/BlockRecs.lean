@@ -162,6 +162,7 @@ theorem envExt_blockCtors (hS : ConLeche.Verify.StoredFacts env₁)
     unfold Env.findTable?
     rw [blockCtors_ext hCtors _ _ hci, hci, consBlockCtors_tables]
   facts := hS
+  defs _ _ _ _ h := ConLeche.Semantics.consBlockCtors_find?_defnInfo h
 
 omit [SetTheory V] in
 /-- **The classes' check moves from the formers' to the constructors' environment**

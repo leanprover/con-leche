@@ -69,6 +69,25 @@ def stringOfByteArrayName : Name := stringName.str "ofByteArray"
 /-- The name `List`. -/
 def listName : Name := anonymous |>.str "List"
 
+/-- The name `List.utf8Encode` (the definition the string certificates' variants are told apart
+by, `NatOpPinSet.stringPin`). -/
+def listUtf8EncodeName : Name := listName.str "utf8Encode"
+
+/-! The names of the old string-literal rule (task #662, official v4.36's
+`try_string_lit_expansion`): a string literal against a `String.ofList` application is compared
+as `String.ofList [Char.ofNat c₁, …]`.  `String.ofList` and `Char.ofNat` are reserved to
+definitions, each certified at its own install (`ofListGateNames`); `Char` is an ordinary stream
+declaration. -/
+
+/-- The name `String.ofList`. -/
+def stringOfListName : Name := stringName.str "ofList"
+
+/-- The name `Char`. -/
+def charName : Name := anonymous |>.str "Char"
+
+/-- The name `Char.ofNat`. -/
+def charOfNatName : Name := charName.str "ofNat"
+
 /-- The name `List.nil`. -/
 def listNilName : Name := listName.str "nil"
 
@@ -119,6 +138,9 @@ def bitVecName : Name := anonymous |>.str "BitVec"
 
 /-- The name `Fin` (the field type of `BitVec`). -/
 def finName : Name := anonymous |>.str "Fin"
+
+/-- The name `UInt32` (the field type of `Char`). -/
+def uint32Name : Name := anonymous |>.str "UInt32"
 
 /-- Names reserved for the pinned basis blocks; no other declaration
 may use them. -/

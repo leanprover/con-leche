@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Modular.RestrictBase
 import ConLeche.Model.DivMod
 import ConLeche.Model.NatEqs
+import ConLeche.Model.Env.OfListLaws
 public import ConLeche.Verify.NatOpFrag
 
 public section
@@ -221,6 +222,38 @@ theorem str_law : StrLaw C MC := by
     rw [hmap hcv]; exact hV
   · rw [S.leaf stringName hS _ hVR, (byteLitOk_congr (S.agree hS) hbR s.toUTF8).2.symm]
     exact hval s
+
+/-- **`String.ofList`'s law, from its own source** (task #662): a context storing it as a
+level-free definition has it from a source storing it so, and what the law reads (its
+`ofListFootprint`) is read alike from that source. -/
+theorem str_of_list : StrOfListLaw C MC := by
+  intro hO
+  obtain ⟨ci, hf⟩ : ∃ ci, C.find? stringOfListName = some ci := by
+    revert hO; cases C.find? stringOfListName <;> simp [stringOfListOk]
+  rw [hf] at hO
+  have hE := S.src_eq hf fun cv h => by subst h; simp [stringOfListOk] at hO
+  obtain ⟨-, hbody⟩ := (S.m stringOfListName).laws.str_of_list (by rw [hE]; exact hO)
+  have hR : ∀ d ∈ ofListFootprint stringOfListName,
+      ((R stringOfListName).find? d).isSome = true := fun d hd =>
+    S.footR hf (ConLeche.Model.ofListFoot_pin (by decide) hd)
+  refine ⟨fun d hd => S.storedC (hR d hd), ?_⟩
+  rw [S.leafSelf hf]
+  exact hbody.agree hR (S.agree (isSome_of hf))
+
+/-- **`Char.ofNat`'s law, from its own source** (task #662), as `str_of_list`. -/
+theorem char_of_nat : CharOfNatLaw C MC := by
+  intro hN
+  obtain ⟨ci, hf⟩ : ∃ ci, C.find? charOfNatName = some ci := by
+    revert hN; cases C.find? charOfNatName <;> simp [charOfNatOk]
+  rw [hf] at hN
+  have hE := S.src_eq hf fun cv h => by subst h; simp [charOfNatOk] at hN
+  obtain ⟨-, hbody⟩ := (S.m charOfNatName).laws.char_of_nat (by rw [hE]; exact hN)
+  have hR : ∀ d ∈ ofListFootprint charOfNatName,
+      ((R charOfNatName).find? d).isSome = true := fun d hd =>
+    S.footR hf (ConLeche.Model.ofListFoot_pin (by decide) hd)
+  refine ⟨fun d hd => S.storedC (hR d hd), ?_⟩
+  rw [S.leafSelf hf]
+  exact hbody.agree hR (S.agree (isSome_of hf))
 
 theorem div_mod : DivMod C MC := by
   intro c hcN ci hf
