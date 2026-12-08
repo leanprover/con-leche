@@ -353,7 +353,7 @@ theorem _root_.ConLeche.PureRun.quot {pins : List NatOpPinSet} {ds : List Declar
   | nil => exact nomatch hd
   | cons hs _ ih =>
     rcases List.mem_cons.mp hd with rfl | hd
-    · exact (Semantics.checkDeclRun_ofEnvFactsK hs).2.1
+    · exact (Semantics.checkDeclRun_ofEnvFactsK hs).2.1.1
     · exact ih hd
 
 /-- **A pinned quotient record installs its own name.** -/

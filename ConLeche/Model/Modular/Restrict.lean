@@ -42,6 +42,7 @@ noncomputable def model : EnvModel V C where
       nat_ops := S.nat_ops
       div_mod := S.div_mod
       byte_ops := S.byte_ops
+      str_law := S.str_law
       eq_law := S.eq_law
       rec_rules := S.rec_rules
       reduce_ops := S.reduce_ops

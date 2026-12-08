@@ -103,9 +103,8 @@ theorem Infer.rnf {env : Env} :
     simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, hf, Option.isSome_some]
   | _, _, _, _, .natLit h, _ => by
     simpa [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, ConLeche.natLitStored] using h
-  | _, _, _, _, .strLit h, _ => by
-    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, ConLeche.strLitStored,
-      ConLeche.natLitStored]
+  | _, _, _, _, .strLit h _, _ => by
+    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve]
   | _, _, _, _, .byteLit h, _ => by
     simpa [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve] using h
   | _, _, _, _, .forallE h1 _ h3 _, hg => by
