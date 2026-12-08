@@ -128492,3 +128492,32 @@ Fixtures (`tests/olean.sh`):
 
 `#guard`s for `formatOfVersion` are in `OleanTests`.  Also removed: a stale mention of #654's
 `rootWithTries` in `Part.ofBytes`'s docstring.
+
+## TASK #660 — every `.olean` read checks its header against `--olean-version` (2026-12-08, branch agent/660-olean-version-all, base master 5936862c8)
+
+Maintainer ruling on #659's open point.  The option's version must write the format version of
+EVERY `.olean` file the run reads, in every mode: the default run, `--compare`, `--module`,
+`--modular`, `--schedule` and its workers, and `--check-graph`'s header reads.  This covers
+each part of a module (`.olean`, `.olean.server`, `.olean.private`).
+
+**One place.**  `headerOk ov path b` is the one function that reads a file's header, and it
+now does the check (`ov.all (· == formatOfVersion …)`, same `.internal` class and message as
+#659).  The header read (`hdrStep ov`/`hdrFin ov` under `readImportsAt ov`) and the whole-file
+read (`Part.ofBytes ov` → `headerOk ov`) both go through it; `Part.ofBytes` no longer checks on
+its own.  The version reaches the header read the way it reaches the whole read:
+* `moduleImports sp` → `readImportsAt sp.oleanVersion`;
+* the worker tables' header reads → `readImportsAt R.oleanVersion`;
+* the plain graph run's `Roots` (`runReq`) now carry `ov` too.
+The check sits on the format byte (5), so it holds of every prefix: `headerOk_prefix` carries
+it, and `headerOk_checks` lists it as a seventh fact.  Proof repairs: `readImportsAt_within`,
+`moduleImports_trims` (`Trims.ov`), `moduleImports_at`, `tabImports_keeps` (the resolved roots
+keep the version), `modTables_within`, `levelsGo_trims`.
+
+Fixtures (`tests/olean.sh`):
+* `--check-graph`: a mismatch flips the pinned accept to 3, and a matching version reads;
+* `--compare`: a mismatch gives 3, a matching version accepts;
+* `--schedule`: the graph phase gives 3;
+* Tiny with only its `.olean.server`, or only its `.olean.private`, in format 4, read with
+  4.36.0: 3, naming that part, default and `--modular`.
+
+The olean gate stands at 695/695.  OVERVIEW's option entry loses the check-graph caveat.

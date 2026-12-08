@@ -131,9 +131,9 @@ theorem extract_step {b : ByteArray} {off csz : Nat} (ho : off ≤ b.size) (hc :
 /-- **The forward read finds what the file holds**: from the bytes before
 `off`, the reads from `off` on, folded by the header read's step, give
 imports only where the file's bytes give them. -/
-theorem foldList_hdr (path : String) (csz : Nat) (b : ByteArray) (x : Array ImportRec) :
+theorem foldList_hdr (ov : Option String) (path : String) (csz : Nat) (b : ByteArray) (x : Array ImportRec) :
     ∀ off acc, off ≤ b.size → acc = b.extract 0 off →
-      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (.ok x) →
+      foldList (hdrStep ov path) (hdrFin ov path) acc (readsFrom csz b off) = .ok (.ok x) →
       importsPre b = some x := by
   intro off
   induction off using readsFrom.induct (csz := csz) (b := b) with
@@ -144,7 +144,7 @@ theorem foldList_hdr (path : String) (csz : Nat) (b : ByteArray) (x : Array Impo
     simp only [foldList] at h
     have happ := extract_step (b := b) ho hc.1
     rw [← hacc] at happ
-    cases hs : hdrStep path acc (b.extract off (min (off + csz) b.size)) with
+    cases hs : hdrStep ov path acc (b.extract off (min (off + csz) b.size)) with
     | ok s =>
       simp only [hs] at h
       unfold hdrStep at hs
@@ -179,9 +179,9 @@ theorem foldList_hdr_complete {ov : Option String} {path : String} {csz : Nat} {
     {x : Array ImportRec} (hp : Part.ofBytes ov path b = .ok ex) (hi : importsPre b = some x)
     (h0 : 0 < csz) (h8 : csz % 8 = 0) :
     ∀ off acc, off ≤ b.size → off % 8 = 0 → acc = b.extract 0 off →
-      foldList (hdrStep path) (hdrFin path) acc (readsFrom csz b off) = .ok (.ok x) := by
+      foldList (hdrStep ov path) (hdrFin ov path) acc (readsFrom csz b off) = .ok (.ok x) := by
   have hb8 : b.size % 8 = 0 := by
-    have := (headerOk_checks (Part.ofBytes_header hp)).2.2.2.2.1
+    have := (headerOk_checks (Part.ofBytes_header hp)).2.2.2.2.2.1
     simpa using this
   intro off
   induction off using readsFrom.induct (csz := csz) (b := b) with
@@ -192,11 +192,11 @@ theorem foldList_hdr_complete {ov : Option String} {path : String} {csz : Nat} {
     have happ := extract_step (b := b) ho hc.1
     rw [← hacc] at happ
     have hk8 : (min (off + csz) b.size) % 8 = 0 := by omega
-    have hstep : hdrStep path acc (b.extract off (min (off + csz) b.size)) =
+    have hstep : hdrStep ov path acc (b.extract off (min (off + csz) b.size)) =
         (match hdrWalk (b.extract 0 (min (off + csz) b.size))
             (dataStart (b.extract 0 (min (off + csz) b.size))) with
          | .short => .ok (b.extract 0 (min (off + csz) b.size))
-         | _ => .error ((headerOk path (b.extract 0 (min (off + csz) b.size))).map
+         | _ => .error ((headerOk ov path (b.extract 0 (min (off + csz) b.size))).map
              fun _ => importsOr (b.extract 0 (min (off + csz) b.size)))) := by
       simp only [hdrStep, happ]
       cases hdrWalk (b.extract 0 (min (off + csz) b.size))
@@ -231,8 +231,8 @@ theorem hdrChunk_toNat : hdrChunk.toNat = 4096 := by
   simp [hdrChunk]
 
 /-- **The header read's value** is `importsPre` of the file's bytes. -/
-theorem readImportsAt_ok {loc : Located} {m : Name} {fs : FS} {hs : HS} {imps : Array ImportRec}
-    {hs' : HS} (h : (readImportsAt loc m : ModelIO _) fs hs (.ok (.ok imps)) hs') :
+theorem readImportsAt_ok {ov : Option String} {loc : Located} {m : Name} {fs : FS} {hs : HS} {imps : Array ImportRec}
+    {hs' : HS} (h : (readImportsAt ov loc m : ModelIO _) fs hs (.ok (.ok imps)) hs') :
     ∃ b, fs.file (modFile loc.dir m "olean") = some b ∧ importsPre b = some imps := by
   simp only [readImportsAt, ModelIO.bind_ok, ModelIO.tryCatch_ok, ModelIO.map_ok] at h
   obtain ⟨x, _, hx, hr⟩ := h
@@ -241,8 +241,8 @@ theorem readImportsAt_ok {loc : Located} {m : Name} {fs : FS} {hs : HS} {imps : 
   · simp at hr
   obtain ⟨b, hb, rfl⟩ := foldChunks_model hy
   refine ⟨b, hb, ?_⟩
-  cases hf : foldList (hdrStep (modFile loc.dir m "olean").toString)
-      (hdrFin (modFile loc.dir m "olean").toString) ByteArray.empty
+  cases hf : foldList (hdrStep ov (modFile loc.dir m "olean").toString)
+      (hdrFin ov (modFile loc.dir m "olean").toString) ByteArray.empty
       (readsFrom hdrChunk.toNat b 0) with
   | error e => simp [hf] at hr
   | ok o =>
@@ -253,14 +253,14 @@ theorem readImportsAt_ok {loc : Located} {m : Name} {fs : FS} {hs : HS} {imps : 
       simp only [ModelIO.pure_iff, Except.ok.injEq] at hr
       obtain ⟨hr, -⟩ := hr
       cases hr
-      exact foldList_hdr _ _ b imps 0 ByteArray.empty (by simp) (by simp) hf
+      exact foldList_hdr _ _ _ b imps 0 ByteArray.empty (by simp) (by simp) hf
 
 /-- **The header read of a valid file with imports** is determined. -/
 theorem readImportsAt_det {ov : Option String} {loc : Located} {m : Name} {fs : FS} {b : ByteArray} {ex : Part}
     {imps : Array ImportRec} (hb : fs.file (modFile loc.dir m "olean") = some b)
     (hp : Part.ofBytes ov (modFile loc.dir m "olean").toString b = .ok ex)
     (hi : importsPre b = some imps) :
-    ModelIO.Gives (readImportsAt loc m) fs (.ok imps) := by
+    ModelIO.Gives (readImportsAt ov loc m) fs (.ok imps) := by
   simp only [readImportsAt]
   refine (foldChunks_det _ _ _ _ hb).map.tryCatch.bind ?_
   simp only [hdrChunk_toNat]
