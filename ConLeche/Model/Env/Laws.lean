@@ -124,6 +124,16 @@ pinned type — and the UTF-8 bytes of every Lean string are valid: the point li
     ∀ s : String, pt ∈ˢ SetTheory.app (M ConLeche.byteArrayIsValidUTF8Name [])
       (ConLeche.byteLitVal M s.toUTF8)
 
+/-- **The old string-literal rule's law** (`OfListLaw`, task #662): where `ofListOn` holds, the
+declaration that turned it on checked the `String.ofList` certificates, so for every Lean string
+`String.ofList [Char.ofNat c₁, …]` is graded and means the literal (`strLitVal`): the rule's
+expansion `Red.strOfList` keeps the meaning (`Model/OfListCert.lean`). -/
+@[expose] def OfListLaw (env : Env) (M : Name → List Nat → V) : Prop :=
+  ConLeche.ofListOn env = true → ∀ s : String,
+    StrOfListOk M s ∧
+      SetTheory.app (M ConLeche.stringOfListName []) (charListVal M s.toList) =
+        ConLeche.strLitVal M s
+
 /-- **The pin-certified WF operations' guarded recurrences** (`DivMod`): the value-generic
 `DivModClausesV` at the model's level-free constants. -/
 @[expose] def DivMod (env : Env) (M : Name → List Nat → V) : Prop :=

@@ -157,6 +157,11 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
   | strProj {d : Nat} {s : String} :
       strLitStored env = true → strTableOk env = true →
       Red env d (.proj stringName 0 (.lit (.strVal s))) (.lit (.byteArrayVal s.toUTF8))
+  /-- A string literal against a `String.ofList` application: its old constructor form
+  (`strOfListExpand`, task #662), where `ofListOn` holds. -/
+  | strOfList {d : Nat} {s : String} :
+      ofListOn env = true →
+      Red env d (.lit (.strVal s)) (strLitOfList s)
   /-- **A byte array literal's projection** (lean4#16917; `litProj?`, `reduceProjCore`,
   `Kernel/Core.lean`): field 0 of `ByteArray` at a byte array literal is its field
   `Array.mk.{0} UInt8 [UInt8.ofNat (lit b₁), …]`. -/

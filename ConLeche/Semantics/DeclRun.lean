@@ -116,6 +116,15 @@ def ReducePinRun (env env₂ : Env)
     isDefEqCore .verified false env 1 (.app value (reduceCertVar c))
       (reduceCertVar c) = .ok true
 
+/-- **The `String.ofList` certificates' run** (task #662), at the definition of `c` (value `v`)
+that turns `ofListOn` on: the certificates' environment, and some variant whose guards pass and
+whose certificates (`ofListCertStmtsAt`) checked in the environment before it. -/
+def OfListRun (env : Env) (c : Name) (v : Expr) : Prop :=
+  strCertEnvGuard env = true ∧ ∃ ps : NatOpPinSet,
+    ofListPinGuard env c v ps = true ∧
+    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmtsAt c v)
+      (ofListProofsAt ps c v) = .ok true
+
 /-! ## The value kinds, run half -/
 
 /-- A `defnDecl`'s guards and runs. -/
@@ -143,7 +152,9 @@ def DeclDefnRun (env : Env)
           (Expr.substConst0 cv.name value' eq.1,
            Expr.substConst0 cv.name value' eq.2))) ∧
     (natDivModNames.contains cv.name = true →
-      DivModPinRun env env₂ cv.name value')
+      DivModPinRun env env₂ cv.name value') ∧
+    (ofListGateNames.contains cv.name = true → ofListOn env₂ = true →
+      OfListRun env cv.name value')
 
 /-- A `thmDecl`'s guards and runs. -/
 def DeclThmRun (env : Env)

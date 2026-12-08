@@ -76,6 +76,10 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     -- visibly, never silently (task #273).
     if natDivModNames.contains cv.name then
       checkDivModPin ops pins env env2 cv.name
+    if ofListGateNames.contains cv.name && ofListOn env2 then
+      match env2.find? cv.name with
+      | some (.defnInfo _ value' _) => checkOfListPin ops pins env cv.name value'
+      | _ => throw (.internal s!"String.ofList certificate name not stored ({cv.name})")
     pure env2
   | .thmDecl cv value => do
     checkConstantVal ops env cv
