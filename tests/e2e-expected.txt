@@ -3811,3 +3811,12 @@
 3 --compare -- cmp_redecl_c.ndjson
 3 --compare -- cmp_redecl_c.ndjson cmp_redecl_c.ndjson
 3 --compare --search-path=tests -- cmp_redecl_c.ndjson cmp_redecl_s.ndjson
+# oflist_lits.ndjson (tests/e2e/src-oflist/oflist_lits.lean, v4.36.0, task #662): the old
+# string-literal rule — a literal against `String.ofList [c₁, …]` in both orientations, every
+# UTF-8 range, the empty string, 600 characters, an old-style disequality, a literal `match`;
+# `String.ofList` stored before `Char.ofNat`.  Its twins (scripts/mk_oflist_fixtures.py) replace
+# `String.ofList`'s or `Char.ofNat`'s value by a nonstandard one: declined at that definition
+# (target: official accepts both streams; the certified names must be the toolchains' own).
+0 oflist_lits.ndjson
+2 oflist_nonstandard.ndjson
+2 charofnat_nonstandard.ndjson
