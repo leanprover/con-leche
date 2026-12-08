@@ -54,8 +54,8 @@ theorem litShapeOk_refines {ci ci' : ConstantInfo} (h : Refines ci ci')
   · rw [← hs]
     cases ci' <;> simp only [ConstantInfo.isStmtKind, Bool.false_eq_true] at hk <;>
       simp only [litShapeOk, ConstantInfo.name, ConstantInfo.toConstantVal, natIndOk, natZeroOk,
-        natSuccOk, stringTyOk, stringOfListTyOk, listTyOk, listNilTyOk, listConsTyOk, charTyOk,
-        charOfNatTyOk] <;> rfl
+        natSuccOk, stringTyOk, stringOfByteArrayTyOk, listTyOk, listNilTyOk, listConsTyOk,
+        byteArrayTyOk, byteArrayMkTyOk, arrayTyOk, arrayMkTyOk, uint8TyOk, uint8OfNatTyOk] <;> rfl
 
 theorem NestedRead.mono {p q : Expr → Bool} {lps : List Name} {tyA : Expr} {mI rP cnP : Nat}
     {lvls : List Level} {pins : List Expr} (h : NestedRead p lps tyA mI rP cnP lvls pins)

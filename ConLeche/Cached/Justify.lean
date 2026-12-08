@@ -72,7 +72,8 @@ constant the checker computes with (a certified `Nat` operation, a compiler-trus
 those are installed only by their own checks. -/
 def justifiable : Declaration → Option ConstantVal
   | .axiomDecl cv =>
-    if builtinAxiomName cv.name || natOpName cv.name || reduceOpNames.contains cv.name then none
+    if builtinAxiomName cv.name || natOpName cv.name || reduceOpNames.contains cv.name ||
+        cv.name == stringName then none
     else some cv
   | _ => none
 

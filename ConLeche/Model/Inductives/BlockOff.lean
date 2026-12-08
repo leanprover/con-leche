@@ -132,7 +132,8 @@ theorem agreeOff_of_run
     obtain ⟨-, ciS, ciO, -, -, hfO, gO⟩ :=
       ConLeche.strLitSupported_inv (ConLeche.strLitSupported_of_stored hwf₁ hk hs)
     have hOty := (ConLeche.stringOfByteArrayTyOk_inv gO).2
-    have hOm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
+    have hOm := strName_not_member (n := ConLeche.stringOfByteArrayName) hInd hAt hnd
+      (by simp [ConLeche.declinedAtDefinition])
       (fun ci' hf' s => by rw [hfO] at hf'; cases hf'; rw [hOty]; simp [Expr.piResult])
     exact hoff _ (by simp [hfO]) hOm
   · -- the byte-array-support names: `ByteArray.mk`, `Array.mk`, `UInt8.ofNat`, `List.nil`,

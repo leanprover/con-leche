@@ -409,11 +409,12 @@ literal's expansion builds (`strTableOk`), and the literal's constants are store
 def strGateOk (env : Env) : Bool := strTableOk env && strLitStored env
 
 /-- Does the declaration store a constant named `String`?  (The installer stores a record under
-its own name, so this reads the records' names.) -/
+its own name, so this reads the records' names; a quotient record stores a pinned quotient
+name.) -/
 def declStoresString : Declaration → Bool
   | .indDecl block _ => block.any (·.name == stringName)
-  | .quotDecl _ cv | .axiomDecl cv | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. =>
-    cv.name == stringName
+  | .quotDecl _ _ => false
+  | .axiomDecl cv | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. => cv.name == stringName
 
 /-! ## Byte array literals (lean4#16917)
 

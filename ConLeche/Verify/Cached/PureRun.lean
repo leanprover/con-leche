@@ -16,6 +16,7 @@ import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Semantics.Inductives.DeclBlock
 import ConLeche.Verify.CheckDeclInv
+import ConLeche.Verify.Cached.JustifyBridge
 
 public section
 
@@ -570,7 +571,8 @@ theorem _root_.ConLeche.PureRun.scoped {ds : List Declaration} {E E' : Env} (h :
   induction h with
   | nil => exact hS
   | cons hs _ ih =>
-    exact ih (checkDecl_envWF hw hs) (checkDecl_scoped hw hS hs)
+    exact ih (checkDecl_envWF hw hs) (checkDecl_scoped hw hS hs (checkDecl_pushes hs)
+      (checkDecl_fresh hs).2)
 
 /-- **Every record of a run passed the reserved names' check.** -/
 theorem _root_.ConLeche.PureRun.basisNamesOk {ds : List Declaration} {E E' : Env} (h : PureRun pins ds E E') :
@@ -640,5 +642,44 @@ theorem DeclsRun.pureRun {maxNatSize : Nat} {ds : List Declaration} {p q : Nat �
     obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hstepC
     obtain ⟨hrun, hq⟩ := ih hfe₁ (checkDecl_envWF hw hF)
     exact ⟨.cons hF hrun, hq⟩
+
+/-! ## The fold -/
+
+/-- **Every environment an accepting run reaches is read-scoped**, from a read-scoped,
+well-formed start: each record's cached check is a pure `checkDecl` run (`checkDeclStepC_run`), or
+the justification route's axiom, whose statement takes no pinned name (`justifiable`). -/
+theorem declsRun_scoped {maxNatSize : Nat} {J : Option Solution} {ds : List Declaration}
+    {p q : Nat × FEnv} (hrun : DeclsRun .verified pins maxNatSize J ds p q) :
+    p.2 = mkFEnv p.2.env → EnvWF p.2.env → Scoped p.2.env → Scoped q.2.env := by
+  induction hrun with
+  | nil p => exact fun _ _ hS => hS
+  | @cons pd ds p p₁ q hstep rest ih =>
+    intro hfe hw hS
+    have hw₁ := declsRun_envWF (DeclsRun.cons hstep (DeclsRun.nil p₁)) hfe hw
+    obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
+    rw [hfe] at hstepC
+    have hown : ∀ {s' : CState},
+        checkDeclStepC .verified pins (mkFEnv p.2.env) pd { maxNatSize := maxNatSize }
+          = .ok (fe₁, s') → Scoped q.2.env := by
+      intro s' hC
+      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hC
+      exact ih hfe₁ hw₁ (checkDecl_scoped hw hS hF (checkDecl_pushes hF)
+        (checkDecl_fresh hF).2)
+    cases hj : justifiable pd with
+    | none =>
+      rw [checkRecordC_own .verified J _ hj] at hstepC
+      exact hown hstepC
+    | some cv =>
+      cases J with
+      | none => exact hown hstepC
+      | some J =>
+        -- the justification route: the statement pushed as an axiom
+        obtain ⟨-, hfe₁, -, -, -⟩ := checkRecordC_justified_run hw hj (CSOKF.fresh _) hstepC
+        subst hfe₁
+        rw [mkFEnv_env] at hw₁
+        refine ih (by rw [mkFEnv_env]) hw₁ ?_
+        obtain ⟨hop, hred, hstr⟩ := justifiable_names hj
+        exact hS.cons_of hw₁ (fun _ _ _ _ _ he => nomatch he) (fun _ _ he => nomatch he)
+          (footprint_of_nil hop hred hstr)
 
 end ConLeche.Cached

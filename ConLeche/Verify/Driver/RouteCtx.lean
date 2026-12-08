@@ -49,9 +49,10 @@ theorem readNames_stored_of_resolve {E : Env} :
   intro e
   induction e with
   | lit l => cases l <;> intro h c hc <;>
-      simp_all [Expr.readNames, ConLeche.Expr.constsResolve, ConLeche.byteLitStored,
-        ConLeche.natLitStored] <;>
-      rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp_all [Expr.readNames, ConLeche.Expr.constsResolve, ConLeche.strLitStored,
+        ConLeche.byteLitStored, ConLeche.natLitStored] <;>
+      rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+        rfl | rfl <;>
       simp_all
   | _ => intro h c hc; simp_all [Expr.readNames, ConLeche.Expr.constsResolve] <;> grind
 

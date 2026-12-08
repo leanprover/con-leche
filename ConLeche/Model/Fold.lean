@@ -708,56 +708,6 @@ end ValueKinds
 
 /-! ## The string literal's law across a step (task #657) -/
 
-/-- **A declaration that pushes a constant named `String` stores `String`** (`declStoresString`
-reads the records' names). -/
-theorem declStoresString_of_mem {d : Declaration} {ci : ConstantInfo}
-    (h : ci ∈ declConstants d) (hn : ci.name = ConLeche.stringName) :
-    ConLeche.declStoresString d = true := by
-  cases d with
-  | defnDecl cv v hint =>
-    simp only [declConstants, List.mem_singleton] at h; subst h
-    exact beq_iff_eq.mpr hn
-  | thmDecl cv v =>
-    simp only [declConstants, List.mem_singleton] at h; subst h
-    exact beq_iff_eq.mpr hn
-  | opaqueDecl cv v =>
-    simp only [declConstants, List.mem_singleton] at h; subst h
-    exact beq_iff_eq.mpr hn
-  | axiomDecl cv =>
-    simp only [declConstants] at h
-    split at h
-    · simp only [List.mem_singleton] at h; subst h
-      rw [ConLeche.quotAt_name] at hn
-      exact absurd hn (by decide)
-    · split at h
-      · exact nomatch h
-      · simp only [List.mem_singleton] at h; subst h
-        exact beq_iff_eq.mpr hn
-  | quotDecl k cv =>
-    simp only [declConstants, List.mem_singleton] at h; subst h
-    rw [ConLeche.quotAt_name] at hn
-    cases k <;> exact absurd hn (by decide)
-  | indDecl block nP =>
-    simp only [declConstants] at h
-    split at h
-    · next p hp =>
-      have hmem := List.mem_map_of_mem (f := (·.name)) h
-      rw [ConLeche.Cached.blockConstants_names] at hmem
-      obtain ⟨hM, hC, hR⟩ := ConLeche.readBlock_names hp
-      have hb : ∃ b ∈ block, b.name = ci.name := by
-        rcases List.mem_append.mp hmem with hmem | hmem
-        · rcases List.mem_append.mp hmem with hmem | hmem
-          · obtain ⟨ms, hms, he⟩ := List.mem_map.mp hmem
-            rw [← he]; exact hM ms hms
-          · obtain ⟨c, hc, he⟩ := List.mem_map.mp hmem
-            rw [← he]; exact hC c hc
-        · obtain ⟨rc, hrc, he⟩ := List.mem_map.mp hmem
-          rw [← he]; exact hR rc hrc
-      obtain ⟨b, hb, hbn⟩ := hb
-      simp only [ConLeche.declStoresString, List.any_eq_true, beq_iff_eq]
-      exact ⟨b, hb, hbn.trans hn⟩
-    · exact nomatch h
-
 /-- A lookup of the environment before a push of fresh constants is kept. -/
 theorem find?_pushDelta_of_fresh {env : Env} {L : List ConstantInfo} {Q : List ProjTable}
     (hfr : ∀ c ∈ L, env.find? c.name = none) {n : Name} {ci : ConstantInfo}
@@ -814,7 +764,7 @@ theorem strLawS_step {env env₂ : Env} {d : Declaration} (m : EnvModel V env)
         have hm := ConLeche.Env.find?_mem hci
         simp only [Env.pushDelta, List.mem_append, List.mem_reverse] at hm
         rcases hm with hm | hm
-        · exact absurd (declStoresString_of_mem hm (ConLeche.Env.find?_name hci)) hS
+        · exact absurd (ConLeche.Cached.declStoresString_of_mem hm (ConLeche.Env.find?_name hci)) hS
         · have : (env.find? ci.name).isSome = true := by
             unfold Env.find?; rw [List.find?_isSome]; exact ⟨ci, hm, by simp⟩
           rw [ConLeche.Env.find?_name hci, hf] at this; exact nomatch this
