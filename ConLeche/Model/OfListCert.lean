@@ -1,14 +1,12 @@
 module
 
 public import ConLeche.Model.StrCert
-public import ConLeche.Model.Harvest
-public import ConLeche.Model.Env.OfListLaws
-import ConLeche.Model.ByteEqs
+import ConLeche.Model.Harvest
 import ConLeche.Model.NatSem
+import ConLeche.Model.Env.OfListLaws
 import ConLeche.Model.NatStep
 import ConLeche.Verify.Cached.Scoped
 import ConLeche.Model.Utf8Chain
-public import ConLeche.Verify.StrCertInv
 import ConLeche.Verify.InferLeaves
 
 public section

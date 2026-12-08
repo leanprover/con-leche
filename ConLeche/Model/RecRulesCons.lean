@@ -2,7 +2,7 @@ module
 
 import ConLeche.Verify.EnvWF
 public import ConLeche.Model.BasisCons
-public import ConLeche.Model.Env.OfListLaws
+import ConLeche.Model.Env.OfListLaws
 import ConLeche.Verify.InferLemmas
 
 public section
