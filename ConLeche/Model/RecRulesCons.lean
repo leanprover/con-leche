@@ -85,6 +85,27 @@ theorem strLawS_ext {env env' : Env} {M M' : Name → List Nat → V} (hx : EnvE
   rw [← hag _ hV, ← (ConLeche.Sem.byteLitOk_congr hag hb s.toUTF8).2]
   exact hval s
 
+/-- **The string literal's law at the same model across two environments that answer alike** where
+it reads: which names are stored, `String`'s table entry, and the (level-free) stored
+`ByteArray.IsValidUTF8` (copies of an environment, renamed pins). -/
+theorem strLawS_of_lookups {env env' : Env} {M : Name → List Nat → V}
+    (hs : ∀ n, (env'.find? n).isSome = (env.find? n).isSome)
+    (hp : env'.findProj? ConLeche.stringName 1 = env.findProj? ConLeche.stringName 1)
+    (hV : ∀ ci, env.find? ConLeche.byteArrayIsValidUTF8Name = some ci →
+      ci.toConstantVal.levelParams = [] → env'.find? ConLeche.byteArrayIsValidUTF8Name = some ci)
+    (h : StrLaw env M) : StrLaw env' M := by
+  intro ht
+  have ht' : ConLeche.strTableOk env = true := by
+    unfold ConLeche.strTableOk at ht ⊢; rwa [hp] at ht
+  obtain ⟨hstr, hv, hval⟩ := h ht'
+  refine ⟨ConLeche.strLitStored_of_find (fun n hn => by rw [hs n]; exact hn) hstr, ?_, hval⟩
+  cases hf : env.find? ConLeche.byteArrayIsValidUTF8Name with
+  | none => rw [hf] at hv; exact nomatch hv
+  | some ci =>
+    rw [hf] at hv
+    rw [hV ci hf (ConLeche.isValidUTF8TyOk_inv hv).1]
+    exact hv
+
 theorem EnvExtS.back {env env' : Env} (hx : EnvExtS env env') {n : Name} {ci : ConstantInfo}
     (hn : (env.find? n).isSome = true) (h : env'.find? n = some ci) : env.find? n = some ci := by
   obtain ⟨ci₀, h₀⟩ := Option.isSome_iff_exists.mp hn

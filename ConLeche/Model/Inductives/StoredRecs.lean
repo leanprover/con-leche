@@ -155,6 +155,7 @@ theorem envLawsS_recsCons (hwfC : ConLeche.EnvWF envC) (h : EnvLaws V envC M)
           nat_ops := h2
           div_mod := h3
           byte_ops := h8
+          str_law := strLawS_ext hx (fun _ _ => rfl) h.str_law
           eq_law := h4
           rec_rules := hrec
           reduce_ops := h5

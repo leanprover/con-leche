@@ -325,7 +325,7 @@ theorem checkDecl_pushes_fresh {env env' : Env} {d : Declaration}
     (h : checkDecl .verified (pureOps .verified) pins env d = .ok env') :
     env' = env.pushDelta (declConstants d) (declTables d) ∧
       FreshNames env ((declConstants d).map (·.name)) := by
-  obtain ⟨-, hrun⟩ := checkDeclRun_ofEnvFactsK h
+  obtain ⟨-, hrun, -⟩ := checkDeclRun_ofEnvFactsK h
   cases d with
   | defnDecl cv value hint =>
     obtain ⟨type', value', hcv, hvf, rfl, -, -⟩ := hrun
@@ -580,7 +580,7 @@ theorem _root_.ConLeche.PureRun.basisNamesOk {ds : List Declaration} {E E' : Env
   | cons hs _ ih =>
     intro d hd
     rcases List.mem_cons.mp hd with rfl | hd
-    · exact (ConLeche.checkDecl_inv hs).2
+    · exact (ConLeche.checkDecl_inv hs).2.1
     · exact ih d hd
 
 /-- **Every recursor a run installs reads** at the run's end, or is a quotient constant. -/
