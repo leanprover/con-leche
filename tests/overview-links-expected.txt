@@ -629,51 +629,62 @@
     15  variants are listed in `natOpPinSets` in the order below.  That list is
     16  what the shipped binary hands the fold as its PIN-LIST PARAMETER (task
 
-== ConLeche/Model/DivModCert.lean#L844
-   844  theorem divModS_install {M M' : Name → List Nat → V}
+== ConLeche/Model/DivModCert.lean#L849
+   849  theorem divModS_install {M M' : Name → List Nat → V}
 
-== ConLeche/Kernel/Checker.lean#L119-L129
-   119  def checkByteOp (ops : CheckerOps m) (env env2 : Env) (c : Name) : m Unit := do
-   120    unless byteOpGuard env2 c && byteOpStoredOk env2 c do
-   121      throw (.notImplemented s!"nonstandard byte array operation environment ({c})")
-   122    match env2.find? c with
-   123    | some (.defnInfo _ value' _) =>
-   124      let ok ← certifyEqs (ops.isDefEq env) 3
-   125        ((byteOpEquations 0 c).map fun eq =>
-   126          (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2))
-   127      unless ok do
-   128        throw (.notImplemented s!"nonstandard byte array operation ({c})")
-   129    | _ => throw (.internal s!"byte array operation not stored ({c})")
+== ConLeche/Kernel/Checker.lean#L120-L130
+   120  def checkByteOp (ops : CheckerOps m) (env env2 : Env) (c : Name) : m Unit := do
+   121    unless byteOpGuard env2 c && byteOpStoredOk env2 c && byteOpTowerOk env c do
+   122      throw (.notImplemented s!"nonstandard byte array operation environment ({c})")
+   123    match env2.find? c with
+   124    | some (.defnInfo _ value' _) =>
+   125      let ok ← certifyEqs (ops.isDefEq env) 3
+   126        ((byteOpEquations 0 c).map fun eq =>
+   127          (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2))
+   128      unless ok do
+   129        throw (.notImplemented s!"nonstandard byte array operation ({c})")
+   130    | _ => throw (.internal s!"byte array operation not stored ({c})")
 
-== ConLeche/Kernel/CoreDefs.lean#L920-L940
-   920  `ByteArray.mk (Array.mk.{0} UInt8 l)`. -/
-   921  def byteArrayOfList (l : Expr) : Expr :=
-   922    .app (.const byteArrayMkName []) (.app (.app (.const arrayMkName [.zero]) (.const uint8Name [])) l)
-   923  
-   924  /-- `List.cons.{0} UInt8 x l`. -/
-   925  def byteListCons (x l : Expr) : Expr :=
-   926    .app (.app (.app (.const listConsName [.zero]) (.const uint8Name [])) x) l
-   927  
-   928  /-- `List.nil.{0} UInt8`. -/
-   929  def byteListNil : Expr := .app (.const listNilName [.zero]) (.const uint8Name [])
-   930  
-   931  /-- The defining recurrences of a certified byte array operation, over constructor forms with
-   932  the free variables `x : UInt8` (`d`), `l : List UInt8` (`d + 1`) and `i : Nat` (`d + 2`) (the
-   933  equation sides are binder-free). -/
-   934  def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
-   935    let natTy : Expr := .const natName []
-   936    let x : Expr := .fvar d (.const uint8Name [])
-   937    let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
-   938    let i : Expr := .fvar (d + 2) natTy
-   939    let z : Expr := .const natZeroName []
-   940    let s : Expr → Expr := (.app (.const natSuccName []) ·)
+== ConLeche/Kernel/CoreDefs.lean#L942-L962
+   942  def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
+   943    let natTy : Expr := .const natName []
+   944    let x : Expr := .fvar d (.const uint8Name [])
+   945    let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
+   946    let i : Expr := .fvar (d + 2) natTy
+   947    let z : Expr := .const natZeroName []
+   948    let s : Expr → Expr := (.app (.const natSuccName []) ·)
+   949    let ap1 : Name → Expr → Expr := fun n a => .app (.const n []) a
+   950    let ap2 : Name → Expr → Expr → Expr := fun n a b =>
+   951      .app (.app (.const n []) a) b
+   952    if c = byteArraySizeName then
+   953      [(ap1 c (byteArrayOfList byteListNil), z),
+   954       (ap1 c (byteArrayOfList (byteListCons x l)), s (ap1 c (byteArrayOfList l)))]
+   955    else if c = byteArrayGetAsNatName then
+   956      [(ap2 c (byteArrayOfList byteListNil) i, z),
+   957       (ap2 c (byteArrayOfList (byteListCons x l)) (s i), ap2 c (byteArrayOfList l) i),
+   958       (ap2 c (byteArrayOfList (byteListCons x l)) z, byteNat x)]
+   959    else if c = uint8OfNatName then
+   960      [(byteNat (ap1 c i), ap2 natModName i (.lit (.natVal 256)))]
+   961    else []
+   962  
 
-== ConLeche/Model/ByteEqs.lean#L370
-   370  theorem byteOpsS_install {M M' : Name → List Nat → V}
+== ConLeche/Model/ByteEqs.lean#L472
+   472  theorem byteOpsS_install {M M' : Name → List Nat → V}
 
-== ConLeche/Kernel/CoreDefs.lean#L967-L968
-   967  def byteArraySupported (env : Env) : Bool :=
-   968    natLitSupported env &&
+== ConLeche/Kernel/CoreDefs.lean#L993-L999
+   993  def byteOpGuard (env : Env) (c : Name) : Bool :=
+   994    if c = byteArraySizeName then byteArraySupported env
+   995    else if c = byteArrayGetAsNatName then
+   996      byteArraySupported env && (env.find? bitVecName).isSome && (env.find? finName).isSome
+   997    else
+   998      natLitSupported env && uint8TyOk (env.find? uint8Name) && (env.find? bitVecName).isSome &&
+   999        (env.find? finName).isSome && (env.find? natModName).isSome
+
+== ConLeche/Kernel/CoreDefs.lean#L1044-L1047
+  1044  def byteTowerOk (env : Env) : Bool :=
+  1045    byteFieldOk env uint8Name 0 (appOfConst bitVecName) &&
+  1046    byteFieldOk env bitVecName 1 (appOfConst finName) &&
+  1047    byteFieldOk env finName 1 (· == .const natName [])
 
 == ConLeche/Kernel/CoreDefs.lean#L816-L843
    816  /-- Stored-constant guards for op `c`: the `Nat` basis, every
@@ -705,15 +716,15 @@
    842        | none => false)
    843     else true)
 
-== ConLeche/Kernel/CoreDefs.lean#L874-L881
-   874  def natOpCod (env : Env) (c : Name) (e : Expr) : Bool :=
-   875    if c = natBeqName || c = natBleName then
-   876      e == .const boolName [] &&
-   877      (match env.find? boolName with
-   878       | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   879           ci.toConstantVal.type == .sort (.succ .zero)
-   880       | none => false)
-   881    else e == .const natName []
+== ConLeche/Kernel/CoreDefs.lean#L875-L882
+   875  def natOpCod (env : Env) (c : Name) (e : Expr) : Bool :=
+   876    if c = natBeqName || c = natBleName then
+   877      e == .const boolName [] &&
+   878      (match env.find? boolName with
+   879       | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   880           ci.toConstantVal.type == .sort (.succ .zero)
+   881       | none => false)
+   882    else e == .const natName []
 
 == ConLeche/Frontend/Prepare.lean#L167-L174
    167  the prelude's declarations first (the stream's own copies where it has
