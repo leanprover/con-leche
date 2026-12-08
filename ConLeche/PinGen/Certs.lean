@@ -662,4 +662,143 @@ theorem utf8Cert4 : ∀ (n : Nat) (l : List UInt8), Nat.ble (nat_lit 65536) n = 
     (Eq.trans (if_neg (utf8NotLe n 127 (g 127 rfl)))
       (Eq.trans (if_neg (utf8NotLe n 2047 (g 2047 rfl))) (if_neg (utf8NotLe n 65535 (g 65535 rfl)))))
 
+/-! ## The `String.ofList` certificates of the string literal (task #662)
+
+The old string-literal rule spells a literal `String.ofList` of its characters (`Char.ofNat` of
+each code point).  These six theorems equate that with `String.ofByteArray` of the UTF-8 bytes:
+the empty list encodes to no bytes, and a character in one of the five ranges of
+`String.utf8EncodeChar` (the code point `n` bounded by `Nat.ble`, as in the UTF-8 certificates
+above) puts its encoding in front of the rest's bytes.  They are checked at the install of
+`String.ofList` or `Char.ofNat`, whichever comes later, so the proofs use only the union of
+their dependency cones: `Char.ofNat n` is `Char.ofNatAux n _` by `dif_pos`, the encoding is
+`utf8EncCons`, and `String`/`ByteArray`/`Array` structure η with proof irrelevance closes. -/
+
+theorem ofListStrCongr (s : String) (b : ByteArray) (e : s.toByteArray = b)
+    (h : ByteArray.IsValidUTF8 b) : s = String.ofByteArray b h :=
+  @Eq.rec ByteArray s.toByteArray
+    (fun b _ => ∀ h : ByteArray.IsValidUTF8 b, s = String.ofByteArray b h)
+    (fun _ => rfl) b e h
+
+theorem ofListCharOfNat (n : Nat) (hv : Nat.isValidChar n) :
+    Char.ofNat n = Char.ofNatAux n hv :=
+  dif_pos hv
+
+theorem ofListCons (n : Nat) (hv : Nat.isValidChar n) (l : List Char) (t bs : List UInt8)
+    (h' : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk t)))
+    (heq : String.ofList l = String.ofByteArray (ByteArray.mk (Array.mk t)) h')
+    (hc : String.utf8EncodeChar (Char.ofNatAux n hv) = bs)
+    (h : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk (List.append bs t)))) :
+    String.ofList (List.cons (Char.ofNat n) l) =
+      String.ofByteArray (ByteArray.mk (Array.mk (List.append bs t))) h :=
+  ofListStrCongr _ _
+    (congrArg (fun y => ByteArray.mk (Array.mk y))
+      (Eq.trans (utf8EncCons (Char.ofNat n) l)
+        (Eq.trans
+          (congrArg (fun x => List.append x (List.utf8Encode l).data.toList)
+            (Eq.trans (congrArg String.utf8EncodeChar (ofListCharOfNat n hv)) hc))
+          (congrArg (List.append bs)
+            (congrArg (fun s => s.toByteArray.data.toList) heq)))) :
+      (String.ofList (List.cons (Char.ofNat n) l)).toByteArray =
+        ByteArray.mk (Array.mk (List.append bs t)))
+    h
+
+theorem ofListNilCert : ∀ (h : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk (@List.nil UInt8)))),
+    String.ofList (@List.nil Char) = String.ofByteArray (ByteArray.mk (Array.mk (@List.nil UInt8))) h :=
+  fun h => ofListStrCongr _ _ rfl h
+
+theorem ofListCert1 : ∀ (n : Nat) (l : List Char) (t : List UInt8)
+    (h' : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk t))),
+    String.ofList l = String.ofByteArray (ByteArray.mk (Array.mk t)) h' →
+    Nat.ble n (nat_lit 127) = true →
+    ∀ (h : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk (List.cons (UInt8.ofNat n) t)))),
+    String.ofList (List.cons (Char.ofNat n) l) =
+      String.ofByteArray (ByteArray.mk (Array.mk (List.cons (UInt8.ofNat n) t))) h :=
+  fun n l t h' heq h1 h => ofListCons n (Or.inl (Nat.lt_of_le_of_lt (utf8LeOf _ _ h1)
+      (Nat.le_of_ble_eq_true rfl))) l t [UInt8.ofNat n] h' heq (if_pos (utf8LeOf _ _ h1)) h
+
+theorem ofListCert2 : ∀ (n : Nat) (l : List Char) (t : List UInt8)
+    (h' : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk t))),
+    String.ofList l = String.ofByteArray (ByteArray.mk (Array.mk t)) h' →
+    Nat.ble (nat_lit 128) n = true →
+    Nat.ble n (nat_lit 2047) = true →
+    ∀ (h : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk
+      (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 64)) (nat_lit 32)) (nat_lit 192)))
+        (List.cons (UInt8.ofNat (Nat.add (Nat.mod n (nat_lit 64)) (nat_lit 128))) t))))),
+    String.ofList (List.cons (Char.ofNat n) l) =
+      String.ofByteArray (ByteArray.mk (Array.mk
+        (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 64)) (nat_lit 32)) (nat_lit 192)))
+          (List.cons (UInt8.ofNat (Nat.add (Nat.mod n (nat_lit 64)) (nat_lit 128))) t)))) h :=
+  fun n l t h' heq h1 h2 h => ofListCons n (Or.inl (Nat.lt_of_le_of_lt (utf8LeOf _ _ h2)
+      (Nat.le_of_ble_eq_true rfl))) l t _ h' heq
+    (Eq.trans (if_neg (utf8NotLe n 127 h1)) (if_pos (utf8LeOf _ _ h2))) h
+
+theorem ofListCert3a : ∀ (n : Nat) (l : List Char) (t : List UInt8)
+    (h' : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk t))),
+    String.ofList l = String.ofByteArray (ByteArray.mk (Array.mk t)) h' →
+    Nat.ble (nat_lit 2048) n = true →
+    Nat.ble n (nat_lit 55295) = true →
+    ∀ (h : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk
+      (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 4096)) (nat_lit 16)) (nat_lit 224)))
+        (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 64)) (nat_lit 64)) (nat_lit 128)))
+          (List.cons (UInt8.ofNat (Nat.add (Nat.mod n (nat_lit 64)) (nat_lit 128))) t)))))),
+    String.ofList (List.cons (Char.ofNat n) l) =
+      String.ofByteArray (ByteArray.mk (Array.mk
+        (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 4096)) (nat_lit 16)) (nat_lit 224)))
+          (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 64)) (nat_lit 64)) (nat_lit 128)))
+            (List.cons (UInt8.ofNat (Nat.add (Nat.mod n (nat_lit 64)) (nat_lit 128))) t))))) h :=
+  fun n l t h' heq h1 h2 h => ofListCons n (Or.inl (Nat.lt_of_le_of_lt (utf8LeOf _ _ h2)
+      (Nat.le_of_ble_eq_true rfl))) l t _ h' heq
+    (Eq.trans (if_neg (utf8NotLe n 127 (Nat.ble_eq_true_of_le
+        (Nat.le_trans (Nat.le_of_ble_eq_true rfl) (utf8LeOf _ _ h1)))))
+      (Eq.trans (if_neg (utf8NotLe n 2047 h1))
+        (if_pos (Nat.le_trans (utf8LeOf _ _ h2) (Nat.le_of_ble_eq_true rfl))))) h
+
+theorem ofListCert3b : ∀ (n : Nat) (l : List Char) (t : List UInt8)
+    (h' : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk t))),
+    String.ofList l = String.ofByteArray (ByteArray.mk (Array.mk t)) h' →
+    Nat.ble (nat_lit 57344) n = true →
+    Nat.ble n (nat_lit 65535) = true →
+    ∀ (h : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk
+      (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 4096)) (nat_lit 16)) (nat_lit 224)))
+        (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 64)) (nat_lit 64)) (nat_lit 128)))
+          (List.cons (UInt8.ofNat (Nat.add (Nat.mod n (nat_lit 64)) (nat_lit 128))) t)))))),
+    String.ofList (List.cons (Char.ofNat n) l) =
+      String.ofByteArray (ByteArray.mk (Array.mk
+        (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 4096)) (nat_lit 16)) (nat_lit 224)))
+          (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 64)) (nat_lit 64)) (nat_lit 128)))
+            (List.cons (UInt8.ofNat (Nat.add (Nat.mod n (nat_lit 64)) (nat_lit 128))) t))))) h :=
+  fun n l t h' heq h1 h2 h => ofListCons n (Or.inr ⟨utf8LeOf _ _ h1,
+      Nat.lt_of_le_of_lt (utf8LeOf _ _ h2) (Nat.le_of_ble_eq_true rfl)⟩) l t _ h' heq
+    (Eq.trans (if_neg (utf8NotLe n 127 (Nat.ble_eq_true_of_le
+        (Nat.le_trans (Nat.le_of_ble_eq_true rfl) (utf8LeOf _ _ h1)))))
+      (Eq.trans (if_neg (utf8NotLe n 2047 (Nat.ble_eq_true_of_le
+          (Nat.le_trans (Nat.le_of_ble_eq_true rfl) (utf8LeOf _ _ h1)))))
+        (if_pos (utf8LeOf _ _ h2)))) h
+
+theorem ofListCert4 : ∀ (n : Nat) (l : List Char) (t : List UInt8)
+    (h' : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk t))),
+    String.ofList l = String.ofByteArray (ByteArray.mk (Array.mk t)) h' →
+    Nat.ble (nat_lit 65536) n = true →
+    Nat.ble n (nat_lit 1114111) = true →
+    ∀ (h : ByteArray.IsValidUTF8 (ByteArray.mk (Array.mk
+      (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 262144)) (nat_lit 8)) (nat_lit 240)))
+        (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 4096)) (nat_lit 64)) (nat_lit 128)))
+          (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 64)) (nat_lit 64)) (nat_lit 128)))
+            (List.cons (UInt8.ofNat (Nat.add (Nat.mod n (nat_lit 64)) (nat_lit 128))) t))))))),
+    String.ofList (List.cons (Char.ofNat n) l) =
+      String.ofByteArray (ByteArray.mk (Array.mk
+        (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 262144)) (nat_lit 8)) (nat_lit 240)))
+          (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 4096)) (nat_lit 64)) (nat_lit 128)))
+            (List.cons (UInt8.ofNat (Nat.add (Nat.mod (Nat.div n (nat_lit 64)) (nat_lit 64)) (nat_lit 128)))
+              (List.cons (UInt8.ofNat (Nat.add (Nat.mod n (nat_lit 64)) (nat_lit 128))) t)))))) h :=
+  fun n l t h' heq h1 h2 h =>
+  have g : ∀ k, Nat.ble k (nat_lit 65535) = true → Nat.ble (Nat.succ k) n = true :=
+    fun _ hk => Nat.ble_eq_true_of_le
+      (Nat.le_trans (Nat.succ_le_succ (utf8LeOf _ _ hk)) (utf8LeOf _ _ h1))
+  ofListCons n (Or.inr ⟨Nat.le_trans (Nat.le_of_ble_eq_true rfl) (utf8LeOf _ _ h1),
+      Nat.lt_of_le_of_lt (utf8LeOf _ _ h2) (Nat.le_of_ble_eq_true rfl)⟩) l t _ h' heq
+    (Eq.trans (if_neg (utf8NotLe n 127 (g 127 rfl)))
+      (Eq.trans (if_neg (utf8NotLe n 2047 (g 2047 rfl))) (if_neg (utf8NotLe n 65535 (g 65535 rfl)))))
+    h
+
 end ConLeche.PinGen

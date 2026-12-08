@@ -378,6 +378,10 @@ structure OpSpec where
   hasPin : Bool := true
   /-- The definition whose value fills the pin slot of an entry without its own (`hasPin`). -/
   pinOf : Lean.Name := .anonymous
+  /-- Further roots of the certificates' dependency cone (task #662).  `String.ofList`'s
+  certificates are checked at the install of `String.ofList` or of `Char.ofNat`, whichever
+  comes later, so their proofs may use the union of both cones: `op`'s and these roots'. -/
+  coneRoots : List Lean.Name := []
 
 def opSpecs : List OpSpec :=
   [{ op := `Nat.mod, pinName := `ConLeche.natModDeclPin,
@@ -428,7 +432,17 @@ def opSpecs : List OpSpec :=
        `ConLeche.PinGen.utf8Cert4],
      groundOps := [],
      hasPin := false,
-     pinOf := `List.utf8Encode }]
+     pinOf := `List.utf8Encode },
+   { op := `String.ofList, pinName := `ConLeche.ofListDeclPin,
+     proofsName := `ConLeche.ofListCertProofs,
+     helperPrefixes := [],
+     certs := [`ConLeche.PinGen.ofListNilCert, `ConLeche.PinGen.ofListCert1,
+       `ConLeche.PinGen.ofListCert2, `ConLeche.PinGen.ofListCert3a,
+       `ConLeche.PinGen.ofListCert3b, `ConLeche.PinGen.ofListCert4],
+     groundOps := [],
+     hasPin := false,
+     pinOf := `List.utf8Encode,
+     coneRoots := [`Char.ofNat] }]
 
 /-! ## The generator command -/
 
@@ -584,7 +598,8 @@ def computeOp (prefixes : Std.HashMap String (List String)) (spec : OpSpec) :
   -- dependency cone (self-contained, task #113): residuals may only
   -- be the op itself, the guard-enforced ground constants, or cone
   -- members — every stream declaring the op declares those first
-  let cone := coneOf env spec.op
+  -- (with `coneRoots`, the union of the roots' cones: see there)
+  let cone := spec.coneRoots.foldl (fun s r => s.union (coneOf env r)) (coneOf env spec.op)
   let groundSet : NameSet :=
     (spec.groundOps ++ stmtMachineryNames).foldl (·.insert ·) {}
   let certAllowed := fun c =>
