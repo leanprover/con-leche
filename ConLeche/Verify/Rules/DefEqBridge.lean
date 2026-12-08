@@ -486,25 +486,17 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     case eq => exact .proj hss
     all_goals
       dsimp only at h
-      cases hra : reduceProjCore .verified r env d sn i a with
-      | error err => rw [hra] at h; exact nomatch h
-      | ok oa =>
+      cases hra : reduceProjCore .verified env sn i a with
+      | none => rw [hra] at h; exact .proj (hd h)
+      | some x =>
       rw [hra] at h
       dsimp only at h
-      cases oa with
-      | none => exact .proj (hd h)
-      | some x =>
-      dsimp only at h
-      cases hrb : reduceProjCore .verified r env d sn i b with
-      | error err => rw [hrb] at h; exact nomatch h
-      | ok ob =>
-      rw [hrb] at h
-      dsimp only at h
-      cases ob with
-      | none => exact .proj (hd h)
+      cases hrb : reduceProjCore .verified env sn i b with
+      | none => rw [hrb] at h; exact .proj (hd h)
       | some y =>
-        exact .redBoth (reduceProjCore_bridge hw hra)
-          (reduceProjCore_bridge hw hrb) (hd h)
+        rw [hrb] at h
+        exact .redBoth (reduceProjCore_bridge hra)
+          (reduceProjCore_bridge hrb) (hd h)
 
 /-- The proj/proj check. -/
 theorem defeqProjPair_bridge (hwc : WhnfCoreBridge env r.whnfCore)

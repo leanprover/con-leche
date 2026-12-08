@@ -309,26 +309,27 @@ theorem lazyDeltaProjReduction_rel (K : KR env₁ r₂ r₁) (d : Nat) (mode : C
   | n + 1, a, b, ha, hb => by
     simp only [lazyDeltaProjReduction]
     have htail : Rel TT
-        (do match ← reduceProjCore mode r₂ env₂ d sn i a with
+        (match reduceProjCore mode env₂ sn i a with
           | some x =>
-            match ← reduceProjCore mode r₂ env₂ d sn i b with
+            match reduceProjCore mode env₂ sn i b with
             | some y => r₂.defeq d x y
             | none => r₂.defeq d a b
           | none => r₂.defeq d a b)
-        (do match ← reduceProjCore mode r₁ env₁ d sn i a with
+        (match reduceProjCore mode env₁ sn i a with
           | some x =>
-            match ← reduceProjCore mode r₁ env₁ d sn i b with
+            match reduceProjCore mode env₁ sn i b with
             | some y => r₁.defeq d x y
             | none => r₁.defeq d a b
           | none => r₁.defeq d a b) := by
-      refine Rel.bind (reduceProjCore_rel K d hx mode i hsn ha) fun o ho => ?_
-      cases o with
+      obtain ⟨heqa, ho⟩ := reduceProjCore_ext hx mode i hsn ha
+      obtain ⟨heqb, ho'⟩ := reduceProjCore_ext hx mode i hsn hb
+      rw [heqa, heqb]
+      cases hra : reduceProjCore mode env₁ sn i a with
       | none => exact K.defeq d ha hb
       | some x =>
-        refine Rel.bind (reduceProjCore_rel K d hx mode i hsn hb) fun o' ho' => ?_
-        cases o' with
+        cases hrb : reduceProjCore mode env₁ sn i b with
         | none => exact K.defeq d ha hb
-        | some y => exact K.defeq d (ho _ rfl) (ho' _ rfl)
+        | some y => exact K.defeq d (ho _ hra) (ho' _ hrb)
     refine Rel.bind (lazyDeltaStep_rel K d mode hx ha hb) fun st hst => ?_
     cases st with
     | cont a' b' => exact lazyDeltaProjReduction_rel K d mode hx i hsn n hst.1 hst.2

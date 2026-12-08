@@ -453,15 +453,21 @@ theorem byteLit_of_res {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b)))
     hx.find_of_isSome h₅, hx.find_of_isSome h₆, hx.find_of_isSome h₇, hx.find_of_isSome h₈,
     hx.find_of_isSome h₉, hx.find_of_isSome h₁₀, hx.find_of_isSome h₁₁, hx.find_of_isSome h₁₂]
 
-omit hx in
-/-- A byte array literal's constructor form's constants, off a resolved literal. -/
-theorem res_byteLitToConstructor {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b))) :
-    Res env₁ (byteLitToConstructor b) := by
+/-- A resolved byte array literal's table: `ByteArray` is stored, so its table is kept. -/
+theorem byteTable_of_res {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b))) :
+    byteTableOk env₂ = byteTableOk env₁ := by
   simp only [Res, Expr.constsResolve] at h
-  obtain ⟨h₁, h₂, h₃, -, h₅, -, h₇, h₈, h₉, -, h₁₁, h₁₂⟩ := byteLitStored_iff.mp h
-  rw [byteLitToConstructor_eq]
-  refine res_app.mpr ⟨res_const.mpr h₅, res_app.mpr ⟨res_app.mpr ⟨res_const.mpr h₇,
-    res_const.mpr h₈⟩, ?_⟩⟩
+  obtain ⟨-, -, -, hB, -⟩ := byteLitStored_iff.mp h
+  unfold byteTableOk Env.findProj?
+  rw [hx.table _ hB]
+
+omit hx in
+/-- A byte array literal's field's constants, off its stored support. -/
+theorem res_byteLitData {b : ByteArray} (h : byteLitStored env₁ = true) :
+    Res env₁ (byteLitData b) := by
+  obtain ⟨h₁, h₂, h₃, -, -, -, h₇, h₈, h₉, -, h₁₁, h₁₂⟩ := byteLitStored_iff.mp h
+  rw [byteLitData_eq]
+  refine res_app.mpr ⟨res_app.mpr ⟨res_const.mpr h₇, res_const.mpr h₈⟩, ?_⟩
   generalize b.data.toList = xs
   induction xs with
   | nil => simp [byteLitList, Res, Expr.constsResolve, h₈, h₁₁]
@@ -469,14 +475,23 @@ theorem res_byteLitToConstructor {b : ByteArray} (h : Res env₁ (.lit (.byteArr
     simp only [byteLitList, Res, Expr.constsResolve, Bool.and_eq_true]
     exact ⟨⟨⟨h₁₂, h₈⟩, h₉, ⟨⟨h₁, h₂⟩, h₃⟩⟩, ih⟩
 
+/-- The literal projection reads the extension as the base, at a resolved scrutinee. -/
+theorem litProj?_ext {sn : Name} {i : Nat} {c : Expr} (hc : Res env₁ c) :
+    litProj? env₂ sn i c = litProj? env₁ sn i c := by
+  match c, hc with
+  | .lit (.strVal s), hc => simp only [litProj?, strLit_of_res hx hc, strTable_of_res hx hc]
+  | .lit (.byteArrayVal b), hc =>
+    simp only [litProj?, byteLit_of_res hx hc, byteTable_of_res hx hc]
+  | .lit (.natVal _), _ | .bvar _, _ | .fvar _ _, _ | .sort _, _ | .const _ _, _ | .app _ _, _
+  | .lam _ _, _ | .forallE _ _, _ | .letE _ _ _, _ | .proj _ _ _, _ => rfl
+
 omit hx in
-/-- A constructor form's constants, off a resolved literal. -/
-theorem res_strLitToConstructor {s : String} (h : Res env₁ (.lit (.strVal s))) :
-    Res env₁ (strLitToConstructor s) := by
-  simp only [Res, Expr.constsResolve] at h
-  obtain ⟨hb, hS, hO⟩ := strLitStored_iff.mp h
-  simp only [strLitToConstructor, Res, Expr.constsResolve, Bool.and_eq_true]
-  exact ⟨⟨hO, hb⟩, hS, strLitStored_iff.mpr ⟨hb, hS, hO⟩⟩
+/-- A literal projection's reduct resolves. -/
+theorem res_litProj? {sn : Name} {i : Nat} {c x : Expr}
+    (h : litProj? env₁ sn i c = some x) : Res env₁ x := by
+  rcases litProj?_inv h with ⟨s, -, -, -, hs, -, rfl⟩ | ⟨b, -, -, -, hb, -, rfl⟩
+  · simpa [Res, Expr.constsResolve] using (strLitStored_iff.mp hs).1
+  · exact res_byteLitData hb
 
 omit hx in
 /-- The literal's one-layer constructor form. -/

@@ -300,7 +300,7 @@ the loop's continuation `k` abstracted. -/
       whnfApp mode r env depth k v (Expr.app f a).getAppArgs
   | .proj sn i pe => do
     let c ← if cheap then r.whnfCore true depth pe else r.whnf depth pe
-    match ← reduceProjCore mode r env depth sn i c with
+    match reduceProjCore mode env sn i c with
     | some m' => k m'
     | none => pure (.proj sn i pe)
   | .letE _ v b => k (b.instantiate1 v)
@@ -321,7 +321,7 @@ returning the head normal form or the term to continue with. -/
       whnfAppW mode r env depth v (Expr.app f a).getAppArgs
   | .proj sn i pe => do
     let c ← if cheap then r.whnfCore true depth pe else r.whnf depth pe
-    match ← reduceProjCore mode r env depth sn i c with
+    match reduceProjCore mode env sn i c with
     | some m' => pure (.cont m')
     | none => pure (.done (.proj sn i pe))
   | .letE _ v b => pure (.cont (b.instantiate1 v))
@@ -609,16 +609,14 @@ theorem whnfCoreStepM_sound {d : Nat} {e res : Expr}
     | false =>
       simp only [whnfCoreStepM, Bool.false_eq_true, ↓reduceIte] at H
       obtain ⟨w, hw, H⟩ := bind_ok H
-      obtain ⟨o, ho, H⟩ := bind_ok H
       simp only [whnfCoreBody, Bool.false_eq_true, ↓reduceIte]
-      rw [hw, ok_bind, ho, ok_bind]
+      rw [hw, ok_bind]
       exact H
     | true =>
       simp only [whnfCoreStepM, ↓reduceIte] at H
       obtain ⟨w, hw, H⟩ := bind_ok H
-      obtain ⟨o, ho, H⟩ := bind_ok H
       simp only [whnfCoreBody, ↓reduceIte]
-      rw [hw, ok_bind, ho, ok_bind]
+      rw [hw, ok_bind]
       exact H
 
 /-! ### The step-returning mirrors are the continuation-passing ones
@@ -696,18 +694,14 @@ theorem whnfCoreStepM_run {d : Nat} (kF : Expr → CheckM Expr) (e : Expr) :
       | error err => rfl
       | ok w =>
         simp only [Bind.bind, Except.bind]
-        cases ho : reduceProjCore mode (pureFns mode eager env) env d sn i w with
-        | error err => rfl
-        | ok o => cases o <;> rfl
+        cases reduceProjCore mode env sn i w <;> rfl
     | true =>
       simp only [whnfCoreStepM, whnfCoreStepW, ↓reduceIte]
       cases hw : (pureFns mode eager env).whnfCore true d pe with
       | error err => rfl
       | ok w =>
         simp only [Bind.bind, Except.bind]
-        cases ho : reduceProjCore mode (pureFns mode eager env) env d sn i w with
-        | error err => rfl
-        | ok o => cases o <;> rfl
+        cases reduceProjCore mode env sn i w <;> rfl
   | _ => rfl
 
 /-- **A step that continues** (the cached loop's `.cont`): the chained
