@@ -417,6 +417,80 @@ def declStoresString : Declaration → Bool
   | .quotDecl _ _ => false
   | .axiomDecl cv | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. => cv.name == stringName
 
+/-! ## The old string-literal rule (task #662)
+
+Official v4.36's `try_string_lit_expansion`, dropped by lean4#16917 and kept here as a bolt-on
+for the proofs older toolchains produce: a string literal against an application of the constant
+`String.ofList` is compared as `String.ofList [Char.ofNat c₁, …]` (`strLitOfList`).  The rule
+reads `ofListOn`: `String` is the literal's structure (`strTableOk`), `String.ofList` is the
+toolchains' own definition (its value is `ofListValuePin`, verbatim), `Char` and `Char.ofNat` are
+at their types.  Why `String.ofList [Char.ofNat c₁, …]` means the literal is checked once, at the
+declaration that turns `ofListOn` on (the six `String.ofList` certificates, `checkOfListPin`,
+`ConLeche/Kernel/Checker.lean`); where `ofListOn` is off the rule does not fire. -/
+
+/-- **The literal's old constructor form**: `String.ofList (List.cons.{0} Char (Char.ofNat (lit
+c₁)) (… (List.nil.{0} Char)))` — official v4.36's `string_lit_to_constructor`. -/
+def strLitOfList (s : String) : Expr :=
+  .app (.const stringOfListName []) <|
+    s.toList.foldr
+      (init := .app (.const listNilName [.zero]) (.const charName []))
+      fun c e =>
+        .app (.app (.app (.const listConsName [.zero]) (.const charName []))
+          (.app (.const charOfNatName []) (.lit (.natVal c.toNat)))) e
+
+/-- The stored `Char` declaration has the expected shape (`Char : Type`, no level parameters). -/
+def charTyOk : Option ConstantInfo → Bool
+  | some ci =>
+    ci.toConstantVal.levelParams.isEmpty &&
+      ci.toConstantVal.type == .sort (.succ .zero)
+  | none => false
+
+/-- `List.{0} Char`. -/
+def listCharTy : Expr := .app (.const listName [.zero]) (.const charName [])
+
+/-- The stored `Char.ofNat` is a level-free definition `Char.ofNat : Nat → Char` (its value is
+the certificates' business). -/
+def charOfNatOk : Option ConstantInfo → Bool
+  | some (.defnInfo cv _ _) =>
+    cv.levelParams.isEmpty && cv.type == .forallE (.const natName []) (.const charName [])
+  | _ => false
+
+/-- **`String.ofList`'s value in every supported toolchain** (v4.33.0 to lean4#16917):
+`fun data => String.ofByteArray (List.utf8Encode data) (String.ofList._proof_1 data)`. -/
+def ofListValuePin : Expr :=
+  .lam listCharTy
+    (.app (.app (.const stringOfByteArrayName [])
+        (.app (.const listUtf8EncodeName []) (.bvar 0)))
+      (.app (.const stringOfListProofName []) (.bvar 0)))
+
+/-- The stored `String.ofList` is the toolchains' own: a level-free definition
+`String.ofList : List.{0} Char → String` whose value is `ofListValuePin`. -/
+def stringOfListOk : Option ConstantInfo → Bool
+  | some (.defnInfo cv v _) =>
+    cv.levelParams.isEmpty && cv.type == .forallE listCharTy (.const stringName []) &&
+      v == ofListValuePin
+  | _ => false
+
+/-- **The old string-literal rule's guard**: `String` is the literal's structure, `String.ofList`
+the toolchains' own definition, `Char : Type`, `Char.ofNat : Nat → Char` a definition.  A
+declaration turning it on checks the `String.ofList` certificates (`checkOfListPin`). -/
+def ofListOn (env : Env) : Bool :=
+  strTableOk env && stringOfListOk (env.find? stringOfListName) &&
+    charOfNatOk (env.find? charOfNatName) && charTyOk (env.find? charName)
+
+/-- **The old rule's expansion** (`lazyDeltaStep`): a string literal `a` against an application
+`b` of the constant `String.ofList` expands to `strLitOfList`, where `ofListOn` holds.  The
+comparison then has `String.ofList` on both sides, and lazy delta's same-head shortcut compares the
+character lists before either side unfolds. -/
+def strOfListExpand (env : Env) : Expr → Expr → Option Expr
+  | .lit (.strVal s), .app (.const c []) _ =>
+    if c == stringOfListName && ofListOn env then some (strLitOfList s) else none
+  | _, _ => none
+
+/-- The names whose definition may turn `ofListOn` on: the declaration of either checks the
+`String.ofList` certificates where `ofListOn` holds after it. -/
+def ofListGateNames : List Name := [stringOfListName, charOfNatName]
+
 /-! ## Byte array literals (lean4#16917)
 
 A byte array literal means its constructor form

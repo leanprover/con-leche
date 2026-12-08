@@ -69,6 +69,27 @@ def stringOfByteArrayName : Name := stringName.str "ofByteArray"
 /-- The name `List`. -/
 def listName : Name := anonymous |>.str "List"
 
+/-- The name `List.utf8Encode` (the definition the string certificates' variants are told apart
+by, `NatOpPinSet.stringPin`). -/
+def listUtf8EncodeName : Name := listName.str "utf8Encode"
+
+/-! The names of the old string-literal rule (task #662, official v4.36's
+`try_string_lit_expansion`): a string literal against a `String.ofList` application is compared
+as `String.ofList [Char.ofNat c₁, …]`.  Ordinary stream declarations, read by the rule's guard
+`ofListOn` by their types (and `String.ofList` by its value); not reserved. -/
+
+/-- The name `String.ofList`. -/
+def stringOfListName : Name := stringName.str "ofList"
+
+/-- The name `String.ofList._proof_1`, the proof `String.ofList`'s value applies. -/
+def stringOfListProofName : Name := stringOfListName.str "_proof_1"
+
+/-- The name `Char`. -/
+def charName : Name := anonymous |>.str "Char"
+
+/-- The name `Char.ofNat`. -/
+def charOfNatName : Name := charName.str "ofNat"
+
 /-- The name `List.nil`. -/
 def listNilName : Name := listName.str "nil"
 

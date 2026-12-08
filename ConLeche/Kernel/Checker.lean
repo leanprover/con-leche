@@ -430,9 +430,6 @@ would throw.  Each variant therefore pins that value (`NatOpPinSet.stringPin`), 
 definitional equality before any certificate is inferred, as the `Nat.div`/`Nat.mod` variants
 pin their operations' values. -/
 
-/-- The name `List.utf8Encode`. -/
-def listUtf8EncodeName : Name := listName.str "utf8Encode"
-
 /-- **The pinned UTF-8 certificate statements**, open over `n := fvar 0 : Nat`,
 `l := fvar 1 : List UInt8` (the hypotheses `fvar 2`, `fvar 3`): per certificate, the number of
 variables it quantifies (`0` for the empty list's, `2` otherwise), its `Nat.ble` hypotheses, and

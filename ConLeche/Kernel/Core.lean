@@ -1651,7 +1651,9 @@ after the same-head argument shortcut at equal *regular* hints), put
 the unfolded side through the cheap `whnfCore`, and finish with
 `quickDefEq`.  With one side unfoldable, a projection application on
 the other side is reduced instead (`tryUnfoldProjApp`): `expensive =?=
-inst.1 a` must not unfold `expensive` lazily to the bottom.
+inst.1 a` must not unfold `expensive` lazily to the bottom.  Before either,
+a string literal against a `String.ofList` application expands to its old constructor form
+(`strOfListExpand`, task #662), so the next step compares the two `String.ofList` spines.
 
 The same-head shortcut's `sameRegular` guard mirrors the reference
 kernels and is deliberate: at equal `abbrev` (or `opaque`) hints both
@@ -1665,6 +1667,9 @@ def lazyDeltaStep (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
   match unfoldableHead env a, unfoldableHead env b with
   | false, false => pure .unknown
   | true, false =>
+    match strOfListExpand env b a with
+    | some b₂ => deltaQuick mode r depth a b₂
+    | none =>
     match ← tryUnfoldProjApp r depth b with
     | some b₂ => deltaQuick mode r depth a b₂
     | none =>
@@ -1674,6 +1679,9 @@ def lazyDeltaStep (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
         deltaQuick mode r depth a₃ b
       | none => pure .unknown
   | false, true =>
+    match strOfListExpand env a b with
+    | some a₂ => deltaQuick mode r depth a₂ b
+    | none =>
     match ← tryUnfoldProjApp r depth a with
     | some a₂ => deltaQuick mode r depth a₂ b
     | none =>
