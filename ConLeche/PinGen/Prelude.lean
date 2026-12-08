@@ -547,6 +547,9 @@ def computeDumpAndPrelude (toolchainString : String) :
   let mut reports : Array OpSensitivity := #[]
   let mut members : NameSet := pinnedPreludeMembers.foldl (·.insert ·) {}
   for (spec, pin, proofs, _) in results do
+    -- `String`'s certificates (task #657) are checked at the `String` block, which every
+    -- stream with string literals declares after its own cone: no ordering to analyse
+    unless spec.hasPin do continue
     let sens := sensitiveOf env spec pin proofs
     match classifyOp env spec sens with
     | .error e => throw (IO.userError s!"prelude analysis: {e}")

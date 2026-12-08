@@ -582,7 +582,7 @@ def spliceOpDump (suffix : String) (o : PinOpDump) :
 /-- The operations in the field order of `ConLeche.NatOpPinSet`. -/
 def pinSetOpOrder : List String :=
   ["Nat.div", "Nat.mod", "Nat.gcd", "Nat.land", "Nat.lor", "Nat.xor",
-   "Nat.shiftLeft", "Nat.shiftRight"]
+   "Nat.shiftLeft", "Nat.shiftRight", "String"]
 
 /-- Splice one dump as the variant `natOpPinSet_v<i>`; returns its
 name. -/
