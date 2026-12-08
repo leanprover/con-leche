@@ -883,7 +883,7 @@ projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-le
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1918-L1936)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1926-L1944)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a
 K-like or η type, applied to fewer arguments than its major premise needs, is
@@ -904,10 +904,17 @@ reduce. A string or byte array literal is a value of a structure, so a
 recursor on it is reduced by the same structure rescue.
 
 A string or byte array literal reduces only under a projection
-([`litProj?`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L462-L471)).
+([`litProj?`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L528-L537)).
 Field 0 of a string literal is the byte array literal of its UTF-8 bytes,
 and field 0 of a byte array literal is `Array.mk [UInt8.ofNat b₁, …]`.
 Field 1 of a string literal is a proof and does not reduce.
+
+Older toolchains prove string facts about `String.ofList [c₁, …]`. When lazy unfolding
+compares a string literal with an application of `String.ofList`, the checker replaces the
+literal by `String.ofList [Char.ofNat c₁, …]` before either side unfolds
+([`strOfListExpand`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L477-L480)),
+so the two character lists are compared directly. The model justifies this by certificates
+checked at the declarations of `String.ofList` and `Char.ofNat` (§14).
 
 The checker also rescues a stuck proof `h` of `And a b` by constructing
 `And.intro a b h.1 h.2`. In verified mode it checks the constructed proof
@@ -937,7 +944,7 @@ monotonicity side conditions are derived per body by the
 budgets; exhausting one is an error, not a rejection of the input.
 
 The cached checker uses memoization and a recursion budget; exhausting the
-budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L320)
+budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L357)
 relates a successful verified cached declaration check to a successful pure
 check.
 
@@ -964,18 +971,18 @@ instantiation and environment growth, are in the same module.
 
 ### The semantic invariant
 
-[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L113-L132)
+[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L142-L161)
 records the conditions the evaluation needs, recursively through an
 expression. For example, a binder's domain must evaluate to a type, and
 an application must apply either the proof point or a function graph to
 a member of its domain.
-[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L596-L597)
+[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L654-L655)
 asks of a valuation that each free variable's value lies in the value of
 each of its type annotations; it is how the claims speak about a local
 context.
 
 The environment model
-[`EnvModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Env/EnvModel.lean#L72-L101)
+[`EnvModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Env/EnvModel.lean#L76-L105)
 gives a set to each constant and list of universe level values, as an
 `IsModel` model does. It records that each stored constant belongs to the
 value of its type, that each definition equals the value of its body, the
@@ -1192,7 +1199,7 @@ this fast path.
 The checker certifies the recurrence equations for `Nat.add`, `Nat.sub`,
 `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble`. It also certifies `Nat.pred`,
 which is used by `Nat.sub` but has no literal fast path of its own. The
-[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L643-L651)
+[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L709-L717)
 identifies the certified names.
 
 When checking a definition at one of those names, the checker verifies its
@@ -1227,7 +1234,7 @@ literal's end. Both are certified like the structural operations
 definition's type is pinned, and its recurrence equations over the
 constructor form `ByteArray.mk (Array.mk l)` hold by definitional equality
 before it is stored
-([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L942-L962)).
+([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1010-L1030)).
 The equation for the first byte `x` gives its number `x.toBitVec.toFin.val`, read
 through the projections of `UInt8`, `BitVec` and `Fin`.
 
@@ -1240,10 +1247,10 @@ literal. The model proof derives the literal results from them
 The certification reads the declarations its equations name, such as
 `ByteArray.mk`, `Array.mk`, `List.cons` and `Nat.mod`, with their expected
 types
-([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L993-L999)),
+([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1061-L1067)),
 and the projection tables of `UInt8`, `BitVec` and `Fin`: the first field of
 each is a `BitVec`, a `Fin` and a `Nat` respectively
-([`byteTowerOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1044-L1047)).
+([`byteTowerOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1112-L1115)).
 Each operation reads only declarations it depends on.
 
 ### Bool and declaration order
@@ -1251,8 +1258,8 @@ Each operation reads only declarations it depends on.
 The comparisons return `Bool` constructors, and the well-founded operations'
 certificates use `Nat.ble`. The checker therefore requires `Bool` and its
 constructors to have the expected types before accepting the relevant
-operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L816-L843),
-[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L875-L882)).
+operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L884-L911),
+[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L943-L950)).
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
@@ -1656,6 +1663,15 @@ its treatment of input records:
   UTF-8 certificates must check at its declaration; otherwise the
   declaration is declined. The official kernel reduces a string literal's
   projection at `String` by name and checks nothing about `String`.
+* A string literal is compared with an application of `String.ofList` by
+  rewriting the literal to `String.ofList [Char.ofNat c₁, …]` before lazy unfolding
+  unfolds `String.ofList`. Official v4.36 tries this comparison only after lazy
+  unfolding, and lean4#16917 does not try it at all.
+* A declaration at `String.ofList` or `Char.ofNat` must be a definition whose
+  certificates check at its declaration: `String.ofList` must give a character
+  list's UTF-8 bytes, and `Char.ofNat` must keep a valid code point. A
+  definition that fails is declined, and any other kind is rejected. The
+  official kernel checks nothing about these names.
 * A byte array literal is declined unless `ByteArray` is the structure of
   `ByteArray.mk` with the field `data : Array UInt8`. The official kernel
   reduces a byte array literal's projection at `ByteArray` by name.
