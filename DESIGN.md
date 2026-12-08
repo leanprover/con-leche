@@ -128608,3 +128608,108 @@ with the cold build as arbiter); overview and whitepaper links re-anchored; e2e 
 
 **Landed** on bytearraylits as ed5ea7502 (merge, `--no-ff`) after the full battery
 (`tests/arena.sh` exit 0: e2e 710/710, arena tutorial 90/92 as pinned, every gate).  Not pushed.
+
+## TASK #660 — only a literal's projection reduces (lean4#16917 at db1a6fc048); a `.olean` string that is not UTF-8 is invalid input (2026-12-08, agent/660-proj-lits, base bytearraylits 0e47b9b8a)
+
+**Number.**  The branch `agent/660-olean-version-all` (off master 5936862c8, not landed) also
+carries the number 660; this record is the literal lane's.  Reported to the maintainer.
+
+**Upstream.**  db1a6fc048 ("reduce only projections of string and byte array literals"): the
+kernel expands no literal at a recursor or a projection any more.  `reduce_proj_core` reduces
+`proj String 0 (string lit s)` to the byte array literal of `s.toUTF8` and `proj ByteArray 0
+(byte array lit b)` to `Array.mk.{0} UInt8 [UInt8.ofNat b₁, …]` (`byte_array_lit_data`); any
+other index or structure at a literal is stuck, so `proj String 1` of a string literal, a proof,
+does not reduce.  `inductive_reduce_rec` sends a literal major, after its no-op `whnf`, to
+`to_cnstr_when_structure` like any value of an η structure.  Meta's `toCtorIfLit` gives
+`String.ofByteArray s.1 s.2` and `ByteArray.mk b.1`.
+
+**Rulings** (maintainer, fixed): exactly these rules; the meanings in `IsModel` unchanged (a
+byte array literal means its constructor form, a string literal `String.ofByteArray` of its
+bytes and the proof point); projection soundness from the tower entries, recursor soundness from
+the existing η rescue; the `List.utf8Encode` value pin stays in the `String` certificate slot
+(open with the maintainer); the `.olean` reader must check that the strings it reads are UTF-8.
+
+**Checker.**
+* `litProj?` (`Kernel/CoreDefs.lean`; cached `litProjF?`): field 0 of `String` at a string
+  literal under `strLitStored && strTableOk`, field 0 of `ByteArray` at a byte array literal
+  under `byteLitStored && byteTableOk` (`byteTableOk`: `ByteArray`'s table at field 0 names
+  `ByteArray.mk`, no parameters, one field, level-free); `none` everywhere else.
+  `byteLitData` is the field; `byteLitToConstructor` is `ByteArray.mk (byteLitData b)`, still
+  run by the UTF-8 certificates' statements; `strLitToConstructor` is now proof-only (the
+  meaning's form, which `Red.strProj_sound` reads).
+* `reduceProjCore` is a pure `Option` function outside the knot (no `CoreFns`, no depth): the
+  literal projection, else the table-driven rule.  Cached twin `reduceProjCoreF` (plain
+  function before the mutual block, `reduceProjCoreF_eq` its spec).  `@[record_monotone]`'s
+  tactic loop gained `(dsimp only; monotonicity)` for a pure `match` behind a bind's
+  continuation (`whnfCoreBody`'s `.proj` arm).
+* `litMajorToCtor`, `projLitToCtor` (and `I` twins), `Expr.isStrLit` deleted.  `prepareMajor`:
+  the K side is the rescue alone (the old literal conversion of a constructor application was
+  the identity); the non-K side runs the first rescue on every major, a literal included (the
+  old skip "as lean4#15351 leaves it to the literal conversion" is gone: official now sends a
+  literal to `to_cnstr_when_structure`, which con-leche's first attempt is), then `whnf`,
+  `litToCtorIfNat`, rescue.  A string literal at `String.rec` fabricates
+  `String.ofByteArray s.1 s.2` from its type, as official.
+* A byte array literal's inference asks `byteTableOk` too (as a string literal's asks
+  `strTableOk`) and declines otherwise, with the message naming the expected structure.
+
+**Rules and model.**  `Red.strLit`/`Red.byteLit` (the expansions) are replaced by `Red.strProj`
+and `Red.byteProj` (premises: the guards above); `Infer.byteLit` gains `byteTableOk`.
+`Red.strProj_sound` = `projArg` of `Red.strLit_sound` (the literal is its constructor form, kept
+as a lemma) then `Red.proj_sound` at `String`'s field-0 entry (`strTableOk_inv0`), the arity
+from `String.ofByteArray`'s pinned type.  `Red.byteProj_sound` likewise from
+`Red.byteLit_soundU` and `ByteArray`'s entry (`byteTableOk_inv`), the arity from `ByteArray.mk`'s
+pinned type.  No new law, no `IsModel` change.  Recursor soundness: `Red.rescueEta`, unchanged.
+Proof repairs: `reduceProjCore_inv`/`_pres` (literal case via `litProj?_inv`), `prepareMajor_ind`
+(`hlit` is `litToCtorIfNat`), `ReduceOps` (`strCtor`/`byteCtor` → `byteLit`/`byteData`), shift
+(`litProj?_shiftFrom`), extension (`reduceProjCore_ext`, `litProj?_ext`, `byteTable_of_res`,
+`res_byteLitData`), `WhnfNamesFree` (no longer asks `String.ofByteArray` or `ByteArray.mk` to be
+no member: no step builds them), the bridges, the cached walks.
+
+**Pinned names: before = after.**  `litShapeOk`/`litGuardNames` (`Nat`, `Nat.zero`,
+`Nat.succ`, `String`, `String.ofByteArray`, `List`, `List.nil`, `List.cons`, `ByteArray`,
+`ByteArray.mk`, `Array`, `Array.mk`, `UInt8`, `UInt8.ofNat`) and `declinedAtDefinition`
+(`String.ofByteArray`, `List.nil`, `List.cons`, `Bool`, `ByteArray.mk`, `Array.mk`,
+`UInt8.ofNat`) keep every name.  `String.ofByteArray` and `ByteArray.mk` are no longer built by
+any rule, but the unchanged meanings apply them: `Infer.strLit_sound`/`byteLit_sound` need their
+pinned types (a projection table names a constructor and counts, not field types, so the tables
+cannot carry them), and the block-install model (`BlockOff`, `whnfNamesFree_formers`) needs them
+declined at a definition because a literal's value reads them.  The tables are read in addition:
+`strTableOk` (unchanged) and the new `byteTableOk`.  Possible follow-up, not done:
+`String.ofByteArray` could leave `strLitStored` (its storage follows from `strTableOk` by the
+tower entry), saving a lookup.
+
+**`.olean` strings.**  Findings: `Region.strAt` is the reader's only string decoder; string
+literals (`litP` → `strP`), name components (`nameNode` → `strP`) and import names (`importsRaw` →
+`nameP`) all go through it, and it decodes with `String.fromUTF8?`, whose `validateUTF8` is the
+runtime's `validate_utf8` (v4.36.0 `src/runtime/utf8.cpp`): it rejects overlong forms (`r < 0x80`,
+`< 0x800`, `< 0x10000`), surrogates (`0xD800`–`0xDFFF`), code points above `0x10FFFF`, lead bytes
+`0xF8`–`0xFF`, stray continuation bytes and truncated sequences.  What was missing: such a file
+was *malformed* (exit 3).  Now a failed read is read again with `Region.lossy` (a new
+`Region.lossyStrings` flag, off in every real read; `strAt` reads bytes that are not UTF-8 as a
+placeholder naming the object); if that read succeeds the failure was a string, and
+`undecodableAs` reports invalid input (exit 1, "a string in its .olean is not UTF-8"), as an
+export's.  Wired at every failure site (`viewError`, `Reach.withPart`, `readValue`, the index's
+statement read; `importsDiag` reads lossily, so an import name that is not UTF-8 is a disallowed
+component).  `Region.Sub` carries the flag.  Fixture: `tests/olean/src/SlU.lean`
+(`def slAbc : String := "abc"`, compiled into `tests/olean/lib`), three `tests/olean.sh` cases:
+accepted; its literal patched to `61 62 FF` rejected (closure `--constant`, and `--module`).
+
+**Fixtures.**  `proj_lits.ndjson` (`tests/e2e/src-bytelits/proj_lits.lean`, exported by the
+db1a6fc048 toolchain; the meta line names that commit, the build's own reported a stale
+branch): `String.rec`/`ByteArray.rec` on literals (the commit's `issue16898` lines), a `match`
+on a literal's fields and on a literal pattern (`String.decEq`), `proj String 1` stuck with
+proof irrelevance closing `String.ofByteArray b"ab" h = "ab"`; accept (as bytearraylits).
+`byte_table_other.ndjson` (`scripts/mk_byte_op_fixtures.py`): `ByteArray`'s constructor renamed
+`mk2`, `ByteArray.mk` a definition of it: declined (2); bytearraylits rejected it (1, stuck
+projection at `bl_ctor`); official accepts (departure, OVERVIEW §14).  `byte_lits`/`str_lits`
+re-exported with the new toolchain differ only in the meta line: kept.
+
+**Numbers** (instructions:u, one run each, verified mode, no ulimit).  db1a6fc048's `Init`
+export (67610 declarations): bytearraylits 0e47b9b8a 289.01 G, this lane 288.57 G (−0.15 %).
+v4.36.0's `Init` export (58547): 264.51 G / 264.16 G (−0.13 %).  All accept.
+
+**Nothing in the new rules the proof cannot justify**, given the guards: the two projection
+reductions follow from the tower entries at the pinned constructor types; field 1 and other
+structures are stuck (sound); the recursor case is the existing η rescue.  The guards are where
+con-leche is stricter than official, which reduces by name: `String` and `ByteArray` must be the
+expected structures (declined otherwise).
