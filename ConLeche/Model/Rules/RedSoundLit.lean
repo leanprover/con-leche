@@ -3,6 +3,8 @@ module
 public import ConLeche.Model.Rules.Kit
 import ConLeche.Model.Rules.RedSound
 import ConLeche.Model.Rules.InferSoundByte
+import ConLeche.Model.Rules.InferSoundStr
+import ConLeche.Verify.StrLitExpr
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -100,6 +102,52 @@ theorem Red.natOp_sound {env : Env} (m : EnvModel V env) (hin : RulesInputs m φ
     exact ⟨⟨by simp, hgwa, hap1⟩, hgwb, hap2⟩
   obtain ⟨hgr, heqr⟩ := hin.nat_op hc hn₁ hn₂ hr σ hgsw (hev ▸ hne0)
   exact ⟨hgr, hev.trans heqr⟩
+
+/-- **A string literal's constructor form** (lean4#16917): `String.ofByteArray b"…"` applied to
+the literal's own second field.  The literal means `String.ofByteArray` of its bytes and the point
+(`strLitVal`), so the two agree where that field is the point: `String`'s tower entry at field 1
+(`TowerEntryLaw` (B), `strTableOk`) gives a fitting constructor application's field 2 as its
+second argument, the point, wherever it is not the point already.  Grading: the literal's own
+(`StrLitOk`) and the entry's typing law (A) for the field. -/
+theorem Red.strLit_sound {env : Env} (m : EnvModel V env) (hin : RulesInputs m φ) {d : Nat}
+    {s : String} (hst : ConLeche.strLitStored env = true) (ht : ConLeche.strTableOk env = true) :
+    RedSem m.M φ d (.lit (.strVal s)) (ConLeche.strLitToConstructor s) := by
+  intro _
+  obtain ⟨hfr, hsub⟩ := frame_atom (d := d) (ConLeche.strLitToConstructor_fvarLeaves s)
+    (ConLeche.strLitToConstructor_WScoped s d) (ConLeche.strLitToConstructor_looseBVars s 0)
+  refine ⟨hfr, hsub _, fun σ _ _ hne => ?_⟩
+  have hsup := hin.strLitSupported hst
+  obtain ⟨-, hV, hval⟩ := m.laws.str_law ht
+  obtain ⟨hok, hm, hty⟩ := strLit_facts m hsup hV hval s
+  obtain ⟨-, ciS, ciO, -, -, hfO, gO⟩ := ConLeche.strLitSupported_inv hsup
+  obtain ⟨-, hTO⟩ := ConLeche.stringOfByteArrayTyOk_inv gO
+  obtain ⟨hbok, hbm, -⟩ := byteLit_facts m (ConLeche.strLitSupported_inv hsup).1 s.toUTF8
+  -- `String`'s tower entry at field 1
+  obtain ⟨e, hfp, hc, hnP, hnF, hlps⟩ := ConLeche.strTableOk_inv ht
+  obtain ⟨-, -, -, -, cvC, iT, hfC, -, hlaw⟩ := (m.laws.tower_ok φ).entry _ _ _ hfp
+  obtain ⟨hA, hB⟩ := hlaw [] (by rw [hlps]; rfl)
+  rw [hc, hfO] at hfC
+  have hcv : cvC = ciO.toConstantVal := by cases hfC; rfl
+  subst hcv
+  have hne' : strLitVal m.M s ≠ pt := by simpa using hne
+  -- its field 2 is the point
+  have hfield : ConLeche.field 2 (strLitVal m.M s) = pt := by
+    by_cases hp : ConLeche.field 2 (strLitVal m.M s) = pt
+    · exact hp
+    · have hfits : FitsS (teleS m.M φ 2 (ciO.toConstantVal.type.instantiateLevelParams
+          ciO.toConstantVal.levelParams [])) [ConLeche.byteLitVal m.M s.toUTF8, pt] := by
+        rw [hTO]
+        exact ⟨hbm, hval s, trivial⟩
+      have h := hB [ConLeche.byteLitVal m.M s.toUTF8, pt] (by simp [hnP, hnF])
+        (by rw [hc]; exact ⟨hok.2.1, hok.2.2, trivial⟩) (by simpa [hnP, hnF] using hfits)
+        (by rw [hc]; exact hp)
+      rw [hc, hnP] at h
+      exact h
+  have hfok : FieldOk 2 (strLitVal m.M s) :=
+    (hA [] (strLitVal m.M s) (by simp [hnP]) trivial (IsTy.ne_pt hty) hm (.inr hne')).1
+  refine ⟨(WD_strLitToConstructor m.M φ σ ρ₀ s).mpr
+    ⟨⟨hbok, hok.2.1⟩, ⟨hok, hfok⟩, by rw [hfield]; exact hok.2.2⟩, ?_⟩
+  exact (eval_strLitToConstructor_of_field m.M φ σ ρ₀ hfield).symm
 
 /-- A byte array literal reading, graded and in the stored `ByteArray`. -/
 theorem rawByteLit_facts {env : Env} (m : EnvModel V env)

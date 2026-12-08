@@ -53,10 +53,10 @@ theorem ProjOkT.pushList {E : Env} (h : ConLeche.ProjOkT E) :
       (ConLeche.TableHead.mono (fun _ _ _ hf => hf) (hL t List.mem_cons_self))
 
 /-- **The model at a table push**: every law that reads no table is the model's, the
-discipline takes the tables' head data, the tower law is given. -/
+discipline takes the tables' head data, the tower law and the string literal's law are given. -/
 theorem EnvModel.pushTables {E : Env} (m : EnvModel V E) {Q : List ProjTable}
     (hwf : ConLeche.EnvWF (E.pushDelta [] Q)) (hhead : ∀ t ∈ Q, ConLeche.TableHead E t)
-    (htow : ∀ φ, TowerOk (E.pushDelta [] Q) m.M φ) :
+    (htow : ∀ φ, TowerOk (E.pushDelta [] Q) m.M φ) (hstr : StrLaw (E.pushDelta [] Q) m.M) :
     ∃ m' : EnvModel V (E.pushDelta [] Q), m'.M = m.M ∧ m'.lfpBlocks = m.lfpBlocks :=
   ⟨{ wf := hwf
      M := m.M
@@ -73,6 +73,7 @@ theorem EnvModel.pushTables {E : Env} (m : EnvModel V E) {Q : List ProjTable}
          nat_ops := m.laws.nat_ops
          div_mod := m.laws.div_mod
          byte_ops := m.laws.byte_ops
+         str_law := hstr
          eq_law := m.laws.eq_law
          rec_rules := m.laws.rec_rules
          reduce_ops := m.laws.reduce_ops

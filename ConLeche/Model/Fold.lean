@@ -90,6 +90,7 @@ structure IndTier (V : Type w) [SetTheory V] : Prop where
     ConLeche.readBlock nPd block = .ok p₀ →
     (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
     BlockRun env block p₀ env₂ → EnvWF env₂ →
+    (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂
   basis_cover : ∀ {E env₂ : Env} {kind : ConLeche.BasisKind} {block : List ConstantInfo}
     (m : EnvModel V E) (m' : EnvModel V env₂) (D : LfpDatum V),

@@ -357,8 +357,9 @@ theorem blockInstall (hgen : GenOpen V) :
     ConLeche.readBlock nPd block = .ok p₀ →
     (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
     ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
+    (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
-  intro env env₂ block nPd p₀ m hoff hcov hN hdp hres hrun hwf₂
+  intro env env₂ block nPd p₀ m hoff hcov hN hdp hres hrun hwf₂ hstr
   have hrun₀ := hrun
   -- the recogniser's facts, at the members at their telescopes
   obtain ⟨ms, hms, hAt, -, hR⟩ := hrun
@@ -481,12 +482,9 @@ theorem blockInstall (hgen : GenOpen V) :
       (fun n hn => by
         rw [hagC n hn])
   subst hfin
-  obtain ⟨m', hM', hL'⟩ := mS.pushTables hwf₂
-    (blockTables_heads hInd hAt hlps hClps hresM hresC hnd hndC hCtors hextS hQ)
-    (fun φ => blockTables_towerOk_at m hoff hInd hAt hlps hClps hnd hndC hCtors isorts hloc
-      hcrest hfieldsZ mC hagC hformC hctorC hteC hLC hOff hextS hagS hQ φ (mS.laws.tower_ok φ))
-  refine ⟨m', fun n hn => ?_, ?_, natFacts_block hN hdp hres hrun₀⟩
-  · -- the pre-block names keep their values, stage by stage
+  -- the pre-block names keep their values, stage by stage
+  have hagPre : AgreeOn env m.M mS.M := by
+    intro n hn
     obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
     have hC : (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some ci := by
       obtain ⟨-, -, -, -, -, he⟩ := blockInds_keeps hInd
@@ -497,8 +495,16 @@ theorem blockInstall (hgen : GenOpen V) :
       have hfr := ConLeche.Semantics.checkBlockInds_fresh hInd ms.cvT (List.mem_map_of_mem hms)
       rw [(hAt ms hms).name, hcn, hci] at hfr
       exact nomatch hfr
-    rw [hM', ← hagS n (by rw [hC]; rfl)]
+    rw [← hagS n (by rw [hC]; rfl)]
     exact hagC n hn
+  obtain ⟨m', hM', hL'⟩ := mS.pushTables hwf₂
+    (blockTables_heads hInd hAt hlps hClps hresM hresC hnd hndC hCtors hextS hQ)
+    (fun φ => blockTables_towerOk_at m hoff hInd hAt hlps hClps hnd hndC hCtors isorts hloc
+      hcrest hfieldsZ mC hagC hformC hctorC hteC hLC hOff hextS hagS hQ φ (mS.laws.tower_ok φ))
+    (hstr mS.M hagPre)
+  refine ⟨m', fun n hn => ?_, ?_, natFacts_block hN hdp hres hrun₀⟩
+  · rw [hM']
+    exact hagPre n hn
   · -- coverage: the recursors store no inductive, the tables none
     have hcovS : LfpCover mS [] := by
       refine hcovC.ext hLS hextS ?_ (fun _ h => nomatch h) ?_

@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.BasisCons
 public import ConLeche.Semantics.DeclRun
 import ConLeche.Verify.InferLemmas
+import ConLeche.Model.RecRulesCons
 
 public section
 
@@ -190,6 +191,7 @@ theorem envLawsS_valueKind (m : EnvModel V env) {c₀ : ConstantInfo} {L : List 
       nat_ops := hown.nat_ops
       div_mod := hown.div_mod
       byte_ops := hown.byte_ops
+      str_law := strLawS_ext (EnvExtS.consC m.wf hfresh) hag m.laws.str_law
       eq_law := eqLawS_cons_fresh m.laws.eq_law hag (ne_of_not_reserved hnres (by decide))
       rec_rules := hown.rec_rules
       reduce_ops := hred

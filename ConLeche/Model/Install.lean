@@ -39,30 +39,6 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## The extension by one fresh constant -/
 
-/-- **A fresh cons is an extension**: every lookup kept, and no table added (a table is of a
-stored structure, `TableWF`, so none is at the fresh name). -/
-theorem EnvExtS.consC {env : Env} (hwf : ConLeche.EnvWF env) {c₀ : ConstantInfo}
-    (hfresh : env.find? c₀.name = none) : EnvExtS env (env.consC c₀) where
-  find n ci hf := ConLeche.Env.find?_cons_of_fresh hfresh hf
-  table T := by
-    by_cases hT : c₀.name = T
-    · subst hT
-      have h₀ : env.findTable? c₀.name = none := by
-        unfold Env.findTable?; rw [hfresh]; rfl
-      rw [h₀]
-      unfold Env.findTable?
-      split
-      · refine List.find?_eq_none.mpr fun t ht he => ?_
-        have hs := (hwf.tables t ht).1
-        rw [show t.structName = c₀.name from by simpa using he, hfresh] at hs
-        exact nomatch hs
-      · rfl
-    · unfold Env.findTable?
-      rw [find?_consC_ne hT]
-
-/-- The identity extension. -/
-theorem EnvExtS.refl (env : Env) : EnvExtS env env := ⟨fun _ _ h => h, fun _ => rfl⟩
-
 /-! ## The transports of the cons bundle -/
 
 /-- **The fresh-cons transports** (`ConsTransport`), from their owners' lemmas. -/
@@ -70,6 +46,8 @@ theorem consTransport : ConsTransport V where
   nat_ops := fun m _ _ hfresh _ hag hn => natOpsS_cons_fresh m.laws.nat_ops hfresh hag hn
   div_mod := fun m _ _ hfresh _ hag hn => divModS_cons_fresh m.laws.div_mod hfresh hag hn
   byte_ops := fun m _ _ hfresh _ hag hn => byteOpsS_cons_fresh m.laws.byte_ops hfresh hag hn
+  str_law := fun m _ _ hfresh _ hag =>
+    strLawS_ext (EnvExtS.consC m.wf hfresh) hag m.laws.str_law
   rec_rows := fun m _ _ hfresh _ hag _ _ _ _ _ _ _ hf _ hrl =>
     recRuleLawS_ext (EnvExtS.consC m.wf hfresh) m.wf m.laws.rec_ctors hag hf hrl
       (m.laws.rec_rules _ _ _ _ _ _ _ hf _ hrl)
@@ -116,6 +94,7 @@ theorem EnvLaws.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → Li
     rw [← hnat] at hx hy
     exact (divModClausesV_congr hcN (fun n hn => by rw [hmove n hn])).mp (hclauses x y hx hy)
   byte_ops := byteOpsS_agree h.byte_ops hM
+  str_law := strLawS_ext (EnvExtS.refl env) hM h.str_law
   eq_law ci p hf hl u A a b hA ha hb := by
     rw [← hM _ (by rw [hf]; rfl)]
     exact h.eq_law ci p hf hl u A a b hA ha hb
