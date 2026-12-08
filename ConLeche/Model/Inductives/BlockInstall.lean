@@ -107,7 +107,8 @@ theorem consCtors
         (envLawsS_valueKind m' hfresh (hnres x) hnrec
           (reduceOpsS_cons_fresh m'.laws.reduce_ops hfresh hag₀
             (Or.inl fun _ h => by rw [hcx] at h; exact nomatch h))
-          (ownedLawsS_fresh m' hfresh hwf₂ hop1 hop2 hop3 hnrec))
+          (ownedLawsS_fresh m' hfresh hwf₂ hop1 hop2 hop3 hnrec
+            fun _ _ _ h => by rw [hcx] at h; exact nomatch h))
         (consTransport.lfp m' hfresh hwf₂ hag₀)
     have hMI : mI.M = MWith m'.M (ci x).name (L x) := rfl
     have hfind : ∀ n, (env'.find? n).isSome = true → ((env'.consC (ci x)).find? n).isSome = true :=

@@ -48,6 +48,8 @@ theorem consTransport : ConsTransport V where
   byte_ops := fun m _ _ hfresh _ hag hn => byteOpsS_cons_fresh m.laws.byte_ops hfresh hag hn
   str_law := fun m _ _ hfresh _ hag =>
     strLawS_ext (EnvExtS.consC m.wf hfresh) hag m.laws.str_law
+  oflist_law := fun m _ _ hfresh _ hag hgate =>
+    ofListLawS_move (ofListOn_consC_back m.wf hfresh hgate) hag m.laws.str_law m.laws.oflist_law
   rec_rows := fun m _ _ hfresh _ hag _ _ _ _ _ _ _ hf _ hrl =>
     recRuleLawS_ext (EnvExtS.consC m.wf hfresh) m.wf m.laws.rec_ctors hag hf hrl
       (m.laws.rec_rules _ _ _ _ _ _ _ hf _ hrl)
@@ -95,6 +97,7 @@ theorem EnvLaws.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → Li
     exact (divModClausesV_congr hcN (fun n hn => by rw [hmove n hn])).mp (hclauses x y hx hy)
   byte_ops := byteOpsS_agree h.byte_ops hM
   str_law := strLawS_ext (EnvExtS.refl env) hM h.str_law
+  oflist_law := ofListLawS_move id hM h.str_law h.oflist_law
   eq_law ci p hf hl u A a b hA ha hb := by
     rw [← hM _ (by rw [hf]; rfl)]
     exact h.eq_law ci p hf hl u A a b hA ha hb

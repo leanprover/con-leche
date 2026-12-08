@@ -163,6 +163,7 @@ structure OwnedLaws (env : Env) (M : Name → List Nat → V) : Prop where
   nat_ops : NatOps env M
   div_mod : DivMod env M
   byte_ops : ByteOps env M
+  oflist_law : OfListLaw env M
   rec_rules : RecRules env M
   tower_ok : ∀ φ : Name → Nat, TowerOk env M φ
 
@@ -192,6 +193,7 @@ theorem envLawsS_valueKind (m : EnvModel V env) {c₀ : ConstantInfo} {L : List 
       div_mod := hown.div_mod
       byte_ops := hown.byte_ops
       str_law := strLawS_ext (EnvExtS.consC m.wf hfresh) hag m.laws.str_law
+      oflist_law := hown.oflist_law
       eq_law := eqLawS_cons_fresh m.laws.eq_law hag (ne_of_not_reserved hnres (by decide))
       rec_rules := hown.rec_rules
       reduce_ops := hred

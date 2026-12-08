@@ -492,6 +492,8 @@ theorem EnvModel.copyStmtCore (m : EnvModel V env) (h : CopiesEnv env env')
         exact hst
       str_law := strLawS_of_lookups h.isSome_eq (hcopy.findProj _ _)
         (fun ci hf hl => (h.keep_nil hf hl).trans hf) m.laws.str_law
+      oflist_law := ofListLawS_move (ofListOn_of_lookups (hcopy.findProj _ _)
+        fun _ _ _ hf hl => h.keep_nil' hf hl) (fun _ _ => rfl) m.laws.str_law m.laws.oflist_law
       eq_law := by
         intro ci p hf' hp
         have he := h.keep_res hk (n := ConLeche.eqName) (by decide)

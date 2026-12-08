@@ -156,6 +156,20 @@ theorem envLawsS_recsCons (hwfC : ConLeche.EnvWF envC) (h : EnvLaws V envC M)
           div_mod := h3
           byte_ops := h8
           str_law := strLawS_ext hx (fun _ _ => rfl) h.str_law
+          oflist_law := ofListLawS_move (ofListOn_ext_back hwfC hx fun n _ cv v hint hf => by
+              have hf' : (new ++ envC.consts).find? (·.name == n) = some (.defnInfo cv v hint) := hf
+              rw [List.find?_append] at hf'
+              cases hn : new.find? (·.name == n) with
+              | some c =>
+                rw [hn] at hf'
+                obtain ⟨cv', mI, rP, isK, rules, hc, -⟩ :=
+                  hnew.2.2.1 c (List.mem_of_find?_eq_some hn)
+                rw [Option.some_or, hc] at hf'; exact nomatch hf'
+              | none =>
+                rw [hn, Option.none_or] at hf'
+                show (envC.consts.find? (·.name == n)).isSome = true
+                rw [hf']; rfl)
+            (fun _ _ => rfl) h.str_law h.oflist_law
           eq_law := h4
           rec_rules := hrec
           reduce_ops := h5
