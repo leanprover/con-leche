@@ -220,7 +220,8 @@ theorem WD_byteLitToConstructor (b : ByteArray) :
         eval_natLit, ih.1, ih.2]
       refine ⟨?_, rfl⟩
       simp only [ByteListOk, List.map_cons, List.map_nil, Level.eval]
-  simp only [ConLeche.byteLitToConstructor, WD_app, WD_const, true_and, (hl _).1, eval_const,
+  simp only [ConLeche.byteLitToConstructor, ConLeche.byteLitData, WD_app, WD_const, true_and,
+    (hl _).1, eval_const,
     eval_app, (hl _).2, WD_byteLit, ByteLitOk, List.map_cons, List.map_nil, Level.eval]
 
 end Clauses

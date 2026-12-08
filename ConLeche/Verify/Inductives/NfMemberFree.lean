@@ -214,8 +214,9 @@ about a name the kernel fabricates:
 * the body of every projection-table entry (a `.proj` node's type);
 * constructors are no members (the K / `And` rescues and the `Nat`
   literal's constructor form fabricate constructor heads);
-* the literal-support names (`Nat`, `String`, `ByteArray` and their constructor forms'
-  constants) are no members when the literal support is on;
+* the literal-support names (`Nat`, `String`, `ByteArray`, the `Nat` literal's constructor
+  form's and the byte array literal's field's constants) are no members when the literal
+  support is on;
 * the `Bool` constructors are no members when `Nat.beq`/`Nat.ble` are
   stored (literal acceleration produces them). -/
 @[expose] def WhnfNamesFree (env : Env) (names : List Name) : Prop :=
@@ -228,19 +229,13 @@ about a name the kernel fabricates:
   (∀ T i entry, env.findProj? T i = some entry → entry.body.occDeep names = false) ∧
   (∀ c cv nP nF iT, env.find? c = some (.ctorInfo cv nP nF iT) → c ∉ names) ∧
   (natLitStored env = true → natName ∉ names ∧ natZeroName ∉ names ∧ natSuccName ∉ names) ∧
-  (strLitStored env = true → stringName ∉ names ∧ stringOfByteArrayName ∉ names) ∧
+  (strLitStored env = true → stringName ∉ names) ∧
   (byteLitStored env = true →
-    byteArrayName ∉ names ∧ byteArrayMkName ∉ names ∧ arrayMkName ∉ names ∧ uint8Name ∉ names ∧
+    byteArrayName ∉ names ∧ arrayMkName ∉ names ∧ uint8Name ∉ names ∧
       uint8OfNatName ∉ names ∧ listNilName ∉ names ∧ listConsName ∉ names) ∧
   boolTrueName ∉ names ∧ boolFalseName ∉ names
 
 /-! ## Literals -/
-
-theorem strLitToConstructor_occDeep {env : Env} {names : List Name}
-    (hN : WhnfNamesFree env names) (hs : strLitStored env = true) (s : String) :
-    (strLitToConstructor s).occDeep names = false := by
-  have ho := (hN.2.2.2.2.2.2.1 hs).2
-  simpa [strLitToConstructor, Expr.occDeep] using ho
 
 theorem byteLitList_occDeep {names : List Name} (hu : uint8Name ∉ names)
     (hn : listNilName ∉ names) (hk : listConsName ∉ names) (ho : uint8OfNatName ∉ names) :
@@ -249,12 +244,12 @@ theorem byteLitList_occDeep {names : List Name} (hu : uint8Name ∉ names)
   | x :: xs => by
     simp [byteLitList, Expr.occDeep, hu, hk, ho, byteLitList_occDeep hu hn hk ho xs]
 
-theorem byteLitToConstructor_occDeep {env : Env} {names : List Name}
+theorem byteLitData_occDeep {env : Env} {names : List Name}
     (hN : WhnfNamesFree env names) (hs : byteLitStored env = true) (b : ByteArray) :
-    (byteLitToConstructor b).occDeep names = false := by
-  obtain ⟨-, hbm, ham, hu, ho, hn, hk⟩ := hN.2.2.2.2.2.2.2.1 hs
-  rw [byteLitToConstructor_eq]
-  simp [Expr.occDeep, byteLitList_occDeep hu hn hk ho, hbm, ham, hu]
+    (byteLitData b).occDeep names = false := by
+  obtain ⟨-, ham, hu, ho, hn, hk⟩ := hN.2.2.2.2.2.2.2.1 hs
+  rw [byteLitData_eq]
+  simp [Expr.occDeep, byteLitList_occDeep hu hn hk ho, ham, hu]
 
 theorem litToCtorIfNat_occDeep {env : Env} {names : List Name}
     (hN : WhnfNamesFree env names) {e : Expr} (he : e.occDeep names = false) :
@@ -369,8 +364,8 @@ theorem occDeep_reduceOps {env : Env} {names : List Name} (hN : WhnfNamesFree en
     exact Expr.occDeep_lamBody _
       (hN.2.2.1 _ _ _ _ _ _ hfc (Expr.not_mem_of_getAppFn h hfn) _ hrl)
   litCtor h := litToCtorIfNat_occDeep hN h
-  strCtor s hs := strLitToConstructor_occDeep hN hs s
-  byteCtor b hb := byteLitToConstructor_occDeep hN hb b
+  byteLit _ _ := rfl
+  byteData b hb := byteLitData_occDeep hN hb b
   projSub h := by simpa [Expr.occDeep] using h
   natLit _ := rfl
   boolLit _ hbn := by
@@ -388,7 +383,7 @@ theorem occDeep_inferOps {env : Env} {names : List Name} (hN : WhnfNamesFree env
     rw [Expr.occDeep_instantiateLevelParams]
     exact hN.1 _ _ hf (by simpa [Expr.occDeep] using h)
   natType hs := Expr.occDeep_const (hN.2.2.2.2.2.1 hs).1
-  strType hs := Expr.occDeep_const (hN.2.2.2.2.2.2.1 hs).1
+  strType hs := Expr.occDeep_const (hN.2.2.2.2.2.2.1 hs)
   byteType hs := Expr.occDeep_const (hN.2.2.2.2.2.2.2.1 hs).1
   lam {_ d ty body bt} h ih := by
     simp only [Expr.occDeep, Bool.or_eq_false_iff] at h ⊢
@@ -927,7 +922,7 @@ theorem whnfNamesFree_formers {env envI : Env} (hwf : EnvWF env)
     change ciO.toConstantVal.type.constsResolve env = true at hrO
     rw [htyO] at hrO
     simp only [Expr.constsResolve, Bool.and_eq_true] at hrO
-    exact ⟨hold _ hrO.2.2, hO'⟩
+    exact hold _ hrO.2.2
   · -- the byte-array-support names
     intro hs
     obtain ⟨-, ciB, ciBM, ciA, ciAM, ciU, ciUO, ciL, ciN, ciC, -, -, hfBM, hBM, -, -, hfAM, hAM,
@@ -955,7 +950,7 @@ theorem whnfNamesFree_formers {env envI : Env} (hwf : EnvWF env)
     have hrBM := (hwf.consts _ (Env.find?_mem hfBM)).2.2.1
     rw [htyBM] at hrBM
     simp only [Expr.constsResolve, Bool.and_eq_true] at hrBM
-    exact ⟨hold _ hrBM.2, hBM', hAM', hold _ hrBM.1.2, hUO', hNil', hCons'⟩
+    exact ⟨hold _ hrBM.2, hAM', hold _ hrBM.1.2, hUO', hNil', hCons'⟩
   · exact hBool
 
 end ConLeche

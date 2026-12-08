@@ -56,7 +56,7 @@ def quotSoundName : Name := quotName |>.str "sound"
 `litShapeOk` in `ConLeche.Kernel.CoreDefs`).  These are *not* basis
 names — the constants are ordinary stream-installed declarations
 (inductive blocks and plain definitions); the names are
-pinned only so that a string literal knows what it unfolds to
+pinned only so that a string literal knows what it means
 (`strLitToConstructor`), exactly like the `Nat` literal names above. -/
 
 /-- The name `String`. -/
@@ -90,7 +90,7 @@ def andName : Name := anonymous |>.str "And"
 /-! The names of the byte-array-literal support constants (lean4#16917):
 like the string-literal names, ordinary stream declarations pinned only
 by their types (`litShapeOk`), so that a byte array literal knows what it
-unfolds to (`byteLitToConstructor`). -/
+means (`byteLitToConstructor`) and what its projection reduces to (`byteLitData`). -/
 
 /-- The name `ByteArray`. -/
 def byteArrayName : Name := anonymous |>.str "ByteArray"

@@ -1323,145 +1323,54 @@ theorem iotaRec_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
   · exact hargs _ (List.mem_of_mem_take hx)
   · exact hmajw.getAppArgs _ (List.mem_of_mem_drop hx)
 
-/-- Shifting commutes with the literal-major conversion (the string
-branch reduces a closed term, invariant under shifting). -/
-private theorem litMajorToCtor_shift (_henv : EnvWF env)
-    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) :
-    ∀ {e : Expr}, WScoped d e →
-    litMajorToCtor r env (d + 1) (shiftFrom p e) =
-      (litMajorToCtor r env d e).map (shiftFrom p)
-  | .lit (.strVal s), _ => by
-    show litMajorToCtor r env (d + 1) (.lit (.strVal s)) = _
-    simp only [litMajorToCtor]
-    split
-    · have hres := ih.whnf (p := p) hpd (strLitToConstructor_WScoped s d)
-      rw [strLitToConstructor_shiftFrom] at hres
-      exact hres
-    · rfl
-  | .lit (.byteArrayVal b), _ => by
-    show litMajorToCtor r env (d + 1) (.lit (.byteArrayVal b)) = _
-    simp only [litMajorToCtor]
-    split
-    · show pure (byteLitToConstructor b) = pure (shiftFrom p (byteLitToConstructor b))
-      rw [byteLitToConstructor_shiftFrom]
-    · rfl
-  | .lit (.natVal n), _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.lit (.natVal n)))) = _
-    rw [litToCtorIfNat_shiftFrom]
+/-- Shifting commutes with the literal projection: a literal is closed, and so is its
+projection's reduct. -/
+private theorem litProj?_shiftFrom {p : Nat} {sn : Name} {i : Nat} {c : Expr} :
+    litProj? env sn i (shiftFrom p c) = (litProj? env sn i c).map (shiftFrom p) := by
+  cases c with
+  | lit l =>
+    show litProj? env sn i (.lit l) = _
+    cases h : litProj? env sn i (.lit l) with
+    | none => rfl
+    | some x =>
+      simp only [Option.map_some]
+      rw [shiftFrom_eq_self_of_not_hasFvar (litProj?_closed h).1]
+  | fvar idx ty => rw [shiftFrom_fvar]; rfl
+  | bvar _ | sort _ | const _ _ | app _ _ | lam _ _ | forallE _ _ | letE _ _ _ | proj _ _ _ =>
     rfl
-  | .bvar i, _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.bvar i))) = _
-    rw [litToCtorIfNat_shiftFrom]
-    rfl
-  | .sort u, _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.sort u))) = _
-    rw [litToCtorIfNat_shiftFrom]
-    rfl
-  | .const n us, _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.const n us))) = _
-    rw [litToCtorIfNat_shiftFrom]
-    rfl
-  | .fvar idx ty, _ => by
-    rw [shiftFrom_fvar]
-    show pure (litToCtorIfNat env (.fvar (shiftIdx p idx) (shiftTy p idx ty))) = _
-    rw [show (litToCtorIfNat env (.fvar (shiftIdx p idx) (shiftTy p idx ty))) =
-      .fvar (shiftIdx p idx) (shiftTy p idx ty) from rfl]
-    rw [show (litMajorToCtor r env d (.fvar idx ty)) =
-      pure (.fvar idx ty) from rfl]
-    rw [show (Except.map (shiftFrom p) (pure (Expr.fvar idx ty)) :
-        CheckM Expr) = pure (shiftFrom p (.fvar idx ty)) from rfl]
-    rw [shiftFrom_fvar]
-  | .app f a, _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.app f a))) = _
-    rw [litToCtorIfNat_shiftFrom]
-    rfl
-  | .lam ty body, _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.lam ty body))) = _
-    rw [litToCtorIfNat_shiftFrom]
-    rfl
-  | .forallE ty body, _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.forallE ty body))) = _
-    rw [litToCtorIfNat_shiftFrom]
-    rfl
-  | .letE ty v body, _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.letE ty v body))) = _
-    rw [litToCtorIfNat_shiftFrom]
-    rfl
-  | .proj sn i pe, _ => by
-    show pure (litToCtorIfNat env (shiftFrom p (.proj sn i pe))) = _
-    rw [litToCtorIfNat_shiftFrom]
-    rfl
-
-/-- Shifting commutes with the projection-scrutinee literal conversion
-(the string branch reduces a closed term, invariant under shifting). -/
-private theorem projLitToCtor_shift (_henv : EnvWF env)
-    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) :
-    ∀ {e : Expr}, WScoped d e →
-    projLitToCtor r env (d + 1) (shiftFrom p e) =
-      (projLitToCtor r env d e).map (shiftFrom p)
-  | .lit (.strVal s), _ => by
-    show projLitToCtor r env (d + 1) (.lit (.strVal s)) = _
-    simp only [projLitToCtor]
-    split
-    · have hres := ih.whnf (p := p) hpd (strLitToConstructor_WScoped s d)
-      rw [strLitToConstructor_shiftFrom] at hres
-      exact hres
-    · rfl
-  | .lit (.byteArrayVal b), _ => by
-    show projLitToCtor r env (d + 1) (.lit (.byteArrayVal b)) = _
-    simp only [projLitToCtor]
-    split
-    · show pure (byteLitToConstructor b) = pure (shiftFrom p (byteLitToConstructor b))
-      rw [byteLitToConstructor_shiftFrom]
-    · rfl
-  | .lit (.natVal n), _ => rfl
-  | .bvar i, _ => rfl
-  | .sort u, _ => rfl
-  | .const n us, _ => rfl
-  | .fvar idx ty, _ => by
-    rw [shiftFrom_fvar]
-    show pure (Expr.fvar (shiftIdx p idx) (shiftTy p idx ty)) = _
-    rw [show (projLitToCtor r env d (.fvar idx ty)) =
-      pure (.fvar idx ty) from rfl]
-    rw [show (Except.map (shiftFrom p) (pure (Expr.fvar idx ty)) :
-        CheckM Expr) = pure (shiftFrom p (.fvar idx ty)) from rfl]
-    rw [shiftFrom_fvar]
-  | .app f a, _ => rfl
-  | .lam ty body, _ => rfl
-  | .forallE ty body, _ => rfl
-  | .letE ty v body, _ => rfl
-  | .proj sn i pe, _ => rfl
 
 /-- The projection rule commutes with the shift. -/
-private theorem reduceProjCore_shift (henv : EnvWF env)
-    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {sn : Name} {i : Nat}
-    {c : Expr} (hw : WScoped d c) :
-    reduceProjCore mode r env (d + 1) sn i (shiftFrom p c) =
-      (reduceProjCore mode r env d sn i c).map
-        (Option.map (shiftFrom p)) := by
+private theorem reduceProjCore_shift {p : Nat} {sn : Name} {i : Nat} {c : Expr} :
+    reduceProjCore mode env sn i (shiftFrom p c) =
+      (reduceProjCore mode env sn i c).map (shiftFrom p) := by
   unfold reduceProjCore
-  refine bind_rel _ _ (projLitToCtor_shift henv ih hpd hw) ?_
-  intro e₃ he₃
-  have hwe₃ : WScoped d e₃ := by
-    rcases projLitToCtor_inv he₃ with rfl | ⟨s, -, -, hred⟩ | ⟨b, -, -, rfl⟩
-    · exact hw
-    · exact ih.wsWhnf hred (strLitToConstructor_WScoped s d)
-    · exact byteLitToConstructor_WScoped b d
+  rw [litProj?_shiftFrom]
+  cases litProj? env sn i c with
+  | some x => rfl
+  | none =>
+  dsimp only [Option.map_none]
   cases hfp : env.findProj? sn i with
   | none => rfl
   | some entry =>
     dsimp only
     rw [getAppFn_shiftFrom]
-    cases hfn : e₃.getAppFn <;> try rfl
+    cases hfn : c.getAppFn <;> try rfl
     case fvar => rw [shiftFrom_fvar]; rfl
     case const k us₂ =>
     simp only [shiftFrom]
-    simp only [getAppArgs_shiftFrom, List.length_map]
-    refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-    rw [projCertAt_shift]
-    refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-    simp only [pure, Except.pure, map_ok, Option.map_some]
-    rw [getD_map_shiftFrom]
+    simp only [getAppArgs_shiftFrom, List.length_map, projCertAt_shift]
+    split
+    · split
+      · simp only [Option.map_some]
+        rw [getD_map_shiftFrom]
+      · rfl
+    · rfl
+
+/-- A literal projection's reduct is in scope. -/
+private theorem litProj?_WScoped {sn : Name} {i : Nat} {c x : Expr} {d : Nat}
+    (h : litProj? env sn i c = some x) : WScoped d x :=
+  WScoped.of_not_hasFvar (litProj?_closed h).1
+
 private theorem iotaIndexOk_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d)
     {mI rP cnP : Nat} {tyCtor : Expr} (htel : tyCtor.hasFvar = false)
@@ -1489,10 +1398,6 @@ private theorem iotaIndexOk_shift (henv : EnvWF env)
       rw [← getAppArgs_shiftFrom] at h4
       exact h4
 
-private theorem isStrLit_shiftFrom {p : Nat} {e : Expr} :
-    (shiftFrom p e).isStrLit = e.isStrLit := by
-  cases e <;> first | rfl | (rw [shiftFrom_fvar]; done) | (rw [shiftFrom_fvar]; rfl)
-
 /-- The major chain commutes with the shift, in either order. -/
 private theorem prepareMajor_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) (recName : Name) (isK : Bool)
@@ -1504,60 +1409,24 @@ private theorem prepareMajor_shift (henv : EnvWF env)
   simp only [prepareMajor]
   by_cases hk : isK = true
   · rw [ite_eq_left hk, ite_eq_left hk]
+    exact majorToCtor_shift henv ih hpd recName isK rules hwmaj
+  · rw [ite_eq_right hk, ite_eq_right hk]
     refine bind_rel _ _ (majorToCtor_shift henv ih hpd recName isK rules hwmaj) ?_
-    intro m₁ hm₁
-    have hw₁ : WScoped d m₁ := by
-      rcases majorToCtor_inv hm₁ with rfl | ⟨hwsc, -, -, -⟩
+    intro mE hmE
+    have hwE : WScoped d mE := by
+      rcases majorToCtor_inv hmE with rfl | ⟨hwsc, -, -, -⟩
       · exact hwmaj
       · exact WScoped.of_wscopedB hwsc
-    rw [isCtorApp_shiftFrom]
-    exact ite_rel _ (fun _ => litMajorToCtor_shift henv ih hpd hw₁) (fun _ => rfl)
-  · rw [ite_eq_right hk, ite_eq_right hk, isStrLit_shiftFrom]
-    -- the chain after the first rescue attempt (task #342 R2), at any
-    -- scoped intermediate major
-    have tail : ∀ {mE : Expr}, WScoped d mE →
-        (if (isCtorApp env (shiftFrom p mE) && !(shiftFrom p mE).isNatSuccApp) = true then
-            pure (shiftFrom p mE)
-          else do
-            if ← majorIsProof r env (d + 1) rules (shiftFrom p mE) then pure (shiftFrom p mE) else
-            let major₀ ← r.whnf (d + 1) (shiftFrom p mE)
-            let major₁ ← litMajorToCtor r env (d + 1) major₀
-            majorToCtor mode r env (d + 1) recName isK rules major₁) =
-          (if (isCtorApp env mE && !mE.isNatSuccApp) = true then pure mE
-            else do
-              if ← majorIsProof r env d rules mE then pure mE else
-              let major₀ ← r.whnf d mE
-              let major₁ ← litMajorToCtor r env d major₀
-              majorToCtor mode r env d recName isK rules major₁).map
-            (shiftFrom p) := by
-      intro mE hwE
-      rw [isCtorApp_shiftFrom, isNatSuccApp_shiftFrom]
-      refine ite_rel _ (fun _ => rfl) (fun _ => ?_)
-      refine bind_rel_eq _ (majorIsProof_shift henv ih hpd rules hwE) ?_
-      intro b _
-      refine ite_rel _ (fun _ => rfl) (fun _ => ?_)
-      refine bind_rel _ _ (ih.whnf hpd hwE) ?_
-      intro m₀ hm₀
-      have hw₀ : WScoped d m₀ := ih.wsWhnf hm₀ hwE
-      refine bind_rel _ _ (litMajorToCtor_shift henv ih hpd hw₀) ?_
-      intro m₁ hm₁
-      have hw₁ : WScoped d m₁ := by
-        rcases litMajorToCtor_inv hm₁ with rfl | ⟨s, -, -, hred⟩ | ⟨b, -, -, rfl⟩
-        · exact litToCtorIfNat_WScoped hw₀
-        · exact ih.wsWhnf hred (strLitToConstructor_WScoped s d)
-        · exact byteLitToConstructor_WScoped b d
-      exact majorToCtor_shift henv ih hpd recName isK rules hw₁
-    by_cases hs : major.isStrLit = true
-    · rw [ite_eq_left hs, ite_eq_left hs]
-      exact tail hwmaj
-    · rw [ite_eq_right hs, ite_eq_right hs]
-      refine bind_rel _ _ (majorToCtor_shift henv ih hpd recName isK rules hwmaj) ?_
-      intro m₁ hm₁
-      have hw₁ : WScoped d m₁ := by
-        rcases majorToCtor_inv hm₁ with rfl | ⟨hwsc, -, -, -⟩
-        · exact hwmaj
-        · exact WScoped.of_wscopedB hwsc
-      exact tail hw₁
+    rw [isCtorApp_shiftFrom, isNatSuccApp_shiftFrom]
+    refine ite_rel _ (fun _ => rfl) (fun _ => ?_)
+    refine bind_rel_eq _ (majorIsProof_shift henv ih hpd rules hwE) ?_
+    intro b _
+    refine ite_rel _ (fun _ => rfl) (fun _ => ?_)
+    refine bind_rel _ _ (ih.whnf hpd hwE) ?_
+    intro m₀ hm₀
+    have hw₀ : WScoped d m₀ := ih.wsWhnf hm₀ hwE
+    rw [litToCtorIfNat_shiftFrom]
+    exact majorToCtor_shift henv ih hpd recName isK rules (litToCtorIfNat_WScoped hw₀)
 
 private theorem iotaRec_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
@@ -1773,30 +1642,24 @@ private theorem whnfCore_step (henv : EnvWF env)
       refine bind_rel (shiftFrom p) _ (ih.whnf hpd hw) ?_
       intro e₂ he₂
       have hwe₂ : WScoped d e₂ := ih.wsWhnf he₂ hw
-      refine bind_rel _ _ (reduceProjCore_shift henv ih hpd hwe₂) ?_
-      intro o ho
-      cases o with
+      rw [reduceProjCore_shift]
+      cases ho : reduceProjCore mode env sn i e₂ with
       | none => rfl
       | some m =>
         simp only [Option.map_some]
         exact ih.whnfCore hpd (reduceProjCore_pres (WScoped d)
-          (fun hx => hx.getAppArgs) (fun h hx => ih.wsWhnf h hx)
-          (fun s _ => strLitToConstructor_WScoped s d) (fun b _ => byteLitToConstructor_WScoped b d)
-          ho hwe₂)
+          (fun hx => hx.getAppArgs) (fun hl => litProj?_WScoped hl) ho hwe₂)
     · simp only [whnfCoreBody, ↓reduceIte]
       refine bind_rel (shiftFrom p) _ (ih.whnfCore hpd hw) ?_
       intro e₂ he₂
       have hwe₂ : WScoped d e₂ := ih.wsCore he₂ hw
-      refine bind_rel _ _ (reduceProjCore_shift henv ih hpd hwe₂) ?_
-      intro o ho
-      cases o with
+      rw [reduceProjCore_shift]
+      cases ho : reduceProjCore mode env sn i e₂ with
       | none => rfl
       | some m =>
         simp only [Option.map_some]
         exact ih.whnfCore hpd (reduceProjCore_pres (WScoped d)
-          (fun hx => hx.getAppArgs) (fun h hx => ih.wsWhnf h hx)
-          (fun s _ => strLitToConstructor_WScoped s d) (fun b _ => byteLitToConstructor_WScoped b d)
-          ho hwe₂)
+          (fun hx => hx.getAppArgs) (fun hl => litProj?_WScoped hl) ho hwe₂)
 
 
 /-- `recEtaPartial` reads the head constant and the spine length, both
@@ -2784,14 +2647,10 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
   refine bind_congr (DeltaStep.mapE (shiftFrom p))
     (lazyDeltaStep_shift henv ih hpd hwa hwb) ?_
   intro st hst
-  have hpc : ∀ {x : Expr}, WScoped d x → ∀ {o : Option Expr},
-      reduceProjCore mode r env d sn i x = .ok o →
-      ∀ {m : Expr}, o = some m → WScoped d m := by
-    intro x hx o ho m hm
-    subst hm
-    exact reduceProjCore_pres (WScoped d) (fun hx => hx.getAppArgs)
-      (fun h hx => ih.wsWhnf h hx)
-      (fun s _ => strLitToConstructor_WScoped s d) (fun b _ => byteLitToConstructor_WScoped b d) ho hx
+  have hpc : ∀ {x : Expr}, WScoped d x → ∀ {m : Expr},
+      reduceProjCore mode env sn i x = some m → WScoped d m := fun hx _ ho =>
+    reduceProjCore_pres (WScoped d) (fun hx => hx.getAppArgs) (fun hl => litProj?_WScoped hl)
+      ho hx
   cases st
   case cont a' b' =>
     obtain ⟨hwa', hwb'⟩ := lazyDeltaStep_WScoped henv ih.toScoped hst hwa hwb
@@ -2799,17 +2658,13 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
   case eq => rfl
   all_goals
     simp only [DeltaStep.mapE]
-    refine bind_congr (Option.map (shiftFrom p)) (reduceProjCore_shift henv ih hpd hwa) ?_
-    intro ox hox
-    cases ox with
+    rw [reduceProjCore_shift, reduceProjCore_shift]
+    cases hox : reduceProjCore mode env sn i a with
     | none => exact ih.defeq hpd hwa hwb
     | some x =>
-    simp only [Option.map_some]
-    refine bind_congr (Option.map (shiftFrom p)) (reduceProjCore_shift henv ih hpd hwb) ?_
-    intro oy hoy
-    cases oy with
+    cases hoy : reduceProjCore mode env sn i b with
     | none => exact ih.defeq hpd hwa hwb
-    | some y => exact ih.defeq hpd (hpc hwa hox rfl) (hpc hwb hoy rfl)
+    | some y => exact ih.defeq hpd (hpc hwa hox) (hpc hwb hoy)
 
 /-- The proj/proj check is shift-invariant. -/
 private theorem defeqProjPair_shift (henv : EnvWF env)

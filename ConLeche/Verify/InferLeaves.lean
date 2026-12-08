@@ -381,8 +381,8 @@ theorem wscoped_reduceOps (henv : EnvWF env) :
   args h := h.getAppArgs
   iota _ _ hfc hrl _ _ hv := RecRule.iotaReduct_WScoped (recRule_rhs_wf henv hfc hrl).1 hv
   litCtor h := litToCtorIfNat_WScoped h
-  strCtor s _ := strLitToConstructor_WScoped s _
-  byteCtor b _ := byteLitToConstructor_WScoped b _
+  byteLit _ _ := by simp [WScoped]
+  byteData b _ := byteLitData_WScoped b _
   projSub h := by simpa [WScoped] using h
   natLit _ := by simp [WScoped]
   boolLit _ _ := by simp [WScoped]
@@ -403,8 +403,8 @@ theorem leaves_reduceOps (henv : EnvWF env) (S : ι → Nat × Expr → Prop) :
     obtain ⟨x, hx, hlx⟩ := RecRule.fvarLeaves_iotaReduct (recRule_rhs_wf henv hfc hrl).1 hl
     exact hv x hx l hlx
   litCtor h l hl := h l (litToCtorIfNat_fvarLeaves l hl)
-  strCtor s _ l hl := by rw [strLitToConstructor_fvarLeaves] at hl; cases hl
-  byteCtor b _ l hl := by rw [byteLitToConstructor_fvarLeaves] at hl; cases hl
+  byteLit _ _ l hl := by simp [fvarLeaves] at hl
+  byteData b _ l hl := by rw [byteLitData_fvarLeaves] at hl; cases hl
   projSub h l hl := h l (by simpa [fvarLeaves] using hl)
   natLit _ l hl := by simp [fvarLeaves] at hl
   boolLit _ _ l hl := by simp [fvarLeaves] at hl
@@ -426,8 +426,8 @@ theorem looseBVars_reduceOps (henv : EnvWF env) :
     obtain ⟨-, hb, hle⟩ := recRule_rhs_wf henv hfc hrl
     exact RecRule.iotaReduct_closed hb (iotaVals_length (by rw [hlen]; omega) hml) hv
   litCtor h := litToCtorIfNat_looseBVars h
-  strCtor s _ := strLitToConstructor_looseBVars s 0
-  byteCtor b _ := byteLitToConstructor_looseBVars b 0
+  byteLit _ _ := by simp [looseBVarsBounded]
+  byteData b _ := byteLitData_looseBVars b 0
   projSub h := by simpa [looseBVarsBounded] using h
   natLit _ := by simp [looseBVarsBounded]
   boolLit _ _ := by simp [looseBVarsBounded]

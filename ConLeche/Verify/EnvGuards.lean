@@ -352,6 +352,32 @@ theorem strTableOk_inv {env : Env} (h : strTableOk env = true) :
     exact ⟨e, he, h.1.1.1, h.1.1.2, h.1.2, h.2⟩
   · exact nomatch h
 
+/-- `strTableOk`, at field 0: the same table's view. -/
+theorem strTableOk_inv0 {env : Env} (h : strTableOk env = true) :
+    ∃ e, env.findProj? stringName 0 = some e ∧ e.ctor = stringOfByteArrayName ∧
+      e.numParams = 0 ∧ e.numFields = 2 ∧ e.levelParams = [] := by
+  obtain ⟨e, he, hc, hP, hF, hl⟩ := strTableOk_inv h
+  unfold Env.findProj? at he ⊢
+  split at he
+  · next tbl htb =>
+    split at he
+    · cases he
+      refine ⟨tbl.entry 0, ?_, hc, hP, hF, hl⟩
+      simp only [ProjTable.entry] at hF
+      simp [hF]
+    · exact nomatch he
+  · exact nomatch he
+
+theorem byteTableOk_inv {env : Env} (h : byteTableOk env = true) :
+    ∃ e, env.findProj? byteArrayName 0 = some e ∧ e.ctor = byteArrayMkName ∧
+      e.numParams = 0 ∧ e.numFields = 1 ∧ e.levelParams = [] := by
+  unfold byteTableOk at h
+  split at h
+  · next e he =>
+    simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
+    exact ⟨e, he, h.1.1.1, h.1.1.2, h.1.2, h.2⟩
+  · exact nomatch h
+
 /-- Everything `byteArraySupported` checked beyond `natLitSupported`, as separate facts. -/
 theorem byteArraySupported_inv {env : Env} (hs : byteArraySupported env = true) :
     natLitSupported env = true ∧

@@ -51,8 +51,8 @@ theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
   | _, _, _, .zeta => Red.zeta_sound
   | _, _, _, .delta h => Red.delta_sound m h
   | _, _, _, .natLit _ => Red.natLit_soundU.cond
-  | _, _, _, .strLit h ht => Red.strLit_sound m hin h ht
-  | _, _, _, .byteLit _ => Red.byteLit_soundU.cond
+  | _, _, _, .strProj h ht => Red.strProj_sound m hin h ht
+  | _, _, _, .byteProj h ht => Red.byteProj_sound m hin h ht
   | _, _, _, .proj hent hhead hi hlen hus hctor hcerts =>
     Red.proj_sound m hent hhead hi hlen hus hctor (teleArity_sound hcerts)
   | _, _, _, .natSucc hsup hw hn => Red.natSucc_sound m hin hsup (red_sound m hin hw) hn
@@ -174,7 +174,7 @@ theorem infer_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
   | _, _, _, _, .strLit h ht =>
     (Infer.strLit_sound m (hin.strLitSupported h) (m.laws.str_law ht).2.1
       (m.laws.str_law ht).2.2).toSem
-  | _, _, _, _, .byteLit h => (Infer.byteLit_sound m (hin.byteLitSupported h)).toSem
+  | _, _, _, _, .byteLit h _ => (Infer.byteLit_sound m (hin.byteLitSupported h)).toSem
   | _, _, _, _, .forallE hs hu hbs hv =>
     Infer.forallE_soundG (infer_sound m hin hs) (red_sound m hin hu) (fun _ => hu)
       (infer_sound m hin hbs) (red_sound m hin hv) (fun _ => hv)
@@ -212,7 +212,7 @@ theorem prop_pt_io (m : EnvModel V env) (hin : RulesInputs m φ) :
     propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
   | _, _, _, _, .strLit _ _, rfl, hsem, _, hr, hrs, hw0 =>
     propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .byteLit _, rfl, hsem, _, hr, hrs, hw0 =>
+  | _, _, _, _, .byteLit _ _, rfl, hsem, _, hr, hrs, hw0 =>
     propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
   | _, _, _, _, .lam _ _ _, rfl, hsem, _, hr, hrs, hw0 =>
     propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)

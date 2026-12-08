@@ -147,21 +147,22 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
   | delta {d : Nat} {e e' : Expr} :
       unfoldDefinition env e = some e' → Red env d e e'
   /-- A `Nat`-literal major converts to constructor form, one layer
-  (`litMajorToCtor`'s `litToCtorIfNat` arm, `Core.lean:739`). -/
+  (`prepareMajor`'s `litToCtorIfNat`, `Kernel/Core.lean`). -/
   | natLit {d : Nat} {n : Nat} :
       natLitStored env = true →
       Red env d (.lit (.natVal n)) (natLitToConstructor n)
-  /-- A `String` literal expands to its constructor form (lean4#16917;
-  `litMajorToCtor`, `projLitToCtor`, `Kernel/Core.lean` — one rule for the two
-  sites, which re-reduce, chaining a `Red` after it). -/
-  | strLit {d : Nat} {s : String} :
+  /-- **A string literal's projection** (lean4#16917; `litProj?`, `reduceProjCore`,
+  `Kernel/Core.lean`): field 0 of `String` at a string literal is the byte array literal of its
+  UTF-8 bytes. -/
+  | strProj {d : Nat} {s : String} :
       strLitStored env = true → strTableOk env = true →
-      Red env d (.lit (.strVal s)) (strLitToConstructor s)
-  /-- A byte array literal expands to its constructor form (lean4#16917; `litMajorToCtor`,
-  `projLitToCtor`, `Kernel/Core.lean`). -/
-  | byteLit {d : Nat} {b : ByteArray} :
-      byteLitStored env = true →
-      Red env d (.lit (.byteArrayVal b)) (byteLitToConstructor b)
+      Red env d (.proj stringName 0 (.lit (.strVal s))) (.lit (.byteArrayVal s.toUTF8))
+  /-- **A byte array literal's projection** (lean4#16917; `litProj?`, `reduceProjCore`,
+  `Kernel/Core.lean`): field 0 of `ByteArray` at a byte array literal is its field
+  `Array.mk.{0} UInt8 [UInt8.ofNat (lit b₁), …]`. -/
+  | byteProj {d : Nat} {b : ByteArray} :
+      byteLitStored env = true → byteTableOk env = true →
+      Red env d (.proj byteArrayName 0 (.lit (.byteArrayVal b))) (byteLitData b)
   /-- **`Nat.succ` packing** (`reduceNat`, `Kernel/Core.lean`): the
   argument reduces to a literal reading. -/
   | natSucc {d : Nat} {a w : Expr} {n : Nat} :
@@ -663,7 +664,7 @@ inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
       Infer env g d (.lit (.strVal s)) (.const stringName [])
   /-- `Kernel/Core.lean`: a byte array literal is a `ByteArray` (lean4#16917). -/
   | byteLit {g : Grade} {d : Nat} {b : ByteArray} :
-      byteLitStored env = true →
+      byteLitStored env = true → byteTableOk env = true →
       Infer env g d (.lit (.byteArrayVal b)) (.const byteArrayName [])
   /-- **∀-formation** (`Kernel/Core.lean`): the domain's type reduces to
   a sort, the opened body's type reduces to a sort; Lean's own rule. -/

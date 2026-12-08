@@ -6,20 +6,20 @@ public import ConLeche.Verify.Shift
 public section
 
 /-!
-# Syntactic facts about the byte-array-literal constructor form
+# Syntactic facts about the byte-array-literal field and constructor form
 
-`byteLitToConstructor` (lean4#16917) produces a *closed* expression
-(constants, applications and `Nat` literals only), like
-`strLitToConstructor` (`ConLeche/Verify/StrLitExpr.lean`).  This module
-exposes its byte list as a structural recursion (`byteLitList`) and
-states the closedness facts.
+`byteLitData` (lean4#16917's `byte_array_lit_data`, the reduct of a byte array literal's
+projection) and the constructor form `byteLitToConstructor` the literal means are *closed*
+expressions (constants, applications and `Nat` literals only), like `strLitToConstructor`
+(`ConLeche/Verify/StrLitExpr.lean`).  This module exposes the byte list as a structural
+recursion (`byteLitList`) and states the closedness facts.
 -/
 
 namespace ConLeche
 
 open Expr
 
-/-- The byte-list part of `byteLitToConstructor`, as a standalone
+/-- The byte-list part of `byteLitData`, as a standalone
 recursion (the kernel function folds; this is its unfolding). -/
 @[expose] def byteLitList : List UInt8 → Expr
   | [] => .app (.const listNilName [.zero]) (.const uint8Name [])
@@ -38,13 +38,20 @@ private theorem byteLitList_foldr : ∀ xs : List UInt8,
   | [] => rfl
   | x :: xs => by rw [List.foldr_cons, byteLitList_foldr xs, byteLitList]
 
+theorem byteLitData_eq (b : ByteArray) :
+    byteLitData b =
+      .app (.app (.const arrayMkName [.zero]) (.const uint8Name []))
+        (byteLitList b.data.toList) := by
+  unfold byteLitData
+  rw [byteLitList_foldr b.data.toList]
+
 theorem byteLitToConstructor_eq (b : ByteArray) :
     byteLitToConstructor b =
       .app (.const byteArrayMkName [])
         (.app (.app (.const arrayMkName [.zero]) (.const uint8Name []))
           (byteLitList b.data.toList)) := by
   unfold byteLitToConstructor
-  rw [byteLitList_foldr b.data.toList]
+  rw [byteLitData_eq]
 
 theorem byteLitList_hasFvar : ∀ xs : List UInt8,
     (byteLitList xs).hasFvar = false
@@ -94,5 +101,31 @@ theorem byteLitToConstructor_fvarLeaves (b : ByteArray) :
 theorem byteLitToConstructor_shiftFrom (b : ByteArray) (p : Nat) :
     shiftFrom p (byteLitToConstructor b) = byteLitToConstructor b :=
   shiftFrom_eq_self_of_not_hasFvar (byteLitToConstructor_hasFvar b)
+
+/-- The field of a byte array literal has no free variables. -/
+theorem byteLitData_hasFvar (b : ByteArray) : (byteLitData b).hasFvar = false := by
+  rw [byteLitData_eq]
+  simp only [hasFvar, byteLitList_hasFvar b.data.toList, Bool.or_self]
+
+/-- The field of a byte array literal has no loose bound variables. -/
+theorem byteLitData_looseBVars (b : ByteArray) (k : Nat) :
+    (byteLitData b).looseBVarsBounded k = true := by
+  rw [byteLitData_eq]
+  simp only [looseBVarsBounded, byteLitList_looseBVarsBounded b.data.toList k,
+    Bool.and_self]
+
+/-- The field of a byte array literal is well-scoped at every depth. -/
+theorem byteLitData_WScoped (b : ByteArray) (d : Nat) : WScoped d (byteLitData b) :=
+  WScoped.of_not_hasFvar (byteLitData_hasFvar b)
+
+/-- The field of a byte array literal has no free-variable leaves. -/
+theorem byteLitData_fvarLeaves (b : ByteArray) : (byteLitData b).fvarLeaves = [] := by
+  rw [byteLitData_eq]
+  simp only [fvarLeaves, byteLitList_fvarLeaves b.data.toList, List.append_nil]
+
+/-- The field of a byte array literal is invariant under depth-shifting. -/
+theorem byteLitData_shiftFrom (b : ByteArray) (p : Nat) :
+    shiftFrom p (byteLitData b) = byteLitData b :=
+  shiftFrom_eq_self_of_not_hasFvar (byteLitData_hasFvar b)
 
 end ConLeche

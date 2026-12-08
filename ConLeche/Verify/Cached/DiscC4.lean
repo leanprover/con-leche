@@ -296,15 +296,29 @@ theorem AllWS.getElem {d : Nat} {A : Array Expr} (h : AllWS d A.toList) {i : Nat
   h _ (by simp)
 grind_pattern [conleche_grind] AllWS.getElem => AllWS d A.toList, A[i]
 
-/-- The projection rule simulates its specification. -/
-theorem reduceProjCoreC_spec (ih : SSimC mode eager env f) {d : Nat} {sn : Name} {ip : Nat}
-    {i : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄
-      reduceProjCoreI mode (mkFEnv env) eager f d sn ip i
-    ⦃fun o s' => CSOK mode eager env s' ∧
-      reduceProjCore mode (pureFns mode eager env) env d sn ip i = .ok o ∧ OptWS d o; ⊤⦄ := by
-  sym only [conleche_grind, reduceProjCore, mkFEnv_findProj?, projCertAtF_mkFEnv] =>
-    vcgen [reduceProjCoreI.eq_def, projLitToCtorC_spec ih] <;> finish
+/-- The projection rule's twin is its specification. -/
+theorem reduceProjCoreF_eq (sn : Name) (ip : Nat) (i : Expr) :
+    reduceProjCoreF (mkFEnv env) mode.verifiedChecks sn ip i = reduceProjCore mode env sn ip i := by
+  unfold reduceProjCoreF reduceProjCore
+  simp only [litProjF?_eq, mkFEnv_findProj?, getAppArgsC_spec, projCertAtF_mkFEnv, beq_iff_eq,
+    Expr.mkBvar_eq]
+  cases litProj? env sn ip i with
+  | some _ => rfl
+  | none =>
+    cases env.findProj? sn ip with
+    | none => rfl
+    | some entry => cases i.getAppFn <;> first | rfl | (dsimp only; split <;> simp_all)
+
+/-- The projection rule's reduct is in scope. -/
+theorem reduceProjCore_OptWS {d : Nat} {sn : Name} {ip : Nat} {i : Expr}
+    (hw : Expr.WScoped d i) : OptWS d (reduceProjCore mode env sn ip i) := by
+  cases h : reduceProjCore mode env sn ip i with
+  | none => trivial
+  | some m =>
+    exact reduceProjCore_pres (Expr.WScoped d) (fun hx => hx.getAppArgs)
+      (fun hl => Expr.WScoped.of_not_hasFvar (litProj?_closed hl).1) h hw
+grind_pattern [conleche_grind] reduceProjCore_OptWS =>
+  reduceProjCore mode env sn ip i, Expr.WScoped d i
 
 /-! ### The argument loop, by `vcgen` and `grind`
 
@@ -496,9 +510,9 @@ theorem whnfCoreStepC_spec (ih : SSimC .verified eager env f)
       whnfCoreStepI .verified (mkFEnv env) eager f c d i.getAppFn i
     ⦃fun v s' => CSOK .verified eager env s' ∧
       whnfCoreStepW .verified (pureFns .verified eager env) env c d i = .ok v ∧ StepWS d v; ⊤⦄ := by
-  sym only [conleche_grind, whnfCoreStepW, List.drop_zero] =>
+  sym only [conleche_grind, whnfCoreStepW, List.drop_zero, reduceProjCoreF_eq] =>
     vcgen [whnfCoreStepI.eq_def, inst1M_spec hs, ih.whnfCore_spec, ih.whnf_spec,
-      reduceProjCoreC_spec ih, whnfAppC_spec ih henv _ (Nat.sub_zero _),
+      whnfAppC_spec ih henv _ (Nat.sub_zero _),
       whnfStuckC_spec (c := c) ih henv] <;> finish
 
 /-! ### The head-normalization loop and its memo policy
@@ -1315,7 +1329,7 @@ theorem inferBodyC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) :
     BodySpec mode eager env (inferBodyI mode (mkFEnv env) eager f false)
       (inferBody (pureFns mode eager env) env) := by
   intro s₀ d i hs hw
-  sym only [conleche_grind, inferBody, mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit,
+  sym only [conleche_grind, inferBody, mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, byteTableOkF_eq,
       mkFEnv_findProj?, constTyOf, ProjEntry.typeAtI_eq,
       toListRev_empty, Option.isSome_some, EnvWF.constTy_closed henv, wscoped_typeAt henv] =>
     vcgen [inferBodyI.eq_def, peelFuelM, maxNatSizeM, inst1M_spec (mode := mode) (eager := eager) (env := env),
@@ -1346,7 +1360,7 @@ theorem inferBodyIOC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) :
       (inferBodyIO (CoreFns.ioView (pureFns mode eager env)) env) := by
   intro s₀ d i hs hw
   sym only [conleche_grind, inferBodyIO, CoreFns.ioView_infer, CoreFns.ioView_whnf,
-      mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, mkFEnv_findProj?, constTyOf,
+      mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, byteTableOkF_eq, mkFEnv_findProj?, constTyOf,
       ProjEntry.typeAtI_eq, toListRev_empty, Option.isSome_some,
       abstract1C_spec, EnvWF.constTy_closed henv, wscoped_typeAt henv] =>
     vcgen [inferBodyIOI.eq_def, inferBodyI.eq_def, maxNatSizeM, abstract1M, ensureSortIOC_spec ih,

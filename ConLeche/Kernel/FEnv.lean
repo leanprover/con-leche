@@ -54,7 +54,7 @@ def FBase.findTable? (b : @& FBase) (T : Name) : Option ProjTable :=
 /-- The names a `Nat` literal's expansion needs. -/
 def natLitNames : List Name := [natName, natZeroName, natSuccName]
 
-/-- The names a string literal's expansion needs: the `Nat` ones, the byte array literal's and
+/-- The names a string literal's meaning reads: the `Nat` ones, the byte array literal's and
 `String`, `String.ofByteArray` (in `strLitStoredBy`'s order). -/
 def strLitNames : List Name :=
   natLitNames ++ [byteArrayName, byteArrayMkName, arrayName, arrayMkName, uint8Name,
@@ -126,7 +126,7 @@ Inlined into `FEnv.find?`, which is the compiled lookup. -/
 @[inline] def natLitStoredBy (find : Name → Option ConstantInfo) : Bool :=
   (find natName).isSome && (find natZeroName).isSome && (find natSuccName).isSome
 
-/-- **Are byte array literals expandable**, by a lookup (`byteLitStored`, read through `find`).
+/-- **Are byte array literals readable**, by a lookup (`byteLitStored`, read through `find`).
 Not a flag of `FEnv`: a byte array literal is rare, so its sites look the names up. -/
 def byteLitStoredBy (find : Name → Option ConstantInfo) : Bool :=
   natLitStoredBy find && (find byteArrayName).isSome && (find byteArrayMkName).isSome &&
@@ -134,7 +134,7 @@ def byteLitStoredBy (find : Name → Option ConstantInfo) : Bool :=
     (find uint8OfNatName).isSome && (find listName).isSome && (find listNilName).isSome &&
     (find listConsName).isSome
 
-/-- **Are string literals expandable**, by a lookup: the byte array literal's constants,
+/-- **Are string literals readable**, by a lookup: the byte array literal's constants,
 `String` and `String.ofByteArray` are stored (`strLitStored`, read through `find`). -/
 @[inline] def strLitStoredBy (find : Name → Option ConstantInfo) : Bool :=
   byteLitStoredBy find && (find stringName).isSome && (find stringOfByteArrayName).isSome
@@ -222,7 +222,7 @@ structure FEnv where
   /-- **Are `Nat` literals expandable** here: the core reads it at every literal it meets, so it is
   computed where the index is built and kept by every push (task #579). -/
   natLit : Bool
-  /-- **Are string literals expandable** here (as `natLit`). -/
+  /-- **Are string literals readable** here (as `natLit`). -/
   strLit : Bool
   natLit_eq : natLit = natLitStoredBy (findIn idx base ovl)
   strLit_eq : strLit = strLitStoredBy (findIn idx base ovl)
@@ -450,6 +450,25 @@ def strTableOkF (fe : FEnv) : Bool :=
 
 /-- `strGateOk` through the index. -/
 def strGateOkF (fe : FEnv) : Bool := strTableOkF fe && fe.strLit
+
+/-- `byteTableOk` through the index. -/
+def byteTableOkF (fe : FEnv) : Bool :=
+  match fe.findProj? byteArrayName 0 with
+  | some e => e.ctor == byteArrayMkName && e.numParams == 0 && e.numFields == 1 &&
+      e.levelParams.isEmpty
+  | none => false
+
+/-- `litProj?` through the index. -/
+def litProjF? (fe : FEnv) (sn : Name) (i : Nat) : Expr → Option Expr
+  | .lit (.strVal s) =>
+    if sn == stringName && i == 0 && fe.strLit && strTableOkF fe then
+      some (.lit (.byteArrayVal s.toUTF8))
+    else none
+  | .lit (.byteArrayVal b) =>
+    if sn == byteArrayName && i == 0 && byteLitStoredBy fe.find? && byteTableOkF fe then
+      some (byteLitData b)
+    else none
+  | _ => none
 
 /-! ### Indexed guard twins (same result as the `Env` versions) -/
 

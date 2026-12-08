@@ -39,17 +39,8 @@ theorem Expr.mkAppN_getApp' : ∀ (e : Expr),
 
 /-! ## `Red` derived rules -/
 
-/-- A string literal expands and re-reduces (`litMajorToCtor`'s and
-`projLitToCtor`'s string arms: `whnf (strLitToConstructor s)`). -/
-theorem Red.strLitWhnf {d : Nat} {s : String} {e' : Expr}
-    (hsup : strLitStored env = true ∧ strTableOk env = true)
-    (h : Red env d (strLitToConstructor s) e') :
-    Red env d (.lit (.strVal s)) e' :=
-  .trans (.strLit hsup.1 hsup.2) h
-
-/-- `litToCtorIfNat` on a whole term (`litMajorToCtor`'s non-string
-arm, `Core.lean:739`): a reduction, the identity off a supported
-`Nat` literal. -/
+/-- `litToCtorIfNat` on a whole term (`prepareMajor`'s `Nat` literal conversion,
+`Kernel/Core.lean`): a reduction, the identity off a supported `Nat` literal. -/
 theorem Red.litToCtorIfNat {d : Nat} (e : Expr) :
     Red env d e (litToCtorIfNat env e) := by
   match e with
