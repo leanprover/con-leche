@@ -163,8 +163,8 @@ theorem pathExists_within (fs : FS) (p : System.FilePath) :
     ModelIO.Within fs fs (CheckerIO.pathExists p) (CheckerIO.pathExists p) :=
   ModelIO.Within.of_noHandles (pathExists_noHandles p)
 
-theorem readPart_within (fs : FS) (p : System.FilePath) :
-    ModelIO.Within fs fs (readPart p) (readPart p) := by
+theorem readPart_within (fs : FS) {ov : Option String} (p : System.FilePath) :
+    ModelIO.Within fs fs (readPart ov p) (readPart ov p) := by
   simp only [readPart]
   exact ModelIO.Within.bind (ModelIO.Within.of_det ⟨fs.file p, fun hs => ⟨hs, rfl⟩⟩)
     fun _ => ModelIO.Within.pure _
@@ -179,9 +179,9 @@ theorem partFailed_within (fs : FS) (loc : Located) (m : Name) (x : String) (e :
   simp only [partFailed]
   within_tac [pathExists_within fs _]
 
-theorem readPartOr_within (fs : FS) (p : System.FilePath) {a : IO.Error → ModelIO CheckError}
+theorem readPartOr_within (fs : FS) {ov : Option String} (p : System.FilePath) {a : IO.Error → ModelIO CheckError}
     (ha : ∀ e, ModelIO.Within fs fs (a e) (a e)) :
-    ModelIO.Within fs fs (readPartOr p a) (readPartOr p a) := by
+    ModelIO.Within fs fs (readPartOr ov p a) (readPartOr ov p a) := by
   simp only [readPartOr]
   exact ModelIO.Within.tryCatch (readPart_within fs p) fun e => ModelIO.Within.map _ (ha e)
 
@@ -198,8 +198,8 @@ theorem moduleImports_within (fs : FS) (sp : Roots) (m : Name) :
   simp only [moduleImports]
   within_tac [findModule_within fs sp m, readImportsAt_within fs _ m]
 
-theorem readFilesAt_within (fs : FS) (loc : Located) (m : Name) (level : OLeanLevel) :
-    ModelIO.Within fs fs (readFilesAt loc m level) (readFilesAt loc m level) := by
+theorem readFilesAt_within (fs : FS) (ov : Option String) (loc : Located) (m : Name) (level : OLeanLevel) :
+    ModelIO.Within fs fs (readFilesAt ov loc m level) (readFilesAt ov loc m level) := by
   simp only [readFilesAt]
   within_tac [readPartOr_within fs _ (oleanFailed_within fs loc m),
     readPartOr_within fs _ (partFailed_within fs loc m _), pathExists_within fs _]
@@ -207,17 +207,17 @@ theorem readFilesAt_within (fs : FS) (loc : Located) (m : Name) (level : OLeanLe
 theorem readFiles_within (fs : FS) (sp : Roots) (m : Name) (level : OLeanLevel) :
     ModelIO.Within fs fs (readFiles sp m level) (readFiles sp m level) := by
   simp only [readFiles]
-  within_tac [findModule_within fs sp m, readFilesAt_within fs _ m level]
+  within_tac [findModule_within fs sp m, readFilesAt_within fs _ _ m level]
 
 theorem readPartNames_within (fs : FS) (sp : Roots) (x : Name × OLeanLevel) :
     ModelIO.Within fs fs (readPartNames sp x) (readPartNames sp x) := by
   simp only [readPartNames, readPartNamesAt]
-  within_tac [findModule_within fs sp x.1, readFilesAt_within fs _ x.1 x.2]
+  within_tac [findModule_within fs sp x.1, readFilesAt_within fs _ _ x.1 x.2]
 
 /-! ## A module's files at its location, determined -/
 
-theorem readPart_isDet (p : System.FilePath) (fs : FS) :
-    (readPart p : ModelIO (Except CheckError Part)).Det fs := by
+theorem readPart_isDet {ov : Option String} (p : System.FilePath) (fs : FS) :
+    (readPart ov p : ModelIO (Except CheckError Part)).Det fs := by
   simp only [readPart]
   exact ModelIO.det_bind ⟨fs.file p, fun hs => ⟨hs, rfl⟩⟩ fun _ => ModelIO.det_pure _ _
 
@@ -237,20 +237,20 @@ theorem partFailed_isDet (loc : Located) (m : Name) (x : String) (e : IO.Error) 
   refine ModelIO.det_bind (pathExists_det _ fs) fun _ => ?_
   split <;> exact ModelIO.det_pure _ _
 
-theorem readPartOr_isDet {fs : FS} (p : System.FilePath) {a : IO.Error → ModelIO CheckError}
+theorem readPartOr_isDet {fs : FS} {ov : Option String} (p : System.FilePath) {a : IO.Error → ModelIO CheckError}
     {g : ModelIO CheckError} (ha : ∀ e, a e = g) (hg : g.Det fs) :
-    (readPartOr p a : ModelIO (Except CheckError Part)).Det fs := by
+    (readPartOr ov p a : ModelIO (Except CheckError Part)).Det fs := by
   simp only [readPartOr]
   refine ModelIO.det_tryCatch (readPart_isDet p fs) (fun e => by rw [ha e]) ?_
   exact ModelIO.det_bind hg fun _ => ModelIO.det_pure _ _
 
-theorem readFilesAt_isDet (loc : Located) (m : Name) (level : OLeanLevel) (fs : FS) :
-    (readFilesAt loc m level : ModelIO (Except CheckError ModFiles)).Det fs := by
-  have hd (x : String) := readPartOr_isDet (fs := fs) (modFile loc.dir m x)
+theorem readFilesAt_isDet (ov : Option String) (loc : Located) (m : Name) (level : OLeanLevel) (fs : FS) :
+    (readFilesAt ov loc m level : ModelIO (Except CheckError ModFiles)).Det fs := by
+  have hd (x : String) := readPartOr_isDet (fs := fs) (ov := ov) (modFile loc.dir m x)
     (a := partFailed loc m x) (g := partFailed loc m x (IO.userError "")) (fun _ => rfl)
     (partFailed_isDet loc m x _ fs)
   simp only [readFilesAt]
-  refine ModelIO.det_bind (readPartOr_isDet _ (a := oleanFailed loc m)
+  refine ModelIO.det_bind (readPartOr_isDet (ov := ov) _ (a := oleanFailed loc m)
     (g := oleanFailed loc m (IO.userError "")) (fun _ => rfl) (oleanFailed_isDet loc m _ fs))
     fun x => ?_
   rcases x with e | ex

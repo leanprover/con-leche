@@ -3219,13 +3219,20 @@
 # against `Fin (n + 1)` under a binder); `.skipClosed` and `.skipAll`
 # reject what official accepts.  Target: accept.
 0 k_skip_closed_eta.ndjson
-# acc_major_reduce (task #333 audit): the one place a proof is still
-# head-normalized — the major premise of a large eliminator over a
-# non-K inductive proposition (`Acc'.rec` into `Nat` on a `def`-proved
-# major and on a β-redex major).  Accept, as official; the target is
-# accept (the exception is needed: the recursor's value is data read
-# off the constructor the major reduces to).
-0 acc_major_reduce.ndjson
+# acc_major_reduce (task #333 audit, verdict changed by task #658): the
+# major premise of a large eliminator over a non-K inductive proposition
+# (`Acc'.rec` into `Nat` on a `def`-proved major and on a β-redex major)
+# is a proof, and since task #658 a proof major is not head-normalized
+# (lean4 master, lean4#15371: `if (!is_prop(infer_type(major)))`), so the
+# redex is stuck.  Reject, as lean4 master; the released v4.36 kernel
+# accepts.  Target: reject (maintainer ruling, 2026-12-07).
+1 acc_major_reduce.ndjson
+# proof_major_stuck (task #658): a large eliminator over an indexed,
+# non-K proposition at a proof major with no weak-head normal form.
+# Before task #658 the checker head-normalized it and never returned (as
+# the released kernel); now the redex is stuck and `demo = 5` is
+# rejected at once.  Reject, as lean4 master.  Target: reject.
+1 proof_major_stuck.ndjson
 # A wide stream (scripts/mk_wide_fixtures.py): 3000 definitions whose
 # dependencies form a tree of depth log N.  `wide_ok` accepts.
 # `wide_reject_mid` rejects `c1500` (an undeclared constant in its type)
@@ -3245,16 +3252,18 @@
 # the native stack (exit 134).  Target: accept.
 0 eta_struct_major_no_whnf.ndjson
 0 eta_struct_major_and_no_whnf.ndjson
-# whnf_delta_loop, whnf_core_loop (task #342 R2): a head normalization
-# nothing avoids (an `Acc.rec` into data over such a proof; `Acc` is no
-# structure) — through the `whnf` loop's δ steps, and through the
-# `whnfCore` loop's β/ι steps alone.  No verdict exists; the official
-# kernel does not terminate either.  Both loops now iterate in constant
-# native stack and memory, so the run ends at the external timeout
-# (exit 124 at this fixture's 5 s budget in tests/arena.sh) instead of
-# a stack overflow (exit 134, before R2).  Target: the same.
-124 whnf_delta_loop.ndjson
-124 whnf_core_loop.ndjson
+# whnf_delta_loop, whnf_core_loop (task #342 R2, verdicts changed by
+# task #658): an `Acc.rec` into data over a proof with no weak-head
+# normal form (`Acc` is no structure), built to loop through the `whnf`
+# loop's δ steps and through the `whnfCore` loop's β/ι steps alone.
+# Until task #658 the checker head-normalized that major and ran to the
+# external timeout (exit 124 at this fixture's 5 s budget, in constant
+# native stack and memory since R2; the released kernel loops too).
+# Since task #658 a proof major is not head-normalized (lean4#15371), the
+# redex is stuck and the claim is rejected at once.  Reject, as lean4
+# master.  Target: reject.  (No fixture reaches these loops any more.)
+1 whnf_delta_loop.ndjson
+1 whnf_core_loop.ndjson
 # proj_of_subst_prop (the arena's bugs/proj-of-subst-prop, stream as the
 # arena builds it at c6d13ac, Lean v4.34.1; source in the arena's
 # tests/bugs/proj-of-subst-prop.lean): a proof of False by projecting a

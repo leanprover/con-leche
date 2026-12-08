@@ -43,6 +43,15 @@ LEAN_PATH="$OUT/stand" "$LEAN" -o "$OUT/stand/CxZ.olean" tests/olean/src/stand/C
 LEAN_PATH="$OUT/stand:$OUT" "$LEAN" -o "$OUT/CxA.olean" tests/olean/src/CxA.lean
 LEAN_PATH="$OUT" "$LEAN" -o "$OUT/CxM.olean" tests/olean/src/CxM.lean
 rm -r "$OUT/stand"
+# tests/olean/lib-rc and lib-nightly: Tiny as Lean v4.37 writes it (format 4, a seven-field
+# ModuleData) and as nightly-2026-12-03 does (InductiveVal's feature flags besides), by fixed
+# toolchains, whatever lean-toolchain says
+RC=tests/olean/lib-rc
+NI=tests/olean/lib-nightly
+rm -rf "$RC" "$NI"; mkdir -p "$RC" "$NI"
+LEAN_PATH="$RC" elan run leanprover/lean4:v4.37.0-rc1 lean -o "$RC/Tiny.olean" tests/olean/src/Tiny.lean
+LEAN_PATH="$NI" elan run leanprover/lean4-nightly:nightly-2026-12-03 lean -o "$NI/Tiny.olean" \
+  tests/olean/src/Tiny.lean
 # only the olean levels are fixtures
-find "$OUT" \( -name '*.ir' -o -name '*.ir.sig' \) -delete
+find "$OUT" "$RC" "$NI" \( -name '*.ir' -o -name '*.ir.sig' \) -delete
 ls -la "$OUT"

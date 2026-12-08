@@ -100,6 +100,13 @@ not need `lean4export`. [§2](#the-olean-reader) describes the reader.
   mentions, not the whole import closure. Use it to check one theorem
   quickly. You can repeat the option. A name that the closure does not
   hold is an error (exit 3).
+* `--olean-version=VERSION`: read every `.olean` file as Lean `VERSION`
+  wrote it (`4.37.0`, `4.37.0-rc1`, `4.38.0-nightly-2026-12-03`), in place
+  of the version its header names. It only says how to read the files,
+  and the headers normally say it. A file whose format version is not
+  the one `VERSION` writes is an error (exit 3): format 2 before 4.37.0
+  and before nightly-2026-11-18, format 4 otherwise. It also goes with
+  `--check-graph`, which does not use it.
 
 The checker finds a module as Lean does. It looks for the module's root
 (the first component of its name) as a directory `Root/` or a file
@@ -123,8 +130,18 @@ line and in an import. This excludes `/`, `\`, `.`, `..` and the empty
 component, so a module's files are always below the search-path
 directory that holds its root.
 
-The reader reads `.olean` format version 2. It declines a file of
-another version (exit 2).
+The reader reads `.olean` format versions 2 and 4 and declines a file of
+another version (exit 2). It takes a module's constants from the
+`constants` array of its module data. It does not read the prefix trees
+over the constant names that Lean v4.37 and later store beside them,
+although Lean's import looks constants up in those trees.
+
+The header's Lean version string says how an inductive type is stored.
+Format 2, and format 4 from a release or release candidate below 4.38.0
+or a nightly before 2026-12-03, store no feature flags. Any other
+version, including one the reader cannot parse, is read in the newest
+layout, with the flags. Format 2 has no flags whatever the version
+says.
 
 ### General options
 
@@ -229,6 +246,10 @@ exits 0.
   `MODULE`'s import closure as `--module` does, in one process. It does
   much more work than the default `--olean` run and has no process
   isolation. Prefer the default run or `--schedule`.
+
+The modular modes reject a module that exports a `partial` definition
+when a Lean release before v4.34.0 built it: those releases export the
+definition as a safe axiom (lean4#14609).
 
 The three `--olean` modes take exactly one module and no `--constant`.
 
@@ -694,7 +715,7 @@ execute the code as written. Under those assumptions, an exit 0 of the
 binary is an outcome covered by the IO model.
 
 For the default lean4export invocation,
-[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L328-L332)
+[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L333-L337)
 connects exit 0 in the model to parsing the snapshot's bytes and
 acceptance by the declaration fold. The run theorems in §1 give the
 corresponding statements for the covered argument lists.
@@ -846,16 +867,16 @@ results.
 
 The checker reduces terms to weak-head normal form and uses reduction to
 compare terms for definitional equality. `whnfCore` performs β, ζ, ι,
-projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1236)
+projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1263)
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1957-L1975)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1984-L2002)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a
 K-like or η type, applied to fewer arguments than its major premise needs, is
 η-expanded and ι-reduced
-([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1031)). It tries easy
+([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1058)). It tries easy
 cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
@@ -865,8 +886,9 @@ the other term immediately to compare constructor heads.
 A recursor normally reduces when its major premise reduces to a constructor.
 The checker can also construct a suitable major premise from its type or
 projections before reducing it. This rescue applies to K-like recursors and
-eligible structures. If a K-like rescue fails, the major premise is left
-unreduced.
+eligible structures. A major premise that is a proof is never reduced: if
+no rescue turns it into a constructor application, the recursor does not
+reduce.
 
 The checker also rescues a stuck proof `h` of `And a b` by constructing
 `And.intro a b h.1 h.2`. In verified mode it checks the constructed proof
@@ -876,7 +898,7 @@ when `h` is an opaque theorem. The declaration of `And` is pinned (§5).
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
-[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1426)
+[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1453)
 for terms encountered during reduction and equality checking. Infer-only
 inference skips checks on application arguments, lambda domains, and
 let-expression types and values. Verified mode also compares the types of
@@ -1151,7 +1173,7 @@ this fast path.
 The checker certifies the recurrence equations for `Nat.add`, `Nat.sub`,
 `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble`. It also certifies `Nat.pred`,
 which is used by `Nat.sub` but has no literal fast path of its own. The
-[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L587-L595)
+[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L601-L609)
 identifies the certified names.
 
 When checking a definition at one of those names, the checker verifies its
@@ -1203,8 +1225,8 @@ declare `UInt8.ofNat` before it; `ByteArray.size` does not need it.
 The comparisons return `Bool` constructors, and the well-founded operations'
 certificates use `Nat.ble`. The checker therefore requires `Bool` and its
 constructors to have the expected types before accepting the relevant
-operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L761-L788),
-[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L819-L826)).
+operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L775-L802),
+[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L833-L840)).
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
@@ -1508,7 +1530,7 @@ structure-like member, or, where the record declares flags, of a member with
 Lean's kernel instead computes projection types from the constructor type when
 needed. For a projection from a propositional structure, the checker verifies
 the required proposition restrictions at the use, rather than storing them
-([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1284-L1294)).
+([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1311-L1321)).
 
 ### Lookup indexes and omitted values
 
@@ -1534,7 +1556,8 @@ ConLeche uses the following conversion and elimination rules:
   without a normal form need not stop the comparison (§3).
 * Theorems are opaque: their values are never unfolded (§3).
 * A recursor's major premise is rescued from its type or projections before
-  reduction; a K-like major whose rescue fails is left unreduced (§3).
+  reduction; a major premise that is a proof is never reduced, as in
+  lean4#15371; the released kernel reduces it (§3).
 * The checker supports η for partially applied constructors and a wider
   notion of unit-likeness, including function spaces into unit-like types
   and structures whose fields are propositions or unit-like types (§3).
@@ -1629,6 +1652,13 @@ of trusting the files (§2):
 * A module's three parts must agree, its context records must satisfy their
   syntactic clauses, and context records that read each other are rejected.
   The official kernel trusts imported files.
+* A module that a Lean release before v4.34.0 built, exporting a `partial`
+  definition, is rejected: its exported part states the definition as a safe
+  axiom (lean4#14609). Lean accepts the files.
+* The constants of a module are read from its `constants` array, not from
+  the prefix trees over their names that Lean v4.37 and later store beside
+  it. Lean's import looks constants up in the trees, so a crafted file can
+  make Lean see other constants than the checker checks.
 * Each loaded copy of a name has its statement checked as its own module
   reads it; copies whose statements have different meanings are rejected.
   Lean compares the statements as expressions and can accept such copies.

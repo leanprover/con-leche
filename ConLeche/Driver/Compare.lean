@@ -77,11 +77,13 @@ def trustedOr (trusted path : SearchPath) : SearchPath :=
 
 /-- **The challenge's lookup**: the trusted path, never anything else. -/
 def CmpReq.chalRoots (r : CmpReq) : Roots :=
-  if r.trusted.isEmpty then { path := r.path } else { path := r.trusted }
+  if r.trusted.isEmpty then { path := r.path, oleanVersion := r.oleanVersion }
+  else { path := r.trusted, oleanVersion := r.oleanVersion }
 
 /-- **The solution's lookup**: the trusted path first, then the search path. -/
 def CmpReq.solRoots (r : CmpReq) : Roots :=
-  if r.trusted.isEmpty then { path := r.path } else { path := r.trusted, fallback := r.path }
+  if r.trusted.isEmpty then { path := r.path, oleanVersion := r.oleanVersion }
+  else { path := r.trusted, fallback := r.path, oleanVersion := r.oleanVersion }
 
 /-- **Why a challenge module is not on the trusted path**, where it is on the search path: the
 challenge's closure walked through the solution's lookup, and the first module whose root only

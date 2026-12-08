@@ -239,7 +239,7 @@ theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S 
     (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
     (hwork : ∀ m, Olean.HdrClosure
-        (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+        (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
         [C, S] m → m ≠ C →
       ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
         ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
@@ -286,7 +286,7 @@ theorem main_modular_compare_no_False (V : Type w) [SetTheory V] {T D c s : Stri
     (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
     (hwork : ∀ m, Olean.HdrClosure
-        (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+        (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
         [C, S] m → m ≠ C →
       ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
         ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",

@@ -732,6 +732,17 @@ def isPropTypeI (eager : Bool) (lv : Nat) (depth : Nat) (T : Expr) : CheckCM Boo
   | _ => pure false
 termination_by (lv, 13, 0, 0)
 
+/-- Twin of `majorIsProof`. -/
+def majorIsProofI (eager : Bool) (lv : Nat) (depth : Nat) (rules : List RecRule) (m : Expr) :
+    CheckCM Bool := do
+  if rulesNeverZero fe.find? rules then pure false
+  else if notProofFast fe.find? fe.findTable? m then pure false
+  else if isProofFast fe.find? fe.findTable? m then pure true
+  else do
+    let t ← inferI eager lv true depth m
+    isPropTypeI eager lv depth t
+termination_by (lv, 13, 1, 0)
+
 /-- Twin of `unitLikeFields`, the field test `unitLikeLoopI` at the
 loop's remaining fuel `ulf`. -/
 def unitLikeFieldsI (eager : Bool) (lv : Nat) (ulf : Nat) :
@@ -996,7 +1007,8 @@ raw major; task #334 — no `whnf` either way after it: if it produced a
 constructor, only the literal conversion follows; if it failed, the
 major is left exactly as it is; elsewhere the structure rescues on the
 raw major first (lean4#15351, task #342 R2), and only if they produce
-no constructor, or `Nat.succ x` (task #582), whnf, literal, rescue).  The K flag is the single rule's
+no constructor, or `Nat.succ x` (task #582), whnf, literal, rescue — not for a proof major,
+task #658).  The K flag is the single rule's
 record's flag, as in the spec. -/
 def prepareMajorI (eager : Bool) (lv : Nat) (depth : Nat)
     (recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) :
@@ -1008,6 +1020,7 @@ def prepareMajorI (eager : Bool) (lv : Nat) (depth : Nat)
     let vE ← if major.isStrLit then pure (.stuck major)
       else majorToCtorI eager lv depth recName isK rules major
     if vE.isCtor && !vE.expr.isNatSuccApp then pure vE
+    else if ← majorIsProofI eager lv depth rules vE.expr then pure vE
     else do
       let major₀ ← whnfI eager lv depth vE.expr
       let major₁ ← litMajorToCtorI eager lv depth major₀

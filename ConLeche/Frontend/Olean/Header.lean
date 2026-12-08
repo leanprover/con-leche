@@ -132,10 +132,11 @@ def importsIn (r : Region) (c : Nat) : Option (Array ImportRec) := do
 to the imports array, and the array decoded in the region of the bytes
 up to its end (the base address from the header). -/
 def importsPre (b : ByteArray) : Option (Array ImportRec) :=
-  match hdrWalk b dataStart with
+  -- (the prefix's part reads no `InductiveVal`: its flags layout is not looked at)
+  match hdrWalk b (dataStart b) with
   | .found c e =>
     let pre := b.extract 0 e
-    importsIn (Region.single ⟨rdU64 pre 80, pre⟩) c
+    importsIn (Region.single ⟨rdU64 pre 80, pre, false⟩) c
   | _ => none
 
 /-- **The imports array is where the shortcut looks for it**: the root `ModuleData` of
@@ -143,17 +144,17 @@ def importsPre (b : ByteArray) : Option (Array ImportRec) :=
 from the file's start finds. -/
 def importsAtStart (ex : Part) : Bool :=
   let r := Region.single ex
-  match hdrWalk ex.bytes dataStart, r.loc ex.moduleDataAddr with
-  | .found c _, some g => r.isCtor g 0 5 && r.loc (r.fld g 0) == some c
+  match hdrWalk ex.bytes (dataStart ex.bytes), r.loc ex.moduleDataAddr with
+  | .found c _, some g => r.isCtor g 0 (r.rootFields g) && r.loc (r.fld g 0) == some c
   | _, _ => false
 
 /-- **Why the start of a file gives no imports, where an import's module name is the reason**
 (`modNameProblem`); `none` for every other reason. -/
 def importsDiag (b : ByteArray) : Option String :=
-  match hdrWalk b dataStart with
+  match hdrWalk b (dataStart b) with
   | .found c e =>
     let pre := b.extract 0 e
-    (importsRaw (Region.single ⟨rdU64 pre 80, pre⟩) c).bind fun imps =>
+    (importsRaw (Region.single ⟨rdU64 pre 80, pre, false⟩) c).bind fun imps =>
       imps.findSome? fun i => modNameProblem i.module
   | _ => none
 

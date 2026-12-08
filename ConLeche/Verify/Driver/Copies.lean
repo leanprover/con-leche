@@ -416,11 +416,11 @@ theorem own_reads_ctx {sp : Roots} {fs : FS} {M : Name} {jobs : Nat} {w : Worker
 /-! ## A part's name table on the snapshot is one -/
 
 /-- A module's files read at a location are the snapshot's. -/
-theorem readFilesAt_unique {fs : FS} {loc : Located} {m : Name} {L : OLeanLevel}
+theorem readFilesAt_unique {fs : FS} {ov : Option String} {loc : Located} {m : Name} {L : OLeanLevel}
     {hs₁ hs₁' hs₂ hs₂' : HS} {f₁ f₂ : ModFiles}
-    (h₁ : (readFilesAt loc m L : ModelIO _) fs hs₁ (.ok (.ok f₁)) hs₁')
-    (h₂ : (readFilesAt loc m L : ModelIO _) fs hs₂ (.ok (.ok f₂)) hs₂') : f₁ = f₂ :=
-  (Except.ok.inj (((readFilesAt_isDet loc m L fs).of_ok h₁).ok h₂)).symm
+    (h₁ : (readFilesAt ov loc m L : ModelIO _) fs hs₁ (.ok (.ok f₁)) hs₁')
+    (h₂ : (readFilesAt ov loc m L : ModelIO _) fs hs₂ (.ok (.ok f₂)) hs₂') : f₁ = f₂ :=
+  (Except.ok.inj (((readFilesAt_isDet ov loc m L fs).of_ok h₁).ok h₂)).symm
 
 /-- **A part's name table on the snapshot is one.** -/
 theorem partNames_eq {sp : Roots} {fs : FS} {k : PartKey} {t t' : NamePositions}

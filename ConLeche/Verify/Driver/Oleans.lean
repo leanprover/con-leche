@@ -479,7 +479,7 @@ map), and `checkDecls` accepts its records prepared with the prelude, with the t
 in place (`fillOf`), whatever the `liftIO` actions answered; and every theorem's value of the
 closure the read lists (`OleanRead.valueCodes`) stands for a value on the snapshot: the checks
 read the ones they check, the run the others (task #651). -/
-theorem checkMainG_oleans_accept {sp : SearchPath} {roots : Array Name}
+theorem checkMainG_oleans_accept {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name}
     {cs : Option (Array Name)} {mode : CheckMode} {maxNatSize : Nat} {pace : Pace} {jobs : Nat}
     {hs hs' : HS}
     (h : (checkMainG (.oleans sp roots cs) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
@@ -512,12 +512,12 @@ theorem checkMainG_oleans_accept {sp : SearchPath} {roots : Array Name}
     rcases x with ⟨_ | _ | _, _⟩ | rd
     rotate_right
     · have hx' : (readOleansAt sp roots cs : ModelIO _) fs _ (.ok (.ok rd)) _ := hx
-      obtain ⟨-, -, -, -, ⟨T, -, hrT, hT, hTp⟩, -⟩ := readOleansAt_ok rfl hx'
+      obtain ⟨-, -, -, -, ⟨T, -, hrT, hT, hTp⟩, -⟩ := readOleansAt_ok hsp hx'
       subst hrT
       have hgood : ∀ md ∈ rd.values, ∃ f r a,
           ModelIO.CanGive (readFiles rd.roots md.name .private) fs (.ok f) ∧
           f.viewRegion .private = some (r, a) ∧ md.frontier.Good r := fun md hmd => by
-        obtain ⟨f, r, a, h1, h2, h3⟩ := readOleansAt_good rfl hx' md hmd
+        obtain ⟨f, r, a, h1, h2, h3⟩ := readOleansAt_good hsp hx' md hmd
         exact ⟨f, r, a, readFiles_rev hT (hTp ▸ h1), h2, h3⟩
       have hva : ∀ {code e}, ValueAt rd.roots fs rd.values code e → ValueAt sp fs rd.values code e :=
         fun he => by rw [ValueAt.roots hT, hTp] at he; exact he

@@ -237,6 +237,7 @@ ConLeche.rawByteLit?
 ConLeche.recFireLevelCount
 ConLeche.recMajorEta
 ConLeche.reservedRecName
+ConLeche.rulesNeverZero
 ConLeche.strLitToConstructor
 ConLeche.stringOfListTyOk
 ConLeche.stringTyOk

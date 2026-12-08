@@ -657,9 +657,9 @@ take from typing. The two kinds are:
 
 #real[
   The checks are the checker's
-  #src("ConLeche/Kernel/Core.lean", 1542, 1548)[innermost lambda level],
-  #src("ConLeche/Kernel/Core.lean", 532, 537)[its $eta$] and
-  #src("ConLeche/Kernel/Core.lean", 915, 929)[the case of ι]. On real
+  #src("ConLeche/Kernel/Core.lean", 1569, 1575)[innermost lambda level],
+  #src("ConLeche/Kernel/Core.lean", 547, 552)[its $eta$] and
+  #src("ConLeche/Kernel/Core.lean", 942, 956)[the case of ι]. On real
   input neither kind ever fails: they never change a verdict on a
   stream the official kernel accepts. Both run at `--verified` only;
   `--trusted` skips them.
@@ -781,7 +781,7 @@ keeps the results of the two modes apart.
 
 #real[
   The checker's cheaper mode is
-  #src("ConLeche/Kernel/Core.lean", 1412, 1417)[`infer_only` exactly]. Like it,
+  #src("ConLeche/Kernel/Core.lean", 1439, 1444)[`infer_only` exactly]. Like it,
   the mode does not check a let-binding's value against its type
   (full inference does, @sec:infer); the soundness proof needs no
   such check, since the value is substituted.

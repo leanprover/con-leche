@@ -128325,3 +128325,206 @@ plain-reach, binary-link, shake, quote, overview-links, no-local-paths pass).**
   3b4917b54) vs 287.69 G (+0.07 %, literals and fast path together).
 * No disagreement found between the PR's kernel rules and the proof: every equation holds
   by `rfl` in the PR toolchain and is accepted by con-leche's own defeq on the PR's Init.
+
+## TASK #654 — the `.olean` reader reads format version 4; CI reads every toolchain's `Init` (2026-12-07, branch agent/olean-versions, base master 3b4917b54)
+
+**Format 4** (lean4 #16214, `OLEAN_VERSION = 4`, first in v4.37.0-rc1): the same 88-byte
+header, then an 8-byte `data_size`, then the data (the root slot at 96, objects from 104), then
+closure tables (`u32` offset count, the offsets, `u32` library count, the libraries).  Byte 0 of
+a file still stands for its `base_addr`, and the compactor allocates the tables in its address
+space, so the parts' address order is as in format 2.  The reader is written for both:
+`rootSlot`/`dataStart` (88/96 resp. 96/104) are functions of the version byte, so of every
+prefix the header read sees; `dataEnd` is the data's end (the file's end in format 2,
+`96 + data_size` in format 4, never past the bytes given, so a header-read prefix ends with
+itself).  A `Seg` carries both bounds (`lo`, `size` = the data's end), so no object is located in
+the root slot or the closure tables, and an object's bytes stay inside its file's data.
+`Part.ofBytes` = `headerOk` (the prefix-stable checks: size, marker, version 2 or 4, GMP,
+words, base) plus, in format 4, the extent: `dataEnd + 8 = size` and the last eight bytes zero.
+An `.olean` holds no closure, so any table content, and a `data_size` that does not fit, is
+malformed input (exit 3).  Another version still declines, the message now naming 2 and 4.  The
+header read (`hdrStep`/`hdrFin`) runs `headerOk` alone, as it reads prefixes.  `Expr`'s new hash
+in format 4 is irrelevant: the reader never reads hash words.  Proof repair: `headerOk_checks`/
+`headerOk_prefix`/`Part.ofBytes_header` replace `Part.ofBytes_checks`/`_prefix`;
+`dataStart_extract(_of_walk)` for the prefix lemmas; `Region.Sub.append` takes a `Part`
+(`Part.seg`), with `dataEnd_le`.
+
+**What blocks v4.37 anyway: the seven-field `ModuleData`.**  rc1 and nightly-2026-12-03 add
+`constTrie? : Option (ConstTrie ConstantInfo)` and `extraConstTrie?` after `entries`
+(lean4 #14362), and Lean's import builds its constant map from these tries
+(`data.constTrie?.get!`), not from `constants`.  The trie search is a binary search over
+children sorted by the stored `Name` hash, so the trie, not the array, decides what Lean sees.
+Reading the framing alone made rc1's `Init` a reject ("exported part does not read on its
+own").  Ruling (coordinator, 2026-12-07): positively detect a root of seven pointer fields
+(`rootWithTries`, in `Part.ofBytes`) and decline it (exit 2); the trie question goes to the
+maintainer (read them and check them against `constNames`/`constants`, including the hash
+order, or not).  So v4.37's `Init` declines, as before, with a precise message.
+
+**Fixtures** (`tests/olean.sh`, section "format version 4"): `tests/olean/reframe4.py`
+rewrites the format-2 fixtures in format 4's framing at the same addresses (base − 8, data 8
+bytes in, eight zero bytes after): accepted, alone, imported by format 2, `--modular`, all
+views.  Malformed (3): a data size one word short, one word long, past the file; no tables;
+a closure offset counted; a library counted; a self-consistent table of one offset; format-4
+framing labelled 2; format-2 framing labelled 4.  Declines (2): versions 3 and 5.
+`tests/olean/lib-rc/Tiny.olean*`, compiled by v4.37.0-rc1 (`tests/olean/build.sh`): declined
+(the seven-field root), target accept once the tries are read.  When `lean-toolchain` reaches
+v4.37, `lib` becomes format 4 and the reframing then needs a format-2 source of its own.
+
+**CI.**  `scripts/olean-matrix.sh <toolchain>` (runnable locally) runs `--olean` and
+`--olean --modular` over the toolchain's `Init` (`lean --print-libdir`), each under a timeout,
+and prints one summary row, each verdict against its pin (below); `natop-matrix.yml`'s `matrix` job runs it after the pin probe
+(`if: always()`), same policy (stable hard, rc/nightly `continue-on-error`), logs uploaded.
+The workflow's `push: paths:` now include the reader and the script.
+
+**Verdicts** (`--jobs=4`, verified; default / `--modular`):
+
+| toolchain | `--olean Init` | `--olean --modular Init` |
+|---|---|---|
+| v4.29.1 | accept | reject (1) |
+| v4.33.0, v4.33.1 | accept | reject (1) |
+| v4.34.0-rc2, v4.34.1, v4.35.0-rc3, v4.35.0, v4.36.0-rc2, v4.36.0 | accept | accept |
+| v4.37.0-rc1, nightly-2026-12-03 | decline (2), the seven-field `ModuleData` | decline (2) |
+
+The modular rejects predate this lane (format 2 reads exactly as before): in v4.29–v4.33's
+`Init.Prelude` the exported part stores `Lean.Name.beq._unsafe_rec` as an axiom and the private
+part as a partial definition, which the refinement check rejects ("the exported view of
+Lean.Name.beq._unsafe_rec is not a refinement of its private constant (definition (partial) /
+axiom)"; 34 resp. 37 modules).  Ruling (2026-12-07): the reject is right and the bug is
+upstream's: lean4#14609 (d53dcb222f, "mark exported stubs of `partial` definitions as unsafe",
+a soundness fix, released in v4.34.0); before it `addDeclCore` exported a partial definition's
+stub as a SAFE axiom.  The refinement rule stays.  `scripts/olean-matrix.sh` pins the verdicts:
+`--modular` on a stable release below v4.34.0 expects exit 1 with the refinement message,
+everything else accept; a verdict other than the pinned one fails the row.  OVERVIEW says so in
+the modular-modes section and in §14's modular-checking list (official accepts the files).
+
+## TASK #658 — a recursor's major premise that is a proof is not head-normalized (2026-12-07, branch agent/658-proof-major, base master 955a5bff1)
+
+**Ruling** (maintainer, 2026-12-07): align recursor reduction with official — never
+head-normalize a major premise that is a proof; land on master, "it seems generally
+desirable".  Motivation: the byte-array-literal campaign (lean4#16917) expands a string
+literal as official does, `String.ofByteArray b"…" (.proj String 1 s)`; that proof field
+expands to itself, so nothing may reduce it.
+
+**Official.**  lean4 master's `inductive_reduce_rec` (`src/kernel/inductive.h:87`, since
+lean4#15371, nightly-2026-10-21): `if (!is_prop(infer_type(major))) major = whnf(major);`,
+after the K rescue and before the literal conversion and `to_cnstr_when_structure`.  The
+released v4.36 kernel (`inductive.h:91`) head-normalizes unconditionally.
+
+**Change.**  `prepareMajor` (`ConLeche/Kernel/Core.lean`) and `prepareMajorI`: off K, after
+the rescue on the major as found gives no constructor application (and the major is not
+`Nat.succ x`), `majorIsProof` decides; a proof major is returned as found and the redex is
+stuck.  At K nothing changes: since task #334 a failed K rescue leaves the major as found,
+and a K major is always a proof, so that is official master's order too.  `majorIsProof`:
+
+1. `rulesNeverZero` (`CoreDefs.lean`): the family of the first rule's constructor records
+   `IndCaps.neverZero` → not a proof (O(1); the common case);
+2. the head-symbol readers `notProofFast` / `isProofFast`;
+3. `isPropType` of the major's io-inferred type (official's `is_prop(infer_type(major))`;
+   the level is compared semantically, as everywhere).
+
+Step 1 is not official's test but agrees with it on well-typed majors (the major's type is
+the family applied).  No claim depends on the answer (a major left as found only leaves the
+redex stuck), so the gate needs no model fact: the proofs carry it through
+(`prepareMajor_ind`, `prepareMajor_shift` via `majorIsProof_shift`, `prepareTail_rel` via
+`majorIsProof_rel`/`rulesNeverZero_ext`, `prepareMajorC_spec` via `majorIsProofC_spec`,
+`majorIsProofI_congr`).
+
+**Verdicts** (all as lean4 master):
+
+| fixture | before | after |
+|---|---|---|
+| `acc_major_reduce` (`def`-proved and β-redex major of `Acc'.rec` into `Nat`) | 0 | 1 |
+| `whnf_delta_loop`, `whnf_core_loop` (`Acc.rec` into data over a looping proof) | 124 (timeout) | 1 |
+| `proof_major_stuck` (new: indexed non-K large eliminator, `Ω`-proof major) | timeout (60 s) | 1 |
+
+The task #333 audit's "one place a proof is reduced" (item 2 of its list) is gone: the
+checker reduces no proof to fire a rule.  `whnf_*_loop` no longer reach the constant-stack
+loops they were built for (task #342 R2); no fixture does now.
+
+**Cost** (`instructions:u`, `--jobs=1`, one run each, master 955a5bff1 → this lane): init-full
+253.12 G → 254.35 G (+0.48 %); grind-ring-5 +1.82 %; magma-list-pair-n21 +1.14 %, -n7
++1.38 %; magma-list-deep-n36 +0.79 %; the tiny perf streams up to +3.1 % (shared-subterm,
+0.13 G); the rest ±0.2 %.  Without step 1 the gate cost +1.11 % on init-full and up to +5.5 %:
+the head-symbol readers walk the major's spine and its head's telescope at every ι step.
+
+## TASK #655 — the `.olean` reader reads v4.37's `ModuleData` and `InductiveVal`'s feature flags; `--olean-version` (2026-12-07, branch agent/655-indflags, base master 955a5bff1)
+
+**The prefix trees: ignored (maintainer ruling 2026-12-07).**  Replaces #654's interim decline.
+v4.37's `ModuleData` adds `constTrie?`/`extraConstTrie?` after `entries` (lean4 #14362, which
+precedes format 4, so every format-4 file has them).  The field count goes with the format:
+`Region.rootFields` is 5 in format 2 and 7 in format 4 (a `Seg` knows its file's format, and
+`Region.segAt` finds a location's file); any other count is malformed (exit 3; the exported
+part's message names the counts, `outsideOrEscaping`).  The reader takes the constants from
+`constants` and never reads the trees.  Lean's import looks constants up in the trees, so a
+crafted file can make Lean see other constants than the checker checks.  This is a new line in
+OVERVIEW §14 (modular checking).
+
+**`InductiveVal`'s layout from the header (maintainer ruling 2026-12-07).**  The scalar bytes
+are `isRec isUnsafe isReflexive` (old) or `isRec isUnsafe isImpredicative isK hasProjections
+hasEta hasLargeElim` (lean4 #16595, from nightly-2026-12-03), with the same padded size, and
+nothing in the object tells them apart.  `flagsLayout ver v` (`Frontend/Olean/Region.lean`)
+decides:
+* format 2: old;
+* format 4: old for a release or rc below 4.38.0 and for a nightly dated before 2026-12-03;
+* otherwise new, including a `-pre` build, an unparsable string and the empty string.
+
+`headerVersion` reads bytes `7..40` up to the NUL.  An upstream OLEAN_VERSION bump was ruled
+out, so the version string is the permanent source of the layout.  `Part.flags` carries the
+decision, and `Seg.flags`/`Region.flagsAt` give it per location.  `indFlagsSkel` reads the five
+flags (new) or validates `isReflexive` as a `Bool` and ignores it (old).  It sits in `kindSkel`,
+which the spec and the fast decoder share, so `parseAt_eq_spec` stands unchanged.
+`CKindF.induct`'s last field is `Option IndFlags`.  `Emit.tyStep` puts the flags on the
+`IndTypeRec`, so the install uses and validates them as on the JSON path (#630).
+`entryConstants` gives `.indInfo cv { flags }`.  Proof repairs: `Region.Sub.segEq` (with
+`segGo_push`), `indFlagsSkel_sub`, `rootFields_ge`; `TyRes`/`IndTyOf` carry `t.flags = irf`
+(`TyRes.flags_eq`, replacing `flags_none`).
+
+**`--olean-version=VERSION`** (maintainer ruling).  It reads every file as Lean `VERSION`
+wrote it: the same rule, applied to VERSION in place of each header's string.  Format 2 stays
+old, so the option does not change how a format-2 file is read (documented in OVERVIEW).  It
+goes with `--olean` (and so with `--compare`, `--module`, `--modular`, `--schedule`) and with
+`--check-graph`, where it is accepted but unused because the graph reads only headers.  Any
+other use is a usage error, as is a VERSION that is not `MAJOR.MINOR.PATCH[-SUFFIX…]`
+(`versionString?`, ≤ 32 bytes, printable ASCII).  Plumbing: `Roots.oleanVersion`, which
+`readFiles` passes to `readFilesAt ov` → `readPartOr ov` → `Part.ofBytes ov`.
+`readPartNamesAt ov`, `CmpReq.oleanVersion`, `runReq ov`, and `Input.oleans` (now a `Roots`)
+carry it, and `scheduleG` passes it to every worker's command line.  The theorems are stated
+over `Roots`, so they cover override runs.  `Roots.bare` and `Roots.Trims` keep the version
+(`Trims.ov`).  `checkMainG_oleans_accept` takes `sp : Roots` with `sp.bare = sp`, and
+`runArgs_oleans_accept` speaks of `(parseArgs args {}).roots`.  The main theorems' argument
+lists carry no override, so their statements change only by the `none` in the `CmpReq`
+literals.
+
+**Fixtures** (`tests/olean.sh`; `reframe4.py` now grows the root to seven `none`-tailed fields
+and takes `--version`/`--format`/`--root-fields`; `indflag.py` flips one scalar byte of every
+`InductiveVal`):
+* format 4 with five fields, format 2 with seven: 3;
+* Tiny compiled by v4.37.0-rc1 (`lib-rc`) and by nightly-2026-12-03 (`lib-nightly`): accept,
+  default and `--modular`;
+* reframed Tiny under 4.37.0, 4.37.1, 4.37.0-rc1, 4.38.0-nightly-2026-12-02: accept (old);
+* under 4.38.0-nightly-2026-12-03, 4.38.0, 4.38.0-rc1, 4.37.0-pre, `nonsense` and the empty
+  string: reject, because the padding read as flags gives `hasLargeElim` false against
+  `Yes`'s large eliminator;
+* override, old file read new: reject, also modular;
+* nightly file with `hasLargeElim` flipped: reject; read old with `--olean-version=4.37.0`:
+  accept, also modular;
+* `--schedule-commands` passes the flag to the workers;
+* format 2 with `--olean-version=4.38.0`: accept;
+* `--check-graph` with the option: accept;
+* malformed values and the option without `--olean`: 3.
+
+The layout tests are `#guard`s in `OleanTests`.  The olean gate stands at 676/676.
+
+**Init** (`scripts/olean-matrix.sh`, default / `--modular`):
+* v4.29.1, v4.33.0, v4.33.1: accept / reject (pinned, lean4#14609);
+* v4.34.0-rc2, v4.34.1, v4.35.0-rc3, v4.35.0, v4.36.0-rc2, v4.36.0: accept / accept;
+* v4.37.0-rc1: accept / accept;
+* nightly-2026-12-03, read with flags: accept / accept.
+
+Flipped by the override, both fail.  nightly read old gives reject at `Nat.le.rec` (rule
+count).  rc1 read new gives reject at `Eq` (`hasLargeElim` false).  So the layout matters on
+real files, and the rule picks the right one for both.
+
+The olean-matrix pins need no change: rc and nightly are now expected to accept like the rest.
+OVERVIEW: the reader paragraph (constants from `constants`, trees not read), the layout rule,
+the `--olean-version` entry, and the §14 departure for the trees.  No departure line for the
+flag layout: official never reads a foreign layout.

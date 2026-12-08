@@ -85,14 +85,14 @@ def ModTables.reads {μ : Type → Type} [CheckerIO μ] (sp : Roots) (T : ModTab
     | some t =>
       match level, t.files with
       | .private, some f => pure (.ok f)
-      | _, _ => readFilesAt t.loc m level
+      | _, _ => readFilesAt sp.oleanVersion t.loc m level
     | none => readFiles sp m level
   names x := match T.find x.1 with
     | some t =>
       match x.2, t.priv, t.expo with
       | .private, some p, _ => pure (.ok p)
       | .exported, _, some e => pure (.ok e)
-      | _, _, _ => readPartNamesAt t.loc x
+      | _, _, _ => readPartNamesAt sp.oleanVersion t.loc x
     | none => readPartNames sp x
 
 /-- **A module's imports, its location entered in the tables**: its root resolved, the module
@@ -120,7 +120,7 @@ def workerTables {μ : Type → Type} [CheckerIO μ] (sp : Roots) (m : Name)
   match ← findModule R m with
   | .error _ => pure (R, {})
   | .ok loc =>
-    match ← readFilesAt loc m .private with
+    match ← readFilesAt sp.oleanVersion loc m .private with
     | .error _ =>
       pure (R, ModTables.push {} { name := m, loc, imports := none, priv := none, expo := none })
     | .ok f =>

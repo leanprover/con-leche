@@ -634,6 +634,18 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
         simp only [pure, Except.pure, Except.ok.injEq] at h
         exact h ▸ hE
       · rw [ite_eq_right hca] at h
+        -- a proof major is left as found (task #658)
+        cases hp : majorIsProof r env d rules mE with
+        | error err => rw [hp] at h; exact nomatch h
+        | ok b =>
+        rw [hp] at h
+        dsimp only at h
+        cases b with
+        | true =>
+          simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+          exact h ▸ hE
+        | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
         cases h₁ : r.whnf d mE with
         | error err => rw [h₁] at h; exact nomatch h
         | ok m₁ =>
@@ -657,6 +669,18 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
         simp only [pure, Except.pure, Except.ok.injEq] at h
         exact h ▸ hE
       · rw [ite_eq_right hca] at h
+        -- a proof major is left as found (task #658)
+        cases hp : majorIsProof r env d rules mE with
+        | error err => rw [hp] at h; exact nomatch h
+        | ok b =>
+        rw [hp] at h
+        dsimp only at h
+        cases b with
+        | true =>
+          simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+          exact h ▸ hE
+        | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h
         cases h₁ : r.whnf d mE with
         | error err => rw [h₁] at h; exact nomatch h
         | ok m₁ =>

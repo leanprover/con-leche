@@ -103,6 +103,20 @@ def ctorFamily (find? : Name → Option ConstantInfo) (induct : Name) :
   | some (.indInfo cvT caps) => some (cvT, caps)
   | _ => none
 
+/-- **A recursor's majors are never proofs**: the family of its first
+rule's constructor records a sort that is never zero (`IndCaps.neverZero`).
+A major of the recursor has that family as its type's head, so its type is
+not a proposition.  `false` claims nothing. -/
+def rulesNeverZero (find? : Name → Option ConstantInfo) : List RecRule → Bool
+  | rl :: _ =>
+    match find? rl.ctor with
+    | some (.ctorInfo _ _ _ T) =>
+      match ctorFamily find? T with
+      | some (_, caps) => caps.neverZero
+      | none => false
+    | _ => false
+  | [] => false
+
 /-- Unfold the (application of a) definition at the head, one step.
 `none` when the head is not an unfoldable constant.  **Theorems are
 opaque to reduction**: a stored `thmInfo` never unfolds, so whether a
