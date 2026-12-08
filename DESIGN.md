@@ -128713,3 +128713,7 @@ reductions follow from the tower entries at the pinned constructor types; field 
 structures are stuck (sound); the recursor case is the existing η rescue.  The guards are where
 con-leche is stricter than official, which reduces by name: `String` and `ByteArray` must be the
 expected structures (declined otherwise).
+
+**Landed** on bytearraylits as 307861e8c (merge, `--no-ff`) after the full battery
+(`tests/arena.sh` exit 0: e2e 712/712, arena tutorial 90/92 as pinned, olean gate 690/690, every
+gate).  Not pushed.
