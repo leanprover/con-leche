@@ -169,10 +169,6 @@ theorem ofListPinGuardF_eq (env : Env) (c : Name) (v : Expr) (ps : NatOpPinSet) 
   simp only [ofListPinGuardF, ofListPinGuard, teleCertGuardF_eq, constsResolveF_eq,
     mkFEnv_find?, typePinStoredF_eq]
 
-/-- The old string-literal rule's guard through the index (task #662). -/
-theorem ofListOnF_eq (env : Env) : ofListOnF (mkFEnv env) = ofListOn env := by
-  simp only [ofListOnF, ofListOn, strTableOkF_eq, mkFEnv_find?]
-
 /-! ## Monadic mirrors (non-extending: plain program equalities) -/
 
 section Monadic
