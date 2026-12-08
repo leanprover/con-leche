@@ -180,7 +180,7 @@
    165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
    166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
    167      (hwork : ∀ m, Olean.HdrClosure
-   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
    169          [C, S] m → m ≠ C →
    170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
    171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
@@ -204,7 +204,7 @@
    212      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
    213        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
    214      (hwork : ∀ m, Olean.HdrClosure
-   215          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   215          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
    216          [C, S] m → m ≠ C →
    217        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
    218          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
@@ -237,12 +237,12 @@
 == ConLeche/Frontend/CheckerIO.lean#L356
    356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
-== ConLeche/Verify/Driver/Main.lean#L328-L332
-   328  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
-   329      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
-   330      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   331        parseChunks [b] = .ok r ∧
-   332        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Verify/Driver/Main.lean#L333-L337
+   333  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
+   334      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
+   335      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   336        parseChunks [b] = .ok r ∧
+   337        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Driver/CheckMain.lean#L423-L428
    423  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
@@ -286,35 +286,35 @@
 == ConLeche/Kernel/Env.lean#L55
     55  inductive CheckMode where
 
-== ConLeche/Kernel/Core.lean#L1236
-  1236  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1263
+  1263  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Kernel/Core.lean#L1957-L1975
-  1957  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
-  1958    fun depth a b => do
-  1959      if a == b then pure true else
-  1960      match ctorTargetFor env eager a b with
-  1961      | some c =>
-  1962        let w ← r.whnf depth a
-  1963        match ctorHeadAgainst env c w with
-  1964        | some true => defeqLazy mode eager r env depth w b
-  1965        | some false => pure false
-  1966        | none => defeqLazy mode eager r env depth a b
-  1967      | none =>
-  1968      match ctorTargetFor env eager b a with
-  1969      | some c =>
-  1970        let w ← r.whnf depth b
-  1971        match ctorHeadAgainst env c w with
-  1972        | some true => defeqLazy mode eager r env depth a w
-  1973        | some false => pure false
-  1974        | none => defeqLazy mode eager r env depth a b
-  1975      | none => defeqLazy mode eager r env depth a b
+== ConLeche/Kernel/Core.lean#L1984-L2002
+  1984  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
+  1985    fun depth a b => do
+  1986      if a == b then pure true else
+  1987      match ctorTargetFor env eager a b with
+  1988      | some c =>
+  1989        let w ← r.whnf depth a
+  1990        match ctorHeadAgainst env c w with
+  1991        | some true => defeqLazy mode eager r env depth w b
+  1992        | some false => pure false
+  1993        | none => defeqLazy mode eager r env depth a b
+  1994      | none =>
+  1995      match ctorTargetFor env eager b a with
+  1996      | some c =>
+  1997        let w ← r.whnf depth b
+  1998        match ctorHeadAgainst env c w with
+  1999        | some true => defeqLazy mode eager r env depth a w
+  2000        | some false => pure false
+  2001        | none => defeqLazy mode eager r env depth a b
+  2002      | none => defeqLazy mode eager r env depth a b
 
-== ConLeche/Kernel/Core.lean#L1031
-  1031  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+== ConLeche/Kernel/Core.lean#L1058
+  1058  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 
-== ConLeche/Kernel/Core.lean#L1426
-  1426  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1453
+  1453  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
 == ConLeche/Verify/Cached/BridgeC.lean#L320
    320  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
@@ -573,16 +573,16 @@
    359      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
    360      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
-== ConLeche/Kernel/CoreDefs.lean#L587-L595
-   587  /-- The certified structural-`Nat` operations.  Six of them
-   588  (`add sub mul pow beq ble`) carry a literal fast path; `Nat.pred` is
-   589  here without one — it has no fast path (official's `reduce_nat` folds
-   590  nothing unary but `Nat.succ`), but `Nat.sub`'s recurrence
-   591  `sub x (succ y) = pred (sub x y)` names it, so its own recurrences
-   592  must be certified for `sub`'s literal fold to be sound. -/
-   593  def natOpNames : List Name :=
-   594    [natPredName, natAddName, natSubName, natMulName, natPowName,
-   595     natBeqName, natBleName]
+== ConLeche/Kernel/CoreDefs.lean#L601-L609
+   601  /-- The certified structural-`Nat` operations.  Six of them
+   602  (`add sub mul pow beq ble`) carry a literal fast path; `Nat.pred` is
+   603  here without one — it has no fast path (official's `reduce_nat` folds
+   604  nothing unary but `Nat.succ`), but `Nat.sub`'s recurrence
+   605  `sub x (succ y) = pred (sub x y)` names it, so its own recurrences
+   606  must be certified for `sub`'s literal fold to be sound. -/
+   607  def natOpNames : List Name :=
+   608    [natPredName, natAddName, natSubName, natMulName, natPowName,
+   609     natBeqName, natBleName]
 
 == ConLeche/Model/NatEqs.lean#L533
    533  theorem natOpsS_install {M M' : Name → List Nat → V}
@@ -622,74 +622,74 @@
    129    | _ => throw (.internal s!"byte array operation not stored ({c})")
 
 == ConLeche/Kernel/CoreDefs.lean#L879-L899
-   879  def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
-   880    let natTy : Expr := .const natName []
-   881    let x : Expr := .fvar d (.const uint8Name [])
-   882    let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
-   883    let i : Expr := .fvar (d + 2) natTy
-   884    let z : Expr := .const natZeroName []
-   885    let s : Expr → Expr := (.app (.const natSuccName []) ·)
-   886    let ap1 : Name → Expr → Expr := fun n a => .app (.const n []) a
-   887    let ap2 : Name → Expr → Expr → Expr := fun n a b =>
-   888      .app (.app (.const n []) a) b
-   889    if c = byteArraySizeName then
-   890      [(ap1 c (byteArrayOfList byteListNil), z),
-   891       (ap1 c (byteArrayOfList (byteListCons x l)), s (ap1 c (byteArrayOfList l)))]
-   892    else if c = byteArrayGetAsNatName then
-   893      [(ap2 c (byteArrayOfList byteListNil) i, z),
-   894       (ap2 c (byteArrayOfList (byteListCons x l)) (s i), ap2 c (byteArrayOfList l) i)] ++
-   895      (List.range 256).map fun k =>
-   896        (ap2 c (byteArrayOfList (byteListCons
-   897            (.app (.const uint8OfNatName []) (.lit (.natVal k))) l)) z,
-   898          .lit (.natVal k))
-   899    else []
+   879  `ByteArray.mk (Array.mk.{0} UInt8 l)`. -/
+   880  def byteArrayOfList (l : Expr) : Expr :=
+   881    .app (.const byteArrayMkName []) (.app (.app (.const arrayMkName [.zero]) (.const uint8Name [])) l)
+   882  
+   883  /-- `List.cons.{0} UInt8 x l`. -/
+   884  def byteListCons (x l : Expr) : Expr :=
+   885    .app (.app (.app (.const listConsName [.zero]) (.const uint8Name [])) x) l
+   886  
+   887  /-- `List.nil.{0} UInt8`. -/
+   888  def byteListNil : Expr := .app (.const listNilName [.zero]) (.const uint8Name [])
+   889  
+   890  /-- The defining recurrences of a certified byte array operation, over constructor forms with
+   891  the free variables `x : UInt8` (`d`), `l : List UInt8` (`d + 1`) and `i : Nat` (`d + 2`) (the
+   892  equation sides are binder-free). -/
+   893  def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
+   894    let natTy : Expr := .const natName []
+   895    let x : Expr := .fvar d (.const uint8Name [])
+   896    let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
+   897    let i : Expr := .fvar (d + 2) natTy
+   898    let z : Expr := .const natZeroName []
+   899    let s : Expr → Expr := (.app (.const natSuccName []) ·)
 
 == ConLeche/Model/ByteEqs.lean#L370
    370  theorem byteOpsS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/CoreDefs.lean#L926-L927
-   926  def byteOpGuard (env : Env) (c : Name) : Bool :=
-   927    if c = byteArraySizeName then byteArraySupported env else byteLitSupported env
+   926  def byteArraySupported (env : Env) : Bool :=
+   927    natLitSupported env &&
 
-== ConLeche/Kernel/CoreDefs.lean#L761-L788
-   761  /-- Stored-constant guards for op `c`: the `Nat` basis, every
-   762  dependency stored, and (for the `Bool`-valued ops and
-   763  the `ble`-guarded `div`/`mod`, whose semantic clauses mention the
-   764  `Bool` constructor values) the `Bool` constructors stored, level-free,
-   765  at the type `Bool` itself (their values must be members of `Bool`'s,
-   766  so that a recurrence `beq 0 0 = true` relates two members of one
-   767  type).
-   768  
-   769  A dependency is only required to be stored: what kind of constant it
-   770  is, its level parameters and its type are its own job's business.  At
-   771  a certified operation's name nothing but a definition is accepted, and
-   772  a definition there runs the operation's own install check, which pins
-   773  its type (`natOpStoredOk`) and certifies its recurrences.  Storedness
-   774  is what that leaves: an absent dependency would let a certificate pass
-   775  over a name with nothing behind it. -/
-   776  def natOpGuard (env : Env) (c : Name) : Bool :=
-   777    natLitSupported env &&
-   778    (natOpDeps c).all (fun n => (env.find? n).isSome) &&
-   779    (if c = natBeqName || c = natBleName || natDivModNames.contains c then
-   780      (match env.find? boolTrueName with
-   781        | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   782            ci.toConstantVal.type == .const boolName []
-   783        | none => false) &&
-   784      (match env.find? boolFalseName with
-   785        | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   786            ci.toConstantVal.type == .const boolName []
-   787        | none => false)
-   788     else true)
+== ConLeche/Kernel/CoreDefs.lean#L775-L802
+   775  /-- Stored-constant guards for op `c`: the `Nat` basis, every
+   776  dependency stored, and (for the `Bool`-valued ops and
+   777  the `ble`-guarded `div`/`mod`, whose semantic clauses mention the
+   778  `Bool` constructor values) the `Bool` constructors stored, level-free,
+   779  at the type `Bool` itself (their values must be members of `Bool`'s,
+   780  so that a recurrence `beq 0 0 = true` relates two members of one
+   781  type).
+   782  
+   783  A dependency is only required to be stored: what kind of constant it
+   784  is, its level parameters and its type are its own job's business.  At
+   785  a certified operation's name nothing but a definition is accepted, and
+   786  a definition there runs the operation's own install check, which pins
+   787  its type (`natOpStoredOk`) and certifies its recurrences.  Storedness
+   788  is what that leaves: an absent dependency would let a certificate pass
+   789  over a name with nothing behind it. -/
+   790  def natOpGuard (env : Env) (c : Name) : Bool :=
+   791    natLitSupported env &&
+   792    (natOpDeps c).all (fun n => (env.find? n).isSome) &&
+   793    (if c = natBeqName || c = natBleName || natDivModNames.contains c then
+   794      (match env.find? boolTrueName with
+   795        | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   796            ci.toConstantVal.type == .const boolName []
+   797        | none => false) &&
+   798      (match env.find? boolFalseName with
+   799        | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   800            ci.toConstantVal.type == .const boolName []
+   801        | none => false)
+   802     else true)
 
-== ConLeche/Kernel/CoreDefs.lean#L819-L826
-   819  def natOpCod (env : Env) (c : Name) (e : Expr) : Bool :=
-   820    if c = natBeqName || c = natBleName then
-   821      e == .const boolName [] &&
-   822      (match env.find? boolName with
-   823       | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   824           ci.toConstantVal.type == .sort (.succ .zero)
-   825       | none => false)
-   826    else e == .const natName []
+== ConLeche/Kernel/CoreDefs.lean#L833-L840
+   833  def natOpCod (env : Env) (c : Name) (e : Expr) : Bool :=
+   834    if c = natBeqName || c = natBleName then
+   835      e == .const boolName [] &&
+   836      (match env.find? boolName with
+   837       | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   838           ci.toConstantVal.type == .sort (.succ .zero)
+   839       | none => false)
+   840    else e == .const natName []
 
 == ConLeche/Frontend/Prepare.lean#L167-L174
    167  the prelude's declarations first (the stream's own copies where it has
@@ -967,18 +967,18 @@
     68        (structProjBodies ms.declared.name p.nP c.2 c.1.type).bind fun bodies =>
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
 
-== ConLeche/Kernel/Core.lean#L1284-L1294
-  1284  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
-  1285      (us : List Level) : CheckM Unit :=
-  1286    match env.find? entry.structName with
-  1287    | some (.indInfo cvT caps) => do
-  1288      match ← projGuardSort wh cvT caps us with
-  1289      | none => pure ()
-  1290      | some guardSort =>
-  1291        match projGuardRows env.find? entry us with
-  1292        | some rows => checkGuardRows inf wh guardSort rows
-  1293        | none => throw (.invalid "projection from a propositional structure must be a proposition")
-  1294    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
+== ConLeche/Kernel/Core.lean#L1311-L1321
+  1311  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+  1312      (us : List Level) : CheckM Unit :=
+  1313    match env.find? entry.structName with
+  1314    | some (.indInfo cvT caps) => do
+  1315      match ← projGuardSort wh cvT caps us with
+  1316      | none => pure ()
+  1317      | some guardSort =>
+  1318        match projGuardRows env.find? entry us with
+  1319        | some rows => checkGuardRows inf wh guardSort rows
+  1320        | none => throw (.invalid "projection from a propositional structure must be a proposition")
+  1321    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
 
 == ConLeche/Kernel/FEnv.lean#L201-L226
    201  structure FEnv where
@@ -1062,8 +1062,8 @@
    140  /-- **The set a term denotes**: see the module docstring. -/
    141  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
 
-== ConLeche/Driver/Cli.lean#L324
-   324  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
+== ConLeche/Driver/Cli.lean#L339
+   339  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -1087,8 +1087,8 @@
 == Main.lean#L95
     95  def main (args : List String) : IO Unit := do
 
-== ConLeche/Driver/Cli.lean#L324
-   324  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
+== ConLeche/Driver/Cli.lean#L339
+   339  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
 == Main.lean#L28
     28  def enableAbortOnNonlinear : IO Unit := do
@@ -1225,8 +1225,8 @@
    134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
    135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/Driver/Cli.lean#L164
-   164    "  --schedule-commands       Print the worker commands instead of running them",
+== ConLeche/Driver/Cli.lean#L165
+   165    "  --schedule-commands       Print the worker commands instead of running them",
 
 == ConLeche/Cached/Justify.lean#L73
     73  def justifiable : Declaration → Option ConstantVal
@@ -1261,7 +1261,7 @@
    165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
    166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
    167      (hwork : ∀ m, Olean.HdrClosure
-   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none⟩ : Driver.CmpReq).solRoots fs
+   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
    169          [C, S] m → m ≠ C →
    170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
    171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
