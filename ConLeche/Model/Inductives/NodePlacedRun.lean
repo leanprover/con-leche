@@ -73,7 +73,7 @@ theorem genRun_nodePlaced (m : EnvModel V env) (hoff : OffBase env m.M)
   have hS₁ : StoredFacts env₁ := EnvModel.storedFacts m₁ (natFacts_formers hN hInd hAt hresM)
   have hx : EnvExt env₁ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) :=
     envExt_blockCtors hS₁ hCtors
-  have hx₁ : EnvExt env₁ env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS₁⟩
+  have hx₁ : EnvExt env₁ env₁ := .refl hS₁
   obtain ⟨-, -, -, -, hctx, -⟩ := ConLeche.genRun_ctx R
   have hfindR : R.ctx.find? = env₁.find? := by rw [hctx]; rfl
   have hbaseR := genRun_baseLeaves R hg (blockFormers_scB hInd hAt hlps)

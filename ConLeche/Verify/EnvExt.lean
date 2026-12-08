@@ -234,6 +234,10 @@ theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     cases unfoldableHead env₁ b with
     | false => exact Rel.ok trivial
     | true =>
+      rw [strOfListExpand_ext hx ha]
+      cases hE : strOfListExpand env₁ a b with
+      | some a₂ => exact deltaQuick_rel K d mode (res_strOfListExpand ha hE) hb
+      | none =>
       refine Rel.bind (tryUnfoldProjApp_rel K d ha) fun o ho => ?_
       cases o with
       | some a₂ => exact deltaQuick_rel K d mode (ho _ rfl) hb
@@ -241,6 +245,10 @@ theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
   | true =>
     cases unfoldableHead env₁ b with
     | false =>
+      rw [strOfListExpand_ext hx hb]
+      cases hE : strOfListExpand env₁ b a with
+      | some b₂ => exact deltaQuick_rel K d mode ha (res_strOfListExpand hb hE)
+      | none =>
       refine Rel.bind (tryUnfoldProjApp_rel K d hb) fun o ho => ?_
       cases o with
       | some b₂ => exact deltaQuick_rel K d mode ha (ho _ rfl)

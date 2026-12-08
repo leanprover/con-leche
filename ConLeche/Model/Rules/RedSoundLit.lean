@@ -328,6 +328,21 @@ theorem Red.strProj_sound {env : Env} (m : EnvModel V env) (hin : RulesInputs m 
     (teleArity_sound (by rw [hlO, hTO]; rfl))
   simpa [ConLeche.strLitToConstructor, Expr.getAppArgs, hnP] using h
 
+/-- **The old string-literal rule** (task #662): where `ofListOn` holds, a string literal means
+its old constructor form `String.ofList [Char.ofNat c₁, …]`, graded — the environment's law
+(`OfListLaw`, checked by the `String.ofList` certificates) and the form's grading and value
+(`WD_strLitOfList`). -/
+theorem Red.strOfList_soundU {env : Env} (m : EnvModel V env) {d : Nat} {s : String}
+    (ho : ConLeche.ofListOn env = true) :
+    RedSemU m.M φ d (.lit (.strVal s)) (ConLeche.strLitOfList s) := by
+  intro _
+  obtain ⟨hfr, hsub⟩ := frame_atom (d := d) (ConLeche.strLitOfList_fvarLeaves s)
+    (ConLeche.strLitOfList_WScoped d s) (ConLeche.strLitOfList_looseBVars s 0)
+  refine ⟨hfr, hsub _, fun σ _ _ => ?_⟩
+  obtain ⟨hok, hval⟩ := m.laws.oflist_law ho s
+  have h := WD_strLitOfList (M := m.M) (φ := φ) (σ := σ) (ρ := ρ₀) s
+  exact ⟨h.1.mpr hok, by rw [h.2, hval, eval_strLit]⟩
+
 /-- **A byte array literal's projection** (lean4#16917): field 0 of `ByteArray` at a byte array
 literal is its field `byteLitData`.  The literal means its constructor form `ByteArray.mk
 (byteLitData b)` (`Red.byteLit_soundU`), whose projection is its argument by `ByteArray`'s

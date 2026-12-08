@@ -2426,13 +2426,32 @@ private theorem deltaQuick_shift (henv : EnvWF env)
   | some true => rfl
   | some false => rfl
 
+/-- The old rule's expansion reads the shapes the shift keeps. -/
+theorem strOfListExpand_shiftFrom {p : Nat} (a b : Expr) :
+    strOfListExpand env (shiftFrom p a) (shiftFrom p b) = strOfListExpand env a b := by
+  cases a with
+  | lit l =>
+    cases l with
+    | strVal s =>
+      cases b with
+      | app f t =>
+        cases f with
+        | const c us => cases us <;> simp [shiftFrom, strOfListExpand]
+        | fvar i ty => simp only [shiftFrom]; split <;> simp [strOfListExpand]
+        | _ => simp [shiftFrom, strOfListExpand]
+      | fvar i ty => simp only [shiftFrom]; split <;> simp [strOfListExpand]
+      | _ => simp [shiftFrom, strOfListExpand]
+    | _ => simp [shiftFrom, strOfListExpand]
+  | fvar i ty => simp only [shiftFrom]; split <;> simp [strOfListExpand]
+  | _ => simp [shiftFrom, strOfListExpand]
+
 /-- The scoping of the step's and the loop's pairs. -/
 private theorem lazyDeltaStep_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
     {d : Nat} {a b a' b' : Expr}
     (h : lazyDeltaStep mode r env d a b = .ok (.cont a' b'))
     (hwa : WScoped d a) (hwb : WScoped d b) : WScoped d a' ∧ WScoped d b' :=
   lazyDeltaStep_pres (WScoped d) (fun hu hx => unfoldDefinition_WScoped henv hu hx)
-    hs.wsCore h hwa hwb
+    hs.wsCore (strLitOfList_WScoped d) h hwa hwb
 
 private theorem lazyDeltaReduction_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
     {d n : Nat}
@@ -2441,7 +2460,7 @@ private theorem lazyDeltaReduction_WScoped (henv : EnvWF env) (hs : CoreFns.Scop
       .ok (.unknown a₁ b₁))
     (hwa : WScoped d a) (hwb : WScoped d b) : WScoped d a₁ ∧ WScoped d b₁ :=
   lazyDeltaReduction_pres (WScoped d) (fun hu hx => unfoldDefinition_WScoped henv hu hx)
-    hs.wsCore n h hwa hwb
+    hs.wsCore (strLitOfList_WScoped d) n h hwa hwb
 
 /-- One unfolding put through the cheap `whnfCore`, then the step's end,
 commutes with the shift. -/
@@ -2502,7 +2521,16 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
   rw [unfoldableHead_shiftFrom, unfoldableHead_shiftFrom]
   cases hda : unfoldableHead env a <;> cases hdb : unfoldableHead env b <;> dsimp only
   · rfl
-  · refine bind_rel (Option.map (shiftFrom p)) _ (tryUnfoldProjApp_shift ih hpd hwa) ?_
+  · rw [strOfListExpand_shiftFrom]
+    cases hx : strOfListExpand env a b with
+    | some a₂ =>
+      dsimp only
+      obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some hx
+      have hq := deltaQuick_shift henv ih hpd (strLitOfList_WScoped d s) hwb (mode := mode)
+      rwa [strLitOfList_shiftFrom] at hq
+    | none =>
+    dsimp only
+    refine bind_rel (Option.map (shiftFrom p)) _ (tryUnfoldProjApp_shift ih hpd hwa) ?_
     intro o ho
     cases o with
     | some a₂ =>
@@ -2523,7 +2551,16 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
         · simp [pure, Except.pure] at ho
       exact deltaQuick_shift henv ih hpd hwa₂ hwb
     | none => exact unfoldQuickR_shift henv ih hpd hwa hwb
-  · refine bind_rel (Option.map (shiftFrom p)) _ (tryUnfoldProjApp_shift ih hpd hwb) ?_
+  · rw [strOfListExpand_shiftFrom]
+    cases hx : strOfListExpand env b a with
+    | some b₂ =>
+      dsimp only
+      obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some hx
+      have hq := deltaQuick_shift henv ih hpd hwa (strLitOfList_WScoped d s) (mode := mode)
+      rwa [strLitOfList_shiftFrom] at hq
+    | none =>
+    dsimp only
+    refine bind_rel (Option.map (shiftFrom p)) _ (tryUnfoldProjApp_shift ih hpd hwb) ?_
     intro o ho
     cases o with
     | some b₂ =>

@@ -44,4 +44,43 @@ theorem strLitToConstructor_shiftFrom (s : String) (p : Nat) :
     shiftFrom p (strLitToConstructor s) = strLitToConstructor s :=
   shiftFrom_eq_self_of_not_hasFvar (strLitToConstructor_hasFvar s)
 
+/-! ## The old constructor form (task #662)
+
+`strLitOfList s` is `String.ofList [Char.ofNat c₁, …]`: constants, applications and `Nat`
+literals only. -/
+
+/-- The old constructor form of a string literal has no free variables. -/
+theorem strLitOfList_hasFvar (s : String) : (strLitOfList s).hasFvar = false := by
+  unfold strLitOfList
+  simp only [hasFvar, Bool.or_eq_false_iff, true_and]
+  induction s.toList with
+  | nil => simp [hasFvar]
+  | cons c cs ih => simp [hasFvar, ih]
+
+/-- The old constructor form of a string literal has no loose bound variables. -/
+theorem strLitOfList_looseBVars (s : String) (k : Nat) :
+    (strLitOfList s).looseBVarsBounded k = true := by
+  unfold strLitOfList
+  simp only [looseBVarsBounded]
+  induction s.toList with
+  | nil => simp [looseBVarsBounded]
+  | cons c cs ih => simp [looseBVarsBounded, ih]
+
+/-- The old constructor form of a string literal is well-scoped at every depth. -/
+theorem strLitOfList_WScoped (d : Nat) (s : String) : WScoped d (strLitOfList s) :=
+  WScoped.of_not_hasFvar (strLitOfList_hasFvar s)
+
+/-- The old constructor form of a string literal has no free-variable leaves. -/
+theorem strLitOfList_fvarLeaves (s : String) : (strLitOfList s).fvarLeaves = [] := by
+  unfold strLitOfList
+  simp only [fvarLeaves, List.nil_append]
+  induction s.toList with
+  | nil => simp [fvarLeaves]
+  | cons c cs ih => simp [fvarLeaves, ih]
+
+/-- The old constructor form of a string literal is invariant under depth-shifting. -/
+theorem strLitOfList_shiftFrom (s : String) (p : Nat) :
+    shiftFrom p (strLitOfList s) = strLitOfList s :=
+  shiftFrom_eq_self_of_not_hasFvar (strLitOfList_hasFvar s)
+
 end ConLeche

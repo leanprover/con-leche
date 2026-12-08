@@ -2786,11 +2786,35 @@ theorem deltaQuick_cont {x y a' b' : Expr}
   | some true, h => simp [pure, Except.pure] at h
   | some false, h => simp [pure, Except.pure] at h
 
-/-- **The lazy-delta step's pair** is reached by unfolding and
-`whnfCore`. -/
+/-- **The old string-literal rule's expansion** (`strOfListExpand`, task #662): it fires on a
+string literal against a `String.ofList` application, where `ofListOn` holds, and gives the
+literal's old constructor form. -/
+theorem strOfListExpand_some {env : Env} {x y z : Expr} (h : strOfListExpand env x y = some z) :
+    ∃ s t, x = .lit (.strVal s) ∧ y = .app (.const stringOfListName []) t ∧
+      ofListOn env = true ∧ z = strLitOfList s := by
+  unfold strOfListExpand at h
+  split at h
+  · rename_i s c t
+    split at h
+    · rename_i hc
+      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+      obtain ⟨rfl, ho⟩ := hc
+      exact ⟨s, t, rfl, rfl, ho, (Option.some.inj h).symm⟩
+    · exact nomatch h
+  · exact nomatch h
+
+/-- The old rule's expansion is closed. -/
+theorem strOfListExpand_WScoped {env : Env} {d : Nat} {x y z : Expr}
+    (h : strOfListExpand env x y = some z) : WScoped d z := by
+  obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some h
+  exact strLitOfList_WScoped d s
+
+/-- **The lazy-delta step's pair** is reached by unfolding, `whnfCore` and the old
+string-literal rule's expansion. -/
 theorem lazyDeltaStep_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
     (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y)
+    (hE : ∀ s, P (strLitOfList s))
     {a b a' b' : Expr}
     (h : lazyDeltaStep mode r env d a b = .ok (.cont a' b'))
     (ha : P a) (hb : P b) : P a' ∧ P b' := by
@@ -2819,7 +2843,14 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
   cases hda : unfoldableHead env a <;> cases hdb : unfoldableHead env b <;>
     rw [hda, hdb] at h <;> dsimp only at h
   · simp [pure, Except.pure] at h
-  · cases ht : tryUnfoldProjApp r d a with
+  · cases hx : strOfListExpand env a b with
+    | some a₂ =>
+      rw [hx] at h; dsimp only at h
+      obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some hx
+      exact hQ h (hE s) hb
+    | none =>
+    rw [hx] at h; dsimp only at h
+    cases ht : tryUnfoldProjApp r d a with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -2835,7 +2866,14 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
         cases hw : r.whnfCore true d b₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok b₃ => rw [hw] at h; exact hQ h ha (hC hw (hu hu' hb))
-  · cases ht : tryUnfoldProjApp r d b with
+  · cases hx : strOfListExpand env b a with
+    | some b₂ =>
+      rw [hx] at h; dsimp only at h
+      obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some hx
+      exact hQ h ha (hE s)
+    | none =>
+    rw [hx] at h; dsimp only at h
+    cases ht : tryUnfoldProjApp r d b with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -2901,7 +2939,8 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
 `whnfCore`. -/
 theorem lazyDeltaReduction_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
-    (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y) :
+    (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y)
+    (hE : ∀ s, P (strLitOfList s)) :
     ∀ (n : Nat) {a b a₁ b₁ : Expr},
       lazyDeltaReduction mode eager r env d n a b = .ok (.unknown a₁ b₁) →
       P a → P b → P a₁ ∧ P b₁
@@ -2954,8 +2993,8 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     dsimp only at h
     cases st with
     | cont a' b' =>
-      obtain ⟨ha', hb'⟩ := lazyDeltaStep_pres P hu hC hs ha hb
-      exact lazyDeltaReduction_pres P hu hC n h ha' hb'
+      obtain ⟨ha', hb'⟩ := lazyDeltaStep_pres P hu hC hE hs ha hb
+      exact lazyDeltaReduction_pres P hu hC hE n h ha' hb'
     | eq => simp [pure, Except.pure] at h
     | diff => simp [pure, Except.pure] at h
     | unknown =>

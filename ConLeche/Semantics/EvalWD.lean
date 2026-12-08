@@ -253,7 +253,6 @@ theorem WD_strLitOfList (s : String) :
       simp only [CharListOk, List.map_cons, List.map_nil, Level.eval]
   simp only [ConLeche.strLitOfList, WD_app, WD_const, true_and, (hl _).1, eval_const,
     eval_app, (hl _).2, StrOfListOk, List.map_nil]
-  exact ⟨Iff.rfl, rfl⟩
 
 theorem WD_byteLitToConstructor (b : ByteArray) :
     WellDenoted M φ σ ρ (ConLeche.byteLitToConstructor b) ↔

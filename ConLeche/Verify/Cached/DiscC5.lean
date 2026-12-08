@@ -111,6 +111,11 @@ grind_pattern [conleche_grind] wscoped_natPred? => Expr.WScoped d e, e.natPred?
 @[conleche_grind =] theorem unfoldableHeadC_eq (env : Env) (e : Expr) :
     unfoldableHeadC (mkFEnv env) e = unfoldableHead env e := unfoldableHeadC_spec
 
+/-- The old string-literal rule's expansion (task #662) through the index. -/
+@[conleche_grind =] theorem strOfListExpandF_mkFEnv (env : Env) (a b : Expr) :
+    strOfListExpandF (mkFEnv env) a b = strOfListExpand env a b := by
+  rw [strOfListExpandF_eq]
+
 @[conleche_grind =] theorem headHintC_eq (env : Env) (e : Expr) :
     headHintC (mkFEnv env) e = headHint env e := headHintC_spec
 
@@ -403,7 +408,8 @@ theorem lazyDeltaStepC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d 
     ⦃fun v s' => CSOK mode eager env s' ∧ lazyDeltaStep mode (pureFns mode eager env) env d
         a b = .ok v ∧
       StepPairWS d v; ⊤⦄ := by
-  sym only [conleche_grind, lazyDeltaStep, unfoldDefinition_WScoped henv] =>
+  sym only [conleche_grind, lazyDeltaStep, unfoldDefinition_WScoped henv,
+      strOfListExpand_WScoped (d := d)] =>
     vcgen [lazyDeltaStepI.eq_def, tryUnfoldProjAppC_spec ih, deltaQuickC_spec ih, ih.whnfCore_spec,
       unfoldDefinitionC_spec (mode := mode) (eager := eager) (env := env), defeqSpineC_spec ih] <;>
           finish

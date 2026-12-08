@@ -71,6 +71,19 @@ theorem byteTable (h : Ext env env') (hn : byteTableOk env = true) : byteTableOk
   | none => rw [he] at hn; exact nomatch hn
   | some e => rw [he] at hn; rw [h.findProj he]; exact hn
 
+/-- The old string-literal rule's guard (task #662) holds on: what it reads is stored. -/
+theorem ofListOn (h : Ext env env') (hn : ConLeche.ofListOn env = true) :
+    ConLeche.ofListOn env' = true := by
+  have hk : ∀ {n : Name} {f : Option ConstantInfo → Bool}, f none = false →
+      f (env.find? n) = true → f (env'.find? n) = true := by
+    intro n f h0 hf
+    cases hc : env.find? n with
+    | none => rw [hc, h0] at hf; exact nomatch hf
+    | some ci => rw [hc] at hf; rw [h.find n ci hc]; exact hf
+  unfold ConLeche.ofListOn at hn ⊢
+  simp only [Bool.and_eq_true] at hn ⊢
+  exact ⟨⟨⟨h.strTable hn.1.1.1, hk rfl hn.1.1.2⟩, hk rfl hn.1.2⟩, hk rfl hn.2⟩
+
 theorem byteLit (h : Ext env env') (hn : byteLitStored env = true) :
     byteLitStored env' = true := by
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := byteLitStored_iff.mp hn
@@ -351,6 +364,7 @@ theorem Red.mono (hx : Ext env env') : ∀ {d : Nat} {e e' : Expr}, Red env d e 
   | _, _, _, .delta h => .delta (hx.unfold h)
   | _, _, _, .natLit h => .natLit (hx.natLit h)
   | _, _, _, .strProj h ht => .strProj (hx.strLit h) (hx.strTable ht)
+  | _, _, _, .strOfList h => .strOfList (hx.ofListOn h)
   | _, _, _, .byteProj h ht => .byteProj (hx.byteLit h) (hx.byteTable ht)
   | _, _, _, .natSucc h r l => .natSucc (hx.natLit h) (Red.mono hx r) l
   | _, _, _, .natOp m r₁ l₁ r₂ l₂ o => .natOp m (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂ o

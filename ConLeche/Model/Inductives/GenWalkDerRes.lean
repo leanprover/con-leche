@@ -65,7 +65,7 @@ theorem frameKey_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env
     (hst : ConLeche.StackOk (pureOps .verified) env₁ ctx prog)
     (hleaf : ∀ x ∈ ds, ∀ l ∈ x.fvarLeaves, ConLeche.StackLeaf (pureOps .verified) env₁ ctx prog l) :
     (∀ x ∈ ds, Res env₁ x) ∧ ∀ q ∈ grp, Res env₁ q.2 := by
-  have hx : EnvExt env₁ env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS⟩
+  have hx : EnvExt env₁ env₁ := .refl hS
   have hne : grp ≠ [] := by cases hfr with | frame hne => exact hne
   have hinst := posD_frame_inst hfr
   obtain ⟨⟨nI, hnI⟩, hkty⟩ := hinst _ (ConLeche.headD_mem_of_ne_nil hne)
@@ -178,7 +178,7 @@ theorem nodeFrameField_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n
       (.tele ((ConLeche.grpNews t.key.lvls t.key.ds (ctx.hiAt t.anc.length) t.grp).reverse ++
         t.anc) (ctx.hiAt t.anc.length + t.grp.length) x.2 0 crest ks nds cur) ts') :
     Res env₁ crest ∧ Res env₁ cur ∧ ∀ nd ∈ nds, Res env₁ nd ∧ RNF env₁ nd := by
-  have hx₁ : EnvExt env₁ env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS⟩
+  have hx₁ : EnvExt env₁ env₁ := .refl hS
   have hwr : ∀ d e w, (pureOps .verified).whnf env₁ d e = .ok w → Res env₁ e → Res env₁ w :=
     fun d e w hw he => ((ConLeche.Verify.knot_ext .verified hx₁ false).whnf d he).2 w hw
   obtain ⟨hds, hgrp⟩ := frameKey_res hS hfind hbase hok.1 hleaf.1 hleaf.2
