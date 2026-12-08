@@ -128874,3 +128874,33 @@ Master-like linear cost on the old-style proofs; the Init exports carry the cert
 both rule orientations, every UTF-8 range, empty, 600 characters, a disequality, a literal
 `match`; planned home `tests/e2e/src-oflist/`, plus a crafted mismatch fixture); OVERVIEW (§3
 reduction, §14 departure line: the expansion before unfolding `String.ofList`); gates and battery.
+
+**Helper K: the open point resolved by per-name certification (maintainer ruling, 2026-12-08).**
+Each name is certified at its own definition, over its own cone, in the environment before it
+with the name replaced by its value (the #661 pattern); both names are reserved to definitions
+(`ofListGateNames` joins `natOpName` and `reservedRecName`: any other kind at either is invalid,
+exit 1).  `String.ofList`'s six certificates are stated for a general `c : Char`, its code point
+`charCode c` = `c.val.toBitVec.toFin.val` (four projections, guarded by `charTowerOk`: `Char` →
+`UInt32` → `BitVec` → `Fin` → `Nat`, like `byteTowerOk`); `Char.ofNat`'s two say `charCode
+(Char.ofNat n) = n` on `n ≤ 55295` and on `57344 ≤ n ≤ 1114111` (`Nat.ble` hypotheses).  The gate
+(`checkOfListGate`, three tiers) runs at every definition at either name: what the certificates
+need (`ofListEnvOk`: `Char : Type`, the tower, the name at its type; for `String.ofList` also
+`strTableOk` and `strCertEnvGuard`, for `Char.ofNat` the `Nat` support, `Nat.ble`, `Eq`, `Bool`)
+missing is a decline; for `String.ofList`, `(v l).toByteArray ≡ List.utf8Encode l` at an open `l`
+(`ofListBytesEq`) is checked first, because the certificates' proofs use that equation inside
+and a nonstandard value would otherwise reject on an ill-typed proof instead of declining; then
+the variant loop (type pins, for `String.ofList` the `List.utf8Encode` pin, the certificates).
+`Char.ofNat`'s proofs are written over the `dite` of its value (`charOfNatCode`), so they never
+name `Char.ofNat` and a nonstandard value fails the final comparison (decline).  `ofListOn` keeps
+its type facts but no longer pins `String.ofList`'s value (`ofListValuePin` and
+`stringOfListProofName` deleted).  Pin entry `Char.ofNat`: proofs and type pins
+(`Decidable.casesOn`), no pin slot (`pinlessOps`); the generator's `coneRoots` is gone.
+`DeclDefnRun` carries `StringOfListRun`/`CharOfNatRun`; `pinFootprint` gains `ofListFootprint`
+(proved stored by `ofListEnvOk_footprint`).  `EnvExt.defs` stays: `ofListOn` still reads
+definitions no term in hand mentions.  Checked: both `Init`s accept (v4.36.0 264.35 G,
+lean4#16917 288.77 G), the old-style fixtures keep their linear cost (`ofl_rfl` 0.55 G, which
+stores `String.ofList` before `Char.ofNat`), crafted nonstandard values of either name decline;
+`tests/pindump.sh` and `tests/plain-reach.sh` pass.  `Model/*` not reworked:
+`Model/RecRulesCons.lean` (`stringOfListOk_stored`, an index `hO.1.2` → `hO.2`) and
+`Model/OfListCert.lean` fail, blocking 72 Model modules and `Verify/Cached/MainC`, the
+`Verify.Cached` umbrella and `MainTheorem`.
