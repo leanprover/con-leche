@@ -128528,3 +128528,46 @@ The olean-matrix pins need no change: rc and nightly are now expected to accept 
 OVERVIEW: the reader paragraph (constants from `constants`, trees not read), the layout rule,
 the `--olean-version` entry, and the §14 departure for the trees.  No departure line for the
 flag layout: official never reads a foreign layout.
+
+## TASK #657 — string literals as UTF-8 byte arrays (lean4#16917) — HANDOVER, lane in progress (2026-12-08, agent/657-utf8, base bytearraylits 6e73a84e0 + master 5936862c8)
+
+**State: WIP, not landed.**  Rulings: a string literal means `String.ofByteArray ⟦b"…"⟧ pt`;
+the expansion is official's `String.ofByteArray b"…" (.proj String 1 s)`, no special case (#658
+stops head-normalising proof majors); `tryStringLitExpansion` and `String.ofList`/`Char`/
+`Char.ofNat` as literal names go; six UTF-8 certificates checked at `String`'s install through
+the pin machinery.
+
+**Done (commits 51ec450fd, 5e2b6c2a4).**
+* The certificates (`ConLeche/PinGen/Certs.lean`, `utf8EmptyCert`, `utf8Cert1/2/3a/3b/4`):
+  `IsValidUTF8 ⟨⟨[]⟩⟩`, and `n` in one of the five code-point ranges (`Nat.ble` hypotheses) ⇒
+  `IsValidUTF8 ⟨⟨l⟩⟩ → IsValidUTF8 ⟨⟨bytes n ++ l⟩⟩` with `String.utf8EncodeChar`'s formulas.
+  One source for every pinner toolchain (`utf8EncCons` tries `rfl`, then the push-loop
+  lemma).  The proofs close over `String`'s dependency cone on all four pinners; every dump
+  carries a `String` entry (Nat entries byte-identical).
+* Pin slot: `List.utf8Encode`'s value (it differs between toolchains, so a foreign variant
+  fails by a boolean before a certificate is inferred; without it nightly-2026-11-16's blobs
+  THROW on v4.36's stream).  Note: Lake does not track the `include_str`'d dumps — delete
+  `NatOpPins`' olean after regenerating them.
+* Plain-tier gate `checkStrCertPin` (`Kernel/Checker.lean`), not yet called.  Scratch driver
+  (`_tmp/validate/`, temporary `lean_exe` in lakefile): fold to the `String` record, run the
+  gate with `pureOps .verified`: lean4#16917's Init passes (nightly-2026-11-16 variant), v4.36.0's
+  passes (nightly-2026-09-10 variant).
+* Meta lemma drafted (`_tmp/657/_tmp/certs/Chain.lean`, v4.36): `Chain` (the six rules) holds
+  of every Lean `String`'s bytes; `ofNat_toNat_lt`.
+
+**Remaining.**  (1) Call the gate at the `String` block (plain `checkDeclKind` indDecl,
+`checkDeclKindF`, cached `checkDeclKindC` — run it on `fe` BEFORE the block, which keeps the
+index unshared) with the twins' equalities and `BridgeC`/`DeclRun` runs, mirroring
+`checkByteOp`.  (2) `strLitToConstructor` → `String.ofByteArray (lit b) (.proj String 1 lit)`;
+`strLitSupported`: byte support + `String`/`String.ofByteArray`/`IsValidUTF8` shapes + the
+`String` table entry 1 (ctor `String.ofByteArray`, 0 params, 2 fields); `litGuardNames`,
+`litShapeOk`, `constsResolve`, `Needs`; drop `defeqStuck`'s `String.ofList` arm (both cores).
+(3) `IsModel.strLitVal := app (app (M String.ofByteArray []) (byteLitVal M s.toUTF8)) pt`.
+(4) Model: a law `StrValid` (String stored ⇒ `pt ∈ app (M IsValidUTF8 []) (byteLitVal M
+s.toUTF8)` for every `s`), established at the `String` block from the certificate runs
+(`certValue` pattern of `DivModCert`) plus `Chain`, transported at the `byte_ops` sites;
+`Infer.strLit_sound` from it; `Red.strLit` soundness from `TowerEntryLaw` (B) at
+`[⟦b⟧, pt]`: field 2 is `pt` whether or not the law's `≠ pt` premise holds.  (5) Fixtures
+(lean4#16917 `String.ne_of_toByteArray_size_ne`/`getAsNat!_ne` disequalities, `""`
+expansions, the invalid-payload `Bad.lean` shape rejected at input), Init verdicts and
+instructions:u, OVERVIEW §1/§14, whitepaper.
