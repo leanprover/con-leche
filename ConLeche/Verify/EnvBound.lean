@@ -105,6 +105,9 @@ theorem mkFEnv_strLit (env : Env) : (mkFEnv env).strLit = strLitStored env := by
   simp only [strLitStoredBy, byteLitStoredBy, natLitStoredBy, strLitStored, byteLitStored,
     natLitStored, mkFEnv_find?]
 
+theorem strTableOkF_eq (env : Env) : strTableOkF (mkFEnv env) = strTableOk env := by
+  simp only [strTableOkF, strTableOk, mkFEnv_findProj?] <;> rfl
+
 theorem mkFEnv_byteLit (env : Env) : byteLitStoredBy (mkFEnv env).find? = byteLitStored env := by
   simp only [byteLitStoredBy, natLitStoredBy, byteLitStored, natLitStored, mkFEnv_find?]
 

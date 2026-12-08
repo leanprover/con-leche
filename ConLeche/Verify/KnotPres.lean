@@ -141,7 +141,7 @@ theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKe
           (fun hl hx => by
             rcases litMajorToCtor_inv hl with rfl | ⟨s, -, hs, hred⟩ | ⟨b, -, hb, rfl⟩
             · exact ops.litCtor hx
-            · exact ihLoop hred (ops.strCtor s hs)
+            · exact ihLoop hred (ops.strCtor s hs.1)
             · exact ops.byteCtor b hb)
           (fun hs hx => hmaj happ hfn hfc hs hx)
           (ops.args happ _ (getD_mem (by omega)))
@@ -219,7 +219,7 @@ theorem inferBody_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : Cor
       | (simp only [Except.ok.injEq] at h; subst h)
       | simp [throw, throwThe, MonadExceptOf.throw] at h
     · exact iops.natType ‹_›
-    · exact iops.strType ‹_›
+    · exact iops.strType (Bool.and_eq_true _ _ |>.mp ‹_›).1
     · exact iops.byteType ‹_›
   | forallE _ _ =>
     obtain ⟨-, -, -, -, -, -, -, -, -, rfl⟩ := inferBody_forall_inv h

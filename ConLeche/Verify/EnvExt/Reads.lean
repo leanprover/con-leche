@@ -436,6 +436,14 @@ theorem strLit_of_res {s : String} (h : Res env₁ (.lit (.strVal s))) :
   unfold strLitStored
   rw [byteLit_of_res' hx hb, hx.find_of_isSome hS, hx.find_of_isSome hO]
 
+/-- A resolved `String` literal's table: `String` is stored, so its table is kept. -/
+theorem strTable_of_res {s : String} (h : Res env₁ (.lit (.strVal s))) :
+    strTableOk env₂ = strTableOk env₁ := by
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨-, hS, -⟩ := strLitStored_iff.mp h
+  unfold strTableOk Env.findProj?
+  rw [hx.table _ hS]
+
 /-- A resolved byte array literal's support. -/
 theorem byteLit_of_res {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b))) :
     byteLitStored env₂ = byteLitStored env₁ := by

@@ -788,7 +788,7 @@ sound, and unreachable for input inference accepted, which declines it). -/
 def litMajorToCtor (r : CoreFns) (env : Env) (depth : Nat) :
     Expr → CheckM Expr
   | .lit (.strVal s) =>
-    if strLitStored env then r.whnf depth (strLitToConstructor s)
+    if strLitStored env && strTableOk env then r.whnf depth (strLitToConstructor s)
     else pure (.lit (.strVal s))
   | .lit (.byteArrayVal b) =>
     if byteLitStored env then pure (byteLitToConstructor b)
@@ -803,7 +803,7 @@ declines it). -/
 def projLitToCtor (r : CoreFns) (env : Env) (depth : Nat) :
     Expr → CheckM Expr
   | .lit (.strVal s) =>
-    if strLitStored env then r.whnf depth (strLitToConstructor s)
+    if strLitStored env && strTableOk env then r.whnf depth (strLitToConstructor s)
     else pure (.lit (.strVal s))
   | .lit (.byteArrayVal b) =>
     if byteLitStored env then pure (byteLitToConstructor b)
@@ -1357,7 +1357,7 @@ def inferBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       -- a string literal types as `String` (the reference kernels'
       -- `Literal.typeName`); without the pinned support declarations
       -- this is a positively detected unsupported feature: decline
-      if strLitStored env then pure (.const stringName [])
+      if strLitStored env && strTableOk env then pure (.const stringName [])
       else throw (.notImplemented
         "string literals before the String support declarations")
     | .lit (.byteArrayVal _) => do
@@ -1464,7 +1464,7 @@ def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       if natLitStored env then pure (.const natName [])
       else throw (.invalid "Nat literal without the Nat basis declarations")
     | .lit (.strVal _) => do
-      if strLitStored env then pure (.const stringName [])
+      if strLitStored env && strTableOk env then pure (.const stringName [])
       else throw (.notImplemented
         "string literals before the String support declarations")
     | .lit (.byteArrayVal _) => do

@@ -388,13 +388,6 @@ def checkStrCertPinF (ops : CheckerOps m) (pins : List NatOpPinSet) (fe : FEnv) 
     throw (.notImplemented "unsupported String environment (the UTF-8 certificates' constants)")
   checkStrCertLoopF ops fe pins []
 
-/-- `strTableOk` through the index. -/
-def strTableOkF (fe : FEnv) : Bool :=
-  match fe.findProj? stringName 1 with
-  | some e => e.ctor == stringOfByteArrayName && e.numParams == 0 && e.numFields == 2 &&
-      e.levelParams.isEmpty
-  | none => false
-
 /-- `checkDivModPinAt` through the index. -/
 def checkDivModPinAtF (ops : CheckerOps m) (fe : FEnv) (c : Name)
     (value' : Expr) (ps : NatOpPinSet) : m Bool := do

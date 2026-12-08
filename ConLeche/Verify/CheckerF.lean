@@ -155,9 +155,6 @@ theorem strPinGuardF_eq (env : Env) (ps : NatOpPinSet) :
   simp only [strPinGuardF, strPinGuard, strCertGuardF_eq, constsResolveF_eq, mkFEnv_find?,
     typePinStoredF_eq]
 
-theorem strTableOkF_eq (env : Env) : strTableOkF (mkFEnv env) = strTableOk env := by
-  simp only [strTableOkF, strTableOk, mkFEnv_findProj?] <;> rfl
-
 /-! ## Monadic mirrors (non-extending: plain program equalities) -/
 
 section Monadic

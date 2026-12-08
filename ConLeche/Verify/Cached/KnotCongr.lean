@@ -57,6 +57,10 @@ theorem findProj?_congr (_hfe : fe₁.find? = fe₂.find?)
     fe₁.findProj? = fe₂.findProj? := by
   funext T i; unfold FEnv.findProj?; simp only [htb]
 
+theorem strTableOkF_congr (htb : fe₁.findTable? = fe₂.findTable?) :
+    strTableOkF fe₁ = strTableOkF fe₂ := by
+  unfold strTableOkF FEnv.findProj?; simp only [htb]
+
 /-- `FEnv.andRescueSlotsF` reads `fe` only through `find?` and `findTable?`. -/
 theorem andRescueSlotsF_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
@@ -372,16 +376,18 @@ theorem majorToCtorI_congr (hfe : fe₁.find? = fe₂.find?)
     familyNeverZeroI_congr hfe h, proofIrrelI_congr hfe h, h]
 
 /-- `litMajorToCtorI` reads `fe` only through `find?`. -/
-theorem litMajorToCtorI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
+theorem litMajorToCtorI_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     litMajorToCtorI mode fe₁ eager lv = litMajorToCtorI mode fe₂ eager lv := by
   funext depth e; rw [litMajorToCtorI.eq_def, litMajorToCtorI.eq_def]
-  simp only [FEnv.strLit_congr hfe, litToCtorIfNatI_congr hfe, h, hfe]
+  simp only [FEnv.strLit_congr hfe, strTableOkF_congr htb, litToCtorIfNatI_congr hfe, h, hfe]
 
 /-- `projLitToCtorI` reads `fe` only through `find?`. -/
-theorem projLitToCtorI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
+theorem projLitToCtorI_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     projLitToCtorI mode fe₁ eager lv = projLitToCtorI mode fe₂ eager lv := by
   funext depth e; rw [projLitToCtorI.eq_def, projLitToCtorI.eq_def]
-  simp only [FEnv.strLit_congr hfe, h, hfe]
+  simp only [FEnv.strLit_congr hfe, strTableOkF_congr htb, h, hfe]
 
 /-- `majorIsProofI` reads `fe` only through `find?` and `findTable?`. -/
 theorem majorIsProofI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -395,7 +401,7 @@ theorem prepareMajorI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     prepareMajorI mode fe₁ eager lv = prepareMajorI mode fe₂ eager lv := by
   funext depth recName isK rules major; rw [prepareMajorI.eq_def, prepareMajorI.eq_def]
-  simp only [majorToCtorI_congr hfe htb h, litMajorToCtorI_congr hfe h,
+  simp only [majorToCtorI_congr hfe htb h, litMajorToCtorI_congr hfe htb h,
     majorIsProofI_congr hfe htb h, h]
 
 /-- `iotaRecI` reads `fe` only through `find?` and `findTable?`. -/
@@ -452,7 +458,7 @@ theorem reduceProjCoreI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     reduceProjCoreI mode fe₁ eager lv = reduceProjCoreI mode fe₂ eager lv := by
   funext depth sn i c; rw [reduceProjCoreI.eq_def, reduceProjCoreI.eq_def]
-  simp only [projLitToCtorI_congr hfe h, findProj?_congr hfe htb, projCertAtF_congr hfe]
+  simp only [projLitToCtorI_congr hfe htb h, findProj?_congr hfe htb, projCertAtF_congr hfe]
 
 /-- The peel loop only threads `fe`: it reads none of it. -/
 theorem betaPeelI_congr (_hfe : fe₁.find? = fe₂.find?) (depth : Nat) :
@@ -612,7 +618,7 @@ theorem inferBodyI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     inferBodyI mode fe₁ eager lv = inferBodyI mode fe₂ eager lv := by
   funext io depth e; rw [inferBodyI.eq_def, inferBodyI.eq_def]
-  simp only [hfe, FEnv.natLit_congr hfe, FEnv.strLit_congr hfe,
+  simp only [hfe, FEnv.natLit_congr hfe, FEnv.strLit_congr hfe, strTableOkF_congr htb,
     constTyAtM_congr hfe, inferSpineI_congr hfe h, findProj?_congr hfe htb, htb,
     checkProjGuardI_congr hfe h, inferPisI_congr hfe h, inferLamsI_congr hfe h,
     ensureSortI_congr hfe h, h]

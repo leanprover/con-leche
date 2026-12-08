@@ -441,6 +441,13 @@ def andRescueSlotsF (fe : FEnv) (ctor : Name) (nP : Nat) : Bool :=
 
 end FEnv
 
+/-- `strTableOk` through the index. -/
+def strTableOkF (fe : FEnv) : Bool :=
+  match fe.findProj? stringName 1 with
+  | some e => e.ctor == stringOfByteArrayName && e.numParams == 0 && e.numFields == 2 &&
+      e.levelParams.isEmpty
+  | none => false
+
 /-! ### Indexed guard twins (same result as the `Env` versions) -/
 
 /-- `natLitSupported` through the index. -/

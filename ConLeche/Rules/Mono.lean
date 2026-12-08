@@ -59,6 +59,12 @@ theorem natLit (h : Ext env env') (hn : natLitStored env = true) : natLitStored 
 theorem strLit (h : Ext env env') (hn : strLitStored env = true) : strLitStored env' = true :=
   strLitStored_of_find (fun _ hf => h.isSome hf) hn
 
+theorem strTable (h : Ext env env') (hn : strTableOk env = true) : strTableOk env' = true := by
+  unfold strTableOk at hn ⊢
+  cases he : env.findProj? stringName 1 with
+  | none => rw [he] at hn; exact nomatch hn
+  | some e => rw [he] at hn; rw [h.findProj he]; exact hn
+
 theorem byteLit (h : Ext env env') (hn : byteLitStored env = true) :
     byteLitStored env' = true := by
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := byteLitStored_iff.mp hn
@@ -338,7 +344,7 @@ theorem Red.mono (hx : Ext env env') : ∀ {d : Nat} {e e' : Expr}, Red env d e 
   | _, _, _, .zeta => .zeta
   | _, _, _, .delta h => .delta (hx.unfold h)
   | _, _, _, .natLit h => .natLit (hx.natLit h)
-  | _, _, _, .strLit h => .strLit (hx.strLit h)
+  | _, _, _, .strLit h ht => .strLit (hx.strLit h) (hx.strTable ht)
   | _, _, _, .byteLit h => .byteLit (hx.byteLit h)
   | _, _, _, .natSucc h r l => .natSucc (hx.natLit h) (Red.mono hx r) l
   | _, _, _, .natOp m r₁ l₁ r₂ l₂ o => .natOp m (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂ o
@@ -430,7 +436,7 @@ theorem Infer.mono (hx : Ext env env') :
   | _, _, _, _, .fvar h => .fvar h
   | _, _, _, _, .const h₁ h₂ => .const (hx.find _ _ h₁) h₂
   | _, _, _, _, .natLit h => .natLit (hx.natLit h)
-  | _, _, _, _, .strLit h => .strLit (hx.strLit h)
+  | _, _, _, _, .strLit h ht => .strLit (hx.strLit h) (hx.strTable ht)
   | _, _, _, _, .byteLit h => .byteLit (hx.byteLit h)
   | _, _, _, _, .forallE i₁ r₁ i₂ r₂ =>
     .forallE (Infer.mono hx i₁) (Red.mono hx r₁) (Infer.mono hx i₂) (Red.mono hx r₂)

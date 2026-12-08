@@ -977,7 +977,7 @@ def litMajorToCtorI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
     CheckCM Expr := do
   match e with
   | .lit (.strVal s) =>
-    if fe.strLit then do
+    if fe.strLit && strTableOkF fe then do
       let x ← pure (strLitToConstructor s)
       whnfI eager lv depth x
     else pure e
@@ -992,7 +992,7 @@ def projLitToCtorI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
     CheckCM Expr := do
   match e with
   | .lit (.strVal s) =>
-    if fe.strLit then do
+    if fe.strLit && strTableOkF fe then do
       let x ← pure (strLitToConstructor s)
       whnfI eager lv depth x
     else pure e
@@ -1655,7 +1655,7 @@ def inferBodyI (eager : Bool) (lv : Nat) (io : Bool) : Nat → Expr → CheckCM 
         pure (Expr.const ni [])
       else throw (.invalid "Nat literal without the Nat basis declarations")
     | .lit (.strVal _) => do
-      if fe.strLit then do
+      if fe.strLit && strTableOkF fe then do
         let si ← pure stringName
         pure (Expr.const si [])
       else throw (.notImplemented

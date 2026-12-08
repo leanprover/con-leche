@@ -321,7 +321,7 @@ theorem litMajorToCtor_rel {e : Expr} (he : Res env₁ e) :
   by_cases hs : ∃ s, e = .lit (.strVal s)
   · obtain ⟨s, rfl⟩ := hs
     simp only [litMajorToCtor]
-    rw [strLit_of_res hx he]
+    rw [strLit_of_res hx he, strTable_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
   by_cases hb : ∃ b, e = .lit (.byteArrayVal b)
   · obtain ⟨b, rfl⟩ := hb
@@ -345,7 +345,7 @@ theorem projLitToCtor_rel {e : Expr} (he : Res env₁ e) :
   by_cases hs : ∃ s, e = .lit (.strVal s)
   · obtain ⟨s, rfl⟩ := hs
     simp only [projLitToCtor]
-    rw [strLit_of_res hx he]
+    rw [strLit_of_res hx he, strTable_of_res hx he]
     exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
   by_cases hb : ∃ b, e = .lit (.byteArrayVal b)
   · obtain ⟨b, rfl⟩ := hb
@@ -819,7 +819,7 @@ theorem inferBody_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1)) fun _ => Rel.err _
   | .lit (.strVal v), he =>
     simp only [inferBody]
-    rw [strLit_of_res hx he]
+    rw [strLit_of_res hx he, strTable_of_res hx he]
     simp only [Res, Expr.constsResolve] at he
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr (strLitStored_iff.mp he).2.1)) fun _ => Rel.err _
   | .lit (.byteArrayVal v), he =>
@@ -900,7 +900,7 @@ theorem inferBodyIO_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1)) fun _ => Rel.err _
   | .lit (.strVal v), he =>
     simp only [inferBodyIO]
-    rw [strLit_of_res hx he]
+    rw [strLit_of_res hx he, strTable_of_res hx he]
     simp only [Res, Expr.constsResolve] at he
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr (strLitStored_iff.mp he).2.1)) fun _ => Rel.err _
   | .lit (.byteArrayVal v), he =>
