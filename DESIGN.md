@@ -128717,3 +128717,77 @@ expected structures (declined otherwise).
 **Landed** on bytearraylits as 307861e8c (merge, `--no-ff`) after the full battery
 (`tests/arena.sh` exit 0: e2e 712/712, arena tutorial 90/92 as pinned, olean gate 690/690, every
 gate).  Not pushed.
+
+## TASK #661 — each byte operation certified over its own dependencies: `UInt8.ofNat` at its install, `getAsNat!`'s head byte through `x.toBitVec.toFin.val` (2026-12-08, agent/661-uint8-certs, base bytearraylits 5d394806d)
+
+**Problem.**  `ByteArray.getAsNat!`'s install checked 256 head-byte equations
+`getAsNat! ⟨⟨UInt8.ofNat k :: l⟩⟩ 0 ≡ k`, which name `UInt8.ofNat`, no dependency of
+`getAsNat!`.  A cone export of a theorem about `getAsNat!` without a byte literal has no
+`UInt8.ofNat` and was declined; so was a stream storing `UInt8.ofNat` after `getAsNat!`
+(fixture `byte_get_before_ofnat`, OVERVIEW §14).
+
+**Plan (maintainer-approved) and the one deviation.**  Certify each function at its own install.
+* `UInt8.ofNat` joins `byteOpNames` (so it is reserved to definitions, as the `Nat` operations
+  are: any other kind at the name is invalid, exit 1) with the equation
+  `byteNat (UInt8.ofNat i) ≡ Nat.mod i 256`, `byteNat x := .proj Fin 0 (.proj BitVec 0
+  (.proj UInt8 0 x))` (`x.toBitVec.toFin.val`), `i` the frame's `Nat` variable (`fvar 2`).
+  Pinned type `Nat → UInt8` (`byteOpTy`).  Guard: the `Nat` literal's support, `UInt8 : Type`,
+  `BitVec`, `Fin` and `Nat.mod` stored (no `List`, no `ByteArray`: not in its cone).
+* **Deviation**: `getAsNat!`'s head equation is `getAsNat! ⟨⟨x :: l⟩⟩ 0 ≡ byteNat x` with the
+  frame's `x : UInt8`, not the planned constructor form `⟨⟨UInt8.ofBitVec (BitVec.ofFin ⟨x, h⟩)
+  :: l⟩⟩` with a dependent `h`.  Both hold by `rfl` in the db1a6fc048 toolchain.  The projection
+  form keeps the three-variable frame (no dependent fourth variable), needs no structure η in the
+  model, and pins no constructor type: the model only needs that a `UInt8` value's three
+  projections are graded, which the tower entries' typing law (A) gives.  So the new pins are
+  the projection tables, not the types of `UInt8.ofBitVec`, `BitVec.ofFin`, `Fin.mk`.
+* `byteTowerOk` (read in the PRE-insertion environment, by `getAsNat!` and `UInt8.ofNat`,
+  `byteOpTowerOk`): field 0 of `UInt8` (level-free, 0 parameters) has a type `BitVec _`, field 0
+  of `BitVec` (1 parameter) a type `Fin _`, field 0 of `Fin` (1 parameter) the type `Nat`; each
+  of the three stored as an inductive whose result sort is not always zero (`structTypeValued`,
+  the first disjunct of `TowerGuardAt`).  Read before the push, so the cached twin
+  (`byteOpTowerOkF fe`) needs only the `Twin` table congruence in `ViewCongr`.
+* `Expr.substConst0` recurses through `.proj` (the `UInt8.ofNat` self-reference sits under three
+  projections); `byteFragOk` admits projections of stored structures and checks the frame
+  variables' annotations resolve (so `UInt8.ofNat`'s equation needs no `List`).
+* `ByteOps` (`Model/Env/Laws.lean`): the byte-list hypothesis is `c ≠ UInt8.ofNat → l ∈ List
+  UInt8` (`ByteListHyp`), since `UInt8.ofNat`'s reads hold no `List` and the transports move the
+  hypothesis along stored names only.
+
+**Model.**  `byteNat_chain` (`Model/ByteEqs.lean`): from `TowerOk` and `byteTowerOk`, a member
+of `⟦UInt8⟧` has `FieldOk` at the three steps and `field 1 (field 1 (field 1 u)) ∈ ⟦Nat⟧`
+(`byteField_step` per entry, the parameters' `SpineOk` and non-point from the previous body's
+`WellDenotedTy`).  `byteOpsS_install` takes `m.laws.tower_ok`, `natModHeadS` (the `Nat.mod`
+value in `Nat → Nat → Nat` by its pin) and the run's `byteOpTowerOk` (a fourth component of the
+`DeclDefnRun` byte clause, from `byteOpRun_of`); the `UInt8.ofNat` arm grades both sides directly
+at the valuation (its leaves are only `fvar 2`).  The closed form: `byteNatS_ofNat` (the
+certificate at `i := b`, then `natOpS_mod`) gives `byteNat ⟦UInt8.ofNat b⟧ = b % 256`, and
+`byteOpS_get`'s head case is `byteNat ⟦UInt8.ofNat b⟧` by `getAsNat!`'s equation, so `b` for a
+byte.  `IsModel` unchanged.  The 256-equation code, `val_byte`, `byteGuardNames` and the
+two-case pinned-type inversions are gone (`byteOpStoredOk_inv`/`byteOpPinnedOk_inv` state
+`type = byteOpTy c`).
+
+**Pinned names.**  Before: `getAsNat!`'s guard read the byte array literal's support including
+`UInt8.ofNat` (`Nat` trio, `ByteArray`, `ByteArray.mk`, `Array`, `Array.mk`, `UInt8`,
+`UInt8.ofNat`, `List` trio).  After: `ByteArray.size` and `ByteArray.getAsNat!` read the support
+without `UInt8.ofNat`, `getAsNat!` also `BitVec`, `Fin` (stored) and `byteTowerOk`'s three
+table entries; `UInt8.ofNat` reads the `Nat` trio, `UInt8`, `BitVec`, `Fin`, `Nat.mod` and the
+tables.  `byteOpNames` gains `UInt8.ofNat`.  `litGuardNames`, `litShapeOk` and
+`declinedAtDefinition` unchanged.  v4.36.0's `Prelude` has the same `Fin`, `BitVec`, `UInt8`,
+`BitVec.ofNat`, `Fin.Internal.ofNat` and `UInt8.ofNat` (text compared), and its `Init` is
+accepted with the `UInt8.ofNat` certificate checked.
+
+**Fixtures.**  `get_cone.ndjson` (`tests/e2e/src-bytelits/get_cone.lean`, exported by the
+db1a6fc048 toolchain, meta line naming that commit): the cone of two `getAsNat!` theorems, no
+`UInt8.ofNat`, no `Nat.mod`; bytearraylits declined (2), now accepted (0).
+`uint8_ofnat_nonstandard.ndjson` (`scripts/mk_byte_op_fixtures.py`): `UInt8.ofNat`'s argument
+replaced by `Nat.zero` in its value; declined at its own install (2; bytearraylits declined at
+`getAsNat!`).  `byte_get_before_ofnat` flipped 2 → 0 (official's verdict); its OVERVIEW §14 line
+replaced by one saying the certified names must be definitions.
+
+**Numbers** (instructions:u, one run each, verified mode, no ulimit; exports made for this lane
+with each toolchain's `leanexport Init`).  db1a6fc048's `Init` (67610 declarations):
+bytearraylits 288.67 G, lane 288.54 G (−0.04 %).  v4.36.0's `Init` (58547): 264.17 G /
+264.19 G (+0.01 %).  All accept.
+
+**No disagreement with the PR's kernel**: both equations hold by `rfl` there and in con-leche's
+own defeq on both `Init`s.
