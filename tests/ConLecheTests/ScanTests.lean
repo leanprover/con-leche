@@ -1,14 +1,15 @@
 module
 
 public import ConLeche.Frontend.Prelude
-public import ConLeche.Verify.Scan.Line
-public import ConLeche.Json.ParseCorrect
+public import ConLeche.Verify.Scan.Proof.Line
+public import ConLeche.Verify.Scan.Proof.JsonParseCorrect
+public import ConLeche.Verify.Scan.Main
 public import ConLeche.Frontend.ExportC
 /- The `#guard`s below are EVALUATED, so the constants they name have to be
 reachable from meta code too; a plain import is not.  A module needed at
 both levels is imported twice. -/
 meta import ConLeche.Frontend.Prelude
-meta import ConLeche.Verify.Scan.Line
+meta import ConLeche.Verify.Scan.Proof.Line
 meta import ConLeche.Frontend.ExportC
 
 public section
@@ -89,6 +90,32 @@ def isApp (f a i : Nat) : LineRec → Bool
 #guard (scan1 "{\"ie\":9,\"natVal\":\"40000\"}").any fun
   | .expr 9 (.natVal n) => n == 40000
   | _ => false
+-- `natVal` literals of every length around the 18-digit machine-word
+-- limit and well beyond it (`readNatDC`), plain and with an escape
+def natValOf (digits : String) : Option Nat :=
+  match scan1 ("{\"ie\":0,\"natVal\":\"" ++ digits ++ "\"}") with
+  | some (.expr 0 (.natVal n)) => some n
+  | _ => none
+/-- The digits `123456789012…` up to length `k`. -/
+def digitPattern (k : Nat) : String :=
+  String.ofList ((List.range k).map fun j => Char.ofNat (48 + (j + 1) % 10))
+#guard [1, 2, 17, 18, 19, 20, 35, 36, 37, 38, 73, 100, 1000, 10000].all fun k =>
+  natValOf (digitPattern k) == some (digitPattern k).toNat! &&
+  natValOf ("1" ++ "".pushn '0' (k - 1)) == some (10 ^ (k - 1)) &&
+  natValOf ("".pushn '9' k) == some (10 ^ k - 1) &&
+  natValOf ("\\u0031" ++ "".pushn '0' (k - 1)) == some (10 ^ (k - 1))
+-- a `byteArrayVal` is a quoted string of lowercase hexadecimal digit
+-- pairs (lean4#16917); an odd count, an uppercase digit or a non-digit
+-- is malformed
+#guard (scan1 "{\"ie\":9,\"byteArrayVal\":\"00ff7a\"}").any fun
+  | .expr 9 (.byteArrayVal b) => b.data == #[0, 255, 122]
+  | _ => false
+#guard (scan1 "{\"byteArrayVal\":\"\",\"ie\":9}").any fun
+  | .expr 9 (.byteArrayVal b) => b.size == 0
+  | _ => false
+#guard scanErr "{\"ie\":9,\"byteArrayVal\":\"0f0\"}" == some .badByteArrayVal
+#guard scanErr "{\"ie\":9,\"byteArrayVal\":\"0F\"}" == some .badByteArrayVal
+#guard scanErr "{\"ie\":9,\"byteArrayVal\":\"0g\"}" == some .badByteArrayVal
 #guard (scan1 "{\"ie\":9,\"strVal\":\"a\\\"b\\\\c\"}").any fun
   | .expr 9 (.strVal s) => s == "a\"b\\c"
   | _ => false

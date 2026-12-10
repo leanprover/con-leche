@@ -185,8 +185,8 @@ theorem readPartOr_within (fs : FS) {ov : Option String} (p : System.FilePath) {
   simp only [readPartOr]
   exact ModelIO.Within.tryCatch (readPart_within fs p) fun e => ModelIO.Within.map _ (ha e)
 
-theorem readImportsAt_within (fs : FS) (loc : Located) (m : Name) :
-    ModelIO.Within fs fs (readImportsAt loc m) (readImportsAt loc m) := by
+theorem readImportsAt_within (fs : FS) (ov : Option String) (loc : Located) (m : Name) :
+    ModelIO.Within fs fs (readImportsAt ov loc m) (readImportsAt ov loc m) := by
   simp only [readImportsAt]
   refine ModelIO.Within.bind (ModelIO.Within.tryCatch
     (ModelIO.Within.map _ (ModelIO.Within.of_det (foldChunks_isDet _ _ _ _ _ fs)))
@@ -196,7 +196,7 @@ theorem readImportsAt_within (fs : FS) (loc : Located) (m : Name) :
 theorem moduleImports_within (fs : FS) (sp : Roots) (m : Name) :
     ModelIO.Within fs fs (moduleImports sp m) (moduleImports sp m) := by
   simp only [moduleImports]
-  within_tac [findModule_within fs sp m, readImportsAt_within fs _ m]
+  within_tac [findModule_within fs sp m, readImportsAt_within fs _ _ m]
 
 theorem readFilesAt_within (fs : FS) (ov : Option String) (loc : Located) (m : Name) (level : OLeanLevel) :
     ModelIO.Within fs fs (readFilesAt ov loc m level) (readFilesAt ov loc m level) := by

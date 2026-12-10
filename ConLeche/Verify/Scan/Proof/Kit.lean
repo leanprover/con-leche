@@ -9,7 +9,7 @@ public import ConLeche.Frontend.Scan.Scanner
 
 The scanner (`ConLeche/Frontend/Scan/Scanner.lean`) reads a
 `ByteArray` at `USize` positions; the JSON parser
-(`ConLeche/Json/Parse.lean`) reads a byte list and returns the unread
+(`ConLeche/Verify/Scan/Proof/JsonParse.lean`) reads a byte list and returns the unread
 rest.  This module is the dictionary between the two.
 
 `bytes b` is the list the scanner can reach (the array cut at

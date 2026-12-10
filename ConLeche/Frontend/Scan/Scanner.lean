@@ -17,9 +17,9 @@ begins; `ConLeche/Frontend/ExportC.lean` applies the record.
 whose value the format schema decodes into a record: the scanner does
 both at once, in one pass, schema-directed.  That this is exactly
 "standard JSON, then the schema" is a theorem about this code
-(`scanLineFwd_ok_iff`, `ConLeche/Verify/Scan/Line.lean`, against the
+(`scanLineFwd_ok_iff`, `ConLeche/Verify/Scan/Main.lean`, against the
 grammar `ConLeche/Json/Text.lean` and the schema
-`ConLeche/Verify/Scan/Schema.lean`); nothing here depends on it.  The
+`ConLeche/Verify/Scan/Spec/Schema.lean`); nothing here depends on it.  The
 error tags and positions are the scanner's own diagnostics: the
 theorem says WHEN a line fails, not how it reports it.
 
@@ -46,10 +46,10 @@ the wrap-around a machine word could otherwise hide.
 extent, once for its value — because that keeps `Nat` reading
 allocation-free (a `(value, position)` pair would be a heap object per
 number, and there are three per line); a run of at most 18 digits
-accumulates in a machine word and anything longer in `Nat`, which
-overflows into GMP by itself, so a `natVal` literal needs no special
-case.  A key is classified by its first byte and its LENGTH — which
-leaves at most four candidates — and then one compare of the rest;
+accumulates in a machine word, and a longer one (a `natVal` literal)
+is read in halves joined by `Nat` arithmetic (`readNatDC`).  A key is
+classified by its first byte and its LENGTH — which leaves at most
+four candidates — and then one compare of the rest;
 the length comes from the scan to the closing quote that has to
 happen anyway.  That compare is UNROLLED against byte literals (task
 #264), so no string constant is materialised and nothing is called.
@@ -111,17 +111,6 @@ termination_by b.size - i.toNat
 decreasing_by
   have := usizeInBounds b i h; have := usizeStep b i h; omega
 
-/-- The value of the decimal digit run at `i`.  `Nat` accumulation, so
-a literal too large for a machine word overflows into GMP by itself. -/
-def readNat (b : @& ByteArray) (i : USize) (acc : Nat) : Nat :=
-  if h : i < b.usize then
-    let c := b.uget i (usizeInBounds b i h)
-    if isDigit c then readNat b (i + 1) (acc * 10 + (c.toNat - 48)) else acc
-  else acc
-termination_by b.size - i.toNat
-decreasing_by
-  have := usizeInBounds b i h; have := usizeStep b i h; omega
-
 /-- The position of the closing quote of the string whose *contents*
 start at `j`; `0` when it is unterminated or holds a raw control byte,
 before or after a backslash (task #290: a newline ends the line, inside
@@ -144,6 +133,119 @@ decreasing_by
   · have := usizeInBounds b j h; have := usizeStep b j h
     have := usizeStep b (j + 1) h2; omega
   · have := usizeInBounds b j h; have := usizeStep b j h; omega
+
+/-! ## The key alphabet -/
+
+/-- Every key of the dialect, as a no-argument enumeration: Lean
+compiles such a type to a scalar, so classifying a key allocates
+nothing.  A key outside this alphabet is an error — the recogniser
+knows the whole format, and a key it does not know is a stream it does
+not know. -/
+inductive Key where
+  /-- not a key of the dialect -/
+  | kUnknown
+  | kAll
+  | kApp
+  | kArg
+  | kAxiom
+  | kBinderInfo
+  | kBody
+  | kBvar
+  | kByteArrayVal
+  | kCidx
+  | kConst
+  | kCtor
+  | kCtors
+  | kDef
+  | kFn
+  | kForallE
+  | kHasEta
+  | kHasLargeElim
+  | kHasProjections
+  | kHints
+  | kI
+  | kIdx
+  | kIe
+  | kIl
+  | kImax
+  | kIn
+  | kInduct
+  | kInductive
+  | kIsImpredicative
+  | kIsK
+  | kIsRec
+  | kIsReflexive
+  | kIsUnsafe
+  | kK
+  | kKind
+  | kLam
+  | kLetE
+  | kLevelParams
+  | kMax
+  | kMeta
+  | kName
+  | kNatVal
+  | kNfields
+  | kNondep
+  | kNum
+  | kNumFields
+  | kNumIndices
+  | kNumMinors
+  | kNumMotives
+  | kNumNested
+  | kNumParams
+  | kOpaque
+  | kParam
+  | kPre
+  | kProj
+  | kQuot
+  | kRecs
+  | kRegular
+  | kRhs
+  | kRules
+  | kSafety
+  | kSort
+  | kStr
+  | kStrVal
+  | kStruct
+  | kSucc
+  | kThm
+  | kType
+  | kTypeName
+  | kTypes
+  | kUs
+  | kValue
+  deriving DecidableEq
+
+/-- The dialect's keys, by spelling. -/
+def keyTable : List (String × Key) :=
+  [("all", .kAll), ("app", .kApp), ("arg", .kArg), ("axiom", .kAxiom),
+   ("binderInfo", .kBinderInfo), ("body", .kBody), ("bvar", .kBvar), ("byteArrayVal", .kByteArrayVal),
+   ("cidx", .kCidx), ("const", .kConst), ("ctor", .kCtor), ("ctors", .kCtors),
+   ("def", .kDef), ("fn", .kFn), ("forallE", .kForallE), ("hasEta", .kHasEta),
+   ("hasLargeElim", .kHasLargeElim), ("hasProjections", .kHasProjections), ("hints", .kHints),
+   ("i", .kI), ("idx", .kIdx), ("ie", .kIe), ("il", .kIl), ("imax", .kImax),
+   ("in", .kIn), ("induct", .kInduct), ("inductive", .kInductive),
+   ("isImpredicative", .kIsImpredicative), ("isK", .kIsK), ("isRec", .kIsRec),
+   ("isReflexive", .kIsReflexive), ("isUnsafe", .kIsUnsafe),
+   ("k", .kK), ("kind", .kKind), ("lam", .kLam), ("letE", .kLetE),
+   ("levelParams", .kLevelParams), ("max", .kMax), ("meta", .kMeta),
+   ("name", .kName), ("natVal", .kNatVal), ("nfields", .kNfields),
+   ("nondep", .kNondep), ("num", .kNum), ("numFields", .kNumFields),
+   ("numIndices", .kNumIndices), ("numMinors", .kNumMinors),
+   ("numMotives", .kNumMotives), ("numNested", .kNumNested),
+   ("numParams", .kNumParams), ("opaque", .kOpaque), ("param", .kParam),
+   ("pre", .kPre), ("proj", .kProj), ("quot", .kQuot),
+   ("recs", .kRecs), ("regular", .kRegular), ("rhs", .kRhs), ("rules", .kRules),
+   ("safety", .kSafety), ("sort", .kSort), ("str", .kStr), ("strVal", .kStrVal),
+   ("struct", .kStruct), ("succ", .kSucc), ("thm", .kThm), ("type", .kType),
+   ("typeName", .kTypeName), ("types", .kTypes), ("us", .kUs), ("value", .kValue)]
+
+/-- The key with this spelling; `kUnknown` outside the dialect. -/
+def Key.ofString (s : String) : Key :=
+  match keyTable.find? (·.1 == s) with
+  | some (_, k) => k
+  | none => .kUnknown
 
 /-! ## Keys
 
@@ -533,7 +635,7 @@ def valueAt (b : @& ByteArray) (i ke : USize) : USize :=
 
 Every scanner below takes the position of its value and returns the
 value with the position after it.  The primitive digit scanners
-(`skipDigits`, `readNat`) return positions and values separately, so
+(`skipDigits`, `readNatAt`) return positions and values separately, so
 reading a `Nat` — the overwhelmingly common value — allocates
 nothing at all. -/
 
@@ -546,7 +648,7 @@ def scanBool (b : @& ByteArray) (i : USize) : ScanRes Bool :=
 /-- The value of the decimal digit run `[i, e)` in a machine word.
 The caller checks the run is at most 18 digits, which cannot
 overflow — every stream index and every `numParams` is far below
-that, and the rare long `natVal` literal takes `readNat`. -/
+that, and a long `natVal` literal takes `readNatDC`. -/
 def readNat64 (b : @& ByteArray) (i e : USize) (acc : UInt64) : UInt64 :=
   if h : i < b.usize then
     if i < e then
@@ -556,6 +658,16 @@ def readNat64 (b : @& ByteArray) (i e : USize) (acc : UInt64) : UInt64 :=
 termination_by b.size - i.toNat
 decreasing_by
   have := usizeInBounds b i h; have := usizeStep b i h; omega
+
+/-- The value of the `n`-digit run at `i`, read in halves down to runs
+of at most 18 digits, which `readNat64` reads.  Joining the halves by
+`Nat` multiplication keeps a long literal subquadratic in its length
+(digit-by-digit `Nat` accumulation is quadratic: a 10⁶-digit `natVal`
+took 40 s). -/
+def readNatDC (b : @& ByteArray) (i : USize) (n : Nat) : Nat :=
+  if n ≤ 18 then (readNat64 b i (i + n.toUSize) 0).toNat
+  else readNatDC b i (n - n / 2) * 10 ^ (n / 2) + readNatDC b (i + (n - n / 2).toUSize) (n / 2)
+termination_by n
 
 /-- The position after a JSON `int` at `i` — a digit run, `0` alone
 or not starting with `0` — or `i` when there is none.  The run is taken
@@ -588,13 +700,12 @@ def numEnd (b : @& ByteArray) (i : USize) : USize :=
 
 /-- The value of the number `[i, e)` that `numEnd` delimited: `0` for
 `-0`, otherwise the digit run's, in a machine word while the run is
-short enough for one, by `Nat` accumulation (which overflows into GMP
-by itself) for a long literal. -/
+short enough for one, by `readNatDC` for a long literal. -/
 def readNatAt (b : @& ByteArray) (i e : USize) : Nat :=
   if e - i ≤ 18 then
     -- `-0` is the one number of two bytes that is not a digit run
     if e - i == 2 && byteAt b i == 45 then 0 else (readNat64 b i e 0).toNat
-  else readNat b i 0
+  else readNatDC b i (e - i).toNat
 
 /-- Does the string body `[j, e)` contain a backslash? -/
 def hasEscape (b : @& ByteArray) (j e : USize) : Bool :=

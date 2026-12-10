@@ -608,7 +608,7 @@ error.  The loop's advance is the line, and the line reader never
 returns a position at or before its own start, so the remaining byte
 count is the termination measure.  The reader is the
 line scanner `scanLineFwd`; what it reads is stated by
-`scanLineFwd_ok_iff` (`ConLeche/Verify/Scan/Line.lean`). -/
+`scanLineFwd_ok_iff` (`ConLeche/Verify/Scan/Main.lean`). -/
 def feedChunk (st : StateD) (b : @& ByteArray) (i : USize) (lineNo : Nat) :
     Except (CheckError × Nat) (StateD × Nat × USize) :=
   if _h : i < b.usize then

@@ -92,15 +92,15 @@ theorem modTables_within {fs : FS} {sp : Roots} {R : Roots} {T : ModTables}
     OleanReads.Within fs fs (T.reads R) sp := by
   have hov : R.oleanVersion = sp.oleanVersion := by rw [← hp]; rfl
   refine ⟨fun m => ?_, fun m level => ?_, fun x => ?_⟩
-  · simp only [ModTables.reads]
+  · simp only [ModTables.reads, hov]
     split
     · rename_i t ht
       obtain ⟨hm, rfl⟩ := ModTables.find_mem ht
       split
       · rename_i is his
         exact ModelIO.Within.of_table (moduleImports_within fs _ _) ((hT t hm).2.1 is his)
-      · exact ModelIO.Within.at_loc (a := fun loc => readImportsAt loc t.name) (hT t hm).1
-          (readImportsAt_within fs _ _)
+      · exact ModelIO.Within.at_loc (a := fun loc => readImportsAt sp.oleanVersion loc t.name)
+          (hT t hm).1 (readImportsAt_within fs _ _ _)
     · exact ModelIO.Within.of_sub (moduleImports_sub' hR hp m) (moduleImports_within fs _ m)
   · simp only [ModTables.reads, hov]
     split
@@ -220,7 +220,7 @@ theorem TablesOk.empty (fs : FS) (sp : Roots) : TablesOk fs sp {} := by
 theorem moduleImports_at {sp : Roots} {n : Name} {fs : FS} {loc : Located}
     {is : Array ImportRec} {hs hs₁ hs₂ : HS}
     (hf : (findModule sp n : ModelIO _) fs hs (.ok (.ok loc)) hs₁)
-    (hr : (readImportsAt loc n : ModelIO _) fs hs₁ (.ok (.ok is)) hs₂) :
+    (hr : (readImportsAt sp.oleanVersion loc n : ModelIO _) fs hs₁ (.ok (.ok is)) hs₂) :
     ModelIO.CanGive (moduleImports sp n) fs (.ok is) :=
   ⟨hs, hs₂, by simp only [moduleImports, ModelIO.bind_ok]; exact ⟨_, _, hf, hr⟩⟩
 
@@ -260,6 +260,8 @@ theorem tabImports_keeps (fs : FS) (sp : Roots) (n : Name) :
   refine ⟨hR₁ok, hp₁, hT.push ⟨⟨_, _, hx'⟩, fun is' h' => ?_, (fun _ h' => by cases h'),
     (fun _ h' => by cases h'), (fun _ h' => by cases h')⟩⟩
   cases h'
+  have hov : R₁.oleanVersion = sp.oleanVersion := by rw [← hp₁]; rfl
+  rw [hov] at hy
   exact moduleImports_at hx' hy
 
 /-- **A worker's tables are read off the snapshot**, and so are the roots beside them. -/

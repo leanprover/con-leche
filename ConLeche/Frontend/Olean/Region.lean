@@ -205,8 +205,12 @@ exit 3); a well-formed header of another format version or bignum
 encoding is a positive decline (`.notImplemented`): the file is an
 `.olean`, of a kind this reader does not read.  The toolchain the
 header names (bytes `7..80`) is not looked at: the format version is
-what says how a file is laid out. -/
-def headerOk (path : String) (b : ByteArray) : Except CheckError Unit := do
+what says how a file is laid out.  **The one check of a header against
+`--olean-version`** (`ov`, tasks #659, #660): every read of an `.olean`
+file, whole (`Part.ofBytes`) or its start (the header read), checks that
+the version given writes the file's format version (`formatOfVersion`);
+otherwise an error (exit 3) naming both. -/
+def headerOk (ov : Option String) (path : String) (b : ByteArray) : Except CheckError Unit := do
   unless b.size ≥ headerSize + 8 do
     throw (.internal s!"{path}: truncated: {b.size} bytes, an .olean header and its first word \
       are {headerSize + 8}")
@@ -217,6 +221,9 @@ def headerOk (path : String) (b : ByteArray) : Except CheckError Unit := do
   unless ver == 2 || ver == 4 do
     throw (.notImplemented s!"{path}: .olean format version {ver} (this reader reads versions \
       2 and 4)")
+  unless ov.all (fun v => ver == formatOfVersion v) do
+    throw (.internal s!"{path}: .olean format version {ver}, but --olean-version={ov.getD ""} \
+      writes format version {formatOfVersion (ov.getD "")}")
   unless rdU8 b 6 &&& 1 == 1 do
     throw (.notImplemented s!"{path}: .olean with non-GMP bignums")
   unless b.size % 8 == 0 do
@@ -227,19 +234,14 @@ def headerOk (path : String) (b : ByteArray) : Except CheckError Unit := do
 
 /-- **A whole file, validated**, its `InductiveVal` layout decided by
 `flagsLayout` from the format version and the header's Lean version
-string, or `ov` in its place where given (`--olean-version`, whose
-version must write the file's format version, `formatOfVersion`;
-otherwise an error, exit 3): its header (`headerOk`), and in version
+string, or `ov` in its place where given (`--olean-version`): its
+header (`headerOk`, which checks it against `ov`), and in version
 4 the extent of its data: the data's size must leave exactly the eight
 zero bytes of empty closure tables at the end of the file.  Anything
 else there (a size that does not fit, closure offsets, libraries) is
 malformed input: an `.olean` holds no closure. -/
 def Part.ofBytes (ov : Option String) (path : String) (b : ByteArray) : Except CheckError Part := do
-  headerOk path b
-  if let some v := ov then
-    unless rdU8 b 5 == formatOfVersion v do
-      throw (.internal s!"{path}: .olean format version {rdU8 b 5}, but --olean-version={v} \
-        writes format version {formatOfVersion v}")
+  headerOk ov path b
   if rdU8 b 5 == 4 then
     unless dataEnd b + 8 == b.size do
       throw (.internal s!"{path}: the data's size {rdU64 b headerSize} does not match the \

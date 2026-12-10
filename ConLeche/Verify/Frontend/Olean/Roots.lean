@@ -515,9 +515,11 @@ theorem atModule_trims {α : Type} {a L : Roots} (h : a.Trims L) {m : Name}
 
 theorem moduleImports_trims {a L : Roots} (h : a.Trims L) {m : Name} {fs : FS}
     {v : Array ImportRec} (hx : ModelIO.CanGive (moduleImports a m) fs (.ok v)) :
-    ModelIO.CanGive (moduleImports L m) fs (.ok v) :=
-  let ⟨hs, hs', hx⟩ := hx
-  ⟨hs, hs', atModule_trims (k := fun loc => readImportsAt loc m) h hx⟩
+    ModelIO.CanGive (moduleImports L m) fs (.ok v) := by
+  obtain ⟨hs, hs', hx⟩ := hx
+  unfold moduleImports at hx ⊢
+  rw [h.ov] at hx
+  exact ⟨hs, hs', atModule_trims (k := fun loc => readImportsAt L.oleanVersion loc m) h hx⟩
 
 theorem readFiles_trims {a L : Roots} (h : a.Trims L) {m : Name} {level : OLeanLevel} {fs : FS}
     {v : ModFiles} (hx : ModelIO.CanGive (readFiles a m level) fs (.ok v)) :

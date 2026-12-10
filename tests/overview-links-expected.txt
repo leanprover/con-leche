@@ -279,16 +279,16 @@
      2  # tests/layering.sh — THE LAYERING GATE (task #161, S1; re-cut at the
      3  # SetR removal, 2026-09-05).
 
-== ConLeche/Frontend/Olean/Region.lean#L502-L510
-   502  def Region.strAt (r : @& Region) (c : Nat) : Option String :=
-   503    if r.tag c == tagString then
-   504      let sz := (rdU64 r.bytes (c + 8)).toNat
-   505      if 1 ≤ sz && c + 32 + sz ≤ r.fileEnd c && rdU8 r.bytes (c + 32 + sz - 1) == 0 then
-   506        match String.fromUTF8? (r.bytes.extract (c + 32) (c + 32 + sz - 1)) with
-   507        | some s => some s
-   508        | none => if r.lossyStrings then some s!"<not UTF-8: object {c}>" else none
-   509      else none
-   510    else none
+== ConLeche/Frontend/Olean/Region.lean#L504-L512
+   504  def Region.strAt (r : @& Region) (c : Nat) : Option String :=
+   505    if r.tag c == tagString then
+   506      let sz := (rdU64 r.bytes (c + 8)).toNat
+   507      if 1 ≤ sz && c + 32 + sz ≤ r.fileEnd c && rdU8 r.bytes (c + 32 + sz - 1) == 0 then
+   508        match String.fromUTF8? (r.bytes.extract (c + 32) (c + 32 + sz - 1)) with
+   509        | some s => some s
+   510        | none => if r.lossyStrings then some s!"<not UTF-8: object {c}>" else none
+   511      else none
+   512    else none
 
 == ConLeche/Frontend/Olean/Records.lean#L172-L173
    172  def readValue {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)

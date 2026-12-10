@@ -106,7 +106,7 @@ not need `lean4export`. [§2](#the-olean-reader) describes the reader.
   and the headers normally say it. A file whose format version is not
   the one `VERSION` writes is an error (exit 3): format 2 before 4.37.0
   and before nightly-2026-11-18, format 4 otherwise. It also goes with
-  `--check-graph`, which does not use it.
+  `--check-graph`.
 
 The checker finds a module as Lean does. It looks for the module's root
 (the first component of its name) as a directory `Root/` or a file
@@ -741,21 +741,30 @@ Each line of the stream is read by the line scanner
 line's bytes into a record in one pass. Its specification has two
 stages: the line is a JSON text by the grammar of
 [`JsonText`](ConLeche/Json/Text.lean) (RFC 8259 with integer numbers
-only), and the format schema [`decodeLine`](ConLeche/Verify/Scan/Schema.lean)
-turns the text's value into a record. The grammar is unambiguous
-([`jsonText_det`](ConLeche/Json/ParseCorrect.lean)), and
-[`scanLineFwd_ok_iff`](ConLeche/Verify/Scan/Line.lean) states that the
+only), and the format schema
+[`decodeLine`](ConLeche/Verify/Scan/Spec/Schema.lean) turns the text's
+value into a record. The schema describes each object kind as a list of
+fields: the key, how its value is read, and whether the key may be
+missing. A line is an object of one of the line kinds, such as an index
+key with a payload. The grammar is unambiguous
+([`jsonText_det`](ConLeche/Verify/Scan/Main.lean)), and
+[`scanLineFwd_ok_iff`](ConLeche/Verify/Scan/Main.lean) states that the
 scanner returns a record exactly when the line meets both stages, and
 returns that record:
 
 ```lean
 theorem scanLineFwd_ok_iff (b : ByteArray) (i : USize) (r : LineRec) (j : USize) :
     scanLineFwd b i = .ok r j ↔
-      (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = .ok r) ∧ j = nextLine b i
+      (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = some r) ∧ j = nextLine b i
 ```
 
-The scanner and its record types import nothing but `Init` and `Std`;
-the grammar, the schema and the proofs import them.
+[`ConLeche/Verify/Scan/Main.lean`](ConLeche/Verify/Scan/Main.lean)
+states these theorems from the specification alone: the JSON value and
+grammar (`ConLeche/Json/`), the schema, and the cutting of a stream into
+lines ([`lineAt`, `nextLine`](ConLeche/Verify/Scan/Spec/Line.lean)). The
+proofs are in `ConLeche/Verify/Scan/Proof/`. The scanner and its record
+types import nothing but `Init` and `Std`; the specification and the
+proofs import them.
 
 The driver can check records in parallel. It first builds an index of the
 records, then checks each record against a view that exposes only earlier
@@ -794,7 +803,7 @@ the objects it decodes and declines unsupported format versions.
 
 Every string the reader decodes, whether a name component or a string
 literal, must be valid UTF-8
-([`Region.strAt`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Region.lean#L502-L510)).
+([`Region.strAt`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Region.lean#L504-L512)).
 A module whose read fails only at such a string is invalid input, and the
 checker rejects it; any other failed read is malformed input.
 
@@ -1458,8 +1467,8 @@ These modules define the model and connect it to accepted checker runs.
 | [ConLeche/IsModel.lean](./ConLeche/IsModel.lean) | The semantics of declaration streams. |
 | [ConLeche/Semantics/](./ConLeche/Semantics/) | The laws of `Expr.eval`, the semantic invariant, and facts about models of declarations. |
 | [ConLeche/Rules/](./ConLeche/Rules/), [ConLeche/Verify/Rules/](./ConLeche/Verify/Rules/) | Relational rules for the core checker and proofs connecting checker runs to those rules. |
-| [ConLeche/Json/](./ConLeche/Json/) | The JSON grammar as a relation, a parser proved to read exactly it, and the grammar's unambiguity. |
-| [ConLeche/Verify/](./ConLeche/Verify/) | Proofs about checker functions, the cached implementation, input parsing (the lean4export format schema and the line scanner's proof are in `Verify/Scan/`), and driver runs. |
+| [ConLeche/Json/](./ConLeche/Json/) | JSON values and the JSON grammar as a relation between bytes and values. |
+| [ConLeche/Verify/](./ConLeche/Verify/) | Proofs about checker functions, the cached implementation, input parsing (the line scanner's specification, its main theorems and their proofs are in `Verify/Scan/`), and driver runs. |
 | [ConLeche/Model/](./ConLeche/Model/) | Soundness of the rules and declaration checking, construction of models, and proofs for modular checks and comparisons. |
 | [ConLeche/Modular.lean](./ConLeche/Modular.lean), [ConLeche/Modular/](./ConLeche/Modular/) | The modular checking conditions and the theorem over an abstract interface of models. |
 | [ConLeche/Accepts.lean](./ConLeche/Accepts.lean), [ConLeche/MainTheorem.lean](./ConLeche/MainTheorem.lean) | The file-level statement used for `False` and the main theorems about accepted runs. |

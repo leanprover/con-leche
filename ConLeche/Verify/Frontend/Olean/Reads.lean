@@ -638,31 +638,33 @@ theorem Part.ofBytes_bytes {ov : Option String} {p : String} {b : ByteArray} {ex
 
 /-- **A whole file's validation validates its header.** -/
 theorem Part.ofBytes_header {ov : Option String} {p : String} {b : ByteArray} {ex : Part}
-    (h : Part.ofBytes ov p b = .ok ex) : headerOk p b = .ok () := by
+    (h : Part.ofBytes ov p b = .ok ex) : headerOk ov p b = .ok () := by
   unfold Part.ofBytes at h
-  cases hh : headerOk p b with
+  cases hh : headerOk ov p b with
   | error e => simp [hh, bind, Except.bind] at h
   | ok u => rfl
 
 /-- **What a header's validation checks.** -/
-theorem headerOk_checks {p : String} {b : ByteArray} (h : headerOk p b = .ok ()) :
+theorem headerOk_checks {ov : Option String} {p : String} {b : ByteArray}
+    (h : headerOk ov p b = .ok ()) :
     96 ≤ b.size ∧ (b.extract 0 5 == "olean".toUTF8) = true ∧
       (rdU8 b 5 == 2 || rdU8 b 5 == 4) = true ∧
+      ov.all (fun v => rdU8 b 5 == formatOfVersion v) = true ∧
       (rdU8 b 6 &&& 1 == 1) = true ∧ (b.size % 8 == 0) = true ∧
       (rdU64 b 80 % 8 == 0 && decide ((rdU64 b 80).toNat + b.size < 2 ^ 64)) = true := by
   unfold headerOk at h
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
   repeat' split at h
   all_goals first | (cases h; done) | skip
-  rename_i h1 h2 h3 h4 h5 h6
-  exact ⟨h1, h2, h3, h4, h5, h6⟩
+  rename_i h1 h2 h3 h4 h5 h6 h7
+  exact ⟨h1, h2, h3, h4, h5, h6, h7⟩
 
 /-- **A header's validation holds of a prefix** of a whole number of words
 holding the header and its first word. -/
-theorem headerOk_prefix {p : String} {b : ByteArray} {k : Nat}
-    (h : headerOk p b = .ok ()) (hk : 96 ≤ (b.extract 0 k).size)
-    (h8 : (b.extract 0 k).size % 8 = 0) : headerOk p (b.extract 0 k) = .ok () := by
-  obtain ⟨-, h1, h2, h3, -, h5⟩ := headerOk_checks h
+theorem headerOk_prefix {ov : Option String} {p : String} {b : ByteArray} {k : Nat}
+    (h : headerOk ov p b = .ok ()) (hk : 96 ≤ (b.extract 0 k).size)
+    (h8 : (b.extract 0 k).size % 8 = 0) : headerOk ov p (b.extract 0 k) = .ok () := by
+  obtain ⟨-, h1, h2, hv, h3, -, h5⟩ := headerOk_checks h
   have hsz : (b.extract 0 k).size ≤ b.size := by simp [ByteArray.size_extract]; omega
   have hm : (b.extract 0 k).extract 0 5 = b.extract 0 5 := extract_extract_found (by omega)
   unfold headerOk
@@ -676,7 +678,7 @@ theorem headerOk_prefix {p : String} {b : ByteArray} {k : Nat}
     simp only [Bool.and_eq_true, decide_eq_true_eq] at h5 ⊢
     exact ⟨h5.1, by omega⟩
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
-  rw [ite_eq_left hk', ite_eq_left h1, ite_eq_left h2, ite_eq_left h3, ite_eq_left h8',
-    ite_eq_left h5']
+  rw [ite_eq_left hk', ite_eq_left h1, ite_eq_left h2, ite_eq_left hv, ite_eq_left h3,
+    ite_eq_left h8', ite_eq_left h5']
 
 end ConLeche.Frontend.Olean

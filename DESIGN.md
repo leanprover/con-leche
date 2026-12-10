@@ -128529,6 +128529,127 @@ OVERVIEW: the reader paragraph (constants from `constants`, trees not read), the
 the `--olean-version` entry, and the §14 departure for the trees.  No departure line for the
 flag layout: official never reads a foreign layout.
 
+## TASK #659 — `--olean-version` must name a version of the files' format (2026-12-07, branch agent/olean-version-match, base master 6235a450a)
+
+Maintainer follow-up to #655: with `--olean-version=VERSION`, a file whose format version is
+not the one VERSION writes is an error.  `formatOfVersion` (next to `flagsLayout`, both now
+over one `builtBefore v major minor date`) maps VERSION to the format:
+* 2 for releases and release candidates below 4.37.0 and nightlies before 2026-11-18
+  (nightly-2026-11-17 lacks lean4#16214, nightly-2026-11-18 has it, v4.37.0-rc1 is the first
+  release with it);
+* 4 otherwise, by the same "unknown means latest" rule (`4.36.0-pre` is 4).
+`Part.ofBytes ov` checks it right after the header.  This replaces #655's "format 2 has the old
+layout whatever the option says": with the option, a format-2 file is read only when VERSION
+writes format 2, and then its layout is old as before (`flagsLayout 2 _`).
+
+**Class: `.internal` (exit 3).**  The files are not shown invalid, and nothing in them is an
+unsupported feature: the user named a Lean version that cannot have written them, a mismatch
+between the command line and the input.  So it is neither a reject (exit 1, the input
+contradicts itself) nor a decline (exit 2, an unsupported feature positively detected).  The
+CLI's own usage errors are exit 3, and so are files the reader cannot read; this is both.  The
+message names the file, its format version, VERSION and the format VERSION writes.
+
+`--check-graph` takes the option but reads only the headers' imports (`headerOk`, prefixes) and
+checks no format there: today's verdict on a mismatch is a graph accept, pinned in
+`tests/olean.sh`.  A full read of each module (`--module`, `--modular`, the default run) does
+check.
+
+Fixtures (`tests/olean.sh`):
+* format 2 read with 4.36.0, 4.36.0-rc2 and 4.37.0-nightly-2026-11-17: read;
+* format 2 with 4.37.0, 4.37.0-rc1, 4.38.0-nightly-2026-11-18 and 4.37.0-pre: 3;
+* format 4 with 4.38.0-nightly-2026-11-18: read, in the old layout;
+* format 4 with 4.36.0 and 4.37.0-nightly-2026-11-17: 3, also `--modular`.
+
+`#guard`s for `formatOfVersion` are in `OleanTests`.  Also removed: a stale mention of #654's
+`rootWithTries` in `Part.ofBytes`'s docstring.
+
+## TASK #660 — every `.olean` read checks its header against `--olean-version` (2026-12-08, branch agent/660-olean-version-all, base master 5936862c8)
+
+Maintainer ruling on #659's open point.  The option's version must write the format version of
+EVERY `.olean` file the run reads, in every mode: the default run, `--compare`, `--module`,
+`--modular`, `--schedule` and its workers, and `--check-graph`'s header reads.  This covers
+each part of a module (`.olean`, `.olean.server`, `.olean.private`).
+
+**One place.**  `headerOk ov path b` is the one function that reads a file's header, and it
+now does the check (`ov.all (· == formatOfVersion …)`, same `.internal` class and message as
+#659).  The header read (`hdrStep ov`/`hdrFin ov` under `readImportsAt ov`) and the whole-file
+read (`Part.ofBytes ov` → `headerOk ov`) both go through it; `Part.ofBytes` no longer checks on
+its own.  The version reaches the header read the way it reaches the whole read:
+* `moduleImports sp` → `readImportsAt sp.oleanVersion`;
+* the worker tables' header reads → `readImportsAt R.oleanVersion`;
+* the plain graph run's `Roots` (`runReq`) now carry `ov` too.
+The check sits on the format byte (5), so it holds of every prefix: `headerOk_prefix` carries
+it, and `headerOk_checks` lists it as a seventh fact.  Proof repairs: `readImportsAt_within`,
+`moduleImports_trims` (`Trims.ov`), `moduleImports_at`, `tabImports_keeps` (the resolved roots
+keep the version), `modTables_within`, `levelsGo_trims`.
+
+Fixtures (`tests/olean.sh`):
+* `--check-graph`: a mismatch flips the pinned accept to 3, and a matching version reads;
+* `--compare`: a mismatch gives 3, a matching version accepts;
+* `--schedule`: the graph phase gives 3;
+* Tiny with only its `.olean.server`, or only its `.olean.private`, in format 4, read with
+  4.36.0: 3, naming that part, default and `--modular`.
+
+The olean gate stands at 695/695.  OVERVIEW's option entry loses the check-graph caveat.
+
+## TASK #661 — the line scanner's specification and proofs synced back from Lean core (2026-12-10, branch agent/661-json-sync, base master 0cc8c865a)
+
+Lean core adopted the task #641 scanner (lean4 #16946, merged) and reshaped its specification
+in review.  This lane ports that reshaping and the open lean4 #17104 to our tree.  Ported:
+
+* **#17104, `readNatDC`.**  A digit run of more than 18 digits is read in halves joined by
+  `Nat` multiplication (`readNatDC`), replacing the digit-by-digit `readNat`.  Proofs as
+  upstream: `readNatDC_eq`, `readNat64_eq` stated over `take (e - i)`, `foldl_digits_append`.
+  Measured (`instructions:u`, one run, `--verified --jobs=1`): a synthetic stream with one
+  10⁶-digit `natVal` line, 640.8 G → 0.856 G (40 s of parse before); `init-full`
+  254.235 G → 254.434 G (+0.08 %), same verdict (57977 accepted).  Regression guard in
+  `ScanTests` (lengths 1–10000, plain and escaped).
+* **a78a8e38b, declarative objects.**  `Field` = key string, reader, `optional` flag;
+  `decodeObject` = keys `Nodup` ∧ every non-optional field present, members read by
+  `readMembers`.  The bit tables (`bitTable`, `reqMask`, `BitsFit` by `decide`,
+  `decodeObject_obj`) are in `Verify/Scan/Proof/Fields.lean`.
+* **7e8849f75**: the spec states `Spec.decimalValue?`, `Spec.binderInfoOfString?`,
+  `Spec.hintsOfString?` itself; `Proof/Scalars.lean` shows the scanner's agree.
+* **f84896e0b**: keys are strings in the spec; `Key`, `keyTable`, `Key.ofString` move from
+  `Records.lean` to `Scanner.lean`.  Records holds only the types the theorems mention (and
+  `ScanErr`/`ScanRes`).
+* **196d78318 / 3965655e6**: decoders return `Option`; `decodeLine` is `<|>` over the line
+  kinds (`headerLine`, `nameLines`, `levelLines`, `exprLines`, `declLines`), each a one- or
+  two-field object.  `DecodeErr` is deleted (no user left); `IdxKey`, the member fold and
+  its payload (`FoldPayload`) live in `Proof/LineFold.lean` (`decodeLine_obj_eq_foldLine`).
+* **f5024f7a0, spec/proof separation.**  Spec: `ConLeche/Json/{Value,Text}.lean`,
+  `Verify/Scan/Spec/{Schema,Line}.lean` (`lineAt`/`nextLine` directly on lists).  Proofs:
+  `Verify/Scan/Proof/*` — the JSON parser and its correctness moved here from
+  `ConLeche/Json/`.  `Verify/Scan/Main.lean` states `scanLineFwd_ok_iff`,
+  `scanLineFwd_err_iff` (now with `decodeLine v = some r`) and `jsonText_det` from the spec
+  only; the proofs are `Proof.scanLineFwd_ok_iff` etc.  `Main` is a root import of
+  `ConLeche.lean`; `Verify/Frontend/{Lines,FalseLines}` keep using `Proof/Line`'s
+  `lineRecord` (`FalseLines` now goes through `decodeLine_obj_eq_foldLine`).
+
+Not synced, on the coordinator's ruling (our accepted language stays exactly as it was):
+* upstream's format changes — every key required (the five flags, `cidx`/`induct`, `nondep`,
+  `hints`, decl `all`), no `isReflexive`, no inductive `all`/`isUnsafe`, `mdata`, decl `all`
+  kept in the record; upstream's removal of `Field.optional` (4ef78986b, made when its last
+  optional key, `opaque`'s `isUnsafe`, became required — ours already is) is reverted
+  here: `Field.opt` marks def `all`/`hints`,
+  thm/opaque `all`, letE `nondep`, inductive `all`/`isUnsafe`, inductive-type
+  `isReflexive` and the five flags, ctor `cidx`/`induct`;
+* the writer (`Writer*.lean`, lean4 #17028): we have no exporter;
+* the JSON grammar did not change upstream.
+
+Local deviations from upstream's proofs: our proof modules keep the house module style
+(plain `public section`, `@[expose]` on what another file unfolds: `objSpec`, the decl bit
+orders, `lineFields`, `LinePayload.toSpec`, …) instead of upstream's `import all`;
+`decodeObject_one`/`_two` take `optional = false` hypotheses; `lineMember_eq` raises
+`maxHeartbeats` to 400000 (commented: ~280 `simp` calls over `keyTable` × four seen-states;
+the v4.36 toolchain does not fit the default).
+
+For con-ron / con-agua: the module paths changed (`ConLeche.Json.Parse{,Correct}` →
+`ConLeche.Verify.Scan.Proof.JsonParse{,Correct}`, `Verify/Scan/X` → `Verify/Scan/Proof/X`,
+`Verify/Scan/Schema` → `Verify/Scan/Spec/Schema`, new `Verify/Scan/{Main,Spec/Line,
+Proof/Fields,Proof/LineFold}`), `decodeLine` returns `Option`, `Key` lives in the scanner,
+and `readNat` is gone (`readNatDC`).
+
 ## TASK #657 — string literals as UTF-8 byte arrays (lean4#16917) (2026-12-08, agent/657-utf8, base bytearraylits 6e73a84e0 + master 5936862c8)
 
 **Rulings** (maintainer, fixed): a string literal means `String.ofByteArray ⟦b"<s.toUTF8>"⟧ pt`
@@ -128609,10 +128730,11 @@ with the cold build as arbiter); overview and whitepaper links re-anchored; e2e 
 **Landed** on bytearraylits as ed5ea7502 (merge, `--no-ff`) after the full battery
 (`tests/arena.sh` exit 0: e2e 710/710, arena tutorial 90/92 as pinned, every gate).  Not pushed.
 
-## TASK #660 — only a literal's projection reduces (lean4#16917 at db1a6fc048); a `.olean` string that is not UTF-8 is invalid input (2026-12-08, agent/660-proj-lits, base bytearraylits 0e47b9b8a)
+## TASK #663 — only a literal's projection reduces (lean4#16917 at db1a6fc048); a `.olean` string that is not UTF-8 is invalid input (2026-12-08, agent/660-proj-lits, base bytearraylits 0e47b9b8a)
 
-**Number.**  The branch `agent/660-olean-version-all` (off master 5936862c8, not landed) also
-carries the number 660; this record is the literal lane's.  Reported to the maintainer.
+**Number.**  Renumbered from #660 when `bytearraylits` landed on master, where #660 is
+`agent/660-olean-version-all`'s record; this lane's commits and its branch name
+(`agent/660-proj-lits`) say #660.
 
 **Upstream.**  db1a6fc048 ("reduce only projections of string and byte array literals"): the
 kernel expands no literal at a recursor or a projection any more.  `reduce_proj_core` reduces
@@ -128718,7 +128840,11 @@ expected structures (declined otherwise).
 (`tests/arena.sh` exit 0: e2e 712/712, arena tutorial 90/92 as pinned, olean gate 690/690, every
 gate).  Not pushed.
 
-## TASK #661 — each byte operation certified over its own dependencies: `UInt8.ofNat` at its install, `getAsNat!`'s head byte through `x.toBitVec.toFin.val` (2026-12-08, agent/661-uint8-certs, base bytearraylits 5d394806d)
+## TASK #664 — each byte operation certified over its own dependencies: `UInt8.ofNat` at its install, `getAsNat!`'s head byte through `x.toBitVec.toFin.val` (2026-12-08, agent/661-uint8-certs, base bytearraylits 5d394806d)
+
+**Number.**  Renumbered from #661 when `bytearraylits` landed on master, where #661 is
+`agent/661-json-sync`'s record; this lane's commits and its branch name
+(`agent/661-uint8-certs`) say #661.
 
 **Problem.**  `ByteArray.getAsNat!`'s install checked 256 head-byte equations
 `getAsNat! ⟨⟨UInt8.ofNat k :: l⟩⟩ 0 ≡ k`, which name `UInt8.ofNat`, no dependency of
@@ -128815,7 +128941,7 @@ the expansion sits INSIDE `lazyDeltaStep`, both tiers: in the one-side-unfoldabl
 same-head shortcut compares the two lists.  `Red.strOfList` (premise `ofListOn`).  OVERVIEW §3
 and §14.
 
-**Certification (maintainer ruling after the first design: per name, over its own cone, the #661
+**Certification (maintainer ruling after the first design: per name, over its own cone, the #664
 pattern).**  The first design certified the pair jointly at whichever came later (a cone export
 stores `String.ofList` first, `Init` `Char.ofNat` first); modular checking reads a law off ONE
 source through its `pinFootprint`, so a joint law cannot be read (and two modules could supply
@@ -128882,3 +129008,47 @@ proofs unaffected (the certificates run once per name).
 717/717, every gate); overview, README and whitepaper links re-anchored.  Built with helpers (pins,
 rules/core proofs, gate tiers, model; then per-name rework K and M).  **Landed** on bytearraylits
 (merge, `--no-ff`).  Not pushed.
+
+## Merge of master into bytearraylits, and its landing (2026-12-10; base bytearraylits 81b3fd016, master a13d99379)
+
+**Numbers.**  master already had #660 (`--olean-version` checked at every read) and #661 (the
+line scanner synced back from Lean core), so this branch's #660 (only literal projections
+reduce) is now #663, and its #661 (`UInt8.ofNat`/`getAsNat!` certificates) is #664: the record
+headings, the cross-references in DESIGN, and the comments in `scripts/mk_byte_op_fixtures.py`,
+`tests/e2e-expected.txt`, `tests/olean.sh` and the two fixture sources.  Commits and branch
+names keep #660/#661.  OVERVIEW and the whitepaper cited neither.
+
+**DESIGN itself.**  master carried a stray `||||||| 955a5bff1` line from an earlier merge;
+bytearraylits had dropped it together with the whole #659 record.  Both fixed: the line is gone,
+#659 is back in place.
+
+**The scanner.**  #661 reshaped the format's specification (`Verify/Scan/Spec/Schema.lean`, which
+states its own value decoders: `Spec.decimalValue?` and so on) and moved `Key`/`keyTable` from
+`Records.lean` to `Scanner.lean`.  #656's `byteArrayVal` is ported to that shape:
+* `Key.kByteArrayVal` and its `keyTable` entry in the scanner;
+* in the spec, `Spec.hexDigit?`, `Spec.hexBytes?` (a list recursion over pairs) and
+  `Spec.hexValue?` (over the string's UTF-8 bytes), `Json.byteArrayVal?`, and an
+  `exprLine "byteArrayVal"` alternative in `exprLines`; the scanner's `hexValue?` (lean4#16917's,
+  an index loop with an accumulator) is no longer read by the spec;
+* `hexValue_spec` (`Proof/Scalars.lean`, by `hexPairs_spec`, functional induction) shows that
+  they agree; `scanQuotedHex_agrees` goes through it;
+* `memberRead`/`lineKeys` (`Proof/LineFold.lean`), `lineFields` and `scanLineLoop_agrees`'s four
+  new cases (`Proof/LineLoop.lean`, the later cases renumbered by four);
+* `ScanTests`: `byteArrayVal` accepted (any key order, empty), malformed on an odd count, an
+  uppercase digit and a non-digit.
+
+**`.olean`.**  The header and version handling (#654, #655, #659, #660) and this branch's
+non-UTF-8 string reject (#663) and `Literal` constructor 2 merged without conflict.  The
+`Region.strAt` link in OVERVIEW moved by two lines.
+
+**Numbers** (`instructions:u`, one run each, verified mode, default jobs, no ulimit; master
+a13d99379 → merged tree):
+* lean4#16917 `Init` export at 6d4687c127 (`_tmp/bal/exp3`, 68591 declarations): 308.81 G →
+  308.95 G (+0.05 %);
+* v4.36.0 `Init`, exported for this landing with v4.36.0's `leanexport Init` (58547): 264.55 G →
+  264.57 G (+0.01 %).
+All four accept.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0 (e2e 717/717 as
+pinned, arena tutorial 90/92 as pinned, olean gate 698/698, self-check, trusted and `--jobs`
+sweeps, every gate).  Landed on master with `--no-ff`.
