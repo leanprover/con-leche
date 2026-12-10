@@ -71,6 +71,17 @@ FALLBACK = {
     # lane #8 preservation: ConLeche.Model.Modular.Sees -> ConLeche.Model.Modular.IsModel:
     # Unknown identifier `EnvModel` (`:57`), `OffBase`, `EqReads` (re-exports consumed through it)
     ('ConLeche.Model.Modular.Sees', 'ConLeche.Model.Modular.IsModel'),
+    # task #661: five re-exports of the line scanner's proofs the model calls demotable, each
+    # MEASURED by demoting it alone: Proof.Line -> JsonParse (unknown constant
+    # `ConLeche.Json.parseText`, `Line.lean:44`), Proof.Line -> Spec.Schema (unknown
+    # `decodeLine`, `:44`); FalseLines -> Digits (unknown `IsDec`, `FalseLines.lean:94`),
+    # -> JsonParseCorrect (unknown `PlainChar`, `:90`), -> Proof.Line (unknown `lineRecord`,
+    # `:126`).
+    ('ConLeche.Verify.Scan.Proof.Line', 'ConLeche.Verify.Scan.Proof.JsonParse'),
+    ('ConLeche.Verify.Scan.Proof.Line', 'ConLeche.Verify.Scan.Spec.Schema'),
+    ('ConLeche.Verify.Frontend.FalseLines', 'ConLeche.Verify.Frontend.Digits'),
+    ('ConLeche.Verify.Frontend.FalseLines', 'ConLeche.Verify.Scan.Proof.JsonParseCorrect'),
+    ('ConLeche.Verify.Frontend.FalseLines', 'ConLeche.Verify.Scan.Proof.Line'),
     # task #644: ConLeche.Model.Inductives.GenRuleWire (two imports down) -> GenExtraRows through
     # GenExtraRowsTU: Unknown identifier `recRuleLevelsS_plain` (`:256`)
     ('ConLeche.Model.Inductives.GenExtraRowsTU', 'ConLeche.Model.Inductives.GenExtraRows'),
