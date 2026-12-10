@@ -13,8 +13,8 @@ rules over byte lists, by concatenation, one rule per production: it
 describes which byte strings are JSON and what they mean, and says
 nothing about how to find out.  It is not executable; the line scanner
 the checker runs (`ConLeche/Frontend/Scan/Scanner.lean`) is proved against it
-(`ConLeche/Verify/Scan/Line.lean`), and `jsonText_det`
-(`ConLeche/Json/Parse.lean`) says that it is unambiguous.
+(`ConLeche/Verify/Scan/Main.lean`), and `jsonText_det`
+(`ConLeche/Verify/Scan/Main.lean`) says that it is unambiguous.
 
 What the grammar fixes beyond the RFC's text:
 

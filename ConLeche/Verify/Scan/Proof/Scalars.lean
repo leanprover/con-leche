@@ -1,9 +1,9 @@
 module
 
-public import ConLeche.Verify.Scan.Kit
-import ConLeche.Json.ParseCorrect
-public import ConLeche.Json.Parse
-public import ConLeche.Verify.Scan.Schema
+public import ConLeche.Verify.Scan.Proof.Kit
+import ConLeche.Verify.Scan.Proof.JsonParseCorrect
+public import ConLeche.Verify.Scan.Proof.JsonParse
+public import ConLeche.Verify.Scan.Spec.Schema
 
 public section
 
@@ -11,7 +11,7 @@ public section
 # The scalars: the scanner's primitives against the JSON reading
 
 Each primitive of `ConLeche/Frontend/Scan/Scanner.lean` against the
-corresponding reader of `ConLeche/Json/Parse.lean` on the rest of the
+corresponding reader of `ConLeche/Verify/Scan/Proof/JsonParse.lean` on the rest of the
 line: whitespace, digit runs and numbers, literals.  The proofs are the
 primitives' own inductions, with `lineRest_of_lt` turning the byte at
 `i` into the head of the line.
@@ -20,6 +20,19 @@ primitives' own inductions, with `lineRest_of_lt` turning the byte at
 namespace ConLeche.Frontend
 
 open ConLeche (Json)
+
+/-! ## The scanner's helpers are the specification's -/
+
+theorem decimalValue_spec (s : String) : Spec.decimalValue? s = decimalValue? s := by
+  simp [Spec.decimalValue?, decimalValue?, String.foldl_eq_foldl_toList, String.all_bool_eq,
+    List.all_eq_true]
+
+theorem binderInfoOfString_spec (s : String) :
+    Spec.binderInfoOfString? s = BinderInfoRec.ofString? s := by
+  rfl
+
+theorem hintsOfString_spec (s : String) : Spec.hintsOfString? s = HintsRec.ofString? s := by
+  rfl
 
 /-! ## Lists -/
 
@@ -122,17 +135,6 @@ theorem skipDigits_toNat (b : ByteArray) (i : USize) :
 theorem le_skipDigits (b : ByteArray) (i : USize) : i ≤ skipDigits b i := by
   rw [USize.le_iff_toNat_le, skipDigits_toNat]; omega
 
-theorem readNat_eq (b : ByteArray) (i : USize) (acc : Nat) :
-    readNat b i acc =
-      ((tailAt b i).takeWhile isDigit).foldl (fun acc d => acc * 10 + (d.toNat - 48)) acc := by
-  fun_induction readNat b i acc with
-  | case1 i acc h c hd ih =>
-    rw [tailAt_of_lt h, List.takeWhile_cons_of_pos hd, List.foldl_cons, ih]
-  | case2 i acc h c hd =>
-    rw [tailAt_of_lt h, List.takeWhile_cons_of_neg hd, List.foldl_nil]
-  | case3 i acc h =>
-    rw [tailAt_of_not_lt h, List.takeWhile_nil, List.foldl_nil]
-
 theorem digitStep (acc : UInt64) (c : UInt8) (hdig : isDigit c = true) (k : Nat)
     (hb : acc.toNat * 10 ^ (k + 1) + (10 ^ (k + 1) - 1) < 2 ^ 64) :
     (acc * 10 + (c - 48).toUInt64).toNat = acc.toNat * 10 + (c.toNat - 48) ∧
@@ -161,60 +163,95 @@ theorem digitStep (acc : UInt64) (c : UInt8) (hdig : isDigit c = true) (k : Nat)
   have hle : (c.toNat - 48) * 10 ^ k ≤ 9 * 10 ^ k := Nat.mul_le_mul (by omega) (Nat.le_refl _)
   omega
 
-/-- The machine-word accumulation over the digit run at `i` is the
-naive fold, as long as the run cannot overflow. -/
+/-- The machine-word accumulation over the first `e - i` bytes at `i` is
+the naive fold, as long as they are digits and cannot overflow. -/
 theorem readNat64_eq (b : ByteArray) (i e : USize) (acc : UInt64) :
-    skipDigits b i = e →
-    acc.toNat * 10 ^ ((tailAt b i).takeWhile isDigit).length
-        + (10 ^ ((tailAt b i).takeWhile isDigit).length - 1) < 2 ^ 64 →
+    (∀ d ∈ (tailAt b i).take (e.toNat - i.toNat), isDigit d = true) →
+    acc.toNat * 10 ^ (e.toNat - i.toNat) + (10 ^ (e.toNat - i.toNat) - 1) < 2 ^ 64 →
     (readNat64 b i e acc).toNat
-      = ((tailAt b i).takeWhile isDigit).foldl (fun a d => a * 10 + (d.toNat - 48)) acc.toNat := by
+      = ((tailAt b i).take (e.toNat - i.toNat)).foldl
+          (fun a d => a * 10 + (d.toNat - 48)) acc.toNat := by
   fun_induction readNat64 b i e acc with
   | case1 i acc h hie ih =>
-    intro he hb
-    have hT := tailAt_of_lt h
-    have hsd := skipDigits_toNat b i
+    intro hd hb
     have hstep := usizeStep b i h
-    have hdig : isDigit (b.uget i (usizeInBounds b i h)) = true := by
-      cases hnd : isDigit (b.uget i (usizeInBounds b i h)) with
-      | true => rfl
-      | false =>
-        exfalso
-        have hnil : (tailAt b i).takeWhile isDigit = [] := by
-          rw [hT, List.takeWhile_cons_of_neg (by simp [hnd])]
-        rw [hnil, List.length_nil, Nat.add_zero, he] at hsd
-        exact absurd (USize.lt_iff_toNat_lt.mp hie) (by omega)
-    have hds : (tailAt b i).takeWhile isDigit
-        = b.uget i (usizeInBounds b i h) :: (tailAt b (i + 1)).takeWhile isDigit := by
-      rw [hT, List.takeWhile_cons_of_pos hdig]
-    have hsd' := skipDigits_toNat b (i + 1)
-    have hev : e.toNat = i.toNat + ((tailAt b i).takeWhile isDigit).length := by rw [← he, hsd]
-    have he' : skipDigits b (i + 1) = e := by
-      apply USize.toNat_inj.mp
-      rw [hsd', hev, hds]
-      simp only [List.length_cons]
-      omega
-    rw [hds] at hb
-    simp only [List.length_cons] at hb
-    obtain ⟨haccval, hb'⟩ := digitStep acc (b.uget i (usizeInBounds b i h)) hdig
-      ((tailAt b (i + 1)).takeWhile isDigit).length hb
-    rw [ih he' hb', haccval, hds, List.foldl_cons]
+    have hie' := USize.lt_iff_toNat_lt.mp hie
+    have hn : e.toNat - i.toNat = (e.toNat - (i + 1).toNat) + 1 := by omega
+    rw [hn] at hd hb ⊢
+    rw [tailAt_of_lt h, List.take_succ_cons] at hd ⊢
+    have hdig := hd _ List.mem_cons_self
+    obtain ⟨haccval, hb'⟩ := digitStep acc (b.uget i (usizeInBounds b i h)) hdig _ hb
+    rw [ih (fun d hd' => hd d (List.mem_cons_of_mem _ hd')) hb', haccval, List.foldl_cons]
   | case2 i acc h hie =>
-    intro he _hb
-    have hsd := skipDigits_toNat b i
-    have hnil : (tailAt b i).takeWhile isDigit = [] := by
-      apply List.eq_nil_of_length_eq_zero
-      have hev : e.toNat = i.toNat + ((tailAt b i).takeWhile isDigit).length := by rw [← he, hsd]
-      have h2 : ¬ i.toNat < e.toNat := fun hx => hie (USize.lt_iff_toNat_lt.mpr hx)
+    intro _ _
+    have : e.toNat - i.toNat = 0 := by
+      have : ¬ i.toNat < e.toNat := fun hx => hie (USize.lt_iff_toNat_lt.mpr hx)
       omega
-    rw [hnil, List.foldl_nil]
+    rw [this, List.take_zero, List.foldl_nil]
   | case3 i acc h =>
-    intro _he _hb
-    rw [tailAt_of_not_lt h, List.takeWhile_nil, List.foldl_nil]
+    intro _ _
+    rw [tailAt_of_not_lt h, List.take_nil, List.foldl_nil]
 
-/-- `readNatAt` over the digit run at `i` is its value: the machine-word
-path (at most 18 digits, which cannot overflow) and the `Nat` path agree
-with the naive fold. -/
+theorem foldl_digits_acc (l : List UInt8) (a : Nat) :
+    l.foldl (fun acc d => acc * 10 + (d.toNat - 48)) a
+      = a * 10 ^ l.length + l.foldl (fun acc d => acc * 10 + (d.toNat - 48)) 0 := by
+  induction l generalizing a with
+  | nil => simp
+  | cons d l ih =>
+    rw [List.foldl_cons, List.foldl_cons, ih, ih (0 * 10 + _), List.length_cons, Nat.pow_succ,
+      Nat.zero_mul, Nat.zero_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm 10 (10 ^ _), Nat.add_assoc]
+
+/-- The value of two digit runs read one after the other. -/
+theorem foldl_digits_append (l₁ l₂ : List UInt8) :
+    (l₁ ++ l₂).foldl (fun acc d => acc * 10 + (d.toNat - 48)) 0
+      = l₁.foldl (fun acc d => acc * 10 + (d.toNat - 48)) 0 * 10 ^ l₂.length
+        + l₂.foldl (fun acc d => acc * 10 + (d.toNat - 48)) 0 := by
+  rw [List.foldl_append, foldl_digits_acc]
+
+theorem toNat_add_toUSize (i : USize) (m : Nat) (h : i.toNat + m < USize.size) :
+    (i + m.toUSize).toNat = i.toNat + m := by
+  rw [USize.toNat_add, Nat.toUSize_eq, USize.toNat_ofNat_of_lt' (by omega)]
+  exact Nat.mod_eq_of_lt h
+
+theorem toNat_add_lt_size {b : ByteArray} {i : USize} {n : Nat} (hn : n ≤ (tailAt b i).length) :
+    i.toNat + n < USize.size := by
+  have := length_tailAt b i; have := USize.toNat_lt_size b.usize
+  have := USize.toNat_lt_size i; omega
+
+/-- `readNatDC` over `n` digits at `i` is the naive fold over them. -/
+theorem readNatDC_eq (b : ByteArray) (i : USize) (n : Nat) (hn : n ≤ (tailAt b i).length)
+    (hd : ∀ d ∈ (tailAt b i).take n, isDigit d = true) :
+    readNatDC b i n = ((tailAt b i).take n).foldl (fun acc d => acc * 10 + (d.toNat - 48)) 0 := by
+  fun_induction readNatDC b i n with
+  | case1 i n hle =>
+    have hsz := toNat_add_lt_size hn
+    have he : (i + n.toUSize).toNat - i.toNat = n := by
+      rw [toNat_add_toUSize i n hsz]; omega
+    have hP : (10 : Nat) ^ n ≤ 10 ^ 18 := Nat.pow_le_pow_right (by decide) hle
+    have h18 : (10 : Nat) ^ 18 < 2 ^ 64 := by decide
+    rw [readNat64_eq b i _ 0 (by rw [he]; exact hd) (by rw [he]; simp; omega), he]
+    simp
+  | case2 i n hle ih1 ih2 =>
+    have hsz := toNat_add_lt_size hn
+    have hj := toNat_add_toUSize i (n - n / 2) (by omega)
+    have htj : tailAt b (i + (n - n / 2).toUSize) = (tailAt b i).drop (n - n / 2) := by
+      simp only [tailAt, List.drop_drop, hj]
+    have hsplit : (tailAt b i).take n
+        = (tailAt b i).take (n - n / 2) ++ (tailAt b (i + (n - n / 2).toUSize)).take (n / 2) := by
+      rw [htj, ← List.take_add]; congr 1; omega
+    rw [hsplit] at hd ⊢
+    have hlen : ((tailAt b (i + (n - n / 2).toUSize)).take (n / 2)).length = n / 2 := by
+      rw [List.length_take, htj, List.length_drop]; omega
+    rw [foldl_digits_append, hlen,
+      ih1 (by omega) (fun d hd' => hd d (List.mem_append_left _ hd')),
+      ih2 (by rw [htj, List.length_drop]; omega) (fun d hd' => hd d (List.mem_append_right _ hd'))]
+
+theorem take_length_takeWhile (p : UInt8 → Bool) (l : List UInt8) :
+    l.take (l.takeWhile p).length = l.takeWhile p := by
+  have h := List.takeWhile_append_dropWhile (p := p) (l := l)
+  calc l.take (l.takeWhile p).length
+      = (l.takeWhile p ++ l.dropWhile p).take (l.takeWhile p).length := by rw [h]
+    _ = l.takeWhile p := List.take_left
 
 theorem digitsValue_eq (ds : List UInt8) :
     Json.digitsValue ds = ds.foldl (fun acc d => acc * 10 + (d.toNat - 48)) 0 := by
@@ -224,31 +261,34 @@ theorem digitsValue_eq (ds : List UInt8) :
   rw [Nat.mul_comm]
 
 /-- `readNatAt` over a digit run is its value: the machine-word path
-(at most 18 digits, which cannot overflow) and the `Nat` path agree. -/
+(at most 18 digits, which cannot overflow) and the `readNatDC` path agree. -/
 theorem readNatAt_digits (b : ByteArray) (i : USize) (h45 : byteAt b i ≠ 45) :
     readNatAt b i (skipDigits b i) = Json.digitsValue ((tailAt b i).takeWhile isDigit) := by
   unfold readNatAt
   rw [digitsValue_eq]
+  have hsd := skipDigits_toNat b i
+  have hn : (skipDigits b i).toNat - i.toNat = ((tailAt b i).takeWhile isDigit).length := by
+    omega
+  have h1 : (skipDigits b i - i).toNat = ((tailAt b i).takeWhile isDigit).length := by
+    rw [USize.toNat_sub_of_le _ _ (le_skipDigits b i), hn]
+  have htw := take_length_takeWhile isDigit (tailAt b i)
+  have hdig : ∀ d ∈ (tailAt b i).takeWhile isDigit, isDigit d = true := by
+    have := List.all_takeWhile (p := isDigit) (l := tailAt b i)
+    simpa only [List.all_eq_true] using this
   split
   · rename_i hle
     have h45' : (byteAt b i == 45) = false := by simpa using h45
     simp only [h45', Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-    have hi := le_skipDigits b i
-    have hsd := skipDigits_toNat b i
-    have h1 : (skipDigits b i - i).toNat = (skipDigits b i).toNat - i.toNat :=
-      USize.toNat_sub_of_le _ _ hi
     have h2 : (skipDigits b i - i).toNat ≤ (18 : USize).toNat := USize.le_iff_toNat_le.mp hle
-    have h3 : ((18 : USize)).toNat = 18 := by simp
-    have hk : ((tailAt b i).takeWhile isDigit).length ≤ 18 := by omega
-    have h0 : (0 : UInt64).toNat = 0 := by decide
+    have hk : ((tailAt b i).takeWhile isDigit).length ≤ 18 := by simp at h2; omega
     have hmono : (10 : Nat) ^ ((tailAt b i).takeWhile isDigit).length ≤ 10 ^ 18 :=
       Nat.pow_le_pow_right (by decide) hk
     have h18 : (10 : Nat) ^ 18 < 2 ^ 64 := by decide
-    have hbound : (0 : UInt64).toNat * 10 ^ ((tailAt b i).takeWhile isDigit).length
-        + (10 ^ ((tailAt b i).takeWhile isDigit).length - 1) < 2 ^ 64 := by
-      rw [h0, Nat.zero_mul]; omega
-    rw [readNat64_eq b i (skipDigits b i) 0 rfl hbound, h0]
-  · exact readNat_eq b i 0
+    rw [readNat64_eq b i (skipDigits b i) 0 (by rw [hn, htw]; exact hdig)
+      (by rw [hn]; simp; omega), hn, htw]
+    rfl
+  · rw [h1, readNatDC_eq b i _ (List.Sublist.length_le (List.takeWhile_sublist _))
+      (by rw [htw]; exact hdig), htw]
 
 /-! ## Agreement, generically -/
 
@@ -852,13 +892,6 @@ theorem runEnd_eq (b : ByteArray) (j : USize) :
     rw [tailAt_of_not_lt h]
     simp
 
-theorem take_length_takeWhile (p : UInt8 → Bool) (l : List UInt8) :
-    l.take (l.takeWhile p).length = l.takeWhile p := by
-  have h := List.takeWhile_append_dropWhile (p := p) (l := l)
-  calc l.take (l.takeWhile p).length
-      = (l.takeWhile p ++ l.dropWhile p).take (l.takeWhile p).length := by rw [h]
-    _ = l.takeWhile p := List.take_left
-
 /-- The slice the scanner validates. -/
 theorem extract_eq (b : ByteArray) (s e : USize) (hs : s.toNat ≤ e.toNat)
     (he : e.toNat ≤ (bytes b).length) :
@@ -1439,7 +1472,7 @@ theorem scanQuotedNat_agrees (b : ByteArray) (v : USize) :
       simp only [strSpec, Json.parseStringRest, strBody_digits _ ds hdig,
         unescape_noesc (fun x hx h => by
           have := isDigit_bounds (hdig x hx); subst h; simp at this),
-        fromUTF8_digits hdig, Option.map_some, Option.bind_some, Json.natVal?,
+        fromUTF8_digits hdig, Option.map_some, Option.bind_some, Json.natVal?, decimalValue_spec,
         decimalValue_digits hdsne hdig, Agrees]
       have hsuf : lineRest b (e + 1) <:+ lineRest b v := by
         rw [hL, hLv1]
@@ -1459,7 +1492,7 @@ theorem scanQuotedNat_agrees (b : ByteArray) (v : USize) :
           obtain ⟨y, r⟩ := p
           rw [hsp] at hS
           obtain ⟨rfl, hr, rfl⟩ := hS
-          simp only [Option.bind_some, Json.natVal?]
+          simp only [Option.bind_some, Json.natVal?, decimalValue_spec]
           cases decimalValue? s with
           | none => trivial
           | some n => exact ⟨rfl, hr, rfl⟩
@@ -1505,7 +1538,7 @@ theorem binderInfo_fast (b : ByteArray) (v : USize) (w : List UInt8) (s : String
   rw [hL, ← hrest]
   simp only [strSpec, Json.parseStringRest, strBody_plain _ w hw,
     unescape_noesc (fun d hd h => (hw d hd).2.2 h), hu, Option.map_some, Option.bind_some,
-    Json.binderInfo?, hx, Agrees]
+    Json.binderInfo?, binderInfoOfString_spec, hx, Agrees]
   have hlen : k.toNat ≤ (lineRest b v).length := by
     rw [hk, hL, ← hrest]; simp
   refine ⟨trivial, ?_, ?_⟩
@@ -1564,7 +1597,7 @@ theorem scanBinderInfo_agrees (b : ByteArray) (v : USize) :
         obtain ⟨y, r⟩ := p
         rw [hsp] at hS
         obtain ⟨rfl, hr, rfl⟩ := hS
-        simp only [Option.bind_some, Json.binderInfo?]
+        simp only [Option.bind_some, Json.binderInfo?, binderInfoOfString_spec]
         cases BinderInfoRec.ofString? s with
         | none => trivial
         | some n => exact ⟨rfl, hr, rfl⟩

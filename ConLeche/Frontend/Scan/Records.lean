@@ -16,19 +16,15 @@ through the smart constructors, and pushes the declaration records.
 A record keeps every field of its line, including those the checker
 does not read (a binder's name and binder info, a `letE`'s
 `nondep`): what a line MEANS is the format schema's
-(`ConLeche/Verify/Scan/Schema.lean`), what the checker does with it is
+(`ConLeche/Verify/Scan/Spec/Schema.lean`), what the checker does with it is
 `applyLine`'s.
 
-Two things live here besides the records:
-
-* `Key`, the dialect's whole key alphabet as a no-argument
-  enumeration (Lean compiles such a type to a scalar, so classifying a
-  key allocates nothing), with its spelling table `keyTable` —
-  the scanner is order-insensitive, so every object is read by a slot
-  loop that classifies a key, fills its slot and marks a seen-bit;
-* `ScanErr` and `ScanRes`: a failure is a position and a static tag,
-  so the scanner never formats a message, and a success is ONE object
-  carrying the value and the position after it.
+Besides the records, this module defines `ScanErr` and `ScanRes`: a
+failure is a position and a static tag, so the scanner never formats a
+message, and a success is ONE object carrying the value and the
+position after it.  The records are what the format's specification
+(`ConLeche/Verify/Scan/Spec/Schema.lean`) mentions; the scanner's own
+vocabulary (its key alphabet `Key`) lives with the scanner.
 
 This module and the scanner import nothing but `Init`: they are the
 implementation, and everything that specifies or verifies them imports
@@ -260,117 +256,5 @@ inductive LineRec where
   is read; the first line, which it must be, and malformed on any
   other (`applyLine`) -/
   | header
-
-/-! ## The key alphabet -/
-
-/-- Every key of the dialect, as a no-argument enumeration: Lean
-compiles such a type to a scalar, so classifying a key allocates
-nothing.  A key outside this alphabet is an error — the recogniser
-knows the whole format, and a key it does not know is a stream it does
-not know. -/
-inductive Key where
-  /-- not a key of the dialect -/
-  | kUnknown
-  | kAll
-  | kApp
-  | kArg
-  | kAxiom
-  | kBinderInfo
-  | kBody
-  | kBvar
-  | kCidx
-  | kConst
-  | kCtor
-  | kCtors
-  | kDef
-  | kFn
-  | kForallE
-  | kHasEta
-  | kHasLargeElim
-  | kHasProjections
-  | kHints
-  | kI
-  | kIdx
-  | kIe
-  | kIl
-  | kImax
-  | kIn
-  | kInduct
-  | kInductive
-  | kIsImpredicative
-  | kIsK
-  | kIsRec
-  | kIsReflexive
-  | kIsUnsafe
-  | kK
-  | kKind
-  | kLam
-  | kLetE
-  | kLevelParams
-  | kMax
-  | kMeta
-  | kName
-  | kNatVal
-  | kNfields
-  | kNondep
-  | kNum
-  | kNumFields
-  | kNumIndices
-  | kNumMinors
-  | kNumMotives
-  | kNumNested
-  | kNumParams
-  | kOpaque
-  | kParam
-  | kPre
-  | kProj
-  | kQuot
-  | kRecs
-  | kRegular
-  | kRhs
-  | kRules
-  | kSafety
-  | kSort
-  | kStr
-  | kStrVal
-  | kStruct
-  | kSucc
-  | kThm
-  | kType
-  | kTypeName
-  | kTypes
-  | kUs
-  | kValue
-  deriving DecidableEq
-
-/-- The dialect's keys, by spelling. -/
-def keyTable : List (String × Key) :=
-  [("all", .kAll), ("app", .kApp), ("arg", .kArg), ("axiom", .kAxiom),
-   ("binderInfo", .kBinderInfo), ("body", .kBody), ("bvar", .kBvar),
-   ("cidx", .kCidx), ("const", .kConst), ("ctor", .kCtor), ("ctors", .kCtors),
-   ("def", .kDef), ("fn", .kFn), ("forallE", .kForallE), ("hasEta", .kHasEta),
-   ("hasLargeElim", .kHasLargeElim), ("hasProjections", .kHasProjections), ("hints", .kHints),
-   ("i", .kI), ("idx", .kIdx), ("ie", .kIe), ("il", .kIl), ("imax", .kImax),
-   ("in", .kIn), ("induct", .kInduct), ("inductive", .kInductive),
-   ("isImpredicative", .kIsImpredicative), ("isK", .kIsK), ("isRec", .kIsRec),
-   ("isReflexive", .kIsReflexive), ("isUnsafe", .kIsUnsafe),
-   ("k", .kK), ("kind", .kKind), ("lam", .kLam), ("letE", .kLetE),
-   ("levelParams", .kLevelParams), ("max", .kMax), ("meta", .kMeta),
-   ("name", .kName), ("natVal", .kNatVal), ("nfields", .kNfields),
-   ("nondep", .kNondep), ("num", .kNum), ("numFields", .kNumFields),
-   ("numIndices", .kNumIndices), ("numMinors", .kNumMinors),
-   ("numMotives", .kNumMotives), ("numNested", .kNumNested),
-   ("numParams", .kNumParams), ("opaque", .kOpaque), ("param", .kParam),
-   ("pre", .kPre), ("proj", .kProj), ("quot", .kQuot),
-   ("recs", .kRecs), ("regular", .kRegular), ("rhs", .kRhs), ("rules", .kRules),
-   ("safety", .kSafety), ("sort", .kSort), ("str", .kStr), ("strVal", .kStrVal),
-   ("struct", .kStruct), ("succ", .kSucc), ("thm", .kThm), ("type", .kType),
-   ("typeName", .kTypeName), ("types", .kTypes), ("us", .kUs), ("value", .kValue)]
-
-/-- The key with this spelling; `kUnknown` outside the dialect. -/
-def Key.ofString (s : String) : Key :=
-  match keyTable.find? (·.1 == s) with
-  | some (_, k) => k
-  | none => .kUnknown
 
 end ConLeche.Frontend

@@ -14,7 +14,7 @@ The value a JSON text denotes (RFC 8259 §3), as the grammar of
 * an object is the LIST of its members, in the order they are written,
   duplicates kept: RFC 8259 leaves the meaning of a repeated name to the
   application, and what a repeated or unknown name means is the format
-  schema's decision (`ConLeche/Verify/Scan/Schema.lean`), not the
+  schema's decision (`ConLeche/Verify/Scan/Spec/Schema.lean`), not the
   grammar's.
 -/
 

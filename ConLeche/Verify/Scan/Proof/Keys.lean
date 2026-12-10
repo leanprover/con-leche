@@ -1,10 +1,10 @@
 module
 
-import ConLeche.Verify.Scan.KeyTable
-import ConLeche.Verify.Scan.Scalars
-public import ConLeche.Verify.Scan.Kit
-import ConLeche.Json.ParseCorrect
-public import ConLeche.Json.Parse
+import ConLeche.Verify.Scan.Proof.KeyTable
+import ConLeche.Verify.Scan.Proof.Scalars
+public import ConLeche.Verify.Scan.Proof.Kit
+import ConLeche.Verify.Scan.Proof.JsonParseCorrect
+public import ConLeche.Verify.Scan.Proof.JsonParse
 
 public section
 
