@@ -311,7 +311,7 @@ def outsideOrEscaping (loc : Located) (m : Name) (ex : Part) (hasPrivate : Bool)
     if r.tag g == 0 && r.nobjs g != r.rootFields g then some (r.nobjs g) else none
   if let some k := wrongFields then
     .internal s!"module {m}: the root of {m}.olean has {k} pointer fields; the ModuleData of \
-      its .olean format version has {if rdU8 ex.bytes 5 == 4 then 7 else 5}, in {loc.dir}"
+      its .olean format version has {if framed (rdU8 ex.bytes 5) then 7 else 5}, in {loc.dir}"
   else if (moduleSkel r ex.moduleDataAddr).isNone then
     .invalid s!"module {m}: its exported part {m}.olean does not read on its own (an \
       exported part must not point outside its file, into its .olean.server or .olean.private), \

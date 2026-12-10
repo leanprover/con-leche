@@ -259,8 +259,18 @@ def orphanMerged : Merged :=
 #guard formatOfVersion "4.37.0" == 4
 #guard formatOfVersion "4.37.0-rc1" == 4
 #guard formatOfVersion "4.38.0-nightly-2026-11-18" == 4
-#guard formatOfVersion "4.36.0-pre" == 4
-#guard formatOfVersion "" == 4
+#guard formatOfVersion "4.38.0-nightly-2026-12-08" == 4
+#guard formatOfVersion "4.37.1" == 4
+-- format 5 from lean4 #16240 (task #665): nightly-2026-12-09, 4.38.0 releases, anything unknown
+#guard formatOfVersion "4.38.0-nightly-2026-12-09" == 5
+#guard formatOfVersion "4.38.0-rc1" == 5
+#guard formatOfVersion "4.38.0" == 5
+#guard formatOfVersion "4.36.0-pre" == 5
+#guard formatOfVersion "" == 5
+
+-- format 5's InductiveVals always carry the flags (task #665)
+#guard flagsLayout 5 "4.37.0"
+#guard flagsLayout 5 "4.38.0-nightly-2026-12-02"
 
 #guard (blocksOk orphanMerged) matches .error (.internal _)
 

@@ -21,7 +21,7 @@ for m in Tiny TinyClassic TinyUse PrivUnused LazyVal ClashA ClashB HidA HidAll H
     TdA TdB TdH TdM StackDeep CmpBase CmpChal CmpSol CmpSolDef CmpSolStmt CmpSolMissing \
     CmpSolSorry CmpOpq CmpOpqSol CmpOpqSolK CmpHomeA CmpHomeC CmpHomeC3 CmpHomeS1 CmpHomeS2 \
     CmpHomeS3 CmpLvC CmpLvS CmpBndC CmpBndS CmpAxC CmpAxS CmpAxBadS CmpIndC CmpIndS CmpTrustC CmpTrustS CmpSorryC CmpSorryS CmpImpS \
-    CmpUnC CmpUnS CxX1 CxX2 CxB CxZ SlU; do
+    CmpUnC CmpUnS CxX1 CxX2 CxB CxZ SlU BigLit; do
   mkdir -p "$(dirname "$OUT/$m")"
   LEAN_PATH="$OUT" "$LEAN" -o "$OUT/$m.olean" "tests/olean/src/$m.lean"
 done
@@ -45,13 +45,19 @@ LEAN_PATH="$OUT" "$LEAN" -o "$OUT/CxM.olean" tests/olean/src/CxM.lean
 rm -r "$OUT/stand"
 # tests/olean/lib-rc and lib-nightly: Tiny as Lean v4.37 writes it (format 4, a seven-field
 # ModuleData) and as nightly-2026-12-03 does (InductiveVal's feature flags besides), by fixed
-# toolchains, whatever lean-toolchain says
+# toolchains, whatever lean-toolchain says; tests/olean/lib-v5: Tiny and BigLit as
+# nightly-2026-12-09 writes them (format 5, big numbers of 32-bit digits)
 RC=tests/olean/lib-rc
 NI=tests/olean/lib-nightly
-rm -rf "$RC" "$NI"; mkdir -p "$RC" "$NI"
+V5=tests/olean/lib-v5
+rm -rf "$RC" "$NI" "$V5"; mkdir -p "$RC" "$NI" "$V5"
 LEAN_PATH="$RC" elan run leanprover/lean4:v4.37.0-rc1 lean -o "$RC/Tiny.olean" tests/olean/src/Tiny.lean
 LEAN_PATH="$NI" elan run leanprover/lean4-nightly:nightly-2026-12-03 lean -o "$NI/Tiny.olean" \
   tests/olean/src/Tiny.lean
+for m in Tiny BigLit; do
+  LEAN_PATH="$V5" elan run leanprover/lean4-nightly:nightly-2026-12-09 lean -o "$V5/$m.olean" \
+    "tests/olean/src/$m.lean"
+done
 # only the olean levels are fixtures
-find "$OUT" "$RC" "$NI" \( -name '*.ir' -o -name '*.ir.sig' \) -delete
+find "$OUT" "$RC" "$NI" "$V5" \( -name '*.ir' -o -name '*.ir.sig' \) -delete
 ls -la "$OUT"
