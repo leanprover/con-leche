@@ -1,12 +1,11 @@
 module
 
-public import ConLeche.Verify.Scan.Kit
-import ConLeche.Verify.Scan.LineLoop
-import ConLeche.Json.ParseCorrect
-public import ConLeche.Json.Parse
-public import ConLeche.Verify.Scan.Schema
-
-public section
+public import ConLeche.Verify.Scan.Spec.Line
+public import ConLeche.Verify.Scan.Proof.Kit
+import ConLeche.Verify.Scan.Proof.LineLoop
+import ConLeche.Verify.Scan.Proof.JsonParseCorrect
+public import ConLeche.Verify.Scan.Proof.JsonParse
+public import ConLeche.Verify.Scan.Spec.Schema
 
 /-!
 # The line scanner reads standard JSON, then the schema
@@ -15,7 +14,7 @@ public section
 line that starts at `i`.  **`scanLineFwd_ok_iff`**: it returns the
 record `r` exactly when the line's bytes are a JSON text
 (`ConLeche/Json/Text.lean`) whose value the format schema decodes to
-`r` (`decodeLine`, `ConLeche/Verify/Scan/Schema.lean`), and then the
+`r` (`decodeLine`, `ConLeche/Verify/Scan/Spec/Schema.lean`), and then the
 position it returns is where the next line begins (`0` when no newline
 ends the line).  **`scanLineFwd_err_iff`**: it fails exactly when the
 line is no such text.  How it reports a failure is not specified.
@@ -24,28 +23,28 @@ The line is `lineAt b i`: the bytes from `i` up to the first newline,
 or to the end of the array.
 -/
 
+public section
+
 namespace ConLeche.Frontend
 
 open ConLeche (Json)
 open ConLeche.Json (JsonText TextBytes)
 
-/-- The bytes of the line at `i`: up to its newline, or to the end. -/
-@[expose] def lineAt (b : ByteArray) (i : USize) : ByteArray := ⟨⟨lineRest b i⟩⟩
+theorem lineAt_eq (b : ByteArray) (i : USize) : lineAt b i = ⟨⟨lineRest b i⟩⟩ := rfl
 
-/-- Where the line after the one at `i` begins: past the newline that
-ends it, or `0` when no newline does. -/
-@[expose] def nextLine (b : ByteArray) (i : USize) : USize :=
-  if (lineRest b i).length < (tailAt b i).length then
-    (i.toNat + (lineRest b i).length + 1).toUSize
-  else 0
+theorem nextLine_eq (b : ByteArray) (i : USize) :
+    nextLine b i =
+      if (lineRest b i).length < (tailAt b i).length then
+        (i.toNat + (lineRest b i).length + 1).toUSize
+      else 0 := rfl
 
 /-- The record of a line by the specification: its bytes are a JSON
 text, and the schema decodes the text's value. -/
 @[expose] def lineRecord (line : List UInt8) : Option LineRec :=
-  (Json.parseText line).bind fun v => (decodeLine v).toOption
+  (Json.parseText line).bind decodeLine
 
 theorem lineRecord_eq_some_iff (line : List UInt8) (r : LineRec) :
-    lineRecord line = some r ↔ ∃ v, TextBytes line v ∧ decodeLine v = .ok r := by
+    lineRecord line = some r ↔ ∃ v, TextBytes line v ∧ decodeLine v = some r := by
   unfold lineRecord
   constructor
   · intro h
@@ -54,19 +53,16 @@ theorem lineRecord_eq_some_iff (line : List UInt8) (r : LineRec) :
     | some v =>
       rw [hp] at h
       refine ⟨v, Json.parseText_sound hp, ?_⟩
-      simp only [Option.bind_some] at h
-      cases hd : decodeLine v with
-      | error e => rw [hd] at h; simp [Except.toOption] at h
-      | ok r' => rw [hd] at h; simp [Except.toOption] at h; rw [h]
+      simpa only [Option.bind_some] using h
   · rintro ⟨v, hv, hd⟩
     rw [Json.parseText_complete hv]
-    simp [hd, Except.toOption]
+    simp [hd]
 
 /-- The record of a line, read from its first non-blank byte: a value,
 decoded, and nothing but whitespace after it. -/
 private theorem lineRecord_spec (b : ByteArray) (i : USize) :
     lineRecord (lineRest b i) =
-      (valueSpec (fun j => (decodeLine j).toOption) (lineRest b (skipWs b i))).bind
+      (valueSpec decodeLine (lineRest b (skipWs b i))).bind
         fun (r, rest) => if Json.skipWs rest = [] then some r else none := by
   unfold lineRecord Json.parseText valueSpec
   rw [lineRest_skipWs]
@@ -76,12 +72,12 @@ private theorem lineRecord_spec (b : ByteArray) (i : USize) :
     obtain ⟨v, rest⟩ := p
     simp only [Option.bind_some]
     by_cases h : Json.skipWs rest = []
-    · cases hd : (decodeLine v).toOption <;> simp [h, hd]
+    · cases hd : decodeLine v <;> simp [h, hd]
     · simp only [h, ↓reduceIte, Option.bind_none]
-      cases (decodeLine v).toOption <;> simp [h]
+      cases decodeLine v <;> simp [h]
 
 private theorem lineSpec_open (t : List UInt8) :
-    lineSpec true 0 (none, .absent) t = valueSpec (fun j => (decodeLine j).toOption) (0x7B :: t) := by
+    lineSpec true 0 (none, .absent) t = valueSpec decodeLine (0x7B :: t) := by
   unfold lineSpec objSpec objFrom valueSpec
   rw [parseValue_open_obj]
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, BEq.rfl]
@@ -96,7 +92,7 @@ private theorem lineSpec_open (t : List UInt8) :
 
 private theorem lineObj_agrees (b : ByteArray) (s : USize) (h : byteAt b s = 123) :
     Agrees b s (scanLineLoop b (s + 1) true 0 0 .absent)
-      (valueSpec (fun j => (decodeLine j).toOption) (lineRest b s)) := by
+      (valueSpec decodeLine (lineRest b s)) := by
   obtain ⟨hv, hc⟩ := byteAt_eq_some h (by decide)
   have hc10 : b.uget s (usizeInBounds b s hv) ≠ 10 := by rw [hc]; decide
   rw [lineRest_of_lt hv hc10, hc, ← lineSpec_open]
@@ -104,7 +100,7 @@ private theorem lineObj_agrees (b : ByteArray) (s : USize) (h : byteAt b s = 123
     (by decide)).step hv hc10
 
 private theorem lineObj_none (b : ByteArray) (s : USize) (h : byteAt b s ≠ 123) :
-    valueSpec (fun j => (decodeLine j).toOption) (lineRest b s) = none := by
+    valueSpec decodeLine (lineRest b s) = none := by
   unfold valueSpec
   cases hp : Json.parseValue (lineRest b s) with
   | none => rfl
@@ -163,7 +159,7 @@ theorem scanLineFwd_spec (b : ByteArray) (i : USize) :
           refine ⟨trivial, ?_⟩
           have h1 := hlen hnil
           have h2 := USize.lt_iff_toNat_lt.mp hpi
-          unfold nextLine
+          rw [nextLine_eq]
           rw [length_tailAt]
           have : (lineRest b i).length < b.usize.toNat - i.toNat := by omega
           simp only [this, ↓reduceIte]
@@ -182,7 +178,7 @@ theorem scanLineFwd_spec (b : ByteArray) (i : USize) :
         simp only [hnil, ↓reduceIte]
         refine ⟨trivial, ?_⟩
         have h1 := hlen hnil
-        unfold nextLine
+        rw [nextLine_eq]
         rw [length_tailAt]
         have : ¬ (lineRest b i).length < b.usize.toNat - i.toNat := by
           have := USize.le_iff_toNat_le.mp hle; omega
@@ -192,12 +188,14 @@ theorem scanLineFwd_spec (b : ByteArray) (i : USize) :
     simp only [h123', ↓reduceIte]
     rw [hL, lineObj_none b s h123]; rfl
 
+namespace Proof
+
 /-- **The line scanner reads standard JSON, then the schema.** -/
 theorem scanLineFwd_ok_iff (b : ByteArray) (i : USize) (r : LineRec) (j : USize) :
     scanLineFwd b i = .ok r j ↔
-      (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = .ok r) ∧ j = nextLine b i := by
+      (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = some r) ∧ j = nextLine b i := by
   have h := scanLineFwd_spec b i
-  have e1 : (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = .ok r) ↔
+  have e1 : (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = some r) ↔
       lineRecord (lineRest b i) = some r := (lineRecord_eq_some_iff _ r).symm
   rw [e1]
   cases hs : scanLineFwd b i with
@@ -215,7 +213,7 @@ theorem scanLineFwd_ok_iff (b : ByteArray) (i : USize) (r : LineRec) (j : USize)
 
 /-- **A line the scanner refuses is no line of the format.** -/
 theorem scanLineFwd_err_iff (b : ByteArray) (i : USize) :
-    (∃ e, scanLineFwd b i = .err e) ↔ ¬ ∃ v r, JsonText (lineAt b i) v ∧ decodeLine v = .ok r := by
+    (∃ e, scanLineFwd b i = .err e) ↔ ¬ ∃ v r, JsonText (lineAt b i) v ∧ decodeLine v = some r := by
   have h := scanLineFwd_spec b i
   constructor
   · rintro ⟨e, he⟩ ⟨v, r, hv, hd⟩
@@ -228,5 +226,7 @@ theorem scanLineFwd_err_iff (b : ByteArray) (i : USize) :
     | ok r j =>
       rw [hs] at h
       exact absurd ⟨_, _, ((lineRecord_eq_some_iff _ r).mp h.1).choose_spec⟩ hn
+
+end Proof
 
 end ConLeche.Frontend

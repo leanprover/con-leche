@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Json.Parse
+public import ConLeche.Verify.Scan.Proof.JsonParse
 
 public section
 
@@ -9,7 +9,7 @@ public section
 
 `parseJson b = some v ↔ JsonText b v` (`parseJson_eq_some_iff`), and
 therefore the grammar is unambiguous (`jsonText_det`).  Each reader of
-`ConLeche/Json/Parse.lean` is proved against its production in both
+`ConLeche/Verify/Scan/Proof/JsonParse.lean` is proved against its production in both
 directions:
 
 * **soundness** — a reader that returns `v` and the rest `r` read a
@@ -1477,11 +1477,15 @@ theorem parseText_complete {l : List UInt8} {v : Json} (h : TextBytes l v) : par
 theorem parseJson_eq_some_iff (b : ByteArray) (v : Json) : parseJson b = some v ↔ JsonText b v :=
   ⟨parseText_sound, parseText_complete⟩
 
+namespace Proof
+
 /-- **The grammar is unambiguous**: a JSON text denotes one value. -/
 theorem jsonText_det {b : ByteArray} {v₁ v₂ : Json} (h₁ : JsonText b v₁) (h₂ : JsonText b v₂) :
     v₁ = v₂ := by
   have := (parseJson_eq_some_iff b v₁).mpr h₁
   rw [(parseJson_eq_some_iff b v₂).mpr h₂] at this
   exact Option.some.inj this |>.symm
+
+end Proof
 
 end ConLeche.Json

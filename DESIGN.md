@@ -128521,3 +128521,61 @@ Fixtures (`tests/olean.sh`):
   4.36.0: 3, naming that part, default and `--modular`.
 
 The olean gate stands at 695/695.  OVERVIEW's option entry loses the check-graph caveat.
+
+## TASK #661 — the line scanner's specification and proofs synced back from Lean core (2026-12-10, branch agent/661-json-sync, base master 0cc8c865a)
+
+Lean core adopted the task #641 scanner (lean4 #16946, merged) and reshaped its specification
+in review.  This lane ports that reshaping and the open lean4 #17104 to our tree.  Ported:
+
+* **#17104, `readNatDC`.**  A digit run of more than 18 digits is read in halves joined by
+  `Nat` multiplication (`readNatDC`), replacing the digit-by-digit `readNat`.  Proofs as
+  upstream: `readNatDC_eq`, `readNat64_eq` stated over `take (e - i)`, `foldl_digits_append`.
+  Measured (`instructions:u`, one run, `--verified --jobs=1`): a synthetic stream with one
+  10⁶-digit `natVal` line, 640.8 G → 0.856 G (40 s of parse before); `init-full`
+  254.235 G → 254.434 G (+0.08 %), same verdict (57977 accepted).  Regression guard in
+  `ScanTests` (lengths 1–10000, plain and escaped).
+* **a78a8e38b, declarative objects.**  `Field` = key string, reader, `optional` flag;
+  `decodeObject` = keys `Nodup` ∧ every non-optional field present, members read by
+  `readMembers`.  The bit tables (`bitTable`, `reqMask`, `BitsFit` by `decide`,
+  `decodeObject_obj`) are in `Verify/Scan/Proof/Fields.lean`.
+* **7e8849f75**: the spec states `Spec.decimalValue?`, `Spec.binderInfoOfString?`,
+  `Spec.hintsOfString?` itself; `Proof/Scalars.lean` shows the scanner's agree.
+* **f84896e0b**: keys are strings in the spec; `Key`, `keyTable`, `Key.ofString` move from
+  `Records.lean` to `Scanner.lean`.  Records holds only the types the theorems mention (and
+  `ScanErr`/`ScanRes`).
+* **196d78318 / 3965655e6**: decoders return `Option`; `decodeLine` is `<|>` over the line
+  kinds (`headerLine`, `nameLines`, `levelLines`, `exprLines`, `declLines`), each a one- or
+  two-field object.  `DecodeErr` is deleted (no user left); `IdxKey`, the member fold and
+  its payload (`FoldPayload`) live in `Proof/LineFold.lean` (`decodeLine_obj_eq_foldLine`).
+* **f5024f7a0, spec/proof separation.**  Spec: `ConLeche/Json/{Value,Text}.lean`,
+  `Verify/Scan/Spec/{Schema,Line}.lean` (`lineAt`/`nextLine` directly on lists).  Proofs:
+  `Verify/Scan/Proof/*` — the JSON parser and its correctness moved here from
+  `ConLeche/Json/`.  `Verify/Scan/Main.lean` states `scanLineFwd_ok_iff`,
+  `scanLineFwd_err_iff` (now with `decodeLine v = some r`) and `jsonText_det` from the spec
+  only; the proofs are `Proof.scanLineFwd_ok_iff` etc.  `Main` is a root import of
+  `ConLeche.lean`; `Verify/Frontend/{Lines,FalseLines}` keep using `Proof/Line`'s
+  `lineRecord` (`FalseLines` now goes through `decodeLine_obj_eq_foldLine`).
+
+Not synced, on the coordinator's ruling (our accepted language stays exactly as it was):
+* upstream's format changes — every key required (the five flags, `cidx`/`induct`, `nondep`,
+  `hints`, decl `all`), no `isReflexive`, no inductive `all`/`isUnsafe`, `mdata`, decl `all`
+  kept in the record; upstream's removal of `Field.optional` (4ef78986b, made when its last
+  optional key, `opaque`'s `isUnsafe`, became required — ours already is) is reverted
+  here: `Field.opt` marks def `all`/`hints`,
+  thm/opaque `all`, letE `nondep`, inductive `all`/`isUnsafe`, inductive-type
+  `isReflexive` and the five flags, ctor `cidx`/`induct`;
+* the writer (`Writer*.lean`, lean4 #17028): we have no exporter;
+* the JSON grammar did not change upstream.
+
+Local deviations from upstream's proofs: our proof modules keep the house module style
+(plain `public section`, `@[expose]` on what another file unfolds: `objSpec`, the decl bit
+orders, `lineFields`, `LinePayload.toSpec`, …) instead of upstream's `import all`;
+`decodeObject_one`/`_two` take `optional = false` hypotheses; `lineMember_eq` raises
+`maxHeartbeats` to 400000 (commented: ~280 `simp` calls over `keyTable` × four seen-states;
+the v4.36 toolchain does not fit the default).
+
+For con-ron / con-agua: the module paths changed (`ConLeche.Json.Parse{,Correct}` →
+`ConLeche.Verify.Scan.Proof.JsonParse{,Correct}`, `Verify/Scan/X` → `Verify/Scan/Proof/X`,
+`Verify/Scan/Schema` → `Verify/Scan/Spec/Schema`, new `Verify/Scan/{Main,Spec/Line,
+Proof/Fields,Proof/LineFold}`), `decodeLine` returns `Option`, `Key` lives in the scanner,
+and `readNat` is gone (`readNatDC`).

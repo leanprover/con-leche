@@ -167,9 +167,9 @@ driverv = sorted((a, b) for a in mods for b in edges[a]
 # lean4export line parser is implementation meant to be lifted into
 # Lean core as it stands: its two modules (the records and the scanner)
 # import nothing but Init/Std and each other.  Its specification and
-# proofs — the JSON grammar and parser (`ConLeche/Json/*`, which imports
-# nothing of ConLeche but itself) and the schema and the scanner proofs
-# (`ConLeche/Verify/Scan/*`) — import the implementation, never the
+# proofs — the JSON value and grammar (`ConLeche/Json/*`, which imports
+# nothing of ConLeche but itself), the schema, the JSON parser and the
+# scanner proofs (`ConLeche/Verify/Scan/*`) — import the implementation, never the
 # other way round (the implementation fence above already keeps
 # `Frontend/*` from `ConLeche.Json.*` and `ConLeche.Verify.*`).
 PARSER_IMPL = ('ConLeche.Frontend.Scan.Records', 'ConLeche.Frontend.Scan.Scanner')

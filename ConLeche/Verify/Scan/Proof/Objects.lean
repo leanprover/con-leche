@@ -1,8 +1,9 @@
 module
 
-import ConLeche.Verify.Scan.Keys
-public import ConLeche.Verify.Scan.Scalars
-import ConLeche.Json.ParseCorrect
+import ConLeche.Verify.Scan.Proof.Keys
+public import ConLeche.Verify.Scan.Proof.Fields
+public import ConLeche.Verify.Scan.Proof.Scalars
+import ConLeche.Verify.Scan.Proof.JsonParseCorrect
 
 public section
 
@@ -10,8 +11,10 @@ public section
 # The slot loops are the generic object decode
 
 Every object of the format is read by a slot loop of the scanner, and
-specified by `decodeObject` with the kind's field table
-(`ConLeche/Verify/Scan/Schema.lean`).  `objSpec` is the specification
+specified by `decodeObject` with the kind's field list
+(`ConLeche/Verify/Scan/Spec/Schema.lean`), which decodes as the list's bit
+table with the scanner's bits (`decodeObject_obj`,
+`ConLeche/Verify/Scan/Proof/Fields.lean`).  `objSpec` is the specification
 at a point inside the object: the rest of its members as the JSON
 parser reads them (`objFrom`, by where the loop stands — after `{`,
 after a member, after a comma), decoded from the loop's state on.  Each
@@ -32,15 +35,8 @@ after a member. -/
   else if seen == 0 then Json.parseObjectRest l
   else Json.parseMembers (Json.skipWs l)
 
-/-- The rest of an object's members, decoded from a state on. -/
-@[expose] def decodeRest (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
-    (kvs : List (String × Json)) (seen : UInt32) (st : σ) : Option α :=
-  match decodeMembers fields kvs seen st with
-  | .ok (seen', st') => if (seen' &&& req) != req then none else some (fin st')
-  | .error _ => none
-
 /-- The specification of a slot loop standing at the line `l`. -/
-@[expose] def objSpec (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
+@[expose] def objSpec (fields : Key → Option (BitField σ)) (req : UInt32) (fin : σ → α)
     (w : Bool) (seen : UInt32) (st : σ) (l : List UInt8) : Option (α × List UInt8) :=
   (objFrom w seen l).bind fun (kvs, r) => (decodeRest fields req fin kvs seen st).map (·, r)
 
@@ -85,24 +81,6 @@ theorem objFrom_cons_ws {c : UInt8} (hc : isWs c = true) (w : Bool) (seen : UInt
   rw [parseAfterMember_eq, parseAfterMember_eq, parseObjectRest_eq, parseObjectRest_eq,
     skipWs_cons_ws hc]
 
-theorem decodeRest_cons (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
-    (k : String) (jv : Json) (kvs : List (String × Json)) (seen : UInt32) (st : σ) :
-    decodeRest fields req fin ((k, jv) :: kvs) seen st =
-      match fields (Key.ofString k) with
-      | none => none
-      | some f =>
-        if (seen &&& f.mask) != 0 then none
-        else (f.read jv st).bind fun st' => decodeRest fields req fin kvs (seen ||| f.mask) st' := by
-  unfold decodeRest
-  rw [decodeMembers]
-  cases fields (Key.ofString k) with
-  | none => simp
-  | some f =>
-    by_cases hd : ((seen &&& f.mask) != 0) = true
-    · simp [hd]
-    · simp only [hd, Bool.false_eq_true, ↓reduceIte]
-      cases f.read jv st <;> simp
-
 theorem objFrom_true_quote (seen : UInt32) (t : List UInt8) :
     objFrom true seen (0x22 :: t) = Json.parseMembers (0x22 :: t) := by
   have hn : Json.skipWs (0x22 :: t) = 0x22 :: t := skipWs_cons_not (by decide) t
@@ -113,7 +91,7 @@ theorem objFrom_true_quote (seen : UInt32) (t : List UInt8) :
     simp [this, hn]
 
 section Steps
-variable {σ α : Type} (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α)
+variable {σ α : Type} (fields : Key → Option (BitField σ)) (req : UInt32) (fin : σ → α)
 
 theorem objSpec_ws {c : UInt8} (hc : isWs c = true) (w : Bool) (seen : UInt32) (st : σ)
     (l : List UInt8) :
@@ -130,11 +108,11 @@ theorem objSpec_close (w : Bool) (seen : UInt32) (st : σ) (l : List UInt8) :
   | false =>
     simp only [Bool.not_false, ↓reduceIte, parseAfterMember_eq, hn, Option.bind_some,
       Bool.false_and, Bool.false_eq_true]
-    simp [decodeRest, decodeMembers]
+    simp [decodeRest, decodeBits]
   | true =>
     by_cases hs : seen = 0
     · subst hs
-      simp [parseObjectRest_eq, hn, decodeRest, decodeMembers]
+      simp [parseObjectRest_eq, hn, decodeRest, decodeBits]
     · have : (seen == 0) = false := by simpa using hs
       simp [this, hn, parseMembers_ne_quote, hs]
 
@@ -323,9 +301,9 @@ theorem Agrees.bind {b : ByteArray} {v : USize} {res : ScanRes β}
 
 theorem bind_read_of (D : Json → Option β) (set : β → σ → σ) (m : UInt32) (st : σ)
     (l : List UInt8) (G : σ → List UInt8 → Option γ) :
-    (Json.parseValue l).bind (fun (jv, r₃) => ((Field.of m D set).read jv st).bind fun st' => G st' r₃) =
+    (Json.parseValue l).bind (fun (jv, r₃) => ((BitField.of m D set).read jv st).bind fun st' => G st' r₃) =
       (valueSpec D l).bind (fun (x, r) => G (set x st) r) := by
-  unfold valueSpec Field.of
+  unfold valueSpec BitField.of
   cases Json.parseValue l with
   | none => rfl
   | some p =>
@@ -339,7 +317,7 @@ One lemma per case shape of the loops' functional induction, stated
 with the case's own hypotheses. -/
 
 section Cases
-variable {σ α : Type} {fields : Key → Option (Field σ)} {req : UInt32} {fin : σ → α}
+variable {σ α : Type} {fields : Key → Option (BitField σ)} {req : UInt32} {fin : σ → α}
   {b : ByteArray} {i : USize} {w : Bool} {seen : UInt32} {st : σ}
 
 /-- A step over a byte of the line. -/
@@ -484,7 +462,7 @@ theorem obj_unknown (hfu : fields .kUnknown = none) (hi : i < b.usize)
 theorem obj_dup (hfu : fields .kUnknown = none) (hi : i < b.usize)
     (h34 : (b.uget i (usizeInBounds b i hi) == 34) = true) (hw : ¬ (!w) = true)
     {K : Key} (hk : keyOfMember b i (keyEnd b (i + 1)) = K) {m : UInt32}
-    (hdup : (seen &&& m != 0) = true) (hm : (fields K).map Field.mask = some m) {e : ScanErr} :
+    (hdup : (seen &&& m != 0) = true) (hm : (fields K).map BitField.mask = some m) {e : ScanErr} :
     Agrees b i (.err e) (objSpec fields req fin w seen st (lineRest b i)) := by
   have hc : b.uget i (usizeInBounds b i hi) = 0x22 := by simpa using h34
   have hw' : w = true := by simpa using hw
@@ -505,7 +483,7 @@ theorem obj_read_err (hfu : fields .kUnknown = none) (hi : i < b.usize)
     (hke : ¬ (keyEnd b (i + 1) == 0) = true) (hv : ¬ (valueAt b i (keyEnd b (i + 1)) == i) = true)
     {K : Key} (hk : keyOfMember b i (keyEnd b (i + 1)) = K)
     {m : UInt32} {D : Json → Option β} {set : β → σ → σ}
-    (hf : fields K = some (Field.of m D set))
+    (hf : fields K = some (BitField.of m D set))
     {R : ScanRes β} (hR : Agrees b (valueAt b i (keyEnd b (i + 1))) R
       (valueSpec D (lineRest b (valueAt b i (keyEnd b (i + 1))))))
     {e' : ScanErr} (hres : R = .err e') {e : ScanErr} :
@@ -526,7 +504,7 @@ theorem obj_read_ok (hfu : fields .kUnknown = none) (hi : i < b.usize)
     (hke : ¬ (keyEnd b (i + 1) == 0) = true) (hv : ¬ (valueAt b i (keyEnd b (i + 1)) == i) = true)
     {K : Key} (hk : keyOfMember b i (keyEnd b (i + 1)) = K)
     {m : UInt32} {D : Json → Option β} {set : β → σ → σ}
-    (hf : fields K = some (Field.of m D set))
+    (hf : fields K = some (BitField.of m D set))
     (hdup : ¬ (seen &&& m != 0) = true)
     {R : ScanRes β} (hR : Agrees b (valueAt b i (keyEnd b (i + 1))) R
       (valueSpec D (lineRest b (valueAt b i (keyEnd b (i + 1))))))
@@ -543,7 +521,7 @@ theorem obj_read_ok (hfu : fields .kUnknown = none) (hi : i < b.usize)
   subst hst
   obtain ⟨r, hspec, hrs, hep⟩ := hR.ok_inv
   rw [objSpec_member fields req fin hfu hi hc, hk]
-  have hm : (Field.of m D set).mask = m := rfl
+  have hm : (BitField.of m D set).mask = m := rfl
   simp only [hke, hv, Bool.false_eq_true, ↓reduceIte, hf, hm, hdup]
   rw [bind_read_of, hspec]
   have hre : lineRest b e = r := by rw [hep, lineRest_posOf hrs]
@@ -703,8 +681,8 @@ theorem nat_other {b : ByteArray} {i : USize} (hi : i < b.usize)
 
 theorem obj_other_head {b : ByteArray} {i : USize} (hi : i < b.usize)
     (hd : ¬ (b.uget i (usizeInBounds b i hi) == 123) = true)
-    (f : Json → Except DecodeErr α) (hf : ∀ j, (∀ kvs, j ≠ .obj kvs) → (f j).toOption = none) :
-    ∀ v r, Json.parseValue (lineRest b i) = some (v, r) → (f v).toOption = none := by
+    (f : Json → Option α) (hf : ∀ j, (∀ kvs, j ≠ .obj kvs) → f j = none) :
+    ∀ v r, Json.parseValue (lineRest b i) = some (v, r) → f v = none := by
   intro v r hv
   apply hf
   intro kvs hk
@@ -978,49 +956,31 @@ theorem parseValue_open_str (t : List UInt8) :
     Json.parseValue (0x22 :: t) = (Json.parseStringRest t).map fun (s, r) => (.str s, r) := by
   rw [Json.parseValue.eq_def]; simp
 
-theorem decodeObject_toOption_obj (fields : Key → Option (Field σ)) (req : UInt32) (init : σ)
-    (fin : σ → α) (kvs : List (String × Json)) :
-    (decodeObject fields req init fin (.obj kvs)).toOption = decodeRest fields req fin kvs 0 init := by
-  unfold decodeObject decodeRest
-  cases hd : decodeMembers fields kvs 0 init with
-  | error e => simp only [bind, Except.bind, hd]; rfl
-  | ok p =>
-    obtain ⟨seen, st⟩ := p
-    simp only [bind, Except.bind, hd]
-    by_cases h : ((seen &&& req) != req) = true
-    · simp only [h, ↓reduceIte]; rfl
-    · simp only [h, Bool.false_eq_true, ↓reduceIte]; rfl
-
-theorem decodeObject_toOption_nonobj (fields : Key → Option (Field σ)) (req : UInt32) (init : σ)
-    (fin : σ → α) (j : Json) (hj : ∀ kvs, j ≠ .obj kvs) :
-    (decodeObject fields req init fin j).toOption = none := by
-  cases j with
-  | obj kvs => exact absurd rfl (hj kvs)
-  | _ => rfl
-
-theorem objSpec_open (fields : Key → Option (Field σ)) (req : UInt32) (init : σ) (fin : σ → α)
-    (t : List UInt8) :
-    objSpec fields req fin true 0 init t =
-      valueSpec (fun j => (decodeObject fields req init fin j).toOption) (0x7B :: t) := by
+theorem objSpec_open {order : List Key} {fields : List (Field σ)} (hfit : BitsFit order fields)
+    (init : σ) (fin : σ → α) (t : List UInt8) :
+    objSpec (bitTable order fields) (reqMask order fields) fin true 0 init t =
+      valueSpec (decodeObject fields init fin) (0x7B :: t) := by
   unfold objSpec valueSpec objFrom
   rw [parseValue_open_obj]
   cases Json.parseObjectRest t with
   | none => rfl
   | some p =>
     obtain ⟨kvs, r⟩ := p
-    simp [decodeObject_toOption_obj]
+    simp [decodeObject_obj hfit]
 
 /-- An object reader: `{`, then its slot loop. -/
-theorem objWrap_agrees {fields : Key → Option (Field σ)} {req : UInt32} {init : σ} {fin : σ → α}
+theorem objWrap_agrees {order : List Key} {fields : List (Field σ)} {init : σ} {fin : σ → α}
     {b : ByteArray} {v : USize} {L : ScanRes α}
-    (hL : Agrees b (v + 1) L (objSpec fields req fin true 0 init (lineRest b (v + 1)))) (e : ScanErr) :
+    (hL : Agrees b (v + 1) L
+      (objSpec (bitTable order fields) (reqMask order fields) fin true 0 init (lineRest b (v + 1))))
+    (hfit : BitsFit order fields) (e : ScanErr) :
     Agrees b v (if byteAt b v == 123 then L else .err e)
-      (valueSpec (fun j => (decodeObject fields req init fin j).toOption) (lineRest b v)) := by
+      (valueSpec (decodeObject fields init fin) (lineRest b v)) := by
   by_cases h : byteAt b v = 123
   · obtain ⟨hv, hc⟩ := byteAt_eq_some h (by decide)
     have hc10 : b.uget v (usizeInBounds b v hv) ≠ 10 := by rw [hc]; decide
     simp only [h, BEq.rfl, ↓reduceIte]
-    rw [lineRest_of_lt hv hc10, hc, ← objSpec_open]
+    rw [lineRest_of_lt hv hc10, hc, ← objSpec_open hfit]
     exact hL.step hv hc10
   · have h' : (byteAt b v == 123) = false := by simpa using h
     simp only [h', Bool.false_eq_true, ↓reduceIte]
@@ -1031,7 +991,7 @@ theorem objWrap_agrees {fields : Key → Option (Field σ)} {req : UInt32} {init
     | some p =>
       obtain ⟨j, r⟩ := p
       simp only [Option.bind_some]
-      rw [decodeObject_toOption_nonobj]
+      rw [decodeObject_nonobj]
       · rfl
       · intro kvs hk
         obtain ⟨t, ht⟩ := (parseValue_head hp).2 kvs hk
@@ -1047,23 +1007,8 @@ def listD (D : Json → Option β) : Json → Option (List β)
 theorem natList_eq_listD : Json.natList? = listD Json.nat? := by
   funext j; cases j <;> rfl
 
-theorem mapM_toOption (item : Json → Except DecodeErr α) (xs : List Json) :
-    (xs.mapM item).toOption = xs.mapM (fun j => (item j).toOption) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mapM_cons]
-    cases hx : item x with
-    | error e => rfl
-    | ok y =>
-      simp only [Except.toOption, bind, Except.bind] at ih ⊢
-      cases hm : xs.mapM item with
-      | error e => rw [hm] at ih; simp only at ih; rw [← ih]; rfl
-      | ok ys => rw [hm] at ih; simp only at ih; rw [← ih]; rfl
-
-theorem decodeList_eq_listD (item : Json → Except DecodeErr α) :
-    decodeList item = listD (fun j => (item j).toOption) := by
-  funext j; cases j <;> simp [decodeList, listD, mapM_toOption]
+theorem decodeList_eq_listD (item : Json → Option α) : decodeList item = listD item := by
+  funext j; cases j <;> rfl
 
 theorem arrSpec_open (D : Json → Option β) (t : List UInt8) :
     arrSpec D true [] t = valueSpec (listD D) (0x5B :: t) := by
@@ -1167,7 +1112,7 @@ theorem parseStringRest_lit {P : List UInt8} {s : String} (hP : Json.strBody (P 
 
 
 /-- `{"regular": n}`, as an object kind of one required key. -/
-def hintFields : Key → Option (Field (Option Nat))
+def hintFields : Key → Option (BitField (Option Nat))
   | .kRegular => some (.of 1 Json.nat? fun n _ => some n)
   | _ => none
 
@@ -1188,31 +1133,35 @@ theorem hints_obj (kvs : List (String × Json)) :
   | [(k, v)] =>
     rw [decodeRest_cons]
     unfold Json.hints?
-    by_cases hk : Key.ofString k = .kRegular
-    · simp only [hk, BEq.rfl, ↓reduceIte, hintFields, Field.of, h0, Bool.false_eq_true, h1]
+    by_cases hk : k = "regular"
+    · subst hk
+      have hr : Key.ofString "regular" = .kRegular := rfl
+      simp only [hr, ↓reduceIte, hintFields, BitField.of, h0, Bool.false_eq_true, h1]
       cases v.nat? with
       | none => rfl
-      | some n => simp [decodeRest, decodeMembers, hintFin]
-    · have : (Key.ofString k == .kRegular) = false := by simpa using hk
-      simp only [this, Bool.false_eq_true, ↓reduceIte, hintFields_ne hk]
+      | some n => simp [decodeRest, decodeBits, hintFin]
+    · have hk' : Key.ofString k ≠ .kRegular := fun h =>
+        hk (Key.ofString_inj (h.trans (rfl : Key.kRegular = Key.ofString "regular"))
+          (by rw [h]; decide))
+      simp only [hk, ↓reduceIte, hintFields_ne hk']
   | (k, v) :: (k₂, v₂) :: rest =>
     rw [decodeRest_cons]
     by_cases hk : Key.ofString k = .kRegular
-    · simp only [hk, hintFields, Field.of, h0, Bool.false_eq_true, ↓reduceIte, h1]
+    · simp only [hk, hintFields, BitField.of, h0, Bool.false_eq_true, ↓reduceIte, h1]
       cases v.nat? with
       | none => rfl
       | some n =>
         simp only [Option.map_some, Option.bind_some]
         rw [decodeRest_cons]
         by_cases hk₂ : Key.ofString k₂ = .kRegular
-        · simp only [hk₂, hintFields, Field.of, h2, ↓reduceIte]; rfl
+        · simp only [hk₂, hintFields, BitField.of, h2, ↓reduceIte]; rfl
         · simp only [hintFields_ne hk₂]; rfl
     · simp only [hintFields_ne hk]; rfl
 
 theorem skipWs_skipWs (l : List UInt8) : Json.skipWs (Json.skipWs l) = Json.skipWs l :=
   Json.skipWs_of_noWsHead (Json.noWsHead_skipWs l)
 
-theorem objSpec_skipWs (fields : Key → Option (Field σ)) (req : UInt32) (fin : σ → α) (w : Bool)
+theorem objSpec_skipWs (fields : Key → Option (BitField σ)) (req : UInt32) (fin : σ → α) (w : Bool)
     (seen : UInt32) (st : σ) (l : List UInt8) :
     objSpec fields req fin w seen st (Json.skipWs l) = objSpec fields req fin w seen st l := by
   unfold objSpec objFrom
@@ -1463,8 +1412,8 @@ theorem scanHints_agrees' (b : ByteArray) (v : USize) :
 theorem scanStrNameLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (pre : Nat) (s : String) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanStrNameLoop b i w seen pre s)
-      (objSpec strNameFields 3 (fun (p, s) => NameRec.str p s) w seen (pre, s) (lineRest b i)) := by
-  have hfu : strNameFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf strNameFields) strNameFields) 3 (fun (p, s) => NameRec.str p s) w seen (pre, s) (lineRest b i)) := by
+  have hfu : bitTable (keysOf strNameFields) strNameFields .kUnknown = none := rfl
   fun_induction scanStrNameLoop b i w seen pre s
   case case1 i w seen pre s h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen pre s h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1504,8 +1453,8 @@ theorem scanStrNameLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
 theorem scanNumNameLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (n : Nat) (pre : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanNumNameLoop b i w seen n pre)
-      (objSpec numNameFields 3 (fun (n, p) => NameRec.num p n) w seen (n, pre) (lineRest b i)) := by
-  have hfu : numNameFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf numNameFields) numNameFields) 3 (fun (n, p) => NameRec.num p n) w seen (n, pre) (lineRest b i)) := by
+  have hfu : bitTable (keysOf numNameFields) numNameFields .kUnknown = none := rfl
   fun_induction scanNumNameLoop b i w seen n pre
   case case1 i w seen n pre h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen n pre h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1545,8 +1494,8 @@ theorem scanNumNameLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
 theorem scanAppExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (arg : Nat) (fn : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanAppExprLoop b i w seen arg fn)
-      (objSpec appFields 3 (fun (a, f) => ExprRec.app f a) w seen (arg, fn) (lineRest b i)) := by
-  have hfu : appFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf appFields) appFields) 3 (fun (a, f) => ExprRec.app f a) w seen (arg, fn) (lineRest b i)) := by
+  have hfu : bitTable (keysOf appFields) appFields .kUnknown = none := rfl
   fun_induction scanAppExprLoop b i w seen arg fn
   case case1 i w seen arg fn h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen arg fn h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1586,8 +1535,8 @@ theorem scanAppExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
 theorem scanLamExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (bi : BinderInfoRec) (bd : Nat) (nm : Nat) (ty : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanLamExprLoop b i w seen bi bd nm ty)
-      (objSpec binderFields 15 (fun (bi, b, n, t) => ExprRec.lam n bi t b) w seen (bi, bd, nm, ty) (lineRest b i)) := by
-  have hfu : binderFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf binderFields) binderFields) 15 (fun (bi, b, n, t) => ExprRec.lam n bi t b) w seen (bi, bd, nm, ty) (lineRest b i)) := by
+  have hfu : bitTable (keysOf binderFields) binderFields .kUnknown = none := rfl
   fun_induction scanLamExprLoop b i w seen bi bd nm ty
   case case1 i w seen bi bd nm ty h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen bi bd nm ty h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1645,8 +1594,8 @@ theorem scanLamExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
 theorem scanForallExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (bi : BinderInfoRec) (bd : Nat) (nm : Nat) (ty : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanForallExprLoop b i w seen bi bd nm ty)
-      (objSpec binderFields 15 (fun (bi, b, n, t) => ExprRec.forallE n bi t b) w seen (bi, bd, nm, ty) (lineRest b i)) := by
-  have hfu : binderFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf binderFields) binderFields) 15 (fun (bi, b, n, t) => ExprRec.forallE n bi t b) w seen (bi, bd, nm, ty) (lineRest b i)) := by
+  have hfu : bitTable (keysOf binderFields) binderFields .kUnknown = none := rfl
   fun_induction scanForallExprLoop b i w seen bi bd nm ty
   case case1 i w seen bi bd nm ty h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen bi bd nm ty h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1704,8 +1653,8 @@ theorem scanForallExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen :
 theorem scanLetExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (bd : Nat) (nm : Nat) (nd : Bool) (ty : Nat) (vl : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanLetExprLoop b i w seen bd nm nd ty vl)
-      (objSpec letFields 27 (fun (b, n, d, t, v) => ExprRec.letE n t v b d) w seen (bd, nm, nd, ty, vl) (lineRest b i)) := by
-  have hfu : letFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf letFields) letFields) 27 (fun (b, n, d, t, v) => ExprRec.letE n t v b d) w seen (bd, nm, nd, ty, vl) (lineRest b i)) := by
+  have hfu : bitTable (keysOf letFields) letFields .kUnknown = none := rfl
   fun_induction scanLetExprLoop b i w seen bd nm nd ty vl
   case case1 i w seen bd nm nd ty vl h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen bd nm nd ty vl h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1772,8 +1721,8 @@ theorem scanLetExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
 theorem scanConstExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (nm : Nat) (us : List Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanConstExprLoop b i w seen nm us)
-      (objSpec constFields 3 (fun (n, us) => ExprRec.const n us) w seen (nm, us) (lineRest b i)) := by
-  have hfu : constFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf constFields) constFields) 3 (fun (n, us) => ExprRec.const n us) w seen (nm, us) (lineRest b i)) := by
+  have hfu : bitTable (keysOf constFields) constFields .kUnknown = none := rfl
   fun_induction scanConstExprLoop b i w seen nm us
   case case1 i w seen nm us h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen nm us h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1813,8 +1762,8 @@ theorem scanConstExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : 
 theorem scanProjExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (ix : Nat) (st : Nat) (tn : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanProjExprLoop b i w seen ix st tn)
-      (objSpec projFields 7 (fun (i, s, t) => ExprRec.proj t i s) w seen (ix, st, tn) (lineRest b i)) := by
-  have hfu : projFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf projFields) projFields) 7 (fun (i, s, t) => ExprRec.proj t i s) w seen (ix, st, tn) (lineRest b i)) := by
+  have hfu : bitTable (keysOf projFields) projFields .kUnknown = none := rfl
   fun_induction scanProjExprLoop b i w seen ix st tn
   case case1 i w seen ix st tn h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen ix st tn h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1863,8 +1812,8 @@ theorem scanProjExprLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : U
 theorem scanRuleLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (ct : Nat) (nf : Nat) (rhs : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanRuleLoop b i w seen ct nf rhs)
-      (objSpec ruleFields 7 id w seen (⟨ct, nf, rhs⟩ : RuleRec) (lineRest b i)) := by
-  have hfu : ruleFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf ruleFields) ruleFields) 7 id w seen (⟨ct, nf, rhs⟩ : RuleRec) (lineRest b i)) := by
+  have hfu : bitTable (keysOf ruleFields) ruleFields .kUnknown = none := rfl
   fun_induction scanRuleLoop b i w seen ct nf rhs
   case case1 i w seen ct nf rhs h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen ct nf rhs h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -1911,13 +1860,13 @@ theorem scanRuleLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt3
   case case24 i w seen ct nf rhs h => exact obj_end h
 
 theorem scanRule_agrees (b : ByteArray) (v : USize) :
-    Agrees b v (scanRule b v) (valueSpec (fun j => (decodeRule j).toOption) (lineRest b v)) :=
-  objWrap_agrees (scanRuleLoop_agrees b (v + 1) true 0 0 0 0 (fun h => absurd h (by decide))) _
+    Agrees b v (scanRule b v) (valueSpec decodeRule (lineRest b v)) :=
+  objWrap_agrees (scanRuleLoop_agrees b (v + 1) true 0 0 0 0 (fun h => absurd h (by decide))) (by decide) _
 
 theorem scanRuleListLoop_agrees (b : ByteArray) (i : USize) (acc : List RuleRec) (w : Bool)
     (hacc : w = false → acc ≠ []) :
     Agrees b i (scanRuleListLoop b i acc w)
-      (arrSpec (fun j => (decodeRule j).toOption) w acc (lineRest b i)) := by
+      (arrSpec decodeRule w acc (lineRest b i)) := by
   fun_induction scanRuleListLoop b i acc w
   case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
   case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
@@ -1934,7 +1883,7 @@ theorem scanRuleListLoop_agrees (b : ByteArray) (i : USize) (acc : List RuleRec)
     exact absurd (arr_item_progress (scanRule_agrees b i) hres) hj
   case case10 i acc w h c hws h93 h44 hd =>
     exact arr_other h hws h93 h44
-      (obj_other_head h hd decodeRule (decodeObject_toOption_nonobj _ _ _ _))
+      (obj_other_head h hd decodeRule (decodeObject_nonobj _ _ _))
   case case11 i acc w h => exact arr_end h
 
 theorem scanRules_agrees' (b : ByteArray) (v : USize) :
@@ -1946,8 +1895,8 @@ theorem scanRules_agrees' (b : ByteArray) (v : USize) :
 theorem scanIndRecLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (isUns : Bool) (kf : Bool) (lps : List Nat) (nm : Nat) (nIdx : Nat) (nMin : Nat) (nMot : Nat) (nP : Nat) (rules : List RuleRec) (ty : Nat) (al : List Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanIndRecLoop b i w seen isUns kf lps nm nIdx nMin nMot nP rules ty al)
-      (objSpec indRecFields 2047 id w seen (⟨⟨nm, lps, ty⟩, isUns, kf, nIdx, nMin, nMot, nP, rules, al⟩ : IndRecRec) (lineRest b i)) := by
-  have hfu : indRecFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf indRecFields) indRecFields) 2047 id w seen (⟨⟨nm, lps, ty⟩, isUns, kf, nIdx, nMin, nMot, nP, rules, al⟩ : IndRecRec) (lineRest b i)) := by
+  have hfu : bitTable (keysOf indRecFields) indRecFields .kUnknown = none := rfl
   fun_induction scanIndRecLoop b i w seen isUns kf lps nm nIdx nMin nMot nP rules ty al
   case case1 i w seen isUns kf lps nm nIdx nMin nMot nP rules ty al h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen isUns kf lps nm nIdx nMin nMot nP rules ty al h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -2068,9 +2017,9 @@ theorem scanIndRecLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UIn
 theorem scanIndTypeLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (ctors : List Nat) (isRec : Bool) (isUns : Bool) (lps : List Nat) (nm : Nat) (nIdx : Nat) (nNest : Nat) (nP : Nat) (ty : Nat) (al : List Nat) (fI fK fP fE fL : Option Bool) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanIndTypeLoop b i w seen ctors isRec isUns lps nm nIdx nNest nP ty al fI fK fP fE fL)
-      (objSpec indTypeFields 2039 id w seen
+      (objSpec (bitTable (keysOf indTypeFields) indTypeFields) 2039 id w seen
         (⟨⟨nm, lps, ty⟩, ctors, isRec, isUns, nIdx, nNest, nP, al, fI, fK, fP, fE, fL⟩ : IndTypeRec) (lineRest b i)) := by
-  have hfu : indTypeFields .kUnknown = none := rfl
+  have hfu : bitTable (keysOf indTypeFields) indTypeFields .kUnknown = none := rfl
   fun_induction scanIndTypeLoop b i w seen ctors isRec isUns lps nm nIdx nNest nP ty al fI fK fP fE fL
   case case1 i w seen ctors isRec isUns lps nm nIdx nNest nP ty al fI fK fP fE fL h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen ctors isRec isUns lps nm nIdx nNest nP ty al fI fK fP fE fL h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -2236,8 +2185,8 @@ theorem scanIndTypeLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
 theorem scanIndCtorLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (isUns : Bool) (lps : List Nat) (nm : Nat) (nF : Nat) (nP : Nat) (ty : Nat) (ci : Option Nat) (ind : Option Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanIndCtorLoop b i w seen isUns lps nm nF nP ty ci ind)
-      (objSpec indCtorFields 252 id w seen (⟨⟨nm, lps, ty⟩, isUns, nF, nP, ci, ind⟩ : IndCtorRec) (lineRest b i)) := by
-  have hfu : indCtorFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf indCtorFields) indCtorFields) 252 id w seen (⟨⟨nm, lps, ty⟩, isUns, nF, nP, ci, ind⟩ : IndCtorRec) (lineRest b i)) := by
+  have hfu : bitTable (keysOf indCtorFields) indCtorFields .kUnknown = none := rfl
   fun_induction scanIndCtorLoop b i w seen isUns lps nm nF nP ty ci ind
   case case1 i w seen isUns lps nm nF nP ty ci ind h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen isUns lps nm nF nP ty ci ind h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -2329,13 +2278,13 @@ theorem scanIndCtorLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
   case case44 i w seen isUns lps nm nF nP ty ci ind h => exact obj_end h
 
 theorem scanIndRec_agrees (b : ByteArray) (v : USize) :
-    Agrees b v (scanIndRec b v) (valueSpec (fun j => (decodeIndRec j).toOption) (lineRest b v)) :=
-  objWrap_agrees (scanIndRecLoop_agrees b (v + 1) true 0 false false [] 0 0 0 0 0 [] 0 [] (fun h => absurd h (by decide))) _
+    Agrees b v (scanIndRec b v) (valueSpec decodeIndRec (lineRest b v)) :=
+  objWrap_agrees (scanIndRecLoop_agrees b (v + 1) true 0 false false [] 0 0 0 0 0 [] 0 [] (fun h => absurd h (by decide))) (by decide) _
 
 theorem scanIndRecListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndRecRec) (w : Bool)
     (hacc : w = false → acc ≠ []) :
     Agrees b i (scanIndRecListLoop b i acc w)
-      (arrSpec (fun j => (decodeIndRec j).toOption) w acc (lineRest b i)) := by
+      (arrSpec decodeIndRec w acc (lineRest b i)) := by
   fun_induction scanIndRecListLoop b i acc w
   case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
   case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
@@ -2352,7 +2301,7 @@ theorem scanIndRecListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndRec
     exact absurd (arr_item_progress (scanIndRec_agrees b i) hres) hj
   case case10 i acc w h c hws h93 h44 hd =>
     exact arr_other h hws h93 h44
-      (obj_other_head h hd decodeIndRec (decodeObject_toOption_nonobj _ _ _ _))
+      (obj_other_head h hd decodeIndRec (decodeObject_nonobj _ _ _))
   case case11 i acc w h => exact arr_end h
 
 theorem scanIndRecs_agrees' (b : ByteArray) (v : USize) :
@@ -2362,14 +2311,14 @@ theorem scanIndRecs_agrees' (b : ByteArray) (v : USize) :
 
 
 theorem scanIndType_agrees (b : ByteArray) (v : USize) :
-    Agrees b v (scanIndType b v) (valueSpec (fun j => (decodeIndType j).toOption) (lineRest b v)) :=
+    Agrees b v (scanIndType b v) (valueSpec decodeIndType (lineRest b v)) :=
   objWrap_agrees (scanIndTypeLoop_agrees b (v + 1) true 0 [] false false [] 0 0 0 0 0 []
-    none none none none none (fun h => absurd h (by decide))) _
+    none none none none none (fun h => absurd h (by decide))) (by decide) _
 
 theorem scanIndTypeListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndTypeRec) (w : Bool)
     (hacc : w = false → acc ≠ []) :
     Agrees b i (scanIndTypeListLoop b i acc w)
-      (arrSpec (fun j => (decodeIndType j).toOption) w acc (lineRest b i)) := by
+      (arrSpec decodeIndType w acc (lineRest b i)) := by
   fun_induction scanIndTypeListLoop b i acc w
   case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
   case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
@@ -2386,7 +2335,7 @@ theorem scanIndTypeListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndTy
     exact absurd (arr_item_progress (scanIndType_agrees b i) hres) hj
   case case10 i acc w h c hws h93 h44 hd =>
     exact arr_other h hws h93 h44
-      (obj_other_head h hd decodeIndType (decodeObject_toOption_nonobj _ _ _ _))
+      (obj_other_head h hd decodeIndType (decodeObject_nonobj _ _ _))
   case case11 i acc w h => exact arr_end h
 
 theorem scanIndTypes_agrees' (b : ByteArray) (v : USize) :
@@ -2396,13 +2345,13 @@ theorem scanIndTypes_agrees' (b : ByteArray) (v : USize) :
 
 
 theorem scanIndCtor_agrees (b : ByteArray) (v : USize) :
-    Agrees b v (scanIndCtor b v) (valueSpec (fun j => (decodeIndCtor j).toOption) (lineRest b v)) :=
-  objWrap_agrees (scanIndCtorLoop_agrees b (v + 1) true 0 false [] 0 0 0 0 none none (fun h => absurd h (by decide))) _
+    Agrees b v (scanIndCtor b v) (valueSpec decodeIndCtor (lineRest b v)) :=
+  objWrap_agrees (scanIndCtorLoop_agrees b (v + 1) true 0 false [] 0 0 0 0 none none (fun h => absurd h (by decide))) (by decide) _
 
 theorem scanIndCtorListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndCtorRec) (w : Bool)
     (hacc : w = false → acc ≠ []) :
     Agrees b i (scanIndCtorListLoop b i acc w)
-      (arrSpec (fun j => (decodeIndCtor j).toOption) w acc (lineRest b i)) := by
+      (arrSpec decodeIndCtor w acc (lineRest b i)) := by
   fun_induction scanIndCtorListLoop b i acc w
   case case1 i acc w h c hws ih => exact arr_ws h hws (ih hacc)
   case case2 i acc w h c hws h93 hbad => exact arr_close_err h h93 hbad
@@ -2419,7 +2368,7 @@ theorem scanIndCtorListLoop_agrees (b : ByteArray) (i : USize) (acc : List IndCt
     exact absurd (arr_item_progress (scanIndCtor_agrees b i) hres) hj
   case case10 i acc w h c hws h93 h44 hd =>
     exact arr_other h hws h93 h44
-      (obj_other_head h hd decodeIndCtor (decodeObject_toOption_nonobj _ _ _ _))
+      (obj_other_head h hd decodeIndCtor (decodeObject_nonobj _ _ _))
   case case11 i acc w h => exact arr_end h
 
 theorem scanIndCtors_agrees' (b : ByteArray) (v : USize) :
@@ -2427,12 +2376,20 @@ theorem scanIndCtors_agrees' (b : ByteArray) (v : USize) :
   rw [decodeList_eq_listD]
   exact listWrap_agrees (scanIndCtorListLoop_agrees b (v + 1) [] true (fun h => absurd h (by decide))) _
 
+/-! ### The declarations' bit orders
+
+The scanner's bit order of the keys of `thm`, `def` and `opaque`; every
+other kind lists its fields in that order (`keysOf`). -/
+
+@[expose] def thmOrder : List Key := [.kAll, .kLevelParams, .kName, .kType, .kValue]
+@[expose] def defOrder : List Key := [.kAll, .kHints, .kLevelParams, .kName, .kSafety, .kType, .kValue]
+@[expose] def opaqueOrder : List Key := [.kAll, .kIsUnsafe, .kLevelParams, .kName, .kType, .kValue]
 
 theorem scanAxiomDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (isUns : Bool) (lps : List Nat) (nm : Nat) (ty : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanAxiomDeclLoop b i w seen isUns lps nm ty)
-      (objSpec axiomFields 15 (fun d => DeclRec.ax d.cv d.isUnsafe) w seen ({ cv := ⟨nm, lps, ty⟩, isUnsafe := isUns } : DeclFields) (lineRest b i)) := by
-  have hfu : axiomFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf axiomFields) axiomFields) 15 (fun d => DeclRec.ax d.cv d.isUnsafe) w seen ({ cv := ⟨nm, lps, ty⟩, isUnsafe := isUns } : DeclFields) (lineRest b i)) := by
+  have hfu : bitTable (keysOf axiomFields) axiomFields .kUnknown = none := rfl
   fun_induction scanAxiomDeclLoop b i w seen isUns lps nm ty
   case case1 i w seen isUns lps nm ty h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen isUns lps nm ty h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -2490,8 +2447,8 @@ theorem scanAxiomDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : 
 theorem scanDefDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (hints : HintsRec) (lps : List Nat) (nm : Nat) (safety : String) (ty : Nat) (vl : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanDefDeclLoop b i w seen hints lps nm safety ty vl)
-      (objSpec defFields 124 (fun d => DeclRec.defn d.cv d.value d.hints d.safety) w seen ({ cv := ⟨nm, lps, ty⟩, value := vl, hints := hints, safety := safety } : DeclFields) (lineRest b i)) := by
-  have hfu : defFields .kUnknown = none := rfl
+      (objSpec (bitTable defOrder defFields) 124 (fun d => DeclRec.defn d.cv d.value d.hints d.safety) w seen ({ cv := ⟨nm, lps, ty⟩, value := vl, hints := hints, safety := safety } : DeclFields) (lineRest b i)) := by
+  have hfu : bitTable defOrder defFields .kUnknown = none := rfl
   fun_induction scanDefDeclLoop b i w seen hints lps nm safety ty vl
   case case1 i w seen hints lps nm safety ty vl h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen hints lps nm safety ty vl h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -2576,8 +2533,8 @@ theorem scanDefDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
 theorem scanThmDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (lps : List Nat) (nm : Nat) (ty : Nat) (vl : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanThmDeclLoop b i w seen lps nm ty vl)
-      (objSpec thmFields 30 (fun d => DeclRec.thm d.cv d.value) w seen ({ cv := ⟨nm, lps, ty⟩, value := vl } : DeclFields) (lineRest b i)) := by
-  have hfu : thmFields .kUnknown = none := rfl
+      (objSpec (bitTable thmOrder thmFields) 30 (fun d => DeclRec.thm d.cv d.value) w seen ({ cv := ⟨nm, lps, ty⟩, value := vl } : DeclFields) (lineRest b i)) := by
+  have hfu : bitTable thmOrder thmFields .kUnknown = none := rfl
   fun_induction scanThmDeclLoop b i w seen lps nm ty vl
   case case1 i w seen lps nm ty vl h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen lps nm ty vl h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -2644,8 +2601,8 @@ theorem scanThmDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UI
 theorem scanOpaqueDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (isUns : Bool) (lps : List Nat) (nm : Nat) (ty : Nat) (vl : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanOpaqueDeclLoop b i w seen isUns lps nm ty vl)
-      (objSpec opaqueFields 62 (fun d => DeclRec.opaq d.cv d.value d.isUnsafe) w seen ({ cv := ⟨nm, lps, ty⟩, isUnsafe := isUns, value := vl } : DeclFields) (lineRest b i)) := by
-  have hfu : opaqueFields .kUnknown = none := rfl
+      (objSpec (bitTable opaqueOrder opaqueFields) 62 (fun d => DeclRec.opaq d.cv d.value d.isUnsafe) w seen ({ cv := ⟨nm, lps, ty⟩, isUnsafe := isUns, value := vl } : DeclFields) (lineRest b i)) := by
+  have hfu : bitTable opaqueOrder opaqueFields .kUnknown = none := rfl
   fun_induction scanOpaqueDeclLoop b i w seen isUns lps nm ty vl
   case case1 i w seen isUns lps nm ty vl h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen isUns lps nm ty vl h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -2721,8 +2678,8 @@ theorem scanOpaqueDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen :
 theorem scanQuotDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (kind : String) (lps : List Nat) (nm : Nat) (ty : Nat) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanQuotDeclLoop b i w seen kind lps nm ty)
-      (objSpec quotFields 15 (fun d => DeclRec.quot d.cv d.kind) w seen ({ cv := ⟨nm, lps, ty⟩, kind := kind } : DeclFields) (lineRest b i)) := by
-  have hfu : quotFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf quotFields) quotFields) 15 (fun d => DeclRec.quot d.cv d.kind) w seen ({ cv := ⟨nm, lps, ty⟩, kind := kind } : DeclFields) (lineRest b i)) := by
+  have hfu : bitTable (keysOf quotFields) quotFields .kUnknown = none := rfl
   fun_induction scanQuotDeclLoop b i w seen kind lps nm ty
   case case1 i w seen kind lps nm ty h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen kind lps nm ty h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)
@@ -2780,8 +2737,8 @@ theorem scanQuotDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : U
 theorem scanIndDeclLoop_agrees (b : ByteArray) (i : USize) (w : Bool) (seen : UInt32)
     (ctors : List IndCtorRec) (recs : List IndRecRec) (types : List IndTypeRec) (hw : w = false → seen ≠ 0) :
     Agrees b i (scanIndDeclLoop b i w seen ctors recs types)
-      (objSpec indFields 26 (fun (cs, rs, ts) => DeclRec.ind ts cs rs) w seen (ctors, recs, types) (lineRest b i)) := by
-  have hfu : indFields .kUnknown = none := rfl
+      (objSpec (bitTable (keysOf indFields) indFields) 26 (fun (cs, rs, ts) => DeclRec.ind ts cs rs) w seen (ctors, recs, types) (lineRest b i)) := by
+  have hfu : bitTable (keysOf indFields) indFields .kUnknown = none := rfl
   fun_induction scanIndDeclLoop b i w seen ctors recs types
   case case1 i w seen ctors recs types h c hc ih => exact obj_ws h hc (ih hw)
   case case2 i w seen ctors recs types h c hws h125 hbad => exact obj_close_err h h125 hws (.inl hbad)

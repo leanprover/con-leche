@@ -10,7 +10,7 @@ public import ConLeche.Json.Text
 `parseJson` reads a JSON text (`ConLeche/Json/Text.lean`) into its
 value: a plain recursive-descent parser over the byte list, written for
 clarity, not speed.  It is the relation's executable reading —
-`parseJson_eq_some_iff` (`ConLeche/Json/ParseCorrect.lean`) says it
+`parseJson_eq_some_iff` (`ConLeche/Verify/Scan/Proof/JsonParseCorrect.lean`) says it
 returns `v` exactly when `JsonText b v` — and the route by which the
 grammar's unambiguity (`jsonText_det`) and the line scanner's
 correctness (`ConLeche/Verify/Scan/`) are proved.  Nothing in the
@@ -23,7 +23,7 @@ bracket, at an element (member), after an element (member) — which are
 the states a byte-at-a-time scanner passes through.  A reader that
 continues after a value it read guards the recursion with
 `rest.length < l.length`, which makes termination the input's length;
-the guard always holds (`ConLeche/Json/ParseCorrect.lean`).
+the guard always holds (`ConLeche/Verify/Scan/Proof/JsonParseCorrect.lean`).
 -/
 
 namespace ConLeche.Json

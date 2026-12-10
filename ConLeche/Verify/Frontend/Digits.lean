@@ -9,8 +9,8 @@ the private view is needed at this one site of the proof tier (the
 other is the test that decides the template on a fixture,
 `tests/ConLecheTests/FileTests.lean`). -/
 import all Init.Data.Repr
-import ConLeche.Verify.Scan.Scalars
-public import ConLeche.Verify.Scan.Kit
+import ConLeche.Verify.Scan.Proof.Scalars
+public import ConLeche.Verify.Scan.Proof.Kit
 public import ConLeche.Json.Text
 
 public section

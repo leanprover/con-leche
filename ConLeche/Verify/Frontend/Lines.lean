@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Frontend.ExportC
-public import ConLeche.Verify.Scan.Line
+public import ConLeche.Verify.Scan.Proof.Line
 
 public section
 
@@ -82,7 +82,7 @@ theorem length_lineRest_lt {b : ByteArray} {i : USize} (h : (lineRest b i).lengt
 
 theorem toNat_nextLine {b : ByteArray} {i : USize} (h : (lineRest b i).length < (tailAt b i).length) :
     (nextLine b i).toNat = i.toNat + (lineRest b i).length + 1 := by
-  unfold nextLine
+  rw [nextLine_eq]
   simp only [h, ↓reduceIte]
   have h1 := length_tailAt b i
   have h2 := USize.toNat_lt_size b.usize
@@ -92,7 +92,7 @@ theorem toNat_nextLine {b : ByteArray} {i : USize} (h : (lineRest b i).length < 
 theorem nextLine_ne_zero_iff {b : ByteArray} {i : USize} :
     nextLine b i ≠ 0 ↔ (lineRest b i).length < (tailAt b i).length := by
   constructor
-  · intro h; unfold nextLine at h; split at h
+  · intro h; rw [nextLine_eq] at h; split at h
     · assumption
     · exact absurd rfl h
   · intro h hz

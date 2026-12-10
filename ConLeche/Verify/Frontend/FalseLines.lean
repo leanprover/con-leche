@@ -1,8 +1,9 @@
 module
 
 public import ConLeche.Verify.Frontend.Digits
-public import ConLeche.Verify.Scan.Line
-public import ConLeche.Json.ParseCorrect
+public import ConLeche.Verify.Scan.Proof.Line
+public import ConLeche.Verify.Scan.Proof.JsonParseCorrect
+import ConLeche.Verify.Scan.Proof.LineFold
 
 public section
 
@@ -135,9 +136,10 @@ theorem lineRecord_nameFalse (i : Nat) :
           (ValueText.str (key_of ['F', 'a', 'l', 's', 'e'] [70, 97, 108, 115, 101] "False")))))))))
   apply (lineRecord_eq_some_iff _ _).mpr
   refine ⟨_, textBytes_congr (textBytes_of hv) (by simp), ?_⟩
-  simp [decodeLine, decodeLineMembers, decodeLineMember, Key.ofString, keyTable, decodeStrName,
-      decodeObject, decodeMembers, strNameFields, Field.of, Json.nat?, Json.str?,
-      LinePayload.isAbsent, closeLine, bind, Except.bind, pure, Except.pure]
+  rw [decodeLine_obj_eq_foldLine]
+  simp [foldLine, decodeLineMembers, decodeLineMember, memberRead, decodeStrName, decodeObject,
+    readMembers, fieldOf, strNameFields, Field.of, Json.nat?, Json.str?, FoldPayload.isAbsent,
+    closeLine]
 
 theorem nl_nameFalse (i : Nat) :
     10 ∉ lit s!"\{\"in\":{i},\"str\":\{\"pre\":0,\"str\":\"False\"}}" := by
@@ -164,9 +166,10 @@ theorem lineRecord_constFalse (j i : Nat) :
         (MembersText.one (member_of (key_of ['u', 's'] [117, 115] "us") arr0_of)))))))
   apply (lineRecord_eq_some_iff _ _).mpr
   refine ⟨_, textBytes_congr (textBytes_of hv) (by simp), ?_⟩
-  simp [decodeLine, decodeLineMembers, decodeLineMember, Key.ofString, keyTable, decodeConst,
-    decodeObject, decodeMembers, constFields, Field.of, Json.nat?, Json.natList?,
-    LinePayload.isAbsent, closeLine, bind, Except.bind, pure, Except.pure]
+  rw [decodeLine_obj_eq_foldLine]
+  simp [foldLine, decodeLineMembers, decodeLineMember, memberRead, decodeConst, decodeObject,
+    readMembers, fieldOf, constFields, Field.of, Json.nat?, Json.natList?, FoldPayload.isAbsent,
+    closeLine]
 
 theorem nl_constFalse (j i : Nat) :
     10 ∉ lit s!"\{\"ie\":{j},\"const\":\{\"name\":{i},\"us\":[]}}" := by
@@ -205,9 +208,10 @@ theorem lineRecord_thm (k j v : Nat) :
               "value") (num_of hdv))))))))))
   apply (lineRecord_eq_some_iff _ _).mpr
   refine ⟨_, textBytes_congr (textBytes_of hv) (by simp), ?_⟩
-  simp [decodeLine, decodeLineMembers, decodeLineMember, Key.ofString, keyTable, decodeThm,
-    decodeObject, decodeMembers, thmFields, cvFields, Field.of, Field.check, Json.nat?,
-    Json.natList?, LinePayload.isAbsent, closeLine, bind, Except.bind, pure, Except.pure]
+  rw [decodeLine_obj_eq_foldLine]
+  simp [foldLine, decodeLineMembers, decodeLineMember, memberRead, decodeThm, decodeObject,
+    readMembers, fieldOf, thmFields, cvFields, allField, valueField, Field.opt, Field.of,
+    Field.check, Json.nat?, Json.natList?, FoldPayload.isAbsent, closeLine]
 
 theorem nl_thm (k j v : Nat) :
     10 ∉ lit s!"\{\"thm\":\{\"all\":[{k}],\"levelParams\":[],\"name\":{k},\"type\":{j},\"value\":{v}}}" := by
