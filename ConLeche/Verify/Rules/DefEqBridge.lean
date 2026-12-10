@@ -25,11 +25,11 @@ rules:
 | `propIrrel` | `propIrrel_bridge` |
 | `defeqOffset` | `refl` / `natZero` / `natSucc` / `app` |
 | `tryUnfoldProjApp` | the `whnfCore` bridge |
-| `lazyDeltaStep` | `Red.delta` + the `whnfCore` bridge per unfolded side; `defeqSpine_bridge` |
+| `lazyDeltaStep` | `Red.strOfList` (the old string-literal rule); `Red.delta` + the `whnfCore` bridge per unfolded side; `defeqSpine_bridge` |
 | `lazyDeltaReduction` | literal acceleration `redL`/`redR`; the steps' `Red` chains |
 | `lazyDeltaProjReduction` / `defeqProjPair` | `projArg` chains; `DefEq.proj`; `reduceProjCore_bridge` |
 | the restart after the full `whnfCore` | `DefEq.redBoth` + the `defeq` bridge |
-| `defeqStuck` (`DefeqStuckExit`) | `fvar` / `const` / `spine` / `strLitL`/`R` / η / `stuckIrrel_bridge` |
+| `defeqStuck` (`DefeqStuckExit`) | `fvar` / `const` / `spine` / η / `stuckIrrel_bridge` |
 -/
 
 namespace ConLeche.Rules
@@ -268,7 +268,14 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge env r.whnfCore)
   cases hda : unfoldableHead env a <;> cases hdb : unfoldableHead env b <;>
     rw [hda, hdb] at h <;> dsimp only at h
   · exact hU h
-  · -- only `b` unfolds: `a`'s projection application first
+  · -- only `b` unfolds: `a`'s old string-literal expansion, then its projection application
+    cases hx : strOfListExpand env a b with
+    | some a₂ =>
+      rw [hx] at h; dsimp only at h
+      obtain ⟨s, _, rfl, _, ho, rfl⟩ := strOfListExpand_some hx
+      exact deltaQuick_bridge hd hi h (.strOfList ho) .refl
+    | none =>
+    rw [hx] at h; dsimp only at h
     cases ht : tryUnfoldProjApp r d a with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
@@ -285,7 +292,14 @@ theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge env r.whnfCore)
         cases hw : r.whnfCore true d b₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok x => rw [hw] at h; exact hR hu hw h
-  · -- only `a` unfolds: `b`'s projection application first
+  · -- only `a` unfolds: `b`'s old string-literal expansion, then its projection application
+    cases hx : strOfListExpand env b a with
+    | some b₂ =>
+      rw [hx] at h; dsimp only at h
+      obtain ⟨s, _, rfl, _, ho, rfl⟩ := strOfListExpand_some hx
+      exact deltaQuick_bridge hd hi h .refl (.strOfList ho)
+    | none =>
+    rw [hx] at h; dsimp only at h
     cases ht : tryUnfoldProjApp r d b with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
@@ -486,25 +500,17 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     case eq => exact .proj hss
     all_goals
       dsimp only at h
-      cases hra : reduceProjCore .verified r env d sn i a with
-      | error err => rw [hra] at h; exact nomatch h
-      | ok oa =>
+      cases hra : reduceProjCore .verified env sn i a with
+      | none => rw [hra] at h; exact .proj (hd h)
+      | some x =>
       rw [hra] at h
       dsimp only at h
-      cases oa with
-      | none => exact .proj (hd h)
-      | some x =>
-      dsimp only at h
-      cases hrb : reduceProjCore .verified r env d sn i b with
-      | error err => rw [hrb] at h; exact nomatch h
-      | ok ob =>
-      rw [hrb] at h
-      dsimp only at h
-      cases ob with
-      | none => exact .proj (hd h)
+      cases hrb : reduceProjCore .verified env sn i b with
+      | none => rw [hrb] at h; exact .proj (hd h)
       | some y =>
-        exact .redBoth (reduceProjCore_bridge hw hra)
-          (reduceProjCore_bridge hw hrb) (hd h)
+        rw [hrb] at h
+        exact .redBoth (reduceProjCore_bridge hra)
+          (reduceProjCore_bridge hrb) (hd h)
 
 /-- The proj/proj check. -/
 theorem defeqProjPair_bridge (hwc : WhnfCoreBridge env r.whnfCore)
@@ -608,8 +614,6 @@ theorem defeqStuck_bridge (hw : WhnfBridge env r.whnf) (hd :
     DefEq env d a b := by
   cases defeqStuck_inv h with
   | fallback hs => exact stuckIrrel_bridge hw hd hi hio hs
-  | strLitL hg hde => exact .strLitL hg (hd hde)
-  | strLitR hg hde => exact .strLitR hg (hd hde)
   | fvar => exact .fvar
   | const hle => exact .const hle
   | spine hhd hls => exact .spine (hd hhd) (defEqList_bridge hd hls)

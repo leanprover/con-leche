@@ -104,6 +104,18 @@ def digitPattern (k : Nat) : String :=
   natValOf ("1" ++ "".pushn '0' (k - 1)) == some (10 ^ (k - 1)) &&
   natValOf ("".pushn '9' k) == some (10 ^ k - 1) &&
   natValOf ("\\u0031" ++ "".pushn '0' (k - 1)) == some (10 ^ (k - 1))
+-- a `byteArrayVal` is a quoted string of lowercase hexadecimal digit
+-- pairs (lean4#16917); an odd count, an uppercase digit or a non-digit
+-- is malformed
+#guard (scan1 "{\"ie\":9,\"byteArrayVal\":\"00ff7a\"}").any fun
+  | .expr 9 (.byteArrayVal b) => b.data == #[0, 255, 122]
+  | _ => false
+#guard (scan1 "{\"byteArrayVal\":\"\",\"ie\":9}").any fun
+  | .expr 9 (.byteArrayVal b) => b.size == 0
+  | _ => false
+#guard scanErr "{\"ie\":9,\"byteArrayVal\":\"0f0\"}" == some .badByteArrayVal
+#guard scanErr "{\"ie\":9,\"byteArrayVal\":\"0F\"}" == some .badByteArrayVal
+#guard scanErr "{\"ie\":9,\"byteArrayVal\":\"0g\"}" == some .badByteArrayVal
 #guard (scan1 "{\"ie\":9,\"strVal\":\"a\\\"b\\\\c\"}").any fun
   | .expr 9 (.strVal s) => s == "a\"b\\c"
   | _ => false

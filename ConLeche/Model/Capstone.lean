@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Install
 public import ConLeche.Model.Harvest
 import ConLeche.Model.NatStep
+import ConLeche.Model.ByteEqs
 public import ConLeche.Model.Rules.Recompose
 
 public section
@@ -35,6 +36,36 @@ variable {env : Env}
 
 /-! ## The rules tier's inputs -/
 
+/-- **The byte array operations' row**, at a model valued as the base off the stored names: a
+stored operation's pinned type and its closed forms on literals, the point at an unstored one. -/
+theorem byteOpRowS_of (m : EnvModel V env) (hoff : OffBase env m.M) : Rules.ByteOpRow env m.M := by
+  intro hsup
+  have hct : ∀ n ci, env.find? n = some ci → ConstTy m.M ci := fun _ _ hf => m.constTyS hf
+  have stored : ∀ {c : Name}, m.M c [] ≠ pt → ∃ ci, env.find? c = some ci := fun {c} hne => by
+    cases hs : env.find? c with
+    | some ci => exact ⟨ci, rfl⟩
+    | none => exact absurd (hoff.pt hs []) hne
+  have head : ∀ {c : Name} {ci : ConstantInfo}, c ∈ ConLeche.byteOpNames →
+      env.find? c = some ci →
+        m.M c [] ∈ˢ eval m.M (Level.assign [] []) σ₀ ρ₀ (ConLeche.byteOpTy c) := by
+    intro c ci hc hf
+    obtain ⟨-, hst, -⟩ := m.laws.byte_ops c hc ci hf
+    obtain ⟨ci', hf', hlp, hty⟩ := ConLeche.Verify.byteOpPinnedOk_inv hst
+    have hmem := (m.const_ty c _ hf' [] (by rw [hlp]; rfl)).2
+    rw [hlp, hty] at hmem
+    exact hmem
+  refine ⟨fun hne => ?_, fun hne => ?_⟩
+  · obtain ⟨ci, hf⟩ := stored hne
+    have hmem := head (by simp [ConLeche.byteOpNames]) hf
+    refine ⟨by simpa [ConLeche.byteOpTy] using hmem, fun b => ?_⟩
+    rw [ConLeche.Sem.byteLitVal_eq, byteOpS_size m.laws.byte_ops m.laws.nat_heads hct hf hsup,
+      ← ConLeche.Verify.byteArray_size_eq]
+  · obtain ⟨ci, hf⟩ := stored hne
+    have hmem := head (by simp [ConLeche.byteOpNames]) hf
+    refine ⟨by simpa +decide [ConLeche.byteOpTy] using hmem, fun b n => ?_⟩
+    rw [ConLeche.Sem.byteLitVal_eq, byteOpS_get m.laws.byte_ops m.laws.nat_ops m.laws.nat_heads
+      m.laws.div_mod hct hf hsup, ← ConLeche.Verify.byteGetAsNat_eq]
+
 /-- **The rules tier's environment inputs**, at a model valued as the base off the stored
 names: the binary row and head of the literal tier at a stored operation (L4), and the point at
 an unstored one. -/
@@ -54,6 +85,7 @@ theorem rulesInputsS_of (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name
     | true => exact natOpHeadS_of m hc hs
     | false =>
       exact absurd (hoff.pt (n := c) (Option.not_isSome_iff_eq_none.mp (by simp [hs])) []) hne
+  byte_op := byteOpRowS_of m hoff
 
 /-! ## The claims -/
 

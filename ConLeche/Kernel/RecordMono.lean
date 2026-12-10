@@ -42,7 +42,10 @@ def tac (declName : Name) (names : Array Ident) (recArg? : Option (Ident × Arra
     MetaM Syntax := do
   let f := mkIdent declName
   let loop ← `(tactic| repeat' (first | monotonicity | assumption | apply_assumption |
-      (injections <;> subst_vars <;> apply_assumption)))
+      (injections <;> subst_vars <;> apply_assumption) |
+      -- a pure `match` behind a bind's continuation: `monotonicity` does not see it
+      -- through the unreduced application
+      (dsimp only; monotonicity)))
   let body ← `(tactic| (unfold $f:ident; $loop:tactic))
   match recArg? with
   | none => `(tactic| (intro $names*; $body:tactic))

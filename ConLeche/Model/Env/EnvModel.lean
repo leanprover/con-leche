@@ -52,6 +52,14 @@ structure EnvLaws (env : Env) (M : Name → List Nat → V) : Prop where
   nat_ops : NatOps env M
   /-- the pin-certified WF operations' guarded recurrences -/
   div_mod : DivMod env M
+  /-- the certified byte array operations' recurrences -/
+  byte_ops : ByteOps env M
+  /-- the string literal's UTF-8 law (task #657) -/
+  str_law : StrLaw env M
+  /-- `String.ofList`'s law (task #662) -/
+  str_of_list : StrOfListLaw env M
+  /-- `Char.ofNat`'s law (task #662) -/
+  char_of_nat : CharOfNatLaw env M
   /-- the stored `Eq` is equality -/
   eq_law : EqLaw env M
   /-- the stored recursors' fired ι contracts -/
@@ -191,6 +199,14 @@ is vacuous. -/
         rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
       div_mod := fun c _ ci hf => by
         rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
+      byte_ops := fun c _ ci hf => by
+        rw [show Env.empty.find? c = none from rfl] at hf; exact nomatch hf
+      str_law := fun h => by
+        rw [show ConLeche.strTableOk Env.empty = false from rfl] at h; exact nomatch h
+      str_of_list := fun h => by
+        rw [show Env.empty.find? ConLeche.stringOfListName = none from rfl] at h; exact nomatch h
+      char_of_nat := fun h => by
+        rw [show Env.empty.find? ConLeche.charOfNatName = none from rfl] at h; exact nomatch h
       eq_law := fun _ _ hf => by
         rw [show Env.empty.find? ConLeche.eqName = none from rfl] at hf; exact nomatch hf
       rec_rules := fun _ n _ _ _ _ _ hf => by

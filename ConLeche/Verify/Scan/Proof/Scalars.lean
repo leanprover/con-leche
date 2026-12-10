@@ -27,6 +27,48 @@ theorem decimalValue_spec (s : String) : Spec.decimalValue? s = decimalValue? s 
   simp [Spec.decimalValue?, decimalValue?, String.foldl_eq_foldl_toList, String.all_bool_eq,
     List.all_eq_true]
 
+theorem hexDigitValue_spec : ∀ c : UInt8, Spec.hexDigit? c = hexDigitValue? c := by
+  decide
+
+theorem bytes_drop_pair {cs : ByteArray} {i : Nat} (h : i + 1 < cs.size) :
+    cs.data.toList.drop i = cs[i] :: cs[i + 1] :: cs.data.toList.drop (i + 2) := by
+  have h' : i + 1 < cs.data.size := h
+  rw [List.drop_eq_getElem_cons (by simp; omega), List.drop_eq_getElem_cons (by simp; omega)]
+  simp only [Array.getElem_toList]
+  rfl
+
+theorem hexPairs_spec (cs : ByteArray) (i : Nat) (r : ByteArray) :
+    hexPairs? cs i r =
+      (Spec.hexBytes? (cs.data.toList.drop i)).map fun bs => ⟨r.data ++ bs.toArray⟩ := by
+  fun_induction hexPairs? cs i r with
+  | case1 i r h hi lo hlo hhi ih =>
+    rw [ih, bytes_drop_pair h]
+    simp only [Spec.hexBytes?, hexDigitValue_spec, hhi, hlo]
+    cases Spec.hexBytes? (cs.data.toList.drop (i + 2)) <;> simp [ByteArray.push]
+  | case2 i r h hne =>
+    rw [bytes_drop_pair h]
+    simp only [Spec.hexBytes?, hexDigitValue_spec]
+    cases h1 : hexDigitValue? cs[i] <;> cases h2 : hexDigitValue? cs[i + 1] <;> simp
+    exact (hne _ _ h1 h2).elim
+  | case3 i r h h' =>
+    have : cs.data.toList.drop i = [cs[i]] := by
+      have h'' : i < cs.data.size := h'
+      rw [List.drop_eq_getElem_cons (by simp; omega)]
+      have hn : ¬ i + 1 < cs.data.size := h
+      have : cs.data.toList.drop (i + 1) = [] := List.drop_eq_nil_of_le (by simp; omega)
+      rw [this]; rfl
+    simp [this, Spec.hexBytes?]
+  | case4 i r h h' =>
+    have hn : ¬ i < cs.data.size := h'
+    have : cs.data.toList.drop i = [] := List.drop_eq_nil_of_le (by simp; omega)
+    simp [this, Spec.hexBytes?]
+
+theorem hexValue_spec (s : String) : Spec.hexValue? s = hexValue? s := by
+  unfold Spec.hexValue? hexValue?
+  rw [hexPairs_spec]
+  congr 1; funext bs; congr 1
+  exact Array.empty_append.symm
+
 theorem binderInfoOfString_spec (s : String) :
     Spec.binderInfoOfString? s = BinderInfoRec.ofString? s := by
   rfl
@@ -1503,6 +1545,32 @@ theorem scanQuotedNat_agrees (b : ByteArray) (v : USize) :
     rw [hS.err_none]
     simp only [hb34, ↓reduceIte, Option.bind_none]
     trivial
+
+/-! ## Byte array literals -/
+
+theorem byteArrayVal_ofStr : ∀ j : Json, (∀ s, j ≠ .str s) → Json.byteArrayVal? j = none := by
+  intro j hj; cases j <;> first | rfl | exact absurd rfl (hj _)
+
+theorem scanQuotedHex_agrees (b : ByteArray) (v : USize) :
+    Agrees b v (scanQuotedHex b v) (valueSpec Json.byteArrayVal? (lineRest b v)) := by
+  rw [valueSpec_ofStr Json.byteArrayVal? byteArrayVal_ofStr]
+  have hS := scanString_agrees b v
+  unfold scanQuotedHex
+  revert hS
+  cases scanString b v with
+  | err e => intro hS; rw [hS.err_none]; trivial
+  | ok s e =>
+    intro hS
+    cases hsp : strSpec (lineRest b v) with
+    | none => rw [hsp] at hS; exact absurd hS id
+    | some p =>
+      obtain ⟨y, r⟩ := p
+      rw [hsp] at hS
+      obtain ⟨rfl, hr, rfl⟩ := hS
+      simp only [Option.bind_some, Json.byteArrayVal?, hexValue_spec]
+      cases hexValue? s with
+      | none => trivial
+      | some n => exact ⟨rfl, hr, rfl⟩
 
 /-! ## Binder infos -/
 

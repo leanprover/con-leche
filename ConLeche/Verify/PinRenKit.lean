@@ -280,6 +280,10 @@ theorem natOpGuard_ren (h : RenEnv env env') {c : Name}
   simp only [List.all_eq_true]
   exact forall₂_congr fun n hn => by rw [h.find_nonres (natOpDeps_nonres c hc n hn)]
 
+/-- The byte array operations are no basis names. -/
+theorem byteOpNames_nonres : ∀ c ∈ ConLeche.byteOpNames,
+    reservedBasisNames.contains c = false := by decide
+
 /-- The dependencies' pins, across the renaming (no dependency is a basis name). -/
 theorem natOpDepsOk_ren (h : RenEnv env env') {c : Name}
     (hc : c ∈ ConLeche.natOpNames ++ ConLeche.natDivModNames)

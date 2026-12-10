@@ -39,6 +39,22 @@ structure ConsTransport : Prop where
   div_mod : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
     {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
     AgreeOn env m.M M' → c₀.name ∉ ConLeche.natDivModNames → DivMod (env.consC c₀) M'
+  /-- the byte array operations' recurrences, off a certified name -/
+  byte_ops : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → c₀.name ∉ ConLeche.byteOpNames → ByteOps (env.consC c₀) M'
+  /-- the string literal's UTF-8 law (a constant's cons adds no table) -/
+  str_law : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → StrLaw (env.consC c₀) M'
+  /-- `String.ofList`'s law, off its name -/
+  str_of_list : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → c₀.name ≠ ConLeche.stringOfListName → StrOfListLaw (env.consC c₀) M'
+  /-- `Char.ofNat`'s law, off its name -/
+  char_of_nat : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
+    {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
+    AgreeOn env m.M M' → c₀.name ≠ ConLeche.charOfNatName → CharOfNatLaw (env.consC c₀) M'
   /-- a prefix recursor's rows -/
   rec_rows : ∀ {env : Env} (m : EnvModel V env) {c₀ : ConstantInfo}
     {M' : Name → List Nat → V}, env.find? c₀.name = none → EnvWF (env.consC c₀) →
@@ -104,7 +120,11 @@ theorem basisLaws (K : ConsTransport V) (m : EnvModel V env)
     rec_ctors := ConLeche.RecCtorsStored.cons m.laws.rec_ctors hfresh hctors
     nat_heads := hnh
     nat_ops := K.nat_ops m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).1
-    div_mod := K.div_mod m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).2
+    div_mod := K.div_mod m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).2.1
+    byte_ops := K.byte_ops m hfresh hwf hag (ConLeche.not_mem_natOpNames_of hop).2.2
+    str_law := K.str_law m hfresh hwf hag
+    str_of_list := K.str_of_list m hfresh hwf hag (ConLeche.not_ofListGate_of hop).1
+    char_of_nat := K.char_of_nat m hfresh hwf hag (ConLeche.not_ofListGate_of hop).2
     eq_law := heq
     rec_rules := hrec
     reduce_ops := reduceOpsS_cons_fresh m.laws.reduce_ops hfresh hag hred

@@ -35,6 +35,7 @@ structure Region.Sub (P r : Region) (n : Nat) : Prop where
   endEq : ∀ g, g < n → r.fileEnd g = P.fileEnd g
   segEq : ∀ g, g < n → r.segAt g = P.segAt g
   endLe : ∀ g, P.fileEnd g ≤ n
+  lossy : r.lossyStrings = P.lossyStrings
 
 /-! ## Appending a file -/
 
@@ -77,7 +78,7 @@ theorem Seg.hit_lt {s : Seg} {a : UInt64} (h : s.hit a) : a.toNat < s.base.toNat
 
 /-- The search in the files up to `k` ignores the rest of the region. -/
 theorem locGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (a : UInt64) :
-    ∀ k, k ≤ S.size → Region.locGo ⟨B', S.push x⟩ a k = Region.locGo ⟨B, S⟩ a k
+    ∀ k, k ≤ S.size → Region.locGo ⟨B', S.push x, false⟩ a k = Region.locGo ⟨B, S, false⟩ a k
   | 0, _ => rfl
   | k + 1, h => by
     have hk : k < S.size := by omega
@@ -89,7 +90,7 @@ theorem locGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (a : UInt64) :
     · exact locGo_push a k (by omega)
 
 theorem segGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (g : Nat) :
-    ∀ k, k ≤ S.size → Region.segGo ⟨B', S.push x⟩ g k = Region.segGo ⟨B, S⟩ g k
+    ∀ k, k ≤ S.size → Region.segGo ⟨B', S.push x, false⟩ g k = Region.segGo ⟨B, S, false⟩ g k
   | 0, _ => rfl
   | k + 1, h => by
     have hk : k < S.size := by omega
@@ -101,7 +102,7 @@ theorem segGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (g : Nat) :
     · exact segGo_push g k (by omega)
 
 theorem endGo_push {B B' : ByteArray} {S : Array Seg} {x : Seg} (g : Nat) :
-    ∀ k, k ≤ S.size → Region.endGo ⟨B', S.push x⟩ g k = Region.endGo ⟨B, S⟩ g k
+    ∀ k, k ≤ S.size → Region.endGo ⟨B', S.push x, false⟩ g k = Region.endGo ⟨B, S, false⟩ g k
   | 0, _ => rfl
   | k + 1, h => by
     have hk : k < S.size := by omega
@@ -203,13 +204,14 @@ theorem dataEnd_le (b : ByteArray) : dataEnd b ≤ b.size := by
 theorem Region.Sub.append {B : ByteArray} {S : Array Seg} {p : Part}
     (hd : SegsDisj S) (hend : ∀ i (hi : i < S.size), S[i].off + S[i].size ≤ B.size)
     (hbase : ∀ i (hi : i < S.size), S[i].base.toNat + S[i].size ≤ p.base.toNat) :
-    Region.Sub ⟨B, S⟩ ⟨B ++ p.bytes, S.push (p.seg B.size)⟩ B.size where
+    Region.Sub ⟨B, S, false⟩ ⟨B ++ p.bytes, S.push (p.seg B.size), false⟩ B.size where
   u8 i h := rdU8_append h
   u64 i h := rdU64_append h
   extract a c h := extract_append h
+  lossy := rfl
   loc v c h := by
     obtain ⟨h1, h0, hs⟩ := loc_some h
-    obtain ⟨i, hi, -, hhit, -⟩ := locGo_found (r := ⟨B, S⟩) S.size (by rw [h1]; exact h0)
+    obtain ⟨i, hi, -, hhit, -⟩ := locGo_found (r := ⟨B, S, false⟩) S.size (by rw [h1]; exact h0)
     have hb := hbase i hi
     have hlt : v.toNat < S[i].base.toNat + S[i].size := Seg.hit_lt hhit
     apply loc_of ?_ h0 hs
@@ -243,19 +245,19 @@ theorem Region.Sub.append {B : ByteArray} {S : Array Seg} {p : Part}
       exact loc_of h1 h0 hs
   good v c h := by
     obtain ⟨h1, h0, -⟩ := loc_some h
-    obtain ⟨i, hi, -, -, h2, h3⟩ := locGo_found (r := ⟨B, S⟩) S.size (by rw [h1]; exact h0)
+    obtain ⟨i, hi, -, -, h2, h3⟩ := locGo_found (r := ⟨B, S, false⟩) S.size (by rw [h1]; exact h0)
     have hi' : i < S.size := hi
     have h2' : c = S[i].off + (v - S[i].base).toNat := h1.symm.trans h2
     have h3' : (v - S[i].base).toNat + 8 ≤ S[i].size := h3
-    have he : Region.endGo ⟨B, S⟩ c S.size = S[i].off + S[i].size :=
-      endGo_in (r := ⟨B, S⟩) (g := c) hd hi (by show S[i].off ≤ c; omega)
+    have he : Region.endGo ⟨B, S, false⟩ c S.size = S[i].off + S[i].size :=
+      endGo_in (r := ⟨B, S, false⟩) (g := c) hd hi (by show S[i].off ≤ c; omega)
         (by show c < S[i].off + S[i].size; omega) S.size hi (Nat.le_refl _)
-    show c + 8 ≤ Region.endGo ⟨B, S⟩ c S.size
+    show c + 8 ≤ Region.endGo ⟨B, S, false⟩ c S.size
     omega
   endEq g hg := by
-    show Region.endGo _ g (S.push _).size = Region.endGo ⟨B, S⟩ g S.size
+    show Region.endGo _ g (S.push _).size = Region.endGo ⟨B, S, false⟩ g S.size
     rw [Array.size_push]
-    generalize hrhs : Region.endGo ⟨B, S⟩ g S.size = e
+    generalize hrhs : Region.endGo ⟨B, S, false⟩ g S.size = e
     unfold Region.endGo
     have hk : S.size < (S.push (p.seg B.size)).size := by simp
     simp only [Part.seg] at hk ⊢
@@ -268,9 +270,9 @@ theorem Region.Sub.append {B : ByteArray} {S : Array Seg} {p : Part}
     exact endGo_push g S.size (Nat.le_refl _)
   endLe g := endGo_le hend _
   segEq g hg := by
-    show Region.segGo _ g (S.push _).size = Region.segGo ⟨B, S⟩ g S.size
+    show Region.segGo _ g (S.push _).size = Region.segGo ⟨B, S, false⟩ g S.size
     rw [Array.size_push]
-    generalize hrhs : Region.segGo ⟨B, S⟩ g S.size = e
+    generalize hrhs : Region.segGo ⟨B, S, false⟩ g S.size = e
     unfold Region.segGo
     have hk : S.size < (S.push (p.seg B.size)).size := by simp
     simp only [Part.seg] at hk ⊢
@@ -293,6 +295,7 @@ theorem Region.Sub.trans {P q r : Region} {n m : Nat} (h1 : Region.Sub P q n) (h
   endEq g hg := (h2.endEq g (by omega)).trans (h1.endEq g hg)
   endLe := h1.endLe
   segEq g hg := (h2.segEq g (by omega)).trans (h1.segEq g hg)
+  lossy := h2.lossy.trans h1.lossy
 
 /-! ## Objects -/
 
@@ -459,7 +462,7 @@ theorem mpzAt (hs : Region.Sub P r n) {c : Nat} (h : P.Good c) (v : UInt64) :
   · rfl
 
 theorem strAt (hs : Region.Sub P r n) {c : Nat} (h : P.Good c) : r.strAt c = P.strAt c := by
-  simp only [Region.strAt, hs.tag h, hs.endE h]
+  simp only [Region.strAt, hs.tag h, hs.endE h, hs.lossy]
   split
   · have hle := hs.endLe c
     by_cases hc : c + 16 ≤ P.fileEnd c
@@ -476,6 +479,31 @@ theorem strAt (hs : Region.Sub P r n) {c : Nat} (h : P.Good c) : r.strAt c = P.s
         omega
       simp [hf]
   · rfl
+
+theorem bytesAt (hs : Region.Sub P r n) {c : Nat} (h : P.Good c) :
+    r.bytesAt c = P.bytesAt c := by
+  simp only [Region.bytesAt, hs.tag h, hs.nobjs h, hs.endE h]
+  split
+  · have hle := hs.endLe c
+    by_cases hc : c + 16 ≤ P.fileEnd c
+    · rw [hs.u64 _ (by omega)]
+      generalize (rdU64 P.bytes (c + 8)).toNat = sz
+      by_cases hb : c + 24 + sz ≤ P.fileEnd c
+      · simp only [hb, ↓reduceIte]
+        rw [hs.extract _ _ (by omega)]
+      · simp only [hb, ↓reduceIte]
+    · have hf : ∀ k : Nat, ¬ (c + 24 + k ≤ P.fileEnd c) := by
+        intro k
+        omega
+      simp [hf]
+  · rfl
+
+theorem bytesP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
+    r.bytesP g v = P.bytesP g v := by
+  simp only [Region.bytesP, hs.down hg]
+  cases hd : P.down g v with
+  | none => rfl
+  | some c => exact hs.bytesAt (hs.good_of_down hd)
 
 theorem natP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
     r.natP g v = P.natP g v := by
@@ -511,7 +539,11 @@ theorem litP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
       · rename_i h1
         obtain ⟨-, h2, h3⟩ := isCtor_parts ‹_›
         rw [hs.fld hc h3 (by omega), hs.strP (by omega)]
-      · rfl
+      · split
+        · rename_i h1
+          obtain ⟨-, h2, h3⟩ := isCtor_parts ‹_›
+          rw [hs.fld hc h3 (by omega), hs.bytesP (by omega)]
+        · rfl
 
 end Region.Sub
 
@@ -1206,7 +1238,7 @@ theorem emptyCap_size (t : Nat) : (ByteArray.emptyWithCapacity t).size = 0 := by
   rfl
 
 theorem ofParts_two {a b : Part} {r : Region} (h : Region.ofParts #[a, b] = .ok r) :
-    r = ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size]⟩ ∧
+    r = ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size], false⟩ ∧
       a.base.toNat + a.bytes.size ≤ b.base.toNat := by
   by_cases ho : a.base.toNat + a.bytes.size ≤ b.base.toNat
   · have hp : partsOrdered (#[a, b] : Array Part).toList = true := by
@@ -1222,7 +1254,7 @@ theorem ofParts_two {a b : Part} {r : Region} (h : Region.ofParts #[a, b] = .ok 
 
 theorem ofParts_three {a b c : Part} {r : Region} (h : Region.ofParts #[a, b, c] = .ok r) :
     r = ⟨(a.bytes ++ b.bytes) ++ c.bytes, #[a.seg 0, b.seg a.bytes.size,
-        c.seg (a.bytes ++ b.bytes).size]⟩ ∧
+        c.seg (a.bytes ++ b.bytes).size], false⟩ ∧
       a.base.toNat + a.bytes.size ≤ b.base.toNat ∧ b.base.toNat + b.bytes.size ≤ c.base.toNat := by
   by_cases ho : a.base.toNat + a.bytes.size ≤ b.base.toNat ∧ b.base.toNat + b.bytes.size ≤ c.base.toNat
   · have hp : partsOrdered (#[a, b, c] : Array Part).toList = true := by
@@ -1240,7 +1272,7 @@ theorem ofParts_three {a b c : Part} {r : Region} (h : Region.ofParts #[a, b, c]
 /-- **`M.olean` is the first bytes of itself and the server file.** -/
 theorem Region.Sub.single_two (a b : Part) (ho : a.base.toNat + a.bytes.size ≤ b.base.toNat) :
     Region.Sub (Region.single a)
-      ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size]⟩
+      ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size], false⟩
       a.bytes.size := by
   refine Region.Sub.append (B := a.bytes) (S := #[a.seg 0]) (p := b) ?_ ?_ ?_
   · intro i j hi hj hij
@@ -1260,9 +1292,9 @@ theorem Region.Sub.single_two (a b : Part) (ho : a.base.toNat + a.bytes.size ≤
 theorem Region.Sub.two_three (a b c : Part) (h1 : a.base.toNat + a.bytes.size ≤ b.base.toNat)
     (h2 : b.base.toNat + b.bytes.size ≤ c.base.toNat) :
     Region.Sub
-      ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size]⟩
+      ⟨a.bytes ++ b.bytes, #[a.seg 0, b.seg a.bytes.size], false⟩
       ⟨(a.bytes ++ b.bytes) ++ c.bytes, #[a.seg 0, b.seg a.bytes.size,
-        c.seg (a.bytes ++ b.bytes).size]⟩
+        c.seg (a.bytes ++ b.bytes).size], false⟩
       (a.bytes ++ b.bytes).size := by
   have ha := dataEnd_le a.bytes
   have hb := dataEnd_le b.bytes

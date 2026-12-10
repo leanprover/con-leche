@@ -131,7 +131,7 @@ theorem dmNatFrag_syntax {bins uns : List Name} :
 
 /-- Scoping survives the operation substitution (the `WScoped` twin of
 `wscopedB_substConst0`; `substConst0` rewrites `const` nodes and
-recurses only through applications). -/
+recurses only through applications and projections). -/
 theorem wscoped_substConst0 {c : Name} {v : Expr}
     (hv : v.hasFvar = false) :
     ∀ (e : Expr) {d : Nat}, Expr.WScoped d e →
@@ -145,9 +145,14 @@ theorem wscoped_substConst0 {c : Name} {v : Expr}
     simp only [Expr.WScoped] at hw
     exact dmApp_wscoped (wscoped_substConst0 hv f hw.1)
       (wscoped_substConst0 hv a hw.2)
+  | .proj _ _ e, d, hw => by
+    simp only [Expr.WScoped] at hw
+    show Expr.WScoped d (.proj _ _ (Expr.substConst0 c v e))
+    rw [Expr.WScoped]
+    exact wscoped_substConst0 hv e hw
   | .bvar _, _, hw | .fvar _ _, _, hw | .sort _, _, hw
   | .lit _, _, hw | .lam _ _, _, hw | .forallE _ _, _, hw
-  | .letE _ _ _, _, hw | .proj _ _ _, _, hw => hw
+  | .letE _ _ _, _, hw => hw
 
 
 /-! ## The heads' values -/

@@ -113,7 +113,7 @@ theorem stackLeaf_good {env : Env} (hS : StoredFacts env) {ctx : NestCtx}
       ConLeche.StackLeaf (pureOps .verified) env ctx prog l →
       Res env l.2 ∧ l.2.looseBVarsBounded 0 = true from
     fun l hl => H (l.1 + 1) l (by omega) hl
-  have hx : EnvExt env env := ⟨fun _ _ h => h, fun _ _ => rfl, hS⟩
+  have hx : EnvExt env env := .refl hS
   intro n
   induction n with
   | zero =>
@@ -266,7 +266,7 @@ theorem genRun_nodeFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
   have hS₁ : StoredFacts env₁ := EnvModel.storedFacts m₁ (natFacts_formers hN hInd hAt hresM)
   have hx : EnvExt env₁ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) :=
     envExt_blockCtors hS₁ hCtors
-  have hx₁ : EnvExt env₁ env₁ := ⟨fun _ _ h => h, fun _ _ => rfl, hS₁⟩
+  have hx₁ : EnvExt env₁ env₁ := .refl hS₁
   obtain ⟨-, -, -, -, hctx, -⟩ := ConLeche.genRun_ctx R
   have hfindR : R.ctx.find? = env₁.find? := by rw [hctx]; rfl
   have hT := blockFormers_scB hInd hAt hlps

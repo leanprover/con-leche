@@ -429,6 +429,7 @@ theorem checkDeclStepC_blockRead (mode : CheckMode) (pins : List NatOpPinSet) (f
   unfold checkDeclStepC
   ybind
   unfold checkDeclC
+  ybind
   refine Yields.bind' (Q := fun _ => BlockRead nP block) ?_ fun _ h => ?_
   · unfold checkDeclKindC
     simp only []
@@ -443,7 +444,8 @@ theorem checkDeclStepC_blockRead (mode : CheckMode) (pins : List NatOpPinSet) (f
         · exact Yields.pure ⟨p, hbp, h⟩
         · exact Yields.ofThrow
     · exact Yields.ofThrow
-  · yields
+  · ybind
+    yields
     all_goals exact Yields.pure h
 
 /-- Every block of an accepting run read. -/
@@ -468,7 +470,7 @@ theorem checkDecl_blockRead {pins : List NatOpPinSet} {env env' : Env}
     {block : List ConstantInfo} {nP : Nat}
     (h : checkDecl .verified (pureOps .verified) pins env (.indDecl block nP) = .ok env') :
     BlockRead nP block := by
-  obtain ⟨-, hrun⟩ := Semantics.checkDeclRun_ofEnvFactsK h
+  obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   simp only [Semantics.DeclKindRun, Semantics.DeclIndRunDispatchK] at hrun
   cases hbp : readBlock nP block with
   | error e => simp only [hbp] at hrun
@@ -510,6 +512,7 @@ theorem checkDeclStepC_reads (mode : CheckMode) (pins : List NatOpPinSet) (fe : 
   unfold checkDeclStepC
   ybind
   unfold checkDeclC
+  ybind
   refine Yields.bind' (Q := fun fe' => ∀ p, readBlock nP block = .ok p →
     blockReadsOk fe'.find? p = .ok ()) ?_ fun _ h => ?_
   · unfold checkDeclKindC
@@ -529,7 +532,8 @@ theorem checkDeclStepC_reads (mode : CheckMode) (pins : List NatOpPinSet) (fe : 
           exact hu
         · exact Yields.ofThrow
     · exact Yields.ofThrow
-  · yields
+  · ybind
+    yields
     all_goals exact Yields.pure h
 
 /-- **Every recursor an accepting run installs reads** at the run's end, or is a quotient
@@ -621,6 +625,8 @@ theorem checkDeclStepC_basisNamesOk {mode : CheckMode} {pins : List NatOpPinSet}
     unfold checkDeclStepC
     ybind
     unfold checkDeclC
+    ybind
+    ybind
     ybind
     by_cases hb : basisNamesOk d = true
     · exact Yields.const hb

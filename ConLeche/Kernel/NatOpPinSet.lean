@@ -50,6 +50,12 @@ structure NatOpPinSet where
   xorPin : Expr
   shiftLeftPin : Expr
   shiftRightPin : Expr
+  /-- `String`'s slot (task #657): the toolchain's `List.utf8Encode` value, which tells the
+  variants' UTF-8 certificates apart (`checkStrCertsAt`). -/
+  stringPin : Expr
+  /-- `String.ofList`'s slot (task #662): the same `List.utf8Encode` value as `stringPin`, which
+  tells the variants' `String.ofList` certificates apart. -/
+  ofListPin : Expr
   divProofs : List Expr
   modProofs : List Expr
   gcdProofs : List Expr
@@ -58,6 +64,15 @@ structure NatOpPinSet where
   xorProofs : List Expr
   shiftLeftProofs : List Expr
   shiftRightProofs : List Expr
+  /-- The UTF-8 certificates checked at `String`'s install (`strCertStmts`). -/
+  stringProofs : List Expr
+  /-- The `String.ofList` certificates of the old string-literal rule (task #662), checked at
+  `String.ofList`'s install. -/
+  ofListProofs : List Expr
+  /-- The `Char.ofNat` certificates of the old string-literal rule (task #662), checked at
+  `Char.ofNat`'s install.  `Char.ofNat` has no pin slot: its variants are told apart by their
+  type pins. -/
+  charOfNatProofs : List Expr
   divTypePins : List (Name × Expr)
   modTypePins : List (Name × Expr)
   gcdTypePins : List (Name × Expr)
@@ -66,5 +81,10 @@ structure NatOpPinSet where
   xorTypePins : List (Name × Expr)
   shiftLeftTypePins : List (Name × Expr)
   shiftRightTypePins : List (Name × Expr)
+  stringTypePins : List (Name × Expr)
+  /-- The type pins of the `String.ofList` certificates (task #662). -/
+  ofListTypePins : List (Name × Expr)
+  /-- The type pins of the `Char.ofNat` certificates (task #662). -/
+  charOfNatTypePins : List (Name × Expr)
 
 end ConLeche

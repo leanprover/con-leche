@@ -62,6 +62,7 @@ def memberRead (k : String) (v : Json) : Option ((IdxKey × Nat) ⊕ FoldPayload
   | "proj" => (.inr ∘ .expr) <$> decodeProj v
   | "natVal" => (fun n => .inr (.expr (.natVal n))) <$> v.natVal?
   | "strVal" => (fun s => .inr (.expr (.strVal s))) <$> v.str?
+  | "byteArrayVal" => (fun b => .inr (.expr (.byteArrayVal b))) <$> v.byteArrayVal?
   | "axiom" => (.inr ∘ .decl) <$> decodeAxiom v
   | "def" => (.inr ∘ .decl) <$> decodeDef v
   | "thm" => (.inr ∘ .decl) <$> decodeThm v
@@ -104,7 +105,7 @@ def foldLine (kvs : List (String × Json)) : Option LineRec :=
 /-- The keys a line's member may have. -/
 def lineKeys : List String :=
   ["in", "il", "ie", "bvar", "sort", "succ", "param", "max", "imax", "str", "num", "app", "lam",
-   "forallE", "letE", "const", "proj", "natVal", "strVal", "axiom", "def", "thm",
+   "forallE", "letE", "const", "proj", "natVal", "strVal", "byteArrayVal", "axiom", "def", "thm",
    "opaque", "quot", "inductive", "meta"]
 
 theorem memberRead_of_not_mem {k : String} (hk : k ∉ lineKeys) (v : Json) : memberRead k v = none := by

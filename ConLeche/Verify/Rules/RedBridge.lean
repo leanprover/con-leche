@@ -28,8 +28,8 @@ namespace ConLeche.Rules
 
 variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
 
-/-- `reduceNat` ⇒ `Red.natSucc` / `Red.natOp` (the two accelerated
-shapes; the WF-names safety net throws or answers `none`). -/
+/-- `reduceNat` ⇒ `Red.natSucc` / `Red.byteSize` / `Red.natOp` / `Red.byteGet` (the
+accelerated shapes). -/
 theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
     {d : Nat} {e e₂ : Expr}
     (h : reduceNat r env d e = .ok (some e₂)) :
@@ -52,7 +52,25 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
         simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
         subst h
         exact .natSucc hnat (hw hwa) hra
-    · simp [pure, Except.pure] at h
+    · split at h
+      · next hc =>
+        subst hc
+        cases hwa : r.whnf d a with
+        | error err => rw [hwa] at h; exact nomatch h
+        | ok a0 =>
+        rw [hwa] at h
+        dsimp only at h
+        cases hra : rawByteLit? a0 with
+        | none => rw [hra] at h; simp [pure, Except.pure] at h
+        | some b =>
+          rw [hra] at h
+          by_cases hst : byteLitStored env = true
+          · simp only [hst, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
+              Option.some.injEq] at h
+            subst h
+            exact .byteSize hst (hw hwa) hra
+          · simp [hst, pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
   | .app (.app (.const c []) a) b, h =>
     simp only [reduceNat, Bind.bind, Except.bind] at h
     split at h
@@ -87,7 +105,35 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
           simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
           subst h
           exact .natOp hmem (hw hwa) hra (hw hwb) hrb hres
-    · simp [pure, Except.pure] at h
+    · split at h
+      · next hc =>
+        subst hc
+        cases hwa : r.whnf d a with
+        | error err => rw [hwa] at h; exact nomatch h
+        | ok a0 =>
+        rw [hwa] at h
+        dsimp only at h
+        cases hra : rawByteLit? a0 with
+        | none => rw [hra] at h; simp [pure, Except.pure] at h
+        | some ba =>
+        rw [hra] at h
+        dsimp only at h
+        cases hwb : r.whnf d b with
+        | error err => rw [hwb] at h; exact nomatch h
+        | ok b0 =>
+        rw [hwb] at h
+        dsimp only at h
+        cases hrb : rawNatLit? b0 with
+        | none => rw [hrb] at h; simp [pure, Except.pure] at h
+        | some n =>
+          rw [hrb] at h
+          by_cases hst : byteLitStored env = true
+          · simp only [hst, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
+              Option.some.injEq] at h
+            subst h
+            exact .byteGet hst (hw hwa) hra (hw hwb) hrb
+          · simp [hst, pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
   | .bvar _, h | .fvar _ _, h | .sort _, h | .lam _ _, h
   | .forallE _ _, h | .letE _ _ _, h | .lit _, h
   | .proj _ _ _, h | .const _ _, h =>
@@ -109,26 +155,6 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
     simp [reduceNat, pure, Except.pure] at h
   | .app (.app (.const c (_ :: _)) _) _, h =>
     simp [reduceNat, pure, Except.pure] at h
-
-/-- `litMajorToCtor` ⇒ `Red.litToCtorIfNat` or `Red.strLitWhnf`
-(`litMajorToCtor_inv`). -/
-theorem litMajorToCtor_bridge (hw : WhnfBridge env r.whnf)
-    {d : Nat} {e e₁ : Expr}
-    (h : litMajorToCtor r env d e = .ok e₁) :
-    Red env d e e₁ := by
-  rcases litMajorToCtor_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
-  · exact .litToCtorIfNat e
-  · exact .strLitWhnf hsup (hw hwh)
-
-/-- `projLitToCtor` ⇒ `Red.refl` or `Red.strLitWhnf`
-(`projLitToCtor_inv`). -/
-theorem projLitToCtor_bridge (hw : WhnfBridge env r.whnf)
-    {d : Nat} {e e₁ : Expr}
-    (h : projLitToCtor r env d e = .ok e₁) :
-    Red env d e e₁ := by
-  rcases projLitToCtor_inv h with rfl | ⟨s, rfl, hsup, hwh⟩
-  · exact .refl
-  · exact .strLitWhnf hsup (hw hwh)
 
 /-- `majorToCtor` ⇒ `Red.refl` or one of the three rescues
 (`majorToCtor_inv`; the K and `And` rescues' proof-irrelevance
@@ -182,7 +208,7 @@ theorem prepareMajor_bridge (hw : WhnfBridge env r.whnf)
     Red env d a m :=
   prepareMajor_ind h (Red env d a)
     (fun hwh hp => .trans hp (hw hwh))
-    (fun hl hp => .trans hp (litMajorToCtor_bridge hw hl))
+    (fun hp => .trans hp (.litToCtorIfNat _))
     (fun hm hp => .trans hp (majorToCtor_bridge hw hd hio hrec hm))
     .refl
 
@@ -335,18 +361,17 @@ theorem iotaRec_bridge (hw : WhnfBridge env r.whnf)
       (fun hc => nomatch hc)
       (fun hc => nomatch hc) (fun hc => nomatch hc)
 
-/-- A firing projection rule (`reduceProjCore`) is a `Red` chain: the
-string-literal expansion, then `Red.proj` under its certificate. -/
-theorem reduceProjCore_bridge (hw : WhnfBridge env r.whnf)
-    {d : Nat} {sn : Name} {i : Nat} {c m : Expr}
-    (h : reduceProjCore .verified r env d sn i c = .ok (some m)) :
+/-- A firing projection rule (`reduceProjCore`) is a `Red` step: a literal projection
+(`Red.strProj`, `Red.byteProj`), or `Red.proj` under its certificate. -/
+theorem reduceProjCore_bridge {d : Nat} {sn : Name} {i : Nat} {c m : Expr}
+    (h : reduceProjCore .verified env sn i c = some m) :
     Red env d (.proj sn i c) m := by
-  obtain ⟨e₃, us, entry, hlit, hfn, hfp, hi, hlen, hus, rfl, hcert⟩ :=
-    reduceProjCore_inv h
-  obtain ⟨cvC, nP, nF, _, hc, harity⟩ := projCertAt_verified_inv hcert
-  exact .trans (.projArg (projLitToCtor_bridge hw hlit))
-    (.proj hfp hfn hi hlen hus hc
-      (peelPis_isSome_instantiateLevelParams _ _ _ harity))
+  rcases reduceProjCore_inv h with hl | ⟨us, entry, hfn, hfp, hi, hlen, hus, rfl, hcert⟩
+  · rcases litProj?_inv hl with ⟨s, rfl, rfl, rfl, hs, ht, rfl⟩ | ⟨b, rfl, rfl, rfl, hb, ht, rfl⟩
+    · exact .strProj hs ht
+    · exact .byteProj hb ht
+  · obtain ⟨cvC, nP, nF, _, hc, harity⟩ := projCertAt_verified_inv hcert
+    exact .proj hfp hfn hi hlen hus hc (peelPis_isSome_instantiateLevelParams _ _ _ harity)
 
 /-- **The `whnfCore` body is bridged**: the eleven shapes
 (`whnfCoreBody_app_inv`, `whnfCoreBody_proj_inv`, the six leaves,
@@ -379,7 +404,7 @@ theorem whnfCoreBody_bridge (hwc : WhnfCoreBridge env r.whnfCore)
       · exact .projArg (hw h2)
     rcases hcase with rfl | ⟨m, hr, hcont⟩
     · exact .refl
-    · exact .trans hR (.trans (reduceProjCore_bridge hw hr) (hwc hcont))
+    · exact .trans hR (.trans (reduceProjCore_bridge hr) (hwc hcont))
 
 /-- One `whnfStep` under a bridged continuation is a `Red` chain
 (`whnfStep_inv`: `whnfCore`, then acceleration (a literal is final) or δ

@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Modular.RestrictBase
 import ConLeche.Model.DivMod
 import ConLeche.Model.NatEqs
+import ConLeche.Model.Env.OfListLaws
 public import ConLeche.Verify.NatOpFrag
 
 public section
@@ -61,6 +62,10 @@ theorem natOpTyPinned_congr {E E' : Env} {c : Name} {ty : Expr}
   split
   · split <;> simp [hcod]
   · split <;> simp [hcod]
+
+/-- A byte array operation's guard reads are in its footprint. -/
+theorem byteOpReads_foot : ∀ c ∈ byteOpNames, ∀ d ∈ byteOpReads c, d ∈ pinFootprint c := by
+  decide
 
 namespace CtxSrc
 
@@ -154,6 +159,101 @@ theorem nat_ops : NatOps C MC := by
   rw [S.leaf c hn _ hnatR] at hx hy
   rw [S.eval_eq hn (hres _ f1), S.eval_eq hn (hres _ f2)]
   exact hlaws eq hq φ x y hx hy
+
+theorem byte_ops : ByteOps C MC := by
+  intro c hcN ci hf
+  have hn := isSome_of hf
+  obtain ⟨ci', hf', -⟩ := S.src hf
+  obtain ⟨hr, hpin, hlaws⟩ := (S.m c).laws.byte_ops c hcN ci' hf'
+  have hR : ∀ d ∈ byteOpReads c, ((R c).find? d).isSome = true :=
+    fun d hd => S.footR hf (byteOpReads_foot c hcN d hd)
+  have hpinEq : byteOpPinnedOk C c = byteOpPinnedOk (E c) c :=
+    byteOpPinnedOk_congr (S.look hn (S.selfR hf)).cv
+  refine ⟨fun d hd => S.storedC (hR d hd), by rw [hpinEq]; exact hpin,
+    fun eq hq φ x l i hx hl hi => ?_⟩
+  obtain ⟨hnat, hU, -, harr, -⟩ := byteOpReads_stored hcN hR
+  have hN : ((R c).find? natName).isSome = true := by
+    simp only [natLitStored, Bool.and_eq_true] at hnat; exact hnat.1.1
+  obtain ⟨f1, f2⟩ := byteOpEquations_frag hcN hR eq hq
+  rw [S.leaf c hn _ hU] at hx
+  rw [S.leaf c hn _ hN] at hi
+  have hl' : c ≠ uint8OfNatName →
+      l ∈ˢ SetTheory.app ((S.m c).M listName [0]) ((S.m c).M uint8Name []) := fun hc => by
+    have h := hl hc
+    rw [S.leaf c hn _ hU, S.leaf c hn _ (harr hc).2.2.1] at h
+    exact h
+  rw [S.eval_eq hn (constsResolve_of_byteFragOk (S.selfR hf) f1),
+    S.eval_eq hn (constsResolve_of_byteFragOk (S.selfR hf) f2)]
+  exact hlaws eq hq φ x l i hx hl' hi
+
+/-- **The string literal's law, from `String`'s source** (task #657): `String`'s table is its
+source's, and what the law reads (`strFootprint`) is read alike from it. -/
+theorem str_law : StrLaw C MC := by
+  intro ht
+  have hS := strTableOk_stored ht
+  obtain ⟨ci, hf⟩ := Option.isSome_iff_exists.mp hS
+  have hR := S.selfR hf
+  have hfp : ∀ d ∈ strFootprint, ((R stringName).find? d).isSome = true := fun d hd =>
+    S.footR hf (by simp [pinFootprint, hd])
+  have htE : strTableOk (E stringName) = true := by
+    unfold strTableOk at ht ⊢; rwa [← S.findProj_eq hS hR]
+  obtain ⟨-, hV, hval⟩ := (S.m stringName).laws.str_law htE
+  have hR' : ∀ d, d ∈ strFootprint → (C.find? d).isSome = true := fun d hd => S.storedC (hfp d hd)
+  have hbR : byteLitStored (R stringName) = true := byteLitStored_iff.mpr
+    ⟨hfp _ (by simp [strFootprint]), hfp _ (by simp [strFootprint]),
+      hfp _ (by simp [strFootprint]), hfp _ (by simp [strFootprint]),
+      hfp _ (by simp [strFootprint]), hfp _ (by simp [strFootprint]),
+      hfp _ (by simp [strFootprint]), hfp _ (by simp [strFootprint]),
+      hfp _ (by simp [strFootprint]), hfp _ (by simp [strFootprint]),
+      hfp _ (by simp [strFootprint]), hfp _ (by simp [strFootprint])⟩
+  have hVR := hfp byteArrayIsValidUTF8Name (by simp [strFootprint])
+  refine ⟨strLitStored_iff.mpr ⟨byteLitStored_iff.mpr ⟨hR' _ (by simp [strFootprint]),
+      hR' _ (by simp [strFootprint]), hR' _ (by simp [strFootprint]),
+      hR' _ (by simp [strFootprint]), hR' _ (by simp [strFootprint]),
+      hR' _ (by simp [strFootprint]), hR' _ (by simp [strFootprint]),
+      hR' _ (by simp [strFootprint]), hR' _ (by simp [strFootprint]),
+      hR' _ (by simp [strFootprint]), hR' _ (by simp [strFootprint]),
+      hR' _ (by simp [strFootprint])⟩, hS, hR' _ (by simp [strFootprint])⟩, ?_, fun s => ?_⟩
+  · have hcv := (S.look hS hVR).cv
+    have hmap : ∀ {o o' : Option ConstantInfo},
+        o.map (·.toConstantVal) = o'.map (·.toConstantVal) →
+        isValidUTF8TyOk o = isValidUTF8TyOk o' := fun {o o'} h => by
+      cases o <;> cases o' <;> simp_all [isValidUTF8TyOk]
+    rw [hmap hcv]; exact hV
+  · rw [S.leaf stringName hS _ hVR, (byteLitOk_congr (S.agree hS) hbR s.toUTF8).2.symm]
+    exact hval s
+
+/-- **`String.ofList`'s law, from its own source** (task #662): a context storing it as a
+level-free definition has it from a source storing it so, and what the law reads (its
+`ofListFootprint`) is read alike from that source. -/
+theorem str_of_list : StrOfListLaw C MC := by
+  intro hO
+  obtain ⟨ci, hf⟩ : ∃ ci, C.find? stringOfListName = some ci := by
+    revert hO; cases C.find? stringOfListName <;> simp [stringOfListOk]
+  rw [hf] at hO
+  have hE := S.src_eq hf fun cv h => by subst h; simp [stringOfListOk] at hO
+  obtain ⟨-, hbody⟩ := (S.m stringOfListName).laws.str_of_list (by rw [hE]; exact hO)
+  have hR : ∀ d ∈ ofListFootprint stringOfListName,
+      ((R stringOfListName).find? d).isSome = true := fun d hd =>
+    S.footR hf (ConLeche.Model.ofListFoot_pin (by decide) hd)
+  refine ⟨fun d hd => S.storedC (hR d hd), ?_⟩
+  rw [S.leafSelf hf]
+  exact hbody.agree hR (S.agree (isSome_of hf))
+
+/-- **`Char.ofNat`'s law, from its own source** (task #662), as `str_of_list`. -/
+theorem char_of_nat : CharOfNatLaw C MC := by
+  intro hN
+  obtain ⟨ci, hf⟩ : ∃ ci, C.find? charOfNatName = some ci := by
+    revert hN; cases C.find? charOfNatName <;> simp [charOfNatOk]
+  rw [hf] at hN
+  have hE := S.src_eq hf fun cv h => by subst h; simp [charOfNatOk] at hN
+  obtain ⟨-, hbody⟩ := (S.m charOfNatName).laws.char_of_nat (by rw [hE]; exact hN)
+  have hR : ∀ d ∈ ofListFootprint charOfNatName,
+      ((R charOfNatName).find? d).isSome = true := fun d hd =>
+    S.footR hf (ConLeche.Model.ofListFoot_pin (by decide) hd)
+  refine ⟨fun d hd => S.storedC (hR d hd), ?_⟩
+  rw [S.leafSelf hf]
+  exact hbody.agree hR (S.agree (isSome_of hf))
 
 theorem div_mod : DivMod C MC := by
   intro c hcN ci hf

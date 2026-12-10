@@ -51,7 +51,7 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
           s!"nonstandard structural Nat operation environment ({cv.name})")
       match env2.find? cv.name with
       | some (.defnInfo _ value' _) =>
-        let ok ← certifyNatEqs (ops.isDefEq env)
+        let ok ← certifyEqs (ops.isDefEq env) 2
           ((natOpEquations 0 cv.name).map fun eq =>
             (Expr.substConst0 cv.name value' eq.1,
              Expr.substConst0 cv.name value' eq.2))
@@ -59,6 +59,11 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
           throw (.notImplemented
             s!"nonstandard structural Nat operation ({cv.name})")
       | _ => throw (.internal s!"structural Nat operation not stored ({cv.name})")
+    -- The byte array operations (lean4#16917), certified alike: the byte
+    -- array literal's support constants stored with their pinned types, the
+    -- operation's type pinned, its recurrences checked before it is stored.
+    if byteOpNames.contains cv.name then
+      checkByteOp ops env env2 cv.name
     -- WF-recursive Nat pins (`Nat.div`/`Nat.mod`): the stored value must
     -- be definitionally equal to some committed pin variant of a
     -- toolchain's own (helper-unfolded) definition, and that variant's
@@ -71,6 +76,10 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     -- visibly, never silently (task #273).
     if natDivModNames.contains cv.name then
       checkDivModPin ops pins env env2 cv.name
+    -- The certificates of the old string-literal rule (task #662), at the
+    -- definition of `String.ofList` or `Char.ofNat`, each over its own
+    -- dependencies.
+    checkOfListGate ops pins env env2 cv.name
     pure env2
   | .thmDecl cv value => do
     checkConstantVal ops env cv
@@ -169,12 +178,28 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     else throw (.invalid "number of parameters mismatch")
   | .quotDecl k cv => checkQuotRecord env k cv
 
+/-- The string literal's gate before the declaration that stores `String`: its UTF-8
+certificates, in the environment before it (task #657). -/
+def strGateBefore (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env) (d : Declaration) :
+    m Unit :=
+  if declStoresString d then checkStrCertPin ops pins env else pure ()
+
+/-- The string literal's gate after the declaration that stores `String`: `String` is the
+structure the literal is a value of, whose constants are stored (`strGateOk`, task #657). -/
+def strGateAfter (env₂ : Env) (d : Declaration) : m Unit :=
+  if declStoresString d && !strGateOk env₂ then throw strTableError else pure ()
+
 /-- **Check a single declaration**: its own checks, then the reserved names' (`basisNamesOk`),
-which justify the model's fixed meanings of the basis names.  The mode is part of the signature
+which justify the model's fixed meanings of the basis names.  The declaration that stores
+`String` is also the string literal's (task #657): before its own checks, the UTF-8
+certificates in the environment before it (`checkStrCertPin`); after them, `String` is the
+structure the literal is a value of (`strTableOk`).  The mode is part of the signature
 although nothing reads it; every caller and every statement passes it. -/
 def checkDecl (_mode : CheckMode) (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     (d : Declaration) : m Env := do
+  strGateBefore ops pins env d
   let env₂ ← checkDeclKind ops pins env d
+  strGateAfter env₂ d
   unless basisNamesOk d do
     throw (basisNamesError d)
   pure env₂

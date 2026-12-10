@@ -147,17 +147,27 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
   | delta {d : Nat} {e e' : Expr} :
       unfoldDefinition env e = some e' → Red env d e e'
   /-- A `Nat`-literal major converts to constructor form, one layer
-  (`litMajorToCtor`'s `litToCtorIfNat` arm, `Core.lean:739`). -/
+  (`prepareMajor`'s `litToCtorIfNat`, `Kernel/Core.lean`). -/
   | natLit {d : Nat} {n : Nat} :
       natLitStored env = true →
       Red env d (.lit (.natVal n)) (natLitToConstructor n)
-  /-- A `String` literal expands to its constructor form
-  (`litMajorToCtor`, `Kernel/Core.lean`; `projLitToCtor`, `:752-754`;
-  `defeqStuck`'s string arms — one rule for the three
-  sites; the sites that re-reduce chain a `Red` after it). -/
-  | strLit {d : Nat} {s : String} :
-      strLitStored env = true →
-      Red env d (.lit (.strVal s)) (strLitToConstructor s)
+  /-- **A string literal's projection** (lean4#16917; `litProj?`, `reduceProjCore`,
+  `Kernel/Core.lean`): field 0 of `String` at a string literal is the byte array literal of its
+  UTF-8 bytes. -/
+  | strProj {d : Nat} {s : String} :
+      strLitStored env = true → strTableOk env = true →
+      Red env d (.proj stringName 0 (.lit (.strVal s))) (.lit (.byteArrayVal s.toUTF8))
+  /-- A string literal against a `String.ofList` application: its old constructor form
+  (`strOfListExpand`, task #662), where `ofListOn` holds. -/
+  | strOfList {d : Nat} {s : String} :
+      ofListOn env = true →
+      Red env d (.lit (.strVal s)) (strLitOfList s)
+  /-- **A byte array literal's projection** (lean4#16917; `litProj?`, `reduceProjCore`,
+  `Kernel/Core.lean`): field 0 of `ByteArray` at a byte array literal is its field
+  `Array.mk.{0} UInt8 [UInt8.ofNat (lit b₁), …]`. -/
+  | byteProj {d : Nat} {b : ByteArray} :
+      byteLitStored env = true → byteTableOk env = true →
+      Red env d (.proj byteArrayName 0 (.lit (.byteArrayVal b))) (byteLitData b)
   /-- **`Nat.succ` packing** (`reduceNat`, `Kernel/Core.lean`): the
   argument reduces to a literal reading. -/
   | natSucc {d : Nat} {a w : Expr} {n : Nat} :
@@ -173,6 +183,20 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
       Red env d b wb → rawNatLit? wb = some n₂ →
       natOpResult c n₁ n₂ = some r →
       Red env d (.app (.app (.const c []) a) b) r
+  /-- **`ByteArray.size` on a byte array literal** (`reduceNat`, `Kernel/Core.lean`;
+  lean4#16917): the argument reduces to a byte array literal. -/
+  | byteSize {d : Nat} {a w : Expr} {b : ByteArray} :
+      byteLitStored env = true →
+      Red env d a w → rawByteLit? w = some b →
+      Red env d (.app (.const byteArraySizeName []) a) (.lit (.natVal b.size))
+  /-- **`ByteArray.getAsNat!` on a byte array literal and an index** (`reduceNat`,
+  `Kernel/Core.lean`; lean4#16917): the byte at the index as a number, `0` out of bounds. -/
+  | byteGet {d : Nat} {a wa i wi : Expr} {b : ByteArray} {n : Nat} :
+      byteLitStored env = true →
+      Red env d a wa → rawByteLit? wa = some b →
+      Red env d i wi → rawNatLit? wi = some n →
+      Red env d (.app (.app (.const byteArrayGetAsNatName []) a) i)
+        (.lit (.natVal (byteGetAsNat b n)))
   /-- **The structural projection** `proj_i (ctor p⃗ x⃗) ↦ x_i`
   (`whnfCoreBody`'s `.proj` clause, `Kernel/Core.lean`), driven by
   the projection table, with the
@@ -641,8 +665,12 @@ inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
       Infer env g d (.lit (.natVal n)) (.const natName [])
   /-- `Kernel/Core.lean` / `:1313-1316`. -/
   | strLit {g : Grade} {d : Nat} {s : String} :
-      strLitStored env = true →
+      strLitStored env = true → strTableOk env = true →
       Infer env g d (.lit (.strVal s)) (.const stringName [])
+  /-- `Kernel/Core.lean`: a byte array literal is a `ByteArray` (lean4#16917). -/
+  | byteLit {g : Grade} {d : Nat} {b : ByteArray} :
+      byteLitStored env = true → byteTableOk env = true →
+      Infer env g d (.lit (.byteArrayVal b)) (.const byteArrayName [])
   /-- **∀-formation** (`Kernel/Core.lean`): the domain's type reduces to
   a sort, the opened body's type reduces to a sort; Lean's own rule. -/
   | forallE {g : Grade} {d : Nat} {ty body s bs : Expr} {u v : Level}

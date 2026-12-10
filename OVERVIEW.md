@@ -352,10 +352,10 @@ the checker builds.
 
 A model is a function `model : Name → List Nat → V`. It gives the set
 that a constant denotes at the values of its universe level parameters.
-[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L226-L227)
+[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L236-L237)
 says that `model` satisfies every constant in the set `C`. It satisfies
 a constant `c`
-([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L215-L216))
+([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L225-L226))
 if, at every list of level values, one per level parameter of `c`:
 
 * `model c.name vals` is a member of what the type of `c` denotes;
@@ -373,7 +373,7 @@ conditions.
 
 For a list of declarations `ds`, the set `C` is
 `(· ∈ constantsOf ds)`. Each declaration contributes these constants
-([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L164-L172)):
+([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L174-L182)):
 
 | Declaration | Constants |
 |---|---|
@@ -391,7 +391,7 @@ names its parts.
 #### Recursor rules
 
 A recursor's rule holds
-([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L202-L206))
+([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L212-L216))
 if the two sides of its ι equation denote the same set at all values of
 the equation's binders. The ι equation (`iotaEqOf`) consists of these
 binders and two sides: the recursor applied to a constructor, and the
@@ -399,7 +399,7 @@ rule's right-hand side. The binders are the recursor's parameters,
 motives and minor premises, followed by the constructor's fields. Each
 value is a member of the set that its binder's type denotes at the
 values before it
-([`ForallBinders`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L184-L188)).
+([`ForallBinders`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L194-L198)).
 
 The equation is constructed from the recursor's own type, without
 looking up a constructor. The checker accepts a recursor only when this
@@ -407,7 +407,7 @@ construction agrees with the one obtained through its constructor (§14).
 
 ### How a term denotes a set
 
-[`Expr.eval model φ σ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L129-L130)
+[`Expr.eval model φ σ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L138-L139)
 is the set that the term `e` denotes, where `φ` gives a natural number
 to every universe parameter, `σ` a set to every free variable (by its
 level) and `ρ` a set to every bound variable. It
@@ -425,11 +425,17 @@ syntax form:
 | Lambda-expression | The graph of its body over its domain. If the body denotes the proof point at every value of the domain: the proof point. |
 | `let` | Its body at its value. |
 | Projection | A component of the pair chain that the structure value denotes. |
-| Literal | What its constructor form denotes. |
+| `Nat` or byte array literal | What its constructor form denotes. |
+| String literal | `String.ofByteArray` applied to its UTF-8 bytes' byte array literal and the proof point. |
 
 Propositions denote subsets of a one-element set, whose element is the
 proof point. This interpretation incorporates proof irrelevance and
 impredicativity; it does not consult typing information.
+
+A string literal's meaning lies in `String` because its bytes are valid
+UTF-8 in the model: the declaration that stores `String` checks six
+certificates, theorems stating that the empty byte list is valid and
+that one character's encoding in front of a valid list keeps it valid.
 
 The model's clauses read the input's terms at `σ₀`, where every free
 variable is the empty set; the input's terms have no free variables.
@@ -795,6 +801,12 @@ modules and their imports, merges their constants, and emits records
 from the selected constants and their dependencies. The reader validates
 the objects it decodes and declines unsupported format versions.
 
+Every string the reader decodes, whether a name component or a string
+literal, must be valid UTF-8
+([`Region.strAt`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Region.lean#L504-L512)).
+A module whose read fails only at such a string is invalid input, and the
+checker rejects it; any other failed read is malformed input.
+
 A module can have exported, server, and private views. The reader's
 view specification and the executable reads are related by proofs in
 `ConLeche/Verify/Frontend/Olean/`. A module's home check also checks
@@ -876,16 +888,16 @@ results.
 
 The checker reduces terms to weak-head normal form and uses reduction to
 compare terms for definitional equality. `whnfCore` performs β, ζ, ι,
-projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1238)
+projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1214)
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1947-L1965)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1926-L1944)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a
 K-like or η type, applied to fewer arguments than its major premise needs, is
 η-expanded and ι-reduced
-([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1033)). It tries easy
+([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1009)). It tries easy
 cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
@@ -897,7 +909,21 @@ The checker can also construct a suitable major premise from its type or
 projections before reducing it. This rescue applies to K-like recursors and
 eligible structures. A major premise that is a proof is never reduced: if
 no rescue turns it into a constructor application, the recursor does not
-reduce.
+reduce. A string or byte array literal is a value of a structure, so a
+recursor on it is reduced by the same structure rescue.
+
+A string or byte array literal reduces only under a projection
+([`litProj?`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L528-L537)).
+Field 0 of a string literal is the byte array literal of its UTF-8 bytes,
+and field 0 of a byte array literal is `Array.mk [UInt8.ofNat b₁, …]`.
+Field 1 of a string literal is a proof and does not reduce.
+
+Older toolchains prove string facts about `String.ofList [c₁, …]`. When lazy unfolding
+compares a string literal with an application of `String.ofList`, the checker replaces the
+literal by `String.ofList [Char.ofNat c₁, …]` before either side unfolds
+([`strOfListExpand`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L477-L480)),
+so the two character lists are compared directly. The model justifies this by certificates
+checked at the declarations of `String.ofList` and `Char.ofNat` (§14).
 
 The checker also rescues a stuck proof `h` of `And a b` by constructing
 `And.intro a b h.1 h.2`. In verified mode it checks the constructed proof
@@ -907,7 +933,7 @@ when `h` is an opaque theorem. The declaration of `And` is pinned (§5).
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
-[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1422)
+[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1406)
 for terms encountered during reduction and equality checking. Infer-only
 inference skips checks on application arguments, lambda domains, and
 let-expression types and values. Verified mode also compares the types of
@@ -927,7 +953,7 @@ monotonicity side conditions are derived per body by the
 budgets; exhausting one is an error, not a rejection of the input.
 
 The cached checker uses memoization and a recursion budget; exhausting the
-budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L293)
+budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L357)
 relates a successful verified cached declaration check to a successful pure
 check.
 
@@ -940,7 +966,7 @@ judgement or an accepted-implies-derivable theorem.
 ### One evaluation
 
 The proof reads the checker's own expressions with the function of the
-statement, [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L129-L130) (§1). There is
+statement, [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L138-L139) (§1). There is
 no second term language and no partial reading: every expression,
 well typed or not, has a value.
 
@@ -948,24 +974,24 @@ An open expression is evaluated at a valuation `σ` of its free variables,
 indexed by de Bruijn level. Opening a binder at a fresh free variable and
 evaluating at a valuation that gives that variable the value `x` is the
 same as evaluating the body with `x` pushed onto the bound variables
-([`eval_open`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/Eval.lean#L346-L348)). The other laws
+([`eval_open`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/Eval.lean#L370-L372)). The other laws
 of `Expr.eval` that the proof uses, for substitution, universe
 instantiation and environment growth, are in the same module.
 
 ### The semantic invariant
 
-[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L96-L114)
+[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L142-L161)
 records the conditions the evaluation needs, recursively through an
 expression. For example, a binder's domain must evaluate to a type, and
 an application must apply either the proof point or a function graph to
 a member of its domain.
-[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L549-L550)
+[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L654-L655)
 asks of a valuation that each free variable's value lies in the value of
 each of its type annotations; it is how the claims speak about a local
 context.
 
 The environment model
-[`EnvModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Env/EnvModel.lean#L68-L97)
+[`EnvModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Env/EnvModel.lean#L76-L105)
 gives a set to each constant and list of universe level values, as an
 `IsModel` model does. It records that each stored constant belongs to the
 value of its type, that each definition equals the value of its body, the
@@ -1012,7 +1038,7 @@ The argument has three steps:
 1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
    turns a successful checker run into a derivation of the corresponding
    relation.
-2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L43-L44)
+2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L44-L45)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
 3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L29-L33)
@@ -1042,7 +1068,7 @@ which to compare the recursors supplied by the stream.
 
 The installer checks type formers, constructors, positivity and recursors
 before adding a block to the environment
-([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L166)).
+([`checkBlock` in `ConLeche/Kernel/Inductives/BlockTail.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/BlockTail.lean#L169)).
 It supports parameters and indices, recursive and function-valued recursive
 fields, and nested occurrences such as `List T`. Blocks may be in `Prop` or
 `Type`. The checks include uniform application of parameters, universe bounds
@@ -1169,7 +1195,7 @@ block's induction principle shows that this relation gives a unique value at
 each major premise
 ([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L36-L40)).
 The model construction for an installed block is proved by
-[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L353-L360).
+[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L353-L361).
 
 ## 6. The Nat operations
 
@@ -1182,7 +1208,7 @@ this fast path.
 The checker certifies the recurrence equations for `Nat.add`, `Nat.sub`,
 `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble`. It also certifies `Nat.pred`,
 which is used by `Nat.sub` but has no literal fast path of its own. The
-[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L472-L480)
+[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L709-L717)
 identifies the certified names.
 
 When checking a definition at one of those names, the checker verifies its
@@ -1204,16 +1230,45 @@ To accept a definition, the checker must match it by definitional equality to
 a pinned definition, match the relevant pinned types, and check the associated
 certificate proofs. The certificates characterize the operation using
 `Nat.ble`; the model proof uses their checked statements to justify literal
-reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L844)).
+reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L849)).
 The soundness theorem is parameterized by the list of pins.
+
+### Byte array operations
+
+The checker computes `ByteArray.size` on a byte array literal and
+`ByteArray.getAsNat!` on a byte array literal and a `Nat` literal, as the
+official kernel does (lean4#16917); `getAsNat!` gives `0` past the
+literal's end. Both are certified like the structural operations
+([`checkByteOp`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Checker.lean#L120-L130)): the
+definition's type is pinned, and its recurrence equations over the
+constructor form `ByteArray.mk (Array.mk l)` hold by definitional equality
+before it is stored
+([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1010-L1030)).
+The equation for the first byte `x` gives its number `x.toBitVec.toFin.val`, read
+through the projections of `UInt8`, `BitVec` and `Fin`.
+
+`UInt8.ofNat`, which builds a literal's bytes, is certified the same way:
+`(UInt8.ofNat n).toBitVec.toFin.val` is `Nat.mod n 256` by definitional
+equality. Together the two equations give the number of each byte of a
+literal. The model proof derives the literal results from them
+([`byteOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/ByteEqs.lean#L472)).
+
+The certification reads the declarations its equations name, such as
+`ByteArray.mk`, `Array.mk`, `List.cons` and `Nat.mod`, with their expected
+types
+([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1061-L1067)),
+and the projection tables of `UInt8`, `BitVec` and `Fin`: the first field of
+each is a `BitVec`, a `Fin` and a `Nat` respectively
+([`byteTowerOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1112-L1115)).
+Each operation reads only declarations it depends on.
 
 ### Bool and declaration order
 
 The comparisons return `Bool` constructors, and the well-founded operations'
 certificates use `Nat.ble`. The checker therefore requires `Bool` and its
 constructors to have the expected types before accepting the relevant
-operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L625-L652),
-[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L683-L690)).
+operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L884-L911),
+[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L943-L950)).
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
@@ -1517,13 +1572,13 @@ structure-like member, or, where the record declares flags, of a member with
 Lean's kernel instead computes projection types from the constructor type when
 needed. For a projection from a propositional structure, the checker verifies
 the required proposition restrictions at the use, rather than storing them
-([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1286-L1296)).
+([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1262-L1272)).
 
 ### Lookup indexes and omitted values
 
-[`FEnv`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/FEnv.lean#L193-L218)
+[`FEnv`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/FEnv.lean#L203-L228)
 adds lookup indexes and flags for whether `Nat` and string literals can be
-expanded. The indexes support lookup over the same environment data.
+read. The indexes support lookup over the same environment data.
 
 The checker stores less than Lean for some declarations: it keeps a theorem
 without its value and stores an opaque constant as an axiom
@@ -1608,6 +1663,27 @@ its treatment of input records:
 * The structural `Nat` operations' fast path is certified at install, and a
   definition that fails the certification is declined; the official kernel
   trusts the fast path by name (§6).
+* The byte array operations' fast path and `UInt8.ofNat` are certified the
+  same way. A declaration at one of these names, as at a structural `Nat`
+  operation's, must be a definition; any other kind is rejected (§6).
+* `String` must be the structure of `String.ofByteArray` with fields
+  `toByteArray : ByteArray` and `isValidUTF8 : toByteArray.IsValidUTF8`,
+  declared after the byte array literal's constants, and the toolchain's
+  UTF-8 certificates must check at its declaration; otherwise the
+  declaration is declined. The official kernel reduces a string literal's
+  projection at `String` by name and checks nothing about `String`.
+* A string literal is compared with an application of `String.ofList` by
+  rewriting the literal to `String.ofList [Char.ofNat c₁, …]` before lazy unfolding
+  unfolds `String.ofList`. Official v4.36 tries this comparison only after lazy
+  unfolding, and lean4#16917 does not try it at all.
+* A declaration at `String.ofList` or `Char.ofNat` must be a definition whose
+  certificates check at its declaration: `String.ofList` must give a character
+  list's UTF-8 bytes, and `Char.ofNat` must keep a valid code point. A
+  definition that fails is declined, and any other kind is rejected. The
+  official kernel checks nothing about these names.
+* A byte array literal is declined unless `ByteArray` is the structure of
+  `ByteArray.mk` with the field `data : Array UInt8`. The official kernel
+  reduces a byte array literal's projection at `ByteArray` by name.
 * With declared feature flags, a nested occurrence of a proposition with one
   constructor without fields is rejected even where that type is declared
   without `isK`; the official kernel rejects it only where it is declared

@@ -190,15 +190,19 @@ theorem SwapShList.congr {consts₀ consts₃ : List ConstantInfo} {ts : List Pr
     rcases hcorr n with heq | ⟨cv, mI, rP, isK, rules, h₀, h₃, -⟩
     · rw [heq]
     · rw [h₀, h₃]; rfl
-  · unfold strLitSupported
+  · unfold strLitSupported byteLitSupported
     rw [hnat,
-      hchk stringTyOk (fun _ _ _ _ _ _ _ => rfl) stringName,
-      hchk stringOfListTyOk (fun _ _ _ _ _ _ _ => rfl) stringOfListName,
+      hchk byteArrayTyOk (fun _ _ _ _ _ _ _ => rfl) byteArrayName,
+      hchk byteArrayMkTyOk (fun _ _ _ _ _ _ _ => rfl) byteArrayMkName,
+      hchk arrayTyOk (fun _ _ _ _ _ _ _ => rfl) arrayName,
+      hchk arrayMkTyOk (fun _ _ _ _ _ _ _ => rfl) arrayMkName,
+      hchk uint8TyOk (fun _ _ _ _ _ _ _ => rfl) uint8Name,
+      hchk uint8OfNatTyOk (fun _ _ _ _ _ _ _ => rfl) uint8OfNatName,
       hchk listTyOk (fun _ _ _ _ _ _ _ => rfl) listName,
       hchk listNilTyOk (fun _ _ _ _ _ _ _ => rfl) listNilName,
       hchk listConsTyOk (fun _ _ _ _ _ _ _ => rfl) listConsName,
-      hchk charTyOk (fun _ _ _ _ _ _ _ => rfl) charName,
-      hchk charOfNatTyOk (fun _ _ _ _ _ _ _ => rfl) charOfNatName]
+      hchk stringTyOk (fun _ _ _ _ _ _ _ => rfl) stringName,
+      hchk stringOfByteArrayTyOk (fun _ _ _ _ _ _ _ => rfl) stringOfByteArrayName]
   · intro c
     unfold natOpGuard
     rw [hnat]

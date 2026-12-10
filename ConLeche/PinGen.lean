@@ -106,6 +106,9 @@ instance : ToExpr ConLeche.Literal where
       .app (.const ``ConLeche.Literal.natVal []) (mkRawNatLit n)
     | .strVal s =>
       .app (.const ``ConLeche.Literal.strVal []) (mkStrLit s)
+    | .byteArrayVal b =>
+      .app (.const ``ConLeche.Literal.byteArrayVal [])
+        (.app (.const ``List.toByteArray []) (toExpr b.toList))
   toTypeExpr := .const ``ConLeche.Literal []
 
 /-- Plain structural `ToExpr` for `ConLeche.Expr`.  Fine for small terms
@@ -368,6 +371,15 @@ structure OpSpec where
   these stored, so they may stay residual in the certificate proofs
   even outside the operation's own dependency cone. -/
   groundOps : List Lean.Name
+  /-- Whether the entry pins the operation's own value.  `String`'s entry (task #657) is no
+  operation: its certificates are checked at the `String` block's install, and its pin slot
+  holds the value of `pinOf` instead (`List.utf8Encode`, the one definition its certificate
+  proofs read whose value differs between toolchains), taken as it is. -/
+  hasPin : Bool := true
+  /-- The definition whose value fills the pin slot of an entry without its own (`hasPin`);
+  `.anonymous` for an entry whose variants need no pin to be told apart (`Char.ofNat`'s, task
+  #662: its type pins do it), whose slot then holds `Sort 0` and is not spliced. -/
+  pinOf : Lean.Name := .anonymous
 
 def opSpecs : List OpSpec :=
   [{ op := `Nat.mod, pinName := `ConLeche.natModDeclPin,
@@ -409,7 +421,31 @@ def opSpecs : List OpSpec :=
      proofsName := `ConLeche.natXorCertProofs,
      helperPrefixes := [`Nat.xor],
      certs := [`ConLeche.PinGen.xorRecCert, `ConLeche.PinGen.xorBaseCert],
-     groundOps := [`Nat.add, `Nat.mul, `Nat.ble, `Nat.div, `Nat.mod, `Nat.xor] }]
+     groundOps := [`Nat.add, `Nat.mul, `Nat.ble, `Nat.div, `Nat.mod, `Nat.xor] },
+   { op := `String, pinName := `ConLeche.stringDeclPin,
+     proofsName := `ConLeche.stringCertProofs,
+     helperPrefixes := [],
+     certs := [`ConLeche.PinGen.utf8EmptyCert, `ConLeche.PinGen.utf8Cert1,
+       `ConLeche.PinGen.utf8Cert2, `ConLeche.PinGen.utf8Cert3a, `ConLeche.PinGen.utf8Cert3b,
+       `ConLeche.PinGen.utf8Cert4],
+     groundOps := [],
+     hasPin := false,
+     pinOf := `List.utf8Encode },
+   { op := `String.ofList, pinName := `ConLeche.ofListDeclPin,
+     proofsName := `ConLeche.ofListCertProofs,
+     helperPrefixes := [],
+     certs := [`ConLeche.PinGen.ofListNilCert, `ConLeche.PinGen.ofListCert1,
+       `ConLeche.PinGen.ofListCert2, `ConLeche.PinGen.ofListCert3a,
+       `ConLeche.PinGen.ofListCert3b, `ConLeche.PinGen.ofListCert4],
+     groundOps := [],
+     hasPin := false,
+     pinOf := `List.utf8Encode },
+   { op := `Char.ofNat, pinName := `ConLeche.charOfNatDeclPin,
+     proofsName := `ConLeche.charOfNatCertProofs,
+     helperPrefixes := [],
+     certs := [`ConLeche.PinGen.charOfNatCert1, `ConLeche.PinGen.charOfNatCert2],
+     groundOps := [],
+     hasPin := false }]
 
 /-! ## The generator command -/
 
@@ -537,22 +573,32 @@ the compiling environment (no splicing). -/
 def computeOp (prefixes : Std.HashMap String (List String)) (spec : OpSpec) :
     MetaM (ConLeche.Expr × List ConLeche.Expr × List (Lean.Name × ConLeche.Expr)) := do
   let env ← getEnv
-  let some allowedList := prefixes[spec.op.toString]? |
-    throwError "no stream prefix for {spec.op} in scripts/natop_prefix.json"
-  let allowedSet : NameSet :=
-    allowedList.foldl (fun s n => s.insert n.toName) {}
-  let allowed := fun c => allowedSet.contains c
-  -- the pinned defining expression: unfold local helpers, then inline
-  -- any remaining non-prefix definition (e.g. `and` spelled `Bool.and`
-  -- in the stream)
-  let some (.defnInfo v) := env.find? spec.op |
-    throwError "{spec.op} is not a definition in the compiling environment"
-  let pin ← unfoldFix (isHelper env spec) v.value
-  let pin ← inlineClosure allowed pin
-  checkConsts s!"pin {spec.op}" allowed pin
-  let pinS ← match toConLeche pin with
-    | .ok e => pure e
-    | .error m => throwError "pin conversion ({spec.op}): {m}"
+  let (pin, pinS) ← if !spec.hasPin && spec.pinOf.isAnonymous then
+    pure (Lean.mkSort Lean.Level.zero, ConLeche.Expr.sort .zero)
+  else if !spec.hasPin then do
+    let some (.defnInfo v) := env.find? spec.pinOf |
+      throwError "{spec.pinOf} is not a definition in the compiling environment"
+    match toConLeche v.value with
+    | .ok e => pure (v.value, e)
+    | .error m => throwError "pin conversion ({spec.pinOf}): {m}"
+  else
+    let some allowedList := prefixes[spec.op.toString]? |
+      throwError "no stream prefix for {spec.op} in scripts/natop_prefix.json"
+    let allowedSet : NameSet :=
+      allowedList.foldl (fun s n => s.insert n.toName) {}
+    let allowed := fun c => allowedSet.contains c
+    -- the pinned defining expression: unfold local helpers, then inline
+    -- any remaining non-prefix definition (e.g. `and` spelled `Bool.and`
+    -- in the stream)
+    let some (.defnInfo v) := env.find? spec.op |
+      throwError "{spec.op} is not a definition in the compiling environment"
+    let pin ← unfoldFix (isHelper env spec) v.value
+    let pin ← inlineClosure allowed pin
+    checkConsts s!"pin {spec.op}" allowed pin
+    let pinS ← match toConLeche pin with
+      | .ok e => pure e
+      | .error m => throwError "pin conversion ({spec.op}): {m}"
+    pure (pin, pinS)
   -- the certificate proofs, closed over the operation's own
   -- dependency cone (self-contained, task #113): residuals may only
   -- be the op itself, the guard-enforced ground constants, or cone

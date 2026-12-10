@@ -77,6 +77,8 @@ inductive ErrTag where
   | badHints
   /-- a `natVal` literal that is not a quoted decimal -/
   | badNatVal
+  /-- a `byteArrayVal` literal that is not a quoted string of lowercase hexadecimal digit pairs -/
+  | badByteArrayVal
   /-- bytes after the line's closing brace -/
   | trailing
   /-- a scanner that did not advance (unreachable: every scanner
@@ -111,6 +113,7 @@ def ErrTag.describe : ErrTag → String
   | .badBinderInfo => "unknown binderInfo"
   | .badHints => "malformed hints field"
   | .badNatVal => "malformed natVal literal"
+  | .badByteArrayVal => "malformed byteArrayVal literal"
   | .trailing => "trailing bytes after the record"
   | .noProgress => "a scanner made no progress"
 
@@ -165,6 +168,7 @@ inductive ExprRec where
   | proj (typeName idx struct : Nat)
   | natVal (n : Nat)
   | strVal (s : String)
+  | byteArrayVal (b : ByteArray)
 
 /-- A declaration's common data, in stream indices. -/
 structure CVRec where

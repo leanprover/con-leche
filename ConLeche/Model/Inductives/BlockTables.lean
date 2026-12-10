@@ -589,7 +589,7 @@ theorem blockTables_towerOk_at (m : EnvModel V env) (hoff : OffBase env m.M)
     hfieldsZ (hcl := (mC.lfp_ok _ (by rw [hLC]; exact List.mem_cons_self)).1) hext
     (fun n hn => (hagm n hn).trans (hag n (hC₁ n (henv₁ n hn))))
     ⟨fun n hn ho => (hOff.off n hn ho).trans (hag n (hC₁ n hn)),
-      fun hs => ?_, fun hs => ?_⟩
+      fun hs => ?_, fun hs => ?_, fun hs => ?_⟩
     (fun c hc => by rw [← hag _ (hstoredT c hc)]; exact hformC c hc)
     (fun c hc j hj vals hl => by rw [← hag _ (hstoredC c hc j hj)]; exact hctorC c hc j hj vals hl)
     (fun c hc j hj ψ => by
@@ -613,11 +613,12 @@ theorem blockTables_towerOk_at (m : EnvModel V env) (hoff : OffBase env m.M)
       simp only [ConLeche.natLitStored, Bool.and_eq_true] at hs
     · exact hC₁ _ hs.1.2
     · exact hC₁ _ hs.2
-  · obtain ⟨h1, h2, h3, h4, h5⟩ := hOff.str hs
-    simp only [ConLeche.strLitStored, Bool.and_eq_true] at hs
-    exact ⟨h1.trans (hag _ (hC₁ _ hs.1.1.1.1.1.2)), h2.trans (hag _ (hC₁ _ hs.1.1.1.2)),
-      h3.trans (hag _ (hC₁ _ hs.1.1.2)), h4.trans (hag _ (hC₁ _ hs.1.2)),
-      h5.trans (hag _ (hC₁ _ hs.2))⟩
+  · exact (hOff.str hs).trans (hag _ (hC₁ _ (ConLeche.strLitStored_iff.mp hs).2.2))
+  · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hOff.bytes hs
+    obtain ⟨-, -, -, -, g5, -, g7, g8, g9, -, g11, g12⟩ := ConLeche.byteLitStored_iff.mp hs
+    exact ⟨h1.trans (hag _ (hC₁ _ g5)), h2.trans (hag _ (hC₁ _ g7)),
+      h3.trans (hag _ (hC₁ _ g8)), h4.trans (hag _ (hC₁ _ g9)),
+      h5.trans (hag _ (hC₁ _ g11)), h6.trans (hag _ (hC₁ _ g12))⟩
 
 end Tables
 

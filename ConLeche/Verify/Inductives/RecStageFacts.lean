@@ -188,16 +188,14 @@ theorem natLitSupported_mono_of_keep {envA envB : Env}
 theorem strLitSupported_mono_of_keep {envA envB : Env}
     (hkeep : ∀ (n : Name) (c : ConstantInfo), envA.find? n = some c → envB.find? n = some c)
     (h : ConLeche.strLitSupported envA = true) : ConLeche.strLitSupported envB = true := by
-  unfold ConLeche.strLitSupported at h ⊢
+  unfold ConLeche.strLitSupported ConLeche.byteLitSupported at h ⊢
   simp only [Bool.and_eq_true] at h ⊢
-  exact ⟨⟨⟨⟨⟨⟨⟨natLitSupported_mono_of_keep hkeep h.1.1.1.1.1.1.1,
-    guardOk_mono rfl hkeep h.1.1.1.1.1.1.2⟩,
-    guardOk_mono rfl hkeep h.1.1.1.1.1.2⟩,
-    guardOk_mono rfl hkeep h.1.1.1.1.2⟩,
-    guardOk_mono rfl hkeep h.1.1.1.2⟩,
-    guardOk_mono rfl hkeep h.1.1.2⟩,
-    guardOk_mono rfl hkeep h.1.2⟩,
-    guardOk_mono rfl hkeep h.2⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩ := h
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨natLitSupported_mono_of_keep hkeep h0, guardOk_mono rfl hkeep h1⟩,
+    guardOk_mono rfl hkeep h2⟩, guardOk_mono rfl hkeep h3⟩, guardOk_mono rfl hkeep h4⟩,
+    guardOk_mono rfl hkeep h5⟩, guardOk_mono rfl hkeep h6⟩, guardOk_mono rfl hkeep h7⟩,
+    guardOk_mono rfl hkeep h8⟩, guardOk_mono rfl hkeep h9⟩, guardOk_mono rfl hkeep h10⟩,
+    guardOk_mono rfl hkeep h11⟩
 
 /-! ## From `BlockRecPreRun` -/
 

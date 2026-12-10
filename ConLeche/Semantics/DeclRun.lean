@@ -20,7 +20,7 @@ one is read off a consumer):
 |---|---|
 | `ConstantValRun` | the five freshness/level/scoping guards (`hfresh` at every harvest), the stored term (`stored_syntax`), the two `allLevelParamsDefined`/`constsResolve` guards, and the run chain `∃ stype u, inferTypeCore … ∧ ensureSortCore …` (the type's reading, through `acceptedReads_of`) |
 | `ValueFrontRun` | the value's two syntactic guards, the stored value (`value' = value`), its two resolution guards, and the run **pair** `∃ vtype, inferTypeCore … ∧ isDefEqCore …` (the leaf's reading, and the membership crossing) |
-| `NatEqsRun` | one `isDefEqCore` run per recurrence, carried by `DeclDefnRun`; `natOps_install` consumes the runs |
+| `EqsRun` | one `isDefEqCore` run per recurrence, carried by `DeclDefnRun`; `natOps_install` consumes the runs |
 | `DivModPinRun` | the guards and the certificate verdict; `divMod_install` consumes them |
 | `ReducePinRun` | the three storage guards and the recorded identity-certificate run; `reduceOps_install` consumes exactly these |
 | `DeclThmRun` | the prop-check run triple (`inferTypeCore` + `ensureSortCore` + `Level.isEquiv`) |
@@ -116,6 +116,45 @@ def ReducePinRun (env env₂ : Env)
     isDefEqCore .verified false env 1 (.app value (reduceCertVar c))
       (reduceCertVar c) = .ok true
 
+/-- **A certificate run of the old string-literal rule** (task #662), at the definition of `c`
+(`String.ofList` or `Char.ofNat`, value `v`), in the environment `env` before it and `env₂` after:
+what its certificates need (`ofListEnvOk`), and some variant whose guards pass and whose
+certificates (`ofListCertStmtsAt`) checked in `env`. -/
+def OfListRun (env env₂ : Env) (c : Name) (v : Expr) : Prop :=
+  ofListEnvOk env env₂ c = true ∧ ∃ ps : NatOpPinSet,
+    ofListPinGuard env c v ps = true ∧
+    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmtsAt c v)
+      (ofListProofsAt ps c v) = .ok true
+
+/-- **`String.ofList`'s run** (task #662): `OfListRun` at its name — what its certificates need,
+and a variant whose proofs of `ofListCertStmts` checked. -/
+def StringOfListRun (env env₂ : Env) (v : Expr) : Prop :=
+  ofListEnvOk env env₂ stringOfListName = true ∧ ∃ ps : NatOpPinSet,
+    ofListPinGuard env stringOfListName v ps = true ∧
+    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmts v)
+      (ps.ofListProofs.map (Expr.substConstAll stringOfListName v)) = .ok true
+
+/-- **`Char.ofNat`'s run** (task #662): `OfListRun` at its name — what its certificates need, and
+a variant whose proofs of `charOfNatCertStmts` checked. -/
+def CharOfNatRun (env env₂ : Env) (v : Expr) : Prop :=
+  ofListEnvOk env env₂ charOfNatName = true ∧ ∃ ps : NatOpPinSet,
+    ofListPinGuard env charOfNatName v ps = true ∧
+    checkTeleCerts (m := CheckM) (pureOps .verified) env (charOfNatCertStmts v)
+      (ps.charOfNatProofs.map (Expr.substConstAll charOfNatName v)) = .ok true
+
+/-- `OfListRun` at `String.ofList` is its run. -/
+theorem OfListRun.stringOfList {env env₂ : Env} {c : Name} {v : Expr}
+    (h : OfListRun env env₂ c v) (hc : c = stringOfListName) : StringOfListRun env env₂ v := by
+  subst hc
+  simpa [OfListRun, StringOfListRun, ofListCertStmtsAt, ofListProofsAt, ofListProofsOf] using h
+
+/-- `OfListRun` at `Char.ofNat` is its run. -/
+theorem OfListRun.charOfNat {env env₂ : Env} {c : Name} {v : Expr}
+    (h : OfListRun env env₂ c v) (hc : c = charOfNatName) : CharOfNatRun env env₂ v := by
+  subst hc
+  have hne : charOfNatName ≠ stringOfListName := by decide
+  simpa [OfListRun, CharOfNatRun, ofListCertStmtsAt, ofListProofsAt, ofListProofsOf, hne] using h
+
 /-! ## The value kinds, run half -/
 
 /-- A `defnDecl`'s guards and runs. -/
@@ -130,12 +169,22 @@ def DeclDefnRun (env : Env)
     (natOpNames.contains cv.name = true →
       natOpGuard env₂ cv.name = true ∧
       natOpStoredOk env₂ cv.name = true ∧
-      NatEqsRun env
+      EqsRun env 2
         ((natOpEquations 0 cv.name).map fun eq =>
           (Expr.substConst0 cv.name value' eq.1,
            Expr.substConst0 cv.name value' eq.2))) ∧
+    (byteOpNames.contains cv.name = true →
+      byteOpGuard env₂ cv.name = true ∧
+      byteOpStoredOk env₂ cv.name = true ∧
+      byteOpTowerOk env cv.name = true ∧
+      EqsRun env 3
+        ((byteOpEquations 0 cv.name).map fun eq =>
+          (Expr.substConst0 cv.name value' eq.1,
+           Expr.substConst0 cv.name value' eq.2))) ∧
     (natDivModNames.contains cv.name = true →
-      DivModPinRun env env₂ cv.name value')
+      DivModPinRun env env₂ cv.name value') ∧
+    (cv.name = stringOfListName → StringOfListRun env env₂ value') ∧
+    (cv.name = charOfNatName → CharOfNatRun env env₂ value')
 
 /-- A `thmDecl`'s guards and runs. -/
 def DeclThmRun (env : Env)
@@ -211,11 +260,22 @@ def DeclKindRun
   | .indDecl block nP, env₂ => Ind block nP env₂
   | .quotDecl k cv, env₂ => DeclQuotRun env k cv env₂
 
+/-- **The UTF-8 certificates' run** (task #657), at the declaration that stores `String`, in the
+environment before it: the certificates' environment, and SOME variant's certificates guarded and
+checked.  As for `DivModPinRun`, nothing downstream reads which variant: the model consumes the
+certificates' verdict in this environment. -/
+def StrCertRun (env : Env) : Prop :=
+  strCertEnvGuard env = true ∧ ∃ ps : NatOpPinSet,
+    (strCertStmts.zip ps.stringProofs).all (fun p => strCertGuard env p.1.2.1 p.1.2.2 p.2) = true ∧
+    checkStrCerts (m := CheckM) (pureOps .verified) env strCertStmts ps.stringProofs = .ok true
+
 /-- **The per-declaration run relation**: the declaration's own checks, then the reserved names'
-(`basisNamesOk`). -/
+(`basisNamesOk`); at the declaration that stores `String`, the UTF-8 certificates before it and
+the structure's table after it. -/
 def DeclRun 
     (Ind : List ConstantInfo → Nat → Env → Prop) (env : Env) (d : Declaration) (env₂ : Env) :
     Prop :=
-  basisNamesOk d = true ∧ DeclKindRun Ind env d env₂
+  basisNamesOk d = true ∧ DeclKindRun Ind env d env₂ ∧
+    (declStoresString d = true → StrCertRun env ∧ strGateOk env₂ = true)
 
 end ConLeche.Semantics

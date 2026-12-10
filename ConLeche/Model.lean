@@ -44,6 +44,7 @@ public import ConLeche.Model.Modular.Valid
 public import ConLeche.Model.Modular.Restrict
 public import ConLeche.Model.IsModelBridge
 public import ConLeche.Model.Env.Laws
+public import ConLeche.Model.Env.OfListLaws
 public import ConLeche.Model.Env.Lfp
 public import ConLeche.Model.Env.EnvModel
 public import ConLeche.Model.Rules.Motive

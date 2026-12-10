@@ -102,7 +102,40 @@ theorem mkFEnv_natLit (env : Env) : (mkFEnv env).natLit = natLitStored env := by
 theorem mkFEnv_strLit (env : Env) : (mkFEnv env).strLit = strLitStored env := by
   rw [(mkFEnv env).strLit_eq]
   show strLitStoredBy (mkFEnv env).find? = _
-  simp only [strLitStoredBy, natLitStoredBy, strLitStored, natLitStored, mkFEnv_find?]
+  simp only [strLitStoredBy, byteLitStoredBy, natLitStoredBy, strLitStored, byteLitStored,
+    natLitStored, mkFEnv_find?]
+
+theorem strTableOkF_eq (env : Env) : strTableOkF (mkFEnv env) = strTableOk env := by
+  simp only [strTableOkF, strTableOk, mkFEnv_findProj?] <;> rfl
+
+theorem strGateOkF_eq (env : Env) : strGateOkF (mkFEnv env) = strGateOk env := by
+  simp only [strGateOkF, strGateOk, strTableOkF_eq, mkFEnv_strLit]
+
+theorem mkFEnv_byteLit (env : Env) : byteLitStoredBy (mkFEnv env).find? = byteLitStored env := by
+  simp only [byteLitStoredBy, natLitStoredBy, byteLitStored, natLitStored, mkFEnv_find?]
+
+theorem byteTableOkF_eq (env : Env) : byteTableOkF (mkFEnv env) = byteTableOk env := by
+  simp only [byteTableOkF, byteTableOk, mkFEnv_findProj?] <;> rfl
+
+/-- The indexed literal projection is `litProj?` of its environment. -/
+theorem litProjF?_eq (env : Env) : litProjF? (mkFEnv env) = litProj? env := by
+  funext sn i c
+  cases c with
+  | lit l =>
+    cases l <;>
+      simp only [litProjF?, litProj?, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit,
+        byteTableOkF_eq]
+  | _ => rfl
+
+/-- The indexed guard of the old string-literal rule (task #662) is `ofListOn`. -/
+theorem ofListOnF_eq (env : Env) : ofListOnF (mkFEnv env) = ofListOn env := by
+  simp only [ofListOnF, ofListOn, strTableOkF_eq, mkFEnv_find?]
+
+/-- The indexed expansion of the old string-literal rule is `strOfListExpand`. -/
+theorem strOfListExpandF_eq (env : Env) : strOfListExpandF (mkFEnv env) = strOfListExpand env := by
+  funext a b
+  unfold strOfListExpandF strOfListExpand
+  split <;> split <;> simp_all [ofListOnF_eq]
 
 theorem natOpGuardF_eq (env : Env) (c : Name) :
     natOpGuardF (mkFEnv env) c = natOpGuard env c := by

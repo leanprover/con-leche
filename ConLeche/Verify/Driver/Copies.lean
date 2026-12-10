@@ -245,9 +245,16 @@ theorem constsResolveF_readNames {fe : FEnv} :
     simp only [Expr.readNames, List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl | rfl <;> simp_all
   | .lit (.strVal _), he, n, h => by
-    simp only [Expr.constsResolveF, Bool.and_eq_true] at he
+    simp only [Expr.constsResolveF, strLitStoredBy, byteLitStoredBy, natLitStoredBy,
+      Bool.and_eq_true] at he
     simp only [Expr.readNames, List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl <;> simp_all
+  | .lit (.byteArrayVal _), he, n, h => by
+    simp only [Expr.constsResolveF, byteLitStoredBy, natLitStoredBy, Bool.and_eq_true] at he
+    simp only [Expr.readNames, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp_all
   | .const m _, he, n, h => by
     simp only [Expr.readNames, List.mem_singleton] at h
     subst h; exact he
@@ -296,7 +303,7 @@ theorem checkDecl_stmt {pins : List NatOpPinSet} {env env' : Env} {d : Declarati
     {cv : ConstantVal} (hd : StmtRecord d cv)
     (h : checkDecl .verified (pureOps .verified) pins env d = .ok env') :
     env.find? cv.name = none ∧ cv.type.constsResolve env = true := by
-  obtain ⟨-, hrun⟩ := Semantics.checkDeclRun_ofEnvFactsK h
+  obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   have key : ∀ {type'}, Semantics.ConstantValRun env cv type' →
       env.find? cv.name = none ∧ cv.type.constsResolve env = true := fun hcv => by
     obtain ⟨rfl, hfr⟩ := constantValRun_type hcv

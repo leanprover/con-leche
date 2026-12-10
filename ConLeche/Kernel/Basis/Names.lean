@@ -56,26 +56,43 @@ def quotSoundName : Name := quotName |>.str "sound"
 `litShapeOk` in `ConLeche.Kernel.CoreDefs`).  These are *not* basis
 names — the constants are ordinary stream-installed declarations
 (inductive blocks and plain definitions); the names are
-pinned only so that a string literal knows what it unfolds to
+pinned only so that a string literal knows what it means
 (`strLitToConstructor`), exactly like the `Nat` literal names above. -/
 
 /-- The name `String`. -/
 def stringName : Name := anonymous |>.str "String"
 
-/-- The name `String.ofList`. -/
-def stringOfListName : Name := stringName.str "ofList"
+/-- The name `String.ofByteArray`, `String`'s constructor (lean4#16917's string literal
+expansion applies it). -/
+def stringOfByteArrayName : Name := stringName.str "ofByteArray"
 
 /-- The name `List`. -/
 def listName : Name := anonymous |>.str "List"
+
+/-- The name `List.utf8Encode` (the definition the string certificates' variants are told apart
+by, `NatOpPinSet.stringPin`). -/
+def listUtf8EncodeName : Name := listName.str "utf8Encode"
+
+/-! The names of the old string-literal rule (task #662, official v4.36's
+`try_string_lit_expansion`): a string literal against a `String.ofList` application is compared
+as `String.ofList [Char.ofNat c₁, …]`.  `String.ofList` and `Char.ofNat` are reserved to
+definitions, each certified at its own install (`ofListGateNames`); `Char` is an ordinary stream
+declaration. -/
+
+/-- The name `String.ofList`. -/
+def stringOfListName : Name := stringName.str "ofList"
+
+/-- The name `Char`. -/
+def charName : Name := anonymous |>.str "Char"
+
+/-- The name `Char.ofNat`. -/
+def charOfNatName : Name := charName.str "ofNat"
 
 /-- The name `List.nil`. -/
 def listNilName : Name := listName.str "nil"
 
 /-- The name `List.cons`. -/
 def listConsName : Name := listName.str "cons"
-
-/-- The name `Char`. -/
-def charName : Name := anonymous |>.str "Char"
 
 /-- The name `And`: the one propositional structure whose recursor is
 rescued on a stuck proof (`majorToCtor`'s `And` branch,
@@ -89,8 +106,41 @@ the rescue is always available.  (The rescue's soundness does not rest
 on the pin: its certificate is proof irrelevance.) -/
 def andName : Name := anonymous |>.str "And"
 
-/-- The name `Char.ofNat`. -/
-def charOfNatName : Name := charName.str "ofNat"
+/-! The names of the byte-array-literal support constants (lean4#16917):
+like the string-literal names, ordinary stream declarations pinned only
+by their types (`litShapeOk`), so that a byte array literal knows what it
+means (`byteLitToConstructor`) and what its projection reduces to (`byteLitData`). -/
+
+/-- The name `ByteArray`. -/
+def byteArrayName : Name := anonymous |>.str "ByteArray"
+
+/-- The name `ByteArray.IsValidUTF8`, the predicate `String`'s second field states of the first
+(task #657: a string literal's meaning needs it of the literal's bytes). -/
+def byteArrayIsValidUTF8Name : Name := byteArrayName.str "IsValidUTF8"
+
+/-- The name `ByteArray.mk`. -/
+def byteArrayMkName : Name := byteArrayName.str "mk"
+
+/-- The name `Array`. -/
+def arrayName : Name := anonymous |>.str "Array"
+
+/-- The name `Array.mk`. -/
+def arrayMkName : Name := arrayName.str "mk"
+
+/-- The name `UInt8`. -/
+def uint8Name : Name := anonymous |>.str "UInt8"
+
+/-- The name `UInt8.ofNat`. -/
+def uint8OfNatName : Name := uint8Name.str "ofNat"
+
+/-- The name `BitVec` (the field type of `UInt8`). -/
+def bitVecName : Name := anonymous |>.str "BitVec"
+
+/-- The name `Fin` (the field type of `BitVec`). -/
+def finName : Name := anonymous |>.str "Fin"
+
+/-- The name `UInt32` (the field type of `Char`). -/
+def uint32Name : Name := anonymous |>.str "UInt32"
 
 /-- Names reserved for the pinned basis blocks; no other declaration
 may use them. -/

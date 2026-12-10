@@ -125,45 +125,52 @@ theorem agreeOff_of_run
       obtain ⟨c, -, hf, -⟩ := blockInds_find_member hInd hAt hnd hc
       obtain ⟨_, _, _, _, h⟩ := hkn _ hf
       exact nomatch h
-  refine ⟨hoff, fun hs => ?_, fun hs => ?_⟩
+  refine ⟨hoff, fun hs => ?_, fun hs => ?_, fun hs => ?_⟩
   · simp only [ConLeche.natLitStored, Bool.and_eq_true] at hs
     exact ⟨hoff _ hs.1.2 (hctor _ hk.2.1), hoff _ hs.2 (hctor _ hk.2.2)⟩
-  · have hsup := ConLeche.strLitSupported_of_stored hwf₁ hk hs
-    simp only [ConLeche.strLitSupported, Bool.and_eq_true] at hsup
-    obtain ⟨⟨⟨⟨⟨⟨⟨-, -⟩, hSoL⟩, -⟩, hNil⟩, hCons⟩, -⟩, hCoN⟩ := hsup
-    have hshape : ∀ {n : Name} (tyOk : Option ConstantInfo → Bool),
-        tyOk (env₁.find? n) = true →
-        (∀ ci, tyOk (some ci) = true → ∀ s, ci.toConstantVal.type.piResult ≠ .sort s) →
-        ∀ ci, env₁.find? n = some ci → ∀ s, ci.toConstantVal.type.piResult ≠ .sort s := by
-      intro n tyOk hok hinv ci hci
-      rw [hci] at hok
-      exact hinv ci hok
-    have hSoLm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
-      (hshape _ hSoL fun ci h s => by
-        obtain ⟨l1, us1, hty⟩ := ConLeche.stringOfListTyOk_inv h
-        rw [hty]; simp [Expr.piResult])
+  · -- `String.ofByteArray`'s type ends in no sort
+    obtain ⟨-, ciS, ciO, -, -, hfO, gO⟩ :=
+      ConLeche.strLitSupported_inv (ConLeche.strLitSupported_of_stored hwf₁ hk hs)
+    have hOty := (ConLeche.stringOfByteArrayTyOk_inv gO).2
+    have hOm := strName_not_member (n := ConLeche.stringOfByteArrayName) hInd hAt hnd
+      (by simp [ConLeche.declinedAtDefinition])
+      (fun ci' hf' s => by rw [hfO] at hf'; cases hf'; rw [hOty]; simp [Expr.piResult])
+    exact hoff _ (by simp [hfO]) hOm
+  · -- the byte-array-support names: `ByteArray.mk`, `Array.mk`, `UInt8.ofNat`, `List.nil`,
+    -- `List.cons` have types ending in no sort; `UInt8` is named by `ByteArray.mk`'s type
+    obtain ⟨-, ciB, ciBM, ciA, ciAM, ciU, ciUO, ciL, ciN, ciC, -, -, hfBM, gBM, -, -, hfAM, gAM,
+      -, -, hfUO, gUO, -, -, hfN, gN, hfC, gC⟩ :=
+      ConLeche.byteLitSupported_inv (ConLeche.byteLitSupported_of_stored hwf₁ hk hs)
+    have hsh : ∀ {n : Name} {ci : ConstantInfo}, env₁.find? n = some ci →
+        (∀ s, ci.toConstantVal.type.piResult ≠ .sort s) →
+        ∀ ci', env₁.find? n = some ci' → ∀ s, ci'.toConstantVal.type.piResult ≠ .sort s := by
+      intro n ci hf h ci' hf'
+      rw [hf] at hf'; cases hf'; exact h
+    have hBMty := (ConLeche.byteArrayMkTyOk_inv gBM).2
+    obtain ⟨_, -, hAMty⟩ := ConLeche.arrayMkTyOk_inv gAM
+    have hUOty := (ConLeche.uint8OfNatTyOk_inv gUO).2
+    have hBMm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
+      (hsh hfBM fun s => by rw [hBMty]; simp [Expr.piResult])
+    have hAMm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
+      (hsh hfAM fun s => by rw [hAMty]; simp [Expr.piResult])
+    have hUOm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
+      (hsh hfUO fun s => by rw [hUOty]; simp [Expr.piResult])
     have hNilm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
-      (hshape _ hNil fun ci h => ConLeche.listNilTyOk_piResult h)
+      (hsh hfN (ConLeche.listNilTyOk_piResult gN))
     have hConsm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
-      (hshape _ hCons fun ci h => ConLeche.listConsTyOk_piResult h)
-    have hCoNm := strName_not_member hInd hAt hnd (by simp [ConLeche.declinedAtDefinition])
-      (hshape _ hCoN fun ci h s => by
-        rw [ConLeche.charOfNatTyOk_inv h]; simp [Expr.piResult])
-    simp only [ConLeche.strLitStored, Bool.and_eq_true] at hs
-    -- `Char` is named by `String.ofList`'s type, stored before the block
-    have hChar : M ConLeche.charName = M' ConLeche.charName := by
-      rw [blockInds_find_off hInd hAt hSoLm] at hSoL
-      cases hf : env.find? ConLeche.stringOfListName with
-      | none => rw [hf] at hSoL; exact nomatch hSoL
-      | some ci =>
-        rw [hf] at hSoL
-        obtain ⟨l1, us1, hty⟩ := ConLeche.stringOfListTyOk_inv hSoL
-        have hr := (hwf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
-        rw [hty] at hr
-        simp only [Expr.constsResolve, Bool.and_eq_true] at hr
-        exact hM _ hr.1.2
-    exact ⟨hoff _ hs.1.1.1.1.1.2 hSoLm, hoff _ hs.1.1.1.2 hNilm, hoff _ hs.1.1.2 hConsm, hChar,
-      hoff _ hs.2 hCoNm⟩
+      (hsh hfC (ConLeche.listConsTyOk_piResult gC))
+    -- `UInt8` is named by `ByteArray.mk`'s type, stored before the block
+    have hU8 : M ConLeche.uint8Name = M' ConLeche.uint8Name := by
+      have hf := hfBM
+      rw [blockInds_find_off hInd hAt hBMm] at hf
+      have hr := (hwf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
+      rw [hBMty] at hr
+      simp only [Expr.constsResolve, Bool.and_eq_true] at hr
+      exact hM _ hr.1.2
+    have hs' := hs
+    simp only [ConLeche.byteLitStored, ConLeche.natLitStored, Bool.and_eq_true] at hs'
+    exact ⟨hoff _ (by simp [hfBM]) hBMm, hoff _ (by simp [hfAM]) hAMm, hU8,
+      hoff _ (by simp [hfUO]) hUOm, hoff _ (by simp [hfN]) hNilm, hoff _ (by simp [hfC]) hConsm⟩
 
 end Run
 

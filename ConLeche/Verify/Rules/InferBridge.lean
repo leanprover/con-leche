@@ -121,12 +121,24 @@ theorem inferBody_natLit_inv {d k : Nat} {t : Expr}
 /-- The string-literal clause: the support guard and `String`. -/
 theorem inferBody_strLit_inv {d : Nat} {s : String} {t : Expr}
     (h : inferBody r env d (.lit (.strVal s)) = .ok t) :
-    strLitStored env = true ∧ t = .const stringName [] := by
+    (strLitStored env = true ∧ strTableOk env = true) ∧ t = .const stringName [] := by
   simp only [inferBody, pure, Except.pure] at h
-  by_cases hg : strLitStored env = true
+  by_cases hg : (strLitStored env && strTableOk env) = true
   · rw [ite_eq_left hg] at h
     simp only [Except.ok.injEq] at h
-    exact ⟨hg, h.symm⟩
+    exact ⟨Bool.and_eq_true _ _ |>.mp hg, h.symm⟩
+  · rw [ite_eq_right hg] at h
+    simp [throw, throwThe, MonadExceptOf.throw] at h
+
+/-- The byte-array-literal clause: the support guard and `ByteArray`. -/
+theorem inferBody_byteLit_inv {d : Nat} {b : ByteArray} {t : Expr}
+    (h : inferBody r env d (.lit (.byteArrayVal b)) = .ok t) :
+    (byteLitStored env = true ∧ byteTableOk env = true) ∧ t = .const byteArrayName [] := by
+  simp only [inferBody, pure, Except.pure] at h
+  by_cases hg : (byteLitStored env && byteTableOk env) = true
+  · rw [ite_eq_left hg] at h
+    simp only [Except.ok.injEq] at h
+    exact ⟨Bool.and_eq_true _ _ |>.mp hg, h.symm⟩
   · rw [ite_eq_right hg] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 
@@ -176,7 +188,10 @@ theorem inferBody_bridge (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.de
     exact .natLit hg
   | .lit (.strVal s), h =>
     obtain ⟨hg, rfl⟩ := inferBody_strLit_inv h
-    exact .strLit hg
+    exact .strLit hg.1 hg.2
+  | .lit (.byteArrayVal b), h =>
+    obtain ⟨hg, rfl⟩ := inferBody_byteLit_inv h
+    exact .byteLit hg.1 hg.2
   | .forallE ty body, h =>
     obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, rfl⟩ := inferBody_forall_inv h
     exact .forallE (hi hty) (hw hwt) (hi hbt) (hw (ensureSort_inv hes))
@@ -229,7 +244,11 @@ theorem inferBodyIO_bridge (hw : WhnfBridge env r.whnf)
   | .lit (.strVal s), h =>
     rw [inferBodyIO_leaf_eq (r := r) (.inr (.inr (.inr ⟨_, rfl⟩)))] at h
     obtain ⟨hg, rfl⟩ := inferBody_strLit_inv h
-    exact .strLit hg
+    exact .strLit hg.1 hg.2
+  | .lit (.byteArrayVal b), h =>
+    rw [inferBodyIO_leaf_eq (r := r) (.inr (.inr (.inr ⟨_, rfl⟩)))] at h
+    obtain ⟨hg, rfl⟩ := inferBody_byteLit_inv h
+    exact .byteLit hg.1 hg.2
   | .forallE ty body, h =>
     obtain ⟨tty, u, bt, v, hty, hwt, hbt, hes, rfl⟩ := inferBodyIO_forall_inv h
     exact .forallE (hio hty) (hw hwt) (hio hbt) (hw (ensureSort_inv (r := r.ioView) hes))

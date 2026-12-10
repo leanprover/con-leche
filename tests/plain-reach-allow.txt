@@ -74,9 +74,16 @@ ConLeche.falseBasis
 ConLeche.falseRecA
 
 # ConLeche.Kernel.Basis.Names — basis names (constants) and the one name test on them
-ConLeche.andName
 ConLeche.charName
 ConLeche.charOfNatName
+ConLeche.stringOfListName
+ConLeche.byteArrayIsValidUTF8Name
+ConLeche.stringOfByteArrayName
+ConLeche.andName
+ConLeche.arrayMkName
+ConLeche.arrayName
+ConLeche.byteArrayMkName
+ConLeche.byteArrayName
 ConLeche.emptyName
 ConLeche.eqName
 ConLeche.eqReflName
@@ -96,7 +103,11 @@ ConLeche.reservedBasisNames
 ConLeche.sorryAxName
 ConLeche.sorryAxNameAt
 ConLeche.stringName
-ConLeche.stringOfListName
+ConLeche.uint8Name
+ConLeche.uint8OfNatName
+ConLeche.bitVecName
+ConLeche.finName
+ConLeche.uint32Name
 
 # ConLeche.Kernel.Basis.Nat — the Nat pins (constants)
 ConLeche.natA
@@ -139,7 +150,18 @@ ConLeche.canonRulesEqFast
 ConLeche.listBeqBy
 
 # ConLeche.Kernel.Checker — Nat-op equation tables and their certification loop (runs the cached knot)
-ConLeche.certifyNatEqs
+ConLeche.ofListCertStmts
+ConLeche.charOfNatCertStmts
+ConLeche.ofListBytesEq
+ConLeche.ofListProofsOf
+ConLeche.ofListTypePinsOf
+ConLeche.ofListCertStmtsAt
+ConLeche.teleApplied
+ConLeche.listUtf8EncodeName
+ConLeche.strCertApplied
+ConLeche.strCertStmts
+ConLeche.strTableError
+ConLeche.certifyEqs
 ConLeche.divModAttemptReason
 ConLeche.divModCertApplied
 ConLeche.divModCertProofs
@@ -154,7 +176,6 @@ ConLeche.Expr.hasStrLitGo
 ConLeche.Expr.headIsProj
 ConLeche.Expr.isLit
 ConLeche.Expr.isNatZero
-ConLeche.Expr.isStrLit
 ConLeche.Expr.natPred?
 ConLeche.checkFuel
 ConLeche.defeqLoopFuel
@@ -167,15 +188,41 @@ ConLeche.unknownConstError
 ConLeche.whnfCoreLoopFuel
 ConLeche.whnfLoopFuel
 
-# ConLeche.Kernel.CoreDefs — O(1)/O(spine) readers, Nat-op tables and guards over environment lookups
+# ConLeche.Kernel.CoreDefs — O(1)/O(spine) readers, Nat-op and byte-op tables and guards over environment lookups
+ConLeche.charOfNatOk
+ConLeche.charCode
+ConLeche.charTyOk
+ConLeche.listCharTy
+ConLeche.ofListGateNames
+ConLeche.stringOfListOk
+ConLeche.declStoresString
+ConLeche.isValidUTF8TyOk
+ConLeche.stringOfByteArrayTyOk
 ConLeche.Expr.ioNeutral
 ConLeche.Expr.isNatSuccApp
 ConLeche.andRescueSlotsOf
+ConLeche.arrayMkTyOk
+ConLeche.arrayTyOk
 ConLeche.boolFalseName
 ConLeche.boolName
 ConLeche.boolTrueName
-ConLeche.charOfNatTyOk
-ConLeche.charTyOk
+ConLeche.byteArrayGetAsNatName
+ConLeche.byteArrayMkTyOk
+ConLeche.byteArrayOfList
+ConLeche.byteArraySizeName
+ConLeche.byteArrayTyOk
+ConLeche.byteGetAsNat
+ConLeche.byteListCons
+ConLeche.byteListNil
+ConLeche.byteLitData
+ConLeche.byteLitToConstructor
+ConLeche.byteOpEquations
+ConLeche.byteOpNames
+ConLeche.byteOpReads
+ConLeche.byteOpTyPinned
+ConLeche.byteOpTy
+ConLeche.byteNat
+ConLeche.appOfConst
 ConLeche.ctorFamily
 ConLeche.eagerReduceName
 ConLeche.etaRescueTable?
@@ -212,16 +259,30 @@ ConLeche.natSubName
 ConLeche.natSuccOk
 ConLeche.natXorName
 ConLeche.natZeroOk
+ConLeche.rawByteLit?
 ConLeche.recFireLevelCount
 ConLeche.recMajorEta
 ConLeche.reservedRecName
 ConLeche.rulesNeverZero
-ConLeche.strLitToConstructor
-ConLeche.stringOfListTyOk
 ConLeche.stringTyOk
 ConLeche.teleArityOk
+ConLeche.uint8OfNatTyOk
+ConLeche.uint8TyOk
 
 # ConLeche.Kernel.DeclCheck — index guards over environment lookups and pinned names
+ConLeche.strCertEnvGuardF
+ConLeche.utf8EncodeStoredF
+ConLeche.byteArraySupportedF
+ConLeche.byteLitSupportedF
+ConLeche.byteOpGuardF
+ConLeche.byteOpStoredOkF
+ConLeche.byteOpTowerOkF
+ConLeche.byteFieldOkF
+ConLeche.charTowerOkF
+ConLeche.charOfNatEnvGuardF
+ConLeche.ofListEnvOkF
+ConLeche.structTypeValuedF
+ConLeche.checkByteOpF
 ConLeche.divModEnvGuardF
 ConLeche.installBasisDeclF
 ConLeche.natOpCodF
@@ -304,7 +365,13 @@ ConLeche.Expr.mkAppN
 ConLeche.Expr.piResult
 ConLeche.Expr.stripPis
 
-# ConLeche.Kernel.FEnv — the index: hash-map lookups and pushes, and its literal flags (set where the index is built, kept by pushes)
+# ConLeche.Kernel.FEnv — the index: hash-map lookups and pushes, and its literal flags (set where the index is built, kept by pushes); a byte array literal's guard is its lookups, read at the literal (rare)
+ConLeche.ofListOnF
+ConLeche.strOfListExpandF
+ConLeche.strGateOkF
+ConLeche.strTableOkF
+ConLeche.byteTableOkF
+ConLeche.litProjF?
 ConLeche.FBase.find?
 ConLeche.FBase.findTable?
 ConLeche.FEnv.andRescueSlotsF
@@ -317,6 +384,7 @@ ConLeche.FEnv.push
 ConLeche.FEnv.rawTable?
 ConLeche.fromLe
 ConLeche.litFrom
+ConLeche.byteLitStoredBy
 ConLeche.litName
 ConLeche.natLitNames
 ConLeche.natLitSupportedF
@@ -439,7 +507,9 @@ ConLeche.reduceBoolDeclPin
 ConLeche.reduceNatDeclPin
 
 # ConLeche.Kernel.Install — a pinned constant's fast-path names (fixed name lists, the pin names' membership tests), read once per context constant by the worker's reach and once per constant of a justification's cone
+ConLeche.strFootprint
 ConLeche.pinFootprint
+ConLeche.ofListFootprint
 
 # ConLeche.Modular — a record's statement (one match on the record's kind, the constant's value dropped, nothing walked), once per hole by the compared run (`Driver.cmpRecord`, `chalRecord`)
 
@@ -453,6 +523,7 @@ ConLeche.Frontend.joinN
 # Plain walks reached from a cached walk or caller, each with its reason.
 ConLeche.Expr.substConst0  # the Nat-op statements' substitution: binder-free application spines of a dozen nodes
 ConLeche.Expr.getAppArgs  # an O(spine) reader: propIrrelI through PropRead.unwrapIdDefs (head spines of identity definitions) and the inductive check's spine reads
+ConLeche.strLitOfList  # the old string-literal rule's expansion (task #662): builds the literal's `String.ofList [Char.ofNat c, …]`, one node group per character, once per expansion; a construction, no walk
 
 # The inductive check's shared helpers (Kernel/Inductives/*, Kernel/Install): the cached
 # twins (task #498, Cached/Ind*.lean) call them as they are — the block's shape and counts,

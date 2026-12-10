@@ -631,15 +631,20 @@ theorem strLitSupported_consBlockRecsR
     {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {env : Env}
     (hnres : ∀ r ∈ rs, reservedRecName r.1.name = false) :
     strLitSupported (consBlockRecsR R q 0 rs env) = strLitSupported env := by
-  unfold strLitSupported
+  unfold strLitSupported byteLitSupported
   rw [natLitSupported_consBlockRecsR hnres,
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := stringName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := stringOfListName) hnres (by decide)),
+    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := byteArrayName) hnres (by decide)),
+    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := byteArrayMkName) hnres (by decide)),
+    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := arrayName) hnres (by decide)),
+    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := arrayMkName) hnres (by decide)),
+    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := uint8Name) hnres (by decide)),
+    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := uint8OfNatName) hnres (by decide)),
     find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := listName) hnres (by decide)),
     find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := listNilName) hnres (by decide)),
     find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := listConsName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := charName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := charOfNatName) hnres (by decide))]
+    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := stringName) hnres (by decide)),
+    find?_consBlockRecsR_of_ne
+      (ne_of_reservedRecName (n := stringOfByteArrayName) hnres (by decide))]
 
 /-! ## The block's constructor names, disjoint -/
 

@@ -54,7 +54,10 @@ structure ReduceOps (env : Env) (P : ι → Nat → Expr → Prop) : Prop where
     (∀ x ∈ e.getAppArgs.take rP ++ margs.drop cnP, P i d x) →
     P i d (rl.iotaReduct cv.levelParams us rP (e.getAppArgs.take rP ++ margs.drop cnP))
   litCtor : ∀ {i d e}, P i d e → P i d (litToCtorIfNat env e)
-  strCtor : ∀ {i d} (s : String), strLitStored env = true → P i d (strLitToConstructor s)
+  /-- The literal projections' reducts (`litProj?`): a byte array literal and a byte array
+  literal's field. -/
+  byteLit : ∀ {i d} (b : ByteArray), byteLitStored env = true → P i d (.lit (.byteArrayVal b))
+  byteData : ∀ {i d} (b : ByteArray), byteLitStored env = true → P i d (byteLitData b)
   projSub : ∀ {i d sn k e}, P i d (.proj sn k e) → P i d e
   /-- The literal acceleration's reducts. -/
   natLit : ∀ {i d} (n : Nat), P i d (.lit (.natVal n))
@@ -70,6 +73,7 @@ structure InferOps (env : Env) (P : ι → Nat → Expr → Prop) : Prop where
     P i d (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us)
   natType : ∀ {i d}, natLitStored env = true → P i d (.const natName [])
   strType : ∀ {i d}, strLitStored env = true → P i d (.const stringName [])
+  byteType : ∀ {i d}, byteLitStored env = true → P i d (.const byteArrayName [])
   /-- The body's type, at the opened body, abstracted again (at any index). -/
   lam : ∀ {i d ty body bt}, P i d (.lam ty body) →
     (∀ j, P j (d + 1) (body.instantiate1 (.fvar d ty)) → P j (d + 1) bt) →
@@ -101,11 +105,19 @@ theorem ReduceOps.and {Q : ι → Nat → Expr → Prop} (hP : ReduceOps env P)
   iota h hfn hfc hrl hlen hml hv := ⟨hP.iota h.1 hfn hfc hrl hlen hml fun x hx => (hv x hx).1,
     hQ.iota h.2 hfn hfc hrl hlen hml fun x hx => (hv x hx).2⟩
   litCtor h := ⟨hP.litCtor h.1, hQ.litCtor h.2⟩
-  strCtor s hs := ⟨hP.strCtor s hs, hQ.strCtor s hs⟩
+  byteLit b hb := ⟨hP.byteLit b hb, hQ.byteLit b hb⟩
+  byteData b hb := ⟨hP.byteData b hb, hQ.byteData b hb⟩
   projSub h := ⟨hP.projSub h.1, hQ.projSub h.2⟩
   natLit n := ⟨hP.natLit n, hQ.natLit n⟩
   boolLit bn h := ⟨hP.boolLit bn h, hQ.boolLit bn h⟩
   delta hu h := ⟨hP.delta hu h.1, hQ.delta hu h.2⟩
+
+/-- A literal projection's reduct satisfies `P`. -/
+theorem ReduceOps.litProj (ops : ReduceOps env P) {i d sn k c x}
+    (h : litProj? env sn k c = some x) : P i d x := by
+  rcases litProj?_inv h with ⟨s, -, -, -, hs, -, rfl⟩ | ⟨b, -, -, -, hb, -, rfl⟩
+  · exact ops.byteLit _ (strLitStored_iff.mp hs).1
+  · exact ops.byteData b hb
 
 theorem MajorKeeps.and {Q : ι → Nat → Expr → Prop} {r : CoreFns} (hP : MajorKeeps mode env P r)
     (hQ : MajorKeeps mode env Q r) : MajorKeeps mode env (fun i d e => P i d e ∧ Q i d e) r :=
@@ -135,10 +147,7 @@ theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKe
         hlen, -, hprep, -, -, hrule, hml, -, rfl⟩ := iotaRec_inv hio
       have hmj : P i d major :=
         prepareMajor_ind hprep (P i d) (fun hw hx => ihLoop hw hx)
-          (fun hl hx => by
-            rcases litMajorToCtor_inv hl with rfl | ⟨s, -, hs, hred⟩
-            · exact ops.litCtor hx
-            · exact ihLoop hred (ops.strCtor s hs))
+          (fun hx => ops.litCtor hx)
           (fun hs hx => hmaj happ hfn hfc hs hx)
           (ops.args happ _ (getD_mem (by omega)))
       refine ihCore c hwe'' (ops.iota happ hfn hfc (List.mem_of_find?_eq_some hrule) hlen hml ?_)
@@ -156,7 +165,7 @@ theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKe
     rcases hcase with rfl | ⟨m, hr, hm⟩
     · exact hP
     · exact ihCore c hm (reduceProjCore_pres (P i d) (fun hx => ops.args hx)
-        (fun hw hx => ihLoop hw hx) (fun s hs => ops.strCtor s hs) hr h2)
+        (fun hl => ops.litProj hl) hr h2)
 
 /-- **The reduction loop keeps `P`**, over any record whose `whnfCore` slot
 does: an induction on the loop's own step budget. -/
@@ -214,7 +223,8 @@ theorem inferBody_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : Cor
       | (simp only [Except.ok.injEq] at h; subst h)
       | simp [throw, throwThe, MonadExceptOf.throw] at h
     · exact iops.natType ‹_›
-    · exact iops.strType ‹_›
+    · exact iops.strType (Bool.and_eq_true _ _ |>.mp ‹_›).1
+    · exact iops.byteType (Bool.and_eq_true _ _ |>.mp ‹_›).1
   | forallE _ _ =>
     obtain ⟨-, -, -, -, -, -, -, -, -, rfl⟩ := inferBody_forall_inv h
     exact iops.sort _

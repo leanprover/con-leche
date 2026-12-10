@@ -279,7 +279,8 @@ def withPart {α : Type} (env : ReachEnv μ) (c : ReachCache) (k : PartKey)
     let c := { c with parts := c.parts.erase k }
     match f r st with
     | some (st, a) => pure ({ c with parts := c.parts.insert k (r, st) }, .ok a)
-    | none => pure ({ c with parts := c.parts.insert k (r, {}) }, .error (undecodable k.mod))
+    | none => pure ({ c with parts := c.parts.insert k (r, {}) },
+        .error (undecodableAs k.mod (f r.lossy {}).isSome))
 
 /-- **A part's region and name table off one read of its files** (task #508): for `groupAt`,
 which reads both.  The region is kept with an empty memo; the table is the region's

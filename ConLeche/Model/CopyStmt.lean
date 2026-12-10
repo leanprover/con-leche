@@ -3,7 +3,9 @@ module
 public import ConLeche.Model.Copies
 public import ConLeche.Model.Cover
 import ConLeche.Model.BasisRename
+import ConLeche.Model.RecRulesCons
 import ConLeche.Verify.InstLevels
+import ConLeche.Verify.ByteOpFrag
 
 public section
 
@@ -222,8 +224,8 @@ theorem litShapeOk_copy {c c' : ConstantInfo} (hr : ConstCopy c c')
   by_cases h4 : c.name = ConLeche.stringName
   · simp only [h4, ↓reduceIte] at hs ⊢; rw [pred_copy0 stringTyOk_len hr]; exact hs
   simp only [h4, ↓reduceIte] at hs ⊢
-  by_cases h5 : c.name = ConLeche.stringOfListName
-  · simp only [h5, ↓reduceIte] at hs ⊢; rw [pred_copy0 stringOfListTyOk_len hr]; exact hs
+  by_cases h5 : c.name = ConLeche.stringOfByteArrayName
+  · simp only [h5, ↓reduceIte] at hs ⊢; rw [pred_copy0 stringOfByteArrayTyOk_len hr]; exact hs
   simp only [h5, ↓reduceIte] at hs ⊢
   by_cases h6 : c.name = ConLeche.listName
   · simp only [h6, ↓reduceIte] at hs ⊢; exact listTyOk_copy hr hs
@@ -234,12 +236,24 @@ theorem litShapeOk_copy {c c' : ConstantInfo} (hr : ConstCopy c c')
   by_cases h8 : c.name = ConLeche.listConsName
   · simp only [h8, ↓reduceIte] at hs ⊢; exact listConsTyOk_copy hr hs
   simp only [h8, ↓reduceIte] at hs ⊢
-  by_cases h9 : c.name = ConLeche.charName
-  · simp only [h9, ↓reduceIte] at hs ⊢; rw [pred_copy0 charTyOk_len hr]; exact hs
-  simp only [h9, ↓reduceIte] at hs ⊢
-  by_cases h10 : c.name = ConLeche.charOfNatName
-  · simp only [h10, ↓reduceIte] at hs ⊢; rw [pred_copy0 charOfNatTyOk_len hr]; exact hs
-  simp only [h10, ↓reduceIte] at hs ⊢
+  by_cases h11 : c.name = ConLeche.byteArrayName
+  · simp only [h11, ↓reduceIte] at hs ⊢; rw [pred_copy0 byteArrayTyOk_len hr]; exact hs
+  simp only [h11, ↓reduceIte] at hs ⊢
+  by_cases h12 : c.name = ConLeche.byteArrayMkName
+  · simp only [h12, ↓reduceIte] at hs ⊢; rw [pred_copy0 byteArrayMkTyOk_len hr]; exact hs
+  simp only [h12, ↓reduceIte] at hs ⊢
+  by_cases h13 : c.name = ConLeche.arrayName
+  · simp only [h13, ↓reduceIte] at hs ⊢; exact arrayTyOk_copy hr hs
+  simp only [h13, ↓reduceIte] at hs ⊢
+  by_cases h14 : c.name = ConLeche.arrayMkName
+  · simp only [h14, ↓reduceIte] at hs ⊢; exact arrayMkTyOk_copy hr hs
+  simp only [h14, ↓reduceIte] at hs ⊢
+  by_cases h15 : c.name = ConLeche.uint8Name
+  · simp only [h15, ↓reduceIte] at hs ⊢; rw [pred_copy0 uint8TyOk_len hr]; exact hs
+  simp only [h15, ↓reduceIte] at hs ⊢
+  by_cases h16 : c.name = ConLeche.uint8OfNatName
+  · simp only [h16, ↓reduceIte] at hs ⊢; rw [pred_copy0 uint8OfNatTyOk_len hr]; exact hs
+  simp only [h16, ↓reduceIte] at hs ⊢
 
 /-- **A statement at other level-parameter names keeps its well-formedness.** -/
 theorem constWF_stmt_atLps
@@ -467,6 +481,35 @@ theorem EnvModel.copyStmtCore (m : EnvModel V env) (h : CopiesEnv env env')
         obtain ⟨ci0, hf0⟩ := hfind0 hf
         obtain ⟨hgu, hpin, hlaw⟩ := m.laws.div_mod c hc ci0 hf0
         exact ⟨by rw [h.natOpGuard_eq m.wf]; exact hgu, by rw [hpk]; exact hpin, hlaw⟩
+      byte_ops := by
+        intro c hc ci hf
+        obtain ⟨ci0, hf0⟩ := hfind0 hf
+        obtain ⟨hr, hst, hlaw⟩ := m.laws.byte_ops c hc ci0 hf0
+        refine ⟨fun n hn => by rw [h.isSome_eq]; exact hr n hn, ?_, hlaw⟩
+        -- the operation's record is level-free: kept
+        obtain ⟨ci1, hfd, hl0, -⟩ := ConLeche.Verify.byteOpPinnedOk_inv hst
+        rw [ConLeche.Verify.byteOpPinnedOk_congr (E := env) (E' := env') (by rw [h.keep_nil hfd hl0])]
+        exact hst
+      str_law := strLawS_of_lookups h.isSome_eq (hcopy.findProj _ _)
+        (fun ci hf hl => (h.keep_nil hf hl).trans hf) m.laws.str_law
+      str_of_list := strOfListLawS_move (fun h' => by
+          cases hf : env'.find? ConLeche.stringOfListName with
+          | none => rw [hf] at h'; exact nomatch h'
+          | some c =>
+            rw [hf] at h'
+            have hl : c.toConstantVal.levelParams = [] := by
+              cases c <;> simp_all [ConLeche.stringOfListOk, ConstantInfo.toConstantVal]
+            rw [← h.keep_nil' hf hl, hf]; exact h')
+        (fun n hn => by rw [h.isSome_eq]; exact hn) (fun _ _ => rfl) m.laws.str_of_list
+      char_of_nat := charOfNatLawS_move (fun h' => by
+          cases hf : env'.find? ConLeche.charOfNatName with
+          | none => rw [hf] at h'; exact nomatch h'
+          | some c =>
+            rw [hf] at h'
+            have hl : c.toConstantVal.levelParams = [] := by
+              cases c <;> simp_all [ConLeche.charOfNatOk, ConstantInfo.toConstantVal]
+            rw [← h.keep_nil' hf hl, hf]; exact h')
+        (fun n hn => by rw [h.isSome_eq]; exact hn) (fun _ _ => rfl) m.laws.char_of_nat
       eq_law := by
         intro ci p hf' hp
         have he := h.keep_res hk (n := ConLeche.eqName) (by decide)

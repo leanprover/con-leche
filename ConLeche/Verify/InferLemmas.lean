@@ -6,6 +6,7 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.InstLevels
 public import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.StrLitExpr
+public import ConLeche.Verify.ByteLitExpr
 import ConLeche.Verify.InstList
 public import ConLeche.Verify.InstSpine
 
@@ -481,46 +482,86 @@ theorem Expr.getAppArgs_mkAppN : ∀ (args : List Expr) (f : Expr),
       Expr.getAppArgs_mkAppN as]
     simp [Expr.getAppArgs]
 
-/-- Inversion for a firing projection rule (`reduceProjCore`): the
-string-literal expansion step (`projLitToCtor`), then a firing
-table entry, certified, and the selected field. -/
-theorem reduceProjCore_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i : Nat}
-    {c m : Expr}
-    (h : reduceProjCore mode r env d sn i c = .ok (some m)) :
-    ∃ e₃ us entry, projLitToCtor r env d c = .ok e₃ ∧
-      e₃.getAppFn = .const entry.ctor us ∧
+/-- Inversion of the literal projection (`litProj?`, lean4#16917): field 0 of `String` at a
+string literal, the byte array literal of its bytes, or field 0 of `ByteArray` at a byte array
+literal, its field `byteLitData`, each under its guards. -/
+theorem litProj?_inv {env : Env} {sn : Name} {i : Nat} {c m : Expr}
+    (h : litProj? env sn i c = some m) :
+    (∃ s, c = .lit (.strVal s) ∧ sn = stringName ∧ i = 0 ∧ strLitStored env = true ∧
+      strTableOk env = true ∧ m = .lit (.byteArrayVal s.toUTF8)) ∨
+    (∃ b, c = .lit (.byteArrayVal b) ∧ sn = byteArrayName ∧ i = 0 ∧
+      byteLitStored env = true ∧ byteTableOk env = true ∧ m = byteLitData b) := by
+  match c with
+  | .lit (.strVal s) =>
+    simp only [litProj?] at h
+    split at h
+    · rename_i hg
+      simp only [Bool.and_eq_true, beq_iff_eq] at hg
+      obtain ⟨⟨⟨rfl, rfl⟩, h1⟩, h2⟩ := hg
+      exact Or.inl ⟨s, rfl, rfl, rfl, h1, h2, (Option.some.inj h).symm⟩
+    · exact nomatch h
+  | .lit (.byteArrayVal b) =>
+    simp only [litProj?] at h
+    split at h
+    · rename_i hg
+      simp only [Bool.and_eq_true, beq_iff_eq] at hg
+      obtain ⟨⟨⟨rfl, rfl⟩, h1⟩, h2⟩ := hg
+      exact Or.inr ⟨b, rfl, rfl, rfl, h1, h2, (Option.some.inj h).symm⟩
+    · exact nomatch h
+  | .lit (.natVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
+  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => exact nomatch h
+
+/-- A literal projection's reduct is closed. -/
+theorem litProj?_closed {env : Env} {sn : Name} {i : Nat} {c m : Expr}
+    (h : litProj? env sn i c = some m) :
+    m.hasFvar = false ∧ (∀ k, m.looseBVarsBounded k = true) ∧ m.fvarLeaves = [] := by
+  rcases litProj?_inv h with ⟨s, -, -, -, -, -, rfl⟩ | ⟨b, -, -, -, -, -, rfl⟩
+  · exact ⟨rfl, fun _ => rfl, by simp [Expr.fvarLeaves]⟩
+  · exact ⟨byteLitData_hasFvar b, byteLitData_looseBVars b, byteLitData_fvarLeaves b⟩
+
+/-- Inversion for a firing projection rule (`reduceProjCore`): a literal projection
+(`litProj?`), or a firing table entry, certified, and the selected field. -/
+theorem reduceProjCore_inv {env : Env} {sn : Name} {i : Nat} {c m : Expr}
+    (h : reduceProjCore mode env sn i c = some m) :
+    litProj? env sn i c = some m ∨
+    ∃ us entry, c.getAppFn = .const entry.ctor us ∧
       env.findProj? sn i = some entry ∧
       i < entry.numFields ∧
-      e₃.getAppArgs.length = entry.numParams + entry.numFields ∧
+      c.getAppArgs.length = entry.numParams + entry.numFields ∧
       us.length = entry.levelParams.length ∧
-      m = e₃.getAppArgs.getD (entry.numParams + i) (.bvar 0) ∧
-      projCertAt env mode.verifiedChecks entry.ctor e₃.getAppArgs = true := by
-  simp only [reduceProjCore, Bind.bind, Except.bind] at h
-  cases hlit : projLitToCtor r env d c with
-  | error err => rw [hlit] at h; exact nomatch h
-  | ok e₃ =>
+      m = c.getAppArgs.getD (entry.numParams + i) (.bvar 0) ∧
+      projCertAt env mode.verifiedChecks entry.ctor c.getAppArgs = true := by
+  simp only [reduceProjCore] at h
+  cases hlit : litProj? env sn i c with
+  | some e =>
+    rw [hlit] at h
+    simp only [Option.some.injEq] at h
+    subst h
+    exact Or.inl rfl
+  | none =>
   rw [hlit] at h
   dsimp only at h
+  refine Or.inr ?_
   cases hfp : env.findProj? sn i with
-  | none => rw [hfp] at h; simp [pure, Except.pure] at h
+  | none => rw [hfp] at h; exact nomatch h
   | some entry =>
   rw [hfp] at h
   dsimp only at h
-  cases hfn : e₃.getAppFn with
+  cases hfn : c.getAppFn with
   | const k us =>
     rw [hfn] at h
     dsimp only at h
     split at h
     next hcond =>
-      obtain ⟨rfl, hi, hlen, hus⟩ := hcond
-      cases hcert : projCertAt env mode.verifiedChecks entry.ctor e₃.getAppArgs with
+      obtain ⟨hk, hi, hlen, hus⟩ := hcond
+      subst hk
+      cases hcert : projCertAt env mode.verifiedChecks entry.ctor c.getAppArgs with
       | true =>
-        simp only [hcert, ite_true, pure, Except.pure, Except.ok.injEq,
-          Option.some.injEq] at h
-        exact ⟨e₃, us, entry, rfl, hfn, rfl, hi, hlen, hus, h.symm, hcert⟩
-      | false => simp [hcert, pure, Except.pure] at h
-    next => simp [pure, Except.pure] at h
-  | _ => rw [hfn] at h; simp [pure, Except.pure] at h
+        simp only [hcert, ite_true, Option.some.injEq] at h
+        exact ⟨us, entry, rfl, rfl, hi, hlen, hus, h.symm, hcert⟩
+      | false => simp [hcert] at h
+    next => exact nomatch h
+  | _ => rw [hfn] at h; exact nomatch h
 
 /-- Inversion for `whnfCore` on projections: the scrutinee reduced
 (`whnf`, or the cheap `whnfCore` at `cheap_proj`), then either the input
@@ -533,7 +574,7 @@ theorem whnfCoreBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     ∃ e₂, ((c = true ∧ r.whnfCore true d e = .ok e₂) ∨
         (c = false ∧ r.whnf d e = .ok e₂)) ∧
       (e' = .proj sn i e ∨
-        ∃ m, reduceProjCore mode r env d sn i e₂ = .ok (some m) ∧
+        ∃ m, reduceProjCore mode env sn i e₂ = some m ∧
           r.whnfCore c d m = .ok e') := by
   simp only [whnfCoreBody, Bind.bind, Except.bind] at h
   cases c with
@@ -545,14 +586,9 @@ theorem whnfCoreBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     rw [hx] at h
     dsimp only at h
     refine ⟨e₂, (Or.inl ⟨rfl, rfl⟩), ?_⟩
-    cases hr : reduceProjCore mode r env d sn i e₂ with
-    | error err => rw [hr] at h; exact nomatch h
-    | ok o =>
-    rw [hr] at h
-    dsimp only at h
-    cases o with
-    | some m => exact Or.inr ⟨m, rfl, h⟩
-    | none => exact Or.inl (Except.ok.inj h).symm
+    cases hr : reduceProjCore mode env sn i e₂ with
+    | some m => rw [hr] at h; exact Or.inr ⟨m, rfl, h⟩
+    | none => rw [hr] at h; exact Or.inl (Except.ok.inj h).symm
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     cases hx : r.whnf d e with
@@ -561,14 +597,9 @@ theorem whnfCoreBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     rw [hx] at h
     dsimp only at h
     refine ⟨e₂, (Or.inr ⟨rfl, rfl⟩), ?_⟩
-    cases hr : reduceProjCore mode r env d sn i e₂ with
-    | error err => rw [hr] at h; exact nomatch h
-    | ok o =>
-    rw [hr] at h
-    dsimp only at h
-    cases o with
-    | some m => exact Or.inr ⟨m, rfl, h⟩
-    | none => exact Or.inl (Except.ok.inj h).symm
+    cases hr : reduceProjCore mode env sn i e₂ with
+    | some m => rw [hr] at h; exact Or.inr ⟨m, rfl, h⟩
+    | none => rw [hr] at h; exact Or.inl (Except.ok.inj h).symm
 
 /-- At the verified mode the fire's gate is the arity check
 (`projCertAt`; parity mirrors official, 2026-09-06): the head is a
@@ -584,15 +615,11 @@ theorem projCertAt_verified_inv {env : Env} {c : Name} {args : List Expr}
   · exact nomatch h
 
 /-- **The major chain's induction principle.**  `prepareMajor` runs
-`whnf`, the literal conversion and the rescue in one of two orders
-(the K-flagged one runs the rescue alone, or the rescue and the literal
-conversion; elsewhere the rescue on the raw major, then — failing a
-constructor — `whnf`, the literal conversion and the rescue again, task
+`whnf`, the `Nat` literal conversion and the rescue in one of two orders
+(the K-flagged one runs the rescue alone; elsewhere the rescue on the raw major, then —
+failing a constructor — `whnf`, the `Nat` literal conversion and the rescue again, task
 #342 R2); a property each step preserves is carried from the raw major
-to the prepared one whichever order ran.  Task #334: at a K-flagged recursor `whnf` runs only when
-the rescue did NOT already produce a constructor (`hca` below) — the
-`hwhnf` hypothesis is simply unused on that branch, since `hlit`/`hmaj`
-alone connect `a` to `m` there.  Every consumer of the chain (scoping,
+to the prepared one whichever order ran.  Every consumer of the chain (scoping,
 bound variables, leaves, the P tier's readings and gradings) is an
 instance, so none of them names the order. -/
 theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
@@ -601,96 +628,46 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
     (h : prepareMajor mode r env d recName isK rules a = .ok m)
     (P : Expr → Prop)
     (hwhnf : ∀ {e e' : Expr}, r.whnf d e = .ok e' → P e → P e')
-    (hlit : ∀ {e e' : Expr},
-      litMajorToCtor r env d e = .ok e' → P e → P e')
+    (hlit : ∀ {e : Expr}, P e → P (litToCtorIfNat env e))
     (hmaj : ∀ {e e' : Expr},
       majorToCtor mode r env d recName isK rules e = .ok e' → P e → P e')
     (ha : P a) : P m := by
   simp only [prepareMajor, Bind.bind, Except.bind] at h
   by_cases hk : isK = true
   · rw [ite_eq_left hk] at h
-    cases h₁ : majorToCtor mode r env d recName isK rules a with
-    | error err => rw [h₁] at h; exact nomatch h
-    | ok m₁ =>
-      rw [h₁] at h
-      dsimp only at h
-      by_cases hca : isCtorApp env m₁ = true
-      · rw [ite_eq_left hca] at h
-        exact hlit h (hmaj h₁ ha)
-      · rw [ite_eq_right hca] at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact h ▸ hmaj h₁ ha
+    exact hmaj h ha
   · -- the structure rescues on the major as found first (task #342 R2),
-    -- then, failing a constructor, whnf, literal and rescue again
+    -- then, failing a constructor, whnf, `Nat` literal and rescue again
     rw [ite_eq_right hk] at h
-    by_cases hs : a.isStrLit = true
-    · rw [ite_eq_left hs] at h
-      simp only [pure, Except.pure] at h
-      have hE : P a := ha
-      generalize a = mE at h hE
-      by_cases hca : (isCtorApp env mE && !mE.isNatSuccApp) = true
-      · rw [ite_eq_left hca] at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact h ▸ hE
-      · rw [ite_eq_right hca] at h
-        -- a proof major is left as found (task #658)
-        cases hp : majorIsProof r env d rules mE with
-        | error err => rw [hp] at h; exact nomatch h
-        | ok b =>
-        rw [hp] at h
-        dsimp only at h
-        cases b with
-        | true =>
-          simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-          exact h ▸ hE
-        | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        cases h₁ : r.whnf d mE with
-        | error err => rw [h₁] at h; exact nomatch h
-        | ok m₁ =>
-          rw [h₁] at h
-          dsimp only at h
-          cases h₂ : litMajorToCtor r env d m₁ with
-          | error err => rw [h₂] at h; exact nomatch h
-          | ok m₂ =>
-            rw [h₂] at h
-            dsimp only at h
-            exact hmaj h (hlit h₂ (hwhnf h₁ hE))
-    · rw [ite_eq_right hs] at h
-      cases h₀ : majorToCtor mode r env d recName isK rules a with
-      | error err => rw [h₀] at h; exact nomatch h
-      | ok mE =>
-      rw [h₀] at h
+    cases h₀ : majorToCtor mode r env d recName isK rules a with
+    | error err => rw [h₀] at h; exact nomatch h
+    | ok mE =>
+    rw [h₀] at h
+    dsimp only at h
+    have hE : P mE := hmaj h₀ ha
+    by_cases hca : (isCtorApp env mE && !mE.isNatSuccApp) = true
+    · rw [ite_eq_left hca] at h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      exact h ▸ hE
+    · rw [ite_eq_right hca] at h
+      -- a proof major is left as found (task #658)
+      cases hp : majorIsProof r env d rules mE with
+      | error err => rw [hp] at h; exact nomatch h
+      | ok b =>
+      rw [hp] at h
       dsimp only at h
-      have hE : P mE := hmaj h₀ ha
-      by_cases hca : (isCtorApp env mE && !mE.isNatSuccApp) = true
-      · rw [ite_eq_left hca] at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
+      cases b with
+      | true =>
+        simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
         exact h ▸ hE
-      · rw [ite_eq_right hca] at h
-        -- a proof major is left as found (task #658)
-        cases hp : majorIsProof r env d rules mE with
-        | error err => rw [hp] at h; exact nomatch h
-        | ok b =>
-        rw [hp] at h
+      | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      cases h₁ : r.whnf d mE with
+      | error err => rw [h₁] at h; exact nomatch h
+      | ok m₁ =>
+        rw [h₁] at h
         dsimp only at h
-        cases b with
-        | true =>
-          simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-          exact h ▸ hE
-        | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        cases h₁ : r.whnf d mE with
-        | error err => rw [h₁] at h; exact nomatch h
-        | ok m₁ =>
-          rw [h₁] at h
-          dsimp only at h
-          cases h₂ : litMajorToCtor r env d m₁ with
-          | error err => rw [h₂] at h; exact nomatch h
-          | ok m₂ =>
-            rw [h₂] at h
-            dsimp only at h
-            exact hmaj h (hlit h₂ (hwhnf h₁ hE))
+        exact hmaj h (hlit (hwhnf h₁ hE))
 
 /-- **The recursor's arity at a successful iota step** (task #342 L18):
 the stored type has the spine's number of syntactic ∀-binders. -/
@@ -2418,93 +2395,18 @@ theorem natLitToConstructor_WScoped (n : Nat) {d : Nat} :
     WScoped d (natLitToConstructor n) := by
   cases n <;> simp [natLitToConstructor, WScoped]
 
-/-- Inversion of the literal-major conversion: either the one-layer
-`Nat` conversion applied, or the major was a supported string literal
-and the result is the reduced constructor form. -/
-theorem litMajorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
-    (h : litMajorToCtor r env d e = .ok e₁) :
-    e₁ = litToCtorIfNat env e ∨
-    ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
-      r.whnf d (strLitToConstructor s) = .ok e₁ := by
-  match e with
-  | .lit (.strVal s) =>
-    dsimp only [litMajorToCtor] at h
-    revert h
-    split
-    · intro h
-      exact Or.inr ⟨s, rfl, by assumption, h⟩
-    · intro h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      exact Or.inl rfl
-  | .lit (.natVal n) =>
-    simp only [litMajorToCtor, pure, Except.pure,
-      Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
-  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
-    simp only [litMajorToCtor, pure, Except.pure,
-      Except.ok.injEq] at h
-    exact Or.inl h.symm
-
-/-- Inversion of the projection-scrutinee literal conversion: either the
-identity, or the scrutinee was a supported string literal and the
-result is the reduced constructor form. -/
-theorem projLitToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {e e₁ : Expr}
-    (h : projLitToCtor r env d e = .ok e₁) :
-    e₁ = e ∨
-    ∃ s, e = .lit (.strVal s) ∧ strLitStored env = true ∧
-      r.whnf d (strLitToConstructor s) = .ok e₁ := by
-  match e with
-  | .lit (.strVal s) =>
-    dsimp only [projLitToCtor] at h
-    revert h
-    split
-    · intro h
-      exact Or.inr ⟨s, rfl, by assumption, h⟩
-    · intro h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      exact Or.inl rfl
-  | .lit (.natVal n) =>
-    simp only [projLitToCtor, pure, Except.pure,
-      Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
-  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
-    simp only [projLitToCtor, pure, Except.pure,
-      Except.ok.injEq] at h
-    exact Or.inl h.symm
-
 /-- A predicate passes through a firing projection rule
-(`reduceProjCore`) when it passes to an application's arguments,
-through `whnf` and to a string literal's constructor form. -/
-theorem reduceProjCore_pres {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i : Nat}
+(`reduceProjCore`) when it passes to an application's arguments and holds of the literal
+projections' reducts. -/
+theorem reduceProjCore_pres {env : Env} {sn : Name} {i : Nat}
     {c m : Expr} (P : Expr → Prop)
     (hargs : ∀ {x : Expr}, P x → ∀ y ∈ x.getAppArgs, P y)
-    (hW : ∀ {x y : Expr}, r.whnf d x = .ok y → P x → P y)
-    (hstr : ∀ s, strLitStored env = true → P (strLitToConstructor s))
-    (h : reduceProjCore mode r env d sn i c = .ok (some m)) (hc : P c) :
+    (hlit : ∀ {x : Expr}, litProj? env sn i c = some x → P x)
+    (h : reduceProjCore mode env sn i c = some m) (hc : P c) :
     P m := by
-  obtain ⟨e₃, us, entry, hlit, -, -, hi, hlen, -, rfl, -⟩ := reduceProjCore_inv h
-  have h3 : P e₃ := by
-    rcases projLitToCtor_inv hlit with rfl | ⟨s, -, hs, hred⟩
-    · exact hc
-    · exact hW hred (hstr s hs)
-  exact hargs h3 _ (getD_mem (by omega))
-/-- The literal-major conversion preserves well-scopedness. -/
-theorem litToCtorIfNat_WScoped {env : Env} {d : Nat} {e : Expr}
-    (hw : WScoped d e) : WScoped d (litToCtorIfNat env e) := by
-  match e with
-  | .lit (.natVal n) =>
-    rw [litToCtorIfNat]
-    split
-    · exact natLitToConstructor_WScoped n
-    · exact hw
-  | .lit (.strVal _) => exact hw
-  | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
-  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
-    exact hw
+  rcases reduceProjCore_inv h with hl | ⟨us, entry, -, -, hi, hlen, -, rfl, -⟩
+  · exact hlit hl
+  · exact hargs hc _ (getD_mem (by omega))
 
 /-- The fast-path reducts are closed atoms. -/
 theorem natOpResult_shape {c : Name} {a b : Nat} {e₂ : Expr}
@@ -2677,7 +2579,24 @@ theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
         simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
         exact Or.inl ⟨n + 1, h.symm⟩
       | none => intro h; simp [pure, Except.pure] at h
-    · intro h; simp [pure, Except.pure] at h
+    · intro h
+      split at h
+      · revert h
+        cases hw0 : r.whnf d a with
+        | error err => intro h; exact nomatch h
+        | ok a0 =>
+        intro h
+        dsimp only at h
+        revert h
+        match rawByteLit? a0 with
+        | some b =>
+          intro h
+          simp only [pure, Except.pure, Except.ok.injEq] at h
+          split at h
+          · exact Or.inl ⟨_, (Option.some.inj h).symm⟩
+          · exact nomatch h
+        | none => intro h; simp [pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
   · intro h
     simp only [reduceNat, Bind.bind, Except.bind] at h
     revert h
@@ -2718,7 +2637,35 @@ theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
             · obtain ⟨-, hb⟩ := natOpResult_const hres
               exact Or.inr ⟨bn, rfl, hb⟩
         | none => intro h; simp [pure, Except.pure] at h
-    · intro h; simp [pure, Except.pure] at h
+    · intro h
+      split at h
+      · revert h
+        cases hw1 : r.whnf d a with
+        | error err => intro h; exact nomatch h
+        | ok a' =>
+        intro h
+        dsimp only at h
+        revert h
+        match rawByteLit? a' with
+        | none => intro h; simp [pure, Except.pure] at h
+        | some ba =>
+          intro h
+          revert h
+          cases hw2 : r.whnf d b with
+          | error err => intro h; exact nomatch h
+          | ok b' =>
+          intro h
+          dsimp only at h
+          revert h
+          match rawNatLit? b' with
+          | some i =>
+            intro h
+            simp only [pure, Except.pure, Except.ok.injEq] at h
+            split at h
+            · exact Or.inl ⟨_, (Option.some.inj h).symm⟩
+            · exact nomatch h
+          | none => intro h; simp [pure, Except.pure] at h
+      · simp [pure, Except.pure] at h
 
 /-- Literal acceleration produces closed atoms: a literal or a
 `Bool`-constant head. -/
@@ -2765,6 +2712,20 @@ theorem unfoldDefinition_WScoped {env : Env} (henv : EnvWF env)
   exact Expr.WScoped.mkAppN (WScoped.of_not_hasFvar (unfoldDefinition_value_wf henv hf us).1)
     hw.getAppArgs
 
+/-- The literal-major conversion preserves well-scopedness. -/
+theorem litToCtorIfNat_WScoped {env : Env} {d : Nat} {e : Expr}
+    (hw : WScoped d e) : WScoped d (litToCtorIfNat env e) := by
+  match e with
+  | .lit (.natVal n) =>
+    rw [litToCtorIfNat]
+    split
+    · exact natLitToConstructor_WScoped n
+    · exact hw
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => exact hw
+  | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
+  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
+    exact hw
+
 /-- The major chain preserves well-scopedness, over any record whose
 `whnf` slot does (an instance of `prepareMajor_ind`). -/
 theorem prepareMajor_WScoped {r : CoreFns} {env : Env}
@@ -2774,10 +2735,7 @@ theorem prepareMajor_WScoped {r : CoreFns} {env : Env}
     (hw : WScoped d a) : WScoped d m :=
   prepareMajor_ind h (WScoped d)
     (fun hw' hwe => hW hw' hwe)
-    (fun hl hwe => by
-      rcases litMajorToCtor_inv hl with rfl | ⟨s, -, -, hred⟩
-      · exact litToCtorIfNat_WScoped hwe
-      · exact hW hred (strLitToConstructor_WScoped s d))
+    (fun hwe => litToCtorIfNat_WScoped hwe)
     (fun hs hwe => by
       rcases majorToCtor_inv hs with rfl | ⟨hwsc, -, -, -⟩
       · exact hwe
@@ -2828,11 +2786,35 @@ theorem deltaQuick_cont {x y a' b' : Expr}
   | some true, h => simp [pure, Except.pure] at h
   | some false, h => simp [pure, Except.pure] at h
 
-/-- **The lazy-delta step's pair** is reached by unfolding and
-`whnfCore`. -/
+/-- **The old string-literal rule's expansion** (`strOfListExpand`, task #662): it fires on a
+string literal against a `String.ofList` application, where `ofListOn` holds, and gives the
+literal's old constructor form. -/
+theorem strOfListExpand_some {env : Env} {x y z : Expr} (h : strOfListExpand env x y = some z) :
+    ∃ s t, x = .lit (.strVal s) ∧ y = .app (.const stringOfListName []) t ∧
+      ofListOn env = true ∧ z = strLitOfList s := by
+  unfold strOfListExpand at h
+  split at h
+  · rename_i s c t
+    split at h
+    · rename_i hc
+      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+      obtain ⟨rfl, ho⟩ := hc
+      exact ⟨s, t, rfl, rfl, ho, (Option.some.inj h).symm⟩
+    · exact nomatch h
+  · exact nomatch h
+
+/-- The old rule's expansion is closed. -/
+theorem strOfListExpand_WScoped {env : Env} {d : Nat} {x y z : Expr}
+    (h : strOfListExpand env x y = some z) : WScoped d z := by
+  obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some h
+  exact strLitOfList_WScoped d s
+
+/-- **The lazy-delta step's pair** is reached by unfolding, `whnfCore` and the old
+string-literal rule's expansion. -/
 theorem lazyDeltaStep_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
     (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y)
+    (hE : ∀ s, P (strLitOfList s))
     {a b a' b' : Expr}
     (h : lazyDeltaStep mode r env d a b = .ok (.cont a' b'))
     (ha : P a) (hb : P b) : P a' ∧ P b' := by
@@ -2861,7 +2843,14 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
   cases hda : unfoldableHead env a <;> cases hdb : unfoldableHead env b <;>
     rw [hda, hdb] at h <;> dsimp only at h
   · simp [pure, Except.pure] at h
-  · cases ht : tryUnfoldProjApp r d a with
+  · cases hx : strOfListExpand env a b with
+    | some a₂ =>
+      rw [hx] at h; dsimp only at h
+      obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some hx
+      exact hQ h (hE s) hb
+    | none =>
+    rw [hx] at h; dsimp only at h
+    cases ht : tryUnfoldProjApp r d a with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -2877,7 +2866,14 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
         cases hw : r.whnfCore true d b₂ with
         | error err => rw [hw] at h; exact nomatch h
         | ok b₃ => rw [hw] at h; exact hQ h ha (hC hw (hu hu' hb))
-  · cases ht : tryUnfoldProjApp r d b with
+  · cases hx : strOfListExpand env b a with
+    | some b₂ =>
+      rw [hx] at h; dsimp only at h
+      obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some hx
+      exact hQ h ha (hE s)
+    | none =>
+    rw [hx] at h; dsimp only at h
+    cases ht : tryUnfoldProjApp r d b with
     | error err => rw [ht] at h; exact nomatch h
     | ok o =>
     rw [ht] at h
@@ -2943,7 +2939,8 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
 `whnfCore`. -/
 theorem lazyDeltaReduction_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
-    (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y) :
+    (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y)
+    (hE : ∀ s, P (strLitOfList s)) :
     ∀ (n : Nat) {a b a₁ b₁ : Expr},
       lazyDeltaReduction mode eager r env d n a b = .ok (.unknown a₁ b₁) →
       P a → P b → P a₁ ∧ P b₁
@@ -2996,8 +2993,8 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     dsimp only at h
     cases st with
     | cont a' b' =>
-      obtain ⟨ha', hb'⟩ := lazyDeltaStep_pres P hu hC hs ha hb
-      exact lazyDeltaReduction_pres P hu hC n h ha' hb'
+      obtain ⟨ha', hb'⟩ := lazyDeltaStep_pres P hu hC hE hs ha hb
+      exact lazyDeltaReduction_pres P hu hC hE n h ha' hb'
     | eq => simp [pure, Except.pure] at h
     | diff => simp [pure, Except.pure] at h
     | unknown =>

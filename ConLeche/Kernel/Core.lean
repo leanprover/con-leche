@@ -167,9 +167,10 @@ def liftFueled {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {α : 
 
 /-- Literal acceleration (the official kernel's `reduceNat`, run in the
 `whnf` loop *before* delta-unfolding): pack `Nat.succ` applied to a
-literal back into a literal.  Binary operations on literal arguments
-are added with the verified fast-path capabilities (see DESIGN.md);
-until then only the constructor packing reduces. -/
+literal back into a literal, compute the certified binary `Nat`
+operations on two literals, and `ByteArray.size`/`ByteArray.getAsNat!`
+on a byte array literal (lean4#16917).  Each operation fires by name: a
+stored definition under it has passed its certification at its install. -/
 def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
     CheckM (Option Expr) := do
   match e with
@@ -182,9 +183,15 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       match rawNatLit? (← r.whnf depth a) with
       | some n => pure (some (.lit (.natVal (n + 1))))
       | none => pure none
-    -- (official `reduce_nat`, `type_checker.cpp:639-668`, has `Nat.succ` and the
-    -- fourteen binary operations, nothing else; `Nat.pred` is a certified
-    -- structural operation because `Nat.sub`'s recurrence names it)
+    -- `ByteArray.size` on a byte array literal (official `reduce_byte_array_size`; a
+    -- literal is read where its support is stored, as at its projection)
+    else if c = byteArraySizeName then
+      match rawByteLit? (← r.whnf depth a) with
+      | some b => pure (if byteLitStored env then some (.lit (.natVal b.size)) else none)
+      | none => pure none
+    -- (official `reduce_nat`, `type_checker.cpp:639-668`, has `Nat.succ`, `ByteArray.size`,
+    -- the fourteen binary operations and `ByteArray.getAsNat!`, nothing else; `Nat.pred` is a
+    -- certified structural operation because `Nat.sub`'s recurrence names it)
     else pure none
   | .app (.app (.const c []) a) b =>
     if (c = natAddName ∨ c = natSubName ∨ c = natMulName ∨
@@ -203,6 +210,16 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       | some n₁ =>
         match rawNatLit? (← r.whnf depth b) with
         | some n₂ => pure (natOpResult c n₁ n₂)
+        | none => pure none
+      | none => pure none
+    -- `ByteArray.getAsNat!` on a byte array literal and a `Nat` literal (official
+    -- `reduce_byte_array_get_as_nat`: the byte array first, the index only behind a literal)
+    else if c = byteArrayGetAsNatName then
+      match rawByteLit? (← r.whnf depth a) with
+      | some ba =>
+        match rawNatLit? (← r.whnf depth b) with
+        | some i =>
+          pure (if byteLitStored env then some (.lit (.natVal (byteGetAsNat ba i))) else none)
         | none => pure none
       | none => pure none
     else pure none
@@ -762,50 +779,14 @@ def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
     | _ => pure major
   | _ => pure major
 
-/-- Convert a literal major premise to constructor form: a `Nat`
-literal one layer (`litToCtorIfNat`); a `String` literal to its
-*reduced* constructor form — the reference kernels re-reduce after
-`strLitToConstructor` (lean4lean `Inductive/Reduce.lean`, nanoda
-`str_lit_to_ctor_reducing`) since `String.ofList` is a definition, not
-a constructor.  An unsupported literal passes through (stuck; sound,
-and unreachable for input inference accepted, which declines it). -/
-def litMajorToCtor (r : CoreFns) (env : Env) (depth : Nat) :
-    Expr → CheckM Expr
-  | .lit (.strVal s) =>
-    if strLitStored env then r.whnf depth (strLitToConstructor s)
-    else pure (.lit (.strVal s))
-  | e => pure (litToCtorIfNat env e)
-
-/-- Convert a string-literal projection scrutinee to its *reduced*
-constructor form — the references' proj expansion site (official
-`reduce_proj_core`, `type_checker.cpp:383-384`; lean4lean
-`TypeChecker.lean` proj clause; nanoda `tc.rs` `reduce_proj`): the
-expansion's head `String.ofList` is a definition, so the whnf grinds it
-to the real `String.ofByteArray` constructor form.  Only `String`
-literals — no reference touches other scrutinees here.  An unsupported
-literal passes through (stuck; sound, and unreachable for input
-inference accepted, which declines it). -/
-def projLitToCtor (r : CoreFns) (env : Env) (depth : Nat) :
-    Expr → CheckM Expr
-  | .lit (.strVal s) =>
-    if strLitStored env then r.whnf depth (strLitToConstructor s)
-    else pure (.lit (.strVal s))
-  | e => pure e
-
-/-- Is `e` a `String` literal?  (The structure rescue leaves one to the
-literal conversion, as lean4#15351's `to_cnstr_when_structure` does.) -/
-def Expr.isStrLit : Expr → Bool
-  | .lit (.strVal _) => true
-  | _ => false
-
 /-- The major premise's preparation before a rule fires.  Elsewhere
 (the non-K case), the order of lean4#15351 (the kernel's
 `inductive_reduce_rec` after Lean's kernel logic renovation,
 lean4#14977): the structure rescues (`to_cnstr_when_structure`; here
 also the `And` rescue) run on the major **as found**, before any head
 normalization; only if they do not produce a constructor is the major
-head-normalized, its literal converted, and the rescue tried once more
-on the reduct — unless the major is a proof (`majorIsProof`, task
+head-normalized, a `Nat` literal converted one layer (`litToCtorIfNat`), and the rescue
+tried once more on the reduct — unless the major is a proof (`majorIsProof`, task
 #658): a proof major that is not already a constructor application is
 left as found and the redex is stuck, as in lean4 master's
 `inductive_reduce_rec` (`if (!is_prop(infer_type(major))) major =
@@ -814,8 +795,10 @@ reduces it).  No proof is reduced to fire a rule: a `def`-proved or
 β-redex major of a large eliminator over a non-K proposition stays
 stuck (`acc_major_reduce`, rejected since task #658).
 
-A `String` literal skips the first attempt (lean4#15351
-leaves it to the literal conversion).  A `Nat.succ x` major, though a
+A `String` or byte array literal is a value of an η structure like any other (lean4#16917
+expands no literal at a recursor): the first attempt rescues it to `S.mk s.1 … s.n`, whose
+projections are the literal projections (`litProj?`), as official's `inductive_reduce_rec`
+sends it to `to_cnstr_when_structure` after its no-op `whnf`.  A `Nat.succ x` major, though a
 constructor application, is head-normalized too (task #582): the
 official kernel's whnf folds it to a literal (`reduce_nat`), and every
 other constructor application is its own whnf there.  Left as it is, a
@@ -874,29 +857,22 @@ official order fabricates `Eq.refl` from the type (`a ≡ b` by the
 def prepareMajor (r : CoreFns) (env : Env) (depth : Nat)
     (recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) : CheckM Expr := do
   if isK then
-    let majorK ← majorToCtor mode r env depth recName isK rules major
-    if isCtorApp env majorK then
-      litMajorToCtor r env depth majorK
-    else
-      pure majorK
+    majorToCtor mode r env depth recName isK rules major
   else
-    let majorE ← if major.isStrLit then pure major
-      else majorToCtor mode r env depth recName isK rules major
+    let majorE ← majorToCtor mode r env depth recName isK rules major
     if isCtorApp env majorE && !majorE.isNatSuccApp then
       pure majorE
     else if ← majorIsProof r env depth rules majorE then
       pure majorE
     else
       let major₀ ← r.whnf depth majorE
-      let major₁ ← litMajorToCtor r env depth major₀
-      majorToCtor mode r env depth recName isK rules major₁
+      majorToCtor mode r env depth recName isK rules (litToCtorIfNat env major₀)
 
 /-- One iota step: the expression is a stored recursor applied to
 exactly its telescope (params, motives, minors, indices, major), the
 major premise whnfs to a fully applied constructor with a matching
-rule (a literal major converts to constructor form — see
-`litMajorToCtor` —, a
-stuck major may be rescued — see `majorToCtor`), and the recursor's
+rule (a `Nat` literal major converts to constructor form — `litToCtorIfNat` —, a
+stuck major, a `String` or byte array literal among them, may be rescued — see `majorToCtor`), and the recursor's
 stored type has the redex's arity.  The constructor side follows **the
 ι case split** (task #342 L10, S5c), decided at the rule's comparand levels (`recFireComparands`):
 a K rule, and a rule whose constructor's family is never `Prop` there
@@ -1080,32 +1056,32 @@ def projCertAt (env : Env) (verified : Bool) (c : Name) (args : List Expr) :
 /-- **The projection rule on a reduced scrutinee** (the official
 kernel's `reduce_proj_core`): `proj_i (ctor p⃗ x⃗) ↦ x_i`, driven by the
 projection table (never by basis names) — the table entry for
-(structName, i) supplies the constructor and the counts.  A string-literal scrutinee first expands to
-its reduced constructor form (`projLitToCtor`, official: `whnf
-(string_lit_to_constructor c)`).  At the verified mode the fire is
+(structName, i) supplies the constructor and the counts.  A literal scrutinee reduces only
+at its first field (`litProj?`, lean4#16917).  At the verified mode the fire is
 certified (`projCertAt`: the constructor spine against the
 constructor's stored type, task #175 W6; official certifies nothing).
 `none` when the rule does not fire.  Callers: `whnfCoreBody`'s `.proj`
 clause and `lazyDeltaProjReduction`. -/
-def reduceProjCore (r : CoreFns) (env : Env) (depth : Nat) (sn : Name)
-    (i : Nat) (c : Expr) : CheckM (Option Expr) := do
-  let c ← projLitToCtor r env depth c
-  match env.findProj? sn i with
-  | some entry =>
-    match c.getAppFn with
-    | .const k us =>
-      let args := c.getAppArgs
-      if k = entry.ctor ∧ i < entry.numFields ∧
-          args.length = entry.numParams + entry.numFields ∧
-          us.length = entry.levelParams.length then
-        -- the certificate runs unconditionally at the verified mode;
-        -- the trusted mode runs none (`projCertAt`).
-        if projCertAt env mode.verifiedChecks k args then
-          pure (some (args.getD (entry.numParams + i) (.bvar 0)))
-        else pure none
-      else pure none
-    | _ => pure none
-  | none => pure none
+def reduceProjCore (env : Env) (sn : Name) (i : Nat) (c : Expr) : Option Expr :=
+  match litProj? env sn i c with
+  | some e => some e
+  | none =>
+    match env.findProj? sn i with
+    | some entry =>
+      match c.getAppFn with
+      | .const k us =>
+        let args := c.getAppArgs
+        if k = entry.ctor ∧ i < entry.numFields ∧
+            args.length = entry.numParams + entry.numFields ∧
+            us.length = entry.levelParams.length then
+          -- the certificate runs unconditionally at the verified mode;
+          -- the trusted mode runs none (`projCertAt`).
+          if projCertAt env mode.verifiedChecks k args then
+            some (args.getD (entry.numParams + i) (.bvar 0))
+          else none
+        else none
+      | _ => none
+    | none => none
 
 /-- The head-normalization body: beta (with the per-redex argument
 certificate, unconditional since the task-#100 de-gating), iota (with
@@ -1149,7 +1125,7 @@ def whnfCoreBody (r : CoreFns) (env : Env) : Bool → Nat → Expr → CheckM Ex
       -- exponential on the self-check's `nestRoot_datF._f`,
       -- `tests/e2e/src/proj_stuck_struct.lean`).
       let c ← if cheap then r.whnfCore true depth pe else r.whnf depth pe
-      match ← reduceProjCore mode r env depth sn i c with
+      match reduceProjCore mode env sn i c with
       | some m' => r.whnfCore cheap depth m'
       | none => pure (.proj sn i pe)
     | .letE _ v b =>
@@ -1337,9 +1313,17 @@ def inferBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       -- a string literal types as `String` (the reference kernels'
       -- `Literal.typeName`); without the pinned support declarations
       -- this is a positively detected unsupported feature: decline
-      if strLitStored env then pure (.const stringName [])
+      if strLitStored env && strTableOk env then pure (.const stringName [])
       else throw (.notImplemented
         "string literals before the String support declarations")
+    | .lit (.byteArrayVal _) => do
+      -- lean4#16917: a byte array literal types as `ByteArray`; as for a
+      -- string literal, without its support declarations, or where
+      -- `ByteArray` is not the structure it is a value of: decline
+      if byteLitStored env && byteTableOk env then pure (.const byteArrayName [])
+      else throw (.notImplemented
+        "byte array literals before the ByteArray support declarations, or with a ByteArray \
+          that is not the structure ByteArray.mk (data : Array UInt8)")
     | .forallE ty body => do
       -- The ∀-formation rule, official-kernel style (task #100 stage 6):
       -- the codomain sort is *inferred* from the opened body.
@@ -1438,9 +1422,17 @@ def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
       if natLitStored env then pure (.const natName [])
       else throw (.invalid "Nat literal without the Nat basis declarations")
     | .lit (.strVal _) => do
-      if strLitStored env then pure (.const stringName [])
+      if strLitStored env && strTableOk env then pure (.const stringName [])
       else throw (.notImplemented
         "string literals before the String support declarations")
+    | .lit (.byteArrayVal _) => do
+      -- lean4#16917: a byte array literal types as `ByteArray`; as for a
+      -- string literal, without its support declarations, or where
+      -- `ByteArray` is not the structure it is a value of: decline
+      if byteLitStored env && byteTableOk env then pure (.const byteArrayName [])
+      else throw (.notImplemented
+        "byte array literals before the ByteArray support declarations, or with a ByteArray \
+          that is not the structure ByteArray.mk (data : Array UInt8)")
     | .forallE ty body => do
       match ← r.whnf depth (← r.infer depth ty) with
       | .sort u => do
@@ -1659,7 +1651,9 @@ after the same-head argument shortcut at equal *regular* hints), put
 the unfolded side through the cheap `whnfCore`, and finish with
 `quickDefEq`.  With one side unfoldable, a projection application on
 the other side is reduced instead (`tryUnfoldProjApp`): `expensive =?=
-inst.1 a` must not unfold `expensive` lazily to the bottom.
+inst.1 a` must not unfold `expensive` lazily to the bottom.  Before either,
+a string literal against a `String.ofList` application expands to its old constructor form
+(`strOfListExpand`, task #662), so the next step compares the two `String.ofList` spines.
 
 The same-head shortcut's `sameRegular` guard mirrors the reference
 kernels and is deliberate: at equal `abbrev` (or `opaque`) hints both
@@ -1673,6 +1667,9 @@ def lazyDeltaStep (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
   match unfoldableHead env a, unfoldableHead env b with
   | false, false => pure .unknown
   | true, false =>
+    match strOfListExpand env b a with
+    | some b₂ => deltaQuick mode r depth a b₂
+    | none =>
     match ← tryUnfoldProjApp r depth b with
     | some b₂ => deltaQuick mode r depth a b₂
     | none =>
@@ -1682,6 +1679,9 @@ def lazyDeltaStep (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
         deltaQuick mode r depth a₃ b
       | none => pure .unknown
   | false, true =>
+    match strOfListExpand env a b with
+    | some a₂ => deltaQuick mode r depth a₂ b
+    | none =>
     match ← tryUnfoldProjApp r depth a with
     | some a₂ => deltaQuick mode r depth a₂ b
     | none =>
@@ -1780,9 +1780,9 @@ def lazyDeltaProjReduction (r : CoreFns) (env : Env) (depth : Nat)
     | .cont a' b' => lazyDeltaProjReduction r env depth sn i n a' b'
     | .eq => pure true
     | .diff | .unknown =>
-      match ← reduceProjCore mode r env depth sn i a with
+      match reduceProjCore mode env sn i a with
       | some x =>
-        match ← reduceProjCore mode r env depth sn i b with
+        match reduceProjCore mode env sn i b with
         | some y => r.defeq depth x y
         | none => r.defeq depth a b
       | none => r.defeq depth a b
@@ -1801,8 +1801,7 @@ def defeqProjPair (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 /-- **The stuck comparison** (the tail of the official kernel's
 `is_def_eq_core`, after lazy delta, the proj/proj check and the full
 `whnf_core` restart): the same constant at equivalent levels, the same
-free variable, a string literal against `String.ofList`
-(`try_string_lit_expansion`), the application spine
+free variable, the application spine
 (`is_def_eq_app`), η on a one-sided λ; every failing arm ends in
 `stuckIrrel` (recursor η, structure η, unit-likeness, proof irrelevance).  Two
 constants or two free variables are inert under `whnfCore`, so checking
@@ -1811,26 +1810,6 @@ verdict. -/
 def defeqStuck (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
     CheckM Bool :=
   match a, b with
-  -- a string literal against a unary `String.ofList` application:
-  -- expand the literal to its constructor form and compare — the
-  -- reference kernels' `tryStringLitExpansion` (lean4lean
-  -- `TypeChecker.lean`, nanoda `try_string_lit_expansion`), which
-  -- fires exactly when the other side's function part is the bare
-  -- `String.ofList` constant
-  | .lit l, .app f x =>
-    match l, f with
-    | .strVal st, .const cO usO =>
-      if cO = stringOfListName ∧ usO = [] ∧ strLitStored env then
-        r.defeq depth (strLitToConstructor st) (.app (.const cO usO) x)
-      else stuckIrrel mode r env depth (.lit (.strVal st)) (.app (.const cO usO) x)
-    | _, _ => stuckIrrel mode r env depth (.lit l) (.app f x)
-  | .app f x, .lit l =>
-    match l, f with
-    | .strVal st, .const cO usO =>
-      if cO = stringOfListName ∧ usO = [] ∧ strLitStored env then
-        r.defeq depth (.app (.const cO usO) x) (strLitToConstructor st)
-      else stuckIrrel mode r env depth (.app (.const cO usO) x) (.lit (.strVal st))
-    | _, _ => stuckIrrel mode r env depth (.app f x) (.lit l)
   | .fvar i ty₁, .fvar j ty₂ =>
     if i == j then pure true
     else stuckIrrel mode r env depth (.fvar i ty₁) (.fvar j ty₂)

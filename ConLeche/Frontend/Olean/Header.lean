@@ -149,12 +149,13 @@ def importsAtStart (ex : Part) : Bool :=
   | _, _ => false
 
 /-- **Why the start of a file gives no imports, where an import's module name is the reason**
-(`modNameProblem`); `none` for every other reason. -/
+(`modNameProblem`; a name that is not UTF-8 is read lossily, `Region.lossy`, and is no allowed
+component); `none` for every other reason. -/
 def importsDiag (b : ByteArray) : Option String :=
   match hdrWalk b (dataStart b) with
   | .found c e =>
     let pre := b.extract 0 e
-    (importsRaw (Region.single ⟨rdU64 pre 80, pre, false⟩) c).bind fun imps =>
+    (importsRaw (Region.single ⟨rdU64 pre 80, pre, false⟩).lossy c).bind fun imps =>
       imps.findSome? fun i => modNameProblem i.module
   | _ => none
 

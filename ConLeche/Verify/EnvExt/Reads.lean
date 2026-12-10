@@ -3,7 +3,7 @@ module
 public import ConLeche.Verify.EnvWF
 import ConLeche.Verify.InferLemmas
 public import ConLeche.Verify.EnvPreds
-import ConLeche.Verify.StrLitExpr
+import ConLeche.Verify.ByteLitExpr
 import ConLeche.Verify.InstSpine
 
 /-!
@@ -47,6 +47,14 @@ structure EnvExt (env₁ env₂ : Env) : Prop where
   find : ∀ n ci, env₁.find? n = some ci → env₂.find? n = some ci
   table : ∀ T, (env₁.find? T).isSome = true → env₂.findTable? T = env₁.findTable? T
   facts : StoredFacts env₁
+  /-- no definition is added: the guard of the old string-literal rule (`ofListOn`, task #662)
+  reads `Char.ofNat`, which no term in hand need mention -/
+  defs : ∀ n cv v h, env₂.find? n = some (.defnInfo cv v h) →
+    env₁.find? n = some (.defnInfo cv v h)
+
+/-- The extension of an environment by nothing. -/
+theorem EnvExt.refl {env : Env} (hS : StoredFacts env) : EnvExt env env :=
+  ⟨fun _ _ h => h, fun _ _ => rfl, hS, fun _ _ _ _ h => h⟩
 
 /-- Resolution in `env`. -/
 abbrev Res (env : Env) (e : Expr) : Prop := e.constsResolve env = true
@@ -418,30 +426,175 @@ theorem natLit_of_res {n : Nat} (h : Res env₁ (.lit (.natVal n))) :
   simp only [Res, Expr.constsResolve, Bool.and_eq_true] at h
   exact natLit_ext hx (.inl h.1.1)
 
+/-- A resolved byte array literal's support. -/
+theorem byteLit_of_res' (h : byteLitStored env₁ = true) :
+    byteLitStored env₂ = byteLitStored env₁ := by
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀, h₁₁, h₁₂⟩ := byteLitStored_iff.mp h
+  unfold byteLitStored natLitStored
+  rw [hx.find_of_isSome h₁, hx.find_of_isSome h₂, hx.find_of_isSome h₃, hx.find_of_isSome h₄,
+    hx.find_of_isSome h₅, hx.find_of_isSome h₆, hx.find_of_isSome h₇, hx.find_of_isSome h₈,
+    hx.find_of_isSome h₉, hx.find_of_isSome h₁₀, hx.find_of_isSome h₁₁, hx.find_of_isSome h₁₂]
+
 /-- A resolved `String` literal's support. -/
 theorem strLit_of_res {s : String} (h : Res env₁ (.lit (.strVal s))) :
     strLitStored env₂ = strLitStored env₁ := by
-  simp only [Res, Expr.constsResolve, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅⟩, h₆⟩, h₇⟩, h₈⟩, h₉⟩, h₁₀⟩ := h
-  unfold strLitStored natLitStored
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨hb, hS, hO⟩ := strLitStored_iff.mp h
+  unfold strLitStored
+  rw [byteLit_of_res' hx hb, hx.find_of_isSome hS, hx.find_of_isSome hO]
+
+/-- A resolved `String` literal's table: `String` is stored, so its table is kept. -/
+theorem strTable_of_res {s : String} (h : Res env₁ (.lit (.strVal s))) :
+    strTableOk env₂ = strTableOk env₁ := by
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨-, hS, -⟩ := strLitStored_iff.mp h
+  unfold strTableOk Env.findProj?
+  rw [hx.table _ hS]
+
+/-- A resolved byte array literal's support. -/
+theorem byteLit_of_res {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b))) :
+    byteLitStored env₂ = byteLitStored env₁ := by
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀, h₁₁, h₁₂⟩ := byteLitStored_iff.mp h
+  unfold byteLitStored natLitStored
   rw [hx.find_of_isSome h₁, hx.find_of_isSome h₂, hx.find_of_isSome h₃, hx.find_of_isSome h₄,
     hx.find_of_isSome h₅, hx.find_of_isSome h₆, hx.find_of_isSome h₇, hx.find_of_isSome h₈,
-    hx.find_of_isSome h₉, hx.find_of_isSome h₁₀]
+    hx.find_of_isSome h₉, hx.find_of_isSome h₁₀, hx.find_of_isSome h₁₁, hx.find_of_isSome h₁₂]
+
+/-- A resolved byte array literal's table: `ByteArray` is stored, so its table is kept. -/
+theorem byteTable_of_res {b : ByteArray} (h : Res env₁ (.lit (.byteArrayVal b))) :
+    byteTableOk env₂ = byteTableOk env₁ := by
+  simp only [Res, Expr.constsResolve] at h
+  obtain ⟨-, -, -, hB, -⟩ := byteLitStored_iff.mp h
+  unfold byteTableOk Env.findProj?
+  rw [hx.table _ hB]
 
 omit hx in
-/-- A constructor form's constants, off a resolved literal. -/
-theorem res_strLitToConstructor {s : String} (h : Res env₁ (.lit (.strVal s))) :
-    Res env₁ (strLitToConstructor s) := by
-  simp only [Res, Expr.constsResolve, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, -⟩, h₅⟩, -⟩, h₇⟩, h₈⟩, h₉⟩, h₁₀⟩ := h
-  rw [strLitToConstructor_eq]
-  refine res_app.mpr ⟨res_const.mpr h₅, ?_⟩
-  generalize s.toList = cs
-  induction cs with
-  | nil => simp [strLitList, Res, Expr.constsResolve, h₇, h₉]
-  | cons c cs ih =>
-    simp only [strLitList, Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨⟨⟨h₈, h₉⟩, h₁₀, ⟨⟨h₁, h₂⟩, h₃⟩⟩, ih⟩
+/-- A byte array literal's field's constants, off its stored support. -/
+theorem res_byteLitData {b : ByteArray} (h : byteLitStored env₁ = true) :
+    Res env₁ (byteLitData b) := by
+  obtain ⟨h₁, h₂, h₃, -, -, -, h₇, h₈, h₉, -, h₁₁, h₁₂⟩ := byteLitStored_iff.mp h
+  rw [byteLitData_eq]
+  refine res_app.mpr ⟨res_app.mpr ⟨res_const.mpr h₇, res_const.mpr h₈⟩, ?_⟩
+  generalize b.data.toList = xs
+  induction xs with
+  | nil => simp [byteLitList, Res, Expr.constsResolve, h₈, h₁₁]
+  | cons x xs ih =>
+    simp only [byteLitList, Res, Expr.constsResolve, Bool.and_eq_true]
+    exact ⟨⟨⟨h₁₂, h₈⟩, h₉, ⟨⟨h₁, h₂⟩, h₃⟩⟩, ih⟩
+
+/-- The literal projection reads the extension as the base, at a resolved scrutinee. -/
+theorem litProj?_ext {sn : Name} {i : Nat} {c : Expr} (hc : Res env₁ c) :
+    litProj? env₂ sn i c = litProj? env₁ sn i c := by
+  match c, hc with
+  | .lit (.strVal s), hc => simp only [litProj?, strLit_of_res hx hc, strTable_of_res hx hc]
+  | .lit (.byteArrayVal b), hc =>
+    simp only [litProj?, byteLit_of_res hx hc, byteTable_of_res hx hc]
+  | .lit (.natVal _), _ | .bvar _, _ | .fvar _ _, _ | .sort _, _ | .const _ _, _ | .app _ _, _
+  | .lam _ _, _ | .forallE _ _, _ | .letE _ _ _, _ | .proj _ _ _, _ => rfl
+
+/-- A guard that holds only at a definition reads the extension as the base. -/
+theorem find_defn_ext {f : Option ConstantInfo → Bool} (hn : f none = false)
+    (hd : ∀ ci, f (some ci) = true → ∃ cv v h, ci = .defnInfo cv v h) (n : Name) :
+    f (env₂.find? n) = f (env₁.find? n) := by
+  cases h₁ : env₁.find? n with
+  | some ci => rw [hx.find n ci h₁]
+  | none =>
+    cases h₂ : env₂.find? n with
+    | none => rfl
+    | some ci =>
+      rw [hn]
+      cases hf : f (some ci) with
+      | false => rfl
+      | true =>
+        obtain ⟨cv, v, h, rfl⟩ := hd ci hf
+        rw [hx.defs n cv v h h₂] at h₁
+        exact nomatch h₁
+
+/-- **The old string-literal rule's guard** (`ofListOn`, task #662) reads the extension as the
+base, at a resolved string literal: `String.ofList` and `Char.ofNat` are definitions, which the
+extension does not add, `Char` is in `String.ofList`'s stored type, and the literal keeps
+`String`'s table. -/
+theorem ofListOn_ext {s : String} (hl : Res env₁ (.lit (.strVal s))) :
+    ofListOn env₂ = ofListOn env₁ := by
+  have hS : stringOfListOk (env₂.find? stringOfListName) =
+      stringOfListOk (env₁.find? stringOfListName) :=
+    find_defn_ext hx rfl (fun ci h => by
+      cases ci <;> first | exact ⟨_, _, _, rfl⟩ | simp [stringOfListOk] at h) _
+  have hN : charOfNatOk (env₂.find? charOfNatName) = charOfNatOk (env₁.find? charOfNatName) :=
+    find_defn_ext hx rfl (fun ci h => by
+      cases ci <;> first | exact ⟨_, _, _, rfl⟩ | simp [charOfNatOk] at h) _
+  unfold ofListOn
+  rw [strTable_of_res hx hl, hS, hN]
+  cases h₁ : stringOfListOk (env₁.find? stringOfListName) with
+  | false => simp
+  | true =>
+    -- `Char` is in `String.ofList`'s stored type, so it is stored
+    unfold stringOfListOk at h₁
+    split at h₁
+    · rename_i cv v hint hf
+      simp only [Bool.and_eq_true, beq_iff_eq] at h₁
+      obtain ⟨-, -, hres, -, -, -⟩ := hx.facts.wf.consts _ (Env.find?_mem hf)
+      simp only [ConstantInfo.toConstantVal, h₁.2, Expr.constsResolve, listCharTy,
+        Bool.and_eq_true] at hres
+      rw [hx.find_of_isSome hres.1.2]
+    · exact nomatch h₁
+
+omit hx in
+/-- The old constructor form of a resolved string literal resolves where `ofListOn` holds. -/
+theorem res_strLitOfList {s : String} (hl : Res env₁ (.lit (.strVal s)))
+    (ho : ofListOn env₁ = true) : Res env₁ (strLitOfList s) := by
+  simp only [Res, Expr.constsResolve] at hl
+  obtain ⟨hb, -, -⟩ := strLitStored_iff.mp hl
+  obtain ⟨h₁, h₂, h₃, -, -, -, -, -, -, -, h₁₁, h₁₂⟩ := byteLitStored_iff.mp hb
+  unfold ofListOn at ho
+  simp only [Bool.and_eq_true] at ho
+  obtain ⟨⟨⟨-, hS⟩, hN⟩, hC⟩ := ho
+  have hS' : (env₁.find? stringOfListName).isSome = true := by
+    unfold stringOfListOk at hS; split at hS
+    · rename_i h; rw [h]; rfl
+    · exact nomatch hS
+  have hN' : (env₁.find? charOfNatName).isSome = true := by
+    unfold charOfNatOk at hN; split at hN
+    · rename_i h; rw [h]; rfl
+    · exact nomatch hN
+  have hC' : (env₁.find? charName).isSome = true := by
+    unfold charTyOk at hC; split at hC
+    · rename_i h; rw [h]; rfl
+    · exact nomatch hC
+  unfold strLitOfList
+  refine res_app.mpr ⟨res_const.mpr hS', ?_⟩
+  generalize s.toList = xs
+  induction xs with
+  | nil => simp [Res, Expr.constsResolve, h₁₁, hC']
+  | cons x xs ih =>
+    simp only [List.foldr_cons, Res, Expr.constsResolve, Bool.and_eq_true]
+    exact ⟨⟨⟨h₁₂, hC'⟩, hN', ⟨h₁, h₂⟩, h₃⟩, ih⟩
+
+/-- The old rule's expansion reads the extension as the base, at a resolved left side. -/
+theorem strOfListExpand_ext {a b : Expr} (ha : Res env₁ a) :
+    strOfListExpand env₂ a b = strOfListExpand env₁ a b := by
+  cases a with
+  | lit l =>
+    cases l with
+    | strVal s => unfold strOfListExpand; simp only [ofListOn_ext hx ha]
+    | _ => cases b <;> rfl
+  | _ => cases b <;> rfl
+
+omit hx in
+/-- The old rule's expansion resolves. -/
+theorem res_strOfListExpand {a b x : Expr} (ha : Res env₁ a)
+    (h : strOfListExpand env₁ a b = some x) : Res env₁ x := by
+  obtain ⟨s, t, rfl, -, ho, rfl⟩ := strOfListExpand_some h
+  exact res_strLitOfList ha ho
+
+omit hx in
+/-- A literal projection's reduct resolves. -/
+theorem res_litProj? {sn : Name} {i : Nat} {c x : Expr}
+    (h : litProj? env₁ sn i c = some x) : Res env₁ x := by
+  rcases litProj?_inv h with ⟨s, -, -, -, hs, -, rfl⟩ | ⟨b, -, -, -, hb, -, rfl⟩
+  · simpa [Res, Expr.constsResolve] using (strLitStored_iff.mp hs).1
+  · exact res_byteLitData hb
 
 omit hx in
 /-- The literal's one-layer constructor form. -/
@@ -457,15 +610,15 @@ theorem res_litToCtorIfNat {e : Expr} (he : Res env₁ e) : Res env₁ (litToCto
         refine res_app.mpr ⟨res_const.mpr he.2, ?_⟩
         simp [Res, Expr.constsResolve, he.1.1, he.1.2, he.2]
     · exact he
-  | .lit (.strVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
-  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => exact he
+  | .lit (.strVal _) | .lit (.byteArrayVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
+  | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => exact he
 
 theorem litToCtorIfNat_ext {e : Expr} (he : Res env₁ e) :
     litToCtorIfNat env₂ e = litToCtorIfNat env₁ e := by
   match e with
   | .lit (.natVal n) => simp only [litToCtorIfNat, natLit_of_res hx he]
-  | .lit (.strVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _ | .app _ _
-  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
+  | .lit (.strVal _) | .lit (.byteArrayVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
+  | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
 
 /-- What `unfoldDefinition` returns resolves. -/
 theorem res_unfoldDefinition {e e' : Expr} (he : Res env₁ e)

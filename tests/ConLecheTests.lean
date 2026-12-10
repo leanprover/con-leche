@@ -320,25 +320,18 @@ private def v : Level := .param (.str .anonymous "v")
 
 /-! ## String literals
 
-The constructor form pins the reference kernels' exact spelling
-(lean4lean `Expr.strLitToConstructor`, nanoda
-`str_lit_to_constructor`): `String.ofList` applied to a
-`List.cons.{0} Char (Char.ofNat (lit cᵢ.toNat))` chain ending in
-`List.nil.{0} Char`. -/
+The constructor form pins official's spelling (lean4#16917, `string_lit_to_constructor`):
+`String.ofByteArray` applied to the UTF-8 bytes' byte array literal and the literal's own
+second field. -/
 
 #guard strLitToConstructor "" ==
-  .app (.const stringOfListName [])
-    (.app (.const listNilName [.zero]) (.const charName []))
+  .app (.app (.const stringOfByteArrayName []) (.lit (.byteArrayVal ByteArray.empty)))
+    (.proj stringName 1 (.lit (.strVal "")))
 
-#guard strLitToConstructor "ab" ==
-  .app (.const stringOfListName [])
-    (.app
-      (.app (.app (.const listConsName [.zero]) (.const charName []))
-        (.app (.const charOfNatName []) (.lit (.natVal 97))))
-      (.app
-        (.app (.app (.const listConsName [.zero]) (.const charName []))
-          (.app (.const charOfNatName []) (.lit (.natVal 98))))
-        (.app (.const listNilName [.zero]) (.const charName []))))
+#guard strLitToConstructor "aé" ==
+  .app (.app (.const stringOfByteArrayName [])
+      (.lit (.byteArrayVal ⟨#[0x61, 0xc3, 0xa9]⟩)))
+    (.proj stringName 1 (.lit (.strVal "aé")))
 
 -- the guard is `false` without the support declarations
 #guard strLitSupported Env.empty == false

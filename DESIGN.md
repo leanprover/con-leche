@@ -128255,6 +128255,77 @@ lane found, on agent/653-anneq (not merged; commits 2e4837209 = this landing, 7d
   (2026-12-07): keep it.  For #646's `AnnFit` the cheap fix is to pin the annotation constants'
   types in `annIdent` (≈0.4–0.6 k).
 
+## TASK #656 — byte array literals (lean4#16917): parse, type, expand, and the certified `ByteArray.size`/`getAsNat!` fast path (2026-12-07/08, agent/656-bytelits; base bytearraylits = master 3b4917b54)
+
+**Done (on agent/656-bytelits, builds and tests warning-free; gates layering, trust-surface,
+plain-reach, binary-link, shake, quote, overview-links, no-local-paths pass).**
+* `Literal.byteArrayVal (b : ByteArray)`, hashed by `lean_byte_array_hash`, compared pointer
+  first.  The export key `byteArrayVal` with lowercase hex pairs, lean4#16917's `scanQuotedHex`
+  verbatim; the schema reads it with the scanner's `hexValue?` (as `natVal` with
+  `decimalValue?`), so `scanQuotedHex_agrees` needs no second decoder.  The `.olean` reader's
+  `Literal` constructor 2: a one-byte scalar array (tag 248, `m_other` = 1).
+* Meaning (ruling 2026-12-07): `byteLitVal`, the value of official's constructor form
+  `ByteArray.mk (Array.mk.{0} UInt8 [UInt8.ofNat (lit b), …])` (`byteLitToConstructor`); the
+  support names `ByteArray`, `ByteArray.mk`, `Array`, `Array.mk`, `UInt8`, `UInt8.ofNat` (and
+  `List`'s) pinned by type in `litShapeOk`; `ByteArray.mk`, `Array.mk`, `UInt8.ofNat` declined at
+  a definition as former names, like the string literal's.  No `FEnv` flag: the guard
+  `byteLitStoredBy` is read at the literal.
+* Inference `lit : ByteArray`; expansion at the ι major and projection sites, not re-reduced
+  (official's `byte_array_lit_to_constructor`); the ι major skips the structure rescue as a
+  string literal does.  `Red.byteLit`, `Infer.byteLit`, their soundness, and every walk proof.
+* Fixtures: `byte_lits.ndjson` (from `tests/e2e/src-bytelits/`, exported by the lean4#16917
+  toolchain: size, getAsNat! in/out of bounds, the `ne_of_*` hypotheses, `decide`, the
+  constructor form; accept) and three malformed-hex twins (exit 3, as the toolchain's reader).
+* The lean4#16917 toolchain's `Init` export: accepted by master and by this lane alike
+  (67610 declarations); instructions:u 287.50 G (master) vs 287.62 G (+0.04 %).  `Init` has no
+  byte literals; its string literals still take the `String.ofList` route (#657).
+
+**The fast path (ruling 3), landed.**  Certified like the structural `Nat` operations.
+* Checker: `byteOpNames` (`ByteArray.size`, `ByteArray.getAsNat!`) are reserved (`natOpName`,
+  `reservedRecName`); a definition there runs `checkByteOp` (`Kernel/Checker.lean`; cached twin
+  `checkByteOpF`): `byteOpGuard` (the support constants with their pinned types), the pinned
+  type (`byteOpStoredOk`: `ByteArray → Nat`, `ByteArray → Nat → Nat`), and `byteOpEquations`
+  checked by `certifyEqs` before the push, self-references substituted.  `certifyNatEqs`
+  became `certifyEqs defeq d` (the depth is the number of frame variables: 2 for `Nat`, 3
+  here: `x : UInt8`, `l : List UInt8`, `i : Nat`); `NatEqsRun` became `EqsRun env d`.
+* Equations: `size ⟨⟨[]⟩⟩ ≡ zero`, `size ⟨⟨x :: l⟩⟩ ≡ succ (size ⟨⟨l⟩⟩)`,
+  `get ⟨⟨[]⟩⟩ i ≡ zero`, `get ⟨⟨x :: l⟩⟩ (succ i) ≡ get ⟨⟨l⟩⟩ i`, and the head byte as the
+  256 literal instances `get ⟨⟨UInt8.ofNat (lit k) :: l⟩⟩ zero ≡ lit k` (chosen over
+  `≡ Nat.mod x 256`: the model needs no `Nat.mod` law and no dependency on the certified
+  `Nat.mod`; the 258 checks cost ≈ 0.07 G instructions on the Init export, one install).
+* `reduceNat` (both cores): `ByteArray.size` with one argument and `getAsNat!` with two, the
+  byte array argument whnf'd to a literal, then the index to a `Nat` literal (official
+  order); `byteGetAsNat` is `0` out of bounds.  The result is guarded by `byteLitStored env`,
+  checked AFTER the literal test (so the extension relation `reduceNat_rel` stays an
+  equality: a resolved byte literal implies the guard): no observable difference, a checked
+  term holds a byte literal only where the support is stored.  `Red.byteSize`/`Red.byteGet`
+  carry that premise, which gives the soundness `byteLitSupported` (nat_kinds + shapes).
+* `ByteArray.size`'s guard does NOT read `UInt8.ofNat` (`byteArraySupported`): it is no
+  dependency of `size`, and a closure export stores `size` first (byte_lits.ndjson: position
+  42 vs 190).  `getAsNat!`'s head-byte equations name it, so its guard needs it: a stream
+  storing `getAsNat!` before `UInt8.ofNat` is DECLINED (fixture `byte_get_before_ofnat`,
+  target 0; OVERVIEW §14).  Possible follow-up: move `UInt8.ofNat` ahead in `preparePrelude`,
+  as the WF-op dependencies are.
+* Meaning change in the lane: a literal's bytes are `b.data.toList` (not the loop
+  `b.toList`), so `b.size`/`b[i]` relate to them (`byteArray_size_eq`, `byteGetAsNat_eq`).
+* Model: `ByteOps` (`Model/Env/Laws.lean`): stored ⇒ the guard's reads stored
+  (`byteOpReads`, also the operation's `pinFootprint`), the pinned type at whatever record
+  holds the name (`byteOpPinnedOk`; a context may hold a statement), and the equations as
+  value equations at `byteVars`.  `byteOpsS_install` (`Model/ByteEqs.lean`) converts the
+  runs through `DefEqClaimV` with the `ByteVal` grading over `ByteSupp`; carried by
+  `ConsTransport.byte_ops`, `EnvLaws.agree`, `OwnedLaws`, `BasisRename`, `CopyStmt`,
+  `StoredRecs`, `BlockPush`, `Modular/Restrict{,Nat}`.  The closed forms
+  (`byteOpS_size`, `byteOpS_get`, induction on the byte list) give the rules tier's
+  `ByteOpRow` (`Capstone.byteOpRowS_of`), consumed by `Red.byteSize_sound`/`byteGet_sound`.
+* Fixtures: `byte_lits.ndjson` re-exported with a 4096-byte literal (size, last byte, out
+  of bounds, disequalities; 2.49 G → 0.45 G instructions with the fast path),
+  `byte_size_nonstandard`/`byte_get_nonstandard` (decline 2), `byte_get_wrong` (reject 1),
+  `byte_get_before_ofnat` (decline 2) — `scripts/mk_byte_op_fixtures.py`.
+* lean4#16917 Init export: accepted (67610 declarations); instructions:u 287.49 G (base
+  3b4917b54) vs 287.69 G (+0.07 %, literals and fast path together).
+* No disagreement found between the PR's kernel rules and the proof: every equation holds
+  by `rfl` in the PR toolchain and is accepted by con-leche's own defeq on the PR's Init.
+
 ## TASK #654 — the `.olean` reader reads format version 4; CI reads every toolchain's `Init` (2026-12-07, branch agent/olean-versions, base master 3b4917b54)
 
 **Format 4** (lean4 #16214, `OLEAN_VERSION = 4`, first in v4.37.0-rc1): the same 88-byte
@@ -128457,7 +128528,6 @@ The olean-matrix pins need no change: rc and nightly are now expected to accept 
 OVERVIEW: the reader paragraph (constants from `constants`, trees not read), the layout rule,
 the `--olean-version` entry, and the §14 departure for the trees.  No departure line for the
 flag layout: official never reads a foreign layout.
-||||||| 955a5bff1
 
 ## TASK #659 — `--olean-version` must name a version of the files' format (2026-12-07, branch agent/olean-version-match, base master 6235a450a)
 
@@ -128579,3 +128649,406 @@ For con-ron / con-agua: the module paths changed (`ConLeche.Json.Parse{,Correct}
 `Verify/Scan/Schema` → `Verify/Scan/Spec/Schema`, new `Verify/Scan/{Main,Spec/Line,
 Proof/Fields,Proof/LineFold}`), `decodeLine` returns `Option`, `Key` lives in the scanner,
 and `readNat` is gone (`readNatDC`).
+
+## TASK #657 — string literals as UTF-8 byte arrays (lean4#16917) (2026-12-08, agent/657-utf8, base bytearraylits 6e73a84e0 + master 5936862c8)
+
+**Rulings** (maintainer, fixed): a string literal means `String.ofByteArray ⟦b"<s.toUTF8>"⟧ pt`
+(`IsModel.strLitVal`); the checker expands exactly as official does,
+`String.ofByteArray b"…" (.proj String 1 s)` then `whnf`, with no special case for the projection
+(#658: a proof major is not head-normalised, so nothing reduces it); `String.ofList`, `Char`,
+`Char.ofNat` stop being literal names and `defeqStuck`'s `String.ofList` arm goes from both cores
+(lean4#16917 drops `try_string_lit_expansion`); the six UTF-8 certificates are checked at
+`String`'s declaration through the pin machinery.
+
+**Checker.**
+* `strLitToConstructor` is official's form; `strLitStored` = the byte array literal's names,
+  `String`, `String.ofByteArray` (the `FEnv.strLit` flag reads them; `strLitNames`, `litName`,
+  `litNeeds`, `readNames`, `constsAll` follow).  Pinned literal names (`litShapeOk`,
+  `litGuardNames`): `String`, `String.ofByteArray` (`ByteArray → IsValidUTF8 b → String`), the
+  `List` trio, the byte array literal's six; `String.ofByteArray` is declined at a definition
+  (`declinedAtDefinition`) like the other constructor-form heads.
+* **The gate** (`checkDecl`, cached twin `checkDeclC`): at a declaration that stores `String`
+  (`declStoresString`: a record named `String`), `strGateBefore` runs `checkStrCertPin` in the
+  environment before it (on `fe` before the push in the cached tier), and `strGateAfter` asks
+  `strGateOk` after it: `String`'s projection table at field 1 names `String.ofByteArray`, level-free,
+  no parameters, two fields (`strTableOk`), and `strLitStored`.  Anything else is a decline.
+* **A literal reads the table**: inference and the two expansion sites ask `strLitStored env &&
+  strTableOk env` (cached `fe.strLit && strTableOkF fe`, one table lookup).  Needed by the model:
+  inside the `String` block's own install, `String` and its constructor are stored before the
+  table is, and the rules at those intermediate environments cannot have the UTF-8 law.
+* **Variant selection stays boolean** (open point of the brief, NOT changed): each variant keeps the
+  `List.utf8Encode` value pin (`NatOpPinSet.stringPin`).  The pin loop's boolean design is task
+  #364's maintainer ruling — `CheckerOps.orElse`, `SimC.orElse` and the state-restoring cached
+  clause were removed there because downstream replicators (con-ron) cannot reasonably mirror a
+  backtrack-on-error, and the type/value pins are its "additional defeqs to check".  Catching a
+  variant's error would re-introduce exactly that (and a `tryCatch` simulation in the cached tier);
+  so the pin stays, and the reason is reported to the maintainer.
+* **Modular**: `pinFootprint String = strFootprint` (the byte array literal's constants,
+  `String.ofByteArray`, `ByteArray.IsValidUTF8`), so `String`'s record reads what the law reads.
+  `justifiable` refuses an axiom named `String` (it would install `String` past the gate).
+
+**Model.**
+* `StrLaw env M` (`Model/Env/Laws.lean`, field `EnvLaws.str_law`): where `strTableOk env`, the
+  literal's constants are stored, `IsValidUTF8` is at its pinned type, and `pt ∈ ⟦IsValidUTF8⟧
+  ⟦b"<s.toUTF8>"⟧` for every Lean string `s`.  Keyed on the table, so it is vacuous inside the
+  `String` block until its tables are pushed; carried by `strLawS_ext` (extensions with
+  agreement) and `strLawS_of_lookups` (copies, renamed pins), `EnvModel.pushTables` takes it as a
+  hypothesis, threaded from the fold through `IndTier.install`/`blockInstall`.
+* `strLawS_step` (`Model/Fold.lean`): at the declaration storing `String`, from `StrCertRun` (the
+  pure gate's run, `DeclRun`'s third component) by `strValidS_of_certs` (`Model/StrCert.lean`:
+  each certificate's runs through the inference/defeq claims, `Utf8Chain.lean`'s meta lemma that
+  every Lean `String`'s bytes chain the six shapes); elsewhere `String`'s table is kept (a
+  declaration's tables are its own formers', fresh).
+* `Infer.strLit_sound` (`InferSoundStr`): `String.ofByteArray`'s pinned type applied to the byte
+  literal and `pt`.  `Red.strLit_sound` (`RedSoundLit`): the expansion's second argument
+  `field 2 ⟦s⟧` is `pt` by `String`'s `TowerEntryLaw` (B) at `[⟦b⟧, pt]`, whether or not (B)'s
+  `≠ pt` premise holds.  Modular: `CtxSrc.str_law` reads the law off `String`'s source.
+
+**Fixtures.** `str_lits.ndjson` (`tests/e2e/src-bytelits/str_lits.lean`, exported by the
+lean4#16917 toolchain): `String.ne_of_toByteArray_size_ne`/`getAsNat!_ne` disequalities,
+`String.toByteArray "aé€😀" = b"…"` and `"" ` by `rfl`; accept (official accepts).
+`str_lit_bad_utf8.ndjson` (that export, the literal `"abc"` patched to `61 62 FF`): reject at
+input (exit 1).
+
+Verdict changes: `str_proj_declined` (a perturbed `Char.ofNat`), `ind_lit_shape_char` and
+`ind_defhead_lit_char` (a `Char` of another shape, at a definition) go 2 → 0, official's verdict:
+no literal reads `Char` or `Char.ofNat` any more (the task #480 refusal is gone with the names).
+
+**Departure** (OVERVIEW §14): `String` must be the `String.ofByteArray` structure, declared after
+the byte array literal's constants, with a matching variant's certificates; else declined.
+
+**Numbers** (instructions:u, one run each, verified mode, no ulimit).  lean4#16917's `Init` export
+(67610 declarations): bytearraylits 6e73a84e0 287.48 G, its merge with master 5d0c702c2 288.84 G,
+this lane 289.06 G (+0.08 % over the merge, +0.55 % over bytearraylits, the master merge being
++0.47 %).  v4.36.0's `Init` export (58547): 263.09 G / 264.42 G / 264.57 G (+0.06 %, +0.56 %).
+All accept.  The certificates (six proofs, ≤ 1.7 k DAG entries each) run once, at `String`.
+
+**Gates.** `lake build`/`lake test` warning-free; plain-reach (the gate's new reaches, all
+fixed-size: the statements, the guards, the table test); shake (three needed imports allowlisted
+with the cold build as arbiter); overview and whitepaper links re-anchored; e2e 710 (two new).
+
+**Landed** on bytearraylits as ed5ea7502 (merge, `--no-ff`) after the full battery
+(`tests/arena.sh` exit 0: e2e 710/710, arena tutorial 90/92 as pinned, every gate).  Not pushed.
+
+## TASK #663 — only a literal's projection reduces (lean4#16917 at db1a6fc048); a `.olean` string that is not UTF-8 is invalid input (2026-12-08, agent/660-proj-lits, base bytearraylits 0e47b9b8a)
+
+**Number.**  Renumbered from #660 when `bytearraylits` landed on master, where #660 is
+`agent/660-olean-version-all`'s record; this lane's commits and its branch name
+(`agent/660-proj-lits`) say #660.
+
+**Upstream.**  db1a6fc048 ("reduce only projections of string and byte array literals"): the
+kernel expands no literal at a recursor or a projection any more.  `reduce_proj_core` reduces
+`proj String 0 (string lit s)` to the byte array literal of `s.toUTF8` and `proj ByteArray 0
+(byte array lit b)` to `Array.mk.{0} UInt8 [UInt8.ofNat b₁, …]` (`byte_array_lit_data`); any
+other index or structure at a literal is stuck, so `proj String 1` of a string literal, a proof,
+does not reduce.  `inductive_reduce_rec` sends a literal major, after its no-op `whnf`, to
+`to_cnstr_when_structure` like any value of an η structure.  Meta's `toCtorIfLit` gives
+`String.ofByteArray s.1 s.2` and `ByteArray.mk b.1`.
+
+**Rulings** (maintainer, fixed): exactly these rules; the meanings in `IsModel` unchanged (a
+byte array literal means its constructor form, a string literal `String.ofByteArray` of its
+bytes and the proof point); projection soundness from the tower entries, recursor soundness from
+the existing η rescue; the `List.utf8Encode` value pin stays in the `String` certificate slot
+(open with the maintainer); the `.olean` reader must check that the strings it reads are UTF-8.
+
+**Checker.**
+* `litProj?` (`Kernel/CoreDefs.lean`; cached `litProjF?`): field 0 of `String` at a string
+  literal under `strLitStored && strTableOk`, field 0 of `ByteArray` at a byte array literal
+  under `byteLitStored && byteTableOk` (`byteTableOk`: `ByteArray`'s table at field 0 names
+  `ByteArray.mk`, no parameters, one field, level-free); `none` everywhere else.
+  `byteLitData` is the field; `byteLitToConstructor` is `ByteArray.mk (byteLitData b)`, still
+  run by the UTF-8 certificates' statements; `strLitToConstructor` is now proof-only (the
+  meaning's form, which `Red.strProj_sound` reads).
+* `reduceProjCore` is a pure `Option` function outside the knot (no `CoreFns`, no depth): the
+  literal projection, else the table-driven rule.  Cached twin `reduceProjCoreF` (plain
+  function before the mutual block, `reduceProjCoreF_eq` its spec).  `@[record_monotone]`'s
+  tactic loop gained `(dsimp only; monotonicity)` for a pure `match` behind a bind's
+  continuation (`whnfCoreBody`'s `.proj` arm).
+* `litMajorToCtor`, `projLitToCtor` (and `I` twins), `Expr.isStrLit` deleted.  `prepareMajor`:
+  the K side is the rescue alone (the old literal conversion of a constructor application was
+  the identity); the non-K side runs the first rescue on every major, a literal included (the
+  old skip "as lean4#15351 leaves it to the literal conversion" is gone: official now sends a
+  literal to `to_cnstr_when_structure`, which con-leche's first attempt is), then `whnf`,
+  `litToCtorIfNat`, rescue.  A string literal at `String.rec` fabricates
+  `String.ofByteArray s.1 s.2` from its type, as official.
+* A byte array literal's inference asks `byteTableOk` too (as a string literal's asks
+  `strTableOk`) and declines otherwise, with the message naming the expected structure.
+
+**Rules and model.**  `Red.strLit`/`Red.byteLit` (the expansions) are replaced by `Red.strProj`
+and `Red.byteProj` (premises: the guards above); `Infer.byteLit` gains `byteTableOk`.
+`Red.strProj_sound` = `projArg` of `Red.strLit_sound` (the literal is its constructor form, kept
+as a lemma) then `Red.proj_sound` at `String`'s field-0 entry (`strTableOk_inv0`), the arity
+from `String.ofByteArray`'s pinned type.  `Red.byteProj_sound` likewise from
+`Red.byteLit_soundU` and `ByteArray`'s entry (`byteTableOk_inv`), the arity from `ByteArray.mk`'s
+pinned type.  No new law, no `IsModel` change.  Recursor soundness: `Red.rescueEta`, unchanged.
+Proof repairs: `reduceProjCore_inv`/`_pres` (literal case via `litProj?_inv`), `prepareMajor_ind`
+(`hlit` is `litToCtorIfNat`), `ReduceOps` (`strCtor`/`byteCtor` → `byteLit`/`byteData`), shift
+(`litProj?_shiftFrom`), extension (`reduceProjCore_ext`, `litProj?_ext`, `byteTable_of_res`,
+`res_byteLitData`), `WhnfNamesFree` (no longer asks `String.ofByteArray` or `ByteArray.mk` to be
+no member: no step builds them), the bridges, the cached walks.
+
+**Pinned names: before = after.**  `litShapeOk`/`litGuardNames` (`Nat`, `Nat.zero`,
+`Nat.succ`, `String`, `String.ofByteArray`, `List`, `List.nil`, `List.cons`, `ByteArray`,
+`ByteArray.mk`, `Array`, `Array.mk`, `UInt8`, `UInt8.ofNat`) and `declinedAtDefinition`
+(`String.ofByteArray`, `List.nil`, `List.cons`, `Bool`, `ByteArray.mk`, `Array.mk`,
+`UInt8.ofNat`) keep every name.  `String.ofByteArray` and `ByteArray.mk` are no longer built by
+any rule, but the unchanged meanings apply them: `Infer.strLit_sound`/`byteLit_sound` need their
+pinned types (a projection table names a constructor and counts, not field types, so the tables
+cannot carry them), and the block-install model (`BlockOff`, `whnfNamesFree_formers`) needs them
+declined at a definition because a literal's value reads them.  The tables are read in addition:
+`strTableOk` (unchanged) and the new `byteTableOk`.  Possible follow-up, not done:
+`String.ofByteArray` could leave `strLitStored` (its storage follows from `strTableOk` by the
+tower entry), saving a lookup.
+
+**`.olean` strings.**  Findings: `Region.strAt` is the reader's only string decoder; string
+literals (`litP` → `strP`), name components (`nameNode` → `strP`) and import names (`importsRaw` →
+`nameP`) all go through it, and it decodes with `String.fromUTF8?`, whose `validateUTF8` is the
+runtime's `validate_utf8` (v4.36.0 `src/runtime/utf8.cpp`): it rejects overlong forms (`r < 0x80`,
+`< 0x800`, `< 0x10000`), surrogates (`0xD800`–`0xDFFF`), code points above `0x10FFFF`, lead bytes
+`0xF8`–`0xFF`, stray continuation bytes and truncated sequences.  What was missing: such a file
+was *malformed* (exit 3).  Now a failed read is read again with `Region.lossy` (a new
+`Region.lossyStrings` flag, off in every real read; `strAt` reads bytes that are not UTF-8 as a
+placeholder naming the object); if that read succeeds the failure was a string, and
+`undecodableAs` reports invalid input (exit 1, "a string in its .olean is not UTF-8"), as an
+export's.  Wired at every failure site (`viewError`, `Reach.withPart`, `readValue`, the index's
+statement read; `importsDiag` reads lossily, so an import name that is not UTF-8 is a disallowed
+component).  `Region.Sub` carries the flag.  Fixture: `tests/olean/src/SlU.lean`
+(`def slAbc : String := "abc"`, compiled into `tests/olean/lib`), three `tests/olean.sh` cases:
+accepted; its literal patched to `61 62 FF` rejected (closure `--constant`, and `--module`).
+
+**Fixtures.**  `proj_lits.ndjson` (`tests/e2e/src-bytelits/proj_lits.lean`, exported by the
+db1a6fc048 toolchain; the meta line names that commit, the build's own reported a stale
+branch): `String.rec`/`ByteArray.rec` on literals (the commit's `issue16898` lines), a `match`
+on a literal's fields and on a literal pattern (`String.decEq`), `proj String 1` stuck with
+proof irrelevance closing `String.ofByteArray b"ab" h = "ab"`; accept (as bytearraylits).
+`byte_table_other.ndjson` (`scripts/mk_byte_op_fixtures.py`): `ByteArray`'s constructor renamed
+`mk2`, `ByteArray.mk` a definition of it: declined (2); bytearraylits rejected it (1, stuck
+projection at `bl_ctor`); official accepts (departure, OVERVIEW §14).  `byte_lits`/`str_lits`
+re-exported with the new toolchain differ only in the meta line: kept.
+
+**Numbers** (instructions:u, one run each, verified mode, no ulimit).  db1a6fc048's `Init`
+export (67610 declarations): bytearraylits 0e47b9b8a 289.01 G, this lane 288.57 G (−0.15 %).
+v4.36.0's `Init` export (58547): 264.51 G / 264.16 G (−0.13 %).  All accept.
+
+**Nothing in the new rules the proof cannot justify**, given the guards: the two projection
+reductions follow from the tower entries at the pinned constructor types; field 1 and other
+structures are stuck (sound); the recursor case is the existing η rescue.  The guards are where
+con-leche is stricter than official, which reduces by name: `String` and `ByteArray` must be the
+expected structures (declined otherwise).
+
+**Landed** on bytearraylits as 307861e8c (merge, `--no-ff`) after the full battery
+(`tests/arena.sh` exit 0: e2e 712/712, arena tutorial 90/92 as pinned, olean gate 690/690, every
+gate).  Not pushed.
+
+## TASK #664 — each byte operation certified over its own dependencies: `UInt8.ofNat` at its install, `getAsNat!`'s head byte through `x.toBitVec.toFin.val` (2026-12-08, agent/661-uint8-certs, base bytearraylits 5d394806d)
+
+**Number.**  Renumbered from #661 when `bytearraylits` landed on master, where #661 is
+`agent/661-json-sync`'s record; this lane's commits and its branch name
+(`agent/661-uint8-certs`) say #661.
+
+**Problem.**  `ByteArray.getAsNat!`'s install checked 256 head-byte equations
+`getAsNat! ⟨⟨UInt8.ofNat k :: l⟩⟩ 0 ≡ k`, which name `UInt8.ofNat`, no dependency of
+`getAsNat!`.  A cone export of a theorem about `getAsNat!` without a byte literal has no
+`UInt8.ofNat` and was declined; so was a stream storing `UInt8.ofNat` after `getAsNat!`
+(fixture `byte_get_before_ofnat`, OVERVIEW §14).
+
+**Plan (maintainer-approved) and the one deviation.**  Certify each function at its own install.
+* `UInt8.ofNat` joins `byteOpNames` (so it is reserved to definitions, as the `Nat` operations
+  are: any other kind at the name is invalid, exit 1) with the equation
+  `byteNat (UInt8.ofNat i) ≡ Nat.mod i 256`, `byteNat x := .proj Fin 0 (.proj BitVec 0
+  (.proj UInt8 0 x))` (`x.toBitVec.toFin.val`), `i` the frame's `Nat` variable (`fvar 2`).
+  Pinned type `Nat → UInt8` (`byteOpTy`).  Guard: the `Nat` literal's support, `UInt8 : Type`,
+  `BitVec`, `Fin` and `Nat.mod` stored (no `List`, no `ByteArray`: not in its cone).
+* **Deviation**: `getAsNat!`'s head equation is `getAsNat! ⟨⟨x :: l⟩⟩ 0 ≡ byteNat x` with the
+  frame's `x : UInt8`, not the planned constructor form `⟨⟨UInt8.ofBitVec (BitVec.ofFin ⟨x, h⟩)
+  :: l⟩⟩` with a dependent `h`.  Both hold by `rfl` in the db1a6fc048 toolchain.  The projection
+  form keeps the three-variable frame (no dependent fourth variable), needs no structure η in the
+  model, and pins no constructor type: the model only needs that a `UInt8` value's three
+  projections are graded, which the tower entries' typing law (A) gives.  So the new pins are
+  the projection tables, not the types of `UInt8.ofBitVec`, `BitVec.ofFin`, `Fin.mk`.
+* `byteTowerOk` (read in the PRE-insertion environment, by `getAsNat!` and `UInt8.ofNat`,
+  `byteOpTowerOk`): field 0 of `UInt8` (level-free, 0 parameters) has a type `BitVec _`, field 0
+  of `BitVec` (1 parameter) a type `Fin _`, field 0 of `Fin` (1 parameter) the type `Nat`; each
+  of the three stored as an inductive whose result sort is not always zero (`structTypeValued`,
+  the first disjunct of `TowerGuardAt`).  Read before the push, so the cached twin
+  (`byteOpTowerOkF fe`) needs only the `Twin` table congruence in `ViewCongr`.
+* `Expr.substConst0` recurses through `.proj` (the `UInt8.ofNat` self-reference sits under three
+  projections); `byteFragOk` admits projections of stored structures and checks the frame
+  variables' annotations resolve (so `UInt8.ofNat`'s equation needs no `List`).
+* `ByteOps` (`Model/Env/Laws.lean`): the byte-list hypothesis is `c ≠ UInt8.ofNat → l ∈ List
+  UInt8` (`ByteListHyp`), since `UInt8.ofNat`'s reads hold no `List` and the transports move the
+  hypothesis along stored names only.
+
+**Model.**  `byteNat_chain` (`Model/ByteEqs.lean`): from `TowerOk` and `byteTowerOk`, a member
+of `⟦UInt8⟧` has `FieldOk` at the three steps and `field 1 (field 1 (field 1 u)) ∈ ⟦Nat⟧`
+(`byteField_step` per entry, the parameters' `SpineOk` and non-point from the previous body's
+`WellDenotedTy`).  `byteOpsS_install` takes `m.laws.tower_ok`, `natModHeadS` (the `Nat.mod`
+value in `Nat → Nat → Nat` by its pin) and the run's `byteOpTowerOk` (a fourth component of the
+`DeclDefnRun` byte clause, from `byteOpRun_of`); the `UInt8.ofNat` arm grades both sides directly
+at the valuation (its leaves are only `fvar 2`).  The closed form: `byteNatS_ofNat` (the
+certificate at `i := b`, then `natOpS_mod`) gives `byteNat ⟦UInt8.ofNat b⟧ = b % 256`, and
+`byteOpS_get`'s head case is `byteNat ⟦UInt8.ofNat b⟧` by `getAsNat!`'s equation, so `b` for a
+byte.  `IsModel` unchanged.  The 256-equation code, `val_byte`, `byteGuardNames` and the
+two-case pinned-type inversions are gone (`byteOpStoredOk_inv`/`byteOpPinnedOk_inv` state
+`type = byteOpTy c`).
+
+**Pinned names.**  Before: `getAsNat!`'s guard read the byte array literal's support including
+`UInt8.ofNat` (`Nat` trio, `ByteArray`, `ByteArray.mk`, `Array`, `Array.mk`, `UInt8`,
+`UInt8.ofNat`, `List` trio).  After: `ByteArray.size` and `ByteArray.getAsNat!` read the support
+without `UInt8.ofNat`, `getAsNat!` also `BitVec`, `Fin` (stored) and `byteTowerOk`'s three
+table entries; `UInt8.ofNat` reads the `Nat` trio, `UInt8`, `BitVec`, `Fin`, `Nat.mod` and the
+tables.  `byteOpNames` gains `UInt8.ofNat`.  `litGuardNames`, `litShapeOk` and
+`declinedAtDefinition` unchanged.  v4.36.0's `Prelude` has the same `Fin`, `BitVec`, `UInt8`,
+`BitVec.ofNat`, `Fin.Internal.ofNat` and `UInt8.ofNat` (text compared), and its `Init` is
+accepted with the `UInt8.ofNat` certificate checked.
+
+**Fixtures.**  `get_cone.ndjson` (`tests/e2e/src-bytelits/get_cone.lean`, exported by the
+db1a6fc048 toolchain, meta line naming that commit): the cone of two `getAsNat!` theorems, no
+`UInt8.ofNat`, no `Nat.mod`; bytearraylits declined (2), now accepted (0).
+`uint8_ofnat_nonstandard.ndjson` (`scripts/mk_byte_op_fixtures.py`): `UInt8.ofNat`'s argument
+replaced by `Nat.zero` in its value; declined at its own install (2; bytearraylits declined at
+`getAsNat!`).  `byte_get_before_ofnat` flipped 2 → 0 (official's verdict); its OVERVIEW §14 line
+replaced by one saying the certified names must be definitions.
+
+**Numbers** (instructions:u, one run each, verified mode, no ulimit; exports made for this lane
+with each toolchain's `leanexport Init`).  db1a6fc048's `Init` (67610 declarations):
+bytearraylits 288.67 G, lane 288.54 G (−0.04 %).  v4.36.0's `Init` (58547): 264.17 G /
+264.19 G (+0.01 %).  All accept.
+
+**No disagreement with the PR's kernel**: both equations hold by `rfl` there and in con-leche's
+own defeq on both `Init`s.
+
+**Gates.**  `lake build`/`lake test` warning-free; full battery `tests/arena.sh` exit 0 (e2e
+714/714, arena tutorial 90/92 as pinned, olean gate 690/690, trusted and `--jobs` sweeps, every
+gate); plain-reach allowlists the tower guard's reaches (fixed-size); overview and whitepaper
+links re-anchored.  **Landed** on bytearraylits (merge, `--no-ff`).  Not pushed.
+
+## TASK #662 — the old string-literal rule as a bolt-on: `String.ofList` against a literal, `String.ofList` and `Char.ofNat` certified at their installs (2026-12-08, agent/662-oflist, base bytearraylits 65393dbb5)
+
+**Why.**  On v4.36 exports the disequality proofs old Lean produces for string literals
+(`mt String.ofList_injective …`, via `simp`'s `reduceNe`, `match` equation lemmas) became
+quadratic on bytearraylits: `"…" =?= String.ofList [chars]` unfolds `String.ofList`, and
+`List.utf8Encode` builds the bytes through `List.toByteArray`'s push loop.  Ruling: bring the old
+rule back as a bolt-on that adds to lean4#16917's rules and replaces none.
+
+**Finding: official's position is dead for these proofs** (disagreement with official, reported).
+v4.36's `try_string_lit_expansion` runs after lazy delta, and lazy delta has unfolded
+`String.ofList x` (a definition since the `String.mk` rename) against the literal first; master
+was linear for another reason (a literal's projection expanded to `String.ofList [chars]`).  So
+the expansion sits INSIDE `lazyDeltaStep`, both tiers: in the one-side-unfoldable arms, before
+`tryUnfoldProjApp`, a string literal against `.app (.const String.ofList []) _` becomes
+`strLitOfList s` = `String.ofList [Char.ofNat c₁, …]` (`strOfListExpand`), and the next step's
+same-head shortcut compares the two lists.  `Red.strOfList` (premise `ofListOn`).  OVERVIEW §3
+and §14.
+
+**Certification (maintainer ruling after the first design: per name, over its own cone, the #664
+pattern).**  The first design certified the pair jointly at whichever came later (a cone export
+stores `String.ofList` first, `Init` `Char.ofNat` first); modular checking reads a law off ONE
+source through its `pinFootprint`, so a joint law cannot be read (and two modules could supply
+the two records).  Final design:
+* `String.ofList` and `Char.ofNat` are reserved to definitions (`ofListGateNames` in `natOpName`,
+  `reservedRecName`): another kind is invalid (exit 1); a definition runs its gate
+  (`checkOfListGate`, plain/F/C) in the environment before it, the name replaced by its value;
+  failing is a decline (exit 2).
+* `String.ofList`: six telescope certificates over a general `c : Char`, its code point
+  `charCode c` = `c.val.toBitVec.toFin.val` (`charTowerOk`: `Char → UInt32 → BitVec → Fin → Nat`):
+  `String.ofList [] = String.ofByteArray ⟨⟨[]⟩⟩ h`, and per UTF-8 range `String.ofList l =
+  String.ofByteArray ⟨⟨t⟩⟩ h' → bounds on charCode c → String.ofList (c :: l) =
+  String.ofByteArray ⟨⟨bytes ++ t⟩⟩ h`.  First `(v l).toByteArray ≡ List.utf8Encode l` at an open
+  `l` (`ofListBytesEq`): the proofs use that equation, so a nonstandard value declines instead of
+  rejecting on an ill-typed proof.  Variant chosen by `List.utf8Encode`'s value, as `String`'s.
+* `Char.ofNat`: `charCode (Char.ofNat n) = n` on `n ≤ 55295` and on `57344 ≤ n ≤ 1114111`; the
+  proofs are written over the `dite` of its value (`charOfNatCode`), never naming `Char.ofNat`.
+* No value pins.  `ofListOn env` = `strTableOk` ∧ both names level-free definitions at their
+  types (`List.{0} Char → String`, `Nat → Char`) ∧ `Char : Type`.
+* Pins: dump entries `String.ofList` (proofs, type pin `Decidable.casesOn`, pin slot =
+  `List.utf8Encode`'s value) and `Char.ofNat` (proofs, type pin, no pin slot: `pinlessOps`); all
+  four dumps regenerated, earlier entries byte-identical.
+* `pinFootprint` = `ofListFootprint`: both names the tower, `Nat` support, `Nat.ble`, `Eq`,
+  `Bool`; `String.ofList` also `String`'s footprint, `Nat.add/div/mod`, `List.utf8Encode`.
+* `EnvExt` gained `defs` (an extension adds no definition): `ofListOn` reads definitions no
+  term in hand mentions (`Verify/EnvExt/Reads.lean`).
+
+**Model.**  One law per name in `EnvLaws`, keyed on the name stored at its type, reading the model
+only at its footprint and itself: `StrOfListLaw` (on character values whose code points are a
+Lean string's, `String.ofList` is graded and means the literal; by induction from the
+certificates, validity from `StrLaw`, the byte formulas from `Utf8Chain`) and `CharOfNatLaw` (at
+a valid code point `n`, `Char.ofNat n` is a graded member of `Char` of code point `n`);
+`ofListLaw_of` (`Model/Env/OfListLaws.lean`) assembles what `Red.strOfList_soundU` needs.
+Established at each name's definition step (`Model/OfListCert.lean`), carried by the fresh-cons
+transports, read off each name's own source in modular checking (`Model/Modular/RestrictNat.lean`).
+`IsModel` unchanged; capstone axioms unchanged.
+
+**Pinned names added**: `String.ofList`, `Char.ofNat` (reserved to definitions, certified, typed),
+`Char : Type`, `List.{0} Char` through those types; the tower tables of `Char`, `UInt32`,
+`BitVec`, `Fin`.
+
+**Verdict changes** (departures, OVERVIEW §14): a nonstandard definition at either name declines
+(fixtures `oflist_nonstandard`, `charofnat_nonstandard`, from `scripts/mk_oflist_fixtures.py`);
+`str_proj_declined` (a `Char.ofNat` with an unused level parameter) goes 0 → 2 again, target 0.
+New fixture `oflist_lits.ndjson` (`tests/e2e/src-oflist/`, v4.36.0): accept.
+
+**Numbers** (instructions:u, one run, verified, no ulimit; base bytearraylits 65393dbb5, lane the
+final tree; v4.36.0 exports, closure of each file's theorems, generated from `_tmp/strne/gen`):
+
+| input | base | lane |
+|---|---|---|
+| ASCII 250 / 500 / 1000 / 2000 / 4000 | 22.3 / 34.0 / 80.0 / 262.7 / 991.2 G | 18.34 / 18.43 / 18.62 / 18.99 / 19.74 G |
+| 3-byte 250 / 500 / 1000 | 52.2 / 153.8 / 561.2 G | 18.34 / 18.44 / 18.62 G |
+| 3-byte 2000 / 4000 | killed after 1439 G / not run | 19.00 / 19.75 G |
+| Ne200simp | 164.9 G | 23.06 G |
+| Match40 | 22.28 G | 19.26 G |
+| v4.36.0 Init (58547) | 264.20 G | 264.41 G (+0.08 %) |
+| lean4#16917 Init (67610) | 288.65 G | 288.75 G (+0.04 %) |
+
+All accept.  Master-like linear cost on the old-style proofs; the PR toolchain's byte-based
+proofs unaffected (the certificates run once per name).
+
+**Gates.**  `lake build`, `lake test` warning-free; full battery `tests/arena.sh` exit 0 (e2e
+717/717, every gate); overview, README and whitepaper links re-anchored.  Built with helpers (pins,
+rules/core proofs, gate tiers, model; then per-name rework K and M).  **Landed** on bytearraylits
+(merge, `--no-ff`).  Not pushed.
+
+## Merge of master into bytearraylits, and its landing (2026-12-10; base bytearraylits 81b3fd016, master a13d99379)
+
+**Numbers.**  master already had #660 (`--olean-version` checked at every read) and #661 (the
+line scanner synced back from Lean core), so this branch's #660 (only literal projections
+reduce) is now #663, and its #661 (`UInt8.ofNat`/`getAsNat!` certificates) is #664: the record
+headings, the cross-references in DESIGN, and the comments in `scripts/mk_byte_op_fixtures.py`,
+`tests/e2e-expected.txt`, `tests/olean.sh` and the two fixture sources.  Commits and branch
+names keep #660/#661.  OVERVIEW and the whitepaper cited neither.
+
+**DESIGN itself.**  master carried a stray `||||||| 955a5bff1` line from an earlier merge;
+bytearraylits had dropped it together with the whole #659 record.  Both fixed: the line is gone,
+#659 is back in place.
+
+**The scanner.**  #661 reshaped the format's specification (`Verify/Scan/Spec/Schema.lean`, which
+states its own value decoders: `Spec.decimalValue?` and so on) and moved `Key`/`keyTable` from
+`Records.lean` to `Scanner.lean`.  #656's `byteArrayVal` is ported to that shape:
+* `Key.kByteArrayVal` and its `keyTable` entry in the scanner;
+* in the spec, `Spec.hexDigit?`, `Spec.hexBytes?` (a list recursion over pairs) and
+  `Spec.hexValue?` (over the string's UTF-8 bytes), `Json.byteArrayVal?`, and an
+  `exprLine "byteArrayVal"` alternative in `exprLines`; the scanner's `hexValue?` (lean4#16917's,
+  an index loop with an accumulator) is no longer read by the spec;
+* `hexValue_spec` (`Proof/Scalars.lean`, by `hexPairs_spec`, functional induction) shows that
+  they agree; `scanQuotedHex_agrees` goes through it;
+* `memberRead`/`lineKeys` (`Proof/LineFold.lean`), `lineFields` and `scanLineLoop_agrees`'s four
+  new cases (`Proof/LineLoop.lean`, the later cases renumbered by four);
+* `ScanTests`: `byteArrayVal` accepted (any key order, empty), malformed on an odd count, an
+  uppercase digit and a non-digit.
+
+**`.olean`.**  The header and version handling (#654, #655, #659, #660) and this branch's
+non-UTF-8 string reject (#663) and `Literal` constructor 2 merged without conflict.  The
+`Region.strAt` link in OVERVIEW moved by two lines.
+
+**Numbers** (`instructions:u`, one run each, verified mode, default jobs, no ulimit; master
+a13d99379 → merged tree):
+* lean4#16917 `Init` export at 6d4687c127 (`_tmp/bal/exp3`, 68591 declarations): 308.81 G →
+  308.95 G (+0.05 %);
+* v4.36.0 `Init`, exported for this landing with v4.36.0's `leanexport Init` (58547): 264.55 G →
+  264.57 G (+0.01 %).
+All four accept.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0 (e2e 717/717 as
+pinned, arena tutorial 90/92 as pinned, olean gate 698/698, self-check, trusted and `--jobs`
+sweeps, every gate).  Landed on master with `--no-ff`.

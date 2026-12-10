@@ -25,8 +25,10 @@ as the kind's initial state has it.
 
 **Values.**  A field that holds an index is a JSON number that is a
 natural number (`-0` is the number `0`, so it is one); a `natVal`
-literal is a string of decimal digits; booleans, strings, lists of
-indices and lists of objects are what they say.  `binderInfo` is one
+literal is a string of decimal digits; a `byteArrayVal` literal is a
+string whose UTF-8 bytes are pairs of lowercase hexadecimal digits, one
+pair per byte; booleans, strings, lists of indices and lists of objects
+are what they say.  `binderInfo` is one
 of four spellings and `hints` is `"abbrev"`, `"opaque"` or
 `{"regular": n}`.
 
@@ -53,6 +55,28 @@ def Spec.decimalValue? (s : String) : Option Nat :=
   if s.toList ≠ [] ∧ ∀ c ∈ s.toList, c.isDigit then
     some (s.toList.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0)
   else none
+
+/-- The value of a lowercase hexadecimal digit, as an ASCII byte. -/
+def Spec.hexDigit? (c : UInt8) : Option Nat :=
+  if 48 ≤ c.toNat ∧ c.toNat ≤ 57 then some (c.toNat - 48)         -- '0' … '9'
+  else if 97 ≤ c.toNat ∧ c.toNat ≤ 102 then some (c.toNat - 87)  -- 'a' … 'f'
+  else none
+
+/-- The bytes that a list of pairs of lowercase hexadecimal digits
+denotes, the high digit first; `none` on any other list. -/
+def Spec.hexBytes? : List UInt8 → Option (List UInt8)
+  | [] => some []
+  | [_] => none
+  | hi :: lo :: cs => do
+    let h ← hexDigit? hi
+    let l ← hexDigit? lo
+    let bs ← hexBytes? cs
+    return UInt8.ofNat (16 * h + l) :: bs
+
+/-- The bytes a `byteArrayVal` string denotes: its UTF-8 bytes are
+pairs of lowercase hexadecimal digits, one pair per byte. -/
+def Spec.hexValue? (s : String) : Option ByteArray :=
+  (hexBytes? s.toUTF8.data.toList).map fun bs => ⟨bs.toArray⟩
 
 /-- The binder info a `binderInfo` spelling names. -/
 def Spec.binderInfoOfString? : String → Option BinderInfoRec
@@ -95,6 +119,12 @@ def _root_.ConLeche.Json.natPair? (j : Json) : Option (Nat × Nat) :=
 /-- A `natVal` literal: a string of decimal digits. -/
 def _root_.ConLeche.Json.natVal? : Json → Option Nat
   | .str s => Spec.decimalValue? s
+  | _ => none
+
+/-- A `byteArrayVal` literal: a string of pairs of lowercase hexadecimal
+digits, one pair per byte. -/
+def _root_.ConLeche.Json.byteArrayVal? : Json → Option ByteArray
+  | .str s => Spec.hexValue? s
   | _ => none
 
 def _root_.ConLeche.Json.binderInfo? : Json → Option BinderInfoRec
@@ -425,7 +455,8 @@ def exprLines (v : Json) : Option LineRec :=
   exprLine "letE" decodeLet v <|>
   exprLine "proj" decodeProj v <|>
   exprLine "natVal" (·.natVal?.map .natVal) v <|>
-  exprLine "strVal" (·.str?.map .strVal) v
+  exprLine "strVal" (·.str?.map .strVal) v <|>
+  exprLine "byteArrayVal" (·.byteArrayVal?.map .byteArrayVal) v
 
 /-- The declaration lines. -/
 def declLines (v : Json) : Option LineRec :=

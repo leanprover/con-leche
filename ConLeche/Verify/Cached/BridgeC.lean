@@ -138,17 +138,31 @@ theorem checkDivModPinC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInf
       = checkDivModPin (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
   rw [checkDivModPinC_eq, checkDivModPinF_overlay]
 
+/-- The old string-literal rule's gate through the index, at the arm's overlay (task #662). -/
+theorem checkOfListGateF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : ConstantInfo)
+    (c : Name) :
+    checkOfListGateF ops pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkOfListGate ops pins env ⟨ci :: env.consts, env.tables⟩ c := by
+  rw [checkOfListGateF_congr2 _ _ _ (find?_overlay_push (fe := mkFEnv env) rfl ci), push_mkFEnv,
+    checkOfListGateF_eq]
+
+/-- The cached gate of the old string-literal rule at the arm's overlay. -/
+theorem checkOfListGateC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo) (c : Name) :
+    checkOfListGateC mode pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkOfListGate (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
+  rw [checkOfListGateC_eq, checkOfListGateF_overlay]
+
 /-- The structural-`Nat` recurrences at a closed stored value (at the
 cached arm's `(mkFEnv env).env`). -/
 theorem certifyNatOpEqsS_spec (henv : EnvWF env) {c : Name}
     {v : Expr} (hc : natOpNames.contains c = true) (hvf : v.hasFvar = false)
     (hs : CSOK .verified false env s₀) :
-    ⦃fun s => s = s₀⦄ certifyNatEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq (mkFEnv env).env)
+    ⦃fun s => s = s₀⦄ certifyEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq (mkFEnv env).env) 2
       ((natOpEquations 0 c).map fun eq => (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))
-    ⦃fun r s' => CSOK .verified false env s' ∧ (certifyNatEqs ((pureOps .verified).isDefEq env)
+    ⦃fun r s' => CSOK .verified false env s' ∧ (certifyEqs ((pureOps .verified).isDefEq env) 2
       ((natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))) = .ok r; ⊤⦄ := by
-  refine certifyNatEqsS_spec henv (fun eq heq => ?_) hs
+  refine certifyEqsS_spec henv (fun eq heq => ?_) hs
   obtain ⟨eq₀, heq₀, rfl⟩ := List.mem_map.mp heq
   obtain ⟨hs1, hs2⟩ := natOpEquations_wscopedB (by simpa using hc) eq₀ heq₀
   exact ⟨wscopedB_substConst0 hvf _ hs1, wscopedB_substConst0 hvf _ hs2⟩
@@ -166,6 +180,50 @@ theorem checkDivModPinConsS_spec (henv : EnvWF env)
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
   refine checkDivModPinS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
+  have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
+      = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
+  rw [hself] at hf
+  cases hf
+  exact hvf
+
+/-- The old string-literal rule's gate at the consed environment, whose head stores the closed
+value. -/
+theorem checkOfListGateConsS_spec (henv : EnvWF env)
+    {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {ci : ConstantInfo}
+    (hci : ci = .defnInfo cv value hint) (hvf : value.hasFvar = false)
+    (hs : CSOK .verified false env s₀) :
+    ⦃fun s => s = s₀⦄ checkOfListGate (sharedOpsC .verified (mkFEnv env)) pins env
+      ⟨ci :: env.consts, env.tables⟩ cv.name
+    ⦃fun r s' => CSOK .verified false env s' ∧ (checkOfListGate (pureOps .verified) pins env
+      ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
+  subst hci
+  refine checkOfListGateS_spec henv (fun cv' v' h' hf => ?_) hs
+  have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
+      = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
+  rw [hself] at hf
+  cases hf
+  exact hvf
+
+/-- The byte array operations' check through the index, at the arm's overlay. -/
+theorem checkByteOpF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : ConstantInfo) (c : Name) :
+    checkByteOpF ops (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkByteOp ops env ⟨ci :: env.consts, env.tables⟩ c := by
+  rw [checkByteOpF_congr2 _ _ (find?_overlay_push (fe := mkFEnv env) rfl ci), push_mkFEnv,
+    checkByteOpF_eq]
+
+/-- The byte array operation's check at the consed environment, whose head stores the closed
+value. -/
+theorem checkByteOpConsS_spec (henv : EnvWF env)
+    {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {ci : ConstantInfo}
+    (hci : ci = .defnInfo cv value hint)
+    (hc : byteOpNames.contains cv.name = true) (hvf : value.hasFvar = false)
+    (hs : CSOK .verified false env s₀) :
+    ⦃fun s => s = s₀⦄ checkByteOp (sharedOpsC .verified (mkFEnv env)) env
+      ⟨ci :: env.consts, env.tables⟩ cv.name
+    ⦃fun r s' => CSOK .verified false env s' ∧ (checkByteOp (pureOps .verified) env
+      ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
+  subst hci
+  refine checkByteOpS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -282,8 +340,14 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
         natOpStoredOkF_overlay, find?_overlay_mkFEnv, Env.find?_cons, ConstantInfo.name,
         ConstantInfo.toConstantVal] =>
       vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkDefnValCI_spec henv,
-        checkDivModPinC_overlay, certifyNatOpEqsS_spec henv,
-        checkDivModPinConsS_spec henv (cv := cv) (value := value) (hint := hint)] <;> finish
+        checkDivModPinC_overlay, certifyNatOpEqsS_spec henv, checkByteOpF_overlay,
+        checkByteOpConsS_spec henv (cv := cv) (value := value) (hint := hint),
+        checkDivModPinConsS_spec henv (cv := cv) (value := value) (hint := hint),
+        checkOfListGateC_overlay,
+        checkOfListGateConsS_spec henv (cv := cv) (value := value) (hint := hint)] <;>
+        -- `gen := 9` (the default 8 fails since the `String.ofList` gate, task #662): the pure
+        -- side is a chain of six binds, each one E-matching generation deeper than the last
+        finish (gen := 9)
 
 /-- One step of the converted-declaration fold: a successful run from a
 residue state is reproduced by the pure checker on the same
@@ -300,9 +364,40 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
   rw [flushC_run] at hflush
   injection hflush with hflush
   obtain rfl : s₀.flushed = s₁ := congrArg Prod.snd hflush
-  have hcsok : CSOK .verified false env s₀.flushed := flushC_csok hres
+  have hcsok₀ : CSOK .verified false env s₀.flushed := flushC_csok hres
   unfold checkDeclC at h
+  -- the UTF-8 certificates, at the declaration storing `String` (task #657)
+  obtain ⟨ug, sg, hg, h⟩ := bindC_ok h
+  have hgate : CSOK .verified false env sg ∧ (declStoresString pd = true →
+      checkStrCertPin (m := CheckM) (pureOps .verified) pins env = .ok ()) := by
+    unfold strGateBeforeC at hg
+    by_cases hd : declStoresString pd = true
+    · rw [ite_eq_left hd, checkStrCertPinC_eq, checkStrCertPinF_eq] at hg
+      obtain ⟨hs', hpure⟩ := triple_iff_run.mp (checkStrCertPinS_spec henv hcsok₀) ug sg hg
+      exact ⟨hs', fun _ => hpure⟩
+    · rw [ite_eq_right hd] at hg
+      obtain ⟨-, rfl⟩ := pureC_ok hg
+      exact ⟨hcsok₀, fun h => absurd h hd⟩
+  have hcsok : CSOK .verified false env sg := hgate.1
+  have hresg : CSOKF sg := hcsok.residue
   obtain ⟨fe₂, s₂, hk, h⟩ := bindC_ok h
+  -- the structure's table, at the declaration storing `String`
+  obtain ⟨ua, sa, ha, h⟩ := bindC_ok h
+  have htab : declStoresString pd = true → strGateOkF fe₂ = true := by
+    intro hd
+    unfold strGateAfterF at ha
+    cases ht : strGateOkF fe₂ with
+    | true => rfl
+    | false =>
+      simp [hd, ht, throw, throwThe, MonadExceptOf.throw, StateT.lift] at ha
+      exact nomatch ha
+  have hsa : sa = s₂ := by
+    unfold strGateAfterF at ha
+    split at ha
+    · simp [throw, throwThe, MonadExceptOf.throw, StateT.lift] at ha
+      exact nomatch ha
+    · exact (pureC_ok ha).2.symm
+  rw [hsa] at h
   have hb : basisNamesOk pd = true := by
     by_cases hb : basisNamesOk pd = true
     · exact hb
@@ -314,7 +409,9 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
   suffices hkind : CSOKF s₂ ∧ fe₂ = mkFEnv fe₂.env ∧
       checkDeclKind (pureOps .verified) pins env pd = .ok fe₂.env by
     obtain ⟨h1, h2, hF⟩ := hkind
-    exact ⟨h1, h2, checkDecl_of_kind hF hb⟩
+    refine ⟨h1, h2, checkDecl_of_kind hF hb fun hd => ⟨hgate.2 hd, ?_⟩⟩
+    rw [← strGateOkF_eq, ← h2]
+    exact htab hd
   cases pd with
   | indDecl block nP =>
     -- the declared parameter count (task #228) is a guard whose `false`
@@ -328,10 +425,10 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
               | .error e => throw e
             | .error e => throw e)
         else throw (CheckError.invalid "number of parameters mismatch"))
-        s₀.flushed = .ok (fe₂, s₂) := hk
+        sg = .ok (fe₂, s₂) := hk
     by_cases hok : indParamsOk nP block = true
     · rw [ite_eq_left hok] at hd
-      exact checkModeledOrNativeSF_run henv hok hres.flushed hd
+      exact checkModeledOrNativeSF_run henv hok hresg hd
     · rw [ite_eq_right hok] at hd
       exact nomatch hd
   | _ =>

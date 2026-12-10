@@ -126,13 +126,16 @@ def checkBlockTail (ops : CheckerOps m) (block : List ConstantInfo) (q : BlockPa
 
 /-! ## The block's check -/
 
-/-- **The families declined at a definition.**  The names a literal's constructor form applies: a
+/-- **The families declined at a definition.**  The names a literal's meaning applies: a
 former declared at one of them at a type that is not a telescope could pass `litShapeOk`
-(`String.ofList : List Char → String`, `String` a definition reducing to a sort), and a literal's
-constructor form would then apply a family.  And `Bool`: the frontend puts a stream's `Bool` at the
-front of the fold, ahead of the definition it would be declared at. -/
+(`ByteArray.mk : Array UInt8 → ByteArray`, `ByteArray` a definition reducing to a sort), and a
+literal would then mean an application of a family (`String.ofByteArray`, `ByteArray.mk`,
+`Array.mk`, `UInt8.ofNat`, `List.nil`, `List.cons`; the last four are also a byte array
+literal's projection's reduct, `byteLitData`).  And `Bool`: the frontend puts a stream's
+`Bool` at the front of the fold, ahead of the definition it would be declared at. -/
 def declinedAtDefinition : List Name :=
-  [stringOfListName, listNilName, listConsName, charOfNatName, boolName]
+  [stringOfByteArrayName, listNilName, listConsName, boolName, byteArrayMkName, arrayMkName,
+    uint8OfNatName]
 
 /-- **A member's former at its telescope**, official's `whnf` loop where the declared type does
 not show it: the declared type checked, reduced, and the two compared. -/

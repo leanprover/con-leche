@@ -54,10 +54,11 @@ def FBase.findTable? (b : @& FBase) (T : Name) : Option ProjTable :=
 /-- The names a `Nat` literal's expansion needs. -/
 def natLitNames : List Name := [natName, natZeroName, natSuccName]
 
-/-- The names a string literal's expansion needs: the `Nat` ones and the string-support ones. -/
+/-- The names a string literal's meaning reads: the `Nat` ones, the byte array literal's and
+`String`, `String.ofByteArray` (in `strLitStoredBy`'s order). -/
 def strLitNames : List Name :=
-  natLitNames ++ [stringName, stringOfListName, listName, listNilName, listConsName, charName,
-    charOfNatName]
+  natLitNames ++ [byteArrayName, byteArrayMkName, arrayName, arrayMkName, uint8Name,
+    uint8OfNatName, listName, listNilName, listConsName, stringName, stringOfByteArrayName]
 
 /-- **From which counter a view of a frozen layer holds all of `ns`**: one past the largest counter
 of their entries, `none` if one has no entry (`FBase.fromLe_litFrom`).  A stream's index computes it
@@ -125,13 +126,18 @@ Inlined into `FEnv.find?`, which is the compiled lookup. -/
 @[inline] def natLitStoredBy (find : Name → Option ConstantInfo) : Bool :=
   (find natName).isSome && (find natZeroName).isSome && (find natSuccName).isSome
 
-/-- **Are string literals expandable**, by a lookup: the `Nat` constants and the string-support
-constants are stored (`strLitStored`, read through `find`). -/
+/-- **Are byte array literals readable**, by a lookup (`byteLitStored`, read through `find`).
+Not a flag of `FEnv`: a byte array literal is rare, so its sites look the names up. -/
+def byteLitStoredBy (find : Name → Option ConstantInfo) : Bool :=
+  natLitStoredBy find && (find byteArrayName).isSome && (find byteArrayMkName).isSome &&
+    (find arrayName).isSome && (find arrayMkName).isSome && (find uint8Name).isSome &&
+    (find uint8OfNatName).isSome && (find listName).isSome && (find listNilName).isSome &&
+    (find listConsName).isSome
+
+/-- **Are string literals readable**, by a lookup: the byte array literal's constants,
+`String` and `String.ofByteArray` are stored (`strLitStored`, read through `find`). -/
 @[inline] def strLitStoredBy (find : Name → Option ConstantInfo) : Bool :=
-  natLitStoredBy find && (find stringName).isSome && (find stringOfListName).isSome &&
-    (find listName).isSome && (find listNilName).isSome &&
-    (find listConsName).isSome && (find charName).isSome &&
-    (find charOfNatName).isSome
+  byteLitStoredBy find && (find stringName).isSome && (find stringOfByteArrayName).isSome
 
 theorem natLitStoredBy_all (f : Name → Option ConstantInfo) :
     natLitStoredBy f = natLitNames.all (fun n => (f n).isSome) := by
@@ -139,15 +145,17 @@ theorem natLitStoredBy_all (f : Name → Option ConstantInfo) :
 
 theorem strLitStoredBy_all (f : Name → Option ConstantInfo) :
     strLitStoredBy f = strLitNames.all (fun n => (f n).isSome) := by
-  simp [strLitStoredBy, natLitStoredBy, strLitNames, natLitNames, Bool.and_assoc]
+  simp [strLitStoredBy, byteLitStoredBy, natLitStoredBy, strLitNames, natLitNames,
+    Bool.and_assoc]
 
-/-- The ten names the two literal flags read: a push of any other name leaves them as they are. -/
+/-- The names the two literal flags read: a push of any other name leaves them as they are. -/
 def litName (n : Name) : Bool :=
-  n == natName || n == natZeroName || n == natSuccName || n == stringName ||
-    n == stringOfListName || n == listName || n == listNilName || n == listConsName ||
-    n == charName || n == charOfNatName
+  n == natName || n == natZeroName || n == natSuccName || n == byteArrayName ||
+    n == byteArrayMkName || n == arrayName || n == arrayMkName || n == uint8Name ||
+    n == uint8OfNatName || n == listName || n == listNilName || n == listConsName ||
+    n == stringName || n == stringOfByteArrayName
 
-/-- The flags read only the ten names. -/
+/-- The flags read only those names. -/
 theorem natLitStoredBy_congr {f g : Name → Option ConstantInfo}
     (h : ∀ n, litName n = true → f n = g n) : natLitStoredBy f = natLitStoredBy g := by
   unfold natLitStoredBy
@@ -156,11 +164,13 @@ theorem natLitStoredBy_congr {f g : Name → Option ConstantInfo}
 
 theorem strLitStoredBy_congr {f g : Name → Option ConstantInfo}
     (h : ∀ n, litName n = true → f n = g n) : strLitStoredBy f = strLitStoredBy g := by
-  unfold strLitStoredBy
-  rw [natLitStoredBy_congr h, h stringName (by simp [litName]),
-    h stringOfListName (by simp [litName]), h listName (by simp [litName]),
+  unfold strLitStoredBy byteLitStoredBy
+  rw [natLitStoredBy_congr h, h byteArrayName (by simp [litName]),
+    h byteArrayMkName (by simp [litName]), h arrayName (by simp [litName]),
+    h arrayMkName (by simp [litName]), h uint8Name (by simp [litName]),
+    h uint8OfNatName (by simp [litName]), h listName (by simp [litName]),
     h listNilName (by simp [litName]), h listConsName (by simp [litName]),
-    h charName (by simp [litName]), h charOfNatName (by simp [litName])]
+    h stringName (by simp [litName]), h stringOfByteArrayName (by simp [litName])]
 
 /-- The emptiness test changes no answer. -/
 theorem lookupIn_eq (idx : Std.HashMap Name ConstantInfo) (base : FBase) (n : Name) :
@@ -212,7 +222,7 @@ structure FEnv where
   /-- **Are `Nat` literals expandable** here: the core reads it at every literal it meets, so it is
   computed where the index is built and kept by every push (task #579). -/
   natLit : Bool
-  /-- **Are string literals expandable** here (as `natLit`). -/
+  /-- **Are string literals readable** here (as `natLit`). -/
   strLit : Bool
   natLit_eq : natLit = natLitStoredBy (findIn idx base ovl)
   strLit_eq : strLit = strLitStoredBy (findIn idx base ovl)
@@ -223,10 +233,13 @@ def FEnv.ofParts (env : Env) (idx : Std.HashMap Name ConstantInfo) (base : FBase
     (ovl : List ConstantInfo) (tbls : Std.HashMap Name ProjTable) : FEnv :=
   let nat := natLitStoredBy (findIn idx base ovl)
   ⟨env, idx, base, ovl, tbls, nat,
-    nat && (findIn idx base ovl stringName).isSome &&
-      (findIn idx base ovl stringOfListName).isSome && (findIn idx base ovl listName).isSome &&
+    nat && (findIn idx base ovl byteArrayName).isSome &&
+      (findIn idx base ovl byteArrayMkName).isSome && (findIn idx base ovl arrayName).isSome &&
+      (findIn idx base ovl arrayMkName).isSome && (findIn idx base ovl uint8Name).isSome &&
+      (findIn idx base ovl uint8OfNatName).isSome && (findIn idx base ovl listName).isSome &&
       (findIn idx base ovl listNilName).isSome && (findIn idx base ovl listConsName).isSome &&
-      (findIn idx base ovl charName).isSome && (findIn idx base ovl charOfNatName).isSome,
+      (findIn idx base ovl stringName).isSome &&
+      (findIn idx base ovl stringOfByteArrayName).isSome,
     rfl, rfl⟩
 
 theorem FEnv.ofParts_idx (e i b o t) : (FEnv.ofParts e i b o t).idx = i := rfl
@@ -324,7 +337,7 @@ theorem push_flags_of_strLit (fe : FEnv) (ci : ConstantInfo) (h : fe.strLit = tr
     exact fun n hn => findIn_insert_isSome (hs n hn)
   have hnat : ∀ f, strLitStoredBy f = true → natLitStoredBy f = true := by
     intro f hf
-    unfold strLitStoredBy at hf
+    unfold strLitStoredBy byteLitStoredBy at hf
     revert hf
     cases natLitStoredBy f <;> simp
   rw [hs', h, fe.natLit_eq, hnat _ (fe.strLit_eq ▸ h), hnat _ hs']
@@ -340,7 +353,7 @@ theorem push_flags_of_name (fe : FEnv) (ci : ConstantInfo) (h : litName ci.name 
       (findIn_insert_ne fun he => by simp_all).symm)⟩
 
 /-- The flags after a push, when they can change: before string literals are expandable, and
-only at one of their ten names. -/
+only at one of the names they read. -/
 theorem push_flags (fe : FEnv) (ci : ConstantInfo) (h : (!fe.strLit && litName ci.name) = false) :
     fe.natLit = natLitStoredBy (findIn (fe.idx.insert ci.name ci) fe.base fe.ovl) ∧
     fe.strLit = strLitStoredBy (findIn (fe.idx.insert ci.name ci) fe.base fe.ovl) := by
@@ -351,7 +364,7 @@ theorem push_flags (fe : FEnv) (ci : ConstantInfo) (h : (!fe.strLit && litName c
 
 /-- The index of the cons-extended environment (`push_mkFEnv`:
 `FEnv.push (mkFEnv env) ci = mkFEnv ⟨ci :: env.consts, env.tables⟩`).
-The literal flags are recomputed only at one of their ten names (`litName`) and only while string
+The literal flags are recomputed only at one of the names they read (`litName`) and only while string
 literals are not yet expandable: every other push leaves them as they are (`push_flags`), so once
 the string-support constants are in, a push tests one `Bool`. -/
 def push (fe : FEnv) (ci : ConstantInfo) : FEnv :=
@@ -427,6 +440,46 @@ def andRescueSlotsF (fe : FEnv) (ctor : Name) (nP : Nat) : Bool :=
   andRescueSlotsOf fe.findProj? ctor nP
 
 end FEnv
+
+/-- `strTableOk` through the index. -/
+def strTableOkF (fe : FEnv) : Bool :=
+  match fe.findProj? stringName 1 with
+  | some e => e.ctor == stringOfByteArrayName && e.numParams == 0 && e.numFields == 2 &&
+      e.levelParams.isEmpty
+  | none => false
+
+/-- `ofListOn` through the index. -/
+def ofListOnF (fe : FEnv) : Bool :=
+  strTableOkF fe && stringOfListOk (fe.find? stringOfListName) &&
+    charOfNatOk (fe.find? charOfNatName) && charTyOk (fe.find? charName)
+
+/-- `strOfListExpand` through the index. -/
+def strOfListExpandF (fe : FEnv) : Expr → Expr → Option Expr
+  | .lit (.strVal s), .app (.const c []) _ =>
+    if c == stringOfListName && ofListOnF fe then some (strLitOfList s) else none
+  | _, _ => none
+
+/-- `strGateOk` through the index. -/
+def strGateOkF (fe : FEnv) : Bool := strTableOkF fe && fe.strLit
+
+/-- `byteTableOk` through the index. -/
+def byteTableOkF (fe : FEnv) : Bool :=
+  match fe.findProj? byteArrayName 0 with
+  | some e => e.ctor == byteArrayMkName && e.numParams == 0 && e.numFields == 1 &&
+      e.levelParams.isEmpty
+  | none => false
+
+/-- `litProj?` through the index. -/
+def litProjF? (fe : FEnv) (sn : Name) (i : Nat) : Expr → Option Expr
+  | .lit (.strVal s) =>
+    if sn == stringName && i == 0 && fe.strLit && strTableOkF fe then
+      some (.lit (.byteArrayVal s.toUTF8))
+    else none
+  | .lit (.byteArrayVal b) =>
+    if sn == byteArrayName && i == 0 && byteLitStoredBy fe.find? && byteTableOkF fe then
+      some (byteLitData b)
+    else none
+  | _ => none
 
 /-! ### Indexed guard twins (same result as the `Env` versions) -/
 

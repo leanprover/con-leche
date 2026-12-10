@@ -179,7 +179,8 @@ def readValue {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array M
     | (c, .ok r) =>
       match frontierExpr r md.frontier (refLoc code) with
       | some e => pure (c, .ok e)
-      | none => pure (c, .error (undecodable md.name))
+      | none => pure (c, .error (undecodableAs md.name
+          (frontierExpr r.lossy md.frontier (refLoc code)).isSome))
 
 /-! ## The values no check reads
 

@@ -63,6 +63,7 @@ theorem nat_of_rawNatLit {w : Expr} {n : Nat} (hw : Res env₁ w) (h : rawNatLit
       simp only [Res, Expr.constsResolve, Bool.and_eq_true] at hw
       exact .inl hw.1.1
     | strVal _ => exact nomatch h
+    | byteArrayVal _ => exact nomatch h
   | const c us =>
     cases us with
     | nil =>
@@ -74,6 +75,30 @@ theorem nat_of_rawNatLit {w : Expr} {n : Nat} (hw : Res env₁ w) (h : rawNatLit
       · exact nomatch h
     | cons _ _ => exact nomatch h
   | _ => exact nomatch h
+
+theorem nat_of_rawByteLit {w : Expr} {b : ByteArray} (hw : Res env₁ w)
+    (h : rawByteLit? w = some b) :
+    (env₁.find? natName).isSome = true ∨ (env₁.find? natZeroName).isSome = true ∨
+      (env₁.find? natSuccName).isSome = true := by
+  match w, h with
+  | .lit (.byteArrayVal _), _ =>
+    simp only [Res, Expr.constsResolve, byteLitStored_iff] at hw
+    exact .inl hw.1
+
+/-- A resolved byte array literal's support, alike in the extension. -/
+theorem byteLit_ext_of_raw (hx : EnvExt env₁ env₂) {w : Expr} {b : ByteArray} (hw : Res env₁ w)
+    (h : rawByteLit? w = some b) : byteLitStored env₂ = byteLitStored env₁ := by
+  match w, h with
+  | .lit (.byteArrayVal _), _ =>
+    have hs : byteLitStored env₁ = true := by
+      simpa only [Res, Expr.constsResolve] using hw
+    unfold byteLitStored natLitStored at hs ⊢
+    simp only [Bool.and_eq_true] at hs
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩, h11⟩, h12⟩ := hs
+    rw [hx.find_of_isSome h1, hx.find_of_isSome h2, hx.find_of_isSome h3,
+      hx.find_of_isSome h4, hx.find_of_isSome h5, hx.find_of_isSome h6, hx.find_of_isSome h7,
+      hx.find_of_isSome h8, hx.find_of_isSome h9, hx.find_of_isSome h10,
+      hx.find_of_isSome h11, hx.find_of_isSome h12]
 
 theorem res_natOpResult (hf : StoredFacts env₁) {c : Name} {a b : Nat} {x : Expr}
     (hs : (env₁.find? c).isSome = true)
@@ -291,42 +316,6 @@ theorem majorToCtor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : L
             | _ => exact Rel.ok hm
         | _ => exact Rel.ok hm
 
-theorem litMajorToCtor_rel {e : Expr} (he : Res env₁ e) :
-    Rel (Res env₁) (litMajorToCtor r₂ env₂ d e) (litMajorToCtor r₁ env₁ d e) := by
-  by_cases hs : ∃ s, e = .lit (.strVal s)
-  · obtain ⟨s, rfl⟩ := hs
-    simp only [litMajorToCtor]
-    rw [strLit_of_res hx he]
-    exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
-  · have h₁ : ∀ env r, litMajorToCtor r env d e = .ok (litToCtorIfNat env e) := by
-      intro env r
-      cases e with
-      | lit l =>
-        cases l with
-        | natVal _ => rfl
-        | strVal s => exact absurd ⟨s, rfl⟩ hs
-      | _ => rfl
-    rw [h₁, h₁, litToCtorIfNat_ext hx he]
-    exact Rel.ok (res_litToCtorIfNat he)
-
-theorem projLitToCtor_rel {e : Expr} (he : Res env₁ e) :
-    Rel (Res env₁) (projLitToCtor r₂ env₂ d e) (projLitToCtor r₁ env₁ d e) := by
-  by_cases hs : ∃ s, e = .lit (.strVal s)
-  · obtain ⟨s, rfl⟩ := hs
-    simp only [projLitToCtor]
-    rw [strLit_of_res hx he]
-    exact Rel.ite (fun _ => K.whnf d (res_strLitToConstructor he)) fun _ => Rel.ok he
-  · have h₁ : ∀ env r, projLitToCtor r env d e = .ok e := by
-      intro env r
-      cases e with
-      | lit l =>
-        cases l with
-        | natVal _ => rfl
-        | strVal s => exact absurd ⟨s, rfl⟩ hs
-      | _ => rfl
-    rw [h₁, h₁]
-    exact Rel.ok he
-
 /-- The non-K major's tail, past the rescue on the major as found. -/
 theorem prepareTail_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : List RecRule}
     {mE : Expr} (hrc : ∀ rl ∈ rules, (env₁.find? rl.ctor).isSome = true)
@@ -335,18 +324,17 @@ theorem prepareTail_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : L
       (if (isCtorApp env₂ mE && !mE.isNatSuccApp) = true then pure mE
         else do if ← majorIsProof r₂ env₂ d rules mE then pure mE else
         let major₀ ← r₂.whnf d mE
-        let major₁ ← litMajorToCtor r₂ env₂ d major₀
-        majorToCtor mode r₂ env₂ d name isK rules major₁)
+        majorToCtor mode r₂ env₂ d name isK rules (litToCtorIfNat env₂ major₀))
       (if (isCtorApp env₁ mE && !mE.isNatSuccApp) = true then pure mE
         else do if ← majorIsProof r₁ env₁ d rules mE then pure mE else
         let major₀ ← r₁.whnf d mE
-        let major₁ ← litMajorToCtor r₁ env₁ d major₀
-        majorToCtor mode r₁ env₁ d name isK rules major₁) := by
+        majorToCtor mode r₁ env₁ d name isK rules (litToCtorIfNat env₁ major₀)) := by
   rw [isCtorApp_ext hx hmE]
   refine Rel.ite (fun _ => Rel.ok hmE) fun _ => ?_
   refine Rel.bind (majorIsProof_rel K d hx hrc hmE) fun p _ => Rel.iteB p (fun _ => Rel.ok hmE) fun _ => ?_
-  exact Rel.bind (K.whnf d hmE) fun m₀ hm₀ => Rel.bind (litMajorToCtor_rel K d hx hm₀) fun m₁ hm₁ =>
-    majorToCtor_rel K d hx mode name isK hrc hm₁
+  refine Rel.bind (K.whnf d hmE) fun m₀ hm₀ => ?_
+  rw [litToCtorIfNat_ext hx hm₀]
+  exact majorToCtor_rel K d hx mode name isK hrc (res_litToCtorIfNat hm₀)
 
 theorem prepareMajor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : List RecRule}
     {major : Expr} (hrc : ∀ rl ∈ rules, (env₁.find? rl.ctor).isSome = true)
@@ -354,14 +342,9 @@ theorem prepareMajor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : 
     Rel (Res env₁) (prepareMajor mode r₂ env₂ d name isK rules major)
       (prepareMajor mode r₁ env₁ d name isK rules major) := by
   unfold prepareMajor
-  refine Rel.ite (fun _ => ?_) fun _ => ?_
-  · refine Rel.bind (majorToCtor_rel K d hx mode name isK hrc hm) fun mk hmk => ?_
-    rw [isCtorApp_ext hx hmk]
-    exact Rel.ite (fun _ => litMajorToCtor_rel K d hx hmk) fun _ => Rel.ok hmk
-  · dsimp only
-    refine Rel.ite (fun _ => prepareTail_rel K d hx mode name isK hrc hm) fun _ =>
-      Rel.bind (majorToCtor_rel K d hx mode name isK hrc hm) fun mE hmE =>
-        prepareTail_rel K d hx mode name isK hrc hmE
+  refine Rel.ite (fun _ => majorToCtor_rel K d hx mode name isK hrc hm) fun _ => ?_
+  exact Rel.bind (majorToCtor_rel K d hx mode name isK hrc hm) fun mE hmE =>
+    prepareTail_rel K d hx mode name isK hrc hmE
 
 theorem reduceNat_rel {e : Expr} (he : Res env₁ e) :
     Rel (ResO env₁) (reduceNat r₂ env₂ d e) (reduceNat r₁ env₁ d e) := by
@@ -390,7 +373,16 @@ theorem reduceNat_rel {e : Expr} (he : Res env₁ e) :
             exact Rel.ok fun x h => (Option.some.inj h) ▸ res_natLit hx.facts
               (nat_of_rawNatLit hw hr) (n + 1)
         · simp only [hs, false_and, ↓reduceIte]
-          exact Rel.ok resO_none
+          refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
+          refine Rel.bind (K.whnf d ha) fun w hw => ?_
+          cases hr : rawByteLit? w with
+          | none => exact Rel.ok resO_none
+          | some b =>
+            rw [byteLit_ext_of_raw hx hw hr]
+            exact Rel.ok fun x h => by
+              split at h
+              · exact (Option.some.inj h) ▸ res_natLit hx.facts (nat_of_rawByteLit hw hr) b.size
+              · exact nomatch h
     | .app f' a', hf =>
       match f', hf with
       | .bvar _, _ | .fvar _ _, _ | .sort _, _ | .lam _ _, _ | .forallE _ _, _
@@ -402,7 +394,23 @@ theorem reduceNat_rel {e : Expr} (he : Res env₁ e) :
           obtain ⟨hcf, ha'⟩ := res_app.mp hf
           have hc := res_const.mp hcf
           simp only [reduceNat]
-          refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
+          refine Rel.ite (fun _ => ?_) fun _ => ?_
+          rotate_left
+          · refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
+            refine Rel.bind (K.whnf d ha') fun w₁ hw₁ => ?_
+            cases hr₁ : rawByteLit? w₁ with
+            | none => exact Rel.ok resO_none
+            | some ba =>
+              dsimp only
+              refine Rel.bind (K.whnf d ha) fun w₂ _ => ?_
+              cases rawNatLit? w₂ with
+              | none => exact Rel.ok resO_none
+              | some i =>
+                rw [byteLit_ext_of_raw hx hw₁ hr₁]
+                exact Rel.ok fun x h => by
+                  split at h
+                  · exact (Option.some.inj h) ▸ res_natLit hx.facts (nat_of_rawByteLit hw₁ hr₁) _
+                  · exact nomatch h
           · refine Rel.bind (K.whnf d ha') fun w₁ hw₁ => ?_
             cases hr₁ : rawNatLit? w₁ with
             | none => exact Rel.ok resO_none
@@ -550,28 +558,35 @@ theorem stuckIrrel_rel (mode : CheckMode) {a b : Expr} (ha : Res env₁ a) (hb :
   refine Rel.bind (structUnitCert_rel K d hx ha hb) fun v'' _ => ?_
   exact Rel.iteB v'' (fun _ => Rel.ok trivial) fun _ => proofIrrel_rel K d ha hb
 
-theorem reduceProjCore_rel (mode : CheckMode) {sn : Name} (i : Nat) {c : Expr}
+omit K in
+/-- The projection rule reads the extension as the base, at a resolved scrutinee of a stored
+structure, and its reduct resolves. -/
+theorem reduceProjCore_ext (mode : CheckMode) {sn : Name} (i : Nat) {c : Expr}
     (hsn : (env₁.find? sn).isSome = true) (hc : Res env₁ c) :
-    Rel (ResO env₁) (reduceProjCore mode r₂ env₂ d sn i c) (reduceProjCore mode r₁ env₁ d sn i c) := by
-  unfold reduceProjCore
-  refine Rel.bind (projLitToCtor_rel K d hx hc) fun c' hc' => ?_
-  rw [hx.findProj hsn]
-  cases env₁.findProj? sn i with
-  | none => exact Rel.ok resO_none
-  | some entry =>
-    dsimp only
-    cases hfn : c'.getAppFn with
-    | const k us =>
+    reduceProjCore mode env₂ sn i c = reduceProjCore mode env₁ sn i c ∧
+      ResO env₁ (reduceProjCore mode env₁ sn i c) := by
+  refine ⟨?_, fun x h => ?_⟩
+  · unfold reduceProjCore
+    rw [litProj?_ext hx hc, hx.findProj hsn]
+    cases litProj? env₁ sn i c with
+    | some _ => rfl
+    | none =>
+    cases env₁.findProj? sn i with
+    | none => rfl
+    | some entry =>
       dsimp only
-      refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
-      have hcert : projCertAt env₂ mode.verifiedChecks k c'.getAppArgs =
-          projCertAt env₁ mode.verifiedChecks k c'.getAppArgs := by
-        unfold projCertAt projCert
-        rw [hx.find_of_isSome (res_head hc' hfn)]
-      rw [hcert]
-      exact Rel.ite (fun _ => Rel.ok fun x h =>
-        (Option.some.inj h) ▸ res_getD (res_getAppArgs hc') res_bvar) fun _ => Rel.ok resO_none
-    | _ => exact Rel.ok resO_none
+      cases hfn : c.getAppFn with
+      | const k us =>
+        dsimp only
+        have hcert : projCertAt env₂ mode.verifiedChecks k c.getAppArgs =
+            projCertAt env₁ mode.verifiedChecks k c.getAppArgs := by
+          unfold projCertAt projCert
+          rw [hx.find_of_isSome (res_head hc hfn)]
+        rw [hcert]
+      | _ => rfl
+  · rcases reduceProjCore_inv h with hl | ⟨us, entry, -, -, -, -, -, rfl, -⟩
+    · exact res_litProj? hl
+    · exact res_getD (res_getAppArgs hc) res_bvar
 
 theorem whnfCoreBody_rel (mode : CheckMode) (c : Bool) {e : Expr} (he : Res env₁ e) :
     Rel (Res env₁) (whnfCoreBody mode r₂ env₂ c d e) (whnfCoreBody mode r₁ env₁ c d e) := by
@@ -602,17 +617,18 @@ theorem whnfCoreBody_rel (mode : CheckMode) (c : Bool) {e : Expr} (he : Res env�
   | .proj sn i pe, he =>
     obtain ⟨hsn, hpe⟩ := res_proj.mp he
     have hrest : ∀ c', Res env₁ c' → Rel (Res env₁)
-        (do match ← reduceProjCore mode r₂ env₂ d sn i c' with
+        (match reduceProjCore mode env₂ sn i c' with
           | some m' => r₂.whnfCore c d m'
           | none => pure (.proj sn i pe))
-        (do match ← reduceProjCore mode r₁ env₁ d sn i c' with
+        (match reduceProjCore mode env₁ sn i c' with
           | some m' => r₁.whnfCore c d m'
           | none => pure (.proj sn i pe)) := by
       intro c' hc'
-      refine Rel.bind (reduceProjCore_rel K d hx mode i hsn hc') fun o ho => ?_
-      cases o with
+      obtain ⟨heq, ho⟩ := reduceProjCore_ext hx mode i hsn hc'
+      rw [heq]
+      cases hr : reduceProjCore mode env₁ sn i c' with
       | none => exact Rel.ok he
-      | some m' => exact K.whnfCore c d (ho _ rfl)
+      | some m' => exact K.whnfCore c d (ho _ hr)
     cases c with
     | true => exact Rel.bind (K.whnfCore true d hpe) hrest
     | false => exact Rel.bind (K.whnf d hpe) hrest
@@ -757,9 +773,15 @@ theorem inferBody_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1)) fun _ => Rel.err _
   | .lit (.strVal v), he =>
     simp only [inferBody]
-    rw [strLit_of_res hx he]
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true] at he
-    exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1.1.1.1.1.2)) fun _ => Rel.err _
+    rw [strLit_of_res hx he, strTable_of_res hx he]
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (strLitStored_iff.mp he).2.1)) fun _ => Rel.err _
+  | .lit (.byteArrayVal v), he =>
+    simp only [inferBody]
+    rw [byteLit_of_res hx he, byteTable_of_res hx he]
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (byteLitStored_iff.mp he).2.2.2.1))
+      fun _ => Rel.err _
   | .forallE ty body, he =>
     obtain ⟨ht, hb⟩ := res_forall.mp he
     refine Rel.bind (K.infer d ht) fun s hs => Rel.bind (K.whnf d hs) fun w _ => ?_
@@ -832,9 +854,15 @@ theorem inferBodyIO_rel (d : Nat) {e : Expr} (he : Res env₁ e) :
     exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1)) fun _ => Rel.err _
   | .lit (.strVal v), he =>
     simp only [inferBodyIO]
-    rw [strLit_of_res hx he]
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true] at he
-    exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1.1.1.1.1.1.2)) fun _ => Rel.err _
+    rw [strLit_of_res hx he, strTable_of_res hx he]
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (strLitStored_iff.mp he).2.1)) fun _ => Rel.err _
+  | .lit (.byteArrayVal v), he =>
+    simp only [inferBodyIO]
+    rw [byteLit_of_res hx he, byteTable_of_res hx he]
+    simp only [Res, Expr.constsResolve] at he
+    exact Rel.ite (fun _ => Rel.ok (res_const.mpr (byteLitStored_iff.mp he).2.2.2.1))
+      fun _ => Rel.err _
   | .forallE ty body, he =>
     obtain ⟨ht, hb⟩ := res_forall.mp he
     refine Rel.bind (KI.infer d ht) fun s hs => Rel.bind (KI.whnf d hs) fun w _ => ?_

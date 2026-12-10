@@ -239,21 +239,21 @@ environment with $t$ has no model at all.
   `Classical.choice`, `Quot.sound`, the compiler-trust family), or
   #src("ConLeche/Cached/Justify.lean", 52, 61)[a definition, theorem or opaque constant whose value uses `sorry`],
   read as the axiom of its statement;
-  #src("ConLeche/Cached/Justify.lean", 69, 77)[an axiom at the name of a constant the checker computes with]
-  (a certified `Nat` operation, a compiler-trust operation) takes its
+  #src("ConLeche/Cached/Justify.lean", 69, 78)[an axiom at the name of a constant the checker computes with]
+  (a certified `Nat` operation, a compiler-trust operation, `String`) takes its
   own check instead.
-  #src("ConLeche/Cached/Justify.lean", 200, 216)[The check of a hole]
+  #src("ConLeche/Cached/Justify.lean", 201, 217)[The check of a hole]
   asks for the justification, then checks the hole's type as any
   axiom's, and installs the axiom.
-  #src("ConLeche/Cached/Justify.lean", 185, 196)[The justification]
+  #src("ConLeche/Cached/Justify.lean", 186, 197)[The justification]
   looks the name up in the solution, compares the statements up to
   the names of the level parameters, and walks everything the
   statement reads: each name reached must be
-  #src("ConLeche/Cached/Justify.lean", 117, 126)[the same constant in both],
+  #src("ConLeche/Cached/Justify.lean", 118, 127)[the same constant in both],
   where a definition, theorem or axiom may be the solution's at the
   challenge's level-parameter names, and a hole the statement of the
   solution's constant. The walk follows a constant's laws, and
-  #src("ConLeche/Cached/Justify.lean", 148, 162)[from a type former its constructors and its block's recursors, and every name of the same record],
+  #src("ConLeche/Cached/Justify.lean", 149, 163)[from a type former its constructors and its block's recursors, and every name of the same record],
   so an inductive block is shared whole, at the same level-parameter
   names, or not at all.
 

@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.GenRec
 import ConLeche.Model.Install
 import ConLeche.Model.BasisCons
 import ConLeche.Model.NatEqs
+import ConLeche.Model.ByteEqs
 import ConLeche.Model.DivMod
 import ConLeche.Model.RecRulesCons
 import ConLeche.Model.Cover
@@ -97,14 +98,14 @@ theorem envExtS_recsCons (hwfC : ConLeche.EnvWF envC) {new : List ConstantInfo}
 theorem lawsS_consList (h : EnvLaws V envC M) :
     ∀ (new : List ConstantInfo), FreshRecs envC new →
       let E : Env := ⟨new ++ envC.consts, envC.tables⟩
-      NatHeads E M ∧ NatOps E M ∧ DivMod E M ∧ EqLaw E M ∧ ReduceOps E M ∧
+      NatHeads E M ∧ NatOps E M ∧ DivMod E M ∧ ByteOps E M ∧ EqLaw E M ∧ ReduceOps E M ∧
         BasisPinned E M ∧ ConLeche.RecCtorsStored E
-  | [], _ => ⟨h.nat_heads, h.nat_ops, h.div_mod, h.eq_law, h.reduce_ops, h.basis_pinned,
-      h.rec_ctors⟩
+  | [], _ => ⟨h.nat_heads, h.nat_ops, h.div_mod, h.byte_ops, h.eq_law, h.reduce_ops,
+      h.basis_pinned, h.rec_ctors⟩
   | c :: rest, ⟨hfr, hnd, hrec, hres⟩ => by
     have hfr' : ∀ c' ∈ rest, envC.find? c'.name = none :=
       fun c' h' => hfr c' (List.mem_cons_of_mem _ h')
-    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := lawsS_consList h rest
+    obtain ⟨h1, h2, h3, h8, h4, h5, h6, h7⟩ := lawsS_consList h rest
       ⟨hfr', (List.nodup_cons.mp hnd).2, fun c' h' => hrec c' (List.mem_cons_of_mem _ h'),
         fun c' h' => hres c' (List.mem_cons_of_mem _ h')⟩
     -- the head is fresh above the rest
@@ -119,9 +120,11 @@ theorem lawsS_consList (h : EnvLaws V envC M) :
     obtain ⟨hrr, hrb⟩ := hres c List.mem_cons_self
     obtain ⟨cv, mI, rP, isK, rules, hc, hctors⟩ := hrec c List.mem_cons_self
     have hnN := nat_names_of_unreserved hrb
-    have hop : c.name ∉ ConLeche.natOpNames ∧ c.name ∉ ConLeche.natDivModNames := by
+    have hop : c.name ∉ ConLeche.natOpNames ∧ c.name ∉ ConLeche.natDivModNames ∧
+        c.name ∉ ConLeche.byteOpNames := by
       simp only [ConLeche.reservedRecName, Bool.or_eq_false_iff] at hrr
-      exact ⟨fun h => by simp [h] at hrr, fun h => by simp [h] at hrr⟩
+      exact ⟨fun h => by simp [h] at hrr, fun h => by simp [h] at hrr,
+        fun h => by simp [h] at hrr⟩
     have hctors' : ∀ cvR mI rP isK rules', c = .recInfo cvR mI rP isK rules' →
         ∀ r ∈ rules', ∃ cvj cnP cnF T, (⟨rest ++ envC.consts, envC.tables⟩ : Env).find?
           (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
@@ -131,7 +134,8 @@ theorem lawsS_consList (h : EnvLaws V envC M) :
       obtain ⟨cvj, cnP, cnF, T, hf⟩ := hctors r hr
       exact ⟨cvj, cnP, cnF, T, find?_append_of_fresh' hf hfr'⟩
     exact ⟨natHeadsS_cons_offNat h1 hag hnN.1 hnN.2.1 hnN.2.2,
-      natOpsS_cons_fresh h2 hfresh hag hop.1, divModS_cons_fresh h3 hfresh hag hop.2,
+      natOpsS_cons_fresh h2 hfresh hag hop.1, divModS_cons_fresh h3 hfresh hag hop.2.1,
+      byteOpsS_cons_fresh h8 hfresh hag hop.2.2,
       eqLawS_cons_fresh h4 hag (fun he => by rw [he] at hrb; revert hrb; decide),
       reduceOpsS_cons_fresh h5 hfresh hag (Or.inl fun cv' he => by rw [hc] at he; cases he),
       basisPinnedS_cons_fresh h6 h7 hfresh hag (fun hr => by rw [hrb] at hr; exact nomatch hr),
@@ -142,14 +146,38 @@ theorem envLawsS_recsCons (hwfC : ConLeche.EnvWF envC) (h : EnvLaws V envC M)
     {new : List ConstantInfo} (hnew : FreshRecs envC new)
     (hrec : RecRules ⟨new ++ envC.consts, envC.tables⟩ M) :
     EnvLaws V ⟨new ++ envC.consts, envC.tables⟩ M := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := lawsS_consList h new hnew
+  obtain ⟨h1, h2, h3, h8, h4, h5, h6, h7⟩ := lawsS_consList h new hnew
   have hx := envExtS_recsCons hwfC hnew.1
+  -- a name's lookup is the old one, or a new recursor
+  have hold : ∀ n, (⟨new ++ envC.consts, envC.tables⟩ : Env).find? n = envC.find? n ∨
+      ∃ cv mI rP isK rules, (⟨new ++ envC.consts, envC.tables⟩ : Env).find? n =
+        some (.recInfo cv mI rP isK rules) := by
+    intro n
+    show (new ++ envC.consts).find? (·.name == n) = envC.consts.find? (·.name == n) ∨ _
+    rw [List.find?_append]
+    cases hn : new.find? (·.name == n) with
+    | none => exact .inl (by rw [Option.none_or])
+    | some c =>
+      obtain ⟨cv', mI, rP, isK, rules, hc, -⟩ := hnew.2.2.1 c (List.mem_of_find?_eq_some hn)
+      exact .inr ⟨cv', mI, rP, isK, rules, by
+        show (new ++ envC.consts).find? (·.name == n) = _
+        rw [List.find?_append, hn, Option.some_or, hc]⟩
   exact { proj_ok := fun T tbl hf => ConLeche.TableHead.mono
             (fun _ _ _ hf' => hx.find _ _ hf') (h.proj_ok T tbl (by rw [← hx.table]; exact hf))
           rec_ctors := h7
           nat_heads := h1
           nat_ops := h2
           div_mod := h3
+          byte_ops := h8
+          str_law := strLawS_ext hx (fun _ _ => rfl) h.str_law
+          str_of_list := strOfListLawS_ext hx (by
+              rcases hold ConLeche.stringOfListName with he | ⟨cv, mI, rP, isK, rules, he⟩
+              · exact .inl he
+              · right; rw [he]; rfl) (fun _ _ => rfl) h.str_of_list
+          char_of_nat := charOfNatLawS_ext hx (by
+              rcases hold ConLeche.charOfNatName with he | ⟨cv, mI, rP, isK, rules, he⟩
+              · exact .inl he
+              · right; rw [he]; rfl) (fun _ _ => rfl) h.char_of_nat
           eq_law := h4
           rec_rules := hrec
           reduce_ops := h5

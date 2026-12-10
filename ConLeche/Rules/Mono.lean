@@ -56,11 +56,39 @@ theorem natLit (h : Ext env env') (hn : natLitStored env = true) : natLitStored 
   simp only [natLitStored, Bool.and_eq_true] at hn ⊢
   exact ⟨⟨h.isSome hn.1.1, h.isSome hn.1.2⟩, h.isSome hn.2⟩
 
-theorem strLit (h : Ext env env') (hn : strLitStored env = true) : strLitStored env' = true := by
-  simp only [strLitStored, Bool.and_eq_true] at hn ⊢
-  obtain ⟨⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := hn
-  exact ⟨⟨⟨⟨⟨⟨⟨h.natLit h0, h.isSome h1⟩, h.isSome h2⟩, h.isSome h3⟩, h.isSome h4⟩,
-    h.isSome h5⟩, h.isSome h6⟩, h.isSome h7⟩
+theorem strLit (h : Ext env env') (hn : strLitStored env = true) : strLitStored env' = true :=
+  strLitStored_of_find (fun _ hf => h.isSome hf) hn
+
+theorem strTable (h : Ext env env') (hn : strTableOk env = true) : strTableOk env' = true := by
+  unfold strTableOk at hn ⊢
+  cases he : env.findProj? stringName 1 with
+  | none => rw [he] at hn; exact nomatch hn
+  | some e => rw [he] at hn; rw [h.findProj he]; exact hn
+
+theorem byteTable (h : Ext env env') (hn : byteTableOk env = true) : byteTableOk env' = true := by
+  unfold byteTableOk at hn ⊢
+  cases he : env.findProj? byteArrayName 0 with
+  | none => rw [he] at hn; exact nomatch hn
+  | some e => rw [he] at hn; rw [h.findProj he]; exact hn
+
+/-- The old string-literal rule's guard (task #662) holds on: what it reads is stored. -/
+theorem ofListOn (h : Ext env env') (hn : ConLeche.ofListOn env = true) :
+    ConLeche.ofListOn env' = true := by
+  have hk : ∀ {n : Name} {f : Option ConstantInfo → Bool}, f none = false →
+      f (env.find? n) = true → f (env'.find? n) = true := by
+    intro n f h0 hf
+    cases hc : env.find? n with
+    | none => rw [hc, h0] at hf; exact nomatch hf
+    | some ci => rw [hc] at hf; rw [h.find n ci hc]; exact hf
+  unfold ConLeche.ofListOn at hn ⊢
+  simp only [Bool.and_eq_true] at hn ⊢
+  exact ⟨⟨⟨h.strTable hn.1.1.1, hk rfl hn.1.1.2⟩, hk rfl hn.1.2⟩, hk rfl hn.2⟩
+
+theorem byteLit (h : Ext env env') (hn : byteLitStored env = true) :
+    byteLitStored env' = true := by
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ := byteLitStored_iff.mp hn
+  exact byteLitStored_iff.mpr ⟨h.isSome h0, h.isSome h1, h.isSome h2, h.isSome h3, h.isSome h4,
+    h.isSome h5, h.isSome h6, h.isSome h7, h.isSome h8, h.isSome h9, h.isSome h10, h.isSome h11⟩
 
 end Ext
 
@@ -335,9 +363,13 @@ theorem Red.mono (hx : Ext env env') : ∀ {d : Nat} {e e' : Expr}, Red env d e 
   | _, _, _, .zeta => .zeta
   | _, _, _, .delta h => .delta (hx.unfold h)
   | _, _, _, .natLit h => .natLit (hx.natLit h)
-  | _, _, _, .strLit h => .strLit (hx.strLit h)
+  | _, _, _, .strProj h ht => .strProj (hx.strLit h) (hx.strTable ht)
+  | _, _, _, .strOfList h => .strOfList (hx.ofListOn h)
+  | _, _, _, .byteProj h ht => .byteProj (hx.byteLit h) (hx.byteTable ht)
   | _, _, _, .natSucc h r l => .natSucc (hx.natLit h) (Red.mono hx r) l
   | _, _, _, .natOp m r₁ l₁ r₂ l₂ o => .natOp m (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂ o
+  | _, _, _, .byteSize h r l => .byteSize (hx.byteLit h) (Red.mono hx r) l
+  | _, _, _, .byteGet h r₁ l₁ r₂ l₂ => .byteGet (hx.byteLit h) (Red.mono hx r₁) l₁ (Red.mono hx r₂) l₂
   | _, _, _, .proj hp hfn hi hl hu hc hpeel =>
     .proj (hx.findProj hp) hfn hi hl hu (hx.find _ _ hc) hpeel
   | _, _, _, .iota h₁ h₂ h₃ h₄ r h₆ h₇ h₈ h₉ ic lv dl peel certs res dl₂ =>
@@ -424,7 +456,8 @@ theorem Infer.mono (hx : Ext env env') :
   | _, _, _, _, .fvar h => .fvar h
   | _, _, _, _, .const h₁ h₂ => .const (hx.find _ _ h₁) h₂
   | _, _, _, _, .natLit h => .natLit (hx.natLit h)
-  | _, _, _, _, .strLit h => .strLit (hx.strLit h)
+  | _, _, _, _, .strLit h ht => .strLit (hx.strLit h) (hx.strTable ht)
+  | _, _, _, _, .byteLit h ht => .byteLit (hx.byteLit h) (hx.byteTable ht)
   | _, _, _, _, .forallE i₁ r₁ i₂ r₂ =>
     .forallE (Infer.mono hx i₁) (Red.mono hx r₁) (Infer.mono hx i₂) (Red.mono hx r₂)
   | _, _, _, _, .lam i₁ r i₂ =>

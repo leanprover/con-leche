@@ -44,6 +44,7 @@ theorem res_natPred {x e : Expr} (he : Res env₁ e) (h : e.natPred? = some x) :
         obtain rfl := Option.some.inj h
         simpa [Res, Expr.constsResolve] using he
     | strVal _ => exact nomatch h
+    | byteArrayVal _ => exact nomatch h
   | app f a =>
     cases f with
     | const c us =>
@@ -233,6 +234,10 @@ theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     cases unfoldableHead env₁ b with
     | false => exact Rel.ok trivial
     | true =>
+      rw [strOfListExpand_ext hx ha]
+      cases hE : strOfListExpand env₁ a b with
+      | some a₂ => exact deltaQuick_rel K d mode (res_strOfListExpand ha hE) hb
+      | none =>
       refine Rel.bind (tryUnfoldProjApp_rel K d ha) fun o ho => ?_
       cases o with
       | some a₂ => exact deltaQuick_rel K d mode (ho _ rfl) hb
@@ -240,6 +245,10 @@ theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
   | true =>
     cases unfoldableHead env₁ b with
     | false =>
+      rw [strOfListExpand_ext hx hb]
+      cases hE : strOfListExpand env₁ b a with
+      | some b₂ => exact deltaQuick_rel K d mode ha (res_strOfListExpand hb hE)
+      | none =>
       refine Rel.bind (tryUnfoldProjApp_rel K d hb) fun o ho => ?_
       cases o with
       | some b₂ => exact deltaQuick_rel K d mode ha (ho _ rfl)
@@ -308,26 +317,27 @@ theorem lazyDeltaProjReduction_rel (K : KR env₁ r₂ r₁) (d : Nat) (mode : C
   | n + 1, a, b, ha, hb => by
     simp only [lazyDeltaProjReduction]
     have htail : Rel TT
-        (do match ← reduceProjCore mode r₂ env₂ d sn i a with
+        (match reduceProjCore mode env₂ sn i a with
           | some x =>
-            match ← reduceProjCore mode r₂ env₂ d sn i b with
+            match reduceProjCore mode env₂ sn i b with
             | some y => r₂.defeq d x y
             | none => r₂.defeq d a b
           | none => r₂.defeq d a b)
-        (do match ← reduceProjCore mode r₁ env₁ d sn i a with
+        (match reduceProjCore mode env₁ sn i a with
           | some x =>
-            match ← reduceProjCore mode r₁ env₁ d sn i b with
+            match reduceProjCore mode env₁ sn i b with
             | some y => r₁.defeq d x y
             | none => r₁.defeq d a b
           | none => r₁.defeq d a b) := by
-      refine Rel.bind (reduceProjCore_rel K d hx mode i hsn ha) fun o ho => ?_
-      cases o with
+      obtain ⟨heqa, ho⟩ := reduceProjCore_ext hx mode i hsn ha
+      obtain ⟨heqb, ho'⟩ := reduceProjCore_ext hx mode i hsn hb
+      rw [heqa, heqb]
+      cases hra : reduceProjCore mode env₁ sn i a with
       | none => exact K.defeq d ha hb
       | some x =>
-        refine Rel.bind (reduceProjCore_rel K d hx mode i hsn hb) fun o' ho' => ?_
-        cases o' with
+        cases hrb : reduceProjCore mode env₁ sn i b with
         | none => exact K.defeq d ha hb
-        | some y => exact K.defeq d (ho _ rfl) (ho' _ rfl)
+        | some y => exact K.defeq d (ho _ hra) (ho' _ hrb)
     refine Rel.bind (lazyDeltaStep_rel K d mode hx ha hb) fun st hst => ?_
     cases st with
     | cont a' b' => exact lazyDeltaProjReduction_rel K d mode hx i hsn n hst.1 hst.2
@@ -370,28 +380,14 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     cases b with
     | app f x =>
       cases l with
-      | natVal _ => exact hst ha hb
-      | strVal st =>
-        cases f with
-        | const cO usO =>
-          dsimp only
-          rw [strLit_of_res hx ha]
-          exact Rel.ite (fun _ => K.defeq d (res_strLitToConstructor ha) hb) fun _ => hst ha hb
-        | _ => exact hst ha hb
+      | natVal _ | byteArrayVal _ | strVal _ => exact hst ha hb
     | lam t body => exact hlam' (res_lam.mp hb).1 (res_lam.mp hb).2 ha
     | _ => exact hst ha hb
   | app f x =>
     cases b with
     | lit l =>
       cases l with
-      | natVal _ => exact hst ha hb
-      | strVal st =>
-        cases f with
-        | const cO usO =>
-          dsimp only
-          rw [strLit_of_res hx hb]
-          exact Rel.ite (fun _ => K.defeq d ha (res_strLitToConstructor hb)) fun _ => hst ha hb
-        | _ => exact hst ha hb
+      | natVal _ | byteArrayVal _ | strVal _ => exact hst ha hb
     | app f₂ x₂ =>
       dsimp only
       refine Rel.ite (fun _ => ?_) fun _ => hst ha hb

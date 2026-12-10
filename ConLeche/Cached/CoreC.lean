@@ -250,6 +250,29 @@ def projCertAtF (fe : FEnv) (verified : Bool) (c : Name) (args : List Expr) :
     Bool :=
   if verified then projCertF fe c args else true
 
+/-- Twin of `reduceProjCore`. -/
+def reduceProjCoreF (fe : FEnv) (verified : Bool) (sn : Name) (i : Nat) (c : Expr) :
+    Option Expr :=
+  match litProjF? fe sn i c with
+  | some e => some e
+  | none =>
+    match fe.findProj? sn i with
+    | some entry =>
+      match Expr.getAppFn c with
+      | .const k us =>
+        let args := Expr.getAppArgsC c
+        if k == entry.ctor ∧ i < entry.numFields ∧
+            args.length = entry.numParams + entry.numFields ∧
+            us.length = entry.levelParams.length then
+          -- task #100 de-gating / task #175 W6 / `projCertAt`: see the
+          -- spec `reduceProjCore`
+          if projCertAtF fe verified k args then
+            some (args.getD (entry.numParams + i) (Expr.mkBvar 0))
+          else none
+        else none
+      | _ => none
+    | none => none
+
 /-- Rebuild loop of `inferLamsI`: fold the stack (innermost binder
 first, `j` its binder level relative to the ambient depth `d`).  The
 intermediate `∀`-node inferences of the chained body are
@@ -463,6 +486,12 @@ def reduceNatI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
             let r ← pure (Expr.lit (.natVal (n + 1)))
             pure (some r)
           | none => pure none
+        else if nameIsC cn byteArraySizeName then do
+          let w ← whnfI eager lv depth b
+          match ← pure (rawByteLit? w) with
+          | some ba =>
+            pure (if byteLitStoredBy fe.find? then some (Expr.lit (.natVal ba.size)) else none)
+          | none => pure none
         else pure none
     | .app f₂ a =>
       match f₂ with
@@ -493,7 +522,19 @@ def reduceNatI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
                   pure (some x)
               | none => pure none
             | none => pure none
-          | none => pure none
+          | none =>
+            if nameIsC c byteArrayGetAsNatName then do
+              let w₁ ← whnfI eager lv depth a
+              match ← pure (rawByteLit? w₁) with
+              | some ba => do
+                let w₂ ← whnfI eager lv depth b
+                match ← pure (rawNatLitC? w₂) with
+                | some i =>
+                  pure (if byteLitStoredBy fe.find? then
+                    some (Expr.lit (.natVal (byteGetAsNat ba i))) else none)
+                | none => pure none
+              | none => pure none
+            else pure none
       | _ => pure none
     | _ => pure none
   | _ => pure none
@@ -954,36 +995,12 @@ def majorToCtorI (eager : Bool) (lv : Nat) (depth : Nat)
   | _ => pure (.stuck major)
 termination_by (lv, 23, 0, 0)
 
-/-- Twin of `litMajorToCtor`. -/
-def litMajorToCtorI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
-    CheckCM Expr := do
-  match e with
-  | .lit (.strVal s) =>
-    if fe.strLit then do
-      let x ← pure (strLitToConstructor s)
-      whnfI eager lv depth x
-    else pure e
-  | _ => litToCtorIfNatI fe e
-termination_by (lv, 24, 0, 0)
-
-/-- Twin of `projLitToCtor`. -/
-def projLitToCtorI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
-    CheckCM Expr := do
-  match e with
-  | .lit (.strVal s) =>
-    if fe.strLit then do
-      let x ← pure (strLitToConstructor s)
-      whnfI eager lv depth x
-    else pure e
-  | _ => pure e
-termination_by (lv, 25, 0, 0)
-
 /-- Twin of `prepareMajor`: the major's preparation (K rescue on the
 raw major; task #334 — no `whnf` either way after it: if it produced a
 constructor, only the literal conversion follows; if it failed, the
 major is left exactly as it is; elsewhere the structure rescues on the
-raw major first (lean4#15351, task #342 R2), and only if they produce
-no constructor, or `Nat.succ x` (task #582), whnf, literal, rescue — not for a proof major,
+raw major first (lean4#15351, task #342 R2; a `String` or byte array literal too), and only
+if they produce no constructor, or `Nat.succ x` (task #582), whnf, `Nat` literal, rescue — not for a proof major,
 task #658).  The K flag is the single rule's
 record's flag, as in the spec. -/
 def prepareMajorI (eager : Bool) (lv : Nat) (depth : Nat)
@@ -993,13 +1010,12 @@ def prepareMajorI (eager : Bool) (lv : Nat) (depth : Nat)
   -- application is the identity
   if isK then majorToCtorI eager lv depth recName isK rules major
   else do
-    let vE ← if major.isStrLit then pure (.stuck major)
-      else majorToCtorI eager lv depth recName isK rules major
+    let vE ← majorToCtorI eager lv depth recName isK rules major
     if vE.isCtor && !vE.expr.isNatSuccApp then pure vE
     else if ← majorIsProofI eager lv depth rules vE.expr then pure vE
     else do
       let major₀ ← whnfI eager lv depth vE.expr
-      let major₁ ← litMajorToCtorI eager lv depth major₀
+      let major₁ ← litToCtorIfNatI fe major₀
       majorToCtorI eager lv depth recName isK rules major₁
 termination_by (lv, 26, 0, 0)
 
@@ -1150,31 +1166,6 @@ def stuckIrrelI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   else proofIrrelI eager lv depth a b
 termination_by (lv, 28, 2, 0)
 
-/-- Twin of `reduceProjCore`. -/
-def reduceProjCoreI (eager : Bool) (lv : Nat) (depth : Nat) (sn : Name)
-    (i : Nat) (c : Expr) : CheckCM (Option Expr) := do
-  let e' ← projLitToCtorI eager lv depth c
-  let snn ← pure sn
-  match fe.findProj? snn i with
-  | some entry =>
-    match Expr.getAppFn e' with
-    | .const k us => do
-      let args ← pure (Expr.getAppArgsC e')
-      if (← pure (k == entry.ctor)) ∧ i < entry.numFields ∧
-          args.length = entry.numParams + entry.numFields ∧
-          us.length = entry.levelParams.length then do
-        let bvar0 ← pure (Expr.mkBvar 0)
-        let arg := args.getD (entry.numParams + i) bvar0
-        -- task #100 de-gating / task #175 W6 / `projCertAt`: see the
-        -- spec `reduceProjCore`
-        if projCertAtF fe mode.verifiedChecks k args then
-          pure (some arg)
-        else pure none
-      else pure none
-    | _ => pure none
-  | none => pure none
-termination_by (lv, 28, 0, 0)
-
 /-- Peel loop of `whnfAppI`: `t` is the raw (unsubstituted) lambda body
 after the binders consumed so far, their arguments the spine range
 `args[s:i]` (innermost last), `args[i:]` the spine left.  The body is
@@ -1292,7 +1283,7 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat)
       -- cheap mode; stuck: the input itself, scrutinee as it was (see
       -- `whnfCoreBody`)
       let c ← if cheap then whnfCoreI eager lv true depth pe else whnfI eager lv depth pe
-      match ← reduceProjCoreI eager lv depth sn i c with
+      match reduceProjCoreF fe mode.verifiedChecks sn i c with
       | some m' => pure (.cont m')
       | none => pure (.done e)
     | .letE _ v b => do
@@ -1631,11 +1622,18 @@ def inferBodyI (eager : Bool) (lv : Nat) (io : Bool) : Nat → Expr → CheckCM 
         pure (Expr.const ni [])
       else throw (.invalid "Nat literal without the Nat basis declarations")
     | .lit (.strVal _) => do
-      if fe.strLit then do
+      if fe.strLit && strTableOkF fe then do
         let si ← pure stringName
         pure (Expr.const si [])
       else throw (.notImplemented
         "string literals before the String support declarations")
+    | .lit (.byteArrayVal _) => do
+      if byteLitStoredBy fe.find? && byteTableOkF fe then do
+        let bi ← pure byteArrayName
+        pure (Expr.const bi [])
+      else throw (.notImplemented
+        "byte array literals before the ByteArray support declarations, or with a ByteArray \
+          that is not the structure ByteArray.mk (data : Array UInt8)")
     | .forallE ty body => do
       -- Binder-telescope loop (task #72 discipline; the codomain sort
       -- is inferred).
@@ -1852,6 +1850,9 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   match ← pure (unfoldableHeadC fe a), ← pure (unfoldableHeadC fe b) with
   | false, false => pure .unknown
   | true, false =>
+    match ← pure (strOfListExpandF fe b a) with
+    | some b₂ => deltaQuickI eager lv depth a b₂
+    | none =>
     match ← tryUnfoldProjAppI eager lv depth b with
     | some b₂ => deltaQuickI eager lv depth a b₂
     | none =>
@@ -1861,6 +1862,9 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
         deltaQuickI eager lv depth a₃ b
       | none => pure .unknown
   | false, true =>
+    match ← pure (strOfListExpandF fe a b) with
+    | some a₂ => deltaQuickI eager lv depth a₂ b
+    | none =>
     match ← tryUnfoldProjAppI eager lv depth a with
     | some a₂ => deltaQuickI eager lv depth a₂ b
     | none =>
@@ -1932,9 +1936,9 @@ def lazyDeltaProjReductionI (eager : Bool) (lv : Nat) (depth : Nat)
     | .cont a' b' => lazyDeltaProjReductionI eager lv depth sn i n a' b'
     | .eq => pure true
     | .diff | .unknown =>
-      match ← reduceProjCoreI eager lv depth sn i a with
+      match reduceProjCoreF fe mode.verifiedChecks sn i a with
       | some x =>
-        match ← reduceProjCoreI eager lv depth sn i b with
+        match reduceProjCoreF fe mode.verifiedChecks sn i b with
         | some y => defeqI eager lv depth x y
         | none => defeqI eager lv depth a b
       | none => defeqI eager lv depth a b
@@ -1955,22 +1959,6 @@ termination_by (lv, 61, 0, 0)
 def defeqStuckI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     CheckCM Bool :=
   match a, b with
-  | .lit l, .app fO _x => do
-    match l, fO with
-    | .strVal s, .const cO usO =>
-      if (← pure (cO == stringOfListName)) ∧ usO = [] ∧ fe.strLit then do
-        let sc ← pure (strLitToConstructor s)
-        defeqI eager lv depth sc b
-      else stuckIrrelI eager lv depth a b
-    | _, _ => stuckIrrelI eager lv depth a b
-  | .app fO _x, .lit l => do
-    match l, fO with
-    | .strVal s, .const cO usO =>
-      if (← pure (cO == stringOfListName)) ∧ usO = [] ∧ fe.strLit then do
-        let sc ← pure (strLitToConstructor s)
-        defeqI eager lv depth a sc
-      else stuckIrrelI eager lv depth a b
-    | _, _ => stuckIrrelI eager lv depth a b
   | .fvar i _, .fvar j _ =>
     if i == j then pure true
     else stuckIrrelI eager lv depth a b
