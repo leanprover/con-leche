@@ -46,7 +46,7 @@ rm -r "$OUT/stand"
 # tests/olean/lib-rc and lib-nightly: Tiny as Lean v4.37 writes it (format 4, a seven-field
 # ModuleData) and as nightly-2026-12-03 does (InductiveVal's feature flags besides), by fixed
 # toolchains, whatever lean-toolchain says; tests/olean/lib-v5: Tiny and BigLit as
-# nightly-2026-12-09 writes them (format 5, big numbers of 32-bit digits)
+# nightly-2026-12-11 writes them (format 5, big numbers of 64-bit digits)
 RC=tests/olean/lib-rc
 NI=tests/olean/lib-nightly
 V5=tests/olean/lib-v5
@@ -55,7 +55,7 @@ LEAN_PATH="$RC" elan run leanprover/lean4:v4.37.0-rc1 lean -o "$RC/Tiny.olean" t
 LEAN_PATH="$NI" elan run leanprover/lean4-nightly:nightly-2026-12-03 lean -o "$NI/Tiny.olean" \
   tests/olean/src/Tiny.lean
 for m in Tiny BigLit; do
-  LEAN_PATH="$V5" elan run leanprover/lean4-nightly:nightly-2026-12-09 lean -o "$V5/$m.olean" \
+  LEAN_PATH="$V5" elan run leanprover/lean4-nightly:nightly-2026-12-11 lean -o "$V5/$m.olean" \
     "tests/olean/src/$m.lean"
 done
 # only the olean levels are fixtures

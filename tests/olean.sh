@@ -494,25 +494,21 @@ done
 # is a scalar array of one-byte elements, the number's 64-bit digits least significant first, in
 # normal form (the top digit not zero, the number at least 2^63, the least that is no scalar),
 # where formats 2 and 4 have a GMP number.  Lean's own files: Tiny and BigLit compiled by
-# nightly-2026-12-09 (tests/olean/lib-v5), which predates lean4 #17053 and writes 32-bit digits,
-# not read; BigLit's 64-bit form is made from them (tests/olean/bignum.py widen).
+# nightly-2026-12-11 (tests/olean/lib-v5).
 V5=tests/olean/lib-v5
 case_ "format 5 as Lean writes it" 0 --olean --search-path=$V5 Tiny
 case_ "format 5 as Lean writes it, modular" 0 --olean --modular --search-path=$V5 Tiny
-case_ "format 5 of 32-bit digits (nightly-2026-12-09): malformed" 3 --olean --search-path=$V5 BigLit
-W="$TMPDIR/con-leche-olean-v5w"
-rm -rf "$W"; cp -r "$V5" "$W"; python3 -I tests/olean/bignum.py widen "$W/BigLit.olean" 2>/dev/null
-case_ "format 5: big Nat literals" 0 --olean --search-path=$W BigLit
-case_ "format 5: big Nat literals, modular" 0 --olean --modular --search-path=$W BigLit
+case_ "format 5: big Nat literals" 0 --olean --search-path=$V5 BigLit
+case_ "format 5: big Nat literals, modular" 0 --olean --modular --search-path=$V5 BigLit
 corrupt5() { # <description> <expected-exit> <expr> (over BigLit.olean's bytes b)
   local d="$TMPDIR/con-leche-olean-$total"
-  rm -rf "$d"; cp -r "$W" "$d"; patch "$d/BigLit.olean" "$3"
+  rm -rf "$d"; cp -r "$V5" "$d"; patch "$d/BigLit.olean" "$3"
   case_ "$1" "$2" --olean --search-path=$d BigLit
   rm -rf "$d"
 }
 big5() { # <description> <expected-exit> <value> <edit> (tests/olean/bignum.py edit)
   local d="$TMPDIR/con-leche-olean-$total"
-  rm -rf "$d"; cp -r "$W" "$d"; python3 -I tests/olean/bignum.py edit "$d/BigLit.olean" "$3" "$4"
+  rm -rf "$d"; cp -r "$V5" "$d"; python3 -I tests/olean/bignum.py edit "$d/BigLit.olean" "$3" "$4"
   case_ "$1" "$2" --olean --search-path=$d BigLit
   rm -rf "$d"
 }
@@ -535,7 +531,6 @@ case_ "format 5 labelled version 4, GMP flag set, no big number" 0 --olean --sea
 rm -rf "$d"
 # format 5 has no GMP flag (bit 0 of byte 6, always unset): a set bit means nothing
 corrupt5 "format 5 with the GMP flag set" 0 "b[6] = 1"
-rm -rf "$W"
 
 # --- InductiveVal's layout, from the header's Lean version (task #655) ----
 # Format 4 InductiveVals end in `isRec isUnsafe isReflexive` up to Lean 4.37 and in

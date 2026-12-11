@@ -129094,16 +129094,17 @@ the fixtures then.
 **Tests.**  `tests/olean/src/BigLit.lean` (prelude: `Eq`, `Nat`, `OfNat`; literals 2^63 − 1,
 2^63, 2^64 − 1, 2^64, 2^128, 2^128 + 1, and theorems true only of the exact values), compiled into
 `tests/olean/lib` (GMP, format 2) and, with Tiny, into `tests/olean/lib-v5` by
-nightly-2026-12-09 (32-bit digits: BigLit pinned malformed).  Until a nightly with #17053 exists,
-`tests/olean/bignum.py widen` makes the 64-bit form in place (the compactor's word padding holds
-the extra zero digit); `bignum.py edit` changes single numbers.  `tests/olean.sh`: Lean's
-format-5 files (default and modular), the 64-bit form, a changed value (reject), five non-normal
+nightly-2026-12-11, the first nightly with #17053 (2026-12-11; until then a stand-in widened
+from nightly-2026-12-09's files, in ca22c29ff, which con-ron #211 pins).  `tests/olean/bignum.py
+edit` changes single numbers.  `tests/olean.sh`: Lean's format-5 files (default and modular,
+Tiny and BigLit), a changed value (reject), five non-normal
 forms (malformed), a format-5 file relabelled 4 (decline without the GMP flag, malformed with
 it), the GMP flag in format 5 (read), `--olean-version` on format 5; the old "format 5
 declines" case is now version 6, and a format-4 file relabelled 5 rejects (new layout).
 `OleanTests`: `formatOfVersion` and `flagsLayout 5` guards.
+`scripts/olean-matrix.sh leanprover/lean4-nightly:nightly-2026-12-11`: `Init` (685 modules) accepted,
+default and modular.
 
-**Open.**  (1) The first nightly with #17053: its Tiny and BigLit replace `lib-v5`, and the
-widened stand-in goes.  (2) Upstream changed the stored meaning of format 5 without bumping
-`OLEAN_VERSION`, against the comment on the constant itself; reported, not acted on.  (3) The GMP
+**Open.**  (1) Upstream changed the stored meaning of format 5 without bumping
+`OLEAN_VERSION`, against the comment on the constant itself; reported, not acted on.  (2) The GMP
 read (`mpzAt`) does not check normal form; formats 2/4 left as they are.
