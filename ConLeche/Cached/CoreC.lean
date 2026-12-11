@@ -450,6 +450,177 @@ mode-parametric simulation tower (`ConLeche/Verify/Cached/*`) is
 general in the mode where it holds at both, and stated at `.verified`
 where it needs the certificate families. -/
 
+/-! ## Task #666 spike: head-normalised bodies and specialised recursors
+
+Outside the knot: the syntactic parts.  A definition's body is opened
+at free variables under its leading λs; a stuck recursor application in
+a head-normalised body is replaced by a *specialised recursor*, a
+synthetic constant (`specName`) whose record lives in the declaration's
+state (`CState.specs`). -/
+
+/-- Open the leading λs of `e` (at most `fuel`) at the free variables
+`depth + i`: the variables, their types and the body. -/
+def openLamsC (depth skip : Nat) : Nat → Expr → Array Expr → Array Expr →
+    Array Expr × Array Expr × Expr
+  | fuel + 1, .lam ty b, fvs, doms =>
+    let tyo := Expr.instantiateRev ty fvs
+    openLamsC depth skip fuel b (fvs.push (.fvar (depth + (fvs.size - skip)) tyo)) (doms.push tyo)
+  | _, e, fvs, doms => (fvs, doms, Expr.instantiateRev e fvs)
+
+/-- The free-variable base of the abstract normalisations: a variable
+at or above it was opened by one, so the memo entries they make are
+apart from the ordinary ones, and `depth ≥ prepBase` says the
+reduction is abstract. -/
+def prepBase : Nat := 16384
+
+/-- Where an abstract normalisation opens its binders. -/
+@[inline] def prepDepth (depth : Nat) : Nat := if depth < prepBase then prepBase else depth
+
+/-- A constant the core computes on literals: never δ-unfolded in an
+abstract normalisation, where its arguments are variables that will be
+literals at the use. -/
+def accelHeadC (e : Expr) : Bool :=
+  match Expr.getAppFn e with
+  | .const c _ => (NatBinOp.ofName? c).isSome || nameIsC c byteArraySizeName ||
+      nameIsC c byteArrayGetAsNatName
+  | _ => false
+
+/-- The number of leading λs. -/
+def lamCountC : Expr → Nat
+  | .lam _ b => lamCountC b + 1
+  | _ => 0
+
+/-- Open a `closeTelescope`-style list of domains at `depth`. -/
+def openDomsC (depth : Nat) : List Expr → Array Expr → Array Expr → Array Expr × Array Expr
+  | [], fvs, doms => (fvs, doms)
+  | d :: ds, fvs, doms =>
+    let tyo := Expr.instantiateRev d fvs
+    openDomsC depth ds (fvs.push (.fvar (depth + fvs.size) tyo)) (doms.push tyo)
+
+/-- The ∀-body under `n` syntactic binders. -/
+def piBodyC : Nat → Expr → Option Expr
+  | 0, e => some e
+  | n + 1, .forallE _ b => piBodyC n b
+  | _ + 1, _ => none
+
+/-- A recursor whose every rule fires without a certificate (so a
+specialised firing needs none either). -/
+def specOkF (fe : FEnv) (cv : ConstantVal) (us : List Level) (mI : Nat) (isK : Bool)
+    (rules : List RecRule) : Bool :=
+  us.length == cv.levelParams.length && (Expr.peelPis (mI + 1) cv.type).isSome &&
+  rules.all fun rl =>
+    match fe.find? rl.ctor with
+    | some (.ctorInfo cvj _ _ induct) =>
+      iotaNoCert fe.find? isK induct (recFireLevelCount rl cvj.levelParams)
+    | _ => false
+
+/-- The specialised recursor of `c.{us} pre` over the binders
+`fvs` (types `doms`) opened at `depth`, made on first use. -/
+def getSpecM (fe : FEnv) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
+    (rules : List RecRule) (pre : Array Expr) (depth : Nat) (fvs doms : Array Expr) :
+    CheckCM (Option Nat) := do
+  -- a prefix closed in the binders needs none of them
+  let closed := pre.all (·.fvarB ≤ depth)
+  let k := if closed then 0 else fvs.size
+  let key := Expr.abstractRangeC (Expr.mkAppN (.const c us) pre.toList) depth k
+  match (← get).specKey[(k, key)]? with
+  | some i => pure (some i)
+  | none =>
+    let recTy ← constTyAtM fe c c us
+    match piBodyC rP recTy with
+    | none => pure none
+    | some rest =>
+      let rest := Expr.instantiateRev rest pre
+      let ds := if closed then [] else doms.toList
+      let ty := Expr.closeTelescopeC ds depth rest
+      let sr : SpecRec :=
+        { recN := c, us, k, doms := ds.mapIdx fun j d => Expr.abstractRangeC d depth j, prefixAbs := pre.map (Expr.abstractRangeC · depth k),
+          ty, mI, rP, isK, rules }
+      let i ← modifyGet fun s =>
+        let i := s.specs.size
+        (i, { s with specs := s.specs.push sr, specKey := s.specKey.insert (k, key) i })
+      pure (some i)
+
+/-- Replace each stuck recursor application at the head of `s` (through
+projections and majors) by its specialised recursor. -/
+def specializeM (fe : FEnv) (depth : Nat) (fvs doms : Array Expr) : Nat → Expr → CheckCM Expr
+  | 0, s => pure s
+  | n + 1, s =>
+    match s with
+    | .proj sn i b => do
+      let b' ← specializeM fe depth fvs doms n b
+      pure (.proj sn i b')
+    | _ =>
+      match Expr.getAppFn s with
+      | .const c us =>
+        match fe.find? c with
+        | some (.recInfo cv mI rP isK rules) => do
+          let args := getAppArgsArr s
+          if args.size ≥ mI + 1 && specOkF fe cv us mI isK rules then
+            match ← getSpecM fe c us mI rP isK rules (args.extract 0 rP) depth fvs doms with
+            | some i =>
+              let major' ← specializeM fe depth fvs doms n args[mI]!
+              let sk := ((← get).specs[i]?.map (·.k)).getD 0
+              let xs := if sk == 0 then #[] else fvs
+              let rest := (args.extract rP args.size).set! (mI - rP) major'
+              pure (Expr.mkAppN (Expr.mkAppN (.const (specName i) []) xs.toList) rest.toList)
+            | none => pure s
+          else pure s
+        | _ => pure s
+      | _ => pure s
+
+/-- A specialised recursor's application turned back into the
+recursor's. -/
+def unspecM (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
+  match Expr.getAppFn e with
+  | .const n _ =>
+    match fe.find? n, specId? n with
+    | none, some i =>
+      match (← get).specs[i]? with
+      | some sr =>
+        let args := getAppArgsArr e
+        if sr.k ≤ args.size then
+          let pre := sr.prefixAbs.map (Expr.instantiateRevRange · args 0 sr.k)
+          pure (some (mkAppRange (Expr.mkAppN (.const sr.recN sr.us) pre.toList) args sr.k args.size))
+        else pure none
+      | none => pure none
+    | _, _ => pure none
+  | _ => pure none
+
+/-- Fold the induction hypotheses `c.{us} pre rest` of an opened rule
+body into `R xs rest` (memoised walk). -/
+partial def foldSpecGo (c : Name) (us : List Level) (pre : Array Expr) (R : Expr)
+    (e : Expr) : StateM (Std.HashMap Expr Expr) Expr := do
+  if pre.any (· == e) then return e
+  if let some r := (← get)[e]? then return r
+  let r ← match e with
+    | .app f a => do
+      let h := Expr.getAppFn e
+      let args := getAppArgsArr e
+      let folded? :=
+        match h with
+        | .const c' us' =>
+          if c' == c && us' == us && args.size ≥ pre.size &&
+              (List.range pre.size).all (fun j => args[j]! == pre[j]!) then true else false
+        | _ => false
+      if folded? then do
+        let mut rest := #[]
+        for j in [pre.size:args.size] do
+          rest := rest.push (← foldSpecGo c us pre R args[j]!)
+        pure (Expr.mkAppN R rest.toList)
+      else do
+        let f' ← foldSpecGo c us pre R f
+        let a' ← foldSpecGo c us pre R a
+        pure (.app f' a')
+    | .lam t b => do pure (.lam (← foldSpecGo c us pre R t) (← foldSpecGo c us pre R b))
+    | .forallE t b => do pure (.forallE (← foldSpecGo c us pre R t) (← foldSpecGo c us pre R b))
+    | .letE t v b => do
+      pure (.letE (← foldSpecGo c us pre R t) (← foldSpecGo c us pre R v) (← foldSpecGo c us pre R b))
+    | .proj sn i b => do pure (.proj sn i (← foldSpecGo c us pre R b))
+    | _ => pure e
+  modify (·.insert e r)
+  return r
+
 /- Every read of the mode below is one of the `CheckMode` functions of
 `ConLeche/Kernel/Env.lean`, each a `match` on the enum.  The ι cone
 (`majorToCtorI` → `prepareMajorI` → `iotaRecI`) reads the mode through
@@ -1115,6 +1286,115 @@ def iotaRecAtI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
   | _ => pure none
 termination_by (lv, 27, 1, 0)
 
+/-- Task #666 spike: the rule body of the specialised recursor `i` for
+the constructor of `rl`, over its binders and the constructor's fields:
+the stored rule at the prefix, its induction hypotheses folded into the
+specialised recursor, head-normalised (unless mode bit 8) and its stuck
+recursors specialised in turn.  Made on first use, per declaration. -/
+def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
+    (rl : RecRule) : CheckCM Expr := do
+  match (← get).specRhsC[(i, rl.ctor)]? with
+  | some b => pure b
+  | none =>
+    match fe.find? sr.recN with
+    | some (.recInfo cv _ _ _ _) => do
+      let depth := prepDepth depth
+      let (xs, xdoms) := openDomsC depth sr.doms #[] #[]
+      let pre := sr.prefixAbs.map (Expr.instantiateRev · xs)
+      let rhs ← instLevelParamsM cv.levelParams sr.us rl.rhs
+      let inner := Expr.lamBody sr.rP rhs
+      let (vals, fdoms, body) := openLamsC (depth + sr.k) pre.size rl.nfields inner pre #[]
+      let fields := vals.extract pre.size vals.size
+      let bvs := xs ++ fields
+      let R := Expr.mkAppN (.const (specName i) []) xs.toList
+      let folded := (foldSpecGo sr.recN sr.us pre R body).run' {}
+      let nb := sr.k + fields.size
+      -- the folded body first: a firing during its own normalisation reads it
+      modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) (Expr.abstractRangeC folded depth nb) }
+      let pm ← prepModeM
+      if pm &&& 16 != 0 then dbgTrace s!"rhs> {i} {repr sr.recN} {repr rl.ctor}" fun _ => pure ()
+      let w ← if pm &&& 8 == 0 then whnfI eager lv (depth + nb) folded else pure folded
+      if pm &&& 16 != 0 then dbgTrace s!"rhs< {i}" fun _ => pure ()
+      let w ← if pm &&& 2 != 0 then specializeM fe depth bvs (xdoms ++ fdoms) 8 w else pure w
+      let b := Expr.abstractRangeC w depth nb
+      modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) b }
+      pure b
+    | _ => throw (.internal "specRhsI: not a recursor")
+termination_by (lv, 27, 5, 0)
+
+/-- Task #666 spike: the ι step of the specialised recursor `i` on the
+spine `args` (its binders, indices, major, extra arguments): the major
+prepared as the recursor's own, the rule body at the binders and fields,
+the extra arguments applied. -/
+def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Expr) :
+    CheckCM (Option Expr) := do
+  match (← get).specs[i]? with
+  | none => pure none
+  | some sr =>
+    let majPos := sr.k + (sr.mI - sr.rP)
+    if h : majPos < args.size then
+      match ← prepareMajorI eager lv depth sr.recN sr.isK sr.rules args[majPos] with
+      | .ctor major cj _ _ cnP _ _ =>
+        match sr.rules.find? (fun r' => r'.ctor == cj) with
+        | some rl =>
+          let margs := getAppArgsArr major
+          if margs.size = cnP + rl.nfields then do
+            let body ← specRhsI eager lv depth i sr rl
+            let vals := args.extract 0 sr.k ++ margs.extract cnP margs.size
+            pure (some (mkAppRange (Expr.instantiateRev body vals) args (majPos + 1) args.size))
+          else pure none
+        | none => pure none
+      | .stuck _ => pure none
+    else pure none
+termination_by (lv, 28, 0, 0)
+
+/-- Task #666 spike: the body of the definition `n` at `us` under its
+`k` leading λs, head-normalised (`whnf`) at free variables and its stuck
+recursors specialised (mode bit 2); made on first use, per declaration. -/
+def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Level)
+    (v : Expr) : CheckCM (Nat × Expr) := do
+  match (← get).prepC[(n, us)]? with
+  | some r => pure r
+  | none =>
+    let depth := prepDepth depth
+    let (fvs, doms, body) := openLamsC depth 0 (lamCountC v) v #[] #[]
+    let k := fvs.size
+    -- the plain body first: an unfolding during its own normalisation reads it
+    modify fun s => { s with prepC := s.prepC.insert (n, us) (k, Expr.lamBody k v) }
+    let pm ← prepModeM
+    if pm &&& 16 != 0 then dbgTrace s!"prep> {repr n} k={k} d={depth}" fun _ => pure ()
+    let w ← whnfI eager lv (depth + k) body
+    if pm &&& 16 != 0 then dbgTrace s!"prep< {repr n}" fun _ => pure ()
+
+    let w ← if pm &&& 2 != 0 then specializeM fe depth fvs doms 8 w else pure w
+    let r := (k, Expr.abstractRangeC w depth k)
+    modify fun s => { s with prepC := s.prepC.insert (n, us) r }
+    pure r
+termination_by (lv, 24, 0, 0)
+
+/-- Task #666 spike: δ through the head-normalised body, where the mode
+has `bit` and the spine supplies all the leading λs. -/
+def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
+    CheckCM (Option Expr) := do
+  let pm ← prepModeM
+  if pm &&& bit == 0 then unfoldDefinitionI fe e else
+  if prepBase ≤ depth && accelHeadC e then pure none else
+  match Expr.getAppFn e with
+  | .const n us =>
+    match fe.find? n with
+    | some (.defnInfo cv _ _) =>
+      if us.length = cv.levelParams.length then do
+        let v ← constValAtM fe n n us
+        let args := getAppArgsArr e
+        if lamCountC v ≤ args.size then do
+          let (k, body) ← prepBodyI eager lv depth n us v
+          pure (some (mkAppRange (Expr.instantiateRevRange body args 0 k) args k args.size))
+        else unfoldDefinitionI fe e
+      else pure none
+    | _ => pure none
+  | _ => pure none
+termination_by (lv, 25, 0, 0)
+
 /-- Twin of `recEtaTele`. -/
 def recEtaTeleI (eager : Bool) (lv : Nat) :
     Nat → Nat → Expr → Expr → CheckCM (Option Expr)
@@ -1223,6 +1503,13 @@ def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat)
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
             | none => whnfAppI eager lv depth fa args (i + 1)
           else whnfAppI eager lv depth fa args (i + 1)
+        | none =>
+          match specId? c with
+          | some j => do
+            match ← specIotaI eager lv depth j (getAppArgsArr fa) with
+            | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
+            | none => whnfAppI eager lv depth fa args (i + 1)
+          | none => whnfAppI eager lv depth fa args (i + 1)
         | _ => whnfAppI eager lv depth fa args (i + 1)
       | _ => whnfAppI eager lv depth fa args (i + 1)
   else pure (.done v)
@@ -1247,6 +1534,13 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (h e : Expr) :
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
         | none => pure (.done e)
       else pure (.done e)
+    | none =>
+      match specId? c with
+      | some i => do
+        match ← specIotaI eager lv depth i (getAppArgsArr e) with
+        | some e'' => pure (.cont e'')
+        | none => pure (.done e)
+      | none => pure (.done e)
     | _ => pure (.done e)
   | _ => pure (.done e)
 termination_by (lv, 30, 0, 0)
@@ -1424,7 +1718,7 @@ def whnfLoopI (eager : Bool) (lv : Nat) (depth : Nat) :
     -- `whnfStep`)
     | some e₂ => if e₂.isLit then pure e₂ else whnfLoopI eager lv depth n e₂
     | none =>
-      match ← unfoldDefinitionI fe e₁ with
+      match ← unfoldPrepI eager lv depth 1 e₁ with
       | some e₂ => whnfLoopI eager lv depth n e₂
       | none => pure e₁
 termination_by n _ => (lv, 37, n, 0)
@@ -1606,7 +1900,13 @@ def inferBodyI (eager : Bool) (lv : Nat) (io : Bool) : Nat → Expr → CheckCM 
     | .const n us => do
       let nm ← pure n
       match fe.find? nm with
-      | none => throw (unknownConstError nm)
+      | none =>
+        match specId? nm with
+        | some i =>
+          match (← get).specs[i]? with
+          | some sr => pure sr.ty
+          | none => throw (unknownConstError nm)
+        | none => throw (unknownConstError nm)
       | some ci =>
         let cv := ci.toConstantVal
         unless us.length = cv.levelParams.length do
@@ -1856,7 +2156,7 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     match ← tryUnfoldProjAppI eager lv depth b with
     | some b₂ => deltaQuickI eager lv depth a b₂
     | none =>
-      match ← unfoldDefinitionI fe a with
+      match ← unfoldPrepI eager lv depth 4 a with
       | some a₂ => do
         let a₃ ← whnfCoreI eager lv true depth a₂
         deltaQuickI eager lv depth a₃ b
@@ -1868,7 +2168,7 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     match ← tryUnfoldProjAppI eager lv depth a with
     | some a₂ => deltaQuickI eager lv depth a₂ b
     | none =>
-      match ← unfoldDefinitionI fe b with
+      match ← unfoldPrepI eager lv depth 4 b with
       | some b₂ => do
         let b₃ ← whnfCoreI eager lv true depth b₂
         deltaQuickI eager lv depth a b₃
@@ -1877,13 +2177,13 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     let ha ← pure (headHintC fe a)
     let hb ← pure (headHintC fe b)
     if ReducibilityHint.lt hb ha then
-      match ← unfoldDefinitionI fe a with
+      match ← unfoldPrepI eager lv depth 4 a with
       | some a₂ => do
         let a₃ ← whnfCoreI eager lv true depth a₂
         deltaQuickI eager lv depth a₃ b
       | none => pure .unknown
     else if ReducibilityHint.lt ha hb then
-      match ← unfoldDefinitionI fe b with
+      match ← unfoldPrepI eager lv depth 4 b with
       | some b₂ => do
         let b₃ ← whnfCoreI eager lv true depth b₂
         deltaQuickI eager lv depth a b₃
@@ -1892,7 +2192,7 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
         (← pure (sameConstHeadsC a b)) then
         defeqSpineI eager lv depth a b else pure false) then pure .eq
     else
-      match ← unfoldDefinitionI fe a, ← unfoldDefinitionI fe b with
+      match ← unfoldPrepI eager lv depth 4 a, ← unfoldPrepI eager lv depth 4 b with
       | some a₂, some b₂ => do
         let a₃ ← whnfCoreI eager lv true depth a₂
         let b₃ ← whnfCoreI eager lv true depth b₂
@@ -1957,7 +2257,18 @@ termination_by (lv, 61, 0, 0)
 
 /-- Twin of `defeqStuck`. -/
 def defeqStuckI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
-    CheckCM Bool :=
+    CheckCM Bool := do
+  -- task #666 spike: a specialised recursor against anything else is
+  -- compared as the recursor's application
+  let ua ← unspecM fe a
+  let ub ← unspecM fe b
+  if ua.isSome || ub.isSome then
+    if Expr.getAppFn a == Expr.getAppFn b then
+      let as₁ := Expr.getAppArgsC a
+      let as₂ := Expr.getAppArgsC b
+      if as₁.length = as₂.length then
+        if ← defEqListI eager lv depth as₁ as₂ then return true
+    return ← defeqI eager lv depth (ua.getD a) (ub.getD b)
   match a, b with
   | .fvar i _, .fvar j _ =>
     if i == j then pure true

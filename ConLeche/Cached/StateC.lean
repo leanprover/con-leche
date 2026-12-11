@@ -265,6 +265,32 @@ def natResultRefused (maxNatSize : Nat) (op : NatBinOp) (x : Expr) : Bool :=
     | _ => false
   | _ => false
 
+/-- **A specialised recursor** (task #666 spike): `T.rec.{us} prefix`
+with its prefix (parameters, motives, minors) fixed to terms over the
+`k` binders of the definition body it was found in.  Its constant
+`specName id` takes those `k` binders, then the indices, the major and
+the extra arguments.  `doms` are the binders' types and `prefixAbs` the
+prefix, both abstracted over the binders (`closeTelescope` style). -/
+structure SpecRec where
+  recN : Name
+  us : List Level
+  k : Nat
+  doms : List Expr
+  prefixAbs : Array Expr
+  ty : Expr
+  mI : Nat
+  rP : Nat
+  isK : Bool
+  rules : List RecRule
+
+/-- The constant of the specialised recursor number `i`. -/
+def specName (i : Nat) : Name := .num (.str .anonymous "_conleche_spec") i
+
+/-- The number of a specialised recursor's constant. -/
+def specId? : Name → Option Nat
+  | .num (.str .anonymous "_conleche_spec") i => some i
+  | _ => none
+
 /-- Per-declaration state: the memo caches for the five entry points
 (the plain tower's in their own fields, the eager tower's in
 `eagerMemos`), the lazy caches for
@@ -308,8 +334,25 @@ structure CState where
   takes in or computes (`natOpRefusal`).  Not a memo: set when the
   declaration's state is made (`Cached.declStep`) and only read. -/
   maxNatSize : Nat := maxNatSizeDefault
+  /-- Task #666 spike: the definitions' bodies head-normalised under
+  their leading λs (`(name, levels) ↦ (λ count, body)`). -/
+  prepC : Std.HashMap (Name × List Level) (Nat × Expr) := {}
+  /-- Task #666 spike: the specialised recursors, and their index by
+  `(k, T.rec.{us} prefixAbs)`. -/
+  specs : Array SpecRec := #[]
+  specKey : Std.HashMap (Nat × Expr) Nat := {}
+  /-- Task #666 spike: a specialised recursor's rule bodies, folded and
+  head-normalised, over its `k` binders and the constructor's fields. -/
+  specRhsC : Std.HashMap (Nat × Name) Expr := {}
 
 instance : Inhabited CState := ⟨{}⟩
+
+/-- Task #666 spike: the mode, read off `maxNatSize` (`--max-nat-size
+134217728+m`): bit 1 head-normalised bodies at δ in `whnf`, bit 2
+specialised recursors, bit 4 head-normalised bodies at lazy δ too, bit 8
+no head normalisation of the specialised rules' bodies. -/
+@[inline] def prepModeM : StateT CState CheckM Nat := do
+  pure ((← get).maxNatSize % 32)
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000
@@ -508,7 +551,8 @@ def CState.flushed (s : CState) : CState :=
   { s with
       constTyAt := {}, constValAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
-      defeqC := {}, instC := {}, eagerMemos := {} }
+      defeqC := {}, instC := {}, eagerMemos := {},
+      prepC := {}, specs := #[], specKey := {}, specRhsC := {} }
 
 def flushC : CheckCM Unit := modify (·.flushed)
 

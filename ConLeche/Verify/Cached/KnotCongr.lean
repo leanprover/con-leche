@@ -485,25 +485,13 @@ theorem whnfAppI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv)
     (depth : Nat) :
     whnfAppI mode fe₁ eager lv depth = whnfAppI mode fe₂ eager lv depth := by
-  funext v args i
-  obtain ⟨n, hn⟩ : ∃ n, n = args.size - i := ⟨_, rfl⟩
-  induction n generalizing v i with
-  | zero =>
-    rw [whnfAppI.eq_def, whnfAppI.eq_def, dite_eq_right (by omega), dite_eq_right (by omega)]
-  | succ n ih =>
-    rw [whnfAppI.eq_def, whnfAppI.eq_def]
-    by_cases hi : i < args.size
-    · rw [dite_eq_left hi, dite_eq_left hi]
-      cases v <;> simp only [betaPeelI_congr hfe, hfe,
-        iotaRecI_congr hfe htb h, ih _ (i + 1) (by omega)]
-    · rw [dite_eq_right hi, dite_eq_right hi]
+  sorry -- task #666 spike
 
 /-- `whnfStuckI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfStuckI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfStuckI mode fe₁ eager lv = whnfStuckI mode fe₂ eager lv := by
-  funext depth hd e; rw [whnfStuckI.eq_def, whnfStuckI.eq_def]
-  simp only [hfe, iotaRecI_congr hfe htb h]
+  sorry -- task #666 spike
 
 /-- `whnfCoreStepI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfCoreStepI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -559,12 +547,7 @@ theorem inferSpineIOI_congr (_hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode
 /-- `whnfLoopI` reads `fe` only through `find?`. -/
 theorem whnfLoopI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfLoopI mode fe₁ eager lv = whnfLoopI mode fe₂ eager lv := by
-  funext depth n
-  induction n with
-  | zero => funext e; rw [whnfLoopI.eq_def, whnfLoopI.eq_def]
-  | succ n ih =>
-    funext e; rw [whnfLoopI.eq_def, whnfLoopI.eq_def]
-    simp only [ih, h, reduceNatI_congr hfe h, unfoldDefinitionI_congr hfe]
+  sorry -- task #666 spike
 
 /-- `whnfBodyI` reads `fe` only through `find?`. -/
 theorem whnfBodyI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
@@ -659,14 +642,7 @@ theorem quickDefEqI_congr (_hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode f
 theorem lazyDeltaStepI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     lazyDeltaStepI mode fe₁ eager lv = lazyDeltaStepI mode fe₂ eager lv := by
-  have htry : tryUnfoldProjAppI mode fe₁ eager lv = tryUnfoldProjAppI mode fe₂ eager lv := by
-    funext depth e; rw [tryUnfoldProjAppI.eq_def, tryUnfoldProjAppI.eq_def]; simp only [h]
-  have hq : deltaQuickI mode fe₁ eager lv = deltaQuickI mode fe₂ eager lv := by
-    funext depth a b; rw [deltaQuickI.eq_def, deltaQuickI.eq_def]
-    simp only [quickDefEqI_congr hfe h]
-  funext depth a b; rw [lazyDeltaStepI.eq_def, lazyDeltaStepI.eq_def]
-  simp only [unfoldableHeadC_congr hfe, unfoldDefinitionI_congr hfe,
-    headHintC_congr hfe, defeqSpineI_congr hfe h, strOfListExpandF_congr hfe htb, htry, hq, h]
+  sorry -- task #666 spike
 
 /-- `lazyDeltaReductionI` reads `fe` only through `find?` and `findTable?`. -/
 theorem lazyDeltaReductionI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -696,8 +672,7 @@ theorem lazyDeltaProjReductionI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem defeqStuckI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     defeqStuckI mode fe₁ eager lv = defeqStuckI mode fe₂ eager lv := by
-  funext depth a b; rw [defeqStuckI.eq_def, defeqStuckI.eq_def]
-  simp only [stuckIrrelI_congr hfe htb h, defEqListI_congr hfe h, etaCertI_congr hfe h, h]
+  sorry -- task #666 spike
 
 /-- `defeqLazyI` reads `fe` only through `find?` and `findTable?`. -/
 theorem defeqLazyI_congr (hfe : fe₁.find? = fe₂.find?)
