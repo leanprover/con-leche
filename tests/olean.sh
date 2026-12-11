@@ -252,6 +252,8 @@ corrupt "another toolchain's githash: read" 0 Tiny.olean "b[40:48] = b'00000000'
 corrupt "another toolchain's version: read" 0 Tiny.olean "b[7:15] = b'9.99.0\\0\\0'"
 corrupt "another format version: a decline" 2 Tiny.olean "b[5] = 3"
 corrupt "non-GMP bignums: a decline" 2 Tiny.olean.private "b[6] = 0"
+# big Nat literals, GMP numbers in format 2 (task #665): each theorem holds only of the exact values
+case_ "big Nat literals (GMP numbers)" 0 --olean --search-path=$LIB BigLit
 corrupt "parts out of address order" 3 Tiny.olean.server "struct.pack_into('<Q', b, 80, 8)"
 corrupt "a root pointer outside the files" 3 Tiny.olean.private "struct.pack_into('<Q', b, 88, 16)"
 corrupt "a misaligned root pointer" 3 Tiny.olean.private "struct.pack_into('<Q', b, 88, root + 4)"
@@ -468,7 +470,10 @@ corrupt4 "format 4 framing labelled version 2" 3 Tiny.olean.private "b[5] = 2"
 corrupt "format 2 framing labelled version 4" 3 Tiny.olean.private "b[5] = 4"
 # versions between and after are a decline, as any version this reader does not read
 corrupt4 "format version 3: a decline" 2 Tiny.olean "b[5] = 3"
-corrupt4 "format version 5: a decline" 2 Tiny.olean "b[5] = 5"
+corrupt4 "format version 6: a decline" 2 Tiny.olean "b[5] = 6"
+# format 5 is framed as format 4, its InductiveVals always in the new layout (task #665): a
+# format-4 file of the old layout labelled 5 reads its padding as the five flags, all false
+corrupt4 "format 4 of the old layout labelled version 5" 1 Tiny.olean "b[5] = 5"
 rm -rf "$F4"
 # the ModuleData's field count goes with the format: five in format 2, seven in format 4
 F45="$TMPDIR/con-leche-olean-f45"
@@ -483,6 +488,49 @@ for d in lib-rc lib-nightly; do
   case_ "format 4 as Lean writes it ($d)" 0 --olean --search-path=tests/olean/$d Tiny
   case_ "format 4 as Lean writes it ($d), modular" 0 --olean --modular --search-path=tests/olean/$d Tiny
 done
+
+# --- format version 5 (task #665) ---------------------------------------
+# Format 5 (lean4 #16240, #17053) is framed as format 4, with InductiveVal's new layout; a big Nat
+# is a scalar array of one-byte elements, the number's 64-bit digits least significant first, in
+# normal form (the top digit not zero, the number at least 2^63, the least that is no scalar),
+# where formats 2 and 4 have a GMP number.  Lean's own files: Tiny and BigLit compiled by
+# nightly-2026-12-11 (tests/olean/lib-v5).
+V5=tests/olean/lib-v5
+case_ "format 5 as Lean writes it" 0 --olean --search-path=$V5 Tiny
+case_ "format 5 as Lean writes it, modular" 0 --olean --modular --search-path=$V5 Tiny
+case_ "format 5: big Nat literals" 0 --olean --search-path=$V5 BigLit
+case_ "format 5: big Nat literals, modular" 0 --olean --modular --search-path=$V5 BigLit
+corrupt5() { # <description> <expected-exit> <expr> (over BigLit.olean's bytes b)
+  local d="$TMPDIR/con-leche-olean-$total"
+  rm -rf "$d"; cp -r "$V5" "$d"; patch "$d/BigLit.olean" "$3"
+  case_ "$1" "$2" --olean --search-path=$d BigLit
+  rm -rf "$d"
+}
+big5() { # <description> <expected-exit> <value> <edit> (tests/olean/bignum.py edit)
+  local d="$TMPDIR/con-leche-olean-$total"
+  rm -rf "$d"; cp -r "$V5" "$d"; python3 -I tests/olean/bignum.py edit "$d/BigLit.olean" "$3" "$4"
+  case_ "$1" "$2" --olean --search-path=$d BigLit
+  rm -rf "$d"
+}
+# the numbers' values are read: one changed, the theorem about it is false
+big5 "format 5: a literal's value changed" 1 340282366920938463463374607431768211457 byte=0:2
+# a number not in normal form would be another number to Lean's runtime: malformed input
+big5 "format 5: a top digit zero" 3 18446744073709551616 byte=8:0
+big5 "format 5: a scalar's value as a big number" 3 9223372036854775808 byte=7:0x7f
+big5 "format 5: not a whole number of digits" 3 18446744073709551616 size=12
+big5 "format 5: fewer than eight bytes" 3 18446744073709551616 size=4
+big5 "format 5: a big number of two-byte elements" 3 18446744073709551616 elem=2
+# a format-5 file labelled 4 lacks the GMP flag (a decline); with it, it reads alike up to its
+# big numbers, which are no GMP numbers (malformed)
+corrupt5 "format 5 labelled version 4: no GMP flag" 2 "b[5] = 4"
+corrupt5 "format 5 labelled version 4, GMP flag set: its big numbers are no GMP numbers" 3 \
+  "b[5] = 4; b[6] = 1"
+d="$TMPDIR/con-leche-olean-v5t"
+rm -rf "$d"; cp -r "$V5" "$d"; patch "$d/Tiny.olean" "b[5] = 4; b[6] = 1"
+case_ "format 5 labelled version 4, GMP flag set, no big number" 0 --olean --search-path=$d Tiny
+rm -rf "$d"
+# format 5 has no GMP flag (bit 0 of byte 6, always unset): a set bit means nothing
+corrupt5 "format 5 with the GMP flag set" 0 "b[6] = 1"
 
 # --- InductiveVal's layout, from the header's Lean version (task #655) ----
 # Format 4 InductiveVals end in `isRec isUnsafe isReflexive` up to Lean 4.37 and in
@@ -504,8 +552,8 @@ done
 # --olean-version reads every file as that version wrote it, in either direction
 rm -rf "$LV"; python3 -I tests/olean/reframe4.py "$LIB" "$LV" --version 4.37.0
 case_ "--olean-version: an old-layout file read in the new layout" 1 \
-  --olean --olean-version=4.38.0 --search-path=$LV Tiny
-case_ "…and modular" 1 --olean --modular --olean-version=4.38.0 --search-path=$LV Tiny
+  --olean --olean-version=4.38.0-nightly-2026-12-03 --search-path=$LV Tiny
+case_ "…and modular" 1 --olean --modular --olean-version=4.38.0-nightly-2026-12-03 --search-path=$LV Tiny
 rm -rf "$LV"; cp -r tests/olean/lib-nightly "$LV"
 python3 -I tests/olean/indflag.py 6 "$LV"/Tiny.olean* 2>/dev/null   # every hasLargeElim flipped
 case_grep "a new-layout file with a wrong flag" 1 "hasLargeElim is false" --olean --search-path=$LV Tiny
@@ -515,20 +563,28 @@ case_ "…and modular" 0 --olean --modular --olean-version=4.37.0 --search-path=
 case_grep "--olean-version: the workers are given it" 0 "--olean-version=4.37.0" \
   --olean --schedule-commands --olean-version=4.37.0 --search-path=$LV Tiny
 rm -rf "$LV"
-# the given version must write the files' format version (task #659): releases and release
-# candidates below 4.37.0 and nightlies before 2026-11-18 write format 2, the rest format 4;
-# a file of the other format is an error naming it
+# the given version must write the files' format version (tasks #659, #665): releases and
+# release candidates below 4.37.0 and nightlies before 2026-11-18 write format 2, below 4.38.0
+# and before 2026-12-09 format 4, the rest format 5; a file of another format is an error
+# naming it
 for v in 4.36.0 4.36.0-rc2 4.37.0-nightly-2026-11-17; do
   case_ "--olean-version=$v on format 2: read" 0 --olean --olean-version=$v --search-path=$LIB TinyUse
 done
-for v in 4.37.0 4.37.0-rc1 4.38.0-nightly-2026-11-18 4.37.0-pre; do
+for v in 4.37.0 4.37.0-rc1 4.38.0-nightly-2026-11-18 4.38.0-nightly-2026-12-09 4.37.0-pre; do
   case_grep "--olean-version=$v on format 2: a mismatch" 3 "format version 2, but --olean-version=$v" \
     --olean --olean-version=$v --search-path=$LIB TinyUse
+done
+for v in 4.38.0-nightly-2026-12-09 4.38.0-nightly-2026-12-10; do
+  case_ "--olean-version=$v on format 5: read" 0 --olean --olean-version=$v --search-path=$V5 Tiny
+done
+for v in 4.37.0 4.38.0-nightly-2026-12-08 4.36.0; do
+  case_grep "--olean-version=$v on format 5: a mismatch" 3 "format version 5, but --olean-version=$v" \
+    --olean --olean-version=$v --search-path=$V5 Tiny
 done
 rm -rf "$LV"; python3 -I tests/olean/reframe4.py "$LIB" "$LV"
 case_ "--olean-version=4.38.0-nightly-2026-11-18 on format 4: read (the old layout)" 0 \
   --olean --olean-version=4.38.0-nightly-2026-11-18 --search-path=$LV Tiny
-for v in 4.36.0 4.37.0-nightly-2026-11-17; do
+for v in 4.36.0 4.37.0-nightly-2026-11-17 4.38.0-nightly-2026-12-09; do
   case_grep "--olean-version=$v on format 4: a mismatch" 3 "format version 4, but --olean-version=$v" \
     --olean --olean-version=$v --search-path=$LV Tiny
   case_ "…and modular" 3 --olean --modular --olean-version=$v --search-path=$LV Tiny

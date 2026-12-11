@@ -105,7 +105,8 @@ not need `lean4export`. [§2](#the-olean-reader) describes the reader.
   of the version its header names. It only says how to read the files,
   and the headers normally say it. A file whose format version is not
   the one `VERSION` writes is an error (exit 3): format 2 before 4.37.0
-  and before nightly-2026-11-18, format 4 otherwise. It also goes with
+  and before nightly-2026-11-18, format 4 before 4.38.0 and before
+  nightly-2026-12-09, format 5 otherwise. It also goes with
   `--check-graph`.
 
 The checker finds a module as Lean does. It looks for the module's root
@@ -130,8 +131,8 @@ line and in an import. This excludes `/`, `\`, `.`, `..` and the empty
 component, so a module's files are always below the search-path
 directory that holds its root.
 
-The reader reads `.olean` format versions 2 and 4 and declines a file of
-another version (exit 2). It takes a module's constants from the
+The reader reads `.olean` format versions 2, 4 and 5 and declines a file
+of another version (exit 2). It takes a module's constants from the
 `constants` array of its module data. It does not read the prefix trees
 over the constant names that Lean v4.37 and later store beside them,
 although Lean's import looks constants up in those trees.
@@ -140,8 +141,19 @@ The header's Lean version string says how an inductive type is stored.
 Format 2, and format 4 from a release or release candidate below 4.38.0
 or a nightly before 2026-12-03, store no feature flags. Any other
 version, including one the reader cannot parse, is read in the newest
-layout, with the flags. Format 2 has no flags whatever the version
-says.
+layout, with the flags. Format 2 has no flags and format 5 always has
+them, whatever the version says.
+
+A `Nat` of 2^63 or more is stored as a big number:
+
+* Formats 2 and 4 store it as a GMP number. The reader reads only files
+  of a Lean built with GMP, and declines others (exit 2).
+* Format 5 stores the number's 64-bit digits, least significant first.
+  The number must be in the normal form that Lean computes with: a
+  whole number of digits, the last one not zero, and a value of 2^63 or
+  more. A number in another form is malformed input (exit 3). This
+  includes most numbers from the nightlies of 2026-12-09 and 2026-12-10,
+  which store 32-bit digits.
 
 ### General options
 
@@ -803,7 +815,7 @@ the objects it decodes and declines unsupported format versions.
 
 Every string the reader decodes, whether a name component or a string
 literal, must be valid UTF-8
-([`Region.strAt`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Region.lean#L504-L512)).
+([`Region.strAt`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Frontend/Olean/Region.lean#L541-L549)).
 A module whose read fails only at such a string is invalid input, and the
 checker rejects it; any other failed read is malformed input.
 
@@ -1701,6 +1713,11 @@ UTF-8, and a `\u` escape of a surrogate that is not one half of a pair,
 make the export invalid, and the checker rejects it. The official
 kernel's reader replaces either with U+FFFD, so it can take two different
 literals to be equal.
+
+A big number in an `.olean` file of format 5 that is not in normal form
+(§0) makes the file malformed. Lean loads such a file, and its runtime
+then gives the number another value than its digits say: a scalar is never
+equal to a big number, and a leading zero digit changes comparisons.
 
 ### Modular checking
 

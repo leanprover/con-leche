@@ -129052,3 +129052,59 @@ All four accept.
 **Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0 (e2e 717/717 as
 pinned, arena tutorial 90/92 as pinned, olean gate 698/698, self-check, trusted and `--jobs`
 sweeps, every gate).  Landed on master with `--no-ff`.
+
+## TASK #665 — `.olean` format 5: big numbers as byte arrays (lean4 #16240, #17053) (2026-12-10, agent/665-olean-v5, base master 1b8e4fc30)
+
+**What upstream changed.**  lean4 #16240 (2026-12-08, first in nightly-2026-12-09) dropped GMP
+and the runtime's own `mpz`: a big `Nat` is the `ByteArray` of its `BigNat` (`Init.Data.Nat.Big`),
+a scalar array of one-byte elements, tag 248; tag 250 (`LeanMPZ`) is retired.  `OLEAN_VERSION`
+went to 5 and header bit 0 (GMP) is always unset.  Nothing else in the layout changed (the
+compactor diff is the deleted `insert_mpz`; the framing, `ModuleData` and the records are format
+4's).  The big-number hash is unchanged (`hash_digits` before, `lean_nat_big_hash` over the bytes
+now: the same 64-bit words mixed), so the stored `Expr` hashes keep their meaning.  lean4
+#17053 (2026-12-10; nightly-2026-12-10 lacks it) then changed the digits from 32 to 64 bits
+WITHOUT a version bump: nightly-2026-12-09 writes 2^64 as 12 bytes, master as 16, and master's
+runtime truncates the 12-byte form (`n := size / 8`).
+
+**Rulings (the maintainer, 2026-12-10).**  Support format 5; no support for non-GMP files of
+formats 2 and 4.  Only 64-bit digits: the 32-bit form exists in two nightlies (2026-12-09,
+2026-12-10) and does not matter.  (A first version of this lane chose the digit size by the
+header's version string; dropped.)  Wait for the first nightly with #17053 and take its files as
+the fixtures then.
+
+**Design.**
+* `formatOfVersion`: 2 / 4 / 5 with the thresholds 4.37.0 + nightly-2026-11-18 and 4.38.0 +
+  nightly-2026-12-09 (no v4.38 release branch exists yet, so every 4.38 release has #16240).
+* `framed ver` (4 or 5) replaces `== 4` at the framing sites (`rootSlot`, `dataEnd`,
+  `Part.ofBytes`, the root's field count); `Seg.v4` became `Seg.ver`.
+* `flagsLayout 5 _` is always the new `InductiveVal` layout (format 5 postdates lean4 #16595).
+* `Region.bigAt c`: tag 248, element size 1, size a positive multiple of 8, top 64-bit digit
+  nonzero, value ≥ 2^63 — the normal form the runtime computes with; anything else is `none`,
+  i.e. malformed (exit 3), since Lean would take it for another number (a scalar never equals a
+  big number; a leading zero digit breaks comparisons).  Departure listed in OVERVIEW §14.  A
+  32-bit-digit number of the two nightlies reads as itself when its digit count is even (the same
+  bytes) and is malformed when odd: never misread.  `natP` dispatches on the OBJECT's segment
+  version.
+* `headerOk`: the GMP bit is required only in formats 2 and 4; in format 5 byte 6 is not read
+  (Lean refuses any set flag; meaning-free, as the reserved bits of formats 2/4 already are).
+* `hdrWalk` steps over a one-byte scalar array (the format-5 bignum) as over a GMP one.
+* Proofs: `Region.Sub.bigAt`, `natP` through `segEq`; `headerOk_checks` restated; the walk's
+  prefix lemma reads byte `g + 6` too.
+
+**Tests.**  `tests/olean/src/BigLit.lean` (prelude: `Eq`, `Nat`, `OfNat`; literals 2^63 − 1,
+2^63, 2^64 − 1, 2^64, 2^128, 2^128 + 1, and theorems true only of the exact values), compiled into
+`tests/olean/lib` (GMP, format 2) and, with Tiny, into `tests/olean/lib-v5` by
+nightly-2026-12-11, the first nightly with #17053 (2026-12-11; until then a stand-in widened
+from nightly-2026-12-09's files, in ca22c29ff, which con-ron #211 pins).  `tests/olean/bignum.py
+edit` changes single numbers.  `tests/olean.sh`: Lean's format-5 files (default and modular,
+Tiny and BigLit), a changed value (reject), five non-normal
+forms (malformed), a format-5 file relabelled 4 (decline without the GMP flag, malformed with
+it), the GMP flag in format 5 (read), `--olean-version` on format 5; the old "format 5
+declines" case is now version 6, and a format-4 file relabelled 5 rejects (new layout).
+`OleanTests`: `formatOfVersion` and `flagsLayout 5` guards.
+`scripts/olean-matrix.sh leanprover/lean4-nightly:nightly-2026-12-11`: `Init` (685 modules) accepted,
+default and modular.
+
+**Open.**  (1) Upstream changed the stored meaning of format 5 without bumping
+`OLEAN_VERSION`, against the comment on the constant itself; reported, not acted on.  (2) The GMP
+read (`mpzAt`) does not check normal form; formats 2/4 left as they are.

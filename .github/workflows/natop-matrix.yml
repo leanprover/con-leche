@@ -72,7 +72,7 @@
 # report gets diagnosed.  Nothing in this file does checking logic.
 #
 # THE .olean READER ROW.  The reader reads the files a toolchain wrote:
-# its format version (2 and 4 are read) and its object layouts.  A
+# its format version (2, 4 and 5 are read) and its object layouts.  A
 # toolchain that changes either makes the reader decline its files, and
 # ci.yml reads only the repository toolchain's.  Each run's verdict is
 # pinned in the script (accept, but `--modular` rejects the stable

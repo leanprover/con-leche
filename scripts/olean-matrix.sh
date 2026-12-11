@@ -3,7 +3,7 @@
 # (task #654).
 #
 # WHY THIS EXISTS.  The `.olean` reader reads the files a toolchain
-# wrote: format versions 2 and 4 (`ConLeche/Frontend/Olean/Region.lean`)
+# wrote: format versions 2, 4 and 5 (`ConLeche/Frontend/Olean/Region.lean`)
 # and the object layouts of `ModuleData` and the kernel's records.
 # A toolchain that changes the format or a layout makes the reader
 # decline, or misread, every file it wrote, and `ci.yml` reads only the

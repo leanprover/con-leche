@@ -21,8 +21,9 @@ the imports are the root's first field, so their names, the `Import`
 objects and the imports array are the file's first objects, from
 `dataStart` on, the array the first array object.  The read walks the
 objects from `dataStart` (`hdrWalk`; a constructor's size is its header's
-`m_cs_sz`, a string's its `m_size` past its 32-byte header, each rounded up
-to a word, as `object_compactor::alloc` lays them out) to the first array,
+`m_cs_sz`, a string's its `m_size` past its 32-byte header, a byte array's
+past its 24-byte header, each rounded up to a word, as
+`object_compactor::alloc` lays them out) to the first array,
 and decodes it in the region of the bytes up to its end (`importsPre`).  The
 result is a function of that prefix alone (`importsPre_extract`,
 `ConLeche/Verify/Frontend/Olean/Reads.lean`).
@@ -56,15 +57,18 @@ inductive HdrWalk where
 def wordUp (n : Nat) : Nat := (n + 7) / 8 * 8
 
 /-- The bytes an object of the import section takes at location `g`: a
-string its `m_size` past its 32-byte header, a constructor or a bignum
-its header's `m_cs_sz`, rounded up to a word. -/
+string its `m_size` past its 32-byte header, a byte array (a bignum of
+format 5) its `m_size` past its 24-byte header, a constructor or a GMP
+bignum its header's `m_cs_sz`, rounded up to a word. -/
 def hdrAdv (b : ByteArray) (g : Nat) : Nat :=
   wordUp (if (rdU8 b (g + 7)).toNat == tagString then 32 + (rdU64 b (g + 8)).toNat
+    else if (rdU8 b (g + 7)).toNat == tagScalarArray then 24 + (rdU64 b (g + 8)).toNat
     else (rdU8 b (g + 4)).toNat + 256 * (rdU8 b (g + 5)).toNat)
 
 /-- **The walk to the imports array** from location `g`: every object
 up to the first array is a constructor (a name, an `Import`), a string
-or a bignum, laid end to end; each read is inside the bytes. -/
+or a bignum (a GMP number, or a byte array of one-byte elements in
+format 5), laid end to end; each read is inside the bytes. -/
 def hdrWalk (b : ByteArray) (g : Nat) : HdrWalk :=
   if _h : g + 16 ≤ b.size then
     if (rdU8 b (g + 7)).toNat = tagArray then
@@ -72,7 +76,8 @@ def hdrWalk (b : ByteArray) (g : Nat) : HdrWalk :=
         .found g (g + 24 + 8 * (rdU64 b (g + 8)).toNat)
       else .short
     else if (rdU8 b (g + 7)).toNat ≤ 243 ∨ (rdU8 b (g + 7)).toNat = tagString ∨
-        (rdU8 b (g + 7)).toNat = tagMPZ then
+        (rdU8 b (g + 7)).toNat = tagMPZ ∨
+        ((rdU8 b (g + 7)).toNat = tagScalarArray ∧ (rdU8 b (g + 6)).toNat = 1) then
       if _hs : 8 ≤ hdrAdv b g then hdrWalk b (g + hdrAdv b g) else .bad
     else .bad
   else .short
