@@ -1692,7 +1692,7 @@ def whnfCoreLoopI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat) :
       pure e
     else
       let h := Expr.getAppFn e
-      let key := whnfCoreKeyC h e
+      let key := whnfCoreKeyC h e && (n + 1 == whnfCoreLoopFuel || (← prepModeM) &&& 1024 == 0)
       match ← (if key then whnfCoreLookupI cheap e else pure none) with
       | some r =>
         storeChainI cheap pend [] r

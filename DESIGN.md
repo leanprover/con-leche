@@ -129203,3 +129203,35 @@ fixtures, modulo the two `*_over_max_size` fixtures the switch moves).
    specialised firings keyed by `(R, xs, constructor node)` by pointer
    (inputs that are pointer-equal on re-firing, as the fields are),
    storing only where a firing's result is later re-entered.
+
+**Round 3 (2026-12-11): the same effect in lean4#16790 and lean4#10565.**
+lean4#16790 (official, merged 2026-11-27) caches only the first term of
+each `whnf_core` chain, which drops exactly the β-arm keys that re-link
+equal reducts above; its description records lost hits on
+`grind_field_kernel_cancel` (+18 % instructions there, fewer cycles).
+lean4#10565 (ConLeche's task #585) removed the *rule's* β-redex
+`(fun ps fields => …) ps fields`; the re-linking redex here is the
+*minor's*, `(λ _ ih. S ih) f (N.rec … f)`, which instantiating the rule
+body still builds.  Bit 1024 gives the cached core #16790's policy
+(lookup and store only at the chain's first term).  On master's own path
+(mode 1024, no preparation):
+
+| stream | 1024 (#16790 policy) | 1027 (+ mode 3) | 1831 (+ mode 807) |
+|---|---|---|---|
+| init-full | −1.08 % | −1.69 % | |
+| grind-ring-5 | +4.5 % | +5.5 % | +4.1 % |
+| shared-subterm | +289.9 % | +246.8 % | +245.1 % |
+| discarded-argument | +146.7 % | +127.3 % | +122.9 % |
+| discarded-argument-match | +4.7 % | +647.9 % | −8.9 % |
+| refute-cheap-last | +212.9 % | +194.6 % | +182.5 % |
+| magma-list-deep-n36 | −3.5 % | +58.1 % | −18.1 % |
+| magma-list-pair-n21 | −10.1 % | −38.4 % | −22.0 % |
+
+8. The Courant–Leroy regressions of the pre-reduction are #16790's
+   regressions: master's path under #16790's policy shows them without
+   any pre-reduction, and the β-shaped fix stops working under it.  The
+   intermediate chain keys are a hash-consing point that #16790 removes
+   (in official as here, if its cache compares keys structurally after
+   the pointer test).  A replacement that keeps #16790's memory
+   behaviour would have to re-link equal reducts without keeping every
+   intermediate term alive.
