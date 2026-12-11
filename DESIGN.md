@@ -129131,3 +129131,75 @@ bound).
 4. Not tried: sharing the prepared bodies across declarations (ruled out
    by the per-declaration memo ruling); hash-consing the `R` spines so
    equal reducts are pointer-equal.
+
+**Round 2 (2026-12-11): where the sharing goes.**  Instrumented
+(`ptrAddrUnsafe` behind `implemented_by`, removed again; commit
+5601b2ca3 has it): every memo hit whose stored key is a different
+pointer from the query, every miss, every ι step with the addresses of
+its major, prepared constructor, reduct and the reduct's last argument.
+
+*Shared-subterm, mode 35.*  The reduction count equals master's (6 000).
+Master asks `whnf` 1 995 times about the majors of the `N.add`
+recursion; 998 miss, 997 hit **the same pointer**.  The spike asks as
+often; 998 miss, 997 hit a **structurally equal copy** (the full
+comparison of a numeral-sized term each: `beqGoX`/`BeqSt.recordEq`, the
+quadratic).  Every twin is a pair of folded hypotheses `R_add 1 x` built
+by two firings: phase 1 builds the tower `IH_k = R_add 1 IH_{k-1}`;
+normalising `IH_{k+1}` later fires on `IH_k` and builds
+`R_add 1 (field of whnf IH_k)`, structurally `IH_k` again but fresh; the
+comparison then reaches the fresh one as a major.  Master runs the same
+algebra, but there `whnf(IH_k)` returns the **old** constructor node of
+phase 1: its ι reduct is the minor's β-redex `(λ _ ih. S ih) f'
+(N.rec … f')`, `whnfCore` stores β-arm keys, and the new β-redex is
+structurally equal to phase 1's with pointer-equal, shallow arguments —
+a cheap hit (master's 1 995 "slow" hits are exactly these, on λ-headed
+`whnfCore` keys) that hands back the old reduct, after which everything
+is pointer-shared.  The pre-normalised rule body has no β step, so
+nothing re-links.  The same holds at δ: master's `v args` is a β-redex
+with a stored key; substituting the prepared body directly loses it
+(bodies only, mode 37: magma-list-deep +81 % / +127 %).
+
+*Discarded-argument-match, mode 291* (prepared bodies only at the whnf
+δ): 6 409 reductions against master's 2 811 — the whnf path builds the
+specialised forms, lazy δ the plain ones, and the memos cannot share
+between them.  With both δ sites prepared (295) it is exactly 2 811.
+
+**The β-shaped variant** (bit 256: a specialised rule body is handed out
+as its cached closed λ applied to the values; bit 512: the same for the
+prepared definition bodies) restores the re-linking.  Final binary, one
+run each, Δ against mode 0 (master's own binary is −0.52 % against this
+build's mode 0, the spike's plumbing):
+
+| stream | 37 bodies | 39 +R | 295 +R, β rules | 807 +R, β both | 549 bodies, β | 3 +R, whnf | 259 +R, whnf, β rules |
+|---|---|---|---|---|---|---|---|
+| init-full | +0.63 % | +0.84 % | +2.99 % | +8.4 %¹ | | −1.55 % | +0.36 % |
+| grind-ring-5 | −0.7 % | −2.7 % | −1.7 % | +0.2 % | −0.4 % | −4.6 % | −3.6 % |
+| shared-subterm | −2.5 % | +238 % | −19.3 % | −17.1 % | −0.3 % | +249 % | −10.9 % |
+| discarded-argument | −1.6 % | +118 % | −10.5 % | −9.3 % | −0.4 % | +128 % | −3.0 % |
+| discarded-argument-match | +5.0 % | −13.1 % | −12.9 % | −13.7 % | −1.1 % | +64.9 % | +64.0 % |
+| refute-cheap-last | +4.1 % | +181 % | −7.3 % | −9.2 % | +0.2 % | +194 % | +4.6 % |
+| magma-list-deep-n21 | +81 % | +23 % | +17.5 % | −16.1 % | +1.4 % | +11 % | +5 % |
+| magma-list-deep-n36 | +127 % | +49 % | +39 % | −14.7 % | +3.3 % | +32 % | +22 % |
+| magma-list-pair-n21 | −19.6 % | −24.4 % | −21.1 % | −11.8 % | −10.4 % | −30 % | −27 % |
+| folded-constant-first | −3.7 % | −25 % | −17 % | −13.8 % | −0.2 % | −32 % | −24 % |
+| args-before-unfold | +0.5 % | −11.1 % | −5.7 % | −6.2 % | +0.1 % | −11 % | −5.9 % |
+
+¹ previous build (5601b2ca3), same code path.  Other perf streams within
+±2 % in every mode; no verdict changes (all perf streams, 656 e2e
+fixtures, modulo the two `*_over_max_size` fixtures the switch moves).
+
+**Findings, round 2.**
+5. The lost sharing is master's *accidental hash-consing*: a reduct that
+   is a β-redex has a `whnfCore` memo key, and an equal β-redex rebuilt
+   from pointer-equal pieces finds the old reduct cheaply.  Pre-reduced
+   bodies remove exactly that step.
+6. That step is also what the pre-reduction saves.  Put back (807),
+   every arena stream is at or below master (−9 to −17 % on the
+   Courant–Leroy ones, −12 to −16 % on magma) and init-full pays
+   +8.4 %; left out (3), init-full gains 1.5–3 % and the Courant–Leroy
+   streams lose ×2–×3.5.  The β key costs per δ/ι: a fresh k-node spine,
+   a lookup and a store.
+7. Open: a re-linking point cheaper than a β-redex key — e.g. a memo of
+   specialised firings keyed by `(R, xs, constructor node)` by pointer
+   (inputs that are pointer-equal on re-firing, as the fields are),
+   storing only where a firing's result is later re-entered.

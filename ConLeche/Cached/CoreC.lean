@@ -379,10 +379,6 @@ nothing to store. -/
 cheap mode `whnfCoreCheapC` (see `whnfCoreLoopI`). -/
 @[inline] def whnfCoreLookupI (cheap : Bool) (e : Expr) : CheckCM (Option Expr) := do
   let st ← get
-  if st.maxNatSize &&& 128 != 0 then
-    match (if cheap then st.whnfCoreCheapC else st.whnfCoreC).getKey? e with
-    | some e' => slowHitTrace "whnfCore" e' e
-    | none => pure ()
   if cheap then pure st.whnfCoreCheapC[e]? else pure st.whnfCoreC[e]?
 
 /-- **`whnf`'s easy cases** (official `whnf`, "Do not cache easy
@@ -404,15 +400,8 @@ only — the term the proofs unfold is unchanged. -/
     (f : Nat → Expr → CheckCM Expr) : Nat → Expr → CheckCM Expr :=
   fun d e => do
     match (get' (← get))[e]? with
-    | some r =>
-      if (← prepModeM) &&& 128 != 0 then
-        match (get' (← get)).getKey? e with
-        | some e' => slowHitTrace tag e' e
-        | none => pure ()
-      pure r
+    | some r => pure r
     | none =>
-      if (← prepModeM) &&& 128 != 0 then
-        dbgTrace s!"miss {tag} p={ptrAddrX e} {match Expr.getAppFn e with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"}" fun _ => pure ()
       let r ← f d e
       modify fun st =>
           let mp := get' st
@@ -426,14 +415,7 @@ index pair (`@[inline]` as `memoEI`). -/
     Nat → Expr → Expr → CheckCM Bool :=
   fun d a b => do
     match (← get).defeqC[(a, b)]? with
-    | some r =>
-      if (← prepModeM) &&& 128 != 0 then
-        match (← get).defeqC.getKey? (a, b) with
-        | some (a', b') => do
-          slowHitTrace "defeqL" a' a
-          slowHitTrace "defeqR" b' b
-        | none => pure ()
-      pure r
+    | some r => pure r
     | none =>
       let r ← f d a b
       modify fun st =>
@@ -1266,7 +1248,6 @@ def prepareMajorI (eager : Bool) (lv : Nat) (depth : Nat)
     if vE.isCtor && !vE.expr.isNatSuccApp then pure vE
     else if ← majorIsProofI eager lv depth rules vE.expr then pure vE
     else do
-      if (← prepModeM) &&& 128 != 0 then dbgTrace s!"call pm p={ptrAddrX vE.expr} {match Expr.getAppFn vE.expr with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"}" fun _ => pure ()
       let major₀ ← whnfI eager lv depth vE.expr
       let major₁ ← litToCtorIfNatI fe major₀
       majorToCtorI eager lv depth recName isK rules major₁
@@ -1344,10 +1325,8 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
             -- binders (the per-declaration memo), one substitution
             -- from the spine, no β-redex
             if (← prepModeM) &&& 64 != 0 then dbgTrace s!"iota {repr c}" fun _ => pure ()
-            if (← prepModeM) &&& 128 != 0 then dbgTrace s!"redex {repr c} maj={ptrAddrX (spineArg args mI)} res={ptrAddrX major}" fun _ => pure ()
             let body ← ruleBodyAtM fe c cj c cj us
             let red := Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP)
-            if (← prepModeM) &&& 128 != 0 then dbgTrace s!"red {repr c} maj={ptrAddrX (spineArg args mI)} ctor={ptrAddrX major} red={ptrAddrX red} ih={match red with | .app _ a => ptrAddrX a | _ => 0} f0={ptrAddrX (margs.getD (margs.size - 1) major)}" fun _ => pure ()
             pure (some red)
           else pure none
         else pure none
@@ -1429,12 +1408,10 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
           let margs := getAppArgsArr major
           if margs.size = cnP + rl.nfields then do
             if (← prepModeM) &&& 16 != 0 then dbgTrace s!"fire {i}" fun _ => pure ()
-            if (← prepModeM) &&& 128 != 0 then dbgTrace s!"redex R{i} maj={ptrAddrX args[majPos]} res={ptrAddrX major}" fun _ => pure ()
             let body ← specRhsI eager lv depth i sr rl
             let vals := args.extract 0 sr.k ++ margs.extract cnP margs.size
             let red := if (← prepModeM) &&& 256 != 0 then Expr.mkAppN body vals.toList
               else Expr.instantiateRev (Expr.lamBody vals.size body) vals
-            if (← prepModeM) &&& 128 != 0 then dbgTrace s!"red R{i} maj={ptrAddrX args[majPos]} ctor={ptrAddrX major} red={ptrAddrX red} ih={match red with | .app _ a => ptrAddrX a | _ => 0} f0={ptrAddrX (margs.getD (margs.size - 1) major)}" fun _ => pure ()
             pure (some (mkAppRange red args (majPos + 1) args.size))
           else pure none
         | none => pure none
@@ -2406,7 +2383,6 @@ def defeqLazyI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) : CheckCM Bo
   if ← propIrrelI eager lv depth a b then pure true else
   let a' ← whnfCoreI eager lv true depth a
   let b' ← whnfCoreI eager lv true depth b
-  if (← prepModeM) &&& 128 != 0 then dbgTrace s!"lazy a'={ptrAddrX a'} {match Expr.getAppFn a' with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"} b'={ptrAddrX b'} {match Expr.getAppFn b' with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"}" fun _ => pure ()
   match ← quickDefEqI eager lv depth a' b' with
   | some v => pure v
   | none =>
@@ -2425,13 +2401,9 @@ termination_by (lv, 63, 0, 0)
 /-- Twin of `defeqBody`. -/
 def defeqBodyI (eager : Bool) (lv : Nat) : Nat → Expr → Expr → CheckCM Bool :=
   fun depth a b => do
-    if (← prepModeM) &&& 128 != 0 then dbgTrace s!"deq a={ptrAddrX a} {match Expr.getAppFn a with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"} b={ptrAddrX b} {match Expr.getAppFn b with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"}" fun _ => pure ()
-    if a == b then
-      if (← prepModeM) &&& 128 != 0 then slowHitTrace "defeqEq" a b
-      pure true else
+    if a == b then pure true else
     match ctorTargetForC fe eager a b with
     | some c =>
-      if (← prepModeM) &&& 128 != 0 then dbgTrace s!"call ctA {match Expr.getAppFn a with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"}" fun _ => pure ()
       let w ← whnfI eager lv depth a
       match ctorHeadAgainstC fe c w with
       | some true => defeqLazyI eager lv depth w b
@@ -2440,7 +2412,6 @@ def defeqBodyI (eager : Bool) (lv : Nat) : Nat → Expr → Expr → CheckCM Boo
     | none =>
     match ctorTargetForC fe eager b a with
     | some c =>
-      if (← prepModeM) &&& 128 != 0 then dbgTrace s!"call ctB {match Expr.getAppFn b with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"}" fun _ => pure ()
       let w ← whnfI eager lv depth b
       match ctorHeadAgainstC fe c w with
       | some true => defeqLazyI eager lv depth a w
