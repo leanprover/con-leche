@@ -129052,3 +129052,82 @@ All four accept.
 **Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0 (e2e 717/717 as
 pinned, arena tutorial 90/92 as pinned, olean gate 698/698, self-check, trusted and `--jobs`
 sweeps, every gate).  Landed on master with `--no-ff`.
+
+## TASK #666 — spike: head-normalised definition bodies, specialised recursors (2026-12-11, branch agent/666-prep, base master 1b8e4fc30)
+
+**A measurement spike, not for landing** (five `KnotCongr` theorems
+`sorry`; traces in the core).  The maintainer's idea: a δ step is always
+followed by reducing the body, and the part of that reduction that does
+not depend on the arguments is the same at every unfolding — so do it
+once.  (1) At δ with all leading λs supplied, use the body
+head-normalised at free variables, cached per declaration in
+`CState.prepC`.  (2) A recursor stuck in such a body is replaced by a
+*specialised recursor* `R` (a synthetic constant, record in
+`CState.specs`): its prefix (parameters, motives, minors) fixed, its
+own parameters the body's binders the prefix mentions (closed under the
+binders' types), its rules the stored ones at the prefix with the
+induction hypotheses folded to `R xs …` (cf. #366 finding 3, `f.prec`).
+(3) A rule body of `R` is head-normalised and specialised in turn on
+first firing (`CState.specRhsC`).  The run-time switch is
+`--max-nat-size=134217728+m`, `m` a bit set: 1 prepared bodies at the
+whnf loop's δ, 2 specialised recursors, 4 also at the six lazy-δ
+unfoldings, 8 no rule-body normalisation, 32 normalise by cheap
+`whnfCore` instead of `whnf`, 16/64 traces.  `R` is inferred through
+its stored type; `defeqStuck` compares an `R` application against
+anything else as the recursor's application.
+
+**Two things the design needs** (both found by blow-ups, both built in):
+* An abstract normalisation never δ-unfolds a constant the core
+  computes on literals (the 14 `Nat` operations, `ByteArray.size`,
+  `getAsNat!`): `Nat.ble x 100` unfolded at a variable becomes unary
+  recursion at every later literal use (grind-ring-5 > 1.7 T
+  instructions).  The abstract normalisations open their binders at
+  `prepBase = 16384`, which marks them (and keeps their memo entries
+  apart); above `2^15` the saturated `fvarB` makes every range check walk.
+* `R` takes only the binders its prefix mentions: with all of `N.add a
+  b`'s binders, every folded hypothesis carried the unevaluated major
+  `a`, and subproblems master shares became distinct (shared-subterm ×38,
+  discarded-argument ×19).
+
+**Measurements** (instructions:u, one run each, `--jobs=8`, Δ against
+mode 0 of the same binary, which is master's code path).  Verdicts: all
+656 e2e fixtures present in a fresh worktree agree with mode 0 in modes
+3 and 39, except the two `*_over_max_size` fixtures (the switch moves the
+bound).
+
+| stream | mode 0 | 37 (1, lazy δ, whnfCore) | 35 (+R, whnfCore) | 39 (+R, lazy δ) | 3 (+R, whnf) | 7 (+R, whnf, lazy δ) |
+|---|---|---|---|---|---|---|
+| init-full | 262.61 G | −0.50 % | −0.46 % | −1.02 % | −2.96 % | exit 134 (memory) |
+| grind-ring-5 | 9.22 G | −1.2 % | −3.8 % | −3.8 % | −5.4 % | +1.6 % |
+| folded-constant-first | 0.072 G | −3.5 % | −26.0 % | −25.9 % | −32.9 % | −32.9 % |
+| args-before-unfold | 0.059 G | +0.1 % | −11.9 % | −11.8 % | −12.0 % | −12.0 % |
+| magma-list-pair-n21 | 114.56 G | | −25.0 % | −25.1 % | −30.5 % | −30.6 % |
+| magma-list-pair-n7 | 9.91 G | | −27.1 % | −27.1 % | −33.4 % | −33.4 % |
+| magma-list-deep-n21 | 10.23 G | | +21.1 % | +21.1 % | +9.0 % | +9.0 % |
+| magma-list-deep-n36 | 134.81 G | | +45.9 % | +45.8 % | +29.8 % | +29.7 % |
+| discarded-argument-match | 0.204 G | +4.7 % | +68.1 % | −14.2 % | +64.2 % | −23.5 % |
+| discarded-argument | 0.073 G | −1.9 % | +127.8 % | +116.0 % | +127.6 % | +2.7 % |
+| shared-subterm | 0.139 G | −2.5 % | +248.3 % | +236.5 % | +248.3 % | +232.7 % |
+| refute-cheap-last | 0.101 G | | +194.5 % | +180.1 % | +194.3 % | +17.3 % |
+| unroll-versus-evaluate | 0.033 G | +0.2 % | +0.0 % | +0.2 % | −0.0 % | +43.4 % |
+| fueled-chain | 0.292 G | | +1.6 % | +1.1 % | +1.6 % | +1.0 % |
+
+(The other perf streams move by less than ±0.6 % in every mode.)
+
+**Findings.**
+1. *Step 1 alone is cheap and small*: −0.5 % on init-full, −1.2 % on
+   grind-ring-5.  Normalising by cheap `whnfCore` at both δ sites (37)
+   is benign everywhere; full `whnf` at the lazy-δ sites (7) changes
+   lazy δ's granularity (unroll-versus-evaluate +43 %, init-full out of
+   memory).
+2. *The specialised recursors carry the gains* — init-full −3 %,
+   reflection-style proofs −5 to −33 % — and all the regressions.
+3. *The regressions are per-step, not extra steps*: on shared-subterm
+   mode 35 fires exactly master's 6 000 reductions; the time goes to
+   structural `Expr` equality (`beqGoX`, `BeqSt.recordEq`) between equal,
+   pointer-distinct terms in memo keys — #366 finding 4 again.  On
+   refute-cheap-last mode 3 takes 3 007 steps against 2 605 (+15 %) for
+   +194 % instructions.
+4. Not tried: sharing the prepared bodies across declarations (ruled out
+   by the per-declaration memo ruling); hash-consing the `R` spines so
+   equal reducts are pointer-equal.
