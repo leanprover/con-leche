@@ -224,11 +224,12 @@
 # and a 4096-byte literal whose size and bytes the certified fast path computes (`ByteArray.size`
 # is stored before `UInt8.ofNat` here: its install does not read it).  The three twins
 # (cut from an earlier export of the same source) patch one literal's hex: uppercase, an odd
-# number of digits, a non-digit — malformed input (exit 3), as the toolchain's own reader says.
+# number of digits, a non-digit — rejected (exit 1): the format's specification gives such a
+# literal no bytes, and the toolchain's own reader fails on it too.
 0 byte_lits.ndjson
-3 byte_lit_upper_hex.ndjson
-3 byte_lit_odd_hex.ndjson
-3 byte_lit_nonhex.ndjson
+1 byte_lit_upper_hex.ndjson
+1 byte_lit_odd_hex.ndjson
+1 byte_lit_nonhex.ndjson
 # The certified byte array operations (scripts/mk_byte_op_fixtures.py, from byte_lits.ndjson):
 # `ByteArray.size` resp. `ByteArray.getAsNat!` replaced by a constant zero — the install's
 # recurrence check declines (never accepts: the fast path would compute values the stored

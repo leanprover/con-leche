@@ -315,7 +315,7 @@ Lean kernel arena
 | exit | verdict | meaning |
 |---|---|---|
 | 0 | accepted | Every declaration checked. |
-| 1 | rejected | A declaration is invalid: for example a type error, a bad inductive type, or a proof of the wrong statement. Or a string in the export is not Unicode text (§14). |
+| 1 | rejected | A declaration is invalid: for example a type error, a bad inductive type, or a proof of the wrong statement. Or a string in the export is not Unicode text (§14), or a byte array literal in it is not pairs of lowercase hexadecimal digits. |
 | 2 | declined | The checker found a feature that it does not support, and says which. It claims nothing about the input. |
 | 3 | error | Bad usage, malformed or missing input, or an internal failure. |
 

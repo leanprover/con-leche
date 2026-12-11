@@ -129108,3 +129108,17 @@ default and modular.
 **Open.**  (1) Upstream changed the stored meaning of format 5 without bumping
 `OLEAN_VERSION`, against the comment on the constant itself; reported, not acted on.  (2) The GMP
 read (`mpzAt`) does not check normal form; formats 2/4 left as they are.
+
+## TASK #667 — a byte array literal that is not lowercase hexadecimal pairs is rejected (2026-12-11, agent/667-hex-reject, base master 1b360a218)
+
+**Ruling (maintainer, 2026-12-11).**  An invalid hex digit in a `byteArrayVal` literal is
+clearly wrong input against a specification (`Spec.hexValue?` in `Verify/Scan/Spec/Schema.lean`
+gives it no bytes), so it is a reject, not malformed input.
+
+**Change.**  `ScanErr.toError` sends `.badByteArrayVal` to `.invalid` (exit 1), beside
+`.badUtf8`/`.badSurrogate`; every other syntactic failure stays `.internal` (exit 3).  The
+fixtures `byte_lit_upper_hex`, `byte_lit_odd_hex`, `byte_lit_nonhex` (uppercase, odd count,
+non-digit) move from 3 to 1 in `tests/e2e-expected.txt`; `ScanTests` guards the mapping; the
+OVERVIEW exit-code table names the case.  Not a departure: the toolchain's reader also fails on
+such a literal.  To port: con-ron `export_c.rs` `scan_err_to_error` and its refinement, then
+con-agua.

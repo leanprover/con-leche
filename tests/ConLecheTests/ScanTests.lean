@@ -145,6 +145,7 @@ def digitPattern (k : Nat) : String :=
 -- malformed JSON is an error (`internal`, exit 3)
 #guard (match ScanErr.toError ⟨0, .badUtf8⟩ with | .invalid _ => true | _ => false)
 #guard (match ScanErr.toError ⟨0, .badSurrogate⟩ with | .invalid _ => true | _ => false)
+#guard (match ScanErr.toError ⟨0, .badByteArrayVal⟩ with | .invalid _ => true | _ => false)
 #guard (match ScanErr.toError ⟨0, .badEscape⟩ with | .internal _ => true | _ => false)
 #guard (match ScanErr.toError ⟨0, .expectedString⟩ with | .internal _ => true | _ => false)
 

@@ -579,11 +579,13 @@ Unicode text — bytes that are not UTF-8, or an escaped surrogate
 without its pair — denotes no `String` (a sequence of Unicode scalar
 values), so the export is rejected (exit 1), as a declaration that
 does not check is: a decoder that read such a string leniently would
-take two different literals for one.  Every other syntactic failure is
-malformed input (exit 3). -/
+take two different literals for one.  A byte array literal that is not
+pairs of lowercase hexadecimal digits denotes no bytes under the
+format's specification (`Spec.hexValue?`), and is rejected the same
+way.  Every other syntactic failure is malformed input (exit 3). -/
 def ScanErr.toError (e : ScanErr) : CheckError :=
   match e.what with
-  | .badUtf8 | .badSurrogate => .invalid (ScanErr.render e)
+  | .badUtf8 | .badSurrogate | .badByteArrayVal => .invalid (ScanErr.render e)
   | _ => .internal (ScanErr.render e)
 
 /-- Scan and apply the LAST line of a stream — the one no newline
