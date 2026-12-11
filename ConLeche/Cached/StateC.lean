@@ -347,12 +347,29 @@ structure CState where
 
 instance : Inhabited CState := ⟨{}⟩
 
+/-- Task #666 spike instrumentation: pointer inequality. -/
+unsafe def ptrNeUnsafe (a b : Expr) : Bool := ptrAddrUnsafe a != ptrAddrUnsafe b
+
+@[implemented_by ptrNeUnsafe] def ptrNeX (_a _b : Expr) : Bool := true
+
+unsafe def ptrAddrXUnsafe (a : Expr) : USize := ptrAddrUnsafe a
+
+@[implemented_by ptrAddrXUnsafe] def ptrAddrX (_a : Expr) : USize := 0
+
+/-- Task #666 spike instrumentation: a memo hit whose stored key is not
+the query's pointer (a structural comparison was paid), traced with the
+site and the head of the key. -/
+def slowHitTrace (tag : String) (stored k : Expr) : StateT CState CheckM Unit :=
+  if ptrNeX stored k then
+    dbgTrace s!"slowhit {tag} stored={ptrAddrX stored} q={ptrAddrX k} {match Expr.getAppFn k with | .const n _ => repr n | .fvar .. => "fvar" | .lam .. => "lam" | .proj .. => "proj" | _ => "other"}" fun _ => pure ()
+  else pure ()
+
 /-- Task #666 spike: the mode, read off `maxNatSize` (`--max-nat-size
 134217728+m`): bit 1 head-normalised bodies at δ in `whnf`, bit 2
 specialised recursors, bit 4 head-normalised bodies at lazy δ too, bit 8
 no head normalisation of the specialised rules' bodies. -/
 @[inline] def prepModeM : StateT CState CheckM Nat := do
-  pure ((← get).maxNatSize % 128)
+  pure ((← get).maxNatSize % 1024)
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000
@@ -389,7 +406,8 @@ def instListM (e : Expr) (vs : List Expr) (d : Nat := 0) : CheckCM Expr :=
     if e.bvarB ≤ d then (e, s)
     else
       match s.instC[(e, vs, d)]? with
-      | some r => (r, s)
+      | some r =>
+        (r, s)
       | none =>
         let mp := s.instC
         let s := { s with instC := {} }
