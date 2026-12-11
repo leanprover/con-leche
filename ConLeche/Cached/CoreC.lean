@@ -514,32 +514,96 @@ def specOkF (fe : FEnv) (cv : ConstantVal) (us : List Level) (mI : Nat) (isK : B
       iotaNoCert fe.find? isK induct (recFireLevelCount rl cvj.levelParams)
     | _ => false
 
+/-- The free variables at or above `depth` occurring in `e` (memoised walk). -/
+partial def fvarsAboveGo (depth : Nat) (e : Expr) :
+    StateM (Std.HashMap Expr Unit × Std.HashMap Nat Unit) Unit := do
+  if e.fvarB ≤ depth then return
+  if (← get).1.contains e then return
+  modify fun (v, r) => (v.insert e (), r)
+  match e with
+  | .fvar i ty => do
+    modify fun (v, r) => (v, r.insert i ())
+    fvarsAboveGo depth ty
+  | .app f a => do fvarsAboveGo depth f; fvarsAboveGo depth a
+  | .lam t b | .forallE t b => do fvarsAboveGo depth t; fvarsAboveGo depth b
+  | .letE t v b => do fvarsAboveGo depth t; fvarsAboveGo depth v; fvarsAboveGo depth b
+  | .proj _ _ b => fvarsAboveGo depth b
+  | _ => pure ()
+
+/-- Replace the free variables of the map (memoised walk). -/
+partial def renameFvarsGo (depth : Nat) (m : Std.HashMap Nat Expr) (e : Expr) :
+    StateM (Std.HashMap Expr Expr) Expr := do
+  if e.fvarB ≤ depth then return e
+  if let some r := (← get)[e]? then return r
+  let r ← match e with
+    | .fvar i ty => do
+      match m[i]? with
+      | some x => pure x
+      | none => pure (.fvar i (← renameFvarsGo depth m ty))
+    | .app f a => do pure (.app (← renameFvarsGo depth m f) (← renameFvarsGo depth m a))
+    | .lam t b => do pure (.lam (← renameFvarsGo depth m t) (← renameFvarsGo depth m b))
+    | .forallE t b => do pure (.forallE (← renameFvarsGo depth m t) (← renameFvarsGo depth m b))
+    | .letE t v b => do
+      pure (.letE (← renameFvarsGo depth m t) (← renameFvarsGo depth m v) (← renameFvarsGo depth m b))
+    | .proj sn i b => do pure (.proj sn i (← renameFvarsGo depth m b))
+    | _ => pure e
+  modify (·.insert e r)
+  return r
+
+/-- The positions among `k` binders at `depth` that `pre` mentions,
+closed downwards under the binders' types `doms`. -/
+def selectBindersC (depth k : Nat) (pre doms : Array Expr) : Array Nat := Id.run do
+  let ((), (_, occ0)) := (pre.forM (fvarsAboveGo depth)).run ({}, {})
+  let mut occ := occ0
+  let mut j := k
+  for _ in [0:k] do
+    j := j - 1
+    if occ.contains (depth + j) then
+      let ((), (_, o2)) := (fvarsAboveGo depth (doms[j]?.getD (.sort .zero))).run ({}, occ)
+      occ := o2
+  return (Array.range k).filter (fun j => occ.contains (depth + j))
+
 /-- The specialised recursor of `c.{us} pre` over the binders
-`fvs` (types `doms`) opened at `depth`, made on first use. -/
+`fvs` (types `doms`) opened at `depth`, made on first use: its
+parameters are the binders the prefix mentions, closed under the
+binders' types, renamed to the fresh range above `fvs`.  Answers its
+number and the positions of its parameters among `fvs`. -/
 def getSpecM (fe : FEnv) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
     (rules : List RecRule) (pre : Array Expr) (depth : Nat) (fvs doms : Array Expr) :
-    CheckCM (Option Nat) := do
-  -- a prefix closed in the binders needs none of them
-  let closed := pre.all (·.fvarB ≤ depth)
-  let k := if closed then 0 else fvs.size
-  let key := Expr.abstractRangeC (Expr.mkAppN (.const c us) pre.toList) depth k
-  match (← get).specKey[(k, key)]? with
-  | some i => pure (some i)
+    CheckCM (Option (Nat × Array Nat)) := do
+  let k := fvs.size
+  let sel := selectBindersC depth k pre doms
+  let s := sel.size
+  let D := depth + k
+  -- rename the selected binders to `D ..< D + s`
+  let (m, doms') := Id.run do
+    let mut m : Std.HashMap Nat Expr := {}
+    let mut doms' : Array Expr := #[]
+    for p in [0:s] do
+      let jj := sel[p]!
+      let (ty', _) := (renameFvarsGo depth m (doms[jj]?.getD (.sort .zero))).run {}
+      doms' := doms'.push ty'
+      m := m.insert (depth + jj) (.fvar (D + p) ty')
+    return (m, doms')
+  let (pre', _) := (pre.mapM (renameFvarsGo depth m)).run {}
+  let key := Expr.abstractRangeC (Expr.mkAppN (.const c us) pre'.toList) D s
+  match (← get).specKey[(s, key)]? with
+  | some i => pure (some (i, sel))
   | none =>
     let recTy ← constTyAtM fe c c us
     match piBodyC rP recTy with
     | none => pure none
     | some rest =>
-      let rest := Expr.instantiateRev rest pre
-      let ds := if closed then [] else doms.toList
-      let ty := Expr.closeTelescopeC ds depth rest
+      let rest := Expr.instantiateRev rest pre'
+      let ds := doms'.toList
+      let ty := Expr.closeTelescopeC ds D rest
       let sr : SpecRec :=
-        { recN := c, us, k, doms := ds.mapIdx fun j d => Expr.abstractRangeC d depth j, prefixAbs := pre.map (Expr.abstractRangeC · depth k),
-          ty, mI, rP, isK, rules }
-      let i ← modifyGet fun s =>
-        let i := s.specs.size
-        (i, { s with specs := s.specs.push sr, specKey := s.specKey.insert (k, key) i })
-      pure (some i)
+        { recN := c, us, k := s, doms := ds.mapIdx fun j d => Expr.abstractRangeC d D j,
+          prefixAbs := pre'.map (Expr.abstractRangeC · D s), ty, mI, rP, isK, rules }
+      let i ← modifyGet fun st =>
+        let i := st.specs.size
+        (i, { st with specs := st.specs.push sr, specKey := st.specKey.insert (s, key) i })
+      pure (some (i, sel))
 
 /-- Replace each stuck recursor application at the head of `s` (through
 projections and majors) by its specialised recursor. -/
@@ -558,10 +622,9 @@ def specializeM (fe : FEnv) (depth : Nat) (fvs doms : Array Expr) : Nat → Expr
           let args := getAppArgsArr s
           if args.size ≥ mI + 1 && specOkF fe cv us mI isK rules then
             match ← getSpecM fe c us mI rP isK rules (args.extract 0 rP) depth fvs doms with
-            | some i =>
+            | some (i, sel) =>
               let major' ← specializeM fe depth fvs doms n args[mI]!
-              let sk := ((← get).specs[i]?.map (·.k)).getD 0
-              let xs := if sk == 0 then #[] else fvs
+              let xs := sel.map (fvs[·]!)
               let rest := (args.extract rP args.size).set! (mI - rP) major'
               pure (Expr.mkAppN (Expr.mkAppN (.const (specName i) []) xs.toList) rest.toList)
             | none => pure s
@@ -1261,6 +1324,7 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
             -- lean4 PR #10565's ι step: the rule's body under its
             -- binders (the per-declaration memo), one substitution
             -- from the spine, no β-redex
+            if (← prepModeM) &&& 64 != 0 then dbgTrace s!"iota {repr c}" fun _ => pure ()
             let body ← ruleBodyAtM fe c cj c cj us
             pure (some (Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP)))
           else pure none
@@ -1313,7 +1377,9 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
       modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) (Expr.abstractRangeC folded depth nb) }
       let pm ← prepModeM
       if pm &&& 16 != 0 then dbgTrace s!"rhs> {i} {repr sr.recN} {repr rl.ctor}" fun _ => pure ()
-      let w ← if pm &&& 8 == 0 then whnfI eager lv (depth + nb) folded else pure folded
+      let w ← if pm &&& 8 != 0 then pure folded
+        else if pm &&& 32 != 0 then whnfCoreI eager lv true (depth + nb) folded
+        else whnfI eager lv (depth + nb) folded
       if pm &&& 16 != 0 then dbgTrace s!"rhs< {i}" fun _ => pure ()
       let w ← if pm &&& 2 != 0 then specializeM fe depth bvs (xdoms ++ fdoms) 8 w else pure w
       let b := Expr.abstractRangeC w depth nb
@@ -1339,6 +1405,7 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
         | some rl =>
           let margs := getAppArgsArr major
           if margs.size = cnP + rl.nfields then do
+            if (← prepModeM) &&& 16 != 0 then dbgTrace s!"fire {i}" fun _ => pure ()
             let body ← specRhsI eager lv depth i sr rl
             let vals := args.extract 0 sr.k ++ margs.extract cnP margs.size
             pure (some (mkAppRange (Expr.instantiateRev body vals) args (majPos + 1) args.size))
@@ -1363,7 +1430,8 @@ def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
     modify fun s => { s with prepC := s.prepC.insert (n, us) (k, Expr.lamBody k v) }
     let pm ← prepModeM
     if pm &&& 16 != 0 then dbgTrace s!"prep> {repr n} k={k} d={depth}" fun _ => pure ()
-    let w ← whnfI eager lv (depth + k) body
+    let w ← if pm &&& 32 != 0 then whnfCoreI eager lv true (depth + k) body
+      else whnfI eager lv (depth + k) body
     if pm &&& 16 != 0 then dbgTrace s!"prep< {repr n}" fun _ => pure ()
 
     let w ← if pm &&& 2 != 0 then specializeM fe depth fvs doms 8 w else pure w
@@ -2263,6 +2331,7 @@ def defeqStuckI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   let ua ← unspecM fe a
   let ub ← unspecM fe b
   if ua.isSome || ub.isSome then
+    if (← prepModeM) &&& 16 != 0 then dbgTrace s!"unspec {ua.isSome} {ub.isSome} {Expr.getAppFn a == Expr.getAppFn b}" fun _ => pure ()
     if Expr.getAppFn a == Expr.getAppFn b then
       let as₁ := Expr.getAppArgsC a
       let as₂ := Expr.getAppArgsC b
