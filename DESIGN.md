@@ -129280,3 +129280,40 @@ binder) unprepared (295 → 2343: +0.69 %).  Bit 4096 prepares nothing:
    them at δ; shared-subterm, refute-cheap-last, discarded-argument
    without them at ι).  A cheaper re-linking point would let direct
    δ/ι and the pre-reduction keep their savings.
+
+**Round 5 (2026-12-12): reduction of open terms** (bit 8192, commit
+a84c7e48a).  The prepared bodies are reduced in place under their λs,
+with the binders as loose bound variables: no opening, no abstraction,
+no closed λ to build.  The core's substitutions (`instantiateRev`,
+`instantiate1`) assume closed values — an open value is not lifted under
+binders — so β, ζ, ι and the δ use switch to the lifting
+`instantiateLiftC` where a value is open (an O(1) `bvarB` test per
+value).  A variable head is stuck; an open major gets no type-based
+rescue (K, structure η, `And`, the proof test of #658) and is
+head-normalised only where its family is never a proposition; an ι that
+would need a certificate on open arguments stays stuck.  The specialised
+recursor's parameters are selected on loose bound variables and renamed
+by one lifting substitution; a rule body is folded on the raw rule
+(its hypotheses' prefix arguments are the rule's own bound variables),
+then the prefix is substituted.  One more congruence theorem `sorry`
+(`prepareMajorI_congr`).
+
+| stream | 10277 bodies, open | 10535 + specialised, β rules, open | 8487 = 10535 without the inert check | 11047 = 10535 + β δ |
+|---|---|---|---|---|
+| init-full | −2.41 % (fvar 2085: −1.29 %) | **−1.97 %** (fvar 2343: +0.71 %) | −1.32 % (fvar 295: +2.6 %) | +3.42 % |
+| mathlib-full | | **+4.49 %** (fvar 295: +9.95 %) | | |
+| grind-ring-5 | −0.7 % | −4.2 % | −3.9 % | −2.4 % |
+| shared-subterm | −1.9 % | −20.5 % | −20.4 % | −18.3 % |
+| discarded-argument-match | +10.0 % | −10.1 % | −10.1 % | −12.2 % |
+| refute-cheap-last | +4.9 % | −8.4 % | −8.3 % | −10.1 % |
+| folded-constant-first | −2.6 % | −18.3 % | −18.2 % | −14.7 % |
+| magma-list-deep-n36 | +141 % | +45.4 % | +45.4 % | −16.6 % |
+| magma-list-pair-n21 | −9.2 % | −12.3 % | −12.3 % | −3.0 % |
+
+(Direct δ alone, 4101, same binary: init-full −3.02 %.  Other perf
+streams within ±1.1 %.  Verdicts: all perf streams and the 656 e2e
+fixtures as mode 0, modulo the two `*_over_max_size` fixtures.)
+
+10. Open-term reduction removes about 2.7 points of bookkeeping on
+    init-full and halves the Mathlib cost, but Mathlib stays +4.5 %
+    where init-full is −2 %.
