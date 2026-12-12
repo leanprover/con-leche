@@ -12,7 +12,7 @@ every projection table `env` has is `env'`'s.  Every rule reads the environment 
 premise is a lookup that succeeds (`find? = some`, `findTable? = some`, `findProj? = some`), or a
 Boolean or `Option` reader that answers `true`/`some` only through such lookups
 (`unfoldDefinition`, `natLitStored`, `isProofFast`, `unitLikeShape`, `iotaNoCert`,
-`projGuardRows`, `andRescueSlots`, `etaRescueTable?`).  The one reader with a fallback at a
+`projGuardRows`, `etaRescueTable?`).  The one reader with a fallback at a
 failed lookup, `unwrapIdDefs` (it stops at a head it cannot unfold), is read only where its
 result is a sort or a `∀`, which a stopped walk never is.  So every derivation at `env` is one
 at `env'` (`Red.mono`, `DefEq.mono`, `Infer.mono`, …), by a structural induction that rebuilds
@@ -301,16 +301,6 @@ theorem projGuardRows (h : Ext env env') {entry : ProjEntry} {us : List Level}
   | none => rw [hI] at hc; exact nomatch hc
   | some ci => rw [hI] at hc; rw [h.find _ ci hI]; exact hc
 
-theorem andRescueSlots (h : Ext env env') {c : Name} {nP : Nat}
-    (hc : andRescueSlots env c nP = true) : andRescueSlots env' c nP = true := by
-  simp only [ConLeche.andRescueSlots, andRescueSlotsOf, List.all_eq_true] at hc ⊢
-  intro j hj
-  have := hc j hj
-  split at this
-  · rename_i e he
-    rw [h.findProj he]; exact this
-  · exact nomatch this
-
 theorem unitLikeShape (h : Ext env env') {w : Expr} {r : Expr × Nat}
     (hc : unitLikeShape env w = some r) : unitLikeShape env' w = some r := by
   unfold ConLeche.unitLikeShape at hc ⊢
@@ -383,10 +373,6 @@ theorem Red.mono (hx : Ext env env') : ∀ {d : Nat} {e e' : Expr}, Red env d e 
   | _, _, _, .rescueEta h₁ h₂ h₃ h₄ i₁ r₁ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃ =>
     .rescueEta (hx.find _ _ h₁) (hx.find _ _ h₂) (hx.find _ _ h₃) (hx.etaRescue h₄)
       (Infer.mono hx i₁) (Red.mono hx r₁) h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃
-  | _, _, _, .rescueAnd h₁ h₂ h₃ i₁ r₁ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃ i₂ e₁ i₃ i₄ r₂ h₁₉ =>
-    .rescueAnd (hx.find _ _ h₁) (hx.find _ _ h₂) (hx.find _ _ h₃) (Infer.mono hx i₁)
-      (Red.mono hx r₁) h₆ h₇ h₈ (hx.andRescueSlots h₉) h₁₀ h₁₁ h₁₂ h₁₃ (Infer.mono hx i₂)
-      (DefEq.mono hx e₁) (Infer.mono hx i₃) (Infer.mono hx i₄) (Red.mono hx r₂) h₁₉
 
 theorem DefEq.mono (hx : Ext env env') :
     ∀ {d : Nat} {a b : Expr}, DefEq env d a b → DefEq env' d a b

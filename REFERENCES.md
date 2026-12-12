@@ -91,8 +91,7 @@ the codomain is a proposition without inferring anything. The
 annotated syntax records that sort at every binder (the "Prop-when"
 datum of `ConLeche/Kernel/PropWhen.lean`), and elimination out of a
 proposition into a type is admitted exactly where the official kernel
-admits it (subsingleton elimination), plus one deliberate, name-keyed
-exception for `And`.
+admits it (subsingleton elimination).
 
 ### Aczel, *On relating type theories and set theories* (TYPES 1998)
 

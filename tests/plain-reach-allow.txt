@@ -10,7 +10,6 @@ ConLeche.BasisKind.decls
 ConLeche.ConstantInfo.atLps
 ConLeche.ConstantVal.atLps
 ConLeche.RecRuleFire.atLps
-ConLeche.andPinOk
 ConLeche.basisNameHit
 ConLeche.basisNamesError
 ConLeche.basisNamesOk
@@ -28,17 +27,6 @@ ConLeche.quotPinHitAt
 ConLeche.quotPinOf
 ConLeche.quotPredsOk
 ConLeche.quotStoredLifted
-
-# ConLeche.Kernel.Basis.And — the And pins (constants)
-ConLeche.andIntroName
-ConLeche.andIntroRaw
-ConLeche.andPin
-ConLeche.andPinNames
-ConLeche.andRaw
-ConLeche.andRecMinor
-ConLeche.andRecMotive
-ConLeche.andRecName
-ConLeche.andRecRaw
 
 # ConLeche.Kernel.Basis.Builder — the basis term builders (constants)
 ConLeche.BasisDSL.ap2
@@ -79,7 +67,6 @@ ConLeche.charOfNatName
 ConLeche.stringOfListName
 ConLeche.byteArrayIsValidUTF8Name
 ConLeche.stringOfByteArrayName
-ConLeche.andName
 ConLeche.arrayMkName
 ConLeche.arrayName
 ConLeche.byteArrayMkName
@@ -200,7 +187,6 @@ ConLeche.isValidUTF8TyOk
 ConLeche.stringOfByteArrayTyOk
 ConLeche.Expr.ioNeutral
 ConLeche.Expr.isNatSuccApp
-ConLeche.andRescueSlotsOf
 ConLeche.arrayMkTyOk
 ConLeche.arrayTyOk
 ConLeche.boolFalseName
@@ -374,7 +360,6 @@ ConLeche.byteTableOkF
 ConLeche.litProjF?
 ConLeche.FBase.find?
 ConLeche.FBase.findTable?
-ConLeche.FEnv.andRescueSlotsF
 ConLeche.FEnv.find?
 ConLeche.FEnv.findProj?
 ConLeche.FEnv.findTable?

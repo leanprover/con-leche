@@ -156,12 +156,12 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
   | .app (.app (.const c (_ :: _)) _) _, h =>
     simp [reduceNat, pure, Except.pure] at h
 
-/-- `majorToCtor` ⇒ `Red.refl` or one of the three rescues
-(`majorToCtor_inv`; the K and `And` rescues' proof-irrelevance
+/-- `majorToCtor` ⇒ `Red.refl` or one of the two rescues
+(`majorToCtor_inv`; the K rescue's proof-irrelevance
 certificate becomes the `DefEq fab major` premise through
 `proofIrrel_bridge`).
 
-**`hrec`**: the three `Red.rescue*` rules open with `env.find? recName
+**`hrec`**: the two `Red.rescue*` rules open with `env.find? recName
 = some (.recInfo cv mI rP isK [rl])` — the rule bit `isK` is
 honest only at a stored recursor, which is what the soundness lane
 reads them from.  `majorToCtor` itself ignores its `_recName` argument
@@ -179,8 +179,7 @@ theorem majorToCtor_bridge (hw : WhnfBridge env r.whnf)
     tmaj₀, tmaj, T, ust, cvT, caps, rfl, hfj, hfT, hinf, hwh, hfn, harm⟩
   · exact .refl
   rcases harm with ⟨hk, hlps, hle, rfl, ⟨tf, htf, hdq⟩, hpirr⟩ |
-    ⟨tbl, heta, hlen, hlps, rfl⟩ |
-    ⟨rfl, hlen, hlps, hslots, rfl, ⟨tf, htf, hdq⟩, hpirr⟩
+    ⟨tbl, heta, hlen, hlps, rfl⟩
   · -- the major's half of the `proofIrrel (fab, major)` run: a proof
     obtain ⟨-, -, -, tb, stb, vT, -, -, -, -, htb, hstb, hwstb, hvT⟩ :=
       proofIrrel_inv (hpirr rfl)
@@ -190,12 +189,6 @@ theorem majorToCtor_bridge (hw : WhnfBridge env r.whnf)
       (hio hstb) (hw hwstb) hvT
   · exact .rescueEta hfr hfj hfT heta (hio hinf) (hw hwh)
       hfn hlen hlps rfl hsc1 hsc2 hsc3
-  · obtain ⟨-, -, -, tb, stb, vT, -, -, -, -, htb, hstb, hwstb, hvT⟩ :=
-      proofIrrel_inv (hpirr rfl)
-    exact .rescueAnd hfr hfj hfT (hio hinf) (hw hwh) hfn
-      hlen hlps hslots rfl hsc1 hsc2 hsc3
-      (hio htf) (hd hdq) (hio htb)
-      (hio hstb) (hw hwstb) hvT
 
 /-- `prepareMajor` ⇒ a `Red` chain (`prepareMajor_ind` with the
 motive `Red env d a ·`: each of the three steps is a `Red.trans`).

@@ -435,9 +435,6 @@ def findProj? (fe : FEnv) (T : Name) (i : Nat) : Option ProjEntry :=
   | some tbl => if i < tbl.numFields then some (tbl.entry i) else none
   | none => none
 
-/-- `andRescueSlots` through the index. -/
-def andRescueSlotsF (fe : FEnv) (ctor : Name) (nP : Nat) : Bool :=
-  andRescueSlotsOf fe.findProj? ctor nP
 
 end FEnv
 

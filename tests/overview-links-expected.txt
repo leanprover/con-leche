@@ -81,10 +81,10 @@
     62  \{\"thm\":\{\"all\":[{k}],\"levelParams\":[],\"name\":{k},\"type\":{j},\"value\":{v}}}
     63  {after}").toUTF8
 
-== ConLeche/Cached/Decls.lean#L106-L108
-   106  def checkDecls (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
-   107      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
-   108    checkDeclsWith mode pins maxNatSize ds none
+== ConLeche/Cached/Decls.lean#L96-L98
+    96  def checkDecls (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
+    97      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
+    98    checkDeclsWith mode pins maxNatSize ds none
 
 == ConLeche/Model/PureChecker.lean#L31-L34
     31  /-- **Every stream the checker accepts has a model in every set theory.** -/
@@ -122,10 +122,10 @@
    126      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
    127      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
-== ConLeche/Cached/Decls.lean#L114-L116
-   114  def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
-   115      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
-   116    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
+== ConLeche/Cached/Decls.lean#L104-L106
+   104  def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
+   105      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
+   106    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
 
 == ConLeche/MainTheorem.lean#L93-L102
     93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
@@ -252,16 +252,16 @@
    427        Frontend.parseChunks [b] = .ok r ∧
    428        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
 
-== ConLeche/Verify/Cached/StreamIndex.lean#L529-L533
-   529  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
-   530      (hds : sideRecords justify ds = ds)
-   531      (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
-   532        (buildIndex ds).freeze k ds[k] = .ok ()) :
-   533      checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
+== ConLeche/Verify/Cached/StreamIndex.lean#L526-L530
+   526  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
+   527      (hds : sideRecords justify ds = ds)
+   528      (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
+   529        (buildIndex ds).freeze k ds[k] = .ok ()) :
+   530      checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
 
-== ConLeche/Cached/Decls.lean#L61-L62
-    61  inductive DeclsRun (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution) :
-    62      List Declaration → Nat × FEnv → Nat × FEnv → Prop where
+== ConLeche/Cached/Decls.lean#L53-L54
+    53  inductive DeclsRun (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution) :
+    54      List Declaration → Nat × FEnv → Nat × FEnv → Prop where
 
 == ConLeche/Model/DeclsRun.lean#L46-L48
     46  
@@ -297,32 +297,32 @@
 == ConLeche/Kernel/Env.lean#L55
     55  inductive CheckMode where
 
-== ConLeche/Kernel/Core.lean#L1214
-  1214  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1151
+  1151  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Kernel/Core.lean#L1926-L1944
-  1926  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
-  1927    fun depth a b => do
-  1928      if a == b then pure true else
-  1929      match ctorTargetFor env eager a b with
-  1930      | some c =>
-  1931        let w ← r.whnf depth a
-  1932        match ctorHeadAgainst env c w with
-  1933        | some true => defeqLazy mode eager r env depth w b
-  1934        | some false => pure false
-  1935        | none => defeqLazy mode eager r env depth a b
-  1936      | none =>
-  1937      match ctorTargetFor env eager b a with
-  1938      | some c =>
-  1939        let w ← r.whnf depth b
-  1940        match ctorHeadAgainst env c w with
-  1941        | some true => defeqLazy mode eager r env depth a w
-  1942        | some false => pure false
-  1943        | none => defeqLazy mode eager r env depth a b
-  1944      | none => defeqLazy mode eager r env depth a b
+== ConLeche/Kernel/Core.lean#L1863-L1881
+  1863  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
+  1864    fun depth a b => do
+  1865      if a == b then pure true else
+  1866      match ctorTargetFor env eager a b with
+  1867      | some c =>
+  1868        let w ← r.whnf depth a
+  1869        match ctorHeadAgainst env c w with
+  1870        | some true => defeqLazy mode eager r env depth w b
+  1871        | some false => pure false
+  1872        | none => defeqLazy mode eager r env depth a b
+  1873      | none =>
+  1874      match ctorTargetFor env eager b a with
+  1875      | some c =>
+  1876        let w ← r.whnf depth b
+  1877        match ctorHeadAgainst env c w with
+  1878        | some true => defeqLazy mode eager r env depth a w
+  1879        | some false => pure false
+  1880        | none => defeqLazy mode eager r env depth a b
+  1881      | none => defeqLazy mode eager r env depth a b
 
-== ConLeche/Kernel/Core.lean#L1009
-  1009  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+== ConLeche/Kernel/Core.lean#L946
+   946  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 
 == ConLeche/Kernel/CoreDefs.lean#L528-L537
    528  def litProj? (env : Env) (sn : Name) (i : Nat) : Expr → Option Expr
@@ -342,8 +342,8 @@
    479      if c == stringOfListName && ofListOn env then some (strLitOfList s) else none
    480    | _, _ => none
 
-== ConLeche/Kernel/Core.lean#L1406
-  1406  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1343
+  1343  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
 == ConLeche/Verify/Cached/BridgeC.lean#L357
    357  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
@@ -551,36 +551,28 @@
 == ConLeche/Kernel/Inductives/StreamRecs.lean#L263
    263  def blockFlagsCheck (p : BlockShape) (isRec : Bool) (Ms : List TargetMajor)
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L794
-   794  def nestFrameSorts (ops : CheckerOps m) (env : Env) (sort : Level) (hi : Nat) :
+== ConLeche/Kernel/Inductives/Positivity.lean#L793
+   793  def nestFrameSorts (ops : CheckerOps m) (env : Env) (sort : Level) (hi : Nat) :
 
 == ConLeche/Kernel/Inductives/BlockShape.lean#L155
    155  def BlockShape.derivedFlags (p : BlockShape) (i : Nat) : IndFlags :=
 
-== ConLeche/Kernel/Basis.lean#L144-L151
-   144  def basisNamesOk : Declaration → Bool
-   145    | .indDecl block _ =>
-   146      match basisNameHit block with
-   147      | some kind => pinListOk block kind.decls
-   148      | none => block.all fun c => !reservedBasisNames.contains c.name
-   149    | .axiomDecl cv => cv.name == quotSoundName || !reservedBasisNames.contains cv.name
-   150    | .quotDecl _ _ => true
-   151    | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. => !reservedBasisNames.contains cv.name
+== ConLeche/Kernel/Basis.lean#L142-L149
+   142  def basisNamesOk : Declaration → Bool
+   143    | .indDecl block _ =>
+   144      match basisNameHit block with
+   145      | some kind => pinListOk block kind.decls
+   146      | none => block.all fun c => !reservedBasisNames.contains c.name
+   147    | .axiomDecl cv => cv.name == quotSoundName || !reservedBasisNames.contains cv.name
+   148    | .quotDecl _ _ => true
+   149    | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. => !reservedBasisNames.contains cv.name
 
-== ConLeche/Kernel/Basis.lean#L205-L206
-   205  def quotPinHit (k : QuotKind) (cv : ConstantVal) : Bool :=
-   206    quotPinHitAt (quotPinOf (quotLifted k cv) k) cv
+== ConLeche/Kernel/Basis.lean#L203-L204
+   203  def quotPinHit (k : QuotKind) (cv : ConstantVal) : Bool :=
+   204    quotPinHitAt (quotPinOf (quotLifted k cv) k) cv
 
-== ConLeche/Kernel/Basis.lean#L231
-   231  def quotFormOk (find? : Name → Option ConstantInfo) (k : QuotKind) (cv : ConstantVal) : Bool :=
-
-== ConLeche/Kernel/Basis.lean#L251-L256
-   251  def andPinOk : Declaration → Bool
-   252    | .indDecl block nP =>
-   253      !(block.any fun c => andPinNames.contains c.name) ||
-   254        (nP == 2 && canonEqList block andPin)
-   255    | .axiomDecl cv | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv ..
-   256    | .quotDecl _ cv => !andPinNames.contains cv.name
+== ConLeche/Kernel/Basis.lean#L229
+   229  def quotFormOk (find? : Name → Option ConstantInfo) (k : QuotKind) (cv : ConstantVal) : Bool :=
 
 == ConLeche/SetModel/Access.lean#L243
    243  theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ)
@@ -1008,18 +1000,18 @@
     68        (structProjBodies ms.declared.name p.nP c.2 c.1.type).bind fun bodies =>
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
 
-== ConLeche/Kernel/Core.lean#L1262-L1272
-  1262  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
-  1263      (us : List Level) : CheckM Unit :=
-  1264    match env.find? entry.structName with
-  1265    | some (.indInfo cvT caps) => do
-  1266      match ← projGuardSort wh cvT caps us with
-  1267      | none => pure ()
-  1268      | some guardSort =>
-  1269        match projGuardRows env.find? entry us with
-  1270        | some rows => checkGuardRows inf wh guardSort rows
-  1271        | none => throw (.invalid "projection from a propositional structure must be a proposition")
-  1272    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
+== ConLeche/Kernel/Core.lean#L1199-L1209
+  1199  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+  1200      (us : List Level) : CheckM Unit :=
+  1201    match env.find? entry.structName with
+  1202    | some (.indInfo cvT caps) => do
+  1203      match ← projGuardSort wh cvT caps us with
+  1204      | none => pure ()
+  1205      | some guardSort =>
+  1206        match projGuardRows env.find? entry us with
+  1207        | some rows => checkGuardRows inf wh guardSort rows
+  1208        | none => throw (.invalid "projection from a propositional structure must be a proposition")
+  1209    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
 
 == ConLeche/Kernel/FEnv.lean#L203-L228
    203  structure FEnv where
@@ -1121,9 +1113,9 @@
 == ConLeche/Driver/Run.lean#L85
     85  def checkDeclsIO (mode : ConLeche.CheckMode) (maxNatSize : Nat) (err : IO.FS.Stream) (pace : Pace) (t0 tIndex tParse jobs : Nat)
 
-== ConLeche/Cached/Decls.lean#L106-L107
-   106  def checkDecls (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
-   107      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
+== ConLeche/Cached/Decls.lean#L96-L97
+    96  def checkDecls (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
+    97      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
 
 == Main.lean#L95
     95  def main (args : List String) : IO Unit := do

@@ -499,16 +499,13 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
     have ht : Twin fe ((buildIndex ds).freeze.view k) := hkl ▸ viewTwin hI hfe hnd'
     have hjob := h k hk' hsk
     unfold recordJob at hjob
-    split at hjob
-    case isFalse => exact nomatch hjob
-    rename_i hand
     rcases checkRecordC_twin (mode := mode) pins J ht ds[k] { maxNatSize := maxNatSize } with
       ⟨e, -, h₂⟩ | ⟨a₁, a₂, s', h₁, h₂, L', Q', rfl, rfl⟩
     · rw [h₂] at hjob; exact nomatch hjob
     · have hpush := checkRecordC_pushes (pins := pins) mode J fe ds[k] { maxNatSize := maxNatSize } _ s' h₁
       have hstep : declStep mode pins maxNatSize J (k, fe) ds[k] = .ok (k + 1, FEnv.pushDelta L' Q' fe) := by
         unfold declStep
-        simp only [hand, ↓reduceIte, h₁]
+        simp only [h₁]
       have hL : ds.toList.take (k + 1) = ds.toList.take k ++ [ds[k]] := by
         rw [List.take_add_one]
         simp [Array.getElem?_eq_getElem hk']

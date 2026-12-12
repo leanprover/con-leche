@@ -75,13 +75,6 @@ theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
       (red_sound m hin htmaj) hthead hlv hnP hfab hws hb hlv' (infer_sound m hin htp)
       (prop_pt_io m hin http rfl (infer_sound m hin http) hv (red_sound m hin hv)
         (ConLeche.Level.isEquiv_sound hv0 φ))
-  | _, _, _, .rescueAnd hrec hctor hind htm htmaj hthead hlen hlv hslots
-      hfab hws hb hlv' _ _ htp http hv hv0 =>
-    Red.rescueAnd_sound m hrec hctor hind (infer_sound m hin htm)
-      (red_sound m hin htmaj) hthead hlen hlv hslots hfab hws hb hlv'
-      (infer_sound m hin htp)
-      (prop_pt_io m hin http rfl (infer_sound m hin http) hv (red_sound m hin hv)
-        (ConLeche.Level.isEquiv_sound hv0 φ))
   | _, _, _, .rescueEta hrec hctor hind heta htm htmaj hthead hlen hlv
       hfab hws hb hlv' =>
     Red.rescueEta_sound m hrec hctor hind heta (infer_sound m hin htm)

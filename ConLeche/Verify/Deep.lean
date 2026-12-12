@@ -1180,12 +1180,10 @@ private theorem majorToCtor_shift (henv : EnvWF env)
                   (fun _ => rfl)) ?_
             intro bb _
             exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
-          · -- the structure-eta rescue, then the `And`-only rescue
+          · -- the structure-eta rescue
             cases etaRescueTable? (env.findTable? T) rl.ctor cvj cvT caps with
-            | none => ?_
-            | some tbl => ?_
-            rotate_left
-            · -- structure-eta rescue
+            | none => rfl
+            | some tbl =>
               dsimp only
               refine bind_rel _ _ (ih.inferIO hpd hwmaj) ?_
               intro tmaj₀ htmaj₀
@@ -1201,9 +1199,6 @@ private theorem majorToCtor_shift (henv : EnvWF env)
               case const T' ust =>
               simp only [shiftFrom]
               rw [getAppArgs_shiftFrom, List.length_map]
-              refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-              -- the walk to the sort reads the closed former alone
-              refine bind_rel_eq _ rfl fun nz _ => ?_
               refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
               rw [etaFabArgsE_shift]
               have hfab : Expr.mkAppN (Expr.const tbl.ctor ust)
@@ -1231,71 +1226,6 @@ private theorem majorToCtor_shift (henv : EnvWF env)
                 Expr.WScoped.mkAppN (by simp [WScoped]) hwfabArgs
               rw [wscopedB_shiftFrom _ hpd, looseBVarsBounded_shiftFrom,
                 fvarLeaves_all_contains_shiftFrom hpd hwfab hwmaj]
-              exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
-            · -- the `And`-only rescue (or no rescue)
-              dsimp only
-              refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-              refine bind_rel _ _ (ih.inferIO hpd hwmaj) ?_
-              intro tmaj₀ htmaj₀
-              have hwtmaj₀ : WScoped d tmaj₀ :=
-                ih.wsIO htmaj₀ hwmaj
-              refine bind_rel _ _ (ih.whnf hpd hwtmaj₀) ?_
-              intro tmaj htmaj
-              have hwtmaj : WScoped d tmaj :=
-                ih.wsWhnf htmaj hwtmaj₀
-              rw [getAppFn_shiftFrom]
-              cases hfn : tmaj.getAppFn <;> try rfl
-              case fvar => rw [shiftFrom_fvar]; rfl
-              case const T' ust =>
-              simp only [shiftFrom]
-              rw [getAppArgs_shiftFrom, List.length_map]
-              refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-              have hlist : List.map (shiftFrom p) tmaj.getAppArgs ++
-                  [Expr.proj T 0 (shiftFrom p major),
-                    Expr.proj T 1 (shiftFrom p major)] =
-                  List.map (shiftFrom p)
-                    (tmaj.getAppArgs ++
-                      [Expr.proj T 0 major, Expr.proj T 1 major]) := by
-                rw [List.map_append]; rfl
-              rw [hlist]
-              have hfab : Expr.mkAppN (Expr.const rl.ctor ust)
-                  (List.map (shiftFrom p)
-                    (tmaj.getAppArgs ++
-                      [Expr.proj T 0 major, Expr.proj T 1 major])) =
-                  shiftFrom p (Expr.mkAppN (.const rl.ctor ust)
-                    (tmaj.getAppArgs ++
-                      [Expr.proj T 0 major, Expr.proj T 1 major])) := by
-                rw [shiftFrom_mkAppN]
-                rfl
-              rw [hfab]
-              have hwfabArgs : ∀ x ∈ tmaj.getAppArgs ++
-                  [Expr.proj T 0 major, Expr.proj T 1 major], WScoped d x := by
-                intro x hx
-                rcases List.mem_append.mp hx with hx | hx
-                · exact hwtmaj.getAppArgs x hx
-                · have hx' : x = Expr.proj T 0 major ∨
-                      x = Expr.proj T 1 major := by simpa using hx
-                  rcases hx' with rfl | rfl <;> simpa [WScoped] using hwmaj
-              have hwfab : WScoped d (Expr.mkAppN (.const rl.ctor ust)
-                  (tmaj.getAppArgs ++
-                    [Expr.proj T 0 major, Expr.proj T 1 major])) :=
-                Expr.WScoped.mkAppN (by simp [WScoped]) hwfabArgs
-              rw [wscopedB_shiftFrom _ hpd, looseBVarsBounded_shiftFrom,
-                fvarLeaves_all_contains_shiftFrom hpd hwfab hwmaj]
-              refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-              refine bind_rel _ _ (ih.inferIO hpd hwfab) ?_
-              intro tfab htfab
-              have hwtfab : WScoped d tfab :=
-                ih.wsIO htfab hwfab
-              refine bind_rel_eq _ (ih.defeq hpd hwtmaj hwtfab) ?_
-              intro bde _
-              refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
-              -- Task #342 (r1): the `And` branch's proof irrelevance,
-              -- gated the same way as the K branch's.
-              refine bind_rel_eq _
-                  (ite_congr' (fun _ => proofIrrel_shift henv ih hpd hwfab hwmaj)
-                    (fun _ => rfl)) ?_
-              intro bb _
               exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
 
 /-- The scoping of an iota reduct (the `iotaRec` slice of the

@@ -77,7 +77,7 @@ the mode function is `true`, so `certAtI .verified c` is `c` by `rfl`
 wrapper by `certAtI_verified` — the
 spec bodies (`ConLeche/Kernel/Core.lean`) gate the same sites directly
 (`if mode.verifiedChecks then … else pure true`, `majorToCtor`'s
-K/`And` proof-irrelevance checks and `iotaRec`'s case-3 decision), not
+K proof-irrelevance check and `iotaRec`'s case-3 decision), not
 through this named wrapper, since `Kernel/*` cannot import `Cached/*`
 (the layering fence). -/
 
@@ -871,12 +871,6 @@ def formerNeverZeroI (eager : Bool) (lv : Nat) (cvT : ConstantVal) (caps : IndCa
     | none => pure false
 termination_by (lv, 21, 0, 0)
 
-/-- Twin of `familyNeverZeroAt`. -/
-def familyNeverZeroI (eager : Bool) (lv : Nat) (cvT : ConstantVal) (caps : IndCaps)
-    (us : List Level) : CheckCM Bool :=
-  if caps.neverZero then pure true else formerNeverZeroI eager lv cvT caps us
-termination_by (lv, 21, 1, 0)
-
 /-- Twin of `iotaCase3At`. -/
 def iotaCase3I (eager : Bool) (lv : Nat) (find? : Name → Option ConstantInfo) (isK : Bool)
     (induct : Name) (us : List Level) : CheckCM Bool :=
@@ -941,55 +935,24 @@ def majorToCtorI (eager : Bool) (lv : Nat) (depth : Nat)
           match Expr.getAppFn tmaj with
           | .const T' ust => do
             let margs ← pure (Expr.getAppArgsC tmaj)
-            let ustL ← pure ust
-            -- instantiated non-Prop guard, as in the spec body
-            -- `majorToCtor` (task #61); the counts are the table's
+            -- the family at any instance, as in the spec body
+            -- `majorToCtor`; the counts are the table's
             if (← pure (T' == T)) ∧ margs.length = tbl.numParams ∧
                 ust.length = cvT.levelParams.length then do
-              if ← familyNeverZeroI eager lv cvT caps ustL then do
-                let TI ← pure T
-                let projs ← projNodesI TI major (List.range tbl.numFields)
-                let ctorI ← pure tbl.ctor
-                let h ← pure (Expr.const ctorI ust)
-                let fab ← mkAppNM h (margs ++ projs)
-                -- no certificate on the fabricated spine (task #342 L11b)
-                if ← pure (Expr.wscopedBC depth fab &&
-                    Expr.looseBVarsBounded 0 fab &&
-                    Expr.leafGuard fab major) then
-                  pure (ctorViewC fe fab)
-                else pure (.stuck major)
+              let TI ← pure T
+              let projs ← projNodesI TI major (List.range tbl.numFields)
+              let ctorI ← pure tbl.ctor
+              let h ← pure (Expr.const ctorI ust)
+              let fab ← mkAppNM h (margs ++ projs)
+              -- no certificate on the fabricated spine (task #342 L11b)
+              if ← pure (Expr.wscopedBC depth fab &&
+                  Expr.looseBVarsBounded 0 fab &&
+                  Expr.leafGuard fab major) then
+                pure (ctorViewC fe fab)
               else pure (.stuck major)
             else pure (.stuck major)
           | _ => pure (.stuck major)
-        | none =>
-          if T = andName then do
-            -- the `And`-only rescue, as in the spec body
-            let tmaj₀ ← inferI eager lv true depth major
-            let tmaj ← whnfI eager lv depth tmaj₀
-            match Expr.getAppFn tmaj with
-            | .const T' ust => do
-              let margs ← pure (Expr.getAppArgsC tmaj)
-              if (← pure (T' == T)) ∧ margs.length = cnP ∧
-                  cvj.levelParams.length = ust.length ∧
-                  fe.andRescueSlotsF rl.ctor cnP = true then do
-                let TI ← pure T
-                let projs ← projNodesI TI major [0, 1]
-                let ctorI ← pure rl.ctor
-                let h ← pure (Expr.const ctorI ust)
-                let fab ← mkAppNM h (margs ++ projs)
-                if ← pure (Expr.wscopedBC depth fab &&
-                    Expr.looseBVarsBounded 0 fab &&
-                    Expr.leafGuard fab major) then do
-                  let tfab ← inferI eager lv true depth fab
-                  if ← defeqI eager lv depth tmaj tfab then
-                    if ← certAtI mode (proofIrrelI eager lv depth fab major) then
-                      pure (ctorViewC fe fab)
-                    else pure (.stuck major)
-                  else pure (.stuck major)
-                else pure (.stuck major)
-              else pure (.stuck major)
-            | _ => pure (.stuck major)
-          else pure (.stuck major)
+        | none => pure (.stuck major)
       | _ => pure (.stuck major)
     | _ => pure (.stuck major)
   | _ => pure (.stuck major)

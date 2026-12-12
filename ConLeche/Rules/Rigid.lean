@@ -80,11 +80,5 @@ theorem Red.rigid : ∀ {d : Nat} {e e' : Expr}, Red env d e e' → IsRigid e �
     have := hrec trivial
     subst this
     exact absurd hthead (IsRigid.not_const (e := .sort u) trivial)
-  | _, _, _, .rescueAnd _ _ _ htm htmaj hthead .., hr => by
-    have hrec : IsRigid _ → _ := fun h => Red.rigid htmaj h
-    obtain ⟨u, rfl⟩ := Infer.sort_of_rigid htm hr
-    have := hrec trivial
-    subst this
-    exact absurd hthead (IsRigid.not_const (e := .sort u) trivial)
 
 end ConLeche.Rules

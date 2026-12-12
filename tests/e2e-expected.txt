@@ -369,19 +369,27 @@
 # theorem to unfold — an accept-subset of the reference kernels until
 # that PR lands, and the fixture that pins the opacity.
 1 subject_reduction_redex.ndjson
-# The And-only η rescue's probes (task #258; sources beside them, the
-# use-site theorems added through the task #208 probe kit because the
-# elaborator's defeq never unfolds a theorem): `And.rec` into `Nat` on a
-# THEOREM-proved major accepts — the stuck proof is rescued through
-# `And.intro a b h.1 h.2`, certified by proof irrelevance (an
-# accept-superset of official, which never η-rescues a proposition,
-# working around the absence of lean4#14925) — while the `Iff.rec` and
-# `Acc.rec` twins REJECT (no rescue exists: the ruling is And-only), and
-# the def-proved control accepts in both regimes.
+# Recursors on THEOREM-proved majors (task #258 probes, sources beside
+# them, the use-site theorems added through the task #208 probe kit
+# because the elaborator's defeq never unfolds a theorem).  Since task
+# #669 the structure rescue runs at every instance of an η structure, a
+# proposition included, as lean4 master's `to_cnstr_when_structure`
+# (lean4#16595, keyed on `hasEta` alone): `And.rec` and `Iff.rec` into
+# `Nat` on an opaque proof fire through `And.intro a b h.1 h.2` /
+# `Iff.intro h.1 h.2` (official master 0; the released kernel, which
+# skips propositions, 1).  `iff_rec_opaque` was 1 before #669 (the
+# And-only rescue).  `Acc` has an index, so no η: `acc_rec_opaque` stays
+# a reject (official 1).  The def-proved control accepts.
+# `prop_eta_rec_opaque`: a universe-polymorphic `PropBox.{u} (p : Prop) :
+# Sort u` (one field, large elimination, the shape of `PProd.{0,0}` after
+# lean4#17106) at its `Prop` instance, `PropBox.rec` on an opaque proof:
+# 1 before #669 (the rescue asked for a never-`Prop` instance), 0 now,
+# the target (official master 0).
 0 and_rec_opaque.ndjson
-1 iff_rec_opaque.ndjson
+0 iff_rec_opaque.ndjson
 1 acc_rec_opaque.ndjson
 0 and_rec_def.ndjson
+0 prop_eta_rec_opaque.ndjson
 # dag_tower (task #65/#78): a 2^28-node doubling tower (add e e at 27
 # levels) over the beta-ladder prelude, DAG-shared through export-table
 # indices.  Since parse-time interning (task #78) the ordinary
@@ -3159,22 +3167,6 @@
 # timeout 10 s in tests/arena.sh).  Official 0; ours 0 in milliseconds
 # (before: out of time/memory).
 0 proj_stuck_struct.ndjson
-# ANDPIN (2026-09-30): `And` is pinned (`andPinOk`, `ConLeche/Kernel/Basis.lean`):
-# a record declaring `And`, `And.intro` or `And.rec` must be the toolchain's
-# block, so the stuck-proof `And` rescue is always available (sources in
-# `tests/e2e/src/corner_andpin_*.lean`).  `std`: the toolchain's `And`
-# declared in a `prelude` stream — official 0, ours 0.  `swapped` (fields
-# in the other order), `type` (`And … : Type`), `def` (`And` a definition):
-# official 0 (no pins), ours 1 — the target ("`And` must be the standard
-# `And`"; a basis redefinition is likewise a reject).  `and_rec_opaque_noand`
-# (`scripts/mk_andpin_noand.py` over `and_rec_opaque`): the stream USES
-# `And` without declaring it; the built-in prelude supplies the pinned block
-# and the rescue fires — 0 (official: unknown constant, 1).
-0 corner_andpin_std.ndjson
-1 corner_andpin_swapped_bad.ndjson
-1 corner_andpin_type_bad.ndjson
-1 corner_andpin_def_bad.ndjson
-0 and_rec_opaque_noand.ndjson
 # proj_cheap_struct.ndjson: `(S u).re = (S ()).re` with `S` Θ(2^17) to
 # evaluate (distilled from a Palomar submission, `Complex.re` of two
 # `Finset.range (2^17)` sums).  Official's defeq whnf_core is cheap_proj:

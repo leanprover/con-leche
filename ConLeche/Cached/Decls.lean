@@ -41,21 +41,13 @@ open ConLeche
 
 variable (mode : CheckMode)
 
-/-- **One record of the fold**: the `And` pin, then the record's check from a fresh memo state.
-The accumulator is the position and the index; a failure is tagged with the position.
-
-The pin comes first (`andPinOk`, `ConLeche/Kernel/Basis.lean`): a record that declares `And`,
-`And.intro` or `And.rec` and is not the toolchain's `And` block is rejected whatever its kind, so
-the name `And` in an accepted environment is the pinned block, and the stuck-proof rescue that
-serves it (`majorToCtor`'s `And` branch) is always available.  The soundness proofs never read it
-(the rescue is sound for any `And`), so `checkDecl` does not repeat it. -/
+/-- **One record of the fold**: the record's check from a fresh memo state.  The accumulator is
+the position and the index; a failure is tagged with the position. -/
 def declStep (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution) (p : Nat × FEnv)
     (pd : Declaration) : Except (CheckError × Nat) (Nat × FEnv) :=
-  if andPinOk pd then
-    match checkRecordC mode pins J p.2 pd { maxNatSize := maxNatSize } with
-    | .ok (fe', _) => .ok (p.1 + 1, fe')
-    | .error e => .error (e, p.1)
-  else .error (.invalid "`And` must be the standard `And`", p.1)
+  match checkRecordC mode pins J p.2 pd { maxNatSize := maxNatSize } with
+  | .ok (fe', _) => .ok (p.1 + 1, fe')
+  | .error e => .error (e, p.1)
 
 /-- An accepting run of the fold: a chain of accepting `declStep`s. -/
 inductive DeclsRun (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution) :
@@ -73,8 +65,6 @@ theorem declStep_ok {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : N
     ∃ fe' s', q = (p.1 + 1, fe') ∧
       checkRecordC mode pins J p.2 pd { maxNatSize := maxNatSize } = .ok (fe', s') := by
   unfold declStep at h
-  split at h
-  case isFalse => exact nomatch h
   cases hs : checkRecordC mode pins J p.2 pd { maxNatSize := maxNatSize } with
   | error e => rw [hs] at h; exact nomatch h
   | ok r =>
