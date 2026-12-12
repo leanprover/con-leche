@@ -129567,3 +129567,39 @@ territory.)
 | shared-subterm | −11.9 % | −12.0 % | −12.0 % | −12.1 % |
 | discarded-argument-match | +80.6 % | +79.1 % | +80.7 % | +80.7 % |
 | refute-cheap-last | +5.0 % | +4.9 % | +5.0 % | +4.9 % |
+
+**Round 12 (2026-12-13): demand instead of leading λs.**  Round 11's
+reduction under every leading λ of a prepared body is a sound conversion
+(reduction is a congruence; verdicts are not at risk), but it is not
+demanded: a body used without its extra arguments (a matcher passed as a
+value) would be reduced under binders nobody enters — wasted work, in
+the worst case non-terminating where the concrete reduction never enters
+the λ; the only bound was a fuel of 16.  Now (same bit 4194304) the base
+bodies are not reduced under λs, and a use supplies a *demand*: a δ use
+with `e` arguments beyond the leading λs reads the body normalised under
+at most `e` λs (`prepAppC`, keyed by definition, levels, `e`); a
+specialised firing with `e` extra arguments in its spine reads the rule
+body normalised under at most `e` λs (`specAppC`, keyed by recursor,
+constructor, `e`).  "Applied to `e` arguments" is one evaluation demand;
+"projected to field `i`" (fusion) is the other — a recursor specialised
+to its elimination context.
+
+```
+RULE R4 Nat.succ (add):         (λ (HAdd.hAdd Nat Nat Nat (instHAdd Nat instAddNat) (#0.0 #2) 1'))
+RULE R4 Nat.succ applied to 1:  (λ (Nat.add (#0.0 #2) 1'))
+RULE R5 Nat.succ (fib) applied to 1: (λ (Nat.add #0.1.0 #0.0))
+```
+
+| stream | 2105603 | 6299907 = + demand | 2171139 (`abbrev`) | 6365443 = + demand |
+|---|---|---|---|---|
+| init-full | +2.4 % | +3.5 % | +0.2 % | +0.6 % |
+| grind-field-kernel-cancel | −52.9 % | −64.8 % | −41.8 % | −52.4 % |
+| ite-taken-branch | −51.3 % | −67.8 % | −51.2 % | −67.7 % |
+| unfold-before-literal | −25.5 % | −54.6 % | −25.5 % | −54.6 % |
+| magma-list-deep-n36 | +0.5 % | −42.3 % | +0.5 % | −42.3 % |
+| grind-ring-5 | −2.7 % | −9.2 % | −2.3 % | −5.0 % |
+| shared-subterm | −11.6 % | −11.3 % | −11.5 % | −11.2 % |
+| discarded-argument-match | +80.6 % | +79.7 % | +80.9 % | +81.2 % |
+| refute-cheap-last | +4.9 % | +5.1 % | +4.9 % | +4.8 % |
+
+(Within about a point of round 11's undemanded version everywhere.)

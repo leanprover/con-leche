@@ -1719,8 +1719,6 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
             pure w
           else whnfI eager lv depth body
         let w ← if pm &&& 2 != 0 then specializeO fe allDoms.length allDoms.toArray 8 w else pure w
-        let w ← if pm &&& 4194304 != 0 then underLamsI eager lv depth (pm &&& 32 != 0) 16 allDoms.toArray w
-          else pure w
         if pm &&& 1048576 != 0 then
           dbgTrace s!"RULE R{i} {nameStrC rl.ctor} ({sr.k} params, {fdoms.size} fields): {ppS w}" fun _ => pure ()
         let b := mkLamsC allDoms w
@@ -1772,6 +1770,26 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
             if (← prepModeM) &&& 16 != 0 then dbgTrace s!"F {i} {hash cj}" fun _ => pure ()
             let body ← specRhsI eager lv depth i sr rl
             let vals := args.extract 0 sr.k ++ margs.extract cnP margs.size
+            -- bit 4194304: the demand of the spine's extra arguments
+            let ex := args.size - (majPos + 1)
+            let body ← if (← prepModeM) &&& 4194304 != 0 && ex > 0 then
+                match (← get).specAppC[(i, rl.ctor, ex)]? with
+                | some b => pure b
+                | none => do
+                  let nb := vals.size
+                  let (doms, inner) := lamDomsC nb body #[]
+                  match inner with
+                  | .lam .. =>
+                    let inner' ← underLamsI eager lv depth ((← prepModeM) &&& 32 != 0) ex doms inner
+                    if (← prepModeM) &&& 1048576 != 0 then
+                      dbgTrace s!"RULE R{i} {nameStrC rl.ctor} applied to {ex}: {ppS inner'}" fun _ => pure ()
+                    let b := mkLamsC doms.toList inner'
+                    modify fun s => { s with specAppC := s.specAppC.insert (i, rl.ctor, ex) b }
+                    pure b
+                  | _ =>
+                    modify fun s => { s with specAppC := s.specAppC.insert (i, rl.ctor, ex) body }
+                    pure body
+              else pure body
             let red := if (← prepModeM) &&& 256 != 0 then Expr.mkAppN body vals.toList
               else instRevO (Expr.lamBody vals.size body) vals
             pure (some (mkAppRange red args (majPos + 1) args.size))
@@ -1823,8 +1841,6 @@ def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
         else whnfI eager lv depth body
       let (doms, _) := lamDomsC k0 v #[]
       let w ← if pm0 &&& 2 != 0 then specializeO fe k0 doms 8 w else pure w
-      let w ← if pm0 &&& 4194304 != 0 then underLamsI eager lv depth (pm0 &&& 32 != 0) 16 doms w
-        else pure w
       if pm0 &&& 1048576 != 0 then
         dbgTrace s!"PREP {nameStrC n} ({k0} params): {ppS w}" fun _ => pure ()
       let r := (k0, withLamBodyC k0 v w, w)
@@ -1932,15 +1948,26 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
               let r ← prepBodyF eager lv depth n us v
               return some (useF r)
             else return (← unfoldDefinitionI fe e)
-        let use := fun (r : Nat × Expr × Expr) =>
+        let useD := fun (r : Nat × Expr × Expr) => do
           let (k, lam, body) := r
-          if pm &&& 512 != 0 then mkAppRange lam args 0 args.size
-          else mkAppRange (instRevRangeO body args 0 k) args k args.size
+          -- bit 4194304: the demand of the spine's extra arguments
+          let e := args.size - k
+          let body ← if pm &&& 4194304 != 0 && e > 0 && (match body with | .lam .. => true | _ => false) then
+              match (← get).prepAppC[(n, us, e)]? with
+              | some b => pure b
+              | none => do
+                let (doms, _) := lamDomsC k lam #[]
+                let b ← underLamsI eager lv depth (pm &&& 32 != 0) e doms body
+                modify fun s => { s with prepAppC := s.prepAppC.insert (n, us, e) b }
+                pure b
+            else pure body
+          if pm &&& 512 != 0 then pure (mkAppRange (withLamBodyC k lam body) args 0 args.size)
+          else pure (mkAppRange (instRevRangeO body args 0 k) args k args.size)
         match (← get).prepC[(n, us)]? with
         | some r =>
           if r.1 ≤ args.size then do
             countUseM pm n us
-            pure (some (use r))
+            pure (some (← useD r))
           else unfoldDefinitionI fe e
         | none =>
           let v ← constValAtM fe n n us
@@ -1955,7 +1982,7 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
                 return some (mkAppRange (instRevRangeO (Expr.lamBody k v) args 0 k) args k args.size)
             countUseM pm n us
             let r ← prepBodyI eager lv depth n us v
-            pure (some (use r))
+            pure (some (← useD r))
           else unfoldDefinitionI fe e
       else pure none
     | _ => pure none

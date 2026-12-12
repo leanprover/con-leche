@@ -350,6 +350,10 @@ structure CState where
   jitMarked : Std.HashMap Expr Unit := {}
   /-- Task #666 spike, bit 262144: δ unfoldings per definition. -/
   jitUseC : Std.HashMap (Name × List Level) Nat := {}
+  /-- Task #666 spike, bit 4194304: prepared bodies under a demand of
+  `e` applied arguments (normalised under that many λs). -/
+  prepAppC : Std.HashMap (Name × List Level × Nat) Expr := {}
+  specAppC : Std.HashMap (Nat × Name × Nat) Expr := {}
   /-- Task #666 spike: the specialised recursors, and their index by
   `(k, T.rec.{us} prefixAbs)`. -/
   specs : Array SpecRec := #[]
@@ -566,7 +570,7 @@ def CState.flushed (s : CState) : CState :=
       constTyAt := {}, constValAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
       defeqC := {}, instC := {}, eagerMemos := {},
-      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, specs := #[], specKey := {}, specRhsC := {} }
+      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, specs := #[], specKey := {}, specRhsC := {} }
 
 def flushC : CheckCM Unit := modify (·.flushed)
 
