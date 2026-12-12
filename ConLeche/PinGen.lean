@@ -167,8 +167,14 @@ partial def toConLeche : Lean.Expr → Except String ConLeche.Expr
   | .forallE _ ty b _ => do
     .ok (.forallE (← toConLeche ty) (← toConLeche b))
   | .letE _ _ v b _ => toConLeche (b.instantiate1 v)
-  | .lit (.natVal n) => .ok (.lit (.natVal n))
-  | .lit (.strVal s) => .ok (.lit (.strVal s))
+  | .lit l =>
+    -- `if let`, not a `match`: toolchains since lean4#16917 have a third
+    -- `Lean.Literal` constructor (`byteArrayVal`), older ones do not, and a
+    -- pin holds neither a byte array literal nor, on the older toolchains,
+    -- anything but these two, so this one source builds on both.
+    if let .natVal n := l then .ok (.lit (.natVal n))
+    else if let .strVal s := l then .ok (.lit (.strVal s))
+    else .error "unsupported literal in a pin"
   | .mdata _ e => toConLeche e
   | .proj s i e => (ConLeche.Expr.proj (toConLecheName s) i ·) <$> toConLeche e
   | .fvar _ => .error "fvar in closed term"
