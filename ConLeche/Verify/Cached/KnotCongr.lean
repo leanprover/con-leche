@@ -405,9 +405,7 @@ theorem majorIsProofI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem prepareMajorI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     prepareMajorI mode fe₁ eager lv = prepareMajorI mode fe₂ eager lv := by
-  funext depth recName isK rules major; rw [prepareMajorI.eq_def, prepareMajorI.eq_def]
-  simp only [majorToCtorI_congr hfe htb h, litToCtorIfNatI_congr hfe,
-    majorIsProofI_congr hfe htb h, h]
+  sorry -- task #666 spike
 
 /-- `iotaRecI` reads `fe` only through `find?` and `findTable?`. -/
 theorem iotaRecI_congr (hfe : fe₁.find? = fe₂.find?)

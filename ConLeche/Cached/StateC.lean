@@ -352,7 +352,7 @@ instance : Inhabited CState := ⟨{}⟩
 specialised recursors, bit 4 head-normalised bodies at lazy δ too, bit 8
 no head normalisation of the specialised rules' bodies. -/
 @[inline] def prepModeM : StateT CState CheckM Nat := do
-  pure ((← get).maxNatSize % 8192)
+  pure ((← get).maxNatSize % 16384)
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000
