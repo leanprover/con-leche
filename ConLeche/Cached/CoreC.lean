@@ -972,6 +972,9 @@ def fuseProjM (sn : Name) (i : Nat) (b : Expr) : CheckCM (Option Expr) := do
 /-- Task #666 spike, bit 33554432: refold `(R args).j` to `R_j args`
 everywhere in a prepared body (memoised walk). -/
 partial def refoldProjGo (e : Expr) : StateT (Std.HashMap Expr Expr) CheckCM Expr := do
+  -- a target `(R t).j` has the major, a bound field variable, among its
+  -- arguments: a closed subterm holds none
+  if e.bvarB == 0 then return e
   if let some r := (← get)[e]? then return r
   let r ← match e with
     | .proj sn i b => do

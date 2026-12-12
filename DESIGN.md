@@ -129680,3 +129680,25 @@ value, not done).
 short-circuit-and and magma with the walk restricted as described; the
 other rows with the walk over definition bodies too, which cost init-full
 +10.3 % / +4.9 %.)  Verdicts unchanged.
+
+**Round 16 (2026-12-13): fusion's cost on init-full.**  Profile 39919875
+against 6365443 (init-full, frame pointers): +4.3 G; the refolding walk
+2.75 % inclusive (every node of every rule body and demand variant, a
+memo insert each), the projected recursors' rule bodies `specRhsI`
+6.9 → 12.75 % and their demand variants `underLamsI` 1.6 → 5.2 %
+(fusion's own work, lazily at the first firing; partly paid back
+elsewhere).  Cutoff: a refolding target has the major among its
+arguments, a bound field variable in these bodies, so a closed subterm
+holds none (`bvarB = 0` → skip).
+
+| stream | 6365443 | 39919875 (fusion) | 6299907 | 39854339 (fusion) |
+|---|---|---|---|---|
+| init-full | +0.8 % | +1.3 % (was +2.3 %) | +3.7 % | +5.1 % (was +7.9 %) |
+| grind-field-kernel-cancel | −51.8 % | −58.9 % | −64.3 % | −66.2 % (was −70.7 %) |
+| ite-taken-branch | −67.3 % | −73.6 % | −67.4 % | −73.7 % |
+| short-circuit-and | −54.1 % | −83.8 % | −54.1 % | −83.8 % |
+| magma-list-deep-n36 | −41.5 % | −41.5 % | −41.5 % | −41.5 % |
+| grind-ring-5 | −4.5 % | −4.4 % | −8.8 % | −8.8 % |
+
+The full-δ mode loses part of its grind-field-kernel-cancel gain to the
+cutoff: it has refolding targets with a closed major.
