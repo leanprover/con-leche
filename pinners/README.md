@@ -14,6 +14,7 @@ the dump's toolchain.
     pinners/leanprover-lean4-v4.34.0-rc2/                lean-toolchain, lakefile.lean, one fork
     pinners/leanprover-lean4-nightly-nightly-2026-09-10/ lean-toolchain, lakefile.lean, one fork
     pinners/leanprover-lean4-nightly-nightly-2026-11-16/ lean-toolchain, lakefile.lean
+    pinners/leanprover-lean4-nightly-nightly-2026-12-12/ lean-toolchain, lakefile.lean
 
 The directory name is the dump's basename without `.json` — the
 toolchain string with everything outside `[A-Za-z0-9._-]` turned into

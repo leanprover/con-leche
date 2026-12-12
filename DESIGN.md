@@ -129123,6 +129123,32 @@ OVERVIEW exit-code table names the case.  Not a departure: the toolchain's reade
 such a literal.  To port: con-ron `export_c.rs` `scan_err_to_error` and its refinement, then
 con-agua.
 
+## TASK #668 — a pin variant for lean4#17112, `Nat.isValidChar` → `Nat.IsValidChar` (2026-12-12, agent/668-isvalidchar-pin, base master ae06c0a01)
+
+**Ruling (maintainer, 2026-12-12).**  Add a new pin variant.
+
+**Finding.**  lean4#17112 (merged 2026-12-11) renamed `Nat.isValidChar` to `Nat.IsValidChar`
+(`Char.isValidChar_val : val.IsValidChar`).  The 2026-11-16 dump's `String` certificates mention
+the old name, which lean4 master's `Init` does not declare at `String`'s install, so every
+variant declined ("certificate ground constants absent").  nightly-2026-12-10 and -12-11 do not
+have it yet (their Prelude has `Nat.isValidChar`, built from a commit before the merge);
+nightly-2026-12-12 (commit 0acf497e) is the first nightly with `IsValidChar` in `Init.Prelude`.
+
+**Change.**  `pinners/leanprover-lean4-nightly-nightly-2026-12-12/` and
+`pins/leanprover-lean4-nightly-nightly-2026-12-12.json`, first in `#load_natop_pins`.  Against the
+2026-11-16 dump only `proofs` differ (`Nat.land`/`lor`/`xor`, `String`, `Char.ofNat`); every pin
+and type pin, and `String.ofList`, is identical.  Its regenerated prelude equals the committed one
+below the meta line.  Two generator sources had to build on this toolchain too: `Lean.Literal` has
+a third constructor (`byteArrayVal`, lean4#16917), and `InductiveVal.isReflexive` is gone (flags,
+lean4#16595).  `PinGen.toConLeche` matches literals with `if let`, `PinGen/Prelude` throws on a
+byte array literal and computes `isReflexive` from the constructor types (`xIsReflexive`), so one
+source builds on every pinner; the other dumps and the prelude regenerate byte-identically
+(`tests/pindump.sh`).
+
+**Verified.**  nightly-2026-12-12 `Init` (68491 records) accepted, verified mode.  lean4 master +
+lean4#17106's `Init` export (`_tmp/wt-sortpoly/_tmp/init.ndjson`) now gets past `String` and
+fails at `Std.Legacy.Range.forIn'.loop._unary` (application type mismatch): task #669.
+
 ## TASK #669 — a recursor's major premise gets structure η at every instance, a proposition included; the `And` rescue and the `And` pin go (2026-12-12, agent/669-prop-eta, base master ae06c0a01)
 
 **Ruling (maintainer, 2026-12-12).**  "Follow master's eta structure behavior."  This replaces
@@ -129193,3 +129219,4 @@ init-full 254.236 G → 254.291 G (+0.02 %); grind-ring-5 +0.01 %; magma-list-de
 -n36 −0.00 %; magma-list-pair-n21 +0.05 %, -n7 +0.03 %; the other arena perf streams −0.04 %
 to −2.7 % — the tiny ones (≤ 0.27 G) save about 0.7 M instructions, the prelude's `And` block
 no longer installed.
+||||||| ae06c0a01

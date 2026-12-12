@@ -4,6 +4,7 @@ Committed **generated data**: one pin dump per DISTINCT set of
 pinned definitions (named after the toolchain that first needed it),
 and the built-in prelude of the repository's own toolchain:
 
+    pins/leanprover-lean4-nightly-nightly-2026-12-12.json     lean4 master since the Char validity predicates were renamed
     pins/leanprover-lean4-nightly-nightly-2026-11-16.json     lean4 master since its wf-recursion changes
     pins/leanprover-lean4-nightly-nightly-2026-09-10.json     the dump matching the repository toolchain (v4.36.0)
     pins/leanprover-lean4-v4.34.0-rc2.json                    further dumps ("pin variants")
@@ -132,7 +133,10 @@ needs its own; the nightly variant covers lean4 master from the
 v4.35.0 and v4.36.0, the repository toolchain, which therefore has no
 dump of its own; the nightly-2026-11-16 variant covers lean4 master after those
 changes — `Nat.bitwise` and with it `Nat.land`/`Nat.lor`/`Nat.xor`
-are respelled).
+are respelled; the nightly-2026-12-12 variant covers lean4 master after
+`Nat.isValidChar` became `Nat.IsValidChar` (lean4#17112): its pinned
+definitions equal the 2026-11-16 ones, only the `String`, `Char.ofNat`
+and bitwise certificates differ).
 
 **The prelude is one file**, the repository toolchain's — unlike the
 dumps it IS renamed and regenerated at a toolchain bump: the root
