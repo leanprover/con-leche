@@ -129235,3 +129235,48 @@ body still builds.  Bit 1024 gives the cached core #16790's policy
    the pointer test).  A replacement that keeps #16790's memory
    behaviour would have to re-link equal reducts without keeping every
    intermediate term alive.
+
+**Round 4 (2026-12-12): mathlib-full, reuse, and where the cost is.**
+Mode 295 on mathlib-full: 5 191 → 5 708 G (+9.95 %), same verdicts and
+RSS.  *Reuse* (init-full, `--jobs=1`, per declaration): 855 k prepared
+definition bodies, 7.27 M uses (8.5 each; 39 % used once); 118 k
+specialised rule bodies, 1.79 M firings (15 each; 21 % once); 69.9 k
+specialised recursors, found again by key 13 times.  The preparation is
+reused; the per-declaration rebuild is not the explanation.  *Cost*
+(frame-pointer build, `perf` stacks, mode 295 against 0): freeing
++12.7 G, charged to abstraction (+4.8), `unfoldPrepI` (+3.8),
+`whnfLoopI` (+2.2), specialised firing (+1.8), opening/closing (+1.4),
+`getSpecM` (+0.6), not to the declaration teardown; abstraction
+1.0 → 10.7 G inclusive; `specializeM` 7.7 G inclusive (the prefix walks
+of `selectBindersC`/`renameFvarsGo` and the key's abstraction).
+Bookkeeping ≈ 19 G against ≈ 12 G of reduction saved.
+
+Two cuts: the prepared entry stores its λ count and body (295:
++3.08 → +2.59 %), and bit 2048 leaves a body whose head cheap `whnfCore`
+cannot move (a variable, a non-recursor constant, a constructor, a
+binder) unprepared (295 → 2343: +0.69 %).  Bit 4096 prepares nothing:
+δ substitutes the stored body directly instead of building `v args`.
+
+| stream | 4101 direct δ only | 2085 + prepared bodies | 2343 + specialised, β rules | 2855 = 2343 + β δ |
+|---|---|---|---|---|
+| init-full | **−3.14 %** | −1.29 % | +0.69 % | +6.13 % |
+| grind-ring-5 | +1.4 % | −1.6 % | −2.8 % | −1.0 % |
+| shared-subterm | −2.1 % | −2.9 % | −19.7 % | −17.5 % |
+| discarded-argument-match | +9.8 % | +6.8 % | −10.9 % | −12.7 % |
+| refute-cheap-last | +4.8 % | +3.7 % | −7.9 % | −9.8 % |
+| magma-list-deep-n36 | +140.5 % | +132.3 % | +44.7 % | −16.7 % |
+| magma-list-pair-n21 | −8.3 % | −11.3 % | −12.8 % | −3.3 % |
+| folded-constant-first | −2.9 % | −4.4 % | −17.8 % | −14.5 % |
+
+(2085 vs 2597 profiled: the β-redex at δ costs +13.6 G on init-full —
+`whnfCore` memo insert/lookup/growth ~3.8 G, spines ~4.5 G, loop and β
+~3.1 G; master's own δ pays it.)
+
+9. On init-full the lever is not the pre-reduction but the β-redex
+   that every δ builds: substituting directly saves 3.1 %; the
+   pre-reduction on top costs ~1.9 points, the specialised recursors ~2
+   more.  The β-redex keys at δ and ι are expensive and their one
+   benefit is re-linking equal reducts (magma-list-deep ×2.4 without
+   them at δ; shared-subterm, refute-cheap-last, discarded-argument
+   without them at ι).  A cheaper re-linking point would let direct
+   δ/ι and the pre-reduction keep their savings.

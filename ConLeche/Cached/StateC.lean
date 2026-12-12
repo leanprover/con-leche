@@ -336,7 +336,7 @@ structure CState where
   maxNatSize : Nat := maxNatSizeDefault
   /-- Task #666 spike: the definitions' bodies head-normalised under
   their leading λs (`(name, levels) ↦ (λ count, body)`). -/
-  prepC : Std.HashMap (Name × List Level) (Nat × Expr) := {}
+  prepC : Std.HashMap (Name × List Level) (Nat × Expr × Expr) := {}
   /-- Task #666 spike: the specialised recursors, and their index by
   `(k, T.rec.{us} prefixAbs)`. -/
   specs : Array SpecRec := #[]
@@ -352,7 +352,7 @@ instance : Inhabited CState := ⟨{}⟩
 specialised recursors, bit 4 head-normalised bodies at lazy δ too, bit 8
 no head normalisation of the specialised rules' bodies. -/
 @[inline] def prepModeM : StateT CState CheckM Nat := do
-  pure ((← get).maxNatSize % 2048)
+  pure ((← get).maxNatSize % 8192)
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000

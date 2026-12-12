@@ -485,6 +485,18 @@ def accelHeadC (e : Expr) : Bool :=
       nameIsC c byteArrayGetAsNatName
   | _ => false
 
+/-- A body cheap `whnfCore` leaves as it is: its head is a variable, a
+sort, a literal, a binder, or a constant that is not a recursor. -/
+def headInertC (fe : FEnv) (b : Expr) : Bool :=
+  match Expr.getAppFn b with
+  | .bvar _ | .fvar .. | .sort _ | .lit _ | .forallE .. => true
+  | .lam .. => match b with | .app .. => false | _ => true
+  | .const c _ =>
+    match fe.find? c with
+    | some (.recInfo ..) => false
+    | _ => true
+  | _ => false
+
 /-- The number of leading λs. -/
 def lamCountC : Expr → Nat
   | .lam _ b => lamCountC b + 1
@@ -588,8 +600,11 @@ def getSpecM (fe : FEnv) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
   let (pre', _) := (pre.mapM (renameFvarsGo depth m)).run {}
   let key := Expr.abstractRangeC (Expr.mkAppN (.const c us) pre'.toList) D s
   match (← get).specKey[(s, key)]? with
-  | some i => pure (some (i, sel))
+  | some i =>
+    if (← prepModeM) &&& 16 != 0 then dbgTrace s!"s {i}" fun _ => pure ()
+    pure (some (i, sel))
   | none =>
+    if (← prepModeM) &&& 16 != 0 then dbgTrace s!"S {(← get).specs.size}" fun _ => pure ()
     let recTy ← constTyAtM fe c c us
     match piBodyC rP recTy with
     | none => pure none
@@ -1378,11 +1393,10 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
       let allDoms := (xdoms ++ fdoms).toList
       modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) (Expr.closeLamsC allDoms depth folded) }
       let pm ← prepModeM
-      if pm &&& 16 != 0 then dbgTrace s!"rhs> {i} {repr sr.recN} {repr rl.ctor}" fun _ => pure ()
+      if pm &&& 16 != 0 then dbgTrace s!"H {i} {hash rl.ctor}" fun _ => pure ()
       let w ← if pm &&& 8 != 0 then pure folded
         else if pm &&& 32 != 0 then whnfCoreI eager lv true (depth + nb) folded
         else whnfI eager lv (depth + nb) folded
-      if pm &&& 16 != 0 then dbgTrace s!"rhs< {i}" fun _ => pure ()
       let w ← if pm &&& 2 != 0 then specializeM fe depth bvs (xdoms ++ fdoms) 8 w else pure w
       let b := Expr.closeLamsC allDoms depth w
       modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) b }
@@ -1407,7 +1421,7 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
         | some rl =>
           let margs := getAppArgsArr major
           if margs.size = cnP + rl.nfields then do
-            if (← prepModeM) &&& 16 != 0 then dbgTrace s!"fire {i}" fun _ => pure ()
+            if (← prepModeM) &&& 16 != 0 then dbgTrace s!"F {i} {hash cj}" fun _ => pure ()
             let body ← specRhsI eager lv depth i sr rl
             let vals := args.extract 0 sr.k ++ margs.extract cnP margs.size
             let red := if (← prepModeM) &&& 256 != 0 then Expr.mkAppN body vals.toList
@@ -1423,23 +1437,28 @@ termination_by (lv, 28, 0, 0)
 `k` leading λs, head-normalised (`whnf`) at free variables and its stuck
 recursors specialised (mode bit 2); made on first use, per declaration. -/
 def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Level)
-    (v : Expr) : CheckCM (Nat × Expr) := do
+    (v : Expr) : CheckCM (Nat × Expr × Expr) := do
   match (← get).prepC[(n, us)]? with
   | some r => pure r
   | none =>
+    let pm0 ← prepModeM
+    let k0 := lamCountC v
+    if pm0 &&& 4096 != 0 || (pm0 &&& 2048 != 0 && pm0 &&& 32 != 0 && headInertC fe (Expr.lamBody k0 v)) then
+      let r := (k0, v, Expr.lamBody k0 v)
+      modify fun s => { s with prepC := s.prepC.insert (n, us) r }
+      return r
     let depth := prepDepth depth
     let (fvs, doms, body) := openLamsC depth 0 (lamCountC v) v #[] #[]
     let k := fvs.size
     -- the plain body first: an unfolding during its own normalisation reads it
-    modify fun s => { s with prepC := s.prepC.insert (n, us) (k, v) }
+    modify fun s => { s with prepC := s.prepC.insert (n, us) (k, v, Expr.lamBody k v) }
     let pm ← prepModeM
-    if pm &&& 16 != 0 then dbgTrace s!"prep> {repr n} k={k} d={depth}" fun _ => pure ()
+    if pm &&& 16 != 0 then dbgTrace s!"P {hash n} {hash us}" fun _ => pure ()
     let w ← if pm &&& 32 != 0 then whnfCoreI eager lv true (depth + k) body
       else whnfI eager lv (depth + k) body
-    if pm &&& 16 != 0 then dbgTrace s!"prep< {repr n}" fun _ => pure ()
 
     let w ← if pm &&& 2 != 0 then specializeM fe depth fvs doms 8 w else pure w
-    let r := (k, Expr.closeLamsC doms.toList depth w)
+    let r := (k, Expr.closeLamsC doms.toList depth w, Expr.abstractRangeC w depth k)
     modify fun s => { s with prepC := s.prepC.insert (n, us) r }
     pure r
 termination_by (lv, 24, 0, 0)
@@ -1456,13 +1475,24 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
     match fe.find? n with
     | some (.defnInfo cv _ _) =>
       if us.length = cv.levelParams.length then do
-        let v ← constValAtM fe n n us
         let args := getAppArgsArr e
-        if lamCountC v ≤ args.size then do
-          let (k, lam) ← prepBodyI eager lv depth n us v
-          if pm &&& 512 != 0 then pure (some (mkAppRange lam args 0 args.size))
-          else pure (some (mkAppRange (Expr.instantiateRevRange (Expr.lamBody k lam) args 0 k) args k args.size))
-        else unfoldDefinitionI fe e
+        let use := fun (r : Nat × Expr × Expr) =>
+          let (k, lam, body) := r
+          if pm &&& 512 != 0 then mkAppRange lam args 0 args.size
+          else mkAppRange (Expr.instantiateRevRange body args 0 k) args k args.size
+        match (← get).prepC[(n, us)]? with
+        | some r =>
+          if r.1 ≤ args.size then do
+            if pm &&& 16 != 0 then dbgTrace s!"U {hash n} {hash us} {bit}" fun _ => pure ()
+            pure (some (use r))
+          else unfoldDefinitionI fe e
+        | none =>
+          let v ← constValAtM fe n n us
+          if lamCountC v ≤ args.size then do
+            if pm &&& 16 != 0 then dbgTrace s!"U {hash n} {hash us} {bit}" fun _ => pure ()
+            let r ← prepBodyI eager lv depth n us v
+            pure (some (use r))
+          else unfoldDefinitionI fe e
       else pure none
     | _ => pure none
   | _ => pure none
