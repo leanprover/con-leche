@@ -129603,3 +129603,22 @@ RULE R5 Nat.succ (fib) applied to 1: (λ (Nat.add #0.1.0 #0.0))
 | refute-cheap-last | +4.9 % | +5.1 % | +4.9 % | +4.8 % |
 
 (Within about a point of round 11's undemanded version everywhere.)
+
+**Round 13 (2026-12-13): bodies made directly for their demand** (bit
+8388608).  One cache entry per (body, demand), demand 0 included,
+normalised once and closed once; the base serves only as the cycle
+placeholder while an entry is built and is not kept.
+
+| stream | 6299907 base + variants | 14688515 direct | 6365443 (`abbrev`) | 14754051 direct |
+|---|---|---|---|---|
+| init-full | +3.7 % | +4.5 % | +0.8 % | +1.5 % |
+| grind-field-kernel-cancel | −64.3 % | −65.0 % | −51.7 % | −52.7 % |
+| ite-taken-branch | −67.3 % | −68.0 % | −67.2 % | −67.9 % |
+| unfold-before-literal | −53.3 % | −55.5 % | −53.3 % | −55.5 % |
+| magma-list-deep-n36 | −41.4 % | −43.0 % | −41.4 % | −43.0 % |
+| grind-ring-5 | −8.7 % | −8.7 % | −4.4 % | −4.4 % |
+| shared-subterm | −10.6 % | −11.5 % | −10.6 % | −11.5 % |
+
+About a point better on the arena streams, 0.7–0.8 points worse on
+init-full, where a definition is used at several demands and the base,
+no longer kept, is recomputed for each.
