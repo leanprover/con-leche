@@ -481,7 +481,9 @@ def constValAtM (fe : FEnv) (_nI : Name) (n : Name) (us : List Level) :
 /-- The rule for constructor `j` of the stored recursor `c`, read for its
 ι step: its right-hand side's body under its `rulePrefix + nfields` λs
 (`lamBody`; the install checks it has them, `RuleWF`), at the levels
-`us`. -/
+`us`, with its induction hypotheses' prefix `c.{us} #p₁ … #p_rP` folded
+into one variable bound outside the prefix (`Expr.foldPrefixC`, task
+#670): the ι step substitutes the redex's own prefix node there. -/
 def ruleBodyAtM (fe : FEnv) (_cI _jI : Name) (c j : Name) (us : List Level) :
     CheckCM Expr := do
   let hit? ← modifyGet fun s => (s.ruleBodyAt[(c, j, us)]?, s)
@@ -492,7 +494,8 @@ def ruleBodyAtM (fe : FEnv) (_cI _jI : Name) (c j : Name) (us : List Level) :
     | some (.recInfo cv _ rP _ rules) =>
       match rules.find? (fun r' => r'.ctor == j) with
       | some rl =>
-        let i ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
+        let b ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
+        let i := Expr.foldPrefixC c us rP b rl.nfields
         modify fun s =>
           let mp := s.ruleBodyAt
           let s := { s with ruleBodyAt := ∅ }

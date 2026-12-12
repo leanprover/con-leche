@@ -1349,4 +1349,198 @@ theorem instantiateLiftC_spec (e : Expr) (vs : List Expr) (d : Nat) :
   · rw [Expr.resTerm_eq]
     exact instantiateLiftP_spec e d
 
+/-! ## The ι hypotheses' prefix (task #670)
+
+`foldPrefixC` (the rule body's hypotheses' prefix folded into one
+variable bound outside the prefix) is its plain descent, and the plain
+descent instantiates, with the prefix node's value appended, to what the
+original body instantiates to: the substituted value IS the instantiated
+prefix node, provided the prefix's values have no loose bound variable
+(`instantiateList` reaches into a value with the values listed before
+it, a prefix node's arguments with fewer than the appended one). -/
+
+/-- A list agreeing on the first `L` values instantiates a term bounded
+by `L` past the cursor alike. -/
+theorem instantiateList_append_of_bounded {vs ws : List Expr} {L : Nat}
+    (hL : L ≤ vs.length) :
+    ∀ (e : Expr) (c : Nat), e.looseBVarsBounded (c + L) = true →
+      instantiateList e (vs ++ ws) c = instantiateList e vs c := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c hb
+    simp only [looseBVarsBounded, decide_eq_true_eq] at hb
+    rw [instantiateList, instantiateList]
+    by_cases hj : j < c
+    · simp [hj]
+    · have h1 : j - c < vs.length := by omega
+      have h2 : j - c < (vs ++ ws).length := by simp; omega
+      simp only [hj, ↓reduceIte, h1, h2, ↓reduceDIte, List.getElem_append_left h1,
+        List.take_append_of_le_length (Nat.le_of_lt h1)]
+  | app f a ihf iha =>
+    intro c hb
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    rw [instantiateList, instantiateList, ihf c hb.1, iha c hb.2]
+  | lam ty b iht ihb =>
+    intro c hb
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    rw [instantiateList, instantiateList, iht c hb.1,
+      ihb (c + 1) (by rw [show c + 1 + L = c + L + 1 by omega]; exact hb.2)]
+  | forallE ty b iht ihb =>
+    intro c hb
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    rw [instantiateList, instantiateList, iht c hb.1,
+      ihb (c + 1) (by rw [show c + 1 + L = c + L + 1 by omega]; exact hb.2)]
+  | letE ty v b iht ihv ihb =>
+    intro c hb
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    rw [instantiateList, instantiateList, iht c hb.1.1, ihv c hb.1.2,
+      ihb (c + 1) (by rw [show c + 1 + L = c + L + 1 by omega]; exact hb.2)]
+  | proj sn i sub ih =>
+    intro c hb
+    simp only [looseBVarsBounded] at hb
+    rw [instantiateList, instantiateList, ih c hb]
+  | fvar => intro c _; simp [instantiateList]
+  | sort => intro c _; simp [instantiateList]
+  | const => intro c _; simp [instantiateList]
+  | lit => intro c _; simp [instantiateList]
+
+/-- The test reads the prefix node. -/
+theorem prefixNodeB_eq {r : Name} {us : List Level} :
+    ∀ {m k : Nat} {e : Expr}, prefixNodeB r us m k e = true → e = prefixNode r us m k := by
+  intro m
+  induction m with
+  | zero =>
+    intro k e h
+    cases e <;> simp_all [prefixNodeB, prefixNode]
+  | succ m ih =>
+    intro k e h
+    match e, h with
+    | .app f (.bvar i), h =>
+      simp only [prefixNodeB, Bool.and_eq_true, beq_iff_eq] at h
+      rw [ih h.2, h.1]; rfl
+
+theorem mkAppN_append_one' (f : Expr) (l : List Expr) (a : Expr) :
+    mkAppN f (l ++ [a]) = .app (mkAppN f l) a := by
+  induction l generalizing f with
+  | nil => rfl
+  | cons x xs ih => simp only [List.cons_append, mkAppN]; exact ih _
+
+/-- The prefix node instantiated: the recursor applied to the prefix's
+values, which have no loose bound variable. -/
+theorem instantiateList_prefixNode {r : Name} {us : List Level} {vs : List Expr} {c : Nat} :
+    ∀ (m n : Nat), n + m ≤ vs.length →
+      (∀ x ∈ (vs.drop n).take m, x.looseBVarsBounded 0 = true) →
+      instantiateList (prefixNode r us m (c + n)) vs c
+        = mkAppN (.const r us) ((vs.drop n).take m).reverse := by
+  intro m
+  induction m with
+  | zero => intro n _ _; simp [prefixNode, instantiateList, mkAppN]
+  | succ m ih =>
+    intro n hle hcl
+    have hn : n < vs.length := by omega
+    have hd : (vs.drop n).take (m + 1) = vs[n] :: (vs.drop (n + 1)).take m := by
+      rw [List.drop_eq_getElem_cons hn, List.take_succ_cons]
+    rw [hd] at hcl ⊢
+    have hx : vs[n].looseBVarsBounded 0 = true := hcl _ (List.mem_cons_self ..)
+    rw [prefixNode, instantiateList,
+      show c + n + 1 = c + (n + 1) by omega, ih (n + 1) (by omega)
+        (fun x hx => hcl x (List.mem_cons_of_mem _ hx)),
+      List.reverse_cons, mkAppN_append_one']
+    congr 1
+    rw [instantiateList]
+    simp only [show ¬ c + n < c by omega, ↓reduceIte, show c + n - c = n by omega, hn,
+      ↓reduceDIte]
+    exact instantiateList_eq_self (looseBVarsBounded_mono (Nat.zero_le c) hx)
+
+/-- **The folded body instantiates to the original's reduct**: at a
+cursor `c` past the fields `n`, with the instantiated prefix node `P` (the
+recursor applied to the prefix's closed values) appended to the values,
+the body with its prefix nodes folded instantiates as the body does. -/
+theorem instantiateList_foldPrefixP {r : Name} {us : List Level} {rP n : Nat}
+    {vs : List Expr} {P : Expr} (hlen : vs.length = n + rP)
+    (hcl : ∀ x ∈ (vs.drop n).take rP, x.looseBVarsBounded 0 = true)
+    (hP : P = mkAppN (.const r us) ((vs.drop n).take rP).reverse) :
+    ∀ (e : Expr) (c : Nat), e.looseBVarsBounded (c + (n + rP)) = true →
+      instantiateList (foldPrefixP r us rP e (c + n)) (vs ++ [P]) c
+        = instantiateList e vs c := by
+  have hPb : P.looseBVarsBounded 0 = true := by
+    rw [hP]
+    have : ∀ (xs : List Expr) (f : Expr), f.looseBVarsBounded 0 = true →
+        (∀ x ∈ xs, x.looseBVarsBounded 0 = true) → (mkAppN f xs).looseBVarsBounded 0 = true := by
+      intro xs
+      induction xs with
+      | nil => intro f hf _; exact hf
+      | cons x xs ih =>
+        intro f hf hxs
+        exact ih _ (by simp [looseBVarsBounded, hf, hxs x (List.mem_cons_self ..)])
+          (fun y hy => hxs y (List.mem_cons_of_mem _ hy))
+    exact this _ _ (by simp [looseBVarsBounded]) (fun x hx => hcl x (List.mem_reverse.mp hx))
+  have hsame : ∀ (e : Expr) (c : Nat), e.looseBVarsBounded (c + (n + rP)) = true →
+      instantiateList e (vs ++ [P]) c = instantiateList e vs c :=
+    instantiateList_append_of_bounded (by omega)
+  intro e
+  induction e with
+  | app f a ihf iha =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · dsimp only
+      split
+      · rename_i hp
+        rw [prefixNodeB_eq hp, instantiateList_prefixNode rP n (by omega) hcl, Expr.mkBvar_eq,
+          instantiateList]
+        have h1 : vs.length < (vs ++ [P]).length := by simp
+        simp only [show ¬ c + n + rP < c by omega, ↓reduceIte,
+          show c + n + rP - c = vs.length by omega, h1, ↓reduceDIte,
+          List.getElem_concat_length, List.take_left']
+        rw [instantiateList_eq_self (looseBVarsBounded_mono (Nat.zero_le c) hPb), hP]
+      · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+        rw [mkApp_eq, instantiateList, instantiateList, ihf c hb.1, iha c hb.2]
+  | lam ty b iht ihb =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+      dsimp only
+      rw [mkLam_eq, instantiateList, instantiateList, iht c hb.1,
+        show c + n + 1 = (c + 1) + n by omega,
+        ihb (c + 1) (by rw [show c + 1 + (n + rP) = c + (n + rP) + 1 by omega]; exact hb.2)]
+  | forallE ty b iht ihb =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+      dsimp only
+      rw [mkForallE_eq, instantiateList, instantiateList, iht c hb.1,
+        show c + n + 1 = (c + 1) + n by omega,
+        ihb (c + 1) (by rw [show c + 1 + (n + rP) = c + (n + rP) + 1 by omega]; exact hb.2)]
+  | letE ty v b iht ihv ihb =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+      dsimp only
+      rw [mkLetE_eq, instantiateList, instantiateList, iht c hb.1.1, ihv c hb.1.2,
+        show c + n + 1 = (c + 1) + n by omega,
+        ihb (c + 1) (by rw [show c + 1 + (n + rP) = c + (n + rP) + 1 by omega]; exact hb.2)]
+  | proj sn i sub ih =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · simp only [looseBVarsBounded] at hb
+      dsimp only
+      rw [mkProj_eq, instantiateList, instantiateList, ih c hb]
+  | bvar | fvar | sort | const | lit =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · exact hsame _ c hb
+
 end ConLeche.Expr

@@ -205,6 +205,14 @@ order: the last field is substituted for `bvar 0`). -/
   pushRange (pushRange (Array.emptyWithCapacity (p + (margs.size - q))) args 0 p)
     margs q margs.size
 
+/-- **The values an ι reduct substitutes for the folded rule body's
+binders** (`ruleBodyAtM`, task #670): the redex's prefix node `pn` for
+the variable bound outside the prefix, then `iotaVals`' two ranges. -/
+@[inline] def iotaValsAt (pn : Expr) (args : Array Expr) (p : Nat) (margs : Array Expr)
+    (q : Nat) : Array Expr :=
+  pushRange (pushRange ((Array.emptyWithCapacity (p + 1 + (margs.size - q))).push pn) args 0 p)
+    margs q margs.size
+
 /-- A spine head that is its own head normal form and not a lambda: the
 heads `whnfCoreEasy` answers with themselves, but a lambda. -/
 def isStuckHeadC : Expr → Bool
@@ -984,13 +992,16 @@ termination_by (lv, 26, 0, 0)
 
 /-- Twin of `iotaRec`, at the stored recursor `c` (its record `cv mI rP isK
 rules`, found by the caller, at the levels `us`, which the caller has
-checked against the record) on the array spine `args`, at least `mI + 1`
-long: the ι step at the redex `c.{us} args[0:mI+1]`.  Nothing of the
-redex is rebuilt: the reduct is the rule's right-hand side applied to two
-ranges, the recursor's leading arguments and the constructor's fields. -/
+checked against the record) on the spine `e`, `c.{us}` applied to the
+array `args`, at least `mI + 1` long: the ι step at the redex
+`c.{us} args[0:mI+1]`.  Nothing of the redex is rebuilt: the reduct is
+the rule's right-hand side applied to the redex's prefix node
+`c.{us} args[0:rP]` (taken from `e` by pointer; the induction
+hypotheses' prefix, task #670) and two ranges, the recursor's leading
+arguments and the constructor's fields. -/
 def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level)
-    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (args : Array Expr) :
-    CheckCM (Option Expr) := do
+    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
+    (args : Array Expr) : CheckCM (Option Expr) := do
   -- checker change #9 (twin of `Core.lean`'s `iotaRec`): the recursor's
   -- level arity is guarded (by the caller) before the rule's RHS is
   -- instantiated
@@ -1052,9 +1063,18 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
               else pure true) then do
             -- lean4 PR #10565's ι step: the rule's body under its
             -- binders (the per-declaration memo), one substitution
-            -- from the spine, no β-redex
-            let body ← ruleBodyAtM fe c cj c cj us
-            pure (some (Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP)))
+            -- from the spine, no β-redex; the hypotheses' prefix is
+            -- the redex's own prefix node (task #670)
+            let pn ← pure (Expr.dropArgs (args.size - rP) e)
+            if pn.looseBVarsBounded 0 then do
+              let body ← ruleBodyAtM fe c cj c cj us
+              pure (some (Expr.instantiateRev body (iotaValsAt pn args rP margs cnP)))
+            else do
+              -- a prefix with a loose bound variable (no term the
+              -- checker builds has one): the substitution reaches
+              -- into the values, so the body is the rule's own
+              let body ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
+              pure (some (Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP)))
           else pure none
         else pure none
       | none => pure none
@@ -1072,7 +1092,7 @@ def iotaRecAtI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
     match fe.find? c with
     | some (.recInfo cv mI rP isK rules) =>
       if iotaNumArgs e 0 = mI + 1 ∧ us.length = cv.levelParams.length then
-        iotaRecI eager lv depth c us cv mI rP isK rules (getAppArgsArr e)
+        iotaRecI eager lv depth c us cv mI rP isK rules e (getAppArgsArr e)
       else pure none
     | _ => pure none
   | _ => pure none
@@ -1182,7 +1202,7 @@ def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat)
         match fe.find? c with
         | some (.recInfo cv mI rP isK rules) =>
           if iotaNumArgs fa 0 = mI + 1 ∧ us.length = cv.levelParams.length then do
-            match ← iotaRecI eager lv depth c us cv mI rP isK rules (getAppArgsArr fa) with
+            match ← iotaRecI eager lv depth c us cv mI rP isK rules fa (getAppArgsArr fa) with
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
             | none => whnfAppI eager lv depth fa args (i + 1)
           else whnfAppI eager lv depth fa args (i + 1)
@@ -1206,7 +1226,7 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (h e : Expr) :
     | some (.recInfo cv mI rP isK rules) =>
       if us.length = cv.levelParams.length ∧ mI + 1 ≤ iotaNumArgs e 0 then do
         let args ← pure (getAppArgsArr e)
-        match ← iotaRecI eager lv depth c us cv mI rP isK rules args with
+        match ← iotaRecI eager lv depth c us cv mI rP isK rules e args with
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
         | none => pure (.done e)
       else pure (.done e)
