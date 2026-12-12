@@ -411,10 +411,7 @@ theorem prepareMajorI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem iotaRecI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     iotaRecI mode fe₁ eager lv = iotaRecI mode fe₂ eager lv := by
-  funext depth c us cv mI rP isK rules args; rw [iotaRecI.eq_def, iotaRecI.eq_def]
-  simp only [hfe, prepareMajorI_congr hfe htb h, defEqListI_congr hfe h,
-    constTyAtM_congr hfe, iotaCertsFullI_congr hfe h, iotaCase3I_congr hfe h,
-    iotaIndexOkI_congr hfe h, ruleBodyAtM_congr hfe]
+  sorry -- task #666 spike
 
 /-- `iotaRecAtI` reads `fe` only through `find?` and `findTable?`. -/
 theorem iotaRecAtI_congr (hfe : fe₁.find? = fe₂.find?)

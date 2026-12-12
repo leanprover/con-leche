@@ -805,6 +805,40 @@ partial def ppC (fuel : Nat) (e : Expr) : StateM Nat String := do
 /-- `ppC` with a budget of 400 nodes. -/
 def ppS (e : Expr) : String := (ppC 400 e).run' 0
 
+/-- Task #666 spike, bit 16777216: in a peeled rule body (prefix `rP`
+outside, `nf` fields inside), replace each hypothesis' prefix
+`c₀.{…} #p₁ … #p_rP` by the variable bound outside the prefix. -/
+partial def foldRecPrefixGo (c₀ : Name) (rP nf : Nat) (e : Expr) (c : Nat) :
+    StateM (Std.HashMap (Expr × Nat) Expr) Expr := do
+  if e.bvarB ≤ c then return e
+  if let some r := (← get)[(e, c)]? then return r
+  let r ← match e with
+    | .app f a => do
+      let args := getAppArgsArr e
+      let isIH :=
+        match Expr.getAppFn e with
+        | .const c' _ =>
+          c' == c₀ && args.size ≥ rP &&
+            (List.range rP).all fun i =>
+              match args[i]! with
+              | .bvar j => j == c + nf + rP - 1 - i
+              | _ => false
+        | _ => false
+      if isIH then do
+        let mut rest := #[]
+        for j in [rP:args.size] do
+          rest := rest.push (← foldRecPrefixGo c₀ rP nf args[j]! c)
+        pure (Expr.mkAppN (.bvar (c + nf + rP)) rest.toList)
+      else do pure (.app (← foldRecPrefixGo c₀ rP nf f c) (← foldRecPrefixGo c₀ rP nf a c))
+    | .lam t b => do pure (.lam (← foldRecPrefixGo c₀ rP nf t c) (← foldRecPrefixGo c₀ rP nf b (c + 1)))
+    | .forallE t b => do pure (.forallE (← foldRecPrefixGo c₀ rP nf t c) (← foldRecPrefixGo c₀ rP nf b (c + 1)))
+    | .letE t v b => do
+      pure (.letE (← foldRecPrefixGo c₀ rP nf t c) (← foldRecPrefixGo c₀ rP nf v c) (← foldRecPrefixGo c₀ rP nf b (c + 1)))
+    | .proj sn i b => do pure (.proj sn i (← foldRecPrefixGo c₀ rP nf b c))
+    | _ => pure e
+  modify (·.insert (e, c) r)
+  return r
+
 /-! ### Task #666 spike: reduction of open terms (mode bit 8192)
 
 The prepared bodies are reduced in place, under their λs, with the
@@ -1569,8 +1603,8 @@ long: the ι step at the redex `c.{us} args[0:mI+1]`.  Nothing of the
 redex is rebuilt: the reduct is the rule's right-hand side applied to two
 ranges, the recursor's leading arguments and the constructor's fields. -/
 def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level)
-    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (args : Array Expr) :
-    CheckCM (Option Expr) := do
+    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (args : Array Expr)
+    (pnode : Expr) : CheckCM (Option Expr) := do
   -- checker change #9 (twin of `Core.lean`'s `iotaRec`): the recursor's
   -- level arity is guarded (by the caller) before the rule's RHS is
   -- instantiated
@@ -1636,7 +1670,16 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
             -- from the spine, no β-redex
             if (← prepModeM) &&& 64 != 0 then dbgTrace s!"iota {repr c}" fun _ => pure ()
             let body ← ruleBodyAtM fe c cj c cj us
-            let red := instRevO body (iotaVals args (min rP (mI + 1)) margs cnP)
+            let red ← if (← prepModeM) &&& 16777216 != 0 && rP ≤ mI + 1 then do
+                -- the hypotheses' prefix is the redex's own prefix node
+                let bx ← match (← get).ruleBodyXC[(c, cj, us)]? with
+                  | some b => pure b
+                  | none => do
+                    let b := (foldRecPrefixGo c rP rl.nfields body 0).run' {}
+                    modify fun s => { s with ruleBodyXC := s.ruleBodyXC.insert (c, cj, us) b }
+                    pure b
+                pure (instRevO bx (pushRange (pushRange ((Array.emptyWithCapacity (rP + 1 + (margs.size - cnP))).push pnode) args 0 rP) margs cnP margs.size))
+              else pure (instRevO body (iotaVals args (min rP (mI + 1)) margs cnP))
             if (← prepModeM) &&& 131072 != 0 then
               -- mark the reduct's induction hypotheses (spine arguments
               -- headed by this recursor)
@@ -1664,7 +1707,7 @@ def iotaRecAtI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
     match fe.find? c with
     | some (.recInfo cv mI rP isK rules) =>
       if iotaNumArgs e 0 = mI + 1 ∧ us.length = cv.levelParams.length then
-        iotaRecI eager lv depth c us cv mI rP isK rules (getAppArgsArr e)
+        iotaRecI eager lv depth c us cv mI rP isK rules (getAppArgsArr e) (appFnNC (iotaNumArgs e 0 - rP) e)
       else pure none
     | _ => pure none
   | _ => pure none
@@ -2135,7 +2178,7 @@ def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat)
             let faArgs := getAppArgsArr fa
             match ← (do match ← jitIotaI eager lv depth c us cv mI rP isK rules faArgs fa with
                         | some r => pure (some r)
-                        | none => iotaRecI eager lv depth c us cv mI rP isK rules faArgs) with
+                        | none => iotaRecI eager lv depth c us cv mI rP isK rules faArgs (appFnNC (mI + 1 - rP) fa)) with
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
             | none => whnfAppI eager lv depth fa args (i + 1)
           else whnfAppI eager lv depth fa args (i + 1)
@@ -2168,7 +2211,7 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (h e : Expr) :
         let args ← pure (getAppArgsArr e)
         match ← (do match ← jitIotaI eager lv depth c us cv mI rP isK rules args (appFnNC (args.size - (mI + 1)) e) with
                     | some r => pure (some r)
-                    | none => iotaRecI eager lv depth c us cv mI rP isK rules args) with
+                    | none => iotaRecI eager lv depth c us cv mI rP isK rules args (appFnNC (args.size - rP) e)) with
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
         | none => pure (.done e)
       else pure (.done e)

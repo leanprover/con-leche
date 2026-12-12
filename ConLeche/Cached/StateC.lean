@@ -358,6 +358,9 @@ structure CState where
   demand `(λ count, λ form, body)`, and the definitions' λ counts. -/
   prepDemC : Std.HashMap (Name × List Level × Nat) (Nat × Expr × Expr) := {}
   prepKC : Std.HashMap (Name × List Level) Nat := {}
+  /-- Task #666 spike, bit 16777216: rule bodies whose hypotheses' prefix
+  `c.{us} #p₁ … #p_rP` is one extra variable (the redex's prefix node). -/
+  ruleBodyXC : Std.HashMap (Name × Name × List Level) Expr := {}
   /-- Task #666 spike: the specialised recursors, and their index by
   `(k, T.rec.{us} prefixAbs)`. -/
   specs : Array SpecRec := #[]
@@ -373,7 +376,7 @@ instance : Inhabited CState := ⟨{}⟩
 specialised recursors, bit 4 head-normalised bodies at lazy δ too, bit 8
 no head normalisation of the specialised rules' bodies. -/
 @[inline] def prepModeM : StateT CState CheckM Nat := do
-  pure ((← get).maxNatSize % 16777216)
+  pure ((← get).maxNatSize % 33554432)
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000
@@ -574,7 +577,7 @@ def CState.flushed (s : CState) : CState :=
       constTyAt := {}, constValAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
       defeqC := {}, instC := {}, eagerMemos := {},
-      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, specs := #[], specKey := {}, specRhsC := {} }
+      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, ruleBodyXC := {}, specs := #[], specKey := {}, specRhsC := {} }
 
 def flushC : CheckCM Unit := modify (·.flushed)
 
