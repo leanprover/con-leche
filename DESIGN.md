@@ -129317,3 +129317,41 @@ fixtures as mode 0, modulo the two `*_over_max_size` fixtures.)
 10. Open-term reduction removes about 2.7 points of bookkeeping on
     init-full and halves the Mathlib cost, but Mathlib stays +4.5 %
     where init-full is −2 %.
+
+**Round 6 (2026-12-12): Mathlib, and lets.**  mathlib-full before the
+fixes below: direct δ alone (4101) −1.39 %, open bodies (10277) +3.81 %,
+with specialised recursors (10535) +4.49 %; mathlib-prefix does not show
+it (10535 −0.80 %, 4101 −2.53 %).  Profile 4101 vs 10277 (mathlib-full,
+frame pointers): +280 G, of which freeing +170 G, charged to the lifting
+substitution (`instantiateLiftXP` +119 G, `liftLooseBVarsXP` +32 G, own
+time +29 G).  Callers: 192 of 194 G come straight from `whnfCoreStepI`,
+i.e. **ζ**: a `let`/`have` value in a definition body that mentions the
+parameters is open, and `instantiateLiftC` lifts a fresh copy of it at
+every occurrence under further binders (the concrete ζ step shares the
+closed value by pointer).  Two changes: `liftLooseBVarsC` returns its
+argument at amount 0 (the equation lemma's new case is `sorry`;
+mathlib-full 10277 +3.81 → +3.61 %, 10535 +4.49 → +4.20 %), and an
+abstract normalisation leaves a let with an open value unreduced (a
+prefix still; the concrete use does the ζ step on a closed value):
+
+| stream | 4101 direct δ | 10277 open bodies | 10535 + specialised, β rules |
+|---|---|---|---|
+| mathlib-full | −1.39 %¹ | **−0.35 %** | **+0.20 %** |
+| init-full | −3.13 %² | −2.52 % | −2.25 % |
+| grind-ring-5 | +1.4 % | −0.8 % | −4.3 % |
+| shared-subterm | −2.1 % | −2.0 % | −20.6 % |
+| discarded-argument-match | +9.9 % | +10.0 % | −11.0 % |
+| refute-cheap-last | +5.0 % | +4.9 % | −8.3 % |
+| folded-constant-first | −2.8 % | −2.8 % | −18.3 % |
+| magma-list-deep-n36 | +140.5 % | +140.7 % | +45.3 % |
+| magma-list-pair-n21 | −8.3 % | −9.3 % | −12.5 % |
+
+¹ binary before the let change (the let change does not affect 4101,
+which prepares nothing).  ² binary with the amount-0 change.  Other perf
+streams within ±1 %; verdicts unchanged.
+
+11. With the let fix, the open-term pre-reduction is roughly neutral on
+    Mathlib (−0.35 % bodies, +0.20 % with the specialised recursors),
+    −2.3 % on Init, and the specialised recursors keep their
+    reflection gains.  It still trails direct δ alone on both (by ~1
+    point), and magma-list-deep keeps the δ re-linking loss.

@@ -450,6 +450,56 @@ mode-parametric simulation tower (`ConLeche/Verify/Cached/*`) is
 general in the mode where it holds at both, and stated at `.verified`
 where it needs the certificate families. -/
 
+/-- Lift the loose bound variables at or above `c` by `amt` (memoised;
+the identity at `amt = 0`). -/
+partial def liftGoO (amt : Nat) (e : Expr) (c : Nat) :
+    StateM (Std.HashMap (Expr × Nat) Expr) Expr := do
+  if amt == 0 || e.bvarB ≤ c then return e
+  if let some r := (← get)[(e, c)]? then return r
+  let r ← match e with
+    | .bvar i => pure (if i ≥ c then Expr.bvar (i + amt) else e)
+    | .app f a => do pure (.app (← liftGoO amt f c) (← liftGoO amt a c))
+    | .lam t b => do pure (.lam (← liftGoO amt t c) (← liftGoO amt b (c + 1)))
+    | .forallE t b => do pure (.forallE (← liftGoO amt t c) (← liftGoO amt b (c + 1)))
+    | .letE t v b => do pure (.letE (← liftGoO amt t c) (← liftGoO amt v c) (← liftGoO amt b (c + 1)))
+    | .proj sn i b => do pure (.proj sn i (← liftGoO amt b c))
+    | _ => pure e
+  modify (·.insert (e, c) r)
+  return r
+
+/-- `instantiateLiftC` (bound variable `d + j` becomes `vs[j]` lifted by
+`d`), each value lifted once per depth, closed values and depth `0`
+untouched; the walk memoised on `(node, depth)`. -/
+partial def instLiftGoO (vs : Array Expr) (e : Expr) (d : Nat) :
+    StateM (Std.HashMap (Expr × Nat) Expr × Std.HashMap (Nat × Nat) Expr) Expr := do
+  if e.bvarB ≤ d then return e
+  if let some r := (← get).1[(e, d)]? then return r
+  let r ← match e with
+    | .bvar i =>
+      if i < d then pure e
+      else if h : i - d < vs.size then
+        let v := vs[i - d]
+        if d == 0 || v.bvarB == 0 then pure v
+        else match (← get).2[(i - d, d)]? with
+          | some w => pure w
+          | none =>
+            let w := (liftGoO d v 0).run' {}
+            modify fun (m, l) => (m, l.insert (i - d, d) w)
+            pure w
+      else pure (Expr.bvar (i - vs.size))
+    | .app f a => do pure (.app (← instLiftGoO vs f d) (← instLiftGoO vs a d))
+    | .lam t b => do pure (.lam (← instLiftGoO vs t d) (← instLiftGoO vs b (d + 1)))
+    | .forallE t b => do pure (.forallE (← instLiftGoO vs t d) (← instLiftGoO vs b (d + 1)))
+    | .letE t v b => do pure (.letE (← instLiftGoO vs t d) (← instLiftGoO vs v d) (← instLiftGoO vs b (d + 1)))
+    | .proj sn i b => do pure (.proj sn i (← instLiftGoO vs b d))
+    | _ => pure e
+  modify fun (m, l) => (m.insert (e, d) r, l)
+  return r
+
+/-- The spike's lifting substitution (`instantiateLiftC`'s semantics). -/
+def instLiftO (e : Expr) (vs : List Expr) : Expr :=
+  if e.bvarB == 0 then e else Expr.instantiateLiftC e vs
+
 /-- No argument in `args[s:i]` has a loose bound variable. -/
 def rangeClosedC (args : Array Expr) (s : Nat) : Nat → Bool
   | 0 => true
@@ -459,14 +509,14 @@ def rangeClosedC (args : Array Expr) (s : Nat) : Nat → Bool
 /-- `instantiateRevRange`, lifting open values. -/
 def instRevRangeO (t : Expr) (args : Array Expr) (s i : Nat) : Expr :=
   if rangeClosedC args s (min i args.size) then Expr.instantiateRevRange t args s i
-  else Expr.instantiateLiftC t ((args.extract s i).toList.reverse)
+  else instLiftO t ((args.extract s i).toList.reverse)
 
 /-- `instantiateRev`, lifting open values. -/
 @[inline] def instRevO (t : Expr) (vs : Array Expr) : Expr := instRevRangeO t vs 0 vs.size
 
 /-- `instantiate1`, lifting an open value. -/
 @[inline] def inst1O (b v : Expr) : Expr :=
-  if v.bvarB == 0 then Expr.instantiate1C b v else Expr.instantiateLiftC b [v]
+  if v.bvarB == 0 then Expr.instantiate1C b v else instLiftO b [v]
 
 /-! ## Task #666 spike: head-normalised bodies and specialised recursors
 
@@ -776,7 +826,7 @@ def getSpecO (fe : FEnv) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
     match qOf[k - 1 - j]? with
     | some q => .bvar (s - 1 - q)
     | none => dummy
-  let pre' := pre.map (Expr.instantiateLiftC · vsTop)
+  let pre' := pre.map (instLiftO · vsTop)
   let key := Expr.mkAppN (.const c us) pre'.toList
   match (← get).specKey[(s, key)]? with
   | some i => pure (some (i, sel))
@@ -785,14 +835,14 @@ def getSpecO (fe : FEnv) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
     match piBodyC rP recTy with
     | none => pure none
     | some rest0 =>
-      let rest1 := Expr.instantiateLiftC rest0 pre.toList.reverse
-      let rest2 := Expr.instantiateLiftC rest1 vsTop
+      let rest1 := instLiftO rest0 pre.toList.reverse
+      let rest2 := instLiftO rest1 vsTop
       let doms' : Array Expr := sel.zipIdx.map fun (p, q) =>
         let vsP : List Expr := (List.range p).map fun m =>
           match qOf[p - 1 - m]? with
           | some q'' => .bvar (q - 1 - q'')
           | none => dummy
-        Expr.instantiateLiftC (doms[p]?.getD dummy) vsP
+        instLiftO (doms[p]?.getD dummy) vsP
       let ty := doms'.foldr (fun d acc => .forallE d acc) rest2
       let sr : SpecRec :=
         { recN := c, us, k := s, doms := doms'.toList, prefixAbs := pre', ty, mI, rP, isK, rules }
@@ -1563,7 +1613,7 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
         let rhs ← instLevelParamsM cv.levelParams sr.us rl.rhs
         let peeled := Expr.lamBody sr.rP rhs
         let folded := (foldOGo sr.recN sr.us sr.rP sr.k (specName i) peeled 0).run' {}
-        let L := Expr.instantiateLiftC folded sr.prefixAbs.toList.reverse
+        let L := instLiftO folded sr.prefixAbs.toList.reverse
         let (fdoms, body) := lamDomsC rl.nfields L #[]
         let allDoms := sr.doms ++ fdoms.toList
         modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) (mkLamsC allDoms body) }
@@ -1894,7 +1944,7 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat)
       | none => pure (.done e)
     | .letE _ v b => do
       -- Task #342 S0: ζ, Lean's way (lets are stored as Lean stores them)
-      pure (.cont (inst1O b v))
+      if v.bvarB > 0 then pure (.done e) else pure (.cont (inst1O b v))
     | .bvar _ => pure (.done e)
 termination_by (lv, 31, 0, 0)
 
