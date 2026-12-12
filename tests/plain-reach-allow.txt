@@ -122,18 +122,11 @@ ConLeche.quotSoundA
 ConLeche.quotSoundAOf
 ConLeche.quotSortOf
 
-# ConLeche.Kernel.Canon — the basis records' canonical comparison (fixed small terms)
+# ConLeche.Kernel.Canon — pointer-first comparison of records (fixed small terms)
 ConLeche.ConstantInfo.beqP
-ConLeche.ConstantInfo.canonEqFast
 ConLeche.ConstantVal.beqP
-ConLeche.ConstantVal.canonEqFast
 ConLeche.RecRule.beqP
 ConLeche.RecRuleFire.beqP
-ConLeche.canonEqListFast
-ConLeche.canonExprEqFast
-ConLeche.canonLevel
-ConLeche.canonNameMap
-ConLeche.canonRulesEqFast
 ConLeche.listBeqBy
 
 # ConLeche.Kernel.Checker — Nat-op equation tables and their certification loop (runs the cached knot)
@@ -294,7 +287,6 @@ ConLeche.ReducibilityHint.sameRegular
 ConLeche.instDecidableEqIndCaps.decEq
 ConLeche.instDecidableEqIndFlags
 ConLeche.instDecidableEqIndFlags.decEq
-ConLeche.instDecidableEqRecRule.decEq
 ConLeche.instDecidableEqRecRuleFire.decEq
 ConLeche.instDecidableEqReducibilityHint.decEq
 ConLeche.instInhabitedConstantVal.default

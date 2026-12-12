@@ -24,13 +24,6 @@ proper is written against and would otherwise duplicate:
 * the error monad `M`, and the record verdicts that become the
   checker's own `CheckError`.
 
-The level-parameter canonicalization the pinned blocks are matched up
-to (`canonLevel`/`canonExpr`/`ConstantInfo.canon` and the lockstep
-`canonEq*` twins) used to live here.  It moved to
-`ConLeche/Kernel/Canon.lean` at task #293, with the matching itself:
-recognising a pinned basis block or a quotient record is the FOLD's,
-and the kernel may not import the frontend.
-
 The stream's **grammar** is not here: since task #256 the dialect has
 one recogniser, `ConLeche/Frontend/Scan/{Types,Fast}.lean` (the syntax
 records and the byte scanner), and the `Lean.Json` DOM this file used
@@ -91,8 +84,8 @@ DAG whose recursor rule is 38 795 167 nodes unshared), so no record
 kind is read by one:
 
 * the **basis-pin match** selects its candidate by *name* first
-  (`ExportC.lean`), so `canonExpr` runs only on a block whose members
-  are named exactly as one of the five pins';
+  (`ExportC.lean`), so the pin comparison runs only on a block whose
+  members are named exactly as one of the five pins';
 * every walk the checker runs over a term is a **memoized DAG walk**
   of the cached tier (`ConLeche/Cached/ExprOpsC.lean`), proved equal
   to the pure definition it replaces.

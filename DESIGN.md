@@ -129191,7 +129191,11 @@ worked.  The only divergence was the major rescue.
   present): `Kernel/Basis/And.lean`, `andPinOk` (`Kernel/Basis.lean`) and its gate in
   `declStep`/`recordJob`, `andName`, `pinnedPreludeMembers`; the prelude
   (`pins/leanprover-lean4-v4.36.0.prelude.ndjson`, regenerated with `lake exe
-  natop-pins-export`) is the four basis blocks and `Bool` (5 records, 15 constants).  A stream
+  natop-pins-export`) is the four basis blocks and `Bool` (5 records, 15 constants), and the
+  pin dumps' `preludeMembers`/`preludeNames` lose `And` (every pinner regenerated).  The
+  level-parameter canonical form of `Kernel/Canon.lean` (`canonLevel`, `canonExpr`,
+  `ConstantInfo.canon`, the `canonEq*` comparisons and their `@[csimp]` twins) was used only by
+  `andPinOk` and goes too; the file keeps the pointer-first `beqP`/`listBeqBy`.  A stream
   may declare its own `And` (official accepts it too), and a stream that uses `And` without
   declaring it is an unknown constant, as officially.  (Note: `include_str` is not tracked by
   Lake; after regenerating the prelude, delete `.lake/build/**/Frontend/Prelude.*`.)
