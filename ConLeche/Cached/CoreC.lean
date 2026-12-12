@@ -901,6 +901,10 @@ def specializeO (fe : FEnv) (k : Nat) (doms : Array Expr) : Nat → Expr → Che
       pure (.proj sn i b')
     | _ =>
       match Expr.getAppFn s with
+      | .proj sn i b => do
+        -- an application headed by a projection: its structure
+        let b' ← specializeO fe k doms n b
+        pure (Expr.mkAppN (.proj sn i b') (getAppArgsArr s).toList)
       | .const c us =>
         match fe.find? c with
         | some (.recInfo cv mI rP isK rules) => do
@@ -914,6 +918,26 @@ def specializeO (fe : FEnv) (k : Nat) (doms : Array Expr) : Nat → Expr → Che
               pure (Expr.mkAppN (Expr.mkAppN (.const (specName i) []) xs.toList) rest.toList)
             | none => pure s
           else pure s
+        | none => do
+          -- bit 2097152: a specialised recursor some of whose parameters
+          -- are closed is specialised again at them
+          match specId? c with
+          | some i =>
+            if (← prepModeM) &&& 2097152 != 0 then
+              match (← get).specs[i]? with
+              | some sr =>
+                let args := getAppArgsArr s
+                if (← prepModeM) &&& 1048576 != 0 then
+                  dbgTrace s!"RESPEC? R{i} k={sr.k} nargs={args.size} closed={(args.extract 0 sr.k).toList.map (·.bvarB == 0)}" fun _ => pure ()
+                if sr.k > 0 && sr.k ≤ args.size &&
+                    (args.extract 0 sr.k).any (fun a => match a with | .bvar _ => false | _ => true) then
+                  match ← unspecM fe s with
+                  | some u => specializeO fe k doms n u
+                  | none => pure s
+                else pure s
+              | none => pure s
+            else pure s
+          | none => pure s
         | _ => pure s
       | _ => pure s
 
@@ -2106,7 +2130,12 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat)
       let c ← if cheap then whnfCoreI eager lv true depth pe else whnfI eager lv depth pe
       match reduceProjCoreF fe mode.verifiedChecks sn i c with
       | some m' => pure (.cont m')
-      | none => pure (.done e)
+      | none =>
+        -- task #666 spike, bit 2097152: in an abstract normalisation a
+        -- stuck projection keeps its normalised structure
+        if (← prepModeM) &&& 2097152 != 0 && (e.bvarB > 0 || prepBase < e.fvarB) then
+          pure (.done (.proj sn i c))
+        else pure (.done e)
     | .letE _ v b => do
       -- Task #342 S0: ζ, Lean's way (lets are stored as Lean stores them)
       if v.bvarB > 0 then pure (.done e) else pure (.cont (inst1O b v))

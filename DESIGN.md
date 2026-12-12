@@ -129499,3 +129499,41 @@ be needed: keep the reduced structure in a stuck projection inside an
 abstract reduction (giving `(R x).0 y` with `R` specialised at
 `F := add._f`), and normalise the rule body's tuple fields, or fuse
 `.0 ∘ R` into one recursor, since that rule body is constructor-headed.
+
+**Round 10 (2026-12-13): stuck projections keep their structure;
+specialised recursors re-specialised.**  Bit 2097152, both only inside
+abstract normalisations: a stuck projection answers `(c).i` with its
+normalised structure `c` (not the input term), and the specialisation
+pass, meeting a specialised recursor some of whose parameters are not
+plain bound variables, turns it back into the recursor's application and
+specialises that (its parameters become the binders the prefix mentions;
+it stops once every parameter is a bound variable); it also descends
+into an application headed by a projection.  The functions of `_tmp/brec`
+now get recursors of their own:
+
+```
+PREP add:      ((R1 #1).0 #0)
+RULE R1 succ:  (PProd.mk … (add._f (Nat.succ n) (R1 n)) (R1 n))   -- add's course-of-values recursor
+RULE R4 succ:  (λ b. HAdd.hAdd … (b.0 m) 1)                        -- add._f's matcher, specialised
+PREP len:      (R1 #1 #0).0                 RULE R4 cons: (λ b. b.0 + 1)
+PREP fib:      (R1 #0).0                    RULE R5 succ: (λ b. b.1.0 + b.0)
+```
+
+| stream | 8451 | 2105603 = 8451 + 2097152 | 73987 | 2171139 = 73987 + 2097152 |
+|---|---|---|---|---|
+| init-full | −5.2 % | +2.0 % | −5.6 % | −0.3 % |
+| grind-field-kernel-cancel | −32.0 % | −53.8 % | −21.8 % | −43.0 % |
+| ite-taken-branch | −22.1 % | −51.9 % | −22.1 % | −51.8 % |
+| magma-list-deep-n36 | +51.2 % | −1.2 % | +51.2 % | −1.2 % |
+| grind-ring-5 | −6.4 % | −3.1 % | −5.6 % | −2.8 % |
+| unfold-before-literal | −27.1 % | −27.1 % | −27.1 % | −27.1 % |
+| shared-subterm | −12.0 % | −12.0 % | −12.1 % | −12.1 % |
+| refute-cheap-last | +4.8 % | +4.8 % | +4.7 % | +4.6 % |
+
+*Projection–recursion fusion* (not built): for a specialised `R` and a
+projection `i`, a derived recursor `R_i x := (R x).i` with rules
+`whnf (proj_i rhs_c)`, every `(R t).j` refolded to `R_j t` (made on
+demand) — the same backward-δ argument as hypothesis folding, no η.
+For `add`: `R1_0 (succ n) = λ m. R1_0 n m + 1`.  Caveat: brecOn's tuple
+memoises; through `R_0`/`R_1` separately `fib` relies on the `whnf` memo
+to stay linear.
