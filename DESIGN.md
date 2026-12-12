@@ -129421,3 +129421,40 @@ preparation: 39 % used once, 8.5 uses on average.)
 15. The remaining regressions are the δ re-linking (magma-list-deep,
     magma-string-pair) and, without prepared lazy δ, the two-forms
     effect (discarded-argument-match).
+
+**Round 8 (2026-12-13): JIT — prepare on second use, specialise on a
+reduced hypothesis.**  Bit 262144: a definition is δ-unfolded plainly the
+first time in a declaration and prepared at the second.  Bit 131072 (JIT
+ι, the maintainer's idea): a plain ι step marks the induction hypotheses
+of its reduct (spine arguments headed by the same recursor, by node); an
+ι redex that *is* such a node is a genuine recursion, and only then is
+its (closed) prefix specialised and the step fired through the
+specialised recursor.  (A first attempt keyed on "prefix seen twice"
+misfires: a matcher's minors come from the definition body by
+reference, so two calls of one function share them — 329 k rule bodies
+for 892 k firings on init-full, out of memory with δ preparation.)
+
+| stream | 73987 base | 336131 + second-use δ | 205058 JIT ι only (no δ prep) | 467203 both |
+|---|---|---|---|---|
+| init-full | −5.53 % | −4.86 % | +5.41 % | −4.25 % |
+| mathlib-full | +0.88 %¹ | **+0.63 %** | | |
+| grind-field-kernel-cancel | −21.5 % | −21.2 % | +7.2 % | −21.1 % |
+| grind-ring-5 | −5.4 % | −5.9 % | +4.7 % | −4.0 % |
+| ite-taken-branch | −21.8 % | −22.1 % | +14.4 % | −22.0 % |
+| unfold-before-literal | −26.4 % | −10.7 % | −16.3 % | −27.1 % |
+| let-fold | −23.0 % | −16.2 % | −6.7 % | −23.1 % |
+| shared-subterm | −11.8 % | +4.6 % | +1.1 % | −10.2 % |
+| discarded-argument-match | +79.6 % | +79.7 % | +26.7 % | +110.0 % |
+| refute-cheap-last | +4.8 % | +4.8 % | +22.1 % | +26.7 % |
+| magma-list-deep-n36 | +51.7 % | +50.8 % | +12.2 % | +51.5 % |
+
+¹ previous binary.  Verdicts unchanged everywhere.  JIT ι with
+hypothesis marking on init-full: 106 k specialised rule bodies for
+286 k firings — genuine recursions there are short (two or three
+iterations), so specialising at the second rarely pays back.
+
+16. The gains come from the prepared definition bodies (the matcher
+    layers), not from specialised recursors: JIT ι alone gains nothing
+    on grind-field-kernel-cancel and costs elsewhere.  Second-use δ
+    trims Mathlib's single-use overhead a little (+0.88 → +0.63 %) at
+    some cost on Init and a few arena tests.

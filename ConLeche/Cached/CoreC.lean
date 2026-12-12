@@ -767,6 +767,11 @@ partial def foldSpecGo (c : Name) (us : List Level) (pre : Array Expr) (R : Expr
   modify (·.insert e r)
   return r
 
+/-- `e` without its last `n` arguments. -/
+def appFnNC : Nat → Expr → Expr
+  | n + 1, .app f _ => appFnNC n f
+  | _, e => e
+
 /-- A dotted rendering of a name (traces). -/
 def nameStrC : Name → String
   | .anonymous => ""
@@ -1580,6 +1585,15 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
             if (← prepModeM) &&& 64 != 0 then dbgTrace s!"iota {repr c}" fun _ => pure ()
             let body ← ruleBodyAtM fe c cj c cj us
             let red := instRevO body (iotaVals args (min rP (mI + 1)) margs cnP)
+            if (← prepModeM) &&& 131072 != 0 then
+              -- mark the reduct's induction hypotheses (spine arguments
+              -- headed by this recursor)
+              for a in getAppArgsArr red do
+                match Expr.getAppFn a with
+                | .const c' _ =>
+                  if c' == c && a.bvarB == 0 then
+                    modify fun s => { s with jitMarked := s.jitMarked.insert a () }
+                | _ => pure ()
             pure (some red)
           else pure none
         else pure none
@@ -1687,6 +1701,26 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
       | .stuck _ => pure none
     else pure none
 termination_by (lv, 28, 0, 0)
+
+/-- Task #666 spike, bit 131072 (JIT ι): the ι step at `c.{us} args`
+whose prefix (parameters, motives, minors; closed) was seen at an
+earlier ι step of the declaration — the redex is a hypothesis of that
+step, the computation loops — fires through the prefix's specialised
+recursor; a first sighting is only recorded. -/
+def jitIotaI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level)
+    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (args : Array Expr)
+    (node : Expr) : CheckCM (Option Expr) := do
+  let pm ← prepModeM
+  if pm &&& 131072 == 0 || args.size < mI + 1 then return none
+  let pre := args.extract 0 rP
+  if !(pre.all (·.bvarB == 0)) || !specOkF fe cv us mI isK rules then return none
+  let _ := (c, us, pre)
+  if (← get).jitMarked.contains node then
+    match ← getSpecO fe c us mI rP isK rules pre 0 #[] with
+    | some (i, _) => specIotaI eager lv depth i (args.extract rP (mI + 1))
+    | none => return none
+  else return none
+termination_by (lv, 28, 1, 0)
 
 /-- Task #666 spike: the body of the definition `n` at `us` under its
 `k` leading λs, head-normalised (`whnf`) at free variables and its stuck
@@ -1827,7 +1861,15 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
           else unfoldDefinitionI fe e
         | none =>
           let v ← constValAtM fe n n us
-          if lamCountC v ≤ args.size then do
+          let k := lamCountC v
+          if k ≤ args.size then do
+            -- bit 262144: prepare on the second unfolding in the declaration
+            if pm &&& 262144 != 0 then
+              let c ← modifyGet fun s =>
+                let c := (s.jitUseC[(n, us)]?.getD 0) + 1
+                (c, { s with jitUseC := s.jitUseC.insert (n, us) c })
+              if c < 2 then
+                return some (mkAppRange (instRevRangeO (Expr.lamBody k v) args 0 k) args k args.size)
             countUseM pm n us
             let r ← prepBodyI eager lv depth n us v
             pure (some (use r))
@@ -1941,7 +1983,10 @@ def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat)
         match fe.find? c with
         | some (.recInfo cv mI rP isK rules) =>
           if iotaNumArgs fa 0 = mI + 1 ∧ us.length = cv.levelParams.length then do
-            match ← iotaRecI eager lv depth c us cv mI rP isK rules (getAppArgsArr fa) with
+            let faArgs := getAppArgsArr fa
+            match ← (do match ← jitIotaI eager lv depth c us cv mI rP isK rules faArgs fa with
+                        | some r => pure (some r)
+                        | none => iotaRecI eager lv depth c us cv mI rP isK rules faArgs) with
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
             | none => whnfAppI eager lv depth fa args (i + 1)
           else whnfAppI eager lv depth fa args (i + 1)
@@ -1972,7 +2017,9 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (h e : Expr) :
     | some (.recInfo cv mI rP isK rules) =>
       if us.length = cv.levelParams.length ∧ mI + 1 ≤ iotaNumArgs e 0 then do
         let args ← pure (getAppArgsArr e)
-        match ← iotaRecI eager lv depth c us cv mI rP isK rules args with
+        match ← (do match ← jitIotaI eager lv depth c us cv mI rP isK rules args (appFnNC (args.size - (mI + 1)) e) with
+                    | some r => pure (some r)
+                    | none => iotaRecI eager lv depth c us cv mI rP isK rules args) with
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
         | none => pure (.done e)
       else pure (.done e)
