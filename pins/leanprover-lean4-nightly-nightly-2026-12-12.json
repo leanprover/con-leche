@@ -5,8 +5,8 @@
 "toolchain":"leanprover/lean4-nightly:nightly-2026-12-12",
 "leanVersion":"4.38.0-nightly-2026-12-12",
 "preludeFile":"leanprover-lean4-nightly-nightly-2026-12-12.prelude.ndjson",
-"preludeMembers":["And","Bool"],
-"preludeNames":["Eq","Eq.refl","Eq.rec","Nat","Nat.zero","Nat.succ","Nat.rec","Empty","Empty.rec","False","False.rec","And","And.intro","And.rec","Bool","Bool.false","Bool.true","Bool.rec"],
+"preludeMembers":["Bool"],
+"preludeNames":["Eq","Eq.refl","Eq.rec","Nat","Nat.zero","Nat.succ","Nat.rec","Empty","Empty.rec","False","False.rec","Bool","Bool.false","Bool.true","Bool.rec"],
 "orderResidual":[
 {"op":"Nat.mod","residual":[]},
 {"op":"Nat.div","residual":[]},

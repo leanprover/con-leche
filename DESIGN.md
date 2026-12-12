@@ -129205,8 +129205,8 @@ index: no η).  Removed with the pin: `corner_andpin_{std,swapped_bad,type_bad,d
 1, 1; official 0 for all — they would now all accept) and `and_rec_opaque_noand` (0; would
 now be an unknown-constant reject, as officially), with `scripts/mk_andpin_noand.py`.  The
 repro's `t1`/`t2` (PProd/PSigma at `p q : Prop`, PR toolchain oleans) now accept; `u1`–`u4`
-(projections, defeq η, proof irrelevance) still accept.  The PR's `Init` itself cannot be run
-here yet: it stops earlier at `String` (the lean4#17112 pin, task #668).
+(projections, defeq η, proof irrelevance) still accept.  After merging master (task #668's
+lean4#17112 pin) the PR's full `Init` export (68502 declarations) is accepted, verified mode.
 
 **Docs.**  OVERVIEW §3 (the rescue paragraph), §5 (the pin paragraph gone), §6 (prelude
 contents), §14 (the rescue at every η instance, as lean4#16595, listed against the released
