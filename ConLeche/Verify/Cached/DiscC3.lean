@@ -209,6 +209,100 @@ and the constructor's fields substituted. -/
     show M.toList.take M.size = M.toList from List.take_of_length_le (by simp)]
   simp [List.take_take]
 
+/-- Dropping arguments off a spine never reaches its head. -/
+theorem dropArgs_mkAppN_list (f : Expr) :
+    ∀ (k : Nat) (l : List Expr), k ≤ l.length →
+      Expr.dropArgs k (Expr.mkAppN f l) = Expr.mkAppN f (l.take (l.length - k)) := by
+  intro k
+  induction k with
+  | zero =>
+    intro l _
+    rw [Nat.sub_zero, List.take_length]
+    cases Expr.mkAppN f l <;> rfl
+  | succ k ih =>
+    intro l hk
+    obtain ⟨l', a, rfl⟩ : ∃ l' a, l = l' ++ [a] := by
+      rcases List.eq_nil_or_concat l with h | ⟨l', a, h⟩
+      · subst h; simp at hk
+      · exact ⟨l', a, by rw [h, List.concat_eq_append]⟩
+    simp only [List.length_append, List.length_singleton] at hk ⊢
+    rw [Expr.mkAppN_append_one', Expr.dropArgs, ih l' (by omega),
+      show l'.length + 1 - (k + 1) = l'.length - k by omega,
+      List.take_append_of_le_length (by omega)]
+
+/-- **The redex's prefix node**, taken from its spine: the recursor applied to the
+leading arguments. -/
+@[conleche_grind =] theorem dropArgs_mkAppN (f : Expr) (A : Array Expr) (m : Nat) :
+    Expr.dropArgs (A.size - m) (Expr.mkAppN f A.toList) = Expr.mkAppN f (A.toList.take m) := by
+  rw [← Array.length_toList, dropArgs_mkAppN_list f _ _ (by omega)]
+  congr 1
+  by_cases h : m ≤ A.toList.length
+  · rw [show A.toList.length - (A.toList.length - m) = m by omega]
+  · rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)]
+
+/-- A closed spine has a closed head and closed arguments. -/
+theorem looseBVarsBounded_mkAppN_inv {k : Nat} :
+    ∀ {xs : List Expr} {f : Expr}, (Expr.mkAppN f xs).looseBVarsBounded k = true →
+      f.looseBVarsBounded k = true ∧ ∀ x ∈ xs, x.looseBVarsBounded k = true := by
+  intro xs
+  induction xs with
+  | nil => intro f h; exact ⟨h, by simp⟩
+  | cons y ys ih =>
+    intro f h
+    obtain ⟨hfy, hys⟩ := ih (f := .app f y) h
+    simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at hfy
+    refine ⟨hfy.1, fun x hx => ?_⟩
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact hfy.2
+    · exact hys x hx
+
+/-- **The ι reduct, from the folded body** (task #670): the rule's body with its
+hypotheses' prefix folded, the redex's closed prefix node substituted there, the
+leading arguments and the constructor's fields at the rest. -/
+theorem iotaReduct_folded_eq {rl : RecRule} {c : Name} {lps : List Name} {us : List Level}
+    {A M : Array Expr} {rP i : Nat} (hb : rl.rhs.looseBVarsBounded 0 = true)
+    (hkA : rP ≤ A.size) (hM : M.size = i + rl.nfields)
+    (hcl : (Expr.mkAppN (.const c us) (A.toList.take rP)).looseBVarsBounded 0 = true) :
+    Expr.instantiateRev (rl.foldedBody c lps us rP)
+        (iotaValsAt (Expr.mkAppN (.const c us) (A.toList.take rP)) A rP M i) =
+      rl.iotaReduct lps us rP (A.toList.take rP ++ M.toList.drop i) := by
+  have hT : (A.toList.take rP).length = rP := by simp; omega
+  have hD : (M.toList.drop i).length = rl.nfields := by simp; omega
+  have hvs : ((A.toList.take rP ++ M.toList.drop i).reverse.drop rl.nfields).take rP
+      = (A.toList.take rP).reverse := by
+    rw [List.reverse_append, List.drop_append_of_le_length (by simp [hD]),
+      List.drop_of_length_le (by simp [hD]), List.nil_append,
+      List.take_of_length_le (by simp [hT])]
+  rw [instantiateRev_spec, iotaValsAt, pushRange_toList, pushRange_toList, RecRule.iotaReduct,
+    RecRule.foldedBody, show M.toList.take M.size = M.toList from List.take_of_length_le (by simp),
+    List.drop_zero]
+  have hL : ((Array.emptyWithCapacity (rP + 1 + (M.size - i))).push
+        (Expr.mkAppN (.const c us) (A.toList.take rP))).toList ++
+      A.toList.take rP ++ M.toList.drop i =
+      [Expr.mkAppN (.const c us) (A.toList.take rP)] ++ (A.toList.take rP ++ M.toList.drop i) := by
+    simp
+  rw [hL, List.reverse_append, List.reverse_singleton]
+  have := Expr.instantiateList_foldPrefixP (r := c) (us := us) (rP := rP) (n := rl.nfields)
+    (vs := (A.toList.take rP ++ M.toList.drop i).reverse)
+    (P := Expr.mkAppN (.const c us) (A.toList.take rP)) (by simp [hT, hD])
+    (by rw [hvs]; intro x hx; exact (looseBVarsBounded_mkAppN_inv hcl).2 x (List.mem_reverse.mp hx))
+    (by rw [hvs, List.reverse_reverse])
+    ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams lps us) 0
+    (by rw [looseBVarsBounded_instantiateLevelParams, Nat.zero_add,
+          show rl.nfields + rP = 0 + (rP + rl.nfields) by omega]
+        exact Expr.looseBVarsBounded_lamBody (rP + rl.nfields) hb)
+  rw [Nat.zero_add] at this
+  exact this
+grind_pattern [conleche_grind] iotaReduct_folded_eq =>
+  Expr.instantiateRev (rl.foldedBody c lps us rP)
+    (iotaValsAt (Expr.mkAppN (.const c us) (A.toList.take rP)) A rP M i)
+
+/-- The rule prefix of the redex's leading arguments. -/
+theorem take_take_of_le {l : List Expr} {k rP : Nat} (hk : rP ≤ k) :
+    (l.take k).take rP = l.take rP := by
+  rw [List.take_take, Nat.min_eq_left hk]
+grind_pattern [conleche_grind] take_take_of_le => (l.take k).take rP
+
 /-- The redex's major, read off the array at its prefix. -/
 @[conleche_grind =] theorem take_getD_of_lt {A : Array Expr} {i k : Nat} (h : i < k) :
     (A.toList.take k).getD i (.bvar 0) = spineArg A i := by
@@ -643,23 +737,27 @@ grind_pattern [conleche_grind] allWS_pinInst => AllWS d (pins.map (pinInst lps u
 @[conleche_grind =] theorem FireClosed.nested_eq (lvls : List Level) (pins : List Expr) :
     FireClosed (.nested lvls pins) = AllClosed pins := rfl
 
-/-- A found rule's stored data is closed. -/
-@[expose] def OptRuleOK : Option RecRule → Prop
+/-- A found rule's stored data is closed, and its prefix `rP` is a prefix of the
+major's telescope (`mI`; `RuleWF`). -/
+@[expose] def OptRuleOK (rP mI : Nat) : Option RecRule → Prop
   | none => True
-  | some rl => rl.rhs.hasFvar = false ∧ FireClosed rl.fire
+  | some rl => rl.rhs.hasFvar = false ∧ FireClosed rl.fire ∧
+      rl.rhs.looseBVarsBounded 0 = true ∧ rP ≤ mI
 
-@[conleche_grind =] theorem OptRuleOK.some_eq (rl : RecRule) :
-    OptRuleOK (some rl) = (rl.rhs.hasFvar = false ∧ FireClosed rl.fire) := rfl
+@[conleche_grind =] theorem OptRuleOK.some_eq (rP mI : Nat) (rl : RecRule) :
+    OptRuleOK rP mI (some rl) = (rl.rhs.hasFvar = false ∧ FireClosed rl.fire ∧
+      rl.rhs.looseBVarsBounded 0 = true ∧ rP ≤ mI) := rfl
 
 /-- Every rule's stored data is closed. -/
-@[expose] def AllRulesOK (rules : List RecRule) : Prop := ∀ rl ∈ rules, OptRuleOK (some rl)
+@[expose] def AllRulesOK (rP mI : Nat) (rules : List RecRule) : Prop :=
+  ∀ rl ∈ rules, OptRuleOK rP mI (some rl)
 
-theorem allRulesOK_find {rules : List RecRule} (h : AllRulesOK rules) (cj : Name) :
-    OptRuleOK (findRule rules cj) := by
+theorem allRulesOK_find {rP mI : Nat} {rules : List RecRule} (h : AllRulesOK rP mI rules)
+    (cj : Name) : OptRuleOK rP mI (findRule rules cj) := by
   cases hf : findRule rules cj with
   | none => trivial
   | some rl => exact h rl (List.mem_of_find?_eq_some hf)
-grind_pattern [conleche_grind] allRulesOK_find => AllRulesOK rules, findRule rules cj
+grind_pattern [conleche_grind] allRulesOK_find => AllRulesOK rP mI rules, findRule rules cj
 
 theorem EnvWF.ctorTy_closed (henv : EnvWF env) {cj : Name} {cvj : ConstantVal} {nP nF : Nat}
     {T : Name} (hfj : env.find? cj = some (.ctorInfo cvj nP nF T)) : cvj.type.hasFvar = false :=
@@ -667,11 +765,11 @@ theorem EnvWF.ctorTy_closed (henv : EnvWF env) {cj : Name} {cvj : ConstantVal} {
 
 theorem EnvWF.rules_ok (henv : EnvWF env) {c : Name} {cv : ConstantVal} {mI rP : Nat}
     {rules : List RecRule} (hfc : env.find? c = some (.recInfo cv mI rP isK rules)) :
-    AllRulesOK rules := by
+    AllRulesOK rP mI rules := by
   obtain ⟨-, -, -, -, -, hrules⟩ := henv.consts _ (Env.find?_mem hfc)
   intro rl hrl
-  obtain ⟨hrf, -, -, -, g5⟩ := hrules cv mI rP isK rules rfl rl hrl
-  refine ⟨hrf, ?_⟩
+  obtain ⟨hrf, -, -, hb, g5⟩ := hrules cv mI rP isK rules rfl rl hrl
+  refine ⟨hrf, ?_, hb, (henv.rules _ (Env.find?_mem hfc) cv mI rP isK rules rfl rl hrl).1⟩
   cases hf : rl.fire with
   | plain => trivial
   | nested lvls pins => exact fun pin hpin => ((g5 lvls pins hf).2.2.1 pin hpin).1
@@ -706,8 +804,7 @@ grind_pattern [conleche_grind] ctorVal?_of => ctorVal? env n, ConstantInfo.ctorI
 theorem ruleBodyOf_some {c j : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     {rl : RecRule} (h2 : env.find? c = some (.recInfo cv mI rP isK rules))
     (h3 : findRule rules j = some rl) (us : List Level) :
-    ruleBodyOf env c j us =
-      some ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us) := by
+    ruleBodyOf env c j us = some (rl.foldedBody c cv.levelParams us rP) := by
   simp only [ruleBodyOf, h2, h3]
 grind_pattern [conleche_grind] ruleBodyOf_some =>
     ruleBodyOf env c j us, ConstantInfo.recInfo cv mI rP isK rules, some rl where
@@ -804,8 +901,9 @@ major's `margs`, read as lists past the case decision. -/
 
 /-- `iotaRecI` with its certificate block named. -/
 theorem iotaRecI_eq (fe : FEnv) (lv : Nat) (depth : Nat) (c : Name) (us : List Level)
-    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (args : Array Expr) :
-    iotaRecI mode fe eager lv depth c us cv mI rP isK rules args =
+    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
+    (args : Array Expr) :
+    iotaRecI mode fe eager lv depth c us cv mI rP isK rules e args =
     (if (Expr.peelPis (mI + 1) cv.type).isSome = true then do
       match ← prepareMajorI mode fe eager lv depth c isK rules (spineArg args mI) with
       | .ctor major cj usj cvj cnP _ induct =>
@@ -816,8 +914,13 @@ theorem iotaRecI_eq (fe : FEnv) (lv : Nat) (depth : Nat) (c : Name) (us : List L
             if ← certAtI mode
                 (iotaCertI mode fe eager lv depth cv mI rP isK us args (mI + 1) cj cj usj cvj induct
                   cnP rl margs) then do
-              let body ← ruleBodyAtM fe c cj c cj us
-              pure (some (Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP)))
+              let pn ← pure (Expr.dropArgs (args.size - rP) e)
+              if pn.looseBVarsBounded 0 then do
+                let body ← ruleBodyAtM fe c cj c cj us
+                pure (some (Expr.instantiateRev body (iotaValsAt pn args rP margs cnP)))
+              else do
+                let body ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
+                pure (some (Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP)))
             else pure none
           else pure none
         | none => pure none
@@ -1010,7 +1113,7 @@ theorem iotaCertC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
     {args : Array Expr} {k : Nat} (hargs : AllWS d (args.toList.take k)) (cj cjn : Name)
     (usj : List Level) {cvj : ConstantVal} (hfj : ctorVal? env cjn = some cvj) (induct : Name)
     (cnP : Nat)
-    {rl : RecRule} (hrl : OptRuleOK (some rl)) {margs : Array Expr} (hm : AllWS d margs.toList) :
+    {rl : RecRule} (hrl : OptRuleOK rP mI (some rl)) {margs : Array Expr} (hm : AllWS d margs.toList) :
     ⦃fun s => s = s₀⦄
       iotaCertI mode (mkFEnv env) eager f d cv mI rP isK us args k cj cjn usj cvj induct
         cnP rl margs
@@ -1033,16 +1136,17 @@ theorem iotaRecC_spec (ih : SSimC .verified eager env f)
     {isK : Bool} {rules : List RecRule} {args : Array Expr} {s₀ : CState}
     (hs : CSOK .verified eager env s₀) (hfc : env.find? c = some (.recInfo cv mI rP isK rules))
     (hlvl : us.length = cv.levelParams.length) (hk : mI + 1 ≤ args.size)
-    (hw : AllWS d args.toList) :
-    ⦃fun s => s = s₀⦄ iotaRecI .verified (mkFEnv env) eager f d c us cv mI rP isK rules args
+    (hw : AllWS d args.toList) {e : Expr} (he : e = Expr.mkAppN (.const c us) args.toList) :
+    ⦃fun s => s = s₀⦄ iotaRecI .verified (mkFEnv env) eager f d c us cv mI rP isK rules e args
     ⦃fun o s' => CSOK .verified eager env s' ∧
       (iotaRec .verified (pureFns .verified eager env) env d
         (Expr.mkAppN (.const c us) (args.toList.take (mI + 1)))) = .ok o ∧
       OptWS d o; ⊤⦄ := by
+  subst he
   sym only [conleche_grind, Expr.getAppFn_mkAppN, Expr.getAppArgs_mkAppN, getAppFn_const',
       getAppArgs_const', List.nil_append, length_take_of_le hk, Option.isSome_some,
       iotaCertGate_of, CheckMode.verifiedChecks, → EnvWF.rules_ok henv] =>
-    vcgen [iotaRecI_eq, certAtI, prepareMajorC_spec ih,
+    vcgen [iotaRecI_eq, certAtI, instLevelParamsM, prepareMajorC_spec ih,
       iotaCertC_spec ih henv (mode := .verified) (eager := eager) (env := env),
       ruleBodyAtM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
 

@@ -458,7 +458,7 @@ theorem CSOK.ruleBody_hit {s : CState} {c j : Name} {us : List Level}
     (hfind : env.find? c = some (.recInfo cv mI rP isK rules))
     (hrl : rules.find? (fun r' => r'.ctor == j) = some rl) (hs : CSOK mode eager env s)
     (hne : s.ruleBodyAt[(c, j, us)]? ≠ none) :
-    s.ruleBodyAt[(c, j, us)]? = some ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us) := by
+    s.ruleBodyAt[(c, j, us)]? = some (rl.foldedBody c cv.levelParams us rP) := by
   obtain ⟨i, hl⟩ := Option.ne_none_iff_exists'.mp hne
   obtain ⟨cv', mI', rP', isK', rules', rl', hfind', hrl', hrel⟩ := hs.ruleBody c j us i hl
   rw [hfind] at hfind'; cases hfind'; rw [hrl] at hrl'; cases hrl'; rw [hl, hrel.erase]
@@ -468,12 +468,12 @@ theorem CSOK.ruleBody_insert {s : CState} {c j : Name} {us : List Level}
     (hfind : env.find? c = some (.recInfo cv mI rP isK rules))
     (hrl : rules.find? (fun r' => r'.ctor == j) = some rl) (hs : CSOK mode eager env s) :
     CSOK mode eager env { s with ruleBodyAt := (s.ruleBodyAt.insert (c, j, us)
-      ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us)) } :=
+      (rl.foldedBody c cv.levelParams us rP)) } :=
   { hs with
     ruleBody := fun c' j' us' => HashMap.insert_backed
       (P := fun k i => ∃ cv mI rP isK rules rl, env.find? k.1 = some (.recInfo cv mI rP isK rules) ∧
         rules.find? (fun r' => r'.ctor == k.2.1) = some rl ∧
-        RelC i ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams k.2.2))
+        RelC i (rl.foldedBody k.1 cv.levelParams k.2.2 rP))
       (i := (c, j, us)) (fun k v => hs.ruleBody k.1 k.2.1 k.2.2 v)
       ⟨cv, mI, rP, isK, rules, rl, hfind, hrl, RelC.refl _⟩ (c', j', us') }
 
@@ -485,10 +485,11 @@ theorem ruleBodyAtM_spec_of_find (hs : CSOK mode eager env s₀) {cI jI c j : Na
     (hrl : rules.find? (fun r' => r'.ctor == j) = some rl) :
     ⦃fun s => s = s₀⦄ ruleBodyAtM (mkFEnv env) cI jI c j us
     ⦃fun i s' => CSOK mode eager env s' ∧
-      i = (rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us; ⊤⦄
+      i = rl.foldedBody c cv.levelParams us rP; ⊤⦄
         := by
   sym only [conleche_grind,
-      CSOK.ruleBody_hit (mode := mode) (eager := eager) hfind hrl, CSOK.ruleBody_insert hfind hrl] =>
+      CSOK.ruleBody_hit (mode := mode) (eager := eager) hfind hrl, CSOK.ruleBody_insert hfind hrl,
+      Expr.foldPrefixC_eqP, RecRule.foldedBody] =>
     vcgen [ruleBodyAtM, instLevelParamsM] <;> finish
 
 /-- The rule a recursor stores for constructor `cj` (the lookup's `fun`
@@ -502,7 +503,7 @@ under its `rP + nfields` λs, at levels `us`. -/
   match env.find? c with
   | some (.recInfo cv _ rP _ rules) =>
     match findRule rules j with
-    | some rl => some ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us)
+    | some rl => some (rl.foldedBody c cv.levelParams us rP)
     | none => none
   | _ => none
 

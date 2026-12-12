@@ -233,6 +233,16 @@ structure ModeMemosOK (mode : CheckMode) (eager : Bool) (env : Env) (mm : ModeMe
 theorem ModeMemosOK.empty : ModeMemosOK mode eager env {} := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (intros; simp_all)
 
+/-- **A stored rule's body as the ι step's memo holds it** (`ruleBodyAtM`):
+the right-hand side's body under its `rP + nfields` λs at the levels
+`us`, with its induction hypotheses' prefix `c.{us} #p₁ … #p_rP` folded
+into the variable bound outside the prefix (`Expr.foldPrefixP`, task
+#670). -/
+@[expose] def _root_.ConLeche.RecRule.foldedBody (rl : RecRule) (c : Name) (lps : List Name)
+    (us : List Level) (rP : Nat) : Expr :=
+  Expr.foldPrefixP c us rP ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams lps us)
+    rl.nfields
+
 /-- The cached-state invariant (see the module docstring); its value
 legs are `RelC` and its keys are trees.
 
@@ -250,7 +260,7 @@ structure CSOK (mode : CheckMode) (eager : Bool) (env : Env) (s : CState) : Prop
     ∃ cv mI rP isK rules rl,
     env.find? c = some (.recInfo cv mI rP isK rules) ∧
     rules.find? (fun r' => r'.ctor == j) = some rl ∧
-    RelC i ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us)
+    RelC i (rl.foldedBody c cv.levelParams us rP)
   whnfCoreC : ∀ k v, s.whnfCoreC[k]? = some v →
     ∀ d, (Expr.wscopedB d k) = true →
       whnfCore mode eager env d k = .ok v

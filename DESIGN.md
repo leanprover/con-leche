@@ -129223,4 +129223,56 @@ init-full 254.236 G → 254.291 G (+0.02 %); grind-ring-5 +0.01 %; magma-list-de
 -n36 −0.00 %; magma-list-pair-n21 +0.05 %, -n7 +0.03 %; the other arena perf streams −0.04 %
 to −2.7 % — the tiny ones (≤ 0.27 G) save about 0.7 M instructions, the prelude's `And` block
 no longer installed.
-||||||| ae06c0a01
+
+## TASK #670 — ι induction hypotheses reuse the redex's prefix node (2026-12-12, agent/670-prefix-node, base master 1982aee70)
+
+**Change.**  An ι step instantiates the rule body (the rhs under its `rP + nfields` λs) with
+the redex's prefix arguments and the major's fields.  Every induction hypothesis in a rule body
+is `T.rec.{us} #p₁ … #p_rP idx… field`, so the instantiation rebuilt the partial spine
+`T.rec p₁ … p_rP` once per hypothesis: structurally the redex's own prefix node, never
+pointer-equal to it.  Now the per-declaration rule-body memo (`ruleBodyAtM`, keyed
+`(recursor, ctor, levels)` as before) holds the body with every such prefix node — the
+recursor constant at the redex's levels applied to exactly the rule's prefix variables, at any
+binder depth — replaced by ONE variable bound outside the prefix (`Expr.foldPrefixC`,
+`Cached/ExprOpsC.lean`, a memoized DAG walk of the `…XP` family: cutoff `bvarB ≤ k`, the
+test `prefixNodeB` reads the node itself).  `iotaRecI` takes the redex spine `e` beside its
+argument array and substitutes `Expr.dropArgs (args.size - rP) e` — the spine node
+`c.{us} args[0:rP]`, by pointer — for that variable (`iotaValsAt`).  The three callers
+(`whnfStuckI`, `whnfAppI`, `iotaRecAtI`) pass the redex they already hold.  Nothing changes in
+`Kernel/Core.lean`, the rules tier or the model: the substitution is an identity.
+
+**The one condition.**  `instantiateList` (the spec's bulk substitution, the fold of
+`instantiate1`) reaches into a substituted value with the values listed before it, so a value
+with a loose bound variable is not inert; the prefix node's arguments then instantiate
+differently from the appended node.  The identity therefore needs the prefix's values
+bvar-closed.  The cached simulation's scope invariant (`WScoped`) bounds free variables only,
+so this is not known statically; the ι step tests it (`pn.looseBVarsBounded 0`, the `O(1)`
+field read) and on an open prefix — no term the checker builds has one — instantiates the
+rule's own body (level-instantiated, unmemoized) with the old value array.  That branch is the
+spec's computation, not a reference copy of the old path; it exists because the proof needs
+it.
+
+**Proofs.**  `Verify/Cached/OpsC.lean`: `foldPrefixC_eqP` (walk = plain descent, in
+`ExprOpsC`), `prefixNodeB_eq`, `instantiateList_prefixNode`, `instantiateList_append_of_bounded`
+and the identity `instantiateList_foldPrefixP` (at cursor `c` past the fields, with the closed
+prefix node appended to the values, the folded body instantiates as the body does).
+`SimC.lean`: `RecRule.foldedBody` and the `CSOK.ruleBody` clause over it; `SimCEff.lean`:
+`ruleBodyOf`, `ruleBody_hit/insert`, `ruleBodyAtM_spec` follow.  `DiscC3.lean`:
+`OptRuleOK`/`AllRulesOK` now also carry `rhs.looseBVarsBounded 0` and `rP ≤ mI` (from
+`ConstWF`/`RuleWF`); `dropArgs_mkAppN`, `iotaReduct_folded_eq`, `take_take_of_le` (grind
+vocabulary); `iotaRecC_spec` gains `he : e = mkAppN (.const c us) args.toList`, which the
+callers' existing `vcgen … <;> finish` proofs discharge unchanged (`DiscC4.lean` untouched).
+`KnotCongr.iotaRecI_congr` takes the new argument.
+
+**Cost** (`instructions:u`, `--verified`, one run each, master 1982aee70 → this lane;
+init-full and mathlib-full `--jobs=8` under `ulimit -v`): init-full 261.253 G → 259.552 G
+(−0.65 %); mathlib-full 5172.645 G → 5166.118 G (−0.13 %).  Arena perf streams: shared-subterm −10.4 %,
+refute-cheap-last −7.0 %, folded-constant-last −5.6 %, proj-cheap-struct −5.4 %,
+short-circuit-and −4.75 % (68.53 G → 65.28 G), short-circuit-and-bad −4.5 %,
+proj-applied-struct(-arg)(-bad), unfold-before-literal(-bad, -fallback) −3.9 % each (≈ 83 G →
+80 G), proj-app-lazy-delta −3.7 %, ite-taken-branch −3.4 % (81.54 G → 78.76 G), magma-list-deep
+−2.7 %/−2.5 %, grind-ring-5 −2.5 %, let-fold −1.6 %, grind-field-kernel-cancel −1.6 %, the rest
+within ±0.9 %, except discarded-argument +2.6 % (0.077 G → 0.080 G, a stream at startup scale:
+the folding walk's one-time cost).  No verdict changes (46 arena streams, init-full,
+mathlib-full).  The generated C of `foldPrefixXP` has the walks' audited shape (no
+`lean_inc_ref` of a child before its `lean_is_exclusive_obj`).

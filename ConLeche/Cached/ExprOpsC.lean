@@ -34,6 +34,12 @@ def getAppArgsAccC : Expr → List Expr → List Expr
 /-- The arguments of an application spine, outermost last. -/
 @[inline] def getAppArgsC (e : Expr) : List Expr := getAppArgsAccC e []
 
+/-- The spine `e` with its last `k` arguments dropped: the node itself,
+no spine rebuilt (the ι step's redex prefix, task #670). -/
+def dropArgs : Nat → Expr → Expr
+  | k + 1, .app f _ .. => dropArgs k f
+  | _, e => e
+
 /-! ## The substitution walks (tasks #314, #316, #317)
 
 ONE walk per operation — `instantiate1XP`, `instantiateLiftXP`,
@@ -1094,6 +1100,114 @@ def targetAbsXP (names : @& List Name) (lvls : @& List Level) (holes : @& List E
 /-- The cached `targetAbs names lvls holes` (one memoized DAG walk). -/
 def targetAbsC (names : List Name) (lvls : List Level) (holes : List Expr) (e : @& Expr) : Expr :=
   resTerm (targetAbsXP names lvls holes none e)
+
+/-! ## The ι hypotheses' prefix (task #670)
+
+A recursor rule's body under its `rP` prefix and `nf` field binders
+mentions the recursor at its own prefix in every induction hypothesis:
+`r.{us} #p₁ … #p_rP`, with `#p_rP` the bound variable `k = c + nf` at
+binder depth `c` (`prefixNode`).  `foldPrefixC` replaces each such node
+by ONE variable bound outside the prefix, `bvar (k + rP)`, so that the
+ι step substitutes the redex's own prefix node there, by pointer, instead
+of rebuilding the spine per hypothesis.  `foldPrefix_instantiate`
+(`ConLeche/Verify/Cached/OpsC.lean`) proves the rewritten body
+instantiates to the original's reduct.  A node bounded at or below the
+cursor `k` cannot contain the prefix (`rP > 0`) and is returned
+unchanged; the rewriting leaf is an application node. -/
+
+/-- The prefix node `r.{us} #(k + m - 1) … #k` (`m` arguments, the last
+the variable `k`). -/
+def prefixNode (r : Name) (us : List Level) : Nat → Nat → Expr
+  | 0, _ => .const r us
+  | m + 1, k => .app (prefixNode r us m (k + 1)) (.bvar k)
+
+/-- Is `e` the prefix node `prefixNode r us m k`?  A walk down the
+spine, failing at the first argument that is not the expected
+variable. -/
+def prefixNodeB (r : Name) (us : List Level) : Nat → Nat → Expr → Bool
+  | 0, _, .const n vs .. => n == r && vs == us
+  | m + 1, k, .app f (.bvar i ..) .. => i == k && prefixNodeB r us m (k + 1) f
+  | _, _, _ => false
+
+/-- The plain descent of `foldPrefixC`. -/
+def foldPrefixP (r : Name) (us : List Level) (rP : Nat) (e : Expr) (k : Nat) : Expr :=
+  if e.bvarB ≤ k then e else
+  match e with
+  | .bvar .. | .fvar .. | .sort .. | .const .. | .lit .. => e
+  | .app f a .. =>
+    if prefixNodeB r us rP k (.app f a) then Expr.mkBvar (k + rP)
+    else mkApp (foldPrefixP r us rP f k) (foldPrefixP r us rP a k)
+  | .lam ty body .. => mkLam (foldPrefixP r us rP ty k) (foldPrefixP r us rP body (k + 1))
+  | .forallE ty body .. =>
+    mkForallE (foldPrefixP r us rP ty k) (foldPrefixP r us rP body (k + 1))
+  | .letE ty val body .. =>
+    mkLetE (foldPrefixP r us rP ty k) (foldPrefixP r us rP val k)
+      (foldPrefixP r us rP body (k + 1))
+  | .proj sn i sub .. => mkProj sn i (foldPrefixP r us rP sub k)
+
+theorem foldPrefixP_cut {r : Name} {us : List Level} {rP : Nat} {e : Expr} {k : Nat}
+    (h : e.bvarB ≤ k) : foldPrefixP r us rP e k = e := by
+  rw [foldPrefixP.eq_def]; simp [h]
+
+/-- The child step of `foldPrefixXP`: the cutoff, the compound test,
+the exclusivity read. -/
+@[inline] def enterFP (r : @& Name) (us : @& List Level) (rP : Nat) (e : @& Expr) (k : Nat)
+    (memo : MemoXP (foldPrefixP r us rP))
+    (rec : (hcut : ¬ e.bvarB ≤ k) → Squash (ResXP (foldPrefixP r us rP) e k)) :
+    Squash (ResXP (foldPrefixP r us rP) e k) :=
+  if hcut : e.bvarB ≤ k then Squash.mk (⟨e, (foldPrefixP_cut hcut).symm⟩, memo)
+  else if !isCompound e then rec hcut
+  else withExcl e fun excl =>
+    if excl then rec hcut else memo.shared e k fun _ => rec hcut
+
+/-- The walk of `foldPrefixC` (the node is past the cutoff). -/
+def foldPrefixXP (r : @& Name) (us : @& List Level) (rP : Nat) (memo : MemoXP (foldPrefixP r us rP))
+    (e : @& Expr) (k : Nat) (hcut : ¬ e.bvarB ≤ k) : Squash (ResXP (foldPrefixP r us rP) e k) :=
+  match hm : e with
+  | .bvar i .. => Squash.mk (⟨.bvar i, by rw [foldPrefixP]; simp [hcut]⟩, memo)
+  | .fvar idx ty .. => Squash.mk (⟨.fvar idx ty, by rw [foldPrefixP]; simp [hcut]⟩, memo)
+  | .sort u .. => Squash.mk (⟨.sort u, by rw [foldPrefixP]; simp [hcut]⟩, memo)
+  | .const n us' .. => Squash.mk (⟨.const n us', by rw [foldPrefixP]; simp [hcut]⟩, memo)
+  | .lit l .. => Squash.mk (⟨.lit l, by rw [foldPrefixP]; simp [hcut]⟩, memo)
+  | .app f a .. =>
+    -- the test reads the node itself (no node rebuilt for it)
+    if hp : prefixNodeB r us rP k e then
+      Squash.mk (⟨Expr.mkBvar (k + rP), by rw [hm] at hp; rw [foldPrefixP]; simp [hcut, hp]⟩, memo)
+    else
+    enterFP r us rP f k memo (fun h => foldPrefixXP r us rP memo f k h) |>.lift fun (⟨f', hf⟩, memo) =>
+    enterFP r us rP a k memo (fun h => foldPrefixXP r us rP memo a k h) |>.lift fun (⟨a', ha⟩, memo) =>
+    Squash.mk (⟨mkApp f' a', by rw [hm] at hp; rw [foldPrefixP]; simp [hcut, hp, hf, ha, mkApp]⟩, memo)
+  | .lam ty body .. =>
+    enterFP r us rP ty k memo (fun h => foldPrefixXP r us rP memo ty k h) |>.lift fun (⟨ty', ht⟩, memo) =>
+    enterFP r us rP body (k + 1) memo (fun h => foldPrefixXP r us rP memo body (k + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
+    Squash.mk (⟨mkLam ty' b', by rw [foldPrefixP]; simp [hcut, ht, hb, mkLam]⟩, memo)
+  | .forallE ty body .. =>
+    enterFP r us rP ty k memo (fun h => foldPrefixXP r us rP memo ty k h) |>.lift fun (⟨ty', ht⟩, memo) =>
+    enterFP r us rP body (k + 1) memo (fun h => foldPrefixXP r us rP memo body (k + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
+    Squash.mk (⟨mkForallE ty' b', by rw [foldPrefixP]; simp [hcut, ht, hb, mkForallE]⟩, memo)
+  | .letE ty val body .. =>
+    enterFP r us rP ty k memo (fun h => foldPrefixXP r us rP memo ty k h) |>.lift fun (⟨ty', ht⟩, memo) =>
+    enterFP r us rP val k memo (fun h => foldPrefixXP r us rP memo val k h) |>.lift fun (⟨v', hv⟩, memo) =>
+    enterFP r us rP body (k + 1) memo (fun h => foldPrefixXP r us rP memo body (k + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
+    Squash.mk (⟨mkLetE ty' v' b', by rw [foldPrefixP]; simp [hcut, ht, hv, hb, mkLetE]⟩, memo)
+  | .proj sn i sub .. =>
+    enterFP r us rP sub k memo (fun h => foldPrefixXP r us rP memo sub k h) |>.lift fun (⟨s', hs⟩, memo) =>
+    Squash.mk (⟨mkProj sn i s', by rw [foldPrefixP]; simp [hcut, hs, mkProj]⟩, memo)
+
+/-- **A rule body with its hypotheses' prefix folded**: every prefix node
+`r.{us} #(k + rP - 1) … #k` replaced by `bvar (k + rP)` (cursor `k`, the
+field count at the root); one memoized DAG walk. -/
+def foldPrefixC (r : Name) (us : List Level) (rP : Nat) (e : @& Expr) (k : Nat) : Expr :=
+  if hcut : e.bvarB ≤ k then e else
+  resTerm (foldPrefixXP r us rP none e k hcut)
+
+/-- The walk is its plain descent (whatever the memo did). -/
+theorem foldPrefixC_eqP (r : Name) (us : List Level) (rP : Nat) (e : Expr) (k : Nat) :
+    foldPrefixC r us rP e k = foldPrefixP r us rP e k := by
+  rw [foldPrefixC]
+  split
+  · rename_i hcut; exact (foldPrefixP_cut hcut).symm
+  · exact resTerm_eq _
 
 /-! ## Level instantiation -/
 
