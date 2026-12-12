@@ -129640,3 +129640,43 @@ grind-ring-5 −1.5 %; worst identical-nesting +0.65 %, beta-ladder
 +0.44 %, app-lam +0.31 %; no verdict changes (all 46 arena perf tests).
 On top of 6365443: shared-subterm −10.7 → −15.3 %, refute-cheap-last
 +5.3 → +1.1 %, grind-ring-5 −4.5 → −5.4 %, the rest unchanged.
+
+**Round 15 (2026-12-13): projection–recursion fusion** (bit 33554432).
+`(R args).i`, `R` a specialised recursor applied to exactly its
+parameters, indices and major, becomes a *projected recursor*
+`R_i args` (`SpecRec.projOf = (R, S, i)`; made on demand, one per
+`(R, i)`).  Its rule for a constructor is the base rule body (demand 0)
+projected and normalised, every `(R' t).j` in it refolded to `R'_j t`
+(a memoised walk over rule bodies and demand variants; for definition
+bodies the specialisation pass's head case suffices); it fires like
+`R` (same recursor, same major preparation, same demand machinery); its
+type is made on first inference (the base's telescope opened at free
+variables, `(R xs).i` inferred, closed); in defeq it unspecialises to
+`(R args).i`.  `_tmp/brec`:
+
+```
+add:  R3 (succ n) applied to 1 = λ m. Nat.add (R3 n m) 1'      R3 zero applied to 1 = λ m. m
+len:  R3 (cons x xs) = Nat.add (R3 xs) 1'                      R3 nil = 0
+fib:  R3 (succ n) = R7 n (R2 n)     -- the whole tuple goes into fib's matcher (R7)
+```
+
+`add` and `len` are the handwritten forms; `fib` would need `R7`
+specialised to its argument *value* `R2 n` (specialisation by argument
+value, not done).
+
+| stream | 6299907 | 39854339 = + fusion | 6365443 (`abbrev`) | 39919875 = + fusion |
+|---|---|---|---|---|
+| init-full | +3.7 % | +7.9 % | +0.9 % | +2.3 % |
+| short-circuit-and | −54.0 % | −83.7 % | −54.1 % | −83.8 % |
+| ite-taken-branch | −67.4 % | −73.6 % | −67.3 % | −73.5 % |
+| grind-field-kernel-cancel | −64.3 % | −70.7 % | −51.8 % | −58.9 % |
+| magma-list-deep-n36 | −41.5 % | −41.5 % | −41.5 % | −41.6 % |
+| grind-ring-5 | −8.7 % | −9.2 % | −4.4 % | −4.9 % |
+| unfold-before-literal | −53.4 % | −52.3 % | −53.4 % | −52.3 % |
+| loop-unfolded-once | +8.2 % | +10.8 % | +7.5 % | +10.0 % |
+| discarded-argument-match | +79.8 % | +73.9 % | +82.0 % | +75.2 % |
+
+(init-full, grind-field-kernel-cancel, ite-taken-branch,
+short-circuit-and and magma with the walk restricted as described; the
+other rows with the walk over definition bodies too, which cost init-full
++10.3 % / +4.9 %.)  Verdicts unchanged.

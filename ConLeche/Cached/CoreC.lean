@@ -723,6 +723,12 @@ def unspecM (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
     match fe.find? n, specId? n with
     | none, some i =>
       match (← get).specs[i]? with
+      | some { projOf := some (base, sn, j), k, mI, rP, .. } =>
+        let args := getAppArgsArr e
+        let m := k + (mI - rP) + 1
+        if m ≤ args.size then
+          pure (some (mkAppRange (.proj sn j (mkAppRange (.const (specName base) []) args 0 m)) args m args.size))
+        else pure none
       | some sr =>
         let args := getAppArgsArr e
         if sr.k ≤ args.size then
@@ -925,6 +931,67 @@ def getSpecO (fe : FEnv) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
         (i, { st with specs := st.specs.push sr, specKey := st.specKey.insert (s, key) i })
       pure (some (i, sel))
 
+/-- Task #666 spike, bit 33554432: the recursor `(base args).i` (made on
+first use). -/
+def getProjSpecM (base : Nat) (sn : Name) (i : Nat) : CheckCM (Option Nat) := do
+  match (← get).projSpecKey[(base, i)]? with
+  | some j => pure (some j)
+  | none =>
+    match (← get).specs[base]? with
+    | none => pure none
+    | some sr =>
+      let sr' := { sr with projOf := some (base, sn, i), tyMade := false }
+      let j ← modifyGet fun st =>
+        let j := st.specs.size
+        (j, { st with specs := st.specs.push sr', projSpecKey := st.projSpecKey.insert (base, i) j })
+      if (← prepModeM) &&& 1048576 != 0 then
+        dbgTrace s!"SPEC R{j} := (R{base} …).{i}" fun _ => pure ()
+      pure (some j)
+
+/-- Task #666 spike, bit 33554432: `(R args).i` with `R` a specialised
+recursor applied to exactly its parameters, indices and major becomes
+`R_i args`. -/
+def fuseProjM (sn : Name) (i : Nat) (b : Expr) : CheckCM (Option Expr) := do
+  if (← prepModeM) &&& 33554432 == 0 then return none
+  match Expr.getAppFn b with
+  | .const c _ =>
+    match specId? c with
+    | some base =>
+      match (← get).specs[base]? with
+      | some sr =>
+        let args := getAppArgsArr b
+        if args.size == sr.k + (sr.mI - sr.rP) + 1 then
+          match ← getProjSpecM base sn i with
+          | some j => return some (Expr.mkAppN (.const (specName j) []) args.toList)
+          | none => return none
+        else return none
+      | none => return none
+    | none => return none
+  | _ => return none
+
+/-- Task #666 spike, bit 33554432: refold `(R args).j` to `R_j args`
+everywhere in a prepared body (memoised walk). -/
+partial def refoldProjGo (e : Expr) : StateT (Std.HashMap Expr Expr) CheckCM Expr := do
+  if let some r := (← get)[e]? then return r
+  let r ← match e with
+    | .proj sn i b => do
+      let b' ← refoldProjGo b
+      match ← (fuseProjM sn i b' : CheckCM _) with
+      | some f => pure f
+      | none => pure (.proj sn i b')
+    | .app f a => do pure (.app (← refoldProjGo f) (← refoldProjGo a))
+    | .lam t b => do pure (.lam (← refoldProjGo t) (← refoldProjGo b))
+    | .forallE t b => do pure (.forallE (← refoldProjGo t) (← refoldProjGo b))
+    | .letE t v b => do pure (.letE (← refoldProjGo t) (← refoldProjGo v) (← refoldProjGo b))
+    | _ => pure e
+  modify (·.insert e r)
+  return r
+
+/-- `refoldProjGo` from an empty memo, where bit 33554432 is set. -/
+def refoldProjM (e : Expr) : CheckCM Expr := do
+  if (← prepModeM) &&& 33554432 == 0 then return e
+  (refoldProjGo e).run' {}
+
 /-- `specializeM` on an open body over `k` binders (domains `doms`). -/
 def specializeO (fe : FEnv) (k : Nat) (doms : Array Expr) : Nat → Expr → CheckCM Expr
   | 0, s => pure s
@@ -932,13 +999,18 @@ def specializeO (fe : FEnv) (k : Nat) (doms : Array Expr) : Nat → Expr → Che
     match s with
     | .proj sn i b => do
       let b' ← specializeO fe k doms n b
-      pure (.proj sn i b')
+      match ← fuseProjM sn i b' with
+      | some f => pure f
+      | none => pure (.proj sn i b')
     | _ =>
       match Expr.getAppFn s with
       | .proj sn i b => do
         -- an application headed by a projection: its structure
         let b' ← specializeO fe k doms n b
-        pure (Expr.mkAppN (.proj sn i b') (getAppArgsArr s).toList)
+        let h ← match ← fuseProjM sn i b' with
+          | some f => pure f
+          | none => pure (.proj sn i b')
+        pure (Expr.mkAppN h (getAppArgsArr s).toList)
       | .const c us =>
         match fe.find? c with
         | some (.recInfo cv mI rP isK rules) => do
@@ -1725,6 +1797,7 @@ def underLamsI (eager : Bool) (lv : Nat) (depth : Nat) (cheap : Bool) :
       let b' ← if cheap then whnfCoreI eager lv true depth b else whnfI eager lv depth b
       let doms' := doms.push ty
       let b' ← if (← prepModeM) &&& 2 != 0 then specializeO fe doms'.size doms' 8 b' else pure b'
+      let b' ← refoldProjM b'
       let b' ← underLamsI eager lv depth cheap fuel doms' b'
       pure (.lam ty b')
     | _ => pure w
@@ -1736,7 +1809,7 @@ the stored rule at the prefix, its induction hypotheses folded into the
 specialised recursor, head-normalised (unless mode bit 8) and its stuck
 recursors specialised in turn.  Made on first use, per declaration. -/
 def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
-    (rl : RecRule) (ex : Nat := 0) : CheckCM Expr := do
+    (rl : RecRule) (ex : Nat := 0) (pf : Nat := 16) : CheckCM Expr := do
   -- bit 8388608: made directly for the demand `ex` (the cache's only entry)
   let direct := (← prepModeM) &&& 8388608 != 0
   if direct then
@@ -1746,6 +1819,28 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
   | none =>
     match fe.find? sr.recN with
     | some (.recInfo cv _ _ _ _) => do
+      if let some (base, sn, j) := sr.projOf then
+        -- the base's rule body (demand 0), projected, normalised; its
+        -- `(R t).j'` are refolded by the specialisation pass
+        match (← get).specs[base]? with
+        | none => throw (.internal "specRhsI: no base")
+        | some srb =>
+          let bb ← match pf with
+            | 0 => throw (.internal "specRhsI: projection chain too deep")
+            | pf' + 1 => specRhsI eager lv depth base srb rl 0 pf'
+          let nb := sr.k + rl.nfields
+          let (doms, inner) := lamDomsC nb bb #[]
+          let raw := Expr.proj sn j inner
+          modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) (mkLamsC doms.toList raw) }
+          let pm ← prepModeM
+          let w ← if pm &&& 32 != 0 then whnfCoreI eager lv true depth raw else whnfI eager lv depth raw
+          let w ← specializeO fe nb doms 8 w
+          let w ← refoldProjM w
+          if pm &&& 1048576 != 0 then
+            dbgTrace s!"RULE R{i} {nameStrC rl.ctor} (= R{base}.{j}): {ppS w}" fun _ => pure ()
+          let b := mkLamsC doms.toList w
+          modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) b }
+          return b
       if (← prepModeM) &&& 8192 != 0 then
         let rhs ← instLevelParamsM cv.levelParams sr.us rl.rhs
         let peeled := Expr.lamBody sr.rP rhs
@@ -1766,6 +1861,7 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
             pure w
           else whnfI eager lv depth body
         let w ← if pm &&& 2 != 0 then specializeO fe allDoms.length allDoms.toArray 8 w else pure w
+        let w ← refoldProjM w
         let w ← if direct && ex > 0 then underLamsI eager lv depth (pm &&& 32 != 0) ex allDoms.toArray w
           else pure w
         if pm &&& 1048576 != 0 then
@@ -1801,7 +1897,7 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
       modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) b }
       pure b
     | _ => throw (.internal "specRhsI: not a recursor")
-termination_by (lv, 27, 5, 0)
+termination_by (lv, 27, 5, pf)
 
 /-- Task #666 spike: the ι step of the specialised recursor `i` on the
 spine `args` (its binders, indices, major, extra arguments): the major
@@ -2588,7 +2684,21 @@ def inferBodyI (eager : Bool) (lv : Nat) (io : Bool) : Nat → Expr → CheckCM 
         match specId? nm with
         | some i =>
           match (← get).specs[i]? with
-          | some sr => pure sr.ty
+          | some sr =>
+            if sr.tyMade then pure sr.ty else
+            match sr.projOf, (← get).specs[sr.projOf.map (·.1) |>.getD 0]? with
+            | some (base, sn, j), some srb => do
+              let m := srb.k + (srb.mI - srb.rP) + 1
+              let d := prepDepth depth
+              match openPisAtFvarsC m srb.ty d with
+              | some (fvs, _) =>
+                let t ← inferI eager lv false (d + m) (.proj sn j (Expr.mkAppN (.const (specName base) []) fvs))
+                let doms := fvs.map fun fv => match fv with | .fvar _ ty => ty | _ => fv
+                let ty := Expr.closeTelescopeC doms d t
+                modify fun st => { st with specs := st.specs.set! i { sr with ty, tyMade := true } }
+                pure ty
+              | none => throw (.internal "projected recursor: no telescope")
+            | _, _ => throw (unknownConstError nm)
           | none => throw (unknownConstError nm)
         | none => throw (unknownConstError nm)
       | some ci =>

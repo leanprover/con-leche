@@ -282,6 +282,11 @@ structure SpecRec where
   rP : Nat
   isK : Bool
   rules : List RecRule
+  /-- Projection fusion (bit 33554432): this recursor is field `i` of
+  structure `sn` of recursor `base`'s result, `(base args).i`; its type is
+  made on first inference (`tyMade`). -/
+  projOf : Option (Nat × Name × Nat) := none
+  tyMade : Bool := true
 
 /-- The constant of the specialised recursor number `i`. -/
 def specName (i : Nat) : Name := .num (.str .anonymous "_conleche_spec") i
@@ -361,6 +366,9 @@ structure CState where
   /-- Task #666 spike, bit 16777216: rule bodies whose hypotheses' prefix
   `c.{us} #p₁ … #p_rP` is one extra variable (the redex's prefix node). -/
   ruleBodyXC : Std.HashMap (Name × Name × List Level) Expr := {}
+  /-- Task #666 spike, bit 33554432: the projected recursors, by
+  `(base, field)`. -/
+  projSpecKey : Std.HashMap (Nat × Nat) Nat := {}
   /-- Task #666 spike: the specialised recursors, and their index by
   `(k, T.rec.{us} prefixAbs)`. -/
   specs : Array SpecRec := #[]
@@ -376,7 +384,7 @@ instance : Inhabited CState := ⟨{}⟩
 specialised recursors, bit 4 head-normalised bodies at lazy δ too, bit 8
 no head normalisation of the specialised rules' bodies. -/
 @[inline] def prepModeM : StateT CState CheckM Nat := do
-  pure ((← get).maxNatSize % 33554432)
+  pure ((← get).maxNatSize % 67108864)
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000
@@ -577,7 +585,7 @@ def CState.flushed (s : CState) : CState :=
       constTyAt := {}, constValAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
       defeqC := {}, instC := {}, eagerMemos := {},
-      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, ruleBodyXC := {}, specs := #[], specKey := {}, specRhsC := {} }
+      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, ruleBodyXC := {}, projSpecKey := {}, specs := #[], specKey := {}, specRhsC := {} }
 
 def flushC : CheckCM Unit := modify (·.flushed)
 
