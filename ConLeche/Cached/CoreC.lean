@@ -767,6 +767,13 @@ partial def foldSpecGo (c : Name) (us : List Level) (pre : Array Expr) (R : Expr
   modify (·.insert e r)
   return r
 
+/-- A dotted rendering of a name (traces). -/
+def nameStrC : Name → String
+  | .anonymous => ""
+  | .str .anonymous s => s
+  | .str p s => nameStrC p ++ "." ++ s
+  | .num p k => nameStrC p ++ "." ++ toString k
+
 /-! ### Task #666 spike: reduction of open terms (mode bit 8192)
 
 The prepared bodies are reduced in place, under their λs, with the
@@ -1722,19 +1729,92 @@ def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
     pure r
 termination_by (lv, 24, 0, 0)
 
+/-- Task #666 spike, bit 16384: the body of `n` at `us` opened once at
+free variables, head-normalised, and kept so (no abstraction): a use
+replaces the variables (`replaceFVarsC`). -/
+def prepBodyF (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Level)
+    (v : Expr) : CheckCM (Nat × Nat × Expr) := do
+  match (← get).prepF[(n, us)]? with
+  | some r => pure r
+  | none =>
+    let pm ← prepModeM
+    let k0 := lamCountC v
+    let base := prepDepth depth
+    let (fvs, doms, body) := openLamsC base 0 k0 v #[] #[]
+    modify fun s => { s with prepF := s.prepF.insert (n, us) (k0, base, body) }
+    if pm &&& 16 != 0 then dbgTrace s!"P {hash n} {hash us}" fun _ => pure ()
+    let w ← if pm &&& 32 != 0 then whnfCoreI eager lv true (base + k0) body
+      else whnfI eager lv (base + k0) body
+    let w ← if pm &&& 2 != 0 then specializeM fe base fvs doms 8 w else pure w
+    let r := (k0, base, w)
+    modify fun s => { s with prepF := s.prepF.insert (n, us) r }
+    pure r
+termination_by (lv, 24, 1, 0)
+
+/-- Task #666 spike: count a use of a prepared body (traced at 1, 2, 5,
+10, 100 uses in the declaration). -/
+def countUseM (pm : Nat) (n : Name) (us : List Level) : CheckCM Unit := do
+  if pm &&& 16 != 0 then
+    let c ← modifyGet fun s =>
+      let c := (s.prepUseC[(n, us)]?.getD 0) + 1
+      (c, { s with prepUseC := s.prepUseC.insert (n, us) c })
+    if c == 1 || c == 2 || c == 5 || c == 10 || c == 100 then
+      dbgTrace s!"Q {c}" fun _ => pure ()
+
 /-- Task #666 spike: δ through the head-normalised body, where the mode
 has `bit` and the spine supplies all the leading λs. -/
 def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
     CheckCM (Option Expr) := do
   let pm ← prepModeM
-  if pm &&& bit == 0 then unfoldDefinitionI fe e else
-  if (prepBase ≤ depth || (pm &&& 8192 != 0 && e.bvarB > 0)) && accelHeadC e then pure none else
+  let abstract := prepBase < e.fvarB || (pm &&& 8192 != 0 && e.bvarB > 0)
+  -- bit 65536: an abstract normalisation unfolds only `abbrev`-hinted definitions
+  if abstract && pm &&& 65536 != 0 && !(match headHintC fe e with | .abbrev => true | _ => false) then
+    pure none else
+  if abstract && pm &&& 16 != 0 then
+    match Expr.getAppFn e with
+    | .const n _ => dbgTrace s!"D {repr (headHintC fe e)} {nameStrC n}" fun _ => pure ()
+    | _ => pure ()
+  if pm &&& bit == 0 then
+    -- bit 32768: the lazy-δ sites substitute the raw body directly
+    if bit == 4 && pm &&& 32768 != 0 then
+      match Expr.getAppFn e with
+      | .const n us =>
+        match fe.find? n with
+        | some (.defnInfo cv _ _) =>
+          if us.length = cv.levelParams.length then do
+            let v ← constValAtM fe n n us
+            let args := getAppArgsArr e
+            let k := lamCountC v
+            if k ≤ args.size then
+              pure (some (mkAppRange (instRevRangeO (Expr.lamBody k v) args 0 k) args k args.size))
+            else unfoldDefinitionI fe e
+          else pure none
+        | _ => pure none
+      | _ => pure none
+    else unfoldDefinitionI fe e else
+  if abstract && accelHeadC e then pure none else
   match Expr.getAppFn e with
   | .const n us =>
     match fe.find? n with
     | some (.defnInfo cv _ _) =>
       if us.length = cv.levelParams.length then do
         let args := getAppArgsArr e
+        if pm &&& 16384 != 0 then
+          let useF := fun (r : Nat × Nat × Expr) =>
+            let (k, base, w) := r
+            mkAppRange (Expr.replaceFVarsC (fun i => if base ≤ i ∧ i < base + k then args[i - base]? else none) w)
+              args k args.size
+          match (← get).prepF[(n, us)]? with
+          | some r =>
+            if r.1 ≤ args.size then do countUseM pm n us; return some (useF r)
+            else return (← unfoldDefinitionI fe e)
+          | none =>
+            let v ← constValAtM fe n n us
+            if lamCountC v ≤ args.size then do
+              countUseM pm n us
+              let r ← prepBodyF eager lv depth n us v
+              return some (useF r)
+            else return (← unfoldDefinitionI fe e)
         let use := fun (r : Nat × Expr × Expr) =>
           let (k, lam, body) := r
           if pm &&& 512 != 0 then mkAppRange lam args 0 args.size
@@ -1742,13 +1822,13 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
         match (← get).prepC[(n, us)]? with
         | some r =>
           if r.1 ≤ args.size then do
-            if pm &&& 16 != 0 then dbgTrace s!"U {hash n} {hash us} {bit}" fun _ => pure ()
+            countUseM pm n us
             pure (some (use r))
           else unfoldDefinitionI fe e
         | none =>
           let v ← constValAtM fe n n us
           if lamCountC v ≤ args.size then do
-            if pm &&& 16 != 0 then dbgTrace s!"U {hash n} {hash us} {bit}" fun _ => pure ()
+            countUseM pm n us
             let r ← prepBodyI eager lv depth n us v
             pure (some (use r))
           else unfoldDefinitionI fe e
