@@ -614,13 +614,6 @@ def iotaCaseAt (wh : Nat → Expr → CheckM Expr) (find? : Name → Option Cons
     (induct : Name) (us : List Level) : CheckM Bool :=
   if iotaNoCert find? isK induct us.length then pure false else iotaCase3At wh find? isK induct us
 
-/-- **Is a family's sort never zero at the levels `us`**, at its recorded
-fact first (`IndCaps.neverZero`), else where it is asked
-(`formerNeverZeroAt`). -/
-def familyNeverZeroAt (wh : Nat → Expr → CheckM Expr) (cvT : ConstantVal) (caps : IndCaps)
-    (us : List Level) : CheckM Bool :=
-  if caps.neverZero then pure true else formerNeverZeroAt wh cvT caps us
-
 /-- Stuck-major rescue (`to_cnstr_when_K` and `to_cnstr_when_structure`
 in the official kernel): a recursor's major premise that does not whnf
 to a constructor application may still be *replaced* by one.  For a
@@ -634,10 +627,9 @@ through `certAtI` (`ConLeche/Cached/CoreC.lean`).
 For an eta-capable structure the constructor applied to the major's
 projections is fabricated with no check: the major is that application
 by the family's η law (in the model both are the tuple of the major's
-components).  For `And` — a proposition, which official never
-η-rescues — the constructor applied to the major's projections is
-fabricated and checked as in the K branch (the `And` branch below),
-proof irrelevance likewise off at the trusted mode.  A
+components).  The `hasEta` flag alone decides, as in lean4 master's
+`to_cnstr_when_structure` (lean4#16595): a structure that is a
+proposition, `And` or `PProd.{0,0}`, is rescued like any other.  A
 major that fails a check stays put — sound, the reduction simply stays
 stuck. -/
 def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
@@ -697,84 +689,32 @@ def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
           let tmaj ← r.whnf depth (← r.inferIO depth major)
           match tmaj.getAppFn with
           | .const T' ust =>
-            -- The official kernel does not eta-rescue propositional
-            -- structures (`to_cnstr_when_structure` requires the
-            -- structure's result sort to be provably nonzero).  The
-            -- test is the *instantiated* one (task #61): a static
-            -- test of the declared type's result sort passes a
-            -- parametric `Sort u` that a `Prop` instantiation
-            -- collapses, which is exactly the case the guard exists
-            -- for.  The constructor and the counts are the family's
-            -- projection table's, at every field count.
+            -- Official's test: the major's type is the family (any
+            -- instance, a proposition included).  The constructor and
+            -- the counts are the family's projection table's, at every
+            -- field count.
             if T' = T ∧ tmaj.getAppArgs.length = tbl.numParams ∧
                 ust.length = cvT.levelParams.length then
-              if ← familyNeverZeroAt r.whnf cvT caps ust then
-                -- no constructor-telescope arity pin, as in the K
-                -- branch, and no level-count pin: the rule's
-                -- constructor carries the former's level parameters
-                -- (`etaRescueTable?`), which the fabrication's levels
-                -- are those of
-                let fab := Expr.mkAppN (.const tbl.ctor ust)
-                    (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)
-                -- scope guard, as in the K branch.  No certificate on
-                -- the fabricated spine: the major is the fabrication by
-                -- the family's η law, and the fabrication fits the η
-                -- constructor's telescope by the coherence law (task
-                -- #342 L11b).
-                if fab.wscopedB depth && fab.looseBVarsBounded 0 &&
-                    fab.fvarLeaves.all
-                      (fun l => major.fvarLeaves.contains l) then
-                  pure fab
-                else pure major
+              -- no constructor-telescope arity pin, as in the K
+              -- branch, and no level-count pin: the rule's
+              -- constructor carries the former's level parameters
+              -- (`etaRescueTable?`), which the fabrication's levels
+              -- are those of
+              let fab := Expr.mkAppN (.const tbl.ctor ust)
+                  (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)
+              -- scope guard, as in the K branch.  No certificate on
+              -- the fabricated spine: the major is the fabrication by
+              -- the family's η law, and the fabrication fits the η
+              -- constructor's telescope by the coherence law (task
+              -- #342 L11b).
+              if fab.wscopedB depth && fab.looseBVarsBounded 0 &&
+                  fab.fvarLeaves.all
+                    (fun l => major.fvarLeaves.contains l) then
+                pure fab
               else pure major
             else pure major
           | _ => pure major
-        | none =>
-          if T = andName then
-            -- THE `And`-ONLY η RESCUE (user ruling: `And` and nothing
-            -- else — "this is a hack and we want its blast radius
-            -- limited").  `And.rec F h` at a stuck PROOF `h` (a theorem
-            -- is opaque to reduction) fires through the fabrication
-            -- `And.intro a b (.proj And 0 h) (.proj And 1 h)`,
-            -- certified the K branch's way: the fabrication's type
-            -- against the major's, and proof irrelevance — sound
-            -- because in the model every proof is the point.  Official does not η-rescue a proposition
-            -- (`to_cnstr_when_structure` requires a never-zero sort),
-            -- so this is an accept-superset there, reported per the
-            -- `proofIrrel` ruling; it WORKS AROUND the absence of
-            -- https://github.com/leanprover/lean4/pull/14925 (upstream
-            -- builds `casesOn`/`recOn` of such a proposition from
-            -- projections, so no `And.rec` on a proof is emitted), on
-            -- top of opaque theorems, which ANTICIPATE
-            -- https://github.com/leanprover/lean4/pull/14896.
-            let tmaj ← r.whnf depth (← r.inferIO depth major)
-            match tmaj.getAppFn with
-            | .const T' ust =>
-              if T' = T ∧ tmaj.getAppArgs.length = cnP ∧
-                  cvj.levelParams.length = ust.length ∧
-                  andRescueSlots env rl.ctor cnP = true then
-                let fab := Expr.mkAppN (.const rl.ctor ust)
-                  (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major])
-                -- scope guard, as in the K branch
-                if fab.wscopedB depth && fab.looseBVarsBounded 0 &&
-                    fab.fvarLeaves.all
-                      (fun l => major.fvarLeaves.contains l) then
-                  -- the fabrication's type against the major's, then
-                  -- proof irrelevance, as in the K branch
-                  if ← r.defeq depth tmaj (← r.inferIO depth fab) then
-                    -- Task #342 (r1): proof irrelevance here, as in the K
-                    -- branch, is a certificate family — gated off at the
-                    -- trusted mode (`certAtI mode (proofIrrelI ...)` in the
-                    -- cached twin).
-                    if ← (if mode.verifiedChecks then proofIrrel r depth fab major
-                        else pure true) then
-                      pure fab
-                    else pure major
-                  else pure major
-                else pure major
-              else pure major
-            | _ => pure major
-          else pure major
+        | none => pure major
       | _ => pure major
     | _ => pure major
   | _ => pure major
@@ -782,9 +722,8 @@ def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
 /-- The major premise's preparation before a rule fires.  Elsewhere
 (the non-K case), the order of lean4#15351 (the kernel's
 `inductive_reduce_rec` after Lean's kernel logic renovation,
-lean4#14977): the structure rescues (`to_cnstr_when_structure`; here
-also the `And` rescue) run on the major **as found**, before any head
-normalization; only if they do not produce a constructor is the major
+lean4#14977): the structure rescue (`to_cnstr_when_structure`) runs on the major **as found**, before any head
+normalization; only if it does not produce a constructor is the major
 head-normalized, a `Nat` literal converted one layer (`litToCtorIfNat`), and the rescue
 tried once more on the reduct — unless the major is a proof (`majorIsProof`, task
 #658): a proof major that is not already a constructor application is
@@ -813,8 +752,8 @@ an `Acc.rec` over a proof built from Coquand's paradox; `And.rec f h`
 for such a proof `h` — is rescued by reading only its *type*, and the
 rule fires without the major ever being reduced.  Reducing first let
 the proof's non-termination leak into the conversion of data.  The
-rescues are `Red` steps on any major (`Red.rescueEta`,
-`Red.rescueAnd`), so the order changes no claim; the reduct `minor
+rescue is a `Red` step on any major (`Red.rescueEta`, a proof
+`h` of `And` included), so the order changes no claim; the reduct `minor
 (S.p₀ x) … (S.pₖ x)` is convertible with the one plain ι gives after
 the major reduces to `S.mk ps fs`.
 
@@ -839,11 +778,9 @@ would find); on mathlib-full the `whnf` after a failed K rescue ran
 TASK #333 record's audit). A K-like recursor application whose rescue
 fails is simply stuck, sound either way.
 
-The rescues (K, structure-eta, `And`) live in one function
-(`majorToCtor`); the K branch is reachable exactly at the record's K flag, the
-eta and `And` branches never are there (an inductive proposition fails
-the eta branch's provably-nonzero guard, and `And` is not K), so the
-split below dispatches each to its site.
+The rescues (K, structure-eta) live in one function
+(`majorToCtor`), which dispatches on the record's K flag: at a K-flagged
+recursor only the K branch runs, so the split below calls it once.
 
 Why the K order matters (2026-09-06, the Mathlib `decide`-over-`Rat`
 frontier): with the whnf *first*, an `Eq.rec` whose major is a

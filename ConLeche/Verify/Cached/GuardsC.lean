@@ -823,16 +823,6 @@ theorem unfoldableHeadC_spec {env : Env} {e : Expr} :
     | some ci => cases ci <;> rfl
   | _ => rfl
 
-/-- **The `And`-rescue gate through the index is the spec's gate**:
-both sides are `andRescueSlotsOf` at a lookup, and the index's lookup
-is `Env.findProj?` (`mkFEnv_findProj?`). -/
-theorem andRescueSlotsF_spec {env : Env} {ctor : Name} {nP : Nat} :
-    (mkFEnv env).andRescueSlotsF ctor nP = andRescueSlots env ctor nP := by
-  unfold FEnv.andRescueSlotsF andRescueSlots
-  have : (mkFEnv env).findProj? = env.findProj? := by
-    funext T i; exact mkFEnv_findProj? env T i
-  rw [this]
-
 open Expr in
 /-- The same-constant-head short-circuit agrees with the spec's
 `sameConstHeads` on the erasures: both sides must be applications, and

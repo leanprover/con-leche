@@ -67,11 +67,11 @@
 == ConLeche/Rules/Rel.lean#L108
    108  inductive Red (env : Env) : Nat → Expr → Expr → Prop where
 
-== ConLeche/Rules/Rel.lean#L369
-   369  every `i`, `i'`, which no model satisfies.  The recursive-structure rules
+== ConLeche/Rules/Rel.lean#L344
+   344  every `i`, `i'`, which no model satisfies.  The recursive-structure rules
 
-== ConLeche/Rules/Rel.lean#L640
-   640        DefEqLams env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+== ConLeche/Rules/Rel.lean#L615
+   615        DefEqLams env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
 
 == whitepaper/Fragment/Interp.lean#L139-L146
    139  noncomputable def interp (M : Name → List Nat → V) (φ : Name → Nat) : (Nat → V) → Expr → V
@@ -1062,10 +1062,10 @@
    565    | const {Γ : List Expr} {c : Name} {ls ls' : List Level} :
    566        Level.eqList ls ls' = true → DefEq env Γ (const c ls) (const c ls')
 
-== ConLeche/Rules/Rel.lean#L383-L385
-   383    rule (ruling 1).  Covers `whnfCore` of both sides (`Kernel/Core.lean`,
-   384    with `symm`), literal acceleration (`:1517-1529`), every lazy-delta
-   385    continuation (`:1537-1577`), and the string-literal expansion. -/
+== ConLeche/Rules/Rel.lean#L358-L360
+   358    rule (ruling 1).  Covers `whnfCore` of both sides (`Kernel/Core.lean`,
+   359    with `symm`), literal acceleration (`:1517-1529`), every lazy-delta
+   360    continuation (`:1537-1577`), and the string-literal expansion. -/
 
 == whitepaper/Fragment/Rules.lean#L567-L575
    567    /-- `∀`-congruence (`DefEq.forallE`, `Rel.lean:399`): domains, then
@@ -1150,49 +1150,47 @@
    545  "reduce, then continue": `redL`.
    546  -/
 
-== ConLeche/Rules/Rel.lean#L345-L368
-   345        Infer env .io d fab tf → DefEq env d tmaj tf →
-   346        Infer env .io d major tp → Infer env .io d tp ttp →
-   347        Red env d ttp (.sort v) → Level.isEquiv v .zero = some true →
-   348        Red env d major fab
-   349  
-   350  /-- **Definitional equality**: the verdict `true` of `isDefEq`.
-   351  
-   352  **There is no `trans` rule, deliberately, and none can be added**
-   353  (task #309, the experiment recorded in DESIGN.md).  The relation is
-   354  not an equivalence on terms: it is the checker's verdict, and the
-   355  checker only ever compares terms that are well-formed *together* — a
-   356  fact the rules never state, because well-formedness (scoping, the
-   357  readability of the terms, the grading of the reading) is semantic
-   358  and may not enter this inductive.  Every rule respects one syntactic
-   359  discipline instead: **the subject of each `DefEq` premise is either a
-   360  subterm of the conclusion or is produced by an existence-form `Red` /
-   361  `Infer` premise** (a reduct, an inferred type), so the soundness proof
-   362  (`ConLeche/Model/Rules/Sound.lean`) always has the premise's terms in
-   363  hand.  `trans` is the unique rule that would break it: its middle
-   364  term comes from nowhere, and with it two rules that are each sound
-   365  alone meet — `fvar` compares free variables by index only (their
-   366  types are not compared, as the checker does not), while
-   367  `proofFast` *reads* a head's stored data to decide "definitely a
-   368  proof" — and derive `DefEq env d (.fvar i ty) (.fvar i' ty')` for
+== ConLeche/Rules/Rel.lean#L327-L348
+   327  **There is no `trans` rule, deliberately, and none can be added**
+   328  (task #309, the experiment recorded in DESIGN.md).  The relation is
+   329  not an equivalence on terms: it is the checker's verdict, and the
+   330  checker only ever compares terms that are well-formed *together* — a
+   331  fact the rules never state, because well-formedness (scoping, the
+   332  readability of the terms, the grading of the reading) is semantic
+   333  and may not enter this inductive.  Every rule respects one syntactic
+   334  discipline instead: **the subject of each `DefEq` premise is either a
+   335  subterm of the conclusion or is produced by an existence-form `Red` /
+   336  `Infer` premise** (a reduct, an inferred type), so the soundness proof
+   337  (`ConLeche/Model/Rules/Sound.lean`) always has the premise's terms in
+   338  hand.  `trans` is the unique rule that would break it: its middle
+   339  term comes from nowhere, and with it two rules that are each sound
+   340  alone meet — `fvar` compares free variables by index only (their
+   341  types are not compared, as the checker does not), while
+   342  `proofFast` *reads* a head's stored data to decide "definitely a
+   343  proof" — and derive `DefEq env d (.fvar i ty) (.fvar i' ty')` for
+   344  every `i`, `i'`, which no model satisfies.  The recursive-structure rules
+   345  (`redL`, `natSucc`, `eta`, `structUnit`) are therefore not a
+   346  proof-engineering convenience but what keeps the relation sound; the
+   347  one chaining that is sound, "reduce, then continue", is `redL`, and
+   348  its right-hand and δ variants are derived in `Derived.lean`. -/
 
-== ConLeche/Rules/Rel.lean#L386-L392
-   386    | redL {d : Nat} {a a' b : Expr} :
-   387        Red env d a a' → DefEq env d a' b → DefEq env d a b
-   388    /-- Two sorts (`Core.lean:1581`). -/
-   389    | sort {d : Nat} {u v : Level} :
-   390        Level.isEquiv u v = some true → DefEq env d (.sort u) (.sort v)
-   391    /-- Two free variables of the same index (`Kernel/Core.lean`).  The
-   392    carried types are NOT compared, as the checker does not compare them:
+== ConLeche/Rules/Rel.lean#L361-L367
+   361    | redL {d : Nat} {a a' b : Expr} :
+   362        Red env d a a' → DefEq env d a' b → DefEq env d a b
+   363    /-- Two sorts (`Core.lean:1581`). -/
+   364    | sort {d : Nat} {u v : Level} :
+   365        Level.isEquiv u v = some true → DefEq env d (.sort u) (.sort v)
+   366    /-- Two free variables of the same index (`Kernel/Core.lean`).  The
+   367    carried types are NOT compared, as the checker does not compare them:
 
-== ConLeche/Rules/Rel.lean#L450-L456
-   450        DefEq env (d + 1) (body₁.instantiate1 (.fvar d ty₁))
-   451          (.app b (.fvar d ty₁)) →
-   452        Infer env .full (d + 1) (body₁.instantiate1 (.fvar d ty₁)) t₁ →
-   453        DefEq env (d + 1) t₁ (B.instantiate1 (.fvar d ty₁)) →
-   454        DefEq env d (.lam ty₁ body₁) b
-   455    /-- **The `isProofFast` yes-arm** (`propIrrel`, `Kernel/Core.lean`):
-   456    both heads' stored data say "a proposition at every valuation"
+== ConLeche/Rules/Rel.lean#L425-L431
+   425        DefEq env (d + 1) (body₁.instantiate1 (.fvar d ty₁))
+   426          (.app b (.fvar d ty₁)) →
+   427        Infer env .full (d + 1) (body₁.instantiate1 (.fvar d ty₁)) t₁ →
+   428        DefEq env (d + 1) t₁ (B.instantiate1 (.fvar d ty₁)) →
+   429        DefEq env d (.lam ty₁ body₁) b
+   430    /-- **The `isProofFast` yes-arm** (`propIrrel`, `Kernel/Core.lean`):
+   431    both heads' stored data say "a proposition at every valuation"
 
 == whitepaper/Fragment/Rules.lean#L740-L748
    740  inductive Infer (env : Env) : List Expr → Expr → Expr → Prop where
@@ -1205,24 +1203,24 @@
    747    | sort {Γ : List Expr} {u : Level} :
    748        Infer env Γ (sort u) (sort (.succ u))
 
-== ConLeche/Rules/Rel.lean#L640-L656
-   640        DefEqLams env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
-   641          (body₂.instantiate1 (.fvar d ty₂)) →
-   642        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
-   643  
-   644  /-- **Type inference** at a grade. -/
-   645  inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
-   646    /-- `Core.lean:1114` / `:1294`. -/
-   647    | sort {g : Grade} {d : Nat} {u : Level} :
-   648        Infer env g d (.sort u) (.sort (.succ u))
-   649    /-- `Kernel/Core.lean` / `:1295-1297`: an opened variable's stored
-   650    type, at the leaf scope check. -/
-   651    | fvar {g : Grade} {d idx : Nat} {ty : Expr} :
-   652        idx < d → Infer env g d (.fvar idx ty) ty
-   653    /-- `Kernel/Core.lean` / `:1298-1309`: a stored constant at the right
-   654    level arity. -/
-   655    | const {g : Grade} {d : Nat} {n : Name} {us : List Level}
-   656        {ci : ConstantInfo} :
+== ConLeche/Rules/Rel.lean#L615-L631
+   615        DefEqLams env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+   616          (body₂.instantiate1 (.fvar d ty₂)) →
+   617        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
+   618  
+   619  /-- **Type inference** at a grade. -/
+   620  inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
+   621    /-- `Core.lean:1114` / `:1294`. -/
+   622    | sort {g : Grade} {d : Nat} {u : Level} :
+   623        Infer env g d (.sort u) (.sort (.succ u))
+   624    /-- `Kernel/Core.lean` / `:1295-1297`: an opened variable's stored
+   625    type, at the leaf scope check. -/
+   626    | fvar {g : Grade} {d idx : Nat} {ty : Expr} :
+   627        idx < d → Infer env g d (.fvar idx ty) ty
+   628    /-- `Kernel/Core.lean` / `:1298-1309`: a stored constant at the right
+   629    level arity. -/
+   630    | const {g : Grade} {d : Nat} {n : Name} {us : List Level}
+   631        {ci : ConstantInfo} :
 
 == whitepaper/Fragment/Rules.lean#L754-L771
    754    /-- **`∀`-formation** (`Infer.forallE`, `Rel.lean:576`): the domain's
@@ -1256,12 +1254,12 @@
    780        Infer env Γ a ta → DefEq env Γ ta A →
    781        Infer env Γ (app f a) (B.inst a)
 
-== ConLeche/Rules/Rel.lean#L712-L716
-   712    the io grade infers nothing of the argument (`g = .full →`), as
-   713    official's `infer_only`: where the head is not the point it is a
-   714    graph, and a graph determines its domain, which is therefore the
-   715    application slot's (the hereditary claim `IORel`, task #346).  The
-   716    witness `ta` is junk where its premise is vacuous. -/
+== ConLeche/Rules/Rel.lean#L687-L691
+   687    the io grade infers nothing of the argument (`g = .full →`), as
+   688    official's `infer_only`: where the head is not the point it is a
+   689    graph, and a graph determines its domain, which is therefore the
+   690    application slot's (the hereditary claim `IORel`, task #346).  The
+   691    witness `ta` is junk where its premise is vacuous. -/
 
 == whitepaper/Fragment/Rules.lean#L782-L796
    782    /-- **`let`, by substitution** (official `infer_let`
@@ -1280,18 +1278,18 @@
    795        Infer env Γ (b.inst v) B →
    796        Infer env Γ (letE T v b) B
 
-== ConLeche/Kernel/Core.lean#L1131-L1133
-  1131      | .letE _ v b =>
-  1132        -- Task #342 S0: ζ
-  1133        r.whnfCore cheap depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1068-L1070
+  1068      | .letE _ v b =>
+  1069        -- Task #342 S0: ζ
+  1070        r.whnfCore cheap depth (b.instantiate1 v)
 
-== ConLeche/Kernel/Core.lean#L1383-L1388
-  1383      | .letE ty v b => do
-  1384        -- Task #342 S0: official `infer_let`
-  1385        let _ ← ensureSort r env depth (← r.infer depth ty)
-  1386        unless ← r.defeq depth (← r.infer depth v) ty do
-  1387          throw (.invalid "let value type mismatch")
-  1388        r.infer depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1320-L1325
+  1320      | .letE ty v b => do
+  1321        -- Task #342 S0: official `infer_let`
+  1322        let _ ← ensureSort r env depth (← r.infer depth ty)
+  1323        unless ← r.defeq depth (← r.infer depth v) ty do
+  1324          throw (.invalid "let value type mismatch")
+  1325        r.infer depth (b.instantiate1 v)
 
 >>> whitepaper/sections/02b-model-proof.typ
 
@@ -2226,14 +2224,14 @@
    545  "reduce, then continue": `redL`.
    546  -/
 
-== ConLeche/Kernel/Core.lean#L1524-L1530
-  1524  /-- The innermost level of `defeqBinders`: the opened bodies, and for
-  1525  two λ-telescopes at the verified mode their FULL-grade types. -/
-  1526  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
-  1527    unless ← r.defeq (depth + 1) b₁ b₂ do return false
-  1528    if lam && mode.verifiedChecks then
-  1529      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
-  1530          (← r.infer (depth + 1) b₂) do return false
+== ConLeche/Kernel/Core.lean#L1461-L1467
+  1461  /-- The innermost level of `defeqBinders`: the opened bodies, and for
+  1462  two λ-telescopes at the verified mode their FULL-grade types. -/
+  1463  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
+  1464    unless ← r.defeq (depth + 1) b₁ b₂ do return false
+  1465    if lam && mode.verifiedChecks then
+  1466      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
+  1467          (← r.infer (depth + 1) b₂) do return false
 
 == ConLeche/Kernel/Core.lean#L547-L552
    547        -- Task #342 S0: the λ/η tax (T2)
@@ -2243,22 +2241,22 @@
    551                (body₁.instantiate1 (.fvar depth ty₁)))
    552              (cod₂.instantiate1 (.fvar depth ty₁)) do return false
 
-== ConLeche/Kernel/Core.lean#L893-L907
-   893      | some (.recInfo cv mI rP isK rules) =>
-   894        let args := e.getAppArgs
-   895        -- checker change #9: the recursor's level arity, guarded as
-   896        -- `unfoldDefinition` guards it (`Core.lean:174`).  The official
-   897        -- kernel tests this immediately before instantiating the rule's
-   898        -- RHS (`src/kernel/inductive.h:105`, present since v4.0.0);
-   899        -- lean4lean does the same (`Inductive/Reduce.lean:98`) and
-   900        -- nanoda's `subst_expr_levels` asserts it.  Without it
-   901        -- `rl.rhs.instantiateLevelParams cv.levelParams us` can leak a
-   902        -- level parameter the subject never had.  Ungated: the reference has it
-   903        -- unconditionally, so a mode gate would break parity.
-   904        -- task #342 L18: the stored type's syntactic arity, which the
-   905        -- uncertified recursor spine is read against
-   906        if args.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
-   907            (Expr.peelPis (mI + 1) cv.type).isSome = true then
+== ConLeche/Kernel/Core.lean#L830-L844
+   830      | some (.recInfo cv mI rP isK rules) =>
+   831        let args := e.getAppArgs
+   832        -- checker change #9: the recursor's level arity, guarded as
+   833        -- `unfoldDefinition` guards it (`Core.lean:174`).  The official
+   834        -- kernel tests this immediately before instantiating the rule's
+   835        -- RHS (`src/kernel/inductive.h:105`, present since v4.0.0);
+   836        -- lean4lean does the same (`Inductive/Reduce.lean:98`) and
+   837        -- nanoda's `subst_expr_levels` asserts it.  Without it
+   838        -- `rl.rhs.instantiateLevelParams cv.levelParams us` can leak a
+   839        -- level parameter the subject never had.  Ungated: the reference has it
+   840        -- unconditionally, so a mode gate would break parity.
+   841        -- task #342 L18: the stored type's syntactic arity, which the
+   842        -- uncertified recursor spine is read against
+   843        if args.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
+   844            (Expr.peelPis (mI + 1) cv.type).isSome = true then
 
 == whitepaper/Fragment/ValueReading.lean#L175-L182
    175  /-- **Untyped lambda congruence is unsound** in the value-driven model: the
@@ -2486,13 +2484,13 @@
    469      (hA : DefEqSem m φ Γ A₂ A₁)
    470      (hbody : DefEqSem m φ (A₁ :: Γ) b₁ (.app (b.liftN 1) (.bvar 0)))
 
-== ConLeche/Kernel/Core.lean#L1392-L1397
-  1392  /-- **The io inference body** (tasks #161, #170, #346): official's
-  1393  `infer_type_core` with `infer_only = true`.  It differs from
-  1394  `inferBody` at three clauses: an application's argument is not
-  1395  checked against the domain, a λ's domain is not checked to be a type,
-  1396  and a `let`'s type and value are not checked (the body is inferred at
-  1397  the value).  The computed types and the "function expected" rejection
+== ConLeche/Kernel/Core.lean#L1329-L1334
+  1329  /-- **The io inference body** (tasks #161, #170, #346): official's
+  1330  `infer_type_core` with `infer_only = true`.  It differs from
+  1331  `inferBody` at three clauses: an application's argument is not
+  1332  checked against the domain, a λ's domain is not checked to be a type,
+  1333  and a `let`'s type and value are not checked (the body is inferred at
+  1334  the value).  The computed types and the "function expected" rejection
 
 >>> whitepaper/sections/03-definitions.typ
 
@@ -2645,22 +2643,22 @@
    565    | const {Γ : List Expr} {c : Name} {ls ls' : List Level} :
    566        Level.eqList ls ls' = true → DefEq env Γ (const c ls) (const c ls')
 
-== ConLeche/Rules/Rel.lean#L650-L656
-   650    type, at the leaf scope check. -/
-   651    | fvar {g : Grade} {d idx : Nat} {ty : Expr} :
-   652        idx < d → Infer env g d (.fvar idx ty) ty
-   653    /-- `Kernel/Core.lean` / `:1298-1309`: a stored constant at the right
-   654    level arity. -/
-   655    | const {g : Grade} {d : Nat} {n : Name} {us : List Level}
-   656        {ci : ConstantInfo} :
+== ConLeche/Rules/Rel.lean#L625-L631
+   625    type, at the leaf scope check. -/
+   626    | fvar {g : Grade} {d idx : Nat} {ty : Expr} :
+   627        idx < d → Infer env g d (.fvar idx ty) ty
+   628    /-- `Kernel/Core.lean` / `:1298-1309`: a stored constant at the right
+   629    level arity. -/
+   630    | const {g : Grade} {d : Nat} {n : Name} {us : List Level}
+   631        {ci : ConstantInfo} :
 
-== ConLeche/Rules/Rel.lean#L392-L397
-   392    carried types are NOT compared, as the checker does not compare them:
-   393    at a well-formed call `CtxOk` pins every opened variable's type, so
-   394    the reading ignores them.  This is one half of why the relation has
-   395    no `trans` (see the inductive's docstring). -/
-   396    | fvar {d i : Nat} {ty₁ ty₂ : Expr} :
-   397        DefEq env d (.fvar i ty₁) (.fvar i ty₂)
+== ConLeche/Rules/Rel.lean#L367-L372
+   367    carried types are NOT compared, as the checker does not compare them:
+   368    at a well-formed call `CtxOk` pins every opened variable's type, so
+   369    the reading ignores them.  This is one half of why the relation has
+   370    no `trans` (see the inductive's docstring). -/
+   371    | fvar {d i : Nat} {ty₁ ty₂ : Expr} :
+   372        DefEq env d (.fvar i ty₁) (.fvar i ty₂)
 
 == whitepaper/Fragment/Rules.lean#L88-L94
     88    /-- **δ** (`Red.delta`, `Rel.lean:140`): a definition unfolds to its
@@ -3029,18 +3027,18 @@
     41    them apart: `RecFieldKind.recursive`/`.reflexive`, `FieldTele.lean`.) -/
     42    | reflexive (tele : List Expr) (es : List Expr)
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L331-L341
-   331  /-- The field's kind as the run found it: hole-free, a member hole
-   332  (finitary or under `Π` binders), an instantiation IN PROGRESS (a `Y`
-   333  hole — only inside a container's constructors), or an accepted
-   334  instantiation (under `Π` binders when `refl`). -/
-   335  inductive NestFieldKind where
-   336    | ordinary
-   337    | recursive (tgt : Nat)
-   338    | reflexive (tgt : Nat)
-   339    | inProgress
-   340    | nested (refl : Bool)
-   341    deriving DecidableEq, Inhabited
+== ConLeche/Kernel/Inductives/Positivity.lean#L330-L340
+   330  /-- The field's kind as the run found it: hole-free, a member hole
+   331  (finitary or under `Π` binders), an instantiation IN PROGRESS (a `Y`
+   332  hole — only inside a container's constructors), or an accepted
+   333  instantiation (under `Π` binders when `refl`). -/
+   334  inductive NestFieldKind where
+   335    | ordinary
+   336    | recursive (tgt : Nat)
+   337    | reflexive (tgt : Nat)
+   338    | inProgress
+   339    | nested (refl : Bool)
+   340    deriving DecidableEq, Inhabited
 
 == whitepaper/Fragment/Decl.lean#L641-L655
    641  /-- The scope of a field's pieces: with `k` earlier fields, an
@@ -3067,15 +3065,15 @@
    662  the model reads the domains at a frame with arbitrary recursive slots). -/
    663  def fieldNoRecDep (earlier : List Field) : Field → Prop
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L726-L729
-   726      if (List.range nF).any (fun i => ks.getD i .ordinary != .ordinary &&
-   727          structUsedLater (closeTelescope nds hi cur) 0 i) then
-   728        throw (.invalid "nested positivity: non valid occurrence of the datatypes being \
-   729          declared (a later field or the result depends on a recursive or nested field)")
+== ConLeche/Kernel/Inductives/Positivity.lean#L725-L728
+   725      if (List.range nF).any (fun i => ks.getD i .ordinary != .ordinary &&
+   726          structUsedLater (closeTelescope nds hi cur) 0 i) then
+   727        throw (.invalid "nested positivity: non valid occurrence of the datatypes being \
+   728          declared (a later field or the result depends on a recursive or nested field)")
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L928-L929
-   928  def nestPos (ops : CheckerOps m) (env : Env) (ctx : NestCtx) :
-   929      Nat → List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState)
+== ConLeche/Kernel/Inductives/Positivity.lean#L926-L927
+   926  def nestPos (ops : CheckerOps m) (env : Env) (ctx : NestCtx) :
+   927      Nat → List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState)
 
 == whitepaper/Fragment/Decl.lean#L210-L217
    210  /-- **The type former's type** `∀ params indices, Sort u`; no binder is
@@ -4805,8 +4803,8 @@
   1037  certificate (`major_eq`). -/
   1038  theorem iota_core_sem {Γ : List Expr} {c : Name} {us : List Level} {ci : ConstInfo}
 
-== ConLeche/Model/Rules/IotaSound.lean#L948
-   948  theorem Red.iota_sound {env : Env} (m : EnvModel V env) {d : Nat} {e : Expr} {c : Name}
+== ConLeche/Model/Rules/IotaSound.lean#L923
+   923  theorem Red.iota_sound {env : Env} (m : EnvModel V env) {d : Nat} {e : Expr} {c : Name}
 
 == whitepaper/Fragment/InstallIota.lean#L827-L833
    827  /-- **The ι law of a generated rule** (`RecRuleLaw`, `EnvModel.lean`)
@@ -5328,293 +5326,292 @@
     17  inductive TV (α : Type) where
     18    | node : α → {n : Nat} → Vec (TV α) n → TV α
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L928-L971
-   928  def nestPos (ops : CheckerOps m) (env : Env) (ctx : NestCtx) :
-   929      Nat → List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState)
-   930    | 0, _, _, _, _, _ => throw (.notImplemented "nested positivity: fuel")
-   931    | fuel + 1, prog, dep, kb, e, st => do
-   932      let hi := ctx.hiAt prog.length
-   933      let w ← ops.whnf env dep e
-   934      -- `const`: the reduct mentions no member and no hole; the normal
-   935      -- form is the input when it mentions none either, else the reduct
-   936      if !w.nestOcc ctx.names ctx.nP hi then
-   937        return (.ordinary, (if e.nestOcc ctx.names ctx.nP hi then w else e), st)
-   938      match w with
-   939      | .forallE a b =>
-   940        -- `pi`: the domain hole-free, the codomain positive
-   941        if a.nestOcc ctx.names ctx.nP hi then
-   942          throw (.invalid "nested positivity: non positive occurrence of the datatypes \
-   943            being declared")
-   944        let (k, nb, st) ←
-   945          nestPos ops env ctx fuel prog (dep + 1) (kb + 1) (b.instantiate1 (.fvar dep a)) st
-   946        pure (k, .forallE a (nb.abstract1 dep), st)
-   947      | _ =>
-   948        let args := w.getAppArgs
-   949        match w.getAppFn with
-   950        | .fvar i _ =>
-   951          -- `holeApp`: a hole (`nestHoleAt`) — a member's, the ROOT frame's,
-   952          -- or a container frame's, its instantiation in progress — standing
-   953          -- for its entry's whole application to the parameters, applied to
-   954          -- hole-free indices, at its full arity (official
-   955          -- `is_valid_ind_app`, :338–341)
-   956          match nestHoleAt ctx prog i with
-   957          | some h =>
-   958            if args.all (fun x => !x.nestOcc ctx.names ctx.nP hi) && args.length == h.nIdx then
-   959              return (if i < ctx.hiAt 0 then
-   960                  (if kb == 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP))
-   961                else .inProgress, w, st)
-   962            else throw nestNonValid
-   963          | none => throw nestNonValid
-   964        | .const n us =>
-   965          -- a member constant left after the abstraction (other levels)
-   966          if ctx.names.contains n then throw nestNonValid
-   967          -- `contApp`: a stored inductive at a concrete instantiation
-   968          let (k, st) ← nestCont ctx ops env (nestPos ops env ctx fuel) prog kb n us args st
-   969          pure (k, w, st)
-   970        | _ => throw nestNonValid
-   971  
+== ConLeche/Kernel/Inductives/Positivity.lean#L926-L969
+   926  def nestPos (ops : CheckerOps m) (env : Env) (ctx : NestCtx) :
+   927      Nat → List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState)
+   928    | 0, _, _, _, _, _ => throw (.notImplemented "nested positivity: fuel")
+   929    | fuel + 1, prog, dep, kb, e, st => do
+   930      let hi := ctx.hiAt prog.length
+   931      let w ← ops.whnf env dep e
+   932      -- `const`: the reduct mentions no member and no hole; the normal
+   933      -- form is the input when it mentions none either, else the reduct
+   934      if !w.nestOcc ctx.names ctx.nP hi then
+   935        return (.ordinary, (if e.nestOcc ctx.names ctx.nP hi then w else e), st)
+   936      match w with
+   937      | .forallE a b =>
+   938        -- `pi`: the domain hole-free, the codomain positive
+   939        if a.nestOcc ctx.names ctx.nP hi then
+   940          throw (.invalid "nested positivity: non positive occurrence of the datatypes \
+   941            being declared")
+   942        let (k, nb, st) ←
+   943          nestPos ops env ctx fuel prog (dep + 1) (kb + 1) (b.instantiate1 (.fvar dep a)) st
+   944        pure (k, .forallE a (nb.abstract1 dep), st)
+   945      | _ =>
+   946        let args := w.getAppArgs
+   947        match w.getAppFn with
+   948        | .fvar i _ =>
+   949          -- `holeApp`: a hole (`nestHoleAt`) — a member's, the ROOT frame's,
+   950          -- or a container frame's, its instantiation in progress — standing
+   951          -- for its entry's whole application to the parameters, applied to
+   952          -- hole-free indices, at its full arity (official
+   953          -- `is_valid_ind_app`, :338–341)
+   954          match nestHoleAt ctx prog i with
+   955          | some h =>
+   956            if args.all (fun x => !x.nestOcc ctx.names ctx.nP hi) && args.length == h.nIdx then
+   957              return (if i < ctx.hiAt 0 then
+   958                  (if kb == 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP))
+   959                else .inProgress, w, st)
+   960            else throw nestNonValid
+   961          | none => throw nestNonValid
+   962        | .const n us =>
+   963          -- a member constant left after the abstraction (other levels)
+   964          if ctx.names.contains n then throw nestNonValid
+   965          -- `contApp`: a stored inductive at a concrete instantiation
+   966          let (k, st) ← nestCont ctx ops env (nestPos ops env ctx fuel) prog kb n us args st
+   967          pure (k, w, st)
+   968        | _ => throw nestNonValid
+   969  
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L1028-L1042
-  1028  def nestUniformOk (ctx : NestCtx) (cv : ConstantVal) : Bool :=
-  1029    !cv.type.piDomsOcc ctx.names ctx.nP (ctx.hiAt 0) ctx.nP &&
-  1030      match nestRootCanon ctx cv with
-  1031      | some crest => !crest.nestOcc ctx.names 0 0
-  1032      | none => false
-  1033  
-  1034  /-- `nestUniformOk` at every stored constructor of every member, before
-  1035  the walk (official runs it before anything else): a REJECT with
-  1036  official's wording. -/
-  1037  def nestUniform (ctx : NestCtx) (ctorss : List (List (ConstantVal × Nat))) : m Unit :=
-  1038    match ctorss.findSome? (·.find? (!nestUniformOk ctx ·.1)) with
-  1039    | some c => throw (.invalid s!"invalid occurrence of a datatype being declared in the \
-  1040        type of {c.1.name}: it must be applied to the parameters and universe levels of the \
-  1041        mutual declaration")
-  1042    | none => pure ()
+== ConLeche/Kernel/Inductives/Positivity.lean#L1026-L1040
+  1026  def nestUniformOk (ctx : NestCtx) (cv : ConstantVal) : Bool :=
+  1027    !cv.type.piDomsOcc ctx.names ctx.nP (ctx.hiAt 0) ctx.nP &&
+  1028      match nestRootCanon ctx cv with
+  1029      | some crest => !crest.nestOcc ctx.names 0 0
+  1030      | none => false
+  1031  
+  1032  /-- `nestUniformOk` at every stored constructor of every member, before
+  1033  the walk (official runs it before anything else): a REJECT with
+  1034  official's wording. -/
+  1035  def nestUniform (ctx : NestCtx) (ctorss : List (List (ConstantVal × Nat))) : m Unit :=
+  1036    match ctorss.findSome? (·.find? (!nestUniformOk ctx ·.1)) with
+  1037    | some c => throw (.invalid s!"invalid occurrence of a datatype being declared in the \
+  1038        type of {c.1.name}: it must be applied to the parameters and universe levels of the \
+  1039        mutual declaration")
+  1040    | none => pure ()
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L588-L594
-   588  /-- **A stored constructor type at a key** (see the section header): its
-   589  canonical abstraction (`nestCanonCrest`, the group `names` at the key's
-   590  levels `us`), then the key's parameters `ds` and the frame's holes
-   591  `holes` (one per member of `names`, in order) put in. -/
-   592  def nestCrest (names : List Name) (us : List Level) (ds holes : List Expr) (cty : Expr) :
-   593      Option Expr :=
-   594    (nestCanonCrest names us ds.length cty).map (·.replaceFVars (nestKeyMap ds holes))
+== ConLeche/Kernel/Inductives/Positivity.lean#L587-L593
+   587  /-- **A stored constructor type at a key** (see the section header): its
+   588  canonical abstraction (`nestCanonCrest`, the group `names` at the key's
+   589  levels `us`), then the key's parameters `ds` and the frame's holes
+   590  `holes` (one per member of `names`, in order) put in. -/
+   591  def nestCrest (names : List Name) (us : List Level) (ds holes : List Expr) (cty : Expr) :
+   592      Option Expr :=
+   593    (nestCanonCrest names us ds.length cty).map (·.replaceFVars (nestKeyMap ds holes))
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L934
-   934      -- `const`: the reduct mentions no member and no hole; the normal
+== ConLeche/Kernel/Inductives/Positivity.lean#L932
+   932      -- `const`: the reduct mentions no member and no hole; the normal
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L936-L937
-   936      if !w.nestOcc ctx.names ctx.nP hi then
-   937        return (.ordinary, (if e.nestOcc ctx.names ctx.nP hi then w else e), st)
+== ConLeche/Kernel/Inductives/Positivity.lean#L934-L935
+   934      if !w.nestOcc ctx.names ctx.nP hi then
+   935        return (.ordinary, (if e.nestOcc ctx.names ctx.nP hi then w else e), st)
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L939-L946
-   939      | .forallE a b =>
-   940        -- `pi`: the domain hole-free, the codomain positive
-   941        if a.nestOcc ctx.names ctx.nP hi then
-   942          throw (.invalid "nested positivity: non positive occurrence of the datatypes \
-   943            being declared")
-   944        let (k, nb, st) ←
-   945          nestPos ops env ctx fuel prog (dep + 1) (kb + 1) (b.instantiate1 (.fvar dep a)) st
-   946        pure (k, .forallE a (nb.abstract1 dep), st)
+== ConLeche/Kernel/Inductives/Positivity.lean#L937-L944
+   937      | .forallE a b =>
+   938        -- `pi`: the domain hole-free, the codomain positive
+   939        if a.nestOcc ctx.names ctx.nP hi then
+   940          throw (.invalid "nested positivity: non positive occurrence of the datatypes \
+   941            being declared")
+   942        let (k, nb, st) ←
+   943          nestPos ops env ctx fuel prog (dep + 1) (kb + 1) (b.instantiate1 (.fvar dep a)) st
+   944        pure (k, .forallE a (nb.abstract1 dep), st)
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L950-L964
-   950        | .fvar i _ =>
-   951          -- `holeApp`: a hole (`nestHoleAt`) — a member's, the ROOT frame's,
-   952          -- or a container frame's, its instantiation in progress — standing
-   953          -- for its entry's whole application to the parameters, applied to
-   954          -- hole-free indices, at its full arity (official
-   955          -- `is_valid_ind_app`, :338–341)
-   956          match nestHoleAt ctx prog i with
-   957          | some h =>
-   958            if args.all (fun x => !x.nestOcc ctx.names ctx.nP hi) && args.length == h.nIdx then
-   959              return (if i < ctx.hiAt 0 then
-   960                  (if kb == 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP))
-   961                else .inProgress, w, st)
-   962            else throw nestNonValid
-   963          | none => throw nestNonValid
-   964        | .const n us =>
+== ConLeche/Kernel/Inductives/Positivity.lean#L948-L962
+   948        | .fvar i _ =>
+   949          -- `holeApp`: a hole (`nestHoleAt`) — a member's, the ROOT frame's,
+   950          -- or a container frame's, its instantiation in progress — standing
+   951          -- for its entry's whole application to the parameters, applied to
+   952          -- hole-free indices, at its full arity (official
+   953          -- `is_valid_ind_app`, :338–341)
+   954          match nestHoleAt ctx prog i with
+   955          | some h =>
+   956            if args.all (fun x => !x.nestOcc ctx.names ctx.nP hi) && args.length == h.nIdx then
+   957              return (if i < ctx.hiAt 0 then
+   958                  (if kb == 0 then .recursive (i - ctx.nP) else .reflexive (i - ctx.nP))
+   959                else .inProgress, w, st)
+   960            else throw nestNonValid
+   961          | none => throw nestNonValid
+   962        | .const n us =>
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L890-L915
-   890  def nestCont (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
-   891      (rec : List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState))
-   892      (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (args : List Expr)
-   893      (st : NestState) : m (NestFieldKind × NestState) := do
-   894    let q ← unwrapOr (nestContainer ctx n) nestNonValid
-   895    if args.length < q.1 ||
-   896        !(args.drop q.1).all (fun x => !x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length)) then
-   897      throw nestNonValid
-   898    -- `Quot` is stored as an `.indInfo` but is no inductive for
-   899    -- official (`is_nested_inductive_app` asks `is_inductive()`):
-   900    -- the one name read here.  Every other basis type (`Eq`, `Nat`,
-   901    -- `Empty`, `False`, and `And`) is a container like any stored
-   902    -- inductive.
-   903    if n == quotName then throw nestNonValid
-   904    unless (args.take q.1).all (fun x => x.bvarB == 0 && x.fvarB ≤ ctx.hiAt prog.length) do
-   905      throw (.invalid "nested positivity: nested inductive datatypes parameters \
-   906        cannot contain local variables")
-   907    -- the instance is FULLY applied: the container case
-   908    -- compares the container's family at the index tuple, and a partial
-   909    -- application is a function, whose graph does not grow with its values.
-   910    -- A field's domain is a type, so a checked constructor never has one.
-   911    let ni ← nestInstType ctx ops env (ctx.hiAt prog.length) ⟨n, us, args.take q.1⟩
-   912    unless args.length == q.1 + ni.1 do
-   913      throw (.invalid "nested positivity: type expected (a container instance that is not \
-   914        fully applied)")
-   915    nestContKey ctx ops env rec prog kb n us (args.take q.1) q.1 ni.2 st
+== ConLeche/Kernel/Inductives/Positivity.lean#L889-L913
+   889  def nestCont (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
+   890      (rec : List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState))
+   891      (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (args : List Expr)
+   892      (st : NestState) : m (NestFieldKind × NestState) := do
+   893    let q ← unwrapOr (nestContainer ctx n) nestNonValid
+   894    if args.length < q.1 ||
+   895        !(args.drop q.1).all (fun x => !x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length)) then
+   896      throw nestNonValid
+   897    -- `Quot` is stored as an `.indInfo` but is no inductive for
+   898    -- official (`is_nested_inductive_app` asks `is_inductive()`):
+   899    -- the one name read here.  Every other basis type (`Eq`, `Nat`,
+   900    -- `Empty`, `False`) is a container like any stored inductive.
+   901    if n == quotName then throw nestNonValid
+   902    unless (args.take q.1).all (fun x => x.bvarB == 0 && x.fvarB ≤ ctx.hiAt prog.length) do
+   903      throw (.invalid "nested positivity: nested inductive datatypes parameters \
+   904        cannot contain local variables")
+   905    -- the instance is FULLY applied: the container case
+   906    -- compares the container's family at the index tuple, and a partial
+   907    -- application is a function, whose graph does not grow with its values.
+   908    -- A field's domain is a type, so a checked constructor never has one.
+   909    let ni ← nestInstType ctx ops env (ctx.hiAt prog.length) ⟨n, us, args.take q.1⟩
+   910    unless args.length == q.1 + ni.1 do
+   911      throw (.invalid "nested positivity: type expected (a container instance that is not \
+   912        fully applied)")
+   913    nestContKey ctx ops env rec prog kb n us (args.take q.1) q.1 ni.2 st
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L602-L638
-   602  def nestInstType (ctx : NestCtx) (ops : CheckerOps m) (env : Env) (hi : Nat) (key : NestKey) :
-   603      m (Nat × Expr) := do
-   604    let (cvC, capsC) ← unwrapOr (match ctx.find? key.cname with
-   605        | some (.indInfo cv caps) => some (cv, caps)
-   606        | _ => none)
-   607      (.internal "nested positivity: container vanished")
-   608    -- the container is applied at its own level count (official:
-   609    -- `infer_constant`'s "incorrect number of universe levels", which every
-   610    -- constant of a checked constructor type — and of every
-   611    -- reduct of it — passed; the model reads the key's constants at it)
-   612    unless key.lvls.length = cvC.levelParams.length do
-   613      throw (.invalid "nested positivity: incorrect number of universe levels for a nested \
-   614        inductive datatype (official: incorrect number of universe levels)")
-   615    -- the container's parameters are a SYNTACTIC telescope (its canonical
-   616    -- instantiation exists, so the N2 check below reads
-   617    -- against the container's recorded index telescope; every stored
-   618    -- inductive's parameters are binders of its type, as official checks)
-   619    let tyC ← familyTelescope ops env cvC capsC
-   620    unless (tyC.stripPis key.ds.length).isSome do
-   621      throw (.invalid "nested positivity: invalid nested inductive datatype, its type does \
-   622        not bind its parameters (official: ill-formed inductive type)")
-   623    let ty ← unwrapOr (instPisWith key.ds
-   624        (tyC.instantiateLevelParams cvC.levelParams key.lvls))
-   625      (.invalid "nested positivity: invalid nested inductive datatype, its type does not bind \
-   626        its parameters (official: ill-formed inductive type)")
-   627    let s ← unwrapOr (match ty.piBinders.2 with
-   628        | .sort s => some s
-   629        | _ => none)
-   630      (.invalid "nested positivity: invalid nested inductive datatype, its type is not a \
-   631        telescope ending in a sort (official: type expected)")
-   632    if ty.piBinders.1.any (fun b => b.nestOcc ctx.names ctx.nP hi) then
-   633      throw (.invalid "nested positivity: a container's index telescope mentions the block \
-   634        (official: unknown constant)")
-   635    unless ← liftFueled "level comparison" (Level.isEquiv s ctx.sort) do
-   636      throw (.invalid "nested positivity: mutually inductive types must live in the \
-   637        same universe")
-   638    pure (ty.piBinders.1.length, ty)
+== ConLeche/Kernel/Inductives/Positivity.lean#L601-L637
+   601  def nestInstType (ctx : NestCtx) (ops : CheckerOps m) (env : Env) (hi : Nat) (key : NestKey) :
+   602      m (Nat × Expr) := do
+   603    let (cvC, capsC) ← unwrapOr (match ctx.find? key.cname with
+   604        | some (.indInfo cv caps) => some (cv, caps)
+   605        | _ => none)
+   606      (.internal "nested positivity: container vanished")
+   607    -- the container is applied at its own level count (official:
+   608    -- `infer_constant`'s "incorrect number of universe levels", which every
+   609    -- constant of a checked constructor type — and of every
+   610    -- reduct of it — passed; the model reads the key's constants at it)
+   611    unless key.lvls.length = cvC.levelParams.length do
+   612      throw (.invalid "nested positivity: incorrect number of universe levels for a nested \
+   613        inductive datatype (official: incorrect number of universe levels)")
+   614    -- the container's parameters are a SYNTACTIC telescope (its canonical
+   615    -- instantiation exists, so the N2 check below reads
+   616    -- against the container's recorded index telescope; every stored
+   617    -- inductive's parameters are binders of its type, as official checks)
+   618    let tyC ← familyTelescope ops env cvC capsC
+   619    unless (tyC.stripPis key.ds.length).isSome do
+   620      throw (.invalid "nested positivity: invalid nested inductive datatype, its type does \
+   621        not bind its parameters (official: ill-formed inductive type)")
+   622    let ty ← unwrapOr (instPisWith key.ds
+   623        (tyC.instantiateLevelParams cvC.levelParams key.lvls))
+   624      (.invalid "nested positivity: invalid nested inductive datatype, its type does not bind \
+   625        its parameters (official: ill-formed inductive type)")
+   626    let s ← unwrapOr (match ty.piBinders.2 with
+   627        | .sort s => some s
+   628        | _ => none)
+   629      (.invalid "nested positivity: invalid nested inductive datatype, its type is not a \
+   630        telescope ending in a sort (official: type expected)")
+   631    if ty.piBinders.1.any (fun b => b.nestOcc ctx.names ctx.nP hi) then
+   632      throw (.invalid "nested positivity: a container's index telescope mentions the block \
+   633        (official: unknown constant)")
+   634    unless ← liftFueled "level comparison" (Level.isEquiv s ctx.sort) do
+   635      throw (.invalid "nested positivity: mutually inductive types must live in the \
+   636        same universe")
+   637    pure (ty.piBinders.1.length, ty)
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L870-L879
-   870  def nestContKey (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
-   871      (rec : List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState))
-   872      (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (ds : List Expr) (nPc : Nat)
-   873      (cty : Expr) (st : NestState) : m (NestFieldKind × NestState) :=
-   874    if st.active.contains ⟨n, us, ds⟩ then
-   875      throw (.invalid "nested positivity: non valid occurrence of the datatypes being \
-   876        declared (an instantiation in progress, reached through reduction)")
-   877    else if ds.all (fun x => x.fvarB ≤ ctx.hiAt 0) && st.keys.contains ⟨n, us, ds⟩ then
-   878      pure (.nested (kb != 0), st)
-   879    else nestContNew ctx ops env rec prog kb n us ds nPc cty st
+== ConLeche/Kernel/Inductives/Positivity.lean#L869-L878
+   869  def nestContKey (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
+   870      (rec : List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState))
+   871      (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (ds : List Expr) (nPc : Nat)
+   872      (cty : Expr) (st : NestState) : m (NestFieldKind × NestState) :=
+   873    if st.active.contains ⟨n, us, ds⟩ then
+   874      throw (.invalid "nested positivity: non valid occurrence of the datatypes being \
+   875        declared (an instantiation in progress, reached through reduction)")
+   876    else if ds.all (fun x => x.fvarB ≤ ctx.hiAt 0) && st.keys.contains ⟨n, us, ds⟩ then
+   877      pure (.nested (kb != 0), st)
+   878    else nestContNew ctx ops env rec prog kb n us ds nPc cty st
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L962-L970
-   962            else throw nestNonValid
-   963          | none => throw nestNonValid
-   964        | .const n us =>
-   965          -- a member constant left after the abstraction (other levels)
-   966          if ctx.names.contains n then throw nestNonValid
-   967          -- `contApp`: a stored inductive at a concrete instantiation
-   968          let (k, st) ← nestCont ctx ops env (nestPos ops env ctx fuel) prog kb n us args st
-   969          pure (k, w, st)
-   970        | _ => throw nestNonValid
+== ConLeche/Kernel/Inductives/Positivity.lean#L960-L968
+   960            else throw nestNonValid
+   961          | none => throw nestNonValid
+   962        | .const n us =>
+   963          -- a member constant left after the abstraction (other levels)
+   964          if ctx.names.contains n then throw nestNonValid
+   965          -- `contApp`: a stored inductive at a concrete instantiation
+   966          let (k, st) ← nestCont ctx ops env (nestPos ops env ctx fuel) prog kb n us args st
+   967          pure (k, w, st)
+   968        | _ => throw nestNonValid
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L809-L826
-   809  def nestFrame (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
-   810      (rec : List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState))
-   811      (prog : List NestHole) (hi : Nat) (us : List Level) (ds : List Expr) (nPc : Nat)
-   812      (grp : List (Name × Expr)) (st : NestState) : m NestState := do
-   813    -- K.52: the instantiation `C.{us} ds` is TYPED at the frame's own depth (its holes typed by
-   814    -- their containers' formers, as the constants they stand for).  Official imposes it: after the
-   815    -- nested elimination, `add_inductive` type-checks every replaced nested application, and a
-   816    -- reduct of a typed term is typed.  The model grades the key's parameters in the frame's stack
-   817    -- context by it.  Every group-mate's family is typed at the key too (`familyKeyChecks`): each
-   818    -- hole's type is its own member's former instantiated at the key
-   819    familyKeyChecks ops env ctx.find? hi us ds (grp.map (·.1))
-   820    let prog' := (grp.mapIdx fun _ (c, ty) =>
-   821      ({ key := ⟨c, us, ds⟩, base := hi, nIdx := ty.piBinders.1.length } : NestHole)).reverse ++ prog
-   822    let ctors ← nestGroupCtors ctx nPc (grp.map (·.1))
-   823    let (outs, st) ← nestCtors ctx ops env (fun _ => rec) prog' (hi + grp.length) us ds
-   824      (grp.map (·.1)) (grp.mapIdx fun i (_, ty) => Expr.fvar (hi + i) ty) ctors st
-   825    if ctx.bound then nestFrameSorts ops env ctx.sort (hi + grp.length) ctors outs
-   826    pure st
+== ConLeche/Kernel/Inductives/Positivity.lean#L808-L825
+   808  def nestFrame (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
+   809      (rec : List NestHole → Nat → Nat → Expr → NestState → m (NestFieldKind × Expr × NestState))
+   810      (prog : List NestHole) (hi : Nat) (us : List Level) (ds : List Expr) (nPc : Nat)
+   811      (grp : List (Name × Expr)) (st : NestState) : m NestState := do
+   812    -- K.52: the instantiation `C.{us} ds` is TYPED at the frame's own depth (its holes typed by
+   813    -- their containers' formers, as the constants they stand for).  Official imposes it: after the
+   814    -- nested elimination, `add_inductive` type-checks every replaced nested application, and a
+   815    -- reduct of a typed term is typed.  The model grades the key's parameters in the frame's stack
+   816    -- context by it.  Every group-mate's family is typed at the key too (`familyKeyChecks`): each
+   817    -- hole's type is its own member's former instantiated at the key
+   818    familyKeyChecks ops env ctx.find? hi us ds (grp.map (·.1))
+   819    let prog' := (grp.mapIdx fun _ (c, ty) =>
+   820      ({ key := ⟨c, us, ds⟩, base := hi, nIdx := ty.piBinders.1.length } : NestHole)).reverse ++ prog
+   821    let ctors ← nestGroupCtors ctx nPc (grp.map (·.1))
+   822    let (outs, st) ← nestCtors ctx ops env (fun _ => rec) prog' (hi + grp.length) us ds
+   823      (grp.map (·.1)) (grp.mapIdx fun i (_, ty) => Expr.fvar (hi + i) ty) ctors st
+   824    if ctx.bound then nestFrameSorts ops env ctx.sort (hi + grp.length) ctors outs
+   825    pure st
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L693-L742
-   693  def nestCtors (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
-   694      (rec : Expr → List NestHole → Nat → Nat → Expr → NestState →
-   695        m (NestFieldKind × Expr × NestState))
-   696      (prog : List NestHole) (hi : Nat) (us : List Level) (ds : List Expr) (names : List Name)
-   697      (holes : List Expr) :
-   698      List (ConstantVal × Nat) → NestState → m (List (List NestFieldKind × Expr) × NestState)
-   699    | [], st => pure ([], st)
-   700    | (cv, nF) :: cs, st => do
-   701      -- the constructor's level parameters are distinct (the substitution law
-   702      -- instantiates them as the recorded reading does;
-   703      -- every stored constant passed `checkConstantVal`'s own check)
-   704      unless Name.nodup cv.levelParams do
-   705        throw (.invalid "nested positivity: invalid nested inductive datatype, its constructor \
-   706          has a duplicate universe level parameter (official: duplicate universe level \
-   707          parameter)")
-   708      -- the container's constructor at the key, its group's WHOLE
-   709      -- applications replaced by the holes BEFORE its parameters are
-   710      -- instantiated (`nestCrest`), WITHOUT a β-step (official's
-   711      -- `instantiate_pi_params`, `inductive.cpp` v4.34.0)
-   712      let crest ← unwrapOr
-   713        (nestCrest names us ds holes (cv.type.instantiateLevelParams cv.levelParams us))
-   714        (.invalid "nested positivity: invalid nested inductive datatype, its constructor type \
-   715          does not bind the parameters (official: ill-formed constructor)")
-   716      let ty ← ops.inferType env hi crest
-   717      let _ ← ops.ensureSort env hi ty
-   718      let (ks, nds, cur, st) ← nestFields (rec crest) prog hi
-   719        (.invalid "nested positivity: invalid nested inductive datatype, its constructor type \
-   720          does not bind its fields (official: ill-formed constructor)") nF 0 crest st
-   721      -- U4 on the instantiated constructor: no later field and not the result
-   722      -- reads a field that is
-   723      -- not ordinary (recursive, reflexive, nested or in progress) — on the
-   724      -- walked (whnf'd) telescope.  Official rejects every instance
-   725      -- (charter item 9)
-   726      if (List.range nF).any (fun i => ks.getD i .ordinary != .ordinary &&
-   727          structUsedLater (closeTelescope nds hi cur) 0 i) then
-   728        throw (.invalid "nested positivity: non valid occurrence of the datatypes being \
-   729          declared (a later field or the result depends on a recursive or nested field)")
-   730      -- official's "invalid return type" on the instantiated constructor; its
-   731      -- result is headed by its hole, applied to its indices alone (never
-   732      -- fires: a stored constructor's result is its inductive applied to
-   733      -- the parameters, which `nestCrest` abstracts)
-   734      unless nestResHead cur && cur.getAppArgs.all
-   735          (fun x => !x.nestOcc ctx.names ctx.nP hi) do
-   736        throw (.invalid "nested positivity: invalid return type — a constructor's result \
-   737          index mentions the block")
-   738      -- K.53′: the constructor's walked normal form at the
-   739      -- frame's key, read back (`NestCtorNf`)
-   740      let st := { st with ctorNfs := st.ctorNfs.push (nestCtorNf ctx prog hi us ds cv nds cur) }
-   741      let (os, st) ← nestCtors ctx ops env rec prog hi us ds names holes cs st
-   742      pure ((ks, closeTelescope nds hi cur) :: os, st)
+== ConLeche/Kernel/Inductives/Positivity.lean#L692-L741
+   692  def nestCtors (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
+   693      (rec : Expr → List NestHole → Nat → Nat → Expr → NestState →
+   694        m (NestFieldKind × Expr × NestState))
+   695      (prog : List NestHole) (hi : Nat) (us : List Level) (ds : List Expr) (names : List Name)
+   696      (holes : List Expr) :
+   697      List (ConstantVal × Nat) → NestState → m (List (List NestFieldKind × Expr) × NestState)
+   698    | [], st => pure ([], st)
+   699    | (cv, nF) :: cs, st => do
+   700      -- the constructor's level parameters are distinct (the substitution law
+   701      -- instantiates them as the recorded reading does;
+   702      -- every stored constant passed `checkConstantVal`'s own check)
+   703      unless Name.nodup cv.levelParams do
+   704        throw (.invalid "nested positivity: invalid nested inductive datatype, its constructor \
+   705          has a duplicate universe level parameter (official: duplicate universe level \
+   706          parameter)")
+   707      -- the container's constructor at the key, its group's WHOLE
+   708      -- applications replaced by the holes BEFORE its parameters are
+   709      -- instantiated (`nestCrest`), WITHOUT a β-step (official's
+   710      -- `instantiate_pi_params`, `inductive.cpp` v4.34.0)
+   711      let crest ← unwrapOr
+   712        (nestCrest names us ds holes (cv.type.instantiateLevelParams cv.levelParams us))
+   713        (.invalid "nested positivity: invalid nested inductive datatype, its constructor type \
+   714          does not bind the parameters (official: ill-formed constructor)")
+   715      let ty ← ops.inferType env hi crest
+   716      let _ ← ops.ensureSort env hi ty
+   717      let (ks, nds, cur, st) ← nestFields (rec crest) prog hi
+   718        (.invalid "nested positivity: invalid nested inductive datatype, its constructor type \
+   719          does not bind its fields (official: ill-formed constructor)") nF 0 crest st
+   720      -- U4 on the instantiated constructor: no later field and not the result
+   721      -- reads a field that is
+   722      -- not ordinary (recursive, reflexive, nested or in progress) — on the
+   723      -- walked (whnf'd) telescope.  Official rejects every instance
+   724      -- (charter item 9)
+   725      if (List.range nF).any (fun i => ks.getD i .ordinary != .ordinary &&
+   726          structUsedLater (closeTelescope nds hi cur) 0 i) then
+   727        throw (.invalid "nested positivity: non valid occurrence of the datatypes being \
+   728          declared (a later field or the result depends on a recursive or nested field)")
+   729      -- official's "invalid return type" on the instantiated constructor; its
+   730      -- result is headed by its hole, applied to its indices alone (never
+   731      -- fires: a stored constructor's result is its inductive applied to
+   732      -- the parameters, which `nestCrest` abstracts)
+   733      unless nestResHead cur && cur.getAppArgs.all
+   734          (fun x => !x.nestOcc ctx.names ctx.nP hi) do
+   735        throw (.invalid "nested positivity: invalid return type — a constructor's result \
+   736          index mentions the block")
+   737      -- K.53′: the constructor's walked normal form at the
+   738      -- frame's key, read back (`NestCtorNf`)
+   739      let st := { st with ctorNfs := st.ctorNfs.push (nestCtorNf ctx prog hi us ds cv nds cur) }
+   740      let (os, st) ← nestCtors ctx ops env rec prog hi us ds names holes cs st
+   741      pure ((ks, closeTelescope nds hi cur) :: os, st)
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L1065-L1073
-  1065  def nestRoot (ops : CheckerOps m) (env : Env) (ctx : NestCtx) (holes : List Expr) :
-  1066      List (List (ConstantVal × Nat)) → NestState →
-  1067        m (List (List (List NestFieldKind × Expr)) × NestState)
-  1068    | [], st => pure ([], st)
-  1069    | cs :: css, st => do
-  1070      let (o, st) ← nestCtors ctx ops env (fun crest => nestPos ops env ctx (whnfWalkFuel crest)) []
-  1071        (ctx.hiAt 0) (ctx.lps.map .param) ctx.params ctx.names holes cs st
-  1072      let (os, st) ← nestRoot ops env ctx holes css st
-  1073      pure (o :: os, st)
+== ConLeche/Kernel/Inductives/Positivity.lean#L1063-L1071
+  1063  def nestRoot (ops : CheckerOps m) (env : Env) (ctx : NestCtx) (holes : List Expr) :
+  1064      List (List (ConstantVal × Nat)) → NestState →
+  1065        m (List (List (List NestFieldKind × Expr)) × NestState)
+  1066    | [], st => pure ([], st)
+  1067    | cs :: css, st => do
+  1068      let (o, st) ← nestCtors ctx ops env (fun crest => nestPos ops env ctx (whnfWalkFuel crest)) []
+  1069        (ctx.hiAt 0) (ctx.lps.map .param) ctx.params ctx.names holes cs st
+  1070      let (os, st) ← nestRoot ops env ctx holes css st
+  1071      pure (o :: os, st)
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L398-L404
-   398  structure NestState where
-   399    keys : Array NestKey := #[]
-   400    /-- the instantiations whose frames are being walked (every group
-   401    member at the key), outermost last: an instantiation walked at the
-   402    EMPTY stack (`nestWalkStack`) is still in progress for the cycle check
-   403    (`nestContKey`) -/
-   404    active : List NestKey := []
+== ConLeche/Kernel/Inductives/Positivity.lean#L397-L403
+   397  structure NestState where
+   398    keys : Array NestKey := #[]
+   399    /-- the instantiations whose frames are being walked (every group
+   400    member at the key), outermost last: an instantiation walked at the
+   401    EMPTY stack (`nestWalkStack`) is still in progress for the cycle check
+   402    (`nestContKey`) -/
+   403    active : List NestKey := []
 
 == ConLeche/Kernel/Inductives/GenRec.lean#L139-L159
    139  /-- Constructor `x`'s minor premise type at depth `d`, of class `c`: its
@@ -5797,16 +5794,16 @@
    289        pure { ind := I, lvls := us, ds := ds, nPc := nPc, nIdx := nIdx, ctors := ctors,
    290               member := none, pfvs := pfvs }
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L1119-L1127
-  1119  def nestSeeds (ops : CheckerOps m) (env : Env) (ctx : NestCtx) :
-  1120      List (NestKey × Nat) → NestState → m NestState
-  1121    | [], st => pure st
-  1122    | (key, nPc) :: ks, st => do
-  1123      let F := key.ds.foldl (fun a d => max a (whnfWalkFuel d)) fuelSlack
-  1124      let (_, cty) ← nestInstType ctx ops env (ctx.hiAt 0) key
-  1125      let (_, st) ← nestContKey ctx ops env (nestPos ops env ctx F) [] 0 key.cname key.lvls
-  1126        key.ds nPc cty st
-  1127      nestSeeds ops env ctx ks st
+== ConLeche/Kernel/Inductives/Positivity.lean#L1117-L1125
+  1117  def nestSeeds (ops : CheckerOps m) (env : Env) (ctx : NestCtx) :
+  1118      List (NestKey × Nat) → NestState → m NestState
+  1119    | [], st => pure st
+  1120    | (key, nPc) :: ks, st => do
+  1121      let F := key.ds.foldl (fun a d => max a (whnfWalkFuel d)) fuelSlack
+  1122      let (_, cty) ← nestInstType ctx ops env (ctx.hiAt 0) key
+  1123      let (_, st) ← nestContKey ctx ops env (nestPos ops env ctx F) [] 0 key.cname key.lvls
+  1124        key.ds nPc cty st
+  1125      nestSeeds ops env ctx ks st
 
 == ConLeche/Kernel/Inductives/GenRec.lean#L452-L455
    452      List ClassCtor → m (List Expr)
@@ -6153,19 +6150,19 @@
    355        = Expr.mkAppN rhs (args.take numBefore) := by
    356    simp [projApps]
 
-== ConLeche/Rules/Rel.lean#L470-L481
-   470        Infer env .io d a ta → Infer env .io d ta tta →
-   471        Red env d tta (.sort u) → Level.isEquiv u .zero = some true →
-   472        Infer env .io d b tb → Infer env .io d tb ttb →
-   473        Red env d ttb (.sort v) → Level.isEquiv v .zero = some true →
-   474        DefEq env d a b
-   475    /-- **Structure η** (`structEtaCert` → `structEtaCertWith`,
-   476    `Kernel/Core.lean`): `a` is a fully applied constructor of an
-   477    η-capable stored structure, its projection table's constructor, `b`'s
-   478    io-inferred type head-normalises to that structure at agreeing levels
-   479    and the table's parameter count, the parameters agree pairwise, and
-   480    every field is the corresponding projection of `b`.
-   481    The type application is not certified: the type is a type, so its
+== ConLeche/Rules/Rel.lean#L445-L456
+   445        Infer env .io d a ta → Infer env .io d ta tta →
+   446        Red env d tta (.sort u) → Level.isEquiv u .zero = some true →
+   447        Infer env .io d b tb → Infer env .io d tb ttb →
+   448        Red env d ttb (.sort v) → Level.isEquiv v .zero = some true →
+   449        DefEq env d a b
+   450    /-- **Structure η** (`structEtaCert` → `structEtaCertWith`,
+   451    `Kernel/Core.lean`): `a` is a fully applied constructor of an
+   452    η-capable stored structure, its projection table's constructor, `b`'s
+   453    io-inferred type head-normalises to that structure at agreeing levels
+   454    and the table's parameter count, the parameters agree pairwise, and
+   455    every field is the corresponding projection of `b`.
+   456    The type application is not certified: the type is a type, so its
 
 == ConLeche/Model/Rules/DefEqSound.lean#L430-L432
    430  theorem DefEq.structEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
@@ -6180,13 +6177,13 @@
    297        Red env d major fab
    298    /-- **The structure-η rescue** (`majorToCtor`'s η branch,
    299    `Kernel/Core.lean`; official `to_cnstr_when_structure`): at an
-   300    η-flagged single-rule recursor whose major's type is a never-`Prop`
-   301    instance of the structure, the constructor of the major's
+   300    η-flagged single-rule recursor whose major's type is an
+   301    instance of the structure (a proposition included), the constructor of the major's
    302    projections is fabricated and scope-guarded.  No certificate: the
 
-== ConLeche/Model/Rules/IotaSound.lean#L330-L331
-   330  theorem Red.rescueEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
-   331      {major tm tmaj fab : Expr} {recName : Name} {cv : ConstantVal}
+== ConLeche/Model/Rules/IotaSound.lean#L305-L306
+   305  theorem Red.rescueEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
+   306      {major tm tmaj fab : Expr} {recName : Name} {cv : ConstantVal}
 
 == ConLeche/Kernel/Inductives/BlockInstall.lean#L71-L77
     71  def blockCapsAt (p : BlockShape) (mi : Nat) (isRec : Bool) : IndCaps :=
@@ -6210,8 +6207,8 @@
    206  constructor check's field sorts `FieldSorts`, below the block's sort). -/
    207  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
 
-== ConLeche/Rules/Rel.lean#L507
-   507    #342 L18). -/
+== ConLeche/Rules/Rel.lean#L482
+   482    #342 L18). -/
 
 == ConLeche/Model/Rules/UnitSound.lean#L402
    402  theorem DefEq.unitLike_sound {env : Env} {d : Nat} {a ta wta b tb wtb : Expr}
@@ -6992,14 +6989,14 @@
    551      Env.Scoped E → ∀ m : BlockModel V E, Holds E m.M →
    552        (∀ d, Justified EC ES d → (E.find? d).isSome → m.M d = mS.M d) →
 
-== ConLeche/Cached/Decls.lean#L110-L116
-   110  /-- **A challenge checked with its axioms justified by a solution**: the fold over the
-   111  challenge's records `ds`, with the environment of the solution's records `dsS` justifying its
-   112  axioms (`checkDeclsWith`).  The solution itself is not checked here: the main theorem asks for
-   113  `checkDecls` on `dsS` too. -/
-   114  def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
-   115      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
-   116    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
+== ConLeche/Cached/Decls.lean#L100-L106
+   100  /-- **A challenge checked with its axioms justified by a solution**: the fold over the
+   101  challenge's records `ds`, with the environment of the solution's records `dsS` justifying its
+   102  axioms (`checkDeclsWith`).  The solution itself is not checked here: the main theorem asks for
+   103  `checkDecls` on `dsS` too. -/
+   104  def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
+   105      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
+   106    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
 
 == ConLeche/Verify/CompareInput.lean#L140-L143
    140  theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
@@ -7344,16 +7341,16 @@
    209        i < entry.numFields →
    210        e.getAppArgs.length = entry.numParams + entry.numFields →
 
-== ConLeche/Rules/Rel.lean#L731-L739
-   731        env.findProj? sn i = some entry →
-   732        te.getAppArgs.length = entry.numParams →
-   733        us.length = entry.levelParams.length →
-   734        ProjGuard env entry us →
-   735        Infer env g d (.proj sn i pe) (entry.typeAt us te.getAppArgs pe)
-   736  
-   737  /-- **Official's walk to a family's sort** (`formerSortLoop`): the binders, each
-   738  reached by reduction, and then a sort. -/
-   739  inductive FormerSort (env : Env) : Nat → Nat → Expr → Level → Prop where
+== ConLeche/Rules/Rel.lean#L706-L714
+   706        env.findProj? sn i = some entry →
+   707        te.getAppArgs.length = entry.numParams →
+   708        us.length = entry.levelParams.length →
+   709        ProjGuard env entry us →
+   710        Infer env g d (.proj sn i pe) (entry.typeAt us te.getAppArgs pe)
+   711  
+   712  /-- **Official's walk to a family's sort** (`formerSortLoop`): the binders, each
+   713  reached by reduction, and then a sort. -/
+   714  inductive FormerSort (env : Env) : Nat → Nat → Expr → Level → Prop where
 
 == ConLeche/Model/Inductives/BlockTables.lean#L201-L207
    201  /-- **The block's projection tables extend the tower projection law** (see the module
@@ -7465,15 +7462,15 @@
     16  (`fire := .plain`).
     17  
 
-== ConLeche/Kernel/Basis.lean#L144-L151
-   144  def basisNamesOk : Declaration → Bool
-   145    | .indDecl block _ =>
-   146      match basisNameHit block with
-   147      | some kind => pinListOk block kind.decls
-   148      | none => block.all fun c => !reservedBasisNames.contains c.name
-   149    | .axiomDecl cv => cv.name == quotSoundName || !reservedBasisNames.contains cv.name
-   150    | .quotDecl _ _ => true
-   151    | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. => !reservedBasisNames.contains cv.name
+== ConLeche/Kernel/Basis.lean#L142-L149
+   142  def basisNamesOk : Declaration → Bool
+   143    | .indDecl block _ =>
+   144      match basisNameHit block with
+   145      | some kind => pinListOk block kind.decls
+   146      | none => block.all fun c => !reservedBasisNames.contains c.name
+   147    | .axiomDecl cv => cv.name == quotSoundName || !reservedBasisNames.contains cv.name
+   148    | .quotDecl _ _ => true
+   149    | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv .. => !reservedBasisNames.contains cv.name
 
 == ConLeche/Kernel/StdAxioms.lean#L8-L15
      8  # Recognized standard axioms and their prerequisite shapes
@@ -7496,64 +7493,56 @@
    147    | delta {d : Nat} {e e' : Expr} :
    148        unfoldDefinition env e = some e' → Red env d e e'
 
-== ConLeche/Rules/Rel.lean#L478-L481
-   478    io-inferred type head-normalises to that structure at agreeing levels
-   479    and the table's parameter count, the parameters agree pairwise, and
-   480    every field is the corresponding projection of `b`.
-   481    The type application is not certified: the type is a type, so its
+== ConLeche/Rules/Rel.lean#L453-L456
+   453    io-inferred type head-normalises to that structure at agreeing levels
+   454    and the table's parameter count, the parameters agree pairwise, and
+   455    every field is the corresponding projection of `b`.
+   456    The type application is not certified: the type is a type, so its
 
-== ConLeche/Rules/Rel.lean#L576
-   576  (`unitLikeShape`). -/
+== ConLeche/Rules/Rel.lean#L551
+   551  (`unitLikeShape`). -/
 
-== ConLeche/Rules/Rel.lean#L319-L343
+== ConLeche/Rules/Rel.lean#L307-L323
+   307    | rescueEta {d : Nat} {major tm tmaj fab : Expr} {recName : Name}
+   308        {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rl : RecRule} {cvj : ConstantVal}
+   309        {cnP cnF : Nat} {T : Name} {ust : List Level} {cvT : ConstantVal}
+   310        {caps : IndCaps} {tbl : ProjTable} :
+   311        env.find? recName = some (.recInfo cv mI rP isK [rl]) →
+   312        env.find? rl.ctor = some (.ctorInfo cvj cnP cnF T) →
+   313        env.find? T = some (.indInfo cvT caps) →
+   314        etaRescueTable? (env.findTable? T) rl.ctor cvj cvT caps = some tbl →
+   315        Infer env .io d major tm → Red env d tm tmaj →
+   316        tmaj.getAppFn = .const T ust →
+   317        tmaj.getAppArgs.length = tbl.numParams →
+   318        ust.length = cvT.levelParams.length →
    319        fab = Expr.mkAppN (.const tbl.ctor ust)
    320          (etaFabArgsE T tmaj.getAppArgs major tbl.numFields) →
    321        fab.wscopedB d = true → fab.looseBVarsBounded 0 = true →
    322        fab.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true →
    323        Red env d major fab
-   324    /-- **The `And` rescue** (`majorToCtor`'s `And` branch,
-   325    `Kernel/Core.lean`; `And` only, by ruling): `And.intro a b
-   326    (.proj And 0 h) (.proj And 1 h)` is fabricated for a stuck proof
-   327    `h`, certified the K branch's way; the last four premises are the
-   328    major's half of the `proofIrrel` run, as in the K branch. -/
-   329    | rescueAnd {d : Nat} {major tm tmaj fab tf tp ttp : Expr} {v : Level} {recName : Name}
-   330        {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rl : RecRule} {cvj : ConstantVal}
-   331        {cnP cnF : Nat} {ust : List Level} {cvT : ConstantVal}
-   332        {caps : IndCaps} :
-   333        env.find? recName = some (.recInfo cv mI rP isK [rl]) →
-   334        env.find? rl.ctor = some (.ctorInfo cvj cnP cnF andName) →
-   335        env.find? andName = some (.indInfo cvT caps) →
-   336        Infer env .io d major tm → Red env d tm tmaj →
-   337        tmaj.getAppFn = .const andName ust →
-   338        tmaj.getAppArgs.length = cnP →
-   339        cvj.levelParams.length = ust.length →
-   340        andRescueSlots env rl.ctor cnP = true →
-   341        fab = Expr.mkAppN (.const rl.ctor ust)
-   342          (tmaj.getAppArgs ++ [.proj andName 0 major, .proj andName 1 major]) →
-   343        fab.wscopedB d = true → fab.looseBVarsBounded 0 = true →
 
-== ConLeche/Cached/Decls.lean#L86-L87
-    86  /-- **The declaration fold, with or without a solution** (the two checkers below).
-    87  
+== ConLeche/Cached/Decls.lean#L76-L77
+    76  /-- **The declaration fold, with or without a solution** (the two checkers below).
+    77  
 
 == ConLeche/Cached/StreamIndex.lean#L65
     65  def buildIndex (ds : Array Declaration) : StreamIndex :=
 
-== ConLeche/Verify/Cached/StreamIndex.lean#L529-L533
-   529  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
-   530      (hds : sideRecords justify ds = ds)
-   531      (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
-   532        (buildIndex ds).freeze k ds[k] = .ok ()) :
-   533      checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
+== ConLeche/Verify/Cached/StreamIndex.lean#L526-L530
+   526  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
+   527      (hds : sideRecords justify ds = ds)
+   528      (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
+   529        (buildIndex ds).freeze k ds[k] = .ok ()) :
+   530      checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
 
 == ConLeche/Kernel/Expr.lean#L452-L454
    452  inductive Expr where
    453    | bvar (i : Nat)
    454    | fvar (idx : Nat) (type : Expr)
 
-== ConLeche/Rules/Rel.lean#L391-L392
-   391    /-- Two free variables of the same index (`Kernel/Core.lean`).  The
-   392    carried types are NOT compared, as the checker does not compare them:
+== ConLeche/Rules/Rel.lean#L366-L367
+   366    /-- Two free variables of the same index (`Kernel/Core.lean`).  The
+   367    carried types are NOT compared, as the checker does not compare them:
 
 == ConLeche/Semantics/Eval.lean#L19-L20
     19  * `σ : Nat → V` gives every free variable a set, **by its level** (the checker's `fvar idx`
@@ -7577,67 +7566,67 @@
     56      ∀ σ : Nat → V, FvarsOk M φ σ e →
     57        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
-== ConLeche/Rules/Rel.lean#L809-L818
-   809          (cvT.type.instantiateLevelParams cvT.levelParams us) s →
-   810        (Level.zeronessOf s).isNever = false →
-   811        projGuardRows env.find? entry us = some rows → GuardRows env s rows →
-   812        ProjGuard env entry us
-   813  
-   814  /-- **The full-grade telescope certificate** (`iotaCertsFull`,
-   815  `Kernel/Core.lean`; ι's case 3, task #342 L10): each argument's
-   816  FULL-grade type is definitionally equal to its binder domain, the
-   817  domains instantiated along the spine; no slot is skipped. -/
-   818  inductive CertsF (env : Env) : Nat → Expr → List Expr → Prop where
+== ConLeche/Rules/Rel.lean#L784-L793
+   784          (cvT.type.instantiateLevelParams cvT.levelParams us) s →
+   785        (Level.zeronessOf s).isNever = false →
+   786        projGuardRows env.find? entry us = some rows → GuardRows env s rows →
+   787        ProjGuard env entry us
+   788  
+   789  /-- **The full-grade telescope certificate** (`iotaCertsFull`,
+   790  `Kernel/Core.lean`; ι's case 3, task #342 L10): each argument's
+   791  FULL-grade type is definitionally equal to its binder domain, the
+   792  domains instantiated along the spine; no slot is skipped. -/
+   793  inductive CertsF (env : Env) : Nat → Expr → List Expr → Prop where
 
-== ConLeche/Rules/Rel.lean#L820-L825
-   820    | cert {d : Nat} {ty body arg ta : Expr} {rest : List Expr} :
-   821        Infer env .full d arg ta → DefEq env d ta ty →
-   822        CertsF env d (body.instantiate1 arg) rest →
-   823        CertsF env d (.forallE ty body) (arg :: rest)
-   824  
-   825  /-- **Pairwise definitional equality** (`defEqList`, `Kernel/Core.lean`). -/
+== ConLeche/Rules/Rel.lean#L795-L800
+   795    | cert {d : Nat} {ty body arg ta : Expr} {rest : List Expr} :
+   796        Infer env .full d arg ta → DefEq env d ta ty →
+   797        CertsF env d (body.instantiate1 arg) rest →
+   798        CertsF env d (.forallE ty body) (arg :: rest)
+   799  
+   800  /-- **Pairwise definitional equality** (`defEqList`, `Kernel/Core.lean`). -/
 
-== ConLeche/Rules/Rel.lean#L598-L637
-   598    | unit {d n : Nat} {dom body : Expr} :
-   599        UnitLike env d dom →
-   600        UnitFields env (d + 1) (body.instantiate1 (.fvar d dom)) n →
-   601        UnitFields env d (.forallE dom body) (n + 1)
-   602  
-   603  /-- **λ-telescope congruence, typed at the innermost level only**
-   604  (task #349; the fragment's `DefEqLams`).  Two λ-telescopes are compared
-   605  level by level: the domains at every level, the opened bodies' FULL-grade
-   606  types only where the comparison stops descending through two λs — where
-   607  the checker's `Expr.binderPair?` fails (`defeqBinders`, `Kernel/Core.lean`).
-   608  
-   609  *Why the outer levels need no type comparison.*  The type comparison is
-   610  what makes λ-congruence's claim **unconditional** — `DefEq`'s claim says
-   611  nothing where a side is the point, and two bodies in one type are both
-   612  the point or neither — and an unconditional equality of the bodies at
-   613  every value of the variable is an equality of the λs, with no type at
-   614  all; so the claim propagates outward through any number of levels.
-   615  
-   616  *Unequal depth, and reduction between levels.*  The descent continues
-   617  only through two **syntactic** λs (`outer`'s premise is this relation
-   618  itself, which has no reduction rule).  Where one body is not a λ — the
-   619  comparison ends in η or any other rule, possibly after δ or whnf steps —
-   620  that level is the innermost one (`inner`), and its bodies' types are
-   621  inferred and compared at the full grade.  Syntactically equal λs
-   622  (`refl`) are equal outright. -/
-   623  inductive DefEqLams (env : Env) : Nat → Expr → Expr → Prop where
-   624    /-- Syntactically equal sides (the checker's `a == b` fast path). -/
-   625    | refl {d : Nat} {a : Expr} : DefEqLams env d a a
-   626    /-- The innermost level: domains, bodies opened with the RIGHT
-   627    domain, and the opened bodies' full-grade types. -/
-   628    | inner {d : Nat} {ty₁ body₁ ty₂ body₂ t₁ t₂ : Expr} :
-   629        DefEq env d ty₁ ty₂ →
-   630        DefEq env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
-   631          (body₂.instantiate1 (.fvar d ty₂)) →
-   632        Infer env .full (d + 1) (body₁.instantiate1 (.fvar d ty₂)) t₁ →
-   633        Infer env .full (d + 1) (body₂.instantiate1 (.fvar d ty₂)) t₂ →
-   634        DefEq env (d + 1) t₁ t₂ →
-   635        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
-   636    /-- An outer level: the domains, and the opened bodies by this
-   637    relation — no inference, no type comparison. -/
+== ConLeche/Rules/Rel.lean#L573-L612
+   573    | unit {d n : Nat} {dom body : Expr} :
+   574        UnitLike env d dom →
+   575        UnitFields env (d + 1) (body.instantiate1 (.fvar d dom)) n →
+   576        UnitFields env d (.forallE dom body) (n + 1)
+   577  
+   578  /-- **λ-telescope congruence, typed at the innermost level only**
+   579  (task #349; the fragment's `DefEqLams`).  Two λ-telescopes are compared
+   580  level by level: the domains at every level, the opened bodies' FULL-grade
+   581  types only where the comparison stops descending through two λs — where
+   582  the checker's `Expr.binderPair?` fails (`defeqBinders`, `Kernel/Core.lean`).
+   583  
+   584  *Why the outer levels need no type comparison.*  The type comparison is
+   585  what makes λ-congruence's claim **unconditional** — `DefEq`'s claim says
+   586  nothing where a side is the point, and two bodies in one type are both
+   587  the point or neither — and an unconditional equality of the bodies at
+   588  every value of the variable is an equality of the λs, with no type at
+   589  all; so the claim propagates outward through any number of levels.
+   590  
+   591  *Unequal depth, and reduction between levels.*  The descent continues
+   592  only through two **syntactic** λs (`outer`'s premise is this relation
+   593  itself, which has no reduction rule).  Where one body is not a λ — the
+   594  comparison ends in η or any other rule, possibly after δ or whnf steps —
+   595  that level is the innermost one (`inner`), and its bodies' types are
+   596  inferred and compared at the full grade.  Syntactically equal λs
+   597  (`refl`) are equal outright. -/
+   598  inductive DefEqLams (env : Env) : Nat → Expr → Expr → Prop where
+   599    /-- Syntactically equal sides (the checker's `a == b` fast path). -/
+   600    | refl {d : Nat} {a : Expr} : DefEqLams env d a a
+   601    /-- The innermost level: domains, bodies opened with the RIGHT
+   602    domain, and the opened bodies' full-grade types. -/
+   603    | inner {d : Nat} {ty₁ body₁ ty₂ body₂ t₁ t₂ : Expr} :
+   604        DefEq env d ty₁ ty₂ →
+   605        DefEq env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+   606          (body₂.instantiate1 (.fvar d ty₂)) →
+   607        Infer env .full (d + 1) (body₁.instantiate1 (.fvar d ty₂)) t₁ →
+   608        Infer env .full (d + 1) (body₂.instantiate1 (.fvar d ty₂)) t₂ →
+   609        DefEq env (d + 1) t₁ t₂ →
+   610        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
+   611    /-- An outer level: the domains, and the opened bodies by this
+   612    relation — no inference, no type comparison. -/
 
 == ConLeche/Verify/Rules/Bridge.lean#L32-L37
     32  theorem bridgeAt (env : Env) (eager : Bool) :

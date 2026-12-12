@@ -10,7 +10,6 @@ ConLeche.BasisKind.decls
 ConLeche.ConstantInfo.atLps
 ConLeche.ConstantVal.atLps
 ConLeche.RecRuleFire.atLps
-ConLeche.andPinOk
 ConLeche.basisNameHit
 ConLeche.basisNamesError
 ConLeche.basisNamesOk
@@ -28,17 +27,6 @@ ConLeche.quotPinHitAt
 ConLeche.quotPinOf
 ConLeche.quotPredsOk
 ConLeche.quotStoredLifted
-
-# ConLeche.Kernel.Basis.And — the And pins (constants)
-ConLeche.andIntroName
-ConLeche.andIntroRaw
-ConLeche.andPin
-ConLeche.andPinNames
-ConLeche.andRaw
-ConLeche.andRecMinor
-ConLeche.andRecMotive
-ConLeche.andRecName
-ConLeche.andRecRaw
 
 # ConLeche.Kernel.Basis.Builder — the basis term builders (constants)
 ConLeche.BasisDSL.ap2
@@ -79,7 +67,6 @@ ConLeche.charOfNatName
 ConLeche.stringOfListName
 ConLeche.byteArrayIsValidUTF8Name
 ConLeche.stringOfByteArrayName
-ConLeche.andName
 ConLeche.arrayMkName
 ConLeche.arrayName
 ConLeche.byteArrayMkName
@@ -135,18 +122,11 @@ ConLeche.quotSoundA
 ConLeche.quotSoundAOf
 ConLeche.quotSortOf
 
-# ConLeche.Kernel.Canon — the basis records' canonical comparison (fixed small terms)
+# ConLeche.Kernel.Canon — pointer-first comparison of records (fixed small terms)
 ConLeche.ConstantInfo.beqP
-ConLeche.ConstantInfo.canonEqFast
 ConLeche.ConstantVal.beqP
-ConLeche.ConstantVal.canonEqFast
 ConLeche.RecRule.beqP
 ConLeche.RecRuleFire.beqP
-ConLeche.canonEqListFast
-ConLeche.canonExprEqFast
-ConLeche.canonLevel
-ConLeche.canonNameMap
-ConLeche.canonRulesEqFast
 ConLeche.listBeqBy
 
 # ConLeche.Kernel.Checker — Nat-op equation tables and their certification loop (runs the cached knot)
@@ -200,7 +180,6 @@ ConLeche.isValidUTF8TyOk
 ConLeche.stringOfByteArrayTyOk
 ConLeche.Expr.ioNeutral
 ConLeche.Expr.isNatSuccApp
-ConLeche.andRescueSlotsOf
 ConLeche.arrayMkTyOk
 ConLeche.arrayTyOk
 ConLeche.boolFalseName
@@ -308,7 +287,6 @@ ConLeche.ReducibilityHint.sameRegular
 ConLeche.instDecidableEqIndCaps.decEq
 ConLeche.instDecidableEqIndFlags
 ConLeche.instDecidableEqIndFlags.decEq
-ConLeche.instDecidableEqRecRule.decEq
 ConLeche.instDecidableEqRecRuleFire.decEq
 ConLeche.instDecidableEqReducibilityHint.decEq
 ConLeche.instInhabitedConstantVal.default
@@ -374,7 +352,6 @@ ConLeche.byteTableOkF
 ConLeche.litProjF?
 ConLeche.FBase.find?
 ConLeche.FBase.findTable?
-ConLeche.FEnv.andRescueSlotsF
 ConLeche.FEnv.find?
 ConLeche.FEnv.findProj?
 ConLeche.FEnv.findTable?

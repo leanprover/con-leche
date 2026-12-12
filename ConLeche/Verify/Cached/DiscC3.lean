@@ -240,9 +240,8 @@ variable {env : Env} {f : Nat}
 
 /-! ### The stuck-major rescue's named pieces
 
-The cached rescue's three blocks (`mtcKI`, `mtcEtaI`, `mtcAndI`) and the
-pure ones' continuations past the major's type (`mtcKCont`, `mtcEtaCont`,
-`mtcAndCont`) are the bodies' own code, named so that each block is one
+The cached rescue's two blocks (`mtcKI`, `mtcEtaI`) and the
+pure ones' continuations past the major's type (`mtcKCont`, `mtcEtaCont`) are the bodies' own code, named so that each block is one
 triple.  A continuation's single one-level `match` reaches grind as is
 (its discriminant is known in every arm); the four-deep dispatch of
 `majorToCtor` reaches it only as one equation per arm (`mtc_body`, …). -/
@@ -263,10 +262,6 @@ theorem wscoped_of_wscopedB {d : Nat} {e : Expr} (h : e.wscopedB d = true) :
     Expr.WScoped d e :=
   WScoped.of_wscopedB h
 grind_pattern [conleche_grind] wscoped_of_wscopedB => e.wscopedB d
-
-@[conleche_grind =] theorem andRescueSlotsF_eq (env : Env) (ctor : Name) (nP : Nat) :
-    (mkFEnv env).andRescueSlotsF ctor nP = andRescueSlots env ctor nP :=
-  andRescueSlotsF_spec
 
 /-- The proof-irrelevance certificate behind its mode gate. -/
 @[expose] def proofIrrelGate (mode : CheckMode) (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM Bool :=
@@ -305,55 +300,23 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
 
 /-- The cached η rescue. -/
 @[expose] def mtcEtaI (mode : CheckMode) (fe : FEnv) (eager : Bool) (lv : Nat) (depth : Nat) (major : Expr) (T : Name)
-    (cvT : ConstantVal) (caps : IndCaps) (tbl : ProjTable) : CheckCM MajorView := do
+    (cvT : ConstantVal) (tbl : ProjTable) : CheckCM MajorView := do
   let tmaj₀ ← inferI mode fe eager lv true depth major
   let tmaj ← whnfI mode fe eager lv depth tmaj₀
   match Expr.getAppFn tmaj with
   | .const T' ust => do
     let margs ← pure (Expr.getAppArgsC tmaj)
-    let ustL ← pure ust
     if (← pure (T' == T)) ∧ margs.length = tbl.numParams ∧
         ust.length = cvT.levelParams.length then do
-      if ← familyNeverZeroI mode fe eager lv cvT caps ustL then do
-        let TI ← pure T
-        let projs ← projNodesI TI major (List.range tbl.numFields)
-        let ctorI ← pure tbl.ctor
-        let h ← pure (Expr.const ctorI ust)
-        let fab ← mkAppNM h (margs ++ projs)
-        if ← pure (Expr.wscopedBC depth fab &&
-            Expr.looseBVarsBounded 0 fab &&
-            Expr.leafGuard fab major) then
-          pure (ctorViewC fe fab)
-        else pure (.stuck major)
-      else pure (.stuck major)
-    else pure (.stuck major)
-  | _ => pure (.stuck major)
-
-/-- The cached `And` rescue. -/
-@[expose] def mtcAndI (mode : CheckMode) (fe : FEnv) (eager : Bool) (lv : Nat) (depth : Nat) (major : Expr) (rl : RecRule)
-    (cvj : ConstantVal) (cnP : Nat) (T : Name) : CheckCM MajorView := do
-  let tmaj₀ ← inferI mode fe eager lv true depth major
-  let tmaj ← whnfI mode fe eager lv depth tmaj₀
-  match Expr.getAppFn tmaj with
-  | .const T' ust => do
-    let margs ← pure (Expr.getAppArgsC tmaj)
-    if (← pure (T' == T)) ∧ margs.length = cnP ∧
-        cvj.levelParams.length = ust.length ∧
-        fe.andRescueSlotsF rl.ctor cnP = true then do
       let TI ← pure T
-      let projs ← projNodesI TI major [0, 1]
-      let ctorI ← pure rl.ctor
+      let projs ← projNodesI TI major (List.range tbl.numFields)
+      let ctorI ← pure tbl.ctor
       let h ← pure (Expr.const ctorI ust)
       let fab ← mkAppNM h (margs ++ projs)
       if ← pure (Expr.wscopedBC depth fab &&
           Expr.looseBVarsBounded 0 fab &&
-          Expr.leafGuard fab major) then do
-        let tfab ← inferI mode fe eager lv true depth fab
-        if ← defeqI mode fe eager lv depth tmaj tfab then
-          if ← certAtI mode (proofIrrelI mode fe eager lv depth fab major) then
-            pure (ctorViewC fe fab)
-          else pure (.stuck major)
-        else pure (.stuck major)
+          Expr.leafGuard fab major) then
+        pure (ctorViewC fe fab)
       else pure (.stuck major)
     else pure (.stuck major)
   | _ => pure (.stuck major)
@@ -364,10 +327,8 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
     CheckCM MajorView :=
   if isK = true then mtcKI mode fe eager lv depth major rl cvj cnP T
   else match etaRescueTable? (fe.findTable? T) rl.ctor cvj cvT caps with
-  | some tbl => mtcEtaI mode fe eager lv depth major T cvT caps tbl
-  | none =>
-    if T = andName then mtcAndI mode fe eager lv depth major rl cvj cnP T
-    else pure (.stuck major)
+  | some tbl => mtcEtaI mode fe eager lv depth major T cvT tbl
+  | none => pure (.stuck major)
 
 /-- `majorToCtorI` with its blocks named. -/
 theorem majorToCtorI_eq (fe : FEnv) (lv : Nat) (depth : Nat) (recName : Name) (isK : Bool)
@@ -416,54 +377,20 @@ variable {r : CoreFns} {d : Nat}
   | _ => pure major
 
 /-- The pure η rescue past the major's type. -/
-@[expose] def mtcEtaCont (r : CoreFns) (depth : Nat) (major : Expr) (T : Name)
-    (cvT : ConstantVal) (caps : IndCaps) (tbl : ProjTable) (tmaj : Expr) : CheckM Expr :=
+@[expose] def mtcEtaCont (depth : Nat) (major : Expr) (T : Name)
+    (cvT : ConstantVal) (tbl : ProjTable) (tmaj : Expr) : CheckM Expr :=
   match tmaj.getAppFn with
   | .const T' ust =>
     if T' = T ∧ tmaj.getAppArgs.length = tbl.numParams ∧
         ust.length = cvT.levelParams.length then
-      familyNeverZeroAt r.whnf cvT caps ust >>= fun nz =>
-      if nz = true then
-        if (Expr.mkAppN (.const tbl.ctor ust)
-              (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)).wscopedB depth &&
-            (Expr.mkAppN (.const tbl.ctor ust)
-              (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)).looseBVarsBounded 0 &&
-            leafGuardP (Expr.mkAppN (.const tbl.ctor ust)
-              (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)) major then
-          pure (Expr.mkAppN (.const tbl.ctor ust)
-            (etaFabArgsE T tmaj.getAppArgs major tbl.numFields))
-        else pure major
-      else pure major
-    else pure major
-  | _ => pure major
-
-/-- The pure `And` rescue past the major's type. -/
-@[expose] def mtcAndCont (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
-    (major : Expr) (rl : RecRule) (cvj : ConstantVal) (cnP : Nat) (T : Name) (tmaj : Expr) :
-    CheckM Expr :=
-  match tmaj.getAppFn with
-  | .const T' ust =>
-    if T' = T ∧ tmaj.getAppArgs.length = cnP ∧
-        cvj.levelParams.length = ust.length ∧
-        andRescueSlots env rl.ctor cnP = true then
-      if (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major])).wscopedB depth &&
-          (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major])).looseBVarsBounded 0 &&
-          leafGuardP (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major])) major then
-        r.inferIO depth (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major])) >>=
-          fun tfab => r.defeq depth tmaj tfab >>= fun rd =>
-          if rd then
-            proofIrrelGate mode r depth (Expr.mkAppN (.const rl.ctor ust)
-                (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major])) major >>=
-              fun ok =>
-              if ok then
-                pure (Expr.mkAppN (.const rl.ctor ust)
-                  (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major]))
-              else pure major
-          else pure major
+      if (Expr.mkAppN (.const tbl.ctor ust)
+            (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)).wscopedB depth &&
+          (Expr.mkAppN (.const tbl.ctor ust)
+            (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)).looseBVarsBounded 0 &&
+          leafGuardP (Expr.mkAppN (.const tbl.ctor ust)
+            (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)) major then
+        pure (Expr.mkAppN (.const tbl.ctor ust)
+          (etaFabArgsE T tmaj.getAppArgs major tbl.numFields))
       else pure major
     else pure major
   | _ => pure major
@@ -478,12 +405,8 @@ variable {r : CoreFns} {d : Nat}
   else match etaRescueTable? (env.findTable? T) rl.ctor cvj cvT caps with
   | some tbl =>
     r.inferIO depth major >>= fun tm => r.whnf depth tm >>=
-      mtcEtaCont r depth major T cvT caps tbl
-  | none =>
-    if T = andName then
-      r.inferIO depth major >>= fun tm => r.whnf depth tm >>=
-        mtcAndCont mode r env depth major rl cvj cnP T
-    else pure major
+      mtcEtaCont depth major T cvT tbl
+  | none => pure major
 
 /-- `majorToCtor` with its blocks named. -/
 theorem majorToCtor_eq (recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) :
@@ -596,67 +519,38 @@ theorem formerNeverZeroC_spec (ih : SSimC mode eager env f) {cvT : ConstantVal} 
   sym only [conleche_grind, formerNeverZeroAt] =>
     vcgen [formerNeverZeroI.eq_def, instLevelParamsM, formerSortLoopC_spec ih] <;> finish
 
-/-- A family's sort at a use, its recorded fact first, simulates its pure original. -/
-theorem familyNeverZeroC_spec (ih : SSimC mode eager env f) {cvT : ConstantVal} {caps : IndCaps}
-    {us : List Level} {s₀ : CState} (hcl : cvT.type.hasFvar = false)
-    (hs : CSOK mode eager env s₀) :
-    ⦃fun s => s = s₀⦄ familyNeverZeroI mode (mkFEnv env) eager f cvT caps us
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      familyNeverZeroAt (pureFns mode eager env).whnf cvT caps us = .ok v; ⊤⦄ := by
-  sym only [conleche_grind, familyNeverZeroAt] =>
-    vcgen [familyNeverZeroI.eq_def, formerNeverZeroC_spec ih hcl] <;> finish
-
 theorem EnvWF.indTy_closed (henv : EnvWF env) {T : Name} {cvT : ConstantVal} {caps : IndCaps}
     (h : env.find? T = some (.indInfo cvT caps)) : cvT.type.hasFvar = false :=
   (henv.consts _ (Env.find?_mem h)).1
 
 theorem mtcEtaC_spec (ih : SSimC mode eager env f) {d : Nat} {major : Expr} {T : Name}
-    {cvT : ConstantVal} {caps : IndCaps} {tbl : ProjTable} {s₀ : CState}
+    {cvT : ConstantVal} {tbl : ProjTable} {s₀ : CState}
     (hs : CSOK mode eager env s₀)
-    (hw : Expr.WScoped d major) (hcl : cvT.type.hasFvar = false)
-    (hst : isCtorApp env major = false) :
-    ⦃fun s => s = s₀⦄ mtcEtaI mode (mkFEnv env) eager f d major T cvT caps tbl
+    (hw : Expr.WScoped d major) (hst : isCtorApp env major = false) :
+    ⦃fun s => s = s₀⦄ mtcEtaI mode (mkFEnv env) eager f d major T cvT tbl
     ⦃fun v s' => CSOK mode eager env s' ∧
       ((pureFns mode eager env).inferIO d major >>= fun tm => (pureFns mode eager
           env).whnf d tm >>=
-        mtcEtaCont (pureFns mode eager env) d major T cvT caps tbl) = .ok v.expr ∧
+        mtcEtaCont d major T cvT tbl) = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcEtaCont, etaFabArgsE] =>
-    vcgen [mtcEtaI, mkAppNM, ih.inferIO_spec, ih.whnf_spec, familyNeverZeroC_spec ih hcl,
+    vcgen [mtcEtaI, mkAppNM, ih.inferIO_spec, ih.whnf_spec,
       projNodesC_spec (mode := mode) (eager := eager) (env := env)] <;> finish
 
-theorem mtcAndC_spec (ih : SSimC .verified eager env f) {d : Nat}
-    {major : Expr} {rl : RecRule} {cvj : ConstantVal} {cnP : Nat} {T : Name} {s₀ : CState}
-    (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d major)
-    (hst : isCtorApp env major = false) :
-    ⦃fun s => s = s₀⦄ mtcAndI .verified (mkFEnv env) eager f d major rl
-        cvj cnP T
-    ⦃fun v s' => CSOK .verified eager env s' ∧
-      ((pureFns .verified eager env).inferIO d major >>= fun tm => (pureFns .verified eager
-          env).whnf d tm >>=
-        mtcAndCont .verified (pureFns .verified eager env) env d major rl cvj cnP T) = .ok v.expr ∧
-      v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
-  sym only [conleche_grind, mtcAndCont, proofIrrelGate_of, CheckMode.verifiedChecks] =>
-    vcgen [mtcAndI, certAtI, mkAppNM, ih.inferIO_spec, ih.whnf_spec,
-      ih.defeq_spec, proofIrrelC_spec ih, projNodesC_spec (mode := .verified) (eager := eager) (env :=
-          env)] <;>
-      finish
-
-theorem mtcBodyC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {d : Nat}
+theorem mtcBodyC_spec (ih : SSimC .verified eager env f) {d : Nat}
     {major : Expr} {isK : Bool} {rl : RecRule} {cvj : ConstantVal} {cnP : Nat} {T : Name} {cvT : ConstantVal}
     {caps : IndCaps} {s₀ : CState} (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d major)
-    (hfT : env.find? T = some (.indInfo cvT caps)) (hst : isCtorApp env major = false) :
+    (hst : isCtorApp env major = false) :
     ⦃fun s => s = s₀⦄
       mtcBodyI .verified (mkFEnv env) eager f d major isK rl cvj cnP T cvT caps
     ⦃fun v s' => CSOK .verified eager env s' ∧
       mtcBodyP .verified (pureFns .verified eager env) env d major isK rl cvj cnP T cvT caps = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcBodyP] =>
-    vcgen [mtcBodyI, mtcKC_spec ih hs hw hst, mtcEtaC_spec ih hs hw (EnvWF.indTy_closed henv hfT) hst,
-      mtcAndC_spec ih hs hw hst] <;> finish
+    vcgen [mtcBodyI, mtcKC_spec ih hs hw hst, mtcEtaC_spec ih hs hw hst] <;> finish
 
 /-- `majorToCtorI` simulates its pure original. -/
-theorem majorToCtorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
+theorem majorToCtorC_spec (ih : SSimC .verified eager env f)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {i : Expr} {s₀ : CState}
     (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄
@@ -665,12 +559,12 @@ theorem majorToCtorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
       majorToCtor .verified (pureFns .verified eager env) env d recName isK rules i = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, mtc_notSingle] =>
-    vcgen [majorToCtorI_eq, mtcBodyC_spec ih henv hs hw] <;> finish
+    vcgen [majorToCtorI_eq, mtcBodyC_spec ih hs hw] <;> finish
 
 /-- The major's preparation, in either order (the K flag is the single
 rule's stored bit, read identically on both sides; off K, the rescue on
 the raw major, then, failing a constructor, the whnf chain). -/
-theorem prepareMajorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
+theorem prepareMajorC_spec (ih : SSimC .verified eager env f)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {i : Expr} {s₀ : CState}
     (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄
@@ -679,7 +573,7 @@ theorem prepareMajorC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env)
       prepareMajor .verified (pureFns .verified eager env) env d recName isK rules i = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, prepareMajor, litToCtorIfNat_WScoped] =>
-    vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih henv,
+    vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih,
       majorIsProofC_spec (eager := eager) (env := env) ih,
       litToCtorIfNatC_spec (mode := .verified) (eager := eager) (env := env), ih.whnf_spec] <;> finish
 
@@ -1148,7 +1042,7 @@ theorem iotaRecC_spec (ih : SSimC .verified eager env f)
   sym only [conleche_grind, Expr.getAppFn_mkAppN, Expr.getAppArgs_mkAppN, getAppFn_const',
       getAppArgs_const', List.nil_append, length_take_of_le hk, Option.isSome_some,
       iotaCertGate_of, CheckMode.verifiedChecks, → EnvWF.rules_ok henv] =>
-    vcgen [iotaRecI_eq, certAtI, prepareMajorC_spec ih henv,
+    vcgen [iotaRecI_eq, certAtI, prepareMajorC_spec ih,
       iotaCertC_spec ih henv (mode := .verified) (eager := eager) (env := env),
       ruleBodyAtM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
 

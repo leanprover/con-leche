@@ -283,7 +283,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (mode : Check
       | .verified => "--verified"
       | .trusted => "--trusted"
     -- THE BUILT-IN PRELUDE (`ConLeche/Frontend/Prelude.lean`): the
-    -- pinned basis blocks, `Bool` and `And`, parsed from the
+    -- pinned basis blocks and `Bool`, parsed from the
     -- committed `pins/<toolchain>.prelude.ndjson`.  `preparePrelude`
     -- PREPENDS them to the parsed stream, so the fold
     -- checks them first and unconditionally; a stream's own copy of

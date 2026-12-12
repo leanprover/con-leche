@@ -888,7 +888,7 @@ theorem iotaIndexOk_inv {r : CoreFns} {env : Env} {d mI rP cnP : Nat} {tyCtor : 
 /-- Inversion of the stuck-major rescue: either the major is returned
 unchanged, or a constructor application was fabricated — in the
 K branch certified by proof irrelevance, in the structure-eta branch
-guarded by the η law's keys (no certificate), in the `And` branch by proof irrelevance again — and its
+guarded by the η law's keys (no certificate) — and its
 scoping was checked syntactically (the scope guard). -/
 theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {isK : Bool}
     {rules : List RecRule} {major major' : Expr}
@@ -916,17 +916,7 @@ theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {is
          tmaj.getAppArgs.length = tbl.numParams ∧
          ust.length = cvT.levelParams.length ∧
          major' = Expr.mkAppN (.const tbl.ctor ust)
-           (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)) ∨
-        (T = andName ∧
-         tmaj.getAppArgs.length = cnP ∧
-         cvj.levelParams.length = ust.length ∧
-         andRescueSlots env rl.ctor cnP = true ∧
-         major' = Expr.mkAppN (.const rl.ctor ust)
-           (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major]) ∧
-         (∃ tfab, r.inferIO d major' = .ok tfab ∧
-           r.defeq d tmaj tfab = .ok true) ∧
-         (mode.verifiedChecks = true →
-           proofIrrel r d major' major = .ok true)))) := by
+           (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)))) := by
   simp only [majorToCtor, Bind.bind, Except.bind] at h
   revert h
   cases hca : isCtorApp env major with
@@ -1120,142 +1110,8 @@ theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {is
     | none =>
       rw [hE] at h
       dsimp only at h
-      by_cases hA : T = andName
-      case neg =>
-        rw [ite_eq_right hA] at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      rw [ite_eq_left hA] at h
-      try simp only [Bind.bind, Except.bind] at h
-      cases hti : r.inferIO d major with
-      | error err => rw [hti] at h; exact nomatch h
-      | ok tmaj₀ =>
-      rw [hti] at h
-      dsimp only at h
-      cases htw : r.whnf d tmaj₀ with
-      | error err => rw [htw] at h; exact nomatch h
-      | ok tmaj =>
-      rw [htw] at h
-      dsimp only at h
-      revert h
-      cases hth : tmaj.getAppFn with
-      | bvar i =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | fvar i ty =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | sort u =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | app f a =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | lam ty body =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | forallE ty body =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | letE ty v body =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | lit l =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | proj sn i pe =>
-        intro h; dsimp only at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | const T' ust =>
-      intro h
-      dsimp only at h
-      by_cases hTl : T' = T ∧ tmaj.getAppArgs.length = cnP ∧
-          cvj.levelParams.length = ust.length ∧
-          andRescueSlots env rl.ctor cnP = true
-      case neg =>
-        rw [ite_eq_right hTl] at h
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inl h.symm
-      obtain ⟨rfl, hplen, hlvl, hslots⟩ := hTl
-      rw [ite_eq_left ⟨rfl, hplen, hlvl, hslots⟩] at h
-      cases hguard : (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T' 0 major, .proj T' 1 major])).wscopedB d &&
-          (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T' 0 major, .proj T' 1 major])).looseBVarsBounded 0 &&
-          (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T' 0 major, .proj T' 1 major])).fvarLeaves.all
-            (fun l => major.fvarLeaves.contains l) with
-      | false =>
-        rw [hguard] at h
-        simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-          Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | true =>
-      rw [hguard] at h
-      simp only [↓reduceIte] at h
-      try simp only [Bind.bind, Except.bind] at h
-      cases htf : r.inferIO d (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T' 0 major, .proj T' 1 major])) with
-      | error err => rw [htf] at h; exact nomatch h
-      | ok tfab =>
-      rw [htf] at h
-      dsimp only at h
-      cases hdeq : r.defeq d tmaj tfab with
-      | error err => rw [hdeq] at h; exact nomatch h
-      | ok bde =>
-      rw [hdeq] at h
-      dsimp only at h
-      cases bde with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-          Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | true =>
-      simp only [↓reduceIte] at h
-      try simp only [Bind.bind, Except.bind] at h
-      -- Task #342 (r1): proof irrelevance here, as in the K branch, is
-      -- a certificate family — gated off at the trusted mode.
-      by_cases hμ : mode.verifiedChecks = true
-      case neg =>
-        rw [ite_eq_right hμ] at h
-        simp only [pure, Except.pure, ↓reduceIte, Except.ok.injEq] at h
-        subst h
-        simp only [Bool.and_eq_true] at hguard
-        exact Or.inr ⟨hguard.1.1, hguard.1.2, hguard.2,
-          rl, cvj, cnP, cnF, tmaj₀, tmaj, T', ust, cvT, caps,
-          rfl, hfj, hfT, rfl, htw, hth,
-          Or.inr (Or.inr ⟨hA, hplen, hlvl, hslots, rfl,
-            ⟨tfab, htf, hdeq⟩, fun hμ' => absurd hμ' hμ⟩)⟩
-      rw [ite_eq_left hμ] at h
-      cases hpi : proofIrrel r d (Expr.mkAppN (.const rl.ctor ust)
-            (tmaj.getAppArgs ++ [.proj T' 0 major, .proj T' 1 major])) major with
-      | error err => rw [hpi] at h; exact nomatch h
-      | ok bpi =>
-      rw [hpi] at h
-      dsimp only at h
-      cases bpi with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-          Except.ok.injEq] at h
-        exact Or.inl h.symm
-      | true =>
-      simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-      subst h
-      simp only [Bool.and_eq_true] at hguard
-      exact Or.inr ⟨hguard.1.1, hguard.1.2, hguard.2,
-        rl, cvj, cnP, cnF, tmaj₀, tmaj, T', ust, cvT, caps,
-        rfl, hfj, hfT, rfl, htw, hth,
-        Or.inr (Or.inr ⟨hA, hplen, hlvl, hslots, rfl,
-          ⟨tfab, htf, hdeq⟩, fun _ => hpi⟩)⟩
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      exact Or.inl h.symm
     | some tbl =>
     rw [hE] at h
     dsimp only at h
@@ -1319,17 +1175,6 @@ theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {is
       exact Or.inl h.symm
     rw [ite_eq_left hTl] at h
     obtain ⟨rfl, hplen, hlvl⟩ := hTl
-    cases hnzr : familyNeverZeroAt r.whnf cvT caps ust with
-    | error err => rw [hnzr] at h; exact nomatch h
-    | ok nz =>
-    rw [hnzr] at h
-    dsimp only at h
-    cases nz with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | true =>
-    simp only [↓reduceIte] at h
     cases hguard : (Expr.mkAppN (.const tbl.ctor ust)
           (etaFabArgsE T' tmaj.getAppArgs major
             tbl.numFields)).wscopedB d &&
@@ -1353,7 +1198,7 @@ theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {is
     exact Or.inr ⟨hguard.1.1, hguard.1.2, hguard.2,
       rl, cvj, cnP, cnF, tmaj₀, tmaj, T', ust, cvT, caps,
       rfl, hfj, hfT, rfl, htw, hth,
-      Or.inr (Or.inl ⟨tbl, hE, hplen, hlvl, rfl⟩)⟩
+      Or.inr ⟨tbl, hE, hplen, hlvl, rfl⟩⟩
 
 /-- Inversion of one pairwise-defeq step. -/
 theorem defEqList_step_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
@@ -1620,23 +1465,6 @@ theorem proofIrrel_inv {r : CoreFns} {d : Nat} {a b : Expr}
     have := h
     cases okA <;> cases okB <;> simp_all
   exact ⟨ta, sta, uT, tb, stb, vT, rfl, hsta, hwta, heq1, rfl, hstb, hwtb, heq2⟩
-
-/-- `andRescueSlots`, unpacked: both of `And`'s slots are stored tower
-entries naming the rule's constructor at the major's parameter count,
-two fields. -/
-theorem andRescueSlots_inv {env : Env} {ctor : Name} {nP : Nat}
-    (h : andRescueSlots env ctor nP = true) :
-    ∀ j, j < 2 → ∃ e : ProjEntry, env.findProj? andName j = some e ∧
-      e.ctor = ctor ∧ e.numParams = nP ∧ e.numFields = 2 := by
-  intro j hj
-  have := List.all_eq_true.mp h j (List.mem_range.mpr hj)
-  revert this
-  cases env.findProj? andName j with
-  | none => intro h; exact nomatch h
-  | some e =>
-    intro hb
-    simp only [Bool.and_eq_true, beq_iff_eq] at hb
-    exact ⟨e, rfl, hb.1.1, hb.1.2, hb.2⟩
 
 set_option maxHeartbeats 3200000 in
 /-- Inversion of a successful structural eta certification. -/

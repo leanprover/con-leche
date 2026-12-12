@@ -212,7 +212,7 @@ about a name the kernel fabricates:
 * the value of every non-member definition (δ);
 * the rule right-hand sides of every non-member recursor (ι);
 * the body of every projection-table entry (a `.proj` node's type);
-* constructors are no members (the K / `And` rescues and the `Nat`
+* constructors are no members (the K / structure-η rescues and the `Nat`
   literal's constructor form fabricate constructor heads);
 * the literal-support names (`Nat`, `String`, `ByteArray`, the `Nat` literal's constructor
   form's and the byte array literal's field's constants) are no members when the literal
@@ -313,19 +313,12 @@ theorem majorToCtor_occDeep {env : Env} {names : List Name}
   have hctor : rl.ctor ∉ names := hN.2.2.2.2.1 _ _ _ _ _ hfc
   have htmaj : tmaj.occDeep names = false := hW hwt (hI hinf hm)
   have hargs := Expr.occDeep_getAppArgs htmaj
-  rcases hcase with ⟨-, -, -, rfl, -⟩ | ⟨tbl, heta, -, -, rfl⟩ | ⟨rfl, -, -, -, rfl, -⟩
+  rcases hcase with ⟨-, -, -, rfl, -⟩ | ⟨tbl, heta, -, -, rfl⟩
   · exact Expr.occDeep_mkAppN (Expr.occDeep_const hctor)
       (fun x hx => hargs x (List.mem_of_mem_take hx))
   · obtain ⟨-, -, hec, -⟩ := etaRescueTable?_inv heta
     refine Expr.occDeep_mkAppN (Expr.occDeep_const (hec ▸ hctor)) ?_
     exact etaFabArgsE_occDeep hargs hm
-  · refine Expr.occDeep_mkAppN (Expr.occDeep_const hctor) ?_
-    intro x hx
-    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with hx | rfl | rfl
-    · exact hargs x hx
-    · simpa [Expr.occDeep] using hm
-    · simpa [Expr.occDeep] using hm
 
 /-- The body of a projection-table entry at member-free arguments. -/
 theorem projEntry_typeAt_occDeep {env : Env} {names : List Name}

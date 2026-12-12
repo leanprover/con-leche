@@ -297,8 +297,8 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
       Red env d major fab
   /-- **The structure-η rescue** (`majorToCtor`'s η branch,
   `Kernel/Core.lean`; official `to_cnstr_when_structure`): at an
-  η-flagged single-rule recursor whose major's type is a never-`Prop`
-  instance of the structure, the constructor of the major's
+  η-flagged single-rule recursor whose major's type is an
+  instance of the structure (a proposition included), the constructor of the major's
   projections is fabricated and scope-guarded.  No certificate: the
   major is the fabrication by the family's η law, and the fabrication
   is graded by the η constructor's telescope coherence (task #342
@@ -320,31 +320,6 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
         (etaFabArgsE T tmaj.getAppArgs major tbl.numFields) →
       fab.wscopedB d = true → fab.looseBVarsBounded 0 = true →
       fab.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true →
-      Red env d major fab
-  /-- **The `And` rescue** (`majorToCtor`'s `And` branch,
-  `Kernel/Core.lean`; `And` only, by ruling): `And.intro a b
-  (.proj And 0 h) (.proj And 1 h)` is fabricated for a stuck proof
-  `h`, certified the K branch's way; the last four premises are the
-  major's half of the `proofIrrel` run, as in the K branch. -/
-  | rescueAnd {d : Nat} {major tm tmaj fab tf tp ttp : Expr} {v : Level} {recName : Name}
-      {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rl : RecRule} {cvj : ConstantVal}
-      {cnP cnF : Nat} {ust : List Level} {cvT : ConstantVal}
-      {caps : IndCaps} :
-      env.find? recName = some (.recInfo cv mI rP isK [rl]) →
-      env.find? rl.ctor = some (.ctorInfo cvj cnP cnF andName) →
-      env.find? andName = some (.indInfo cvT caps) →
-      Infer env .io d major tm → Red env d tm tmaj →
-      tmaj.getAppFn = .const andName ust →
-      tmaj.getAppArgs.length = cnP →
-      cvj.levelParams.length = ust.length →
-      andRescueSlots env rl.ctor cnP = true →
-      fab = Expr.mkAppN (.const rl.ctor ust)
-        (tmaj.getAppArgs ++ [.proj andName 0 major, .proj andName 1 major]) →
-      fab.wscopedB d = true → fab.looseBVarsBounded 0 = true →
-      fab.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true →
-      Infer env .io d fab tf → DefEq env d tmaj tf →
-      Infer env .io d major tp → Infer env .io d tp ttp →
-      Red env d ttp (.sort v) → Level.isEquiv v .zero = some true →
       Red env d major fab
 
 /-- **Definitional equality**: the verdict `true` of `isDefEq`.

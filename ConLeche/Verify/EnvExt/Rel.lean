@@ -449,15 +449,6 @@ theorem iotaCase3At_rel (K : KR env₁ r₂ r₁) (hx : EnvExt env₁ env₂) (i
 
 
 omit K d in
-theorem familyNeverZeroAt_rel (K : KR env₁ r₂ r₁) {cvT : ConstantVal} {caps : IndCaps}
-    {us : List Level} (hT : Res env₁ cvT.type) :
-    Rel TT (familyNeverZeroAt r₂.whnf cvT caps us) (familyNeverZeroAt r₁.whnf cvT caps us) := by
-  unfold familyNeverZeroAt
-  split
-  · exact Rel.ok trivial
-  · exact formerNeverZeroAt_rel K hT
-
-omit K d in
 /-- The ι case split at the stored facts: the constructor's family is read at the extension as
 below it. -/
 theorem iotaCaseAt_rel (K : KR env₁ r₂ r₁) (hx : EnvExt env₁ env₂) (isK : Bool)

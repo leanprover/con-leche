@@ -94,18 +94,6 @@ def listNilName : Name := listName.str "nil"
 /-- The name `List.cons`. -/
 def listConsName : Name := listName.str "cons"
 
-/-- The name `And`: the one propositional structure whose recursor is
-rescued on a stuck proof (`majorToCtor`'s `And` branch,
-`ConLeche/Kernel/Core.lean`, gated by `andRescueSlots`).  `And` is
-pinned (`andPin`, `ConLeche/Kernel/Basis/And.lean`): a record that
-declares one of its names and is not the toolchain's block is rejected
-(`andPinOk`), the matching block installs through the ordinary
-installer, and the built-in prelude supplies it to a stream that does
-not declare it — so the name always denotes the toolchain's `And` and
-the rescue is always available.  (The rescue's soundness does not rest
-on the pin: its certificate is proof irrelevance.) -/
-def andName : Name := anonymous |>.str "And"
-
 /-! The names of the byte-array-literal support constants (lean4#16917):
 like the string-literal names, ordinary stream declarations pinned only
 by their types (`litShapeOk`), so that a byte array literal knows what it

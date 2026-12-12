@@ -129148,3 +129148,79 @@ source builds on every pinner; the other dumps and the prelude regenerate byte-i
 **Verified.**  nightly-2026-12-12 `Init` (68491 records) accepted, verified mode.  lean4 master +
 lean4#17106's `Init` export (`_tmp/wt-sortpoly/_tmp/init.ndjson`) now gets past `String` and
 fails at `Std.Legacy.Range.forIn'.loop._unary` (application type mismatch): task #669.
+
+## TASK #669 — a recursor's major premise gets structure η at every instance, a proposition included; the `And` rescue and the `And` pin go (2026-12-12, agent/669-prop-eta, base master ae06c0a01)
+
+**Ruling (maintainer, 2026-12-12).**  "Follow master's eta structure behavior."  This replaces
+the ruling of the `And`-only η rescue (section "2. The pinned `And` and its η rescue (stage 2)",
+task #258) and, with it, the reason for the `And` pin (lane ANDPIN, 2026-09-30).
+
+**Trigger.**  lean4#17106 makes `PProd`/`PSigma` `Sort (max u v)` (was `Sort (max 1 u v)`), so
+`PProd.{0,0}`/`PSigma.{0,0}` are propositions with `hasEta` and large elimination.  The PR's
+`Init` failed in con-leche at `Std.Legacy.Range.forIn'.loop._unary` (a `PSigma.casesOn` on a
+proof).  Minimal repro: `PProd.casesOn (motive := fun _ => Nat) x (fun _ _ => 5) = 5 := rfl` at
+`x : PProd p q`, `p q : Prop` (official at the PR: accept; con-leche: type mismatch).
+
+**Official (lean4 master, `src/kernel/inductive.h`).**  `to_cnstr_when_structure` returns `e`
+unless `induct_val.has_eta()` and `e` is no constructor application, whnfs `infer_type(e)`,
+and expands `C.mk e.1 … e.n` whenever that type's head is `C`: no never-zero test since
+lean4#16595 (the flag decides).  `try_eta_struct_core` (defeq η) is flag-only as well, which
+con-leche's defeq η already was; projections and proof irrelevance at `PProd.{0,0}` already
+worked.  The only divergence was the major rescue.
+
+**Change.**
+* `majorToCtor` (`Kernel/Core.lean`) and its twin `majorToCtorI` (`Cached/CoreC.lean`): the η
+  branch drops its `familyNeverZeroAt` test; a major whose whnf'd io type is the rule's η family
+  (`etaRescueTable?`) at the table's parameter count is expanded at any instance.  No
+  certificate, as before: the soundness rule `Red.rescueEta` never had a never-zero premise,
+  and its model proof (`Red.rescueEta_sound`) is uniform in the instance (the η law and the
+  coherence law at the major's family value, whatever its sort).  So the old guard was
+  conformance only, not soundness.
+* The `And` branch is deleted: `And` has the η capability in both regimes (declared
+  `hasEta: true` in flagged streams; `derivedFlags` gives every structure-like family η in an
+  unflagged one), so the generic branch serves it — and `Iff` and every other propositional
+  structure with η.  `etaRescueTable?` no longer excludes `And.intro`.  Gone with it:
+  `familyNeverZeroAt`/`familyNeverZeroI`, `andRescueSlots(Of)`, `FEnv.andRescueSlotsF`,
+  `Red.rescueAnd` and its soundness, mono, rigidity and bridge cases, the third disjunct of
+  `majorToCtor_inv`, `andRescueSlots_inv`/`_ext`/`F_spec`/`F_congr`,
+  `familyNeverZeroAt_rel`/`I_congr`/`C_spec`, `mtcAndI`/`mtcAndCont`/`mtcAndC_spec`; `mtcEtaI`/
+  `mtcEtaCont` lose their `caps` (and the pure one its `r`); `mtcEtaC_spec`, `mtcBodyC_spec`,
+  `majorToCtorC_spec`, `prepareMajorC_spec` lose the hypotheses only the family test needed.
+  The proofs shrank; nothing new was proved.
+* The `And` pin goes (it existed only so that the rescue's name-keyed branch was always
+  present): `Kernel/Basis/And.lean`, `andPinOk` (`Kernel/Basis.lean`) and its gate in
+  `declStep`/`recordJob`, `andName`, `pinnedPreludeMembers`; the prelude
+  (`pins/leanprover-lean4-v4.36.0.prelude.ndjson`, regenerated with `lake exe
+  natop-pins-export`) is the four basis blocks and `Bool` (5 records, 15 constants), and the
+  pin dumps' `preludeMembers`/`preludeNames` lose `And` (every pinner regenerated).  The
+  level-parameter canonical form of `Kernel/Canon.lean` (`canonLevel`, `canonExpr`,
+  `ConstantInfo.canon`, the `canonEq*` comparisons and their `@[csimp]` twins) was used only by
+  `andPinOk` and goes too; the file keeps the pointer-first `beqP`/`listBeqBy`.  A stream
+  may declare its own `And` (official accepts it too), and a stream that uses `And` without
+  declaring it is an unknown constant, as officially.  (Note: `include_str` is not tracked by
+  Lake; after regenerating the prelude, delete `.lake/build/**/Frontend/Prelude.*`.)
+
+**Verdicts.**  `prop_eta_rec_opaque` (new; `PropBox.{u} (p : Prop) : Sort u`, one field, added
+through the kernel since the v4.29.1 structure command refuses a possibly-`Prop` sort;
+`PropBox.rec` into `Nat` on an opaque proof of `PropBox.{0} True`): 1 → 0.  `iff_rec_opaque`:
+1 → 0 (Iff is an η structure; official master 0, the released kernel 1).  `and_rec_opaque`,
+`and_rec_def`, `eta_struct_major_and_no_whnf` stay 0; `acc_rec_opaque` stays 1 (`Acc` has an
+index: no η).  Removed with the pin: `corner_andpin_{std,swapped_bad,type_bad,def_bad}` (0, 1,
+1, 1; official 0 for all — they would now all accept) and `and_rec_opaque_noand` (0; would
+now be an unknown-constant reject, as officially), with `scripts/mk_andpin_noand.py`.  The
+repro's `t1`/`t2` (PProd/PSigma at `p q : Prop`, PR toolchain oleans) now accept; `u1`–`u4`
+(projections, defeq η, proof irrelevance) still accept.  After merging master (task #668's
+lean4#17112 pin) the PR's full `Init` export (68502 declarations) is accepted, verified mode.
+
+**Docs.**  OVERVIEW §3 (the rescue paragraph), §5 (the pin paragraph gone), §6 (prelude
+contents), §14 (the rescue at every η instance, as lean4#16595, listed against the released
+kernel; the `And.rec` and `And`-pin lines gone; verified mode's proof irrelevance only in K
+rescues); whitepaper §7 "Recursors on stuck structure values"; README's line "A k-rule like
+hack for `And` …" is now inaccurate — reported, not edited.
+
+**Cost** (`instructions:u`, `--verified --jobs=1`, one run each, master ae06c0a01 → this lane):
+init-full 254.236 G → 254.291 G (+0.02 %); grind-ring-5 +0.01 %; magma-list-deep-n21 +0.05 %,
+-n36 −0.00 %; magma-list-pair-n21 +0.05 %, -n7 +0.03 %; the other arena perf streams −0.04 %
+to −2.7 % — the tiny ones (≤ 0.27 G) save about 0.7 M instructions, the prelude's `And` block
+no longer installed.
+||||||| ae06c0a01

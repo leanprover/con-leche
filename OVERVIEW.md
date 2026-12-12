@@ -544,7 +544,7 @@ file without assumptions about how the parser handles those lines.
 ### The checking function
 
 Every run calls one function on parsed declarations,
-[`checkDecls`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L106-L108).
+[`checkDecls`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L96-L98).
 It checks every declaration of `ds` in order, each against the
 environment of the declarations before it. It accepts no axiom other
 than the built-in ones. The main theorem for this function is
@@ -591,7 +591,7 @@ says that if `--compare -- <c> <s>` can exit 0, the run read the file
 theorem for the checking functions is
 [`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L123-L127):
 if `checkDecls` accepts the solution's records, and
-[`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L114-L116)
+[`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L104-L106)
 accepts the challenge's records with them, the challenge's records
 have a model.
 
@@ -781,7 +781,7 @@ proofs import them.
 The driver can check records in parallel. It first builds an index of the
 records, then checks each record against a view that exposes only earlier
 declarations. Results are collected in record order. If all jobs pass,
-[`checkDecls_of_jobs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/StreamIndex.lean#L529-L533)
+[`checkDecls_of_jobs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/StreamIndex.lean#L526-L530)
 gives acceptance by the sequential fold `checkDecls`.
 
 ### From the fold to a model
@@ -789,7 +789,7 @@ gives acceptance by the sequential fold `checkDecls`.
 The proof connects the executable checker to the model in stages:
 
 * An acceptance of `checkDecls` gives a chain of accepting declaration
-  steps, [`DeclsRun`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L61-L62).
+  steps, [`DeclsRun`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L53-L54).
 * The cached checker uses memoization. Its verified accepting steps
   correspond to steps of the memo-free checker in
   `ConLeche/Kernel/`.
@@ -900,16 +900,16 @@ results.
 
 The checker reduces terms to weak-head normal form and uses reduction to
 compare terms for definitional equality. `whnfCore` performs β, ζ, ι,
-projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1214)
+projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1151)
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1926-L1944)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1863-L1881)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a
 K-like or η type, applied to fewer arguments than its major premise needs, is
 η-expanded and ι-reduced
-([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1009)). It tries easy
+([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L946)). It tries easy
 cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
@@ -937,15 +937,15 @@ literal by `String.ofList [Char.ofNat c₁, …]` before either side unfolds
 so the two character lists are compared directly. The model justifies this by certificates
 checked at the declarations of `String.ofList` and `Char.ofNat` (§14).
 
-The checker also rescues a stuck proof `h` of `And a b` by constructing
-`And.intro a b h.1 h.2`. In verified mode it checks the constructed proof
-against `h` using proof irrelevance. This allows `And.rec` to reduce even
-when `h` is an opaque theorem. The declaration of `And` is pinned (§5).
+The structure rescue applies to every instance of a structure with η,
+including an instance that is a proposition. A stuck proof `h` of `And a b`
+is replaced by `And.intro a b h.1 h.2`, so `And.rec` reduces even when `h`
+is an opaque theorem.
 
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
-[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1406)
+[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1343)
 for terms encountered during reduction and equality checking. Infer-only
 inference skips checks on application arguments, lambda domains, and
 let-expression types and values. Verified mode also compares the types of
@@ -1146,7 +1146,7 @@ auxiliary types would get: a nested proposition with one constructor without
 fields is rejected, an impredicative block may not nest a type with
 projections, and in a proposition whose fields must be propositions, so must
 the fields of a nested container's constructors
-([`nestFrameSorts` in `ConLeche/Kernel/Inductives/Positivity.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/Positivity.lean#L794)).
+([`nestFrameSorts` in `ConLeche/Kernel/Inductives/Positivity.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/Positivity.lean#L793)).
 
 A block whose records declare no flags is checked at flags derived from its
 declaration
@@ -1164,7 +1164,7 @@ The checker reserves the declarations of `Eq`, `Nat`, `Empty` and `False`.
 Their blocks pass through the ordinary installer, but must also match their
 pins up to the names of universe parameters; other declarations cannot take
 the reserved names
-([`basisNamesOk` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L144-L151)).
+([`basisNamesOk` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L142-L149)).
 The pins support the model's interpretation of these types and the checker's
 handling of numeric literals and `Nat` operations (§6). The declarations of
 `False` and `Eq` also determine their meanings in any model as described in §1.
@@ -1172,22 +1172,15 @@ handling of numeric literals and `Nat` operations (§6). The declarations of
 `Quot` is a kernel primitive, not an inductive type. Its records, including
 `Quot.sound`, must match their pins; the quotient eliminators and their
 reduction rule are primitive as well (§8)
-([`quotPinHit` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L205-L206)).
+([`quotPinHit` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L203-L204)).
 `Quot` and `Quot.sound` have two forms: `Quot` at `Sort u` with `Quot.sound`'s
 equation in `Eq.{u}`, or at `Sort (max 1 u)` with `Eq.{max 1 u}`, in which a
 quotient of a proposition is a type. The checker stores the form a record
 declares, so proof irrelevance applies to quotients of propositions only in
 the first form. A `Quot.sound` in a different form from the stored `Quot` is
 rejected
-([`quotFormOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L231)). The model builds
+([`quotFormOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L229)). The model builds
 the quotient at the level of `Quot`'s declared sort.
-
-`And` is pinned because the checker constructs an `And.intro` application
-when rescuing a stuck proof (§3). A declaration using a name in the `And`
-block must match the pin
-([`andPinOk` in `ConLeche/Kernel/Basis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Basis.lean#L251-L256)).
-The matching block uses the ordinary installer. If the stream does not declare
-`And`, the built-in prelude supplies it (§6).
 
 ### The model of a block
 
@@ -1284,8 +1277,8 @@ operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/C
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
-The built-in prelude holds the four pinned inductive blocks, `Bool` and
-`And`; quotient records come only from the stream. Before checking
+The built-in prelude holds the four pinned inductive blocks and `Bool`;
+quotient records come only from the stream. Before checking
 declarations, the frontend puts the built-in prelude first,
 using the stream's own declarations where available, and moves the structural
 operations needed by certificates ahead of the corresponding well-founded
@@ -1584,7 +1577,7 @@ structure-like member, or, where the record declares flags, of a member with
 Lean's kernel instead computes projection types from the constructor type when
 needed. For a projection from a propositional structure, the checker verifies
 the required proposition restrictions at the use, rather than storing them
-([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1262-L1272)).
+([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1199-L1209)).
 
 ### Lookup indexes and omitted values
 
@@ -1611,7 +1604,9 @@ ConLeche uses the following conversion and elimination rules:
 * Theorems are opaque: their values are never unfolded (§3).
 * A recursor's major premise is rescued from its type or projections before
   reduction; a major premise that is a proof is never reduced, as in
-  lean4#15371; the released kernel reduces it (§3).
+  lean4#15371; the released kernel reduces it (§3). The structure rescue
+  applies at every instance of a structure with η, as in lean4#16595; the
+  released kernel skips instances that are propositions.
 * The checker supports η for partially applied constructors and a wider
   notion of unit-likeness, including function spaces into unit-like types
   and structures whose fields are propositions or unit-like types (§3).
@@ -1629,8 +1624,6 @@ ConLeche uses the following conversion and elimination rules:
   result index; otherwise each field's sort must be at most the result sort.
 * When proof irrelevance does not establish equality, the checker continues
   the comparison; the official kernel can stop with failure.
-* `And.rec` can rescue its major premise from an opaque proof of `And` and
-  its projections (§3).
 * Opaque theorems and the order of recursor reduction can make conversion
   incomplete: the checker can reject a declaration that Lean accepts by
   reducing a proof (§3).
@@ -1659,7 +1652,7 @@ its treatment of input records:
 * Well-founded `Nat` operations are accelerated only when their definitions
   match supported pins; a stream matching none is declined. The official
   kernel accelerates by name (§6).
-* The pinned basis and `And` declarations must have the expected shapes (§5).
+* The pinned basis declarations must have the expected shapes (§5).
 * Declarations at names read by literals must have the expected level
   parameters and types.
 * `Bool` must have the expected types where `Nat` operations require it (§6).
@@ -1761,7 +1754,7 @@ kernel does not make:
 
 * It checks the full-grade types of opened bodies in lambda comparisons and
   η, the type of the reduct at the η of a partially applied recursor, and proof irrelevance between the major and the constructor application
-  in K-like and `And` rescues (§3).
+  in K-like rescues (§3).
 * It performs three additional checks in the inductive installer:
   * For a `Type` block, the fields of each constructor's positivity normal
     form have sorts bounded by the family's sort with members replaced by

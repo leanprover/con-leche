@@ -225,7 +225,7 @@ environment with $t$ has no model at all.
   con-leche compares two `lean4export` files,
   `con-leche --compare CHALLENGE.ndjson SOLUTION.ndjson`. It checks
   the solution's file in full, then the challenge's file
-  #src("ConLeche/Cached/Decls.lean", 110, 116)[with the solution's environment justifying its holes].
+  #src("ConLeche/Cached/Decls.lean", 100, 106)[with the solution's environment justifying its holes].
   It compares compiled modules by the same rule,
   `con-leche --olean --compare CHALLENGE SOLUTION`: the solution's
   closure is checked in full, then the challenge's closure, read from

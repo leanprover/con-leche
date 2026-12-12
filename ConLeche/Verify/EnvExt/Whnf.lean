@@ -112,11 +112,6 @@ theorem res_natOpResult (hf : StoredFacts env₁) {c : Name} {a b : Nat} {x : Ex
     · exact res_const.mpr ht
     · exact res_const.mpr hfa
 
-theorem andRescueSlots_ext (hx : EnvExt env₁ env₂) (hA : (env₁.find? andName).isSome = true)
-    (ctor : Name) (nP : Nat) : andRescueSlots env₂ ctor nP = andRescueSlots env₁ ctor nP := by
-  unfold andRescueSlots andRescueSlotsOf
-  simp only [hx.findProj hA]
-
 theorem projGuardRows_ext (hx : EnvExt env₁ env₂) {entry : ProjEntry}
     (hc : (env₁.find? entry.ctor).isSome = true) (us : List Level) :
     projGuardRows env₂.find? entry us = projGuardRows env₁.find? entry us := by
@@ -243,7 +238,6 @@ theorem majorToCtor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : L
             cases ci' with
             | indInfo cvT caps =>
               dsimp only
-              have hTy : Res env₁ cvT.type := hx.facts.type hfT
               refine Rel.ite (fun _ => ?_) fun _ => ?_
               · -- K
                 refine Rel.bind (K.inferIO d hm) fun ti hti =>
@@ -276,8 +270,6 @@ theorem majorToCtor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : L
                 | const T' ust =>
                   dsimp only
                   refine Rel.ite (fun _ => ?_) fun _ => Rel.ok hm
-                  refine Rel.bind (familyNeverZeroAt_rel K hTy) fun v _ => ?_
-                  refine Rel.iteB v (fun _ => ?_) fun _ => Rel.ok hm
                   have hfab : Res env₁ (Expr.mkAppN (.const tbl.ctor ust)
                       (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)) := by
                     refine res_mkAppN (res_const.mpr (by rw [hec]; exact hs)) fun a ha => ?_
@@ -286,33 +278,7 @@ theorem majorToCtor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : L
                     · exact res_etaProjs hT hm _ a ha
                   exact Rel.ite (fun _ => Rel.ok hfab) fun _ => Rel.ok hm
                 | _ => exact Rel.ok hm
-              | none =>
-              dsimp only
-              refine Rel.ite (fun hA => ?_) fun _ => Rel.ok hm
-              · -- `And`
-                have hAs : (env₁.find? andName).isSome = true := hA ▸ hT
-                refine Rel.bind (K.inferIO d hm) fun ti hti =>
-                  Rel.bind (K.whnf d hti) fun tmaj htm => ?_
-                cases hfa : tmaj.getAppFn with
-                | const T' ust =>
-                  dsimp only
-                  rw [andRescueSlots_ext hx hAs]
-                  refine Rel.ite (fun _ => ?_) fun _ => Rel.ok hm
-                  have hfab : Res env₁ (Expr.mkAppN (.const rl.ctor ust)
-                      (tmaj.getAppArgs ++ [.proj T 0 major, .proj T 1 major])) := by
-                    refine res_mkAppN (res_const.mpr hs) fun a ha => ?_
-                    rcases List.mem_append.mp ha with ha | ha
-                    · exact res_getAppArgs htm a ha
-                    · simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
-                      rcases ha with rfl | rfl <;> exact res_proj.mpr ⟨hT, hm⟩
-                  refine Rel.ite (fun _ => ?_) fun _ => Rel.ok hm
-                  refine Rel.bind (K.inferIO d hfab) fun tf htf =>
-                    Rel.bind (K.defeq d htm htf) fun v _ => ?_
-                  refine Rel.iteB v (fun _ => ?_) fun _ => Rel.ok hm
-                  refine Rel.bind (Q := TT) (Rel.ite (fun _ => proofIrrel_rel K d hfab hm)
-                    fun _ => Rel.ok trivial) fun v' _ => ?_
-                  exact Rel.iteB v' (fun _ => Rel.ok hfab) fun _ => Rel.ok hm
-                | _ => exact Rel.ok hm
+              | none => exact Rel.ok hm
             | _ => exact Rel.ok hm
         | _ => exact Rel.ok hm
 

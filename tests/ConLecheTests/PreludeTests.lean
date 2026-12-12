@@ -20,8 +20,8 @@ and parses it at process initialisation; `preparePrelude`
 (`ConLeche/Frontend/Prepare.lean`) puts those declarations at the front
 of every stream it prepares — **the stream's own record where the
 stream has one**, one of these where it has none.  These guards pin the
-prelude's content — the four pinned inductive basis blocks, `And` and
-`Bool`: six records — and run the verified fold over the prelude alone at both
+prelude's content — the four pinned inductive basis blocks and
+`Bool`: five records — and run the verified fold over the prelude alone at both
 modes: the prelude is itself an accepted stream, so prepending it can
 never be what fails a run.  (The pinned-block RECOGNITION is the fold's
 since task #293, and the `prelude_*` e2e fixtures exercise it end to
@@ -42,57 +42,28 @@ def preludeIx : PreludeIx :=
 -- the prelude parses
 #guard builtinPreludeE.toOption.isSome
 
--- six records, in the committed file's order: the four pinned
--- inductive basis blocks and the `And` and `Bool` blocks (no quotient
--- records: a stream that uses `Quot` declares it) (`And` is pinned by
--- the fold, `andPinOk`, so the prelude carries it for a stream that
--- does not declare it: `ConLeche/PinGen/Prelude.lean`'s
--- `pinnedPreludeMembers`)
-#guard preludeIx.decls.size == 6
+-- five records, in the committed file's order: the four pinned
+-- inductive basis blocks and the `Bool` block (no quotient
+-- records: a stream that uses `Quot` declares it)
+#guard preludeIx.decls.size == 5
 #guard preludeIx.decls.toList.map (fun d => (d.names.head?).getD .anonymous) ==
-  [eqName, natName, emptyName, falseName, andName, boolName]
--- and the kinds: six inductive blocks
+  [eqName, natName, emptyName, falseName, boolName]
+-- and the kinds: five inductive blocks
 #guard preludeIx.decls.toList.map (fun d => match d with
   | .indDecl .. => 0 | .quotDecl .. => 1 | .axiomDecl _ => 2 | _ => 3) ==
-  [0, 0, 0, 0, 0, 0]
+  [0, 0, 0, 0, 0]
 
 /-- The fold accepts the prelude alone, at both modes, from the empty
-environment: 18 constants (11 basis + `And`, `And.intro`, `And.rec` +
-`Bool`, `Bool.false`, `Bool.true`, `Bool.rec`) and one projection
-table (`And`'s).  The four pinned blocks are compared with their pins
+environment: 15 constants (11 basis + `Bool`, `Bool.false`,
+`Bool.true`, `Bool.rec`) and no projection table.  The four pinned blocks are compared with their pins
 (`pinListOk`) and installed at the names their records declare. -/
 def preludeEnvSize (mode : CheckMode) : Option (Nat × Nat) :=
   match checkDecls mode natOpPinSets maxNatSizeDefault preludeIx.decls with
   | .ok env => some (env.consts.length, env.tables.length)
   | .error _ => none
 
-#guard preludeEnvSize .verified == some (18, 1)
-#guard preludeEnvSize .trusted == some (18, 1)
-
-/-! The `And` pin (`andPinOk`, `ConLeche/Kernel/Basis.lean`): the
-prelude's `And` block — the toolchain's, as exported — IS the pin, up
-to `ConstantInfo.canon`, so it passes the fold's gate; a record of
-another kind under a pinned `And` name, or the block with its
-parameter count changed, does not. -/
-
-/-- The prelude's `And` record. -/
-def preludeAnd : Declaration := preludeIx.decls.getD 4 default
-
-#guard preludeAnd.names == andPinNames
-#guard (match preludeAnd with
-  | .indDecl block nP => nP == 2 && canonEqList block andPin
-  | _ => false)
-#guard andPinOk preludeAnd
-#guard preludeIx.decls.all andPinOk
-#guard !andPinOk (.axiomDecl ⟨andName, [], .sort .zero⟩)
-#guard !andPinOk (.defnDecl ⟨andIntroName, [], .sort .zero⟩ (.sort .zero) .opaque)
-#guard (match preludeAnd with
-  | .indDecl block _ => !andPinOk (.indDecl block 1)
-  | _ => false)
--- a block that merely MENTIONS `And` (the prelude's `Bool`, a probe
--- axiom) is not held to the pin
-#guard andPinOk (.axiomDecl ⟨.str .anonymous "ConLecheTests.probe",
-  [], .const andName []⟩)
+#guard preludeEnvSize .verified == some (15, 0)
+#guard preludeEnvSize .trusted == some (15, 0)
 
 -- `preparePrelude` on a stream that declares NOTHING synthesises the
 -- whole prelude, in the prelude's order, and nothing else
@@ -108,7 +79,7 @@ def preludeAnd : Declaration := preludeIx.decls.getD 4 default
 def probeRec : Declaration :=
   .axiomDecl ⟨.str .anonymous "ConLecheTests.probe", [], .sort .zero⟩
 
-#guard (preparePrelude preludeIx #[probeRec]).size == 7
+#guard (preparePrelude preludeIx #[probeRec]).size == 6
 #guard (preparePrelude preludeIx #[probeRec]).back? == some probeRec
 
 end ConLecheTests
