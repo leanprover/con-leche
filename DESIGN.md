@@ -129355,3 +129355,69 @@ streams within ±1 %; verdicts unchanged.
     −2.3 % on Init, and the specialised recursors keep their
     reflection gains.  It still trails direct δ alone on both (by ~1
     point), and magma-list-deep keeps the δ re-linking loss.
+
+**Round 7 (2026-12-12/13): full `whnf` preparation, what it unfolds,
+free-variable storage, reuse on Mathlib** (commit f52e31aec).  Rounds 2–6
+prepared with cheap `whnfCore` (bit 32), which cannot unfold the matcher
+layers; full `whnf` on open terms (bit 32 off) is what the idea needs:
+grind-field-kernel-cancel (arena, v4.36, newer than the other perf
+tests) −41 % (8963, β-shaped δ) / −31 % (8451, direct δ).  All 46 perf
+tests of the current arena rebuilt on v4.36.0 (`_tmp/arena-latest`,
+the arena's build by hand: `Test` module, `lake env leanexport Test --
+<export-decls>`).
+
+*What the abstract reductions unfold* (grind-field-kernel-cancel, 8451):
+2 781 `abbrev` unfoldings (`brecOn`, `brecOn.go`, matchers, `casesOn`,
+`decide`, `BEq.beq`) and 653 `regular` ones (`cond`/`ite`/`dite`,
+decidability instances, the recursive callees once per declaration).
+Bit 65536: abstract reductions unfold only `abbrev`-hinted definitions.
+
+*Free-variable storage* (bit 16384): a body is opened once at free
+variables, normalised, and stored so; a use replaces the variables
+(`replaceFVarsC`) — no abstraction, no lifting.  Bit 32768: the lazy-δ
+sites substitute the raw body directly.  **Bug fixed**: in the
+free-variable modes "inside an abstract reduction" was the depth
+(`prepBase ≤ depth`), so closed subterms normalised during one were
+restricted too (literal-operation block, and with bit 65536 non-`abbrev`
+δ), and their incomplete normal forms entered the shared `whnf` memo —
+114947 rejected init-full (application type mismatch).  The test is now
+per term: a free variable at or above `prepBase`.
+
+| stream | 4101 direct δ | 8451 open whnf | 73987 open, `abbrev` δ | 49153 fvar whnf | 49411 + spec, β rules | 114689 fvar `abbrev` | 114947 + spec |
+|---|---|---|---|---|---|---|---|
+| init-full | −3.24 % | −4.92 % | **−5.34 %** | −3.17 % | −2.42 % | −4.88 % | −3.42 % |
+| mathlib-full | −1.39 %¹ | +5.27 %¹ | **+0.88 %** | | | +3.63 % | +4.36 % |
+| grind-field-kernel-cancel | +14.6 % | −31.5 % | −21.3 % | −25.9 % | −33.0 % | −17.0 % | −24.0 % |
+| grind-ring-5 (v4.36) | +1.2 % | −5.9 % | −5.1 % | −2.4 % | −5.1 % | −2.8 % | −4.4 % |
+| ite-taken-branch | −8.6 % | −21.4 % | −21.3 % | −16.3 % | −22.3 % | −16.3 % | −22.3 % |
+| short-circuit-and | −9.0 % | −29.7 % | −29.7 % | −17.2 % | −24.3 % | −17.2 % | −24.4 % |
+| unfold-before-literal | −11.5 % | −25.3 % | −25.3 % | −11.3 % | −24.0 % | −11.3 % | −24.0 % |
+| proj-app-lazy-delta | −12.0 % | −33.2 % | −33.2 % | −25.9 % | −32.3 % | −25.9 % | −32.3 % |
+| let-fold | −17.5 % | −23.0 % | −23.0 % | −17.1 % | −22.7 % | −17.1 % | −22.6 % |
+| magma-list-pair-n21 | −6.2 % | −14.4 % | −14.3 % | −41.4 % | −41.3 % | −41.5 % | −41.3 % |
+| magma-list-deep-n36 | +154 % | +52.0 % | +52.0 % | +133 % | +58.5 % | +133 % | +58.5 % |
+| magma-string-pair-n9 | +145 % | +66.6 % | +66.9 % | +124 % | +67.2 % | +124 % | +67.1 % |
+| discarded-argument-match | +9.7 % | +79.9 % | +79.9 % | +2.4 % | +69.9 % | +2.3 % | +70.1 % |
+| shared-subterm | −2.1 % | −10.9 % | −10.8 % | −2.6 % | −11.2 % | −2.6 % | −11.2 % |
+| folded-constant-first | −2.9 % | −22.6 % | −15.7 % | −4.1 % | −24.9 % | −3.9 % | −17.9 % |
+| refute-cheap-last | +4.8 % | +4.9 % | +4.9 % | +4.6 % | +3.9 % | +4.9 % | +3.7 % |
+
+¹ previous binary.  Other perf streams within ±3 %; verdicts as mode 0
+everywhere (all 46 tests; init-full; mathlib-full 691 203 accepted).
+
+*Reuse on Mathlib* (8451, use counters in the per-declaration state):
+12.4 M prepared bodies; 64 % used once in their declaration, 36 % at
+least twice, 7.1 % at least 5 times, 2.6 % at least 10, 0.04 % at least
+100; 542 k specialised rule bodies, 5.3 M firings.  (init-full, cheap
+preparation: 39 % used once, 8.5 uses on average.)
+
+12. The matcher fluff is what the preparation must remove, and `abbrev`
+    δ removes most of it: 73987 is the best all-round mode (init-full
+    −5.3 %, Mathlib +0.9 %, −15…−33 % on the newer arena tests).
+13. Mathlib's cost is single use: two thirds of its prepared bodies are
+    used once, where preparing is pure overhead.
+14. Storing at free variables keeps more sharing (magma-list-pair −41 %
+    against −14 %) but costs on Init/Mathlib against open terms.
+15. The remaining regressions are the δ re-linking (magma-list-deep,
+    magma-string-pair) and, without prepared lazy δ, the two-forms
+    effect (discarded-argument-match).
