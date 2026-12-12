@@ -129622,3 +129622,21 @@ placeholder while an entry is built and is not kept.
 About a point better on the arena streams, 0.7–0.8 points worse on
 init-full, where a definition is used at several demands and the base,
 no longer kept, is recomputed for each.
+
+**Round 14 (2026-12-13): ι hypotheses reuse the redex's prefix node**
+(bit 16777216, commit 927b3de62; the maintainer's idea, independent of
+the preparation).  A rule body is rewritten once per declaration so that
+each induction hypothesis' prefix `T.rec.{us} #p₁ … #p_rP` is one extra
+variable, instantiated with the redex's own prefix node (passed to
+`iotaRecI` by its three callers): no fresh partial-application spine,
+pointer equality down the prefix.  The rewritten body instantiates to
+the same term (the node *is* `T.rec p₁ … p_rP`): a substitution lemma,
+no new reduction rule.  On master's own path (16777216 against 0):
+init-full −0.20 %, mathlib-full +0.02 % (691 203 accepted);
+shared-subterm −8.1 %, folded-constant −4.7 %, refute-cheap-last −4.0 %,
+discarded-argument −3.8 %, short-circuit-and −3.8 %, ite-taken-branch
+−2.6 %, the proj/unfold tests ≈ −2.1 %, magma-list-deep −2.0 %,
+grind-ring-5 −1.5 %; worst identical-nesting +0.65 %, beta-ladder
++0.44 %, app-lam +0.31 %; no verdict changes (all 46 arena perf tests).
+On top of 6365443: shared-subterm −10.7 → −15.3 %, refute-cheap-last
++5.3 → +1.1 %, grind-ring-5 −4.5 → −5.4 %, the rest unchanged.
