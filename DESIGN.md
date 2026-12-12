@@ -129537,3 +129537,33 @@ demand) — the same backward-δ argument as hypothesis folding, no η.
 For `add`: `R1_0 (succ n) = λ m. R1_0 n m + 1`.  Caveat: brecOn's tuple
 memoises; through `R_0`/`R_1` separately `fib` relies on the `whnf` memo
 to stay linear.
+
+**Round 11 (2026-12-13): normalising under the leading λs** (bit
+4194304).  A prepared rule or definition body that normalises to a λ
+(a matcher's minor taking brecOn's tuple `b`, a function-valued result)
+is normalised under its leading λs too, stuck recursors there
+specialised; the spine applies those λs when the body is used, so this
+is still a prefix of the concrete reduction.  `_tmp/brec`, full δ:
+
+```
+RULE R4 succ (add):  (λ b. Nat.add (b.0 m) (OfNat.ofNat Nat 1 (instOfNatNat 1)))
+RULE R4 cons (len):  (λ b. Nat.add b.0 (OfNat.ofNat Nat 1 (instOfNatNat 1)))
+RULE R5 succ (fib):  (λ b. Nat.add b.1.0 b.0)        RULE R5 zero: (λ b. 1)
+```
+
+(The literal `OfNat.ofNat Nat 1 …` is an argument, which head
+normalisation does not reach; the course-of-values recursor `R1` keeps
+its `PProd.mk … (add._f (succ n) (R1 n)) (R1 n)` rule — fusion's
+territory.)
+
+| stream | 2105603 | 6299907 = + under λs | 2171139 (`abbrev`) | 6365443 = + under λs |
+|---|---|---|---|---|
+| init-full | +2.0 % | +3.1 % | −0.2 % | +0.1 % |
+| grind-field-kernel-cancel | −53.8 % | −65.7 % | −43.0 % | −53.8 % |
+| ite-taken-branch | −51.9 % | −68.5 % | −51.8 % | −68.4 % |
+| unfold-before-literal | −27.1 % | −56.1 % | −27.1 % | −56.1 % |
+| magma-list-deep-n36 | −1.2 % | −44.1 % | −1.2 % | −44.2 % |
+| grind-ring-5 | −3.1 % | −9.7 % | −2.8 % | −5.6 % |
+| shared-subterm | −11.9 % | −12.0 % | −12.0 % | −12.1 % |
+| discarded-argument-match | +80.6 % | +79.1 % | +80.7 % | +80.7 % |
+| refute-cheap-last | +5.0 % | +4.9 % | +5.0 % | +4.9 % |

@@ -1670,6 +1670,23 @@ def iotaRecAtI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
   | _ => pure none
 termination_by (lv, 27, 1, 0)
 
+/-- Task #666 spike, bit 4194304: normalise under the leading λs of a
+prepared body (open terms; the spine applies them when the body is
+used), specialising what gets stuck under them. -/
+def underLamsI (eager : Bool) (lv : Nat) (depth : Nat) (cheap : Bool) :
+    Nat → Array Expr → Expr → CheckCM Expr
+  | 0, _, w => pure w
+  | fuel + 1, doms, w =>
+    match w with
+    | .lam ty b => do
+      let b' ← if cheap then whnfCoreI eager lv true depth b else whnfI eager lv depth b
+      let doms' := doms.push ty
+      let b' ← if (← prepModeM) &&& 2 != 0 then specializeO fe doms'.size doms' 8 b' else pure b'
+      let b' ← underLamsI eager lv depth cheap fuel doms' b'
+      pure (.lam ty b')
+    | _ => pure w
+termination_by f _ _ => (lv, 23, f, 0)
+
 /-- Task #666 spike: the rule body of the specialised recursor `i` for
 the constructor of `rl`, over its binders and the constructor's fields:
 the stored rule at the prefix, its induction hypotheses folded into the
@@ -1702,6 +1719,8 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
             pure w
           else whnfI eager lv depth body
         let w ← if pm &&& 2 != 0 then specializeO fe allDoms.length allDoms.toArray 8 w else pure w
+        let w ← if pm &&& 4194304 != 0 then underLamsI eager lv depth (pm &&& 32 != 0) 16 allDoms.toArray w
+          else pure w
         if pm &&& 1048576 != 0 then
           dbgTrace s!"RULE R{i} {nameStrC rl.ctor} ({sr.k} params, {fdoms.size} fields): {ppS w}" fun _ => pure ()
         let b := mkLamsC allDoms w
@@ -1804,6 +1823,8 @@ def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
         else whnfI eager lv depth body
       let (doms, _) := lamDomsC k0 v #[]
       let w ← if pm0 &&& 2 != 0 then specializeO fe k0 doms 8 w else pure w
+      let w ← if pm0 &&& 4194304 != 0 then underLamsI eager lv depth (pm0 &&& 32 != 0) 16 doms w
+        else pure w
       if pm0 &&& 1048576 != 0 then
         dbgTrace s!"PREP {nameStrC n} ({k0} params): {ppS w}" fun _ => pure ()
       let r := (k0, withLamBodyC k0 v w, w)
