@@ -779,6 +779,32 @@ def nameStrC : Name → String
   | .str p s => nameStrC p ++ "." ++ s
   | .num p k => nameStrC p ++ "." ++ toString k
 
+/-- A compact rendering of a term (traces): `#i` bound variables,
+`x<i>` free ones, `R<i>` specialised recursors; cut after `fuel` nodes. -/
+partial def ppC (fuel : Nat) (e : Expr) : StateM Nat String := do
+  let n ← get
+  if n ≥ fuel then return "…"
+  set (n + 1)
+  match e with
+  | .bvar i => pure s!"#{i}"
+  | .fvar i _ => pure s!"x{i}"
+  | .sort _ => pure "Sort"
+  | .const c _ => pure (match specId? c with | some i => s!"R{i}" | none => nameStrC c)
+  | .app .. =>
+    let args := getAppArgsArr e
+    let mut out ← ppC fuel (Expr.getAppFn e)
+    for a in args do out := out ++ " " ++ (← ppC fuel a)
+    pure s!"({out})"
+  | .lam _ b => pure s!"(λ {← ppC fuel b})"
+  | .forallE t b => pure s!"(∀ {← ppC fuel t}, {← ppC fuel b})"
+  | .letE _ v b => pure s!"(let {← ppC fuel v}; {← ppC fuel b})"
+  | .lit (.natVal k) => pure (toString k)
+  | .lit _ => pure "lit"
+  | .proj _ i b => pure s!"{← ppC fuel b}.{i}"
+
+/-- `ppC` with a budget of 400 nodes. -/
+def ppS (e : Expr) : String := (ppC 400 e).run' 0
+
 /-! ### Task #666 spike: reduction of open terms (mode bit 8192)
 
 The prepared bodies are reduced in place, under their λs, with the
@@ -858,6 +884,8 @@ def getSpecO (fe : FEnv) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
       let ty := doms'.foldr (fun d acc => .forallE d acc) rest2
       let sr : SpecRec :=
         { recN := c, us, k := s, doms := doms'.toList, prefixAbs := pre', ty, mI, rP, isK, rules }
+      if (← prepModeM) &&& 1048576 != 0 then
+        dbgTrace s!"SPEC R{(← get).specs.size} := {nameStrC c} with {s} parameters, prefix {pre'.toList.map ppS}" fun _ => pure ()
       let i ← modifyGet fun st =>
         let i := st.specs.size
         (i, { st with specs := st.specs.push sr, specKey := st.specKey.insert (s, key) i })
@@ -1642,8 +1670,16 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
         if pm &&& 16 != 0 then dbgTrace s!"H {i} {hash rl.ctor}" fun _ => pure ()
         let w ← if pm &&& 8 != 0 then pure body
           else if pm &&& 32 != 0 then whnfCoreI eager lv true depth body
+          else if pm &&& 524288 != 0 then do
+            -- bit 524288: a rule body of a loop gets full δ
+            modify fun s => { s with maxNatSize := s.maxNatSize - 65536 * (if s.maxNatSize % 131072 ≥ 65536 then 1 else 0) }
+            let w ← whnfI eager lv depth body
+            modify fun s => { s with maxNatSize := s.maxNatSize + 65536 * (if pm &&& 65536 != 0 then 1 else 0) }
+            pure w
           else whnfI eager lv depth body
         let w ← if pm &&& 2 != 0 then specializeO fe allDoms.length allDoms.toArray 8 w else pure w
+        if pm &&& 1048576 != 0 then
+          dbgTrace s!"RULE R{i} {nameStrC rl.ctor} ({sr.k} params, {fdoms.size} fields): {ppS w}" fun _ => pure ()
         let b := mkLamsC allDoms w
         modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) b }
         return b
@@ -1744,6 +1780,8 @@ def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
         else whnfI eager lv depth body
       let (doms, _) := lamDomsC k0 v #[]
       let w ← if pm0 &&& 2 != 0 then specializeO fe k0 doms 8 w else pure w
+      if pm0 &&& 1048576 != 0 then
+        dbgTrace s!"PREP {nameStrC n} ({k0} params): {ppS w}" fun _ => pure ()
       let r := (k0, withLamBodyC k0 v w, w)
       modify fun s => { s with prepC := s.prepC.insert (n, us) r }
       return r

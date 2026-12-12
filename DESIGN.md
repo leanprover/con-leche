@@ -129458,3 +129458,44 @@ iterations), so specialising at the second rarely pays back.
     on grind-field-kernel-cancel and costs elsewhere.  Second-use δ
     trims Mathlib's single-use overhead a little (+0.88 → +0.63 %) at
     some cost on Init and a few arena tests.
+
+**Round 9 (2026-12-13): full δ in loop rule bodies; what brecOn
+functions specialise to.**  Bit 524288: a specialised rule body is
+normalised with full δ even under bit 65536.  Bit 1048576 dumps
+prepared bodies, specialised recursors and their rule bodies (`ppS`).
+
+| stream | 205058 JIT ι, `abbrev` rules | 139522 JIT ι, full δ rules | 467203 + `abbrev` bodies, second-use δ | 991491 = 467203, full δ rules |
+|---|---|---|---|---|
+| init-full | +5.5 % | +5.5 % | −4.2 % | −4.2 % |
+| grind-field-kernel-cancel | +7.2 % | +7.2 % | −21.2 % | −21.2 % |
+| grind-ring-5 | +4.8 % | +4.9 % | −3.9 % | −5.1 % |
+| ite-taken-branch | +14.5 % | +14.4 % | −22.0 % | −22.0 % |
+| shared-subterm | +1.2 % | −26.0 % | −10.2 % | −26.1 % |
+| refute-cheap-last | +22.2 % | −41.5 % | +26.8 % | −41.5 % |
+| discarded-argument-match | +26.6 % | +26.8 % | +110.1 % | +110.0 % |
+
+*A structurally recursive function* (`_tmp/brec`: `add`, `len`, `fib`
+by pattern matching, checked by `rfl`; mode 8455 + dump):
+
+```
+PREP add (2 params): ((Nat.brecOn.go (λ (∀ Nat, Nat)) #1 add._f).0 #0)
+PREP fib (1 params): (Nat.brecOn.go (λ Nat) #0 fib._f).0
+SPEC R0 := Nat.rec with 2 parameters   -- Nat.brecOn.go: motive, F
+RULE R0 Nat.succ: (PProd.mk (#2 (Nat.succ #0)) (PProd (#2 #0) (Nat.below #2 #0))
+                            (#1 (Nat.succ #0) (R0 #2 #1 #0)) (R0 #2 #1 #0))
+SPEC R1 := Nat.rec with 3 parameters   -- Nat.casesOn
+RULE R1 Nat.zero: #1      RULE R1 Nat.succ: (#1 #0)
+```
+
+The function's own body stops at a projection of `brecOn.go`: a stuck
+projection answers the *input* term (official semantics), so the
+reduced structure — the specialised `brecOn.go` recursor — is not
+exposed, and nothing `add`-specific is specialised.  The recursors that
+are built are the library's (`Nat.below`, `Nat.brecOn.go` with the step
+`F` as a parameter, `Nat.casesOn`), so every iteration still builds the
+`PProd` tuple, applies `F`, unfolds `add._f`, its matcher and
+`casesOn`, and projects.  Two steps past weak-head normalisation would
+be needed: keep the reduced structure in a stuck projection inside an
+abstract reduction (giving `(R x).0 y` with `R` specialised at
+`F := add._f`), and normalise the rule body's tuple fields, or fuse
+`.0 ∘ R` into one recursor, since that rule body is constructor-headed.
