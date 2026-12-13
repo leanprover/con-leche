@@ -129915,4 +129915,5 @@ specialised recursors a JIT trigger made); an inner loop met while
 normalising keeps all its rules normalised.  On top of JIT + hot callees
 (mode 912400643 against 643965187), every comparison-set stream moves by
 at most 0.1 %: the exit rule fires once per loop, so normalising it
-costs little either way.
+costs little either way.  mathlib-full: +2.61 % (against +2.60 %), all
+accepted.
