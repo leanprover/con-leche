@@ -994,6 +994,8 @@ recursor applied to exactly its parameters, indices and major becomes
 `R_i args`. -/
 def fuseProjM (sn : Name) (i : Nat) (b : Expr) : CheckCM (Option Expr) := do
   if (← prepModeM) &&& 33554432 == 0 then return none
+  -- nothing to fold in a declaration that has made no specialised recursor
+  if (← get).specs.size == 0 then return none
   match Expr.getAppFn b with
   | .const c _ =>
     match specId? c with
