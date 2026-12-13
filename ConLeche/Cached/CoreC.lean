@@ -817,6 +817,29 @@ body as hot. -/
 def markHotM (fe : FEnv) (e : Expr) : CheckCM Unit := do
   if (← prepModeM) &&& 536870912 == 0 then return
   let ((), (_, cs)) := (calleesGo fe e).run ({}, {})
+  if (← prepModeM) &&& 268435456 != 0 then
+    let old := (← get).hotC
+    for (c, _) in cs do
+      if !old.contains c then dbgTrace s!"HOT {c}" fun _ => pure ()
+  -- bit 128: a hot definition without λs (an instance, a constant) is
+  -- evaluated once and then cached, so its preparation is moot: the
+  -- definitions in its value become hot instead, transitively
+  let mut cs := cs
+  if (← prepModeM) &&& 128 != 0 then
+    let old := (← get).hotC
+    let mut work : Array Name := cs.fold (fun a c _ => if old.contains c then a else a.push c) #[]
+    while work.size > 0 do
+      let c := work.back!
+      work := work.pop
+      match fe.find? c with
+      | some (.defnInfo _ v _) =>
+        if lamCountC v == 0 then
+          let ((), (_, cs2)) := (calleesGo fe v).run ({}, {})
+          for (c2, _) in cs2 do
+            if !cs.contains c2 && !old.contains c2 then
+              cs := cs.insert c2 ()
+              work := work.push c2
+      | _ => pure ()
   modify fun s => { s with hotC := cs.fold (fun m c _ => m.insert c ()) s.hotC }
 
 /-- A dotted rendering of a name (traces). -/
@@ -2188,7 +2211,13 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
   -- bit 536870912: prepare at δ only a hot definition
   let pm ← if pm &&& 536870912 != 0 && (pm &&& bit) != 0 then
       match Expr.getAppFn e with
-      | .const n _ => if (← get).hotC.contains n then pure pm else pure (pm - bit)
+      | .const n _ =>
+        if (← get).hotC.contains n then pure pm
+        else
+          -- bit 268435456 (diagnostic): a δ left unprepared
+          if pm &&& 268435456 != 0 then
+            dbgTrace s!"COLD {bit} {nameStrC n} {abstract}" fun _ => pure ()
+          pure (pm - bit)
       | _ => pure (pm - bit)
     else pure pm
   if pm &&& bit == 0 then

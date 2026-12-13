@@ -129944,3 +129944,17 @@ unfolding in the declaration.  grind-field-kernel-cancel −63.2 % (was
 such definitions are unfolded a few times on concrete arguments, and
 their preparation (an abstract normalisation of the body) costs more
 than it saves.  Not kept; mathlib-full not run.
+
+**Round 28 (2026-12-13): hotness through constants.**  On
+grind-field-kernel-cancel the best mode left 2.7 M δ steps unprepared;
+the definitions among them were the comparison chain of `Nat`'s `compare`
+(`compareOfLessAndEq`, `ite`, `dite`, `Nat.decLt`, `Nat.decLe`, 126–247 k
+each) and `Poly.add` (134 k).  `instOrdNat` became hot, but its one
+unfolding per declaration came before that, and after it the reduction
+memo hands out its value: a definition without λs is evaluated once, so
+marking it hot prepares nothing, and the functions in its value were
+never marked.  Bit 128: a newly hot definition without λs passes
+hotness on to the definitions in its value, transitively.  Mode
+643965315 against 643965187: grind-field-kernel-cancel −63.7 % (was
+−56.0 %), init-full −1.1 % (was −0.3 %), magma-string-n4 −1.7 % (was
+−1.3 %), the rest of the comparison set unchanged (±0.2 %).
