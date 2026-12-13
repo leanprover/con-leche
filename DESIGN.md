@@ -129917,3 +129917,5 @@ normalising keeps all its rules normalised.  On top of JIT + hot callees
 at most 0.1 %: the exit rule fires once per loop, so normalising it
 costs little either way.  mathlib-full: +2.61 % (against +2.60 %), all
 accepted.
+Ruled 2026-12-13: no gain, so the switch is removed (bit 268435456 and
+`CState.jitRoots` gone).
