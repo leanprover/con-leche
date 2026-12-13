@@ -3282,6 +3282,8 @@ def defeqBodyI (eager : Bool) (lv : Nat) : Nat → Expr → Expr → CheckCM Boo
     -- task #666 spike: a specialised recursor never decides "not equal":
     -- a failure with one somewhere is compared again, every one turned back
     if r || (← prepModeM) &&& 2 == 0 then return r
+    -- no walk in a declaration that has made no specialised recursor
+    if (← get).specs.size == 0 then return false
     if (hasSpecGo a).run' {} || (hasSpecGo b).run' {} then
       let a' ← (deepUnspecGo fe a).run' {}
       let b' ← (deepUnspecGo fe b).run' {}
