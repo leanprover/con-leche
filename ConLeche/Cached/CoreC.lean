@@ -782,6 +782,16 @@ def appFnNC : Nat → Expr → Expr
   | n + 1, .app f _ => appFnNC n f
   | _, e => e
 
+/-- Whether `e` mentions the constant `c` (a rule's right-hand side:
+small, walked plainly). -/
+def mentionsConstC (c : Name) : Expr → Bool
+  | .const c' _ => c' == c
+  | .app f a => mentionsConstC c f || mentionsConstC c a
+  | .lam t b | .forallE t b => mentionsConstC c t || mentionsConstC c b
+  | .letE t v b => mentionsConstC c t || mentionsConstC c v || mentionsConstC c b
+  | .proj _ _ b => mentionsConstC c b
+  | _ => false
+
 /-- A dotted rendering of a name (traces). -/
 def nameStrC : Name → String
   | .anonymous => ""
@@ -1870,7 +1880,10 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
         modify fun s => { s with specRhsC := s.specRhsC.insert (i, rl.ctor) (mkLamsC allDoms body) }
         let pm ← prepModeM
         if pm &&& 16 != 0 then dbgTrace s!"H {i} {hash rl.ctor}" fun _ => pure ()
-        let w ← if pm &&& 8 != 0 then pure body
+        -- bit 268435456: a rule without induction hypotheses (the loop's
+        -- exit, fired once) keeps its plain body
+        let plainRule := pm &&& 268435456 != 0 && !mentionsConstC sr.recN peeled
+        let w ← if pm &&& 8 != 0 || plainRule then pure body
           else if pm &&& 32 != 0 then whnfCoreI eager lv true depth body
           else if pm &&& 524288 != 0 then do
             -- bit 524288: a rule body of a loop gets full δ
@@ -1879,8 +1892,8 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
             modify fun s => { s with maxNatSize := s.maxNatSize + 65536 * (if pm &&& 65536 != 0 then 1 else 0) }
             pure w
           else whnfI eager lv depth body
-        let w ← if pm &&& 2 != 0 then specializeO fe allDoms.length allDoms.toArray 8 w else pure w
-        let w ← refoldProjM w
+        let w ← if pm &&& 2 != 0 && !plainRule then specializeO fe allDoms.length allDoms.toArray 8 w else pure w
+        let w ← if plainRule then pure w else refoldProjM w
         let w ← if direct && ex > 0 then underLamsI eager lv depth (pm &&& 32 != 0) ex allDoms.toArray w
           else pure w
         if pm &&& 1048576 != 0 then
@@ -2076,6 +2089,9 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
     match Expr.getAppFn e with
     | .const n _ => dbgTrace s!"D {repr (headHintC fe e)} {nameStrC n}" fun _ => pure ()
     | _ => pure ()
+  -- the literal-computed operations are never unfolded inside an abstract
+  -- normalisation, whatever the preparation mode (JIT rule bodies too)
+  if abstract && accelHeadC e then return none
   if pm &&& bit == 0 then
     -- bit 32768: the lazy-δ sites substitute the raw body directly
     if bit == 4 && pm &&& 32768 != 0 then

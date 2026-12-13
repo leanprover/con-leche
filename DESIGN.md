@@ -129808,3 +129808,31 @@ reachability −69.8 %, grind-field-kernel-cancel −63.7 %, grind-ring-5
 −9.8 %, gf3-matrix-product −0.1 %, magma unchanged (−48 … −84 %),
 shared-subterm +5.4 %, fueled-chain +1.2 %.  Profile of mathlib-full in
 107225347 against 0 follows.
+
+**Round 21 (2026-12-13): the JIT design** (maintainer: no preparation
+at ordinary δ; the trigger is a loop — the second ι, on a marked
+hypothesis (bit 131072) — and only then the prefix is specialised and
+its rule bodies normalised with full δ, demand, nested specialisation,
+fusion and fold at demand).  Mode 107094274; with bit 268435456 a rule
+whose right-hand side does not mention the recursor (the loop's exit)
+keeps its plain body: 375529730.  (The switch now reads
+`maxNatSize % 2^30`; bit 2^27, the base, has no meaning.)  A bug fixed on
+the way: the guard keeping abstract reductions from δ-unfolding the
+literal-computed `Nat` operations sat behind the "δ preparation on" test,
+so in the JIT modes a rule body's full δ unfolded `Nat.div` into its
+unary fuel recursion (stack overflow on gf3, memory blow-up on
+init-full with all rules); it now comes first.  mathlib-full for round
+20's second-use mode with the hash-keyed δ bookkeeping: +4.26 %
+(unchanged).
+
+| stream | 107225347 (δ prep, second use) | 107094274 (JIT) | 375529730 (JIT, recursive rules) |
+|---|---|---|---|
+| init-full | +1.9 % | +2.5 % | +2.4 % |
+| reachability | −69.8 % | −49.5 % | −44.7 % |
+| grind-field-kernel-cancel | −63.6 % | −8.8 % | −8.4 % |
+| grind-ring-5 | −9.7 % | −4.4 % | −3.2 % |
+| gf3-matrix-product | −0.1 % | −0.1 % | −0.0 % |
+| magma-list-deep-n36 | −83.9 % | −85.1 % | −85.0 % |
+| magma-list-pair-n21 | −49.5 % | −43.8 % | −21.4 % |
+| magma-string-pair-n9 | −48.2 % | −38.0 % | −32.8 % |
+| shared-subterm | +5.5 % | −24.0 % | −23.9 % |
