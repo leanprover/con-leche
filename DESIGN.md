@@ -129702,3 +129702,34 @@ holds none (`bvarB = 0` → skip).
 
 The full-δ mode loses part of its grind-field-kernel-cancel gain to the
 cutoff: it has refolding targets with a closed major.
+
+**Round 17 (2026-12-13): the closed targets; `abbrev`-only δ dropped.**
+Round 16's cutoff assumed a refolding target's major is a bound field
+variable.  Diagnostic (bit 67108864: no cutoff, closed targets traced),
+grind-field-kernel-cancel, full δ: 80 closed targets, all of one shape,
+`(R112 999999).0` ×40, `(R78 999999).0` ×20, `(R38 999999).0` ×20 — a
+specialised course-of-values recursor at the literal `999999`, the fuel
+argument of grind's normaliser functions, inlined into a rule body by
+full δ.  The fold is an optimisation (`(R t).0` and `R_0 t` are
+interchangeable), but skipping it loses fusion exactly in the hottest
+loops.  The cutoff is gone; the walk's memo is the declaration's
+(`CState.refoldC`) instead of per call:
+
+| stream | 6299907 | 39854339, cutoff (round 16) | 39854339, declaration memo |
+|---|---|---|---|
+| init-full | +3.7 % | +5.1 % | +6.8 % |
+| grind-field-kernel-cancel | −64.3 % | −66.2 % | −67.4 % |
+| ite-taken-branch | −67.3 % | −73.7 % | −69.9 % |
+| short-circuit-and | −54.1 % | −83.8 % | −82.1 % |
+| magma-list-deep-n36 | −41.5 % | −41.5 % | −40.4 % |
+| grind-ring-5 | −8.8 % | −8.8 % | −6.2 % |
+| unfold-before-literal | −53.4 % | −52.3 % | −50.0 % |
+
+Complete, but neither cheaper nor uniformly better; the walk should give
+way to folding where the targets are made.
+
+*`abbrev`-only δ (bit 65536) is dropped from the reference modes*
+(maintainer, 2026-12-13): it makes the abstract reduction do less, in a
+way that depends on how a definition happens to be declared; its better
+init-full numbers come from doing less, not from doing the right thing.
+The reference is full δ, made affordable by demand and sharing.

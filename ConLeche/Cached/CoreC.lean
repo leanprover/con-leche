@@ -972,15 +972,22 @@ def fuseProjM (sn : Name) (i : Nat) (b : Expr) : CheckCM (Option Expr) := do
 /-- Task #666 spike, bit 33554432: refold `(R args).j` to `R_j args`
 everywhere in a prepared body (memoised walk). -/
 partial def refoldProjGo (e : Expr) : StateT (Std.HashMap Expr Expr) CheckCM Expr := do
-  -- a target `(R t).j` has the major, a bound field variable, among its
-  -- arguments: a closed subterm holds none
-  if e.bvarB == 0 then return e
+  -- no cutoff on closed subterms: δ inlines calls whose major is a
+  -- literal (fuel), `(R 999999).0`; the memo is the declaration's
+  -- (`CState.refoldC`), so a shared subterm is walked once
+  let diag := (← (prepModeM : CheckCM Nat)) &&& 67108864 != 0
+  match e with
+  | .bvar _ | .fvar .. | .sort _ | .const .. | .lit _ => return e
+  | _ => pure ()
   if let some r := (← get)[e]? then return r
   let r ← match e with
     | .proj sn i b => do
       let b' ← refoldProjGo b
       match ← (fuseProjM sn i b' : CheckCM _) with
-      | some f => pure f
+      | some f =>
+        if diag && e.bvarB == 0 then
+          dbgTrace s!"CLOSEDFUSE {ppS e}" fun _ => pure ()
+        pure f
       | none => pure (.proj sn i b')
     | .app f a => do pure (.app (← refoldProjGo f) (← refoldProjGo a))
     | .lam t b => do pure (.lam (← refoldProjGo t) (← refoldProjGo b))
@@ -993,7 +1000,10 @@ partial def refoldProjGo (e : Expr) : StateT (Std.HashMap Expr Expr) CheckCM Exp
 /-- `refoldProjGo` from an empty memo, where bit 33554432 is set. -/
 def refoldProjM (e : Expr) : CheckCM Expr := do
   if (← prepModeM) &&& 33554432 == 0 then return e
-  (refoldProjGo e).run' {}
+  let memo ← modifyGet fun s => (s.refoldC, { s with refoldC := {} })
+  let (r, memo) ← (refoldProjGo e).run memo
+  modify fun s => { s with refoldC := memo }
+  return r
 
 /-- `specializeM` on an open body over `k` binders (domains `doms`). -/
 def specializeO (fe : FEnv) (k : Nat) (doms : Array Expr) : Nat → Expr → CheckCM Expr
