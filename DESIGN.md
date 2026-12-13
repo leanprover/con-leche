@@ -129844,7 +129844,7 @@ mismatch" at `Polynomial.Chebyshev.one_sub_X_sq_mul_iterate_derivative_T_eq_poly
 `Polynomial x0`, the theorem's free variables).  Bisected over mode
 bits on mathlib-full: every JIT variant rejects, down to JIT with plain
 specialisation (139522); every δ-preparation mode accepts; JIT without
-rule-body normalisation (bit 8) accepts.  `_tmp/slice.py` cuts a
+rule-body normalisation (bit 8) accepts.  `scripts/slice-ndjson.py` cuts a
 declaration's dependency closure out of an export (6 010 of 691 203
 declarations here) and reproduces it.  A differential check (bit 2^30:
 at every specialised firing also the plain ι step of the same redex,
