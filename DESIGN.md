@@ -129958,3 +129958,16 @@ hotness on to the definitions in its value, transitively.  Mode
 643965315 against 643965187: grind-field-kernel-cancel −63.7 % (was
 −56.0 %), init-full −1.1 % (was −0.3 %), magma-string-n4 −1.7 % (was
 −1.3 %), the rest of the comparison set unchanged (±0.2 %).
+mathlib-full (mode 643965315): +2.65 % (was +2.60 %), all accepted.
+
+**Round 29 (2026-12-13): marking the hypotheses' prefix instead.**  The
+JIT marks every induction hypothesis of a plain ι reduct in
+`jitMarked`, never cleared within a declaration.  Tried: mark only the
+hypotheses' prefix node (the recursor at its parameters, motives and
+minors), once per ι step, and trigger on the redex's prefix.  Worse:
+gf3-matrix-product +7.4 % (was +3.4 %), init-full −0.6 % (was −1.1 %),
+grind-ring-5 −15.2 % (was −16.1 %), nothing better: the second ι of
+any redex at a prefix now specialises, two unrelated calls included,
+not only a recursion.  Not kept.  (The 3–4 % of hash-map work in the
+profile of round 26 is shared compiled code of all `HashMap Expr Unit` /
+`HashMap Nat Unit` users; `jitMarked` is not shown to be its source.)
