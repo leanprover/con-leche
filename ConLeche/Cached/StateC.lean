@@ -387,6 +387,8 @@ structure CState where
   prepared rule bodies (or from a prepared hot definition); only these
   are prepared at δ. -/
   hotC : Std.HashMap Name Unit := {}
+  /-- Task #666 spike: specialised recursors a JIT trigger made (loop roots) -/
+  jitRoots : Std.HashMap Nat Unit := {}
   /-- Task #666 spike: the specialised recursors, and their index by
   `(k, T.rec.{us} prefixAbs)`. -/
   specs : Array SpecRec := #[]
@@ -603,7 +605,7 @@ def CState.flushed (s : CState) : CState :=
       constTyAt := {}, constValAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
       defeqC := {}, instC := {}, eagerMemos := {},
-      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, ruleBodyXC := {}, projSpecKey := {}, refoldC := {}, hotC := {}, specs := #[], specKey := {}, specRhsC := {} }
+      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, ruleBodyXC := {}, projSpecKey := {}, refoldC := {}, hotC := {}, jitRoots := {}, specs := #[], specKey := {}, specRhsC := {} }
 
 def flushC : CheckCM Unit := modify (·.flushed)
 

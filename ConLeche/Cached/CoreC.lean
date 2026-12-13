@@ -1954,7 +1954,10 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
         if pm &&& 16 != 0 then dbgTrace s!"H {i} {hash rl.ctor}" fun _ => pure ()
         -- bit 268435456: a rule without induction hypotheses (the loop's
         -- exit, fired once) keeps its plain body
-        let plainRule := pm &&& 268435456 != 0 && !mentionsConstC sr.recN peeled
+        -- only for a loop root (the recursor a JIT trigger specialised); an
+        -- inner loop's exit rule is normalised
+        let plainRule := pm &&& 268435456 != 0 && (← get).jitRoots.contains i &&
+          !mentionsConstC sr.recN peeled
         let w ← if pm &&& 8 != 0 || plainRule then pure body
           else if pm &&& 32 != 0 then whnfCoreI eager lv true depth body
           else if pm &&& 524288 != 0 then do
@@ -2091,7 +2094,9 @@ def jitIotaI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
   let _ := (c, us, pre)
   if (← get).jitMarked.contains node then
     match ← getSpecO fe c us mI rP isK rules pre 0 #[] with
-    | some (i, _) => specIotaI eager lv depth i (args.extract rP (mI + 1))
+    | some (i, _) =>
+      modify fun s => { s with jitRoots := s.jitRoots.insert i () }
+      specIotaI eager lv depth i (args.extract rP (mI + 1))
     | none => return none
   else return none
 termination_by (lv, 28, 1, 0)

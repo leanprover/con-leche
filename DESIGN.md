@@ -129907,3 +129907,12 @@ JIT proper is small (`jitIotaI` 1.1 % inclusive, specialised firings
 1.8 %, rule bodies 0.6 %).  `fuseProjM` now returns at once in a
 declaration without specialised recursors: mathlib-full JIT +1.68 %
 (was +1.78 %), JIT + hot callees +2.60 % (was +2.74 %), all accepted.
+
+**Round 25 (2026-12-13): plain exit rule only for the loop root.**
+Bit 268435456 now keeps the plain body only for a rule without
+induction hypotheses of a *loop root* (`CState.jitRoots`: the
+specialised recursors a JIT trigger made); an inner loop met while
+normalising keeps all its rules normalised.  On top of JIT + hot callees
+(mode 912400643 against 643965187), every comparison-set stream moves by
+at most 0.1 %: the exit rule fires once per loop, so normalising it
+costs little either way.
