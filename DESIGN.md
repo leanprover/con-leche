@@ -129872,3 +129872,28 @@ body leaves as plain calls.  Bit 536870912 (built, not yet measured):
 definitions applied in a loop's prepared rule bodies (and, transitively,
 in prepared hot definitions) are *hot*, and only hot definitions are
 prepared at δ.
+
+**Round 23 (2026-12-13): JIT with hot callees; Mathlib.**  Hot callees
+(bit 536870912 on top of the JIT, δ preparation only for definitions
+applied in a loop's prepared rule bodies or, transitively, in prepared
+hot definitions; mode 643965187), against the plain JIT (107094274):
+
+| stream | JIT | JIT + hot callees |
+|---|---|---|
+| init-full | +2.6 % | −0.3 % |
+| mathlib-full | +1.78 % | +2.74 % |
+| reachability | −49.4 % | −69.2 % |
+| grind-field-kernel-cancel | −8.7 % | −56.0 % |
+| grind-ring-5 | −3.7 % | −15.8 % |
+| magma-list-deep n21 / n36 | −75.9 / −85.0 % | −77.1 / −85.5 % |
+| magma-list-pair n21 / n7 | −43.7 / −37.8 % | −48.2 / −53.6 % |
+| magma-string-pair-n9 | −37.8 % | −45.0 % |
+| shared-subterm | −23.7 % | −23.5 % |
+| gf3-matrix-product | +0.0 % | +3.4 % |
+| church-numerals | −0.1 % | −0.1 % |
+
+(Other comparison-set streams within ±1 %.)  All accept, mathlib-full's
+691 203 included.  The turn-back retry of round 22 now runs only in a
+declaration that has made a specialised recursor: without that guard
+it walked both sides of every failed comparison (mathlib-full JIT
++3.25 %, hot +4.20 %, church-numerals +5.9 %).
