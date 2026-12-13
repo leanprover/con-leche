@@ -129761,3 +129761,41 @@ first attempt).
 
 (Without keeping the spine: init-full +2.0 %, short-circuit-and −40.5 %,
 grind-field-kernel-cancel −55.8 %.)
+
+**Round 19 (2026-12-13): the comparison set; reachability.**  Ruling
+(maintainer): tests that ask whether a checker *avoids* evaluating an
+artificially expensive closed term are dropped from this task's
+comparisons — making the forbidden evaluation cheaper has no practical
+value.  Dropped (26): args-before-unfold, discarded-argument(-match),
+folded-constant-first/last, irrelevance-before-evaluation,
+irrelevance-refutes, refute-cheap-first/last, unroll-versus-evaluate,
+identical-nesting, ite-taken-branch(-bad), short-circuit-and(-bad),
+unfold-before-literal(-bad, -fallback), loop-unfolded-once(-bad),
+proj-applied-struct(-bad, -arg-bad), proj-app-lazy-delta,
+proj-lazy-struct, proj-cheap-struct, let-fold.  Kept (20): the real
+evaluation workloads (grind-field-kernel-cancel, grind-ring-5,
+gf3-matrix-product, the six magma certificates), the sharing tests
+(shared-subterm, repeated-subproblem), the cost-per-step and structural
+tests (app-lam, beta-ladder, let-ladder, shift-cascade, church-numerals,
+fueled-chain, prop-struct-projections, proj-stuck-struct).
+
+*Reachability* (arena test `reachability`: the verified BFS library
+github.com/Arrow7000/reachability v0.1.2 on Mathlib, six theorems by
+`decide +kernel` — plain structural recursion evaluated by the kernel;
+built with the arena's `lka.py build-test`, Lean v4.34.1, 18.1 MB, 4 413
+declarations):
+
+| mode | Δ against 0 (112.2 G) |
+|---|---|
+| 16777216 (prefix-node reuse = #670) | −1.6 % |
+| 4101 (direct δ) | −5.9 % |
+| 6299907 (full δ, demand, specialised recursors) | −53.3 % |
+| 39854339 (+ fusion, walk) | −66.1 % |
+| 106963203 (+ fold at demand) | −69.8 % |
+
+All accept.  Kept arena tests in 106963203 (round 18's table):
+grind-field-kernel-cancel −69.3 %, grind-ring-5 −9.3 %, gf3-matrix-product
+−5.8 %, magma-list-deep n21/n36 −76.4/−84.0 %, magma-list-pair n21/n7
+−49.6/−56.0 %, magma-string-pair-n9 −48.3 %, magma-string-n4 +1.3 %,
+shared-subterm −10.7 %, repeated-subproblem +0.2 %, the cost-per-step
+and structural tests within ±2.2 %.
