@@ -6925,6 +6925,13 @@
 ["lam",1,580]
 ]}
 ],"typePins":[
+{"name":"PUnit","type":
+{"root":2,"entries":[
+["ns","anon","u"],
+["lp",0],
+["s",1]
+]}
+},
 {"name":"Decidable.rec","type":
 {"root":31,"entries":[
 ["s","lzero"],
@@ -12929,6 +12936,13 @@
 ["lam",1,288]
 ]}
 ],"typePins":[
+{"name":"PUnit","type":
+{"root":2,"entries":[
+["ns","anon","u"],
+["lp",0],
+["s",1]
+]}
+},
 {"name":"Decidable.rec","type":
 {"root":31,"entries":[
 ["s","lzero"],

@@ -3405,6 +3405,18 @@
 # check phase job reports first; the operation's decline at install used
 # to overtake it.  Target verdict: 1.
 1 natop_typepin_foreign.ndjson
+# natop_punit_type (task #671): the `Init` cone of the pinned `Nat`
+# operations exported by lean4#17118's toolchain (pr-release-17118-bd0d5ed,
+# `scripts/natop-matrix.sh`), where `PUnit` is a `Type u` and `SUnit` the
+# `Sort u` unit.  The variant generated on that toolchain, whose
+# `Nat.div`/`Nat.mod` certificates use `SUnit`, is tried first and
+# matches.  The older variants' certificates use `PUnit.{1}` as a `Type`;
+# against this stream they fail at their `PUnit` type pin before any
+# certificate is inferred, which `natopPUnitOldDecline`
+# (tests/ConLecheTests/JobsTests.lean) pins by trying them alone (without
+# that type pin, inferring their certificates threw "application type
+# mismatch", a reject).  Target verdict: 0.
+0 natop_punit_type.ndjson
 # --- task #431: the STORED recursor installed once it agrees with the
 # generated one up to definitional equality (the type binder by binder).
 # stored_rec_outparam: a class with an `outParam` parameter, a structure

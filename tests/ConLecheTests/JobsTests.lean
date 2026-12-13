@@ -117,4 +117,29 @@ def natopForeignDeclines (path : System.FilePath) : IO Unit := do
 
 #eval natopForeignDeclines "tests/e2e/natop_typepin_foreign.ndjson"
 
+-- lean4#17118's `Init` (`PUnit` a `Type u`): accepted, by the variant
+-- generated on that toolchain, whose certificates use `SUnit`
+#eval sameAccept "tests/e2e/natop_punit_type.ndjson"
+
+/-- `natop_punit_type`'s `Nat.div` and `Nat.mod` against the OLDER variants
+only (`natOpPinSets.drop 1`): their certificates use `PUnit.{1}` as a
+`Type`, ill-typed against this stream's `PUnit : Type u`.  The nightly
+ones fail at their `PUnit` type pin, a boolean `false` (the release ones
+already at their ground guard), so the job declines; inferring the
+certificates would throw, a reject (task #671). -/
+def natopPUnitOldDecline (path : System.FilePath) (op : String) : IO Unit := do
+  let ds ← prepared path
+  let some k := ds.findIdx? (fun d => declCLabel d == s!"def {op}")
+    | throw <| IO.userError s!"{path}: no record {op}"
+  let old := natOpPinSets.drop 1
+  match recordJob .verified old maxNatSizeDefault none (buildIndex ds).freeze k ds[k]! with
+  | .error (.notImplemented m) =>
+    unless (m.splitOn "a type pin").length > 1 do
+      throw <| IO.userError s!"{path}: {op}: another decline: {m}"
+  | .error e => throw <| IO.userError s!"{path}: {op}: not a decline: {e}"
+  | .ok () => throw <| IO.userError s!"{path}: {op}: an older variant matched"
+
+#eval natopPUnitOldDecline "tests/e2e/natop_punit_type.ndjson" "Nat.div"
+#eval natopPUnitOldDecline "tests/e2e/natop_punit_type.ndjson" "Nat.mod"
+
 end ConLecheTests.Jobs

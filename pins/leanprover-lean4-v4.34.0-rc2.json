@@ -6210,6 +6210,13 @@
 ["lam",1,450]
 ]}
 ],"typePins":[
+{"name":"PUnit","type":
+{"root":2,"entries":[
+["ns","anon","u"],
+["lp",0],
+["s",1]
+]}
+},
 {"name":"Decidable.casesOn","type":
 {"root":34,"entries":[
 ["s","lzero"],
@@ -11689,6 +11696,13 @@
 ["lam",1,234]
 ]}
 ],"typePins":[
+{"name":"PUnit","type":
+{"root":2,"entries":[
+["ns","anon","u"],
+["lp",0],
+["s",1]
+]}
+},
 {"name":"Decidable.casesOn","type":
 {"root":34,"entries":[
 ["s","lzero"],

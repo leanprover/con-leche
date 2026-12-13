@@ -540,10 +540,12 @@ def isHelper (env : Environment) (spec : OpSpec) (c : Lean.Name) :
 proof may use whose *types* differ between supported toolchains, so
 that one toolchain's proof blob is ill-typed against another's stream
 although every name resolves.  Measured over the pins' and
-certificates' constants on every toolchain of the matrix: exactly
-these two — `Decidable` became a structure on lean4 master, which
-changed its recursor's and `casesOn`'s minor premises (the other
-constants' types agree, up to level-parameter names).  Per operation,
+certificates' constants on every toolchain of the matrix: `Decidable`
+became a structure on lean4 master, which changed its recursor's and
+`casesOn`'s minor premises, and `PUnit` went from `Sort u` to
+`Type u` (lean4#17118), which makes the `Nat.div`/`Nat.mod`
+certificates' `PUnit.{1}` a `Type 1` (the other constants' types
+agree, up to level-parameter names).  Per operation,
 the dump carries the generating toolchain's type of each of these the
 operation's pin or certificates mention; the install gate compares the
 stream's stored type against it by definitional equality before
@@ -553,7 +555,7 @@ decision and no certificate of a foreign toolchain is ever inferred.
 A new entry is needed when a new toolchain changes the type of a
 constant some certificate uses — `scripts/natop-matrix.sh` then exits
 3 (an ill-typed certificate is an error, not a fallthrough). -/
-def typePinNames : List Lean.Name := [``Decidable.rec, ``Decidable.casesOn]
+def typePinNames : List Lean.Name := [``PUnit, ``Decidable.rec, ``Decidable.casesOn]
 
 /-- The type pins of one operation: each type-pinned constant that the
 pin or the certificate proofs mention, with its type in the generating

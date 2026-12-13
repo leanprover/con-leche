@@ -129276,3 +129276,41 @@ within ±0.9 %, except discarded-argument +2.6 % (0.077 G → 0.080 G, a stream 
 the folding walk's one-time cost).  No verdict changes (46 arena streams, init-full,
 mathlib-full).  The generated C of `foldPrefixXP` has the walks' audited shape (no
 `lean_inc_ref` of a child before its `lean_is_exclusive_obj`).
+
+## TASK #671 — a `PUnit` type pin and a pin variant for lean4#17118, `PUnit : Type u` (2026-12-13, agent/17118-punit, base master d6f07c191)
+
+**Finding.**  lean4#17118 (open; disables structure η for unit-like structures) makes `PUnit` a
+`Type u` and adds `SUnit : Sort u`.  Its CI's `check-paranoid` test rejected: con-leche and
+con-ron "application type mismatch [at def Nat.mod]", both official kernels accepting.  Every
+committed variant's `Nat.div`/`Nat.mod` certificates use `PUnit.{1}` as a `Type` (a minor premise
+of `Nat.rec.{2}`); under the pull request that is a `Type 1`.  The variants' pins still match (the
+pinned values are unchanged) and no type pin covered `PUnit`, so the gate inferred a foreign
+certificate, and the thrown inference error became a reject instead of a skipped variant.
+
+**Rulings (maintainer, 2026-12-13).**  Add the new pin variant, and make the older ones skip by a
+type pin on `PUnit`, checked first (the most basic comparison, before `Decidable`'s recursors).
+
+**Change.**  `typePinNames := [PUnit, Decidable.rec, Decidable.casesOn]`; all five committed dumps
+regenerated on their own toolchains: only `Nat.div`/`Nat.mod` gain the `PUnit` type pin (`Sort u`),
+pins and proofs byte-identical.  New `pinners/leanprover-lean4-pr-releases-pr-release-17118-bd0d5ed/`
+and its dump, first in `#load_natop_pins`.  Its pins equal the 2026-12-12 ones; its `Nat.div`/
+`Nat.mod` certificates use `SUnit` where the older ones use `PUnit`, so it needs no `PUnit` type pin
+and is skipped on older streams by its ground guard (no `SUnit`).  The prelude regenerates
+byte-identically (it holds no `PUnit`).  No checker code changed: type pins are generic.
+
+The toolchain: no lean4-pr-releases release of #17118 had the `PUnit` change yet (`e464f94` still has
+`Sort u`); the dump was generated on the CI artifact of commit bd0d5edc, linked into elan under the
+name its release gets (`pr-release-17118-bd0d5ed`; the release workflow publishes the CI artifacts
+even when CI fails).  Until that release exists, `PINDUMP_INSTALL=1` cannot install the pinner.
+When #17118 lands, a nightly-named dump may replace this one (same definitions).
+
+**Verified.**  The #17118 `Init` (68513 declarations) accepted, verified mode; master's binary
+rejects the pinned-operation cone of that `Init` as CI did.  `scripts/natop-matrix.sh` accepts on
+pr-release-17118-bd0d5ed, nightly-2026-12-12, nightly-2026-11-16, v4.36.0, v4.34.0-rc2, v4.33.0.
+Fixture `natop_punit_type` (that cone, accept); `natopPUnitOldDecline` (JobsTests) pins that the
+older variants alone DECLINE `Nat.div`/`Nat.mod` there, the nightly ones at the type pin.
+`lake build`, `lake test` warning-free; `tests/arena.sh` green (six pinners reproduced).
+
+**Not done (kernel rules of #17118).**  con-leche keeps its unit-like definitional equality and has
+no install-time restriction of η to structures that cannot be unit types; against #17118 both accept
+more than official.  Neither changes a verdict of an official-accepted stream.
