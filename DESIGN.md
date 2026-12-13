@@ -129733,3 +129733,31 @@ way to folding where the targets are made.
 way that depends on how a definition happens to be declared; its better
 init-full numbers come from doing less, not from doing the right thing.
 The reference is full δ, made affordable by demand and sharing.
+
+**Round 18 (2026-12-13): fold at demand** (bit 67108864, on top of
+fusion 33554432).  No refolding walk: the reduction folds a projected
+recursor where it is demanded.  `whnfCore`'s projection step turns
+`(R t).j`, `R` a specialised recursor applied exactly, into `R_j t`
+before normalising the structure (which would fire `R` and build the
+tuple), and an application headed by such a projection is folded with
+its spine kept, `R_j t a…`, so the firing sees its whole demand (folding
+the head alone fires `R_j t` at demand 0 and loses the demand variant).
+A target in an argument position is folded if and when it is reduced —
+the fuel case `(R 999999).0` included — so the fold is complete and
+costs one constant-time test per projection step.  Turning a projected
+recursor back for defeq now turns its base back too (otherwise the
+projection step folds it again: a loop, exit 134 everywhere in the
+first attempt).
+
+| stream | 6299907 (no fusion) | 39854339 (walk, round 17) | 106963203 (fold at demand) |
+|---|---|---|---|
+| init-full | +3.7 % | +6.7 % | +1.2 % |
+| magma-list-deep-n36 | −41.5 % | −40.4 % | −84.0 % |
+| ite-taken-branch | −67.3 % | −69.9 % | −77.9 % |
+| grind-field-kernel-cancel | −64.3 % | −67.4 % | −69.3 % |
+| short-circuit-and | −54.1 % | −82.1 % | −80.4 % |
+| unfold-before-literal | −53.4 % | −50.1 % | −53.4 % |
+| grind-ring-5 | −8.8 % | −6.2 % | −9.3 % |
+
+(Without keeping the spine: init-full +2.0 %, short-circuit-and −40.5 %,
+grind-field-kernel-cancel −55.8 %.)

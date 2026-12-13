@@ -717,7 +717,7 @@ def specializeM (fe : FEnv) (depth : Nat) (fvs doms : Array Expr) : Nat → Expr
 
 /-- A specialised recursor's application turned back into the
 recursor's. -/
-def unspecM (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
+partial def unspecM (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
   match Expr.getAppFn e with
   | .const n _ =>
     match fe.find? n, specId? n with
@@ -727,7 +727,11 @@ def unspecM (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
         let args := getAppArgsArr e
         let m := k + (mI - rP) + 1
         if m ≤ args.size then
-          pure (some (mkAppRange (.proj sn j (mkAppRange (.const (specName base) []) args 0 m)) args m args.size))
+          -- the base turned back too: a projection of a specialised
+          -- recursor would fold again at demand
+          let inner := mkAppRange (.const (specName base) []) args 0 m
+          let inner' := ((← unspecM fe inner).getD inner)
+          pure (some (mkAppRange (.proj sn j inner') args m args.size))
         else pure none
       | some sr =>
         let args := getAppArgsArr e
@@ -975,7 +979,7 @@ partial def refoldProjGo (e : Expr) : StateT (Std.HashMap Expr Expr) CheckCM Exp
   -- no cutoff on closed subterms: δ inlines calls whose major is a
   -- literal (fuel), `(R 999999).0`; the memo is the declaration's
   -- (`CState.refoldC`), so a shared subterm is walked once
-  let diag := (← (prepModeM : CheckCM Nat)) &&& 67108864 != 0
+  let diag := false
   match e with
   | .bvar _ | .fvar .. | .sort _ | .const .. | .lit _ => return e
   | _ => pure ()
@@ -1000,6 +1004,8 @@ partial def refoldProjGo (e : Expr) : StateT (Std.HashMap Expr Expr) CheckCM Exp
 /-- `refoldProjGo` from an empty memo, where bit 33554432 is set. -/
 def refoldProjM (e : Expr) : CheckCM Expr := do
   if (← prepModeM) &&& 33554432 == 0 then return e
+  -- bit 67108864: no walk, the projection step folds at demand
+  if (← prepModeM) &&& 67108864 != 0 then return e
   let memo ← modifyGet fun s => (s.refoldC, { s with refoldC := {} })
   let (r, memo) ← (refoldProjGo e).run memo
   modify fun s => { s with refoldC := memo }
@@ -2360,9 +2366,24 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat)
         -- the argument loop over the whole spine, batching consecutive
         -- lambda binders into one substitution.
         let args ← pure (getAppArgsArr e)
+        -- task #666 spike, bit 67108864: a projection head that folds
+        -- keeps its spine (the firing sees the whole demand)
+        let folded ← if (← prepModeM) &&& 67108864 != 0 then
+            match h with
+            | .proj sn i pe => fuseProjM sn i pe
+            | _ => pure none
+          else pure none
+        match folded with
+        | some f => pure (.cont (Expr.mkAppN f args.toList))
+        | none =>
         let v ← whnfCoreI eager lv cheap depth h
         whnfAppI eager lv depth v args 0
     | .proj sn i pe => do
+      -- task #666 spike, bit 67108864: a projection of a specialised
+      -- recursor applied exactly is its projected recursor (fold at
+      -- demand)
+      if (← prepModeM) &&& 67108864 != 0 then
+        if let some f ← fuseProjM sn i pe then return .cont f
       -- the scrutinee by `whnf`, or by the cheap `whnfCore` in the
       -- cheap mode; stuck: the input itself, scrutinee as it was (see
       -- `whnfCoreBody`)
