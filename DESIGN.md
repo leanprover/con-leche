@@ -129799,3 +129799,12 @@ grind-field-kernel-cancel −69.3 %, grind-ring-5 −9.3 %, gf3-matrix-product
 −49.6/−56.0 %, magma-string-pair-n9 −48.3 %, magma-string-n4 +1.3 %,
 shared-subterm −10.7 %, repeated-subproblem +0.2 %, the cost-per-step
 and structural tests within ±2.2 %.
+
+**Round 20 (2026-12-13): Mathlib in the best mode.**  mathlib-full
+(691 203 accepted in every mode): fold at demand (106963203) +8.26 %;
+with preparation at the second unfolding in a declaration (107225347)
++4.16 %.  On the kept tests the second-use variant: init-full +2.0 %,
+reachability −69.8 %, grind-field-kernel-cancel −63.7 %, grind-ring-5
+−9.8 %, gf3-matrix-product −0.1 %, magma unchanged (−48 … −84 %),
+shared-subterm +5.4 %, fueled-chain +1.2 %.  Profile of mathlib-full in
+107225347 against 0 follows.
