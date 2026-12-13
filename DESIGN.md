@@ -129933,3 +129933,14 @@ positions (not demanded) or under the λ of a demand-0 body (the
 kept.  Rule bodies are already made per rule on its first firing
 (`specRhsI` is called only from a firing), so a branch never taken is
 never normalised.
+
+**Round 27 (2026-12-13): hot from the second δ.**  Tried on top of JIT +
+hot callees: a definition also becomes hot (prepared at δ) on its second
+unfolding in the declaration.  grind-field-kernel-cancel −63.2 % (was
+−55.8 %), magma-list-pair −49 / −55 % (was −48 / −54 %), but init-full
++6.9 % (was −0.2 %), magma-string-n4 +7.5 % (was −1.1 %), grind-ring-5
+−13.1 % (was −15.8 %), magma-list-deep −1.7 points; the rest within
+1 %.  Repeated δ outside a loop is no sign that preparation pays: most
+such definitions are unfolded a few times on concrete arguments, and
+their preparation (an abstract normalisation of the body) costs more
+than it saves.  Not kept; mathlib-full not run.
