@@ -383,6 +383,10 @@ structure CState where
   projSpecKey : Std.HashMap (Nat × Nat) Nat := {}
   /-- Task #666 spike: the refolding walk's memo, kept for the declaration. -/
   refoldC : Std.HashMap Expr Expr := {}
+  /-- Task #666 spike, bit 536870912: definitions called from a hot loop's
+  prepared rule bodies (or from a prepared hot definition); only these
+  are prepared at δ. -/
+  hotC : Std.HashMap Name Unit := {}
   /-- Task #666 spike: the specialised recursors, and their index by
   `(k, T.rec.{us} prefixAbs)`. -/
   specs : Array SpecRec := #[]
@@ -398,7 +402,7 @@ instance : Inhabited CState := ⟨{}⟩
 specialised recursors, bit 4 head-normalised bodies at lazy δ too, bit 8
 no head normalisation of the specialised rules' bodies. -/
 @[inline] def prepModeM : StateT CState CheckM Nat := do
-  pure ((← get).maxNatSize % 1073741824)
+  pure ((← get).maxNatSize % 2147483648)
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000
@@ -599,7 +603,7 @@ def CState.flushed (s : CState) : CState :=
       constTyAt := {}, constValAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
       defeqC := {}, instC := {}, eagerMemos := {},
-      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, ruleBodyXC := {}, projSpecKey := {}, refoldC := {}, specs := #[], specKey := {}, specRhsC := {} }
+      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, ruleBodyXC := {}, projSpecKey := {}, refoldC := {}, hotC := {}, specs := #[], specKey := {}, specRhsC := {} }
 
 def flushC : CheckCM Unit := modify (·.flushed)
 

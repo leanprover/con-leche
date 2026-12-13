@@ -792,6 +792,33 @@ def mentionsConstC (c : Name) : Expr → Bool
   | .proj _ _ b => mentionsConstC c b
   | _ => false
 
+/-- Task #666 spike: the definitions applied in `e` (memoised walk). -/
+partial def calleesGo (fe : FEnv) (e : Expr) :
+    StateM (Std.HashMap Expr Unit × Std.HashMap Name Unit) Unit := do
+  match e with
+  | .bvar _ | .fvar .. | .sort _ | .lit _ => return
+  | .const c _ =>
+    match fe.find? c with
+    | some (.defnInfo ..) => modify fun (v, r) => (v, r.insert c ())
+    | _ => pure ()
+    return
+  | _ => pure ()
+  if (← get).1.contains e then return
+  modify fun (v, r) => (v.insert e (), r)
+  match e with
+  | .app f a => do calleesGo fe f; calleesGo fe a
+  | .lam t b | .forallE t b => do calleesGo fe t; calleesGo fe b
+  | .letE t v b => do calleesGo fe t; calleesGo fe v; calleesGo fe b
+  | .proj _ _ b => calleesGo fe b
+  | _ => pure ()
+
+/-- Task #666 spike, bit 536870912: mark the definitions applied in a hot
+body as hot. -/
+def markHotM (fe : FEnv) (e : Expr) : CheckCM Unit := do
+  if (← prepModeM) &&& 536870912 == 0 then return
+  let ((), (_, cs)) := (calleesGo fe e).run ({}, {})
+  modify fun s => { s with hotC := cs.fold (fun m c _ => m.insert c ()) s.hotC }
+
 /-- A dotted rendering of a name (traces). -/
 def nameStrC : Name → String
   | .anonymous => ""
@@ -1075,6 +1102,49 @@ def specializeO (fe : FEnv) (k : Nat) (doms : Array Expr) : Nat → Expr → Che
           | none => pure s
         | _ => pure s
       | _ => pure s
+
+/-- Task #666 spike (diagnostic): every specialised recursor in `e`
+turned back into its recursor's application, recursively. -/
+partial def deepUnspecGo (fe : FEnv) (e : Expr) : StateT (Std.HashMap Expr Expr) CheckCM Expr := do
+  match e with
+  | .bvar _ | .fvar .. | .sort _ | .lit _ | .const .. => do
+    match ← (unspecM fe e : CheckCM _) with
+    | some u => if u == e then pure e else deepUnspecGo fe u
+    | none => pure e
+  | _ => do
+    if let some r := (← get)[e]? then return r
+    let r ← match e with
+      | .app .. => do
+        match ← (unspecM fe e : CheckCM _) with
+        | some u => deepUnspecGo fe u
+        | none =>
+          match e with
+          | .app f a => pure (.app (← deepUnspecGo fe f) (← deepUnspecGo fe a))
+          | _ => pure e
+      | .lam t b => do pure (.lam (← deepUnspecGo fe t) (← deepUnspecGo fe b))
+      | .forallE t b => do pure (.forallE (← deepUnspecGo fe t) (← deepUnspecGo fe b))
+      | .letE t v b => do pure (.letE (← deepUnspecGo fe t) (← deepUnspecGo fe v) (← deepUnspecGo fe b))
+      | .proj sn i b => do pure (.proj sn i (← deepUnspecGo fe b))
+      | _ => pure e
+    modify (·.insert e r)
+    return r
+
+/-- Task #666 spike: whether `e` mentions a specialised recursor
+(memoised walk). -/
+partial def hasSpecGo (e : Expr) : StateM (Std.HashMap Expr Bool) Bool := do
+  match e with
+  | .const c _ => return (specId? c).isSome
+  | .bvar _ | .fvar .. | .sort _ | .lit _ => return false
+  | _ => pure ()
+  if let some r := (← get)[e]? then return r
+  let r ← match e with
+    | .app f a => do pure ((← hasSpecGo f) || (← hasSpecGo a))
+    | .lam t b | .forallE t b => do pure ((← hasSpecGo t) || (← hasSpecGo b))
+    | .letE t v b => do pure ((← hasSpecGo t) || (← hasSpecGo v) || (← hasSpecGo b))
+    | .proj _ _ b => hasSpecGo b
+    | _ => pure false
+  modify (·.insert e r)
+  return r
 
 /-- Fold the induction hypotheses of a raw rule body: under `c` binders
 of `peeled` (the rule's right-hand side past its `rP` prefix λs), an
@@ -1894,6 +1964,7 @@ def specRhsI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec)
           else whnfI eager lv depth body
         let w ← if pm &&& 2 != 0 && !plainRule then specializeO fe allDoms.length allDoms.toArray 8 w else pure w
         let w ← if plainRule then pure w else refoldProjM w
+        markHotM fe w
         let w ← if direct && ex > 0 then underLamsI eager lv depth (pm &&& 32 != 0) ex allDoms.toArray w
           else pure w
         if pm &&& 1048576 != 0 then
@@ -1974,6 +2045,28 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
               else pure body
             let red := if (← prepModeM) &&& 256 != 0 then Expr.mkAppN body vals.toList
               else instRevO (Expr.lamBody vals.size body) vals
+            -- bit 2^30 (diagnostic): compare with the plain ι step of the
+            -- same redex
+            if (← prepModeM) &&& 1073741824 != 0 && sr.projOf.isNone then
+              match ← unspecM fe (mkAppRange (.const (specName i) []) args 0 (majPos + 1)) with
+              | some u =>
+                match fe.find? sr.recN with
+                | some (.recInfo cv mI rP isK rules) =>
+                  let uargs := getAppArgsArr u
+                  modify fun s => { s with maxNatSize := s.maxNatSize - 1073741824 }
+                  let pl ← iotaRecI eager lv depth sr.recN sr.us cv mI rP isK rules uargs (appFnNC (mI + 1 - rP) u)
+                  modify fun s => { s with maxNatSize := s.maxNatSize + 1073741824 }
+                  match pl with
+                  | some plain =>
+                    -- no nested validation
+                    modify fun s => { s with maxNatSize := s.maxNatSize - 1073741824 }
+                    let ok ← defeqI eager lv depth red plain
+                    modify fun s => { s with maxNatSize := s.maxNatSize + 1073741824 }
+                    if !ok then
+                      dbgTrace s!"BADFIRE R{i} {nameStrC cj} prefix {sr.prefixAbs.toList.map ppS}\n  major {ppS major}\n  spec  {ppS red}\n  plain {ppS plain}" fun _ => pure ()
+                  | none => dbgTrace s!"BADFIRE-PLAIN-STUCK R{i}" fun _ => pure ()
+                | _ => pure ()
+              | none => pure ()
             pure (some (mkAppRange red args (majPos + 1) args.size))
           else pure none
         | none => pure none
@@ -2023,6 +2116,7 @@ def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
         else whnfI eager lv depth body
       let (doms, _) := lamDomsC k0 v #[]
       let w ← if pm0 &&& 2 != 0 then specializeO fe k0 doms 8 w else pure w
+      markHotM fe w
       if pm0 &&& 1048576 != 0 then
         dbgTrace s!"PREP {nameStrC n} ({k0} params): {ppS w}" fun _ => pure ()
       let r := (k0, withLamBodyC k0 v w, w)
@@ -2092,6 +2186,12 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
   -- the literal-computed operations are never unfolded inside an abstract
   -- normalisation, whatever the preparation mode (JIT rule bodies too)
   if abstract && accelHeadC e then return none
+  -- bit 536870912: prepare at δ only a hot definition
+  let pm ← if pm &&& 536870912 != 0 && (pm &&& bit) != 0 then
+      match Expr.getAppFn e with
+      | .const n _ => if (← get).hotC.contains n then pure pm else pure (pm - bit)
+      | _ => pure (pm - bit)
+    else pure pm
   if pm &&& bit == 0 then
     -- bit 32768: the lazy-δ sites substitute the raw body directly
     if bit == 4 && pm &&& 32768 != 0 then
@@ -2496,6 +2596,7 @@ def inferSpineI (eager : Bool) (lv : Nat) (io : Bool) (depth : Nat) :
       let dom' ← instListRevM dom acc
       let ta ← inferI eager lv io depth a
       unless ← defeqArgI eager lv depth a ta dom' do
+        dbgTrace s!"MISMATCH1 arg={ppS a}\n  has type {ppS ta}\n  expected {ppS dom'}" fun _ => pure ()
         throw (.invalid "application type mismatch")
       inferSpineI eager lv io depth body (acc.push a) rest
     | _ => do
@@ -2505,6 +2606,11 @@ def inferSpineI (eager : Bool) (lv : Nat) (io : Bool) (depth : Nat) :
       | .forallE dom body => do
         let ta ← inferI eager lv io depth a
         unless ← defeqArgI eager lv depth a ta dom do
+          dbgTrace s!"MISMATCH2" fun _ => pure ()
+          let ta' ← (deepUnspecGo fe ta).run' {}
+          let dom' ← (deepUnspecGo fe dom).run' {}
+          let ok ← defeqArgI eager lv depth a ta' dom'
+          dbgTrace s!"RETRY after deep unspec: {ok}; changed {!(ta' == ta)} {!(dom' == dom)}" fun _ => pure ()
           throw (.invalid "application type mismatch")
         inferSpineI eager lv io depth body #[a] rest
       | _ => throw (.invalid "function expected")
@@ -3171,6 +3277,20 @@ termination_by (lv, 63, 0, 0)
 
 /-- Twin of `defeqBody`. -/
 def defeqBodyI (eager : Bool) (lv : Nat) : Nat → Expr → Expr → CheckCM Bool :=
+  fun depth a b => do
+    let r ← defeqBody0I eager lv depth a b
+    -- task #666 spike: a specialised recursor never decides "not equal":
+    -- a failure with one somewhere is compared again, every one turned back
+    if r || (← prepModeM) &&& 2 == 0 then return r
+    if (hasSpecGo a).run' {} || (hasSpecGo b).run' {} then
+      let a' ← (deepUnspecGo fe a).run' {}
+      let b' ← (deepUnspecGo fe b).run' {}
+      return ← defeqI eager lv depth a' b'
+    return false
+termination_by (lv, 65, 0, 0)
+
+/-- Twin of `defeqBody` (the comparison proper). -/
+def defeqBody0I (eager : Bool) (lv : Nat) : Nat → Expr → Expr → CheckCM Bool :=
   fun depth a b => do
     if a == b then pure true else
     match ctorTargetForC fe eager a b with

@@ -129836,3 +129836,39 @@ init-full with all rules); it now comes first.  mathlib-full for round
 | magma-list-pair-n21 | −49.5 % | −43.8 % | −21.4 % |
 | magma-string-pair-n9 | −48.2 % | −38.0 % | −32.8 % |
 | shared-subterm | +5.5 % | −24.0 % | −23.9 % |
+
+**Round 22 (2026-12-13): the JIT design, measured and debugged.**
+mathlib-full for JIT (107094274): **rejected** — "application type
+mismatch" at `Polynomial.Chebyshev.one_sub_X_sq_mul_iterate_derivative_T_eq_poly_in_T._proof_1_1`
+(a `grind` proof evaluating `Lean.Grind.CommRing.Expr.denote` over
+`Polynomial x0`, the theorem's free variables).  Bisected over mode
+bits on mathlib-full: every JIT variant rejects, down to JIT with plain
+specialisation (139522); every δ-preparation mode accepts; JIT without
+rule-body normalisation (bit 8) accepts.  `_tmp/slice.py` cuts a
+declaration's dependency closure out of an export (6 010 of 691 203
+declarations here) and reproduces it.  A differential check (bit 2^30:
+at every specialised firing also the plain ι step of the same redex,
+compared by the checker's defeq, re-entrancy guarded) found the firing:
+`Expr.denote`'s specialised recursor `R5` at `Expr.mul`, whose
+normalised rule body is `λ a b. R6 b (R5 a)` — full δ unfolded
+`(denote a) * (denote b)` into the polynomial multiplication, specialised
+as `R6` (parameter `b`, major `R5 a`) — against the plain
+`HMul.hMul … (denote a) (denote b)`.  Not a wrong reduct but an
+incomplete comparison: turning specialised recursors back only at the
+head of a stuck comparison misses forms inside prefixes and majors.
+Fix: `defeqBodyI` compares again, with every specialised recursor in
+both sides turned back (`deepUnspecGo`), when a comparison fails and
+either side mentions one (`hasSpecGo`; a walk on failures only).  The
+slice then accepts in every mode.  (`KnotCongr`: `defeqBodyI_congr`
+and `inferSpineI_congr` `sorry`.)
+
+Where the JIT loses on grind-field-kernel-cancel (149.5 G against
+δ preparation's 59.7 G): 1.49 M plain ι steps against 356 k specialised
+firings (δ preparation: 8 k plain, 2.35 M specialised) — `Bool.rec`
+534 k, `Ordering.rec` 214 k, `Nat.rec` 214 k, grind's recursors 493 k:
+the matchers, `ite`/`cond` and comparisons of *helper functions* a loop
+calls in argument positions, which head normalisation of the loop's rule
+body leaves as plain calls.  Bit 536870912 (built, not yet measured):
+definitions applied in a loop's prepared rule bodies (and, transitively,
+in prepared hot definitions) are *hot*, and only hot definitions are
+prepared at δ.

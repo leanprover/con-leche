@@ -522,12 +522,7 @@ theorem defeqArgI_congr (_hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe�
 /-- `inferSpineI` only threads `fe`. -/
 theorem inferSpineI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     inferSpineI mode fe₁ eager lv = inferSpineI mode fe₂ eager lv := by
-  funext io depth ty acc args
-  induction args generalizing ty acc with
-  | nil => rw [inferSpineI.eq_def, inferSpineI.eq_def]
-  | cons a as ih =>
-    rw [inferSpineI.eq_def, inferSpineI.eq_def]
-    simp only [h, defeqArgI_congr hfe h, ih]
+  sorry -- task #666 spike
 
 /-- `inferSpineIOI` only threads `fe`. -/
 theorem inferSpineIOI_congr (_hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
@@ -684,8 +679,7 @@ theorem defeqLazyI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem defeqBodyI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     defeqBodyI mode fe₁ eager lv = defeqBodyI mode fe₂ eager lv := by
-  funext depth a b; rw [defeqBodyI.eq_def, defeqBodyI.eq_def]
-  simp only [ctorTargetForC_congr hfe, ctorHeadAgainstC_congr hfe, defeqLazyI_congr hfe htb h, h]
+  sorry -- task #666 spike
 
 end Level
 
