@@ -292,9 +292,21 @@ structure SpecRec where
 def specName (i : Nat) : Name := .num (.str .anonymous "_conleche_spec") i
 
 /-- The number of a specialised recursor's constant. -/
+def specRoot : Name := .str .anonymous "_conleche_spec"
+
+/-- (The root's cached hash first: almost every constant fails there.) -/
 def specId? : Name → Option Nat
-  | .num (.str .anonymous "_conleche_spec") i => some i
+  | .num p i => if p.hashData == specRoot.hashData && p == specRoot then some i else none
   | _ => none
+
+/-- Task #666 spike: a `(name, levels)` key hashed by the name's cached
+hash alone (a level list has no cached hash); equality compares both. -/
+structure NLK where
+  n : Name
+  us : List Level
+  deriving BEq
+
+instance : Hashable NLK := ⟨fun k => k.n.hashData⟩
 
 /-- Per-declaration state: the memo caches for the five entry points
 (the plain tower's in their own fields, the eager tower's in
@@ -341,12 +353,12 @@ structure CState where
   maxNatSize : Nat := maxNatSizeDefault
   /-- Task #666 spike: the definitions' bodies head-normalised under
   their leading λs (`(name, levels) ↦ (λ count, body)`). -/
-  prepC : Std.HashMap (Name × List Level) (Nat × Expr × Expr) := {}
+  prepC : Std.HashMap NLK (Nat × Expr × Expr) := {}
   /-- Task #666 spike, bit 16384: prepared bodies kept at their free
   variables `(λ count, first variable, body)`. -/
-  prepF : Std.HashMap (Name × List Level) (Nat × Nat × Expr) := {}
+  prepF : Std.HashMap NLK (Nat × Nat × Expr) := {}
   /-- Task #666 spike: uses of each prepared body in the declaration. -/
-  prepUseC : Std.HashMap (Name × List Level) Nat := {}
+  prepUseC : Std.HashMap NLK Nat := {}
   /-- Task #666 spike, bit 131072: recursor prefixes seen at an ι step
   (the second sighting specialises). -/
   jitSeen : Std.HashMap (Name × List Level × Array Expr) Unit := {}
@@ -354,15 +366,15 @@ structure CState where
   steps (their nodes); one of them reduced is a loop. -/
   jitMarked : Std.HashMap Expr Unit := {}
   /-- Task #666 spike, bit 262144: δ unfoldings per definition. -/
-  jitUseC : Std.HashMap (Name × List Level) Nat := {}
+  jitUseC : Std.HashMap NLK Nat := {}
   /-- Task #666 spike, bit 4194304: prepared bodies under a demand of
   `e` applied arguments (normalised under that many λs). -/
-  prepAppC : Std.HashMap (Name × List Level × Nat) Expr := {}
+  prepAppC : Std.HashMap (NLK × Nat) Expr := {}
   specAppC : Std.HashMap (Nat × Name × Nat) Expr := {}
   /-- Task #666 spike, bit 8388608: bodies made directly for their
   demand `(λ count, λ form, body)`, and the definitions' λ counts. -/
-  prepDemC : Std.HashMap (Name × List Level × Nat) (Nat × Expr × Expr) := {}
-  prepKC : Std.HashMap (Name × List Level) Nat := {}
+  prepDemC : Std.HashMap (NLK × Nat) (Nat × Expr × Expr) := {}
+  prepKC : Std.HashMap NLK Nat := {}
   /-- Task #666 spike, bit 16777216: rule bodies whose hypotheses' prefix
   `c.{us} #p₁ … #p_rP` is one extra variable (the redex's prefix node). -/
   ruleBodyXC : Std.HashMap (Name × Name × List Level) Expr := {}

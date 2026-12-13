@@ -1993,18 +1993,18 @@ termination_by (lv, 28, 1, 0)
 recursors specialised (mode bit 2); made on first use, per declaration. -/
 def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Level)
     (v : Expr) : CheckCM (Nat × Expr × Expr) := do
-  match (← get).prepC[(n, us)]? with
+  match (← get).prepC[(⟨n, us⟩ : NLK)]? with
   | some r => pure r
   | none =>
     let pm0 ← prepModeM
     let k0 := lamCountC v
     if pm0 &&& 4096 != 0 || (pm0 &&& 2048 != 0 && pm0 &&& 32 != 0 && headInertC fe (Expr.lamBody k0 v)) then
       let r := (k0, v, Expr.lamBody k0 v)
-      modify fun s => { s with prepC := s.prepC.insert (n, us) r }
+      modify fun s => { s with prepC := s.prepC.insert (⟨n, us⟩ : NLK) r }
       return r
     if pm0 &&& 8192 != 0 then
       let body := Expr.lamBody k0 v
-      modify fun s => { s with prepC := s.prepC.insert (n, us) (k0, v, body) }
+      modify fun s => { s with prepC := s.prepC.insert (⟨n, us⟩ : NLK) (k0, v, body) }
       if pm0 &&& 16 != 0 then dbgTrace s!"P {hash n} {hash us}" fun _ => pure ()
       let w ← if pm0 &&& 32 != 0 then whnfCoreI eager lv true depth body
         else whnfI eager lv depth body
@@ -2013,13 +2013,13 @@ def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
       if pm0 &&& 1048576 != 0 then
         dbgTrace s!"PREP {nameStrC n} ({k0} params): {ppS w}" fun _ => pure ()
       let r := (k0, withLamBodyC k0 v w, w)
-      modify fun s => { s with prepC := s.prepC.insert (n, us) r }
+      modify fun s => { s with prepC := s.prepC.insert (⟨n, us⟩ : NLK) r }
       return r
     let depth := prepDepth depth
     let (fvs, doms, body) := openLamsC depth 0 (lamCountC v) v #[] #[]
     let k := fvs.size
     -- the plain body first: an unfolding during its own normalisation reads it
-    modify fun s => { s with prepC := s.prepC.insert (n, us) (k, v, Expr.lamBody k v) }
+    modify fun s => { s with prepC := s.prepC.insert (⟨n, us⟩ : NLK) (k, v, Expr.lamBody k v) }
     let pm ← prepModeM
     if pm &&& 16 != 0 then dbgTrace s!"P {hash n} {hash us}" fun _ => pure ()
     let w ← if pm &&& 32 != 0 then whnfCoreI eager lv true (depth + k) body
@@ -2027,7 +2027,7 @@ def prepBodyI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
 
     let w ← if pm &&& 2 != 0 then specializeM fe depth fvs doms 8 w else pure w
     let r := (k, Expr.closeLamsC doms.toList depth w, Expr.abstractRangeC w depth k)
-    modify fun s => { s with prepC := s.prepC.insert (n, us) r }
+    modify fun s => { s with prepC := s.prepC.insert (⟨n, us⟩ : NLK) r }
     pure r
 termination_by (lv, 24, 0, 0)
 
@@ -2036,20 +2036,20 @@ free variables, head-normalised, and kept so (no abstraction): a use
 replaces the variables (`replaceFVarsC`). -/
 def prepBodyF (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Level)
     (v : Expr) : CheckCM (Nat × Nat × Expr) := do
-  match (← get).prepF[(n, us)]? with
+  match (← get).prepF[(⟨n, us⟩ : NLK)]? with
   | some r => pure r
   | none =>
     let pm ← prepModeM
     let k0 := lamCountC v
     let base := prepDepth depth
     let (fvs, doms, body) := openLamsC base 0 k0 v #[] #[]
-    modify fun s => { s with prepF := s.prepF.insert (n, us) (k0, base, body) }
+    modify fun s => { s with prepF := s.prepF.insert (⟨n, us⟩ : NLK) (k0, base, body) }
     if pm &&& 16 != 0 then dbgTrace s!"P {hash n} {hash us}" fun _ => pure ()
     let w ← if pm &&& 32 != 0 then whnfCoreI eager lv true (base + k0) body
       else whnfI eager lv (base + k0) body
     let w ← if pm &&& 2 != 0 then specializeM fe base fvs doms 8 w else pure w
     let r := (k0, base, w)
-    modify fun s => { s with prepF := s.prepF.insert (n, us) r }
+    modify fun s => { s with prepF := s.prepF.insert (⟨n, us⟩ : NLK) r }
     pure r
 termination_by (lv, 24, 1, 0)
 
@@ -2058,8 +2058,8 @@ termination_by (lv, 24, 1, 0)
 def countUseM (pm : Nat) (n : Name) (us : List Level) : CheckCM Unit := do
   if pm &&& 16 != 0 then
     let c ← modifyGet fun s =>
-      let c := (s.prepUseC[(n, us)]?.getD 0) + 1
-      (c, { s with prepUseC := s.prepUseC.insert (n, us) c })
+      let c := (s.prepUseC[(⟨n, us⟩ : NLK)]?.getD 0) + 1
+      (c, { s with prepUseC := s.prepUseC.insert (⟨n, us⟩ : NLK) c })
     if c == 1 || c == 2 || c == 5 || c == 10 || c == 100 then
       dbgTrace s!"Q {c}" fun _ => pure ()
 
@@ -2106,7 +2106,7 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
             let (k, base, w) := r
             mkAppRange (Expr.replaceFVarsC (fun i => if base ≤ i ∧ i < base + k then args[i - base]? else none) w)
               args k args.size
-          match (← get).prepF[(n, us)]? with
+          match (← get).prepF[(⟨n, us⟩ : NLK)]? with
           | some r =>
             if r.1 ≤ args.size then do countUseM pm n us; return some (useF r)
             else return (← unfoldDefinitionI fe e)
@@ -2122,31 +2122,31 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
           -- bit 4194304: the demand of the spine's extra arguments
           let e := args.size - k
           let body ← if pm &&& 4194304 != 0 && e > 0 && (match body with | .lam .. => true | _ => false) then
-              match (← get).prepAppC[(n, us, e)]? with
+              match (← get).prepAppC[((⟨n, us⟩ : NLK), e)]? with
               | some b => pure b
               | none => do
                 let (doms, _) := lamDomsC k lam #[]
                 let b ← underLamsI eager lv depth (pm &&& 32 != 0) e doms body
-                modify fun s => { s with prepAppC := s.prepAppC.insert (n, us, e) b }
+                modify fun s => { s with prepAppC := s.prepAppC.insert ((⟨n, us⟩ : NLK), e) b }
                 pure b
             else pure body
           if pm &&& 512 != 0 then pure (mkAppRange (withLamBodyC k lam body) args 0 args.size)
           else pure (mkAppRange (instRevRangeO body args 0 k) args k args.size)
         if pm &&& 8388608 != 0 then
           -- bit 8388608: one body per demand, made directly
-          let k ← match (← get).prepKC[(n, us)]? with
+          let k ← match (← get).prepKC[(⟨n, us⟩ : NLK)]? with
             | some k => pure k
             | none => do
               let v ← constValAtM fe n n us
               let k := lamCountC v
-              modify fun s => { s with prepKC := s.prepKC.insert (n, us) k }
+              modify fun s => { s with prepKC := s.prepKC.insert (⟨n, us⟩ : NLK) k }
               pure k
           if k > args.size then return (← unfoldDefinitionI fe e)
           let dem := if pm &&& 4194304 != 0 then args.size - k else 0
-          let r ← match (← get).prepDemC[(n, us, dem)]? with
+          let r ← match (← get).prepDemC[((⟨n, us⟩ : NLK), dem)]? with
             | some r => pure r
             | none => do
-              let had := (← get).prepC.contains (n, us)
+              let had := (← get).prepC.contains (⟨n, us⟩ : NLK)
               let v ← constValAtM fe n n us
               let (k', lam, body) ← prepBodyI eager lv depth n us v
               let body ← if dem > 0 && (match body with | .lam .. => true | _ => false) then do
@@ -2154,13 +2154,13 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
                   underLamsI eager lv depth (pm &&& 32 != 0) dem doms body
                 else pure body
               let r := (k', withLamBodyC k' lam body, body)
-              modify fun s => { s with prepDemC := s.prepDemC.insert (n, us, dem) r,
-                                       prepC := if had then s.prepC else s.prepC.erase (n, us) }
+              modify fun s => { s with prepDemC := s.prepDemC.insert ((⟨n, us⟩ : NLK), dem) r,
+                                       prepC := if had then s.prepC else s.prepC.erase (⟨n, us⟩ : NLK) }
               pure r
           let (k', lam, body) := r
           if pm &&& 512 != 0 then return some (mkAppRange lam args 0 args.size)
           else return some (mkAppRange (instRevRangeO body args 0 k') args k' args.size)
-        match (← get).prepC[(n, us)]? with
+        match (← get).prepC[(⟨n, us⟩ : NLK)]? with
         | some r =>
           if r.1 ≤ args.size then do
             countUseM pm n us
@@ -2173,8 +2173,8 @@ def unfoldPrepI (eager : Bool) (lv : Nat) (depth : Nat) (bit : Nat) (e : Expr) :
             -- bit 262144: prepare on the second unfolding in the declaration
             if pm &&& 262144 != 0 then
               let c ← modifyGet fun s =>
-                let c := (s.jitUseC[(n, us)]?.getD 0) + 1
-                (c, { s with jitUseC := s.jitUseC.insert (n, us) c })
+                let c := (s.jitUseC[(⟨n, us⟩ : NLK)]?.getD 0) + 1
+                (c, { s with jitUseC := s.jitUseC.insert (⟨n, us⟩ : NLK) c })
               if c < 2 then
                 return some (mkAppRange (instRevRangeO (Expr.lamBody k v) args 0 k) args k args.size)
             countUseM pm n us
