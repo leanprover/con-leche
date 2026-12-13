@@ -129971,3 +129971,33 @@ any redex at a prefix now specialises, two unrelated calls included,
 not only a recursion.  Not kept.  (The 3–4 % of hash-map work in the
 profile of round 26 is shared compiled code of all `HashMap Expr Unit` /
 `HashMap Nat Unit` users; `jitMarked` is not shown to be its source.)
+
+**PARKED (2026-12-13), branch `jit-prereduction`.**  Ruled: we have
+learned enough for now; the spike is parked as a draft PR.
+
+State: the best design is mode 643965315 (run with
+`--max-nat-size=$((134217728 + 643965315))`): no preparation at ordinary
+δ; on the second ι of a marked induction hypothesis (JIT) the recursor's
+prefix is specialised, each rule normalised with full δ on its first
+firing, hypotheses folded, stuck recursors in the bodies specialised
+(open prefixes as parameters), projections fused at demand; definitions
+applied in hot bodies are prepared at δ, hotness passing through
+definitions without λs.  Against mode 0 of the same binary (master
+before #669/#670): mathlib-full +2.7 %, init-full −1.1 %, reachability
+−69.2 %, grind-field-kernel-cancel −63.7 %, grind-ring-5 −16.0 %,
+magma −45 … −86 %, shared-subterm −23.3 %, gf3-matrix-product +3.4 %,
+the rest of the comparison set within ±0.4 %.
+
+Not production code: the mode bits (`prepModeM`, the `--max-nat-size`
+switch), diagnostics, the dead free-variable representation
+(`specializeM`, `prepBodyF`), `sorry`d congruence theorems in
+`KnotCongr`, no soundness argument for specialised recursors (`unspecM`
+turns them back; defeq retries a failure with every one turned back),
+master not merged.  To resume: merge master, fix one design, delete the
+rest, prove; the JIT is a departure from official (OVERVIEW §14).
+Not pursued, with reasons above: preparation at every δ, `abbrev`-only
+δ, a plain exit rule, `Nat` argument pre-reduction, hot on second δ,
+result flags, rule dispatch by index, recursor fusion (≤ 5–8 % on two
+streams), prefix marking.  Open leads: firing without substitution
+(19–21 % of a firing; the NbE direction), the cost of `jitMarked`,
+gf3-matrix-product's +3.4 %.
