@@ -129919,3 +129919,17 @@ costs little either way.  mathlib-full: +2.61 % (against +2.60 %), all
 accepted.
 Ruled 2026-12-13: no gain, so the switch is removed (bit 268435456 and
 `CState.jitRoots` gone).
+
+**Round 26 (2026-12-13): Nat-operation arguments in normalised bodies.**
+Tried: after head normalisation of a rule body or prepared body, a
+result headed by an accelerated `Nat` operation gets its arguments
+head-normalised too (they are demanded whenever the operation is).  No
+effect anywhere (every comparison-set stream within 0.1 %; on the
+Chebyshev slice not one rule or prepared body changes): where a `Nat`
+operation heads a normalised body its arguments are already stuck on
+open terms; the `HAdd.hAdd` forms that stay are in constructor argument
+positions (not demanded) or under the λ of a demand-0 body (the
+`brecOn` `below` argument; the applied version is normalised).  Not
+kept.  Rule bodies are already made per rule on its first firing
+(`specRhsI` is called only from a firing), so a branch never taken is
+never normalised.
