@@ -129897,3 +129897,13 @@ hot definitions; mode 643965187), against the plain JIT (107094274):
 declaration that has made a specialised recursor: without that guard
 it walked both sides of every failed comparison (mathlib-full JIT
 +3.25 %, hot +4.20 %, church-numerals +5.9 %).
+
+**Round 24 (2026-12-13): the JIT's remaining Mathlib cost.**  Profile
+of mathlib-full, plain JIT (107094274) against 0: +99 G (+1.84 %),
+diffuse — the fold-at-demand check `fuseProjM` 8.65 G own time (every
+projection step, in declarations that never make a specialised
+recursor), allocation +20 G, `beqGoX` +9.8 G, hash-map growth +9 G; the
+JIT proper is small (`jitIotaI` 1.1 % inclusive, specialised firings
+1.8 %, rule bodies 0.6 %).  `fuseProjM` now returns at once in a
+declaration without specialised recursors: mathlib-full JIT +1.68 %
+(was +1.78 %), JIT + hot callees +2.60 % (was +2.74 %), all accepted.
